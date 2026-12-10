@@ -13,10 +13,10 @@ public import CslibFrontier.Computability.Complexity.ProofSystem.Optimal
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Razborov's canonical-pair completeness theorem for optimal proof systems
@@ -155,8 +155,7 @@ theorem IsOptimal.canonicalPair_disjointNPComplete {P : ProofSystem encCNF UNSAT
   let Q := auxProofSystem P X hf_B hf_B_iff hV_A hVA_ver
   obtain ⟨q, hq⟩ := hP Q
   let r : Polynomial ℕ := 2 * .X + 2 + p_A
-  refine ⟨fun x => ⟨f_B x, (q.comp r).eval x.length⟩,
-    encCanonicalPairUnary_mk_polyTime hf_B ((unary_eval (q.comp r)).comp length_bits),
+  refine ⟨fun x => ⟨f_B x, (q.comp r).eval x.length⟩, by polytime,
     fun x hx => ?_, fun x hx => ?_⟩
   · rw [yes_canonicalPair]
     obtain ⟨w, hw, hVw⟩ := (hVA_ver x).1 hx
@@ -164,10 +163,8 @@ theorem IsOptimal.canonicalPair_disjointNPComplete {P : ProofSystem encCNF UNSAT
     have hQπ₀ : Q π₀ = f_B x :=
       auxProofSystem_inr_delimit_append P X hf_B hf_B_iff hV_A hVA_ver hw hVw
     have hlen₀ : π₀.length = r.eval x.length := by
-      simp only [π₀, r, encSum_inr, encBits_apply, List.length_cons, List.length_append,
-        length_delimit, hw, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
+      enc_len [π₀, r, hw, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
         Polynomial.eval_X]
-      omega
     obtain ⟨π', hπ', hlen'⟩ := hq π₀
     refine ⟨π', hπ'.trans hQπ₀, ?_⟩
     dsimp only

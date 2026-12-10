@@ -13,9 +13,12 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryModulus
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Justesen dimensions and coordinate decoding in native space
@@ -88,9 +91,7 @@ private theorem logCapacity_le (p : ℕ × ℕ) :
   have hm := Nat.size_mul_le p.1 (p.2 + 1)
   have hsucc := Nat.size_add_le_max p.2 1
   change (p.2 + 1).size ≤ max p.2.size 1 + 1 at hsucc
-  simp only [Nat.log2_eq_size_sub_one, encDimensions, length_encProd,
-    length_encNat_eq_size]
-  omega
+  enc_len [Nat.log2_eq_size_sub_one, encDimensions, length_encNat_eq_size]
 
 private theorem length_threshold_le (p : ℕ × ℕ) :
     threshold p ≤ 512 * ((encDimensions p).length + 1) :=
@@ -127,47 +128,32 @@ private theorem length_iterate_le (p : ℕ × ℕ) (i : ℕ) :
   rw [iterate_advance hpass hsmall]
   have hj := Nat.min_le_right i s
   have hT := length_threshold_le p
-  simp only [encDimensions, length_encProd] at hT
   have hp := power_le hsmall (min i s) hj
   have hlen (n : ℕ) : (encNat n).length ≤ n :=
     length_encNat_eq_size n ▸ Nat.size_le_self n
   have hpower := (hlen _).trans hp
-  simp only [encCapacityState_apply, encCapacityStateFields, length_encProd]
-  dsimp only [atScale, scaleDegree] at *
   have hd := hlen (16 * (min i s + 1))
   have ht := hlen (threshold p)
-  omega
+  enc_len [encDimensions, encCapacityState_apply, encCapacityStateFields, atScale, scaleDegree]
+    at hT hpower ⊢
 
 private theorem threshold_inSpace : ComputableInSpace threshold encDimensions encNat
-    (fun p => (encDimensions p).length) := by
-  have hm := budget_natMul (fst encNat encNat) (budget_natSucc (snd encNat encNat))
-  have hsize := budget_comp_linear natSize hm
-  exact (budget_natMul (budget_const 512)
-    (budget_natSucc (budget_natPred hsize))).of_enc_eq fun p => by
-      simp only [threshold, Nat.log2_eq_size_sub_one]
+    (fun p => (encDimensions p).length) :=
+  (by space : ComputableInSpace (fun p : ℕ × ℕ => 512 * ((p.1 * (p.2 + 1)).size - 1 + 1))
+    encDimensions encNat (fun p => (encDimensions p).length)).of_enc_eq fun p => by
+    simp only [threshold, Nat.log2_eq_size_sub_one]
 
 private theorem advance_inSpace :
     ComputableInSpace advance encCapacityState encCapacityState
       (fun s => (encCapacityState s).length) := by
-  have h := budget_id (BigOLe.refl fun s => (encCapacityState s).length)
-  have ht := encCapacityState_threshold_budget h
-  have hd := encCapacityState_degree_budget h
-  have hp := encCapacityState_power_budget h
-  have hnext : ComputableInSpace
-      (fun s => CapacityState.mk s.threshold (s.degree + 16) (s.power * 65536))
-      encCapacityState encCapacityState (fun s => (encCapacityState s).length) :=
-    encCapacityState_mk_budget ht (budget_natAdd hd (budget_const 16))
-      (budget_natMul hp (budget_const 65536))
-  exact (budget_ite (budget_natLt (budget_natMul hp hd) ht) hnext h).of_enc_eq fun s => by
-    simp only [advance, decide_eq_true_eq]
+  space [advance]
 
 private theorem computed_inSpace :
     ComputableInSpace computed encDimensions encCapacityState
       (fun p => (encDimensions p).length) := by
   let : Inhabited CapacityState := ⟨atScale 0 0⟩
-  exact budget_iterate threshold_inSpace
-    (encCapacityState_mk_budget threshold_inSpace (budget_const 16)
-      (budget_const 32768)) advance_inSpace
+  have := threshold_inSpace
+  exact budget_iterate threshold_inSpace (by space [atScale]) advance_inSpace
     (fun p i _ => length_iterate_le p i)
     (.of_le_linear 40000000 40000000 fun _ => by omega)
 
@@ -192,11 +178,11 @@ theorem fieldDegree_inSpace :
 theorem codeLength_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => codeLength p.1 p.2) (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length) := by
-  have h := budget_id (BigOLe.refl fun s => (encCapacityState s).length)
-  have hlength := budget_natMul
-    (budget_natPred (budget_natMul (budget_const 2) (encCapacityState_power_budget h)))
-    (budget_natMul (budget_const 2) (encCapacityState_degree_budget h))
-  refine (budget_comp_linear hlength computed_inSpace).of_enc_eq fun p => ?_
+  have := computed_inSpace
+  refine (by space : ComputableInSpace
+    (fun p : ℕ × ℕ => (2 * (computed p).power - 1) * (2 * (computed p).degree))
+    (encProd encNat encNat) encNat
+    (fun p => (encProd encNat encNat p).length)).of_enc_eq fun p => ?_
   obtain ⟨s, hs, hds⟩ := computed_eq_atScale p
   rw [hs, codeLength, hds, pow_scaleDegree]
   rfl
@@ -209,12 +195,7 @@ enc_structure encCoordinateNumbers : CoordinateNumbers where
 theorem decodeIndex_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => decodeIndex p.1 p.2) (encProd encNat encNat)
       encCoordinateNumbers (fun p => (encProd encNat encNat p).length) := by
-  have hdegree := fst encNat encNat
-  have hindex := snd encNat encNat
-  have hblock := budget_natMul (budget_const 2) hdegree
-  have hwithin := budget_natMod hindex hblock
-  exact encCoordinateNumbers_mk_budget (budget_natSucc (budget_natDiv hindex hblock))
-    (budget_natDiv hwithin hdegree) (budget_natMod hwithin hdegree)
+  space [decodeIndex]
 
 /-- A decoded coordinate with the field point materialized as a coefficient word. -/
 structure CoordinateWord where
@@ -291,9 +272,7 @@ theorem decodePointWord_inSpace :
   have hdegreeLength :
       (fun p : (ℕ × ℕ) × ℕ => fieldDegree p.1.1 p.1.2) ≼
         fun p => (encProd (encProd encNat encNat) encNat p).length :=
-    (fieldDegree_le_linear.comp Prod.fst).trans (.of_le fun p => by
-      simp only [encDimensions, length_encProd]
-      omega)
+    (fieldDegree_le_linear.comp Prod.fst).trans (.of_le fun p => by enc_len [encDimensions])
   have hcoord := budget_comp decodeCoordinateWord_inSpace hargs
     (hdegreeLength.add hargs.length_le)
   exact (encCoordinateWord_point_budget hcoord).of_enc_eq fun _ => rfl
@@ -383,14 +362,14 @@ theorem fieldContext_decodeWord_inSpace :
     ComputableInSpace (fun p : FieldContext × ℕ => p.1.decodeWord p.2)
       (encProd encFieldContext encNat) encCoordinateWord
       (fun p => (encProd encFieldContext encNat p).length) := by
-  have hctx := fst encFieldContext encNat
-  have hm := encFieldContext_modulus_budget hctx
-  have hwidth := budget_natPred (budget_comp_linear (of_inO ComputableInO.lengthNat) hm)
+  have hargs : ComputableInSpace (fun p : FieldContext × ℕ => (p.1.modulus.length - 1, p.2))
+      (encProd encFieldContext encNat) (encProd encNat encNat)
+      (fun p => (encProd encFieldContext encNat p).length) := by space
   have hbound :
       (fun p : FieldContext × ℕ => p.1.modulus.length - 1) ≼
         fun p => (encProd encFieldContext encNat p).length :=
-    (BigOLe.of_le fun p : FieldContext × ℕ => Nat.sub_le p.1.modulus.length 1).trans hm.length_le
-  have hargs := budget_prod hwidth (snd encFieldContext encNat)
+    (BigOLe.of_le fun p : FieldContext × ℕ => Nat.sub_le p.1.modulus.length 1).trans
+      (encFieldContext_modulus_budget (fst encFieldContext encNat)).length_le
   exact (budget_comp decodeCoordinateWord_inSpace hargs (hbound.add hargs.length_le)).of_enc_eq
     fun _ => rfl
 

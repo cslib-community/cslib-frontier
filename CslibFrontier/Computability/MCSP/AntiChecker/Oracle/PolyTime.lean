@@ -12,11 +12,10 @@ public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.MCSP.AntiChecker.Oracle
 import CslibFrontier.Computability.Circuit.Boolean.PPoly.Closure
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The anti-checker oracle has polynomial-size circuits on its queries if NP does
@@ -71,12 +70,33 @@ private def hashesTo (u N : ℕ) (σ z x : List Bool) : Bool :=
   (List.range (u + 1)).any fun i =>
     decide (BitString.LinearHash.wordAffineHash u (BitString.listRow (u * N + u) i σ) x = z)
 
+/-- Full input to the covering test: query, packed seeds `σ`, target `z`, and certificate tuple
+`x`. -/
+private structure CoverWitness where
+  /-- Anti-checker query parameters and samples. -/
+  query : Query
+  /-- Packed affine hash seeds `σ`. -/
+  seeds : List Bool
+  /-- Target bit string `z`. -/
+  target : List Bool
+  /-- Packed tuple `x` of `ℓ` certificates. -/
+  witness : List Bool
+
+/-- Purely private right-nested `encProd` layout of `CoverWitness`:
+`(query, (seeds, (target, witness)))` encoded with `encQuery`, `encBits`, `encBits`, `encBits`. -/
+private enc_structure encCoverWitness : CoverWitness where
+  query : encQuery, seeds : encBits, target : encBits, witness : encBits
+
+/-- Structured covering test on `CoverWitness`. -/
+private def coverTestStruct (r : CoverWitness) : Bool :=
+  rowsConsistent r.query.arity r.query.size r.query.power r.query.samples r.witness &&
+    hashesTo r.query.threshold (r.query.power * certLength r.query.arity r.query.size)
+      r.seeds r.target r.witness
+
 /-- The test of the covering certificate of a query `q`, with packed seeds `σ`, target `z` and
 tuple `x`. -/
-private def coverTest (r : ((Query × List Bool) × List Bool) × List Bool) : Bool :=
-  rowsConsistent r.1.1.1.arity r.1.1.1.size r.1.1.1.power r.1.1.1.samples r.2 &&
-    hashesTo r.1.1.1.threshold (r.1.1.1.power * certLength r.1.1.1.arity r.1.1.1.size)
-      r.1.1.2 r.1.2 r.2
+private def coverTest : ((Query × List Bool) × List Bool) × List Bool → Bool
+  | (((q, σ), z), x) => coverTestStruct ⟨q, σ, z, x⟩
 
 /-! ### The covering certificate -/
 
@@ -137,76 +157,49 @@ end Certificate
 
 /-! ### Polynomial time -/
 
+/-- The structured covering test is polynomial-time. -/
+private theorem computableInPolyTime_coverTest_struct :
+    ComputableInPolyTime coverTestStruct encCoverWitness encBool := by
+  have := encQuery_arity_deg.computableInPolyTime
+  have := encQuery_size_deg.computableInPolyTime
+  have := encQuery_power_deg.computableInPolyTime
+  have := encQuery_threshold_deg.computableInPolyTime
+  have := encQuery_samples_deg.computableInPolyTime
+  have hcheck : ComputableInPolyTime
+      (fun p : CoverWitness × List Bool =>
+        checkCertificateOn p.1.query.samples (·.1) (fun q out => out == q.2)
+          p.1.query.arity p.1.query.size p.2)
+      (encProd encCoverWitness encBits) encBool :=
+    computableInPolyTime_checkCertificateOn (by polytime) (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime)
+  have hrows : ComputableInPolyTime (fun r : CoverWitness =>
+      rowsConsistent r.query.arity r.query.size r.query.power r.query.samples r.witness)
+      encCoverWitness encBool := by
+    polytime [rowsConsistent, certLength]
+  have hhash : ComputableInPolyTime (fun r : CoverWitness =>
+      hashesTo r.query.threshold (r.query.power * certLength r.query.arity r.query.size)
+        r.seeds r.target r.witness) encCoverWitness encBool := by
+    have htest : ComputableInPolyTime
+        (fun p : CoverWitness × ℕ =>
+          decide (BitString.LinearHash.wordAffineHash p.1.query.threshold
+            (BitString.listRow
+              (p.1.query.threshold * (p.1.query.power *
+                certLength p.1.query.arity p.1.query.size) + p.1.query.threshold)
+              p.2 p.1.seeds)
+            p.1.witness = p.1.target)) (encProd encCoverWitness encUnary) encBool :=
+      decide_eq' (BitString.LinearHash.computableInPolyTime_wordAffineHash
+        (by polytime) (by polytime [certLength]) (by polytime)) (by polytime)
+    polytime [hashesTo]
+  polytime [coverTestStruct]
+
 /-- The covering test is polynomial-time. -/
 private theorem computableInPolyTime_coverTest :
     ComputableInPolyTime coverTest
-      (encProd (encProd (encProd encQuery encBits) encBits) encBits) encBool := by
-  let e1 := encProd encQuery encBits
-  let e2 := encProd e1 encBits
-  let e3 := encProd e2 encBits
-  have hq : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      r.1.1.1) e3 encQuery :=
-    (fst encQuery encBits).comp ((fst e1 encBits).comp (fst e2 encBits))
-  have hσ : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      r.1.1.2) e3 encBits :=
-    (snd encQuery encBits).comp ((fst e1 encBits).comp (fst e2 encBits))
-  have hz : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      r.1.2) e3 encBits :=
-    (snd e1 encBits).comp (fst e2 encBits)
-  have hx : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      r.2) e3 encBits :=
-    snd e2 encBits
-  have hn := encQuery_arity_deg.computableInPolyTime.comp hq
-  have hs := encQuery_size_deg.computableInPolyTime.comp hq
-  have hℓ := encQuery_power_deg.computableInPolyTime.comp hq
-  have hu := encQuery_threshold_deg.computableInPolyTime.comp hq
-  have hP := encQuery_samples_deg.computableInPolyTime.comp hq
-  have hL : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      certLength r.1.1.1.arity r.1.1.1.size) e3 encUnary := by
-    unfold certLength
-    fun_prop
-  have hN : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      r.1.1.1.power * certLength r.1.1.1.arity r.1.1.1.size) e3 encUnary := by
-    fun_prop
-  have hrows : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      rowsConsistent r.1.1.1.arity r.1.1.1.size r.1.1.1.power r.1.1.1.samples r.2)
-      e3 encBool := by
-    have hcheck : ComputableInPolyTime
-        (fun p : (((Query × List Bool) × List Bool) × List Bool) × List Bool =>
-          checkCertificateOn p.1.1.1.1.samples (·.1) (fun q out => out == q.2)
-            p.1.1.1.1.arity p.1.1.1.1.size p.2) (encProd e3 encBits) encBool := by
-      have h1 := fst e3 encBits
-      exact computableInPolyTime_checkCertificateOn (hn.comp h1) (hs.comp h1) (snd e3 encBits)
-        (hP.comp h1) (fst encBits encBool)
-        ((snd (encProd (encProd e3 encBits) (encProd encBits encBool)) encBool).beq
-          ((snd encBits encBool).comp ((snd (encProd e3 encBits) (encProd encBits encBool)).comp
-            (fst (encProd (encProd e3 encBits) (encProd encBits encBool)) encBool))))
-    unfold rowsConsistent
-    simp only [List.all_eq_not_any_not]
-    exact bool_not.comp (anyWithInput (bitsRowsWithInput hℓ hL hx) (bool_not.comp hcheck))
-  have hhash : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      hashesTo r.1.1.1.threshold (r.1.1.1.power * certLength r.1.1.1.arity r.1.1.1.size)
-        r.1.1.2 r.1.2 r.2) e3 encBool := by
-    have h1 := fst e3 encUnary
-    have hrow : ComputableInPolyTime
-        (fun p : (((Query × List Bool) × List Bool) × List Bool) × ℕ =>
-          BitString.listRow (p.1.1.1.1.threshold * (p.1.1.1.1.power *
-            certLength p.1.1.1.1.arity p.1.1.1.1.size) + p.1.1.1.1.threshold) p.2 p.1.1.1.2)
-        (encProd e3 encUnary) encBits :=
-      bitsRowWithInput (unary_add' (unary_mul' (hu.comp h1) (hN.comp h1)) (hu.comp h1))
-        (snd e3 encUnary) (hσ.comp h1)
-    have htest : ComputableInPolyTime
-        (fun p : (((Query × List Bool) × List Bool) × List Bool) × ℕ =>
-          decide (BitString.LinearHash.wordAffineHash p.1.1.1.1.threshold
-            (BitString.listRow (p.1.1.1.1.threshold * (p.1.1.1.1.power *
-              certLength p.1.1.1.1.arity p.1.1.1.1.size) + p.1.1.1.1.threshold) p.2 p.1.1.1.2)
-            p.1.2 = p.1.1.2)) (encProd e3 encUnary) encBool :=
-      decide_eq' (BitString.LinearHash.computableInPolyTime_wordAffineHash (hu.comp h1) hrow
-        (hx.comp h1)) (hz.comp h1)
-    unfold hashesTo
-    exact anyWithInput (by fun_prop) htest
-  unfold coverTest
-  exact bool_and' hrows hhash
+      (encProd (encProd (encProd encQuery encBits) encBits) encBits) encBool :=
+  computableInPolyTime_coverTest_struct.comp
+    (by polytime : ComputableInPolyTime
+      (fun (((q, σ), z), x) => (⟨q, σ, z, x⟩ : CoverWitness))
+      (encProd (encProd (encProd encQuery encBits) encBits) encBits) encCoverWitness)
 
 /-! ### Quantifier elimination -/
 

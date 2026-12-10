@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Computability.Complexity.Problems.MinCC.EdgeGadget
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.GetD
 import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -27,9 +29,9 @@ we construct a Boolean matrix `reducedMatrix n E k` of dimensions
   if and only if `(n, E)` has a vertex cover of size at most `k`
   (`ecomplexityFun_reducedMatrix_le_iff`).
 
-This module establishes the combinatorial reduction step toward `NP`-hardness of `MinCC`;
-certifying multi-tape Turing-machine polynomial-time computability of the encoding map is tracked
-in #12320.
+This module establishes the combinatorial reduction step toward `NP`-hardness of `MinCC`. The
+polynomial-time reduction on the encoded problem is
+`CslibFrontier.Computability.Complexity.Problems.MinCC.Hardness`.
 
 The matrix is the block-diagonal sum `diag(f_G, T_r, I_s)` of three blocks:
 
@@ -276,11 +278,6 @@ private theorem card_filter_leafOutput_true {X Y : Type*} (p : Protocol X Y Bool
       (Fin.append p₀.leafOutput p₁.leafOutput) i = true
     let S₀ := Finset.univ.filter fun i : Fin p₀.leafCount => p₀.leafOutput i = true
     let S₁ := Finset.univ.filter fun i : Fin p₁.leafCount => p₁.leafOutput i = true
-    have hne_cast_nat : ∀ (a : Fin p₀.leafCount) (b : Fin p₁.leafCount),
-        Fin.castAdd p₁.leafCount a ≠ Fin.natAdd p₀.leafCount b := fun a b h => by
-      have hv := congrArg Fin.val h
-      simp only [Fin.val_castAdd, Fin.val_natAdd] at hv
-      omega
     have hcard : S.card = S₀.card + S₁.card := by
       have hdisj : Disjoint (S₀.image (Fin.castAdd p₁.leafCount))
           (S₁.image (Fin.natAdd p₀.leafCount)) := by
@@ -288,7 +285,7 @@ private theorem card_filter_leafOutput_true {X Y : Type*} (p : Protocol X Y Bool
         intro x hx₀ hx₁
         obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hx₀
         obtain ⟨j, _, hj⟩ := Finset.mem_image.1 hx₁
-        exact hne_cast_nat i j hj.symm
+        fin_index
       have hunion : S = S₀.image (Fin.castAdd p₁.leafCount) ∪
           S₁.image (Fin.natAdd p₀.leafCount) := by
         ext i
@@ -300,14 +297,14 @@ private theorem card_filter_leafOutput_true {X Y : Type*} (p : Protocol X Y Bool
             exact Or.inl ⟨a, ha, rfl⟩
           · rintro (⟨a', ha', heq⟩ | ⟨b', _, heq⟩)
             · exact Fin.castAdd_injective _ _ heq ▸ ha'
-            · exact (hne_cast_nat a b' heq.symm).elim
+            · fin_index
         · simp only [S, S₀, S₁, Finset.mem_union, Finset.mem_image, Finset.mem_filter,
             Finset.mem_univ, true_and, Fin.append_right]
           constructor
           · intro hb
             exact Or.inr ⟨b, hb, rfl⟩
           · rintro (⟨a', _, heq⟩ | ⟨b', hb', heq⟩)
-            · exact (hne_cast_nat a' b heq).elim
+            · fin_index
             · exact Fin.natAdd_injective _ _ heq ▸ hb'
       rw [hunion, Finset.card_union_of_disjoint hdisj,
         Finset.card_image_of_injective _ (Fin.castAdd_injective _ _),
@@ -1635,14 +1632,10 @@ private theorem card_buckets_le (rc : ReducedCover n k N E)
     · exact (Finset.mem_filter.1 h).1
     · obtain ⟨ei, _, htei⟩ := Finset.mem_biUnion.1 h
       exact (Finset.mem_filter.1 htei).1
-  have hcard : ((Ptr ∪ Pis) ∪ (Pv ∪ PX ∪ PeAll)).card =
-      Ptr.card + Pis.card + Pv.card + PX.card + PeAll.card := by
-    rw [Finset.card_union_of_disjoint (Finset.disjoint_union_left.2 ⟨h_tr_FG, h_is_FG⟩),
-      Finset.card_union_of_disjoint h_tr_is,
-      Finset.card_union_of_disjoint (Finset.disjoint_union_left.2 ⟨h_v_e, h_X_e⟩),
-      Finset.card_union_of_disjoint h_v_X, ← add_assoc, ← add_assoc]
-  rw [← hPeAll_card, ← hcard]
-  exact Finset.card_le_card hsub
+  have hFG : (Pv ∪ PX ∪ PeAll).card = Pv.card + PX.card + PeAll.card := by
+    finset_card [Pv, PX, PeAll]
+  change Ptr.card + Pis.card + Pv.card + PX.card + ∑ ei, (Pe ei).card ≤ rc.P.card
+  finset_card [Ptr, Pis, Pv ∪ PX ∪ PeAll, rc.P]
 
 end ReducedCover
 
@@ -1704,7 +1697,6 @@ theorem exists_cover_of_ecomplexityFun_reducedMatrix_le
   have hPtr : r + 1 ≤ (rc.P.filter rc.inTr).card := rc.card_Ptr_ge
   have hPis : s ≤ (rc.P.filter rc.inIs).card := rc.card_Pis_ge
   have hPv := rc.card_Pv_ge
-  have hC0_card : C0.card ≤ PX.card := Finset.card_image_le
   let C : Finset ℕ := C0 ∪ U.image fun ei => (E.getD ei.val (0, 0)).1
   refine ⟨C, ?_, ?_, ?_⟩
   · intro v hv
@@ -1716,9 +1708,7 @@ theorem exists_cover_of_ecomplexityFun_reducedMatrix_le
         exact List.getElem_mem ei.isLt
       have ⟨h1, h2⟩ := hE.2 _ he_mem
       omega
-  · have hC_le : C.card ≤ C0.card + U.card :=
-      (Finset.card_union_le _ _).trans (Nat.add_le_add_left Finset.card_image_le _)
-    omega
+  · finset_card [C0, U.image fun ei => (E.getD ei.val (0, 0)).1]
   · intro e he
     obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem he
     let ei : Fin m := ⟨idx, hidx⟩

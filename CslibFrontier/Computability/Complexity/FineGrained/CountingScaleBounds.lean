@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingScale
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Monotonicity and linear-scaling bounds for `interpolationScale`
@@ -90,9 +91,7 @@ theorem interpolationScale_two_mul_le (n : ℕ) :
   have hx : 0 < x := by positivity
   have hy : 0 < y := by positivity
   have hxy_le : x ≤ y := add_le_add_left (Nat.cast_le.mpr (Nat.le_mul_of_pos_left n two_pos)) 16
-  have hy_sq : y ≤ x ^ 2 := by
-    push_cast [x, y]
-    nlinarith only [Nat.cast_nonneg (α := ℝ) n]
+  have hy_sq : y ≤ x ^ 2 := show ((2 * n : ℕ) : ℝ) + 16 ≤ ((n : ℝ) + 16) ^ 2 by cast_nlinarith
   have hlogx : 0 < Real.log x := log_add_sixteen_pos n
   have hlogy : 0 < Real.log y := log_add_sixteen_pos (2 * n)
   have hlogy_le : Real.log y ≤ 2 * Real.log x :=
@@ -159,9 +158,7 @@ theorem ceil_two_pow_interpolationScale_le_of_linear (A C D : ℕ) :
   have hexp : (A : ℝ) * interpolationScale a ≤
       (A : ℝ) * (8 * interpolationScale D) +
         ((A * 8 ^ (2 * C) : ℕ) : ℝ) * interpolationScale b := by
-    have hmul := mul_le_mul_of_nonneg_left (interpolationScale_le_of_linear hab) (Nat.cast_nonneg A)
-    push_cast at hmul ⊢
-    linarith
+    cast_nlinarith [interpolationScale_le_of_linear hab]
   refine Nat.ceil_le.mpr ?_
   rw [Nat.cast_mul]
   calc (2 : ℝ) ^ ((A : ℝ) * interpolationScale a)

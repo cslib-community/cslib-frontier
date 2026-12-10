@@ -8,8 +8,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ThomSign
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.OfFn
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum
@@ -74,10 +74,8 @@ private theorem exists_injective_powerSum {K τ : Type*} [Field K] [Fintype K] [
   let Q := ∏ q : τ × τ, collision q
   have hQ : Q ≠ 0 := Finset.prod_ne_zero_iff.mpr fun q _ => hnonzero q
   have hdeg : Q.natDegree ≤ D * Fintype.card τ ^ 2 := by
-    apply (natDegree_prod_le _ _).trans
-    calc
-      _ ≤ ∑ _ : τ × τ, D := Finset.sum_le_sum fun q _ => hdegree q
-      _ = _ := by simp [Fintype.card_prod, pow_two, Nat.mul_comm]
+    nat_degree
+    simp [Fintype.card_prod, pow_two, Nat.mul_comm]
   obtain ⟨t, ht⟩ := exists_eval_ne_zero_of_natDegree_lt_card Q hQ
     (by simpa only [Cardinal.mk_fintype, Nat.cast_lt] using hdeg.trans_lt hK)
   refine ⟨t, fun x y he => ?_⟩

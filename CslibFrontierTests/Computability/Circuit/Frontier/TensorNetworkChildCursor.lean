@@ -22,15 +22,15 @@ def ws (t : ℕ) : List ℕ := if t = 0 then [1] else [1, 2]
 def ps (_ : ℕ) : ℕ := 2
 
 example : cursorList ws ps 2 1 2 =
-    [(0, 0, [0], 0), (0, 0, [0], 1), (0, 0, [1], 0), (0, 0, [1], 1),
-      (1, 0, [0, 0], 0), (1, 0, [0, 0], 1), (1, 0, [1, 0], 0), (1, 0, [1, 0], 1)] := by
+    [⟨0, 0, [0], 0⟩, ⟨0, 0, [0], 1⟩, ⟨0, 0, [1], 0⟩, ⟨0, 0, [1], 1⟩,
+      ⟨1, 0, [0, 0], 0⟩, ⟨1, 0, [0, 0], 1⟩, ⟨1, 0, [1, 0], 0⟩, ⟨1, 0, [1, 0], 1⟩] := by
   decide +kernel
 
 /-- The cursor walks the list and stops after the last child. -/
-example : cursorStart ws = (0, 0, [0], 0) ∧
-    cursorNext ws ps 2 1 2 (0, 0, [0], 1) = some (0, 0, [1], 0) ∧
-    cursorNext ws ps 2 1 2 (0, 0, [1], 1) = some (1, 0, [0, 0], 0) ∧
-    cursorNext ws ps 2 1 2 (1, 0, [1, 0], 1) = none := by
+example : cursorStart ws = ⟨0, 0, [0], 0⟩ ∧
+    cursorNext ws ps 2 1 2 ⟨0, 0, [0], 1⟩ = some ⟨0, 0, [1], 0⟩ ∧
+    cursorNext ws ps 2 1 2 ⟨0, 0, [1], 1⟩ = some ⟨1, 0, [0, 0], 0⟩ ∧
+    cursorNext ws ps 2 1 2 ⟨1, 0, [1, 0], 1⟩ = none := by
   decide +kernel
 
 /-- The walk, by index, from the general theorem. -/
@@ -45,10 +45,20 @@ example : ∃ h : 0 < (cursorList ws ps 2 1 2).length,
 
 /-- With the value `t + Σβ + g + 1` at each child, the call stores `1·2 + 2·3 = 8` for node `0` and
 `2·3 + 3·4 = 18` for node `1`. -/
-def val (s : State) : ℕ := s.1 + s.2.2.1.sum + s.2.2.2 + 1
+def val (s : State) : ℕ := s.node + s.exps.sum + s.group + 1
 
 example : (runAcc ws ps 2 (· * ·) (· + ·) 1 0 val (cursorList ws ps 2 1 2) (1, 0, [])) =
     (1, 0, [8, 18]) := by
   decide +kernel
+
+-- `encState` agrees bit-for-bit with the former right-nested tuple encoding.
+example (s : State) :
+    encState s =
+      Encoding.encProd Turing.MultiTapeTM.encUnary
+        (Encoding.encProd Turing.MultiTapeTM.encUnary
+          (Encoding.encProd
+            (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat)
+            Turing.MultiTapeTM.encUnary))
+        (s.node, s.point, s.exps, s.group) := rfl
 
 end Cslib.Tests.TensorNetworkChildCursor

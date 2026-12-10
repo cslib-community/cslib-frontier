@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Order.Filter.AtTopBot.Defs
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Code.Plotkin.Asymptotic
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Tactic.LinarithCast
@@ -633,99 +634,66 @@ private theorem krawtchoukSmallestRoot_le_ceil_of_large {δ τ' : ℝ}
     ∃ N₀ : ℝ, ∀ n : ℕ, N₀ ≤ (n : ℝ) →
       let t := ⌊τ' * (n : ℝ)⌋₊
       1 ≤ t ∧ 2 * (t + 1) ≤ n ∧ krawtchoukSmallestRoot n t ≤ (⌈δ * (n : ℝ)⌉₊ : ℝ) := by
-  have h1δ : 0 < 1 - δ := by linarith
-  have hδ1δ_pos : 0 < δ * (1 - δ) := mul_pos hδ_pos h1δ
-  set τ : ℝ := 1 / 2 - Real.sqrt (δ * (1 - δ))
-  have hsqrt_lt : Real.sqrt (δ * (1 - δ)) < 1 / 2 := by
-    rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 2)]
-    exact Real.sqrt_lt_sqrt hδ1δ_pos.le (by nlinarith)
-  have hτ'_pos : 0 < τ' := by dsimp only [τ] at hτ_lt_τ'; linarith
-  have h1τ'_pos : 0 < 1 - τ' := by linarith
-  have hτ_inv : τ * (1 - τ) = (1 / 2 - δ) ^ 2 := by
-    have hsq : Real.sqrt (δ * (1 - δ)) ^ 2 = δ * (1 - δ) := Real.sq_sqrt hδ1δ_pos.le
-    dsimp only [τ]; nlinarith
+  have hsqrt_lt : Real.sqrt (δ * (1 - δ)) < 1 / 2 :=
+    (Real.sqrt_lt_sqrt (by nlinarith) (by nlinarith)).trans_eq (Real.sqrt_sq (by norm_num))
+  have hτ'_pos : 0 < τ' := by linarith
   have hsqrt_τ'_gt : 1 / 2 - δ < Real.sqrt (τ' * (1 - τ')) := by
+    have hsq : Real.sqrt (δ * (1 - δ)) ^ 2 = δ * (1 - δ) := Real.sq_sqrt (by nlinarith)
     rw [← Real.sqrt_sq (by linarith : (0 : ℝ) ≤ 1 / 2 - δ)]
-    exact Real.sqrt_lt_sqrt (sq_nonneg _) (by rw [← hτ_inv]; nlinarith)
-  set gap : ℝ := Real.sqrt (τ' * (1 - τ')) - (1 / 2 - δ)
-  have hgap_pos : 0 < gap := by dsimp only [gap]; linarith
-  set m : ℕ := ⌈3 / gap⌉₊ + 1
-  have hm1 : 1 ≤ m := Nat.le_add_left 1 _
-  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr hm1
-  have hm_inv : 1 / (m : ℝ) < gap / 3 := by
-    have h1 : 3 / gap < (m : ℝ) := by
-      have := Nat.le_ceil (3 / gap); push_cast [m]; linarith
-    rw [div_lt_div_iff₀ hm_pos (by norm_num : (0 : ℝ) < 3)]
-    linarith [(div_lt_iff₀ hgap_pos).mp h1]
-  have hsqrt_τ'_le : Real.sqrt (τ' * (1 - τ')) ≤ 1 := Real.sqrt_le_one.mpr (by nlinarith)
-  set S₀ : ℝ := Real.sqrt (τ' * (1 - τ')) - gap / 2
-  have hS0_nn : 0 ≤ S₀ := by dsimp only [S₀, gap]; linarith
-  have htarget_lt : S₀ ^ 2 < τ' * (1 - τ') :=
-    (sq_lt_sq' (by dsimp only [S₀] at hS0_nn ⊢; linarith)
-      (by dsimp only [S₀]; linarith)).trans_eq
-      (Real.sq_sqrt (mul_nonneg hτ'_pos.le h1τ'_pos.le))
-  set η_rad : ℝ := min (τ' / 2) ((τ' * (1 - τ') - S₀ ^ 2) / 2)
-  have hη_rad_pos : 0 < η_rad := lt_min (half_pos hτ'_pos) (by linarith)
-  refine ⟨max (max 2 (((m : ℝ) + 2) / η_rad)) (max (2 / (1 / 2 - τ')) (((m : ℝ) + 1) / τ')),
-    fun n hn => ?_⟩
-  have hbig0 : (2 : ℝ) ≤ (n : ℝ) := (le_max_left _ _).trans ((le_max_left _ _).trans hn)
-  have hbig1 : ((m : ℝ) + 2) / η_rad ≤ (n : ℝ) :=
-    (le_max_right _ _).trans ((le_max_left _ _).trans hn)
-  have hbig2 : 2 / (1 / 2 - τ') ≤ (n : ℝ) :=
-    (le_max_left _ _).trans ((le_max_right _ _).trans hn)
-  have hbig4 : ((m : ℝ) + 1) / τ' ≤ (n : ℝ) :=
-    (le_max_right _ _).trans ((le_max_right _ _).trans hn)
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by linarith
+    exact Real.sqrt_lt_sqrt (sq_nonneg _) (by nlinarith)
+  have hm_lim : Tendsto (fun m : ℕ => (1 - 1 / (m : ℝ)) * Real.sqrt (τ' * (1 - τ'))) atTop
+      (nhds (Real.sqrt (τ' * (1 - τ')))) := by
+    simpa using (tendsto_const_nhds (x := (1 : ℝ)).sub
+      tendsto_one_div_atTop_nhds_zero_nat).mul_const (Real.sqrt (τ' * (1 - τ')))
+  obtain ⟨m, hm1, hm_gt⟩ :=
+    ((Filter.eventually_ge_atTop 1).and (hm_lim.eventually (lt_mem_nhds hsqrt_τ'_gt))).exists
+  let g (n : ℕ) : ℝ := τ' - ((m : ℝ) + 1) / (n : ℝ)
+  have hg_lim : Tendsto g atTop (nhds τ') := by
+    simpa [g] using tendsto_const_nhds (x := τ').sub
+      ((tendsto_const_nhds (x := (m : ℝ) + 1)).div_atTop tendsto_natCast_atTop_atTop)
+  have hf_lim : Tendsto (fun n : ℕ => (1 - 1 / (m : ℝ)) * Real.sqrt (g n * (1 - τ'))) atTop
+      (nhds ((1 - 1 / (m : ℝ)) * Real.sqrt (τ' * (1 - τ')))) :=
+    ((hg_lim.mul_const (1 - τ')).sqrt).const_mul _
+  suffices ∀ᶠ n : ℕ in atTop,
+      let t := ⌊τ' * (n : ℝ)⌋₊
+      1 ≤ t ∧ 2 * (t + 1) ≤ n ∧ krawtchoukSmallestRoot n t ≤ (⌈δ * (n : ℝ)⌉₊ : ℝ) by
+    obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp this
+    exact ⟨(N : ℝ), fun n hn => hN n (by exact_mod_cast hn)⟩
+  filter_upwards [Filter.eventually_ge_atTop 2,
+    hg_lim.eventually (lt_mem_nhds hτ'_pos),
+    hf_lim.eventually (lt_mem_nhds hm_gt),
+    tendsto_natCast_atTop_atTop.eventually_ge_atTop (2 / (1 / 2 - τ')),
+    tendsto_natCast_atTop_atTop.eventually_ge_atTop (((m : ℝ) + 1) / τ')]
+    with n hn2 hg_pos hf_gt hbig2 hbig4
+  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (by omega)
   set t : ℕ := ⌊τ' * (n : ℝ)⌋₊
   have ht_le : (t : ℝ) ≤ τ' * (n : ℝ) := Nat.floor_le (by positivity)
   have ht_gt : τ' * (n : ℝ) - 1 < (t : ℝ) := Nat.sub_one_lt_floor _
   have hmt : m ≤ t := by
     have := (div_le_iff₀ hτ'_pos).mp hbig4
     exact_mod_cast (by linarith : (m : ℝ) ≤ (t : ℝ))
-  have ht1 : 1 ≤ t := hm1.trans hmt
   have h2t1 : 2 * (t + 1) ≤ n := by
     have := (div_le_iff₀ (by linarith : 0 < 1 / 2 - τ')).mp hbig2
     exact_mod_cast (by linarith : 2 * ((t : ℝ) + 1) ≤ (n : ℝ))
-  refine ⟨ht1, h2t1, ?_⟩
+  refine ⟨hm1.trans hmt, h2t1, ?_⟩
   have hwin := krawtchoukSmallestRoot_le_window (n := n) hm1 hmt (by omega)
-  have hsub_lo : τ' - η_rad ≤ ((t - m + 1 : ℕ) : ℝ) / (n : ℝ) := by
-    rw [le_div_iff₀ hn_pos, Nat.cast_add, Nat.cast_sub hmt, Nat.cast_one]
-    linarith [(div_le_iff₀ hη_rad_pos).mp hbig1]
-  have hsub_hi : 1 - τ' ≤ ((n - t + m : ℕ) : ℝ) / (n : ℝ) := by
-    rw [le_div_iff₀ hn_pos, Nat.cast_add, Nat.cast_sub (by omega : t ≤ n)]
+  have hlo : g n * (n : ℝ) ≤ ((t - m + 1 : ℕ) : ℝ) := by
+    rw [Nat.cast_add, Nat.cast_sub hmt, Nat.cast_one]
+    dsimp only [g]
+    rw [sub_mul, div_mul_cancel₀ _ hn_pos.ne']
     linarith
-  have hprod_ge : S₀ ^ 2 ≤
-      (((t - m + 1 : ℕ) : ℝ) / (n : ℝ)) * (((n - t + m : ℕ) : ℝ) / (n : ℝ)) := by
-    have hη_le2 : 2 * η_rad ≤ τ' * (1 - τ') - S₀ ^ 2 := by
-      linarith [min_le_right (τ' / 2) ((τ' * (1 - τ') - S₀ ^ 2) / 2)]
-    have h1 : η_rad * (1 - τ') ≤ η_rad := mul_le_of_le_one_right hη_rad_pos.le (by linarith)
-    exact (by linarith : S₀ ^ 2 ≤ (τ' - η_rad) * (1 - τ')).trans
-      (mul_le_mul hsub_lo hsub_hi h1τ'_pos.le (by positivity))
-  have hsqrt_ge : S₀ * (n : ℝ) ≤
-      Real.sqrt ((((t - m + 1 : ℕ) : ℝ)) * (((n - t + m : ℕ) : ℝ))) := by
-    have hsq1 := (Real.sqrt_sq hS0_nn).symm.trans_le (Real.sqrt_le_sqrt hprod_ge)
-    have hmul_n := mul_le_mul_of_nonneg_right hsq1 hn_pos.le
-    have hrw : Real.sqrt ((((t - m + 1 : ℕ) : ℝ) / (n : ℝ)) * (((n - t + m : ℕ) : ℝ) / (n : ℝ))) *
-          (n : ℝ) = Real.sqrt ((((t - m + 1 : ℕ) : ℝ)) * (((n - t + m : ℕ) : ℝ))) := by
-      conv_lhs => arg 2; rw [← Real.sqrt_sq hn_pos.le]
-      rw [← Real.sqrt_mul (by positivity)]
-      congr 1; field_simp [hn_pos.ne']
+  have hhi : (1 - τ') * (n : ℝ) ≤ ((n - t + m : ℕ) : ℝ) := by
+    rw [Nat.cast_add, Nat.cast_sub (by omega : t ≤ n)]
+    linarith
+  have hsqrt_ge : Real.sqrt (g n * (1 - τ')) * (n : ℝ) ≤
+      Real.sqrt (((t - m + 1 : ℕ) : ℝ) * ((n - t + m : ℕ) : ℝ)) := by
+    refine Real.le_sqrt_of_sq_le ?_
+    rw [mul_pow, Real.sq_sqrt (by nlinarith)]
+    have hmul := mul_le_mul hlo hhi (by nlinarith) (by positivity)
     linarith
   have h1m_nn : 0 ≤ 1 - 1 / (m : ℝ) :=
-    sub_nonneg.mpr ((div_le_one hm_pos).mpr (by exact_mod_cast hm1))
-  have hmul_win := mul_le_mul_of_nonneg_left hsqrt_ge h1m_nn
-  have hprod_le : (1 / (m : ℝ)) * S₀ ≤ gap / 3 :=
-    (mul_le_mul_of_nonneg_left (by dsimp only [S₀]; linarith : S₀ ≤ 1) (by positivity)).trans
-      (by linarith)
-  have hcoeff : 1 / 2 - (1 - 1 / (m : ℝ)) * S₀ ≤ δ := by
-    have hS0_eq : S₀ = (1 / 2 - δ) + gap / 2 := by dsimp only [S₀, gap]; ring
-    have hexp : (1 - 1 / (m : ℝ)) * S₀ = S₀ - (1 / (m : ℝ)) * S₀ := by ring
-    linarith
-  have hstep1 : krawtchoukSmallestRoot n t ≤ (1 / 2 - (1 - 1 / (m : ℝ)) * S₀) * (n : ℝ) := by
-    have hrw : (n : ℝ) / 2 - (1 - 1 / (m : ℝ)) * (S₀ * (n : ℝ)) =
-        (1 / 2 - (1 - 1 / (m : ℝ)) * S₀) * (n : ℝ) := by ring
-    linarith
-  exact hstep1.trans ((mul_le_mul_of_nonneg_right hcoeff hn_pos.le).trans (Nat.le_ceil _))
+    sub_nonneg.mpr ((div_le_one (Nat.cast_pos.mpr hm1)).mpr (by exact_mod_cast hm1))
+  exact (by nlinarith : krawtchoukSmallestRoot n t ≤ δ * (n : ℝ)).trans (Nat.le_ceil _)
 
 /-- **The asymptotic first MRRW bound** [McElieceRodemichRumseyWelch1977]: for every family of
 binary codes `C s : Finset (ιs s → Bool)` whose block lengths `|ιs s|` tend to infinity along a
@@ -781,14 +749,10 @@ theorem eventually_rate_le_mrrw1 {σ : Type*} {ιs : σ → Type*} [∀ s, Finty
   have hτ'_lt : τ' < 1 / 2 := lt_of_le_of_lt (min_le_right _ _) (by linarith)
   have hτ'_near : τ' - τ ≤ η₀ / 2 := by linarith [min_le_left (τ + η₀ / 2) ((τ + 1 / 2) / 2)]
   obtain ⟨N₀, hN₀⟩ := krawtchoukSmallestRoot_le_ceil_of_large hδ_pos hδ_lt hτ_lt_τ' hτ'_lt
-  have h_nlog : ∀ᶠ s in l, Real.log (Fintype.card (ιs s) : ℝ) ≤
-      ε / 2 * Real.log 2 * (Fintype.card (ιs s) : ℝ) := by
-    have := Real.isLittleO_log_id_atTop.bound (c := ε / 2 * Real.log 2) (by positivity)
-    filter_upwards [hnR.eventually this, hnR.eventually_ge_atTop 1] with s hs hs1
-    simpa only [Real.norm_eq_abs, id, abs_of_nonneg (Real.log_nonneg hs1),
-      abs_of_nonneg (by linarith : (0 : ℝ) ≤ (Fintype.card (ιs s) : ℝ))] using hs
   filter_upwards [hn.eventually_ge_atTop 2, hnR.eventually_ge_atTop (max N₀ (2 / (η₀ / 2))),
-    h_nlog] with s hs2 hsbig hslog
+    hnR.eventually (Real.eventually_log_le_mul_rpow one_pos
+      (by positivity : 0 < ε / 2 * Real.log 2))] with s hs2 hsbig hslog
+  rw [Real.rpow_one] at hslog
   set n : ℕ := Fintype.card (ιs s)
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (by omega)
   obtain ⟨ht1, h2t1, hr_le_d⟩ := hN₀ n ((le_max_left _ _).trans hsbig)

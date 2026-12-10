@@ -1150,37 +1150,6 @@ theorem eval_runFrom_eq_parFinLazy_comp_prob_inv {SID ιE α β : Type} [Decidab
     exact Probability.PMF.bind_congr_on_support _ _ _ fun y hy =>
       ih (f1 y.1).1 y.2 (f1 y.1).2 (f2 y.1) (hinv' y hy)
 
-private theorem eval_runFrom_eq_parFinLazy_comp_inv {SID ιE α β : Type} [DecidableEq SID]
-    {E : ιE → Type} {M₀ : Machine OracleSpec.empty (fun _ : Unit => α)}
-    (M₁ : Machine (SSP.dynSessionSpec SID (fun _ : Unit => α)) E)
-    (M₂ : Machine OracleSpec.empty E)
-    (Inv : (SSP.parFinLazy fun _ : SID => M₀).State → M₁.State → M₂.State → Prop)
-    (hstep : ∀ s0 s1 s2, Inv s0 s1 s2 → ∀ q : ιE,
-      (∃ r s1' s2', (M₁.handle q).run s1 = pure (r, s1') ∧
-        Machine.closeEval ((M₂.handle q).run s2) = PMF.pure (r, s2') ∧ Inv s0 s1' s2') ∨
-      (∃ (sid : SID) (f1 : α → E q × M₁.State) (f2 : α → M₂.State),
-        (M₁.handle q).run s1 =
-          ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α)) (sid, ()) >>=
-            (fun a => pure (f1 a)) ∧
-        Machine.closeEval ((M₂.handle q).run s2) =
-          (Machine.closeEval (((SSP.parFinLazy fun _ : SID => M₀).handle (sid, ())).run s0)).map
-            (fun y => ((f1 y.1).1, f2 y.1)) ∧
-        ∀ y ∈ (Machine.closeEval
-            (((SSP.parFinLazy fun _ : SID => M₀).handle (sid, ())).run s0)).support,
-          Inv y.2 (f1 y.1).2 (f2 y.1)))
-    (cont : ProbOracleComp E β) (s0 : (SSP.parFinLazy fun _ : SID => M₀).State)
-    (s1 : M₁.State) (s2 : M₂.State) (hinv : Inv s0 s1 s2) :
-    (Machine.closeEval
-      ((SSP.parFinLazy fun _ : SID => M₀).runFrom (M₁.runFrom cont s1) s0)).map
-        (fun ((b, _), _) => b) =
-    (Machine.closeEval (M₂.runFrom cont s2)).map Prod.fst :=
-  eval_runFrom_eq_parFinLazy_comp_prob_inv M₁ M₂ Inv
-    (fun s0 s1 s2 h q => by
-      rcases hstep s0 s1 s2 h q with h1 | h2
-      · exact .inl h1
-      · exact .inr (.inr h2))
-    cont s0 s1 s2 hinv
-
 private structure RealLazyInv (F : DecodablePrimeOrderGroupFamily) {SID : Type}
     [DecidableEq SID] (κ : ℕ) (d : F.Desc)
     (s0 : (SSP.parFinLazy fun _ : SID => dhExpsUnitMachine F κ d).State)
@@ -1271,7 +1240,7 @@ private theorem eval_run_dhMultiRealMachine_eq_parFinLazy (F : DecodablePrimeOrd
       ((dhMultiRealLazyOracle F SID κ C d false).runFrom cont ([], fun _ => none))
       (fun _ => none))).map (fun x => x.1.1) := by
   symm
-  refine eval_runFrom_eq_parFinLazy_comp_inv
+  refine eval_runFrom_eq_parFinLazy_comp_prob_inv
     (dhMultiRealLazyOracle F SID κ C d false) (dhMultiRealMachine F gen SID κ C)
     (RealLazyInv F κ d) ?_ cont (fun _ => none) ([], fun _ => none)
     ({ secParam := κ, desc := d }, fun _ => none)
@@ -1294,7 +1263,7 @@ private theorem eval_run_dhMultiRealMachine_eq_parFinLazy (F : DecodablePrimeOrd
           hinv⟩
       | key =>
         have hk := realLazyInv_key_step F gen κ C d i hi sid s0 sessMap sm auths₁ hinv
-        refine .inr ⟨sid,
+        refine .inr (.inr ⟨sid,
           fun e =>
             let sess := (assocGet sessMap sid).getD {}
             let st := (auths₁ sid).getD { secParam := κ }
@@ -1305,7 +1274,7 @@ private theorem eval_run_dhMultiRealMachine_eq_parFinLazy (F : DecodablePrimeOrd
               ((auths₁ sid).getD { secParam := κ })
             ({ sm with sessions := assocSet sm.sessions sid res.2.1 },
               Function.update auths₁ sid (some res.2.2)),
-          by simp [dhMultiRealLazyOracle, StateT.run, hi], hk.1, hk.2⟩
+          by simp [dhMultiRealLazyOracle, StateT.run, hi], hk.1, hk.2⟩)
   · exact .inl ⟨.inl none, (sessMap, auths₁), (sm, auths₁), rfl,
       by erw [dhMultiRealMachine_handle_inr_inl, Machine.closeEval_pure]; rfl, hinv⟩
   · exact .inl ⟨.inr (.inl (some d)), (sessMap, auths₁), (sm, auths₁), rfl,
@@ -1531,11 +1500,12 @@ private theorem eval_run_dhMultiIdealMachine_eq_parFinLazy (F : DecodablePrimeOr
       (fun _ => none))).map (fun x => x.1.1) := by
   have hext : decide (C ≠ ∅) = true := decide_eq_true (Finset.ne_empty_iff_nonempty.mpr hC)
   symm
-  exact eval_runFrom_eq_parFinLazy_comp_inv
+  exact eval_runFrom_eq_parFinLazy_comp_prob_inv
     (dhMultiIdealLazyOracle F SID κ C d false) (dhMultiIdealMachine F gen SID κ C)
     (IdealLazyInv F κ d)
     (fun s0 s1 s2 hinv q =>
-      eval_run_dhMultiIdealMachine_eq_parFinLazy_step F gen κ C hC d hext s0 s1 s2 hinv q)
+      (eval_run_dhMultiIdealMachine_eq_parFinLazy_step F gen κ C hC d hext s0 s1 s2 hinv
+        q).imp_right .inr)
     cont (fun _ => none) ([], [])
     ([], { secParam := κ, external := decide (C ≠ ∅), desc := d })
     ⟨rfl, hext, rfl, rfl, fun _ => by dsimp [KeGroupMultiState.emptySession, assocGet]; rw [hext],

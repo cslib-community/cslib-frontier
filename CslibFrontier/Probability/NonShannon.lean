@@ -11,11 +11,13 @@ public import CslibFrontier.Probability.MutualInformation
 public import Mathlib.Topology.Basic
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Topology.Algebra.Ring.Basic
 import Mathlib.Topology.Order.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Copy Lemma and non-Shannon information inequalities
@@ -162,27 +164,16 @@ theorem condCopy_apply (P : PMF (α × β × γ)) (c : α) (a : β) (b : γ) (a'
 /-- Projecting `condCopy P` onto the original coordinates `(C, A, B)` recovers `P`. -/
 theorem condCopy_map_orig (P : PMF (α × β × γ)) :
     (condCopy P).map (fun ⟨c, a, b, _⟩ => (c, a, b)) = P := by
-  simp only [condCopy, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  change P.bind (fun t => (conditionalSnd _ t.1).map (Function.const β t)) = P
-  simp only [PMF.map_const, PMF.bind_pure]
+  dsimp only [condCopy]
+  pmf_swap
 
 /-- Projecting `condCopy P` onto `(C, A')` recovers the `(C, A)` marginal of `P`
 ([DoughertyFreilingZeger2011], Lemma 2, property C1, p. 3). -/
 theorem condCopy_map_copy (P : PMF (α × β × γ)) :
     (condCopy P).map (fun ⟨c, _, _, a'⟩ => (c, a')) = P.map (fun ⟨c, a, _⟩ => (c, a)) := by
-  calc (condCopy P).map (fun ⟨c, _, _, a'⟩ => (c, a'))
-    _ = P.bind (fun t =>
-          (conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a')) t.1).map (t.1, ·)) := by
-          simp only [condCopy, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    _ = (P.map Prod.fst).bind
-          (fun c => (conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a')) c).map (c, ·)) := by
-          rw [PMF.bind_map]
-          rfl
-    _ = ((P.map fun ⟨c', a', _⟩ => (c', a')).map Prod.fst).bind
-          (fun c => (conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a')) c).map (c, ·)) := by
-          rw [PMF.map_comp]
-          rfl
-    _ = P.map (fun ⟨c, a, _⟩ => (c, a)) := bind_conditionalSnd _
+  rw [← bind_conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a'))]
+  dsimp only [condCopy]
+  pmf_swap
 
 /-- In `condCopy P`, the copy `A'` is conditionally independent of `(A, B)` given `C`:
 `I((A, B); A' | C) = 0` ([DoughertyFreilingZeger2011], Lemma 2, property C2, p. 3). -/
@@ -659,16 +650,12 @@ theorem entVec_copyTuple_map {n : ℕ} {α : Fin n → Type u} [∀ i, Finite (�
     calc ((copyTuple P C U).map (S.map Fin.castSuccEmb).restrict).map g
       _ = ((condCopy (P.map fun x => (C.restrict x, U.restrict x, x))).map
             (fun ⟨c, u, x, _⟩ => (c, u, x))).map (fun t => S.restrict t.2.2) := by
-            simp only [copyTuple, PMF.map_comp]
-            congr 1
-            funext t
-            funext ⟨k, hk⟩
-            exact castCopyCoord_copyVec t.2.2.2 t.2.2.1 k
+            rw [copyTuple, PMF.map_comp, PMF.map_comp]
+            exact (map_map_eq_map _ fun t => funext fun ⟨k, hk⟩ =>
+              (castCopyCoord_copyVec t.2.2.2 t.2.2.1 k).symm).symm
       _ = (P.map fun x => (C.restrict x, U.restrict x, x)).map (fun t => S.restrict t.2.2) := by
             rw [condCopy_map_orig]
-      _ = P.map S.restrict := by
-            rw [PMF.map_comp]
-            rfl
+      _ = P.map S.restrict := map_map_eq_map P fun _ => rfl
   rw [entVec, entVec, ← hlaw]
   exact (entropy_map_of_injective _ hg).symm
 

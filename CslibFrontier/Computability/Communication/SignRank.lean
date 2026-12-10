@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Matrix.Mul
 
@@ -279,8 +280,7 @@ theorem exists_int_mul_signRepresents [Finite X] [Finite Y] {ι : Type*} [Fintyp
   have hxy := hN x y
   have heq : ∑ i, (⌊(N : ℝ) * U x i⌋ : ℝ) / N * ((⌊(N : ℝ) * V i y⌋ : ℝ) / N) =
       (∑ i, (⌊(N : ℝ) * U x i⌋ : ℝ) * ⌊(N : ℝ) * V i y⌋) / (N : ℝ) ^ 2 := by
-    rw [sum_div]
-    exact sum_congr rfl fun i _ => by ring
+    sum_ring
   rw [heq, mul_div_assoc'] at hxy
   rcases div_pos_iff.mp hxy with ⟨h1, _⟩ | ⟨_, h2⟩
   · simpa [Matrix.mul_apply] using h1
@@ -300,10 +300,8 @@ theorem signRank_equality_le_three [Finite Y] [DecidableEq Y] :
     have hne : (Fintype.equivFin Y x : ℕ) ≠ Fintype.equivFin Y y := fun h =>
       hxy ((Fintype.equivFin Y).injective (Fin.ext h))
     rcases Nat.lt_or_gt_of_ne hne with h | h
-    · have : e x + 1 ≤ e y := by simp only [e]; exact_mod_cast h
-      nlinarith
-    · have : e y + 1 ≤ e x := by simp only [e]; exact_mod_cast h
-      nlinarith
+    · dsimp only [e]; cast_nlinarith
+    · dsimp only [e]; cast_nlinarith
   let U : Matrix Y (Fin 3) ℝ := Matrix.of fun x i => ![e x ^ 2 - 1 / 4, e x, 1] i
   let V : Matrix (Fin 3) Y ℝ := Matrix.of fun i y => ![1, -2 * e y, e y ^ 2] i
   have hUV : ∀ x y, (U * V) x y = (e x - e y) ^ 2 - 1 / 4 := by

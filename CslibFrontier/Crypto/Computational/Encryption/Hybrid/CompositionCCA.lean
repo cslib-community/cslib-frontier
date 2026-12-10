@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.DEMCCA
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Adaptive CCA security of hybrid encryption
@@ -347,13 +348,12 @@ theorem eval_kemCCARealGame_hybridToKEMCCA (E : SymmetricCipher)
     simp only [hphase1, hphase2]
     rfl
   rw [PMF.bind_congr_on_support _ _ _ hfixed]
-  simp only [cca2GameOn, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  simp only [cca2GameOn, pmf_norm]
   rw [PMF.bind_comm]
   congr 1 with choice : 1
   by_cases hv : ((ChoiceOut.msg₀ choice.1).length == n &&
       (ChoiceOut.msg₁ choice.1).length == n) = true
-  · simp only [hv, ↓reduceIte, hybridEncrypt, ProbComp.eval_bind, ProbComp.eval_map,
-      PMF.bind_bind, PMF.bind_map, Function.comp_def, ProbComp.eval_pure, PMF.pure_bind]
+  · simp only [hv, ↓reduceIte, hybridEncrypt, pmf_norm]
   · simp [hv]
 
 private theorem computableInPolyTime_hybridKEMReply (E : SymmetricCipher)
@@ -436,35 +436,7 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
     IsOraclePPTOn.cond (by polytime) (ComputableInPolyTime.const ([] : List Bool)).isOraclePPTOn
       (isOraclePPTOn_hybridKEMCCAHandler E hctSpace hF hdecBound
         (by polytime) (by polytime) (by polytime) (by polytime))
-  obtain ⟨c, d, hsize⟩ :=
-    (computableInPolyTime_hybridKEMReply E hF).polyBounded_length.exists_le
-  let resources := fun (a : α) (ct : List Bool) =>
-    (encSilentOption encBits (E.decrypt (n a) (key a) (dropDelimited ct))).length +
-      c * (2 * n a + 2 * (dropDelimited ct).length + decBound (n a) (undelimit ct) + 5) ^ d
-  have hres : ComputableInPolyTime (fun p : α × List Bool => resources p.1 p.2)
-      (encProd input encBits) encUnary := by
-    polytime [resources]
-  simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  apply IsOraclePPTOn.interpret_preprocess_open' hprogram ComputableInPolyTime.id' hhandler hres
-  intro a request reply hreply
-  split_ifs at hreply with hr
-  · cases OracleComp.eq_of_mem_supportWith_pure hreply
-    exact Nat.zero_le _
-  · unfold hybridKEMCCAHandler at hreply
-    split_ifs at hreply
-    · cases OracleComp.eq_of_mem_supportWith_pure hreply
-      exact Nat.le_add_right _ _
-    · obtain ⟨raw, hraw, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
-      cases OracleComp.eq_of_mem_supportWith_pure hreply
-      obtain ⟨full, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hraw
-      have hlen := List.length_take_le (decBound (n a) (undelimit request.2)) full
-      have h := hsize (n a, dropDelimited request.2,
-        full.take (decBound (n a) (undelimit request.2)))
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at h
-      exact (h.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))).trans
-        (Nat.le_add_left _ _)
-    · cases OracleComp.eq_of_mem_supportWith_pure hreply
-      exact Nat.zero_le _
+  exact hprogram.isOraclePPTOn_simulate ComputableInPolyTime.id' hhandler
 
 @[local fun_prop]
 private theorem isOraclePPTOn_hybridKEMCCAInterpret_plain (E : SymmetricCipher)
@@ -926,16 +898,13 @@ theorem hybridDecrypt_postprocessed_hybridEncrypt (E : SymmetricCipher)
       some msg := by
   apply hybridDecrypt_hybridEncrypt (hct := hct)
   · intro k ctK hk
-    rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hk
-    obtain ⟨kc, hkc, rfl, rfl⟩ := hk
+    supp_cases hk with ⟨kc, hkc, rfl, rfl⟩
     exact hctSpace kc hkc
   · intro k ctK hk
-    rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hk
-    obtain ⟨kc, hkc, rfl, rfl⟩ := hk
+    supp_cases hk with ⟨kc, hkc, rfl, rfl⟩
     simp [hcorrect kc hkc]
   · rintro k ctD ⟨ctK, hk⟩ hctD
-    rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hk
-    obtain ⟨kc, hkc, rfl, rfl⟩ := hk
+    supp_cases hk with ⟨kc, hkc, rfl, rfl⟩
     exact E.decrypt_encrypt n _ (hsupport kc hkc) msg hmsg ctD hctD
 
 end Cslib.Crypto.Encryption

@@ -10,10 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
+import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 
 /-!
@@ -247,12 +249,8 @@ theorem sum_output_invProtocol {F : Type} [Field F] [Fintype F] [DecidableEq F] 
   by_cases hm : m = 0
   · subst hm; simp
   · have : NeZero m := ⟨hm⟩
-    rw [evalWith_invProtocol, PMF.mem_support_bind_iff] at hres
-    obtain ⟨rShares, hrShares, hres⟩ := hres
-    rw [PMF.mem_support_map_iff] at hres
-    obtain ⟨wShares, hwShares, rfl⟩ := hres
-    simp only [sampleUnitMask, pmf_norm, PMF.mem_support_bind_iff] at hrShares
-    obtain ⟨r, _, hrShares⟩ := hrShares
+    supp_cases hres [evalWith_invProtocol] with ⟨rShares, hrShares, wShares, hwShares, rfl⟩
+    supp_cases hrShares [sampleUnitMask] with ⟨r, hrShares⟩
     have hsumR : ∑ i : Fin m, rShares i = (r : F) :=
       ProbComp.sum_sampleAdditiveShares (r : F) hrShares
     have hsumW : ∑ j : Fin m, wShares j = (∑ i : Fin m, x i) * (r : F) := by
@@ -342,34 +340,23 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
   let jSim : Fin m := ⟨0, Nat.pos_of_ne_zero hm⟩
   let E : Finset (Fin m) := Finset.univ.erase jSim
   let X : Fˣ := Units.mk0 (∑ i : Fin m, x i) hx
-  let equiv : (Fˣ × (E → F)) ≃ ((E → F) × Fˣ) :=
-    { toFun := fun ⟨r, rE⟩ => (fun k => ((X * r : Fˣ) : F)⁻¹ * rE k, X * r)
-      invFun := fun ⟨zE, u⟩ => (X⁻¹ * u, fun k => (u : F) * zE k)
-      left_inv := fun ⟨r, rE⟩ => Prod.ext (by simp) (funext fun k => by
-        dsimp only; rw [← mul_assoc, mul_inv_cancel₀ (X * r).ne_zero, one_mul])
-      right_inv := fun ⟨zE, u⟩ => Prod.ext (funext fun k => by
-        dsimp only; rw [mul_inv_cancel_left, ← mul_assoc, inv_mul_cancel₀ u.ne_zero, one_mul])
-        (by simp) }
-  have hideal :
-      ProbComp.eval (idealJoint (invFunctionality F m) I (invSim F m I) x) =
-        (PMF.uniformOfFintype ((E → F) × Fˣ)).bind fun ⟨zE, u⟩ =>
-          let z := ProbComp.completeSharesErase jSim (∑ i : Fin m, x i)⁻¹ zE
-          (ProbComp.eval (ProbComp.sampleAdditiveShares m (u : F))).map fun w =>
-            (fun i : I => invViewOf i.val (x i.val) ((u : F) * z i.val) (w i.val) w, z) := by
-    rw [eval_idealJoint]
-    simp only [invFunctionality, invSim, Finset.restrict, ProbComp.eval_uniform,
-      ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim (∑ i : Fin m, x i)⁻¹,
-      pmf_norm, PMF.bind_map, Function.comp_def]
-    rw [← PMF.uniformOfFintype_prod]
-    simp only [pmf_norm, PMF.map, Function.comp_def]
-    rfl
-  rw [hideal, realJoint_invProtocol_eq I x jSim X rfl]
-  refine (PMF.uniformOfFintype_bind_bijective equiv.bijective fun ⟨r, rE⟩ => ?_).symm
-  refine congrArg (PMF.map · _) (funext fun w => ?_)
-  rw [completeSharesErase_invLocalShare jSim x X r rfl rE]
-  refine Prod.ext (funext fun i => congrArg (fun a => invViewOf i.val (x i.val) a _ _) ?_) rfl
-  dsimp only [invLocalShare]
-  rw [← mul_assoc, mul_inv_cancel₀ (X * r).ne_zero, one_mul]
+  rw [eval_idealJoint, realJoint_invProtocol_eq I x jSim X rfl]
+  simp only [invFunctionality, invSim, Finset.restrict, ProbComp.eval_uniform,
+    ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim (∑ i : Fin m, x i)⁻¹,
+    pmf_norm, PMF.bind_map, Function.comp_def]
+  relabel_uniform ← (fun p => (fun k => ((X * p.1 : Fˣ) : F)⁻¹ * p.2 k, X * p.1)) with p
+  · rintro ⟨r₁, rE₁⟩ ⟨r₂, rE₂⟩ h
+    obtain ⟨hE, hX⟩ := Prod.mk.inj h
+    have hr : r₁ = r₂ := mul_left_cancel hX
+    subst hr
+    exact Prod.ext rfl (funext fun k =>
+      mul_left_cancel₀ (inv_ne_zero (X * r₁).ne_zero) (congr_fun hE k))
+  · rw [PMF.map]
+    refine congrArg (PMF.bind _) (funext fun w => congrArg PMF.pure ?_)
+    rw [completeSharesErase_invLocalShare jSim x X p.1 rfl p.2]
+    refine Prod.ext (funext fun i => congrArg (fun a => invViewOf i.val (x i.val) a _ _) ?_) rfl
+    dsimp only [invLocalShare]
+    rw [← mul_assoc, mul_inv_cancel₀ (X * p.1).ne_zero, one_mul]
 
 /-! ### Consuming protocol: secure field division via `invProtocol` and `.sharedMul` -/
 
@@ -511,10 +498,7 @@ private theorem idealJoint_eq_realJoint_divHybridProtocol {F : Type} [Field F] [
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (ab : Fin m → F × F) :
     ProbComp.eval (idealJoint (divFunctionality F m) I (divHybridSim F m I) ab) =
       (divHybridProtocol F m).realJoint (divHybridWorld F m) I ab := by
-  have hm : m ≠ 0 := by
-    rintro rfl
-    exact hI (Finset.eq_univ_of_forall fun i => Fin.elim0 i)
-  have : NeZero m := ⟨hm⟩
+  have : NeZero m := Fin.neZero_of_ne_univ hI
   rw [eval_idealJoint, Protocol.realJoint, Protocol.evalWith_eq]
   change (ProbComp.eval (divFunctionality F m ab)).bind _ =
     ((ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind _).map _
@@ -596,27 +580,20 @@ theorem sum_output_divProtocol {F : Type} [Field F] [Fintype F] [DecidableEq F] 
     change _ ∈ ((ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind
       _).support at hrj
     rw [ProbComp.eval_pi_pure, PMF.pure_bind] at hrj
-    simp only [divHybridProtocol, divSub, Composition.kernelRun, Function.Embedding.refl_apply,
-      Round.deliverOracle_apply, PMF.mem_support_map_iff, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hrj
-    obtain ⟨w1, ⟨⟨_, y⟩, hy, ⟨w2, ⟨⟨_, z⟩, hz, ⟨_, rfl, hzEq⟩⟩, hyEq⟩⟩, hEq⟩ := hrj
+    supp_cases hrj [divHybridProtocol, divSub, Composition.kernelRun,
+      Function.Embedding.refl_apply, Round.deliverOracle_apply] with
+        ⟨w1, ⟨⟨_, y⟩, hy, ⟨w2, ⟨⟨_, z⟩, hz, hzEq⟩, hyEq⟩⟩, _, h1⟩
     have hz_eq : res.2 = z := by
-      have h1 : w1.2 = res.2 := (Prod.mk.inj hEq).2
       have h2 : w2.2 = w1.2 := (Prod.mk.inj hyEq).2
       have h3 : z = w2.2 := (Prod.mk.inj hzEq).2
       rw [← h1, ← h2, ← h3]
-    rw [Protocol.realJoint, PMF.mem_support_map_iff] at hy
-    obtain ⟨resInv, hresInv, hInvEq⟩ := hy
-    have hy_sum : ∑ i : Fin m, y i = (∑ i : Fin m, (ab i).2)⁻¹ := by
-      rw [← (Prod.mk.inj hInvEq).2]
-      exact sum_output_invProtocol (fun i => (ab i).2) hresInv
-    rw [← idealJoint_eq_realJoint_sharedMulOracle, eval_idealJoint, PMF.mem_support_bind_iff] at hz
-    obtain ⟨z', hz', hz'Eq⟩ := hz
-    rw [PMF.mem_support_map_iff] at hz'Eq
-    obtain ⟨_, _, hz'Eq⟩ := hz'Eq
-    rw [hz_eq, ← (Prod.mk.inj hz'Eq).2]
+    supp_cases hy [Protocol.realJoint, Prod.map] with ⟨resInv, hresInv, _, rfl⟩
+    have hy_sum := sum_output_invProtocol (fun i => (ab i).2) hresInv
+    supp_cases hz [← idealJoint_eq_realJoint_sharedMulOracle, eval_idealJoint] with
+      ⟨z', hz', _, _, _, hz'Eq⟩
+    rw [hz_eq, ← hz'Eq]
     have hmul := ProbComp.sum_sampleAdditiveShares
-      ((∑ i : Fin m, ((ab i).1, y i).1) * ∑ i : Fin m, ((ab i).1, y i).2) hz'
+      ((∑ i : Fin m, ((ab i).1, resInv.2 i).1) * ∑ i : Fin m, ((ab i).1, resInv.2 i).2) hz'
     simpa [hy_sum, div_eq_mul_inv] using hmul
 
 /-- Exact joint view-and-output equality for `divProtocol` in `invWorld F m`: for every proper

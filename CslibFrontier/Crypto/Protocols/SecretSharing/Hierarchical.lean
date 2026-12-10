@@ -12,11 +12,10 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linea
 public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.LinearAlgebra.Vandermonde
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.CharP.Defs
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
 # Hierarchical threshold secret sharing via Birkhoff interpolation (Tassa): algebraic core
@@ -308,16 +307,10 @@ theorem exists_nonzero_kernel_of_not_polya {k : ℕ} {pt : Party → F} {level :
   rw [PolyaSatisfied] at hnp
   push Not at hnp
   obtain ⟨r, hrk, hcard⟩ := hnp
-  have hlt :
-      Module.finrank F ({i // i ∈ S.filter fun i => level i ≤ r} → F) <
-        Module.finrank F (Fin (r + 1) → F) := by
-    simpa only [Module.finrank_pi, Module.finrank_self, Finset.sum_const, Finset.card_univ,
-      Fintype.card_coe, Fintype.card_fin, smul_eq_mul, mul_one] using hcard
-  have hker := LinearMap.ker_ne_bot_of_finrank_lt hlt
-    (f := Matrix.mulVecLin (birkhoffMatrix (r + 1)
+  obtain ⟨c, hc0, hcKer⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt
+    (Matrix.mulVecLin (birkhoffMatrix (r + 1)
       (fun p : {i // i ∈ S.filter fun i => level i ≤ r} => pt p.val)
-      (fun p => level p.val)))
-  obtain ⟨c, hcKer, hc0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hker
+      (fun p => level p.val))) (by simpa only [Fintype.card_coe, Fintype.card_fin] using hcard)
   refine ⟨((Polynomial.degreeLTEquiv F (r + 1)).symm c).val,
     Subtype.coe_ne_coe.mpr
       ((map_ne_zero_iff (Polynomial.degreeLTEquiv F (r + 1)).symm
@@ -328,7 +321,7 @@ theorem exists_nonzero_kernel_of_not_polya {k : ℕ} {pt : Party → F} {level :
   intro i hiS
   rw [birkhoffShare_degreeLTEquiv]
   by_cases hir : level i ≤ r
-  · exact congrFun (LinearMap.mem_ker.mp hcKer) ⟨i, Finset.mem_filter.mpr ⟨hiS, hir⟩⟩
+  · exact congrFun hcKer ⟨i, Finset.mem_filter.mpr ⟨hiS, hir⟩⟩
   · refine Finset.sum_eq_zero fun j _ => ?_
     rw [birkhoffEntry, Nat.descFactorial_eq_zero_iff_lt.mpr (by omega), Nat.cast_zero, zero_mul,
       zero_mul]

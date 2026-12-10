@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.BGN
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Security for Boneh–Goh–Nissim 2-DNF Evaluation and Re-Randomization
@@ -205,9 +207,8 @@ theorem bgnEncAdvantage_le_subgroupAdvantage (k : ℕ → ℕ) (G GT : ℕ → T
     have hshift : ∀ m : ZMod (k n),
         ((PMF.uniformOfFintype (ZMod (k n))).map fun u => m • (P n).g + u • (P n).g) =
           (PMF.uniformOfFintype (ZMod (k n))).map fun u => u • (P n).g := fun m => by
-      conv_rhs => rw [← PMF.uniformOfFintype_map_add_left m, PMF.map_comp]
-      refine congrArg (PMF.map · _) (funext fun u => ?_)
-      simp only [Function.comp_def, add_smul]
+      relabel_uniform (m + ·) with u
+      exact (add_smul m u (P n).g).symm
     rw [bgnSubgroupIdealGame, bgnSubgroupIdealGame, PMF.bind_map, PMF.bind_map]
     have hbind : ∀ m : ZMod (k n),
         ((PMF.uniformOfFintype (ZMod (k n))).bind fun u =>
@@ -219,9 +220,7 @@ theorem bgnEncAdvantage_le_subgroupAdvantage (k : ℕ → ℕ) (G GT : ℕ → T
     dsimp only [Function.comp_def, bgnShiftDistinguisher]
     rw [hbind (m₀ n), hbind (m₁ n)]
   rw [henc_eq m₀, henc_eq m₁]
-  refine (Game.advantage_triangle _
-    (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ (D A)) n) _).trans_eq ?_
-  rw [← hid_eq, Game.advantage_comm (bgnSubgroupIdealGame k G GT P _ n)]
+  game_trans using [le_rfl, hid_eq, le_rfl]
 
 end SubgroupTransfer
 
@@ -267,14 +266,12 @@ theorem advantage_bgnEvalDNFGame_ne_count (k : ℕ → ℕ) (G GT : ℕ → Type
         (fun (_ : Unit) j c =>
           PMF.pure (decide (((P j).decryptT c).map Fin.val =
             some (satisfiedCount (φ₁ j) (x₁ j) % (P j).q₂)))) () n) = 1 := by
-  have hL := eval_bgnEvalDNFGame_ne_count k G GT P φ₁ x₁ ρ₁
-    (fun j => satisfiedCount (φ₁ j) (x₁ j) % (P j).q₂) hgT
-  have hR := eval_bgnEvalDNFGame_ne_count k G GT P φ₂ x₂ ρ₂
-    (fun j => satisfiedCount (φ₁ j) (x₁ j) % (P j).q₂) hgT
-  simp only [decide_true] at hL
-  simp only [hne.symm, decide_false] at hR
-  rw [hL, hR, Game.advantage_pure_false]
-  simp [Game.succProbability]
+  rw [eval_bgnEvalDNFGame_ne_count k G GT P φ₁ x₁ ρ₁
+      (fun j => satisfiedCount (φ₁ j) (x₁ j) % (P j).q₂) hgT,
+    eval_bgnEvalDNFGame_ne_count k G GT P φ₂ x₂ ρ₂
+      (fun j => satisfiedCount (φ₁ j) (x₁ j) % (P j).q₂) hgT,
+    decide_eq_true rfl, decide_eq_false hne.symm,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- **Trivial-blinding witness (`h = 0`):** when `(P n).h = 0` (e.g. `a = 0`, or `q₂ • g = 0`),
 `P.enc m r = m • P.g` deterministically, so two plaintexts with `(m₀ n) • g ≠ (m₁ n) • g` are
@@ -299,12 +296,8 @@ theorem advantage_bgnEncGame_trivial_blinding (k : ℕ → ℕ) (G GT : ℕ → 
     rw [bgnEncGame, PMF.bind_map]
     dsimp only [Function.comp_def]
     exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => by rw [henc]
-  have hL := heval m₀
-  have hR := heval m₁
-  simp only [decide_true] at hL
-  simp only [hne.symm, decide_false] at hR
-  rw [hL, hR, Game.advantage_pure_false]
-  simp [Game.succProbability]
+  rw [heval m₀, heval m₁, decide_eq_true rfl, decide_eq_false hne.symm,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end NonVacuity
 

@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.OuterGame
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Base `Ω(n)` Bound, `MetaTree` Aggregation, and `optBits` Bridges
@@ -47,9 +49,8 @@ open Cslib.BitString Cslib.Probability
 theorem optBits_le_benchmarkBits_add {U V n : ℕ} (hn : n ≤ U) (hV : 1 ≤ V) :
     (Dynamic.optBits U V n : ℝ) ≤ benchmarkBits U V n + (n : ℝ) + 1 := by
   have hc1 := (clog_two_lt_logb_add_one (Nat.choose_pos hn)).le
-  have hn_mul := mul_le_mul_of_nonneg_left (clog_two_lt_logb_add_one hV).le (Nat.cast_nonneg n)
-  simp only [Dynamic.optBits, benchmarkBits_eq, Nat.cast_add, Nat.cast_mul]
-  linarith only [hc1, hn_mul]
+  simp only [Dynamic.optBits, benchmarkBits_eq]
+  cast_nlinarith only [hc1, (clog_two_lt_logb_add_one hV).le]
 
 /-- Tight `+ 1`-bit bridge from `Dynamic.optBits` to `benchmarkBits` when `V = 2 ^ b` (including
 key-only dictionaries `V = 1 = 2 ^ 0`). -/
@@ -241,8 +242,7 @@ theorem det_expectedSeqProbes_ge_linear (withQueries : Bool) {U V n cells w : �
           (by exact_mod_cast one_le_initStepProbe_add_swap withQueries hcorr i s))
     simp only [mul_add, Finset.sum_add_distrib, hswap_sum] at h1
     linarith only [h1]
-  calc ((n : ℝ) / 2) = ∑ _i : Fin n, (1 / 2 : ℝ) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+  calc ((n : ℝ) / 2) = ∑ _i : Fin n, (1 / 2 : ℝ) := by sum_ring [Fintype.card_fin]
     _ ≤ ∑ i : Fin n, ∑ s, (μ s).toReal * (stepProbe s i.val : ℝ) :=
         Finset.sum_le_sum fun i _ => hstep_ge i
     _ = ∑ s, (μ s).toReal * (∑ i : Fin n, (stepProbe s i.val : ℝ)) := by
@@ -314,9 +314,7 @@ theorem det_expectedSeqProbes_ge_of_outer_tree (withQueries : Bool) {U V n cells
       rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
       have hbh : T.blockSize (ℓ + 1) ≤ T.horizon :=
         (hblock_half ℓ hℓ).trans ((Nat.div_le_self n 2).trans_eq hT_hor.symm)
-      have hn_r : (n : ℝ) ≤ 2 * ((T.nodeCount (ℓ + 1) : ℝ) * (T.blockSize (ℓ + 1) : ℝ)) := by
-        exact_mod_cast (hT_hor ▸ T.horizon_le_two_mul_nodeCount_mul_blockSize hbh)
-      nlinarith only [hn_r, hγ]
+      cast_nlinarith only [hT_hor ▸ T.horizon_le_two_mul_nodeCount_mul_blockSize hbh, hγ]
     calc h1_real * (γ / 200) * (n : ℝ)
         = ∑ _ℓ ∈ Finset.Ico 1 H, (γ / 200) * (n : ℝ) := by
           rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]; dsimp [h1_real]; ring
@@ -329,8 +327,7 @@ theorem det_expectedSeqProbes_ge_of_outer_tree (withQueries : Bool) {U V n cells
         E (fun s => T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b)) =
         E (fun s => ∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
           T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b) := by
-      dsimp only [E]; rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun s _ => by rw [← Finset.mul_sum, Nat.cast_sum]
+      sum_ring [E, Nat.cast_sum]
     simp_rw [hrow]
     refine hE_sum_le (Finset.Ico 1 H) _ _ fun s =>
       (Finset.sum_le_sum_of_subset fun x hx => Finset.mem_range.mpr (Finset.mem_Ico.mp hx).2).trans

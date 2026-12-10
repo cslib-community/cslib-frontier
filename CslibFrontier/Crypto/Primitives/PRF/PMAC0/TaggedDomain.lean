@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.MaskReduction
 public import CslibFrontier.Probability.HashFamily
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Tagged word domain for the PMAC0 mask
@@ -27,6 +27,7 @@ the collision probability under the fair-bit mask draw.
 
 * `Cslib.Crypto.PRF.pmac0TaggedWordValid_iff`: the test recognizes the tagged residue words.
 * `Cslib.Crypto.PRF.computableInPolyTime_pmac0TaggedWordValid`: the test runs in polynomial time.
+* `Cslib.Crypto.PRF.isUniversalHash_pmac0MaskedWord`: the uniform-residue collision bound.
 * `Cslib.Crypto.PRF.isUniversalHash_pmac0MaskWordHash`: the fair-bit mask has collision
   probability at most `1 / p + 1 / 2 ^ n` on distinct valid requests.
 -/
@@ -68,30 +69,20 @@ theorem computableInPolyTime_pmac0TaggedWordValid {p ℓ width : ℕ → ℕ}
     (hwidth : ComputableInPolyTime width encUnary encUnary) :
     ComputableInPolyTime (fun x => pmac0TaggedWordValid (p x.1) (ℓ x.1) (width x.1) x.2)
       (encProd encUnary encBits) encBool := by
-  let enc := encProd encUnary encBits
-  have hcap := hℓ.comp (ComputableInPolyTime.fst encUnary encBits)
-  have hidx : ComputableInPolyTime
-      (fun x : ℕ × List Bool => (x.2.take (ℓ x.1)).count true) enc encUnary :=
-    .bitsCountWithInput (by polytime) (.const true)
-  have hres : ComputableInPolyTime
-      (fun x : ℕ × List Bool => BitString.binaryValue (x.2.drop (ℓ x.1))) enc encNat :=
-    ComputableInPolyTime.bitsBinaryValue.comp (by polytime)
-  have hblock := Complexity.binaryWord_polyTime (hwidth.comp (.fst _ _)) hres
-  unfold pmac0TaggedWordValid
-  refine ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.unary_lt' hidx hcap).prod
-        (ComputableInPolyTime.binary_lt' hres (hp.comp (.fst _ _))))).prod ?_)
-  exact ComputableInPolyTime.decide_eq' (.snd _ _)
-    (UHF.computableInPolyTime_xorHashTaggedWord hcap hblock hidx)
+  have _ : ComputableInPolyTime
+      (fun x : ℕ × List Bool =>
+        BitString.binaryWord (width x.1) (BitString.binaryValue (x.2.drop (ℓ x.1))))
+      (encProd encUnary encBits) encBits :=
+    Complexity.binaryWord_polyTime (by realize_ppt) (by realize_ppt)
+  realize_ppt [pmac0TaggedWordValid]
 
-/-- With the textbook's prime modulus and position cap, the affine mask on valid words is
-almost universal under the actual fair-bit draw. The `2⁻ⁿ` term is the sampling error. -/
-theorem isUniversalHash_pmac0MaskWordHash (p ℓ width n : ℕ) [Fact p.Prime] (hcap : ℓ ≤ p) :
-    IsUniversalHash (ProbComp.eval (BitString.sampleList (pmac0MaskKeyWidth p n)))
-      (fun key (word : {w // pmac0TaggedWordValid p ℓ width w = true}) =>
-        pmac0MaskWordHash (fun _ => p) (fun _ => ℓ) (fun _ => width) n key word.val)
-      ((p : ℝ≥0∞)⁻¹ + 1 / 2 ^ n) := by
+/-- The affine evaluator on canonical tagged words has collision bound `1/p`
+under a uniform residue key and the textbook's position cap. -/
+theorem isUniversalHash_pmac0MaskedWord (p ℓ width : ℕ) [Fact p.Prime] (hcap : ℓ ≤ p) :
+    IsUniversalHash (PMF.uniformOfFintype (ZMod p))
+      (fun mask (word : {w // pmac0TaggedWordValid p ℓ width w = true}) =>
+        pmac0MaskedWord ⟨p, ℓ, width, mask.val, word.val⟩)
+      (1 / (p : ℝ≥0∞)) := by
   let : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
   intro word word' hne
   obtain ⟨b, i, hb⟩ := pmac0TaggedWordValid_iff.mp word.property
@@ -103,17 +94,29 @@ theorem isUniversalHash_pmac0MaskWordHash (p ℓ width n : ℕ) [Fact p.Prime] (
     rw [hb, hb']
     cases he
     rfl
-  let event : Set (ZMod p) := {mask | pmac0MaskedBlock mask (b, i) = pmac0MaskedBlock mask (b', i')}
+  refine le_trans ?_ ((isUniversalHash_pmac0MaskedBlock hcap) (b, i) (b', i') hpair)
+  apply PMF.toOuterMeasure_mono
+  intro key ⟨hcollision, _⟩
+  simp only [Set.mem_ofPred_eq, hb, hb', pmac0MaskedWord_tagged] at hcollision
+  apply ZMod.val_injective
+  simpa only [BitString.binaryValue_binaryWord] using congrArg BitString.binaryValue hcollision
+
+/-- With the textbook's prime modulus and position cap, the affine mask on valid words is
+almost universal under the actual fair-bit draw. The `2⁻ⁿ` term is the sampling error. -/
+theorem isUniversalHash_pmac0MaskWordHash (p ℓ width n : ℕ) [Fact p.Prime] (hcap : ℓ ≤ p) :
+    IsUniversalHash (ProbComp.eval (BitString.sampleList (pmac0MaskKeyWidth p n)))
+      (fun key (word : {w // pmac0TaggedWordValid p ℓ width w = true}) =>
+        pmac0MaskWordHash (fun _ => p) (fun _ => ℓ) (fun _ => width) n key word.val)
+      ((p : ℝ≥0∞)⁻¹ + 1 / 2 ^ n) := by
+  let : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
+  intro word word' hne
+  let event : Set (ZMod p) := {mask | pmac0MaskedWord ⟨p, ℓ, width, mask.val, word.val⟩ =
+    pmac0MaskedWord ⟨p, ℓ, width, mask.val, word'.val⟩}
   have hmeasure := (closeTo_uniform_pmac0MaskKey p n).symm event
   rw [PMF.toOuterMeasure_map_apply] at hmeasure
   rw [← one_div (p : ℝ≥0∞)]
-  refine le_trans ?_ (hmeasure.trans (add_le_add
-    ((isUniversalHash_pmac0MaskedBlock hcap) (b, i) (b', i') hpair) le_rfl))
-  apply PMF.toOuterMeasure_mono
-  intro key ⟨hcollision, _⟩
-  simp only [Set.mem_ofPred_eq, hb, hb', pmac0MaskWordHash, ← ZMod.val_natCast,
-    pmac0MaskedWord_tagged] at hcollision
-  apply ZMod.val_injective
-  simpa only [BitString.binaryValue_binaryWord] using congrArg BitString.binaryValue hcollision
+  have hUniform := isUniversalHash_pmac0MaskedWord p ℓ width hcap word word' hne
+  simpa only [event, Set.preimage, Set.mem_ofPred_eq, pmac0MaskWordHash, ZMod.val_natCast]
+    using hmeasure.trans (add_le_add hUniform le_rfl)
 
 end Cslib.Crypto.PRF

@@ -463,21 +463,19 @@ theorem card_isDepthTwoOverWeights_le {κ : Type*} [Fintype κ] [DecidableEq κ]
 
 /-! ### Embedded subcube completions and collapse of depth-two threshold circuits -/
 
-/-- Lift an assignment `u : κ → Bool` along `emb : κ → ι` (`false` outside `univ.image emb`). -/
-noncomputable def liftAssign {κ ι : Type*} [Fintype κ] [DecidableEq ι]
-    (emb : κ → ι) (u : κ → Bool) (i : ι) : Bool :=
-  if h : ∃ j : κ, emb j = i then u h.choose else false
+/-- Lift an assignment `u : κ → Bool` along `emb : κ → ι` (`false` outside `Set.range emb`). -/
+noncomputable def liftAssign {κ ι : Type*} (emb : κ → ι) (u : κ → Bool) (i : ι) : Bool :=
+  Function.extend emb u (fun _ => false) i
 
 /-- Replace the coordinates of `w : ι → Bool` inside `univ.image emb` by `u : κ → Bool`. -/
 noncomputable def embedUpdate {κ ι : Type*} [Fintype κ] [DecidableEq ι]
     (emb : κ → ι) (w : ι → Bool) (u : κ → Bool) : ι → Bool :=
   restrictUpdate (univ.image emb) w (liftAssign emb u)
 
-@[simp] theorem liftAssign_emb {κ ι : Type*} [Fintype κ] [DecidableEq ι]
+@[simp] theorem liftAssign_emb {κ ι : Type*}
     {emb : κ → ι} (hinj : Function.Injective emb) (u : κ → Bool) (j : κ) :
     liftAssign emb u (emb j) = u j := by
-  have hex : ∃ j' : κ, emb j' = emb j := ⟨j, rfl⟩
-  simp only [liftAssign, hex, ↓reduceDIte]; rw [hinj hex.choose_spec]
+  simp only [liftAssign, hinj.extend_apply]
 
 @[simp] theorem embedUpdate_emb {κ ι : Type*} [Fintype κ] [DecidableEq ι]
     {emb : κ → ι} (hinj : Function.Injective emb) (w : ι → Bool) (u : κ → Bool) (j : κ) :

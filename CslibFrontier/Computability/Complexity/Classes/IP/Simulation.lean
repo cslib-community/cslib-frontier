@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
@@ -72,14 +73,105 @@ namespace Interaction
 /-- Histories, encoded as lists of pairs of words. -/
 abbrev encHistory : History ↪ List Bool := encList (encProd encBits encBits)
 
+/-- The state of a replay that only records whether it is still live: the configuration, the rest
+of the history and liveness. -/
+structure AliveState (k : ℕ) (Control Operation Entry : Type) where
+  /-- Current finite machine configuration. -/
+  config : MultiTapeMachine.FiniteConfig k Bool Control Operation
+  /-- Remaining unconsumed history entries. -/
+  rest : List Entry
+  /-- Whether the replay is still live. -/
+  live : Bool
+
+noncomputable section
+
+variable {k : ℕ} {Control Operation Entry : Type} [Finite Control] [Fintype Operation]
+
+/-- Encoding of `AliveState` as `(config, (rest, live))`: framed finite configuration
+(`encFiniteConfig`), framed remaining history (`encList encEntry`), and liveness bit
+(`encBool`). -/
+enc_structure encAliveState (encEntry : Entry ↪ List Bool) :
+    AliveState k Control Operation Entry where
+  config : (encFiniteConfig (k := k) (State := Control) (Oracle := Operation)),
+  rest : (encList encEntry), live : encBool
+
+/-- Finite observation bundle read by a single `instruction` step. -/
+private structure InstructionObs (k : ℕ) (Control Operation : Type) where
+  /-- Current control state (or `none` if halted). -/
+  state : Option Control
+  /-- Symbol currently under the input-tape head. -/
+  inputSym : Option Bool
+  /-- Symbols currently under the `k` work-tape heads. -/
+  workSyms : Fin k → Option Bool
+  /-- Current symbols under the oracle answer-channel heads. -/
+  answerSyms : Operation → Option Bool
+  /-- Random coin bit for the step. -/
+  coin : Bool
+
+omit [Fintype Operation] in
+private instance [Finite Operation] : Finite (InstructionObs k Control Operation) :=
+  Finite.of_injective
+    (fun o : InstructionObs k Control Operation =>
+      (o.state, o.inputSym, o.workSyms, o.answerSyms, o.coin))
+    fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ h => by cases h; rfl
+
+/-- Private right-nested `encProd` framing for `InstructionObs`: `state` (`encFinite`),
+`inputSym` (`encFinEnum`), `workSyms` (`encFinEnum`), `answerSyms` (`encFinite`), and `coin`
+(`encBool`) in field order, matching the 5-tuple encoding in `computableInPolyTime_instruction`
+bit-for-bit. -/
+private enc_structure encInstructionObs : InstructionObs k Control Operation where
+  state : (encFinite (Option Control)),
+  inputSym : (encFinEnum (Option Bool)),
+  workSyms : (encFinEnum (Fin k → Option Bool)),
+  answerSyms : (encFinite (Operation → Option Bool)),
+  coin : encBool
+
+/-- Input bundle `(fuel, state, coin)` for a single live replay step. -/
+private structure AliveStepIn (k : ℕ) (Control Operation Entry : Type) where
+  /-- Unary step/message-length fuel bound. -/
+  fuel : ℕ
+  /-- Current live replay state. -/
+  state : AliveState k Control Operation Entry
+  /-- Random coin bit for the step. -/
+  coin : Bool
+
+/-- Private right-nested `encProd` framing for `AliveStepIn`: unary `fuel` (`encUnary`),
+`state` (`encAliveState encEntry`), and `coin` (`encBool`) in field order. Purely private
+flattened helper replacing `(ℕ × AliveState ...) × Bool` in `computableInPolyTime_answerFromHistory`
+and `computableInPolyTime_aliveStep`; does not affect any public encoding. -/
+private enc_structure encAliveStepIn (encEntry : Entry ↪ List Bool) :
+    AliveStepIn k Control Operation Entry where
+  fuel : encUnary,
+  state : (encAliveState (k := k) (Control := Control) (Operation := Operation) encEntry),
+  coin : encBool
+
+end
+
+section
+
+variable {Entry : Type}
+
+/-- Input bundle `(input, coins, history)` for a full live replay run. -/
+private structure AliveRunIn (Entry : Type) where
+  /-- Verifier input word. -/
+  input : List Bool
+  /-- Sequence of verifier random coins. -/
+  coins : List Bool
+  /-- Recorded interaction history. -/
+  history : List Entry
+
+/-- Private right-nested `encProd` framing for `AliveRunIn`: `input` (`encBits`), `coins`
+(`encBits`), and `history` (`encList encEntry`) in field order, matching
+`encProd encBits (encProd encBits (encList encEntry))` bit-for-bit. -/
+private enc_structure encAliveRunIn (encEntry : Entry ↪ List Bool) :
+    AliveRunIn Entry where
+  input : encBits, coins : encBits, history : (encList encEntry)
+
+end
+
 variable {k : ℕ} {Control Operation Entry : Type} [DecidableEq Operation] [Inhabited Entry]
   (matchOp : Operation → Entry → Bool) (entryPair : Entry → List Bool × List Bool)
   (M : MultiTapePTM k Bool Control Operation)
-
-variable (k Control Operation Entry) in
-/-- The state of a replay that only records whether it is still live: the configuration, the rest
-of the history and liveness. -/
-abbrev AliveState := MultiTapeMachine.FiniteConfig k Bool Control Operation × List Entry × Bool
 
 /-- The instruction of `M` in the configuration `cfg` with the coin `b`, unless it has halted. -/
 def instruction (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation) (b : Bool) :
@@ -92,11 +184,11 @@ stop when the history is exhausted or sends another message. -/
 def answerFromHistory (t : ℕ) (op : Operation) (next : Control)
     (s : AliveState k Control Operation Entry) : AliveState k Control Operation Entry :=
   let ⟨cfg, rest, _⟩ := s
-  if rest.isEmpty then (cfg, rest, false)
+  if rest.isEmpty then ⟨cfg, rest, false⟩
   else if matchOp op (rest.headD default) &&
       (entryPair (rest.headD default)).1 == (cfg.channels op).1 then
-    (cfg.receive op next ((entryPair (rest.headD default)).2.take t), rest.tail, true)
-  else (cfg, rest, false)
+    ⟨cfg.receive op next ((entryPair (rest.headD default)).2.take t), rest.tail, true⟩
+  else ⟨cfg, rest, false⟩
 
 /-- The live replay step by its liveness and instruction. -/
 def taggedStep (t : ℕ) :
@@ -106,34 +198,33 @@ def taggedStep (t : ℕ) :
   | (true, none), s => s
   | (true, some (.step action symbol move)), s =>
     let ⟨cfg, rest, _⟩ := s
-    (cfg.step action symbol move, rest, true)
+    ⟨cfg.step action symbol move, rest, true⟩
   | (true, some (.query op next)), s => answerFromHistory matchOp entryPair t op next s
 
 /-- One instruction of a live replay: `taggedStep` dispatched by liveness and `instruction`. -/
 def aliveStep (t : ℕ) (s : AliveState k Control Operation Entry) (b : Bool) :
     AliveState k Control Operation Entry :=
-  let ⟨cfg, _, live⟩ := s
-  taggedStep matchOp entryPair t (live, instruction M cfg b) s
+  taggedStep matchOp entryPair t (s.live, instruction M s.config b) s
 
 /-- The live replay of `M` on the input `x` with the coins `r` against the history `h`, its replies
 truncated to the number of coins. -/
 def aliveRun (x r : List Bool) (h : List Entry) : AliveState k Control Operation Entry :=
   r.foldl (aliveStep matchOp entryPair M r.length)
-    (MultiTapeMachine.FiniteConfig.init M.initial x, h, true)
+    ⟨MultiTapeMachine.FiniteConfig.init M.initial x, h, true⟩
 
 /-- Whether the program of the coins `r` accepts after the history `h`: the replay is live, has
 consumed the whole history and has output `[true]`. -/
 def accepts (x r : List Bool) (h : List Entry) : Bool :=
-  let ⟨cfg, rest, live⟩ := aliveRun matchOp entryPair M x r h
-  live && rest.isEmpty && decide (cfg.tapes.output = [true])
+  let s := aliveRun matchOp entryPair M x r h
+  s.live && s.rest.isEmpty && decide (s.config.tapes.output = [true])
 
 theorem aliveStep_of_false (t : ℕ)
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation) (h : List Entry) (b : Bool) :
-    aliveStep matchOp entryPair M t (cfg, h, false) b = (cfg, h, false) := rfl
+    aliveStep matchOp entryPair M t ⟨cfg, h, false⟩ b = ⟨cfg, h, false⟩ := rfl
 
 theorem foldl_aliveStep_false (t : ℕ) (l : List Bool)
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation) (h : List Entry) :
-    l.foldl (aliveStep matchOp entryPair M t) (cfg, h, false) = (cfg, h, false) :=
+    l.foldl (aliveStep matchOp entryPair M t) ⟨cfg, h, false⟩ = ⟨cfg, h, false⟩ :=
   List.foldl_fixed' (aliveStep_of_false matchOp entryPair M t cfg h) l
 
 section SingleProver
@@ -144,10 +235,10 @@ variable (MUnit : MultiTapePTM k Bool Control Unit)
 private theorem aliveStep_eq_replayStep (t : ℕ)
     (s : AliveState k Control Unit (List Bool × List Bool)) (b : Bool) :
     aliveStep (fun _ _ => true) id MUnit t s b =
-      if s.2.2 then
-        match replayStep MUnit t (s.1, s.2.1) b with
-        | .ok p => (p.1, p.2, true)
-        | .error _ => (s.1, s.2.1, false)
+      if s.live then
+        match replayStep MUnit t (s.config, s.rest) b with
+        | .ok p => ⟨p.1, p.2, true⟩
+        | .error _ => ⟨s.config, s.rest, false⟩
       else s := by
   obtain ⟨cfg, rest, _ | _⟩ := s
   · rfl
@@ -175,11 +266,11 @@ private theorem foldl_aliveStep (t : ℕ) (l : List Bool)
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control Unit) (h : History) :
     match l.foldl (fun acc b => Except.bind acc fun p => replayStep MUnit t p b) (.ok (cfg, h))
     with
-    | .ok p => l.foldl (aliveStep (fun _ _ => true) id MUnit t) (cfg, h, true) = (p.1, p.2, true)
+    | .ok p => l.foldl (aliveStep (fun _ _ => true) id MUnit t) ⟨cfg, h, true⟩ = ⟨p.1, p.2, true⟩
     | .error e =>
-      (l.foldl (aliveStep (fun _ _ => true) id MUnit t) (cfg, h, true)).2.2 = false ∧
+      (l.foldl (aliveStep (fun _ _ => true) id MUnit t) ⟨cfg, h, true⟩).live = false ∧
       (∀ m, e = some m →
-        ((l.foldl (aliveStep (fun _ _ => true) id MUnit t) (cfg, h, true)).1.channels ()).1
+        ((l.foldl (aliveStep (fun _ _ => true) id MUnit t) ⟨cfg, h, true⟩).config.channels ()).1
           = m) := by
   induction l generalizing cfg h with
   | nil => rfl
@@ -206,10 +297,11 @@ private theorem foldl_aliveStep (t : ℕ) (l : List Bool)
 
 private theorem aliveRun_spec (x r : List Bool) (h : History) :
     match simulate MUnit r.length x r h with
-    | .ok p => aliveRun (fun _ _ => true) id MUnit x r h = (p.1, p.2, true)
+    | .ok p => aliveRun (fun _ _ => true) id MUnit x r h = ⟨p.1, p.2, true⟩
     | .error e =>
-      (aliveRun (fun _ _ => true) id MUnit x r h).2.2 = false ∧
-      (∀ m, e = some m → ((aliveRun (fun _ _ => true) id MUnit x r h).1.channels ()).1 = m) :=
+      (aliveRun (fun _ _ => true) id MUnit x r h).live = false ∧
+      (∀ m, e = some m →
+        ((aliveRun (fun _ _ => true) id MUnit x r h).config.channels ()).1 = m) :=
   foldl_aliveStep MUnit r.length r (MultiTapeMachine.FiniteConfig.init MUnit.initial x) h
 
 /-- When the replay succeeds on `x`, `r`, `h`, the live replay stops at the same state and stays
@@ -217,18 +309,18 @@ live. -/
 theorem aliveRun_of_simulate_ok {x r : List Bool} {h : History}
     {p : MultiTapeMachine.FiniteConfig k Bool Control Unit × History}
     (hsim : simulate MUnit r.length x r h = .ok p) :
-    aliveRun (fun _ _ => true) id MUnit x r h = (p.1, p.2, true) := by
+    aliveRun (fun _ _ => true) id MUnit x r h = ⟨p.1, p.2, true⟩ := by
   simpa [hsim] using aliveRun_spec MUnit x r h
 
 /-- When the replay pauses waiting for a reply to `m`, the live replay stops inactive with `m` on
 channel `()`. -/
 theorem aliveRun_of_simulate_error_some {x r : List Bool} {h : History} {m : List Bool}
     (hsim : simulate MUnit r.length x r h = .error (some m)) :
-    ∃ cfg rem, aliveRun (fun _ _ => true) id MUnit x r h = (cfg, rem, false) ∧
+    ∃ cfg rem, aliveRun (fun _ _ => true) id MUnit x r h = ⟨cfg, rem, false⟩ ∧
       (cfg.channels ()).1 = m := by
   have hrun := aliveRun_spec MUnit x r h
-  rw [hsim] at hrun
-  exact ⟨_, _, Prod.ext rfl (Prod.ext rfl hrun.1), hrun.2 m rfl⟩
+  rcases hst : aliveRun (fun _ _ => true) id MUnit x r h with ⟨cfg, rem, live⟩
+  simp_all
 
 /-- **The live replay decides acceptance**: `accepts` holds exactly when the program of the coins
 accepts after the history. -/
@@ -264,10 +356,10 @@ variable [Finite Control] [Fintype Operation] {encEntry : Entry ↪ List Bool}
   (hmatch : ∀ op, ComputableInPolyTime (matchOp op) encEntry encBool)
   (hpair : ComputableInPolyTime entryPair encEntry (encProd encBits encBits))
 
-/-- Live replay states, encoded by their fields. -/
-noncomputable abbrev encAliveState (encEntry : Entry ↪ List Bool) :
-    AliveState k Control Operation Entry ↪ List Bool :=
-  encProd encFiniteConfig (encProd (encList encEntry) encBool)
+attribute [local fun_prop] encInstructionObs_mk_polyTime encAliveStepIn_mk_polyTime
+  encAliveStepIn_fuel_polyTime encAliveStepIn_state_polyTime encAliveStepIn_coin_polyTime
+  encAliveRunIn_mk_polyTime encAliveRunIn_input_polyTime encAliveRunIn_coins_polyTime
+  encAliveRunIn_history_polyTime
 
 omit [DecidableEq Operation] in
 /-- The instruction is polynomial-time: it reads finitely many observations. -/
@@ -278,23 +370,21 @@ theorem computableInPolyTime_instruction :
       (encFinite (Option (MultiTapeMachine.Action k Bool Control Operation))) := by
   have hobs : ComputableInPolyTime
       (fun p : MultiTapeMachine.FiniteConfig k Bool Control Operation × Bool =>
-        (p.1.tapes.state, p.1.tapes.inputSymbol, p.1.tapes.workTapeSymbols, p.1.answerSymbols, p.2))
-      (encProd encFiniteConfig encBool)
-      (encProd (encFinite (Option Control)) (encProd (encFinEnum (Option Bool))
-        (encProd (encFinEnum (Fin k → Option Bool)) (encProd (encFinite (Operation → Option Bool))
-          encBool)))) := by
+        (⟨p.1.tapes.state, p.1.tapes.inputSymbol, p.1.tapes.workTapeSymbols, p.1.answerSymbols,
+          p.2⟩ : InstructionObs k Control Operation))
+      (encProd encFiniteConfig encBool) encInstructionObs := by
     fun_prop
-  exact ((of_finite fun obs : Option Control × Option Bool × (Fin k → Option Bool) ×
-      (Operation → Option Bool) × Bool => obs.1.map fun c =>
-        M.tr c obs.2.1 obs.2.2.1 obs.2.2.2.1 obs.2.2.2.2).comp hobs).of_enc_eq fun _ => rfl
+  exact ((of_finite fun obs : InstructionObs k Control Operation => obs.state.map fun c =>
+        M.tr c obs.inputSym obs.workSyms obs.answerSyms obs.coin).comp hobs).of_enc_eq
+    fun _ => rfl
 
 include hmatch hpair in
 /-- Answering from the history is polynomial-time. -/
 private theorem computableInPolyTime_answerFromHistory (op : Operation) (next : Control) :
     ComputableInPolyTime
-      (fun p : (ℕ × AliveState k Control Operation Entry) × Bool =>
-        answerFromHistory matchOp entryPair p.1.1 op next p.1.2)
-      (encProd (encProd encUnary (encAliveState encEntry)) encBool)
+      (fun p : AliveStepIn k Control Operation Entry =>
+        answerFromHistory matchOp entryPair p.fuel op next p.state)
+      (encAliveStepIn encEntry)
       (encAliveState encEntry) := by
   fun_prop [answerFromHistory]
 
@@ -306,29 +396,36 @@ private theorem computableInPolyTime_aliveStep :
         aliveStep matchOp entryPair M p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary (encAliveState encEntry)) encBool)
       (encAliveState encEntry) := by
-  unfold aliveStep
-  refine finite_cases (tag := fun p : (ℕ × AliveState k Control Operation Entry) × Bool =>
-      (p.1.2.2.2, instruction M p.1.2.1 p.2))
-    (branch := fun tag p => taggedStep matchOp entryPair p.1.1 tag p.1.2)
-    (tagEncoding := encProd encBool (encFinite (Option (MultiTapeMachine.Action k Bool Control
-      Operation)))) ?_ ?_
-  · have h := computableInPolyTime_instruction M
-    fun_prop
-  · intro tag
-    match tag with
-    | (false, _) | (true, none) => exact (fst _ _).snd'
-    | (true, some (.step action symbol move)) => fun_prop [taggedStep]
-    | (true, some (.query op next)) =>
-      exact computableInPolyTime_answerFromHistory matchOp entryPair hmatch hpair op next
+  have hstruct : ComputableInPolyTime
+      (fun p : AliveStepIn k Control Operation Entry =>
+        aliveStep matchOp entryPair M p.fuel p.state p.coin)
+      (encAliveStepIn encEntry)
+      (encAliveState encEntry) := by
+    unfold aliveStep
+    refine finite_cases (tag := fun p : AliveStepIn k Control Operation Entry =>
+        (p.state.live, instruction M p.state.config p.coin))
+      (branch := fun tag p => taggedStep matchOp entryPair p.fuel tag p.state)
+      (tagEncoding := encProd encBool (encFinite (Option (MultiTapeMachine.Action k Bool Control
+        Operation)))) ?_ ?_
+    · have h := computableInPolyTime_instruction M
+      fun_prop
+    · intro tag
+      match tag with
+      | (false, _) | (true, none) => fun_prop [taggedStep]
+      | (true, some (.step action symbol move)) => fun_prop [taggedStep]
+      | (true, some (.query op next)) =>
+        exact computableInPolyTime_answerFromHistory matchOp entryPair hmatch hpair op next
+  exact hstruct.comp (g := fun p : (ℕ × AliveState k Control Operation Entry) × Bool =>
+    (⟨p.1.1, p.1.2, p.2⟩ : AliveStepIn k Control Operation Entry)) (by fun_prop)
 
 omit [Finite Control] [Fintype Operation] in
 /-- A step of the live replay grows the storage by a bounded amount and consumes the history. -/
 private theorem aliveStep_spaceBound {n i t : ℕ} {h : List Entry}
     {s : AliveState k Control Operation Entry}
-    (hs : MultiTapeMachine.FiniteConfig.SpaceBound n i t s.1 ∧ s.2.1 <:+ h) (b : Bool) :
+    (hs : MultiTapeMachine.FiniteConfig.SpaceBound n i t s.config ∧ s.rest <:+ h) (b : Bool) :
     MultiTapeMachine.FiniteConfig.SpaceBound n (i + 1) t
-      (aliveStep matchOp entryPair M t s b).1 ∧
-      (aliveStep matchOp entryPair M t s b).2.1 <:+ h := by
+      (aliveStep matchOp entryPair M t s b).config ∧
+      (aliveStep matchOp entryPair M t s b).rest <:+ h := by
   obtain ⟨cfg, rest, _ | _⟩ := s
   · exact ⟨hs.1.mono le_rfl (by lia) le_rfl, hs.2⟩
   · dsimp only at hs ⊢
@@ -361,32 +458,37 @@ theorem computableInPolyTime_aliveRun :
       (encProd encBits (encProd encBits (encList encEntry)))
       (encAliveState encEntry) := by
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Operation)
-  unfold aliveRun
-  refine (foldlWith_spec (par := fun p : List Bool × List Bool × List Entry => p.2.1.length)
-    (list := fun p => p.2.1)
-    (init := fun p => (MultiTapeMachine.FiniteConfig.init M.initial p.1, p.2.2, true))
-    (step := aliveStep matchOp entryPair M) (encP := encUnary) (encA := encBool) (encL := encBits)
-    (by fun_prop) (by fun_prop) (by fun_prop)
-    (computableInPolyTime_aliveStep matchOp entryPair M hmatch hpair)
-    (fun p consumed s => MultiTapeMachine.FiniteConfig.SpaceBound p.1.length consumed.length
-      p.2.1.length s.1 ∧ s.2.1 <:+ p.2.2)
-    (fun p => ⟨MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _, List.suffix_refl _⟩)
-    (fun p consumed s b _ hs => by simpa using aliveStep_spaceBound matchOp entryPair M hs b)
-    (size := fun p => 2 * cf * (3 *
-      (encProd encBits (encProd encBits (encList encEntry)) p).length + 1) +
-      2 * (encProd encBits (encProd encBits (encList encEntry)) p).length + 3)
-    (by growth_poly)
-    (fun p consumed s hprefix hs => ?_)).1
-  have hcfg := hcf _ _ _ _ hs.1
-  have hhist := length_encList_sublist encEntry hs.2.sublist
-  have hcons : consumed.length ≤ p.2.1.length := hprefix.length_le
-  simp only [encAliveState, length_encProd, encBool_apply, List.length_singleton, encBits_apply]
-    at hcfg hhist ⊢
-  have hcfg' := Nat.mul_le_mul_left 2 (hcfg.trans (Nat.mul_le_mul_left cf
-    (show p.1.length + consumed.length + p.2.1.length + 1 ≤ 3 * (2 * p.1.length + 1 +
-      (2 * p.2.1.length + 1 + (encList encEntry p.2.2).length)) + 1 by lia)))
-  rw [← Nat.mul_assoc] at hcfg'
-  lia
+  have hstruct : ComputableInPolyTime
+      (fun p : AliveRunIn Entry => aliveRun matchOp entryPair M p.input p.coins p.history)
+      (encAliveRunIn encEntry) (encAliveState encEntry) := by
+    unfold aliveRun
+    refine (foldlWith_spec (par := fun p : AliveRunIn Entry => p.coins.length)
+      (list := fun p => p.coins)
+      (init := fun p => ⟨MultiTapeMachine.FiniteConfig.init M.initial p.input, p.history, true⟩)
+      (step := aliveStep matchOp entryPair M) (encP := encUnary) (encA := encBool) (encL := encBits)
+      (by fun_prop) (by fun_prop) (by fun_prop)
+      (computableInPolyTime_aliveStep matchOp entryPair M hmatch hpair)
+      (fun p consumed s => MultiTapeMachine.FiniteConfig.SpaceBound p.input.length consumed.length
+        p.coins.length s.config ∧ s.rest <:+ p.history)
+      (fun p => ⟨MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _, List.suffix_refl _⟩)
+      (fun p consumed s b _ hs => by simpa using aliveStep_spaceBound matchOp entryPair M hs b)
+      (size := fun p => 2 * cf * (3 * (encAliveRunIn encEntry p).length + 1) +
+        2 * (encAliveRunIn encEntry p).length + 3)
+      (by growth_poly)
+      (fun p consumed s hprefix hs => ?_)).1
+    have hcfg := hcf _ _ _ _ hs.1
+    have hhist := length_encList_sublist encEntry hs.2.sublist
+    have hcons : consumed.length ≤ p.coins.length := hprefix.length_le
+    simp only [encAliveState_apply, encAliveStateFields, encAliveRunIn_apply, encAliveRunInFields,
+      length_encProd, encBool_apply, List.length_singleton, encBits_apply] at hcfg hhist ⊢
+    have hcfg' := Nat.mul_le_mul_left 2 (hcfg.trans (Nat.mul_le_mul_left cf
+      (show p.input.length + consumed.length + p.coins.length + 1 ≤
+        3 * (2 * p.input.length + 1 +
+          (2 * p.coins.length + 1 + (encList encEntry p.history).length)) + 1 by lia)))
+    rw [← Nat.mul_assoc] at hcfg'
+    lia
+  exact hstruct.comp (g := fun p : List Bool × List Bool × List Entry =>
+    (⟨p.1, p.2.1, p.2.2⟩ : AliveRunIn Entry)) (by fun_prop)
 
 omit [Fintype Operation] in
 include hmatch hpair in

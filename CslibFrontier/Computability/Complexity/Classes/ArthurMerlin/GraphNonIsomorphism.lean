@@ -14,9 +14,6 @@ public import CslibFrontier.Foundations.Data.BitString.Block
 public import Mathlib.Data.Nat.Factorial.Basic
 
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -358,25 +355,13 @@ private theorem computableInPolyTime_check {γ : Type} {input : γ ↪ List Bool
 @[fun_prop]
 theorem computableInPolyTime_test (N : Polynomial ℕ) :
     ComputableInPolyTime (test N) (encProd encGraphIsomorphism encBits) encBool := by
-  have hn (g : GraphIsomorphismInstance × List Bool → Graph)
-      (hg : ComputableInPolyTime g (encProd encGraphIsomorphism encBits) encGraph) :
-      ComputableInPolyTime (fun x => (g x).distinctVertices.length)
-        (encProd encGraphIsomorphism encBits) encUnary :=
-    (ComputableInPolyTime.length_list encNat).comp
-      (Graph.computableInPolyTime_distinctVertices.comp hg)
-  have hE : ComputableInPolyTime
-      (fun x : GraphIsomorphismInstance × List Bool => N.eval (encGraphIsomorphism x.1).length)
-      (encProd encGraphIsomorphism encBits) encUnary :=
-    (ComputableInPolyTime.unary_eval N).comp
-      ((ComputableInPolyTime.encoding_length encGraphIsomorphism).comp (.fst _ encBits))
   unfold test
-  exact ((hn _ (by fun_prop)).decide_ne (hn _ (by fun_prop))).bool_or'
-    (computableInPolyTime_check (hn _ (by fun_prop)) hE
-      (fun hg hb hi hj => hb.ite
-        (Graph.computableInPolyTime_adjIndex (by fun_prop) hi hj)
-        (Graph.computableInPolyTime_adjIndex (by fun_prop) hi hj))
-      (ComputableInPolyTime.bitsTakeWithInput (.snd _ encBits) hE)
-      (ComputableInPolyTime.bitsDropWithInput (.snd _ encBits) hE))
+  refine ComputableInPolyTime.bool_or' (by polytime) (computableInPolyTime_check (by polytime)
+    (by polytime)
+    (fun hg hb hi hj => hb.ite
+      (Graph.computableInPolyTime_adjIndex (by polytime) hi hj)
+      (Graph.computableInPolyTime_adjIndex (by polytime) hi hj))
+    (by polytime) (by polytime))
 
 /-! ### Counting the certified pairs -/
 

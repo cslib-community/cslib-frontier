@@ -14,14 +14,17 @@ public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Protocols.UOV.Games
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.SampledParameter
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
@@ -31,6 +34,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -352,10 +356,11 @@ theorem detScheme_correct [DecidableEq M] [DecidableEq Target] [Fintype Target] 
   intro keys hkeys m _ _ cache signed hsigned verified hverified
   supp_cases hkeys [detScheme] with ⟨⟨pk, sk⟩, hks, invTable, htable, rfl⟩
   rw [PMF.mem_support_pi_iff] at htable
-  supp_cases hsigned [detScheme, interp_norm] with ⟨⟨y, cache₁⟩, hy, rfl⟩
+  supp_cases hsigned [detScheme, interp_norm, ROMSignature.oracle] with ⟨⟨y, cache₁⟩, hy, rfl⟩
   supp_cases hverified [detScheme, interp_norm] with ⟨⟨y', cache₂⟩, hy', rfl⟩
   change (y', cache₂) ∈ ((ROMSignature.oracle Target m).run cache₁).support at hy'
-  rw [ROMSignature.run_oracle_of_lookup_eq_some (ROMSignature.lookup_of_mem_support_oracle hy),
+  rw [ROMSignature.run_oracle_of_lookup_eq_some
+      (RandomOracle.mem_support_memoize_lookup _ _ hy).1,
     PMF.mem_support_pure_iff, Prod.mk.injEq] at hy'
   obtain ⟨rfl, rfl⟩ := hy'
   obtain ⟨s, hs, heval⟩ := hcorr (pk, sk) hks y' (invTable y') (htable y')
@@ -372,10 +377,11 @@ theorem saltedScheme_correct [DecidableEq M] [DecidableEq Target] [Fintype Targe
   replace hcoins := (PMF.mem_support_iff _ coins).mpr hcoins
   supp_cases hcoins with ⟨r, f, hf, rfl⟩
   rw [PMF.mem_support_pi_iff] at hf
-  supp_cases hsigned [saltedScheme, interp_norm] with ⟨⟨y, cache₁⟩, hy, rfl⟩
+  supp_cases hsigned [saltedScheme, interp_norm, ROMSignature.oracle] with ⟨⟨y, cache₁⟩, hy, rfl⟩
   supp_cases hverified [saltedScheme, interp_norm] with ⟨⟨y', cache₂⟩, hy', rfl⟩
   change (y', cache₂) ∈ ((ROMSignature.oracle Target (m, r)).run cache₁).support at hy'
-  rw [ROMSignature.run_oracle_of_lookup_eq_some (ROMSignature.lookup_of_mem_support_oracle hy),
+  rw [ROMSignature.run_oracle_of_lookup_eq_some
+      (RandomOracle.mem_support_memoize_lookup _ _ hy).1,
     PMF.mem_support_pure_iff, Prod.mk.injEq] at hy'
   obtain ⟨rfl, rfl⟩ := hy'
   obtain ⟨s, hs, heval⟩ := hcorr keys hkeys y' (f y') (hf y')
@@ -503,34 +509,19 @@ theorem saltedPSDistinguisher_queryBound {Salt : Type} [DecidableEq M] [Decidabl
       (M × (Salt × Option Preimage)))
     {q_S q_H : ℕ} (hforger : ProbForgerCallBounded forger q_S q_H) (pk : PK) :
     (saltedPSDistinguisher sys Salt forger pk).IsQueryBounded q_S := by
-  have hbody :
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-          (saltedPSHandler (M := M) (Salt := Salt) (Target := Target) (Preimage := Preimage)))
-        (forger pk)).run ([], [])).IsQueryBounded q_S := by
-    refine ProbOracleComp.IsCostBounded.run_interpret (fun q st => ?_) (hforger pk).1 ([], [])
-    rcases q with m | hq <;> simp only [ROMSignature.signingCost, StateT.run, saltedPSHandler]
-    · exact (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform Salt)).bind fun _ =>
-        (ProbOracleComp.IsQueryBounded.query ()).bind fun _ => .pure _ 0
+  dsimp only [saltedPSDistinguisher]
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun q st => ?_) (hforger pk).1
+    ([], [])).bind_zero_right fun ⟨⟨mStar, rStar, sigStar⟩, cache, signed⟩ => ?_
+  · rcases q with m | hq <;> simp only [ROMSignature.signingCost, StateT.run, saltedPSHandler]
+    · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query ()).bind_pure
     · cases st.1.lookup hq with
       | some _ => exact .pure _ 0
-      | none =>
-        exact (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform Target)).bind fun _ =>
-          .pure _ 0
-  dsimp only [saltedPSDistinguisher]
-  rw [← Nat.add_zero q_S]
-  refine hbody.bind fun ⟨⟨mStar, rStar, sigStar⟩, cache, signed⟩ => ?_
-  cases cache.lookup (mStar, rStar) with
-  | some y =>
-    simpa only [pure_bind] using
-      (OracleComp.IsCostBounded.pure (cost := Sum.elim (fun _ => 0) fun _ => 1)
-        (sys.check pk y sigStar && !signed.contains mStar) 0)
-  | none =>
-    simpa only [add_zero] using
-      (ProbOracleComp.IsQueryBounded.sample
-        (spec := fun _ : Unit => Target × Option Preimage) (ProbComp.uniform Target)).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0
+      | none => exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
+  · dsimp only
+    cases cache.lookup (mStar, rStar) with
+    | some y => exact (OracleComp.IsCostBounded.pure y 0).bind_pure
+    | none => exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
 
 /-- Stateful handler of `saltedInverter`: signing simulates `(y, x) ← sampleSimPair pk` and
 overwrites the cache without advancing `hCount`; the `jStar`-th fresh direct hash query embeds
@@ -565,7 +556,7 @@ preimage. -/
       (ROMSignature.ForgerSpec M (M × Salt) (Salt × Option Preimage) Target)
       (M × (Salt × Option Preimage)))
     (pk : PK) (yStar : Target) : ProbComp (Option Preimage) := do
-  let jStar ← ProbComp.uniform (Fin (q_H + 1))
+  let jStar ← ProbComp.unifFin q_H
   let ((_, (_, sigStar)), _) ←
     ((forger pk).runState (saltedInvHandler sys pk jStar.val yStar)).run ([], 0)
   return sigStar
@@ -678,9 +669,7 @@ private theorem saltedOverwrite_eq_psExperimentReal {Salt : Type} [DecidableEq M
     · simp only [RandomOracle.overwriteProgramHandler, saltedSamplePre, saltedPSHandler,
         TrapdoorPreimageSystem.sampleRealPair, ↓reduceDIte, StateT.run, runWith_norm, pmf_norm,
         ProbComp.eval_uniform]
-      congr 1 with r : 1
-      rw [PMF.bind_comm]
-      congr 1 with y : 1
+      pmf_swap with r y
       rw [← PMF.pi_map_eval (fun t => ProbComp.eval (sys.invert sk t)) y, PMF.bind_map]; rfl
     · simp only [RandomOracle.overwriteProgramHandler, saltedPSHandler, memoize, StateT.run]
       cases cache.lookup hq <;> simp only [runWith_norm, pmf_norm, ProbComp.eval_uniform]
@@ -834,8 +823,7 @@ private theorem saltedTrack_sim_saltedEmbed {Salt : Type} [DecidableEq M] [Decid
   · rcases q with m | hq <;> dsimp only [saltedTrackHandler, saltedEmbedHandler]
     · cases hyj : st.yAtJ <;>
         simp only [saltedRelate, hyj, PMF.map, Function.comp_def, pmf_norm]
-      simp_rw [PMF.bind_comm (ProbComp.eval (sys.sampleSimPair pk)) (PMF.uniformOfFintype Target)]
-      exact PMF.bind_comm _ _ _
+      pmf_swap
     · cases hlu : st.cache.lookup hq with
       | some _ =>
         cases hyj : st.yAtJ <;>
@@ -940,7 +928,7 @@ private theorem saltedSim_le_mul_targetExperiment {Salt : Type} [DecidableEq M] 
           (ProbComp.eval (((forger pk).runState
             (saltedInvHandler sys pk jStar.val yStar)).run ([], 0))).map
               fun ⟨⟨_, _, sigStar⟩, _⟩ => sys.check pk yStar sigStar := by
-    simp only [saltedInverter, pmf_norm, ProbComp.eval_uniform]
+    simp only [saltedInverter, pmf_norm, ProbComp.eval_uniform, ProbComp.eval_unifFin]
     exact PMF.bind_comm _ _ _
   rw [hrhs_swap]
   refine PMF.bind_apply_mono_on_support _ _ fun jStar _ => ?_
@@ -1187,35 +1175,18 @@ theorem detPSDistinguisher_queryBound [DecidableEq M] [DecidableEq Target]
       (ROMSignature.ForgerSpec M M (Option Preimage) Target) (M × Option Preimage))
     {q_S q_H : ℕ} (hforger : ProbForgerCallBounded forger q_S q_H) (pk : PK) :
     (detPSDistinguisher sys forger pk).IsQueryBounded (q_S + q_H) := by
-  have hmain :
-      ProbOracleComp.IsQueryBounded
-        ((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-            (detPSHandler (M := M) (Target := Target) (Preimage := Preimage)))
-          (forger pk)).run ([], []))
-        (q_S + q_H) := by
-    refine ProbOracleComp.IsCostBounded.run_interpret (fun q ⟨cache, signed⟩ => ?_)
-      (hforger.isQueryBounded pk) ([], [])
-    rcases q with m | m <;> dsimp only [detPSHandler, StateT.run] <;>
-      cases cache.lookup m with
-      | some _ => exact .pure _ 1
-      | none =>
-        simpa only [add_zero] using
-          (ProbOracleComp.IsQueryBounded.query ()).bind fun _ => .pure _ 0
   dsimp only [detPSDistinguisher]
-  rw [← Nat.add_zero (q_S + q_H)]
-  refine hmain.bind fun ⟨⟨mStar, sigStar⟩, cache, signed⟩ => ?_
-  cases cache.lookup mStar with
-  | some yx =>
-    simpa only [pure_bind] using
-      (OracleComp.IsCostBounded.pure (cost := Sum.elim (fun _ => 0) fun _ => 1)
-        (sys.check pk yx.1 sigStar && !signed.contains mStar) 0)
-  | none =>
-    simpa only [add_zero] using
-      (ProbOracleComp.IsQueryBounded.sample
-        (spec := fun _ : Unit => Target × Option Preimage) (ProbComp.uniform Target)).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun q st => ?_)
+    (hforger.isQueryBounded pk) ([], [])).bind_zero_right
+    fun ⟨⟨mStar, sigStar⟩, cache, signed⟩ => ?_
+  · rcases q with m | m <;> dsimp only [detPSHandler, StateT.run] <;>
+      cases st.1.lookup m with
+      | some _ => exact .pure _ 1
+      | none => exact (ProbOracleComp.IsQueryBounded.query ()).bind_pure
+  · dsimp only
+    cases cache.lookup mStar with
+    | some yx => exact (OracleComp.IsCostBounded.pure yx.1 0).bind_pure
+    | none => exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
 
 /-- Stateful handler for `detPSOneDistinguisher`: embeds a pre-drawn target `yStar` at the
 `jStar`-th fresh direct hash query (storing `none` as its preimage slot so a later `Sign` on that
@@ -1277,25 +1248,12 @@ theorem detPSOneDistinguisher_queryBound [DecidableEq M] [DecidableEq Target]
       (ROMSignature.ForgerSpec M M (Option Preimage) Target) (M × Option Preimage)) (pk : PK) :
     (detPSOneDistinguisher sys q_H forger pk).IsQueryBounded 1 := by
   dsimp only [detPSOneDistinguisher]
-  refine ((ProbOracleComp.IsQueryBounded.query
-    (spec := fun _ : Unit => Target × Option Preimage) ()).bind (m := 0) fun yxStar => ?_).mono
-    (by omega)
-  refine ((ProbOracleComp.IsQueryBounded.sample
-    (spec := fun _ : Unit => Target × Option Preimage)
-    (ProbComp.uniform (Fin (q_H + 1)))).bind (m := 0) fun jStar => ?_).mono (by omega)
-  refine ((ProbOracleComp.IsQueryBounded.sample
-    (spec := fun _ : Unit => Target × Option Preimage)
-    (((forger pk).runState
-      (detPSOneSimHandler sys pk jStar.val yxStar.1)).run ([], [], 0))).bind (m := 0)
-    fun ⟨⟨mStar, sigStar⟩, cache, signed, hCount⟩ => ?_).mono (by omega)
-  dsimp only
+  refine ProbOracleComp.isCostBounded_query_bind fun _ =>
+    ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      ProbOracleComp.isCostBounded_sample_bind fun ⟨⟨mStar, _⟩, cache, _, _⟩ => ?_
   cases cache.lookup mStar with
-  | some _ => exact OracleComp.IsCostBounded.pure _ 0
-  | none =>
-    simpa only [add_zero] using
-      (ProbOracleComp.IsQueryBounded.sample
-        (spec := fun _ : Unit => Target × Option Preimage) (ProbComp.uniform Target)).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0
+  | some _ => exact .pure _ 0
+  | none => exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
 
 /-- Stateful inverter handler for deterministic unsalted hash-and-sign: embeds the challenge
 target `yStar` at the `jStar`-th fresh direct hash query (returning `none` if `Sign` is later
@@ -1332,7 +1290,7 @@ forger's candidate preimage `sigStar`. -/
     (forger : PK → ProbOracleComp
       (ROMSignature.ForgerSpec M M (Option Preimage) Target) (M × Option Preimage))
     (pk : PK) (yStar : Target) : ProbComp (Option Preimage) := do
-  let jStar ← ProbComp.uniform (Fin (q_H + 1))
+  let jStar ← ProbComp.unifFin q_H
   let ((_, sigStar), _) ←
     ((forger pk).runState (detInvHandler sys pk jStar.val yStar)).run ([], 0)
   return sigStar
@@ -2154,10 +2112,8 @@ private theorem eval_detPSOneDistinguisher [DecidableEq M] [DecidableEq Target]
           fun ((mStar, sigStar), (cache, signed, hCount)) =>
             detStateHitCheck (sys.check pk) q_H jStar mStar sigStar cache signed hCount := by
   simp only [detPSOneDistinguisher, runWith_norm, pmf_norm, ProbComp.eval_uniform]
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun jStar _ =>
-    PMF.bind_congr_on_support _ _ _ fun yxStar _ =>
-      PMF.bind_congr_on_support _ _ _ fun ⟨⟨mStar, sigStar⟩, cache, signed, hCount⟩ _ => ?_
+  pmf_swap with jStar yxStar res
+  rcases res with ⟨⟨mStar, sigStar⟩, cache, signed, hCount⟩
   dsimp only [detStateHitCheck, checkWithHashIndex]
   cases cache.lookup mStar with
   | some _ => simp only [Option.map_some, runWith_norm, pmf_norm]
@@ -2418,10 +2374,8 @@ private theorem detPSOneReal_le_targetExperiment [DecidableEq M] [DecidableEq Ta
           (ProbComp.eval (((forger pk).runState
             (detInvHandler sys pk jStar.val yStar)).run ([], 0))).map
             fun ((_, sigStar), _) => sys.check pk yStar sigStar := by
-    simp only [detInverter, pmf_norm, ProbComp.eval_uniform]
-    rw [PMF.bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun _ _ =>
-      PMF.bind_congr_on_support _ _ _ fun _ _ => (PMF.bind_pure_comp _ _).symm
+    simp only [detInverter, pmf_norm, ProbComp.eval_uniform, ProbComp.eval_unifFin]
+    pmf_swap
   rw [hlhs_eq, hrhs_eq]
   refine PMF.bind_apply_mono_on_support _ _ fun jStar _ => ?_
   have hinv_from_embed (yStar : Target) :
@@ -2831,80 +2785,47 @@ theorem romTargetForger_callBounded
     ProbForgerCallBounded (romTargetForger com scheme A) q_R (q_H + q_R * vQ) := by
   intro pk
   refine ⟨?_, ?_⟩
-  · have hbody :
-        IsCostBounded
-          (Sum.elim (fun _ => 0)
-            (ROMSignature.signingCost (M := Commitment × ℕ) (Query := Query)))
-          ((interpret
-            (sumHandler
-              (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-              (romTargetForgerHandler com scheme pk))
-            (A pk)).run [])
-          q_R := by
-      refine ProbOracleComp.IsCostBounded.run_interpret (fun q accepted => ?_) (hA pk).1 []
-      rcases q with (ir | sr) | x <;>
-        simp only [StateT.run, romTargetForgerHandler, romRequestCost]
-      · split_ifs
-        · exact (ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0
+  · refine (ProbOracleComp.IsCostBounded.run_interpret (fun q accepted => ?_) (hA pk).1
+      []).bind_zero_right fun ⟨_, accepted⟩ => by
+      dsimp only; cases AnonymousToken.Conservation.findNoteForgery accepted <;> exact .pure _ 0
+    rcases q with (ir | sr) | x <;>
+      simp only [StateT.run, romTargetForgerHandler, romRequestCost]
+    · split_ifs
+      · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure
+      · exact .pure _ 1
+    · split_ifs
+      · refine (isCostBounded_interpret_verify_signingCost _).bind_zero_left fun ok => ?_
+        split_ifs
+        · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure
         · exact .pure _ 1
-      · split_ifs
-        · refine ((isCostBounded_interpret_verify_signingCost _).bind (m := 1) fun ok => ?_).mono
-            (by omega)
-          split_ifs
-          · exact (ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0
-          · exact .pure _ 1
-        · exact .pure _ 1
-      · exact (ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0
-    refine (hbody.bind (m := 0) fun ⟨_, accepted⟩ => ?_).mono (by omega)
-    dsimp only; cases AnonymousToken.Conservation.findNoteForgery accepted <;> exact .pure _ 0
-  · have hscale :
-        IsCostBounded (fun q => Sum.elim (fun _ => 0) romRequestCost q * vQ)
-          (A pk) (q_R * vQ) := by
-      have h := (hA pk).1
-      generalize hprog : A pk = prog at h ⊢
-      clear hprog hA A
-      induction prog generalizing q_R with
-      | pure a => exact .pure a (q_R * vQ)
-      | liftBind q k ih =>
-        obtain ⟨hle, hk⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
-        refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.mul_le_mul_right vQ hle, fun a => ?_⟩
-        rw [← Nat.sub_mul]; exact ih a (hk a)
-    have hcomb :
+      · exact .pure _ 1
+    · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure
+  · have hcomb :
         IsCostBounded
           (Sum.elim (fun _ => 0) (fun q => romDirectHashCost q + romRequestCost q * vQ))
           (A pk) (q_H + q_R * vQ) :=
-      ((hA pk).2.add hscale).of_le fun q => by cases q <;> simp
-    have hbody :
-        IsCostBounded
-          (Sum.elim (fun _ => 0)
-            (ROMSignature.hashCost (M := Commitment × ℕ) (Query := Query)))
-          ((interpret
-            (sumHandler
-              (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-              (romTargetForgerHandler com scheme pk))
-            (A pk)).run [])
-          (q_H + q_R * vQ) := by
-      refine ProbOracleComp.IsCostBounded.run_interpret (fun q accepted => ?_) hcomb []
-      rcases q with (ir | sr) | x <;>
-        simp only [StateT.run, romTargetForgerHandler, romDirectHashCost, romRequestCost,
-          zero_add, one_mul, zero_mul, add_zero]
-      · split_ifs
-        · exact ((ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0).mono
-            (by simp [ROMSignature.hashCost])
-        · exact .pure _ vQ
-      · split_ifs
-        · have hvb := isCostBounded_interpret_verify_hashCost
-            (Commitment := Commitment) (Sig := Sig) _
-            (hver pk (AnonymousToken.Credit.target com Prod.mk sr.inputNote sr.oldOpening)
-              sr.signature)
-          refine (hvb.bind (m := 0) fun ok => ?_).mono (by omega)
-          split_ifs
-          · exact (ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0
-          · exact .pure _ 0
-        · exact .pure _ vQ
-      · exact (ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0
-    refine (hbody.bind (m := 0) fun ⟨_, accepted⟩ => ?_).mono (by omega)
-    dsimp only; cases AnonymousToken.Conservation.findNoteForgery accepted <;> exact .pure _ 0
+      ((hA pk).2.add ((hA pk).1.mul_of_le (c := vQ) fun _ => le_rfl)).of_le fun q => by
+        cases q <;> simp
+    refine (ProbOracleComp.IsCostBounded.run_interpret (fun q accepted => ?_) hcomb
+      []).bind_zero_right fun ⟨_, accepted⟩ => by
+      dsimp only; cases AnonymousToken.Conservation.findNoteForgery accepted <;> exact .pure _ 0
+    rcases q with (ir | sr) | x <;>
+      simp only [StateT.run, romTargetForgerHandler, romDirectHashCost, romRequestCost,
+        zero_add, one_mul, zero_mul, add_zero]
+    · split_ifs
+      · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure.mono
+          (by simp [ROMSignature.hashCost])
+      · exact .pure _ vQ
+    · split_ifs
+      · refine (isCostBounded_interpret_verify_hashCost
+          (Commitment := Commitment) (Sig := Sig) _
+          (hver pk (AnonymousToken.Credit.target com Prod.mk sr.inputNote sr.oldOpening)
+            sr.signature)).bind_zero_right fun ok => ?_
+        split_ifs
+        · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure
+        · exact .pure _ 0
+      · exact .pure _ vQ
+    · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure
 
 /-- Extract a commitment-binding collision over `(nullifier, context, credit)` from an accepted
 VOLE-ACT transcript `accepted` when the first uncertified spend shares its `(c, x)` target with an
@@ -2978,7 +2899,7 @@ private theorem romAcceptedInv_replay
           sr.signature)).run c).support := by
       rw [hrep]
       simp
-    exact (ROMSignature.interpret_oracle_mono_and_replay _ hsupp).2 c' hext
+    exact (RandomOracle.mem_support_run_memoize_lookup _ _ hsupp).2.2.2 c' hext
 
 private theorem spends_append
     (xs ys : List (AnonymousToken.Conservation.Request Nullifier Context Opening Commitment Sig)) :
@@ -3018,7 +2939,7 @@ private theorem romExtractedIssuerHandler_invariant
   · supp_cases hstep [romExtractedIssuerHandler] with
       ⟨hcom, coins, -, ⟨sig, c₁⟩, hsign, rfl, rfl, rfl⟩ | ⟨-, -, rfl, rfl⟩
     · have hprev := romAcceptedInv_replay hinv
-        (ROMSignature.interpret_oracle_mono_and_replay _ hsign).1
+        (RandomOracle.mem_support_run_memoize_lookup _ _ hsign).1
       refine ⟨fun r hr => ?_, ?_⟩
       · rcases List.mem_append.mp hr with hr | hr
         · exact hprev.1 r hr
@@ -3027,9 +2948,9 @@ private theorem romExtractedIssuerHandler_invariant
     · exact hinv
   · supp_cases hstep [romExtractedIssuerHandler] with
       ⟨hpre, ⟨ok, c₁⟩, hver, hcont⟩ | ⟨-, -, rfl, rfl⟩
-    · have hext₁ := (ROMSignature.interpret_oracle_mono_and_replay _ hver).1
+    · have hext₁ := (RandomOracle.mem_support_run_memoize_lookup _ _ hver).1
       rcases hcont with ⟨rfl, coins, -, ⟨sig, c₂⟩, hsign, rfl, rfl, rfl⟩ | ⟨-, -, rfl, rfl⟩
-      · have hext₂ := (ROMSignature.interpret_oracle_mono_and_replay _ hsign).1
+      · have hext₂ := (RandomOracle.mem_support_run_memoize_lookup _ _ hsign).1
         have hprev := romAcceptedInv_replay hinv fun q' d' hq' => hext₂ q' d' (hext₁ q' d' hq')
         simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hpre
         obtain ⟨⟨hcom, hbal⟩, hfresh⟩ := hpre
@@ -3037,7 +2958,8 @@ private theorem romExtractedIssuerHandler_invariant
         · rcases List.mem_append.mp hr with hr | hr
           · exact hprev.1 r hr
           · obtain rfl := List.mem_singleton.mp hr
-            exact ⟨hcom, hbal, (ROMSignature.interpret_oracle_mono_and_replay _ hver).2 c' hext₂⟩
+            exact ⟨hcom, hbal,
+              (RandomOracle.mem_support_run_memoize_lookup _ _ hver).2.2.2 c' hext₂⟩
         · rw [spends_append, List.map_append]
           change ((AnonymousToken.Conservation.spends acc).map (fun s => (s.ctx, s.nullifier)) ++
             [(sr.ctx, sr.nullifier)]).Nodup
@@ -3052,8 +2974,9 @@ private theorem romExtractedIssuerHandler_invariant
           rw [hhas] at hfresh; cases hfresh
       · exact romAcceptedInv_replay hinv hext₁
     · exact hinv
-  · supp_cases hstep [romExtractedIssuerHandler] with ⟨⟨d, c₁⟩, h₁, rfl, rfl, rfl⟩
-    exact romAcceptedInv_replay hinv (ROMSignature.lookup_mono_of_mem_support_oracle h₁).1
+  · supp_cases hstep [romExtractedIssuerHandler, ROMSignature.oracle] with
+      ⟨⟨d, c₁⟩, h₁, rfl, rfl, rfl⟩
+    exact romAcceptedInv_replay hinv (RandomOracle.mem_support_memoize_lookup _ _ h₁).2.1
 
 private theorem rom_worldGame_targetForger_eq
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
@@ -3136,23 +3059,21 @@ theorem romExtractedConservationExperiment_succProbability_le
       Game.succProbability
         (ROMSignature.worldGame scheme (romTargetForger com scheme A) eufCmaAccept) +
       Game.succProbability (romBindingExperiment com CS scheme A) := by
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, Game.coe_succProbability_ennreal,
-    Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal]
   rw [← PMF.bind_const (ProbComp.eval CS.keyGen) (romExtractedConservationExperiment com scheme A),
     ← PMF.bind_const (ProbComp.eval CS.keyGen)
       (ROMSignature.worldGame scheme (romTargetForger com scheme A) eufCmaAccept)]
   simp only [romExtractedConservationExperiment, runROMExtractedConservation,
     ROMSignature.worldGame, romBindingExperiment, pmf_norm]
-  refine PMF.bind_apply_le_add_on_support (ProbComp.eval CS.keyGen) _ fun k _ => ?_
-  refine PMF.bind_apply_le_add_on_support scheme.keyGen _ fun ⟨pk, sk⟩ _ => ?_
+  refine Game.succProbability_bind_le_add_on_support (ProbComp.eval CS.keyGen) fun k _ =>
+    Game.succProbability_bind_le_add_on_support scheme.keyGen fun ⟨pk, sk⟩ _ => ?_
   rw [rom_worldGame_targetForger_eq]
-  refine PMF.bind_apply_le_add_on_support _ _ fun ⟨ctx, cache, accepted⟩ hsupp => ?_
+  refine Game.succProbability_bind_le_add_on_support _ fun ⟨ctx, cache, accepted⟩ hsupp => ?_
   by_cases hwin :
       decide (AnonymousToken.Conservation.issuedAmount accepted ctx +
         AnonymousToken.Conservation.grantedRefund accepted ctx <
         AnonymousToken.Conservation.spentDebit accepted ctx) = true
   · dsimp only [Function.comp_def]
-    simp only [hwin, PMF.pure_apply, ↓reduceIte]
+    simp only [hwin]
     have hinv := romExtractedIssuerHandler_invariant com scheme (pk, sk) A hsupp
     have hbal : ∀ s ∈ AnonymousToken.Conservation.spends accepted,
         s.oldCredit + s.oldRefund = s.newCredit + s.debit :=
@@ -3200,17 +3121,13 @@ theorem romExtractedConservationExperiment_succProbability_le
             Crypto.Commitment.Scheme.isBindingCollision, Bool.and_eq_true, decide_eq_true_eq,
             hverify]
           exact ⟨⟨hne, trivial⟩, hcom_eq.symm⟩
-        simp only [hcoll, ↓reduceIte]; exact le_add_self
+        rw [hcoll]
+        exact le_add_self
       · obtain ⟨_, _, hrep⟩ := hinv.1 (.spend s) (spend_mem_of_mem_spends hs)
-        have hworld_one :
-            (((interpret (ROMSignature.oracle Digest)
-              (scheme.verify pk tgt s.signature)).run cache).map
-              fun (ok, _) =>
-                ok && !(accepted.map (fun r => r.signedMessage Prod.mk)).contains tgt)
-              true = 1 := by
-          rw [hrep, PMF.pure_map, Bool.eq_false_iff.mpr hmem_tgt]; simp
-        exact (le_of_eq hworld_one.symm).trans le_self_add
-  · simp [Bool.eq_false_iff.mpr hwin]
+        dsimp only [AnonymousToken.Conservation.SpendRequest.inputPayload] at hrep ⊢
+        rw [hrep, PMF.pure_map, Bool.eq_false_iff.mpr hmem_tgt, Bool.not_false, Bool.and_self]
+        exact le_self_add
+  · simp [Game.succProbability, Bool.eq_false_iff.mpr hwin]
 
 /-! ### Concrete `ProbComp` commitment-binding reductions and end-to-end UOV conservation -/
 
@@ -3539,9 +3456,8 @@ private theorem romBindingExperiment_saltedScheme_eq
           ((ROMSignature.oracle Target (m, s)).run c).bind fun x =>
             (ProbComp.eval (sys.invert sk x.1)).bind fun xOpt =>
               PMF.pure (some (s, xOpt), x.2, accepted ++ [req]) := fun m c req => by
-      refine PMF.bind_congr_on_support _ _ _ fun s _ => ?_
-      rw [PMF.bind_comm]
-      refine PMF.bind_congr_on_support _ _ _ fun ⟨y, c'⟩ _ => ?_
+      pmf_swap with s yc
+      rcases yc with ⟨y, c'⟩
       simpa only [← PMF.bind_pure_comp, pmf_norm] using congrArg
         (PMF.map fun xOpt : Option Preimage => (some (s, xOpt), (c', accepted ++ [req])))
         (PMF.pi_map_eval (fun y => ProbComp.eval (sys.invert sk y)) y)

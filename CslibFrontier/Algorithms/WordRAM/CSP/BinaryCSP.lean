@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Card
 
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.List.GetD
 
@@ -146,17 +147,15 @@ of the `m` constraint encodings. -/
 
 theorem BinaryConstraint.encode_length {n d : ℕ} (c : BinaryConstraint n d) :
     c.encode.length = 2 + d * d := by
-  unfold BinaryConstraint.encode
-  rw [List.length_append, List.length_flatMap_of_forall_length_eq (k := d) (fun _ _ => by simp)]
-  simp
+  simp [BinaryConstraint.encode, List.length_flatMap_of_forall_length_eq (k := d),
+    Nat.add_comm, Nat.add_left_comm]
 
 theorem BinaryCSP.encode_length (I : BinaryCSP) :
     I.encode.length = 3 + I.m * (2 + I.d * I.d) := by
-  unfold BinaryCSP.encode
-  rw [List.length_append,
+  simp [BinaryCSP.encode,
     List.length_flatMap_of_forall_length_eq (k := 2 + I.d * I.d)
       (fun _ _ => BinaryConstraint.encode_length _)]
-  simp
+  omega
 
 theorem BinaryCSP.encode_mem_n {r : ℕ} (I : BinaryCSP) :
     (Data.init I.encode : Data r).mem 1 = I.n := by
@@ -261,17 +260,15 @@ theorem BinaryCSP.mem_encode_lt (I : BinaryCSP) {v : ℕ} (hv : v ∈ I.encode) 
 @[expose] def blockLim (n d k : ℕ) : ℕ :=
   if k = 0 then d ^ blockN1 n else if k = 1 then d ^ blockN2 n else d ^ blockN3 n
 
-theorem block_sum (n : ℕ) : blockN1 n + blockN2 n + blockN3 n = n := by
-  unfold blockN3 blockN2 blockN1 blockB; omega
+attribute [local wram_arith] blockB blockN1 blockN2 blockN3
 
-theorem blockN1_le (n : ℕ) : blockN1 n ≤ blockB n := by
-  unfold blockN1; omega
+theorem block_sum (n : ℕ) : blockN1 n + blockN2 n + blockN3 n = n := by wram_omega
 
-theorem blockN2_le (n : ℕ) : blockN2 n ≤ blockB n := by
-  unfold blockN2; omega
+theorem blockN1_le (n : ℕ) : blockN1 n ≤ blockB n := by wram_omega
 
-theorem blockN3_le (n : ℕ) : blockN3 n ≤ blockB n := by
-  unfold blockN3 blockN2 blockN1 blockB; omega
+theorem blockN2_le (n : ℕ) : blockN2 n ≤ blockB n := by wram_omega
+
+theorem blockN3_le (n : ℕ) : blockN3 n ≤ blockB n := by wram_omega
 
 /-- Equivalence partitioning `Fin n` into the three contiguous variable blocks. -/
 private def finSplitThreeEquiv (n : ℕ) :

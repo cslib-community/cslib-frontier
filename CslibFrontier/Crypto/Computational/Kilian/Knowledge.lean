@@ -9,21 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.Kilian.Extraction
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.PCP.Completeness
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.List.GetD
 
@@ -149,45 +141,9 @@ theorem computableInPolyTime_kilianTablePassesFrac {V : PCPVerifier α} {enc : �
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) (num den : ℕ) :
     ComputableInPolyTime (kilianTablePassesFrac V num den)
       (encKilianExtractedTable enc) encBool := by
-  have hstmt := encKilianExtractedTable_stmt_polyTime enc ComputableInPolyTime.id'
-  have htab := encKilianExtractedTable_table_polyTime enc ComputableInPolyTime.id'
-  have hcoinsEnum := (PCPVerifier.isPolyTime_enumCoins hV hcoins).comp hstmt
-  have hp1 := ComputableInPolyTime.fst (encKilianExtractedTable enc) encBits
-  have hp2 := ComputableInPolyTime.snd (encKilianExtractedTable enc) encBits
-  have hq1 := ComputableInPolyTime.fst (encProd (encKilianExtractedTable enc) encBits) encNat
-  have hpos : ComputableInPolyTime
-      (fun q : (KilianExtractedTable α × List Bool) × ℕ => kilianPosition V q.1.1.stmt q.2)
-      (encProd (encProd (encKilianExtractedTable enc) encBits) encNat) encUnary :=
-    ComputableInPolyTime.idxOfWithInput
-      (((PCPVerifier.isPolyTime_queryTable hV hcoins).comp hstmt).comp (hp1.comp hq1))
-      (ComputableInPolyTime.snd _ encNat)
-  have hbit : ComputableInPolyTime
-      (fun q : (KilianExtractedTable α × List Bool) × ℕ =>
-        q.1.1.table.getD (kilianPosition V q.1.1.stmt q.2) false)
-      (encProd (encProd (encKilianExtractedTable enc) encBits) encNat) encBool :=
-    ComputableInPolyTime.bitsGetDWithInput (htab.comp (hp1.comp hq1)) hpos false
-  have hbits := ComputableInPolyTime.listToBits.comp (ComputableInPolyTime.mapWithInput
-    (f := fun p a => p.1.table.getD (kilianPosition V p.1.stmt a) false)
-    (hV.queries.comp ((hstmt.comp hp1).prod hp2)) hbit)
-  have htest : ComputableInPolyTime
-      (fun p : KilianExtractedTable α × List Bool =>
-        V.verdict ((p.1.stmt, p.2),
-          (V.queries (p.1.stmt, p.2)).map fun a =>
-            p.1.table.getD (kilianPosition V p.1.stmt a) false))
-      (encProd (encKilianExtractedTable enc) encBits) encBool :=
-    hV.verdict.comp (((hstmt.comp hp1).prod hp2).prod hbits)
-  have hpassed : ComputableInPolyTime
-      (fun ext : KilianExtractedTable α =>
-        (BitString.enumList (V.coins ext.stmt)).countP fun ρ =>
-          V.verdict ((ext.stmt, ρ),
-            (V.queries (ext.stmt, ρ)).map fun a =>
-              ext.table.getD (kilianPosition V ext.stmt a) false))
-      (encKilianExtractedTable enc) encUnary :=
-    ComputableInPolyTime.countPWithInput hcoinsEnum htest
-  exact ComputableInPolyTime.unary_lt.comp
-    ((ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const num)
-      ((ComputableInPolyTime.length_list encBits).comp hcoinsEnum)).prod
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const den) hpassed))
+  have _ := PCPVerifier.isPolyTime_enumCoins hV hcoins
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
+  realize_ppt [kilianTablePassesFrac, kilianPosition]
 
 /-! ### Amplified strict-PPT knowledge extractor -/
 
@@ -216,9 +172,7 @@ theorem mem_support_kilianAmplifiedExtractor_passes
     {T R : ℕ → ℕ} {num den n : ℕ} {ext : KilianExtractedTable α}
     (hmem : some ext ∈ (ProbComp.eval (kilianAmplifiedExtractor H V P T R num den n)).support) :
     kilianTablePassesFrac V num den ext = true := by
-  simp only [kilianAmplifiedExtractor, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-  obtain ⟨cands, -, hcands⟩ := hmem
+  supp_cases hmem [kilianAmplifiedExtractor] with ⟨cands, _, hcands⟩
   exact List.find?_some hcands.symm
 
 /-- Every `some ext` emitted by `kilianAmplifiedExtractor` inherits any first-stage statement
@@ -230,15 +184,11 @@ theorem mem_support_kilianAmplifiedExtractor_stmt
     {ext : KilianExtractedTable α}
     (hmem : some ext ∈ (ProbComp.eval (kilianAmplifiedExtractor H V P T R num den n)).support) :
     Q ext.stmt := by
-  simp only [kilianAmplifiedExtractor, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-  obtain ⟨cands, hcands, hfind⟩ := hmem
+  supp_cases hmem [kilianAmplifiedExtractor] with ⟨cands, hcands, hfind⟩
   have hext_cands : ext ∈ cands := List.mem_of_find?_eq_some hfind.symm
   rw [ProbComp.mem_support_replicate_iff] at hcands
   have hext_trial := hcands.2 ext hext_cands
-  simp only [ProbComp.eval_bind, kilianTableExtractor, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hext_trial
-  obtain ⟨k, hk, cm, hcm, runs, -, rfl⟩ := hext_trial
+  supp_cases hext_trial [kilianTableExtractor] with ⟨k, hk, cm, hcm, runs, _, rfl⟩
   have hklen : k.length = n := by
     simpa only [BitString.length_of_mem_support_uniformList] using
       BitString.length_of_mem_support_uniformList (by simpa using hk)
@@ -260,31 +210,8 @@ theorem isPPT_kilianAmplifiedExtractor {H : List Bool → List Bool → List Boo
     (num den : ℕ) :
     IsPPT (encSilentOption (encKilianExtractedTable enc))
       (fun n _ => kilianAmplifiedExtractor H V P T R num den n) := by
-  have hf : ComputableInPolyTime (fun q : ℕ × List Bool => q.1)
-      (encProd encUnary encBits) encUnary :=
-    ComputableInPolyTime.fst encUnary encBits
-  have hsam : IsPPTOn (encProd encUnary encBits) encBits
-      (fun q : ℕ × List Bool => BitString.sampleList q.1) :=
-    isPPTOn_sampleList.preprocess hf
-  have htrial : IsPPTOn (encProd encUnary encBits) (encKilianExtractedTable enc)
-      (fun q : ℕ × List Bool => do
-        let k ← BitString.sampleList q.1
-        kilianTableExtractor H V P T q.1 k) := by
-    refine IsPPTOn.bind_with hsam ?_
-    exact (isPPT_kilianTableExtractor hH hlen hV hcoins hP hT).on.preprocess
-      ((hf.comp (ComputableInPolyTime.fst (encProd encUnary encBits) encBits)).prod
-        (ComputableInPolyTime.snd (encProd encUnary encBits) encBits))
-  have hrep := IsPPTOn.replicate htrial (hR.comp hf)
-  have hfind : ComputableInPolyTime
-      (fun cands : List (KilianExtractedTable α) =>
-        cands.find? (kilianTablePassesFrac V num den))
-      (encList (encKilianExtractedTable enc)) (encSilentOption (encKilianExtractedTable enc)) :=
-    ComputableInPolyTime.findWithInput ComputableInPolyTime.id'
-      ((computableInPolyTime_kilianTablePassesFrac hV hcoins num den).comp
-        (ComputableInPolyTime.snd (encList (encKilianExtractedTable enc))
-          (encKilianExtractedTable enc)))
-  simpa only [kilianAmplifiedExtractor, bind_pure_comp, Functor.map, Function.comp_def] using
-    (hrep.map hfind).isPPT
+  have _ := (isPPT_kilianTableExtractor hH hlen hV hcoins hP hT).on
+  realize_ppt [kilianAmplifiedExtractor]
 
 /-- **Exact failure amplification identity**: running `R n` independent extractor trials shrinks
 the failure probability (`1 - Pr[extract]`) to the `(R n)`-th power of the single-trial failure
@@ -314,13 +241,13 @@ theorem failProbability_kilianAmplifiedExtractionGame
       rw [hprog]
       simp only [ProbComp.eval_bind, ProbComp.eval_pure]
       rfl
-    rw [hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    have hpre : (fun cands : List (KilianExtractedTable α) =>
-        (cands.find? (kilianTablePassesFrac V num den)).isSome) ⁻¹' {false} =
+    rw [hmap, Cslib.Probability.PMF.map_apply_eq_toOuterMeasure]
+    have hpre : {cands : List (KilianExtractedTable α) |
+        (cands.find? (kilianTablePassesFrac V num den)).isSome = false} =
         {cands | ∀ ext ∈ cands, !(kilianTablePassesFrac V num den ext) = true} := by
       ext cands
-      simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq]
-      rw [Option.isSome_eq_false_iff, Option.isNone_iff_eq_none, List.find?_eq_none]
+      rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq, Option.isSome_eq_false_iff,
+        Option.isNone_iff_eq_none, List.find?_eq_none]
       simp [Bool.not_eq_true]
     rw [hpre]
   have hone_false :
@@ -342,10 +269,8 @@ theorem failProbability_kilianAmplifiedExtractionGame
           (ProbComp.eval oneTrial).bind (fun ext => PMF.pure (kilianTablePassesFrac V num den ext))
       simp only [kilianExtractionFracGame, oneTrial, ProbComp.eval_bind, ProbComp.eval_pure, hcongr]
       rw [PMF.bind_bind]
-    rw [hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 1
-    ext ext
-    simp [Set.mem_ofPred_eq]
+    rw [hmap, Cslib.Probability.PMF.map_apply_eq_toOuterMeasure]
+    simp
   have hpow_enn :
       (ProbComp.eval (kilianAmplifiedExtractionGame H V P T R num den n)) false =
         ((ProbComp.eval (kilianExtractionFracGame H V P T num den n)) false) ^ R n := by
@@ -458,26 +383,22 @@ theorem succProbability_kilianRawAcceptGame_le
           let raw ← P.answer n cm.state ρs
           return kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode raw) := by
     simp [kilianAcceptGame, KilianRawProver.toKilianProver]
-  have hle :
-      (ProbComp.eval (kilianRawAcceptGame H V P n)) true ≤
-        (ProbComp.eval (kilianAcceptGame H V P.toKilianProver n)) true := by
-    rw [hacc_eq]
-    simp only [kilianRawAcceptGame, ProbComp.eval_bind]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun k _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun cm _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun ρs _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun rawResp _ => ?_
-    have himpl :
-        kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-          (encProd encBits encBits (cm.rawRoot, rawResp)) = true →
-        kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp) = true := by
-      simp only [kilianVerifyRawBounded, Bool.and_eq_true, kilianProverMsgDecoder_encProd_bits]
-      exact fun h => h.2
-    rcases hb1 : kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-        (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
-    · simp [ProbComp.eval_pure]
-    · rw [himpl hb1]
-  exact ENNReal.toNNReal_mono (PMF.apply_lt_top _ _).ne hle
+  rw [hacc_eq]
+  simp only [kilianRawAcceptGame, ProbComp.eval_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun k _ =>
+    Game.succProbability_bind_mono_on_support _ fun cm _ =>
+      Game.succProbability_bind_mono_on_support _ fun ρs _ =>
+        Game.succProbability_bind_mono_on_support _ fun rawResp _ => ?_
+  have himpl :
+      kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
+        (encProd encBits encBits (cm.rawRoot, rawResp)) = true →
+      kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp) = true := by
+    simp only [kilianVerifyRawBounded, Bool.and_eq_true, kilianProverMsgDecoder_encProd_bits]
+    exact fun h => h.2
+  rcases hb1 : kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
+      (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
+  · simp [Game.succProbability, ProbComp.eval_pure]
+  · rw [himpl hb1]
 
 /-- **Amplified strict-PPT compact-table extraction from raw cheating provers**: for any uniform
 strict PPT raw prover `P : KilianRawProver α` verified by `kilianVerifyRawBounded`, decoding `P`
@@ -633,32 +554,19 @@ theorem exists_kilianSuccinctTableExtractionArgument_of_npRelation
       kilianTablePassesFrac V 1 2 ext = true → ∃ w, R.IsWitness ext.stmt w := fun ext hpass =>
     (R.mem_language).mp (kilianExtract_mem_of_isPCP hpcp ext
       ((kilianTablePassesFrac_eq_true_iff V 1 2 ext).mp hpass))
-  let E_in := encProd encBits (encProd enc encBits)
-  have hk : ComputableInPolyTime (fun p : List Bool × α × List Bool => p.1) E_in encBits :=
-    ComputableInPolyTime.fst _ _
-  have hsnd := ComputableInPolyTime.snd encBits (encProd enc encBits)
-  have hx : ComputableInPolyTime (fun p : List Bool × α × List Bool => p.2.1) E_in enc :=
-    (ComputableInPolyTime.fst _ _).comp hsnd
-  have hin : ComputableInPolyTime
-      (fun p : List Bool × α × List Bool =>
-        ({ key := p.1, stmt := p.2.1, table := compile p.2 } : KilianProverInput α))
-      E_in (encKilianProverInput enc) :=
-    encKilianProverInput_mk_polyTime enc hk hx (hcompile.comp hsnd)
   have hcommit_raw :=
-    (computableInPolyTime_kilianCommit hH.polyTime hH.length_eq hV hpcp.coins_le).comp hin
+    computableInPolyTime_kilianCommit hH.polyTime hH.length_eq hV hpcp.coins_le
   have hcommit : ComputableInPolyTime
       (fun p : List Bool × α × List Bool =>
         let (key, state) := p
         let (x, w) := state
         kilianCommit H V key x (compile (x, w)))
-      (encProd encBits (encProd enc encBits)) encBits := by
-    convert hcommit_raw using 1
-    funext p
-    rcases p with ⟨key, ⟨x, w⟩⟩
-    rfl
+      (encProd encBits (encProd enc encBits)) encBits :=
+    (hcommit_raw.comp (g := fun p : List Bool × α × List Bool =>
+      ({ key := p.1, stmt := p.2.1, table := compile p.2 } : KilianProverInput α))
+      (by realize_ppt)).of_enc_eq fun ⟨_, _, _⟩ => rfl
   have hrespond_raw :=
-    (computableInPolyTime_kilianRespond hH.polyTime hH.length_eq hV hpcp.coins_le).comp
-      ((hin.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
+    computableInPolyTime_kilianRespond hH.polyTime hH.length_eq hV hpcp.coins_le
   have hrespond : ComputableInPolyTime
       (fun p : (List Bool × α × List Bool) × List (List Bool) =>
         let (proverIn, ρs) := p
@@ -666,11 +574,10 @@ theorem exists_kilianSuccinctTableExtractionArgument_of_npRelation
         let (x, w) := state
         kilianRespond H V key x (compile (x, w)) ρs)
       (encProd (encProd encBits (encProd enc encBits)) (encList encBits))
-      encKilianResponse := by
-    convert hrespond_raw using 1
-    funext p
-    rcases p with ⟨⟨key, ⟨x, w⟩⟩, ρs⟩
-    rfl
+      encKilianResponse :=
+    (hrespond_raw.comp (g := fun p : (List Bool × α × List Bool) × List (List Bool) =>
+      (({ key := p.1.1, stmt := p.1.2.1, table := compile p.1.2 } : KilianProverInput α), p.2))
+      (by realize_ppt)).of_enc_eq fun ⟨⟨_, _, _⟩, _⟩ => rfl
   refine ⟨V, compile, c, d, hV, hpcp.coins_le, hq, hcompile, hcommit, hrespond,
     hpcp.mem_iff_exists_tableVerifier, hacc,
     fun x w hw n =>

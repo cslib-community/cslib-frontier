@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Recurrence
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Separable
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.Algebra.CharP.Frobenius
 import Mathlib.Algebra.CharP.Reduced
@@ -231,9 +232,8 @@ private theorem resultant_evalMismatch_natDegree_le {ι : Type*} [DecidableEq F]
     (d := d) degZ₂_X.le (Nat.zero_le B_Z)
     (fun c => by change degZ₂ (C (C c)) = 0; rw [degZ₂_C, natDegree_C])
     (α i) (curveWord u i) hw_degZ hγ_degZ (degZ₂_recPoly_le hS_degZ)
-  have hγ_degY : (S.map (Polynomial.evalRingHom (C x₀))).derivative.natDegree ≤ S.natDegree :=
-    (Polynomial.natDegree_derivative_le _).trans
-      ((Nat.sub_le _ _).trans Polynomial.natDegree_map_le)
+  have hγ_degY : (S.map (Polynomial.evalRingHom (C x₀))).derivative.natDegree ≤ S.natDegree := by
+    nat_degree
   have hEi_degY := deg_evalMismatchPoly_le (DegBound.natDegree F[X]) (S := S) (x₀ := x₀)
     (s := S.natDegree) (μ := μ) (d := d) natDegree_X_le hS_deg (fun c => natDegree_C _)
     (α i) (curveWord u i) (by change (C (curveWord u i ^ μ)).natDegree ≤ 0; rw [natDegree_C])
@@ -283,9 +283,7 @@ private theorem map_recPoly_dvd_of_kill {ι : Type*} [Fintype ι] [DecidableEq F
       have hrec := spec_recPoly_at_point hS_deg hS_wd hS_ev0 hγ_ev_ne n hn1
       have hW0 : (taylor x₀ (P ^ μ)).coeff n = 0 := by
         rcases hcond with hgt | hndiv
-        · exact coeff_eq_zero_of_natDegree_lt (by
-            rw [natDegree_taylor]
-            exact (natDegree_pow_le.trans (Nat.mul_le_mul_left μ hP_deg)).trans_lt hgt)
+        · exact coeff_eq_zero_of_natDegree_lt (by nat_degree [natDegree_taylor])
         · rcases hμ_char with rfl | ⟨p, e, _, hp, rfl⟩
           · exact absurd (one_dvd n) hndiv
           · have ht_pow : taylor x₀ (P ^ p ^ e) = (taylor x₀ P) ^ p ^ e :=
@@ -393,10 +391,9 @@ theorem exists_lifted_poly_and_mismatch_bound {ι : Type*} [Fintype ι] [Decidab
   set gstar : L := φstar γ
   set Ψ_trunc : L[X] := C ystar + ∑ k ∈ Icc 1 (μ * d),
     C (φstar (recPoly S x₀ s k) / gstar ^ (2 * k - 1)) * X ^ k
-  have hΨ_deg : Ψ_trunc.natDegree ≤ μ * d :=
-    (natDegree_add_le _ _).trans <| max_le (by simp) <| (natDegree_sum_le _ _).trans <|
-      Finset.sup_le fun k hk => natDegree_mul_le.trans (by
-        rw [natDegree_C, zero_add, natDegree_X_pow]; exact (mem_Icc.1 hk).2)
+  have hΨ_deg : Ψ_trunc.natDegree ≤ μ * d := by
+    nat_degree
+    exact (mem_Icc.1 ‹_›).2
   have hΨ_coeff0 : Ψ_trunc.coeff 0 = ystar := by
     rw [coeff_add, coeff_C_zero, coeff_sum_Icc_C_mul_X_pow, ite_eq_right (by omega), add_zero]
   have hΨ_coeff (k : ℕ) (hk1 : 1 ≤ k) : Ψ_trunc.coeff k =

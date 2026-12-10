@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
 # Canetti–Fischlin Plain-Model Impossibility of UC Bit Commitment
@@ -472,8 +474,7 @@ theorem isQueryBounded_corruptReceiverEnv {scheme : PlainCommitmentScheme Commit
   refine (OracleComp.IsCostBounded.query _).bind fun _ =>
     (OracleComp.IsCostBounded.query _).bind fun r₂ => ?_
   rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
-  simp only [bind_pure_comp]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (Machine.isQueryBounded_sample (hV c o))
+  exact (Machine.isQueryBounded_sample (hV c o)).bind_pure
 
 /-- If `scheme.verify` has polynomial call budget `pV`, then `corruptReceiverEnv scheme b` has
 polynomial call budget `pV + 4`. -/
@@ -608,8 +609,7 @@ theorem isQueryBounded_corruptCommitterEnv {S₁ : PlainCommitmentSim CommitMsg 
     fun pre => ?_
   · rcases x with ⟨⟨r₁, _⟩, _⟩
     rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
-    simp only [bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+    exact (OracleComp.IsCostBounded.query _).bind_pure
   · rcases pre with _ | ⟨st₁, recDel₁⟩
     · exact OracleComp.IsCostBounded.pure _ _
     · refine (OracleComp.IsCostBounded.query _).bind fun recOut => ?_
@@ -618,8 +618,7 @@ theorem isQueryBounded_corruptCommitterEnv {S₁ : PlainCommitmentSim CommitMsg 
         fun r₂ => ?_
       rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
       refine (OracleComp.IsCostBounded.query _).bind fun _ => ?_
-      simp only [bind_pure_comp]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+      exact (OracleComp.IsCostBounded.query _).bind_pure
 
 /-- If `S₁` at `C = {1}` has polynomial call budget `pS`, then `corruptCommitterEnv S₁ b` has
 polynomial call budget `3 * pS + 4`. -/
@@ -939,19 +938,12 @@ theorem succProbability_exec_fcom_corruptCommitterEnv_add_le_one
   rw [hexec false z₁, hexec true z₂, ← NNReal.coe_le_coe]
   simp only [NNReal.coe_add, NNReal.coe_one, Game.coe_succProbability,
     Probability.PMF.bind_apply_toReal_tsum, ← (hsum false).tsum_add (hsum true)]
-  calc
-    ∑' x, ((preDist x).toReal * (sufDist false x true).toReal +
-        (preDist x).toReal * (sufDist true x true).toReal) =
-      ∑' x, (preDist x).toReal *
-        ((sufDist false x true).toReal + (sufDist true x true).toReal) :=
-      tsum_congr fun x => by ring
-    _ ≤ ∑' x, (preDist x).toReal * 1 :=
-      Summable.tsum_le_tsum (fun x => mul_le_mul_of_nonneg_left (hle x) ENNReal.toReal_nonneg)
-        (Summable.of_nonneg_of_le (fun _ => by positivity)
-          (fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hle x))
-          (Probability.PMF.summable_toReal preDist))
-        (by simpa only [mul_one] using Probability.PMF.summable_toReal preDist)
-    _ = 1 := by simp [Probability.PMF.tsum_toReal]
+  refine (tsum_congr fun x => (mul_add _ _ _).symm).trans_le ?_
+  exact Probability.PMF.tsum_toReal_mul_le_of_support preDist
+    (Summable.of_nonneg_of_le (fun _ => by positivity)
+      (fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hle x))
+      (Probability.PMF.summable_toReal preDist))
+    fun x _ => hle x
 
 /-! ### Canetti–Fischlin quantitative trade-off and impossibility theorems -/
 

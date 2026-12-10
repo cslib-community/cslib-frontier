@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
 
@@ -214,19 +215,13 @@ theorem isPolyTime_ofCompactCNFLabels :
   have hψ : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.1.to3CNF)
       (encProd encCNF encBits) (encCNFOver encVar) :=
     (CNF.isPolyTime_to3CNF encNat).comp (by polytime)
-  have hvars : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.1.to3CNF.vars)
+  have _ : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.1.to3CNF.vars)
       (encProd encCNF encBits) (encList encVar) :=
     (CNF.computableInPolyTime_vars encVar).comp hψ
-  have := computableInPolyTime_to3CNFAssignment
+  have _ := computableInPolyTime_to3CNFAssignment
   unfold ofCompactCNFLabels
-  refine mapWithInput (by polytime) (ite_decide (by polytime) (pi fun _ => ?_) (pi fun i => ?_))
-  · exact optionElimWithInput (encB := encVar) (by polytime) (const false) (by polytime)
-  · have hclause : ComputableInPolyTime
-        (fun q : (CNF ℕ × List Bool) × ℕ => q.1.1.to3CNF.getD (q.2 / 2) [])
-        (encProd (encProd encCNF encBits) encUnary) (encList (encProd encVar encBool)) := by
-      polytime
-    exact optionElimWithInput (encB := encProd encVar encBool) (by polytime) (const false)
-      (by polytime)
+  exact mapWithInput (by polytime)
+    (ite_decide (by polytime) (pi fun _ => by polytime) (pi fun _ => by polytime))
 
 end Encoded
 
@@ -689,8 +684,7 @@ private theorem length_encSelectedAlphabet (a : SelectedAlphabet) :
     (encSelectedAlphabet a).length ≤ 21 := by
   have hpi : (encPi (Index := Fin 6) encBool a.2).length ≤ 6 * (2 * 1 + 1) :=
     length_encPi_le encBool a.2 fun _ => by simp
-  simp only [encSelectedAlphabet, length_encProd, encBool_apply, List.length_singleton]
-  omega
+  enc_len [encSelectedAlphabet]
 
 /-- Iterating normalized label compilation for logarithmically many rounds runs in polynomial
 time. -/
@@ -714,14 +708,11 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
   let factor := amplifySizeFactor SelectedAlphabet D T q
   let descriptorBound := Fintype.card SelectedAlphabet * (6 * Fintype.card SelectedAlphabet + 1)
   have hgrowth := vertices_add_edges_amplify_le id fallback rotate T q
-  have hconv : ComputableInPolyTime (id : Constraint → Constraint)
-      (encPi (encPi encBool)) encConstraintTable := .of_finite _
   have heval' : ComputableInPolyTime
       (fun p : Constraint × (SelectedAlphabet × SelectedAlphabet) => p.1 p.2.1 p.2.2)
       (encProd (encPi (encPi encBool)) (encProd encSelectedAlphabet encSelectedAlphabet))
-      encBool :=
-    (isPolyTime_constraintTableEval encSelectedAlphabet).comp
-      ((hconv.comp (fst _ _)).prod (snd _ _))
+      encBool := by
+    polytime
   have hfstEnc := fst (encoding (encConstraintTable (α := SelectedAlphabet)))
     (encList encSelectedAlphabet)
   have hsndEnc := snd (encoding (encConstraintTable (α := SelectedAlphabet)))
@@ -738,8 +729,7 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
     hamplify.prod (isPolyTime_composeSelectedLabels (fun _ => defaultSelectedAlphabet)
       hpow hpowLabels)
   have hiter := iterate
-    (show ComputableInPolyTime (fun x => Nat.clog 2 (graph x).edges.length) input encUnary by
-      fun_prop)
+    (by polytime : ComputableInPolyTime (fun x => Nat.clog 2 (graph x).edges.length) input encUnary)
     (hgraph.prod hlabels) hstep (polyBounded_amplifyStateBound hgraph factor descriptorBound)
     fun x i hi => by
       have hfst : ((amplifyIterStep fallback rotate T q)^[i] (graph x, labels x)).1 =
@@ -776,8 +766,7 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
                 (Nat.pow_le_pow_right (Nat.le_max_right _ _) hi))
           _ = _ := by ring
       rw [← hfst] at hgr
-      simp only [length_encProd]
-      omega
+      enc_len
   exact hsndEnc.comp hiter
 
 end AmplifyLabels
@@ -910,12 +899,9 @@ theorem isPolyTime_gapGraphLabels {Input : Type} {input : Input ↪ List Bool}
     (hwitness : ComputableInPolyTime witness input encBits) :
     ComputableInPolyTime (fun x => gapGraphLabels (formula x) (witness x))
       input (encList encSelectedAlphabet) := by
-  have h3 := Graph.isPolyTime_composeSelectedEnumerated
-    (Graph.isPolyTime_ofCompactCNF ((CNF.isPolyTime_to3CNF encNat).comp hformula))
-  have hl := isPolyTime_composeSelectedLabels (fun _ => false)
-    (Graph.isPolyTime_ofCompactCNF ((CNF.isPolyTime_to3CNF encNat).comp hformula))
-    (isPolyTime_ofCompactCNFLabels.comp (hformula.prod hwitness))
-  exact Graph.isPolyTime_arithmeticAmplifyLabels h3 hl
+  have := isPolyTime_ofCompactCNFLabels
+  have := @isPolyTime_composeSelectedLabels
+  exact Graph.isPolyTime_arithmeticAmplifyLabels (by polytime) (by polytime)
     (fun x => (Graph.wellFormed_ofCompactCNF (formula x).to3CNF).composeSelectedEnumerated)
     (fun x => by simp)
 

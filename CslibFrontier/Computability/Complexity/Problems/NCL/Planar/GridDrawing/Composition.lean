@@ -339,53 +339,47 @@ end Comp
 
 /-- Stack two orthogonal drawings, joining exactly the corresponding boundary edges. -/
 noncomputable def comp (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D₂) :
-    DiagramDrawing I (D₁.comp D₂) := by
-  classical
-  refine
-    { height := P.height + Q.height
-      height_pos := by have := P.height_pos; omega
-      vertex := Comp.vertex P Q
-      vertex_injective := Comp.vertex_injective P Q
-      vertex_rows := Comp.vertex_rows P Q
-      vertex_separation := Comp.vertex_separation P Q
-      source := Comp.source P Q
-      target := Comp.target P Q
-      trace := Comp.Trace P Q
-      edge_rows := ?_
-      path := ?_
-      row_le := Comp.row_le P Q
-      top_iff := Comp.top_iff P Q
-      bottom_iff := Comp.bottom_iff P Q
-      source_top := fun i => P.source_top i
-      target_bottom := ?_
-      source_spec := ?_
-      target_spec := ?_
-      source_port := Comp.source_port P Q
-      target_port := Comp.target_port P Q
-      vertex_meet := Comp.vertex_meet P Q
-      meet := Comp.meet P Q }
-  · rintro (i | (e | e))
-    · exact Comp.edge_rows_left P Q (.inl i)
-    · exact Comp.edge_rows_left P Q (.inr e)
-    · exact Nat.add_lt_add_right (Q.edge_rows (.inr e)) P.height
-  · rintro (i | (e | e))
-    · exact Comp.path_left P Q (.inl i)
-    · exact Comp.path_left P Q (.inr e)
-    · exact Comp.path_new P Q e
-  · intro j
-    rw [bottom_comp, Comp.target_right, Q.target_bottom]
-    simp only [shift]
-    congr 1
-    omega
-  · rintro (i | (e | e))
-    · exact Comp.source_spec_left P Q (.inl i)
-    · exact Comp.source_spec_left P Q (.inr e)
-    · rcases Q.source_spec (.inr e) with ⟨i, hi⟩ | ⟨v, hp, hv⟩
-      · cases hi
-      · exact .inr ⟨.inr v, Comp.port_right hp, congrArg (shift P.height) hv⟩
-  · rintro (i | (e | e))
-    · exact Comp.target_spec_left P Q (.inl i)
-    · exact Comp.target_spec_left P Q (.inr e)
-    · exact Comp.target_spec_right P Q (.inr e)
+    DiagramDrawing I (D₁.comp D₂) :=
+  open scoped Classical in
+  { height := P.height + Q.height
+    height_pos := by have := P.height_pos; omega
+    vertex := Comp.vertex P Q
+    vertex_injective := Comp.vertex_injective P Q
+    vertex_rows := Comp.vertex_rows P Q
+    vertex_separation := Comp.vertex_separation P Q
+    source := Comp.source P Q
+    target := Comp.target P Q
+    trace := Comp.Trace P Q
+    edge_rows := fun
+      | .inl i => Comp.edge_rows_left P Q (.inl i)
+      | .inr (.inl e) => Comp.edge_rows_left P Q (.inr e)
+      | .inr (.inr e) => Nat.add_lt_add_right (Q.edge_rows (.inr e)) P.height
+    path := fun
+      | .inl i => Comp.path_left P Q (.inl i)
+      | .inr (.inl e) => Comp.path_left P Q (.inr e)
+      | .inr (.inr e) => Comp.path_new P Q e
+    row_le := Comp.row_le P Q
+    top_iff := Comp.top_iff P Q
+    bottom_iff := Comp.bottom_iff P Q
+    source_top := fun i => P.source_top i
+    target_bottom := fun j => by
+      rw [bottom_comp, Comp.target_right, Q.target_bottom]
+      simp only [shift]
+      congr 1
+      omega
+    source_spec := fun
+      | .inl i => Comp.source_spec_left P Q (.inl i)
+      | .inr (.inl e) => Comp.source_spec_left P Q (.inr e)
+      | .inr (.inr e) => match Q.source_spec (.inr e) with
+        | .inl ⟨_, hi⟩ => nomatch hi
+        | .inr ⟨v, hp, hv⟩ => .inr ⟨.inr v, Comp.port_right hp, congrArg (shift P.height) hv⟩
+    target_spec := fun
+      | .inl i => Comp.target_spec_left P Q (.inl i)
+      | .inr (.inl e) => Comp.target_spec_left P Q (.inr e)
+      | .inr (.inr e) => Comp.target_spec_right P Q (.inr e)
+    source_port := Comp.source_port P Q
+    target_port := Comp.target_port P Q
+    vertex_meet := Comp.vertex_meet P Q
+    meet := Comp.meet P Q }
 
 end Cslib.Complexity.NCL.GridDrawing

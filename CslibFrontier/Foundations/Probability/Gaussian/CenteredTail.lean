@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 public import CslibFrontier.Foundations.Probability.Gaussian.DiscreteTail
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.MeasureTheory.Measure.Real
@@ -76,15 +78,11 @@ private theorem two_pow_mul_exp_lt_quarter_pow (n : ℕ) (hn : 0 < n) :
   have hpi : 4 * Real.log 2 < Real.pi := by
     linarith [Real.log_two_lt_d9, Real.pi_gt_three]
   have he : (2 : ℝ) * Real.exp (-3 * Real.pi / 4) < 1 / 4 := by
-    have h : Real.log 2 - 3 * Real.pi / 4 < -2 * Real.log 2 := by linarith
-    have hh := Real.exp_lt_exp.mpr h
-    rw [Real.exp_sub, Real.exp_log (by norm_num : (0 : ℝ) < 2)] at hh
-    have hr : Real.exp (-2 * Real.log 2) = (1 / 4 : ℝ) := by
-      rw [show -2 * Real.log 2 = -((2 : ℕ) * Real.log 2) by ring, Real.exp_neg,
-        Real.exp_natCast_mul, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
-      norm_num
-    rw [hr] at hh
-    simpa only [neg_mul, neg_div, Real.exp_neg, div_eq_mul_inv] using hh
+    have hh := Real.exp_lt_exp.mpr (show Real.log 2 - 3 * Real.pi / 4 < -((2 : ℕ) * Real.log 2) by
+      rw [Nat.cast_ofNat]; linarith)
+    rw [Real.exp_sub, Real.exp_log two_pos, Real.exp_neg_natCast_mul_log 2 two_pos] at hh
+    simpa only [neg_mul, neg_div, Real.exp_neg, div_eq_mul_inv,
+      show ((2 : ℝ) ^ 2)⁻¹ = 1 / 4 by norm_num] using hh
   have hp := pow_lt_pow_left₀ he (by positivity : (0 : ℝ) ≤ 2 * Real.exp (-3 * Real.pi / 4)) hn.ne'
   rw [mul_pow, ← Real.exp_natCast_mul] at hp
   convert hp using 1
@@ -115,15 +113,10 @@ theorem discreteGaussian_zero_norm_gt_sqrt_lt (s : ℝ) (hs : 0 < s) :
       field_simp
     rw [heq] at h
     have hsubset : {z : L | s * Real.sqrt (finrank ℝ E) < ‖(z : E)‖} ⊆
-        {z : L | s * Real.sqrt (finrank ℝ E) ≤ ‖(z : E)‖} := by
-      intro z hz
-      change s * Real.sqrt (finrank ℝ E) < ‖(z : E)‖ at hz
-      change s * Real.sqrt (finrank ℝ E) ≤ ‖(z : E)‖
-      exact le_of_lt hz
-    apply lt_of_le_of_lt ((discreteGaussian L s hs 0).toOuterMeasure.mono hsubset)
-    apply lt_of_le_of_lt h
-    exact (ENNReal.ofReal_lt_ofReal_iff (by positivity)).mpr
-      (two_pow_mul_exp_lt_quarter_pow (finrank ℝ E) hnpos)
+        {z : L | s * Real.sqrt (finrank ℝ E) ≤ ‖(z : E)‖} :=
+      fun _ hz => Set.mem_ofPred_eq.mpr (le_of_lt (Set.mem_ofPred_eq.mp hz))
+    refine ((discreteGaussian L s hs 0).toOuterMeasure.mono hsubset).trans_lt (h.trans_lt ?_)
+    ennreal_to_real using two_pow_mul_exp_lt_quarter_pow (finrank ℝ E) hnpos
 
 private theorem discreteGaussian_nonzero_toReal
     (M : Submodule ℤ E) [DiscreteTopology M] (s : ℝ) (hs : 0 < s) :
@@ -157,11 +150,10 @@ theorem gaussianMass_dual_sub_one_le_of_gap (s : ℝ) (hs : 0 < s) (a : ℝ) (ha
     field_simp
   rw [hexp] at htail
   have hsubset : {w : D | w ≠ 0} ⊆ {w : D | a ≤ ‖(w : E)‖} := fun w hw ↦ hgap w hw
-  have hprob := ((discreteGaussian D (1 / s) hs' 0).toOuterMeasure.mono hsubset).trans
+  have hreal := ((discreteGaussian D (1 / s) hs' 0).toOuterMeasure.mono hsubset).trans
     (htail.trans (ENNReal.ofReal_le_ofReal hwidth))
-  have hreal := ENNReal.toReal_mono ENNReal.ofReal_ne_top hprob
-  rw [OuterMeasure.measureOf_eq_coe, discreteGaussian_nonzero_toReal D (1 / s) hs',
-    ENNReal.toReal_ofReal (by positivity)] at hreal
+  ennreal_to_real at hreal
+  rw [OuterMeasure.measureOf_eq_coe, discreteGaussian_nonzero_toReal D (1 / s) hs'] at hreal
   have hm : 0 < gaussianMass D (1 / s) 0 := gaussianMass_pos D (1 / s) hs' 0
   have he : 0 < 1 + ε := by positivity
   have hr : 1 - 1 / gaussianMass D (1 / s) 0 =

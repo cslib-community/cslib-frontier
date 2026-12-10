@@ -26,16 +26,16 @@ cannot express by pointing at a theorem. A nearby theorem is not counted as full
 
 ## Coverage summary
 
-Snapshot: `979cf21b13` (`origin/main`, 2026-11-29), with rows 3.1, 6.14, 16.24 and exercise 6 §3 since reclassified as
-Covered. Counts parsed across `results/arora-barak-2007.md` and `results/arora-barak-2007-exercises.md` by `tools/viz/audits.py`:
+Snapshot: `979cf21b13` (`origin/main`, 2026-11-29), with rows 3.1, 6.14, 16.24, 16.26 and exercises 3 §7 and 6 §3 since reclassified
+as Covered. Counts parsed across `results/arora-barak-2007.md` and `results/arora-barak-2007-exercises.md` by `tools/viz/audits.py`:
 
 | Kind | Total | Formalizable | Covered | Source-corrected | Partial | Source issue | Not located | Not reusable | Covered (% formalizable) | Not reusable (%) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 124 | 123 | 99 | 3 | 13 | 0 | 8 | 1 | 82.9% | 0.8% |
 | Theorem | 154 | 154 | 78 | 12 | 41 | 5 | 17 | 0 | 58.4% | 0.0% |
-| Lemma | 97 | 97 | 48 | 3 | 33 | 5 | 8 | 0 | 52.6% | 0.0% |
-| Exercise | 265 | 226 | 120 | 0 | 23 | 41 | 42 | 39 | 53.1% | 14.7% |
-| **All** | **640** | **600** | **345** | **18** | **110** | **51** | **75** | **40** | **60.5%** | **6.2%** |
+| Lemma | 97 | 97 | 49 | 3 | 33 | 5 | 7 | 0 | 53.6% | 0.0% |
+| Exercise | 265 | 226 | 121 | 0 | 23 | 41 | 41 | 39 | 53.5% | 14.7% |
+| **All** | **640** | **600** | **347** | **18** | **110** | **51** | **73** | **40** | **60.8%** | **6.2%** |
 
 *(Note: 1 item is classified `Other` / `Unverified` — row 21.2, whose draft statement is literally "To be written.")*
 
@@ -1073,7 +1073,7 @@ simulation of a space-bounded machine. These distinctions apply throughout both 
 | 16.23 (ZEROP in P implies lower bounds) | Theorem | 294 / 310 | **Endpoint not located.** Arithmetic PIT and polynomial evaluation infrastructure do not establish the disjunction $\mathrm{NEXP}\nsubseteq\mathrm{P/poly}$ or permanent lower bounds. Owned by [#891 M4](https://github.com/cslib-community/cslib-frontier/issues/891); fix the formal PIT input/field and formula-versus-circuit convention first. |
 | 16.24 (EXP in P/poly implies EXP = MA) | Lemma | 294 / 310 | **Covered.** `Cslib.Complexity.EXP_eq_MA_of_EXP_subset_PPoly` in [EasyWitness/EXPEqMA.lean](../CslibFrontier/Computability/Complexity/Classes/EasyWitness/EXPEqMA.lean): under the hypothesis of row 6.14, `EXP encBits = MA encBits`, for bit-string languages only. As in the draft, Meyer's theorem (row 6.14) gives $\mathrm{EXP}=\Sigma_2^p\subseteq\mathrm{PSPACE}$; then `EasyWitness.PSPACE_subset_MA_of_PSPACE_subset_PPoly` replaces the prover of an interactive proof by polynomial-size circuits (the draft uses the protocol for TQBF), and $\mathrm{MA}\subseteq\Sigma_2^p\subseteq\mathrm{EXP}$ gives the other inclusion. A prerequisite of the [#891](https://github.com/cslib-community/cslib-frontier/issues/891) proof route; row 16.26 remains open. |
 | 16.25 (PIT plus small permanent gives $\mathrm{P}^{\rm perm}\subseteq\mathrm{NP}$) | Lemma | 294 / 310 | **Endpoint not located.** No oracle-class inclusion with both hypotheses was located. Exact integer permanent output encoding and arithmetic constants matter. This is part of [#891](https://github.com/cslib-community/cslib-frontier/issues/891), not merely permanent membership in VNP. |
-| 16.26 (NEXP in P/poly implies NEXP = EXP) | Lemma | 295 / 311 | **Endpoint not located.** Searches of NEXP, EXP, MA and nonuniform-class sources did not locate the easy-witness implication. It remains a prerequisite in [#891](https://github.com/cslib-community/cslib-frontier/issues/891)'s KI route. |
+| 16.26 (NEXP in P/poly implies NEXP = EXP) | Lemma | 295 / 311 | **Covered.** `Cslib.Complexity.NEXP_eq_EXP_of_NEXP_subset_PPoly` in [EasyWitness/NEXPEqEXP.lean](../CslibFrontier/Computability/Complexity/Classes/EasyWitness/NEXPEqEXP.lean): if every language of bit strings in NEXP is in P/poly, then `NEXP enc = EXP enc` for every instance encoding; `Cslib.Complexity.NEXP_eq_MA_of_NEXP_subset_PPoly` adds `NEXP encBits = MA encBits`. The proof applies the easy-witness lemma (`EasyWitness.easyWitness_of_NEXP_subset_PPoly`) to the NEXP-complete bounded-acceptance problem and tries every polynomial-size circuit. The KI route of [#891](https://github.com/cslib-community/cslib-frontier/issues/891) that uses this lemma is still open. |
 | 16.28 (matrix product improves expansion) | Lemma | 298 / 314 | **Source issue.** The printed bound is $\lambda(G'G)\le\lambda(G')\lambda(G')$, repeating $G'$; the intended operator-norm product uses $\lambda(G')\lambda(G)$. Taking $G$ to be the identity walk shows why the repeated factor is not valid in general. `Cslib.RotationMap.spectralExpansion_pow_le` in [Power](../CslibFrontier/Foundations/Combinatorics/Expander/Power.lean) handles repeated powers, not the literal erroneous two-graph statement. |
 | 16.29 (tensor product preserves expansion) | Lemma | 299 / 315 | **Covered.** `Cslib.RotationMap.spectralExpansion_tensor_le` in [Tensor](../CslibFrontier/Foundations/Combinatorics/Expander/Tensor.lean) proves $\lambda(G\otimes H)\le\max\{\lambda(G),\lambda(H)\}$. Graphs are finite undirected labelled regular multigraphs represented by involutive rotation maps; the spectral parameter is the norm on mean-zero functions. No machine efficiency is asserted by this lemma. |
 | 16.30 (replacement product expansion) | Lemma | 300 / 316 | **Partial.** `Cslib.RotationMap.spectralExpansion_balancedReplacement_le` in [Replacement](../CslibFrontier/Foundations/Combinatorics/Expander/Replacement.lean) gives $1-(1-\lambda(G))(1-\lambda(H))^2/24$, and `spectralExpansion_balancedReplacement_lt_one` gives a gap. This does not give the displayed $1-\epsilon\epsilon'/4$ estimate; product/normalization and constants must be compared, rather than identifying the two bounds. |

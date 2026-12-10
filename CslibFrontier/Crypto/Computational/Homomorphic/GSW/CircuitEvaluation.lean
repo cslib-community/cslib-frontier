@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.Eval
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile
 import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Correctness
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
 /-!
@@ -164,13 +165,10 @@ theorem boundedError_encryptSerialized {n m w η : ℕ} {keys : List Bool × Lis
     {ciphertext : List Bool}
     (hciphertext : ciphertext ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ)).support) :
     BoundedError n w keys.2 (m * η) μ ciphertext := by
-  rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff] at hkeys
-  obtain ⟨typedKeys, htypedKeys, rfl⟩ := hkeys
-  rw [eval_encryptSerialized_serializePublicMatrix, PMF.mem_support_map_iff] at hciphertext
-  obtain ⟨_, htypedCiphertext, rfl⟩ := hciphertext
-  simp only [LWE.keyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htypedKeys
-  obtain ⟨inputs, hinputs, rfl⟩ := htypedKeys
+  supp_cases hkeys [LWE.eval_keyGenSerialized] with ⟨typedKeys, htypedKeys, rfl⟩
+  supp_cases hciphertext [eval_encryptSerialized_serializePublicMatrix] with
+    ⟨_, htypedCiphertext, rfl⟩
+  supp_cases htypedKeys [LWE.keyGen] with ⟨inputs, hinputs, rfl⟩
   obtain ⟨coins, rfl⟩ := (mem_support_encrypt_iff _ _ _).mp htypedCiphertext
   refine ⟨length_serializeCiphertext _, encryptionError coins inputs.error, ?_, fun i => ?_⟩
   · rw [LWE.decode_serializeSecret, decode_serializeCiphertext]

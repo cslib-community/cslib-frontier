@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.TompaWoll
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Concrete cheating detection for algebraic-MAC Shamir sharing
@@ -157,18 +159,15 @@ theorem succProbability_forgeGame_reshareForger (params : Shamir.Params F Party)
     Game.succProbability (forgeGame params m S S secret (reshareForger params m S)) = 1 := by
   have hconst : ∀ x : F, Shamir.reconstruct params S (fun _ : S => x) = x := fun x => by
     simpa using Shamir.reconstruct_share_eq_secret params 0 x hS
-  have hwin : ∀ r : AuthRandomness params m,
-      (reshareForger params m S fun i => authShare params m r secret i.val).eval.map
-        (forgeWins params m S S secret r) = PMF.pure true := fun r => by
-    have hsub : submitForgedShares S S (authShare params m r secret)
-        (fun _ => (⟨secret + 1, r.macKeys, fun j => r.macKeys j * (secret + 1)⟩ :
-          AuthShare F m)) =
-        fun _ => ⟨secret + 1, r.macKeys, fun j => r.macKeys j * (secret + 1)⟩ :=
-      funext fun i => by simp [submitForgedShares]
-    simp only [reshareForger, authShare, Shamir.reconstruct_share_eq_secret params _ _ hS,
-      ProbComp.eval_pure, PMF.pure_map, forgeWins, hsub]
-    simp [authReconstruct, authVerify, hconst]
-  simp [forgeGame, hwin, Game.succProbability]
+  refine Game.succProbability_bind_eq_of_support _ fun r _ => Game.succProbability_eq_one_iff.mpr ?_
+  have hsub : submitForgedShares S S (authShare params m r secret)
+      (fun _ => (⟨secret + 1, r.macKeys, fun j => r.macKeys j * (secret + 1)⟩ :
+        AuthShare F m)) =
+      fun _ => ⟨secret + 1, r.macKeys, fun j => r.macKeys j * (secret + 1)⟩ :=
+    funext fun i => by simp [submitForgedShares]
+  simp only [reshareForger, authShare, Shamir.reconstruct_share_eq_secret params _ _ hS,
+    ProbComp.eval_pure, PMF.pure_map, forgeWins, hsub]
+  simp [authReconstruct, authVerify, hconst]
 
 end Fixed
 
@@ -193,14 +192,9 @@ theorem forgeGame_succWithin (params : ∀ κ, Shamir.Params (F κ) (Party κ)) 
         forgeWins (params κ) (m κ) (T κ) (S κ) (secret κ) r
           (f fun i => authShare (params κ) (m κ) r (secret κ) i.val) := by
     unfold forgeGame
-    simp only [← PMF.bind_pure_comp]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun r => ?_)
-    have hK : (A κ fun i => authShare (params κ) (m κ) r (secret κ) i.val).eval =
-        (PMF.pi K).map fun f => f fun i => authShare (params κ) (m κ) r (secret κ) i.val :=
-      (PMF.pi_map_eval K _).symm
-    rw [hK, PMF.bind_map]
-    rfl
+    pmf_swap with r
+    rw [← PMF.pi_map_eval (fun σ => (A κ σ).eval)]
+    simp only [pmf_norm, PMF.map, K]
   have hle : (forgeGame (params κ) (m κ) (T κ) (S κ) (secret κ) (A κ)) true ≤
       ((Fintype.card (F κ) : ℝ≥0∞) ^ m κ)⁻¹ := by
     rw [hmix]

@@ -192,8 +192,7 @@ theorem edge_end_le_headBase {L j : ℕ} {g : Graph (Fin L → Fin L)}
     (hj : j < g.edges.length) : 4 + j * (L + 2) + (L + 2) ≤ headBase g := by
   have : j * (L + 2) + (L + 2) ≤ g.edges.length * (L + 2) := by
     simpa only [Nat.succ_mul] using Nat.mul_le_mul_right (L + 2) hj
-  simp only [headBase]
-  omega
+  wram_omega
 
 /-- Every encoded edge record fits within `wordBound g`. -/
 theorem edge_end_le_wordBound {L j : ℕ} {g : Graph (Fin L → Fin L)}
@@ -228,8 +227,7 @@ theorem tabRow_hi_le_candBase {L w : ℕ} {g : Graph (Fin L → Fin L)} (hw : w 
     tabBase g + w * L + L ≤ candBase g := by
   have : w * L + L ≤ slots g * L := by
     simpa only [Nat.succ_mul] using Nat.mul_le_mul_right L hw
-  simp only [candBase]
-  omega
+  wram_omega
 
 /-! ## Input, constant-register, and incidence-list invariants -/
 
@@ -254,10 +252,10 @@ structure InputAt {L : ℕ} (g : Graph (Fin L → Fin L)) (mem : ℕ → ℕ) : 
 /-- `InputAt g` depends only on addresses below `headBase g`. -/
 theorem InputAt.frame {L : ℕ} {g : Graph (Fin L → Fin L)} {mem mem' : ℕ → ℕ}
     (h : InputAt g mem) (heq : ∀ a < headBase g, mem' a = mem a) : InputAt g mem' where
-  mem0 := (heq 0 (by simp only [headBase]; omega)).trans h.mem0
-  mem1 := (heq 1 (by simp only [headBase]; omega)).trans h.mem1
-  mem2 := (heq 2 (by simp only [headBase]; omega)).trans h.mem2
-  mem3 := (heq 3 (by simp only [headBase]; omega)).trans h.mem3
+  mem0 := (heq 0 (by wram_omega)).trans h.mem0
+  mem1 := (heq 1 (by wram_omega)).trans h.mem1
+  mem2 := (heq 2 (by wram_omega)).trans h.mem2
+  mem3 := (heq 3 (by wram_omega)).trans h.mem3
   edge_src j hj := (heq _ (by have := edge_end_le_headBase hj; omega)).trans (h.edge_src j hj)
   edge_dst j hj := (heq _ (by have := edge_end_le_headBase hj; omega)).trans (h.edge_dst j hj)
   edge_val j hj a ha :=
@@ -297,8 +295,8 @@ theorem inputAt_init {L : ℕ} (g : Graph (Fin L → Fin L)) :
   · have h := hedge j hj (a + 2) (by omega)
     simpa only [encodeEdge, List.getElem_cons_succ, List.getElem_map, List.getElem_finRange,
       Fin.cast_mk] using h
-  · rw [show a = (a - 1) + 1 by simp only [headBase] at ha; omega, Data.init_mem_succ]
-    exact List.getD_eq_default _ _ (by rw [length_encode]; simp only [headBase] at ha; omega)
+  · rw [show a = (a - 1) + 1 by wram_omega, Data.init_mem_succ]
+    exact List.getD_eq_default _ _ (by rw [length_encode]; wram_omega)
 
 /-- Fixed layout registers `0 .. 16` established after `layoutSetupCode`. -/
 structure ConstRegs {L : ℕ} (g : Graph (Fin L → Fin L)) (x : Data 34) : Prop where
@@ -403,8 +401,7 @@ theorem AdjChain.frame {L : ℕ} {g : Graph (Fin L → Fin L)} {mem mem' : ℕ �
 theorem BucketsAt.frame {L : ℕ} {g : Graph (Fin L → Fin L)} {mem mem' : ℕ → ℕ}
     (h : BucketsAt g mem) (heq : ∀ a < visBase g, mem' a = mem a) : BucketsAt g mem' := by
   intro u hu
-  have hhd : mem' (headBase g + u) = mem (headBase g + u) :=
-    heq _ (by simp only [visBase, nodeBase]; omega)
+  have hhd : mem' (headBase g + u) = mem (headBase g + u) := heq _ (by wram_omega)
   rw [hhd]
   exact (h u hu).frame le_rfl fun a _ ha => heq a ha
 

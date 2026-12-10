@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.DPLL.Steps
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Tactic.Fits
 
 /-!
 # The DPLL solver on the word RAM: correctness and running time
@@ -124,14 +125,12 @@ theorem solver_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c, l.
   have hinputeq : input = N :: φ.flatMap encodeClause := rfl
   have hLF : L = 1 + (φ.flatMap encodeClause).length := by simp [hL, hinputeq]; omega
   rw [← hL] at hfit ⊢
-  have hfit' : Fits w (T + 5 * N + 2) := hfit.of_le (by omega)
   have hm0 : (Data.init input : Data 32).mem 0 = L := hL ▸ Data.init_mem_zero input
   have hm1 : (Data.init input : Data 32).mem 1 = N := by simp [Data.init_mem_succ, hinputeq]
   have hmem : MemAt φ N T (Data.init input : Data 32).mem [] := hT ▸ hL ▸ memAt_init N φ hN
   obtain ⟨k, hk, hrun⟩ := Trail.run_answer φ
-  refine WP.exists_execWithin ?_
   wram_exec [solver, setup, Data.init_regs, hm0, hm1]
-  wram_call (mainLoop_spec φ N T hfit' k [] _ (Trail.answer φ) ..) framed
+  wram_call (mainLoop_spec φ N T (by fits) k [] _ (Trail.answer φ) ..) framed
     [hmem, Data.init_regs, List.length_nil] with v m ⟨ho, hl⟩
   refine ⟨?_, by omega, by rw [ho, hl, answerList_answer]⟩
   have := Nat.mul_le_mul hk (by omega : 37 * (φ.flatMap encodeClause).length + 62 ≤ 37 * L + 62)
@@ -154,9 +153,8 @@ theorem program_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c, l
     ∃ n ≤ 2 ^ (depth φ + 1) * (37 * (encode N φ).length + 62) + 10 * N + 14,
       ExecutesList w program (State.init (encode N φ)) (answerWords N φ) n := by
   obtain ⟨y, ⟨n, hn, he⟩, hyo, hyl⟩ := solver_spec N φ hN hfit
-  have hlen := length_answerWords_le N φ
   exact ⟨n + 1, by omega,
-    hyl ▸ he.executesList out (by rw [hyl, hyo]; exact hfit.of_le (by omega))⟩
+    hyl ▸ he.executesList out (by rw [hyl, hyo]; fits [length_answerWords_le N φ])⟩
 
 theorem depth_le {N : ℕ} {φ : CNF ℕ} (hN : ∀ c ∈ φ, ∀ l ∈ c, l.1 < N) : depth φ ≤ N := by
   have := ((List.nodup_eraseDups (l := φ.vars)).subperm (l₂ := List.range N) fun v hv => by

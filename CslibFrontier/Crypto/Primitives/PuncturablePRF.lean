@@ -14,8 +14,9 @@ import CslibFrontier.Computability.Circuit.Synthesis
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.Fin.VecNotation
 
 /-!
@@ -71,8 +72,7 @@ namespace Cslib.Crypto
 
 open Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.Crypto.PRG
-open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_apply uniformOfFintype_bind_map
-  uniformOfFintype_map_equiv uniformOfFintype_prod)
+open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_apply uniformOfFintype_prod)
 open scoped NNReal
 
 /-- A GGM punctured PRF key at `puncturedPoint : BitString n`, consisting of the punctured input
@@ -276,16 +276,8 @@ private theorem pprfHybridWith_self {κ n : ℕ}
         simp [uniformOfFintype_apply, PMF.pure_apply]
       rw [huniq, PMF.pure_bind]
   | succ n ih =>
-    simp only [pprfHybridWith, ih (Fin.tail xStar)]
-    have hsplit :
-        uniformOfFintype (Fin (n + 1) → BitString κ) =
-          (uniformOfFintype (BitString κ)).bind fun sib =>
-            (uniformOfFintype (Fin n → BitString κ)).map fun cpTail =>
-              Fin.cons sib cpTail := by
-      rw [uniformOfFintype_bind_map,
-        ← uniformOfFintype_map_equiv (Fin.consEquiv (fun _ : Fin (n + 1) => BitString κ))]
-      rfl
-    simp only [pprfSimDist, hsplit, pmf_norm]
+    simp only [pprfHybridWith, ih (Fin.tail xStar), pprfSimDist, pmf_norm]
+    relabel_uniform (Fin.consEquiv _)
 
 private def splitChildrenEquiv (κ : ℕ) (b : Bool) :
     BitString (2 * κ) ≃ BitString κ × BitString κ :=
@@ -397,9 +389,7 @@ private theorem ggmPPRF_privacy_le {κ n : ℕ}
           Game.advantage ((pprfHybridWith G xStar true j).bind dist)
             ((pprfHybridWith G xStar true (j + 1)).bind dist) := by
     simpa only [pprfHybridWith_true_zero] using advantage_hybrid_zero_sim_le G xStar true dist
-  refine (Game.advantage_triangle _ ((pprfSimDist xStar).bind dist) _).trans ?_
-  rw [Game.advantage_comm ((pprfSimDist xStar).bind dist)]
-  exact add_le_add (ggmPPRF_real_vs_sim_le G xStar dist) hideal
+  game_trans [(pprfSimDist xStar).bind dist] using [ggmPPRF_real_vs_sim_le G xStar dist, hideal]
 
 /-- The real-vs-random advantage is at most the sum of `G.advantage` over the `2 * n` hop tests
 `pprfHopAdversaryWith`: `ggmPPRF_privacy_le` with each pair of adjacent hybrids rewritten by
@@ -499,13 +489,11 @@ private theorem advantage_bind_uniform_le {α β γ : Type*} [Fintype α] [Nonem
     (G : PRG.Generator β γ) (A : α → PRG.Adversary γ) {ε : ℝ≥0}
     (hA : ∀ a, G.advantage (A a) ≤ ε) :
     G.advantage (fun y => (uniformOfFintype α).bind fun a => A a y) ≤ ε := by
-  have hreal : G.realExperiment (fun y => (uniformOfFintype α).bind fun a => A a y) =
-      (uniformOfFintype α).bind fun a => G.realExperiment (A a) := PMF.bind_comm _ _ _
-  have hideal : Generator.idealExperiment (fun y => (uniformOfFintype α).bind fun a => A a y) =
-      (uniformOfFintype α).bind fun a => Generator.idealExperiment (A a) := PMF.bind_comm _ _ _
-  rw [PRG.Generator.advantage_eq_game, hreal, hideal, NNReal.coe_le_coe]
-  exact Game.advantage_bind_le_nnreal _ _ _ fun a =>
-    NNReal.coe_le_coe.mp ((PRG.Generator.advantage_eq_game G (A a)).symm ▸ hA a)
+  rw [PRG.Generator.advantage_eq_game]
+  dsimp only [PRG.Generator.realExperiment, Generator.idealExperiment]
+  rw [PMF.bind_comm]
+  peel_binds a
+  exact (PRG.Generator.advantage_eq_game G (A a)) ▸ hA a
 
 private theorem advantage_pprfHopAdversaryWith_le_of_circuit {κ m n₀ t : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) {ε : ℝ≥0}

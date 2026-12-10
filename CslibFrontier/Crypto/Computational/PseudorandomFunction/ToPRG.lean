@@ -12,7 +12,8 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Primitives.PRF.ToPRG
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Control.Monad.MapM
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Pseudorandom generator from a word-level pseudorandom function
@@ -159,13 +160,11 @@ private theorem length_mem_runWith_mapM_queryTake {α State : Type}
     ys.length = xs.length := by
   induction xs generalizing s s' ys with
   | nil =>
-    simp only [List.mapM_nil, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at h
-    simp [h.1]
+    supp_cases h [List.mapM_nil, ProbOracleComp.runWith_pure]
+    rfl
   | cons a xs ih =>
-    simp only [List.mapM_cons, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff,
-      ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    rcases h with ⟨⟨r, s₁⟩, _, ⟨rs, s₂⟩, hrs, rfl, -⟩
+    supp_cases h [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
+      ⟨⟨r, s₁⟩, _, ⟨rs, s₂⟩, hrs, rfl, _⟩
     simp [ih s₁ s₂ rs hrs]
 
 /-- Every supported execution of `prgFromPRFReductionPrefix` on `(n, aux)` returns `(n, out)` with
@@ -177,9 +176,8 @@ theorem length_mem_runWith_prgFromPRFReductionPrefix {ℓ inLen outLen : ℕ →
     (hout : (out, s') ∈ (ProbOracleComp.runWith oracle
       (prgFromPRFReductionPrefix ℓ inLen outLen x (n, aux)) s).support) :
     out.1 = n ∧ out.2.length = ℓ n * outLen n := by
-  simp only [prgFromPRFReductionPrefix, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hout
-  rcases hout with ⟨⟨replies, s₁⟩, hrep, rfl, -⟩
+  supp_cases hout [prgFromPRFReductionPrefix, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_pure] with ⟨⟨replies, s₁⟩, hrep, rfl, _⟩
   have hlen := length_mem_runWith_mapM_queryTake oracle _ _ s s₁ replies hrep
   simp only [List.length_ofFn] at hlen
   refine ⟨rfl, ?_⟩
@@ -202,28 +200,13 @@ theorem isOraclePPTOn_prgFromPRFReductionPrefix {ℓ inLen outLen : ℕ → ℕ}
     (hout : ComputableInPolyTime outLen encUnary encUnary) :
     IsOraclePPTOn (encProd encUnary encBits) (encProd encUnary encBits)
       (prgFromPRFReductionPrefix ℓ inLen outLen x) := by
-  have hx' : ComputableInPolyTime
+  have _ := IsOraclePPTOn.mapM_query_take ()
+    (show ComputableInPolyTime
       (fun a : ℕ × List Bool => List.ofFn fun i : Fin (ℓ a.1) => List.ofFn (x a.1 i))
-      (encProd encUnary encBits) (encList encBits) := by polytime
-  have hout' : ComputableInPolyTime (fun a : ℕ × List Bool => outLen a.1)
-      (encProd encUnary encBits) encUnary := by polytime
-  have hreplies := IsOraclePPTOn.mapM_query_take () hx' hout'
-  let fpad : ℕ × List Bool → List (List Bool) → ℕ × List Bool := fun a bs =>
-    (a.1, bs.flatMap fun r => (r ++ List.replicate (outLen a.1) false).take (outLen a.1))
-  have hflat : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List (List Bool) => (fpad p.1 p.2).2)
-      (encProd (encProd encUnary encBits) (encList encBits)) encBits :=
-    ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
-  have hpad : ComputableInPolyTime (fun p : (ℕ × List Bool) × List (List Bool) => fpad p.1 p.2)
-      (encProd (encProd encUnary encBits) (encList encBits)) (encProd encUnary encBits) :=
-    ComputableInPolyTime.prod (by polytime) hflat
-  have heq : (fun a : ℕ × List Bool => fpad a <$> List.mapM
-      (fun q => List.take (outLen a.1) <$> ProbOracleComp.query ((), q))
-      (List.ofFn fun i : Fin (ℓ a.1) => List.ofFn (x a.1 i))) =
-      prgFromPRFReductionPrefix ℓ inLen outLen x := by
-    funext a
-    simp [prgFromPRFReductionPrefix, fpad, bind_pure_comp]
-  exact heq ▸ hreplies.map_with hpad
+      (encProd encUnary encBits) (encList encBits) by realize_ppt)
+    (show ComputableInPolyTime (fun a : ℕ × List Bool => outLen a.1)
+      (encProd encUnary encBits) encUnary by realize_ppt)
+  realize_ppt [prgFromPRFReductionPrefix]
 
 /-- **Efficiency of the word PRF-to-PRG reduction.** For every uniform strict PPT distinguisher `A`,
 `prgFromPRFReduction` is uniform strict oracle PPT whenever the query list and output widths are
@@ -235,16 +218,13 @@ theorem isOraclePPT_prgFromPRFReduction {ℓ inLen outLen : ℕ → ℕ}
     (hout : ComputableInPolyTime outLen encUnary encUnary)
     (hA : IsPPT encBool A) :
     IsOraclePPT encBool (prgFromPRFReduction ℓ inLen outLen x A) := by
-  have hpref := isOraclePPTOn_prgFromPRFReductionPrefix hx hout
-  have hsample : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBool
-      (fun p => ProbOracleComp.sample (A p.1 p.2)) :=
-    hA.on.isOraclePPTOn
+  have _ := isOraclePPTOn_prgFromPRFReductionPrefix hx hout
   have heq : (fun p : ℕ × List Bool => do
       let q ← prgFromPRFReductionPrefix ℓ inLen outLen x p
       ProbOracleComp.sample (A q.1 q.2)) =
       fun p => prgFromPRFReduction ℓ inLen outLen x A p.1 p.2 :=
     funext fun p => (prgFromPRFReduction_eq_bind ℓ inLen outLen x A p.1 p.2).symm
-  exact (heq ▸ hpref.bind hsample).isOraclePPT
+  exact IsOraclePPTOn.isOraclePPT (heq ▸ by realize_ppt)
 
 end Reduction
 
@@ -347,17 +327,13 @@ private theorem computableInPolyTime_outLen_of_pos
       (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (x n i)) encUnary (encList encBits))
     (hpos : ∀ n, 0 < ℓ n) :
     ComputableInPolyTime outLen encUnary encUnary := by
-  have heq (n : ℕ) :
-      outLen n = (family (List.replicate n false)
-        ((List.ofFn fun i : Fin (ℓ n) => List.ofFn (x n i)).headD [])).length := by
-    simp only [List.headD_eq_head?_getD, List.head?_eq_getElem?, List.getElem?_ofFn, hpos n,
-      ↓reduceDIte, Option.getD_some]
-    simpa only [List.length_replicate] using
-      (hfamily.length_eq (List.replicate n false) (List.ofFn (x n ⟨0, hpos n⟩))
-        (by simp only [List.length_ofFn, List.length_replicate])).symm
-  simpa only [← heq, Function.comp_def] using ComputableInPolyTime.length_bits_comp
-    (hfamily.polyTime.comp ((ComputableInPolyTime.bitsReplicate false).prod
-      ((ComputableInPolyTime.headD []).comp hx)))
+  refine prfOutLen_polyTime_of_query hfamily.polyTime
+    ((ComputableInPolyTime.headD []).comp hx) fun n => ?_
+  simp only [Function.comp_apply, List.headD_eq_head?_getD, List.head?_eq_getElem?,
+    List.getElem?_ofFn, hpos n, ↓reduceDIte, Option.getD_some]
+  simpa only [List.length_replicate] using
+    hfamily.length_eq (List.replicate n false) (List.ofFn (x n ⟨0, hpos n⟩))
+      (by simp only [List.length_ofFn, List.length_replicate])
 
 /-- **Pseudorandom generator from a pseudorandom function** ([BonehShoup2023], §4.4.4,
 Theorem 4.8, p. 138): evaluating a `PseudorandomFunctionOver inLen outLen` at `ℓ n` efficiently

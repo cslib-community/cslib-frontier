@@ -18,8 +18,12 @@ import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.GroupTheory.Perm.ViaEmbedding
 
 /-!
@@ -431,9 +435,6 @@ private theorem card_cfgTag_fiber {U n m g : ℕ} (c : InnerKeyConfig U n m g)
         cases q <;> simp [bp]
       rw [Finset.mem_filter, cfgTag, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, hb, hb, hb, hb]
       exact ⟨fun ⟨_, h'⟩ => (h x).mp h', fun hx => ⟨Finset.mem_univ _, (h x).mpr hx⟩⟩)
-  have hAB := Finset.card_union_add_card_inter c.A c.B
-  have hAB' := Finset.card_le_card (Finset.inter_subset_left (s₁ := c.A) (s₂ := c.B))
-  simp only [c.card_A, c.card_B, c.card_inter] at hAB hAB'
   rcases b with ⟨bK, bD, bA, bB⟩
   cases bK <;> cases bD <;> cases bA <;> cases bB
   all_goals try exact Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun x _ h => by
@@ -444,10 +445,8 @@ private theorem card_cfgTag_fiber {U n m g : ℕ} (c : InnerKeyConfig U n m g)
       simp only [bp, Finset.mem_sdiff, Finset.mem_union, Finset.mem_univ, true_and, not_or]
       exact ⟨fun ⟨hK, _, hA, hB⟩ => ⟨hK, hA, hB⟩,
         fun ⟨hK, hA, hB⟩ => ⟨hK, fun hD => hK (c.D_sub hD), hA, hB⟩⟩).trans ?_
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_union_of_disjoint
-      (Finset.disjoint_union_right.mpr ⟨c.disj_AK.symm, c.disj_BK.symm⟩), c.card_K,
-      Finset.card_univ, Fintype.card_fin, cfgFiberCard]
-    omega
+    dsimp only [cfgFiberCard]
+    finset_card [c.card_K, c.card_A, c.card_B, c.card_inter, c.disj_AK, c.disj_BK]
   · refine (hS (c.B \ c.A) fun x => ⟨fun ⟨_, _, hA, hB⟩ => Finset.mem_sdiff.mpr ⟨hB, hA⟩,
       fun h => let ⟨hB, hA⟩ := Finset.mem_sdiff.mp h
         ⟨hB_K x hB, fun hD => hB_K x hB (c.D_sub hD), hA, hB⟩⟩).trans ?_
@@ -818,8 +817,7 @@ theorem prob_innerPoolDist_eq {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 1 ≤ V)
   have hinner : (∑ b : ↥(F s),
       if true = decide (ev s b.val) then ((PMF.uniformOfFintype ↥(F s)) b).toReal else 0) =
       (C : ℝ)⁻¹ * (((F s).filter (ev s)).card : ℝ) := by
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_coe, hC s, ENNReal.toReal_inv,
-      true_eq_decide_iff]
+    simp only [PMF.uniformOfFintype_apply_toReal, Fintype.card_coe, hC s, true_eq_decide_iff]
     rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_comm]; congr 1; norm_cast
     rw [Finset.card_filter, Finset.sum_coe_sort (F s) fun B => if ev s B then 1 else 0,
       Finset.card_filter]
@@ -935,11 +933,9 @@ private theorem log_innerPool_budget_le {U V n m g w : ℕ} {γ R t pW : ℝ}
     (mul_pos hγ hm_pos).le
   have hγ_U := mul_nonneg (mul_pos hγ hm_pos).le
     (Real.logb_nonneg one_lt_two (Nat.one_le_cast.mpr (show 1 ≤ U by omega)))
-  have hm_ge2 : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast (show 2 ≤ m by omega)
-  have hmg_le : ((m - g : ℕ) : ℝ) ≤ (m : ℝ) := by exact_mod_cast Nat.sub_le m g
   have hlog_pW : Real.logb 2 pW ≤ (-γ * (m : ℝ)) * Real.logb 2 U := by
-    linarith only [hineq, hlog_tgt, h_mg, h_Um, h_Umg1, h_Umg2, hhalf_Umg, h_nm, hm_logm, hbudget,
-      hγ_nU, hγ_U, hm_ge2, hmg_le]
+    cast_linarith [hineq, hlog_tgt, h_mg, h_Um, h_Umg1, h_Umg2, hhalf_Umg, h_nm, hm_logm, hbudget,
+      hγ_nU, hγ_U, show 2 ≤ m by omega, Nat.sub_le m g]
   rw [← Real.logb_rpow_eq_mul_logb_of_pos hU_pos] at hlog_pW
   have hrpow := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hlog_pW
   rwa [Real.rpow_logb (by norm_num) (by norm_num) hpW_pos,
@@ -1426,14 +1422,12 @@ private theorem expected_length_innerPoolMsg_le {γ R t : ℝ}
     have hcard : ∑ ω, (p ω).toReal *
         (((innerProbedPair D_det hp ω).1.card + (innerProbedPair D_det hp ω).2.card : ℕ) : ℝ) ≤
         2 * (m : ℝ) * t := by
-      refine (PMF.sum_toReal_mul_mono_support p (g := fun _ => 2 * (m : ℝ) * t)
-        fun ω hω => ?_).trans_eq (by rw [← Finset.sum_mul, PMF.sum_toReal p, one_mul])
+      refine PMF.sum_toReal_mul_le_of_support p fun ω hω => ?_
       obtain ⟨_, hSA_c, hSB_c⟩ := hp_supp ω hω
-      have hsd : ((innerProbedPair D_det hp ω).2.card : ℝ) ≤
-          ((D_det.probedCellsInterval (n + 3 * t₀) (memAt D_det ω.1.ops (n + 3 * t₀))
-            (innerOpsA ω.1 t₀ m)).card : ℝ) :=
-        Nat.cast_le.mpr (Finset.card_le_card Finset.sdiff_subset)
-      push_cast; linarith only [hsd, hSA_c, hSB_c]
+      cast_linarith [show (innerProbedPair D_det hp ω).2.card ≤
+          (D_det.probedCellsInterval (n + 3 * t₀) (memAt D_det ω.1.ops (n + 3 * t₀))
+            (innerOpsA ω.1 t₀ m)).card from Finset.card_le_card Finset.sdiff_subset,
+        hSA_c, hSB_c]
     linarith only [hsep_len, hcard]
   set C_const := Real.logb 2 (U.choose m) + (m : ℝ) * Real.logb 2 V + ((cells * w : ℕ) : ℝ) +
     Real.logb 2 ((n + m).choose m) + Real.logb 2 (n.choose m) +
@@ -1461,8 +1455,7 @@ private theorem expected_length_innerPoolMsg_le {γ R t : ℝ}
     simp only [innerPoolMsg, List.length_append, length_encodeMemFinset, Nat.cast_add]
     dsimp only [C_const] at hm2 hm3 hmdiff ⊢
     linarith only [hm2, hm3, hmdiff, hclog_Um, hclog_nm, hclog_n]
-  simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul] at hpt
-  rw [PMF.sum_toReal p, one_mul] at hpt
+  simp only [mul_add, Finset.sum_add_distrib, PMF.sum_toReal_mul_const] at hpt
   rw [Nat.cast_add]; dsimp only [C_const] at hpt
   linarith only [hpt, hspace, hsep_exp]
 
@@ -1783,8 +1776,7 @@ private theorem prob_innerPool_eq_le {g P : ℕ} (hg : g < m / 2) (ht₀ : t₀ 
         (true = W ⟨s, b⟩) ↔ IsSeedConsistent D_det t₀ m ht₀ γ t s b.val := by
       simp only [W, true_eq_decide_iff, IsSeedConsistent]
       exact ⟨fun h => ⟨(innerPoolCfg hp ⟨s, b⟩).card_B, h⟩, fun ⟨_, h⟩ => h⟩
-    simp only [μ, PMF.uniformOfFintype_apply, hcard_Ω, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      hw_iff]
+    simp only [μ, PMF.uniformOfFintype_apply_toReal, hcard_Ω, hw_iff]
     rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
     conv_rhs =>
       rw [Finset.card_filter, Finset.sum_coe_sort (innerSlicePk pool t₀ m g ht₀ s.permKeyEmb)

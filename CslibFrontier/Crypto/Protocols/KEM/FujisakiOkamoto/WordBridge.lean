@@ -13,15 +13,13 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # The word-level FO games at one parameter, as the typed FO games
@@ -309,13 +307,12 @@ private theorem represents_zoomMemoize {Key Key' V V' : Type} [DecidableEq Key]
   intro s
   change (ProbComp.eval (RandomOracle.zoomStateT get' set' (memoize (fun _ => d') key) s)).map _ =
     ProbComp.eval (RandomOracle.zoomStateT get set (memoize (fun _ => d) (keyMap key)) (rep s))
-  rw [RandomOracle.eval_zoomStateT_memoize, RandomOracle.eval_zoomStateT_memoize, PMF.map_comp,
+  rw [RandomOracle.eval_zoomStateT_memoize, RandomOracle.eval_zoomStateT_memoize,
     hget, ← memoize_map (m := PMF) keyMap valueMap (fun _ => ProbComp.eval d')
       (fun _ => ProbComp.eval d) (fun _ => by rw [PMF.monad_map_eq_map, hd]) key (get' s),
-    PMF.monad_map_eq_map, PMF.map_comp]
-  congr 1
-  funext ⟨v, c⟩
-  exact Prod.ext rfl (hset s c)
+    PMF.monad_map_eq_map]
+  exact (PMF.map_map_eq_map _ fun _ => rfl).trans
+    (PMF.map_map_eq_map _ fun ⟨_, c⟩ => Prod.ext rfl (hset s c).symm).symm
 
 end Represents
 
@@ -885,25 +882,10 @@ private noncomputable def challengeWords (P : WordPKE) (keyLen : ℕ → ℕ) (n
 private theorem isPPTOn_challengeWords (hP : P.IsEfficient)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     IsPPTOn encUnary (encProd encBits encUnit) (challengeWords P keyLen) := by
-  -- On `(1ⁿ, pk)`: encrypt a uniform message of length `msgLen n`.
-  have hc : IsPPTOn (encProd encUnary encBits) encBits (fun x : ℕ × List Bool => do
-      let m ← BitString.sampleList (P.msgLen x.1)
-      P.encrypt x.1 x.2 m) :=
-    (hP.msgLen.comp (ComputableInPolyTime.fst _ _)).sampleList.bind_with
-      (hP.isPPTOn_encrypt.preprocess
-        (prepare := fun y : (ℕ × List Bool) × List Bool => (y.1.1, y.1.2, y.2)) (by fun_prop))
-  -- On `((1ⁿ, pk), c)`: draw a uniform key and write the challenge word.
-  have hk : IsPPTOn (encProd (encProd encUnary encBits) encBits) (encProd encBits encUnit)
-      (fun y : (ℕ × List Bool) × List Bool =>
-        (fun k => (Encryption.encKEMChallenge (y.1.2, k, y.2), ())) <$>
-          BitString.sampleList (keyLen y.1.1)) :=
-    (hkeyLen.comp (by fun_prop)).sampleList.map_with
-      ((ComputableInPolyTime.encoding_comp (by fun_prop)).prod (by fun_prop))
-  refine ((hP.keyGen.map (ComputableInPolyTime.fst _ _)).bind_with (second := fun n pk =>
-      (do let m ← BitString.sampleList (P.msgLen n); P.encrypt n pk m) >>= fun c =>
-        (fun k => (Encryption.encKEMChallenge (pk, k, c), ())) <$> BitString.sampleList (keyLen n))
-    (hc.bind_with hk)).congr fun n => ?_
-  simp only [challengeWords, bind_assoc, bind_pure_comp]
+  have := hP.keyGen
+  have := hP.msgLen
+  have := hP.isPPTOn_encrypt
+  realize_ppt [challengeWords]
 
 /-- Every challenge word of the games is a challenge word of `challengeWords`. -/
 private theorem mem_support_challengeWords {n : ℕ} {pk sk : List Bool}
@@ -959,11 +941,8 @@ private theorem exists_savedCoins (hP : P.IsEfficient)
   have hlen : (Encryption.encKEMChallenge (pk, List.ofFn key, ct.val)).length ≤
       keyC * (n + 1) ^ keyD := hkeys n _ hmem
   have hdecode (x : PMF (Bool × σ)) :
-      (x.map (Prod.map encBool id)).map (Prod.map Decoder.bool.decode id) = x := by
-    rw [PMF.map_comp]
-    convert PMF.map_id x
-    funext p
-    exact Prod.ext (Decoder.bool.decode_enc _) rfl
+      (x.map (Prod.map encBool id)).map (Prod.map Decoder.bool.decode id) = x :=
+    PMF.map_map_eq_self x fun _ => Prod.ext (Decoder.bool.decode_enc _) rfl
   rw [← hdecode (ProbOracleComp.runWith _ _ _), ← ProbOracleComp.runWith_map, hrun n _ hlen,
     PMF.map_bind]
   simp only [savedCoinAdversary, BitString.eval_sampleList]

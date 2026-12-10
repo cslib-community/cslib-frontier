@@ -14,7 +14,9 @@ import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Probability.PMF.EventBind
 
@@ -278,16 +280,12 @@ private theorem le_natCast_div_div {u D s x : ℕ} (hD : 0 < D) (hs : D < 2 ^ s)
   generalize hN : u * 2 ^ (s + x) = N
   have hD' : (0 : ℝ) < D := by exact_mod_cast hD
   rw [le_div_iff₀ (by positivity)]
-  have hlt : (N : ℝ) < ((N / D : ℕ) : ℝ) * D + D := mod_cast Nat.lt_div_mul_add hD
-  have hDu : (D : ℝ) ≤ u * 2 ^ s :=
-    (le_of_lt (by exact_mod_cast hs)).trans
-      (le_mul_of_one_le_left (by positivity) (Nat.one_le_cast.2 hu))
   have key : (1 - (1 / 2 : ℝ) ^ x) * ((u : ℝ) / D) * ((2 ^ (s + x) : ℕ) : ℝ) =
       ((N : ℝ) - u * 2 ^ s) / D := by
     rw [← hN, pow_add, one_div_pow]
     push_cast; field_simp
   rw [key, div_le_iff₀ hD']
-  linarith only [hlt, hDu]
+  cast_nlinarith [Nat.lt_div_mul_add (a := N) hD]
 
 /-- The choice at a node picks the child `c` with probability at most `weight c / total`. -/
 theorem eval_choose_le (m extra : ℕ) (e e₀ e₁ : ℕ × ℕ) (c : Bool) :
@@ -332,8 +330,8 @@ private theorem eval_map_cons_some_cons (μ : PMF (Option (List Bool))) (b c : B
   · subst h
     exact Probability.PMF.map_apply_of_injective μ
       (Option.map_injective (List.cons_injective)) (some v)
-  · rw [PMF.map_apply]
-    exact tsum_eq_zero_iff.2 fun o => by cases o <;> simp [Ne.symm h]
+  · exact Probability.PMF.map_apply_eq_zero_of_forall_ne μ fun o _ ho => by
+      cases o <;> simp_all
 
 private theorem eval_bind_descend_some_cons (μ : PMF (Option Bool))
     (next : Bool → ProbComp (Option (List Bool))) (c : Bool) (v : List Bool) :
@@ -345,9 +343,9 @@ private theorem eval_bind_descend_some_cons (μ : PMF (Option Bool))
 
 private theorem eval_bind_descend_some_nil (μ : PMF (Option Bool))
     (next : Bool → ProbComp (Option (List Bool))) :
-    (μ.bind fun o => ProbComp.eval (descend next o)) (some []) = 0 := by
-  rw [PMF.bind_apply]
-  exact tsum_eq_zero_iff.2 fun o => by cases o <;> simp [descend, ProbComp.eval_map]
+    (μ.bind fun o => ProbComp.eval (descend next o)) (some []) = 0 :=
+  Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero μ fun o _ => by
+    cases o <;> simp [descend, ProbComp.eval_map]
 
 /-- One level of a walk: estimate both children, run the branching coin, and descend. -/
 theorem eval_walk_succ (R : SelfReducible enc W) (A : α → ℕ → ℕ → ProbComp (ℕ × ℕ))
@@ -546,8 +544,8 @@ private theorem fit_of_approx {m p N N₀ N₁ : ℕ} {e e₀ e₁ : ℕ × ℕ}
   have hu₁ := upper_of_approx he₁
   have hM : ((m - 1 : ℕ) : ℝ) = m - 1 := by rw [Nat.cast_sub hm, Nat.cast_one]
   have hp' : (0 : ℝ) < p := Nat.cast_pos.2 (by omega)
-  have hpm : 2 * (m : ℝ) ≤ p + 1 := by exact_mod_cast Nat.le_add_of_sub_le hp
-  have hdiv : (2 * (m : ℝ) - 1) / p ≤ 1 := (div_le_one hp').2 (by linarith only [hpm])
+  have hdiv : (2 * (m : ℝ) - 1) / p ≤ 1 :=
+    (div_le_one hp').2 (by cast_linarith [Nat.le_add_of_sub_le hp])
   have hkey : ((m : ℝ) - 1) * (1 + 1 / p) ≤ m * (1 - 1 / p) :=
     sub_nonneg.1 ((sub_nonneg.2 hdiv).trans_eq (by ring))
   have hN' : (N : ℝ) = N₀ + N₁ := by exact_mod_cast hN
@@ -666,12 +664,11 @@ private theorem precision_aux (ℓ q : ℕ) :
     ((3 * ℓ + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ precision ℓ q ≤ (1 / 2 : ℝ) ^ q / 4 := by
   have hpow : (1 / 2 : ℝ) ^ precision ℓ q = (1 / 2) ^ q / 16 * (1 / 2) ^ ℓ := by
     rw [precision, pow_add, pow_add]; ring
-  have h2 : ((ℓ + 1 : ℕ) : ℝ) ≤ 2 ^ ℓ := by exact_mod_cast Nat.lt_two_pow_self
   have hx : (2 : ℝ) ^ ℓ * (1 / 2) ^ ℓ = 1 := by rw [← mul_pow]; norm_num
   have hb : ((3 * ℓ + 1 : ℕ) : ℝ) * (1 / 2) ^ ℓ ≤ 4 := by
     calc ((3 * ℓ + 1 : ℕ) : ℝ) * (1 / 2) ^ ℓ ≤ 4 * 2 ^ ℓ * (1 / 2) ^ ℓ :=
           mul_le_mul_of_nonneg_right
-            (by push_cast at h2 ⊢; linarith only [h2, (Nat.cast_nonneg ℓ : (0 : ℝ) ≤ ℓ)])
+            (by cast_linarith [Nat.lt_two_pow_self (n := ℓ)])
             (by positivity)
       _ = 4 := by rw [mul_assoc, hx, mul_one]
   rw [hpow, mul_left_comm]
@@ -690,9 +687,8 @@ private theorem half_le_stepFactor_pow (ℓ q : ℕ) :
     (by linarith only [hδ1]) (3 * ℓ)
   have haux := precision_aux ℓ q
   have hq : (1 / 2 : ℝ) ^ q ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
-  push_cast at hbern haux
   rw [← sub_eq_add_neg] at hbern
-  linarith only [hbern, haux, hq, hδ, mul_neg (3 * (ℓ : ℝ)) ((1 / 2 : ℝ) ^ precision ℓ q),
+  cast_linarith [hbern, haux, hq, hδ, mul_neg (3 * (ℓ : ℝ)) ((1 / 2 : ℝ) ^ precision ℓ q),
     add_one_mul (3 * (ℓ : ℝ)) ((1 / 2 : ℝ) ^ precision ℓ q)]
 
 private theorem half_le_levelFactor_pow (ℓ : ℕ) : 1 / 2 ≤ levelFactor (damping ℓ) ^ ℓ := by
@@ -727,8 +723,7 @@ private theorem final_aux (ℓ q : ℕ) :
   have hq0 : (0 : ℝ) ≤ (1 / 2) ^ q := by positivity
   have hq1 : (1 / 2 : ℝ) ^ q ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
   have hA : 1 - (1 / 2 : ℝ) ^ q / 4 ≤ (1 - (1 / 2) ^ precision ℓ q) ^ (3 * ℓ + 1) := by
-    push_cast at hbern haux
-    linarith only [hbern, haux, mul_neg (3 * (ℓ : ℝ) + 1) ((1 / 2 : ℝ) ^ precision ℓ q)]
+    cast_linarith [hbern, haux, mul_neg (3 * (ℓ : ℝ) + 1) ((1 / 2 : ℝ) ^ precision ℓ q)]
   have hB : 1 - (1 / 2 : ℝ) ^ q / 4 ≤ 1 - (7 / 8) ^ trials q := by linarith only [hc]
   calc 1 - (1 / 2 : ℝ) ^ q ≤ (1 - (1 / 2) ^ q / 4) * (1 - (1 / 2) ^ q / 4) := by
         nlinarith only [hq0]
@@ -806,13 +801,8 @@ theorem eval_trial_none_le (R : SelfReducible enc W) {A : α → ℕ → ℕ →
   have htot : (ProbComp.eval (R.trial A x q e) none).toReal +
       ∑ w ∈ W x, (ProbComp.eval (R.trial A x q e) (some w)).toReal = 1 := by
     ennreal_to_real using eval_trial_none_add_sum R A x q e
-  calc ProbComp.eval (R.trial A x q e) none
-      ≤ ENNReal.ofReal (7 / 8) :=
-        (ENNReal.le_ofReal_iff_toReal_le (PMF.apply_ne_top _ _) (by norm_num)).2
-          (by linarith only [hsl, h8, htot])
-    _ = 7 / 8 := by
-        rw [ENNReal.ofReal_div_of_pos (by norm_num)]
-        norm_num
+  ennreal_to_real
+  linarith only [hsl, h8, htot]
 
 end Trial
 
@@ -878,7 +868,6 @@ theorem le_eval_retry (R : SelfReducible enc W) {A : α → ℕ → ℕ → Prob
   rw [ProbComp.eval_eq_evalWith, OracleComp.evalWith_retry_some, ← ProbComp.eval_eq_evalWith,
     hnone, PMF.toOuterMeasure_apply_singleton]
   simp only [Option.isSome_some, ↓reduceIte]
-  rw [ENNReal.ofReal_le_iff_le_toReal (by finiteness)]
   ennreal_to_real
   exact retry_bound hN rfl hκ' (le_eval_trial_toReal R hA he hv) ENNReal.toReal_nonneg
     (by linarith only [htotr, hsl]) (by linarith only [htotr, hsu]) h8 rfl
@@ -889,16 +878,14 @@ theorem sampler_eq_zero_of_notMem (R : SelfReducible enc W) (A : α → ℕ → 
     (x : α) (q : ℕ) {v : List Bool} (hv : v ∉ W x) :
     ProbComp.eval (R.sampler A x q) (some v) = 0 := by
   rw [sampler, ProbComp.eval_bind]
-  refine Probability.PMF.bind_apply_of_forall _ fun e => ?_
-  rw [ProbComp.eval_map, PMF.map_apply]
-  refine tsum_eq_zero_iff.2 fun
-    | none | some none => by simp
-    | some (some w) => by
-      rcases eq_or_ne v w with rfl | hvw
-      · rw [ProbComp.eval_eq_evalWith, OracleComp.evalWith_retry_some, ← ProbComp.eval_eq_evalWith,
-          eval_trial_eq_zero R A x q e hv]
-        simp
-      · simp [hvw]
+  refine Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun e _ => ?_
+  rw [ProbComp.eval_map]
+  refine Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun
+    | none, _, h | some none, _, h => by simp at h
+    | some (some w), hw, h => by
+      obtain rfl : w = v := by simpa using h
+      exact hw (by rw [ProbComp.eval_eq_evalWith, OracleComp.evalWith_retry_some,
+        ← ProbComp.eval_eq_evalWith, eval_trial_eq_zero R A x q e hv]; simp)
 
 /-- **Approximate counting gives almost uniform sampling** (output law). If `A` estimates the
 number of witnesses within relative error `1 / p` with probability at least `1 - 2 ^ (-t)`, for

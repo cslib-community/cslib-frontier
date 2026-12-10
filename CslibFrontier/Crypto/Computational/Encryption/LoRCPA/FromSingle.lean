@@ -9,22 +9,15 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Multi-query left-or-right CPA security from single-challenge semantic security
@@ -170,56 +163,13 @@ private theorem isPPTOn_lorToSingleAt_choose {Msg : Type} {encMsg : Msg ↪ List
     IsPPTOn (encProd (encProd encUnary encBits) encUnary)
       (encProd (encProd encMsg encMsg) encBits)
       (fun p => (lorToSingleAt valid encrypt Q adversary p.2).choose p.1.1 p.1.2) := by
-  let EIn := encProd (encProd encUnary encBits) encUnary
-  let E1 := encProd EIn encBits
-  let E2 := encProd E1 encLoRLoopState
-  let E3 := encProd E2 (encChoiceOut encMsg)
-  have hcondPair : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ => (p.2, Q p.1.1)) EIn (encProd encUnary encUnary) := by
-    dsimp only [EIn]; fun_prop
-  have hcond := (ComputableInPolyTime.unary_lt).comp hcondPair
-  have hstart : IsPPTOn EIn encBits
-      (fun p : (ℕ × List Bool) × ℕ => adversary.start p.1.1 p.1.2) :=
-    hadversary.start.on.preprocess (by dsimp only [EIn]; fun_prop)
-  have hrun : IsPPTOn E1 encLoRLoopState
-      (fun q : ((ℕ × List Bool) × ℕ) × List Bool =>
-        lorRunOn valid encrypt adversary q.1.1.1 q.1.1.2 true q.1.2 (q.2, [])) :=
-    isPPTOn_lorRunOn hvalid hencrypt hadversary
-      (by dsimp only [E1, EIn]; fun_prop) (by dsimp only [E1, EIn]; fun_prop)
-      (ComputableInPolyTime.const true) (by dsimp only [E1, EIn]; fun_prop)
-      (by dsimp only [E1, encLoRLoopState]; fun_prop)
-  have hqArg : ComputableInPolyTime
-      (fun r : (((ℕ × List Bool) × ℕ) × List Bool) × (List Bool × List (List Bool)) =>
-        (r.1.1.1.1, r.2)) E2 encLoRStageInput := by
-    dsimp only [E2, E1, EIn, encLoRStageInput, encLoRLoopState]; fun_prop
-  have hquery := hadversary.query.preprocess hqArg
-  have hrec : ComputableInPolyTime
-      (fun s : ((((ℕ × List Bool) × ℕ) × List Bool) × (List Bool × List (List Bool))) ×
-          ChoiceOut Msg =>
-        (⟨true, s.1.1.1.1.2, s.1.1.1.2, ChoiceOut.state s.2, s.1.2.2⟩ : LoRToSingleState))
-      E3 encLoRToSingleState :=
-    encLoRToSingleState_mk_polyTime (ComputableInPolyTime.const true)
-      (by dsimp only [E3, E2, E1, EIn]; fun_prop) (by dsimp only [E3, E2, E1, EIn]; fun_prop)
-      (by dsimp only [E3, encChoiceOut]; fun_prop)
-      (by dsimp only [E3, E2, encLoRLoopState]; fun_prop)
-  let fPost : (((ℕ × List Bool) × ℕ) × List Bool) × (List Bool × List (List Bool)) →
-      ChoiceOut Msg → (Msg × Msg) × List Bool :=
-    fun r choice => ((ChoiceOut.msg₀ choice, ChoiceOut.msg₁ choice),
-      encLoRToSingleState ⟨true, r.1.1.1.2, r.1.1.2, ChoiceOut.state choice, r.2.2⟩)
-  have hpost : ComputableInPolyTime (fun s : _ × ChoiceOut Msg => fPost s.1 s.2)
-      E3 (encProd (encProd encMsg encMsg) encBits) := by
-    dsimp only [E3, encChoiceOut]
-    exact ComputableInPolyTime.prod (by fun_prop) hrec.encoding_comp
-  have hyes : IsPPTOn EIn (encProd (encProd encMsg encMsg) encBits)
-      (fun p : (ℕ × List Bool) × ℕ => do
-        let st₀ ← adversary.start p.1.1 p.1.2
-        let mid ← lorRunOn valid encrypt adversary p.1.1 p.1.2 true p.2 (st₀, [])
-        let choice ← adversary.query p.1.1 mid.1 mid.2
-        return fPost ((p, st₀), mid) choice) :=
-    hstart.bind_with (hrun.bind_with (by simpa only [bind_pure_comp] using hquery.map_with hpost))
-  exact IsPPTOn.cond hcond hyes
-    (ComputableInPolyTime.const ((dummyMsg adversary, dummyMsg adversary),
-      rejectLoRToSingleState)).isPPTOn
+  have hrun := isPPTOn_lorRunOn hvalid hencrypt hadversary
+    (input := encProd (encProd (encProd encUnary encBits) encUnary) encBits)
+    (security := fun q => q.1.1.1) (pk := fun q => q.1.1.2) (bit := fun _ => true)
+    (count := fun q => q.1.2) (initial := fun q => (q.2, []))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [encLoRLoopState])
+  realize_ppt [lorToSingleAt, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
 
 /-- `lorToSingleAt` is uniformly strict PPT in `AdversaryOf.IsPPT encMsg`: `hvalid`, `hencrypt`,
 and `hQ` certify the prefix/suffix simulation (`valid`, `encrypt`, and the iteration count
@@ -234,37 +184,21 @@ theorem isPPT_lorToSingleAt {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hadversary : adversary.IsPPT encMsg) (split : ℕ) :
     (lorToSingleAt valid encrypt Q adversary split).IsPPT encMsg where
-  choose :=
-    (isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary).preprocess
-      (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const split))
+  choose := by
+    have _ := isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary
+    realize_ppt
   guess := by
-    have hdecoded : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool => lorToSingleStateDecoder.decode p.2.1)
-        encGuessInput encLoRToSingleState :=
-      lorToSingleStateDecoder.computableInPolyTime.comp (by dsimp only [encGuessInput]; fun_prop)
-    have hrun : IsPPTOn encGuessInput encLoRLoopState
-        (fun p : ℕ × List Bool × List Bool =>
-          lorRunOn valid encrypt adversary p.1 (lorToSingleStateDecoder.decode p.2.1).pk false
-            (Q p.1 - (lorToSingleStateDecoder.decode p.2.1).split - 1)
-            ((lorToSingleStateDecoder.decode p.2.1).stateA,
-              p.2.2 :: (lorToSingleStateDecoder.decode p.2.1).transcript)) :=
-      isPPTOn_lorRunOn hvalid hencrypt hadversary
-        (by dsimp only [encGuessInput]; fun_prop)
-        (encLoRToSingleState_pk_polyTime hdecoded)
-        (ComputableInPolyTime.const false)
-        (by
-          have := encLoRToSingleState_split_polyTime hdecoded
-          dsimp only [encGuessInput]; fun_prop)
-        (by
-          have := encLoRToSingleState_stateA_polyTime hdecoded
-          have := encLoRToSingleState_transcript_polyTime hdecoded
-          dsimp only [encGuessInput, encLoRLoopState]; fun_prop)
-    have harg : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × (List Bool × List (List Bool)) => (q.1.1, q.2))
-        (encProd encGuessInput encLoRLoopState) encLoRStageInput := by
-      dsimp only [encLoRStageInput, encGuessInput, encLoRLoopState]; fun_prop
-    simpa only [lorToSingleAt] using IsPPTOn.cond (encLoRToSingleState_active_polyTime hdecoded)
-      (hrun.bind_with (hadversary.guess.preprocess harg)) (ComputableInPolyTime.const false).isPPTOn
+    have hrun := isPPTOn_lorRunOn hvalid hencrypt hadversary (input := encGuessInput)
+      (security := fun p => p.1)
+      (pk := fun p => (lorToSingleStateDecoder.decode p.2.1).pk)
+      (bit := fun _ => false)
+      (count := fun p => Q p.1 - (lorToSingleStateDecoder.decode p.2.1).split - 1)
+      (initial := fun p =>
+        ((lorToSingleStateDecoder.decode p.2.1).stateA,
+          p.2.2 :: (lorToSingleStateDecoder.decode p.2.1).transcript))
+      (by realize_ppt [encGuessInput]) (by realize_ppt [encGuessInput]) (by realize_ppt)
+      (by realize_ppt [encGuessInput]) (by realize_ppt [encGuessInput, encLoRLoopState])
+    realize_ppt [lorToSingleAt, encGuessInput]
 
 /-- `lorToSingle` is uniformly strict PPT in `AdversaryOf.IsPPT encMsg`: `hvalid`, `hencrypt`,
 and `hQ` certify the dyadic sampler and simulated prefix/suffix queries. -/
@@ -278,9 +212,9 @@ theorem isPPT_lorToSingle {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hadversary : adversary.IsPPT encMsg) :
     (lorToSingle valid encrypt Q adversary).IsPPT encMsg where
-  choose := (isPPTOn_sampleDyadicIndex
-    (hQ.comp (ComputableInPolyTime.fst encUnary encBits))).bind_with
-      (isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary)
+  choose := by
+    have _ := isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary
+    realize_ppt [lorToSingle]
   guess := (isPPT_lorToSingleAt hvalid hencrypt hQ hadversary 0).guess
 
 /-! ### Hybrid games and exact advantage identity -/
@@ -434,16 +368,13 @@ theorem eval_gameOn_lorToSingle {Msg : Type}
           ProbComp.eval
             (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary i.val) bit n)
         else PMF.pure false := by
-  simp only [gameOn, lorToSingle, pmf_norm]
-  rw [PMF.bind_comm]
-  simp only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
-  congr 1 with i
+  simp only [gameOn, lorToSingle, ProbComp.eval_sampleDyadicIndex, pmf_norm]
+  pmf_swap with i
   by_cases hi : i.val < Q n
   · simp only [hi, ↓reduceIte]; rfl
   · rw [ite_eq_right_of_eq_false (c := i.val < Q n) (h := eq_false hi)]
     simp only [lorToSingleAt, decide_eq_false hi, Bool.false_eq_true, ↓reduceIte,
-      ProbComp.eval_pure, PMF.pure_bind, apply_ite ProbComp.eval, ProbComp.eval_bind,
-      decode_rejectLoRToSingleState, PMF.bind_const, ite_self]
+      apply_ite ProbComp.eval, decode_rejectLoRToSingleState, pmf_norm, PMF.bind_const, ite_self]
 
 /-- Both exact identities at once: the cut index is uniform on `Fin capacity` with
 `Q n ≤ capacity`, and indices `≥ Q n` output `false`. -/
@@ -473,9 +404,7 @@ private theorem advantage_lorGameOn_eq_mixture {Msg : Type}
     simpa only [one_mul] using lorHybridGameOn_step_gap valid keyGen encrypt Q adversary split n
   rw [eval_lorHybridGameOn_zero, eval_lorHybridGameOn_of_le valid keyGen encrypt Q adversary le_rfl,
     mul_one] at hred
-  apply NNReal.eq
-  rw [NNReal.coe_mul, Game.coe_advantage, Game.coe_advantage, NNReal.coe_natCast, hred,
-    abs_mul, Nat.abs_cast]
+  exact Game.advantage_eq_mul_of_sub_eq (by simpa only [NNReal.coe_natCast] using hred)
 
 /-- **Quantitative Theorem 11.1 (exact strict-PPT reduction equality):** for every `n`, the
 `Q`-query left-or-right CPA advantage of `adversary` equals `dyadicSize (Q n)` times the

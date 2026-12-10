@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Nyberg–Rueppel Discrete-Log Signatures with Message Recovery: algebraic and exact-PMF core
@@ -194,12 +195,9 @@ theorem map_sign_r_uniform {G : Type*} {q : ℕ} [Fact q.Prime]
     {g : G} (hg : g ≠ 0) (f : G → ZMod q) (hf : Function.Injective f) (sk m : ZMod q) :
     (PMF.uniformOfFintype (ZMod q)).map (fun k => (sign g f sk m k).r) =
       PMF.uniformOfFintype (ZMod q) := by
-  have hinj : Function.Injective fun k : ZMod q => (sign g f sk m k).r := by
-    intro k₁ k₂ h
-    exact smul_left_injective (ZMod q) hg (hf (add_left_cancel h))
-  have hbij : Function.Bijective fun k : ZMod q => (sign g f sk m k).r :=
-    Finite.injective_iff_bijective.mp hinj
-  exact PMF.uniformOfFintype_map_equiv (Equiv.ofBijective _ hbij)
+  relabel_uniform (fun k : ZMod q => (sign g f sk m k).r)
+  intro k₁ k₂ h
+  exact smul_left_injective (ZMod q) hg (hf (add_left_cancel h))
 
 /-- Under independent uniform `(m, k)` on `ZMod q × ZMod q` (for any `q ≠ 0`, any `g`, and any
 `f`), `sign g f sk m k` is exact uniform on `Signature q`. -/
@@ -208,10 +206,7 @@ theorem map_sign_eq_uniform {G : Type*} {q : ℕ} [NeZero q]
     (g : G) (f : G → ZMod q) (sk : ZMod q) :
     (PMF.uniformOfFintype (ZMod q × ZMod q)).map (Function.uncurry (sign g f sk)) =
       PMF.uniformOfFintype (Signature q) := by
-  have hfn : Function.uncurry (sign g f sk) = signJointEquiv g f sk := by
-    ext p <;> cases p <;> rfl
-  rw [hfn]
-  exact PMF.uniformOfFintype_map_equiv (signJointEquiv g f sk)
+  relabel_uniform (signJointEquiv g f sk)
 
 /-- For prime `q` and `sk ≠ 0`, fixing the nonce `k` and sampling the message `m` uniformly
 makes the `s` component uniform on `ZMod q`. -/
@@ -220,12 +215,9 @@ theorem map_sign_s_of_msg_uniform {G : Type*} {q : ℕ} [Fact q.Prime]
     (g : G) (f : G → ZMod q) {sk : ZMod q} (hsk : sk ≠ 0) (k : ZMod q) :
     (PMF.uniformOfFintype (ZMod q)).map (fun m => (sign g f sk m k).s) =
       PMF.uniformOfFintype (ZMod q) := by
-  have hinj : Function.Injective fun m : ZMod q => (sign g f sk m k).s := by
-    intro m₁ m₂ h
-    exact add_right_cancel (mul_right_cancel₀ hsk (sub_right_inj.mp h))
-  have hbij : Function.Bijective fun m : ZMod q => (sign g f sk m k).s :=
-    Finite.injective_iff_bijective.mp hinj
-  exact PMF.uniformOfFintype_map_equiv (Equiv.ofBijective _ hbij)
+  relabel_uniform (fun m : ZMod q => (sign g f sk m k).s)
+  intro m₁ m₂ h
+  exact add_right_cancel (mul_right_cancel₀ hsk (sub_right_inj.mp h))
 
 end Uniformity
 

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Producer
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.NumericBounds
 
 /-!
 # Charged adapter overhead and per-record thin bounds
@@ -27,11 +26,8 @@ open Cslib.WordRAM Cslib.Algorithms.ExactTriangle
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 open Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage
 
-private theorem m_le_D (m : ℕ) : m ≤ D m := by
-  have hlog := Nat.log_le_self 2 (4 ^ m)
-  rw [log_two_four_pow] at hlog
-  change m ≤ 4 ^ m
-  omega
+private theorem m_le_D (m : ℕ) : m ≤ D m :=
+  (Nat.lt_pow_self (by decide : 1 < (4 : ℕ))).le
 
 private theorem D_le_mul_of_pow_le {m n : ℕ} (hN : D m ^ 18 ≤ n) : D m ≤ n * D m :=
   Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.pow_pos (by decide : 0 < (4 : ℕ))) |>.trans_le hN)

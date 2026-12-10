@@ -17,6 +17,8 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Rat.Init
+import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -27,7 +29,6 @@ import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.Polynomial.Pochhammer
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -278,19 +279,12 @@ noncomputable def fI (A₀ R : ℕ) : ℚ[X] :=
 
 theorem natDegree_fallingTermPoly_le (A₀ j : ℕ) :
     (fallingTermPoly A₀ j).natDegree ≤ j := by
-  unfold fallingTermPoly
-  refine (natDegree_C_mul_le _ _).trans ((natDegree_prod_le _ _).trans ?_)
-  exact (sum_le_sum fun a _ => (by compute_degree : _ ≤ 1)).trans (by simp)
+  nat_degree [fallingTermPoly]
 
 /-- The parity interpolation polynomial `fI A₀ R` has degree at most `R - 1` (eq. 4.7, p. 28). -/
 theorem natDegree_fI_le (A₀ R : ℕ) : (fI A₀ R).natDegree ≤ R - 1 := by
-  unfold fI
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  refine ⟨Nat.zero_le _, fun j hj => ?_⟩
-  refine Polynomial.natDegree_mul_le.trans ?_
-  simp only [natDegree_C, zero_add]
-  exact (natDegree_fallingTermPoly_le A₀ j).trans (Nat.le_sub_one_of_lt (mem_range.1 hj))
+  have _ := natDegree_fallingTermPoly_le A₀
+  nat_degree [fI]
 
 /-- Product of the `j` integer matrix factors `∏_{a < j} (2 W_0 - 2 (A₀ + a) I)`. -/
 def fallingProdMatrixInt (Q r A₀ j : ℕ) : Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ :=
@@ -725,11 +719,10 @@ theorem two_mul_card_antisymPair_add_eq_sq (r : ℕ) :
       ext; simp [mem_diag], diag_card, card_univ, Fintype.card_fin]
   have h1 := card_filter_add_card_filter_not (s := (univ : Finset (Fin r × Fin r)))
     (p := fun p : Fin r × Fin r => p.1 = p.2)
-  rw [show (univ.filter fun p : Fin r × Fin r => ¬ p.1 = p.2) =
-      univ.filter (fun p : Fin r × Fin r => p.2 < p.1) ∪ univ.filter (fun p => p.1 < p.2) by
-    ext p; simp only [mem_filter, mem_univ, true_and, mem_union]; omega,
-    card_union_of_disjoint (disjoint_filter.2 fun p _ h₁ h₂ => by omega), card_univ,
-    Fintype.card_prod, Fintype.card_fin, ← sq] at h1
+  rw [card_filter_eq_add univ (p := fun p : Fin r × Fin r => p.2 < p.1)
+      (q := fun p => p.1 < p.2) (fun _ _ => ne_iff_lt_or_gt.trans or_comm)
+      (fun _ _ => not_lt_of_gt),
+    card_univ, Fintype.card_prod, Fintype.card_fin, ← sq] at h1
   omega
 
 /-- The `{0, 1, -1}`-valued measurement matrix `C^B` of Lemma 4.1 (p. 28), whose rows are the
@@ -792,14 +785,9 @@ private theorem firstDiffSet_fullSwap {Q r : ℕ} (u y : AuxLabel Q r) :
   ext s; simp [firstDiffSet, mismatchSet]
 
 private theorem card_firstDiffSet_triangle {Q r : ℕ} (z w y : AuxLabel Q r) :
-    #(firstDiffSet z y) ≤ #(firstDiffSet z w) + #(firstDiffSet w y) := by
-  have hsub : firstDiffSet z y ⊆ firstDiffSet z w ∪ firstDiffSet w y := by
-    intro s hs
-    simp only [firstDiffSet, mem_filter, mem_univ, true_and, mem_union] at hs ⊢
-    by_contra h
-    push Not at h
-    exact hs (h.2.trans h.1)
-  exact (card_le_card hsub).trans (card_union_le _ _)
+    #(firstDiffSet z y) ≤ #(firstDiffSet z w) + #(firstDiffSet w y) :=
+  card_filter_le_add univ fun _ _ hs =>
+    or_iff_not_imp_left.mpr fun h1 h2 => hs (h2.trans (not_ne_iff.mp h1))
 
 /-- A matrix `A` has first-component disagreement bounded by `k` on all nonzero entries. -/
 private def HasFirstDiffBound (Q r : ℕ) (K : Type*) [CommRing K] (k : ℕ)
@@ -955,9 +943,7 @@ theorem eval_mismatchAnnihilator_nodePoint_of_ne {Q r : ℕ} {u y : AuxLabel Q r
 
 theorem natDegree_mismatchAnnihilator_le {Q r : ℕ} (u y : AuxLabel Q r) :
     (mismatchAnnihilator u y).natDegree ≤ #(mismatchSet u y) := by
-  unfold mismatchAnnihilator
-  refine (Polynomial.natDegree_prod_le _ _).trans ?_
-  exact (sum_le_sum fun s _ => (by compute_degree : _ ≤ 1)).trans (by simp)
+  nat_degree [mismatchAnnihilator]
 
 /-- The auxiliary replacement polynomial row `P⃗_u(T) ∈ (AuxLabel Q r → ℚ[X])` (eq. 4.10):
 `P⃗_u(T)_y = (I - M_0)[u, y] + M_0[u, y] φ_{u,y}(T)`. -/
@@ -1016,12 +1002,10 @@ at most `R - 1`. -/
 theorem natDegree_auxReplacementRow_le (Q r A₀ R : ℕ) (u y : AuxLabel Q r) :
     (auxReplacementRow Q r A₀ R u y).natDegree ≤ R - 1 := by
   unfold auxReplacementRow
-  refine (Polynomial.natDegree_add_le _ _).trans (max_le (by simp) ?_)
   by_cases hne : M0 Q r A₀ R u y = 0
-  · simp [hne]
-  · refine Polynomial.natDegree_mul_le.trans ?_
-    simp only [natDegree_C, zero_add]
-    exact (natDegree_mismatchAnnihilator_le u y).trans (card_mismatchSet_le_of_M0_ne_zero hne)
+  · nat_degree [hne, map_zero, zero_mul, add_zero]
+  · have := (natDegree_mismatchAnnihilator_le u y).trans (card_mismatchSet_le_of_M0_ne_zero hne)
+    nat_degree
 
 /-- **Lemma 4.3 (Value at zero, p. 29)**: `P⃗_u(0) = δ_u`. -/
 @[simp]

@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.SeparationFsmt
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Unconditional non-erasing separation for `bhOTPChannel.withWriteOnce .nonErasing`
@@ -917,29 +919,13 @@ theorem advantage_bhOTP_withWriteOnce_ge_one_sub_inv (F : DecodablePrimeOrderGro
       ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing)
       (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR) S
       (bhWriteOnceSepEnvGen F d M) κ z := by
-  have hfin : ((M : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr M.ne_zero)
   have hideal : Game.succProbability
       (adaptiveExec .adaptive ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S
         (bhWriteOnceSepEnvGen F d M) κ z).eval ≤ ((M : ℕ) : ℝ≥0)⁻¹ := by
-    simpa [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-      ENNReal.toNNReal_mono hfin
-        (eval_adaptiveExec_bhWriteOnceSepEnvGen_ideal_le F d S κ hMq z)
-  rw [adaptiveAdvantage, eval_adaptiveExec_bhWriteOnceSepEnvGen_real F d M κ z,
-    Game.advantage_pure_true_left, Game.failProbability_eq]
-  have hle1 : Game.succProbability
-      (adaptiveExec .adaptive ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S
-        (bhWriteOnceSepEnvGen F d M) κ z).eval ≤ 1 := Game.succProbability_le_one _
-  refine NNReal.coe_le_coe.mp ?_
-  rw [NNReal.coe_sub hle1, NNReal.coe_one, NNReal.coe_sub_def]
-  have h1 : (1 : ℝ) ≤ (M : ℕ) := by exact_mod_cast Nat.succ_le_of_lt M.pos
-  have h0 : ((M : ℕ) : ℝ≥0)⁻¹ ≤ 1 := by exact_mod_cast inv_le_one_of_one_le₀ h1
-  have hcast : ((1 - ((M : ℕ) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) ≤ 1 - ((M : ℕ) : ℝ)⁻¹ := by
-    rw [NNReal.coe_sub h0, NNReal.coe_one, NNReal.coe_inv, NNReal.coe_natCast]
-  have hi : (Game.succProbability
-      (adaptiveExec .adaptive ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S
-        (bhWriteOnceSepEnvGen F d M) κ z).eval : ℝ) ≤ ((M : ℕ) : ℝ)⁻¹ := by
-    simpa using NNReal.coe_le_coe.mpr hideal
-  exact hcast.trans (sub_le_sub_left hi 1)
+    ennreal_to_nnreal [Game.succProbability] using
+      eval_adaptiveExec_bhWriteOnceSepEnvGen_ideal_le F d S κ hMq z
+  rw [adaptiveAdvantage, eval_adaptiveExec_bhWriteOnceSepEnvGen_real F d M κ z]
+  exact Game.tsub_le_advantage_of_le (by simp [Game.succProbability]) hideal
 
 /-- Original result in this library's model: unconditional `≥ 1 / 2` adaptive separation showing
 that for every simulator `S`, `bhWriteOnceSepEnv` distinguishes

@@ -12,6 +12,8 @@ public import CslibFrontier.DataStructure.Online.Randomized
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
@@ -68,8 +70,7 @@ private theorem mem_support_prodPMFList {α β : Type} [DecidableEq α] (d : β)
   | nil => cases ha
   | cons a' as ih =>
     rw [List.nodup_cons] at hl
-    simp only [prodPMFList, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hf
-    obtain ⟨x, hx, g, hg, rfl⟩ := hf
+    supp_cases hf [prodPMFList] with ⟨x, hx, g, hg, rfl⟩
     by_cases h : a = a'
     · subst h
       simpa only [Function.update_self] using hx
@@ -182,8 +183,7 @@ private theorem sampleTree_support_valid {P : Problem} [DecidableEq P.Req]
       tbl ∈ (sampleTree B k m S).support →
       tbl [] = m ∧ ∀ reqs ∈ S, reqs.length ≤ k → TableValidOn B m tbl reqs
   | 0, m, S, tbl, htbl => by
-    rw [sampleTree, PMF.support_pure, Set.mem_singleton_iff] at htbl
-    subst htbl
+    supp_cases htbl [sampleTree]
     refine ⟨rfl, fun reqs _ hlen => ?_⟩
     cases reqs with
     | nil => rfl
@@ -191,8 +191,7 @@ private theorem sampleTree_support_valid {P : Problem} [DecidableEq P.Req]
       simp only [List.length_cons] at hlen
       omega
   | k + 1, m, S, tbl, htbl => by
-    simp only [sampleTree, PMF.mem_support_map_iff] at htbl
-    obtain ⟨f, hf, rfl⟩ := htbl
+    supp_cases htbl [sampleTree] with ⟨f, hf, rfl⟩
     refine ⟨rfl, fun reqs hreqs hlen => ?_⟩
     cases reqs with
     | nil => rfl
@@ -201,8 +200,7 @@ private theorem sampleTree_support_valid {P : Problem} [DecidableEq P.Req]
         rw [Finset.mem_toList, Finset.mem_biUnion]
         exact ⟨r :: rs, hreqs, by simp only [Finset.mem_singleton]⟩
       have hfr := mem_support_prodPMFList (fun _ => m) (Finset.nodup_toList _) _ hf hr
-      rw [PMF.mem_support_bind_iff] at hfr
-      obtain ⟨m', hm', hsub⟩ := hfr
+      supp_cases hfr with ⟨m', hm', hsub⟩
       have hrs : rs ∈ S.biUnion fun | [] => ∅ | r' :: rs => if r' = r then {rs} else ∅ := by
         rw [Finset.mem_biUnion]
         exact ⟨r :: rs, hreqs, by simp only [↓reduceIte, Finset.mem_singleton]⟩
@@ -348,10 +346,8 @@ private theorem not_forall_expectedCost_le_of_yao {P : Problem} {s₀ : P.State}
             rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
       _ ≤ ∑' A, μ A * ((q : ℝ≥0∞) * ∑ i, ν i * (A.cost s₀ (reqs i) : ℝ≥0∞)) :=
             tsum_le_tsum fun A => mul_le_mul_of_nonneg_left (hdet A) zero_le
-      _ = ∑' A, ∑' i, (q : ℝ≥0∞) * (ν i * (μ A * (A.cost s₀ (reqs i) : ℝ≥0∞))) := by
-            refine tsum_congr fun A => ?_
-            rw [tsum_fintype, Finset.mul_sum, Finset.mul_sum]
-            exact Finset.sum_congr rfl fun i _ => by ring
+      _ = ∑' A, ∑' i, (q : ℝ≥0∞) * (ν i * (μ A * (A.cost s₀ (reqs i) : ℝ≥0∞))) :=
+            tsum_congr fun A => by rw [tsum_fintype]; sum_ring
       _ = ∑' i, ∑' A, (q : ℝ≥0∞) * (ν i * (μ A * (A.cost s₀ (reqs i) : ℝ≥0∞))) := tsum_comm
       _ = (q : ℝ≥0∞) * ∑ i, ν i * RandStrategy.expectedCost μ s₀ (reqs i) := by
             rw [tsum_fintype, Finset.mul_sum]
@@ -362,10 +358,8 @@ private theorem not_forall_expectedCost_le_of_yao {P : Problem} {s₀ : P.State}
         ≤ ∑ i, ν i * (c * (P.scheduleCost s₀ (reqs i) (states i) : ℝ≥0∞) + b) :=
             Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hle i) zero_le
       _ = c * opt + b := by
-            simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, hν1, one_mul]
-            congr 1
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun i _ => by ring
+            conv_rhs => rw [← one_mul b, ← hν1]
+            sum_ring [opt, mul_add]
   have hcomb : (p : ℝ≥0∞) * opt ≤ c * (q : ℝ≥0∞) * opt + (q : ℝ≥0∞) * b := by
     calc (p : ℝ≥0∞) * opt
         ≤ (q : ℝ≥0∞) * (c * opt + b) := hmean_lb.trans (mul_le_mul_of_nonneg_left hmean_ub zero_le)

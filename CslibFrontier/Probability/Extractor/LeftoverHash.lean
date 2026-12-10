@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Extractor.Basic
 public import CslibFrontier.Probability.BitString.LinearHash
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.MinEntropy.LeftoverHash
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
@@ -129,9 +130,8 @@ theorem IsUniversalHash.isStrongExtractor_of_entropy_div
     have hb := one_add_mul_self_le_rpow_one_add (s := 1) (by norm_num) hu
     norm_num only [mul_one, one_add_one_eq_two] at hb
     have h_exp : (k : ℝ) - (k : ℝ) / δ ≤ 1 - δ⁻¹ := by
-      have hkn : (1 : ℝ) ≤ k := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hk
       rw [div_eq_mul_inv]
-      nlinarith
+      cast_nlinarith only [Nat.one_le_iff_ne_zero.mpr hk, hu]
     calc
       (2 : ℝ) ^ ((k : ℝ) - (k : ℝ) / δ) ≤ 2 ^ (1 - δ⁻¹) :=
         Real.rpow_le_rpow_of_exponent_le (by norm_num) h_exp

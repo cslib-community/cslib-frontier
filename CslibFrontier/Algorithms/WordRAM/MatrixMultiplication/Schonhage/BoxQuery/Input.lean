@@ -25,8 +25,10 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] valueBase recordBase directoryBase memoryEnd stackBase
+
 /-- Preparation, one actual sparse query, and the final halt. -/
-@[expose] def timeBound {L : ℕ} (m t : ℕ) (η : OutStr L) : ℕ :=
+@[local wram_arith, expose] def timeBound {L : ℕ} (m t : ℕ) (η : OutStr L) : ℕ :=
   preparationTime L m t + queryTime m t η + 1
 
 /-- The same initialized native execution constructs the table and computes the query,
@@ -59,20 +61,15 @@ theorem exec_input {w L m t A B : ℕ} (q : Fin (10 ^ L))
       (fun τ => a (Encoding.leafIndex τ)) (fun τ => b (Encoding.leafIndex τ))
       (fun τ => ha _) (fun τ => hb _) uL ut uT
       (by simpa only [PrunedQuery.queryIndex_queryAt] using uQ) uA uB uD uV uK rfl
-      (by unfold valueBase recordBase directoryBase; omega)
-      (by unfold valueBase recordBase directoryBase; omega)
-      (by unfold valueBase recordBase; omega) uread
+      (by wram_omega) (by wram_omega) (by wram_omega) uread
       (haddr.of_le (query_address_le L m t hmL)) hmag
   have he : ExecWithin (w + 2) program (State.init (input L m t q a b)).data y
       (timeBound m t (PrunedQuery.queryAt q) - 1) :=
-    (hu.seq hy).mono (by unfold timeBound; omega)
+    (hu.seq hy).mono (by wram_omega)
   refine ⟨hi, y, he, he.bounded (Data.Bounded.init hi), ?_, ytop, yanswer, yread, ?_⟩
   · simpa only [PrunedQuery.queryIndex_queryAt, stackBase] using yp
   · intro p hp
-    have hDF : directoryBase L ≤ valueBase L m t + (boxes L m t).card := by
-      unfold valueBase recordBase
-      omega
-    rw [yframe p (by unfold memoryEnd stackBase at hp; omega)]
-    exact uframe p (by unfold memoryEnd at hp; omega)
+    rw [yframe p (by wram_omega)]
+    exact uframe p (by wram_omega)
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery

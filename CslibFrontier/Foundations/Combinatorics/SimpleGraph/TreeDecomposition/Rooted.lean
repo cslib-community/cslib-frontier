@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Clique
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.Sort
 import Mathlib.Order.Iterate
 
@@ -330,9 +331,7 @@ theorem exists_card_filter_adj_le_width [DecidableRel G.Adj] {S : Finset V}
     rw [Finset.mem_filter] at hw
     exact R.mem_bag_top_of_adj hw.2 (hu w hw.1)
   have hnot : u ∉ S.filter (G.Adj u) := fun h => G.loopless.irrefl u (Finset.mem_filter.1 h).2
-  have := (Finset.card_le_card hsub).trans (R.card_bag_le _)
-  rw [Finset.card_insert_of_notMem hnot] at this
-  omega
+  finset_card [R.card_bag_le (R.top u)]
 
 end RootedTreeDecomposition
 

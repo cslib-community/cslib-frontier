@@ -9,20 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
 import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.PRP.Finite
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform computational block ciphers and pseudorandom permutations
@@ -323,40 +316,26 @@ private theorem isPPTOn_keyedOracleGame {Operation : Type} [DecidableEq Operatio
         (adversary n [])) := by
   let oracle (n : ℕ) (key : List Bool) (request : Operation × List Bool) : List Bool :=
     if request.2.length = bound n then body n key request else []
-  have horacle : ComputableInPolyTime (fun (n, key, request) => oracle n key request)
-      (encProd encUnary (encProd encBits (encProd (encFinEnum Operation) encBits))) encBits :=
-    ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.unary_decide_eq
-        ((ComputableInPolyTime.snd _ _).snd'.snd'.trans ComputableInPolyTime.length_bits)
-        ((ComputableInPolyTime.fst _ _).trans hbound))
-      hbody (.const [])
   let caller : (ℕ × List Bool) ↪ List Bool := encProd encUnary encBits
-  have hfst := ComputableInPolyTime.fst caller
-    (encProd (encProd (encFinEnum Operation) encBits) (encFinEnum Unit))
-  have hsnd := ComputableInPolyTime.snd caller
-    (encProd (encProd (encFinEnum Operation) encBits) (encFinEnum Unit))
-  have hcall := hfst.fst'.prod (hfst.snd'.prod hsnd.fst')
-  have hreply := ((horacle.comp hcall).bitsTakeWithInput (hbound.comp hfst.fst')).prod
-    (ComputableInPolyTime.const (encOut := encFinEnum Unit) ())
   have hrun := hadversary.run_interpret_preprocess (State := Unit) (input := caller)
     (operationEncoding := encFinEnum Operation) (stateEncoding := encFinEnum Unit)
     (handler := fun caller request (_ : Unit) =>
       pure ((oracle caller.1 caller.2 request).take (bound caller.1), ()))
     (prepare := fun caller => (caller.1, [])) (initial := fun _ => ())
     (resources := fun caller _ => bound caller.1)
-    ((ComputableInPolyTime.fst encUnary encBits).prod (ComputableInPolyTime.const []))
-    hreply.isPPTOn (ComputableInPolyTime.const ()) (fun _ _ => True) (fun _ => trivial)
-    (hbound.comp (ComputableInPolyTime.fst caller encBits).fst')
+    (by realize_ppt [caller]) (by realize_ppt [caller, oracle]) (by realize_ppt [caller])
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt [caller])
     (fun caller request _ _ result hresult => by
       simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
       subst result
       exact ⟨trivial, List.length_take_le _ _, by simp [encFinEnum]⟩)
-  refine (hkeyLen.sampleList.bind_with (second := fun n key =>
+  refine (show IsPPTOn encUnary encBool (fun n => do
+      let key ← BitString.sampleList (keyLen n)
       Prod.fst <$> (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
           fun request (_ : Unit) =>
             pure ((oracle n key request).take (bound n), ())) (adversary n [])).run ())
-      (hrun.map (ComputableInPolyTime.fst encBool (encFinEnum Unit)))).congr fun n => ?_
+      by realize_ppt).congr fun n => ?_
   simp only [ProbComp.eval_bind, BitString.eval_sampleList]
   refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
   have hkeyLen : key.length = keyLen n := BitString.length_of_mem_support_uniformList hkey
@@ -389,8 +368,7 @@ theorem isPPTOn_prpRealGame {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsPPTOn encUnary encBool (E.prpRealGame adversary) :=
   isPPTOn_keyedOracleGame hadversary E.keyLen_polyTime E.blockLen_polyTime
-    (fun n key request => E.encrypt n key request.2)
-    (E.computableInPolyTime_encrypt_comp (by fun_prop) (by fun_prop) (by fun_prop))
+    (fun n key request => E.encrypt n key request.2) (by realize_ppt)
     fun n key _ hkey hq => E.length_encrypt n key _ hkey hq
 
 /-- The real chosen-ciphertext experiment is uniformly strict PPT for every oracle-PPT
@@ -400,10 +378,7 @@ theorem isPPTOn_strongPRPRealGame {adversary : StrongPRPDistinguisher}
     IsPPTOn encUnary encBool (E.strongPRPRealGame adversary) :=
   isPPTOn_keyedOracleGame hadversary E.keyLen_polyTime E.blockLen_polyTime
     (fun n key request =>
-      if request.1 then E.decrypt n key request.2 else E.encrypt n key request.2)
-    (ComputableInPolyTime.ite (by fun_prop)
-      (E.computableInPolyTime_decrypt_comp (by fun_prop) (by fun_prop) (by fun_prop))
-      (E.computableInPolyTime_encrypt_comp (by fun_prop) (by fun_prop) (by fun_prop)))
+      if request.1 then E.decrypt n key request.2 else E.encrypt n key request.2) (by realize_ppt)
     fun n key ⟨inverse, _⟩ hkey hq => by
       cases inverse
       · exact E.length_encrypt n key _ hkey hq
@@ -432,26 +407,19 @@ theorem isOraclePPT_liftForwardDistinguisher {blockLen : ℕ → ℕ}
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (liftForwardDistinguisher blockLen adversary) := by
   let caller : (ℕ × List Bool) ↪ List Bool := encProd encUnary encBits
-  have hfst := ComputableInPolyTime.fst caller
-    (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit))
-  have hsnd := ComputableInPolyTime.snd caller
-    (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit))
-  have hhandler :=
-    (IsOraclePPTOn.query_take false hsnd.fst'.snd' (hfst.fst'.trans hblockLen)).map
-      (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const (encOut := encFinEnum Unit) ()))
   have hrun := hadversary.run_interpret_preprocess_open (External := Bool) (State := Unit)
     (input := caller) (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
     (handler := fun caller (request : Unit × List Bool) (_ : Unit) =>
       (fun reply => (reply, ())) <$> (List.take (blockLen caller.1) <$>
         ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (false, request.2)))
     (prepare := id) (initial := fun _ => ()) (resources := fun caller _ => blockLen caller.1)
-    ComputableInPolyTime.id' hhandler (ComputableInPolyTime.const ()) (fun _ _ => True)
-    (fun _ => trivial) (hblockLen.comp (ComputableInPolyTime.fst caller encBits).fst')
+    (by realize_ppt [caller]) (by realize_ppt [caller]) (by realize_ppt [caller])
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt [caller])
     (fun _ _ _ _ result hresult => by
       simp only [OracleComp.mem_supportWith_map_iff] at hresult
       obtain ⟨reply, ⟨raw, _, rfl⟩, rfl⟩ := hresult
       exact ⟨trivial, List.length_take_le _ _, by simp [encFinEnum]⟩)
-  exact (hrun.map (ComputableInPolyTime.fst encBool (encFinEnum Unit))).isOraclePPT
+  realize_ppt [liftForwardDistinguisher]
 
 /-- Running `liftForwardDistinguisher` against a bidirectional table `oracle` is running the
 forward adversary against the cut encryption channel of `oracle`. -/
@@ -601,12 +569,7 @@ theorem BlockCipher.prp_iff_pseudorandomFunctionOver_of_keyLen_eq_id {E : BlockC
   constructor
   · intro h
     exact
-      { polyTime :=
-          E.computableInPolyTime_encrypt_comp
-            (ComputableInPolyTime.trans (ComputableInPolyTime.fst encBits encBits)
-              ComputableInPolyTime.length_bits)
-            (ComputableInPolyTime.fst encBits encBits)
-            (ComputableInPolyTime.snd encBits encBits)
+      { polyTime := by realize_ppt
         length_eq := fun key query hq => by
           have hk : key.length = E.keyLen key.length := by rw [hkey]; rfl
           exact E.length_encrypt key.length key query hk hq

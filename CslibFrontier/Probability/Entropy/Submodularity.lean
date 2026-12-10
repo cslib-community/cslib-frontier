@@ -18,12 +18,16 @@ public import Mathlib.Algebra.Module.Submodule.Lattice
 public import Mathlib.GroupTheory.QuotientGroup.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Parity
+import CslibFrontier.Foundations.Data.Code.Duality
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.Entropy.LinearMap
 import CslibFrontier.Probability.Entropy.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Shearer
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Group.Subgroup.Lattice
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -909,54 +913,27 @@ theorem entropy_map_dualProj_le_finrank {ι : Type*} [Fintype ι]
   push_cast at hle
   rwa [Real.logb_two_pow] at hle
 
-private lemma map_uniformOfFintype_quotient_mk' {G : Type*} [AddCommGroup G] [Fintype G]
-    (H : AddSubgroup G) [Fintype (G ⧸ H)] :
-    (PMF.uniformOfFintype G).map (QuotientAddGroup.mk' H) = PMF.uniformOfFintype (G ⧸ H) := by
-  classical
-  let _ : Fintype ↥H := Fintype.ofFinite ↥H
-  ext q
-  obtain ⟨x₀, rfl⟩ := QuotientAddGroup.mk'_surjective H q
-  rw [PMF.map_apply, tsum_fintype, PMF.uniformOfFintype_apply]
-  have hcond : ∀ x : G,
-      (QuotientAddGroup.mk' H x₀ = QuotientAddGroup.mk' H x) ↔ x - x₀ ∈ H := fun x => by
-    rw [QuotientAddGroup.mk'_eq_mk']
-    exact ⟨fun ⟨z, hz, h⟩ => by
-        rw [← h, add_sub_cancel_left]
-        exact hz,
-      fun hz => ⟨x - x₀, hz, add_sub_cancel x₀ x⟩⟩
-  have hcard_filt : (Finset.univ.filter fun x : G => x - x₀ ∈ H).card = Fintype.card ↥H := by
-    rw [← Fintype.card_coe]
-    refine Fintype.card_congr
-      { toFun := fun ⟨x, hx⟩ => ⟨x - x₀, (Finset.mem_filter.mp hx).2⟩
-        invFun := fun ⟨z, hz⟩ => ⟨x₀ + z, Finset.mem_filter.mpr
-          ⟨Finset.mem_univ _, by simpa [add_sub_cancel_left] using hz⟩⟩
-        left_inv := fun ⟨x, _⟩ => Subtype.ext (add_sub_cancel x₀ x)
-        right_inv := fun ⟨z, _⟩ => Subtype.ext (add_sub_cancel_left x₀ z) }
-  simp_rw [PMF.uniformOfFintype_apply, hcond]
-  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard_filt]
-  have hmul : Fintype.card (G ⧸ H) * Fintype.card ↥H = Fintype.card G := by
-    simpa only [Nat.card_eq_fintype_card] using
-      (AddSubgroup.card_eq_card_quotient_mul_card_addSubgroup H).symm
-  have hq0 : (Fintype.card (G ⧸ H) : ℝ≥0∞) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  have ho0 : (Fintype.card ↥H : ℝ≥0∞) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  rw [← hmul, Nat.cast_mul, ENNReal.mul_inv (Or.inl hq0) (Or.inl (ENNReal.natCast_ne_top _)),
-    mul_left_comm, ENNReal.mul_inv_cancel ho0 (ENNReal.natCast_ne_top _), mul_one]
-
 /-- **Uniform distribution achieves exact subspace dimension on `𝔽₂^ι`:**
 `H(dualProj V U_{𝔽₂^ι}) = dim V`. -/
 theorem entropy_map_dualProj_uniform {ι : Type*} [Fintype ι] [DecidableEq ι]
     (V : Submodule (ZMod 2) (ι → ZMod 2)) :
     entropy ((PMF.uniformOfFintype (ι → ZMod 2)).map (dualProj V)) =
       (Module.finrank (ZMod 2) V : ℝ) := by
-  classical
-  rw [entropy_dualProj_eq_quotient]
-  let Q := (ι → ZMod 2) ⧸ (orthogonal V).toAddSubgroup
-  let _ : Fintype Q := Fintype.ofFinite Q
-  let _ : Nonempty Q := ⟨QuotientAddGroup.mk 0⟩
-  rw [map_uniformOfFintype_quotient_mk' (orthogonal V).toAddSubgroup, entropy_uniform,
-    Fintype.card_eq_nat_card, natCard_quotient_orthogonal V]
-  push_cast
-  exact Real.logb_two_pow _
+  let L : (ι → ZMod 2) →ₗ[ZMod 2] (V → ZMod 2) :=
+    { toFun := dualProj V
+      map_add' := fun x y => funext fun v => dotProduct_add v.val x y
+      map_smul' := fun c x => funext fun v => dotProduct_smul c v.val x }
+  have hker : LinearMap.ker L = orthogonal V := by
+    ext x
+    simp [L, dualProj, funext_iff, mem_orthogonal]
+  have hrk := LinearMap.finrank_range_add_finrank_ker L
+  have horth := finrank_orthogonal_add_finrank V
+  rw [hker, Module.finrank_fintype_fun_eq_card] at hrk
+  have hrange : Module.finrank (ZMod 2) (LinearMap.range L) = Module.finrank (ZMod 2) V := by
+    omega
+  change entropy ((PMF.uniformOfFintype (ι → ZMod 2)).map L) = _
+  rw [entropy_map_linearMap_uniform L, hrange, ZMod.card, Nat.cast_ofNat,
+    Real.logb_self_eq_one (by norm_num), mul_one]
 
 /-- Monotonicity of subspace dual-projection entropy on `𝔽₂^ι`:
 `V ≤ W → H(dualProj V X) ≤ H(dualProj W X)`. -/
@@ -966,7 +943,7 @@ theorem entropy_map_dualProj_mono {ι : Type*} [Fintype ι] (P : PMF (ι → ZMo
   rw [entropy_dualProj_eq_quotient, entropy_dualProj_eq_quotient]
   exact entropy_quotient_antitone P
     (show (orthogonal W).toAddSubgroup ≤ (orthogonal V).toAddSubgroup from
-      fun y hy => mem_orthogonal.mpr fun x hx => mem_orthogonal.mp hy x (hVW hx))
+      orthogonal_antitone hVW)
 
 /-- **Subspace-lattice submodularity on `𝔽₂^ι`:**
 `H(dualProj (V ⊔ W) X) + H(dualProj (V ⊓ W) X) ≤ H(dualProj V X) + H(dualProj W X)`. -/
@@ -1102,9 +1079,8 @@ private theorem entropy_add_three_pair_left {G : Type*} [AddCommGroup G] [Finite
       exact ⟨congrArg (· + z₁) h12, h12⟩
   have hind : ν.map (fun (x, y, z) => (x + y, z)) =
       (ν.map fun (x, y, _) => x + y).bind fun u => r.map (u, ·) := by
-    simp only [ν, PMF.map_bind, PMF.bind_bind, PMF.map_comp, Function.comp_def]
-    refine congrArg p.bind (funext fun x => congrArg q.bind (funext fun y => ?_))
-    rw [PMF.bind_map, Function.comp_def, PMF.bind_const]
+    dsimp only [ν]
+    pmf_swap
   rw [hbij, hind, entropy_prod]
 
 private theorem entropy_add_three_pair_right {G : Type*} [AddCommGroup G] [Finite G]
@@ -1131,18 +1107,8 @@ private theorem entropy_add_three_pair_right {G : Type*} [AddCommGroup G] [Finit
       exact ⟨rfl, rfl⟩
   have hind : ν.map (fun (x, y, z) => (x + z, y)) =
       (ν.map fun (x, _, z) => x + z).bind fun u => q.map (u, ·) := by
-    have hlhs : ν.map (fun (x, y, z) => (x + z, y)) =
-        p.bind fun x => r.bind fun z => q.map fun y => (x + z, y) := by
-      simp only [ν, PMF.map_bind, PMF.map_comp, Function.comp_def]
-      refine congrArg p.bind (funext fun x => ?_)
-      exact PMF.bind_comm q r (fun y z => PMF.pure (x + z, y))
-    have hmrg : ν.map (fun (x, _, z) => x + z) = p.bind fun x => r.map fun z => x + z := by
-      simp only [ν, PMF.map_bind, PMF.map_comp, Function.comp_def]
-      exact congrArg p.bind (funext fun x => PMF.bind_const q _)
-    rw [hlhs, hmrg, PMF.bind_bind]
-    refine congrArg p.bind (funext fun x => ?_)
-    rw [PMF.bind_map]
-    rfl
+    dsimp only [ν]
+    pmf_swap
   rw [hbij, hind, entropy_prod]
 
 /-- **Madiman's sumset entropy submodularity** [Madiman2008] over any finite additive commutative
@@ -1182,8 +1148,7 @@ private theorem pi_map_disjoint_restrict_prod {ι : Type*} [Fintype ι]
     (pi_map_piEquivPiSubtypeProd (· ∈ A) p)
   have hL : ((PMF.pi p).map (Equiv.piEquivPiSubtypeProd (· ∈ A) κ)).map (Prod.map id proj) =
       (PMF.pi p).map (fun x => (A.restrict x, B.restrict x)) := by
-    rw [PMF.map_comp]
-    rfl
+    pmf_swap
   have hproj : (PMF.pi fun i : {i // i ∉ A} => p i.val).map proj =
       PMF.pi fun j : ↥B => p j.val :=
     pi_map_comp_injective (fun i : {i // i ∉ A} => p i.val) hinj
@@ -1195,8 +1160,7 @@ private theorem pi_map_disjoint_restrict_prod {ι : Type*} [Fintype ι]
   refine congrArg _ (funext fun a => ?_)
   have hcomp : ((PMF.pi fun i : {i // i ∉ A} => p i.val).map (a, ·)).map (Prod.map id proj) =
       ((PMF.pi fun i : {i // i ∉ A} => p i.val).map proj).map (a, ·) := by
-    rw [PMF.map_comp, PMF.map_comp]
-    rfl
+    pmf_swap
   rw [hcomp, hproj]
 
 private theorem pi_map_disjoint_fun {ι α' β' : Type*} [Fintype ι]
@@ -1209,14 +1173,12 @@ private theorem pi_map_disjoint_fun {ι α' β' : Type*} [Fintype ι]
   have h1 := congrArg (PMF.map (Prod.map f g)) (pi_map_disjoint_restrict_prod p hdisj)
   have hL : ((PMF.pi p).map fun x => (A.restrict x, B.restrict x)).map (Prod.map f g) =
       (PMF.pi p).map (fun x => (f (A.restrict x), g (B.restrict x))) := by
-    rw [PMF.map_comp]
-    rfl
+    pmf_swap
   have hR : (((PMF.pi p).map A.restrict).bind fun a =>
       ((PMF.pi p).map B.restrict).map (a, ·)).map (Prod.map f g) =
       ((PMF.pi p).map fun x => f (A.restrict x)).bind fun a =>
         ((PMF.pi p).map fun x => g (B.restrict x)).map (a, ·) := by
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map]
-    rfl
+    pmf_swap
   exact hL.symm.trans (h1.trans hR)
 
 private theorem pi_map_tri_sum {ι G : Type*} [Fintype ι]
@@ -1250,11 +1212,7 @@ private theorem pi_map_tri_sum {ι G : Type*} [Fintype ι]
     funext (hfSum C)
   rw [hEq1, hEqA, hEqBC, h2, hEqB, hEqC] at h1
   rw [h1]
-  refine congrArg qA.bind (funext fun a => ?_)
-  rw [PMF.map_bind]
-  refine congrArg qB.bind (funext fun b => ?_)
-  rw [PMF.map_comp]
-  rfl
+  pmf_swap
 
 /-- **Madiman's sumset submodularity on `Finset ι`** [Madiman2008] (for `𝔽₂ⁿ` and finite abelian
 groups): for independent `Xᵢ ~ p i`, the subset-sum entropy `S ↦ H(∑ i ∈ S, Xᵢ)` is submodular. -/
@@ -1397,12 +1355,7 @@ theorem conditionalEntropy_kwLeaf_add_restrict_le {n : ℕ}
           ((μ.map fun xy => prot.leaf xy.1 xy.2) l).toReal *
             ((S.card : ℝ) - (if prot.leafOutput l ∈ S then 1 else 0)) :=
         Finset.sum_le_sum fun l _ => hterm l
-    _ = (∑ l : Fin prot.leafCount, ((μ.map fun xy => prot.leaf xy.1 xy.2) l).toReal) *
-          (S.card : ℝ) -
-          ∑ l : Fin prot.leafCount, ((μ.map fun xy => prot.leaf xy.1 xy.2) l).toReal *
-            (if prot.leafOutput l ∈ S then 1 else 0) := by
-        simp_rw [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul]
-    _ = _ := by rw [sum_toReal, one_mul]
+    _ = _ := by simp_rw [mul_sub, Finset.sum_sub_distrib, sum_toReal_mul_const]
 
 /-- **KW protocol information lower bound on coordinate subsets `S`:**
 `Pr[prot.leafOutput L ∈ S] ≤ |S| - H((X + Y)_S) + I((X + Y)_S; L)`. -/

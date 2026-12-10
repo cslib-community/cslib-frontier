@@ -13,8 +13,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.UniformBound
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -224,10 +225,8 @@ theorem djCpaAdvantage_le_sDcrAdvantage (n s : ℕ → ℕ) [∀ k, NeZero (n k)
       Game.advantage (sDcrRealGame n s (djCpaToSDcr n s true adv) k)
         (sDcrRandomGame n s (djCpaToSDcr n s true adv) k) := by
   rw [← eval_sDcrRealGame_djCpaToSDcr n s false adv k,
-    ← eval_sDcrRealGame_djCpaToSDcr n s true adv k]
-  refine (Game.advantage_triangle _
-    (sDcrRandomGame n s (djCpaToSDcr n s false adv) k) _).trans_eq ?_
-  rw [eval_sDcrRandomGame_djCpaToSDcr, Game.advantage_comm (sDcrRandomGame n s _ k)]
+    ← eval_sDcrRealGame_djCpaToSDcr n s true adv k, ← eval_sDcrRandomGame_djCpaToSDcr]
+  game_trans [sDcrRandomGame n s (djCpaToSDcr n s false adv) k] using [le_rfl, le_rfl]
 
 /-! ### `s = 1` bridge to `CompositeResiduosity.Finite` -/
 
@@ -347,17 +346,14 @@ theorem one_sub_inv_le_advantage_sDcr_totient (n s d : ℕ → ℕ) [∀ k, NeZe
         1 * Fintype.card (ZMod (n k ^ (s k + 1)))ˣ := by
     rw [← Fintype.card_subtype, one_mul]
     exact card_pow_eq_one_mul_le hdn
-  have houter :
-      sDcrRandomGame n s (totientSDcrDistinguisher n s d) k true ≤
-        (((n k ^ s k : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    rw [sDcrRandomGame]
-    simp only [totientSDcrDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
-    refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hns_pos hle).trans_eq ?_
-    rw [Nat.cast_one, one_div, ← ENNReal.coe_natCast (n k ^ s k), Nat.cast_pow,
-      ← ENNReal.coe_inv (pow_ne_zero _ (Nat.cast_ne_zero.mpr (NeZero.ne (n k))))]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top houter).trans_eq (ENNReal.toNNReal_coe _)
+  rw [sDcrRandomGame]
+  simp only [totientSDcrDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure]
+  refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
+  rw [ENNReal.coe_inv (pow_ne_zero (s k) (Nat.cast_ne_zero.mpr (NeZero.ne (n k)))),
+    ENNReal.coe_pow, ENNReal.coe_natCast, ← one_div]
+  simpa only [decide_eq_true_eq, Nat.cast_one, Nat.cast_pow] using
+    Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hns_pos hle
 
 /-! ### Unconditional `1`-query IND-CCA2 homomorphic malleability attack -/
 
@@ -465,7 +461,6 @@ theorem advantage_djCca_malleability_eq_one (n s d : ℕ → ℕ) [∀ k, NeZero
       (djCcaGame n s d true (djMalleabilityAdversary n s) k) = 1 := by
   rw [djCcaGame_malleability_bit n s d hn hsPos hs hd hdn false,
     djCcaGame_malleability_bit n s d hn hsPos hs hd hdn true,
-    Game.advantage_pure_false_left, Game.succProbability]
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+    Game.advantage_pure_of_ne Bool.false_ne_true]
 
 end Cslib.Crypto.DamgardJurik

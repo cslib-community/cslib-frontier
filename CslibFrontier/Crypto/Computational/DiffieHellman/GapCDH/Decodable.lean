@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.WordKEM
 public import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -19,8 +18,10 @@ import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Asymptotic ROM IND-CCA security of the Diffie–Hellman KEM under Gap-CDH
@@ -143,8 +144,7 @@ theorem clock_le_dhKEMCoinBudget (keyLen : ℕ → ℕ) (c deg n : ℕ) (d : F.D
       F.dhKEMCoinBudget keyLen c deg n d := by
   apply Nat.mul_le_mul_left c
   apply Nat.pow_le_pow_left
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-  omega
+  enc_len
 
 /-- Fixed-coin typed KEM adversary obtained by replaying `machine` on the encoded challenge word
 and routing its queries through `routeToTypedQuery`. -/
@@ -402,15 +402,12 @@ private theorem replay_runWith_eq (keyLen : ℕ → ℕ)
   have hclock := F.clock_le_dhKEMCoinBudget keyLen c deg n d
     (F.length_encDHKEMChallenge_le keyLen n d h cStar key)
   have hdecode (μ : PMF (Bool × σ)) :
-      (μ.map (Prod.map encBool id)).map (Prod.map Decoder.bool.decode id) = μ := by
-    rw [PMF.map_comp]
-    convert PMF.map_id μ
-    funext p
-    exact Prod.ext (Decoder.bool.decode_enc _) rfl
+      (μ.map (Prod.map encBool id)).map (Prod.map Decoder.bool.decode id) = μ :=
+    PMF.map_map_eq_self μ fun _ => Prod.ext (Decoder.bool.decode_enc _) rfl
   rw [← hdecode (ProbOracleComp.runWith handler (adversary n w) (rep s)),
     ← ProbOracleComp.runWith_map, hrun (n, w) σ handler (rep s),
     ← BitString.uniformList_take hclock, PMF.bind_map, PMF.map_bind]
-  refine congrArg (PMF.bind _) (funext fun coins => ?_)
+  peel_binds coins
   simp only [savedCoinDHKEMAdversary, w, Function.comp_def]
   rw [OracleComp.run_interpret_map, PMF.monad_map_eq_map, PMF.map_comp,
     ← F.run_runCoins_routeToTypedQuery d rep handler' handler hstep machine _ _ s, PMF.map_comp]
@@ -497,7 +494,7 @@ private theorem dhKEMCCAWordIdealGameAt_eq_savedCoin (keyLen : ℕ → ℕ)
           F.interpret_routeToTypedQuery_dhKEMAnswer d H x y op w, PMF.pure_map, PMF.pure_map]
         rfl) ()
     rw [hrep, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun coins => ?_)
+    peel_binds coins
     rw [OracleComp.run_interpret_lift, PMF.monad_map_eq_map, PMF.map_comp, PMF.map_comp]
     simp only [Function.comp_def, id_eq, PMF.map_id']
   simp_rw [hbody]
@@ -631,7 +628,7 @@ private theorem advantage_dhKEMCCAWordGame_ideal_le (setup : ℕ → PMF F.Desc)
         (F.dhKEMCCAWordIdealGame setup keyLen adversary bit n) ≤
       2 / 2 ^ n := by
   simp only [dhKEMCCAWordGame, dhKEMCCAWordIdealGame]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+  peel_binds d
   let _ : Fintype (F.Carrier d) := F.fintypeCarrier d
   have hprob : F.dhKEMCCAWordGameAt keyLen adversary bit n d =
       (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d)).bind fun x =>
@@ -666,22 +663,9 @@ theorem advantage_dhKEMCCAWordGame_le (setup : ℕ → PMF F.Desc) (keyLen : ℕ
       Game.succProbability
         (F.gapCDHWordGame setup (F.dhKEMToGapCDHWord keyLen adversary) n) +
       4 / 2 ^ n := by
-  have htrue := F.advantage_dhKEMCCAWordGame_ideal_le setup keyLen adversary true n
-  have hfalse := F.advantage_dhKEMCCAWordGame_ideal_le setup keyLen adversary false n
-  have hideal := F.advantage_dhKEMCCAWordIdealGame_le setup keyLen hA n
-  have h4 := Game.advantage_four_hop_le htrue hfalse
-  calc Game.advantage (F.dhKEMCCAWordGame setup keyLen adversary true n)
-        (F.dhKEMCCAWordGame setup keyLen adversary false n)
-      ≤ 2 / 2 ^ n + Game.advantage (F.dhKEMCCAWordIdealGame setup keyLen adversary true n)
-          (F.dhKEMCCAWordIdealGame setup keyLen adversary false n) + 2 / 2 ^ n := h4
-    _ ≤ 2 / 2 ^ n + Game.succProbability
-          (F.gapCDHWordGame setup (F.dhKEMToGapCDHWord keyLen adversary) n) + 2 / 2 ^ n := by
-        gcongr
-    _ = Game.succProbability
-          (F.gapCDHWordGame setup (F.dhKEMToGapCDHWord keyLen adversary) n) + 4 / 2 ^ n := by
-        ext
-        push_cast
-        ring
+  game_trans using [F.advantage_dhKEMCCAWordGame_ideal_le setup keyLen adversary true n,
+    F.advantage_dhKEMCCAWordIdealGame_le setup keyLen hA n,
+    F.advantage_dhKEMCCAWordGame_ideal_le setup keyLen adversary false n]
 
 /-- **[KatzLindell2020], Theorem 12.22 (p. 435).**
 If Gap-CDH is hard relative to `(F, setup)` and `keyLen` is computable in polynomial time in unary,

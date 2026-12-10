@@ -10,14 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -301,13 +297,12 @@ theorem computableInPolyTime_naorReingoldProdNat :
     ComputableInPolyTime
       (fun input : ℕ × List (ℕ × Bool) => naorReingoldProdNat input.1 input.2)
       (encProd encNat (encList (encProd encNat encBool))) encNat := by
-  unfold naorReingoldProdNat
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encProd encNat encBool) (encL := encList (encProd encNat encBool))
     (encB := encNat) (encP := encBool)
     (par := fun _ => false) (list := Prod.snd) (init := Prod.fst)
     (step := fun _ e p => if p.2 then e * p.1 else e)
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (growth := fun input => (encList (encProd encNat encBool) input.2).length)
     (ComputableInPolyTime.snd _ _).polyBounded_length ?_
   intro input state value hmem
@@ -319,14 +314,7 @@ theorem computableInPolyTime_naorReingoldProdNat :
     exact (by enc_len : (encNat v).length ≤ (encProd encNat encBool (v, true)).length).trans
       (length_le_encList_of_mem (encProd encNat encBool) hmem)
 
-private theorem computableInPolyTime_zip_seeds_bits {β : Type} {encβ : β ↪ List Bool} :
-    ComputableInPolyTime
-      (fun input : F.Desc × β × List ℕ × List Bool => input.2.2.1.zip input.2.2.2)
-      (encProd F.encDesc (encProd encβ (encProd (encList encNat) encBits)))
-      (encList (encProd encNat encBool)) :=
-  (ComputableInPolyTime.zip encNat encBool).comp
-    ((by fun_prop : ComputableInPolyTime _ _ (encList encNat)).prod
-      (ComputableInPolyTime.bitsToList.comp (by fun_prop)))
+attribute [local fun_prop] ComputableInPolyTime.bitsToList
 
 /-- `naorReingoldWordSuffix` is computable in polynomial time. -/
 theorem computableInPolyTime_naorReingoldWordSuffix :
@@ -334,17 +322,7 @@ theorem computableInPolyTime_naorReingoldWordSuffix :
       (fun input : F.Desc × List Bool × List ℕ × List Bool =>
         F.naorReingoldWordSuffix input.1 input.2.1 input.2.2.1 input.2.2.2)
       (encProd F.encDesc (encProd encBits (encProd (encList encNat) encBits))) encBits := by
-  have hzip := computableInPolyTime_zip_seeds_bits (F := F) (encβ := encBits)
-  have hprod : ComputableInPolyTime
-      (fun input : F.Desc × List Bool × List ℕ × List Bool =>
-        naorReingoldProdNat 1 (input.2.2.1.zip input.2.2.2))
-      (encProd F.encDesc (encProd encBits (encProd (encList encNat) encBits))) encNat :=
-    computableInPolyTime_naorReingoldProdNat.comp ((ComputableInPolyTime.const 1).prod hzip)
-  have hd : ComputableInPolyTime
-      (fun input : F.Desc × List Bool × List ℕ × List Bool => input.1)
-      (encProd F.encDesc (encProd encBits (encProd (encList encNat) encBits))) F.encDesc := by
-    fun_prop
-  exact F.computableInPolyTime_smul.comp (hd.prod (hprod.prod (by fun_prop)))
+  realize_ppt [naorReingoldWordSuffix]
 
 /-- `naorReingoldWordEval` is computable in polynomial time. -/
 theorem computableInPolyTime_naorReingoldWordEval :
@@ -352,19 +330,7 @@ theorem computableInPolyTime_naorReingoldWordEval :
       (fun input : F.Desc × ℕ × List ℕ × List Bool =>
         F.naorReingoldWordEval input.1 input.2.1 input.2.2.1 input.2.2.2)
       (encProd F.encDesc (encProd encNat (encProd (encList encNat) encBits))) encBits := by
-  have hd : ComputableInPolyTime
-      (fun input : F.Desc × ℕ × List ℕ × List Bool => input.1)
-      (encProd F.encDesc (encProd encNat (encProd (encList encNat) encBits))) F.encDesc := by
-    fun_prop
-  have hzip := computableInPolyTime_zip_seeds_bits (F := F) (encβ := encNat)
-  have hprod : ComputableInPolyTime
-      (fun input : F.Desc × ℕ × List ℕ × List Bool =>
-        naorReingoldProdNat input.2.1 (input.2.2.1.zip input.2.2.2))
-      (encProd F.encDesc (encProd encNat (encProd (encList encNat) encBits))) encNat :=
-    computableInPolyTime_naorReingoldProdNat.comp
-      ((by fun_prop : ComputableInPolyTime _ _ encNat).prod hzip)
-  exact F.computableInPolyTime_smul.comp
-    (hd.prod (hprod.prod (F.computableInPolyTime_generator.comp hd)))
+  realize_ppt [naorReingoldWordEval]
 
 /-! ### Naor–Reingold PRF prefix hybrids and security reduction (Exercise 10.4(b)) -/
 
@@ -458,15 +424,11 @@ noncomputable def naorReingoldHybridGame (d : F.Desc) (n k : ℕ)
 theorem naorReingoldHybridGame_zero (d : F.Desc) (n : ℕ)
     (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) :
     F.naorReingoldHybridGame d n 0 adv = F.naorReingoldRealGame d n adv := by
-  let e : ZMod (F.order d) ≃ (BitString 0 → ZMod (F.order d)) :=
-    (Equiv.funUnique (BitString 0) (ZMod (F.order d))).symm
-  simp only [naorReingoldHybridGame, naorReingoldRealGame, PMF.monad_bind_eq_bind]
-  rw [← PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-  congr 1 with α₀ : 1
-  dsimp only [Function.comp_apply]
+  unfold naorReingoldHybridGame naorReingoldRealGame
+  relabel_uniform (Equiv.funUnique (BitString 0) (ZMod (F.order d))).symm with α₀
   congr 1 with α : 1
   congr 1 with x : 1
-  simp [naorReingoldHybridEval, naorReingoldEval, e]
+  simp [naorReingoldHybridEval, naorReingoldEval]
 
 /-- At depth `n`, `naorReingoldHybridGame` is the ideal random-function experiment. -/
 @[simp]
@@ -519,10 +481,8 @@ theorem multiDDHRealTupleLaw_bind_naorReingoldTableEval {β : Type} (d : F.Desc)
       (PMF.uniformOfFintype (BitString k → ZMod (F.order d))).bind fun B =>
         (PMF.uniformOfFintype (Fin n → ZMod (F.order d))).bind fun α =>
           f (F.naorReingoldHybridEval d k B α) := by
-  simp only [multiDDHRealTupleLaw, PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))
-    (PMF.uniformOfFintype (BitString k → ZMod (F.order d)))]
-  congr 1 with B : 1
+  simp only [multiDDHRealTupleLaw, pmf_norm]
+  pmf_swap with B
   have hfn (α_k : ZMod (F.order d)) (α : Fin n → ZMod (F.order d)) :
       F.naorReingoldTableEval d k hk
         (fun i => (B i • F.generator d, (α_k * B i) • F.generator d)) α =

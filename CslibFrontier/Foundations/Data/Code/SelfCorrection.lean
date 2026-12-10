@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Foundations.Combinatorics.MajorityTree
 public import CslibFrontier.Foundations.Data.Code.LocalListDecoding
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Self-correction of Reed–Muller codes by interpolation along lines
@@ -105,9 +107,7 @@ omit [Fintype F] [DecidableEq F] in
 /-- A polynomial of degree at most `d` is determined at `0` by its values at `d + 1` nodes. -/
 theorem eval_zero_eq_sum_lagrangeWeight (ν : Fin (d + 1) ↪ F) {P : F[X]}
     (hP : P.natDegree ≤ d) : P.eval 0 = ∑ i, lagrangeWeight ν i * P.eval (ν i) :=
-  Lagrange.eval_eq_sum_eval_basis_mul_eval ν.injective.injOn
-    (by rw [card_univ, Fintype.card_fin]
-        exact degree_le_natDegree.trans_lt (by exact_mod_cast Nat.lt_succ_of_le hP)) 0
+  Lagrange.eval_eq_sum_eval_basis_mul_eval ν.injective.injOn (by nat_degree) 0
 
 /-- **Interpolation along a line**: the combination of the values of `w` at the points
 `x + ν i • v` with the Lagrange weights at `0`. -/
@@ -137,21 +137,15 @@ theorem card_lagrangeDecode_ne_le_of_forall_eq {V : Type*} [AddCommGroup V] [Mod
     #{v | lagrangeDecode ν w x v ≠ p x} ≤ (d + 1) * #{y | w y ≠ p y} := by
   classical
   set E : Finset V := {y | w y ≠ p y}
-  have hsub : ({v | lagrangeDecode ν w x v ≠ p x} : Finset V) ⊆
-      univ.biUnion fun i => univ.filter fun v => x + ν i • v ∈ E := by
-    intro v hv
-    rw [mem_filter] at hv
-    by_contra hnot
-    simp only [mem_biUnion, mem_univ, true_and, mem_filter, not_exists, E, ne_eq,
-      not_not] at hnot
-    refine hv.2 ((sum_congr rfl fun i _ => ?_).trans (hp v))
-    rw [hnot i]
-  refine (card_le_card hsub).trans ((card_biUnion_le).trans ?_)
-  calc ∑ i, #(univ.filter fun v => x + ν i • v ∈ E) ≤ ∑ _i : Fin (d + 1), #E :=
-        sum_le_sum fun i _ => card_le_card_of_injOn (affineLineEquiv x (hν i))
-          (fun v hv => by simpa using hv)
-          (affineLineEquiv x (hν i)).injective.injOn
-    _ = (d + 1) * #E := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+  refine (card_le_card_mul_of_forall_exists (t := (univ : Finset (Fin (d + 1))))
+    (fun i => univ.filter fun v => x + ν i • v ∈ E)
+    (fun v hv => by
+      by_contra hnot
+      simp only [mem_univ, true_and, mem_filter, not_exists, E, ne_eq, not_not] at hnot
+      refine (mem_filter.mp hv).2 ((sum_congr rfl fun i _ => ?_).trans (hp v))
+      rw [hnot i])
+    fun i _ => card_le_card_of_injOn (affineLineEquiv x (hν i)) (fun v hv => by simpa using hv)
+      (affineLineEquiv x (hν i)).injective.injOn).trans_eq (by rw [card_univ, Fintype.card_fin])
 
 omit [Fintype F] [DecidableEq F] in
 /-- **Interpolation is exact on codewords** of the Reed–Muller code of degree `d`, for every

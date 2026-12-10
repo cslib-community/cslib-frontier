@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.PPoly
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Merlin–Arthur verifiers have small tests
@@ -61,9 +62,7 @@ theorem exists_complexity_test_le {q p : Polynomial ℕ} {V : List Bool × List 
         (single (L.slice ((delimit z ++ List.ofFn y).length + p.eval z.length))) ≤
         c * ((delimit z ++ List.ofFn y).length + p.eval z.length + 1) ^ c := hc _
     have e : (delimit z ++ List.ofFn y).length + p.eval z.length + 1 =
-        2 * z.length + 2 + q.eval z.length + p.eval z.length := by
-      simp only [List.length_append, length_delimit, List.length_ofFn]
-      omega
+        2 * z.length + 2 + q.eval z.length + p.eval z.length := by enc_len [List.length_ofFn]
     rw [e] at h
     simpa only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
       Polynomial.eval_X, Polynomial.eval_ofNat] using Nat.add_le_add_right h 2

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.LocallyDecodable.Basic
 import CslibFrontier.Languages.Probabilistic.SampleEach
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -501,8 +501,7 @@ private theorem toReal_eval_attenuate [Fintype Γ] [Nonempty Γ] [DecidableEq Γ
         (PMF.uniformOfFintype Bool).map fun u => if ∀ t, gs t = γ₀ then b else u := by
     simp only [attenuate, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
     rfl
-  rw [heval, Probability.PMF.toReal_uniformOfFintype_bind_apply, Finset.expect_eq_sum_div_card,
-    Finset.card_univ, hcard]
+  rw [heval, Probability.PMF.uniformOfFintype_bind_apply_toReal, hcard]
   have hterm (gs : Fin k → Γ) :
       (((PMF.uniformOfFintype Bool).map fun u => if ∀ t, gs t = γ₀ then b else u) b').toReal =
         if gs = g₀ then (if b = b' then (1 : ℝ) else 0) else 1 / 2 := by
@@ -657,12 +656,11 @@ theorem toReal_decodeLaw_nonadaptivize [Fintype Γ] [Nonempty Γ] [DecidableEq �
             · simp [hgy, NonadaptivePlan.eval, Ne.symm hgy]
           simp_rw [hstep]
           by_cases hgy : guess = y j <;> simp [hgy]
-        rw [hlaw, hinr_prog, Probability.PMF.toReal_uniformOfFintype_bind_apply,
-          Finset.expect_eq_sum_div_card, Finset.card_univ,
+        rw [hlaw, hinr_prog, Probability.PMF.uniformOfFintype_bind_apply_toReal,
           ← Finset.add_sum_erase _ _ (Finset.mem_univ (y j)), ite_eq_left rfl,
           ih (y j) (q := q + 1) hcont_yj,
-          Finset.sum_congr rfl (g := fun _ => (1 / 2 : ℝ)) fun guess hguess => by
-            rw [ite_eq_right (Finset.ne_of_mem_erase hguess), PMF.uniformOfFintype_apply]; norm_num,
+          Finset.sum_congr rfl (g := fun _ => (1 / 2 : ℝ)) fun g hg => by
+            rw [ite_eq_right (Finset.ne_of_mem_erase hg), PMF.uniformOfFintype_bool_apply_toReal],
           Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ (y j)), Finset.card_univ,
           nsmul_eq_mul, Nat.cast_sub Fintype.card_pos, Nat.cast_one]
         have hΓ : (0 : ℝ) < Fintype.card Γ := mod_cast Fintype.card_pos

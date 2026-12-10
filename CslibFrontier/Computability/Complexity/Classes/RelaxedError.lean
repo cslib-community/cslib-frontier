@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Set.Finite.List
 
@@ -249,16 +250,12 @@ theorem BPPWithError_subset_BPP {ε : ℕ → ℝ} (q : Polynomial ℕ)
   have hlong (a : α) (hN' : N ≤ (enc a).length) (b : Bool) (hb : b = true ↔ a ∈ A) :
       BoundedErrorAt enc (2 * q ^ 2 * p) V' a b := by
     obtain ⟨hq₀, hε⟩ := hN _ hN'
-    have hsum : (acceptCount V a (p.eval (enc a).length) : ℝ) +
-        (univ.filter fun r : Fin (p.eval (enc a).length) → Bool =>
-          V (a, List.ofFn r) = false).card = 2 ^ p.eval (enc a).length := by
-      exact_mod_cast acceptCount_add_card_filter_eq_false (V := V) (a := a)
-        (n := p.eval (enc a).length)
     have hp2 : (0 : ℝ) < 2 ^ p.eval (enc a).length := pow_pos two_pos _
     refine (boundedErrorAt_repeatMajority_sq (V := V) (two_mul_le_mul_sub_of_le hq₀ ?_)).congr
       fun r => by simp [V', hN']
     cases b
-    · nlinarith [(hA a).2 (by simpa using hb)]
+    · cast_nlinarith [(hA a).2 (by simpa using hb),
+        acceptCount_add_card_filter_eq_false (V := V) (a := a) (n := p.eval (enc a).length)]
     · change _ ≤ ((acceptCount V a _ : ℕ) : ℝ)
       nlinarith [(hA a).1 (by simpa using hb)]
   have hA' : {a | a ∈ A ∧ N ≤ (enc a).length} ∈ BPP enc :=
@@ -335,7 +332,7 @@ theorem setOf_exists_BPPWithError_rpow_subset_two_rpow {c : ℝ} (hc : 0 < c) (d
   rw [setOf_exists_BPPWithError_rpow_eq_BPP hc]
   exact BPP_subset_BPPWithError ((X + 1) ^ ⌈d⌉₊) fun n => by
     rw [eval_two_pow_X_add_one_pow]
-    exact inv_two_pow_pow_ceil_le (by linarith [n.cast_nonneg (α := ℝ)]) d
+    exact inv_two_pow_pow_ceil_le (by cast_linarith) d
 
 /-! ### `RP` -/
 
@@ -366,8 +363,7 @@ theorem two_pow_le_two_mul_acceptCount_repeatAny {q p : Polynomial ℕ}
     exact_mod_cast h
   have hB := Cslib.one_sub_pow_mul_one_add_mul_le_one (by positivity : 0 ≤ x) hx₁ k
   have hFr : (F : ℝ) = 2 ^ m * (1 - x) := by
-    have : (c : ℝ) + F = 2 ^ m := by exact_mod_cast hone
-    rw [mul_sub, mul_one, mul_div_cancel₀ _ hpos.ne']; linarith
+    rw [mul_sub, mul_one, mul_div_cancel₀ _ hpos.ne']; cast_linarith
   have hpow : 2 * F ^ k ≤ 2 ^ (k * m) := by
     suffices (2 : ℝ) * (F : ℝ) ^ k ≤ (2 : ℝ) ^ (k * m) by exact_mod_cast this
     rw [hFr, mul_pow, ← pow_mul, mul_comm m]
@@ -421,11 +417,11 @@ theorem RPWithSuccess_succ_rpow_subset_one_sub_two_rpow (c d : ℝ) :
       RPWithSuccess enc (fun n => 1 - (2 : ℝ) ^ (-((n : ℝ) + 1) ^ d)) :=
   (RPWithSuccess_subset_RP ((X + 1) ^ ⌈c⌉₊) fun n => ⟨by simp, by
     rw [cast_eval_X_add_one_pow, ← inv_eq_one_div]
-    exact inv_pow_ceil_le_rpow_neg (by linarith [n.cast_nonneg (α := ℝ)]) c⟩).trans
+    exact inv_pow_ceil_le_rpow_neg (by cast_linarith) c⟩).trans
   (RP_subset_RPWithSuccess ((X + 1) ^ ⌈d⌉₊) fun n => by
     rw [eval_two_pow_X_add_one_pow]
     exact sub_le_sub_left
-      (inv_two_pow_pow_ceil_le (by linarith [n.cast_nonneg (α := ℝ)] : (1 : ℝ) ≤ n + 1) d) 1)
+      (inv_two_pow_pow_ceil_le (by cast_linarith : (1 : ℝ) ≤ n + 1) d) 1)
 
 /-! ### `ZPP` -/
 

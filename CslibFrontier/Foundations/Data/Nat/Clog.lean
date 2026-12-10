@@ -20,6 +20,7 @@ is at most `m · ⌈log_b n⌉` (`Nat.clog_pow_le_mul`), the cost of encoding ea
 
 * `Nat.clog_pow_le_mul`: `⌈log_b (n ^ m)⌉ ≤ m · ⌈log_b n⌉`.
 * `Nat.clog_le_self`: `⌈log_b n⌉ ≤ n`.
+* `Nat.clog_add_one_le_of_le_div`: `⌈log_b t⌉ + 1 ≤ ⌈log_b n⌉` when `t ≤ (n + b - 1) / b`.
 -/
 
 public section
@@ -41,5 +42,12 @@ theorem clog_le_self (b n : ℕ) : clog b n ≤ n := by
     exact Nat.zero_le n
   · refine (clog_le_iff_le_pow hb).mpr ?_
     exact n.lt_two_pow_self.le.trans (Nat.pow_le_pow_left hb n)
+
+/-- One-step ceiling-logarithm division bound: for `1 < b` and `1 < n`, if
+`t ≤ (n + b - 1) / b`, then `⌈log_b t⌉ + 1 ≤ ⌈log_b n⌉`. -/
+theorem clog_add_one_le_of_le_div {b n t : ℕ} (hb : 1 < b) (hn : 1 < n)
+    (ht : t ≤ (n + b - 1) / b) : clog b t + 1 ≤ clog b n := by
+  rw [clog_of_one_lt hb hn]
+  exact Nat.add_le_add_right (clog_mono_right b ht) 1
 
 end Nat

@@ -13,6 +13,8 @@ public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Order.Group.Abs
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Field.Rat
@@ -20,8 +22,6 @@ import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Rat.Cast.Order
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -129,11 +129,9 @@ private theorem exists_kernel_step {ι κ 𝕜 : Type*} [Fintype ι] [DecidableE
         simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
         refine Finset.sum_congr rfl fun v _ => ?_
         split_ifs <;> ring }
-  have hlt : Module.finrank 𝕜 (S → 𝕜) < Module.finrank 𝕜 (F → 𝕜) := by
-    rw [Module.finrank_pi, Module.finrank_pi, Fintype.card_coe, Fintype.card_coe]
-    exact card_activeSets_lt A hdeg hF
-  obtain ⟨y, hy_ker, hy_ne⟩ :=
-    (Submodule.ne_bot_iff _).1 (LinearMap.ker_ne_bot_of_finrank_lt (f := L) hlt)
+  obtain ⟨y, hy_ne, hy_ker⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt L (by
+    rw [Fintype.card_coe, Fintype.card_coe]
+    exact card_activeSets_lt A hdeg hF)
   let d : κ → 𝕜 := fun v => if hv : v ∈ F then y ⟨v, hv⟩ else 0
   refine ⟨d, ?_, ?_, ?_⟩
   · intro hd
@@ -144,7 +142,7 @@ private theorem exists_kernel_step {ι κ 𝕜 : Type*} [Fintype ι] [DecidableE
   · intro v hv
     simp [d, hv]
   · intro i hi
-    have hyi : L y ⟨i, hi⟩ = 0 := congrFun (LinearMap.mem_ker.1 hy_ker) ⟨i, hi⟩
+    have hyi : L y ⟨i, hi⟩ = 0 := congrFun hy_ker ⟨i, hi⟩
     have hsum1 : ∑ v ∈ A i, d v = ∑ v ∈ F, if v ∈ A i then d v else 0 := by
       have hsub : ∑ v ∈ A i, d v = ∑ v ∈ A i ∩ F, d v :=
         (sum_subset inter_subset_left fun v _ hv => by
@@ -336,9 +334,7 @@ theorem beckFiala {ι κ : Type*} [Fintype ι] [DecidableEq κ]
     · have hsum_q :
           ((∑ v ∈ A i, (2 * χ₀ v - 1) : ℤ) : ℚ) =
             2 * ∑ v ∈ A i, ((χ₀ v : ℚ) - 1 / 2) := by
-        push_cast
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun v _ => by ring
+        sum_ring [Int.cast_sum, Int.cast_sub, Int.cast_mul, Int.cast_ofNat, Int.cast_one]
       have habs_q : |((∑ v ∈ A i, (2 * χ₀ v - 1) : ℤ) : ℚ)| < (2 * t : ℚ) := by
         rw [hsum_q, abs_mul, abs_of_pos (by norm_num : (0 : ℚ) < 2)]
         have hi := hbound i

@@ -43,7 +43,7 @@ theorem runFrom_eq (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : List Bool)
 theorem halted_runFrom_load (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : List Bool)
     (N b positive negative : ℕ) (expected : Option (Fin k) → SignType) (raw : RawResult k Q) :
     (machine M e).halted ((machine M e).runFrom w
-      ((positive, negative, expected), Load.load (N, b, (positive, negative), raw)) b) = true := by
+      (⟨positive, negative, expected⟩, Load.load (N, b, (positive, negative), raw)) b) = true := by
   rw [runFrom_eq]
   change decide (((QueryReplay.machine M).runFrom w
     (Load.load (N, b, (positive, negative), raw)) b).remaining = 0) = true
@@ -56,7 +56,7 @@ theorem live_runFrom_load (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : List
     (N b positive negative : ℕ) (expected : Option (Fin k) → SignType) (raw : RawResult k Q)
     {t : ℕ} (ht : t < b) :
     (machine M e).halted ((machine M e).runFrom w
-      ((positive, negative, expected), Load.load (N, b, (positive, negative), raw)) t) = false := by
+      (⟨positive, negative, expected⟩, Load.load (N, b, (positive, negative), raw)) t) = false := by
   rw [runFrom_eq]
   change decide (((QueryReplay.machine M).runFrom w
     (Load.load (N, b, (positive, negative), raw)) t).remaining = 0) = false
@@ -73,7 +73,7 @@ theorem finish_runFrom_load (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : Li
     let view := raw.toView b
     let c := M.runFrom (embedCfg (input := w) b J view.1 view.2) b
     (machine M e).finish ((machine M e).runFrom w
-      ((positive, negative, expected), Load.load (w.length, b, (positive, negative), raw)) b) =
+      (⟨positive, negative, expected⟩, Load.load (w.length, b, (positive, negative), raw)) b) =
       List.ofFn (Encoding.encode e
         (if ∀ head, c.blockIndex b head = J head + (expected head : ℤ)
         then some (c.blockControl b, c.windowContents b J) else none)) := by
@@ -94,16 +94,16 @@ theorem finish_runFrom_load (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : Li
       rw [length_cells_runFrom]
       simp [loadView]
   change Encoding.NativeEncode.serialize e
-    (q.width, Motion.valid (positive, negative, expected, q), rawResult q) =
+    (q.width, Motion.valid ⟨positive, negative, expected, q⟩, rawResult q) =
       List.ofFn (Encoding.encode e (if ∀ head,
         c.blockIndex b head = J head + (expected head : ℤ)
         then some (c.blockControl b, c.windowContents b J) else none))
   rw [hwidth]
   by_cases hm : ∀ head, c.blockIndex b head = J head + (expected head : ℤ)
-  · have hc : Motion.valid (positive, negative, expected, q) = true := hmotion.mpr hm
+  · have hc : Motion.valid ⟨positive, negative, expected, q⟩ = true := hmotion.mpr hm
     rw [hc, Encoding.NativeEncode.serialize_some e (rawResult q) hvalid, hview]
     simp [hm]
-  · have hc : Motion.valid (positive, negative, expected, q) = false :=
+  · have hc : Motion.valid ⟨positive, negative, expected, q⟩ = false :=
       Bool.eq_false_iff.mpr (mt hmotion.mp hm)
     rw [hc, Encoding.NativeEncode.serialize_fail e (rawResult q) hvalid]
     simp [hm]
@@ -116,9 +116,9 @@ theorem length_runFrom_load_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w :
     (raw : RawResult k Q) (hcanonical : Load.CanonicalWindows b raw)
     (J : Option (Fin k) → ℤ) (hinput : J none = (positive : ℤ) - negative) (t : ℕ) :
     (encState ((machine M e).runFrom w
-      ((positive, negative, expected),
+      (⟨positive, negative, expected⟩,
         Load.load (w.length, b, (positive, negative), raw)) t)).length ≤
-      2 * (encContext (positive, negative, expected)).length + 1 +
+      2 * (encContext ⟨positive, negative, expected⟩).length + 1 +
         1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
           Nat.card OutputSummary + 1) := by
   have h := Load.length_runFrom_load_le M w b positive negative raw hcanonical J hinput t

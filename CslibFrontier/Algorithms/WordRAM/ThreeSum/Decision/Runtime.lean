@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Cost
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.ConvolutionSizes
 public import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingTime
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Uniform runtime transfer for the canonical ordinary 3SUM visitor
@@ -88,12 +89,10 @@ theorem packed_side_eventually_le_rpow (κ : ℕ) {ε : ℝ} (hε : 0 < ε) :
       (Nat.mul_le_mul_left (4 * (3 * A + 1) ^ 2) hns)
     change t ^ 2 ≤ 4 * (3 * A + 1) ^ 2 * (n + 2) * _ at hs
     exact hs.trans (hm.trans_eq (by ring))
-  have hsR := (Nat.cast_le (α := ℝ)).mpr hs'
   have hsq : (t : ℝ) ^ 2 ≤ ((n : ℝ) ^ (1 / 2 + ε : ℝ)) ^ 2 := by
     have hmul := mul_le_mul_of_nonneg_left hlog (Nat.cast_nonneg n)
-    push_cast at hsR hmul
     have hexp : (1 / 2 + ε) * (2 : ℕ) = 1 + 2 * ε := by push_cast; ring
-    have hpow : (t : ℝ) ^ 2 ≤ n * (n : ℝ) ^ (2 * ε) := by nlinarith only [hsR, hmul]
+    have hpow : (t : ℝ) ^ 2 ≤ n * (n : ℝ) ^ (2 * ε) := by cast_nlinarith only [hs', hmul]
     refine hpow.trans_eq (Eq.symm ?_)
     rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity), hexp,
       Real.rpow_add (by positivity), Real.rpow_one]
@@ -161,11 +160,9 @@ theorem preprocessing_eventually_le_rpow (κ : ℕ) {a : ℝ} (ha : 3 / 2 < a) :
       _ = (6 * ChanHe.Preprocessing.costCoefficient κ) * n * t *
           (Nat.log 2 (n + 2) + 1) ^ 13 := by ring
       _ ≤ K * n * t * (Nat.log 2 (n + 2) + 1) ^ 13 := by gcongr; exact Nat.le_succ _
-  have hpR := (Nat.cast_le (α := ℝ)).mpr hp'
   have hm := mul_le_mul_of_nonneg_left hlog (show (0 : ℝ) ≤ (n : ℝ) * t by positivity)
-  push_cast at hpR hm
   have hsmall : (ChanHe.Preprocessing.cost κ n : ℝ) ≤ (n : ℝ) * t * (n : ℝ) ^ ε := by
-    nlinarith only [hpR, hm]
+    cast_nlinarith only [hp', hm]
   calc
     _ ≤ (n : ℝ) * (n : ℝ) ^ (1 / 2 + ε : ℝ) * (n : ℝ) ^ ε := hsmall.trans (by gcongr)
     _ = (n : ℝ) ^ (1 + (1 / 2 + ε) + ε : ℝ) := by
@@ -213,11 +210,10 @@ theorem exists_cost_bound {r : ℕ} (c : Host.Callee r) {δ a : ℝ}
         _ = _ := by rw [hpow]; ring
     have hcube : (t : ℝ) ^ 3 ≤ (t : ℝ) ^ (4 - δ) :=
       Real.rpow_ofNat (t : ℝ) 3 ▸ Real.rpow_le_rpow_of_exponent_le ht1 (by linarith)
-    have hc : ((Host.callerTime (instanceLength κ n) T + 12 : ℕ) : ℝ) ≤
-        2 * (t : ℝ) * T + 355 * (t : ℝ) ^ 3 := mod_cast callerTime_add_twelve_le _ T
     have hcall : (Host.callerTime (instanceLength κ n) T + 12 : ℕ) ≤
         (2 * C + 355) * (t : ℝ) ^ (4 - δ) := by
-      nlinarith only [hc, hT, hcube]
+      dsimp only [t] at hT hcube ⊢
+      cast_nlinarith only [callerTime_add_twelve_le (instanceLength κ n) T, hT, hcube]
     have hscale : (n : ℝ) ^ ε * (t : ℝ) ^ (4 - δ) ≤ (n : ℝ) ^ a :=
       calc
         _ ≤ (n : ℝ) ^ ε * ((n : ℝ) ^ (1 / 2 + ε : ℝ)) ^ (4 - δ) := by gcongr
@@ -235,8 +231,7 @@ theorem exists_cost_bound {r : ℕ} (c : Host.Callee r) {δ a : ℝ}
     unfold cost
     change ((ChanHe.Preprocessing.cost κ n + 4 * E + 32 +
       instanceBound κ n * (Host.callerTime (instanceLength κ n) T + 12) : ℕ) : ℝ) ≤ _
-    push_cast at hprod ⊢
-    nlinarith only [hpp, hprod, hconst]
+    cast_nlinarith only [hpp, hprod, hconst]
   obtain ⟨M, hM⟩ := eventually_atTop.mp hevent
   exact ⟨2 * C + 4 * E + 388, by positivity, M, hM⟩
 

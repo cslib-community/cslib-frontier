@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.PushRelabel
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Foundations.Data.List.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
@@ -134,11 +135,8 @@ theorem nodup_exactAdj {n : ℕ} (N : Network (Fin n)) (u : Fin n) : (exactAdj N
 theorem adjSteps_exactAdj_eq {n : ℕ} (N : Network (Fin n)) :
     adjSteps (exactAdj N) = N.symArcs.card := by
   have hsub (u : Fin n) :
-      (exactAdj N u).length = (Finset.univ.filter fun v => (u, v) ∈ N.symArcs).card := by
-    rw [← List.toFinset_card_of_nodup (nodup_exactAdj N u)]
-    congr 1
-    ext v
-    simp [exactAdj, Network.symArcs]
+      (exactAdj N u).length = (Finset.univ.filter fun v => (u, v) ∈ N.symArcs).card :=
+    (nodup_exactAdj N u).length_eq_card_of_mem_iff fun v => by simp [exactAdj, Network.symArcs]
   simp only [adjSteps, hsub]
   have hpart :
       N.symArcs = Finset.univ.biUnion fun u : Fin n =>
@@ -349,16 +347,10 @@ theorem curPotential_advance_step (adj : V → List V) {s : CAState N} {u v : V}
   have huS : u ∈ S := Finset.mem_erase.mpr ⟨hut, Finset.mem_erase.mpr ⟨hus, Finset.mem_univ u⟩⟩
   unfold curPotential
   dsimp only
-  rw [← Finset.add_sum_erase _ _ huS, ← Finset.add_sum_erase _ _ huS]
-  have hrest :
-      ∑ x ∈ S.erase u,
-        ((2 * Fintype.card V - 1 - s.pr.height x) * (adj x).length +
-          (Function.update s.cur u vs x).length) =
-      ∑ x ∈ S.erase u,
-        ((2 * Fintype.card V - 1 - s.pr.height x) * (adj x).length + (s.cur x).length) :=
-    Finset.sum_congr rfl fun x hx => by
-      rw [Function.update_of_ne (Finset.ne_of_mem_erase hx)]
-  rw [hrest, Function.update_self, hcu, List.length_cons]
+  have h := Finset.sum_apply_update_add_of_mem huS
+    (fun x l => (2 * Fintype.card V - 1 - s.pr.height x) * (adj x).length + l.length) s.cur vs
+  dsimp only [S] at h
+  rw [hcu, List.length_cons] at h
   omega
 
 /-- Pushing flow preserves heights and current-arc suffixes, leaving `curPotential` unchanged. -/
@@ -982,10 +974,8 @@ private theorem list_nodup_length_eq_card_sub_two {ls : List V} (hnodup : ls.Nod
     (hmem : ∀ v, v ∈ ls ↔ v ≠ N.s ∧ v ≠ N.t) (hst : N.s ≠ N.t) :
     ls.length = Fintype.card V - 2 := by
   classical
-  have hfs : ls.toFinset = (Finset.univ.erase N.s).erase N.t := by
-    ext v
-    simp [hmem v, and_comm]
-  rw [← List.toFinset_card_of_nodup hnodup, hfs,
+  rw [hnodup.length_eq_card_of_mem_iff (s := (Finset.univ.erase N.s).erase N.t)
+      fun v => by simp [hmem v, and_comm],
     Finset.card_erase_of_mem (Finset.mem_erase.mpr ⟨hst.symm, Finset.mem_univ _⟩),
     Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
   omega

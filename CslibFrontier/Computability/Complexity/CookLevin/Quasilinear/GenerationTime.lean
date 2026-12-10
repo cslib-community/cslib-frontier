@@ -15,12 +15,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Writing the quasi-linear Cook–Levin formula in quasi-linear time
@@ -138,27 +140,51 @@ private theorem formula_eq_stretch (Λ : Layout) (D : MachineData) {x : List Boo
 
 /-! ### The time of a pass -/
 
+/-- Pass state `(kappa, clauseIdx)` tracking bit width `κ` and current clause number `i`. -/
+private structure PassState where
+  /-- Unary time-index bit width `κ`. -/
+  kappa : ℕ
+  /-- Binary current clause index `i`. -/
+  clauseIdx : ℕ
+
+private enc_structure encPassState : PassState where
+  kappa : encUnary,
+  clauseIdx : encNat
+
+/-- Input `(state, word)` for writing a stretch of clauses in a single pass. -/
+private structure StretchInput where
+  /-- Initial bit width and clause index. -/
+  state : PassState
+  /-- Bit word iterated over during the pass. -/
+  word : List Bool
+
+private enc_structure encStretchInput : StretchInput where
+  state : encPassState,
+  word : (encList encBool)
+
 /-- The state after a bit of the word: the next block starts `w κ` clause numbers later. -/
-private def nextState (w : ℕ → ℕ) (q : (ℕ × ℕ) × Bool) : ℕ × ℕ := (q.1.1, q.1.2 + w q.1.1)
+private def nextState (w : ℕ → ℕ) (q : PassState × Bool) : PassState :=
+  ⟨q.1.kappa, q.1.clauseIdx + w q.1.kappa⟩
 
 /-- The block of clauses written for a bit `b`: the `w κ` clauses from number `i`, in the layout
 with `κ`. -/
 private def block (F : (ℕ × ℕ) × Option Bool → Clause ℕ) (w : ℕ → ℕ) (sym : Bool → Option Bool)
-    (q : (ℕ × ℕ) × Bool) : CNF ℕ :=
-  (List.range (w q.1.1)).map fun j => F ((q.1.1, q.1.2 + j), sym q.2)
+    (q : PassState × Bool) : CNF ℕ :=
+  (List.range (w q.1.kappa)).map fun j => F ((q.1.kappa, q.1.clauseIdx + j), sym q.2)
 
-private theorem foldl_nextState (w : ℕ → ℕ) (s : ℕ × ℕ) (y : List Bool) :
-    y.foldl (fun s b => nextState w (s, b)) s = (s.1, s.2 + w s.1 * y.length) := by
+private theorem foldl_nextState (w : ℕ → ℕ) (s : PassState) (y : List Bool) :
+    y.foldl (fun s b => nextState w (s, b)) s = ⟨s.kappa, s.clauseIdx + w s.kappa * y.length⟩ := by
   induction y generalizing s with
   | nil => simp
   | cons b y ih =>
     rw [List.foldl_cons, ih, List.length_cons, Nat.mul_add_one]
-    exact congrArg (Prod.mk _) (by dsimp only [nextState]; omega)
+    exact congrArg (PassState.mk _) (by dsimp only [nextState]; omega)
 
 /-- A stretch of clauses is the stream of the blocks of the bits of the word. -/
 private theorem encList_stretch (F : (ℕ × ℕ) × Option Bool → Clause ℕ) (w : ℕ → ℕ)
-    (sym : Bool → Option Bool) (s : ℕ × ℕ) (y : List Bool) :
-    encList (encClause encNat) (stretch (fun i o => F ((s.1, i), o)) (w s.1) sym s.2 y) =
+    (sym : Bool → Option Bool) (s : PassState) (y : List Bool) :
+    encList (encClause encNat)
+        (stretch (fun i o => F ((s.kappa, i), o)) (w s.kappa) sym s.clauseIdx y) =
       streamEmit (nextState w) (fun q => encList (encClause encNat) (block F w sym q)) s y := by
   induction y generalizing s with
   | nil => rfl
@@ -167,36 +193,17 @@ private theorem encList_stretch (F : (ℕ × ℕ) × Option Bool → Clause ℕ)
     exact congrArg _ (ih (nextState w (s, b)))
 
 private theorem polyTime_nextState {w : ℕ → ℕ} (hw : ComputableInPolyTime w encUnary encUnary) :
-    ComputableInPolyTime (nextState w) (encProd (encProd encUnary encNat) encBool)
-      (encProd encUnary encNat) := by
-  have hκ : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool => q.1.1)
-      (encProd (encProd encUnary encNat) encBool) encUnary := (fst _ _).comp (fst _ _)
-  have hi : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool => q.1.2)
-      (encProd (encProd encUnary encNat) encBool) encNat := (snd _ _).comp (fst _ _)
-  exact hκ.prod (binary_add' hi (unary_to_binary.comp (hw.comp hκ)))
+    ComputableInPolyTime (nextState w) (encProd encPassState encBool) encPassState := by
+  polytime [nextState]
 
 private theorem polyTime_block {F : (ℕ × ℕ) × Option Bool → Clause ℕ}
     (hF : ComputableInPolyTime F (encProd (encProd encUnary encNat) (encSilentOption encBool))
       (encClause encNat))
     {w : ℕ → ℕ} (hw : ComputableInPolyTime w encUnary encUnary)
     {sym : Bool → Option Bool} (hsym : ComputableInPolyTime sym encBool (encSilentOption encBool)) :
-    ComputableInPolyTime (block F w sym) (encProd (encProd encUnary encNat) encBool)
+    ComputableInPolyTime (block F w sym) (encProd encPassState encBool)
       (encList (encClause encNat)) := by
-  have hκ : ComputableInPolyTime (fun r : ((ℕ × ℕ) × Bool) × ℕ => r.1.1.1)
-      (encProd (encProd (encProd encUnary encNat) encBool) encUnary) encUnary :=
-    (fst _ _).comp ((fst _ _).comp (fst _ _))
-  have hi : ComputableInPolyTime (fun r : ((ℕ × ℕ) × Bool) × ℕ => r.1.1.2 + r.2)
-      (encProd (encProd (encProd encUnary encNat) encBool) encUnary) encNat :=
-    binary_add' ((snd _ _).comp ((fst _ _).comp (fst _ _))) (unary_to_binary.comp (snd _ _))
-  have hb : ComputableInPolyTime (fun r : ((ℕ × ℕ) × Bool) × ℕ => sym r.1.2)
-      (encProd (encProd (encProd encUnary encNat) encBool) encUnary) (encSilentOption encBool) :=
-    hsym.comp ((snd _ _).comp (fst _ _))
-  have hone : ComputableInPolyTime
-      (fun r : ((ℕ × ℕ) × Bool) × ℕ => F ((r.1.1.1, r.1.1.2 + r.2), sym r.1.2))
-      (encProd (encProd (encProd encUnary encNat) encBool) encUnary) (encClause encNat) :=
-    hF.comp ((hκ.prod hi).prod hb)
-  exact (mapWithInput (range.comp (hw.comp ((fst _ _).comp (fst _ _)))) hone).of_enc_eq
-    fun _ => rfl
+  polytime [block]
 
 /-- The time of a pass over `y` bits with states of length at most `s ≤ 3 M`, from an input of
 length at most `4 M + 3 y`, is linear in `y` times a power of `M`. -/
@@ -230,40 +237,45 @@ private theorem exists_computableInTimeAndSpace_stretch
     {w : ℕ → ℕ} (hw : ComputableInPolyTime w encUnary encUnary)
     {sym : Bool → Option Bool} (hsym : ComputableInPolyTime sym encBool (encSilentOption encBool)) :
     ∃ c d, ComputableInTimeAndSpace
-      (fun p : (ℕ × ℕ) × List Bool =>
-        stretch (fun i o => F ((p.1.1, i), o)) (w p.1.1) sym p.1.2 p.2)
-      (encProd (encProd encUnary encNat) (encList encBool)) encCNF
-      (fun p => c * ((p.2.length + 1) * (p.1.1 + (p.1.2 + w p.1.1 * p.2.length).size + 1) ^ d))
-      fun p => c * ((p.2.length + 1) * (p.1.1 + (p.1.2 + w p.1.1 * p.2.length).size + 1) ^ d) := by
-  let I : (ℕ × ℕ) × List Bool → ℕ := fun p => p.1.2 + w p.1.1 * p.2.length
-  have hsize (p : (ℕ × ℕ) × List Bool) {i : ℕ} (hi : i ≤ I p) :
-      (encProd encUnary encNat (p.1.1, i)).length ≤ 2 * p.1.1 + 1 + (I p).size := by
-    rw [length_encProd]
+      (fun p : StretchInput =>
+        stretch (fun i o => F ((p.state.kappa, i), o)) (w p.state.kappa) sym p.state.clauseIdx
+          p.word)
+      encStretchInput encCNF
+      (fun p => c * ((p.word.length + 1) *
+        (p.state.kappa + (p.state.clauseIdx + w p.state.kappa * p.word.length).size + 1) ^ d))
+      fun p => c * ((p.word.length + 1) *
+        (p.state.kappa + (p.state.clauseIdx + w p.state.kappa * p.word.length).size + 1) ^ d) := by
+  let I : StretchInput → ℕ := fun p => p.state.clauseIdx + w p.state.kappa * p.word.length
+  have hsize (p : StretchInput) {i : ℕ} (hi : i ≤ I p) :
+      (encPassState ⟨p.state.kappa, i⟩).length ≤ 2 * p.state.kappa + 1 + (I p).size := by
+    rw [encPassState_apply, encPassStateFields, length_encProd]
     simp only [encUnary_apply, List.length_replicate, encNat_apply, Nat.size_eq_bits_len]
     exact Nat.add_le_add_left (Nat.size_le_size hi) _
   obtain ⟨c, d, h⟩ := ComputableInTimeAndSpace.streamFold_pair_list
-    (encA := encBool) (encS := encProd encUnary encNat) (encB := encClause encNat)
-    (encIn := encProd (encProd encUnary encNat) (encList encBool))
-    (g := fun p : (ℕ × ℕ) × List Bool =>
-      stretch (fun i o => F ((p.1.1, i), o)) (w p.1.1) sym p.1.2 p.2)
-    Prod.fst Prod.snd (fun _ => rfl) (polyTime_nextState hw) (polyTime_block hF hw hsym)
-    (fun p => encList_stretch F w sym p.1 p.2)
-    (lMax := fun p => 2 * p.1.1 + 1 + (I p).size + 1)
+    (encA := encBool) (encS := encPassState) (encB := encClause encNat)
+    (encIn := encStretchInput)
+    (g := fun p : StretchInput =>
+      stretch (fun i o => F ((p.state.kappa, i), o)) (w p.state.kappa) sym p.state.clauseIdx p.word)
+    StretchInput.state StretchInput.word (fun _ => rfl) (polyTime_nextState hw)
+    (polyTime_block hF hw hsym)
+    (fun p => encList_stretch F w sym p.state p.word)
+    (lMax := fun p => 2 * p.state.kappa + 1 + (I p).size + 1)
     (fun p j _ => by
-      change (encProd encUnary encNat
-        ((p.2.take j).foldl (fun s b => nextState w (s, b)) p.1)).length ≤ _
+      change (encPassState
+        ((p.word.take j).foldl (fun s b => nextState w (s, b)) p.state)).length ≤ _
       rw [foldl_nextState]
       refine (hsize p ?_).trans (Nat.le_succ _)
       exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (List.length_take_le' _ _)) _)
     (fun p j _ => by simp [encBool_apply])
-  have hcost (p : (ℕ × ℕ) × List Bool) :=
-    pass_time_le (M := p.1.1 + (I p).size + 1) (y := p.2.length) (d := d)
-      (l := (encProd (encProd encUnary encNat) (encList encBool) p).length)
-      (s := 2 * p.1.1 + 1 + (I p).size + 1 + 1) (Nat.succ_pos _)
+  have hcost (p : StretchInput) :=
+    pass_time_le (M := p.state.kappa + (I p).size + 1) (y := p.word.length) (d := d)
+      (l := (encStretchInput p).length)
+      (s := 2 * p.state.kappa + 1 + (I p).size + 1 + 1) (Nat.succ_pos _)
       (by
-        have h1 : (encProd encUnary encNat p.1).length ≤ 2 * p.1.1 + 1 + (I p).size :=
-          hsize p (Nat.le_add_right p.1.2 _)
-        rw [length_encProd, length_encList_encBool]
+        have h1 : (encPassState p.state).length ≤ 2 * p.state.kappa + 1 + (I p).size :=
+          hsize p (Nat.le_add_right p.state.clauseIdx _)
+        rw [encStretchInput_apply, encStretchInputFields, length_encProd, length_encList_encBool]
+        dsimp only
         omega)
       (by omega)
   refine ⟨c * (3 ^ d + 12), d + 1, h.mono (fun p => ?_) fun p => ?_⟩
@@ -384,7 +396,14 @@ private theorem Quasi.of_stretch (hT : ∀ a, 2 ≤ T a) {F : (ℕ × ℕ) × Op
     Quasi T (fun a => stretch (fun i o => F ((κ a, i), o)) (w (κ a)) sym (i a) (y a)) encIn
       encCNF := by
   obtain ⟨c, d, hs⟩ := exists_computableInTimeAndSpace_stretch hF hw hsym
-  refine h.comp hT (ComputableInO.of_bounds hs c (fun _ => Nat.mul_le_mul_left _ (Nat.le_succ _))
+  have hst : Quasi T (fun a => StretchInput.mk ⟨κ a, i a⟩ (y a)) encIn encStretchInput :=
+    h.comp_linear (ComputableInO.of_eq
+      (encIn := encProd (encProd encUnary encNat) (encList encBool))
+      (encMid := encStretchInput)
+      (f := fun ((κ, i), y) => StretchInput.mk ⟨κ, i⟩ y)
+      fun ((_, _), _) => rfl)
+  refine hst.comp hT (ComputableInO.of_bounds hs c
+    (fun _ => Nat.mul_le_mul_left _ (Nat.le_succ _))
     (fun _ => Nat.mul_le_mul_left _ (Nat.le_succ _))
     fun p => (hs.length_le p).trans (Nat.mul_le_mul_left _ (Nat.le_succ _)))
     (C * C' ^ d) (3 + d) fun a => ?_
@@ -397,13 +416,11 @@ private theorem Quasi.of_stretch (hT : ∀ a, 2 ≤ T a) {F : (ℕ × ℕ) × Op
 /-- The number of bits of a time, less one, for the numbers `v = (t n, n)`. -/
 private def timeBits (K : ℕ) (v : ℕ × ℕ) : ℕ := max v.1.size (v.2 + 2).size + K
 
+@[local fun_prop]
 private theorem polyTime_timeBits (K : ℕ) :
     ComputableInPolyTime (timeBits K) (encProd encNat encNat) encUnary := by
-  have h1 : ComputableInPolyTime (fun v : ℕ × ℕ => v.1.size) (encProd encNat encNat)
-      encUnary := binary_size.comp (fst _ _)
-  have h2 : ComputableInPolyTime (fun v : ℕ × ℕ => (v.2 + 2).size) (encProd encNat encNat)
-      encUnary := binary_size.comp (binary_add' (snd _ _) (const 2))
-  exact unary_add' (unary_max' h1 h2) (const K)
+  have := binary_size
+  polytime [timeBits]
 
 variable (enc : α ↪ List Bool) (t : ℕ → ℕ)
 
@@ -528,13 +545,13 @@ private theorem quasi_formula (k S : ℕ) (D : MachineData) (K c : ℕ)
   have hQL (a : α) : Q (numbers enc t a) ≤ L (numbers enc t a) :=
     (Nat.add_le_add_left (Nat.mul_le_mul_left _ (hMAXI a)) _).trans
       ((Layout.mk k S (timeBits K (numbers enc t a))).inSymStart_add_le D.pairs.length)
-  have hP : ComputableInPolyTime P (encProd encNat encNat) encNat :=
-    (Layout.computableInPolyTime_inSymStart k S D.pairs.length).comp (polyTime_timeBits K)
-  have hw : ComputableInPolyTime w encUnary encUnary :=
-    unary_mul' (const 4) (Layout.computableInPolyTime_G k S D.pairs.length)
-  have hQ : ComputableInPolyTime Q (encProd encNat encNat) encNat :=
-    binary_add' hP (binary_mul' (unary_to_binary.comp (hw.comp (polyTime_timeBits K)))
-      (snd _ _))
+  have := Layout.computableInPolyTime_inSymStart k S D.pairs.length
+  have := Layout.computableInPolyTime_G k S D.pairs.length
+  have hP : ComputableInPolyTime P (encProd encNat encNat) encNat := by polytime
+  have hw : ComputableInPolyTime w encUnary encUnary := by polytime
+  have hQ : ComputableInPolyTime Q (encProd encNat encNat) encNat := by
+    dsimp only [Q]
+    polytime
   have hL : ComputableInPolyTime L (encProd encNat encNat) encNat :=
     binary_two_pow.comp (Layout.computableInPolyTime_addressBits k S D.pairs.length
       (polyTime_timeBits K))
@@ -638,11 +655,7 @@ public theorem exists_cnf_quasilinear_of_mem_NTIME_id {α : Type} {enc : α ↪ 
   -- `log (2 n + 2) ≤ 2 log (n + 2)`
   have key (n e : ℕ) : (n + n + 2) * Nat.log 2 (n + n + 2) ^ e ≤
       2 ^ (e + 1) * ((n + 2) * Nat.log 2 (n + 2) ^ e) := by
-    have h1 : 1 ≤ Nat.log 2 (n + 2) := Nat.log_pos one_lt_two (by omega)
-    have h2 : Nat.log 2 (n + n + 2) ≤ 2 * Nat.log 2 (n + 2) := by
-      refine (Nat.log_mono_right (show n + n + 2 ≤ (n + 2) * 2 by omega)).trans ?_
-      rw [Nat.log_mul_base one_lt_two (by omega)]
-      omega
+    have h2 : Nat.log 2 (n + n + 2) ≤ 2 * Nat.log 2 (n + 2) := by nat_log
     calc (n + n + 2) * Nat.log 2 (n + n + 2) ^ e
         ≤ (2 * (n + 2)) * (2 * Nat.log 2 (n + 2)) ^ e :=
           Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left h2 e)

@@ -24,9 +24,9 @@ example : pascalTable 0 = [[1]] ∧
 
 -- 2. Boundary cases `n = 0` (`q = 0`, `q = 3`) and `q = 0` (`n = 4, q = 0`): `C_q = 1`.
 example : subsetPairCount 0 0 = 1 ∧ subsetPairCount 0 3 = 1 ∧ subsetPairCount 4 0 = 1 ∧
-    (List.range (subsetPairCount 0 3)).map (unrankSubsetPair 0 3) = [([], [], false)] ∧
+    (List.range (subsetPairCount 0 3)).map (unrankSubsetPair 0 3) = [⟨[], [], false⟩] ∧
     (List.range (subsetPairCount 4 0)).map (unrankSubsetPair 4 0) =
-      [([false, false, false, false], [false, false, false, false], false)] := by decide
+      [⟨[false, false, false, false], [false, false, false, false], false⟩] := by decide
 
 -- 3. `n = 3, q = 2`: `1 + 6 + 12 = 19` valid `(E, U)` pairs, duplicate-free and exhaustive.
 private def boolWords3 : List (List Bool) :=
@@ -36,7 +36,7 @@ private def boolWords3 : List (List Bool) :=
 private def expectedValid3_2 : List DecodedPair :=
   boolWords3.flatMap fun e => if e.count true ≤ 2 then
     (boolWords3.filter fun u => (List.range 3).all fun i => !u.getD i false || e.getD i false).map
-      fun u => (e, u, (e.count true - u.count true) % 2 == 1) else []
+      fun u => ⟨e, u, (e.count true - u.count true) % 2 == 1⟩ else []
 
 example : subsetPairCount 3 0 = 1 ∧ subsetPairCount 3 1 = 7 ∧ subsetPairCount 3 2 = 19 ∧
     expectedValid3_2.length = 19 ∧
@@ -49,8 +49,8 @@ example : subsetPairCount 3 0 = 1 ∧ subsetPairCount 3 1 = 7 ∧ subsetPairCoun
 example : subsetPairCount 3 5 = 27 ∧ Cslib.subsetPairCount 3 5 = 27 ∧
     subsetPairCount 3 2 = Cslib.subsetPairCount 3 2 ∧
     ((List.range (subsetPairCount 3 5)).map (unrankSubsetPair 3 5)).Nodup ∧
-    unrankSubsetPair 3 2 19 = ([false, false, false], [false, false, false], false) ∧
-    unrankSubsetPair 3 2 100 = ([false, false, false], [false, false, false], false) :=
+    unrankSubsetPair 3 2 19 = ⟨[false, false, false], [false, false, false], false⟩ ∧
+    unrankSubsetPair 3 2 100 = ⟨[false, false, false], [false, false, false], false⟩ :=
   ⟨by rw [subsetPairCount_eq]; decide, by decide, subsetPairCount_eq 3 2,
     by decide, by decide, by decide⟩
 
@@ -63,11 +63,12 @@ private def innerCubeCount (e : List Bool) : ℤ :=
   (boolWords3.filter fun x => (List.range 3).all fun i => !e.getD i false || x.getD i false).length
 
 private def mobiusStep3 (p : DecodedPair × ℤ) : ℤ :=
-  let t := innerCubeCount p.1.1 * testPoly3 p.1.2.1
-  if p.1.2.2 then p.2 - t else p.2 + t
+  let t := innerCubeCount p.1.indE * testPoly3 p.1.indU
+  if p.1.negSign then p.2 - t else p.2 + t
 
 example :
-    SubsetPairFold.run (fun p : DecodedPair × ℤ => if p.1.2.2 then p.2 - 1 else p.2 + 1) 3 2 0 = 1 ∧
+    SubsetPairFold.run (fun p : DecodedPair × ℤ => if p.1.negSign then p.2 - 1 else p.2 + 1)
+        3 2 0 = 1 ∧
     (boolWords3.map testPoly3).sum = 40 ∧
     SubsetPairFold.run mobiusStep3 3 2 0 = 40 ∧
     SubsetPairFold.run mobiusStep3 3 1 0 = 16 := by decide
@@ -78,23 +79,22 @@ example : ComputableInPolyTime
     encParams encNat := by unfold encParams; fun_prop
 
 example : ComputableInPolyTime
-    (fun p : (ℕ × ℕ) × ℕ => let d := unrankSubsetPair p.1.1 p.1.2 p.2; d.1.zipWith Bool.xor d.2.1)
+    (fun p : (ℕ × ℕ) × ℕ =>
+      let d := unrankSubsetPair p.1.1 p.1.2 p.2; d.indE.zipWith Bool.xor d.indU)
     (encProd encParams encNat) encBits := by
   have hunr : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => unrankSubsetPair p.1.1 p.1.2 p.2)
       (encProd encParams encNat) encDecodedPair := by fun_prop
   exact ComputableInPolyTime.bitsZipWithInput Bool.xor
-    ((ComputableInPolyTime.fst encBits (encProd encBits encBool)).comp hunr)
-    ((ComputableInPolyTime.fst encBits encBool).comp
-      ((ComputableInPolyTime.snd encBits (encProd encBits encBool)).comp hunr))
+    (encDecodedPair_indE_polyTime hunr) (encDecodedPair_indU_polyTime hunr)
 
 -- 7. Concrete `SubsetPairFold.computableInO` and polynomial live-workspace instantiation.
 private noncomputable def parityCallbackCert :
-    NativeCertificate (fun p : DecodedPair × Bool => Bool.xor p.1.2.2 p.2)
+    NativeCertificate (fun p : DecodedPair × Bool => Bool.xor p.1.negSign p.2)
       (encProd encDecodedPair encBool) encBool :=
-  NativeCertificate.ofPolyTime (by unfold encDecodedPair; fun_prop)
+  NativeCertificate.ofPolyTime (by fun_prop)
 
 example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
-      SubsetPairFold.run (fun x : DecodedPair × Bool => Bool.xor x.1.2.2 x.2) p.1 p.2 false)
+      SubsetPairFold.run (fun x : DecodedPair × Bool => Bool.xor x.1.negSign x.2) p.1 p.2 false)
       encParams encBool T S ∧ PolyBounded (fun p : ℕ × ℕ => (encParams p).length) S := by
   let cn := NativeCertificate.linear (ComputableInO.fst encUnary encUnary)
   let cq := NativeCertificate.linear (ComputableInO.snd encUnary encUnary)
@@ -105,8 +105,9 @@ example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
   have hlen_in : ∀ (p : ℕ × ℕ) (j : ℕ) (acc : Bool),
       (encProd encDecodedPair encBool (unrankSubsetPair p.1 p.2 j, acc)).length ≤ boundIn p := by
     intro p j acc
-    simp only [encDecodedPair, length_encProd, encBits_apply, length_fst_unrankSubsetPair,
-      length_snd_unrankSubsetPair, encBool_apply, List.length_singleton, boundIn]; omega
+    simp only [encDecodedPair_apply, encDecodedPairFields, length_encProd, encBits_apply,
+      length_fst_unrankSubsetPair, length_snd_unrankSubsetPair, encBool_apply,
+      List.length_singleton, boundIn]; omega
   refine ⟨_, _, SubsetPairFold.computableInO cn cq ci parityCallbackCert
     (fun p => ct * (boundIn p + 1) ^ dt) (fun p => cs * (boundIn p + 1) ^ ds) (fun _ => 1)
     (fun p j _ => (hct _).trans (Nat.mul_le_mul_left ct
@@ -123,3 +124,9 @@ example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
     (NativeCertificate.linear_isPolynomial _) (NativeCertificate.linear_isPolynomial _)
     (NativeCertificate.const_isPolynomial false) (.const 1)
     (NativeCertificate.polyBounded_pow_of_polyBounded hboundIn cs ds)
+
+/-- `encDecodedPair` produces the exact bit-string of the former tuple encoding
+`encProd encBits (encProd encBits encBool)`. -/
+example (d : DecodedPair) :
+    encDecodedPair d = encProd encBits (encProd encBits encBool) (d.indE, d.indU, d.negSign) :=
+  rfl

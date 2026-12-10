@@ -67,8 +67,9 @@ theorem swarRank_sorted_spec {fpBits capLanes cnt q keysWord : ℕ}
     r ≤ cnt ∧
       (∀ j < r, laneGet (fpBits + 2) keysWord j < q) ∧
       (∀ j, r ≤ j → j < cnt → q ≤ laneGet (fpBits + 2) keysWord j) := by
+  refine ⟨swarRank_le_cnt fpBits capLanes cnt q keysWord, ?_⟩
   rw [swarRank_eq_count_lt hcnt hcap hq hkw hlanes]
-  refine ⟨(card_filter_le _ _).trans_eq (card_range cnt), fun j hj => ?_, fun j hrj hjc => ?_⟩
+  refine ⟨fun j hj => ?_, fun j hrj hjc => ?_⟩
   · by_contra hnq
     refine hj.not_ge ((card_le_card fun k hk => ?_).trans_eq (card_range j))
     simp only [mem_filter, mem_range] at hk ⊢

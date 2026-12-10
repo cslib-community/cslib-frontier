@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Factoring.LinearRelation
 public import CslibFrontier.Crypto.Computational.Factoring.PollardRho
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Quantitative Weak-Modulus and Pollard-Rho Factoring Attacks
@@ -76,14 +78,6 @@ open scoped NNReal
 
 section PureAttackHelpers
 
-private theorem succProbability_bind_pure_ge_toOuterMeasure {α : Type}
-    (gen : PMF α) (P : α → Prop) [DecidablePred P] (S : Set α) (hS : ∀ x ∈ S, P x) :
-    (gen.toOuterMeasure S).toNNReal ≤
-      Game.succProbability (gen.bind fun x => PMF.pure (decide (P x))) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  rw [PMF.bind_pure_decide_apply_true]
-  exact gen.toOuterMeasure.mono hS
-
 /-- Any pure deterministic factoring solver `solver` whose outputs on `S` give valid nontrivial
 factorizations `(a, b)` of `N` succeeds in `modulusFactoringGame` with probability at least the
 `modGen n`-mass of `S`. -/
@@ -93,10 +87,10 @@ theorem succProbability_modulusFactoringGame_pure_ge_toOuterMeasure
       1 < (solver n N).1 ∧ 1 < (solver n N).2 ∧ (solver n N).1 * (solver n N).2 = N) :
     ((modGen n).toOuterMeasure S).toNNReal ≤
       Game.succProbability (modulusFactoringGame modGen (fun k N => pure (solver k N)) n) := by
-  simpa [modulusFactoringGame] using
-    succProbability_bind_pure_ge_toOuterMeasure (modGen n)
-      (fun N => 1 < (solver n N).1 ∧ 1 < (solver n N).2 ∧ (solver n N).1 * (solver n N).2 = N)
-      S hS
+  simp only [modulusFactoringGame, ProbComp.eval_pure, Bind.bind, PMF.pure_bind]
+  exact (ENNReal.toNNReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
+    ((modGen n).toOuterMeasure.mono fun N hN => decide_eq_true (hS N hN))).trans_eq
+    (Game.succProbability_map_eq_toOuterMeasure (modGen n) _).symm
 
 /-- If every `N ∈ (modGen n).support` is factored nontrivially by `solver n N`, then
 `fun k N => pure (solver k N)` wins `modulusFactoringGame modGen` at parameter `n` with exact
@@ -106,12 +100,10 @@ theorem succProbability_modulusFactoringGame_pure_eq_one
     (hS : ∀ N ∈ (modGen n).support,
       1 < (solver n N).1 ∧ 1 < (solver n N).2 ∧ (solver n N).1 * (solver n N).2 = N) :
     Game.succProbability (modulusFactoringGame modGen (fun k N => pure (solver k N)) n) = 1 := by
-  refine le_antisymm (Game.succProbability_le_one _) ?_
-  have hge := succProbability_modulusFactoringGame_pure_ge_toOuterMeasure
-    modGen solver n (modGen n).support hS
-  have hsupp : (modGen n).toOuterMeasure (modGen n).support = 1 :=
-    (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr le_rfl
-  simpa [hsupp] using hge
+  simp only [modulusFactoringGame, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.pure_bind]
+  exact Game.succProbability_bind_eq_of_support _ fun N hN =>
+    Game.succProbability_eq_one_iff.mpr (by simp [hS N hN])
 
 private theorem not_modulusFactoringHard_of_pure_ge {modGen : ℕ → PMF ℕ}
     (A : ℕ → ℕ → ProbComp (ℕ × ℕ))
@@ -154,19 +146,16 @@ theorem succProbability_sharedFactorModuliGame_gcd_ge_toOuterMeasure
     (hS : ∀ pair ∈ S, ShareNontrivialFactor pair) :
     ((pairGen n).toOuterMeasure S).toNNReal ≤
       Game.succProbability (sharedFactorModuliGame pairGen sharedFactorGcdAdversary n) := by
-  simpa [sharedFactorModuliGame, sharedFactorGcdAdversary] using
-    succProbability_bind_pure_ge_toOuterMeasure (pairGen n)
-      (fun pair => IsNontrivialFactor pair.1 (Nat.gcd pair.1 pair.2) ∧
-        IsNontrivialFactor pair.2 (Nat.gcd pair.1 pair.2))
-      S fun pair hpair => by
-        obtain ⟨p, q₁, q₂, hp, hq₁, hq₂, hcop, h1, h2⟩ := hS pair hpair
-        have hgcd : Nat.gcd pair.1 pair.2 = p := by
-          rw [h1, h2, Nat.gcd_mul_left, hcop.gcd_eq_one, mul_one]
-        have hdiv1 : IsNontrivialFactor pair.1 p :=
-          ⟨h1 ▸ dvd_mul_right p q₁, hp, h1 ▸ lt_mul_of_one_lt_right (by omega) hq₁⟩
-        have hdiv2 : IsNontrivialFactor pair.2 p :=
-          ⟨h2 ▸ dvd_mul_right p q₂, hp, h2 ▸ lt_mul_of_one_lt_right (by omega) hq₂⟩
-        exact hgcd ▸ ⟨hdiv1, hdiv2⟩
+  simp only [sharedFactorModuliGame, sharedFactorGcdAdversary, ProbComp.eval_pure,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
+  refine (ENNReal.toNNReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
+    ((pairGen n).toOuterMeasure.mono fun pair hpair => decide_eq_true ?_)).trans_eq
+    (Game.succProbability_map_eq_toOuterMeasure (pairGen n) _).symm
+  obtain ⟨p, q₁, q₂, hp, hq₁, hq₂, hcop, h1, h2⟩ := hS pair hpair
+  have hgcd : Nat.gcd pair.1 pair.2 = p := by
+    rw [h1, h2, Nat.gcd_mul_left, hcop.gcd_eq_one, mul_one]
+  exact hgcd ▸ ⟨⟨h1 ▸ dvd_mul_right p q₁, hp, h1 ▸ lt_mul_of_one_lt_right (by omega) hq₁⟩,
+    ⟨h2 ▸ dvd_mul_right p q₂, hp, h2 ▸ lt_mul_of_one_lt_right (by omega) hq₂⟩⟩
 
 /-- Structural known-companion shared-factor condition: `N` shares a nontrivial factor `p > 1` with
 companion modulus `M`, with nontrivial cofactor `q₁ > 1` coprime to `M`'s cofactor `q₂`. -/
@@ -186,15 +175,7 @@ theorem isPPTOn_knownCompanionGcdAdversary {M₀ : ℕ → ℕ}
     (hM : ComputableInPolyTime M₀ encUnary encNat) :
     IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       fun input => knownCompanionGcdAdversary M₀ input.1 input.2 := by
-  unfold knownCompanionGcdAdversary
-  have hgcd : ComputableInPolyTime (fun input : ℕ × ℕ => Nat.gcd input.2 (M₀ input.1))
-      (encProd encUnary encNat) encNat :=
-    ComputableInPolyTime.binary_gcd' (by fun_prop) (hM.comp (by fun_prop))
-  have hdiv : ComputableInPolyTime
-      (fun input : ℕ × ℕ => input.2 / Nat.gcd input.2 (M₀ input.1))
-      (encProd encUnary encNat) encNat :=
-    ComputableInPolyTime.binary_div' (by fun_prop) hgcd
-  exact (hgcd.prod hdiv).isPPTOn
+  realize_ppt [knownCompanionGcdAdversary]
 
 private theorem knownCompanionGcd_ok {N M : ℕ} (h : SharesFactorWith M N) :
     let d := Nat.gcd N M

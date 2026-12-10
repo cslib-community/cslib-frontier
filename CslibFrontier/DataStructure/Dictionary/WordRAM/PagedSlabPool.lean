@@ -12,6 +12,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -97,19 +98,10 @@ theorem classPages_zero (spp : ℕ) : classPages 0 spp = 0 := rfl
 
 private theorem div_pred_of_mod_eq_zero {cnt spp : ℕ} (hspp : 0 < spp) (h0 : cnt ≠ 0)
     (hm : cnt % spp = 0) : (cnt - 1) / spp = cnt / spp - 1 := by
-  have hq : cnt = spp * (cnt / spp) := by
-    have hmod := Nat.div_add_mod cnt spp
-    omega
-  have hpos : 0 < cnt / spp := by
-    rcases Nat.eq_zero_or_pos (cnt / spp) with hd | hd
-    · rw [hd, Nat.mul_zero] at hq
-      exact absurd hq h0
-    · exact hd
+  have hq : cnt = spp * (cnt / spp) := by stride_omega
+  have hle : spp ≤ cnt := Nat.le_of_dvd (Nat.pos_of_ne_zero h0) (Nat.dvd_of_mod_eq_zero hm)
   have hsub : cnt - 1 = spp * (cnt / spp - 1) + (spp - 1) := by
-    calc cnt - 1 = spp * (cnt / spp) - 1 := congrArg (· - 1) hq
-      _ = spp * (cnt / spp - 1 + 1) - 1 := by rw [Nat.sub_add_cancel hpos]
-      _ = spp * (cnt / spp - 1) + spp - 1 := by rw [Nat.mul_add, Nat.mul_one]
-      _ = spp * (cnt / spp - 1) + (spp - 1) := by omega
+    rw [Nat.mul_sub, Nat.mul_one, ← hq]; omega
   rw [hsub, Nat.mul_add_div hspp, Nat.div_eq_of_lt (Nat.sub_lt hspp Nat.one_pos), Nat.add_zero]
 
 theorem classPages_succ {cnt spp : ℕ} (hspp : 0 < spp) :
@@ -123,20 +115,11 @@ theorem classPages_succ {cnt spp : ℕ} (hspp : 0 < spp) :
     have hdiv_pred : (cnt - 1) / spp = if cnt % spp = 0 then cnt / spp - 1 else cnt / spp := by
       split_ifs with hm
       · exact div_pred_of_mod_eq_zero hspp h0 hm
-      · have hmod := Nat.div_add_mod cnt spp
-        have hm_pos : 0 < cnt % spp := Nat.pos_of_ne_zero hm
-        have hsub : cnt - 1 = spp * (cnt / spp) + (cnt % spp - 1) := by omega
-        rw [hsub, Nat.mul_add_div hspp,
-          Nat.div_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ 1) (Nat.mod_lt cnt hspp)),
-          Nat.add_zero]
+      · stride_omega
     rw [hdiv_pred]
     split_ifs with hm
-    · have hpos : 0 < cnt / spp := by
-        rcases Nat.eq_zero_or_pos (cnt / spp) with hd | hd
-        · have hdm := Nat.div_add_mod cnt spp
-          rw [hd, hm, Nat.mul_zero, Nat.zero_add] at hdm
-          exact absurd hdm.symm h0
-        · exact hd
+    · have hpos : 0 < cnt / spp :=
+        Nat.div_pos (Nat.le_of_dvd (Nat.pos_of_ne_zero h0) (Nat.dvd_of_mod_eq_zero hm)) hspp
       omega
     · rfl
 
@@ -1061,10 +1044,9 @@ private theorem slab_cell_indices {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
       k % spp * sc + j < c.maxPages * c.pageCells := by
   obtain ⟨hspp_pos, _, hmul_le⟩ := hgeom cl hcl
   have hj_sc : j < sc := hsc ▸ (hrep.2.2.2 cl hcl k hk).2.1 ▸ hj
-  have hsc_div : sc ≤ c.pageCells / spp :=
-    (Nat.le_div_iff_mul_le (hspp ▸ hspp_pos)).mpr (by
-      rw [hspp, hsc, Nat.mul_comm]
-      exact hmul_le)
+  have hsc_div : sc ≤ c.pageCells / spp := by
+    rw [hspp, hsc]
+    stride_omega
   obtain ⟨hp_lt, hcp_idx, hpg_lt⟩ := hrep.pg_lt hgeom hcl hk
   rw [← hspp] at hp_lt hcp_idx hpg_lt
   have har_idx : readPacked (c.base + c.clsPageOff) c.ptrBits c.w m
@@ -1139,8 +1121,7 @@ private theorem slab_owner_slot_ne {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
   obtain ⟨hcl_eq, hp_eq⟩ := hinj cl₁ hcl₁ cl₂ hcl₂ (k₁ / (g cl₁).1)
     (div_lt_classPages hspp₁ hk₁) (k₂ / (g cl₂).1) (div_lt_classPages hspp₂ hk₂) hq
   subst hcl_eq
-  have hk_eq : k₁ = k₂ := by
-    rw [← Nat.div_add_mod k₁ (g cl₁).1, ← Nat.div_add_mod k₂ (g cl₁).1, hp_eq, hm]
+  have hk_eq : k₁ = k₂ := by stride_omega
   rcases hne with h | h
   · exact h rfl
   · exact h hk_eq
@@ -1160,14 +1141,8 @@ private theorem slab_arena_slot_ne {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
   intro heq
   obtain ⟨hspp₁, _, hmul₁⟩ := hgeom cl₁ hcl₁
   obtain ⟨hspp₂, _, hmul₂⟩ := hgeom cl₂ hcl₂
-  have hb₁ : k₁ % (g cl₁).1 * (g cl₁).2 + j₁ < c.pageCells := by
-    have := Nat.mul_le_mul_right (g cl₁).2 (Nat.mod_lt k₁ hspp₁)
-    rw [Nat.succ_eq_add_one, Nat.add_mul, Nat.one_mul] at this
-    omega
-  have hb₂ : k₂ % (g cl₂).1 * (g cl₂).2 + j₂ < c.pageCells := by
-    have := Nat.mul_le_mul_right (g cl₂).2 (Nat.mod_lt k₂ hspp₂)
-    rw [Nat.succ_eq_add_one, Nat.add_mul, Nat.one_mul] at this
-    omega
+  have hb₁ : k₁ % (g cl₁).1 * (g cl₁).2 + j₁ < c.pageCells := by stride_omega
+  have hb₂ : k₂ % (g cl₂).1 * (g cl₂).2 + j₂ < c.pageCells := by stride_omega
   rw [Nat.add_assoc _ (_ * _), Nat.add_assoc _ (_ * _)] at heq
   obtain ⟨hoff, hq⟩ := Nat.eq_of_add_mul_eq hb₁ hb₂
     ((Nat.add_comm _ _).trans (heq.trans (Nat.add_comm _ _)))
@@ -1176,8 +1151,7 @@ private theorem slab_arena_slot_ne {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
   subst hcl_eq
   obtain ⟨hj_eq, hm⟩ := Nat.eq_of_add_mul_eq hj₁ hj₂
     ((Nat.add_comm _ _).trans (hoff.trans (Nat.add_comm _ _)))
-  have hk_eq : k₁ = k₂ := by
-    rw [← Nat.div_add_mod k₁ (g cl₁).1, ← Nat.div_add_mod k₂ (g cl₁).1, hp_eq, hm]
+  have hk_eq : k₁ = k₂ := by stride_omega
   rcases hne with (h | h) | h
   · exact h rfl
   · exact h hk_eq
@@ -1382,12 +1356,8 @@ private theorem div_eq_classPages_of_mod_eq_zero {cnt spp : ℕ} (hspp : 0 < spp
   by_cases h0 : cnt = 0
   · subst h0
     simp [classPages]
-  · have hq := Nat.div_add_mod cnt spp
-    have hpos : 0 < cnt / spp := by
-      rcases Nat.eq_zero_or_pos (cnt / spp) with hd | hd
-      · rw [hd, hmod] at hq
-        omega
-      · exact hd
+  · have hpos : 0 < cnt / spp :=
+      Nat.div_pos (Nat.le_of_dvd (Nat.pos_of_ne_zero h0) (Nat.dvd_of_mod_eq_zero hmod)) hspp
     simp only [classPages, ite_eq_right h0, div_pred_of_mod_eq_zero hspp h0 hmod]
     omega
 
@@ -1397,13 +1367,8 @@ private theorem classPages_lt_of_mod_ne_zero {cnt spp : ℕ} (hspp : 0 < spp)
     intro h
     subst h
     exact hmod (Nat.zero_mod spp)
-  have hq := Nat.div_add_mod cnt spp
-  have hm_pos : 0 < cnt % spp := Nat.pos_of_ne_zero hmod
-  have hsub : cnt - 1 = spp * (cnt / spp) + (cnt % spp - 1) := by omega
   simp only [classPages, ite_eq_right h0]
-  rw [hsub, Nat.mul_add_div hspp,
-    Nat.div_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ 1) (Nat.mod_lt cnt hspp)), Nat.add_zero]
-  exact Nat.lt_succ_self _
+  stride_omega
 
 private theorem slab_alloc_activePages_eq {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
     {sl : ℕ → List SlabEntry} {m : ℕ → ℕ} {v₁ v₂ : SlabView} {cl spp pg : ℕ}
@@ -1615,12 +1580,10 @@ private theorem slab_alloc_getPage_fresh {w : ℕ} {c : SlabPoolConfig} {g : ℕ
   have hw_c : 0 < c.w := henv.w_eq ▸ henv.w_pos
   have hlt : #(activePages c g sl s.mem) < c.maxPages := by
     rwa [hrep.card_activePages_eq_totalPages]
-  dsimp only
-  change Memory.FramedTriple w s _ (5 + (4 + 0)) _ _
-  refine FramedTriple.call (framedTriple_poolPopProg (R := c.region) 0 1 2 (by decide) (by decide)
-    (by decide) henv.w_eq henv.w_pos henv.ptrBits_le henv.maxPages_lt hwf hall henv.disjoint
-    rfl rfl rfl hrep.1 hlt)
-    Set.Subset.rfl fun pg s₁ ⟨hpg_lt, hpg_act, hfr₁, hwf₁, hpool₁, hmem₁⟩ _ => ?_
+  obtain ⟨pg, s₁, -, -, hpop, -, hpg_lt, hpg_act, hfr₁, hwf₁, hpool₁, hmem₁⟩ :=
+    (framedTriple_poolPopProg (R := c.region) 0 1 2 (by decide) (by decide) (by decide)
+      henv.w_eq henv.w_pos henv.ptrBits_le henv.maxPages_lt hwf hall henv.disjoint
+      rfl rfl rfl hrep.1 hlt).exists_eq
   have hcongr : ∀ (s0 : SlabSlot), s0.reg ≠ 0 → s0.reg ≠ 1 → ∀ x < s0.len c,
       readPacked (c.base + s0.off c) (s0.bits c) c.w s₁.mem x =
       readPacked (c.base + s0.off c) (s0.bits c) c.w s.mem x := fun s0 h0 h1 _ hx =>
@@ -1635,10 +1598,9 @@ private theorem slab_alloc_getPage_fresh {w : ℕ} {c : SlabPoolConfig} {g : ℕ
   have hv₁ : SlabView.Matches c v₁ s₁.mem := SlabView.ofMem_matches c s₁.mem
   have hp_lt := div_lt_maxPages_of_total hcl hspp (hgeom cl hcl).1 hmod htp
   have hcp_idx : cl * c.maxPages + (sl cl).length / spp < c.numClasses * c.maxPages := by nlinarith
-  rw [ite_eq_left hpg_lt]
-  refine FramedTriple.call (framedTriple_slabWrite .clsPage henv hwf₁ hall₁ hv₁ hcp_idx
-    (hpg_lt.trans henv.maxPages_lt)) Set.Subset.rfl
-    fun _ s₂ ⟨hfr₂, hwf₂, hv₂⟩ _ => FramedTriple.pure ?_
+  obtain ⟨_, s₂, -, -, hwcp, -, hfr₂, hwf₂, hv₂⟩ := (framedTriple_slabWrite .clsPage henv hwf₁ hall₁
+    hv₁ hcp_idx (hpg_lt.trans henv.maxPages_lt)).exists_eq
+  framed_triple [hpg_lt]
   have hcp₂ : ∀ i < c.numClasses * c.maxPages, (SlabView.ofMem c s₂.mem).cp i =
       Function.update v₁.cp (cl * c.maxPages + (sl cl).length / spp) pg i :=
     fun i hi => hv₂.2.2.2.2.1 i hi
@@ -1960,13 +1922,8 @@ private theorem slabPoolRep_alloc_view {c : SlabPoolConfig} {g : ℕ → ℕ × 
 
 private theorem slab_cnt_lt_of_div {cnt spp maxP maxS : ℕ} (hspp_pos : 0 < spp)
     (hspp_le : spp ≤ maxS) (hp : cnt / spp < maxP) : cnt < maxP * maxS := by
-  have hd := Nat.div_add_mod cnt spp
-  have hm := Nat.mod_lt cnt hspp_pos
-  have h1 : spp * (cnt / spp + 1) ≤ maxP * maxS := by
-    rw [Nat.mul_comm maxP maxS]
-    exact Nat.mul_le_mul hspp_le hp
-  rw [Nat.mul_add, Nat.mul_one] at h1
-  omega
+  have h1 : cnt < maxP * spp := by stride_omega
+  stride_omega
 
 private theorem framedTriple_allocSlabProg_tail {w : ℕ} {a : SlabAllocArgs} {g : ℕ → ℕ × ℕ}
     {sl : ℕ → List SlabEntry} {s₀ s₂ : Memory.State} {pg : ℕ}
@@ -2015,16 +1972,15 @@ private theorem framedTriple_allocSlabProg_tail {w : ℕ} {a : SlabAllocArgs} {g
         s'.frontier = s₀.frontier ∧ Memory.WellFormed w s' := by
   let v₂ := SlabView.ofMem a.cfg s₂.mem
   have hv₂ : SlabView.Matches a.cfg v₂ s₂.mem := SlabView.ofMem_matches a.cfg s₂.mem
-  rw [ite_eq_left hpg_lt]
   have how_idx : pg * a.cfg.maxSlabsPerPage + (sl a.cl).length % a.spp <
       a.cfg.maxPages * a.cfg.maxSlabsPerPage := hspp ▸ slab_owner_idx_lt hgeom hcl hpg_lt
-  refine FramedTriple.call (framedTriple_slabWrite .owner henv hwf₂ hall₂ hv₂ how_idx hown)
-    Set.Subset.rfl fun _ s₃ ⟨hfr₃, hwf₃, hv₃⟩ _ => ?_
+  obtain ⟨_, s₃, -, -, hw1, -, hfr₃, hwf₃, hv₃⟩ :=
+    (framedTriple_slabWrite .owner henv hwf₂ hall₂ hv₂ how_idx hown).exists_eq
   have hall₃ : a.cfg.Allocated s₃ := hall₂.mono (by rw [hfr₃])
   have hcnt1_lt : (sl a.cl).length + 1 < 2 ^ a.cfg.ptrBits :=
     lt_of_le_of_lt hcnt_lt henv.maxSlabs_lt
-  refine FramedTriple.call (framedTriple_slabWrite .clsCount henv hwf₃ hall₃ hv₃ hcl hcnt1_lt)
-    Set.Subset.rfl fun _ s₄ ⟨hfr₄, hwf₄, hv₄⟩ _ => ?_
+  obtain ⟨_, s₄, -, -, hw2, -, hfr₄, hwf₄, hv₄⟩ :=
+    (framedTriple_slabWrite .clsCount henv hwf₃ hall₃ hv₃ hcl hcnt1_lt).exists_eq
   let cs : List ℕ := List.ofFn fun (j : Fin (g a.cl).2) =>
     v₂.ar (pg * a.cfg.pageCells + (sl a.cl).length % (g a.cl).1 * (g a.cl).2 + j.val)
   have hcs_len : cs.length = (g a.cl).2 := List.length_ofFn
@@ -2035,7 +1991,8 @@ private theorem framedTriple_allocSlabProg_tail {w : ℕ} {a : SlabAllocArgs} {g
   have hcs_mem : ∀ (j : ℕ) (hj : j < cs.length),
       v₂.ar (pg * a.cfg.pageCells + (sl a.cl).length % (g a.cl).1 * (g a.cl).2 + j) = cs[j] :=
     fun j hj => by simp [cs, List.getElem_ofFn]
-  exact FramedTriple.pure ⟨rfl, cs, hcs_len, hcs_lt,
+  framed_triple [hpg_lt]
+  exact ⟨rfl, cs, hcs_len, hcs_lt,
     slabPoolRep_alloc_view hrep hgeom hcl hown hcs_len hcs_lt hcs_mem (hspp ▸ hcp_pg)
       (by simpa [← hspp, SlabSlot.upd] using hv₄) hpool₂ hcc₂ hinj₂ hcp_old har₂ how₂,
     hfr₄.trans (hfr₃.trans hfr₂), hwf₄⟩
@@ -2106,15 +2063,13 @@ private theorem framedTriple_copyCellStep {w : ℕ} {c : SlabPoolConfig}
           s'.mem := by
   dsimp only [copyCellStep]
   have hr := framedTriple_slabRead .arena henv hall hsrc
-  change Memory.FramedTriple w s _ (2 + (4 + 0)) _ _
-  refine FramedTriple.call_eq hr (Set.empty_subset _) ?_
-  dsimp only [SlabSlot.off, SlabSlot.bits]
-  rw [hv.2.2.2.2.2.2 _ hsrc]
   have hlt : v.ar (srcBase + j) < 2 ^ c.cellBits := by
     rw [← hv.2.2.2.2.2.2 _ hsrc]
     exact readPacked_lt _ _ _ _ _
-  refine FramedTriple.call (framedTriple_slabWrite .arena henv hwf hall hv hdst hlt)
-    Set.Subset.rfl fun _ s' ⟨hfr, hwf', hv'⟩ _ => FramedTriple.pure ⟨rfl, hfr, hwf', hv'⟩
+  obtain ⟨_, s', -, -, hwr, -, hfr, hwf', hv'⟩ :=
+    (framedTriple_slabWrite .arena henv hwf hall hv hdst hlt).exists_eq
+  dsimp only [SlabSlot.off, SlabSlot.bits] at hr hwr
+  framed_triple [hv.2.2.2.2.2.2 _ hsrc]
 
 private theorem framedTriple_copyCellLoop {w : ℕ} {c : SlabPoolConfig}
     {v : SlabView} {srcBase dstBase sc : ℕ} {s : Memory.State}
@@ -2579,15 +2534,8 @@ private theorem framedTriple_swapRemoveSlabProg_copy {w : ℕ} {a : SlabRemoveAr
     have hdst_ow_idx : v.cp (a.cl * a.cfg.maxPages + a.k / a.spp) * a.cfg.maxSlabsPerPage +
         a.k % a.spp < a.cfg.maxPages * a.cfg.maxSlabsPerPage :=
       hspp ▸ slab_owner_idx_lt hgeom hcl (hspp ▸ hpgDst_lt)
-    rw [ite_eq_left hpDst_lt, show 6 * a.sc + 8 = 2 + (2 + (4 + (6 * a.sc + 0))) by omega]
-    refine FramedTriple.call_eq (framedTriple_slabRead .clsPage henv hall hcp_dst)
-      (Set.empty_subset _) ?_
-    dsimp only [SlabSlot.off, SlabSlot.bits]
-    rw [hv.2.2.2.2.1 _ hcp_dst, ite_eq_left hpgDst_lt]
-    refine FramedTriple.call_eq (framedTriple_slabRead .owner henv hall hlast_ow_idx)
-      (Set.empty_subset _) ?_
-    dsimp only [SlabSlot.off, SlabSlot.bits]
-    rw [hv.2.2.2.2.2.1 _ hlast_ow_idx]
+    have hr1 := framedTriple_slabRead .clsPage henv hall hcp_dst
+    have hr2 := framedTriple_slabRead .owner henv hall hlast_ow_idx
     have hlast_own_eq : v.ow (pgLast * a.cfg.maxSlabsPerPage + kLast % a.spp) =
         (sl a.cl)[kLast].owner := by
       have hcpL := hv.2.2.2.2.1 _ (hspp ▸ (slab_view_pg_lt hrep hgeom hv hcl
@@ -2596,16 +2544,17 @@ private theorem framedTriple_swapRemoveSlabProg_copy {w : ℕ} {a : SlabRemoveAr
       dsimp only [pgLast]
       rw [← hcpL, hspp]
       exact (hrep.2.2.2 a.cl hcl kLast (by omega)).2.2.1
-    refine FramedTriple.call (framedTriple_slabWrite .owner henv hwf hall hv hdst_ow_idx
-      ((hv.2.2.2.2.2.1 _ hlast_ow_idx) ▸ readPacked_lt _ _ _ _ _))
-      Set.Subset.rfl fun _ s₁ ⟨hfr₁, hwf₁, hv₁⟩ _ => ?_
+    obtain ⟨_, s₁, -, -, hw1, -, hfr₁, hwf₁, hv₁⟩ := (framedTriple_slabWrite .owner henv hwf hall
+      hv hdst_ow_idx ((hv.2.2.2.2.2.1 _ hlast_ow_idx) ▸ readPacked_lt _ _ _ _ _)).exists_eq
     dsimp only [SlabSlot.upd] at hv₁
-    refine FramedTriple.call (framedTriple_copyCellLoop henv hwf₁ (hall.mono (by rw [hfr₁])) hv₁
+    obtain ⟨_, s₂, -, -, hcp, -, hfr₂, hwf₂, ar', hv₂, hkeep, hcopy⟩ := (framedTriple_copyCellLoop
+      henv hwf₁ (hall.mono (by rw [hfr₁])) hv₁
       (fun j hj => hspp ▸ hsc ▸ slab_arena_idx_lt hgeom hcl (hspp ▸ hpgLast_lt) (hsc ▸ hj))
       (fun j hj => hspp ▸ hsc ▸ slab_arena_idx_lt hgeom hcl (hspp ▸ hpgDst_lt) (hsc ▸ hj))
-      (swapRemove_copy_disj hrep hgeom hv hcl hspp hsc hk hlt hcp_dst))
-      Set.Subset.rfl fun _ s₂ ⟨hfr₂, hwf₂, ar', hv₂, hkeep, hcopy⟩ _ => ?_
-    refine FramedTriple.pure ⟨by rw [hlast_own_eq], hfr₂.trans hfr₁, hwf₂, _, ar', hv₂,
+      (swapRemove_copy_disj hrep hgeom hv hcl hspp hsc hk hlt hcp_dst)).exists_eq
+    dsimp only [SlabSlot.off, SlabSlot.bits] at hr1 hr2 hw1
+    framed_triple [hpDst_lt, hv.2.2.2.2.1 _ hcp_dst, hpgDst_lt, hv.2.2.2.2.2.1 _ hlast_ow_idx]
+    exact ⟨by rw [hlast_own_eq], hfr₂.trans hfr₁, hwf₂, _, ar', hv₂,
       fun _ => ⟨by simp [pgLast, kLast, hspp, Function.update_self], fun j hj =>
         by simpa [hspp, hsc] using hcopy j (hsc ▸ hj)⟩,
       fun cl' hcl' k' hk' hne _ => swapRemove_copy_preserves hrep hgeom hv hcl hspp hsc hk
@@ -2704,15 +2653,17 @@ private theorem framedTriple_swapRemoveSlabProg_tail {w : ℕ} {a : SlabRemoveAr
   have hkLast_lt_pb : kLast < 2 ^ c.ptrBits := by
     have := slab_cnt_lt_of_div (hspp ▸ hspp_pos) (hspp ▸ hspp_le) hpLast_lt
     exact lt_of_lt_of_le (by omega) (le_of_lt henv.maxSlabs_lt)
-  refine FramedTriple.call (framedTriple_slabWrite .clsCount henv hwf₁ hall₁ hv₁ hcl hkLast_lt_pb)
-    Set.Subset.rfl fun _ s₂ ⟨hfr₂, hwf₂, hv₂⟩ _ => ?_
+  obtain ⟨_, s₂, -, -, hw1, -, hfr₂, hwf₂, hv₂⟩ :=
+    (framedTriple_slabWrite .clsCount henv hwf₁ hall₁ hv₁ hcl hkLast_lt_pb).exists_eq
   have hall₂ : c.Allocated s₂ := hall₁.mono (by rw [hfr₂])
   have hfh_lt : v.fh < 2 ^ c.ptrBits := by
     rcases hrep.1 with ⟨_, _, _, _, hbp, _⟩
     exact lt_of_le_of_lt (hv.1 ▸ (PoolInv.freeHead_le hrep.1).trans hbp) henv.maxPages_lt
-  refine FramedTriple.call (framedTriple_swapRemoveSlabProg_reclaim henv hwf₂ hall₂ hv₂
-    hpgLast_lt hfh_lt) Set.Subset.rfl fun _ s₃ ⟨hfr₃, hwf₃, hv₃⟩ _ => ?_
-  refine FramedTriple.pure ⟨?_, slabPoolRep_swapRemove_view hrep hgeom hv hcl hk
+  obtain ⟨_, s₃, -, -, hrec, -, hfr₃, hwf₃, hv₃⟩ :=
+    (framedTriple_swapRemoveSlabProg_reclaim henv hwf₂ hall₂ hv₂ hpgLast_lt hfh_lt).exists_eq
+  dsimp only [SlabSlot.off, SlabSlot.bits] at hw1
+  framed_triple
+  refine ⟨?_, slabPoolRep_swapRemove_view hrep hgeom hv hcl hk
     (fun h => by simpa [← hspp] using hreloc h)
     (fun c' hc' k' hk' hne hk'' => (hkeep_all c' hc' k' hk' hne hk'').1)
     (fun c' hc' k' hk' hne hk'' => (hkeep_all c' hc' k' hk' hne hk'').2)
@@ -2742,10 +2693,9 @@ theorem framedTriple_swapRemoveSlabProg {w : ℕ} {a : SlabRemoveArgs} {g : ℕ 
   let v := SlabView.ofMem c s.mem
   have hv : SlabView.Matches c v s.mem := SlabView.ofMem_matches c s.mem
   obtain ⟨hspp_pos, hspp_le, hmul_le⟩ := hgeom a.cl hcl
-  have hsc_div : a.sc ≤ c.pageCells / a.spp :=
-    (Nat.le_div_iff_mul_le (hspp ▸ hspp_pos)).mpr (by
-      rw [hspp, hsc, Nat.mul_comm]
-      exact hmul_le)
+  have hsc_div : a.sc ≤ c.pageCells / a.spp := by
+    rw [hspp, hsc]
+    stride_omega
   let kLast := (sl a.cl).length - 1
   have hkLast_lt : kLast < (sl a.cl).length := Nat.sub_lt (Nat.zero_lt_of_lt hk) Nat.one_pos
   have hpLast_lt : kLast / a.spp < c.maxPages :=
@@ -2753,61 +2703,41 @@ theorem framedTriple_swapRemoveSlabProg {w : ℕ} {a : SlabRemoveArgs} {g : ℕ 
   have hcp_last : a.cl * c.maxPages + kLast / a.spp < c.numClasses * c.maxPages := by nlinarith
   have hpgLast_lt : v.cp (a.cl * c.maxPages + kLast / a.spp) < c.maxPages :=
     hspp ▸ (slab_view_pg_lt hrep hgeom hv hcl hkLast_lt).2
+  have hr1 := framedTriple_slabRead .clsCount henv hall hcl
+  have hr2 := framedTriple_slabRead .clsPage henv hall hcp_last
+  dsimp only [SlabSlot.off, SlabSlot.bits] at hr1 hr2
   dsimp only [swapRemoveSlabProg]
   rw [ite_eq_left ⟨hcl, hspp ▸ hspp_pos, hspp ▸ hspp_le, hsc_div⟩]
-  have hr1 := framedTriple_slabRead .clsCount henv hall hcl
-  rw [show 6 * a.sc + 22 = 2 + (2 + ((6 * a.sc + 8) + (4 + (6 + 0)))) by omega]
-  refine FramedTriple.call_eq hr1 (Set.empty_subset _) ?_
-  dsimp only [SlabSlot.off, SlabSlot.bits]
-  dsimp only [SlabPoolRep] at hrep
-  rw [show readPacked (a.cfg.base + c.clsCountOff) c.ptrBits a.cfg.w s.mem a.cl =
-      (sl a.cl).length from hrep.2.1 a.cl hcl,
-    ite_eq_left ⟨Nat.zero_lt_of_lt hk, hk⟩, ite_eq_left hpLast_lt]
-  have hr2 := framedTriple_slabRead .clsPage henv hall hcp_last
-  refine FramedTriple.call_eq hr2 (Set.empty_subset _) ?_
-  dsimp only [SlabSlot.off, SlabSlot.bits]
-  rw [hv.2.2.2.2.1 _ hcp_last, ite_eq_left hpgLast_lt]
-  let k : ℕ × ℕ → Memory.Prog (ℕ × ℕ) := fun ret =>
-    writePackedGenProg ((((c.base, c.clsCountOff), (c.ptrBits, c.w)), a.cl), kLast) >>=
-      fun _ => (if kLast % a.spp = 0 then
-          poolPushProg ⟨c.base, c.freeHeadOff, c.freeNextOff, c.ptrBits, c.w,
-            v.cp (a.cl * c.maxPages + kLast / a.spp)⟩
-        else pure ()) >>= fun _ => pure ret
-  have hcall : Memory.FramedTriple w s (_ >>= k) (6 * a.sc + 8 + (4 + (6 + 0))) c.footprint
-      fun res s' => (if h : a.k + 1 < (sl a.cl).length then
-          res = (1, ((sl a.cl)[(sl a.cl).length - 1]'(Nat.sub_lt (Nat.zero_lt_of_lt h)
-            Nat.one_pos)).owner) else res = (0, 0)) ∧
-        SlabPoolRep a.cfg g (Function.update sl a.cl (swapRemove (sl a.cl) a.k)) s'.mem ∧
-        s'.frontier = s.frontier ∧ Memory.WellFormed w s' :=
+  refine (show Memory.FramedTriple w s _ (2 + (2 + ((6 * a.sc + 8) + (4 + (6 + 0)))))
+      a.cfg.footprint _ from ?_).mono (by omega) fun _ _ h => h
+  framed_triple_step
+  framed_triple_step [show readPacked (a.cfg.base + a.cfg.clsCountOff) a.cfg.ptrBits a.cfg.w s.mem
+      a.cl = (sl a.cl).length from hrep.2.1 a.cl hcl,
+    show 0 < (sl a.cl).length ∧ a.k < (sl a.cl).length from ⟨Nat.zero_lt_of_lt hk, hk⟩,
+    show ((sl a.cl).length - 1) / a.spp < a.cfg.maxPages from hpLast_lt]
+  framed_triple_step
+  framed_triple_step [show readPacked (a.cfg.base + a.cfg.clsPageOff) a.cfg.ptrBits a.cfg.w s.mem
+      (a.cl * c.maxPages + kLast / a.spp) =
+      v.cp (a.cl * c.maxPages + kLast / a.spp) from hv.2.2.2.2.1 _ hcp_last,
+    show v.cp (a.cl * c.maxPages + kLast / a.spp) < a.cfg.maxPages from hpgLast_lt]
+  simpa only [copyCellLoop, ite_bind, bind_assoc, pure_bind] using
     FramedTriple.call (framedTriple_swapRemoveSlabProg_copy henv hwf hall hrep hgeom hv hcl
       hspp hsc hk) Set.Subset.rfl
       fun ret s₁ ⟨hret, hfr₁, hwf₁, ow', ar', hv₁, hreloc, hkeep_all⟩ _ =>
         framedTriple_swapRemoveSlabProg_tail henv hwf₁ (hall.mono (by rw [hfr₁])) hrep hgeom hv hcl
           hspp hk hspp_pos hspp_le hpLast_lt hpgLast_lt hret hfr₁ hv₁ hreloc hkeep_all
-  simpa only [copyCellLoop, k, ite_bind, bind_assoc, pure_bind] using hcall
 
 /-! ## Section 6: Uniform Parameter-Free `Realizes .exact` Certificates -/
 
 private theorem mul_add_lt_mul_of_lt {a A b B : ℕ} (ha : a < A) (hb : b < B) :
-    a * B + b < A * B := by
-  have : a + 1 ≤ A := ha
-  calc a * B + b < a * B + B := Nat.add_lt_add_left hb _
-    _ = (a + 1) * B := by rw [Nat.add_mul, Nat.one_mul]
-    _ ≤ A * B := Nat.mul_le_mul_right B this
+    a * B + b < A * B := by stride_omega
 
 private theorem slab_arena_idx_lt_total {pg s spp sc pageCells maxPages j : ℕ}
     (hpg : pg < maxPages) (hspp : 0 < spp) (hsc : sc ≤ pageCells / spp) (hj : j < sc) :
     pg * pageCells + s % spp * sc + j < maxPages * pageCells := by
-  have hm : s % spp < spp := Nat.mod_lt _ hspp
-  have hmul : spp * sc ≤ pageCells := by
-    rw [Nat.mul_comm]
-    exact (Nat.le_div_iff_mul_le hspp).mp hsc
-  have h1 : (s % spp + 1) * sc ≤ spp * sc := Nat.mul_le_mul_right sc hm
-  have h2 : s % spp * sc + j < pageCells := by
-    rw [Nat.add_mul, Nat.one_mul] at h1
-    omega
-  rw [Nat.add_assoc]
-  exact mul_add_lt_mul_of_lt hpg h2
+  have hmul : spp * sc ≤ pageCells := by stride_omega
+  have h2 : s % spp * sc + j < pageCells := by stride_omega
+  stride_omega
 
 private theorem slab_arena_base_fits {w pg s spp sc pageCells maxPages : ℕ}
     (hpg : pg < maxPages) (hspp : 0 < spp) (hsc : sc ≤ pageCells / spp)
@@ -2822,15 +2752,8 @@ private theorem slab_arena_base_fits {w pg s spp sc pageCells maxPages : ℕ}
   · by_cases hsc0 : sc = 0
     · simp only [hsc0, Nat.mul_zero, Nat.add_zero]
       exact lt_trans (mul_add_lt_mul_of_lt hpg (Nat.pos_of_ne_zero hpc)) hcap
-    · have hm : s % spp < spp := Nat.mod_lt _ hspp
-      have hmul : spp * sc ≤ pageCells := by
-        rw [Nat.mul_comm]
-        exact (Nat.le_div_iff_mul_le hspp).mp hsc
-      have h1 : (s % spp + 1) * sc ≤ spp * sc := Nat.mul_le_mul_right sc hm
-      have h2 : s % spp * sc < pageCells := by
-        rw [Nat.add_mul, Nat.one_mul] at h1
-        have : 0 < sc := Nat.pos_of_ne_zero hsc0
-        omega
+    · have hmul : spp * sc ≤ pageCells := by stride_omega
+      have h2 : s % spp * sc < pageCells := by stride_omega
       exact lt_trans (mul_add_lt_mul_of_lt hpg h2) hcap
 
 private theorem SlabPoolEnv.maxPages_fits {w : ℕ} {c : SlabPoolConfig} (h : SlabPoolEnv w c) :

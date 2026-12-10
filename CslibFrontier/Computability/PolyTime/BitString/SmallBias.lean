@@ -12,15 +12,13 @@ public import CslibFrontier.Probability.SmallBias.Powering
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Uniform polynomial-time construction of small-bias families
@@ -106,11 +104,8 @@ private theorem degree_ne_zero (n k : ℕ) : smallBiasDegree n k ≠ 0 := by
 
 private theorem fieldSize_bounds (n k : ℕ) :
     n * k < 2 ^ smallBiasDegree n k ∧ 2 ^ smallBiasDegree n k ≤ 2 * (n * k + 1) := by
-  have h := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (max 1 (n * k))
-  have h' := Nat.pow_log_le_self 2 (by omega : max 1 (n * k) ≠ 0)
   unfold smallBiasDegree
-  rw [pow_succ]
-  omega
+  exact ⟨by nat_log, by nat_log⟩
 
 /-- Enumerate the powering masks in binary seed order; repetitions are retained. -/
 def poweringMasks (n k : ℕ) : List (List Bool) :=
@@ -143,11 +138,8 @@ theorem poweringWord_polyTime {α : Type} {encIn : α ↪ List Bool}
     (hx : ComputableInPolyTime x encIn encBits)
     (hy : ComputableInPolyTime y encIn encBits) :
     ComputableInPolyTime (fun a => poweringWord (tab a) (n a) (x a) (y a)) encIn encBits := by
-  unfold poweringWord
-  refine mapToBitsWithInput (unary_range' hn) ?_
-  apply bitsListDot ?_ (hy.comp (fst _ _))
-  exact bitsRowWithInput ((length_list (encList encBits)).comp (htab.comp (fst _ _)))
-    (const 0) (powerWord_polyTime (htab.comp (fst _ _)) (hx.comp (fst _ _)) (snd _ _))
+  have := @powerWord_polyTime
+  polytime [poweringWord]
 
 /-- The entire mask table is constructed in uniform polynomial time on unary `(n,k)`. The
 certificate includes the exhaustive modulus search, its trial divisions, the multiplication
@@ -165,10 +157,8 @@ theorem poweringMasks_polyTime :
   have htab := computableInPolyTime_fieldTable hw hsize
   have hseeds := bitsEnumList_of_polyBounded hw hsize
   unfold poweringMasks
-  refine flatMapWithInput hseeds (mapWithInput (hseeds.comp (fst _ _)) ?_)
-  exact poweringWord_polyTime (htab.comp ((fst _ _).comp (fst _ _)))
-    ((fst encUnary encUnary).comp ((fst _ _).comp (fst _ _)))
-    ((snd _ encBits).comp (fst _ _)) (snd _ encBits)
+  exact flatMapWithInput hseeds (mapWithInput (by polytime)
+    (poweringWord_polyTime (htab.comp (by polytime)) (by polytime) (by polytime) (by polytime)))
 
 private theorem poweringMasks_eq_ofFn (n k : ℕ) :
     let w := smallBiasDegree n k

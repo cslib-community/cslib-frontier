@@ -14,10 +14,13 @@ public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 public import CslibFrontier.DataStructure.StateTransition
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.Signed
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 
@@ -218,32 +221,6 @@ end
 
 /-! ## Butterfly index arithmetic -/
 
-private theorem testBit_even_odd_block {i q j : ℕ} (hj : j < 2 ^ i) (r : ℕ) :
-    (2 ^ i * (2 * q) + j).testBit r =
-        (if r < i then j.testBit r else if r = i then false else q.testBit (r - i - 1)) ∧
-      (2 ^ i * (2 * q + 1) + j).testBit r =
-        (if r < i then j.testBit r else if r = i then true else q.testBit (r - i - 1)) := by
-  rw [Nat.testBit_two_pow_mul_add _ hj, Nat.testBit_two_pow_mul_add _ hj]
-  split_ifs with hlt heq
-  · exact ⟨rfl, rfl⟩
-  · subst heq
-    simp [Nat.testBit_zero]
-  · have hsucc : r - i = (r - i - 1).succ := by omega
-    have hd0 : 2 * q / 2 = q := by omega
-    have hd1 : (2 * q + 1) / 2 = q := by omega
-    rw [hsucc, Nat.testBit_succ, Nat.testBit_succ, hd0, hd1]
-    exact ⟨rfl, rfl⟩
-
-private theorem xor_two_pow_of_block {i q j : ℕ} (hj : j < 2 ^ i) :
-    (2 ^ i * (2 * q + 1) + j) ^^^ 2 ^ i = 2 ^ i * (2 * q) + j := by
-  refine Nat.eq_of_testBit_eq fun r => ?_
-  obtain ⟨heven, hodd⟩ := testBit_even_odd_block hj r
-  rw [Nat.testBit_xor, Nat.testBit_two_pow, hodd, heven]
-  split_ifs with hlt heq
-  · simp [Nat.ne_of_gt hlt]
-  · simp [heq]
-  · simp [Ne.symm heq]
-
 private def loIdx (step p : ℕ) : ℕ :=
   p + (p / step) * step
 
@@ -264,22 +241,13 @@ private theorem hiIdx_eq_block (step p : ℕ) :
 
 private theorem hiIdx_lt_two_pow {n i p : ℕ} (hi : i < n) (hp : p < 2 ^ (n - 1)) :
     hiIdx (2 ^ i) p < 2 ^ n := by
-  have hpos : 0 < 2 ^ i := Nat.two_pow_pos i
   have hpow_half : 2 ^ (n - 1) = 2 ^ i * 2 ^ (n - 1 - i) := by
     rw [← pow_add, show i + (n - 1 - i) = n - 1 by omega]
-  have hq : p / 2 ^ i < 2 ^ (n - 1 - i) :=
-    Nat.div_lt_of_lt_mul (by rw [← hpow_half]; exact hp)
-  have hj : p % 2 ^ i < 2 ^ i := Nat.mod_lt p hpos
   have hpow_full : 2 ^ i * (2 * 2 ^ (n - 1 - i)) = 2 ^ n := by
-    calc
-      2 ^ i * (2 * 2 ^ (n - 1 - i)) = 2 * (2 ^ i * 2 ^ (n - 1 - i)) := by ring
-      _ = 2 * 2 ^ (n - 1) := by rw [← hpow_half]
-      _ = 2 ^ n := by rw [← pow_succ', show n - 1 + 1 = n by omega]
-  have hblock : 2 ^ i * (2 * (p / 2 ^ i) + 2) ≤ 2 ^ n := by
-    rw [← hpow_full]
-    exact Nat.mul_le_mul_left _ (by omega)
+    rw [← Nat.mul_left_comm, ← hpow_half, ← pow_succ', show n - 1 + 1 = n by omega]
   rw [hiIdx_eq_block]
-  linarith [show 2 ^ i * (2 * (p / 2 ^ i) + 2) = 2 ^ i * (2 * (p / 2 ^ i) + 1) + 2 ^ i by ring]
+  stride_omega [show 2 ^ i * (2 * (p / 2 ^ i) + 1) = 2 ^ i * (2 * (p / 2 ^ i)) + 2 ^ i by ring,
+    show 2 ^ i * (2 * (p / 2 ^ i)) = 2 * (2 ^ i * (p / 2 ^ i)) by ring]
 
 private theorem loIdx_lt_hiIdx {step : ℕ} (hpos : 0 < step) (p : ℕ) :
     loIdx step p < hiIdx step p := by
@@ -304,9 +272,7 @@ private theorem hiIdx_xor_two_pow (i p : ℕ) :
 private theorem hiIdx_strictMono (step : ℕ) : StrictMono (hiIdx step) := by
   intro p₁ p₂ hp
   unfold hiIdx loIdx
-  have hle : (p₁ / step) * step ≤ (p₂ / step) * step :=
-    Nat.mul_le_mul_right step (Nat.div_le_div_right hp.le)
-  omega
+  stride_omega [Nat.div_le_div_right (c := step) hp.le]
 
 private theorem exists_hiIdx_iff_testBit {n i m : ℕ} (hi : i < n) (hm : m < 2 ^ n) :
     (∃ p < 2 ^ (n - 1), hiIdx (2 ^ i) p = m) ↔ m.testBit i = true := by
@@ -336,16 +302,9 @@ private theorem exists_hiIdx_iff_testBit {n i m : ℕ} (hi : i < n) (hm : m < 2 
       Nat.div_lt_of_lt_mul (by rw [hpow_full]; exact hm)
     have hq_lt : q < 2 ^ (n - 1 - i) := by omega
     refine ⟨2 ^ i * q + j, ?_, ?_⟩
-    · have hq1 : 2 ^ i * (q + 1) ≤ 2 ^ (n - 1) := by
-        rw [← hpow_half]
-        exact Nat.mul_le_mul_left _ hq_lt
-      linarith [show 2 ^ i * (q + 1) = 2 ^ i * q + 2 ^ i by ring]
-    · have hp_div : (2 ^ i * q + j) / 2 ^ i = q := by
-        rw [show 2 ^ i * q + j = j + q * 2 ^ i by ring,
-          Nat.add_mul_div_right _ _ hpos, Nat.div_eq_of_lt hj, zero_add]
-      have hp_mod : (2 ^ i * q + j) % 2 ^ i = j := by
-        rw [show 2 ^ i * q + j = j + q * 2 ^ i by ring,
-          Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hj]
+    · stride_omega [hpow_half, hq_lt]
+    · have hp_div : (2 ^ i * q + j) / 2 ^ i = q := by stride_omega
+      have hp_mod : (2 ^ i * q + j) % 2 ^ i = j := by stride_omega
       rw [hiIdx_eq_block, hp_div, hp_mod, ← hb_eq, hm_eq]
 
 /-! ## `Memory.Prog` butterfly client and `Realizes` certificates -/
@@ -406,57 +365,43 @@ private word_enc_structure encPassArgs : PassArgs where
 
 private instance : WordEncoding PassArgs := ⟨3, encPassArgs⟩
 
-private def passStep (opProg : ℕ × ℕ → Memory.Prog ℕ) (x : PassArgs × ℕ) : Memory.Prog ℕ := do
-  let env := Prod.fst x
-  let p := Prod.snd x
+private def passBody (opProg : ℕ × ℕ → Memory.Prog ℕ) (x : PassArgs × ℕ) : Memory.Prog Unit := do
+  let (env, p) := x
   let lo := env.base + loIdx env.step p
   let hi := env.base + hiIdx env.step p
   let vHi ← Memory.read hi
   let vLo ← Memory.read lo
   let vNew ← opProg (vHi, vLo)
   Memory.write hi vNew
-  pure (p + 1)
 
-private abbrev PassStepSafe (opSafe : ℕ → ℕ × ℕ → Memory.State → Prop)
+private abbrev PassBodySafe (opSafe : ℕ → ℕ × ℕ → Memory.State → Prop)
     (w : ℕ) (x : PassArgs × ℕ) (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let p := Prod.snd x
+  let (env, p) := x
   let lo := env.base + loIdx env.step p
   let hi := env.base + hiIdx env.step p
-  env.step ≠ 0 ∧ Fits w hi ∧ Fits w (p + 1) ∧ opSafe w (s.mem hi, s.mem lo) s
+  env.step ≠ 0 ∧ Fits w hi ∧ opSafe w (s.mem hi, s.mem lo) s
 
-private theorem passStep_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
+private theorem passBody_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
     {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
     (hop : Realizes .exact opProg (appendWords wordWords wordWords) wordWords opSafe
       (fun _ _ => 0)) :
-    Realizes .exact (passStep opProg) (appendWords encPassArgs wordWords) wordWords
-      (PassStepSafe opSafe) (fun _ _ => 0) := by
-  unfold passStep hiIdx loIdx
+    Realizes .exact (passBody opProg) WordEncoding.encode WordEncoding.encode
+      (PassBodySafe opSafe) (fun _ _ => 0) := by
+  unfold passBody hiIdx loIdx
   realize [hop]
   all_goals
+    rcases h with ⟨hstep, hhi, hop'⟩
     first
-    | exact h.1
-    | exact h.2.1
-    | exact h.2.2.1
-    | exact h.2.2.2
-    | exact h.2.1.of_le (by
+    | exact hstep
+    | exact hhi
+    | exact hop'
+    | exact hhi.of_le (by
         unfold hiIdx loIdx
         have := Nat.div_mul_le_self d.2 d.1.step
         omega)
 
-private def passProg (opProg : ℕ × ℕ → Memory.Prog ℕ) (a : PassArgs) : Memory.Prog ℕ :=
-  iterate (passStep opProg) a a.half 0
-
-private theorem passProg_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
-    {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
-    (hop : Realizes .exact opProg (appendWords wordWords wordWords) wordWords opSafe
-      (fun _ _ => 0)) :
-    Realizes .exact (passProg opProg) encPassArgs wordWords
-      (fun w a s => iterationSafe (passStep opProg) (PassStepSafe opSafe) w a a.half 0 s)
-      (fun _ _ => 0) := by
-  unfold passProg
-  realize [passStep_realizes hop]
-  exact h
+private def passProg (opProg : ℕ × ℕ → Memory.Prog ℕ) (a : PassArgs) : Memory.Prog Unit :=
+  forRangeProg (passBody opProg) a a.half
 
 private structure OuterArgs where
   base : ℕ
@@ -470,7 +415,7 @@ private instance : WordEncoding OuterArgs := ⟨2, encOuterArgs⟩
 private def outerStep (opProg : ℕ × ℕ → Memory.Prog ℕ) (x : OuterArgs × ℕ) : Memory.Prog ℕ := do
   let env := Prod.fst x
   let step := Prod.snd x
-  let _ ← passProg opProg ⟨env.base, step, env.half⟩
+  passProg opProg ⟨env.base, step, env.half⟩
   pure (step + step)
 
 private abbrev OuterStepSafe (opProg : ℕ × ℕ → Memory.Prog ℕ)
@@ -478,7 +423,7 @@ private abbrev OuterStepSafe (opProg : ℕ × ℕ → Memory.Prog ℕ)
     (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let step := Prod.snd x
-  iterationSafe (passStep opProg) (PassStepSafe opSafe) w ⟨env.base, step, env.half⟩ env.half 0 s ∧
+  forRangeSafe (passBody opProg) (PassBodySafe opSafe) w ⟨env.base, step, env.half⟩ env.half s ∧
     Fits w (step + step)
 
 private theorem outerStep_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
@@ -487,8 +432,8 @@ private theorem outerStep_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
       (fun _ _ => 0)) :
     Realizes .exact (outerStep opProg) (appendWords encOuterArgs wordWords) wordWords
       (OuterStepSafe opProg opSafe) (fun _ _ => 0) := by
-  unfold outerStep
-  realize [passProg_realizes hop]
+  unfold outerStep passProg
+  realize [realizes_forRangeProg (passBody_realizes hop) (fun _ _ => by prog_cost [passBody])]
   all_goals first | exact h.1 | exact h.2
 
 private def butterflyProg (opProg : ℕ × ℕ → Memory.Prog ℕ) (n : ℕ) : Memory.Prog ℕ := do
@@ -554,20 +499,20 @@ private theorem passProg_spec {w base n : ℕ}
     (hfit_addr : Fits w (base + 2 ^ n))
     (harr : ∀ k : Fin (2 ^ n), s₀.mem (base + k.val) = prev k) :
     let a : PassArgs := ⟨base, 2 ^ i.val, 2 ^ (n - 1)⟩
-    iterationSafe (passStep opProg) (PassStepSafe opSafe) w a a.half 0 s₀ ∧
+    forRangeSafe (passBody opProg) (PassBodySafe opSafe) w a a.half s₀ ∧
       Memory.FramedTriple w s₀ (passProg opProg a) (3 * 2 ^ (n - 1)) (Set.Ico base (base + 2 ^ n))
-        fun _ t => t.frontier = s₀.frontier ∧
+        fun () t => t.frontier = s₀.frontier ∧
           ∀ k : Fin (2 ^ n), t.mem (base + k.val) = tablePass opWord prev i k := by
   intro a
-  simp only [a]
+  simp only [a, passProg]
   let next := tablePass opWord prev i
-  refine Memory.FramedTriple.iterate (fun p cur t => cur = p ∧ t.frontier = s₀.frontier ∧
+  refine forRangeProg_framed
+    (fun p t => t.frontier = s₀.frontier ∧
       ∀ k : Fin (2 ^ n),
         t.mem (base + k.val) = if ∃ r < p, hiIdx (2 ^ i.val) r = k.val then next k else prev k)
-    ⟨rfl, rfl, fun k => by simpa using harr k⟩ (fun p hp cur s ⟨hcur, hs_fr, hs_arr⟩ _ => ?_)
-    fun _ s' ⟨_, hs'_fr, harr'⟩ _ => ⟨hs'_fr, fun k => ?_⟩
-  · subst cur
-    have hhi_lt : hiIdx (2 ^ i.val) p < 2 ^ n := hiIdx_lt_two_pow i.isLt hp
+    ⟨rfl, fun k => by simpa using harr k⟩ (fun p hp s ⟨hs_fr, hs_arr⟩ _ => ?_)
+    fun s' ⟨hs'_fr, harr'⟩ _ => ⟨hs'_fr, fun k => ?_⟩
+  · have hhi_lt : hiIdx (2 ^ i.val) p < 2 ^ n := hiIdx_lt_two_pow i.isLt hp
     have hlo_lt : loIdx (2 ^ i.val) p < 2 ^ n :=
       lt_trans (loIdx_lt_hiIdx (Nat.two_pow_pos i.val) p) hhi_lt
     let kHi : Fin (2 ^ n) := ⟨hiIdx (2 ^ i.val) p, hhi_lt⟩
@@ -595,13 +540,10 @@ private theorem passProg_spec {w base n : ℕ}
           (Nat.pow_lt_pow_right (by norm_num) i.isLt)⟩ : Fin (2 ^ n)) = kLo :=
         Fin.ext (hiIdx_xor_two_pow i.val p)
       rw [hxor]
-    have hfit_p1 : Fits w (p + 1) := hfit_addr.of_le (by
-      have : 2 ^ (n - 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (Nat.sub_le n 1)
-      omega)
-    refine ⟨⟨Nat.ne_of_gt (Nat.two_pow_pos i.val), by region_omega, hfit_p1, hop_safe⟩, ?_⟩
-    unfold passStep
+    refine ⟨⟨Nat.ne_of_gt (Nat.two_pow_pos i.val), by region_omega, hop_safe⟩, ?_⟩
+    unfold passBody
     framed_triple
-    · refine ⟨rfl, hs_fr, fun k => ?_⟩
+    · refine ⟨hs_fr, fun k => ?_⟩
       simp only [hmem_hi, hmem_lo, hnext_hi]
       by_cases hk : k = kHi
       · have hex : ∃ r < p + 1, hiIdx (2 ^ i.val) r = k.val := ⟨p, Nat.lt_succ_self p, by rw [hk]⟩
@@ -634,7 +576,7 @@ private theorem butterflyLoop_spec {w base n : ℕ}
           t.frontier = s₀.frontier ∧
           ∀ k : Fin (2 ^ n), t.mem (base + k.val) =
             (List.finRange n).foldl (tablePass opWord) t₀ k := by
-  have hfit_2n : Fits w (2 ^ n) := hfit_addr.of_le (Nat.le_add_left _ _)
+  have hfit_2n : Fits w (2 ^ n) := by fits
   let half := 2 ^ n / 2
   refine Memory.FramedTriple.iterate (body := outerStep opProg)
     (safe := OuterStepSafe opProg opSafe) (d := ⟨base, half⟩) (n := n) (c := 3 * 2 ^ (n - 1))
@@ -678,8 +620,8 @@ private theorem butterflyProg_spec {w n : ℕ}
     ButterflyProgSafe opProg opSafe w n s₀ ∧
       Memory.FramedTriple w s₀ (butterflyProg opProg n) (3 * n * 2 ^ n + 1) {x | 1 ≤ x}
         fun r t => outputList t.mem r = outWords ∧ Fits w (r + outWords.length) := by
-  have hfit_2n : Fits w (2 ^ n) := hfit_addr.of_le (Nat.le_add_left _ _)
-  have hfit_2 : Fits w 2 := hfit_addr.of_le (Nat.le_add_right _ _)
+  have hfit_2n : Fits w (2 ^ n) := by fits
+  have hfit_2 : Fits w 2 := by fits
   obtain ⟨hp_safe, hp⟩ := pow2Prog_spec n s₀ hfit_2n
   let s₂ : Memory.State := ⟨Function.update s₀.mem 1 (2 ^ n), s₀.frontier⟩
   obtain ⟨hit_safe, hloop⟩ := butterflyLoop_spec (w := w) (base := 2) opWord Pval t₀ hop_exec
@@ -690,25 +632,21 @@ private theorem butterflyProg_spec {w n : ℕ}
   have h2le : 2 ^ (n - 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (Nat.sub_le n 1)
   have hmul : 3 * 2 ^ (n - 1) * n ≤ 3 * n * 2 ^ n :=
     (Nat.mul_right_comm 3 _ n).trans_le (Nat.mul_le_mul_left _ h2le)
+  obtain ⟨_, t, -, -, hloop_eq, hframe, h⟩ := hloop.exists_eq
   unfold butterflyProg
-  refine (Memory.FramedTriple.call_eq hp (Set.empty_subset _)
-    (Memory.FramedTriple.write_bind_of_mem (by omega) hfit_2n (by simp)
-      (Memory.FramedTriple.call hloop (fun x hx => by
-          simp only [Set.mem_Ico, Set.mem_ofPred_eq] at hx ⊢
-          omega)
-        fun _ t h ⟨_, hframe⟩ =>
-        Memory.FramedTriple.pure (c := 0) ⟨?_, ?_⟩))).mono (by omega) fun _ _ => id
-  · have hmem1 : t.mem 1 = 2 ^ n :=
-      (hframe 1 (by dsimp only [s₂]; omega) (by simp)).trans
-        (Function.update_self 1 (2 ^ n) s₀.mem)
-    rw [outputList_eq_iff]
+  framed_triple
+  have hmem1 : t.mem 1 = 2 ^ n :=
+    (hframe.2 1 (by dsimp only [s₂]; omega) (by simp)).trans
+      (Function.update_self 1 (2 ^ n) s₀.mem)
+  refine ⟨?_, ?_⟩
+  · rw [outputList_eq_iff]
     refine ⟨by simp [hmem1], fun k => ?_⟩
     have hk_lt : k.val < 2 ^ n := by simpa using k.isLt
     change t.mem (1 + 1 + k.val) =
       (List.ofFn ((List.finRange n).foldl (tablePass opWord) t₀))[k.val]
     rw [show 1 + 1 + k.val = 2 + k.val by omega, List.getElem_ofFn, h.2 ⟨k.val, hk_lt⟩]
   · rw [List.length_ofFn]
-    exact hfit_addr.of_le (by omega)
+    fits
 
 /-! ## Pure Yates intermediate-value bounds -/
 
@@ -1002,10 +940,10 @@ theorem natZetaAtProg_spec {w : ℕ} (base n bound : ℕ) (t₀ : Fin (2 ^ n) �
     (opProg := natAddProg) (opSafe := fun w d _ => Fits w (Prod.fst d + Prod.snd d)) (· + ·)
     (fun v => v ≤ bound) t₀
     (fun s u v hu hv => by
-      have hfit_uv : Fits w (u + v) := hfit_bound.of_le (by omega)
+      have hfit_uv : Fits w (u + v) := by fits
       exact ⟨hfit_uv, hfit_uv, Memory.FramedTriple.pure ⟨rfl, rfl⟩⟩)
     hP_fold s₀ hfr hfit_addr harr
-  have hfit1 : Fits w 1 := hfit_addr.of_le (by have := Nat.one_le_two_pow (n := n); omega)
+  have hfit1 : Fits w 1 := by fits
   refine ⟨⟨hfit1, hsafe⟩, ?_⟩
   unfold natZetaAtProg
   refine (Memory.FramedTriple.call hloop subset_rfl fun _ t ht _ =>

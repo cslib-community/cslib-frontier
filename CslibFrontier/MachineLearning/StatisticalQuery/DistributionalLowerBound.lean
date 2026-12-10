@@ -13,11 +13,12 @@ public import Mathlib.Analysis.Real.Sqrt
 
 import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -421,21 +422,21 @@ inductive DetOneMStatAlg (X : Type*) (L : ℕ) : ℕ → Type _ where
 
 /-! ### Core bad-set and tolerance lemmas for `HasStatDimAtLeast` -/
 
+open Classical in
 /-- For a single query `h : X → Fin L` and bin `ℓ`, the set of distributions in `𝒟₀` where
 $|p'_\ell - p_\ell| > \kappa \sqrt{p_\ell}$ has size strictly less than $|\mathcal{D}_0| / d$. -/
 private noncomputable def binBadSet {X : Type*} [Fintype X] {L : ℕ} (𝒟₀ : Finset (PMF X))
-    (D : PMF X) (κ : ℝ) (h : X → Fin L) (ℓ : Fin L) : Finset (PMF X) := by
-  classical
-  exact 𝒟₀.filter fun D' ↦
+    (D : PMF X) (κ : ℝ) (h : X → Fin L) (ℓ : Fin L) : Finset (PMF X) :=
+  𝒟₀.filter fun D' ↦
     0 < mvstatProb L D h {ℓ} ∧
       κ * Real.sqrt (mvstatProb L D h {ℓ}) <
         |mvstatProb L D' h {ℓ} - mvstatProb L D h {ℓ}|
 
+open Classical in
 /-- Total bad set $B(h) = \bigcup_{\ell \in \mathrm{Fin}\,L} B_\ell(h)$ for query `h`. -/
 private noncomputable def queryBadSet {X : Type*} [Fintype X] {L : ℕ} (𝒟₀ : Finset (PMF X))
-    (D : PMF X) (κ : ℝ) (h : X → Fin L) : Finset (PMF X) := by
-  classical
-  exact Finset.univ.biUnion fun ℓ : Fin L ↦ binBadSet 𝒟₀ D κ h ℓ
+    (D : PMF X) (κ : ℝ) (h : X → Fin L) : Finset (PMF X) :=
+  Finset.univ.biUnion fun ℓ : Fin L ↦ binBadSet 𝒟₀ D κ h ℓ
 
 private theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
     {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} {d : ℕ}
@@ -702,13 +703,7 @@ private theorem DetMVStatAlg.card_refBadSet_le {X : Type*} [Fintype X] [Decidabl
     have h1 := card_queryBadSet_le hκ hd1 h𝒟₀ne hsd h
     have h2 := DetMVStatAlg.card_refBadSet_le hκ hd1 h𝒟₀ne hsd
       (next (fun ℓ ↦ mvstatProb L D h {ℓ}))
-    have hcast : ((queryBadSet 𝒟₀ D κ h ∪
-          (next (fun ℓ ↦ mvstatProb L D h {ℓ})).refBadSet 𝒟₀ D κ).card : ℝ) ≤
-        ((queryBadSet 𝒟₀ D κ h).card : ℝ) +
-          (((next (fun ℓ ↦ mvstatProb L D h {ℓ})).refBadSet 𝒟₀ D κ).card : ℝ) := by
-      exact_mod_cast hunion
-    push_cast
-    linarith
+    cast_linarith
 
 private theorem DetMVStatAlg.run_eq_ref_of_notMem_refBadSet {X : Type*} [Fintype X]
     [DecidableEq (PMF X)] {L : ℕ} (𝒟₀ : Finset (PMF X)) (D D' : PMF X) (κ : ℝ) :
@@ -820,16 +815,9 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
               (by exact_mod_cast Finset.card_le_card Finset.inter_subset_right)
               ENNReal.toReal_nonneg
     have hstep2 : ∑ ω : Ω, (μ ω).toReal * (((A ω).refBadSet 𝒟₀ D κ).card : ℝ) ≤
-        (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
-      calc ∑ ω : Ω, (μ ω).toReal * (((A ω).refBadSet 𝒟₀ D κ).card : ℝ)
-          ≤ ∑ ω : Ω, (μ ω).toReal * ((q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ))) :=
-            Finset.sum_le_sum fun ω _ ↦ mul_le_mul_of_nonneg_left
-              (DetMVStatAlg.card_refBadSet_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω))
-              ENNReal.toReal_nonneg
-        _ = (∑ ω : Ω, (μ ω).toReal) * ((q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ))) := by
-            rw [← Finset.sum_mul]
-        _ = (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
-            rw [Cslib.Probability.PMF.sum_toReal μ, one_mul]
+        (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) :=
+      Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun ω _ ↦
+        DetMVStatAlg.card_refBadSet_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω)
     rw [div_le_iff₀ hD0pos]
     have hmul : ((∑ ω : Ω, if (A ω).run O_ref = true then (μ ω).toReal else 0) +
           (q : ℝ) * (L : ℝ) / (d : ℝ)) * (𝒟₀.card : ℝ) =
@@ -1116,13 +1104,11 @@ private theorem DetOneMStatAlg.avg_hitsBad_prob_le {X : Type*} [Fintype X] [Deci
         (∑ D' ∈ 𝒟₀, if D' ∈ queryBadSet 𝒟₀ D κ h then (1 : ℝ) else 0) / (𝒟₀.card : ℝ) ≤
           (L : ℝ) / (d : ℝ) := by
       rw [Finset.sum_ite_mem, Finset.sum_const, nsmul_eq_mul, mul_one, div_le_iff₀ hD0pos]
-      have hcard_le : ((𝒟₀ ∩ queryBadSet 𝒟₀ D κ h).card : ℝ) ≤
-          ((queryBadSet 𝒟₀ D κ h).card : ℝ) := by
-        exact_mod_cast Finset.card_le_card Finset.inter_subset_right
       have hqb := card_queryBadSet_le hκ hd1 h𝒟₀ne hsd h
       have hmul : (L : ℝ) / (d : ℝ) * (𝒟₀.card : ℝ) = (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
         ring
-      linarith
+      cast_linarith [Finset.card_le_card
+        (Finset.inter_subset_right (s₁ := 𝒟₀) (s₂ := queryBadSet 𝒟₀ D κ h))]
     have hih_avg :
         (∑ D' ∈ 𝒟₀, ∑ ℓ : Fin L, mvstatProb L D h {ℓ} *
           ∑ z : Fin m → Fin L,
@@ -1243,12 +1229,9 @@ private theorem DetOneMStatAlg.avg_acceptProb_sub_le {X : Type*} [Fintype X] {L 
     simpa only [law, bad, transcriptLaw, toOuterMeasure_apply_toReal, Set.mem_ofPred_eq,
       ofRealWeights_toReal] using DetOneMStatAlg.avg_hitsBad_prob_le hκ hd1 h𝒟₀ne hsd alg
   · -- When `(1 / 2) * L * κ² > 1` and `m ≥ 1`, `2 * √(m * L * κ²) > 2 > 1 ≥ |acc D' - acc D|`.
-    have hm1 : (1 : ℝ) ≤ (m : ℝ) := by
-      have : 1 ≤ m := Nat.pos_of_ne_zero hm0
-      exact_mod_cast this
     have hbig : 1 < (m : ℝ) * (L : ℝ) * κ ^ 2 := by
       have hgt : 1 < (1 / 2 : ℝ) * (L : ℝ) * κ ^ 2 := lt_of_not_ge hsmall
-      nlinarith
+      cast_nlinarith [Nat.pos_of_ne_zero hm0]
     have hsqrt_gt1 : 1 ≤ Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) :=
       Real.one_le_sqrt.mpr hbig.le
     have hle1 : (∑ D' ∈ 𝒟₀, |alg.acceptProb D' - alg.acceptProb D|) / (𝒟₀.card : ℝ) ≤ 1 := by
@@ -1318,13 +1301,9 @@ theorem oneMStat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L m d : �
               ((∑ D' ∈ 𝒟₀, |(A ω).acceptProb D' - (A ω).acceptProb D|) / (𝒟₀.card : ℝ)) := by
             rw [Finset.sum_comm, Finset.sum_div]
             refine Finset.sum_congr rfl fun ω _ ↦ by rw [← Finset.mul_sum, mul_div_assoc]
-        _ ≤ ∑ ω : Ω, (μ ω).toReal *
-              ((m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2)) :=
-            Finset.sum_le_sum fun ω _ ↦ mul_le_mul_of_nonneg_left
-              (DetOneMStatAlg.avg_acceptProb_sub_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω))
-              ENNReal.toReal_nonneg
-        _ = (m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
-            rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal μ, one_mul]
+        _ ≤ (m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) :=
+            Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun ω _ ↦
+              DetOneMStatAlg.avg_acceptProb_sub_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω)
     exact hdiff_ge.trans hdiff_le
   by_contra hlt
   push Not at hlt

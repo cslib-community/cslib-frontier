@@ -122,25 +122,15 @@ theorem uniformPolynomialTime_of_mem_P {A : Set α} (h : A ∈ Cslib.Complexity.
       (fun a => (encIn a).length) := by
   obtain ⟨f, ⟨t, s, ht, -, K, Q, hfin, tm, htm⟩, hA⟩ := h
   have := Fintype.ofFinite Q
-  -- The words of the simulator stay below `D (n + 1) ^ e`.
-  have hS : PolynomiallyBounded fun n => simBound K (Fintype.card Q) n (t n) := by
-    unfold simBound
-    fun_prop
-  obtain ⟨D, e, hD⟩ := polynomiallyBounded_iff_le.1 hS
+  obtain ⟨c, hc, hsim⟩ := exists_logWidth_simProgram ht tm (fun a => (htm a).runFrom_of_le le_rfl)
+    2 fun a => by
+    simp only [encBool_apply, List.length_singleton, logWidth]; nlinarith
   refine ⟨fun n => simTime K (Fintype.card Q) (t n),
-    (PolynomiallyBounded.const _).add (ht.mul (.const _)), D + e + 2, by omega, regs K,
+    (PolynomiallyBounded.const _).add (ht.mul (.const _)), c, hc, regs K,
     simProgram tm.tr tm.q₀ (Fintype.equivFin Q), fun a w hw _ => ?_,
     inputAdmissible_of_widthIndependent _ _⟩
-  obtain ⟨hhalt, hout⟩ := (htm a).runFrom_of_le le_rfl
-  have hb : simBound K (Fintype.card Q) (encIn a).length (t (encIn a).length) < 2 ^ w :=
-    calc _ ≤ D * ((encIn a).length + 1) ^ e := hD _
-      _ < 2 ^ logWidth (D + e) (encIn a).length := lt_two_pow_logWidth _ _ _
-      _ ≤ 2 ^ w := Nat.pow_le_pow_right (by norm_num)
-        ((logWidth_mono (by omega) le_rfl).trans hw)
-  have hw2 : 2 ≤ w := le_trans (by unfold logWidth; nlinarith) hw
-  obtain ⟨n, hn, hex⟩ := executes_simProgram (fun _ _ _ => rfl) (Fintype.equivFin Q) hhalt hb
-    (by simp only [hout, encBool_apply, List.length_singleton]; omega)
-  rw [hout, encBool_apply, Cslib.BitString.lsbValue_singleton] at hex
+  obtain ⟨n, hn, hex⟩ := hsim a w hw
+  rw [encBool_apply, Cslib.BitString.lsbValue_singleton] at hex
   refine ⟨(f a).toNat, n, hex, hn, Bool.toNat_le _, ?_⟩
   rw [hA a]
   cases f a <;> simp

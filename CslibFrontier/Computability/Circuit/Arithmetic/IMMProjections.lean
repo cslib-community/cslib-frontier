@@ -14,6 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Relay
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Characteristic-free projections of `IMM`, the determinant, and the permanent
@@ -201,11 +202,7 @@ theorem eq_permanent_submatrix_add_one_of_eq_single_add_vecMul :
     refine Finset.sum_congr rfl fun i _ => ?_
     have hA_last : ((N + 1).submatrix Fin.castSucc Fin.succ) i (Fin.last m) =
         N i.castSucc (Fin.last (m + 1)) := by
-      have hne : i.castSucc ≠ (Fin.last m).succ := by
-        intro h
-        have := congrArg Fin.val h
-        simp only [Fin.val_castSucc, Fin.val_succ, Fin.val_last] at this
-        omega
+      have hne : i.castSucc ≠ (Fin.last m).succ := by fin_index
       change N i.castSucc (Fin.last m).succ +
           (1 : Matrix (Fin (m + 2)) (Fin (m + 2)) R) i.castSucc (Fin.last m).succ =
         N i.castSucc (Fin.last (m + 1))
@@ -368,11 +365,9 @@ private theorem immVertexMat_eq_zero_of_le (n d' : ℕ) [NeZero n]
   rcases x with i | ⟨l₁, u⟩ | i <;> rcases y with j | ⟨l₂, v⟩ | j <;>
     simp only [immVertexMat, Matrix.of_apply]
   · rw [ite_eq_right]
-    intro _
-    simp only [immVertexEquiv, Equiv.trans_apply, Equiv.sumCongr_apply, Equiv.refl_apply,
+    fin_index [immVertexEquiv, Equiv.trans_apply, Equiv.sumCongr_apply, Equiv.refl_apply,
       Sum.map_inl, Sum.map_inr, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right,
-      finCongr_apply, Fin.val_cast, Fin.val_castAdd, Fin.val_natAdd, Fin.val_eq_zero] at hle
-    omega
+      finCongr_apply]
   · rw [ite_eq_right]
     intro hstep
     simp only [immVertexEquiv, Equiv.trans_apply, Equiv.sumCongr_apply,
@@ -384,12 +379,9 @@ private theorem immVertexMat_eq_zero_of_le (n d' : ℕ) [NeZero n]
       omega
     omega
   · rw [ite_eq_right]
-    intro _
-    simp only [immVertexEquiv, Equiv.trans_apply, Equiv.sumCongr_apply, Equiv.refl_apply,
+    fin_index [immVertexEquiv, Equiv.trans_apply, Equiv.sumCongr_apply, Equiv.refl_apply,
       Sum.map_inr, Sum.map_inl, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right,
-      finCongr_apply, Fin.val_cast, Fin.val_natAdd, Fin.val_castAdd] at hle
-    have hlt := (finProdFinEquiv (l₁, u)).isLt
-    omega
+      finCongr_apply]
 
 private theorem immVertexPath_eq (n d' : ℕ) [NeZero n] :
     immVertexPath K n d' =

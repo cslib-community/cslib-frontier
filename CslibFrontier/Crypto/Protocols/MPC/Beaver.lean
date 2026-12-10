@@ -11,9 +11,12 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -168,11 +171,9 @@ theorem eval_beaverTripleFunctionality_eq_bind_sharedMul (p m : ℕ) [NeZero p] 
       (PMF.uniformOfFintype (Fin m → ZMod p × ZMod p)).bind fun ab =>
         (ProbComp.eval (sharedMulFunctionality m ab)).map fun c i =>
           ⟨(ab i).1, (ab i).2, c i⟩ := by
-  simp only [beaverTripleFunctionality, sharedMulFunctionality, bind_pure_comp, pmf_norm,
-    ProbComp.eval_uniform]
-  rw [← PMF.uniformOfFintype_bind_bind_equiv
-    (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => ZMod p) (fun _ => ZMod p)).symm]
-  rfl
+  simp only [beaverTripleFunctionality, sharedMulFunctionality, pmf_norm, ProbComp.eval_uniform]
+  relabel_uniform
+    (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => ZMod p) (fun _ => ZMod p)).symm
 
 /-- Support characterization for `beaverTripleFunctionality`: an `m`-tuple of triple shares lies in
 the support if and only if `∑ i, (t i).c = (∑ i, (t i).a) * (∑ i, (t i).b)`. -/
@@ -437,9 +438,8 @@ theorem perfectSemiHonestPrivateProper_beaverMul (p m : ℕ) [NeZero p] :
       simpa only [baseTerm, beaverMulShare, localMaskedOpening, Prod.sub_def] using
         sum_beaverMulShare_eq_mul xy (fun i => ⟨(ab i).1, (ab i).2, c i⟩) hc))
   congr 1 with z : 1
-  rw [← PMF.uniformOfFintype_bind_bind_equiv
-    (Equiv.arrowProdEquivProdArrow I (fun _ => ZMod p) (fun _ => ZMod p)).symm]
-  rfl
+  relabel_uniform
+    (Equiv.arrowProdEquivProdArrow I (fun _ => ZMod p) (fun _ => ZMod p)).symm
 
 /-! ### Additive-error tampered-opening attack illustration on unauthenticated 2-party Beaver
 multiplication -/
@@ -517,23 +517,8 @@ theorem one_le_add_advantage_tamperedOpening {p : ℕ} [NeZero p] (hp : 2 ≤ p)
     simp [tamperedOpeningTestOne, bind_pure_comp, h01]
   have hreal1 : tamperedOpeningTestOne p (tamperedOpeningReal p 1) = PMF.pure true := by
     simp [tamperedOpeningTestOne, bind_pure_comp]
-  have h1 : Game.advantage (PMF.pure false) (PMF.pure true) = 1 := by
-    rw [Game.advantage_pure_false_left]
-    simp [Game.succProbability]
-  calc (1 : ℝ≥0)
-      = Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p (tamperedOpeningReal p 1)) := by
-          rw [hreal0, hreal1, h1]
-    _ ≤ Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p blindGuess) +
-        Game.advantage (tamperedOpeningTestOne p blindGuess)
-          (tamperedOpeningTestOne p (tamperedOpeningReal p 1)) :=
-          Game.advantage_triangle _ _ _
-    _ = Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p blindGuess) +
-        Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 1))
-          (tamperedOpeningTestOne p blindGuess) := by
-          rw [Game.advantage_comm (tamperedOpeningTestOne p blindGuess)]
+  rw [← Game.advantage_pure_of_ne Bool.false_ne_true, ← hreal0, ← hreal1]
+  game_trans [tamperedOpeningTestOne p blindGuess] using [le_rfl, le_rfl]
 
 /-- Standalone hidden-bit game for `tamperedOpeningReal`: samples a uniform secret bit `b` for
 party `0`'s input `x ∈ {0, 1}`, runs `tamperedOpeningReal p x`, and tests whether the extracted
@@ -579,15 +564,9 @@ theorem le_advantage_tamperedOpeningBitGame {p : ℕ} [NeZero p] (hp : 2 ≤ p)
     · by_cases hg1 : g = 1
       · simp [PMF.uniformOfFintype_apply, hg1]
       · simp [PMF.uniformOfFintype_apply, hg0, hg1]
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, hreal]
-  have hsucc_real : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by
-    simp [Game.succProbability]
-  have hsucc_ideal :
-      (Game.succProbability (tamperedOpeningIdealBitGame p blindGuess) : ℝ) ≤ 1 / 2 := by
-    rw [Game.coe_succProbability]
-    have htr := ENNReal.toReal_mono (by simp) hideal_le
-    simpa [ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div] using htr
-  rw [hsucc_real, show ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 by norm_num]
-  linarith [le_abs_self (1 - (Game.succProbability (tamperedOpeningIdealBitGame p blindGuess) : ℝ))]
+  ennreal_to_real at hideal_le
+  rw [← NNReal.coe_le_coe, hreal, Game.coe_advantage_pure_true_left]
+  push_cast
+  linarith
 
 end Cslib.Crypto.Protocols.MPC.Beaver

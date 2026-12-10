@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Subdivision
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Maps
+import CslibFrontier.Tactic.FinsetCard
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Tactic.Linarith
 
@@ -288,17 +289,9 @@ theorem realizationPoints_sdiff_card_le [Finite V] (W : WeightedGraph V) :
     (realizationPoints W \ Finset.univ.image vertex).card ≤
       2 * Nat.card W.graph.edgeSet := by
   intro _
-  let : Fintype W.graph.edgeSet := Fintype.ofFinite _
-  have himg (f : W.graph.edgeSet → MetricGraph W) :
-      (Finset.univ.image f).card ≤ Nat.card W.graph.edgeSet :=
-    Finset.card_image_le.trans_eq (Finset.card_univ.trans Fintype.card_eq_nat_card)
-  have hsub : realizationPoints W \ Finset.univ.image vertex ⊆
-      Finset.univ.image (bp1 W) ∪ Finset.univ.image (bp2 W) := fun _ hq => by
-    rw [Finset.mem_sdiff, realizationPoints, Finset.union_assoc, Finset.mem_union] at hq
-    exact hq.1.resolve_left hq.2
-  rw [two_mul]
-  exact (Finset.card_le_card hsub).trans
-    ((Finset.card_union_le _ _).trans (Nat.add_le_add (himg _) (himg _)))
+  dsimp only [realizationPoints]
+  rw [← @Fintype.card_eq_nat_card _ (Fintype.ofFinite _)]
+  finset_card
 
 /-- The three-segment subdivision of `W` used for the Euclidean straight-edge realization. -/
 noncomputable def realizationSubdivision [Finite V] (W : WeightedGraph V) :

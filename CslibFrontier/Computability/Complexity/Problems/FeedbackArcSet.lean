@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.FeedbackVertexSet
 public import CslibFrontier.Computability.Complexity.Problems.Graph.VertexColors
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Feedback arc sets
@@ -138,10 +133,9 @@ private theorem computableInPolyTime_backArcs :
 
 private theorem computableInPolyTime_check :
     ComputableInPolyTime check (encProd encFeedbackArcSet (encList encNat)) encBool := by
-  have hb := computableInPolyTime_backArcs
-  exact binary_le' (unary_to_binary.comp ((length_list _).comp
-    ((computableInPolyTime_selectDistinct _).comp
-      (hb.prod ((bitsReplicate true).comp ((length_list _).comp hb)))))) (by fun_prop)
+  have _ := computableInPolyTime_backArcs
+  have _ := computableInPolyTime_selectDistinct (encProd encNat encNat)
+  polytime [check]
 
 private theorem check_iff (x : FeedbackArcSetInstance × List ℕ) :
     check x = true ↔ (backArcs x.1.graph x.2).toFinset.card ≤ x.1.bound := by

@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The `q`-Strong Diffie–Hellman assumption and modulo-`q` polynomial division
@@ -221,11 +221,22 @@ theorem polyDivLinear_polyProd_rem_ne_zero {q β m : ℕ} (hq : q.Prime) (msgs :
 
 /-! ### Polynomial-time certificates for polynomial arithmetic -/
 
-/-- Framed input encoding for modulo-`q` polynomial division `((q, m), cs)`: `q` is delimited
-before `m` inside `encProd encNat encNat`, the pair `(q, m)` is delimited before `cs`, and
-`encList encNat` delimits each coefficient in `cs` in standard binary natural representation. -/
-private abbrev encModPolyArg : ((ℕ × ℕ) × List ℕ) ↪ List Bool :=
-  encProd (encProd encNat encNat) (encList encNat)
+/-- Private input bundle for modulo-`q` linear polynomial division: modulus `q`, root shift `m`,
+and coefficient list `cs`. -/
+private structure ModPolyArg where
+  /-- Modulus `q` (binary `encNat`). -/
+  modulus : ℕ
+  /-- Linear-factor shift `m` (binary `encNat`). -/
+  point : ℕ
+  /-- Polynomial coefficient list (`encList encNat`). -/
+  coeffs : List ℕ
+
+/-- Private flat encoding of `ModPolyArg`: framed binary `modulus`, framed binary `point`, then
+`encList encNat` `coeffs`. -/
+private enc_structure encModPolyArg : ModPolyArg where
+  modulus : encNat,
+  point : encNat,
+  coeffs : (encList encNat)
 
 /-- `polyProd` is computable in polynomial time on arbitrary encoded arguments. -/
 @[fun_prop]
@@ -235,56 +246,21 @@ theorem computableInPolyTime_polyProd {γ : Type} {encIn : γ ↪ List Bool}
     (hβ : ComputableInPolyTime β encIn encNat)
     (hmsgs : ComputableInPolyTime msgs encIn (encList encNat)) :
     ComputableInPolyTime (fun a => polyProd (q a) (β a) (msgs a))
-      encIn (encList encNat) := by
-  have hzero : ComputableInPolyTime (fun a => decide (q a = 0)) encIn encBool := by fun_prop
-  have hmod : ComputableInPolyTime (fun a => [β a % q a]) encIn (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.binary_mod' hβ hq).prod (ComputableInPolyTime.const []))
-  have hinit : ComputableInPolyTime
-      (fun a => if q a = 0 then ([] : List ℕ) else [β a % q a]) encIn (encList encNat) :=
-    hzero.ite_decide (ComputableInPolyTime.const []) hmod
-  exact PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear hq hmsgs hinit
+      encIn (encList encNat) :=
+  PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear hq hmsgs (by realize_ppt)
 
+@[local fun_prop]
 private theorem computableInPolyTime_polyDivLinear_aux :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => polyDivLinear p.1.1 p.1.2 p.2)
+    ComputableInPolyTime (fun p : ModPolyArg => polyDivLinear p.modulus p.point p.coeffs)
       encModPolyArg (encProd (encList encNat) encNat) := by
-  let encStep := encProd (encProd (encProd encNat encNat) (encProd (encList encNat) encNat)) encNat
-  have hrem : ComputableInPolyTime
-      (fun x : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ =>
-        (x.2 % x.1.1.1 + (x.1.1.1 - x.1.1.2 * x.1.2.2 % x.1.1.1)) % x.1.1.1)
-      encStep encNat :=
-    .binary_mod' (.binary_add' (.binary_mod' (by fun_prop) (by fun_prop))
-      (.binary_sub' (by fun_prop) (.binary_mod' (by fun_prop) (by fun_prop)))) (by fun_prop)
-  have hstep : ComputableInPolyTime
-      (fun x : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => polyDivLinearStep x.1.1 x.1.2 x.2)
-      encStep (encProd (encList encNat) encNat) :=
-    (by fun_prop : ComputableInPolyTime
-      (fun x : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => decide (x.1.1.1 = 0)) encStep encBool).ite_decide
-      (by fun_prop) ((by fun_prop : ComputableInPolyTime
-        (fun x : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => x.1.2.2 :: x.1.2.1)
-        encStep (encList encNat)).prod hrem)
-  have hqPoly : PolyBounded (fun p : (ℕ × ℕ) × List ℕ => (encModPolyArg p).length)
-      fun p => (encNat p.1.1).length :=
-    (by fun_prop : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1)
-      encModPolyArg encNat).polyBounded_length
-  have hcsPoly : PolyBounded (fun p : (ℕ × ℕ) × List ℕ => (encModPolyArg p).length)
-      fun p => p.2.length :=
-    (by fun_prop : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.2)
-      encModPolyArg (encList encNat)).polyBounded_length.mono fun p =>
-        length_le_length_encList encNat p.2
-  have hSize : PolyBounded (fun p : (ℕ × ℕ) × List ℕ => (encModPolyArg p).length)
-      fun p => 2 * (p.2.length * (2 * (encNat p.1.1).length + 1)) + 1 +
-        (encNat p.1.1).length :=
-    ((PolyBounded.const 2).mul
-      (hcsPoly.mul (((PolyBounded.const 2).mul hqPoly).add (.const 1))) |>.add
-      (.const 1)).add hqPoly
   exact (ComputableInPolyTime.foldlWith_spec
-    (par := fun p : (ℕ × ℕ) × List ℕ => p.1) (list := fun p => p.2.reverse)
+    (encA := encNat) (par := fun p : ModPolyArg => (p.modulus, p.point))
+    (list := fun p => p.coeffs.reverse)
     (init := fun _ => ([], 0)) (step := polyDivLinearStep)
-    (by fun_prop) (by polytime) (by fun_prop) hstep
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt [polyDivLinearStep])
     (fun p pre acc =>
-      if p.1.1 = 0 then acc = ([], 0)
-      else (∀ x ∈ acc.1, x < p.1.1) ∧ acc.2 < p.1.1 ∧ acc.1.length ≤ pre.length)
+      if p.modulus = 0 then acc = ([], 0)
+      else (∀ x ∈ acc.1, x < p.modulus) ∧ acc.2 < p.modulus ∧ acc.1.length ≤ pre.length)
     (fun p => by split_ifs <;> simp_all [Nat.pos_of_ne_zero])
     (fun p pre acc c _ hinv => by
       split_ifs at hinv ⊢ with hq0
@@ -295,11 +271,13 @@ private theorem computableInPolyTime_polyDivLinear_aux :
         rcases hx with rfl | hx
         · exact hinv.2.1
         · exact hinv.1 x hx)
-    hSize
+    (size := fun p => 2 * (p.coeffs.length * (2 * (encNat p.modulus).length + 1)) + 1 +
+      (encNat p.modulus).length)
+    (by growth_poly)
     fun p pre acc hpre hinv => by
       split_ifs at hinv with hq0
       · simp [hinv, hq0]
-      · have hpreLen : pre.length ≤ p.2.length := by simpa using hpre.length_le
+      · have hpreLen : pre.length ≤ p.coeffs.length := by simpa using hpre.length_le
         have hlen1 := length_encList_le_mul encNat (hinv.2.2.trans hpreLen)
           fun x hx => length_encNat_mono (hinv.1 x hx).le
         have hlen2 := length_encNat_mono hinv.2.1.le
@@ -315,7 +293,7 @@ theorem computableInPolyTime_polyDivLinear {γ : Type} {encIn : γ ↪ List Bool
     (hcs : ComputableInPolyTime cs encIn (encList encNat)) :
     ComputableInPolyTime (fun a => polyDivLinear (q a) (m a) (cs a))
       encIn (encProd (encList encNat) encNat) :=
-  computableInPolyTime_polyDivLinear_aux.comp ((hq.prod hm).prod hcs)
+  computableInPolyTime_polyDivLinear_aux.comp' (g := fun a => ⟨q a, m a, cs a⟩) (by realize_ppt)
 
 /-! ### The `q`-Strong Diffie–Hellman assumption -/
 

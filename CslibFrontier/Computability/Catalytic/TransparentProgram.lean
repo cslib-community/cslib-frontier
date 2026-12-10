@@ -13,7 +13,9 @@ public import CslibFrontier.Computability.Circuit.Formula
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Relation.RelatesWithinSteps
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Abel
@@ -733,15 +735,7 @@ theorem reflAdjMat_pow_two_clog_lt {n : ℕ} (hn : 1 ≤ n) (adj : Fin n → Fin
     (u v : Fin n) :
     (reflAdjMat (R := ℕ) adj ^ (2 ^ Nat.clog 2 n)) u v < 2 ^ reachBitWidth n := by
   have hLpos : 1 ≤ 2 ^ Nat.clog 2 n := Nat.one_le_pow _ _ (by decide)
-  have hLle : 2 ^ Nat.clog 2 n ≤ 2 * n := by
-    rcases eq_or_ne n 1 with rfl | hne
-    · simp
-    · have hgt : 1 < n := by omega
-      have hpos : 0 < Nat.clog 2 n := Nat.clog_pos (by decide) hgt
-      have hlt : 2 ^ (Nat.clog 2 n - 1) < n := Nat.pow_pred_clog_lt_self 2 hgt
-      have hpow : 2 ^ Nat.clog 2 n = 2 * 2 ^ (Nat.clog 2 n - 1) := by
-        conv_lhs => rw [← Nat.sub_add_cancel hpos, pow_succ']
-      omega
+  have hLle : 2 ^ Nat.clog 2 n ≤ 2 * n := by nat_log
   have hnle : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide) n
   calc (reflAdjMat (R := ℕ) adj ^ (2 ^ Nat.clog 2 n)) u v
       ≤ n ^ (2 ^ Nat.clog 2 n - 1) := reflAdjMat_pow_le adj _ hLpos u v
@@ -867,16 +861,9 @@ private theorem ofBits_update_flip {m : ℕ} (bits : Fin m → Bool) (idx : Fin 
     ofBits (Function.update bits idx (!bits idx)) =
       ofBits bits +
         if bits idx then -(2 ^ idx.val : ZMod (2 ^ m)) else (2 ^ idx.val : ZMod (2 ^ m)) := by
-  let f : Fin m → ZMod (2 ^ m) := fun i => if bits i then (2 ^ i.val : ZMod (2 ^ m)) else 0
-  let g : Fin m → ZMod (2 ^ m) :=
-    fun i => if Function.update bits idx (!bits idx) i then (2 ^ i.val : ZMod (2 ^ m)) else 0
-  have hrest : ∑ i ∈ Finset.univ.erase idx, g i = ∑ i ∈ Finset.univ.erase idx, f i :=
-    Finset.sum_congr rfl fun i hi => by
-      simp only [f, g, Function.update_of_ne (Finset.ne_of_mem_erase hi)]
-  change ∑ i : Fin m, g i = (∑ i : Fin m, f i) + _
-  rw [← Finset.add_sum_erase Finset.univ g (Finset.mem_univ idx),
-    ← Finset.add_sum_erase Finset.univ f (Finset.mem_univ idx), hrest]
-  cases hb : bits idx <;> simp [f, g, hb] <;> ring
+  rw [ofBits, ofBits, Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ idx)
+    (fun i (b : Bool) => if b = true then (2 ^ i.val : ZMod (2 ^ m)) else 0)]
+  cases bits idx <;> simp
 
 /-- Unified ripple-carry (`add = true`) / ripple-borrow (`add = false`) invariant
 on `ZMod (2 ^ m)`. -/

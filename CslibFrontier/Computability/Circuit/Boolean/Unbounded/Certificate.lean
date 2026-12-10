@@ -12,14 +12,11 @@ public import CslibFrontier.Computability.Circuit.Weft
 public import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
 /-!
@@ -702,14 +699,12 @@ theorem computableInPolyTime_checks
     ComputableInPolyTime (fun a => (cf a).flatMap (claimChecks (nf a) (gf a))) encIn
       (encList (encProd encNat encBool)) := by
   refine ComputableInPolyTime.flatMapWithInput hc ?_
-  have hgate : ComputableInPolyTime (fun p : γ × (ℕ × Bool) => gateAt (nf p.1) (gf p.1) p.2.1)
-      (encProd encIn (encProd encUnary encBool)) (Circuit.encGate encOp) :=
-    ComputableInPolyTime.listGetDWithInput (hg.comp (by fun_prop)) (by fun_prop) _
   simp only [claimChecks_eq]
-  exact ComputableInPolyTime.ite' (by fun_prop)
-    (ComputableInPolyTime.cons'
-      ((ComputableInPolyTime.unary_to_binary.comp (by fun_prop)).prod (by fun_prop)) (.const []))
-    (by polytime)
+  have _ : ComputableInPolyTime (fun p : γ × (ℕ × Bool) => p.2)
+      (encProd encIn (encProd encUnary encBool)) (encProd encNat encBool) := by
+    simpa only [Prod.eta] using (by polytime : ComputableInPolyTime
+      (fun p : γ × (ℕ × Bool) => (p.2.1, p.2.2)) _ _)
+  polytime [gateAt]
 
 private theorem computableInPolyTime_smallDepthOp (d : ℕ) :
     ComputableInPolyTime (fun l : List ℕ => smallDepthOp d Op.not l) (encList encUnary)
@@ -737,9 +732,7 @@ private theorem computableInPolyTime_smallDepths (d : ℕ)
     (ComputableInPolyTime.replicate hn (ComputableInPolyTime.const 0)) hstep
     (growth := 2 * (d + 1) + 5) fun sd g => by
       have := smallDepthOp_le d g.1 (g.2.map (sd.getD · (d + 1)))
-      simp only [encList_append, List.length_append, encList_cons, encList_nil, List.append_nil,
-        length_delimit, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [encList_append, List.append_nil]
 
 /-- **The certificate check is polynomial-time**, for a fixed depth bound `d` and inputs, gates,
 output and claims computed in polynomial time. -/
@@ -749,16 +742,16 @@ theorem computableInPolyTime_claimsValid (d : ℕ)
     (ho : ComputableInPolyTime of encIn encNat)
     (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
     ComputableInPolyTime (fun a => claimsValid d (nf a) (gf a) (of a) (cf a)) encIn encBool := by
-  have hval := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encBool)
+  have _ := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encBool)
     (encL := encList (encSilentOption encBool)) none
     (computableInPolyTime_kleeneEval (computableInPolyTime_claimInputs hn hc)
       (computableInPolyTime_overrideGates hn hg hc)) ho
-  refine ComputableInPolyTime.bool_and' (by polytime)
-    (ComputableInPolyTime.allWithInput (computableInPolyTime_checks hn hg hc) ?_)
-  exact ComputableInPolyTime.unary_le'
-    (ComputableInPolyTime.listGetD_binary (encA := encUnary) (encL := encList encUnary) (d + 1)
-      ((computableInPolyTime_smallDepths d hn hg).comp (by fun_prop)) (by fun_prop))
-    (by fun_prop)
+  have _ := ComputableInPolyTime.listGetD_binary (encA := encUnary) (encL := encList encUnary)
+    (d + 1) ((computableInPolyTime_smallDepths d hn hg).comp
+      (g := fun p : γ × (ℕ × Bool) => p.1) (by polytime))
+    (by polytime : ComputableInPolyTime (fun p : γ × (ℕ × Bool) => p.2.1)
+      (encProd encIn (encProd encNat encBool)) encNat)
+  polytime [claimsValid]
 
 end PolyTime
 

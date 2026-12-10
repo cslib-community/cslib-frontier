@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.Space
 
 /-!
 # Uniform De Morgan circuits for exact integer matrix powering
@@ -2789,141 +2790,123 @@ section Space
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
+attribute [local fun_prop] leafCount_inSpace
+
+@[local fun_prop]
 private theorem twoPowMinSize_inSpace {M e : α → ℕ}
     (hM : ComputableInSpace M encIn encNat Bs)
     (he : ComputableInSpace e encIn encNat Bs) :
     ComputableInSpace (fun x => 2 ^ min (e x) (Nat.size (M x))) encIn encNat Bs := by
-  refine budget_twoPow (budget_natMin he (budget_comp_linear natSize hM)) ?_
+  refine budget_twoPow (by space) ?_
   obtain ⟨c, hc⟩ := hM.length_le
   exact ⟨c, fun x => (Nat.min_le_right _ _).trans (by rw [← length_encNat_eq_size]; exact hc x)⟩
 
+@[local fun_prop]
 private theorem csa3Size_inSpace {W : α → ℕ} (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => csa3Size (W x)) encIn encNat Bs :=
-  budget_natMul (budget_const 9) hW
+    ComputableInSpace (fun x => csa3Size (W x)) encIn encNat Bs := by space [csa3Size]
 
+@[local fun_prop]
 private theorem csa4Size_inSpace {W : α → ℕ} (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => csa4Size (W x)) encIn encNat Bs :=
-  budget_natMul (budget_const 18) hW
+    ComputableInSpace (fun x => csa4Size (W x)) encIn encNat Bs := by space [csa4Size]
 
+@[local fun_prop]
 private theorem csaTreeSize_inSpace {N W : α → ℕ}
     (hN : ComputableInSpace N encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => csaTreeSize (N x) (W x)) encIn encNat Bs :=
-  budget_natMul (budget_natSub (leafCount_inSpace hN) (budget_const 1)) (csa4Size_inSpace hW)
+    ComputableInSpace (fun x => csaTreeSize (N x) (W x)) encIn encNat Bs := by space [csaTreeSize]
 
+@[local fun_prop]
 private theorem claSize_inSpace {W : α → ℕ} (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => claSize (W x)) encIn encNat Bs :=
-  budget_natAdd
-    (budget_natAdd (budget_natMul (budget_const 2) hW)
-      (budget_natMul (budget_comp_linear natSize hW) (budget_natMul (budget_const 3) hW)))
-    (budget_natMul (budget_const 9) hW)
+    ComputableInSpace (fun x => claSize (W x)) encIn encNat Bs := by space [claSize]
 
+@[local fun_prop]
 private theorem sumBlockSize_inSpace {N W : α → ℕ}
     (hN : ComputableInSpace N encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => sumBlockSize (N x) (W x)) encIn encNat Bs :=
-  budget_natAdd (csaTreeSize_inSpace hN hW) (claSize_inSpace hW)
+    ComputableInSpace (fun x => sumBlockSize (N x) (W x)) encIn encNat Bs := by
+  space [sumBlockSize]
 
+@[local fun_prop]
 private theorem ppSize_inSpace {V W : α → ℕ}
     (hV : ComputableInSpace V encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => ppSize (V x) (W x)) encIn encNat Bs :=
-  budget_natMul (budget_natMul hV hW) hW
+    ComputableInSpace (fun x => ppSize (V x) (W x)) encIn encNat Bs := by space [ppSize]
 
+@[local fun_prop]
 private theorem matEntrySize_inSpace {V W : α → ℕ}
     (hV : ComputableInSpace V encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => matEntrySize (V x) (W x)) encIn encNat Bs :=
-  budget_natAdd (ppSize_inSpace hV hW) (sumBlockSize_inSpace (budget_natMul hV hW) hW)
+    ComputableInSpace (fun x => matEntrySize (V x) (W x)) encIn encNat Bs := by
+  space [matEntrySize]
 
+@[local fun_prop]
 private theorem matMulSize_inSpace {V W : α → ℕ}
     (hV : ComputableInSpace V encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => matMulSize (V x) (W x)) encIn encNat Bs :=
-  budget_natMul (budget_natMul hV hV) (matEntrySize_inSpace hV hW)
+    ComputableInSpace (fun x => matMulSize (V x) (W x)) encIn encNat Bs := by space [matMulSize]
 
+@[local fun_prop]
 private theorem roundsOffset_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => roundsOffset (V x)) encIn encNat Bs :=
-  budget_natAdd (budget_const 2) (budget_natMul (budget_natMul (budget_const 2) hV) hV)
+    ComputableInSpace (fun x => roundsOffset (V x)) encIn encNat Bs := by space [roundsOffset]
 
+@[local fun_prop]
 private theorem matMulOffset_inSpace {V W s half : α → ℕ}
     (hV : ComputableInSpace V encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
     (hs : ComputableInSpace s encIn encNat Bs) (hhalf : ComputableInSpace half encIn encNat Bs) :
-    ComputableInSpace (fun x => matMulOffset (V x) (W x) (s x) (half x)) encIn encNat Bs :=
-  budget_natAdd
-    (budget_natAdd (roundsOffset_inSpace hV)
-      (budget_natMul hs (budget_natMul (budget_const 2) (matMulSize_inSpace hV hW))))
-    (budget_natMul hhalf (matMulSize_inSpace hV hW))
+    ComputableInSpace (fun x => matMulOffset (V x) (W x) (s x) (half x)) encIn encNat Bs := by
+  space [matMulOffset]
 
+@[local fun_prop]
 private theorem rowSumOffset_inSpace {V T : α → ℕ}
     (hV : ComputableInSpace V encIn encNat Bs) (hT : ComputableInSpace T encIn encNat Bs) :
-    ComputableInSpace (fun x => rowSumOffset (V x) (T x)) encIn encNat Bs :=
-  budget_natAdd (roundsOffset_inSpace hV)
-    (budget_natMul (budget_comp_linear natSize hT)
-      (budget_natMul (budget_const 2) (matMulSize_inSpace hV (budget_natAdd hT (budget_const 1)))))
+    ComputableInSpace (fun x => rowSumOffset (V x) (T x)) encIn encNat Bs := by
+  space [rowSumOffset]
 
+@[local fun_prop]
 private theorem threshIdx_inSpace {V T : α → ℕ}
     (hV : ComputableInSpace V encIn encNat Bs) (hT : ComputableInSpace T encIn encNat Bs) :
-    ComputableInSpace (fun x => threshIdx (V x) (T x)) encIn encNat Bs :=
-  let hW := budget_natAdd hT (budget_const 1)
-  budget_natAdd (rowSumOffset_inSpace hV hT) (sumBlockSize_inSpace (budget_natMul hV hW) hW)
+    ComputableInSpace (fun x => threshIdx (V x) (T x)) encIn encNat Bs := by space [threshIdx]
 
 /-- Computing `totalGates (V x) (T x)` preserves a space budget. -/
 theorem totalGates_inSpace {V T : α → ℕ}
     (hV : ComputableInSpace V encIn encNat Bs) (hT : ComputableInSpace T encIn encNat Bs) :
-    ComputableInSpace (fun x => totalGates (V x) (T x)) encIn encNat Bs :=
-  budget_natAdd (threshIdx_inSpace hV hT) (budget_const 1)
+    ComputableInSpace (fun x => totalGates (V x) (T x)) encIn encNat Bs := by space [totalGates]
 
 /-- Computing `outWire (n x) (V x) (T x)` preserves a space budget. -/
 theorem outWire_inSpace {n V T : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs)
     (hV : ComputableInSpace V encIn encNat Bs) (hT : ComputableInSpace T encIn encNat Bs) :
-    ComputableInSpace (fun x => outWire (n x) (V x) (T x)) encIn encNat Bs :=
-  budget_natAdd hn (threshIdx_inSpace hV hT)
+    ComputableInSpace (fun x => outWire (n x) (V x) (T x)) encIn encNat Bs := by space [outWire]
 
+@[local fun_prop]
 private theorem sumOutWire_inSpace {baseW N W l : α → ℕ}
     (hbase : ComputableInSpace baseW encIn encNat Bs)
     (hN : ComputableInSpace N encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
     (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => sumOutWire (baseW x) (N x) (W x) (l x)) encIn encNat Bs :=
-  budget_natAdd
-    (budget_natAdd
-      (budget_natAdd
-        (budget_natAdd (budget_natAdd hbase (csaTreeSize_inSpace hN hW))
-          (budget_natMul (budget_const 2) hW))
-        (budget_natMul (budget_comp_linear natSize hW) (budget_natMul (budget_const 3) hW)))
-      (budget_natMul (budget_const 9) hl))
-    (budget_const 7)
+    ComputableInSpace (fun x => sumOutWire (baseW x) (N x) (W x) (l x)) encIn encNat Bs := by
+  space [sumOutWire]
 
+@[local fun_prop]
 private theorem matEntryOutWire_inSpace {n V W base u v l : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hV : ComputableInSpace V encIn encNat Bs)
     (hW : ComputableInSpace W encIn encNat Bs) (hbase : ComputableInSpace base encIn encNat Bs)
     (hu : ComputableInSpace u encIn encNat Bs) (hv : ComputableInSpace v encIn encNat Bs)
     (hl : ComputableInSpace l encIn encNat Bs) :
     ComputableInSpace
-      (fun x => matEntryOutWire (n x) (V x) (W x) (base x) (u x) (v x) (l x)) encIn encNat Bs :=
-  sumOutWire_inSpace
-    (budget_natAdd
-      (budget_natAdd hn
-        (budget_natAdd hbase
-          (budget_natMul (budget_natAdd (budget_natMul hu hV) hv) (matEntrySize_inSpace hV hW))))
-      (ppSize_inSpace hV hW))
-    (budget_natMul hV hW) hW hl
+      (fun x => matEntryOutWire (n x) (V x) (W x) (base x) (u x) (v x) (l x)) encIn encNat Bs := by
+  space [matEntryOutWire, matEntryOffset]
 
+@[local fun_prop]
 private theorem baseWire_inSpace {n V u v l : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hV : ComputableInSpace V encIn encNat Bs)
     (hu : ComputableInSpace u encIn encNat Bs) (hv : ComputableInSpace v encIn encNat Bs)
     (hl : ComputableInSpace l encIn encNat Bs) :
     ComputableInSpace (fun x => baseWire (n x) (V x) (u x) (v x) (l x)) encIn encNat Bs := by
-  have h1 := budget_natAdd
-    (budget_natAdd (budget_natAdd hn (budget_const 2))
-      (budget_natMul (budget_natAdd (budget_natMul hu hV) hv) (budget_const 2))) hl
-  simpa only [baseWire, zeroWire, decide_eq_true_eq] using
-    budget_ite (budget_natLt hl (budget_const 2)) h1 hn
+  space [baseWire, zeroWire]
 
+@[local fun_prop]
 private theorem idWire_inSpace {n u v l : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
     (hv : ComputableInSpace v encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
     ComputableInSpace (fun x => idWire (n x) (u x) (v x) (l x)) encIn encNat Bs := by
-  have hc := budget_boolAnd (budget_natEq hu hv) (budget_natEq hl (budget_const 0))
-  simpa only [idWire, oneWire, zeroWire, Bool.and_eq_true, decide_eq_true_eq] using
-    budget_ite hc (budget_natAdd hn (budget_const 1)) hn
+  space [idWire, oneWire, zeroWire]
 
+@[local fun_prop]
 private theorem qWire_inSpace {n V W s u v l : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hV : ComputableInSpace V encIn encNat Bs)
     (hW : ComputableInSpace W encIn encNat Bs) (hs : ComputableInSpace s encIn encNat Bs)
@@ -2931,11 +2914,9 @@ private theorem qWire_inSpace {n V W s u v l : α → ℕ}
     (hl : ComputableInSpace l encIn encNat Bs) :
     ComputableInSpace (fun x => qWire (n x) (V x) (W x) (s x) (u x) (v x) (l x))
       encIn encNat Bs := by
-  have h0 := idWire_inSpace hn hu hv hl
-  have h1 := matEntryOutWire_inSpace hn hV hW
-    (matMulOffset_inSpace hV hW (budget_natSub hs (budget_const 1)) (budget_const 0)) hu hv hl
-  simpa only [qWire, decide_eq_true_eq] using budget_ite (budget_natEq hs (budget_const 0)) h0 h1
+  space [qWire]
 
+@[local fun_prop]
 private theorem pWire_inSpace {n V W s u v l : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hV : ComputableInSpace V encIn encNat Bs)
     (hW : ComputableInSpace W encIn encNat Bs) (hs : ComputableInSpace s encIn encNat Bs)
@@ -2943,100 +2924,62 @@ private theorem pWire_inSpace {n V W s u v l : α → ℕ}
     (hl : ComputableInSpace l encIn encNat Bs) :
     ComputableInSpace (fun x => pWire (n x) (V x) (W x) (s x) (u x) (v x) (l x))
       encIn encNat Bs := by
-  have h0 := baseWire_inSpace hn hV hu hv hl
-  have h1 := matEntryOutWire_inSpace hn hV hW
-    (matMulOffset_inSpace hV hW (budget_natSub hs (budget_const 1)) (budget_const 1)) hu hv hl
-  simpa only [pWire, decide_eq_true_eq] using budget_ite (budget_natEq hs (budget_const 0)) h0 h1
+  space [pWire]
 
+@[local fun_prop]
 private theorem rowOutWire_inSpace {n V T l : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hV : ComputableInSpace V encIn encNat Bs)
     (hT : ComputableInSpace T encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => rowOutWire (n x) (V x) (T x) (l x)) encIn encNat Bs :=
-  let hW := budget_natAdd hT (budget_const 1)
-  sumOutWire_inSpace (budget_natAdd hn (rowSumOffset_inSpace hV hT)) (budget_natMul hV hW) hW hl
+    ComputableInSpace (fun x => rowOutWire (n x) (V x) (T x) (l x)) encIn encNat Bs := by
+  space [rowOutWire]
 
+@[local fun_prop]
 private theorem csa3SumWire_inSpace {stageW l : α → ℕ}
     (hs : ComputableInSpace stageW encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => csa3SumWire (stageW x) (l x)) encIn encNat Bs :=
-  budget_natAdd (budget_natAdd hs (budget_natMul (budget_const 9) hl)) (budget_const 7)
+    ComputableInSpace (fun x => csa3SumWire (stageW x) (l x)) encIn encNat Bs := by
+  space [csa3SumWire]
 
+@[local fun_prop]
 private theorem csa3CarryWire_inSpace {zeroW stageW l : α → ℕ}
     (hz : ComputableInSpace zeroW encIn encNat Bs)
     (hs : ComputableInSpace stageW encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
     ComputableInSpace (fun x => csa3CarryWire (zeroW x) (stageW x) (l x)) encIn encNat Bs := by
-  have h1 := budget_natAdd
-    (budget_natAdd hs (budget_natMul (budget_const 9) (budget_natSub hl (budget_const 1))))
-    (budget_const 8)
-  simpa only [csa3CarryWire, decide_eq_true_eq] using
-    budget_ite (budget_natEq hl (budget_const 0)) hz h1
+  space [csa3CarryWire]
 
+@[local fun_prop]
 private theorem csa4SumWire_inSpace {nodeW W l : α → ℕ}
     (hn : ComputableInSpace nodeW encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
     (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => csa4SumWire (nodeW x) (W x) (l x)) encIn encNat Bs :=
-  csa3SumWire_inSpace (budget_natAdd hn (csa3Size_inSpace hW)) hl
+    ComputableInSpace (fun x => csa4SumWire (nodeW x) (W x) (l x)) encIn encNat Bs := by
+  space [csa4SumWire]
 
+@[local fun_prop]
 private theorem csa4CarryWire_inSpace {zeroW nodeW W l : α → ℕ}
     (hz : ComputableInSpace zeroW encIn encNat Bs) (hn : ComputableInSpace nodeW encIn encNat Bs)
     (hW : ComputableInSpace W encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => csa4CarryWire (zeroW x) (nodeW x) (W x) (l x)) encIn encNat Bs :=
-  csa3CarryWire_inSpace hz (budget_natAdd hn (csa3Size_inSpace hW)) hl
+    ComputableInSpace (fun x => csa4CarryWire (zeroW x) (nodeW x) (W x) (l x)) encIn encNat Bs := by
+  space [csa4CarryWire]
 
+@[local fun_prop]
 private theorem claGWire_inSpace {claW W s l : α → ℕ}
     (hc : ComputableInSpace claW encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
     (hs : ComputableInSpace s encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
     ComputableInSpace (fun x => claGWire (claW x) (W x) (s x) (l x)) encIn encNat Bs := by
-  have h0 := budget_natAdd hc (budget_natMul (budget_const 2) hl)
-  have h1 := budget_natAdd
-    (budget_natAdd
-      (budget_natAdd (budget_natAdd hc (budget_natMul (budget_const 2) hW))
-        (budget_natMul (budget_natSub hs (budget_const 1)) (budget_natMul (budget_const 3) hW)))
-      (budget_natMul (budget_const 3) hl))
-    (budget_const 1)
-  simpa only [claGWire, decide_eq_true_eq] using budget_ite (budget_natEq hs (budget_const 0)) h0 h1
+  space [claGWire]
 
+@[local fun_prop]
 private theorem claPWire_inSpace {claW W s l : α → ℕ}
     (hc : ComputableInSpace claW encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
     (hs : ComputableInSpace s encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
     ComputableInSpace (fun x => claPWire (claW x) (W x) (s x) (l x)) encIn encNat Bs := by
-  have h0 := budget_natAdd (budget_natAdd hc (budget_natMul (budget_const 2) hl)) (budget_const 1)
-  have h1 := budget_natAdd
-    (budget_natAdd
-      (budget_natAdd (budget_natAdd hc (budget_natMul (budget_const 2) hW))
-        (budget_natMul (budget_natSub hs (budget_const 1)) (budget_natMul (budget_const 3) hW)))
-      (budget_natMul (budget_const 3) hl))
-    (budget_const 2)
-  simpa only [claPWire, decide_eq_true_eq] using budget_ite (budget_natEq hs (budget_const 0)) h0 h1
+  space [claPWire]
 
 private theorem faGate_inSpace {baseW a b c k : α → ℕ}
     (hbase : ComputableInSpace baseW encIn encNat Bs)
     (ha : ComputableInSpace a encIn encNat Bs) (hb : ComputableInSpace b encIn encNat Bs)
     (hc : ComputableInSpace c encIn encNat Bs) (hk : ComputableInSpace k encIn encNat Bs) :
     ComputableInSpace (fun x => faGate (baseW x) (a x) (b x) (c x) (k x)) encIn encGate Bs := by
-  have b1 := budget_natAdd hbase (budget_const 1)
-  have b2 := budget_natAdd hbase (budget_const 2)
-  have b3 := budget_natAdd hbase (budget_const 3)
-  have b4 := budget_natAdd hbase (budget_const 4)
-  have b5 := budget_natAdd hbase (budget_const 5)
-  have b6 := budget_natAdd hbase (budget_const 6)
-  have g0 := binaryGate_inSpace .or ha hb
-  have g1 := binaryGate_inSpace .and ha hb
-  have g2 := unaryGate_inSpace .not b1
-  have g3 := binaryGate_inSpace .and hbase b2
-  have g4 := binaryGate_inSpace .or b3 hc
-  have g5 := binaryGate_inSpace .and b3 hc
-  have g6 := unaryGate_inSpace .not b5
-  have g7 := binaryGate_inSpace .and b4 b6
-  have g8 := binaryGate_inSpace .or b1 b5
-  simpa only [faGate, decide_eq_true_eq] using
-    budget_ite (budget_natEq hk (budget_const 0)) g0
-      (budget_ite (budget_natEq hk (budget_const 1)) g1
-        (budget_ite (budget_natEq hk (budget_const 2)) g2
-          (budget_ite (budget_natEq hk (budget_const 3)) g3
-            (budget_ite (budget_natEq hk (budget_const 4)) g4
-              (budget_ite (budget_natEq hk (budget_const 5)) g5
-                (budget_ite (budget_natEq hk (budget_const 6)) g6
-                  (budget_ite (budget_natEq hk (budget_const 7)) g7 g8)))))))
+  space [faGate]
 
 private theorem csa3GateCode_inSpace {stageW idx : α → ℕ} {aW bW cW : α → ℕ → ℕ}
     (hs : ComputableInSpace stageW encIn encNat Bs)
@@ -3049,10 +2992,8 @@ private theorem csa3GateCode_inSpace {stageW idx : α → ℕ} {aW bW cW : α �
     (hidx : ComputableInSpace idx encIn encNat Bs) :
     ComputableInSpace (fun x => csa3GateCode (stageW x) (aW x) (bW x) (cW x) (idx x))
       encIn encGate Bs := by
-  have hl := budget_natDiv hidx (budget_const 9)
-  have hk := budget_natMod hidx (budget_const 9)
-  exact faGate_inSpace (budget_natAdd hs (budget_natMul (budget_const 9) hl))
-    (ha hl) (hb hl) (hc hl) hk
+  have hl : ComputableInSpace (fun x => idx x / 9) encIn encNat Bs := by space
+  exact faGate_inSpace (by space) (ha hl) (hb hl) (hc hl) (by space)
 
 private theorem csa4GateCode_inSpace {zeroW nodeW W idx : α → ℕ} {aW bW cW dW : α → ℕ → ℕ}
     (hz : ComputableInSpace zeroW encIn encNat Bs)
@@ -3069,12 +3010,11 @@ private theorem csa4GateCode_inSpace {zeroW nodeW W idx : α → ℕ} {aW bW cW 
     ComputableInSpace
       (fun x => csa4GateCode (zeroW x) (nodeW x) (W x) (aW x) (bW x) (cW x) (dW x) (idx x))
       encIn encGate Bs := by
-  have hc3 := csa3Size_inSpace hW
   have h1 := csa3GateCode_inSpace hn ha hb hc hidx
-  have h2 := csa3GateCode_inSpace (budget_natAdd hn hc3)
+  have h2 := csa3GateCode_inSpace (stageW := fun x => nodeW x + csa3Size (W x)) (by space)
     (fun hl => csa3SumWire_inSpace hn hl) (fun hl => csa3CarryWire_inSpace hz hn hl) hd
-    (budget_natSub hidx hc3)
-  simpa only [csa4GateCode, decide_eq_true_eq] using budget_ite (budget_natLt hidx hc3) h1 h2
+    (idx := fun x => idx x - csa3Size (W x)) (by space)
+  space [csa4GateCode]
 
 private theorem csaTreeGateCode_inSpace {zeroW treeW N W idx : α → ℕ} {leafW : α → ℕ → ℕ → ℕ}
     (hz : ComputableInSpace zeroW encIn encNat Bs) (ht : ComputableInSpace treeW encIn encNat Bs)
@@ -3085,28 +3025,17 @@ private theorem csaTreeGateCode_inSpace {zeroW treeW N W idx : α → ℕ} {leaf
     ComputableInSpace
       (fun x => csaTreeGateCode (zeroW x) (treeW x) (N x) (W x) (leafW x) (idx x))
       encIn encGate Bs := by
-  have hc4 := csa4Size_inSpace hW
-  have hP := leafCount_inSpace hN
-  have hm := budget_natDiv hidx hc4
-  have hoff := budget_natMod hidx hc4
-  have hnode := budget_natAdd ht (budget_natMul hm hc4)
+  have hm : ComputableInSpace (fun x => idx x / csa4Size (W x)) encIn encNat Bs := by space
   have hcsum : ∀ {c l}, ComputableInSpace c encIn encNat Bs → ComputableInSpace l encIn encNat Bs →
       ComputableInSpace (fun x => csaTreeChildSum (treeW x) (N x) (W x) (leafW x) (c x) (l x))
         encIn encNat Bs := fun hc hl => by
-    have hprev := csa4SumWire_inSpace
-      (budget_natAdd ht (budget_natMul (budget_natSub hc hP) hc4)) hW hl
-    simpa only [csaTreeChildSum, decide_eq_true_eq] using
-      budget_ite (budget_natLt hc hP) (hleaf hc hl) hprev
+    have := hleaf hc hl
+    space [csaTreeChildSum]
   have hccar : ∀ {c l}, ComputableInSpace c encIn encNat Bs → ComputableInSpace l encIn encNat Bs →
       ComputableInSpace (fun x => csaTreeChildCarry (zeroW x) (treeW x) (N x) (W x) (c x) (l x))
-        encIn encNat Bs := fun hc hl => by
-    have hprev := csa4CarryWire_inSpace hz
-      (budget_natAdd ht (budget_natMul (budget_natSub hc hP) hc4)) hW hl
-    simpa only [csaTreeChildCarry, decide_eq_true_eq] using
-      budget_ite (budget_natLt hc hP) hz hprev
-  have hc1 := budget_natMul (budget_const 2) hm
-  have hc2 := budget_natAdd hc1 (budget_const 1)
-  exact csa4GateCode_inSpace hz hnode hW (hcsum hc1) (hccar hc1) (hcsum hc2) (hccar hc2) hoff
+        encIn encNat Bs := fun hc hl => by space [csaTreeChildCarry]
+  exact csa4GateCode_inSpace hz (by space) hW
+    (hcsum (by space)) (hccar (by space)) (hcsum (by space)) (hccar (by space)) (by space)
 
 private theorem claGateCode_scan_inSpace {claW W idx : α → ℕ}
     (hc : ComputableInSpace claW encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
@@ -3128,31 +3057,7 @@ private theorem claGateCode_scan_inSpace {claW W idx : α → ℕ}
         if k = 0 then (Op.const false, [])
         else if k = 1 then (Op.or, [gCur, gCur])
         else (Op.or, [pCur, pCur])) encIn encGate Bs := by
-  have h2W := budget_natMul (budget_const 2) hW
-  have h3W := budget_natMul (budget_const 3) hW
-  have hrem := budget_natSub hidx h2W
-  have hs := budget_natDiv hrem h3W
-  have hoff := budget_natMod hrem h3W
-  have hl := budget_natDiv hoff (budget_const 3)
-  have hk := budget_natMod hoff (budget_const 3)
-  have hdist := twoPowMinSize_inSpace hW hs
-  have hgCur := claGWire_inSpace hc hW hs hl
-  have hpCur := claPWire_inSpace hc hW hs hl
-  have hlo := budget_natSub hl hdist
-  have htmpW := budget_natAdd
-    (budget_natAdd (budget_natAdd hc h2W) (budget_natMul hs h3W))
-    (budget_natMul (budget_const 3) hl)
-  have hhi := budget_ite (budget_natEq hk (budget_const 0))
-    (binaryGate_inSpace .and hpCur (claGWire_inSpace hc hW hs hlo))
-    (budget_ite (budget_natEq hk (budget_const 1))
-      (binaryGate_inSpace .or hgCur htmpW)
-      (binaryGate_inSpace .and hpCur (claPWire_inSpace hc hW hs hlo)))
-  have hlow := budget_ite (budget_natEq hk (budget_const 0))
-    (budget_const (encB := encGate) (Op.const false, []))
-    (budget_ite (budget_natEq hk (budget_const 1))
-      (binaryGate_inSpace .or hgCur hgCur)
-      (binaryGate_inSpace .or hpCur hpCur))
-  simpa only [decide_eq_true_eq] using budget_ite (budget_natLe hdist hl) hhi hlow
+  space
 
 private theorem claGateCode_inSpace {zeroW claW W idx : α → ℕ} {aW bW : α → ℕ → ℕ}
     (hz : ComputableInSpace zeroW encIn encNat Bs) (hc : ComputableInSpace claW encIn encNat Bs)
@@ -3164,25 +3069,16 @@ private theorem claGateCode_inSpace {zeroW claW W idx : α → ℕ} {aW bW : α 
     (hidx : ComputableInSpace idx encIn encNat Bs) :
     ComputableInSpace (fun x => claGateCode (zeroW x) (claW x) (W x) (aW x) (bW x) (idx x))
       encIn encGate Bs := by
-  have h2W := budget_natMul (budget_const 2) hW
-  have h3W := budget_natMul (budget_const 3) hW
-  have hszW := budget_comp_linear natSize hW
-  have hscanEnd := budget_natAdd h2W (budget_natMul hszW h3W)
-  have hl1 := budget_natDiv hidx (budget_const 2)
-  have hk1 := budget_natMod hidx (budget_const 2)
-  have hbr1 := budget_ite (budget_natEq hk1 (budget_const 0))
-    (binaryGate_inSpace .and (ha hl1) (hb hl1))
-    (binaryGate_inSpace .or (ha hl1) (hb hl1))
-  have hbr2 := claGateCode_scan_inSpace hc hW hidx
-  have hbr3 := csa3GateCode_inSpace
+  have hl1 : ComputableInSpace (fun x => idx x / 2) encIn encNat Bs := by space
+  have := ha hl1
+  have := hb hl1
+  have := claGateCode_scan_inSpace hc hW hidx
+  have := csa3GateCode_inSpace
+    (stageW := fun x => claW x + 2 * W x + Nat.size (W x) * (3 * W x))
     (cW := fun x l => if l = 0 then zeroW x else claGWire (claW x) (W x) (Nat.size (W x)) (l - 1))
-    (budget_natAdd (budget_natAdd hc h2W) (budget_natMul hszW h3W)) ha hb
-    (fun hl => by
-      have hprev := claGWire_inSpace hc hW hszW (budget_natSub hl (budget_const 1))
-      simpa only [decide_eq_true_eq] using budget_ite (budget_natEq hl (budget_const 0)) hz hprev)
-    (budget_natSub hidx hscanEnd)
-  simpa only [claGateCode, decide_eq_true_eq] using
-    budget_ite (budget_natLt hidx h2W) hbr1 (budget_ite (budget_natLt hidx hscanEnd) hbr2 hbr3)
+    (by space) ha hb (fun hl => by space)
+    (idx := fun x => idx x - (2 * W x + Nat.size (W x) * (3 * W x))) (by space)
+  space [claGateCode]
 
 private theorem sumBlockGateCode_inSpace {zeroW baseW N W idx : α → ℕ} {leafW : α → ℕ → ℕ → ℕ}
     (hz : ComputableInSpace zeroW encIn encNat Bs) (hb : ComputableInSpace baseW encIn encNat Bs)
@@ -3193,20 +3089,16 @@ private theorem sumBlockGateCode_inSpace {zeroW baseW N W idx : α → ℕ} {lea
     ComputableInSpace
       (fun x => sumBlockGateCode (zeroW x) (baseW x) (N x) (W x) (leafW x) (idx x))
       encIn encGate Bs := by
-  have hts := csaTreeSize_inSpace hN hW
-  have hP := leafCount_inSpace hN
-  have hc4 := csa4Size_inSpace hW
-  have hroot := budget_natAdd hb (budget_natMul (budget_natSub hP (budget_const 2)) hc4)
-  have h1 := csaTreeGateCode_inSpace hz hb hN hW hleaf hidx
-  have h2 := claGateCode_inSpace
+  have := csaTreeGateCode_inSpace hz hb hN hW hleaf hidx
+  have := claGateCode_inSpace
+    (claW := fun x => baseW x + csaTreeSize (N x) (W x))
     (aW := fun x l => treeRootSumWire (baseW x) (N x) (W x) l)
     (bW := fun x l => treeRootCarryWire (zeroW x) (baseW x) (N x) (W x) l)
-    hz (budget_natAdd hb hts) hW
-    (fun hl => csa4SumWire_inSpace hroot hW hl)
-    (fun hl => csa4CarryWire_inSpace hz hroot hW hl)
-    (budget_natSub hidx hts)
-  simpa only [sumBlockGateCode, decide_eq_true_eq] using
-    budget_ite (budget_natLt hidx hts) h1 h2
+    hz (by space) hW
+    (fun hl => by space [treeRootSumWire])
+    (fun hl => by space [treeRootCarryWire])
+    (idx := fun x => idx x - csaTreeSize (N x) (W x)) (by space)
+  space [sumBlockGateCode]
 
 private theorem matEntryGateCode_inSpace {zeroW entryW V W idx : α → ℕ}
     {aW bW : α → ℕ → ℕ → ℕ}
@@ -3221,24 +3113,17 @@ private theorem matEntryGateCode_inSpace {zeroW entryW V W idx : α → ℕ}
     ComputableInSpace
       (fun x => matEntryGateCode (zeroW x) (entryW x) (V x) (W x) (aW x) (bW x) (idx x))
       encIn encGate Bs := by
-  have hpp := ppSize_inSpace hV hW
-  have hp := budget_natDiv hidx hW
-  have hl := budget_natMod hidx hW
-  have hk := budget_natDiv hp hW
-  have hs := budget_natMod hp hW
-  have hbr1 := budget_ite (budget_natLe hs hl)
-    (binaryGate_inSpace .and (ha hk (budget_natSub hl hs)) (hb hk hs))
-    (budget_const (encB := encGate) (Op.const false, []))
-  have hVW := budget_natMul hV hW
-  have hbr2 := sumBlockGateCode_inSpace
+  have := ha (k := fun x => idx x / W x / W x)
+    (l := fun x => idx x % W x - idx x / W x % W x) (by space) (by space)
+  have := hb (k := fun x => idx x / W x / W x) (l := fun x => idx x / W x % W x)
+    (by space) (by space)
+  have := sumBlockGateCode_inSpace
+    (baseW := fun x => entryW x + ppSize (V x) (W x))
+    (N := fun x => V x * W x)
     (leafW := fun x j l => if j < V x * W x then entryW x + j * W x + l else zeroW x)
-    hz (budget_natAdd he hpp) hVW hW
-    (fun hj hl' => by
-      have hw := budget_natAdd (budget_natAdd he (budget_natMul hj hW)) hl'
-      simpa only [decide_eq_true_eq] using budget_ite (budget_natLt hj hVW) hw hz)
-    (budget_natSub hidx hpp)
-  simpa only [matEntryGateCode, decide_eq_true_eq] using
-    budget_ite (budget_natLt hidx hpp) hbr1 hbr2
+    hz (by space) (by space) hW (fun hj hl' => by space)
+    (idx := fun x => idx x - ppSize (V x) (W x)) (by space)
+  space [matEntryGateCode]
 
 private theorem matMulGateCode_inSpace {n base V W idx : α → ℕ}
     {aMat bMat : α → ℕ → ℕ → ℕ → ℕ}
@@ -3253,20 +3138,14 @@ private theorem matMulGateCode_inSpace {n base V W idx : α → ℕ}
     (hidx : ComputableInSpace idx encIn encNat Bs) :
     ComputableInSpace
       (fun x => matMulGateCode (n x) (base x) (V x) (W x) (aMat x) (bMat x) (idx x))
-      encIn encGate Bs := by
-  have hme := matEntrySize_inSpace hV hW
-  have hpair := budget_natDiv hidx hme
-  have hoff := budget_natMod hidx hme
-  have hu := budget_natDiv hpair hV
-  have hv := budget_natMod hpair hV
-  have hentry := budget_natAdd (budget_natAdd hn hbase) (budget_natMul hpair hme)
-  exact matEntryGateCode_inSpace hn hentry hV hW (ha hu) (fun hk hl => hb hk hv hl) hoff
+      encIn encGate Bs :=
+  matEntryGateCode_inSpace hn (by space) hV hW (ha (by space))
+    (fun hk hl => hb hk (by space) hl) (by space)
 
+@[local fun_prop]
 private theorem bitAt_inSpace {T s : α → ℕ}
     (hT : ComputableInSpace T encIn encNat Bs) (hs : ComputableInSpace s encIn encNat Bs) :
-    ComputableInSpace (fun x => bitAt (T x) (s x)) encIn encBool Bs :=
-  budget_natEq (budget_natMod (budget_natDiv hT (twoPowMinSize_inSpace hT hs)) (budget_const 2))
-    (budget_const 1)
+    ComputableInSpace (fun x => bitAt (T x) (s x)) encIn encBool Bs := by space [bitAt]
 
 private theorem gateCode_round_inSpace {n V T i : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hV : ComputableInSpace V encIn encNat Bs)
@@ -3285,15 +3164,11 @@ private theorem gateCode_round_inSpace {n V T i : α → ℕ}
         matMulGateCode (n x) (matMulOffset (V x) W s 1) (V x) W
           (pWire (n x) (V x) W s) (pWire (n x) (V x) W s) (inRound - matMulSize (V x) W))
       encIn encGate Bs := by
-  have hW := budget_natAdd hT (budget_const 1)
-  have hro := roundsOffset_inSpace hV
-  have hmm := matMulSize_inSpace hV hW
-  have h2mm := budget_natMul (budget_const 2) hmm
-  have hrem := budget_natSub hi hro
-  have hs := budget_natDiv hrem h2mm
-  have hinR := budget_natMod hrem h2mm
-  have hbit := bitAt_inSpace hT hs
-  have hbrQ := matMulGateCode_inSpace
+  have := matMulGateCode_inSpace
+    (base := fun x =>
+      matMulOffset (V x) (T x + 1)
+        ((i x - roundsOffset (V x)) / (2 * matMulSize (V x) (T x + 1))) 0)
+    (W := fun x => T x + 1)
     (aMat := fun x u v l =>
       qWire (n x) (V x) (T x + 1) ((i x - roundsOffset (V x)) / (2 * matMulSize (V x) (T x + 1)))
         u v l)
@@ -3302,23 +3177,23 @@ private theorem gateCode_round_inSpace {n V T i : α → ℕ}
         pWire (n x) (V x) (T x + 1) ((i x - roundsOffset (V x)) / (2 * matMulSize (V x) (T x + 1)))
           u v l
       else idWire (n x) u v l)
-    hn (matMulOffset_inSpace hV hW hs (budget_const 0)) hV hW
-    (fun hu hv hl => qWire_inSpace hn hV hW hs hu hv hl)
-    (fun hu hv hl => budget_ite hbit (pWire_inSpace hn hV hW hs hu hv hl)
-      (idWire_inSpace hn hu hv hl))
-    hinR
-  have hbrP := matMulGateCode_inSpace
+    (idx := fun x => (i x - roundsOffset (V x)) % (2 * matMulSize (V x) (T x + 1)))
+    hn (by space) hV (by space) (fun hu hv hl => by space) (fun hu hv hl => by space) (by space)
+  have := matMulGateCode_inSpace
+    (base := fun x =>
+      matMulOffset (V x) (T x + 1)
+        ((i x - roundsOffset (V x)) / (2 * matMulSize (V x) (T x + 1))) 1)
+    (W := fun x => T x + 1)
     (aMat := fun x u v l =>
       pWire (n x) (V x) (T x + 1) ((i x - roundsOffset (V x)) / (2 * matMulSize (V x) (T x + 1)))
         u v l)
     (bMat := fun x u v l =>
       pWire (n x) (V x) (T x + 1) ((i x - roundsOffset (V x)) / (2 * matMulSize (V x) (T x + 1)))
         u v l)
-    hn (matMulOffset_inSpace hV hW hs (budget_const 1)) hV hW
-    (fun hu hv hl => pWire_inSpace hn hV hW hs hu hv hl)
-    (fun hu hv hl => pWire_inSpace hn hV hW hs hu hv hl)
-    (budget_natSub hinR hmm)
-  simpa only [decide_eq_true_eq] using budget_ite (budget_natLt hinR hmm) hbrQ hbrP
+    (idx := fun x =>
+      (i x - roundsOffset (V x)) % (2 * matMulSize (V x) (T x + 1)) - matMulSize (V x) (T x + 1))
+    hn (by space) hV (by space) (fun hu hv hl => by space) (fun hu hv hl => by space) (by space)
+  space
 
 /-- **Linear-workspace certificate for `gateCode`**: whenever `n`, `V`, `T`, `start`, `i`, the base
 matrix bit-gate generator, and the row-acceptance predicate are computable within budget `Bs`,
@@ -3336,34 +3211,22 @@ theorem gateCode_inSpace {n V T start i : α → ℕ}
     ComputableInSpace
       (fun x => gateCode (n x) (V x) (T x) (baseBitGate (n x)) (acceptRow (n x)) (start x) (i x))
       encIn encGate Bs := by
-  have hW := budget_natAdd hT (budget_const 1)
-  have hro := roundsOffset_inSpace hV
-  have hrso := rowSumOffset_inSpace hV hT
-  have hth := threshIdx_inSpace hV hT
-  have hbrRound := gateCode_round_inSpace hn hV hT hi
-  have hszT := budget_comp_linear natSize hT
-  have hbrRow := sumBlockGateCode_inSpace
+  have := gateCode_round_inSpace hn hV hT hi
+  have := sumBlockGateCode_inSpace
+    (baseW := fun x => n x + rowSumOffset (V x) (T x))
+    (N := fun x => V x * (T x + 1))
+    (W := fun x => T x + 1)
     (leafW := fun x j l =>
       if j < V x ∧ acceptRow (n x) j then
         qWire (n x) (V x) (T x + 1) (Nat.size (T x)) (start x) j l
-      else zeroWire (n x))
-    hn (budget_natAdd hn hrso) (budget_natMul hV hW) hW
+      else n x)
+    (idx := fun x => i x - rowSumOffset (V x) (T x))
+    hn (by space) (by space) (by space)
     (fun hj hl => by
-      have hcond := budget_boolAnd (budget_natLt hj hV) (hacc hj)
-      have hq := qWire_inSpace hn hV hW hszT hstart hj hl
-      simpa only [zeroWire, Bool.and_eq_true, decide_eq_true_eq] using budget_ite hcond hq hn)
-    (budget_natSub hi hrso)
-  have hbrThresh := binaryGate_inSpace .or
-    (rowOutWire_inSpace hn hV hT (budget_natSub hT (budget_const 1)))
-    (rowOutWire_inSpace hn hV hT hT)
-  simpa only [gateCode, zeroWire, decide_eq_true_eq] using
-    budget_ite (budget_natEq hi (budget_const 0))
-      (budget_const (encB := encGate) (Op.const false, []))
-      (budget_ite (budget_natEq hi (budget_const 1))
-        (budget_const (encB := encGate) (Op.const true, []))
-        (budget_ite (budget_natLt hi hro) hbase
-          (budget_ite (budget_natLt hi hrso) hbrRound
-            (budget_ite (budget_natLt hi hth) hbrRow hbrThresh))))
+      have := hacc hj
+      space)
+    (by space)
+  space [gateCode, zeroWire]
 
 end Space
 

@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Computational.TreeSignature.LazyToIndexed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Computational.MerkleSignature.Security
 import CslibFrontier.Crypto.Computational.OneWayToPRF
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -309,8 +308,7 @@ theorem _root_.Cslib.Crypto.IndexedSignatureScheme.IndexedEUFCMA.exists_eufCMA_o
   have hdepth : ComputableInPolyTime depth encUnary encUnary :=
     (ComputableInPolyTime.id' (encIn := encUnary)).unary_add' (.const 1)
   have hdepth_pos : ∀ n, 1 ≤ depth n := fun _ => Nat.le_add_left 1 _
-  have hdepthNeg : Negligible (fun n => (1 : ℝ≥0) / 2 ^ depth n) :=
-    negligible_inv_two_pow_of_le fun n => Nat.le_succ n
+  have hdepthNeg : Negligible (fun n => (1 : ℝ≥0) / 2 ^ depth n) := by negligible
   obtain ⟨budget, hbudget, hwidth, hkgB, hsgB⟩ := exists_treeCoinBudget S T hdepth
   exact ⟨scheme S T (prfCoins family) (coinParam budget) depth
       (computableInPolyTime_prfCoins hF.polyTime)

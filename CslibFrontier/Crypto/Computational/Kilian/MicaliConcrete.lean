@@ -13,6 +13,8 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete query-bounded ROM soundness and tradeoffs for Micali's CS proofs
@@ -100,13 +102,6 @@ Merkle digests and `m n` Fiat–Shamir repetitions. -/
     ∀ x rawProof, (x, rawProof) ∈ (P n).support →
       m n * d * (kilianDepth V x + 1) ≤ r.mtVerifier
 
-private theorem micaliErr_cast (σ m : ℕ → ℕ) (n : ℕ) (r : MicaliBudget) :
-    ((r.fsProver + 1 : ℕ) : ℝ≥0∞) * (1 / 2 : ℝ≥0∞) ^ m n +
-        ((r.mtProver + r.mtVerifier : ℕ) : ℝ≥0∞) *
-          (((3 * (r.mtProver + r.mtVerifier) + (r.fsProver + 1) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ n)) = (micaliSoundnessErr σ m n r : ℝ≥0∞) := by
-  simp [micaliSoundnessErr, one_div, ENNReal.inv_pow]
-
 /-- Unregistered `Game.SuccWithin` packaging of `micaliSoundness_bound_of_prover_verifier` (the
 unsalted two-channel ROM soundness bound for structured Micali proofs). -/
 theorem succWithin_micaliSoundnessGame {α : Type} [DecidableEq α] (V : PCPVerifier α)
@@ -116,9 +111,8 @@ theorem succWithin_micaliSoundnessGame {α : Type} [DecidableEq α] (V : PCPVeri
     Game.SuccWithin (fun P n => micaliSoundnessGame V L (P n) (σ n) (m n))
       (WithinMicali V) (micaliSoundnessErr σ m) := by
   intro n r P ⟨hMT, hFS, hV⟩
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top
-    ((micaliSoundness_bound_of_prover_verifier V L (σ n) (m n) hsound hMT hFS hV).trans_eq
-      (micaliErr_cast σ m n r))).trans_eq (ENNReal.toNNReal_coe _)
+  ennreal_to_nnreal [Game.succProbability, micaliSoundnessErr, one_div, inv_pow] using
+    micaliSoundness_bound_of_prover_verifier V L (σ n) (m n) hsound hMT hFS hV
 
 /-- Unregistered `Game.SuccWithin` packaging of `micaliRawSoundness_bound` (the unsalted
 two-channel ROM soundness bound for bounded-prefix raw Micali proofs). -/
@@ -130,9 +124,8 @@ theorem succWithin_micaliRawSoundnessGame {α : Type} [DecidableEq α] (V : PCPV
     Game.SuccWithin (fun P n => micaliRawSoundnessGame V L (P n) (σ n) (m n))
       (WithinMicaliRaw V m d) (micaliSoundnessErr σ m) := by
   intro n r P ⟨hMT, hFS, hdepth⟩
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top
-    ((micaliRawSoundness_bound V L (σ n) (m n) d hsound hq hMT hFS hdepth).trans_eq
-      (micaliErr_cast σ m n r))).trans_eq (ENNReal.toNNReal_coe _)
+  ennreal_to_nnreal [Game.succProbability, micaliSoundnessErr, one_div, inv_pow] using
+    micaliRawSoundness_bound V L (σ n) (m n) d hsound hq hMT hFS hdepth
 
 /-! ### Concrete `(m, σ)` calibration -/
 
@@ -384,7 +377,7 @@ private theorem runWith_fsGrindLoop_false (σ : ℕ) (fallback : List Bool) (m :
               (kilianVerifyProg grindVerifier true fallback ρs [[]])) := by
       simp [micaliSoundnessProg, fsGrindLoop, micaliVerify,
         show true.and = id from funext Bool.true_and]
-    rw [hstep, map_fst_runWith_grind_fs σ fallback c hfb, PMF.bind_apply, tsum_bool]
+    rw [hstep, map_fst_runWith_grind_fs σ fallback c hfb, PMF.uniformOfFintype_bool_bind_apply]
     have hres : ∀ b : Bool,
         ((OracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
           (OracleComp.liftLeft (spec₂ := MicaliFSSpec Bool)
@@ -394,8 +387,7 @@ private theorem runWith_fsGrindLoop_false (σ : ℕ) (fallback : List Bool) (m :
         have hkv : kilianVerifyProg grindVerifier true fallback [[b]] [[]] = pure b := by
           cases b <;> simp [kilianVerifyProg, kilianCheckProg, grindVerifier]
         simp [hkv, OracleComp.liftLeft_pure, OracleComp.runWith_pure, PMF.pure_map]
-    simp only [hres, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, PMF.pure_apply]
-    norm_num
+    simp [hres, PMF.pure_apply]
   | succ k ih =>
     have hk := hc k (Nat.lt_succ_self k)
     have hstep : fsGrindLoop fallback (k + 1) = (do
@@ -404,8 +396,8 @@ private theorem runWith_fsGrindLoop_false (σ : ℕ) (fallback : List Bool) (m :
         if ρs = [[true]] then
           pure (true, { root := List.replicate k true, response := [[]] })
         else fsGrindLoop fallback k) := rfl
-    rw [micaliSoundnessProg, hstep, bind_assoc, map_fst_runWith_grind_fs σ _ c hk, PMF.bind_apply,
-      tsum_bool]
+    rw [micaliSoundnessProg, hstep, bind_assoc, map_fst_runWith_grind_fs σ _ c hk,
+      PMF.uniformOfFintype_bool_bind_apply]
     have hne_len : ∀ (r : List Bool), r.length ≠ k →
         (.inr (true, r) : List Bool ⊕ Bool × List Bool) ≠ .inr (true, List.replicate k true) :=
       fun r hr heq => hr (by
@@ -424,8 +416,7 @@ private theorem runWith_fsGrindLoop_false (σ : ℕ) (fallback : List Bool) (m :
     dsimp only
     rw [ite_eq_right (fun h : ([[false]] : List (List Bool)) = [[true]] => by cases h),
       ite_eq_left rfl, hbt, ← micaliSoundnessProg, ih (by omega) _ hup_fb hup_none]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, PMF.pure_apply,
-      Bool.false_eq_true, ↓reduceIte, mul_zero, pow_succ', one_div]
+    simp only [PMF.pure_apply, Bool.false_eq_true, ↓reduceIte, pow_succ', one_div]
     ring
 
 /-- **Adaptive Fiat–Shamir grinding bound (`m = 1`)**: for every `σ t_FS : ℕ`, `fsGrindProver t_FS`

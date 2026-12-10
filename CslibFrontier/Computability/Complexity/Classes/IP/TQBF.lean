@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Verifier
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.List.GetD
@@ -138,7 +139,7 @@ private theorem val_natCast_of_lt {n : ℕ} (hn : n < I.modulus) :
 
 private theorem step_cons (t : ArithQBF.Kind × ℕ) (ts : List (ArithQBF.Kind × ℕ))
     (St : List Claim) :
-    Machine.step I ⟨t :: ts, St, true⟩ = stepAt t.1 (I, ⟨t :: ts, St, true⟩) := by
+    Machine.step I ⟨t :: ts, St, true⟩ = stepAt t.1 ⟨I, ⟨t :: ts, St, true⟩⟩ := by
   simp only [Machine.step, List.isEmpty_cons, Bool.not_false, Bool.and_self, ↓reduceIte,
     List.headD_cons]
 
@@ -440,13 +441,10 @@ theorem acceptProb_verifier_eq (hψ : ψ.Closed) (P : Prover Unit) :
 /-- The samples of the protocol give every residue probability at most `2 / p`. -/
 theorem eval_samplerOf_le (I : LoopInput) (z : ZMod I.modulus) :
     ProbComp.eval (samplerOf I) z ≤ 2 / I.modulus := by
-  rw [samplerOf, ProbComp.eval_map, PMF.map_apply, tsum_eq_single z.val]
-  · split_ifs
-    exacts [eval_sampleMod_le _, zero_le]
-  · intro n hn
-    split_ifs with hz
-    exacts [(PMF.apply_eq_zero_iff _ _).mpr fun hsupp =>
-      hn (by rw [hz, ZMod.val_natCast, Nat.mod_eq_of_lt (lt_of_mem_support_sampleMod hsupp)]), rfl]
+  rw [samplerOf, ProbComp.eval_map,
+    Probability.PMF.map_apply_eq_of_unique _ (ZMod.natCast_zmod_val z) fun n hsupp hn => by
+      rw [← hn, ZMod.val_natCast, Nat.mod_eq_of_lt (lt_of_mem_support_sampleMod hsupp)]]
+  exact eval_sampleMod_le _
 
 /-- **Soundness of the verifier**: on a formula outside `TQBF`, every prover is accepted with
 probability at most `1 / 3`. -/
@@ -488,14 +486,13 @@ theorem honestReplyAt_congr {F : Type} [CommRing F] (D : ℕ) {e : ArithQBF ℕ}
       ArithQBF.restrict_congr e v fun w hw => h w (List.mem_cons_of_mem v hw)]
   | _ => rfl
 
-open Classical in
 /-- The reply of the honest prover to a message of the machine on `ψ`: the encoding of the honest
 reply to the query of the protocol that the message encodes. -/
 noncomputable def honestWord (ψ : QBF ℕ) (message : List Bool) : List Bool :=
-  if h : ∃ q : QueryAt (ZMod (loopInput ψ).modulus), queryMessage (loopInput ψ) q = message then
-    encodeReply ((loopInput ψ).modulus)
-      ((honestReplyAt (loopInput ψ).degree h.choose.formula h.choose.point).map ZMod.val)
-  else []
+  Function.extend (queryMessage (loopInput ψ))
+    (fun q => encodeReply (loopInput ψ).modulus
+      ((honestReplyAt (loopInput ψ).degree q.formula q.point).map ZMod.val))
+    (fun _ => []) message
 
 /-- The honest prover on `ψ`, which keeps no state. -/
 noncomputable def honestProver (ψ : QBF ℕ) : Prover Unit :=
@@ -538,7 +535,7 @@ on words which do not encode an arithmetized subformula. -/
 theorem length_honestWord_le (msg : List Bool) :
     (honestWord ψ msg).length ≤ replyLimit (loopInput ψ).modulus (loopInput ψ).degree := by
   classical
-  unfold honestWord
+  unfold honestWord Function.extend
   split
   · apply length_encodeReply_le
     · intro a ha
@@ -564,7 +561,9 @@ private theorem decodeTyped_honestWord (e : ArithQBF ℕ) (rest : List (ArithQBF
   have hdec : decodeTyped (loopInput ψ) (honestWord ψ (queryMessage (loopInput ψ) ⟨e, rest, r⟩)) =
       ((List.range ((loopInput ψ).degree + 1)).map fun i =>
         ((honestReplyAt (loopInput ψ).degree e r).map ZMod.val).getD i 0).map Nat.cast := by
-    rw [honestWord, dite_eq_left hex, hreply, decodeTyped, decodeReply_encodeReply]
+    classical
+    rw [honestWord, Function.extend_def, dite_eq_left hex, hreply, decodeTyped,
+      decodeReply_encodeReply]
     · exact fun _ ha => Exists.elim (List.mem_map.1 ha) fun b hb => hb.2 ▸ ZMod.val_lt b
     · simpa only [List.length_map] using hlen
   exact ⟨by rw [hdec, List.length_map, List.length_map, List.length_range],

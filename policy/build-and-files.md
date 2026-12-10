@@ -57,10 +57,15 @@ variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_r
 `source-checks` (and local `scripts/check.sh` / `--quick`) runs
 `scripts/check_dead_code.py --base REF` to catch newly introduced or refactor-orphaned unattributed
 `private` declarations under `CslibFrontier/` (exempting `import all` targets and `## Main ...`
-module-docstring entries) and unused plain private imports of tracked single-tactic
-`Mathlib.Tactic.*` and leaf pure-tactic `CslibFrontier.Tactic.*` modules (`TACTIC_IMPORTS`,
-excluding `public`, `meta`, `import all` and unlisted modules; honoring `-- shake: keep` and
-`-- shake: keep-all`; pre-existing findings in modified files are noted without blocking;
+module-docstring entries) and orphaned `private def`/`abbrev` helpers under `CslibFrontierTests/`
+and `CslibFrontierKiCadTests/` (never `private theorem`/`lemma`; additionally exempting `: Unit` /
+`: PUnit` tactic-check `def`s, documented parameterless `where` structure witnesses, and
+`-- shake: keep`), unused plain private imports of tracked single-tactic `Mathlib.Tactic.*` and
+leaf pure-tactic `CslibFrontier.Tactic.*` modules (`TACTIC_IMPORTS`, excluding `public`, `meta`,
+`import all` and unlisted modules; honoring `-- shake: keep` and `-- shake: keep-all`), and exact
+or same-phase subsumed duplicate imports (preserving valid `public import` + `import all` and
+cross-phase `import` + `meta import` pairs; pre-existing findings in modified or renamed files are
+noted without blocking; `--ref TARGET` audits a committed revision without checking it out;
 `--report` and `--list PREFIX` audit the tree). On `pull_request` runs, `source-checks` (and local
 `scripts/check.sh`) also runs
 `scripts/check_hardness_assumptions.py --check-locator-ratchet --base REF` to block net-new
@@ -71,12 +76,15 @@ excluding `public`, `meta`, `import all` and unlisted modules; honoring `-- shak
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/proof_lengths.py` — also flagging long unnamed `example` proofs (`> 60` lines) and
-`;`-packing crossing review thresholds at `>= 3` packed semicolons,
+`;`-packing (crossing review thresholds, including newly added proofs with `>= 1` packed semicolon
+and modified proofs that newly cross or grow in raw and unpacked lines, or any modified proof adding
+net-new packed semicolons without reducing unpacked lines),
 `scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py` — reporting modified modules with
 `>= 500` transitive importers and newly added cross-topic `public import`s of low-fan-in heavy-leaf
 modules (`>= 100` incremental transitive public library dependencies),
 `scripts/check_pr_names.py`, `scripts/check_quality_pass.py` — checking post-`#10911` library PR
-descriptions for the template's standalone `Quality pass:` header, `-`/`*` `Q1`–`Q5` list lines,
+descriptions for the template's standalone `Quality pass:` header (or colonless `Quality pass`
+immediately followed by a `Q1`–`Q5` list line), `-`/`*` `Q1`–`Q5` list lines,
 and wrapped answers, with a non-blocking format advisory for other layouts; `policy/review.md`'s
 author-review requirement still applies to every accepted format, and
 `scripts/check_dead_code.py --pure-imports --base REF` for unused private imports and unused or

@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalInvariant
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Shared native initialization of a Chan–He root
 
 The catalogue producer and in-place consumer execute the same four setup instructions and
-seven-word root push. This boundary proves their actual 68-instruction prefix once, retaining
+seven-word root push. This boundary proves their actual 21-instruction prefix once, retaining
 the root's word order, persistent registers and stack write frame.
 
 ## Main definitions
@@ -42,8 +42,8 @@ open Cslib.WordRAM
 outside the stack dispatcher and changing memory only in its reserved footprint. -/
 theorem initializeRoot_exec {a : Arena} {w : ℕ} (x : Data 128) (e : Entry)
     (hx : x.Bounded w) (hc : a.Controls x) (hl : e.Loaded x)
-    (h2 : Fits w 2) (hcap : Fits w (a.stack + a.capacity)) (hcapacity : 7 ≤ a.capacity) :
-    ∃ b, Exec w initializeRoot x b 68 ∧
+    (hcap : Fits w (a.stack + a.capacity)) (hcapacity : 7 ≤ a.capacity) :
+    ∃ b, Exec w initializeRoot x b 21 ∧
       WordStack.Rep w a.stack a.capacity e.words (b.comap registers) ∧
       a.Controls b ∧ Modifies (WordStack.footprint a.stack a.capacity) x.mem b.mem ∧
       ∀ i, Outside i → b.regs i = x.regs i := by
@@ -51,36 +51,34 @@ theorem initializeRoot_exec {a : Arena} {w : ℕ} (x : Data 128) (e : Entry)
     (registers WordStack.len) 0
   let ptr := registers WordStack.ptr
   let len := registers WordStack.len
-  have h1 : Fits w 1 := h2.of_le (by decide)
   have hp : Exec (B := .standard) w
       (ram[ zero ← #0; one ← #1; ptr ← stackBase; len ← #0 ]) x p 4 := by
     dsimp only [p, ptr, len]
-    wram_exec
+    wram_exec *
   have pmeta (i : Fin 128) (hi : Outside i) : p.regs i = x.regs i := by
     have hne (j : Fin 9) : i ≠ registers j := by
       intro he
       have hv := congrArg Fin.val he
       dsimp only [registers] at hv
       rcases hi with hi | hi <;> omega
-    simp only [p, Data.set_regs, Function.update_of_ne (hne WordStack.len),
-      Function.update_of_ne (hne WordStack.ptr)]
     by_cases hz : i = zero
     · subst i
-      simpa +decide [Data.set, zero, one] using hc.2.2.2.2.2.2.2.2.2.1.symm
+      wram_simp [p, hc.2.2.2.2.2.2.2.2.2.1]
     · by_cases ho : i = one
       · subst i
-        simpa +decide [Data.set, zero, one] using hc.2.2.2.2.2.2.2.2.2.2.symm
-      · simp only [Function.update_of_ne ho, Function.update_of_ne hz]
+        wram_simp [p, hc.2.2.2.2.2.2.2.2.2.2]
+      · wram_simp [p, hne WordStack.len, hne WordStack.ptr, ho, hz]
   have ploaded : e.Loaded p := ⟨(pmeta _ (Or.inl (by decide))).trans hl.1,
     fun j => (pmeta _ (Or.inl (by dsimp [arraySource, slot]; omega))).trans (hl.2.1 j),
     fun j => (pmeta _ (Or.inl (by dsimp [arrayLength, slot]; omega))).trans (hl.2.2 j)⟩
-  have pstack : WordStack.Rep w a.stack a.capacity [] (p.comap registers) := by
-    refine ⟨⟨fun i => (hp.bounded hx).1 (registers i), (hp.bounded hx).2⟩,
-      ?_, ?_, Nat.zero_le _, fun i => Fin.elim0 i⟩
-    · simpa +decide [p, Data.comap, Data.set, registers, WordStack.ptr, WordStack.len,
-        zero, one] using hc.2.2.2.2.2.2.2.1
-    · simp +decide [p, Data.comap, Data.set, registers, WordStack.ptr, WordStack.len, zero, one]
-  obtain ⟨b, hb, hs, hf, hr⟩ := pushFrame_exec p [] h2 hcap pstack
+  have pstack : WordStack.Rep w a.stack a.capacity [] (p.comap registers) :=
+    ⟨⟨fun i => (hp.bounded hx).1 (registers i), (hp.bounded hx).2⟩,
+      by wram_simp [p, Data.comap, Function.comp_apply, registers, WordStack.ptr, WordStack.len,
+        hc.2.2.2.2.2.2.2.1],
+      by wram_simp [p, Data.comap, Function.comp_apply, registers, WordStack.ptr, WordStack.len,
+        List.length_nil],
+      Nat.zero_le _, fun i => Fin.elim0 i⟩
+  obtain ⟨b, hb, hs, hf, hr⟩ := pushFrame_exec p [] hcap pstack
     (fun i => (hp.bounded hx).1 (slot i)) (by simpa only [List.length_nil] using hcapacity)
   have bm (i : Fin 128) (hi : Outside i) : b.regs i = x.regs i :=
     (hr i hi).trans (pmeta i hi)

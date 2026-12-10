@@ -10,17 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Family
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Security
 public import CslibFrontier.Crypto.Computational.LWE.Module.Native
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # IND-CPA of K-PKE with ideal coin expansion, from Module-LWE
@@ -212,84 +204,12 @@ section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
-private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keySamplePublicKey {P : α → Params}
-    {sample : α → List Bool} (hP : ComputableInPolyTime P input encParams)
-    (hsample : ComputableInPolyTime sample input encBits) :
-    ComputableInPolyTime (fun x => keySamplePublicKey (P x) (sample x)) input encBits := by
-  dsimp only [Cslib.Crypto.MLKEM.keySamplePublicKey]
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hs := ModuleLWE.sampleDecoder.computableInPolyTime.comp hsample
-  have hrows := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime.comp hs.fst'
-  exact ((ComputableInPolyTime.entryResidues hk hk hn hrows).prod
-    (ComputableInPolyTime.chunkResidues hk hn hs.snd')).encoding_comp
-      (output := encPublicKeyResidues)
-
-private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSamplePublicKey
-    {P : α → Params} {sample : α → List Bool} (hP : ComputableInPolyTime P input encParams)
-    (hsample : ComputableInPolyTime sample input encBits) :
-    ComputableInPolyTime (fun x => extendedSamplePublicKey (P x) (sample x)) input encBits := by
-  dsimp only [Cslib.Crypto.MLKEM.extendedSamplePublicKey]
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hk1 : ComputableInPolyTime (fun x => (P x).k + 1) input encUnary := by fun_prop
-  have hs := ModuleLWE.sampleDecoder.computableInPolyTime.comp hsample
-  have hrows := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime.comp hs.fst'
-  have hM := ComputableInPolyTime.entryResidues hk1 hk hn hrows
-  let entry (x : α) (i j : ℕ) :=
-    ((ModuleLWE.entryResidues ((P x).k + 1) (P x).k (P x).n
-      ((Decoder.list (Decoder.list Decoder.nat)).decode
-        (ModuleLWE.sampleDecoder.decode (sample x)).1)).getD (j + 1) []).getD i []
-  have hentry : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => entry p.1.1 p.1.2 p.2)
-      (encProd (encProd input encUnary) encUnary) (encList encNat) :=
-    ComputableInPolyTime.listGetDWithInput
-      (ComputableInPolyTime.listGetDWithInput (hM.comp (by fun_prop)) (by fun_prop) [])
-      (by fun_prop) []
-  have hA : ComputableInPolyTime
-      (fun x => (List.range (P x).k).map fun i => (List.range (P x).k).map (entry x i))
-      input encMatrixResidues :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hk)
-      (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp (hk.comp (by fun_prop)))
-        hentry)
-  exact (hA.prod (ComputableInPolyTime.listGetDWithInput hM
-    (ComputableInPolyTime.const 0) [])).encoding_comp (output := encPublicKeyResidues)
-
-private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSampleCiphertext
-    {P : α → Params} {sample m : α → List Bool} (hP : ComputableInPolyTime P input encParams)
-    (hsample : ComputableInPolyTime sample input encBits)
-    (hm : ComputableInPolyTime m input encBits) :
-    ComputableInPolyTime (fun x => extendedSampleCiphertext (P x) (sample x) (m x)) input
-      encBits := by
-  dsimp only [Cslib.Crypto.MLKEM.extendedSampleCiphertext]
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun x => (P x).q) input encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hk1 : ComputableInPolyTime (fun x => (P x).k + 1) input encUnary := by fun_prop
-  have hdu : ComputableInPolyTime (fun x => (P x).du) input encUnary := by fun_prop
-  have hdv : ComputableInPolyTime (fun x => (P x).dv) input encUnary := by fun_prop
-  have hw := ComputableInPolyTime.chunkResidues hk1 hn
-    (ModuleLWE.sampleDecoder.computableInPolyTime.comp hsample).snd'
-  let ui (x : α) (i : ℕ) :=
-    (ModuleLWE.chunkResidues ((P x).k + 1) (P x).n
-      (ModuleLWE.sampleDecoder.decode (sample x)).2).getD (i + 1) []
-  have hu : ComputableInPolyTime (fun x => (List.range (P x).k).map (ui x))
-      input encPolyVecResidues :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hk)
-      (ComputableInPolyTime.listGetDWithInput (hw.comp (by fun_prop))
-        (by fun_prop) [])
-  have hcu : ComputableInPolyTime
-      (fun x => ((List.range (P x).k).map (ui x)).map (compressResidues (P x).q (P x).du))
-      input encPolyVecResidues :=
-    ComputableInPolyTime.mapWithInput hu
-      (ComputableInPolyTime.compressResidues
-        (hq.comp (ComputableInPolyTime.fst input (encList encNat)))
-        (hdu.comp (ComputableInPolyTime.fst input (encList encNat)))
-        (ComputableInPolyTime.snd input (encList encNat)))
-  have hv := ComputableInPolyTime.compressResidues hq hdv
-    (ComputableInPolyTime.addResidues hq
-      (ComputableInPolyTime.listGetDWithInput hw (ComputableInPolyTime.const 0) [])
-      (ComputableInPolyTime.messageResidues hn hq hm))
-  exact (hcu.prod hv).encoding_comp (output := encCiphertextResidues)
+attribute [local fun_prop]
+  ComputableInPolyTime.entryResidues
+  ComputableInPolyTime.chunkResidues
+  ComputableInPolyTime.compressResidues
+  ComputableInPolyTime.addResidues
+  ComputableInPolyTime.messageResidues
 
 end PolyTime
 
@@ -362,30 +282,15 @@ private theorem isPPT_mlweWordReduction [∀ κ, NeZero (P κ).q] {r : ℕ → �
       ProbComp.eval (D κ M t) =
         ProbComp.eval (mlweWordReduction P A b pkOf ctOf (κ, ModuleLWE.encodeSample (M, t)))) :
     D.IsPPT := by
-  let E := encProd encUnary encBits
-  have hW : IsPPTOn E encBool (mlweWordReduction P A b pkOf ctOf) := by
-    refine (hA.choose.on.preprocess
-      ((ComputableInPolyTime.fst encUnary encBits).prod hpk)).bind_with ?_
-    let F := encProd E (Encryption.encChoiceOut encBits)
-    have hvalid : ComputableInPolyTime
-        (fun y : (ℕ × List Bool) × Encryption.ChoiceOut (List Bool) =>
-          (kpke P).IsMessagePair y.1.1 (pkOf (P y.1.1) y.1.2) y.2.1.1 y.2.1.2)
-        F encBool := by
-      simp only [WordPKE.IsMessagePair, kpke]
-      fun_prop
-    have hm : ComputableInPolyTime
-        (fun y : (ℕ × List Bool) × Encryption.ChoiceOut (List Bool) =>
-          if b then y.2.1.2 else y.2.1.1) F encBits := by
-      cases b <;> fun_prop
-    have hctF := hct.preprocess ((ComputableInPolyTime.fst E _).prod hm)
-    have hguess := hA.guess.preprocess (show ComputableInPolyTime
-      (fun z : ((ℕ × List Bool) × Encryption.ChoiceOut (List Bool)) × List Bool =>
-        (z.1.1.1, z.1.2.2, z.2))
-      (encProd F encBits) _ by fun_prop)
-    exact IsPPTOn.cond hvalid (hctF.bind_with hguess) (ComputableInPolyTime.const false).isPPTOn
+  have hW : IsPPTOn (encProd encUnary encBits) encBool (mlweWordReduction P A b pkOf ctOf) := by
+    have _ := hA.choose.on
+    have _ := hA.guess
+    cases b <;> realize_ppt [mlweWordReduction, WordPKE.IsMessagePair, kpke]
   exact (hW.preprocess (prepare := ModuleLWE.Input.words)
     (ComputableInPolyTime.of_eq fun _ => rfl)).congr
     fun x => (heval x.secParam x.matrix x.target).symm
+
+attribute [local fun_prop] ComputableInPolyTime.encDetWord
 
 /-- **The public-key hop is uniform strict PPT** when the parameters are computable in polynomial
 time and `A` is uniform strict PPT. -/
@@ -396,32 +301,20 @@ theorem isPPT_keyReduction [∀ κ, NeZero (P κ).q] (hP : ComputableInPolyTime 
     let coins ← BitString.sampleList (coinLength (P x.1))
     return encDetWord (P x.1) (keySamplePublicKey (P x.1) x.2) msg coins
   refine isPPT_mlweWordReduction hP hA b keySamplePublicKey
-    (ComputableInPolyTime.keySamplePublicKey (hP.comp (by fun_prop)) (by fun_prop))
-    ctOf ?_ (keyReduction P A b) ?_
-  · let E1 := encProd (encProd encUnary encBits) encBits
-    have hP1 := hP.comp (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst'
-    have hL : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => coinLength (P p.1.1))
-        E1 encUnary := by
-      unfold coinLength
-      fun_prop
-    refine (isPPTOn_sampleList.preprocess hL).bind_with ?_
-    have hfst := ComputableInPolyTime.fst E1 encBits
-    have hPHC := hP1.comp hfst
-    exact (ComputableInPolyTime.encDetWord hPHC
-      (ComputableInPolyTime.keySamplePublicKey hPHC hfst.fst'.snd')
-      hfst.snd' (ComputableInPolyTime.snd E1 encBits)).isPPTOn
-  · intro κ M t
-    simp only [keyReduction, mlweKeyReduction, mlweWordReduction, keySamplePublicKey_encodeSample,
-      wordAdversary, pmf_norm]
-    refine congrArg _ (funext fun choice => ?_)
-    simp only [Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs,
-      Encryption.ChoiceOut.state, select_getD]
-    by_cases hv : (kpke P).IsMessagePair κ (encodePublicKey (M, t)) choice.1.1 choice.1.2 = true
-    · simpa only [hv, ite_true, ctOf, keySamplePublicKey_encodeSample, ProbComp.eval_bind,
-        ProbComp.eval_map, PMF.bind_map, Function.comp_def] using
-        congrArg (fun μ => μ.bind fun ct => ProbComp.eval (A.guess κ choice.2 ct))
-          (eval_encDetWord_sampleList (P κ) (M, t) (if b then choice.1.2 else choice.1.1)).symm
-    · simp only [hv, Bool.false_eq_true, ite_false, PMF.bind_const]
+    (by realize_ppt [keySamplePublicKey])
+    ctOf (by realize_ppt [ctOf, coinLength, keySamplePublicKey]) (keyReduction P A b) ?_
+  intro κ M t
+  simp only [keyReduction, mlweKeyReduction, mlweWordReduction, keySamplePublicKey_encodeSample,
+    wordAdversary, pmf_norm]
+  refine congrArg _ (funext fun choice => ?_)
+  simp only [Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs,
+    Encryption.ChoiceOut.state, select_getD]
+  by_cases hv : (kpke P).IsMessagePair κ (encodePublicKey (M, t)) choice.1.1 choice.1.2 = true
+  · simpa only [hv, ite_true, ctOf, keySamplePublicKey_encodeSample, ProbComp.eval_bind,
+      ProbComp.eval_map, PMF.bind_map, Function.comp_def] using
+      congrArg (fun μ => μ.bind fun ct => ProbComp.eval (A.guess κ choice.2 ct))
+        (eval_encDetWord_sampleList (P κ) (M, t) (if b then choice.1.2 else choice.1.1)).symm
+  · simp only [hv, Bool.false_eq_true, ite_false, PMF.bind_const]
 
 /-- **The ciphertext hop is uniform strict PPT** when the parameters are computable in polynomial
 time and `A` is uniform strict PPT. -/
@@ -429,10 +322,9 @@ theorem isPPT_ciphertextReduction [∀ κ, NeZero (P κ).q]
     (hP : ComputableInPolyTime P encUnary encParams) {A : Encryption.WordAdversary}
     (hA : A.IsPPT) (b : Bool) : (ciphertextReduction P A b).IsPPT := by
   refine isPPT_mlweWordReduction hP hA b extendedSamplePublicKey
-    (ComputableInPolyTime.extendedSamplePublicKey (hP.comp (by fun_prop)) (by fun_prop))
+    (by realize_ppt [extendedSamplePublicKey])
     (fun x msg => pure (extendedSampleCiphertext (P x.1) x.2 msg))
-    (ComputableInPolyTime.extendedSampleCiphertext
-      (hP.comp (by fun_prop)) (by fun_prop) (by fun_prop)).isPPTOn
+    (by realize_ppt [extendedSampleCiphertext])
     (ciphertextReduction P A b) ?_
   intro κ M w
   simp only [ciphertextReduction, mlweReduction, mlweWordReduction,
@@ -529,11 +421,10 @@ theorem advantage_gameOn_le (A : Encryption.WordAdversary) (κ : ℕ) :
             (ProbComp.eval (sampleVecCBD ((P κ).k + 1) (P κ).n (P κ).q (P κ).η₂))
             (ciphertextReduction P A true κ))) +
         ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ := by
-  exact (Game.advantage_triangle _ _ _).trans (add_le_add
-    ((Game.advantage_triangle _ _ _).trans
-      (add_le_add (advantage_gameOn_cpaExperiment_le P A false κ)
-        (cpaAdvantage_le (P κ) (wordAdversary P A κ))))
-    ((Game.advantage_comm _ _).trans_le (advantage_gameOn_cpaExperiment_le P A true κ)))
+  game_trans using [advantage_gameOn_cpaExperiment_le P A false κ,
+    show Game.advantage _ _ ≤ _ from cpaAdvantage_le (P κ) (wordAdversary P A κ),
+    advantage_gameOn_cpaExperiment_le P A true κ]
+  exact le_rfl
 
 end Bridge
 

@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.GMW.PolyTime
 public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.View
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
@@ -22,6 +21,7 @@ import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Pointwise reduction and zero-knowledge simulation for the 3-copy GMW protocol
@@ -282,8 +282,7 @@ private theorem uniformList_map_beq_eq_guessCoin {ch₀ : List Bool} (hch₀ : c
     fin_cases i <;> rfl
   have hofList_inj {l₁ l₂ : List Bool} (h₁ : l₁.length = 3) (h₂ : l₂.length = 3) :
       l₁ = l₂ ↔ BitString.ofList 3 l₁ = BitString.ofList 3 l₂ :=
-    ⟨congrArg _, fun h => by
-      simpa only [BitString.ofFn_ofList h₁, BitString.ofFn_ofList h₂] using congrArg List.ofFn h⟩
+    ⟨congrArg _, BitString.ofList_injOn _ h₁ h₂⟩
   have hbeq : (ch₀ == BitString.listXor 3 [u, ch₀]) = ([false, false, false] == u) := by
     have hxor : BitString.ofList 3 ch₀ = BitString.ofList 3 u + BitString.ofList 3 ch₀ ↔
         BitString.ofList 3 [false, false, false] = BitString.ofList 3 u :=
@@ -733,36 +732,80 @@ theorem isPPTOn_gmwRealWithPads {α β Param : Type} {enc : α ↪ List Bool}
     (hpads : ComputableInPolyTime pads input (encList encBits)) :
     IsPPTOn input (encSilentOption encB) (fun p =>
       gmwRealWithPads generator (s p) (m p) (φ p) (w p) (Vstar (n p) (a p) (z p)) (pads p)) := by
-  have hvars := SAT.computableInPolyTime_vars_length hφ
-  have htotal := computableInPolyTime_totalLen hφ
-  let e1 := encProd input encBits
-  let e2 := encProd e1 encBits
-  let e3 := encProd e2 encBits
-  let e4 := encProd e3 encBits
-  let e5 := encProd e4 (encList encBits)
-  have hfst1 := ComputableInPolyTime.fst input encBits
-  have hfst2 := (ComputableInPolyTime.fst e1 encBits).trans hfst1
-  have hfst3 := (ComputableInPolyTime.fst e2 encBits).trans hfst2
-  have hfst4 := (ComputableInPolyTime.fst e3 encBits).trans hfst3
-  dsimp only [gmwRealWithPads]
-  apply IsPPTOn.bind_with (ComputableInPolyTime.const 3).sampleList
-  apply IsPPTOn.bind_with (hvars.comp hfst1).sampleList
-  apply IsPPTOn.bind_with (hvars.comp hfst2).sampleList
-  apply IsPPTOn.bind_with (hvars.comp hfst3).sampleList
-  apply IsPPTOn.bind_with ((hs.comp hfst4).sampleList.replicate (htotal.comp hfst4))
-  have hp4 := ComputableInPolyTime.fst e4 (encList encBits)
-  have hp3 := hp4.fst'; have hp2 := hp3.fst'; have hp1 := hp2.fst'; have hp0 := hp1.fst'
-  have hch := hp1.snd'
-  have hφ5 := hφ.comp hp0
-  have hbits := computableInPolyTime_realBits hφ5 (hw.comp hp0) hp2.snd' hp3.snd' hp4.snd'
-  apply IsPPTOn.map_with
-    (isPPTOn_runTwoRound_prover hV hg (hn.comp hp0) (hs.comp hp0) (hm.comp hp0)
-      (ha.comp hp0) (hz.comp hp0) hφ5 (computableInPolyTime_allOpenFlags hφ5 hch hbits)
-      hbits hch (.snd e4 (encList encBits)) (hpads.comp hp0))
-  let eOut := encProd encB encTwoRoundState
-  exact computableInPolyTime_acceptGuess
-    ((((ComputableInPolyTime.fst e5 eOut).fst').fst').fst').fst'.snd'
-    (ComputableInPolyTime.snd e5 eOut)
+  realize_ppt [gmwRealWithPads]
+
+/-- Internal input record for the GMW view reduction: unary security parameter, instance, witness,
+and auxiliary advice value. -/
+private structure ViewRedInput (α γ : Type) where
+  /-- Unary security parameter `n`. -/
+  secParam : ℕ
+  /-- NP instance `a`. -/
+  inst : α
+  /-- Witness word `w`. -/
+  witness : List Bool
+  /-- Auxiliary advice value. -/
+  aux : γ
+
+private enc_structure encViewRedInput (α : Type) (γ : Type) (enc : α ↪ List Bool)
+    (encAux : γ ↪ List Bool) : ViewRedInput α γ where
+  secParam : encUnary,
+  inst : enc,
+  witness : encBits,
+  aux : encAux
+
+private theorem isPPTOn_gmwViewReduction_struct {α γ : Type} {enc : α ↪ List Bool}
+    {encAux : γ ↪ List Bool}
+    {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
+    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {adversary : ℕ → α → List Bool → List Bool → ProbComp Bool}
+    {z z' : γ → List Bool}
+    (hg : ComputableInPolyTime generator encBits encBits)
+    (hlen : ∀ s, (generator s).length = length s.length)
+    (hf : ComputableInPolyTime f enc encCNF)
+    (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z))
+    (hadv : IsPPTOn (encProd (encInstanceAuxInput enc) encBits) encBool
+      (fun ((n, a, z'), view) => adversary n a z' view))
+    (hz : ComputableInPolyTime z encAux encBits)
+    (hz' : ComputableInPolyTime z' encAux encBits) :
+    IsPPTOn (encProd (encViewRedInput α γ enc encAux) encBits) encBool
+      (fun p : ViewRedInput α γ × List Bool =>
+        gmwViewReduction generator length f Vstar
+          (fun n a _ view => adversary n a (z' p.1.aux) view)
+          p.1.secParam p.1.inst p.1.witness (z p.1.aux) p.2) := by
+  let input := encViewRedInput α γ enc encAux
+  have _ := PRG.polyTime_length hg hlen
+  have hpad : IsPPTOn (encProd input (encList encBits)) (encSilentOption encBits)
+      (fun p : ViewRedInput α γ × List (List Bool) =>
+        gmwRealWithPads generator (p.1.secParam + 7) (length (p.1.secParam + 7)) (f p.1.inst)
+          p.1.witness (Vstar p.1.secParam p.1.inst (z p.1.aux)) p.2) :=
+    isPPTOn_gmwRealWithPads hg hV (by realize_ppt [input]) (by realize_ppt [input])
+      (by realize_ppt [input]) (by realize_ppt [input]) (by realize_ppt [input])
+      (by realize_ppt [input]) (by realize_ppt [input]) (by realize_ppt [input])
+  have _ : IsPPTOn input (encSilentOption encBits)
+      (fun p : ViewRedInput α γ =>
+        gmwRealPRGPads generator (p.secParam + 7) (length (p.secParam + 7)) (f p.inst)
+          p.witness (Vstar p.secParam p.inst (z p.aux))) := by
+    realize_ppt [gmwRealPRGPads, input]
+  have _ : IsPPTOn input (encSilentOption encBits)
+      (fun p : ViewRedInput α γ =>
+        gmwRealUniformPads generator (p.secParam + 7) (length (p.secParam + 7)) (f p.inst)
+          p.witness (Vstar p.secParam p.inst (z p.aux))) := by
+    realize_ppt [gmwRealUniformPads, input]
+  have _ : IsPPTOn (encProd input (encSilentOption encBits)) encBool
+      (fun p : ViewRedInput α γ × Option (List Bool) =>
+        sequenceTest
+          (gmwRealUniformPads generator (p.1.secParam + 7) (length (p.1.secParam + 7)) (f p.1.inst)
+            p.1.witness (Vstar p.1.secParam p.1.inst (z p.1.aux)))
+          (gmwRealPRGPads generator (p.1.secParam + 7) (length (p.1.secParam + 7)) (f p.1.inst)
+            p.1.witness (Vstar p.1.secParam p.1.inst (z p.1.aux)))
+          (p.1.secParam + 1)
+          (fun attempts =>
+            adversary p.1.secParam p.1.inst (z' p.1.aux) (firstSuccess [] attempts)) p.2) :=
+    isPPTOn_sequenceTest (sample := encSilentOption encBits) (by realize_ppt [input])
+      (by realize_ppt [input]) (by realize_ppt [input]) (by realize_ppt [input])
+      (by realize_ppt [input])
+  exact isPPTOn_sequenceTest (sample := encBits) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 private theorem isPPTOn_gmwViewReduction_aux {α γ : Type} {enc : α ↪ List Bool}
     {encAux : γ ↪ List Bool}
@@ -783,89 +826,15 @@ private theorem isPPTOn_gmwViewReduction_aux {α γ : Type} {enc : α ↪ List B
       (fun ((n, a, w, aux), challenge) =>
         gmwViewReduction generator length f Vstar
           (fun n a _ view => adversary n a (z' aux) view) n a w (z aux) challenge) := by
-  let input := encProd encUnary (encProd enc (encProd encBits encAux))
-  have hlength := PRG.polyTime_length hg hlen
-  have hn0 := ComputableInPolyTime.fst encUnary (encProd enc (encProd encBits encAux))
-  have hs0 := hn0.unary_add' (.const 7)
-  have hm0 := hlength.comp hs0
-  have hrest0 := ComputableInPolyTime.snd encUnary (encProd enc (encProd encBits encAux))
-  have ha0 := hrest0.fst'
-  have hw0 := hrest0.snd'.fst'
-  have haux0 := hrest0.snd'.snd'
-  have hz0 := hz.comp haux0
-  have hz'0 := hz'.comp haux0
-  have hφ0 := hf.comp ha0
-  have htotal0 := computableInPolyTime_totalLen hφ0
-  have hp_in := ComputableInPolyTime.fst input (encList encBits)
-  have hpad : IsPPTOn (encProd input (encList encBits)) (encSilentOption encBits)
-      (fun p : (ℕ × (α × (List Bool × γ))) × List (List Bool) =>
-        gmwRealWithPads generator (p.1.1 + 7) (length (p.1.1 + 7)) (f p.1.2.1)
-          p.1.2.2.1 (Vstar p.1.1 p.1.2.1 (z p.1.2.2.2)) p.2) :=
-    isPPTOn_gmwRealWithPads hg hV (hn0.comp hp_in) (hs0.comp hp_in) (hm0.comp hp_in)
-      (ha0.comp hp_in) (hz0.comp hp_in) (hw0.comp hp_in) (hφ0.comp hp_in)
-      (.snd input (encList encBits))
-  have hzero : IsPPTOn input (encSilentOption encBits)
-      (fun p : ℕ × (α × (List Bool × γ)) =>
-        gmwRealPRGPads generator (p.1 + 7) (length (p.1 + 7)) (f p.2.1)
-          p.2.2.1 (Vstar p.1 p.2.1 (z p.2.2.2))) :=
-    ((hs0.sampleList.map hg).replicate htotal0).bind_with hpad
-  have hone : IsPPTOn input (encSilentOption encBits)
-      (fun p : ℕ × (α × (List Bool × γ)) =>
-        gmwRealUniformPads generator (p.1 + 7) (length (p.1 + 7)) (f p.2.1)
-          p.2.2.1 (Vstar p.1 p.2.1 (z p.2.2.2))) :=
-    (hm0.sampleList.replicate htotal0).bind_with hpad
-  have hp_att := ComputableInPolyTime.fst input (encSilentOption encBits)
-  have hp_attCtx := (ComputableInPolyTime.fst (encProd input (encSilentOption encBits))
-    (encList (encSilentOption encBits))).fst'
-  have houter : IsPPTOn (encProd input (encSilentOption encBits)) encBool
-      (fun p : (ℕ × (α × (List Bool × γ))) × Option (List Bool) =>
-        sequenceTest
-          (gmwRealUniformPads generator (p.1.1 + 7) (length (p.1.1 + 7)) (f p.1.2.1)
-            p.1.2.2.1 (Vstar p.1.1 p.1.2.1 (z p.1.2.2.2)))
-          (gmwRealPRGPads generator (p.1.1 + 7) (length (p.1.1 + 7)) (f p.1.2.1)
-            p.1.2.2.1 (Vstar p.1.1 p.1.2.1 (z p.1.2.2.2)))
-          (p.1.1 + 1)
-          (fun attempts =>
-            adversary p.1.1 p.1.2.1 (z' p.1.2.2.2) (firstSuccess [] attempts)) p.2) :=
-    isPPTOn_sequenceTest (sample := encSilentOption encBits) (hone.preprocess hp_att)
-      (hzero.preprocess hp_att) ((hn0.comp hp_att).unary_add' (.const 1))
-      (hadv.preprocess
-        (input := encProd (encProd input (encSilentOption encBits))
-          (encList (encSilentOption encBits)))
-        (prepare := fun p => ((p.1.1.1, p.1.1.2.1, z' p.1.1.2.2.2), firstSuccess [] p.2))
-        (((hn0.comp hp_attCtx).prod ((ha0.comp hp_attCtx).prod (hz'0.comp hp_attCtx))).prod
-          (computableInPolyTime_firstSuccess (.const [])
-            (.snd (encProd input (encSilentOption encBits)) (encList (encSilentOption encBits))))))
-      (.snd input (encSilentOption encBits))
-  have hcontext : IsPPTOn (encProd input (encList encBits)) encBool
-      (fun p : (ℕ × (α × (List Bool × γ))) × List (List Bool) => do
-        let attempt ← gmwRealWithPads generator (p.1.1 + 7) (length (p.1.1 + 7))
-          (f p.1.2.1) p.1.2.2.1 (Vstar p.1.1 p.1.2.1 (z p.1.2.2.2)) p.2
-        sequenceTest
-          (gmwRealUniformPads generator (p.1.1 + 7) (length (p.1.1 + 7)) (f p.1.2.1)
-            p.1.2.2.1 (Vstar p.1.1 p.1.2.1 (z p.1.2.2.2)))
-          (gmwRealPRGPads generator (p.1.1 + 7) (length (p.1.1 + 7)) (f p.1.2.1)
-            p.1.2.2.1 (Vstar p.1.1 p.1.2.1 (z p.1.2.2.2)))
-          (p.1.1 + 1)
-          (fun attempts => adversary p.1.1 p.1.2.1 (z' p.1.2.2.2) (firstSuccess [] attempts))
-          attempt) :=
-    hpad.bind_with (houter.preprocess
-      (input := encProd (encProd input (encList encBits)) (encSilentOption encBits))
-      (prepare := fun p => (p.1.1, p.2))
-      (((ComputableInPolyTime.fst (encProd input (encList encBits))
-        (encSilentOption encBits)).fst').prod
-        (.snd (encProd input (encList encBits)) (encSilentOption encBits))))
-  have hp_out := ComputableInPolyTime.fst input encBits
-  have hp_ctx1 := (ComputableInPolyTime.fst (encProd input encBits) (encList encBits)).fst'
-  exact isPPTOn_sequenceTest (sample := encBits)
-    (hm0.comp hp_out).sampleList
-    ((hs0.comp hp_out).sampleList.map hg)
-    (htotal0.comp hp_out)
-    (hcontext.preprocess
-      (input := encProd (encProd input encBits) (encList encBits))
-      (prepare := fun p => (p.1.1, p.2))
-      (hp_ctx1.prod (.snd (encProd input encBits) (encList encBits))))
-    (.snd input encBits)
+  have hprep : ComputableInPolyTime
+      (fun ((n, a, w, aux), challenge) => (ViewRedInput.mk n a w aux, challenge))
+      (encProd (encProd encUnary (encProd enc (encProd encBits encAux))) encBits)
+      (encProd (encViewRedInput α γ enc encAux) encBits) :=
+    .of_eq fun ((n, a, w, aux), challenge) => by
+      simp only [encViewRedInput_apply, encViewRedInputFields, encProd_apply]
+  have h := IsPPTOn.preprocess
+    (isPPTOn_gmwViewReduction_struct hg hlen hf hV hadv hz hz') hprep
+  exact (congrArg (IsPPTOn _ _) (by funext ((n, a, w, aux), challenge); rfl)).mp h
 
 /-- The reduction has a strict uniform clock polynomial in its entire ordinary input. In
 particular the encoded witness and auxiliary word are charged, without requiring either to be
@@ -1069,22 +1038,15 @@ theorem gmwView_indistinguishable_gmwSimulator {α : Type} {enc : α ↪ List Bo
       (fun n => ProbComp.eval (gmwSimulator generator length f Vstar n (a n) (z n))) := by
   intro adversary hadversary
   have htest : IsPPTOn (encProd (encProd encUnary (encProd enc encBits)) encBits) encBool
-      (fun p => adversary p.1.1 p.2) :=
-    hadversary.preprocess
-      ((ComputableInPolyTime.fst (encProd encUnary (encProd enc encBits)) encBits).fst')
-      (ComputableInPolyTime.snd (encProd encUnary (encProd enc encBits)) encBits)
+      (fun p => adversary p.1.1 p.2) := by
+    realize_ppt
   have hclock := isPPTOn_gmwViewReduction
     (adversary := fun n _ _ view => adversary n view) hG.polyTime hG.length_eq hf hV htest
   let red : Distinguisher := fun n challenge =>
     gmwViewReduction generator length f Vstar (fun n _ _ view => adversary n view)
       n (a n) (w n) (z n) challenge
-  have hfst := ComputableInPolyTime.fst encUnary encBits
-  have hred : IsPPT encBool red :=
-    hclock.preprocess
-      (input := encProd encUnary encBits)
-      (prepare := fun p => ((p.1, a p.1, w p.1, z p.1), p.2))
-      ((hfst.prod ((ha.comp hfst).prod ((hw_comp.comp hfst).prod (hz.comp hfst)))).prod
-        (.snd encUnary encBits))
+  have hred : IsPPT encBool red := by
+    realize_ppt [red]
   have hneg := (hG.indistinguishable.shift 7) red hred
   simp only [pmf_norm, distinguishingGame_eq_bind, generatorEnsemble, red] at hneg
   have hcount_poly : PolynomiallyBounded (fun n => totalLen (f (a n))) :=

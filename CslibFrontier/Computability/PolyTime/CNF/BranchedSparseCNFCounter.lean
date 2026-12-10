@@ -18,13 +18,11 @@ public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParametersPolyTime
 import CslibFrontier.Computability.Complexity.FineGrained.CountingScaleBounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Counting
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -168,9 +166,8 @@ theorem exists_leafDensityRatio_le_mul_clog_pow (k : ℕ) :
 
 private theorem computableInPolyTime_leafDensityRatio_binary (k : ℕ) :
     ComputableInPolyTime (leafDensityRatio k) encNat encNat := by
-  open ComputableInPolyTime in
   have hmax1 : ComputableInPolyTime (fun x : ℕ => max 1 x) encNat encNat :=
-    ((binary_lt' id' (const 1)).ite (const 1) id').of_enc_eq fun x =>
+    ((ComputableInPolyTime.binary_lt' .id' (.const 1)).ite (.const 1) .id').of_enc_eq fun x =>
       congrArg encNat (by
         split_ifs with hx <;> simp only [decide_eq_true_eq] at hx <;> omega)
   have hM := (computableInPolyTime_countingThresholdBase (max 2 k)).comp'
@@ -178,13 +175,14 @@ private theorem computableInPolyTime_leafDensityRatio_binary (k : ℕ) :
   have hgeom (n : ℕ) :
       ComputableInPolyTime (fun M : ℕ => ∑ j ∈ Finset.range n, M ^ j) encNat encNat := by
     induction n with
-    | zero => simpa only [Finset.range_zero, Finset.sum_empty] using (const (encIn := encNat) 0)
+    | zero => exact (ComputableInPolyTime.const 0).of_enc_eq fun _ => rfl
     | succ n ih =>
-      exact (binary_add.comp' ((binary_mul' id' ih).prod (const 1))).of_enc_eq fun M =>
+      exact (by polytime : ComputableInPolyTime
+        (fun M : ℕ => M * (∑ j ∈ Finset.range n, M ^ j) + 1) encNat encNat).of_enc_eq fun M =>
         congrArg encNat (by
           rw [Finset.sum_range_succ', pow_zero, Finset.mul_sum]; simp only [pow_succ'])
-  exact (binary_add.comp'
-    ((binary_mul' (const 2) ((hgeom (max 2 k)).comp' hM)).prod (const 1))).of_enc_eq
+  exact ((by polytime : ComputableInPolyTime (fun x : ℕ => 2 * x + 1) encNat encNat).comp'
+    ((hgeom (max 2 k)).comp' hM)).of_enc_eq
     fun N => congrArg encNat (congrArg (· + 1) (leafOccBound_eq_sum k N).symm)
 
 private theorem exists_leafDensityRatio_le_poly (k : ℕ) :
@@ -209,13 +207,11 @@ polynomial unary upper bound via `ComputableInPolyTime.binary_min_unary'`. -/
 theorem computableInPolyTime_leafDensityRatio (k : ℕ) :
     ComputableInPolyTime (fun p : Unit × ℕ => leafDensityRatio k p.2)
       (encProd encUnit encUnary) encUnary := by
-  open ComputableInPolyTime in
   obtain ⟨C_u, d_u, hCu⟩ := exists_leafDensityRatio_le_poly k
-  have hN_u := snd encUnit encUnary
-  have hcap_u := unary_mul' (const C_u) ((unary_pow d_u).comp' (unary_add' hN_u (const 1)))
-  have hval_b := (computableInPolyTime_leafDensityRatio_binary k).comp' (unary_to_binary.comp' hN_u)
-  exact (binary_min_unary' hcap_u hval_b).of_enc_eq fun p =>
-    congrArg encUnary (Nat.min_eq_right (hCu p.2)).symm
+  have _ := computableInPolyTime_leafDensityRatio_binary k
+  exact (ComputableInPolyTime.binary_min_unary'
+    (by polytime : ComputableInPolyTime (fun p : Unit × ℕ => C_u * (p.2 + 1) ^ d_u) _ encUnary)
+    (by polytime)).of_enc_eq fun p => congrArg encUnary (Nat.min_eq_right (hCu p.2)).symm
 
 /-! ### 3. Unconditional Output Caps & Semantic Exactness Across All Width-`≤ k` CNFs -/
 
@@ -320,10 +316,10 @@ abbrev encLeafInput : (Unit × ℕ) × CNF ℕ ↪ List Bool :=
 
 private theorem computableInPolyTime_mkPaperInputConst (k : ℕ) :
     ComputableInPolyTime (fun y : ℕ × List (List (List ℕ)) => mkPaperSparseInput y.1 k y.2)
-      (encProd encUnary encSparseSystem) encSparseSystemInput :=
-  (computableInPolyTime_mkPaperSparseInput.comp'
-    (((ComputableInPolyTime.fst encUnary encSparseSystem).prod (ComputableInPolyTime.const k)).prod
-      (ComputableInPolyTime.snd encUnary encSparseSystem))).of_enc_eq fun _ => rfl
+      (encProd encUnary encSparseSystem) encSparseSystemInput := by
+  refine computableInPolyTime_mkPaperSparseInput.comp'
+    (g := fun y : ℕ × List (List (List ℕ)) => ((y.1, k), y.2)) ?_
+  polytime
 
 /-- **Native resource certificate for `branchedPolyCounter` (§5.5).** -/
 noncomputable def branchedPolyCertificate (k N₀_top N₀_branch : ℕ)
@@ -345,31 +341,27 @@ theorem polyBounded_branchedPolyCertificate_space (k N₀_top N₀_branch : ℕ)
     (hs_br : PolyBounded (fun x => (encBranchEvalInput x).length) cBranch.space) :
     PolyBounded (fun y => (encProd encUnary encSparseSystem y).length)
       (branchedPolyCertificate k N₀_top N₀_branch cBranch hbound).space := by
-  have hmk := computableInPolyTime_mkPaperInputConst k
   unfold branchedPolyCertificate
-  exact (NativeCertificate.ofPolyTime_isPolynomial hmk).2.add
-    ((polyBounded_sparsePolyCounterCertificate_space N₀_top N₀_branch cBranch hbound hs_br).comp
-      hmk.polyBounded_length)
+  growth_poly [NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_mkPaperInputConst k),
+    computableInPolyTime_mkPaperInputConst k,
+    polyBounded_sparsePolyCounterCertificate_space N₀_top N₀_branch cBranch hbound hs_br]
 
 private def denseFallbackGuard (k : ℕ) (x : (Unit × ℕ) × CNF ℕ) : Bool :=
   validDeclaredInput k x.1.2 x.2 && decide (leafDensityRatio k x.1.2 * x.1.2 < x.2.length)
 
 private theorem computableInPolyTime_denseFallbackGuard (k : ℕ) :
     ComputableInPolyTime (denseFallbackGuard k) encLeafInput encBool := by
-  open ComputableInPolyTime in
-  have h1 := fst encLeafCtx encCNF
-  have hN_u := (snd encUnit encUnary).comp' h1
-  have hB_u := (computableInPolyTime_leafDensityRatio k).comp' h1
-  have hm_u := SAT.computableInPolyTime_length (snd encLeafCtx encCNF)
-  exact (bool_and' (computableInPolyTime_validDeclaredInput k (snd encUnit encUnary))
-    (binary_lt' (binary_mul' (unary_to_binary.comp' hB_u) (unary_to_binary.comp' hN_u))
-      (unary_to_binary.comp' hm_u))).of_enc_eq fun _ => rfl
+  have _ := (computableInPolyTime_leafDensityRatio k).comp' (.fst encLeafCtx encCNF)
+  have _ := computableInPolyTime_validDeclaredInput k (ComputableInPolyTime.snd encUnit encUnary)
+  have _ := SAT.computableInPolyTime_length (.snd encLeafCtx encCNF)
+  unfold denseFallbackGuard
+  exact ComputableInPolyTime.bool_and' (by polytime)
+    (ComputableInPolyTime.binary_lt' (by polytime) (by polytime))
 
 private theorem computableInPolyTime_leafExhProj :
     ComputableInPolyTime (fun x : (Unit × ℕ) × CNF ℕ => (x.1.2, x.2))
       encLeafInput (encProd encUnary encCNF) := by
-  unfold encLeafInput
-  fun_prop
+  polytime [encLeafInput]
 
 /-- **Uniform `NativeCertificate` for `branchedSparseCNFDeclaredCounter`** (§6.3–6.4). -/
 noncomputable def branchedSparseCNFDeclaredCertificate (k N₀_leaf N₀_top N₀_branch : ℕ)
@@ -414,11 +406,10 @@ theorem polyBounded_branchedSparseCNFDeclaredCertificate_space (k N₀_leaf N₀
     PolyBounded (fun x : (Unit × ℕ) × CNF ℕ => (encLeafInput x).length)
       (branchedSparseCNFDeclaredCertificate k N₀_leaf N₀_top N₀_branch cBranch hbound).space := by
   unfold branchedSparseCNFDeclaredCertificate
-  have hpr := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_leafExhProj
   exact polyBounded_branch_space _ _ _
     (NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_denseFallbackGuard k)).2
-    (hpr.2.add (polyBounded_countCNFExhaustive_space.comp
-      computableInPolyTime_leafExhProj.polyBounded_length))
+    (by growth_poly [NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_leafExhProj,
+      computableInPolyTime_leafExhProj, polyBounded_countCNFExhaustive_space])
     (polyBounded_sparseCNFDeclaredCertificate_space k (max 1 N₀_leaf)
       (ComputableInPolyTime.snd encUnit encUnary) (computableInPolyTime_leafDensityRatio k)
       (branchedPolyCertificate k N₀_top N₀_branch cBranch hbound)
@@ -562,8 +553,7 @@ private theorem ceil_subexp_le {C L d d_max : ℕ} {A X : ℝ}
     (by positivity : 0 ≤ ((C : ℕ) : ℝ) * (L + 1 : ℝ) ^ d * (2 : ℝ) ^ (A * X))).le
   have hw := mul_le_mul_of_nonneg_right
     (mul_le_mul_of_nonneg_left hd_le (Nat.cast_nonneg C)) (zero_le_one.trans htwo)
-  have h1 := one_le_mul_of_one_le_of_one_le (one_le_pow₀ hbase (n := d_max)) htwo
-  push_cast; linarith
+  cast_nlinarith [one_le_pow₀ hbase (n := d_max)]
 
 private theorem add_ceil_subexp_le {t C₁ L d₁ d C₂ d₂ : ℕ} {A X : ℝ}
     (ht : t ≤ C₁ * (L + 1) ^ d₁) (hd₁ : d₁ ≤ d) (hd₂ : d₂ ≤ d) (hA : 0 ≤ A) (hX : 0 ≤ X) :
@@ -732,13 +722,11 @@ private theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : �
       ((2 ^ (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold
           inp.equations).length + 1 : ℕ) : ℝ) ≤
         2 * (2 : ℝ) ^ (32 * interpolationScale N) := by
-    have hpow_le : (2 ^ (HeavyBranchFold.heavyVarList N inp.params.heavyThreshold sys).length : ℝ) ≤
-        (2 : ℝ) ^ (32 * interpolationScale N) :=
-      (pow_le_pow_right₀ one_le_two hS_le_sqrt).trans
-        (ReplacementParams.two_pow_div_sqrt_clog_le_interpolationScale hN16)
-    have h1_32 : (1 : ℝ) ≤ (2 : ℝ) ^ (32 * interpolationScale N) :=
-      Real.one_le_rpow one_le_two (mul_nonneg (by positivity) hrho_nn)
-    rw [hinp1, hinp_sys]; push_cast; linarith only [hpow_le, h1_32]
+    rw [hinp1, hinp_sys]
+    cast_linarith only
+      [(pow_le_pow_right₀ one_le_two hS_le_sqrt).trans
+          (ReplacementParams.two_pow_div_sqrt_clog_le_interpolationScale hN16),
+        Real.one_le_rpow one_le_two (by positivity : 0 ≤ 32 * interpolationScale N)]
   have hsp_r : ((sparsePolyCounterCertificate N₀_top N₀_branch cBranch hbound).time inp : ℝ) ≤
       ((2 * (C_p1 + C_p2 + 1) : ℕ) : ℝ) * (Ly + 1 : ℝ) ^ d_in *
         (2 : ℝ) ^ ((A_sys : ℝ) * interpolationScale N) :=
@@ -871,15 +859,12 @@ private theorem fast_path_arith_bound
     exact subexp_mul_rpow hcand_r hpolR_r (by dsimp only [A_t]; push_cast; ring) (by positivity)
   have hpol_At := nat_poly_le_subexp hPol hd_pol (Nat.cast_nonneg A_t) hrho_nn
   have h1_At := one_le_mul_of_one_le_of_one_le h1_dt htwo_At
-  have hin_cast : (t_in : ℝ) ≤ 2 * ((poly_L : ℝ) + ((2 ^ q_val : ℕ) : ℝ) +
-      (((3 * N + 1) * (candidateTupleCount m P + 1) * (poly_L + R_x) : ℕ) : ℝ) + 1) := by
-    exact_mod_cast hin_le
   have hC_eq : (C_decl : ℝ) = (C_dg : ℝ) + (C_ex0 : ℝ) +
       2 * ((C_pol : ℝ) + (PowE : ℝ) + ((3 * (C_pol + C_R0 + 1) : ℕ) : ℝ) + 1) := by
     rw [hC_decl]; push_cast; ring
   have h0_ex : (0 : ℝ) ≤ C_ex0 * (L + 1 : ℝ) ^ d_t * (2 : ℝ) ^ (A_t * interpolationScale N) :=
     by positivity
-  rw [hC_eq]; linarith only [hdg_r, hin_cast, hpol_At, hqinit_r, hprod_r, h1_At, h0_ex]
+  rw [hC_eq]; cast_linarith only [hdg_r, hin_le, hpol_At, hqinit_r, hprod_r, h1_At, h0_ex]
 
 /-- **Threshold-parametric fast-regime `2 ^ {O_k(interpolationScale N)}` runtime bound
 (§5.5, §6.3 eq. (6.4), §6.4 Proposition 6.4)**: above `N_min ≥ 16384`, both leaf certificates run
@@ -931,10 +916,10 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
   obtain ⟨cLeaf, hcLeaf⟩ :
       ∃ c, c = branchedSparseCNFLeafCertificate k N₀_leaf N₀_top N₀_branch cBranch hbound :=
     ⟨_, rfl⟩
+  let cExh := NativeCertificate.ofPolyTime computableInPolyTime_leafExhProj
   have hcDecl_time : ∀ x, cDecl.time x =
       (NativeCertificate.ofPolyTime (computableInPolyTime_denseFallbackGuard k)).time x +
-        if denseFallbackGuard k x then (countCNFExhaustiveCertificate.comp
-          (NativeCertificate.ofPolyTime computableInPolyTime_leafExhProj)).time x
+        if denseFallbackGuard k x then (countCNFExhaustiveCertificate.comp cExh).time x
         else cInner.time x := fun x => by
     rw [hcDecl]; unfold branchedSparseCNFDeclaredCertificate guardedTargetOfPolyTime
     rw [guardedTargetCertificate_time _ _ _ _ _ x, ← hcPoly, ← hcInner]
@@ -945,10 +930,10 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
   obtain ⟨C_dg, d_dg, hDg⟩ := (NativeCertificate.ofPolyTime_isPolynomial
     (computableInPolyTime_denseFallbackGuard k)).1.exists_le
   obtain ⟨P_ex, Q_ex, hP_ex, hQ_ex, hExhT⟩ := exists_countCNFExhaustive_time_le
-  obtain ⟨C_ex0, d_ex0, hEx0⟩ :=
-    ((NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_leafExhProj).1.add
-      ((((PolyBounded.const 2).mul hP_ex).add hQ_ex).comp
-        computableInPolyTime_leafExhProj.polyBounded_length)).exists_le
+  obtain ⟨C_ex0, d_ex0, hEx0⟩ := (by
+    growth_poly [NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_leafExhProj,
+      computableInPolyTime_leafExhProj] : PolyBounded (fun x => (encLeafInput x).length) fun x =>
+    cExh.time x + (2 * P_ex (x.1.2, x.2) + Q_ex (x.1.2, x.2))).exists_le
   set C_i := C_qi * (C_B + CNF.initialRowWeightCoeff (C_B + 1) β_B) ^ d_qi
   set d_i := (2 * β_B + 3) * d_qi
   obtain ⟨N_init, hNinit⟩ := Filter.eventually_atTop.mp
@@ -1012,9 +997,8 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
         simp only [denseFallbackGuard, Bool.and_eq_true, decide_eq_true_eq] at hd; exact hd.2
       have hN0 : x.1.2 = 0 := Nat.eq_zero_of_not_pos fun hpos =>
         (leafOccBound_mul_succ_le_leafDensityRatio_mul hpos).not_gt (hgt_dense.trans_le hlen_x)
-      have hex_nat : (countCNFExhaustiveCertificate.comp
-          (NativeCertificate.ofPolyTime computableInPolyTime_leafExhProj)).time x ≤
-            C_ex0 * (L + 1) ^ d_ex0 := by
+      have hex_nat : (countCNFExhaustiveCertificate.comp cExh).time x ≤
+          C_ex0 * (L + 1) ^ d_ex0 := by
         rw [NativeCertificate.comp_time]; have hex := hExhT (x.1.2, x.2)
         have hpow0 : 2 ^ x.1.2 + 1 = 2 := by rw [hN0]; rfl
         dsimp only [computableInPolyTime_leafExhProj] at *; rw [hpow0] at hex

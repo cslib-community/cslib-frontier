@@ -10,8 +10,8 @@ module
 public import Cslib.Probability.PMF
 public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # `k`-wise independent coordinates of a random function
@@ -96,9 +96,8 @@ theorem IsKWiseIndependentHash.isKWiseIndependentCoords_map {Seed X Y : Type*} [
       nnratCast_dens]
   have hsingle (x : X) : {f : X → α | f x = v x} = {f | ∀ z ∈ ({x} : Finset X), f z = v z} := by
     simp only [mem_singleton, forall_eq]
-  refine (ENNReal.toReal_eq_toReal_iff' (PMF.toOuterMeasure_ne_top _ _)
-    (ENNReal.prod_ne_top fun _ _ => PMF.toOuterMeasure_ne_top _ _)).1 ?_
-  rw [ENNReal.toReal_prod, hreal S, hh.expect_prod hS fun x y => if g x y = v x then (1 : ℝ) else 0]
+  ennreal_to_real
+  rw [hreal S, hh.expect_prod hS fun x y => if g x y = v x then (1 : ℝ) else 0]
   refine prod_congr rfl fun x hx => ?_
   have h1 : 1 ≤ k := (card_pos.2 ⟨x, hx⟩).trans_le hS
   rw [hsingle x, hreal]

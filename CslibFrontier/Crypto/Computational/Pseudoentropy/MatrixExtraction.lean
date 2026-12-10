@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
 public import CslibFrontier.Languages.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.LinearHash
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -166,8 +166,6 @@ theorem eval_extractMatrixLabelsIdeal_append {Observation : Type}
   rw [eval_extractMatrixLabelsIdeal_bind source count inputBits outputBits
     (fun observations suffix => (fun front => front ++ suffix) <$> next observations)]
   simp only [pmf_norm, BitString.eval_sampleList]
-  congr 1 with observations : 1
-  simp only [PMF.map, Function.comp_def]
-  rw [PMF.bind_comm]
+  pmf_swap
 
 end Cslib.Crypto.Pseudoentropy

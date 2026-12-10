@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -198,9 +199,8 @@ theorem trialRun_inSpace :
     have h := trial_fields p.candidate p.first k
     have hcursor := length_encNat_mono (show p.first + k ≤ p.first + p.count by omega)
     have hadd := length_encNat_add_le_add p.first p.count
-    simp only [encTrialState_apply, encTrialStateFields, encTrialInput_apply,
-      encTrialInputFields, length_encProd, encBool_apply, List.length_singleton, h.1, h.2] at *
-    omega
+    enc_len [encTrialState_apply, encTrialStateFields, encTrialInput_apply,
+      encTrialInputFields, h.1, h.2] at *
   · exact .of_le_linear 16 16 fun _ => le_rfl
 
 /-- Starting at code zero and testing exactly candidate-many codes gives the original

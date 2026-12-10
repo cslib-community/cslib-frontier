@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsification
 import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter
 import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExactness
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 
@@ -181,10 +182,8 @@ private theorem exists_clamped_rounds_le_interpolationScale :
       exact Real.rpow_le_rpow_of_exponent_le one_le_two hexp
     have hrounds : ((2 ^ (v / max 1 (numGroups N) + 2) + 1 : ℕ) : ℝ) ≤
         5 * (2 : ℝ) ^ (16 * interpolationScale N) := by
-      push_cast
-      rw [pow_add]
-      norm_num
-      nlinarith
+      rw [Nat.pow_add]
+      cast_nlinarith
     have hC : (5 : ℝ) ≤ C := Nat.cast_le.mpr (Nat.le_add_left 5 _)
     exact hrounds.trans (mul_le_mul_of_nonneg_right hC (by positivity))
 
@@ -277,13 +276,10 @@ private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Inp
       have hmul := mul_le_mul_of_nonneg_left
         (mul_le_mul_of_nonneg_left hpower (by positivity : 0 ≤ X)) (Nat.cast_nonneg c)
       nlinarith
-    have hc : (c : ℝ) ≤ C := by exact_mod_cast (show c ≤ C by dsimp [C]; omega)
-    have hcoeff : (p : ℝ) + c * 3 ^ e ≤ C := by
-      exact_mod_cast (show p + c * 3 ^ e ≤ C by dsimp [C]; omega)
-    have hfactor : 0 ≤ X * Y ^ (q + e) := by positivity
     change ((P φ + T (declareInput φ) : ℕ) : ℝ) ≤ C * (X * Y ^ (q + e)) + C
-    push_cast
-    nlinarith [mul_le_mul_of_nonneg_right hcoeff hfactor]
+    dsimp only [C]
+    cast_linarith [mul_nonneg (Nat.cast_nonneg c) (by positivity : 0 ≤ X * Y ^ (q + e)),
+      show (0 : ℝ) ≤ c * 3 ^ e by positivity]
 
 private theorem KSAT_of_declared_contract {k : ℕ} {count : Input → ℕ} {T S : Input → ℕ}
     (hcount : ComputableInO count encInput encNat T S)
@@ -397,22 +393,20 @@ private theorem declared_time_envelope (k d c e Cₜ dₜ Aₜ : ℕ) :
           ((inputSize x : ℝ) + 1) ^ E) + ((Cq + 1) * Cₚ : ℕ) := by
     rw [hjoin]
     dsimp only [p]
-    push_cast
-    nlinarith [show (0 : ℝ) ≤ (Cq + 1) * Cₚ by positivity]
+    cast_nlinarith
   have hpol : (((inputSize x + 1) ^ d + W (prepare x) : ℕ) : ℝ) ≤ p := by
-    apply le_trans _ hPr
-    exact_mod_cast (show (inputSize x + 1) ^ d + W (prepare x) ≤ P x by dsimp [P]; omega)
+    dsimp only [P] at hPr
+    cast_linarith
   by_cases hx : validDeclaredInput k x.1 x.2 = true
   · have hround : ((rounds (divisor ((), x.1)) x.2 + 1 : ℕ) : ℝ) ≤ Cq * Y := by
       simpa only [rounds, CNF.length_distinctVars, divisor, leafSearchDivisor, Y] using
         hq x.1 x.2.numVars (numVars_le_of_valid hx)
     have hinside : ((W (prepare x) + R (prepare x) : ℕ) : ℝ) ≤ p * X := by
       have hWU : ((W (prepare x) + U (prepare x) + 1 : ℕ) : ℝ) ≤ p := by
-        apply le_trans _ hPr
-        exact_mod_cast (show W (prepare x) + U (prepare x) + 1 ≤ P x by dsimp [P]; omega)
+        dsimp only [P] at hPr
+        cast_linarith [show (0 : ℝ) ≤ ((inputSize x : ℝ) + 1) ^ d by positivity]
       have hscale := mul_le_mul_of_nonneg_right hWU (by positivity : 0 ≤ X)
-      push_cast at hscale ⊢
-      nlinarith [mul_le_mul_of_nonneg_left hX (Nat.cast_nonneg (W (prepare x)))]
+      cast_nlinarith [hX]
     have hprod := mul_le_mul hround hinside (by positivity) (by positivity)
     rw [ite_eq_left hx]
     let q := rounds (divisor ((), x.1)) x.2 + 1

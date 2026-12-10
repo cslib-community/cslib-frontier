@@ -13,7 +13,8 @@ public import CslibFrontier.Probability.Uniform
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Tompa–Woll Attack and Algebraic-MAC Cheating-Detectable Shamir Secret Sharing
@@ -325,16 +326,7 @@ private theorem authTailView_eq_uniform [Fintype F] [DecidableEq Party]
   rw [hrewrite, Shamir.uniformOfFintype_map_restrict_share params T hT secret,
     Shamir.uniformOfFintype_map_restrict_share_pi params T hT keys,
     Shamir.uniformOfFintype_map_restrict_share_pi params T hT (fun j => keys j * secret)]
-  have hkt (sV : ↥T → F) :
-      ((PMF.uniformOfFintype (↥T → Fin m → F)).bind fun kV =>
-        (PMF.uniformOfFintype (↥T → Fin m → F)).map fun tV =>
-          authViewEquiv F m T (sV, (kV, tV))) =
-        (PMF.uniformOfFintype ((↥T → Fin m → F) × (↥T → Fin m → F))).map
-          fun kt => authViewEquiv F m T (sV, kt) :=
-    PMF.uniformOfFintype_bind_map (fun kV tV => authViewEquiv F m T (sV, (kV, tV)))
-  simp_rw [hkt]
-  rw [PMF.uniformOfFintype_bind_map (fun sV kt => authViewEquiv F m T (sV, kt))]
-  exact PMF.uniformOfFintype_map_equiv (authViewEquiv F m T)
+  relabel_uniform (authViewEquiv F m T)
 
 private theorem authGen_map_view_keys [Fintype F] [DecidableEq Party]
     (params : Shamir.Params F Party) (m : ℕ)
@@ -561,15 +553,9 @@ private theorem uniformOfFintype_eq_singleton_prob [Fintype F] (m : ℕ) (k0 : F
     [DecidablePred (· = k0)] :
     ((PMF.uniformOfFintype (Fin m → F)).map (fun keys => decide (keys = k0))) true =
       ((Fintype.card F : ENNReal) ^ m)⁻¹ := by
-  rw [PMF.map_apply, tsum_eq_single k0]
-  · split_ifs with h
-    · simp [PMF.uniformOfFintype_apply, Fintype.card_fin]
-    · exact False.elim (h (decide_eq_true rfl).symm)
-  · intro k hk
-    have hne : (true = decide (k = k0)) → False := by
-      intro heq
-      exact hk (of_decide_eq_true heq.symm)
-    exact ite_eq_right hne
+  rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := k0) (decide_eq_true rfl)
+    fun _ _ h => of_decide_eq_true h]
+  simp [PMF.uniformOfFintype_apply, Fintype.card_fin]
 
 private noncomputable def forgeWrongSecretPred [DecidableEq Party] [DecidableEq F]
     (params : Shamir.Params F Party) (m : ℕ) (T S : Finset Party) (secret : F)

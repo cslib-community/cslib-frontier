@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonRowsColumns
+import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.FieldTheory.Finiteness
 
 /-!
@@ -171,11 +173,9 @@ theorem exists_proofValues_mem_reedSolomon_slices [FiniteDimensional (ZMod 2) F]
     rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod,
       finrank_eq_card_basis b, Fintype.card_fin]
   have hdegree : p.natDegree < 2 ^ k / 8 := by
-    by_cases hp0 : p = 0
-    · rw [hp0, natDegree_zero]
-      exact Nat.div_pos (Nat.pow_le_pow_right (by decide : 0 < 2) (show 3 ≤ k by omega))
-        (by decide)
-    · exact (natDegree_lt_iff_degree_lt hp0).2 (hcard ▸ hp)
+    have : 8 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide : 0 < 2) (show 3 ≤ k by omega)
+    rw [hcard] at hp
+    nat_degree
   obtain ⟨table, hagree, hrow, hcol⟩ :=
     exists_additive_reedSolomon_recursive_table (Subtype.val ∘ b) hv hk p hdegree
   obtain ⟨_, _, _, hcolumnAddresses, _, _⟩ :=
@@ -235,8 +235,7 @@ private theorem card_disagreements_eq_hammingDist {S : Set F} (hS : S.Finite) (f
       hammingDist (fun x : hS.toFinset => f x) (fun x : hS.toFinset => g x) := by
   let e : {x : S // f x ≠ g x} ≃ {x : hS.toFinset // f x ≠ g x} :=
     Equiv.subtypeEquiv hS.subtypeEquivToFinset (fun _ => Iff.rfl)
-  refine (Nat.card_congr e).trans ?_
-  rw [Nat.card_eq_fintype_card, Fintype.card_subtype, hammingDist]
+  exact (Nat.card_congr e).trans (natCard_ne_eq_hammingDist _ _)
 
 /-- Given a low-bidegree fit on the common grid and a low-degree fit on each enlarged row,
 the input graph is close to a Reed–Solomon codeword. The bound sums the enlarged-row fit

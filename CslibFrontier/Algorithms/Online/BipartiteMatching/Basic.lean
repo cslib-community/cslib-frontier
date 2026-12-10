@@ -13,6 +13,9 @@ public import Cslib.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Online bipartite matching: model, greedy `1/2`-competitiveness, and deterministic hardness
@@ -677,10 +680,7 @@ theorem not_det_competitive_of_gt_half {c : ℝ} (hc : (1 / 2 : ℝ) < c) (b : �
   have hbk : b < (2 * c - 1) * (k : ℝ) := by
     have := (div_lt_iff₀ hpos).mp hk
     linarith
-  have hle' : ((A.runMatching arrivals).card : ℝ) ≤ (k : ℝ) := by exact_mod_cast hle
-  have hcard' : (M.card : ℝ) = 2 * (k : ℝ) := by exact_mod_cast hcard
-  have hmul : c * (M.card : ℝ) = 2 * c * (k : ℝ) := by rw [hcard']; ring
-  linarith
+  cast_nlinarith [hle, hcard, hbk]
 
 end DeterministicLowerBound
 
@@ -706,11 +706,8 @@ noncomputable def expectedMatchingSize (μ : RandAlg L) (arrivals : List (Finset
 private theorem expectedMatchingSize_eq_toReal_tsum (μ : RandAlg L) (arrivals : List (Finset L)) :
     expectedMatchingSize μ arrivals =
       (∑' A, μ A * ((A.runMatching arrivals).card : ℝ≥0∞)).toReal := by
-  have hfin : ∀ A, μ A * ((A.runMatching arrivals).card : ℝ≥0∞) ≠ ∞ := fun A =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top μ A) (ENNReal.natCast_ne_top _)
-  rw [ENNReal.tsum_toReal_eq hfin]
-  refine tsum_congr fun A => ?_
-  rw [ENNReal.toReal_mul, ENNReal.toReal_natCast]
+  rw [expectedMatchingSize]
+  ennreal_to_real
 
 theorem expectedMatchingSize_nonneg (μ : RandAlg L) (arrivals : List (Finset L)) :
     0 ≤ expectedMatchingSize μ arrivals :=
@@ -732,9 +729,7 @@ theorem expectedMatchingSize_map_uniformOfFintype {α : Type*} [Fintype α] [Non
     (f : α → DetAlg L) (arrivals : List (Finset L)) :
     expectedMatchingSize ((Cslib.Probability.PMF.uniformOfFintype α).map f) arrivals =
       (∑ a : α, (((f a).runMatching arrivals).card : ℝ)) / (Fintype.card α : ℝ) := by
-  rw [expectedMatchingSize_map, div_eq_inv_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  simp [Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
+  rw [expectedMatchingSize_map, Cslib.Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
 
 /-- **Yao's principle** [Yao1977] for expected matching size: if under an input distribution `ν`
 over arrival sequences, every deterministic online algorithm has expected matching size at most
@@ -748,19 +743,12 @@ theorem exists_expectedMatchingSize_le {ι : Type*} [Fintype ι] (ν : PMF ι)
     ∃ i ∈ ν.support, expectedMatchingSize μ (arrivals i) ≤ B := by
   obtain ⟨i, hi, hle⟩ := Cslib.Probability.PMF.exists_mem_support_tsum_mul_le ν μ
     (fun i A => ((A.runMatching (arrivals i)).card : ℝ≥0∞)) (ε := ENNReal.ofReal B) fun A _ => by
-      have hA := h A
       rw [tsum_fintype]
-      have hsum_ne_top :
-          (∑ i : ι, ν i * ((A.runMatching (arrivals i)).card : ℝ≥0∞)) ≠ ∞ :=
-        ENNReal.sum_ne_top.mpr fun i _ =>
-          ENNReal.mul_ne_top (PMF.apply_ne_top ν i) (ENNReal.natCast_ne_top _)
-      rw [← ENNReal.ofReal_toReal hsum_ne_top, ENNReal.ofReal_le_ofReal_iff hB,
-        ENNReal.toReal_sum fun i _ =>
-          ENNReal.mul_ne_top (PMF.apply_ne_top ν i) (ENNReal.natCast_ne_top _)]
-      simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using hA
+      ennreal_to_real
+      exact h A
   refine ⟨i, hi, ?_⟩
   rw [expectedMatchingSize_eq_toReal_tsum]
-  exact ENNReal.toReal_le_of_le_ofReal hB hle
+  ennreal_to_real using hle
 
 end RandAlg
 

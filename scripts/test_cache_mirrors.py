@@ -318,9 +318,41 @@ class MirrorTests(MirrorFixture):
         result = self.fetch("/primary", "/fallback", missing=True)
         self.assertIn("0 of them are not current", result.stdout)
         self.assertIn("cache origin 1/2: completed", result.stdout)
-        self.assertEqual(len(self.events()), 1)
+        self.assertEqual(len(self.events()), 0)
         self.assertFalse(any(request.endswith(".art") or "/fallback/" in request
                              for request in self.requests))
+
+        # Direct one_origin call also skips writing header-only missing.jsonl and invoking lake.
+        with tempfile.TemporaryDirectory() as work_dir:
+            work = Path(work_dir)
+            self.assertEqual(restore.one_origin(self.root, self.base + "/primary", work, True), 0)
+            self.assertFalse((work / "missing.jsonl").exists())
+            self.assertEqual(len(self.events()), 0)
+
+    def test_one_without_work_and_invalid_toolchain_are_rejected_cleanly(self):
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"),
+             "--one", self.base + "/primary", "--checkout", str(self.root)],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("--one requires --work", res.stderr)
+        with self.assertRaises(ValueError):
+            restore.one_origin(self.root, self.base + "/primary", None, False)
+
+        for bad_tc in ("", "../../etc/passwd", "foo..bar", "leanprover/lean4:v4?x=1",
+                       "/leading-slash", "lean 4"):
+            with self.subTest(bad_tc=bad_tc):
+                (self.root / "lean-toolchain").write_text(bad_tc + "\n", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    restore.read_toolchain_scope(self.root)
+                self.requests.clear()
+                with tempfile.TemporaryDirectory() as work_dir:
+                    self.assertEqual(
+                        restore.one_origin(self.root, self.base + "/primary", Path(work_dir), False),
+                        1,
+                    )
+                self.assertEqual(self.requests, [])
 
     def test_duplicate_inputs_fall_back_even_if_filtered_as_current(self):
         trace = self.root / ".lake/build/Current.trace"
@@ -711,6 +743,26 @@ class OtherBranchTests(MirrorFixture):
         self.assertIn("--from-branch needs --origin", self.from_branch(expect=2).stderr)
         self.assertIn("plain branch name",
                       self.from_branch("/by-rev", branch="../x", expect=2).stderr)
+        for bad_branch in (
+            "foo..bar",
+            "bump/a..b",
+            "bump/next.lock",
+            "bump.lock/next",
+            "foo.lock",
+            "-flag",
+            "--upload-pack",
+            "bump/-next",
+            ".hidden",
+            "bump.",
+            "bump/next\n",
+        ):
+            with self.subTest(bad_branch=bad_branch):
+                self.assertIsNone(restore.BRANCH_NAME.fullmatch(bad_branch))
+                with self.assertRaises(ValueError):
+                    restore.branch_ref(bad_branch)
+        for good_branch in ("bump/next", "main", "release/v1.2.3", "foo.locked"):
+            with self.subTest(good_branch=good_branch):
+                self.assertIsNotNone(restore.BRANCH_NAME.fullmatch(good_branch))
         self.assertEqual(self.requests, [])
 
     def test_unconfirmed_shutdown_is_exit_125_for_the_workflow_to_stop_on(self):
@@ -854,6 +906,44 @@ class CandidateRevisionsTests(unittest.TestCase):
         revs = restore.candidate_revisions(self.root, limit=4, stalled_limit=5)
         self.assertLess(revs.index(mid2), revs.index(extra1))
         self.assertLess(revs.index(extra1), revs.index(base))
+
+    def test_candidate_revisions_zero_limit_and_deep_branch_clock_skew_invariants(self):
+        # Zero limit returns empty immediately without spawning git.
+        with patch.object(restore.subprocess, "check_output",
+                          side_effect=AssertionError("must not invoke git")):
+            self.assertEqual(restore.candidate_revisions(self.root, limit=0), [])
+
+        # Merge-parent non-starvation at small limit on a 110-commit side branch.
+        old_base = self.commit("base", "0", "B", timestamp=1_700_009_000)
+        self.git("checkout", "-qb", "feature")
+        for i in range(110):
+            self.commit("feat", str(i), f"F{i}", timestamp=1_700_005_000 + i)
+        self.git("checkout", "-q", "main")
+        new_main = self.commit("main", "1", "M", timestamp=1_700_001_000)
+        self.git("checkout", "-q", "feature")
+        self.git("merge", "-q", "--no-ff", "-m", "merge main", "main", timestamp=1_700_010_000)
+
+        revs = restore.candidate_revisions(self.root, limit=10, stalled_limit=5)
+        self.assertIn(new_main, revs)
+        self.assertLessEqual(revs.index(new_main), 2)
+
+        # Clock-skew topological invariant at small limit: ancestor `old_base` (with a newer
+        # timestamp than `main`) must never precede its own descendants on `main`.
+        self.git("checkout", "-qb", "skew-short", old_base)
+        self.commit("short", "1", "S1", timestamp=1_700_005_000)
+        self.git("checkout", "-qb", "skew-long", old_base)
+        descendants = []
+        for i in range(70):
+            descendants.append(self.commit("long", str(i), f"L{i}", timestamp=1_700_001_000 + i))
+        self.git("checkout", "-q", "skew-short")
+        self.git("merge", "-q", "--no-ff", "-m", "merge skew", "skew-long", timestamp=1_700_010_000)
+
+        skew_revs = restore.candidate_revisions(self.root, limit=10, stalled_limit=5)
+        self.assertIn(descendants[-2], skew_revs)
+        if old_base in skew_revs:
+            for desc in descendants:
+                if desc in skew_revs:
+                    self.assertLess(skew_revs.index(desc), skew_revs.index(old_base))
 
 
 @unittest.skipUnless(os.name == "posix", "owned process-group shutdown requires POSIX")

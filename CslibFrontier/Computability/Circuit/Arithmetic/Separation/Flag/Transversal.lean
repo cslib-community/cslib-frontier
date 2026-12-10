@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Para
+import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Transversal matrices
@@ -104,14 +105,6 @@ theorem iSupIndep_colSpace {ι : Type} (p q : GLM (Fin m)) (S : ι → Finset (F
     ((linearIndependent_col p).disjoint_span_image ?_)
   exact Set.disjoint_iUnion₂_right.2 fun j hj => Finset.disjoint_coe.2 (hd k j hj.symm)
 
-theorem exists_perm_comp {α : Type} (f g : α → Fin m) (hf : f.Injective) (hg : g.Injective) :
-    ∃ σ : Equiv.Perm (Fin m), ∀ k, σ (f k) = g k := by
-  classical
-  let e := (Equiv.ofInjective f hf).symm.trans (Equiv.ofInjective g hg)
-  refine ⟨e.extendSubtype, fun k => ?_⟩
-  rw [Equiv.extendSubtype_apply_of_mem e (f k) (Set.mem_range_self k)]
-  simp [e, Equiv.ofInjective_symm_apply hf k]
-
 /-- Linearly independent vectors are columns, at given places, of an invertible matrix. -/
 theorem exists_glm_col {α : Type} (v : α → Fin m → F2) (hv : LinearIndependent F2 v) (ε : α → Fin m)
     (hε : ε.Injective) : ∃ P : GLM (Fin m), ∀ k, (P : Mt m).col (ε k) = v k := by
@@ -123,7 +116,8 @@ theorem exists_glm_col {α : Type} (v : α → Fin m → F2) (hv : LinearIndepen
     rw [← Module.finrank_eq_card_basis b, Module.finrank_fin_fun] :
       Fintype.card (hs.extend (Set.subset_univ _)) = m)
   let u : α → hs.extend (Set.subset_univ _) := fun k => ⟨v k, hs.subset_extend _ ⟨k, rfl⟩⟩
-  obtain ⟨σ, hσ⟩ := exists_perm_comp (fun k => e₀ (u k)) ε
+  have : Finite α := Finite.of_injective ε hε
+  obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_extending_pair (fun k => e₀ (u k)) ε
     (fun _ _ h => hv.injective (congrArg Subtype.val (e₀.injective h))) hε
   let c : Module.Basis (Fin m) F2 (Fin m → F2) := b.reindex (e₀.trans σ)
   refine ⟨(Matrix.linearIndependent_col_iff_isUnit.1 c.linearIndependent).unit, fun k => ?_⟩

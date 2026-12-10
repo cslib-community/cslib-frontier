@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
@@ -108,9 +111,7 @@ theorem succProbability_inversionGame_succ_le (f : List Bool → List Bool) (adv
       2⁻¹ + 2⁻¹ * ProbComp.eval (inversionGame f (tailInverter adversary) n) true := by
     simp only [inversionGame, inversionExperiment, tailInverter, BitString.eval_sampleList,
       BitString.uniformList_succ, pmf_norm]
-    rw [PMF.bind_apply, tsum_bool]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
-    rw [add_comm]
+    rw [PMF.uniformOfFintype_bool_bind_apply]
     gcongr
     · exact mul_le_of_le_one_right' (PMF.coe_le_one _ _)
     · refine PMF.bind_apply_mono_on_support _ _ fun x _ => ?_
@@ -121,24 +122,18 @@ theorem succProbability_inversionGame_succ_le (f : List Bool → List Bool) (adv
         exact PMF.coe_le_one _ _
       · rw [beq_false_of_ne hz]
         simp
-  have hfin : 2⁻¹ * ProbComp.eval (inversionGame f (tailInverter adversary) n) true ≠ ∞ :=
-    ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)
-  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨by simp, hfin⟩) h
-  rw [ENNReal.toReal_add (by simp) hfin, ENNReal.toReal_mul,
-    ENNReal.toReal_inv] at hreal
-  simpa [Game.coe_succProbability] using hreal
+  ennreal_to_real at h
+  simpa [Game.coe_succProbability] using h
 
 /-- Returning the challenge inverts `easyHalf f` with probability at least one half at every
 positive length. -/
 theorem half_le_succProbability_inversionGame_id (f : List Bool → List Bool) (n : ℕ) :
     1 / 2 ≤ Game.succProbability
       (ProbComp.eval (inversionGame (easyHalf f) (fun _ image => pure image) (n + 1))) := by
-  calc (1 / 2 : ℝ≥0) = (2⁻¹ : ℝ≥0∞).toNNReal := by simp [ENNReal.toNNReal_ofNat]
-    _ ≤ _ := ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) <| by
-      simp only [inversionGame, inversionExperiment, BitString.eval_sampleList,
-        BitString.uniformList_succ, pmf_norm]
-      rw [PMF.bind_apply, tsum_bool]
-      simp [PMF.uniformOfFintype_apply]
+  refine Game.le_succProbability_iff_le_apply_true.mpr ?_
+  simp only [inversionGame, inversionExperiment, BitString.eval_sampleList,
+    BitString.uniformList_succ, pmf_norm]
+  simp
 
 /-- `easyHalf f` is weakly one-way when `f` is one-way: every efficient inverter fails with
 probability strictly greater than `1/4` from some length on. -/

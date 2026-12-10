@@ -14,13 +14,10 @@ public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Crypto.Computational.RSACommonRoot
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import Mathlib.Data.Nat.ChineseRemainder
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
-import Mathlib.Data.Nat.Sqrt
-import Mathlib.Data.ZMod.Units
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Attacks on plain RSA, factoring from RSA secrets, and the RSA-to-factoring hierarchy
@@ -356,14 +353,12 @@ open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
 /-- `factorOfTotient` is computable in polynomial time on binary naturals. -/
+@[local fun_prop]
 theorem computableInPolyTime_factorOfTotient {α : Type} {enc : α ↪ List Bool} {N φ : α → ℕ}
     (hN : ComputableInPolyTime N enc encNat) (hφ : ComputableInPolyTime φ enc encNat) :
     ComputableInPolyTime (fun x => factorOfTotient (N x) (φ x)) enc (encProd encNat encNat) := by
-  unfold factorOfTotient
-  have harg : ComputableInPolyTime (fun x => (N x + 1 - φ x) * (N x + 1 - φ x) - 4 * N x)
-      enc encNat := by fun_prop
-  have hdisc := ComputableInPolyTime.binary_sqrt' (by simpa only [sq] using harg)
-  fun_prop
+  simp only [factorOfTotient, sq]
+  realize_ppt
 
 /-- The Euler totient computation experiment ([KatzLindell2020], Section 9.2.5, Theorem 9.49):
 sample `desc ← gen n`, run `T n desc.modulus`, and accept when `T` returns
@@ -399,32 +394,19 @@ def totientToFactor (T : ℕ → ℕ → ProbComp ℕ) (n N : ℕ) : ProbComp (�
   let φ' ← T n N
   return factorOfTotient N φ'
 
-private theorem computableInPolyTime_totientIfFactor {α : Type} {enc : α ↪ List Bool}
-    {N a b : α → ℕ}
-    (hN : ComputableInPolyTime N enc encNat)
-    (ha : ComputableInPolyTime a enc encNat)
-    (hb : ComputableInPolyTime b enc encNat) :
-    ComputableInPolyTime
-      (fun x => if 1 < a x ∧ 1 < b x ∧ a x * b x = N x then (a x - 1) * (b x - 1) else 0)
-      enc encNat := by
-  fun_prop
-
 /-- `factorToTotient F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToTotient {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     IsPPTOn (encProd encUnary encNat) encNat (fun input => factorToTotient F input.1 input.2) := by
-  unfold factorToTotient
-  exact hF.bind_with
-    (computableInPolyTime_totientIfFactor (by fun_prop) (by fun_prop) (by fun_prop)).isPPTOn
+  realize_ppt [factorToTotient]
 
 /-- `totientToFactor T` is uniform PPT whenever `T` is uniform PPT. -/
 theorem isPPTOn_totientToFactor {T : ℕ → ℕ → ProbComp ℕ}
     (hT : IsPPTOn (encProd encUnary encNat) encNat (fun input => T input.1 input.2)) :
     IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => totientToFactor T input.1 input.2) := by
-  unfold totientToFactor
-  exact hT.bind_with (computableInPolyTime_factorOfTotient (by fun_prop) (by fun_prop)).isPPTOn
+  realize_ppt [totientToFactor]
 
 /-- `totientGame gen (factorToTotient F) n` equals `modulusFactoringGame` on the pushed-forward
 RSA modulus distribution. -/
@@ -448,16 +430,14 @@ theorem succProbability_totientGame_le (gen : RSAGen) (T : ℕ → ℕ → ProbC
     Game.succProbability (totientGame gen T n) ≤
       Game.succProbability
         (modulusFactoringGame (fun k => (gen k).map RSADesc.modulus) (totientToFactor T) n) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  unfold totientGame modulusFactoringGame totientToFactor
-  simp only [PMF.bind_apply, PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq, pmf_norm]
-  refine tsum_le_tsum fun desc => mul_le_mul_of_nonneg_left
-    (tsum_le_tsum fun φ' => mul_le_mul_of_nonneg_left ?_ zero_le) zero_le
+  simp only [totientGame, modulusFactoringGame, totientToFactor, pmf_norm]
+  refine Game.succProbability_bind_mono_on_support _ fun desc _ =>
+    Game.succProbability_bind_mono_on_support _ fun φ' _ => ?_
   by_cases hφ : φ' = desc.totient
   · subst hφ
-    simp [desc.factorOfTotient_eq, lt_max_of_lt_left desc.hp.one_lt,
+    simp [Game.succProbability, desc.factorOfTotient_eq, lt_max_of_lt_left desc.hp.one_lt,
       lt_min desc.hp.one_lt desc.hq.one_lt, max_mul_min desc.p desc.q]
-  · simp [hφ]
+  · simp [Game.succProbability, hφ]
 
 /-- If computing `φ(N)` is hard for `gen`, then factoring `N` is hard for
 `(gen n).map RSADesc.modulus`. -/
@@ -514,10 +494,7 @@ theorem isPPTOn_totientToKeyRecovery {T : ℕ → ℕ → ProbComp ℕ}
     (hT : IsPPTOn (encProd encUnary encNat) encNat (fun input => T input.1 input.2)) :
     IsPPTOn (encProd encUnary encRSAPublicKey) encNat
       (fun input => totientToKeyRecovery T input.1 input.2) := by
-  unfold totientToKeyRecovery
-  exact (hT.preprocess (prepare := fun input : ℕ × RSAPublicKey => (input.1, input.2.N))
-    (by fun_prop)).bind_with
-    (ComputableInPolyTime.binary_modInv' (by fun_prop) (by fun_prop)).isPPTOn
+  realize_ppt [totientToKeyRecovery]
 
 /-- The success probability of `T` in `totientGame` is at most the key-recovery success probability
 of `totientToKeyRecovery T`. -/
@@ -525,17 +502,15 @@ theorem succProbability_totientGame_le_rsaKeyRecoveryGame (gen : RSAGen)
     (T : ℕ → ℕ → ProbComp ℕ) (n : ℕ) :
     Game.succProbability (totientGame gen T n) ≤
       Game.succProbability (rsaKeyRecoveryGame gen (totientToKeyRecovery T) n) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  unfold totientGame rsaKeyRecoveryGame totientToKeyRecovery
-  simp only [PMF.bind_apply, PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq, pmf_norm]
-  refine tsum_le_tsum fun desc => mul_le_mul_of_nonneg_left
-    (tsum_le_tsum fun φ' => mul_le_mul_of_nonneg_left ?_ zero_le) zero_le
+  simp only [totientGame, rsaKeyRecoveryGame, totientToKeyRecovery, pmf_norm]
+  refine Game.succProbability_bind_mono_on_support _ fun desc _ =>
+    Game.succProbability_bind_mono_on_support _ fun φ' _ => ?_
   by_cases hφ : φ' = desc.totient
   · subst hφ
     have hmod := BinaryGcd.mul_modInv_modEq_one (lt_trans zero_lt_one desc.totient_gt_one) desc.he
     rw [Nat.ModEq, Nat.mod_eq_of_lt desc.totient_gt_one] at hmod
-    simp [hmod]
-  · simp [hφ]
+    simp [Game.succProbability, hmod]
+  · simp [Game.succProbability, hφ]
 
 /-- If RSA private-exponent recovery is hard for `gen`, then computing `φ(N)` is hard for `gen`. -/
 theorem RSAKeyRecoveryHard.totientHard {gen : RSAGen} (h : RSAKeyRecoveryHard gen) :
@@ -564,12 +539,11 @@ def factorToRSA (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) : RSAInverter :=
 theorem isPPT_keyRecoveryToRSA {K : ℕ → RSAPublicKey → ProbComp ℕ}
     (hK : IsPPTOn (encProd encUnary encRSAPublicKey) encNat (fun input => K input.1 input.2)) :
     (keyRecoveryToRSA K).IsPPT := by
-  refine ((hK.preprocess (prepare := fun x : RSAInput => (x.secParam, x.publicKey))
-      (by fun_prop)).map_with
-    (f := fun x d' => rsaInvert x.publicKey.N d' x.challenge)
-    (computableInPolyTime_rsaInvert (by fun_prop) (by fun_prop) (by fun_prop)
-      (fun p => p.1.challenge.pos))).congr fun x => ?_
-  simp only [keyRecoveryToRSA, Functor.map_map]
+  have _ := computableInPolyTime_rsaInvert (enc := encProd encRSAInput encNat)
+    (N := fun p : RSAInput × ℕ => p.1.publicKey.N) (d := Prod.snd) (y := fun p => p.1.challenge)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) fun p => p.1.challenge.pos
+  simp only [RSAInverter.IsPPT, keyRecoveryToRSA, Functor.map_map]
+  realize_ppt
 
 /-- `factorToRSA F` is a PPT `RSAInverter` whenever `F` is uniform PPT. -/
 theorem isPPT_factorToRSA {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
@@ -585,26 +559,20 @@ theorem succProbability_rsaKeyRecoveryGame_le (gen : RSAGen)
     Game.succProbability (rsaKeyRecoveryGame gen K n) ≤
       Game.succProbability (rsaInversionGame gen (keyRecoveryToRSA K) n) := by
   rw [rsaInversionGame_eq]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  unfold rsaKeyRecoveryGame keyRecoveryToRSA
-  simp only [PMF.bind_apply, PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq, pmf_norm]
-  refine tsum_le_tsum fun desc => mul_le_mul_of_nonneg_left ?_ zero_le
-  -- The key-recovery outcome does not depend on the uniform RSA challenge `x`.
-  calc _ = ∑' x : Fin desc.modulus, (PMF.uniformOfFintype (Fin desc.modulus)) x *
-        ∑' d' : ℕ, (ProbComp.eval (K n desc.publicKey)) d' *
-          if desc.e * d' % desc.totient = 1 then 1 else 0 := by
-        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    _ ≤ _ := by
-      refine tsum_le_tsum fun x => mul_le_mul_of_nonneg_left
-        (tsum_le_tsum fun d' => mul_le_mul_of_nonneg_left ?_ zero_le) zero_le
-      by_cases hd' : desc.e * d' % desc.totient = 1
-      · let desc' : RSADesc :=
-          { desc with d := d', hed := by rwa [Nat.ModEq, Nat.mod_eq_of_lt desc.totient_gt_one] }
-        have hfin : (⟨rsaInvert desc.modulus d' (rsaEval desc.modulus desc.e x),
-            Nat.mod_lt _ x.pos⟩ : Fin desc.modulus) = x :=
-          Fin.ext (rsaInvert_rsaEval desc' x.isLt)
-        simp [hd', hfin]
-      · simp [hd']
+  simp only [rsaKeyRecoveryGame, keyRecoveryToRSA, pmf_norm]
+  refine Game.succProbability_bind_mono_on_support _ fun desc _ => ?_
+  refine (le_of_eq (congrArg Game.succProbability
+    (PMF.bind_const (PMF.uniformOfFintype (Fin desc.modulus)) _).symm)).trans ?_
+  refine Game.succProbability_bind_mono_on_support _ fun x _ =>
+    Game.succProbability_bind_mono_on_support _ fun d' _ => ?_
+  by_cases hd' : desc.e * d' % desc.totient = 1
+  · let desc' : RSADesc :=
+      { desc with d := d', hed := by rwa [Nat.ModEq, Nat.mod_eq_of_lt desc.totient_gt_one] }
+    have hfin : (⟨rsaInvert desc.modulus d' (rsaEval desc.modulus desc.e x),
+        Nat.mod_lt _ x.pos⟩ : Fin desc.modulus) = x :=
+      Fin.ext (rsaInvert_rsaEval desc' x.isLt)
+    simp [Game.succProbability, hd', hfin]
+  · simp [Game.succProbability, hd']
 
 /-- The factoring success probability of `F` is at most the RSA inversion success probability of
 `factorToRSA F`. -/

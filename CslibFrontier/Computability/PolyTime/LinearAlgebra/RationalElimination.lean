@@ -13,21 +13,17 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.PolyTime.Int.Table
 import CslibFrontier.Tactic.OptionMatch
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -313,11 +309,7 @@ private theorem ratTable_entry_poly {α : Type} {encIn : α ↪ List Bool}
     (hi : ComputableInPolyTime i encIn encUnary)
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun a => (M a).entry (i a) (j a)) encIn encRat := by
-  have hbase : ComputableInPolyTime (fun p : (RatTable × ℕ) × ℕ => p.1.1.entry p.1.2 p.2)
-      (encProd (encProd RatTable.enc encUnary) encUnary) encRat := by
-    unfold Cslib.RowTable.entry
-    fun_prop
-  exact hbase.comp ((hM.prod hi).prod hj)
+  polytime [Cslib.RowTable.entry]
 
 @[local fun_prop]
 private theorem intTable_entry_poly {α : Type} {encIn : α ↪ List Bool}
@@ -334,11 +326,7 @@ private theorem normalizedRatRow_poly {α : Type} {encIn : α ↪ List Bool}
     (hM : ComputableInPolyTime M encIn RatTable.enc)
     (hr : ComputableInPolyTime r encIn encUnary) :
     ComputableInPolyTime (fun a => normalizedRatRow (M a) (r a)) encIn (encList encRat) := by
-  have hbase : ComputableInPolyTime (fun p : RatTable × ℕ => normalizedRatRow p.1 p.2)
-      (encProd RatTable.enc encUnary) (encList encRat) := by
-    unfold normalizedRatRow
-    exact mapWithInput (unary_range' (by fun_prop)) (by fun_prop)
-  exact hbase.comp (hM.prod hr)
+  polytime [normalizedRatRow]
 
 /-- `rowDenomProd` is computable in polynomial time on multi-tape Turing machines. -/
 @[fun_prop]
@@ -356,7 +344,7 @@ theorem rowDenomProd_computableInPolyTime :
     (size := fun row => (encList encRat row).length + 1)
     (PolyBounded.self.add (.const 1))
     (fun row consumed state hpre hinv => ?_)).1
-  · exact binary_mul' ((snd _ _).comp (fst _ _)) (rat_den.comp (snd _ _))
+  · polytime
   · have hval : value.den ≤ 2 ^ (encRat value).length :=
       (den_lt_two_pow_length_encRat value).le
     have hlen : (encList encRat (consumed ++ [value])).length =
@@ -387,17 +375,8 @@ private theorem rowDenomProd_poly {α : Type} {encIn : α ↪ List Bool} {r : α
 @[fun_prop]
 theorem clearRow_computableInPolyTime :
     ComputableInPolyTime clearRow (encList encRat) (encList encIntBin) := by
-  unfold clearRow
-  have hdiv : ComputableInPolyTime (fun p : List ℚ × ℚ => rowDenomProd p.1 / p.2.den)
-      (encProd (encList encRat) encRat) encNat :=
-    binary_div' (rowDenomProd_poly (fst (encList encRat) encRat))
-      (rat_den.comp (snd _ _))
-  have hcast : ComputableInPolyTime Int.ofNat encNat encIntBin := intBin_natCast
-  have hmul : ComputableInPolyTime
-      (fun p : List ℚ × ℚ => p.2.num * Int.ofNat (rowDenomProd p.1 / p.2.den))
-      (encProd (encList encRat) encRat) encIntBin :=
-    intBin_mul' (rat_num.comp (snd _ _)) (hcast.comp hdiv)
-  exact mapWithInput (.id') hmul
+  have := intBin_natCast
+  polytime [clearRow]
 
 @[local fun_prop]
 private theorem clearRow_poly {α : Type} {encIn : α ↪ List Bool} {r : α → List ℚ}
@@ -409,48 +388,17 @@ private theorem clearRow_poly {α : Type} {encIn : α ↪ List Bool} {r : α →
 private theorem clearDenoms_poly {α : Type} {encIn : α ↪ List Bool} {M : α → RatTable}
     (hM : ComputableInPolyTime M encIn RatTable.enc) :
     ComputableInPolyTime (fun a => clearDenoms (M a)) encIn IntTable.enc := by
-  have hbase : ComputableInPolyTime clearDenoms RatTable.enc IntTable.enc := by
-    unfold clearDenoms
-    have hrows : ComputableInPolyTime
-        (fun M : RatTable => (List.range M.numRows).map fun r => clearRow (normalizedRatRow M r))
-        RatTable.enc (encList (encList encIntBin)) :=
-      mapWithInput (unary_range' (by fun_prop)) (by fun_prop)
-    fun_prop
-  exact hbase.comp hM
+  polytime [clearDenoms]
 
-private theorem findPivotRow_base :
-    ComputableInPolyTime (fun p : BareissState × ℕ => findPivotRow p.1 p.2)
-      (encProd BareissState.enc encUnary) (encSilentOption encUnary) := by
-  unfold findPivotRow
-  exact findWithInput (unary_range' (by fun_prop)) (by fun_prop)
-
-private theorem findPivotRow_poly {α : Type} {encIn : α ↪ List Bool}
-    {st : α → BareissState} {c : α → ℕ}
-    (hst : ComputableInPolyTime st encIn BareissState.enc)
-    (hc : ComputableInPolyTime c encIn encUnary) :
-    ComputableInPolyTime (fun a => findPivotRow (st a) (c a)) encIn (encSilentOption encUnary) :=
-  @ComputableInPolyTime.comp α (BareissState × ℕ) (Option ℕ) encIn
-    (encProd BareissState.enc encUnary) (encSilentOption encUnary)
-    (fun p => findPivotRow p.1 p.2) (fun a => (st a, c a))
-    findPivotRow_base (hst.prod hc)
-
-private theorem bareissStep_base :
-    ComputableInPolyTime (fun p : BareissState × ℕ => bareissStep p.1 p.2)
-      (encProd BareissState.enc encUnary) BareissState.enc := by
-  dsimp only [bareissStep, Cslib.RowTable.tabulate]
-  option_match_to_elim
-  exact ComputableInPolyTime.optionElimWithInput findPivotRow_base
-    (fst BareissState.enc encUnary) (by fun_prop)
-
+@[local fun_prop]
 private theorem bareissStep_poly {α : Type} {encIn : α ↪ List Bool}
     {st : α → BareissState} {c : α → ℕ}
     (hst : ComputableInPolyTime st encIn BareissState.enc)
     (hc : ComputableInPolyTime c encIn encUnary) :
-    ComputableInPolyTime (fun a => bareissStep (st a) (c a)) encIn BareissState.enc :=
-  @ComputableInPolyTime.comp α (BareissState × ℕ) BareissState encIn
-    (encProd BareissState.enc encUnary) BareissState.enc
-    (fun p => bareissStep p.1 p.2) (fun a => (st a, c a))
-    bareissStep_base (hst.prod hc)
+    ComputableInPolyTime (fun a => bareissStep (st a) (c a)) encIn BareissState.enc := by
+  dsimp only [bareissStep, Cslib.RowTable.tabulate]
+  option_match_to_elim
+  polytime [findPivotRow]
 
 private theorem bareissElimCols_poly_of_bound {γ : Type} {encIn : γ ↪ List Bool}
     {toTable : γ → IntTable} {colLimit : γ → ℕ} {B : γ → ℕ}
@@ -474,9 +422,7 @@ private theorem bareissElimCols_poly_of_bound {γ : Type} {encIn : γ ↪ List B
     (par := fun _ => false) (list := fun x => List.range (colLimit x))
     (init := fun x => ⟨toTable x, 1, [], []⟩)
     (step := fun _ st c => bareissStep st c)
-    (.const false) (unary_range' hcolLimit)
-    (by fun_prop)
-    (bareissStep_poly (by fun_prop) (by fun_prop))
+    (.const false) (by polytime) (by polytime) (by polytime)
     (fun x consumed st =>
       ∃ k ≤ colLimit x, consumed = List.range k ∧ BareissInv (toTable x) k st)
     (fun x => ⟨0, Nat.zero_le _, rfl, bareissInv_init (hwf x)⟩)
@@ -521,16 +467,7 @@ private theorem augmentRatTable_poly {α : Type} {encIn : α ↪ List Bool}
     (hA : ComputableInPolyTime A encIn RatTable.enc)
     (hb : ComputableInPolyTime b encIn (encList encRat)) :
     ComputableInPolyTime (fun a => augmentRatTable (A a) (b a)) encIn RatTable.enc := by
-  have hbase : ComputableInPolyTime (fun p : RatTable × List ℚ => augmentRatTable p.1 p.2)
-      (encProd RatTable.enc (encList encRat)) RatTable.enc := by
-    unfold augmentRatTable
-    have hrows : ComputableInPolyTime
-        (fun p : RatTable × List ℚ =>
-          (List.range p.1.numRows).map fun i => normalizedRatRow p.1 i ++ [p.2.getD i 0])
-        (encProd RatTable.enc (encList encRat)) (encList (encList encRat)) :=
-      mapWithInput (unary_range' (by fun_prop)) (by fun_prop)
-    fun_prop
-  exact hbase.comp (hA.prod hb)
+  polytime [augmentRatTable]
 
 @[local fun_prop]
 private theorem bareissElimCols_aug_poly {α : Type} {encIn : α ↪ List Bool}
@@ -578,11 +515,7 @@ private theorem scaledIntRow_poly {α : Type} {encIn : α ↪ List Bool}
     (hΔ : ComputableInPolyTime Δ encIn encIntBin)
     (hr : ComputableInPolyTime r encIn encUnary) :
     ComputableInPolyTime (fun a => scaledIntRow (T a) (Δ a) (r a)) encIn (encList encRat) := by
-  have hbase : ComputableInPolyTime (fun p : (IntTable × ℤ) × ℕ => scaledIntRow p.1.1 p.1.2 p.2)
-      (encProd (encProd IntTable.enc encIntBin) encUnary) (encList encRat) := by
-    unfold scaledIntRow
-    exact mapWithInput (unary_range' (by fun_prop)) (by fun_prop)
-  exact hbase.comp ((hT.prod hΔ).prod hr)
+  polytime [scaledIntRow]
 
 @[local fun_prop]
 private theorem selectRatRows_poly {α : Type} {encIn : α ↪ List Bool}
@@ -591,11 +524,7 @@ private theorem selectRatRows_poly {α : Type} {encIn : α ↪ List Bool}
     (hidxs : ComputableInPolyTime idxs encIn (encList encUnary)) :
     ComputableInPolyTime (fun a => selectRatRows (M a) (idxs a))
       encIn (encList (encList encRat)) := by
-  have hbase : ComputableInPolyTime (fun p : RatTable × List ℕ => selectRatRows p.1 p.2)
-      (encProd RatTable.enc (encList encUnary)) (encList (encList encRat)) := by
-    unfold selectRatRows
-    exact mapWithInput (snd _ _) (by fun_prop)
-  exact hbase.comp (hM.prod hidxs)
+  polytime [selectRatRows]
 
 @[local fun_prop]
 private theorem computeNonPivotCols_poly {α : Type} {encIn : α ↪ List Bool}
@@ -604,11 +533,7 @@ private theorem computeNonPivotCols_poly {α : Type} {encIn : α ↪ List Bool}
     (hcols : ComputableInPolyTime cols encIn (encList encUnary)) :
     ComputableInPolyTime (fun a => computeNonPivotCols (n a) (cols a))
       encIn (encList encUnary) := by
-  have hbase : ComputableInPolyTime (fun p : ℕ × List ℕ => computeNonPivotCols p.1 p.2)
-      (encProd encUnary (encList encUnary)) (encList encUnary) := by
-    unfold computeNonPivotCols
-    exact filterWithInput (unary_range' (fst _ _)) (by fun_prop)
-  exact hbase.comp (hn.prod hcols)
+  polytime [computeNonPivotCols]
 
 @[local fun_prop]
 private theorem buildKernelVec_poly {α : Type} {encIn : α ↪ List Bool}
@@ -616,40 +541,15 @@ private theorem buildKernelVec_poly {α : Type} {encIn : α ↪ List Bool}
     (hst : ComputableInPolyTime st encIn BareissState.enc)
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun a => buildKernelVec (st a) (j a)) encIn (encList encRat) := by
-  have hbase : ComputableInPolyTime (fun p : BareissState × ℕ => buildKernelVec p.1 p.2)
-      (encProd BareissState.enc encUnary) (encList encRat) := by
-    unfold buildKernelVec
-    option_match_to_elim
-    refine mapWithInput (unary_range' (by fun_prop)) ?_
-    exact ComputableInPolyTime.optionElimWithInput
-      (findWithInput (by fun_prop) (by fun_prop)) (by fun_prop) (by fun_prop)
-  exact hbase.comp (hst.prod hj)
+  unfold buildKernelVec
+  option_match_to_elim
+  polytime
 
 /-- `rationalElim` is computable in polynomial time on multi-tape Turing machines. -/
 @[fun_prop]
 theorem rationalElim_computableInPolyTime :
     ComputableInPolyTime rationalElim RatTable.enc RationalElimResult.enc := by
-  let stOf : RatTable → BareissState := fun M => bareissElim (clearDenoms M)
-  let pivRowsOf : RatTable → List (List ℚ) := fun M =>
-    (stOf M).pivotRows.map (scaledIntRow (stOf M).table (stOf M).pivotDet)
-  let zeroRowsOf : RatTable → List (List ℚ) := fun M =>
-    List.replicate (M.numRows - (stOf M).pivotRows.length) (List.replicate M.numCols (0 : ℚ))
-  let nonPivOf : RatTable → List ℕ := fun M =>
-    computeNonPivotCols M.numCols (stOf M).pivotCols
-  let kernelOf : RatTable → List (List ℚ) := fun M =>
-    (nonPivOf M).map (buildKernelVec (stOf M))
-  have heq : rationalElim = fun M =>
-      RationalElimResult.mk ⟨M.numRows, M.numCols, pivRowsOf M ++ zeroRowsOf M⟩
-        (stOf M).pivotRows.length (stOf M).pivotRows (stOf M).pivotCols
-        (nonPivOf M) (kernelOf M) := by
-    funext M
-    rfl
-  rw [heq]
-  have hpiv : ComputableInPolyTime pivRowsOf RatTable.enc (encList (encList encRat)) :=
-    mapWithInput (by fun_prop) (by fun_prop)
-  have hker : ComputableInPolyTime kernelOf RatTable.enc (encList (encList encRat)) :=
-    mapWithInput (by fun_prop) (by fun_prop)
-  fun_prop
+  polytime [rationalElim]
 
 /-- `ratRref` is computable in polynomial time on multi-tape Turing machines. -/
 @[fun_prop]
@@ -692,11 +592,8 @@ theorem ratSolve_computableInPolyTime :
         (List.range sys.matrix.numCols).map fun c =>
           ((st.pivotRows.zip st.pivotCols).find? fun pc => pc.2 == c).elim 0
             fun pc => Rat.divInt (st.table.entry pc.1 sys.matrix.numCols) st.pivotDet)
-      LinearSystemInput.enc (encList encRat) :=
-    mapWithInput (unary_range' (by fun_prop))
-      (ComputableInPolyTime.optionElimWithInput
-        (findWithInput (by fun_prop) (by fun_prop)) (by fun_prop) (by fun_prop))
-  exact (allWithInput (unary_range' (by fun_prop)) (by fun_prop)).ite (by fun_prop) (by fun_prop)
+      LinearSystemInput.enc (encList encRat) := by polytime
+  exact (allWithInput (unary_range' (by polytime)) (by polytime)).ite (by polytime) (by polytime)
 
 end PolyTimeImpl
 

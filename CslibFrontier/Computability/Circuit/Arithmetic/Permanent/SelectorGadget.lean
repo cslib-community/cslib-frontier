@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
 import CslibFrontier.Foundations.Data.Matrix.Permanent.BooleanSum
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Gadget
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Relay
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -682,22 +683,8 @@ private lemma card_varPos_mergeSubst_last {d k : ℕ} (S : Fin d → Fin d → F
     obtain ⟨q, _, hq⟩ := Finset.mem_image.1 h
     have h1 := finSumFinEquiv.injective (congrArg Prod.fst hq)
     simp at h1
-  rw [Finset.card_insert_of_notMem hnotmem,
-    Finset.card_image_of_injective _ (finSumInlProd_injective d 4)]
-  have h1mem : (i₁, j₁) ∈ varPos S (Fin.last k) := (mem_varPos_iff S _ _).2 h₁
-  have h2mem : (i₂, j₂) ∈ (varPos S (Fin.last k)).erase (i₁, j₁) :=
-    Finset.mem_erase.2 ⟨hne.symm, (mem_varPos_iff S _ _).2 h₂⟩
-  rw [Finset.card_erase_of_mem h2mem, Finset.card_erase_of_mem h1mem]
-  have hge2 : 2 ≤ (varPos S (Fin.last k)).card := by
-    have hsub : ({(i₁, j₁), (i₂, j₂)} : Finset (Fin d × Fin d)) ⊆ varPos S (Fin.last k) := by
-      intro x hx
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-      rcases hx with rfl | rfl
-      · exact h1mem
-      · exact (mem_varPos_iff S _ _).2 h₂
-    calc 2 = ({(i₁, j₁), (i₂, j₂)} : Finset (Fin d × Fin d)).card := (Finset.card_pair hne).symm
-      _ ≤ (varPos S (Fin.last k)).card := Finset.card_le_card hsub
-  omega
+  finset_card [finSumInlProd_injective d 4, (mem_varPos_iff S (Fin.last k) (i₁, j₁)).2 h₁,
+    (mem_varPos_iff S (Fin.last k) (i₂, j₂)).2 h₂]
 
 private lemma card_varPos_mergeSubst_castSucc {d k : ℕ} (S : Fin d → Fin d → Fin (k + 1) ⊕ K)
     (i₁ j₁ i₂ j₂ : Fin d) (half : K)

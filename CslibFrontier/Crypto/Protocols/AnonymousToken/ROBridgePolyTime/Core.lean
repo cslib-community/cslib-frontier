@@ -35,10 +35,10 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.MeasureTheory.OuterMeasure.Basic
@@ -320,7 +320,7 @@ theorem computableInPolyTime_normWordBits {α : Type} {encIn : α ↪ List Bool}
     (hlen : ComputableInPolyTime len encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => normWordBits (len a) (w a)) encIn encBits := by
-  polytime [normWordBits]
+  realize_ppt [normWordBits]
 
 end
 
@@ -416,7 +416,7 @@ private theorem computableInPolyTime_canonicalizeFSQuery {d : ℕ}
     ComputableInPolyTime
       (fun a => canonicalizeFSQuery d (comLen a) (rowLen a) normStmt (q a))
       encIn encWordFSQuery := by
-  polytime [canonicalizeFSQuery]
+  realize_ppt [canonicalizeFSQuery]
 
 /-- Canonical word-level `H_leaf` memoizer using `BitString.sampleList`. -/
 noncomputable def memoizeLeafWord (d : ℕ) (sdLen comLen : ℕ → ℕ)
@@ -500,16 +500,16 @@ private theorem computableInPolyTime_convertExpandedRowsWord (d : ℕ)
   induction d with
   | zero =>
     unfold convertExpandedRowsWord
-    refine (by polytime : ComputableInPolyTime (fun a => normWordBits (width a) (rows a 0))
+    refine (by realize_ppt : ComputableInPolyTime (fun a => normWordBits (width a) (rows a 0))
       encIn encBits).prod (ComputableInPolyTime.pi fun i => Fin.elim0 i)
   | succ d ih =>
     have hpair : ComputableInPolyTime (fun a => pairRowsWord (width a) (rows a))
         encIn (encWordRows d) := by
-      polytime [pairRowsWord]
+      realize_ppt [pairRowsWord]
     have htail := ih hpair
     have hodd : ComputableInPolyTime (fun a => oddColumnWord (width a) (rows a))
         encIn encBits := by
-      polytime [oddColumnWord]
+      realize_ppt [oddColumnWord]
     exact htail.fst'.prod (ComputableInPolyTime.pi fun j =>
       Fin.cases hodd (fun k => (ComputableInPolyTime.pi_apply encBits k).comp htail.snd') j)
 
@@ -604,7 +604,7 @@ private theorem isPPTOn_memoizeLeafWord (d : ℕ) {sdLen comLen : ℕ → ℕ}
     IsPPTOn (encProd encUnary (encProd (encWordLeafQuery d) (encWordLeafTrace d)))
       (encProd encWordPair (encWordLeafTrace d))
       (fun p => memoizeLeafWord d sdLen comLen p.1 p.2.1 p.2.2) := by
-  ppt [memoizeLeafWord]
+  realize_ppt [memoizeLeafWord]
 
 private theorem isPPTOn_memoizeFSWord (d : ℕ) {comLen rowLen chalLen : ℕ → ℕ}
     {normStmt : List Bool → List Bool}
@@ -615,7 +615,7 @@ private theorem isPPTOn_memoizeFSWord (d : ℕ) {comLen rowLen chalLen : ℕ →
     IsPPTOn (encProd encUnary (encProd encWordFSQuery encWordFSTrace))
       (encProd encBits encWordFSTrace)
       (fun p => memoizeFSWord d comLen rowLen chalLen normStmt p.1 p.2.1 p.2.2) := by
-  ppt [memoizeFSWord]
+  realize_ppt [memoizeFSWord]
 
 private theorem canonicalizeFSQuery_idem (d comLen rowLen : ℕ)
     {normStmt : List Bool → List Bool} (hnormIdem : ∀ w, normStmt (normStmt w) = normStmt w)
@@ -647,10 +647,7 @@ private theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
       let sd ← BitString.sampleList (sdLen n)
       let com ← BitString.sampleList (comLen n)
       pure (sd, com))).support) : out.1.length = sdLen n ∧ out.2.length = comLen n := by
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at ho
-    rcases ho with ⟨sd, hsd, com, hcom, rfl⟩
-    rw [BitString.eval_sampleList] at hsd hcom
+    supp_cases ho [BitString.eval_sampleList] with ⟨sd, hsd, com, hcom, rfl⟩
     exact ⟨BitString.length_of_mem_support_uniformList hsd,
       BitString.length_of_mem_support_uniformList hcom⟩
   obtain ⟨hout, htrace⟩ := RandomOracle.memoize_invariant _
@@ -701,6 +698,32 @@ private theorem memoizeFSWord_support (d : ℕ) (comLen rowLen chalLen : ℕ →
   change _ ≤ _ + (2 * (2 * (encWordFSQuery qCan).length + 2 * chalLen n + 2) + 1)
   omega
 
+/-- Private input record `(n, iv, openKeys, coms, hidden, tr₁)` for `isPPTOn_collectOpenRowsWord`,
+eliminating depth-6 `.2.2.2.2.2` projection chains across the induction proof. -/
+private structure CollectOpenIn (d : ℕ) where
+  /-- Security parameter (unary-encoded). -/
+  secParam : ℕ
+  /-- Commitment initialization vector. -/
+  iv : List Bool
+  /-- Opened leaf keys. -/
+  openKeys : List (List Bool)
+  /-- Leaf commitments. -/
+  coms : List (List Bool)
+  /-- Hidden leaf challenge index. -/
+  hidden : Fin (2 ^ d)
+  /-- Accumulated leaf-oracle trace. -/
+  trace : WordLeafTrace d
+
+/-- Private right-nested encoding of `CollectOpenIn d` (`secParam` unary, `iv`, `openKeys`,
+`coms`, `hidden`, `trace`), bit-for-bit identical to the former 6-level `encProd` tuple encoding. -/
+private enc_structure encCollectOpenIn (d : ℕ) : CollectOpenIn d where
+  secParam : encUnary,
+  iv : encBits,
+  openKeys : (encList encBits),
+  coms : (encList encBits),
+  hidden : (encFinEnum (Fin (2 ^ d))),
+  trace : (encWordLeafTrace d)
+
 private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ → ℕ}
     {expand : ℕ → List Bool → List Bool}
     (hsd : ComputableInPolyTime sdLen encUnary encUnary)
@@ -709,53 +732,43 @@ private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ
     (hexp : ComputableInPolyTime (fun p : ℕ × List Bool => expand p.1 p.2)
       (encProd encUnary encBits) encBits)
     (k : ℕ) (hk : k ≤ 2 ^ d) :
-    IsPPTOn
-      (encProd encUnary (encProd encBits (encProd (encList encBits) (encProd (encList encBits)
-        (encProd (encFinEnum (Fin (2 ^ d))) (encWordLeafTrace d))))))
+    IsPPTOn (encCollectOpenIn d)
       (encProd (encSilentOption (encWordRows d)) (encWordLeafTrace d))
-      (fun p => collectOpenRowsWord d sdLen comLen rowLen expand p.1 p.2.1 p.2.2.1 p.2.2.2.1
-        p.2.2.2.2.1 k hk p.2.2.2.2.2) := by
+      (fun p => collectOpenRowsWord d sdLen comLen rowLen expand p.secParam p.iv p.openKeys
+        p.coms p.hidden k hk p.trace) := by
   induction k with
   | zero =>
-    ppt [collectOpenRowsWord]
+    realize_ppt [collectOpenRowsWord]
   | succ k ih =>
-    have ih' := ih (Nat.le_of_lt hk)
+    have _ := ih (Nat.le_of_lt hk)
     by_cases h0 : (⟨k, hk⟩ : Fin (2 ^ d)) = 0
     · have heq :
-          (fun p : ℕ × List Bool × List (List Bool) × List (List Bool) ×
-              Fin (2 ^ d) × WordLeafTrace d =>
-            collectOpenRowsWord d sdLen comLen rowLen expand p.1 p.2.1 p.2.2.1 p.2.2.2.1
-              p.2.2.2.2.1 (k + 1) hk p.2.2.2.2.2) =
-          (fun p => collectOpenRowsWord d sdLen comLen rowLen expand p.1 p.2.1 p.2.2.1 p.2.2.2.1
-              p.2.2.2.2.1 k (Nat.le_of_lt hk) p.2.2.2.2.2) :=
+          (fun p : CollectOpenIn d =>
+            collectOpenRowsWord d sdLen comLen rowLen expand p.secParam p.iv p.openKeys p.coms
+              p.hidden (k + 1) hk p.trace) =
+          (fun p => collectOpenRowsWord d sdLen comLen rowLen expand p.secParam p.iv p.openKeys
+              p.coms p.hidden k (Nat.le_of_lt hk) p.trace) :=
         funext fun p => by simp [collectOpenRowsWord, h0]
       rwa [heq]
-    · have hmem := isPPTOn_memoizeLeafWord d hsd hcom
-      have hxor : ComputableInPolyTime (fun h : Fin (2 ^ d) => FAEST.xorIndex ⟨k, hk⟩ h)
-          (encFinEnum (Fin (2 ^ d))) (encFinEnum (Fin (2 ^ d))) :=
-        ComputableInPolyTime.of_finite _
-      have hval : ComputableInPolyTime (fun i : Fin (2 ^ d) => i.val)
-          (encFinEnum (Fin (2 ^ d))) encUnary :=
-        ComputableInPolyTime.of_finite _
+    · have _ := isPPTOn_memoizeLeafWord d hsd hcom
       have heq :
-          (fun p : ℕ × List Bool × List (List Bool) × List (List Bool) ×
-              Fin (2 ^ d) × WordLeafTrace d =>
-            collectOpenRowsWord d sdLen comLen rowLen expand p.1 p.2.1 p.2.2.1 p.2.2.2.1
-              p.2.2.2.2.1 (k + 1) hk p.2.2.2.2.2) =
+          (fun p : CollectOpenIn d =>
+            collectOpenRowsWord d sdLen comLen rowLen expand p.secParam p.iv p.openKeys p.coms
+              p.hidden (k + 1) hk p.trace) =
           (fun p => do
-            let r ← collectOpenRowsWord d sdLen comLen rowLen expand p.1 p.2.1 p.2.2.1
-              p.2.2.2.1 p.2.2.2.2.1 k (Nat.le_of_lt hk) p.2.2.2.2.2
-            let pIdx := FAEST.xorIndex ⟨k, hk⟩ p.2.2.2.2.1
-            let out ← memoizeLeafWord d sdLen comLen p.1
-              ⟨p.2.2.1.getD pIdx.val [], p.2.1, pIdx⟩ r.2
-            if out.1.2 = normWordBits (comLen p.1) (p.2.2.2.1.getD pIdx.val []) then
+            let r ← collectOpenRowsWord d sdLen comLen rowLen expand p.secParam p.iv p.openKeys
+              p.coms p.hidden k (Nat.le_of_lt hk) p.trace
+            let pIdx := FAEST.xorIndex ⟨k, hk⟩ p.hidden
+            let out ← memoizeLeafWord d sdLen comLen p.secParam
+              ⟨p.openKeys.getD pIdx.val [], p.iv, pIdx⟩ r.2
+            if out.1.2 = normWordBits (comLen p.secParam) (p.coms.getD pIdx.val []) then
               pure (r.1.map fun rows => Function.update rows ⟨k, hk⟩
-                (normWordBits (rowLen p.1) (expand p.1 out.1.1)), out.2)
+                (normWordBits (rowLen p.secParam) (expand p.secParam out.1.1)), out.2)
             else
               pure (none, out.2)) :=
         funext fun p => by simp [collectOpenRowsWord, h0]
       rw [heq]
-      ppt
+      realize_ppt
 
 private theorem collectOpenRowsWord_support (d : ℕ) (sdLen comLen rowLen : ℕ → ℕ)
     (expand : ℕ → List Bool → List Bool) (n : ℕ) (iv : List Bool)
@@ -839,21 +852,15 @@ private theorem isPPTOn_voleithVerifyWord (d : ℕ) {sdLen comLen rowLen chalLen
       (encProd encBool (encWordVOLETraceState d))
       (fun p => voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normStmt
         checkRel p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2) := by
-  have hfs := isPPTOn_memoizeFSWord d hcom hrow hchal hstmt
-  have hcol := isPPTOn_collectOpenRowsWord d hsd hcom hrow hexp (2 ^ d) le_rfl
-  have hok : ComputableInPolyTime
-      (fun y : (Option (Fin (2 ^ d) → List Bool)) ×
-          ((ℕ × List Bool) × List Bool × WordVOLEITHProof × List Bool) =>
-        y.1.elim false fun rows =>
-          checkRel y.2.1.1 y.2.1.2 (normStmt y.2.2.1)
-            (convertExpandedRowsWord d (rowLen y.2.1.1) rows).2
-            (normWordBits (rowLen y.2.1.1) y.2.2.2.1.dCorr)
-            y.2.2.2.1.preMsg y.2.2.2.2)
-      (encProd (encSilentOption (encWordRows d))
-        (encProd encParamInput (encProd encBits (encProd encWordVOLEITHProof encBits))))
-      encBool :=
-    ComputableInPolyTime.optionElimWithInput (by fun_prop) (by fun_prop) (by polytime)
-  ppt [voleithVerifyWord]
+  have _ := isPPTOn_memoizeFSWord d hcom hrow hchal hstmt
+  have _ := (isPPTOn_collectOpenRowsWord d hsd hcom hrow hexp (2 ^ d) le_rfl).preprocess
+    (by realize_ppt : ComputableInPolyTime
+      (fun (n, iv, openKeys, coms, hidden, trace) =>
+        CollectOpenIn.mk n iv openKeys coms hidden trace)
+      (encProd encUnary (encProd encBits (encProd (encList encBits) (encProd (encList encBits)
+        (encProd (encFinEnum (Fin (2 ^ d))) (encWordLeafTrace d))))))
+      (encCollectOpenIn d))
+  realize_ppt [voleithVerifyWord]
 
 private theorem voleithVerifyWord_support (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (expand : ℕ → List Bool → List Bool)
@@ -897,7 +904,9 @@ private theorem computableInPolyTime_extractVOLEBitsFromTrace (d : ℕ)
         extractVOLEBitsFromTrace d sdLen comLen rowLen expand p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encUnary (encProd (encWordLeafTrace d) (encProd encBits (encList encBits))))
       encBits := by
-  polytime [extractVOLEBitsFromTrace]
+  unfold extractVOLEBitsFromTrace
+  exact ComputableInPolyTime.bitsXorWithInput (by realize_ppt)
+    (ComputableInPolyTime.ofFn fun idx => by realize_ppt)
 
 attribute [local fun_prop] computableInPolyTime_extractVOLEBitsFromTrace
 
@@ -916,7 +925,7 @@ private theorem computableInPolyTime_extractWitnessBitsFromTrace
       (fun p : ℕ × WordLeafTrace d × WordVOLEITHProof =>
         extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd (encWordLeafTrace d) encWordVOLEITHProof)) encW := by
-  polytime [extractWitnessBitsFromTrace]
+  realize_ppt [extractWitnessBitsFromTrace]
 
 attribute [local fun_prop] computableInPolyTime_extractWitnessBitsFromTrace
 
@@ -950,15 +959,13 @@ private theorem eval_uniform_leafOutput (sdLen comLen : ℕ) :
       (BitString.sampleList sdLen).eval.bind fun sd =>
         (BitString.sampleList comLen).eval.map fun com =>
           ⟨BitString.ofList sdLen sd, BitString.ofList comLen com⟩ := by
-  rw [ProbComp.eval_uniform,
-    ← Probability.PMF.uniformOfFintype_map_equiv (leafOutputEquiv sdLen comLen)]
-  rw [← Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-  simp only [← ProbComp.eval_uniform]
-  rw [← eval_map_ofList_sampleList sdLen, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun sd _ => ?_
-  dsimp only [Function.comp_def]
-  rw [PMF.map_comp, ← eval_map_ofList_sampleList comLen, PMF.map_comp]
-  rfl
+  trans ((PMF.uniformOfFintype (BitString sdLen)).bind fun sd =>
+      (PMF.uniformOfFintype (BitString comLen)).map fun com =>
+        (⟨sd, com⟩ : Protocols.VOLE.LeafOutput sdLen comLen))
+  · rw [ProbComp.eval_uniform]
+    relabel_uniform (leafOutputEquiv sdLen comLen)
+  · simp only [← ProbComp.eval_uniform, ← eval_map_ofList_sampleList, PMF.bind_map, PMF.map_comp]
+    rfl
 
 end
 
@@ -1448,11 +1455,11 @@ private theorem isOraclePPTOn_romVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen 
       (encProd encBits (encWordVOLETraceState d))
       fun x =>
         romVOLEHandlerWord d sdLen comLen rowLen chalLen normStmt signBranch x.1 x.2.1 x.2.2 := by
-  refine IsOraclePPTOn.finite_cases (tagEncoding := encROMWordOp)
-    (by fun_prop : ComputableInPolyTime
-      (fun x : (ℕ × List Bool) × (ROMWordOp × List Bool) × WordVOLETraceState d => x.2.1.1)
-      (Probability.encHandlerCall encParamInput encROMWordOp (encWordVOLETraceState d))
-      encROMWordOp)
+  have _ := isPPTOn_memoizeLeafWord d hsdLen hcomLen
+  have _ := isPPTOn_memoizeFSWord d hcomLen hrowLen hchalLen hnormStmt
+  refine (IsOraclePPTOn.finite_cases (tagEncoding := encROMWordOp)
+    (tag := fun x : (ℕ × List Bool) × (ROMWordOp × List Bool) × WordVOLETraceState d => x.2.1.1)
+    (by realize_ppt)
     (branch := fun choice x => match choice with
       | .sign => signBranch x.1 x.2.1.2 x.2.2
       | .leaf => do
@@ -1465,12 +1472,9 @@ private theorem isOraclePPTOn_romVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen 
             (memoizeFSWord d comLen rowLen chalLen normStmt x.1.1
               (wordFSQueryDecoder.decode x.2.1.2) x.2.2.2)
           pure (outSt.1, (x.2.2.1, outSt.2)))
-    ?_ |>.congr fun x _ _ _ => by rcases x with ⟨c, ⟨op, arg⟩, roSt⟩; cases op <;> rfl
-  intro choice
-  have hleaf := (isPPTOn_memoizeLeafWord d hsdLen hcomLen).isOraclePPTOn (Operation := Unit)
-  have hfs := (isPPTOn_memoizeFSWord d hcomLen hrowLen hchalLen hnormStmt).isOraclePPTOn
-    (Operation := Unit)
-  cases choice <;> dsimp only <;> ppt
+    fun choice => by cases choice <;> dsimp only <;> realize_ppt).congr fun x _ _ _ => by
+      rcases x with ⟨c, ⟨op, arg⟩, roSt⟩
+      cases op <;> rfl
 
 attribute [local fun_prop] computableInPolyTime_canonicalizeFSQuery
 
@@ -1525,17 +1529,17 @@ private theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ 
         fun p => growth p.1 p.2 := by
     have hqLeaf : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
           (wordLeafQueryDecoder d).decode p.2)
-        (encProd encParamInput encBits) (encWordLeafQuery d) := by polytime
+        (encProd encParamInput encBits) (encWordLeafQuery d) := by realize_ppt
     have hqFS : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
           canonicalizeFSQuery d (comLen p.1.1) (rowLen p.1.1) normStmt
             (wordFSQueryDecoder.decode p.2))
-        (encProd encParamInput encBits) encWordFSQuery := by polytime
+        (encProd encParamInput encBits) encWordFSQuery := by realize_ppt
     have hsdB : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => sdLen p.1.1)
-        (encProd encParamInput encBits) encUnary := by polytime
+        (encProd encParamInput encBits) encUnary := by realize_ppt
     have hcomB : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => comLen p.1.1)
-        (encProd encParamInput encBits) encUnary := by polytime
+        (encProd encParamInput encBits) encUnary := by realize_ppt
     have hchalB : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => chalLen p.1.1)
-        (encProd encParamInput encBits) encUnary := by polytime
+        (encProd encParamInput encBits) encUnary := by realize_ppt
     growth_poly
   have hrun :=
     IsOraclePPT.run_interpret_preprocess_open_of_bounded_growth
@@ -1685,10 +1689,7 @@ a `Game.succProbability` bound `Game.succProbability p ≤ (rhs.toNNReal + a) + 
 theorem succProbability_le_add_of_ennreal {p : PMF Bool} {rhs : ENNReal} (hrhs : rhs ≠ ⊤)
     {a b : ℝ≥0} (h : p true ≤ rhs + (((a + b : ℝ≥0) : ENNReal))) :
     Game.succProbability p ≤ (rhs.toNNReal + a) + b := by
-  have hnn := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨hrhs, ENNReal.coe_ne_top⟩) h
-  rw [ENNReal.toNNReal_add hrhs ENNReal.coe_ne_top, ENNReal.toNNReal_coe] at hnn
-  simpa only [Game.succProbability, add_assoc] using hnn
+  ennreal_to_nnreal [Game.succProbability, add_assoc] using h
 
 end
 

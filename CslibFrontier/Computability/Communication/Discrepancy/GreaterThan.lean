@@ -18,11 +18,13 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.BigOperators.Group.Finset.Preimage
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -177,8 +179,7 @@ private theorem gtDiffMSB_apply_snoc (m : ℕ) (x' y' : BitString m) (a b : Bool
       snocPairEquiv m ((!b, x', y'), !!b) by simp [snocPairEquiv_apply],
       Cslib.Probability.PMF.map_apply_of_injective _ hinj]
     simp [Fintype.card_prod, mul_assoc]
-  · rw [PMF.apply_eq_zero_iff, gtDiffMSB, PMF.support_map]
-    rintro ⟨⟨w, u, v⟩, -, h⟩
+  · refine Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun ⟨w, u, v⟩ _ h => ?_
     have h' := (snocPairEquiv m).injective (h.trans (snocPairEquiv_apply m a b x' y').symm)
     cases h'
     exact hab (Bool.not_not _).symm
@@ -195,8 +196,7 @@ private theorem map_snocPair_apply {m : ℕ} (D : PMF (BitString m × BitString 
     have h2 := congrArg Fin.init (congrArg Prod.snd h)
     simp only [snocPair, Fin.init_snoc] at h1 h2
     exact Prod.ext h1 h2
-  · rw [PMF.apply_eq_zero_iff, PMF.support_map]
-    rintro ⟨q, -, h⟩
+  · refine Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun q _ h => ?_
     have h1 := congrFun (congrArg Prod.fst h) (Fin.last m)
     have h2 := congrFun (congrArg Prod.snd h) (Fin.last m)
     simp only [snocPair, Fin.snoc_last] at h1 h2
@@ -242,9 +242,9 @@ theorem greaterThanDistSucc_succ_apply_snoc (m : ℕ) (x' y' : BitString (m + 1)
       ((2 * (m + 2) * 2 ^ (m + 1) * 2 ^ (m + 1) : ℕ) : ℝ≥0∞)⁻¹ := by
     rw [← ENNReal.mul_inv (Or.inl (by positivity)) (Or.inr (by simp))]
     push_cast; ring_nf
-  simp only [greaterThanDistSucc, PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
-    topCoin_apply, ↓reduceIte, Bool.false_eq_true, gtDiffMSB_apply_snoc,
-    PMF.uniformOfFintype_apply, Fintype.card_bool, map_snocPair_apply]
+  simp only [greaterThanDistSucc, Cslib.Probability.PMF.bind_bool_apply, topCoin_apply, ↓reduceIte,
+    Bool.false_eq_true, gtDiffMSB_apply_snoc, PMF.uniformOfFintype_apply, Fintype.card_bool,
+    map_snocPair_apply]
   cases a <;> cases b <;> simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false,
     Bool.not_false, Bool.not_true, and_self, and_false, false_and, mul_zero, zero_add, add_zero,
     Nat.cast_ofNat, hsame, hdiff]
@@ -257,8 +257,8 @@ private theorem uniform_fin_succ_eq_bernoulli (m : ℕ) :
         if isTop then PMF.pure (Fin.last (m + 1))
         else (PMF.uniformOfFintype (Fin (m + 1))).map Fin.castSucc := by
   ext i
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.bind_apply, tsum_fintype,
-    Fintype.sum_bool, topCoin_apply, ↓reduceIte, Bool.false_eq_true, PMF.pure_apply]
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, Cslib.Probability.PMF.bind_bool_apply,
+    topCoin_apply, ↓reduceIte, Bool.false_eq_true, PMF.pure_apply]
   refine Fin.lastCases ?_ (fun j => ?_) i
   · simp [PMF.map_apply, (Fin.castSucc_ne_last _).symm]
   · rw [Cslib.Probability.PMF.map_apply_of_injective _ (Fin.castSucc_injective _)]
@@ -312,13 +312,13 @@ theorem greaterThanDistExplicit_eq_greaterThanDistSucc (m : ℕ) :
     rw [hfin, PMF.pure_bind, uniformOfFintype_map_greaterThanSplitAt_last]
     rfl
   | succ m ih =>
-    rw [uniform_fin_succ_eq_bernoulli m, PMF.bind_bind, greaterThanDistSucc]
-    refine congrArg (PMF.bind _) (funext fun isTop => ?_)
+    rw [uniform_fin_succ_eq_bernoulli m, greaterThanDistSucc]
+    pmf_swap with isTop
     cases isTop
     · -- `k = Fin.castSucc j`: the top bits agree
-      simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_map, Function.comp_def,
-        uniformOfFintype_map_greaterThanSplitAt_castSucc, ← ih, PMF.map_bind]
-      exact PMF.bind_comm _ _ _
+      simp only [Bool.false_eq_true, ↓reduceIte,
+        uniformOfFintype_map_greaterThanSplitAt_castSucc, ← ih, pmf_norm]
+      pmf_swap
     · -- `k = Fin.last (m + 1)`: the top bits differ
       simp only [↓reduceIte, PMF.pure_bind, uniformOfFintype_map_greaterThanSplitAt_last]
 
@@ -365,8 +365,7 @@ private theorem sqrt_pred_div_lt {n : ℕ} (hn : 2 ≤ n) :
   have hcast : ((n - 1 : ℕ) : ℝ) = (n : ℝ) - 1 := by exact_mod_cast Nat.cast_sub (by omega : 1 ≤ n)
   rw [hcast]
   have hrhs : 0 < 1 - 1 / (2 * (n : ℝ)) := by
-    have : (2 : ℝ) ≤ n := by exact_mod_cast hn
-    have : 1 / (2 * (n : ℝ)) < 1 := (div_lt_one (by positivity)).mpr (by linarith)
+    have : 1 / (2 * (n : ℝ)) < 1 := (div_lt_one (by positivity)).mpr (by cast_linarith)
     linarith
   rw [Real.sqrt_lt' hrhs]
   have hsq : (1 - 1 / (2 * (n : ℝ))) ^ 2 =
@@ -438,9 +437,8 @@ private theorem gt_induction_step_lt {n : ℕ} (hn : 2 ≤ n) {s t p q : ℝ}
     have hd0 : 0 ≤ d := abs_nonneg _
     have hd1 : d ≤ 1 := abs_le.mpr ⟨by linarith, by linarith⟩
     have hd_sq : d ^ 2 = (p - q) ^ 2 := sq_abs (p - q)
-    have hn2_real : (2 : ℝ) ≤ n := by exact_mod_cast hn
     have hA_le : 1 / (2 * (n : ℝ)) ≤ 1 := by
-      rw [div_le_one (by positivity)]; linarith
+      rw [div_le_one (by positivity)]; cast_linarith
     have hB_le : d ^ 2 / 4 ≤ 1 := by nlinarith
     have hprod_le : (1 - 1 / (2 * (n : ℝ))) * (1 - d ^ 2 / 4) ≤
         1 - 1 / (4 * (n : ℝ)) - d ^ 2 / 8 := by
@@ -541,12 +539,10 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
         Real.sqrt ((m + 1 : ℕ) : ℝ) := by
   induction m with
   | zero =>
-    have hS1 : (1 : ℝ) ≤ S.card := by exact_mod_cast hS.card_pos
-    have hT1 : (1 : ℝ) ≤ T.card := by exact_mod_cast hT.card_pos
     have hsqrt_ge : (1 / 2 : ℝ) ≤
         Real.sqrt ((S.card / (2 ^ 1 : ℝ)) * (T.card / (2 ^ 1 : ℝ))) := by
       apply (Real.le_sqrt (by norm_num) (by positivity)).2
-      nlinarith
+      cast_nlinarith [hS.card_pos, hT.card_pos]
     have hsum := abs_sum_le_discrepancy (greaterThanDistSucc 0) (greaterThanBits 1) S T
     rw [discrepancy_eq_viewProtocol] at hsum
     have hsum_le := hsum.trans ViewProtocol.discrepancy_le_one
@@ -592,9 +588,7 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
         exact_mod_cast this
       · simp only [n, pow_succ]
         field_simp [hApos.ne']
-      · have h1 : (A₁.card : ℝ) = (A.card : ℝ) - (A₀.card : ℝ) := by
-          have : (A₀.card : ℝ) + (A₁.card : ℝ) = (A.card : ℝ) := by exact_mod_cast hAcard
-          linarith
+      · have h1 : (A₁.card : ℝ) = (A.card : ℝ) - (A₀.card : ℝ) := by cast_linarith
         rw [h1]
         simp only [n, pow_succ]
         field_simp [hApos.ne']
@@ -799,8 +793,7 @@ theorem ecomplexity_greaterThan_lower_bound (n : ℕ) (hn : 0 < n) :
           (Real.sqrt_pos.mpr hn_pos) h60
         rw [Real.logb_two_pow, Real.sqrt_eq_rpow,
           Real.logb_rpow_eq_mul_logb_of_pos hn_pos] at hlog1
-        push_cast at hlog1
-        linarith
+        cast_linarith
       rw [ENat.toENNReal_coe]
       simpa [ENNReal.ofReal_natCast] using ENNReal.ofReal_le_ofReal hlog
 

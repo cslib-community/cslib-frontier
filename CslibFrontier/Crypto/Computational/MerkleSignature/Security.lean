@@ -14,24 +14,21 @@ public import CslibFrontier.Crypto.Computational.IndexedSignature.Counter
 public import CslibFrontier.Crypto.Computational.MerkleSignature
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Crypto.Computational.OneWay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.OneWayToSignature
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.UniformNat
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Security of Merkle signatures
@@ -493,9 +490,7 @@ theorem succProbability_indexedEufCmaGame_le
   set X := realExp S H depth hH hlen hcap adversary n with hX
   have hsupp : ∀ t ∈ X.support, t.1.length = n ∧ t.2.1.length = 2 ^ depth n := by
     intro t ht
-    simp only [X, realExp, PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff] at ht
-    obtain ⟨k, hk, keys, hkeys, r, _, rfl⟩ := ht
+    supp_cases ht [X, realExp] with ⟨k, hk, keys, hkeys, r, _, rfl⟩
     exact ⟨BitString.length_of_mem_support_uniformList hk,
       ((ProbComp.mem_support_replicate_iff _ _ _).mp hkeys).1⟩
   have hsplit : ProbComp.eval ((scheme S H depth hH hlen hcap).indexedEufCmaGame adversary n) true ≤
@@ -525,17 +520,7 @@ theorem succProbability_indexedEufCmaGame_le
       ← Fin.sum_univ_eq_sum_range (fun i => ProbComp.eval
         (S.eufOneTimeGame (oneTimeForgerAt S H depth bound adversary i) n) true)]
   rw [← havg] at hsplit
-  have hfin : ProbComp.eval (collisionGame H (fun _ _ => true)
-        (collisionFinder S H depth hH hlen hcap adversary) n) true +
-      ((2 ^ depth n : ℕ) : ℝ≥0∞) *
-        ProbComp.eval (S.eufOneTimeGame (oneTimeForger S H depth bound adversary) n) true ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-      ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)⟩
-  have h := ENNReal.toNNReal_mono hfin hsplit
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
-    (ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)), ENNReal.toNNReal_mul,
-    ENNReal.toNNReal_natCast] at h
-  simpa only [Game.succProbability, Nat.cast_pow, Nat.cast_ofNat, add_comm] using h
+  ennreal_to_nnreal [Game.succProbability, Nat.cast_pow, Nat.cast_ofNat, add_comm] using hsplit
 
 /-! ### Efficiency of the reductions -/
 
@@ -556,312 +541,91 @@ private theorem computableInPolyTime_collisionOf :
       (encProd (encProd (encProd encUnary encBits) (encList (encProd encBits encBits)))
         (encProd (encProd encUnary (encProd encBits encBits)) (encList (encProd encUnary encBits))))
       (encProd encBits encBits) := by
-  let E := encProd (encProd (encProd encUnary encBits) (encList (encProd encBits encBits)))
-    (encProd (encProd encUnary (encProd encBits encBits)) (encList (encProd encUnary encBits)))
-  have hfst₁ := ComputableInPolyTime.fst
-    (encProd (encProd encUnary encBits) (encList (encProd encBits encBits)))
-    (encProd (encProd encUnary (encProd encBits encBits)) (encList (encProd encUnary encBits)))
-  have hsnd₁ := ComputableInPolyTime.snd
-    (encProd (encProd encUnary encBits) (encList (encProd encBits encBits)))
-    (encProd (encProd encUnary (encProd encBits encBits)) (encList (encProd encUnary encBits)))
-  have hk := hfst₁.fst'.snd'
-  have hkeys := hfst₁.snd'
-  have hforgery := hsnd₁.fst'
-  have hlog := hsnd₁.snd'
-  have hu := hforgery.fst'
-  have hm := hforgery.snd'.fst'
-  have hsig := hforgery.snd'.snd'
-  have hvks := (ComputableInPolyTime.map
-    (ComputableInPolyTime.fst encBits encBits)).comp hkeys
-  have hvku := (ComputableInPolyTime.listGetD (encA := encBits) []).comp (hvks.prod hu)
-  have hdec := signatureDecoder.computableInPolyTime.comp hsig
-  have hvk := hdec.fst'
-  have hpath' := hdec.snd'.snd'
-  have hcond := ComputableInPolyTime.beq hvk hvku
-  have htest : ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × List (List Bool × List Bool)) ×
-          ((ℕ × List Bool × List Bool) × List (ℕ × List Bool))) × (ℕ × List Bool) =>
-        p.2.1 == p.1.2.1.1 && H p.1.1.1.2 p.2.2 == H p.1.1.1.2 p.1.2.1.2.1)
-      (encProd E (encProd encUnary encBits)) encBool := by
-    have hq := ComputableInPolyTime.fst E (encProd encUnary encBits)
-    have he := ComputableInPolyTime.snd E (encProd encUnary encBits)
-    exact ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.beq he.fst' (hu.comp hq))
-      (ComputableInPolyTime.beq
-        (hH.comp ((hk.comp hq).prod he.snd'))
-        (hH.comp ((hk.comp hq).prod (hm.comp hq))))
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun q e => e.1 == q.2.1.1 && H q.1.1.2 e.2 == H q.1.1.2 q.2.1.2.1) hlog htest
-  have hprev := ComputableInPolyTime.optionElimWithInput (body := fun _ e => e.2) hfind
-    (ComputableInPolyTime.const []) (ComputableInPolyTime.snd _ _).snd'
-  have hpath := (computableInPolyTime_merklePath hH hlen).comp (hk.prod (hvks.prod hu))
-  have hextract := (computableInPolyTime_extractMerkleCollision hH hlen).comp
-    (hk.prod ((hvk.prod hvku).prod (hu.prod (hpath'.prod hpath))))
-  unfold collisionOf
-  exact ComputableInPolyTime.ite' hcond (hm.prod hprev) hextract
+  have := computableInPolyTime_merklePath hH hlen
+  have := computableInPolyTime_extractMerkleCollision hH hlen
+  realize_ppt [collisionOf]
 
 include hH hlen hcap in
 /-- The collision finder is uniformly strict PPT for every oracle-PPT forger. -/
 theorem isPPT_collisionFinder {adversary : IndexedForger}
     (hadversary : IsOraclePPT (encProd encUnary (encProd encBits encBits)) adversary) :
     IsPPT (encProd encBits encBits) (collisionFinder S H depth hH hlen hcap adversary) := by
-  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p => collisionFinder S H depth hH hlen hcap adversary p.1 p.2)
-  have hp1 := ComputableInPolyTime.fst encUnary encBits
-  have hkeys := (S.isPPTOn_keyGen_comp hp1).replicate (hcap.comp hp1)
-  have hfst := ComputableInPolyTime.fst (encProd encUnary encBits)
-    (encList (encProd encBits encBits))
-  have hkk := hfst.snd'.prod (ComputableInPolyTime.snd _ _)
-  have hprep := hfst.fst'.prod
-    (((computableInPolyTime_publicKey hH hlen).comp hkk).prod hkk.encoding_comp)
-  have hrun := ((scheme S H depth hH hlen hcap).isPPTOn_run_indexedSigningOracle
-    hadversary).preprocess hprep
-  exact hkeys.bind_with (hrun.bind_with (computableInPolyTime_collisionOf hH hlen).isPPTOn)
+  have _ := S.keyGen_ppt
+  have _ := computableInPolyTime_publicKey hH hlen
+  have _ := (scheme S H depth hH hlen hcap).isPPTOn_run_indexedSigningOracle hadversary
+  have _ := computableInPolyTime_collisionOf hH hlen
+  realize_ppt [collisionFinder, secretKey]
 
 include hcap in
 /-- Sampling a uniform leaf is uniformly strict PPT. -/
 theorem isPPTOn_leafIndex : IsPPTOn encUnary encUnary (leafIndex depth) := by
-  unfold leafIndex
-  exact (ComputableInPolyTime.sampleList (computableInPolyTime_depth hcap)).map_with
-    (ComputableInPolyTime.bitsBoundedBinaryValueWithInput
-      (hcap.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
+  have _ := computableInPolyTime_depth hcap
+  realize_ppt [leafIndex]
 
 include hcap in
 private theorem isPPTOn_plantKeys :
     IsPPTOn (encProd (encProd encUnary encBits) encUnary)
       (encProd encBits (encList (encProd encBits encBits)))
       (fun c : (ℕ × List Bool) × ℕ => plantKeys S depth c.1.1 c.2 c.1.2) := by
-  let E1 := encProd (encProd encUnary encBits) encUnary
-  let EK := encList (encProd encBits encBits)
-  have hn := (ComputableInPolyTime.fst (encProd encUnary encBits) encUnary).fst'
-  have hk := ComputableInPolyTime.sampleList hn
-  have hn2 := hn.comp (ComputableInPolyTime.fst E1 encBits)
-  have hfront := (S.isPPTOn_keyGen_comp hn2).replicate (ComputableInPolyTime.fst E1 encBits).snd'
-  have hf2 := ComputableInPolyTime.fst (encProd E1 encBits) EK
-  have hn3 := hn2.comp hf2
-  have hcount := ((hcap.comp hn3).unary_sub' hf2.fst'.snd').unary_sub'
-    (ComputableInPolyTime.const 1)
-  have hback := (S.isPPTOn_keyGen_comp hn3).replicate hcount
-  have hfst := ComputableInPolyTime.fst (encProd (encProd E1 encBits) EK) EK
-  have hplanted := hfst.fst'.fst'.fst'.snd'.prod
-    (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool))
-  have hret := hfst.fst'.snd'.prod (ComputableInPolyTime.listAppend' hfst.snd'
-    (ComputableInPolyTime.cons' hplanted (ComputableInPolyTime.snd _ _)))
-  unfold plantKeys
-  exact hk.bind_with (hfront.bind_with (hback.bind_with hret.isPPTOn))
+  have _ := S.keyGen_ppt
+  realize_ppt [plantKeys]
 
-/-- The encoding of the one-time forger's caller: the parameter, the challenge key, the leaf,
-the hash key and the planted key list. -/
-private abbrev encCaller :
-    (((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ↪ List Bool :=
-  encProd (encProd (encProd encUnary encBits) encUnary)
-    (encProd encBits (encList (encProd encBits encBits)))
+/-- Unary security parameter paired with the one-time challenge verification key. -/
+private structure PlantedHeader where
+  /-- Unary security parameter `n`. -/
+  secParam : ℕ
+  /-- Challenge one-time verification key `vk`. -/
+  challengeVk : List Bool
+
+private enc_structure encPlantedHeader : PlantedHeader where
+  secParam : encUnary,
+  challengeVk : encBits
+
+/-- Challenge header paired with the planted leaf index `i`. -/
+private structure PlantedTarget where
+  /-- Security parameter and challenge verification key. -/
+  header : PlantedHeader
+  /-- Uniformly chosen planted leaf index (unary). -/
+  leaf : ℕ
+
+private enc_structure encPlantedTarget : PlantedTarget where
+  header : encPlantedHeader,
+  leaf : encUnary
+
+/-- Caller context of `oneTimeForger`: target parameters paired with planted Merkle tree keys. -/
+private structure PlantedCaller where
+  /-- Security parameter, challenge key, and planted leaf index. -/
+  target : PlantedTarget
+  /-- Hash key `k`. -/
+  hashKey : List Bool
+  /-- List of one-time `(vk, sk)` keypairs with `challengeVk` planted at `leaf`. -/
+  keys : List (List Bool × List Bool)
+
+private enc_structure encPlantedCaller : PlantedCaller where
+  target : encPlantedTarget,
+  hashKey : encBits,
+  keys : (encList (encProd encBits encBits))
 
 /-- The encoding of the planted handler's input: the caller, the request and the indexed log. -/
 private noncomputable abbrev encHandlerInput :
-    ((((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ×
-      ((Unit × List Bool) × List (ℕ × List Bool))) ↪ List Bool :=
-  encProd encCaller
+    (PlantedCaller × ((Unit × List Bool) × List (ℕ × List Bool))) ↪ List Bool :=
+  encProd encPlantedCaller
     (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encUnary encBits)))
 
 include hH hlen hcap in
 private theorem isOraclePPTOn_plantedHandler {bound : ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime bound encUnary encUnary) :
     IsOraclePPTOn encHandlerInput (encProd encBits (encList (encProd encUnary encBits)))
-      (fun p : (((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ×
-          ((Unit × List Bool) × List (ℕ × List Bool)) =>
-        plantedHandler S H depth p.1.1.1.1 p.1.2.1 p.1.2.2 p.1.1.2 (bound p.1.1.1.1) p.2.1
-          p.2.2) := by
-  have hc := ComputableInPolyTime.fst encCaller
-    (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encUnary encBits)))
-  have hrest := ComputableInPolyTime.snd encCaller
-    (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encUnary encBits)))
-  have hn := hc.fst'.fst'.fst'
-  have hi := hc.fst'.snd'
-  have hk := hc.snd'.fst'
-  have hkeys := hc.snd'.snd'
-  have hw := hrest.fst'.snd'
-  have hsigned := hrest.snd'
-  have hr := IndexedSignatureScheme.requestDecoder.computableInPolyTime.comp hw
-  have hu := hr.fst'
-  have hm := hr.snd'
-  have hcapn := hcap.comp hn
-  have hbn := hboundPoly.comp hn
-  have hlog := ComputableInPolyTime.cons' hr hsigned
-  have hvks := (ComputableInPolyTime.map
-    (ComputableInPolyTime.fst encBits encBits)).comp hkeys
-  have hdigest := hH.comp (hk.prod hm)
-  -- the condition
-  have hcond := ComputableInPolyTime.decide_and
-    (ComputableInPolyTime.unary_lt' hu hcapn)
-    (ComputableInPolyTime.decide_not (ComputableInPolyTime.decide_mem
-      ((ComputableInPolyTime.map (ComputableInPolyTime.fst encUnary encBits)).comp
-        hsigned) hu))
-  have hcondi := ComputableInPolyTime.decide_eq' hu hi
-  have hq := IsOraclePPTOn.query_take (input := encHandlerInput) () hdigest hbn
-  have hvki :=
-    ((ComputableInPolyTime.listGetD (encA := encProd encBits encBits) ([], [])).comp
-      (hkeys.prod hi)).fst'
-  have hpathi := (computableInPolyTime_merklePath hH hlen).comp (hk.prod (hvks.prod hi))
-  have hfst := ComputableInPolyTime.fst encHandlerInput encBits
-  have hqpost := (((hvki.comp hfst).prod
-    ((ComputableInPolyTime.snd encHandlerInput encBits).prod
-      (hpathi.comp hfst))).encoding_comp).prod (hlog.comp hfst)
-  have hquery := hq.map_with
-    (f := fun (p : (((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ×
-        ((Unit × List Bool) × List (ℕ × List Bool))) ots =>
-      (encodeSignature (p.1.2.2.getD p.1.1.2 ([], [])).1 ots
-        (merklePath H p.1.2.1 (p.1.2.2.map Prod.fst) p.1.1.2),
-        IndexedSignatureScheme.requestDecoder.decode p.2.1.2 :: p.2.2)) hqpost
-  have hkeyu :=
-    (ComputableInPolyTime.listGetD (encA := encProd encBits encBits) ([], [])).comp
-      (hkeys.prod hu)
-  have hots := S.isPPTOn_sign_comp hkeyu.snd' hdigest
-  have hpathu := (computableInPolyTime_merklePath hH hlen).comp (hk.prod (hvks.prod hu))
-  have hsignPost := ((hkeyu.fst'.comp hfst).prod
-    ((ComputableInPolyTime.snd encHandlerInput encBits).prod (hpathu.comp hfst))).encoding_comp
-  have hsign := hots.bind_with
-    (second := fun (p : (((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ×
-        ((Unit × List Bool) × List (ℕ × List Bool))) ots =>
-      pure (encodeSignature
-        (p.1.2.2.getD (IndexedSignatureScheme.requestDecoder.decode p.2.1.2).1 ([], [])).1 ots
-        (merklePath H p.1.2.1 (p.1.2.2.map Prod.fst)
-          (IndexedSignatureScheme.requestDecoder.decode p.2.1.2).1))) hsignPost.isPPTOn
-  have hsample := (hsign.isOraclePPTOn (Operation := Unit)).map_with
-    (f := fun (p : (((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ×
-        ((Unit × List Bool) × List (ℕ × List Bool))) sig =>
-      (sig, IndexedSignatureScheme.requestDecoder.decode p.2.1.2 :: p.2.2))
-    ((ComputableInPolyTime.snd encHandlerInput encBits).prod (hlog.comp hfst))
-  have hpure := ((ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)).prod
-    hsigned).isOraclePPTOn (Operation := Unit)
-  unfold plantedHandler signWith
-  exact IsOraclePPTOn.ite hcond (IsOraclePPTOn.ite hcondi hquery hsample) hpure
-
-/-- A per-request size bound for the planted handler's reply and added log entry. -/
-private def handlerBound (cs ds : ℕ) (bound : ℕ → ℕ)
-    (c : ((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool)))
-    (w : List Bool) : ℕ :=
-  2 * bound c.1.1.1 + 2 * (cs * (3 * (encCaller c).length + 2) ^ ds) +
-    2 * ((2 * (encCaller c).length + 1) * (2 * (encCaller c).length + 1)) +
-      4 * (encCaller c).length + 6 * w.length + 8
-
-private theorem computableInPolyTime_handlerBound
-    {α β γ : Type} {enc : ((ℕ × α) × β) × γ ↪ List Bool}
-    (cs ds : ℕ) {bound : ℕ → ℕ}
-    (hbound : ComputableInPolyTime (fun c : ((ℕ × α) × β) × γ => bound c.1.1.1)
-      enc encUnary) :
-    ComputableInPolyTime
-      (fun pair : (((ℕ × α) × β) × γ) × List Bool =>
-        2 * bound pair.1.1.1.1 + 2 * (cs * (3 * (enc pair.1).length + 2) ^ ds) +
-          2 * ((2 * (enc pair.1).length + 1) * (2 * (enc pair.1).length + 1)) +
-            4 * (enc pair.1).length + 6 * pair.2.length + 8)
-      (encProd enc encBits) encUnary := by
-  have hfst := ComputableInPolyTime.fst enc encBits
-  have hL := hfst.encoding_comp.trans ComputableInPolyTime.length_bits
-  have hW := (ComputableInPolyTime.snd enc encBits).trans ComputableInPolyTime.length_bits
-  have hb := hfst.trans hbound
-  -- An explicit chain: `fun_prop` on this goal exhausts the default heartbeat budget at `whnf`,
-  -- unfolding `(enc pair.1).length` for the generic encoding `enc`.
-  open ComputableInPolyTime in
-  have h2L1 := unary_add' (unary_mul' (const 2) hL) (const 1)
-  exact unary_add'
-    (unary_add'
-      (unary_add'
-        (unary_add'
-          (unary_add' (unary_mul' (const 2) hb)
-            (unary_mul' (const 2) (unary_mul' (const cs)
-              ((unary_pow ds).comp (unary_add' (unary_mul' (const 3) hL) (const 2))))))
-          (unary_mul' (const 2) (unary_mul' h2L1 h2L1)))
-        (unary_mul' (const 4) hL))
-      (unary_mul' (const 6) hW))
-    (const 8)
-
-private theorem length_encList_merklePath_le (hlen : ∀ k m, (H k m).length = k.length)
-    {k : List Bool} {vks : List (List Bool)} {u L : ℕ} (hk : k.length ≤ L)
-    (hvks : vks.length ≤ L) :
-    (encList encBits (merklePath H k vks u)).length ≤ (2 * L + 1) * (2 * L + 1) := by
-  refine (length_encList_le encBits _ (b := L) fun x hx =>
-    (length_le_of_mem_merklePath hlen hx).trans hk).trans ?_
-  rw [length_merklePath]
-  have hclog : Nat.clog 2 vks.length ≤ vks.length :=
-    Nat.clog_le_of_le_pow (Nat.lt_two_pow_self).le
-  exact Nat.mul_le_mul_right _ (by omega)
-
-private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
-    {bound : ℕ → ℕ} {cs ds : ℕ}
-    (hsignLen : ∀ a : List Bool × List Bool, ∀ result ∈ (ProbComp.eval (S.sign a.1 a.2)).support,
-      (encBits result).length ≤ cs * ((encProd encBits encBits a).length + 1) ^ ds)
-    (c : ((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool)))
-    (request : Unit × List Bool) (signed : List (ℕ × List Bool))
-    (result : List Bool × List (ℕ × List Bool))
-    (hres : result ∈ OracleComp.support
-      (plantedHandler S H depth c.1.1.1 c.2.1 c.2.2 c.1.2 (bound c.1.1.1) request signed)) :
-    result.1.length ≤ handlerBound cs ds bound c request.2 ∧
-      (encList (encProd encUnary encBits) result.2).length ≤
-        (encList (encProd encUnary encBits) signed).length +
-          handlerBound cs ds bound c request.2 := by
-  obtain ⟨⟨⟨n, vk⟩, i⟩, k, keys⟩ := c
-  obtain ⟨⟨⟩, w⟩ := request
-  unfold handlerBound
-  have hkL : k.length ≤ (encCaller (((n, vk), i), k, keys)).length := by enc_len [encCaller]
-  have hkeysL : (encList (encProd encBits encBits) keys).length ≤
-      (encCaller (((n, vk), i), k, keys)).length := by enc_len [encCaller]
-  generalize (encCaller (((n, vk), i), k, keys)).length = L at hkL hkeysL ⊢
-  have hkeyLen : ∀ u, (keys.getD u ([], [])).1.length ≤ L ∧
-      (keys.getD u ([], [])).2.length ≤ L := by
-    intro u
-    rw [List.getD_eq_getElem?_getD]
-    cases hget : keys[u]? with
-    | none => simp
-    | some e =>
-      have hmem := length_le_encList_of_mem (encProd encBits encBits) (List.mem_of_getElem? hget)
-      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit] at hmem
-      simp only [Option.getD_some]
-      constructor <;> omega
-  have hvks : (keys.map Prod.fst).length ≤ L := by
-    rw [List.length_map]
-    exact (length_le_length_encList _ keys).trans hkeysL
-  have hpath (u : ℕ) := length_encList_merklePath_le (u := u) hlen hkL hvks
-  have hu := length_undelimit_le w
-  have hm := length_dropDelimited_le w
-  have hdecode :
-      IndexedSignatureScheme.requestDecoder.decode w = ((undelimit w).length, dropDelimited w) :=
-        rfl
-  have hpair (u : ℕ) (ots : List Bool) (hots : ots.length ≤ bound n + cs * (3 * L + 2) ^ ds) :
-      (encodeSignature (keys.getD u ([], [])).1 ots
-        (merklePath H k (keys.map Prod.fst) u)).length ≤
-          2 * bound n + 2 * (cs * (3 * L + 2) ^ ds) + 2 * ((2 * L + 1) * (2 * L + 1)) +
-            4 * L + 6 * w.length + 8 ∧
-        (encList (encProd encUnary encBits)
-          (IndexedSignatureScheme.requestDecoder.decode w :: signed)).length ≤
-          (encList (encProd encUnary encBits) signed).length +
-            (2 * bound n + 2 * (cs * (3 * L + 2) ^ ds) + 2 * ((2 * L + 1) * (2 * L + 1)) +
-              4 * L + 6 * w.length + 8) := by
-    have hvk := (hkeyLen u).1
-    have hp := hpath u
-    refine ⟨?_, ?_⟩
-    · simp only [encodeSignature, encProd_apply, encBits_apply, List.length_append, length_delimit]
-      omega
-    · enc_len [hdecode, encProd_apply]
-  unfold plantedHandler at hres
-  dsimp only at hres
-  split_ifs at hres with hguard hi
-  · obtain ⟨ots, hots, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hots
-    exact hpair i _ ((List.length_take_le (bound n) raw).trans (Nat.le_add_right _ _))
-  · obtain ⟨sig, hsig, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    simp only [ProbOracleComp.support_sample, signWith, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig
-    obtain ⟨ots, hots, rfl⟩ := hsig
-    have hotsLen := hsignLen (_, _) ots hots
-    simp only [encBits_apply, encProd_apply, List.length_append, length_delimit, hlen] at hotsLen
-    set u := (IndexedSignatureScheme.requestDecoder.decode w).1
-    have hvk := (hkeyLen u).2
-    have hpow : cs * (2 * (keys.getD u ([], [])).2.length + 1 + k.length + 1) ^ ds ≤
-        cs * (3 * L + 2) ^ ds := Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds)
-    exact hpair u ots ((hotsLen.trans hpow).trans (Nat.le_add_left _ _))
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-    exact ⟨by simp, Nat.le_add_right _ _⟩
+      (fun p : PlantedCaller × ((Unit × List Bool) × List (ℕ × List Bool)) =>
+        plantedHandler S H depth p.1.target.header.secParam p.1.hashKey p.1.keys
+          p.1.target.leaf (bound p.1.target.header.secParam) p.2.1 p.2.2) := by
+  have := S.sign_ppt
+  have := computableInPolyTime_merklePath hH hlen
+  have hsignWith : IsPPTOn
+      (encProd encBits (encProd (encList (encProd encBits encBits)) (encProd encUnary encBits)))
+      encBits (fun q => signWith S H q.1 q.2.1 q.2.2.1 q.2.2.2) := by
+    realize_ppt [signWith, encodeSignature]
+  realize_ppt [plantedHandler, encodeSignature]
 
 include hH hlen hcap in
 /-- The one-time forger is uniformly strict oracle PPT for every oracle-PPT indexed forger and
@@ -870,37 +634,48 @@ theorem isOraclePPT_oneTimeForger {bound : ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime bound encUnary encUnary) {adversary : IndexedForger}
     (hadversary : IsOraclePPT (encProd encUnary (encProd encBits encBits)) adversary) :
     IsOraclePPT (encProd encBits encBits) (oneTimeForger S H depth bound adversary) := by
-  obtain ⟨cs, ds, hsignLen⟩ := S.sign_ppt.length_le
-  have hleaf := ((isPPTOn_leafIndex hcap).preprocess
-    (ComputableInPolyTime.fst encUnary encBits)).isOraclePPTOn (Operation := Unit)
-  have hsetup := (isPPTOn_plantKeys (S := S) hcap).isOraclePPTOn (Operation := Unit)
-  have hfst := ComputableInPolyTime.fst
-    (encProd (encProd encUnary encBits) encUnary)
-    (encProd encBits (encList (encProd encBits encBits)))
-  have hprep : ComputableInPolyTime
-      (fun c : ((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool)) =>
-        (c.1.1.1, publicKey H c.2.1 c.2.2)) encCaller (encProd encUnary encBits) :=
-    hfst.fst'.fst'.prod ((ComputableInPolyTime.snd _ _).trans
-      (computableInPolyTime_publicKey hH hlen))
-  have hres := computableInPolyTime_handlerBound cs ds (hfst.fst'.fst'.trans hboundPoly)
-  have hrun :=
-    hadversary.run_interpret_preprocess_open
-      (prepare := fun c => (c.1.1.1, publicKey H c.2.1 c.2.2))
+  have := computableInPolyTime_publicKey hH hlen
+  have := isPPTOn_leafIndex hcap
+  have := isPPTOn_plantKeys (S := S) hcap
+  have hrunStruct :=
+    hadversary.on.run_interpret_preprocess_open_of_cons_le
+      (input := encPlantedCaller) (operationEncoding := encFinEnum Unit)
+      (entryEncoding := encProd encUnary encBits)
+      (prepare := fun c : PlantedCaller =>
+        (c.target.header.secParam, publicKey H c.hashKey c.keys))
+      (handler := fun c req signed =>
+        plantedHandler S H depth c.target.header.secParam c.hashKey c.keys c.target.leaf
+          (bound c.target.header.secParam) req signed)
       (initial := fun _ => ([] : List (ℕ × List Bool)))
-      (resources := fun c w => handlerBound cs ds bound c w)
-      hprep (isOraclePPTOn_plantedHandler hH hlen hcap hboundPoly) (.const [])
-      (fun _ _ => True) (fun _ => trivial) hres
-      (fun c request state _ result hresult =>
-        ⟨trivial, plantedHandler_bound hlen hsignLen c request state result hresult⟩)
-  let EO := encProd (encProd encUnary (encProd encBits encBits))
-    (encList (encProd encUnary encBits))
-  have hk := (ComputableInPolyTime.fst encCaller EO).snd'.fst'
-  have hms := (ComputableInPolyTime.snd encCaller EO).fst'.snd'
-  have hfinal := ((hk.prod hms.fst').trans hH).prod
-    (hms.snd'.trans signatureDecoder.computableInPolyTime).snd'.fst'
-  unfold oneTimeForger oneTimeForgerAt
-  exact hleaf.bind_with
-    (hsetup.bind_with (hrun.bind_with (hfinal.isOraclePPTOn (Operation := Unit))))
+      (entryBound := fun _ w => 3 * w.length + 1)
+      (by realize_ppt) (isOraclePPTOn_plantedHandler (S := S) hH hlen hcap hboundPoly) (.const [])
+      (by growth_poly) fun c request signed result hres => by
+        have hu := length_undelimit_le request.2
+        have hm := length_dropDelimited_le request.2
+        have hdecLen :
+            (encProd encUnary encBits
+              (IndexedSignatureScheme.requestDecoder.decode request.2)).length ≤
+              3 * request.2.length + 1 := by
+          change (encProd encUnary encBits
+            ((undelimit request.2).length, dropDelimited request.2)).length ≤ _
+          enc_len
+        unfold plantedHandler at hres
+        dsimp only at hres
+        split_ifs at hres with hguard hi
+        · supp_cases hres with ⟨ots, _, rfl⟩
+          exact Or.inr ⟨_, rfl, hdecLen⟩
+        · supp_cases hres with ⟨sig, _, rfl⟩
+          exact Or.inr ⟨_, rfl, hdecLen⟩
+        · supp_cases hres
+          exact Or.inl rfl
+  have hrun := hrunStruct.preprocess (ComputableInPolyTime.of_eq
+    (encIn := encProd (encProd (encProd encUnary encBits) encUnary)
+      (encProd encBits (encList (encProd encBits encBits))))
+    (f := fun (((n, vk), i), k, keys) => PlantedCaller.mk ⟨⟨n, vk⟩, i⟩ k keys)
+    fun (((n, vk), i), k, keys) => by
+      simp only [encPlantedCaller_apply, encPlantedCallerFields, encPlantedTarget_apply,
+        encPlantedTargetFields, encPlantedHeader_apply, encPlantedHeaderFields, encProd_apply])
+  realize_ppt [oneTimeForger, oneTimeForgerAt]
 
 end Efficiency
 

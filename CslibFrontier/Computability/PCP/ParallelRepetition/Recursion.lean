@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 
@@ -269,8 +271,7 @@ theorem le_rpow_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC0 : 0 ≤ C) (hC : C �
   have hb5 : 1 - u ≤ b ^ 5 := by
     have h := one_add_mul_le_pow (a := -(u / 5)) (by linarith only [hu1]) 5
     rw [← sub_eq_add_neg, ← hb] at h
-    push_cast at h
-    linarith only [h]
+    cast_linarith [h]
   have hlogb : Real.log (1 / b) ≤ 1 / 4 := by
     linarith only [Real.log_le_sub_one_of_pos (div_pos one_pos hb0),
       (div_le_iff₀ hb0).2 (by linarith only [hb, hu1] : 1 ≤ 5 / 4 * b)]
@@ -350,13 +351,11 @@ theorem le_exp_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC : C ≤ 20)
         simpa [hp0] using hstep 0 Nat.zero_lt_one
       have hexp1 : 1 - u ≤ Real.exp (-u) := by linarith only [Real.add_one_le_exp (-u)]
       have hexp2 : Real.exp (-u) ≤ Real.exp (-(u ^ 2 * ((1 : ℕ) : ℝ) / 3200)) :=
-        Real.exp_le_exp.mpr (by push_cast; linarith only [hu0, hu2])
+        Real.exp_le_exp.mpr (by cast_linarith [hu0, hu2])
       exact (hp1.trans_eq (by linarith only [hu])).trans (hexp1.trans hexp2)
   set M : ℕ := n / 2
   have hMn : M ≤ n := by omega
-  have hM_ge : (n : ℝ) / 3 ≤ (M : ℝ) := by
-    have : (n : ℝ) ≤ 3 * (M : ℝ) := by exact_mod_cast (by omega : n ≤ 3 * M)
-    linarith only [this]
+  have hM_ge : (n : ℝ) / 3 ≤ (M : ℝ) := by cast_linarith [show n ≤ 3 * M by omega]
   have hpn_le_pM : p n ≤ p M := hanti hMn
   by_cases hdone : p M ≤ Real.exp (-(u ^ 2 * (n : ℝ) / 3200))
   · exact hpn_le_pM.trans hdone
@@ -372,9 +371,7 @@ theorem le_exp_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC : C ≤ 20)
         rw [← Real.log_exp (-(u ^ 2 * (n : ℝ) / 3200))]
         exact Real.log_lt_log (Real.exp_pos _) hpm_gt
       linarith only [h1]
-    have hden : (n : ℝ) / 2 ≤ (n : ℝ) - (m : ℝ) := by
-      have : 2 * (m : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 2 * m ≤ n)
-      linarith only [this]
+    have hden : (n : ℝ) / 2 ≤ (n : ℝ) - (m : ℝ) := by cast_linarith [show 2 * m ≤ n by omega]
     have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
     have hfrac : Real.log (1 / p m) / ((n : ℝ) - (m : ℝ)) ≤ u ^ 2 / 1600 := by
       have h1 : Real.log (1 / p m) / ((n : ℝ) - (m : ℝ)) ≤
@@ -406,13 +403,7 @@ theorem le_exp_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC : C ≤ 20)
           _ = (1 - u / 2) ^ (m + 1) := (pow_succ _ _).symm
     exact hind M le_rfl
   have hpow_exp : (1 - u / 2) ^ M ≤ Real.exp (-(u ^ 2 * (n : ℝ) / 3200)) := by
-    have h1 : 1 - u / 2 ≤ Real.exp (-(u / 2)) := by linarith only [Real.add_one_le_exp (-(u / 2))]
-    have h2 : (1 - u / 2) ^ M ≤ Real.exp (-(u / 2) * (M : ℝ)) :=
-      calc (1 - u / 2) ^ M ≤ (Real.exp (-(u / 2))) ^ M :=
-            pow_le_pow_left₀ (by linarith only [hu1]) h1 M
-        _ = Real.exp ((M : ℝ) * (-(u / 2))) := (Real.exp_natCast_mul _ _).symm
-        _ = Real.exp (-(u / 2) * (M : ℝ)) := by ring_nf
-    refine h2.trans (Real.exp_le_exp.mpr ?_)
+    refine Real.one_sub_pow_le_exp (by linarith only [hu1]) ?_
     have hM_mul : u / 2 * ((n : ℝ) / 3) ≤ u / 2 * (M : ℝ) :=
       mul_le_mul_of_nonneg_left hM_ge (by positivity)
     have hu2n : u ^ 2 * (n : ℝ) ≤ u * (n : ℝ) :=

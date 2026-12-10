@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Weight
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # One cell of the three Convolution-3SUM matrices
@@ -164,7 +165,6 @@ private theorem exec_prepare {w q t : ℕ} {F : ℤ} (x : Data 28)
     ∃ y, ExecWithin (w + 2) prepare x y 23 ∧ y.mem = x.mem ∧
       y.regs row = q / t ∧ y.regs col = q % t ∧
       y.regs saved = encode F ∧ y.regs negFill = encode (-F) := by
-  refine WP.exists_execWithin ?_
   wram_exec [prepare, prepareSetup, hq, ht, hf]
   wram_call (exec_subtract (GenericRAM.Signed.fits_zero hF.1) hF _
     (by wram_simp [encode]; decide) (by wram_simp)) framed with v m ⟨hur, hum, _⟩
@@ -182,7 +182,6 @@ private theorem exec_AB {w N b d q : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x : Data
       y.mem = Function.update x.mem (d + q) (encode (pick N μ F q)) := by
   have hqfit : Fits (w + 2) (q + q) := by
     simpa only [encode_nat] using (encode_fits hq).mono (by omega : w + 1 ≤ w + 2)
-  refine WP.exists_execWithin ?_
   wram_exec [putAB, setupAB, hcell, hmat]
   wram_call (exec_weight (d := d + q) false _
     (by wram_simp [encode_nat]) (by wram_simp [hlen]) (by wram_simp [hbase])
@@ -206,7 +205,6 @@ private theorem exec_BC {w N b d q r c t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (
   have hfit : Fits (w + 2) (a + a) := by
     simpa only [encode_nat] using (encode_fits hidx).mono (by omega : w + 1 ≤ w + 2)
   have h3 : Fits (w + 2) 3 := (show Fits 2 3 from by decide).mono (by omega)
-  refine WP.exists_execWithin ?_
   wram_exec [putBC, setupBC, hcell, hmat, hrow, hcol, ht, hs]
   · have hix : GenericRAM.Signed.Fits w (-1 : ℤ) :=
       ⟨hidx.1, by have := hidx.2.1; have := hidx.2.2; omega, by have := hidx.2.2; omega⟩
@@ -244,7 +242,6 @@ private theorem exec_AC {w N b d q r c t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (
   have hfit : Fits (w + 2) (a + a) := by
     simpa only [encode_nat] using (encode_fits hidx).mono (by omega : w + 1 ≤ w + 2)
   have hrc_le : r + c ≤ a := by dsimp [a]; nlinarith
-  refine WP.exists_execWithin ?_
   wram_exec [putAC, setupAC, hcell, hmat, hrow, hcol, ht, hs, hneg]
   wram_call (exec_weight (d := d + q) (z := (a : ℤ)) true _
     (by wram_simp [encode_nat, a]) (by wram_simp [hlen]) (by wram_simp [hbase])
@@ -278,10 +275,6 @@ theorem exec_step {w N b ab bc ac q t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x :
       ∀ i : Fin 28, i.val = 10 ∨ i.val = 11 ∨
         (14 ≤ i.val ∧ i.val ≤ 21) ∨ 26 ≤ i.val → y.regs i = x.regs i := by
   have htpos : 0 < t := Nat.pos_of_ne_zero (by rintro rfl; omega)
-  have hrow : q / t < t := Nat.div_lt_of_lt_mul hq
-  have hcol : q % t < t := Nat.mod_lt q htpos
-  have hrow_mul : q / t * t ≤ t * t := Nat.mul_le_mul_right t hrow.le
-  have hcol_mul : q % t * t ≤ t * t := Nat.mul_le_mul_right t hcol.le
   have hnat (k : ℕ) (hk : k ≤ 2 * (t * t) + s + 1) : GenericRAM.Signed.Fits w (k : ℤ) :=
     hidx.of_natAbs_le (by rwa [Int.natAbs_natCast])
   have hfits (k : ℕ) (hk : k ≤ 2 * (t * t) + s + 1) : Fits (w + 2) k :=
@@ -292,24 +285,21 @@ theorem exec_step {w N b ab bc ac q t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x :
         (bc + q) (encode (pick N μ F ((q % t * t + s : ℕ) - ((q / t : ℕ) : ℤ)))))
         (ac + q) (encode (-pick N μ (-F) ((q / t + q % t) * t + s : ℕ))) ∧
       y.regs filler = x.regs filler := by
-    refine WP.exists_execWithin ?_
     wram_exec [step]
     wram_call (exec_prepare x hcell ht hf
       (hfits _ (Nat.le_trans (Nat.div_le_self _ _) (by omega)))
       (hfits _ (Nat.le_trans (Nat.mod_le _ _) (by omega))) hF)
       framed with v₁ m₁ ⟨hpm, hpr, hpc, hpF, hpnF⟩
-    refine WP.seq ?_
     wram_call (exec_AB _ (by wram_simp [hcell]) (by wram_simp [hab]) (by wram_simp [hlen])
       (by wram_simp [hbase]) (by wram_simp [hf]) (by wram_simp [hpm]; exact hmem)
       (hnat _ (by omega)) hF hμ haddr habfit) framed with v₂ m₂ ham
     have hamem : ∀ i < N, m₂ (b + i) = encode (μ i) := fun i hi => by
       rw [ham, Function.update_of_ne (by omega), hpm]; exact hmem i hi
-    refine WP.seq ?_
     wram_call (exec_BC (r := q / t) (c := q % t) (t := t) (s := s) _
       (by wram_simp [hcell]) (by wram_simp [hbc]) (by wram_simp [hpr])
       (by wram_simp [hpc]) (by wram_simp [ht]) (by wram_simp [hs]) (by wram_simp [hlen])
       (by wram_simp [hbase]) (by wram_simp [hf]) (by wram_simp; exact hamem)
-      (hnat _ (by omega)) hF hμ haddr hbcfit) framed with v₃ m₃ hvm
+      (hnat _ (by stride_omega)) hF hμ haddr hbcfit) framed with v₃ m₃ hvm
     have hvmem : ∀ i < N, m₃ (b + i) = encode (μ i) := fun i hi => by
       rw [hvm, Function.update_of_ne (by omega)]; exact hamem i hi
     wram_call (exec_AC (r := q / t) (c := q % t) (t := t) (s := s) _
@@ -317,7 +307,8 @@ theorem exec_step {w N b ab bc ac q t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x :
       (by wram_simp [hpc]) (by wram_simp [ht]) (by wram_simp [hs]) (by wram_simp [hlen])
       (by wram_simp [hbase]) (by wram_simp [hpF]) (by wram_simp [hpnF])
       (by wram_simp; exact hvmem)
-      (hnat _ (by rw [Nat.add_mul]; omega)) htpos hnF hμ haddr hacfit) with y ⟨hym, hyf⟩
+      (hnat _ (by rw [Nat.add_mul]; stride_omega [Nat.div_lt_of_lt_mul hq]))
+      htpos hnF hμ haddr hacfit) with y ⟨hym, hyf⟩
     wram_simp at hym
     exact ⟨by omega, by rw [hym, hvm, ham, hpm], hyf.trans hf.symm⟩
   exact ⟨y, he, hym, hyf, fun i hi => he.regs_eq (step_preserves i hi)⟩

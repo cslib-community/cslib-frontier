@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.DPLL.Scan
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # The DPLL solver on the word RAM: the steps
@@ -103,18 +104,16 @@ theorem LitArr.update {mem : ℕ → ℕ} {T N : ℕ} {π π' : List (Literal �
   intro l' hl'
   by_cases he : l' = l
   · subst he; simp [hv]
-  · have : T + litCode l' ≠ T + litCode l := by
-      intro h'
-      exact he (litCodeBy_injective Function.injective_id (show litCode l' = litCode l by omega))
-    rw [Function.update_of_ne this, h l' hl', hπ l' he]
+  · have : T + litCode l' ≠ T + litCode l := fun h' =>
+      he (litCodeBy_injective Function.injective_id (show litCode l' = litCode l by omega))
+    update_simp
+    rw [h l' hl', hπ l' he]
 
 /-- Cells at or above `T + 2 N` are outside the literal array. -/
 theorem LitArr.update_ge {mem : ℕ → ℕ} {T N : ℕ} {π : List (Literal ℕ)} (h : LitArr mem T N π)
-    {a : ℕ} (ha : T + 2 * N ≤ a) (v : ℕ) : LitArr (Function.update mem a v) T N π := by
-  intro l hl
+    {a : ℕ} (ha : T + 2 * N ≤ a) (v : ℕ) : LitArr (Function.update mem a v) T N π := fun l hl => by
   have := litCode_lt hl
-  rw [Function.update_of_ne (by omega)]
-  exact h l hl
+  update_simp using h l hl
 
 /-- **Pushing an entry** `⟨l, b⟩` on a variable of the formula not on the trail: the new memory
 sets the literal's cell to `1` and writes the entry's two words above the trail, and agrees with
@@ -163,9 +162,7 @@ theorem MemAt.push {φ : CNF ℕ} {N T : ℕ} {mem : ℕ → ℕ} {t : Trail} (h
       (T + 2 * N + 2 * t.length) (litCode l)) (T + 2 * N + 2 * t.length + 1) 0)
       (T + litCode l) 1) (⟨l, false⟩ :: t) := by
   have hc := litCode_lt (mem_vars_lt h hl)
-  refine h.cons hl (by rw [← assigned_lits_iff]; simp [ha]) fun a => ?_
-  simp only [Function.update_apply]
-  split_ifs <;> first | rfl | omega
+  refine h.cons hl (by rw [← assigned_lits_iff]; simp [ha]) fun a => by split_ifs <;> update_simp
 
 theorem TrailOK.tail {φ : CNF ℕ} {e : TrailEntry} {t : Trail} (h : TrailOK φ (e :: t)) :
     TrailOK φ t :=
@@ -180,11 +177,9 @@ theorem MemAt.pop {φ : CNF ℕ} {N T : ℕ} {mem : ℕ → ℕ} {l : Literal �
   have hT := h.hT
   have hnot := (lits_not_mem h.ok).1
   have htr := (holdsList_append_iff.mp (trailWords_cons ⟨l, b⟩ t ▸ h.trail)).1
-  refine ⟨h.clauses.frame fun a _ ha' => ?_, h.hT, h.vars, ?_, ?_, h.ok.tail⟩
-  · rw [Function.update_of_ne (by omega)]
-  · refine LitArr.update h.lits l 0 (by simp [hnot]) fun l' hl' => ?_
-    simp [Trail.lits, hl']
-  · exact htr.frame fun a h₁ _ => by rw [Function.update_of_ne (by omega)]
+  refine ⟨h.clauses.frame fun a _ ha' => by update_simp, h.hT, h.vars,
+    LitArr.update h.lits l 0 (by simp [hnot]) (fun l' hl' => by simp [Trail.lits, hl']),
+    htr.frame fun a h₁ _ => by update_simp, h.ok.tail⟩
 
 /-- **Flipping a first branch** into the second branch: popping it, then pushing its negation as
 a second branch. -/
@@ -195,9 +190,8 @@ theorem MemAt.flip {φ : CNF ℕ} {N T : ℕ} {mem : ℕ → ℕ} {l : Literal �
       (litCode l.negate)) (T + 2 * N + 2 * t.length + 1) 1) (⟨l.negate, true⟩ :: t) := by
   have hl := h.ok.2 ⟨l, false⟩ List.mem_cons_self
   have hnc := litCode_lt (l := l.negate) (mem_vars_lt h hl)
-  refine h.pop.cons (l := l.negate) hl (List.nodup_cons.1 h.ok.1).1 fun a => ?_
-  simp only [Function.update_apply]
-  split_ifs <;> first | rfl | omega
+  refine h.pop.cons (l := l.negate) hl (List.nodup_cons.1 h.ok.1).1 fun a => by
+    split_ifs <;> update_simp
 
 theorem TrailOK.length_le_vars {φ : CNF ℕ} {t : Trail} (h : TrailOK φ t) :
     t.length ≤ φ.vars.length := by
@@ -325,9 +319,8 @@ theorem push_spec (φ : CNF ℕ) (N T : ℕ) (x : Data 32) (t : Trail) (l : Lite
   have hlen := hpush.ok.length_le fun v hv => mem_vars_lt hmem hv
   simp only [List.length_cons] at hlen
   have hc := litCode_lt (mem_vars_lt hmem hl)
-  refine WP.exists_execWithin ?_
   unfold push
-  split_ifs at hcode with hu <;> wram_exec [*] <;> refine ⟨?_, fun a ha => ?_⟩ <;>
+  split_ifs at hcode with hu <;> wram_exec * [hcode, hu] <;> refine ⟨?_, fun a ha => ?_⟩ <;>
     wram_simp [*, List.length_cons] <;> omega
 
 /-- **The pop loop** drops the second branches on top of the trail, and changes no cell from
@@ -341,8 +334,8 @@ theorem popLoop_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs : 
     obtain ⟨hz, h1, h2, htb, hce, hsb, hob, hnv, hgo, htp, hmem⟩ := hs
     have hst : ¬x.regs sb < x.regs tp := by rw [hsb, htp]; simp
     refine WP.exists_execWithin (WP.loop_iter (by simp [Cond.holds_eq, haux, h1]) ?_)
-    wram_exec [popBody, hst]
-    refine WP.of_execWithin (ExecWithin.loop_exit (by wram_simp [Cond.holds_eq, h1, hz])) ?_
+    wram_exec * [popBody, hst]
+    refine WP.loop_exit (by wram_simp [Cond.holds_eq, h1, hz]) ?_
     wram_simp [*, dropSecond]
     exact fun _ _ => trivial
   | cons e t ih =>
@@ -360,16 +353,15 @@ theorem popLoop_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs : 
     refine WP.exists_execWithin (WP.loop_iter (by simp [Cond.holds_eq, haux, h1]) ?_)
     unfold popBody
     cases b
-    · wram_exec [*]
-      refine WP.of_execWithin (ExecWithin.loop_exit (by wram_simp [Cond.holds_eq, h1, hz])) ?_
+    · wram_exec * [hst, e1]
+      refine WP.loop_exit (by wram_simp [Cond.holds_eq, h1, hz]) ?_
       wram_simp [*, dropSecond_cons_false, List.length_cons]
       exact ⟨by omega, fun _ _ => trivial⟩
-    · wram_exec [*]
+    · wram_exec * [hst, e1, e2]
       wram_call (ih _ ..) framed [*] with v m ⟨⟨htp', hm'⟩, ha', hfr⟩
       refine ⟨by simp only [List.length_cons]; omega, ⟨htp', hm'⟩, ha', fun a ha => ?_⟩
       rw [hfr a ha]
-      simp only [Data.write_mem, Data.set_mem]
-      exact Function.update_of_ne (by omega) _ _
+      update_simp
 
 /-- **Backtracking**: the state of the backtracked trail, or the output `[0]` at `T + 4 N`; no
 cell from `T + 4 N + 2` on changes. -/
@@ -382,8 +374,7 @@ theorem backtrack_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs 
           outputList y.mem (T + 4 * N) = [0]) ∧
       ∀ a, T + 4 * N + 2 ≤ a → y.mem a = x.mem a := by
   obtain ⟨hz, h1, h2, htb, hce, hsb, hob, hnv, hgo, htp, hmem⟩ := id hs
-  refine WP.exists_execWithin ?_
-  wram_exec [backtrack, h1]
+  wram_exec * [backtrack]
   wram_call (popLoop_spec (w := w) φ N T t _ ..) framed [*] with v m ⟨⟨htp', hm'⟩, ha', hfr⟩
   have hdl := length_dropSecond_le t
   rw [backtrack_eq]
@@ -391,7 +382,7 @@ theorem backtrack_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs 
   | nil =>
     rw [hd] at htp' hm'
     have hst : ¬T + 2 * N < v tp := by rw [htp']; simp
-    wram_exec [outUnsat, *]
+    wram_exec * [outUnsat, hst]
     refine ⟨⟨by wram_simp [*], by wram_simp [*], ?_⟩, fun a ha => ?_⟩
     · rw [outputList_eq_iff]
       wram_simp [*]
@@ -414,7 +405,7 @@ theorem backtrack_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs 
     have hxor : litCode l ^^^ 1 = litCode l.negate := litCodeBy_xor_one _root_.id l
     have e2 : T + 2 * N + 2 * t'.length + 2 - 2 = T + 2 * N + 2 * t'.length := by omega
     have hflip := hm'.flip
-    wram_exec [*]
+    wram_exec * [htp', hst, hcode, e2, hxor]
     refine ⟨?_, fun a ha => ?_⟩
     · wram_simp [*, List.length_cons]
       omega
@@ -442,7 +433,7 @@ theorem outLoop_spec (π : List (Literal ℕ)) (N T : ℕ) (x : Data 32)
     have hlit : x.mem (T + (v var + v var + 1)) = (π.contains (v var, true)).toNat := by
       rw [← litCode_true]; exact hπ (v var, true) hvN
     refine ⟨by omega, ?_⟩
-    wram_exec [outBody, *]
+    wram_exec * [outBody, hlit, hm]
     refine ⟨by wram_simp; omega, fun i hi => ?_, fun a ha => ?_⟩
     · wram_simp at hi
       rcases Nat.lt_or_ge i (v var) with h | h
@@ -462,10 +453,9 @@ theorem outSat_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs : S
   obtain ⟨hz, h1, h2, htb, hce, hsb, hob, hnv, hgo, htp, hmem⟩ := hs
   have hπ := (hmem.lits.update_ge (a := T + 4 * N) (by omega) (N + 1)).update_ge
     (a := T + 4 * N + 1) (by omega) 1
-  refine WP.exists_execWithin ?_
-  wram_exec [outSat, *]
+  wram_exec * [outSat]
   wram_call (outLoop_spec (w := w) (Trail.lits t) N T _ ..) framed [*] with v m ⟨hw, hm⟩
-  wram_exec [*]
+  wram_exec *
   refine ⟨by wram_simp [*], by wram_simp [*], ?_⟩
   wram_simp
   rw [outputList_eq_iff]
@@ -506,7 +496,6 @@ theorem stepDispatch_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32)
   set π := Trail.lits t with hπdef
   obtain ⟨hcl, hT, hvars, hlits, -, -⟩ := id hmem
   refine WP.exists_execWithin ?_
-  refine WP.seq ?_
   wram_call (scan_spec (w := w) π φ _ N ..) framed [hz, h1, h2, htb, hce]
     with v m ⟨rfl, hconf, halls, huf, hunit, hopf, hov⟩
   have hs' : StateAt φ N T (x.havoc scan v x.mem) t := by wram_simp [*]
@@ -514,7 +503,7 @@ theorem stepDispatch_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32)
     fun r hr => Data.havoc_regs_of_preserves hr x v x.mem
   by_cases hc : φ.any (Falsifies π) = true
   · rw [hc, Bool.toNat_true] at hconf
-    wram_exec [hconf, h1]
+    wram_exec * [hconf]
     wram_call (hconflict _ (status_eq_conflict hc) hs' (Data.havoc_mem ..) hfr') with y hP
     exact ⟨by omega, hP⟩
   · rw [Bool.not_eq_true] at hc
@@ -522,7 +511,7 @@ theorem stepDispatch_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32)
     by_cases ha : (φ.all fun c => c.any (Holds π)) = true
     · obtain ⟨hle, hpost⟩ := hsat (status_eq_sat hc ha)
       rw [ha, Bool.toNat_true] at halls
-      wram_exec [hconf, halls, h1]
+      wram_exec * [hconf, halls]
       wram_call (outSat_spec (w := w) φ N T t _ hs' hfit) with y hz₂
       exact ⟨by omega, hpost y hz₂⟩
     · rw [Bool.not_eq_true] at ha
@@ -530,7 +519,7 @@ theorem stepDispatch_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32)
       have hstat := status_eq_branch hc ha
       obtain ⟨hv, hun⟩ := assigned_of_status_eq_branch hstat
       have hcode := branchCode_eq φ π huf hunit hov
-      wram_exec [hconf, halls, h1]
+      wram_exec * [hconf, halls]
       wram_call (hbranch _ hstat hs' (Data.havoc_mem ..) hfr' hv hun (by wram_simp [hcode]))
         with y hP
       exact ⟨by omega, hP⟩

@@ -11,8 +11,11 @@ public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Active-OT-Corruption Integrity Break for `gmwFotProtocol`
@@ -207,10 +210,7 @@ private theorem execMachine_fsfe_preserves_input1
   rcases s with ⟨sS, sfe⟩
   dsimp only [execMachine] at hy
   rw [Machine.closeEval_comp_handle] at hy
-  erw [PMF.mem_support_map_iff] at hy
-  obtain ⟨⟨⟨r, sS'⟩, sfe'⟩, hmem, heq⟩ := hy
-  have hsfe : y.2.2 = sfe' := by cases heq; rfl
-  rw [hsfe]
+  supp_cases hy with ⟨⟨⟨r, sS'⟩, sfe'⟩, hmem, rfl⟩
   exact (SFEState.monotone_of_mem_support_runFrom _ κ {0} _ sfe hmem).inputs_lock 1 _ hs
 
 /-- In the ideal execution of `fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)` with `C = {0}`,
@@ -228,22 +228,18 @@ private theorem eval_exec_fsfe_maliciousAndEnv
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun s₀ hs₀ => ?_).trans (PMF.bind_const _ _)
   rcases s₀ with ⟨sS₀, sF₀⟩
   have hsfe0 : sF₀ = {} := by
-    dsimp only [M, execMachine, Machine.comp] at hs₀
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure] at hs₀
-    obtain ⟨sF, hsF, hs1⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs₀
-    have hF : sF = {} := (PMF.mem_support_pure_iff _ _).mp hsF
-    obtain ⟨sS, -, hs2⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs1
-    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hs2)).2.trans hF
+    supp_cases hs₀ [M, execMachine, Machine.comp, corruptRouter, IdealFunctionality.toProtocol,
+      fsfe]
+    rfl
   dsimp only [maliciousAndEnv]
   have hstep1 : Machine.closeEval ((M.handle (.inl (1, .input fun _ => false))).run (sS₀, sF₀)) =
       PMF.pure (none, (sS₀, { sF₀ with
         inputs := Function.update sF₀.inputs 1 (some fun _ => false) })) := by
     dsimp only [M, execMachine]
     rw [Machine.closeEval_comp_handle]
-    erw [liftAdversary_handle_inl, Machine.runFrom_map, Machine.runFrom_query,
-      corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)))]
-    simp only [IdealFunctionality.toProtocol, fsfe, StateT.run, hsfe0, ProbOracleComp.sample_pure]
-    erw [Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]; rfl
+    erw [liftAdversary_handle_inl]
+    uc_norm [corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset _)),
+      IdealFunctionality.toProtocol, fsfe, StateT.run, hsfe0]
   rw [Machine.closeEval_runFrom_query_pure M _ _ _ _ _ hstep1]
   erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.bind_bind]
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun y hy => ?_).trans (PMF.bind_const _ _)
@@ -259,14 +255,11 @@ private theorem eval_exec_fsfe_maliciousAndEnv
       PMF.pure (sF₁.partyOutput (circuitFunctionality 2 1 1 andCircuit) 1, (sS₁, sF₁)) := by
     dsimp only [M, execMachine]
     rw [Machine.closeEval_comp_handle]
-    erw [liftAdversary_handle_inl, Machine.runFrom_map, Machine.runFrom_query,
-      corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)))]
-    simp only [IdealFunctionality.toProtocol, fsfe, StateT.run, ProbOracleComp.sample_pure]
-    erw [Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]; rfl
-  erw [Machine.closeEval_runFrom_query_pure M _ _ _ _ _ hstep9, Machine.runFrom_pure,
-    Machine.closeEval_pure, PMF.pure_bind]
-  have hne := fsfe_andCircuit_never_true hlock
-  simp only [hne, decide_false]; rfl
+    erw [liftAdversary_handle_inl]
+    uc_norm [corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset _)),
+      IdealFunctionality.toProtocol, fsfe, StateT.run]
+  erw [Machine.closeEval_runFrom_query_pure M _ _ _ _ _ hstep9]
+  uc_norm [fsfe_andCircuit_never_true hlock]
 
 /-! ### Real-world probability `1` under `gmwFotProtocol andCircuit` at `C = {0}` -/
 
@@ -307,9 +300,8 @@ private theorem closeEval_active_outer (C : Finset (Fin 2)) (κ : ℕ) (gq : GMW
         (fun x => (Sum.inr (Sum.inl x.1.1), (x.1.2, x.2))) := by
   erw [closeEval_corruptRouter_inr_inr]
   dsimp only [gmwFotProtocol, composeMulti, composeFamily]
-  erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_outer, Machine.runFrom_map,
-    Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
-  rfl
+  erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_outer]
+  uc_norm
 
 private theorem andCircuit_binaryWires :
     binaryWires (andCircuit.program.lines andGate0) =
@@ -322,10 +314,8 @@ private theorem andStateIn_wireShares (m₀ m₁ : BitString 1) :
     (andStateIn m₀ m₁).wireShare1 (.input (finProdFinEquiv (1, 0))) = m₁ 0 := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;>
     simp only [andStateIn, GMWState.wireShare0, GMWState.wireShare1, wireShare, inputShare0,
-      inputShare1, Equiv.symm_apply_apply, Function.update_self,
-      Function.update_of_ne (show (1 : Fin 2) ≠ 0 by decide),
-      Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.map_some, Option.getD_some,
-      Bool.false_xor, Fin.reduceEq, ↓reduceIte]
+      inputShare1, Equiv.symm_apply_apply, Cslib.Tactic.UpdateSimp.reduceUpdate, Option.map_some,
+      Option.getD_some, Bool.false_xor, Fin.reduceEq, ↓reduceIte]
 
 private theorem closeEval_active_prepMulGate_and (κ : ℕ) (m₀ m₁ : BitString 1) :
     Machine.closeEval (((activeAndMachine {0} κ).handle (.inr (.inr (.outer .prepMulGate)))).run
@@ -397,9 +387,7 @@ private theorem closeEval_active_sub_send (κ : ℕ) (sP : GMWState 1 andCircuit
     Machine.runFrom_query, SSP.parFin_handle,
     corruptRouter_handle_inr_inl_of_mem _ _ (by decide : (0 : Fin 2) ∈ ({0} : Finset (Fin 2))),
     StateT.run_map]
-  simp only [IdealFunctionality.toProtocol, fot, StateT.run, hnone, Option.isNone_none, ↓reduceIte,
-    ProbOracleComp.sample_pure]
-  erw [Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]; rfl
+  uc_norm [IdealFunctionality.toProtocol, fot, StateT.run, hnone, Option.isNone_none, ↓reduceIte]
 
 private theorem closeEval_active_sub_deliver (κ : ℕ) (sP : GMWState 1 andCircuit.size)
     (ot : activeAndOTState {0} κ) (j : Fin (2 * andCircuit.size))
@@ -413,9 +401,8 @@ private theorem closeEval_active_sub_deliver (κ : ℕ) (sP : GMWState 1 andCirc
   dsimp only [gmwFotProtocol, composeMulti, composeFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_sub, Machine.runFrom_map,
     Machine.runFrom_query, SSP.parFin_handle, corruptRouter_handle_inr_inr, StateT.run_map]
-  simp only [IdealFunctionality.toProtocol, fot, StateT.run, hs, hr, hab, Bool.not_false,
-    Bool.and_self, ↓reduceIte, ProbOracleComp.sample_pure]
-  erw [Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]; rfl
+  uc_norm [IdealFunctionality.toProtocol, fot, StateT.run, hs, hr, hab, Bool.not_false,
+    Bool.and_self, ↓reduceIte]
 
 private theorem closeEval_active_finishMulGate_and (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool)
     (otD : activeAndOTState {0} κ) (t₀ : Bool)
@@ -463,9 +450,7 @@ private theorem closeEval_active_partyInput1_and (κ : ℕ) (ot0 : activeAndOTSt
   rw [corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)))]
   dsimp only [gmwFotProtocol, composeMulti, composeFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
-  dsimp only [gmwHybrid, StateT.run]
-  simp only [Option.isNone_none, ↓reduceIte]
-  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+  uc_norm [gmwHybrid, StateT.run, Option.isNone_none, ↓reduceIte, liftMultiParty_pure]
 
 private theorem closeEval_active_advInput0_and (κ : ℕ) (ot0 : activeAndOTState {0} κ) :
     let s1 : GMWState 1 andCircuit.size :=
@@ -479,10 +464,8 @@ private theorem closeEval_active_advInput0_and (κ : ℕ) (ot0 : activeAndOTStat
   erw [closeEval_corruptRouter_inr_inl_mem _ _ hmem0]
   dsimp only [gmwFotProtocol, composeMulti, composeFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
-  dsimp only [gmwHybrid, StateT.run, s1]
-  simp only [Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.isNone_none, ↓reduceIte]
-  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
-    PMF.pure_map]; rfl
+  uc_norm [gmwHybrid, StateT.run, s1, Cslib.Tactic.UpdateSimp.reduceUpdate, Option.isNone_none,
+    ↓reduceIte, liftMultiParty_pure]
 
 private theorem closeEval_active_readView0_and (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool)
     (ot : activeAndOTState {0} κ) :
@@ -492,9 +475,8 @@ private theorem closeEval_active_readView0_and (κ : ℕ) (m₀ m₁ : BitString
       PMF.pure (.inr (.inl (.view (some (sP.extractView andCircuit 0)))), (sP, ot)) := by
   intro sP
   have hmem0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
-  erw [closeEval_active_outer]; dsimp only [gmwHybrid, StateT.run]
-  simp only [hmem0, ↓reduceIte]
-  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  erw [closeEval_active_outer]
+  uc_norm [gmwHybrid, StateT.run, hmem0, ↓reduceIte, liftMultiParty_pure]
 
 private theorem active_extractAttackPair_eq (m₀ m₁ : BitString 1) (r sc : Bool) :
     extractAttackPair
@@ -502,9 +484,8 @@ private theorem active_extractAttackPair_eq (m₀ m₁ : BitString 1) (r sc : Bo
       (mulShare0 .and (m₀ 0) (m₁ 0) r sc, m₀ 0) := by
   dsimp only [extractAttackPair, GMWState.extractView, andStatePrep, stepPrepMulGate, andStateIn,
     inputShare0]
-  simp only [↓reduceIte, Equiv.symm_apply_apply, Function.update_self,
-    Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.map_some, Option.getD_some,
-    Bool.false_xor, Fin.reduceEq]
+  simp only [↓reduceIte, Equiv.symm_apply_apply, Cslib.Tactic.UpdateSimp.reduceUpdate,
+    Option.map_some, Option.getD_some, Bool.false_xor, Fin.reduceEq]
 
 private theorem closeEval_active_deliverOutput1_and (κ : ℕ) (sDone : GMWState 1 andCircuit.size)
     (otD : activeAndOTState {0} κ) (hcd : sDone.ctrl.canDeliver andCircuit.size = true) :
@@ -517,7 +498,7 @@ private theorem closeEval_active_deliverOutput1_and (κ : ℕ) (sDone : GMWState
   erw [closeEval_active_outer]
   dsimp only [gmwHybrid, StateT.run]
   rw [ite_eq_left hcd]
-  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+  uc_norm [liftMultiParty_pure]
 
 private theorem closeEval_active_partyQuery1_and (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool)
     (sDone : GMWState 1 andCircuit.size) (otD : activeAndOTState {0} κ) (t₀ : Bool)
@@ -572,13 +553,9 @@ private theorem bind_active_shareInput_and (κ : ℕ) (s : GMWState 1 andCircuit
     erw [closeEval_active_outer]
     dsimp only [gmwHybrid, StateT.run]
     simp only [hi, hm, ha, Bool.not_false, Bool.and_self, ↓reduceIte]
-    rw [closeEval_runFrom_liftMultiParty_sample_bind, ProbComp.eval_uniform, PMF.map_bind]
-    change (PMF.uniformOfFintype (BitString 1)).bind _ = (PMF.uniformOfFintype (BitString 1)).bind _
-    refine congrArg (PMF.bind _) (funext fun mask => ?_)
-    erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-  erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, PMF.bind_bind, hsh,
-    PMF.bind_map]
-  rfl
+    rw [closeEval_runFrom_liftMultiParty_sample_bind]
+    uc_norm [ProbComp.eval_uniform, liftMultiParty_pure]
+  uc_norm [hsh]
 
 private theorem eval_init_activeAndMachine (κ : ℕ) :
     (activeAndMachine {0} κ).init.eval =
@@ -645,9 +622,8 @@ private theorem eval_exec_gmwFot_maliciousAndEnv (κ : ℕ) (z : List Bool) :
     Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
       (closeEval_active_deliverOutput1_and κ _ otD rfl),
     Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-      (closeEval_active_partyQuery1_and κ m₀ m₁ r sc _ otD _ rfl rfl),
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]
-  simp only [decide_true]; rfl
+      (closeEval_active_partyQuery1_and κ m₀ m₁ r sc _ otD _ rfl rfl)]
+  uc_norm [decide_true]
 
 /-! ### Headline separation -/
 

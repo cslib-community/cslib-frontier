@@ -15,8 +15,8 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Cross
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
 import Mathlib.Algebra.Order.Ring.Star
 import Mathlib.Algebra.Order.Star.Real
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -292,9 +292,8 @@ private theorem prop_crossing_tensors (K : Type) [Field K] {p q : ℝ} (hp : 0 �
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
   obtain ⟨Ψ, hΨ, hL, hR⟩ := exists_crossing_identity μ ν e₁ e₂
   have hH : ((2 * (e₁ + e₂) : ℕ) : ℝ) ≤ A * n := by
-    have h1 : (e₁ : ℝ) ≤ p ^ 2 * n := (Nat.cast_le.2 he₁).trans (Nat.floor_le (by positivity))
-    have h2 : (e₂ : ℝ) ≤ q ^ 2 * n := (Nat.cast_le.2 he₂).trans (Nat.floor_le (by positivity))
-    push_cast; linarith [hA]
+    cast_linarith [hA, Nat.floor_le (by positivity : 0 ≤ p ^ 2 * n),
+      Nat.floor_le (by positivity : 0 ≤ q ^ 2 * n)]
   refine ⟨↥(states μ e₁), ↥(states ν e₂), Fin (2 * (e₁ + e₂) + 1), inferInstance, inferInstance,
     (Finset.card_pos.1 hpos₁).to_subtype, inferInstance, inferInstance,
     (Finset.card_pos.1 hpos₂).to_subtype, inferInstance, fun N a b c d => ((Ψ N a b c d : ℤ) : K),

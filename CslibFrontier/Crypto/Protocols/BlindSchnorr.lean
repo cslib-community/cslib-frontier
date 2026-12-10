@@ -11,7 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -522,16 +523,7 @@ private theorem bind_blindFactor_eq_uniform_prod {α : Type}
         (fun bf => K (blindNonce g pk R bf) (blindChallenge H g pk R m bf)) =
       (PMF.uniformOfFintype G).bind fun R' =>
         (PMF.uniformOfFintype (ZMod q)).bind fun c' => K R' c' := by
-  let e : G × ZMod q ≃ BlindFactor q :=
-    ((blindEquiv hg hcard H pk R m).trans (blindOutputEquiv G q)).symm
-  rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv e
-    (fun bf => K (blindNonce g pk R bf) (blindChallenge H g pk R m bf))]
-  congr 1 with R' : 1
-  congr 1 with c' : 1
-  have he : blindMap H g pk R m (e (R', c')) = ⟨R', c'⟩ :=
-    (blindEquiv hg hcard H pk R m).apply_symm_apply ⟨R', c'⟩
-  rw [show blindNonce g pk R (e (R', c')) = R' from congrArg BlindOutput.R' he,
-    show blindChallenge H g pk R m (e (R', c')) = c' from congrArg BlindOutput.c' he]
+  relabel_uniform ((blindEquiv hg hcard H pk R m).trans (blindOutputEquiv G q))
 
 private theorem assembleOutput_eq_validSig [DecidableEq G]
     {g : G} (hg : g ≠ 0) (hcard : Fintype.card G = q)
@@ -602,16 +594,13 @@ theorem blindnessView_eq {St₁ St₂ : Type} [DecidableEq G]
     rw [bind_blindFactor_eq_uniform_prod hg hcard H pk cp.R₀ (if b then m₁ else m₀)
       (fun R'₀ c'₀ => (PMF.uniformOfFintype (BlindFactor q)).bind fun bf₁ =>
         body b R'₀ c'₀ (blindNonce g pk cp.R₁ bf₁) (c₁ b bf₁))]
-    congr 1 with R'₀ : 1
-    refine Eq.trans ?_ (PMF.bind_comm _ _ _)
-    congr 1 with c'₀ : 1
+    dsimp only [ideal]
+    pmf_swap with R'₀ c'₀
     exact bind_blindFactor_eq_uniform_prod hg hcard H pk cp.R₁
       (if b then m₀ else m₁) (body b R'₀ c'₀)
   rw [hrew false, hrew true]
-  change ((PMF.uniformOfFintype G).bind fun R'₀ => (PMF.uniformOfFintype G).bind fun R'₁ =>
-    (PMF.uniformOfFintype (ZMod q)).bind fun c'₀ =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun c'₁ => body true R'₁ c'₀ R'₀ c'₁) = _
-  exact PMF.bind_comm _ _ _
+  simp only [ideal, body, Bool.false_eq_true, ↓reduceIte]
+  pmf_swap
 
 /-- **Unconditional parallel two-message blindness (zero advantage)**: every distinguisher `D` has
 distinguishing advantage `0` between `blindnessGame ... false` and `blindnessGame ... true`. -/

@@ -13,7 +13,10 @@ import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Beaver Squaring Triples, One-Opening Squaring, SPDZ Lifting, and Odd-Prime Random Bits
@@ -101,7 +104,8 @@ random-bit applications over `ZMod p` ([Beaver1991]; [DamgardPastroSmartZakarias
   `Cslib.Crypto.Protocols.MPC.BeaverSquaring.Valid.authSquareSacrificePair`,
   `Cslib.Crypto.Protocols.MPC.BeaverSquaring.secret_authSquareSacrificePair_eq`,
   `Cslib.Crypto.Protocols.MPC.BeaverSquaring.eval_squareSacrificePairGame_le`,
-  `Cslib.Crypto.Protocols.MPC.BeaverSquaring.probability_squareSacrificePairGame_le`
+  `Cslib.Crypto.Protocols.MPC.BeaverSquaring.probability_squareSacrificePairGame_le`,
+  `Cslib.Crypto.Protocols.MPC.BeaverSquaring.eval_squareSacrificePairGame_one_eq`
 * `Cslib.Crypto.Protocols.MPC.BeaverSquaring.canonicalSqrt_sq`,
   `Cslib.Crypto.Protocols.MPC.BeaverSquaring.randBitOfSquare_mem_zero_one`,
   `Cslib.Crypto.Protocols.MPC.BeaverSquaring.randBitOfSquare_eq_one_iff`,
@@ -429,10 +433,18 @@ theorem secret_authSquareSacrificePair_eq {p n : ℕ} [NeZero n]
 
 /-- Standalone cheating game for `authSquareSacrificePair` with errors
 `Δ₁ = s - r²` and `Δ₂ = b - a²` under uniform `t : ZMod q`. -/
-noncomputable def squareSacrificePairGame (q : ℕ) [NeZero q] (Δ₁ Δ₂ : ZMod q) :
+@[expose] noncomputable def squareSacrificePairGame (q : ℕ) [NeZero q] (Δ₁ Δ₂ : ZMod q) :
     ProbComp Bool := do
   let t ← ProbComp.uniform (ZMod q)
   pure (decide (t * t * Δ₁ = Δ₂))
+
+private theorem eval_squareSacrificePairGame_eq_card {q : ℕ} [NeZero q] (Δ₁ Δ₂ : ZMod q) :
+    (ProbComp.eval (squareSacrificePairGame q Δ₁ Δ₂)) true =
+      ((Finset.univ.filter fun t : ZMod q => t * t * Δ₁ = Δ₂).card : ℝ≥0∞) /
+        (q : ℝ≥0∞) := by
+  rw [squareSacrificePairGame, ProbComp.eval_bind, ProbComp.eval_uniform,
+    PMF.uniformOfFintype_bind_apply, ZMod.card, mul_comm, ← div_eq_mul_inv]
+  simp only [ProbComp.eval_pure, PMF.pure_apply, true_eq_decide_iff, Finset.sum_boole]
 
 /-- Concrete `≤ 2 / q` soundness bound in `ℝ≥0∞` for sacrificing a squaring pair against an
 auxiliary squaring pair over prime `q` when `Δ₁ ≠ 0`. -/
@@ -457,16 +469,7 @@ theorem eval_squareSacrificePairGame_le {q : ℕ} [Fact (Nat.Prime q)]
       exact (Finset.card_le_card hsub).trans Finset.card_le_two
     · rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.card_empty]
       exact Nat.zero_le 2
-  have heval :
-      (ProbComp.eval (squareSacrificePairGame q Δ₁ Δ₂)) true =
-        (S.card : ℝ≥0∞) / (q : ℝ≥0∞) := by
-    simp only [squareSacrificePairGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply, PMF.uniformOfFintype_apply, ZMod.card]
-    rw [tsum_fintype, show (∑ t : ZMod q, _) = ∑ t : ZMod q, if t ∈ S then (q : ℝ≥0∞)⁻¹ else 0
-      from Finset.sum_congr rfl fun t _ => by by_cases ht : t * t * Δ₁ = Δ₂ <;> simp [S, ht]]
-    rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter,
-      Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-  rw [heval]
+  rw [eval_squareSacrificePairGame_eq_card]
   exact ENNReal.div_le_div_right (Nat.cast_le.mpr hcard) _
 
 /-- Real-valued `≤ 2 / q` soundness bound for `squareSacrificePairGame` when `Δ₁ ≠ 0`. -/
@@ -474,9 +477,30 @@ theorem probability_squareSacrificePairGame_le {q : ℕ} [Fact (Nat.Prime q)]
     {Δ₁ : ZMod q} (hΔ : Δ₁ ≠ 0) (Δ₂ : ZMod q) :
     Pr[squareSacrificePairGame q Δ₁ Δ₂] ≤ 2 / (q : ℝ) := by
   have hp0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero
-  have h1 := ENNReal.toReal_mono (ENNReal.div_ne_top (by simp) hp0)
-    (eval_squareSacrificePairGame_le hΔ Δ₂)
-  simpa [ENNReal.toReal_div] using h1
+  ennreal_to_real using eval_squareSacrificePairGame_le hΔ Δ₂
+
+private theorem two_ne_zero_of_odd_prime {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 2) :
+    (2 : ZMod q) ≠ 0 := by
+  intro h0
+  have hdvd : q ∣ 2 := (ZMod.natCast_eq_zero_iff 2 q).mp h0
+  rcases (Nat.dvd_prime Nat.prime_two).mp hdvd with rfl | rfl
+  · exact (Fact.out : Nat.Prime 1).ne_one rfl
+  · exact hq rfl
+
+/-- Exact cheating probability `2 / q` in `squareSacrificePairGame q 1 1` over any odd prime
+field `ZMod q` (`q ≠ 2`): both `t = 1` and `t = -1` satisfy `t * t * 1 = 1`, and `1 ≠ -1`. -/
+theorem eval_squareSacrificePairGame_one_eq {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 2) :
+    (ProbComp.eval (squareSacrificePairGame q 1 1)) true = 2 / (q : ℝ≥0∞) := by
+  have hne : (1 : ZMod q) ≠ -1 := fun h =>
+    two_ne_zero_of_odd_prime hq (by linear_combination h)
+  have hfilter :
+      (Finset.univ.filter fun t : ZMod q => t * t * 1 = 1) = ({1, -1} : Finset (ZMod q)) := by
+    ext t
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, mul_one, Finset.mem_insert,
+      Finset.mem_singleton]
+    simpa only [mul_one] using (mul_self_eq_mul_self_iff (a := t) (b := (1 : ZMod q)))
+  rw [eval_squareSacrificePairGame_eq_card, hfilter, Finset.card_pair hne]
+  norm_num
 
 /-! ### 5. Exact odd-prime random-bit generation from `(r, r²)` -/
 
@@ -503,14 +527,6 @@ theorem canonicalSqrt_sq {q : ℕ} [NeZero q] {s : ZMod q}
     (p := fun x : Fin q => decide ((x.val : ZMod q) * (x.val : ZMod q) = s)) hy)
   simp only [canonicalSqrt, hy]
   exact hpred
-
-private theorem two_ne_zero_of_odd_prime {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 2) :
-    (2 : ZMod q) ≠ 0 := by
-  intro h0
-  have hdvd : q ∣ 2 := (ZMod.natCast_eq_zero_iff 2 q).mp h0
-  rcases (Nat.dvd_prime Nat.prime_two).mp hdvd with rfl | rfl
-  · exact (Fact.out : Nat.Prime 1).ne_one rfl
-  · exact hq rfl
 
 /-- Random-bit extraction formula `b = (c⁻¹ * r + 1) * 2⁻¹` from nonzero `r : ZMod q` and a
 square root `c` satisfying `c² = r²`. -/
@@ -675,13 +691,8 @@ theorem eval_randBitOfSquare_uniform {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 
 theorem sum_randBitShare_eq {q m : ℕ} [NeZero m]
     (c : ZMod q) (r : Fin m → ZMod q) :
     (∑ i : Fin m, randBitShare i c (r i)) = randBitOfSquare q c (∑ i : Fin m, r i) := by
-  have hsum :
-      (∑ i : Fin m, (c⁻¹ * (2 : ZMod q)⁻¹) * r i) =
-        c⁻¹ * (2 : ZMod q)⁻¹ * ∑ i : Fin m, r i := by
-    rw [← Finset.mul_sum]
-  simp only [randBitShare, randBitOfSquare, Fin.val_eq_zero_iff, Finset.sum_add_distrib,
-    hsum, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  ring
+  sum_ring [randBitShare, randBitOfSquare, Fin.val_eq_zero_iff, Finset.sum_add_distrib,
+    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 /-- SPDZ authenticated share lifting of random-bit extraction: given `⟨r⟩` and canonical square
 root `c` of `r²`, computes `⟨b⟩ = (c⁻¹ * 2⁻¹) • ⟨r⟩ + 2⁻¹`. -/

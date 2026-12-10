@@ -10,17 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.EntropyReduction
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.OneWay
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Repetition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Gap amplification and candidate grid for logarithmic-bit shrinking collision resistance
@@ -194,20 +188,17 @@ attribute [local fun_prop] AdversaryInaccessibleEntropyFamily.polyTime_inLen
 @[fun_prop]
 theorem computableInPolyTime_ampSlack (F : AdversaryInaccessibleEntropyFamily) :
     ComputableInPolyTime (ampSlack F) encUnary encUnary := by
-      unfold ampSlack
-      fun_prop
+  realize_ppt [ampSlack]
 
 @[fun_prop]
 theorem computableInPolyTime_ampReps (F : AdversaryInaccessibleEntropyFamily) :
     ComputableInPolyTime (ampReps F) encUnary encUnary := by
-      unfold ampReps
-      fun_prop
+  realize_ppt [ampReps]
 
 @[fun_prop]
 theorem computableInPolyTime_ampGridCount (F : AdversaryInaccessibleEntropyFamily) :
     ComputableInPolyTime (ampGridCount F) encUnary encUnary := by
-      unfold ampGridCount
-      fun_prop
+  realize_ppt [ampGridCount]
 
 @[fun_prop]
 theorem computableInPolyTime_ampShrinkLen :
@@ -226,21 +217,18 @@ theorem two_pow_ampShrinkLen_le (n : ℕ) : 2 ^ ampShrinkLen n ≤ 2 * (n + 1) :
 @[fun_prop]
 theorem computableInPolyTime_ampRepInLen (F : AdversaryInaccessibleEntropyFamily) :
     ComputableInPolyTime (ampRepInLen F) encUnary encUnary := by
-  unfold ampRepInLen
-  exact .ite_decide (by fun_prop) (by fun_prop) (by fun_prop)
+  realize_ppt [ampRepInLen]
 
 @[fun_prop]
 theorem computableInPolyTime_ampRepOutLen (F : AdversaryInaccessibleEntropyFamily) :
     ComputableInPolyTime (ampRepOutLen F) encUnary encUnary := by
-  unfold ampRepOutLen
-  exact .ite_decide (by fun_prop) (by fun_prop) (by fun_prop)
+  realize_ppt [ampRepOutLen]
 
 @[fun_prop]
 theorem computableInPolyTime_ampRepEvalWord (F : AdversaryInaccessibleEntropyFamily) :
     ComputableInPolyTime (fun p : ℕ × List Bool => ampRepEvalWord F p.1 p.2)
       (encProd encUnary encBits) encBits := by
-  unfold ampRepEvalWord
-  exact .ite_decide (by fun_prop) (by fun_prop) (by fun_prop)
+  realize_ppt [ampRepEvalWord]
 
 private theorem le_ampSlack (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
     3 * (n + 2) ≤ ampSlack F n :=
@@ -363,8 +351,7 @@ private theorem amp_randomCollisionGame_succProbability_le
     B n hs_le (fun u _ => length_repEvalWord (F.length_evalWord n) u) A_max K_min
   have hrep_esc := repEscape_le_dyadicSize_mul_escape (ampReps F) F.inLen F.outLen F.evalWord
     accSet (shrunkHashEscapeInverter n₁True m₁True ampShrinkLen B) n (F.length_evalWord n)
-  have hΔ_ge : (3 * (n + 2) : ℝ) ≤ (Δ : ℝ) := by exact_mod_cast le_ampSlack F n
-  have hΔ_pos : (0 : ℝ) < Δ := by linarith
+  have hΔ_pos : (0 : ℝ) < Δ := by cast_linarith [le_ampSlack F n]
   have hgap_scaled : 6 * (Δ : ℝ) ≤ (t : ℝ) * k₀ - (t : ℝ) * a₀ := by
     rw [← mul_sub]
     calc 6 * (Δ : ℝ) = (t : ℝ) * (1 / (F.denom n : ℝ)) := by
@@ -380,27 +367,25 @@ private theorem amp_randomCollisionGame_succProbability_le
   have hj₀_real : (j₀ : ℝ) = ((qFloor : ℝ) + 3) * (Δ : ℝ) := by
     simp only [j₀, ampGoodIdx, not_lt.mpr hn, ↓reduceIte, t, a₀, Δ, qFloor]; push_cast; ring
   have hmin_eq : (min j₀ (n₁True n) : ℝ) = (j₀ : ℝ) := min_eq_left <| by
-    push_cast [n₁True]
-    linarith [mul_le_mul_of_nonneg_left hk₀_le (Nat.cast_nonneg t)]
+    dsimp only [n₁True]
+    cast_nlinarith [hk₀_le]
   have hhoeff_exp := amp_hoeffding_exponent_le F (Nat.pos_of_ne_zero hw₀_ne_zero)
   have htail_acc := (repBitAccessibleSet_logb_card_ge_prob t w₀ (accSet n) (hself n)
     hΔ_pos.le).trans (Real.exp_le_half_pow n hhoeff_exp)
   have htail_ent := (repEvalWord_realSampleEntropy_le_prob (F.length_evalWord n) hΔ_pos.le).trans
     (Real.exp_le_half_pow n hhoeff_exp)
   have hpow_in : (2 : ℝ) ^ (A_max - (min j₀ (n₁True n) : ℝ)) ≤ (1 / 2 : ℝ) ^ n :=
-    Real.two_rpow_le_half_pow n (by rw [hmin_eq]; dsimp only [A_max]; linarith)
+    Real.two_rpow_le_half_pow n (by rw [hmin_eq]; cast_linarith [le_ampSlack F n])
   have hpow_out : (2 : ℝ) ^ ((min j₀ (n₁True n) : ℝ) - K_min) ≤ (1 / 2 : ℝ) ^ n :=
-    Real.two_rpow_le_half_pow n (by rw [hmin_eq]; dsimp only [K_min]; linarith)
+    Real.two_rpow_le_half_pow n (by rw [hmin_eq]; cast_linarith [le_ampSlack F n])
   have hout_term := (mul_le_mul
     (mod_cast two_pow_ampShrinkLen_le n : (2 : ℝ) ^ ampShrinkLen n ≤ 2 * (n + 1))
     (add_le_add htail_ent hpow_out) (by positivity) (by positivity)).trans_eq
       (by ring : _ = 4 * ((n : ℝ) + 1) * (1 / 2 : ℝ) ^ n)
   simp only [randomCollisionGame, hn₁_eq, hm₁_eq, heval₁_eq, t, w₀]
-  rw [← NNReal.coe_le_coe]
   dsimp only [randomCollisionGame, n₁True, m₁True, t, w₀, j₀, Δ]
     at hcoll hrep_esc htail_acc hpow_in hout_term ⊢
-  push_cast at hcoll hrep_esc hpow_in hout_term ⊢
-  linarith [hcoll, hrep_esc, htail_acc, hpow_in, hout_term]
+  cast_linarith only [hcoll, hrep_esc, htail_acc, hpow_in, hout_term]
 
 /-- **`[HHRVW2020]`, Section 5.1.5, Proof of Theorem 5.1, STEPS 1–3 (pp. 30–31) from Definition
 3.9**: every `AdversaryInaccessibleEntropyFamily` yields a uniform polynomial-time
@@ -416,12 +401,13 @@ theorem AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log
     evalGrid := fun n q raw =>
       shrunkHashEvalWord (ampRepInLen F n) (ampRepOutLen F n)
         (ampRepEvalWord F n) (q * ampSlack F n) (ampShrinkLen n) raw
-    polyTime_inLen := by unfold shrunkHashInLen outHashLen inputHashInLen inputHashOutLen; fun_prop
+    polyTime_inLen := by
+      realize_ppt [shrunkHashInLen, outHashLen, inputHashInLen, inputHashOutLen]
     polyTime_outLen := by
-      unfold shrunkHashOutLen outHashLen inputHashInLen inputHashOutLen; fun_prop
+      realize_ppt [shrunkHashOutLen, outHashLen, inputHashInLen, inputHashOutLen]
     polyTime_shrinkLen := computableInPolyTime_ampShrinkLen
     polyTime_gridCount := computableInPolyTime_ampGridCount F
-    polyTime_evalGrid := by fun_prop
+    polyTime_evalGrid := by realize_ppt
     gridCount_pos := fun n => by unfold ampGridCount; omega
     shrinkLen_pos := ampShrinkLen_pos
     le_outLen := fun n => by
@@ -432,18 +418,16 @@ theorem AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log
     length_evalGrid := fun _ _ _ => length_shrunkHashEvalWord _ _ _ _ _ _
     exists_good_candidate := fun B hB => by
       obtain ⟨accSet, hself, _, ⟨N₀, hN₀⟩, hesc_neg⟩ := F.exists_accessibleSet _
-        (isPPT_repEscapeInverter (t := ampReps F) (inLen₀ := F.inLen) (by fun_prop) (by fun_prop)
+        (isPPT_repEscapeInverter (t := ampReps F) (inLen₀ := F.inLen)
+          (by realize_ppt) (by realize_ppt)
           (isPPT_shrunkHashEscapeInverter (n₁ := fun k => ampReps F k * F.inLen k)
             (m₁ := fun k => ampReps F k * F.outLen k) (s := ampShrinkLen)
-            (by fun_prop) (by fun_prop) (by fun_prop) hB))
+            (by realize_ppt) (by realize_ppt) (by realize_ppt) hB))
       refine ⟨ampGoodIdx F accSet N₀, ampGoodIdx_lt_ampGridCount F accSet hN₀, ?_⟩
-      refine negligible_of_eventually_le
-        ((hesc_neg.polynomiallyBounded_mul (dyadicSize_polynomiallyBounded.comp
-            (computableInPolyTime_ampReps F).polynomiallyBounded)).add
-          ((negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)).polynomiallyBounded_mul
-            (p := fun n => 4 * n + 6) (by fun_prop)))
-        (Filter.eventually_atTop.mpr ⟨N₀, fun n hn =>
-          amp_randomCollisionGame_succProbability_le F accSet hself hN₀ B hn⟩)
+      have _ := dyadicSize_polynomiallyBounded.comp
+        (computableInPolyTime_ampReps F).polynomiallyBounded
+      negligible eventually Filter.eventually_atTop.mpr ⟨N₀, fun n hn =>
+        amp_randomCollisionGame_succProbability_le F accSet hself hN₀ B hn⟩
   }, fun _ => rfl⟩
 
 /-- Specialization of `AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log` to a

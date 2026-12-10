@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.HessIBS
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Concrete security bounds and nonce-reuse attack for Hess IBS
@@ -149,10 +151,9 @@ theorem isQueryBounded_hessNonceReuseForger {q : ℕ} {G₁ G₂ GT M : Type}
     (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q)
     (m₁ m₂ target : M) (k₃ : ZMod q) :
     (hessNonceReuseForger P H m₁ m₂ target k₃).IsQueryBounded 2 := by
-  simpa [hessNonceReuseForger] using
-    (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M => Signature G₁ q) m₁).bind fun _ =>
-      (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M => Signature G₁ q) m₂).bind fun _ =>
-        IsCostBounded.pure _ 0
+  unfold hessNonceReuseForger
+  refine ProbOracleComp.isCostBounded_query_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0
 
 /-- `hessNonceReuseForger` never queries the challenge message `target` when `m₁ ≠ target` and
 `m₂ ≠ target`. -/
@@ -209,14 +210,10 @@ theorem not_hessFixedNonceForge_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ G
       (hessFixedNonceForgeGame P H s qid target k)
       (fun n r adv => adv.IsQueryBounded (qBound n r) ∧ adv.QueriesSatisfy (· ≠ target))
       ε := by
-  intro hsucc
-  have hadm : (hessNonceReuseForger P H m₁ m₂ target 0).IsQueryBounded (qBound n r) ∧
-      (hessNonceReuseForger P H m₁ m₂ target 0).QueriesSatisfy (· ≠ target) :=
+  refine Game.SuccWithin.not_of_lt n r (hessNonceReuseForger P H m₁ m₂ target 0)
     ⟨(isQueryBounded_hessNonceReuseForger P H m₁ m₂ target 0).mono hq2,
-      queriesSatisfy_hessNonceReuseForger P H hm₁ hm₂ 0⟩
-  have hb := hsucc n r (hessNonceReuseForger P H m₁ m₂ target 0) hadm
-  rw [hessFixedNonceForgeGame_forger_eq_pure_true P H s qid m₁ m₂ target k 0 n hv] at hb
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hb
-  exact not_le_of_gt hlt hb
+      queriesSatisfy_hessNonceReuseForger P H hm₁ hm₂ 0⟩ ?_
+  rwa [Game.succProbability_eq_one_iff.mpr
+    (hessFixedNonceForgeGame_forger_eq_pure_true P H s qid m₁ m₂ target k 0 n hv)]
 
 end Cslib.Crypto.Protocols.HessIBS

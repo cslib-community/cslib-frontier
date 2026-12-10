@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.RunVal
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Words
-public import Mathlib.Tactic.DeriveFintype
 import Mathlib.Data.Fintype.EquivFin
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Letters and tapes of the universal program

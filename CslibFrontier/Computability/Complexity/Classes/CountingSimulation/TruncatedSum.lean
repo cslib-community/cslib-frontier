@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Accumulate
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedAlgorithm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.ModEq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Summing the truncated contractions of a computed family of networks
@@ -145,11 +145,9 @@ theorem exists_truncSum_certificate {Adm : ℕ → ℕ → ℕ × DescribedNetwo
         cs.time c ≤ (count c + 1) * (K * ((encC c).length + 1) ^ K *
             2 ^ (K * s c / Nat.sqrt (Nat.log 2 (s c)))) ∧
           cs.space c ≤ K * ((encC c).length + 1) ^ K := by
-  have hfst : ComputableInPolyTime (fun q : C × ℕ => q.1) (encProd encC encNat) encC :=
-    ComputableInPolyTime.fst encC encNat
+  have hfst : ComputableInPolyTime (fun q : C × ℕ => q.1) (encProd encC encNat) encC := by polytime
   have hpost : ComputableInPolyTime (fun p : List ℕ × C => p.1.sum % modulus p.2)
-      (encProd (encList encNat) encC) encNat :=
-    ComputableInPolyTime.binary_mod' (binary_sum.comp (.fst _ _)) (hmodulus.comp (.snd _ _))
+      (encProd (encList encNat) encC) encNat := by polytime
   let cr : NativeCertificate (fun q : C × ℕ => truncCoeffSum entry (build q) % modulus q.1)
       (encProd encC encNat) encNat :=
     ((NativeCertificate.ofPolyTime hpost).comp
@@ -186,12 +184,11 @@ theorem exists_truncSum_certificate {Adm : ℕ → ℕ → ℕ × DescribedNetwo
   set E := 2 ^ (K₀ * s c / Nat.sqrt (Nat.log 2 (s c))) with hE
   have hE1 : 1 ≤ E := Nat.one_le_two_pow
   -- A term at a summed index costs at most `U c * E` time and `U c` space.
-  have hterm : ∀ i < count c, cr.time (c, i) ≤ U c * E ∧ cr.space (c, i) ≤ U c := by
-    intro i hi
+  have hterm (i : ℕ) (hi : i < count c) : cr.time (c, i) ≤ U c * E ∧ cr.space (c, i) ≤ U c := by
     obtain ⟨hP1, hPD, hℓ1, hℓD, hadm⟩ := hgood i hi
     have hq : (encProd encC encNat (c, i)).length ≤ Lq c := by
       have := length_encNat_mono (le_of_lt hi)
-      simp only [length_encProd, Lq, L, lk] at this ⊢; omega
+      enc_len [Lq, L, lk] at this ⊢
     have hxlen : (encTrunc encT (build (c, i))).length ≤ Lb c := (bBL (c, i)).trans (mBL hq)
     obtain ⟨hAt, hAs⟩ := hK₀ (s c) (build (c, i)).1 (build (c, i)).2.1 (build (c, i)).2.2.1
       (build (c, i)).2.2.2 hs hP1 hPD hℓ1 hℓD hadm
@@ -202,10 +199,8 @@ theorem exists_truncSum_certificate {Adm : ℕ → ℕ → ℕ × DescribedNetwo
     have hout : (encList encNat ((build (c, i)).2.2.2.truncContraction entry (build (c, i)).1
         (build (c, i)).2.1)).length ≤ Lo c :=
       (hcO (build (c, i))).trans (Nat.mul_le_mul_left _ (by omega))
-    have hpair : (encProd (encList encNat) encC
-        ((build (c, i)).2.2.2.truncContraction entry (build (c, i)).1 (build (c, i)).2.1,
-          c)).length ≤ Lp c := by
-      simp only [length_encProd, Lp, L]; omega
+    have hpair : (encProd (encList encNat) encC ((build (c, i)).2.2.2.truncContraction entry
+        (build (c, i)).1 (build (c, i)).2.1, c)).length ≤ Lp c := by enc_len [Lp, L]
     have h1 := (bB (c, i)).imp (·.trans (mB hq)) (·.trans (mB hq))
     have h2 := (bF (c, i)).imp (·.trans (mF hq)) (·.trans (mF hq))
     have h3 := (bP _).imp (·.trans (mP hpair)) (·.trans (mP hpair))

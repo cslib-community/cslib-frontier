@@ -11,20 +11,15 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Probability.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Product.Split
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Yao's next-bit theorem for uniform pseudorandom generators
@@ -239,52 +234,6 @@ private theorem guessingAdvantage_uniform_ite_fin {L D : ℕ} (games : Fin L →
       (∑ i : Fin L, ((Game.succProbability (games i) : ℝ) - 1 / 2)) / D by field_simp; ring,
     abs_div, abs_of_pos hDpos]
 
-/-! ### Polynomial-time and PPT helper certificates -/
-
-private theorem computableInPolyTime_length_take_lt {length : ℕ → ℕ}
-    (hl : ComputableInPolyTime length encUnary encUnary) :
-    ComputableInPolyTime (fun p : ℕ × List Bool => decide (p.2.length < length p.1))
-      (encProd encUnary encBits) encBool := by
-  have h1 : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length)
-      (encProd encUnary encBits) encUnary :=
-    ComputableInPolyTime.length_bits_comp (ComputableInPolyTime.snd encUnary encBits)
-  have h2 : ComputableInPolyTime (fun p : ℕ × List Bool => length p.1)
-      (encProd encUnary encBits) encUnary :=
-    hl.comp (ComputableInPolyTime.fst encUnary encBits)
-  exact ComputableInPolyTime.unary_lt.comp (h1.prod h2)
-
-private theorem computableInPolyTime_suffixLen {length : ℕ → ℕ}
-    (hl : ComputableInPolyTime length encUnary encUnary) :
-    ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × Bool => length q.1.1 - (q.1.2.length + 1))
-      (encProd (encProd encUnary encBits) encBool) encUnary := by
-  have hfst : ComputableInPolyTime (fun q : (ℕ × List Bool) × Bool => q.1)
-      (encProd (encProd encUnary encBits) encBool) (encProd encUnary encBits) :=
-    ComputableInPolyTime.fst _ _
-  have hl1 : ComputableInPolyTime (fun q : (ℕ × List Bool) × Bool => length q.1.1)
-      (encProd (encProd encUnary encBits) encBool) encUnary :=
-    hl.comp ((ComputableInPolyTime.fst encUnary encBits).comp hfst)
-  have hpref : ComputableInPolyTime (fun q : (ℕ × List Bool) × Bool => q.1.2.length)
-      (encProd (encProd encUnary encBits) encBool) encUnary :=
-    ComputableInPolyTime.length_bits_comp
-      ((ComputableInPolyTime.snd encUnary encBits).comp hfst)
-  have hplus1 : ComputableInPolyTime (fun q : (ℕ × List Bool) × Bool => q.1.2.length + 1)
-      (encProd (encProd encUnary encBits) encBool) encUnary :=
-    ComputableInPolyTime.unary_succ.comp hpref
-  exact ComputableInPolyTime.unary_sub' hl1 hplus1
-
-private theorem computableInPolyTime_decide_eq_getD {γ : Type} {encγ : γ ↪ List Bool}
-    {wordOf : γ → List Bool} {idxOf : γ → ℕ}
-    (hword : ComputableInPolyTime wordOf encγ encBits)
-    (hidx : ComputableInPolyTime idxOf encγ encUnary) :
-    ComputableInPolyTime
-      (fun r : γ × Bool => decide (r.2 = (wordOf r.1).getD (idxOf r.1) false))
-      (encProd encγ encBool) encBool :=
-  (ComputableInPolyTime.snd encγ encBool).decide_eq'
-    (ComputableInPolyTime.bitsGetDWithInput
-      (hword.comp (ComputableInPolyTime.fst encγ encBool))
-      (hidx.comp (ComputableInPolyTime.fst encγ encBool)) false)
-
 /-! ### Section 1: Random-Index Next-Bit Prediction -/
 
 /-- Random-index next-bit prediction game: draw a uniform `n`-bit seed `s`, set `word :=
@@ -335,51 +284,7 @@ polynomial-time computable and `adversary` is uniformly strict PPT. -/
 theorem isPPT_wordNextBitPredictor {length : ℕ → ℕ} {adversary : Distinguisher}
     (hl : ComputableInPolyTime length encUnary encUnary) (ha : IsPPT encBool adversary) :
     IsPPT encBool (wordNextBitPredictor length adversary) := by
-  have hcond := computableInPolyTime_length_take_lt hl
-  have hcand : IsPPTOn (encProd encUnary encBits) encBool (fun _ => ProbComp.uniform Bool) :=
-    isPPTOn_uniform_bool _
-  have hsuf : IsPPTOn (encProd (encProd encUnary encBits) encBool) encBits
-      (fun q => BitString.sampleList (length q.1.1 - (q.1.2.length + 1))) :=
-    isPPTOn_sampleList.preprocess (computableInPolyTime_suffixLen hl)
-  have hword : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × Bool) × List Bool => r.1.1.2 ++ r.1.2 :: r.2)
-      (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits := by
-    have hpref : ComputableInPolyTime
-        (fun r : ((ℕ × List Bool) × Bool) × List Bool => r.1.1.2)
-        (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits := by fun_prop
-    have hc : ComputableInPolyTime
-        (fun r : ((ℕ × List Bool) × Bool) × List Bool => r.1.2)
-        (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBool := by fun_prop
-    have hs : ComputableInPolyTime
-        (fun r : ((ℕ × List Bool) × Bool) × List Bool => r.2)
-        (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits := by fun_prop
-    have hbitlist : ComputableInPolyTime
-        (fun r : ((ℕ × List Bool) × Bool) × List Bool => [r.1.2])
-        (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits :=
-      ComputableInPolyTime.bitsCons hc (ComputableInPolyTime.const [])
-    exact ComputableInPolyTime.bitsAppend hpref (ComputableInPolyTime.bitsAppend hbitlist hs)
-  have hn : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × Bool) × List Bool => r.1.1.1)
-      (encProd (encProd (encProd encUnary encBits) encBool) encBits) encUnary := by fun_prop
-  have hadv : IsPPTOn (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBool
-      (fun r => adversary r.1.1.1 (r.1.1.2 ++ r.1.2 :: r.2)) :=
-    ha.on.preprocess (hn.prod hword)
-  have hret : ComputableInPolyTime
-      (fun s : (((ℕ × List Bool) × Bool) × List Bool) × Bool =>
-        if s.2 then s.1.1.2 else !s.1.1.2)
-      (encProd (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBool) encBool := by
-    fun_prop
-  have hthen : IsPPTOn (encProd encUnary encBits) encBool (fun p => do
-      let candidate ← ProbComp.uniform Bool
-      let suffix ← BitString.sampleList (length p.1 - (p.2.length + 1))
-      (fun accept => if accept then candidate else !candidate) <$>
-        adversary p.1 (p.2 ++ candidate :: suffix)) :=
-    hcand.bind_with (hsuf.bind_with (hadv.map_with hret))
-  have helse : IsPPTOn (encProd encUnary encBits) encBool (fun _ => ProbComp.uniform Bool) :=
-    isPPTOn_uniform_bool _
-  change IsPPTOn (encProd encUnary encBits) encBool
-    (fun p => wordNextBitPredictor length adversary p.1 p.2)
-  simpa only [wordNextBitPredictor, bind_pure_comp] using IsPPTOn.ite hcond hthen helse
+  realize_ppt [wordNextBitPredictor]
 
 private theorem eval_wordNextBitPredictor_ofFn {length : ℕ → ℕ}
     (adversary : Distinguisher) {n : ℕ} (i : Fin (length n)) (x : Fin i → Bool) :
@@ -486,9 +391,8 @@ theorem guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor
           wordNextBitStepGame generator length adversary n ⟨i.val, hi⟩
         else
           PMF.uniformOfFintype Bool := by
-    simp only [nextBitPredictionGame, hpos, ↓reduceDIte, PMF.monad_bind_eq_bind]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun i => ?_)
+    simp only [nextBitPredictionGame, hpos, ↓reduceDIte, pmf_norm]
+    pmf_swap with i
     simp only [i.isLt, ↓reduceDIte, wordNextBitStepGame]
     rfl
   apply NNReal.coe_injective
@@ -511,62 +415,13 @@ noncomputable def nextBitDistinguisher (length : ℕ → ℕ)
   else
     ProbComp.uniform Bool
 
-private theorem isPPTOn_sampleDyadicIndex_fst {α : Type} {encα : α ↪ List Bool}
-    {length : ℕ → ℕ} (hl : ComputableInPolyTime length encUnary encUnary) :
-    IsPPTOn (encProd encUnary encα) encUnary
-      (fun x : ℕ × α => ProbComp.sampleDyadicIndex (length x.1 - 1)) :=
-  isPPTOn_sampleDyadicIndex
-    (ComputableInPolyTime.unary_sub' (hl.comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.const 1))
-
 /-- `nextBitDistinguisher length predictor` is uniformly strict PPT whenever `length` is unary
 polynomial-time computable and `predictor` is uniformly strict PPT. -/
 @[program_certificate]
 theorem isPPT_nextBitDistinguisher {length : ℕ → ℕ} {predictor : Distinguisher}
     (hl : ComputableInPolyTime length encUnary encUnary) (hp : IsPPT encBool predictor) :
     IsPPT encBool (nextBitDistinguisher length predictor) := by
-  have hpos : ComputableInPolyTime (fun p : ℕ × List Bool => decide (0 < length p.1))
-      (encProd encUnary encBits) encBool :=
-    ComputableInPolyTime.unary_lt' (ComputableInPolyTime.const 0)
-      (hl.comp (ComputableInPolyTime.fst _ _))
-  have hidx := isPPTOn_sampleDyadicIndex_fst (encα := encBits) hl
-  have hcond : ComputableInPolyTime (fun q : (ℕ × List Bool) × ℕ => decide (q.2 < length q.1.1))
-      (encProd (encProd encUnary encBits) encUnary) encBool :=
-    ComputableInPolyTime.unary_lt' (ComputableInPolyTime.snd _ _)
-      (hl.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)))
-  have htake : ComputableInPolyTime (fun q : (ℕ × List Bool) × ℕ => q.1.2.take q.2)
-      (encProd (encProd encUnary encBits) encUnary) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _)
-  have hn : ComputableInPolyTime (fun q : (ℕ × List Bool) × ℕ => q.1.1)
-      (encProd (encProd encUnary encBits) encUnary) encUnary :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hpred : IsPPTOn (encProd (encProd encUnary encBits) encUnary) encBool
-      (fun q => predictor q.1.1 (q.1.2.take q.2)) :=
-    hp.on.preprocess (hn.prod htake)
-  have hret : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × ℕ) × Bool => decide (r.2 = r.1.1.2.getD r.1.2 false))
-      (encProd (encProd (encProd encUnary encBits) encUnary) encBool) encBool :=
-    computableInPolyTime_decide_eq_getD
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _)
-  have hguess : IsPPTOn (encProd (encProd encUnary encBits) encUnary) encBool
-      (fun q => if q.2 < length q.1.1 then
-        (fun guess => decide (guess = q.1.2.getD q.2 false)) <$>
-          predictor q.1.1 (q.1.2.take q.2)
-      else ProbComp.uniform Bool) :=
-    IsPPTOn.ite hcond (hpred.map_with hret) (isPPTOn_uniform_bool _)
-  have hthen : IsPPTOn (encProd encUnary encBits) encBool (fun p => do
-      let i ← ProbComp.sampleDyadicIndex (length p.1 - 1)
-      if i < length p.1 then
-        (fun guess => decide (guess = p.2.getD i false)) <$> predictor p.1 (p.2.take i)
-      else ProbComp.uniform Bool) :=
-    hidx.bind_with hguess
-  change IsPPTOn (encProd encUnary encBits) encBool
-    (fun p => nextBitDistinguisher length predictor p.1 p.2)
-  simpa only [nextBitDistinguisher, bind_pure_comp] using
-    IsPPTOn.ite hpos hthen (isPPTOn_uniform_bool _)
+  realize_ppt [nextBitDistinguisher]
 
 /-- On uniform ideal inputs, `nextBitDistinguisher length predictor` accepts with probability
 exactly `1 / 2`. -/
@@ -576,23 +431,17 @@ theorem eval_prgIdealGame_nextBitDistinguisher (length : ℕ → ℕ)
       PMF.uniformOfFintype Bool := by
   rw [eval_prgIdealGame, distinguishingGame_eq_bind]
   by_cases hl : 0 < length n
-  · simp only [nextBitDistinguisher, hl, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_sampleDyadicIndex, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
-    rw [PMF.bind_comm]
-    refine (congrArg _ (funext fun i => ?_)).trans (PMF.bind_const _ _)
+  · simp only [nextBitDistinguisher, hl, ↓reduceIte, ProbComp.eval_sampleDyadicIndex, pmf_norm]
+    rw [← PMF.bind_const (PMF.uniformOfFintype (Fin (dyadicSize (length n - 1))))
+      (PMF.uniformOfFintype Bool)]
+    pmf_swap with i
     by_cases hi : i.val < length n
-    · simp only [hi, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-      rw [show (fun word : List Bool =>
-          (ProbComp.eval (predictor n (word.take i.val))).bind fun guess =>
-            PMF.pure (decide (guess = word.getD i.val false))) =
-          fun word => (ProbComp.eval (predictor n (word.take i.val))).map
-            fun guess => decide (guess = word.getD i.val false) from
-        funext fun word => PMF.bind_pure_comp _ _]
+    · simp only [hi, ↓reduceIte, pmf_norm]
       exact uniformList_bind_take_getD_eq_uniform_bool hi
         (fun w => ProbComp.eval (predictor n w))
     · simp only [hi, ↓reduceIte, ProbComp.eval_uniform, PMF.bind_const]
-  · simp only [nextBitDistinguisher, hl, ↓reduceIte, ProbComp.eval_uniform, PMF.monad_bind_eq_bind,
-      PMF.bind_const]
+  · simp only [nextBitDistinguisher, hl, ↓reduceIte, ProbComp.eval_uniform, PMF.bind_const,
+      pmf_norm]
 
 /-- Exact quantitative advantage of `nextBitDistinguisher`: when `0 < length n`, its PRG advantage
 equals `(length n / dyadicSize (length n - 1))` times `predictor`'s random-index guessing
@@ -614,22 +463,18 @@ theorem advantage_nextBitDistinguisher_eq (generator : List Bool → List Bool)
         (PMF.uniformOfFintype (Fin (dyadicSize (length n - 1)))).bind fun i =>
           if hi : i.val < length n then stepGame ⟨i.val, hi⟩ else PMF.uniformOfFintype Bool := by
     rw [eval_prgRealGame, distinguishingGame_eq_bind]
-    simp only [nextBitDistinguisher, hpos, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_sampleDyadicIndex, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun i => ?_)
+    simp only [nextBitDistinguisher, hpos, ↓reduceIte, ProbComp.eval_sampleDyadicIndex, pmf_norm]
+    pmf_swap with i
     by_cases hi : i.val < length n
-    · simp only [hi, ↓reduceIte, ↓reduceDIte, stepGame, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.bind_map, generatorEnsemble]
+    · simp only [hi, ↓reduceIte, ↓reduceDIte, stepGame, generatorEnsemble, pmf_norm]
       rfl
     · simp only [hi, ↓reduceIte, ↓reduceDIte, ProbComp.eval_uniform, PMF.bind_const]
   have hpred :
       nextBitPredictionGame generator length predictor n =
         (PMF.uniformOfFintype (Fin (length n))).bind fun i =>
           if hi : i.val < length n then stepGame ⟨i.val, hi⟩ else PMF.uniformOfFintype Bool := by
-    simp only [nextBitPredictionGame, hpos, ↓reduceDIte, PMF.monad_bind_eq_bind]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun i => ?_)
+    simp only [nextBitPredictionGame, hpos, ↓reduceDIte, pmf_norm]
+    pmf_swap with i
     simp only [i.isLt, ↓reduceDIte, stepGame, Fin.eta]
     rfl
   have hLD : length n ≤ dyadicSize (length n - 1) := by
@@ -686,8 +531,7 @@ theorem PseudorandomGenerator.nextBitUnpredictableRandomIndex
         (ProbComp.eval (prgRealGame generator (nextBitDistinguisher length predictor) n))
         (ProbComp.eval (prgIdealGame length (nextBitDistinguisher length predictor) n))) := by
     simpa only [eval_prgRealGame, eval_prgIdealGame] using hG.indistinguishable _ hD
-  refine negligible_of_le (hadv.const_mul 2) fun n => ?_
-  exact guessingAdvantage_nextBitPredictionGame_le generator length predictor
+  negligible using fun n => guessingAdvantage_nextBitPredictionGame_le generator length predictor
     (lt_of_le_of_lt (Nat.zero_le n) (hG.stretch n))
 
 /-- A deterministic polynomial-time generator with positive fixed output length (`0 < length n`)
@@ -709,15 +553,12 @@ theorem computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex
       (fun n => BitString.uniformList (length n)) := by
   intro adversary ha
   have hl := PRG.polyTime_length hg hlen
-  have hP : IsPPT encBool (wordNextBitPredictor length adversary) :=
-    isPPT_wordNextBitPredictor hl ha
-  have hadv : Negligible (fun n => Game.guessingAdvantage
-      (nextBitPredictionGame generator length (wordNextBitPredictor length adversary) n)) :=
-    hunpred _ hP
-  refine (hadv.polynomiallyBounded_mul hl.polynomiallyBounded).congr fun n => ?_
-  have hLne : (length n : ℝ≥0) ≠ 0 := by exact_mod_cast (hpos n).ne'
-  rw [guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor hlen adversary (hpos n),
-    mul_div_cancel₀ _ hLne, eval_prgRealGame, eval_prgIdealGame]
+  have _ := hunpred _ (isPPT_wordNextBitPredictor hl ha)
+  negligible using fun n => by
+    have hLne : (length n : ℝ≥0) ≠ 0 := by exact_mod_cast (hpos n).ne'
+    simpa only [eval_prgRealGame, eval_prgIdealGame] using ((div_eq_iff hLne).mp
+      (guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor
+        hlen adversary (hpos n)).symm).le
 
 /-- A polynomial-time length-stretching generator that is random-index next-bit unpredictable is a
 `PseudorandomGenerator`. -/
@@ -791,16 +632,8 @@ theorem isPPT_wordNextBitTwoStage {length : ℕ → ℕ} {adversary : Distinguis
     (hl : ComputableInPolyTime length encUnary encUnary) (ha : IsPPT encBool adversary) :
     TwoStage.IsPPT encUnit encNat encBits encBool encUnit
       (wordNextBitTwoStage length adversary) where
-  choose := by
-    have hidx := isPPTOn_sampleDyadicIndex_fst (encα := encUnit) hl
-    have hret : ComputableInPolyTime (fun i : ℕ => (i, ())) encUnary (encProd encNat encUnit) :=
-      ComputableInPolyTime.unary_to_binary.prod (ComputableInPolyTime.const ())
-    simpa only [wordNextBitTwoStage, bind_pure_comp] using hidx.map hret
-  guess := by
-    have hpred := isPPT_wordNextBitPredictor hl ha
-    have hproj : ComputableInPolyTime (fun q : ℕ × (Unit × List Bool) => (q.1, q.2.2))
-        (encProd encUnary (encProd encUnit encBits)) (encProd encUnary encBits) := by fun_prop
-    exact hpred.on.preprocess hproj
+  choose := by realize_ppt [wordNextBitTwoStage]
+  guess := by realize_ppt [wordNextBitTwoStage]
 
 /-- Exact quantitative advantage of `wordNextBitTwoStage`: when `0 < length n`, its two-stage
 next-bit guessing advantage is `1 / dyadicSize (length n - 1)` times `adversary`'s PRG
@@ -823,9 +656,8 @@ theorem guessingAdvantage_nextBitExperiment_wordNextBitTwoStage
             wordNextBitStepGame generator length adversary n ⟨i.val, hi⟩
           else
             PMF.uniformOfFintype Bool := by
-    simp only [nextBitExperiment, wordNextBitTwoStage, ProbComp.eval_bind,
-      ProbComp.eval_sampleDyadicIndex, ProbComp.eval_pure, BitString.eval_sampleList,
-      PMF.bind_bind, PMF.bind_map, PMF.pure_bind, Function.comp_def]
+    simp only [nextBitExperiment, wordNextBitTwoStage, ProbComp.eval_sampleDyadicIndex,
+      BitString.eval_sampleList, pmf_norm]
     refine congrArg _ (funext fun i => ?_)
     by_cases hi : i.val < length n
     · simp only [hi, ↓reduceIte, ↓reduceDIte, wordNextBitStepGame, ProbComp.eval_bind,
@@ -861,45 +693,7 @@ theorem isPPT_twoStageNextBitDistinguisher {σ : Type} {encσ : σ ↪ List Bool
     (hl : ComputableInPolyTime length encUnary encUnary)
     (hA : TwoStage.IsPPT encUnit encNat encBits encBool encσ adversary) :
     IsPPT encBool (twoStageNextBitDistinguisher length adversary) := by
-  have hchoose : IsPPTOn (encProd encUnary encBits) (encProd encNat encσ)
-      (fun p => (adversary p.1).choose ()) :=
-    hA.choose.preprocess ((ComputableInPolyTime.fst _ _).prod (ComputableInPolyTime.const ()))
-  have hlen : ComputableInPolyTime (fun q : (ℕ × List Bool) × (ℕ × σ) => length q.1.1)
-      (encProd (encProd encUnary encBits) (encProd encNat encσ)) encUnary :=
-    hl.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))
-  have hmin : ComputableInPolyTime (fun q : (ℕ × List Bool) × (ℕ × σ) => min (length q.1.1) q.2.1)
-      (encProd (encProd encUnary encBits) (encProd encNat encσ)) encUnary :=
-    ComputableInPolyTime.binary_min_unary' hlen
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
-  have hcond : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × (ℕ × σ) => decide (min (length q.1.1) q.2.1 < length q.1.1))
-      (encProd (encProd encUnary encBits) (encProd encNat encσ)) encBool :=
-    ComputableInPolyTime.unary_lt' hmin hlen
-  have htake : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × (ℕ × σ) => q.1.2.take (min (length q.1.1) q.2.1))
-      (encProd (encProd encUnary encBits) (encProd encNat encσ)) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)) hmin
-  have hguess : IsPPTOn (encProd (encProd encUnary encBits) (encProd encNat encσ)) encBool
-      (fun q => (adversary q.1.1).guess q.2.2 (q.1.2.take (min (length q.1.1) q.2.1))) :=
-    hA.guess.preprocess
-      (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
-        (((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)).prod htake))
-  have hret : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × (ℕ × σ)) × Bool =>
-        decide (r.2 = r.1.1.2.getD (min (length r.1.1.1) r.1.2.1) false))
-      (encProd (encProd (encProd encUnary encBits) (encProd encNat encσ)) encBool) encBool :=
-    computableInPolyTime_decide_eq_getD
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)) hmin
-  have hbranch : IsPPTOn (encProd (encProd encUnary encBits) (encProd encNat encσ)) encBool
-      (fun q => if min (length q.1.1) q.2.1 < length q.1.1 then
-        (fun guess => decide (guess = q.1.2.getD (min (length q.1.1) q.2.1) false)) <$>
-          (adversary q.1.1).guess q.2.2 (q.1.2.take (min (length q.1.1) q.2.1))
-      else ProbComp.uniform Bool) :=
-    IsPPTOn.ite hcond (hguess.map_with hret) (isPPTOn_uniform_bool _)
-  change IsPPTOn (encProd encUnary encBits) encBool
-    (fun p => twoStageNextBitDistinguisher length adversary p.1 p.2)
-  simpa only [twoStageNextBitDistinguisher, bind_pure_comp] using hchoose.bind_with hbranch
+  realize_ppt [twoStageNextBitDistinguisher]
 
 private theorem eval_twoStageNextBitDistinguisher_eq {σ : Type} (length : ℕ → ℕ)
     (adversary : ℕ → TwoStage Unit ℕ (List Bool) Bool σ) (n : ℕ) (word : List Bool) :
@@ -925,21 +719,14 @@ theorem eval_prgIdealGame_twoStageNextBitDistinguisher {σ : Type} (length : ℕ
     ProbComp.eval (prgIdealGame length (twoStageNextBitDistinguisher length adversary) n) =
       PMF.uniformOfFintype Bool := by
   rw [eval_prgIdealGame, distinguishingGame_eq_bind]
-  simp only [PMF.monad_bind_eq_bind, eval_twoStageNextBitDistinguisher_eq]
-  rw [PMF.bind_comm]
-  have hconst : (fun p : ℕ × σ =>
-      (BitString.uniformList (length n)).bind fun word =>
-        if p.1 < length n then
-          (ProbComp.eval ((adversary n).guess p.2 (word.take p.1))).map
-            fun guess => decide (guess = word.getD p.1 false)
-        else PMF.uniformOfFintype Bool) = fun _ => PMF.uniformOfFintype Bool := by
-    funext p
-    by_cases hi : p.1 < length n
-    · simp only [hi, ↓reduceIte]
-      exact uniformList_bind_take_getD_eq_uniform_bool hi
-        (fun w => ProbComp.eval ((adversary n).guess p.2 w))
-    · simp only [hi, ↓reduceIte, PMF.bind_const]
-  rw [hconst, PMF.bind_const]
+  simp only [pmf_norm, eval_twoStageNextBitDistinguisher_eq]
+  rw [← PMF.bind_const (ProbComp.eval ((adversary n).choose ())) (PMF.uniformOfFintype Bool)]
+  pmf_swap with p
+  by_cases hi : p.1 < length n
+  · simp only [hi, ↓reduceIte]
+    exact uniformList_bind_take_getD_eq_uniform_bool hi
+      (fun w => ProbComp.eval ((adversary n).guess p.2 w))
+  · simp only [hi, ↓reduceIte, PMF.bind_const]
 
 /-- On generated inputs, `twoStageNextBitDistinguisher` agrees identically with
 `nextBitExperiment`. -/
@@ -949,14 +736,11 @@ theorem eval_prgRealGame_twoStageNextBitDistinguisher {σ : Type}
     ProbComp.eval (prgRealGame generator (twoStageNextBitDistinguisher length adversary) n) =
       ProbComp.eval (nextBitExperiment generator length (adversary n) n) := by
   rw [eval_prgRealGame, distinguishingGame_eq_bind, generatorEnsemble]
-  simp only [PMF.monad_bind_eq_bind]
-  rw [PMF.bind_map]
-  simp only [Function.comp_def, eval_twoStageNextBitDistinguisher_eq]
-  rw [PMF.bind_comm]
-  simp only [nextBitExperiment, ProbComp.eval_bind, BitString.eval_sampleList]
-  refine congrArg _ (funext fun p => congrArg _ (funext fun seed => ?_))
+  simp only [nextBitExperiment, eval_twoStageNextBitDistinguisher_eq, BitString.eval_sampleList,
+    pmf_norm]
+  pmf_swap with p seed
   by_cases hi : p.1 < length n
-  · simp only [hi, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
+  · simp only [hi, ↓reduceIte, pmf_norm]
     rfl
   · simp only [hi, ↓reduceIte, ProbComp.eval_uniform]
 
@@ -1008,18 +792,13 @@ theorem PseudorandomGenerator.of_nextBitUnpredictable
   have hA : TwoStage.IsPPT encUnit encNat encBits encBool encUnit
       (wordNextBitTwoStage length adversary) :=
     isPPT_wordNextBitTwoStage hl ha
-  have hadv : Negligible (fun n => Game.guessingAdvantage
-      (ProbComp.eval
-        (nextBitExperiment generator length (wordNextBitTwoStage length adversary n) n))) :=
-    hunpred encUnit _ hA
-  have hpoly : PolynomiallyBounded (fun n => dyadicSize (length n - 1)) :=
-    dyadicSize_polynomiallyBounded.comp (hl.polynomiallyBounded.tsub _)
-  refine (hadv.polynomiallyBounded_mul hpoly).congr fun n => ?_
-  have hpos : 0 < length n := lt_of_le_of_lt (Nat.zero_le n) (hstretch n)
-  have hDne : (dyadicSize (length n - 1) : ℝ≥0) ≠ 0 :=
-    by exact_mod_cast (Probability.dyadicSize_pos (length n - 1)).ne'
-  rw [guessingAdvantage_nextBitExperiment_wordNextBitTwoStage hlen adversary hpos,
-    mul_div_cancel₀ _ hDne, eval_prgRealGame, eval_prgIdealGame]
+  have _ := hunpred encUnit _ hA
+  negligible using fun n => by
+    have hDne : (dyadicSize (length n - 1) : ℝ≥0) ≠ 0 := by
+      exact_mod_cast (Probability.dyadicSize_pos (length n - 1)).ne'
+    simpa only [eval_prgRealGame, eval_prgIdealGame] using ((div_eq_iff hDne).mp
+      (guessingAdvantage_nextBitExperiment_wordNextBitTwoStage hlen adversary
+        (lt_of_le_of_lt (Nat.zero_le n) (hstretch n))).symm).le
 
 /-- **Yao's next-bit theorem for an adversary-chosen position.** For a deterministic
 polynomial-time generator that maps every `n`-bit seed to exactly `length n` bits with

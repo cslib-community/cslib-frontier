@@ -17,7 +17,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -384,20 +384,11 @@ private theorem swapTailRead_ft {w t₁ t₂ : ℕ} {L : BlockPoolLayout}
   rw [c2.2.2.2.2.1] at r4
   rw [c1.2.2.2.2.2.1] at r5
   rw [c2.2.2.2.2.2.1] at r6
+  have he1 := effBlkProg_framedTriple (w := w) hfr hrep (bp.tbPhysBlk (t₁ / bp.K)) (t₁ % L.K)
+  have he2 := effBlkProg_framedTriple (w := w) hfr hrep (bp.tbPhysBlk (t₂ / bp.K)) (t₂ % L.K)
   unfold swapTailReadProg
-  dsimp only
-  refine (show Memory.FramedTriple w s₀ _
-    (2 + (2 + (2 + (2 + (2 + (2 + (4 + (4 + 0)))))))) ∅ _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call_eq r1 (Set.empty_subset _) (Memory.FramedTriple.call_eq r2
-    (Set.empty_subset _) (Memory.FramedTriple.call_eq r3 (Set.empty_subset _)
-    (Memory.FramedTriple.call_eq r4 (Set.empty_subset _) (Memory.FramedTriple.call_eq r5
-    (Set.empty_subset _) (Memory.FramedTriple.call_eq r6 (Set.empty_subset _)
-    (Memory.FramedTriple.call_eq (effBlkProg_framedTriple hfr hrep
-      (bp.tbPhysBlk (t₁ / bp.K)) (t₁ % L.K)) (Set.empty_subset _)
-    (Memory.FramedTriple.call_eq (effBlkProg_framedTriple hfr hrep
-      (bp.tbPhysBlk (t₂ / bp.K)) (t₂ % L.K)) (Set.empty_subset _) ?_)))))))
-  exact Memory.FramedTriple.pure ⟨by simp only [BlockPoolState.physOfTail, ← hK], rfl⟩
+  framed_triple
+  exact ⟨by simp only [BlockPoolState.physOfTail, ← hK], rfl⟩
 
 /-- `FramedTriple` specification for `swapTailCoordsProg` (`cost ≤ 44`). -/
 theorem swapTailCoordsProg_framedTriple {w t₁ t₂ : ℕ} {L : BlockPoolLayout}
@@ -412,22 +403,19 @@ theorem swapTailCoordsProg_framedTriple {w t₁ t₂ : ℕ} {L : BlockPoolLayout
   have c1 := liveTail_coords_aux hval hrep hcv ht₁
   have c2 := liveTail_coords_aux hval hrep hcv ht₂
   unfold swapTailCoordsProg
-  refine Memory.FramedTriple.ite (fun heq => ?_) (fun hne => ?_)
+  by_cases heq : t₁ = t₂
   · subst heq
     rw [bp.swapTailCoords_self]
-    exact (Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl, hwf, hrep⟩).mono (by omega) fun _ _ h => h
-  · rw [bp.swapTailCoords_snd, ite_eq_right hne]
-    refine (show Memory.FramedTriple w s₀ _ (20 + (12 + (12 + 0)))
-      (L.tailRingReg ∪ L.tailOwnerReg) _ from ?_).mono (by decide) fun _ _ h => h
-    refine Memory.FramedTriple.call_eq (swapTailRead_ft hval hfr hrep hcv ht₁ ht₂)
-      (Set.empty_subset _) ?_
-    refine Memory.FramedTriple.call (bindTailSlotProg_framedTriple hval hwf hfr c1.2.1 c1.2.2.1
-      c2.1) Set.Subset.rfl fun _ s1 ⟨_, f1, hw1, ht1r, ht1_ne, hft1, hob1, hor1, ho1_ne⟩ hm1 => ?_
-    have hfr1 : L.inFrontier s1.frontier := f1 ▸ hfr
-    refine Memory.FramedTriple.call (bindTailSlotProg_framedTriple hval hw1 hfr1 c2.2.1 c2.2.2.1
-      c1.1) Set.Subset.rfl fun _ t ⟨_, ft, hwt, ht2r, ht2_ne, hft2, hob2, hor2, ho2_ne⟩ hm2 =>
-      Memory.FramedTriple.pure (c := 0) ⟨rfl, ft.trans f1, hwt, ?_⟩
-    exact swapTailCoordsProg_rep_aux hval hfr hrep hcv ht₁ ht₂ hne (hm1.trans hm2)
+    framed_triple
+  · rw [bp.swapTailCoords_snd, ite_eq_right heq]
+    have hrd := swapTailRead_ft hval hfr hrep hcv ht₁ ht₂
+    obtain ⟨_, s1, -, -, hb1, hm1, _, f1, hw1, ht1r, ht1_ne, hft1, hob1, hor1, ho1_ne⟩ :=
+      (bindTailSlotProg_framedTriple hval hwf hfr c1.2.1 c1.2.2.1 c2.1).exists_eq
+    obtain ⟨_, t, -, -, hb2, hm2, _, ft, hwt, ht2r, ht2_ne, hft2, hob2, hor2, ho2_ne⟩ :=
+      (bindTailSlotProg_framedTriple hval hw1 (f1 ▸ hfr) c2.2.1 c2.2.2.1 c1.1).exists_eq
+    framed_triple [heq]
+    exact ⟨rfl, ft.trans f1, hwt, swapTailCoordsProg_rep_aux hval hfr hrep hcv ht₁ ht₂ heq
+      (hm1.trans hm2)
       (fun b hb rk hrk => swapTail_combine_ite
         (fun h => by rw [h.1, h.2, ht2r]) (fun h => ht2_ne b hb rk hrk (not_and_or.mp h))
         (fun h => by rw [h.1, h.2, ht1r]) (fun h => ht1_ne b hb rk hrk (not_and_or.mp h)))
@@ -437,7 +425,7 @@ theorem swapTailCoordsProg_framedTriple {w t₁ t₂ : ℕ} {L : BlockPoolLayout
         (fun h => h ▸ hob1) (fun h => (ho1_ne x hx h).1))
       (fun x hx => swapTail_combine_ite
         (fun h => h ▸ hor2) (fun h => (ho2_ne x hx h).2)
-        (fun h => h ▸ hor1) (fun h => (ho1_ne x hx h).2))
+        (fun h => h ▸ hor1) (fun h => (ho1_ne x hx h).2))⟩
 
 private structure SwapTailPre (L : BlockPoolLayout) (bp : BlockPoolState) (s : Memory.State)
     (w t₁ t₂ : ℕ) : Prop where
@@ -697,23 +685,17 @@ theorem unresRemoveAtProg_framedTriple {w idx : ℕ} {L : BlockPoolLayout}
   have hpb := ptr_bounds hval
   have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
   set lastIdx := s₀.mem (L.hdrBase + 1) - 1
-  unfold unresRemoveAtProg
-  dsimp only
-  refine (show Memory.FramedTriple w s₀ _ ((2 + (1 + (4 + 4))) + 1) (L.hdrReg ∪ L.blkReg) _ from
-    ?_).mono (by omega) fun _ _ h => h
-  refine Memory.FramedTriple.read_bind (by omega) ?_
+  have hfit_last : Fits w lastIdx := lt_trans (by omega : lastIdx < L.maxBlks) hval.fits_maxBlks
   have r1 := ft_rdBlk hval hfr (by omega : 4 * lastIdx + 3 < 4 * L.maxBlks)
-  refine Memory.FramedTriple.call_eq r1 (Set.empty_subset _) ?_
-  have w1 := ft_wrHdr hwf hfr (j := 1) (by omega)
-    (lt_trans (by omega : lastIdx < L.maxBlks) hval.fits_maxBlks)
-  refine Memory.FramedTriple.call (c₂ := 8) w1 Set.subset_union_left
-    fun _ s1 ⟨_, f1, hw1, h1, h1_ne⟩ hm1 => ?_
-  have hfr1 : L.inFrontier s1.frontier := f1 ▸ hfr
-  have w2 := ft_wrBlk hval hw1 hfr1 (by omega : 4 * idx + 3 < 4 * L.maxBlks)
-    (hPl.trans_le hpb.2.2.2.2.2.2.1)
-  refine Memory.FramedTriple.call (c₂ := 4) w2 Set.subset_union_right
-    fun _ s2 ⟨_, f2, hw2, h2, h2_ne⟩ hm2 => ?_
-  exact unresRemoveAt_tail_ft hval hw2 hfr hu_le hidx hPl ⟨hm1, f1, h1, h1_ne, hm2, f2, h2, h2_ne⟩
+  obtain ⟨_, s1, -, hs1_def, -, hm1, _, f1, hw1, h1, h1_ne⟩ :=
+    (ft_wrHdr hwf hfr (j := 1) (by omega) hfit_last).exists_eq
+  subst hs1_def
+  obtain ⟨_, s2, -, -, w2, hm2, _, f2, hw2, h2, h2_ne⟩ := (ft_wrBlk hval hw1 (f1 ▸ hfr)
+    (by omega : 4 * idx + 3 < 4 * L.maxBlks) (hPl.trans_le hpb.2.2.2.2.2.2.1)).exists_eq
+  obtain ⟨_, _, -, -, htail, -, hpost⟩ := (unresRemoveAt_tail_ft hval hw2 hfr hu_le hidx hPl
+    ⟨hm1, f1, h1, h1_ne, hm2, f2, h2, h2_ne⟩).exists_eq
+  unfold unresRemoveAtProg
+  framed_triple
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `unresRemoveAtProg`. -/
 theorem realizesBounded_unresRemoveAt :
@@ -738,8 +720,7 @@ theorem realizesBounded_unresRemoveAt :
     dsimp only [BlockPoolLayout.rdUnresStack] at *
   all_goals
     have h16 : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
-    unfold Fits at *
-    omega
+    first | fits | omega
 
 /-- Push tail-block ID `tb` back onto `freeTbStack` (`cost ≤ 6`). -/
 def freeTbProg : BlockPoolLayout × ℕ → Memory.Prog Unit
@@ -765,10 +746,7 @@ theorem freeTbProg_framedTriple {w tb : ℕ} {L : BlockPoolLayout} {s₀ : Memor
   have hpb := ptr_bounds hval
   have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
   have hft_fit : Fits w (s₀.mem (L.hdrBase + 3) + 1) := by
-    have hK8 : 8 * L.M ≤ 8 * L.M * L.K := Nat.le_mul_of_pos_right _ hval.K_pos
-    have h816 : 8 * L.M * L.K ≤ 16 * L.M * L.K := Nat.mul_le_mul_right L.K (by omega)
-    have h16 : 8 * L.M * L.K < 2 ^ w := h816.trans_lt hval.fit_tailOwner
-    exact (by omega : s₀.mem (L.hdrBase + 3) + 1 ≤ 8 * L.M).trans_lt (hK8.trans_lt h16)
+    stride_omega [hval.K_pos, hval.fit_tailOwner, Nat.le_mul_of_pos_right (8 * L.M) hval.K_pos]
   unfold freeTbProg
   dsimp only
   refine (show Memory.FramedTriple w s₀ _ ((4 + 1) + 1) (L.hdrReg ∪ L.tailRingReg) _ from
@@ -791,8 +769,7 @@ theorem freeTbProg_framedTriple {w tb : ℕ} {L : BlockPoolLayout} {s₀ : Memor
           hd.1.2.2.1 (BlockPoolLayout.tb_idx_lt hi).1 hm2).trans (h1_ne _ (by omega)),
       fun b hb rk hrk => by
         have hlt : b * (6 * L.K) + rk < 6 * L.M * L.K := by
-          have : (b + 1) * (6 * L.K) ≤ L.M * (6 * L.K) := Nat.mul_le_mul_right _ hb
-          nlinarith
+          stride_omega [show 6 * L.M * L.K = L.M * (6 * L.K) by ring]
         exact (rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.1
           hd.1.2.2.1 (BlockPoolLayout.tailRing_idx_lt hb hrk) hm2).trans
           (h1_ne _ (by omega)),
@@ -818,12 +795,9 @@ theorem realizesBounded_freeTb :
     have htr_lt := (BlockPoolLayout.tb_idx_lt hft).1
     dsimp only at *
   all_goals
-    have hK8 : 8 * L.M ≤ 8 * L.M * L.K := Nat.le_mul_of_pos_right _ hval.K_pos
-    have h816 : 8 * L.M * L.K ≤ 16 * L.M * L.K := Nat.mul_le_mul_right L.K (by omega)
-    have := Nat.le_add_right (6 * L.M * L.K) (2 * s.mem (L.hdrBase + 3))
+    have h8M : 8 * L.M < 2 ^ w := by stride_omega [Nat.le_mul_of_pos_right (8 * L.M) hval.K_pos]
     have htr_fit := htr_lt.trans hval.fits_tailRingCap
-    unfold Fits at *
-    omega
+    first | fits | omega
 
 private def prepPopT2Prog : BlockPoolLayout × ℕ → Memory.Prog ℕ
   | (L, nSide) =>
@@ -1022,9 +996,8 @@ private theorem prepPop_read_t2_ft {w : ℕ} {L : BlockPoolLayout} {bp : BlockPo
   by_cases hr : 0 < bp.nSide % L.K
   · have hr' : 0 < bp.rem := by simpa only [BlockPoolState.rem, hK] using hr
     obtain ⟨hlt, _, hrd, _, _⟩ := hax.1 hr'
-    rw [ite_eq_left hr]
-    refine Memory.FramedTriple.call_eq (c₂ := 0) (hrd ▸ ft_rdBlk hval hfr hlt) Set.Subset.rfl ?_
-    apply Memory.FramedTriple.pure
+    have hft := hrd ▸ ft_rdBlk hval hfr hlt
+    framed_triple [hr]
     refine ⟨?_, rfl⟩
     unfold BlockPoolState.popTopCoord BlockPoolState.rem
     rw [ite_eq_left (hK ▸ hr), hK]
@@ -1032,9 +1005,8 @@ private theorem prepPop_read_t2_ft {w : ℕ} {L : BlockPoolLayout} {bp : BlockPo
       have : bp.rem = bp.nSide % L.K := by rw [BlockPoolState.rem, hK]
       omega
     obtain ⟨_, hlt, _, hrd, _, _⟩ := hax.2 hr0
-    rw [ite_eq_right hr]
-    refine Memory.FramedTriple.call_eq (c₂ := 0) (hrd ▸ ft_rdBlk hval hfr hlt) Set.Subset.rfl ?_
-    apply Memory.FramedTriple.pure
+    have hft := hrd ▸ ft_rdBlk hval hfr hlt
+    framed_triple [hr]
     refine ⟨?_, rfl⟩
     unfold BlockPoolState.popTopCoord BlockPoolState.rem
     rw [ite_eq_right (hK ▸ hr), hK]
@@ -1061,25 +1033,13 @@ theorem prepPopBktBackMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout}
     hpe.2.2.2.2.2.2
   have hrd3 := htr_e ▸ ft_rdTailRing hval hfr hpe.2.2.2.2.2.1
   have ht2 := prepPop_read_t2_ft hval hfr hrep hbal hpe.2.2.2.1
-  have hsw := swapTailCoordsProg_framedTriple hval hwf hfr hrep hbal.core hpe.2.2.1 hpt.1
+  obtain ⟨_, _, -, -, hsw, hm, h1, h2, h3, h4⟩ :=
+    (swapTailCoordsProg_framedTriple hval hwf hfr hrep hbal.core hpe.2.2.1 hpt.1).exists_eq
   unfold prepPopBktBackMetaProg
-  dsimp only
-  refine (show Memory.FramedTriple w s₀ _ (1 + (2 + (2 + (2 + (2 + 44)))))
-    L.footprint _ from ?_).mono (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.read_bind (by omega) ?_
-  rw [hrep.hdr_nSide]
-  refine (show Memory.FramedTriple w s₀ _ (2 + (2 + (2 + (2 + 44)))) L.footprint _ from ?_).mono
-    le_rfl fun _ _ h => h
-  refine Memory.FramedTriple.call_eq (c₁ := 2) (c₂ := 50) hrd1 (Set.empty_subset _)
-    (Memory.FramedTriple.call_eq (c₁ := 2) (c₂ := 48) hrd2 (Set.empty_subset _)
-    (Memory.FramedTriple.call_eq (c₁ := 2) (c₂ := 46) hrd3 (Set.empty_subset _)
-    (Memory.FramedTriple.call_eq (c₁ := 2) (c₂ := 44) ht2 (Set.empty_subset _) ?_)))
-  have hdisj : Disjoint (L.tailRingReg ∪ L.tailOwnerReg) L.bktMetaReg :=
-    Disjoint.union_left hd.2.1.2.1.symm hd.2.1.2.2.2.symm
-  have hsub : L.tailRingReg ∪ L.tailOwnerReg ⊆ L.footprint :=
-    Set.union_subset L.reg_sub_fp.2.2.2.1 L.reg_sub_fp.2.2.2.2.2
-  exact hsw.weaken hsub fun r t ⟨h1, h2, h3, h4⟩ hm =>
-    ⟨h1, h2, h3, h4, BlockPoolLayout.BktMetaOtherFrame.of_modifies_disj hval hfr hdisj hm⟩
+  framed_triple [hrep.hdr_nSide]
+  · exact Set.union_subset L.reg_sub_fp.2.2.2.1 L.reg_sub_fp.2.2.2.2.2
+  · exact ⟨h1, h2, h3, h4, BlockPoolLayout.BktMetaOtherFrame.of_modifies_disj hval hfr
+      (Disjoint.union_left hd.2.1.2.1.symm hd.2.1.2.2.2.symm) hm⟩
 
 private theorem prepPop_realize_pre_aux {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m : ℕ → ℕ} (hval : L.Valid w) (hrep : BlockPoolRep L bp m) (hbal : bp.Balanced)
@@ -1137,13 +1097,11 @@ private theorem realizesBounded_prepPopT2 :
     have hbf_eq : bp.nSide / L.K = bp.bFull := by rw [← hK, BlockPoolState.bFull]
     have hns_f : Fits w bp.nSide := hval.hwEq ▸ hrep.nSide_fits
     have := hval.bounds_for_omega
-    have := Nat.mod_lt bp.nSide hval.K_pos
     try simp only [clientResult_rdBlkArrProg] at *
     rw [hbf_eq] at *
   all_goals first
     | exact hval | exact hval.K_pos.ne'
-    | (unfold Fits at *
-       omega)
+    | fits
     | (have hrem : 0 < bp.rem := by simpa only [BlockPoolState.rem, hK] using hc
        obtain ⟨hlt, _, hrd, hlt_w, _⟩ := hax.1 hrem
        rw [BlockPoolState.rem, hK] at hlt_w
@@ -1282,14 +1240,11 @@ private theorem commitPop_pre_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockP
   have hbf_lt : bp.bFull < L.maxBlks := hcv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
   refine ⟨hr_pos, hn_pos, ?_, ?_⟩
   · intro hr
-    unfold BlockPoolState.commitPopBktBack BlockPoolState.bFull
+    unfold BlockPoolState.commitPopBktBack
     rw [ite_eq_left hr]
-    dsimp only
-    have := bp.nSide_eq
-    have hrm : bp.rem < bp.K := Nat.mod_lt _ hcv.K_pos
-    have h1 : bp.nSide - 1 = bp.bFull * bp.K + (bp.rem - 1) := by omega
-    rw [h1, Nat.add_comm, Nat.add_mul_div_right _ _ hcv.K_pos, Nat.div_eq_of_lt (by omega)]
-    exact Nat.zero_add _
+    change (bp.nSide - 1) / bp.K = bp.bFull
+    stride_omega [bp.nSide_eq, hcv.K_pos, Nat.mul_comm bp.K ((bp.nSide - 1) / bp.K),
+      show bp.rem < bp.K from Nat.mod_lt bp.nSide hcv.K_pos]
   · intro hr0
     obtain ⟨hBf, ht0⟩ := hpt.2.2 hr0
     have hpos := (hcv.unres_bwd (bp.bFull - 1) (by omega) ht0).1
@@ -1303,17 +1258,11 @@ private theorem commitPop_pre_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockP
     have hft_lt : bp.freeTbTop < 8 * L.M :=
       hrep.M_eq ▸ hcv.freeTb_push_lt le_rfl (Or.inl hcv.blkTag_top)
     have hbf' : (bp.commitPopBktBack b).bFull = bp.bFull - 1 := by
-      have hKp := hcv.K_pos
-      have hns := bp.nSide_eq
-      have hsub := Nat.sub_add_cancel hBf
-      have h1 : bp.nSide - 1 = (bp.bFull - 1) * bp.K + (bp.K - 1) := by
-        rw [← hsub, Nat.add_mul, one_mul, hr0, add_zero] at hns
-        omega
-      unfold BlockPoolState.commitPopBktBack BlockPoolState.bFull at h1 ⊢
+      unfold BlockPoolState.commitPopBktBack
       rw [ite_eq_right (by omega : ¬ 0 < bp.rem)]
-      dsimp only [BlockPoolState.freeTb, BlockPoolState.unresRemoveAt]
-      rw [h1, Nat.add_comm, Nat.add_mul_div_right _ _ hcv.K_pos,
-        Nat.div_eq_of_lt (Nat.sub_lt hcv.K_pos Nat.one_pos), zero_add]
+      change (bp.nSide - 1) / bp.K = bp.bFull - 1
+      stride_omega [bp.nSide_eq, hcv.K_pos, Nat.sub_mul bp.bFull 1 bp.K, Nat.one_mul bp.K,
+        Nat.mul_comm bp.K ((bp.nSide - 1) / bp.K)]
     exact ⟨hBf, ht0, hpos, Nat.lt_of_le_of_lt (Nat.zero_le _) hpos, hu_le, hPl, htb_lt,
       hft_lt, hbf'⟩
 

@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Concrete UC security and deanonymization breaks for anonymous channels
@@ -325,20 +327,18 @@ private theorem anon_exec_succ_zero_of_support
     succProbability (exec (fanon n reqDom repDom).toProtocol A C (fun _ _ => prog) κ []).eval =
       0 := by
   let M := execMachine (fanon n reqDom repDom).toProtocol A κ C
-  have hzero : (exec (fanon n reqDom repDom).toProtocol A C (fun _ _ => prog) κ []).eval true =
-      0 := by
-    by_contra hne
-    have hmem : true ∈ (Machine.closeEval (ProbOracleComp.sample M.init >>= fun st =>
-        Prod.fst <$> M.runFrom prog st)).support := by
-      rw [PMF.mem_support_iff]
-      exact hne
-    erw [show M.init = (fun sA => (sA, ({ secParam := κ } : AnonState n))) <$> (A κ C).init from
-      execMachine_fanon_init reqDom repDom A κ C] at hmem
-    erw [ProbOracleComp.sample_map, bind_map_left, Machine.mem_support_closeEval_bind] at hmem
-    obtain ⟨sA, _, hb⟩ := hmem
-    have hfalse := hsupp sA true hb
-    cases hfalse
-  simp [succProbability, hzero]
+  rw [Game.succProbability_eq_iff_apply_true_eq, ENNReal.coe_zero]
+  by_contra hne
+  have hmem : true ∈ (Machine.closeEval (ProbOracleComp.sample M.init >>= fun st =>
+      Prod.fst <$> M.runFrom prog st)).support := by
+    rw [PMF.mem_support_iff]
+    exact hne
+  erw [show M.init = (fun sA => (sA, ({ secParam := κ } : AnonState n))) <$> (A κ C).init from
+    execMachine_fanon_init reqDom repDom A κ C] at hmem
+  erw [ProbOracleComp.sample_map, bind_map_left, Machine.mem_support_closeEval_bind] at hmem
+  obtain ⟨sA, _, hb⟩ := hmem
+  have hfalse := hsupp sA true hb
+  cases hfalse
 
 private theorem anon_bind_pollReply_support
     {reqDom repDom : ℕ → List Bool → Bool} {α : Type}
@@ -709,18 +709,7 @@ private theorem eval_leakyAnon_exec
         (liftNet (queryNet (NetQ := RoutedNetQ 3 AnonInput AnonBackQ)
           (NetR := RoutedNetR AnonOutput AnonBackR) (.inr .poll))) s₁ =
         pure (.inr (.snapshot [(c.val, [])] []), s₁) := by
-      rw [queryNet, liftNet, Machine.liftRightProgram_query]
-      erw [Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map]
-      have hb0 : (((leakyAnon 2 reqDom repDom).toProtocol κ ∅).handle (.inr .poll)).run s₁ =
-          pure (let pendingReqs := s₁.entries.filterMap fun e =>
-            if e.reqDelivered then none else some (e.client.val, e.req)
-          (.snapshot pendingReqs s₁.pendingReplies, s₁)) :=
-        ProbOracleComp.sample_pure _
-      have hb : (((leakyAnon 2 reqDom repDom).toProtocol κ ∅).handle (.inr .poll)).run s₁ =
-          pure (.snapshot [(c.val, [])] [], s₁) := by
-        simpa [AnonState.pendingReplies, s₁] using hb0
-      erw [hb, map_pure]
-      rfl
+      uc_norm [queryNet, corruptRouter_handle_inr_inr]
     rw [queryAdv]
     erw [Machine.runFrom_query, execMachine_handle_inr]
     change Equiv.prodAssoc _ _ _ <$>
@@ -732,9 +721,8 @@ private theorem eval_leakyAnon_exec
               | _ => pure false
             pure (b, PUnit.unit))) s₁ = _
     erw [runFrom_liftNet_bind_of_pure _ _ hnet]
-    simp only [Equiv.prodAssoc, List.head?_cons, Option.map_some, Option.some_beq_some,
-      bind_pure_comp, map_pure, Machine.liftRightProgram_pure]
-    rfl
+    uc_norm [Equiv.prodAssoc, List.head?_cons, Option.map_some, Option.some_beq_some,
+      bind_pure_comp]
   have hinit : M.init = pure (PUnit.unit, ({ secParam := κ } : AnonState 2)) := by
     simp [M, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
       IdealFunctionality.toProtocol, leakyAnon, leakyAnonAdv]
@@ -742,8 +730,8 @@ private theorem eval_leakyAnon_exec
     Prod.fst <$> M.runFrom (do
       let _ ← queryParty c (.sendReq [])
       queryAdv ()) st)) = PMF.pure (c == 1)
-  erw [hinit, ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, h1, pure_bind, h2,
-    map_pure, Machine.closeEval_pure]
+  erw [hinit, ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, h1, pure_bind, h2]
+  uc_norm
 
 private theorem eval_leakyAnon_real (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ) (z : List Bool)
     (hdom : reqDom κ [] = true) :
@@ -779,8 +767,7 @@ theorem advantage_leakyAnon_senderSwap_eq_one (reqDom repDom : ℕ → List Bool
         (anonExecGame (leakyAnon 2 reqDom repDom) ∅
           (AdvQ := Unit) (AdvR := Bool) ⟨leakyAnonAdv, leakyAnonEnv, z⟩ κ) = 1 := by
   rw [anonPermutedExecGame, anonExecGame, eval_leakyAnon_swapped reqDom repDom κ z hdom,
-    eval_leakyAnon_real reqDom repDom κ z hdom, Game.advantage_comm, Game.advantage_pure_false]
-  simp [succProbability]
+    eval_leakyAnon_real reqDom repDom κ z hdom, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Sender-swap `Game.IndistinguishableWithin` fails for `leakyAnon` against any resource class
 `Within` admitting `⟨leakyAnonAdv, leakyAnonEnv, z⟩` whenever `ε κ r < 1`. -/

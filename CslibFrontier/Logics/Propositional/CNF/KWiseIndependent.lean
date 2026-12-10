@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF
 public import CslibFrontier.Probability.KWiseIndependent
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import Mathlib.Algebra.Order.BigOperators.Expect
 
@@ -163,10 +164,8 @@ theorem exists_two_pow_mul_countUnsat_le {k : ℕ} {h : ι → X → Bool}
   obtain ⟨i, hi⟩ := exists_countUnsat_le hh φ he
   refine ⟨i, ?_⟩
   have hsum : (φ.map fun c => (2 : ℝ)⁻¹ ^ min k c.toFinset.card).sum =
-      φ.length * (2 : ℝ)⁻¹ ^ k := by
-    rw [List.map_congr_left (g := fun _ => (2 : ℝ)⁻¹ ^ k) fun c hc => by
-        rw [min_eq_left (hk c hc)],
-      List.map_const', List.sum_replicate, nsmul_eq_mul]
+      φ.length * (2 : ℝ)⁻¹ ^ k :=
+    List.sum_map_eq_length_mul fun c hc => by rw [min_eq_left (hk c hc)]
   rw [hsum] at hi
   have h2 : (0 : ℝ) < 2 ^ k := by positivity
   have : ((2 ^ k * φ.countUnsat (h i ∘ e) : ℕ) : ℝ) ≤ φ.length := by

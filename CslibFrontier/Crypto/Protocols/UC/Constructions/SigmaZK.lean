@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledge
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.CorruptProver
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.HonestProver
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Steps
@@ -22,6 +21,8 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Language-Membership UC Zero-Knowledge from Sigma Protocols
@@ -125,19 +126,10 @@ private theorem eval_replicate_apply_le {α : Type} {p : ProbComp α} {c : ℝ�
     | nil =>
       simp [ProbComp.eval_map, PMF.bind_apply, PMF.map_apply]
     | cons a₀ rest₀ =>
-      simp only [ProbComp.eval_map, PMF.bind_apply, PMF.map_apply]
-      rw [tsum_eq_single a₀]
-      · rw [tsum_eq_single rest₀]
-        · simp only [↓reduceIte, pow_succ']
-          exact mul_le_mul' (hc a₀) (eval_replicate_apply_le hc k rest₀)
-        · intro rest hne
-          have : a₀ :: rest₀ ≠ a₀ :: rest := by
-            intro h; injection h with _ h2; exact hne h2.symm
-          simp [this]
-      · intro a hne
-        have : ∀ rest, a₀ :: rest₀ ≠ a :: rest := by
-          intro rest h; injection h with h1 _; exact hne h1.symm
-        simp [this]
+      simp only [ProbComp.eval_map]
+      rw [Cslib.Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => List.cons.inj h,
+        pow_succ']
+      exact mul_le_mul' (hc a₀) (eval_replicate_apply_le hc k rest₀)
 
 private def extractZip {W X T E Z : Type} [DecidableEq E]
     (extract : X → T → E → Z → E → Z → W) (x : X) (w₀ : W) :
@@ -207,8 +199,7 @@ theorem realizes_sigmaZK [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
     (hSim : ∀ κ x e, (simComp κ x e).IsQueryBounded (pSim.eval κ))
     (hδ : Negligible δ) (hα : Negligible α) :
     Realizes (sigmaZKProtocol cfg) (fzkMembership cfg.rel) :=
-  (realizesWithin_sigmaZK cfg hsec hCh hSim).emulates fun _ _ =>
-    negligible_of_le (hδ.add hα) fun _κ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
+  (realizesWithin_sigmaZK cfg hsec hCh hSim).emulates fun _ _ => by negligible
 
 /-! ### Honest-Run Completeness -/
 
@@ -256,7 +247,7 @@ theorem eval_exec_sigmaZKHonestEnv [DecidableRel cfg.rel] [DecidableEq X] [Decid
       PMF.pure true := by
   rw [SigmaZKInternal.exec_real_eq_runWith]
   simp only [sigmaZKHonestEnv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, SigmaZKInternal.realStep,
+    ProbOracleComp.runWith_pure, SigmaZKInternal.realStep, SigmaZKInternal.realStepOf,
     SigmaZKInternal.ensureProverCommitPMF, SigmaZKInternal.ensureProverRespVal,
     ValComState.stepRouted, ValComState.stepInput, ValComState.stepBackdoor, ValComState.applyOpen,
     ValComState.applyDeliverCommit, ValComState.applyDeliverOpen, ValComState.receiverView,

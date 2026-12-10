@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Deamortized 4-Stage In-Place Page-Arena Unpermutation (`PageUnpermState`)
@@ -213,6 +214,57 @@ def unpermStep (u : PageUnpermState) : PageUnpermState × List PhysSwap :=
       (⟨st', 3, u.cleanVp + 1, 0⟩, sws)
   else
     (u, [])
+
+/-- Equation lemma for `PageUnpermState.beginUnperm`. -/
+theorem beginUnperm_def (u : PageUnpermState) :
+    u.beginUnperm =
+      if u.cleanPhase = 0 ∧ u.st.virtLen false = 0 then
+        ⟨u.st, if u.st.job = .idle then 2 else 1, 0, 0⟩
+      else
+        u := by
+  unfold beginUnperm
+  rfl
+
+/-- Equation lemma for `PageUnpermState.unpermStep`. -/
+theorem unpermStep_def (u : PageUnpermState) :
+    u.unpermStep =
+      let st := u.st
+      let B := st.pageSize
+      let Q := st.fullPages true
+      if u.cleanPhase = 1 then
+        if st.job = .idle then
+          (⟨st, 2, min u.cleanVp Q, 0⟩, [])
+        else
+          let (st', sws) := st.tick
+          (⟨st', 1, min u.cleanVp (st'.fullPages true), 0⟩, sws)
+      else if u.cleanPhase = 2 then
+        if u.cleanOff = 0 then
+          if Q ≤ u.cleanVp then
+            (⟨st, 3, 0, 0⟩, [])
+          else
+            let P_cur := st.pageOf true u.cleanVp
+            if P_cur = u.cleanVp then
+              (⟨st, 2, u.cleanVp + 1, 0⟩, [])
+            else
+              (⟨st, 2, u.cleanVp, 1⟩, [⟨P_cur * B, u.cleanVp * B⟩])
+        else if u.cleanOff < B then
+          let P_cur := st.pageOf true u.cleanVp
+          (⟨st, 2, u.cleanVp, u.cleanOff + 1⟩,
+            [⟨P_cur * B + u.cleanOff, u.cleanVp * B + u.cleanOff⟩])
+        else
+          let st_ms := (st.swapPhysPages (st.pageOf true u.cleanVp) u.cleanVp).maybeStartJob
+          let ph' := if st_ms.job = .idle then 2 else 1
+          (⟨st_ms, ph', min (u.cleanVp + 1) (st_ms.fullPages true), 0⟩, [])
+      else if u.cleanPhase = 3 then
+        if st.tailCount true ≤ u.cleanVp then
+          (⟨st, 4, u.cleanVp, 0⟩, [])
+        else
+          let (st', sws) := st.swapTailSlots (st.tailPhys true u.cleanVp) (Q * B + u.cleanVp)
+          (⟨st', 3, u.cleanVp + 1, 0⟩, sws)
+      else
+        (u, []) := by
+  unfold unpermStep
+  rfl
 
 private def slotOp (u : PageUnpermState) (wbRes : PagePairState × List PhysSwap)
     (actRes : PageUnpermState × List PhysSwap) : PageUnpermState × List PhysSwap :=
@@ -565,14 +617,9 @@ theorem beginUnperm_spec {u : PageUnpermState} {slack : ℕ} (hi : u.InvWithSlac
     have hB_pos := hi.valid.pageSize_pos
     have hvl0 := hc.2
     unfold PagePairState.virtLen at hvl0
-    have hf0 : u.st.fullPages false = 0 := by
-      by_contra hnz
-      have : 1 * u.st.pageSize ≤ u.st.fullPages false * u.st.pageSize :=
-        Nat.mul_le_mul_right _ (Nat.pos_of_ne_zero hnz)
-      omega
-    have ht0 : u.st.tailCount false = 0 := by
-      rw [hf0, Nat.zero_mul, Nat.zero_add] at hvl0
-      exact hvl0
+    have hf0 : u.st.fullPages false = 0 :=
+      (Nat.mul_eq_zero.mp (by omega)).resolve_right hB_pos.ne'
+    have ht0 : u.st.tailCount false = 0 := by omega
     have hnot1 : ¬((if u.st.job = .idle then 2 else 1) = 2 ∧ 0 < (0 : ℕ)) := by simp
     have hnot0 : ¬(u.cleanPhase = 2 ∧ 0 < u.cleanOff) := by omega
     refine ⟨rfl, InvWithSlack.mk_phase12_auto hwb hi.slack_le hf0 ht0 (Nat.zero_le _)
@@ -824,9 +871,7 @@ private theorem iterUnperm_phase3_adv {slack : ℕ} : ∀ m (w : PageUnpermState
     exact ⟨hi_m, hp3_m, by omega,
       htc_m.trans (congrFun htc_eq true), hphi_m.trans hphi_eq, hps_m.trans hps_eq⟩
 
-private theorem div16_add_32_le {a b : ℕ} (h : a + 512 ≤ b) : a / 16 + 32 ≤ b / 16 := by
-  have hd := Nat.div_le_div_right (c := 16) (show a + 16 * 32 ≤ b by omega)
-  rwa [Nat.add_mul_div_left _ _ (by decide : 0 < 16)] at hd
+private theorem div16_add_32_le {a b : ℕ} (h : a + 512 ≤ b) : a / 16 + 32 ≤ b / 16 := by omega
 
 private theorem valid_of_no_slack {w : PageUnpermState} {slack : ℕ} (hw : w.InvWithSlack slack)
     (h2 : ¬(w.cleanPhase = 2 ∧ 0 < w.cleanOff)) (h3 : w.cleanPhase ≠ 3) : w.Valid :=
@@ -1189,16 +1234,10 @@ theorem unpermRank_lt_of_unpermStep {u : PageUnpermState} {slack : ℕ}
       simp only [unpermRank, hp, hoff0, hps',
         Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
       rcases hcases with ⟨hfp_le, hjp_lt⟩ | ⟨hfp_inc, hjp_drop⟩
-      · have hmul_le := Nat.mul_le_mul_right (u.st.pageSize + 2)
-          (show u.st.tick.1.fullPages true - min u.cleanVp (u.st.tick.1.fullPages true) ≤
-            u.st.fullPages true - u.cleanVp by omega)
-        omega
+      · stride_omega
       · rw [hfp_inc, Nat.min_eq_left (by omega : u.cleanVp ≤ u.st.fullPages true + 1),
           show u.st.fullPages true + 1 - u.cleanVp = (u.st.fullPages true - u.cleanVp) + 1 by omega]
-        have hmul_eq : (u.st.fullPages true - u.cleanVp + 1) * (u.st.pageSize + 2) =
-            (u.st.fullPages true - u.cleanVp) * (u.st.pageSize + 2) + (u.st.pageSize + 2) :=
-          Nat.add_one_mul _ _
-        omega
+        stride_omega
   | 2 =>
     have hmul_step : ∀ {a b : ℕ}, a < b →
         (b - (a + 1)) * (u.st.pageSize + 2) + (u.st.pageSize + 2) =

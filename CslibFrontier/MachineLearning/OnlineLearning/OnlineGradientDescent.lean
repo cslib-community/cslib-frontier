@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.NumberTheory.Harmonic.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -259,8 +260,7 @@ theorem ogd_sum_inner_le (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈
     (fun _ _ => by rw [sub_self, mul_zero])
     (fun t _ => ogd_step_bregman_le (x₀ := x₀) (grad := grad) hP hu t (hη t))
   refine hbase.trans_eq ?_
-  rw [sum_const_zero, add_zero, ← sum_div]
-  ring
+  sum_ring
 
 /-- Online gradient descent with a constant step size `c > 0`: against every `u ∈ K`,
 `∑ t < T, ⟪grad t (x t), x t - u⟫ ≤ ‖x₀ - u‖ ^ 2 / (2 c) + c (∑ t < T, ‖grad t (x t)‖ ^ 2) / 2`.
@@ -283,8 +283,7 @@ theorem ogd_sum_inner_le_of_const (hP : IsPythagoreanProjection K proj) {c : ℝ
   simp only [← inner_sub_right, sub_self, sum_const_zero, add_zero, sub_zero,
     bregmanDiv_smul_sq_norm_half, norm_sub_rev u, show x 0 = x₀ from ogd_zero] at hbase
   refine hbase.trans_eq ?_
-  rw [← sum_div, ← mul_sum]
-  ring
+  sum_ring
 
 /-- Regret through subgradients: for any points `x t ∈ K` and any `u ∈ K`, the subgradient
 inequality bounds `∑ t < T, (f t (x t) - f t u)` by `∑ t < T, ⟪grad t (x t), x t - u⟫`. -/
@@ -343,8 +342,7 @@ theorem ogd_regret_le_three_halves {f : ℕ → E → ℝ} (hP : IsPythagoreanPr
       field_simp
       ring
     rw [e] at h
-    push_cast
-    linarith [mul_pos hG0 hD0]
+    cast_linarith [mul_pos hG0 hD0]
 
 /-- **Zinkevich's regret bound** [Zinkevich2003, Theorem 1]: with step sizes `1 / √(t + 1)`, the
 regret after `T ≥ 1` rounds is at most `D ^ 2 √T / 2 + (√T - 1 / 2) G ^ 2`. -/
@@ -357,8 +355,7 @@ theorem ogd_regret_le_zinkevich {f : ℕ → E → ℝ} (hP : IsPythagoreanProje
       D ^ 2 * √(T : ℝ) / 2 + (√(T : ℝ) - 1 / 2) * G ^ 2 := by
   obtain ⟨T, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hT.ne'
   refine (sum_sub_le_sum_inner hsub (ogd_mem hP hx₀) hu _).trans ?_
-  push_cast
-  linarith [ogd_sum_inner_le_sqrt (grad := grad) hP hx₀ hD hG one_pos hu T]
+  cast_linarith [ogd_sum_inner_le_sqrt (grad := grad) hP hx₀ hD hG one_pos hu T]
 
 /-- **Fixed step size, from the distance to the comparator**: for a known horizon `T ≥ 1` and a
 comparator `u ∈ K` with `‖x₀ - u‖ ≤ B`, the constant step size `B / (G √T)` gives regret at most

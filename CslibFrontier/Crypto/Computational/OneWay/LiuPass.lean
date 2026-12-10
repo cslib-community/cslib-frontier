@@ -12,13 +12,11 @@ public import CslibFrontier.Crypto.Computational.OneWay.LiuPassConverse
 public import CslibFrontier.Computability.Complexity.AverageCase
 public import CslibFrontier.Computability.Kolmogorov.AverageCase
 import CslibFrontier.Computability.Kolmogorov.TimeBounded.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -145,7 +143,7 @@ d \log_2 |x|$ window (`OneWay.exists_eventually_real_abs_sub_le_timeBoundedNat`)
   full version `arXiv:2009.11514v1` (Sections 3, 4, and 5).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
@@ -193,27 +191,15 @@ private def truncGen (G : List Bool → List Bool) (p : ℕ × List Bool) : List
 private theorem computableInPolyTime_truncGen {G : List Bool → List Bool}
     (hG : ComputableInPolyTime G encBits encBits) :
     ComputableInPolyTime (truncGen G) (encProd encUnary encBits) encBits := by
-  have hGp := hG.comp (ComputableInPolyTime.snd encUnary encBits)
-  exact ComputableInPolyTime.bitsTakeWithInput hGp
-    (((ComputableInPolyTime.encoding_length encBits).comp hGp).unary_sub' (by fun_prop))
+  realize_ppt [truncGen]
 
 private def thresholdValue (γ d c n : ℕ) : ℕ :=
   let m := n + γ * Nat.log 2 n - c
   m - (2 * Nat.log 2 n + 3) - d * (Nat.log 2 m + 1)
 
-private theorem computableInPolyTime_thresholdValue (γ d c : ℕ) :
-    ComputableInPolyTime (thresholdValue γ d c) encUnary encUnary := by
-  unfold thresholdValue
-  have hlog := ComputableInPolyTime.unary_log_two
-  have hm := ComputableInPolyTime.unary_sub'
-    (.unary_add' .id' (.unary_mul' (.const γ) hlog)) (.const c)
-  exact ComputableInPolyTime.unary_sub'
-    (hm.unary_sub' (.unary_add' (.unary_mul' (.const 2) hlog) (.const 3)))
-    (.unary_mul' (.const d) (.unary_add' (hlog.comp hm) (.const 1)))
-
 private theorem computableInPolyTime_mul_log_two_succ (d : ℕ) :
-    ComputableInPolyTime (fun x : List Bool => d * (Nat.log 2 x.length + 1)) encBits encNat :=
-  ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+    ComputableInPolyTime (fun x : List Bool => d * (Nat.log 2 x.length + 1)) encBits encNat := by
+  realize_ppt
 
 private noncomputable def thresholdDistinguisher (γ d c : ℕ) (H : List Bool → ProbComp ℕ) :
     Distinguisher := fun n y =>
@@ -223,19 +209,7 @@ private noncomputable def thresholdDistinguisher (γ d c : ℕ) (H : List Bool �
 private theorem isPPT_thresholdDistinguisher (γ d c : ℕ) {H : List Bool → ProbComp ℕ}
     (hH : IsPPTOn encBits encNat H) :
     IsPPT encBool (thresholdDistinguisher γ d c H) := by
-  have hp1 := ComputableInPolyTime.fst encUnary encBits
-  have hprep : ComputableInPolyTime
-      (fun p : ℕ × List Bool => p.2.take (p.1 + γ * Nat.log 2 p.1 - c))
-      (encProd encUnary encBits) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (.snd encUnary encBits)
-      (.unary_sub' (.unary_add' hp1 (.unary_mul' (.const γ) (ComputableInPolyTime.unary_log_two.comp
-        hp1))) (.const c))
-  have hthr : ComputableInPolyTime
-      (fun pair : (ℕ × List Bool) × ℕ => thresholdValue γ d c pair.1.1)
-      (encProd (encProd encUnary encBits) encNat) encUnary :=
-    (computableInPolyTime_thresholdValue γ d c).comp (hp1.comp (.fst _ _))
-  refine (hH.preprocess hprep).map_with ?_
-  simpa using hthr.unary_le' (hthr.binary_min_unary' (.snd _ _))
+  realize_ppt [thresholdDistinguisher, thresholdValue]
 
 /-! ### Theorem 5.2: Conditional EP-PRGs imply $K^t$ is mildly hard on average
 (M2a polynomial-threshold form) -/
@@ -319,14 +293,10 @@ private theorem condEPPRG_real_threshold_accept_le
         (ProbComp.eval (H y)).map fun v => decide (m - k - g_err ≤ v) := by
     simp only [hpG_map, pmf_norm, thresholdDistinguisher, ← hm₀_def, ← hm_def, hthr_eq]
   set B : ℝ := (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) - (c : ℝ) with hB_def
-  have hB3 : 3 ≤ B := by
-    have hlog_real : ((γ : ℝ) + 5) + (α : ℝ) * (Nat.log 2 n : ℝ) ≤ n := mod_cast hlog_bound
-    have hc_real : (c : ℝ) ≤ γ + 1 := mod_cast hc_le
-    linarith only [hB_def, hlog_real, hc_real]
+  have hB3 : 3 ≤ B := by cast_linarith [hB_def, hlog_bound, hc_le]
   have hent_pG : B ≤ PMF.entropy pG_dist := by
     have htake := entropy_ofList_take_ge hm_le_m₀ p_full
-    have hsub : ((m₀ - m : ℕ) : ℝ) = c := mod_cast (by omega : m₀ - m = c)
-    linarith only [hB_def, hn_ent, htake, hsub]
+    cast_linarith [hB_def, hn_ent, htake, show m₀ - m = c by omega]
   have hlow : ∀ y ∈ pG_dist.support, timeBoundedNat t (List.ofFn y) < m - k - g_err := by
     intro y hy
     have hy' : List.ofFn y ∈ (pG_dist.map List.ofFn).support :=
@@ -376,9 +346,7 @@ private theorem oneSided_succ_le_of_threshold_bounds
     exact inv_anti₀ (by positivity) (mod_cast hsq)
   set B : ℝ := (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) - (c : ℝ) with hB_def
   have hexp_eq : (m : ℝ) - (B - 3) = (((γ + α) * Nat.log 2 n + 3 : ℕ) : ℝ) := by
-    have hm_real : (m : ℝ) + (c : ℝ) = (n : ℝ) + (γ : ℝ) * (Nat.log 2 n : ℝ) := by
-      exact_mod_cast hm_add
-    rw [hB_def]; push_cast; linarith only [hm_real]
+    cast_linarith [hB_def]
   have hexp_bound : (2 : ℝ) ^ ((m : ℝ) - (B - 3)) ≤ 8 * ((m + 1 : ℕ) : ℝ) ^ (γ + α) := by
     rw [hexp_eq, Real.rpow_natCast]
     have hpow_nat : 2 ^ ((γ + α) * Nat.log 2 n + 3) ≤ 8 * (m + 1) ^ (γ + α) := by

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Single
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
 
@@ -274,7 +275,7 @@ theorem listXor_pair_left_inj {m : ℕ} {u v : List Bool} (hu : u.length = m) (h
   refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
   have hof := congrArg (ofList m) h
   rw [ofList_listXor_pair, ofList_listXor_pair, add_left_inj] at hof
-  rw [← ofFn_ofList hu, ← ofFn_ofList hv, hof]
+  exact ofList_injOn m hu hv hof
 
 /-- Distinct words of the declared width `m` have a set bit below `m` in their XOR. -/
 theorem exists_getD_listXor_pair_of_ne {m : ℕ} {u v : List Bool}

@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.ICSignature
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security for Information-Checking Signature Games
@@ -152,8 +154,7 @@ theorem advantage_icUnblindedCheckGame_eq_one (q : ℕ → ℕ) [∀ n, NeZero (
   have h2 : icUnblindedCheckGame q s₂ (icUnblindedTagDistinguisher q s₁) n = PMF.pure false := by
     simp only [icUnblindedCheckGame, icUnblindedTagDistinguisher, ProbComp.eval_bind,
       ProbComp.eval_uniform, ProbComp.eval_pure, decide_eq_false hne.symm, PMF.bind_const]
-  rw [h1, h2, Game.advantage_comm, Game.advantage_pure_false_left]
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  rw [h1, h2, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-! ### 2. Single-vector and batched unit-key unforgeability (`Game.SuccWithin`) -/
 
@@ -183,9 +184,7 @@ theorem icForgeUnits_succWithin {Resource : Type*}
     · simp only [h0, ↓reduceIte, eval_icForgeUnitsGame_eq h0]
       split_ifs <;> simp only [zero_le, le_rfl]
   have hne : q n - 1 ≠ 0 := Nat.sub_ne_zero_of_lt (Fact.out : Nat.Prime (q n)).one_lt
-  have htop : ((q n - 1 : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hne)
-  simpa only [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Shift adversary for `icForgeUnitsConcreteGame` returning `⟨(sig n).val + 1, (sig n).mask + 1⟩`.
 -/
@@ -203,12 +202,10 @@ theorem succProbability_icForgeUnitsConcreteGame_const {q : ℕ → ℕ} [∀ n,
     one_ne_zero (by linear_combination h : (1 : ZMod (q n)) = 0)
   have hm : (sig n).mask + 1 ≠ (sig n).mask := fun h =>
     one_ne_zero (by linear_combination h : (1 : ZMod (q n)) = 0)
-  have heval : (icForgeUnitsConcreteGame q sig (icForgeConstShiftAdv q sig) n) true =
-      ((q n - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-    simp only [icForgeUnitsConcreteGame, icForgeConstShiftAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, hs, ↓reduceIte]
-    rw [eval_icForgeUnitsGame_eq hs, ite_eq_right hm]
-  rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  simp only [Game.succProbability, icForgeUnitsConcreteGame, icForgeConstShiftAdv,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hs, ↓reduceIte]
+  rw [eval_icForgeUnitsGame_eq hs, ite_eq_right hm]
+  ennreal_to_nnreal
 
 /-- Concrete `k`-fold batch unit-key forging game lifting `icBatchForgeUnitsAdvGame`. -/
 noncomputable def icBatchForgeUnitsGame (q k : ℕ → ℕ) [∀ n, NeZero (q n)]
@@ -229,10 +226,7 @@ theorem icBatchForgeUnits_succWithin {Resource : Type*}
   have hne : ((q n - 1) ^ k n : ℕ) ≠ 0 :=
     pow_ne_zero (k n) (Nat.sub_ne_zero_of_lt (Fact.out : Nat.Prime (q n)).one_lt)
   have hle := eval_icBatchForgeUnitsAdvGame_le (q := q n) (k := k n) (s n) (A n)
-  have htop : ((((q n - 1) ^ k n : ℕ) : ℝ≥0∞)⁻¹) ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hne)
-  simpa only [Game.succProbability, icBatchForgeUnitsGame, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_natCast] using ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability, icBatchForgeUnitsGame] using hle
 
 /-! ### 3. Dealer consistency-check soundness, transcript privacy, and sharpness -/
 
@@ -259,10 +253,7 @@ theorem dealerCheckCheat_succWithin {Resource : Type*}
     apply Cslib.Probability.PMF.bind_apply_le_on_support
     intro aux _
     exact (eval_dealerCheckGame_cheat_eq (sig n) aux.1 (check n) aux.2 (hcheat n)).le
-  have htop : ((q n : ℝ≥0∞)⁻¹) ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime (q n)).ne_zero)
-  simpa only [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Constant dishonest-dealer adversary choosing `(⟨0, 0⟩, 0)`. -/
 @[expose] def dealerCheckConstCheatAdv (q : ℕ → ℕ) :
@@ -276,12 +267,9 @@ theorem succProbability_dealerCheckCheatGame_const (q : ℕ → ℕ) [∀ n, Fac
     {n : ℕ} (hcheat : ¬ (check n).Verify (sig n)) :
     Game.succProbability (dealerCheckCheatGame q sig check (dealerCheckConstCheatAdv q) n) =
       (q n : ℝ≥0)⁻¹ := by
-  have heval : (dealerCheckCheatGame q sig check (dealerCheckConstCheatAdv q) n) true =
-      (q n : ℝ≥0∞)⁻¹ := by
-    simp only [dealerCheckCheatGame, dealerCheckConstCheatAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind]
-    exact eval_dealerCheckGame_cheat_eq (sig n) ⟨0, 0⟩ (check n) 0 hcheat
-  rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal [Game.succProbability, dealerCheckCheatGame, dealerCheckConstCheatAdv,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] using
+    eval_dealerCheckGame_cheat_eq (sig n) ⟨0, 0⟩ (check n) 0 hcheat
 
 /-- Predictable-challenge (`d = 0`) dealer-check baseline showing why `d` must be random. -/
 noncomputable def dealerCheckZeroChallengeGame (q : ℕ → ℕ)
@@ -299,9 +287,8 @@ theorem succProbability_dealerCheckZeroChallengeGame_const (q : ℕ → ℕ)
         (dealerCheckZeroChallengeGame q sig check (dealerCheckConstCheatAdv q) n) = 1 := by
   have hok : dealerCheckAccept (sig n) (⟨0, 0⟩ : Signature (q n)) (check n) 0 0 = true := by
     simp only [dealerCheckAccept, CheckVec.Verify, zero_mul, add_zero, decide_true]
-  simp only [dealerCheckZeroChallengeGame, dealerCheckConstCheatAdv, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.pure_bind, hok, Game.succProbability, PMF.pure_apply, ↓reduceIte,
-    ENNReal.toNNReal_one]
+  simp only [Game.succProbability_eq_one_iff, dealerCheckZeroChallengeGame,
+    dealerCheckConstCheatAdv, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hok]
 
 /-- Real transcript distinguishing game for the dealer consistency check. -/
 noncomputable def dealerCheckTranscriptRealGame (q : ℕ → ℕ) [∀ n, NeZero (q n)]
@@ -387,8 +374,7 @@ theorem advantage_dealerCheckTranscript_cheat (q : ℕ → ℕ) [∀ n, Fact (Na
       rw [Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
     rw [Cslib.Probability.PMF.bind_apply_of_forall _ fun s₀ =>
       Cslib.Probability.PMF.bind_apply_of_forall _ fun y₀ => hconst s₀ y₀]
-  rw [hsim, Game.advantage_comm, Game.advantage_pure_true_left]
-  rw [Game.failProbability_eq, Game.succProbability, hreal_true, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_natCast]
+  rw [hsim, Game.advantage_comm, Game.advantage_pure_true_left, Game.failProbability_eq]
+  ennreal_to_nnreal [Game.succProbability, hreal_true]
 
 end Cslib.Crypto.Protocols.MPC.ICSignature

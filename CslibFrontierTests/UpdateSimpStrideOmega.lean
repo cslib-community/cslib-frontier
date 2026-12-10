@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Tactic.UpdateSimp
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 public import CslibFrontier.Computability.WordRAM.Allocation
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Tests for `update_simp`, `stride_omega`, and `PackedSlice`
@@ -98,6 +99,26 @@ example (hr : r < s) :
     (r + s * q) / s = q ∧ (r + s * q) % s = r := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> stride_omega
 
+-- Right-aligned `(a / s) * s + a % s = a` and quotient-product coupling in strided bounds:
+-- quotient substitution, div/mod reconstruction, `Fin (n / s)` indexing, indirect Euclidean
+-- uniqueness without rewriting, predecessor division, and exact multiples.
+example : a / s * s + a % s = a ∧ a / s * s ≤ a :=
+  ⟨by stride_omega, by stride_omega⟩
+
+example (hk : a / s = n) : n * s + a % s = a := by stride_omega
+
+example (hq : a / s = b / s) (hr : a % s = b % s) : a = b := by stride_omega
+
+example (p : Fin (n / s)) (i : Fin s) : p.val * s + i.val < n := by stride_omega
+
+example (ha : a = q * s + r) (hr : r < s) : a / s = q ∧ a % s = r :=
+  ⟨by stride_omega, by stride_omega⟩
+
+example (hs : 0 < s) (hm : a % s ≠ 0) : (a - 1) / s = a / s := by stride_omega
+
+example (hs : 0 < s) : (q * s) / s = q ∧ (q * s) % s = 0 ∧ (s * q) / s = q ∧ (s * q) % s = 0 := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> stride_omega
+
 end StrideOmegaTests
 
 /-! ## 2. `update_simp` and `reduceUpdate`: linear conditional peeling & `let` sharing -/
@@ -178,6 +199,187 @@ example (f : ℕ → ℕ) (i : ℕ) :
     Function.update (Function.update f (i + 1) 9) i 4 i +
       Function.update f (i + 2) 7 i = 4 + f i := by
   simp only [reduceUpdate]
+
+-- General structure projections (`{ s with f := Function.update ... }.f k` and `let`-bound structs)
+private structure ToyState where
+  arr : ℕ → ℕ
+  tag : ℕ
+
+example (s : ToyState) (a : ℕ) :
+    let s₁ : ToyState := { s with arr := Function.update s.arr (a + 1) 7 }
+    let s₂ : ToyState := { s₁ with arr := Function.update s₁.arr (a + 2) 9 }
+    s₂.arr a = s.arr a ∧ (if a < 5 then s₂ else s₁).arr a = s.arr a := by
+  intro s₁ s₂
+  update_simp
+  exact ⟨rfl, rfl⟩
+
+-- `let`-bound `Data.set` chains (`set y₁ := y.set ...`)
+example (y : Data 4) :
+    let y₁ := y.set 0 10
+    let y₂ := y₁.set 1 20
+    y₂.regs 2 = y.regs 2 ∧ y₂.regs 0 = 10 := by
+  intro y₁ y₂
+  update_simp
+  exact ⟨rfl, rfl⟩
+
+-- Local (including newly introduced) and quantified equality rewrites + recursive defs
+example (x : Data 4) (b k : ℕ)
+    (h : ∃ y : Data 4, y.mem = Function.update (Function.update x.mem b 11) (b + 1) 22)
+    (hk : k < b) :
+    ∃ y : Data 4, y.mem k = x.mem k ∧ y.mem b = 11 := by
+  obtain ⟨y, hym⟩ := h
+  refine ⟨y, ?_, ?_⟩
+  · update_simp [hym]
+  · update_simp [hym]
+
+private def stepToy (s : ToyState) : ToyState :=
+  { s with arr := Function.update (Function.update s.arr 0 1) 1 2 }
+
+private theorem stepToy_eq (s : ToyState) :
+    let next := Function.update s.arr 0 1
+    (stepToy s).arr = Function.update next 1 2 := rfl
+
+private def iterToy : ℕ → ToyState → ToyState
+  | 0, s => s
+  | n + 1, s => stepToy (iterToy n s)
+
+example (s : ToyState) (n k : ℕ) (hk : 2 ≤ k) :
+    (iterToy (n + 1) s).arr k = (iterToy n s).arr k := by
+  update_simp [iterToy, stepToy_eq]
+
+-- Non-instance `Decidable` and `Classical.propDecidable` on projected `ite`
+example (p : Prop) (d₁ : Decidable p) [Decidable p] (s : ToyState) (a k : ℕ) (h : k ≠ a) :
+    (@ite ToyState p d₁ { s with arr := Function.update s.arr a 7 } s).arr k = s.arr k ∧
+    (@ite ToyState p (Classical.propDecidable p)
+      { s with arr := Function.update s.arr a 7 } s).arr k = s.arr k := by
+  update_simp
+  exact ⟨rfl, rfl⟩
+
+-- Dependent structure projections never crash `apply_ite` or `mkCongrArg`
+private structure DepState where
+  n : ℕ
+  f : Fin n → ℕ
+
+example (p : Prop) [Decidable p] (s₁ s₂ : DepState) (hs : s₁ = s₂)
+    (g : ℕ → ℕ) (a k : ℕ) (h : k ≠ a) (i : Fin (if p then s₁ else s₂).n) (j : Fin s₁.n) :
+    Function.update g a 7 k + (if p then s₁ else s₂).f i + s₁.f j =
+      g k + (if p then s₁ else s₂).f i + s₁.f j ∧ s₁ = s₂ :=
+  ⟨by update_simp [hs], hs⟩
+
+-- Partially-applied non-recursive `def` still unfolds when `eq_1` has higher arity,
+-- preserving `Simp.Result`'s reducible-defeq invariant on non-top-level and `let`-body calls
+private def testMapParam (f : ℕ → ℕ) (a v k : ℕ) : ℕ := Function.update f a v k
+
+private def testLetParam (f : ℕ → ℕ) (a v k : ℕ) : ℕ :=
+  let g := Function.update f a v
+  g k
+
+example (P : ℕ → Prop) (f g : ℕ → ℕ) (a v c k : ℕ) (h : k ≠ a) (hc : f k ≠ c)
+    (hP : P (f k)) (hp : P (testMapParam f a v k)) :
+    testMapParam f a v k = f k ∧ P (testMapParam f a v k) ∧ P (testLetParam f a v k) ∧
+      Function.update g c 99 (testMapParam f a v k) = g (f k) ∧ P (f k) := by
+  update_simp [testMapParam] at hp
+  refine ⟨by update_simp [testMapParam], by update_simp [testMapParam]; exact hP,
+    by update_simp [testLetParam]; exact hP, by update_simp [testMapParam], hp⟩
+
+-- Semireducible structure type alias inside `ite` never crashes `reduceProj?`
+private def ToyAlias : Type := ToyState
+
+example (p q : Prop) [Decidable p] [Decidable q] (s₁ s₂ : ToyAlias) (f g : ℕ → ℕ) (a k : ℕ)
+    (h : k ≠ a) (hs : s₁ = @ite ToyAlias p _ ⟨Function.update f a 7, 0⟩ ⟨f, 0⟩) :
+    Function.update g a 7 k + (if p then s₁ else s₂).arr k = g k + (if p then s₁ else s₂).arr k ∧
+      Function.update g a 7 k + (if p then (if q then s₁ else s₂).arr else g) k =
+        g k + (if p then (if q then s₁ else s₂).arr else g) k ∧
+      s₁.arr k = f k :=
+  ⟨by update_simp, by update_simp, by update_simp [hs]⟩
+
+-- Non-`Data` nested `ite` projection with no `Function.update` makes no spurious progress
+example (p q : Prop) [Decidable p] [Decidable q] (s₁ s₂ : ToyState) (g : ℕ → ℕ) (k : ℕ)
+    (h : (if p then (if q then s₁ else s₂).arr else g) k = 0) :
+    (if p then (if q then s₁ else s₂).arr else g) k = 0 := by
+  fail_if_success update_simp
+  exact h
+
+-- Local equality hypothesis shadows global constant of the same name
+private def shadowMap (x : ℕ) : ℕ := x + 1
+
+example (f g : ℕ → ℕ) (a k : ℕ) (h : k ≠ a) (shadowMap : f = Function.update g a 7) :
+    f k = g k := by
+  update_simp [shadowMap]
+
+-- Ground `Fin` updates: false `k = a` checks must not emit bogus `decide` proofs (`update_simp`
+-- and `reduceUpdate`), and non-reducing `Classical.propDecidable` ground guards fail safely
+example (f5 : Fin 5 → ℕ) (f2 : Fin 2 → ℕ) (a b c : ℕ) :
+    Function.update (Function.update (Function.update f5 2 a) 3 b) 4 c 3 = b ∧
+      Function.update (Function.update f2 0 a) 1 b 0 = a ∧
+      (@ite ℕ (∃ n : ℕ, n = 0) (Classical.propDecidable _) 10 20) = 10 := by
+  refine ⟨by update_simp, by simp only [reduceUpdate], ?_⟩
+  let _ : Decidable (∃ n : ℕ, n = 0) := Classical.propDecidable _
+  fail_if_success update_simp
+  simp
+
+-- Symbolic-modulus `Fin` literals: `(2 : Fin (11 + r)) ≠ 1` discharges via `omega` without
+-- calling `decide`, whereas unconstrained `Fin (n + 1)` refuses (counterexample `n = 0`)
+example (r : ℕ) (f : Fin (11 + r) → ℕ) (v₁ v₂ : ℕ) :
+    Function.update (Function.update f 1 v₁) 7 v₂ 2 = f 2 := by
+  update_simp
+
+example (n : ℕ) (f : Fin (n + 1) → ℕ) (v : ℕ) (h : Function.update f 1 v 2 = f 2) :
+    Function.update f 1 v 2 = f 2 := by
+  fail_if_success update_simp
+  exact h
+
+-- `Fin.mk`, `Fin.castAdd`, and unfolded `Fin`-returning definitions via `Fin.ne_of_val_ne`
+private def testFinReg (j : Fin 3) : Fin 128 := ⟨91 + j.val, by omega⟩
+
+example (f : Fin 128 → ℕ) (i : Fin 128) (hi : i.val < 88 ∨ 96 ≤ i.val) (v : ℕ) :
+    Function.update f (testFinReg 2) v i = f i := by
+  update_simp [testFinReg]
+
+example (r : ℕ) (f : Fin (r + 5) → ℕ) (b : Fin r) (v₁ v₂ : ℕ) :
+    Function.update (Function.update f ⟨r + 4, by omega⟩ v₁) ⟨r + 1, by omega⟩ v₂
+      (Fin.castAdd 5 b) = f (Fin.castAdd 5 b) := by
+  update_simp
+
+-- `Data.havoc_mem` reduces directly (applied and unapplied), and `update_simp using` simplifies
+-- both goal and hypothesis types before closing
+example (c : Code .standard 4) (x : Data 4) (v : Fin 4 → ℕ) (m : ℕ → ℕ) (a : ℕ)
+    (P : (ℕ → ℕ) → Prop) (hP : P (Data.havoc c x v m).mem) (hm : m a = 5) :
+    ((Data.havoc c x v m).write (a + 1) 9).mem a = 5 ∧ P ((Data.havoc c x v m).set 0 7).mem := by
+  refine ⟨by update_simp using hm, by update_simp using hP⟩
+
+-- `let`-wrapped structure projection push (`reduceProj?` `.letE` branch)
+private def letWrappedData (x : Data 4) : Data 4 :=
+  let a := x.set 0 10; a.set 1 20
+
+-- `let`-wrapped projection push and `update_simp using` elaboration (`⟨...⟩`, `.inl`, `at`+`using`,
+-- `try` / `fail_if_success` recovery, explicit `?_` subgoals, and `_` rejection)
+example (x : Data 4) (i : Fin 4) (_ : 2 ≤ i.val) (a : ℕ) (h1 : x.mem a = 5) (h2 : x.regs 0 = 7)
+    (ha : a < 5) (hp : ∀ k, k < 5 → x.mem k = 5) (hbad : a = 99) :
+    (letWrappedData x).regs i = x.regs i ∧
+      ((x.write (a + 1) 9).mem a = 5 ∧ (x.set 1 3).regs 0 = 7) ∧
+      ((x.write (a + 1) 9).mem a = 5 ∨ False) ∧
+      (x.write (a + 1) 9).mem a = 5 ∧ (x.write (a + 1) 9).mem a = 5 := by
+  refine ⟨by update_simp [letWrappedData], ?_, ?_, ?_, ?_⟩
+  · fail_if_success update_simp at h1 using h1
+    try update_simp using ⟨hbad, hbad⟩
+    update_simp using ⟨h1, h2⟩
+  · fail_if_success update_simp using .inl hbad
+    update_simp using .inl h1
+  · fail_if_success update_simp using hp a _
+    update_simp using hp a ?_
+    exact ha
+  · update_simp using ?_
+    exact h1
+
+-- Outer metavariable safety: `tryDecide?` and `tryFinValNe?` never assign outer mvars
+example (r : ℕ) (f2 : Fin 2 → ℕ) (f : Fin (r + 5) → ℕ) (b : Fin r) (v : ℕ) :
+    ∃ x : ℕ, Function.update f2 0 v 1 = f2 1 ∧
+      Function.update f ⟨r + 4, by omega⟩ v (Fin.castAdd 5 b) = f (Fin.castAdd 5 b) ∧ x = 42 := by
+  refine ⟨?x, ?h1, ?h2, ?h3⟩
+  case h1 => update_simp
+  case h2 => update_simp
+  case h3 => exact rfl
 
 end UpdateSimpTests
 

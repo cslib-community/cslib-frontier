@@ -13,6 +13,8 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Adaptive key-seed prediction and the signed ML-DSA forgery bound
@@ -68,10 +70,7 @@ private theorem amps_bind_le {β : Type} [Finite β] (p : PMF β)
         simp only [PMF.bind_apply_toReal]
         exact mul_le_mul_of_nonneg_left (PMF.sq_sqrt_mean_sub_le p _ _
           (fun _ => ENNReal.toReal_nonneg) (fun _ => ENNReal.toReal_nonneg)) ENNReal.toReal_nonneg
-    _ = ∑ a, (p a).toReal * ‖amps (f a) - amps (g a)‖ ^ 2 := by
-      simp only [amps_sq, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun i _ => mul_left_comm ..
+    _ = ∑ a, (p a).toReal * ‖amps (f a) - amps (g a)‖ ^ 2 := by sum_ring [amps_sq]
     _ ≤ ∑ a, (p a).toReal * r ^ 2 := Finset.sum_le_sum fun a _ =>
       mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (norm_nonneg _) (h a) 2) ENNReal.toReal_nonneg
     _ = r ^ 2 := by rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
@@ -88,11 +87,11 @@ private theorem mean_keySeed_hit {C : QuantumSigningForger} {α V : Type} [Zero 
     ∑ seed, ((PMF.uniformOfFintype (FixedBytes 32)) seed).toReal *
       (hit prog (H.withKeySeedExpansion s seed out) H sign d log tape j true).toReal ≤
         1 / 2 ^ 256 := by
-  simpa only [PMF.bind_apply_toReal, ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-    one_div] using ENNReal.toReal_mono (by simp)
-      (hit_mean_le (PMF.uniformOfFintype (FixedBytes 32))
-        (fun seed => H.withKeySeedExpansion s seed out) H prog sign d log tape j
-        fun a => changed_keySeed_le C s H out a)
+  have h := hit_mean_le (PMF.uniformOfFintype (FixedBytes 32))
+    (fun seed => H.withKeySeedExpansion s seed out) H prog sign d log tape j
+    fun a => changed_keySeed_le C s H out a
+  rw [← PMF.bind_apply_toReal, one_div]
+  ennreal_to_real using h
 
 private theorem scored_bound {C : QuantumSigningForger} {α : Type} {prog : Program C α} {j : ℕ}
     (cost : OracleComp.IsCostBounded (fun q => (isXofQuery q).toNat) prog j)
@@ -111,10 +110,7 @@ private theorem scored_bound {C : QuantumSigningForger} {α : Type} {prog : Prog
     _ ≤ ∑ seed, w seed * (4 * j * ∑ i ∈ Finset.range j, h seed i) :=
       Finset.sum_le_sum fun seed _ => mul_le_mul_of_nonneg_left
         (scored_gap_le cost (G seed) H sign test d log tape) ENNReal.toReal_nonneg
-    _ = 4 * j * ∑ i ∈ Finset.range j, ∑ seed, w seed * h seed i := by
-      simp only [Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun seed _ => mul_left_comm ..
+    _ = 4 * j * ∑ i ∈ Finset.range j, ∑ seed, w seed * h seed i := by sum_ring
     _ ≤ 4 * j * ∑ _i ∈ Finset.range j, (1 / 2 ^ 256 : ℝ) := by
       gcongr with i
       exact mean_keySeed_hit prog s H out sign d log tape i
@@ -189,11 +185,8 @@ private theorem fixed_observations_le (C : QuantumSigningForger) (s : Level) (H 
       prob_signingSeedCandidates_le (C := C) (sv.map RowSigner.hash) addr
   have href : ‖amps (fun _ => ref)‖ ≤ √(2 / 2 ^ 256) := by
     rw [← sq_le_sq₀ (norm_nonneg _) (Real.sqrt_nonneg _), norm_amps_sq, PMF.bind_const,
-      Real.sq_sqrt (by positivity)]
-    simpa only [ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_inv,
-      ENNReal.toReal_pow, div_eq_mul_inv] using
-        ENNReal.toReal_mono (ENNReal.mul_ne_top (by simp)
-          (ENNReal.inv_ne_top.mpr (by positivity))) hmass
+      Real.sq_sqrt (by positivity), div_eq_mul_inv]
+    ennreal_to_real using hmass
   have bound : ‖amps game‖ ≤ √(2 / 2 ^ 256) + j * (2 / 2 ^ 128) := by
     calc
       _ ≤ ‖amps game - amps (fun _ => ref)‖ + ‖amps (fun _ => ref)‖ := by
@@ -201,8 +194,8 @@ private theorem fixed_observations_le (C : QuantumSigningForger) (s : Level) (H 
       _ ≤ _ := (add_le_add (amps_bind_le seeds _ _ (by positivity) fun K =>
         observations_bound C s H (Fin.append p K) sv rows j (test K)) href).trans_eq (add_comm ..)
   change (seeds.bind game) true ≤ _
-  rw [ENNReal.le_ofReal_iff_toReal_le ((seeds.bind game).apply_ne_top true) (sq_nonneg _),
-    ← norm_amps_sq]
+  ennreal_to_real
+  rw [← norm_amps_sq]
   exact pow_le_pow_left₀ (norm_nonneg _) bound 2
 
 /-- Predict the 32-byte signing seed with adaptive signatures generated from independent private
@@ -255,10 +248,7 @@ theorem sqrt_maskSeedGame_le (C : QuantumSigningForger) (s : Level) (base : Xofs
       _ ≤ 4 * m * ∑ _i ∈ Finset.range m, (rate * pred m ^ 2) :=
         mul_le_mul_of_nonneg_left (Finset.sum_le_sum bound) (by positivity)
       _ = _ := by
-        have hrate : 0 ≤ rate := by positivity
-        simp only [loss, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_pow,
-          Real.sq_sqrt hrate]
-        ring
+        sum_ring [loss, Finset.card_range, mul_pow, Real.sq_sqrt (by positivity : 0 ≤ rate)]
   exact sub_le_iff_le_add'.mp ((le_abs_self _).trans ((sq_le_sq₀ (abs_nonneg _)
     (by positivity)).mp (by simpa only [sq_abs] using sq)))
 

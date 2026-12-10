@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -25,7 +26,6 @@ import Mathlib.Data.Matrix.Mul
 import Mathlib.Data.Nat.Log
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Dimension.Free
-import Mathlib.LinearAlgebra.Dimension.RankNullity
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.GCongr
@@ -1005,15 +1005,10 @@ private theorem card_good_le_prod_ker {n p : ℕ} {F : Type*} [Field F] [Fintype
       ≤ Fintype.card (∀ j : Fin p, LinearMap.ker (Mj j).mulVecLin) :=
         Fintype.card_le_of_injective toKer hinj
     _ = ∏ j : Fin p, Fintype.card (LinearMap.ker (Mj j).mulVecLin) := Fintype.card_pi
-    _ = ∏ j : Fin p, (Fintype.card F) ^ ((Uj j).card - (Mj j).rank) := by
-        refine Finset.prod_congr rfl fun j _ => ?_
-        let b := Module.finBasis F (LinearMap.ker (Mj j).mulVecLin)
-        rw [Fintype.card_congr b.equivFun.toEquiv, Fintype.card_fun, Fintype.card_fin]
-        congr 1
-        have hrn := LinearMap.finrank_range_add_finrank_ker (Mj j).mulVecLin
-        rw [Module.finrank_fintype_fun_eq_card, Fintype.card_coe] at hrn
-        rw [← Matrix.finrank_range_mulVecLin]
-        omega
+    _ = ∏ j : Fin p, (Fintype.card F) ^ ((Uj j).card - (Mj j).rank) :=
+        Finset.prod_congr rfl fun j _ => by
+          rw [LinearMap.card_ker_eq_pow_sub_finrank, Matrix.finrank_range_mulVecLin,
+            Module.finrank_fintype_fun_eq_card, Fintype.card_coe]
 
 open scoped Classical in
 /-- Single-leaf column-by-column kernel-shift bound (pure `ℕ`). -/
@@ -1981,75 +1976,9 @@ namespace Turing.MultiTapeTM
 open Cslib.BranchingPrograms
 
 private def matPairIndexEquiv (n : ℕ) :
-    ((Fin n × Fin n) ⊕ (Fin n × Fin n)) ≃ Fin (2 * n * n) where
-  toFun
-    | .inl (i, k) => ⟨i.val * n + k.val, by
-        have := k.isLt
-        have : (i.val + 1) * n ≤ n * n := Nat.mul_le_mul_right n i.isLt
-        rw [add_mul, one_mul] at this
-        nlinarith⟩
-    | .inr (k, j) => ⟨n * n + (k.val * n + j.val), by
-        have := j.isLt
-        have : (k.val + 1) * n ≤ n * n := Nat.mul_le_mul_right n k.isLt
-        rw [add_mul, one_mul] at this
-        nlinarith⟩
-  invFun idx :=
-    if h : idx.val < n * n then
-      have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => by
-        subst h0
-        simp at h
-      .inl (⟨idx.val / n, Nat.div_lt_of_lt_mul h⟩, ⟨idx.val % n, Nat.mod_lt _ hn⟩)
-    else
-      have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => by
-        subst h0
-        have := idx.isLt
-        simp at this
-      let r := idx.val - n * n
-      have hr : r < n * n := by
-        have : idx.val < n * n + n * n := by
-          convert idx.isLt using 1
-          ring
-        change idx.val - n * n < n * n
-        omega
-      .inr (⟨r / n, Nat.div_lt_of_lt_mul hr⟩, ⟨r % n, Nat.mod_lt _ hn⟩)
-  left_inv s := by
-    cases s with
-    | inl ik =>
-      rcases ik with ⟨i, k⟩
-      have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => by
-        subst h0
-        exact i.elim0
-      have hlt : i.val * n + k.val < n * n := by
-        have : (i.val + 1) * n ≤ n * n := Nat.mul_le_mul_right n i.isLt
-        rw [add_mul, one_mul] at this
-        omega
-      simp only [hlt, ↓reduceDIte]
-      apply congrArg Sum.inl
-      apply Prod.ext <;> apply Fin.ext <;> dsimp only
-      · rw [mul_comm i.val n, Nat.mul_add_div hn, Nat.div_eq_of_lt k.isLt, add_zero]
-      · rw [mul_comm i.val n, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt k.isLt]
-    | inr kj =>
-      rcases kj with ⟨k, j⟩
-      have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => by
-        subst h0
-        exact k.elim0
-      have hge : ¬ (n * n + (k.val * n + j.val) < n * n) := by omega
-      simp only [hge, ↓reduceDIte, Nat.add_sub_cancel_left]
-      apply congrArg Sum.inr
-      apply Prod.ext <;> apply Fin.ext <;> dsimp only
-      · rw [mul_comm k.val n, Nat.mul_add_div hn, Nat.div_eq_of_lt j.isLt, add_zero]
-      · rw [mul_comm k.val n, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt j.isLt]
-  right_inv idx := by
-    by_cases h : idx.val < n * n
-    · simp only [h, ↓reduceDIte]
-      apply Fin.ext
-      dsimp only
-      rw [mul_comm (idx.val / n) n, Nat.div_add_mod]
-    · simp only [h, ↓reduceDIte]
-      apply Fin.ext
-      dsimp only
-      rw [mul_comm ((idx.val - n * n) / n) n, Nat.div_add_mod]
-      omega
+    ((Fin n × Fin n) ⊕ (Fin n × Fin n)) ≃ Fin (2 * n * n) :=
+  (finProdFinEquiv.sumCongr finProdFinEquiv).trans
+    (finSumFinEquiv.trans (finCongr (by ring)))
 
 private def zmodTwoEquivFinTwo : ZMod 2 ≃ Fin 2 where
   toFun a := ⟨a.val, ZMod.val_lt a⟩
@@ -2095,9 +2024,18 @@ private theorem encodeWordVec_matPairInput {n : ℕ} (A B : Matrix (Fin n) (Fin 
     rw [hrhs]
     split_ifs with hleft
     · have ha_get := getElem_rowMajorList A idx hleft
-      simp [encodeMatBits_eq, ha_get, matPairIndexEquiv, hleft]
-    · have hb_get := getElem_rowMajorList B (idx - n * n) (by omega)
-      simp [encodeMatBits_eq, hb_get, matPairIndexEquiv, hleft]
+      have hsymm : (matPairIndexEquiv n).symm ⟨idx, by simpa only [mul_one] using hlt⟩ =
+          .inl (finProdFinEquiv.symm ⟨idx, hleft⟩) :=
+        (Equiv.symm_apply_eq _).mpr (Fin.ext (by simp [matPairIndexEquiv, Nat.mod_add_div]))
+      simp [encodeMatBits_eq, ha_get, hsymm, finProdFinEquiv_symm_apply, Fin.divNat, Fin.modNat]
+    · have hsub : idx - n * n < n * n := by omega
+      have hb_get := getElem_rowMajorList B (idx - n * n) hsub
+      have hsymm : (matPairIndexEquiv n).symm ⟨idx, by simpa only [mul_one] using hlt⟩ =
+          .inr (finProdFinEquiv.symm ⟨idx - n * n, hsub⟩) :=
+        (Equiv.symm_apply_eq _).mpr (Fin.ext (by
+          simp [matPairIndexEquiv, Nat.mod_add_div,
+            Nat.sub_add_cancel (Nat.le_of_not_lt hleft)]))
+      simp [encodeMatBits_eq, hb_get, hsymm, finProdFinEquiv_symm_apply, Fin.divNat, Fin.modNat]
 
 /-- **Native `Turing.MultiTapeTM` write-only `ZMod 2` matrix-multiplication time–space lower
 bound (`C = 144`)**, lowering directly through

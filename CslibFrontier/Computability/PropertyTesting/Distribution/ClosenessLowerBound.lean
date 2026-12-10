@@ -13,10 +13,12 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityOddLowerBound
 import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.IID.Occurrence
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.FieldSimp
@@ -243,14 +245,8 @@ private theorem poissonHist_apply {α : Type*} [Fintype α] (w : α → ℝ)
       poissonPMF (k * w (e.symm i)) (mul_nonneg hk (hw _))).map (fun f a => f (e a))) c =
       (piFin fun i : Fin (Fintype.card α) =>
         poissonPMF (k * w (e.symm i)) (mul_nonneg hk (hw _))) (fun i => c (e.symm i)) := by
-    rw [PMF.map_apply, tsum_eq_single (fun i => c (e.symm i))]
-    · simp [e.symm_apply_apply]
-    · intro f hf
-      simp only [ite_eq_right_iff]
-      intro hfc
-      exact absurd (by
-        funext i
-        simpa [e.apply_symm_apply] using congrFun hfc.symm (e.symm i)) hf
+    exact map_apply_eq_of_unique _ (funext fun a => by simp) fun f _ hfc =>
+      funext fun i => by simpa [e.apply_symm_apply] using congrFun hfc (e.symm i)
   rw [hmap, piFin_apply]
   exact Fintype.prod_equiv e.symm _ _ fun i => rfl
 
@@ -439,47 +435,37 @@ private theorem poissonHist_eq_bind_iid {α : Type*} [Fintype α] [DecidableEq �
   apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
   set S : ℝ := ∑ a, w a with hS_def
   set N₀ : ℕ := ∑ a, c a with hN₀_def
-  rw [bind_apply_toReal_tsum, tsum_eq_single N₀]
-  · rw [poissonPMF_apply_toReal, PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum (fun _ _ => by split_ifs <;> [exact PMF.apply_ne_top _ _; simp])]
-    have hterm (x : Fin N₀ → α) (inst : Decidable (c = occurrenceCount x)) :
-        (@ite _ (c = occurrenceCount x) inst (iid (normWeightPMF w hw hS) N₀ x) 0).toReal =
-          if ∀ a, occurrenceCount x a = c a then (∏ a, w a ^ c a) / S ^ N₀ else 0 := by
-      split_ifs with h1 h2 h2
-      · rw [iid_apply_eq_prod_pow, ENNReal.toReal_prod]
-        simp_rw [ENNReal.toReal_pow, normWeightPMF_apply_toReal, h2, div_pow,
-          Finset.prod_div_distrib, Finset.prod_pow_eq_pow_sum]
-        rfl
-      · exact absurd (fun a => congrFun h1.symm a) h2
-      · exact absurd (funext fun a => (h2 a).symm) h1
-      · simp
-    simp_rw [hterm]
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-    have hmultR : ((Finset.univ.filter fun x : Fin N₀ → α =>
-        ∀ a, occurrenceCount x a = c a).card : ℝ) * ∏ a, ((c a).factorial : ℝ) =
-        (N₀.factorial : ℝ) := by
-      exact_mod_cast card_histFiber_mul_prod_factorial N₀ c rfl
-    have hfac_ne : (N₀.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero N₀)
-    have hprod_ne : (∏ a : α, ((c a).factorial : ℝ)) ≠ 0 :=
-      Finset.prod_ne_zero_iff.mpr fun a _ => Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero (c a))
-    have hcard_eq : ((Finset.univ.filter fun x : Fin N₀ → α =>
-        ∀ a, occurrenceCount x a = c a).card : ℝ) =
-        (N₀.factorial : ℝ) / ∏ a, ((c a).factorial : ℝ) :=
-      eq_div_of_mul_eq hprod_ne hmultR
-    rw [poissonHist_apply_toReal_eq, hcard_eq, Finset.prod_div_distrib, mul_pow,
-      ← hS_def, ← hN₀_def]
-    field_simp [hS.ne', hfac_ne, hprod_ne]
-  · intro N hN
-    suffices ((iid (normWeightPMF w hw hS) N).map (fun x => occurrenceCount x) c) = 0 by
-      simp [this]
-    rw [PMF.map_apply, tsum_eq_zero_iff.mpr]
-    intro x
-    simp only [ite_eq_right_iff]
-    intro hcx
-    have hsum_eq : N₀ = N := by
-      rw [hN₀_def, hcx]
-      exact sum_occurrenceCount x
-    exact absurd hsum_eq.symm hN
+  rw [bind_apply_eq_of_unique _ (a₀ := N₀) fun N _ hN =>
+      map_apply_eq_zero_of_forall_ne _ fun x _ hcx => hN (by rw [← sum_occurrenceCount x, hcx]),
+    ENNReal.toReal_mul, poissonPMF_apply_toReal, PMF.map_apply, tsum_fintype]
+  rw [ENNReal.toReal_sum (fun _ _ => by split_ifs <;> [exact PMF.apply_ne_top _ _; simp])]
+  have hterm (x : Fin N₀ → α) (inst : Decidable (c = occurrenceCount x)) :
+      (@ite _ (c = occurrenceCount x) inst (iid (normWeightPMF w hw hS) N₀ x) 0).toReal =
+        if ∀ a, occurrenceCount x a = c a then (∏ a, w a ^ c a) / S ^ N₀ else 0 := by
+    split_ifs with h1 h2 h2
+    · rw [iid_apply_eq_prod_pow, ENNReal.toReal_prod]
+      simp_rw [ENNReal.toReal_pow, normWeightPMF_apply_toReal, h2, div_pow,
+        Finset.prod_div_distrib, Finset.prod_pow_eq_pow_sum]
+      rfl
+    · exact absurd (fun a => congrFun h1.symm a) h2
+    · exact absurd (funext fun a => (h2 a).symm) h1
+    · simp
+  simp_rw [hterm]
+  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
+  have hmultR : ((Finset.univ.filter fun x : Fin N₀ → α =>
+      ∀ a, occurrenceCount x a = c a).card : ℝ) * ∏ a, ((c a).factorial : ℝ) =
+      (N₀.factorial : ℝ) := by
+    exact_mod_cast card_histFiber_mul_prod_factorial N₀ c rfl
+  have hfac_ne : (N₀.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero N₀)
+  have hprod_ne : (∏ a : α, ((c a).factorial : ℝ)) ≠ 0 :=
+    Finset.prod_ne_zero_iff.mpr fun a _ => Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero (c a))
+  have hcard_eq : ((Finset.univ.filter fun x : Fin N₀ → α =>
+      ∀ a, occurrenceCount x a = c a).card : ℝ) =
+      (N₀.factorial : ℝ) / ∏ a, ((c a).factorial : ℝ) :=
+    eq_div_of_mul_eq hprod_ne hmultR
+  rw [poissonHist_apply_toReal_eq, hcard_eq, Finset.prod_div_distrib, mul_pow,
+    ← hS_def, ← hN₀_def]
+  field_simp [hS.ne', hfac_ne, hprod_ne]
 
 /-- Order-unwrapping kernel: if a histogram `c : α → ℕ` has total count `N = ∑ a, c a ≥ k'`, draw
 a uniformly random `N`-tuple with histogram `c` and return its first `k'` samples; otherwise return
@@ -506,29 +492,14 @@ private theorem iid_map_take {α : Type*} {N k' : ℕ} (h : k' ≤ N) (p : PMF �
           fun i : Fin k' => x ⟨i.val, lt_of_lt_of_le i.isLt (Nat.le_add_right k' r)⟩) := by
     congr 1
     ext x
-    rw [PMF.bind_apply, tsum_eq_single (fun i : Fin k' => x (Fin.castAdd r i))]
-    · rw [PMF.map_apply, tsum_eq_single (fun j : Fin r => x (Fin.natAdd k' j))]
-      · have happ : Fin.append (fun i : Fin k' => x (Fin.castAdd r i))
-            (fun j : Fin r => x (Fin.natAdd k' j)) = x := by
-          funext t
-          refine Fin.addCases (fun i => by simp) (fun j => by simp) t
-        simp only [happ, ↓reduceIte, iid_apply, Fin.prod_univ_add]
-      · intro x₂ hx₂
-        simp only [ite_eq_right_iff]
-        intro hEq
-        have hright : x₂ = fun j : Fin r => x (Fin.natAdd k' j) := by
-          funext j
-          simpa [Fin.append_right] using congrFun hEq.symm (Fin.natAdd k' j)
-        exact absurd hright hx₂
-    · intro x₁ hx₁
-      rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
-      intro x₂
-      simp only [ite_eq_right_iff]
-      intro hEq
-      have hleft : x₁ = fun i : Fin k' => x (Fin.castAdd r i) := by
-        funext i
-        simpa [Fin.append_left] using congrFun hEq.symm (Fin.castAdd r i)
-      exact absurd hleft hx₁
+    rw [bind_map_apply_eq_of_unique _
+        (a₀ := fun i : Fin k' => x (Fin.castAdd r i))
+        (b₀ := fun j : Fin r => x (Fin.natAdd k' j))
+        (funext (Fin.addCases (fun _ => by simp) (fun _ => by simp)))
+        fun x₁ _ x₂ _ hEq =>
+          ⟨funext fun i => by simpa [Fin.append_left] using congrFun hEq (Fin.castAdd r i),
+           funext fun j => by simpa [Fin.append_right] using congrFun hEq (Fin.natAdd k' j)⟩,
+      iid_apply, iid_apply, iid_apply, Fin.prod_univ_add]
   rw [h1, PMF.map_bind]
   have hinner (x₁ : Fin k' → α) :
       ((iid p r).map fun x₂ => Fin.append x₁ x₂).map
@@ -643,18 +614,11 @@ private theorem iid_map_occurrenceCount_bind_samplePrefix_of_le {α : Type*} [Fi
   ext o
   cases o with
   | none =>
-    rw [PMF.map_apply, tsum_eq_zero_iff.mpr (fun _ => by simp), PMF.bind_apply,
-      tsum_eq_zero_iff.mpr]
-    intro x
+    rw [map_apply_eq_zero_of_forall_ne _ fun _ _ => Option.some_ne_none _]
+    refine bind_apply_eq_zero_of_forall_eq_zero _ fun x _ => ?_
     have hk_le : k' ≤ ∑ a, occurrenceCount x a := (sum_occurrenceCount x).symm ▸ h
-    have h0 : samplePrefix k' (occurrenceCount x) none = 0 := by
-      unfold samplePrefix
-      simp only [hk_le, ↓reduceDIte]
-      rw [PMF.map_apply, tsum_eq_zero_iff.mpr]
-      intro z
-      simp
-    dsimp only [Function.comp]
-    rw [h0, mul_zero]
+    simp only [Function.comp_apply, samplePrefix, hk_le, ↓reduceDIte]
+    exact map_apply_eq_zero_of_forall_ne _ fun _ _ => Option.some_ne_none _
   | some y =>
     have hRHS : ((iid p k').map Option.some) (some y) = iid p k' y := by simp [PMF.map_apply]
     rw [hRHS, ← iid_map_take h p, PMF.map_apply, tsum_fintype, PMF.bind_apply, tsum_fintype]
@@ -779,9 +743,8 @@ private theorem poissonClosenessRule_bind_eq_mul_acceptProb₂ {α : Type*} [Fin
       P₁.bind fun ox => P₂.bind fun oy => match ox, oy with
         | some x, some y => T x y
         | _, _ => PMF.pure false := by
-    simp only [poissonClosenessRule, P₁, P₂, PMF.bind_bind]
-    congr 1 with c₁ : 1
-    rw [PMF.bind_comm]
+    dsimp only [poissonClosenessRule, P₁, P₂]
+    pmf_swap
   rw [hbind, bind_apply_toReal, Fintype.sum_option]
   have hnone_top : (P₂.bind (fun oy => match (none : Option (Fin k' → α)), oy with
         | some x, some y => T x y
@@ -879,31 +842,15 @@ private theorem bind4_pmf_apply {α β γ δ : Type*} (p₀ : PMF α) (p₁ : PM
     (p₀.bind fun x₀ => p₁.bind fun x₁ => q₀.bind fun y₀ =>
       q₁.map fun y₁ => ((x₀, x₁), (y₀, y₁))) ((a₀, a₁), (b₀, b₁)) =
       p₀ a₀ * p₁ a₁ * q₀ b₀ * q₁ b₁ := by
-  rw [PMF.bind_apply, tsum_eq_single a₀]
-  · rw [PMF.bind_apply, tsum_eq_single a₁]
-    · rw [PMF.bind_apply, tsum_eq_single b₀]
-      · rw [PMF.map_apply, tsum_eq_single b₁]
-        · simp [mul_assoc]
-        · intro y₁ hy₁
-          simp [Prod.ext_iff, Ne.symm hy₁]
-      · intro y₀ hy₀
-        rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
-        intro y₁
-        simp [Prod.ext_iff, Ne.symm hy₀]
-    · intro x₁ hx₁
-      rw [PMF.bind_apply, tsum_eq_zero_iff.mpr, mul_zero]
-      intro y₀
-      rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
-      intro y₁
-      simp [Prod.ext_iff, Ne.symm hx₁]
-  · intro x₀ hx₀
-    rw [PMF.bind_apply, tsum_eq_zero_iff.mpr, mul_zero]
-    intro x₁
-    rw [PMF.bind_apply, tsum_eq_zero_iff.mpr, mul_zero]
-    intro y₀
-    rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
-    intro y₁
-    simp [Prod.ext_iff, Ne.symm hx₀]
+  rw [bind_apply_eq_of_unique p₀ (a₀ := a₀) fun _ _ hx₀ =>
+        bind_apply_eq_zero_of_forall_eq_zero p₁ fun _ _ =>
+          bind_apply_eq_zero_of_forall_eq_zero q₀ fun _ _ =>
+            map_apply_eq_zero_of_forall_ne q₁ fun _ _ h => hx₀ (congrArg (·.1.1) h),
+      bind_apply_eq_of_unique p₁ (a₀ := a₁) fun _ _ hx₁ =>
+        bind_apply_eq_zero_of_forall_eq_zero q₀ fun _ _ =>
+          map_apply_eq_zero_of_forall_ne q₁ fun _ _ h => hx₁ (congrArg (·.1.2) h),
+      bind_map_apply_eq_of_unique q₀ rfl fun _ _ _ _ h =>
+        ⟨congrArg (·.2.1) h, congrArg (·.2.2) h⟩, mul_assoc, mul_assoc]
 
 /-- Paired independent `poissonHist` laws on `Fin m × Bool` factor through `pairHistEquiv m` into
 an independent `piFin` product over `Fin m`. -/
@@ -924,23 +871,10 @@ private theorem poissonHist_pair_map_equiv {m : ℕ}
   have hLHS : ((poissonHist w₁ hw₁ k hk).bind fun d₁ =>
       (poissonHist w₂ hw₂ k hk).map fun d₂ => pairHistEquiv m (d₁, d₂)) h =
       poissonHist w₁ hw₁ k hk c₁ * poissonHist w₂ hw₂ k hk c₂ := by
-    rw [PMF.bind_apply, tsum_eq_single c₁]
-    · rw [PMF.map_apply, tsum_eq_single c₂]
-      · simp [c₁, c₂]
-      · intro d₂ hd₂
-        simp only [ite_eq_right_iff]
-        intro hEq
-        have := congrArg (pairHistEquiv m).symm hEq
-        simp only [Equiv.symm_apply_apply] at this
-        exact absurd (congrArg Prod.snd this.symm) hd₂
-    · intro d₁ hd₁
-      rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
-      intro d₂
-      simp only [ite_eq_right_iff]
-      intro hEq
+    exact bind_map_apply_eq_of_unique _ (by simp [c₁, c₂]) fun d₁ _ d₂ _ hEq => by
       have := congrArg (pairHistEquiv m).symm hEq
       simp only [Equiv.symm_apply_apply] at this
-      exact absurd (congrArg Prod.fst this.symm) hd₁
+      exact ⟨congrArg Prod.fst this, congrArg Prod.snd this⟩
   rw [hLHS, poissonHist_apply, poissonHist_apply, Fintype.prod_prod_type, Fintype.prod_prod_type,
     piFin_apply, ← Finset.prod_mul_distrib]
   refine Finset.prod_congr rfl fun j _ => ?_
@@ -1836,14 +1770,8 @@ private theorem cdvv_mix_bind_eq {m k' : ℕ} {r a ℓ k : ℝ}
     bind_apply_toReal]
   refine Finset.sum_congr rfl fun z _ => ?_
   congr 2
-  rw [PMF.bind_bind]
   refine congrArg (fun p : PMF Bool => p true) ?_
-  congr 1
-  funext c₁
-  rw [PMF.bind_map]
-  congr 1
-  funext c₂
-  simp
+  simp only [pmf_norm, Equiv.symm_apply_apply]
 
 private theorem cdvv_good_coup {m k' : ℕ} {ε k a ℓ : ℝ} (ha0 : 0 ≤ a) (hℓ0 : 0 ≤ ℓ) (hk : 0 < k)
     (T : (Fin k' → Fin m × Bool) → (Fin k' → Fin m × Bool) → PMF Bool)

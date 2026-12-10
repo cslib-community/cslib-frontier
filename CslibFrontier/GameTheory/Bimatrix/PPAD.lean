@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Bimatrix.FNP
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
 import CslibFrontier.GameTheory.Bimatrix.RationalVertex
 import CslibFrontier.GameTheory.Bimatrix.ShapleyOrientation
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Circuit.Rational.Runtime.Determinant
 import CslibFrontier.Computability.Circuit.Rational.Runtime.Point
@@ -610,19 +611,7 @@ private theorem isFeasibleBasisRows_polytime {α : Type} {encIn : α ↪ List Bo
     (hT : ComputableInPolyTime T encIn (encList encUnary)) :
     ComputableInPolyTime
       (fun x => isFeasibleBasisRows (k x) (d x) (allRows x) (rhsAll x) (T x)) encIn encBool := by
-  have hM : ComputableInPolyTime (fun x => subRows (k x) (allRows x) (T x)) encIn encIntTable := by
-    fun_prop
-  have hcv : ComputableInPolyTime
-      (fun x => cramerVecRows (k x) (subRows (k x) (allRows x) (T x)) (subRhs (rhsAll x) (T x)))
-      encIn (encList encIntBin) := by fun_prop
-  unfold isFeasibleBasisRows
-  refine bool_and' (by fun_prop) (allWithInput (range.comp hd) ?_)
-  have hrow : ComputableInPolyTime
-      (fun p : α × ℕ => (List.range (k p.1)).map fun j => rowEntry (allRows p.1) p.2 j)
-      (encProd encIn encUnary) (encList encIntBin) := by fun_prop
-  have hdot := listDotProduct.comp
-    ((hk.comp (fst encIn encUnary)).prod (hrow.prod (hcv.comp (fst encIn encUnary))))
-  exact intBin_le' (intBin_mul' (by fun_prop) hdot) (by fun_prop)
+  polytime [isFeasibleBasisRows]
 
 /-- Bundled integer inequality system `(M, b)` with its row-table and RHS-list representations. -/
 private structure IntSystem (m n k : ℕ) where
@@ -896,11 +885,8 @@ private lemma pivotBasisRows_spec {m n k : ℕ} (S : IntSystem m n k)
   have hTy' : T_y.card = k := hTy
   have hl'_not_y : l' ∉ T_y := hx_v.notMem_tightRows_pivotVertex hnd hrec hl_tight
   have hsub_erase : (finsetOfList m n T).erase l' ⊆ T_y := htx ▸ hy_sub
-  have hcard_erase : ((finsetOfList m n T).erase l').card = k - 1 := by
-    rw [Finset.card_erase_of_mem hl', hT.card]
-  have hkpos : 1 ≤ k := hT.card ▸ Finset.card_pos.2 ⟨l', hl'⟩
   have hcard_sdiff : (T_y \ (finsetOfList m n T).erase l').card = 1 := by
-    rw [Finset.card_sdiff_of_subset hsub_erase, hTy', hcard_erase]; omega
+    finset_card [hT.card]
   obtain ⟨c', hc'eq⟩ := Finset.card_eq_one.1 hcard_sdiff
   have hc'_sdiff : c' ∈ T_y \ (finsetOfList m n T).erase l' := by simp [hc'eq]
   have hc'_not_Tset : c' ∉ finsetOfList m n T := fun h =>
@@ -936,10 +922,7 @@ private lemma pivotBasisRows_spec {m n k : ℕ} (S : IntSystem m n k)
   have hT'_fin : finsetOfList m n T' = insert c₀' ((finsetOfList m n T).erase l') := by
     rw [hT'_eq, ← show (finSumFinEquiv c₀').val = c₀ by simp [c₀']]
     exact finsetOfList_replaceSorted
-  have hT'_card : (finsetOfList m n T').card = k := by
-    rw [hT'_fin, Finset.card_insert_of_notMem fun h => hc₀'_not_Tset (Finset.mem_erase.1 h).2,
-      hcard_erase]
-    omega
+  have hT'_card : (finsetOfList m n T').card = k := by finset_card [hT.card]
   have hT' : IsBasisList m n k T' :=
     ⟨hT'_eq ▸ replaceSorted_sorted _ _ _ _, fun _ hr => replaceSorted_lt (hT'_eq ▸ hr),
       (Finset.card_decodeFinEquiv (hT'_eq ▸ replaceSorted_sorted _ _ _ _).nodup
@@ -1171,12 +1154,7 @@ private theorem isValidNodeExec_polytime {α : Type} {encIn : α ↪ List Bool}
     (hc : ComputableInPolyTime c encIn encBimatrix)
     (hu : ComputableInPolyTime u encIn encBits) :
     ComputableInPolyTime (fun x => isValidNodeExec (c x) (u x)) encIn encBool := by
-  unfold isValidNodeExec
-  refine bool_and' (bool_and' (bool_and' (bool_and' (bool_and' (bool_and'
-    (by fun_prop) (by fun_prop))
-    (decide_eq' ((length_list encUnary).comp (by fun_prop)) (by fun_prop)))
-    (decide_eq' ((length_list encUnary).comp (by fun_prop)) (by fun_prop)))
-    (allWithInput (by fun_prop) (by polytime))) (by fun_prop)) (by fun_prop)
+  polytime [isValidNodeExec]
 
 /-- Follow the active half-edge with orientation `-targetSign c` (`wantNeg = true`) or
 `targetSign c` (`wantNeg = false`), fixing non-valid or non-matching nodes. -/
@@ -1624,101 +1602,66 @@ private lemma endOfLineRel_wellFormed_props {c : BimatrixCode} (hc : c.WellForme
     (hu : endOfLineRel vertexLen pred succ c u) :
     isValidNodeExec c u = true ∧ u ≠ zeroVertex (vertexLen c) ∧
       (0 ∈ decodeT₁ c u ∨ 0 ∈ decodeT₂ c u) := by
-  have hwb : c.wellFormedB = true := (wellFormed_iff_wellFormedB c).1 hc
-  have hvlen : vertexLen c = 2 * (c.rows + c.cols) := by simp [vertexLen, hwb]
-  have hvalid_zero := isValidNodeExec_zeroVertex hc
-  have hu_valid : isValidNodeExec c u = true := by
-    by_contra hnot
-    have hnot' : (!isValidNodeExec c u) = true := by cases h : isValidNodeExec c u <;> simp_all
-    have hp : pred (c, u) = u := by dsimp only [pred, stepGraph]; rw [ite_eq_left hnot']
-    have hs : succ (c, u) = u := by dsimp only [succ, stepGraph]; rw [ite_eq_left hnot']
-    have hne : u ≠ zeroVertex (vertexLen c) := fun h => hnot (h ▸ hvalid_zero)
-    rcases hu with ⟨-, hrel⟩
-    simp [hasIn, hasOut, hp, hs, hne] at hrel
-  set u0 := zeroVertex (vertexLen c)
-  have hT₁_eq0 : decodeT₁ c u0 = List.range c.rows := by
-    dsimp only [u0]; rw [hvlen, decodeT₁_zeroVertex]
-  have hT₂_eq0 : decodeT₂ c u0 = (List.range c.cols).map (· + c.rows) := by
-    dsimp only [u0]; rw [hvlen, decodeT₂_zeroVertex]
-  have h01_0 : 0 ∈ decodeT₁ c u0 := by rw [hT₁_eq0, List.mem_range]; exact hc.1
-  have h02_0 : 0 ∉ decodeT₂ c u0 := by
-    rw [hT₂_eq0, List.mem_map]; rintro ⟨_, _, hj⟩; have := hc.1; omega
+  let u0 := zeroVertex (vertexLen c)
+  have hvalid_zero : isValidNodeExec c u0 = true := isValidNodeExec_zeroVertex hc
+  have hu_valid : isValidNodeExec c u = true := by_contra fun hnot => by
+    have hst (w : Bool) : stepGraph w c u = u := by
+      simp only [stepGraph, Bool.eq_false_iff.2 hnot, Bool.not_false, ↓reduceIte]
+    simpa [hasIn, hasOut, pred, succ, hst, u0, show u ≠ u0 from fun h => hnot (h ▸ hvalid_zero)]
+      using hu.2
+  have hu0 : u0 = zeroVertex (2 * (c.rows + c.cols)) :=
+    congrArg zeroVertex (by simp only [vertexLen, (wellFormed_iff_wellFormedB c).1 hc, ↓reduceIte])
+  have hT₁_eq0 : decodeT₁ c u0 = List.range c.rows := hu0 ▸ decodeT₁_zeroVertex c
+  have hT₂_eq0 : decodeT₂ c u0 = (List.range c.cols).map (· + c.rows) := hu0 ▸ decodeT₂_zeroVertex c
+  have h02_0 : 0 ∉ decodeT₂ c u0 := fun h => match List.mem_map.1 (hT₂_eq0 ▸ h) with
+    | ⟨_, _, hj⟩ => Nat.not_lt_zero _ (hj ▸ Nat.lt_add_left _ hc.1)
   have hidx0 : halfEdgeIndexExec c (decodeT₁ c u0) (decodeT₂ c u0) false = targetSign c := by
     obtain ⟨_, hT₁, hT₂, hacl, _, _⟩ := validNode_props hc hvalid_zero
-    rw [halfEdgeIndexExec_eq c hc.1 hT₁ hT₂ false hacl
-        (fun h => h02_0 (Finset.mem_decodeFinEquiv.1 h)),
-      LemkeHowson.halfEdgeIndex_zero_zero _ _ _ _ _ _ _
-        (hT₁_eq0 ▸ finsetOfList_range_rows c.rows c.cols)
-        (hT₂_eq0 ▸ finsetOfList_map_add_rows c.rows c.cols)
-        (by
-          ext i j
-          simp only [Matrix.submatrix_apply, Function.comp_apply, Equiv.refl_apply,
-            Matrix.map_apply, intMatP_inl, Matrix.neg_apply, Matrix.one_apply]
-          by_cases hij : i = j <;> simp [hij])
-        (by
-          ext i j
-          simp only [Matrix.submatrix_apply, Function.comp_apply, Equiv.refl_apply,
-            Matrix.map_apply, intMatQ_inr, Matrix.neg_apply, Matrix.one_apply]
-          by_cases hij : i = j <;> simp [hij]),
+    have hdiag {α β : Type} [DecidableEq β] {M : Matrix α β ℤ} {f : β → α}
+        (hM : ∀ i j, M (f i) j = if i = j then -1 else 0) :
+        (M.map (Int.cast : ℤ → ℚ)).submatrix (Equiv.refl _ ∘ f) (Equiv.refl _) = -1 :=
+      Matrix.ext fun i j => by by_cases hij : i = j <;> simp only [Matrix.submatrix_apply,
+        Function.comp_apply, Equiv.refl_apply, Matrix.map_apply, hM, Matrix.neg_apply,
+        Matrix.one_apply, hij, ↓reduceIte, Int.cast_neg, Int.cast_one, Int.cast_zero, neg_zero]
+    rw [halfEdgeIndexExec_eq c hc.1 hT₁ hT₂ false hacl (h02_0 ∘ Finset.mem_decodeFinEquiv.1),
+      LemkeHowson.halfEdgeIndex_zero_zero _ _ _ _ _ _ _ (hT₁_eq0 ▸ finsetOfList_range_rows _ _)
+        (hT₂_eq0 ▸ finsetOfList_map_add_rows _ _) (hdiag (intMatP_inl _)) (hdiag (intMatQ_inr _)),
       ← targetSign_eq]
+  have hts := targetSign_eq_one_or_neg_one c
   have hpred0 : pred (c, u0) = u0 := by
-    have hne_neg : halfEdgeIndexExec c (decodeT₁ c u0) (decodeT₂ c u0) false ≠ -targetSign c := by
-      rw [hidx0]; rcases targetSign_eq_one_or_neg_one c with h | h <;> omega
-    dsimp only [pred, stepGraph]
-    simp [hvalid_zero, hne_neg, h01_0]
+    simp only [pred, stepGraph, hvalid_zero, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hidx0,
+      (hts.elim (by omega) (by omega) : targetSign c ≠ -targetSign c), decide_false,
+      Bool.false_and, hT₁_eq0 ▸ List.mem_range.2 hc.1, decide_true, Bool.and_false]
+  have hact {a : Prop} [Decidable a] {x y : ℤ} (ha : ¬a) (hx : x = y) :=
+    (Bool.and_eq_true _ _).mpr ⟨(Bool.not_eq_true' _).mpr (decide_eq_false ha), decide_eq_true hx⟩
   have hu_ne_zero : u ≠ u0 := by
     rintro rfl
-    have hrt := stepGraph_roundTrip hc false hvalid_zero (.inl (by simp [h02_0, hidx0]))
-    have hout : hasOut vertexLen pred succ c u0 = true := by
-      simp only [hasOut, decide_eq_true_eq]; exact ⟨hrt.2.2, hrt.2.1, hrt.2.1⟩
-    rcases hu with ⟨-, hrel⟩
-    simp [u0, hout] at hrel
-  have hcl : 0 ∈ decodeT₁ c u ∨ 0 ∈ decodeT₂ c u := by
-    by_contra hnot
-    push Not at hnot
-    obtain ⟨h01, h02⟩ := hnot
-    obtain ⟨hT₁, hT₂, p, htx, hty, _, _⟩ := node_of_isValidNodeExec hc hu_valid
-    have hidx_opp := halfEdgeIndexExec_true_eq_neg_false_of_node hc hT₁ hT₂ p htx hty h01 h02
-    have hidx_sq : halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false = targetSign c ∨
-        halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false = -targetSign c := by
-      have heq := halfEdgeIndexExec_eq_of_node hc hT₁ hT₂ p htx hty false h02
-      have hne0 : halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false ≠ 0 := by
-        rw [heq]
-        exact LemkeHowson.halfEdgeIndex_ne_zero (Equiv.refl _) (Equiv.refl _) (Equiv.refl _)
-          (Fintype.card_sum.trans (by simp)) p (hT₁ := htx ▸ hT₁.card) (hT₂ := hty ▸ hT₂.card)
-          (side := false) fun h => h02 (Finset.mem_decodeFinEquiv.1 (hty ▸ h))
-      have hle1 : |halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false| ≤ 1 := by
-        rw [heq, LemkeHowson.halfEdgeIndex]
-        have hs1 : ∀ z : ℤˣ, |(z : ℤ)| ≤ 1 := fun z => by
-          rcases Int.units_eq_one_or z with rfl | rfl <;> norm_num
-        have hs2 : ∀ x : ℚ, |LemkeHowson.signOfK x| ≤ 1 := fun x => by
-          simp only [LemkeHowson.signOfK]; cases SignType.sign x <;> norm_num
-        split_ifs
-        · rw [abs_mul, abs_mul]
-          exact mul_le_mul (mul_le_mul (hs1 _) (hs2 _) (abs_nonneg _) (by norm_num))
-            (hs2 _) (abs_nonneg _) (by norm_num)
-        · norm_num
-      have habs : |halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false| = 1 := by
-        have := abs_pos.2 hne0; omega
-      rw [abs_eq (by norm_num : (0 : ℤ) ≤ 1)] at habs
-      rcases targetSign_eq_one_or_neg_one c with hts | hts <;> rcases habs with h1 | h1 <;>
-        [exact .inl (by omega); exact .inr (by omega); exact .inr (by omega); exact .inl (by omega)]
-    have hout : hasOut vertexLen pred succ c u = true := by
-      have hrt := stepGraph_roundTrip hc false hu_valid
-        (hidx_sq.imp (fun hpos => by simp [h02, hpos]) (fun hneg => by simp [h01, hidx_opp, hneg]))
-      simp only [hasOut, decide_eq_true_eq]
-      exact ⟨hrt.2.2, hrt.2.1, fun h0 =>
-        hu_ne_zero ((hrt.2.2.symm.trans (congrArg (fun w => pred (c, w)) h0)).trans hpred0)⟩
-    have hin : hasIn vertexLen pred succ c u = true := by
-      have hrt := stepGraph_roundTrip hc true hu_valid
-        (hidx_sq.symm.imp (fun hneg => by simp [h02, hneg])
-          (fun hpos => by simp [h01, hidx_opp, hpos]))
-      simp only [hasIn, decide_eq_true_eq]
-      exact ⟨hrt.2.2, hrt.2.1, hu_ne_zero⟩
-    rcases hu with ⟨-, hrel⟩
-    have hu_ne' : u ≠ zeroVertex (vertexLen c) := hu_ne_zero
-    simp [hin, hout, hu_ne'] at hrel
-  exact ⟨hu_valid, hu_ne_zero, hcl⟩
+    obtain ⟨-, hne, hrt⟩ := stepGraph_roundTrip hc false hvalid_zero (.inl (hact h02_0 hidx0))
+    simpa [u0, hasIn, show hasOut vertexLen pred succ c u0 = true from
+      decide_eq_true ⟨hrt, hne, hne⟩] using hu.2
+  refine ⟨hu_valid, hu_ne_zero, by_contra fun h => match not_or.mp h with | ⟨h01, h02⟩ => ?_⟩
+  obtain ⟨hT₁, hT₂, p, htx, hty, _, _⟩ := node_of_isValidNodeExec hc hu_valid
+  have hopp := halfEdgeIndexExec_true_eq_neg_false_of_node hc hT₁ hT₂ p htx hty h01 h02
+  have hidx_sq : halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false = targetSign c ∨
+      halfEdgeIndexExec c (decodeT₁ c u) (decodeT₂ c u) false = -targetSign c := by
+    rw [halfEdgeIndexExec_eq_of_node hc hT₁ hT₂ p htx hty false h02]
+    refine (show ∀ k : ℤ, k ≠ 0 → -1 ≤ k ∧ k ≤ 1 → k = targetSign c ∨ k = -targetSign c from
+      fun _ _ _ => by rcases hts with h | h <;> omega) _
+      (LemkeHowson.halfEdgeIndex_ne_zero (Equiv.refl _) (Equiv.refl _) (Equiv.refl _)
+        (Fintype.card_sum.trans (by simp)) p (hT₁ := htx ▸ hT₁.card) (hT₂ := hty ▸ hT₂.card)
+        (side := false) fun h => h02 (Finset.mem_decodeFinEquiv.1 (hty ▸ h))) ?_
+    have hprod (z : ℤˣ) (s₁ s₂ : SignType) : -1 ≤ (z : ℤ) * s₁ * s₂ ∧ (z : ℤ) * s₁ * s₂ ≤ 1 := by
+      rcases Int.units_eq_one_or z with rfl | rfl <;> cases s₁ <;> cases s₂ <;> decide
+    rw [LemkeHowson.halfEdgeIndex]
+    split_ifs <;> first | exact hprod _ _ _ | decide
+  obtain ⟨-, hne_o, hrt_o⟩ := stepGraph_roundTrip hc false hu_valid
+    (hidx_sq.imp (hact h02) fun h => hact h01 (hopp.trans ((congrArg (-·) h).trans (neg_neg _))))
+  obtain ⟨-, hne_i, hrt_i⟩ := stepGraph_roundTrip hc true hu_valid
+    (hidx_sq.symm.imp (hact h02) fun h => hact h01 (hopp.trans (congrArg (-·) h)))
+  simpa [hu_ne_zero, u0, show hasIn vertexLen pred succ c u = true from
+      decide_eq_true ⟨hrt_i, hne_i, hu_ne_zero⟩,
+    show hasOut vertexLen pred succ c u = true from decide_eq_true ⟨hrt_o, hne_o, fun h =>
+      hu_ne_zero ((hrt_o.symm.trans (congrArg (pred ⟨c, ·⟩) h)).trans hpred0)⟩] using hu.2
 
 /-! ### Section 3: Witness extraction and `PPAD` membership -/
 

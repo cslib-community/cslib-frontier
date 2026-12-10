@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandProgram
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Memory
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Bounds
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Protected buffers for native queried products
@@ -86,13 +87,15 @@ Signed arithmetic has its separate original-entry magnitude envelope. -/
 @[expose] public def magnitudeBound (L A : ℕ) : ℕ :=
   PrunedQuery.magnitudeBound L (7 ^ L * A) (7 ^ L * A) + A
 
+attribute [local wram_arith] snapshotBase queryInputBase inputEnd wordBudget memoryEnd stampBase
+  scratchBase
+
 /-- Both low producer work areas and the complete original input precede its snapshot. -/
 public theorem producers_le_snapshot (L m N Q : ℕ) :
     BandPreparation.memoryEnd L m N ≤ snapshotBase L m N Q ∧
       Wanted.memoryLimit L m N Q ≤ snapshotBase L m N Q ∧
       inputEnd m N Q ≤ snapshotBase L m N Q := by
-  unfold snapshotBase
-  omega
+  wram_omega
 
 /-- The high buffers are adjacent and ordered, including zero-length answer arrays. -/
 public theorem buffer_order (L m N Q : ℕ) :
@@ -106,16 +109,10 @@ public theorem buffer_order (L m N Q : ℕ) :
 
 /-- Real original query addresses lie strictly inside the original input prefix. -/
 public theorem query_address_lt {m N Q i s : ℕ} (hi : i < Q) (hs : s < 2) :
-    queryInputBase m N + 2 * i + s < inputEnd m N Q := by
-  unfold queryInputBase inputEnd
-  omega
+    queryInputBase m N + 2 * i + s < inputEnd m N Q := by wram_omega
 
 /-- For any tensor level `L`, the reconstructed output slice lies within the word budget. -/
 public theorem outputBase_le_wordBudget (L m N Q : ℕ) :
-    outputBase L m N Q ≤ wordBudget L m N Q := by
-  have := Nat.zero_le (10 ^ L)
-  have := Nat.zero_le (2 * (L + 1) * 10 ^ L)
-  unfold wordBudget memoryEnd stampBase scratchBase
-  omega
+    outputBase L m N Q ≤ wordBudget L m N Q := by wram_omega [Nat.zero_le (10 ^ L)]
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.QueriedProduct

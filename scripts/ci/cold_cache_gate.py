@@ -6,10 +6,13 @@ The snapshot it waits for is the `.lake/packages` entry of the Actions cache
 
 After a change of `lean-toolchain` or `lake-manifest.json`, no snapshot matches until the first
 `main` build on the new pins has saved one, and a build that starts before then compiles
-everything from scratch. The build starts at once when the snapshot exists, when this commit
-itself changes the pins, when no `main` build is running, or at the deadline for its event
-(`deadline`). Repeated errors also let it start, and the script always exits 0. Needs `gh` with
-`actions: read`.
+everything from scratch. `--should-wait` runs as a bounded pre-check in `select-checks` (`id:
+cold-cache`), emitting `needed=false` so `cold-cache-gate` skips when the snapshot already exists,
+when this commit itself changes the pins, or when no `main` build is running (failing safe to
+`needed=true` on missing inputs or probe errors). When `cold-cache-gate` runs, the build starts at
+once when the snapshot exists, when this commit itself changes the pins, when no `main` build is
+running, or at the deadline for its event (`deadline`). Repeated errors also let it start, and the
+script always exits 0. Needs `gh` with `actions: read`.
 
 A build released at the deadline has no snapshot and compiles from scratch. A merge group must
 still finish that build before the merge queue's check timeout fails it, so its deadline is that
@@ -21,7 +24,9 @@ is longer than the 183 minutes `main` took to save the first snapshot after #773
 """
 import os
 import subprocess
+import sys
 import time
+from urllib.parse import quote
 
 try:
     from scripts.ci.cancel_stale_merge_groups import (ACTIVE, WORKFLOW, Error, gh, reason,
@@ -44,7 +49,7 @@ ROUND = 3 * 60
 def snapshot_exists(repository: str, prefix: str) -> bool:
     """Whether `main` has an Actions cache entry whose key starts with `prefix`."""
     return gh(f"repos/{repository}/actions/caches?ref=refs/heads/main&per_page=1"
-              f"&key={prefix}")["total_count"] > 0
+              f"&key={quote(prefix, safe='')}")["total_count"] > 0
 
 
 def main_is_building(repository: str) -> bool:
@@ -80,6 +85,9 @@ def deadline(repository: str, event: str, run_id: str) -> float:
     """
     if event != "merge_group":
         return time.monotonic() + PULL_REQUEST_WAIT
+    if not run_id or not run_id.isascii() or not run_id.isdigit():
+        print(f"Could not establish the merge group's deadline: invalid run id {run_id!r}")
+        return time.monotonic()
     try:
         budget = queue_timeout(repository) - COLD_BUILD - MARGIN
         created = timestamp(gh(f"repos/{repository}/actions/runs/{run_id}")["created_at"])
@@ -121,15 +129,55 @@ def gate(repository: str, prefix: str, deadline: float) -> tuple[str, int]:
     return "no time is left to wait", int(time.monotonic() - start)
 
 
-def main() -> int:
-    repository = os.environ["GITHUB_REPOSITORY"]
-    why, waited = gate(repository, os.environ["LAKE_KEY_PREFIX"],
-                       deadline(repository, os.environ["GITHUB_EVENT_NAME"],
-                                os.environ["GITHUB_RUN_ID"]))
+def should_wait(repository: str, prefix: str) -> tuple[bool, str]:
+    """Return whether `cold-cache-gate` must wait and why."""
+    if not repository or not prefix:
+        return True, "missing environment variable(s)"
+    try:
+        if snapshot_exists(repository, prefix):
+            return False, "snapshot exists"
+        if changes_pins():
+            return False, "this commit changes the pins"
+        if not main_is_building(repository):
+            return False, "no main build is running"
+    except Error as error:
+        return True, f"probe failed: {reason(error)}"
+    return True, "no main snapshot yet and a main build is running"
+
+
+def main(argv: list[str] | None = None) -> int:
+    repository = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    prefix = os.environ.get("LAKE_KEY_PREFIX", "").strip()
+    if argv == ["--should-wait"]:
+        wait, why = should_wait(repository, prefix)
+        print(f"Cold-cache gate needed={str(wait).lower()}: {why}", file=sys.stderr)
+        print(f"needed={str(wait).lower()}")
+        return 0
+    if argv:
+        raise SystemExit(f"error: unknown arguments: {' '.join(argv)}")
+    event = os.environ.get("GITHUB_EVENT_NAME", "").strip()
+    run_id = os.environ.get("GITHUB_RUN_ID", "").strip()
+    missing = [
+        name for name, value in (
+            ("GITHUB_REPOSITORY", repository),
+            ("LAKE_KEY_PREFIX", prefix),
+            ("GITHUB_EVENT_NAME", event),
+        )
+        if not value
+    ]
+    if event == "merge_group" and not run_id:
+        missing.append("GITHUB_RUN_ID")
+    if missing:
+        print(
+            "Lean build may start: missing environment variable(s) "
+            f"{', '.join(missing)} (waited 0 min)."
+        )
+        return 0
+    why, waited = gate(repository, prefix, deadline(repository, event, run_id))
     notice = "::notice title=Cold-cache gate::" if waited >= RETRY else ""
     print(f"{notice}Lean build may start: {why} (waited {waited // 60} min).")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

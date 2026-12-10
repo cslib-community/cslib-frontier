@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.Rectangular
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Rank of the padded test matrices
@@ -150,10 +151,7 @@ lemma raw_apply {w q M : ℕ} (A : Fin w → Matrix (Fin q) (Fin q) (F K))
     (R : Fin w → Matrix (Fin M) (Fin M) (F K)) (f : Fin q × Fin M → F K) (α : Fin q)
     (j : Fin M) :
     (raw A R).mulVec f (α, j) = ∑ i, ∑ γ, A i α γ * (R i).mulVec (fun b => f (γ, b)) j := by
-  simp only [Matrix.mulVec, dotProduct, raw, Finset.sum_mul, Finset.mul_sum, Fintype.sum_prod_type,
-    mul_assoc]
-  conv_rhs => rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun γ _ => Finset.sum_comm
+  sum_ring [Matrix.mulVec, dotProduct, raw, Fintype.sum_prod_type]
 
 /-- Pad vectors in the truncated column space with zeros. -/
 def extend (q M N : ℕ) : (Fin q × Fin N → F K) →ₗ[F K] (Fin q × Fin M → F K) where

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandMeaning
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Charged native splitting of tensor-string digits
@@ -142,33 +142,30 @@ theorem exec_split {w : ℕ} (L a : ℕ) (x : Data 96) (hx : SplitParameters L x
     ∃ y, ExecWithin w splitCode x y (13 * L + 10) ∧ SplitParameters L y ∧
       y.regs maskAcc = (parts L a).mask ∧ y.regs outerAcc = (parts L a).outer ∧
       y.regs innerAcc = (parts L a).inner ∧ y.mem = x.mem := by
-  let I (y : Data 96) : Prop := SplitProgress L a y ∧ y.mem = x.mem
-  have hb (y : Data 96) (hy : I y) (hc : (Cond.lt level levels).Holds y) :
-      ∃ z, ExecWithin w splitBody y z 11 ∧ I z ∧ L - z.regs level < L - y.regs level := by
-    obtain ⟨z, he, hz, hm, ht⟩ := exec_splitBody L a y hy.1 hc hfit
-    exact ⟨z, he, ⟨hz, hm.trans hy.2⟩, ht⟩
   wram_exec * [splitCode, splitHead]
-  wram_call (ExecWithin.loop_invariant I (fun y => L - y.regs level) hb ?_)
-    with y ⟨⟨hy, hym⟩, hc⟩
-  · have hlevel : y.regs level = L := by
-      simp only [Cond.holds_lt, hy.fixed.levels] at hc
+  wram_loop_invariant (fun y => SplitProgress L a y ∧ y.mem = x.mem)
+    measure (fun y => L - y.regs level) cost 11 [hx.levels]
+  · refine ⟨by regs_frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals wram_simp [ha, pow_zero, Nat.one_mul]
+    all_goals omega
+  · intro v m ⟨hy, hym⟩ hc
+    wram_call (exec_splitBody L a _ hy (by wram_simp [Cond.holds_lt, hx.levels]; omega) hfit)
+      with z ⟨hz, hm, ht⟩
+    exact ⟨le_rfl, ⟨hz, by wram_simp [hm, hym]⟩, by wram_simp at ht; exact ht⟩
+  · intro v m ⟨hy, hym⟩ hc
+    have hlevel : v level = L := by
       have := hy.level_le
+      wram_simp at this
       omega
-    refine ⟨by wram_simp; omega, hy.fixed, ?_, ?_, ?_, hym⟩
-    · simpa only [hlevel, Nat.sub_self, parts, Nat.mul_zero, Nat.add_zero] using hy.mask_value
-    · simpa only [hlevel, Nat.sub_self, parts, Nat.mul_zero, Nat.add_zero] using hy.outer_value
-    · simpa only [hlevel, Nat.sub_self, parts, Nat.mul_zero, Nat.add_zero] using hy.inner_value
-  · refine ⟨⟨by regs_frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl⟩
-    · wram_simp; exact Nat.zero_le L
-    · wram_simp; exact le_rfl
-    · wram_simp; rfl
-    · wram_simp; exact le_rfl
-    · wram_simp; exact le_rfl
-    · wram_simp
-    · wram_simp
-    · wram_simp
-    · wram_simp; simp only [Nat.one_mul]
-    · wram_simp; simp only [Nat.one_mul]
-    · wram_simp; simp only [Nat.one_mul]
+    refine ⟨by omega, hy.fixed, ?_, ?_, ?_, hym⟩
+    · have hmv := hy.mask_value
+      wram_simp [hlevel, parts] at hmv
+      exact hmv
+    · have hov := hy.outer_value
+      wram_simp [hlevel, parts] at hov
+      exact hov
+    · have hiv := hy.inner_value
+      wram_simp [hlevel, parts] at hiv
+      exact hiv
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparation

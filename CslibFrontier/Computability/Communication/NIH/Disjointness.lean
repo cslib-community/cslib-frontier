@@ -16,7 +16,9 @@ import CslibFrontier.Probability.MutualInformation.DirectSum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Nat.Log
@@ -283,34 +285,18 @@ private lemma sum_sum_hellingerSq_le {κ α : Type*} [Fintype κ] [Finite α]
         (∑ a : α, (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2) / 2 =
       ∑ a : α, (∑ x : κ, ∑ y : κ,
         (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2) / 2 := by
-    simp_rw [← Finset.sum_div]
-    refine congrArg (· / (2 : ℝ)) ?_
-    calc ∑ x : κ, ∑ y : κ, ∑ a : α, (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2
-        = ∑ x : κ, ∑ a : α, ∑ y : κ, (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2 :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ a : α, ∑ x : κ, ∑ y : κ, (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2 :=
-          Finset.sum_comm
+    sum_ring
   have hrhs : ∑ x : κ, 2 * (Fintype.card κ : ℝ) *
         ((∑ a : α, (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2) / 2) =
       ∑ a : α, (Fintype.card κ : ℝ) *
         ∑ x : κ, (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2 := by
-    have hstep (x : κ) : 2 * (Fintype.card κ : ℝ) *
-          ((∑ a : α, (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2) / 2) =
-        ∑ a : α, (Fintype.card κ : ℝ) *
-          (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2 := by
-      rw [← Finset.mul_sum]; ring
-    simp_rw [hstep]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun a _ => (Finset.mul_sum _ _ _).symm
+    sum_ring
   rw [hlhs, hrhs]
   refine Finset.sum_le_sum fun a _ => ?_
   let w : κ → ℝ := fun x => Real.sqrt (P x a).toReal - Real.sqrt (P₀ a).toReal
   have hvar : ∑ x : κ, ∑ y : κ, (w x - w y) ^ 2 =
       2 * (Fintype.card κ : ℝ) * ∑ x : κ, w x ^ 2 - 2 * (∑ x : κ, w x) ^ 2 := by
-    have hexp (x y : κ) : (w x - w y) ^ 2 = w x ^ 2 - 2 * (w x * w y) + w y ^ 2 := by ring
-    simp_rw [hexp, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
-      Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum, ← Finset.sum_mul]
-    ring
+    sum_ring [sub_sq, Finset.card_univ]
   have hsub (x y : κ) : Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal = w x - w y := by
     simp only [w]; ring
   have hsq (x : κ) : (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2 = w x ^ 2 := by
@@ -764,21 +750,14 @@ private lemma coord_err_le {t n : ℕ}
   change ((π.bind outOf) (!target)).toReal ≤ ε
   rw [hswap, ENNReal.toReal_sum (fun _ _ =>
     ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (toOuterMeasure_ne_top _ _))]
-  calc ∑ x, ((PMF.pi ν x) * π.toOuterMeasure {p | p.run view x ≠ target}).toReal
-      = ∑ x, (PMF.pi ν x).toReal * (π.toOuterMeasure {p | p.run view x ≠ target}).toReal :=
-        Finset.sum_congr rfl fun x _ => ENNReal.toReal_mul
-    _ ≤ ∑ x, (PMF.pi ν x).toReal * ε := by
-        refine Finset.sum_le_sum fun x _ => ?_
-        by_cases hx : x ∈ (PMF.pi ν).support
-        · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-          obtain ⟨hdom, hval⟩ := htarg x hx
-          have hs := (ViewProtocol.PublicCoin.solves_iff.mp hsolves) x hdom
-          have hset : {p : ViewProtocol (fun _ : Fin t => BitString n) Bool |
-              p.run view x ≠ target} = {p | ¬target = p.run view x} := by ext p; simp [eq_comm]
-          rw [hset]
-          simpa only [ViewProtocol.PublicCoin.errorProb_eq, PMF.errorProb, hval] using hs
-        · simp [(PMF.apply_eq_zero_iff _ _).mpr hx]
-    _ = ε := by rw [← Finset.sum_mul, sum_toReal, one_mul]
+  simp_rw [ENNReal.toReal_mul]
+  refine sum_toReal_mul_le_of_support (PMF.pi ν) fun x hx => ?_
+  obtain ⟨hdom, hval⟩ := htarg x hx
+  have hs := (ViewProtocol.PublicCoin.solves_iff.mp hsolves) x hdom
+  have hset : {p : ViewProtocol (fun _ : Fin t => BitString n) Bool |
+      p.run view x ≠ target} = {p | ¬target = p.run view x} := by ext p; simp [eq_comm]
+  rw [hset]
+  simpa only [ViewProtocol.PublicCoin.errorProb_eq, PMF.errorProb, hval] using hs
 
 private lemma coord_jensenShannon_eq {t n : ℕ} (j : Fin n) (dRest : Fin n → Fin t) (a : Fin t)
     (p : ViewProtocol (fun _ : Fin t => BitString n) Bool) :

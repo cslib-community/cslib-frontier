@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 public import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import CslibFrontier.Foundations.Data.MvPolynomial.TranslatedMonomial
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.SumRing
 import Mathlib.RingTheory.MvPolynomial.Basic
 
 /-!
@@ -74,27 +76,6 @@ private noncomputable def ind (T : Finset σ) : σ →₀ ℕ := ∑ j ∈ T, Fi
 private theorem ind_apply [DecidableEq σ] (T : Finset σ) (j : σ) :
     ind T j = if j ∈ T then 1 else 0 := by
   simp [ind, Finsupp.single_apply]
-
-private theorem ind_injective : Function.Injective (ind : Finset σ → σ →₀ ℕ) := by
-  classical
-  intro S T h
-  ext j
-  have := DFunLike.congr_fun h j
-  rw [ind_apply, ind_apply] at this
-  by_cases hS : j ∈ S <;> by_cases hT : j ∈ T <;> simp_all
-
-omit [IsDomain R] in
-private theorem coeff_ind_prod_X_add_C [DecidableEq σ] {Y T : Finset σ} (hT : T ⊆ Y)
-    (b : σ → R) : (∏ j ∈ Y, (X j + C (b j))).coeff (ind T) = ∏ j ∈ Y \ T, b j := by
-  rw [Finset.prod_add, coeff_sum, Finset.sum_eq_single T]
-  · rw [← map_prod, show ∏ j ∈ T, (X j : MvPolynomial σ R) = monomial (ind T) 1 from
-      (monomial_sum_one T _).symm, mul_comm, C_mul_monomial, mul_one, coeff_monomial,
-      ite_eq_left rfl]
-  · intro S _ hS
-    rw [← map_prod, show ∏ j ∈ S, (X j : MvPolynomial σ R) = monomial (ind S) 1 from
-      (monomial_sum_one S _).symm, mul_comm, C_mul_monomial, mul_one, coeff_monomial,
-      ite_eq_right fun h => hS (ind_injective h)]
-  · exact fun h => absurd (mem_powerset.2 hT) h
 
 /-- **Small-support concentration under a generic shift.** Let `w < 2 ^ k` and let `γ` be a point
 such that, for every set `Y` of `k` variables, the products of the coordinates of `γ` over the
@@ -180,36 +161,37 @@ theorem exists_mem_support_shift_card_lt {γ : σ → R} {k w : ℕ} (hw : w < 2
   have hcoef : ∀ T ⊆ Y, ∑ i, aeval b (q i) * algebraMap F R ((p i).coeff (ind (Y \ T))) =
       G.coeff m₀ * ∏ j ∈ T, (-γ j) := fun T hT => by
     have h := congrArg (fun P => P.coeff (ind (Y \ T))) hkey
-    simp only [coeff_sum, coeff_C_mul, coeff_map] at h
-    rwa [coeff_ind_prod_X_add_C sdiff_subset, Finset.sdiff_sdiff_eq_self hT] at h
+    have hsupp : (ind (Y \ T)).support ⊆ Y := fun j hj => by
+      by_contra hjY
+      simp [ind_apply, hjY] at hj
+    have hY := coeff_prod_X_add_C_pow Y (fun j => -γ j) (fun _ => 1) (ind (Y \ T))
+    simp only [pow_one, ite_eq_left hsupp] at hY
+    simp only [coeff_sum, coeff_C_mul, coeff_map, hY] at h
+    rw [h]
+    congr 1
+    refine (prod_subset hT fun j hjY hjT => ?_).symm.trans (prod_congr rfl fun j hj => ?_)
+    · simp [ind_apply, hjY, hjT]
+    · simp [ind_apply, hj]
   -- a nonzero functional on the multilinear monomials in `Y` that kills every `p i`
   let Λ : (Y.powerset → F) →ₗ[F] (Fin w → F) := LinearMap.pi fun i =>
     ∑ T : Y.powerset, (p i).coeff (ind (Y \ (T : Finset σ))) • LinearMap.proj T
-  have hker : LinearMap.ker Λ ≠ ⊥ := LinearMap.ker_ne_bot_of_finrank_lt (by
-    rw [Module.finrank_fintype_fun_eq_card, Module.finrank_fintype_fun_eq_card,
-      Fintype.card_coe, Fintype.card_fin, card_powerset, hYk]
-    exact hw)
-  obtain ⟨c, hc, hc0⟩ := (Submodule.ne_bot_iff _).1 hker
+  obtain ⟨c, hc0, hc⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt Λ
+    (by rwa [Fintype.card_coe, Fintype.card_fin, card_powerset, hYk])
   have hΛ : ∀ i, ∑ T : Y.powerset, (p i).coeff (ind (Y \ (T : Finset σ))) * c T = 0 :=
     fun i => by
-      have h := congrFun (LinearMap.mem_ker.1 hc) i
+      have h := congrFun hc i
       simpa [Λ, LinearMap.sum_apply] using h
   have hsum : ∑ T : Y.powerset, c T • ∏ j ∈ (T : Finset σ), (-γ j) = 0 := by
     refine (mul_eq_zero.1 ?_).resolve_left (mem_support_iff.1 hm₀)
     calc G.coeff m₀ * ∑ T : Y.powerset, c T • ∏ j ∈ (T : Finset σ), (-γ j)
         = ∑ T : Y.powerset, c T • (G.coeff m₀ * ∏ j ∈ (T : Finset σ), (-γ j)) := by
-          rw [mul_sum]
-          exact sum_congr rfl fun T _ => mul_smul_comm _ _ _
+          sum_ring [Algebra.smul_def]
       _ = ∑ T : Y.powerset, c T •
             ∑ i, aeval b (q i) * algebraMap F R ((p i).coeff (ind (Y \ (T : Finset σ)))) :=
           sum_congr rfl fun T _ => by rw [hcoef T (mem_powerset.1 T.property)]
       _ = ∑ i, algebraMap F R (∑ T : Y.powerset, (p i).coeff (ind (Y \ (T : Finset σ))) * c T) *
             aeval b (q i) := by
-          simp only [smul_sum, map_sum, sum_mul]
-          rw [sum_comm]
-          refine sum_congr rfl fun i _ => sum_congr rfl fun T _ => ?_
-          rw [Algebra.smul_def, map_mul]
-          ring
+          sum_ring [Algebra.smul_def, map_sum, map_mul]
       _ = 0 := by simp only [hΛ, map_zero, zero_mul, sum_const_zero]
   refine hc0 (funext fun T => ?_)
   have h := hγ Y hYk (fun T => if h : T ∈ Y.powerset then (-1) ^ T.card * c ⟨T, h⟩ else 0) ?_

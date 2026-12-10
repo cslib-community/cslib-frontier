@@ -15,14 +15,11 @@ import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -392,9 +389,7 @@ theorem computableInPolyTime_tableValue :
       (encProd encBits encBits) encBool := by
   unfold tableValue
   exact bitsGetDWithInput (fst encBits encBits)
-    (bitsBoundedBinaryValueWithInput (length_bits.comp (fst encBits encBits))
-      ((show ComputableInPolyTime List.reverse encBits encBits by fun_prop).comp
-        (snd encBits encBits))) false
+    (bitsBoundedBinaryValueWithInput (by polytime) (by polytime)) false
 
 /-- Checking well-formedness of a certificate is computable in polynomial time when `m` and `S`
 are given in unary. -/
@@ -406,15 +401,11 @@ theorem computableInPolyTime_validCertificate {γ : Type} {encIn : γ ↪ List B
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => validCertificate (m a) (S a) (w a)) encIn encBool := by
   have hc := computableInPolyTime_readCertificate hm hS hw
-  have hcode := computableInPolyTime_codeCheck hm hc.fst'
-  have hbound : ComputableInPolyTime
-      (fun a => decide ((readCertificate (m a) (S a) (w a)).2 <
-        m a + (readCertificate (m a) (S a) (w a)).1.length))
-      encIn encBool :=
-    binary_lt' hc.snd' (unary_to_binary.comp (unary_add.comp
-      (hm.prod ((length_list encGate).comp hc.fst'))))
-  unfold validCertificate
-  exact bool_and' hcode hbound
+  have := computableInPolyTime_codeCheck hm hc.fst'
+  have hlen : ComputableInPolyTime
+      (fun a => m a + (readCertificate (m a) (S a) (w a)).1.length) encIn encNat :=
+    unary_to_binary.comp (by polytime)
+  polytime [validCertificate]
 
 /-- Evaluating a certificate on an input is computable in polynomial time when `m` and `S` are
 given in unary. -/
@@ -445,20 +436,7 @@ theorem computableInPolyTime_checkCertificateOn {γ α : Type}
     ComputableInPolyTime
       (fun a => checkCertificateOn (tests a) input (accept a) (m a) (S a) (w a))
       encIn encBool := by
-  have hvalid := computableInPolyTime_validCertificate hm hS hw
-  have hout : ComputableInPolyTime
-      (fun p : γ × α => evalCertificate (m p.1) (S p.1) (w p.1) (input p.2))
-      (encProd encIn encTest) encBool :=
-    computableInPolyTime_evalCertificate (hm.comp (fst encIn encTest))
-      (hS.comp (fst encIn encTest)) (hw.comp (fst encIn encTest))
-      (hinput.comp (snd encIn encTest))
-  have htest : ComputableInPolyTime
-      (fun p : γ × α => accept p.1 p.2 (evalCertificate (m p.1) (S p.1) (w p.1) (input p.2)))
-      (encProd encIn encTest) encBool :=
-    haccept.comp ((id' (encIn := encProd encIn encTest)).prod hout)
-  unfold checkCertificateOn
-  simp only [List.all_eq_not_any_not]
-  exact bool_and' hvalid (bool_not.comp (anyWithInput htests (bool_not.comp htest)))
+  polytime [checkCertificateOn]
 
 /-- A generic certificate verifier is computable in polynomial time when its acceptance condition
 is polynomial-time and the number of inputs is bounded by the input length. -/
@@ -485,9 +463,8 @@ theorem computableInPolyTime_sampleBudget {γ : Type} {encIn : γ ↪ List Bool}
     (ht : ComputableInPolyTime t encIn encUnary)
     (hs : ComputableInPolyTime s encIn encNat) :
     ComputableInPolyTime (fun a => sampleBudget (m a) (t a) (s a)) encIn encUnary := by
-  have hcap : ComputableInPolyTime (fun a => t a * (2 * m a + 3) + 1) encIn encUnary := by
-    fun_prop
-  simpa only [sampleBudget, min_comm] using ComputableInPolyTime.binary_min_unary' hcap hs
+  simpa only [sampleBudget, min_comm] using
+    ComputableInPolyTime.binary_min_unary' (by polytime) hs
 
 /-- A certificate verifier on a table list, threshold, and certificate is computable in
 polynomial time from `encProd (encProd encT encNat) encBits` when table length is computable
@@ -506,19 +483,11 @@ theorem computableInPolyTime_checkCertificate_table {α : Type} {encT : List α 
           (sampleBudget (Nat.log 2 r.1.1.length) r.1.1.length r.1.2) r.2)
       (encProd (encProd encT encNat) encBits) encBool := by
   let encIn := encProd (encProd encT encNat) encBits
-  have hT : ComputableInPolyTime (fun r : (List α × ℕ) × List Bool => r.1.1)
-      encIn encT := (fst encT encNat).comp (fst _ _)
-  have hlen_r : ComputableInPolyTime (fun r : (List α × ℕ) × List Bool => r.1.1.length)
-      encIn encUnary := hlen.comp hT
   have hm : ComputableInPolyTime (fun r : (List α × ℕ) × List Bool =>
-      Nat.log 2 r.1.1.length) encIn encUnary := binary_log_two.comp (unary_to_binary.comp hlen_r)
-  have hs : ComputableInPolyTime (fun r : (List α × ℕ) × List Bool => r.1.2)
-      encIn encNat := (snd encT encNat).comp (fst _ _)
+      Nat.log 2 r.1.1.length) encIn encUnary := by polytime
   have hS : ComputableInPolyTime (fun r : (List α × ℕ) × List Bool =>
       sampleBudget (Nat.log 2 r.1.1.length) r.1.1.length r.1.2) encIn encUnary :=
-    computableInPolyTime_sampleBudget hm hlen_r hs
-  have hw : ComputableInPolyTime (fun r : (List α × ℕ) × List Bool => r.2)
-      encIn encBits := snd _ _
+    computableInPolyTime_sampleBudget hm (by polytime) (by polytime)
   have hsize : PolynomiallyBounded (fun L => L * L) := by fun_prop
   have hbudget (r : (List α × ℕ) × List Bool) :
       2 ^ Nat.log 2 r.1.1.length * (2 * Nat.log 2 r.1.1.length + 1) ≤
@@ -534,32 +503,13 @@ theorem computableInPolyTime_checkCertificate_table {α : Type} {encT : List α 
     calc 2 ^ Nat.log 2 T * (2 * Nat.log 2 T + 1) ≤ (T + 1) * (2 * T + 1) := by gcongr
       _ ≤ (encIn r).length * (encIn r).length :=
           Nat.mul_le_mul (by omega) hT_enc
-  have hproj : ComputableInPolyTime
-      (fun p : (((List α × ℕ) × List Bool) × List Bool) × Bool =>
-        ((p.1.1.1.1, p.1.2), p.2))
-      (encProd (encProd encIn encBits) encBool)
-      (encProd (encProd encT encBits) encBool) :=
-    (((fst _ _).fst'.fst'.fst').prod (fst _ _).snd').prod (snd _ _)
-  have haccept_full : ComputableInPolyTime
-      (fun p : (((List α × ℕ) × List Bool) × List Bool) × Bool => accept p.1.1.1.1 p.1.2 p.2)
-      (encProd (encProd encIn encBits) encBool) encBool :=
-    haccept.comp hproj
-  exact computableInPolyTime_checkCertificate hm hS hw
-    hsize hbudget haccept_full
+  exact computableInPolyTime_checkCertificate hm hS (by polytime) hsize hbudget (by polytime)
 
 /-- The verifier on raw data is polynomial-time. -/
 theorem computableInPolyTime_tableVerifier : ComputableInPolyTime tableVerifier
-    (encProd (encProd encBits encNat) encBits) encBool := by
-  have hval : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × Bool => tableValue p.1.1 p.1.2)
-      (encProd (encProd encBits encBits) encBool) encBool :=
-    computableInPolyTime_tableValue.comp ((fst _ _).fst'.prod (fst _ _).snd')
-  have haccept : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × Bool => p.2 == tableValue p.1.1 p.1.2)
-      (encProd (encProd encBits encBits) encBool) encBool :=
-    (snd _ _).beq hval
-  exact computableInPolyTime_checkCertificate_table (accept := fun T y out => out == tableValue T y)
-    length_bits (fun _ => le_rfl) haccept
+    (encProd (encProd encBits encNat) encBits) encBool :=
+  computableInPolyTime_checkCertificate_table (accept := fun T y out => out == tableValue T y)
+    length_bits (fun _ => le_rfl) (by polytime)
 
 /-- The MCSP verifier is polynomial-time, on certificates of arbitrary length. -/
 theorem computableInPolyTime_verifier :

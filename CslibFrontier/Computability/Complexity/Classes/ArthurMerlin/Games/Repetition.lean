@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Parallel repetition and error reduction for public-coin games
@@ -96,9 +96,7 @@ private theorem not_majority_toNat_le (g : GameShape) (k : ℕ) (W : List Bool �
   · rw [decide_eq_false hk, Bool.not_false, Bool.toNat_true, Nat.cast_one, one_div,
       ← div_eq_inv_mul, le_div_iff₀ (by positivity), one_mul]
     refine pow_le_pow_right₀ (by norm_num) ?_
-    have hsum := card_filter_add_card_filter_not (s := (univ : Finset (Fin (2 * k))))
-      (fun i => W (copyTranscript (2 * k) (↑i) g w) = true)
-    simp only [card_univ, Fintype.card_fin, Bool.not_eq_true, ← Bool.not_eq_true'] at hsum
+    simp only [Bool.not_eq_true', ← Bool.not_eq_true, card_filter_not, card_univ, Fintype.card_fin]
     omega
 
 /-- **Soundness of majority repetition.** -/
@@ -156,14 +154,11 @@ theorem computableInPolyTime_majority {γ : Type} {encIn : γ ↪ List Bool}
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => majority (evalShape G (len x)) (k x) (W x) (w x))
       encIn encBool := by
-  have h2k : ComputableInPolyTime (fun x => 2 * k x) encIn encUnary :=
-    ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod hk)
-  have hg : ComputableInPolyTime (fun x => evalShape G (len x)) encIn encGameShape :=
-    (computableInPolyTime_evalShape G).comp hlen
-  exact ComputableInPolyTime.unary_lt' hk (ComputableInPolyTime.countPWithInput
-    (ComputableInPolyTime.range.comp h2k)
-    (hW.comp ((ComputableInPolyTime.fst _ _).prod (computableInPolyTime_copyTranscript
-      (h2k.comp (.fst _ _)) (.snd _ _) (hg.comp (.fst _ _)) (hw.comp (.fst _ _))))))
+  have hcopy := computableInPolyTime_copyTranscript (encIn := encProd encIn encUnary)
+    (m := fun p => 2 * k p.1) (i := Prod.snd) (g := fun p => evalShape G (len p.1))
+    (w := fun p => w p.1) (by polytime) (by polytime)
+    ((computableInPolyTime_evalShape G).comp (by polytime)) (by polytime)
+  polytime [majority]
 
 /-- The majority of `2 k` parallel runs of a game verifier. -/
 def amplifiedVerifier (enc : α ↪ List Bool) (G : List (GamePlayer × Polynomial ℕ))
@@ -173,10 +168,8 @@ def amplifiedVerifier (enc : α ↪ List Bool) (G : List (GamePlayer × Polynomi
 theorem computableInPolyTime_amplifiedVerifier {enc : α ↪ List Bool}
     (G : List (GamePlayer × Polynomial ℕ)) (k : Polynomial ℕ) {V : α × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
-    ComputableInPolyTime (amplifiedVerifier enc G k V) (encProd enc encBits) encBool := by
-  have hlen := (ComputableInPolyTime.encoding_length enc).comp (.fst enc encBits)
-  exact computableInPolyTime_majority G hlen ((ComputableInPolyTime.unary_eval k).comp hlen)
-    (hV.comp ((ComputableInPolyTime.fst _ _).fst'.prod (.snd _ _))) (.snd _ _)
+    ComputableInPolyTime (amplifiedVerifier enc G k V) (encProd enc encBits) encBool :=
+  computableInPolyTime_majority G (by polytime) (by polytime) (by polytime) (by polytime)
 
 theorem eight_ninths_pow_le (e : ℕ) : (8 / 9 : ℚ) ^ (6 * e) ≤ (1 / 2) ^ e := by
   rw [pow_mul]

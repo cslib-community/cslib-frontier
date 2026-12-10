@@ -27,6 +27,8 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] directoryBase addressBound valueBase recordBase memoryEnd
+
 /-- Actual initialized construction, with all geometry and value work discharged. -/
 theorem exec_input {w L m t A B : ℕ} (a b : Fin (10 ^ L) → ℤ)
     (ha : ∀ i, (a i).natAbs ≤ A) (hb : ∀ i, (b i).natAbs ≤ B)
@@ -55,45 +57,38 @@ theorem exec_input {w L m t A B : ℕ} (a b : Fin (10 ^ L) → ℤ)
     (count_eligible_eq_card_boxes L m t).symm
   have hKS : K ≤ S := hK ▸ Nat.count_le _
   have hT : 10 ^ L ≤ S := Nat.le_mul_of_pos_left _ (by omega)
-  have hA : 4 + 10 ^ L ≤ directoryBase L := by unfold directoryBase; omega
-  have hB : 4 + 10 ^ L + 10 ^ L = directoryBase L := by unfold directoryBase; omega
+  have hA : 4 + 10 ^ L ≤ directoryBase L := by wram_omega
+  have hB : 4 + 10 ^ L + 10 ^ L = directoryBase L := by wram_omega
   obtain ⟨xL, xm, xt, xA, xB⟩ := input_readback L m t a b
   obtain ⟨u, hu, uL, um, ut, uA, uB, uD, uμ⟩ := exec_loadInput (L := L) (m := m) (t := t) x xL xm xt
-    (haddr.of_le (by unfold addressBound; dsimp only [S] at hT; omega))
+    (haddr.of_le (by wram_omega))
   obtain ⟨v, hv, vp, vK, vV, vcat⟩ := exec_geometry
     (L := L) (m := m) (t := t) (D := directoryBase L) u uL um ut uD
-    (haddr.of_le (by unfold addressBound directoryBase; dsimp only [S] at hKS hT; omega))
+    (haddr.of_le (by wram_omega))
   have vA : v.regs Reg.arrayA = 4 := by regs_frame
   have vB : v.regs Reg.arrayB = 4 + 10 ^ L := by regs_frame
   have vV' : v.regs Reg.values = valueBase L m t := vV
   have vleft (i : Fin (10 ^ L)) : v.mem (4 + i.val) = Signed.encode (a i) := by
-    rw [vcat.frame _ (by have := i.isLt; omega) (by
-      unfold directoryBase; have := i.isLt; omega), uμ]
+    rw [vcat.frame _ (by have := i.isLt; omega) (by wram_omega [i.isLt]), uμ]
     exact xA i
   have vright (i : Fin (10 ^ L)) : v.mem (4 + 10 ^ L + i.val) = Signed.encode (b i) := by
-    rw [vcat.frame _ (by have := i.isLt; omega) (by
-      unfold directoryBase; have := i.isLt; omega), uμ]
+    rw [vcat.frame _ (by have := i.isLt; omega) (by wram_omega [i.isLt]), uμ]
     exact xB i
   obtain ⟨y, hy, yvalues, yframe, yregs⟩ := exec_tile v
     (fun τ => a (Encoding.leafIndex τ)) (fun τ => b (Encoding.leafIndex τ))
     (fun τ => ha _) (fun τ => hb _) vp vV' vA vB (vK.trans hK)
     vcat (Nat.le_refl _) (by rw [← hK]; exact Nat.le_refl _)
-    (by unfold valueBase recordBase; omega)
-    (by unfold valueBase recordBase; omega)
+    (by wram_omega) (by wram_omega)
     (fun i => by simpa only [leafIndex_leafAt] using vleft i)
     (fun i => by simpa only [leafIndex_leafAt] using vright i)
-    (haddr.of_le (by
-      unfold addressBound valueBase recordBase directoryBase
-      dsimp only [K, S] at hKS hT
-      omega)) hmag
+    (haddr.of_le (by wram_omega)) hmag
   have he : ExecWithin (w + 2) program x y (timeBound L m t - 1) := (hu.seq (hv.seq hy)).mono
     (by simp only [timeBound, geometryTime, tileTime, count_eligible_eq_card_boxes]; omega)
   refine ⟨hi, y, he, he.bounded (Data.Bounded.init hi), by regs_frame, by regs_frame,
     by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-    fun s hs => (yframe _ (by unfold valueBase recordBase; omega)).trans (vcat.directory s hs),
+    fun s hs => (yframe _ (by wram_omega)).trans (vcat.directory s hs),
     yvalues, fun q hq => ?_⟩
-  rw [yframe _ (by unfold memoryEnd at hq; rw [← hK]; omega),
-    vcat.frame _ (by unfold memoryEnd valueBase recordBase at hq; omega)
-      (by unfold memoryEnd valueBase recordBase at hq; rw [← hK]; omega), uμ]
+  rw [yframe _ (by rw [← hK]; wram_omega),
+    vcat.frame _ (by wram_omega) (by rw [← hK]; wram_omega), uμ]
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable

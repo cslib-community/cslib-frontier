@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.PIR.CoveringCode
 public import CslibFrontier.Crypto.Protocols.PIR.Indexed
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Ring
 
@@ -200,28 +201,21 @@ variable {S D : Type} [Fintype D]
 theorem code_injective (K : ExactRadiusOneCover S D) : Function.Injective K.code :=
   Function.LeftInverse.injective K.assign_code
 
-open scoped Classical in
-private noncomputable def chooseAssign (code : S → D → Bool)
-    (hc : ∀ w, ∃ s, hammingDist (code s) w ≤ 1) (w : D → Bool) : S :=
-  if h : ∃ s, code s = w then Classical.choose h else Classical.choose (hc w)
-
 /-- Build an `ExactRadiusOneCover` canonically from any injective radius-`1` covering code
 `code : S → D → Bool`: each codeword `code s` is assigned to `s`, and each non-codeword is assigned
 to a covering codeword within Hamming distance `1`. -/
 noncomputable def ofHammingDist (code : S → D → Bool) (hinj : Function.Injective code)
     (hc : ∀ w, ∃ s, hammingDist (code s) w ≤ 1) : ExactRadiusOneCover S D where
   code := code
-  assign := chooseAssign code hc
-  assign_code s := by
-    have hex : ∃ s', code s' = code s := ⟨s, rfl⟩
-    rw [chooseAssign, dite_eq_left hex]
-    exact hinj (Classical.choose_spec hex)
+  assign := Function.extend code id fun w => (hc w).choose
+  assign_code s := hinj.extend_apply id _ s
   hammingDist_assign_le_one w := by
     by_cases hex : ∃ s, code s = w
-    · rw [chooseAssign, dite_eq_left hex, Classical.choose_spec hex, hammingDist_self]
+    · obtain ⟨s, rfl⟩ := hex
+      rw [hinj.extend_apply, id, hammingDist_self]
       exact Nat.zero_le 1
-    · rw [chooseAssign, dite_eq_right hex]
-      exact Classical.choose_spec (hc w)
+    · rw [Function.extend_apply' _ _ _ hex]
+      exact (hc w).choose_spec
 
 @[simp] theorem code_ofHammingDist (code : S → D → Bool) (hinj : Function.Injective code)
     (hc : ∀ w, ∃ s, hammingDist (code s) w ≤ 1) :
@@ -359,14 +353,11 @@ theorem indexedCommunication_indexedScheme (K : ExactRadiusOneCover S D) (ι : T
           pow_one, Nat.mul_comm (Fintype.card ι)])]
   simp only [Fintype.card_fun, Fintype.card_bool, ← pow_mul, Nat.mul_comm (Fintype.card ι),
     Nat.clog_pow 2 _ (by norm_num)]
-  calc ∑ s : S, (Fintype.card D * Fintype.card ι +
-        (1 + Fintype.card (K.AssignedNeighbour s) * Fintype.card ι))
-      = ∑ _s : S, (Fintype.card D * Fintype.card ι + 1) +
-          (∑ s : S, Fintype.card (K.AssignedNeighbour s)) * Fintype.card ι := by
-        rw [Finset.sum_mul, ← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = _ := by
-        rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, K.sum_card_assignedNeighbour]; ring
+  trans Fintype.card S * (Fintype.card D * Fintype.card ι + 1) +
+      (∑ s : S, Fintype.card (K.AssignedNeighbour s)) * Fintype.card ι
+  · sum_ring [Finset.card_univ]
+  · rw [K.sum_card_assignedNeighbour]
+    ring
 
 /-- **Theorem 1's exact communication count for arbitrary radius-`1` covers**
 [CGKS, Section 3.3, Theorem 1, p. 9][ChorGoldreichKushilevitzSudan1998]: on any nonempty coordinate

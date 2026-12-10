@@ -14,13 +14,10 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Enhanced target collision resistance
@@ -217,9 +214,7 @@ theorem TargetCollisionFinder.IsPPT.toEnhancedFinder
     {adversary : TargetCollisionFinder} (ha : adversary.IsPPT) :
     adversary.toEnhancedFinder.IsPPT where
   choose := ha.choose
-  find := ha.find.bind_with (by
-    polytime : ComputableInPolyTime
-      (fun r : (ℕ × List Bool × List Bool) × List Bool => (r.1.2.2, r.2)) _ _).isPPTOn
+  find := by realize_ppt [TargetCollisionFinder.toEnhancedFinder]
 
 /-- Running `adversary.toEnhancedFinder` in `enhancedTargetCollisionGame` produces the exact same
 output distribution as running `adversary` in `targetCollisionGame`. -/
@@ -276,8 +271,8 @@ theorem computableInPolyTime_appendKeyHash
     {H : ℕ → List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun ⟨n, k, msg⟩ => H n k msg) (encKeyedInput encBits) encBits) :
     ComputableInPolyTime (fun ⟨n, k, msg⟩ => appendKeyHash H n k msg)
-      (encKeyedInput encBits) encBits :=
-  ComputableInPolyTime.bitsAppend hH (by polytime)
+      (encKeyedInput encBits) encBits := by
+  realize_ppt [appendKeyHash]
 
 /-- Lift a `KeyedHashFamily` `H` to `H.appendKeyHash` (`H'(k, m) := H(k, m) ++ k`, encoding
 `(H(k, m), k)` in `T × K`, [BonehShoup2023], Exercise 8.27(d), p. 354), extending `digestLen n`
@@ -289,8 +284,6 @@ def KeyedHashFamily.appendKeyHash (H : KeyedHashFamily) : KeyedHashFamily where
   eval := Cslib.Crypto.appendKeyHash H.eval
   keyLen_polyTime := H.keyLen_polyTime
   digestLen_polyTime := by
-    have := H.digestLen_polyTime
-    have := H.keyLen_polyTime
     fun_prop
   polyTime := computableInPolyTime_appendKeyHash H.polyTime
   le_digestLen n := le_trans (H.le_digestLen n) (Nat.le_add_right _ _)
@@ -311,27 +304,7 @@ theorem EnhancedTargetCollisionFinder.IsPPT.toTargetFinder
     {adversary : EnhancedTargetCollisionFinder} (ha : adversary.IsPPT) :
     adversary.toTargetFinder.IsPPT where
   choose := ha.choose
-  find := ha.find.bind_with (by
-    polytime : ComputableInPolyTime
-      (fun r : (ℕ × List Bool × List Bool) × (List Bool × List Bool) => r.2.2) _ _).isPPTOn
-
-private theorem eval_enhancedTargetCollisionGame_appendKeyHash_le
-    (keyLen : ℕ → ℕ) (H : ℕ → List Bool → List Bool → List Bool)
-    (valid : ℕ → List Bool → Bool) (adversary : EnhancedTargetCollisionFinder) (n : ℕ) :
-    (ProbComp.eval (enhancedTargetCollisionGame keyLen (appendKeyHash H) valid adversary n)) true ≤
-      (ProbComp.eval (targetCollisionGame keyLen H valid adversary.toTargetFinder n)) true := by
-  simp only [enhancedTargetCollisionGame, targetCollisionGame,
-    EnhancedTargetCollisionFinder.toTargetFinder, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, bind_assoc, pure_bind]
-  apply PMF.bind_apply_mono_on_support; intro choice _
-  apply PMF.bind_apply_mono_on_support; intro k hk
-  apply PMF.bind_apply_mono_on_support; intro ans _
-  cases hcol : isEnhancedTargetCollision keyLen (appendKeyHash H) valid n k choice.1 ans.1 ans.2
-  · simp
-  · obtain ⟨hm₀, hm', hk'len, hne, happ⟩ := isEnhancedTargetCollision_eq_true_iff.mp hcol
-    obtain ⟨hh, rfl⟩ := List.append_inj' happ
-      (hk'len.trans (BitString.length_of_mem_support_uniformList hk).symm)
-    rw [isCollision_eq_true_iff.mpr ⟨hm₀, hm', fun heq => hne (Prod.ext rfl heq.symm), hh.symm⟩]
+  find := by realize_ppt [EnhancedTargetCollisionFinder.toTargetFinder]
 
 /-- **Boneh–Shoup Exercise 8.27(d) (concrete bound)**: winning probability in
 `enhancedTargetCollisionGame` against `appendKeyHash H` is at most the winning probability of
@@ -342,9 +315,19 @@ theorem succProbability_enhancedTargetCollisionGame_appendKeyHash_le
     Game.succProbability
         (ProbComp.eval (enhancedTargetCollisionGame keyLen (appendKeyHash H) valid adversary n)) ≤
       Game.succProbability
-        (ProbComp.eval (targetCollisionGame keyLen H valid adversary.toTargetFinder n)) :=
-  Game.succProbability_mono
-    (eval_enhancedTargetCollisionGame_appendKeyHash_le keyLen H valid adversary n)
+        (ProbComp.eval (targetCollisionGame keyLen H valid adversary.toTargetFinder n)) := by
+  simp only [enhancedTargetCollisionGame, targetCollisionGame,
+    EnhancedTargetCollisionFinder.toTargetFinder, ProbComp.eval_bind, ProbComp.eval_pure,
+    BitString.eval_sampleList, bind_assoc, pure_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun choice _ =>
+    Game.succProbability_bind_mono_on_support _ fun k hk =>
+      Game.succProbability_bind_mono_on_support _ fun ans _ => ?_
+  cases hcol : isEnhancedTargetCollision keyLen (appendKeyHash H) valid n k choice.1 ans.1 ans.2
+  · simp [Game.succProbability]
+  · obtain ⟨hm₀, hm', hk'len, hne, happ⟩ := isEnhancedTargetCollision_eq_true_iff.mp hcol
+    obtain ⟨hh, rfl⟩ := List.append_inj' happ
+      (hk'len.trans (BitString.length_of_mem_support_uniformList hk).symm)
+    rw [isCollision_eq_true_iff.mpr ⟨hm₀, hm', fun heq => hne (Prod.ext rfl heq.symm), hh.symm⟩]
 
 /-- **Boneh–Shoup Exercise 8.27(d)**: if `H` is target collision-resistant on `valid` with fixed
 key length `keyLen`, then `H'(k, m) := H(k, m) ++ k` is enhanced target collision-resistant on

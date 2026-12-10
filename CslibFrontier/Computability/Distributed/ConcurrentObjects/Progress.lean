@@ -726,6 +726,62 @@ private def rank (counter : ℕ) : CASCounterPhase → ℕ
 
 end CASCounterPhase
 
+private abbrev casCounterStep {P : Type*} [DecidableEq P]
+    (s : CASCounterState P) (p : P) : CASCounterState P × Bool :=
+  match s.threads p with
+  | .idle => (s, false)
+  | .readCounter =>
+    ({ s with threads := Function.update s.threads p (.tryCAS s.counter) }, false)
+  | .tryCAS expected =>
+    if s.counter = expected then
+      ({ counter := expected + 1, threads := Function.update s.threads p .idle }, true)
+    else
+      ({ s with threads := Function.update s.threads p .readCounter }, false)
+
+private theorem casCounterSystem_active_after_step_false {P : Type*} [DecidableEq P]
+    (s : CASCounterState P) (p : P) (hact : s.threads p ≠ .idle)
+    (hfalse : (casCounterStep s p).2 = false) :
+    (casCounterStep s p).1.threads p ≠ .idle := by
+  dsimp only [casCounterStep] at hfalse ⊢
+  cases htp : s.threads p with
+  | idle => exact absurd htp hact
+  | readCounter =>
+    simp only [ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
+  | tryCAS exp =>
+    simp only [htp] at hfalse ⊢
+    by_cases hc : s.counter = exp
+    · simp only [hc, ↓reduceIte] at hfalse
+      exact Bool.noConfusion hfalse
+    · simp only [hc, ↓reduceIte, ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
+
+private theorem casCounterSystem_idle_after_step_true {P : Type*} [DecidableEq P]
+    (s : CASCounterState P) (p : P) (hact : s.threads p ≠ .idle)
+    (htrue : (casCounterStep s p).2 = true) :
+    ¬ (casCounterStep s p).1.threads p ≠ .idle := by
+  dsimp only [casCounterStep] at htrue ⊢
+  cases htp : s.threads p with
+  | idle => exact absurd htp hact
+  | readCounter =>
+    simp only [htp] at htrue
+    exact Bool.noConfusion htrue
+  | tryCAS exp =>
+    simp only [htp] at htrue ⊢
+    by_cases hc : s.counter = exp
+    · simp only [hc, ↓reduceIte, ne_eq, Function.update_self, not_true_eq_false, not_false_eq_true]
+    · simp only [hc, ↓reduceIte] at htrue
+      exact Bool.noConfusion htrue
+
+private theorem casCounterSystem_step_frame_active {P : Type*} [DecidableEq P]
+    (s : CASCounterState P) (p q : P) (hact : s.threads p ≠ .idle) (hqp : q ≠ p) :
+    ((casCounterStep s p).1.threads q ≠ .idle) ↔ (s.threads q ≠ .idle) := by
+  dsimp only [casCounterStep]
+  cases htp : s.threads p with
+  | idle => exact absurd htp hact
+  | readCounter => simp only [Function.update_of_ne hqp]
+  | tryCAS exp =>
+    by_cases hc : s.counter = exp <;>
+      simp only [hc, ↓reduceIte, ne_eq, Function.update_of_ne hqp]
+
 /-- Original two-step optimistic `CAS` fetch-and-increment counter model (illustrating the `CAS`
 retry-loop starvation mechanism discussed in [MoirShavit2007], §1.1.3, p. 1-6):
 each operation reads `c := counter` in one step and attempts `CAS(&counter, c, c + 1)` in the next,
@@ -747,49 +803,15 @@ def casCounterSystem (P : Type*) [DecidableEq P] : ProgressSystem P where
         ({ counter := expected + 1, threads := Function.update s.threads p .idle }, true)
       else
         ({ s with threads := Function.update s.threads p .readCounter }, false)
-  invoke_only_idle := by
-    rintro s p _ ⟨hp, _⟩ hact
-    exact hact hp
-  active_after_invoke := by
-    rintro s p _ ⟨_, rfl⟩
-    simp only [ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
-  invoke_frame_active := by
-    rintro s p q _ ⟨_, rfl⟩ hqp
-    simp only [ne_eq, Function.update_of_ne hqp]
-  active_after_step_false := by
-    intro s p hact hfalse
-    cases htp : s.threads p with
-    | idle => exact absurd htp hact
-    | readCounter =>
-      simp only [ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
-    | tryCAS exp =>
-      simp only [htp] at hfalse ⊢
-      by_cases hc : s.counter = exp
-      · simp only [hc, ↓reduceIte] at hfalse
-        exact Bool.noConfusion hfalse
-      · simp only [hc, ↓reduceIte, ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
-  idle_after_step_true := by
-    intro s p hact htrue
-    cases htp : s.threads p with
-    | idle => exact absurd htp hact
-    | readCounter =>
-      simp only [htp] at htrue
-      exact Bool.noConfusion htrue
-    | tryCAS exp =>
-      simp only [htp] at htrue ⊢
-      by_cases hc : s.counter = exp
-      · simp only [hc, ↓reduceIte, ne_eq, Function.update_self, not_true_eq_false,
-          not_false_eq_true]
-      · simp only [hc, ↓reduceIte] at htrue
-        exact Bool.noConfusion htrue
-  step_frame_active := by
-    intro s p q hact hqp
-    cases htp : s.threads p with
-    | idle => exact absurd htp hact
-    | readCounter => simp only [Function.update_of_ne hqp]
-    | tryCAS exp =>
-      by_cases hc : s.counter = exp <;>
-        simp only [hc, ↓reduceIte, ne_eq, Function.update_of_ne hqp]
+  invoke_only_idle := fun ⟨hp, _⟩ hact => hact hp
+  active_after_invoke := fun ⟨_, h⟩ => h ▸ by simp
+  invoke_frame_active := fun ⟨_, h⟩ hqp => h ▸ by simp [Function.update_of_ne hqp]
+  active_after_step_false := fun hact hfalse => by
+    exact casCounterSystem_active_after_step_false _ _ hact hfalse
+  idle_after_step_true := fun hact htrue => by
+    exact casCounterSystem_idle_after_step_true _ _ hact htrue
+  step_frame_active := fun hact hqp => by
+    exact casCounterSystem_step_frame_active _ _ _ hact hqp
 
 /-- Original lock-freedom proof for `casCounterSystem` over finitely many processes (`[Finite P]`,
 illustrating [MoirShavit2007], §1.1.3, p. 1-6). -/
@@ -970,6 +992,62 @@ structure RacingClaimState (P : Type*) where
   /-- Per-process local control phase. -/
   threads : P → ClaimPhase
 
+private abbrev racingClaimStep {P : Type*} [DecidableEq P]
+    (s : RacingClaimState P) (p : P) : RacingClaimState P × Bool :=
+  match s.threads p with
+  | .idle => (s, false)
+  | .writeClaim =>
+    ({ owner := some p, threads := Function.update s.threads p .verifyClaim }, false)
+  | .verifyClaim =>
+    if s.owner = some p then
+      ({ s with threads := Function.update s.threads p .idle }, true)
+    else
+      ({ s with threads := Function.update s.threads p .writeClaim }, false)
+
+private theorem racingClaimSystem_active_after_step_false {P : Type*} [DecidableEq P]
+    (s : RacingClaimState P) (p : P) (hact : s.threads p ≠ .idle)
+    (hfalse : (racingClaimStep s p).2 = false) :
+    (racingClaimStep s p).1.threads p ≠ .idle := by
+  dsimp only [racingClaimStep] at hfalse ⊢
+  cases htp : s.threads p with
+  | idle => exact absurd htp hact
+  | writeClaim =>
+    simp only [ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
+  | verifyClaim =>
+    simp only [htp] at hfalse ⊢
+    by_cases ho : s.owner = some p
+    · simp only [ho, ↓reduceIte] at hfalse
+      exact Bool.noConfusion hfalse
+    · simp only [ho, ↓reduceIte, ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
+
+private theorem racingClaimSystem_idle_after_step_true {P : Type*} [DecidableEq P]
+    (s : RacingClaimState P) (p : P) (hact : s.threads p ≠ .idle)
+    (htrue : (racingClaimStep s p).2 = true) :
+    ¬ (racingClaimStep s p).1.threads p ≠ .idle := by
+  dsimp only [racingClaimStep] at htrue ⊢
+  cases htp : s.threads p with
+  | idle => exact absurd htp hact
+  | writeClaim =>
+    simp only [htp] at htrue
+    exact Bool.noConfusion htrue
+  | verifyClaim =>
+    simp only [htp] at htrue ⊢
+    by_cases ho : s.owner = some p
+    · simp only [ho, ↓reduceIte, ne_eq, Function.update_self, not_true_eq_false, not_false_eq_true]
+    · simp only [ho, ↓reduceIte] at htrue
+      exact Bool.noConfusion htrue
+
+private theorem racingClaimSystem_step_frame_active {P : Type*} [DecidableEq P]
+    (s : RacingClaimState P) (p q : P) (hact : s.threads p ≠ .idle) (hqp : q ≠ p) :
+    ((racingClaimStep s p).1.threads q ≠ .idle) ↔ (s.threads q ≠ .idle) := by
+  dsimp only [racingClaimStep]
+  cases htp : s.threads p with
+  | idle => exact absurd htp hact
+  | writeClaim => simp only [Function.update_of_ne hqp]
+  | verifyClaim =>
+    by_cases ho : s.owner = some p <;>
+      simp only [ho, ↓reduceIte, ne_eq, Function.update_of_ne hqp]
+
 /-- Original minimal shared-register claim-and-verify system (isolating the two-thread livelock
 mechanism discussed in [HerlihyLuchangcoMoir2003], §1, pp. 1–2): an active process writes its ID to
 `owner` (`writeClaim`) and completes on the next step (`verifyClaim`) iff no other process overwrote
@@ -991,49 +1069,15 @@ def racingClaimSystem (P : Type*) [DecidableEq P] : ProgressSystem P where
         ({ s with threads := Function.update s.threads p .idle }, true)
       else
         ({ s with threads := Function.update s.threads p .writeClaim }, false)
-  invoke_only_idle := by
-    rintro s p _ ⟨hp, _⟩ hact
-    exact hact hp
-  active_after_invoke := by
-    rintro s p _ ⟨_, rfl⟩
-    simp only [ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
-  invoke_frame_active := by
-    rintro s p q _ ⟨_, rfl⟩ hqp
-    simp only [ne_eq, Function.update_of_ne hqp]
-  active_after_step_false := by
-    intro s p hact hfalse
-    cases htp : s.threads p with
-    | idle => exact absurd htp hact
-    | writeClaim =>
-      simp only [ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
-    | verifyClaim =>
-      simp only [htp] at hfalse ⊢
-      by_cases ho : s.owner = some p
-      · simp only [ho, ↓reduceIte] at hfalse
-        exact Bool.noConfusion hfalse
-      · simp only [ho, ↓reduceIte, ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
-  idle_after_step_true := by
-    intro s p hact htrue
-    cases htp : s.threads p with
-    | idle => exact absurd htp hact
-    | writeClaim =>
-      simp only [htp] at htrue
-      exact Bool.noConfusion htrue
-    | verifyClaim =>
-      simp only [htp] at htrue ⊢
-      by_cases ho : s.owner = some p
-      · simp only [ho, ↓reduceIte, ne_eq, Function.update_self, not_true_eq_false,
-          not_false_eq_true]
-      · simp only [ho, ↓reduceIte] at htrue
-        exact Bool.noConfusion htrue
-  step_frame_active := by
-    intro s p q hact hqp
-    cases htp : s.threads p with
-    | idle => exact absurd htp hact
-    | writeClaim => simp only [Function.update_of_ne hqp]
-    | verifyClaim =>
-      by_cases ho : s.owner = some p <;>
-        simp only [ho, ↓reduceIte, ne_eq, Function.update_of_ne hqp]
+  invoke_only_idle := fun ⟨hp, _⟩ hact => hact hp
+  active_after_invoke := fun ⟨_, h⟩ => h ▸ by simp
+  invoke_frame_active := fun ⟨_, h⟩ hqp => h ▸ by simp [Function.update_of_ne hqp]
+  active_after_step_false := fun hact hfalse => by
+    exact racingClaimSystem_active_after_step_false _ _ hact hfalse
+  idle_after_step_true := fun hact htrue => by
+    exact racingClaimSystem_idle_after_step_true _ _ hact htrue
+  step_frame_active := fun hact hqp => by
+    exact racingClaimSystem_step_frame_active _ _ _ hact hqp
 
 /-- Original obstruction-freedom proof for `racingClaimSystem` (illustrating
 [HerlihyLuchangcoMoir2003], §1, p. 1): from any state, any active process `p` completes within at

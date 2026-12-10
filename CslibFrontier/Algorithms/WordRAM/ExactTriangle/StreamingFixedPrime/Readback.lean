@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Cursor
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 
 /-!
 # Immutable catalogue readback for streaming

@@ -14,7 +14,6 @@ import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # `NashProp`: local constraint propagation for arbitrary graphical games
@@ -101,7 +100,7 @@ namespace GraphicalGame
 
 /-- Explicit strategy function for grid point `k / m` on `Bool`. -/
 @[expose] noncomputable def binaryTauGridPoint (m k : ℕ) : Bool → ℝ :=
-  fun b => if b then 1 - (k : ℝ) / (m : ℝ) else (k : ℝ) / (m : ℝ)
+  boolMixed ((k : ℝ) / (m : ℝ))
 
 /-- Finite `Finset` of binary mixed strategies on the `τ = 1 / m` grid (`{0, 1/m, …, 1}`)
 ([Kearns2007], §§7.3.1, 7.3.3, pp. 167–169). -/
@@ -117,29 +116,19 @@ theorem mem_binaryTauGridFinset_iff {m : ℕ} (hm : 1 ≤ m) {x : Bool → ℝ} 
   simp only [Finset.mem_image, Finset.mem_range, Nat.lt_succ_iff, binaryTauGrid, Set.mem_ofPred_eq]
   constructor
   · rintro ⟨k, hk, rfl⟩
-    have hdiv : (k : ℝ) / (m : ℝ) ≤ 1 := (div_le_one hm_pos).mpr (Nat.cast_le.mpr hk)
-    refine ⟨isMixedStrategy_iff.mpr ⟨fun b => ?_, by simp [binaryTauGridPoint]⟩, k, hk, rfl⟩
-    cases b
-    · simp only [binaryTauGridPoint, Bool.false_eq_true, ↓reduceIte]; positivity
-    · simp only [binaryTauGridPoint, ↓reduceIte]; linarith
+    refine ⟨isMixedStrategy_boolMixed_iff.mpr
+      ⟨by positivity, (div_le_one hm_pos).mpr (Nat.cast_le.mpr hk)⟩, k, hk, rfl⟩
   · rintro ⟨hx, k, hk, hxf⟩
-    refine ⟨k, hk, ?_⟩
-    funext b
-    have hsum : x true + x false = 1 := by simpa only [Fintype.sum_bool] using hx.sum_eq_one
-    cases b
-    · simpa [binaryTauGridPoint] using hxf.symm
-    · simp only [binaryTauGridPoint, ↓reduceIte]; linarith
+    exact ⟨k, hk, by rw [binaryTauGridPoint, ← hxf, ← eq_boolMixed_of_isMixedStrategy hx]⟩
 
 theorem card_binaryTauGridFinset {m : ℕ} (hm : 1 ≤ m) :
     (binaryTauGridFinset m).card = m + 1 := by
   classical
   have hm_ne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   unfold binaryTauGridFinset
-  rw [Finset.card_image_of_injective _ fun k₁ k₂ h => ?_, Finset.card_range]
-  have hf := congrFun h false
-  simp only [binaryTauGridPoint, Bool.false_eq_true, ↓reduceIte] at hf
-  have hcast : (k₁ : ℝ) = (k₂ : ℝ) := (div_left_inj₀ hm_ne).mp hf
-  exact Nat.cast_injective hcast
+  rw [Finset.card_image_of_injective _ (show Function.Injective (binaryTauGridPoint m) from
+    fun _ _ h => Nat.cast_injective ((div_left_inj₀ hm_ne).mp (boolMixed_injective h))),
+    Finset.card_range]
 
 /-! ### `NashProp` directed-edge tables and local constraint propagation -/
 

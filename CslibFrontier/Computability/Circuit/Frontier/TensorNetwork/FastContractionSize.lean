@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The encoded sizes of the calls of the native contraction recursion
@@ -82,21 +83,14 @@ theorem length_enc_inr_le {fl : List ℕ} {m P k : ℕ} {d : PacketDesc} (h : Pa
   obtain ⟨hp, hnb, hfl', ha, hL, hi, htl, ht, hcols, hζ, hζ1, htags, hslots, hβ, hβ'⟩ := h
   have h2m : 2 * (m + 1) ≤ B := le_trans (Nat.le_mul_of_pos_right _ (by omega)) hB
   have hP1 : P + 1 ≤ B := le_trans (Nat.le_mul_of_pos_left _ (by omega)) hB
-  have hLm : 2 ^ d.ctx.a ≤ m + 1 := by
-    rcases Nat.eq_zero_or_pos m with h0 | h0
-    · rw [h0, Nat.log_zero_right, Nat.le_zero] at ha; rw [ha, h0]; simp
-    · exact (two_pow_le_of_le_log ha (by omega)).trans (Nat.le_succ _)
+  have hLm : 2 ^ d.ctx.a ≤ m + 1 := by nat_log
   have htiles : d.ctx.tiles ≤ 2 * (m + 1) := by
-    rw [htl, pow_succ]
-    have := Nat.pow_le_pow_right (n := 2) (by norm_num) hi
-    omega
-  have haL := Nat.lt_two_pow_self (n := d.ctx.a)
-  have hiL := Nat.lt_two_pow_self (n := d.ctx.i)
-  have hiL' : 2 ^ d.ctx.i ≤ 2 ^ d.ctx.a := Nat.pow_le_pow_right (by norm_num) hi
+    rw [htl]
+    nat_log
   have hflB : d.ctx.fl.length ≤ B := by rw [hfl']; exact hfl
   have hfl1' : ∀ z ∈ d.ctx.fl, z ≤ 1 := by rw [hfl']; exact hfl1
-  have hctx := length_enc_packetCtx_le d.ctx (B := B) (by omega) hflB hfl1' (by omega) (by omega)
-    (by omega) (by omega) (by omega) (by omega) hcols (hζ.trans hfl) hζ1
+  have hctx := length_enc_packetCtx_le d.ctx (B := B) (by omega) hflB hfl1' (by nat_log)
+    (by nat_log) (by nat_log) (by omega) (by nat_log) (by omega) hcols (hζ.trans hfl) hζ1
   have htg : (encList (encProd encBool encNat) d.ports).length ≤ B * (2 * (B + 3) + 1) := by
     refine (length_encList_le _ _ (b := B + 3) fun b hb => ?_).trans
       (Nat.mul_le_mul_right _ (htags ▸ hk))
@@ -112,7 +106,7 @@ theorem length_enc_inr_le {fl : List ℕ} {m P k : ℕ} {d : PacketDesc} (h : Pa
         _ ≤ 2 * (m + 1) * (P + 1) := Nat.mul_le_mul htiles (hp.trans (Nat.le_succ _))
         _ ≤ B := hB
   rw [length_encSum]
-  simp only [Sum.elim_inr, encPacketDesc, length_encProd]
+  simp only [Sum.elim_inr, encPacketDesc_apply, encPacketDescFields, length_encProd]
   linarith
 
 /-- **The encoded length of a call** is at most `64 (B + 1) ^ 3 + 2 B R` when its scale, depth,
@@ -263,7 +257,7 @@ reduced at precision `N`. -/
 theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc (List ℕ)}
     {B : ℕ}
     (hst : ∀ s, o = some s →
-      let (j, i, β, g) := s
+      let ⟨j, i, β, g⟩ := s
       j ≤ B ∧ i ≤ B ∧ β.length ≤ B ∧ (∀ b ∈ β, b ≤ B) ∧ g ≤ B)
     (hacc : AccReduced N fl acc)
     (hst' : let (_, _, stored) := acc; stored.length ≤ B)
@@ -276,11 +270,11 @@ theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc
   have hopt : (encSilentOption ChildCursor.encState o).length ≤ 4 * B ^ 2 + 7 * B + 4 := by
     rcases o with _ | ⟨j, i, β, g⟩
     · simp [encSilentOption]
-    · obtain ⟨h1, h2, h3, h4, h5⟩ := hst (j, i, β, g) rfl
+    · obtain ⟨h1, h2, h3, h4, h5⟩ := hst ⟨j, i, β, g⟩ rfl
       have hβ := (length_encList_le encNat _ (b := B) fun b hb => length_encNat_le (h4 b hb)).trans
         (Nat.mul_le_mul_right _ h3)
-      simp only [encSilentOption, Function.Embedding.coeFn_mk, Option.elim_some, List.length_cons,
-        ChildCursor.encState, length_encProd, encUnary_apply, List.length_replicate]
+      simp only [encSilentOption_some, List.length_cons, ChildCursor.encState_apply,
+        ChildCursor.encStateFields, length_encProd, encUnary_apply, List.length_replicate]
       linarith
   have hstored := (length_encList_le (encList encNat) _ (b := B * (2 * B + 1)) fun y hy =>
     hred y (hstored_red y hy)).trans (Nat.mul_le_mul_right _ hst')
@@ -339,9 +333,7 @@ theorem active_numbers (ha : active x = true) (hM : x.edges ≤ x.scale) :
       split_ifs
       · omega
       · exact (List.length_filter_le _ _).trans List.length_range.le
-    calc 2 ^ (level x ((nodes x).getD j 0) + 1) ≤ 2 ^ (slots x + 1 + 1) :=
-          Nat.pow_le_pow_right (by norm_num) (by omega)
-      _ ≤ 4 * x.scale := by rw [pow_succ]; omega
+    nat_log
 
 /-- **The frames of an active call** with at most `m` edges at scale `m` have encoded length at
 most `64 (B + 1) ^ 3` for `B = frameBound x`. -/

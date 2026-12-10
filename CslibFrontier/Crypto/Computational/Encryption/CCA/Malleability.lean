@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Malleable encryption is not CCA secure
@@ -89,32 +88,16 @@ theorem isPPT_maulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk) (encProd encUnary encBits)
       encBits) :
     (maulAdversary msg₀ msg₁ maul target).IsPPT encMsg where
-  choose :=
-    ((hmsg₀.prod hmsg₁).prod (ComputableInPolyTime.snd encUnary encBits)).isOraclePPTOn.isOraclePPT
-  guess := by
-    have hst : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => (p.1, p.2.1))
-        encGuessInput (encProd encUnary encBits) := by
-      fun_prop
-    have ht := htarget.comp hst
-    have hout : ComputableInPolyTime
-        (fun p : (ℕ × List Bool × List Bool) × List Bool => p.2 == target p.1.1 p.1.2.1)
-        (encProd encGuessInput encBits) encBool :=
-      (ComputableInPolyTime.snd encGuessInput encBits).beq
-        (ht.comp (ComputableInPolyTime.fst encGuessInput encBits))
-    exact (IsOraclePPTOn.query_take () hmaul (by fun_prop)).bind_with hout.isOraclePPTOn
+  choose := by realize_ppt [maulAdversary]
+  guess := by realize_ppt [maulAdversary]
 
 /-- The malleability attacker `maulAdversary` makes `0` Phase 1 decryption queries and at most `1`
 Phase 2 decryption query. -/
 theorem isQueryBounded_maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool) :
-    (maulAdversary msg₀ msg₁ maul target).IsQueryBounded (fun _ => 0) (fun _ => 1) := by
-  refine ⟨fun _ _ => ?_, fun n state ct => ?_⟩
-  · dsimp only [maulAdversary]
-    exact OracleComp.IsCostBounded.pure _ 0
-  · dsimp only [maulAdversary]
-    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query ((), maul n state ct))).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+    (maulAdversary msg₀ msg₁ maul target).IsQueryBounded (fun _ => 0) (fun _ => 1) :=
+  ⟨fun _ _ => .pure _ 0,
+    fun _ _ _ => ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0⟩
 
 /-- Running Phase 2 (`guess`) of `maulAdversary` against any oracle answering query
 `maul n pk ct` with `PMF.pure (reply, s)` returns `decide (reply = target n pk)` without

@@ -10,15 +10,17 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.EncForge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.CCAToCPA
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Chosen-ciphertext security and plaintext integrity imply authenticated encryption
@@ -141,6 +143,112 @@ noncomputable def ciToRandEncForgeAdversary (ctBound Q : ℕ → ℕ) (adversary
       (adversary n [])).run 0
     return out.1
 
+/-- Unary security parameter and auxiliary input passed to the reduction. -/
+private structure PICallerParam where
+  /-- Security parameter (encoded in unary). -/
+  secParam : ℕ
+  /-- Auxiliary word supplied to the reduction. -/
+  aux : List Bool
+
+private enc_structure encPICallerParam : PICallerParam where
+  secParam : encUnary,
+  aux : encBits
+
+/-- Caller context after sampling the random message pool `rawBits`. -/
+private structure PICaller where
+  /-- Security parameter and auxiliary input. -/
+  param : PICallerParam
+  /-- Pre-sampled uniform bits sliced into `n`-bit replacement messages. -/
+  rawBits : List Bool
+
+private enc_structure encPICaller : PICaller where
+  param : encPICallerParam,
+  rawBits : encBits
+
+/-- Oracle query record for the unit-tagged encryption oracle. -/
+private structure PIOracleReq where
+  /-- Unit oracle operation tag. -/
+  tag : Unit
+  /-- Queried message bits. -/
+  msg : List Bool
+
+private enc_structure encPIOracleReq : PIOracleReq where
+  tag : (encFinEnum Unit),
+  msg : encBits
+
+/-- Full input to the `ciToCCAHandler` oracle-PPT certificate. -/
+private structure CCAHandlerInput where
+  /-- Caller parameters and sampled message pool. -/
+  caller : PICaller
+  /-- Encryption oracle query. -/
+  req : PIOracleReq
+  /-- Number of valid encryption queries answered so far. -/
+  idx : ℕ
+  /-- Replacement random messages encrypted so far. -/
+  usedMsgs : List (List Bool)
+
+private enc_structure encCCAHandlerInput : CCAHandlerInput where
+  caller : encPICaller,
+  req : encPIOracleReq,
+  idx : encUnary,
+  usedMsgs : (encList encBits)
+
+/-- Full input to the `ciToRandEncForgeHandler` oracle-PPT certificate. -/
+private structure RandEncForgeInput where
+  /-- Caller parameters and sampled message pool. -/
+  caller : PICaller
+  /-- Encryption oracle query. -/
+  req : PIOracleReq
+  /-- Number of valid encryption queries answered so far. -/
+  idx : ℕ
+
+private enc_structure encRandEncForgeInput : RandEncForgeInput where
+  caller : encPICaller,
+  req : encPIOracleReq,
+  idx : encUnary
+
+private theorem isOraclePPTOn_ciToCCAInterpret {ctBound : ℕ → ℕ}
+    (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
+    {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
+    IsOraclePPTOn (Operation := Bool) encPICaller
+      (encProd encBits (encProd encUnary (encList encBits)))
+      (fun caller : PICaller =>
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (ciToCCAHandler caller.param.secParam (ctBound caller.param.secParam) caller.rawBits))
+          (adversary caller.param.secParam [])).run (0, [])) := by
+  have hhandlerStruct : IsOraclePPTOn encCCAHandlerInput
+      (encProd encBits (encProd encUnary (encList encBits)))
+      (fun p : CCAHandlerInput =>
+        ciToCCAHandler p.caller.param.secParam (ctBound p.caller.param.secParam) p.caller.rawBits
+          (p.req.tag, p.req.msg) (p.idx, p.usedMsgs)) := by
+    realize_ppt [ciToCCAHandler]
+  apply hadversary.run_interpret_preprocess_open (input := encPICaller)
+    (handler := fun caller =>
+      ciToCCAHandler caller.param.secParam (ctBound caller.param.secParam) caller.rawBits)
+    (prepare := fun caller => (caller.param.secParam, ([] : List Bool)))
+    (initial := fun _ => (0, ([] : List (List Bool))))
+    (resources := fun caller query => ctBound caller.param.secParam + 2 * query.length + 4)
+    (by realize_ppt)
+    (hhandlerStruct.preprocess
+      (prepare := fun p : PICaller × ((Unit × List Bool) × (ℕ × List (List Bool))) =>
+        ⟨p.1, ⟨p.2.1.1, p.2.1.2⟩, p.2.2.1, p.2.2.2⟩) (by realize_ppt))
+    (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
+  intro caller request state _ result hresult
+  unfold ciToCCAHandler at hresult
+  split_ifs at hresult with hlenEq
+  · supp_cases hresult
+    refine ⟨trivial, (List.length_take_le _ _).trans (by lia), ?_⟩
+    have hcl :
+        (BitString.listRow caller.param.secParam state.1 caller.rawBits).length =
+          request.2.length :=
+      (BitString.length_listRow _ _ _).trans (beq_iff_eq.mp hlenEq).symm
+    enc_len
+  · supp_cases hresult
+    exact ⟨trivial, by simp, by simp⟩
+
 /-- `ciToCCAAdversary` is oracle PPT when the CI adversary is and the bounds `ctBound` and `Q` are
 polynomial-time computable. -/
 theorem isOraclePPT_ciToCCAAdversary {ctBound Q : ℕ → ℕ}
@@ -148,51 +256,46 @@ theorem isOraclePPT_ciToCCAAdversary {ctBound Q : ℕ → ℕ}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
     IsOraclePPT encBool (ciToCCAAdversary ctBound Q adversary) := by
-  let ECaller := encProd (encProd encUnary encBits) encBits
-  let EState := encProd encUnary (encList encBits)
-  let EHandler := encProd ECaller (encProd (encProd (encFinEnum Unit) encBits) EState)
-  have hchunk : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × (ℕ × List (List Bool))) =>
-        BitString.listRow p.1.1.1 p.2.2.1 p.1.2) EHandler encBits :=
-    ComputableInPolyTime.bitsRowWithInput (by dsimp only [EHandler, ECaller]; fun_prop)
-      (by dsimp only [EHandler, EState]; fun_prop) (by dsimp only [EHandler, ECaller]; fun_prop)
-  have hhandler : IsOraclePPTOn EHandler (encProd encBits EState)
-      (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × (ℕ × List (List Bool))) =>
-        ciToCCAHandler p.1.1.1 (ctBound p.1.1.1) p.1.2 p.2.1 p.2.2) := by
-    ppt [ciToCCAHandler]
-  have hres : ComputableInPolyTime
-      (fun pair : ((ℕ × List Bool) × List Bool) × List Bool =>
-        ctBound pair.1.1.1 + 2 * pair.2.length + 4) (encProd ECaller encBits) encUnary := by
-    dsimp only [ECaller]; fun_prop
-  have hrun : IsOraclePPTOn (Operation := Bool) ECaller (encProd encBits EState)
-      (fun caller : (ℕ × List Bool) × List Bool =>
+  have _ := (isOraclePPTOn_ciToCCAInterpret hctBound hadversary).preprocess
+    (input := encProd (encProd encUnary encBits) encBits)
+    (prepare := fun p : (ℕ × List Bool) × List Bool => ⟨⟨p.1.1, p.1.2⟩, p.2⟩) (by realize_ppt)
+  realize_ppt [ciToCCAAdversary]
+
+private theorem isOraclePPTOn_ciToRandEncForgeInterpret {ctBound : ℕ → ℕ}
+    (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
+    {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
+    IsOraclePPTOn (Operation := Unit) encPICaller (encProd encBits encUnary)
+      (fun caller : PICaller =>
         (OracleComp.interpret
           (OracleComp.sumHandler
             (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (ciToCCAHandler caller.1.1 (ctBound caller.1.1) caller.2))
-          (adversary caller.1.1 [])).run (0, [])) := by
-    apply hadversary.run_interpret_preprocess_open (input := ECaller)
-      (handler := fun caller => ciToCCAHandler caller.1.1 (ctBound caller.1.1) caller.2)
-      (prepare := fun caller => (caller.1.1, ([] : List Bool)))
-      (initial := fun _ => (0, ([] : List (List Bool))))
-      (resources := fun caller query => ctBound caller.1.1 + 2 * query.length + 4)
-      (by dsimp only [ECaller]; fun_prop) hhandler
-      (ComputableInPolyTime.const (0, ([] : List (List Bool))))
-      (fun _ _ => True) (fun _ => trivial) hres
-    intro caller request state _ result hresult
-    unfold ciToCCAHandler at hresult
-    split_ifs at hresult with hlenEq
-    · obtain ⟨ct, hct, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
-      rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
-      refine ⟨trivial, (List.length_take_le _ _).trans (by lia), ?_⟩
-      have hcl : (BitString.listRow caller.1.1 state.1 caller.2).length = request.2.length :=
-        (BitString.length_listRow _ _ _).trans (beq_iff_eq.mp hlenEq).symm
-      dsimp only [EState]
-      enc_len
-    · rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
-      exact ⟨trivial, by simp, by simp⟩
-  ppt [ciToCCAAdversary]
+            (ciToRandEncForgeHandler caller.param.secParam (ctBound caller.param.secParam)
+              caller.rawBits))
+          (adversary caller.param.secParam [])).run 0) := by
+  have hhandlerStruct : IsOraclePPTOn encRandEncForgeInput (encProd encBits encUnary)
+      (fun p : RandEncForgeInput =>
+        ciToRandEncForgeHandler p.caller.param.secParam (ctBound p.caller.param.secParam)
+          p.caller.rawBits (p.req.tag, p.req.msg) p.idx) := by
+    realize_ppt [ciToRandEncForgeHandler]
+  apply hadversary.run_interpret_preprocess_open (input := encPICaller)
+    (handler := fun caller =>
+      ciToRandEncForgeHandler caller.param.secParam (ctBound caller.param.secParam) caller.rawBits)
+    (prepare := fun caller => (caller.param.secParam, ([] : List Bool)))
+    (initial := fun _ => (0 : ℕ))
+    (resources := fun caller _ => ctBound caller.param.secParam + 1)
+    (by realize_ppt)
+    (hhandlerStruct.preprocess
+      (prepare := fun p : PICaller × ((Unit × List Bool) × ℕ) =>
+        ⟨p.1, ⟨p.2.1.1, p.2.1.2⟩, p.2.2⟩) (by realize_ppt))
+    (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
+  intro caller request state _ result hresult
+  unfold ciToRandEncForgeHandler at hresult
+  split_ifs at hresult
+  · supp_cases hresult
+    exact ⟨trivial, (List.length_take_le _ _).trans (by lia), by enc_len⟩
+  · supp_cases hresult
+    exact ⟨trivial, by simp, by simp⟩
 
 /-- `ciToRandEncForgeAdversary` is oracle PPT when the CI adversary is and the bounds `ctBound`
 and `Q` are polynomial-time computable. -/
@@ -201,44 +304,10 @@ theorem isOraclePPT_ciToRandEncForgeAdversary {ctBound Q : ℕ → ℕ}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
     IsOraclePPT encBits (ciToRandEncForgeAdversary ctBound Q adversary) := by
-  let ECaller := encProd (encProd encUnary encBits) encBits
-  let EHandler := encProd ECaller (encProd (encProd (encFinEnum Unit) encBits) encUnary)
-  have hchunk : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × ℕ) =>
-        BitString.listRow p.1.1.1 p.2.2 p.1.2) EHandler encBits :=
-    ComputableInPolyTime.bitsRowWithInput (by dsimp only [EHandler, ECaller]; fun_prop)
-      (by dsimp only [EHandler]; fun_prop) (by dsimp only [EHandler, ECaller]; fun_prop)
-  have hhandler : IsOraclePPTOn EHandler (encProd encBits encUnary)
-      (fun pair : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × ℕ) =>
-        ciToRandEncForgeHandler pair.1.1.1 (ctBound pair.1.1.1) pair.1.2 pair.2.1 pair.2.2) := by
-    ppt [ciToRandEncForgeHandler]
-  have hres : ComputableInPolyTime
-      (fun pair : ((ℕ × List Bool) × List Bool) × List Bool => ctBound pair.1.1.1 + 1)
-      (encProd ECaller encBits) encUnary := by
-    dsimp only [ECaller]; fun_prop
-  have hrun : IsOraclePPTOn (Operation := Unit) ECaller (encProd encBits encUnary)
-      (fun caller : (ℕ × List Bool) × List Bool =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (ciToRandEncForgeHandler caller.1.1 (ctBound caller.1.1) caller.2))
-          (adversary caller.1.1 [])).run 0) := by
-    apply hadversary.run_interpret_preprocess_open (input := ECaller)
-      (handler := fun caller => ciToRandEncForgeHandler caller.1.1 (ctBound caller.1.1) caller.2)
-      (prepare := fun caller => (caller.1.1, ([] : List Bool))) (initial := fun _ => (0 : ℕ))
-      (resources := fun caller _ => ctBound caller.1.1 + 1)
-      (by dsimp only [ECaller]; fun_prop) hhandler (ComputableInPolyTime.const (0 : ℕ))
-      (fun _ _ => True) (fun _ => trivial) hres
-    intro caller request state _ result hresult
-    unfold ciToRandEncForgeHandler at hresult
-    split_ifs at hresult
-    · obtain ⟨ct, hct, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
-      rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
-      exact ⟨trivial, (List.length_take_le _ _).trans (by lia), by enc_len⟩
-    · rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
-      exact ⟨trivial, by simp, by simp⟩
-  ppt [ciToRandEncForgeAdversary]
+  have _ := (isOraclePPTOn_ciToRandEncForgeInterpret hctBound hadversary).preprocess
+    (input := encProd (encProd encUnary encBits) encBits)
+    (prepare := fun p : (ℕ × List Bool) × List Bool => ⟨⟨p.1.1, p.1.2⟩, p.2⟩) (by realize_ppt)
+  realize_ppt [ciToRandEncForgeAdversary]
 
 private theorem contains_take_eq_of_forall_length {msgs : List (List Bool)} {n : ℕ}
     (hm : ∀ m ∈ msgs, m.length = n) (pt : List Bool) :
@@ -281,12 +350,11 @@ private theorem bind_runWith_ccaDecCheck (E : SymmetricCipher) (n : ℕ) (k : Li
         simp only [List.contains_eq_mem, decide_eq_decide] at hc
         simp [List.take_succ_cons, List.drop_succ_cons, hc]
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  simp only [SymmetricCipher.ccaOracle, ↓reduceIte, ProbOracleComp.runWith_pure,
-    PMF.bind_map, PMF.bind_bind]
+  simp only [SymmetricCipher.ccaOracle, ↓reduceIte, ProbOracleComp.runWith_pure, pmf_norm]
   dsimp only at hdec
   cases hmem : queried.contains ctStar <;>
   · simp only [hmem, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
-      Function.comp_def, Prod.map_apply, id_eq] at hdec ⊢
+      Prod.map_apply, id_eq] at hdec ⊢
     exact congrArg PMF.pure hdec
 
 /-- A program that makes at most `Q` queries to `ciPairOracle` records at most `Q` pairs. -/
@@ -304,12 +372,9 @@ private theorem length_le_of_mem_support_runWith_ciPairOracle (E : SymmetricCiph
   · intro rem ⟨⟨⟩, msg⟩ s hs a s' hstep
     unfold SymmetricCipher.ciPairOracle at hstep
     split_ifs at hstep
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-      rcases hstep with ⟨_, _, rfl, rfl⟩
+    · supp_cases hstep
       simp only [List.length_cons]; omega
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-      rcases hstep with ⟨rfl, rfl⟩
+    · supp_cases hstep
       omega
 
 /-- The first `k` random chunks of `rawBits`, most recent first. -/
@@ -438,8 +503,6 @@ private theorem succProbability_ciGame_le_ccaFalse (E : SymmetricCipher)
       (Game.succProbability (ProbComp.eval
         (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n)) : ℝ) +
       (Q n : ℝ) / (2 : ℝ) ^ n := by
-  have hfin : (Q n : ENNReal) / (2 : ENNReal) ^ n ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by simp)
   have hleENN :
       (ProbComp.eval (E.ciGame adversary n)) true ≤
         (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n)) true +
@@ -478,12 +541,8 @@ private theorem succProbability_ciGame_le_ccaFalse (E : SymmetricCipher)
         fun ⟨_, pairs⟩ hmem => uniformList_chunksBelow_contains_le (Q n) n pairs.length
           (length_le_of_mem_support_runWith_ciPairOracle E n (Q n) k hq hmem) _
     · simp [not_not.mp ((PMF.mem_support_iff _ _).not.mp hk)]
-  have hleNN := (ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ true, hfin⟩) hleENN).trans
-    (ENNReal.toNNReal_add (PMF.apply_ne_top _ true) hfin).le
-  rw [ENNReal.toNNReal_div, ENNReal.toNNReal_natCast, ENNReal.toNNReal_pow,
-    ENNReal.toNNReal_ofNat] at hleNN
-  exact_mod_cast hleNN
+  ennreal_to_nnreal at hleENN
+  exact_mod_cast hleENN
 
 private noncomputable def ccaTruePairOracle (E : SymmetricCipher) (n ctBound : ℕ) (k : List Bool)
     (rawBits : List Bool) (request : Unit × List Bool) :
@@ -509,16 +568,12 @@ private theorem length_of_mem_support_ccaTruePairOracle (E : SymmetricCipher) (n
   intro ⟨⟨⟩, msg⟩ ⟨idx0, rUsed0, cts0⟩ hr0 a st' hstep
   unfold ccaTruePairOracle at hstep
   split_ifs at hstep
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hstep
-    obtain ⟨_, _, hstepEq⟩ := hstep
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstepEq
+  · supp_cases hstep
     intro r hr
     rcases List.mem_cons.mp hr with rfl | hr'
     · exact BitString.length_listRow _ _ _
     · exact hr0 r hr'
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hstep
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstep
+  · supp_cases hstep
     exact hr0
 
 private theorem eval_run_ccaTruePairOracle_proj_cca (E : SymmetricCipher) (n ctBound : ℕ)
@@ -651,20 +706,10 @@ theorem succProbability_ciGame_le_encForge_add_indcca (E : SymmetricCipher)
         (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n))
         (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) true n)) : ℝ) +
       (Q n : ℝ) / (2 : ℝ) ^ n := by
-  have h1 := succProbability_ciGame_le_ccaFalse E ctBound Q adversary n hq hctBound
-  have h2 := succProbability_ccaGame_ciToCCA_true_le E ctBound Q adversary n
-  have hccaAdv :
-      (Game.succProbability (ProbComp.eval
-        (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n)) : ℝ) -
-      (Game.succProbability (ProbComp.eval
-        (E.ccaGame (ciToCCAAdversary ctBound Q adversary) true n)) : ℝ) ≤
-      (Game.advantage
-        (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n))
-        (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) true n)) : ℝ) := by
-    change _ ≤ dist (Game.succProbability _) (Game.succProbability _)
-    rw [NNReal.dist_eq]
-    exact le_abs_self _
-  linarith
+  linarith [succProbability_ciGame_le_ccaFalse E ctBound Q adversary n hq hctBound,
+    Game.sub_le_coe_advantage_of_le
+      (g₁ := ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n))
+      le_rfl (succProbability_ccaGame_ciToCCA_true_le E ctBound Q adversary n)]
 
 /-- **CCA security and plaintext integrity imply ciphertext integrity** ([BonehShoup2023],
 Exercise 9.15(b), printed p. 395). -/

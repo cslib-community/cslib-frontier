@@ -26,8 +26,8 @@ import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.OptionMatch
 
 
@@ -643,15 +643,15 @@ private theorem run_simChalLoopIterate_eq {preRounds challengeSpends : ℕ → �
     simp only [bind_assoc, challengeLoopSim, simChalLoopStepWord, simChalLoopStepBody,
       WordUnlinkAdversary.toTyped, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
       Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawChoice _ => ?_
+    peel_binds rawChoice
     let choice := challengeChoiceDecoder.decode rawChoice
     by_cases hadm : spendAdmissible (bound n) noteAct.bal noteAct.ref choice.debit &&
         spendAdmissible (bound n) balOther refOther choice.debit
     · dsimp only [choice] at hadm ⊢
       simp only [hadm, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
         PMF.bind_bind]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nfPrime _ => ?_
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rPrime _ => ?_
+      rw [show (Com.openingCommitment n).openSample = Com.openSample n from rfl]
+      peel_binds nfPrime rPrime
       dsimp only [simChalStepAfterOpen]
       simp only [ProbComp.eval_bind, PMF.bind_bind, WordProverSystem.prover, ProbComp.eval_map]
       simp_rw [eval_ite_pure_option_bind, apply_ite ProbComp.eval]
@@ -1157,15 +1157,15 @@ private theorem run_simPreLoopIterate_eq {preRounds challengeSpends : ℕ → �
     simp only [bind_assoc, preLoopSim, simPreLoopStepWord, simPreLoopStepBody,
       WordUnlinkAdversary.toTyped, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
       Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawChoice _ => ?_
+    peel_binds rawChoice
     let choice := preSpendChoiceDecoder.decode rawChoice
     let noteSel := if choice.client then note1 else note0
     by_cases hadm : spendAdmissible (bound n) noteSel.bal noteSel.ref choice.debit
     · dsimp only [choice, noteSel] at hadm ⊢
       simp only [hadm, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
         PMF.bind_bind]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nfPrime _ => ?_
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rPrime _ => ?_
+      rw [show (Com.openingCommitment n).openSample = Com.openSample n from rfl]
+      peel_binds nfPrime rPrime
       dsimp only [simPreStepAfterOpen]
       simp only [ProbComp.eval_bind, PMF.bind_bind, WordProverSystem.prover, ProbComp.eval_map]
       simp_rw [eval_ite_pure_option_bind, apply_ite ProbComp.eval]
@@ -1403,6 +1403,24 @@ noncomputable def resumeIssue0AfterOpen
       ⟨c.n, c.hs.ck, c.hs.dummyNf, c.b, c.hs.hop + 1, preRounds c.n,
         ⟨c.pk, c.ctx, ⟨c.nf0, c.t0, 0⟩, ⟨c.nf1, c.t1, 0⟩, issResp.st, 0⟩⟩
 
+/-- Private context record `(n, hs, cStar)` for `isPPTOn_resumeAfterComWord`, avoiding
+`.1.1`/`.1.2.1`/`.1.2.2` projection chains across the four continuation branch certificates. -/
+private structure ResumeAfterComCtx where
+  /-- Security parameter (unary-encoded). -/
+  secParam : ℕ
+  /-- Word-level hiding reduction state. -/
+  hidingState : WordUnlinkHidingState
+  /-- Challenge commitment `c*`. -/
+  comStar : List Bool
+
+/-- Private right-nested encoding of `ResumeAfterComCtx` (`secParam` unary, `hidingState`,
+`comStar`), bit-for-bit identical to
+`encProd encUnary (encProd encWordUnlinkHidingState encBits)`. -/
+private enc_structure encResumeAfterComCtx : ResumeAfterComCtx where
+  secParam : encUnary,
+  hidingState : encWordUnlinkHidingState,
+  comStar : encBits
+
 private theorem isPPTOn_resumeAfterComWord
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
     (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
@@ -1418,7 +1436,6 @@ private theorem isPPTOn_resumeAfterComWord
     IsPPTOn (encProd encUnary (encProd encWordUnlinkHidingState encBits)) encBool
       (fun p => resumeAfterComWord Com tag S bound sys nfGen preRounds challengeSpends
         adv p.1 p.2.1 p.2.2) := by
-  let EC := encProd encUnary (encProd encWordUnlinkHidingState encBits)
   have hpreRun := isPPTOn_runSimPreLoopWord Com tag htag S bound hbound sys nfGen hnfGen
     preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
   have hchalRun := isPPTOn_runSimChalLoopWord preRounds hpreRounds Com tag htag S bound hbound
@@ -1430,51 +1447,53 @@ private theorem isPPTOn_resumeAfterComWord
     unfold resumeIssue0AfterOpen
     dsimp only
     fun_prop
-  have h0 : IsPPTOn (encProd EC encWordContIssue0) encBool fun q =>
+  have h0 : IsPPTOn (encProd encResumeAfterComCtx encWordContIssue0) encBool fun q =>
       resumeIssue0Word Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
+        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
     refine IsPPTOn.congr (program := fun q => do
-      let pi0 ← sys.simulate q.1.1 q.1.2.1.ck
-        (encProofStatement (.issue ⟨q.2.ctx, q.1.2.2, q.2.t0⟩))
-      let nf1 ← nfGen q.1.1
-      let r1 ← Com.openSample q.1.1
+      let pi0 ← sys.simulate q.1.secParam q.1.hidingState.ck
+        (encProofStatement (.issue ⟨q.2.ctx, q.1.comStar, q.2.t0⟩))
+      let nf1 ← nfGen q.1.secParam
+      let r1 ← Com.openSample q.1.secParam
       resumeIssue0AfterOpen Com tag S bound sys nfGen preRounds challengeSpends adv
-        ⟨q.1.1, q.1.2.1, q.1.2.2, q.2.b, q.2.pk, q.2.ctx, q.2.t0, q.2.t1, q.2.st, q.2.nf0,
-          pi0, nf1, r1⟩) ?_ fun q => by
+        ⟨q.1.secParam, q.1.hidingState, q.1.comStar, q.2.b, q.2.pk, q.2.ctx, q.2.t0, q.2.t1,
+          q.2.st, q.2.nf0, pi0, nf1, r1⟩) ?_ fun q => by
       rcases q with ⟨⟨_, _, _⟩, _⟩
       simp only [resumeIssue0Word, resumeIssue0AfterOpen]
     have := sys.simulate_ppt
     have := Com.openSample_ppt
     fun_prop
-  have h1 : IsPPTOn (encProd EC encWordContIssue1) encBool fun q =>
+  have h1 : IsPPTOn (encProd encResumeAfterComCtx encWordContIssue1) encBool fun q =>
       resumeIssue1Word Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
+        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
     have := sys.simulate_ppt
     have := hadv.issue
     unfold resumeIssue1Word
     dsimp only
     fun_prop
-  have hpre : IsPPTOn (encProd EC encWordContPre) encBool fun q =>
+  have hpre : IsPPTOn (encProd encResumeAfterComCtx encWordContPre) encBool fun q =>
       resumePreWord Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
+        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
     have := sys.simulate_ppt
     have := hadv.finalizePre
     unfold resumePreWord
     dsimp only
     fun_prop
-  have hchal : IsPPTOn (encProd EC encWordContChal) encBool fun q =>
+  have hchal : IsPPTOn (encProd encResumeAfterComCtx encWordContChal) encBool fun q =>
       resumeChalWord Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
+        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
     have := sys.simulate_ppt
     have := hadv.finalizeChallenge
     unfold resumeChalWord
     dsimp only
     fun_prop
-  have helim := isPPTOn_wordSimContElimSnd (encC := EC) (encG := encBool)
+  have helim := isPPTOn_wordSimContElimSnd (encC := encResumeAfterComCtx) (encG := encBool)
     h0 h1 hpre hchal (onDone := fun q => pure q.2) (by fun_prop)
   exact (helim.preprocess (by fun_prop : ComputableInPolyTime
-      (fun p : ℕ × WordUnlinkHidingState × List Bool => (p, p.2.1.cont))
-      EC (encProd EC encWordSimContinuation))).congr fun ⟨n, st, cStar⟩ => by
+      (fun p : ℕ × WordUnlinkHidingState × List Bool =>
+        (ResumeAfterComCtx.mk p.1 p.2.1 p.2.2, p.2.1.cont))
+      (encProd encUnary (encProd encWordUnlinkHidingState encBits))
+      (encProd encResumeAfterComCtx encWordSimContinuation))).congr fun ⟨n, st, cStar⟩ => by
     cases hcont : st.cont <;> simp [resumeAfterComWord, hcont]
 
 private theorem eval_resumeAfterComWord_eq
@@ -1498,11 +1517,7 @@ private theorem eval_resumeAfterComWord_eq
       resumeAfterCom, ProbComp.eval_bind, WordOpeningCommitment.openingCommitment,
       WordProverSystem.prover, WordUnlinkAdversary.toTyped, ProbComp.eval_map, PMF.bind_map,
       Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi0 _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nf1 _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r1 _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi1 _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawIss _ => ?_
+    peel_binds pi0 nf1 r1 pi1 rawIss
     let issResp := issueRespDecoder.decode rawIss
     let c1 := Com.eval n st.ck (encCommitMsg ⟨nf1, ctx, t1⟩) r1
     by_cases hiss : S.verify pk (tag n cStar 0) issResp.s0 && S.verify pk (tag n c1 0) issResp.s1
@@ -1524,8 +1539,7 @@ private theorem eval_resumeAfterComWord_eq
     simp only [resumeAfterComWord, hcont, resumeIssue1Word, WordSimContinuation.toTyped,
       resumeAfterCom, ProbComp.eval_bind, WordProverSystem.prover,
       WordUnlinkAdversary.toTyped, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi1 _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawIss _ => ?_
+    peel_binds pi1 rawIss
     let issResp := issueRespDecoder.decode rawIss
     by_cases hiss : S.verify pk (tag n c0 0) issResp.s0 &&
         S.verify pk (tag n cStar 0) issResp.s1

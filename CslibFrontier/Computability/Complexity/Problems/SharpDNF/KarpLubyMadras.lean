@@ -11,14 +11,15 @@ public import CslibFrontier.Computability.Complexity.Classes.FPRAS
 public import CslibFrontier.Logics.Propositional.DNF.ModelCount
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -227,9 +228,8 @@ theorem eval_trial_true_toReal (φ : DNF V) :
   have hterm (i : ℕ) (hi : i < φ.length) :
       (ProbComp.eval (accepts φ i <$> BitString.sampleList (padding φ i + CNF.numVars φ))
         true).toReal = (firstCount φ i : ℝ) / 2 ^ (CNF.numVars φ - minWidth φ) := by
-    rw [ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList_map_apply,
-      ENNReal.toReal_div]
-    simp only [ENNReal.toReal_natCast, ENNReal.toReal_pow, ENNReal.toReal_ofNat]
+    rw [ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList_map_apply]
+    ennreal_to_real
     erw [(card_filter_not_any_take_and_drop (padding φ i) (CNF.numVars φ) (firstHit φ i)).trans
       (card_filter_firstHit φ hi)]
     by_cases hF : firstCount φ i = 0
@@ -244,10 +244,9 @@ theorem eval_trial_true_toReal (φ : DNF V) :
         (φ.getD i []).width + (CNF.numVars φ - minWidth φ) := by dsimp only [padding]; omega
     rw [hpad, pow_add]
     push_cast; field_simp
-  simp only [trial, ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex, PMF.bind_map]
-  rw [PMF.bind_apply_toReal]
-  simp only [Function.comp_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast]
+  simp only [trial, ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex, PMF.bind_map,
+    PMF.bind_apply_toReal, Function.comp_apply, PMF.uniformOfFintype_apply, Fintype.card_fin]
+  ennreal_to_real
   let g (i : ℕ) := (ProbComp.eval (if i < φ.length then
     accepts φ i <$> BitString.sampleList (padding φ i + CNF.numVars φ) else pure false)
       true).toReal
@@ -363,14 +362,10 @@ theorem approxWithin_estimate (φ : DNF V) {p : ℕ} (hp : 0 < p) (t : ℕ) :
       have heq : (1 / (p : ℝ)) ^ 2 * μ / 3 = (t + 1) * (c / N) := by
         push_cast [hμ, hK_def]; field_simp
       nlinarith [heq, (one_le_div hNpos).2 hNcR, Nat.cast_nonneg (α := ℝ) t]
-    have hpow : (2 : ℝ) ^ (t + 1) ≤ Real.exp (t + 1) := by
-      rw [← Nat.cast_add_one, ← Real.exp_one_pow]
-      exact pow_le_pow_left₀ zero_le_two (by linarith [Real.add_one_le_exp (1 : ℝ)]) _
-    calc 2 * Real.exp (-((1 / p) ^ 2 * μ / 3)) ≤ 2 * Real.exp (-(t + 1)) := by
-          gcongr
-      _ = 2 / Real.exp (t + 1) := by rw [Real.exp_neg, div_eq_mul_inv]
-      _ ≤ 2 / 2 ^ (t + 1) := by gcongr
-      _ = (1 / 2 : ℝ) ^ t := by rw [pow_succ, one_div_pow]; field_simp
+    calc 2 * Real.exp (-((1 / p) ^ 2 * μ / 3)) ≤ 2 * (1 / 2 : ℝ) ^ (t + 1) :=
+          mul_le_mul_of_nonneg_left
+            (Real.exp_le_half_pow (t + 1) (by rw [Nat.cast_add_one]; linarith)) zero_le_two
+      _ = (1 / 2 : ℝ) ^ t := by rw [pow_succ]; ring
   linarith [Probability.PMF.toOuterMeasure_toReal_add_compl
     (ProbComp.eval (OracleComp.countTrue (trialBudget φ p t) (trial φ))) good]
 

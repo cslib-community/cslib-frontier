@@ -18,8 +18,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.N
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time Schnorr related-nonce extraction and ROM attack
@@ -107,24 +110,8 @@ theorem computableInPolyTime_schnorrRelatedNonceExtractWord :
     ComputableInPolyTime F.schnorrRelatedNonceExtractWord
       (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits (encProd encBits
         (encProd encBits encBits)))))) encBits := by
-  let encIn := encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits
-    (encProd encBits (encProd encBits encBits)))))
-  have hd : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool =>
-        p.1) encIn F.encDesc := by fun_prop
-  have hword {k : F.Desc × List Bool × List Bool × List Bool × List Bool × List Bool ×
-      List Bool → List Bool} (hk : ComputableInPolyTime k encIn encBits) :
-      ComputableInPolyTime (fun p => ofBits (k p)) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp hk
-  have ha := hword (k := fun p => p.2.1) (by fun_prop)
-  have hb := hword (k := fun p => p.2.2.1) (by fun_prop)
-  have hc₀ := hword (k := fun p => p.2.2.2.1) (by fun_prop)
-  have hz₀ := hword (k := fun p => p.2.2.2.2.1) (by fun_prop)
-  have hc₁ := hword (k := fun p => p.2.2.2.2.2.1) (by fun_prop)
-  have hz₁ := hword (k := fun p => p.2.2.2.2.2.2) (by fun_prop)
-  have hext := computableInPolyTime_extractNat hd (.binary_mul' ha hc₀)
-    (.binary_add' (.binary_mul' ha hz₀) hb) hc₁ hz₁
-  exact hext.encoding_comp
+  have _ := @computableInPolyTime_extractNat F
+  realize_ppt [schnorrRelatedNonceExtractWord]
 
 /-- `schnorrRelatedNonceExtractWord` computes `relatedNonceExtract` on binary numbers, whenever
 `a * c₀ ≠ c₁` modulo the group order. -/
@@ -210,43 +197,15 @@ theorem isQueryBounded_schnorrRelatedNonceWordAdversary (F : PrimeOrderGroupFami
     (input : SchnorrRelatedNonceInput F) :
     (F.schnorrRelatedNonceWordAdversary input).IsQueryBounded 2 := by
   unfold schnorrRelatedNonceWordAdversary
-  rw [ProbOracleComp.IsQueryBounded]
-  exact ((OracleComp.isCostBounded_map_iff _ _ 1).mpr
-    (ProbOracleComp.IsQueryBounded.query _)).bind fun _ =>
-    (OracleComp.isCostBounded_map_iff _ _ 1).mpr
-      ((OracleComp.isCostBounded_map_iff _ _ 1).mpr
-        (ProbOracleComp.IsQueryBounded.query _))
+  refine ProbOracleComp.isCostBounded_query_map_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 /-- Efficiency certificate: `schnorrRelatedNonceWordAdversary` is uniform strict oracle PPT with
 `chalLen` encoded in unary. -/
 theorem isOraclePPTOn_schnorrRelatedNonceWordAdversary (F : PrimeOrderGroupFamily) :
     IsOraclePPTOn (F.encSchnorrRelatedNonceInput) encBits F.schnorrRelatedNonceWordAdversary := by
-  let E := F.encSchnorrRelatedNonceInput
-  let q₀ (x : SchnorrRelatedNonceInput F) : List Bool :=
-    encProd encBits encBits (x.msg₀, ((Decoder.bits.pair Decoder.bits).decode x.sig₀).1)
-  let q₁ (x : SchnorrRelatedNonceInput F) : List Bool :=
-    encProd encBits encBits (x.msg₁, ((Decoder.bits.pair Decoder.bits).decode x.sig₁).1)
-  let qry (k : SchnorrRelatedNonceInput F → List Bool) (x : SchnorrRelatedNonceInput F) :
-      WordOracleComp Unit (List Bool) :=
-    List.take x.chalLen <$>
-      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), k x)
-  let step (x : SchnorrRelatedNonceInput F) (ro₀ : List Bool) : WordOracleComp Unit (List Bool) :=
-    (fun ro₁ => F.schnorrRelatedNonceExtractWord
-      (x.desc, x.coeffA, x.offsetB, ro₀, ((Decoder.bits.pair Decoder.bits).decode x.sig₀).2,
-        ro₁, ((Decoder.bits.pair Decoder.bits).decode x.sig₁).2)) <$> qry q₁ x
-  have hq0 : ComputableInPolyTime q₀ E encBits :=
-    ((by fun_prop : ComputableInPolyTime _ E (encProd encBits encBits))).encoding_comp
-  have hq1 : ComputableInPolyTime (fun p : SchnorrRelatedNonceInput F × List Bool => q₁ p.1)
-      (encProd E encBits) encBits :=
-    ((by fun_prop :
-      ComputableInPolyTime _ (encProd E encBits) (encProd encBits encBits))).encoding_comp
-  have hk0 : IsOraclePPTOn E encBits (qry q₀) := IsOraclePPTOn.query_take () hq0 (by fun_prop)
-  have hk1 : IsOraclePPTOn (encProd E encBits) encBits (fun p => qry q₁ p.1) :=
-    IsOraclePPTOn.query_take () hq1 (by fun_prop)
-  have hstep : IsOraclePPTOn (encProd E encBits) encBits (fun p => step p.1 p.2) :=
-    hk1.map_with (F.computableInPolyTime_schnorrRelatedNonceExtractWord.comp (by fun_prop))
-  change IsOraclePPTOn E encBits (fun x => qry q₀ x >>= step x)
-  exact IsOraclePPTOn.bind_with (second := step) hk0 hstep
+  have _ := F.computableInPolyTime_schnorrRelatedNonceExtractWord
+  realize_ppt [schnorrRelatedNonceWordAdversary]
 
 /-- Native `WordOracleComp` affine related-nonce key-recovery game: `schnorrSigKeyGen` draws
 `(pk, sk)`, `sampleExp` draws `r₀`, `r₁ := a * r₀ + b`, two signatures on `msg₀` and `msg₁` are
@@ -290,10 +249,8 @@ theorem one_sub_inv_two_pow_le_succProbability_schnorrRelatedNonceWordGame
     1 - (2 ^ m : ℝ≥0)⁻¹ ≤
       Game.succProbability (F.schnorrRelatedNonceWordGame n d m a b msg₀ msg₁
         F.schnorrRelatedNonceWordAdversary) := by
-  rw [tsub_le_iff_right, ← Game.succProbability_add_failProbability _, Game.failProbability,
-    ← ENNReal.toNNReal_coe ((2 ^ m : ℝ≥0)⁻¹)]
-  refine add_le_add_right (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_) _
-  push_cast
+  refine Game.one_sub_le_succProbability_of_failProbability_le
+    (Game.failProbability_le_iff_apply_false_le.mpr ?_)
   dsimp only [schnorrRelatedNonceWordGame]
   refine PMF.bind_apply_le_on_support _ fun keys hkeys =>
     PMF.bind_apply_le_on_support _ fun r₀ _ => ?_

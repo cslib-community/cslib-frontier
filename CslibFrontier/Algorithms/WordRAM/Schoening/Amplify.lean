@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.WramOmega
 
 public import CslibFrontier.Init
@@ -230,8 +232,7 @@ theorem ampTime_le {k : ℕ} (hk : 3 ≤ k) (n c L : ℕ) :
       900 * ((n + k + L + 1 : ℕ) : ℝ) ^ 3 * (2 * ((k : ℝ) - 1) / k) ^ n * (c + 1) := by
   set r := (2 * ((k : ℝ) - 1) / k) ^ n with hr
   set N := n + k + L + 1
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hr1 : 1 ≤ r := one_le_pow₀ (by rw [le_div_iff₀ (by linarith)]; linarith)
+  have hr1 : 1 ≤ r := one_le_pow₀ (by rw [le_div_iff₀ (by cast_linarith)]; cast_linarith)
   have hR := schoeningTrials_le hk n c
   rw [← hr] at hR
   -- the setup
@@ -256,14 +257,10 @@ theorem ampTime_le {k : ℕ} (hk : 3 ≤ k) (n c L : ℕ) :
     exact_mod_cast hP.2
   have hPN' : (9 * n + 4 : ℝ) * (66 * (n + 1) * (L + 1)) ≤ 594 * (N : ℝ) ^ 3 := by
     exact_mod_cast (Nat.mul_le_mul_right _ hP.1).trans hPN
-  have hSr : ((setupTime k n c + 9 * counterLen k n c + 45 : ℕ) : ℝ) ≤
-      305 * (N : ℝ) ^ 3 * (c + 1) := by
-    exact_mod_cast hS
   have hT : (schoeningTrials k n c : ℝ) * ((36 * n * L + 66 * n + 12 * L + 43 : ℕ) : ℝ) ≤
       (9 * n + 4) * r * c * (66 * (n + 1) * (L + 1)) := by gcongr
   simp only [ampTime]
-  push_cast at hT hSr ⊢
-  nlinarith [mul_le_mul_of_nonneg_right hPN'
+  cast_nlinarith [hS, mul_le_mul_of_nonneg_right hPN'
       (mul_nonneg (by linarith : (0 : ℝ) ≤ r) (Nat.cast_nonneg c)),
     mul_le_mul_of_nonneg_left hr1 (by positivity : (0 : ℝ) ≤ (N : ℝ) ^ 3 * (c + 1))]
 
@@ -316,17 +313,7 @@ private theorem SetupState.set {φ : CNF (Fin n)} {k c A : ℕ} {ds : List ℕ} 
     (v : ℕ) : SetupState φ k c A ds (x.set i v) := by
   simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := hi
-  exact
-    { frame := h.frame.of_mem_lt (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp)
-        (by wram_simp) fun _ _ => rfl
-      kReg_eq := by wram_simp [h.kReg_eq]
-      cReg_eq := by wram_simp [h.cReg_eq]
-      kSub_eq := by wram_simp [h.kSub_eq]
-      bBase_eq := by wram_simp [h.bBase_eq]
-      bLen_eq := by wram_simp [h.bLen_eq]
-      digits := h.digits
-      binary := h.binary
-      out_eq := by wram_simp [h.out_eq] }
+  struct_frame h
 
 /-- A multiply-add during the setup. -/
 private theorem SetupState.mulAdd {φ : CNF (Fin n)} {k c A w a cy Bd : ℕ} {ds : List ℕ}
@@ -363,7 +350,7 @@ private theorem SetupState.repeatCode {φ : CNF (Fin n)} {k c A w Tb j : ℕ} {l
     ∃ y, ExecWithin w (repeatCode lim body) x y (j * (Tb + 3) + 3) ∧
       SetupState φ k c A (F^[j] ds) y := by
   have h₀ : ExecWithin w (ram[ outer ← zero ] : Code .standard 24) x (x.set outer 0) 1 :=
-    WP.execWithin (by wram_exec [hx.frame.zero_eq]; rfl)
+    WP.execWithin (by wram_exec * [hx.frame.zero_eq]; rfl)
   let P (i : ℕ) (x : Data 24) := x.regs lim = j ∧ SetupState φ k c A (F^[i] ds) x
   obtain ⟨y, hy, ⟨_, hyI⟩, _⟩ := ExecWithin.loop_count (w := w)
     (x := x.set outer 0) (index := outer) (limit := lim)
@@ -376,7 +363,7 @@ private theorem SetupState.repeatCode {φ : CNF (Fin n)} {k c A w Tb j : ℕ} {l
       have hyl : y.regs lim = j := (hy.regs_eq hbl).trans hxl
       have hinc : ExecWithin w (ram[ outer ← outer + one ] : Code .standard 24) y
           (y.set outer (i + 1)) 1 :=
-        WP.execWithin (by wram_exec [hyo, hyI.frame.one_eq]; rfl)
+        WP.execWithin (by wram_exec * [hyI.frame.one_eq]; rfl)
       refine ⟨_, hy.seq hinc, ⟨by wram_simp [hyl], hyI.set (by decide) _⟩, by wram_simp; rfl⟩)
     (by wram_simp; exact Nat.zero_le j)
     ⟨by wram_simp [hl], by simpa using hx.set (by decide) 0⟩
@@ -393,8 +380,7 @@ private theorem SetupState.numStep₁ {φ : CNF (Fin n)} {k c A w : ℕ} {ds : L
       SetupState φ k c A (mulStep (2 * (k - 1)) ds) y := by
   unfold mulStep at hfit ⊢
   unfold Schoening.numStep₁
-  refine WP.exists_execWithin ?_
-  wram_exec [h.kReg_eq, h.frame.one_eq, h.frame.zero_eq]
+  wram_exec * [h.kReg_eq, h.frame.one_eq, h.frame.zero_eq]
   wram_call ((((h.set (by decide) _).set (by decide) _).set (by decide) _).mulAdd
     (a := 2 * (k - 1)) (cy := 0) (Bd := 2 * (k - 1)) ..) framed with v m hyS
   exact ⟨by omega, hyS⟩
@@ -407,8 +393,7 @@ private theorem SetupState.numStep₂ {φ : CNF (Fin n)} {k c A w : ℕ} {ds : L
       SetupState φ k c A (mulStep k ds) y := by
   unfold mulStep at hfit ⊢
   unfold Schoening.numStep₂
-  refine WP.exists_execWithin ?_
-  wram_exec [h.kReg_eq, h.frame.zero_eq]
+  wram_exec * [h.kReg_eq, h.frame.zero_eq]
   wram_call (((h.set (by decide) _).set (by decide) _).mulAdd (a := k) (cy := 0) (Bd := k) ..)
     framed with v m hyS
   exact ⟨by omega, hyS⟩
@@ -422,11 +407,10 @@ private theorem SetupState.denStep₁ {φ : CNF (Fin n)} {k c A w : ℕ} {ds : L
   have hlen : (ceilStep k ds).length = (mulAddDigits 1 (k - 1) ds).length := by
     rw [ceilStep, length_divDigits]
   rw [hlen] at hfit ⊢
-  refine WP.exists_execWithin ?_
-  wram_exec [Schoening.denStep₁, h.frame.one_eq, h.kReg_eq]
+  wram_exec * [Schoening.denStep₁, h.frame.one_eq, h.kReg_eq]
   wram_call (((h.set (by decide) _).set (by decide) _).mulAdd (a := 1) (cy := k - 1) (Bd := k)
     ..) framed with v m hyS
-  wram_exec [hyS.kReg_eq]
+  wram_exec * [hyS.kReg_eq]
   wram_call ((hyS.set (by decide) _).divFloor (d := k) ..) framed with v' m' hzS
   exact ⟨by omega, hzS⟩
 
@@ -439,11 +423,10 @@ private theorem SetupState.denStep₂ {φ : CNF (Fin n)} {k c A w : ℕ} {ds : L
   have hlen : (ceilStep (k - 1) ds).length = (mulAddDigits 1 (k - 1 - 1) ds).length := by
     rw [ceilStep, length_divDigits]
   rw [hlen] at hfit ⊢
-  refine WP.exists_execWithin ?_
-  wram_exec [Schoening.denStep₂, h.frame.one_eq, h.kReg_eq]
+  wram_exec * [Schoening.denStep₂, h.frame.one_eq, h.kReg_eq]
   wram_call ((((h.set (by decide) _).set (by decide) _).set (by decide) _).mulAdd
     (a := 1) (cy := k - 1 - 1) (Bd := k) ..) framed with v m hyS
-  wram_exec [hyS.kReg_eq, hyS.frame.one_eq]
+  wram_exec * [hyS.kReg_eq, hyS.frame.one_eq]
   wram_call ((hyS.set (by decide) _).divFloor (d := k - 1) ..) framed with v' m' hzS
   exact ⟨by omega, hzS⟩
 
@@ -458,14 +441,12 @@ theorem countSetup_exec {φ : CNF (Fin n)} {k c A w : ℕ} {x : Data 24} (hk : 3
   have hlast := length_counterDigits_le hk n c
   obtain ⟨hs1, hs2, hs3, hs4⟩ := length_stages_le k n c
   have hL₀ : (mulAddDigits 0 (3 * n + 1) []).length ≤ ℓ := (hs1 0 (Nat.zero_le _)).trans hlast
-  refine WP.exists_execWithin ?_
   unfold countSetup countInit confStep
   -- the counter starts at `3 n + 1`
-  wram_exec [h.frame.zero_eq, h.frame.one_eq, h.frame.nReg_eq]
+  wram_exec * [h.frame.zero_eq, h.frame.one_eq, h.frame.nReg_eq]
   wram_call (((((h.set (by decide) _).set (by decide) _).set (by decide) _).set
     (by decide) _).mulAdd (a := 0) (cy := 3 * n + 1) (Bd := 3 * n + 1) ..) framed with v₀ m₀ hS₀
   -- multiply by `2 (k - 1)`, `n` times
-  refine WP.seq ?_
   wram_call (hS₀.repeatCode (w := w) (lim := nReg) (body := numStep₁) (j := n) (Tb := 10 * ℓ + 8)
     (by decide) (by decide) (by decide) (mulStep (2 * (k - 1))) (fun i hi z hz => by
       have hb := (hs1 (i + 1) hi).trans hlast
@@ -475,7 +456,6 @@ theorem countSetup_exec {φ : CNF (Fin n)} {k c A w : ℕ} {x : Data 24} (hk : 3
     (by fits) hS₀.frame.nReg_eq)
     with y₁ hS₁
   -- multiply by `k`, `k - 3` times
-  refine WP.seq ?_
   wram_call (hS₁.repeatCode (w := w) (lim := kSub) (body := numStep₂) (j := k - 3)
     (Tb := 10 * ℓ + 8) (by decide) (by decide) (by decide) (mulStep k) (fun i hi z hz => by
       have hb := (hs2 (i + 1) hi).trans hlast
@@ -486,7 +466,6 @@ theorem countSetup_exec {φ : CNF (Fin n)} {k c A w : ℕ} {x : Data 24} (hk : 3
     with y₂ hS₂
   change SetupState φ k c A (numeratorDigits k n) y₂ at hS₂
   -- divide by `k`, `n` times
-  refine WP.seq ?_
   wram_call (hS₂.repeatCode (w := w) (lim := nReg) (body := denStep₁) (j := n) (Tb := 20 * ℓ + 13)
     (by decide) (by decide) (by decide) (ceilStep k) (fun i hi z hz => by
       have hb := (hs3 (i + 1) hi).trans hlast
@@ -496,7 +475,6 @@ theorem countSetup_exec {φ : CNF (Fin n)} {k c A w : ℕ} {x : Data 24} (hk : 3
     (by fits) hS₂.frame.nReg_eq)
     with y₃ hS₃
   -- divide by `k - 1`, `k - 3` times
-  refine WP.seq ?_
   wram_call (hS₃.repeatCode (w := w) (lim := kSub) (body := denStep₂) (j := k - 3)
     (Tb := 20 * ℓ + 13) (by decide) (by decide) (by decide) (ceilStep (k - 1)) (fun i hi z hz => by
       have hb := (hs4 (i + 1) hi).trans hlast
@@ -506,7 +484,7 @@ theorem countSetup_exec {φ : CNF (Fin n)} {k c A w : ℕ} {x : Data 24} (hk : 3
     (by fits) hS₃.kSub_eq)
     with y₄ hS₄
   -- multiply by `c`
-  wram_exec [hS₄.cReg_eq, hS₄.frame.zero_eq]
+  wram_exec * [hS₄.cReg_eq, hS₄.frame.zero_eq]
   have hlast' : (mulAddDigits c 0 ((ceilStep (k - 1))^[k - 3]
       ((ceilStep k)^[n] (numeratorDigits k n)))).length ≤ ℓ := hlast
   wram_call (((hS₄.set (by decide) _).set (by decide) _).mulAdd (a := c) (cy := 0) (Bd := c) ..)
@@ -536,7 +514,7 @@ theorem ampSetup_exec (k c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
   have hm3 : (Data.init (k :: c :: encode φ) : Data 24).mem 3 = n := rfl
   refine ⟨WP.execWithin (by
       unfold ampSetup ampSetupData
-      wram_exec [Data.init_regs, hm0, hm1, hm2, hm3]
+      wram_exec * [Data.init_regs, hm0, hm1, hm2, hm3]
       rfl), ?_⟩
   refine ⟨⟨by wram_simp [ampSetupData, Data.init_regs], by wram_simp [ampSetupData],
     by wram_simp [ampSetupData], by wram_simp [ampSetupData], by wram_simp [ampSetupData],
@@ -590,14 +568,10 @@ private theorem ampLoop_law {φ : CNF (Fin n)} {C A w : ℕ} (hw : Fits w (A + 3
       simp +decide [Cond.holds_lt, hz₁]
     have hout : (y₁.set flag (y₁.regs zero)).regs out = 0 := by
       simp +decide [(hy₁.regs_eq (by decide)).trans hx.out_eq]
-    have hpost : LoopPost φ C A (y₁.set flag (y₁.regs zero)) := by
-      refine ⟨hx.frame.of_mem_lt ?_ ?_ ?_ ?_ ?_ ?_, Or.inl hout⟩
-      · simp +decide [hy₁.regs_eq (i := zero) (by decide)]
-      · simp +decide [hy₁.regs_eq (i := one) (by decide)]
-      · simp +decide [hy₁.regs_eq (i := cBeg) (by decide)]
-      · simp +decide [hy₁.regs_eq (i := aBase) (by decide)]
-      · simp +decide [hy₁.regs_eq (i := nReg) (by decide)]
-      · intro a ha; rw [Data.set_mem, hm₁ a (by rw [hx.bBase_eq]; omega)]
+    have hpost : LoopPost φ C A (y₁.set flag (y₁.regs zero)) :=
+      ⟨hx.frame.of_mem_lt (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+        (by regs_frame) fun a ha => by rw [Data.set_mem, hm₁ a (by rw [hx.bBase_eq]; omega)],
+       Or.inl hout⟩
     have h := ExecRandLaw.of_execWithin (f := fun y => decide (y.regs out = 1))
       (ExecWithin.loop_iter hc hbody (ExecWithin.loop_exit hcy)) hpost
     have hsteps := decSteps_add_count_le ds
@@ -632,12 +606,10 @@ private theorem ampLoop_law {φ : CNF (Fin n)} {C A w : ℕ} (hw : Fits w (A + 3
     have hrest := ExecRandLaw.seq_det_right (T₂ := 3)
       (c₂ := ram[ if out = one then [ flag ← zero ] else [ flag ← one ] ]) (Q := Q) hcore
       fun y ⟨⟨⟨⟨⟨hy, _⟩, hyo⟩, hyb⟩, hyl⟩, _⟩ => by
-        refine WP.exists_execWithin ?_
         by_cases he : φ.eval (assignmentAt y.mem A n) = true <;>
           simp only [he, Bool.false_eq_true, ↓reduceIte] at hyo <;>
-          wram_exec [hyo, hy.one_eq, hy.zero_eq] <;>
-          exact ⟨⟨hy.congr (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp)
-            (by wram_simp) fun _ _ => rfl, by wram_simp [hyb, hb₁],
+          wram_exec * [hy.one_eq, hy.zero_eq] <;>
+          exact ⟨⟨by struct_frame hy, by wram_simp [hyb, hb₁],
             by wram_simp [hyl, hl₁], by wram_simp [hyo, he, Bool.false_eq_true, ↓reduceIte],
             by wram_simp [hy.zero_eq, hy.one_eq, he, Bool.false_eq_true, ↓reduceIte]⟩, rfl⟩
     have hbody : ExecRandLaw w ampBody x Q
@@ -701,11 +673,10 @@ theorem ampProgram_spec (k c : ℕ) (hk : 3 ≤ k) (φ : CNF (Fin n)) {w : ℕ}
   rw [← hL] at hS₀
   obtain ⟨y₁, hy₁, hS₁⟩ := countSetup_exec (w := w) hk hS₀ (by fits) (by fits)
   have hfl : ExecWithin w (ram[ flag ← one ] : Code .standard 24) y₁ (y₁.set flag 1) 1 :=
-    WP.execWithin (by wram_exec [hS₁.frame.one_eq]; rfl)
+    WP.execWithin (by wram_exec * [hS₁.frame.one_eq]; rfl)
   have hlen := length_counterDigits_le hk n c
   have hstate : LoopState φ 4 (L + 1) (counterDigits k n c) (y₁.set flag 1) :=
-    { frame := hS₁.frame.of_mem_lt (by wram_simp) (by wram_simp) (by wram_simp)
-        (by wram_simp) (by wram_simp) fun _ _ => rfl
+    { frame := by struct_frame hS₁.frame
       bBase_eq := by wram_simp [hS₁.bBase_eq]
       bLen_eq := by wram_simp [hS₁.bLen_eq]
       digits := hS₁.digits
@@ -748,9 +719,7 @@ theorem ampProgram_failure_le_exp {k c : ℕ} (hk : 3 ≤ k) {φ : CNF (Fin n)} 
   rw [ampProgram_failure_eq k c hk φ hw]
   have hp := trial_success_of_length_le hk hφ hlen
   simp only [Fintype.card_fin] at hp
-  have hk1 : (1 : ℝ) < (k : ℝ) - 1 := by
-    have : (3 : ℝ) ≤ k := by exact_mod_cast hk
-    linarith
+  have hk1 : (1 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   set P₀ := (((k : ℝ) - 1) / k) ^ (k - 3) * ((k : ℝ) / (2 * ((k : ℝ) - 1))) ^ n / (3 * n + 1)
     with hP₀
   have hP₀pos : 0 < P₀ := by

@@ -303,26 +303,38 @@ theorem searchDomain_searchSum : searchDomain (searchSum R S) = searchDomain R �
     | false :: u, hw => .inr ⟨u, hw⟩,
     fun h => h.elim (fun ⟨u, hu⟩ => ⟨true :: u, hu⟩) fun ⟨u, hu⟩ => ⟨false :: u, hu⟩⟩
 
+/-- Solutions of a disjoint sum of polynomially balanced relations are polynomially balanced. -/
+theorem length_le_of_searchSum {p q : Polynomial ℕ}
+    (hp : ∀ a w, R a w → w.length ≤ p.eval (enc a).length)
+    (hq : ∀ a w, S a w → w.length ≤ q.eval (enc a).length) {a : α} {w : List Bool}
+    (h : searchSum R S a w) : w.length ≤ (p + q + 1).eval (enc a).length := by
+  simp only [Polynomial.eval_add, Polynomial.eval_one]
+  match w, h with
+  | true :: u, h =>
+    have := hp a u h
+    simp only [List.length_cons]; omega
+  | false :: u, h =>
+    have := hq a u h
+    simp only [List.length_cons]; omega
+
+/-- Deciders `V` of `R` and `W` of `S` decide the disjoint sum: a solution is a nonempty word whose
+tail is checked by `V` or `W` according to its first bit. -/
+theorem searchSum_iff {V W : α × List Bool → Bool} (hRV : ∀ a w, R a w ↔ V (a, w) = true)
+    (hSW : ∀ a w, S a w ↔ W (a, w) = true) (a : α) (w : List Bool) :
+    searchSum R S a w ↔
+      (!w.isEmpty && if w.headD false then V (a, w.tail) else W (a, w.tail)) = true := by
+  match w with
+  | [] => simp
+  | true :: u => simp [hRV]
+  | false :: u => simp [hSW]
+
 /-- `FNP` is closed under disjoint sums. -/
 theorem searchSum_mem_FNP (hR : R ∈ FNP enc) (hS : S ∈ FNP enc) : searchSum R S ∈ FNP enc := by
   obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := mem_FNP.mp hR
   obtain ⟨⟨q, hq⟩, W, hW, hSW⟩ := mem_FNP.mp hS
-  refine mem_FNP.mpr ⟨⟨p + q + 1, fun a w h => ?_⟩,
+  exact mem_FNP.mpr ⟨⟨p + q + 1, fun _ _ => length_le_of_searchSum hp hq⟩,
     fun x => !x.2.isEmpty && if x.2.headD false then V (x.1, x.2.tail) else W (x.1, x.2.tail),
-    ?_, fun a w => ?_⟩
-  · simp only [Polynomial.eval_add, Polynomial.eval_one]
-    match w, h with
-    | true :: u, h =>
-      have := hp a u h
-      simp only [List.length_cons]; omega
-    | false :: u, h =>
-      have := hq a u h
-      simp only [List.length_cons]; omega
-  · fun_prop
-  · match w with
-    | [] => simp
-    | true :: u => simp [hRV]
-    | false :: u => simp [hSW]
+    by fun_prop, searchSum_iff hRV hSW⟩
 
 /-- The disjoint sum of search problems whose domains cover all instances is total. -/
 theorem isTotalSearch_searchSum (h : ∀ a, a ∈ searchDomain R ∨ a ∈ searchDomain S) :
@@ -345,25 +357,33 @@ theorem exists_searchSum_mem_TFNP {A : Set α} (hA : A ∈ NP enc) (hA' : A ∈ 
   rw [hSA]
   exact em _
 
+/-- **A solver of a disjoint sum decides the first domain.** If the domains of `R` and `S` are
+disjoint and `f` solves `searchSum R S`, an instance is in the domain of `R` exactly when `f`
+returns a solution tagged `true`. -/
+theorem SolvesSearch.mem_searchDomain_iff_headD {f : α → Option (List Bool)}
+    (hsolve : SolvesSearch (searchSum R S) f)
+    (hdisj : Disjoint (searchDomain R) (searchDomain S)) (a : α) :
+    a ∈ searchDomain R ↔ ((f a).getD []).headD false = true := by
+  cases ha : f a with
+  | none =>
+    have := hsolve.notMem ha
+    rw [searchDomain_searchSum] at this
+    exact ⟨fun h => (this (.inl h)).elim, fun h => by simp at h⟩
+  | some w =>
+    have hw := hsolve.rel ha
+    rcases w with _ | ⟨_ | _, u⟩
+    · exact hw.elim
+    · exact ⟨fun h => (Set.disjoint_left.1 hdisj h ⟨u, hw⟩).elim, fun h => by simp at h⟩
+    · exact ⟨fun _ => rfl, fun _ => ⟨u, hw⟩⟩
+
 /-- **Solving a disjoint sum decides the first domain.** If the domains of `R` and `S` are
 disjoint and `searchSum R S` is in `FPSearch`, the domain of `R` is in `P`: an instance is in it
 exactly when the solver returns a solution tagged `true`. -/
 theorem searchDomain_mem_P_of_searchSum_mem_FPSearch (hRS : searchSum R S ∈ FPSearch enc)
     (hdisj : Disjoint (searchDomain R) (searchDomain S)) : searchDomain R ∈ P enc := by
   obtain ⟨-, f, hf, hsolve⟩ := mem_FPSearch.mp hRS
-  refine mem_P.mpr ⟨fun a => ((f a).getD []).headD false, by fun_prop, fun a => ?_⟩
-  · change a ∈ searchDomain R ↔ ((f a).getD []).headD false = true
-    cases ha : f a with
-    | none =>
-      have := hsolve.notMem ha
-      rw [searchDomain_searchSum] at this
-      exact ⟨fun h => (this (.inl h)).elim, fun h => by simp at h⟩
-    | some w =>
-      have hw := hsolve.rel ha
-      rcases w with _ | ⟨_ | _, u⟩
-      · exact hw.elim
-      · exact ⟨fun h => (Set.disjoint_left.1 hdisj h ⟨u, hw⟩).elim, fun h => by simp at h⟩
-      · exact ⟨fun _ => rfl, fun _ => ⟨u, hw⟩⟩
+  exact mem_P.mpr ⟨fun a => ((f a).getD []).headD false, by fun_prop,
+    hsolve.mem_searchDomain_iff_headD hdisj⟩
 
 /-- **If every `TFNP` relation is in `FPSearch`, then `NP ∩ coNP ⊆ P`** for the encoding `enc`
 [MegiddoPapadimitriou1991]. -/

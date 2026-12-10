@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, with `Mathlib/Analysis/ODE/AcyclicStability.lean`)
 
 public import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Prod
 
 /-!
@@ -200,10 +201,9 @@ private theorem norm_le_prefix {A : Matrix ι ι ℝ} {b : ι → ℕ} (hA : ∀
     have hC : 0 ≤ cascadeConst M k c a :=
       cascadeConst_nonneg (fun i hi => hM i (by omega)) (fun i hi => hk i (by omega)) hc0
     have hmin : min (γ - a * δ) γ = γ - a * δ :=
-      min_eq_left (by have : (0 : ℝ) ≤ a * δ := by positivity
-                      linarith)
+      min_eq_left (by cast_nlinarith)
     have hlt : γ - ((a + 1 : ℕ) : ℝ) * δ < min (γ - a * δ) γ := by
-      rw [hmin]; push_cast; linarith
+      rw [hmin]; cast_linarith
     -- The two-block bound for the cascade of the first `a + 1` stages and stage `a + 1`.
     have h2 : ∀ x : ℝ → EuclideanSpace ℝ ({i // b i < a + 1} ⊕ {i // b i = a + 1}),
         (toEuclideanCLM (𝕜 := ℝ) (fromBlocks (A.submatrix (↑) (↑)) 0 K

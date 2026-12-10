@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.MerkleSignature.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Potential
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete query accounting, collision breaks, and plug-and-pray sharpness for Merkle signatures
@@ -104,24 +107,18 @@ private theorem isQueryBounded_run_plantedHandler (S : SignatureScheme)
   · have hnotin : i ∉ signed.map Prod.fst := hi ▸ hguard.2
     have hrem0 : plantedRem i (r :: signed) = 0 := by simp [plantedRem, hi]
     have hrem1 : plantedRem i signed = 1 := by simp [plantedRem, hnotin]
-    have hq : ProbOracleComp.IsQueryBounded
-        (spec := fun _ : Unit × List Bool => List Bool)
-        (List.take bound <$> ProbOracleComp.query ((), H k r.2)) 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-    rw [← bind_pure_comp, bind_assoc]
+    rw [← bind_pure_comp, bind_assoc, hrem1]
     simp only [pure_bind]
-    refine (hq.bind fun ots =>
+    exact ProbOracleComp.isCostBounded_query_map_bind fun ots =>
       (hcont (encodeSignature (keys.getD i ([], [])).1 ots
-        (merklePath H k (keys.map Prod.fst) i), r :: signed)).mono
-        (Nat.le_of_eq hrem0)).mono ?_
-    rw [hrem1]
+        (merklePath H k (keys.map Prod.fst) i), r :: signed)).mono (Nat.le_of_eq hrem0)
   · have hrem_le : plantedRem i (r :: signed) ≤ plantedRem i signed := by
       simp only [plantedRem, List.map_cons, List.mem_cons, Ne.symm hi, false_or]
       exact le_rfl
     rw [← bind_pure_comp, bind_assoc]
     simp only [pure_bind]
-    exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun sig =>
-      (hcont (sig, r :: signed)).mono hrem_le).mono (Nat.zero_add _).le
+    exact ProbOracleComp.isCostBounded_sample_bind fun sig =>
+      (hcont (sig, r :: signed)).mono hrem_le
   · rw [pure_bind]
     exact hcont ([], signed)
 
@@ -132,23 +129,21 @@ theorem oneTimeForgerAt_isQueryBounded_one (S : SignatureScheme)
     (adversary : IndexedForger) (i n : ℕ) (vk : List Bool) :
     (oneTimeForgerAt S H depth bound adversary i n vk).IsQueryBounded 1 := by
   unfold oneTimeForgerAt
-  refine ((ProbOracleComp.IsQueryBounded.sample (plantKeys S depth n i vk)).bind fun setup =>
-    ?_).mono (Nat.zero_add _).le
+  refine ProbOracleComp.isCostBounded_sample_bind fun setup => ?_
   have hrun := isQueryBounded_run_plantedHandler S H depth n setup.1 setup.2 i (bound n)
     (adversary n (publicKey H setup.1 setup.2)) []
   have hrem : plantedRem i ([] : List (ℕ × List Bool)) = 1 := by simp [plantedRem]
   rw [hrem] at hrun
-  exact (hrun.bind fun _ => .pure _ 0).mono (by omega)
+  exact hrun.bind_pure
 
 /-- Unconditionally for every indexed forger `adversary` (even without a query bound),
 `oneTimeForger` makes at most `1` external query to `S`'s one-time signing oracle. -/
 theorem oneTimeForger_isQueryBounded_one (S : SignatureScheme)
     (H : List Bool → List Bool → List Bool) (depth : ℕ → ℕ) (bound : ℕ → ℕ)
     (adversary : IndexedForger) (n : ℕ) (vk : List Bool) :
-    (oneTimeForger S H depth bound adversary n vk).IsQueryBounded 1 := by
-  unfold oneTimeForger
-  exact ((ProbOracleComp.IsQueryBounded.sample (leafIndex depth n)).bind fun i =>
-    oneTimeForgerAt_isQueryBounded_one S H depth bound adversary i n vk).mono (Nat.zero_add _).le
+    (oneTimeForger S H depth bound adversary n vk).IsQueryBounded 1 :=
+  ProbOracleComp.isCostBounded_sample_bind fun i =>
+    oneTimeForgerAt_isQueryBounded_one S H depth bound adversary i n vk
 
 /-- Every `Game.WithinAllQueries n q` indexed forger induces a `Game.WithinAllQueries n (min q 1)`
 one-time forger through `oneTimeForger`. -/
@@ -163,10 +158,8 @@ theorem withinAllQueries_oneTimeForger (S : SignatureScheme)
   · subst hzero
     rw [Nat.zero_min]
     unfold oneTimeForger oneTimeForgerAt
-    refine ((ProbOracleComp.IsQueryBounded.sample (leafIndex depth n)).bind fun i => ?_).mono
-      (Nat.zero_add _).le
-    refine ((ProbOracleComp.IsQueryBounded.sample (plantKeys S depth n i vk)).bind
-      fun setup => ?_).mono (Nat.zero_add _).le
+    refine ProbOracleComp.isCostBounded_sample_bind fun i =>
+      ProbOracleComp.isCostBounded_sample_bind fun setup => ?_
     have hhandler : ∀ req (signed : List (ℕ × List Bool)),
         ((plantedHandler S H depth n setup.1 setup.2 i (bound n) req).run
           signed).IsQueryBounded 1 := by
@@ -178,9 +171,8 @@ theorem withinAllQueries_oneTimeForger (S : SignatureScheme)
       · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
           (ProbOracleComp.IsQueryBounded.sample _)).mono (Nat.zero_le 1)
       · exact .pure _ 1
-    have hrun := ProbOracleComp.IsCostBounded.run_interpret hhandler
-      (h (publicKey H setup.1 setup.2)) []
-    simpa only [Nat.zero_add] using (hrun.bind fun _ => .pure _ 0)
+    exact (ProbOracleComp.IsCostBounded.run_interpret hhandler
+      (h (publicKey H setup.1 setup.2)) []).bind_pure
   · rw [min_eq_right (Nat.one_le_iff_ne_zero.mpr hzero)]
     exact oneTimeForger_isQueryBounded_one S H depth bound adversary n vk
 
@@ -194,10 +186,8 @@ def collisionForgeAdv (m₀ m₁ : List Bool) : IndexedForger := fun _ _ => do
 
 /-- `collisionForgeAdv m₀ m₁` satisfies `Game.WithinAllQueries n 1`. -/
 theorem withinAllQueries_collisionForgeAdv (m₀ m₁ : List Bool) (n : ℕ) :
-    Game.WithinAllQueries n 1 (collisionForgeAdv m₀ m₁) := by
-  intro _
-  unfold collisionForgeAdv
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+    Game.WithinAllQueries n 1 (collisionForgeAdv m₀ m₁) := fun _ =>
+  (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 private theorem undelimit_publicKey (H : List Bool → List Bool → List Bool)
     (k : List Bool) (keys : List (List Bool × List Bool)) :
@@ -259,10 +249,8 @@ def oneQueryLeafZeroPkForger (m₀ m₁ : List Bool)
 theorem withinAllQueries_oneQueryLeafZeroPkForger (m₀ m₁ : List Bool)
     (otsOfVk : List Bool → List Bool → List Bool) (n : ℕ) :
     Game.WithinAllQueries n 1
-      (oneQueryLeafZeroPkForger m₀ m₁ otsOfVk) := by
-  intro _
-  unfold oneQueryLeafZeroPkForger
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+      (oneQueryLeafZeroPkForger m₀ m₁ otsOfVk) := fun _ =>
+  (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 /-- Whenever `otsOfVk k vk` produces valid `S`-signatures on `H k m₁` for supported verification
 keys of `S`, `oneQueryLeafZeroPkForger` breaks `MerkleSignature.scheme` with probability `1`
@@ -298,14 +286,8 @@ theorem succProbability_indexedEufCmaGame_oneQueryLeafZeroPkForger (S : Signatur
       exact undelimit_publicKey H k otsKeys
     have hver0 : verify S H depth keys.1 0 m₀ sig₀ = true :=
       verify_sign hlen n keys hkeys hpos m₀ sig₀ hsig₀
-    have hsig_eq : ∃ ots, sig₀ = encodeSignature (otsKeys.getD 0 ([], [])).1 ots
-        (merklePath H k (otsKeys.map Prod.fst) 0) := by
-      rw [heq] at hsig₀
-      simp only [sign, secretKey, secretKeyDecoder.decode_enc, signWith, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig₀
-      obtain ⟨ots, _, hsig_eq⟩ := hsig₀
-      exact ⟨ots, hsig_eq⟩
-    obtain ⟨ots, rfl⟩ := hsig_eq
+    rw [heq] at hsig₀
+    supp_cases hsig₀ [sign, secretKey, secretKeyDecoder.decode_enc, signWith] with ⟨ots, _, rfl⟩
     have hmem0 : otsKeys.getD 0 ([], []) ∈ (ProbComp.eval (S.keyGen n)).support := by
       rcases otsKeys with _ | ⟨hd, tl⟩
       · exact absurd hotsLen (Nat.ne_of_lt Nat.one_le_two_pow)
@@ -376,9 +358,7 @@ private theorem succProbability_eufOneTimeGame_oneTimeForgerAt_le
     PMF.pure (decide ((setup.2.getD 0 ([], [])).1 = vk.1))) true
   refine PMF.bind_apply_mono_on_support _ true fun setup hsetup => ?_
   have hk_len : setup.1.length = n := by
-    simp only [plantKeys, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff, BitString.eval_sampleList] at hsetup
-    obtain ⟨k, hk, _, _, _, _, rfl⟩ := hsetup
+    supp_cases hsetup [plantKeys, BitString.eval_sampleList] with ⟨k, hk, _, _, _, _, rfl⟩
     exact BitString.length_of_mem_support_uniformList hk
   have hmem0 : setup.2.getD 0 ([], []) ∈ (ProbComp.eval (S.keyGen n)).support := by
     have hsupp : setup.2.getD 0 ([], []) ∈
@@ -456,15 +436,7 @@ theorem succProbability_eufOneTimeGame_oneTimeForger_leafZero_le (S : SignatureS
       (1 + ((2 ^ depth n - 1 : ℕ) : ℝ≥0∞) * pColl true) / (2 ^ depth n : ℝ≥0∞) := by
     rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (by simp)), mul_comm]
     exact hsum
-  have hfin : (1 + ((2 ^ depth n - 1 : ℕ) : ℝ≥0∞) * pColl true) / (2 ^ depth n : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.add_ne_top.mpr ⟨ENNReal.one_ne_top,
-      ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)⟩) (by positivity)
-  have hnn := ENNReal.toNNReal_mono hfin hdiv
-  rw [ENNReal.toNNReal_div, ENNReal.toNNReal_add ENNReal.one_ne_top
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)),
-    ENNReal.toNNReal_mul, ENNReal.toNNReal_one, ENNReal.toNNReal_natCast,
-    ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat] at hnn
-  simpa only [Game.succProbability, pColl] using hnn
+  ennreal_to_nnreal [Game.succProbability, pColl] using hdiv
 
 end MerkleSignature
 

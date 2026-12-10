@@ -13,8 +13,8 @@ public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.Count
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -811,13 +811,8 @@ theorem functionalPigeonhole_treelike_two_pow_bounds {m n : ℕ} (hnm : n < m) :
     Derivation.exists_size_le_two_pow_functionalPigeonhole hnm⟩
 
 private theorem eventually_logb_two_gt (M : ℝ) :
-    ∀ᶠ n : ℕ in Filter.atTop, M < Real.logb 2 (n : ℝ) := by
-  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
-  have htend : Filter.Tendsto (fun n : ℕ => Real.log (n : ℝ)) Filter.atTop Filter.atTop :=
-    Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
-  filter_upwards [htend.eventually_gt_atTop (M * Real.log 2)] with n hn
-  rw [Real.logb, lt_div_iff₀ hlog2]
-  exact hn
+    ∀ᶠ n : ℕ in Filter.atTop, M < Real.logb 2 (n : ℝ) :=
+  ((Real.tendsto_logb_atTop one_lt_two).comp tendsto_natCast_atTop_atTop).eventually_gt_atTop M
 
 private theorem eventually_logb_lower_aux {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in Filter.atTop,
@@ -929,9 +924,7 @@ private theorem eventually_logb_upper_aux {ε : ℝ} (hε : 0 < ε) :
   rw [hexpand]
   have h1 : (n : ℝ) * Real.logb 2 ((n + 1 : ℕ) : ℝ) ≤ (n : ℝ) + (n : ℝ) * Real.logb 2 (n : ℝ) := by
     nlinarith
-  have h2 : (3 : ℝ) + (n : ℝ) ≤ 4 * (n : ℝ) := by
-    have : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-    linarith
+  have h2 : (3 : ℝ) + (n : ℝ) ≤ 4 * (n : ℝ) := by cast_linarith
   have h3 : 4 * (n : ℝ) ≤ ε * ((n : ℝ) * Real.logb 2 (n : ℝ)) := by
     calc 4 * (n : ℝ) ≤ (ε * Real.logb 2 (n : ℝ)) * (n : ℝ) :=
           mul_le_mul_of_nonneg_right h4_le hn_pos.le

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QueryScan
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -113,7 +114,6 @@ theorem exec {w : ℕ} (x : Data 20) (R : ℕ → ℕ) (h1 : Fits w 1)
   have hquery' : Fits w (d + s * p) := hquery
   have hsz : ∀ h, x.regs (Fin.castLE h QueryScan.size) = n := fun _ => rfl
   have hsr : ∀ h, x.regs (Fin.castLE h QueryScan.src) = x.regs src := fun _ => rfl
-  refine WP.exists_execWithin ?_
   wram_exec [program, hs_eq]
   wram_fold (fun rest y =>
       y.regs cursor + rest.length = p ∧
@@ -130,18 +130,15 @@ theorem exec {w : ℕ} (x : Data 20) (R : ℕ → ℕ) (h1 : Fits w 1)
   case exit => rintro v m ⟨hk, -⟩; omega
   case step =>
     rintro _ as v m ⟨hk, hcounts, hpairs, hframe⟩
-    have hmul : s * (v cursor + 1) ≤ s * p := Nat.mul_le_mul_left s (by omega)
     have hstep : s * (v cursor + 1) = s * v cursor + s := Nat.mul_succ s (v cursor)
     have hdst_eq : v cursor * s + x.regs queries = d + s * v cursor := by
       rw [Nat.mul_comm, Nat.add_comm]
-    have hfit_mul : Fits w (v cursor * s) := hquery'.of_le (by rw [Nat.mul_comm (v cursor)]; omega)
-    have hfit_dst : Fits w (d + s * v cursor + s) := hquery'.of_le (by omega)
     have hread : ∀ q < n * n, m (x.regs src + q) = R q := fun q hq =>
       (hframe _ (by omega) (by omega)).trans (hinput q hq)
     refine ⟨by omega, ?_⟩
     wram_exec [body, scan, hdst_eq]
     wram_call (QueryScan.exec _ R h1 (by wram_simp [hsz, hsr]; exact hread) ..) canonical
-      [hsz, hsr, s, hfit_dst] with u ⟨-, huc, -, hupairs, huframe⟩
+      [hsz, hsr, s] with u ⟨-, huc, -, hupairs, huframe⟩
     wram_simp [hsz] at huc hupairs huframe
     change u.regs QueryScan.count = C (v cursor) (n * n) at huc
     rw [huc] at huframe
@@ -159,16 +156,14 @@ theorem exec {w : ℕ} (x : Data 20) (R : ℕ → ℕ) (h1 : Fits w 1)
       · rw [hkj] at hkey ⊢
         exact ⟨by update_simp; exact (hupairs q hq hkey).1,
           by update_simp; exact (hupairs q hq hkey).2⟩
-      · have hmul' : s * (k + 1) ≤ s * v cursor := Nat.mul_le_mul_left s (by omega)
-        have hstep' : s * (k + 1) = s * k + s := Nat.mul_succ s k
-        obtain ⟨hp1, hp2⟩ := hpairs k (by omega) q hq hkey
-        exact ⟨by update_simp; rw [huframe _ (by dsimp only [C] at hrank hcle ⊢; omega)]; exact hp1,
-          by update_simp; rw [huframe _ (by dsimp only [C] at hrank hcle ⊢; omega)]; exact hp2⟩
+      · obtain ⟨hp1, hp2⟩ := hpairs k (by omega) q hq hkey
+        refine ⟨?_, ?_⟩
+        · update_simp; rw [huframe _ (by dsimp only [C] at hrank hcle ⊢; stride_omega)]; exact hp1
+        · update_simp; rw [huframe _ (by dsimp only [C] at hrank hcle ⊢; stride_omega)]; exact hp2
     · intro a hab had
       update_simp
       rw [huframe a (by dsimp only [C] at hcle ⊢; omega)]
-      exact hframe a (by omega) (by
-        have := Nat.mul_le_mul_left s (show v cursor ≤ v cursor + 1 by omega); omega)
+      exact hframe a (by omega) (by stride_omega)
   case post =>
     rintro v m ⟨hk, hcounts, hpairs, hframe⟩
     have hdone : v cursor = p := by omega

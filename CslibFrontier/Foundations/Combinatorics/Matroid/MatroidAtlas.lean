@@ -11,6 +11,7 @@ public import Mathlib.Data.Fintype.Defs
 public import Mathlib.Data.Set.Card
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -20,11 +21,10 @@ import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Data.Rat.Defs
 import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.RankNullity
+import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
 import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.FreeModule.Finite.Basic
 import Mathlib.LinearAlgebra.Matrix.Symmetric
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -123,6 +123,55 @@ private theorem FinMatroid.indepCount_zero {E : Type*} [Fintype E] [DecidableEq 
     exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨h ▸ M.indep_empty, h⟩⟩
   rw [FinMatroid.indepCount, hset, Set.ncard_singleton]
 
+private theorem FinMatroid.contract_indep_aug {E : Type*} [Fintype E] [DecidableEq E]
+    (M : FinMatroid E) (u : E) (I J : Finset { e : E // e ≠ u })
+    (hI : insert u (I.map ⟨Subtype.val, Subtype.val_injective⟩) ∈ M.Indep)
+    (hJ : insert u (J.map ⟨Subtype.val, Subtype.val_injective⟩) ∈ M.Indep)
+    (hlt : I.card < J.card) :
+    ∃ e ∈ J \ I,
+      insert u ((insert e I).map ⟨Subtype.val, Subtype.val_injective⟩) ∈ M.Indep := by
+  have hu_not_mem (S : Finset { e : E // e ≠ u }) :
+      u ∉ S.map ⟨Subtype.val, Subtype.val_injective⟩ := by
+    simp only [Finset.mem_map, Function.Embedding.coeFn_mk]
+    rintro ⟨x, _, hx⟩
+    exact x.property hx
+  have hcard : (insert u (I.map ⟨Subtype.val, Subtype.val_injective⟩)).card <
+      (insert u (J.map ⟨Subtype.val, Subtype.val_injective⟩)).card := by
+    rw [Finset.card_insert_of_notMem (hu_not_mem I), Finset.card_insert_of_notMem (hu_not_mem J),
+      Finset.card_map, Finset.card_map]
+    exact Nat.add_lt_add_right hlt 1
+  obtain ⟨e, he, hIe⟩ := M.indep_aug hI hJ hcard
+  have heJ := (Finset.mem_sdiff.mp he).1
+  have heI := (Finset.mem_sdiff.mp he).2
+  have heu : e ≠ u := fun h => by
+    subst h
+    exact heI (Finset.mem_insert_self e _)
+  have heJ' : ⟨e, heu⟩ ∈ J := by
+    rcases Finset.mem_insert.mp heJ with h | h
+    · exact absurd h heu
+    · obtain ⟨x, hxJ, rfl⟩ := Finset.mem_map.mp h
+      exact hxJ
+  have heI' : ⟨e, heu⟩ ∉ I := fun h =>
+    heI (Finset.mem_insert_of_mem (Finset.mem_map.mpr ⟨⟨e, heu⟩, h, rfl⟩))
+  refine ⟨⟨e, heu⟩, Finset.mem_sdiff.mpr ⟨heJ', heI'⟩, ?_⟩
+  have hmap : insert u ((insert ⟨e, heu⟩ I).map ⟨Subtype.val, Subtype.val_injective⟩) =
+      insert e (insert u (I.map ⟨Subtype.val, Subtype.val_injective⟩)) := by
+    ext x
+    simp only [Finset.mem_insert, Finset.mem_map, Function.Embedding.coeFn_mk]
+    constructor
+    · rintro (rfl | ⟨y, rfl | hy, rfl⟩)
+      · exact Or.inr (Or.inl rfl)
+      · exact Or.inl rfl
+      · exact Or.inr (Or.inr ⟨y, hy, rfl⟩)
+    · rintro (hx | hx | ⟨y, hy, rfl⟩)
+      · rw [hx]
+        exact Or.inr ⟨⟨e, heu⟩, Or.inl rfl, rfl⟩
+      · rw [hx]
+        exact Or.inl rfl
+      · exact Or.inr ⟨y, Or.inr hy, rfl⟩
+  rw [hmap]
+  exact hIe
+
 /-- Contraction `M / u` of a private `FinMatroid` by a non-loop element `u`. -/
 private def FinMatroid.contract {E : Type*} [Fintype E] [DecidableEq E] (M : FinMatroid E)
     (u : E) (hu : {u} ∈ M.Indep) : FinMatroid { e : E // e ≠ u } where
@@ -130,44 +179,7 @@ private def FinMatroid.contract {E : Type*} [Fintype E] [DecidableEq E] (M : Fin
   indep_empty := by simpa using hu
   indep_subset _ _ hsub hJ :=
     M.indep_subset (Finset.insert_subset_insert u (Finset.map_subset_map.mpr hsub)) hJ
-  indep_aug I J hI hJ hlt := by
-    have huI : u ∉ I.map ⟨Subtype.val, Subtype.val_injective⟩ := by
-      simp only [Finset.mem_map, Function.Embedding.coeFn_mk]
-      rintro ⟨x, _, hx⟩; exact x.property hx
-    have huJ : u ∉ J.map ⟨Subtype.val, Subtype.val_injective⟩ := by
-      simp only [Finset.mem_map, Function.Embedding.coeFn_mk]
-      rintro ⟨x, _, hx⟩; exact x.property hx
-    have hcard : (insert u (I.map ⟨Subtype.val, Subtype.val_injective⟩)).card <
-        (insert u (J.map ⟨Subtype.val, Subtype.val_injective⟩)).card := by
-      rw [Finset.card_insert_of_notMem huI, Finset.card_insert_of_notMem huJ,
-        Finset.card_map, Finset.card_map]
-      exact Nat.add_lt_add_right hlt 1
-    obtain ⟨e, he, hIe⟩ := M.indep_aug hI hJ hcard
-    have heJ := (Finset.mem_sdiff.mp he).1
-    have heI := (Finset.mem_sdiff.mp he).2
-    have heu : e ≠ u := fun h => by subst h; exact heI (Finset.mem_insert_self e _)
-    have heJ' : ⟨e, heu⟩ ∈ J := by
-      rcases Finset.mem_insert.mp heJ with h | h
-      · exact absurd h heu
-      · obtain ⟨x, hxJ, rfl⟩ := Finset.mem_map.mp h
-        exact hxJ
-    have heI' : ⟨e, heu⟩ ∉ I := fun h =>
-      heI (Finset.mem_insert_of_mem (Finset.mem_map.mpr ⟨⟨e, heu⟩, h, rfl⟩))
-    refine ⟨⟨e, heu⟩, Finset.mem_sdiff.mpr ⟨heJ', heI'⟩, ?_⟩
-    have hmap : insert u ((insert ⟨e, heu⟩ I).map ⟨Subtype.val, Subtype.val_injective⟩) =
-        insert e (insert u (I.map ⟨Subtype.val, Subtype.val_injective⟩)) := by
-      ext x; simp only [Finset.mem_insert, Finset.mem_map, Function.Embedding.coeFn_mk]
-      constructor
-      · rintro (rfl | ⟨y, rfl | hy, rfl⟩)
-        · exact Or.inr (Or.inl rfl)
-        · exact Or.inl rfl
-        · exact Or.inr (Or.inr ⟨y, hy, rfl⟩)
-      · rintro (hx | hx | ⟨y, hy, rfl⟩)
-        · rw [hx]; exact Or.inr ⟨⟨e, heu⟩, Or.inl rfl, rfl⟩
-        · rw [hx]; exact Or.inl rfl
-        · exact Or.inr ⟨y, Or.inr hy, rfl⟩
-    change insert u ((insert ⟨e, heu⟩ I).map ⟨Subtype.val, Subtype.val_injective⟩) ∈ M.Indep
-    rw [hmap]; exact hIe
+  indep_aug I J hI hJ hlt := M.contract_indep_aug u I J hI hJ hlt
 
 /-- Restrict a finite sum to the subtype `{x // P x}` when all terms outside `P` vanish. -/
 private lemma sum_subtype_of_zero {α β : Type*} [Fintype α] [AddCommMonoid β]
@@ -282,107 +294,69 @@ private theorem laplacian_surj {U : Type*} [Fintype U] [Nonempty U]
     let L : (U → ℚ) → (U → ℚ) := fun w u => d u * w u - ∑ v : U, A u v * w v
     (∀ w : U → ℚ, 0 ≤ ∑ u : U, w u * L w u) ∧
     (∀ r : U → ℚ, (∑ u : U, r u) = 0 → ∃ w : U → ℚ, L w = r) := by
+  classical
   intro d L
-  have hquad : ∀ w : U → ℚ,
-      2 * (∑ u : U, w u * L w u) = ∑ u : U, ∑ v : U, A u v * (w u - w v) ^ 2 := by
-    intro w
-    have h1 : ∑ u : U, ∑ v : U, A u v * (w u - w v) ^ 2 =
-        (∑ u : U, ∑ v : U, A u v * (w u) ^ 2) +
-        (∑ u : U, ∑ v : U, A u v * (w v) ^ 2) -
-        2 * (∑ u : U, ∑ v : U, A u v * w u * w v) := by
-      simp_rw [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
-    have h2 : (∑ u : U, ∑ v : U, A u v * (w v) ^ 2) = ∑ u : U, ∑ v : U, A u v * (w u) ^ 2 := by
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by rw [hsym v u]
-    have h3 : ∑ u : U, w u * L w u =
-        (∑ u : U, ∑ v : U, A u v * (w u) ^ 2) - ∑ u : U, ∑ v : U, A u v * w u * w v := by
-      simp only [L, d, mul_sub, Finset.sum_sub_distrib, Finset.sum_mul, Finset.mul_sum]
-      congr 1
-      · refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
-      · refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
-    linarith
-  have hpsd : ∀ w : U → ℚ, 0 ≤ ∑ u : U, w u * L w u := fun w => by
+  have hquad (w : U → ℚ) :
+      2 * ∑ u : U, w u * L w u = ∑ u : U, ∑ v : U, A u v * (w u - w v) ^ 2 := by
+    have h1 : ∑ u : U, w u * L w u = ∑ u : U, ∑ v : U, A u v * (w u ^ 2 - w u * w v) := by
+      sum_ring [L, d]
+    have h2 : ∑ u : U, w u * L w u = ∑ u : U, ∑ v : U, A u v * (w v ^ 2 - w v * w u) := by
+      rw [h1, Finset.sum_comm]
+      exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by rw [hsym v u]
+    exact (two_mul _).trans ((congrArg₂ (· + ·) h1 h2).trans (by sum_ring))
+  have hnn_term (w : U → ℚ) (u v : U) : 0 ≤ A u v * (w u - w v) ^ 2 :=
+    mul_nonneg (hnn u v) (sq_nonneg _)
+  have hpsd (w : U → ℚ) : 0 ≤ ∑ u : U, w u * L w u := by
     have hnn_sum : 0 ≤ ∑ u : U, ∑ v : U, A u v * (w u - w v) ^ 2 :=
-      Finset.sum_nonneg fun u _ => Finset.sum_nonneg fun v _ =>
-        mul_nonneg (hnn u v) (sq_nonneg _)
+      Finset.sum_nonneg fun u _ => Finset.sum_nonneg fun v _ => hnn_term w u v
     linarith [hquad w]
   refine ⟨hpsd, fun r hr => ?_⟩
-  let Llin : (U → ℚ) →ₗ[ℚ] (U → ℚ) :=
-    { toFun := L
-      map_add' := fun w₁ w₂ => by
-        funext u; simp only [L, Pi.add_apply, mul_add, Finset.sum_add_distrib]; ring
-      map_smul' := fun c w => by
-        funext u; simp only [L, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
-        have : ∑ v : U, A u v * (c * w v) = c * ∑ v : U, A u v * w v := by
-          rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun v _ => by ring
-        rw [this]; ring }
-  let sumLin : (U → ℚ) →ₗ[ℚ] ℚ :=
-    { toFun := fun y => ∑ u : U, y u
-      map_add' := fun y₁ y₂ => by simp [Finset.sum_add_distrib]
-      map_smul' := fun c y => by simp [Finset.mul_sum] }
+  let Llin : (U → ℚ) →ₗ[ℚ] (U → ℚ) := (Matrix.diagonal d - Matrix.of A).mulVecLin
+  let sumLin : (U → ℚ) →ₗ[ℚ] ℚ := ∑ u : U, LinearMap.proj (R := ℚ) u
+  have hLlin (w : U → ℚ) : Llin w = L w := by
+    funext u
+    simp [Llin, Matrix.mulVec, dotProduct, Matrix.diagonal_apply, L]
   have hrange_le : LinearMap.range Llin ≤ LinearMap.ker sumLin := by
     rintro _ ⟨w, rfl⟩
-    change ∑ u : U, (d u * w u - ∑ v : U, A u v * w v) = 0
-    simp only [d, Finset.sum_sub_distrib, Finset.sum_mul]
-    have hswap : (∑ u : U, ∑ v : U, A u v * w v) = ∑ u : U, ∑ v : U, A u v * w u := by
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by rw [hsym v u]
-    linarith
+    simp only [LinearMap.mem_ker, hLlin, sumLin, LinearMap.sum_apply, LinearMap.proj_apply, L, d,
+      Finset.sum_sub_distrib, Finset.sum_mul]
+    rw [sub_eq_zero, Finset.sum_comm]
+    exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by rw [hsym v u]
+  obtain ⟨u₀⟩ := ‹Nonempty U›
   have hker_le : LinearMap.ker Llin ≤ Submodule.span ℚ {fun _ : U => (1 : ℚ)} := by
     intro w hw
-    have hLw : L w = 0 := hw
     have hsum0 : ∑ u : U, ∑ v : U, A u v * (w u - w v) ^ 2 = 0 := by
-      have := hquad w; simp [hLw] at this; linarith
-    have hall : ∀ u v : U, A u v * (w u - w v) ^ 2 = 0 := by
-      intro u v
-      have h1 : ∀ u' ∈ (Finset.univ : Finset U),
-          (∑ v' : U, A u' v' * (w u' - w v') ^ 2) = 0 :=
-        (Finset.sum_eq_zero_iff_of_nonneg fun u' _ =>
-          Finset.sum_nonneg fun v' _ => mul_nonneg (hnn u' v') (sq_nonneg _)).mp hsum0
-      exact (Finset.sum_eq_zero_iff_of_nonneg fun v' _ =>
-        mul_nonneg (hnn u v') (sq_nonneg _)).mp (h1 u (Finset.mem_univ u)) v (Finset.mem_univ v)
-    have hconst : ∀ u v : U, w u = w v := by
-      intro u v
-      by_cases huv : u = v
-      · rw [huv]
-      · have hstep : ∀ a b : U, 0 < A a b → w a = w b := fun a b hpos => by
-          have hsq0 : (w a - w b) ^ 2 = 0 :=
-            (mul_eq_zero.mp (hall a b)).resolve_left (ne_of_gt hpos)
-          linarith [sq_eq_zero_iff.mp hsq0]
-        rcases hconn u v huv with h | ⟨t, h1, h2⟩
-        · exact hstep u v h
-        · exact (hstep u t h1).trans (hstep t v h2)
-    obtain ⟨u₀⟩ := ‹Nonempty U›
-    rw [Submodule.mem_span_singleton]
-    refine ⟨w u₀, funext fun u => ?_⟩
-    simp [hconst u₀ u]
-  have hfin_ker : Module.finrank ℚ (LinearMap.ker Llin) ≤ 1 := by
-    calc Module.finrank ℚ (LinearMap.ker Llin)
-        ≤ Module.finrank ℚ (Submodule.span ℚ ({fun _ : U => (1 : ℚ)} : Set (U → ℚ))) :=
-          Submodule.finrank_mono hker_le
-      _ ≤ 1 := by
-        obtain ⟨u₀⟩ := ‹Nonempty U›
-        exact le_of_eq (finrank_span_singleton fun h => by
-          have := congrFun h u₀; norm_num at this)
-  have hsurj_sum : Function.Surjective sumLin := by
-    classical
-    intro q; obtain ⟨u₀⟩ := ‹Nonempty U›
-    refine ⟨fun u => if u = u₀ then q else 0, by simp [sumLin]⟩
-  have hfin_sum : Module.finrank ℚ (LinearMap.ker sumLin) + 1 = Fintype.card U := by
-    have hrn := LinearMap.finrank_range_add_finrank_ker sumLin
-    have hrg : LinearMap.range sumLin = ⊤ := LinearMap.range_eq_top.mpr hsurj_sum
-    rw [hrg, finrank_top, Module.finrank_self, Module.finrank_pi] at hrn
-    omega
-  have hfin_L := LinearMap.finrank_range_add_finrank_ker Llin
-  rw [Module.finrank_pi] at hfin_L
-  have hfin_eq : Module.finrank ℚ (LinearMap.range Llin) =
-      Module.finrank ℚ (LinearMap.ker sumLin) := by
-    have hle := Submodule.finrank_mono hrange_le; omega
+      have hq := hquad w
+      rw [← hLlin w, hw] at hq
+      simp at hq
+      linarith
+    have hstep {a b : U} (hab : 0 < A a b) : w a = w b := by
+      have ha := (Finset.sum_eq_zero_iff_of_nonneg fun u _ =>
+        Finset.sum_nonneg fun v _ => hnn_term w u v).mp hsum0 a (Finset.mem_univ a)
+      have hab0 := (Finset.sum_eq_zero_iff_of_nonneg fun v _ => hnn_term w a v).mp ha b
+        (Finset.mem_univ b)
+      have hsq : (w a - w b) ^ 2 = 0 := (mul_eq_zero.mp hab0).resolve_left hab.ne'
+      linarith [sq_eq_zero_iff.mp hsq]
+    refine Submodule.mem_span_singleton.mpr ⟨w u₀, funext fun u => ?_⟩
+    by_cases hu : u₀ = u
+    · simp [hu]
+    · rcases hconn u₀ u hu with h | ⟨t, h1, h2⟩
+      · simpa using hstep h
+      · simpa using (hstep h1).trans (hstep h2)
+  have hfin_ker : Module.finrank ℚ (LinearMap.ker Llin) ≤ 1 :=
+    (Submodule.finrank_mono hker_le).trans <| le_of_eq <| finrank_span_singleton fun h => by
+      have := congrFun h u₀
+      norm_num at this
+  have hrn_sum : Module.finrank ℚ (LinearMap.ker sumLin) + 1 = Module.finrank ℚ (U → ℚ) :=
+    Module.Dual.finrank_ker_add_one_of_ne_zero fun h => by
+      simpa [sumLin, Pi.single_apply] using LinearMap.congr_fun h (Pi.single u₀ 1)
+  have hrn_L := LinearMap.finrank_range_add_finrank_ker Llin
   have hrange_eq : LinearMap.range Llin = LinearMap.ker sumLin :=
-    Submodule.eq_of_le_of_finrank_eq hrange_le hfin_eq
-  have hr_mem : r ∈ LinearMap.range Llin := by rw [hrange_eq]; exact hr
-  exact hr_mem
+    Submodule.eq_of_le_of_finrank_eq hrange_le (by
+      have := Submodule.finrank_mono hrange_le
+      omega)
+  obtain ⟨w, hw⟩ : r ∈ LinearMap.range Llin := hrange_eq.symm ▸ by simpa [sumLin] using hr
+  exact ⟨w, hLlin w ▸ hw⟩
 
 /-- The symmetric `(E ⊕ Unit) × (E ⊕ Unit)` contraction-atlas matrix `Q(M, k)` (`k ≥ 1`). -/
 private noncomputable def matroidMat {E : Type*} [Fintype E] [DecidableEq E]
@@ -766,10 +740,9 @@ private theorem matroid_pullback_row {E : Type*} [Fintype E] [DecidableEq E] (M 
       simp [hterm, M.sum_extCount, matroidMat_inr_inl]
   have hmh : mhVec { e : E // e ≠ u } = restrictVec u (mhVec E) := by
     funext i; rcases i with _ | ⟨⟩ <;> rfl
-  rw [hmh, dotProduct_matroidMat_contract M hk u hu, dotProduct, mulVec, dotProduct,
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [hrow, (matroidMat_symm M k).apply]; ring
+  rw [hmh, dotProduct_matroidMat_contract M hk u hu]
+  simp only [dotProduct, hrow]
+  sum_ring [mulVec, dotProduct, (matroidMat_symm M k).apply]
 
 /-- Quadratic pullback identity for `2 ≤ k`: summing `v_u^T Q(M / u, k - 1) v_u` over all non-loops
 `u` equals `(k - 1) * v^T Q(M, k) v`. -/

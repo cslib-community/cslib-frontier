@@ -16,12 +16,13 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.CompleteLattice.Defs
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -755,16 +756,10 @@ theorem exists_profile_countTrue {n k : ℕ} (hk : k ≤ n) :
 
 theorem countTrue_update_false {n : ℕ} {a : Fin n → Bool} {i : Fin n} (hai : a i = true) :
     countTrue (Function.update a i false) = countTrue a - 1 := by
-  have hmem : i ∈ Finset.univ.filter (fun j => a j = true) :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hai⟩
-  have heq : Finset.univ.filter (fun j => Function.update a i false j = true) =
-      (Finset.univ.filter (fun j => a j = true)).erase i := by
-    ext j
-    by_cases hji : j = i
-    · subst hji; simp
-    · simp only [mem_filter, mem_univ, true_and, mem_erase, ne_eq, Function.update_of_ne hji]
-      exact ⟨fun h => ⟨hji, h⟩, fun h => h.2⟩
-  rw [countTrue, countTrue, heq, Finset.card_erase_of_mem hmem]
+  have h := Finset.card_filter_apply_update_of_neg_of_pos (Finset.mem_univ i)
+    (fun _ (b : Bool) => b = true) a false (by simp) hai
+  unfold countTrue
+  omega
 
 theorem countTrue_pos_of_true {n : ℕ} {a : Fin n → Bool} {i : Fin n} (hai : a i = true) :
     0 < countTrue a :=
@@ -1266,9 +1261,8 @@ theorem andTech_pou_unbounded_in_n {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1
     | zero => simp
     | succ k ih =>
       have hk1 : 1 ≤ (1 / γ - 1) ^ k := one_le_pow₀ (by linarith)
-      push_cast
       rw [pow_succ']
-      nlinarith
+      cast_nlinarith
   obtain ⟨m, hm⟩ := exists_nat_gt (B / (1 / γ - 2) + 1)
   refine ⟨m + 1, by omega, ?_⟩
   rw [andTech_pou_eq (by omega) hγ₀ hγh hc]
@@ -1462,14 +1456,12 @@ theorem orTech_transitions {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < �
     intro k hk
     rcases Nat.eq_zero_or_pos k with rfl | hk1
     · rw [hP0, hP_eq 1 le_rfl, hP_eq 2 (by omega), hh_rec 1 le_rfl hk]
-      push_cast
-      linarith [mul_pos (sub_pos.mpr hr_gt) (hh_pos 1 le_rfl hn)]
+      cast_linarith [mul_pos (sub_pos.mpr hr_gt) (hh_pos 1 le_rfl hn)]
     · have hA : 0 < ((k : ℝ) + 2) * r - k := by
         nlinarith [mul_nonneg (by positivity : (0 : ℝ) ≤ k + 2) (sub_pos.mpr hr_gt).le]
       rw [hP_eq (k + 1) (by omega), hP_eq k hk1, hP_eq (k + 2) (by omega),
         hh_rec (k + 1) (by omega) hk, hh_rec k hk1 (by omega)]
-      push_cast
-      linarith [mul_pos (mul_pos (sub_pos.mpr hr_gt) hA) (hh_pos k hk1 (by omega)),
+      cast_linarith [mul_pos (mul_pos (sub_pos.mpr hr_gt) hA) (hh_pos k hk1 (by omega)),
         mul_pos hA hc]
   have hP_inc : ∀ k, k < n → 0 < P (k + 1) - P k := by
     intro k hk
@@ -1589,18 +1581,15 @@ theorem orTech_pou_le_two {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ
   have hat : orProb n γ k * v01 - k * c ≤ 2 * (orProb n γ 0 * v01) := by
     rcases Nat.lt_or_ge k 2 with hk2 | hk2
     · rcases k with _ | _ | k
-      · push_cast
-        linarith [mul_pos hp0 hv01_pos]
+      · cast_linarith [mul_pos hp0 hv01_pos]
       · have : (orProb n γ 1 - 2 * orProb n γ 0) * v01 ≤ c := by
           rw [← hv01, mul_div_assoc', div_le_iff₀ (pow_pos hΔ₁_pos 2), ← hΔ₁]
           linarith [mul_nonneg hc.le (sq_nonneg (orProb n γ 0))]
-        push_cast
-        linarith
+        cast_linarith
       · omega
     have hn2 : 2 ≤ n := by omega
-    have hkc : 2 * c ≤ k * c := mul_le_mul_of_nonneg_right (by exact_mod_cast hk2) hc.le
     have hp0_eq : orProb n γ 0 = 1 - (1 - γ) ^ n := by simp [orProb]
-    suffices (orProb n γ k - 2 * orProb n γ 0) * v01 ≤ 2 * c by linarith
+    suffices (orProb n γ k - 2 * orProb n γ 0) * v01 ≤ 2 * c by cast_nlinarith [hk2, hc]
     rcases le_or_gt ((1 - γ) ^ n) (1 / 2) with hqn | hqn
     · linarith [mul_nonpos_of_nonpos_of_nonneg
         (by linarith : orProb n γ k - 2 * orProb n γ 0 ≤ 0) hv01_pos.le]

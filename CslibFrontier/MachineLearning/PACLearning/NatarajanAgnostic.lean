@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
 public import CslibFrontier.MachineLearning.PACLearning.UniformConvergenceProperty
 import CslibFrontier.MachineLearning.PACLearning.AgnosticVCSharp
 import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -105,9 +106,7 @@ theorem card_le_of_setShatters_lossClass_of_natarajan [Fintype β] [DecidableEq 
         rw [← Real.exp_add]
         norm_num
   have hlogk : 0 ≤ Real.log k := Real.log_nonneg (mod_cast hk)
-  push_cast at hlog
-  nlinarith [mul_le_mul_of_nonneg_left hlog2.le (Nat.cast_nonneg n),
-    mul_le_mul_of_nonneg_left hlog3 (Nat.cast_nonneg d)]
+  cast_nlinarith [hlog2, hlog3]
 
 /-- The chaining sample size `(98304 d (log k + 1) + 32 log (4 / δ)) / ε²` for `ε`-representative
 multiclass samples (`98304 = 16384 · 6`). -/

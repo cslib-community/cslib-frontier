@@ -11,6 +11,9 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Probability.PMF.Marginal
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Extracting fresh masked labels
@@ -56,11 +59,7 @@ theorem maskedSample_map_fst {α β : Type} (source : ProbComp α)
     (ProbComp.eval (maskedSample source observe truth mask)).map Prod.fst =
       (ProbComp.eval source).map observe := by
   simp only [pmf_norm, eval_maskedSample]
-  change (ProbComp.eval source).bind (fun value =>
-    (ProbComp.eval (maskBit (mask value) (truth value))).map
-      (Function.const Bool (observe value))) = _
-  simp only [PMF.map_const]
-  rfl
+  exact bind_map_const _ _ _
 
 /-- A mask with positive acceptance probability at least `mass` assigns each possible label
 probability at least `mass / 2`. Keeping the original label always has probability at least half. -/
@@ -95,14 +94,12 @@ theorem maskedSample_mass_ge {α β : Type} (source : ProbComp α)
   obtain ⟨value, hvalue, bit, hbit, rfl⟩ := hpair
   refine (mul_le_mul (hsource value hvalue)
     ((maskBit_mass_ge _ _ _ hmaskMass.2 (hmask value hvalue) hbit).trans
-      (ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-        (le_map_apply (ProbComp.eval (maskBit (mask value) (truth value))) (observe value, ·) bit)))
+      (by ennreal_to_real using
+        le_map_apply (ProbComp.eval (maskBit (mask value) (truth value))) (observe value, ·) bit))
     (div_nonneg hmaskMass.1 (by norm_num)) ENNReal.toReal_nonneg).trans ?_
-  rw [← ENNReal.toReal_mul]
-  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-  rw [PMF.bind_apply]
-  exact le_tsum (f := fun x => ProbComp.eval source x *
-    ((ProbComp.eval (maskBit (mask x) (truth x))).map (observe x, ·)) (observe value, bit)) value
+  ennreal_to_real using (PMF.bind_apply _ _ _).symm ▸
+    le_tsum (f := fun x => ProbComp.eval source x *
+      ((ProbComp.eval (maskBit (mask x) (truth x))).map (observe x, ·)) (observe value, bit)) value
 
 /-- A dyadic lower bound on positive mask probabilities bounds the extra information carried
 by a masked label, independently of how the mask was obtained. -/
@@ -155,17 +152,13 @@ theorem maskedSample_dyadic_mass_ge_eventually {α β : ℕ → Type}
       (2 : ℝ) ^ (-((sourceBits n + n + 2 : ℕ) : ℝ)) ≤
         (ProbComp.eval (maskedSample (source n) (observe n) (truth n) mask) pair).toReal := by
   have hvanishes :=
-    negligible_iff_coe.mp
-      ((negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)).polynomiallyBounded_mul
-        hbound) 0
-  simp only [pow_zero, one_mul, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_pow,
-    NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] at hvanishes
+    negligible_iff_coe.mp (show Negligible fun n => (bound n : ℝ≥0) / 2 ^ n by negligible) 0
+  simp only [pow_zero, one_mul, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
+    NNReal.coe_ofNat] at hvanishes
   filter_upwards [hvanishes.eventually_le_const (by norm_num : (0 : ℝ) < 1)] with n hn mask hmask
     pair hpair
-  have hn' : (bound n : ℝ) / 2 ^ n ≤ 1 := by
-    simpa only [one_div, inv_pow, div_eq_mul_inv, one_mul] using hn
   have hpow : bound n ≤ 2 ^ n := by
-    exact_mod_cast (div_le_one (by positivity : (0 : ℝ) < 2 ^ n)).mp hn'
+    exact_mod_cast (div_le_one (by positivity : (0 : ℝ) < 2 ^ n)).mp hn
   have hlog : Nat.log 2 (bound n) ≤ n := by
     simpa only [Nat.log_pow Nat.one_lt_two] using Nat.log_mono_right (b := 2) hpow
   exact (Real.rpow_le_rpow_of_exponent_le (by norm_num)

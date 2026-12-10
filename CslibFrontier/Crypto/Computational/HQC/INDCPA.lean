@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game.HiddenBit
 public import CslibFrontier.Crypto.Primitives.HQC.PKE
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # IND-CPA security of the ideal HQC public-key encryption core
@@ -80,17 +82,13 @@ private theorem bind_uniformParity_eq_uniform (n : ℕ) [NeZero n] :
       PMF.uniformOfFintype (BitString n) := by
   obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (NeZero.ne n)
   ext x
-  cases h : parity (j + 1) x
-  all_goals
-    simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_bool,
-      Nat.cast_ofNat, tsum_fintype, Fintype.univ_bool, Finset.mem_singleton,
-      Bool.true_eq_false, Bool.false_eq_true, not_false_eq_true, Finset.sum_insert,
-      Finset.sum_singleton, uniformParity_apply, h, ite_false, ite_true, Fintype.card_pi,
-      Finset.prod_const, Finset.card_univ, Fintype.card_fin, pow_succ, mul_comm,
-      Nat.succ_sub_one, Nat.cast_mul, zero_mul, add_zero, zero_add]
-    rw [ENNReal.mul_inv (Or.inl (by norm_num))
-      (Or.inl (by finiteness)), Nat.cast_pow]
-    norm_num [mul_comm]
+  cases h : parity (j + 1) x <;>
+  · simp only [PMF.uniformOfFintype_bool_bind_apply, PMF.uniformOfFintype_apply,
+      uniformParity_apply, h, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
+      Fintype.card_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin, Fintype.card_bool,
+      pow_succ, Nat.succ_sub_one, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_zero, add_zero,
+      zero_add]
+    rw [ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by finiteness)), mul_comm]
 
 /-- The real 2-DQCSD-P public-key law, mixing the parity `b₁` read from the sampled public word. -/
 noncomputable def mixedTwoRealLaw : PMF (SyndromeSample P.n) :=
@@ -327,9 +325,7 @@ private theorem uniformMaskGame_eq_uniform {State : Type}
       PMF.pure (guess == bit)) = PMF.uniformOfFintype Bool := by
   rw [PMF.bind_comm (PMF.uniformOfFintype (Codeword P))
     (ProbComp.eval (adversary.choose pk))]
-  conv_rhs =>
-    rw [← PMF.bind_const (ProbComp.eval (adversary.choose pk)) (PMF.uniformOfFintype Bool)]
-  refine congrArg (ProbComp.eval (adversary.choose pk)).bind (funext fun choice => ?_)
+  drop_uniform with choice
   rw [PMF.bind_comm (PMF.uniformOfFintype (Codeword P)) (PMF.uniformOfFintype Bool)]
   have hmask (bit : Bool) :
       (PMF.uniformOfFintype (Codeword P)).bind (fun mask =>
@@ -338,9 +334,7 @@ private theorem uniformMaskGame_eq_uniform {State : Type}
         PMF.pure (guess == bit)) =
       ((PMF.uniformOfFintype (Codeword P)).bind fun value =>
         ProbComp.eval (adversary.guess choice.2 ⟨u, value⟩)).map (· == bit) := by
-    conv_rhs =>
-      rw [← PMF.uniformOfFintype_map_equiv (Equiv.addLeft (encode (choice.1.select bit)))]
-    simp [PMF.map, PMF.bind_bind, Function.comp_def]
+    relabel_uniform (fun mask => encode (choice.1.select bit) + mask)
   rw [congrArg (PMF.uniformOfFintype Bool).bind (funext hmask)]
   exact Game.uniform_bool_bind_map_beq_const _
 

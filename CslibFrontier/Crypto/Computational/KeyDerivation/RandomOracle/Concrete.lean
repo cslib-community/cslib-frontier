@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
@@ -22,6 +20,8 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete query-bounded RO-KDF bounds and candidate-scan sharpness attacks
@@ -267,29 +267,17 @@ theorem isPPT_candScanWordDistinguisher {X : ℕ → Type}
       (fun w => (acc.1, acc.2 || (w == acc.1))) <$>
         (List.take (acc.1.length + 1) <$>
           ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), qWord))
-  have hquery : IsOraclePPTOn (encProd (encProd encBits encBool) encBits) encBits
-      (fun p : (List Bool × Bool) × List Bool =>
-        List.take (p.1.1.length + 1) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), p.2)) :=
-    IsOraclePPTOn.query_take () (by fun_prop)
-      (ComputableInPolyTime.unary_add.comp
-        ((ComputableInPolyTime.length_bits.comp (by fun_prop)).prod
-          (ComputableInPolyTime.const 1)))
   have hstep : IsOraclePPTOn (encProd (encProd encBits encBool) encBits) (encProd encBits encBool)
-      (Function.uncurry step) :=
-    hquery.map_with (f := fun (p : (List Bool × Bool) × List Bool) (w : List Bool) =>
-        (p.1.1, p.1.2 || (w == p.1.1)))
-      (by fun_prop)
+      (Function.uncurry step) := by
+    realize_ppt [Function.uncurry, step]
   have hgrowth : ∀ acc item next, next ∈ OracleComp.support (step acc item) →
       (encProd encBits encBool next).length ≤ (encProd encBits encBool acc).length + 0 := by
     intro acc item next hnext
     obtain ⟨w, _, rfl⟩ := (OracleComp.mem_supportWith_map_iff.mp hnext)
     simp only [length_encProd, Nat.add_zero]
     cases acc.2 <;> cases w == acc.1 <;> simp
-  refine (IsOraclePPTOn.foldlM_of_bounded_growth [] ?_ ?_ hstep hgrowth).map
-    (ComputableInPolyTime.snd encBits encBool)
-  · exact hcand.comp (ComputableInPolyTime.prod (by fun_prop) (by fun_prop))
-  · fun_prop
+  exact (IsOraclePPTOn.foldlM_of_bounded_growth [] (by realize_ppt) (by realize_ppt)
+    hstep hgrowth).map (by realize_ppt)
 
 private theorem eval_toRODistinguisher_candScan_foldlM {S T : Type}
     [DecidableEq T] (encS : S ↪ List Bool) (encT : T ↪ List Bool)
@@ -345,11 +333,8 @@ private theorem candScan_idealHit_toReal_le {S T : Type}
     rw [hset]
     simpa [List.length_map] using
       Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le (cands.map table)
-  have htop : (cands.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / (Fintype.card T : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.div_ne_top ENNReal.one_ne_top (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-  have hmono := ENNReal.toReal_mono htop hle_enn
-  simpa [ENNReal.toReal_mul, ENNReal.toReal_inv, div_eq_mul_inv] using hmono
+  ennreal_to_real at hle_enn
+  simpa [div_eq_mul_inv] using hle_enn
 
 private theorem roRealOutput_candScan_apply_true {X S T : Type}
     [Fintype S] [DecidableEq S] [Fintype T] [Nonempty T] [DecidableEq T]
@@ -435,15 +420,14 @@ private theorem roAdvantage_candScan_eq_sum {X S T : Type}
     split_ifs
     · exact PMF.coe_le_one _ _
     · exact le_rfl
+  ennreal_to_real at hge
   rw [roAdvantage, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    abs_of_nonneg (sub_nonneg.mpr (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hge)),
-    hreal, hideal, ENNReal.toReal_sum (fun _ _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-      (by split_ifs <;> [exact ENNReal.one_ne_top; exact PMF.apply_ne_top _ _])),
-    ENNReal.toReal_sum (fun _ _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-      (PMF.apply_ne_top _ _)), ← Finset.sum_sub_distrib]
+    abs_of_nonneg (sub_nonneg.mpr hge), hreal, hideal]
+  ennreal_to_real
+  rw [← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun s _ => ?_
   by_cases hs : s ∈ cands (info s)
-  · simp [hs, ENNReal.toReal_mul, mul_sub]
+  · simp [hs, mul_sub]
   · simp [hs]
 
 /-- **Sharpness lower bound for `candScanWordDistinguisher`**: if `candWords n (encX n x)` encodes
@@ -546,20 +530,7 @@ private theorem computableInPolyTime_bitStringSuffixWordCandidates {m q : ℕ �
     ComputableInPolyTime
       (fun p : ℕ × List Bool => bitStringSuffixWordCandidates m q p.1 p.2)
       (encProd encUnary encBits) (encList encBits) := by
-  unfold bitStringSuffixWordCandidates
-  have hm1 : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => m p.1.1)
-      (encProd (encProd encUnary encBits) encUnary) encUnary :=
-    hm.comp (by fun_prop)
-  have hlow : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ => Cslib.BitString.lowBits (m p.1.1) p.2)
-      (encProd (encProd encUnary encBits) encUnary) encBits :=
-    ComputableInPolyTime.bitsLow hm1 (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  have happ : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ => p.1.2 ++ Cslib.BitString.lowBits (m p.1.1) p.2)
-      (encProd (encProd encUnary encBits) encUnary) encBits :=
-    ComputableInPolyTime.bitsAppend (by fun_prop) hlow
-  exact ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.range.comp (hqPoly.comp (by fun_prop))) happ
+  realize_ppt [bitStringSuffixWordCandidates]
 
 private theorem toOuterMeasure_bitStringSuffixCandidates {k m q : ℕ → ℕ} {n : ℕ}
     (hq : q n ≤ 2 ^ m n) :

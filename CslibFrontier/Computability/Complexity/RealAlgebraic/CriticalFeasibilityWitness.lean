@@ -9,9 +9,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.RootLabelWitness
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalDeterminantFeasibility
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Fixed-width witnesses for critical feasibility
@@ -90,10 +91,7 @@ theorem criticalFeasibilityWitnessWidth_polyTime {α : Type} {enc : α ↪ List 
     (hN : ComputableInPolyTime N enc encUnary) :
     ComputableInPolyTime (fun w => criticalFeasibilityWitnessWidth (D w) (N w))
       enc encUnary := by
-  have hsize := binary_size.comp hD
-  exact unary_add' (unary_mul' (.const 2) (unary_add'
-    (unary_add' (unary_mul' (.const 2) (unary_mul' hN
-      (unary_add' (unary_mul' (.const 4) hsize) (.const 7)))) (.const 1)) hsize)) (.const 1)
+  polytime [criticalFeasibilityWitnessWidth]
 
 private theorem exists_padded_witness {D N e : ℕ} (L : List (Fin D × SignType))
     (hL : L.length ≤ N) (he : e ≤ D) :
@@ -106,15 +104,11 @@ private theorem exists_padded_witness {D N e : ℕ} (L : List (Fin D × SignType
   have hlength : length ≤ 2 * (N * (4 * D.size + 7)) + 1 + D.size := by
     have := length_encRootLabelCode_encodeRootLabel_le L hL
     have := Nat.size_le_size he
-    simp only [length, w, encCriticalFeasibilityWitness_apply, encCriticalFeasibilityWitnessFields,
-      length_encProd, encNat_apply, Nat.size_eq_bits_len]
-    omega
+    enc_len [length, w, encCriticalFeasibilityWitness_apply, encCriticalFeasibilityWitnessFields,
+      encNat_apply, Nat.size_eq_bits_len]
   refine ⟨encPaddedCriticalFeasibilityWitness (w, padding), ?_,
     decodeCriticalFeasibilityWitness_enc w padding⟩
-  rw [encPaddedCriticalFeasibilityWitness, length_encProd]
-  simp only [encBits_apply, padding, List.length_replicate, width,
-    criticalFeasibilityWitnessWidth]
-  omega
+  enc_len [encPaddedCriticalFeasibilityWitness, padding, width, criticalFeasibilityWitnessWidth]
 
 /-- The determinant at the bounded derivative-sign label and shift read from a witness word. -/
 @[expose] noncomputable def criticalFeasibilityDeterminant {n ell : ℕ} (hell : 1 ≤ ell) (b : ℕ)

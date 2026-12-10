@@ -14,9 +14,8 @@ public import CslibFrontier.Crypto.Game.SecondPreimage
 public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
@@ -162,13 +161,12 @@ theorem succProbability_secondPreimageGameOn_le_of_imp
     (adversary : SecondPreimageFinder) :
     Game.succProbability (ProbComp.eval (secondPreimageGameOn f₁ valid₁ adversary n)) ≤
       Game.succProbability (ProbComp.eval (secondPreimageGameOn f₂ valid₂ adversary n)) := by
-  refine Game.succProbability_mono ?_
   unfold secondPreimageGameOn
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-  refine PMF.bind_apply_mono_on_support _ _ fun x hx =>
-    PMF.bind_apply_mono_on_support _ _ fun x' _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun x hx =>
+    Game.succProbability_bind_mono_on_support _ fun x' _ => ?_
   cases hwin : (valid₁ n x' && (x' != x && f₁ x' == f₁ x))
-  · simp
+  · simp [Game.succProbability]
   · simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hwin
     obtain ⟨hv, hf⟩ := h x x' (BitString.mem_support_uniformList_iff.mp hx)
       hwin.1 hwin.2.1 hwin.2.2
@@ -194,11 +192,10 @@ theorem SecondPreimageResistantOn.of_injective {f : List Bool → List Bool}
   refine SecondPreimageResistantOn.of_negligible hf fun adversary _ => ?_
   have hzero (n : ℕ) : Game.succProbability
       (ProbComp.eval (secondPreimageGameOn f valid adversary n)) = 0 := by
-    suffices ProbComp.eval (secondPreimageGameOn f valid adversary n) = PMF.pure false by
-      simp [this, Game.succProbability]
     unfold secondPreimageGameOn
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun x hx => ?_
+    refine Game.succProbability_bind_eq_of_support _ fun x hx =>
+      Game.succProbability_eq_zero_iff.mpr ?_
     have hconst (x' : List Bool) : (valid n x' && (x' != x && f x' == f x)) = false := by
       simp only [Bool.and_eq_false_imp, bne_iff_ne, beq_eq_false_iff_ne]
       exact fun hv hx' hf =>
@@ -228,12 +225,10 @@ theorem succProbability_secondPreimageGameOn_pure_eq_one {f g : List Bool → Li
     (h : ∀ x : List Bool, x.length = n → valid n (g x) = true ∧ g x ≠ x ∧ f (g x) = f x) :
     Game.succProbability
       (ProbComp.eval (secondPreimageGameOn f valid (fun _ x => pure (g x)) n)) = 1 := by
-  suffices ProbComp.eval (secondPreimageGameOn f valid (fun _ x => pure (g x)) n) =
-      PMF.pure true by
-    rw [this, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
   unfold secondPreimageGameOn
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun x hx => ?_
+  refine Game.succProbability_bind_eq_of_support _ fun x hx =>
+    Game.succProbability_eq_one_iff.mpr ?_
   obtain ⟨hv, hne, hf⟩ := h x (BitString.mem_support_uniformList_iff.mp hx)
   simp [hv, bne_iff_ne.mpr hne, hf]
 

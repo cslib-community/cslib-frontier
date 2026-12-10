@@ -11,6 +11,8 @@ public import CslibFrontier.Probability.SubspaceRankEntropy
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.MethodOfTypes
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.GroupTheory.Index
@@ -107,13 +109,8 @@ private lemma xor3_pmf_const_on_support {α β γ : Type*} [Finite α] [Finite �
     have hmem' : ((y, z), x) ∈ (P.map fun t => ((t.1.2, t.2), t.1.1)).support :=
       (PMF.mem_support_map_iff _ _ _).mpr ⟨((x, y), z), hmem, rfl⟩
     have h3 := conditionalEntropy_eq_zero_apply_eq_fst _ hX hmem'
-    have h4 : (P.map fun t => ((t.1.2, t.2), t.1.1)) ((y, z), x) = P ((x, y), z) := by
-      rw [PMF.map_apply, tsum_eq_single ((x, y), z)]
-      · simp
-      · rintro ⟨⟨x', y'⟩, z'⟩ hne
-        have hneq : ((y, z), x) ≠ ((y', z'), x') := fun heq =>
-          hne (by cases heq; rfl)
-        simp [hneq]
+    have h4 : (P.map fun t => ((t.1.2, t.2), t.1.1)) ((y, z), x) = P ((x, y), z) :=
+      map_apply_eq_of_unique P (a₀ := ((x, y), z)) rfl fun ⟨⟨_, _⟩, _⟩ _ h => by cases h; rfl
     have h5 := mutualInfo_eq_zero_apply_eq_mul (P.map fun t => (t.1.2, t.2)) hYZ y z
     simp only [PMF.map_comp] at h3 h5
     have h3' : (P.map fun t => ((t.1.2, t.2), t.1.1)) ((y, z), x) =
@@ -132,18 +129,16 @@ private lemma xor3_pmf_const_on_support {α β γ : Type*} [Finite α] [Finite �
     change (P.map Prod.fst) (x₁, y₀) ≠ 0
     rw [hmul]
     exact mul_ne_zero hx₁ hy₀
-  obtain ⟨⟨⟨x₁', y₀'⟩, z₀⟩, hmem₁, heq₁⟩ := (PMF.mem_support_map_iff _ _ _).mp hxy₀
-  rcases Prod.mk.inj heq₁ with ⟨rfl, rfl⟩
-  have hz₀ : z₀ ∈ PZ.support := (PMF.mem_support_map_iff _ _ _).mpr ⟨((x₁', y₀'), z₀), hmem₁, rfl⟩
+  supp_cases hxy₀ with ⟨⟨⟨x₁', y₀'⟩, z₀⟩, hmem₁, rfl, rfl⟩
+  have hz₀ : z₀ ∈ PZ.support := (PMF.mem_support_map_iff _ _ _).mpr ⟨((x₁, y₀), z₀), hmem₁, rfl⟩
   have hxz₀ : (x₂, z₀) ∈ (P.map fun t => (t.1.1, t.2)).support := by
     have hmul := mutualInfo_eq_zero_apply_eq_mul (P.map fun t => (t.1.1, t.2)) hXZ x₂ z₀
     simp only [PMF.map_comp] at hmul
     change (P.map fun t => (t.1.1, t.2)) (x₂, z₀) ≠ 0
     rw [hmul]
     exact mul_ne_zero hx₂ hz₀
-  obtain ⟨⟨⟨x₂', y₁⟩, z₀'⟩, hmem₂, heq₂⟩ := (PMF.mem_support_map_iff _ _ _).mp hxz₀
-  rcases Prod.mk.inj heq₂ with ⟨rfl, rfl⟩
-  exact (heq_x_z x₁' y₀' z₀' hmem₁).trans (heq_x_z x₂' y₁ z₀' hmem₂).symm
+  supp_cases hxz₀ with ⟨⟨⟨x₂', y₁⟩, z₀'⟩, hmem₂, rfl, rfl⟩
+  exact (heq_x_z x₁ y₀ z₀' hmem₁).trans (heq_x_z x₂' y₁ z₀' hmem₂).symm
 
 private lemma entropy_eq_logb_card_of_const_on_support {α : Type*} [Finite α] (p : PMF α)
     (hconst : ∀ x y : α, x ∈ p.support → y ∈ p.support → p x = p y) :

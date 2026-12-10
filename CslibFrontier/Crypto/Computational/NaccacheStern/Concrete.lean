@@ -12,8 +12,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.UniformBound
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -210,11 +211,9 @@ theorem nsCpaAdvantage_le_sigmaResAdvantage (p q : ℕ → ℕ) {len : ℕ → �
         (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ) +
       Game.advantage (nsSigmaResRealGame p q s (nsCpaToSigmaRes p q s g true adv) κ)
         (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g true adv) κ) := by
-  rw [← eval_nsSigmaResRealGame_nsCpaToSigmaRes p q s g false adv κ,
-    ← eval_nsSigmaResRealGame_nsCpaToSigmaRes p q s g true adv κ]
-  refine (Game.advantage_triangle _
-    (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ) _).trans_eq ?_
-  rw [eval_nsSigmaResRandomGame_nsCpaToSigmaRes, Game.advantage_comm (nsSigmaResRandomGame p q _ κ)]
+  rw [← eval_nsSigmaResRealGame_nsCpaToSigmaRes, ← eval_nsSigmaResRealGame_nsCpaToSigmaRes,
+    ← eval_nsSigmaResRandomGame_nsCpaToSigmaRes]
+  game_trans [nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ] using [le_rfl, le_rfl]
 
 /-! ### Unconditional `σ`-residuosity cofactor trapdoor attack -/
 
@@ -281,17 +280,12 @@ theorem one_sub_inv_le_advantage_nsSigmaRes_cofactor (p q : ℕ → ℕ) {len : 
         1 * Fintype.card (ZMod (p κ * q κ))ˣ := by
     rw [← Fintype.card_subtype, one_mul]
     exact card_pow_cofactor_eq_one_mul_le hkey
-  have houter :
-      nsSigmaResRandomGame p q (cofactorDistinguisher p q s) κ true ≤
-        (((msgModulus (s κ) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    rw [nsSigmaResRandomGame]
-    simp only [cofactorDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
-    refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hmsg_pos hle).trans_eq ?_
-    rw [Nat.cast_one, one_div, ← ENNReal.coe_natCast (msgModulus (s κ)),
-      ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr hmsg_pos.ne')]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top houter).trans_eq (ENNReal.toNNReal_coe _)
+  rw [nsSigmaResRandomGame]
+  simp only [cofactorDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
+  rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hmsg_pos.ne'), ENNReal.coe_natCast, ← one_div]
+  simpa only [decide_eq_true_eq, Nat.cast_one] using
+    Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hmsg_pos hle
 
 /-! ### Unconditional `1`-query IND-CCA2 homomorphic malleability attack -/
 
@@ -420,7 +414,6 @@ theorem advantage_nsCca_malleability_eq_one (p q : ℕ → ℕ) {len : ℕ → �
       (nsCcaGame p q s g true (nsMalleabilityAdversary p q s g) κ) = 1 := by
   rw [nsCcaGame_malleability_bit p q s g hkey i false,
     nsCcaGame_malleability_bit p q s g hkey i true,
-    Game.advantage_pure_false_left, Game.succProbability]
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+    Game.advantage_pure_of_ne Bool.false_ne_true]
 
 end Cslib.Crypto.NaccacheStern

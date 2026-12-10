@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffParameters
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -211,11 +211,8 @@ theorem nativeShape_ninth_blocks (k N Q : ℕ) (hN : D (9 * k) ^ 18 ≤ N)
     simpa only [card_tiles, Nat.cast_pow, gain, mul_assoc] using boxes_ninth_blocks_of_size k N hN
   have htiles : (B : ℝ) ^ 2 ≤ (B : ℝ) ^ 2 * (C : ℝ) := le_mul_of_one_le_right (sq_nonneg _) hC
   have hnonneg : 0 ≤ gain := by dsimp only [gain]; positivity
-  have hm : (0 : ℝ) ≤ (9 * k : ℕ) := Nat.cast_nonneg _
-  push_cast
   dsimp only [B, C, gain] at *
-  push_cast at htables hm
-  nlinarith only [hunit, hND, hQ', henc, hspan, htwo, htables, htiles, hqueries,
-    mul_nonneg hm hnonneg]
+  cast_nlinarith only [hunit, hND, hQ', henc, hspan, htwo, htables, htiles, hqueries,
+    mul_nonneg (Nat.cast_nonneg (α := ℝ) (9 * k)) hnonneg]
 
 end Cslib.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff

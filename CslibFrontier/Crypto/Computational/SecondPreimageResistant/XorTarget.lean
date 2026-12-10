@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.SecondPreimageResistant
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -148,7 +148,6 @@ theorem succProbability_targetCollisionGame_xorTargetHash_le
       Game.succProbability
         (ProbComp.eval
           (secondPreimageGameOn H valid (xorTargetToSecondPreimage adversary) n)) := by
-  apply Game.succProbability_mono
   have hgame :
       ProbComp.eval (secondPreimageGameOn H valid (xorTargetToSecondPreimage adversary) n) =
         (ProbComp.eval (adversary.choose n)).bind fun choice =>
@@ -172,11 +171,11 @@ theorem succProbability_targetCollisionGame_xorTargetHash_le
   rw [hgame]
   simp only [targetCollisionGame, id_eq, ProbComp.eval_bind, ProbComp.eval_pure,
     BitString.eval_sampleList]
-  refine PMF.bind_apply_mono_on_support _ _ fun choice _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun k _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun m₁ _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun choice _ =>
+    Game.succProbability_bind_mono_on_support _ fun k _ =>
+      Game.succProbability_bind_mono_on_support _ fun m₁ _ => ?_
   cases hcol : isCollision (xorTargetHash H n) validFixedLengthInput n k choice.1 m₁
-  · simp
+  · simp [Game.succProbability]
   · rw [isCollision_eq_true_iff] at hcol
     obtain ⟨hm₀_len, hm₁_len, hne, hH⟩ := hcol
     rw [validFixedLengthInput_eq_true_iff] at hm₀_len hm₁_len

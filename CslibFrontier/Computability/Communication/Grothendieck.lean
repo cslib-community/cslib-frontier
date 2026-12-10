@@ -18,6 +18,8 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Computability.Communication.QuadFormSignRank
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Sigma
@@ -466,10 +468,8 @@ private theorem norm_sq_kronVec {d₁ d₂ : ℕ}
   change ∑ p : Fin (d₁ * d₂),
       ‖a (finProdFinEquiv.symm p).1 * b (finProdFinEquiv.symm p).2‖ ^ 2 =
     (∑ i : Fin d₁, ‖a i‖ ^ 2) * ∑ j : Fin d₂, ‖b j‖ ^ 2
-  rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type, Finset.sum_mul]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun j _ => by simp only [Equiv.symm_apply_apply, norm_mul, mul_pow]
+  rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
+  sum_ring [Equiv.symm_apply_apply, norm_mul, mul_pow]
 
 /-- Hadamard (entrywise) product of factorized matrices multiplies the factorization bounds. -/
 theorem HasFactorNorm.hadamard {X Y : Type*} {B₁ B₂ : ℝ} {F₁ F₂ : Matrix X Y ℝ}
@@ -497,12 +497,8 @@ theorem HasFactorNorm.hadamard {X Y : Type*} {B₁ B₂ : ℝ} {F₁ F₂ : Matr
       ∑ p : Fin (d₁ * d₂),
         inner ℝ (u₁ x (finProdFinEquiv.symm p).1 * u₂ x (finProdFinEquiv.symm p).2)
           (v₁ y (finProdFinEquiv.symm p).1 * v₂ y (finProdFinEquiv.symm p).2)
-    rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [Equiv.symm_apply_apply, RCLike.inner_apply, conj_trivial]
-    ring
+    rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
+    sum_ring [Equiv.symm_apply_apply, RCLike.inner_apply, conj_trivial]
 
 /-! ### Section 2: `gamma2Norm` and `marginComplexity` -/
 
@@ -1197,18 +1193,10 @@ theorem margin_le_four_mul_krivineConstant_mul_discrepancy
   have : Fintype X := Fintype.ofFinite X
   have : Fintype Y := Fintype.ofFinite Y
   let A : Matrix X Y ℝ := Matrix.of fun x y => (ν (x, y)).toReal * signMatrix ℝ f x y
-  have hsum_one : ∑ x : X, ∑ y : Y, (ν (x, y)).toReal = 1 := by
-    rw [← Fintype.sum_prod_type']
-    exact Cslib.Probability.PMF.sum_toReal ν
   have hsum_le : α ≤ ∑ x : X, ∑ y : Y, A x y * F x y := by
-    have h1 : α = ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * α := by
-      calc α = 1 * α := (one_mul α).symm
-        _ = (∑ x : X, ∑ y : Y, (ν (x, y)).toReal) * α := by rw [hsum_one]
-        _ = ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * α := by simp only [Finset.sum_mul]
-    rw [h1]
-    refine Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun y _ => ?_
-    have hmul := mul_le_mul_of_nonneg_left (hmargin x y) (ENNReal.toReal_nonneg (a := ν (x, y)))
-    refine hmul.trans_eq ?_
+    rw [← Fintype.sum_prod_type']
+    refine (Cslib.Probability.PMF.le_sum_toReal_mul_of_support ν fun p _ =>
+      hmargin p.1 p.2).trans_eq (Finset.sum_congr rfl fun p _ => ?_)
     simp only [A, Matrix.of_apply]
     ring
   calc α ≤ ∑ x : X, ∑ y : Y, A x y * F x y := hsum_le
@@ -1308,15 +1296,7 @@ theorem HasFactorNorm.abs_sum_mul_le_of_bilinear
   rcases hF with ⟨hB0, d, u, v, hu, hv, hinner⟩
   have hdecomp : ∑ x : X, ∑ y : Y, F x y * M x y =
       ∑ k : Fin d, ∑ x : X, ∑ y : Y, (u x).ofLp k * M x y * (v y).ofLp k := by
-    have h1 : ∑ x : X, ∑ y : Y, F x y * M x y =
-        ∑ x : X, ∑ y : Y, ∑ k : Fin d, (u x).ofLp k * M x y * (v y).ofLp k := by
-      refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-      rw [hinner x y, PiLp.inner_apply, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      change ((v y).ofLp k * (u x).ofLp k) * M x y = (u x).ofLp k * M x y * (v y).ofLp k
-      ring
-    rw [h1]
-    exact (Finset.sum_congr rfl fun _ _ => Finset.sum_comm).trans Finset.sum_comm
+    sum_ring [hinner, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
   have hspec_sum :
       ∑ k : Fin d, |∑ x : X, ∑ y : Y, (u x).ofLp k * M x y * (v y).ofLp k| ≤
         lam * ∑ k : Fin d,

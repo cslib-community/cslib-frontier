@@ -20,8 +20,11 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.SmallBias.AlmostIndependent
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Algebra.Order.Ring.Pow
@@ -29,7 +32,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -1013,9 +1015,7 @@ theorem PublicCoin.oneSided_richness_lemma {X Y : Type*} [Fintype X] [Fintype Y]
         exact not_congr eq_comm
     rw [hfilt, div_le_iff₀ (Nat.cast_pos.mpr hM_ne.card_pos)] at hp_err
     have hfail : 2 * (M.filter fun xy => ¬ p.run xy.1 xy.2 = true).card ≤ M.card :=
-      Nat.cast_le (α := ℝ).mp (by
-        push_cast
-        linarith)
+      Nat.cast_le (α := ℝ).mp (by cast_linarith)
     have hpart := Finset.card_filter_add_card_filter_not (s := M) (fun xy => p.run xy.1 xy.2 = true)
     omega
   -- Markov across columns `y ∈ R`: at least `v / 4` columns have `≥ u / 4` accepted entries.
@@ -1746,7 +1746,7 @@ private theorem kl_chain_rule_dist_sq_le {X : Type*} [Fintype X] {k a : ℕ}
       dsimp only [condCoord]
       split_ifs with h
       · intro u hu
-        rcases (PMF.mem_support_map_iff _ _ _).mp hu with ⟨x, hx, rfl⟩
+        supp_cases hu with ⟨x, hx, rfl⟩
         exact (PMF.mem_support_pi_iff (fun _ : Fin k => μ) x).mp
           ((PMF.mem_support_filter_iff h).mp hx).2 i
       · exact Set.Subset.rfl
@@ -1961,12 +1961,9 @@ theorem dist_round_elim_alice_prefix {X Y Z : Type*} [Fintype X] [Fintype Y] [De
         rw [PMF.sum_bind_mul, ← mul_assoc, mul_comm (k : ℝ), mul_assoc, Finset.mul_sum,
           Finset.mul_sum]
         refine Finset.sum_congr rfl fun i _ => ?_
-        rw [PMF.sum_map_mul]
-        have hunif : ((PMF.uniformOfFintype (Fin k)) i).toReal = 1 / (k : ℝ) := by
-          simp [PMF.uniformOfFintype_apply, one_div]
-        rw [hunif]
+        rw [PMF.sum_map_mul, PMF.uniformOfFintype_apply_toReal, Fintype.card_fin]
         change (P0 x).toReal * errOf i (send x) (prefOf i x) x (x i) =
-          (P0 x).toReal * ((k : ℝ) * (1 / (k : ℝ) * errOf i (send x) (prefOf i x) x (x i)))
+          (P0 x).toReal * ((k : ℝ) * ((k : ℝ)⁻¹ * errOf i (send x) (prefOf i x) x (x i)))
         field_simp [Nat.cast_ne_zero.mpr hk.ne']
       set target := ε + Real.sqrt ((a : ℝ) * Real.log 2 / (2 * (k : ℝ)))
       have havg : ∑ q : PrefixIdx k a X, wF q * (P' q).distError ν f ≤
@@ -1996,8 +1993,7 @@ theorem dist_round_elim_alice_prefix {X Y Z : Type*} [Fintype X] [Fintype Y] [De
         rw [Finset.not_nonempty_iff_eq_empty] at hne
         have h0 : ∑ q : PrefixIdx k a X, wF q = 0 := by
           simpa [hne] using (hS_eq (fun _ => 1)).symm
-        have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr hk
-        linarith
+        cast_linarith
       obtain ⟨q, hq, hle⟩ := Finset.exists_le_of_sum_le hS_ne
         (by rwa [hS_eq, hS_eq] : ∑ q ∈ S, wF q * (P' q).distError ν f ≤ ∑ q ∈ S, wF q * target)
       exact ⟨P' q, le_of_mul_le_mul_left hle (mem_filter.mp hq).2⟩
@@ -2415,10 +2411,10 @@ private theorem predHardDist_hasZero (kA kB : ℕ) (hkA : 0 < kA) (hkB : 0 < kB)
       (Fin (predHardN kB r) → Fin (2 ^ predHardM kA (Nat.clog 2 kB) r) × Bool)),
       xy ∈ (predHardDist kA kB hkA hkB r).support → HasZeroSentinel xy.2
   | 0, xy, hxy => by
-      rcases (PMF.mem_support_map_iff _ _ _).mp hxy with ⟨b, _, rfl⟩
+      supp_cases hxy [predHardDist]
       exact ⟨⟨0, by simp [predHardN]⟩, rfl⟩
   | r + 1, xy, hxy => by
-      rcases (PMF.mem_support_map_iff _ _ _).mp hxy with ⟨q, _, rfl⟩
+      supp_cases hxy [predHardDist] with ⟨q, _, rfl⟩
       exact predAliceEmbedY_hasZero q.2
 
 /-- Pulling back `distError` along an input embedding `(φ, ψ)` when `f ∘ (φ × ψ)` agrees with
@@ -2439,11 +2435,7 @@ private theorem mem_support_aliceElimDist {X Y : Type*} [Fintype X] {k : ℕ} (h
     (ν : PMF (X × Y)) {x : Fin k → X} {i : Fin k} {prev : (j : Fin k) → j < i → X} {y : Y}
     (hq : (x, ⟨i, prev, y⟩) ∈ (aliceElimDist k hk ν).support) :
     prev = prefOf i x ∧ y ∈ (ν.map Prod.snd).support := by
-  rcases (PMF.mem_support_bind_iff _ _ _).mp hq with ⟨x', _, hq1⟩
-  rcases (PMF.mem_support_bind_iff _ _ _).mp hq1 with ⟨i', _, hq2⟩
-  rcases (PMF.mem_support_map_iff _ _ _).mp hq2 with ⟨y', hy', heq⟩
-  rcases Prod.mk.inj heq with ⟨hx, hbob⟩
-  subst hx
+  supp_cases hq [aliceElimDist] with ⟨x', _, i', y', hy', rfl, hbob⟩
   have hi : i' = i := congrArg Sigma.fst hbob
   subst hi
   rcases Prod.mk.inj (eq_of_heq (Sigma.mk.inj hbob).2) with ⟨rfl, rfl⟩
@@ -2459,10 +2451,7 @@ private theorem mem_support_bobElimDist {X Y : Type*} [Fintype Y] {k : ℕ} (hk 
     (ν : PMF (X × Y)) {j : Fin k} {x : X} {yvec : Fin k → Y}
     (hq : ((j, x), yvec) ∈ (bobElimDist k hk ν).support) :
     ∀ j' : Fin k, yvec j' ∈ (ν.map Prod.snd).support := by
-  rcases (PMF.mem_support_bind_iff _ _ _).mp hq with ⟨yvec', hyvec', hq1⟩
-  rcases (PMF.mem_support_bind_iff _ _ _).mp hq1 with ⟨j', _, hq2⟩
-  rcases (PMF.mem_support_map_iff _ _ _).mp hq2 with ⟨x', _, heq⟩
-  rcases Prod.mk.inj heq with ⟨_, rfl⟩
+  supp_cases hq [bobElimDist] with ⟨yvec', hyvec', j', x', _, _, rfl⟩
   exact (PMF.mem_support_pi_iff (fun _ : Fin k => ν.map Prod.snd) yvec').mp hyvec'
 
 /-- Core inductive distributional lower bound for `colorPred` via alternating Alice-first and
@@ -2485,9 +2474,8 @@ private theorem colorPred_hardDist_error_ge {a b kA kB : ℕ} (hkA : 0 < kA) (hk
           have hval (c : Bool) :
               colorPred 1 1 ⟨0, Nat.two_pow_pos 1⟩ (fun _ => (⟨0, Nat.two_pow_pos 1⟩, c)) = c := by
             cases c <;> decide
-          have hunif (c : Bool) : ((PMF.uniformOfFintype Bool) c).toReal = 1 / 2 := by
-            simp [PMF.uniformOfFintype_apply]
-          simp only [predHardM, predHardN, hval, hunif, Fintype.sum_bool]
+          simp only [predHardM, predHardN, hval, PMF.uniformOfFintype_bool_apply_toReal,
+            Fintype.sum_bool]
           cases z <;> norm_num
   | r + 1, P => by
       dsimp only [predHardM, predHardN] at P ⊢
@@ -2506,8 +2494,7 @@ private theorem colorPred_hardDist_error_ge {a b kA kB : ℕ} (hkA : 0 < kA) (hk
         refine distError_comap_of_support encodeBlocks predAliceEmbedY P _ _ _ ?_
         rintro ⟨x, ⟨i, prev, S⟩⟩ hq
         obtain ⟨rfl, hS_bob⟩ := mem_support_aliceElimDist hkA νBob hq
-        rcases (PMF.mem_support_map_iff _ _ _).mp hS_bob with ⟨xy, hxy_bob, rfl⟩
-        rcases (PMF.mem_support_map_iff _ _ _).mp hxy_bob with ⟨⟨⟨j, x'⟩, Svec⟩, hqb, rfl⟩
+        supp_cases hS_bob [νBob] with ⟨_, ⟨⟨⟨j, x'⟩, Svec⟩, hqb, rfl⟩, rfl⟩
         have hsent_all : ∀ j' : Fin kB, HasZeroSentinel (Svec j') := fun j' => by
           rcases (PMF.mem_support_map_iff _ _ _).mp (mem_support_bobElimDist hkB νr hqb j') with
             ⟨xyr, hxyr, hxyr_eq⟩

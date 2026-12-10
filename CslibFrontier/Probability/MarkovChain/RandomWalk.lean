@@ -13,6 +13,9 @@ public import CslibFrontier.Probability.MarkovChain.HittingTime
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 public import Mathlib.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 
 /-!
@@ -271,10 +274,9 @@ private theorem inv_two_mul_edges_le_degreeStationary [Nontrivial V] (hconn : G.
     cases p with
     | nil => exact absurd rfl hvw.symm
     | @cons _ u _ huv _ => exact huv.degree_pos_left
-  have hpos : (0 : ℝ) < 2 * #G.edgeFinset := by
-    exact_mod_cast two_mul_card_edgeFinset_pos hG
-  rw [degreeStationary_apply, ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_mul,
-    ENNReal.toReal_ofNat, ENNReal.toReal_natCast, inv_eq_one_div]
+  have hpos : (0 : ℝ) < 2 * #G.edgeFinset := by exact_mod_cast two_mul_card_edgeFinset_pos hG
+  rw [degreeStationary_apply, inv_eq_one_div]
+  ennreal_to_real
   exact div_le_div_of_nonneg_right (by exact_mod_cast hdeg) hpos.le
 
 omit [DecidableEq V] in
@@ -324,9 +326,8 @@ theorem mixingTime_lazy_randomWalk_le [Nontrivial V] (hconn : G.Connected) (hG :
 omit [DecidableEq V] in
 private theorem degreeStationary_toReal (hG : G ≠ ⊥) (v : V) :
     (degreeStationary G hG v).toReal = (G.degree v : ℝ) / G.totalVol := by
-  rw [degreeStationary_apply, G.totalVol_eq_two_mul_card_edgeFinset, ENNReal.toReal_div,
-    ENNReal.toReal_natCast, ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_natCast,
-    Nat.cast_mul, Nat.cast_ofNat]
+  rw [degreeStationary_apply, G.totalVol_eq_two_mul_card_edgeFinset, Nat.cast_mul, Nat.cast_ofNat]
+  ennreal_to_real
 
 omit [DecidableEq V] in
 private theorem degreeStationary_mul_randomWalk_toReal (hG : G ≠ ⊥) (u v : V) :
@@ -374,25 +375,18 @@ theorem spectralGap_randomWalk (hG : G ≠ ⊥) :
   have hnt := support_degreeStationary_nontrivial hG
   have hmean (f : V → ℝ) :
       ∑ v, (degreeStationary G hG v).toReal * f v = (∑ v, f v * G.degree v) / G.totalVol := by
-    rw [sum_div]
-    refine sum_congr rfl fun v _ => ?_
-    rw [degreeStationary_toReal hG v]
-    ring
+    sum_ring [degreeStationary_toReal hG, div_eq_mul_inv]
   have hsq (f : V → ℝ) :
       ∑ v, (degreeStationary G hG v).toReal * f v ^ 2 =
         (∑ v, f v ^ 2 * G.degree v) / G.totalVol := by
-    rw [sum_div]
-    refine sum_congr rfl fun v _ => ?_
-    rw [degreeStationary_toReal hG v]
-    ring
+    sum_ring [degreeStationary_toReal hG, div_eq_mul_inv]
   have hdir (f : V → ℝ) :
       (randomWalk G).dirichletForm (degreeStationary G hG) f =
         dotProduct f (Matrix.mulVec (G.lapMatrix ℝ) f) / G.totalVol := by
     rw [dirichletForm_eq_sum, G.dotProduct_mulVec_lapMatrix, SimpleGraph.interedges,
       Rel.interedges, sum_filter, sum_product]
-    simp_rw [degreeStationary_mul_randomWalk_toReal hG, div_mul_eq_mul_div, ite_mul, one_mul,
-      zero_mul, ← sum_div]
-    ring
+    sum_ring [degreeStationary_mul_randomWalk_toReal hG, div_eq_mul_inv, ite_mul, one_mul,
+      zero_mul, ← sum_filter]
   have hray (f : V → ℝ) :
       (randomWalk G).dirichletForm (degreeStationary G hG) f /
           (∑ v, (degreeStationary G hG v).toReal * f v ^ 2) =
@@ -436,8 +430,7 @@ theorem conductance_randomWalk (hG : G ≠ ⊥) :
   · refine (G.le_conductance_iff hG).2 fun S hpos h2 => ?_
     have hhalf : ∑ u ∈ S, (degreeStationary G hG u).toReal ≤ 1 / 2 := by
       rw [hmass, div_le_iff₀ hvol]
-      have h2R : (2 : ℝ) * G.vol S ≤ G.totalVol := by exact_mod_cast h2
-      linarith
+      cast_linarith only [h2]
     have hmul := (randomWalk G).conductance_mul_le (degreeStationary G hG) hhalf
     rw [hmass, hflow, ← mul_div_assoc] at hmul
     exact (div_le_div_iff_of_pos_right hvol).1 hmul

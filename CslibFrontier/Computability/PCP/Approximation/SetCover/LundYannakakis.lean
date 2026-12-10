@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.PCP.Approximation.SetCover.ApproxReduc
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.PartitionGadget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -150,10 +151,9 @@ theorem exists_labelling_of_list_sets {β γ : Type} [DecidableEq γ] [Nonempty 
   have hgood_card : (1 - 2 * ρ / t) * m ≤ goodEdges.card := by
     have hsplit_nat : goodEdges.card + badEdges.card = m :=
       (Finset.card_filter_add_card_filter_not goodPred).trans (by simp [m])
-    have hsplit : (goodEdges.card : ℝ) + badEdges.card = m := by exact_mod_cast hsplit_nat
     have hdiv : (badEdges.card : ℝ) ≤ (2 * ρ / t) * m := by
       rw [div_mul_eq_mul_div, le_div_iff₀ ht0]; linarith
-    linarith
+    cast_linarith
   -- Uniform random assignment over padded nonempty candidate sets `L'`, `R'`.
   let VL := (g.edges.map Edge.src).toFinset
   let VR := (g.edges.map Edge.dst).toFinset
@@ -234,9 +234,6 @@ theorem exists_labelling_of_list_sets {β γ : Type} [DecidableEq γ] [Nonempty 
       (Finset.univ.filter fun i : Fin m => sat c_star i).card = m := by
     rw [add_comm]
     exact (Finset.card_filter_add_card_filter_not _).trans (by simp)
-  have hcompl : (((g.toGraph projectionEval).unsatEdges (σ_of c_star)).card : ℝ) +
-      ((Finset.univ.filter fun i : Fin m => sat c_star i).card : ℝ) = m := by
-    exact_mod_cast hcompl_nat
   have hfrac : (goodEdges.card : ℝ) * (4 / (t : ℝ) ^ 2) ≤
       (1 - (g.toGraph projectionEval).unsatVal) * m := by
     have h1 := ConstraintGraph.unsatVal_le (g.toGraph projectionEval) (σ_of c_star)
@@ -244,7 +241,7 @@ theorem exists_labelling_of_list_sets {β γ : Type} [DecidableEq γ] [Nonempty 
         ((Finset.univ.filter fun i : Fin m => sat c_star i).card : ℝ) := by
       rw [ConstraintGraph.unsatFrac, Fintype.card_fin]
       change (1 - _ / (m : ℝ)) * m = _
-      field_simp [hm0.ne']; linarith
+      field_simp [hm0.ne']; cast_linarith
     exact hc_star.trans (h2 ▸ mul_le_mul_of_nonneg_right (by linarith) hm0.le)
   refine le_of_mul_le_mul_right ?_ hm0
   calc (1 - 2 * ρ / t) * (4 / (t : ℝ) ^ 2) * m
@@ -1141,8 +1138,7 @@ theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Fi
       (encProd (Graph.encoding encC) encUnary) encWeightedSet := by
     refine encWeightedSet_mk_polyTime
       (flatMapWithInput (by polytime) (ite_decide (by fun_prop)
-        (mapWithInput (encA := encUnary) ?_ (by polytime)) (const [])))
-      (unary_to_binary.comp (by polytime))
+        (mapWithInput (encA := encUnary) ?_ (by polytime)) (const []))) (by polytime)
     exact (of_finite (encIn := encC) (encOut := encList encUnary)
       (fun c : β → γ => (List.range G.size).filter fun x => !G.mem x (c a))).comp
         (by fun_prop : ComputableInPolyTime
@@ -1151,11 +1147,8 @@ theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Fi
           (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encC)
   have hright (b : γ) : ComputableInPolyTime
       (fun p : Graph (β → γ) × ℕ => weightedRightSet fallback G p.1 p.2 b)
-      (encProd (Graph.encoding encC) encUnary) encWeightedSet :=
-    encWeightedSet_mk_polyTime
-      (flatMapWithInput (by polytime) (ite_decide (by fun_prop)
-        (mapWithInput (const (encOut := encList encUnary) _) (by polytime)) (const [])))
-      (unary_to_binary.comp (by polytime))
+      (encProd (Graph.encoding encC) encUnary) encWeightedSet := by
+    polytime [weightedRightSet]
   have mapFlat {α : Type} (verts : Graph (β → γ) → List ℕ) (ls : List α)
       (f : Graph (β → γ) → ℕ → α → WeightedSet)
       (hv : ComputableInPolyTime verts (Graph.encoding encC) (encList encUnary))
@@ -1168,12 +1161,10 @@ theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Fi
           fun p => f g p.1 p.2) = fun g => (verts g).flatMap fun u => ls.map fun a => f g u a := by
       funext g; simp [List.map_flatMap, List.map_map, Function.comp_def]
     rw [heq]; exact flatMapWithInput hv (mapConst ls hf)
-  have hL := mapFlat leftVertices bs (weightedLeftSet fallback G) (by polytime) fun a _ => hleft a
-  have hR := mapFlat rightVertices gs (weightedRightSet fallback G) (by polytime)
+  have _ := mapFlat leftVertices bs (weightedLeftSet fallback G) (by polytime) fun a _ => hleft a
+  have _ := mapFlat rightVertices gs (weightedRightSet fallback G) (by polytime)
     fun b _ => hright b
-  exact encWeightedSetCover_mk_polyTime
-    (encWeightedSetSystem_mk_polyTime (by polytime [weightedGround]) (listAppend' hL hR))
-    (binary_mul' (const 2) ((length_list_binary _).comp (by polytime)))
+  polytime [toWeightedSetCoverOf, weightedSetSystemOf, weightedGround]
 
 theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
     (encC : (β → γ) ↪ List Bool) (bs : List β) (gs : List γ) (fallback : γ)
@@ -1193,9 +1184,8 @@ theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
           (encProd (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encUnary) encC)
   have hright (b : γ) : ComputableInPolyTime
       (fun q : (Graph (β → γ) × ℕ) × ℕ => unweightedRightSet fallback G q.1.1 q.1.2 q.2 b)
-      (encProd (encProd (Graph.encoding encC) encUnary) encUnary) (encList encNat) :=
-    flatMapWithInput (by polytime) (ite_decide (by fun_prop)
-      (flatMapWithInput (const (encOut := encList encUnary) _) (by fun_prop)) (const []))
+      (encProd (encProd (Graph.encoding encC) encUnary) encUnary) (encList encNat) := by
+    polytime [unweightedRightSet]
   have mapFlat {α : Type} (verts : Graph (β → γ) → List ℕ) (deg : Graph (β → γ) → ℕ → ℕ)
       (ls : List α) (f : Graph (β → γ) → ℕ → ℕ → α → List ℕ)
       (hv : ComputableInPolyTime verts (Graph.encoding encC) (encList encUnary))
@@ -1214,13 +1204,11 @@ theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
           ls.map fun a => f g u r a := by
       funext g; simp [List.map_flatMap, List.map_map, Function.comp_def]
     rw [heq]; exact flatMapWithInput hv (flatMapWithInput (unary_range' hd) (mapConst ls hf))
-  have hL := mapFlat leftVertices degL bs (unweightedLeftSet fallback G) (by polytime)
+  have _ := mapFlat leftVertices degL bs (unweightedLeftSet fallback G) (by polytime)
     (by polytime) fun a _ => hleft a
-  have hR := mapFlat rightVertices degR gs (unweightedRightSet fallback G) (by polytime)
+  have _ := mapFlat rightVertices degR gs (unweightedRightSet fallback G) (by polytime)
     (by polytime) fun b _ => hright b
-  exact encSetCover_mk_polyTime
-    (encSetSystem_mk_polyTime (by unfold unweightedGround; fun_prop) (listAppend' hL hR))
-    (binary_mul' (const 2) ((length_list_binary _).comp (by polytime)))
+  polytime [toSetCoverOf, setSystemOf, unweightedGround]
 
 end PolyTime
 
@@ -1337,10 +1325,9 @@ theorem polyTimeReducible_GapLabelCover_GapSetCover
 theorem GapSetCover_npHard {c : ℝ} (hc : 1 < c) :
     PromiseProblem.NPHard encSetCover (GapSetCover c) := by
   let t : ℕ := Nat.ceil (4 * c) + 4
-  have ht4 : (4 : ℝ) ≤ t := by exact_mod_cast (Nat.le_add_left 4 _)
   have ht_ge : 4 * c ≤ t := (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_add_right _ 4)
-  have hδ1 : (1 : ℝ) / (t : ℝ) ^ 2 < 1 := (div_lt_one (by positivity)).2 (by nlinarith)
-  obtain ⟨k, _, hLC⟩ := exists_GapLabelCover_npHard (by positivity : (0 : ℝ) < 1 / t ^ 2) hδ1
+  obtain ⟨k, _, hLC⟩ := exists_GapLabelCover_npHard (by positivity : (0 : ℝ) < 1 / t ^ 2)
+    ((div_lt_one (by positivity)).2 (by cast_nlinarith [show 4 ≤ t from Nat.le_add_left 4 _]))
   exact hLC.trans <| polyTimeReducible_GapLabelCover_GapSetCover
     (β := Fin k → (Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool)))
     (γ := Fin k → Bool × (Fin 6 → Bool))

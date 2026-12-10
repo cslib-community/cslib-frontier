@@ -15,7 +15,8 @@ import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -99,9 +100,8 @@ theorem card_eq_sum_le {X : Type*} [Fintype X] (f : X → Bool) {M : X → ℝ}
       (#{t | G t = ∑ i, f (t i)} : ℝ) ≤
         (1 / 2 + ε) * Fintype.card X ^ k + (1 / 2 - ε) * (Fintype.card X - ∑ y, M y) ^ k
   | 0, G, _ => by
-    have : (#{t : Fin 0 → X | G t = ∑ i, f (t i)} : ℝ) ≤ 1 := by
-      exact_mod_cast (card_filter_le _ _).trans (by simp)
-    linarith
+    cast_linarith [show #{t : Fin 0 → X | G t = ∑ i, f (t i)} ≤ 1 from
+      (card_filter_le _ _).trans (by simp)]
   | k + 1, G, hG => by
     rcases isEmpty_or_nonempty X with _ | ⟨⟨z⟩⟩
     · simp
@@ -130,13 +130,8 @@ theorem card_eq_sum_le {X : Type*} [Fintype X] (f : X → Bool) {M : X → ℝ}
       rw [natCast_card_filter]
       exact sum_congr rfl fun _ _ => if_congr (eq_add_iff_xor_eq' _ _ _) rfl rfl
     calc (#{t | G t = ∑ i, f (t i)} : ℝ)
-        = ∑ y, (M y * ∑ t, A y t + (1 - M y) * ∑ t, A y t) := by
-          rw [hsplit]
-          exact sum_congr rfl fun y _ => by ring
-      _ = ∑ t, ∑ y, M y * A y t + ∑ y, (1 - M y) * ∑ t, A y t := by
-          rw [sum_add_distrib]
-          simp only [mul_sum]
-          rw [sum_comm]
+        = ∑ t, ∑ y, M y * A y t + ∑ y, (1 - M y) * ∑ t, A y t := by
+          sum_ring [hsplit]
       _ ≤ ∑ _t : Fin k → X, (1 / 2 + ε) * ∑ y, M y + ∑ y, (1 - M y) * B :=
           add_le_add (sum_le_sum fun t _ => hhard t) (sum_le_sum fun y _ => hrest y)
       _ = _ := by

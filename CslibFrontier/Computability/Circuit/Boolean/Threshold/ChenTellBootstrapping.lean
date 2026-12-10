@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -191,22 +192,7 @@ private theorem eval_eqBlockCircuit {w : ℕ} (target x : BitString w) :
 
 private theorem depth_eqBlockCircuit_le {w : ℕ} (target : BitString w) :
     (eqBlockCircuit target).depth ≤ 2 := by
-  let matchBit : Fin w → Circuit Threshold.signature w 1 := fun j =>
-    if target j then Circuit.wiring Threshold.signature fun _ => j
-    else Circuit.oneGate (σ := Threshold.signature) .not fun _ => j
-  have hpi : (Circuit.pi matchBit).depth ≤ 1 := by
-    refine Circuit.depth_pi_le matchBit fun j => ?_
-    dsimp only [matchBit]
-    split_ifs
-    · simp only [Circuit.depth_wiring, zero_le_one]
-    · exact (Circuit.depth_oneGate _ _).le
-  have hcomp := Circuit.depth_comp_le
-    (Circuit.oneGate (σ := Threshold.signature) (.threshold w w) id) (Circuit.pi matchBit)
-  have hone : (Circuit.oneGate (σ := Threshold.signature) (.threshold w w) id).depth = 1 :=
-    Circuit.depth_oneGate _ _
-  change ((Circuit.oneGate (σ := Threshold.signature) (.threshold w w) id).comp
-    (Circuit.pi matchBit)).depth ≤ 2
-  omega
+  circuit_bound [eqBlockCircuit]
 
 private theorem totalFanIn_eqBlockCircuit_le {w : ℕ} (target : BitString w) :
     (eqBlockCircuit target).totalFanIn ≤ 2 * w := by
@@ -267,11 +253,11 @@ private noncomputable def decodeGroupBitGate {G : Type*} [Fintype G] {w R : ℕ}
     (Circuit.wiring Threshold.signature fun i : Fin L.length =>
       finProdFinEquiv (r, L[i.val]'i.isLt))
 
+@[local circuit_bound]
 private theorem depth_decodeGroupBitGate_le {G : Type*} [Fintype G] {w R : ℕ}
     (enc : G ↪ BitString w) (r : Fin R) (t : Fin w) :
-    (decodeGroupBitGate enc r t).depth ≤ 1 :=
-  (Circuit.depth_comp_le _ _).trans
-    (by simp only [Circuit.depth_wiring, add_zero, depth_thrOr, le_rfl])
+    (decodeGroupBitGate enc r t).depth ≤ 1 := by
+  circuit_bound [decodeGroupBitGate, depth_thrOr]
 
 private theorem totalFanIn_decodeGroupBitGate_le {G : Type*} [Fintype G] {w R : ℕ}
     (enc : G ↪ BitString w) (r : Fin R) (t : Fin w) :
@@ -540,21 +526,7 @@ private theorem depth_contractLevelCircuit_le {G : Type*} [Group G] [Fintype G]
     {w : ℕ} (hw : 1 ≤ w) (enc : G ↪ BitString w) (N : ℕ) {m : ℕ}
     (D : Circuit Threshold.signature ((m + 1) * w) 1) :
     (contractLevelCircuit hw enc N D).depth ≤ D.depth + 2 := by
-  have hwc : (levelWithConsts N w).depth ≤ 1 :=
-    (Circuit.depth_append_le _ _).trans
-      (max_le (by simp only [Circuit.depth_wiring, zero_le_one])
-        ((Circuit.depth_append_le _ _).trans
-          (max_le (depth_thrConst false).le (depth_thrConst true).le)))
-  have hind : (levelAllInd hw enc N D).depth ≤ D.depth :=
-    Circuit.depth_pi_le _ fun _ =>
-      (Circuit.depth_comp_le _ _).trans (by simp only [Circuit.depth_wiring, add_zero, le_rfl])
-  have hbits : (levelAllBits hw enc (N ⌈/⌉ m)).depth ≤ 1 :=
-    Circuit.depth_pi_le _ fun _ => depth_decodeGroupBitGate_le enc _ _
-  have h2 := Circuit.depth_comp_le (levelAllBits hw enc (N ⌈/⌉ m)) (levelAllInd hw enc N D)
-  have h3 := Circuit.depth_comp_le
-    ((levelAllBits hw enc (N ⌈/⌉ m)).comp (levelAllInd hw enc N D)) (levelWithConsts N w)
-  dsimp only [contractLevelCircuit]
-  omega
+  circuit_bound [contractLevelCircuit, levelWithConsts, levelAllInd, levelAllBits, depth_thrConst]
 
 private theorem totalFanIn_contractLevelCircuit_le {G : Type*} [Group G] [Fintype G]
     {w : ℕ} (hw : 1 ≤ w) (enc : G ↪ BitString w) (N : ℕ) {m : ℕ}
@@ -712,13 +684,9 @@ private theorem depth_iteratedContractCircuit_le {G : Type*} [Group G] [Fintype 
     rw [Circuit.depth_wiring]
     exact Nat.zero_le _
   | succ i ih =>
-    dsimp only [iteratedContractCircuit, levelBlocks]
-    have h1 := Circuit.depth_comp_le (contractLevelCircuit hw enc (levelBlocks N₀ m i) (D i))
-      (iteratedContractCircuit hw enc N₀ m D i)
-    have h2 := depth_contractLevelCircuit_le hw enc (levelBlocks N₀ m i) (D i)
-    have h3 := hd i
-    have hmul : (i + 1) * (d₀ + 2) = i * (d₀ + 2) + (d₀ + 2) := by ring
-    linarith only [ih, h1, h2, h3, hmul]
+    have := depth_contractLevelCircuit_le hw enc (levelBlocks N₀ m i) (D i)
+    have := hd i
+    circuit_bound [iteratedContractCircuit, levelBlocks]
 
 private theorem totalFanIn_iteratedContractCircuit_le {G : Type*} [Group G] [Fintype G]
     {w : ℕ} (hw : 1 ≤ w) (enc : G ↪ BitString w)
@@ -841,19 +809,9 @@ private theorem wrap_iteratedContractCircuit_depth_le {G : Type*} [Group G] [Fin
     (((eqBlockCircuit (enc 1)).comp (Circuit.wiring Threshold.signature castFn)).comp
       ((iteratedContractCircuit hw enc (n / w) m D d).comp
         (Circuit.wiring Threshold.signature truncFn))).depth ≤ d * (d₀ + 2) + 2 := by
-  have h1 := Circuit.depth_comp_le
-    ((eqBlockCircuit (enc 1)).comp (Circuit.wiring Threshold.signature castFn))
-    ((iteratedContractCircuit hw enc (n / w) m D d).comp
-      (Circuit.wiring Threshold.signature truncFn))
-  have h2 := Circuit.depth_comp_le (eqBlockCircuit (enc 1))
-    (Circuit.wiring Threshold.signature castFn)
-  have h3 := Circuit.depth_comp_le (iteratedContractCircuit hw enc (n / w) m D d)
-    (Circuit.wiring Threshold.signature truncFn)
-  have h4 := depth_eqBlockCircuit_le (enc 1)
-  have h5 := depth_iteratedContractCircuit_le hw enc (n / w) m D hD d
-  have h6 : (Circuit.wiring Threshold.signature castFn).depth = 0 := Circuit.depth_wiring castFn
-  have h7 : (Circuit.wiring Threshold.signature truncFn).depth = 0 := Circuit.depth_wiring truncFn
-  linarith only [h1, h2, h3, h4, h5, h6, h7]
+  have := depth_eqBlockCircuit_le (enc 1)
+  have := depth_iteratedContractCircuit_le hw enc (n / w) m D hD d
+  circuit_bound
 
 end IteratedLevels
 
@@ -978,13 +936,7 @@ private theorem levelBlocks_geom_le {w k d n j : ℕ} (hk : 2 ≤ k) (hd : 1 ≤
       (n : ℝ) / (n : ℝ) ^ (γ * β ^ (j + 1) - γ) :=
     div_le_div₀ (by positivity) hN₀R (by positivity) (prod_geomBlockSize_ge hk hd hn (j + 1))
   have hrpow_div : (n : ℝ) / (n : ℝ) ^ (γ * β ^ (j + 1) - γ) =
-      (n : ℝ) ^ (1 + γ - γ * β ^ (j + 1)) := by
-    conv_lhs =>
-      arg 1
-      rw [← Real.rpow_one (n : ℝ)]
-    rw [← Real.rpow_sub hnR_pos]
-    congr 1
-    ring
+      (n : ℝ) ^ (1 + γ - γ * β ^ (j + 1)) := by real_log
   have h1_le : (1 : ℝ) ≤ (n : ℝ) ^ (1 + γ - γ * β ^ (j + 1)) :=
     Real.one_le_rpow hnR_ge1 (by linarith only [hs_le_sd (j + 1) (by omega)])
   linarith only [hceil, hdiv_le, hrpow_div, h1_le]
@@ -1013,10 +965,9 @@ private theorem level_wire_bound_geom {w k d n j cG totalW : ℕ} {C₁ : ℝ}
         ≤ (4 * (w : ℝ) * (n : ℝ) ^ ((γ * β ^ j) / ((k : ℝ) - 1))) ^ k :=
           pow_le_pow_left₀ (by positivity) hm1 k
       _ = (4 * (w : ℝ)) ^ k * ((n : ℝ) ^ ((γ * β ^ j) / ((k : ℝ) - 1))) ^ k := mul_pow _ _ _
-      _ = (4 * (w : ℝ)) ^ k * (n : ℝ) ^ ((k : ℝ) * ((γ * β ^ j) / ((k : ℝ) - 1))) := by
-          rw [← Real.rpow_natCast ((n : ℝ) ^ _) k, ← Real.rpow_mul hnR_pos.le,
-            mul_comm ((γ * β ^ j) / ((k : ℝ) - 1))]
-      _ = (4 * (w : ℝ)) ^ k * (n : ℝ) ^ (γ * β ^ (j + 1)) := by rw [hs_step j]
+      _ = (4 * (w : ℝ)) ^ k * (n : ℝ) ^ (γ * β ^ (j + 1)) := by
+          rw [show ((n : ℝ) ^ ((γ * β ^ j) / ((k : ℝ) - 1))) ^ k = (n : ℝ) ^ (γ * β ^ (j + 1)) by
+            real_log [hs_step j]]
   have hDj : (totalW : ℝ) ≤ C₁ * ((4 * (w : ℝ)) ^ k * (n : ℝ) ^ (γ * β ^ (j + 1))) :=
     hD.trans (mul_le_mul_of_nonneg_left hpow_k hC₁)
   have h1_le_ns : (1 : ℝ) ≤ (n : ℝ) ^ (γ * β ^ (j + 1)) :=
@@ -1056,13 +1007,8 @@ private theorem geomBlockSize_ge_of_ge_Nmin {w k d M₀ n : ℕ} (hw : 1 ≤ w) 
   have hnR_ge1 : (1 : ℝ) ≤ n := by exact_mod_cast hn1
   have hceil : (((M₀ + 1 : ℕ) : ℝ) ^ (((k : ℝ) - 1) / γ)) ≤ (n : ℝ) :=
     (Nat.le_ceil _).trans (Nat.cast_le.2 ((Nat.le_succ _).trans ((le_max_right _ _).trans hn)))
-  have hM0_rpow : ((M₀ + 1 : ℕ) : ℝ) ≤ (n : ℝ) ^ (γ / ((k : ℝ) - 1)) := by
-    have hγ_ne : γ ≠ 0 := ne_of_gt hγ_pos
-    have hk1_ne : (k : ℝ) - 1 ≠ 0 := ne_of_gt hk1_pos
-    have hpow := Real.rpow_le_rpow (by positivity) hceil (div_pos hγ_pos hk1_pos).le
-    rw [← Real.rpow_mul (by positivity)] at hpow
-    have hmul1 : ((k : ℝ) - 1) / γ * (γ / ((k : ℝ) - 1)) = 1 := by field_simp
-    rwa [hmul1, Real.rpow_one] at hpow
+  have hγ_pos' : 0 < γ := hγ_pos
+  have hM0_rpow : ((M₀ + 1 : ℕ) : ℝ) ≤ (n : ℝ) ^ (γ / ((k : ℝ) - 1)) := by real_log [hceil]
   have hexp_le := div_le_div_of_nonneg_right (hs_ge_γ j) hk1_pos.le
   have h1 : ((M₀ + 1 : ℕ) : ℝ) ≤ (geomBlockSize k d n j : ℝ) :=
     hM0_rpow.trans ((Real.rpow_le_rpow_of_exponent_le hnR_ge1 hexp_le).trans
@@ -1236,37 +1182,17 @@ private theorem exists_depth_exponent_dominates {β : ℝ} (hβ : 1 < β) (a D�
     nlinarith
   have hβ_half_le : β ^ ((1 : ℝ) / 2) + 1 ≤ β ^ ((d : ℝ) / 2) := by
     have hsq := hd₁ d hd_ge_d1
-    have hrhs : (β ^ ((d : ℝ) / 2)) ^ 2 = β ^ d := by
-      rw [← Real.rpow_natCast (β ^ ((d : ℝ) / 2)) 2, ← Real.rpow_mul hβ_pos.le]
-      have : (d : ℝ) / 2 * (2 : ℕ) = (d : ℝ) := by
-        push_cast
-        ring
-      rw [this, Real.rpow_natCast]
+    have hrhs : (β ^ ((d : ℝ) / 2)) ^ 2 = β ^ d := by real_log
     rw [← hrhs] at hsq
     nlinarith [Real.rpow_nonneg hβ_pos.le ((1 : ℝ) / 2),
       Real.rpow_nonneg hβ_pos.le ((d : ℝ) / 2)]
   refine ⟨d, hd1, hD_ge, ha_le, ?_⟩
-  have hγD : γ ^ (-((a' * d + a' : ℕ) : ℝ)) = 1 / β ^ (((d : ℝ) + 1) / 2) := by
-    dsimp only [γ]
-    rw [← Real.rpow_mul hβ_pos.le, mul_neg, Real.rpow_neg hβ_pos.le, ← one_div]
-    have hD_cast : ((a' * d + a' : ℕ) : ℝ) = (a' : ℝ) * ((d : ℝ) + 1) := by
-      push_cast
-      ring
-    rw [hD_cast]
-    have hexp : 1 / (2 * (a' : ℝ)) * ((a' : ℝ) * ((d : ℝ) + 1)) = ((d : ℝ) + 1) / 2 := by
-      field_simp
-    rw [hexp]
+  have hγD : γ ^ (-((a' * d + a' : ℕ) : ℝ)) = 1 / β ^ (((d : ℝ) + 1) / 2) := by real_log [γ]
   rw [hγD]
   have hβ_half_ge1 : (1 : ℝ) ≤ β ^ ((d : ℝ) / 2) := Real.one_le_rpow hβ.le (by positivity)
   have hden_le : β ^ (((d : ℝ) + 1) / 2) ≤ β ^ d - 1 := by
-    have hsplit : β ^ (((d : ℝ) + 1) / 2) = β ^ ((1 : ℝ) / 2) * β ^ ((d : ℝ) / 2) := by
-      rw [← Real.rpow_add hβ_pos]
-      congr 1
-      ring
-    have hsq : β ^ ((d : ℝ) / 2) * β ^ ((d : ℝ) / 2) = β ^ d := by
-      rw [← Real.rpow_add hβ_pos]
-      have : (d : ℝ) / 2 + (d : ℝ) / 2 = (d : ℝ) := by ring
-      rw [this, Real.rpow_natCast]
+    have hsplit : β ^ (((d : ℝ) + 1) / 2) = β ^ ((1 : ℝ) / 2) * β ^ ((d : ℝ) / 2) := by real_log
+    have hsq : β ^ ((d : ℝ) / 2) * β ^ ((d : ℝ) / 2) = β ^ d := by real_log
     rw [hsplit]
     nlinarith
   exact one_div_le_one_div_of_le (Real.rpow_pos_of_pos hβ_pos _) hden_le
@@ -1347,10 +1273,8 @@ private theorem exists_zModTwo_quad_threshold_circuit :
     simp only [notG, Circuit.eval_oneGate, Threshold.interpretation_not, id_eq, single_apply]
     rw [congrFun (Threshold.computes_parityCircuit x) 0, single_apply,
       slice_groupWordLanguage_encZModTwo]
-  · have h1 := Circuit.depth_comp_le notG (Threshold.parityCircuit m)
-    have h2 : notG.depth = 1 := Circuit.depth_oneGate _ _
-    have h3 := Threshold.depth_parityCircuit_le (n := m)
-    omega
+  · have := Threshold.depth_parityCircuit_le (n := m)
+    circuit_bound [notG]
   · have hw1 : (notG.comp (Threshold.parityCircuit m)).totalFanIn ≤ 4 * m ^ 2 := by
       dsimp only [Circuit.totalFanIn]
       rw [Circuit.cost_program_comp]
@@ -1384,9 +1308,7 @@ theorem Threshold.exists_parity_depth_wire_tradeoff :
   · rw [Subsingleton.elim o 0, Circuit.eval_comp]
     simp only [notG, Circuit.eval_oneGate, Threshold.interpretation_not, id_eq, single_apply]
     rw [congrFun (hDc x) 0, single_apply, slice_groupWordLanguage_encZModTwo, Bool.not_not]
-  · have h1 := Circuit.depth_comp_le notG D
-    have h2 : notG.depth = 1 := Circuit.depth_oneGate _ _
-    omega
+  · circuit_bound [notG]
   · have hnot : (notG.comp D).totalFanIn = D.totalFanIn + 1 := by
       dsimp only [Circuit.totalFanIn]
       rw [Circuit.cost_program_comp]

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Auxiliary-input computational zero knowledge
@@ -165,13 +166,11 @@ theorem PromiseBPP_subset_PromiseCZK {α : Type} (enc : α ↪ List Bool) :
     exact congrFun (congrArg _ (PMF.map_id _)) true
   refine ⟨fun a => ProbOracleComp.sample (M a), fun _ => Prover.const [], hM.isOraclePPTOn,
     fun a ha => ?_, fun a ha P => ?_, ComputationalZeroKnowledge.hasSimulation_const enc X.yes []⟩
-  · rw [haccept, ← ENNReal.toReal_le_toReal (by finiteness) (PMF.apply_ne_top _ true)]
-    simpa using hyes a ha
-  · have h := hno a ha
-    rw [ProbComp.probability_not] at h
-    rw [haccept, ← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ true) (by finiteness)]
-    simp only [ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_ofNat]
-    linarith
+  · rw [haccept]
+    ennreal_to_real using hyes a ha
+  · rw [haccept]
+    ennreal_to_real
+    linarith [ProbComp.probability_not (M a) ▸ hno a ha]
 
 /-- **`BPP ⊆ CZK`**: a bounded-error decider is a computational zero-knowledge proof in which the
 prover says nothing. -/

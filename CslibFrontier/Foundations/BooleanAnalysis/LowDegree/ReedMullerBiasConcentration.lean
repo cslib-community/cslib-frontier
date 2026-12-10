@@ -13,7 +13,9 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.LinearAlgebra.Matrix.Rank
 
@@ -122,23 +124,15 @@ private theorem card_preimage_finset_linear_surj {U W : Type*} [AddCommGroup U] 
     (T : Finset W) :
     #({u : U | L u ∈ T} : Finset U) = #T * Fintype.card (LinearMap.ker L) := by
   classical
-  have hfib (w : W) : #({u : U | L u = w} : Finset U) = Fintype.card (LinearMap.ker L) := by
-    obtain ⟨u₀, hu₀⟩ := hsurj w
-    rw [← Fintype.card_coe]
-    exact Fintype.card_congr
-      { toFun u := ⟨u.val - u₀, LinearMap.mem_ker.mpr
-          (by rw [map_sub, (mem_filter.mp u.property).right, hu₀, sub_self])⟩
-        invFun v := ⟨v.val + u₀, mem_filter.mpr ⟨mem_univ _,
-          by rw [map_add, LinearMap.mem_ker.mp v.property, zero_add, hu₀]⟩⟩
-        left_inv u := Subtype.ext (sub_add_cancel u.val u₀)
-        right_inv v := Subtype.ext (add_sub_cancel_right v.val u₀) }
   have hpart : ({u : U | L u ∈ T} : Finset U) = T.biUnion fun w => {u : U | L u = w} := by
     ext u
     simp
   have hdisj : Set.PairwiseDisjoint (T : Set W) fun w => ({u : U | L u = w} : Finset U) :=
     fun _ _ _ _ hne => disjoint_left.mpr fun _ h₁ h₂ =>
       hne ((mem_filter.mp h₁).right.symm.trans (mem_filter.mp h₂).right)
-  rw [hpart, card_biUnion hdisj, sum_congr rfl fun w _ => hfib w, sum_const, smul_eq_mul]
+  rw [hpart, card_biUnion hdisj,
+    sum_congr rfl fun w _ => LinearMap.card_filter_eq_card_ker L (hsurj w),
+    sum_const, smul_eq_mul]
 
 /-- Surjective `ZMod 2`-linear maps onto `Fin t → V` induce the product distribution on fibers. -/
 private theorem fiber_prob_linear_surj {U V : Type*} [AddCommGroup U] [Module (ZMod 2) U]
@@ -317,9 +311,8 @@ private def evalRows {k₁ k₂ r₁ r₂ t : ℕ} (xs : Fin t → BitString k�
     simp only [polyRow, Pi.add_apply, Submodule.coe_add, Finset.sum_apply, Pi.smul_apply,
       smul_eq_mul, add_mul, sum_add_distrib, mul_add]
   map_smul' _ _ := funext fun _ => Subtype.ext <| funext fun _ => by
-    simp only [polyRow, Pi.smul_apply, smul_eq_mul, SetLike.val_smul, Finset.sum_apply,
-      RingHom.id_apply, mul_sum]
-    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+    sum_ring [polyRow, Pi.smul_apply, smul_eq_mul, SetLike.val_smul, Finset.sum_apply,
+      RingHom.id_apply]
 
 private theorem mulVecLin_evalMonoVec_surjective {k₁ r₁ t : ℕ} (xs : Fin t → BitString k₁)
     (hli : LinearIndependent (ZMod 2) (fun j => evalMonoVec (ZMod 2) r₁ (xs j))) :
@@ -351,19 +344,13 @@ private theorem evalRows_surjective {k₁ k₂ r₁ r₂ t : ℕ} (xs : Fin t �
   refine ⟨fun T₁ T₂ => v_of T₂ T₁, funext fun j => ?_⟩
   rw [show g j = monoEquiv r₂ k₂ (coeff j) from ((monoEquiv r₂ k₂).apply_symm_apply (g j)).symm]
   refine Subtype.ext <| funext fun x₂ => ?_
-  simp only [evalRows, polyRow, LinearMap.coe_mk, AddHom.coe_mk, monoEquiv_apply,
-    Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-  simp_rw [mul_sum]
-  rw [sum_comm]
-  refine sum_congr rfl fun T₂ _ => ?_
-  have h0 : ∑ T₁, monomial (ZMod 2) T₁.val (xs j) * v_of T₂ T₁ = coeff j T₂ := by
+  have h0 (T₂) : ∑ T₁, monomial (ZMod 2) T₁.val (xs j) * v_of T₂ T₁ = coeff j T₂ := by
     simpa [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, evalMonoVec] using
       congrFun (hv_eq T₂) j
-  calc ∑ T₁, monomial (ZMod 2) T₁.val (xs j) * (v_of T₂ T₁ * monomial (ZMod 2) T₂.val x₂)
-      = (∑ T₁, monomial (ZMod 2) T₁.val (xs j) * v_of T₂ T₁) * monomial (ZMod 2) T₂.val x₂ := by
-        rw [sum_mul]
-        exact sum_congr rfl fun _ _ => by ring
-    _ = coeff j T₂ * monomial (ZMod 2) T₂.val x₂ := by rw [h0]
+  simp only [evalRows, polyRow, LinearMap.coe_mk, AddHom.coe_mk, monoEquiv_apply,
+    Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+  simp_rw [← h0]
+  sum_ring
 
 /-! ### Exponent and Parameter Inequalities for the Inductive Step -/
 

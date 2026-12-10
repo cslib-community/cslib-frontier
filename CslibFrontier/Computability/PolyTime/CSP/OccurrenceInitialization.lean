@@ -12,13 +12,12 @@ public import CslibFrontier.Computability.PolyTime.CSP.SortMetadataRuns
 import CslibFrontier.Computability.PolyTime.CSP.Atom
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Computability.PolyTime.CSP.StateSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Polynomial-time occurrence initialization and closure
@@ -41,12 +40,6 @@ variable {Rel : Type}
 
 private def initializationBudgetParameter (encRel : Rel ↪ List Bool) (F : CSP Rel ℕ) : ℕ :=
   2 * (encCSP encRel encNat F).length + F.vars.length + 3
-
-private theorem budget_poly (encRel : Rel ↪ List Bool) :
-    PolyBounded (fun F => (encCSP encRel encNat F).length)
-      (initializationBudgetParameter encRel) := by
-  have hM := (computableInPolyTime_length_vars encRel encNat).polyBounded
-  exact (((PolyBounded.const 2).mul PolyBounded.self).add hM).add (.const 3)
 
 private theorem prefix_size (encRel : Rel ↪ List Bool) (F G : CSP Rel ℕ) (hG : G <+: F) :
     (encState encRel (initializeOccurrences G)).length ≤
@@ -92,47 +85,42 @@ emitted by the row fold. -/
 theorem computableInPolyTime_initializeOccurrences (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime initializeOccurrences (encCSP encRel encNat) (encState encRel) := by
   let input := encProd (encState encRel) (encConstraint encRel encNat)
-  have hI := ComputableInPolyTime.fst (encState encRel) (encConstraint encRel encNat)
-  have hc := ComputableInPolyTime.snd (encState encRel) (encConstraint encRel encNat)
-  have hscope := encConstraint_scope_polyTime hc
-  have hn := (ComputableInPolyTime.length_list encNat).comp hscope
-  have hm := (ComputableInPolyTime.length_list encNat).comp (encState_ports_polyTime encRel hI)
-  have hindices := ComputableInPolyTime.unary_range' hn
+  have hn : ComputableInPolyTime (fun p : State Rel × Constraint Rel ℕ => p.2.scope.length)
+      input encUnary := by polytime
+  have hm : ComputableInPolyTime (fun p : State Rel × Constraint Rel ℕ => p.1.ports.length)
+      input encUnary := by polytime
   have hnames : ComputableInPolyTime
       (fun p : State Rel × Constraint Rel ℕ => List.range' p.1.ports.length p.2.scope.length)
       input (encList encNat) := by
-    have hmap := ComputableInPolyTime.mapWithInput
-      (f := fun p i => p.1.ports.length + i) hindices
-      (ComputableInPolyTime.binary_add'
-        ((ComputableInPolyTime.unary_to_binary.comp hm).comp
-          (ComputableInPolyTime.fst input encUnary))
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd input encUnary)))
-    simpa only [input, List.range'_eq_map_range, Function.comp_def] using hmap
-  have hb := encState_body_polyTime encRel hI
-  have hp := encState_ports_polyTime encRel hI
-  have hr := encState_rotation_polyTime encRel hI
-  have hrow := encConstraint_mk_polyTime (encConstraint_rel_polyTime hc) hnames
-  have hbody := ComputableInPolyTime.listAppend' hb
-    (ComputableInPolyTime.cons' hrow (ComputableInPolyTime.const []))
-  have hports := ComputableInPolyTime.listAppend' hp hnames
+    simp only [List.range'_eq_map_range]
+    polytime
   have hM : ComputableInPolyTime
       (fun p : State Rel × Constraint Rel ℕ => p.1.body.occurrences.length) input encUnary := by
     simpa only [CSP.vars_length_eq_occurrences, Function.comp_def] using
-      (computableInPolyTime_length_vars encRel encNat).comp hb
-  have htable := computableInPolyTime_appendRawCertificate hM hm hn hn hr
+      (computableInPolyTime_length_vars encRel encNat).comp
+        (encState_body_polyTime encRel (ComputableInPolyTime.fst _ _))
+  have htable := computableInPolyTime_appendRawCertificate hM hm hn hn
+    (encState_rotation_polyTime encRel (ComputableInPolyTime.fst _ _))
     (computableInPolyTime_atomBoundaryCertificate.comp hn)
-  have hstep := encState_mk_polyTime encRel hbody hports htable
-  have hbound : PolyBounded (fun F => (encCSP encRel encNat F).length)
-      (fun F => 64 * (4 * initializationBudgetParameter encRel F + 1) ^ 3) :=
-    (PolyBounded.const 64).mul
-      ((((PolyBounded.const 4).mul (budget_poly encRel)).add (.const 1)).pow 3)
+  have hstep : ComputableInPolyTime
+      (fun p : State Rel × Constraint Rel ℕ =>
+        let names := List.range' p.1.ports.length p.2.scope.length
+        (⟨p.1.body ++ [⟨p.2.rel, names⟩], p.1.ports ++ names,
+          appendRawCertificate p.1.body.occurrences.length p.1.ports.length
+            p.2.scope.length p.2.scope.length p.1.rotation
+            (atomBoundaryCertificate p.2.scope.length)⟩ : State Rel))
+      input (encState encRel) :=
+    encState_mk_polyTime encRel (by polytime) (by polytime) htable
   exact (ComputableInPolyTime.foldl_spec
     (encA := encConstraint encRel encNat) (encL := encCSP encRel encNat)
-    ComputableInPolyTime.id' (ComputableInPolyTime.const (⟨[], [], ⟨[]⟩⟩ : State Rel)) hstep
+    (by polytime) (by polytime) hstep
     (fun _ consumed I => I = initializeOccurrences consumed) (fun _ => rfl)
     (fun _ consumed I c _ hI => by
       rw [hI]
-      simp only [initializeOccurrences, List.foldl_append, List.foldl_cons, List.foldl_nil]) hbound
+      simp only [initializeOccurrences, List.foldl_append, List.foldl_cons, List.foldl_nil])
+    (size := fun F => 64 * (4 * initializationBudgetParameter encRel F + 1) ^ 3)
+    (by unfold initializationBudgetParameter
+        growth_poly [computableInPolyTime_length_vars encRel encNat])
     (fun F consumed I hp hI => by rw [hI]; exact prefix_size encRel F consumed hp)).1
 
 variable {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}

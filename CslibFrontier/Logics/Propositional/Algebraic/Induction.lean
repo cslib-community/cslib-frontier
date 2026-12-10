@@ -14,10 +14,10 @@ public import CslibFrontier.Logics.Propositional.CNF.ImplicationChain
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Pebbling.ReversiblePath
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Resolution
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -198,15 +198,11 @@ private theorem mem_inductionPolys_cases {n : ℕ} {f : MvPolynomial (Fin (n + 1
   · obtain ⟨v, hv⟩ := mem_boolAxioms.1 hbool
     exact Or.inr (Or.inr (Or.inr ⟨v, hv.symm⟩))
 
-private theorem totalDegree_step_le {n : ℕ} (a b : Fin (n + 1)) :
-    ((X a * (1 - X b) : MvPolynomial (Fin (n + 1)) R)).totalDegree ≤ 2 :=
-  totalDegree_mul_le (totalDegree_X_le a) (totalDegree_one_sub_X_le b)
-
 private theorem totalDegree_step_eq_two [Nontrivial R] {n : ℕ} {a b : Fin (n + 1)}
     (hab : b.val = a.val + 1) :
     ((X a * (1 - X b) : MvPolynomial (Fin (n + 1)) R)).totalDegree = 2 := by
   have hne : a ≠ b := fun h => by subst h; omega
-  refine le_antisymm (totalDegree_step_le a b) ?_
+  refine le_antisymm (by total_degree) ?_
   let m : Fin (n + 1) →₀ ℕ := Finsupp.single a 1 + Finsupp.single b 1
   have hcoeff : ((X a * (1 - X b) : MvPolynomial (Fin (n + 1)) R)).coeff m = -1 := by
     have hne_single : Finsupp.single a 1 ≠ m := by
@@ -358,8 +354,7 @@ private theorem exists_pc_var_inductionCNF (n : ℕ) :
           (card_support_monomial_le_one _ _)
       omega
     · simp only [PC.degree_cons, max_le_iff]
-      exact ⟨(totalDegree_X_le a).trans (by omega), totalDegree_step_le a b,
-        totalDegree_X_mul_X_le a b, hdeg⟩
+      exact ⟨by total_degree, by total_degree, by total_degree, hdeg⟩
 
 private theorem exists_pc_refutation_inductionCNF (n : ℕ) :
     ∃ ls, PC.IsProof ((CNF.inductionCNF n).toBoolPolys R) ls ∧ 1 ∈ ls ∧
@@ -513,9 +508,7 @@ private theorem card_filter_val_mem_le {n : ℕ} (S : Finset ℕ) :
   exact (Finset.mem_filter.1 hv).2
 
 private theorem totalDegree_prod_X_le {n : ℕ} (A : Finset (Fin (n + 1))) :
-    (∏ v ∈ A, (X v : MvPolynomial (Fin (n + 1)) R)).totalDegree ≤ A.card := by
-  simpa using totalDegree_finsetProd_le_card_mul (s := A)
-    (f := fun v => (X v : MvPolynomial (Fin (n + 1)) R)) (d := 1) fun v _ => totalDegree_X_le v
+    (∏ v ∈ A, (X v : MvPolynomial (Fin (n + 1)) R)).totalDegree ≤ A.card := by total_degree
 
 private theorem nsDerivable_sub_of_place {n d v : ℕ} {C : Finset ℕ} (hv : v ∉ C)
     (hpred : ∀ u, pathDigraph.Adj u v → u ∈ C) (hcard : (insert v C).card ≤ d) :
@@ -553,9 +546,9 @@ private theorem nsDerivable_sub_of_place {n d v : ℕ} {C : Finset ℕ} (hv : v 
           rfl
         rw [hprodIns, hprodC]; ring
       rw [hid]
-      have hstep := NSDerivable.mem
+      have hstep := NSDerivable.mem (d := 2)
         (step_mem_toBoolPolys (R := R) (a := u') (b := v') (by simp [u', v']; omega))
-        (totalDegree_step_le u' v')
+        (by total_degree)
       have hmul := hstep.mul_left (totalDegree_prod_X_le (R := R) (FC.erase u'))
       have herase : (FC.erase u').card + 1 = FC.card := Finset.card_erase_add_one hu'
       obtain ⟨P, hP, hPd⟩ := hmul

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.GenericGroup.Relabel
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Nat.Choose.Bounds
@@ -105,11 +106,8 @@ private theorem card_filter_mul_eq_le [Fact q.Prime] (a b c : ZMod q) :
       have hy : (x - b) * (y - a) = c + a * b := by linear_combination hp
       rw [← hy, mul_comm (x - b), mul_assoc, mul_inv_cancel₀ (sub_ne_zero.mpr hx), mul_one,
         add_sub_cancel]
-  calc _ ≤ _ := Finset.card_le_card hsub
-    _ ≤ _ := Finset.card_union_le _ _
-    _ ≤ q + (q - 1) := add_le_add (by simp [ZMod.card]) (Finset.card_image_le.trans (by
-        simp [ZMod.card]))
-    _ = 2 * q - 1 := by have := (Fact.out : q.Prime).pos; omega
+  finset_card [ZMod.card q, (Fact.out : q.Prime).pos,
+    (by simp [ZMod.card] : (({b} : Finset (ZMod q)) ×ˢ (Finset.univ : Finset (ZMod q))).card = q)]
 
 /-- Two independent uniform draws from `ZMod q` are one uniform draw of a point `Fin 2 → ZMod q`. -/
 private theorem uniform_finTwo_bind [NeZero q] {β : Type} (k : ZMod q → ZMod q → PMF β) :

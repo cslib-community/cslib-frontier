@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Data.Int.Residue
 public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing
 public import Mathlib.Data.Matrix.Mul
-public import Mathlib.Tactic.DeriveFintype
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Modular counts and prime selection for integer Exact Triangle

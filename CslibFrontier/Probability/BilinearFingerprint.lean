@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Probability.Freivalds
 public import CslibFrontier.Probability.LinearCombination
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Bilinear fingerprints over finite fields
@@ -48,11 +48,8 @@ private theorem uniform_linearComb_ne_zero {d : m → F} (hd : d ≠ 0) :
       1 - (Fintype.card F : ℝ≥0∞)⁻¹ := by
   classical
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hd
-  have h := PMF.toOuterMeasure_add_compl_ennreal (PMF.uniformOfFintype (m → F))
-    {r | ∑ i, r i * d i = 0}
-  rw [toOuterMeasure_uniform_linearComb_eq_zero hi, one_div] at h
-  exact (ENNReal.sub_eq_of_eq_add (by simp)
-    (by simpa only [Set.compl_ofPred, add_comm] using h.symm)).symm
+  rw [show {r : m → F | ∑ i, r i * d i ≠ 0} = {r | ∑ i, r i * d i = 0}ᶜ from rfl,
+    PMF.toOuterMeasure_compl, toOuterMeasure_uniform_linearComb_eq_zero hi, one_div]
 
 /-- Exact success probability, with independent uniform sampling represented by the uniform
 law on the product of the column-vector and row-vector spaces. -/
@@ -85,16 +82,9 @@ theorem toOuterMeasure_bilinear_ne_zero_ge {M : Matrix m n F} (hM : M ≠ 0) :
   have hb := toOuterMeasure_mulVec_eq_le (S := F) (e := id)
     (fun _ hd _ _ => mul_left_cancel₀ hd) hM
   simp only [Function.id_comp, Matrix.zero_mulVec] at hb
-  have hc := PMF.toOuterMeasure_add_compl_ennreal (PMF.uniformOfFintype (n → F))
-    {s | M *ᵥ s = 0}
   have hl : 1 - (Fintype.card F : ℝ≥0∞)⁻¹ ≤
-      (PMF.uniformOfFintype (n → F)).toOuterMeasure {s | M *ᵥ s ≠ 0} := by
-    apply tsub_le_iff_right.mpr
-    calc
-      1 = (PMF.uniformOfFintype (n → F)).toOuterMeasure {s | M *ᵥ s ≠ 0} +
-          (PMF.uniformOfFintype (n → F)).toOuterMeasure {s | M *ᵥ s = 0} := by
-            simpa only [Set.compl_ofPred, add_comm] using hc.symm
-      _ ≤ _ := add_le_add_right hb _
+      (PMF.uniformOfFintype (n → F)).toOuterMeasure {s | M *ᵥ s ≠ 0} :=
+    PMF.one_sub_le_toOuterMeasure_compl _ {s | M *ᵥ s = 0} hb
   rw [toOuterMeasure_bilinear_ne_zero_eq, pow_two]
   exact mul_le_mul_right hl _
 

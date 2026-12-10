@@ -9,8 +9,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.Algebra.Polynomial.Degree.Defs
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Multivariate polynomials with a bounded degree in the coefficient parameter
@@ -113,9 +112,8 @@ theorem pderiv (hp : HasParameterDegree p h) (i : ι) :
     HasParameterDegree (MvPolynomial.pderiv i p) h := by
   intro m
   rw [coeff_pderiv]
-  refine Polynomial.natDegree_mul_le.trans ?_
-  simpa only [← Nat.cast_add_one, Polynomial.natDegree_natCast, Nat.add_zero] using
-    hp (m + Finsupp.single i 1)
+  have := hp (m + Finsupp.single i 1)
+  nat_degree
 
 /-- Negation preserves the bound on the parameter degree. -/
 theorem neg {R : Type*} [CommRing R] {p : MvPolynomial ι (Polynomial R)}

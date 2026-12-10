@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Repeated one-way inversion: the guessing step
@@ -235,16 +236,13 @@ theorem succProbability_repeatedIterateExperiment_le_sum (idx : Q → ℕ) (samp
       (bad := fun q => idx q / d = g / d ∧ idx q % d ≤ g % d)
       (fun q hq => by rw [chainSlot_eq_of_not_below hlen back x₀ hq]) _ hzlog), ?_⟩
     simpa [← hlen, hza, hzb] using hzf
-  have htop : ∀ g ∈ Finset.range (n * d), ProbComp.eval (inversionExperiment (f^[g % d] <$> sample)
-      f (slotInverter idx sample f n d g A)) true ≠ ⊤ := fun g _ => PMF.apply_ne_top _ _
-  calc Experiment.succProbability (repeatedIterateExperiment idx sample f n d A)
-      ≤ (∑ g ∈ Finset.range (n * d), ProbComp.eval (inversionExperiment (f^[g % d] <$> sample) f
-          (slotInverter idx sample f n d g A)) true).toNNReal :=
-        ENNReal.toNNReal_mono (ENNReal.sum_ne_top.mpr htop) <| hreal ▸
-          (PMF.map_true_le_sum D (Finset.range (n * d))
-            (F := fun g w => slotHit idx f d g w.1 w.2) fun ⟨xs, ⟨q, x⟩, log⟩ hw hE =>
-              exists_slotHit hd (hsupp _ hw).1 (hsupp _ hw).2 hE).trans (Finset.sum_le_sum hstep)
-    _ = _ := ENNReal.toNNReal_sum htop
+  have hle : (ProbComp.eval (repeatedIterateExperiment idx sample f n d A)) true ≤
+      ∑ g ∈ Finset.range (n * d), ProbComp.eval (inversionExperiment (f^[g % d] <$> sample) f
+        (slotInverter idx sample f n d g A)) true :=
+    hreal ▸ (PMF.map_true_le_sum D (Finset.range (n * d))
+      (F := fun g w => slotHit idx f d g w.1 w.2) fun ⟨xs, ⟨q, x⟩, log⟩ hw hE =>
+        exists_slotHit hd (hsupp _ hw).1 (hsupp _ hw).2 hE).trans (Finset.sum_le_sum hstep)
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability] using hle
 
 /-- The slot sum behind (13.6): the `d = 1` case. -/
 theorem succProbability_repeatedInversionExperiment_le_sum (idx : Q → ℕ) (sample : ProbComp X)
@@ -288,10 +286,8 @@ theorem succProbability_repeatedInversionExperiment_le (idx : Q → ℕ) (sample
       rw [← Finset.mul_sum, Fin.sum_univ_eq_sum_range (fun g => ProbComp.eval
         (inversionExperiment sample f (slotInverter idx sample f t 1 g A)) true),
         Nat.sub_add_cancel ht]
-    have htop : ∀ g ∈ Finset.range t, ProbComp.eval (inversionExperiment sample f
-        (slotInverter idx sample f t 1 g A)) true ≠ ⊤ := fun g _ => PMF.apply_ne_top _ _
-    simpa only [Experiment.succProbability, Game.succProbability, key, ENNReal.toNNReal_mul,
-      ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, ENNReal.toNNReal_sum htop,
+    ennreal_to_nnreal at key
+    simpa only [Experiment.succProbability, Game.succProbability, key,
       mul_inv_cancel_left₀ ((Nat.cast_ne_zero (R := ℝ≥0)).mpr ht.ne')] using le_rfl
 
 end Cslib.Crypto

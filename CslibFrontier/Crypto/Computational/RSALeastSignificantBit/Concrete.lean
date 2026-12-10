@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Computational.RSAHalfPredicate
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Quantitative average-case RSA least-significant-bit and half-predicate bounds
@@ -107,12 +109,8 @@ private theorem eval_mapM_cons_apply {α β : Type} (f : α → ProbComp β)
     ProbComp.eval ((a :: list).mapM f) (y :: ys) =
       ProbComp.eval (f a) y * ProbComp.eval (list.mapM f) ys := by
   rw [List.mapM_cons]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply,
-    List.cons.injEq]
-  rw [tsum_eq_single y (fun b hb => by simp [hb.symm])]
-  congr 1
-  rw [tsum_eq_single ys (fun bs hbs => by simp [hbs.symm])]
-  simp
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+  exact Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => List.cons.inj h
 
 private theorem one_le_eval_mapM_add_sum_false {α : Type}
     (f : α → ProbComp Bool) (g : α → Bool) :
@@ -304,13 +302,7 @@ private theorem one_le_succProbability_of_desc_bound
         _ = _ := by rw [mul_add, mul_left_comm]
     · simp only [PMF.mem_support_iff, not_not] at hmem
       simp [hmem]
-  have hnn := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-      ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)⟩) henn
-  rw [ENNReal.toNNReal_one, ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)),
-    ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast] at hnn
-  simpa only [Game.failProbability_eq] using hnn
+  ennreal_to_nnreal [Game.failProbability_eq, Game.succProbability] using henn
 
 private theorem succProbability_le_of_one_le_add_mul {s r : ℝ≥0} {m : ℕ}
     (hs1 : s ≤ 1) (hm : 0 < m) (h1 : (1 : ℝ≥0) ≤ r + (m : ℝ≥0) * (1 - s)) :

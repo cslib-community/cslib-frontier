@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AffineSource
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.StatisticalDistance
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
@@ -279,11 +279,8 @@ theorem rectangleBias_of_isSumsetExtractor {n m k : ℕ} {ε : ℝ}
       (hcard B ▸ hB)
   have hsum : (pA.bind fun x => pB.map fun y => x + y) =
       (PMF.uniformOfFintype R).map Subtype.val := by
-    simp only [pA, pB, PMF.bind_map, PMF.map_comp, Function.comp_def,
-      PMF.uniformOfFintype_bind_map]
-    have hrect : (fun p : ↥A × ↥B => padLeft X p.1.val + padRight X p.2.val) =
-        Subtype.val ∘ rectProdEquiv X A B := rfl
-    rw [hrect, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+    simp only [pA, pB, PMF.bind_map]
+    relabel_uniform (rectProdEquiv X A B)
   let proj : BitString m → Bool := fun y => eqBoolEquiv val (y j)
   have hunif : (PMF.uniformOfFintype (BitString m)).map proj = PMF.uniformOfFintype Bool := by
     have hproj : proj = ⇑(eqBoolEquiv val) ∘ fun y : BitString m => y j := rfl

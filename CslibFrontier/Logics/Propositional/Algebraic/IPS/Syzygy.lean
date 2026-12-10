@@ -12,8 +12,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculus
 public import Mathlib.RingTheory.Ideal.Maps
 public import Mathlib.RingTheory.Noetherian.Defs
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.RingTheory.Noetherian.Basic
 import Mathlib.RingTheory.Polynomial.Basic
@@ -375,8 +376,7 @@ private noncomputable def evalAxiomsLinearMap (F : List (MvPolynomial V R)) :
   map_add' G₁ G₂ := by
     simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
   map_smul' p G := by
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => mul_left_comm _ _ _
+    sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
 /-- The **`MvPolynomial V R`-submodule of syzygies** of `F`: all multiplier tuples
 `G : Fin F.length → MvPolynomial V R` satisfying the homogeneous linear equation
@@ -1165,10 +1165,7 @@ theorem sum_eval_greedySummandPoly [Fintype V] [DecidableEq V] (φ : CNF V) :
           rename Sum.inl (∑ e : V → Bool,
               C (greedyIndicator R φ e i) * clauseComplementPoly (φ.get i) e) *
             (X (Sum.inr (i.cast hm_eq.symm)) : MvPolynomial (V ⊕ Fin m) R) := by
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [map_sum, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun e _ => ?_
-        rw [map_mul, rename_C, mul_comm]
+        sum_ring [map_sum, map_mul, rename_C]
     _ = greedyCertificatePoly φ := by
         unfold greedyCertificatePoly linearLift
         refine (Fin.sum_congr' (fun j : Fin φ.length =>
@@ -1180,48 +1177,27 @@ theorem sum_eval_greedySummandPoly [Fintype V] [DecidableEq V] (φ : CNF V) :
         rw [hcast_id]
         rfl
 
-private theorem totalDegree_bitMatchPoly_le {m : ℕ} (v : V) :
-    (bitMatchPoly (R := R) (m := m) v).totalDegree ≤ 2 :=
-  totalDegree_add_le
-    (totalDegree_mul_le (totalDegree_X_le _) (totalDegree_X_le _))
-    (totalDegree_mul_le (totalDegree_one_sub_X_le _) (totalDegree_one_sub_X_le _))
-
 /-- Explicit polynomial total-degree bound on `greedySummandPoly φ` [GrochowPitassi2018]. -/
 theorem totalDegree_greedySummandPoly_le [Fintype V] [DecidableEq V] {φ : CNF V} {w : ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ w) :
     (greedySummandPoly (R := R) φ).totalDegree ≤ 1 + φ.length * w + 2 * Fintype.card V := by
-  refine totalDegree_finsetSum_le fun i _ => ?_
-  have hci : (rename (Sum.inr : V → (V ⊕ Fin (φ.toBoolPolys R).length) ⊕ V)
-      ((φ.get i).toBoolPoly R)).totalDegree ≤ w :=
-    (totalDegree_rename_le _ _).trans
-      ((Clause.totalDegree_toBoolPoly_le _).trans (hw _ (List.get_mem φ i)))
-  have hpref :
-      (∏ j ∈ Finset.univ.filter (· < i),
-          (1 - rename (Sum.inr : V → (V ⊕ Fin (φ.toBoolPolys R).length) ⊕ V)
-            ((φ.get j).toBoolPoly R))).totalDegree ≤
-        (φ.length - 1) * w := by
+  total_degree [greedySummandPoly, bitMatchPoly]
+  rename_i i _
+  have hci : ((φ.get i).toBoolPoly R).totalDegree ≤ w :=
+    (Clause.totalDegree_toBoolPoly_le _).trans (hw _ (List.get_mem φ i))
+  have hpref : ∑ j with j < i, ((φ.get j).toBoolPoly R).totalDegree ≤ (φ.length - 1) * w := by
     have hcard : (Finset.univ.filter (· < i)).card ≤ φ.length - 1 := by
       have hss : Finset.univ.filter (· < i) ⊆ Finset.univ.erase i := fun j hj =>
         Finset.mem_erase.2 ⟨ne_of_lt (Finset.mem_filter.1 hj).2, Finset.mem_univ j⟩
       exact (Finset.card_le_card hss).trans (by simp)
-    refine (totalDegree_finsetProd_le_card_mul fun j _ =>
-      totalDegree_sub_le (by rw [totalDegree_one]; omega)
-        ((totalDegree_rename_le _ _).trans
-          ((Clause.totalDegree_toBoolPoly_le _).trans (hw _ (List.get_mem φ j))))).trans ?_
-    exact Nat.mul_le_mul_right w hcard
-  have hcomp :
-      (∏ v ∈ Finset.univ \ ((φ.get i).map Prod.fst).toFinset,
-          bitMatchPoly (R := R) (m := (φ.toBoolPolys R).length) v).totalDegree ≤
-        2 * Fintype.card V := by
-    refine (totalDegree_finsetProd_le_card_mul fun v _ => totalDegree_bitMatchPoly_le v).trans ?_
-    rw [mul_comm]
-    exact Nat.mul_le_mul_left 2 (Finset.card_le_univ _)
-  have hlen : 1 ≤ φ.length := Nat.succ_le_of_lt i.pos
+    exact (Finset.sum_le_card_nsmul _ _ w fun j _ =>
+      (Clause.totalDegree_toBoolPoly_le _).trans (hw _ (List.get_mem φ j))).trans
+        (Nat.mul_le_mul_right w hcard)
+  have hcomp := Finset.card_le_univ (Finset.univ \ ((φ.get i).map Prod.fst).toFinset)
   have hmw : w + (φ.length - 1) * w = φ.length * w := by
+    have hlen : 1 ≤ φ.length := Nat.succ_le_of_lt i.pos
     calc w + (φ.length - 1) * w = (1 + (φ.length - 1)) * w := by ring
       _ = φ.length * w := by rw [Nat.add_sub_of_le hlen]
-  refine (totalDegree_mul_le (totalDegree_X_le _)
-    (totalDegree_mul_le (totalDegree_mul_le hci hpref) hcomp)).trans ?_
   omega
 
 private theorem computedWithin_clause_toBoolPoly (c : Clause V) :
@@ -1371,15 +1347,8 @@ theorem CNF.greedyCertificateFamily_mem_VNP {v : ℕ → ℕ} (φ : ∀ n, CNF (
     · refine ((PolynomiallyBounded.const 1).add
           ((hm.mul ((PolynomiallyBounded.const 2).mul hv)).add
             ((PolynomiallyBounded.const 2).mul hv))).mono_of_le fun n => ?_
-      have hd : (g n).totalDegree ≤ 1 + (φ n).length * (2 * v n) + 2 * v n := by
-        have h1 := totalDegree_rename_le
-          (summandVarEquiv (v n) ((φ n).toBoolPolys R).length)
-          (IPS.greedySummandPoly (R := R) (φ n))
-        have h2 := IPS.totalDegree_greedySummandPoly_le (R := R) (hw n)
-        rw [Fintype.card_fin] at h2
-        exact h1.trans h2
       dsimp only
-      omega
+      total_degree [IPS.totalDegree_greedySummandPoly_le (R := R) (hw n)]
     · exact fun n =>
         (φ n).length * (6 * (2 * v n) + (φ n).length * (6 * (2 * v n) + 6) + 16 * v n + 8) + 1
     · fun_prop

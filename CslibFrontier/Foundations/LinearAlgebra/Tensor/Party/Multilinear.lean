@@ -24,7 +24,7 @@ open Module
 
 namespace Cslib.PartyTensor
 
-variable {K : Type} [CommSemiring K]
+variable {K : Type*} [CommSemiring K]
 
 /-- The coordinate tensor of a multilinear form on lists of local input vectors. -/
 @[expose] def multilinearTensor {ι : Type} {X : ι → Type*} [∀ i, AddCommMonoid (X i)]

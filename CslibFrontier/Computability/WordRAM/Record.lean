@@ -416,13 +416,12 @@ theorem storeCursor_exec {k w : ℕ} [inst : NeZero k] (cursor one : Fin r) (fie
     exact ⟨x.write (x.regs cursor) (x.regs (fields 0)), Exec.store,
       by simp [writeWords, Data.write_mem], rfl, fun _ _ => rfl⟩
   | k + 2, _, fields, hfields_ne, hfit =>
-    have := hfit.of_le (show x.regs cursor + 1 ≤ _ by omega)
     refine WP.Exact.exists_exec ?_
-    wram_exec [storeCursor, hone]
+    wram_exec [storeCursor, hone, show Fits w (x.regs cursor + 1) by fits]
     refine WP.Exact.name fun x₂ hx₂ => ?_
-    obtain ⟨y, hy, hymem, hycur, hyregs⟩ := storeCursor_exec (k := k + 1) cursor one
+    obtain ⟨y, hy, hymem, hycur, hyregs⟩ := storeCursor_exec (w := w) (k := k + 1) cursor one
       (fun i => fields i.succ) x₂ hone_ne (fun i => hfields_ne i.succ) (by wram_simp [hx₂, hone])
-      (by wram_simp [hx₂]; exact hfit.of_le (by omega))
+      (by wram_simp [hx₂, hone]; fits)
     refine WP.Exact.of_exec hy ⟨by omega, ?_, ?_, fun j hj => ?_⟩
     · rw [hymem, ← writeWords_cons x.mem]; wram_simp [hx₂]
     · rw [hycur]; wram_simp [hx₂]; omega
@@ -492,15 +491,14 @@ theorem loadCursor_exec {k w : ℕ} [inst : NeZero k] (cursor one : Fin r) (fiel
     · have hne : j ≠ fields 0 := fun h => hj (Or.inr ⟨0, h⟩)
       wram_simp
   | k + 2, _, fields, hfields_cur, hfields_one, hinj, hfit =>
-    have := hfit.of_le (show x.regs cursor + 1 ≤ _ by omega)
     refine WP.Exact.exists_exec ?_
-    wram_exec [loadCursor, hone]
+    wram_exec [loadCursor, hone, show Fits w (x.regs cursor + 1) by fits]
     refine WP.Exact.name fun x₂ hx₂ => ?_
     obtain ⟨y, hy, hymem, hyfields, hycur, hyregs⟩ :=
-      loadCursor_exec (k := k + 1) cursor one (fun i => fields i.succ) x₂
+      loadCursor_exec (w := w) (k := k + 1) cursor one (fun i => fields i.succ) x₂
         hone_ne (fun i => hfields_cur i.succ) (fun i => hfields_one i.succ)
         (fun i j h => Fin.succ_injective _ (hinj h)) (by wram_simp [hx₂, hone])
-        (by wram_simp [hx₂]; exact hfit.of_le (by omega))
+        (by wram_simp [hx₂, hone]; fits)
     refine WP.Exact.of_exec hy ⟨by omega, by wram_simp [hymem, hx₂], fun i => ?_,
       by rw [hycur]; wram_simp [hx₂]; omega, fun j hj => ?_⟩
     · refine Fin.cases ?_ (fun i => ?_) i

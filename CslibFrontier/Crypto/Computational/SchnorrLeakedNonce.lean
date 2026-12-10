@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.SchnorrRelatedNonce
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.NativeROM
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Key recovery from leaked Schnorr signing randomness
@@ -120,27 +121,8 @@ theorem isOraclePPTOn_schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily
     IsOraclePPTOn
       (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits))))
       encBits F.schnorrLeakedNonceWordAdversary := by
-  have hdef : F.schnorrLeakedNonceWordAdversary = fun input =>
-      (fun roOut => F.schnorrRelatedNonceExtractWord (input.1, [], input.2.2.2.2, [], [], roOut,
-        ((Decoder.bits.pair Decoder.bits).decode input.2.2.2.1).2)) <$>
-        (List.take input.2.1 <$> ProbOracleComp.query ((), encProd encBits encBits
-          (input.2.2.1, ((Decoder.bits.pair Decoder.bits).decode input.2.2.2.1).1))) := by
-    funext ⟨d, m, msg, sig, rBits⟩
-    rfl
-  rw [hdef]
-  let E := encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits)))
-  have hreq : ComputableInPolyTime
-      (fun x : F.Desc × ℕ × List Bool × List Bool × List Bool =>
-        encProd encBits encBits
-          (x.2.2.1, ((Decoder.bits.pair Decoder.bits).decode x.2.2.2.1).1))
-      E encBits :=
-    ((by fun_prop : ComputableInPolyTime _ E (encProd encBits encBits))).encoding_comp
-  refine (IsOraclePPTOn.query_take () hreq (by fun_prop)).map_with ?_
-  exact F.computableInPolyTime_schnorrRelatedNonceExtractWord.comp
-    (g := fun p : (F.Desc × ℕ × List Bool × List Bool × List Bool) × List Bool =>
-      (p.1.1, [], p.1.2.2.2.2, [], [], p.2,
-        ((Decoder.bits.pair Decoder.bits).decode p.1.2.2.2.1).2))
-    (by fun_prop)
+  have _ := F.computableInPolyTime_schnorrRelatedNonceExtractWord
+  realize_ppt [schnorrLeakedNonceWordAdversary]
 
 /-- Native `WordOracleComp` leaked-randomness key-recovery game: `schnorrSigKeyGen` draws
 `(pk, sk)`, `sampleExp` draws signing randomness `r`, signing executes the exact steps of
@@ -176,11 +158,12 @@ theorem one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame
     1 - (2 ^ m : ℝ≥0)⁻¹ ≤
       Game.succProbability
         (F.schnorrLeakedNonceWordGame n d m msg F.schnorrLeakedNonceWordAdversary) := by
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
-  push_cast
+  refine Game.one_sub_le_succProbability_of_failProbability_le
+    (Game.failProbability_le_iff_apply_false_le.mpr ?_)
+  rw [ENNReal.coe_inv (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat]
   unfold schnorrLeakedNonceWordGame
-  refine PMF.le_bind_apply_on_support _ fun keys hkeys =>
-    PMF.le_bind_apply_on_support _ fun r _ => ?_
+  refine PMF.bind_apply_le_on_support _ fun keys hkeys =>
+    PMF.bind_apply_le_on_support _ fun r _ => ?_
   rw [F.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
   obtain ⟨α, _, rfl⟩ := hkeys
   let rZ : ZMod (F.order d) := r
@@ -251,11 +234,6 @@ theorem one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame
     cases decide (F.schnorrRelatedNonceExtractWord (d, [], F.encScalar d rZ, [], [], List.ofFn c,
       (F.schnorrSignCoins (d, F.encScalar d α, msg, F.encScalar d rZ, List.ofFn c)).2) =
         F.encScalar d α) <;> simp
-  have hsum : g true + g false = 1 := by
-    simpa [tsum_bool, add_comm] using PMF.tsum_coe g
-  rw [← hfalse] at hfail
-  calc
-    (1 - (2 ^ m : ℝ≥0∞)⁻¹ : ℝ≥0∞) ≤ 1 - g false := tsub_le_tsub_left hfail 1
-    _ = g true := by rw [← hsum, ENNReal.add_sub_cancel_right (PMF.apply_ne_top _ _)]
+  rwa [← hfalse] at hfail
 
 end Cslib.Crypto.PrimeOrderGroupFamily

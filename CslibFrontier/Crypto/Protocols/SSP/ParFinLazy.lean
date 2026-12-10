@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Lazy initialization equivalence for parallel SSP packages
@@ -112,14 +114,10 @@ theorem isBounded_parFinLazy {SID : Type} [DecidableEq SID] {ιE : Type} {E : ι
     have hinit : OracleComp.IsQueryBounded
         (ProbOracleComp.sample (spec := OracleSpec.empty) (M sid).init) t :=
       Machine.isQueryBounded_sample (hM sid).1
-    refine (hinit.bind fun st =>
-      ((hM sid).2 q st).bind fun x =>
-        OracleComp.IsCostBounded.pure (x.1, Function.update s sid (some x.2)) 0).mono ?_
-    omega
+    exact (hinit.bind fun st => ((hM sid).2 q st).bind_pure).mono (by omega)
   | some st =>
     simp only [pure_bind]
-    exact (((hM sid).2 q st).bind fun x =>
-      OracleComp.IsCostBounded.pure (x.1, Function.update s sid (some x.2)) 0).mono (by omega)
+    exact ((hM sid).2 q st).bind_pure.mono (by omega)
 
 /-- The `Finset SID` of session identifiers queried along a transcript over
 `probOracleSpec (dynSessionSpec SID E)`. -/
@@ -272,29 +270,25 @@ theorem run_parFinLazy_eq_parFin {m : ℕ} {ιE : Type} {E : ιE → Type} {α :
     | some st =>
       -- An initialized session: the activation commutes with sampling the table.
       have hst (t : (j : Fin m) → (M j).State) : fill s t j = st := by simp [fill, hs]
-      simp only [Option.elim_some, Machine.closeEval_pure, PMF.pure_bind, hst]
-      exact PMF.bind_comm _ _ _
+      simp only [Option.elim_some, Machine.closeEval_pure, pmf_norm, hst]
+      pmf_swap
     | none =>
       -- A first touch: the fresh initial state becomes coordinate `j` of a resampled table.
       have hupd (t : (j : Fin m) → (M j).State) (x : (M j).State) :
           fill s (Function.update t j x) = Function.update (fill s t) j ((s j).getD x) :=
         funext fun i => Function.apply_update (fun i (o : (M i).State) => (s i).getD o) t j x i
       conv_rhs => rw [← ProbComp.eval_bind_pi_update _ j]
-      simp only [Option.elim_none, Machine.closeEval_sample, PMF.bind_bind, PMF.pure_bind, hupd, hs,
-        Option.getD_none, Function.update_self, Function.update_idem, ← PMF.bind_pure_comp,
-        Function.comp_def]
-      refine congrArg _ (funext fun x => ?_)
-      exact PMF.bind_comm _ _ _
+      simp only [Option.elim_none, Machine.closeEval_sample, pmf_norm, hupd, hs,
+        Option.getD_none, Function.update_self, Function.update_idem, ← PMF.bind_pure_comp]
+      pmf_swap
   have heager : (fun q t => Machine.closeEval (((parFin M).handle q).run t)) = eager :=
     funext fun _ => funext fun _ => Machine.closeEval_map _ _
   rw [eval_run_eq_runWith_of_pure_init (parFinLazy M) (fun _ => none) (ProbComp.eval_pure _),
     eval_run_eq_runWith, heager]
-  have hfst := congrArg (PMF.map Prod.fst)
-    (ProbOracleComp.runWith_simulation _ eager relate hStep program (fun _ => none))
-  simp only [relate, fill, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map,
-    Option.getD_none] at hfst
-  refine Eq.trans ?_ hfst
-  exact (congrArg (PMF.bind _) (funext fun x : α × _ => PMF.map_const _ x.1)).symm
+  have hfst :=
+    ProbOracleComp.runWith_map_fst_simulation _ eager relate hStep program (fun _ => none)
+  simp only [relate, fill, PMF.bind_map, Function.comp_def, Option.getD_none] at hfst
+  exact hfst
 
 /-! ### Finite first-touch allocator and lazy-vs-eager equivalence -/
 

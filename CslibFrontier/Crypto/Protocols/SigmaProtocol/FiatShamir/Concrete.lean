@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Query-bounded concrete bounds for Fiat–Shamir NIZK and parallel repetition
@@ -215,13 +217,8 @@ theorem advantage_fiatShamirNIZKRealGame_simGame_closeTo_le {X Y T C Z : Type}
     Game.closeTo_iff_advantage_le.mp (by
       simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using
         closeTo_fiatShamirNIZKSimGame simulate simulate' valid hclose hD.1)
-  have htri := Game.advantage_triangle (fiatShamirNIZKRealGame P valid D)
-    (fiatShamirNIZKSimGame simulate valid D) (fiatShamirNIZKSimGame simulate' valid D)
-  have hadd : nizkZKError Qp Qro δ + (Qp : ℝ≥0) * δsim =
-      ((Qp : ℝ≥0) * ((Qp : ℝ≥0) + (Qro : ℝ≥0)) * δ) + (Qp : ℝ≥0) * δsim := by
-    simp [nizkZKError]
-  rw [hadd]
-  exact htri.trans (add_le_add h₁ h₂)
+  simp only [nizkZKError, Nat.cast_mul, Nat.cast_add]
+  game_trans [fiatShamirNIZKSimGame simulate valid D] using [h₁, h₂]
 
 /-- Concrete `(Qp, Qro)` `Game.IndistinguishableWithin` zero-knowledge step toward [BonehShoup2023],
 Section 20.3.5 (Theorem 20.3, not the cited result; query-only with no simulator efficiency claim,
@@ -318,8 +315,7 @@ theorem fiatShamirNIZK_zk_indistinguishable {X Y T C Z : ℕ → Type}
       PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
     (fun _ ⟨Qp, Qro, hQp, hQro, hD⟩ =>
       ⟨fun n => (Qp n, Qro n), ⟨hQp, hQro⟩, Filter.Eventually.of_forall hD⟩)
-    (fun _ ⟨h1, h2⟩ => by
-      simpa only [nizkZKError, mul_comm] using hδ.polynomiallyBounded_mul (h1.mul (h1.add h2)))
+    (fun _ ⟨h1, h2⟩ => by negligible [nizkZKError])
 
 end NIZKZeroKnowledge
 
@@ -450,8 +446,7 @@ theorem fiatShamirNIZK_pokSoundness_indistinguishable {X Y T C Z W : ℕ → Typ
   (fiatShamirNIZK_pokSoundness_within P R extract hsound y hfalse).indistinguishable
     PolynomiallyBounded
     (fun _ ⟨Qro, hQ, hA⟩ => ⟨Qro, hQ, Filter.Eventually.of_forall hA⟩)
-    (fun Q hQ' => by
-      simpa only [div_eq_mul_inv, mul_comm] using hC.polynomiallyBounded_mul (hQ'.add (.const 1)))
+    (fun _ hQ' => by negligible)
 
 /-- Universal asymptotic `Game.Indistinguishable` adaptive Fiat–Shamir NIZK false-statement
 soundness step (derived query-only bound across all polynomially `(Qp, Qro)`-bounded adaptive
@@ -483,13 +478,7 @@ theorem fiatShamirNIZK_adaptiveSoundness_indistinguishable {X Y T C Z W : ℕ �
       PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
     (fun _ ⟨Qp, Qro, hQp, hQro, hA⟩ =>
       ⟨fun n => (Qp n, Qro n), ⟨hQp, hQro⟩, Filter.Eventually.of_forall hA⟩)
-    (fun r ⟨h1, h2⟩ => by
-      have hzk : Negligible fun n => nizkZKError (r n).1 (r n).2 (δ n) := by
-        simpa only [nizkZKError, mul_comm] using hδ.polynomiallyBounded_mul (h1.mul (h1.add h2))
-      have hch : Negligible fun n =>
-          (((r n).2 + 1 : ℕ) : ℝ≥0) / (Fintype.card (C n) : ℝ≥0) := by
-        simpa only [div_eq_mul_inv, mul_comm] using hC.polynomiallyBounded_mul (h2.add (.const 1))
-      exact hzk.add hch)
+    (fun r ⟨h1, h2⟩ => by negligible [nizkAdaptiveSoundnessError, nizkZKError])
 
 end NIZKSoundness
 

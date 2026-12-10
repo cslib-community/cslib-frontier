@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # A strict polynomial-time forger from an environment of the signature protocol
@@ -207,85 +209,59 @@ private def sigForgeWord (S : WordSignatureScheme) (limit : ℕ) (channel : Unit
 /-! ### Polynomial-time certificates for the shared transitions -/
 
 @[local fun_prop]
-private theorem computable_forgeState_getKey :
-    ComputableInPolyTime (fun p : List Bool × ForgeState => p.2.getKey p.1)
-      (encProd encBits encForgeState) (encSilentOption encBits) := by
-  realize_ppt [ForgeState.getKey]
-
-@[local fun_prop]
-private theorem computable_forgeState_register :
-    ComputableInPolyTime ForgeState.register encForgeState (encProd encBool encForgeState) := by
-  realize_ppt [ForgeState.register]
-
-@[local fun_prop]
-private theorem computable_forgeState_verify (S : WordSignatureScheme) :
-    ComputableInPolyTime
-      (fun x : (List Bool × ForgeState) × (List Bool × List Bool × List Bool) =>
-        x.1.2.verify S x.1.1 x.2.1 x.2.2.1 x.2.2.2)
-      (encProd (encProd encBits encForgeState) (encProd encBits (encProd encBits encBits)))
-      (encProd encBool encForgeState) := by
-  have := S.verify_polyTime
-  realize_ppt [ForgeState.verify]
-
-@[local fun_prop]
 private theorem computable_sigForgeOnInput :
     ComputableInPolyTime (fun x : (Fin 2 × SigInput) × ForgeFull => sigForgeOnInput x.1.1 x.1.2 x.2)
       (encProd sigPartyPort.query encForgeFull) (encProd sigPartyPort.reply encForgeFull) := by
   have := computable_sigSlots_onSigner
   have := computable_sigSlots_onVerifier
-  realize_ppt [sigForgeOnInput, SigSlots.onInput, sigPartyPort, WordPort.party]
+  realize_ppt [sigForgeOnInput, ForgeState.getKey, SigSlots.onInput, sigPartyPort, WordPort.party]
 
-@[local fun_prop]
-private theorem computable_sigForgeTickKeyGen :
-    ComputableInPolyTime sigForgeTickKeyGen encForgeFull encForgeFull := by
-  realize_ppt [sigForgeTickKeyGen]
+/-- Input bundle for one word-level activation of `sigForgeWord`: PPT parameters, protocol
+channel request, and encoded state word. -/
+private structure ForgeCall where
+  /-- Uniform strict-PPT parameter tuple `(secParam, replyBound, corrupted)`. -/
+  param : PPTParam 2
+  /-- Incoming protocol channel and request word. -/
+  request : (Unit ⊕ Unit) × List Bool
+  /-- Encoded state word. -/
+  state : List Bool
 
-@[local fun_prop]
-private theorem computable_sigForgeNeedsSign :
-    ComputableInPolyTime sigForgeNeedsSign encForgeFull encBool := by
-  realize_ppt [sigForgeNeedsSign]
+noncomputable section
 
-@[local fun_prop]
-private theorem computable_sigForgeAfterSign :
-    ComputableInPolyTime (fun p : ForgeFull × List Bool => sigForgeAfterSign p.1 p.2)
-      (encProd encForgeFull encBits) encForgeFull := by
-  realize_ppt [sigForgeAfterSign]
-
-@[local fun_prop]
-private theorem computable_sigForgeTickVerify (S : WordSignatureScheme) :
-    ComputableInPolyTime (sigForgeTickVerify S) encForgeFull encForgeFull := by
-  realize_ppt [sigForgeTickVerify]
-
-private abbrev ForgeCall : Type := PPTParam 2 × ((Unit ⊕ Unit) × List Bool) × List Bool
-
-private noncomputable abbrev encForgeCall : ForgeCall ↪ List Bool :=
-  encHandlerCall (encPPTParam 2) (encFinite (Unit ⊕ Unit)) encBits
+/-- Encoding of `ForgeCall`, encoding `(param, request, state)` in field order as
+`encHandlerCall (encPPTParam 2) (encFinite (Unit ⊕ Unit)) encBits`. -/
+private enc_structure encForgeCall : ForgeCall where
+  param : (encPPTParam 2),
+  request : (encProd (encFinite (Unit ⊕ Unit)) encBits),
+  state : encBits
 
 /-- The word-level activation `sigForgeWord S` is strict oracle polynomial time in the parameter,
 the request and the state word. -/
 private theorem isOraclePPTOn_sigForgeWord (S : WordSignatureScheme) :
     IsOraclePPTOn encForgeCall (encProd encBits encBits)
       (fun x : ForgeCall =>
-        sigForgeWord S x.1.replyBound x.2.1.1 x.2.1.2 (decForgeFull.decode x.2.2)) := by
+        sigForgeWord S x.param.replyBound x.request.1 x.request.2
+          (decForgeFull.decode x.state)) := by
   have : Finite SigNetQ := Finite.of_equiv _ sigNetQEquiv.symm
   have htick : IsOraclePPTOn (encProd encForgeCall sigTickPort.query) (encProd encBits encBits)
       (fun z : ForgeCall × SigNetQ =>
-        tickWord S z.1.1.replyBound (decForgeFull.decode z.1.2.2) z.2) := by
+        tickWord S z.1.param.replyBound (decForgeFull.decode z.1.state) z.2) := by
     refine IsOraclePPTOn.finite_cases (tagEncoding := sigTickPort.query)
       (branch := fun t (z : ForgeCall × SigNetQ) =>
-        tickWord S z.1.1.replyBound (decForgeFull.decode z.1.2.2) t)
+        tickWord S z.1.param.replyBound (decForgeFull.decode z.1.state) t)
       (ComputableInPolyTime.snd encForgeCall sigTickPort.query) fun t => ?_
-    cases t <;> realize_ppt [tickWord, encForgeCall, encHandlerCall]
+    have := S.verify_polyTime
+    cases t <;> realize_ppt [tickWord, sigForgeTickKeyGen, ForgeState.register,
+      sigForgeNeedsSign, sigForgeAfterSign, sigForgeTickVerify, ForgeState.verify]
   refine IsOraclePPTOn.finite_cases (tagEncoding := encFinite (Unit ⊕ Unit))
     (branch := fun chan (x : ForgeCall) =>
-      sigForgeWord S x.1.replyBound chan x.2.1.2 (decForgeFull.decode x.2.2))
-    (by realize_ppt [encForgeCall, encHandlerCall]) fun chan => ?_
+      sigForgeWord S x.param.replyBound chan x.request.2 (decForgeFull.decode x.state))
+    (by realize_ppt) fun chan => ?_
   rcases chan with ⟨⟩ | ⟨⟩
-  · realize_ppt [sigForgeWord, encForgeCall, encHandlerCall]
+  · realize_ppt [sigForgeWord]
   · dsimp only [sigForgeWord]
-    exact htick.preprocess (by realize_ppt [encForgeCall, encHandlerCall] :
-      ComputableInPolyTime (fun x : ForgeCall => (x, sigTickPort.queryDecoder.decode x.2.1.2))
-        encForgeCall (encProd encForgeCall sigTickPort.query))
+    exact htick.preprocess (prepare := fun x => (x, sigTickPort.queryDecoder.decode x.request.2))
+      (by realize_ppt)
 
 /-! ### The activation of the family is the word-level activation -/
 
@@ -358,10 +334,8 @@ private theorem length_encForgeFull (s : ForgeFull) :
       2 * (encList encBits s.2.2.signed).length +
       (encSilentOption (encProd encBits encBits) s.2.2.latch).length + 18 := by
   obtain ⟨⟨kp, ps, so, pv, vo⟩, pk, ⟨reg, signed, latch⟩⟩ := s
-  simp only [encForgeFull, encSigSlots_apply, encSigSlotsFields, encForgeState_apply,
-    encForgeStateFields, length_encProd, encBits_apply, encBool_apply, List.length_cons,
-    List.length_nil]
-  omega
+  enc_len [encForgeFull, encSigSlots_apply, encSigSlotsFields, encForgeState_apply,
+    encForgeStateFields]
 
 /-- The encoded input is part of the encoded party query. -/
 private theorem length_inputSum_le_query (q : Fin 2 × SigInput) :
@@ -386,10 +360,7 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload, encSum_inr,
-          encSum_inl, encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-          encBits_apply]
-        omega
+        enc_len [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload]
       · exact Nat.le_add_right _ _
     · exact Nat.le_add_right _ _
     · exact Nat.le_add_right _ _
@@ -402,10 +373,7 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload, encSum_inr,
-          encSum_inl, encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-          encBits_apply, length_encProd]
-        omega
+        enc_len [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload]
       · exact Nat.le_add_right _ _
     · exact Nat.le_add_right _ _
 
@@ -423,10 +391,7 @@ private theorem length_sigForgeAfterSign_le (s : ForgeFull) (sig : List Bool)
   obtain ⟨⟨kp, ps, so, pv, vo⟩, pk, ⟨reg, signed, latch⟩⟩ := s
   rcases ps with _ | msg
   · simp [sigForgeNeedsSign] at h
-  · simp only [sigForgeAfterSign, length_encForgeFull, Option.getD_some]
-    simp only [length_encList, encSilentOption_some, encSilentOption_none, List.length_cons,
-      List.length_nil, encBits_apply, List.map_cons, List.sum_cons]
-    omega
+  · enc_len [sigForgeAfterSign, length_encForgeFull, Option.getD_some, -length_encProd]
 
 /-- Scheduling a verification lengthens the state word by at most six bits: the verdict is
 stored, and a recorded forgery is shorter than the request that it replaces. -/
@@ -436,10 +401,7 @@ private theorem length_sigForgeTickVerify_le (S : WordSignatureScheme) (s : Forg
   rcases pv with _ | ⟨pk', msg, sig⟩
   · exact Nat.le_add_right _ _
   · simp only [sigForgeTickVerify, ForgeState.verify]
-    split_ifs <;> simp only [length_encForgeFull] <;>
-      simp only [encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-        encBits_apply, encBool_apply, length_encProd] <;>
-      omega
+    split_ifs <;> simp only [length_encForgeFull] <;> enc_len
 
 /-- A scheduling activation lengthens the state word by at most `4 * limit + 6` bits. -/
 private theorem length_tickWord_le (S : WordSignatureScheme) (limit : ℕ) (s : ForgeFull)
@@ -447,18 +409,16 @@ private theorem length_tickWord_le (S : WordSignatureScheme) (limit : ℕ) (s : 
     (h : result ∈ OracleComp.support (tickWord S limit s q)) :
     result.2.length ≤ (encForgeFull s).length + (4 * limit + 6) := by
   rcases q with _ | _ | _
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure h
+  · supp_cases h [tickWord]
     exact (length_sigForgeTickKeyGen s).le.trans (Nat.le_add_right _ _)
   · simp only [tickWord] at h
     split_ifs at h with hn
-    · obtain ⟨sig, hsig, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp h
-      obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hrest
+    · supp_cases h with ⟨_, ⟨reply, -, rfl⟩, rfl⟩
       have hcut := List.length_take_le limit reply
       exact (length_sigForgeAfterSign_le s _ hn).trans (by omega)
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure h
+    · supp_cases h
       exact Nat.le_add_right _ _
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure h
+  · supp_cases h [tickWord]
     exact (length_sigForgeTickVerify_le S s).trans (by omega)
 
 /-- Every supported word activation lengthens the state word by at most four times the encoded
@@ -469,8 +429,7 @@ private theorem length_sigForgeWord_le (S : WordSignatureScheme) (limit : ℕ)
     result.2.length ≤ (encForgeFull s).length +
       (4 * (sigPartyPort.query (sigPartyPort.queryDecoder.decode w)).length + 4 * limit + 6) := by
   rcases channel with _ | _
-  · simp only [sigForgeWord] at h
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure h
+  · supp_cases h [sigForgeWord]
     have hstep := length_sigForgeOnInput_le (sigPartyPort.queryDecoder.decode w).1
       (sigPartyPort.queryDecoder.decode w).2 s
     have hquery := length_inputSum_le_query (sigPartyPort.queryDecoder.decode w)
@@ -493,29 +452,28 @@ private def sigForgeCertificate (S : WordSignatureScheme) :
   codec _ _ := sigForgeCodec
   init := (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits)
     (sigForgeCodec.enc (({}, ([], {})) : ForgeFull))).isPPTOn.congr fun _ => rfl
-  handle := (isOraclePPTOn_sigForgeWord S).of_eq fun ⟨p, request, state⟩ =>
+  handle := ((isOraclePPTOn_sigForgeWord S).preprocess
+    (prepare := fun x : PPTParam 2 × ((Unit ⊕ Unit) × List Bool) × List Bool =>
+      ⟨x.1, x.2.1, x.2.2⟩) (by realize_ppt [encHandlerCall])).of_eq fun ⟨p, request, state⟩ =>
     (wordHandle_sigForge S p request state).symm
   normalize := WordCodec.computable_normalize_ofDecoder decForgeFull
   growth p w :=
     4 * (sigPartyPort.query (sigPartyPort.queryDecoder.decode w)).length + 4 * p.replyBound + 6
   growth_poly := by
-    have hbound : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
-        (·.replyBound) := by
-      simpa only [encUnary_apply, List.length_replicate] using
-        (by fun_prop : ComputableInPolyTime (fun p : PPTParam 2 => p.replyBound)
-          (encPPTParam 2) encUnary).polyBounded_length
-    exact (((PolyBounded.const 4).mul
-      (sigPartyPort.queryDecoder.computableInPolyTime.comp
-        (ComputableInPolyTime.snd (encPPTParam 2) encBits)).polyBounded_length).add
-      ((PolyBounded.const 4).mul
-        (hbound.comp (ComputableInPolyTime.fst (encPPTParam 2) encBits).polyBounded_length))).add
-      (PolyBounded.const 6)
+    simpa only [encUnary_apply, List.length_replicate] using
+      (by realize_ppt : ComputableInPolyTime
+        (fun x : PPTParam 2 × List Bool =>
+          4 * (sigPartyPort.query (sigPartyPort.queryDecoder.decode x.2)).length +
+            4 * x.1.replyBound + 6)
+        (encProd (encPPTParam 2) encBits) encUnary).polyBounded_length
   preserve := fun p request s result hresult => by
     have hmem := (congrArg
       (fun prog : WordOracleComp Unit (List Bool × List Bool) => result ∈ OracleComp.support prog)
       (wordHandle_sigForge S p request (sigForgeCodec.enc s))).mp hresult
     rw [show decForgeFull.decode (sigForgeCodec.enc s) = s from decForgeFull.decode_enc s] at hmem
     exact length_sigForgeWord_le S p.replyBound request.1 request.2 s result hmem
+
+end
 
 /-! ### The forger -/
 

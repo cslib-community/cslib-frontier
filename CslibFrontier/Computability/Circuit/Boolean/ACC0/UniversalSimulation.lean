@@ -14,14 +14,12 @@ public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Bits
-import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -63,6 +61,9 @@ has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulu
 * `Cslib.Circuits.Boolean.exists_circuit_of_P_circuits`: [Williams2014], Lemma 5.1 — circuits for
   `P` over any basis containing `AC⁰` simulate arbitrary De Morgan circuits with input length
   `n + O((C.size + 1) * log₂(n + C.size + 2))`, additive depth `+ 1`, and additive size `+ 2`.
+* `Cslib.Circuits.Boolean.exists_circuits_of_circuitEval_circuits`: the same remark for any size
+  bound: `AC⁰[m]` circuits for `circuitEvalLanguage` give `AC⁰[m]` circuits, one layer deeper, for
+  every language with De Morgan circuits.
 * `Cslib.Circuits.Boolean.exists_uniform_depth_ACC0_of_P_subset_ACC0`: [Williams2014], remark
   after Lemma 5.1, p. 19 — if `P ⊆ ACC⁰`, then there exist fixed `d` and `m ≥ 2` such that every
   language in `P/poly` has polynomial-size depth-`d` `AC⁰[m]` circuits.
@@ -142,8 +143,7 @@ theorem length_evalPrefix_le {n : ℕ} (C : Circuit signature n 1) :
   have hpair : (gatesOutputWord C).length ≤ 2 * (C.size * (23 + 8 * L)) + 1 + L :=
     length_gatesOutputWord_le C
   have hframe : (evalPrefix C).length ≤ 4 * (C.size * (23 + 8 * L)) + 3 + 2 * L := by
-    rw [evalPrefix, length_delimit]
-    omega
+    enc_len [evalPrefix]
   have h23 : 23 + 8 * L ≤ 31 * L := by omega
   have hC1 : C.size * (23 + 8 * L) ≤ C.size * (31 * L) := Nat.mul_le_mul_left _ h23
   have h4 : 4 * (C.size * (23 + 8 * L)) ≤ 124 * C.size * L := by
@@ -199,12 +199,9 @@ theorem size_hardwirePrefix {σ : Signature} (φ : Unbounded.signature.Hom σ) {
 theorem depth_hardwirePrefix_le {σ : Signature} (φ : Unbounded.signature.Hom σ) {n : ℕ}
     (p : List Bool) (U : Circuit σ (p.length + n) 1) :
     (hardwirePrefix φ p U).depth ≤ U.depth + 1 := by
-  have h := Circuit.depth_comp_le U
-    (Unbounded.substituteCircuit φ (prependInputs (n := n) fun i : Fin p.length => p[i]))
-  have h' := Unbounded.depth_substituteCircuit_le (φ := φ)
+  have := Unbounded.depth_substituteCircuit_le (φ := φ)
     (prependInputs (n := n) fun i : Fin p.length => p[i])
-  rw [hardwirePrefix]
-  omega
+  circuit_bound [hardwirePrefix]
 
 /-- Hardwiring the prefix `evalPrefix C` into a circuit for `circuitEvalLanguage` gives a circuit
 computing `C`. -/
@@ -248,6 +245,36 @@ theorem exists_circuit_of_P_circuits {σ : Signature} (φ : Unbounded.signature.
   have := length_evalPrefix_le C
   omega
 
+/-- **Universal simulation from `AC⁰[m]` circuits for circuit evaluation** ([Williams2014], remark
+after Lemma 5.1, for an arbitrary size bound). Suppose that `circuitEvalLanguage` has `AC⁰[m]`
+circuits of depth at most `d` and size at most `S N` at input length `N`, with `S` monotone. Then
+every language with De Morgan circuits of size at most `p n` has `AC⁰[m]` circuits of depth at most
+`d + 1` and size at most `S (n + 124 (p n + 1) (n + p n + 2)) + 2`. -/
+theorem exists_circuits_of_circuitEval_circuits {d m : ℕ} {S p : ℕ → ℕ} (hS : Monotone S)
+    (hU : ∀ N, ∃ U : Circuit Unbounded.extSignature N 1,
+      U.Computes (Unbounded.extInterpretation (modGate m)) (single (circuitEvalLanguage.slice N)) ∧
+      U.depth ≤ d ∧ U.size ≤ S N)
+    {L : Language Bool}
+    (hL : ∀ n, ∃ C : Circuit signature n 1,
+      C.size ≤ p n ∧ C.Computes interpretation (single (L.slice n)))
+    (n : ℕ) :
+    ∃ C : Circuit Unbounded.extSignature n 1,
+      C.Computes (Unbounded.extInterpretation (modGate m)) (single (L.slice n)) ∧
+      C.depth ≤ d + 1 ∧ C.size ≤ S (n + 124 * (p n + 1) * (n + p n + 2)) + 2 := by
+  obtain ⟨D, hDs, hDc⟩ := hL n
+  obtain ⟨U, hUc, hUd, hUs⟩ := hU ((evalPrefix D).length + n)
+  refine ⟨hardwirePrefix Unbounded.toExt (evalPrefix D) U,
+    fun x => (hardwirePrefix_computes_eval D U hUc x).trans (hDc x),
+    (depth_hardwirePrefix_le _ _ U).trans (Nat.add_le_add_right hUd 1), ?_⟩
+  have hNle : (evalPrefix D).length + n ≤ n + 124 * (p n + 1) * (n + p n + 2) := by
+    have := length_evalPrefix_le D
+    have hlog : Nat.log 2 (n + D.size + 1) + 1 ≤ n + p n + 2 :=
+      Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
+    have := Nat.mul_le_mul (Nat.mul_le_mul_left 124 (Nat.add_le_add_right hDs 1)) hlog
+    omega
+  rw [size_hardwirePrefix]
+  exact Nat.add_le_add_right (hUs.trans (hS hNle)) 2
+
 /-- **Uniform-depth `ACC⁰` collapse of `P/poly` when `P ⊆ ACC⁰`** ([Williams2014], remark after
 Lemma 5.1, Section 5, p. 19 of the July 31, 2012 version): if `P ⊆ ACC⁰`, then there exist a single
 fixed depth `d` and modulus `m ≥ 2` (from the `ACC⁰` circuits for `circuitEvalLanguage`) such that
@@ -264,22 +291,11 @@ theorem exists_uniform_depth_ACC0_of_P_subset_ACC0
   obtain ⟨cE, kE, hsE_le⟩ := polynomiallyBounded_iff_le.1 hsE
   refine ⟨d + 1, m, hm, fun L hL => ?_⟩
   obtain ⟨Cfam, p, hp, hCfam⟩ := mem_PPoly_iff_exists_circuits.1 hL
-  let Nbound : ℕ → ℕ := fun n => n + 124 * (p n + 1) * (n + p n + 2)
-  refine ⟨fun n => cE * (Nbound n + 1) ^ kE + 2, by dsimp [Nbound]; fun_prop, fun n => ?_⟩
-  obtain ⟨hCs, hCc⟩ := hCfam n
-  obtain ⟨U, hUc, hUd, hUs⟩ := hU ((evalPrefix (Cfam n)).length + n)
-  refine ⟨hardwirePrefix Unbounded.toExt (evalPrefix (Cfam n)) U,
-    fun x => (hardwirePrefix_computes_eval (Cfam n) U hUc x).trans (hCc x),
-    (depth_hardwirePrefix_le _ _ U).trans (Nat.add_le_add_right hUd 1), ?_⟩
-  have hNle : (evalPrefix (Cfam n)).length + n ≤ Nbound n := by
-    have := length_evalPrefix_le (Cfam n)
-    have hlog : Nat.log 2 (n + (Cfam n).size + 1) + 1 ≤ n + p n + 2 :=
-      Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
-    have := Nat.mul_le_mul (Nat.mul_le_mul_left 124 (Nat.add_le_add_right hCs 1)) hlog
-    dsimp only [Nbound]
-    omega
-  rw [size_hardwirePrefix]
-  exact Nat.add_le_add_right ((hUs.trans (hsE_le _)).trans
-    (Nat.mul_le_mul_left cE (Nat.pow_le_pow_left (Nat.add_le_add_right hNle 1) kE))) 2
+  refine ⟨fun n => cE * (n + 124 * (p n + 1) * (n + p n + 2) + 1) ^ kE + 2, by fun_prop,
+    exists_circuits_of_circuitEval_circuits (S := fun N => cE * (N + 1) ^ kE)
+      (fun a b h => Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right h 1) _))
+      (fun N => ?_) (fun n => ⟨Cfam n, hCfam n⟩)⟩
+  obtain ⟨U, hUc, hUd, hUs⟩ := hU N
+  exact ⟨U, hUc, hUd, hUs.trans (hsE_le N)⟩
 
 end Cslib.Circuits.Boolean

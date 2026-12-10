@@ -12,12 +12,15 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+public import Mathlib.Order.Interval.Finset.Nat
 public import Mathlib.Order.Interval.Set.Defs
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -347,8 +350,7 @@ private theorem cr_case1_tail {q d r : ℕ} {x : ℝ} (hq : 1 ≤ q)
   rw [← Real.exp_sum]
   refine Real.exp_le_exp.mpr ?_
   rw [show ∑ j ∈ Ico (15 * q) (d + 1), 200 * (q : ℝ) ^ 2 / (j : ℝ) ^ 2 =
-      200 * (q : ℝ) ^ 2 * ∑ j ∈ Ico (15 * q) (d + 1), (1 : ℝ) / (j : ℝ) ^ 2 by
-    rw [mul_sum]; exact sum_congr rfl fun _ _ => by ring]
+      200 * (q : ℝ) ^ 2 * ∑ j ∈ Ico (15 * q) (d + 1), (1 : ℝ) / (j : ℝ) ^ 2 by sum_ring]
   have hinv := le_trans (sum_Ico_inv_sq_le (a := 15 * q) (b := d + 1) (by omega))
     (one_div_le_one_div_of_le (by positivity) (by cast_linarith only [hq] :
       14 * (q : ℝ) ≤ ((15 * q : ℕ) : ℝ) - 1))
@@ -865,9 +867,7 @@ private theorem abs_eval_le_of_lagrange_sum {d : ℕ} {v : ℕ → ℝ} {p : ℝ
     (hsum : ∑ r ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) v r).eval x| ≤ C) :
     |p.eval x| ≤ C * B := by
   have hB0 : 0 ≤ B := le_trans (abs_nonneg _) (hB 0 (mem_range.mpr (Nat.succ_pos d)))
-  have hdeg : p.degree < #(range (d + 1)) := by
-    rw [card_range]
-    exact lt_of_le_of_lt degree_le_natDegree (by exact_mod_cast Nat.lt_succ_of_le hp)
+  have hdeg : p.degree < #(range (d + 1)) := by nat_degree
   rw [Lagrange.eval_eq_sum_eval_basis_mul_eval hinj hdeg x]
   calc |∑ r ∈ range (d + 1), (Lagrange.basis (range (d + 1)) v r).eval x * p.eval (v r)|
       ≤ (∑ r ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) v r).eval x|) * B := by
@@ -960,10 +960,7 @@ theorem abs_eval_le_exp_coppersmith_rivlin {q d n : ℕ} {p : ℝ[X]} (hp : p.na
     · exact coppersmith_rivlin_Icc_small hp hq hdq hdn hd2 hB hx₀.left hlo
     · by_cases hhi : (n : ℝ) - 16 * (q : ℝ) ≤ x₀
       · set pRev : ℝ[X] := p.comp (C (n : ℝ) - X)
-        have hlin : (C (n : ℝ) - X).natDegree ≤ 1 :=
-          (natDegree_sub_le _ _).trans (max_le (by simp) natDegree_X_le)
-        have hpRev_deg : pRev.natDegree ≤ d := by
-          simpa only [mul_one] using le_trans natDegree_comp_le (Nat.mul_le_mul hp hlin)
+        have hpRev_deg : pRev.natDegree ≤ d := by nat_degree
         have hpRev_B : ∀ j ≤ n, |pRev.eval (j : ℝ)| ≤ B := fun j hj => by
           rw [eval_comp, eval_sub, eval_C, eval_X, ← Nat.cast_sub hj]
           exact hB (n - j) (Nat.sub_le n j)
@@ -992,6 +989,13 @@ theorem abs_eval_le_exp_coppersmith_rivlin {q d n : ℕ} {p : ℝ[X]} (hp : p.na
 `fejerKernel r t = (1 / r) * (1 + 2 * ∑ m ∈ Ico 1 r, (1 - m / r) * cos (m * t))`. -/
 noncomputable def fejerKernel (r : ℕ) (t : ℝ) : ℝ :=
   (1 / (r : ℝ)) * (1 + 2 * ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * t))
+
+/-- Cosine-series expansion of `fejerKernel`. -/
+theorem fejerKernel_eq (r : ℕ) (t : ℝ) :
+    fejerKernel r t =
+      (1 / (r : ℝ)) *
+        (1 + 2 * ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * t)) := by
+  rfl
 
 private noncomputable def dirichletSum (k : ℕ) (t : ℝ) : ℝ :=
   1 + 2 * ∑ m ∈ Ico 1 (k + 1), Real.cos ((m : ℝ) * t)
@@ -1031,20 +1035,9 @@ private theorem sum_dirichletSum_eq (r : ℕ) (t : ℝ) :
       simp only [dirichletSum, Nat.cast_zero, Nat.cast_one, Ico_self,
         Ico_eq_empty (by omega : ¬(1 < 0)), sum_empty, mul_zero, add_zero, zero_add]
     | succ s =>
-      rw [sum_Ico_succ_top (by omega : 1 ≤ s + 1)]
-      have hsplit : ∑ m ∈ Ico 1 (s + 1), (((s + 2 : ℕ) : ℝ) - (m : ℝ)) * Real.cos ((m : ℝ) * t) =
-          (∑ m ∈ Ico 1 (s + 1), (((s + 1 : ℕ) : ℝ) - (m : ℝ)) * Real.cos ((m : ℝ) * t)) +
-            ∑ m ∈ Ico 1 (s + 1), Real.cos ((m : ℝ) * t) := by
-        rw [← sum_add_distrib]
-        exact sum_congr rfl fun m _ => by push_cast; ring
-      have hdir : dirichletSum (s + 1) t =
-          1 + 2 * (∑ m ∈ Ico 1 (s + 1), Real.cos ((m : ℝ) * t) +
-            Real.cos (((s + 1 : ℕ) : ℝ) * t)) := by
-        simp only [dirichletSum, sum_Ico_succ_top (by omega : 1 ≤ s + 1)]
-      rw [hsplit, show ((s + 2 : ℕ) : ℝ) - ((s + 1 : ℕ) : ℝ) = 1 by push_cast; ring, one_mul,
-        hdir]
+      simp only [dirichletSum, sum_Ico_succ_top (by omega : 1 ≤ s + 1)]
       push_cast
-      ring
+      sum_ring
 
 private theorem sq_mul_fejerKernel_eq {r : ℕ} (hr : 1 ≤ r) (t : ℝ) :
     (r : ℝ) ^ 2 * fejerKernel r t = ∑ k ∈ range r, dirichletSum k t := by
@@ -1081,14 +1074,12 @@ theorem fejerKernel_zero {r : ℕ} (hr : 1 ≤ r) : fejerKernel r 0 = 1 := by
   have hrne : (r : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hsum : ∑ k ∈ range r, dirichletSum k 0 = (r : ℝ) ^ 2 := by
     have hdir (k : ℕ) : dirichletSum k 0 = 2 * (k : ℝ) + 1 := by
-      simp only [dirichletSum, mul_zero, Real.cos_zero, sum_const, Nat.card_Ico,
-        Nat.add_sub_cancel, nsmul_eq_mul, mul_one]
-      ring
+      sum_ring [dirichletSum, mul_zero, Real.cos_zero, Nat.card_Ico, Nat.add_sub_cancel]
     have hgauss : (∑ k ∈ range r, (k : ℝ)) * 2 = (r : ℝ) * ((r : ℝ) - 1) := by
       simpa only [Nat.cast_sum, Nat.cast_mul, Nat.cast_sub hr, Nat.cast_one, Nat.cast_ofNat] using
         congrArg (Nat.cast (R := ℝ)) (Finset.sum_range_id_mul_two r)
-    rw [sum_congr rfl fun k _ => hdir k, sum_add_distrib, ← mul_sum, sum_const, card_range,
-      nsmul_eq_mul, mul_one]
+    have hsum_eq : ∑ k ∈ range r, dirichletSum k 0 = 2 * ∑ k ∈ range r, (k : ℝ) + (r : ℝ) := by
+      sum_ring [hdir, card_range]
     linarith
   exact mul_left_cancel₀ (pow_ne_zero 2 hrne) (by rw [sq_mul_fejerKernel_eq hr 0, hsum, mul_one])
 
@@ -1156,20 +1147,8 @@ theorem eval_fejerCosPoly_cos (r : ℕ) (θ₀ θ : ℝ) :
       (fejerKernel r (θ - θ₀) + fejerKernel r (θ + θ₀)) / 2 := by
   simp only [fejerCosPoly, fejerKernel, eval_mul, eval_add, eval_one, eval_C]
   rw [← coe_evalRingHom, map_sum]
-  simp only [coe_evalRingHom, eval_mul, eval_C]
-  have hsum : ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * θ₀) *
-        (Chebyshev.T ℝ (m : ℤ)).eval (Real.cos θ) =
-      (∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * (θ - θ₀)) +
-        ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * (θ + θ₀))) / 2 := by
-    rw [← sum_add_distrib, div_eq_mul_inv, sum_mul]
-    refine sum_congr rfl fun m _ => ?_
-    rw [Chebyshev.T_real_cos, show (m : ℝ) * (θ - θ₀) = (m : ℝ) * θ - (m : ℝ) * θ₀ by ring,
-      show (m : ℝ) * (θ + θ₀) = (m : ℝ) * θ + (m : ℝ) * θ₀ by ring,
-      Real.cos_sub, Real.cos_add]
-    simp only [Int.cast_natCast]
-    ring
-  rw [hsum]
-  ring
+  sum_ring [coe_evalRingHom, eval_mul, eval_C, Chebyshev.T_real_cos, Int.cast_natCast,
+    mul_sub, mul_add, Real.cos_sub, Real.cos_add]
 
 /-- Evaluation of `fejerSinPoly r θ₀` at `cos θ` multiplied by `sin θ`. -/
 private theorem eval_fejerSinPoly_cos_mul_sin (r : ℕ) (θ₀ θ : ℝ) :
@@ -1177,44 +1156,30 @@ private theorem eval_fejerSinPoly_cos_mul_sin (r : ℕ) (θ₀ θ : ℝ) :
       (fejerKernel r (θ - θ₀) - fejerKernel r (θ + θ₀)) / 2 := by
   simp only [fejerSinPoly, fejerKernel, eval_mul, eval_C]
   rw [← coe_evalRingHom, map_sum]
-  simp only [coe_evalRingHom, eval_mul, eval_C]
-  rw [mul_assoc, sum_mul]
-  have hsum : ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.sin ((m : ℝ) * θ₀) *
-        (Chebyshev.U ℝ ((m : ℤ) - 1)).eval (Real.cos θ) * Real.sin θ =
-      (∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * (θ - θ₀)) -
-        ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * (θ + θ₀))) / 2 := by
-    rw [← sum_sub_distrib, div_eq_mul_inv, sum_mul]
-    refine sum_congr rfl fun m _ => ?_
-    have hU := Chebyshev.U_real_cos θ ((m : ℤ) - 1)
-    rw [show (((m : ℤ) - 1 : ℤ) : ℝ) + 1 = (m : ℝ) by push_cast; ring] at hU
-    rw [show (m : ℝ) * (θ - θ₀) = (m : ℝ) * θ - (m : ℝ) * θ₀ by ring,
-      show (m : ℝ) * (θ + θ₀) = (m : ℝ) * θ + (m : ℝ) * θ₀ by ring,
-      Real.cos_sub, Real.cos_add, mul_assoc _ ((Chebyshev.U ℝ ((m : ℤ) - 1)).eval _), hU]
-    ring
-  rw [hsum]
-  ring
+  have hU (m : ℕ) : (Chebyshev.U ℝ ((m : ℤ) - 1)).eval (Real.cos θ) * Real.sin θ =
+      Real.sin ((m : ℝ) * θ) := by
+    have h := Chebyshev.U_real_cos θ ((m : ℤ) - 1)
+    simp only [Int.cast_sub, Int.cast_natCast, Int.cast_one, sub_add_cancel] at h
+    exact h
+  sum_ring [coe_evalRingHom, eval_mul, eval_C, mul_assoc, hU,
+    mul_sub, mul_add, Real.cos_sub, Real.cos_add]
 
 /-- Degree bound for `fejerCosPoly r θ₀`: `natDegree ≤ r - 1`. -/
 theorem natDegree_fejerCosPoly_le (r : ℕ) (θ₀ : ℝ) :
     (fejerCosPoly r θ₀).natDegree ≤ r - 1 := by
   unfold fejerCosPoly
-  refine le_trans (natDegree_C_mul_le _ _)
-    (le_trans (natDegree_add_le _ _) (max_le (by rw [natDegree_one]; exact Nat.zero_le _) ?_))
-  refine le_trans (natDegree_C_mul_le _ _) (natDegree_sum_le_of_forall_le _ _ fun m hm => ?_)
-  refine le_trans (natDegree_C_mul_le _ _) ?_
+  nat_degree
   rw [Chebyshev.natDegree_T, Int.natAbs_natCast]
-  have := (mem_Ico.mp hm).right
+  have := (mem_Ico.mp ‹_›).right
   omega
 
 private theorem natDegree_fejerSinPoly_le {r : ℕ} (hr : 2 ≤ r) (θ₀ : ℝ) :
     (fejerSinPoly r θ₀).natDegree + 1 ≤ r - 1 := by
   have hle : (fejerSinPoly r θ₀).natDegree ≤ r - 2 := by
     unfold fejerSinPoly
-    refine le_trans (natDegree_C_mul_le _ _) (natDegree_sum_le_of_forall_le _ _ fun m hm => ?_)
-    refine le_trans (natDegree_C_mul_le _ _) ?_
-    rw [Chebyshev.natDegree_U, show ((m : ℤ) - 1 + 1) = (m : ℤ) by ring, Int.natAbs_natCast]
-    have h1 := (mem_Ico.mp hm).left
-    have h2 := (mem_Ico.mp hm).right
+    nat_degree
+    rw [Chebyshev.natDegree_U, sub_add_cancel, Int.natAbs_natCast]
+    have := mem_Ico.mp ‹_›
     omega
   omega
 
@@ -1277,8 +1242,6 @@ private theorem eval_fejerPowPoly_cos (r p : ℕ) (θ₀ θ : ℝ) :
 private theorem natDegree_fejerPowPair_le {r : ℕ} (hr : 1 ≤ r) (θ₀ : ℝ) (p : ℕ) :
     (fejerPowPair r θ₀ p).fst.natDegree ≤ p * (r - 1) ∧
     ((fejerPowPair r θ₀ p).snd = 0 ∨ (fejerPowPair r θ₀ p).snd.natDegree + 1 ≤ p * (r - 1)) := by
-  have h1mx2 : ((1 : ℝ[X]) - X ^ 2).natDegree ≤ 2 :=
-    (natDegree_sub_le _ _).trans (max_le (by simp) (natDegree_X_pow_le 2))
   have hA := natDegree_fejerCosPoly_le r θ₀
   induction p with
   | zero => simp only [fejerPowPair, natDegree_one, Nat.zero_mul, le_refl, true_or, and_self]
@@ -1294,27 +1257,14 @@ private theorem natDegree_fejerPowPair_le {r : ℕ} (hr : 1 ≤ r) (θ₀ : ℝ)
     · have hB := natDegree_fejerSinPoly_le (by omega : 2 ≤ r) θ₀
       have hsm : (k + 1) * (r - 1) = k * (r - 1) + (r - 1) := Nat.add_one_mul k (r - 1)
       simp only [fejerPowPair]
-      refine ⟨le_trans (natDegree_add_le _ _) (max_le
-          (le_trans natDegree_mul_le (by omega)) ?_), Or.inr ?_⟩
-      · rcases ih2 with h0 | hle
-        · simp only [h0, mul_zero, zero_mul, natDegree_zero, Nat.zero_le]
-        · exact le_trans natDegree_mul_le (le_trans (Nat.add_le_add_right natDegree_mul_le _)
-            (by omega))
-      · have hd1 : ((fejerPowPair r θ₀ k).fst * fejerSinPoly r θ₀).natDegree + 1 ≤
-            (k + 1) * (r - 1) := by
-          have := natDegree_mul_le (p := (fejerPowPair r θ₀ k).fst) (q := fejerSinPoly r θ₀)
-          omega
-        have hd2 : ((fejerPowPair r θ₀ k).snd * fejerCosPoly r θ₀).natDegree + 1 ≤
-            (k + 1) * (r - 1) := ih2.elim
-          (fun h0 => by
-            simp only [h0, zero_mul, natDegree_zero]
-            exact Nat.mul_pos (Nat.succ_pos k) (by omega))
-          (fun hle => by
-            have := natDegree_mul_le (p := (fejerPowPair r θ₀ k).snd) (q := fejerCosPoly r θ₀)
-            omega)
-        have := natDegree_add_le ((fejerPowPair r θ₀ k).fst * fejerSinPoly r θ₀)
-          ((fejerPowPair r θ₀ k).snd * fejerCosPoly r θ₀)
-        omega
+      rcases ih2 with h0 | hle
+      · simp only [h0, mul_zero, zero_mul, add_zero]
+        refine ⟨by nat_degree, Or.inr ?_⟩
+        rw [Nat.add_one_le_iff]
+        nat_degree
+      · refine ⟨by nat_degree, Or.inr ?_⟩
+        rw [Nat.add_one_le_iff]
+        nat_degree
 
 private theorem natDegree_fejerPowPoly_le {r : ℕ} (hr : 1 ≤ r) (p : ℕ) (θ₀ : ℝ) :
     (fejerPowPoly r p θ₀).natDegree ≤ p * (r - 1) :=
@@ -1573,13 +1523,8 @@ private theorem fejer_damped_deg_and_bound {n d r pPow : ℕ} {p : ℝ[X]} {B θ
     simp only [aff, eval_sub, eval_mul, eval_C, eval_X]
     ring
   constructor
-  · have haff_deg : aff.natDegree ≤ 1 :=
-      (natDegree_sub_le _ _).trans
-        (max_le (by simp) ((natDegree_C_mul_le _ _).trans natDegree_X_le))
-    have hP_deg : P.natDegree ≤ d := le_trans natDegree_comp_le
-      (le_trans (Nat.mul_le_mul (natDegree_fejerPowPoly_le hr pPow θ₀) haff_deg)
-        (by linarith [Nat.mul_one (pPow * (r - 1))]))
-    exact le_trans natDegree_mul_le (by omega)
+  · have _ := natDegree_fejerPowPoly_le hr pPow θ₀
+    nat_degree
   · intro j hj
     have ht := affine_mem_Icc_neg_one_one hn ⟨Nat.cast_nonneg j, by exact_mod_cast hj⟩
     rw [eval_mul, eval_comp, haff_ev, abs_mul,

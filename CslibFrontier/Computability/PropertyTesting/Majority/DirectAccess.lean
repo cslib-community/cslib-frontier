@@ -10,16 +10,15 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Computability.PropertyTesting.Majority.Decision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Direct-access strict-majority tester
@@ -96,12 +95,10 @@ theorem majorityDirectAccess_eq_majorityTester {n k : ℕ} [NeZero n] {δ : ℚ}
       (PMF.uniformOfFintype (Fin k → BitString (Nat.log 2 n + 1))).map
         (fun r => (decide ((majorityTester n k δ).Passes x r), ())) := by
   classical
-  rw [runWith_majorityDirectAccess (NeZero.ne n), ProbComp.eval_replicate_sampleList,
-    PMF.map_comp]
-  congr 1
-  funext r
-  simp only [Function.comp_apply, decideReplies, validRequests, List.countP_map,
-    List.countP_filter, List.map_ofFn, List.countP_ofFn, ofBits_ofFn, List.headD_cons]
+  rw [runWith_majorityDirectAccess (NeZero.ne n), ProbComp.eval_replicate_sampleList]
+  refine Probability.PMF.map_map_eq_map _ fun r => ?_
+  simp only [Function.comp_apply, decideReplies, validRequests, List.countP_map, List.countP_filter,
+    List.map_ofFn, List.countP_ofFn, ofBits_ofFn, List.headD_cons]
   refine congrArg (·, ()) (Bool.eq_iff_iff.mpr ?_)
   rw [decide_eq_true_eq, decide_eq_true_eq, majorityTester_passes_iff_sampleAccepts hk hδ x r]
   apply eq_iff_iff.mp
@@ -112,35 +109,13 @@ theorem majorityDirectAccess_eq_majorityTester {n k : ℕ} [NeZero n] {δ : ℚ}
 private theorem isOraclePPTOn_majorityDirectAccess (k : ℕ) (δ : ℚ) :
     IsOraclePPTOn encNat encBool (majorityDirectAccess k δ) := by
   let wordsEncoding := encList encBits
-  have hwidth : ComputableInPolyTime (fun n : ℕ => Nat.log 2 n + 1) encNat encUnary :=
-    ComputableInPolyTime.unary_succ.comp ComputableInPolyTime.binary_log_two
-  have hsample : IsOraclePPTOn (Operation := Unit) encNat wordsEncoding (fun n =>
-      ProbOracleComp.sample (OracleComp.replicate k (sampleList (Nat.log 2 n + 1)))) :=
-    (hwidth.sampleList.replicate (ComputableInPolyTime.const k)).isOraclePPTOn
   have hrequests : ComputableInPolyTime (fun p : ℕ × List (List Bool) => validRequests p.1 p.2)
-      (encProd encNat wordsEncoding) wordsEncoding :=
-    ComputableInPolyTime.filterWithInput (ComputableInPolyTime.snd _ _) <|
-      ComputableInPolyTime.binary_lt'
-        (ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.snd _ _))
-        ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))
+      (encProd encNat wordsEncoding) wordsEncoding := by
+    realize_ppt [validRequests, wordsEncoding]
   have hreplies : IsOraclePPTOn (encProd encNat wordsEncoding) wordsEncoding
       (fun p : ℕ × List (List Bool) => (validRequests p.1 p.2).mapM readBit) :=
-    IsOraclePPTOn.mapM_query_take () hrequests (ComputableInPolyTime.const 1)
-  have hdecide : ComputableInPolyTime
-      (fun p : (ℕ × List (List Bool)) × List (List Bool) => decideReplies k δ p.1.1 p.2)
-      (encProd (encProd encNat wordsEncoding) wordsEncoding) encBool := by
-    let encInput := encProd (encProd encNat wordsEncoding) wordsEncoding
-    have hlength := (ComputableInPolyTime.fst encNat wordsEncoding).comp
-      (ComputableInPolyTime.fst (encProd encNat wordsEncoding) wordsEncoding)
-    have hcount := ComputableInPolyTime.countPWithInput (test := fun _ reply => reply.headD false)
-      (ComputableInPolyTime.snd (encProd encNat wordsEncoding) wordsEncoding)
-      ((ComputableInPolyTime.headD (encA := encBool) false).comp
-        (ComputableInPolyTime.snd encInput encBits))
-    exact (computableInPolyTime_majoritySampleAccepts k δ).comp
-      (hlength.prod (ComputableInPolyTime.unary_to_binary.comp hcount))
-  exact IsOraclePPTOn.ite (by fun_prop)
-    ((ComputableInPolyTime.const false).isOraclePPTOn)
-    (hsample.bind_with (hreplies.map_with hdecide))
+    IsOraclePPTOn.mapM_query_take () hrequests (by realize_ppt)
+  realize_ppt [majorityDirectAccess, decideReplies]
 
 /-- The same fair-coin machine works for every binary length, with a worst-case polynomial
 clock and at most `k` external queries independently of that clock. -/

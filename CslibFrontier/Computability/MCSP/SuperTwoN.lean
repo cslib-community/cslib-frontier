@@ -13,6 +13,9 @@ import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Finset.Average
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -237,23 +240,10 @@ private theorem card_evalBasis_fiber {m : ℕ} (V : Submodule Bool (BitString m)
     have hy : y ∈ Finset.univ.filter (fun y => y ∈ LinearMap.range (evalBasis V)) := by
       rw [hUniv]; exact Finset.mem_univ y
     exact (Finset.mem_filter.mp hy).2
-  obtain ⟨c0, hc0⟩ := hSurj t
-  have hKerCard : (Finset.univ.filter fun k : BitString m => k ∈ LinearMap.ker (evalBasis V)).card =
-      2 ^ (m - Module.finrank Bool V) := by
-    rw [show (Finset.univ.filter fun k : BitString m => k ∈ LinearMap.ker (evalBasis V)).card =
-        Fintype.card (LinearMap.ker (evalBasis V)) from (Fintype.card_subtype _).symm,
-      ← Nat.card_eq_fintype_card, Cslib.BitString.natCard_submodule_bool, ker_evalBasis]
-    congr 1; omega
-  rw [← hKerCard]
-  refine Finset.card_bij (fun c _ => c + c0) ?_ ?_ ?_
-  · intro c hc
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-    rw [LinearMap.mem_ker, map_add, (Finset.mem_filter.mp hc).2, hc0, BitString.add_self]
-  · intro c1 _ c2 _ hEq
-    exact add_right_cancel hEq
-  · intro k hk
-    refine ⟨k + c0, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, BitString.add_cancel_right k c0⟩
-    rw [map_add, LinearMap.mem_ker.mp (Finset.mem_filter.mp hk).2, zero_add, hc0]
+  rw [LinearMap.card_filter_eq_card_ker (evalBasis V) (hSurj t),
+    ← Nat.card_eq_fintype_card, Cslib.BitString.natCard_submodule_bool, ker_evalBasis]
+  congr 1
+  omega
 
 open scoped Classical in
 private theorem card_constAffines_false {m : ℕ} (U : Finset (BitString m)) (x0 : BitString m)
@@ -354,9 +344,7 @@ private theorem card_det_zero_pair {m : ℕ} (u1 u2 : BitString m)
       ((cd.1 ⬝ᵥ u1 && cd.2 ⬝ᵥ u2) ^^ (cd.1 ⬝ᵥ u2 && cd.2 ⬝ᵥ u1)) = false).card =
       5 * 2 ^ (2 * m) := by
     rw [hSplit, show 8 * ∑ c : BitString m, (fiber c).card =
-        4 * ∑ c : BitString m, 2 * (fiber c).card by
-      rw [Finset.mul_sum, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun c _ => by ring]
+        4 * ∑ c : BitString m, 2 * (fiber c).card by sum_ring]
     simp_rw [hFibCard, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, BitString.card,
       smul_eq_mul, ← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
     rw [show 2 ^ (2 * m) = 2 ^ m * 2 ^ m by rw [two_mul, pow_add]]
@@ -524,28 +512,17 @@ private theorem exists_square_in_dense_half {m : ℕ} {V : Submodule Bool (BitSt
     · obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp hwv
       exact V.add_mem (hSub u hu) hv
   have hInterCard : 4 ≤ (U' ∩ Uv).card := by
-    have hIE := Finset.card_union_add_card_inter U' Uv
-    have hUvCard : Uv.card = U'.card := Finset.card_image_of_injective _ (add_left_injective v)
     have hPow : 2 ^ Module.finrank Bool V = 2 * 2 ^ (Module.finrank Bool V - 1) := by
       conv_lhs => rw [← Nat.sub_add_cancel hdPos, Nat.pow_succ, mul_comm]
-    omega
+    finset_card [U', Uv, add_left_injective v]
   let Pv := U'.filter fun y => y + v ∈ U'
   have hInterSub : U' ∩ Uv ⊆ Pv := fun y hy => by
     obtain ⟨hyU, hyUv⟩ := Finset.mem_inter.mp hy
     obtain ⟨z, hzU, hzEq⟩ := Finset.mem_image.mp hyUv
     exact Finset.mem_filter.mpr ⟨hyU, by rw [← hzEq, BitString.add_cancel_right]; exact hzU⟩
-  have hPvCard : 4 ≤ Pv.card := hInterCard.trans (Finset.card_le_card hInterSub)
-  obtain ⟨y1, hy1⟩ := Finset.card_pos.mp (by omega : 0 < Pv.card)
-  let R := Pv \ ({y1, y1 + v} : Finset (BitString m))
-  have hRCard : 2 ≤ R.card := by
-    have hDiff := Finset.card_sdiff_add_card_inter Pv ({y1, y1 + v} : Finset (BitString m))
-    have hSmall : (Pv ∩ ({y1, y1 + v} : Finset (BitString m))).card ≤ 2 :=
-      (Finset.card_le_card Finset.inter_subset_right).trans
-        ((Finset.card_insert_le _ _).trans (by simp))
-    dsimp only [R]; omega
-  obtain ⟨y2, hy2⟩ := Finset.card_pos.mp (by omega : 0 < R.card)
-  have hy2Pv := (Finset.mem_sdiff.mp hy2).1
-  have hy2Not := (Finset.mem_sdiff.mp hy2).2
+  obtain ⟨y1, hy1⟩ : ∃ y1, y1 ∈ Pv := by finset_card [U' ∩ Uv, Pv]
+  obtain ⟨y2, hy2Pv, hy2Not⟩ : ∃ y2 ∈ Pv, y2 ∉ ({y1, y1 + v} : Finset (BitString m)) := by
+    finset_card [U' ∩ Uv, Pv, {y1}, {y1 + v}]
   refine ⟨y1, (Finset.mem_filter.mp hy1).1, v, y1 + y2, hv0,
     fun h => hy2Not (by simp [show y2 = y1 by
       simpa [BitString.add_cancel_left] using congrArg (y1 + ·) h]),
@@ -571,36 +548,23 @@ private theorem exists_square_for_every_pair {m : ℕ} {V : Submodule Bool (BitS
       ← Nat.card_eq_fintype_card, Cslib.BitString.natCard_submodule_bool]
   have hSubFin : U' ⊆ Vfin := fun w hw => Finset.mem_filter.mpr ⟨Finset.mem_univ _, hSub w hw⟩
   let bad := Vfin \ U'
-  have hBad : 4 * bad.card < Vfin.card := by
-    have hSplit := Finset.card_sdiff_add_card_eq_card hSubFin
-    dsimp only [bad]; omega
+  have hBad : 4 * bad.card < Vfin.card := by finset_card [Vfin, U']
   let covered := bad ∪ bad.image (· + u1) ∪ bad.image (· + u2) ∪ bad.image (· + (u1 + u2))
-  have hCovCard : covered.card < Vfin.card := by
-    have h1 : covered.card ≤ 4 * bad.card := by
-      calc covered.card
-          ≤ (bad ∪ bad.image (· + u1) ∪ bad.image (· + u2)).card +
-              (bad.image (· + (u1 + u2))).card := Finset.card_union_le _ _
-        _ ≤ (bad ∪ bad.image (· + u1)).card + (bad.image (· + u2)).card + bad.card :=
-            Nat.add_le_add (Finset.card_union_le _ _) Finset.card_image_le
-        _ ≤ bad.card + (bad.image (· + u1)).card + bad.card + bad.card :=
-            Nat.add_le_add (Nat.add_le_add (Finset.card_union_le _ _) Finset.card_image_le) le_rfl
-        _ ≤ bad.card + bad.card + bad.card + bad.card :=
-            Nat.add_le_add (Nat.add_le_add (Nat.add_le_add le_rfl Finset.card_image_le) le_rfl)
-              le_rfl
-        _ = 4 * bad.card := by ring
-    omega
-  obtain ⟨y, hyNot⟩ := Finset.exists_mem_notMem_of_card_lt_card hCovCard
-  have hyV : y ∈ V := (Finset.mem_filter.mp hyNot.1).2
+  obtain ⟨y, hyVfin, hyNot⟩ : ∃ y ∈ Vfin, y ∉ covered := by
+    have hCovCard : covered.card < Vfin.card := by
+      finset_card [bad, bad.image (· + u1), bad.image (· + u2), bad.image (· + (u1 + u2))]
+    finset_card [Vfin, covered]
+  have hyV : y ∈ V := (Finset.mem_filter.mp hyVfin).2
   have hNotBad (w : BitString m) (hwV : w ∈ V) (hNotCov : w ∉ bad) : w ∈ U' := by
     by_contra hNotU
     exact hNotCov (Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hwV⟩, hNotU⟩)
   have hNotImg (v : BitString m) (hvCov : bad.image (· + v) ⊆ covered) (hImg : y + v ∈ bad) :
       False := by
-    apply hyNot.2
+    apply hyNot
     apply hvCov
     rw [← BitString.add_cancel_right y v]
     exact Finset.mem_image_of_mem (fun x : BitString m => x + v) hImg
-  refine ⟨y, hNotBad y hyV fun h => hyNot.2 (Finset.mem_union_left _
+  refine ⟨y, hNotBad y hyV fun h => hyNot (Finset.mem_union_left _
       (Finset.mem_union_left _ (Finset.mem_union_left _ h))),
     hNotBad (y + u1) (V.add_mem hyV hu1)
       (hNotImg u1 (Finset.subset_union_right.trans
@@ -769,8 +733,7 @@ private theorem exists_quad_probe_avg {n m s : ℕ} (e : Fin n ↪ BitString m)
     rw [Finset.card_image_of_injective (I r) e.injective] at hCard
     calc (∑ q, 4 * if q ∈ constQuad ((I r).image e) target then (I r).card - 1 else 0)
         = 4 * ((I r).card - 1) * (constQuad ((I r).image e) target).card := by
-          rw [← Finset.mul_sum, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
-            Finset.univ_inter, Finset.sum_const, smul_eq_mul]; ring
+          sum_ring [← Finset.mul_sum, Finset.sum_ite_mem, Finset.univ_inter]
       _ ≤ 2 ^ (3 * m + 1) := hCard
   have hUnivCard :
       (Finset.univ : Finset ((BitString m × Bool) × (BitString m × BitString m))).card =

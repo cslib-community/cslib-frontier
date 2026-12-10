@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitmentRegister
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningROM
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Union
 
 /-!
@@ -391,13 +393,13 @@ theorem maskCommitmentAddress_mass_le (s : Level) (A : PublicMatrix s) (m : BitS
   by_cases hi : i ∈ (mask.map addr).support
   · obtain ⟨y, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hi
     refine le_trans ?_ (le_iSup (fun v => mask.map w v) (w y))
-    rw [← PMF.toOuterMeasure_apply_singleton, ← PMF.toOuterMeasure_apply_singleton,
-      PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
+    rw [PMF.map_apply_eq_toOuterMeasure, PMF.map_apply_eq_toOuterMeasure]
     apply mask.toOuterMeasure.mono
     intro z hz
-    have bits := congrArg List.ofFn (hz : addr z = addr y)
-    simp only [addr, maskCommitmentAddress, BitString.ofFn_ofList
-      (commitmentInput_length s _ List.length_ofFn)] at bits
+    have bits := BitString.ofList_injOn s.commitmentInputBits
+      (commitmentInput_length s (w z) (μ := List.ofFn m) List.length_ofFn)
+      (commitmentInput_length s (w y) (μ := List.ofFn m) List.length_ofFn)
+      (hz : addr z = addr y)
     have range (v : Fin s.params.ℓ → Poly) (j k) : 0 ≤ w v j k ∧
         w v j k < (((s.params.q - 1) / (2 * s.params.γ₂) : ℕ) : ℤ) :=
       ⟨highBits_nonneg (by cases s <;> decide) _,
@@ -412,9 +414,8 @@ theorem maskCommitmentAddress_singleton_le (s : Level) (A : PublicMatrix s)
     (signingMaskLaw s.params (by cases s <;> decide)).toOuterMeasure
       {y | maskCommitmentAddress s A m y = i} ≤
         commitmentGuessProbability s.params (by cases s <;> decide) A := by
-  change _root_.PMF.toOuterMeasure _ (maskCommitmentAddress s A m ⁻¹' {i}) ≤ _
-  rw [← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton]
-  exact maskCommitmentAddress_mass_le s A m i
+  exact (PMF.map_apply_eq_toOuterMeasure _ _ _).symm.trans_le
+    (maskCommitmentAddress_mass_le s A m i)
 
 /-- Modifying a digest register only on addresses in a `block`-equivalence class matching a fresh
 mask commitment changes a `K`-query `DigestReads` program with probability at most `K` times

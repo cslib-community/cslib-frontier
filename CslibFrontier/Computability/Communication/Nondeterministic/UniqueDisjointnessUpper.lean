@@ -16,12 +16,13 @@ import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Combinatorics.LovaszSteinCover
 import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -498,26 +499,6 @@ private theorem hypergeom_choose_le {n m₁ m₂ k w : ℕ} (hm : m₁ + m₂ = 
     _ = (k + 1) * (m₁.choose w * m₂.choose (k - w)) := by
           rw [sum_const, card_range, smul_eq_mul]
 
-/-- Transitivity of `Equiv.Perm α` on disjoint subset pairs of matching cardinalities. -/
-private theorem exists_perm_disjoint_pair {α : Type*} [Finite α]
-    {a₁ b₁ a₂ b₂ : Finset α} (ha : a₁.card = a₂.card) (hb : b₁.card = b₂.card)
-    (hd₁ : Disjoint a₁ b₁) (hd₂ : Disjoint a₂ b₂) :
-    ∃ σ : Equiv.Perm α, a₁.map σ.toEmbedding = a₂ ∧ b₁.map σ.toEmbedding = b₂ := by
-  classical
-  let e : (a₁ ∪ b₁ : Finset α) ≃ (a₂ ∪ b₂ : Finset α) :=
-    (Equiv.Finset.union a₁ b₁ hd₁).symm.trans <|
-      ((Fintype.equivOfCardEq (by simpa using ha)).sumCongr
-        (Fintype.equivOfCardEq (by simpa using hb))).trans (Equiv.Finset.union a₂ b₂ hd₂)
-  have hσ : ∀ {s₁ s₂ : Finset α}, s₁.card = s₂.card → (∀ x ∈ s₁, e.extendSubtype x ∈ s₂) →
-      s₁.map e.extendSubtype.toEmbedding = s₂ := fun hc h =>
-    eq_of_subset_of_card_le (fun y hy => by obtain ⟨x, hx, rfl⟩ := mem_map.1 hy; exact h x hx)
-      (by rw [card_map, hc])
-  refine ⟨e.extendSubtype, hσ ha fun x hx => ?_, hσ hb fun x hx => ?_⟩
-  · rw [e.extendSubtype_apply_of_mem x (mem_union_left _ hx)]
-    simp [e, hx]
-  · rw [e.extendSubtype_apply_of_mem x (mem_union_right _ hx)]
-    simp [e, hx]
-
 /-- Counting `(u, syn) : U × Y` where `syn` is uniquely pinned down when `good u` holds. -/
 private theorem card_filter_prod_unique_syn {ι Y : Type*} [Fintype Y] {U : Finset ι}
     (P : U × Y → Prop) [DecidablePred P] (good : ι → Prop) [DecidablePred good]
@@ -556,7 +537,7 @@ private theorem card_filter_eq_of_perm_invariant {α β : Type*} [Fintype α] [D
   obtain ⟨ha₁, hb₁, hd₁⟩ := mem_disjointWeightPairs.1 hw₁
   obtain ⟨ha₂, hb₂, hd₂⟩ := mem_disjointWeightPairs.1 hw₂
   obtain ⟨σ, rfl, rfl⟩ :=
-    exists_perm_disjoint_pair (ha₁.trans ha₂.symm) (hb₁.trans hb₂.symm) hd₁ hd₂
+    Equiv.Perm.exists_map_disjoint_eq (ha₁.trans ha₂.symm) (hb₁.trans hb₂.symm) hd₁ hd₂
   have hinv : ∀ t, act σ (act σ.symm t) = t := fun t => by simpa using hact σ.symm t
   let e : Equiv.Perm β := ⟨act σ, act σ.symm, hact σ, hinv⟩
   refine card_equiv e fun t => ?_
@@ -1176,11 +1157,7 @@ theorem two_pow_mul_coverNumber_uniqueDisjointnessRel_le {α : Type*} [Fintype �
   set n := Fintype.card α
   obtain ⟨r, hr_eq, hr_le⟩ := exists_coverNumber_uniqueDisjointnessRel_le (α := α)
   rw [div_pow, mul_div_assoc', le_div_iff₀ (by positivity)] at hr_le
-  have hnat : 2 ^ n * r ≤ 8 * (n + 1) ^ 7 * 3 ^ n := by
-    have hreal : ((2 ^ n * r : ℕ) : ℝ) ≤ ((8 * (n + 1) ^ 7 * 3 ^ n : ℕ) : ℝ) := by
-      push_cast
-      linarith
-    exact_mod_cast hreal
+  have hnat : 2 ^ n * r ≤ 8 * (n + 1) ^ 7 * 3 ^ n := Nat.cast_le (α := ℝ).mp (by cast_linarith)
   rw [hr_eq]
   calc (2 ^ n : ℕ∞) * (r : ℕ∞)
       = ((2 ^ n * r : ℕ) : ℕ∞) := by push_cast; rfl
@@ -1202,9 +1179,7 @@ theorem exists_poly_coverNumber_uniqueDisjointnessRel :
   have hlow : (3 / 2 : ℝ) ^ n ≤ r := by
     simpa only [Fintype.card_fin] using
       three_div_two_pow_le_of_coverNumber_uniqueDisjointnessRel_le (K := ℝ) hr_eq.le
-  have hn1 : (n + 1 : ℝ) ≤ 2 * (n : ℝ) := by
-    have : (1 : ℝ) ≤ n := by exact_mod_cast hn
-    linarith
+  have hn1 : (n + 1 : ℝ) ≤ 2 * (n : ℝ) := by cast_linarith
   have hpow7 : (n + 1 : ℝ) ^ 7 ≤ 128 * (n : ℝ) ^ 7 := by
     calc (n + 1 : ℝ) ^ 7 ≤ (2 * (n : ℝ)) ^ 7 := pow_le_pow_left₀ (by positivity) hn1 7
       _ = 128 * (n : ℝ) ^ 7 := by ring

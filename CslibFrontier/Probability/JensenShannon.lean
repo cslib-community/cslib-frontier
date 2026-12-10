@@ -14,6 +14,9 @@ public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -105,17 +108,15 @@ theorem jensenShannon_eq_entropy_sub [Finite α] (p q : PMF α) :
     exact PMF.map_id (cond b q p)
   rw [jensenShannon, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, hmix,
     conditionalEntropy_bind_pair]
-  simp only [Fintype.sum_bool, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
-    ENNReal.toReal_inv, ENNReal.toReal_ofNat, Bool.cond_true, Bool.cond_false]
+  simp only [Fintype.sum_bool, PMF.uniformOfFintype_bool_apply_toReal, Bool.cond_true,
+    Bool.cond_false]
   ring
 
 private lemma mixBool_apply_toReal (p q : PMF α) (a : α) :
     (((PMF.uniformOfFintype Bool).bind fun b ↦ cond b q p) a).toReal =
       ((p a).toReal + (q a).toReal) / 2 := by
-  rw [bind_apply_toReal, Fintype.sum_bool]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
-    ENNReal.toReal_inv, ENNReal.toReal_ofNat, Bool.cond_true, Bool.cond_false]
-  ring
+  simp only [PMF.uniformOfFintype_bind_apply_toReal, Fintype.sum_bool, Fintype.card_bool,
+    Nat.cast_ofNat, Bool.cond_true, Bool.cond_false, add_comm]
 
 /-- Identification of Jensen–Shannon divergence (in bits) as a Csiszár `f`-divergence with
 generator `jensenShannonGen` and recession slope `1 / 2`. -/
@@ -126,10 +127,7 @@ theorem ofReal_jensenShannon_eq_efDiv [Finite α] (p q : PMF α) :
     (Real.negMulLog (((p a).toReal + (q a).toReal) / 2) -
       (Real.negMulLog (p a).toReal + Real.negMulLog (q a).toReal) / 2) / Real.log 2
   have hjs_sum : jensenShannon p q = ∑ a, term a := by
-    rw [jensenShannon_eq_entropy_sub, entropy_eq_sum, entropy_eq_sum, entropy_eq_sum]
-    simp only [term, mixBool_apply_toReal, ← Finset.sum_div, Finset.sum_sub_distrib,
-      Finset.sum_add_distrib]
-    ring
+    sum_ring [jensenShannon_eq_entropy_sub, entropy_eq_sum, term, mixBool_apply_toReal]
   have hterm (a : α) :
       0 ≤ term a ∧ ENNReal.ofReal (term a) = efDivTerm jensenShannonGen (1 / 2) (p a) (q a) := by
     have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
@@ -204,18 +202,9 @@ theorem jensenShannon_bind_le_sum [Finite ι] [Finite α] (μ : PMF ι) (p q : �
     jensenShannon (μ.bind p) (μ.bind q) ≤ ∑' i, (μ i).toReal * jensenShannon (p i) (q i) := by
   let := Fintype.ofFinite ι
   have h := efDiv_bind_mixture_le isFDivGen_jensenShannonGen μ p q
-  rw [← ofReal_jensenShannon_eq_efDiv, tsum_fintype] at h
-  have hrhs : ∑ i, μ i * efDiv jensenShannonGen (1 / 2) (p i) (q i) =
-      ENNReal.ofReal (∑ i, (μ i).toReal * jensenShannon (p i) (q i)) := by
-    rw [ENNReal.ofReal_sum_of_nonneg
-      (fun i _ => mul_nonneg ENNReal.toReal_nonneg (jensenShannon_nonneg _ _))]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← ofReal_jensenShannon_eq_efDiv, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
-      ENNReal.ofReal_toReal (μ.apply_ne_top i)]
-  rw [hrhs] at h
-  rw [tsum_fintype]
-  exact (ENNReal.ofReal_le_ofReal_iff (Finset.sum_nonneg fun i _ =>
-    mul_nonneg ENNReal.toReal_nonneg (jensenShannon_nonneg _ _))).mp h
+  have : ∀ i, 0 ≤ jensenShannon (p i) (q i) := fun i => jensenShannon_nonneg _ _
+  simp only [← ofReal_jensenShannon_eq_efDiv, tsum_fintype] at h ⊢
+  ennreal_to_real using h
 
 /-- Jensen–Shannon divergence (in bits) is at least half the squared Hellinger distance:
 `hellingerSq p q / 2 ≤ jensenShannon p q`, derived from `efDiv_mono_gen`. -/
@@ -224,16 +213,10 @@ theorem half_hellingerSq_le_jensenShannon [Finite α] (p q : PMF α) :
   have h := efDiv_mono_gen (f := hellingerSqGen) (g := jensenShannonGen)
     (recF := 1 / 2) (recG := 1 / 2) (c := 2) zero_le_two
     (fun t ht => by linarith [half_hellingerSqGen_le_jensenShannonGen ht])
-    (by
-      rw [ENNReal.ofReal_ofNat]
-      have h1 : (2 : ℝ≥0∞) * (1 / 2) = 1 := by
-        rw [one_div, ENNReal.mul_inv_cancel two_ne_zero ENNReal.ofNat_ne_top]
-      rw [h1]
-      exact ENNReal.div_le_of_le_mul (by norm_num)) p q
-  rw [← ofReal_hellingerSq_eq_efDiv, ← ofReal_jensenShannon_eq_efDiv,
-    ← ENNReal.ofReal_mul zero_le_two] at h
-  have hle :=
-    (ENNReal.ofReal_le_ofReal_iff (mul_nonneg zero_le_two (jensenShannon_nonneg p q))).mp h
+    (by ennreal_to_real; norm_num) p q
+  have := jensenShannon_nonneg p q
+  rw [← ofReal_hellingerSq_eq_efDiv, ← ofReal_jensenShannon_eq_efDiv] at h
+  ennreal_to_real at h
   linarith
 
 private noncomputable def jsGap (x : ℝ) : ℝ :=
@@ -507,8 +490,7 @@ theorem hellingerSq_le_jensenShannon [Finite α] (p q : PMF α) :
         (∑ a, Real.negMulLog (q a).toReal) / Real.log 2) / 2 =
       ∑ a, (Real.negMulLog (((p a).toReal + (q a).toReal) / 2) -
         (Real.negMulLog (p a).toReal + Real.negMulLog (q a).toReal) / 2) / Real.log 2 := by
-    simp only [Finset.sum_div, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun a _ => by ring
+    sum_ring
   rw [hrhs, Finset.sum_div]
   exact Finset.sum_le_sum fun a _ =>
     pointwise_hellinger_le_js ENNReal.toReal_nonneg ENNReal.toReal_nonneg

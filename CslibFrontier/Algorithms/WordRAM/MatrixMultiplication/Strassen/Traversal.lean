@@ -27,38 +27,15 @@ open Cslib.WordRAM Cslib.WordRAM.Signed
 
 /-- Internal remaining-work budget, including each real child and its parent return step.
 The five double updates and two single updates account for exactly twelve coefficient loops. -/
-@[expose] def suffixBudget (p k : ℕ) : Fin 7 → ℕ
-  | 0 => 7 * traceBudget p k + 624 * (4 ^ k * p) + 731
-  | 1 => 6 * traceBudget p k + 520 * (4 ^ k * p) + 617
-  | 2 => 5 * traceBudget p k + 416 * (4 ^ k * p) + 503
-  | 3 => 4 * traceBudget p k + 312 * (4 ^ k * p) + 389
-  | 4 => 3 * traceBudget p k + 208 * (4 ^ k * p) + 275
-  | 5 => 2 * traceBudget p k + 104 * (4 ^ k * p) + 161
-  | 6 => traceBudget p k + 26 * (4 ^ k * p) + 57
-
-private theorem suffixBudget_next (p k : ℕ) (phase : Fin 6) :
-    traceBudget p k + (receiveBudget ⟨phase.val, by omega⟩ (4 ^ k * p) +
-      52 * (4 ^ k * p) + 92) + 2 + suffixBudget p k phase.succ =
-      suffixBudget p k phase.castSucc := by
-  fin_cases phase <;> norm_num [suffixBudget, receiveBudget] <;> omega
-
-private abbrev Continues (w : ℕ) (x y : Data 64) (T : ℕ) : Prop :=
-  ∀ z N, ExecWithin w controller y z N → ExecWithin w controller x z (T + N)
-
-private theorem continues_trans {w U T : ℕ} {x y z : Data 64}
-    (hxy : Continues w x y U) (hyz : Continues w y z T) : Continues w x z (U + T) := by
-  intro s N hs
-  exact (hxy s _ (hyz s N hs)).mono (by omega)
-
-private theorem continues_step {w T : ℕ} {x y : Data 64}
-    (hc : (Cond.lt Reg.zero Reg.active).Holds x) (he : ExecWithin w step x y T) :
-    Continues w x y (T + 2) := by
-  intro z N hz
-  exact (ExecWithin.loop_iter hc he hz).mono (by omega)
+private def suffixBudget (p k : ℕ) : Fin 7 → ℕ :=
+  let q := 4 ^ k * p
+  let child := traceBudget p k
+  Fin.reverseInduction (motive := fun _ : Fin 7 => ℕ) (child + (26 * q + 55 + 2))
+    fun phase rest => child + ((receiveBudget phase.castSucc q + 52 * q + 92 + 2) + rest)
 
 /-- Complete native execution of one ready node, including every recursively executed
-child, stack access, phase decision, operand loop, accumulation and return. The continuation
-form charges the surrounding real loop while allowing a nonroot child to return to its parent. -/
+child, stack access, phase decision, operand loop, accumulation and return. The loop prefix ends
+at the returning node and includes every guard test, leaving the parent free to resume. -/
 theorem exec_ready (k : ℕ) {w p A B a b out scratch frames frame : ℕ}
     (x : Data 64) (u v : ℕ → ℤ) (hx : NodeReady p k a b out scratch frames frame x)
     (hl : NodeLayout p k a b out scratch frames frame)
@@ -69,8 +46,7 @@ theorem exec_ready (k : ℕ) {w p A B a b out scratch frames frame : ℕ}
     (hmag : GenericRAM.Signed.Fits w (magnitudeBound p A B k : ℤ))
     (haddr : Fits (w + 2) (addressBound frames frame k)) :
     ∃ y, NodeResult p k out scratch frames frame u v x y ∧
-      ∀ z T, ExecWithin (w + 2) controller y z T →
-        ExecWithin (w + 2) controller x z (traceBudget p k + T) := by
+      LoopPrefix (w + 2) (.lt Reg.zero Reg.active) step x y (traceBudget p k) := by
   induction k generalizing A B a b out scratch frame x u v with
   | zero =>
     exact exec_ready_zero x u v hx hl
@@ -92,7 +68,7 @@ theorem exec_ready (k : ℕ) {w p A B a b out scratch frames frame : ℕ}
             (Cslib.Algorithms.MatrixMultiplication.Strassen.leftOperand p k u phase)
             (Cslib.Algorithms.MatrixMultiplication.Strassen.rightOperand p k v phase)
             child returned ∧
-          Continues (w + 2) child returned (traceBudget p k) ∧
+          LoopPrefix (w + 2) (.lt Reg.zero Reg.active) step child returned (traceBudget p k) ∧
           (Cond.lt Reg.zero Reg.active).Holds returned := by
       obtain ⟨returned, childResult, childExecution⟩ := ih child _ _ pending.ready hl.child
         (fun j hj => (Cslib.Algorithms.MatrixMultiplication.Strassen.operands_natAbs_le
@@ -107,7 +83,7 @@ theorem exec_ready (k : ℕ) {w p A B a b out scratch frames frame : ℕ}
     have remaining (phase : Fin 7) : ∀ child : Data 64,
         PendingChild p k a b out scratch frames frame phase u v x child →
         ∃ y, NodeResult p (k + 1) out scratch frames frame u v child y ∧
-          Continues (w + 2) child y (suffixBudget p k phase) := by
+          LoopPrefix (w + 2) (.lt Reg.zero Reg.active) step child y (suffixBudget p k phase) := by
       refine Fin.reverseInduction ?_ ?_ phase
       · intro child pending
         obtain ⟨returned, childResult, childExecution, active⟩ := runChild 6 child pending
@@ -116,8 +92,8 @@ theorem exec_ready (k : ℕ) {w p A B a b out scratch frames frame : ℕ}
         refine ⟨y, { finalResult with outside := (fun d hd =>
             (finalResult.outside d hd).trans
               (childResult.outside d (fun h => hd (NodeWrites.child_subset hl h)))) }, ?_⟩
-        simpa [suffixBudget, Nat.add_assoc] using
-          continues_trans childExecution (continues_step active stepRun)
+        rw [suffixBudget, Fin.reverseInduction_last]
+        exact childExecution.trans (LoopPrefix.single active stepRun)
       · intro current inductionRemaining child pending
         obtain ⟨returned, childResult, childExecution, active⟩ :=
           runChild current.castSucc child pending
@@ -127,9 +103,8 @@ theorem exec_ready (k : ℕ) {w p A B a b out scratch frames frame : ℕ}
         refine ⟨y, { result with outside := (fun d hd =>
             ((result.outside d hd).trans (stepOutside d hd)).trans
               (childResult.outside d (fun h => hd (NodeWrites.child_subset hl h)))) }, ?_⟩
-        have hb := suffixBudget_next p k current
-        exact fun z T hz => (continues_trans childExecution
-          (continues_trans (continues_step active stepRun) rest) z T hz).mono (by omega)
+        rw [suffixBudget, Fin.reverseInduction_castSucc]
+        exact childExecution.trans ((LoopPrefix.single active stepRun).trans rest)
     obtain ⟨first, firstStep, firstPending, firstOutside⟩ :=
       exec_first_pending x u v hx hl hu hv hleft hright hmag haddr
     obtain ⟨y, result, rest⟩ := remaining 0 first firstPending
@@ -138,7 +113,11 @@ theorem exec_ready (k : ℕ) {w p A B a b out scratch frames frame : ℕ}
       decide
     refine ⟨y, { result with outside := (fun d hd =>
         (result.outside d hd).trans (firstOutside d hd)) },
-      fun z T hz => (continues_trans (continues_step active firstStep) rest z T hz).mono
-        (by simp only [traceBudget, suffixBudget]; omega)⟩
+      ((LoopPrefix.single active firstStep).trans rest).mono
+        (by
+          change 68 * (4 ^ k * p) + 77 + 2 + _ ≤ 7 * traceBudget p k + 692 * (4 ^ k * p) + 900
+          unfold suffixBudget
+          dsimp [Fin.reverseInduction, Fin.reverseInduction.go, receiveBudget]
+          lia)⟩
 
 end Cslib.Algorithms.WordRAM.Strassen

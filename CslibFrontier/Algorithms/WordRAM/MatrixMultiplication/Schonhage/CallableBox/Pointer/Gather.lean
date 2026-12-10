@@ -79,7 +79,6 @@ theorem exec_gather {W b S A Q s t q : ℕ} (x : Data 173)
     ∃ y, ExecWithin W gather x y (gatherTime A Q) ∧
       y.mem = gatherMemory x.mem b S A Q s t q ∧
       ∀ i : Fin 173, i.val < 166 → y.regs i = x.regs i := by
-  refine WP.exists_execWithin ?_
   unfold gather headerArguments leftArguments rightArguments queryArguments
   wram_exec *
   wram_call exec_copy with a ⟨am, _, adst, _, ar⟩

@@ -10,6 +10,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Arithmetic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Controlled integer polynomial families
@@ -99,8 +100,7 @@ arity, bounds and modular evaluator at the same counting level. -/
   cutoff := C.cutoff ∘ g
   cutoff_computable := C.cutoff_computable.comp hg
   evaluate := fun q => C.evaluate (g q.1, q.2)
-  evaluate_mem := CountingFunction.preprocess C.evaluate_mem
-    ((hg.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
+  evaluate_mem := CountingFunction.preprocess C.evaluate_mem (by polytime)
   evaluate_eq w p z hp hcut := C.evaluate_eq (g w) p z hp hcut
 
 /-- Increasing the fixed counting level retains the same bounds and evaluator. -/
@@ -129,7 +129,7 @@ noncomputable def ite (CP : Controlled P enc a) (CQ : Controlled Q enc a) (guard
   cutoff_computable := ComputableInPolyTime.binary_max' CP.cutoff_computable CQ.cutoff_computable
   evaluate q := if guard q.1 then CP.evaluate q else CQ.evaluate q
   evaluate_mem := CountingFunction.ite
-    (CountingFunction.of_polyTime (hguard.comp (ComputableInPolyTime.fst _ _)))
+    (CountingFunction.of_polyTime (by polytime))
     CP.evaluate_mem CQ.evaluate_mem
   evaluate_eq w p z hp hcut := by
     cases h : guard w
@@ -174,8 +174,7 @@ noncomputable def ite (CP : Controlled P enc a) (CQ : Controlled Q enc a) (guard
   cutoff_computable := .const 0
   evaluate := fun (w, modulus, _) => (c w % (modulus : ℤ)).toNat
   evaluate_mem := CountingFunction.of_polyTime
-    (ComputableInPolyTime.intBin_emodNat'
-      (hc.comp (ComputableInPolyTime.fst _ _)) (by fun_prop))
+    (ComputableInPolyTime.intBin_emodNat' (by polytime) (by polytime))
   evaluate_eq w p z hp _ := by
     let : NeZero p := ⟨hp.ne_zero⟩
     simpa only [evaluation, eval₂_C, Int.coe_castRingHom, Int.toNat_natCast] using
@@ -197,25 +196,14 @@ bounded by the polynomially many variables, whereas coordinate values are binary
   cutoff := fun _ => 0
   cutoff_computable := .const 0
   evaluate := fun (w, modulus, coordinates) => coordinates[(i w).val]?.getD 0 % modulus
-  evaluate_mem := by
-    apply CountingFunction.of_polyTime
-    have hindex : ComputableInPolyTime
-        (fun q : α × (ℕ × List ℕ) => (i q.1).val) (encEvaluation enc) encUnary :=
-      hi.comp (ComputableInPolyTime.fst _ _)
-    have hcoordinates : ComputableInPolyTime
-        (fun q : α × (ℕ × List ℕ) => q.2.2)
-        (encEvaluation enc) (encList encNat) :=
-      (ComputableInPolyTime.snd encNat (encList encNat)).comp
-        (ComputableInPolyTime.snd enc (encProd encNat (encList encNat)))
-    have hvalue : ComputableInPolyTime
-        (fun q : α × (ℕ × List ℕ) => q.2.2[(i q.1).val]?.getD 0)
-        (encEvaluation enc) encNat :=
-      (ComputableInPolyTime.optionGetD encNat).comp
-        ((ComputableInPolyTime.getElem? (encA := encNat) hcoordinates hindex).prod
-          (ComputableInPolyTime.const 0))
-    exact ComputableInPolyTime.binary_mod' hvalue
-      ((ComputableInPolyTime.fst encNat (encList encNat)).comp
-        (ComputableInPolyTime.snd enc (encProd encNat (encList encNat))))
+  evaluate_mem := CountingFunction.of_polyTime (by
+    change ComputableInPolyTime (fun q : α × (ℕ × List ℕ) => q.2.2[(i q.1).val]?.getD 0 % q.2.1)
+      (encEvaluation enc) encNat
+    exact ComputableInPolyTime.binary_mod'
+      ((ComputableInPolyTime.optionGetD encNat).comp
+        ((ComputableInPolyTime.getElem? (encA := encNat)
+          (by polytime [encEvaluation]) (by polytime [encEvaluation])).prod (.const 0)))
+      (by polytime [encEvaluation]))
   evaluate_eq w p z hp _ := by
     let : NeZero p := ⟨hp.ne_zero⟩
     simp only [evaluation, eval₂_X, ZMod.val_natCast]
@@ -246,7 +234,7 @@ bounded by the polynomially many variables, whereas coordinate values are binary
   evaluate_mem := CountingFunction.nat_mod
     (CountingFunction.map (CountingFunction.prod CP.evaluate_mem CQ.evaluate_mem)
       ComputableInPolyTime.binary_add)
-    (CountingFunction.of_polyTime (by fun_prop))
+    (CountingFunction.of_polyTime (by polytime [encEvaluation]))
   evaluate_eq w p z hp hcut := by
     dsimp only
     let : NeZero p := ⟨hp.ne_zero⟩
@@ -272,7 +260,7 @@ bounded by the polynomially many variables, whereas coordinate values are binary
     CP.evaluate (w, modulus, coordinates) * CQ.evaluate (w, modulus, coordinates) % modulus
   evaluate_mem := CountingFunction.nat_mod
     (CountingFunction.nat_mul CP.evaluate_mem CQ.evaluate_mem)
-    (CountingFunction.of_polyTime (by fun_prop))
+    (CountingFunction.of_polyTime (by polytime [encEvaluation]))
   evaluate_eq w p z hp hcut := by
     dsimp only
     rw [CP.evaluate_eq w p z hp (lt_of_le_of_lt (le_max_left _ _) hcut),
@@ -299,8 +287,8 @@ level, while degree and logarithmic mass bounds require only binary multiplicati
   evaluate := fun (w, modulus, coordinates) =>
     powMod modulus (CP.evaluate (w, modulus, coordinates)) (e w)
   evaluate_mem := CountingFunction.powMod
-    (CountingFunction.of_polyTime (by fun_prop)) CP.evaluate_mem
-    (CountingFunction.of_polyTime (he.comp (ComputableInPolyTime.fst _ _)))
+    (CountingFunction.of_polyTime (by polytime [encEvaluation])) CP.evaluate_mem
+    (CountingFunction.of_polyTime (by polytime [encEvaluation]))
   evaluate_eq w p z hp hcut := by
     dsimp only
     let : NeZero p := ⟨hp.ne_zero⟩

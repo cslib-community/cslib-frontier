@@ -11,7 +11,7 @@ public import CslibFrontier.Foundations.Data.Fintype.OrderStatistic
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
 public import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Tactic.Linarith
+import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Phantom-voter median mechanisms on closed real intervals
@@ -67,38 +67,17 @@ outcome unchanged ([SchummerVohra2007], §10.2.1, p. 247). -/
 @[expose] def IsAnonymous {ι G : Type*} (f : (ι → G) → G) : Prop :=
   ∀ (σ : Equiv.Perm ι) (x : ι → G), f (x ∘ σ) = f x
 
-private lemma exists_perm_image_eq_of_card_eq {α : Type*} [Finite α] {S T : Finset α}
-    (hcard : S.card = T.card) :
-    ∃ σ : Equiv.Perm α, ∀ i, σ i ∈ S ↔ i ∈ T := by
-  classical
-  let _ := Fintype.ofFinite α
-  let e1 : {i : α // i ∈ T} ≃ {i : α // i ∈ S} :=
-    Fintype.equivOfCardEq (by simp only [Fintype.card_coe, hcard])
-  let e2 : {i : α // i ∉ T} ≃ {i : α // i ∉ S} :=
-    Fintype.equivOfCardEq (by simp only [Fintype.card_subtype_compl, Fintype.card_coe, hcard])
-  refine ⟨(Equiv.sumCompl (· ∈ T)).symm.trans
-    ((Equiv.sumCongr e1 e2).trans (Equiv.sumCompl (· ∈ S))), fun i => ?_⟩
-  by_cases hi : i ∈ T
-  · simp only [Equiv.trans_apply, Equiv.sumCompl_symm_apply_of_pos hi, Equiv.sumCongr_apply,
-      Sum.map_inl, Equiv.sumCompl_apply_inl]
-    exact iff_of_true (e1 ⟨i, hi⟩).property hi
-  · simp only [Equiv.trans_apply, Equiv.sumCompl_symm_apply_of_neg hi, Equiv.sumCongr_apply,
-      Sum.map_inr, Equiv.sumCompl_apply_inr]
-    exact iff_of_false (e2 ⟨i, hi⟩).property hi
-
 /-- An anonymous rule assigns the same outcome to any two two-valued profiles whose first-value
 coalitions `S` and `T` have equal cardinality. -/
-theorem IsAnonymous.apply_ite_eq_of_card_eq {ι G : Type*} [Finite ι] {f : (ι → G) → G}
+theorem IsAnonymous.apply_ite_eq_of_card_eq {ι G : Type*} {f : (ι → G) → G}
     (hf : IsAnonymous f) {S T : Finset ι} [DecidablePred (· ∈ S)] [DecidablePred (· ∈ T)]
     (hcard : S.card = T.card) (u v : G) :
     f (fun i => if i ∈ S then u else v) = f (fun i => if i ∈ T then u else v) := by
-  obtain ⟨σ, hσ⟩ := exists_perm_image_eq_of_card_eq hcard
+  obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_map_finset_eq T S hcard.symm
   have hcomp : (fun i => if i ∈ S then u else v) ∘ σ = fun i => if i ∈ T then u else v := by
     funext i
-    simp only [Function.comp_apply]
-    by_cases hi : i ∈ T
-    · rw [ite_eq_left ((hσ i).mpr hi), ite_eq_left hi]
-    · rw [ite_eq_right (mt (hσ i).mp hi), ite_eq_right hi]
+    have hmem : σ i ∈ S ↔ i ∈ T := hσ ▸ Finset.mem_map' σ.toEmbedding
+    simp only [Function.comp_apply, hmem]
   rw [← hcomp, hf σ]
 
 /-! ### Phantom-voter median rule and Exercise 10.2 -/

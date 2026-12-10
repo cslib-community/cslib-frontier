@@ -13,7 +13,9 @@ public import CslibFrontier.Crypto.Computational.Prediction
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Hard-core predicates and one-bit expansion
@@ -134,12 +136,7 @@ theorem isPPT_hardCorePredictor {adversary : Distinguisher}
     (ha : IsPPT encBool adversary) (trial : Bool) :
     IsPPT encBool (hardCorePredictor adversary trial) := by
   apply IsPPTOn.isPPT
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encUnary encBits) encBool)
-  have hbit := ComputableInPolyTime.bitsCons hp.snd' (ComputableInPolyTime.const [])
-  have hword := ComputableInPolyTime.bitsAppend hp.fst'.snd' hbit
-  exact isPPTOn_trialPredictor
-    (ha.preprocess hp.fst'.fst' hword) (ComputableInPolyTime.const trial)
+  exact isPPTOn_trialPredictor (by realize_ppt) (by realize_ppt)
 
 /-- The ideal hybrid replaces the hidden predicate by an independent fair bit. -/
 noncomputable def hardCoreIdeal (f : List Bool → List Bool) (n : ℕ) : PMF (List Bool) := do
@@ -161,10 +158,8 @@ private theorem ideal_probability (f : List Bool → List Bool) (adversary : Dis
         ((Pr[adversary n (f (List.ofFn bits) ++ [false])] +
           Pr[adversary n (f (List.ofFn bits) ++ [true])]) / 2) := by
   simp only [pmf_norm, Game.coe_succProbability, distinguishingGame_eq_bind, hardCoreIdeal,
-    BitString.uniformList, PMF.bind_apply_toReal]
-  refine Finset.sum_congr rfl fun bits _ => ?_
-  norm_num [PMF.uniformOfFintype_apply, Fintype.sum_bool]
-  ring
+    BitString.uniformList, PMF.bind_apply_toReal, Fintype.sum_bool,
+    PMF.uniformOfFintype_bool_apply_toReal, one_div, ← div_eq_inv_mul, ← add_div, add_comm]
 
 private theorem prediction_probability (f : List Bool → List Bool) (predicate : List Bool → Bool)
     (adversary : Distinguisher) (n : ℕ) :
@@ -219,10 +214,9 @@ theorem HardCore.indistinguishable {f : List Bool → List Bool} {predicate : Li
     ComputationallyIndistinguishable (generatorEnsemble (fun seed => f seed ++ [predicate seed]))
       (hardCoreIdeal f) := by
   intro adversary ha
-  refine negligible_of_le ((h.unpredictable _ (isPPT_hardCorePredictor ha false)).add_fun
-    (h.unpredictable _ (isPPT_hardCorePredictor ha true))) fun n => ?_
-  simpa only [eval_prgRealGame] using (hardCore_advantage_le f predicate adversary n).trans
-    (div_le_self (by positivity) (by norm_num))
+  have _ (b : Bool) := h.unpredictable _ (isPPT_hardCorePredictor ha b)
+  negligible using fun n => by
+    simpa only [eval_prgRealGame] using hardCore_advantage_le f predicate adversary n
 
 /-- If the image function preserves uniform seeds, the ideal hybrid is uniform at length n+1. -/
 theorem HardCore.indistinguishable_of_uniform {f : List Bool → List Bool}

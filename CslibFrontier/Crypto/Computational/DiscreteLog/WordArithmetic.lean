@@ -1,0 +1,245 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Computational.DiscreteLog
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Computational.DiffieHellman
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Foundations.FieldTheory.Finite.Basic
+import CslibFrontier.Tactic.RealizePPT
+
+/-!
+# Generic Word-Level Modular Arithmetic and Multi-Scalar Group Multiplication
+
+Shared word-level `ℕ`-arithmetic and group multi-scalar operations over a `PrimeOrderGroupFamily`,
+with `ZMod q` correctness lemmas and uniform `ComputableInPolyTime` certificates:
+
+* `Cslib.Crypto.PrimeOrderGroupFamily.invModNat`: modular inverse modulo prime `q` via Fermat's
+  little theorem `(x % q) ^ (q - 2) % q`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.negModNat`: modular negation `(q - a % q) % q`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.dotProductNat`: modular dot product `∑ a_i * b_i % q`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.groupMsmWord`: multi-scalar multiplication over encoded
+  group elements and natural-number scalars.
+-/
+
+public section
+
+namespace Cslib.Crypto.PrimeOrderGroupFamily
+
+open Turing.MultiTapeTM
+
+/-- Multiplicative inverse modulo prime `q`, computed via Fermat's little theorem. -/
+@[expose] def invModNat (q x : ℕ) : ℕ :=
+  (x % q) ^ (q - 2) % q
+
+/-- Modulo a prime `q`, `invModNat q x` equals `(x : ZMod q)⁻¹` whenever `(x : ZMod q) ≠ 0`. -/
+theorem invModNat_cast {q : ℕ} [Fact q.Prime] {x : ℕ} (hx : (x : ZMod q) ≠ 0) :
+    (invModNat q x : ZMod q) = (x : ZMod q)⁻¹ := by
+  simp only [invModNat, ZMod.natCast_mod, Nat.cast_pow]
+  exact ZMod.pow_card_sub_two_eq_inv hx
+
+/-- Modulo a prime `q`, `invModNat q x.val.val` equals the canonical `(x⁻¹).val.val`. -/
+theorem invModNat_unit_val {q : ℕ} (hq : q.Prime) (x : (ZMod q)ˣ) :
+    invModNat q x.val.val = (x⁻¹ : _).val.val := by
+  suffices h : ∀ [Fact q.Prime], invModNat q x.val.val = (x⁻¹ : _).val.val from @h ⟨hq⟩
+  intro _
+  have hx0 : ((x.val.val : ℕ) : ZMod q) = x.val := ZMod.natCast_zmod_val x.val
+  have hlt : invModNat q x.val.val < q := by simp only [invModNat]; exact Nat.mod_lt _ hq.pos
+  have hc := invModNat_cast (q := q) (x := x.val.val) (by rw [hx0]; exact x.ne_zero)
+  rw [hx0, ← Units.val_inv_eq_inv_val] at hc
+  have hv := congrArg ZMod.val hc
+  rwa [ZMod.val_natCast_of_lt hlt] at hv
+
+/-- Modular negation on natural numbers reduced modulo `q`. -/
+@[expose] def negModNat (q a : ℕ) : ℕ :=
+  (q - a % q) % q
+
+/-- Modulo any `q > 0`, `negModNat q a` casts to `-(a : ZMod q)`. -/
+theorem negModNat_natCast {q : ℕ} [NeZero q] (a : ℕ) :
+    ((negModNat q a : ℕ) : ZMod q) = -(a : ZMod q) := by
+  simp only [negModNat, ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg]
+
+/-- Modulo any `q > 0`, `negModNat q a.val` equals `(-a).val`. -/
+theorem negModNat_cast {q : ℕ} [NeZero q] (a : ZMod q) :
+    negModNat q a.val = (-a).val := by
+  have hcast : ((negModNat q a.val : ℕ) : ZMod q) = -a := by
+    rw [negModNat_natCast, ZMod.natCast_zmod_val]
+  have hv := congrArg ZMod.val hcast
+  rwa [ZMod.val_natCast_of_lt (show negModNat q a.val < q from Nat.mod_lt _ (NeZero.pos q))] at hv
+
+/-- Modular dot product `∑ a_i * b_i % q` on natural-number lists. -/
+@[expose] def dotProductNat (q : ℕ) (a b : List ℕ) : ℕ :=
+  (a.zip b).foldl (fun acc p => (acc + p.1 * p.2) % q) 0
+
+/-- For `0 < q`, `dotProductNat q a b` is always strictly less than `q`. -/
+theorem dotProductNat_lt {q : ℕ} (hq : 0 < q) (a b : List ℕ) : dotProductNat q a b < q := by
+  unfold dotProductNat
+  have aux : ∀ (l : List (ℕ × ℕ)) (acc : ℕ), acc < q →
+      l.foldl (fun acc p => (acc + p.1 * p.2) % q) acc < q := by
+    intro l
+    induction l with
+    | nil => intro acc hacc; exact hacc
+    | cons _ l ih => intro acc _; exact ih _ (Nat.mod_lt _ hq)
+  exact aux _ 0 hq
+
+/-- Casting `dotProductNat q u v` into `ZMod q` equals the sum of elementwise products. -/
+theorem dotProductNat_cast (q : ℕ) (u v : List ℕ) :
+    (dotProductNat q u v : ZMod q) =
+      ((u.zip v).map fun p => (p.1 : ZMod q) * p.2).sum := by
+  have aux (l : List (ℕ × ℕ)) (init : ℕ) :
+      ((l.foldl (fun acc p => (acc + p.1 * p.2) % q) init : ℕ) : ZMod q) =
+        (init : ZMod q) + (l.map fun p => (p.1 : ZMod q) * p.2).sum := by
+    induction l generalizing init with
+    | nil => simp
+    | cons p l ih =>
+      rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, ZMod.natCast_mod, Nat.cast_add,
+        Nat.cast_mul, add_assoc]
+  simpa only [dotProductNat, Nat.cast_zero, zero_add] using aux (u.zip v) 0
+
+/-- On canonical `Fin n` `ZMod q` vectors, `dotProductNat` computes `dotProduct a b`. -/
+theorem dotProductNat_ofFn (q n : ℕ) [NeZero q] (a b : Fin n → ZMod q) :
+    (dotProductNat q (List.ofFn fun i => (a i).val) (List.ofFn fun i => (b i).val) : ZMod q) =
+      dotProduct a b := by
+  rw [dotProductNat_cast]
+  simp only [dotProduct]
+  have hzip : (List.ofFn fun i => (a i).val).zip (List.ofFn fun i => (b i).val) =
+      List.ofFn fun i => ((a i).val, (b i).val) := by
+    apply List.ext_getElem (by simp)
+    intro i hi _
+    simp only [List.length_zip, List.length_ofFn, min_self] at hi
+    simp only [List.getElem_zip, List.getElem_ofFn]
+  rw [hzip, List.map_ofFn, List.sum_ofFn]
+  exact Finset.sum_congr rfl fun i _ => by
+    simp only [Function.comp_apply, ZMod.natCast_zmod_val]
+
+variable (F : PrimeOrderGroupFamily)
+
+/-- `invModNat` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_invModNat {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {x : α → ℕ}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hx : ComputableInPolyTime x enc encNat) :
+    ComputableInPolyTime (fun a => invModNat (F.order (d a)) (x a)) enc encNat :=
+  .binary_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt) fun a =>
+    (F.prime_order (d a)).pos
+
+/-- `negModNat` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_negModNat {α : Type} {enc : α ↪ List Bool}
+    {q a : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
+    (ha : ComputableInPolyTime a enc encNat) :
+    ComputableInPolyTime (fun x => negModNat (q x) (a x)) enc encNat := by
+  realize_ppt [negModNat]
+
+/-- `dotProductNat` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_dotProductNat {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {u v : α → List ℕ}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hu : ComputableInPolyTime u enc (encList encNat))
+    (hv : ComputableInPolyTime v enc (encList encNat)) :
+    ComputableInPolyTime (fun a => dotProductNat (F.order (d a)) (u a) (v a)) enc encNat := by
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
+  refine ComputableInPolyTime.foldlWith_of_bounded_growth
+    (encA := encProd encNat encNat) (encL := encList (encProd encNat encNat))
+    (encB := encNat) (encP := encNat)
+    (par := fun a => F.order (d a)) (list := fun a => (u a).zip (v a)) (init := fun _ => 0)
+    (step := fun q acc p => (acc + p.1 * p.2) % q) hq (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (growth := fun a => (encNat (F.order (d a))).length) hq.polyBounded_length ?_
+  intro a state value _
+  have hlt := Nat.mod_lt (state + value.1 * value.2) (F.prime_order (d a)).pos
+  simp only [encNat_apply, Nat.size_eq_bits_len] at *
+  exact (Nat.size_le_size hlt.le).trans (Nat.le_add_left _ _)
+
+/-- Multi-scalar group multiplication on encoded element words and natural-number scalars. -/
+@[expose] def groupMsmWord (d : F.Desc) (scalars : List ℕ) (elems : List (List Bool)) : List Bool :=
+  (scalars.zip elems).foldl (fun acc p => F.add (d, acc, F.smul (d, p.1, p.2))) (F.encode d 0)
+
+private theorem foldl_groupMsmWord_encode (d : F.Desc) (pairs : List (ℕ × F.Carrier d))
+    (init : F.Carrier d) :
+    (pairs.map fun p => (p.1, F.encode d p.2)).foldl
+        (fun acc p => F.add (d, acc, F.smul (d, p.1, p.2))) (F.encode d init) =
+      F.encode d (init + (pairs.map fun p => (p.1 : ZMod (F.order d)) • p.2).sum) := by
+  induction pairs generalizing init with
+  | nil => simp
+  | cons p pairs ih =>
+    rw [List.map_cons, List.foldl_cons, F.smul_encode, F.add_encode, ih, List.map_cons,
+      List.sum_cons, add_assoc]
+
+/-- On encoded `Fin n` vectors, `groupMsmWord` computes `∑ s_i • g_i`. -/
+theorem groupMsmWord_ofFn (d : F.Desc) {n : ℕ} (s : Fin n → ZMod (F.order d))
+    (g : Fin n → F.Carrier d) :
+    F.groupMsmWord d (List.ofFn fun i => (s i).val) (List.ofFn fun i => F.encode d (g i)) =
+      F.encode d (∑ i : Fin n, s i • g i) := by
+  rw [groupMsmWord]
+  have hzip : (List.ofFn fun i => (s i).val).zip (List.ofFn fun i => F.encode d (g i)) =
+      (List.ofFn fun i => ((s i).val, g i)).map fun p => (p.1, F.encode d p.2) := by
+    apply List.ext_getElem (by simp)
+    intro i hi _
+    simp only [List.length_zip, List.length_ofFn, min_self] at hi
+    simp only [List.getElem_zip, List.getElem_map, List.getElem_ofFn]
+  rw [hzip, foldl_groupMsmWord_encode, zero_add, List.map_ofFn, List.sum_ofFn]
+  congr 1
+  exact Finset.sum_congr rfl fun i _ => by simp
+
+private theorem zip_map_encode (d : F.Desc) (s : List ℕ) (e : List (F.Carrier d)) :
+    s.zip (e.map (F.encode d)) = (s.zip e).map fun p => (p.1, F.encode d p.2) := by
+  induction s generalizing e with
+  | nil => simp
+  | cons a s ih =>
+    cases e with
+    | nil => simp
+    | cons b e => simp [ih]
+
+/-- `groupMsmWord` distributes over list append when the prefix lengths match. -/
+theorem groupMsmWord_append (d : F.Desc) (s₁ s₂ : List ℕ) (e₁ e₂ : List (F.Carrier d))
+    (hlen : s₁.length = e₁.length) :
+    F.groupMsmWord d (s₁ ++ s₂) ((e₁ ++ e₂).map (F.encode d)) =
+      F.add (d, F.groupMsmWord d s₁ (e₁.map (F.encode d)),
+        F.groupMsmWord d s₂ (e₂.map (F.encode d))) := by
+  have hz := fun l init => foldl_groupMsmWord_encode F d l init
+  have hA : (s₁ ++ s₂).zip ((e₁ ++ e₂).map (F.encode d)) =
+      (s₁.zip e₁ ++ s₂.zip e₂).map fun p => (p.1, F.encode d p.2) := by
+    rw [zip_map_encode, List.zip_append hlen, List.map_append]
+  rw [groupMsmWord, groupMsmWord, groupMsmWord, hA, zip_map_encode, zip_map_encode,
+    hz, hz, hz, zero_add, zero_add, zero_add, List.map_append, List.sum_append, F.add_encode]
+
+/-- `groupMsmWord` is uniformly computable in polynomial time on valid encoded elements. -/
+theorem computableInPolyTime_groupMsmWord_on {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {scalars : α → List ℕ} {elems : α → List (List Bool)}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hscalars : ComputableInPolyTime scalars enc (encList encNat))
+    (helems : ComputableInPolyTime elems enc (encList encBits))
+    (hvalid : ∀ a, ∀ e ∈ elems a, e ∈ Set.range (F.encode (d a))) :
+    ComputableInPolyTime (fun a => F.groupMsmWord (d a) (scalars a) (elems a)) enc encBits := by
+  obtain ⟨c, k, hlen⟩ := F.exists_length_encode_le
+  exact (ComputableInPolyTime.foldlWith_spec
+    (encA := encProd encNat encBits) (encL := encList (encProd encNat encBits))
+    (encB := encBits) (encP := F.encDesc)
+    (par := d) (list := fun a => (scalars a).zip (elems a))
+    (init := fun a => F.encode (d a) 0)
+    (step := fun d' acc p => F.add (d', acc, F.smul (d', p.1, p.2)))
+    hd (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (fun a _ state => state ∈ Set.range (F.encode (d a)))
+    (fun a => ⟨0, rfl⟩)
+    (by
+      rintro a consumed _ ⟨s, e⟩ hprefix ⟨g, rfl⟩
+      have hmem : (s, e) ∈ (scalars a).zip (elems a) :=
+        hprefix.subset (List.mem_append_right _ (List.mem_singleton_self _))
+      have he : e ∈ elems a := (List.of_mem_zip hmem).2
+      obtain ⟨x, rfl⟩ := hvalid a e he
+      exact ⟨g + (s : ZMod (F.order (d a))) • x, by simp [F.smul_encode, F.add_encode]⟩)
+    (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k)
+    (by growth_poly)
+    (fun a _ _ _ ⟨g, hg⟩ => by simpa [← hg] using hlen (d a) g)).1.of_enc_eq fun _ => rfl
+
+end Cslib.Crypto.PrimeOrderGroupFamily

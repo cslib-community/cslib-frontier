@@ -12,9 +12,9 @@ public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Uniform.AffineLine
-import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -165,20 +165,8 @@ theorem eval_icGen_view_eq {q : ℕ} [Fact (Nat.Prime q)] (s : ZMod q) :
         (PMF.uniformOfFintype (ZMod q)).map fun c => (⟨b.val, c⟩ : CheckVec q) := by
   simp only [icGen, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
     PMF.map_bind, PMF.pure_map]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.uniformOfFintype (ZMod q)ˣ).bind (funext fun b => ?_)
-  have hb : b.val ≠ 0 := b.ne_zero
-  calc ((PMF.uniformOfFintype (ZMod q)).bind fun y =>
-          PMF.pure (⟨b.val, s + y * b.val⟩ : CheckVec q))
-      = (PMF.uniformOfFintype (ZMod q)).map (fun y => (⟨b.val, s + y * b.val⟩ : CheckVec q)) :=
-          rfl
-    _ = ((PMF.uniformOfFintype (ZMod q)).map (fun y => s + b.val • y)).map
-          (fun c => (⟨b.val, c⟩ : CheckVec q)) := by
-          rw [PMF.map_comp]
-          refine congrArg _ (funext fun y => ?_)
-          simp [smul_eq_mul, mul_comm]
-    _ = (PMF.uniformOfFintype (ZMod q)).map (fun c => (⟨b.val, c⟩ : CheckVec q)) := by
-          rw [Cslib.Probability.PMF.map_add_smul_uniformOfFintype s hb]
+  pmf_swap with b
+  relabel_uniform ((Equiv.mulRight₀ b.val b.ne_zero).trans (Equiv.addLeft s))
 
 /-- **Exact Receiver Privacy / Zero-Knowledge (single vector)**: for any two secrets
 `s₁, s₂ : ZMod q`, `R`'s marginal view in `icGen` is identically distributed. -/
@@ -212,12 +200,6 @@ private theorem forge_decide_eq {q : ℕ} [Fact (Nat.Prime q)] {sig sig' : Signa
       decide ((sig.val - sig'.val) * (sig'.mask - sig.mask)⁻¹ = b) := by
   rw [decide_eq_decide, and_iff_right hs, forge_eq_iff,
     mul_inv_eq_iff_eq_mul₀ (sub_ne_zero.mpr hm), mul_comm b, eq_comm]
-
-private theorem probability_le_one_div_of_eval_le {α : ProbComp Bool} {m : ℕ}
-    (hm : m ≠ 0) (h : (ProbComp.eval α) true ≤ (m : ℝ≥0∞)⁻¹) :
-    Pr[α] ≤ 1 / (m : ℝ) := by
-  rw [one_div, ← ENNReal.toReal_natCast, ← ENNReal.toReal_inv]
-  exact ENNReal.toReal_mono (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hm)) h
 
 /-- **Exact Unforgeability / Non-repudiation (unit key `b : (ZMod q)ˣ`)**: for prime `q` and any
 forged `sig'` with `sig'.val ≠ sig.val`, `icForgeUnitsGame` accepts with exact probability `0` when
@@ -295,13 +277,9 @@ theorem icBatchGen_receiverView_indep {q k : ℕ} [Fact (Nat.Prime q)] (s₁ s�
             (fun j : Fin k => (⟨(b j).val, c j⟩ : CheckVec q)) := by
     simp only [icBatchGen, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.uniformOfFintype (Fin k → (ZMod q)ˣ)).bind (funext fun b => ?_)
-    let e : (Fin k → ZMod q) ≃ (Fin k → ZMod q) :=
-      Equiv.piCongrRight fun j =>
-        (Equiv.mulRight₀ (b j).val (b j).ne_zero).trans (Equiv.addLeft s)
-    conv_rhs => rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-    rfl
+    pmf_swap with b
+    relabel_uniform (Equiv.piCongrRight fun j =>
+      (Equiv.mulRight₀ (b j).val (b j).ne_zero).trans (Equiv.addLeft s))
   rw [hview s₁, hview s₂]
 
 /-- Adaptive `k`-fold forging game against `adv` over uniform unit keys
@@ -359,10 +337,10 @@ theorem eval_icBatchForgeUnitsAdvGame_le {q k : ℕ} [Fact (Nat.Prime q)] (s : Z
 /-- Real-valued `k`-fold adaptive unforgeability bound `≤ 1 / (q - 1) ^ k` over `(ZMod q)ˣ`. -/
 theorem probability_icBatchForgeUnitsAdvGame_le {q k : ℕ} [Fact (Nat.Prime q)]
     (s : ZMod q) (adv : BatchSignature q k → ProbComp (BatchSignature q k)) :
-    Pr[icBatchForgeUnitsAdvGame q k s adv] ≤ 1 / (((q - 1) ^ k : ℕ) : ℝ) :=
-  probability_le_one_div_of_eval_le
-    (pow_ne_zero k (Nat.sub_ne_zero_of_lt (Fact.out : Nat.Prime q).one_lt))
-    (eval_icBatchForgeUnitsAdvGame_le s adv)
+    Pr[icBatchForgeUnitsAdvGame q k s adv] ≤ 1 / (((q - 1) ^ k : ℕ) : ℝ) := by
+  have := pow_ne_zero k (Nat.sub_ne_zero_of_lt (Fact.out : Nat.Prime q).one_lt)
+  rw [one_div]
+  ennreal_to_real using eval_icBatchForgeUnitsAdvGame_le s adv
 
 /-! ### 3. Dealer-to-Intermediary consistency check (honest `I, R`, corrupt `D`) -/
 
@@ -421,15 +399,13 @@ theorem eval_dealerCheckTranscript_eq {q : ℕ} [NeZero q] (sig : Signature q)
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   pmf_hoist (occ := 3) (PMF.uniformOfFintype (ZMod q))
   pmf_swap with d
-  rw [← Cslib.Probability.PMF.uniformOfFintype_bind_sub_right (d * sig.val)]
-  refine congrArg (PMF.uniformOfFintype (ZMod q)).bind (funext fun s₁ => ?_)
-  rw [← Cslib.Probability.PMF.uniformOfFintype_bind_sub_right (d * sig.mask)]
-  refine congrArg (PMF.uniformOfFintype (ZMod q)).bind (funext fun y₁ => ?_)
-  have hid : (s₁ - d * sig.val) + (y₁ - d * sig.mask) * check.key =
-      s₁ + y₁ * check.key - d * check.tag := by
+  relabel_uniform (· + d * sig.val) with s₀
+  relabel_uniform (· + d * sig.mask) with y₀
+  have hid : s₀ + y₀ * check.key =
+      (s₀ + d * sig.val) + (y₀ + d * sig.mask) * check.key - d * check.tag := by
     have hp : sig.val + sig.mask * check.key = check.tag := hprim
     linear_combination -d * hp
-  simp only [sub_add_cancel, hid]
+  simp only [hid]
 
 /-- **Exact dishonest-dealer detection**: if `¬ check.Verify sig`
 (`sig.val + sig.mask * check.key ≠ check.tag`), then for ANY auxiliary choices `(aux, auxTag)`

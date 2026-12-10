@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.NoPorts
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -360,9 +361,8 @@ theorem noPortsDictionaryBound_of_dictionarySources {K : Type*} [Field K]
   obtain ⟨p, rfl⟩ : ∃ p, a = 2 * p := ⟨a / 2, (Nat.two_mul_div_two_of_even hae).symm⟩
   obtain ⟨P, hcert, hrad, ⟨v, hv, hlow⟩, hup⟩ :=
     hd (2 * p) t D L hde (by omega) ht hD A term hdict
-  have hd2' : (2 : ℝ) ≤ d := by exact_mod_cast hd2
   set m := log (2 * (d : ℝ)) with hmdef
-  have hm : 0 < m := log_pos (by linarith)
+  have hm : 0 < m := log_pos (by cast_linarith)
   set X : ℝ := d + (1 + d / ((2 * p : ℕ) : ℝ)) * log (d * ((2 * p : ℕ) : ℝ)) ^ 2 with hXdef
   have hX : 0 ≤ X := by positivity
   -- Without products, the upper price contradicts the lower price.
@@ -378,23 +378,21 @@ theorem noPortsDictionaryBound_of_dictionarySources {K : Type*} [Field K]
     exact Finset.mem_biUnion.mp hk
   have hcols : 0 < d * (2 * p) := Nat.mul_pos (by omega) (by omega)
   obtain ⟨f₀, -, -⟩ := hcover ⟨0, hL⟩ ⟨0, hcols⟩
-  have hD1 : (1 : ℝ) ≤ D := by exact_mod_cast f₀.pos
   set Q := log (2 * d * D) with hQdef
-  have hmQ : m ≤ Q := log_le_log (by linarith) (by nlinarith)
+  have hmQ : m ≤ Q := log_le_log (by cast_linarith) (by cast_nlinarith [f₀.pos])
   have hQ : 0 < Q := hm.trans_le hmQ
   -- The label of each column in each product.
   choose g hg using hcover
   -- The parameters of the grid.
-  have hn : ((2 * p : ℕ) : ℝ) ≤ d := by exact_mod_cast had
-  have hn1 : (1 : ℝ) ≤ ((2 * p : ℕ) : ℝ) := by exact_mod_cast (show 1 ≤ 2 * p by omega)
-  have hlogn : log 2 ≤ log (d * ((2 * p : ℕ) : ℝ)) := log_le_log (by norm_num) (by nlinarith)
+  have hlogn : log 2 ≤ log (d * ((2 * p : ℕ) : ℝ)) :=
+    log_le_log (by norm_num) (by cast_nlinarith)
   have hM1 : 1 ≤ 100 * log (d * ((2 * p : ℕ) : ℝ)) := by
     have := Real.one_sub_inv_le_log_of_pos (show (0 : ℝ) < 2 by norm_num)
     norm_num at this
     linarith
   have hMm : 100 * log (d * ((2 * p : ℕ) : ℝ)) ≤ 200 * m := by
     have : log (d * ((2 * p : ℕ) : ℝ)) ≤ log ((2 * d) * (2 * d)) :=
-      log_le_log (by nlinarith) (by nlinarith)
+      log_le_log (by exact_mod_cast hcols) (by cast_nlinarith)
     have h2 : log ((2 * (d : ℝ)) * (2 * d)) = 2 * m := by
       rw [log_mul (by positivity) (by positivity), hmdef]; ring
     linarith
@@ -411,9 +409,7 @@ theorem noPortsDictionaryBound_of_dictionarySources {K : Type*} [Field K]
       (mul_sqrt_le_quarter hm hmQ hradius hκ hκr)
   have hupper := hup v hv τ (by positivity) hτf g hg _ hsave
   -- Compare the two prices.
-  have hlog2L : 0 ≤ log (2 * (L : ℝ)) := log_nonneg (by
-    have : (1 : ℝ) ≤ L := by exact_mod_cast hL
-    linarith)
+  have hlog2L : 0 ≤ log (2 * (L : ℝ)) := log_nonneg (by cast_linarith)
   set W := √m * log (2 * (L : ℝ)) with hWdef
   have hW : 0 ≤ W := by positivity
   set n : ℝ := ((2 * p : ℕ) : ℝ) with hndef
