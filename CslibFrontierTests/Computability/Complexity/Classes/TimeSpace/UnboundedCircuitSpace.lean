@@ -50,7 +50,7 @@ example :
       false := by
   decide
 
-/-- Direct evaluation of `embedDeMorganInstance` on a 2-gate De Morgan circuit computing
+/-- Direct evaluation of `embedDeMorganInstance` on a 3-gate De Morgan circuit computing
 `¬x₀ ∨ (x₀ ∧ x₁)` across all four 2-bit inputs. -/
 example :
     let c : Circuit Boolean.signature 2 1 :=

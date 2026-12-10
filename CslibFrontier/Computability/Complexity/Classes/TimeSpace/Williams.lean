@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.AffineBound
-import Mathlib.Data.Nat.Sqrt
 
 /-!
 # Williams's square-root-space simulation of deterministic time
