@@ -118,10 +118,7 @@ noncomputable def relRandComplexity [Finite ι] [Nonempty β] (ε : ℝ≥0)
 @[simp]
 theorem relRandComplexity_graph [Finite ι] [Nonempty β] (ε : ℝ≥0) (f : (ι → Bool) → β) :
     relRandComplexity ε (fun x y => y = f x) = randomizedComplexity ε f := by
-  have htot : totalizeRel (fun x y => y = f x) = fun x y => y = f x := by
-    ext x y
-    exact ⟨fun h => h ⟨f x, rfl⟩, fun h _ => h⟩
-  simp only [relRandComplexity, randomizedComplexity, htot]
+  simp only [relRandComplexity, randomizedComplexity, totalizeRel_graph]
 
 /-- For a promise function `(P, f)`, `relRandComplexity` of `fun x y => x ∈ P ∧ y = f x` agrees
 with `randomizedComplexityOn`. -/
@@ -150,10 +147,13 @@ private theorem coe_relRandComplexity [Finite ι] [Nonempty β] (ε : ℝ≥0)
     (R : (ι → Bool) → β → Prop) :
     (relRandComplexity ε R : ℕ∞) =
       (DecisionTree.randomizedCost ι β).simplexComplexity ε (totalizeRel R) := by
-  obtain ⟨μ, -, hμ⟩ := RandomizedCost.exists_simplexComplexity_eq
-    (C := DecisionTree.randomizedCost ι β) (R := totalizeRel R) (ε := ε)
-    (exists_solves_totalizeRel R)
-  exact ENat.natCast_toNat (hμ ▸ ENat.natCast_ne_top _)
+  obtain ⟨t, ht⟩ := exists_solves_totalizeRel R
+  exact ENat.natCast_toNat <| ne_top_of_le_ne_top (ENat.natCast_ne_top _) <|
+    RandomizedCost.simplexComplexity_le_maxCost (C := DecisionTree.randomizedCost ι β)
+      (μ := StdSimplex.single t) fun x =>
+      (StdSimplex.errorProb_single_of_pos
+        (Acc := fun t : DecisionTree ι β => totalizeRel R x (t.eval x))
+        (ht x)).trans_le ε.coe_nonneg
 
 end Definitions
 
@@ -529,7 +529,8 @@ private theorem exists_dom_support_distComplexity_ge [Finite ι] [Nonempty β]
           exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> simp, div_self hM])
     obtain ⟨t, hterr, htd⟩ := RandomizedCost.exists_simplexDistributionalComplexity_eq
       (C := DecisionTree.randomizedCost ι β) (R := totalizeRel R) (ε := ε) ν'
-      (exists_solves_totalizeRel R)
+      (ne_top_of_le_ne_top (coe_relRandComplexity ε R ▸ ENat.natCast_ne_top _)
+        (RandomizedCost.simplexDistributionalComplexity_le_simplexComplexity ν'))
     have hscale : ν.errorProb (fun x => totalizeRel R x (t.eval x)) =
         M * ν'.errorProb (fun x => totalizeRel R x (t.eval x)) := by
       rw [StdSimplex.errorProb_eq_sum, StdSimplex.errorProb_eq_sum,
@@ -788,7 +789,7 @@ theorem le_relRandComplexity_tensorRel [Fintype J] [Finite ι] [Nonempty β]
     obtain ⟨ν, hν, hνle⟩ := exists_dom_support_distComplexity_ge ε' R hdom ν₀
     obtain ⟨μ, hμerr, hμd⟩ := RandomizedCost.exists_simplexComplexity_eq
       (C := DecisionTree.randomizedCost (J × ι) (J → β)) (R := totalizeRel (tensorRel R J))
-      (ε := ε) (exists_solves_totalizeRel (tensorRel R J))
+      (ε := ε) (coe_relRandComplexity ε (tensorRel R J) ▸ ENat.natCast_ne_top _)
     obtain ⟨t₀, ht₀supp, ht₀err⟩ := StdSimplex.exists_errorProb_le
       (fun (t : DecisionTree (J × ι) (J → β)) x => totalizeRel (tensorRel R J) x (t.eval x))
       μ (blockProdSimplex ν) hμerr

@@ -188,10 +188,6 @@ private theorem errorProb_single_of_eq (h : t.eval x = f x) :
     errorProb (StdSimplex.single t : RandomizedDecisionTree ι β) f x = 0 :=
   StdSimplex.errorProb_single_of_pos h
 
-private theorem errorProb_single_of_ne (h : t.eval x ≠ f x) :
-    errorProb (StdSimplex.single t : RandomizedDecisionTree ι β) f x = 1 :=
-  StdSimplex.errorProb_single_of_neg h
-
 theorem Computes.mono (h : μ.Computes ε f) (hε : ε ≤ ε') : μ.Computes ε' f :=
   fun x => (h x).trans hε
 
@@ -294,13 +290,15 @@ noncomputable def randomizedComplexity [Finite ι] (ε : ℝ≥0) (f : (ι → B
 
 variable [Finite ι]
 
-private theorem coe_randomizedComplexity (ε : ℝ≥0) (f : (ι → Bool) → β) :
+/-- Casting `randomizedComplexity ε f` to `ℕ∞` recovers the underlying
+`RandomizedCost.simplexComplexity` of `DecisionTree.randomizedCost`. -/
+theorem coe_randomizedComplexity (ε : ℝ≥0) (f : (ι → Bool) → β) :
     (randomizedComplexity ε f : ℕ∞) =
       (DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => z = f x) := by
   obtain ⟨t, ht, _⟩ := DecisionTree.exists_computes_depth_eq_complexity f
-  obtain ⟨μ, -, hμ⟩ := RandomizedCost.exists_simplexComplexity_eq
-    (C := DecisionTree.randomizedCost ι β) (R := fun x z => z = f x) (ε := ε) ⟨t, ht⟩
-  exact ENat.natCast_toNat (hμ ▸ ENat.natCast_ne_top _)
+  exact ENat.natCast_toNat <| ne_top_of_le_ne_top (ENat.natCast_ne_top _) <|
+    RandomizedCost.simplexComplexity_le_maxCost (C := DecisionTree.randomizedCost ι β)
+      (μ := StdSimplex.single t) (computes_single ht ε.coe_nonneg)
 
 theorem randomizedComplexity_le_depth (h : μ.Computes ε f) : randomizedComplexity ε f ≤ μ.depth :=
   ENat.natCast_le_natCast.mp <|
@@ -310,9 +308,9 @@ theorem randomizedComplexity_le_depth (h : μ.Computes ε f) : randomizedComplex
 `R_ε(f)` computes `f` with error `ε`. -/
 theorem exists_computes_depth_eq_randomizedComplexity (f : (ι → Bool) → β) :
     ∃ μ : RandomizedDecisionTree ι β, μ.Computes ε f ∧ μ.depth = randomizedComplexity ε f := by
-  obtain ⟨t, ht, _⟩ := DecisionTree.exists_computes_depth_eq_complexity f
   obtain ⟨μ, hμ, hd⟩ := RandomizedCost.exists_simplexComplexity_eq
-    (C := DecisionTree.randomizedCost ι β) (R := fun x z => z = f x) (ε := ε) ⟨t, ht⟩
+    (C := DecisionTree.randomizedCost ι β) (R := fun x z => z = f x) (ε := ε)
+    (coe_randomizedComplexity ε f ▸ ENat.natCast_ne_top _)
   exact ⟨μ, hμ, ENat.natCast_inj.mp (hd.trans (coe_randomizedComplexity ε f).symm)⟩
 
 theorem randomizedComplexity_le_iff :

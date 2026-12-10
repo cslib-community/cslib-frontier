@@ -70,28 +70,13 @@ noncomputable def distributionalComplexity [Finite ι] (ε : ℝ≥0) (ν : StdS
 
 variable [Finite ι]
 
-private theorem exists_exact_tree (f : (ι → Bool) → β) :
-    ∃ t : DecisionTree ι β, ∀ x, (DecisionTree.randomizedCost ι β).eval t x = f x :=
-  let ⟨t, ht, _⟩ := DecisionTree.exists_computes_depth_eq_complexity f
-  ⟨t, ht⟩
-
 private theorem coe_distributionalComplexity (ε : ℝ≥0) (ν : StdSimplex ℝ (ι → Bool))
     (f : (ι → Bool) → β) :
     (distributionalComplexity ε ν f : ℕ∞) =
       (DecisionTree.randomizedCost ι β).simplexDistributionalComplexity ε ν
-        (fun x z => z = f x) := by
-  obtain ⟨t, -, ht⟩ := RandomizedCost.exists_simplexDistributionalComplexity_eq
-    (C := DecisionTree.randomizedCost ι β) (R := fun x z => z = f x) (ε := ε) ν
-    (exists_exact_tree f)
-  exact ENat.natCast_toNat (ht ▸ ENat.natCast_ne_top _)
-
-private theorem coe_randomizedComplexity' (ε : ℝ≥0) (f : (ι → Bool) → β) :
-    (randomizedComplexity ε f : ℕ∞) =
-      (DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => z = f x) := by
-  obtain ⟨μ, -, hμ⟩ := RandomizedCost.exists_simplexComplexity_eq
-    (C := DecisionTree.randomizedCost ι β) (R := fun x z => z = f x) (ε := ε)
-    (exists_exact_tree f)
-  exact ENat.natCast_toNat (hμ ▸ ENat.natCast_ne_top _)
+        (fun x z => z = f x) :=
+  ENat.natCast_toNat <| ne_top_of_le_ne_top (coe_randomizedComplexity ε f ▸ ENat.natCast_ne_top _)
+    (RandomizedCost.simplexDistributionalComplexity_le_simplexComplexity ν)
 
 theorem distributionalComplexity_le_depth (h : t.distributionalError ν f ≤ ε) :
     distributionalComplexity ε ν f ≤ t.depth :=
@@ -106,7 +91,7 @@ theorem exists_distributionalError_le_depth_eq_distributionalComplexity
       t.distributionalError ν f ≤ ε ∧ t.depth = distributionalComplexity ε ν f := by
   obtain ⟨t, ht, hd⟩ := RandomizedCost.exists_simplexDistributionalComplexity_eq
     (C := DecisionTree.randomizedCost ι β) (R := fun x z => z = f x) (ε := ε) ν
-    (exists_exact_tree f)
+    (coe_distributionalComplexity ε ν f ▸ ENat.natCast_ne_top _)
   exact ⟨t, ht, ENat.natCast_inj.mp (hd.trans (coe_distributionalComplexity ε ν f).symm)⟩
 
 /-- **The easy direction of Yao's principle**: `D^ν_ε(f) ≤ R_ε(f)` for every distribution `ν` on
@@ -115,7 +100,7 @@ decision tree errs often. -/
 theorem distributionalComplexity_le_randomizedComplexity (ε : ℝ≥0) (ν : StdSimplex ℝ (ι → Bool))
     (f : (ι → Bool) → β) : distributionalComplexity ε ν f ≤ randomizedComplexity ε f :=
   ENat.natCast_le_natCast.mp <| by
-    rw [coe_distributionalComplexity, coe_randomizedComplexity']
+    rw [coe_distributionalComplexity, coe_randomizedComplexity]
     exact RandomizedCost.simplexDistributionalComplexity_le_simplexComplexity ν
 
 /-- **The hard direction of Yao's principle**, by the minimax theorem: if for every distribution
@@ -133,7 +118,7 @@ theorem exists_computes_of_forall_exists_distributionalError_le {ε : ℝ}
 theorem randomizedComplexity_le_iff_forall_distributionalComplexity_le :
     randomizedComplexity ε f ≤ d ↔
       ∀ ν : StdSimplex ℝ (ι → Bool), distributionalComplexity ε ν f ≤ d := by
-  simp_rw [← ENat.natCast_le_natCast, coe_randomizedComplexity', coe_distributionalComplexity]
+  simp_rw [← ENat.natCast_le_natCast, coe_randomizedComplexity, coe_distributionalComplexity]
   exact RandomizedCost.simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le
 
 /-- **Yao's minimax principle**: the randomized decision tree complexity is the largest
@@ -148,9 +133,8 @@ theorem exists_distributionalComplexity_eq_randomizedComplexity (ε : ℝ≥0) (
     ∃ ν : StdSimplex ℝ (ι → Bool), distributionalComplexity ε ν f = randomizedComplexity ε f := by
   obtain ⟨ν, hν⟩ := RandomizedCost.exists_simplexDistributionalComplexity_eq_simplexComplexity
     (C := DecisionTree.randomizedCost ι β) (R := fun x z => z = f x) (ε := ε)
-    (coe_randomizedComplexity' ε f ▸ ENat.natCast_ne_top _)
   exact ⟨ν, ENat.natCast_inj.mp
-    ((coe_distributionalComplexity ε ν f).trans (hν.trans (coe_randomizedComplexity' ε f).symm))⟩
+    ((coe_distributionalComplexity ε ν f).trans (hν.trans (coe_randomizedComplexity ε f).symm))⟩
 
 end QueryComplexity
 
