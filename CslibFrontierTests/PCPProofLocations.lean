@@ -101,8 +101,9 @@ example :
           acceptProb (adaptiveWordVerifier true) (Prover.ofProof π₂)) := by
   obtain ⟨S, hcard, hlog, hacc⟩ :=
     exists_proofLocations_adaptive (enc := Turing.MultiTapeTM.encBool)
-      (r := fun _ => 1) (q := fun _ => 2) adaptiveWordVerifier
-      adaptiveWordVerifier_coins adaptiveWordVerifier_binary adaptiveWordVerifier_queries true
+      (r := fun _ => 1) (q := fun _ => 2) adaptiveWordVerifier true
+      (adaptiveWordVerifier_coins true) (adaptiveWordVerifier_binary true)
+      (adaptiveWordVerifier_queries true)
   have hmem (c : Fin 2) (b : Bool) :
       [c == 1] ∈ S ∧ [c == 1, b, true] ∈ S := by
     let π : List Bool → Bool := fun _ => b
@@ -146,9 +147,8 @@ example :
         acceptProb (pure true : Probability.WordOracleComp Unit Bool) (Prover.ofProof π₁) =
           acceptProb (pure true : Probability.WordOracleComp Unit Bool) (Prover.ofProof π₂)) := by
   obtain ⟨S, hcard, _, hacc⟩ := exists_proofLocations_adaptive (enc := Turing.MultiTapeTM.encBool)
-    (r := fun _ => 1) (q := fun _ => 0) (fun _ => pure true)
-    (fun _ => .pure true 1) (fun _ => OracleComp.QueriesSatisfy.pure true)
-    (fun _ => .pure true 0) true
+    (r := fun _ => 1) (q := fun _ => 0) (fun _ => pure true) true
+    (.pure true 1) (OracleComp.QueriesSatisfy.pure true) (.pure true 0)
   exact ⟨S, Finset.card_eq_zero.mp (by simpa using hcard), hacc⟩
 
 end CslibFrontierTests.PCPProofLocations

@@ -51,7 +51,7 @@ of native weighted-threshold circuits.
   `Cslib.DecisionTree.card_allQueries_le_nodeCount`: every input's queries are among the variables
   at the internal nodes, of which there are at most `nodeCount`.
 * `Cslib.DecisionTree.card_biUnion_allQueries_le`: a family of `2 ^ r` trees of depth at most `q`
-  queries at most `2 ^ (q + r)` variables in all (Goldreich, Exercise 9.15).
+  queries at most `2 ^ (q + r)` variables in all.
 * `Cslib.DecisionTree.leafCount_le_sum_choose_rank`: a tree of depth `d` and rank `r` has at most
   `∑ j ≤ r, d.choose j` leaves.
 * `Cslib.DecisionTree.two_pow_rank_le_leafCount`: a tree of rank `r` has at least `2 ^ r` leaves.
@@ -63,8 +63,6 @@ of native weighted-threshold circuits.
 
 ## References
 
-* [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft of April 2007,
-  Exercise 9.15][Goldreich2007DraftR5]
 * [*Threshold Circuits as Decision Trees and Finite-State Programs*, Section 2.2 and the
   ordered-tree construction in the proof of Theorem 4.1][ThresholdCircuitRepresentations2026]
 -/
