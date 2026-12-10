@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LogClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The time hierarchy with a polylogarithmic gap
@@ -99,8 +100,7 @@ theorem exists_computableInO_timeDiagonal_polylog : ∃ k, ∀ {J : ℕ → ℕ}
   refine ((hk (T := fun n => n + J n) hℓ hJ').mono (2 ^ k + 3) (fun x => ?_) fun x => ?_)
   all_goals
     have hsize : Nat.size x.length + 1 ≤ 2 * (Nat.log 2 (x.length + 1) + 1) := by
-      have : Nat.size x.length ≤ Nat.log 2 (x.length + 1) + 1 :=
-        Nat.size_le.mpr (Nat.lt_of_succ_lt (Nat.lt_pow_succ_log_self (by norm_num : 1 < 2) _))
+      have : Nat.size x.length ≤ Nat.log 2 (x.length + 1) + 1 := by nat_log
       omega
     have hY1 : J x.length + 1 ≤ (J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1) :=
       Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
@@ -179,28 +179,20 @@ private theorem logClockBound_le (k : ℕ) {n m : ℕ} (hnm : n ≤ m) (hm : 1 �
       (Nat.log 2 (m * (Nat.size m + 1) + 1) + 1)) ≤
       (m + 1) * (Nat.log 2 (m + 1) + 1) ^ (k + 5) := by
   set ℓ := Nat.log 2 (m + 1) + 1 with hℓ
-  have hℓ2 : 2 ≤ ℓ := Nat.succ_le_succ (Nat.log_pos (by norm_num) (by omega))
-  have hm2 : m + 1 < 2 ^ ℓ := Nat.lt_pow_succ_log_self (by norm_num) _
-  have hsize : Nat.size m ≤ ℓ := Nat.size_le.mpr (by omega)
-  have hsm : Nat.size m ≤ m := Nat.size_le.mpr Nat.lt_two_pow_self
+  have hℓ2 : 2 ≤ ℓ := by nat_log
+  have hsize : Nat.size m ≤ ℓ := by nat_log
+  have hsm : Nat.size m ≤ m := by nat_log
   have hJ₁ : m * (Nat.size m + 1) + 1 ≤ (m + 1) * (2 * ℓ) := by
     have := Nat.mul_le_mul_left m (Nat.add_le_add_right hsize 1)
-    have e : (m + 1) * (2 * ℓ) = m * (ℓ + 1) + (m * (ℓ - 1) + 2 * ℓ) := by
-      have : 2 * ℓ = (ℓ + 1) + (ℓ - 1) := by omega
-      rw [this]
-      ring
+    nlinarith
+  have hJ₂ : m * (Nat.size m + 1) + 1 ≤ (m + 1) ^ 2 := by
+    have := Nat.mul_le_mul_left m (Nat.add_le_add_right hsm 1)
+    nlinarith
+  have hlogJ : Nat.log 2 (m * (Nat.size m + 1) + 1) + 1 ≤ 2 * ℓ := by
+    have : Nat.log 2 (m * (Nat.size m + 1) + 1) < 2 * (Nat.log 2 (m + 1) + 1) := by nat_log
     omega
-  have hJ₂ : m * (Nat.size m + 1) + 1 < 2 ^ (2 * ℓ) := by
-    have h₁ : m * (Nat.size m + 1) + 1 ≤ (m + 1) * (m + 1) := by
-      have := Nat.mul_le_mul_left m (Nat.add_le_add_right hsm 1)
-      nlinarith
-    have h₂ : (m + 1) * (m + 1) < 2 ^ ℓ * 2 ^ ℓ := Nat.mul_lt_mul'' hm2 hm2
-    rw [two_mul, pow_add]
-    omega
-  have hlogJ : Nat.log 2 (m * (Nat.size m + 1) + 1) + 1 ≤ 2 * ℓ :=
-    Nat.log_lt_of_lt_pow (by omega) hJ₂
   have hlogn : (Nat.log 2 (n + 1) + 1) ^ k ≤ ℓ ^ k :=
-    Nat.pow_le_pow_left (Nat.succ_le_succ (Nat.log_mono_right (by omega))) k
+    Nat.pow_le_pow_left (by nat_log) k
   have hP : m + 1 ≤ (m + 1) * ℓ ^ (k + 2) :=
     Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega))
   have h8 : 8 * ((m + 1) * ℓ ^ (k + 2)) ≤ (m + 1) * ℓ ^ (k + 5) := by

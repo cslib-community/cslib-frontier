@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
-public import CslibFrontier.Computability.Circuit.Arithmetic.DeterminantalComplexity
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Formula
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
@@ -181,10 +180,10 @@ theorem HasDeterminantalRepresentation.hasBorderDeterminantalRepresentation {f :
     {m : ℕ} (h : HasDeterminantalRepresentation f m) :
     HasBorderDeterminantalRepresentation f m := by
   obtain ⟨A, hA, rfl⟩ := h
-  refine ⟨MvPolynomial.map HahnSeries.C A.det, approximates_map_C A.det,
-    A.map (MvPolynomial.map HahnSeries.C), fun i j => (totalDegree_map_le _ _).trans (hA i j), ?_⟩
-  rw [RingHom.map_det]
-  rfl
+  let φ : MvPolynomial σ K →+* MvPolynomial σ K⸨X⸩ :=
+    MvPolynomial.map (HahnSeries.C : K →+* K⸨X⸩)
+  exact ⟨φ A.det, approximates_map_C A.det,
+    A.map φ, fun i j => (totalDegree_map_le _ _).trans (hA i j), (φ.map_det A).symm⟩
 
 /-- Border determinantal complexity never exceeds exact determinantal complexity. -/
 theorem borderDeterminantalComplexity_le_determinantalComplexity (f : MvPolynomial σ K) :

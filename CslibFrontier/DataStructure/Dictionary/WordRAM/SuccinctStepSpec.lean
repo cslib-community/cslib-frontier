@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctValidHistory
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValidProg
 
 /-!
 # Single-Pass `Memory.Prog` Execution and `ValidProg` Step Combinators

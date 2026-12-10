@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.Reduce
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Integer threshold gates in logarithmic depth
@@ -171,8 +171,7 @@ private theorem val_eval_maskWord (i : Fin op.arity) (x : Fin op.arity → Bool)
     have h1 : op.absWeight i ≤ ∑ j, op.absWeight j :=
       Finset.single_le_sum (fun j _ => Nat.zero_le _) (Finset.mem_univ i)
     have h2 := op.lt_two_pow_width
-    have h3 : 2 ^ op.width ≤ 2 ^ (op.width + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
+    nat_log
   rw [val_equivFin_eq_sum]
   simp only [maskWord, Circuit.eval_pi, eval_bitCircuit]
   cases op.literal i x
@@ -184,10 +183,8 @@ private theorem val_eval_maskWord (i : Fin op.arity) (x : Fin op.arity → Bool)
 private def offset : ℕ := 2 ^ op.width - op.target.toNat
 
 private theorem offset_lt : op.offset < 2 ^ (op.width + 1) := by
-  have : 2 ^ op.width ≤ 2 ^ (op.width + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-  have : 0 < 2 ^ op.width := by positivity
   simp only [offset]
-  omega
+  nat_log
 
 /-- The constant word of the offset. -/
 private def offsetWord : Circuit Boolean.signature op.arity (op.width + 1) :=
@@ -210,8 +207,7 @@ private theorem val_eval_sumCircuit (x : Fin op.arity → Bool) :
       Finset.sum_le_sum fun i _ => by cases op.literal i x <;> simp
     have h2 := op.lt_two_pow_width
     have h3 : op.offset ≤ 2 ^ op.width := Nat.sub_le _ _
-    rw [pow_succ]
-    omega
+    nat_log
   rw [sumCircuit, val_eval_sumPairs, summands, List.map_append, List.sum_append, List.map_ofFn,
     List.sum_ofFn]
   simp only [Function.comp_apply, pairVal_eval_pairWithZero, val_eval_maskWord,

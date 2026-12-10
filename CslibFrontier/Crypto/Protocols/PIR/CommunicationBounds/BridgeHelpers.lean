@@ -8,15 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.PIR.Basic
-public import CslibFrontier.Crypto.Protocols.PIR.Indexed
-public import CslibFrontier.Crypto.Protocols.PIR.Statistical
 public import CslibFrontier.Probability.Entropy
-public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import CslibFrontier.Languages.Probabilistic.Semantics
-import CslibFrontier.Probability.PMF.Map
 import Mathlib.Data.Nat.Log
 import Mathlib.Data.Set.Card
 import Mathlib.Tactic.NormNum
@@ -106,13 +100,6 @@ theorem binEntropy_half_div_log_two : Real.binEntropy (1 / 2 : ℝ) / Real.log 2
     rw [show (1 - 1 / 2 : ℝ) = (2 : ℝ)⁻¹ by norm_num, one_div, Real.log_inv]
     ring
   rw [heq, div_self hlog2_pos.ne']
-
-theorem scheme_toIndexed_serverQuery_closeTo {ι S R Q A : Type}
-    (P : Scheme ι S R Q A) (s : S) (i₀ : ι) {δ : ℝ} (hpriv : P.IsStatPrivateAt i₀ δ) :
-    ∀ i, CloseTo (ProbComp.eval (P.toIndexed.serverQuery s i))
-      (ProbComp.eval (P.serverQuery s i₀)) (ENNReal.ofReal δ) := fun i => by
-  rw [IndexedScheme.eval_serverQuery, Scheme.query_toIndexed, ← Scheme.eval_serverQuery]
-  exact hpriv s i
 
 end SharedHelpers
 

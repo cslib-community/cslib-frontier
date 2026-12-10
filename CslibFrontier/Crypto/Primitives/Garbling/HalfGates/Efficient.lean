@@ -24,8 +24,8 @@ The scheme-level certificate instantiates `GateGadget.WordGadget.IsPolyTime.sche
 from `CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient` with the per-gate certificates
 for `tweakWord`, `genWord`, `evWord` and `andWord`.
 
-A body whose rows read only the gate, its AND bit and the row number, as the bodies written by
-the simulator and by the privacy reduction do, is certified once from gate data
+A body whose rows read only the gate, its AND bit and the row number, as the body written by
+the simulator does, is certified once from gate data
 (`HalfGates.bodyWith_gateData_polyTime`).
 
 ## Main results

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctValidHistory
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValidProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Tactic.Fits

@@ -28,8 +28,8 @@ functions of degree at most `w` is approximated by `a = ∏ l, (1 + q l)`, with 
 combination of the functions `1 + g j`. Then `a` has degree at most `r w` and `a T = T`, and the
 error `T + a` has few multiples of low degree on the points of the division: the space
 `(T + a) B^{≤k}_{F₀}` has dimension at most `H(k) (1 - H(k - w) / (2 H(k)))^r`, for the Hilbert
-function `H` of the division (`Cslib.Logic.PL.PC.exists_approximation`). When `2 w ≤ k` and
-`3 k ≤ n`, this is at most `2 C(n, k) h^k exp (-(r / 4) (k / (2 N))^w)`
+function `H` of the division (`Cslib.Logic.PL.PC.exists_approximation`). When `2 w ≤ k`,
+`3 k ≤ n` and `h ≥ 1`, this is at most `2 C(n, k) h^k exp (-(r / 4) (k / (2 N))^w)`
 (`Cslib.Logic.PL.PC.exists_approximation_exp`).
 
 As in `Cslib.Logic.PL.PC.nDivisionIndicator`, the space `a B^{≤k}_{F₀}` is the image of the
@@ -246,7 +246,7 @@ private theorem nDivisionHilbert_mono {n h j k : ℕ} (hjk : j ≤ k) :
 
 /-- For `3 k ≤ n`, `H(k) ≤ 2 C(n, k) h^k`: the binomial coefficients up to `k` sum to at most
 `2 C(n, k)`. -/
-private theorem nDivisionHilbert_le_two_mul {n h k : ℕ} (hh : 0 < h) (hk : 3 * k ≤ n) :
+theorem nDivisionHilbert_le_two_mul {n h k : ℕ} (hh : 0 < h) (hk : 3 * k ≤ n) :
     nDivisionHilbert n h k ≤ 2 * (n.choose k * h ^ k) :=
   calc nDivisionHilbert n h k ≤ ∑ i ∈ range (k + 1), n.choose i * h ^ k :=
         sum_le_sum fun _ hi => Nat.mul_le_mul_left _

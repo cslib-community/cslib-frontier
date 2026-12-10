@@ -10,17 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Information
-public import CslibFrontier.Probability.Hellinger
+public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Computability.Communication.NIH.Disjointness
 import CslibFrontier.Computability.Communication.Operations
-import CslibFrontier.Probability.JensenShannon
-import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.MutualInformation.DirectSum
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.RealExpect
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -29,29 +24,22 @@ import Mathlib.Tactic.Ring
 This file proves the exact **Bar-Yossef–Jayram–Kumar–Sivakumar (2004)** information-complexity
 lower bound for `n`-bit set disjointness `Cslib.Communication.disjointness`
 [BarYossefJayramKumarSivakumar2004], bridging
-`CslibFrontier.Computability.Communication.Information`, `CslibFrontier.Probability.Hellinger`,
-and `CslibFrontier.Probability.JensenShannon`:
+`CslibFrontier.Computability.Communication.Information` with the parameterized multiparty
+number-in-hand direct sum in `CslibFrontier.Computability.Communication.NIH.Disjointness`:
 
-1. **Hellinger Cut-and-Paste (`Protocol.bhattacharyya_leafLaw_cutAndPaste`,
-   `Protocol.hellingerSq_leafLaw_cutAndPaste`, `Protocol.hellingerSq_leafLaw_le_two_mul_add`):**
-   For every deterministic protocol `p` and product input distributions `α₀, α₁ : PMF X`,
-   `β₀, β₁ : PMF Y`, the leaf-transcript laws satisfy
-   `h²(p.leafLaw α₀ β₀, p.leafLaw α₁ β₁) = h²(p.leafLaw α₀ β₁, p.leafLaw α₁ β₀)`
-   [BarYossefJayramKumarSivakumar2004, Lemma 6.3] and the diagonal-to-axis bound
-   `h²(α₀β₀, α₁β₁) ≤ 2 (h²(α₀β₀, α₀β₁) + h²(α₀β₀, α₁β₀))`
-   [BarYossefJayramKumarSivakumar2004, Lemma 6.4], combined with the error-to-Hellinger bound
-   [BarYossefJayramKumarSivakumar2004, Lemma 6.5] and
-   `Cslib.Probability.PMF.hellingerSq_le_jensenShannon`
-   [BarYossefJayramKumarSivakumar2004, Lemma 6.2].
-2. **Collapsing distribution & direct sum (`collapsingBitDist`, `collapsingSlice`,
+1. **Collapsing distribution & conditioning monotonicity (`collapsingBitDist`, `collapsingSlice`,
    `collapsingInputDist`, `PublicCoin.condExternalInfoCost`):** Conditioning a deterministic
    protocol's internal information cost on a mixture index `Z` cannot increase it
-   (`Protocol.sum_mul_internalInfoCost_le_bind`), and for independent coordinates mutual information
-   is super-additive
+   (`Protocol.sum_mul_internalInfoCost_le_bind`), relating conditional external information cost
+   on the collapsing slices to canonical `PublicCoin.internalInfoCost`
    [BarYossefJayramKumarSivakumar2004, Section 5, Theorem 5.6, and Corollary 5.7].
-3. **Exact linear lower bounds (`and2_condExternalInfoCost_ge`,
+2. **Exact linear lower bounds (`and2_condExternalInfoCost_ge`,
    `disjointness_condExternalInfoCost_ge`, `disjointness_infoComplexity_ge`,
-   `disjointness_ecomplexityFun_ge`):** For every `n : ℕ` and every `ε ≤ 1 / 2`
+   `disjointness_ecomplexityFun_ge`):** Transporting a two-party public-coin protocol to a
+   `2`-player NIH protocol and instantiating
+   `NIH.uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le` with the sharp `t = 2` constant
+   `C = 2` (`NIH.hellingerSq_leafDist_le_two_mul_sum`,
+   [BarYossefJayramKumarSivakumar2004, Lemma 6.4]) gives, for every `n : ℕ` and every `ε ≤ 1 / 2`
    [BarYossefJayramKumarSivakumar2004, Theorem 5.6, Corollary 5.7, and Theorem 6.6]:
    - Every public-coin protocol solving `disjointness` on `BitString n` with error `≤ ε` has
      conditional external information cost at least `n * (√(1 - ε) - √ε)² / 4`.
@@ -75,7 +63,6 @@ and `CslibFrontier.Probability.JensenShannon`:
 
 ## Main definitions
 
-* `Cslib.Communication.Protocol.leafLaw`: leaf-transcript distribution under independent inputs.
 * `Cslib.Communication.collapsingBitDist`, `Cslib.Communication.collapsingSlice`,
   `Cslib.Communication.collapsingInputDist`: the `BJKS` collapsing distribution `D₁` and `D₁^⊗n`.
 * `Cslib.Communication.PublicCoin.condExternalInfoCost`: conditional external information cost of a
@@ -83,10 +70,6 @@ and `CslibFrontier.Probability.JensenShannon`:
 
 ## Main results
 
-* `Cslib.Communication.Protocol.bhattacharyya_leafLaw_cutAndPaste`,
-  `Cslib.Communication.Protocol.hellingerSq_leafLaw_cutAndPaste`,
-  `Cslib.Communication.Protocol.hellingerSq_leafLaw_le_two_mul_add`: Hellinger Cut-and-Paste and
-  diagonal-to-axis bound [BarYossefJayramKumarSivakumar2004, Lemmas 6.3 and 6.4].
 * `Cslib.Communication.Protocol.sum_mul_internalInfoCost_le_bind`,
   `Cslib.Communication.PublicCoin.condExternalInfoCost_collapsing_le_internalInfoCost`:
   conditioning monotonicity into canonical `PublicCoin.internalInfoCost`.
@@ -119,91 +102,7 @@ open scoped BigOperators ENNReal
 
 variable {α β X Y Z ι : Type*}
 
-/-! ### Section 1: Protocol leaf laws and Hellinger Cut-and-Paste -/
-
-/-- The leaf-transcript distribution reached by deterministic protocol `p` when Alice's input is
-drawn from `α` and Bob's input is independently drawn from `β`. -/
-noncomputable def Protocol.leafLaw (p : Protocol X Y Z) (α : PMF X) (β : PMF Y) :
-    PMF (Fin p.leafCount) :=
-  α.bind fun x => β.map fun y => p.leaf x y
-
-private lemma leafLaw_apply_eq_mul [Finite X] [Finite Y] (p : Protocol X Y Z)
-    (α : PMF X) (β : PMF Y) (i : Fin p.leafCount) :
-    (p.leafLaw α β i).toReal =
-      (α.toOuterMeasure (p.leafAlice i)).toReal * (β.toOuterMeasure (p.leafBob i)).toReal := by
-  classical
-  let := Fintype.ofFinite X
-  let := Fintype.ofFinite Y
-  rw [Protocol.leafLaw, bind_apply_toReal, toOuterMeasure_apply_toReal,
-    toOuterMeasure_apply_toReal, Finset.sum_mul]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [map_apply_toReal, Finset.mul_sum]
-  by_cases hx : x ∈ p.leafAlice i
-  · rw [ite_eq_left hx, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    by_cases hy : y ∈ p.leafBob i
-    · have heq : i = p.leaf x y := (Protocol.leaf_eq_iff.mpr ⟨hx, hy⟩).symm
-      rw [ite_eq_left heq, ite_eq_left hy]
-    · have hne : i ≠ p.leaf x y := fun h => hy (Protocol.leaf_eq_iff.mp h.symm).2
-      rw [ite_eq_right hne, ite_eq_right hy, mul_zero]
-  · rw [ite_eq_right hx, zero_mul]
-    refine Finset.sum_eq_zero fun y _ => ?_
-    have hne : i ≠ p.leaf x y := fun h => hx (Protocol.leaf_eq_iff.mp h.symm).1
-    rw [ite_eq_right hne, mul_zero]
-
-/-- **Hellinger Cut-and-Paste (Bhattacharyya form):** for every deterministic protocol `p` and
-independent input distributions `α₀, α₁ : PMF X` and `β₀, β₁ : PMF Y`, the leaf-transcript
-Bhattacharyya coefficient is invariant under swapping Bob's distributions
-[BarYossefJayramKumarSivakumar2004, Lemma 6.3]. -/
-theorem Protocol.bhattacharyya_leafLaw_cutAndPaste [Finite X] [Finite Y] (p : Protocol X Y Z)
-    (α₀ α₁ : PMF X) (β₀ β₁ : PMF Y) :
-    bhattacharyya (p.leafLaw α₀ β₀) (p.leafLaw α₁ β₁) =
-      bhattacharyya (p.leafLaw α₀ β₁) (p.leafLaw α₁ β₀) := by
-  let := Fintype.ofFinite X
-  let := Fintype.ofFinite Y
-  rw [bhattacharyya_eq_sum, bhattacharyya_eq_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [leafLaw_apply_eq_mul, leafLaw_apply_eq_mul, leafLaw_apply_eq_mul, leafLaw_apply_eq_mul]
-  congr 1
-  ring
-
-/-- **Hellinger Cut-and-Paste:** `h²(p.leafLaw α₀ β₀, p.leafLaw α₁ β₁) =
-h²(p.leafLaw α₀ β₁, p.leafLaw α₁ β₀)` [BarYossefJayramKumarSivakumar2004, Lemma 6.3]. -/
-theorem Protocol.hellingerSq_leafLaw_cutAndPaste [Finite X] [Finite Y] (p : Protocol X Y Z)
-    (α₀ α₁ : PMF X) (β₀ β₁ : PMF Y) :
-    hellingerSq (p.leafLaw α₀ β₀) (p.leafLaw α₁ β₁) =
-      hellingerSq (p.leafLaw α₀ β₁) (p.leafLaw α₁ β₀) := by
-  simp only [hellingerSq_eq_one_sub_bhattacharyya, p.bhattacharyya_leafLaw_cutAndPaste]
-
-/-- Diagonal-to-axis Hellinger bound via Cut-and-Paste and the Hellinger triangle inequality:
-`h²(p.leafLaw α₀ β₀, p.leafLaw α₁ β₁) ≤ 2 * (h²(α₀β₀, α₀β₁) + h²(α₀β₀, α₁β₀))`
-[BarYossefJayramKumarSivakumar2004, Lemma 6.4]. -/
-theorem Protocol.hellingerSq_leafLaw_le_two_mul_add [Finite X] [Finite Y] (p : Protocol X Y Z)
-    (α₀ α₁ : PMF X) (β₀ β₁ : PMF Y) :
-    hellingerSq (p.leafLaw α₀ β₀) (p.leafLaw α₁ β₁) ≤
-      2 * (hellingerSq (p.leafLaw α₀ β₀) (p.leafLaw α₀ β₁) +
-        hellingerSq (p.leafLaw α₀ β₀) (p.leafLaw α₁ β₀)) := by
-  rw [p.hellingerSq_leafLaw_cutAndPaste]
-  have htri : hellingerDist (p.leafLaw α₀ β₁) (p.leafLaw α₁ β₀) ≤
-      hellingerDist (p.leafLaw α₀ β₁) (p.leafLaw α₀ β₀) +
-        hellingerDist (p.leafLaw α₀ β₀) (p.leafLaw α₁ β₀) :=
-    hellingerDist_triangle _ _ _
-  rw [hellingerDist_comm (p.leafLaw α₀ β₁) (p.leafLaw α₀ β₀)] at htri
-  have hsq : hellingerDist (p.leafLaw α₀ β₁) (p.leafLaw α₁ β₀) ^ 2 ≤
-      (hellingerDist (p.leafLaw α₀ β₀) (p.leafLaw α₀ β₁) +
-        hellingerDist (p.leafLaw α₀ β₀) (p.leafLaw α₁ β₀)) ^ 2 :=
-    pow_le_pow_left₀ (hellingerDist_nonneg _ _) htri 2
-  rw [hellingerDist_sq] at hsq
-  have hab : (hellingerDist (p.leafLaw α₀ β₀) (p.leafLaw α₀ β₁) +
-        hellingerDist (p.leafLaw α₀ β₀) (p.leafLaw α₁ β₀)) ^ 2 ≤
-      2 * (hellingerDist (p.leafLaw α₀ β₀) (p.leafLaw α₀ β₁) ^ 2 +
-        hellingerDist (p.leafLaw α₀ β₀) (p.leafLaw α₁ β₀) ^ 2) := by
-    nlinarith [sq_nonneg (hellingerDist (p.leafLaw α₀ β₀) (p.leafLaw α₀ β₁) -
-      hellingerDist (p.leafLaw α₀ β₀) (p.leafLaw α₁ β₀))]
-  rw [hellingerDist_sq, hellingerDist_sq] at hab
-  exact hsq.trans hab
-
-/-! ### Section 2: Collapsing distribution, conditioning monotonicity, and super-additivity -/
+/-! ### Section 1: Collapsing distribution and conditioning monotonicity -/
 
 /-- Single-coordinate `BJKS` collapsing distribution `D₁(z)`: when `z = false`, Alice gets `false`
 and Bob gets a uniform bit; when `z = true`, Bob gets `false` and Alice gets a uniform bit
@@ -387,356 +286,84 @@ theorem PublicCoin.condExternalInfoCost_collapsing_le_internalInfoCost {n : ℕ}
   exact ENNReal.ofReal_le_ofReal
     (p.sum_mul_internalInfoCost_le_bind (PMF.uniformOfFintype (BitString n)) (collapsingSlice n))
 
-/-! ### Section 3: Exact coordinate embedding and `BJKS` lower bounds -/
+/-! ### Section 2: `BJKS` lower bounds via two-party NIH transport -/
 
-private lemma mutualInfo_pairBool_le_two [Finite β] (ν : PMF ((Bool × Bool) × β)) :
-    mutualInfo ν ≤ 2 := by
-  refine (mutualInfo_le_entropy_map_fst ν).trans ((entropy_le_log_card _).trans ?_)
-  have hcard : (Fintype.card (Bool × Bool) : ℝ) = (2 : ℝ) ^ (2 : ℕ) := by norm_num
-  rw [hcard, Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
-  norm_num
+/-- Embed a symmetric two-party protocol as a `2`-player NIH protocol with Alice as player `0`
+and Bob as player `1`. -/
+private def toNIH2 : Protocol X X Z → ViewProtocol (fun _ : Fin 2 => X) Z
+  | .output z => .output z
+  | .alice s p₀ p₁ => .speak 0 s (toNIH2 p₀) (toNIH2 p₁)
+  | .bob s p₀ p₁ => .speak 1 s (toNIH2 p₀) (toNIH2 p₁)
 
-private lemma summable_coordMI_avg {n : ℕ} (j : Fin n)
-    (π : PublicCoin (BitString n) (BitString n) Bool) (z : BitString n) :
-    Summable fun p =>
-      (π p).toReal * ((mutualInfo ((collapsingSlice n (Function.update z j false)).map
-          fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)) +
-        mutualInfo ((collapsingSlice n (Function.update z j true)).map
-          fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2))) / 2) :=
-  Summable.of_nonneg_of_le
-    (fun _ => mul_nonneg ENNReal.toReal_nonneg
-      (div_nonneg (add_nonneg (mutualInfo_nonneg _) (mutualInfo_nonneg _)) (by norm_num)))
-    (fun p => mul_le_mul_of_nonneg_left
-      (by linarith [mutualInfo_pairBool_le_two
-            ((collapsingSlice n (Function.update z j false)).map
-              fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)),
-          mutualInfo_pairBool_le_two
-            ((collapsingSlice n (Function.update z j true)).map
-              fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2))])
-      ENNReal.toReal_nonneg)
-    ((summable_toReal π).mul_right 2)
+private lemma run_toNIH2 (p : Protocol X X Z) (x : Fin 2 → X) :
+    (toNIH2 p).run NIH.view x = p.run (x 0) (x 1) := by
+  induction p with
+  | output _ => rfl
+  | alice _ _ _ ih₀ ih₁ | bob _ _ _ ih₀ ih₁ => simp [toNIH2, ih₀, ih₁]
 
-private lemma mutualInfo_map_fst_inj {α' β : Type*} [Finite α] [Finite α'] [Finite β]
-    (ν : PMF (α × β)) {e : α → α'} (he : Function.Injective e) :
-    mutualInfo (ν.map fun ab => (e ab.1, ab.2)) = mutualInfo ν := by
-  rw [← mutualInfo_map_swap, PMF.map_comp]
-  exact (mutualInfo_map_congr ν Prod.snd he fun _ _ => rfl).trans (mutualInfo_map_swap ν)
+private lemma leafCount_toNIH2 (p : Protocol X X Z) :
+    (toNIH2 p).leafCount = p.leafCount := by
+  induction p with
+  | output _ => rfl
+  | alice _ _ _ ih₀ ih₁ | bob _ _ _ ih₀ ih₁ => simp [toNIH2, ih₀, ih₁]
 
-private noncomputable def coordAliceDist {n : ℕ} (j : Fin n) (zRest : BitString n) (a : Bool) :
-    PMF (BitString n) :=
-  PMF.pi fun i => if i = j then PMF.pure a
-    else if zRest i then PMF.uniformOfFintype Bool else PMF.pure false
+private lemma leaf_toNIH2_val (p : Protocol X X Z) (x : Fin 2 → X) :
+    ((toNIH2 p).leaf NIH.view x).val = (p.leaf (x 0) (x 1)).val := by
+  induction p with
+  | output _ => rfl
+  | alice s _ _ ih₀ ih₁ =>
+    cases h : s (x 0) <;> simp [toNIH2, h, ih₀, ih₁, leafCount_toNIH2]
+  | bob s _ _ ih₀ ih₁ =>
+    cases h : s (x 1) <;> simp [toNIH2, h, ih₀, ih₁, leafCount_toNIH2]
 
-private noncomputable def coordBobDist {n : ℕ} (j : Fin n) (zRest : BitString n) (b : Bool) :
-    PMF (BitString n) :=
-  PMF.pi fun i => if i = j then PMF.pure b
-    else if zRest i then PMF.pure false else PMF.uniformOfFintype Bool
+/-- Active-player bijection matching `collapsingBitDist`'s polarity: `true` assigns the uniform bit
+to Alice (`0`) and `false` assigns it to Bob (`1`). -/
+private def collapsingPlayerEquiv : Bool ≃ Fin 2 where
+  toFun b := if b then 0 else 1
+  invFun j := j == 0
+  left_inv b := by cases b <;> rfl
+  right_inv j := by
+    rcases j with ⟨_ | _ | _, hj⟩
+    · rfl
+    · rfl
+    · omega
 
-private lemma mem_support_coordAliceDist {n : ℕ} (j : Fin n) (zRest : BitString n) (a : Bool)
-    {x : BitString n} (hx : x ∈ (coordAliceDist j zRest a).support) :
-    x j = a ∧ ∀ i ≠ j, zRest i = false → x i = false := by
-  rw [coordAliceDist, mem_support_pi_iff] at hx
-  refine ⟨?_, fun i hij hz => ?_⟩
-  · have h0 := hx j; simp only [↓reduceIte, PMF.mem_support_pure_iff] at h0; exact h0
-  · have hi := hx i; simp only [hij, ↓reduceIte, hz, Bool.false_eq_true,
-      PMF.mem_support_pure_iff] at hi; exact hi
-
-private lemma mem_support_coordBobDist {n : ℕ} (j : Fin n) (zRest : BitString n) (b : Bool)
-    {y : BitString n} (hy : y ∈ (coordBobDist j zRest b).support) :
-    y j = b ∧ ∀ i ≠ j, zRest i = true → y i = false := by
-  rw [coordBobDist, mem_support_pi_iff] at hy
-  refine ⟨?_, fun i hij hz => ?_⟩
-  · have h0 := hy j; simp only [↓reduceIte, PMF.mem_support_pure_iff] at h0; exact h0
-  · have hi := hy i; simp only [hij, ↓reduceIte, hz, ↓reduceIte,
-      PMF.mem_support_pure_iff] at hi; exact hi
-
-private lemma coord_bit_err_le {n : ℕ} (j : Fin n) (zRest : BitString n)
-    (π : PublicCoin (BitString n) (BitString n) Bool) {ε : ℝ}
-    (hsolves : π.Solves ε (fun x y b => disjointness x y = b) Set.univ Set.univ)
-    (a b target : Bool)
-    (htarg : ∀ x ∈ (coordAliceDist j zRest a).support, ∀ y ∈ (coordBobDist j zRest b).support,
-      disjointness x y = target) :
-    ((π.bind fun p => (p.leafLaw (coordAliceDist j zRest a) (coordBobDist j zRest b)).map
-      p.leafOutput) (!target)).toReal ≤ ε := by
-  let αBit := coordAliceDist j zRest a
-  let βBit := coordBobDist j zRest b
-  let outOf (p : Protocol (BitString n) (BitString n) Bool) : PMF Bool :=
-    (p.leafLaw αBit βBit).map p.leafOutput
-  have hout_eq (p : Protocol (BitString n) (BitString n) Bool) :
-      outOf p = αBit.bind fun x => βBit.map fun y => p.run x y := by
-    simp only [outOf, Protocol.leafLaw, PMF.map_bind, PMF.map_comp, Function.comp_def,
-      Protocol.run_eq_leafOutput_leaf]
-  have hswap : (π.bind outOf) (!target) =
-      ∑ x : BitString n, ∑ y : BitString n,
-        (αBit x) * (βBit y) * π.toOuterMeasure {p | p.run x y ≠ target} := by
-    rw [PMF.bind_apply]
-    have h1 (p : Protocol (BitString n) (BitString n) Bool) :
-        outOf p (!target) =
-          ∑ x : BitString n, ∑ y : BitString n,
-            αBit x * βBit y * if p.run x y = !target then 1 else 0 := by
-      rw [hout_eq, PMF.bind_apply, tsum_fintype]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [PMF.map_apply, tsum_fintype, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun y _ => ?_
-      by_cases hr : p.run x y = !target
-      · rw [ite_eq_left hr, ite_eq_left hr.symm, mul_one]
-      · rw [ite_eq_right hr, ite_eq_right (Ne.symm hr), mul_zero, mul_zero]
-    simp_rw [h1, Finset.mul_sum]
-    rw [Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [toOuterMeasure_eq_tsum_mul_indicator, ← ENNReal.tsum_mul_left]
-    refine tsum_congr fun p => ?_
-    have hne_iff : p.run x y ≠ target ↔ p.run x y = !target := by
-      cases p.run x y <;> cases target <;> decide
-    by_cases hr : p.run x y = !target
-    · have hmem : p ∈ {q : Protocol (BitString n) (BitString n) Bool | q.run x y ≠ target} :=
-        hne_iff.mpr hr
-      rw [ite_eq_left hr, Set.indicator_of_mem hmem, Pi.one_apply, mul_one, mul_one]
-      ring
-    · have hnot : p ∉ {q : Protocol (BitString n) (BitString n) Bool | q.run x y ≠ target} :=
-        fun h => hr (hne_iff.mp h)
-      rw [ite_eq_right hr, Set.indicator_of_notMem hnot, mul_zero, mul_zero, mul_zero]
-  change ((π.bind outOf) (!target)).toReal ≤ ε
-  rw [hswap, ENNReal.toReal_sum (fun _ _ => ENNReal.sum_ne_top.mpr fun _ _ =>
-    ENNReal.mul_ne_top (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))
-      (toOuterMeasure_ne_top _ _))]
-  calc ∑ x, (∑ y, αBit x * βBit y * π.toOuterMeasure {p | p.run x y ≠ target}).toReal
-      = ∑ x, (αBit x).toReal * ∑ y, (βBit y).toReal *
-          (π.toOuterMeasure {p | p.run x y ≠ target}).toReal := by
-        refine Finset.sum_congr rfl fun x _ => ?_
-        rw [ENNReal.toReal_sum (fun _ _ =>
-          ENNReal.mul_ne_top (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))
-            (toOuterMeasure_ne_top _ _)), Finset.mul_sum]
-        exact Finset.sum_congr rfl fun y _ => by
-          rw [ENNReal.toReal_mul, ENNReal.toReal_mul, mul_assoc]
-    _ ≤ ε := by
-        refine sum_toReal_mul_le_of_support αBit fun x hx =>
-          sum_toReal_mul_le_of_support βBit fun y hy => ?_
-        have hs := hsolves x trivial y trivial
-        have hset : {p : Protocol (BitString n) (BitString n) Bool | p.run x y ≠ target} =
-            {p | ¬target = p.run x y} := by ext p; simp [eq_comm]
-        rw [hset]
-        simpa only [PublicCoin.errorProb, PMF.errorProb, htarg x hx y hy] using hs
-
-private lemma pi_update_uniform_eq_bind {n : ℕ} (j : Fin n) (f : Fin n → PMF Bool) :
-    PMF.pi (Function.update f j (PMF.uniformOfFintype Bool)) =
-      (PMF.uniformOfFintype Bool).bind fun b => PMF.pi (Function.update f j (PMF.pure b)) := by
+private lemma nih_collapsingSlice_two_eq (n : ℕ) (z : BitString n) :
+    NIH.collapsingSlice 2 n (collapsingPlayerEquiv ∘ z) =
+      (collapsingSlice n z).map (finTwoArrowEquiv (BitString n)).symm := by
   ext x
-  rw [pi_apply, PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
-    ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ j)]
-  have hpi (b : Bool) : PMF.pi (Function.update f j (PMF.pure b)) x =
-      PMF.pure b (x j) * ∏ i ∈ Finset.univ.erase j, f i (x i) := by
-    rw [pi_apply, ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ j), Function.update_self]
-    congr 1; exact Finset.prod_congr rfl fun i hi => by simp [Finset.ne_of_mem_erase hi]
-  have herase : ∏ i ∈ Finset.univ.erase j, Function.update f j (PMF.uniformOfFintype Bool) i (x i) =
-      ∏ i ∈ Finset.univ.erase j, f i (x i) :=
-    Finset.prod_congr rfl fun i hi => by simp [Finset.ne_of_mem_erase hi]
-  rw [Function.update_self, herase, hpi true, hpi false]
-  cases hx : x j <;> simp [PMF.pure_apply, PMF.uniformOfFintype_apply]
-
-private lemma collapsingSlice_update_eq_bind {n : ℕ} (j : Fin n) (zRest : BitString n)
-    (zBit : Bool) :
-    collapsingSlice n (Function.update zRest j zBit) =
-      (PMF.uniformOfFintype Bool).bind fun b =>
-        (coordAliceDist j zRest (zBit && b)).bind fun x =>
-          (coordBobDist j zRest (!zBit && b)).map (x, ·) := by
-  let fA : Fin n → PMF Bool := fun i =>
-    if zRest i then PMF.uniformOfFintype Bool else PMF.pure false
-  let fB : Fin n → PMF Bool := fun i =>
-    if zRest i then PMF.pure false else PMF.uniformOfFintype Bool
-  have hA (a : Bool) : coordAliceDist j zRest a = PMF.pi (Function.update fA j (PMF.pure a)) := by
-    unfold coordAliceDist
-    congr 1
+  rw [NIH.collapsingSlice_eq_pi, map_equiv_apply, Equiv.symm_symm, finTwoArrowEquiv_apply,
+    collapsingSlice_eq_prod, bind_map_prodMk_apply, pi_apply, Fin.prod_univ_two]
+  congr 1
+  · congr 2
     funext i
-    by_cases hi : i = j <;> simp [fA, hi]
-  have hB (b : Bool) : coordBobDist j zRest b = PMF.pi (Function.update fB j (PMF.pure b)) := by
-    unfold coordBobDist
-    congr 1
+    cases hz : z i <;> simp [collapsingPlayerEquiv, hz]
+  · congr 2
     funext i
-    by_cases hi : i = j <;> simp [fB, hi]
-  rw [collapsingSlice_eq_prod]
-  cases zBit
-  · have h1 : (PMF.pi fun i => if Function.update zRest j false i then
-        PMF.uniformOfFintype Bool else PMF.pure false) = coordAliceDist j zRest false := by
-      rw [hA]
-      congr 1
-      funext i
-      by_cases hi : i = j <;> simp [fA, hi]
-    have h2 : (PMF.pi fun i => if Function.update zRest j false i then
-        PMF.pure false else PMF.uniformOfFintype Bool) =
-        PMF.pi (Function.update fB j (PMF.uniformOfFintype Bool)) := by
-      congr 1
-      funext i
-      by_cases hi : i = j <;> simp [fB, hi]
-    rw [h1, h2, pi_update_uniform_eq_bind]
-    simp only [Bool.false_and, Bool.not_false, Bool.true_and, PMF.map_bind, ← hB]
-    exact PMF.bind_comm _ _ _
-  · have h1 : (PMF.pi fun i => if Function.update zRest j true i then
-        PMF.uniformOfFintype Bool else PMF.pure false) =
-        PMF.pi (Function.update fA j (PMF.uniformOfFintype Bool)) := by
-      congr 1
-      funext i
-      by_cases hi : i = j <;> simp [fA, hi]
-    have h2 : (PMF.pi fun i => if Function.update zRest j true i then
-        PMF.pure false else PMF.uniformOfFintype Bool) = coordBobDist j zRest false := by
-      rw [hB]
-      congr 1
-      funext i
-      by_cases hi : i = j <;> simp [fB, hi]
-    rw [h1, h2, pi_update_uniform_eq_bind, PMF.bind_bind]
-    simp only [Bool.true_and, Bool.not_true, Bool.false_and, ← hA]
+    cases hz : z i <;> simp [collapsingPlayerEquiv, hz]
 
-private lemma coord_bit_jensenShannon {n : ℕ} (j : Fin n) (zRest : BitString n) (zBit : Bool)
-    (p : Protocol (BitString n) (BitString n) Bool) :
-    jensenShannon (p.leafLaw (coordAliceDist j zRest false) (coordBobDist j zRest false))
-        (p.leafLaw (coordAliceDist j zRest zBit) (coordBobDist j zRest (!zBit))) =
-      mutualInfo ((collapsingSlice n (Function.update zRest j zBit)).map
-        fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)) := by
-  let law := (PMF.uniformOfFintype Bool).bind fun b =>
-    (p.leafLaw (coordAliceDist j zRest (zBit && b))
-      (coordBobDist j zRest (!zBit && b))).map (b, ·)
-  have hlaw_eq :
-      ((collapsingSlice n (Function.update zRest j zBit)).map
-        fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)) =
-      law.map fun bt => ((zBit && bt.1, !zBit && bt.1), bt.2) := by
-    rw [collapsingSlice_update_eq_bind]
-    simp only [law, Protocol.leafLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine PMF.bind_congr_on_support _ _ _ fun b _ =>
-      PMF.bind_congr_on_support _ _ _ fun x hx =>
-      PMF.bind_congr_on_support _ _ _ fun y hy => ?_
-    dsimp only [Function.comp_apply]
-    rw [(mem_support_coordAliceDist j zRest _ hx).1, (mem_support_coordBobDist j zRest _ hy).1]
-  have hlaw0_eq :
-      ((PMF.uniformOfFintype Bool).bind fun b =>
-        (cond b (p.leafLaw (coordAliceDist j zRest zBit) (coordBobDist j zRest (!zBit)))
-          (p.leafLaw (coordAliceDist j zRest false) (coordBobDist j zRest false))).map (b, ·)) =
-      law :=
-    PMF.bind_congr_on_support _ _ _ fun b _ => by cases zBit <;> cases b <;> rfl
-  have hinj : Function.Injective fun b : Bool => (zBit && b, !zBit && b) := by
-    intro a b h
-    cases zBit <;> cases a <;> cases b <;> simp_all
-  rw [jensenShannon_eq_mutualInfo, hlaw0_eq, hlaw_eq, mutualInfo_map_fst_inj law hinj]
-
-private lemma coord_bit_info_ge {n : ℕ} (j : Fin n)
-    (π : PublicCoin (BitString n) (BitString n) Bool) {ε : ℝ}
-    (hε0 : 0 ≤ ε) (hε : ε ≤ 1 / 2)
-    (hsolves : π.Solves ε (fun x y b => disjointness x y = b) Set.univ Set.univ)
-    (zRest : BitString n) :
-    (Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4 ≤
-      ∑' p, (π p).toReal *
-        ((mutualInfo ((collapsingSlice n (Function.update zRest j false)).map
-            fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)) +
-          mutualInfo ((collapsingSlice n (Function.update zRest j true)).map
-            fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2))) / 2) := by
-  let αBit := coordAliceDist j zRest
-  let βBit := coordBobDist j zRest
-  have hdisj_00 (x : BitString n) (hx : x ∈ (αBit false).support) (y : BitString n)
-      (hy : y ∈ (βBit false).support) : disjointness x y = true := by
-    simp only [disjointness, decide_eq_true_eq]
-    intro i
-    by_cases hij : i = j
-    · rw [hij, (mem_support_coordAliceDist j zRest false hx).1]; rfl
-    · cases hz : zRest i
-      · rw [(mem_support_coordAliceDist j zRest false hx).2 i hij hz]; rfl
-      · rw [(mem_support_coordBobDist j zRest false hy).2 i hij hz, Bool.and_false]
-  have hdisj_11 (x : BitString n) (hx : x ∈ (αBit true).support) (y : BitString n)
-      (hy : y ∈ (βBit true).support) : disjointness x y = false := by
-    simp only [disjointness, decide_eq_false_iff_not, not_forall]
-    exact ⟨j, by
-      rw [(mem_support_coordAliceDist j zRest true hx).1,
-        (mem_support_coordBobDist j zRest true hy).1]; decide⟩
-  let outOf (a b : Bool) (p : Protocol (BitString n) (BitString n) Bool) : PMF Bool :=
-    (p.leafLaw (αBit a) (βBit b)).map p.leafOutput
-  have herr_00 : ((π.bind (outOf false false)) false).toReal ≤ ε :=
-    coord_bit_err_le j zRest π hsolves false false true hdisj_00
-  have herr_11 : ((π.bind (outOf true true)) true).toReal ≤ ε :=
-    coord_bit_err_le j zRest π hsolves true true false hdisj_11
-  have h1 : (Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 ≤
-      hellingerSq (π.bind (outOf false false)) (π.bind (outOf true true)) :=
-    sq_sqrt_sub_le_hellingerSq_bool hε0 hε herr_00 herr_11
-  have h2 : hellingerSq (π.bind (outOf false false)) (π.bind (outOf true true)) ≤
-      ∑' p, (π p).toReal * hellingerSq (outOf false false p) (outOf true true p) :=
-    hellingerSq_bind_le_sum π (outOf false false) (outOf true true)
-  have hpt (p : Protocol (BitString n) (BitString n) Bool) :
-      hellingerSq (outOf false false p) (outOf true true p) ≤
-        4 * ((mutualInfo ((collapsingSlice n (Function.update zRest j false)).map
-              fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)) +
-            mutualInfo ((collapsingSlice n (Function.update zRest j true)).map
-              fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2))) / 2) := by
-    have hdp : hellingerSq (outOf false false p) (outOf true true p) ≤
-        hellingerSq (p.leafLaw (αBit false) (βBit false)) (p.leafLaw (αBit true) (βBit true)) :=
-      hellingerSq_map_le _ _ p.leafOutput
-    have hcp := p.hellingerSq_leafLaw_le_two_mul_add (αBit false) (αBit true)
-      (βBit false) (βBit true)
-    have hj0 := (hellingerSq_le_jensenShannon (p.leafLaw (αBit false) (βBit false))
-      (p.leafLaw (αBit false) (βBit true))).trans_eq (coord_bit_jensenShannon j zRest false p)
-    have hj1 := (hellingerSq_le_jensenShannon (p.leafLaw (αBit false) (βBit false))
-      (p.leafLaw (αBit true) (βBit false))).trans_eq (coord_bit_jensenShannon j zRest true p)
-    linarith
-  have hs_lhs : Summable fun p =>
-      (π p).toReal * hellingerSq (outOf false false p) (outOf true true p) :=
-    Summable.of_nonneg_of_le
-      (fun _ => mul_nonneg ENNReal.toReal_nonneg (hellingerSq_nonneg _ _))
-      (fun p => mul_le_of_le_one_right ENNReal.toReal_nonneg (hellingerSq_le_one _ _))
-      (summable_toReal π)
-  have h3 : ∑' p, (π p).toReal * hellingerSq (outOf false false p) (outOf true true p) ≤
-      4 * ∑' p, (π p).toReal *
-        ((mutualInfo ((collapsingSlice n (Function.update zRest j false)).map
-            fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)) +
-          mutualInfo ((collapsingSlice n (Function.update zRest j true)).map
-            fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2))) / 2) := by
-    rw [← tsum_mul_left]
-    refine hs_lhs.tsum_le_tsum (fun p => ?_) ((summable_coordMI_avg j π zRest).mul_left 4)
-    have hmul := mul_le_mul_of_nonneg_left (hpt p) (ENNReal.toReal_nonneg (a := π p))
-    linarith
-  linarith
-
-private lemma sum_update_bitString_avg {n : ℕ} (j : Fin n) (g : BitString n → ℝ) :
-    ∑ z : BitString n, (PMF.uniformOfFintype (BitString n) z).toReal *
-        ((g (Function.update z j false) + g (Function.update z j true)) / 2) =
-      ∑ z : BitString n, (PMF.uniformOfFintype (BitString n) z).toReal * g z := by
-  let ζ := PMF.uniformOfFintype (BitString n)
-  have hupd (b : Bool) :
-      ∑ z : BitString n, (ζ z).toReal * g (Function.update z j b) =
-      ∑ z : BitString n, if z j = b then 2 * ((ζ z).toReal * g z) else 0 := by
-    have hconst (z : BitString n) : (ζ z).toReal = (2 ^ n : ℝ)⁻¹ := by
-      simp [ζ, PMF.uniformOfFintype_apply]
-    simp_rw [hconst]
-    let f : BitString n → ℝ := fun z => if z j = b then (2 ^ n : ℝ)⁻¹ * g z else 0
-    have hsum_upd : ∑ z : BitString n, (2 ^ n : ℝ)⁻¹ * g (Function.update z j b) =
-        ∑ z : BitString n, (f z + f (Function.update z j (!z j))) := by
-      refine Finset.sum_congr rfl fun z _ => ?_
-      by_cases hz : z j = b
-      · have hup : Function.update z j b = z := by rw [← hz, Function.update_eq_self]
-        simp [f, hz, hup]
-      · have heq : (!z j) = b := by cases hzj : z j <;> cases b <;> simp_all
-        simp [f, hz, heq]
-    rw [hsum_upd, Finset.sum_add_distrib]
-    have hflip : ∑ z : BitString n, f (Function.update z j (!z j)) = ∑ z : BitString n, f z := by
-      let flip : BitString n ≃ BitString n :=
-        { toFun := fun z => Function.update z j (!z j)
-          invFun := fun z => Function.update z j (!z j)
-          left_inv := fun z => by ext i; by_cases hi : i = j <;> simp [hi]
-          right_inv := fun z => by ext i; by_cases hi : i = j <;> simp [hi] }
-      exact Fintype.sum_equiv flip _ _ fun _ => rfl
-    rw [hflip, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    by_cases hz : z j = b
-    · simp only [f, hz, ↓reduceIte]; ring
-    · simp only [f, hz, ↓reduceIte, add_zero]
-  have h1 : ∑ z : BitString n, (ζ z).toReal *
-        ((g (Function.update z j false) + g (Function.update z j true)) / 2) =
-      ((∑ z : BitString n, (ζ z).toReal * g (Function.update z j false)) +
-        (∑ z : BitString n, (ζ z).toReal * g (Function.update z j true))) / 2 := by
-    rw [← Finset.sum_add_distrib, Finset.sum_div]
-    exact Finset.sum_congr rfl fun z _ => by ring
-  rw [h1, hupd false, hupd true, ← Finset.sum_add_distrib, Finset.sum_div]
-  refine Finset.sum_congr rfl fun z _ => by
-    cases z j
-    · simp only [↓reduceIte, Bool.false_eq_true, add_zero, ζ]; ring
-    · simp only [↓reduceIte, Bool.true_eq_false, zero_add, ζ]; ring
+private lemma mutualInfo_toNIH2_eq [Finite X] (p : Protocol X X Z) (μ : PMF (X × X)) :
+    mutualInfo ((μ.map (finTwoArrowEquiv X).symm).map fun x => (x, (toNIH2 p).leaf NIH.view x)) =
+      Communication.externalInfoCost (p.transcriptLaw μ) := by
+  let eIn := (finTwoArrowEquiv X).symm
+  let eLeaf : Fin p.leafCount ≃ Fin (toNIH2 p).leafCount := (finCongr (leafCount_toNIH2 p)).symm
+  have hleaf (xy : X × X) : (toNIH2 p).leaf NIH.view (eIn xy) = eLeaf (p.leaf xy.1 xy.2) := by
+    apply Fin.ext
+    simpa [eLeaf, eIn] using leaf_toNIH2_val p (eIn xy)
+  rw [Protocol.transcriptLaw_eq, externalInfoCost_map, PMF.map_comp]
+  change mutualInfo (μ.map fun xy => (eIn xy, (toNIH2 p).leaf NIH.view (eIn xy))) =
+    mutualInfo (μ.map fun xy => (xy, p.leaf xy.1 xy.2))
+  rw [mutualInfo_map, mutualInfo_map]
+  have h1 : entropy (μ.map eIn) = entropy (μ.map fun xy => xy) :=
+    entropy_map_eq_of_comp μ eIn.injective fun _ _ => rfl
+  have h2 : entropy (μ.map fun xy => (toNIH2 p).leaf NIH.view (eIn xy)) =
+      entropy (μ.map fun xy => p.leaf xy.1 xy.2) :=
+    entropy_map_eq_of_comp μ eLeaf.injective fun xy _ => hleaf xy
+  have h3 : entropy (μ.map fun xy => (eIn xy, (toNIH2 p).leaf NIH.view (eIn xy))) =
+      entropy (μ.map fun xy => (xy, p.leaf xy.1 xy.2)) :=
+    entropy_map_eq_of_comp μ (eIn.injective.prodMap eLeaf.injective) fun xy _ =>
+      Prod.ext rfl (hleaf xy)
+  rw [h1, h2, h3]
 
 /-- **BJKS direct-sum conditional information lower bound for `DISJ_n`:** for every
 `n : ℕ`, every `ε ≤ 1 / 2`, and every public-coin protocol `π` solving `n`-bit `disjointness` with
@@ -750,54 +377,37 @@ theorem disjointness_condExternalInfoCost_ge (n : ℕ)
     (hsolves : π.Solves ε (fun x y b => disjointness x y = b) Set.univ Set.univ) :
     ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4)) ≤
       π.condExternalInfoCost (PMF.uniformOfFintype (BitString n)) (collapsingSlice n) := by
-  have hε0 : 0 ≤ ε :=
-    PublicCoin.errorProb_nonneg.trans (hsolves (fun _ => false) trivial (fun _ => false) trivial)
-  let ζ := PMF.uniformOfFintype (BitString n)
-  rw [condExternalInfoCost_eq_tsum]
-  let coordMI (j : Fin n) (z : BitString n) (p : Protocol (BitString n) (BitString n) Bool) : ℝ :=
-    mutualInfo ((collapsingSlice n z).map fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2))
-  have hsup (p : Protocol (BitString n) (BitString n) Bool) (z : BitString n) :
-      ∑ j : Fin n, coordMI j z p ≤
-        Communication.externalInfoCost (p.transcriptLaw (collapsingSlice n z)) := by
-    let e : (∀ _ : Fin n, Bool × Bool) ≃ BitString n × BitString n :=
-      { toFun := fun w => (fun i => (w i).1, fun i => (w i).2)
-        invFun := fun xy i => (xy.1 i, xy.2 i)
-        left_inv := fun _ => rfl
-        right_inv := fun _ => rfl }
-    let ν : PMF ((∀ _ : Fin n, Bool × Bool) × Fin p.leafCount) :=
-      (PMF.pi fun i => collapsingBitDist (z i)).map fun w =>
-        (w, p.leaf (fun i => (w i).1) (fun i => (w i).2))
-    have hfst : ν.map Prod.fst = PMF.pi fun i => collapsingBitDist (z i) := by
-      simp only [ν, PMF.map_comp, Function.comp_def]
-      exact PMF.map_id _
-    have hle : ∑ j : Fin n, mutualInfo (ν.map fun q => (q.1 j, q.2)) ≤ mutualInfo ν := by
-      have hid : (ν.map fun ω => (ω.1, ω.2)) = ν := PMF.map_id ν
-      simpa only [hid] using MutualInformation.mutualInfo_pi_ge_sum ν Prod.fst Prod.snd
-        (fun i => collapsingBitDist (z i)) hfst
-    have hcoord (j : Fin n) :
-        mutualInfo (ν.map fun q => (q.1 j, q.2)) = coordMI j z p := by
-      simp only [coordMI, collapsingSlice, ν, PMF.map_comp]; rfl
-    have htot : mutualInfo ν =
-        Communication.externalInfoCost (p.transcriptLaw (collapsingSlice n z)) := by
-      rw [Protocol.transcriptLaw_eq, externalInfoCost_map, collapsingSlice, PMF.map_comp]
-      have hmap_eq : ((PMF.pi fun i => collapsingBitDist (z i)).map
-          ((fun q => ((q.1, q.2), p.leaf q.1 q.2)) ∘
-            fun w => (fun i => (w i).1, fun i => (w i).2))) = ν.map fun ab => (e ab.1, ab.2) := by
-        simp only [ν, PMF.map_comp]; rfl
-      rw [hmap_eq, mutualInfo_map_fst_inj ν e.injective]
-    simp_rw [hcoord] at hle
-    exact hle.trans_eq htot
-  exact MutualInformation.ofReal_natCast_mul_le_tsum_sum_of_coord_avg π ζ coordMI
-    (fun j z p => (coordMI j (Function.update z j false) p +
-      coordMI j (Function.update z j true) p) / 2)
-    (fun p z => Communication.externalInfoCost (p.transcriptLaw (collapsingSlice n z)))
-    (M := 2)
-    (fun _ _ _ => mutualInfo_nonneg _)
-    (fun _ _ _ => mutualInfo_pairBool_le_two _)
-    (fun j z => summable_coordMI_avg j π z)
-    (fun j p => sum_update_bitString_avg j (fun z => coordMI j z p))
-    (fun j z => coord_bit_info_ge j π hε0 hε hsolves z)
-    hsup
+  let π' : ViewProtocol.PublicCoin (fun _ : Fin 2 => BitString n) Bool := π.map toNIH2
+  have hsolves' : π'.Solves NIH.view ε (fun x b => NIH.disjointness 2 n x = b)
+      (NIH.UniqueDisjointDomain 2 n) :=
+    ViewProtocol.PublicCoin.solves_iff.mpr fun x _ => by
+      have hdisj : NIH.disjointness 2 n x = disjointness (x 0) (x 1) := by
+        simp only [NIH.disjointness, disjointness, Fin.exists_fin_two, Bool.and_eq_false_iff]
+      rw [ViewProtocol.PublicCoin.errorProb_eq, PMF.errorProb, PMF.toOuterMeasure_map_apply]
+      have hset : toNIH2 ⁻¹' {q | ¬NIH.disjointness 2 n x = q.run NIH.view x} =
+          {p | ¬disjointness (x 0) (x 1) = p.run (x 0) (x 1)} := by
+        ext p
+        simp only [Set.mem_preimage, Set.mem_ofPred_eq, hdisj, run_toNIH2]
+      rw [hset]
+      exact hsolves (x 0) trivial (x 1) trivial
+  have hnih := NIH.uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le (le_refl 2) n
+    (by norm_num : (0 : ℝ) < 2) NIH.hellingerSq_leafDist_le_two_mul_sum π' hε hsolves'
+  rw [show (2 : ℝ) * ((2 : ℕ) : ℝ) = 4 by norm_num] at hnih
+  refine hnih.trans_eq ?_
+  let eIdx : BitString n ≃ (Fin n → Fin 2) :=
+    Equiv.arrowCongr (Equiv.refl (Fin n)) collapsingPlayerEquiv
+  rw [NIH.condExternalInfoCost_eq, PublicCoin.condExternalInfoCost]
+  refine (Fintype.sum_equiv eIdx _ _ fun z => ?_).symm
+  have hwt : PMF.uniformOfFintype (BitString n) z =
+      NIH.collapsingIndexDist (by omega : 0 < 2) n (eIdx z) := by
+    rw [PMF.uniformOfFintype_apply, NIH.collapsingIndexDist_apply, Fintype.card_congr eIdx]
+  rw [hwt, PublicCoin.externalInfoCost_eq]
+  congr 1
+  change _ = ∑' q, (π.map toNIH2) q * _
+  rw [tsum_map_mul]
+  refine tsum_congr fun p => congrArg (π p * ENNReal.ofReal ·) ?_
+  have heIdx : eIdx z = collapsingPlayerEquiv ∘ z := rfl
+  rw [heIdx, nih_collapsingSlice_two_eq, mutualInfo_toNIH2_eq]
 
 private lemma leaf_map_val {Z' : Type*} (g : Z → Z') (p : Protocol X Y Z) (x : X) (y : Y) :
     ((p.map g).leaf x y).val = (p.leaf x y).val := by

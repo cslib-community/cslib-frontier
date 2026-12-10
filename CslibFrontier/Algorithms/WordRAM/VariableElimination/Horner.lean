@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Memory
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Radix
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
@@ -70,28 +71,6 @@ theorem holdsFactor_read_entry_le {descAddr : ℕ} {f : FactorTable ℕ ℕ} {s 
     exact mem_entries_le_capFactor (List.getElem_mem hlt')
   · exact Nat.zero_le _
 
-private theorem horner_step_bounds {dom scopeLen j acc pow valV : ℕ}
-    (hdom : 0 < dom) (hval : valV < dom) (hacc : acc < pow)
-    (hpow : pow * dom ^ (j + 1) = dom ^ scopeLen) :
-    acc + valV * pow < pow * dom ∧
-    (pow * dom) * dom ^ j = dom ^ scopeLen ∧
-    pow * dom ≤ dom ^ scopeLen := by
-  have hp1 : (1 + valV) * pow ≤ dom * pow := Nat.mul_le_mul_right pow (by omega)
-  have hlt : acc + valV * pow < pow * dom := by
-    calc acc + valV * pow < pow + valV * pow := Nat.add_lt_add_right hacc _
-      _ = (1 + valV) * pow := by ring
-      _ ≤ dom * pow := hp1
-      _ = pow * dom := Nat.mul_comm dom pow
-  have heq : (pow * dom) * dom ^ j = dom ^ scopeLen := by
-    calc (pow * dom) * dom ^ j = pow * (dom * dom ^ j) := Nat.mul_assoc pow dom _
-      _ = pow * dom ^ (j + 1) := by rw [pow_succ']
-      _ = dom ^ scopeLen := hpow
-  have hle : pow * dom ≤ dom ^ scopeLen := by
-    have h1 : 1 ≤ dom ^ j := Nat.one_le_pow j dom hdom
-    calc pow * dom ≤ (pow * dom) * dom ^ j := Nat.le_mul_of_pos_right _ h1
-      _ = dom ^ scopeLen := heq
-  exact ⟨hlt, heq, hle⟩
-
 /-- Arguments for evaluating a factor's radix index via Horner's rule. -/
 structure EvalScopeArgs where
   /-- Field `dom` of `EvalScopeArgs`. -/
@@ -118,87 +97,51 @@ word_enc_structure encEvalScopeArgs : EvalScopeArgs where
 
 instance : WordEncoding EvalScopeArgs := ⟨8, encEvalScopeArgs⟩
 
-/-- Read-only environment record forwarded into Horner scope-index iteration. -/
-structure EvalScopeEnv where
-  /-- Field `dom` of `EvalScopeEnv`. -/
-  dom : ℕ
-  /-- Field `x` of `EvalScopeEnv`. -/
-  x : ℕ
-  /-- Field `a` of `EvalScopeEnv`. -/
-  a : ℕ
-  /-- Field `outPtr` of `EvalScopeEnv`. -/
-  outPtr : ℕ
-  /-- Field `outLen` of `EvalScopeEnv`. -/
-  outLen : ℕ
-  /-- Field `idx` of `EvalScopeEnv`. -/
-  idx : ℕ
-
-/-- Faithful six-word encoding of `EvalScopeEnv`. -/
-word_enc_structure encEvalScopeEnv : EvalScopeEnv where
-  dom : wordWords, x : wordWords, a : wordWords, outPtr : wordWords, outLen : wordWords,
-  idx : wordWords
-
-instance : WordEncoding EvalScopeEnv := ⟨6, encEvalScopeEnv⟩
-
-private structure EvalScopeState where
-  cur : ℕ
-  acc : ℕ
-  pow : ℕ
-
-private word_enc_structure encEvalScopeState : EvalScopeState where
-  cur : wordWords, acc : wordWords, pow : wordWords
-
-private instance : WordEncoding EvalScopeState := ⟨3, encEvalScopeState⟩
-
-private def evalScopeStep (p : EvalScopeEnv × EvalScopeState) : Memory.Prog EvalScopeState :=
-  Memory.read p.2.cur >>= fun v =>
-    (if v = p.1.x then pure p.1.a
-      else lookupAssign ⟨p.1.dom, v, p.1.outPtr, p.1.outLen, p.1.idx⟩) >>= fun valV =>
-      pure ⟨p.2.cur + 1, p.2.acc + valV * p.2.pow, p.2.pow * p.1.dom⟩
+private def evalScopeBody (x : (EvalScopeArgs × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) :=
+  let ((a, k), (acc, pow)) := x
+  Memory.read (a.scopePtr + k) >>= fun v =>
+    (if v = a.x then pure a.a
+      else lookupAssign ⟨a.dom, v, a.outPtr, a.outLen, a.idx⟩) >>= fun valV =>
+      pure (acc + valV * pow, pow * a.dom)
 
 /-- Compute the flat table index of `f.scope` under an assignment via Horner. -/
 def evalScopeIdx (args : EvalScopeArgs) : Memory.Prog ℕ := do
-  let res ← iterate evalScopeStep
-    ⟨args.dom, args.x, args.a, args.outPtr, args.outLen, args.idx⟩
-    args.scopeLen ⟨args.scopePtr, 0, 1⟩
-  pure res.acc
+  let res ← forRangeFoldProg evalScopeBody args args.scopeLen (0, 1)
+  pure res.1
 
-private theorem evalScopeStep_state (env : EvalScopeEnv) (st : EvalScopeState) (s : Memory.State) :
-    (Memory.spec 0).clientState s (evalScopeStep (env, st)) = s := by
-  unfold evalScopeStep
+private theorem evalScopeBody_state (a : EvalScopeArgs) (k : ℕ) (st : ℕ × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (evalScopeBody ((a, k), st)) = s := by
+  unfold evalScopeBody
   rw [clientState_bind_read, StateTransitionSpec.clientState_bind]
   split_ifs
   · rfl
-  · rw [lookupAssign_state]; rfl
+  · rw [lookupAssign_state, StateTransitionSpec.clientState_pure]
 
-private theorem evalScopeStep_result (env : EvalScopeEnv) (st : EvalScopeState)
-    (s : Memory.State) :
-    (Memory.spec 0).clientResult s (evalScopeStep (env, st)) =
-      ⟨st.cur + 1, st.acc + (if s.mem st.cur = env.x then env.a else
+private theorem evalScopeBody_result (a : EvalScopeArgs) (k : ℕ) (st : ℕ × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (evalScopeBody ((a, k), st)) =
+      (st.1 + (if s.mem (a.scopePtr + k) = a.x then a.a else
         (Memory.spec 0).clientResult s
-          (lookupAssign ⟨env.dom, s.mem st.cur, env.outPtr, env.outLen, env.idx⟩)) * st.pow,
-        st.pow * env.dom⟩ := by
-  unfold evalScopeStep
+          (lookupAssign ⟨a.dom, s.mem (a.scopePtr + k), a.outPtr, a.outLen, a.idx⟩)) * st.2,
+        st.2 * a.dom) := by
+  unfold evalScopeBody
   rw [clientResult_bind_read, StateTransitionSpec.clientResult_bind]
   split_ifs
   · rfl
-  · rw [lookupAssign_state]; rfl
+  · rw [lookupAssign_state, StateTransitionSpec.clientResult_pure]
 
 theorem evalScopeIdx_state (args : EvalScopeArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (evalScopeIdx args) = s := by
-  unfold evalScopeIdx
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of evalScopeStep _ (evalScopeStep_state _) args.scopeLen _ s
+  rw [evalScopeIdx, StateTransitionSpec.clientState_bind,
+    forRangeFoldProg_state (evalScopeBody_state args), StateTransitionSpec.clientState_pure]
 
 theorem evalScopeIdx_cost (args : EvalScopeArgs) (s : Memory.State) :
     memoryCost (evalScopeIdx args) s ≤ args.scopeLen * (args.outLen + 1) := by
-  unfold evalScopeIdx
-  rw [memoryCost_bind', memoryCost_pure, Nat.add_zero, Nat.mul_comm]
-  refine memoryCost_iterate_le_of evalScopeStep (args.outLen + 1) _ (fun st t => ?_)
-    args.scopeLen ⟨args.scopePtr, 0, 1⟩ s
-  have hlk := lookupAssign_cost ⟨args.dom, t.mem st.cur, args.outPtr, args.outLen, args.idx⟩ t
-  dsimp only at hlk
-  prog_cost [evalScopeStep]
+  rw [evalScopeIdx, memoryCost_bind', memoryCost_pure, Nat.add_zero, Nat.mul_comm]
+  refine memoryCost_forRangeFoldProg_le (fun _ _ _ => True) trivial fun k _ _ t _ => ⟨?_, trivial⟩
+  have hlk : memoryCost (lookupAssign
+      ⟨args.dom, t.mem (args.scopePtr + k), args.outPtr, args.outLen, args.idx⟩) t ≤
+      args.outLen := lookupAssign_cost _ t
+  prog_cost [evalScopeBody]
 
 theorem evalScopeIdx_valid {w : ℕ} (args : EvalScopeArgs) {s : Memory.State}
     (hout : args.outPtr + args.outLen ≤ s.frontier)
@@ -206,25 +149,13 @@ theorem evalScopeIdx_valid {w : ℕ} (args : EvalScopeArgs) {s : Memory.State}
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (evalScopeIdx args)) := by
   unfold evalScopeIdx
   refine validHistory_bind_step ?_ (validHistory_pure w _ _)
-  let env : EvalScopeEnv := ⟨args.dom, args.x, args.a, args.outPtr, args.outLen, args.idx⟩
-  suffices ∀ len cur, cur + len ≤ s.frontier → ∀ acc pow,
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (iterate evalScopeStep env len ⟨cur, acc, pow⟩)) from
-    this args.scopeLen args.scopePtr hsc 0 1
-  intro len
-  induction len with
-  | zero => intro _ _ _ _; exact validHistory_pure w s _
-  | succ len ih =>
-    intro cur hcur acc pow
-    have hlt : cur < s.frontier := by omega
-    have hstep : (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (evalScopeStep (env, ⟨cur, acc, pow⟩))) := by
-      unfold evalScopeStep
-      valid_prog
-      exact lookupAssign_valid _ hout
-    rw [iterate]
-    valid_prog [hstep] with [evalScopeStep_state, evalScopeStep_result]
-    exact ih _ (by dsimp only; omega) _ _
+  refine validHistory_forRangeFoldProg (fun _ _ t => t = s) rfl fun k hk st t ht => ?_
+  subst t
+  refine ⟨?_, evalScopeBody_state args k st s⟩
+  have hlt : args.scopePtr + k < s.frontier := by omega
+  unfold evalScopeBody
+  valid_prog
+  exact lookupAssign_valid _ hout
 
 theorem evalScopeIdx_result {args : EvalScopeArgs} {outScope fScope : List ℕ}
     {s : Memory.State}
@@ -235,37 +166,34 @@ theorem evalScopeIdx_result {args : EvalScopeArgs} {outScope fScope : List ℕ}
         if v = args.x then args.a
         else assignScope outScope (lsbDecode args.dom outScope.length args.idx) v) := by
   unfold evalScopeIdx
-  rw [StateTransitionSpec.clientResult_bind, ← hsc_len]
-  have hpure (t : Memory.State) (v : ℕ) : (Memory.spec 0).clientResult t (pure v) = v := rfl
-  rw [hpure]
-  let env : EvalScopeEnv := ⟨args.dom, args.x, args.a, args.outPtr, args.outLen, args.idx⟩
+  rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
   let σ : ℕ → ℕ := fun v =>
     if v = args.x then args.a
     else assignScope outScope (lsbDecode args.dom outScope.length args.idx) v
-  suffices ∀ (ys : List ℕ) (cur acc pow : ℕ), Block.HoldsList cur ys s.mem →
-      ((Memory.spec 0).clientResult s (iterate evalScopeStep env ys.length ⟨cur, acc, pow⟩)).acc =
-      acc + pow * Nat.ofDigits args.dom (ys.map σ) by
-    simpa [env, σ] using this fScope args.scopePtr 0 1 hsc
-  intro ys
-  induction ys with
-  | nil => intro cur acc pow _; change acc = acc + pow * 0; simp
-  | cons v rest ih =>
-    intro cur acc pow hcur
-    obtain ⟨hhead, htail⟩ := Block.holdsList_cons_iff.mp hcur
-    change ((Memory.spec 0).clientResult s
-      (evalScopeStep (env, ⟨cur, acc, pow⟩) >>= iterate evalScopeStep env rest.length)).acc = _
-    rw [StateTransitionSpec.clientResult_bind, evalScopeStep_state]
-    have hstep_res : (Memory.spec 0).clientResult s (evalScopeStep (env, ⟨cur, acc, pow⟩)) =
-        ⟨cur + 1, acc + σ v * pow, pow * args.dom⟩ := by
-      rw [evalScopeStep_result]
-      dsimp only
-      rw [hhead]
-      by_cases hvx : v = args.x
-      · simp [env, σ, hvx]
-      · simp only [env, σ, hvx, ↓reduceIte]
-        rw [lookupAssign_result hout hout_len]
-    rw [hstep_res, ih (cur + 1) _ _ htail, List.map_cons, Nat.ofDigits_cons]
-    ring
+  have hinv := forRangeFoldProg_inv (body := evalScopeBody) (env := args) (n := args.scopeLen)
+    (init := (0, 1)) (s := s)
+    (fun k st t => t = s ∧ st.1 = Nat.ofDigits args.dom ((fScope.take k).map σ) ∧
+      st.2 = args.dom ^ k)
+    ⟨rfl, rfl, rfl⟩ fun k hk st t ⟨ht, hacc, hpow⟩ => by
+      subst t
+      rw [evalScopeBody_state, evalScopeBody_result]
+      have hk_lt : k < fScope.length := hsc_len ▸ hk
+      have hmem : s.mem (args.scopePtr + k) = fScope[k] := hsc.get k hk_lt
+      have hval : (if s.mem (args.scopePtr + k) = args.x then args.a else
+          (Memory.spec 0).clientResult s (lookupAssign
+            ⟨args.dom, s.mem (args.scopePtr + k), args.outPtr, args.outLen, args.idx⟩)) =
+          σ fScope[k] := by
+        rw [hmem]
+        by_cases hvx : fScope[k] = args.x
+        · simp [σ, hvx]
+        · simp only [σ, hvx, ↓reduceIte]
+          exact lookupAssign_result hout hout_len
+      refine ⟨rfl, ?_, by rw [hpow, pow_succ]⟩
+      rw [List.take_add_one, List.getElem?_eq_getElem hk_lt, Option.toList_some, List.map_append,
+        List.map_singleton, Nat.ofDigits_append, List.length_map,
+        List.length_take_of_le hk_lt.le, Nat.ofDigits_singleton, hacc, hpow, hval]
+      ring
+  simpa [← hsc_len, List.take_length] using hinv.2.1
 
 theorem evalScopeIdx_realizes :
     Realizes .exact evalScopeIdx WordEncoding.encode WordEncoding.encode
@@ -273,31 +201,42 @@ theorem evalScopeIdx_realizes :
         Fits w (args.outPtr + args.outLen) ∧ Fits w (args.scopePtr + args.scopeLen) ∧
         Fits w (args.dom ^ args.scopeLen))
       (fun _ _ => 0) := by
+  have hbody : Realizes .exact evalScopeBody WordEncoding.encode WordEncoding.encode
+      (fun w ((a, k), (acc, pow)) t =>
+        let valV := if t.mem (a.scopePtr + k) = a.x then a.a else
+          (Memory.spec 0).clientResult t
+            (lookupAssign ⟨a.dom, t.mem (a.scopePtr + k), a.outPtr, a.outLen, a.idx⟩)
+        0 < a.dom ∧ Fits w 1 ∧ Fits w (a.outPtr + a.outLen) ∧ Fits w (a.scopePtr + k) ∧
+        Fits w (acc + valV * pow) ∧ Fits w (pow * a.dom))
+      (fun _ _ => 0) := by
+    unfold evalScopeBody
+    realize [lookupAssign_realizes]
+    all_goals
+      obtain ⟨hdom, h1, hout, hsc, hacc, hpow⟩ := h
+      first | assumption | (split_ifs at hacc ⊢ <;> exact hacc)
+  have hloop := realizes_forRangeFoldProg hbody fun _ _ => one_le_memoryCost_liftBind _ _ _
   unfold evalScopeIdx
-  realize [lookupAssign_realizes]
+  realize [hloop]
   · exact h.2.2.1
-  · refine iterationSafe_of_stepInv _ _ w _
-      (fun j st _ => st.cur + j = d.scopePtr + d.scopeLen ∧ st.acc < st.pow ∧
-        st.pow * d.dom ^ j = d.dom ^ d.scopeLen)
-      (fun j st t ⟨hcur, hacc, hpow⟩ => ?_)
-      ⟨rfl, Nat.zero_lt_one, Nat.one_mul _⟩
-    dsimp only
-    obtain ⟨hdom, ha, h1, hout, hsc, hpow_fit⟩ := h
-    let lkArgs : LookupArgs := ⟨d.dom, t.mem st.cur, d.outPtr, d.outLen, d.idx⟩
-    have hlk_lt : (Memory.spec 0).clientResult t (lookupAssign lkArgs) < d.dom :=
-      lookupAssign_lt hdom t
-    have hb_a := horner_step_bounds hdom ha hacc hpow
-    have hb_lk := horner_step_bounds hdom hlk_lt hacc hpow
-    refine ⟨?_, ?_⟩
-    · split_ifs
-      · exact ⟨trivial, hsc.of_le (by omega), hpow_fit.of_le (hb_a.1.le.trans hb_a.2.2),
-          hpow_fit.of_le hb_a.2.2⟩
-      · exact ⟨⟨hdom, h1, hout⟩, hsc.of_le (by omega),
-          hpow_fit.of_le (hb_lk.1.le.trans hb_lk.2.2), hpow_fit.of_le hb_lk.2.2⟩
-    · rw [evalScopeStep_result]
-      dsimp only
-      split_ifs
-      exacts [⟨by omega, hb_a.1, hb_a.2.1⟩, ⟨by omega, hb_lk.1, hb_lk.2.1⟩]
+  · obtain ⟨hdom, ha, h1, hout, hsc, hpow_fit⟩ := h
+    refine forRangeFoldSafe_of_inv (fun k st _ => st.1 < d.dom ^ k ∧ st.2 = d.dom ^ k)
+      ⟨Nat.zero_lt_one, rfl⟩ fun k hk ⟨acc, pow⟩ t ⟨hacc, hpow⟩ => ?_
+    set valV := if t.mem (d.scopePtr + k) = d.x then d.a else
+      (Memory.spec 0).clientResult t
+        (lookupAssign ⟨d.dom, t.mem (d.scopePtr + k), d.outPtr, d.outLen, d.idx⟩)
+    have hval_lt : valV < d.dom :=
+      if hv : t.mem (d.scopePtr + k) = d.x then by simpa [valV, hv] using ha
+      else by simpa [valV, hv] using lookupAssign_lt hdom t
+    have hpow_le : d.dom ^ (k + 1) ≤ d.dom ^ d.scopeLen := Nat.pow_le_pow_right hdom hk
+    have hacc_lt : acc + valV * d.dom ^ k < d.dom ^ (k + 1) := by
+      have hmul := Nat.mul_le_mul_right (d.dom ^ k) hval_lt
+      rw [Nat.succ_mul, ← pow_succ'] at hmul
+      omega
+    refine ⟨⟨hdom, h1, hout, hsc.of_le (Nat.add_le_add_left hk.le _),
+      hpow_fit.of_le ((hpow ▸ hacc_lt).le.trans hpow_le),
+      hpow_fit.of_le ((hpow ▸ (pow_succ d.dom k).symm) ▸ hpow_le)⟩, ?_⟩
+    rw [evalScopeBody_result]
+    exact ⟨hpow ▸ hacc_lt, by rw [hpow, pow_succ]⟩
 
 /-! ### Multiplicative state-capacity budget (`stateCap`), `elimVarProg`, and `elimOrderLoop` -/
 

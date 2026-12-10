@@ -357,7 +357,6 @@ import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Privacy
 import CslibFrontier.Crypto.Protocols.PIR.Block
 import CslibFrontier.Crypto.Protocols.PIR.Collusion
 import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
-import CslibFrontier.Crypto.Protocols.PIR.Indexed
 import CslibFrontier.Crypto.Protocols.PIR.Interactive
 import CslibFrontier.Crypto.Protocols.PIR.MultiInteractive
 import CslibFrontier.Crypto.Protocols.PIR.Shamir
@@ -2475,7 +2474,10 @@ register_result "magnification" where
     2^n-bit truth tables in standard binary order has De Morgan circuits of size \
     2^n·c·(n + s(n) + 1)^c, counting all operation gates. Hence if for some k and every c > 0 \
     some 2^n-bit slice of MCSP[n^k] needs more than 2^n·c·(n + 1)^c gates, then NP ⊄ P/poly \
-    and P ≠ NP. Size-only lower-bound hypothesis."
+    and P ≠ NP. Relative to McKay–Murray–Williams Theorem 1.4 (third bullet), this assumes a \
+    stronger lower-bound hypothesis: decision MCSP[s] (with no oracle, A = ∅) rather than \
+    search-MCSP^A[s], and a size-only lower bound rather than a simultaneous size-and-depth \
+    lower bound."
 
 register_result "gap-mcsp-magnification" where
   title := "Oliveira–Pich–Santhanam: N^(1+ε) lower bounds for Gap-MCSP imply NP ⊄ P/poly"
@@ -2552,9 +2554,10 @@ register_result "depth-five-imm-upper" where
   scope := "Over every commutative semiring and for every n ≥ 2, some syntactically \
     homogeneous ΣΠΣΠΣ circuit computes IMM_{n,n} as a formal polynomial with at most \
     n^(√n + 4) lower product, middle sum and upper product gates; for n ≤ r·t the exact count \
-    is r·n^(t+1) + r·n² + n^(r+1). Normalized model Cslib.Circuits.DepthFive.Circuit: leaves \
-    and bottom sums are not counted, and there are n^(r+1) upper products where the source \
-    has n^(r-1). With depth-five-imm the size is n^Θ(√n) over characteristic zero."
+    is r·n^(t+1) + r·n² + n^(r+1). Normalized model Cslib.Circuits.DepthFive.Circuit: leaves, \
+    bottom sums, and the output gate are not counted, and there are n^(r+1) upper products \
+    where the source has n^(r-1). With depth-five-imm the size is n^Θ(√n) over \
+    characteristic zero."
 
 register_result "hitting-set-derivative-closed" where
   title := "Polynomial hitting sets for small partial-derivative spaces"
@@ -3571,9 +3574,10 @@ register_result "fo-tc-nl" where
   scope := "A query defined by one FO(TC) sentence over a finite relational vocabulary with the \
     canonical numeric symbols, on Fin n with n ≥ 2, is in native NL under encStructure; \
     malformed tables and cardinalities below two are rejected. Closure is reflexive \
-    transitive closure on tuples of fixed width. Closures under negation are compiled \
-    directly by inductive counting rather than by appeal to NL = coNL. The converse, \
-    NL ⊆ FO(positive TC), is in the entry immerman-nl-capture."
+    transitive closure on tuples of fixed width. Membership is proved by structural induction \
+    in NL using L ⊆ NL for atomic formulas and shape checking, NL = coNL for negation, logspace \
+    truth-table closure for quantifiers, and polynomial-domain reachability closure for tuple TC. \
+    The converse, NL ⊆ FO(positive TC), is in the entry immerman-nl-capture."
 
 register_result "immerman-nl-capture" where
   title := "Immerman: FO(TC) and FO(positive TC) capture NL on ordered structures"
@@ -6010,10 +6014,10 @@ register_result "cgks-pir-coalition-lower-bound" where
         version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.Scheme.isTPrivate_one_iff,
-    Cslib.Crypto.Protocols.PIR.Scheme.isTPrivate_iff_tuple,
-    Cslib.Crypto.Protocols.PIR.Scheme.exists_injective_answers_of_card_le,
-    Cslib.Crypto.Protocols.PIR.Scheme.card_le_communication_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_one_iff,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_iff_tuple,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.exists_injective_answers_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_le_communication_of_card_le,
     Cslib.Crypto.Protocols.PIR.HasTPrivateScheme.card_le_of_le
   ]
   scope := "One-round information-theoretic PIR over arbitrary payload types β (defaulting to \
@@ -6072,16 +6076,16 @@ register_result "cgks-pir-block-retrieval" where
       locator := "Section 4 (pp. 11–13 of the April 21, 1998 journal version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.Scheme.card_mul_le_communication_of_card_le,
-    Cslib.Crypto.Protocols.PIR.Scheme.card_mul_le_communication,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_mul_le_communication_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_mul_le_communication,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_one_iff,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.toBlock,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsTPrivate.toBlock,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.toBlock,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsTPrivate.toBlock,
     Cslib.Crypto.Protocols.PIR.communication_toBlock_le,
     Cslib.Crypto.Protocols.PIR.communication_toBlock_of_card_answer,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.mapAnswerHom,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.sumChunks,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsTPrivate.sumChunks,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.mapAnswerHom,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.sumChunks,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsTPrivate.sumChunks,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_of_xorReconstruct,
     Cslib.Crypto.Protocols.PIR.hasTPrivateBlockScheme_of_xorReconstruct,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_two_of_le,
@@ -6092,9 +6096,10 @@ register_result "cgks-pir-block-retrieval" where
     blocks with fixed-length binary encoding communication |S| * (⌈log₂ |Q|⌉ + ⌈log₂ |A|⌉) \
     (machine runtime in CGKS §2.4 is not modeled). Single-server (and full-coalition |S| ≤ t) \
     block retrieval requires at least n * ℓ bits (attained at k = 1 by PIR.download). \
-    Proposition 4 (Scheme.toBlock) lifts any scheme by repeating answers across block \
-    coordinates; Proposition 5 (Scheme.sumChunks) and its AddCommGroup homomorphism reduction \
-    (Scheme.mapAnswerHom) compress m parallel XOR-reconstructed instances on Option ι into 1-bit \
+    Proposition 4 (IndexedScheme.toBlock) lifts any scheme by repeating answers across block \
+    coordinates; Proposition 5 (IndexedScheme.sumChunks) and its AddCommGroup homomorphism \
+    reduction (IndexedScheme.mapAnswerHom) compress m parallel XOR-reconstructed instances on \
+    Option ι into 1-bit \
     server answers, preserving t-privacy without finiteness assumptions on R or Q. Composing \
     them gives Corollary 6; specializing Proposition 4 to twoServer and cube (Fin 2) gives 4 * ℓ \
     bits with 2 servers for n ≤ ℓ (Corollary 7) and 8 * ℓ bits with 4 servers when n ≤ m² and \
@@ -6112,20 +6117,20 @@ register_result "cgks-pir-indexed-schemes" where
         April 21, 1998 journal version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.indexedCommunication_const,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_one_iff,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_iff_tuple,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.exists_injective_answers_of_card_le,
     Cslib.Crypto.Protocols.PIR.IndexedScheme.card_le_indexedCommunication_of_card_le,
-    Cslib.Crypto.Protocols.PIR.HasTPrivateIndexedScheme.card_le_of_le,
+    Cslib.Crypto.Protocols.PIR.HasTPrivateIndexedScheme.card_le_of_le
+  ]
+  corollaries := [
+    Cslib.Crypto.Protocols.PIR.indexedCommunication_const,
     Cslib.Crypto.Protocols.PIR.hasIndexedScheme_one_iff
   ]
   scope := "One-round PIR schemes with server-indexed query and answer alphabets Q, A : S → Type \
     and per-server fixed-length binary encoding cost ∑ s, (⌈log₂ |Q s|⌉ + ⌈log₂ |A s|⌉) \
     (execution-dependent variable-length codes within a single server and §2.4 machine runtime \
-    are not modeled). Embedding into uniform PIR.Scheme over Σ s, Q s and Σ s, A s \
-    (IndexedScheme.toSigmaScheme) transfers coalition-privacy equivalences and the full-coalition \
-    (|S| ≤ t) and single-server n-bit lower bounds without re-proving them."
+    are not modeled). PIR.IndexedScheme is the primary one-round scheme structure (with uniform \
+    PIR.Scheme as its constant-alphabet abbreviation), so the coalition-privacy equivalences and \
+    injective-answer lemma (registered in cgks-pir-coalition-lower-bound) apply directly and yield \
+    the full-coalition (|S| ≤ t) and single-server n-bit lower bounds."
 
 register_result "cgks-pir-general-covering" where
   title := "Chor–Goldreich–Kushilevitz–Sudan: unbalanced covering-code PIR (Theorem 1) and \
@@ -7980,9 +7985,7 @@ register_result "leftover-hash-secure-kdf" where
     lower bound qMin with 1/qMin negligible has such a KDF. linearHashKDF is polynomial time \
     whenever ℓ and b are (computableInPolyTime_linearHashKDF). DDH.withSeed, in the same \
     module, transfers DDH to the seeded family when the seed length is polynomial time; it has \
-    no counterpart in the book and is not listed. The hashed ElGamal corollary \
-    DDH.negligible_hashedElGamalCPAGame_ideal_linearHashKDF draws its exponents exactly and is \
-    a step, not part of this entry."
+    no counterpart in the book and is not listed."
 
 register_result "cramer-shoup-ddh-cca" where
   title := "Multiplicative Cramer–Shoup is CCA secure under DDH and a collision-resistant hash"
@@ -7995,8 +7998,7 @@ register_result "cramer-shoup-ddh-cca" where
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2ADOn_cramerShoup_bitStringAD,
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2MultiOn_cramerShoup
+    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup
   ]
   scope := "The scheme E_MCS of the exercise (v = β·g, w = β·u, e = β·h + m, \
     ρ = H'(v, w, e, ad), z' = β·(h₁ + ρ·h₂), in additive notation) over a decodable prime-order \
@@ -8027,7 +8029,7 @@ register_result "cramer-shoup-ddh-cca" where
     form without associated data (Definition 12.2, p. 468, ad = []); \
     indcca2InterleavedOn_cramerShoup is CCA security with adaptively interleaved challenge and \
     decryption queries (Attack Game 12.1 and Definition 12.1, pp. 467–468), without associated \
-    data; indcca2MultiOn_cramerShoup is its restriction to one batch of challenges. A decryption \
+    data. A decryption \
     query on a challenge ciphertext (with its associated data) is answered as a rejection, \
     where the source forbids it. The proof follows Theorem 12.9 for the hybrid scheme E_CS of \
     Section 12.5.3, which is not formalized. Asymptotic; no concrete bound is stated."

@@ -22,7 +22,7 @@ a keyed native roundtrip showing that the hash key travels from the public key t
 from the secret key to decryption, and concrete `example` instantiations of the polynomial-time
 certificates, Games 3–5 transition theorems, and end-to-end IND-CCA2 theorems
 (`advantage_cramerShoupGroupCCA2Game_le_ideal`, `DDH.indcca2On_cramerShoup`,
-`DDH.indcca2MultiOn_cramerShoup`).
+`DDH.indcca2InterleavedOn_cramerShoup`).
 -/
 
 namespace CslibFrontierTests.Crypto.CramerShoup
@@ -488,7 +488,7 @@ example (adversary : Encryption.WordCCA2Adversary) (Q₁ Q₂ : ℕ → ℕ)
     testHash isSchnorrElem SchnorrGroup.isElem_eq_true_iff adversary Q₁ Q₂ hQ n 11 (by decide) hm
 
 /-- Conditional API client over `schnorrDecodableGroups` (`INDCCA2ADOn` with associated data in
-`{0,1}*`, `INDCCA2On` without associated data, `INDCCA2MultiOn`, and `INDCCA2InterleavedOn`) without
+`{0,1}*`, `INDCCA2On` without associated data, and `INDCCA2InterleavedOn`) without
 supplying an external `isElem`, `hisElem`, or `hmem` parameter. -/
 example
     {H : schnorrDecodableGroups.withKey.Desc × List Bool → List Bool}
@@ -517,10 +517,6 @@ example
       (schnorrDecodableGroups.cramerShoupKeyGenProb d keyLen)
       (schnorrDecodableGroups.cramerShoupEncryptProb H d)
       (schnorrDecodableGroups.cramerShoupDecryptOpt H d) ∧
-    INDCCA2MultiOn (schnorrDecodableGroups.cramerShoupValid d) encBits encBits
-      (schnorrDecodableGroups.cramerShoupKeyGenProb d keyLen)
-      (schnorrDecodableGroups.cramerShoupEncryptProb H d)
-      (schnorrDecodableGroups.cramerShoupDecryptOpt H d) ∧
     INDCCA2InterleavedOn (schnorrDecodableGroups.cramerShoupValid d) encBits encBits
       (schnorrDecodableGroups.cramerShoupKeyGenProb d keyLen)
       (schnorrDecodableGroups.cramerShoupEncryptProb H d)
@@ -528,7 +524,6 @@ example
   ⟨DecodablePrimeOrderGroupFamily.DDH.indcca2ADOn_cramerShoup_bitStringAD hH hd hkeyLen hDDH hCRAD
      hm0 hm hinv,
    DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup hH hd hkeyLen hDDH hCR hm0 hm hinv,
-   DecodablePrimeOrderGroupFamily.DDH.indcca2MultiOn_cramerShoup hH hd hkeyLen hDDH hCR hm0 hm hinv,
    DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup hH hd hkeyLen hDDH hCR hm0 hm
      hinv⟩
 
@@ -566,13 +561,9 @@ example
       (schnorrGroups.cramerShoupADDecryptOpt H isElem d) ∧
     INDCCA2On (schnorrGroups.cramerShoupValid isElem d) encBits encBits
       (schnorrGroups.cramerShoupKeyGenProb d keyLen) (schnorrGroups.cramerShoupEncryptProb H d)
-      (schnorrGroups.cramerShoupDecryptOpt H isElem d) ∧
-    INDCCA2MultiOn (schnorrGroups.cramerShoupValid isElem d) encBits encBits
-      (schnorrGroups.cramerShoupKeyGenProb d keyLen) (schnorrGroups.cramerShoupEncryptProb H d)
       (schnorrGroups.cramerShoupDecryptOpt H isElem d) :=
   ⟨hDDH.indcca2ADOn_cramerShoup_bitStringAD hH hisElem hd hkeyLen hmem hCRAD hm0 hm hinv,
-   hDDH.indcca2On_cramerShoup hH hisElem hd hkeyLen hmem hCR hm0 hm hinv,
-   hDDH.indcca2MultiOn_cramerShoup hH hisElem hd hkeyLen hmem hCR hm0 hm hinv⟩
+   hDDH.indcca2On_cramerShoup hH hisElem hd hkeyLen hmem hCR hm0 hm hinv⟩
 
 /-- DDH for a fixed group family gives DDH for the same groups with a uniform `n`-bit key
 attached (`DDH.withKey`). -/

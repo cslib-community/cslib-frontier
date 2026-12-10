@@ -114,6 +114,7 @@ namespace Cslib.DataStructure.HashFamily.WordRAM.DoubleTabulation
 
 open Cslib.WordRAM Cslib.Probability
 open Cslib.DataStructure Cslib.DataStructure.WordRAM.Randomized
+open Cslib.DataStructure.SeedCoupled (LatentState)
 open Cslib.WordRAM.ExactLog
 open scoped ENNReal BigOperators
 
@@ -1188,7 +1189,7 @@ private theorem impl18_resample_exec {w base c d b M : ℕ}
     (hfit_space : Fits w (base + space c d b))
     (hfit_pow_b : Fits w (2 ^ b)) (hfit_pow_M : Fits w (2 ^ M))
     {x : Data 18} (hbase : x.regs 0 = base) :
-    ∃ ν : PMF (LatentState (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) 18),
+    ∃ ν : PMF (LatentState (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) (Data 18)),
       ExecCodeDist w ((resampleCode c d b M).rename cast12To18) x
         (ν.map LatentState.data) (resampleSteps c d b : ℝ≥0∞) ∧
       ν.map LatentState.latent =

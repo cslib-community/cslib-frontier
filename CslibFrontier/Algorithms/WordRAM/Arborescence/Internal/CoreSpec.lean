@@ -70,11 +70,9 @@ private def roundFrame (ws n k : ℕ) : Set ℕ :=
 /-- Close an address-disjointness or region-membership goal by `omega` over the arithmetic
 hypotheses, after unfolding region membership and the workspace layout. -/
 local macro "layout_omega" : tactic => `(tactic| (
-  region_prune
-  try simp only [roundFrame, Set.mem_ofPred_eq] at *
-  dsimp -failIfUnchanged only [curAdjBase, curCostBase, candPredBase, candCostBase,
-    frameParentBase, frameMaskBase, frameBEntryBase, frameBExitBase, frameRepAddr, frameBase,
-    curParentBase, nextParentBase, wsSize] at *
+  try dsimp -failIfUnchanged only [roundFrame, Set.mem_ofPred_eq, curAdjBase, curCostBase,
+    candPredBase, candCostBase, frameParentBase, frameMaskBase, frameBEntryBase, frameBExitBase,
+    frameRepAddr, frameBase, curParentBase, nextParentBase, wsSize]
   omega))
 
 /-- A stored frame survives a step that changes only cells satisfying `P`, when the frame's
@@ -83,7 +81,9 @@ private theorem frameStored_congr {ws n k : ℕ} {fr : LevelFrame n} {P : ℕ �
     {s₁ s₂ : Memory.State} (hmod : ∀ addr, ¬P addr → s₂.mem addr = s₁.mem addr)
     (h : FrameStored ws n k fr s₁)
     (hdisj : ∀ addr, frameBase ws n k ≤ addr → addr < frameBase ws n k + (4 * n + 1) → ¬P addr :=
-      by intros; layout_omega) :
+      by intro a h1 h2; dsimp -failIfUnchanged only [frameBase, curAdjBase, curCostBase,
+        candPredBase, candCostBase, frameParentBase, frameMaskBase, frameBEntryBase,
+        frameBExitBase, frameRepAddr, curParentBase, nextParentBase, wsSize] at h1 h2 ⊢; omega) :
     FrameStored ws n k fr s₂ := by
   obtain ⟨h0, h1, h2, h3, h4⟩ := h
   refine ⟨(hmod _ (hdisj _ ?_ ?_)).trans h0, fun v => (hmod _ (hdisj _ ?_ ?_)).trans (h1 v),
@@ -97,7 +97,7 @@ private theorem matrix_mem_congr {n base : ℕ} {P : ℕ → Prop} {s₁ s₂ : 
     (hmod : ∀ addr, ¬P addr → s₂.mem addr = s₁.mem addr)
     (hprev : ∀ u col : Fin n, s₁.mem (base + u.val * n + col.val) = val u col)
     (hdisj : ∀ u col : Fin n, u.val * n + col.val < n * n → ¬P (base + u.val * n + col.val) := by
-      intros; layout_omega) :
+      intro u col hlt; layout_omega) :
     ∀ u col : Fin n, s₂.mem (base + u.val * n + col.val) = val u col := fun u col =>
   (hmod _ (hdisj u col (List.mul_add_lt_sq u.isLt col.isLt))).trans (hprev u col)
 
@@ -107,7 +107,7 @@ private theorem vec_mem_congr {n base : ℕ} {P : ℕ → Prop} {s₁ s₂ : Mem
     {val : Fin n → ℕ}
     (hmod : ∀ addr, ¬P addr → s₂.mem addr = s₁.mem addr)
     (hprev : ∀ x : Fin n, s₁.mem (base + x.val) = val x)
-    (hdisj : ∀ x : Fin n, ¬P (base + x.val) := by intros; layout_omega) :
+    (hdisj : ∀ x : Fin n, ¬P (base + x.val) := by intro x; layout_omega) :
     ∀ x : Fin n, s₂.mem (base + x.val) = val x := fun x =>
   (hmod _ (hdisj x)).trans (hprev x)
 
@@ -120,7 +120,11 @@ private theorem framedTriple_of_spec {α : Type} {w c : ℕ} {s : Memory.State}
     (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
     (hc : memoryCost p s ≤ c) (hfr : ((Memory.spec 0).clientState s p).frontier = s.frontier)
     (hmod : ∀ a, ¬P a → ((Memory.spec 0).clientState s p).mem a = s.mem a)
-    (hPS : ∀ a, P a → a ∈ S := by intros; layout_omega) :
+    (hPS : ∀ a, P a → a ∈ S := by
+      intro a ha; dsimp -failIfUnchanged only [roundFrame, Set.mem_ofPred_eq, curAdjBase,
+        curCostBase, candPredBase, candCostBase, frameParentBase, frameMaskBase, frameBEntryBase,
+        frameBExitBase, frameRepAddr, frameBase, curParentBase, nextParentBase, wsSize] at ha ⊢
+      omega) :
     Memory.FramedTriple w s p c S fun r t =>
       r = (Memory.spec 0).clientResult s p ∧ t = (Memory.spec 0).clientState s p :=
   framedTriple_iff_realization.mpr
@@ -171,6 +175,7 @@ private theorem contractRoundBodyProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
       FrameStored ws n k ⟨f, inCycle, bEntry, bExit, x0⟩ s' := by
   have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
   have hfr_le := frame_le_frames hk
+  have hf_exp : ws + (4 * (n * n) + 4 * n + n * (4 * n + 1)) ≤ s₀.frontier := hf
   have hfit_c : ∀ u col : Fin n, Fits w (Signed.encode c[u.val][col.val]) := fun u col => by
     unfold Signed.encode; split_ifs <;> fits [hB u col]
   have hx0_fit : Fits w x0.val := by dsimp only [WsFits, wsSize] at hws; fits
@@ -281,7 +286,9 @@ private theorem backwardProg_spec {w n ws depth : ℕ} (hpos : 0 < n)
       refine ⟨⟨hj, hws.of_le (by layout_omega), hexp_safe⟩, ?_⟩
       unfold backwardStep
       framed_triple
-      refine ⟨hexp_fr.trans hfr, rfl, fun m hm => frameStored_congr hexp_mod (hfrs_s m hm),
+      refine ⟨hexp_fr.trans hfr, rfl, fun m hm => frameStored_congr hexp_mod (hfrs_s m hm)
+        (fun a ha1 ha2 => by
+          dsimp only [frameBase, curParentBase, nextParentBase] at ha1 ha2 ⊢; omega),
         fun v => ?_⟩
       rw [← List.cons_getElem_drop_succ (h := hk_len), show k + 1 = depth - j by omega]
       exact hexp_val v)
@@ -444,13 +451,17 @@ private theorem forwardProg_spec {w n ws M₀ : ℕ} (r : Fin n)
       set sel := selectParents a_k cRed r
       have hsel_eq_unred : sel = selectParents a_k cUnred r := selectParents_of_rowPotEq r hpot
       have hf_sSel : ws + wsSize n ≤ sSel.frontier := hsel_fr ▸ hf_t
+      have hf_sSel_exp : ws + (4 * (n * n) + 4 * n + n * (4 * n + 1)) ≤ sSel.frontier := hf_sSel
       have hsel_ft := framedTriple_of_spec (S := {a | ws ≤ a ∧ a < ws + wsSize n}) hsel_vh hsel_mc
         hsel_fr hsel_mod
       rw [hsel_res] at hsel_ft
       have ha_sel := matrix_mem_congr hsel_mod ha_k
       have hc_sel := matrix_mem_congr hsel_mod hc_k
       have hfrs_sel (j : ℕ) (hj : j < frs.length) : FrameStored ws n j frs[j] sSel :=
-        frameStored_congr hsel_mod (hfrs_k j hj) (by have := hmul j hj; intros; layout_omega)
+        frameStored_congr hsel_mod (hfrs_k j hj) (fun a h1 h2 => by
+          have := hmul j hj
+          dsimp only [frameBase, candPredBase, candCostBase, frameParentBase] at h1 h2 ⊢
+          omega)
       obtain ⟨hfc_safe, hfc_vh, hfc_mc, hfc_st, hfc_res⟩ :=
         findCycleProg_spec r sel.parents sSel h1 (hws.of_le (by layout_omega))
           (hws.of_le (by layout_omega)) (hsel_fr ▸ hf_t_pos) (by layout_omega) hsel_par
@@ -499,8 +510,10 @@ private theorem forwardProg_spec {w n ws M₀ : ℕ} (r : Fin n)
         rw [List.length_append, List.length_singleton] at hj
         rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hlt | rfl
         · rw [List.getElem_append_left hlt]
-          exact frameStored_congr hcrb_mod (hfrs_sel j hlt) (by
-            have := hmul j hlt; intros; layout_omega)
+          exact frameStored_congr hcrb_mod (hfrs_sel j hlt) (fun a h1 h2 => by
+            have := hmul j hlt
+            dsimp only [frameBase, frameMaskBase] at h1 h2 ⊢
+            omega)
         · simp only [List.getElem_append_right (le_refl frs.length), Nat.sub_self,
             List.getElem_singleton]
           rw [hlen]
@@ -552,7 +565,8 @@ public theorem edmondsCoreProg_spec {w n ws M₀ : ℕ} (r : Fin n)
   · obtain ⟨hbwd_safe, hbwd_vh, hbwd_mc, hbwd_fr, hbwd_mod, hbwd_cur⟩ :=
       backwardProg_spec r.pos frs q₀ _ hdep_le hlen hws (hfwd.2.2.2.1 ▸ hf) hcur1 hfrs1
     have hbwd_ft := framedTriple_of_spec (S := {a | ws ≤ a ∧ a < ws + wsSize n}) hbwd_vh hbwd_mc
-      hbwd_fr hbwd_mod
+      hbwd_fr hbwd_mod fun a ha => by
+        dsimp only [Set.mem_ofPred_eq, curParentBase, nextParentBase, wsSize] at ha ⊢; omega
     have hft : Memory.FramedTriple w s₀ (edmondsCoreProg ⟨n, r.val, ws⟩)
         (43 * n ^ 3 + 18 * n ^ 2 + 6 * n) {a | ws ≤ a ∧ a < ws + wsSize n} fun st t =>
           t.frontier = s₀.frontier ∧ st = 1 ∧
