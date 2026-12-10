@@ -61,7 +61,7 @@ theorem eventually_mul_ecomplexityFrom_oracleStep_iterate_le_of_commute
         ((P + 1) * den * 2 ^ L + P * (den - num) * L *
           (q * (q + 2) * s + (q + 1) * (q + 1) * a +
             (2 + 4 * q * (q + 1) + 4 * n * (q + 1))) : ℕ) := by
-  filter_upwards [(fineMassProducesThrough hnd) P] with L hL
+  filter_upwards [(fineMassProducesThrough hnd).2 P] with L hL
   intro n q a s F A U hcomm hA hU hq
   have hden : 0 < den := by omega
   have hexp : 2 * (num * L / (2 * den)) ≤ num * L / den := by

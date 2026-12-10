@@ -217,7 +217,7 @@ eventually every function on `n` inputs has `k ≤ 2 ^ (⌊num n / den⌋ + 1)` 
 theorem fineMassProducesThrough_of_bounds {A₁ E₁ A₂ E₂ : ℕ} (hS : SchedulerSizeBound A₁ E₁)
     (hP : PipelineSizeBound A₂ E₂) {num den : ℕ} (hnd : num < den) :
     FineMassProducesThrough num den := by
-  intro P
+  refine ⟨hnd, fun P => ?_⟩
   set X := 16 * (P + 1) with hXdef
   have hX : 0 < X := by omega
   have hden : 0 < den := by omega

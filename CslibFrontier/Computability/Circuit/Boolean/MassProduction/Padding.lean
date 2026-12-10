@@ -72,10 +72,10 @@ theorem shannonScale_le_of_le_add {n p padding : ℕ} (hn : 0 < n)
 theorem MassProducesAt.allLengths {numerator denominator : ℕ}
     (h : MassProducesAt numerator denominator) :
     MassProducesAtAllLengths numerator denominator := by
-  obtain ⟨constant, cutoff, h⟩ := h
-  refine ⟨(2 * 2 ^ cutoff) * constant, fun n hn f copies hc hb => ?_⟩
+  obtain ⟨hden, constant, cutoff, h⟩ := h
+  refine ⟨hden, (2 * 2 ^ cutoff) * constant, fun n hn => ⟨hden, fun f copies hc hb => ?_⟩⟩
   have hle : n ≤ n + cutoff := Nat.le_add_right _ _
-  have hbound := h (n + cutoff) (hn.trans_le hle) (Nat.le_add_left _ _)
+  have hbound := (h (n + cutoff) (hn.trans_le hle) (Nat.le_add_left _ _)).2
     (fun x => f (x ∘ Fin.castLE hle)) copies hc
     (hb.trans (rationalCopyBudget_mono_inputs hle))
   rw [massComplexity_comp_castLE hn hle] at hbound
