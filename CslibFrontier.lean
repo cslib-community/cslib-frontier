@@ -8154,6 +8154,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.NamedStates
 public import CslibFrontier.Computability.Circuit.Boolean.FullBinaryGateElimination
 public import CslibFrontier.Crypto.Protocols.LogUp
+public import CslibFrontier.Computability.WordRAM.Multiword.Exact
 public import CslibFrontier.Logics.Propositional.ClauseSet.SubcubeFree
 public import CslibFrontier.Foundations.Data.Nat.Doubling
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Shattering
