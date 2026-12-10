@@ -5479,7 +5479,6 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Sta
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Scale
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Logics.Propositional.CSP.RandomizedAssignment
-public import CslibFrontier.DataStructure.StateTransition.Oracle
 public import CslibFrontier.Foundations.Quantum.KitaevSpectral
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.NisanSpace
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase2Trie
