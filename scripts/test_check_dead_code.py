@@ -433,7 +433,7 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
             "private theorem test_case : usedHelper = 7 := rfl\n"
             "private lemma test_lemma : 1 + 1 = 2 := rfl\n"
         )
-        for rel in ("CslibFrontierTests/Sample.lean", "CslibFrontierKiCadTests/Sample.lean"):
+        for rel in ("CslibFrontierTests/Sample.lean", "CslibFrontierTests/KiCad/Sample.lean"):
             found = self.check(body, rel=rel)
             self.assertEqual([(f.kind, f.name) for f in found], [("private", "witness"), ("private", "alias")])
             self.assertIn("turn a witness into `example`", found[0].detail)

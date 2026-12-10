@@ -14,9 +14,9 @@ import CslibFrontier.Languages.Electrical.NetlistCertificate
 /-! # KiCad exports read as hierarchical netlist text
 
 Every check below is evaluated by the kernel (`decide +kernel`). The KiCad exports and model
-files are read from `CslibFrontierKiCadTests/Data/KiCad/` with `include_str`, so the checks are
-about the committed files themselves. They are `[[input_file]]` targets that this library
-`needs` in `lakefile.toml`, so editing one rebuilds this library but not `CslibFrontierTests`.
+files are read from `CslibFrontierTests/Data/KiCad/` with `include_str`, so the checks are
+about the committed files themselves. They are `[[input_file]]` targets that `CslibFrontierTests`
+`needs` in `lakefile.toml`, so editing one triggers re-checking of these committed exports.
 Their SHA-256 hashes:
 
 | file | SHA-256 |
@@ -28,18 +28,18 @@ Their SHA-256 hashes:
 
 * **Two RC stages from KiCad** (`rc2Text`): the SPICE export, by KiCad 10.0.8
   (`kicad-cli sch export netlist --format spice`), of the schematic
-  `CslibFrontierKiCadTests/Data/KiCad/rc2/rc2.kicad_sch`: a voltage source driving two
+  `CslibFrontierTests/Data/KiCad/rc2/rc2.kicad_sch`: a voltage source driving two
   instances of the subcircuit `RCSTAGE` (`R = 1 kΩ`, `C = 1 µF`) of the model file
   `rcstage.lib`, in cascade.
   The export was run with the project directory mounted at `/srv/rc2` (`bwrap --dev-bind / /
   --tmpfs /srv --bind <dir> /srv/rc2 --chdir /srv/rc2 kicad-cli sch export netlist --format
   spice -o rc2.cir rc2.kicad_sch`), so the `.include` line names `/srv/rc2/rcstage.lib`; the
-  files are in `CslibFrontierKiCadTests/Data/KiCad/rc2/`. The text flattens to the
+  files are in `CslibFrontierTests/Data/KiCad/rc2/`. The text flattens to the
   explicit netlist `rc2Parsed`, and a stability certificate is accepted for it, so every
   trajectory of the circuit described by the exported text with zero input converges
   exponentially to its operating point.
 * **A KiCad export with hierarchical sheets** (`tinyText`): the export
-  `CslibFrontierKiCadTests/Data/KiCad/tiny/tiny.spice` (KiCad 10.0.8). KiCad wrote the
+  `CslibFrontierTests/Data/KiCad/tiny/tiny.spice` (KiCad 10.0.8). KiCad wrote the
   `.include` line with the absolute path of the model file on the machine it was exported on;
   that path was rewritten by hand to the relative `"opamp.lib"`. The rest of the export is
   unchanged. KiCad flattens the two instances of the sheet `stage.kicad_sch` itself (nets
@@ -51,7 +51,7 @@ The other tests of the reader are in `CslibFrontierTests.NetlistSubckt`.
 
 set_option linter.privateModule false
 
-namespace CslibFrontierKiCadTests.NetlistSubckt
+namespace CslibFrontierTests.KiCad.NetlistSubckt
 
 open Cslib.Electrical Cslib.Electrical.Text
 
@@ -59,11 +59,11 @@ open Cslib.Electrical Cslib.Electrical.Text
 
 /-- The SPICE export of `rc2.kicad_sch` by KiCad 10.0.8, the file `rc2.cir` (the two blanks at
 the end of its `V1` line are KiCad's). -/
-def rc2Text : String := include_str "Data/KiCad/rc2/rc2.cir"
+def rc2Text : String := include_str "../Data/KiCad/rc2/rc2.cir"
 
 /-- The model file `rcstage.lib`, under the name the export includes it by. -/
 def rc2Files : List (List Char × String) :=
-  [("/srv/rc2/rcstage.lib".toList, include_str "Data/KiCad/rc2/rcstage.lib")]
+  [("/srv/rc2/rcstage.lib".toList, include_str "../Data/KiCad/rc2/rcstage.lib")]
 
 /-- The flat netlist that `rc2Text` describes: the subcircuit's elements renamed as ngspice
 does (`R.XU1.R1`, …), its ports connected to the instances' nodes. -/
@@ -134,11 +134,11 @@ example : (match parseHier [] rc2Text with
 /-- The SPICE export by KiCad 10.0.8, the file `tiny.spice`, with its `.include` path rewritten
 by hand from KiCad's absolute path to `"opamp.lib"`; the rest is KiCad's output (including the
 blank at the end of its `V1` line). -/
-def tinyText : String := include_str "Data/KiCad/tiny/tiny.spice"
+def tinyText : String := include_str "../Data/KiCad/tiny/tiny.spice"
 
 /-- The model file `opamp.lib`, under the name the export includes it by. -/
 def tinyFiles : List (List Char × String) :=
-  [("opamp.lib".toList, include_str "Data/KiCad/tiny/opamp.lib")]
+  [("opamp.lib".toList, include_str "../Data/KiCad/tiny/opamp.lib")]
 
 /-- The export is accepted: the op-amp's internal node is `XU1.n1`, its elements are qualified
 by `XU1`, and the unused ports `vp`, `vn` leave the nodes `/vp`, `/vn` out of the netlist. -/
@@ -149,4 +149,4 @@ example : (parseHier tinyFiles tinyText).toOption.map (fun P => (P.nodeNames, P.
         "C101", "R102", "R201", "C201", "R202"].map String.toList) := by
   decide +kernel
 
-end CslibFrontierKiCadTests.NetlistSubckt
+end CslibFrontierTests.KiCad.NetlistSubckt

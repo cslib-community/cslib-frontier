@@ -7,13 +7,10 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontierKiCadTests.NetlistSubckt
+import CslibFrontierTests.KiCad.NetlistSubckt
 
 /-! # The KiCad regressions in the test suite
 
-`lake test` builds the test library `CslibFrontierTests` only. This module imports the modules of
-`CslibFrontierKiCadTests`, so every build of the tests builds and checks them too. They are a
-separate library because they read committed KiCad files with `include_str`, and the library
-`needs` those files in `lakefile.toml`: editing one rebuilds that library and this module, not
-the rest of the tests. Import each new module of `CslibFrontierKiCadTests` here.
+`lake test` builds the test library `CslibFrontierTests`, which includes the KiCad regression
+modules under `CslibFrontierTests.KiCad.*`. Import each new KiCad regression module here.
 -/

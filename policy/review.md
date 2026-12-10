@@ -280,8 +280,8 @@ for the whole PR and in a few lines each, with declaration names:
    helpers that only it uses, with no meaning of their own, is no answer: count them as one proof.
 5. **Removals.** What should not exist: the declarations, files, imports and tests asked to be
    deleted, merged, moved or made private, or that none were found. Check helper and import cleanup
-   made necessary by the change across both library modules and test files (`CslibFrontierTests/`,
-   `CslibFrontierKiCadTests/`): remove any `private` helper or import (such as an import for a
+   made necessary by the change across both library modules and test files (`CslibFrontierTests/`):
+   remove any `private` helper or import (such as an import for a
    removed tactic or lemma) that the change adds or leaves unused, without pulling unrelated
    pre-existing helpers in the file into the acceptance gate. Check ordinary new test files for
    `module` headers (barring documented internal, metaprogramming or axiom access;

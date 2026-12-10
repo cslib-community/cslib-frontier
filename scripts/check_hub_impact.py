@@ -19,8 +19,8 @@ editing a module `M`'s public `.olean` invalidates downstream modules as follows
 4. `[meta] import all` chains propagate from any rebuilt module (`allTransTrace` / `allArtsTrace`).
 
 Under AGENTS.md, new helper lemmas should generally go in a small topic module instead of appending
-to a hub module. This script scans `import` headers across `CslibFrontier/`, `CslibFrontierTests/`
-and `CslibFrontierKiCadTests/` (excluding the root aggregator `CslibFrontier.lean`; no Lean
+to a hub module. This script scans `import` headers across `CslibFrontier/` and `CslibFrontierTests/`
+(excluding the root aggregator `CslibFrontier.lean`; no Lean
 invocation needed), computes direct importer counts and Lake 5 transitive rebuild counts for each
 modified library module relative to `--base` (in the working tree, or at a committed `--ref`), and
 also flags newly added cross-topic `public import`s of low-fan-in heavy-leaf modules whose
@@ -118,7 +118,7 @@ def scan_local_imports_text(text: str) -> tuple[bool, list[HeaderImport]]:
         imp
         for imp in imports
         if imp.module == "CslibFrontier"
-        or imp.module.startswith(("CslibFrontier.", "CslibFrontierTests.", "CslibFrontierKiCadTests."))
+        or imp.module.startswith(("CslibFrontier.", "CslibFrontierTests."))
     ]
 
 
@@ -173,8 +173,7 @@ def _scan_import_graphs(
     ref: str | None = None,
     include_tests: bool = True,
 ) -> tuple[ReverseGraph, int, dict[str, set[str]], dict[str, set[str]]]:
-    """Scan `CslibFrontier/` (and, when `include_tests` is True, `CslibFrontierTests/` and
-    `CslibFrontierKiCadTests/`) in one pass.
+    """Scan `CslibFrontier/` (and, when `include_tests` is True, `CslibFrontierTests/`) in one pass.
 
     When `ref` is given, scans blobs from that committed revision instead of the working tree.
     Returns `(reverse_graph, total_modules, lib_pub_imports, lib_any_importers)`.
@@ -218,7 +217,7 @@ def _scan_import_graphs(
                     lib_pub_imp[mod].add(dep)
 
     roots = (
-        ("CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests")
+        ("CslibFrontier", "CslibFrontierTests")
         if include_tests
         else ("CslibFrontier",)
     )
