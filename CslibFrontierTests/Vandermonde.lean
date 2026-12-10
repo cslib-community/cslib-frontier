@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.Exte
 import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.NoPorts
 import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ParityCorrection
 import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RowIndex
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.TwoSite
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 
 /-! Tests for Vandermonde cuts/dictionaries, exterior forms, row indexing, and priced
 party-tensor spaces (support and two-site Euclidean prices). -/

@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger, Shengye Tao
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshBand
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshCounts
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshRigidity
 import Mathlib.Algebra.Field.ZMod
 

@@ -17,7 +17,7 @@ Concrete non-vacuity and executable witnesses for `Cslib.Crypto.Protocols.PIR.Sy
 * a concrete one-time-pad CDS for two-bit equality (`bitEqCDS`) with executable `decide` checks;
 * the shared-randomness impossibility theorem instantiated on CGKS two-server PIR;
 * semi-honest `twoServerSPIR`, `cubeSPIR`, and `shamirSPIR` witnesses;
-* malicious-user `maliciousTwoServerSPIR` and `maliciousShamirSPIR` witnesses.
+* malicious-user `truthTableTwoServerSPIR` and `truthTableShamirSPIR` witnesses.
 -/
 
 set_option linter.privateModule false
@@ -110,25 +110,25 @@ example : (shamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3) (
     rwa [PIR.threshold_zmodShamirParams] at h,
     isHonestDataPrivate_shamirSPIR _ _⟩
 
-/-- Malicious-user two-server SPIR on `Fin 2`: correct, user private and data private against
-malicious users. -/
-example : (maliciousTwoServerSPIR (Fin 2)).IsCorrect ∧
-    (maliciousTwoServerSPIR (Fin 2)).IsUserPrivate ∧
-    (maliciousTwoServerSPIR (Fin 2)).IsMaliciousDataPrivate :=
-  ⟨isCorrect_maliciousTwoServerSPIR, isUserPrivate_maliciousTwoServerSPIR,
-    isMaliciousDataPrivate_maliciousTwoServerSPIR⟩
+/-- Truth-table malicious-user two-server SPIR on `Fin 2`: correct, user private and data private
+against malicious users. -/
+example : (truthTableTwoServerSPIR (Fin 2)).IsCorrect ∧
+    (truthTableTwoServerSPIR (Fin 2)).IsUserPrivate ∧
+    (truthTableTwoServerSPIR (Fin 2)).IsMaliciousDataPrivate :=
+  ⟨isCorrect_truthTableTwoServerSPIR, isUserPrivate_truthTableTwoServerSPIR,
+    isMaliciousDataPrivate_truthTableTwoServerSPIR⟩
 
-/-- Malicious-user `1`-private two-server Shamir SPIR over `ZMod 3`. -/
-example : (maliciousShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
+/-- Truth-table malicious-user `1`-private two-server Shamir SPIR over `ZMod 3`. -/
+example : (truthTableShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
       (by norm_num) (by norm_num)) 0).IsCorrect ∧
-    (maliciousShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
+    (truthTableShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
       (by norm_num) (by norm_num)) 0).IsTPrivate 1 ∧
-    (maliciousShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
+    (truthTableShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
       (by norm_num) (by norm_num)) 0).IsMaliciousDataPrivate :=
-  ⟨isCorrect_maliciousShamirSPIR _ _, by
-    have h := isTPrivate_maliciousShamirSPIR (ι := Fin 2)
+  ⟨isCorrect_truthTableShamirSPIR _ _, by
+    have h := isTPrivate_truthTableShamirSPIR (ι := Fin 2)
       (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3) (by norm_num) (by norm_num)) 0
     rwa [PIR.threshold_zmodShamirParams] at h,
-    isMaliciousDataPrivate_maliciousShamirSPIR _ _⟩
+    isMaliciousDataPrivate_truthTableShamirSPIR _ _⟩
 
 end CslibFrontierTests.Crypto.PIRSymmetricGIKM

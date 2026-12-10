@@ -9,29 +9,25 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Foundations.Data.Nat.PolynomialBound
-public import CslibFrontier.Logics.Propositional.CliqueColoring
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
-public import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
-public import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 public import CslibFrontier.Logics.Propositional.Resolution.CliqueColoring
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.Logics.Propositional.Resolution.ResLin
-public import CslibFrontier.Logics.Propositional.Resolution.SemanticDerivation
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import Mathlib.Data.Rat.Defs
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Circuit.MapOp
 import CslibFrontier.Computability.Communication.BinarySearch
-import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoring
+import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
+import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
+import CslibFrontier.Logics.Propositional.Resolution.SemanticDerivation
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Int.Interval
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -480,8 +476,9 @@ private theorem list_sum_mem_Icc {ι : Type*} (h : ι → ℤ) {M L : ℕ} (hh :
     induction l with
     | nil => simp
     | cons i l ih =>
-      rw [List.map_cons, List.sum_cons, List.length_cons]
-      exact (abs_add_le _ _).trans (by push_cast; linarith [hh i])
+      rw [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one, mul_add,
+        mul_one, add_comm ((M : ℤ) * l.length)]
+      exact (abs_add_le _ _).trans (add_le_add (hh i) ih)
   exact hlen.trans (by
     push_cast
     exact mul_le_mul_of_nonneg_left (by exact_mod_cast hl) (Nat.cast_nonneg _))
@@ -565,7 +562,7 @@ theorem CuttingPlanes.ecomplexity_searchRight_holds_le {n : ℕ} {Y Z : Type*} [
     simp only [Protocol.depth_swapPlayers]; exact_mod_cast hd)
   intro a _ b _ h1 h2
   simp only [Set.mem_ofPred_eq, cp_holds_sum_elim_iff] at h1 h2
-  obtain ⟨i, hi, hlt⟩ := hp b a (by simp only [f, g, ← Fin.sum_univ_def]; linarith)
+  obtain ⟨i, hi, hlt⟩ := hp b a (by simp only [f, g, ← Fin.sum_univ_def]; omega)
   refine ⟨i, by simpa [Protocol.run_swapPlayers] using hi, ?_⟩
   have hni := hneg i
   dsimp only [f, g] at hlt
@@ -669,10 +666,12 @@ theorem CuttingPlanes.exists_separates_of_isProof_cliqueColoring_right {n k r M 
       · subst hw
         have hb : b = false := CNF.eq_false_of_mem_coloring hc' (List.mem_toFinset.1 hl)
         subst hb
-        simp [Literal.toIneq, Ineq.leOne]
-      · cases b <;> simp [Literal.toIneq, Ineq.nonneg, Ineq.leOne, hw]
+        simp only [Literal.toIneq, Bool.cond_false, Ineq.leOne, Finsupp.single_eq_same, ↓reduceIte]
+      · cases b <;>
+          simp only [Literal.toIneq, Bool.cond_false, Bool.cond_true, Ineq.nonneg, Ineq.leOne,
+            Finsupp.single_eq_of_ne (Ne.symm hw), Prod.mk.injEq, hw, false_and, ↓reduceIte]
     rw [hcoeff, Finset.sum_congr rfl hterm, Finset.sum_ite_eq']
-    split_ifs <;> norm_num
+    split_ifs <;> decide
   have hcardZ : Fintype.card (Fin n × Fin r) = n * r := by simp
   obtain ⟨C, hsize, hU, hV⟩ := h.exists_monotone_circuit_right (t := t) hc
     (fun E ⟨c, hc', hE⟩ i => hE ▸ (hcoeff_neg hc' i).1)
@@ -787,7 +786,8 @@ theorem CNF.ecomplexity_search_clause_le {n : ℕ} (c : Clause (Fin n ⊕ Y))
   by_cases hne : (CNF.sharedVars c).Nonempty
   · let k : ℕ := Nat.clog 2 (CNF.sharedVars c).card
     have hcard : Fintype.card (CNF.sharedVars c) ≤ Fintype.card (BitString k) := by
-      rw [Fintype.card_coe, BitString.card]; exact Nat.le_pow_clog one_lt_two _
+      rw [Fintype.card_coe, BitString.card]
+      exact Nat.le_pow_clog one_lt_two _
     obtain ⟨enc⟩ : Nonempty ((CNF.sharedVars c) ↪ BitString k) :=
       Function.Embedding.nonempty_of_card_le hcard
     have : Nonempty (CNF.sharedVars c) := ⟨⟨hne.choose, hne.choose_spec⟩⟩
@@ -802,8 +802,9 @@ theorem CNF.ecomplexity_search_clause_le {n : ℕ} (c : Clause (Fin n ⊕ Y))
       Protocol.runAll
         (fun j : Fin k => Protocol.alice (fun a => enc (pick a) j) (.output false) (.output true))
         (fun bits => some (Function.invFun enc bits).val)
-    have hdepth : p.depth ≤ k := by
-      simpa using Protocol.depth_runAll_le (d := 1) fun j => by simp [Protocol.depth]
+    have hdepth : p.depth ≤ k :=
+      (Protocol.depth_runAll_le (d := 1) fun _ => by
+        simp only [Protocol.depth, max_self, zero_add, le_rfl]).trans_eq (mul_one k)
     refine (Protocol.ecomplexity_le_depth (p := p) ?_).trans (by exact_mod_cast hdepth)
     intro a _ b _ h1 h2
     obtain ⟨i, q, hvq, hevq⟩ := hshared_of a b h1 h2
@@ -818,13 +819,21 @@ theorem CNF.ecomplexity_search_clause_le {n : ℕ} (c : Clause (Fin n ⊕ Y))
       have hbits : (fun j : Fin k =>
           (Protocol.alice (fun a => enc (pick a) j) (.output false) (.output true)).run a b) =
           enc (pick a) := funext fun j => by
-        cases hbit : enc (pick a) j <;> simp [Protocol.run, hbit]
-      have hpick : (pick a).val = i₀ := by dsimp only [pick]; split <;> simp_all
+        cases hbit : enc (pick a) j <;>
+          simp only [Protocol.run, hbit, Bool.cond_false, Bool.cond_true]
+      have hpick : (pick a).val = i₀ := by
+        dsimp only [pick]
+        split
+        · rename_i i' b' h'
+          cases hl₀.symm.trans h'
+          rfl
+        · rename_i _ h'
+          exact absurd hl₀ (h' i₀ b₀)
       have hrun : p.run a b = some i₀ := by
         simp only [p, Protocol.run_runAll, hbits]
         rw [Function.leftInverse_invFun enc.injective, hpick]
-      exact ⟨i₀, by rw [hrun]; rfl, hR a.1 b.1 i₀ b₀ hl₀_mem hu hv⟩
-    · exact absurd (List.find?_some hl₀) (by simp)
+      exact ⟨i₀, hrun, hR a.1 b.1 i₀ b₀ hl₀_mem hu hv⟩
+    · exact absurd (List.find?_some hl₀) Bool.false_ne_true
   · refine (Protocol.ecomplexity_le_depth (p := Protocol.output none) ?_).trans (by simp)
     intro a _ b _ h1 h2
     obtain ⟨i, q, hvq, -⟩ := hshared_of a b h1 h2
@@ -1079,39 +1088,12 @@ private theorem exists_search_ne {X Y ι R : Type*} [AddCommMonoid R] (f : X →
     (l : List ι) (hl : l.length ≤ L) :
     ∃ p : Protocol X Y (Option ι), p.depth ≤ Nat.clog 2 l.length * c ∧
       ∀ x y, (l.map (g y)).sum ≠ (l.map (f x)).sum → ∃ i ∈ p.run x y, g y i ≠ f x i := by
-  induction h : l.length using Nat.strong_induction_on generalizing l with
-  | _ m ih =>
-    obtain rfl | rfl | hm2 : m = 0 ∨ m = 1 ∨ 2 ≤ m := by omega
-    · rw [List.length_eq_zero_iff] at h; subst h
-      exact ⟨.output none, by simp, fun _ _ hne => absurd rfl hne⟩
-    · obtain ⟨i, rfl⟩ := List.length_eq_one_iff.1 h
-      exact ⟨.output (some i), by simp, fun x y hne => ⟨i, rfl, by simpa using hne⟩⟩
-    · have hlen₁ : (l.take (m / 2)).length = m / 2 := by rw [List.length_take]; omega
-      have hlen₂ : (l.drop (m / 2)).length = m - m / 2 := by rw [List.length_drop]; omega
-      obtain ⟨p₁, hp₁d, hp₁⟩ := ih _ (by omega) (l.take (m / 2)) (by omega) rfl
-      obtain ⟨p₂, hp₂d, hp₂⟩ := ih _ (by omega) (l.drop (m / 2)) (by omega) rfl
-      obtain ⟨q, hqd, hq⟩ := hcmp (l.take (m / 2)) (by omega)
-      have hc₁ := Nat.clog_two_lt_clog_two_of_le_half hm2 (k := (l.take (m / 2)).length) (by omega)
-      have hc₂ := Nat.clog_two_lt_clog_two_of_le_half hm2 (k := (l.drop (m / 2)).length) (by omega)
-      refine ⟨q.bind fun b => bif b then p₁ else p₂, ?_, fun x y hxy => ?_⟩
-      · obtain ⟨e, he⟩ : ∃ e, Nat.clog 2 m = e + 1 := ⟨_, Nat.clog_of_two_le one_lt_two hm2⟩
-        rw [he, add_one_mul]
-        refine (Protocol.depth_bind_le (d := e * c) fun b => ?_).trans (by omega)
-        cases b
-        · exact hp₂d.trans (Nat.mul_le_mul_right c (by omega))
-        · exact hp₁d.trans (Nat.mul_le_mul_right c (by omega))
-      · have hsplit (hfun : ι → R) : (l.map hfun).sum =
-            ((l.take (m / 2)).map hfun).sum + ((l.drop (m / 2)).map hfun).sum := by
-          rw [← List.sum_append, ← List.map_append, List.take_append_drop]
-        rw [Protocol.run_bind]
-        cases hb : q.run x y
-        · have h1 : ((l.take (m / 2)).map (g y)).sum = ((l.take (m / 2)).map (f x)).sum := by
-            by_contra hne
-            have := (hq x y).mpr hne
-            rw [hb] at this; exact Bool.false_ne_true this
-          refine hp₂ x y fun h2 => hxy ?_
-          rw [hsplit, hsplit, h1, h2]
-        · exact hp₁ x y ((hq x y).mp hb)
+  obtain ⟨p, hd, hp⟩ := Protocol.exists_search_append
+    (fun x y l => (l.map (g y)).sum ≠ (l.map (f x)).sum) (fun _ _ h => h rfl)
+    (fun x y l₁ l₂ h h₁ h₂ => h (by
+      simp only [List.map_append, List.sum_append]
+      rw [not_ne_iff.mp h₁, h₂])) L c hcmp l hl
+  exact ⟨p, hd, fun x y h => by simpa only [List.map_singleton, List.sum_singleton] using hp x y h⟩
 
 /-- Split `LinEq.Holds` across `Fin n ⊕ (Y ⊕ Z)`. -/
 private theorem linEq_holds_sum_elim_sum_elim_iff {n : ℕ} {Y Z R : Type*} [Fintype Y] [Fintype Z]
@@ -2062,8 +2044,9 @@ theorem not_exists_polynomiallyBounded_refutation_cliqueColoring_zmod (p d : ℕ
     hf.comp (by fun_prop)
   obtain ⟨k, hk⟩ := hg.eventually_lt_two_pow.exists
   let r := k + d * Nat.clog 2 p + 64
-  let n := (16 * r) ^ 4
+  obtain ⟨n, hn_eq⟩ : ∃ n, n = (16 * r) ^ 4 := ⟨_, rfl⟩
   obtain ⟨-, hssqrt, hn40⟩ := pow_four_sixteen_sqrt_bounds (r := r) (by dsimp only [r]; omega)
+  rw [← hn_eq] at hssqrt hn40
   obtain ⟨ls, hls, hbot, hlen, hd⟩ := hfam n
   have hdt : d * Nat.clog 2 p + 2 ≤ n.sqrt.sqrt / 16 := by
     rw [hssqrt]; dsimp only [r]; omega
@@ -2071,7 +2054,7 @@ theorem not_exists_polynomiallyBounded_refutation_cliqueColoring_zmod (p d : ℕ
     (by omega) hls hbot hd hdt
   have h2k : 2 ^ k ≤ 2 ^ (n.sqrt.sqrt / 8) :=
     Nat.pow_le_pow_right (by omega) (by rw [hssqrt]; dsimp only [r]; omega)
-  exact (h2k.trans_lt hlb).not_ge (hlen.trans (le_of_lt hk))
+  exact (h2k.trans_lt hlb).not_ge (hlen.trans (le_of_lt (hn_eq ▸ hk)))
 
 private theorem exists_cliqueColoring_param_of_poly {f g : ℕ → ℕ}
     (hf : PolynomiallyBounded f) (hg : PolynomiallyBounded g) (d : ℕ) :
@@ -2091,8 +2074,8 @@ private theorem exists_cliqueColoring_param_of_poly {f g : ℕ → ℕ}
     ((hf'.eventually_lt_two_pow.and hh'.eventually_lt_two_pow).and
       (Filter.eventually_ge_atTop 64)).exists
   let r := (d + 1) * (k + 1)
-  obtain ⟨hsqrt, hssqrt, hn40⟩ :=
-    pow_four_sixteen_sqrt_bounds (r := r) (by dsimp only [r]; nlinarith)
+  have hr64 : 64 ≤ r := (by omega : 64 ≤ k + 1).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos d))
+  obtain ⟨hsqrt, hssqrt, hn40⟩ := pow_four_sixteen_sqrt_bounds hr64
   refine ⟨N k, hn40, ?_, ?_⟩
   · have hclog : Nat.clog 2 (2 * g (N k) * (((N k).sqrt + 1) * N k) + 1) ≤ k := by
       rw [hsqrt]
@@ -2100,10 +2083,14 @@ private theorem exists_cliqueColoring_param_of_poly {f g : ℕ → ℕ}
     rw [hssqrt]
     have hmul : d * Nat.clog 2 (2 * g (N k) * (((N k).sqrt + 1) * N k) + 1) ≤ d * k :=
       Nat.mul_le_mul_left d hclog
-    have hr : d * k + 2 ≤ r := by dsimp only [r]; nlinarith
+    have hr : d * k + 2 ≤ r := by
+      have hr_eq : r = d * k + d + k + 1 := by
+        dsimp only [r]
+        ring
+      omega
     omega
   · rw [hssqrt]
-    have hkr : k ≤ r := by dsimp only [r]; nlinarith
+    have hkr : k ≤ r := (Nat.le_succ k).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos d))
     exact hfk.trans_le (Nat.pow_le_pow_right (by omega) (by omega : k ≤ 16 * r / 8))
 
 /-- **No polynomial-size, polynomial-weight fixed multi-variable width `Res(lin_ℤ)` refutations of
