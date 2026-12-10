@@ -7065,6 +7065,7 @@ public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Quadrati
 public import CslibFrontier.Probability.StochasticDomination.Adapted
 public import CslibFrontier.Computability.DecisionTree.Restrict
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Williams
+public import CslibFrontier.Computability.WordRAM.WordSize.Standalone
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction
 public import CslibFrontier.Computability.Streaming.FkEstimator
 public import CslibFrontier.Probability.PlantedClique.CommonNeighborSize
@@ -7955,6 +7956,7 @@ public import CslibFrontier.Foundations.Order.KnasterTarskiMacNeilleCantorNormal
 public import CslibFrontier.Foundations.BooleanAnalysis.RademacherBerryEsseen
 public import CslibFrontier.Logics.Propositional.LineProof
 public import CslibFrontier.Algorithms.WordRAM.XORSATDense
+public import CslibFrontier.Computability.WordRAM.WordSize.Compile
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.InitFirst
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
