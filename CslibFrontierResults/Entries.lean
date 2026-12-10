@@ -3081,7 +3081,7 @@ register_result "srm-nonuniform-learnability" where
       theorem := "Theorems 7.2, 7.3, 7.5; Example 7.4; Exercises 7.5.3 and 7.6",
       locator := "Theorem 7.2 in Section 7.1.1, pp. 84–85; Theorem 7.3 in Section 7.1.1, p. 85; \
         Theorem 7.5 in Section 7.2, pp. 87–88; Definition 7.8 and Example 7.4 in Section 7.4, \
-        p. 92; Exercises 7.5.3 and 7.6, p. 95" }
+        p. 92; Exercise 7.5.3, p. 98; Exercise 7.6, pp. 98–99" }
   ]
   theorems := [
     Cslib.MachineLearning.PACLearning.isNonuniformLearnable_iUnion,

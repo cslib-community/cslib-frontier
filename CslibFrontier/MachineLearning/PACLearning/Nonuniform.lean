@@ -413,7 +413,7 @@ theorem isNonuniformLearnable_univ_iff_iUnion_isPACLearnable [Countable α]
 
 /-! ### Nonuniform no-free-lunch (Exercise 7.5.3) -/
 
-/-- **Diagonalization against finite-VC unions** [ShalevShwartzBenDavid2014, Exercise 7.5.3, p. 95]:
+/-- **Diagonalization against finite-VC unions** [ShalevShwartzBenDavid2014, Exercise 7.5.3, p. 98]:
 a binary concept class that shatters an infinite set cannot be written as a countable union of
 classes of finite VC dimension. -/
 theorem not_exists_hasFiniteVCDim_iUnion_of_setShatters_infinite {γ : Type*}
@@ -475,7 +475,7 @@ theorem not_exists_hasFiniteVCDim_iUnion_of_setShatters_infinite {γ : Type*}
   · exact hmn ▸ hxmT
   · exact absurd (hTsub m hxmT) (Set.disjoint_left.mp (hW_disj (Ne.symm hmn)) hxmW)
 
-/-- **Nonuniform no-free-lunch** [ShalevShwartzBenDavid2014, Exercise 7.5.3, p. 95]: on any domain
+/-- **Nonuniform no-free-lunch** [ShalevShwartzBenDavid2014, Exercise 7.5.3, p. 98]: on any domain
 with measurable singletons, a binary concept class shattering an infinite set is not nonuniformly
 learnable over any family containing its realizable distributions. -/
 theorem not_isNonuniformLearnable_of_setShatters_infinite [MeasurableSingletonClass α]
@@ -639,8 +639,8 @@ private theorem error_toReal_sub_le_finset_sum_add_tail [Countable α] [Measurab
     (hp_summable.subtype _))
 
 /-- **Finite-sample excess-risk bound for Memorize** [ShalevShwartzBenDavid2014, Exercise 7.6,
-p. 95]: for any finite subset `F : Finset α`, accuracy margin `η ≥ 0`, and `m > 0` i.i.d. examples
-from `D`, the probability that `memorize m S` has error exceeding
+pp. 98–99]: for any finite subset `F : Finset α`, accuracy margin `η ≥ 0`, and `m > 0` i.i.d.
+examples from `D`, the probability that `memorize m S` has error exceeding
 `error D h + 2 * F.card * η + tailMass(F)` is at most
 `2 * |F| * |β| * exp (-2 m η²)`. -/
 theorem measure_pi_memorize_error_le [Countable α] [MeasurableSingletonClass α] [DecidableEq α]
@@ -687,9 +687,9 @@ theorem measure_pi_memorize_error_le [Countable α] [MeasurableSingletonClass α
           ← ENNReal.ofReal_mul (Nat.cast_nonneg _), Finset.card_product, Finset.card_univ]
 
 /-- **Memorize is universally consistent** [ShalevShwartzBenDavid2014, Example 7.4, p. 92; Exercise
-7.6, p. 95]: on any countable domain with measurable singletons and any finite nonempty label space
-with measurable singletons, `memorize` is statistically consistent with respect to the class of all
-functions and the family of all probability distributions. -/
+7.6, pp. 98–99]: on any countable domain with measurable singletons and any finite nonempty label
+space with measurable singletons, `memorize` is statistically consistent with respect to the class
+of all functions and the family of all probability distributions. -/
 theorem isConsistentRule_memorize [Countable α] [MeasurableSingletonClass α] [DecidableEq α]
     [Fintype β] [Nonempty β] [MeasurableSingletonClass β] [DecidableEq β] :
     IsConsistentRule (memorize (α := α) (β := β)) Set.univ Set.univ := by
