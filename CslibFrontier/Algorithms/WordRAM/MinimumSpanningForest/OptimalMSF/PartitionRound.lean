@@ -146,13 +146,6 @@ private word_enc_structure encMergeNextArgs : MergeNextArgs where
 
 private instance : WordEncoding MergeNextArgs := ⟨7, encMergeNextArgs⟩
 
-private theorem framedTriple_bind_eq {α β : Type} {w c₁ c₂ : ℕ} {S : Set ℕ} {s s₁ : Memory.State}
-    {p : Memory.Prog α} {f : α → Memory.Prog β} {a : α} {Q : β → Memory.State → Prop}
-    (h₁ : Memory.FramedTriple w s p c₁ S fun r t => r = a ∧ t = s₁)
-    (h₂ : Memory.FramedTriple w s₁ (f a) c₂ S Q) :
-    Memory.FramedTriple w s (p >>= f) (c₁ + c₂) S Q :=
-  Memory.FramedTriple.bind_same (h₁.mono le_rfl fun _ _ ⟨hr, ht⟩ => hr ▸ ht ▸ h₂)
-
 private theorem optDepthMN_halves_potential {m m' n n' : ℕ} (hm : 2 * m' ≤ m) (hn : 8 * n' ≤ n) :
     2 * optDepthMN m' n' ≤ optDepthMN m n :=
   (two_mul_optDepthMN_le m' n').trans ((optDepthMN_mono_m hm).trans (optDepthMN_mono_n (by omega)))
@@ -495,13 +488,12 @@ private theorem pr02LoopAfterBoruvka_spec {w n_orig n₀ r0 tableFrontier n_prev
   apply Memory.FramedTriple.drop_fresh
   apply Memory.FramedTriple.mono _ _ (fun _ _ h => h)
   swap
-  · apply framedTriple_bind_eq
-      ((framedTriple_iff_realization.mpr ⟨hv_p, hcost_p,
-        h_s2 ▸ ⟨hs2_ge, fun a ha _ => hmod₂ a ha⟩, h_part, h_s2⟩).frame_mono (Set.empty_subset _))
+  · apply (framedTriple_iff_realization.mpr ⟨hv_p, hcost_p,
+      h_s2 ▸ ⟨hs2_ge, fun a ha _ => hmod₂ a ha⟩, h_part, h_s2⟩).call_eq (Set.empty_subset _)
     apply Memory.FramedTriple.allocDirty_bind hfit_s3
-    apply framedTriple_bind_eq (hev.frame_mono fun _ ha => Or.inr (hs2_ge.trans ha.1))
-    apply framedTriple_bind_eq (hrem.frame_mono (Set.empty_subset _))
-    apply framedTriple_bind_eq (hmrg.frame_mono (Set.empty_subset _))
+    apply hev.call_eq fun _ ha => Or.inr (hs2_ge.trans ha.1)
+    apply hrem.call_eq (Set.empty_subset _)
+    apply hmrg.call_eq (Set.empty_subset _)
     exact Memory.FramedTriple.pure (c := 0)
       ⟨rfl, rfl, hnxt_8n_prev, hnxt_2m_prev, hnxt_2m, hnxt_n'.trans hn_le_n0,
         by omega, hnxt_end, hwf₆, optDepthMN_halves_potential hnxt_2m_prev hnxt_8n_prev,
@@ -649,10 +641,9 @@ theorem pr02LoopBodyProg_spec {w n_orig n₀ r0 tableFrontier nCur : ℕ}
         (Set.Ico (env.selBuf + accIds.length) (env.selBuf + es.length))
         fun r t => r = nxt ∧ t = s₂ := by
       dsimp only [prog, pr02LoopBodyProg]
-      refine ((framedTriple_bind_eq hb3 (by
+      refine (hb3.call_eq (Set.Ico_subset_Ico_right (by omega)) (by
         rw [ite_eq_left hcont]
-        exact hafter.frame_mono (Set.empty_subset _))).frame_mono
-          (Set.Ico_subset_Ico_right (by omega))).mono (by omega) fun _ _ h => h
+        exact hafter.frame_mono (Set.empty_subset _))).mono (by omega) fun _ _ h => h
     have hcost := memoryCost_eq_totalCost w prog s ▸ hT.cost_le
     have hmem₂ : ∀ a < s₁.frontier, s₂.mem a = s₁.mem a := fun a ha => hmod_af.2 a ha (by simp)
     have hmul_nxt_r0 := Nat.mul_le_mul_right env.r0 hnxt_2m_prev
@@ -672,10 +663,9 @@ theorem pr02LoopBodyProg_spec {w n_orig n₀ r0 tableFrontier nCur : ℕ}
         (Set.Ico (env.selBuf + accIds.length) (env.selBuf + es.length)) fun r t =>
         r = ⟨0, b3.numVertices, b3.numEdges, b3.edgeBase, b3.selOff⟩ ∧ t = s₁ := by
       dsimp only [prog, pr02LoopBodyProg]
-      refine ((framedTriple_bind_eq hb3 (by
+      refine (hb3.call_eq (Set.Ico_subset_Ico_right (by omega)) (by
         rw [ite_eq_right hcont]
-        exact Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl⟩)).frame_mono
-          (Set.Ico_subset_Ico_right (by omega))).mono (by omega) fun _ _ h => h
+        exact Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl⟩)).mono (by omega) fun _ _ h => h
     have hcost := memoryCost_eq_totalCost w prog s ▸ hT.cost_le
     refine ⟨⟨h16, hfit.of_le (by omega), hsafe_b3, hfit_mul, fun hc => absurd hc hcont⟩,
       hT.mono le_rfl fun r t ⟨hr, ht⟩ => ?_⟩

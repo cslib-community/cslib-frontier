@@ -56,7 +56,9 @@ The `correctionOnlyBatchGame` test in `AnonymousTokenCRTDecoupling.lean` shows t
   `g85Handler`.
 * `crtDecouple_advantage_le`: concrete finite query-bounded `G8 → G8.5` decoupling bound via
   hiding, binding, and `g85IvCollisionProb`.
-
+* `g85IvCollisionProb_eq`, `eval_hidingExperiment_badH5HidingReduction`,
+  `eval_bindingExperiment_badH5BindingReduction`: evaluation equations for the IV-collision
+  probability and the `BadH5` hiding and binding reductions.
 * `g85Game_eq_simulator`: erasing both flags leaves an opening-free sampler for the CRT fields
   given the commitments and IV samplers, with an unprogrammed `H5`.
 
@@ -225,9 +227,16 @@ uniform and independent of `r j` and `h5`. -/
 
 /-- Probability `Pr[¬ Function.Injective iv]` of an IV collision across the `qTok` proofs in
 `g85FullRun` (`0` for counter IVs; replaces a fixed `2 ^ (-λ)` constant bound). -/
-@[expose] noncomputable def g85IvCollisionProb [Fintype IV]
+noncomputable def g85IvCollisionProb [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok) : ℝ :=
   (((ProbComp.eval (g85FullRun setup)).map fun (_, _, ivColl) => ivColl) true).toReal
+
+/-- Equation lemma for `g85IvCollisionProb` in terms of `g85FullRun`. -/
+theorem g85IvCollisionProb_eq [Fintype IV]
+    (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok) :
+    g85IvCollisionProb setup =
+      (((ProbComp.eval (g85FullRun setup)).map fun (_, _, ivColl) => ivColl) true).toReal := by
+  rfl
 
 /-- `IdenticalUntilBad` connecting `g8Handler` and `g85Handler` lifted to `ProbOracleComp`:
 both agree identically while `bad = false` and preserve `bad = true` once triggered. -/
@@ -282,7 +291,7 @@ structure BadH5HidingState (CommitKey : Type) (qTok : ℕ) where
 
 /-- Shared `BadH5` log-running helper executing `setup.adv` with challenge commitment `cStar` at
 target token index `jStar` and logging all `H5` queries. -/
-@[expose] noncomputable def runBadH5WithChallenge [Fintype IV]
+private noncomputable def runBadH5WithChallenge [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
     (ck : CommitKey) (jStar : Fin qTok) (cStar : C) :
     ProbComp (IV × (Fin lam → ZMod 2) × List (H5Query IV nMult lam)) := do
@@ -302,7 +311,7 @@ sampling the full `H5` table rather than lazy oracle simulation): chooses a unif
 `j*`, submits `(msgs ck j*, (msgs ck j*).bumpBal)` (`bumpBal ≠ msgs ck j*`) to `Com.toScheme`,
 plugs challenge `c*` into token `j*`, and tests whether any logged `H5` query recovers an opening
 `r*` satisfying `Com.eval ck (msgs ck j*) r* = c*`. -/
-@[expose] noncomputable def badH5HidingReduction [DecidableEq C] [Fintype IV]
+noncomputable def badH5HidingReduction [DecidableEq C] [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
     [NeZero qTok] :
     TwoStage CommitKey (MessagePair (CommitMsg Nullifier Context)) C Bool
@@ -322,7 +331,7 @@ plugs challenge `c*` into token `j*`, and tests whether any logged `H5` query re
 /-- Explicit commitment-binding reduction (concrete step, `#7068`, sampling the full `H5` table)
 extracting a `BindingCollision` between `msgs ck j*` and `(msgs ck j*).bumpBal` whenever
 `badH5HidingReduction` hits under `b_hide = true`. -/
-@[expose] noncomputable def badH5BindingReduction [DecidableEq C] [Fintype IV]
+noncomputable def badH5BindingReduction [DecidableEq C] [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
     [NeZero qTok] (ck : CommitKey) :
     ProbComp (Commitment.BindingCollision (CommitMsg Nullifier Context) C (Fin lam → ZMod 2)) := do
@@ -563,32 +572,69 @@ private lemma g85Bad_le_hiding [DecidableEq C] [Fintype IV]
     Probability.PMF.bind_apply_le_mul_bind_apply _ fun cmult =>
     Probability.PMF.bind_apply_le_mul_bind_apply _ fun res => hpoint ck r d iv res.2
 
-/-- A hit against a commitment to `bumpBal` is a binding collision. -/
-private lemma hiding_true_le_binding [DecidableEq C] [Fintype IV] [DecidableEq Nullifier]
-    [DecidableEq Context] (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
-    [NeZero qTok] :
-    ProbComp.eval (setup.Com.toScheme.hidingExperiment (badH5HidingReduction setup) true) true ≤
+/-- Evaluation equation for `badH5HidingReduction` inside `hidingExperiment` at challenge bit
+`bHide`. -/
+theorem eval_hidingExperiment_badH5HidingReduction [DecidableEq C] [Fintype IV]
+    (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok) [NeZero qTok]
+    (bHide : Bool) :
+    ProbComp.eval (setup.Com.toScheme.hidingExperiment (badH5HidingReduction setup) bHide) =
+      (ProbComp.eval setup.Com.keyGen).bind fun ck =>
+      (uniformOfFintype (Fin qTok)).bind fun jStar =>
+      (ProbComp.eval setup.Com.openSample).bind fun rStar =>
+        let m0 := setup.msgs ck jStar
+        let cStar := setup.Com.eval ck (if bHide then m0.bumpBal else m0) rStar
+        (uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind fun h5 =>
+        (ProbComp.eval (samplePi qTok fun j =>
+          if j = jStar then pure 0 else setup.Com.openSample)).bind fun rOthers =>
+        (uniformOfFintype (Fin qTok → Fin lam → ZMod 2)).bind fun d =>
+        (ProbComp.eval (samplePi qTok (setup.ivGen ck))).bind fun iv =>
+        (uniformOfFintype (Fin qTok → Fin nMult → Fin nMask → ZMod 2)).bind fun cmult =>
+          let tok : Fin qTok → CRTProofToken C IV nMult lam nMask := fun j =>
+            ⟨if j = jStar then cStar else setup.Com.eval ck (setup.msgs ck j) (rOthers j),
+              iv j, d j, cmult j⟩
+          (ProbOracleComp.runWith (fun q qs => PMF.pure (h5 q, q :: qs))
+            (setup.adv ck tok) []).map fun res =>
+              res.2.any fun q =>
+                decide (q.iv = iv jStar) &&
+                  decide (setup.Com.eval ck m0
+                    (q.label + setup.baseLabel ck jStar q.gate + d jStar) = cStar) := by
+  simp only [Commitment.Scheme.eval_hidingExperiment, Game.withSetup, eval_lrExperiment,
+    badH5HidingReduction, runBadH5WithChallenge, OpeningCommitment.toScheme,
+    Commitment.Scheme.commitment, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform,
+    ProbComp.eval_pure, ProbOracleComp.eval_runState, ↓reduceIte, pmf_norm]
+  cases bHide <;> rfl
+
+/-- `badH5BindingReduction` succeeds in `bindingExperiment` with the exact same `PMF Bool` as
+`badH5HidingReduction` outputs `true` in `hidingExperiment ... true`. -/
+theorem eval_bindingExperiment_badH5BindingReduction [DecidableEq C] [Fintype IV]
+    [DecidableEq Nullifier] [DecidableEq Context]
+    (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok) [NeZero qTok] :
+    ProbComp.eval (setup.Com.toScheme.bindingExperiment (badH5BindingReduction setup)) =
       ProbComp.eval
-        (setup.Com.toScheme.bindingExperiment (badH5BindingReduction setup)) true := by
+        (setup.Com.toScheme.hidingExperiment (badH5HidingReduction setup) true) := by
   simp only [Commitment.Scheme.eval_hidingExperiment, Commitment.Scheme.bindingExperiment,
     Game.withSetup, eval_lrExperiment, badH5HidingReduction, badH5BindingReduction,
     OpeningCommitment.toScheme, Commitment.Scheme.commitment, MessagePair.select_true, pmf_norm]
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun ck _ =>
-    Probability.PMF.bind_apply_mono_on_support _ true fun jStar _ =>
-      Probability.PMF.bind_apply_mono_on_support _ true fun rDummy _ =>
-        Probability.PMF.bind_apply_mono_on_support _ true fun ⟨ivStar, dStar, qs⟩ _ => ?_
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun ck _ =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun jStar _ =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun rDummy _ =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun ⟨ivStar, dStar, qs⟩ _ => ?_
   dsimp only
   cases hq : (qs.find? fun q =>
       decide (q.iv = ivStar) &&
         decide (setup.Com.eval ck (setup.msgs ck jStar)
           (q.label + setup.baseLabel ck jStar q.gate + dStar) =
           setup.Com.eval ck (setup.msgs ck jStar).bumpBal rDummy)) with
-  | none => simp [List.any_eq_false.mpr (List.find?_eq_none.mp hq)]
+  | none =>
+    simp [List.any_eq_false.mpr (List.find?_eq_none.mp hq), Commitment.Scheme.isBindingCollision]
   | some q =>
     have hqp := List.find?_some hq
     have hqev := of_decide_eq_true (Bool.and_eq_true_iff.mp hqp).2
-    refine (PMF.coe_le_one _ true).trans_eq ?_
-    simp [Commitment.Scheme.isBindingCollision, hqev, (CommitMsg.bumpBal_ne _).symm]
+    trans PMF.pure true
+    · simp [Commitment.Scheme.isBindingCollision, hqev, (CommitMsg.bumpBal_ne _).symm]
+    · congr 1
+      symm
+      exact List.any_eq_true.mpr ⟨q, List.mem_of_find?_eq_some hq, hqp⟩
 
 /-- Non-black-box CRT witness-reuse decoupling step (`G8 → G8.5`), original to this library as a
 concrete finite query-bounded bound (`#7068`, where `G8` follows `[BaumEtAl2026FAEST]` §10.10
@@ -652,7 +698,7 @@ theorem crtDecouple_advantage_le [DecidableEq C] [Fintype IV]
       cases b <;> cases c <;> simp
   have hadv := Game.advantage_le_of_apply_le (PMF.apply_ne_top _ _) hmix.1 hmix.2
   have hB := g85Bad_le_hiding setup
-  have hb := hiding_true_le_binding setup
+  have hb := le_of_eq (congrArg (· true) (eval_bindingExperiment_badH5BindingReduction setup).symm)
   ennreal_to_real at hunion hB hb
   rw [Experiment.coe_advantage, Experiment.coe_succProbability, g85IvCollisionProb]
   nlinarith [Nat.cast_nonneg (α := ℝ) qTok, le_abs_self
