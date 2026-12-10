@@ -181,7 +181,14 @@ For conditioned finite laws `p.filter s h` (requiring `h : ∃ a ∈ s, a ∈ p.
 independence of observables, use `indepFun_iff_map_pair_eq_bind` and `IndepUniform` in
 [PMF/Independence.lean](../../CslibFrontier/Probability/PMF/Independence.lean); for splitting
 product distributions `PMF.pi p`, import
-[Product/Split.lean](../../CslibFrontier/Probability/Product/Split.lean); for discrete moment and
+[Product/Split.lean](../../CslibFrontier/Probability/Product/Split.lean); for finite-`PMF`
+expectation, variance, i.i.d. batch means and median-of-means bounds, use
+[PMF/Variance.lean](../../CslibFrontier/Probability/PMF/Variance.lean) (`PMF.expect`,
+`PMF.variance`, `PMF.variance_iid_expect`, `PMF.iid_expect_abs_sub_gt_le`),
+[MedianTrick.lean](../../CslibFrontier/Probability/MedianTrick.lean)
+(`pmf_iid_abs_median_sub_gt_le`) and
+[MedianOfMeans.lean](../../CslibFrontier/Probability/MedianOfMeans.lean) (`medianOfMeansPMF`,
+`pmf_medianOfMeans_abs_sub_gt_le`); for discrete moment and
 Markov-chain coupling bounds, use
 [EventCount.lean](../../CslibFrontier/Probability/EventCount.lean),
 [PMF/Markov.lean](../../CslibFrontier/Probability/PMF/Markov.lean),
