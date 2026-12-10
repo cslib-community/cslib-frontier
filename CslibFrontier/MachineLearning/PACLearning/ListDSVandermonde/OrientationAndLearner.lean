@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.Defs
-import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.CapacitatedSubgraph
+import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
 import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.HypergraphExcess
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Sigma
@@ -22,7 +22,8 @@ import Mathlib.Topology.Constructions
 # Deterministic `L`-List One-Inclusion Orientations and Optimal Learners
 
 Combines the sharp `L`-list one-inclusion hypergraph excess bound (`listOneInclusionExcess_le`),
-the capacitated bipartite subgraph theorem (`exists_capacitated_subgraph`), and Tychonoff
+the capacitated bipartite subgraph theorem
+(`Cslib.Algorithms.Lean.MaxFlow.exists_capacitated_subgraph_iff`), and Tychonoff
 compactness on `V → Finset W` to resolve the multiclass and `L`-list one-inclusion hypergraph
 orientation conjecture ([DanielyShalevShwartz2014]; [BrukhimCarmonDinurMoranYehudayoff2022];
 Charikar and Pabst 2023) over arbitrary (possibly uncountable) domains and label spaces.
@@ -224,8 +225,9 @@ theorem exists_finite_listOneInclusionOrientation {ι β : Type*} [Fintype ι] [
   let E := Σ i : ι, (C.image (dropCoord i))
   let G : Finset (E × C) := Finset.univ.filter fun p => dropCoord p.1.1 p.2.val = p.1.2.val
   let r : C → ℕ := fun _ => Fintype.card ι - d
-  obtain ⟨M, hMG, hMdegE, hMdegV⟩ := exists_capacitated_subgraph (E := E) (V := C) G L r
-    fun U => orientation_hall_condition hL C hC U
+  obtain ⟨M, hMG, hMdegE, hMdegV⟩ :=
+    (Cslib.Algorithms.Lean.MaxFlow.exists_capacitated_subgraph_iff G (fun _ => L) r).mpr
+      fun U => orientation_hall_condition hL C hC U
   let ϕ : (i : ι) → (({j : ι // j ≠ i} → β) → Finset β) := fun i u =>
     if h : u ∈ C.image (dropCoord i) then
       (M.filter fun p => p.1 = ⟨i, ⟨u, h⟩⟩).image fun p => p.2.val i

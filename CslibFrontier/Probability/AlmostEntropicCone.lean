@@ -34,6 +34,9 @@ This module builds directly on `CslibFrontier/Probability/NonShannon.lean` in na
    - `almostEntropicCone_zero_mem`, `almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`,
      `convex_almostEntropicCone`: `AlmostEntropicCone n` contains `0` and is closed under vector
      addition and nonnegative real scalar multiplication, and is therefore a closed convex cone.
+   - `IsPolymatroid.comp_image_perm`, `entropicRegion_perm_mem`, `almostEntropicCone_perm_mem`:
+     `IsPolymatroid`, `EntropicRegion n`, and `AlmostEntropicCone n` are closed under coordinate
+     permutations `S ↦ h (S.image φ)`.
 
 2. **Non-polyhedrality for all `n ≥ 4`** ([Matus2007], paywalled; consulted via
    [DoughertyFreilingZeger2011], `arXiv:1104.3602v1`, §IX, p. 20, and [MatusCsirmaz2016],
@@ -284,6 +287,65 @@ theorem convex_almostEntropicCone (n : ℕ) : Convex ℝ (AlmostEntropicCone n) 
   fun _ hx _ hy _ _ ha hb _ =>
     almostEntropicCone_add_mem (almostEntropicCone_smul_mem ha hx)
       (almostEntropicCone_smul_mem hb hy)
+
+/-- Coordinate permutation preserves Shannon polymatroids: if `h` is a polymatroid and
+`φ : Equiv.Perm (Fin n)`, then `S ↦ h (S.image φ)` is also a polymatroid. -/
+theorem IsPolymatroid.comp_image_perm {n : ℕ} {h : Finset (Fin n) → ℝ} (hh : IsPolymatroid h)
+    (φ : Equiv.Perm (Fin n)) :
+    IsPolymatroid (fun S : Finset (Fin n) => h (S.image φ)) where
+  empty_eq := by simp [hh.empty_eq]
+  mono hST := hh.mono (Finset.image_subset_image hST)
+  submod S T := by
+    rw [Finset.image_union, Finset.image_inter _ _ φ.injective]
+    exact hh.submod _ _
+
+/-- `EntropicRegion n` is closed under coordinate permutations `S ↦ h (S.image φ)`. -/
+theorem entropicRegion_perm_mem {n : ℕ} (φ : Equiv.Perm (Fin n))
+    {h : Finset (Fin n) → ℝ} (hh : h ∈ EntropicRegion n) :
+    (fun S : Finset (Fin n) => h (S.image φ)) ∈ EntropicRegion n := by
+  rcases hh with ⟨α, hfin, P, rfl⟩
+  let Q : PMF (∀ i : Fin n, α (φ i)) := P.map fun x i => x (φ i)
+  refine ⟨fun i => α (φ i), fun i => hfin (φ i), Q, ?_⟩
+  funext S
+  let e : (∀ i : ↥S, α (φ i.val)) → (∀ j : ↥(S.image φ), α j.val) := fun y j =>
+    cast (congrArg α (φ.apply_symm_apply j.val))
+      (y ⟨φ.symm j.val, by
+        rcases Finset.mem_image.mp j.property with ⟨a, ha, hae⟩
+        rwa [← hae, φ.symm_apply_apply]⟩)
+  have he : Function.Injective e := fun y₁ y₂ hy => funext fun ⟨i, hi⟩ => by
+    have hj := congrFun hy ⟨φ i, Finset.mem_image_of_mem φ hi⟩
+    have hraw := (Equiv.cast (congrArg α (φ.apply_symm_apply (φ i)))).injective hj
+    have hidx : (⟨φ.symm (φ i), by
+        rcases Finset.mem_image.mp (Finset.mem_image_of_mem φ hi) with ⟨a, ha, hae⟩
+        rwa [← hae, φ.symm_apply_apply]⟩ : ↥S) = ⟨i, hi⟩ := Subtype.ext (φ.symm_apply_apply i)
+    exact hidx ▸ hraw
+  have hlaw : (Q.map S.restrict).map e = P.map (S.image φ).restrict := by
+    have hcast_x : ∀ (x : ∀ i : Fin n, α i) (a b : Fin n) (hab : a = b),
+        cast (congrArg α hab) (x a) = x b := by
+      rintro x a _ rfl
+      rfl
+    simp only [Q, PMF.map_comp]
+    congr 1
+    funext x
+    funext ⟨j, hj⟩
+    exact hcast_x x (φ (φ.symm j)) j (φ.apply_symm_apply j)
+  change entVec Q S = entVec P (S.image φ)
+  unfold entVec
+  rw [← entropy_map_of_injective _ he, hlaw]
+
+/-- `AlmostEntropicCone n` is closed under coordinate permutations `S ↦ h (S.image φ)`. -/
+theorem almostEntropicCone_perm_mem {n : ℕ} (φ : Equiv.Perm (Fin n))
+    {h : Finset (Fin n) → ℝ} (hh : h ∈ AlmostEntropicCone n) :
+    (fun S : Finset (Fin n) => h (S.image φ)) ∈ AlmostEntropicCone n := by
+  have hcont : Continuous fun v : Finset (Fin n) → ℝ => fun S : Finset (Fin n) => v (S.image φ) :=
+    continuous_pi fun S => continuous_apply (S.image φ)
+  have hclosed : IsClosed {v : Finset (Fin n) → ℝ |
+      (fun S : Finset (Fin n) => v (S.image φ)) ∈ AlmostEntropicCone n} :=
+    isClosed_closure.preimage hcont
+  exact closure_minimal (s := EntropicRegion n)
+    (t := {v : Finset (Fin n) → ℝ |
+      (fun S : Finset (Fin n) => v (S.image φ)) ∈ AlmostEntropicCone n})
+    (fun v hv => subset_closure (entropicRegion_perm_mem φ hv)) hclosed hh
 
 /-! ### Section 2: Lifted 4-Variable Entropic Witnesses and Non-Polyhedrality for `n ≥ 4` -/
 

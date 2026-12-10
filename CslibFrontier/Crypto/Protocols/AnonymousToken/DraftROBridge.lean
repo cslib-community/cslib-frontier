@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
@@ -548,29 +549,6 @@ noncomputable def extractedDraftAdversaryOfROM {d sdLen comLen rowLen : ℕ}
       (consDraftToExtractedInner expand decWit chalToIdx checkRel bound pk))
     (A pk)).run (([], []), ⟨[], [], []⟩)
 
-private theorem isCostBounded_sample_ite {ι α β : Type} {spec : OracleSpec ι}
-    {costOut : ι → ℕ} {p : ProbComp (Bool × α)}
-    {onOk : Bool × α → ProbOracleComp spec β} {onFail : Bool × α → β}
-    (hOk : ∀ x, IsCostBounded (Sum.elim (fun _ => 0) costOut) (onOk x) 1) :
-    IsCostBounded (Sum.elim (fun _ => 0) costOut)
-      (do
-        let x ← ProbOracleComp.sample p
-        if x.1 then onOk x else pure (onFail x)) 1 := by
-  rw [← Nat.zero_add 1]
-  refine (ProbOracleComp.isCostBounded_sample _ p).bind fun x => ?_
-  cases x.1
-  · exact OracleComp.IsCostBounded.pure _ 1
-  · exact hOk x
-
-private theorem isCostBounded_query_bind_zero {ι : Type} {spec : OracleSpec ι}
-    {α : Type} {costOut : ι → ℕ} (q : ι) (cont : spec q → ProbOracleComp spec α)
-    (hq : costOut q ≤ 1)
-    (hcont : ∀ ans, IsCostBounded (Sum.elim (fun _ => 0) costOut) (cont ans) 0) :
-    IsCostBounded (Sum.elim (fun _ => 0) costOut) (ProbOracleComp.query q >>= cont) 1 := by
-  change IsCostBounded _ _ (1 + 0)
-  exact ((OracleComp.IsCostBounded.query (spec := probOracleSpec _) (Sum.inr q)).mono hq).bind
-    hcont
-
 private theorem extractedDraftAdversaryOfROM_costBounded_general {d sdLen comLen rowLen : ℕ}
     {PK Nullifier Context Opening Commitment Seed IV PreMsg Chal Sig IssueHint : Type}
     [DecidableEq Nullifier] [DecidableEq Context]
@@ -598,52 +576,43 @@ private theorem extractedDraftAdversaryOfROM_costBounded_general {d sdLen comLen
     ∀ pk, IsCostBounded (Sum.elim (fun _ => 0) outCost)
       (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel bound A pk) m := by
   intro pk
-  unfold extractedDraftAdversaryOfROM
-  rw [OracleComp.isCostBounded_map_iff]
-  refine run_interpret_sumUnif_isCostBounded
-    (consDraftToExtractedInner expand decWit chalToIdx checkRel bound pk)
-    inCost (fun _ => 0) outCost (fun dq ⟨roSt, sh⟩ => ?_) (fun qRO ⟨roSt, sh⟩ => ?_)
-    (A pk) (([], []), ⟨[], [], []⟩) (hm pk)
-  · rcases dq with ⟨ctx, hint⟩ | req | req <;>
-      simp only [consDraftToExtractedInner, StateT.run]
-    · exact ((OracleComp.IsCostBounded.query (spec := probOracleSpec _)
-        (Sum.inr (DraftQuery.agreeIssue ctx hint))).mono (hAgree ctx hint)).bind fun ans =>
-        OracleComp.IsCostBounded.pure _ 0
-    · refine IsCostBounded.mono ?_ (hIssueOne req)
-      rcases sh.pending[req.ticket]? with _ | agreed
-      · exact OracleComp.IsCostBounded.pure _ 1
-      · dsimp only
-        split_ifs
-        · apply isCostBounded_sample_ite
-          intro x
-          cases extractWitnessFromTrace expand decWit roSt.1 req.proof with
+  refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun q ⟨roSt, sh⟩ => ?_) (hm pk) _
+  rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
+    simp only [consDraftToExtractedInner, StateT.run, Sum.elim_inl, Sum.elim_inr]
+  · exact ((ProbOracleComp.isCostBounded_query outCost (.agreeIssue ctx hint)).mono
+      (hAgree ctx hint)).bind_pure
+  · refine IsCostBounded.mono ?_ (hIssueOne req)
+    rcases sh.pending[req.ticket]? with _ | agreed
+    · exact OracleComp.IsCostBounded.pure _ 1
+    · dsimp only
+      split_ifs
+      · refine ProbOracleComp.isCostBounded_sample_bind fun x => ?_
+        cases x.1
+        · exact OracleComp.IsCostBounded.pure _ 1
+        · cases extractWitnessFromTrace expand decWit roSt.1 req.proof with
           | spend _ => exact OracleComp.IsCostBounded.pure _ 1
           | issue w =>
-              exact isCostBounded_query_bind_zero
-                (spec := draftReply (Nullifier := Nullifier) (Context := Context)
-                  (Opening := Opening) (Commitment := Commitment)
-                  (IssueHint := IssueHint) Sig)
-                (.issue ⟨req.ticket, req.commitment, w.nullifier, w.opening⟩) _ (hOutLe _)
-                fun ans => by cases ans <;> exact OracleComp.IsCostBounded.pure _ 0
-        · exact OracleComp.IsCostBounded.pure _ 1
-    · refine IsCostBounded.mono ?_ (hSpendOne req)
-      split_ifs
-      · apply isCostBounded_sample_ite
-        intro x
-        cases extractWitnessFromTrace expand decWit roSt.1 req.proof with
+            exact ((ProbOracleComp.isCostBounded_query outCost
+                (.issue ⟨req.ticket, req.commitment, w.nullifier, w.opening⟩)).mono
+              (hOutLe _)).bind_zero_right fun ans => by
+              cases ans <;> exact OracleComp.IsCostBounded.pure _ 0
+      · exact OracleComp.IsCostBounded.pure _ 1
+  · refine IsCostBounded.mono ?_ (hSpendOne req)
+    split_ifs
+    · refine ProbOracleComp.isCostBounded_sample_bind fun x => ?_
+      cases x.1
+      · exact OracleComp.IsCostBounded.pure _ 1
+      · cases extractWitnessFromTrace expand decWit roSt.1 req.proof with
         | issue _ => exact OracleComp.IsCostBounded.pure _ 1
         | spend w =>
-            exact isCostBounded_query_bind_zero
-              (spec := draftReply (Nullifier := Nullifier) (Context := Context)
-                (Opening := Opening) (Commitment := Commitment)
-                (IssueHint := IssueHint) Sig)
+          exact ((ProbOracleComp.isCostBounded_query outCost
               (.spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment,
                 w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
-                w.newNullifier, w.newCredit, w.newOpening⟩) _ (hOutLe _)
-              fun ans => by cases ans <;> exact OracleComp.IsCostBounded.pure _ 0
-      · exact OracleComp.IsCostBounded.pure _ 1
-  · simpa only [StateT.run, consDraftToExtractedInner] using
-      isCostBounded_sample_bind_pure_zero _ _ _
+                w.newNullifier, w.newCredit, w.newOpening⟩)).mono
+            (hOutLe _)).bind_zero_right fun ans => by
+            cases ans <;> exact OracleComp.IsCostBounded.pure _ 0
+    · exact OracleComp.IsCostBounded.pure _ 1
+  · exact ProbOracleComp.isCostBounded_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- `extractedDraftAdversaryOfROM` preserves sharp verification query budgets `m_proof`
 (`q_I + q_S`, charging `0` to `.agreeIssue` calls) under `IssuerBridge.draftVerifyCost`. -/
@@ -804,64 +773,40 @@ private theorem isCostBounded_draftToMVInner {d sdLen comLen rowLen : ℕ}
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
           (draftToMVInner (d := d) (sdLen := sdLen) (Chal := Chal) tag S policy bound keys))
         prog).run srv₀) B := by
-  rw [OracleComp.isCostBounded_map_iff]
-  refine run_interpret_sumUnif_isCostBounded
-    (draftToMVInner (d := d) (sdLen := sdLen) (Chal := Chal) tag S policy bound keys)
-    cReq cRO cOut (fun dq srv => ?_) (fun qRO srv => ?_) prog srv₀ hprog
-  · have hVerifyBind : ∀ {α : Type} {c : ℕ}
-        (x : ROMDraftStmt PK Nullifier Context Commitment ×
-          VOLEITHProof d comLen rowLen Seed IV PreMsg)
-        (hx : cOut (.inl x) ≤ c)
-        (cont : Bool → ProbOracleComp (VOLEITHMultiVerifySpec d sdLen comLen rowLen
-          (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal) α)
-        (hcont : ∀ ok, IsCostBounded (Sum.elim (fun _ => 0) cOut) (cont ok) 0),
-        IsCostBounded (Sum.elim (fun _ => 0) cOut)
-          (ProbOracleComp.query (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen
-            (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal)
-            (.inl x) >>= cont) c := by
-      intro α c x hx cont hcont
-      rw [← Nat.add_zero c]
-      exact ((OracleComp.IsCostBounded.query (spec := probOracleSpec _)
-        (Sum.inr (Sum.inl x))).mono hx).bind hcont
-    rcases dq with ⟨ctx, hint⟩ | req | req <;>
-      dsimp only [draftToMVInner, StateT.run] <;>
-      rw [OracleComp.isCostBounded_map_iff] <;>
-      dsimp only [romDraftServerStep]
-    · refine IsCostBounded.mono ?_ (hAgree ctx hint)
-      rw [← Nat.zero_add 0]
-      refine (ProbOracleComp.isCostBounded_sample _ _).bind fun x => ?_
+  refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun q srv => ?_) hprog srv₀
+  rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
+    dsimp only [draftToMVInner, StateT.run, Sum.elim_inl, Sum.elim_inr] <;>
+    rw [OracleComp.isCostBounded_map_iff] <;>
+    dsimp only [romDraftServerStep]
+  · refine IsCostBounded.mono ?_ (hAgree ctx hint)
+    exact ProbOracleComp.isCostBounded_sample_bind fun x => by
       cases x.1 <;> exact OracleComp.IsCostBounded.pure _ 0
-    · rcases srv.pending[req.ticket]? with _ | agreed
-      · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
-      · dsimp only
-        split_ifs
-        · exact hVerifyBind _ (hIssue req _ req.proof) _ fun ok => by
-            cases ok
-            · exact OracleComp.IsCostBounded.pure _ 0
-            · exact ((ProbOracleComp.isCostBounded_sample _ _).bind fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 0)
-        · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
-    · split_ifs
-      · exact hVerifyBind _ (hSpend req _ req.proof) _ fun ok => by
+  · rcases srv.pending[req.ticket]? with _ | agreed
+    · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
+    · dsimp only
+      split_ifs
+      · exact ((ProbOracleComp.isCostBounded_query cOut (.inl _)).mono
+          (hIssue req _ req.proof)).bind_zero_right fun ok => by
           cases ok
           · exact OracleComp.IsCostBounded.pure _ 0
-          · refine ((ProbOracleComp.isCostBounded_sample _ _).bind fun x => by
-              dsimp only
-              cases x.1
-              · exact OracleComp.IsCostBounded.pure _ 0
-              · dsimp only
-                split_ifs
-                · exact ((ProbOracleComp.isCostBounded_sample _ _).bind fun _ =>
-                    OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 0)
-                · exact OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 0)
+          · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+              OracleComp.IsCostBounded.pure _ 0
       · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
-  · dsimp only [draftToMVInner, StateT.run]
-    rw [OracleComp.isCostBounded_map_iff]
-    dsimp only [romDraftServerStep]
-    rw [← Nat.add_zero (cRO qRO)]
-    exact ((OracleComp.IsCostBounded.query (spec := probOracleSpec _)
-      (Sum.inr (Sum.inr qRO))).mono (hRO qRO)).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0
+  · split_ifs
+    · exact ((ProbOracleComp.isCostBounded_query cOut (.inl _)).mono
+        (hSpend req _ req.proof)).bind_zero_right fun ok => by
+        cases ok
+        · exact OracleComp.IsCostBounded.pure _ 0
+        · refine ProbOracleComp.isCostBounded_sample_bind fun x => ?_
+          cases x.1
+          · exact OracleComp.IsCostBounded.pure _ 0
+          · dsimp only
+            split_ifs
+            · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+                OracleComp.IsCostBounded.pure _ 0
+            · exact OracleComp.IsCostBounded.pure _ 0
+    · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
+  · exact ((ProbOracleComp.isCostBounded_query cOut (.inr qRO)).mono (hRO qRO)).bind_pure
 
 private theorem draftToMV_runWith_bad_le {d sdLen comLen rowLen : ℕ}
     {PK SK Nullifier Context Opening Commitment Target Seed IV PreMsg Chal Sig PolicyState

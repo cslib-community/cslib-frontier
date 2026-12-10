@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
@@ -98,16 +99,12 @@ theorem IdealFunctionality.routedStep_eq_corruptRouter {n : ℕ} {In Out BackQ B
       ProbOracleComp.sample ((G.routedStep C q).run s) := by
   rcases q with ⟨i, x⟩ | q
   · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte, StateT.run_map,
-        ProbOracleComp.sample_map]
-      exact StateT.run_map _ _ _
+    · uc_norm [corruptRouter_handle_inr_inl_of_mem C _ hi, IdealFunctionality.routedStep, routeNet,
+        hi, ↓reduceIte]
     · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
       simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte]
       rfl
-  · rw [corruptRouter_handle_inr_inr]
-    simp only [IdealFunctionality.routedStep, routeNet, StateT.run_map, ProbOracleComp.sample_map]
-    exact StateT.run_map _ _ _
+  · uc_norm [corruptRouter_handle_inr_inr, IdealFunctionality.routedStep, routeNet]
 
 /-- Library infrastructure (no cited result): if the handlers of a functionality return the step
 functions `onIn` and `onBack`, its routed step returns `routedPure`. -/
@@ -342,9 +339,7 @@ theorem closeEval_corruptHybrid_inr_inr_inl (C : Finset (Fin n))
   refine closeEval_corruptHybrid_inr_inr_step C (.inl q)
     (f := fun p : (NetR × M.State) × P.State => Sum.inl p.1.1)
     (g := fun p : (NetR × M.State) × P.State => (p.1.2, p.2)) ?_
-  erw [hybridWrap_handle_inr_inl M q sA, Machine.runFrom_map, Machine.closeEval_map,
-    closeEval_runFrom_liftParty]
-  rfl
+  uc_norm [hybridWrap_handle_inr_inl M q sA, closeEval_runFrom_liftParty]
 
 /-- Closed evaluation of a routed hybrid composition `corruptRouter C ((hybridWrap M).comp P)` on
 a subroutine query `.inr (.inr (.inr q))`: forwards `q` directly to `P`'s network port and wraps
@@ -361,9 +356,7 @@ theorem closeEval_corruptHybrid_inr_inr_inr (C : Finset (Fin n))
   refine closeEval_corruptHybrid_inr_inr_step C (.inr q)
     (f := fun p : NR × P.State => Sum.inr p.1)
     (g := fun p : NR × P.State => (sA, p.2)) ?_
-  erw [hybridWrap_handle_inr_inr M q sA, Machine.runFrom_map, Machine.closeEval_map,
-    Machine.runFrom_query]
-  rfl
+  uc_norm [hybridWrap_handle_inr_inr M q sA]
 
 /-- Closed evaluation of `corruptRouter C (compose ρ σ κ C)` on a hybrid-network query
 `.inr (.inr (.inl q))` reduces to `closeEval` of `(ρ κ C).handle (.inr q)` run against
@@ -393,8 +386,8 @@ theorem closeEval_corruptRouter_compose_hybridNet_pure
     Machine.closeEval (((corruptRouter C (compose ρ σ κ C)).handle
         (.inr (.inr (.inl q)))).run (sρ, sσ)) =
       PMF.pure (.inr (.inl r), (sρ', sσ')) := by
-  erw [closeEval_corruptRouter_compose_hybridNet, h, Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  erw [closeEval_corruptRouter_compose_hybridNet, h]
+  uc_norm
 
 /-- Sample-prefixed specialization of `closeEval_corruptRouter_compose_hybridNet`: marginalizes an
 initial private `ProbComp` draw `p` out via `closeEval_runFrom_liftParty_sample_bind`. -/
@@ -409,8 +402,8 @@ theorem closeEval_corruptRouter_compose_hybridNet_sample_bind
       p.eval.bind fun a =>
         (Machine.closeEval ((corruptRouter C (σ κ C)).runFrom (liftParty (k a)) sσ)).map
           fun ((r, sρ'), sσ') => (.inr (.inl r), (sρ', sσ')) := by
-  erw [closeEval_corruptRouter_compose_hybridNet, h, closeEval_runFrom_liftParty_sample_bind,
-    PMF.map_bind]
+  erw [closeEval_corruptRouter_compose_hybridNet, h]
+  uc_norm
 
 /-- Closed evaluation of `corruptRouter C (compose ρ σ κ C)` on a direct subroutine-network query
 `.inr (.inr (.inr subQ))` delegates directly to `corruptRouter C (σ κ C)` without modifying
@@ -443,16 +436,12 @@ theorem closeEval_corruptRouter_compose_subNet_routedPure
   erw [closeEval_corruptRouter_compose_subNet]
   rcases subQ with ⟨i, sx⟩ | bq
   · by_cases hi : i ∈ C
-    · erw [closeEval_corruptRouter_inr_inl_mem C _ hi, closeEval_toProtocol_inl, hIn,
-        ProbComp.eval_pure, PMF.pure_map, PMF.pure_map, routedPure_inl]
-      simp only [hi, ↓reduceIte]
-      rfl
-    · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi, PMF.pure_map, routedPure_inl]
-      simp only [hi, ↓reduceIte]
-      rfl
-  · erw [closeEval_corruptRouter_inr_inr, closeEval_toProtocol_inr, hBack, ProbComp.eval_pure,
-      PMF.pure_map, PMF.pure_map, routedPure_inr]
-    rfl
+    · erw [closeEval_corruptRouter_inr_inl_mem C _ hi, closeEval_toProtocol_inl, hIn]
+      uc_norm [routedPure_inl, hi, ↓reduceIte]
+    · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi]
+      uc_norm [routedPure_inl, hi, ↓reduceIte]
+  · erw [closeEval_corruptRouter_inr_inr, closeEval_toProtocol_inr, hBack]
+    uc_norm [routedPure_inr]
 
 /-! ### Closed-step evaluation for `execMachine F.toProtocol S` -/
 
@@ -474,8 +463,7 @@ theorem idealNetOracle_inl {n : ℕ} {In Out BackQ BackR : Type}
           ((F.onInput i x).run s).eval
       else PMF.pure (.inl none, s) := by
   by_cases hi : i ∈ C
-  · simp only [idealNetOracle, IdealFunctionality.routedStep, routeNet_inl, hi, ↓reduceIte,
-      StateT.run_map, ProbComp.eval_map]
+  · uc_norm [idealNetOracle, IdealFunctionality.routedStep, routeNet_inl, hi, ↓reduceIte]
   · simp only [idealNetOracle, IdealFunctionality.routedStep, routeNet_inl, hi, ↓reduceIte]
     rfl
 
@@ -486,8 +474,7 @@ theorem idealNetOracle_inr {n : ℕ} {In Out BackQ BackR : Type}
     idealNetOracle F C (.inr q) s =
       PMF.map (fun p : BackR × F.State => (Sum.inr p.1, p.2))
         ((F.onBackdoor q).run s).eval := by
-  simp only [idealNetOracle, IdealFunctionality.routedStep, routeNet_inr, StateT.run_map,
-    ProbComp.eval_map]
+  uc_norm [idealNetOracle, IdealFunctionality.routedStep, routeNet_inr]
 
 /-- Closed evaluation of `execMachine F.toProtocol S κ C` on a party-port input `.inl (i, x)`:
 corrupted parties return `(none, s)`, while honest parties bypass `S` and evaluate

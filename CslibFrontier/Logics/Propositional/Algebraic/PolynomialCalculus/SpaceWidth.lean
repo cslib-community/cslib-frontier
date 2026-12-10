@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Sp
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Extension
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.Tseitin
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Semantics.LTS.RelSeries
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Resolution
 import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
@@ -332,10 +333,8 @@ private theorem exists_shrink_nz {p s m : ℕ} {S : CNF.DuplicatorStrategy φ p}
   classical
   let Z := (PC.monomials M).filter fun μ => SetsZero τ e μ
   have hZcard : Z.card ≤ s - m := by
-    have hsum : Z.card + (nz M τ e).card = (PC.monomials M).card :=
-      Finset.card_filter_add_card_filter_not (s := PC.monomials M)
-        (p := fun μ => SetsZero τ e μ)
-    rw [PC.monomialSpace_eq_card] at hMs
+    rw [Finset.card_filter_eq_sub, ← PC.monomialSpace_eq_card]
+    have hnz : ((PC.monomials M).filter fun μ => ¬ SetsZero τ e μ).card = m := hcard
     omega
   choose l hl hle hne using fun μ : {μ // μ ∈ Z} => (Finset.mem_filter.1 μ.property).2
   let vars : Finset V := Z.attach.image fun μ => (l μ).1

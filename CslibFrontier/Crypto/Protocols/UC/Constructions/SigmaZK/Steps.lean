@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Compact Oracle Step Semantics for Commit-Challenge-First UC Zero-Knowledge
@@ -83,15 +84,9 @@ private theorem fcomVal_runFrom_liftParty_query_bind {κ : ℕ} {C : Finset (Fin
       (liftParty (ProbOracleComp.query (spec := partySpec 2 (ValComInput E) (ValComOutput E))
         (i, cx) >>= k)) fc =
       (corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom (liftParty (k r)) fc' := by
-  have hq : (corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom
-      (liftParty (ProbOracleComp.query (spec := partySpec 2 (ValComInput E) (ValComOutput E))
-        (i, cx))) fc = pure (r, fc') := by
-    rw [liftParty_query]
-    erw [Machine.runFrom_query, corruptRouter_handle_inl_of_notMem _ _ hi]
-    change ProbOracleComp.sample (pure (ValComState.stepInput 1 i cx fc)) = _
-    rw [h]; rfl
-  rw [liftParty_bind]
-  erw [Machine.runFrom_bind, hq, pure_bind]
+  uc_norm [corruptRouter_handle_inl_of_notMem _ _ hi]
+  change (ProbOracleComp.sample (pure (ValComState.stepInput 1 i cx fc)) >>= _) = _
+  uc_norm [h]
 
 private theorem fzkMembership_runFrom_liftNet_backdoor_bind {κ : ℕ} {C : Finset (Fin 2)} {α : Type}
     (bq : ZKBackdoor X) (sf : ZKState X) {r : Option X} {sf' : ZKState X}
@@ -102,8 +97,7 @@ private theorem fzkMembership_runFrom_liftNet_backdoor_bind {κ : ℕ} {C : Fins
       (corruptRouter C ((fzkMembership cfg.rel).toProtocol κ C)).runFrom
         (liftNet (k (.inr r))) sf' := by
   refine runFrom_liftNet_bind_of_pure _ k ?_
-  simp only [liftNet, Machine.liftRightProgram_query]
-  erw [Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map]
+  uc_norm [corruptRouter_handle_inr_inr]
   change (fun p => (Sum.inr p.1, p.2)) <$>
     ProbOracleComp.sample (((fzkMembership cfg.rel).onBackdoor bq).run sf) = _
   rw [h]; rfl
@@ -231,12 +225,8 @@ private theorem closeEval_ensureProverCommitPMF_bind {κ : ℕ} {C : Finset (Fin
       rw [fcomVal_runFrom_liftParty_query_bind h0 .query _ fc rfl]
       cases ValComState.receiverView fc with
       | none => simp only [PMF.pure_map]; rfl
-      | some _ =>
-        erw [closeEval_runFrom_liftParty_sample_bind]; rw [PMF.map_comp]; rfl
-  rw [liftParty_bind]
-  erw [Machine.runFrom_bind]
-  simp only [Machine.closeEval_bind]
-  rw [hc]; erw [PMF.bind_map]; rfl
+      | some _ => uc_norm
+  uc_norm [hc]
 
 private theorem runFrom_ensureProverResp_bind {κ : ℕ} {C : Finset (Fin 2)} {α : Type}
     (h0 : (0 : Fin 2) ∉ C) (p : ZKProverState W X T (cfg.proto κ).State Z)
@@ -258,8 +248,7 @@ private theorem runFrom_ensureProverResp_bind {κ : ℕ} {C : Finset (Fin 2)} {�
       cases ValComState.receiverView fc with
       | none => rfl
       | some o => cases o <;> rfl
-  rw [liftParty_bind]
-  erw [Machine.runFrom_bind, hr, pure_bind]
+  uc_norm [hr]
 
 private theorem realOracle_inr_inr [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
     [DecidableEq Z] (κ : ℕ) (C : Finset (Fin 2)) (q : SigmaZKFullNetQ X T E Z)
@@ -269,11 +258,9 @@ private theorem realOracle_inr_inr [DecidableRel cfg.rel] [DecidableEq X] [Decid
       (Machine.closeEval ((corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom
         (((hybridWrap (sigmaZKHybrid cfg κ C)).handle (.inr q)).run (p, v)) fc)).map
         fun ((r, pv'), fc') => (.inr r, (pv', fc')) := by
-  dsimp only [realOracle]
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, Machine.closeEval_map]
+  uc_norm [realOracle, corruptRouter_handle_inr_inr]
   dsimp only [sigmaZKProtocol, compose, Machine.comp, StateT.run]
-  erw [Machine.closeEval_map, PMF.map_comp]; rfl
+  uc_norm
 
 private theorem realOracle_outer [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
     [DecidableEq Z] (κ : ℕ) (C : Finset (Fin 2)) (oq : SigmaZKNetQ X T Z)
@@ -286,8 +273,7 @@ private theorem realOracle_outer [DecidableRel cfg.rel] [DecidableEq X] [Decidab
   rw [realOracle_inr_inr]
   change (Machine.closeEval ((corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom
     (liftParty ((Sum.inl <$> (sigmaZKHybrid cfg κ C).handle (.inr oq)).run (p, v))) fc)).map _ = _
-  erw [StateT.run_map, liftParty_map, Machine.runFrom_map, Machine.closeEval_map, PMF.map_comp]
-  rfl
+  uc_norm
 
 private theorem pmf_map_bind_eq_map {α β γ : Type} (μ : PMF α) (g : α → PMF β)
     (f : β → γ) (h : α → γ) (heq : ∀ a, (g a).map f = PMF.pure (h a)) :
@@ -360,10 +346,7 @@ private theorem realOracle_eq_realStep [DecidableRel cfg.rel] [DecidableEq X] [D
       rw [runFrom_ensureProverResp_bind cfg ‹_›]
       split_ifs <;> exact PMF.pure_map _ _
   · rw [realOracle_inr_inr]
-    dsimp only [hybridWrap, realStep, realStepOf]
-    erw [StateT.run_lift, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query]
-    simp only [Machine.runFrom_pure, Machine.closeEval_bind, Machine.closeEval_map,
-      Machine.closeEval_pure, PMF.bind_map, PMF.map_bind]
+    uc_norm [hybridWrap, realStep, realStepOf]
     have hstep : Machine.closeEval
         (((corruptRouter C ((fcomVal 1 E).toProtocol κ C)).handle (.inr rq)).run fc) =
         PMF.pure (ValComState.stepRouted 1 C rq fc) := by
@@ -377,9 +360,7 @@ private theorem realOracle_eq_realStep [DecidableRel cfg.rel] [DecidableEq X] [D
           rfl
       · rw [corruptRouter_handle_inr_inr]
         rfl
-    rw [hstep]
-    erw [PMF.pure_bind]
-    exact PMF.pure_map _ _
+    uc_norm [hstep]
 
 /-- Closed-form PMF of `simEnsureTranscript` evaluated against `fzkMembership` state `sf`. -/
 noncomputable def simEnsureTranscriptPMF (simComp : ℕ → X → E → ProbComp (T × Z))
@@ -523,10 +504,9 @@ private theorem closeEval_simEnsureTranscriptPMF_bind {simComp : ℕ → X → E
           | some x =>
             rw [closeEval_runFrom_liftNet_sample_pure, PMF.map_comp]
             rfl
-  simp only [liftNet, Machine.liftRightProgram_bind]
-  erw [Machine.runFrom_bind]
-  simp only [Machine.closeEval_bind]
-  rw [← liftNet, ht]; erw [PMF.bind_map]; rfl
+  uc_norm
+  erw [ht]
+  uc_norm
 
 private theorem fzkMembership_onBackdoor_corruptProve_eq (x : X) (sf : ZKState X) :
     ((fzkMembership cfg.rel).onBackdoor (.corruptProve x)).run sf =

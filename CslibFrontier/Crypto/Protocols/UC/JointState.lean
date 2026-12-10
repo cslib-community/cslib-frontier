@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 
@@ -503,9 +504,8 @@ private theorem link_liftAdversary_mapNetMachine {n : ℕ} {In Out NQ₁ NQ₂ R
       exact bind_congr fun a => ih a s
     · erw [Machine.runFrom_query, Machine.runFrom_query]
       dsimp only [liftAdversary, Machine.liftRight, mapNetMachine] at s ⊢
-      rw [StateT.run_lift, StateT.run_lift, bind_pure_comp, bind_pure_comp,
-        ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-      simp only [mapRightHandler, bind_map_left, map_bind]
+      uc_norm [bind_pure_comp, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
+        mapRightHandler]
       exact bind_congr fun a => ih a s
     · erw [Machine.runFrom_query, Machine.runFrom_query]
       dsimp only [liftAdversary, Machine.liftRight, mapNetMachine, StateT.run] at s ⊢
@@ -637,15 +637,15 @@ private theorem link_toJoint_eq_relabelSessionProg {m n : ℕ}
         rcases nq with ⟨i, x⟩ | q | ⟨i, req⟩ | req
         · simp only [demuxNetQuery]; erw [Machine.runFrom_query, Machine.runFrom_query]
           by_cases hi : i ∈ C
-          · simp only [routeCorrupt, routeNet, hi, ↓reduceIte, hybridWrap, multiHybridWrap,
+          · uc_norm [routeCorrupt, routeNet, hi, ↓reduceIte, hybridWrap, multiHybridWrap,
               MultiHybridProtocol.toJoint]
-            repeat erw [StateT.run_map]
             simp only [StateT.run]
             erw [interpret_liftParty_toJoint (((ρ κ C).handle (.inl (i, x))).run sρ),
-              OracleComp.interpret_map, bind_map_left, bind_map_left]
+              OracleComp.interpret_map]
+            uc_norm
             exact bind_congr fun p => ih (Sum.inl p.1) p.2
-          · simp only [routeCorrupt, routeNet, hi, ↓reduceIte, StateT.run]
-            erw [OracleComp.interpret_pure, pure_bind]; exact ih (.inl none) sρ
+          · uc_norm [routeCorrupt, routeNet, hi, ↓reduceIte, StateT.run, OracleComp.interpret_pure]
+            exact ih (.inl none) sρ
         · simp only [demuxNetQuery]; erw [Machine.runFrom_query, Machine.runFrom_query]
           simp only [routeCorrupt, routeNet, hybridWrap, multiHybridWrap,
             MultiHybridProtocol.toJoint]
@@ -781,8 +781,7 @@ private theorem eval_run_multiSession_relabel {m n : ℕ}
       (fun _ _ _ _ => rfl) fun ⟨j, q⟩ _ s₁ k₂ k₁ _ hR hcont => ?_
     subst hR; rcases q with ⟨i, x⟩ | ⟨i, x⟩ | bq <;> dsimp only [stripHandler]
     · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-      · erw [OracleComp.interpret_pure, Machine.runFrom_pure, Machine.runFrom_pure,
-          pure_bind, pure_bind]
+      · uc_norm [OracleComp.interpret_pure]
         exact hcont none _ _ rfl
       · erw [OracleComp.interpret_query, Machine.runFrom_query, Machine.runFrom_query,
           handle_corruptRouter_multiSession_inl F C κ j i x hi s₁, bind_map_left]
@@ -791,8 +790,7 @@ private theorem eval_run_multiSession_relabel {m n : ℕ}
       · erw [OracleComp.interpret_query, Machine.runFrom_query, Machine.runFrom_query,
           handle_corruptRouter_multiSession_inr F C κ j (.inl (i, x)) hi s₁, bind_map_left]
         exact bind_congr fun ⟨r, s'⟩ => hcont r _ _ rfl
-      · erw [OracleComp.interpret_pure, Machine.runFrom_pure, Machine.runFrom_pure,
-          pure_bind, pure_bind]
+      · uc_norm [OracleComp.interpret_pure]
         exact hcont (.inl none) _ _ rfl
     · erw [OracleComp.interpret_query, Machine.runFrom_query, Machine.runFrom_query,
         handle_corruptRouter_multiSession_inr F C κ j (.inr bq) trivial s₁, bind_map_left]

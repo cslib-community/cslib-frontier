@@ -11,10 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.P.FirstOrder.ModelC
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Logics.FirstOrder.Ordered.LeastFixedPoint
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time evaluation of ordered FO(LFP)
@@ -161,28 +159,20 @@ private theorem eval_poly {Γ : List ℕ} {α : Type w}
     intro γ enc a tables σ ha ht hσ
     let tableStep (x : γ) (table : List Bool) :=
       tableOf (a x).1 k (fun xs => eval v (body 0) (a x) (table :: tables x) (Sum.elim (σ x) xs))
-    have hcount : ComputableInPolyTime (fun x => (a x).1 ^ k) enc encUnary :=
-      (unary_pow k).comp ha.fst'
+    have hcount : ComputableInPolyTime (fun x => (a x).1 ^ k) enc encUnary := by polytime
     have hstep : ComputableInPolyTime
         (fun p : γ × List Bool => tableStep p.1 p.2) (encProd enc encBits) encBits := by
-      apply mapToBitsWithInput (range.comp (hcount.comp (fst enc encBits)))
-      have hpar := fst (encProd enc encBits) encUnary
-      have hinput := (fst enc encBits).comp hpar
-      have hn := ha.fst'.comp hinput
-      apply ih 0 (ha.comp hinput)
-        (cons' ((snd enc encBits).comp hpar) (ht.comp hinput))
-      intro z
+      apply mapToBitsWithInput (by polytime)
+      refine ih 0 (by polytime) (by polytime) fun z => ?_
       cases z with
-      | inl x => exact (hσ x).comp hinput
-      | inr j =>
-        exact unary_mod.comp ((unary_div.comp
-          ((snd (encProd enc encBits) encUnary).prod ((unary_pow j.val).comp hn))).prod hn)
+      | inl x =>
+        have _ := hσ x
+        polytime
+      | inr j => polytime
     have hiter : ComputableInPolyTime
-        (fun x => (tableStep x)^[(a x).1 ^ k] []) enc encBits := by
-      apply iterateWithInput_of_bounded_growth hcount (const []) hstep
-      refine ⟨hcount.polyBounded, ?_⟩
-      intro x state
-      simp [tableStep, encBits]
+        (fun x => (tableStep x)^[(a x).1 ^ k] []) enc encBits :=
+      iterateWithInput_of_bounded_growth hcount (const []) hstep
+        ⟨hcount.polyBounded, fun x state => by simp [tableStep, encBits]⟩
     exact bitsGetDWithInput hiter
       (valuesIndex_poly ha.fst' (fun j => termValue_poly (ts j) ha.fst' hσ)) false
 
@@ -208,10 +198,10 @@ theorem computableInPolyTime_eval {Γ : List ℕ} {α : Type w}
 @[fun_prop] theorem computableInPolyTime_modelChecker
     (φ : RawFormula (Ordered.language L) [] Empty) :
     ComputableInPolyTime (modelChecker v φ) encStructure encBool := by
-  apply ComputableInPolyTime.bool_and' v.computableInPolyTime_checkShape
-  apply ComputableInPolyTime.bool_and'
-  · exact unary_le' (const 2) (fst encUnary (encList encBits))
-  · exact computableInPolyTime_eval v φ .id' (.const []) (fun x => x.elim)
+  have _ := v.computableInPolyTime_checkShape
+  have _ := computableInPolyTime_eval v φ .id' (.const [])
+    (σ := fun _ => Empty.elim) fun x => x.elim
+  polytime [modelChecker]
 
 end Cslib.Logic.FO.LFP.ModelChecker
 

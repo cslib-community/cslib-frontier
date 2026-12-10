@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Game.Experiment
+import CslibFrontier.Crypto.Game.Eval
 
 /-!
 # Concrete marginal group-key uniformity for Burmester–Desmedt
@@ -97,22 +98,15 @@ private theorem advantage_pointMass_vs_uniform [Fintype G]
     Game.advantage (bdKeyRealGame g r h (bdPointMassDistinguisher k₀) sec)
       (bdKeyIdealGame (G := G) (bdPointMassDistinguisher k₀) sec) =
       1 - (Fintype.card G : ℝ≥0)⁻¹ := by
-  have hreal : bdKeyRealGame g r h (bdPointMassDistinguisher k₀) sec = PMF.pure true := by
-    simp [bdKeyRealGame, bdPointMassDistinguisher, Game.withSetup, groupKeyUpdateDist_eq_pure hk]
-  have hideal : Game.succProbability
-      (bdKeyIdealGame (G := G) (bdPointMassDistinguisher k₀) sec) =
-        (Fintype.card G : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability, bdKeyIdealGame, Game.withSetup]
-    simp only [bdPointMassDistinguisher, ProbComp.eval_pure, PMF.bind_apply,
-      PMF.uniformOfFintype_apply, PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq,
-      mul_ite, mul_one, mul_zero, tsum_ite_eq, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-  rw [← NNReal.coe_inj, Game.coe_advantage, hreal, hideal]
-  simp only [Game.coe_succProbability, PMF.pure_apply, ite_true, ENNReal.toReal_one]
-  have hle' : (Fintype.card G : ℝ≥0)⁻¹ ≤ 1 := by
-    have hcard : (1 : ℝ≥0) ≤ Fintype.card G := by
-      exact_mod_cast Fintype.card_pos (α := G)
-    exact inv_le_one_of_one_le₀ hcard
-  rw [abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hle')), NNReal.coe_sub hle', NNReal.coe_one]
+  rw [show bdKeyRealGame g r h (bdPointMassDistinguisher k₀) sec = PMF.pure true by
+      simp [bdKeyRealGame, bdPointMassDistinguisher, Game.withSetup, groupKeyUpdateDist_eq_pure hk],
+    Game.advantage_pure_true_left, Game.failProbability_eq]
+  congr 1
+  rw [Game.succProbability_eq_iff_apply_true_eq,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
+  simp only [bdKeyIdealGame, Game.withSetup, bdPointMassDistinguisher, ProbComp.eval_pure,
+    PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, eq_comm (a := true),
+    decide_eq_true_eq, mul_ite, mul_one, mul_zero, tsum_ite_eq]
 
 /-- Exact distinguishing advantage `1 - (Fintype.card G : ℝ≥0)⁻¹` when `1 < n` and
 `r (h - 1) + r (h + 1) = 0`. -/

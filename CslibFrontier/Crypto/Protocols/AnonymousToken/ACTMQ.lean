@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
 public import CslibFrontier.Crypto.Protocols.UOV.Attacks
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
@@ -380,14 +381,13 @@ theorem invalidReplyExperiment_eq_zero_of_correct
     {S : Signature.Scheme PK SK Target Sig} (hS : S.Correct)
     (target : Message → R → Target) (B : ExtractedForger PK Message R Sig) :
     Experiment.succProbability (invalidReplyExperiment S target B) = 0 := by
-  have hfalse : ProbComp.eval (invalidReplyExperiment S target B) = PMF.pure false := by
-    simp only [invalidReplyExperiment, ProbComp.eval_map]
-    apply PMF.map_eq_pure_iff.mpr
-    intro run hrun
-    supp_cases hrun [runExtracted] with ⟨keys, hkeys, res, hres, rfl⟩
-    simp only [anyInvalidReply, List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false]
-    exact ProbOracleComp.forall_mem_runLog (fun p σ hσ => hS keys hkeys _ σ hσ) (B keys.1) hres
-  simp [Experiment.succProbability, Game.succProbability, hfalse]
+  rw [Experiment.succProbability, Game.succProbability_eq_zero_iff]
+  simp only [invalidReplyExperiment, ProbComp.eval_map]
+  apply PMF.map_eq_pure_iff.mpr
+  intro run hrun
+  supp_cases hrun [runExtracted] with ⟨keys, hkeys, res, hres, rfl⟩
+  simp only [anyInvalidReply, List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false]
+  exact ProbOracleComp.forall_mem_runLog (fun p σ hσ => hS keys hkeys _ σ hσ) (B keys.1) hres
 
 /-- `rangeBoundedAdversary` preserves any `q`-query bound from the underlying adversary `A`. -/
 theorem rangeBoundedAdversary_queryBound {Nullifier Context Opening Commitment : Type}
@@ -1252,9 +1252,8 @@ theorem clawExperiment_zeroOpeningClawAttack_succProbability_eq_one {K : Type} [
     Experiment.succProbability
         (clawExperiment S (UOV.structuredTarget F G)
           (zeroOpeningClawAttack scaleSig scalars μ)) = 1 := by
-  have hev := clawExperiment_zeroOpeningClawAttack_eq_pure_true S F G hF scaleSig scalars hlen
-    hnodup μ hμ hverify
-  simp [Experiment.succProbability, Game.succProbability, hev]
+  exact Game.succProbability_eq_one_iff.mpr
+    (clawExperiment_zeroOpeningClawAttack_eq_pure_true _ _ _ hF _ _ hlen hnodup _ hμ hverify)
 
 /-- Composed zero-opening scaling attack (`Sig = X`): when `S` is a correct homogeneous quadratic
 scheme and both `F 0 = 0` and `G 0 = 0`, `zeroOpeningClawAttack` breaks `clawExperiment` with
