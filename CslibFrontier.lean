@@ -634,7 +634,6 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Ties
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Runs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearchParameters
 public import CslibFrontier.Computability.Probabilistic.Retry
-public import CslibFrontier.Logics.ProofComplexity.SoSOrderingPrinciple.Definitions
 public import CslibFrontier.GameTheory.UtilityGame.ElasticRouting
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.Basic
 public import CslibFrontier.Foundations.Combinatorics.FunctionPlaces
