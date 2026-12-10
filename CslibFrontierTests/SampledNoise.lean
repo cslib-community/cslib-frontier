@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Electrical.SampledNoise
+-- `import all` reads the netlist fixture `noise`, `noiseParsed`, `band`, `sources` and the floor
+-- `noise_floor` of `CslibFrontierTests.NoiseFloor`, which that test module keeps private.
 import all CslibFrontierTests.NoiseFloor
 
 /-!
@@ -24,6 +26,10 @@ port density at its own operating point in the box, and the mean traces of two s
 at most `10 µV` per trace in Euclidean norm, then `18750` traces give every test advantage at
 most `1/4`. The Gaussian law and the sampling model are hypotheses; the floor is certified from
 the netlist text.
+
+`white_model`: the sampling model is satisfiable at the certified level: band-limited white noise
+of density `7.5 · 10⁻¹² V² / Hz` on `(0, 1 MHz]` has the covariance `7.5 · 10⁻⁶ I`, exactly the
+floor that `PsdFloor.posSemidef_sub` gives.
 -/
 
 set_option linter.privateModule false
@@ -54,5 +60,18 @@ theorem noise_advantage {d : ℕ} {T I A : Fin 18750 → ℝ} (hT : ∀ j, 273 �
   rw [show ((18750 : ℕ) : ℝ) * (1 / 100000) ^ 2 /
       (2 * (((75 / 10 ^ 13 : ℚ)) : ℝ) * 2000000) = (1 / 4) ^ 2 by norm_num,
     Real.sqrt_sq (by norm_num)]
+
+/-- **The sampling model is satisfiable.** Band-limited white noise of density
+`7.5 · 10⁻¹² V² / Hz` on `(0, 1 MHz]` is at least the level of `noise_floor` there and, at
+`2 MS/s`, has the covariance `7.5 · 10⁻⁶ I`. -/
+theorem white_model {d : ℕ} :
+    (∀ f ∈ Ioc (0 : ℝ) (2000000 / 2), ((75 / 10 ^ 13 : ℚ) : ℝ) ≤
+      (Ioc (0 : ℝ) (2000000 / 2)).indicator (fun _ => ((75 / 10 ^ 13 : ℚ) : ℝ)) f) ∧
+    WienerKhinchin ((Ioc (0 : ℝ) (2000000 / 2)).indicator fun _ => ((75 / 10 ^ 13 : ℚ) : ℝ))
+      2000000 ((75 / 10 ^ 7 : ℝ) • (1 : Matrix (Fin d) (Fin d) ℝ)) := by
+  refine ⟨fun f hf => by rw [indicator_of_mem hf], ?_⟩
+  convert WienerKhinchin.bandLimited (d := d) (s := ((75 / 10 ^ 13 : ℚ) : ℝ)) (fs := 2000000)
+    (by positivity) (by norm_num) using 2
+  norm_num
 
 end CslibFrontierTests.SampledNoise

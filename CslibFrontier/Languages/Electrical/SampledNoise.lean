@@ -40,6 +40,8 @@ attacker need not filter them.
 ## Main definitions
 
 * `Cslib.Electrical.WienerKhinchin`: the sampling model, a hypothesis.
+* `Cslib.Electrical.WienerKhinchin.bandLimited`: band-limited white noise is a model, with the
+  covariance `(s f_s / 2) I`, so the floor of `posSemidef_sub` is attained.
 
 ## Main results
 
@@ -167,6 +169,28 @@ theorem WienerKhinchin.posSemidef_sub {S : ℝ → ℝ} {fs s : ℝ} {K : Matrix
     exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
   rw [hx, dotProduct, ← h1, ← h4]
   exact h3.trans h2
+
+/-- **Band-limited white noise is a model.** The density `s ≥ 0` on `(0, fs / 2]` and `0`
+elsewhere has the covariance `(s fs / 2) I` at the rate `fs > 0`: the samples are white. Then
+`K - (s fs / 2) I = 0`, so the floor of `WienerKhinchin.posSemidef_sub` is attained. -/
+theorem WienerKhinchin.bandLimited {s fs : ℝ} (hs : 0 ≤ s) (hfs : 0 < fs) :
+    WienerKhinchin ((Ioc 0 (fs / 2)).indicator fun _ => s) fs
+      ((s * fs / 2) • (1 : Matrix (Fin d) (Fin d) ℝ)) where
+  nonneg _ _ := indicator_nonneg (fun _ _ => hs) _
+  integrableOn :=
+    ((integrableOn_const (by simp)).integrable_indicator measurableSet_Ioc).integrableOn
+  cov i j := by
+    have h : ∫ f in Ici 0, (Ioc 0 (fs / 2)).indicator (fun _ => s) f *
+        cos (2 * π * f / fs * (((i : ℕ) : ℝ) - (j : ℕ))) = s * if i = j then fs / 2 else 0 := by
+      let c : ℝ → ℝ := fun f => cos (2 * π * f / fs * (((i : ℕ) : ℝ) - (j : ℕ)))
+      rw [show (fun f => (Ioc 0 (fs / 2)).indicator (fun _ => s) f * c f) =
+          (Ioc 0 (fs / 2)).indicator (fun f => s * c f) from
+        funext fun f => by by_cases hf : f ∈ Ioc 0 (fs / 2) <;> simp [hf]]
+      rw [setIntegral_indicator measurableSet_Ioc,
+        inter_eq_right.2 (Ioc_subset_Ioi_self.trans Ioi_subset_Ici_self), integral_const_mul,
+        ← intervalIntegral.integral_of_le (by positivity), integral_cos_sample hfs]
+    rw [h, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul]
+    split_ifs <;> ring
 
 /-- **The covariance floor from a `PsdFloor`.** Under the sampling model at the rate `fs > 0`, if
 the density `S` satisfies the floor `F` and the band of `F` contains `[0, fs / 2]` (its lower edge
