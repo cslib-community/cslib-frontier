@@ -13,7 +13,6 @@ public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.RegisterReduce
 
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Computability.WordRAM.WordSize.Randomized
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega

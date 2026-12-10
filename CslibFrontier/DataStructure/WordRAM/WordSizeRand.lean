@@ -134,34 +134,6 @@ private inductive CanFault {B : Basis} {r : ℕ} (w L : ℕ) : Code B r → Data
   | loopUntil_rest {t b x y} : ¬t.Holds x → CanReach w L b x y →
       CanFault w L (.loopUntil t b) y → CanFault w L (.loopUntil t b) x
 
-private theorem evalResizable_spec {B : Basis} {r w : ℕ} {o : Op B r} {x y : RData r}
-    (h : evalResizable w o x = some y) :
-    o.BoundedAccess x.frontier x.toData ∧ o.eval w x.toData = some y.toData ∧
-      y.frontier = x.frontier := by
-  refine ⟨?_, ?_, evalResizable_frontier_eq h⟩ <;> cases o with
-  | const _ _ =>
-    first
-    | exact trivial
-    | simp only [evalResizable, RData.put, Op.eval, Data.put] at h ⊢
-      split_ifs at h ⊢
-      cases h
-      rfl
-  | copy _ _ =>
-    first
-    | exact trivial
-    | simp only [evalResizable, Op.eval] at h ⊢
-      cases h
-      rfl
-  | alu f _ _ =>
-    obtain ⟨v, hi, hput⟩ := Option.bind_eq_some_iff.mp h
-    simp only [RData.put] at hput
-    split_ifs at hput with hf; cases hput
-    first | trivial | simp [Op.eval, hi, Data.put, hf]
-  | load _ _ | store _ _ =>
-    simp only [evalResizable] at h
-    split_ifs at h with hlt; cases h
-    first | exact hlt | rfl
-
 private theorem not_canFault_of_demonicExec {B : Basis} {r w L_peak n : ℕ} {cr : RCode B r}
     {xr : RData r} {Q : RData r → Prop} (hd : RDemonicExec w L_peak cr xr n Q) :
     ∀ {c : Code B r}, cr = RCode.ofCode c →
@@ -175,7 +147,7 @@ private theorem not_canFault_of_demonicExec {B : Basis} {r w L_peak n : ℕ} {cr
       exact hp⟩
   | op _ hev hp =>
     rintro (_ | ⟨o | _⟩ | _ | _ | _ | _) hc <;> cases hc
-    obtain ⟨hb, he, hfr⟩ := evalResizable_spec hev
+    obtain ⟨hb, he, hfr⟩ := evalResizable_eq_some hev
     refine ⟨fun hf => by cases hf <;> simp_all, fun y hr => ?_⟩
     cases hr
     rename_i h
