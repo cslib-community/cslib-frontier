@@ -104,7 +104,8 @@ theorem succProbability_multiQueryGame_cbcMac_le
   have hBatch := succProbability_multiQueryGame_le_prefixFreeBatchReduction
     (width := id) (outLen := id) (oracleValid := nonemptyBlockWordValid id (fun k => ℓ k + 1))
     (cbcMacFamily family) guessBatch n (ℓ n) hBudget
-    (fun _ hw => boundedBlockWordValid_blockCount_le hw) (Nat.lt_of_not_ge hSmallAlphabet)
+    (fun _ hw => boundedBlockWordValid_blockCount_le hw)
+    ((min_le_left _ _).trans_lt (Nat.lt_of_not_ge hSmallAlphabet))
     (PRF.nonemptyBlockWordValid_append (width := id) hn)
     (fun hk hl hr _ heq => by
       subst n

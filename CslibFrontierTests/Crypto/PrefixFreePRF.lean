@@ -119,6 +119,9 @@ example :
       [[false, false, true, false], [false, true, true, false]] := by
     unfold prefixFreeBatchQueries
     dsimp only
+    rw [PRF.separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some
+      (block := [true, false])]
+    · decide
     rw [PRF.freshBatchWordBlock_eq_map_freshBatchBlock]
     decide
   simp only [prefixFreeBatchReduction, wordQueryRunDist_sample_bind, ProbComp.eval_pure,
@@ -133,23 +136,23 @@ example : InformationTheory.IsPrefixFree
     rw [PRF.freshBatchWordBlock_eq_map_freshBatchBlock]
     decide)
 
-/-- The combined bound applies to the CBC domain with a proper-prefix pair and extra block. -/
+/-- The combined bound applies when a proper-prefix batch uses every width-two block. -/
 example (family : List Bool → List Bool → List Bool) :
     let guessBatch : ℕ × ℕ → ProbComp (List (List Bool)) :=
-      fun _ => pure [[false, false, false], [false, false, false, true, false, false]]
+      fun _ => pure [[false, false], [false, false, true, false, false, true, true, true]]
     let wrapper := prefixFreeBatchReduction id id (fun _ => 2)
-      (nonemptyBlockWordValid id (fun _ => 2))
+      (nonemptyBlockWordValid id (fun _ => 4))
       guessBatch
-    Game.succProbability (multiQueryGame pure (fun _ d => nonemptyBlockWordValid id (fun _ => 2) d)
-      (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) guessBatch 3) ≤
+    Game.succProbability (multiQueryGame pure (fun _ d => nonemptyBlockWordValid id (fun _ => 4) d)
+      (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) guessBatch 2) ≤
     Game.advantage
-      (ProbComp.eval (prfRealGameOn (nonemptyBlockWordValid id (fun _ => 3)) (cbcMacFamily family)
-        wrapper 3))
-      (ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 3)) id wrapper 3)) +
-      (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 3 := by
+      (ProbComp.eval (prfRealGameOn (nonemptyBlockWordValid id (fun _ => 5)) (cbcMacFamily family)
+        wrapper 2))
+      (ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 5)) id wrapper 2)) +
+      (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 2 := by
   dsimp only
   refine succProbability_multiQueryGame_le_prefixFreeBatchReduction
-    (cbcMacFamily family) _ 3 2 ?_ ?_ (by decide) cbcBlockValid_append (cbcMacFamily_extend family)
+    (cbcMacFamily family) _ 2 4 ?_ ?_ (by decide) cbcBlockValid_append (cbcMacFamily_extend family)
   · intro guesses hguesses
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hguesses
     subst guesses
@@ -247,10 +250,10 @@ example : boundedBlockWordValid id (fun _ => 2) 3 [] = true ∧
         some [true, false, false] := by
       rw [PRF.freshBatchWordBlock_eq_map_freshBatchBlock]
       decide
-    change (if (PRF.freshBatchWordBlock 3 [[], [false, false, false]]).isSome then
+    change (if (PRF.separatingBatchWordBlock 3 [[], [false, false, false]]).isSome then
       [[], [false, false, false]].map (fun w => w ++
-        (PRF.freshBatchWordBlock 3 [[], [false, false, false]]).getD []) else []).length = 2
-    rw [hFresh]
+        (PRF.separatingBatchWordBlock 3 [[], [false, false, false]]).getD []) else []).length = 2
+    rw [PRF.separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some hFresh]
     rfl
 
 -- The cascade bound accepts the empty message and its one-block extension in the same batch.

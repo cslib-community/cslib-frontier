@@ -208,7 +208,7 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
     (oracleValid := cascadeOracleValid width (fun _ => ℓ)) (cascadeFamily width family)
     guessBatch n ℓ hBudget
     (fun word hw => Nat.div_le_of_le_mul (by simpa only [Nat.mul_comm] using hBlocks word hw))
-    (hAlphabet hWidth)
+    ((min_le_left _ _).trans_lt (hAlphabet hWidth))
     (fun hw hb => PRF.boundedBlockWordValid_append (hAligned _ hw) (hBlocks _ hw) hb) hExtend
   obtain ⟨reduction, hppt, hqueries, hCascade⟩ := advantage_cascade_le_pointwise
     (valid := cascadeOracleValid width (fun _ => ℓ)) (adversary := batch) n (ℓ + 1) Q

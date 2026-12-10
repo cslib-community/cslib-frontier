@@ -152,7 +152,7 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
   have hred := succProbability_multiQueryGame_le_prefixFreeBatchReduction
     (width := width) (outLen := outLen) (Q := fun _ => q n r) (valid := valid)
     (oracleValid := oracleValid) family guessBatch n (maxBlocks n) (hBudget n r guessBatch hw)
-    (hBlocks n) (hAlphabet n r guessBatch hw) (hDomain (n := n))
+    (hBlocks n) ((min_le_left _ _).trans_lt (hAlphabet n r guessBatch hw)) (hDomain (n := n))
     (fun {key left right block} hk => hk ▸ @hExtend key left right block)
   refine hred.trans ?_
   exact add_le_add (hPRF n (mapRes n r)
