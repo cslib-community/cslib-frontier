@@ -7,7 +7,17 @@ Authors: Xuyang Peng
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Incidence
+import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Step
 import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.Completeness
+import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.NCLProgram
+
+/-!
+# Self-closing door reachability and NCL register-compiler boundary tests
+
+Tests self-loop, one-way, blocked, parallel, out-of-range, and empty-door reachability boundaries,
+together with loop reversal and malformed-target rejection in the NCL register compiler.
+-/
 
 open Cslib.Complexity Cslib.Complexity.SelfClosingDoor
 
@@ -72,7 +82,34 @@ example : ¬ Step oneWay.doors ⟨0, []⟩ ⟨1, []⟩ := by
 example : (⟨[], 5, 5⟩ : Instance) ∈ Reachability :=
   ⟨⟨5, []⟩, Relation.ReflTransGen.refl, rfl⟩
 
--- The headline theorem is available through its ordinary public module interface.
-example : PSPACEComplete encInstance Reachability := Reachability_pspaceComplete
+/-! ### NCL register compiler: loop reversal and malformed-target rejection -/
+
+section NCL
+
+open Cslib.Complexity.NCL Cslib.Complexity.SelfClosingDoor.RegisterProgram
+
+private def loopGraph : AndOrGraph :=
+  ⟨[.or ⟨0, false⟩ ⟨0, true⟩ ⟨1, false⟩, .or ⟨2, false⟩ ⟨2, true⟩ ⟨1, true⟩], 3⟩
+
+private theorem valid : loopGraph.Valid :=
+  (AndOrGraph.checkValid_eq_true_iff _).1 (by decide +kernel)
+
+private def source : AndOrNCL.Instance := ⟨loopGraph, [false, false, false], [true, false, false]⟩
+
+private theorem loop_step : loopGraph.graph.Step
+    (loopGraph.config source.initial) (loopGraph.config source.target) :=
+  ((AndOrGraph.checkStep_eq_true_iff _ valid.1 _ _).1 (by decide +kernel)).2.2
+
+example : (NCLCompiler.compile source).Accepts :=
+  (NCLCompiler.compile_accepts_iff source).2
+    ⟨valid, rfl, rfl, loop_step.legal_left, .single loop_step⟩
+
+example : ¬ (NCLCompiler.compile {source with target := [false, false]}).Accepts := by
+  rw [NCLCompiler.compile_accepts_iff]
+  rintro ⟨_, _, hlen, _⟩
+  change 2 = 3 at hlen
+  omega
+
+end NCL
 
 end CslibFrontierTests.SelfClosingDoor

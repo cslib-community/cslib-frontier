@@ -10,7 +10,7 @@ import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStatic
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
 -- Non-module test import: reuses the shared `P_coin`/`F_coin`/`corruptAdv` fixture from
 -- `UCAdaptive`; ordinary `module`-mode clients of the public API live in
--- `UCAdaptiveDummyModule.lean`.
+-- `UCAdaptiveOTPChannelSep.lean`.
 import CslibFrontierTests.Crypto.UCAdaptive
 
 /-!
