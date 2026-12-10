@@ -99,10 +99,14 @@ theorem eq_rename_some_of_forall_none_eq_zero {τ R : Type*} [CommSemiring R]
     rw [Finsupp.mapDomain_apply_of_injective (Option.some_injective τ)]
     rfl
 
-private theorem pderiv_ne_zero_of_mem_support_of_pos {σ F : Type*} [Field F] [CharZero F]
-    {g : MvPolynomial σ F} {d : σ →₀ ℕ} (hd : d ∈ g.support) {i : σ} (hi : 0 < d i) :
+/-- If `g` has a nonzero coefficient at `d` whose `i`-th exponent is nonzero in `R`, then
+`pderiv i g ≠ 0`. -/
+theorem pderiv_ne_zero_of_coeff_ne_zero {σ R : Type*} [CommSemiring R] [NoZeroDivisors R]
+    {g : MvPolynomial σ R} {d : σ →₀ ℕ} {i : σ} (hd : g.coeff d ≠ 0)
+    (hcast_ne : ((d i : ℕ) : R) ≠ 0) :
     pderiv i g ≠ 0 := by
   classical
+  have hdi_pos : 0 < d i := Nat.pos_of_ne_zero fun h0 => hcast_ne (by rw [h0, Nat.cast_zero])
   intro h0
   let s : σ →₀ ℕ := d - Finsupp.single i 1
   have hs_add : s + Finsupp.single i 1 = d := by
@@ -112,17 +116,22 @@ private theorem pderiv_ne_zero_of_mem_support_of_pos {σ F : Type*} [Field F] [C
     by_cases hij : i = j
     · subst hij; simp only [↓reduceIte]; omega
     · simp only [hij, ↓reduceIte, tsub_zero, add_zero]
-  have hcoeff := congrArg (fun p : MvPolynomial σ F => p.coeff s) h0
+  have hsi : s i + 1 = d i := by
+    have := congrArg (fun f : σ →₀ ℕ => f i) hs_add
+    simpa only [Finsupp.add_apply, Finsupp.single_eq_same] using this
+  have hcoeff := congrArg (fun p : MvPolynomial σ R => p.coeff s) h0
   rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_pderiv, hs_add] at hcoeff
-  have hdg : g.coeff d ≠ 0 := Finsupp.mem_support_iff.1 hd
-  have hnat : ((s i + 1 : ℕ) : F) ≠ 0 := Nat.cast_ne_zero.2 (Nat.succ_ne_zero _)
-  exact mul_ne_zero hdg hnat (by simpa only [Nat.cast_add, Nat.cast_one] using hcoeff)
+  have hcast' : ((s i : R) + 1) ≠ 0 := by
+    rw [← Nat.cast_one, ← Nat.cast_add, hsi]
+    exact hcast_ne
+  exact mul_ne_zero hd hcast' hcoeff
 
 private theorem eq_rename_some_of_pderiv_none_eq_zero {τ F : Type*} [Field F] [CharZero F]
     {g : MvPolynomial (Option τ) F} (h0 : pderiv none g = 0) :
     ∃ g' : MvPolynomial τ F, rename some g' = g :=
   eq_rename_some_of_forall_none_eq_zero fun _ hd =>
-    by_contra fun hne => pderiv_ne_zero_of_mem_support_of_pos hd (Nat.pos_of_ne_zero hne) h0
+    by_contra fun hne =>
+      pderiv_ne_zero_of_coeff_ne_zero (Finsupp.mem_support_iff.1 hd) (Nat.cast_ne_zero.2 hne) h0
 
 /-- Over any field `F`, an algebraically independent tuple `f : Fin m → MvPolynomial (Fin n) F`
 extends by a subset `s : Finset (Fin n)` of coordinate variables to an algebraically independent

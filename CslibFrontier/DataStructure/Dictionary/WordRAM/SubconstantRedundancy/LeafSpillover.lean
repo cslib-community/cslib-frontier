@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
@@ -108,8 +109,7 @@ private theorem three_limb_decomp {w a : ℕ} (ha : a < 2 ^ w) :
     simp only [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← Nat.pow_add, two_mul]
   have ha2_lt : a >>> (2 * c) < 2 ^ c := by
     rw [Nat.shiftRight_eq_div_pow]
-    exact Nat.div_lt_of_lt_mul (ha.trans_le ((Nat.pow_le_pow_right two_pos (by omega)).trans_eq
-      (Nat.pow_add 2 (2 * c) c)))
+    exact Nat.div_lt_of_lt_mul (by nat_log)
   rw [ha2_eq] at h1_eq
   exact ⟨h0_lt, h1_lt, ha2_lt, by
     rw [show 2 ^ (2 * c) = 2 ^ c * 2 ^ c by rw [← Nat.pow_add, two_mul]]
@@ -180,11 +180,8 @@ private theorem mul1x1_col_bounds {w c a₀ a₁ a₂ b₀ b₁ b₂ : ℕ} (hc 
     s₀ < 2 ^ w ∧ s₁ < 2 ^ w ∧ s₂ < 2 ^ w ∧ s₃ < 2 ^ w ∧ a₂ * b₂ + (s₃ >>> c) < 2 ^ w := by
   intro s₀ s₁ s₂ s₃
   have h2c : 2 ^ c * 2 ^ c = 2 ^ (2 * c) := by rw [← Nat.pow_add, two_mul]
-  have h4_2c : 4 * 2 ^ (2 * c) < 2 ^ w :=
-    (by rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← Nat.pow_add, Nat.add_comm] :
-      4 * 2 ^ (2 * c) = 2 ^ (2 * c + 2)).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two hc)
-  have h4c : 4 * 2 ^ c ≤ 2 ^ (2 * c) := h2c ▸ Nat.mul_le_mul_right _
-    ((by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos hc2))
+  have h4_2c : 4 * 2 ^ (2 * c) < 2 ^ w := by nat_log
+  have h4c : 4 * 2 ^ c ≤ 2 ^ (2 * c) := by nat_log
   have hmul {x y : ℕ} (hx : x < 2 ^ c) (hy : y < 2 ^ c) : x * y < 2 ^ (2 * c) :=
     h2c ▸ Nat.mul_lt_mul'' hx hy
   have hshr {k s : ℕ} (hs : s < k * 2 ^ (2 * c)) : s >>> c < k * 2 ^ c := by

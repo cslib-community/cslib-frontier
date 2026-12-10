@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Computability.Communication.QuadFormSignRank
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
@@ -1192,18 +1193,10 @@ theorem margin_le_four_mul_krivineConstant_mul_discrepancy
   have : Fintype X := Fintype.ofFinite X
   have : Fintype Y := Fintype.ofFinite Y
   let A : Matrix X Y ℝ := Matrix.of fun x y => (ν (x, y)).toReal * signMatrix ℝ f x y
-  have hsum_one : ∑ x : X, ∑ y : Y, (ν (x, y)).toReal = 1 := by
-    rw [← Fintype.sum_prod_type']
-    exact Cslib.Probability.PMF.sum_toReal ν
   have hsum_le : α ≤ ∑ x : X, ∑ y : Y, A x y * F x y := by
-    have h1 : α = ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * α := by
-      calc α = 1 * α := (one_mul α).symm
-        _ = (∑ x : X, ∑ y : Y, (ν (x, y)).toReal) * α := by rw [hsum_one]
-        _ = ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * α := by simp only [Finset.sum_mul]
-    rw [h1]
-    refine Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun y _ => ?_
-    have hmul := mul_le_mul_of_nonneg_left (hmargin x y) (ENNReal.toReal_nonneg (a := ν (x, y)))
-    refine hmul.trans_eq ?_
+    rw [← Fintype.sum_prod_type']
+    refine (Cslib.Probability.PMF.le_sum_toReal_mul_of_support ν fun p _ =>
+      hmargin p.1 p.2).trans_eq (Finset.sum_congr rfl fun p _ => ?_)
     simp only [A, Matrix.of_apply]
     ring
   calc α ≤ ∑ x : X, ∑ y : Y, A x y * F x y := hsum_le

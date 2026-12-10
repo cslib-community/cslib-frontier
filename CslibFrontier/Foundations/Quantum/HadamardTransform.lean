@@ -15,6 +15,7 @@ public import Mathlib.LinearAlgebra.Matrix.Hermitian
 public import Mathlib.LinearAlgebra.UnitaryGroup
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -85,8 +86,7 @@ noncomputable def hadamardTransform (e : ι ≃ (K → Bool) × R) :
     simp only [PiLp.add_apply, mul_add, sum_add_distrib]
   map_smul' c ψ := by
     ext p
-    simp only [PiLp.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-    exact sum_congr rfl fun a _ => by ring
+    sum_ring [PiLp.smul_apply, smul_eq_mul, RingHom.id_apply]
   norm_map' ψ := by
     refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
     simp only [LinearMap.coe_mk, AddHom.coe_mk]
@@ -148,11 +148,8 @@ theorem hadamardN_mul_self (n : ℕ) : hadamardN n * hadamardN n = 1 := by
       ∑ z : BitString n, hadamardN n x z * hadamardN n z y =
         ((((2 : ℝ) ^ n)⁻¹ *
           (∑ z : BitString n, signVal (x ⬝ᵥ z) * signVal (y ⬝ᵥ z)) : ℝ) : ℂ) := by
-    rw [Complex.ofReal_mul, Complex.ofReal_sum, ← inv_sqrt_two_pow_mul_self, Complex.ofReal_mul,
-      Finset.mul_sum]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    rw [hadamardN_apply, hadamardN_apply, dotProduct_comm z y, Complex.ofReal_mul]
-    ring
+    rw [← inv_sqrt_two_pow_mul_self]
+    sum_ring [Complex.ofReal_mul, Complex.ofReal_sum, hadamardN_apply, dotProduct_comm _ y]
   rw [hsum, Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct, Fintype.card_fin]
   split_ifs with hxy
   · have h2 : (2 : ℝ) ^ n ≠ 0 := by positivity

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Statistical homomorphism of word-encoded Paillier encryption
@@ -114,16 +115,10 @@ theorem closeTo_addCiphertexts_encrypt (d : Desc) (n m₁ m₂ : ℕ)
         (addCiphertexts (encNat d.modulus) (encNat (ciphertext d.modulus m₁ r₁)))) =
       (ProbComp.eval (paillierEncrypt d.modulus ((m₁ + m₂ : ℕ) : ZMod d.modulus))).map
         (fun c : (ZMod (d.modulus ^ 2))ˣ => encNat (c : ZMod (d.modulus ^ 2)).val) := by
-    calc
-      _ = ((ProbComp.eval (paillierEncrypt d.modulus (m₂ : ZMod d.modulus))).map
-          (c₁ * ·)).map
-          (fun c : (ZMod (d.modulus ^ 2))ˣ => encNat (c : ZMod (d.modulus ^ 2)).val) := by
-        simp only [PMF.map_comp]
-        congr 1
-        funext c₂
-        simp only [Function.comp_apply, addCiphertexts, ofBits_encNat,
-          ciphertext_eq_val d.modulus m₁ r₁ hr₁, c₁, Units.val_mul, ZMod.val_mul]
-      _ = _ := by simp only [eval_mul_paillierEncrypt hc₁, Nat.cast_add]
+    rw [Nat.cast_add, ← eval_mul_paillierEncrypt hc₁]
+    exact (PMF.map_map_eq_map _ fun c₂ => by
+      simp only [addCiphertexts, ofBits_encNat, ciphertext_eq_val d.modulus m₁ r₁ hr₁, c₁,
+        Units.val_mul, ZMod.val_mul]).trans (PMF.map_map_eq_map _ fun _ => rfl).symm
   have h := (closeTo_encrypt_paillierEncrypt d n m₂ hsize).map
     (addCiphertexts (encNat d.modulus) (encNat (ciphertext d.modulus m₁ r₁)))
   rw [hideal] at h

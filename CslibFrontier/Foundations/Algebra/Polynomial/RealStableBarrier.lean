@@ -8,22 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Algebra.Polynomial.HerglotzPartialFraction
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealStable
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 
-import Mathlib.Algebra.Polynomial.Derivative
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Basic
+import CslibFrontier.Foundations.Algebra.Polynomial.HerglotzPartialFraction
 import Mathlib.Analysis.Calculus.Deriv.Inv
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
-import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -143,29 +136,15 @@ private theorem mvLine_pos_roots_neg {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (h
   have hq0 : q ≠ 0 := fun h0 => by
     have h0' := hv 0 le_rfl; dsimp only [q] at h0
     rw [← eval_mvLine, h0, Polynomial.eval_zero] at h0'; linarith
-  have hlc0 : q.leadingCoeff ≠ 0 := Polynomial.leadingCoeff_ne_zero.mpr hq0
-  let qm := Polynomial.C q.leadingCoeff⁻¹ * q
-  have hqm_monic : qm.Monic := by
-    dsimp only [qm]
-    rw [Polynomial.Monic, Polynomial.leadingCoeff_mul, Polynomial.leadingCoeff_C,
-      inv_mul_cancel₀ hlc0]
-  have huh := mvLine_upperHalf_ne_zero hp i v hq0
-  have hqm_uh : ∀ z : ℂ, 0 < z.im → (qm.map (algebraMap ℝ ℂ)).eval z ≠ 0 :=
-    fun z hz => by
-      dsimp only [qm]
-      rw [Polynomial.map_mul, Polynomial.map_C, Polynomial.eval_mul, Polynomial.eval_C]
-      exact mul_ne_zero (by simpa using inv_ne_zero hlc0) (huh z hz)
-  have hrt := (isRealRooted_of_upperHalf_ne_zero hqm_monic hqm_uh).2
-  have hsplit : q.roots.card = q.natDegree := by
-    simpa only [qm, Polynomial.roots_C_mul _ (inv_ne_zero hlc0),
-      Polynomial.natDegree_C_mul (inv_ne_zero hlc0)] using hrt
+  have hsp : q.Splits := splits_of_upperHalf_ne_zero (mvLine_upperHalf_ne_zero hp i v hq0)
+  have hsplit : q.roots.card = q.natDegree := Polynomial.splits_iff_card_roots.mp hsp
   have hroots : ∀ r ∈ q.roots, r < 0 := fun r hr => by
     by_contra hle; push Not at hle
     have hpos := hv r hle
     rw [← eval_mvLine, (Polynomial.mem_roots hq0).mp hr] at hpos; linarith
   have hprod : q = Polynomial.C q.leadingCoeff *
       (q.roots.map fun r => Polynomial.X - Polynomial.C r).prod :=
-    ((Polynomial.splits_iff_card_roots).mpr hsplit).eq_prod_roots
+    hsp.eq_prod_roots
   have hprod_pos : ∀ t : ℝ, (∀ r ∈ q.roots, r < t) →
       0 < (q.roots.map fun r => Polynomial.X - Polynomial.C r).prod.eval t :=
     fun t ht => by
@@ -183,7 +162,7 @@ private theorem mvLine_pos_roots_neg {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (h
   have hqt : 0 < q.eval t := by
     nth_rw 1 [hprod]; rw [Polynomial.eval_mul, Polynomial.eval_C]
     exact mul_pos hlc (hprod_pos t ht)
-  exact ⟨hqt, poly_logDeriv_eq_sum_inv q hsplit hq0 hqt.ne'⟩
+  exact ⟨hqt, by simpa only [one_div] using hsp.eval_derivative_div_eval_of_ne_zero hqt.ne'⟩
 
 private theorem ray_logDeriv_le {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.IsRealStable)
     {k : Fin N} {u v : Fin N → ℝ} (hle : ∀ i, u i ≤ v i) (hvk : v k = u k)
@@ -295,7 +274,7 @@ private theorem lower_shift_barrier_pos {N : ℕ} {p : MvPolynomial (Fin N) ℝ}
       simp only [q, map_add, derivative_mvLine, eval_mvLine, v', Function.update_idem,
         Function.update_eq_self]
     rw [hev_g]; linarith
-  exact ⟨isRealStable_one_add_pderiv hp k, hpos_v⟩
+  exact ⟨by simpa using isRealStable_add_mul_pderiv hp k 1, hpos_v⟩
 
 private theorem herglotz_shift_ratio_ineq {k : ℕ} {α b : Fin k → ℝ} {Δ : ℝ} (hΔ0 : 0 < Δ)
     (hb : ∀ l, 0 < α l ∧ Δ < b l) :

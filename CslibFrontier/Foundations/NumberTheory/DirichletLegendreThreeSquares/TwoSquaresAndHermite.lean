@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Factorization.PrimePow
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.LinearCombination
@@ -403,31 +404,15 @@ private theorem quadForm_congr {k : ℕ} (M U : Matrix (Fin k) (Fin k) ℤ) (v :
     ∑ i : Fin k, ∑ j : Fin k, (U.transpose * M * U) i j * v i * v j =
       ∑ a : Fin k, ∑ b : Fin k,
         M a b * (∑ i : Fin k, U a i * v i) * (∑ j : Fin k, U b j * v j) := by
-  have h1 : ∀ i j : Fin k, (U.transpose * M * U) i j * v i * v j =
-      ∑ a : Fin k, ∑ b : Fin k, M a b * (U a i * v i) * (U b j * v j) := fun i j => by
-    simp only [Matrix.mul_apply, Matrix.transpose_apply, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by ring
-  simp_rw [h1]
-  trans ∑ a : Fin k, ∑ b : Fin k, ∑ i : Fin k, ∑ j : Fin k,
-      M a b * (U a i * v i) * (U b j * v j)
-  · calc ∑ i : Fin k, ∑ j : Fin k, ∑ a : Fin k, ∑ b : Fin k,
-            M a b * (U a i * v i) * (U b j * v j)
-        = ∑ i : Fin k, ∑ a : Fin k, ∑ j : Fin k, ∑ b : Fin k,
-            M a b * (U a i * v i) * (U b j * v j) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ a : Fin k, ∑ i : Fin k, ∑ j : Fin k, ∑ b : Fin k,
-            M a b * (U a i * v i) * (U b j * v j) :=
-          Finset.sum_comm
-      _ = ∑ a : Fin k, ∑ i : Fin k, ∑ b : Fin k, ∑ j : Fin k,
-            M a b * (U a i * v i) * (U b j * v j) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ a : Fin k, ∑ b : Fin k, ∑ i : Fin k, ∑ j : Fin k,
-            M a b * (U a i * v i) * (U b j * v j) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-  · refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-    simp only [Finset.mul_sum, Finset.sum_mul]
-    rw [Finset.sum_comm]
+  calc ∑ i : Fin k, ∑ j : Fin k, (U.transpose * M * U) i j * v i * v j
+      = ∑ i : Fin k, ∑ a : Fin k, ∑ b : Fin k, ∑ j : Fin k,
+          M a b * (U a i * v i) * (U b j * v j) := by
+        sum_ring [Matrix.mul_apply, Matrix.transpose_apply]
+    _ = ∑ a : Fin k, ∑ i : Fin k, ∑ b : Fin k, ∑ j : Fin k,
+          M a b * (U a i * v i) * (U b j * v j) := Finset.sum_comm
+    _ = ∑ a : Fin k, ∑ b : Fin k, ∑ i : Fin k, ∑ j : Fin k,
+          M a b * (U a i * v i) * (U b j * v j) := Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+    _ = _ := by sum_ring
 
 /-- Unimodular congruence preserves `IsIntPosDefSymm`. -/
 private theorem isIntPosDefSymm_congr {k : ℕ} {M U : Matrix (Fin k) (Fin k) ℤ}

@@ -74,26 +74,19 @@ theorem exec_consume {w U n D g i records heap out : ℕ}
       ∀ j : Fin 400, j.val < 320 → y.regs j = x.regs j := by
   let first := v 1 * pieceSize D g
   let length := min (pieceSize D g) (n - first)
-  have hlength : first + length ≤ n := by
-    dsimp only [length, first]
-    have := min_le_right (pieceSize D g) (n - v 1 * pieceSize D g)
-    omega
-  obtain ⟨s, hs, sFixed, sm, sf, -, -, -, ss, si, -⟩ := exec_header x v hD hg hn hi
-    hrecords hout hrec hv hfirst (hfit.of_le (by omega))
+  have hlength : first + length ≤ n :=
+    (Nat.add_le_add_left (min_le_right _ _) first).trans (Nat.add_sub_of_le hfirst).le
+  obtain ⟨s, hs, sFixed, sm, sf, -, -, -, ss, si, -⟩ := exec_header (W := w + 2) x v hD hg hn hi
+    hrecords hout hrec hv hfirst (by fits)
   obtain ⟨y, S, he, -, ym, -, ys, hS, yf, iffFound, yw⟩ := exec_queries
     AB BC AC a b s sFixed si ss sf (by simpa only [sm] using hquery)
-    hlength (by simpa only [sm] using hmem) hmag hU
-    (hfit.of_le (by omega))
+    hlength (by simpa only [sm] using hmem) hmag hU (by fits)
   change ExecWithin (w + 2) (.loop (.lt Reg.index Reg.count) step) s y
     (8 * v 3 + (42 * length + 28) * S + 2) at he
   have hexe : ExecWithin (w + 2) consume x y
-      (5 * Nat.sqrt D + 8 * v 3 + (42 * length + 28) * S + 52) :=
-    (hs.seq he).mono (by omega)
-  refine ⟨y, S, hexe, ym.trans sm, ys, ?_, yf, ?_, ?_, ?_⟩
-  · simpa only [sm] using hS
-  · simpa only [sm] using iffFound
-  · simpa only [sm] using yw
-  · intro j hj
-    exact hexe.regs_eq (consume_preserves j hj)
+      (5 * Nat.sqrt D + 8 * v 3 + (42 * length + 28) * S + 52) := (hs.seq he).mono (by omega)
+  exact ⟨y, S, hexe, ym.trans sm, ys, by simpa only [sm] using hS, yf,
+    by simpa only [sm] using iffFound, by simpa only [sm] using yw,
+    fun j hj => hexe.regs_eq (consume_preserves j hj)⟩
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.RecordWitness

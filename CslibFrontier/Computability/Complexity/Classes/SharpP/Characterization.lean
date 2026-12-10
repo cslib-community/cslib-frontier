@@ -45,6 +45,33 @@ namespace Turing.MultiTapeCTM
 
 variable {α : Type}
 
+/-- Exact accepting and rejecting branch counts of a halting counting machine whose output multiset
+is a permutation of `verifier (a, ·)` over all `m`-bit strings. -/
+theorem acceptCount_and_rejectCount_of_perm_enumList {k : ℕ} {State : Type} {input : List Bool}
+    (machine : MultiTapeCTM k Bool State) (steps : ℕ) (cfg : Cfg k Bool State input)
+    (hhalt : machine.HaltsWithin steps cfg) {verifier : α × List Bool → Bool} {a : α} {m : ℕ}
+    (hp : ((machine.runList steps cfg).map Cfg.output).Perm
+      ((BitString.enumList m).map fun word => encBool (verifier (a, word)))) :
+    machine.acceptCount steps cfg = Complexity.acceptCount verifier a m ∧
+      machine.rejectCount steps cfg = 2 ^ m - Complexity.acceptCount verifier a m := by
+  have hverdict (verdict : Bool) :
+      machine.branchCount (fun out => (out == [true]) == verdict) steps cfg =
+        (Finset.univ.filter fun word : BitString m =>
+          verifier (a, List.ofFn word) = verdict).card := by
+    rw [hhalt.branchCount_eq_countP]
+    have hcount := hp.countP_eq (fun out => (out == [true]) == verdict)
+    simp only [List.countP_map, Function.comp_def] at hcount
+    rw [hcount]
+    simpa [List.countP_map, Function.comp_def, encBool_apply] using
+      BitString.countP_enumList m fun word => verifier (a, word) == verdict
+  refine ⟨by simpa [acceptCount, Complexity.acceptCount] using hverdict true, ?_⟩
+  have := Complexity.acceptCount_add_card_filter_eq_false (V := verifier) (a := a) (n := m)
+  have hrej : machine.rejectCount steps cfg =
+      (Finset.univ.filter fun word : BitString m => verifier (a, List.ofFn word) = false).card := by
+    simpa [rejectCount] using hverdict false
+  rw [hrej]
+  lia
+
 /-- Actual native guess-and-verify has one branch per witness, with both verdict counts exact.
 Preparation, framing, buffers and tidy restoration are included in the polynomial clock. -/
 theorem exists_verifier_counting_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
@@ -60,34 +87,8 @@ theorem exists_verifier_counting_machine (enc : α ↪ List Bool) (p : Polynomia
             Complexity.acceptCount verifier a (p.eval (enc a).length) := by
   obtain ⟨k, State, hfinite, machine, clock, hnon, hm⟩ :=
     exists_verifier_machine enc p verifier hverify
-  refine ⟨k, State, hfinite, machine, clock, hnon, fun a => ?_⟩
-  have hhalt : machine.HaltsWithin (clock.eval (enc a).length)
-      (Cfg.init machine.initial (enc a)) := (hm a).1
-  have hp : ((machine.runList (clock.eval (enc a).length)
-      (Cfg.init machine.initial (enc a))).map Cfg.output).Perm
-      ((BitString.enumList (p.eval (enc a).length)).map
-        (fun word => encBool (verifier (a, word)))) := (hm a).2
-  have hverdict (verdict : Bool) :
-      machine.branchCount (fun out => (out == [true]) == verdict) (clock.eval (enc a).length)
-        (Cfg.init machine.initial (enc a)) =
-      (Finset.univ.filter fun word : BitString (p.eval (enc a).length) =>
-        verifier (a, List.ofFn word) = verdict).card := by
-    rw [hhalt.branchCount_eq_countP]
-    have hcount := hp.countP_eq (fun out => (out == [true]) == verdict)
-    simp only [List.countP_map, Function.comp_def] at hcount
-    rw [hcount]
-    simpa [List.countP_map, Function.comp_def, encBool_apply] using
-      BitString.countP_enumList (p.eval (enc a).length) fun word => verifier (a, word) == verdict
-  refine ⟨hhalt, by simpa [acceptCount, Complexity.acceptCount] using hverdict true, ?_⟩
-  have := Complexity.acceptCount_add_card_filter_eq_false
-    (V := verifier) (a := a) (n := p.eval (enc a).length)
-  have hrej : machine.rejectCount (clock.eval (enc a).length)
-      (Cfg.init machine.initial (enc a)) =
-      (Finset.univ.filter fun word : BitString (p.eval (enc a).length) =>
-        verifier (a, List.ofFn word) = false).card := by
-    simpa [rejectCount] using hverdict false
-  rw [hrej]
-  lia
+  exact ⟨k, State, hfinite, machine, clock, hnon, fun a =>
+    ⟨(hm a).1, acceptCount_and_rejectCount_of_perm_enumList machine _ _ (hm a).1 (hm a).2⟩⟩
 
 end Turing.MultiTapeCTM
 

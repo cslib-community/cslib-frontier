@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Crypto.Game.Forgery
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -274,14 +274,13 @@ theorem succProbability_wordEufCmaGame_le_wordSufCmaGame {SK : Type}
     (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
     Game.succProbability (wordEufCmaGame digestEncoding scheme forger) ≤
       Game.succProbability (wordSufCmaGame digestEncoding scheme forger) := by
-  apply Game.succProbability_mono
   simp only [wordEufCmaGame, wordSufCmaGame, worldGame, PMF.monad_bind_eq_bind]
-  refine PMF.bind_apply_mono_on_support _ true fun keys _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun keys _ => ?_
   simp only [eval_world_worldRealize, PMF.monad_bind_eq_bind]
-  refine PMF.bind_apply_mono_on_support _ true fun ⟨⟨msig, pairs⟩, _⟩ _ =>
-    PMF.bind_apply_mono_on_support _ true fun verified _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨⟨msig, pairs⟩, _⟩ _ =>
+    Game.succProbability_bind_mono_on_support _ fun verified _ => ?_
   by_cases hmem : msig.1 ∈ pairs.map Prod.fst
-  · simp [hmem]
+  · simp [Game.succProbability, hmem]
   · have hnotPair : msig ∉ pairs := fun h => hmem (List.mem_map_of_mem h)
     simp [hmem, hnotPair]
 

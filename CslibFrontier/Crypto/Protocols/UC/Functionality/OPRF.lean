@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -400,15 +401,13 @@ theorem evalTable_repeat {Param : Type} (outBits : ℕ → ℕ)
            return ((y₁, y₂), ro₂)).eval).map
         fun (p, (ro₂ : RandomOracleState (Option (List Bool) × List Bool) ℕ)) =>
           (p, { s with table := ro₂.cache }) := by
-    simp only [evalTable, sample, ro₀, bind_assoc, pure_bind, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+    uc_norm [evalTable, sample, ro₀]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, ro₁⟩ hmem => ?_
     have hsec := evalRandomOracle_secParam_eq sample key ro₀ hmem
     rcases ro₁ with ⟨sec, cache⟩
     dsimp only at hsec; subst hsec; rfl
   rw [hstep, evalRandomOracle_repeat sample key ro₀]
-  simp only [evalTable, sample, ro₀, bind_assoc, pure_bind, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+  uc_norm [evalTable, sample, ro₀]
 
 private theorem evalTable_mem_support_entries {Param : Type} (outBits : ℕ → ℕ)
     (key : Option (List Bool) × List Bool) (s : OPRFState Param) {y : ℕ} {s' : OPRFState Param}

@@ -12,6 +12,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.TailRemove
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteSlab
 import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Amortized `O(1)` Compacted Slot Pop (`compPopBackSlotGenProg`)
@@ -50,6 +51,7 @@ open Cslib.DataStructure.HashFamily.WordRAM
 attribute [local simp] Realization.memoryCost_bind'
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
+attribute [local wram_arith] ghostW
 
 private def compPopBackSingleGenProg : CompParams × ℕ → Memory.Prog Unit
   | (cp, metaBase) => do
@@ -118,7 +120,7 @@ theorem compPopBackSlotGenProg_effect {metaBase itemBase U V w N m_cap b : ℕ}
       98 * slotPotential N (compGmAt metaBase U w N s'.mem) ≤
       98 * slotPotential N (compGmAt metaBase U w N s.mem) + 242 := by
   intro d s' s_fix'
-  have hwg : 0 < ghostW w := by unfold ghostW; omega
+  have hwg : 0 < ghostW w := by wram_omega
   set gm₀ := compGmAt metaBase U w N s.mem
   have hslot_fix : SlotStoreInv N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N)
       s_fix.mem) := slotStoreInv_of_gm_eq hcpl.gm_eq.symm hslot
@@ -126,7 +128,7 @@ theorem compPopBackSlotGenProg_effect {metaBase itemBase U V w N m_cap b : ℕ}
   · obtain rfl : b = 0 := Nat.lt_one_iff.mp (by simpa [numBuckets, hb0] using hb)
     unfold bCount at hbc; simp only [hb0, ↓reduceIte] at hbc
     have hgm0_le : gm₀ 0 ≤ N := hslot.single_valid hb0
-    have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
+    have h0_lt : 0 < globalMetaLen N := by wram_omega
     have hc_pow : gm₀ 0 - 1 < 2 ^ globalPtrBits N :=
       lt_two_pow_globalPtrBits_of_le_n_max (by omega)
     have hs'_eq : s' = (Memory.spec 0).clientState s
@@ -161,7 +163,7 @@ theorem compPopBackSlotGenProg_effect {metaBase itemBase U V w N m_cap b : ℕ}
       gmRemoveTail_preserves_nonTail hb hr_pos (hslot.multi_tail hb_pos)
     have hq_idx_lt : gmQIdx b < globalMetaLen N := gmQIdx_lt hb_pos hb
     have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-    have hq_eq : 4 + (b + b + b) = gmQIdx b := by unfold gmQIdx; omega
+    have hq_eq : 4 + (b + b + b) = gmQIdx b := by wram_omega
     have hr_eq : gmQIdx b + 1 = gmRIdx b := rfl
     have hrb1_s : compGmAt metaBase U w N s₁.mem (gmRIdx b) = gm₀ (gmRIdx b) - 1 := by
       rw [hgm1_eq, hr1]
@@ -261,7 +263,7 @@ private theorem realizesBounded_compPopBackMultiGen :
     obtain ⟨U, V, N, m_cap, s_fix, rfl, henv, hb_pos, hcpl, hslot, hb, hr_pos, hm_cap⟩ := h
     have hr_lt := gmRIdx_lt hb_pos hb
     have hq_lt := gmQIdx_lt hb_pos hb
-    have hq_eq : 4 + (b + b + b) = gmQIdx b := by unfold gmQIdx; omega
+    have hq_eq : 4 + (b + b + b) = gmQIdx b := by wram_omega
     have hr_eq : gmQIdx b + 1 = gmRIdx b := rfl
     obtain ⟨hfr1, hcpl1, hgm1⟩ :=
       compRemoveLastTailItem_effect henv hb_pos hcpl hslot hb hr_pos hm_cap
@@ -269,11 +271,9 @@ private theorem realizesBounded_compPopBackMultiGen :
       (compRemoveLastTailItemGenProg ((mkCompParams U V w N, (metaBase, itemBase)), b)))
       (by rw [hfr1.frontier_eq]))
   · exact ⟨U, V, N, m_cap, s_fix, rfl, henv, hb_pos, hcpl, hslot, hb, hr_pos, hm_cap⟩
-  all_goals try {
-    change Fits w _
-    refine fits_of_le_globalMetaLen_comp hb_pos henv.pos_w henv.le_U henv.lt_pow_U ?_
-    unfold gmRIdx gmQIdx at *; omega
-  }
+  all_goals try
+    exact fits_of_le_globalMetaLen_comp hb_pos henv.pos_w henv.le_U henv.lt_pow_U
+      (by wram_omega)
   · exact ⟨henv1.compMetaEnv, by simpa only [cpN_mk, hq_eq, hr_eq] using hr_lt⟩
   · exact ⟨(henv.of_mem_eq (by rw [clientState_readCompGMGenProg, hfr1.frontier_eq])).compMetaEnv,
       by simpa only [cpN_mk, hq_eq] using hq_lt⟩
@@ -303,7 +303,7 @@ private theorem realizesBounded_compPopBackSingleGen :
     rcases d with ⟨cp, metaBase⟩
     dsimp only at *
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hc_pos⟩ := h
-    have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega)
+    have h0_lt : 0 < globalMetaLen N := by wram_omega)
   · exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; exact h0_lt⟩
   · rw [clientResult_readCompGMGenProg h0_lt]; exact hc_pos
   · rw [clientState_readCompGMGenProg]
@@ -334,7 +334,7 @@ theorem validProg_compPopBackSlotGen {w : ℕ} {d : (CompParams × (ℕ × ℕ))
     ValidProg w 0 s (compPopBackSlotGenProg d) := by
   rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩
   obtain ⟨U, V, N, m_cap, s_fix, rfl, henv, hcpl, hslot, hb, hbc, hm_cap⟩ := h
-  have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
+  have h0_lt : 0 < globalMetaLen N := by wram_omega
   dsimp only [compPopBackSlotGenProg, compPopBackSingleGenProg, compPopBackMultiGenProg,
     compPopBackFinishProg]
   simp only [cpBucketBits_mk]
@@ -357,8 +357,7 @@ theorem validProg_compPopBackSlotGen {w : ℕ} {d : (CompParams × (ℕ × ℕ))
     have henv1 := henv.of_mem_eq (s' := s₁) (by rw [hfr1.frontier_eq])
     have hq_lt := gmQIdx_lt hb_pos hb
     have hr_lt := gmRIdx_lt hb_pos hb
-    have hqr : 4 + (b + b + b) + 1 = gmRIdx b ∧ 4 + (b + b + b) = gmQIdx b := by
-      simp only [gmRIdx, gmQIdx]; omega
+    have hqr : 4 + (b + b + b) + 1 = gmRIdx b ∧ 4 + (b + b + b) = gmQIdx b := by wram_omega
     have rd {i : ℕ} (hi : i < globalMetaLen N) :=
       validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨henv1.compMetaEnv, hi⟩
     rw [hqr.1, hqr.2]

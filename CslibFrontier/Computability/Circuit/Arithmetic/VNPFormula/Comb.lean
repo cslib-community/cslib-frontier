@@ -14,6 +14,7 @@ public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.WireNumber
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
 
 /-!
@@ -284,15 +285,7 @@ theorem progHomog_eq_bilinear {N : ℕ} :
           rw [hstep, ih (wires 0) hd, ih (wires 1) hd]
           simp_rw [← sum_liftBeta q ⟨.add, wires⟩ (progBeta q) (wires 0),
             ← sum_liftBeta q ⟨.add, wires⟩ (progBeta q) (wires 1)]
-          simp only [← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun u _ =>
-            Finset.sum_congr rfl fun v _ => ?_
-          have hbeta : progBeta (q.gate ⟨.add, wires⟩) (.gate (Fin.last s)) d a u v =
-              liftBeta (progBeta q) (wires 0) d a u v +
-              liftBeta (progBeta q) (wires 1) d a u v := by
-            simp [progBeta]
-          rw [hbeta, map_add]
-          ring
+          sum_ring [progBeta, Fin.val_last, dite_eq_right (lt_irrefl s), map_add]
         | mul =>
           have hstep : progHomog (q.gate ⟨.mul, wires⟩) (.gate (Fin.last s)) d =
               C (progC0 q (wires 0)) * progHomog q (wires 1) d +
@@ -323,12 +316,8 @@ theorem progHomog_eq_bilinear {N : ℕ} :
                   C (c * liftBeta (progBeta q) w₀ d a u v) *
                     progHomog (q.gate ⟨.mul, wires⟩) u a *
                     progHomog (q.gate ⟨.mul, wires⟩) v (d - a) := by
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun a _ => ?_
-            rw [← sum_liftBeta q ⟨.mul, wires⟩ (progBeta q) w₀ d a, Finset.mul_sum]
-            refine Finset.sum_congr rfl fun u _ => ?_
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun v _ => by rw [map_mul]; ring
+            simp_rw [← sum_liftBeta q ⟨.mul, wires⟩ (progBeta q) w₀ d]
+            sum_ring [map_mul]
           have hterm1 := hterm (progC0 q (wires 0)) (wires 1)
           have hterm2 := hterm (progC0 q (wires 1)) (wires 0)
           have hterm3 : (∑ a ∈ Finset.Ico 1 d,
@@ -347,15 +336,6 @@ theorem progHomog_eq_bilinear {N : ℕ} :
               refine Finset.sum_eq_zero fun v _ => by simp [hne]
             · intro h; exact absurd (mem_univ _) h
           rw [hterm1, hterm2, hterm3]
-          simp only [← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun u _ =>
-            Finset.sum_congr rfl fun v _ => ?_
-          have hbeta : progBeta (q.gate ⟨.mul, wires⟩) (.gate (Fin.last s)) d a u v =
-              progC0 q (wires 0) * liftBeta (progBeta q) (wires 1) d a u v +
-              progC0 q (wires 1) * liftBeta (progBeta q) (wires 0) d a u v +
-              if u = (wires 0).castSucc ∧ v = (wires 1).castSucc then 1 else 0 := by
-            simp [progBeta]
-          rw [hbeta, map_add, map_add]
-          ring
+          sum_ring [progBeta, Fin.val_last, dite_eq_right (lt_irrefl s), map_add]
 
 end Cslib.Circuits.Arithmetic

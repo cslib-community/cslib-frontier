@@ -51,8 +51,6 @@ De Morgan circuits augmented with black-box `n`-to-`n` permutation oracle gates.
   `Fin N` `N! - 1` times equals its inverse.
 * `Cslib.Circuits.Boolean.Iteration.oracle_batch_inversion_finite_lower_bound`: exact finite
   advice–query compression lower bound for `1 ≤ k < N` and `m = r * k ≤ N`.
-* `Cslib.Circuits.Boolean.Iteration.oracle_batch_inversion_finite_lower_bound_single_batch`: exact
-  finite lower bound for a single batch `m = k ≤ N` (including `k = N`, with zero Case-2 term).
 * `Cslib.Circuits.Boolean.Iteration.oracle_batch_inversion_tradeoff`: asymptotic advice–query
   tradeoff `S + 1 ≥ (3ε / 16) n 2^n ∨ (1 ≤ Q ∧ (S + 1) Q ≥ (ε² / 8) k n 2^n)`.
 * `Cslib.Circuits.Boolean.Iteration.permOracleCircuit_wires_ge_mul`: the `x ↦ !x` lower bound
@@ -1098,70 +1096,6 @@ theorem oracle_batch_inversion_finite_lower_bound {N k r S Q : ℕ}
           rw [Finset.sum_const, Finset.card_univ, hperm_card, nsmul_eq_mul]
           ring
   have hcancel := le_of_mul_le_mul_left htotal (mul_pos hY_card_pos hN_fac_pos)
-  linarith
-
-/-- **Theorem 4 (Part 1, single-batch boundary `m = k ≤ N`, including `k = N`)**: When `r = 1`
-(`m = k`), every element of `Y` lies in the single batch `B`, so zero Case-2 hints are emitted
-and `S + 1 ≥ log₂(k!) - k * (1 + ⌈log₂ k⌉)` without requiring `k < N`. -/
-theorem oracle_batch_inversion_finite_lower_bound_single_batch {N k S Q : ℕ}
-    (hkN : k ≤ N)
-    (advice : Equiv.Perm (Fin N) → BitString S)
-    (alg : BitString S → (Fin k ↪ Fin N) → QueryTree N (Fin k → Fin N) Q)
-    (halg : ∀ π B j, (alg (advice π) B).eval π j = π.symm (B j)) :
-    Real.logb 2 (k.factorial : ℝ) - (k : ℝ) * (1 + (Nat.clog 2 k : ℝ)) ≤ (S : ℝ) + 1 := by
-  classical
-  have hm : 1 * k ≤ N := by simpa only [Nat.one_mul] using hkN
-  let Y : Fin (1 * k) ↪ Fin N := ⟨Fin.castLE hm, Fin.castLE_injective hm⟩
-  have hperm_card : Fintype.card (Equiv.Perm (Fin N)) = N.factorial := by
-    rw [Fintype.card_perm, Fintype.card_fin]
-  have hN_fac_pos : (0 : ℝ) < (N.factorial : ℝ) := by exact_mod_cast Nat.factorial_pos N
-  have hkraft : (N.factorial : ℝ) * Real.logb 2 (N.factorial : ℝ) ≤
-      ∑ π : Equiv.Perm (Fin N), ((encodePerm advice alg Y π).length : ℝ) :=
-    sum_encodePerm_length_ge_kraft advice alg halg Y
-  have hother_empty : ∀ (π : Equiv.Perm (Fin N)) (i : Fin 1), otherPreimage Y π i = ∅ := by
-    intro π i
-    ext x
-    simp only [mem_otherPreimage_iff, Finset.notMem_empty, iff_false, not_and, not_not]
-    rintro ⟨p, hp⟩
-    refine ⟨(finProdFinEquiv.symm p).2, ?_⟩
-    have hi : (finProdFinEquiv.symm p).1 = i := Subsingleton.elim _ _
-    change Y (finProdFinEquiv (i, (finProdFinEquiv.symm p).2)) = π x
-    rwa [← hi, Prod.mk.eta, Equiv.apply_symm_apply]
-  have hlen : ∀ π : Equiv.Perm (Fin N),
-      ((encodePerm advice alg Y π).length : ℝ) ≤
-        (S : ℝ) + (Real.logb 2 (N.factorial : ℝ) - Real.logb 2 (k.factorial : ℝ) + 1) +
-          (k : ℝ) * (1 + (Nat.clog 2 k : ℝ)) := by
-    intro π
-    have hlen_split : (encodePerm advice alg Y π).length =
-        S + (Cslib.BitString.encodeFintype (extMap Y π)).length +
-          (encodeBatches advice alg Y π 1 le_rfl (initKnown Y π)).1.length := by
-      simp only [encodePerm, List.length_append, List.length_ofFn]
-    have hfield2 : ((Cslib.BitString.encodeFintype (extMap Y π)).length : ℝ) ≤
-        Real.logb 2 (N.factorial : ℝ) - Real.logb 2 (k.factorial : ℝ) + 1 := by
-      simpa only [Nat.one_mul] using length_encodeFintype_extMap_le hm Y π
-    have hfield3_nat :
-        (encodeBatches advice alg Y π 1 le_rfl (initKnown Y π)).1.length ≤
-          k * (1 + Nat.clog 2 k) := by
-      have h3 := encodeBatches_length_le advice alg Y π 1 le_rfl (initKnown Y π)
-      simp only [Nat.one_mul, hother_empty, Finset.inter_empty, Finset.card_empty,
-        Finset.sum_const_zero, zero_mul, add_zero] at h3
-      exact h3
-    have hfield3 : ((encodeBatches advice alg Y π 1 le_rfl (initKnown Y π)).1.length : ℝ) ≤
-        (k : ℝ) * (1 + (Nat.clog 2 k : ℝ)) := by
-      exact_mod_cast hfield3_nat
-    have hsplit_real : ((encodePerm advice alg Y π).length : ℝ) =
-        (S : ℝ) + ((Cslib.BitString.encodeFintype (extMap Y π)).length : ℝ) +
-          ((encodeBatches advice alg Y π 1 le_rfl (initKnown Y π)).1.length : ℝ) := by
-      exact_mod_cast hlen_split
-    linarith
-  have htotal : (N.factorial : ℝ) * Real.logb 2 (N.factorial : ℝ) ≤
-      (N.factorial : ℝ) *
-        ((S : ℝ) + (Real.logb 2 (N.factorial : ℝ) - Real.logb 2 (k.factorial : ℝ) + 1) +
-          (k : ℝ) * (1 + (Nat.clog 2 k : ℝ))) := by
-    calc _ ≤ ∑ π : Equiv.Perm (Fin N), ((encodePerm advice alg Y π).length : ℝ) := hkraft
-      _ ≤ ∑ _π : Equiv.Perm (Fin N), _ := Finset.sum_le_sum fun π _ => hlen π
-      _ = _ := by rw [Finset.sum_const, Finset.card_univ, hperm_card, nsmul_eq_mul]
-  have hcancel := le_of_mul_le_mul_left htotal hN_fac_pos
   linarith
 
 /-! ### Part 2: Asymptotic advice–query tradeoff -/

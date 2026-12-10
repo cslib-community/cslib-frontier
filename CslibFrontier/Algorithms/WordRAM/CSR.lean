@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Time
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.Fits
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Ring
@@ -214,20 +215,18 @@ theorem inputFits_encode {B w : ℕ} (hlen : n + 2 * m n adj + 3 ≤ B)
     (hw_le : ∀ (u : Fin n) (e : Fin n × W), e ∈ adj u → encodeWeight e.2 ≤ B)
     (hfit : Fits w B) :
     InputFits w (encode n source adj encodeWeight) := by
-  refine ⟨by rw [encode_length]; exact hfit.of_le hlen, fun x hx => ?_⟩
+  refine ⟨by rw [encode_length]; fits, fun x hx => ?_⟩
   simp only [encode, List.mem_cons, List.mem_append, List.mem_map, List.mem_range,
     List.mem_flatMap, List.mem_finRange, true_and] at hx
   rcases hx with rfl | rfl | ⟨⟨i, hi, rfl⟩ | ⟨u, ⟨v, c⟩, he, hx⟩⟩
-  · exact hfit.of_le (by omega)
-  · have := source.isLt
-    exact hfit.of_le (by omega)
-  · have hle : offset n adj i ≤ m n adj := offset_n n adj ▸ offset_mono n adj (by omega)
-    exact hfit.of_le (by omega)
+  · fits
+  · fits [source.isLt]
+  · fits [offset_n n adj ▸ offset_mono n adj (by omega : i ≤ n)]
   · simp only [List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl
-    · have := v.isLt
-      exact hfit.of_le (by omega)
-    · exact hfit.of_le (hw_le u (v, c) he)
+    · fits [v.isLt]
+    · have : encodeWeight c ≤ B := hw_le u (v, c) he
+      fits
 
 end Layout
 

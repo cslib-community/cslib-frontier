@@ -85,12 +85,20 @@ noncomputable def binomialRandomStructure (p : I) (n : ℕ) :
     PMF (Language.graph.Structure (Fin n)) :=
   (G(Fin n, p)).toPMF.map SimpleGraph.structure
 
+/-- The probability that `G(n, p)` satisfies a property of its structure equals the structure
+probability under the pushforward distribution `binomialRandomStructure p n`. -/
+theorem binomialRandom_real_structure_eq (p : I) (n : ℕ)
+    (P : Language.graph.Structure (Fin n) → Prop) :
+    G(Fin n, p).real {G | P G.structure} = structProb (binomialRandomStructure p n) P := by
+  rw [structProb_def, binomialRandomStructure, PMF.toOuterMeasure_map_apply,
+    ← PMF.toMeasure_apply_eq_toOuterMeasure, Measure.toPMF_toMeasure, measureReal_def]
+  rfl
+
 /-- The probability that `G(n, p)` satisfies a sentence is its sentence probability under
 `binomialRandomStructure`. -/
 theorem binomialRandom_real_satisfies_eq (p : I) (n : ℕ) (φ : Language.graph.Sentence) :
     G(Fin n, p).real {G | Satisfies G φ} = sentenceProb (binomialRandomStructure p n) φ := by
-  rw [sentenceProb_def, structProb_def, binomialRandomStructure, PMF.toOuterMeasure_map_apply,
-    ← PMF.toMeasure_apply_eq_toOuterMeasure, Measure.toPMF_toMeasure, measureReal_def]
+  rw [sentenceProb_def, ← binomialRandom_real_structure_eq]
   rfl
 
 /-- Every sentence of the theory of the random graph holds in `G(n, p)` with probability tending
