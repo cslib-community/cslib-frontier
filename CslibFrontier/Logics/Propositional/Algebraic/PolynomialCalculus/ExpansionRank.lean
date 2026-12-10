@@ -13,7 +13,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.ConnectedSetCount
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.LinearAlgebra.Dimension.Constructions
 
