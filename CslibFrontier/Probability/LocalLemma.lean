@@ -11,8 +11,6 @@ public import CslibFrontier.Probability.Product.Event
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.MeasureTheory.Measure.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Analysis.Complex.Exponential
 
 /-!
 # The Lovász Local Lemma
@@ -27,10 +25,12 @@ the inequality is the lopsided condition of Erdős and Spencer [ErdosSpencer1991
 
 * **Asymmetric form** (`Cslib.Probability.prod_one_sub_le_measureReal_iInter_compl`): if
   `x i ∈ [0, 1]` and `μ (A i) ≤ x i ∏ j ∈ Γ i, (1 - x j)` for every `i`, then no event occurs with
-  probability at least `∏ i, (1 - x i)` [Alon and Spencer, Lemma 5.1.1][AlonSpencer2016].
+  probability at least `∏ i, (1 - x i)` [Alon and Spencer, Lemma 5.1.1 (locator unverified against
+  print edition)][AlonSpencer2016].
 * **Symmetric form** (`Cslib.Probability.measureReal_iInter_compl_pos`): if every event has
   probability at most `q`, every `Γ i` has at most `d` elements and `e q (d + 1) ≤ 1`, then with
-  positive probability no event occurs [Alon and Spencer, Corollary 5.1.2][AlonSpencer2016],
+  positive probability no event occurs [Alon and Spencer, Corollary 5.1.2 (locator unverified
+  against print edition)][AlonSpencer2016],
   [ErdosLovasz1975]; quantitatively, with probability at least `(d / (d + 1)) ^ n` for `n` events
   (`Cslib.Probability.pow_le_measureReal_iInter_compl`).
 
@@ -151,11 +151,12 @@ private theorem measureReal_inter_iInter_compl_le
     _ = x i * ((∏ j ∈ s₁, (1 - x j)) * μ.real (⋂ j ∈ s₂, (A j)ᶜ)) := mul_assoc _ _ _
     _ ≤ x i * μ.real (⋂ j ∈ s, (A j)ᶜ) := mul_le_mul_of_nonneg_left hchain (hx i).1
 
-/-- **The Lovász Local Lemma**, asymmetric and lopsided form [Alon and Spencer, Lemma 5.1.1]
-[AlonSpencer2016], [ErdosSpencer1991]: let `A i` be finitely many measurable events and let `Γ i`
-be sets of indices such that `A i` is lopsidedly independent of the events outside `Γ i ∪ {i}`.
-If `x i ∈ [0, 1]` and `μ (A i) ≤ x i ∏ j ∈ Γ i, (1 - x j)` for every `i`, then no event occurs with
-probability at least `∏ i, (1 - x i)`, which is positive when every `x i < 1`. -/
+/-- **The Lovász Local Lemma**, asymmetric and lopsided form [Alon and Spencer, Lemma 5.1.1
+(locator unverified against print edition)][AlonSpencer2016], [ErdosSpencer1991]: let `A i` be
+finitely many measurable events and let `Γ i` be sets of indices such that `A i` is lopsidedly
+independent of the events outside `Γ i ∪ {i}`. If `x i ∈ [0, 1]` and
+`μ (A i) ≤ x i ∏ j ∈ Γ i, (1 - x j)` for every `i`, then no event occurs with probability at least
+`∏ i, (1 - x i)`, which is positive when every `x i < 1`. -/
 theorem prod_one_sub_le_measureReal_iInter_compl [Fintype ι]
     (hA : ∀ i, MeasurableSet (A i)) (Γ : ι → Finset ι)
     (hΓ : ∀ i (s : Finset ι), i ∉ s → Disjoint s (Γ i) →
@@ -213,10 +214,11 @@ theorem pow_le_measureReal_iInter_compl [Fintype ι]
       simpa only [prod_const] using (hq i).trans (le_inv_add_one_mul_one_sub_pow (hd i) hlll)
   simpa only [one_sub_one_div_add_one, prod_const, card_univ] using h
 
-/-- **The symmetric Lovász Local Lemma** [Alon and Spencer, Corollary 5.1.2][AlonSpencer2016],
-[ErdosLovasz1975]: if each of finitely many measurable events has probability at most `q`, each
-`A i` is lopsidedly independent of the events outside `Γ i ∪ {i}`, each `Γ i` has at most `d`
-elements, and `e q (d + 1) ≤ 1`, then with positive probability no event occurs. -/
+/-- **The symmetric Lovász Local Lemma** [Alon and Spencer, Corollary 5.1.2 (locator unverified
+against print edition)][AlonSpencer2016], [ErdosLovasz1975]: if each of finitely many measurable
+events has probability at most `q`, each `A i` is lopsidedly independent of the events outside
+`Γ i ∪ {i}`, each `Γ i` has at most `d` elements, and `e q (d + 1) ≤ 1`, then with positive
+probability no event occurs. -/
 theorem measureReal_iInter_compl_pos [Finite ι]
     (hA : ∀ i, MeasurableSet (A i)) (Γ : ι → Finset ι)
     (hΓ : ∀ i (s : Finset ι), i ∉ s → Disjoint s (Γ i) →
