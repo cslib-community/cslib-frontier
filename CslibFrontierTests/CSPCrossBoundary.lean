@@ -888,10 +888,6 @@ theorem arbitraryRel_runtime {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List
     ComputableInPolyTime (transposeTail g w) (encState encRel) (encState encRel) :=
   computableInPolyTime_transposeTail g w encRel
 
-example (encRel : Unit ↪ List Bool) (I : State Unit) :
-    encState encRel I = encProd (encCSP encRel encNat)
-      (encProd (encList encNat) Graph.encRotationCertificate) (I.body, I.ports, I.rotation) := rfl
-
 example (encRel : Unit ↪ List Bool) :
     ComputableInPolyTime (fun I : State Unit => (transposeTail g w I).ports)
       (encState encRel) (encList encNat) :=
@@ -1252,7 +1248,7 @@ theorem computableInPolyTime_anyRel {Rel : Type} {ar : Rel → ℕ}
   computableInPolyTime_sortAndCloseFirstMetadataRun g w encRel
 
 example {Rel : Type} (encRel : Rel ↪ List Bool) (p : State Rel × List ℕ) :
-    encStateMetadata encRel p=encProd (encState encRel) (encList encNat) p := rfl
+    encStateMetadata encRel p = encProd (encState encRel) (encList encNat) p := rfl
 
 example {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}
     (g : PPGadget ar sem cross) (w : GadgetWitness g) (encRel : Rel ↪ List Bool) :
@@ -1452,12 +1448,6 @@ example : (closeMetadataRuns colliding [1,1,2,2]).body.WellFormed (fun _ => 3) �
   wellFormed_closeMetadataRuns_iff _ _ _
 
 example : closeMetadataRuns (⟨[],[9,4],⟨[]⟩⟩ : State Empty) [0,0] = ⟨[],[],⟨[]⟩⟩ := by rfl
-
-example {Rel : Type} (encRel : Rel ↪ List Bool) (p : State Rel × List ℕ) :
-    encStateMetadata encRel p = encProd (encState encRel) (encList encNat) p := rfl
-
-example {Rel : Type} (_encRel : Rel ↪ List Bool) (p : State Rel × List ℕ) :
-    (closeMetadataRuns p.1 p.2).body = (State.body (closeMetadataRuns p.1 p.2)) := rfl
 
 /-- No finite target instance or raw validity/entry-bound provider is needed. -/
 theorem arbitrary_raw_runtime {Rel : Type} (encRel : Rel ↪ List Bool) :
