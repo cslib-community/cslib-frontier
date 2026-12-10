@@ -68,11 +68,11 @@ register_result "cascade-multi-query-universality" where
   scope := "A uniform strict PPT adversary submits a batch of aligned bit words before seeing \
     replies. The hash uses a uniform n-bit key and n-bit digests. Width and block cap are \
     polynomial-time computable in unary in the asymptotic theorem. The reduction appends \
-    one fresh block and derives the needed prefix-free PRF on the extended domain. This is \
+    one common delimiter and derives the needed prefix-free PRF on the extended domain. This is \
     the direct multi-query route through Theorem 7.4, with negligible reciprocal of the \
-    block alphabet size, or enough room for a fresh block at the specified positive width. \
-    At width zero the batch cannot contain distinct valid messages. The \
-    single-pair result also follows in this regime. The single-pair entry covers the route \
+    block alphabet size, or an alphabet exceeding the query cap at positive width and block cap. \
+    Only the empty word can be valid when either is zero. \
+    The single-pair result also follows in this regime. The single-pair entry covers the route \
     through Theorem 7.3 for small alphabets. The uniform reduction gives asymptotic security. \
     The pointwise witness of (7.11) may vary with the parameter. Its advantage is for the \
     ordinary one-block PRF game, as in (6.15), and the birthday term counts unordered pairs, \
@@ -96,11 +96,11 @@ register_result "cbc-mac-computational-universality" where
     blocks and replies. The hash domain consists of zero to ℓ(n) whole blocks with a unary \
     polynomial-time cap ℓ. Uniform strict PPT adversaries submit lists of messages or pairs. \
     A collision requires two distinct valid messages. The prefix-free batch wrapper appends a \
-    common fresh block to each distinct valid message when the alphabet exceeds the block \
+    common delimiter to each distinct valid message when the alphabet exceeds the query \
     budget. The base-PRF reduction is certified strict oracle PPT. The concrete \
     bound uses (7.10)'s CBC term Q²(ℓ(n)+1)²/(2 · 2^n) with the sharper Q.choose 2/2^n \
     for reply collisions. The single-pair wrapper uses Q = 2 and preserves success exactly. \
-    At width zero only the empty word is valid. At positive widths too small for the block \
+    At width zero only the empty word is valid. At positive widths too small for the query \
     budget, the CBC term already bounds success by one."
 
 register_result "extendable-prefix-free-prf-computational-universality" where
@@ -143,14 +143,15 @@ register_result "extendable-prefix-free-prf-multi-query-universality" where
     Cslib.Crypto.UHF.isQueryBounded_prefixFreeBatchReduction
   ]
   scope := "Uniform strict PPT adversaries, a uniform n-bit key, and public unary security \
-    parameter. Valid hash inputs are aligned raw bit lists within a polynomial block cap. \
+    parameter. Valid hash inputs are block-aligned raw bit lists. \
     The block width and hash-domain recognition are polynomial-time computable. \
     Each one-block extension is in the PRF domain, which eventually contains the all-zero \
     block used to compute the reply width by public evaluation. Both alphabet reciprocals \
-    are negligible. The wrapper filters and deduplicates the batch, appends a fresh block, \
+    are negligible. The wrapper filters and deduplicates the batch, appends a common delimiter, \
     and tests equality of fixed-width replies. The adversary's strict PPT certificate gives \
     the query cap. Equation (7.9) keeps the sharper birthday term choose(Q, 2) over the \
-    size of the reply alphabet."
+    size of the reply alphabet. The refined search also works when the alphabet exceeds \
+    the query cap alone."
 
 register_result "nested-mac-word-prf" where
   title := "Nested MAC with zero-padded cascade digests is a word PRF"

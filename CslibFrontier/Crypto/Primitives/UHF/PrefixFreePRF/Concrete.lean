@@ -121,7 +121,7 @@ Theorem 7.4, (7.9), pp. 259–260) given reduction admissibility `hwithin`. Inst
 pointwise `IndistinguishableWithin`/`SuccWithin`. -/
 theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
     {width outLen : ℕ → ℕ} {valid oracleValid : ℕ → List Bool → Bool}
-    (family : List Bool → List Bool → List Bool) (maxBlocks : ℕ → ℕ)
+    (family : List Bool → List Bool → List Bool)
     {TargetResource PRFResource : Type*}
     {TargetWithin : ℕ → TargetResource → (ℕ × ℕ → ProbComp (List (List Bool))) → Prop}
     {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
@@ -137,9 +137,8 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
         (prefixFreeBatchReduction width outLen (fun _ => q n r) valid guessBatch))
     (hBudget : ∀ n r guessBatch, TargetWithin n r guessBatch →
       ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ q n r)
-    (hBlocks : ∀ n word, valid n word = true → word.length / width n ≤ maxBlocks n)
     (hAlphabet : ∀ n r guessBatch, TargetWithin n r guessBatch →
-      maxBlocks n * q n r < 2 ^ width n)
+      q n r < 2 ^ width n)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
     (hExtend : PRF.IsBlockExtendableOn width valid family) :
@@ -151,8 +150,8 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
   intro n r guessBatch hw
   have hred := succProbability_multiQueryGame_le_prefixFreeBatchReduction
     (width := width) (outLen := outLen) (Q := fun _ => q n r) (valid := valid)
-    (oracleValid := oracleValid) family guessBatch n (maxBlocks n) (hBudget n r guessBatch hw)
-    (hBlocks n) (hAlphabet n r guessBatch hw) (hDomain (n := n))
+    (oracleValid := oracleValid) family guessBatch n (hBudget n r guessBatch hw)
+    (hAlphabet n r guessBatch hw) (hDomain (n := n))
     (fun {key left right block} hk => hk ▸ @hExtend key left right block)
   refine hred.trans ?_
   exact add_le_add (hPRF n (mapRes n r)

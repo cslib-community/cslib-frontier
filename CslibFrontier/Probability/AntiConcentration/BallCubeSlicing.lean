@@ -21,7 +21,7 @@ public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.MeasureTheory.Measure.Restrict
 public import Mathlib.MeasureTheory.Measure.Typeclasses.Probability
 public import Mathlib.Order.Interval.Set.Defs
-import CslibFrontier.Foundations.MeasureTheory.Group.ConvolutionDensity
+import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Probability.AntiConcentration.BallSincIntegral
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral

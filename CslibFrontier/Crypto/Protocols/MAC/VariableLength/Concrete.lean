@@ -51,7 +51,7 @@ arbitrary encoders `E : Encoder` and the resulting `Game.SuccWithin` transfer
 ## References
 
 * [J. Katz and Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
-  Construction 4.7 and Theorem 4.8.
+  Construction 4.7 and Theorem 4.8 (locator not verified).
 -/
 
 public section

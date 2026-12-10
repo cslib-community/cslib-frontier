@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Program
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.TimeBound
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Accounting
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Source
 import CslibFrontier.Computability.WordRAM.Admission
 import CslibFrontier.Computability.WordRAM.CodeSize

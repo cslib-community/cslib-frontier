@@ -206,8 +206,8 @@ substitutions plus `2` per entry. -/
   ∃ L, IsProof Γ L ∧ φ ∈ L ∧ L.length ≤ n ∧ ∀ ψ ∈ L, ψ.size ≤ w
 
 /-- `L'` extends the proof `L` by prepending at most `n` lines, each of symbol size at most `w`. -/
-private def GrowsWithWidth (Γ L L' : List (Formula V)) (n w : ℕ) : Prop :=
-  ∃ M, L' = M ++ L ∧ IsProof Γ L' ∧ M.length ≤ n ∧ ∀ ψ ∈ M, ψ.size ≤ w
+private abbrev GrowsWithWidth (Γ L L' : List (Formula V)) (n w : ℕ) : Prop :=
+  LineProof.GrowsWith (rules V) {φ | φ ∈ Γ} (fun ψ => ψ.size ≤ w) L L' n
 
 namespace DerivableInSizeAndWidth
 
@@ -339,56 +339,48 @@ variable {Γ : List (Formula V)} {L₁ L₂ L₃ : List (Formula V)}
 
 /-- Zero prepended lines. -/
 private theorem refl (h : IsProof Γ L₁) : GrowsWithWidth Γ L₁ L₁ 0 0 :=
-  ⟨[], rfl, h, le_rfl, fun _ hψ => nomatch hψ⟩
+  LineProof.GrowsWith.refl (isProof_iff_lineProof.1 h)
 
 /-- Growth composes, adding line counts and taking maximum width. -/
 private theorem trans {m n w₁ w₂ : ℕ} (h₁ : GrowsWithWidth Γ L₁ L₂ m w₁)
     (h₂ : GrowsWithWidth Γ L₂ L₃ n w₂) :
-    GrowsWithWidth Γ L₁ L₃ (m + n) (max w₁ w₂) := by
-  obtain ⟨M₁, rfl, -, hm₁, hw₁⟩ := h₁
-  obtain ⟨M₂, rfl, hp, hm₂, hw₂⟩ := h₂
-  refine ⟨M₂ ++ M₁, by simp, hp, by simp; omega, fun ψ hψ => ?_⟩
-  rcases List.mem_append.mp hψ with hψ | hψ
-  · exact le_trans (hw₂ ψ hψ) (le_max_right _ _)
-  · exact le_trans (hw₁ ψ hψ) (le_max_left _ _)
+    GrowsWithWidth Γ L₁ L₃ (m + n) (max w₁ w₂) :=
+  (h₁.mono_pred fun _ h => h.trans (le_max_left _ _)).trans
+    (h₂.mono_pred fun _ h => h.trans (le_max_right _ _))
 
 /-- The extended list is a valid Frege proof. -/
 private theorem proof {n w : ℕ} (h : GrowsWithWidth Γ L₁ L₂ n w) : IsProof Γ L₂ :=
-  let ⟨_, _, hp, _, _⟩ := h
-  hp
-
-/-- Growth preserves all earlier lines. -/
-private theorem subset {n w : ℕ} (h : GrowsWithWidth Γ L₁ L₂ n w) : L₁ ⊆ L₂ :=
-  let ⟨_, e, _, _, _⟩ := h
-  e ▸ List.subset_append_right _ _
+  isProof_iff_lineProof.2 h.lineProof
 
 /-- Monotonicity in line count and width. -/
 private theorem mono {m n w₁ w₂ : ℕ} (h : GrowsWithWidth Γ L₁ L₂ m w₁)
     (hmn : m ≤ n) (hw : w₁ ≤ w₂) : GrowsWithWidth Γ L₁ L₂ n w₂ :=
-  let ⟨M, e, hp, hm, hMw⟩ := h
-  ⟨M, e, hp, hm.trans hmn, fun ψ hψ => (hMw ψ hψ).trans hw⟩
+  (LineProof.GrowsWith.mono h hmn).mono_pred fun _ hψ => hψ.trans hw
 
 /-- Adding an axiom instance. -/
 private theorem ax (h : IsProof Γ L₁) {φ : Formula V} (hφ : IsAxiom φ) :
     GrowsWithWidth Γ L₁ (φ :: L₁) 1 φ.size :=
-  ⟨[φ], rfl, h.ax hφ, le_rfl, fun _ hψ => by rw [List.mem_singleton.mp hψ]⟩
+  LineProof.GrowsWith.step (r := ⟨[], φ⟩) (isProof_iff_lineProof.1 h) (Or.inl ⟨rfl, hφ⟩)
+    (by simp) le_rfl
 
 /-- Adding a hypothesis. -/
 private theorem hyp (h : IsProof Γ L₁) {φ : Formula V} (hφ : φ ∈ Γ) :
     GrowsWithWidth Γ L₁ (φ :: L₁) 1 φ.size :=
-  ⟨[φ], rfl, h.hyp hφ, le_rfl, fun _ hψ => by rw [List.mem_singleton.mp hψ]⟩
+  LineProof.GrowsWith.hyp (isProof_iff_lineProof.1 h) hφ le_rfl
 
 /-- Adding a modus ponens line. -/
 private theorem mp (h : IsProof Γ L₁) {φ ψ : Formula V} (h₁ : φ ∈ L₁) (h₂ : imp φ ψ ∈ L₁) :
     GrowsWithWidth Γ L₁ (ψ :: L₁) 1 ψ.size :=
-  ⟨[ψ], rfl, h.mp h₁ h₂, le_rfl, fun _ hχ => by rw [List.mem_singleton.mp hχ]⟩
+  LineProof.GrowsWith.step (r := ⟨[φ, imp φ ψ], ψ⟩) (isProof_iff_lineProof.1 h)
+    (Or.inr ⟨φ, ψ, rfl⟩) (by simp [h₁, h₂]) le_rfl
 
 /-- Appending a line- and width-bounded derivation onto an existing proof. -/
 private theorem of_derivableInSizeAndWidth (h : IsProof Γ L₁) {n w : ℕ} {φ : Formula V}
     (hd : DerivableInSizeAndWidth Γ φ n w) :
     ∃ L₂, GrowsWithWidth Γ L₁ L₂ n w ∧ φ ∈ L₂ :=
   let ⟨M, hM, hφ, hlen, hw⟩ := hd
-  ⟨M ++ L₁, ⟨M, rfl, h.append hM, hlen, hw⟩, List.mem_append_left _ hφ⟩
+  ⟨M ++ L₁, LineProof.GrowsWith.of_append (isProof_iff_lineProof.1 (h.append hM)) hlen hw,
+    List.mem_append_left _ hφ⟩
 
 /-- Weakening an available line under antecedents `Δ`, tracking line count and formula width. -/
 private theorem imps_of_mem (hL : IsProof Γ L₁) {φ : Formula V} (hφ : φ ∈ L₁)
@@ -414,47 +406,34 @@ of a proof `M` from `Γ ++ Δ` whose formulas have size at most `w` becomes `Δ 
 private theorem IsProof.deduction_withWidth {Γ Δ M : List (Formula V)} (hM : IsProof (Γ ++ Δ) M)
     {w : ℕ} (hMw : ∀ φ ∈ M, φ.size ≤ w) {L : List (Formula V)} (hL : IsProof Γ L) :
     ∃ L', GrowsWithWidth Γ L L' (10 * (Δ.length + 1) * M.length)
-      (12 * (proofSize Δ + Δ.length + 2 * w) + 24) ∧ ∀ φ ∈ M, imps Δ φ ∈ L' := by
-  induction hM with
-  | nil =>
-    exact ⟨L, (GrowsWithWidth.refl hL).mono (by simp) (by omega), by simp⟩
-  | @hyp M' φ _ hφ ih =>
-    have hφw : φ.size ≤ w := hMw φ List.mem_cons_self
-    obtain ⟨L₁, g₁, h₁⟩ := ih fun ψ hψ => hMw ψ (List.mem_cons_of_mem _ hψ)
-    rcases List.mem_append.mp hφ with hφΓ | hφΔ
-    · obtain ⟨L₃, g₃, h₃⟩ := GrowsWithWidth.imps_of_mem
-        (GrowsWithWidth.hyp g₁.proof hφΓ).proof List.mem_cons_self Δ
-      refine ⟨L₃, ((g₁.trans (GrowsWithWidth.hyp g₁.proof hφΓ)).trans g₃).mono
-        (by simp only [List.length_cons, Nat.mul_add_one]; omega) (by omega), ?_⟩
-      exact List.forall_mem_cons.2 ⟨h₃, fun ψ hψ => g₃.subset (List.mem_cons_of_mem _ (h₁ ψ hψ))⟩
-    · obtain ⟨L₂, g₂, h₂⟩ := GrowsWithWidth.of_derivableInSizeAndWidth g₁.proof
-        (DerivableInSizeAndWidth.imps_mem (Γ := Γ) hφΔ)
-      refine ⟨L₂, (g₁.trans g₂).mono
-        (by simp only [List.length_cons, Nat.mul_add_one]; omega) (by omega), ?_⟩
-      exact List.forall_mem_cons.2 ⟨h₂, fun ψ hψ => g₂.subset (h₁ ψ hψ)⟩
-  | @ax M' φ _ hax ih =>
-    have hφw : φ.size ≤ w := hMw φ List.mem_cons_self
-    obtain ⟨L₁, g₁, h₁⟩ := ih fun ψ hψ => hMw ψ (List.mem_cons_of_mem _ hψ)
-    let g₂ := GrowsWithWidth.ax g₁.proof hax
-    obtain ⟨L₃, g₃, h₃⟩ := GrowsWithWidth.imps_of_mem g₂.proof List.mem_cons_self Δ
-    exact ⟨L₃, ((g₁.trans g₂).trans g₃).mono
-      (by simp only [List.length_cons, Nat.mul_add_one]; omega) (by omega),
-      List.forall_mem_cons.2 ⟨h₃, fun ψ hψ => g₃.subset (g₂.subset (h₁ ψ hψ))⟩⟩
-  | @mp M' φ ψ _ hφ hφψ ih =>
-    have hφw : φ.size ≤ w := hMw φ (List.mem_cons_of_mem _ hφ)
-    have hψw : ψ.size ≤ w := hMw ψ List.mem_cons_self
-    obtain ⟨L₁, g₁, h₁⟩ := ih fun χ hχ => hMw χ (List.mem_cons_of_mem _ hχ)
-    obtain ⟨L₂, g₂, h₂⟩ := GrowsWithWidth.of_derivableInSizeAndWidth g₁.proof
-      (DerivableInSizeAndWidth.imps_dist (Γ := Γ) Δ φ ψ)
-    have g₃ := GrowsWithWidth.mp g₂.proof (g₂.subset (h₁ _ hφψ)) h₂
-    have g₄ := GrowsWithWidth.mp g₃.proof
-      (List.mem_cons_of_mem _ (g₂.subset (h₁ _ hφ))) List.mem_cons_self
-    refine ⟨_, (((g₁.trans g₂).trans g₃).trans g₄).mono
-      (by simp only [List.length_cons, Nat.mul_add_one]; omega) ?_, ?_⟩
-    · simp only [Proposition.size, size_imps]
-      omega
-    · exact List.forall_mem_cons.2
-        ⟨List.mem_cons_self, fun χ hχ => g₄.subset (g₃.subset (g₂.subset (h₁ χ hχ)))⟩
+      (12 * (proofSize Δ + Δ.length + 2 * w) + 24) ∧ ∀ φ ∈ M, imps Δ φ ∈ L' :=
+  LineProof.GrowsWith.simulate (imps Δ) (10 * (Δ.length + 1))
+    (isProof_iff_lineProof.1 hM) (isProof_iff_lineProof.1 hL)
+    (fun h' φ hφ hφM => by
+      have hφw : φ.size ≤ w := hMw φ hφM
+      rcases List.mem_append.mp hφ with hφΓ | hφΔ
+      · have g₂ := GrowsWithWidth.hyp (isProof_iff_lineProof.2 h') hφΓ
+        obtain ⟨L₃, g₃, h₃⟩ := GrowsWithWidth.imps_of_mem g₂.proof List.mem_cons_self Δ
+        exact ⟨L₃, (g₂.trans g₃).mono (by omega) (by omega), h₃⟩
+      · obtain ⟨L₂, g₂, h₂⟩ := GrowsWithWidth.of_derivableInSizeAndWidth
+          (isProof_iff_lineProof.2 h') (DerivableInSizeAndWidth.imps_mem (Γ := Γ) hφΔ)
+        exact ⟨L₂, g₂.mono (by omega) (by omega), h₂⟩)
+    fun h' r hr hrc hp => by
+      rcases hr with ⟨-, hax⟩ | ⟨φ, ψ, rfl⟩
+      · have hφw : r.concl.size ≤ w := hMw r.concl hrc
+        have g₂ := GrowsWithWidth.ax (isProof_iff_lineProof.2 h') hax
+        obtain ⟨L₃, g₃, h₃⟩ := GrowsWithWidth.imps_of_mem g₂.proof List.mem_cons_self Δ
+        exact ⟨L₃, (g₂.trans g₃).mono (by omega) (by omega), h₃⟩
+      · have hφw : φ.size ≤ w := hMw φ (hp φ (by simp)).1
+        have hψw : ψ.size ≤ w := hMw ψ hrc
+        obtain ⟨L₂, g₂, h₂⟩ := GrowsWithWidth.of_derivableInSizeAndWidth
+          (isProof_iff_lineProof.2 h') (DerivableInSizeAndWidth.imps_dist (Γ := Γ) Δ φ ψ)
+        have g₃ := GrowsWithWidth.mp g₂.proof (g₂.subset (hp (imp φ ψ) (by simp)).2) h₂
+        have g₄ := GrowsWithWidth.mp g₃.proof
+          (List.mem_cons_of_mem _ (g₂.subset (hp φ (by simp)).2)) List.mem_cons_self
+        refine ⟨_, ((g₂.trans g₃).trans g₄).mono (by omega) ?_, List.mem_cons_self⟩
+        simp only [Proposition.size, size_imps]
+        omega
 
 /-- Deduction theorem on `DerivableInSizeAndWidth`: discharge all hypotheses `Δ` simultaneously. -/
 theorem DerivableInSizeAndWidth.deduction {Γ Δ : List (Formula V)} {φ : Formula V} {n w : ℕ}
@@ -463,9 +442,8 @@ theorem DerivableInSizeAndWidth.deduction {Γ Δ : List (Formula V)} {φ : Formu
       (12 * (proofSize Δ + Δ.length + 2 * w) + 24) := by
   obtain ⟨M, hM, hφ, hlen, hMw⟩ := h
   obtain ⟨L', g, hmem⟩ := hM.deduction_withWidth hMw (L := []) IsProof.nil
-  obtain ⟨M', rfl, hp, hM'len, hM'w⟩ := g
-  simp only [List.append_nil] at hp hmem ⊢
-  exact ⟨M', hp, hmem φ hφ, hM'len.trans (Nat.mul_le_mul_left _ hlen), hM'w⟩
+  exact ⟨L', g.proof, hmem φ hφ, g.length_of_nil.trans (Nat.mul_le_mul_left _ hlen),
+    g.forall_mem (by simp)⟩
 
 /-- Single-hypothesis deduction theorem on `DerivableInSizeAndWidth`. -/
 private theorem DerivableInSizeAndWidth.deduction_single {Γ : List (Formula V)} {α φ : Formula V}
