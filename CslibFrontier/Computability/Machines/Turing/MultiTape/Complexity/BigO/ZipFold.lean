@@ -130,8 +130,7 @@ private lemma zipFoldStep_inO [Inhabited β] {T : π × α × Option β → ℕ}
     have htriple := length_zipFoldArg_le (encP := encP) (encA := encA) (encB := encB)
       (encC := encC) p a r acc
     generalize hX : (encIn ((p, r, acc), a)).length = X at htriple ⊢
-    have hlen : (encList encB r).length ≤ X := by
-      rw [← hX]; dsimp only [encIn]; simp only [length_encProd]; omega
+    have hlen : (encList encB r).length ≤ X := by enc_len [← hX, encIn]
     have hscale : (2 * (encB default).length + 8) * ((encList encB r).length + 1) ≤ d * (X + 1) :=
       Nat.mul_le_mul (by omega) (by omega)
     nlinarith

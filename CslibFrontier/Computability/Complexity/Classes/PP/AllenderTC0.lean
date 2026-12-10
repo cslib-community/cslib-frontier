@@ -43,6 +43,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Repla
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Nat.AffineBound
+import CslibFrontier.Probability.PMF.Marginal
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -200,8 +202,7 @@ theorem PPWithOracle_subset_PPolyOn_of_PP_subset_PPolyOn {A : Set (List Bool)}
   change x ∈ L ↔ encAdvIn (shortMembers S (Q.eval x.length), x) ∈ encAdvIn '' M_pair
   rw [encAdvIn.injective.mem_set_image]
   have hle_len : x.length ≤ (encAdvIn (shortMembers S (Q.eval x.length), x)).length := by
-    simp only [encAdvIn, length_encProd, encBits_apply]
-    omega
+    enc_len [encAdvIn]
   have hp_le : p.eval x.length ≤ p.eval (encAdvIn (shortMembers S (Q.eval x.length), x)).length :=
     Polynomial.eval_mono p hle_len
   rw [hL x]
@@ -354,10 +355,8 @@ private theorem eval_runClosedConfigFrom_ofDeterministic {k : ℕ} {State : Type
     t (p.initialConfig input) ()
   rw [OracleComp.run_interpret_stateless] at h
   have hfst := congrArg (PMF.map Prod.fst) h
-  rw [PMF.monad_map_eq_map, PMF.map_comp, PMF.pure_map] at hfst
-  change PMF.map id _ = _ at hfst
-  rw [PMF.map_id, ← OracleComp.evalWith_eq_interpret] at hfst
-  exact hfst
+  rwa [PMF.monad_map_eq_map, Probability.PMF.map_map_eq_self _ fun _ => rfl, PMF.pure_map,
+    ← OracleComp.evalWith_eq_interpret] at hfst
 
 /-- Deterministic preimage of a `PPTIME` language under a `ComputableInO` function. -/
 private theorem preimage_mem_PPTIME {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
@@ -465,8 +464,7 @@ theorem MAEXP_subset_PEXP : MAEXP encBits ⊆ PEXP encBits := by
       PPTIME encBits fun n =>
         C * 2 ^ (D * n ^ k) * (n + 1) ^ D + (2 * n + 1 + 2 ^ n ^ k) ^ d := by
     refine preimage_mem_PPTIME (C := 1) hpad_PPTIME hpad_inO fun x => ?_
-    simp only [encBits_apply, ArthurMerlin.length_expPadWord]
-    omega
+    enc_len [ArthurMerlin.length_expPadWord]
   have hA_eq : A = ArthurMerlin.expPadWord k ⁻¹' (ArthurMerlin.expPadWord k '' A) :=
     Set.ext fun _ => (ArthurMerlin.expPadWord_injective k).mem_set_image.symm
   rw [hA_eq]
@@ -1536,49 +1534,69 @@ private noncomputable def wireStepVerifier {C : ∀ n, Circuit Unbounded.extSign
       else (if hasSlotFn env ℓ x g j then slotTrueFn env ℓ x g j else c₂)
     else false
 
-private def wireStepBrAnd {C : ∀ n, Circuit Unbounded.extSignature n 1} {k : ℕ}
-    (env : PadSimEnv C k) (p : (WireQuery × List Bool) × (Bool × (Bool × Bool))) : Bool :=
-  if p.1.2.headD false then
-    decide (ofBits (p.1.2.tail.tail.take (env.W.eval p.1.1.word.length)) = 0)
-  else (!p.2.2.1 || p.2.2.2)
+/-- Private input record `(query, witness, slotZero, hasSlot, slotTrue)` for `wireStepComb` and
+its per-gate branch helpers, replacing `.1.1`/`.1.2`/`.2.2.1`/`.2.2.2` projection chains. -/
+private structure WireStepIn where
+  /-- Wire query `(word, wire)`. -/
+  query : WireQuery
+  /-- Verifier witness bitstring. -/
+  witness : List Bool
+  /-- Oracle bit for slot `0`. -/
+  slotZero : Bool
+  /-- Oracle bit testing whether the addressed slot exists. -/
+  hasSlot : Bool
+  /-- Oracle bit for the addressed slot's value. -/
+  slotTrue : Bool
 
-private def wireStepBrOr (p : (WireQuery × List Bool) × (Bool × (Bool × Bool))) : Bool :=
-  if p.1.2.headD false then true else (p.2.2.1 && p.2.2.2)
+/-- Private right-nested encoding of `WireStepIn` (`query`, `witness`, `slotZero`, `hasSlot`,
+`slotTrue`). -/
+private enc_structure encWireStepIn : WireStepIn where
+  query : encWireQuery,
+  witness : encBits,
+  slotZero : encBool,
+  hasSlot : encBool,
+  slotTrue : encBool
+
+private def wireStepBrAnd {C : ∀ n, Circuit Unbounded.extSignature n 1} {k : ℕ}
+    (env : PadSimEnv C k) (p : WireStepIn) : Bool :=
+  if p.witness.headD false then
+    decide (ofBits (p.witness.tail.tail.take (env.W.eval p.query.word.length)) = 0)
+  else (!p.hasSlot || p.slotTrue)
+
+private def wireStepBrOr (p : WireStepIn) : Bool :=
+  if p.witness.headD false then true else (p.hasSlot && p.slotTrue)
 
 private def wireStepBrMaj {C : ∀ n, Circuit Unbounded.extSignature n 1} {k : ℕ}
-    (env : PadSimEnv C k) (p : (WireQuery × List Bool) × (Bool × (Bool × Bool))) : Bool :=
-  if p.1.2.headD false then
-    (if ofBits (p.1.2.tail.tail.take (env.W.eval p.1.1.word.length)) = 0 then true
-     else p.1.2.tail.headD false)
-  else (if p.2.2.1 then p.2.2.2 else p.1.2.tail.headD false)
+    (env : PadSimEnv C k) (p : WireStepIn) : Bool :=
+  if p.witness.headD false then
+    (if ofBits (p.witness.tail.tail.take (env.W.eval p.query.word.length)) = 0 then true
+     else p.witness.tail.headD false)
+  else (if p.hasSlot then p.slotTrue else p.witness.tail.headD false)
 
 private def wireStepComb {C : ∀ n, Circuit Unbounded.extSignature n 1} {k : ℕ}
-    (env : PadSimEnv C k) (p : (WireQuery × List Bool) × (Bool × (Bool × Bool))) : Bool :=
-  if p.1.1.wire < padLen k p.1.1.word then expPadBit k p.1.1.word p.1.1.wire
-  else if env.isKind 0 (p.1.1.word, p.1.1.wire - padLen k p.1.1.word) then !p.2.1
-  else if env.isKind 1 (p.1.1.word, p.1.1.wire - padLen k p.1.1.word) then wireStepBrAnd env p
-  else if env.isKind 2 (p.1.1.word, p.1.1.wire - padLen k p.1.1.word) then wireStepBrOr p
-  else if env.isKind 3 (p.1.1.word, p.1.1.wire - padLen k p.1.1.word) then wireStepBrMaj env p
+    (env : PadSimEnv C k) (p : WireStepIn) : Bool :=
+  if p.query.wire < padLen k p.query.word then expPadBit k p.query.word p.query.wire
+  else if env.isKind 0 (p.query.word, p.query.wire - padLen k p.query.word) then !p.slotZero
+  else if env.isKind 1 (p.query.word, p.query.wire - padLen k p.query.word) then wireStepBrAnd env p
+  else if env.isKind 2 (p.query.word, p.query.wire - padLen k p.query.word) then wireStepBrOr p
+  else if env.isKind 3 (p.query.word, p.query.wire - padLen k p.query.word) then wireStepBrMaj env p
   else false
 
 private theorem computableInPolyTime_wireStepComb {C : ∀ n, Circuit Unbounded.extSignature n 1}
     {k : ℕ} (env : PadSimEnv C k) :
-    ComputableInPolyTime (wireStepComb env)
-      (encProd (encProd encWireQuery encBits) (encProd encBool (encProd encBool encBool)))
-      encBool := by
-  let encP := encProd (encProd encWireQuery encBits) (encProd encBool (encProd encBool encBool))
+    ComputableInPolyTime (wireStepComb env) encWireStepIn encBool := by
   have hN_pt := computableInPolyTime_padLen k
   have hbit_pt := computableInPolyTime_expPadBit k
   have hk0 := env.hisKind_pt 0
   have hk1 := env.hisKind_pt 1
   have hk2 := env.hisKind_pt 2
   have hk3 := env.hisKind_pt 3
-  have hAnd : ComputableInPolyTime (wireStepBrAnd env) encP encBool := by
-    polytime [wireStepBrAnd, encP]
-  have hOr : ComputableInPolyTime wireStepBrOr encP encBool := by
-    polytime [wireStepBrOr, encP]
-  have hMaj : ComputableInPolyTime (wireStepBrMaj env) encP encBool := by
-    polytime [wireStepBrMaj, encP]
+  have hAnd : ComputableInPolyTime (wireStepBrAnd env) encWireStepIn encBool := by
+    polytime [wireStepBrAnd]
+  have hOr : ComputableInPolyTime wireStepBrOr encWireStepIn encBool := by
+    polytime [wireStepBrOr]
+  have hMaj : ComputableInPolyTime (wireStepBrMaj env) encWireStepIn encBool := by
+    polytime [wireStepBrMaj]
   polytime [wireStepComb]
 
 private theorem computableInPolyTimeWithOracle_wireStepVerifier
@@ -1609,8 +1627,13 @@ private theorem computableInPolyTimeWithOracle_wireStepVerifier
   have htri := ((computableInPolyTimeWithOracle_mem O').preprocess hq0).prod
     (((computableInPolyTimeWithOracle_mem O').preprocess hqH).prod
       ((computableInPolyTimeWithOracle_mem O').preprocess hqT))
-  exact htri.map_with (g := fun z t => wireStepComb env (z, t))
-    (computableInPolyTime_wireStepComb env)
+  have hpack : ComputableInPolyTime
+      (fun p : (WireQuery × List Bool) × (Bool × (Bool × Bool)) =>
+        WireStepIn.mk p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2)
+      (encProd encZ (encProd encBool (encProd encBool encBool))) encWireStepIn := by
+    polytime
+  exact htri.map_with (g := fun z t => wireStepComb env ⟨z.1, z.2, t.1, t.2.1, t.2.2⟩)
+    ((computableInPolyTime_wireStepComb env).comp hpack)
 
 private theorem wireStepVerifier_take_eq {C : ∀ n, Circuit Unbounded.extSignature n 1} {k : ℕ}
     (env : PadSimEnv C k) (ℓ : ℕ) (x : List Bool) (u : ℕ) (w : List Bool) :
@@ -1793,9 +1816,7 @@ private theorem wireBits_succ_mem_CountingLevel
         fun ⟨x, u⟩ => ?_⟩⟩
   set r := env.W.eval x.length
   have hxle : x.length ≤ (encWireQuery ⟨x, u⟩).length := by
-    rw [encWireQuery_apply, encWireQueryFields, length_encProd]
-    simp only [encBits_apply]
-    omega
+    enc_len [encWireQuery_apply, encWireQueryFields]
   have hrle : r + 2 ≤ (env.W + 2).eval (encWireQuery ⟨x, u⟩).length := by
     simp only [Polynomial.eval_add, Polynomial.eval_ofNat, r]
     exact Nat.add_le_add_right (Polynomial.eval_mono env.W hxle) 2

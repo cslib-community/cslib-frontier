@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Wal
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Exchange
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Num
 import CslibFrontier.Foundations.Data.Finset.DisjointCard
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Contracting length functions on unitriangular groups
@@ -98,7 +99,7 @@ private theorem le_grow {D : ℕ → ℝ} {μ k : ℕ} {s : ℝ} (hμ : 2 ≤ μ
     have hlin : ∀ t ≤ k, D t ≤ t * D 1 := fun t ht => by
       induction t with
       | zero => simp [h0]
-      | succ t ih => push_cast; linarith [hadd t 1 ht, ih (by omega)]
+      | succ t ih => cast_linarith [hadd t 1 ht, ih (by omega)]
     exact (hlin r hr).trans (mul_le_mul_of_nonneg_right (by exact_mod_cast hrm.le) h1)
   · have hdiv := le_grow hμ hs h0 h1 hadd hmul ((Nat.div_le_self r μ).trans hr)
     have hmod := le_grow hμ hs h0 h1 hadd hmul ((Nat.mod_le r μ).trans hr)
@@ -321,8 +322,7 @@ theorem bd_kappa (hμ : 2 ≤ μ) (hs : 1 ≤ s) (n : ℕ) : Bd μ s n (kappa μ
       intro l hl
       refine (h l hl).trans (mul_le_mul_of_nonneg_right ?_ l.S_nonneg)
       have hgrow := grow_mono μ hs (Nat.pow_le_pow_right (n := 2) (by norm_num) (Nat.le_succ i))
-      push_cast
-      linarith [mul_le_mul_of_nonneg_left hgrow (by positivity : (0 : ℝ) ≤ 18 * i)]
+      cast_linarith [mul_le_mul_of_nonneg_left hgrow (by positivity : (0 : ℝ) ≤ 18 * i)]
   exact bd_mono (Nat.le_pow_clog one_lt_two n)
     (by have := grow_nonneg μ hs (2 ^ Nat.clog 2 n); unfold kappa; positivity) (hpow _)
 
@@ -369,10 +369,9 @@ theorem exists_kappa_le (hμ : 2 ≤ μ) (hs : 1 ≤ s) (hsm : s ^ 2 < μ) :
       _ ≤ 648 * (μ : ℝ) ^ 4 * ε * n := by gcongr; exact hL₀ L hLL
       _ = 648 / 2 ^ 30 * n := by simp only [ε]; field_simp
   set u : ℝ := ((μ ^ L₀ + 2 : ℕ) : ℝ)
-  have hu : 2 ≤ u := by simp only [u]; exact_mod_cast (by omega : 2 ≤ μ ^ L₀ + 2)
   calc 4 * (kappa μ s n ^ 2 * (n : ℝ))
       ≤ 4 * (648 / 2 ^ 30 * n * n) := by gcongr
     _ = 23328 / 2 ^ 30 * u ^ 2 := by simp only [n, u, Nat.cast_mul, Nat.cast_ofNat]; ring
-    _ ≤ (1 / 32) ^ 2 * (u - 1) ^ 2 := by linarith [sq_nonneg (u - 2)]
+    _ ≤ (1 / 32) ^ 2 * (u - 1) ^ 2 := by dsimp only [u]; cast_nlinarith [Nat.zero_le (μ ^ L₀)]
 
 end Cslib.Circuits.Arithmetic.Separation.Poincare

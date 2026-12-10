@@ -22,10 +22,12 @@ import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Auxiliary-Input and Infinitely-Often Cryptographic Primitives
@@ -338,10 +340,8 @@ theorem one_sub_le_succProbability_of_closeTo (f : AuxInputFamily)
     (1 : ℝ) - δ ≤ Game.succProbability (ProbComp.eval (aiInversionGame f A z)) := by
   have hbound := hclose.symm {p | p.1.length = f.inputLen z.length ∧ f.eval z p.1 = p.2}
   rw [aiTrueJoint_preimage_event_eq_one, ← eval_aiInversionGame_eq_toOuterMeasure] at hbound
-  have hle := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.2 ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) hbound
-  rw [ENNReal.toReal_one, ENNReal.toReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top,
-    ENNReal.coe_toReal, ← Game.coe_succProbability] at hle
+  ennreal_to_real at hbound
+  rw [← Game.coe_succProbability] at hbound
   linarith
 
 /-- On any `IsAIOWF` and any constant tolerance `δ < 1`, every uniform PPT inverter fails
@@ -392,12 +392,9 @@ theorem isPPTOn_aiPrgInverterDist (G : AuxInputFamily)
     {A : List Bool → List Bool → ProbComp (List Bool)}
     (hA : IsPPTOn (encProd encBits encBits) encBits (fun p => A p.1 p.2)) :
     IsPPTOn (encProd encBits encBits) encBool (fun p => aiPrgInverterDist G A p.1 p.2) := by
-  have hin := G.polyTime_inputLen
-  have heval := G.polyTime_eval
-  have hlen : ComputableInPolyTime (fun z : List Bool => z.length) encBits encUnary :=
-    ComputableInPolyTime.length_bits
-  simp only [aiPrgInverterDist, Bool.decide_and, ← Bool.beq_eq_decide_eq]
-  ppt
+  have _ := G.polyTime_inputLen
+  have _ := G.polyTime_eval
+  realize_ppt [aiPrgInverterDist]
 
 /-- Any distinguisher accepting only words in the image of length-`G.inputLen |z|` seeds accepts
 uniform outputs of length `G.outputLen |z|` with probability at most
@@ -448,14 +445,11 @@ theorem succProbability_aiInversionGame_le_advantage_aiPrg (G : AuxInputFamily)
     by_cases h : x.length = G.inputLen z.length ∧ G.eval z x = y
     · exact ⟨x, h⟩
     · simp [h] at hdec
-  have hreal : ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z) true =
-      ProbComp.eval (aiInversionGame G A z) true := rfl
-  have hsub := le_abs_self
-    ((Game.succProbability (ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z)) : ℝ) -
-      Game.succProbability (ProbComp.eval (aiPrgIdealGame G (aiPrgInverterDist G A) z)))
-  rw [Game.coe_advantage]
-  rw [Game.coe_succProbability, Game.coe_succProbability, hreal] at hsub ⊢
-  rw [Game.coe_succProbability]
+  have hsub := Game.sub_le_coe_advantage_of_le
+    (g₁ := ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z))
+    (g₂ := ProbComp.eval (aiPrgIdealGame G (aiPrgInverterDist G A) z)) le_rfl hideal
+  have hreal : (Game.succProbability (ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z)) :
+      ℝ) = Game.succProbability (ProbComp.eval (aiInversionGame G A z)) := rfl
   linarith
 
 /-- Unbounded brute-force image-membership distinguisher for `G`: accepts `y` iff `y` is the image
@@ -483,10 +477,7 @@ theorem advantage_aiPrgBruteDist_ge (G : AuxInputFamily) (z : List Bool) :
   have hideal := eval_aiPrgIdealGame_le_of_support_image G (aiPrgBruteDist G) z fun y hne => by
     by_contra hnot
     simp [aiPrgBruteDist, hnot] at hne
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal,
-    ENNReal.toReal_one]
-  linarith [le_abs_self (1 -
-    (ProbComp.eval (aiPrgIdealGame G (aiPrgBruteDist G) z) true).toReal)]
+  exact Game.sub_le_coe_advantage_of_le (by simp [Game.succProbability, hreal]) hideal
 
 /-- Every auxiliary-input PRG with quadratic stretch `(G.inputLen k) ^ 2 < G.outputLen k` is an
 auxiliary-input one-way function. -/
@@ -506,17 +497,10 @@ theorem IsAIPRG.isAIOWF_of_sq_lt {G : AuxInputFamily} (hG : IsAIPRG G)
     if useBrute z then pure ((List.range (Ncap z)).any fun j => isPre z (Ladner.word j) y)
     else aiPrgInverterDist G A z y
   have hD_ppt : IsPPTOn (encProd encBits encBits) encBool (fun p => D p.1 p.2) := by
-    have hin := G.polyTime_inputLen
-    have heval := G.polyTime_eval
-    have hlen : ComputableInPolyTime (fun z : List Bool => z.length) encBits encUnary :=
-      ComputableInPolyTime.length_bits
-    have huse : ComputableInPolyTime (fun p : List Bool × List Bool => useBrute p.1)
-        (encProd encBits encBits) encBool := by
-      dsimp only [useBrute, Ncap]; fun_prop
-    have hbrute : ComputableInPolyTime (fun p : List Bool × List Bool =>
-        (List.range (Ncap p.1)).any fun j => isPre p.1 (Ladner.word j) p.2)
-        (encProd encBits encBits) encBool := by dsimp only [isPre, Ncap]; fun_prop
-    exact hbrute.isPPTOn.cond huse (isPPTOn_aiPrgInverterDist G hA)
+    have _ := G.polyTime_inputLen
+    have _ := G.polyTime_eval
+    have _ := isPPTOn_aiPrgInverterDist G hA
+    realize_ppt [D, useBrute, isPre, Ncap]
   obtain ⟨z, hNz, hdist⟩ := hG.2 (c + 1) D hD_ppt (max N 2)
   have hinv := hnot z ((le_max_left N 2).trans hNz)
   set s : ℝ := (z.length + 1 : ℝ)⁻¹ with hs_def
@@ -549,9 +533,9 @@ theorem IsAIPRG.isAIOWF_of_sq_lt {G : AuxInputFamily} (hG : IsAIPRG G)
     have hhalf : (2 : ℝ) ^ n / 2 ^ m ≤ 1 / 2 := by
       rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, ← pow_succ]
       exact pow_le_pow_right₀ one_le_two (hG.1 z.length)
-    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal,
-      ENNReal.toReal_one] at hdist
-    linarith [le_abs_self (1 - (ProbComp.eval (aiPrgIdealGame G D z) true).toReal),
+    linarith [Game.sub_le_coe_advantage_of_le (a := 1)
+      (g₁ := ProbComp.eval (aiPrgRealGame G D z)) (g₂ := ProbComp.eval (aiPrgIdealGame G D z))
+      (by simp [Game.succProbability, hreal]) hideal,
       pow_le_of_le_one hs0.le (by linarith) (by omega : c + 1 ≠ 0)]
   · have hcap : (z.length + 1) ^ (c + 3) < 2 ^ n := by
       have : Ncap z < 2 ^ (n + 1) := by simpa [useBrute, Ladner.capPow] using hbr
@@ -628,12 +612,7 @@ private theorem isPPT_replicateFalse {β : Type} {encOut : β ↪ List Bool}
     {A : List Bool → List Bool → ProbComp β}
     (hA : IsPPTOn (encProd encBits encBits) encOut (fun p => A p.1 p.2)) :
     IsPPT encOut (fun n y => A (List.replicate n false) y) := by
-  have hrep : ComputableInPolyTime (fun p : ℕ × List Bool => (List.replicate p.1 false, p.2))
-      (encProd encUnary encBits) (encProd encBits encBits) :=
-    ((ComputableInPolyTime.bitsReplicate false).comp
-      (ComputableInPolyTime.fst encUnary encBits)).prod
-      (ComputableInPolyTime.snd encUnary encBits)
-  exact hA.preprocess hrep
+  realize_ppt
 
 /-- Every infinitely-often one-way function with an exact output-length schedule yields an
 auxiliary-input one-way function (by ignoring the auxiliary string `z` except for its length). -/
@@ -671,10 +650,7 @@ theorem IsIoPRF.exists_aiPRF {f : List Bool → List Bool → Bool} (hf : IsIoPR
   refine ⟨F, fun d A hA N => ?_⟩
   let A_unif : OracleDistinguisher := fun n _ => A (List.replicate n false)
   have hA_unif : IsOraclePPT encBool A_unif := by
-    have hrep : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
-        (encProd encUnary encBits) encBits :=
-      (ComputableInPolyTime.bitsReplicate false).comp (ComputableInPolyTime.fst encUnary encBits)
-    exact hA.preprocess hrep
+    realize_ppt [A_unif]
   obtain ⟨n, hNn, hlt⟩ := hsec d A_unif hA_unif N
   refine ⟨List.replicate n false, by simpa using hNn, ?_⟩
   have hrep_len : (List.replicate n false).length = n := List.length_replicate

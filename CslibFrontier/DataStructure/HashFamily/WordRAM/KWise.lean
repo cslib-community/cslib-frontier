@@ -192,7 +192,7 @@ theorem trinomialDeg_le_limbCount_mul_chunkBits (n_max U M : ℕ) :
 @[expose] def space (n_max k : ℕ) : ℕ :=
   spaceFromB (chunkBits n_max) k
 
-attribute [local wram_arith] spaceFromB space
+attribute [local wram_arith] spaceFromB space trinomialDeg limbCountFromB
 
 /-- `space n_max k` is at most `8 + k + max 4 n_max = O(n_max + k)`. -/
 theorem space_le (n_max k : ℕ) : space n_max k ≤ 8 + k + max 4 n_max :=
@@ -551,9 +551,7 @@ theorem trinomialParamsCode_exec {w base U M b : ℕ} {x : Data 18}
   set B := trinomialTargetBits U M
   have hB_le_q : B ≤ trinomialDeg U M := trinomialTargetBits_le_trinomialDeg U M
   have hpow_q : trinomialDeg U M + 2 ≤ 2 ^ trinomialDeg U M :=
-    Nat.add_two_le_two_pow <| by
-      have := Nat.one_le_pow (trinomialStep U M) 3 (by decide)
-      dsimp only [trinomialDeg]; omega
+    Nat.add_two_le_two_pow <| by wram_omega [Nat.one_le_pow (trinomialStep U M) 3 (by decide)]
   have hfit_q2 : Fits w (trinomialDeg U M + 2) := by fits
   have hclog_le_B : Nat.clog 2 (max U 2) ≤ B := le_max_left _ _
   have hr_le_q : 3 ^ trinomialStepAux B ≤ trinomialDeg U M := by
@@ -705,7 +703,7 @@ theorem storeHeaderPart2_exec {w base q b k : ℕ} {x : Data 18}
         (restoreBaseCode k)))))
 
 /-- Exact step count of `initTableCode k`. -/
-@[expose] def initTableSteps (n_max U M : ℕ) : ℕ :=
+@[expose, local wram_arith] def initTableSteps (n_max U M : ℕ) : ℕ :=
   19 * 2 ^ (2 * chunkBits n_max) +
     4 * Nat.log 2 (max n_max 2) +
     5 * Nat.clog 2 (max U 2) +
@@ -736,7 +734,7 @@ theorem initTableCode_execWithin {w base n_max U M k : ℕ} {x : Data 18}
     with d2 ⟨hd2_0, hd2_1, hd2_2, hd2_3, hd2_4, hd2_5, hd2_6, hd2_mem⟩
   wram_exec
   wram_call (storeHeaderPart1_exec hd2_0 hd2_1 hd2_2 hd2_3 hd2_4 hd2_5 hd2_6
-    (by dsimp only [trinomialDeg]; omega) (le_trinomialDeg U M) (by wram_omega) hfit_q)
+    (by wram_omega) (le_trinomialDeg U M) (by wram_omega) hfit_q)
     with d3 ⟨hd3_0, hd3_2, hd3_4, hd3_5, hd3_6, hd3_7, hm0, hm1, hm2, hm3, hm4, hm5, hd3_out⟩
   wram_exec
   wram_call (storeHeaderPart2_exec (chunkBits_pos n_max) hq_pos hd3_0 hd3_2 hd3_4 hd3_5 hd3_6
@@ -747,7 +745,7 @@ theorem initTableCode_execWithin {w base n_max U M k : ℕ} {x : Data 18}
     hd4_0 hd4_1 hd4_2 hd4_3 hd4_4 hd4_5 fun _ hi => by omega)
     with d5 ⟨hd5_0, htab, hd5_out⟩
   wram_exec [restoreBaseCode, hd5_0]
-  refine ⟨by dsimp only [initTableSteps]; omega, ?_, by wram_simp; omega, fun a ha => ?_⟩
+  refine ⟨by wram_omega, ?_, by wram_simp; omega, fun a ha => ?_⟩
   · wram_simp [TableRep]
     simp (disch := omega) only [hd5_out, hd4_out, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, true_and]
     exact htab
@@ -945,10 +943,8 @@ private theorem shiftRight_step_bounds {w q b rem v sh bound : ℕ}
     (v >>> b) * 2 ^ (sh + b) < 2 ^ q ∧
     Fits w (v >>> b) ∧
     Fits w rem := by
-  have hv_lt_q : v < 2 ^ q := (Nat.le_mul_of_pos_right _ (by positivity)).trans_lt hv_bound
-  have hrem_mul : rem * 1 ≤ (rem + 1) * b := Nat.mul_le_mul (by omega) hb
-  refine ⟨?_, ?_, Fits.mono ((Nat.shiftRight_le v b).trans_lt hv_lt_q) (by omega),
-    hfit_bound.of_le (by omega)⟩
+  refine ⟨?_, ?_, by fits [Nat.le_mul_of_pos_right v (Nat.two_pow_pos sh)],
+    by fits [Nat.mul_le_mul (by omega : rem ≤ rem + 1) hb]⟩
   · rw [Nat.shiftRight_eq_div_pow]
     exact Nat.div_lt_of_lt_mul (by rwa [← pow_add, show b + rem * b = (rem + 1) * b by ring])
   · rw [Nat.shiftRight_eq_div_pow, pow_add, ← mul_assoc, mul_comm (v / 2 ^ b), mul_assoc]
@@ -1018,13 +1014,10 @@ theorem innerClmulLoop_exec {w tabBase b q x_rem sh_x : ℕ}
       clmul_shiftLeft_lt ((Nat.mul_le_mul_right _ Nat.and_le_left).trans_lt hx_bound)
         ((Nat.mul_le_mul_right _ Nat.and_le_left).trans_lt hy_bound)
     have hacc'_lt := Nat.xor_lt_two_pow hacc_lt hval_sh_lt
-    have hfit_val_sh : Fits w (clmul xc yc <<< (sh_x + sh_y)) := Fits.mono hval_sh_lt hw
-    have hfit_acc' : Fits w (acc ^^^ (clmul xc yc <<< (sh_x + sh_y))) := Fits.mono hacc'_lt hw
     obtain ⟨hy_shr_lt, hy_shr_bound, hfit_y_shr, hfit_rem⟩ :=
       shiftRight_step_bounds hb hw hy_lt hy_bound (by omega) hfit_sh
-    have hfit_sh_next : Fits w (sh_x + sh_y + b) := hfit_sh.of_le (by rw [Nat.succ_mul]; omega)
     refine WP.Exact.exists_exec (WP.Exact.loop_iter (by simp [Cond.Holds, h9, h14]) ?_)
-    wram_exec (disch := first | fits | exact hfit_tabEnd.of_le (by omega) | omega)
+    wram_exec (disch := first | fits [Nat.add_one_mul rem_j b] | omega)
       [innerClmulBody, h2, h4, h5, h7, h8, h13, h14, h15, h16, ← hxc, ← hyc, ← hidx,
         show s.mem (tabBase + idx) = clmul xc yc by rw [htab idx hidx_lt, hidx_u, hidx_v]]
     wram_call (ih (y_rem >>> b) (sh_y + b) (acc ^^^ (clmul xc yc <<< (sh_x + sh_y))) _ hy_shr_lt
@@ -1095,22 +1088,21 @@ theorem outerClmulLoop_exec {w tabBase b q L u : ℕ}
     set xc := x_rem &&& (2 ^ b - 1) with hxc
     obtain ⟨hx_shr_lt, hx_shr_bound, hfit_x_shr, hfit_rem_i⟩ :=
       shiftRight_step_bounds hb hw hx_lt hx_bound (by omega) hfit_sh
-    have hfit_sh_next : Fits w (sh_x + b) := hfit_sh.of_le (by rw [Nat.succ_mul]; omega)
+    have hsh_succ : sh_x + b + rem_i * b + L * b = sh_x + (rem_i + 1) * b + L * b := by ring
     have hacc'_lt : acc ^^^ (clmul xc u <<< sh_x) < 2 ^ (2 * q) :=
       Nat.xor_lt_two_pow hacc_lt (clmul_shiftLeft_lt (sh_y := 0)
         ((Nat.mul_le_mul_right _ Nat.and_le_left).trans_lt hx_bound) (by simpa using hu_bound))
     refine WP.Exact.exists_exec (WP.Exact.loop_iter (by simp [Cond.Holds, h9, h10]) ?_)
-    wram_exec (disch := first | fits | exact hfit_tabEnd.of_le (by omega) | omega)
+    wram_exec (disch := first | fits | omega)
       [outerClmulBody, h1, h4, h5, h6, h11, h12, ← hxc]
     wram_call (innerClmulLoop_exec hb hw hfit_tabEnd hx_bound L u 0 acc _ hu_limbs
-      (by simpa using hu_bound) hacc_lt (hfit_sh.of_le (by omega)) (by regs_frame) (by regs_frame)
+      (by simpa using hu_bound) hacc_lt (by fits) (by regs_frame) (by regs_frame)
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp [hxc])
       (by wram_simp) (by wram_simp) (by wram_simp) htab)
       with s6 ⟨hs6_2, hs6_regs, hs6_mem⟩
-    wram_exec [hs6_regs, h4, h8, h10, h11, h12]
+    wram_exec (disch := first | fits [hsh_succ] | omega) [hs6_regs, h4, h8, h10, h11, h12]
     wram_call (ih (x_rem >>> b) (sh_x + b) (acc ^^^ (clmul xc u <<< sh_x)) _ hx_shr_lt hx_shr_bound
-      hacc'_lt (by rwa [show sh_x + b + rem_i * b + L * b =
-        sh_x + (rem_i + 1) * b + L * b by ring])
+      hacc'_lt (hsh_succ ▸ hfit_sh)
       (by regs_frame) (by wram_simp [hs6_2, hxc]) (by regs_frame) (by regs_frame) (by regs_frame)
       (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp) (by wram_simp) (by wram_simp)
       (fun i hi => by wram_simp [hs6_mem, htab i hi])) with y ⟨hy2, hy_regs, hy_mem⟩
@@ -1156,23 +1148,18 @@ theorem reduceStepCode_exec {w base b U M k c : ℕ} {s : Data 18}
   set r := 3 ^ trinomialStep U M
   set q := trinomialDeg U M
   obtain ⟨hm0, hm1, hm2, hm3, -⟩ := htab
-  have hfit_3r : Fits w (q + r) := Fits.mono
-    ((show q + r ≤ 2 * q by dsimp only [q, trinomialDeg, r]; omega).trans_lt Nat.lt_two_pow_self) hw
-  have hfit_c2r : Fits w (c >>> q) := (Fits.mono hc hw).of_le (Nat.shiftRight_le _ _)
   have hcLow_lt : c &&& (2 ^ q - 1) < 2 ^ q := (and_mask_bounds c q).1
   have hc3_lt : c >>> (q + r) < 2 ^ q := by
     rw [Nat.shiftRight_eq_div_pow]
-    exact (Nat.div_lt_of_lt_mul (by rwa [← pow_add, show q + r + r = 2 * q by
-      dsimp only [q, trinomialDeg, r]; omega])).trans_le
-      (Nat.pow_le_pow_right two_pos (by dsimp only [q, trinomialDeg, r]; omega))
+    exact (Nat.div_lt_of_lt_mul (by rwa [← pow_add, show q + r + r = 2 * q by wram_omega])).trans_le
+      (Nat.pow_le_pow_right two_pos (by wram_omega))
   obtain ⟨-, hc2_sh_lt, hc2_lt⟩ := (rfl : q = 2 * r) ▸ and_mask_bounds (c >>> q) r
-  wram_exec [reduceStepCode, h0, h2, h8, hm0, hm1, hm2, hm3, Nat.add_assoc]
-  · refine ⟨?_, fun _ ⟨_, _⟩ => by wram_simp, rfl⟩
-    wram_simp [reduceTrinomialCode, q, trinomialDeg, r,
-      show 2 * 3 ^ trinomialStep U M + 3 ^ trinomialStep U M = 3 * 3 ^ trinomialStep U M by ring]
-  all_goals
-    exact Fits.mono (w := q)
-      (by (repeat' apply Nat.xor_lt_two_pow); all_goals assumption) (by omega)
+  wram_exec (disch := first | assumption | ((try dsimp only [q, trinomialDeg, r] at *); fits) |
+      omega)
+    [reduceStepCode, h0, h2, h8, hm0, hm1, hm2, hm3, Nat.add_assoc]
+  refine ⟨?_, fun _ ⟨_, _⟩ => by wram_simp, rfl⟩
+  wram_simp [reduceTrinomialCode, q, trinomialDeg, r,
+    show 2 * 3 ^ trinomialStep U M + 3 ^ trinomialStep U M = 3 * 3 ^ trinomialStep U M by ring]
 
 /-- Body of `hornerLoop` on `Data 18`: decrements `j` (`reg 3`), multiplies `acc` (`reg 2`) by
 `u` (`reg 1`) in `TrinomialField (trinomialStep U M)` via `outerClmulLoop` and `reduceStepCode`,
@@ -1202,7 +1189,7 @@ private theorem fits_two_mul_limbCount {w base b q k : ℕ}
   have h2b_lt : 2 * b < w := hfit.lt_of_pow_le (by wram_omega)
   have hlt : w - 1 < 2 ^ (w - 1) := Nat.lt_two_pow_self
   have hpow : 2 ^ w = 2 ^ (w - 1) * 2 := by rw [← pow_succ, Nat.sub_add_cancel (by omega : 1 ≤ w)]
-  dsimp only [Fits, limbCountFromB] at *; omega
+  wram_omega
 
 private theorem horner_step_arith {t k m : ℕ} (hm : m + 1 ≤ k)
     (c : Fin k → Fin (2 ^ (2 * 3 ^ t))) {u : ℕ} (hu : u < 2 ^ (2 * 3 ^ t))
@@ -1334,7 +1321,7 @@ all memory. -/
 
 /-- Exact instruction count of `evalCode k` for chunk width `b`, universe `U`, output bits `M`,
 and independence parameter `k`. -/
-@[expose] def evalStepsFromB (b U M k : ℕ) : ℕ :=
+@[expose, local wram_arith] def evalStepsFromB (b U M k : ℕ) : ℕ :=
   let L := limbCountFromB b (trinomialDeg U M)
   ((11 * L + 12) * L + 30) * k + 19
 
@@ -1400,7 +1387,7 @@ theorem evalCode_execWithin_fromB {w base b U M k : ℕ}
   have hd2_eval : d2.regs 2 = (trinomialPolyEval t k U c u).val := by
     simpa [trinomialPolyEval, polynomialHash] using hd2_2
   wram_exec [evalMaskCode, hd2_0, hd2_mem, hd1_mem, hm4, hd2_eval]
-  exact ⟨by dsimp only [evalStepsFromB]; omega, by wram_simp [hd2_0], by wram_simp [hd2_1],
+  exact ⟨by wram_omega, by wram_simp [hd2_0], by wram_simp [hd2_1],
     by wram_simp [t]; exact (val_trinomialPolyHash t k U M c u).symm,
     by wram_simp [hd2_mem, hd1_mem]⟩
 

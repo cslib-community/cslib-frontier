@@ -11,15 +11,15 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Counting
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -127,17 +127,8 @@ private theorem andreev_input_bounds (b : ℕ) :
     simp only [N]
     have hmul : b * m ≤ 2 ^ b := Nat.mul_div_le (2 ^ b) b
     exact_mod_cast (by omega : 2 ^ b + b * m ≤ 2 * 2 ^ b)
-  have hlogN_ge : (b : ℝ) ≤ Real.logb 2 N := by
-    rw [← Real.logb_two_pow b]
-    exact Real.logb_le_logb_of_le one_lt_two (by positivity) hN_ge
-  have hlogN_le : Real.logb 2 N ≤ (b : ℝ) + 1 := by
-    calc
-      Real.logb 2 N ≤ Real.logb 2 (2 * (2 : ℝ) ^ b) :=
-        Real.logb_le_logb_of_le one_lt_two (by positivity) hN_le
-      _ = 1 + (b : ℝ) := by
-        rw [Real.logb_mul two_ne_zero (by positivity), Real.logb_self_eq_one one_lt_two,
-          Real.logb_two_pow]
-      _ = (b : ℝ) + 1 := by ring
+  have hlogN_ge : (b : ℝ) ≤ Real.logb 2 N := by real_log [Real.logb, hN_ge]
+  have hlogN_le : Real.logb 2 N ≤ (b : ℝ) + 1 := by real_log [Real.logb, hN_le]
   exact ⟨hN_ge, hN_le, hlogN_ge, hlogN_le⟩
 
 private theorem andreev_block_size_bounds {b : ℕ} (hb : 1 ≤ b)
@@ -153,22 +144,20 @@ private theorem andreev_block_size_bounds {b : ℕ} (hb : 1 ≤ b)
     exact Nat.div_pos h1 (by omega)
   have hm_ge : (2 ^ b : ℝ) / (2 * (b : ℝ)) ≤ (m : ℝ) := by
     have hdiv : 2 ^ b < b * (m + 1) := Nat.lt_mul_div_succ (2 ^ b) (by omega)
-    have hdiv_r : (2 ^ b : ℝ) < (b : ℝ) * ((m : ℝ) + 1) := by exact_mod_cast hdiv
     have hb_pos : (0 : ℝ) < (b : ℝ) := by positivity
     have h1_le : (1 : ℝ) ≤ (2 ^ b : ℝ) / (2 * (b : ℝ)) := by
       rw [le_div_iff₀ (by positivity), one_mul]
       exact_mod_cast (by nlinarith : 2 * b ≤ 2 ^ b)
     have hdiv_m : (2 ^ b : ℝ) / (b : ℝ) - 1 < (m : ℝ) := by
       rw [div_sub_one hb_pos.ne', div_lt_iff₀ hb_pos]
-      nlinarith
+      cast_nlinarith
     have hhalf : (2 ^ b : ℝ) / (b : ℝ) - (2 ^ b : ℝ) / (2 * (b : ℝ)) =
         (2 ^ b : ℝ) / (2 * (b : ℝ)) := by ring
     linarith [h1_le, hhalf, hdiv_m]
   have hm_le : (m : ℝ) ≤ (2 ^ b : ℝ) / (b : ℝ) := by
     have hmul : b * m ≤ 2 ^ b := Nat.mul_div_le (2 ^ b) b
-    have hmul_r : (b : ℝ) * (m : ℝ) ≤ (2 ^ b : ℝ) := by exact_mod_cast hmul
     rw [le_div_iff₀ (by positivity)]
-    linarith
+    cast_linarith
   exact ⟨hm_pos_nat, hm_ge, hm_le⟩
 
 private theorem andreev_shrinkage_sandwich {b m : ℕ} {p : ℝ}
@@ -186,9 +175,8 @@ private theorem andreev_shrinkage_sandwich {b m : ℕ} {p : ℝ}
   obtain ⟨f, hf_comp, hf_sz⟩ := exists_computes_leafSize_eq g
   have hexp_ub := expected_formulaSize_restrict_le hp0 hp1 f
   rw [show f.eval interpretation = g from funext fun x => hf_comp x] at hexp_ub
-  have hLf_le : (f.leafSize : ℝ) ≤ (formulaSize (andreev b m) : ℝ) := by
-    rw [hf_sz]
-    exact_mod_cast formulaSize_comp_fill_le (andreev b m) (andreevFixTable b m h)
+  have hLf_le : (f.leafSize : ℝ) ≤ (formulaSize (andreev b m) : ℝ) :=
+    hf_sz ▸ Nat.cast_le.mpr (formulaSize_comp_fill_le (andreev b m) (andreevFixTable b m h))
   have h1p_ge5 : (5 : ℝ) ≤ 1 / p := by rw [le_div_iff₀ hp0]; linarith
   have hlogp_0 : 0 ≤ Real.logb 2 (1 / p) := Real.logb_nonneg one_lt_two (by linarith)
   have hM_bound :
@@ -237,26 +225,16 @@ private theorem andreev_restriction_log_bounds {b m : ℕ} (hb64 : 64 ≤ b) {N 
       Real.logb 2 (1 / p) ≤ (b : ℝ) := by
   have hloglogN_ge : (6 : ℝ) ≤ Real.logb 2 (Real.logb 2 N) := by
     have h64 : (64 : ℝ) ≤ Real.logb 2 N := le_trans (by exact_mod_cast hb64) hlogN_ge
-    have h6_eq : (6 : ℝ) = Real.logb 2 ((2 : ℝ) ^ (6 : ℕ)) := by
-      rw [Real.logb_two_pow]; norm_num
-    rw [h6_eq]
-    exact Real.logb_le_logb_of_le one_lt_two (by norm_num) (by norm_num at h64 ⊢; linarith)
+    generalize Real.logb 2 N = L at h64 ⊢
+    real_log [Real.logb, h64]
   have hlog2b_le : Real.log (2 * (b : ℝ)) ≤ Real.logb 2 (Real.logb 2 N) * 2 := by
-    have hlog2_le : Real.log 2 ≤ 1 :=
-      Real.log_two_lt_one.le
-    have hdiv : Real.log (2 * (b : ℝ)) ≤ Real.logb 2 (2 * (b : ℝ)) := by
-      rw [Real.logb, le_div_iff₀ (Real.log_pos one_lt_two)]
-      exact mul_le_of_le_one_right hlog_pos.le hlog2_le
-    have h2b_le : (2 * (b : ℝ)) ≤ (Real.logb 2 N) ^ 2 := by
-      have hb_le_N : (b : ℝ) ≤ Real.logb 2 N := hlogN_ge
-      nlinarith [show (64 : ℝ) ≤ (b : ℝ) by exact_mod_cast hb64]
-    have hlogb_sq : Real.logb 2 (2 * (b : ℝ)) ≤ 2 * Real.logb 2 (Real.logb 2 N) := by
-      calc
-        Real.logb 2 (2 * (b : ℝ)) ≤ Real.logb 2 ((Real.logb 2 N) ^ 2) :=
-          Real.logb_le_logb_of_le one_lt_two (by positivity) h2b_le
-        _ = 2 * Real.logb 2 (Real.logb 2 N) := by
-          rw [Real.logb_pow]; norm_num
-    linarith
+    have h2b_le : (2 * (b : ℝ)) ≤ (Real.logb 2 N) ^ 2 := by cast_nlinarith
+    have hL1 : 1 ≤ Real.logb 2 N := by cast_linarith
+    have hlog_le : Real.log (2 * (b : ℝ)) ≤ 2 * Real.log (Real.logb 2 N) := by
+      generalize Real.logb 2 N = L at hL1 h2b_le ⊢
+      real_log [h2b_le]
+    rw [Real.logb, div_mul_eq_mul_div, le_div_iff₀ (Real.log_pos one_lt_two)]
+    nlinarith [Real.log_two_lt_one, Real.log_nonneg hL1]
   have h1p_le_2b : 1 / p ≤ (2 : ℝ) ^ b := by
     have hlog_ge1 : 1 ≤ Real.log (2 * (b : ℝ)) :=
       (Real.one_lt_log_of_three_le (by exact_mod_cast (by omega : 3 ≤ 2 * b))).le
@@ -265,11 +243,7 @@ private theorem andreev_restriction_log_bounds {b m : ℕ} (hb64 : 64 ≤ b) {N 
       _ ≤ (m : ℝ) := div_le_self (Nat.cast_nonneg _) hlog_ge1
       _ ≤ (2 ^ b : ℝ) / (b : ℝ) := hm_le
       _ ≤ (2 ^ b : ℝ) := div_le_self (by positivity) (by exact_mod_cast (by omega : 1 ≤ b))
-  have hlogp_le_b : Real.logb 2 (1 / p) ≤ (b : ℝ) := by
-    calc
-      Real.logb 2 (1 / p) ≤ Real.logb 2 ((2 : ℝ) ^ b) :=
-        Real.logb_le_logb_of_le one_lt_two (by positivity) h1p_le_2b
-      _ = (b : ℝ) := by rw [Real.logb_two_pow]
+  have hlogp_le_b : Real.logb 2 (1 / p) ≤ (b : ℝ) := by real_log [Real.logb, h1p_le_2b]
   exact ⟨hloglogN_ge, hlog2b_le, hlogp_le_b⟩
 
 private theorem andreev_quadratic_term_le {L p N : ℝ}
@@ -278,10 +252,7 @@ private theorem andreev_quadratic_term_le {L p N : ℝ}
     (hp_le : p ≤ 8 * a * z / N) :
     12001 * p ^ 2 * L * Real.logb 2 (1 / p) * Real.sqrt (Real.logb 2 (1 / p)) ≤
       768064 * L * (a ^ (7 / 2 : ℝ) * z ^ 2) / N ^ 2 := by
-  have hrpow : a ^ (7 / 2 : ℝ) = a ^ 3 * Real.sqrt a := by
-    rw [show (7 / 2 : ℝ) = (3 : ℕ) + (1 / 2 : ℝ) by norm_num,
-      Real.rpow_add_of_nonneg ha.le (by norm_num) (by norm_num), Real.rpow_natCast,
-      Real.sqrt_eq_rpow]
+  have hrpow : a ^ (7 / 2 : ℝ) = a ^ 3 * Real.sqrt a := by real_log
   calc
     _ ≤ 12001 * (8 * a * z / N) ^ 2 * L * a * Real.sqrt a := by gcongr
     _ = _ := by rw [hrpow]; ring
@@ -378,7 +349,7 @@ theorem andreev_almost_cubic_formulaSize_lower_bound :
     (hlogp_le_b.trans hlogN_ge) hp_bound
   have hquarter : (formulaSize h : ℝ) / 4 ≤
       12001 * p ^ 2 * L * Real.logb 2 (1 / p) * Real.sqrt (Real.logb 2 (1 / p)) := by
-    linarith only [hmain_ineq, show (4 : ℝ) ≤ (formulaSize h : ℝ) by exact_mod_cast hfour]
+    cast_linarith [hmain_ineq]
   have hbase : N / (24 * z) ≤ (formulaSize h : ℝ) / 4 := by
     rw [div_le_iff₀ (by positivity)]
     nlinarith only [hLower]
@@ -410,15 +381,11 @@ theorem pow_three_sub_le_formulaSize_andreev :
   have hlog : 2 ≤ Real.logb 2 N := hb'.trans hlog_lo
   have hloglog0 : 0 < Real.logb 2 (Real.logb 2 N) := Real.logb_pos one_lt_two (by linarith)
   have hloglog : Real.logb 2 (Real.logb 2 N) ≤ b := by
-    calc
-      _ ≤ Real.logb 2 ((2 : ℝ) ^ b) := Real.logb_le_logb_of_le one_lt_two (by linarith)
-        (hlog_hi.trans (by exact_mod_cast Nat.succ_le_of_lt (Nat.lt_two_pow_self (n := b))))
-      _ = _ := Real.logb_two_pow b
-  have h74 : (Real.logb 2 N) ^ (7 / 2 : ℝ) ≤ (Real.logb 2 N) ^ (4 : ℕ) := by
-    calc
-      _ ≤ (Real.logb 2 N) ^ (4 : ℝ) :=
-        Real.rpow_le_rpow_of_exponent_le (by linarith) (by norm_num)
-      _ = _ := by norm_cast
+    have h2b : Real.logb 2 N ≤ (2 : ℝ) ^ b :=
+      hlog_hi.trans (by exact_mod_cast Nat.succ_le_of_lt (Nat.lt_two_pow_self (n := b)))
+    generalize Real.logb 2 N = L at hlog h2b ⊢
+    real_log [Real.logb, h2b]
+  have h74 : (Real.logb 2 N) ^ (7 / 2 : ℝ) ≤ (Real.logb 2 N) ^ (4 : ℕ) := by real_log
   have hD : (Real.logb 2 N) ^ (7 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 3 ≤
       ((b : ℝ) + 1) ^ 7 := by
     have hu : (Real.logb 2 N) ^ (4 : ℕ) ≤ ((b : ℝ) + 1) ^ 4 := by gcongr
@@ -428,19 +395,15 @@ theorem pow_three_sub_le_formulaSize_andreev :
         exact mul_le_mul (h74.trans hu) hv (by positivity) (by positivity)
       _ = _ := by ring
   have hpow : ((2 : ℝ) ^ ε) ^ b ≤ N ^ ε := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2),
-      mul_comm ε, Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast]
-    gcongr
+    have hN' : (2 : ℝ) ^ b ≤ N := hN
+    real_log [hN']
   have hden : (Real.logb 2 N) ^ (7 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 3 ≤ c * N ^ ε := by
     rw [mul_comm c, ← div_le_iff₀ hc]
     exact ((div_le_div_of_nonneg_right hD hc.le).trans (by
       simpa only [div_eq_mul_inv, one_mul, mul_one, mul_comm] using (hB₂ b (by
         omega)).le)).trans hpow
   calc
-    N ^ (3 - ε) = N ^ (3 : ℝ) / N ^ ε := Real.rpow_sub hN0 3 ε
-    _ = (c * N ^ 3) / (c * N ^ ε) := by
-      field_simp [hc.ne', (Real.rpow_pos_of_pos hN0 ε).ne']
-      norm_cast
+    N ^ (3 - ε) = (c * N ^ 3) / (c * N ^ ε) := by real_log
     _ ≤ (c * N ^ 3) /
           ((Real.logb 2 N) ^ (7 / 2 : ℝ) * (Real.logb 2 (Real.logb 2 N)) ^ 3) := by gcongr
     _ ≤ _ := hB₁ b (by omega)

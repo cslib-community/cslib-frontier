@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Compacted Feistel-Dispatched Lookup and Split Insertion (`Memory.Prog`)
@@ -47,6 +48,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-- Resolve physical slot `phys` through `denseOfPhysGenProg` and overwrite its value with `v_new`
 (`¬ReadsWidth`). -/
@@ -59,11 +62,9 @@ theorem memoryCost_compWritePhysValGenProg_le
     (d : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compWritePhysValGenProg d) s ≤ 8 := by
   rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, phys⟩, v_new⟩
-  dsimp only [compWritePhysValGenProg]
-  simp only [Realization.memoryCost_bind', runClient_state_denseOfPhysGenProg,
+  have := memoryCost_denseOfPhysGenProg_le ((cp, metaBase), phys) s
+  prog_cost [compWritePhysValGenProg, runClient_state_denseOfPhysGenProg,
     memoryCost_writeCompValGenProg]
-  have h1 := memoryCost_denseOfPhysGenProg_le ((cp, metaBase), phys) s
-  omega
 
 /-- Precondition for `compWritePhysValGenProg`. -/
 @[expose] def CompWritePhysValPre (w : ℕ) :
@@ -160,9 +161,8 @@ theorem validProg_compQueryWithHashGen {w : ℕ} {d : (CompParams × (ℕ × ℕ
   rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨u, h_q⟩⟩
   obtain ⟨hfc_pre, hsb_pre⟩ := h
   dsimp only [compQueryWithHashGenProg]
-  refine validProg_bind (validProg_compFeistelCoords _ s) ?_
-  rw [clientState_compFeistelCoordsProg]
-  exact validProg_compQueryBodyGen hsb_pre
+  valid_prog [validProg_compFeistelCoords _ s, validProg_compQueryBodyGen hsb_pre]
+    with [clientState_compFeistelCoordsProg]
 
 /-- State, result, and cost reduction of `compQueryWithHashGenProg` to `compQueryBodyGenProg` at
 the extracted Feistel coordinates `(b, q, m)`. -/
@@ -245,23 +245,15 @@ theorem validProg_compInsertSearchWithHashGen {w : ℕ}
   obtain ⟨_, hsb_pre⟩ := h
   obtain ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items,
     hb, hm_lt, hchain, hc_lt⟩ := hsb_pre
-  have hst := (compSearchBucketGenProg_spec (q_target := u >>> cpBucketBits (mkCompParams U V w N))
-    henv hcpl hslot hm_items hb hm_lt hchain hc_lt).1
-  dsimp only [compInsertSearchWithHashGenProg, compPackInsertSearchResProg]
-  refine validProg_bind (validProg_compFeistelCoords _ s) ?_
-  rw [clientState_compFeistelCoordsProg]
-  refine validProg_bind (validProg_compSearchBucketGen
-    ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items, hb, hm_lt, hchain, hc_lt⟩) ?_
-  rcases (Memory.spec 0).clientResult s
-      (compSearchBucketGenProg
-        ((((mkCompParams U V w N, (metaBase, itemBase)),
-          ((h_q &&& cpBucketMask (mkCompParams U V w N)) ^^^
-            (u &&& cpBucketMask (mkCompParams U V w N)),
-            u >>> cpBucketBits (mkCompParams U V w N))),
-          h_q >>> cpBucketBits (mkCompParams U V w N)))) with ⟨⟨found, j⟩, phys⟩
-  rcases (Memory.spec 0).clientResult s
-      (compFeistelCoordsProg (mkCompParams U V w N, (u, h_q))) with ⟨⟨b0, q0⟩, m0⟩
-  exact validProg_pure _
+  dsimp only [compInsertSearchWithHashGenProg]
+  valid_prog with [clientState_compFeistelCoordsProg]
+  · exact validProg_compFeistelCoords _ s
+  · exact validProg_compSearchBucketGen
+      ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items, hb, hm_lt, hchain, hc_lt⟩
+  · rcases (Memory.spec 0).clientResult s (compSearchBucketGenProg _) with ⟨⟨found, j⟩, phys⟩
+    rcases (Memory.spec 0).clientResult s (compFeistelCoordsProg _) with ⟨⟨b0, q0⟩, m0⟩
+    dsimp only [compPackInsertSearchResProg]
+    exact validProg_pure _
 
 /-- State, result, and cost reduction of `compInsertSearchWithHashGenProg` to
 `compSearchBucketGenProg` at the extracted Feistel coordinates `(b, q, m)`. -/
@@ -404,16 +396,15 @@ theorem compInsertAppendNewGenProg_effect {metaBase itemBase U V w N m_cap b m u
   have hcost_tot : memoryCost (compInsertAppendNewGenProg d) s ≤
       22 + memoryCost (compPushBackSlotGenProg
         ((((mkCompParams U V w N, (metaBase, itemBase)), b), q), v)) s := by
-    dsimp only [d, compInsertAppendNewGenProg]
+    have := memoryCost_readCompBucketCountGenProg_le ((mkCompParams U V w N, metaBase), b) s
+    have hc2 := memoryCost_compPrependIfIndexedGenProg_le
+      (((mkCompParams U V w N, metaBase), (b, m)), j_new) s₁
+    dsimp only [d, compInsertAppendNewGenProg, s₁, q, j_new] at hc2 ⊢
     rw [memoryCost_bind_of_clientState_eq (clientState_compExtractQuotGenProg _ s) _,
       memoryCost_compExtractQuotGenProg, clientResult_compExtractQuotGenProg,
       memoryCost_bind_of_clientState_eq (clientState_readCompBucketCountGenProg _ s) _,
-      clientResult_readCompBucketCountGenProg hb, Realization.memoryCost_bind']
-    have hc1 := memoryCost_readCompBucketCountGenProg_le ((mkCompParams U V w N, metaBase), b) s
-    have hc2 := memoryCost_compPrependIfIndexedGenProg_le
-      (((mkCompParams U V w N, metaBase), (b, m)), j_new) s₁
-    dsimp only [s₁, q, j_new] at hc2 ⊢
-    omega
+      clientResult_readCompBucketCountGenProg hb]
+    prog_cost
   rw [hgm'_eq]
   exact ⟨by rw [hs'_eq]; exact hfr_pb.trans hfr_pr,
     by rw [hs'_eq]; exact hcpl_pr,
@@ -465,23 +456,21 @@ theorem validProg_compInsertAppendNewGen {w : ℕ}
   have hq_eq : keyQuotient (bucketBits N) u = u >>> bucketBits N :=
     (Nat.shiftRight_eq_div_pow u (bucketBits N)).symm
   have hq_lt' : keyQuotient (bucketBits N) u < 2 ^ quotientBits U N := by rwa [hq_eq]
-  dsimp only [compInsertAppendNewGenProg]
-  refine validProg_bind (validProg_compExtractQuotGen _ _) ?_
-  rw [clientState_compExtractQuotGenProg, clientResult_compExtractQuotGenProg]
-  refine validProg_bind
-    (validProg_readCompBucketCountGen
-      ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-        rfl, henv.meta_le_frontier, hslot, hb⟩) ?_
-  rw [clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb]
-  refine validProg_bind
-    (validProg_compPushBackSlotGen
-      ⟨U, V, N, m_cap, s_fix, rfl, henv, hcpl, hslot, hb, htot, hm_cap, hq_lt', hv_lt⟩) ?_
   obtain ⟨hfr_pb, -, _⟩ :=
     compPushBackSlotGenProg_effect henv hcpl hslot hb htot hm_cap hq_lt' hv_lt
   have hlm_s₁ := compLmAt_pushBackSlot_eq henv hcpl hslot hb htot hm_cap hq_lt' hv_lt
-  exact validProg_compPrependIfIndexedGen
-    ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-      rfl, hfr_pb.frontier_eq.symm ▸ henv.meta_le_frontier, hb, hm, by rw [hlm_s₁]; exact hold⟩
+  dsimp only [compInsertAppendNewGenProg]
+  valid_prog with [clientState_compExtractQuotGenProg, clientResult_compExtractQuotGenProg,
+    clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb]
+  · exact validProg_compExtractQuotGen _ _
+  · exact validProg_readCompBucketCountGen
+      ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
+        rfl, henv.meta_le_frontier, hslot, hb⟩
+  · exact validProg_compPushBackSlotGen
+      ⟨U, V, N, m_cap, s_fix, rfl, henv, hcpl, hslot, hb, htot, hm_cap, hq_lt', hv_lt⟩
+  · exact validProg_compPrependIfIndexedGen
+      ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
+        rfl, hfr_pb.frontier_eq.symm ▸ henv.meta_le_frontier, hb, hm, by rw [hlm_s₁]; exact hold⟩
 
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

@@ -28,7 +28,9 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.PolynomialAgreement
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Roots
@@ -316,8 +318,7 @@ private theorem natDegree_and_coeff_qsHomogPoly {n : ℕ} (d : ℕ) (F_poly : Mv
           (coeff_qsWirePoly_eq_one w v i).1 (m i)).2, (coeff_qsWirePoly_eq_one w v i).2]
     have hleft : (Polynomial.C (F_poly.coeff m) *
         Polynomial.X ^ (d - m.sum fun _ e => e)).natDegree ≤
-        d - m.sum fun _ e => e :=
-      (Polynomial.natDegree_C_mul_le _ _).trans (Polynomial.natDegree_X_pow_le _)
+        d - m.sum fun _ e => e := by nat_degree
     have hmul := natDegree_mul_le_and_coeff hleft hprod.1
     rw [Nat.sub_add_cancel hm_le] at hmul
     refine ⟨hmul.1, ?_⟩
@@ -681,10 +682,7 @@ theorem qsMaskedCheckSimulate_accepts {d : ℕ} (hd : 1 ≤ d)
     {view : (F × (Fin (n + (d - 1)) → F)) × Transcript (qsMaskedCheckSpec F ι n d)}
     (hv : view ∈ (ProbComp.eval (qsMaskedCheckSimulate d constraints)).support) :
     QSMaskedCheckAccepts d constraints view.1 view.2 := by
-  simp only [qsMaskedCheckSimulate, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype,
-    true_and, PMF.mem_support_pure_iff] at hv
-  obtain ⟨delta, q, d_corr, r, hiReply, rfl⟩ := hv
+  supp_cases hv [qsMaskedCheckSimulate] with ⟨delta, q, d_corr, r, hiReply, rfl⟩
   change qsMaskedCheckValue d constraints delta q d_corr r =
     qsPolySum d (qsConsReply d _ hiReply) delta
   rw [qsPolySum_qsConsReply hd]
@@ -824,9 +822,7 @@ private theorem uniform_qsMaskedPrefix {α : Type} (d : ℕ) (w : Fin n → F) (
       let b ← PMF.uniformOfFintype (Fin (d - 1) → F)
       let uv := (qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)
       f uv.1 uv.2) := by
-  have h := congrArg (fun p => p.bind (fun uv => f uv.1 uv.2))
-    (PMF.uniformOfFintype_map_equiv (qsMaskedPrefixEquiv d w delta).symm)
-  simpa only [pmf_norm, ← PMF.uniformOfFintype_prod] using h.symm
+  relabel_uniform (qsMaskedPrefixEquiv d w delta).symm
 
 omit [DecidableEq F] [DecidableEq ι] in
 private theorem uniform_qsMaskedReply {α : Type} {d : ℕ} (hd : 1 ≤ d)
@@ -1087,9 +1083,7 @@ theorem qsMaskedCheckReceiverSimulate_accepts {Aux View : Type} {d : ℕ} (hd : 
       (ProbComp.eval (qsMaskedCheckReceiverSimulate d constraints V z)).support) :
     QSMaskedCheckAccepts d constraints share transcript := by
   rw [qsMaskedCheckReceiverSimulate_eq] at hv
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hv
-  rcases hv with ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _⟩, _, _, _, _, _, _, _, rfl, rfl, -⟩
+  supp_cases hv
   change qsMaskedCheckValue d constraints _ _ _ _ = qsPolySum d (qsConsReply d _ _) _
   rw [qsPolySum_qsConsReply hd]
   ring
@@ -1127,10 +1121,7 @@ private theorem qsDiffPoly_ne_zero (d : ℕ) (P : Polynomial F) (a : Fin d → F
 private theorem natDegree_qsDiffPoly_le {d : ℕ} {P : Polynomial F} (hdeg : P.natDegree ≤ d)
     (a : Fin d → F) :
     (qsDiffPoly d P a).natDegree ≤ d := by
-  refine (Polynomial.natDegree_sub_le _ _).trans
-    (max_le hdeg (Polynomial.natDegree_sum_le_of_forall_le _ _ fun k _ => ?_))
-  exact (Polynomial.natDegree_C_mul_le _ _).trans
-    ((Polynomial.natDegree_X_pow_le _).trans k.isLt.le)
+  nat_degree [qsDiffPoly]
 
 /-- For any injective challenge map `ι : C ↪ F` and any polynomial `P` of degree at most `d` with
 nonzero degree-`d` coefficient, at most `d` challenges satisfy `P.eval (ι c) = qsPolySum d a (ι c)`.
@@ -1195,8 +1186,8 @@ private theorem toOuterMeasure_qsHomogSum_bind_le [DecidableEq F] {C ι : Type}
       decide (P_batch.eval (ι_C c) = qsPolySum d reply (ι_C c))).toOuterMeasure {true} ≤ _
   rw [PMF.toOuterMeasure_map_apply]
   have hdeg_b : P_batch.natDegree ≤ d := by
-    refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ => ?_
-    exact (Polynomial.natDegree_C_mul_le _ _).trans (natDegree_qsHomogPoly_le (hdeg i) w v)
+    have _ (i : ι) := natDegree_qsHomogPoly_le (hdeg i) w v
+    nat_degree
   have hcoeff_b : P_batch.coeff d =
       ∑ i : ι, weights i * MvPolynomial.eval w (constraints i) := by
     simp only [P_batch, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul,

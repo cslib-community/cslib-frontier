@@ -62,6 +62,9 @@ certificates (`realizesBounded_readPackedGen`, `realizesBounded_writePackedGen`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizes_writePackedGen`: uniform
   parameter-free `RealizesBounded .exact` / `Realizes .exact` certificates for `readPackedGenProg`
   and `writePackedGenProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.memoryCost_readPackedGen`,
+  `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.memoryCost_writePackedGen`:
+  exact `memoryCost` equations for `readPackedGenProg` and `writePackedGenProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.framedTriple_readPackedGen`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.framedTriple_writePackedGen`: framed
   correctness-and-cost triples for `readPackedGenProg` and `writePackedGenProg` at arbitrary
@@ -194,6 +197,18 @@ theorem writePackedCode_not_readsWidth :
 @[expose] def writePackedGenProg : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog Unit
   | ((((base, offset), (k, w)), idx), val) => writePackedProg base offset k w idx val
 
+/-- Exact `2`-query cost of `readPackedGenProg`. -/
+theorem memoryCost_readPackedGen (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
+    memoryCost (readPackedGenProg d) s = 2 := by
+  rcases d with ⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩
+  rfl
+
+/-- Exact `4`-query cost of `writePackedGenProg`. -/
+theorem memoryCost_writePackedGen (d : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (writePackedGenProg d) s = 4 := by
+  rcases d with ⟨⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩, val⟩
+  rfl
+
 /-- Framed correctness-and-cost triple for `readPackedGenProg` at arbitrary `base + offset`: reads
 `readPacked (base + offset) k w s.mem idx` in at most `2` memory operations with an empty
 modification frame. -/
@@ -277,7 +292,6 @@ theorem realizesBounded_readPackedGen :
     have hprep_w : ∃ x₄, ExecWithin w (prep src tmp) x x₄ 4 ∧ x₄.mem = x.mem ∧
         x₄.regs (tmp 2) = base + offset ∧ x₄.regs (tmp 1) = idx ∧ x₄.regs (tmp 8) = w' ∧
         x₄.regs (tmp 9) = k ∧ ∀ i, (∀ j, tmp j ≠ i) → x₄.regs i = x.regs i := by
-      refine WP.exists_execWithin ?_
       dsimp only [prep]
       wram_exec [hsrc0, hsrc1]
       refine ⟨rfl, by wram_simp, by wram_simp [hsrc4], by wram_simp [hsrc3], by wram_simp [hsrc2],
@@ -349,7 +363,6 @@ theorem realizesBounded_writePackedGen :
         x₅.regs (tmp 0) = base + offset ∧ x₅.regs (tmp 1) = idx ∧ x₅.regs (tmp 2) = val ∧
         x₅.regs (tmp 8) = w ∧ x₅.regs (tmp 9) = k ∧
         ∀ i, (∀ j, tmp j ≠ i) → x₅.regs i = x.regs i := by
-      refine WP.exists_execWithin ?_
       dsimp only [prep]
       wram_exec [hsrc0, hsrc1]
       refine ⟨rfl, by wram_simp, by wram_simp [hsrc4], by wram_simp [hsrc5],

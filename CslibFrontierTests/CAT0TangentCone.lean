@@ -6,7 +6,7 @@ Authors: Vincent Liew
 
 module
 
-public import CslibFrontier.Foundations.Geometry.CAT0.HadamardClass
+public import CslibFrontier.Foundations.Geometry.CAT0.Tables
 
 /-! A concrete Hadamard class and a tangent cone of the real line in that class. -/
 

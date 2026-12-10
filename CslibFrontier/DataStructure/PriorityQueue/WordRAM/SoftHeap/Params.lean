@@ -14,7 +14,6 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Rat.Floor
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
-import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Lemmas
@@ -107,15 +106,12 @@ theorem targetSize_succ (r k : ℕ) :
   · simp [targetSize, hk]
   · by_cases hkr : k = r
     · subst hkr
-      simp only [targetSize, le_rfl, ↓reduceIte, hk, Nat.add_sub_cancel_left]
-      norm_num
+      simp [targetSize]
     · have hne : ¬ (k ≤ r) := by omega
       by_cases hmod : (k + 1 - r) % 2 = 1 <;>
         simp only [targetSize, hk, hne, hmod, ↓reduceIte]
-      · have hq : (k + 1 - r + 1) / 2 = (k - r + 1) / 2 + 1 := by omega
-        rw [hq, Nat.pow_succ, Nat.mul_two]
-      · have hq : (k + 1 - r + 1) / 2 = (k - r + 1) / 2 := by omega
-        rw [hq]
+      · rw [show (k + 1 - r + 1) / 2 = (k - r + 1) / 2 + 1 by omega, Nat.pow_succ, Nat.mul_two]
+      · rw [show (k + 1 - r + 1) / 2 = (k - r + 1) / 2 by omega]
 
 /-- `targetSize r k` is even whenever `r < k`. -/
 theorem targetSize_even_of_gt {r k : ℕ} (hk : r < k) : 2 ∣ targetSize r k := by
@@ -125,20 +121,18 @@ theorem targetSize_even_of_gt {r k : ℕ} (hk : r < k) : 2 ∣ targetSize r k :=
 private theorem targetSize_even_step (r t : ℕ) : targetSize r (r + 2 * t) = 2 ^ t := by
   dsimp only [targetSize]
   split_ifs with hle
-  · have : t = 0 := by omega
-    subst this; rfl
-  · have hq : (r + 2 * t - r + 1) / 2 = t := by omega
-    rw [hq]
+  · obtain rfl : t = 0 := by omega
+    rfl
+  · rw [show (r + 2 * t - r + 1) / 2 = t by omega]
 
 private theorem targetSize_odd_step (r t : ℕ) : targetSize r (r + 2 * t + 1) = 2 * 2 ^ t := by
-  have hne : ¬ (r + 2 * t + 1 ≤ r) := by omega
-  have hq : (r + 2 * t + 1 - r + 1) / 2 = t + 1 := by omega
-  simp only [targetSize, hne, ↓reduceIte]
-  rw [hq, Nat.pow_succ, Nat.mul_comm]
+  simp only [targetSize, show ¬ (r + 2 * t + 1 ≤ r) by omega, ↓reduceIte,
+    show (r + 2 * t + 1 - r + 1) / 2 = t + 1 by omega]
+  rw [Nat.pow_succ, Nat.mul_comm]
 
 /-- Every rank `k` satisfies `k ≤ targetSize r k + r`. -/
 theorem rank_le_targetSize_add (r k : ℕ) : k ≤ targetSize r k + r := by
-  have hpow : ∀ t : ℕ, 2 * t ≤ 2 ^ t := fun t => by
+  have hpow (t : ℕ) : 2 * t ≤ 2 ^ t := by
     induction t with
     | zero => omega
     | succ t ih =>
@@ -147,14 +141,9 @@ theorem rank_le_targetSize_add (r k : ℕ) : k ≤ targetSize r k + r := by
       omega
   by_cases hk : k ≤ r
   · omega
-  · rcases Nat.even_or_odd (k - r) with ⟨t, ht⟩ | ⟨t, ht⟩
-    · have hk' : k = r + 2 * t := by omega
-      have := hpow t
-      rw [hk', targetSize_even_step]; omega
-    · have hk' : k = r + 2 * t + 1 := by omega
-      have := hpow t
-      have hpos : 0 < 2 ^ t := Nat.two_pow_pos t
-      rw [hk', targetSize_odd_step]; omega
+  · have := hpow ((k - r + 1) / 2)
+    simp only [targetSize, hk, ↓reduceIte]
+    omega
 
 /-- Maximum number of items stored at a single soft-heap node of rank `k` under threshold `r`. -/
 @[expose] def sizeCap (r : ℕ) : ℕ → ℕ
@@ -177,27 +166,23 @@ private theorem sizeCap_even_odd_le (r t : ℕ) :
     omega
   | succ t ih =>
     have h1 : r + 2 * (t + 1) = (r + 2 * t + 1) + 1 := by omega
-    have hts1 : targetSize r (r + 2 * (t + 1)) = 2 * 2 ^ t := by
-      rw [targetSize_even_step, Nat.pow_succ, Nat.mul_comm]
-    have hts2 : targetSize r (r + 2 * (t + 1) + 1) = 4 * 2 ^ t := by
-      rw [targetSize_odd_step, Nat.pow_succ]; ring
-    have hpos : 0 < 2 ^ t := Nat.two_pow_pos t
+    have hpos := Nat.two_pow_pos t
     have heven : sizeCap r (r + 2 * (t + 1)) ≤ 4 * 2 ^ (t + 1) := by
-      rw [h1, sizeCap, ← h1, hts1, Nat.pow_succ]; omega
+      rw [h1, sizeCap, ← h1, targetSize_even_step, Nat.pow_succ]
+      omega
     refine ⟨heven, ?_⟩
-    rw [sizeCap, hts2, Nat.pow_succ]; omega
+    rw [sizeCap, targetSize_odd_step, Nat.pow_succ]
+    omega
 
 private theorem sizeCap_le_four_mul_targetSize (r k : ℕ) : sizeCap r k ≤ 4 * targetSize r k := by
   by_cases hk : k ≤ r
-  · rw [sizeCap_eq_one_of_le hk, targetSize_le_threshold hk]; omega
-  · let d := k - r
-    rcases Nat.even_or_odd d with ⟨t, ht⟩ | ⟨t, ht⟩
-    · have hk' : k = r + 2 * t := by omega
-      rw [hk', targetSize_even_step]
+  · rw [sizeCap_eq_one_of_le hk, targetSize_le_threshold hk]
+    omega
+  · rcases Nat.even_or_odd (k - r) with ⟨t, ht⟩ | ⟨t, ht⟩
+    · rw [show k = r + 2 * t by omega, targetSize_even_step]
       exact (sizeCap_even_odd_le r t).1
-    · have hk' : k = r + 2 * t + 1 := by omega
-      rw [hk', targetSize_odd_step]
-      have hsc := (sizeCap_even_odd_le r t).2
+    · rw [show k = r + 2 * t + 1 by omega, targetSize_odd_step]
+      have := (sizeCap_even_odd_le r t).2
       omega
 
 private def corruptPot (r k : ℕ) : ℕ :=
@@ -206,20 +191,17 @@ private def corruptPot (r k : ℕ) : ℕ :=
 private theorem targetSize_add_corruptPot_le {r k : ℕ} (hk : r ≤ k) :
     targetSize r (k + 1) + corruptPot r (k + 1) = 2 * corruptPot r k := by
   rcases Nat.even_or_odd (k - r) with ⟨t, ht⟩ | ⟨t, ht⟩
-  · have hk' : k = r + 2 * t := by omega
-    rw [hk']
-    have hmod0 : (r + 2 * t - r) % 2 = 0 := by omega
-    have hmod1 : (r + 2 * t + 1 - r) % 2 ≠ 0 := by omega
-    simp only [corruptPot, hmod0, hmod1, ↓reduceIte, targetSize_even_step, targetSize_odd_step]
+  · rw [show k = r + 2 * t by omega]
+    simp only [corruptPot, show (r + 2 * t - r) % 2 = 0 by omega,
+      show (r + 2 * t + 1 - r) % 2 ≠ 0 by omega, ↓reduceIte, targetSize_even_step,
+      targetSize_odd_step]
     omega
-  · have hk' : k = r + 2 * t + 1 := by omega
-    rw [hk']
+  · rw [show k = r + 2 * t + 1 by omega]
     have hts1 : targetSize r (r + 2 * t + 1 + 1) = 2 * 2 ^ t := by
-      have hsum : r + 2 * t + 1 + 1 = r + 2 * (t + 1) := by omega
-      rw [hsum, targetSize_even_step, Nat.pow_succ, Nat.mul_comm]
-    have hmod0 : (r + 2 * t + 1 - r) % 2 ≠ 0 := by omega
-    have hmod1 : (r + 2 * t + 1 + 1 - r) % 2 = 0 := by omega
-    simp only [corruptPot, hmod0, hmod1, ↓reduceIte, targetSize_odd_step, hts1]
+      rw [show r + 2 * t + 1 + 1 = r + 2 * (t + 1) by omega, targetSize_even_step, Nat.pow_succ,
+        Nat.mul_comm]
+    simp only [corruptPot, show (r + 2 * t + 1 - r) % 2 ≠ 0 by omega,
+      show (r + 2 * t + 1 + 1 - r) % 2 = 0 by omega, ↓reduceIte, targetSize_odd_step, hts1]
     omega
 
 /-- General geometric corruption bound: if `2 * C (k + 1) ≤ C k` for all `k`, then
@@ -231,8 +213,7 @@ theorem corrupt_sum_bound (r : ℕ) (C : ℕ → ℕ) (K : ℕ)
       (∑ k ∈ Finset.Icc (r + 1) j, C k * targetSize r k) + C j * corruptPot r j ≤ 3 * C r := by
     induction j with
     | zero =>
-      have hr0 : r = 0 := by omega
-      subst hr0
+      obtain rfl : r = 0 := by omega
       simp [corruptPot, targetSize, Nat.mul_comm]
     | succ j ih =>
       by_cases hjr : j + 1 = r
@@ -247,48 +228,36 @@ theorem corrupt_sum_bound (r : ℕ) (C : ℕ → ℕ) (K : ℕ)
         rw [hsplit, Finset.sum_insert (by simp)]
         have hmul : C (j + 1) * (targetSize r (j + 1) + corruptPot r (j + 1)) ≤
             C j * corruptPot r j := by
-          rw [targetSize_add_corruptPot_le hj']
-          calc C (j + 1) * (2 * corruptPot r j)
-              = (2 * C (j + 1)) * corruptPot r j := by ring
-            _ ≤ C j * corruptPot r j := Nat.mul_le_mul_right _ (hstep j)
+          rw [targetSize_add_corruptPot_le hj', ← Nat.mul_assoc, Nat.mul_comm (C (j + 1)) 2]
+          exact Nat.mul_le_mul_right _ (hstep j)
         rw [Nat.mul_add] at hmul
         omega
-  have hpow : 2 ^ r * C r ≤ C 0 := Nat.pow_mul_le_of_step hstep r
   by_cases hK : K ≤ r
   · simp [Finset.Icc_eq_empty_of_lt (Nat.lt_succ_of_le hK)]
-  · have hsum_ts : ∑ k ∈ Finset.Icc (r + 1) K, C k * targetSize r k ≤ 3 * C r :=
-      le_trans (Nat.le_add_right _ _) (hts_bound K (by omega))
-    have hsum_sc : ∑ k ∈ Finset.Icc (r + 1) K, C k * sizeCap r k ≤ 12 * C r := by
-      calc ∑ k ∈ Finset.Icc (r + 1) K, C k * sizeCap r k
-          ≤ ∑ k ∈ Finset.Icc (r + 1) K, C k * (4 * targetSize r k) :=
-            Finset.sum_le_sum fun k _ =>
-              Nat.mul_le_mul_left _ (sizeCap_le_four_mul_targetSize r k)
-        _ = 4 * ∑ k ∈ Finset.Icc (r + 1) K, C k * targetSize r k := by
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun k _ => by ring
-        _ ≤ 4 * (3 * C r) := Nat.mul_le_mul_left 4 hsum_ts
-        _ = 12 * C r := by ring
+  · have hsum_sc : ∑ k ∈ Finset.Icc (r + 1) K, C k * sizeCap r k ≤ 12 * C r := calc
+      ∑ k ∈ Finset.Icc (r + 1) K, C k * sizeCap r k
+          ≤ ∑ k ∈ Finset.Icc (r + 1) K, 4 * (C k * targetSize r k) :=
+            Finset.sum_le_sum fun k _ => by
+              rw [Nat.mul_left_comm]
+              exact Nat.mul_le_mul_left _ (sizeCap_le_four_mul_targetSize r k)
+      _ = 4 * ∑ k ∈ Finset.Icc (r + 1) K, C k * targetSize r k := (Finset.mul_sum ..).symm
+      _ ≤ 4 * (3 * C r) := Nat.mul_le_mul_left 4 (le_trans (Nat.le_add_right _ _)
+            (hts_bound K (by omega)))
+      _ = 12 * C r := by ring
     calc 2 ^ r * (∑ k ∈ Finset.Icc (r + 1) K, C k * sizeCap r k)
         ≤ 2 ^ r * (12 * C r) := Nat.mul_le_mul_left _ hsum_sc
       _ = 12 * (2 ^ r * C r) := by ring
-      _ ≤ 12 * C 0 := Nat.mul_le_mul_left 12 hpow
+      _ ≤ 12 * C 0 := Nat.mul_le_mul_left 12 (Nat.pow_mul_le_of_step hstep r)
 
 /-- Converts an integer corruption bound `2 ^ rankThresholdForEps ε * c ≤ 12 * n` into
 `(c : ℚ) ≤ ε * (n : ℚ)` for any `0 < ε`. -/
 theorem rat_le_eps_mul_of_pow_mul_le {ε : ℚ} (hε : 0 < ε) {c n : ℕ}
     (h : 2 ^ rankThresholdForEps ε * c ≤ 12 * n) : (c : ℚ) ≤ ε * (n : ℚ) := by
-  have hb_q : (2 ^ rankThresholdForEps ε : ℚ) * (c : ℚ) ≤ 12 * (n : ℚ) := by
-    exact_mod_cast h
-  have hpow_pos : (0 : ℚ) < (2 ^ rankThresholdForEps ε : ℚ) := by positivity
+  have hb_q : (2 ^ rankThresholdForEps ε : ℚ) * (c : ℚ) ≤ 12 * (n : ℚ) := by exact_mod_cast h
   have h12 : 12 ≤ (2 ^ rankThresholdForEps ε : ℚ) * ε :=
     (div_le_iff₀ hε).mp (twelve_div_le_two_pow_rankThresholdForEps ε)
-  have hmul : (2 ^ rankThresholdForEps ε : ℚ) * (c : ℚ) ≤
-      (2 ^ rankThresholdForEps ε : ℚ) * (ε * (n : ℚ)) := by
-    calc (2 ^ rankThresholdForEps ε : ℚ) * (c : ℚ) ≤ 12 * (n : ℚ) := hb_q
-      _ ≤ ((2 ^ rankThresholdForEps ε : ℚ) * ε) * (n : ℚ) :=
-          mul_le_mul_of_nonneg_right h12 (Nat.cast_nonneg _)
-      _ = (2 ^ rankThresholdForEps ε : ℚ) * (ε * (n : ℚ)) := by ring
-  exact (mul_le_mul_iff_right₀ hpow_pos).mp hmul
+  exact (mul_le_mul_iff_right₀ (by positivity : (0 : ℚ) < 2 ^ rankThresholdForEps ε)).mp <|
+    hb_q.trans ((mul_le_mul_of_nonneg_right h12 (Nat.cast_nonneg _)).trans_eq (mul_assoc ..))
 
 /-- Rational error-rate specialization: setting `r = rankThresholdForEps ε` for any `0 < ε` yields
 total capacity above rank `r` at most `ε * C 0`. -/
@@ -328,9 +297,10 @@ theorem itemPhi_le_zero (r k : ℕ) : itemPhi r k ≤ 2 * (r : ℚ) + 3 := by
   dsimp only [itemPhi]
   split_ifs with h1 h2
   · cast_linarith only
-  · have hpos := targetSize_pos r k
-    have heven := targetSize_even_of_gt (by omega : r < k)
-    have h2 : 2 ≤ targetSize r k := by omega
+  · have h2 : 2 ≤ targetSize r k := by
+      have := targetSize_pos r k
+      have := targetSize_even_of_gt (by omega : r < k)
+      omega
     have hdiv2 : 4 / (targetSize r k : ℚ) ≤ 2 :=
       (div_le_iff₀ (by cast_linarith only [h2])).mpr (by cast_linarith only [h2])
     linarith only [hdiv2]

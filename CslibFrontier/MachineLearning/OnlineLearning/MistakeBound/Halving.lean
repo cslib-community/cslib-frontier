@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlestone
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # The halving algorithm
@@ -115,13 +116,11 @@ private theorem two_pow_mistakesFrom_le_of_card_filter_le (C : Finset (α → β
     · rw [zero_add]
       exact ih'.trans (Finset.card_filter_le _ _)
     · rename_i hne
-      have hle_vote := hvote h x y ⟨c, hc, hcx⟩
-      have hunion := Finset.card_le_card (Finset.union_subset
-        (Finset.filter_subset (fun c => c x = y) (consistent C h))
-        (Finset.filter_subset (fun c => c x = A h x) (consistent C h)))
-      rw [Finset.card_union_of_disjoint (Finset.disjoint_filter.mpr fun _ _ hcy hcŷ =>
-        hne (hcŷ.symm.trans hcy))] at hunion
-      rw [pow_add, pow_one]; omega
+      have hdisj : Disjoint ((consistent C h).filter fun c => c x = y)
+          ((consistent C h).filter fun c => c x = A h x) :=
+        Finset.disjoint_filter.mpr fun _ _ hcy hcŷ => hne (hcŷ.symm.trans hcy)
+      rw [pow_add, pow_one]
+      finset_card [hvote h x y ⟨c, hc, hcx⟩]
 
 end Consistent
 
@@ -231,11 +230,7 @@ theorem two_pow_le_card_of_hasMistakeTree {d : ℕ} (C : Finset (α → β))
     have ih₁ := ih C₁ h1
     have hdisj : Disjoint C₀ C₁ :=
       Finset.disjoint_filter.mpr fun _ _ hc₀ hc₁ => hne (hc₀.symm.trans hc₁)
-    have hunion : (C₀ ∪ C₁).card ≤ C.card :=
-      Finset.card_le_card (Finset.union_subset (Finset.filter_subset _ _)
-        (Finset.filter_subset _ _))
-    rw [Finset.card_union_of_disjoint hdisj] at hunion
-    rw [pow_succ]; omega
+    rw [pow_succ]; finset_card
 
 /-- The Littlestone dimension of a finite class `C` is at most `⌊log₂ |C|⌋`, without any finiteness
 or order assumptions on `β`. -/

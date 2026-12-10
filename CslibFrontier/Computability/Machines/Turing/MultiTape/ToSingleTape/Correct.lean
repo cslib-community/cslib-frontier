@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Passes
 import CslibFrontier.Computability.Machines.Turing.SingleTape.Sweep
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 
@@ -272,15 +273,13 @@ private lemma Good.step {n : ℕ} {td : Track k → TrackTape Symbol} {L R L' R'
       simp only [Function.update_self, TrackTape.step]
       have hne : z ≠ (td j').head := by have := G.head j'; omega
       cases act.1 <;> simp [Function.update_of_ne hne, G.blank j' z (by omega)]
-    · simp only [Function.update_of_ne hj]
-      exact G.blank j' z (by omega)
+    · update_simp using G.blank j' z (by omega)
   input := by
     by_cases hj : (.input : Track k) = j
     · subst hj
       rw [Function.update_self]
       exact step_input_head G.input act
-    · rw [Function.update_of_ne hj]
-      exact G.input
+    · update_simp using G.input
 
 omit [Fintype Symbol] [Fintype State] in
 /-- A cell added beyond the occupied ones by a pass is the encoding of the new tracks there. -/

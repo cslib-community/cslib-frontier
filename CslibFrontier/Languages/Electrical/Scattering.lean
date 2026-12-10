@@ -147,7 +147,10 @@ theorem exists_add_smul_eq_sub_smul_eq [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0
     (S : Matrix n n K) (a : n → K) : ∃ V I : n → K, V + z0 • I = a ∧ V - z0 • I = S *ᵥ a := by
   have h2 : (2 : K) ≠ 0 := two_ne_zero
   refine ⟨(2⁻¹ : K) • (a + S *ᵥ a), (2 * z0)⁻¹ • (a - S *ᵥ a), ?_, ?_⟩ <;>
-    (ext j; simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]; field_simp; ring)
+  · ext j
+    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
+    field_simp
+    ring
 
 omit [DecidableEq n] in
 /-- A port behaviour has at most one scattering matrix: every incident wave `a` is that of some
@@ -275,7 +278,8 @@ theorem scatteringOfImpedance_impedanceOfScattering [NeZero (2 : K)] {z0 : K} (h
     rw [impedanceOfScattering, Matrix.mul_smul, Matrix.add_mul, Matrix.mul_assoc,
       Matrix.nonsing_inv_mul _ hu, Matrix.mul_one,
       show z0 • (1 + S) + z0 • (1 : Matrix n n K) * (1 - S) = ((2 : K) * z0) • 1 by
-        rw [Matrix.smul_mul, Matrix.one_mul]; module,
+        rw [Matrix.smul_mul, Matrix.one_mul]
+        module,
       smul_smul, inv_mul_cancel₀ h2z, one_smul]
   refine scattering_ext hz0 fun V I => ?_
   rw [satisfiesScattering_scatteringOfImpedance_iff hz0 hdet,
@@ -431,7 +435,7 @@ theorem satisfiesABCD_toABCD_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0) (hS : S 1 0 �
   refine ⟨fun h => ?_, satisfiesABCD_toABCD_of hz0 hS⟩
   have hΔ := toABCD_delta hz0 hS
   have := satisfiesScattering_ofABCD_of hz0
-    (by rw [hΔ]; exact div_ne_zero two_ne_zero hS) h
+    (hΔ.symm ▸ div_ne_zero two_ne_zero hS) h
   rwa [ofABCD_toABCD hz0 hS] at this
 
 /-- **`ABCD → S`**: when `A + B / z0 + C z0 + D ≠ 0`, `ofABCD z0 M` describes the same port
@@ -536,41 +540,34 @@ theorem star_eq_ofTransfer_mul (hA : A 1 0 ≠ 0) (hB : B 1 0 ≠ 0)
 `1 - A₂₂ (star B C)₁₁`, is then nonzero too.) -/
 theorem star_assoc (hAB : 1 - A 1 1 * B 0 0 ≠ 0) (hBC : 1 - B 1 1 * C 0 0 ≠ 0)
     (hABC : 1 - star A B 1 1 * C 0 0 ≠ 0) : star (star A B) C = star A (star B C) := by
+  let D := 1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
+    A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0)
+  have hred {p q r s d : K} (hd : d ≠ 0) (h : (1 - p * s) * d - q * s = r) :
+      1 - (p + q / d) * s = r / d := by
+    rw [eq_div_iff hd, sub_mul, add_mul, add_mul, mul_right_comm (q / d), div_mul_cancel₀ _ hd]
+    linear_combination h
   have e1 : 1 - (B 1 1 + B 1 0 * A 1 1 * B 0 1 / (1 - A 1 1 * B 0 0)) * C 0 0 =
-      (1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
-        A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0)) /
-        (1 - A 1 1 * B 0 0) := by
-    generalize hd : 1 - A 1 1 * B 0 0 = d at hAB ⊢
-    field_simp
-    subst hd
-    ring
+      D / (1 - A 1 1 * B 0 0) := hred hAB (by ring)
   have e2 : 1 - A 1 1 * (B 0 0 + B 0 1 * C 0 0 * B 1 0 / (1 - B 1 1 * C 0 0)) =
-      (1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
-        A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0)) /
-        (1 - B 1 1 * C 0 0) := by
-    generalize hd : 1 - B 1 1 * C 0 0 = d at hBC ⊢
-    field_simp
-    subst hd
-    ring
-  have hD : 1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
-      A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0) ≠ 0 := by
-    have h := hABC
+      D / (1 - B 1 1 * C 0 0) :=
+    mul_comm (A 1 1) _ ▸ hred hBC (by ring)
+  have hD : D ≠ 0 := by
     simp only [star, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_one, Matrix.empty_val',
-      Matrix.cons_val_fin_one, Fin.isValue] at h
-    rw [e1] at h
-    exact (div_ne_zero_iff.1 h).1
+      Matrix.cons_val_fin_one, Fin.isValue, e1] at hABC
+    exact (div_ne_zero_iff.1 hABC).1
   ext i j
   fin_cases i <;> fin_cases j <;>
   · simp only [star, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one, Fin.zero_eta, Fin.mk_one,
-      Fin.isValue]
-    simp only [e1, e2]
-    generalize h3 : 1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
-        A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0) = d3 at hD ⊢
+      Fin.isValue, e1, e2]
+    generalize h3 : D = d3 at hD ⊢
     generalize h1 : 1 - A 1 1 * B 0 0 = d1 at hAB ⊢
     generalize h2 : 1 - B 1 1 * C 0 0 = d2 at hBC ⊢
     field_simp
-    first | done | (subst h1 h2 h3; ring)
+    first
+    | done
+    | subst h1 h2 h3
+      ring
 
 /-- **Termination**: loading port 2 by `Γ` (`a₂ = Γ b₂`) leaves the one-port with reflection
 coefficient `terminate S Γ` at port 1, when `1 - S₂₂ Γ ≠ 0`. -/

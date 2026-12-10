@@ -1,120 +1,37 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2026 Vincent Liew, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Vincent Liew
+Authors: Vincent Liew, Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.Probability.Gaussian.Borell
-public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
+import CslibFrontier.Foundations.Probability.Gaussian.Borell
+import CslibFrontier.Foundations.Probability.Gaussian.OrnsteinUhlenbeck
 import CslibFrontier.Foundations.Probability.Gaussian.Real
+import CslibFrontier.Foundations.Probability.Gaussian.Standard
+import Mathlib.Analysis.PSeries
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 
-/-! # Tests for the reductions of Borell's Isoperimetric Theorem
+/-! # Boundary and counterexample tests for Gaussian analysis
 
-The full reduction instantiated in dimension `3` from a hypothetical one-dimensional
-Two-Function Borell inequality, the converse direction through one more coordinate, and
-non-vacuity checks: the predicate holds outright at `ρ = 0` and `ρ = 1`, so the reductions give
-unconditional two-set inequalities there, and parallel halfspaces attain the two-set bound. -/
+* Borell's two-set inequality fails at negative correlation `ρ = -1 / 2`.
+* The Gaussian noise operator fails smoothness at `ρ = 1` (`|ρ| < 1` is necessary).
+* Ornstein–Uhlenbeck domain boundary: `∑ n, (n + 1)⁻¹ h_n ∈ L²(γ) \ Dom L`, so
+  `ρ ↦ U_ρ f` has no left derivative at `ρ = 1`.
+* Standard Gaussian degenerate boundaries: zero-vector projection and dimension zero.
+-/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GaussianBorell
 
-open MeasureTheory ProbabilityTheory Real Set
-
-/-- The standard Gaussian measure on `ℝ^3`. -/
-noncomputable abbrev γ3 : Measure (Fin 3 → ℝ) := Measure.pi fun _ : Fin 3 => gaussianReal 0 1
-
-section Hypothetical
-
-variable {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1) (h1 : TwoFunctionBorellInequality ρ (Fin 1))
-include hρ0 hρ1 h1
-
--- The Two-Set Borell inequality in dimension `3`.
-example (A B : Set (Fin 3 → ℝ)) (hA : MeasurableSet A) (hB : MeasurableSet B) :
-    (correlatedGaussianPi (Fin 3) ρ).real (A ×ˢ B) ≤ gaussianQuadrant ρ (γ3.real A) (γ3.real B) :=
-  twoSetBorellInequality_iff.1
-    (h1.twoSetBorellInequality_of_fin_one (abs_le.2 ⟨by linarith, hρ1⟩) (Fin 3)) A B hA hB
-
--- Borell's Isoperimetric Theorem in dimension `3`, for `[0, 1]`-valued functions.
-example (f : (Fin 3 → ℝ) → ℝ) (hf : Measurable f) (hf01 : ∀ z, f z ∈ Icc 0 1) :
-    gaussianNoiseStability ρ f ≤ gaussianQuadrant ρ (∫ z, f z ∂γ3) (∫ z, f z ∂γ3) :=
-  h1.gaussianNoiseStability_le_of_fin_one hρ0 hρ1 hf hf01
-
--- Borell's Isoperimetric Theorem for sets of volume `1 / 2` in dimension `3`.
-example (A : Set (Fin 3 → ℝ)) (hA : MeasurableSet A) (hvol : γ3.real A = 1 / 2) :
-    gaussianNoiseStability ρ (A.indicator 1) ≤ 1 / 2 - arccos ρ / (2 * π) := by
-  have h3 := h1.of_fin_one (abs_le.2 ⟨by linarith, hρ1⟩) (Fin 3)
-  refine h3.gaussianNoiseStability_le_of_integral_eq_half hρ0 hρ1 (measurable_one.indicator hA)
-    (fun z => ?_) (by rw [integral_indicator_one hA, hvol])
-  by_cases hz : z ∈ A <;> simp [hz]
-
-end Hypothetical
-
--- The tensorized inequality through its unfolding, as `module` clients see it: in dimension
--- `3`, for `f z = Φ(z₀)` and `g z = 1 / 2`.
-example {ρ : ℝ} (hρ : |ρ| ≤ 1) (h1 : TwoFunctionBorellInequality ρ (Fin 1)) :
-    ∫ p, gaussianQuadrant ρ (cdf (gaussianReal 0 1) (p.1 0)) (1 / 2)
-        ∂correlatedGaussianPi (Fin 3) ρ ≤
-      gaussianQuadrant ρ (∫ z, cdf (gaussianReal 0 1) (z 0) ∂γ3) (1 / 2) := by
-  have h := twoFunctionBorellInequality_iff.1 (h1.of_fin_one hρ (Fin 3))
-    (fun z => cdf (gaussianReal 0 1) (z 0)) (fun _ => 1 / 2)
-    ((measurable_cdf _).comp (measurable_pi_apply 0)) measurable_const
-    (fun z => ⟨cdf_nonneg _ _, cdf_le_one _ _⟩) fun _ => ⟨by norm_num, by norm_num⟩
-  rwa [integral_const, probReal_univ, one_smul] at h
-
--- Exercise 11.26 (b), unfolded: the Two-Set inequality in dimension `3 = 2 + 1` bounds
--- `E[Λ_ρ(f z, g z')]` in dimension `2`.
-example {ρ : ℝ} (h : TwoSetBorellInequality ρ (Fin 2 ⊕ Unit)) (f g : (Fin 2 → ℝ) → ℝ)
-    (hf : Measurable f) (hg : Measurable g) (hf01 : ∀ z, f z ∈ Icc 0 1)
-    (hg01 : ∀ z, g z ∈ Icc 0 1) :
-    ∫ p, gaussianQuadrant ρ (f p.1) (g p.2) ∂correlatedGaussianPi (Fin 2) ρ ≤
-      gaussianQuadrant ρ (∫ z, f z ∂Measure.pi fun _ : Fin 2 => gaussianReal 0 1)
-        (∫ z, g z ∂Measure.pi fun _ : Fin 2 => gaussianReal 0 1) :=
-  twoFunctionBorellInequality_iff.1 h.twoFunctionBorellInequality f g hf hg hf01 hg01
-
--- Non-vacuity: the predicate holds at `ρ = 0` and `ρ = 1`, so the Two-Set inequality holds
--- unconditionally there; at `ρ = 0` it is `P[z ∈ A] P[z' ∈ B] ≤ Λ_0(vol A, vol B)`.
-example (A B : Set (Fin 3 → ℝ)) (hA : MeasurableSet A) (hB : MeasurableSet B) :
-    (correlatedGaussianPi (Fin 3) 0).real (A ×ˢ B) ≤
-      gaussianQuadrant 0 (γ3.real A) (γ3.real B) :=
-  twoSetBorellInequality_iff.1
-    ((twoFunctionBorellInequality_zero _).twoSetBorellInequality (by norm_num)) A B hA hB
-
-example (A B : Set (Fin 3 → ℝ)) (hA : MeasurableSet A) (hB : MeasurableSet B) :
-    (correlatedGaussianPi (Fin 3) 1).real (A ×ˢ B) ≤
-      gaussianQuadrant 1 (γ3.real A) (γ3.real B) :=
-  twoSetBorellInequality_iff.1
-    ((twoFunctionBorellInequality_one _).twoSetBorellInequality (by norm_num)) A B hA hB
-
--- The equality cases: parallel halfspaces `z₀ + z₁ ≤ 1` and `z₀ + z₁ ≤ -2` attain the
--- Two-Set bound, so it cannot be improved.
-example (ρ : ℝ) :
-    (correlatedGaussianPi (Fin 3) ρ).real
-        ({z | ![1, 1, 0] ⬝ᵥ z ≤ 1} ×ˢ {z | ![1, 1, 0] ⬝ᵥ z ≤ -2}) =
-      gaussianQuadrant ρ (γ3.real {z | ![1, 1, 0] ⬝ᵥ z ≤ 1})
-        (γ3.real {z | ![1, 1, 0] ⬝ᵥ z ≤ -2}) :=
-  measureReal_correlatedGaussianPi_setOf_dotProduct_le_prod ρ (by simp) 1 (-2)
-
--- The Two-Set inequality, through its unfolding, at `ρ = 1`: identical Gaussians land in two
--- sets with probability at most the smaller volume.
-example (A B : Set (Fin 3 → ℝ)) (hA : MeasurableSet A) (hB : MeasurableSet B) :
-    (correlatedGaussianPi (Fin 3) 1).real (A ×ˢ B) ≤ min (γ3.real A) (γ3.real B) := by
-  have h := twoSetBorellInequality_iff.1
-    ((twoFunctionBorellInequality_one (Fin 3)).twoSetBorellInequality (by norm_num)) A B hA hB
-  rwa [gaussianQuadrant_one measureReal_nonneg measureReal_le_one measureReal_nonneg] at h
-
--- The other equality case: `f z = Φ(z₀ - 1)` and `g z = Φ(z₀ + 3)`.
-example (ρ : ℝ) :
-    ∫ p, gaussianQuadrant ρ (cdf (gaussianReal 0 1) (![1, 0, 0] ⬝ᵥ p.1 + -1))
-        (cdf (gaussianReal 0 1) (![1, 0, 0] ⬝ᵥ p.2 + 3)) ∂correlatedGaussianPi (Fin 3) ρ =
-      gaussianQuadrant ρ (∫ z, cdf (gaussianReal 0 1) (![1, 0, 0] ⬝ᵥ z + -1) ∂γ3)
-        (∫ z, cdf (gaussianReal 0 1) (![1, 0, 0] ⬝ᵥ z + 3) ∂γ3) :=
-  integral_gaussianQuadrant_cdf_dotProduct_add ρ _ _ _
+open MeasureTheory ProbabilityTheory Real Set Filter Topology Module
+open scoped ContDiff RealInnerProductSpace
 
 /-- `arccos (1 / 2) = π / 3`. -/
-theorem arccos_one_half : arccos (1 / 2) = π / 3 := by
+private theorem arccos_one_half : arccos (1 / 2) = π / 3 := by
   rw [← cos_pi_div_three, arccos_cos (by positivity) (by linarith [pi_pos])]
 
 /-- The predicate fails for negative `ρ`: at `ρ = -1 / 2` on the line, the half-lines
@@ -164,5 +81,86 @@ theorem not_twoSetBorellInequality_neg_half : ¬ TwoSetBorellInequality (-(1 / 2
   have := twoSetBorellInequality_iff.1 h A B hA hB
   rw [hP, hvolA, hvolB, hΛ] at this
   norm_num at this
+
+/-! ### Smoothness failure at `ρ = 1` -/
+
+private noncomputable abbrev halfspace : (Fin 2 → ℝ) → ℝ := {x : Fin 2 → ℝ | x 0 ≤ 0}.indicator 1
+
+/-- The hypothesis `|ρ| < 1` is needed: `U_1` is the identity and the halfspace indicator is not
+continuous, as `{x | x₀ ≤ 0}` would otherwise be clopen in the connected space `ℝ²`. -/
+example : ¬ ContDiff ℝ ∞ (gaussianNoiseOp 1 halfspace) := by
+  intro h
+  rw [gaussianNoiseOp_one] at h
+  have hopen : IsOpen {x : Fin 2 → ℝ | x 0 ≤ 0} := by
+    have : {x : Fin 2 → ℝ | x 0 ≤ 0} = halfspace ⁻¹' Set.Ioi (1 / 2) := by
+      ext x
+      by_cases hx : x 0 ≤ 0 <;> norm_num [halfspace, Set.indicator, hx]
+    rw [this]
+    exact isOpen_Ioi.preimage h.continuous
+  rcases isClopen_iff.1 ⟨isClosed_le (by fun_prop) continuous_const, hopen⟩ with h0 | h1
+  · exact (Set.eq_empty_iff_forall_notMem.1 h0) 0 (by simp)
+  · have : (fun _ => 1 : Fin 2 → ℝ) ∈ {x : Fin 2 → ℝ | x 0 ≤ 0} := h1 ▸ Set.mem_univ _
+    norm_num at this
+
+/-! ### Ornstein–Uhlenbeck domain boundary (`f ∈ L²(γ) \ Dom L`) -/
+
+private noncomputable def slowCoeff (α : Unit → ℕ) : ℝ := ((α () : ℝ) + 1)⁻¹
+
+private theorem summable_unit_iff {g : ℕ → ℝ} :
+    Summable (fun α : Unit → ℕ => g (α ())) ↔ Summable g :=
+  (Equiv.funUnique Unit ℕ).summable_iff
+
+private theorem memℓp_slowCoeff : Memℓp slowCoeff 2 := by
+  have h : Summable fun n : ℕ => ((n : ℝ) + 1)⁻¹ ^ 2 := by
+    refine ((summable_nat_add_iff 1).2 (Real.summable_nat_pow_inv.2 one_lt_two)).congr fun n => ?_
+    push_cast
+    rw [inv_pow]
+  refine (memℓp_gen_iff (by norm_num)).2 ((summable_unit_iff.2 h).congr fun α => ?_)
+  simp only [slowCoeff, ENNReal.toReal_ofNat, Real.rpow_two, Real.norm_eq_abs, sq_abs]
+
+private noncomputable def slowVec : Lp ℝ 2 (Measure.pi fun _ : Unit => gaussianReal 0 1) :=
+  ∑' α, slowCoeff α • hermiteBasis Unit α
+
+private theorem not_summable_slowCoeff :
+    ¬ Summable fun α : Unit → ℕ => ((∑ i, α i : ℕ) : ℝ) ^ 2 * slowCoeff α ^ 2 := by
+  intro h
+  simp only [Finset.univ_unique, Finset.sum_singleton, slowCoeff] at h
+  obtain ⟨n, hn, hn1⟩ := ((summable_unit_iff (g := fun n : ℕ => (n : ℝ) ^ 2 *
+    ((n : ℝ) + 1)⁻¹ ^ 2)).1 h |>.tendsto_atTop_zero.eventually (gt_mem_nhds
+      (by norm_num : (0 : ℝ) < 1 / 4)) |>.and (eventually_ge_atTop 1)).exists
+  have h1 : (1 : ℝ) ≤ n := by exact_mod_cast hn1
+  have h2 : (0 : ℝ) < n + 1 := by positivity
+  rw [inv_pow, ← div_eq_mul_inv, div_lt_iff₀ (by positivity)] at hn
+  nlinarith
+
+/-- Failing direction: `slowVec ∉ Dom L`, so `ρ ↦ U_ρ slowVec` has no left derivative at `1`. -/
+example {u : ℝ → Lp ℝ 2 (Measure.pi fun _ : Unit => gaussianReal 0 1)}
+    (hu : ∀ ρ, |ρ| ≤ 1 → u ρ =ᵐ[Measure.pi fun _ : Unit => gaussianReal 0 1]
+      gaussianNoiseOp ρ ⇑slowVec) :
+    ¬ ∃ g, HasDerivWithinAt u g (Set.Iic 1) 1 := by
+  rw [exists_hasDerivWithinAt_gaussianNoiseOp_iff (Lp.memLp _) hu, memOrnsteinUhlenbeckDomain_iff]
+  rintro ⟨-, h⟩
+  simp only [hermiteCoeff_coeFn, slowVec, hermiteBasis_repr_tsum_smul memℓp_slowCoeff] at h
+  exact not_summable_slowCoeff h
+
+/-! ### Standard Gaussian degenerate boundaries -/
+
+/-- The zero projection is a point mass, without a nonzero-vector premise. -/
+example (s : ℝ) (hs : 0 < s) :
+    (volume.withDensity (fun x : EuclideanSpace ℝ (Fin 2) ↦
+        ENNReal.ofReal (gaussianWeight s x / s ^ 2))).map
+        (fun x ↦ ⟪(0 : EuclideanSpace ℝ (Fin 2)), x⟫) = Measure.dirac 0 := by
+  simpa using gaussianWeight_withDensity_map_inner (E := EuclideanSpace ℝ (Fin 2)) s hs 0
+
+/-- In dimension zero the full density measure is a point mass. -/
+example (s : ℝ) (hs : 0 < s) :
+    volume.withDensity (fun x : EuclideanSpace ℝ (Fin 0) ↦
+      ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ (EuclideanSpace ℝ (Fin 0)))) =
+      Measure.dirac 0 := by
+  rw [gaussianWeight_withDensity_eq_map_stdGaussian s hs]
+  have h : (fun x : EuclideanSpace ℝ (Fin 0) ↦ (s / Real.sqrt (2 * Real.pi)) • x) =
+      (fun _ ↦ 0) := funext fun _ ↦ Subsingleton.elim _ _
+  rw [h]
+  simp
 
 end CslibFrontierTests.GaussianBorell

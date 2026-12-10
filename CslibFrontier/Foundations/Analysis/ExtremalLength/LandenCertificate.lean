@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.Landen
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalExpLog
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
@@ -101,18 +102,12 @@ theorem not_twoSlitCap_le_mul {s s' : ℚ} {d : ℕ} {c : LandenCert}
   set m := c.down.length
   set LA := Real.log ((1 + (upEnd s c.up : ℝ)) / (1 - upEnd s c.up))
   set LB := Real.log (1 / (c.annulus : ℝ))
-  have hlt' : (d : ℝ) * 2 ^ (n + m) * (c.piUpper : ℝ) ^ 2 < c.logUp * c.logDown := by
-    exact_mod_cast hlt
   -- the strict product inequality forces `0 < ℓB ≤ LB`
   have hLB : 0 < LB := by
     by_contra hneg
     have hB'' : (c.logDown : ℝ) ≤ 0 := hB'.trans (not_lt.mp hneg)
-    nlinarith [show (0 : ℝ) ≤ d * 2 ^ (n + m) * (c.piUpper : ℝ) ^ 2 by positivity]
-  have hpi : π ≤ c.piUpper := by
-    have : ((3141593 : ℚ) / 1000000 : ℝ) ≤ c.piUpper := by exact_mod_cast hp
-    have h6 := Real.pi_lt_d6
-    norm_num at this h6 ⊢
-    linarith
+    cast_nlinarith [hlt, show (0 : ℝ) ≤ d * 2 ^ (n + m) * (c.piUpper : ℝ) ^ 2 by positivity]
+  have hpi : π ≤ c.piUpper := by cast_linarith [hp, Real.pi_lt_d6]
   have hpos : 0 < π := Real.pi_pos
   -- `(2 / π) LA / 2 ^ n ≤ d 2 ^ m (2 π / LB)` gives `LA * LB ≤ d 2 ^ (n + m) π ^ 2`
   have hprod : LA * LB ≤ d * 2 ^ (n + m) * π ^ 2 := by
@@ -129,6 +124,6 @@ theorem not_twoSlitCap_le_mul {s s' : ℚ} {d : ℕ} {c : LandenCert}
   have h1 : (c.logUp : ℝ) * c.logDown ≤ LA * LB := mul_le_mul hA' hB' hB0 (hA0.trans hA')
   have h2 : (d : ℝ) * 2 ^ (n + m) * π ^ 2 ≤ d * 2 ^ (n + m) * (c.piUpper : ℝ) ^ 2 := by
     gcongr
-  linarith
+  cast_linarith [hlt]
 
 end Complex

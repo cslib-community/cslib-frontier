@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 import CslibFrontier.Computability.Circuit.Program
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Polynomial Calculus and PCR simulate in linear `IPS` (`PC / PCR ≤ IPS_LIN`)
@@ -324,7 +324,7 @@ private theorem compiledPC_mem {F ls : List (MvPolynomial V R)} {q : MvPolynomia
   refine Fin.cases ?_ (fun k' => ?_) k
   · dsimp only [out', Fin.cases_zero]
     rw [Program.trace_input, Function.comp_apply, Fin.snoc_last]
-    refine ⟨isLinearInAxioms_X_inr idx, ?_, (totalDegree_X_le _).trans (by simp)⟩
+    refine ⟨isLinearInAxioms_X_inr idx, ?_, by total_degree⟩
     simpa using hidx
   · dsimp only [out', Fin.cases_succ]
     rw [trace_mapInputs_snoc]
@@ -334,9 +334,9 @@ private theorem compiledPC_mem {F ls : List (MvPolynomial V R)} {q : MvPolynomia
 private theorem compiledPC_linear {F ls : List (MvPolynomial V R)} {q₁ q₂ : MvPolynomial V R}
     (a b : R) (ih : CompiledPC F ls) (hq₁ : q₁ ∈ ls) (hq₂ : q₂ ∈ ls) :
     CompiledPC F ((C a * q₁ + C b * q₂) :: ls) := by
+  obtain ⟨n, g, wire, p, out, hsize, hinv⟩ := ih
   set I : Interpretation (arithSignature R) (MvPolynomial (V ⊕ Fin F.length) R) :=
     arithInterpretationWith R C
-  obtain ⟨n, g, wire, p, out, hsize, hinv⟩ := ih
   obtain ⟨k₁, hk₁⟩ := List.mem_iff_get.1 hq₁
   obtain ⟨k₂, hk₂⟩ := List.mem_iff_get.1 hq₂
   let p₁ := p.gate ⟨.const a, Fin.elim0⟩
@@ -387,9 +387,7 @@ private theorem compiledPC_linear {F ls : List (MvPolynomial V R)} {q₁ q₂ : 
         C b * substAxioms F (p.trace I (X ∘ wire) (out k₂)) = _
       rw [hsub₁, hsub₂, hk₁, hk₂]
       rfl
-    · exact totalDegree_add_le
-        ((totalDegree_C_mul_le a _).trans (hdeg₁.trans (Nat.le_succ _)))
-        ((totalDegree_C_mul_le b _).trans (hdeg₂.trans (Nat.le_succ _)))
+    · total_degree
   · dsimp only [out', Fin.cases_succ]
     rw [htr_lift]
     obtain ⟨hlin, hsub, hdeg⟩ := hinv k'
@@ -397,9 +395,9 @@ private theorem compiledPC_linear {F ls : List (MvPolynomial V R)} {q₁ q₂ : 
 
 private theorem compiledPC_mulVar {F ls : List (MvPolynomial V R)} {q : MvPolynomial V R}
     (v : V) (ih : CompiledPC F ls) (hq : q ∈ ls) : CompiledPC F ((X v * q) :: ls) := by
+  obtain ⟨n, g, wire, p, out, hsize, hinv⟩ := ih
   set I : Interpretation (arithSignature R) (MvPolynomial (V ⊕ Fin F.length) R) :=
     arithInterpretationWith R C
-  obtain ⟨n, g, wire, p, out, hsize, hinv⟩ := ih
   obtain ⟨k₁, hk₁⟩ := List.mem_iff_get.1 hq
   let p₂ : Program (arithSignature R) (n + 1) (g + 1) :=
     (p.mapInputs Fin.castSucc).gate ⟨.mul, ![.input (Fin.last n), (out k₁).mapInputs Fin.castSucc]⟩
@@ -422,7 +420,7 @@ private theorem compiledPC_mulVar {F ls : List (MvPolynomial V R)} {q : MvPolyno
       change X v * substAxioms F (p.trace I (X ∘ wire) (out k₁)) = _
       rw [hsub₁, hk₁]
       rfl
-    · exact (totalDegree_mul_le (totalDegree_X_le _) hdeg₁).trans_eq (Nat.add_comm 1 _)
+    · total_degree
   · dsimp only [out', Fin.cases_succ]
     rw [Program.trace_gate_castSucc, trace_mapInputs_snoc]
     obtain ⟨hlin, hsub, hdeg⟩ := hinv k'

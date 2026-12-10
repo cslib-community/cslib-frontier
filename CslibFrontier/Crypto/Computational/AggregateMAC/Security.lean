@@ -10,12 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Scheme
 public import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -25,6 +20,10 @@ import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Fixed-sender signing-only XOR aggregate MAC security
@@ -238,13 +237,7 @@ batch is the candidate tag. Its certificates are `isOraclePPT_prfToAggMacDisting
 private theorem isOraclePPT_singleToChannelForger {adversary : AggMacForger}
     (hadversary : IsOraclePPT encAggForgery adversary) :
     IsOraclePPT (encAggMacForgery (encAggEntry encUnit)) (singleToChannelForger adversary) := by
-  refine hadversary.on.map ?_
-  have hmap : ComputableInPolyTime
-      (fun f : AggMacForgery (List Bool) => f.batch.map (Entry.mk ()))
-      encAggForgery (encList (encAggEntry encUnit)) := by
-    apply ComputableInPolyTime.mapWithInput (by fun_prop)
-    fun_prop
-  fun_prop
+  realize_ppt [singleToChannelForger]
 
 private theorem isOraclePPTOn_phase1 {K : Type} [DecidableEq K]
     (encK : K ↪ List Bool)
@@ -283,13 +276,8 @@ private theorem isOraclePPTOn_phase1_packed {K : Type} [Finite K] [DecidableEq K
             caller.1))
         (adversary caller.1 caller.2)).run []
       pure (⟨caller.1, attempt, queried⟩ : ChannelVerifyInput K)) := by
-  refine (isOraclePPTOn_phase1 encK hadversary).bind_with ?_
-  exact (by fun_prop : ComputableInPolyTime
-    (fun q : (ℕ × List Bool) × AggMacForgery (Entry K (List Bool)) × List (Entry K (List Bool)) =>
-      (⟨q.1.1, q.2.1, q.2.2⟩ : ChannelVerifyInput K))
-    (encProd (encProd encUnary encBits)
-      (encProd (encAggMacForgery (encAggEntry encK)) (encList (encAggEntry encK))))
-    (encChannelVerifyInput K encK)).isOraclePPTOn
+  have _ := isOraclePPTOn_phase1 encK hadversary
+  realize_ppt
 
 private theorem isOraclePPTOn_aggMacChannelCore_true {K : Type} [Finite K] [DecidableEq K]
     [Nonempty K] (encK : K ↪ List Bool) :
@@ -303,34 +291,14 @@ private theorem isOraclePPTOn_aggMacChannelCore_true {K : Type} [Finite K] [Deci
         v.attempt.batch.mapM
           (fun e => List.take v.param <$> ProbOracleComp.query (e.key, e.msg))) := by
     refine IsOraclePPTOn.mapM_with_of_bounded_output (Entry.mk (Classical.arbitrary K) [])
-      (by fun_prop) ?_
-      (by fun_prop : ComputableInPolyTime (fun v : ChannelVerifyInput K => v.param)
-        (encChannelVerifyInput K encK) encUnary)
-      fun v _ r hr => ?_
+      (bound := fun v => v.param) (by realize_ppt) ?_ (by realize_ppt) fun v _ r hr => ?_
     · exact IsOraclePPTOn.query_take_with
         (op := fun q : ChannelVerifyInput K × Entry K (List Bool) => q.2.key)
         (request := fun q => q.2.msg) (limit := fun q => q.1.param)
-        (by fun_prop) (by fun_prop) (by fun_prop)
+        (by realize_ppt) (by realize_ppt) (by realize_ppt)
     · obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
       exact List.length_take_le _ _
-  have hdo : (fun v : ChannelVerifyInput K => do
-        let tags ← v.attempt.batch.mapM
-          (fun e => List.take v.param <$>
-            ProbOracleComp.query (spec := fun _ : K × List Bool => List Bool) (e.key, e.msg))
-        pure (Cslib.BitString.listXor v.param tags == v.attempt.tag)) =
-      (fun v => (fun tags => Cslib.BitString.listXor v.param tags == v.attempt.tag) <$>
-        v.attempt.batch.mapM
-          (fun e => List.take v.param <$>
-            ProbOracleComp.query (spec := fun _ : K × List Bool => List Bool) (e.key, e.msg))) := by
-    funext v
-    simp only [map_eq_pure_bind]
-  rw [hdo]
-  refine htags.map_with ?_
-  have hcomb : ComputableInPolyTime
-      (fun q : ChannelVerifyInput K × List (List Bool) => Cslib.BitString.listXor q.1.param q.2)
-      (encProd (encChannelVerifyInput K encK) (encList encBits)) encBits :=
-    ComputableInPolyTime.bitsXorWithInput (by fun_prop) (.snd _ _)
-  fun_prop
+  realize_ppt
 
 private theorem isOraclePPTOn_aggMacChannelCore_nonempty {K : Type} [Finite K] [DecidableEq K]
     [Nonempty K] (encK : K ↪ List Bool)
@@ -343,20 +311,9 @@ private theorem isOraclePPTOn_aggMacChannelCore_nonempty {K : Type} [Finite K] [
           (v.attempt.tag.length == v.param) &&
           hasOddFreshEntry v.queried v.attempt.batch)
       (encChannelVerifyInput K encK) encBool := by
-    have hall : ComputableInPolyTime
-        (fun v : ChannelVerifyInput K => v.attempt.batch.all (fun e => e.msg.length == v.param))
-        (encChannelVerifyInput K encK) encBool := by
-      apply ComputableInPolyTime.allWithInput (by fun_prop)
-      fun_prop
-    have hfresh := computableInPolyTime_hasOddFreshEntry
-      (encIn := encChannelVerifyInput K encK) (encA := encAggEntry encK)
-      (queried := fun v => v.queried) (batch := fun v => v.attempt.batch)
-      (by fun_prop) (by fun_prop)
-    fun_prop
-  have hfalse : IsOraclePPTOn (encChannelVerifyInput K encK) encBool
-      (fun _ : ChannelVerifyInput K => (pure false : WordOracleComp K Bool)) :=
-    (by fun_prop : ComputableInPolyTime (fun _ : ChannelVerifyInput K => false)
-      (encChannelVerifyInput K encK) encBool).isOraclePPTOn
+    realize_ppt
+  have _ := isOraclePPTOn_phase1_packed encK hadversary
+  have _ := isOraclePPTOn_aggMacChannelCore_true encK
   have heq : (fun caller : ℕ × List Bool => aggMacChannelCore adversary caller.1 caller.2) =
       (fun caller => (do
         let v ← (do
@@ -378,8 +335,7 @@ private theorem isOraclePPTOn_aggMacChannelCore_nonempty {K : Type} [Finite K] [
     funext ⟨n, aux⟩
     simp only [aggMacChannelCore, bind_assoc, pure_bind]
   rw [IsOraclePPT, heq]
-  exact (isOraclePPTOn_phase1_packed encK hadversary).bind
-    (IsOraclePPTOn.cond hcond (isOraclePPTOn_aggMacChannelCore_true encK) hfalse)
+  realize_ppt
 
 private theorem isOraclePPTOn_aggMacChannelCore {K : Type} [Finite K] [DecidableEq K]
     (encK : K ↪ List Bool)
@@ -978,8 +934,7 @@ private theorem count_entry_eq_countP {K : Type} [DecidableEq K] (n : ℕ)
       have h1 : batch[i].key = eStar.key := congrArg (Entry.key (M := BitString n)) h
       have h2 : BitString.ofList n batch[i].msg = BitString.ofList n eStar.msg :=
         congrArg (Entry.msg (M := BitString n)) h
-      have h2' := congrArg List.ofFn h2
-      simp only [BitString.ofFn_ofList hilen, BitString.ofFn_ofList heLen] at h2'
+      have h2' := BitString.ofList_injOn _ hilen heLen h2
       cases hbi : batch[i]
       cases eStar
       simp only [hbi] at h1 h2'
@@ -1041,11 +996,7 @@ private theorem succProbability_idealChannelGame_le {K : Type} [Fintype K] [Deci
       idealPost_true_prob_le n z.2 z.1
         (runWith_answer_phase1_cache_mem n d (adversary n []) [] (fun _ => none)
           (fun q h => by simp at h) hz)
-  calc Game.succProbability _
-      ≤ ((2 ^ n : ℝ≥0∞)⁻¹).toNNReal := ENNReal.toNNReal_mono (by simp) henn
-    _ = 1 / 2 ^ n := by
-        rw [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, show (2 : ℝ≥0∞).toNNReal = 2 from rfl,
-          one_div]
+  ennreal_to_nnreal [Game.succProbability, one_div] using henn
 
 /-- In `prfIdealGame id id`, `prfToAggMacDistinguisher adversary` outputs `true` with
 probability at most `1 / 2 ^ n`. -/
@@ -1059,12 +1010,7 @@ theorem succProbability_prfIdealGame_prfToAggMacDistinguisher_le (adversary : Ag
         (idealChannelGame n (aggMacChannelCore (singleToChannelForger adversary) n [])) := by
     simp only [prfIdealGame, prfToAggMacDistinguisher, idealChannelGame, id_eq, ProbComp.eval_bind,
       ProbComp.eval_uniform]
-    have hmap : PMF.uniformOfFintype (BitString n → BitString n) =
-        (PMF.uniformOfFintype (Unit → BitString n → BitString n)).map (fun f => f ()) :=
-      (Probability.PMF.uniformOfFintype_map_equiv
-        (Equiv.funUnique Unit (BitString n → BitString n))).symm
-    rw [hmap, PMF.bind_map]
-    rfl
+    relabel_uniform (Equiv.funUnique Unit _)
   rw [heq]
   exact succProbability_idealChannelGame_le n (singleToChannelForger adversary)
 
@@ -1128,8 +1074,7 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.aggMacEufCma
   intro adversary hadv
   have hprf := hfamily.secure (prfToAggMacDistinguisher adversary)
     (isOraclePPT_prfToAggMacDistinguisher hadv)
-  exact negligible_of_le (hprf.add negligible_one_div_two_pow)
-    (succProbability_aggMacEufCmaGame_le hfamily.length_eq adversary)
+  negligible using succProbability_aggMacEufCmaGame_le hfamily.length_eq adversary
 
 /-- Quantitative bound for the restricted fixed-sender-count (`t`), signing-only, fixed-width,
 list-batch XOR aggregate-MAC game: any forger's success probability in `aggMacMultiEufCmaGame` is
@@ -1177,24 +1122,15 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.aggMacMultiEufCma
   intro adversary hadv
   have hmulti := hfamily.multiKey_constantCount t (prfToAggMacMultiDistinguisher t adversary)
     (isOraclePPT_prfToAggMacMultiDistinguisher hadv)
-  refine negligible_of_le (hmulti.add negligible_one_div_two_pow) fun n => ?_
-  rw [← eval_prfMultiRealGame_prfToAggMacMultiDistinguisher hfamily.length_eq t adversary n,
-    ← Game.advantage_pure_false
-      (ProbComp.eval (prfMultiRealGame family t (prfToAggMacMultiDistinguisher t adversary) n))]
-  calc Game.advantage
-        (ProbComp.eval (prfMultiRealGame family t (prfToAggMacMultiDistinguisher t adversary) n))
-        (PMF.pure false)
-      ≤ Game.advantage
-          (ProbComp.eval (prfMultiRealGame family t (prfToAggMacMultiDistinguisher t adversary) n))
-          (ProbComp.eval (prfMultiIdealGame t (prfToAggMacMultiDistinguisher t adversary) n)) +
-        Game.advantage
-          (ProbComp.eval (prfMultiIdealGame t (prfToAggMacMultiDistinguisher t adversary) n))
-          (PMF.pure false) := Game.advantage_triangle _ _ _
-    _ ≤ _ := by
-          rw [Game.advantage_pure_false]
-          dsimp only [Pi.add_apply]
-          gcongr
-          exact succProbability_prfMultiIdealGame_prfToAggMacMultiDistinguisher_le t adversary n
+  negligible using fun n => by
+    have h := Game.advantage_triangle
+      (ProbComp.eval (prfMultiRealGame family t (prfToAggMacMultiDistinguisher t adversary) n))
+      (ProbComp.eval (prfMultiIdealGame t (prfToAggMacMultiDistinguisher t adversary) n))
+      (PMF.pure false)
+    rewrite [Game.advantage_pure_false, Game.advantage_pure_false] at h
+    rewrite [← eval_prfMultiRealGame_prfToAggMacMultiDistinguisher hfamily.length_eq t adversary n]
+    exact h.trans (add_le_add le_rfl
+      (succProbability_prfMultiIdealGame_prfToAggMacMultiDistinguisher_le t adversary n))
 
 /-! ### Structural boundaries and an insecure family -/
 
@@ -1358,16 +1294,7 @@ private theorem isOraclePPT_constZeroSingletonForger {K α : Type} [Finite K] [D
       (fun (n : ℕ) (_ : List Bool) =>
         (pure ⟨[mkEntry (List.replicate n false)], List.replicate n false⟩ :
           WordOracleComp K (AggMacForgery α))) := by
-  apply ComputableInPolyTime.isOraclePPTOn
-  have hword : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
-      (encProd encUnary encBits) encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp (.fst _ _)
-  have hbatch : ComputableInPolyTime
-      (fun p : ℕ × List Bool => [mkEntry (List.replicate p.1 false)])
-      (encProd encUnary encBits) (encList encα) :=
-    (ComputableInPolyTime.cons encα).comp
-      ((hmk.comp hword).prod (ComputableInPolyTime.const []))
-  fun_prop
+  realize_ppt
 
 private theorem not_negligible_constZero_singleton {α : Type} [DecidableEq α]
     (keyLen : ℕ → ℕ) (extractKey : ℕ → List Bool → List Bool)
@@ -1418,11 +1345,7 @@ theorem not_aggMacEufCma_constZero :
       (∀ key query : List Bool, query.length = key.length →
         (List.replicate key.length false).length = key.length) ∧
       ¬ AggMacEUFCMA (fun key _ => List.replicate key.length false) := by
-  have hpoly : ComputableInPolyTime
-      (fun p : List Bool × List Bool => List.replicate p.1.length false)
-      (encProd encBits encBits) encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp (by fun_prop)
-  refine ⟨hpoly, fun key _ _ => List.length_replicate, fun heuf => ?_⟩
+  refine ⟨by realize_ppt, fun key _ _ => List.length_replicate, fun heuf => ?_⟩
   let adv : AggMacForger := fun n _ => pure ⟨[List.replicate n false], List.replicate n false⟩
   have hadv : IsOraclePPT encAggForgery adv :=
     isOraclePPT_constZeroSingletonForger id ComputableInPolyTime.id'

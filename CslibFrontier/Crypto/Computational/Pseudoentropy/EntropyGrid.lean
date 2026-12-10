@@ -12,8 +12,8 @@ public import CslibFrontier.Probability.UniformNat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import Mathlib.Algebra.Order.Floor.Ring
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
@@ -90,19 +90,16 @@ def numerator (bound index : ℕ) : ℕ := index % dyadicSize bound + 4
 theorem isPolyTime_size {α : Type} {input : α ↪ List Bool} {sourceBits bound : α → ℕ}
     (hsource : ComputableInPolyTime sourceBits input encUnary)
     (hbound : ComputableInPolyTime bound input encUnary) :
-    ComputableInPolyTime (fun a => size (sourceBits a) (bound a)) input encUnary :=
-  let hdyadic := ComputableInPolyTime.unary_dyadicSize.comp hbound
-  ((hdyadic.unary_mul' hsource).unary_add' (.const 1)).unary_mul' hdyadic
+    ComputableInPolyTime (fun a => size (sourceBits a) (bound a)) input encUnary := by
+  realize_ppt [size]
 
 /-- The common slack unit is uniformly efficient. -/
 theorem isPolyTime_scale {α : Type} {input : α ↪ List Bool} {n sourceBits bound : α → ℕ}
     (hn : ComputableInPolyTime n input encUnary)
     (hsource : ComputableInPolyTime sourceBits input encUnary)
     (hbound : ComputableInPolyTime bound input encUnary) :
-    ComputableInPolyTime (fun a => scale (n a) (sourceBits a) (bound a)) input encUnary :=
-  (ComputableInPolyTime.const 2).unary_mul'
-    (ExtractionSchedule.isPolyTime_slack hn hsource
-      ((ComputableInPolyTime.unary_dyadicSize.comp hbound).unary_sub' (.const 1)))
+    ComputableInPolyTime (fun a => scale (n a) (sourceBits a) (bound a)) input encUnary := by
+  realize_ppt [scale]
 
 attribute [program_certificate] isPolyTime_size isPolyTime_scale
 
@@ -114,11 +111,8 @@ theorem isPolyTime_observationBits {α : Type} {input : α ↪ List Bool}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hindex : ComputableInPolyTime index input encUnary) :
     ComputableInPolyTime
-      (fun a => observationBits (n a) (sourceBits a) (bound a) (index a)) input encUnary :=
-  let hdyadic := ComputableInPolyTime.unary_dyadicSize.comp hbound
-  (isPolyTime_scale hn hsource hbound).unary_mul'
-    (((ComputableInPolyTime.const 2).unary_mul'
-      (ComputableInPolyTime.unary_div.comp (hindex.prod hdyadic))).unary_sub' (.const 1))
+      (fun a => observationBits (n a) (sourceBits a) (bound a) (index a)) input encUnary := by
+  realize_ppt [observationBits]
 
 /-- The label digest length is uniformly efficient in the candidate index. -/
 theorem isPolyTime_labelBits {α : Type} {input : α ↪ List Bool}
@@ -128,11 +122,8 @@ theorem isPolyTime_labelBits {α : Type} {input : α ↪ List Bool}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hindex : ComputableInPolyTime index input encUnary) :
     ComputableInPolyTime
-      (fun a => labelBits (n a) (sourceBits a) (bound a) (index a)) input encUnary :=
-  let hdyadic := ComputableInPolyTime.unary_dyadicSize.comp hbound
-  (isPolyTime_scale hn hsource hbound).unary_mul'
-    (((ComputableInPolyTime.const 2).unary_mul'
-      (ComputableInPolyTime.unary_mod.comp (hindex.prod hdyadic))).unary_add' (.const 7))
+      (fun a => labelBits (n a) (sourceBits a) (bound a) (index a)) input encUnary := by
+  realize_ppt [labelBits]
 
 /-- The retained-seed digest length is uniformly efficient in the candidate index. -/
 theorem isPolyTime_remainingBits {α : Type} {input : α ↪ List Bool}
@@ -142,22 +133,15 @@ theorem isPolyTime_remainingBits {α : Type} {input : α ↪ List Bool}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hindex : ComputableInPolyTime index input encUnary) :
     ComputableInPolyTime
-      (fun a => remainingBits (n a) (sourceBits a) (bound a) (index a)) input encUnary :=
-  let hdyadic := ComputableInPolyTime.unary_dyadicSize.comp hbound
-  let hq := ComputableInPolyTime.unary_div.comp (hindex.prod hdyadic)
-  let hr := ComputableInPolyTime.unary_mod.comp (hindex.prod hdyadic)
-  (isPolyTime_scale hn hsource hbound).unary_mul'
-    (((ComputableInPolyTime.const 2).unary_mul'
-      ((hdyadic.unary_mul' hsource).unary_sub'
-        ((hq.unary_add' hr).unary_add' (.const 2)))).unary_sub' (.const 1))
+      (fun a => remainingBits (n a) (sourceBits a) (bound a) (index a)) input encUnary := by
+  realize_ppt [remainingBits]
 
 /-- The requested density is uniformly efficient in the candidate index. -/
 theorem isPolyTime_numerator {α : Type} {input : α ↪ List Bool} {bound index : α → ℕ}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hindex : ComputableInPolyTime index input encUnary) :
-    ComputableInPolyTime (fun a => numerator (bound a) (index a)) input encUnary :=
-  let hdyadic := ComputableInPolyTime.unary_dyadicSize.comp hbound
-  (ComputableInPolyTime.unary_mod.comp (hindex.prod hdyadic)).unary_add' (.const 4)
+    ComputableInPolyTime (fun a => numerator (bound a) (index a)) input encUnary := by
+  realize_ppt [numerator]
 
 attribute [program_certificate]
   isPolyTime_observationBits isPolyTime_labelBits isPolyTime_remainingBits isPolyTime_numerator
@@ -230,8 +214,7 @@ private theorem rounded_budget (unit guess : ℕ) {entropy : ℝ}
   · exact .inl (by simp)
   · refine .inr ?_
     rw [Nat.cast_mul, Nat.cast_sub (by lia : 1 ≤ 2 * guess)]
-    push_cast
-    linarith [mul_le_mul_of_nonneg_left hguess (Nat.cast_nonneg unit)]
+    cast_nlinarith [hguess]
 
 /-- Rounding both true entropies down supplies a valid candidate. Four grid steps of
 pseudoentropy suffice; no algorithm for computing either entropy is assumed. -/
@@ -275,11 +258,9 @@ theorem exists_valid (n sourceBits bound : ℕ) {observationEntropy labelEntropy
         D * (sourceBits - observationEntropy - labelEntropy) := by
       by_cases hsmall : first + second + 2 ≤ D * sourceBits
       · rw [Nat.cast_sub hsmall, mul_sub, mul_sub]
-        push_cast
-        linarith only [hfirst_lt, hsecond_lt]
+        cast_linarith only [hfirst_lt, hsecond_lt]
       · rw [Nat.sub_eq_zero_of_le (by lia)]
-        push_cast
-        exact mul_nonneg hDr.le (by linarith only [htotal, hobservation, hlabel])
+        cast_nlinarith only [hDr, htotal, hobservation, hlabel]
     simpa only [remainingBits, ← hD_def, hquot, hrem, Nat.cast_mul, Nat.cast_ofNat, mul_assoc]
       using rounded_budget (scale n sourceBits bound) _ hremaining
 

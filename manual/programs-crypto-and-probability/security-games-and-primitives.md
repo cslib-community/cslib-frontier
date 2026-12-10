@@ -2050,15 +2050,16 @@ one-bit truncation, proves a length-three repetition decoder corrects one error,
 contract for a constant decoder, checks key/coin support and runs the packaged PKE.
 
 Import [`Computational/HQC/INDCPA.lean`](../../CslibFrontier/Crypto/Computational/HQC/INDCPA.lean)
-for the exact finite game argument in HQC v5.1, Theorem 6.3 and Equation (10), printed pp. 61–64.
-`indCpaGame` uses the shared `TwoStage` interface: after seeing the expanded public key, the first
-stage chooses both messages and a saved state, so the challenge messages may depend on that key.
-This is strictly more faithful to the source game than the fixed-message
+for an uncertified finite ideal-core algebraic step after HQC v5.1, Theorem 6.3 and Equation (10),
+printed pp. 61–64 (not the cited security theorem itself; tracked in #4987, #5281, #5290, and
+#5293). `indCpaGame` uses the shared `TwoStage` interface: after seeing the expanded public key,
+the first stage chooses both messages and a saved state, so the challenge messages may depend on
+that key. This is strictly more faithful to the source game than the fixed-message
 `ExplicitCoinPKE.indCpaAdvantage` experiment. `eval_indCpaGame_eq_twoRealGame` identifies Game1
 with the real 2-DQCSD-P reduction game; `twoUniformGame_eq_threeRealGame` identifies Game2 with
 the real 3-DQCSD-PT reduction game; and `threeUniformGame_eq_uniform` proves that the comparison
 game is a fair hidden-bit game because its uniform retained component masks the selected encoded
-message. The resulting `indCpaAdvantage_le` bound is
+message. The resulting uncertified ideal-core `indCpaAdvantage_idealCore_le` bound is
 `AdvIND-CPA ≤ Adv2-DQCSD-P + Adv3-DQCSD-PT`.
 
 The public parity `b₁` is sampled from the public word, so both reduction laws explicitly mix

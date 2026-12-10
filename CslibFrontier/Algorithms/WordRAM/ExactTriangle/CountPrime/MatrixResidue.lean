@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Access
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Actual guarded CountPrime residue reads
@@ -36,20 +37,16 @@ theorem exec_matrixResidue {w : ℕ} (transpose : Bool) (x : Data 128)
             else x.regs Reg.row * x.regs Reg.side + x.regs Reg.column)
         else x.regs Reg.modulus) ∧
       ∀ i, i ≠ Reg.address → i ≠ Reg.temporary → i ≠ Reg.residue → y.regs i = x.regs i := by
-  by_cases h : x.regs Reg.row < x.regs Reg.side ∧ x.regs Reg.column < x.regs Reg.side
-  · obtain ⟨y, hy, hm, hv, hregs⟩ := exec_readResidue transpose x h.1 h.2 (hw.of_le (by omega))
-    refine ⟨y, (ExecWithin.branch_pos (by simpa only [Cond.holds_lt] using h.1)
-      (ExecWithin.branch_pos (by simpa only [Cond.holds_lt] using h.2) hy)).mono (by omega),
-      hm, by simpa only [h.1, h.2, and_self, ite_true] using hv, hregs⟩
-  · let y := x.set Reg.residue (x.regs Reg.modulus)
-    have hset : ExecWithin (B := .standard) w (ram[ Reg.residue ← Reg.modulus ]) x y 1 := .copy
-    have he : ExecWithin w (matrixResidue transpose) x y 8 := by
-      by_cases hr : x.regs Reg.row < x.regs Reg.side
-      · exact (ExecWithin.branch_pos (by simpa only [Cond.holds_lt] using hr)
-          (ExecWithin.branch_neg
-            (by simpa only [Cond.holds_lt] using fun hc => h ⟨hr, hc⟩) hset)).mono (by omega)
-      · exact (ExecWithin.branch_neg (by simpa only [Cond.holds_lt] using hr) hset).mono (by omega)
-    exact ⟨y, he, rfl, by simp only [y, Data.set, Function.update_self, h, ite_false],
+  refine WP.exists_execWithin ?_
+  unfold matrixResidue
+  wram_exec
+  · wram_call (exec_readResidue transpose x ‹x.regs Reg.row < x.regs Reg.side› hc (by fits))
+      with y ⟨hm, hv, hregs⟩
+    exact ⟨by omega, hm,
+      by simpa only [‹x.regs Reg.row < x.regs Reg.side›, hc, and_self, ite_true] using hv, hregs⟩
+  · exact ⟨rfl, by wram_simp [hc, and_false, ite_false],
+      fun _ _ _ hi => Function.update_of_ne hi _ _⟩
+  · exact ⟨rfl, by wram_simp [hc, false_and, ite_false],
       fun _ _ _ hi => Function.update_of_ne hi _ _⟩
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime

@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Probability.BitString.UniformSplit
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Deterministic three-source extraction
@@ -61,6 +60,8 @@ def hashSamples (count seedBits bound observationBits labelBits remainingBits : 
     (middleKey ++ LinearHash.wordHash labelBits middleKey labels)) ++
       (lastKey ++ LinearHash.wordHash remainingBits lastKey seeds)
 
+attribute [local fun_prop] LinearHash.computableInPolyTime_wordHash
+
 /-- Deterministic hashing composes the same efficient word operations as the sampled program. -/
 theorem isPolyTime_hashSamples {α : Type} {input : α ↪ List Bool}
     {count seedBits bound observationBits labelBits remainingBits : α → ℕ}
@@ -80,32 +81,17 @@ theorem isPolyTime_hashSamples {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime (fun a => hashSamples (count a) (seedBits a) (bound a)
       (observationBits a) (labelBits a) (remainingBits a) (samples a)
       (firstKey a) (middleKey a) (lastKey a)) input encBits := by
-  let sampleEnc := encProd (encProd encBits encBool) encBits
-  have hsample := ComputableInPolyTime.snd input sampleEnc
-  have hobs := ComputableInPolyTime.bitsFlatten <|
-    ComputableInPolyTime.mapWithInput (encB := encBits)
-      (f := fun a (sample : (List Bool × Bool) × List Bool) => padWord (bound a) sample.1.1)
-      hsamples (by simpa only [Function.comp_def] using
-        ComputableInPolyTime.bitsPadWord (hbound.comp (.fst input sampleEnc)) hsample.fst'.fst')
-  have hlabels := ComputableInPolyTime.bitsRowWithInput hcount (.const 0) <|
-    ComputableInPolyTime.mapToBitsWithInput
-      (f := fun (_ : α) (sample : (List Bool × Bool) × List Bool) => sample.1.2)
-      hsamples hsample.fst'.snd'
-  have hseeds := ComputableInPolyTime.bitsRowWithInput
-    (ComputableInPolyTime.unary_mul.comp (hcount.prod hseed)) (.const 0) <|
-    ComputableInPolyTime.bitsFlatten
-      ((ComputableInPolyTime.map (.snd (encProd encBits encBool) encBits)).comp hsamples)
-  simpa only [hashSamples, List.map_map, Function.comp_def] using
-    ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.bitsAppend
-        (ComputableInPolyTime.bitsAppend hfirst
-          (LinearHash.computableInPolyTime_wordHash hobservation hfirst hobs))
-        (ComputableInPolyTime.bitsAppend hmiddle
-          (LinearHash.computableInPolyTime_wordHash hlabel hmiddle hlabels)))
-      (ComputableInPolyTime.bitsAppend hlast
-        (LinearHash.computableInPolyTime_wordHash hremaining hlast hseeds))
+  have _ : ComputableInPolyTime
+      (fun a => ((samples a).map sampleObservation).map (padWord (bound a)))
+      input (encList encBits) := by
+    simp only [List.map_map, Function.comp_def, sampleObservation]
+    realize_ppt
+  have _ : ComputableInPolyTime
+      (fun a => (samples a).map sampleLabel) input encBits :=
+    ComputableInPolyTime.mapToBitsWithInput hsamples (by realize_ppt [sampleLabel])
+  realize_ppt [hashSamples]
 
-attribute [program_certificate] isPolyTime_hashSamples
+attribute [program_certificate, local fun_prop] isPolyTime_hashSamples
 
 /-- Evaluate from one seed: sampler coins, remaining-seed matrix, label matrix, observation matrix.
 Parsing is total even on short input tapes; exact sampling laws use `seedLength` input bits. -/
@@ -137,19 +123,7 @@ theorem isPolyTime_generate {α : Type} {input : α ↪ List Bool}
     (htape : ComputableInPolyTime tape input encBits) :
     ComputableInPolyTime (fun a => generate (count a) (seedBits a) (bound a)
       (observationBits a) (labelBits a) (remainingBits a) (evaluate a) (tape a)) input encBits := by
-  have hcb := ComputableInPolyTime.unary_mul' hcount hseed
-  have htape1 := ComputableInPolyTime.bitsDropWithInput htape hcb
-  have hrk := ComputableInPolyTime.unary_mul' hremaining hcb
-  have htape2 := ComputableInPolyTime.bitsDropWithInput htape1 hrk
-  have hlc := ComputableInPolyTime.unary_mul' hlabel hcount
-  exact isPolyTime_hashSamples hcount hseed hbound hobservation hlabel hremaining
-    (ComputableInPolyTime.mapWithInput (f := fun a seed => (evaluate a seed, seed))
-      (ComputableInPolyTime.bitsRowsWithInput hcount hseed
-        (ComputableInPolyTime.bitsTakeWithInput htape hcb))
-      (hevaluate.prod (.snd input encBits)))
-    (ComputableInPolyTime.bitsDropWithInput htape2 hlc)
-    (ComputableInPolyTime.bitsTakeWithInput htape2 hlc)
-    (ComputableInPolyTime.bitsTakeWithInput htape1 hrk)
+  realize_ppt [generate]
 
 attribute [program_certificate] isPolyTime_generate
 

@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Crypto.Protocols.FRI.DeepALI
 import CslibFrontier.Foundations.Data.Hamming
-import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontierTests.Crypto.FRI
 import CslibFrontierTests.Crypto.FRIJohnson
 import Mathlib.Algebra.Polynomial.Roots
@@ -42,7 +41,7 @@ client (no `import all`, zero `sorry`, zero custom axioms):
    unsatisfiable two-shift AIR system at rate `ρ = 1 / 16` (`√ρ = 1 / 4`), strictly beyond unique
    decoding (`2 * 44 + 5 = 93 > 64`), with Johnson list bound `L = 7` and symbolic polynomial-root
    out-of-domain set of size `≥ 1000`, proving `deepALIGame airUnsatGoldilocks adv true < 3 / 5`
-   against every adaptive prover via `deepALIGame_ofBinary_le_of_johnson_eta`.
+   against every adaptive prover via `deepALIGame_le_of_johnson_eta` on `FRISmoothParams.binary`.
 -/
 
 set_option linter.privateModule false
@@ -504,23 +503,15 @@ private theorem eight_pow_64_goldilocks : (8 : ZMod goldilocksP) ^ 64 = 1 := by
   have h64 : (8 : ZMod goldilocksP) ^ 64 = ((8 : ZMod goldilocksP) ^ 32) ^ 2 := by ring
   rw [h64, eight_pow_32_goldilocks, neg_one_sq]
 
-private def binParamsGoldilocks : FRIParams (ZMod goldilocksP) where
-  d := 6
-  m := 2
-  kFinal := 1
-  q := 6
-  g := 1
-  ω := 8
-  hm := by omega
-  hkPos := by omega
-  hkLe := by omega
-  hg := one_ne_zero
-  h2 := by decide
-  hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) eight_pow_32_goldilocks
+private def binParamsGoldilocks : FRISmoothParams (ZMod goldilocksP) :=
+  FRISmoothParams.binary (d := 6) (m := 2) (kFinal := 1) (q := 6) (g := 1) (ω := 8)
+    (hm := by omega) (hkPos := by omega) (hkLe := by omega)
+    (hg := one_ne_zero) (h2 := by decide)
+    (hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) eight_pow_32_goldilocks)
 
-private lemma cosetEval_goldilocks_pow_64 (s : Fin (2 ^ binParamsGoldilocks.toSmooth.d)) :
-    (cosetEval binParamsGoldilocks.toSmooth.g binParamsGoldilocks.toSmooth.ω
-      binParamsGoldilocks.toSmooth.d 0 s) ^ 64 = 1 := by
+private lemma cosetEval_goldilocks_pow_64 (s : Fin (2 ^ binParamsGoldilocks.d)) :
+    (cosetEval binParamsGoldilocks.g binParamsGoldilocks.ω
+      binParamsGoldilocks.d 0 s) ^ 64 = 1 := by
   change ((1 : ZMod goldilocksP) * 8 ^ s.val) ^ 64 = 1
   rw [one_mul, ← pow_mul, mul_comm, pow_mul, eight_pow_64_goldilocks, one_pow]
 
@@ -561,10 +552,10 @@ private lemma card_oodDomGoldilocks_ge : 1000 ≤ oodDomGoldilocks.card := by
   omega
 
 /-- Unsatisfiable two-shift AIR over `ZMod goldilocksP` (`P_0(8^16 X) - P_0(X) = 0` on `X^4 - 1`,
-`P_0(1) = 1`, `P_0(8^16) = 2`), parameterized by `binParamsGoldilocks.toSmooth`. -/
+`P_0(1) = 1`, `P_0(8^16) = 2`), parameterized by `binParamsGoldilocks`. -/
 private noncomputable def airUnsatGoldilocks :
     DeepALISystem (ZMod goldilocksP) 1 2 3 0 where
-  params := binParamsGoldilocks.toSmooth
+  params := binParamsGoldilocks
   maskCol := fun _ => 0
   maskShift := fun u => if u.val = 0 then 1 else (8 : ZMod goldilocksP) ^ 16
   constraintPoly := fun m =>
@@ -583,9 +574,7 @@ private noncomputable def airUnsatGoldilocks :
     · exact monic_X_sub_C 1
     · exact monic_X_sub_C _
   hquot_deg := fun m => by
-    have hdim : binParamsGoldilocks.toSmooth.dim 0 = 4 := by
-      rw [binParamsGoldilocks.toSmooth_dim (Nat.zero_le _)]
-      decide
+    have hdim : binParamsGoldilocks.dim 0 = 4 := by decide
     rw [hdim]
     fin_cases m
     · change constraintDegBound
@@ -632,12 +621,12 @@ private noncomputable def airUnsatGoldilocks :
   hood_mask := fun z hz u s heq => by
     have hz64 : z ^ 64 - 1 ≠ 0 := (Finset.mem_filter.mp hz).2
     fin_cases u
-    · change cosetEval binParamsGoldilocks.toSmooth.g binParamsGoldilocks.toSmooth.ω
-          binParamsGoldilocks.toSmooth.d 0 s = 1 * z at heq
+    · change cosetEval binParamsGoldilocks.g binParamsGoldilocks.ω
+          binParamsGoldilocks.d 0 s = 1 * z at heq
       rw [one_mul] at heq
       exact hz64 (by rw [← heq, cosetEval_goldilocks_pow_64 s, sub_self])
-    · change cosetEval binParamsGoldilocks.toSmooth.g binParamsGoldilocks.toSmooth.ω
-          binParamsGoldilocks.toSmooth.d 0 s = (8 : ZMod goldilocksP) ^ 16 * z at heq
+    · change cosetEval binParamsGoldilocks.g binParamsGoldilocks.ω
+          binParamsGoldilocks.d 0 s = (8 : ZMod goldilocksP) ^ 16 * z at heq
       have hmul64 : (((8 : ZMod goldilocksP) ^ 16 * z) ^ 64) = z ^ 64 := by
         rw [mul_pow, ← pow_mul, show 16 * 64 = 64 * 16 by omega, pow_mul,
           eight_pow_64_goldilocks, one_pow, one_mul]
@@ -685,18 +674,20 @@ private lemma not_satisfiable_airUnsatGoldilocks : ¬ airUnsatGoldilocks.Satisfi
 `airUnsatGoldilocks`** (`α = 5 / 16`, `e = 44`, `2 * 44 + 5 = 93 > 64`, `L = 7`). -/
 example (adv : DeepALIProver airUnsatGoldilocks) :
     deepALIGame airUnsatGoldilocks adv true < 3 / 5 := by
-  have hdim_bin : binParamsGoldilocks.dim 0 = 4 := by decide
   have hdim : airUnsatGoldilocks.params.dim 0 = 4 := by
-    change binParamsGoldilocks.toSmooth.dim 0 = 4
-    rw [binParamsGoldilocks.toSmooth_dim (Nat.zero_le _), hdim_bin]
+    change binParamsGoldilocks.dim 0 = 4
+    decide
   have hsqrt :
-      Real.sqrt ((binParamsGoldilocks.dim 0 : ℝ) / (2 ^ binParamsGoldilocks.d : ℝ)) = 1 / 4 := by
+      Real.sqrt ((airUnsatGoldilocks.params.dim 0 : ℝ) /
+        (2 ^ airUnsatGoldilocks.params.d : ℝ)) = 1 / 4 := by
     have hrat :
-        ((binParamsGoldilocks.dim 0 : ℝ) / (2 ^ binParamsGoldilocks.d : ℝ)) = (1 / 4 : ℝ) ^ 2 := by
-      norm_num [binParamsGoldilocks, FRIParams.dim]
+        ((airUnsatGoldilocks.params.dim 0 : ℝ) / (2 ^ airUnsatGoldilocks.params.d : ℝ)) =
+          (1 / 4 : ℝ) ^ 2 := by
+      rw [hdim]
+      norm_num [airUnsatGoldilocks, binParamsGoldilocks]
     rw [hrat, Real.sqrt_sq (by norm_num)]
-  have hceil : ⌈(5 / 16 : ℝ) * (2 ^ binParamsGoldilocks.d : ℝ)⌉₊ = 20 := by
-    norm_num [binParamsGoldilocks]
+  have hceil : ⌈(5 / 16 : ℝ) * (2 ^ airUnsatGoldilocks.params.d : ℝ)⌉₊ = 20 := by
+    norm_num [airUnsatGoldilocks, binParamsGoldilocks]
   have hL : airUnsatGoldilocks.johnsonListBound (5 / 16) = 7 := by
     simp only [DeepALISystem.johnsonListBound, hdim]
     change max 1 ((64 * (⌈(5 / 16 : ℝ) * (64 : ℝ)⌉₊ - 4)) /
@@ -709,11 +700,11 @@ example (adv : DeepALIProver airUnsatGoldilocks) :
         (Polynomial.X - Polynomial.C (1 : ZMod goldilocksP)).natDegree +
         (Polynomial.X - Polynomial.C ((8 : ZMod goldilocksP) ^ 16)).natDegree) = 10
     rw [natDegree_X_pow_sub_C, natDegree_X_sub_C, natDegree_X_sub_C]
-  have hbound := deepALIGame_ofBinary_le_of_johnson_eta binParamsGoldilocks airUnsatGoldilocks rfl
+  have hbound := deepALIGame_le_of_johnson_eta airUnsatGoldilocks
     not_satisfiable_airUnsatGoldilocks (η := 1 / 16) (α := 5 / 16) (by norm_num)
     (by rw [hsqrt]; norm_num) (by norm_num)
-    (by rw [hdim_bin, hceil]; omega)
-    (by rw [hdim_bin, hceil]; norm_num [binParamsGoldilocks])
+    (by rw [hdim, hceil]; omega)
+    (by rw [hdim, hceil]; norm_num [airUnsatGoldilocks, binParamsGoldilocks])
     adv
   dsimp only at hbound
   rw [hL, hlink_deg, ZMod.card goldilocksP] at hbound
@@ -721,14 +712,14 @@ example (adv : DeepALIProver airUnsatGoldilocks) :
       (490 : ℝ≥0∞) / 1000 :=
     ENNReal.div_le_div_left (by exact_mod_cast card_oodDomGoldilocks_ge) _
   have herr_lt :
-      friBatchJohnsonEtaCommitError binParamsGoldilocks (1 / 16) +
-        (5 / 16 : ℝ) ^ binParamsGoldilocks.q < (1 : ℝ) / 50 := by
-    simp only [friBatchJohnsonEtaCommitError, ZMod.card, binParamsGoldilocks, FRIParams.dim,
-      goldilocksP]
+      friSmoothBatchJohnsonEtaCommitError airUnsatGoldilocks.params (1 / 16) +
+        (5 / 16 : ℝ) ^ airUnsatGoldilocks.params.q < (1 : ℝ) / 50 := by
+    simp only [friSmoothBatchJohnsonEtaCommitError, ZMod.card, airUnsatGoldilocks,
+      binParamsGoldilocks, FRISmoothParams.binary_totalLog, goldilocksP]
     norm_num
   have hof_le :
-      ENNReal.ofReal (friBatchJohnsonEtaCommitError binParamsGoldilocks (1 / 16) +
-        (5 / 16 : ℝ) ^ binParamsGoldilocks.q) ≤ (1 : ℝ≥0∞) / 50 := by
+      ENNReal.ofReal (friSmoothBatchJohnsonEtaCommitError airUnsatGoldilocks.params (1 / 16) +
+        (5 / 16 : ℝ) ^ airUnsatGoldilocks.params.q) ≤ (1 : ℝ≥0∞) / 50 := by
     have hle := ENNReal.ofReal_le_ofReal herr_lt.le
     have hrhs : ENNReal.ofReal ((1 : ℝ) / 50) = (1 : ℝ≥0∞) / 50 := by
       rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_one]

@@ -56,7 +56,6 @@ theorem exec_product {w p k : ℕ} (x : Data 128) (u v : ℕ → ℤ)
     convert hmag using 1
     simp [Strassen.magnitudeBound,
       CyclicConvolution.magnitudeBound, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
-  refine WP.exists_execWithin ?_
   wram_exec [product, hpr, hkr]
   wram_call (Strassen.exec _ u v hp (by wram_simp) (by wram_simp)
     (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp)

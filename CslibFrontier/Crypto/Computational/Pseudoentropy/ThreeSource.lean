@@ -11,12 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordExtraction
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordSeedExtraction
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Combining the three pseudoentropy extractors
@@ -82,11 +79,8 @@ theorem isPPTOn_finish {α : Type} {input : α ↪ List Bool} {bound observation
     (hbound : ComputableInPolyTime bound input encUnary)
     (hobservation : ComputableInPolyTime observationBits input encUnary)
     (hmiddle : ComputableInPolyTime middle input encWordExtractionOutput) :
-    IsPPTOn input encBits (fun a => finish (bound a) (observationBits a) (middle a)) :=
-  let hmid := (ComputableInPolyTime.fst input encBits).trans hmiddle.snd'
-  (isPPTOn_extractWordObservations hbound hobservation hmiddle.fst').bind_with
-    (ComputableInPolyTime.bitsAppend (.snd input encBits)
-      (ComputableInPolyTime.bitsAppend hmid.fst' hmid.snd')).isPPTOn
+    IsPPTOn input encBits (fun a => finish (bound a) (observationBits a) (middle a)) := by
+  realize_ppt [finish, extractedSeed, extractedDigest]
 
 attribute [program_certificate] isPPTOn_finish
 
@@ -112,25 +106,8 @@ theorem isPPTOn_extract {α : Type} {input : α ↪ List Bool}
     (hlabel : ComputableInPolyTime labelBits input encUnary)
     (hremaining : ComputableInPolyTime remainingBits input encUnary) :
     IsPPTOn input encBits (fun a => extract (count a) (seedBits a) (bound a)
-      (observationBits a) (labelBits a) (remainingBits a) (source a)) :=
-  let eSamples := encList (encProd (encProd encBits encBool) encBits)
-  let eThird := encProd (encList (encProd encBits encBool)) (encProd encBits encBits)
-  let eMid := encProd (encList encBits) (encProd encBits encBits)
-  let hparam := ComputableInPolyTime.fst input eSamples
-  let hthird := isPPTOn_extractWordSeeds (hparam.trans hcount) (hparam.trans hseed)
-    (hparam.trans hremaining) (.snd input eSamples)
-  let hroot := (ComputableInPolyTime.fst (encProd input eSamples) eThird).fst'
-  let hthirdVal := ComputableInPolyTime.snd (encProd input eSamples) eThird
-  let hmiddle := isPPTOn_extractWordLabels (hroot.trans hcount) (hroot.trans hlabel) hthirdVal.fst'
-  let hroot3 := (ComputableInPolyTime.fst (encProd (encProd input eSamples) eThird) eMid).fst'.fst'
-  let hfinish := isPPTOn_finish (hroot3.trans hbound) (hroot3.trans hobservation) (.snd _ eMid)
-  let hlastThird :=
-    (ComputableInPolyTime.fst (encProd (encProd (encProd input eSamples) eThird) eMid)
-      encBits).fst'.snd'
-  let hlast := hfinish.bind_with
-    (ComputableInPolyTime.bitsAppend (.snd _ encBits)
-      (ComputableInPolyTime.bitsAppend hlastThird.snd'.fst' hlastThird.snd'.snd')).isPPTOn
-  (hsource.replicate hcount).bind_with (hthird.bind_with (hmiddle.bind_with hlast))
+      (observationBits a) (labelBits a) (remainingBits a) (source a)) := by
+  realize_ppt [extract, extractedSeed, extractedDigest]
 
 attribute [program_certificate] isPPTOn_extract
 
@@ -206,23 +183,14 @@ include hcount hseed hbound hobservation hlabel hremaining
 /-- The exact seed ledger can be computed in unary from efficient dimensions. -/
 theorem isPolyTime_seedLength :
     ComputableInPolyTime (fun a => seedLength (count a) (seedBits a) (bound a)
-      (observationBits a) (labelBits a) (remainingBits a)) input encUnary :=
-  let hcs := hcount.unary_mul' hseed
-  let hobs := hobservation.unary_mul'
-    (hcount.unary_mul' (((ComputableInPolyTime.const 2).unary_mul' hbound).unary_add' (.const 1)))
-  hcs.unary_add'
-    ((hremaining.unary_mul' hcs).unary_add' ((hlabel.unary_mul' hcount).unary_add' hobs))
+      (observationBits a) (labelBits a) (remainingBits a)) input encUnary := by
+  realize_ppt [seedLength]
 
 /-- The exact output ledger can be computed in unary from efficient dimensions. -/
 theorem isPolyTime_outputLength :
     ComputableInPolyTime (fun a => outputLength (count a) (seedBits a) (bound a)
-      (observationBits a) (labelBits a) (remainingBits a)) input encUnary :=
-  let hcs := hcount.unary_mul' hseed
-  let hobs := hobservation.unary_mul'
-    (hcount.unary_mul' (((ComputableInPolyTime.const 2).unary_mul' hbound).unary_add' (.const 1)))
-  ((hobs.unary_add' hobservation).unary_add'
-    ((hlabel.unary_mul' hcount).unary_add' hlabel)).unary_add'
-    ((hremaining.unary_mul' hcs).unary_add' hremaining)
+      (observationBits a) (labelBits a) (remainingBits a)) input encUnary := by
+  realize_ppt [outputLength]
 
 end Lengths
 
@@ -385,24 +353,15 @@ theorem replace_indexed_labels_withAdvice {pair : SamplablePair} {gap : ℕ → 
     let suffix ← BitString.sampleList
       (remainingBits a.1 i * (count a.1 * saved.length a.1) + remainingBits a.1 i)
     adversary a i (front ++ suffix)
-  let eAI := encProd (encProd encUnary encBits) encUnary
-  let eMid := encProd (encList encBits) (encProd encBits encBits)
-  let eIn := encProd eAI eMid
-  have hni := (ComputableInPolyTime.fst eAI eMid).fst'.fst'.prod
-    (ComputableInPolyTime.fst eAI eMid).snd'
-  have hfinish := isPPTOn_finish
-    ((ComputableInPolyTime.fst eAI eMid).fst'.fst'.trans efficient.bound_isPolyTime)
-    (hni.trans efficient.observation_isPolyTime) (.snd eAI eMid)
-  have hrem := ((ComputableInPolyTime.fst eIn encBits).trans hni).trans
-    efficient.remaining_isPolyTime
-  have hcs := (ComputableInPolyTime.fst eIn encBits).fst'.fst'.fst'.trans
-    (hcount.unary_mul' saved.length_isPolyTime)
-  have hsuffix := ((hrem.unary_mul' hcs).unary_add' hrem).sampleList
-  have hp1 := ComputableInPolyTime.fst (encProd eIn encBits) encBits
-  have hadv := hadversary.preprocess
-    (hp1.fst'.fst'.prod (ComputableInPolyTime.bitsAppend hp1.snd' (.snd _ encBits)))
-  have htest : IsPPTOn eIn encBool (fun ((a, i), middle) => test a i middle) :=
-    hfinish.bind_with (hsuffix.bind_with hadv)
+  have htest : IsPPTOn
+      (encProd (encProd (encProd encUnary encBits) encUnary)
+        (encProd (encList encBits) (encProd encBits encBits)))
+      encBool (fun ((a, i), middle) => test a i middle) := by
+    have _ := efficient.bound_isPolyTime
+    have _ := efficient.observation_isPolyTime
+    have _ := efficient.remaining_isPolyTime
+    have _ := saved.length_isPolyTime
+    realize_ppt [test]
   refine (hpair.extract_indexed_word_labels saved choose efficient.candidates_isPolyTime
     efficient.label_isPolyTime efficient.slack_isPolyTime efficient.numerator_isPolyTime
     efficient.density_isPolyTime hchoose hvalid hbudget test htest).congr fun n => ?_
@@ -525,10 +484,9 @@ theorem SamplablePair.HasGapWithAdvice.extract_three {pair : SamplablePair} {gap
         (observationBits n) (labelBits n) (remainingBits n))) := by
   dsimp only
   intro adversary hadversary
-  let p0 := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encUnary) encBits
   have htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary) encBits)
-      encBool (fun ((a, _), word) => adversary (a, word)) :=
-    hadversary.preprocess (p0.fst'.prod (.snd _ encBits))
+      encBool (fun ((a, _), word) => adversary (a, word)) := by
+    realize_ppt
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ProbComp.eval_bind,
     BitString.eval_sampleList] using hpair.extract_indexed_three saved (fun _ => 0)
       (candidates := fun _ => 1) (observationBits := fun n _ => observationBits n)

@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Foundations.Combinatorics.Expander.TowerFamily
+import CslibFrontier.Foundations.Combinatorics.Expander.Tower
 
 /-!
 # Logarithmic construction schedules

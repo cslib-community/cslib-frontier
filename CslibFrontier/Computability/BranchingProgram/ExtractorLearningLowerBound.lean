@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Mul
@@ -198,13 +199,7 @@ theorem IsSecondMomentExtractor.toL2Extractor {A X : Type*} [Fintype A] [Fintype
       rw [le_div_iff₀' hthr2, ← mul_div_assoc]
       exact (div_le_div_of_nonneg_right hmarkov hApos.le).trans hExt_q
     have hsimp : (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 =
-        (2 : ℝ) ^ (-(2 * (r_exp - r'))) := by
-      rw [← Real.rpow_natCast ((2 : ℝ) ^ (-r')) 2,
-        ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2),
-        ← Real.rpow_sub (by norm_num : (0 : ℝ) < 2)]
-      congr 1
-      push_cast
-      ring
+        (2 : ℝ) ^ (-(2 * (r_exp - r'))) := by real_log
     exact hdiv.trans_eq hsimp
 
 /-- **Hadamard second-moment extractor**: for every `n : ℕ` and `c : ℝ`, inner product modulo two
@@ -229,11 +224,7 @@ theorem isSecondMomentExtractor_dotProduct (n : ℕ) (c : ℝ) :
   rw [hparseval, hcard, mul_div_cancel_left₀ _ (by positivity : (2 : ℝ) ^ n ≠ 0)]
   calc ∑ x : BitString n, q x ^ 2
       ≤ (2 : ℝ) ^ (c * n) / (2 : ℝ) ^ n := by rwa [hcard] at hq2
-    _ = (2 : ℝ) ^ (c * n) / (2 : ℝ) ^ (n : ℝ) := by rw [Real.rpow_natCast]
-    _ = (2 : ℝ) ^ (c * n - n) := (Real.rpow_sub (by norm_num : (0 : ℝ) < 2) _ _).symm
-    _ = (2 : ℝ) ^ (-(2 * ((1 - c) * n / 2))) := by
-        congr 1
-        ring
+    _ = (2 : ℝ) ^ (-(2 * ((1 - c) * n / 2))) := by real_log
 
 private theorem learningSuccProb_le_of_card_le {m : ℕ} {S A X : Type*}
     [Fintype A] [Fintype X] [DecidableEq X]
@@ -483,19 +474,13 @@ private theorem four_mul_le_two_rpow_two_thirds {ρ : ℝ} (hρ : 8 ≤ ρ) :
     dsimp only [d]
     linarith
   have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
-  have h1 : (32 : ℝ) ≤ (2 : ℝ) ^ (16 / 3 : ℝ) := by
-    calc (32 : ℝ) = (2 : ℝ) ^ (5 : ℝ) := by norm_num
-      _ ≤ (2 : ℝ) ^ (16 / 3 : ℝ) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by norm_num)
+  have h1 : (32 : ℝ) ≤ (2 : ℝ) ^ (16 / 3 : ℝ) := by real_log
   have h2 : 1 + d / 3 ≤ (2 : ℝ) ^ (2 * d / 3) := by
     rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
     have hexp := Real.add_one_le_exp (Real.log 2 * (2 * d / 3))
     nlinarith
   have hsplit : (2 : ℝ) ^ (2 * ρ / 3) = (2 : ℝ) ^ (16 / 3 : ℝ) * (2 : ℝ) ^ (2 * d / 3) := by
-    rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-    congr 1
-    dsimp only [d]
-    ring
+    real_log [d]
   rw [hsplit]
   have hmul : (32 : ℝ) * (1 + d / 3) ≤ (2 : ℝ) ^ (16 / 3 : ℝ) * (2 : ℝ) ^ (2 * d / 3) :=
     mul_le_mul h1 h2 (by linarith) (by positivity)
@@ -503,13 +488,7 @@ private theorem four_mul_le_two_rpow_two_thirds {ρ : ℝ} (hρ : 8 ≤ ρ) :
   linarith
 
 private theorem exp_five_fourths_le_four : Real.exp (5 / 4 : ℝ) ≤ 4 := by
-  have hlog : (5 / 4 : ℝ) ≤ ((2 : ℕ) : ℝ) * Real.log 2 := by
-    cast_linarith [Real.log_two_gt_d9]
-  calc Real.exp (5 / 4 : ℝ) ≤ Real.exp (((2 : ℕ) : ℝ) * Real.log 2) := Real.exp_le_exp.mpr hlog
-    _ = Real.exp (Real.log 2) ^ 2 := Real.exp_natCast_mul 2 (Real.log 2)
-    _ = 4 := by
-        rw [Real.exp_log (by norm_num : (0 : ℝ) < 2)]
-        norm_num
+  real_log [Real.log_two_gt_d9]
 
 end AuxInequalities
 
@@ -1097,12 +1076,8 @@ private theorem sum_sigVal_post_le [Nonempty X]
       ((2 : ℝ) ^ ℓ₀ / Fintype.card X) / ((2 : ℝ) ^ ℓ₁ / Fintype.card X) := by
     rw [le_div_iff₀' hthr_pos]
     exact hmul.trans hL2
-  have hXpos : (Fintype.card X : ℝ) ≠ 0 := by positivity
   have hsimp : ((2 : ℝ) ^ ℓ₀ / Fintype.card X) / ((2 : ℝ) ^ ℓ₁ / Fintype.card X) =
-      (2 : ℝ) ^ (-(ℓ₁ - ℓ₀)) := by
-    rw [div_div_div_cancel_right₀ hXpos, ← Real.rpow_sub (by norm_num : (0 : ℝ) < 2)]
-    congr 1
-    ring
+      (2 : ℝ) ^ (-(ℓ₁ - ℓ₀)) := by real_log
   exact hdiv.trans_eq hsimp
 
 private theorem sum_truncPost_ge [Nonempty X]
@@ -1127,12 +1102,7 @@ private theorem l2_truncPost_div_le [Nonempty X]
       ∑ x : X, (truncPost L M ℓ₀ ℓ₁ r' t s x / α) ^ 2 ≤
         (2 : ℝ) ^ (2 * (ℓ_def / 2)) / Fintype.card X := by
   intro α
-  have hpow2 : (2 : ℝ) ^ (-(ℓ₁ - ℓ₀)) ≤ 1 / 4 := by
-    calc (2 : ℝ) ^ (-(ℓ₁ - ℓ₀)) ≤ (2 : ℝ) ^ (-((2 : ℕ) : ℝ)) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith)
-      _ = 1 / 4 := by
-          rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast]
-          norm_num
+  have hpow2 : (2 : ℝ) ^ (-(ℓ₁ - ℓ₀)) ≤ 1 / 4 := by real_log
   have hα_ge : (3 / 4 : ℝ) ≤ α := by
     linarith [sum_truncPost_ge L M ℓ₀ ℓ₁ r' t s hpos hns]
   refine ⟨hα_ge, ?_⟩
@@ -1154,16 +1124,7 @@ private theorem l2_truncPost_div_le [Nonempty X]
     rw [inv_le_comm₀ (sq_pos_of_pos hα_pos) (by norm_num)]
     linarith
   have h2' : ((2 : ℝ) ^ ℓ₀ / Fintype.card X) / α ^ 2 ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X := by
-    calc ((2 : ℝ) ^ ℓ₀ / Fintype.card X) / α ^ 2
-        = ((2 : ℝ) ^ ℓ₀ / Fintype.card X) * (α ^ 2)⁻¹ := div_eq_mul_inv _ _
-      _ ≤ ((2 : ℝ) ^ ℓ₀ / Fintype.card X) * 2 :=
-          mul_le_mul_of_nonneg_left hinv (by positivity)
-      _ = (2 : ℝ) ^ (ℓ₀ + 1) / Fintype.card X := by
-          rw [Real.rpow_add (by norm_num : (0 : ℝ) < 2), Real.rpow_one]
-          ring
-      _ ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X :=
-          div_le_div_of_nonneg_right
-            (Real.rpow_le_rpow_of_exponent_le (by norm_num) hℓdef) (Nat.cast_nonneg _)
+    real_log [hinv, hℓdef]
   exact hsq.trans ((div_le_div_of_nonneg_right hL2_post (sq_nonneg α)).trans h2')
 
 open Classical in
@@ -2391,15 +2352,9 @@ private theorem momentRatio_pow_le_four {m k : ℕ} {r_exp ρ δ : ℝ}
       _ = Real.exp ((m : ℝ) * ((2 : ℝ) ^ ((k : ℝ) - 2 * r_exp) + 2 * (k : ℝ) * δ)) :=
           (Real.exp_natCast_mul _ _).symm
   have ha : (m : ℝ) * (2 : ℝ) ^ ((k : ℝ) - 2 * r_exp) ≤ 1 / 4 := by
-    calc (m : ℝ) * (2 : ℝ) ^ ((k : ℝ) - 2 * r_exp)
-        ≤ (2 : ℝ) ^ (ρ / 3) * (2 : ℝ) ^ ((k : ℝ) - 2 * r_exp) :=
-          mul_le_mul_of_nonneg_right hm (by positivity)
-      _ = (2 : ℝ) ^ (ρ / 3 + ((k : ℝ) - 2 * r_exp)) :=
-          (Real.rpow_add (by norm_num : (0 : ℝ) < 2) _ _).symm
-      _ ≤ (2 : ℝ) ^ (-2 : ℝ) := Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
-      _ = 1 / 4 := by
-          rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2)]
-          norm_num
+    rcases Nat.eq_zero_or_pos m with rfl | hm0
+    · simp
+    · real_log [hm]
   have hb : (m : ℝ) * (2 * (k : ℝ) * δ) ≤ 1 := by
     have h1 : 2 * (k : ℝ) * δ ≤ 4 * ρ * (2 : ℝ) ^ (-ρ) := by
       calc 2 * (k : ℝ) * δ ≤ 2 * ρ * (2 * (2 : ℝ) ^ (-ρ)) :=
@@ -2408,13 +2363,7 @@ private theorem momentRatio_pow_le_four {m k : ℕ} {r_exp ρ δ : ℝ}
     calc (m : ℝ) * (2 * (k : ℝ) * δ)
         ≤ (2 : ℝ) ^ (ρ / 3) * (4 * ρ * (2 : ℝ) ^ (-ρ)) :=
           mul_le_mul hm h1 (by positivity) (by positivity)
-      _ = 4 * ρ * ((2 : ℝ) ^ (ρ / 3) * (2 : ℝ) ^ (-ρ)) := by ring
-      _ = 4 * ρ * (2 : ℝ) ^ (-(2 * ρ / 3)) := by
-          rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-          congr 2
-          ring
-      _ = (4 * ρ) / (2 : ℝ) ^ (2 * ρ / 3) := by
-          rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), ← div_eq_mul_inv]
+      _ = (4 * ρ) / (2 : ℝ) ^ (2 * ρ / 3) := by real_log
       _ ≤ 1 := (div_le_one (by positivity)).mpr (four_mul_le_two_rpow_two_thirds hρ8)
   exact hRm_exp.trans ((Real.exp_le_exp.mpr (by linarith)).trans exp_five_fourths_le_four)
 
@@ -2435,15 +2384,10 @@ private theorem sigVertTerm_le {m k : ℕ} {S : Type*} [Fintype S] {ℓ_def ρ R
     calc (m : ℝ) * (m + 1 : ℝ) ≤ 2 * (m : ℝ) ^ 2 := hcast
       _ ≤ 2 * ((2 : ℝ) ^ (ρ / 3)) ^ 2 :=
           mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (Nat.cast_nonneg m) hm 2) zero_le_two
-      _ = 2 * (2 : ℝ) ^ (2 * ρ / 3) := by
-          rw [← Real.rpow_natCast _ 2, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2)]
-          congr 2
-          push_cast
-          ring
+      _ = 2 * (2 : ℝ) ^ (2 * ρ / 3) := by real_log
   have hprod_le :
       (m : ℝ) * Fintype.card S * (m + 1 : ℝ) * R ^ m * (2 : ℝ) ^ (-(k : ℝ) * (ℓ_def / 6)) ≤
       (2 : ℝ) ^ (2 * ρ / 3 + ρ * ℓ_def / 12 + 3 - (k : ℝ) * (ℓ_def / 6)) := by
-    have h8 : (8 : ℝ) = (2 : ℝ) ^ (3 : ℝ) := by norm_num
     calc (m : ℝ) * Fintype.card S * (m + 1 : ℝ) * R ^ m * (2 : ℝ) ^ (-(k : ℝ) * (ℓ_def / 6))
         = ((m : ℝ) * (m + 1 : ℝ)) * (Fintype.card S : ℝ) * R ^ m *
             (2 : ℝ) ^ (-(k : ℝ) * (ℓ_def / 6)) := by ring
@@ -2451,41 +2395,20 @@ private theorem sigVertTerm_le {m k : ℕ} {S : Type*} [Fintype S] {ℓ_def ρ R
             (2 : ℝ) ^ (-(k : ℝ) * (ℓ_def / 6)) := by
           have hRm0 : 0 ≤ R ^ m := pow_nonneg hR0 m
           gcongr
-      _ = (2 : ℝ) ^ (3 : ℝ) * (2 : ℝ) ^ (2 * ρ / 3) * (2 : ℝ) ^ (ρ * ℓ_def / 12) *
-            (2 : ℝ) ^ (-(k : ℝ) * (ℓ_def / 6)) := by
-          rw [← h8]
-          ring
-      _ = (2 : ℝ) ^ (2 * ρ / 3 + ρ * ℓ_def / 12 + 3 - (k : ℝ) * (ℓ_def / 6)) := by
-          rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-            ← Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-            ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-          congr 1
-          ring
+      _ = (2 : ℝ) ^ (2 * ρ / 3 + ρ * ℓ_def / 12 + 3 - (k : ℝ) * (ℓ_def / 6)) := by real_log
   have hexp_le : 2 * ρ / 3 + ρ * ℓ_def / 12 + 3 - (k : ℝ) * (ℓ_def / 6) ≤ -(ρ / 3) - 2 := by
     have hk_78 : 7 / 8 * ρ ≤ (k : ℝ) := by linarith
     have hkℓ : 7 / 48 * (ρ * ℓ_def) ≤ (k : ℝ) * (ℓ_def / 6) := by nlinarith
     nlinarith
-  calc _ ≤ (2 : ℝ) ^ (-(ρ / 3) - 2) :=
-        hprod_le.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le)
-    _ = (1 / 4 : ℝ) * (2 : ℝ) ^ (-(ρ / 3)) := by
-        rw [sub_eq_add_neg, Real.rpow_add (by norm_num : (0 : ℝ) < 2), mul_comm,
-          Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2)]
-        norm_num
+  exact hprod_le.trans (by real_log [hexp_le])
 
 private theorem mul_rpow_neg_le_quarter {m : ℕ} {ρ e : ℝ}
     (hρ8 : 8 ≤ ρ) (hm : (m : ℝ) ≤ (2 : ℝ) ^ (ρ / 3)) (he : ρ ≤ e) :
     (m : ℝ) * (2 : ℝ) ^ (-e) ≤ (1 / 4 : ℝ) * (2 : ℝ) ^ (-(ρ / 3)) := by
-  calc (m : ℝ) * (2 : ℝ) ^ (-e)
-      ≤ (2 : ℝ) ^ (ρ / 3) * (2 : ℝ) ^ (-ρ) :=
-        mul_le_mul hm (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))
-          (by positivity) (by positivity)
-    _ = (2 : ℝ) ^ (ρ / 3 + -ρ) := (Real.rpow_add (by norm_num : (0 : ℝ) < 2) _ _).symm
-    _ ≤ (2 : ℝ) ^ (-(ρ / 3) - 2) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
-    _ = (1 / 4 : ℝ) * (2 : ℝ) ^ (-(ρ / 3)) := by
-        rw [sub_eq_add_neg, Real.rpow_add (by norm_num : (0 : ℝ) < 2), mul_comm,
-          Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2)]
-        norm_num
+  rcases Nat.eq_zero_or_pos m with rfl | hm0
+  · simp only [Nat.cast_zero, zero_mul]
+    positivity
+  · real_log [hm]
 
 private theorem learningSuccProb_le_of_empty {m : ℕ} {S A X : Type*}
     [Fintype A] [Fintype X] [DecidableEq X]
@@ -2575,12 +2498,7 @@ theorem learningSuccProb_le_of_isSecondMomentExtractor {m : ℕ} {S A X : Type*}
       Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
     linarith
   have hδ : (2 : ℝ) ^ (-(5 * ℓ_def / 12 - ℓ_def / 6)) + (2 : ℝ) ^ (-(r_exp / 2)) ≤ 1 / 2 := by
-    have h2rho : (2 : ℝ) ^ (-ρ) ≤ (2 : ℝ) ^ (-((8 : ℕ) : ℝ)) :=
-      Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith)
-    have h28 : (2 : ℝ) ^ (-((8 : ℕ) : ℝ)) = 1 / 256 := by
-      rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast]
-      norm_num
-    rw [h28] at h2rho
+    have h2rho : (2 : ℝ) ^ (-ρ) ≤ 1 / 256 := by real_log
     linarith
   have hmaster := succProb_le_master P guess hExt (ℓ₀ := ℓ_def / 6) (ℓ₁ := 5 * ℓ_def / 12)
     (r' := r_exp / 2) (by linarith) (by linarith) (by linarith) (by linarith) hδ (by omega : 2 ≤ k)
@@ -2608,10 +2526,7 @@ private theorem parityLearning_lt_twenty_le {n m : ℕ} {S : Type*} [Fintype S]
     have hn_lt : (n : ℝ) < 20 := by cast_linarith
     have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
     nlinarith
-  have h2_lt : (2 : ℝ) ^ ((n : ℝ) ^ 2 / 400) < 2 := by
-    calc (2 : ℝ) ^ ((n : ℝ) ^ 2 / 400)
-        < (2 : ℝ) ^ (1 : ℝ) := Real.rpow_lt_rpow_of_exponent_lt (by norm_num) hsq_lt
-      _ = 2 := Real.rpow_one 2
+  have h2_lt : (2 : ℝ) ^ ((n : ℝ) ^ 2 / 400) < 2 := by real_log
   have hS_le1 : Fintype.card S ≤ 1 := by
     have hlt2 : Fintype.card S < 2 := by exact_mod_cast (hS_lt.trans h2_lt)
     omega
@@ -2688,19 +2603,7 @@ theorem parityLearning_memory_sample_lower_bound {n m : ℕ} {S : Type*} [Fintyp
       mul_le_mul_of_nonneg_left
         (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)) (by norm_num)
     have hpart2 : (2 : ℝ) ^ ((3 / 5 : ℝ) * n / 12) / Real.sqrt ((2 : ℝ) ^ n) ≤
-        (1 / 4 : ℝ) * (2 : ℝ) ^ (-(n : ℝ) / 40) := by
-      have hsqrt : Real.sqrt ((2 : ℝ) ^ n) = (2 : ℝ) ^ ((n : ℝ) / 2) := by
-        rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast (2 : ℝ) n,
-          ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2)]
-        congr 1
-        ring
-      rw [hsqrt, ← Real.rpow_sub (by norm_num : (0 : ℝ) < 2)]
-      have h14 : (1 / 4 : ℝ) * (2 : ℝ) ^ (-(n : ℝ) / 40) = (2 : ℝ) ^ (-(n : ℝ) / 40 - 2) := by
-        rw [sub_eq_add_neg, Real.rpow_add (by norm_num : (0 : ℝ) < 2), mul_comm,
-          Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2)]
-        norm_num
-      rw [h14]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+        (1 / 4 : ℝ) * (2 : ℝ) ^ (-(n : ℝ) / 40) := by real_log
     linarith
 
 /-! ### Part 5: Bit-by-bit `ReadOnceProgram` specialization via `ReadOnceProgram.blocks` -/
