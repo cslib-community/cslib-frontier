@@ -9,6 +9,7 @@ module
 
 public import Cslib.Init
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Group.Action.Defs
@@ -176,17 +177,12 @@ private theorem card_edges_le (S : Finset (Fin n → X)) (c : Fin n) :
 theorem card_mul_card_compl_le (S : Finset (Fin n → X)) :
     #S * #Sᶜ ≤ n * Fintype.card X ^ n * #(lineClosure S \ S) := by
   calc #S * #Sᶜ = #(S ×ˢ Sᶜ) := (card_product _ _).symm
-    _ ≤ #(univ.biUnion fun c : Fin n => ({p : (Fin n → X) × (Fin n → X) |
-          mix c p.1 p.2 ∈ S ∧ update (mix c p.1 p.2) c (p.2 c) ∉ S} :
-            Finset ((Fin n → X) × (Fin n → X)))) := by
-        refine card_le_card fun p hp => ?_
-        simp only [mem_product, mem_compl] at hp
-        obtain ⟨c, hc⟩ := exists_mix_mem_update_not_mem hp.1 hp.2
-        simp only [mem_biUnion, mem_univ, true_and, mem_filter]
-        exact ⟨c, hc⟩
     _ ≤ ∑ c : Fin n, #({p : (Fin n → X) × (Fin n → X) |
           mix c p.1 p.2 ∈ S ∧ update (mix c p.1 p.2) c (p.2 c) ∉ S} :
-            Finset ((Fin n → X) × (Fin n → X))) := card_biUnion_le
+            Finset ((Fin n → X) × (Fin n → X))) := card_le_sum_card fun p hp => by
+        simp only [mem_product, mem_compl] at hp
+        obtain ⟨c, hc⟩ := exists_mix_mem_update_not_mem hp.1 hp.2
+        exact ⟨c, mem_univ _, mem_filter.mpr ⟨mem_univ _, hc⟩⟩
     _ = ∑ c : Fin n, Fintype.card X ^ (n - 1) *
           #{q : (Fin n → X) × X | q.1 ∈ S ∧ update q.1 c q.2 ∉ S} := by
         refine sum_congr rfl fun c _ => ?_

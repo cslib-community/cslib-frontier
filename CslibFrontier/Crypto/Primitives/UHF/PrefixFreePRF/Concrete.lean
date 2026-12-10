@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -95,10 +96,7 @@ theorem collisionGame_prefixFreePRF_succWithin_of_reduction_within
       PRFWithin n (mapRes n r) (prefixFreeCollisionReduction width outLen valid guessPair))
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = width n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block)) :
+    (hExtend : PRF.IsBlockExtendableOn width valid family) :
     Game.SuccWithin
       (collisionGame pure (fun _ d => valid d)
         (fun _ d (key : BitString d) => family (List.ofFn key)))
@@ -107,7 +105,8 @@ theorem collisionGame_prefixFreePRF_succWithin_of_reduction_within
   intro n r guessPair hw
   have hred := succProbability_collisionGame_le_prefixFreeCollisionReduction
     (width := width) (outLen := outLen) (valid := valid) (oracleValid := oracleValid)
-    family guessPair n (hDomain (n := n)) (hExtend (n := n))
+    family guessPair n (hDomain (n := n))
+    (fun {key left right block} hk => hk ▸ @hExtend key left right block)
   refine hred.trans ?_
   exact add_le_add (hPRF n (mapRes n r)
     (prefixFreeCollisionReduction width outLen valid guessPair) (hwithin n r guessPair hw))
@@ -122,7 +121,7 @@ Theorem 7.4, (7.9), pp. 259–260) given reduction admissibility `hwithin`. Inst
 pointwise `IndistinguishableWithin`/`SuccWithin`. -/
 theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
     {width outLen : ℕ → ℕ} {valid oracleValid : ℕ → List Bool → Bool}
-    (family : List Bool → List Bool → List Bool) (maxBlocks : ℕ → ℕ)
+    (family : List Bool → List Bool → List Bool)
     {TargetResource PRFResource : Type*}
     {TargetWithin : ℕ → TargetResource → (ℕ × ℕ → ProbComp (List (List Bool))) → Prop}
     {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
@@ -138,15 +137,11 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
         (prefixFreeBatchReduction width outLen (fun _ => q n r) valid guessBatch))
     (hBudget : ∀ n r guessBatch, TargetWithin n r guessBatch →
       ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ q n r)
-    (hBlocks : ∀ n word, valid n word = true → word.length / width n ≤ maxBlocks n)
     (hAlphabet : ∀ n r guessBatch, TargetWithin n r guessBatch →
-      maxBlocks n * q n r < 2 ^ width n)
+      q n r < 2 ^ width n)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = width n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block)) :
+    (hExtend : PRF.IsBlockExtendableOn width valid family) :
     Game.SuccWithin
       (multiQueryGame pure (fun _ d => valid d)
         (fun _ d (key : BitString d) => family (List.ofFn key)))
@@ -155,8 +150,9 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
   intro n r guessBatch hw
   have hred := succProbability_multiQueryGame_le_prefixFreeBatchReduction
     (width := width) (outLen := outLen) (Q := fun _ => q n r) (valid := valid)
-    (oracleValid := oracleValid) family guessBatch n (maxBlocks n) (hBudget n r guessBatch hw)
-    (hBlocks n) (hAlphabet n r guessBatch hw) (hDomain (n := n)) (hExtend (n := n))
+    (oracleValid := oracleValid) family guessBatch n (hBudget n r guessBatch hw)
+    (hAlphabet n r guessBatch hw) (hDomain (n := n))
+    (fun {key left right block} hk => hk ▸ @hExtend key left right block)
   refine hred.trans ?_
   exact add_le_add (hPRF n (mapRes n r)
     (prefixFreeBatchReduction width outLen (fun _ => q n r) valid guessBatch)
@@ -206,7 +202,9 @@ theorem hashThenPRFWord_multiQuery_indistinguishableWithin_of_reduction_within
       TargetWithin
       (fun n r => ε_prf n (mapPrf n r) + ε_uhf n (mapUhf n r)) := by
   intro n r A hw
-  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F hH hF A n).trans ?_
+  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F n (hH n)
+    (fun key hashKey msg hk hh hv =>
+      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A).trans ?_
   exact add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw))
     (hUHF n (mapUhf n r) _ (hwithinUhf n r A hw))
 
@@ -251,7 +249,9 @@ theorem hashThenPRFWord_collision_indistinguishableWithin_of_reduction_within
       TargetWithin
       (fun n r => ε_prf n (mapPrf n r) + ((q n r : ℝ≥0) ^ 2 / 2) * ε_uhf n (mapUhf n r)) := by
   intro n r A hw
-  refine (advantage_hashThenPRFWord_le_add_collision valid H F hH hF A n (q n r)
+  refine (advantage_hashThenPRFWord_le_add_collision valid H F n (hH n)
+    (fun key hashKey msg hk hh hv =>
+      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A (q n r)
     (hq n r A hw)).trans ?_
   refine add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw)) ?_
   exact mul_le_mul_of_nonneg_left (hUHF n (mapUhf n r) _ (hwithinUhf n r A hw)) (by positivity)
@@ -305,7 +305,9 @@ theorem hashThenPRFWord_universalHash_indistinguishableWithin_of_reduction_withi
       subst d
       exact hUHF n)
     (fun _ _ ms hms => length_le_of_mem_support_hashThenPRFWordIdealQueries (hq n r A hw) hms)
-  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F hH hF A n).trans ?_
+  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F n (hH n)
+    (fun key hashKey msg hk hh hv =>
+      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A).trans ?_
   exact add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw)) hcoll
 
 end PRF
@@ -331,18 +333,11 @@ theorem succProbability_collisionGame_constCollisionPair_eq_one
     (hv₁ : ∀ d ∈ (ProbComp.eval (setup n)).support, valid n d m₁ = true)
     (hcoll : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ k : K d, H n d k m₀ = H n d k m₁) :
     Game.succProbability (collisionGame setup valid H (constCollisionPair m₀ m₁) n) = 1 := by
-  have hgame : collisionGame setup valid H (constCollisionPair m₀ m₁) n = PMF.pure true := by
-    simp only [collisionGame, Game.withSetup, constCollisionPair, ProbComp.eval_bind,
-      ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind]
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun d hd => ?_).trans
-      (PMF.bind_const _ _)
-    have hinner : ∀ k : K d, PMF.pure (decide (m₀ ≠ m₁ ∧ valid n d m₀ = true ∧
-        valid n d m₁ = true ∧ H n d k m₀ = H n d k m₁)) = PMF.pure true := fun k => by
-      simp [hne, hv₀ d hd, hv₁ d hd, hcoll d hd k]
-    simpa [PMF.bind_const] using PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
-      fun k _ => hinner k
-  rw [hgame]
-  simp [Game.succProbability]
+  simp only [collisionGame, Game.withSetup, constCollisionPair, ProbComp.eval_bind,
+    ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind]
+  refine Game.succProbability_bind_eq_of_support _ fun d hd =>
+    Game.succProbability_bind_eq_of_support _ fun k _ =>
+      Game.succProbability_eq_one_iff.mpr (by simp [hne, hv₀ d hd, hv₁ d hd, hcoll d hd k])
 
 end UHF
 
@@ -423,11 +418,9 @@ private theorem advantage_pureTrue_prfIdealGameOn_twoQuery_eq
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, hstep₀, hstep₁, PMF.bind_map,
       PMF.map_bind, PMF.pure_map, Function.comp_def]
     rfl
-  have hprob := uniformList_pair_eq_apply_true (outLen n)
-  rw [hreal, hideal, ← NNReal.coe_inj, Game.coe_advantage_pure_true_left,
-    hprob, ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-    NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))), NNReal.coe_one,
-    NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat]
+  rw [hreal, hideal, Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability,
+    uniformList_pair_eq_apply_true]
+  simp [ENNReal.toNNReal_ofNat]
 
 /-- **Two-query hash-then-PRF break on arbitrary colliding pairs**: if `H n key m₀ = H n key m₁`
 for every `keyLen n`-bit hash key, then `hashThenPRFWordRealGame` answers both `m₀` and `m₁`

@@ -40,7 +40,6 @@ theorem live_transition {r κ n w : ℕ} {target : List Node} {a : Arena}
       4 * a.N < (n + 2) ^ envelopeExponent κ ∧
       60 * a.U + 40 ≤ (n + 2) ^ envelopeExponent κ)
     (hready : a.Ready w)
-    (h2 : Fits (w + 2) 2)
     (hcap : Fits (w + 2) (a.stack +
       a.capacity))
     (h : (Cursor.mk (e :: es) ns).Invariant
@@ -57,7 +56,7 @@ theorem live_transition {r κ n w : ℕ} {target : List Node} {a : Arena}
         ((e.data 0).length + (e.data 1).length + (e.data 2).length) := by
   let T := Host.callerTime (4 * a.N)
     (c.time (Host.sideLength (4 * a.N)) (2 * (n + 2) ^ envelopeExponent κ + 1)) + 8
-  obtain ⟨p, hp, hstack, hl, hframe, hpr, hpm⟩ := pop_entry x e es h2 hcap h.stack
+  obtain ⟨p, hp, hstack, hl, hframe, hpr, hpm⟩ := pop_entry x e es hcap h.stack
   obtain ⟨(ph : p.regs (preprocessingRegisters r heap) = x.regs (preprocessingRegisters r heap)),
       -, hc, frame, -, oldStored, oldEnds, oldBitmap, hfloor⟩ :=
     Arena.preserved_of_stack_frame _ (p.comap (preprocessingRegisters r)) ha h.controls h.bitmap
@@ -103,7 +102,7 @@ theorem live_transition {r κ n w : ℕ} {target : List Node} {a : Arena}
     Exec.rename_post (preprocessing_injective r)
       (pushChildren_exec (u.comap (preprocessingRegisters r)) (es.flatMap Entry.words)
         ⟨fun i => ub.1 (preprocessingRegisters r i), ub.2⟩
-        uc.2.2.2.2.2.2.2.2.2.2 h2 hcap (release_stack vstack) capacity)
+        uc.2.2.2.2.2.2.2.2.2.2 hcap (release_stack vstack) capacity)
   have yreg (i : Fin 128) (hi : 71 ≤ i.val) (hi' : i.val < 96) :
       y.regs (preprocessingRegisters r i) = u.regs (preprocessingRegisters r i) :=
     hyr i (Or.inl ⟨hi, hi'⟩)

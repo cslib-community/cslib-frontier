@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseLookup
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.EndpointCheckpoints
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestIntervals
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Transient targets from a checkpoint forest
@@ -214,9 +215,7 @@ private theorem synthesis_windowFlags (s : Set (BooleanFunction a))
       (Synthesis.of_mem (Or.inr (Or.inr (Or.inr ⟨j, rfl⟩))))).congr_iff (by simp [windowFlags])
   apply (tests.trans (Synthesis.family (s := src) _ _ row)).mono Set.Subset.rfl Set.Subset.rfl
   simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]
-  have h₁ := Nat.pow_le_pow_right (by decide : 0 < 2) (show b / 2 ≤ (b + 1) / 2 by lia)
-  have h₂ := Nat.pow_le_pow_right (by decide : 0 < 2) (show b - b / 2 ≤ (b + 1) / 2 by lia)
-  lia
+  nat_log
 
 private def chosenWord (flags : Fin M → Bool) (rows : Fin M → BitString b) : BitString b :=
   fun bit => decide (∃ j, firstFlag flags j = true ∧ rows j bit = true)
@@ -417,8 +416,7 @@ theorem transient_window_circuit {n : ℕ} (c : Circuit signature n n) (H : Fins
       htWord (Fin.append h t) = BitString.equivBitVec (bitCode (depthCode f h)) := by
     simp only [htWord, hStart, hdep hh]
   have hmod {q : ℕ} (hq : q < 2 ^ n ∨ q < 2 ^ m) : q % 2 ^ (n + m) = q :=
-    Nat.mod_eq_of_lt (hq.elim (fun h => h.trans_le (Nat.pow_le_pow_right (by decide) (by lia)))
-      fun h => h.trans_le (Nat.pow_le_pow_right (by decide) (by lia)))
+    Nat.mod_eq_of_lt (hq.elim (fun _ => by nat_log) (fun _ => by nat_log))
   refine ⟨out, fun h hh t => ?_, fun h hh t htrans => ?_, hs⟩
   · rw [heval]
     change flag (Fin.append h t) = _

@@ -14,9 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import Mathlib.InformationTheory.Hamming
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Linarith
 
@@ -596,15 +594,11 @@ theorem editDist_padEditEmbedFin_eq_hammingDist (sep : α) {d : ℕ} (x y : Fin 
 
 end LowerBound
 
-open ComputableInPolyTime in
 /-- The binary separator-padded isometric embedding `padEditEmbed false : List Bool → List Bool`
 is computable in polynomial time on a deterministic multi-tape Turing machine. -/
 theorem computableInPolyTime_padEditEmbed_bool :
-    ComputableInPolyTime (padEditEmbed false) encBits encBits := by
-  obtain ⟨toL, fromL⟩ := bits_encList_polyTime encBool
-  refine fromL.comp (flatMapWithInput (encA := encBool) (encB := encBool) toL ?_)
-  exact (cons encBool).comp ((snd encBits encBool).prod
-    (replicate (encA := encBool) (length_bits.comp (fst encBits encBool)) (const false)))
+    ComputableInPolyTime (padEditEmbed false) encBits encBits :=
+  ComputableInPolyTime.flatMapToBitsWithInput ComputableInPolyTime.bitsToList (by polytime)
 
 -- Non-vacuity witness on non-degenerate 4-bit strings with Hamming distance 2.
 example :

@@ -31,13 +31,15 @@ env:
 
 jobs:
   select-checks:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
+      actions: read
     outputs:
       lean: ${{ steps.select.outputs.lean }}
       origin: ${{ steps.select.outputs.origin }}
       tooling: ${{ steps.select.outputs.tooling }}
+      cold_cache: ${{ steps.cold-cache.outputs.needed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,12 +49,25 @@ jobs:
         env:
           FORCE_FULL_CI: ${{ vars.FORCE_FULL_CI }}
         run: python3 -B scripts/ci/select_checks.py
+      - id: cold-cache
+        if: >-
+          steps.select.outputs.lean == 'true' &&
+          (github.event_name == 'pull_request' && github.base_ref != 'bump/next' ||
+           github.event_name == 'merge_group') &&
+          vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAKE_KEY_PREFIX: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+        run: python3 -B scripts/ci/cold_cache_gate.py --should-wait >> "$GITHUB_OUTPUT"
 
   cache-origin-checks:
     needs: select-checks
     if: needs.select-checks.outputs.origin == 'true'
     name: HTTP cache origin
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -86,7 +101,7 @@ jobs:
         run: python3 -B -m unittest discover -s scripts -p 'test_cache_origin_nginx.py'
 
   source-checks:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     steps:
@@ -182,6 +197,37 @@ jobs:
       # This reads only checked-in files: no Lean, network or `.lake`.
       - name: "Documentation pins"
         run: python3 -B scripts/check_docs.py --config-only
+      # The pins decide what code runs at build time, so a pull request that changes one must
+      # keep them at "upstream cslib `main` at a SHA": the canonical URL, a commit on upstream
+      # `main`, every other package as cslib's own lockfile has it, and cslib's toolchain
+      # (scripts/check_pin.py). Only such a pull request asks GitHub about upstream; exit status
+      # 2 means upstream could not be read, and the job is rerun. Merge groups and pushes build
+      # what a pull request already passed. The base is the first parent of the merge commit, as
+      # above.
+      - name: "Dependency pins follow upstream cslib"
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_pin.py --if-changed "$BASE"
+      # A pull request into `bump/next` repairs Lean sources and nothing else: the scheduled job
+      # (bump-next.yml) moves the pins and merges `main` there (policy/build-and-files.md, "The
+      # `bump/next` branch"). No network.
+      - name: "bump/next accepts only Lean repairs"
+        if: github.event_name == 'pull_request' && github.base_ref == 'bump/next'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_pin.py --bump-next-pr "$BASE"
       # Pure-Python check (~0.2 s) verifying every Lean declaration referenced by tools/playground/
       # still exists in its target module so renames/exports fail on the PR rather than nightly docs.
       - name: "Playground Lean declaration links"
@@ -193,12 +239,16 @@ jobs:
   # `lean-checks` starts whatever this job's result. A pull request waits up to 300 minutes. A merge
   # group waits as long as the merge queue's check timeout allows, counted from the creation of
   # this run; the script reads the timeout from the rules of `main`. Set DISABLE_COLD_CACHE_GATE to
-  # `1` or `true` to skip the job.
+  # `1` or `true` to skip the job. A pull request into `bump/next` is on pins for which `main`
+  # saves no snapshot, so it is not held; a stacked pull request into any other branch waits like
+  # one into `main`, because it follows `main`'s pins and can use the snapshot once it is saved.
   cold-cache-gate:
     needs: select-checks
     if: >-
       needs.select-checks.outputs.lean == 'true' &&
-      (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+      needs.select-checks.outputs.cold_cache != 'false' &&
+      (github.event_name == 'pull_request' && github.base_ref != 'bump/next' ||
+       github.event_name == 'merge_group') &&
       vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
       vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
     name: Wait for the first main cache
@@ -223,16 +273,24 @@ jobs:
   lean-checks:
     needs: [select-checks, cold-cache-gate]
     if: ${{ !cancelled() && needs.select-checks.result == 'success' && needs.select-checks.outputs.lean == 'true' }}
-    # Pushes to `main` run on the runner named by MAIN_BUILD_RUNNER when set, and merge groups run
-    # on MERGE_GROUP_RUNNER when set; larger runners are billed even in public repositories. Pull
-    # requests, manual runs, and events whose variable is unset always use the standard runner.
-    # Delete either variable to return to `ubuntu-24.04` without a commit (scripts/cache/README.md).
-    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}
+    # Pushes to `main` run on MAIN_BUILD_RUNNER, merge groups on MERGE_GROUP_RUNNER, pull requests
+    # from branches of this repository on PR_BUILD_RUNNER, and `workflow_dispatch` runs on
+    # `refs/heads/bump/next` on BUMP_BUILD_RUNNER when set; larger runners are billed even in
+    # public repositories. Pull requests from forks (GitHub passes them no repository variables),
+    # other manual runs, and events whose variable is unset always use the standard runner.
+    # BUMP_BUILD_RUNNER must NOT share `main`'s `cslib-frontier-lake` cache volume because
+    # `bump/next` builds on newer pins. Delete a variable to return to `ubuntu-24.04` without a
+    # commit (scripts/cache/README.md).
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_BUILD_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
-      # For `prune-lake-caches`: the two entries to keep. The snapshot key is empty unless this
-      # job saved a snapshot.
+      # The staged outputs of a run on `bump/next`, for `publish-bump-cache` alone.
+      bump-publication: ${{ steps.upload-bump-publication.outputs.artifact-id }}
+      # For `prune-lake-caches`: the entries to keep. `packages-ready` is true when this run
+      # restored or saved `.lake/packages`. The snapshot key is empty unless
+      # `ENABLE_ACTIONS_BUILD_SNAPSHOT` is enabled and the save succeeded.
       packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}
+      packages-ready: ${{ (steps.packages-cache.outputs.cache-hit == 'true' || steps.save-packages.outcome == 'success') && 'true' || '' }}
       snapshot-key: ${{ steps.save-build.outcome == 'success' && steps.lake-cache.outputs.cache-primary-key || '' }}
     permissions:
       contents: read
@@ -249,6 +307,26 @@ jobs:
         id: disk-sample
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py start
+      # With the repository variable LAKE_CACHE_VOLUME set to `main` or `all`, a push to `main`
+      # keeps `.lake` on the runner's cache volume, which only `main` jobs may commit (#12122,
+      # scripts/cache/README.md). After a hit the packages restore below only looks the entry up
+      # and the Mathlib download is skipped; a missing entry is saved again from the volume's
+      # packages. With `all`, a merge group uses a complete copy that `main` left and otherwise
+      # leaves the volume alone (#10370). Without a volume, or after a miss, the job runs the
+      # same steps as with the variable unset. Delete the variable to turn it off.
+      - name: Attach .lake from the runner's cache volume
+        id: lake-volume
+        if: >-
+          ((vars.LAKE_CACHE_VOLUME == 'main' || vars.LAKE_CACHE_VOLUME == 'all') &&
+             github.event_name == 'push' && github.ref == 'refs/heads/main' ||
+           vars.LAKE_CACHE_VOLUME == 'all' && github.event_name == 'merge_group') &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        env:
+          LAKE_VOLUME_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          LAKE_VOLUME_MIN_FREE_GIB: ${{ vars.LAKE_VOLUME_MIN_FREE_GIB }}
+          LAKE_VOLUME_READ_ONLY: ${{ github.event_name == 'merge_group' }}
+        run: python3 -B scripts/ci/lake_volume.py attach
       # The steps below do what lean-action did, with bounded cache retries: install the toolchain,
       # restore and save `.lake` in the Actions cache, then build, test and lint. `.lake` is two
       # entries (scripts/cache/README.md): `.lake/packages`, saved once per toolchain and manifest,
@@ -261,6 +339,7 @@ jobs:
         with:
           path: ./.lake/packages
           key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          lookup-only: ${{ steps.lake-volume.outputs.hit == 'true' }}
       # A build handoff replaces `.lake/build`, so with the repository variable SPLIT_LAKE_RESTORE
       # set to `pr` (pull requests) or `all` (pull requests and merge groups), a job that has a
       # handoff tries it first and restores the build snapshot only after a miss (#9913). Pushes
@@ -302,8 +381,16 @@ jobs:
       # (.github/actions/install-lean, #1426). lean-action is not used: with every feature off it
       # only reinstalled elan from GitHub releases, without retries, so a release outage failed CI.
       - uses: ./.github/actions/install-lean
+      # An exact `.lake/packages` hit already holds Mathlib's compiled files; `lake exe cache get`
+      # would download every archive again, since it only looks in `~/.cache/mathlib` (#12389).
+      # The same holds after a hit on the cache volume.
       - name: Restore Mathlib cache with retries
-        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        id: mathlib-cache
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          steps.lake-volume.outputs.hit != 'true' &&
+          !(steps.packages-cache.outcome == 'success' &&
+            steps.packages-cache.outputs.cache-hit == 'true')
         continue-on-error: true
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py --lean-action
@@ -429,7 +516,56 @@ jobs:
           steps.main-handoff.outputs.restored != 'true'
         continue-on-error: true
         timeout-minutes: 10
+        # A run on `bump/next`, or a pull request into it, asks the bump bucket first: its
+        # ancestors on the new pins were built there (scripts/cache/README.md, "The bump/next
+        # bucket"). Every other run asks the configured origins alone.
+        env:
+          COMPLEXITYLIB_CACHE_EXTRA_URLS: ${{ vars.BUMP_CACHE_BUCKET != '' && (github.ref == 'refs/heads/bump/next' || github.event_name == 'pull_request' && github.base_ref == 'bump/next') && format('https://storage.googleapis.com/{0}', vars.BUMP_CACHE_BUCKET) || '' }}
         run: scripts/cache/get-missing.sh
+      # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
+      # is a new revision, so none of its ancestors has outputs on those pins anywhere. CI on
+      # `bump/next` built nearly the same sources on the same pins and published them to the bump
+      # bucket, so this step asks that bucket for the newest commits of `bump/next` whose
+      # toolchain and lockfile are exactly this checkout's, and downloads the outputs `.lake`
+      # lacks. Lake reuses one only for a module whose input hash matches; everything else is
+      # compiled below. It runs only when no build snapshot matched these pins and no handoff was
+      # installed, so at most the first builds after a bump read the bucket. A miss, a closed
+      # bucket (403), a malformed mapping or a timeout whose processes were confirmed stopped
+      # costs time and nothing else: the script exits 0 for all of them. It exits 125 only when
+      # it could not confirm that its downloader stopped; as for the ancestor handoff above,
+      # the step records its exit status and the next step fails the job on 125, so that no
+      # build starts beside a cache writer that may still be running. Any other failure of this
+      # optional step, such as its own timeout, still lets the job continue.
+      # Set the repository variable DISABLE_BUMP_CACHE_ON_MAIN to `1` or `true` to skip this
+      # lookup without a commit. That stops later builds from asking the bump bucket and
+      # nothing more: outputs that an earlier successful build of `main` reused from it are by
+      # then in `main`'s `.lake/build` snapshot and in what that build published to the main GCS
+      # and MIT origins, and later builds can still load them from there. Removing those takes
+      # the recovery procedure in tools/cache-origin/SECURITY.md.
+      - name: Restore build outputs published by bump/next
+        id: bump-cache
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          vars.BUMP_CACHE_BUCKET != '' &&
+          vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true' && vars.DISABLE_BUMP_CACHE_ON_MAIN != '1' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          steps.lake-cache.outputs.cache-matched-key == '' &&
+          steps.main-handoff.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 13
+        env:
+          BUMP_CACHE_BUCKET: ${{ vars.BUMP_CACHE_BUCKET }}
+          COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT: "540"
+        run: |
+          status=0
+          python3 -B scripts/cache/restore.py --missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next || status=$?
+          echo "exit-status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Stop after an unconfirmed bump-cache shutdown
+        if: steps.bump-cache.outputs.exit-status == '125'
+        run: |
+          echo "::error title=Unconfirmed cache process shutdown::The bump-cache download may still be running; rerun the job."
+          exit 125
       # Build the library, the `CslibFrontierTests` library test driver, and the Lean helper
       # executables in one Lake DAG so ready test modules backfill idle cores while long-pole
       # library stragglers finish. Pull requests, pushes and manual runs build every target, so
@@ -437,7 +573,7 @@ jobs:
       - name: "lake build"
         id: build
         if: github.event_name != 'merge_group'
-        run: lake build --wfail --iofail @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @mathlib/lint-style
+        run: lake build --wfail --iofail @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
       # A merge group builds the same targets with `--fail-fast`: after the first failed module
       # (an error, or a warning under `--wfail`), Lake lets running jobs finish but schedules no
       # new ones, and the step fails. Any failure ejects the group's entry, so building the rest
@@ -446,7 +582,7 @@ jobs:
       - name: "lake build (merge group, fail fast)"
         id: build-fail-fast
         if: github.event_name == 'merge_group'
-        run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @mathlib/lint-style
+        run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
       # On pull requests, lint only the affected library modules and their local importing clients
       # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
       # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
@@ -514,6 +650,38 @@ jobs:
             record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py --theorems` exited with status %s.\n' "$thms_status")"
           fi
           exit "$status"
+      # Advisory only: Lean-native tactic adoption and proof-hygiene checks on added or modified
+      # lines in `CslibFrontier/`, appended to the same `lean-advisory-notices` artifact right
+      # before upload. See scripts/frontier_lint.py and scripts/FrontierLint.lean.
+      - name: "Tactic adoption and hygiene notice (advisory)"
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          SUMMARY_COPY="$RUNNER_TEMP/lean-advisory-notices.md"
+          record_incomplete() {
+            printf '%s\n' "$1" >> "$SUMMARY_COPY"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            printf '%s\n' "$1"
+          }
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          fetch_status=0
+          git fetch --no-tags --depth=1 origin "$BASE" || fetch_status=$?
+          if [ "$fetch_status" -ne 0 ]; then
+            record_incomplete "$(printf '\n### Tactic adoption and hygiene notice (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); tactic adoption scan did not run.\n' "$BASE" "$fetch_status")"
+            exit "$fetch_status"
+          fi
+          lint_status=0
+          python3 -B scripts/frontier_lint.py tactics --base "$BASE" --github --summary-file "$SUMMARY_COPY" || lint_status=$?
+          if [ "$lint_status" -ne 0 ]; then
+            record_incomplete "$(printf '\n**Incomplete advisory check:** `frontier_lint.py tactics` exited with status %s.\n' "$lint_status")"
+            exit "$lint_status"
+          fi
       - name: Upload early Lean advisory notices
         if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -540,6 +708,7 @@ jobs:
           python3 -B -m unittest scripts/test_check_hardness_assumptions.py
           python3 -B -m unittest scripts/test_parallel_defs.py
           python3 -B -m unittest scripts/test_check_init_imports.py
+          python3 -B -m unittest scripts/test_frontier_lint.py
       # Source hygiene that needs the build outputs: each module's count of public statements that
       # mention tidy computability (#862) must equal its baseline; proofs may use it. See
       # scripts/check_tidy_surface.py.
@@ -677,30 +846,44 @@ jobs:
       - name: Stage cache publication
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.LAKE_CACHE_BUCKET != '' || vars.CACHE_SERVER_PUBLISH_ENABLED == 'true')
         run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
+      # The daily manual run on `bump/next` stages its outputs the same way, for the bump bucket
+      # only (`publish-bump-cache` below). No other event or ref stages anything.
+      - name: Stage bump/next cache publication
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_CACHE_BUCKET != ''
+        run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
       # The packages entry is saved once per toolchain and manifest, when its restore above found
       # none. It is `.lake/packages` as the library build leaves it. A push to `main` does not run
       # `lake lint`, so the entry lacks Batteries' `runLinter`, the lint driver, and a pull request
-      # links it before linting, which takes a few seconds. Optional.
+      # links it before linting, which takes a few seconds. Optional. Skipped unless the Mathlib
+      # download above completed: later jobs skip that download after a hit, so an entry holding
+      # only the modules this build compiled would never be repaired (#12389). A hit on the cache
+      # volume counts as well: its marker is written under the same condition.
       - name: Save .lake/packages to the Actions cache
+        id: save-packages
         if: >-
           ${{ !cancelled() &&
               github.event_name == 'push' && github.ref == 'refs/heads/main' &&
               vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
               steps.packages-cache.outputs.cache-primary-key != '' &&
               steps.packages-cache.outputs.cache-hit != 'true' &&
+              (steps.mathlib-cache.outputs.restored == 'true' ||
+               steps.lake-volume.outputs.hit == 'true') &&
               steps.build.outcome == 'success' }}
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ./.lake/packages
           key: ${{ steps.packages-cache.outputs.cache-primary-key }}
-      # Retain archives produced by staging alongside the validated build outputs. A later
-      # check or staging failure still leaves reusable outputs, but never authorizes publication.
-      # Cancellation before this point forfeits the snapshot; ordinary cache-save failures warn.
+      # `.lake/build` exceeded 7.8 GB compressed alongside `.lake/packages` (~2.3 GB) and `elan`
+      # (~0.86 GB), overflowing GitHub's 10 GB Actions cache limit and evicting `.lake/packages`
+      # (which trips `cold-cache-gate` and disables merge-group handoffs). Build outputs instead
+      # come from merge-group handoffs and the remote per-module caches (`COMPLEXITYLIB_CACHE_URLS`).
+      # Set `ENABLE_ACTIONS_BUILD_SNAPSHOT=true` only if `.lake/build` fits under 10 GB again.
       - name: Save .lake/build to the Actions cache
         id: save-build
         if: >-
           ${{ !cancelled() &&
+              vars.ENABLE_ACTIONS_BUILD_SNAPSHOT == 'true' &&
               github.event_name == 'push' && github.ref == 'refs/heads/main' &&
               vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
               steps.lake-cache.outputs.cache-hit != 'true' &&
@@ -720,6 +903,37 @@ jobs:
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
+      - name: Hand off staged bump/next files to the bump publisher
+        id: upload-bump-publication
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_CACHE_BUCKET != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bump-publication-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lake-publication
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
+      # The copy on the cache volume counts for later jobs only with this marker: the build
+      # succeeded and `.lake/packages` is complete, as for the packages entry above. Merge groups
+      # write none: the runner discards what they leave on the volume.
+      - name: Mark .lake on the cache volume complete
+        if: >-
+          github.event_name == 'push' &&
+          steps.lake-volume.outputs.attached == 'true' && steps.build.outcome == 'success' &&
+          (steps.lake-volume.outputs.hit == 'true' ||
+           steps.packages-cache.outputs.cache-hit == 'true' ||
+           steps.mathlib-cache.outputs.restored == 'true')
+        continue-on-error: true
+        env:
+          LAKE_VOLUME_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+        run: python3 -B scripts/ci/lake_volume.py seal
+      # Last use of `.lake`: unmount it so that nothing holds the volume when the runner commits it.
+      - name: Detach .lake from the cache volume
+        if: >-
+          always() && steps.ancestor-handoff.outputs.exit-status != '125' &&
+          steps.lake-volume.outputs.attached == 'true'
+        continue-on-error: true
+        run: python3 -B scripts/ci/lake_volume.py detach
       - name: Report runner disk use
         if: >-
           !cancelled() && steps.ancestor-handoff.outputs.exit-status != '125' &&
@@ -736,9 +950,11 @@ jobs:
     needs: lean-checks
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          needs.lean-checks.outputs.snapshot-key != '' }}
+          needs.lean-checks.outputs.packages-key != '' &&
+          (needs.lean-checks.outputs.snapshot-key != '' ||
+           needs.lean-checks.outputs.packages-ready == 'true') }}
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -758,10 +974,11 @@ jobs:
   ci-checks:
     needs: [select-checks, source-checks, lean-checks]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     permissions: {}
     outputs:
       publication: ${{ needs.lean-checks.outputs.publication }}
+      bump-publication: ${{ needs.lean-checks.outputs.bump-publication }}
     steps:
       - name: Require source and Lean validation
         env:
@@ -786,7 +1003,7 @@ jobs:
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
           vars.LAKE_CACHE_BUCKET != '' && needs.ci-checks.result == 'success' &&
           needs.ci-checks.outputs.publication != '' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -810,6 +1027,47 @@ jobs:
           LAKE_CACHE_BUCKET: ${{ vars.LAKE_CACHE_BUCKET }}
         run: scripts/cache/upload.sh "$LAKE_CACHE_BUCKET" "$RUNNER_TEMP/lake-publication"
 
+  # The one job of this workflow that requests the bump bucket's writer identity
+  # (scripts/cache/README.md, "The bump/next bucket"). The identity comes from a Workload Identity
+  # pool of its own, whose provider checks the repository, the ref `refs/heads/bump/next` and the
+  # event `workflow_dispatch`, and not which job or workflow file asks: any job with
+  # `id-token: write` in such a run would be admitted, so what keeps the build job out is that
+  # this workflow grants that permission to this job alone, and what keeps other workflow files
+  # out is the control over what reaches `bump/next`. The identity can create objects in the bump
+  # bucket and nothing else, and the main bucket's writer above stays out of its reach. This job
+  # only consumes a successful run's exact staged publication, verified before cloud
+  # authentication.
+  publish-bump-cache:
+    needs: ci-checks
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/bump/next' && vars.BUMP_CACHE_BUCKET != '' &&
+          needs.ci-checks.result == 'success' &&
+          needs.ci-checks.outputs.bump-publication != '' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.ci-checks.outputs.bump-publication }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/lake-publication
+      - name: Verify this run's publication
+        run: python3 scripts/cache/publish.py verify "$RUNNER_TEMP/lake-publication" --revision "$GITHUB_SHA"
+      - name: Authenticate to the bump cache
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.BUMP_CACHE_WIF_PROVIDER }}
+          service_account: ${{ vars.BUMP_CACHE_SERVICE_ACCOUNT }}
+      - name: Upload to the bump cache
+        env:
+          BUMP_CACHE_BUCKET: ${{ vars.BUMP_CACHE_BUCKET }}
+        run: scripts/cache/upload.sh "$BUMP_CACHE_BUCKET" "$RUNNER_TEMP/lake-publication"
+
   publish-mit-cache:
     needs: [ci-checks, cache-origin-checks]
     # The package exists only after all validation gates passed. Publishers are independent.
@@ -819,7 +1077,7 @@ jobs:
           needs.ci-checks.result == 'success' &&
           needs.cache-origin-checks.result == 'success' &&
           needs.ci-checks.outputs.publication != '' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     # MUST restrict this environment to the main branch before installing its upload password.
     environment: cache-server-publish
@@ -849,7 +1107,7 @@ jobs:
   pr-notices:
     if: github.event_name == 'pull_request'
     name: PR advisory notices
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -879,18 +1137,6 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/proof_lengths.py --base "$BASE" --github
-      # Advisory only: pre-landing tactic adoption and proof-hygiene anti-patterns on added or
-      # modified lines in `CslibFrontier/`.
-      - name: "Tactic adoption and hygiene notice (advisory)"
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_tactic_adoption.py --base "$BASE" --github
       # Advisory only: reports existing library modules modified by the pull request that have
       # high transitive fan-in (>= 500 importers across `CslibFrontier` and `CslibFrontierTests`).
       - name: "High-fan-in module impact (advisory)"

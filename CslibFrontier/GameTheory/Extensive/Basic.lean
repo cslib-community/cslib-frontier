@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.MixedStrategy
 public import CslibFrontier.GameTheory.Strategic.Mixed
 public import CslibFrontier.GameTheory.Strategic.Nash
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
@@ -741,11 +742,8 @@ theorem ExtensiveTree.evalPure_eq_sum_terminal [∀ i h, Fintype (Act i h)]
   | .leaf w, j => by simp [sum_terminal_leaf]
   | @ExtensiveTree.chance _ _ _ _ instF _ _ next, j => by
     let _ := instF
-    rw [sum_terminal_chance]
-    simp only [ExtensiveTree.evalPure, terminalProbPure, Terminal.payoff]
-    refine sum_congr rfl fun c _ => ?_
-    rw [ExtensiveTree.evalPure_eq_sum_terminal s (next c) j, mul_sum]
-    exact sum_congr rfl fun _ _ => by ring
+    sum_ring [sum_terminal_chance, ExtensiveTree.evalPure, terminalProbPure, Terminal.payoff,
+      ExtensiveTree.evalPure_eq_sum_terminal s (next _) j]
   | .decision i h next, j => by
     rw [sum_terminal_decision]
     simp only [ExtensiveTree.evalPure, terminalProbPure, Terminal.payoff]
@@ -760,28 +758,19 @@ theorem ExtensiveTree.evalBehavior_eq_sum_terminal [∀ i h, Fintype (Act i h)]
   | .leaf w, j => by simp [sum_terminal_leaf]
   | @ExtensiveTree.chance _ _ _ _ instF _ _ next, j => by
     let _ := instF
-    rw [sum_terminal_chance]
-    simp only [ExtensiveTree.evalBehavior, terminalProbBehavior, Terminal.payoff]
-    refine sum_congr rfl fun c _ => ?_
-    rw [ExtensiveTree.evalBehavior_eq_sum_terminal β (next c) j, mul_sum]
-    exact sum_congr rfl fun _ _ => by ring
+    sum_ring [sum_terminal_chance, ExtensiveTree.evalBehavior, terminalProbBehavior,
+      Terminal.payoff, ExtensiveTree.evalBehavior_eq_sum_terminal β (next _) j]
   | .decision i h next, j => by
-    rw [sum_terminal_decision]
-    simp only [ExtensiveTree.evalBehavior, terminalProbBehavior, Terminal.payoff]
-    refine sum_congr rfl fun a _ => ?_
-    rw [ExtensiveTree.evalBehavior_eq_sum_terminal β (next a) j, mul_sum]
-    exact sum_congr rfl fun _ _ => by ring
+    sum_ring [sum_terminal_decision, ExtensiveTree.evalBehavior, terminalProbBehavior,
+      Terminal.payoff, ExtensiveTree.evalBehavior_eq_sum_terminal β (next _) j]
 
 theorem ExtensiveTree.evalMixed_eq_sum_terminal [Fintype ι] [DecidableEq ι]
     [∀ i, Fintype (H i)] [∀ i, DecidableEq (H i)] [∀ i h, Fintype (Act i h)]
     (μ : ∀ i, PureStrategy H Act i → ℝ) (T : ExtensiveTree ι H Act) (j : ι) :
     T.evalMixed μ j = ∑ z : Terminal T, terminalProbMixed μ z * z.payoff j := by
   classical
-  simp only [ExtensiveTree.evalMixed, terminalProbMixed, sum_mul]
-  rw [sum_comm]
-  refine sum_congr rfl fun s _ => ?_
-  rw [ExtensiveTree.evalPure_eq_sum_terminal s T j, mul_sum]
-  exact sum_congr rfl fun _ _ => by ring
+  sum_ring [ExtensiveTree.evalMixed, terminalProbMixed,
+    ExtensiveTree.evalPure_eq_sum_terminal _ T j]
 
 /-- The strategic game in cost-minimization form induced by `T`. -/
 def ExtensiveTree.toCostGame (T : ExtensiveTree ι H Act) :

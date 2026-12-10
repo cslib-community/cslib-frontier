@@ -25,6 +25,9 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] wordBudget memoryEnd resultBase stackBase BoxQuery.stackCapacity
+  BoxTable.geometryTime valueBase recordBase
+
 /-- Construct shared geometry exactly once, save its actual addresses/count and initialize
 the reusable sparse-result allocation and tile index. -/
 theorem exec_prepareGeometry {w L m t N Q : ℕ} (x : Data 160)
@@ -42,16 +45,13 @@ theorem exec_prepareGeometry {w L m t N Q : ℕ} (x : Data 160)
   have hT : 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.le_mul_of_pos_left _ (by omega)
   have fBudget : Fits w (wordBudget L m t N Q) := hfit
   unfold wordBudget at fBudget
-  have fK : Fits w (((L + 1) * 10 ^ L + 10) * 5 + V + K) := allocated_fits hfit (by
-    unfold memoryEnd resultBase stackBase BoxQuery.stackCapacity; dsimp only [V, K]; omega)
+  have fK : Fits w (((L + 1) * 10 ^ L + 10) * 5 + V + K) := allocated_fits hfit (by wram_omega)
   have htime : 12 + (4 * L + 20 + (11 * L + 28) * ((m - t + 1) * 10 ^ L)) + 5 ≤
-      BoxTable.geometryTime L m t + 17 := by
-    unfold BoxTable.geometryTime; omega
+      BoxTable.geometryTime L m t + 17 := by wram_omega
   unfold prepareGeometry geometryHead geometryFinish
   dsimp only
   have fGeom : Fits w (D + (D + (m - t + 1) * 10 ^ L) +
-      6 * ((m - t + 1) * 10 ^ L) + 10 ^ L + L + m + 12) :=
-    hfit.of_le (by unfold wordBudget; dsimp only [D]; omega)
+      6 * ((m - t + 1) * 10 ^ L) + 10 ^ L + L + m + 12) := hfit.of_le (by wram_omega)
   wram_exec * [ht]
   wram_call (BoxTable.exec_geometry (w := w) (L := L) (m := m) (t := t) (D := D)) canonical
     with z ⟨zp, zK, zV, zcat⟩
@@ -60,11 +60,9 @@ theorem exec_prepareGeometry {w L m t N Q : ℕ} (x : Data 160)
   wram_exec * [zK, zV, zp.records]
   refine ⟨by regs_frame, ?_, by wram_simp, ⟨zcat.directory, zcat.code, zcat.stars, zcat.stride⟩, ?_⟩
   · refine ⟨by regs_frame, by regs_frame, by wram_simp; rfl, by wram_simp; rfl, by wram_simp, ?_⟩
-    wram_simp; unfold resultBase stackBase BoxQuery.stackCapacity; dsimp only [V, K]; omega
+    wram_simp; wram_omega
   · intro p hp'
-    unfold valueBase recordBase at hp'
     wram_simp
-    exact zcat.frame p (by dsimp only [D]; omega)
-      (by rw [BoxTable.count_eligible_eq_card_boxes]; dsimp only [R, D]; omega)
+    exact zcat.frame p (by wram_omega) (by rw [BoxTable.count_eligible_eq_card_boxes]; wram_omega)
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct

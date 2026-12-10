@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineGradientDescent
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -353,6 +353,6 @@ theorem ogd_dynamic_regret_le_zinkevich {f : ℕ → E → ℝ} (hP : IsPythagor
   obtain ⟨T, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hT.ne'
   refine (sum_sub_le_sum_inner_dynamic hsub (ogd_mem hP hx₀) hu (T + 1)).trans ?_
   have h := ogd_dynamic_sum_inner_le_sqrt (grad := grad) hP hx₀ hD hG zero_lt_one hu T
-  push_cast; linarith
+  cast_linarith
 
 end Cslib.MachineLearning.OnlineLearning.OCO

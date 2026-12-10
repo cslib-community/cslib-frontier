@@ -12,15 +12,9 @@ public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.In
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Kleene
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.Nat.Doubling
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -325,11 +319,7 @@ private abbrev encRaw : RawIn ↪ List Bool :=
 
 private theorem computableInPolyTime_searchBits_raw :
     ComputableInPolyTime (fun x : RawIn => searchBits x.1.1 x.2) encRaw encUnary := by
-  have hn : ComputableInPolyTime (fun x : RawIn => x.1.1) encRaw encUnary := by fun_prop
-  have hk : ComputableInPolyTime (fun x : RawIn => x.2) encRaw encNat := by fun_prop
-  have hk' := ComputableInPolyTime.binary_min_unary' hn hk
-  have hs := ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hn)
-  exact ComputableInPolyTime.unary_mul' hk' hs
+  polytime [searchBits]
 
 private abbrev CandState : Type := (RawIn × ℕ) × ℕ
 
@@ -341,74 +331,39 @@ private theorem computableInPolyTime_checkCand_state :
       (fun q : CandState =>
         checkCand q.1.1.1.1 q.1.1.1.2.1 (q.1.1.1.2.2.getD 0 0) q.1.1.2 q.2)
       encCandState encBool := by
-  have hn : ComputableInPolyTime (fun q : CandState => q.1.1.1.1) encCandState encUnary := by
-    fun_prop
-  have hg : ComputableInPolyTime (fun q : CandState => q.1.1.1.2.1) encCandState
-      (encList (Circuit.encGate Unbounded.encOp)) := by fun_prop
-  have ho : ComputableInPolyTime (fun q : CandState => q.1.1.1.2.2.getD 0 0) encCandState
-      encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun q : CandState => q.1.1.2) encCandState encNat := by
-    fun_prop
-  have hr_un : ComputableInPolyTime (fun q : CandState => q.2) encCandState encUnary := by
-    fun_prop
-  have hr_bin : ComputableInPolyTime (fun q : CandState => q.2) encCandState encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hr_un
-  have hk' : ComputableInPolyTime (fun q : CandState => min q.1.1.1.1 q.1.1.2)
-      encCandState encUnary :=
-    ComputableInPolyTime.binary_min_unary' hn hk
-  have hs : ComputableInPolyTime (fun q : CandState => q.1.1.1.1.size) encCandState encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hn)
-  have hwidth : ComputableInPolyTime
-      (fun q : CandState => min q.1.1.1.1 q.1.1.2 * q.1.1.1.1.size) encCandState encUnary :=
-    ComputableInPolyTime.unary_mul' hk' hs
-  have hlow := ComputableInPolyTime.bitsLow hwidth hr_bin
-  have hrows := ComputableInPolyTime.bitsRowsWithInput hk' hs hlow
+  have hrows : ComputableInPolyTime
+      (fun q : CandState => BitString.listRows (min q.1.1.1.1 q.1.1.2) q.1.1.1.1.size
+        (BitString.lowBits (min q.1.1.1.1 q.1.1.2 * q.1.1.1.1.size) q.2))
+      encCandState (encList encBits) := by
+    polytime
   have hpos : ComputableInPolyTime
       (fun q : CandState => candPositions q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2)
       encCandState (encList encUnary) :=
     ComputableInPolyTime.mapWithInput hrows
       (ComputableInPolyTime.bitsBoundedBinaryValueWithInput
-        (hn.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
+        (cap := fun p : CandState × List Bool => p.1.1.1.1.1) (by polytime)
+        (ComputableInPolyTime.snd encCandState encBits))
   have hx_bits : ComputableInPolyTime
       (fun q : CandState => candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2)
       encCandState encBits :=
-    ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.range.comp hn)
-      (ComputableInPolyTime.decide_mem
-        (hpos.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
-  have hcnt : ComputableInPolyTime
-      (fun q : CandState => (candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).count true)
-      encCandState encUnary :=
-    ComputableInPolyTime.bitsCountWithInput hx_bits (ComputableInPolyTime.const true)
-  have hx_some : ComputableInPolyTime
-      (fun q : CandState => (candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
-      encCandState (encList (encSilentOption encBool)) :=
-    (ComputableInPolyTime.map
-      (ComputableInPolyTime.optionSome encBool)).comp
-      (ComputableInPolyTime.bitsToList.comp hx_bits)
-  have hkleene := computableInPolyTime_kleeneEval hx_some hg
-  have hout_opt : ComputableInPolyTime
+    ComputableInPolyTime.mapToBitsWithInput (by polytime)
+      (ComputableInPolyTime.decide_mem (hpos.comp (ComputableInPolyTime.fst _ _))
+        (ComputableInPolyTime.snd _ _))
+  have hkleene := computableInPolyTime_kleeneEval (encIn := encCandState)
+    (ρ := fun q : CandState => (candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
+    (gates := fun q : CandState => q.1.1.1.2.1) (by polytime) (by polytime)
+  have _ : ComputableInPolyTime
       (fun q : CandState =>
         (kleeneEval ((candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
           q.1.1.1.2.1).getD (q.1.1.1.2.2.getD 0 0) none)
       encCandState (encSilentOption encBool) :=
-    ComputableInPolyTime.listGetD_binary (encA := encSilentOption encBool) none hkleene ho
-  have hout_true : ComputableInPolyTime
-      (fun q : CandState =>
-        (kleeneEval ((candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
-          q.1.1.1.2.1).getD (q.1.1.1.2.2.getD 0 0) none == some true)
-      encCandState encBool :=
-    (ComputableInPolyTime.of_finite (fun v : Option Bool => v == some true)).comp hout_opt
-  have hk_eq : ComputableInPolyTime
-      (fun q : CandState => decide (min q.1.1.1.1 q.1.1.2 = q.1.1.2)) encCandState encBool :=
-    ((ComputableInPolyTime.unary_to_binary.comp hk').beq hk).of_enc_eq fun _ => by
-      simp [beq_eq_decide]
-  have hcnt_eq : ComputableInPolyTime
-      (fun q : CandState =>
-        decide ((candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).count true =
-          min q.1.1.1.1 q.1.1.2))
-      encCandState encBool :=
-    (ComputableInPolyTime.unary_beq hcnt hk').of_enc_eq fun _ => by simp [beq_eq_decide]
-  exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hk_eq hcnt_eq) hout_true
+    ComputableInPolyTime.listGetD_binary (encA := encSilentOption encBool) none hkleene
+      (by polytime)
+  have _ : ComputableInPolyTime (fun q : CandState => min q.1.1.1.1 q.1.1.2)
+      encCandState encNat := by polytime
+  have _ : ComputableInPolyTime (fun v : Option Bool => v == some true)
+      (encSilentOption encBool) encBool := .of_finite _
+  polytime [checkCand]
 
 private theorem computableInPolyTime_searchPadded_raw :
     ComputableInPolyTime

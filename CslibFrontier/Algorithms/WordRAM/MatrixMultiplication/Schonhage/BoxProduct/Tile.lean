@@ -27,6 +27,8 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] valueBase recordBase resultBase memoryEnd wordBudget
+
 /-- One actual tile builds retained values, answers its real grouped span and delivers all
 signed matrix-product answers, retaining the one shared geometry and producer arrays. -/
 theorem exec_tileStep {w L m t N A j : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : t ≤ m)
@@ -96,8 +98,7 @@ theorem exec_tileStep {w L m t N A j : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : t 
   have hpaD : pa ≤ D0 := (Nat.le_add_right pa _).trans (hpa.trans hbefore)
   have hpbD : pb ≤ D0 := (Nat.le_add_right pb _).trans (hpb.trans hbefore)
   have hqD : QueriedProduct.codeBase L m N qs.length + a ≤ D0 := by omega
-  have hDV : D0 + (m - t + 1) * 10 ^ L ≤ V := by
-    dsimp only [D0, V]; unfold valueBase recordBase; omega
+  have hDV : D0 + (m - t + 1) * 10 ^ L ≤ V := by wram_omega
   have haB (τ : Leaf L) : (encA τ).natAbs ≤ encodedBound L A := by
     exact_mod_cast (Int.natCast_natAbs _).trans_le
       (abs_encodingL_le (abs_bandArrayL_le (MaskTable.layout hm) (by positivity) hX β) τ)
@@ -147,24 +148,22 @@ theorem exec_tileStep {w L m t N A j : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : t 
     canonical with q ⟨-, -, -, -, qv, -, qf⟩
   rw [hqtime]
   wram_exec [arb.results]
-  have f1 : Fits (w + 2) 1 := hfit.of_le (by unfold wordBudget; omega)
-  have fO : Fits (w + 2) (O + (b - a)) := allocated_fits hfit (by unfold memoryEnd; omega)
-  have fG : Fits (w + 2) (G + a + (b - a)) := allocated_fits hfit (by unfold memoryEnd; omega)
+  have f1 : Fits (w + 2) 1 := by fits
+  have fO : Fits (w + 2) (O + (b - a)) := allocated_fits hfit (by wram_omega)
+  have fG : Fits (w + 2) (G + a + (b - a)) := allocated_fits hfit (by wram_omega)
   wram_call (QueriedProduct.exec_copyCall _ ..) framed [ard, arlen] with v μ ⟨dm, -⟩
   have fnext : Fits (w + 2) (j + 1) := index_fits hfit hj
   wram_exec [ari, arp.one, fnext]
   have hO : V + K + 5 * BoxQuery.stackCapacity L = O := rfl
   have frame (p : ℕ) (ho : ¬(G + a ≤ p ∧ p < G + b))
       (hf : ¬(V ≤ p ∧ p < memoryEnd L m t N qs.length)) : μ p = x.mem p := by
-    unfold memoryEnd at hf
-    rw [dm, ArrayCopy.copyPrefix_outside (by omega), qf p (by omega), Data.extend_mem,
-      zf p (by omega), arm]
+    rw [dm, ArrayCopy.copyPrefix_outside (by omega), qf p (by wram_omega), Data.extend_mem,
+      zf p (by wram_omega), arm]
   simp only [Data.set_mem, Data.havoc_mem]
   refine ⟨?_, by regs_frame, by regs_frame, by wram_simp, ?_, ?_, ?_, ?_,
     fun p ho hf => frame p ho (by omega)⟩
   · rw [BoxTable.count_eligible_eq_card_boxes]
-    dsimp only [a, b]
-    simp only [Nat.mul_add]
+    simp only [a, b, Nat.mul_add]
     omega
   · exact hg.reframe (fun p hp hbefore => frame p (by omega) (by omega))
   · exact he.reframe (fun p hp => frame p

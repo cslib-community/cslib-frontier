@@ -597,9 +597,9 @@ theorem normalized_normalize {k : ℕ} {φ : CNF V} (hφ : ∀ C ∈ φ, C.lengt
     (reduce_sublist _).trans (dedupClauses_sublist _)
   refine ⟨fun C hC => ?_, fun C hC => ?_, ?_, ?_⟩
   · obtain ⟨D, -, rfl⟩ := List.mem_map.mp (hsub.subset hC)
-    exact List.nodup_eraseDups D
+    exact List.nodup_eraseDups (l := D)
   · obtain ⟨D, hD, rfl⟩ := List.mem_map.mp (hsub.subset hC)
-    exact (List.eraseDups_sublist D).length_le.trans (hφ D hD)
+    exact (List.eraseDups_sublist (l := D)).length_le.trans (hφ D hD)
   · exact reduce_nodup_toFinset (nodup_toFinset_dedupClauses _)
   · rw [toClauseSet_normalize]
     exact reduced_reduce _

@@ -50,6 +50,7 @@ open Cslib Cslib.DataStructure Cslib.DataStructure.WordRAM.Randomized
 open Cslib.Probability Cslib.WordRAM
 open Cslib.DataStructure Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.DataStructure.WordRAM Cslib.DataStructure.WordRAM.Randomized
+open Cslib.DataStructure.SeedCoupled (CoupledState LatentState SeqOutcome)
 open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_apply)
 open scoped ENNReal
 
@@ -168,7 +169,8 @@ noncomputable abbrev relCoinStateTransitionImpl (w base : ℕ) (hw : 1 ≤ w) :
         · simp [x₂, Data.set, ← hb₁, relCoinCode]
         · simp [x₂, Data.set]
   step_exec _ ν _ hseed hsupp := by
-    let μ_step : CoupledState (Fin 2) (Fin 2) 5 → PMF (CoupledState (Fin 2) (Fin 2) 5) := fun t =>
+    let μ_step : CoupledState (Fin 2) (Fin 2) (Data 5) →
+        PMF (CoupledState (Fin 2) (Fin 2) (Data 5)) := fun t =>
       (uniformOfFintype (Fin (t.data.regs 4 + 1))).map fun k =>
         ⟨t.seed, ⟨k.val % 2, Nat.mod_lt _ (by decide)⟩, t.data.set 3 k.val⟩
     refine ⟨μ_step, fun _ => 1, ?_, ?_, nofun, ?_⟩
@@ -213,8 +215,8 @@ theorem relCoinObliviousImpl_seq_expected (w base : ℕ) (hw : 1 ≤ w)
     (ops : List PUnit) {x₀ : Data 5}
     (hx₀ : x₀.Bounded w) (hfr : x₀.regs 1 = base) :
     let O := relCoinObliviousImpl w base hw
-    ∃ (ν₀ : PMF (LatentState O.Latent 5))
-      (ν_final : PMF (SeqOutcome O.Latent relCoinSpec.Result 5)) (T_ops : ℝ≥0∞),
+    ∃ (ν₀ : PMF (LatentState O.Latent (Data 5)))
+      (ν_final : PMF (SeqOutcome O.Latent relCoinSpec.Result (Data 5))) (T_ops : ℝ≥0∞),
       ExecCodeDist w relCoinCode.initFresh x₀ (ν₀.map LatentState.data) O.initTime ∧
       O.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
       (∀ t ∈ ν_final.support, t.data.Bounded w) ∧
@@ -354,8 +356,8 @@ theorem kWiseObliviousSequenceImpl_seq_expected {w base n_max U M k : ℕ}
     (hz : ∀ a ∈ (Block.mk base (KWise.space n_max k)).footprint, x₀.mem a = 0)
     (hv : HashFamily.BoundedEpochKeys k ops) :
     let O := kWiseObliviousSequenceImpl hw hfit_space hfit_n hfit_U
-    ∃ (ν₀ : PMF (LatentState O.Latent 23))
-      (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result U (2 ^ M)) 23)) (T_ops : ℝ≥0∞),
+    ∃ (ν₀ : PMF (LatentState O.Latent (Data 23)))
+      (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result U (2 ^ M)) (Data 23))) (T_ops : ℝ≥0∞),
       ExecCodeDist w (kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode.initFresh
         x₀ (ν₀.map LatentState.data) O.initTime ∧
       O.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
@@ -385,8 +387,9 @@ theorem kWiseObliviousSequenceImpl_nonvacuous :
       (hfit_n : Fits 64 (max 8 2))
       (hfit_U : Fits 64 (max 16 2 + 1)),
       let O := kWiseObliviousSequenceImpl hw hfit_space hfit_n hfit_U
-      ∃ (ν₀ : PMF (LatentState O.Latent 23))
-        (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result 16 (2 ^ 4)) 23)) (T_ops : ℝ≥0∞),
+      ∃ (ν₀ : PMF (LatentState O.Latent (Data 23)))
+        (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result 16 (2 ^ 4)) (Data 23)))
+        (T_ops : ℝ≥0∞),
         ExecCodeDist 64 (kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode.initFresh
           x₀ (ν₀.map LatentState.data) O.initTime ∧
         O.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
@@ -443,7 +446,7 @@ theorem not_execSteps_oversized_eval_key {B : Basis} {r k_init base space k m : 
     (decode : (o : HashFamily.Op 3) → (Fin (r + 1) → ℕ) → Option (HashFamily.Result m o))
     (keyReg : Fin (r + 1)) (hin : P.input keyReg = true)
     (henc : encode (.eval (⟨2, by decide⟩ : Fin 3)) keyReg = 2)
-    (ν ν_final : PMF (SeqOutcome Latent (@HashFamily.Result 3 m) (r + 1))) (T_ops : ℝ≥0∞) :
+    (ν ν_final : PMF (SeqOutcome Latent (@HashFamily.Result 3 m) (Data (r + 1)))) (T_ops : ℝ≥0∞) :
     ¬ ExecSteps P (HashFamily.kWiseSpec k 3 m) Latent 1 base space encode decode
         [HashFamily.Op.eval (⟨2, by decide⟩ : Fin 3)] ν ν_final T_ops := by
   intro hsteps

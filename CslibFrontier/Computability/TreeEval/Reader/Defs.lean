@@ -89,16 +89,16 @@ def modifyAt (l : List ℕ) (i : ℕ) (g : ℕ → ℕ) : List ℕ := l.set i (g
 abbrev Regs := List ℕ × List ℕ × List ℕ
 
 /-- Register `r`. -/
-def Regs.get (R : Regs) : Fin 3 → List ℕ
-  | 0 => R.1
-  | 1 => R.2.1
-  | 2 => R.2.2
+def Regs.get : Regs → Fin 3 → List ℕ
+  | (r0, _, _), 0 => r0
+  | (_, r1, _), 1 => r1
+  | (_, _, r2), 2 => r2
 
 /-- Replace register `r`. -/
-def Regs.set (R : Regs) : Fin 3 → List ℕ → Regs
-  | 0, l => (l, R.2)
-  | 1, l => (R.1, l, R.2.2)
-  | 2, l => (R.1, R.2.1, l)
+def Regs.set : Regs → Fin 3 → List ℕ → Regs
+  | (_, r1, r2), 0, l => (l, r1, r2)
+  | (r0, _, r2), 1, l => (r0, l, r2)
+  | (r0, r1, _), 2, l => (r0, r1, l)
 
 /-- Multiply register `r` by `a` modulo `p`. -/
 def Regs.scale (p : ℕ) (r : Fin 3) (a : ℕ) (R : Regs) : Regs :=

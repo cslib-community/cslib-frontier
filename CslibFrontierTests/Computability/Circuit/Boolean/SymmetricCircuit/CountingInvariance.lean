@@ -1,0 +1,286 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.CountingInvariance
+import Mathlib.Tactic.FinCases
+
+/-!
+# Tests for `Circuit.Boolean.SymmetricCircuit.CountingInvariance`
+
+Concrete symmetric relational threshold circuit `atLeastTwoCircuit n` (checking whether at least two
+elements satisfy a unary predicate `P`) exercising:
+1. `RelCircuit.IsSymmetric`, `RelCircuit.IsAltSupport` of size `≤ 1`, and non-constancy
+   (`eval = true` on a 2-element set vs `eval = false` on a 1-element set at `n = 5`);
+2. `eval_eq_of_bijPebbleWinsForever` on two isomorphic `Fin 5` structures (`n = 5, k = 1, w = 2`);
+3. `eval_eq_of_size_lt_choose` on `Fin 26` (`size = 27 < Nat.choose 26 2 = 325`, `k = 1, w = 2`).
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.Computability.Circuit.Boolean.SymmetricCircuit.CountingInvariance
+
+open FirstOrder Language Cslib.Logic.FO Cslib.Circuits.Boolean.SymmetricCircuit
+
+/-- A language with a single unary relation symbol. -/
+private def unaryLang : Language.{0, 0} where
+  Functions := fun _ => PEmpty
+  Relations := fun k => if k = 1 then Unit else PEmpty
+
+/-- The unique unary relation symbol in `unaryLang`. -/
+private def unaryRel : unaryLang.Relations 1 := ()
+
+/-- A `unaryLang`-structure on `Fin n` determined by a subset predicate `P : Fin n → Prop`. -/
+@[instance_reducible]
+private def unaryStruct {n : ℕ} (P : Fin n → Prop) : unaryLang.Structure (Fin n) where
+  funMap := fun f => PEmpty.elim f
+  RelMap := fun {k} r a =>
+    match k, r with
+    | 1, () => P (a 0)
+
+/-- An `(n + 1)`-gate symmetric threshold circuit evaluating to `true` iff at least `2` vertices
+satisfy `unaryRel`. Gates `0..n-1` read `unaryRel(i)` and gate `n` is `.threshold 2`. -/
+private def atLeastTwoCircuit (n : ℕ) : RelCircuit unaryLang n where
+  size := n + 1
+  op g :=
+    if h : g.val < n then .rel unaryRel (fun _ => ⟨g.val, h⟩)
+    else .threshold 2
+  children g :=
+    if g.val < n then ∅
+    else Finset.univ.filter fun h : Fin (n + 1) => h.val < n
+  rank g := if g.val < n then 0 else 1
+  rank_lt g h hh := by
+    by_cases hg : g.val < n
+    · simp [hg] at hh
+    · simp only [hg, ↓reduceIte, Finset.mem_filter, Finset.mem_univ, true_and] at hh ⊢
+      simp [hh]
+  out := ⟨n, Nat.lt_succ_self n⟩
+
+/-- Lift a vertex permutation `π : Equiv.Perm (Fin n)` to the gates of `atLeastTwoCircuit n`. -/
+private def atLeastTwoLift {n : ℕ} (π : Equiv.Perm (Fin n)) :
+    Equiv.Perm (Fin (atLeastTwoCircuit n).size) :=
+  { toFun := fun g =>
+      if h : g.val < n then
+        (⟨(π ⟨g.val, h⟩).val, (π ⟨g.val, h⟩).isLt.trans (Nat.lt_succ_self n)⟩ :
+          Fin (atLeastTwoCircuit n).size)
+      else (⟨n, Nat.lt_succ_self n⟩ : Fin (atLeastTwoCircuit n).size)
+    invFun := fun g =>
+      if h : g.val < n then
+        (⟨(π⁻¹ ⟨g.val, h⟩).val, (π⁻¹ ⟨g.val, h⟩).isLt.trans (Nat.lt_succ_self n)⟩ :
+          Fin (atLeastTwoCircuit n).size)
+      else (⟨n, Nat.lt_succ_self n⟩ : Fin (atLeastTwoCircuit n).size)
+    left_inv := fun g => by
+      by_cases h : g.val < n
+      · simp [h]
+      · have hgn : g.val = n := by
+          have hg : g.val < n + 1 := g.isLt
+          omega
+        simp [Fin.ext_iff, hgn]
+    right_inv := fun g => by
+      by_cases h : g.val < n
+      · simp [h]
+      · have hgn : g.val = n := by
+          have hg : g.val < n + 1 := g.isLt
+          omega
+        simp [Fin.ext_iff, hgn] }
+
+private theorem atLeastTwoLift_of_lt {n : ℕ} (π : Equiv.Perm (Fin n))
+    {g : Fin (atLeastTwoCircuit n).size} (h : g.val < n) :
+    atLeastTwoLift π g =
+      (⟨(π ⟨g.val, h⟩).val, (π ⟨g.val, h⟩).isLt.trans (Nat.lt_succ_self n)⟩ :
+        Fin (atLeastTwoCircuit n).size) := by
+  simp [atLeastTwoLift, h]
+
+private theorem atLeastTwoLift_of_not_lt {n : ℕ} (π : Equiv.Perm (Fin n))
+    {g : Fin (atLeastTwoCircuit n).size} (h : ¬ g.val < n) :
+    atLeastTwoLift π g = (⟨n, Nat.lt_succ_self n⟩ : Fin (atLeastTwoCircuit n).size) := by
+  simp [atLeastTwoLift, h]
+
+private theorem atLeastTwoCircuit_isAut {n : ℕ} (π : Equiv.Perm (Fin n)) :
+    (atLeastTwoCircuit n).IsAut π (atLeastTwoLift π) := by
+  refine ⟨fun g => ?_, fun g => ?_, ?_⟩
+  · by_cases h : g.val < n
+    · have hlt : (atLeastTwoLift π g).val < n := by
+        rw [atLeastTwoLift_of_lt π h]
+        exact (π ⟨g.val, h⟩).isLt
+      dsimp only [atLeastTwoCircuit]
+      split_ifs with h1
+      · simp only [GateOp.map]
+        congr 1
+        funext _
+        apply Fin.ext
+        change (atLeastTwoLift π g).val = (π ⟨g.val, h⟩).val
+        rw [atLeastTwoLift_of_lt π h]
+      · exact absurd hlt h1
+    · have hnlt : ¬ (atLeastTwoLift π g).val < n := by
+        rw [atLeastTwoLift_of_not_lt π h]
+        exact lt_irrefl n
+      dsimp only [atLeastTwoCircuit]
+      split_ifs with h1
+      · exact absurd h1 hnlt
+      · rfl
+  · by_cases h : g.val < n
+    · have hlt : (atLeastTwoLift π g).val < n := by
+        rw [atLeastTwoLift_of_lt π h]
+        exact (π ⟨g.val, h⟩).isLt
+      dsimp only [atLeastTwoCircuit]
+      split_ifs with h1
+      · simp
+      · exact absurd hlt h1
+    · have hnlt : ¬ (atLeastTwoLift π g).val < n := by
+        rw [atLeastTwoLift_of_not_lt π h]
+        exact lt_irrefl n
+      dsimp only [atLeastTwoCircuit]
+      split_ifs with h1
+      · exact absurd h1 hnlt
+      · ext y
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map]
+        constructor
+        · intro hy
+          let x : Fin (atLeastTwoCircuit n).size :=
+            ⟨(π⁻¹ ⟨y.val, hy⟩).val, (π⁻¹ ⟨y.val, hy⟩).isLt.trans (Nat.lt_succ_self n)⟩
+          have hx : x.val < n := (π⁻¹ ⟨y.val, hy⟩).isLt
+          refine ⟨x, hx, ?_⟩
+          change atLeastTwoLift π x = y
+          rw [atLeastTwoLift_of_lt π hx]
+          exact Fin.ext (by simp [x])
+        · rintro ⟨x, hx, rfl⟩
+          change (atLeastTwoLift π x).val < n
+          rw [atLeastTwoLift_of_lt π hx]
+          exact (π ⟨x.val, hx⟩).isLt
+  · exact atLeastTwoLift_of_not_lt π (lt_irrefl n)
+
+private theorem atLeastTwoCircuit_isSymmetric (n : ℕ) : (atLeastTwoCircuit n).IsSymmetric :=
+  fun π => ⟨atLeastTwoLift π, atLeastTwoCircuit_isAut π⟩
+
+private theorem bijPebbleWinsForever_of_unaryEquiv {n w : ℕ} (P Q : Fin n → Prop)
+    (e : Equiv.Perm (Fin n)) (he : ∀ x, P x ↔ Q (e x)) (a₀ b₀ : Fin w → Fin n) :
+    @BijPebbleWinsForever unaryLang (Fin n) (Fin n) (unaryStruct P) (unaryStruct Q) w ∅ a₀ b₀ := by
+  rw [BijPebbleWinsForever,
+    @genPebbleWinsForever_iff_exists_isGenPebbleBackAndForth unaryLang (Fin n) (Fin n)
+      (unaryStruct P) (unaryStruct Q)]
+  refine ⟨fun S a b => ∀ i ∈ S, e (a i) = b i,
+    @IsGenPebbleBackAndForth.mk FiniteVariable.CountingQuant unaryLang (Fin n) (Fin n)
+      (unaryStruct P) (unaryStruct Q) _ _ _ _ _ ?_ ?_,
+    fun _ h => False.elim h⟩
+  · intro S a b hab
+    refine @PartialIsoOn.mk unaryLang (Fin n) (Fin n) (unaryStruct P) (unaryStruct Q) _ S a b
+      (fun i hi j hj => by rw [← hab i hi, ← hab j hj, e.injective.eq_iff]) (fun {k} r x hx => ?_)
+    cases k with
+    | zero => exact PEmpty.elim r
+    | succ k' =>
+      cases k' with
+      | zero =>
+        cases r
+        change P (a (x 0)) ↔ Q (b (x 0))
+        rw [← hab _ (hx 0)]
+        exact he (a (x 0))
+      | succ _ => exact PEmpty.elim r
+  · intro S a b hab i
+    refine ⟨e, fun c j hj => ?_⟩
+    rcases Set.mem_insert_iff.mp hj with rfl | hj'
+    · simp
+    · by_cases hji : j = i
+      · subst hji
+        simp
+      · simp [hji, hab j hj']
+
+private theorem atLeastTwoCircuit_eval_five (P : Fin 5 → Prop) [DecidablePred P] :
+    (atLeastTwoCircuit 5).eval (unaryStruct P) =
+      decide (2 ≤ (Finset.univ.filter P).card) := by
+  rw [RelCircuit.eval_eq, RelCircuit.evalGate_eq, RelCircuit.trueChildrenCount_eq]
+  have hop : (atLeastTwoCircuit 5).op (atLeastTwoCircuit 5).out = .threshold 2 := by
+    simp [atLeastTwoCircuit]
+  have hch : (atLeastTwoCircuit 5).children (atLeastTwoCircuit 5).out =
+      Finset.univ.filter fun h : Fin (atLeastTwoCircuit 5).size => h.val < 5 := rfl
+  rw [hop, GateOp.evalCount, hch]
+  congr 1
+  congr 1
+  refine Eq.symm (Finset.card_bij
+    (fun x _ => (⟨x.val, x.isLt.trans (Nat.lt_succ_self 5)⟩ : Fin (atLeastTwoCircuit 5).size))
+    (fun x hx => ?_)
+    (fun _ _ _ _ h => Fin.ext (by have := congrArg Fin.val h; exact this))
+    (fun g hg => ?_))
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
+    refine ⟨x.isLt, ?_⟩
+    rw [RelCircuit.evalGate_eq]
+    simp only [atLeastTwoCircuit, x.isLt, ↓reduceDIte, GateOp.evalCount, decide_eq_true_eq]
+    exact hx
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hg
+    refine ⟨⟨g.val, hg.1⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, Fin.ext rfl⟩
+    have hgv := hg.2
+    rw [RelCircuit.evalGate_eq] at hgv
+    simp only [atLeastTwoCircuit, hg.1, ↓reduceDIte, GateOp.evalCount, decide_eq_true_eq] at hgv
+    exact hgv
+
+/-- Concrete non-constancy and `eval_eq_of_bijPebbleWinsForever` witness on `Fin 5`
+(`k = 1, w = 2`): `atLeastTwoCircuit 5` evaluates to `true` on `{0, 1}` and `{2, 3}`
+(matching via an explicit bijective-game strategy) and to `false` on `{0}`. -/
+example :
+    let A := unaryStruct (n := 5) (fun x => x = 0 ∨ x = 1)
+    let B := unaryStruct (n := 5) (fun x => x = 2 ∨ x = 3)
+    let D := unaryStruct (n := 5) (fun x => x = 0)
+    (atLeastTwoCircuit 5).eval A = (atLeastTwoCircuit 5).eval B ∧
+      (atLeastTwoCircuit 5).eval A = true ∧
+      (atLeastTwoCircuit 5).eval D = false := by
+  intro A B D
+  let e : Equiv.Perm (Fin 5) := Equiv.swap 0 2 * Equiv.swap 1 3
+  have hwin : @BijPebbleWinsForever unaryLang (Fin 5) (Fin 5) A B 2 ∅ (fun _ => 0) (fun _ => 0) :=
+    bijPebbleWinsForever_of_unaryEquiv (fun x => x = 0 ∨ x = 1) (fun x => x = 2 ∨ x = 3) e
+      (fun x => by fin_cases x <;> decide) _ _
+  have hsupp : ∀ g : Fin (atLeastTwoCircuit 5).size,
+      ∃ S : Finset (Fin 5), S.card ≤ 1 ∧ (atLeastTwoCircuit 5).IsAltSupport g S := by
+    intro g
+    by_cases h : g.val < 5
+    · refine ⟨{⟨g.val, h⟩}, by simp, fun π hπ => ?_⟩
+      rw [RelCircuit.mem_autGateStabilizer_iff]
+      refine ⟨atLeastTwoLift π, atLeastTwoCircuit_isAut π, ?_⟩
+      have hfix := (mem_altFixingSubgroup_iff.mp hπ).1 ⟨g.val, h⟩ (Finset.mem_singleton_self _)
+      rw [atLeastTwoLift_of_lt π h]
+      exact Fin.ext (by simpa using congrArg Fin.val hfix)
+    · refine ⟨∅, by simp, fun π _ => ?_⟩
+      rw [RelCircuit.mem_autGateStabilizer_iff]
+      refine ⟨atLeastTwoLift π, atLeastTwoCircuit_isAut π, ?_⟩
+      rw [atLeastTwoLift_of_not_lt π h]
+      have hglt : g.val < 6 := g.isLt
+      apply Fin.ext
+      change 5 = g.val
+      omega
+  refine ⟨eval_eq_of_bijPebbleWinsForever (atLeastTwoCircuit 5) (atLeastTwoCircuit_isSymmetric 5)
+      hsupp (by omega) (by omega) A B (fun _ => 0) (fun _ => 0) hwin,
+    by
+      rw [atLeastTwoCircuit_eval_five]
+      decide,
+    by
+      rw [atLeastTwoCircuit_eval_five]
+      decide⟩
+
+/-- Combined support + counting invariance witness (`eval_eq_of_size_lt_choose`) on `Fin 26`
+(`size = 27 < Nat.choose 26 2 = 325`, `k = 1, w = 2`). -/
+example :
+    let A := unaryStruct (n := 26) (fun x => x = 0 ∨ x = 1)
+    let B := unaryStruct (n := 26) (fun x => x = 2 ∨ x = 3)
+    (atLeastTwoCircuit 26).eval A = (atLeastTwoCircuit 26).eval B := by
+  intro A B
+  let e : Equiv.Perm (Fin 26) := Equiv.swap 0 2 * Equiv.swap 1 3
+  have he0 : e 0 = 2 := by decide
+  have he1 : e 1 = 3 := by decide
+  have he : ∀ x : Fin 26, (x = 0 ∨ x = 1) ↔ (e x = 2 ∨ e x = 3) := fun x => by
+    constructor
+    · rintro (rfl | rfl)
+      · exact Or.inl he0
+      · exact Or.inr he1
+    · rintro (h | h)
+      · exact Or.inl (e.injective (h.trans he0.symm))
+      · exact Or.inr (e.injective (h.trans he1.symm))
+  have hwin := bijPebbleWinsForever_of_unaryEquiv (fun x => x = 0 ∨ x = 1) (fun x => x = 2 ∨ x = 3)
+    e he (fun _ : Fin 2 => (0 : Fin 26)) (fun _ => 0)
+  exact eval_eq_of_size_lt_choose (atLeastTwoCircuit 26) (atLeastTwoCircuit_isSymmetric 26)
+    (k := 1) (w := 2) (by omega) (by omega) (by decide) A B _ _ hwin
+
+end CslibFrontierTests.Computability.Circuit.Boolean.SymmetricCircuit.CountingInvariance

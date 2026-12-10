@@ -329,6 +329,24 @@ class GuideSelectionTests(unittest.TestCase):
             select_guide.parse_header_imports_text(header),
             [imp.module for imp in details],
         )
+        span_has_module, spans = select_guide.parse_header_spans_text(header)
+        self.assertTrue(span_has_module)
+        self.assertEqual([imp for _, imp in spans], details)
+        self.assertEqual(
+            [(header.count("\n", 0, start) + 1, imp.module) for start, imp in spans],
+            [
+                (4, "A.Plain"),
+                (5, "B.Pub"),
+                (8, "C.Priv"),
+                (9, "D.Meta"),
+                (10, "E.PubMeta"),
+                (11, "F.PrivMeta"),
+                (12, "G.All"),
+                (14, "H.PubAll"),
+                (15, "I.MetaAll"),
+                (16, "J.PubMetaAll"),
+            ],
+        )
 
         legacy_has_module, legacy_details = select_guide.parse_header_details_text(
             "-- classic file without `module`\n"

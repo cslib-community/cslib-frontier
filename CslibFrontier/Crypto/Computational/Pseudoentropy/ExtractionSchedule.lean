@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # A polynomial repetition schedule for label extraction
@@ -93,20 +95,15 @@ noncomputable def error (n : ℕ) : ℝ≥0 :=
 
 /-- The explicit extraction error is negligible. -/
 theorem error_negligible : Negligible error := by
-  apply negligible_iff_coe.mpr
-  have hgeom : Asymptotics.SuperpolynomialDecay Filter.atTop (fun n : ℕ => (n : ℝ))
-      (fun n => Real.exp (-4 : ℝ) ^ n) := negligible_iff_coe.mp (negligible_geometric
-    (ratio := ⟨Real.exp (-4), (Real.exp_pos _).le⟩)
-    (by change Real.exp (-4) < 1; rw [Real.exp_lt_one_iff]; norm_num))
-  have hexp (n : ℕ) : Real.exp (-4 * ((n : ℝ) + 1)) =
-      Real.exp (-4) ^ n * Real.exp (-4) := by
-    rw [show -4 * ((n : ℝ) + 1) = n * (-4) + (-4) by ring,
-      Real.exp_add, Real.exp_natCast_mul]
-  apply (((hgeom.mul_const (Real.exp (-4))).const_mul 2).add
-    (negligible_iff_coe.mp (negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)))).congr
-  intro n
-  change 2 * (Real.exp (-4) ^ n * Real.exp (-4)) + (1 / 2 : ℝ) ^ n = _
-  exact congrArg (fun x => 2 * x + (1 / 2 : ℝ) ^ n) (hexp n).symm
+  let r : ℝ≥0 := ⟨Real.exp (-4), (Real.exp_pos _).le⟩
+  have hr : r < 1 := NNReal.coe_lt_coe.mp (Real.exp_lt_one_iff.mpr (by norm_num))
+  have hle (n : ℕ) : (error n : ℝ) ≤ 2 * (r : ℝ) ^ n * (r : ℝ) + (1 / 2 : ℝ) ^ n := by
+    change 2 * Real.exp (-4 * ((n : ℝ) + 1)) + (1 / 2 : ℝ) ^ n ≤
+      2 * (r : ℝ) ^ n * (r : ℝ) + (1 / 2 : ℝ) ^ n
+    rw [show -4 * ((n : ℝ) + 1) = n * (-4) + (-4) by ring, Real.exp_add, Real.exp_natCast_mul,
+      ← mul_assoc]
+    exact le_rfl
+  negligible using hle
 
 private theorem slack_ge (n sourceBits inverseSlack : ℕ) :
     2 * n + 1 ≤ slack n sourceBits inverseSlack := by
@@ -138,24 +135,10 @@ theorem error_le (n sourceBits inverseSlack outputBits : ℕ) (density : ℝ)
     ring
   have hslack : 2 * (n : ℝ) + 1 ≤ slack n sourceBits inverseSlack := by
     exact_mod_cast slack_ge n sourceBits inverseSlack
-  have hpower : (2 : ℝ) ^ outputBits * (2 * (2 : ℝ) ^
-      (-(count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack))) =
-        (2 : ℝ) ^ ((outputBits : ℝ) + 1 -
-          (count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack)) := by
-    rw [Real.rpow_sub (by norm_num), Real.rpow_add (by norm_num),
-      Real.rpow_natCast, Real.rpow_one, Real.rpow_neg (by norm_num)]
-    ring
-  have hsmall : (2 : ℝ) ^ (-(2 * (n : ℝ))) = ((1 / 2 : ℝ) ^ n) ^ 2 := by
-    rw [Real.rpow_neg (by norm_num), show 2 * (n : ℝ) = ((n * 2 : ℕ) : ℝ) by push_cast; ring,
-      Real.rpow_natCast, pow_mul]
-    simp only [one_div, inv_pow]
   have hroot : Real.sqrt ((2 : ℝ) ^ outputBits * (2 * (2 : ℝ) ^
       (-(count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack)))) ≤
         (1 / 2 : ℝ) ^ n := by
-    apply (Real.sqrt_le_left (by positivity)).mpr
-    rw [hpower, ← hsmall]
-    apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
-    linarith
+    real_log [hlength, hslack]
   rw [hexponent]
   change _ ≤ 2 * Real.exp (-4 * ((n : ℝ) + 1)) + (1 / 2 : ℝ) ^ n
   have hnonneg : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ n := by positivity

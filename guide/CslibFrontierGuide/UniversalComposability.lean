@@ -304,8 +304,9 @@ tag := "uc-otp-secure-channel"
 %%%
 
 To see UC simulation work end-to-end on a concrete protocol, consider realizing secure message
-transmission {name}`fsmt` in the `fke`-hybrid model, with a copy of `fauth` embedded inside the
-protocol (`padProtocol` calls only one hybrid subroutine). A {name}`PadScheme` `P` supplies a key
+transmission {name}`fsmt` in the heterogeneous ({name}`fke`, {name}`fauth`)-hybrid model, where
+{name}`padProtocol` calls {name}`fke` as subroutine session `0` and {name}`fauth` as subroutine
+session `1`, composed via {name}`composeHetFamily` into {name}`padHybridProtocol`. A {name}`PadScheme` `P` supplies a key
 generator `P.keyGen`, a key/message domain `P.keyDom`/`P.msgDom`, a dummy ciphertext distribution
 `P.ctGen`, and functions `mask`, `unmask`, and `unkey` satisfying `P.mask κ (P.unkey κ c m) m = c`
 for valid `c` and `m`, together with perfect secrecy in the form a simulator needs: for a valid
@@ -324,11 +325,12 @@ example :
   ⟨rfl, rfl, rfl⟩
 ```
 
-In `compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol`, when party `0` sends a message `m`,
-it requests the shared key from {name}`fke` (holding `m` in `pending` until the adversary issues
-`deliver 0`), computes `c := P.mask κ k m`, and deposits `c` onto its embedded {name}`fauth` slot.
-When the adversary leaks from that embedded `fauth` slot, it sees `c`; when it releases it and
-delivers `1`'s key from `fke`, party `1` unmasks `P.unmask κ k c = m`.
+In {name}`padHybridProtocol` `P` (`composeHetFamily (padProtocol P) (padSubProtocols P)`), session `0`
+runs {name}`fke` and session `1` runs {name}`fauth`. When party `0` sends a message `m`, it queries
+session `0` ({name}`fke`) for the shared key (holding `m` in `pending` until the adversary issues
+`deliver 0`), computes `c := P.mask κ k m`, and sends `c` to session `1` ({name}`fauth`). When the
+adversary leaks from session `1`, it sees `c`; once it releases `fauth` and delivers `1`'s key from
+`fke`, party `1` reads `c` from session `1` and unmasks `P.unmask κ k c = m`.
 
 How does the simulator {name}`padSim` work against `fsmt` without knowing `m` when both parties are
 honest?
@@ -345,27 +347,34 @@ honest?
   receiver would read it, the simulator submits `P.unmask κ k c` to `fsmt` as the sender and has it
   delivered.
 
-By tracking a joint invariant kernel matching the real state `(PadState, KeState)` with the
-simulator's `PadSimState` (and `SmtState`), {name}`eval_exec_pad_eq` proves *exact equality* of the
-two execution distributions for every corruption set `C` and every environment `Z`, yielding
-statistical call-bounded realization {name}`padProtocol_realizes` / {name}`xorPad_realizes` with
-error `0`:
+By tracking a joint invariant kernel matching the real protocol and subroutine states (`PadState`,
+`KeState`, `AuthState`) with the simulator's `PadSimState` (and `SmtState`), {name}`eval_exec_pad_eq`
+proves *exact equality* of the two execution distributions for every corruption set `C` and every
+environment `Z`, yielding statistical call-bounded realization {name}`padProtocol_realizes` /
+{name}`xorPad_realizes` with error `0`, and modular replacement of either or both functionalities
+via {name}`padProtocol_realizes_compose`:
 
 ```lean
 example (P : PadScheme) (C : Finset (Fin 2))
     (Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR)
     (κ : ℕ) (z : List Bool) :
-    (exec (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol)
-        (dummyAdversary 2 _ _) C Z κ z).eval =
+    (exec (padHybridProtocol P) (dummyAdversary 2 _ _) C Z κ z).eval =
       (exec (fsmt P.msgDom).toProtocol (padSim P) C Z κ z).eval :=
   eval_exec_pad_eq P C Z κ z
 
 example :
-    Realizes
-      (compose (padProtocol .xor)
-        (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-      (fsmt PadScheme.xor.msgDom) :=
+    Realizes (padHybridProtocol .xor) (fsmt PadScheme.xor.msgDom) :=
   xorPad_realizes
+
+example (P : PadScheme) {NQ NR : Fin 2 → Type}
+    (π : (j : Fin 2) → Protocol 2 (padSubIn j) (padSubOut j) (NQ j) (NR j))
+    (pπ : Fin 2 → Polynomial ℕ) (pKey pCt : Polynomial ℕ)
+    (hπ : ∀ j, (π j).PolyBounded (pπ j))
+    (hkey : ∀ κ, (P.keyGen κ).IsQueryBounded (pKey.eval κ))
+    (hct : ∀ κ, (P.ctGen κ).IsQueryBounded (pCt.eval κ))
+    (hReal : ∀ j, Realizes (π j) (padSubFuncs P j)) :
+    Realizes (composeHetFamily (padProtocol P) π) (fsmt P.msgDom) :=
+  padProtocol_realizes_compose P hπ hkey hct hReal
 ```
 
 # Computational Strict-PPT UC
@@ -421,9 +430,7 @@ unconditionally with zero extra profile restrictions:
 ```lean
 example (Q R : Type) (ctl : WordPort Q R) :
     Computational.EmulatesOn smtParty ctl (padSource Q R) (padTarget Q R)
-      (compose (padProtocol .xor)
-        (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-      (fsmt PadScheme.xor.msgDom).toProtocol :=
+      (padHybridProtocol .xor) (fsmt PadScheme.xor.msgDom).toProtocol :=
   xorPad_emulatesOn ctl
 ```
 
@@ -604,9 +611,9 @@ one—walk through the six-point audit checklist below, summarized from the
    outputs rather than blocking (neither `Realizes` nor `EmulatesOn` implies liveness), and inspect
    `WordPort` decoders for safe off-image defaults.
 5. *Check setup locality and composition scope:* Local setups (`froDyadic`, `fke`, `fauth` inside
-   `compose`) allow simulator programming; {name}`GlobalSetup` does not. Note whether a composition
-   step covers a single child (`Realizes.compose_trans`, {name}`Computational.oneChild_of_emulates`)
-   or fixed-`m` joint state ({name}`Realizes.compose_toJoint`).
+   `compose` or `composeHetFamily`) allow simulator programming; {name}`GlobalSetup` does not. Note
+   whether a composition step covers a single child (`Realizes.compose_trans`,
+   {name}`Computational.oneChild_of_emulates`) or fixed-`m` joint state ({name}`Realizes.compose_toJoint`).
 6. *Verify hardness assumptions and trust boundaries:* Check every named cryptographic hypothesis
    (such as `WordSignatureScheme.EUFCMA` or `PrimeOrderGroupFamily.DDH`) in the
    [hardness assumptions inventory][assumptions]. Lean verifies all simulators, reductions,

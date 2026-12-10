@@ -5,13 +5,12 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Block
 
 /-!
 # Stepping through counter programs with `cp_step`
 
-Reads, assignments and comparisons of running configurations, shifted and oblivious instructions,
-instructions read off a concrete program, and the diagnostics of failed steps.
+Reads, assignments and comparisons of running configurations, instructions read off a concrete
+program, and the diagnostics of failed steps.
 -/
 
 namespace CslibFrontierTests.CounterProgramStep
@@ -38,24 +37,6 @@ example {b : ℕ} (h₀ : P.instr b = .assign 1 (const 3) (b + 1))
     P.Reaches w (P.Running B) (b, regs)
       (b + 2, (regs.set 1 3).set 2 ((regs.set 1 3).getD 1 0)) := by
   cp_step
-  cp_step
-
--- Symbolic oblivious registers use the optional module's rule and retain the non-choice premise.
-example {b next r : ℕ} (hi : P.instr b = .assign 1 (add (reg r) (const 1)) next)
-    (hr : r ≠ 0) (regs : List ℕ) (hB : ∀ x ∈ regs, x ≤ B) :
-    P.Reaches w (P.Oblivious B) (b, regs) (next, regs.set 1 (regs.getD r 0 + 1)) := by
-  cp_step
-
--- Reading register zero makes an assignment depend on the choice.
-/--
-error: cp_step: could not prove the side condition
-  ((reg 0).add (const 1)).readsChoice = false
-of `Turing.CounterProgram.Reaches.oassign`. Add it as a hypothesis.
--/
-#guard_msgs in
-example {b next : ℕ} (hi : P.instr b = .assign 1 (add (reg 0) (const 1)) next)
-    (regs : List ℕ) (hB : ∀ x ∈ regs, x ≤ B) :
-    P.Reaches w (P.Oblivious B) (b, regs) (next, regs.set 1 (regs.getD 0 0 + 1)) := by
   cp_step
 
 -- A comparison decided by the value of a register, and a label written `c + 1 + 1`.
@@ -129,30 +110,6 @@ example (hB : 3 ≤ B) :
   intro P
   cp_step
   cp_step
-
--- A shifted assignment, above the choice in register `0`.
-example {l next c : ℕ} (h : P.instr l = (Instr.assign 1 (reg 1) next).shift) (hc : c ≤ B)
-    (regs : List ℕ) (hB : ∀ r ∈ regs, r ≤ B) :
-    P.Reaches w (P.Oblivious B) (l, c :: regs) (next, c :: regs.set 1 (regs.getD 1 0)) := by
-  cp_step
-
--- An oblivious assignment: `1 ≠ 0` and `(reg 2).readsChoice = false` are decided.
-example {l next : ℕ} (h : P.instr l = .assign 1 (reg 2) next)
-    (regs : List ℕ) (hB : ∀ r ∈ regs, r ≤ B) :
-    P.Reaches w (P.Oblivious B) (l, regs) (next, regs.set 1 (regs.getD 2 0)) := by
-  cp_step
-
--- An oblivious read, decided by the bit read.
-example {l t f e : ℕ} (h : P.instr l = .read (reg 1) t f e)
-    (regs : List ℕ) (hB : ∀ r ∈ regs, r ≤ B) (hw : w[regs.getD 1 0]? = some false) :
-    P.Reaches w (P.Oblivious B) (l, regs) (f, regs) := by
-  cp_step [hw]
-
--- An oblivious comparison of registers above the choice.
-example {l yes no : ℕ} (h : P.instr l = .lt (reg 1) (add (reg 2) (const 1)) yes no)
-    (regs : List ℕ) (hB : ∀ r ∈ regs, r ≤ B) (h12 : regs.getD 1 0 ≤ regs.getD 2 0) :
-    P.Reaches w (P.Oblivious B) (l, regs) (yes, regs) := by
-  cp_step [Nat.lt_succ_of_le h12]
 
 /--
 error: cp_step: no stepping rule applies to

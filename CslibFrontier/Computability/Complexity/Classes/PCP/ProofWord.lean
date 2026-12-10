@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.PCP.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Reading integer words from a bit-valued proof oracle
@@ -62,14 +62,9 @@ theorem isOraclePPTOn_readBits {α : Type} {enc : α ↪ List Bool}
     {key : α → List Bool} {width : α → ℕ} (hk : ComputableInPolyTime key enc encBits)
     (hw : ComputableInPolyTime width enc encUnary) :
     IsOraclePPTOn enc encBits (fun a => readBits (key a) (width a)) := by
-  let e := encProd encBits encUnary
   let req (p : List Bool × ℕ) (i : ℕ) := encProd encBits encNat (p.1, i)
-  have hreq : ComputableInPolyTime (fun p : (List Bool × ℕ) × ℕ => req p.1 p.2)
-      (encProd e encUnary) encBits :=
-    .encoding_comp ((ComputableInPolyTime.fst _ _).fst'.prod
-      (ComputableInPolyTime.unary_to_binary.comp (.snd _ _)))
-  exact (isOraclePPTOn_readBitsProgram (req := req) hreq (ComputableInPolyTime.snd _ _)).preprocess
-    (hk.prod hw)
+  exact (isOraclePPTOn_readBitsProgram (encA := encProd encBits encUnary) (req := req)
+    (by polytime [req]) (by polytime)).preprocess (by polytime)
 
 /-- Read `width` bits at distinct addresses framed by `key`, and return their binary value. -/
 def readValue (key : List Bool) (width : ℕ) : WordOracleComp Unit ℕ :=

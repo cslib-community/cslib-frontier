@@ -817,7 +817,7 @@ private theorem card_dagExpandV_le {X Y O : Type*} {k t : ℕ}
           simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
           exact Nat.mul_le_mul_right _ (hcard_l j)
       _ = k * (2 ^ t * 2 ^ (t + 1)) := by
-          simp [Finset.sum_const, smul_eq_mul]
+          simp [Finset.sum_const]
   calc Fintype.card (ProtoPos (P.step j₀)) + _
       ≤ 2 ^ (t + 1) + k * (2 ^ t * 2 ^ (t + 1)) := Nat.add_le_add (hcard_p j₀) hsum
     _ = (k * 2 ^ t + 1) * 2 ^ (t + 1) := by ring
@@ -1474,7 +1474,7 @@ private theorem stepNodeYSet_card_le {n m K : ℕ} (d : ℕ) (hn : n ≤ 2 ^ K) 
       _ = ∑ t : SmallTriple n m (d / 46),
             (stepNodeYBad (K := K) d b_u prevY t).card * 2 ^ (40 * K * d) := sum_mul _ _ _
       _ ≤ ∑ _t : SmallTriple n m (d / 46), 2 ^ (m * n) := sum_le_sum fun t _ => hbad_card t
-      _ = Fintype.card (SmallTriple n m (d / 46)) * 2 ^ (m * n) := by simp [smul_eq_mul]
+      _ = Fintype.card (SmallTriple n m (d / 46)) * 2 ^ (m * n) := by simp
       _ ≤ 2 ^ (22 * K * d) * 2 ^ (m * n) :=
           Nat.mul_le_mul_right _ (card_smallTriple_le hn hK hm le_rfl)
   have hsplit : 2 ^ (40 * K * d) = 2 ^ (18 * K * d) * 2 ^ (22 * K * d) := by
@@ -2038,7 +2038,7 @@ theorem liftedMonoDim_le {n : ℕ} (φ : CNF (Fin n)) {m : ℕ} (hm : 0 < m) (W 
     exact Nat.pow_le_pow_right hm hcard_le
   calc (∑ i : Fin φ.length, Fintype.card ({v : Fin n // ∃ b, (v, b) ∈ φ[i]} → Fin m))
       ≤ ∑ _i : Fin φ.length, m ^ W := sum_le_sum fun i _ => hclause i
-    _ = φ.length * m ^ W := by simp [smul_eq_mul]
+    _ = φ.length * m ^ W := by simp
 
 /-- Alice's monotone CSP encoding `u_x`. -/
 @[expose] noncomputable def aliceEncode {n : ℕ} (φ : CNF (Fin n)) (m : ℕ)

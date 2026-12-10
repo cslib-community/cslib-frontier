@@ -10,7 +10,8 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
 
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -436,15 +437,8 @@ private theorem inv_two_pow_lt_of_ceil_logb {r : ℝ} (hr : 0 < r) {m : ℕ}
     (hm : Nat.ceil (-Real.logb 2 r) + 1 ≤ m) :
     ((2 : ℝ)⁻¹) ^ m < r := by
   have hm' : -Real.logb 2 r < (m : ℝ) := by
-    have hc : -Real.logb 2 r ≤ (Nat.ceil (-Real.logb 2 r) : ℝ) := Nat.le_ceil _
-    have hm_ge : (Nat.ceil (-Real.logb 2 r) : ℝ) + 1 ≤ (m : ℝ) := by exact_mod_cast hm
-    linarith
-  have hpow : (2 : ℝ) ^ (-(m : ℝ)) < (2 : ℝ) ^ (Real.logb 2 r) :=
-    Real.rpow_lt_rpow_of_exponent_lt (by norm_num) (by linarith)
-  rw [Real.rpow_logb (by norm_num) (by norm_num) hr] at hpow
-  have heq : ((2 : ℝ)⁻¹) ^ m = (2 : ℝ) ^ (-(m : ℝ)) := by
-    rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, inv_pow]
-  rwa [heq]
+    cast_linarith [Nat.le_ceil (-Real.logb 2 r)]
+  real_log [Real.logb, hm']
 
 /-- An interval `[a, b)` straddling `dyadicMid p` cannot be contained in either child dyadic
 interval `D_{p ++ bit :: rest}`. -/
@@ -638,27 +632,9 @@ theorem pendingLength_mem_Ioc {f : List Bool → ℝ} (hf : IsSemimeasure f)
     change dyadicMid p < b at hmb
     dsimp only [b] at hmb
     constructor <;> linarith
-  have hpow_le : (2 : ℝ) ^ (-(infoLen f x i + 1)) ≤ (2 : ℝ) ^ (-((p.length + S + 1 : ℕ) : ℝ)) := by
-    have h1 : (2 : ℝ) ^ (-(infoLen f x i + 1)) = f (x.take i) / 2 := by
-      have : -(infoLen f x i + 1) = Real.logb 2 (f (x.take i)) - 1 := by simp [infoLen]; ring
-      rw [this, Real.rpow_sub (by norm_num), Real.rpow_logb (by norm_num) (by norm_num) hpos,
-        Real.rpow_one]
-    have h2 : (2 : ℝ) ^ (-((p.length + S + 1 : ℕ) : ℝ)) = ((2 : ℝ)⁻¹) ^ (p.length + S + 1) := by
-      rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, inv_pow]
-    rw [h1, h2]
-    exact hM_ge.trans hS_le
-  have hpow_lt : (2 : ℝ) ^ (-((p.length + S + 2 : ℕ) : ℝ)) < (2 : ℝ) ^ (-(infoLen f x i)) := by
-    have h1 : (2 : ℝ) ^ (-(infoLen f x i)) = f (x.take i) := by
-      simp only [infoLen, neg_neg]
-      exact Real.rpow_logb (by norm_num) (by norm_num) hpos
-    have h2 : (2 : ℝ) ^ (-((p.length + S + 2 : ℕ) : ℝ)) = ((2 : ℝ)⁻¹) ^ (p.length + S + 2) := by
-      rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, inv_pow]
-    rw [h1, h2]
-    exact hS_lt.trans hM_lt
-  have hle_exp := (Real.rpow_le_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).mp hpow_le
-  have hlt_exp := (Real.rpow_lt_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).mp hpow_lt
-  push_cast at hle_exp hlt_exp
-  constructor <;> linarith
+  have h1 : f (x.take i) / 2 ≤ ((2 : ℝ)⁻¹) ^ (p.length + S + 1) := hM_ge.trans hS_le
+  have h2 : ((2 : ℝ)⁻¹) ^ (p.length + S + 2) < f (x.take i) := hS_lt.trans hM_lt
+  constructor <;> real_log [infoLen, Real.logb, h1, h2]
 
 /-! ### 4. Extension Dichotomy, Resolution, and Termination -/
 
@@ -1093,11 +1069,9 @@ theorem suffix_length_le_of_hasFCR {f : List Bool → ℝ} (hf : IsSemimeasure f
   have hle_le : (resolvedPrefix f x i).length ≤ (arithCode f x).length := hpref.length_le
   have hsav : savings f x i ≤ savings f x x.length := hfcr i hi
   simp only [savings] at hsav
-  have hreal : ((codeSuffix f x i).length : ℝ) < ((x.length - i + 4 : ℕ) : ℝ) := by
-    rw [hsub_len, Nat.cast_sub hle_le, hA_len, hAi_len]
-    push_cast
-    rw [Nat.cast_sub hi]
-    linarith
+  have hreal : ((codeSuffix f x i).length : ℝ) < (x.length - i : ℕ) + 4 := by
+    rw [hsub_len, Nat.cast_sub hle_le, hA_len, hAi_len, Nat.cast_sub hi]
+    cast_linarith
   exact_mod_cast hreal.le
 
 

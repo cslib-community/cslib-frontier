@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.AGMIntegral
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ArithmeticGeometricMean
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Asymptotics of `agm 1 y` as `y → 0`
@@ -101,9 +102,9 @@ theorem tendsto_agm_one_mul_log_add (c : ℝ) :
     exact mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_left h2 hH
       (by rw [← add_assoc]; exact Real.pi_div_two_agm_le h0 h1.le)) (by positivity)
   · filter_upwards [hev] with y hy
-    obtain ⟨h0, h1, h2, h3⟩ := hy
+    obtain ⟨h0, -, h2, h3⟩ := hy
     rw [Function.comp_apply, e y h0]
-    have := Real.log_one_div_sub_log_two_le h0 h1
+    have := Real.log_one_div_sub_log_two_le h0
     exact mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_left h2 (by linarith) (by linarith))
       (by positivity)
 
@@ -195,10 +196,8 @@ theorem tendsto_semicircle_div_agmModulus :
   have hY : (0 : ℝ) < agm 1 (sqrt (1 - e)) := coe_pos.mpr (agm_pos one_pos hy0)
   have hlog1 : Real.log ((1 + e) / (1 - e)) =
       Real.log (1 + e) + 2 * Real.log (1 / sqrt (1 - e)) := by
-    rw [← hsq, Real.log_div (by positivity) (by positivity), one_div, Real.log_inv,
-      Real.log_pow]
-    push_cast
-    ring
+    rw [← hsq]
+    real_log
   simp only [Function.comp_apply, add_zero, Pi.div_apply, agmModulus, sq_sqrt]
   rw [hlog1]
   generalize Real.log (1 / ((sqrt (1 - e) : ℝ≥0) : ℝ)) = L

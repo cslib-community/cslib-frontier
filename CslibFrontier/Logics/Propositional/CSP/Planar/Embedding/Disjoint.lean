@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Append
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGenus
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceTransport
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
 
 /-!
 # Appending actual CSP bodies with disjoint variable supports

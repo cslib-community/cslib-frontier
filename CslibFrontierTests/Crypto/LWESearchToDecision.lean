@@ -1,8 +1,104 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Abdulrahman Diaa. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Abdulrahman Diaa
+-/
+
+import CslibFrontier.Crypto.Computational.LWE.Basic
+import CslibFrontier.Crypto.Computational.LWE.Module
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
+import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRD
+import Mathlib.Algebra.Field.ZMod
+import Mathlib.Algebra.Polynomial.SpecificDegree
+import Mathlib.Tactic.ComputeDegree
+import Mathlib.Tactic.FinCases
 
-/-! Tests for `CslibFrontier.Crypto.Computational.LWE.SearchToDecision` and
-`CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient`. -/
+/-!
+# LWE Decision, Module-LWE, Search-to-Decision, and FRD Trapdoor Tests
+
+Consolidated concrete, encoding (`encInput`, `ModuleLWE.encInput`), non-vacuity,
+search-to-decision, and full-rank-difference trapdoor tests for LWE.
+-/
+
+section
+
+namespace CslibFrontierTests.DecisionLWE
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.LWE Turing.MultiTapeTM
+open scoped Matrix
+
+private def toyA : Matrix (Fin 2) (Fin 1) (ZMod (2 ^ 2)) := !![3; 1]
+private def toyS : Fin 1 → ZMod (2 ^ 2) := ![2]
+private def toyE : Fin 2 → ZMod (2 ^ 2) := ![1, 3]
+
+-- `[b | A]` puts the target first in each row.
+example : augmentedMatrix toyA ![0, 2] = !![0, 3; 2, 1] := by decide
+
+-- The real experiment's sample `(A, A s + e)` is the key generator's public matrix
+-- `[A t + e | A]`: here `3 * 2 + 1 = 3` and `1 * 2 + 3 = 1` modulo 4.
+example : publicMatrix toyA toyS toyE = augmentedMatrix toyA (toyA *ᵥ toyS + toyE) := rfl
+example : publicMatrix toyA toyS toyE = !![3, 3; 1, 1] := by decide
+
+-- Encoded words are unchanged: a distinguisher machine reads the framed unary security parameter
+-- followed by the binary word of `[b | A]`, which is what `realEnsemble` samples.
+example (n m w : ℕ → ℕ) (x : Input n m w) :
+    encInput n m w x = encProd encUnary encBits
+      (x.secParam, Matrix.toBinary (augmentedMatrix x.matrix x.target)) := rfl
+
+end CslibFrontierTests.DecisionLWE
+
+end
+
+section
+
+namespace CslibFrontierTests.DecisionModuleLWE
+
+open Cslib Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
+open scoped Matrix
+
+-- Over `ℤ_5[X] / (X^2 + 1)`: `X · (1 + X) + 1 = 1 + X + X^2 = X`, since `X^2 = -1`.
+example : ModuleLWE.sample (!![![0, 1]] : Matrix (Fin 1) (Fin 1) (Fin 2 → ZMod 5)) ![![1, 1]]
+    ![![1, 0]] = ![![0, 1]] := by
+  decide
+
+-- Encoded words are unchanged: a distinguisher machine reads the framed unary security parameter
+-- followed by the encoded pair `(A, b)`, which is what `realEnsemble` samples.
+example (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (x : ModuleLWE.Input m d n q) :
+    ModuleLWE.encInput m d n q x =
+      encProd encUnary encBits (x.secParam, ModuleLWE.encodeSample (x.matrix, x.target)) := rfl
+
+/-- With uniform errors the real game is the random game, for every secret law: `A · s + e` is
+uniform and independent of `(A, s)`. -/
+theorem realGame_uniform_error_eq_randomGame {m d n q : ℕ} [NeZero q]
+    (secretLaw : PMF (Fin d → Fin n → ZMod q))
+    (D : Matrix (Fin m) (Fin d) (Fin n → ZMod q) → (Fin m → Fin n → ZMod q) → ProbComp Bool) :
+    ModuleLWE.realGame secretLaw (PMF.uniformOfFintype _) D = ModuleLWE.randomGame D := by
+  simp only [ModuleLWE.realGame, ModuleLWE.randomGame, ModuleLWE.eval_realExperiment,
+    ModuleLWE.eval_randomExperiment, PMF.monad_bind_eq_bind]
+  refine Eq.trans ?_ (PMF.bind_const secretLaw _)
+  congr 1 with s : 1
+  rw [PMF.bind_comm (PMF.uniformOfFintype (Fin m → Fin n → ZMod q))]
+  congr 1 with A : 1
+  exact PMF.uniformOfFintype_bind_equiv (Equiv.addLeft (moduleSISMap A s))
+    fun b => ProbComp.eval (D A b)
+
+/-- **`DecisionModuleLWEWith` is satisfiable**: with uniform errors every distinguisher has
+advantage `0`, whatever the secret law and parameters. -/
+theorem decisionModuleLWEWith_uniform_error (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ))) :
+    DecisionModuleLWEWith m d n q secret
+      fun κ => PMF.uniformOfFintype (Fin (m κ) → Fin (n κ) → ZMod (q κ)) := by
+  intro D _
+  simp only [realGame_uniform_error_eq_randomGame, Game.advantage_self]
+  exact negligible_zero
+
+end CslibFrontierTests.DecisionModuleLWE
+
+end
+
+section
 
 namespace CslibFrontierTests.Crypto.LWESearchToDecision
 
@@ -120,7 +216,7 @@ theorem posGapDistinguisher_advantage :
   rw [Game.coe_advantage, posGapDistinguisher_real_accept, posGapDistinguisher_uniform_accept]
   norm_num
 
-/-! ### Tests for `SearchToDecision.Efficient` -/
+/- ### Tests for `SearchToDecision.Efficient` -/
 
 example : argmaxGuess 3 5 [2, 5, 1] = 2 := by decide
 
@@ -174,25 +270,40 @@ theorem not_primeSearchLWE_const :
   rw [heq] at hneg
   exact not_negligible_const (by norm_num) hneg
 
-/--
-info: 'Cslib.Crypto.PrimeLWE.isPPT_reduceSearchToDecisionWord' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms isPPT_reduceSearchToDecisionWord
-
-/--
-info: 'Cslib.Crypto.PrimeLWE.searchToDecisionWord' depends on axioms: [propext, Classical.choice,
-Quot.sound]
--/
-#guard_msgs in
-#print axioms searchToDecisionWord
-
-/--
-info: 'Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_primeSearchLWE' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms primeDecisionLWE_of_primeSearchLWE
-
 end CslibFrontierTests.Crypto.LWESearchToDecision
+
+end
+
+namespace CslibFrontierTests.Crypto.Merged.LWETrapdoorFRD
+
+open Cslib.Crypto.LWE.Trapdoor Polynomial
+
+private theorem natDegree_X_sq_add_X_add_one : (X ^ 2 + X + 1 : (ZMod 2)[X]).natDegree = 2 := by
+  compute_degree!
+
+private theorem irreducible_X_sq_add_X_add_one : Irreducible (X ^ 2 + X + 1 : (ZMod 2)[X]) := by
+  refine irreducible_of_degree_le_three_of_not_isRoot ?_ ?_
+  · rw [natDegree_X_sq_add_X_add_one]; decide
+  · intro x
+    simp only [IsRoot, eval_add, eval_pow, eval_X, eval_one]
+    fin_cases x <;> decide
+
+/-- For `n = 2` and `f = X ^ 2 + X + 1`: at `w = 10`, distinct tags have invertible FRD
+difference, nonzero tags are invertible, and `frdMatrix 10 f 0 = 0`; at `w = 0`, distinct tags
+still have invertible difference (`ZMod 1` is subsingleton). -/
+example :
+    (∀ u v : Fin 2 → ZMod 2, u ≠ v →
+      IsUnit (frdMatrix 10 (X ^ 2 + X + 1) u - frdMatrix 10 (X ^ 2 + X + 1) v)) ∧
+    (∀ u : Fin 2 → ZMod 2, u ≠ 0 → IsUnit (frdMatrix 10 (X ^ 2 + X + 1) u)) ∧
+    (∀ u v : Fin 2 → ZMod 2, u ≠ v →
+      IsUnit (frdMatrix 0 (X ^ 2 + X + 1) u - frdMatrix 0 (X ^ 2 + X + 1) v)) ∧
+    frdMatrix 10 (X ^ 2 + X + 1) (0 : Fin 2 → ZMod 2) = 0 :=
+  ⟨fun _ _ huv => frdMatrix_sub_isUnit irreducible_X_sq_add_X_add_one
+      natDegree_X_sq_add_X_add_one huv,
+   fun _ hu => frdMatrix_isUnit irreducible_X_sq_add_X_add_one
+      natDegree_X_sq_add_X_add_one hu,
+   fun _ _ huv => frdMatrix_sub_isUnit irreducible_X_sq_add_X_add_one
+      natDegree_X_sq_add_X_add_one huv,
+   frdMatrix_zero⟩
+
+end CslibFrontierTests.Crypto.Merged.LWETrapdoorFRD

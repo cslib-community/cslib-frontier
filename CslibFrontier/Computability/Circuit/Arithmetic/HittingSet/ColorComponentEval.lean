@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ColorPart
 import CslibFrontier.Foundations.Data.MvPolynomial.WeightedHomogeneous
 public import Mathlib.Algebra.Polynomial.AlgebraMap
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Group.ForwardDiff
 import Mathlib.Algebra.Polynomial.Eval.SMul
 import Mathlib.Algebra.Polynomial.Roots
@@ -154,11 +155,8 @@ theorem exists_eval_ne_zero_of_eval_colorComponent_ne_zero [Field F] [CharZero F
       refine Finset.sum_eq_zero fun y hy => ?_
       rw [Polynomial.eval_smul, heval, h z hz y fun i =>
         Nat.lt_succ_iff.1 (Finset.mem_range.1 (Fintype.mem_piFinset.1 hy i)), smul_zero]
-    · refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun y _ =>
-        (Polynomial.natDegree_smul_le _ _).trans ?_
-      simpa using aeval_natDegree_le (n := 1) G le_rfl _ fun v =>
-        (Polynomial.natDegree_C_mul_le _ _).trans
-          ((Polynomial.natDegree_C_mul_le _ _).trans Polynomial.natDegree_X_le)
+    · nat_degree
+      simpa using aeval_natDegree_le (n := 1) G le_rfl _ fun v => by nat_degree
   refine hx ?_
   have hcoeff :=
     coeff_sum_smul_aeval_C_mul_X ε (aeval (fun v => monomial (colorWeight c v) (x v)) G)

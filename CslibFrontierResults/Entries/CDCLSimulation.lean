@@ -1,0 +1,48 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Olivia Daniels
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Logics.Propositional.Resolution.CDCLSimulation
+
+/-! # CDCL with restarts polynomially simulates resolution -/
+
+register_result "cdcl-simulates-resolution" where
+  title := "CDCL with restarts polynomially simulates resolution (Pipatsrisawat–Darwiche)"
+  topic := "proof complexity"
+  sources := [
+    { paper := PipatsrisawatDarwiche2011, theorem := "Theorem 1, Corollary 1",
+      locator := "§5, p. 16 of the authors' preprint dated September 26, 2010" },
+    { paper := BeameKautzSabharwal2004, theorem := "Lemma 3", locator := "§5, p. 336" }
+  ]
+  theorems := [Cslib.Algorithms.Lean.CDCL.relatesWithinSteps_fail_of_refutableInSize]
+  corollaries := [Cslib.Algorithms.Lean.CDCL.refutableInSize_of_relatesInSteps,
+    Cslib.Algorithms.Lean.CDCL.relatesWithinSteps_fail_firstUIP,
+    Cslib.Algorithms.Lean.CDCL.isAnalysisScheme_firstUIP,
+    Cslib.Algorithms.Lean.CDCL.reflTransGen_eagerStep_fail_iff]
+  scope := "CDCL is a transition system on trails and clause lists: unit propagation and restarts \
+    only while no clause is false, decisions only when also no unit propagation applies, and at a \
+    conflict, learning an asserting clause with backjumping to its assertion level; nothing is \
+    forgotten. If a formula with n variables has a resolution refutation with s lines then, for \
+    every learning scheme allowing an asserting clause (any consequence of the database that is \
+    false with exactly one literal at the newest level) at every conflict, some run reaches fail \
+    within 4 n² (n + 2) s + n + 2 steps; first-UIP analysis is such a scheme. Conversely, if the \
+    scheme learns only clauses obtained from a false clause by resolving with reasons, a k-step \
+    run to fail gives a refutation with at most |φ| + n k lines. Decisions, restarts and the \
+    order of unit propagations are chosen by the proof, not by a heuristic. Sizes count steps and \
+    proof lines, not literals: clauses are lists and may repeat a literal. The polynomial-time \
+    construction of the branching sequence (Pipatsrisawat–Darwiche, Theorem 2) and Cook–Reckhow \
+    p-simulation with encodings are not included. Restarts are allowed at any state without a \
+    false clause, as in Algorithm 1 of Pipatsrisawat–Darwiche, and learned clauses need only \
+    follow semantically from the database, which makes the simulation of resolution cover more \
+    schemes."
+  review := .agentReviewed
+  reviewNote := "The non-author review reviewer-jetski-a29a-12834-r1 (an automated agent, not a \
+    person) read the authors' preprint of Pipatsrisawat–Darwiche dated September 26, 2010 and \
+    Lemma 3 of Beame–Kautz–Sabharwal, and compared them with the statements at a08970b5c2: \
+    https://github.com/cslib-community/cslib-frontier/pull/12834#issuecomment-7533430405. The \
+    published pagination of Pipatsrisawat–Darwiche was not checked. The authoring session read \
+    Lemma 3 but could not open the preprint."

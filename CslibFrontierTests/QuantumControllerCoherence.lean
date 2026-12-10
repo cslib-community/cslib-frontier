@@ -24,14 +24,22 @@ private theorem project_phaseState (parity outcome : Bool) :
     projOutcomes (fun x : Fin 3 → Bool => x 0 = outcome) (phaseState parity) =
       ((if parity && outcome then -1 else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) •
         hResponse.eval (ket ![outcome, false, true]) := by
+  have hcomm : phaseState parity =
+      (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • hResponse.eval (ket ![false, false, true]) +
+      ((if parity then -1 else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) •
+        hResponse.eval (ket ![true, false, true]) := by
+    cases parity <;>
+      simp only [phaseState, hResponse_ket, hMemory_ket, map_add, map_smul,
+        Bool.false_eq_true, ↓reduceIte, smul_add, smul_smul] <;> module
   ext x
-  obtain ⟨a, b, c, rfl⟩ : ∃ a b c, x = ![a, b, c] := by
-    refine ⟨x 0, x 1, x 2, ?_⟩
-    ext i
-    fin_cases i <;> rfl
-  cases parity <;> cases outcome <;> cases a <;> cases b <;> cases c <;>
-    norm_num [projOutcomes_apply, phaseState, hResponse_ket, hMemory_ket,
-      map_add, map_smul, ket_apply, funext_iff, Fin.forall_fin_succ]
+  rw [projOutcomes_apply, PiLp.smul_apply, smul_eq_mul]
+  by_cases hx : x 0 = outcome
+  · rw [ite_eq_left hx, hcomm, PiLp.add_apply, PiLp.smul_apply, PiLp.smul_apply, smul_eq_mul,
+      smul_eq_mul]
+    cases outcome
+    · simp [hResponse_ket_apply_of_ne true false true x (by simp [hx])]
+    · simp [hResponse_ket_apply_of_ne false false true x (by simp [hx])]
+  · rw [ite_eq_right hx, hResponse_ket_apply_of_ne outcome false true x hx, mul_zero]
 
 private theorem branch_phaseDevice (parity outcome : Bool) :
     classicalDensityBranch (fun x : (Fin 3 → Bool) × Unit => x.1 0) outcome
@@ -41,9 +49,7 @@ private theorem branch_phaseDevice (parity outcome : Bool) :
         (prodState (phaseState parity) (ket ())) =
       prodState (projOutcomes (fun x : Fin 3 → Bool => x 0 = outcome) (phaseState parity))
         (ket ()) := by
-    ext x
-    simp only [projOutcomes_apply, prodState_apply]
-    split_ifs <;> simp
+    ext x; simp only [projOutcomes_apply, prodState_apply]; split_ifs <;> simp
   simp only [phaseDevice, readoutDevice, pureDevice_density]
   rw [classicalDensityBranch_pureState, hproj, project_phaseState, prodState_smul_left,
     pureState_smul]
@@ -51,18 +57,10 @@ private theorem branch_phaseDevice (parity outcome : Bool) :
       ((if parity && outcome then -1 else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) *
           star ((if parity && outcome then -1 else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) =
         (1 / 2 : ℂ) := by
-    cases parity <;> cases outcome <;>
-      norm_num [Complex.star_def, ← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt]
-  rw [hc]
-  ext i j
-  simp [Complex.real_smul]
-
-private theorem normalized_branch_phaseDevice (parity outcome : Bool) :
-    normalizeDensity (classicalDensityBranch
-      (fun x : (Fin 3 → Bool) × Unit => x.1 0) outcome (phaseDevice parity).density) =
-      (readoutDevice outcome).density := by
-  rw [branch_phaseDevice, normalizeDensity_apply]
-  norm_num [Matrix.trace_smul, (readoutDevice outcome).isDensityMatrix.trace_eq_one, smul_smul]
+    have hsq : ((Real.sqrt 2 : ℂ)⁻¹) * ((Real.sqrt 2 : ℂ)⁻¹) = 2⁻¹ := by
+      rw [← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt (by norm_num)]; norm_num
+    cases parity && outcome <;> simp [hsq]
+  rw [hc]; ext i j; simp [Complex.real_smul]
 
 private theorem outcome_phaseDevice (parity : Bool) :
     (POVM.basis.measureDensity (phaseDevice parity).density
@@ -86,14 +84,12 @@ theorem measure_phaseDevice (parity : Bool) :
     (phaseDevice parity).isDensityMatrix).map (fun x => x.1 0)).bindOnSupport
       (fun bit _ => PMF.pure (bit, readoutDevice bit))
   · congr 1
-    funext bit hbit
-    congr 1
-    congr 1
-    apply DeviceState.ext
-    · exact normalized_branch_phaseDevice parity bit
-    · rfl
-  · rw [PMF.bindOnSupport_eq_bind, outcome_phaseDevice]
-    rfl
+    funext bit _
+    refine congrArg (fun d => PMF.pure (bit, d)) (DeviceState.ext ?_ rfl)
+    dsimp only [Function.comp_def]
+    rw [branch_phaseDevice, normalizeDensity_apply]
+    norm_num [Matrix.trace_smul, (readoutDevice bit).isDensityMatrix.trace_eq_one, smul_smul]
+  · rw [PMF.bindOnSupport_eq_bind, outcome_phaseDevice]; rfl
 
 private theorem phase_basisState (H : (Fin 2 → Bool) → Fin 1 → Bool)
     (memory address : Bool) :
@@ -107,7 +103,8 @@ private theorem phase_basisState (H : (Fin 2 → Bool) → Fin 1 → Bool)
     simp only [hResponse_ket, map_add, map_smul, xAddress_ket, xResponse_ket, query_ket,
       Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons,
       Matrix.tail_cons, h, Bool.false_xor, Bool.true_xor, Bool.not_false, Bool.not_true,
-      Bool.false_eq_true, ↓reduceIte, smul_add, smul_smul] <;> module
+      Bool.false_eq_true, ↓reduceIte, smul_add, smul_smul, neg_mul, one_mul, neg_neg]
+  all_goals exact add_comm _ _
 
 private theorem instruction_phase_readout (H : (Fin 2 → Bool) → Fin 1 → Bool)
     (memory address : Bool) :

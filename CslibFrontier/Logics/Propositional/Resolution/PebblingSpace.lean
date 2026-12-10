@@ -11,11 +11,11 @@ public import CslibFrontier.Computability.Pebbling.BlackWhitePyramid
 public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Combinatorics.Hall.Finite
-import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -178,17 +178,17 @@ variable {V : Type*}
 
 /-- Two-literal clause `[((u, false), !a), ((u, true), a)]`, falsified iff
 `σ (u, false) = a` and `σ (u, true) = !a` (one of the two realizations of `xorVal σ u = true`). -/
-private def xorTrueClause (u : V) (a : Bool) : Clause (V × Bool) :=
+@[expose] def xorTrueClause (u : V) (a : Bool) : Clause (V × Bool) :=
   [((u, false), !a), ((u, true), a)]
 
 /-- Two-literal clause `[((v, false), !b), ((v, true), !b)]`, falsified iff
 `σ (v, false) = b` and `σ (v, true) = b` (one of the two realizations of `xorVal σ v = false`). -/
-private def xorFalseClause (v : V) (b : Bool) : Clause (V × Bool) :=
+@[expose] def xorFalseClause (v : V) (b : Bool) : Clause (V × Bool) :=
   [((v, false), !b), ((v, true), !b)]
 
 /-- CNF expansion of `(∀ u ∈ us, xorVal σ u = true) → tail`: prepends both choices
 `xorTrueClause u false` and `xorTrueClause u true` for each `u ∈ us`. -/
-private def xorFan : List V → Clause (V × Bool) → CNF (V × Bool)
+@[expose] def xorFan : List V → Clause (V × Bool) → CNF (V × Bool)
   | [], tail => [tail]
   | u :: us, tail =>
       xorFan us (xorTrueClause u false ++ tail) ++
@@ -209,6 +209,24 @@ noncomputable def xorPebbling [Fintype V]
   sinkClauses t ++
     (Finset.univ : Finset V).toList.flatMap fun v =>
       vertexClauses (Finset.univ.filter (G.Adj · v)).toList v
+
+/-- Both sink clauses `xorTrueClause t b` belong to `xorPebbling G t`. -/
+theorem xorTrueClause_mem_xorPebbling [Fintype V] (G : Digraph V) [DecidableRel G.Adj]
+    (t : V) (b : Bool) : xorTrueClause t b ∈ xorPebbling G t := by
+  cases b
+  · exact List.mem_append_left _ List.mem_cons_self
+  · exact List.mem_append_left _ (List.mem_cons_of_mem _ List.mem_cons_self)
+
+/-- Every clause of `xorFan us (xorFalseClause v b)`, where `us` is the predecessor list of `v`,
+belongs to `xorPebbling G t`. -/
+theorem mem_xorPebbling_of_mem_xorFan [Fintype V] (G : Digraph V) [DecidableRel G.Adj]
+    (t v : V) (b : Bool) {c : Clause (V × Bool)}
+    (hc : c ∈ xorFan (Finset.univ.filter (G.Adj · v)).toList (xorFalseClause v b)) :
+    c ∈ xorPebbling G t :=
+  List.mem_append_right _ (List.mem_flatMap.2 ⟨v, Finset.mem_toList.2 (Finset.mem_univ v),
+    match b with
+    | false => List.mem_append_left _ hc
+    | true => List.mem_append_right _ hc⟩)
 
 private theorem eval_xorTrueClause_both {σ : V × Bool → Bool} {u : V} :
     ((xorTrueClause u false).eval σ = true ∧ (xorTrueClause u true).eval σ = true) ↔
@@ -247,10 +265,6 @@ private theorem exists_eval_xorTrueClause_false {σ : V × Bool → Bool} {u : V
   rw [h] at this
   exact Bool.noConfusion this
 
-private theorem eval_clause_append {W : Type*} (σ : W → Bool) (c₁ c₂ : Clause W) :
-    (c₁ ++ c₂).eval σ = (c₁.eval σ || c₂.eval σ) := by
-  simp [Clause.eval]
-
 private theorem eval_xorFan_eq_true_iff {σ : V × Bool → Bool} :
     ∀ (us : List V) (tail : Clause (V × Bool)),
       (xorFan us tail).eval σ = true ↔
@@ -267,14 +281,14 @@ private theorem eval_xorFan_eq_true_iff {σ : V × Bool → Bool} :
       have hfan := (eval_xorFan_eq_true_iff us (xorTrueClause u a ++ tail)).1
         ((CNF.eval_eq_true_iff σ _).2 hsub)
         (fun w hw => hprev w (List.mem_cons_of_mem _ hw))
-      rw [eval_clause_append, ha, Bool.false_or] at hfan
+      rw [Clause.eval_append, ha, Bool.false_or] at hfan
       exact hfan
     · intro himp c hc
       have hbranch (a : Bool) (ha : c ∈ xorFan us (xorTrueClause u a ++ tail)) :
           c.eval σ = true := by
         refine (CNF.eval_eq_true_iff σ _).1 ((eval_xorFan_eq_true_iff us _).2 ?_) c ha
         intro hus
-        rw [eval_clause_append]
+        rw [Clause.eval_append]
         by_cases hu : xorVal σ u = true
         · rw [himp (List.forall_mem_cons.2 ⟨hu, hus⟩), Bool.or_true]
         · have huf : xorVal σ u = false := by cases h' : xorVal σ u <;> simp_all
@@ -550,38 +564,6 @@ private theorem peel_xorFan {φ : CNF (V × Bool)} :
         have h2 := width_xorTrueClause_append_le u false tail
         omega
 
-omit [DecidableEq V] in
-private theorem exists_maximal_of_wellFounded {G : Digraph V} (hwf : WellFounded G.Adj)
-    {S : Finset V} (hSne : S.Nonempty) : ∃ v ∈ S, ∀ w ∈ S, ¬ G.Adj v w := by
-  by_contra hno
-  push Not at hno
-  have hstep : ∀ x : S, ∃ y : S, G.Adj x.val y.val := fun ⟨x, hx⟩ =>
-    let ⟨y, hy, hxy⟩ := hno x hx
-    ⟨⟨y, hy⟩, hxy⟩
-  choose f hf using hstep
-  obtain ⟨x₀, hx₀⟩ := hSne
-  let seq : ℕ → S := fun k => f^[k] ⟨x₀, hx₀⟩
-  have hinf : ∀ k, G.Adj (seq k).val (seq (k + 1)).val := fun k => by
-    simpa [seq, Function.iterate_succ_apply'] using hf (seq k)
-  obtain ⟨i, j, hij, heq⟩ := Finite.exists_ne_map_eq_of_infinite seq
-  wlog hlt : i < j generalizing i j
-  · exact this j i hij.symm heq.symm (by omega)
-  let C : Set V := { x | ∃ k, i ≤ k ∧ k < j ∧ (seq k).val = x }
-  have hCne : C.Nonempty := ⟨(seq i).val, i, le_rfl, hlt, rfl⟩
-  obtain ⟨m, hmC, hmin⟩ := hwf.has_min C hCne
-  obtain ⟨k, hki, hkj, rfl⟩ := hmC
-  let k' := if k = i then j - 1 else k - 1
-  have hmem : (seq k').val ∈ C :=
-    ⟨k', by dsimp only [k']; split_ifs <;> omega, by dsimp only [k']; split_ifs <;> omega, rfl⟩
-  have hadj : G.Adj (seq k').val (seq k).val := by
-    have h1 := hinf k'
-    by_cases hk0 : k = i
-    · simp only [k', hk0, ↓reduceIte] at h1 ⊢
-      rwa [show j - 1 + 1 = j by omega, ← heq] at h1
-    · simp only [k', hk0, ↓reduceIte] at h1 ⊢
-      rwa [show k - 1 + 1 = k by omega] at h1
-  exact hmin _ hmem hadj
-
 private theorem build_xor_pairs_step [Fintype V] {G : Digraph V} [DecidableRel G.Adj]
     (hirrefl : ∀ v, ¬ G.Adj v v) {d n : ℕ} (hd : ∀ v, (Finset.univ.filter (G.Adj · v)).card ≤ d)
     (t : V) {S : Finset V} {v : V} (hvS : v ∈ S)
@@ -670,10 +652,10 @@ private theorem build_xor_pairs_closed [Fintype V] {G : Digraph V} [DecidableRel
     exact ⟨[], .nil, by simp, by simp, by simp⟩
   | n + 1, S, hSc, hcl => by
     have hSne : S.Nonempty := Finset.card_pos.1 (by omega)
-    obtain ⟨v, hvS, hvmax⟩ := exists_maximal_of_wellFounded hwf hSne
+    obtain ⟨v, hvS, hvmax⟩ := Relation.Acyclic.exists_maximal_mem hwf.transGen.irrefl hSne
     have hcl' : ∀ u w, G.Adj u w → w ∈ S.erase v → u ∈ S.erase v := fun u w huw hw => by
       obtain ⟨hwv, hwS⟩ := Finset.mem_erase.1 hw
-      exact Finset.mem_erase.2 ⟨fun huv => hvmax w hwS (huv ▸ huw), hcl u w huw hwS⟩
+      exact Finset.mem_erase.2 ⟨fun huv => hvmax w hwS (.single (huv ▸ huw)), hcl u w huw hwS⟩
     obtain ⟨ls, hls, hpre_S, hls_len, hls_w⟩ :=
       build_xor_pairs_closed hwf hd t n (S.erase v)
         (by rw [Finset.card_erase_of_mem hvS, hSc]; rfl) hcl'
@@ -758,16 +740,6 @@ private theorem mem_xorFan_cons {V : Type*} (u : V) (us : List V) (tail : Clause
     (a : Bool) {c : Clause (V × Bool)} (hc : c ∈ xorFan us (xorTrueClause u a ++ tail)) :
     c ∈ xorFan (u :: us) tail := by
   cases a
-  · exact List.mem_append_left _ hc
-  · exact List.mem_append_right _ hc
-
-private theorem mem_xorPebbling_of_mem_xorFan {V : Type*} [Fintype V] (G : Digraph V)
-    [DecidableRel G.Adj] (t v : V) (b : Bool) {c : Clause (V × Bool)}
-    (hc : c ∈ xorFan (Finset.univ.filter (G.Adj · v)).toList (xorFalseClause v b)) :
-    c ∈ xorPebbling G t := by
-  refine List.mem_append_right _ (List.mem_flatMap.2 ⟨v, Finset.mem_toList.2 (Finset.mem_univ v),
-    ?_⟩)
-  cases b
   · exact List.mem_append_left _ hc
   · exact List.mem_append_right _ hc
 
@@ -2286,7 +2258,8 @@ private theorem pyramid_wellFounded (h : ℕ) : WellFounded (pyramid h).Adj :=
     (fun {u v} huv => by simp only [InvImage, pyramid_adj] at huv ⊢; omega)
     (measure PyramidVertex.level).wf
 
-private theorem pyramid_inDeg_le_two (h : ℕ) (v : PyramidVertex h) :
+/-- Every vertex of `pyramid h` has in-degree at most `2`. -/
+theorem pyramid_inDeg_le_two (h : ℕ) (v : PyramidVertex h) :
     (Finset.univ.filter ((pyramid h).Adj · v)).card ≤ 2 := by
   by_cases hv : v.level = 0
   · have hemp : Finset.univ.filter ((pyramid h).Adj · v) = ∅ := by

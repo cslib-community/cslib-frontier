@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Foundations.Data.Nat.ResidueSum
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -392,15 +393,10 @@ private theorem sum_lt_two_pow_length (t : List ℕ) : t.sum < 2 ^ (encList encN
   | cons e t ih =>
     have he : e < 2 ^ (encNat e).length := by
       simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.lt_size_self e
-    have h1 : e < 2 ^ ((encNat e).length + (encList encNat t).length) :=
-      he.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _))
-    have h2 : t.sum < 2 ^ ((encNat e).length + (encList encNat t).length) :=
-      ih.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _))
-    calc (e :: t).sum
-        < 2 ^ ((encNat e).length + (encList encNat t).length + 1) := by
-          rw [List.sum_cons, pow_succ]
-          omega
-      _ ≤ 2 ^ (encList encNat (e :: t)).length := Nat.pow_le_pow_right two_pos (by enc_len)
+    have hlen : (encNat e).length + (encList encNat t).length + 1 ≤
+        (encList encNat (e :: t)).length := by enc_len
+    rw [List.sum_cons]
+    nat_log
 
 private theorem entry_le_sum (t : List ℕ) (bs : List Bool) : entry t bs ≤ t.sum := by
   unfold entry
@@ -418,12 +414,11 @@ private theorem prod_le_two_pow_length (vs : List (List ℕ × List ℕ)) (f : L
   | cons v vs ih =>
     have hv : f v ≤ 2 ^ (encList encNat v.2).length :=
       (hf v List.mem_cons_self).trans (sum_lt_two_pow_length v.2).le
-    calc ((v :: vs).map f).prod
-        ≤ 2 ^ (encList encNat v.2).length * 2 ^ (encVertices vs).length :=
-          Nat.mul_le_mul hv (ih fun w hw => hf w (List.mem_cons_of_mem _ hw))
-      _ = 2 ^ ((encList encNat v.2).length + (encVertices vs).length) := (pow_add _ _ _).symm
-      _ ≤ 2 ^ (encVertices (v :: vs)).length :=
-          Nat.pow_le_pow_right two_pos (by enc_len [encVertices])
+    have hlen : (encList encNat v.2).length + (encVertices vs).length ≤
+        (encVertices (v :: vs)).length := by enc_len [encVertices]
+    have hih := ih fun w hw => hf w (List.mem_cons_of_mem _ hw)
+    rw [List.map_cons, List.prod_cons]
+    nat_log
 
 /-- **The contraction is below `2 ^ |d|`**, for `|d|` the encoded length of the network: each
 table entry is at most the sum of its table, and there are `2 ^ m` assignments. -/
@@ -444,9 +439,8 @@ theorem contraction_lt_two_pow_length (d : ExplicitTensorNetwork ℕ) :
 theorem contraction_mod_two_pow_min (P : ℕ) (d : ExplicitTensorNetwork ℕ) :
     d.contraction % 2 ^ min (encExplicitNetwork d).length P = d.contraction % 2 ^ P := by
   rcases le_total (encExplicitNetwork d).length P with h | h
-  · rw [min_eq_left h, Nat.mod_eq_of_lt (contraction_lt_two_pow_length d),
-      Nat.mod_eq_of_lt ((contraction_lt_two_pow_length d).trans_le
-        (Nat.pow_le_pow_right two_pos h))]
+  · have := contraction_lt_two_pow_length d
+    rw [min_eq_left h, Nat.mod_eq_of_lt this, Nat.mod_eq_of_lt (by nat_log)]
   · rw [min_eq_right h]
 
 /-- Cap the precision at the encoded length of the network. -/

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpac
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
@@ -112,15 +113,12 @@ theorem computableInPolySpace_modSum {encC : C ↪ List Bool}
       fun c => (he.false c).elim
   let := Classical.inhabited_of_nonempty h
   let step (c : C) (i acc : ℕ) := (acc + r (c, i)) % modulus c
-  have hx := ComputableInPolyTime.fst encC (encProd encNat encNat)
-  have hi := (ComputableInPolyTime.fst encNat encNat).comp (ComputableInPolyTime.snd encC _)
-  have ha := (ComputableInPolyTime.snd encNat encNat).comp (ComputableInPolyTime.snd encC _)
   have hstep : ComputableInPolySpace (fun p : C × ℕ × ℕ => step p.1 p.2.1 p.2.2)
       (encProd encC (encProd encNat encNat)) encNat :=
     (ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_mod).comp
       (((ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_add).comp
-        ((ComputableInPolySpace.of_polyTime ha).prod (hterm.comp (.of_polyTime (hx.prod hi))))).prod
-        (.of_polyTime (hmodulus.comp hx)))
+        ((ComputableInPolySpace.of_polyTime (by polytime)).prod
+          (hterm.comp (.of_polyTime (by polytime))))).prod (.of_polyTime (by polytime)))
   obtain ⟨hfold, hvalue⟩ := ComputableInPolySpace.natFold_spec hcount
     (.of_polyTime (ComputableInPolyTime.const 0)) hstep
     (fun c k acc => acc = (∑ i ∈ Finset.range k, r (c, i)) % modulus c)
@@ -155,9 +153,7 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
       (encProd encNat (encProd encC encNat)) (encProd encC encNat) := by fun_prop
   have hpost : ComputableInPolyTime
       (fun q : (C × ℕ) × ℕ => (q.1.1, (q.1.2 + q.2) % modulus q.1.1))
-      (encProd (encProd encC encNat) encNat) (encProd encC encNat) :=
-    ComputableInPolyTime.prod (by fun_prop)
-      (ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop))
+      (encProd (encProd encC encNat) encNat) (encProd encC encNat) := by polytime
   have hinit : ComputableInPolyTime (fun c : C => (c, 0)) encC (encProd encC encNat) := by
     fun_prop
   -- The round: a test, then either evaluate `r` and update the accumulator, or keep the state.

@@ -24,6 +24,8 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] recordBase valueBase wordBudget
+
 /-- Actual high-register contents retained between all tile calls. -/
 structure Parameters (L m t N Q : ℕ) (x : Data 160) : Prop where
   /-- Original threshold. -/
@@ -73,24 +75,22 @@ theorem Geometry.reframe {L m t N Q : ℕ} {μ ν : ℕ → ℕ} (h : Geometry L
       ν (recordBase L m t N Q + 3 * Nat.count (BoxTable.Eligible L (m - t)) s + d) =
         μ (recordBase L m t N Q + 3 * Nat.count (BoxTable.Eligible L (m - t)) s + d) := by
     have hk := BoxTable.count_lt_card_boxes hs hv
-    apply hf
-    · unfold recordBase
-      omega
-    · unfold valueBase
-      omega
+    exact hf _ (by wram_omega) (by wram_omega)
   refine ⟨fun s hs => ?_, fun s hs hv => (hrec 0 hs hv (by decide)).trans (h.code s hs hv),
     fun s hs hv => (hrec 1 hs hv (by decide)).trans (h.stars s hs hv),
     fun s hs hv => (hrec 2 hs hv (by decide)).trans (h.stride s hs hv)⟩
-  rw [hf]
-  · exact h.directory s hs
-  · omega
-  · unfold valueBase recordBase
-    omega
+  rw [hf _ (by omega) (by wram_omega)]
+  exact h.directory s hs
 
 /-- The full allocation and one-past-end cursor values fit the original envelope. -/
 theorem allocated_fits {w L m t N Q n : ℕ} (hfit : Fits w (wordBudget L m t N Q))
     (hn : n ≤ memoryEnd L m t N Q) : Fits w n :=
-  hfit.of_le (by unfold wordBudget; omega)
+  hfit.of_le (by wram_omega)
+
+attribute [local wram_arith] directoryBase resultBase stackBase memoryEnd BoxBatch.addressBound
+  BoxQuery.queryAddressBound QueriedProduct.memoryEnd QueriedProduct.stampBase
+  QueriedProduct.scratchBase QueriedProduct.outputBase QueriedProduct.groupedBase
+  QueriedProduct.originalBase QueriedProduct.codeBase QueriedProduct.offsetBase
 
 /-- Every old producer/group buffer precedes the shared box geometry, followed in order
 by compact records, retained values, query stack and temporary answers. -/
@@ -101,50 +101,31 @@ theorem allocation_order (L m t N Q : ℕ) :
     directoryBase L m N Q ≤ recordBase L m t N Q ∧
     recordBase L m t N Q ≤ valueBase L m t N Q ∧
     valueBase L m t N Q + (boxes L m t).card ≤ resultBase L m t N Q := by
-  have hs := (QueriedProduct.producers_le_snapshot L m N Q).1
-  have hT := Nat.zero_le (10 ^ L)
-  simp only [directoryBase, recordBase, valueBase, resultBase, stackBase,
-    QueriedProduct.memoryEnd, QueriedProduct.stampBase, QueriedProduct.scratchBase,
-    QueriedProduct.outputBase, QueriedProduct.groupedBase, QueriedProduct.originalBase,
-    QueriedProduct.codeBase, QueriedProduct.offsetBase]
-  omega
+  wram_omega [(QueriedProduct.producers_le_snapshot L m N Q).1, Nat.zero_le (10 ^ L)]
 
 /-- Original admission covers one retained-value constructor on any actual producer pointers. -/
 theorem tile_fits {W L m t N Q AA BB : ℕ} (hfit : Fits W (wordBudget L m t N Q))
     (hA : AA ≤ directoryBase L m N Q) (hB : BB ≤ directoryBase L m N Q) :
     Fits W (directoryBase L m N Q + recordBase L m t N Q + valueBase L m t N Q + AA + BB +
-      20 * ((m - t + 1) * 10 ^ L) + 20 * 10 ^ L + 30) := by
-  have hT : 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.le_mul_of_pos_left _ (by omega)
-  apply hfit.of_le
-  unfold wordBudget
-  omega
+      20 * ((m - t + 1) * 10 ^ L) + 20 * 10 ^ L + 30) :=
+  hfit.of_le (by wram_omega [Nat.le_mul_of_pos_left (10 ^ L) (by omega : 0 < L + 1)])
 
 /-- Original admission covers the sparse batch and every one-past-end cursor. -/
 theorem batch_fits {W L m t N Q AA BB C n : ℕ} (hfit : Fits W (wordBudget L m t N Q))
     (hA : AA ≤ directoryBase L m N Q) (hB : BB ≤ directoryBase L m N Q)
     (hC : C ≤ directoryBase L m N Q) (hn : n ≤ Q) :
     Fits W (BoxBatch.addressBound L t AA BB (directoryBase L m N Q)
-      (valueBase L m t N Q) (boxes L m t).card C (resultBase L m t N Q) n) := by
-  have hK : (boxes L m t).card ≤ valueBase L m t N Q := by unfold valueBase; omega
-  have hO : resultBase L m t N Q ≤ memoryEnd L m t N Q := by unfold memoryEnd; omega
-  apply hfit.of_le
-  unfold wordBudget BoxBatch.addressBound BoxQuery.queryAddressBound
-  omega
+      (valueBase L m t N Q) (boxes L m t).card C (resultBase L m t N Q) n) :=
+  hfit.of_le (by wram_omega)
 
 /-- The shared encodings precede every protected group and answer word. -/
 theorem band_before_grouped (L m N Q : ℕ) :
     BandPreparation.memoryEnd L m N ≤ QueriedProduct.groupedBase L m N Q := by
-  have h := (QueriedProduct.producers_le_snapshot L m N Q).1
-  simp only [QueriedProduct.groupedBase, QueriedProduct.originalBase, QueriedProduct.codeBase,
-    QueriedProduct.offsetBase]
-  omega
+  wram_omega [(QueriedProduct.producers_le_snapshot L m N Q).1]
 
 /-- Every increment of the actual bounded tile index fits the original input envelope. -/
 theorem index_fits {W L m t N Q j : ℕ} (hfit : Fits W (wordBudget L m t N Q))
-    (hj : j < numBands L m N ^ 2) : Fits W (j + 1) := by
-  have ho := allocation_order L m t N Q
-  apply allocated_fits hfit
-  simp only [QueriedProduct.codeBase, memoryEnd] at ho ⊢
-  omega
+    (hj : j < numBands L m N ^ 2) : Fits W (j + 1) :=
+  allocated_fits hfit (by wram_omega [allocation_order L m t N Q])
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct

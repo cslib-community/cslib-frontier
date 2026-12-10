@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Entropy
 public import Mathlib.Data.Fin.Tuple.Basic
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Stationary paths of a finite Markov chain
@@ -51,21 +52,14 @@ variable {V : Type*}
 /-- **Paths restrict to shorter paths.** -/
 theorem pathLaw_map_init (π : PMF V) (P : V → PMF V) (n : ℕ) :
     (pathLaw π P (n + 1)).map Fin.init = pathLaw π P n := by
-  rw [pathLaw_succ, PMF.map_bind]
-  conv_rhs => rw [← PMF.bind_pure (pathLaw π P n)]
-  congr 1
-  funext y
-  rw [PMF.map_comp]
-  simp only [Function.comp_def, Fin.init_snoc]
-  exact PMF.map_const _ _
+  simp only [pathLaw_succ, PMF.map_bind, PMF.map_comp, Function.comp_def, Fin.init_snoc]
+  exact (Probability.PMF.bind_map_const _ _ id).trans (PMF.map_id _)
 
 /-- **The last state of a stationary path has law `π`.** -/
 theorem pathLaw_map_last (π : PMF V) (P : V → PMF V) (hP : π.bind P = π) (n : ℕ) :
     (pathLaw π P n).map (fun y => y (Fin.last n)) = π := by
   induction n with
-  | zero =>
-    rw [pathLaw, PMF.map_comp]
-    exact PMF.map_id π
+  | zero => exact Probability.PMF.map_map_eq_self π fun _ => rfl
   | succ n ih =>
     rw [pathLaw_succ, PMF.map_bind]
     simp only [PMF.map_comp, Function.comp_def, Fin.snoc_last]

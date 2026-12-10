@@ -11,8 +11,17 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.ReadOnce
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.Density
+import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
+import CslibFrontier.Foundations.Data.Finset.Sampling
+import CslibFrontier.Foundations.Data.Finset.Variance
+import CslibFrontier.Foundations.Probability.CoordinateExpectation
+import CslibFrontier.Probability.MedianOfMeans
 import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Pi
@@ -128,12 +137,6 @@ private theorem nat_mul_add_div_right {a b c : ℕ} (hc : c < b) : (a * b + c) /
   have hb : 0 < b := Nat.zero_lt_of_lt hc
   rw [Nat.mul_comm a b, Nat.mul_add_div hb, Nat.div_eq_of_lt hc, Nat.add_zero]
 
-private theorem card_sub_filter {T : Type*} [Fintype T] (p : T → Prop) [DecidablePred p] :
-    Fintype.card T - (Finset.univ.filter p).card = (Finset.univ.filter fun a => ¬ p a).card := by
-  have h := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset T)) p
-  rw [Finset.card_univ] at h
-  omega
-
 /-! ### 1. Acceptance probability, padding, and sequential-OR error reduction -/
 
 namespace ReadOnceProgram
@@ -171,6 +174,19 @@ theorem prefixState_length {X : Type*} (P : ReadOnceProgram L S X) (x : Fin L �
       rfl
   exact h L le_rfl
 
+private theorem prefixState_absorbing {X : Type*} (P : ReadOnceProgram L S X) {s₀ : S}
+    (habs : ∀ i b, P.step i s₀ b = s₀) (x : Fin L → X) {a b : ℕ} (hab : a ≤ b)
+    (ha : P.prefixState a x = s₀) : P.prefixState b x = s₀ := by
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hab
+  clear hab
+  induction d with
+  | zero => simpa only [Nat.add_zero] using ha
+  | succ d ih =>
+    rw [← Nat.add_assoc, prefixState_succ]
+    split_ifs with hlt
+    · rw [ih, habs]
+    · exact ih
+
 /-- The number of binary inputs of length `L` accepted by `P`. -/
 @[expose] def acceptCount (P : ReadOnceProgram L S Bool) : ℕ :=
   (Finset.univ.filter fun x : Fin L → Bool => P.eval x = true).card
@@ -178,6 +194,11 @@ theorem prefixState_length {X : Type*} (P : ReadOnceProgram L S X) (x : Fin L �
 /-- The uniform acceptance probability of `P` over `{0, 1} ^ L`. -/
 @[expose] noncomputable def acceptProb (P : ReadOnceProgram L S Bool) : ℝ :=
   (P.acceptCount : ℝ) / 2 ^ L
+
+private theorem acceptProb_eq_dens (P : ReadOnceProgram L S Bool) :
+    P.acceptProb = (Finset.dens {x : Fin L → Bool | P.eval x = true} : ℝ) := by
+  rw [acceptProb, acceptCount, Finset.nnratCast_dens, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
 
 theorem acceptCount_le (P : ReadOnceProgram L S Bool) : P.acceptCount ≤ 2 ^ L := by
   unfold acceptCount
@@ -255,41 +276,22 @@ theorem eval_pad [Fintype S] (P : ReadOnceProgram L S Bool) {n : ℕ}
 theorem acceptProb_pad [Fintype S] (P : ReadOnceProgram L S Bool) {n : ℕ}
     (hL : L ≤ n) (hw : Fintype.card S ≤ n) :
     (P.pad hL hw).acceptProb = P.acceptProb := by
-  let hsplit : (Fin n → Bool) ≃ (Fin L → Bool) × (Fin (n - L) → Bool) :=
-    { toFun := fun x => (fun j => x ⟨j.val, j.isLt.trans_le hL⟩,
-        fun j => x ⟨L + j.val, by omega⟩)
-      invFun := fun p i =>
-        if hi : i.val < L then p.1 ⟨i.val, hi⟩ else p.2 ⟨i.val - L, by omega⟩
-      left_inv := fun x => by
-        funext i
-        by_cases hi : i.val < L
-        · simp only [dite_eq_left hi]
-        · simp only [dite_eq_right hi, Nat.add_sub_cancel' (Nat.le_of_not_lt hi)]
-      right_inv := fun p => by
-        ext j
-        · simp only [j.isLt, ↓reduceDIte]
-        · have hnot : ¬ (L + j.val < L) := by omega
-          simp only [dite_eq_right hnot, Nat.add_sub_cancel_left] }
-  have hcard : (P.pad hL hw).acceptCount = P.acceptCount * 2 ^ (n - L) := by
-    unfold acceptCount
-    have hmap : (Finset.univ.filter fun x : Fin n → Bool => (P.pad hL hw).eval x = true).map
-        hsplit.toEmbedding =
-        (Finset.univ.filter fun y : Fin L → Bool => P.eval y = true) ×ˢ
-          (Finset.univ : Finset (Fin (n - L) → Bool)) := by
-      ext ⟨y, z⟩
-      simp only [Finset.mem_map_equiv, Finset.mem_filter, Finset.mem_univ, true_and,
-        Finset.mem_product, and_true, eval_pad]
-      have harg : (fun j : Fin L => hsplit.symm (y, z) ⟨j.val, j.isLt.trans_le hL⟩) = y := by
-        funext j
-        exact congrFun (congrArg Prod.fst (hsplit.apply_symm_apply (y, z))) j
-      rw [harg]
-    rw [← Finset.card_map hsplit.toEmbedding, hmap, Finset.card_product, Finset.card_univ,
-      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  unfold acceptProb
-  rw [hcard, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-  have hpow : (2 : ℝ) ^ n = 2 ^ L * 2 ^ (n - L) := by
-    rw [← pow_add, Nat.add_sub_cancel' hL]
-  rw [hpow, mul_div_mul_right _ _ (by positivity)]
+  rw [acceptProb_eq_dens, acceptProb_eq_dens, ← Fintype.expect_boole, ← Fintype.expect_boole]
+  simp_rw [eval_pad]
+  let e : {i : Fin n // i.val < L} ≃ Fin L :=
+    { toFun := fun i => ⟨i.val.val, i.property⟩
+      invFun := fun j => ⟨⟨j.val, j.isLt.trans_le hL⟩, j.isLt⟩
+      left_inv := fun ⟨⟨_, _⟩, _⟩ => rfl
+      right_inv := fun ⟨_, _⟩ => rfl }
+  calc (𝔼 x : Fin n → Bool, if P.eval (fun j : Fin L => x ⟨j.val, j.isLt.trans_le hL⟩) = true
+          then (1 : ℝ) else 0)
+      = 𝔼 x : {i : Fin n // i.val < L} → Bool,
+          if P.eval (fun j : Fin L => x (e.symm j)) = true then (1 : ℝ) else 0 :=
+        Fintype.expect_restrict_coordinates (p := fun i : Fin n => i.val < L)
+          (fun x => if P.eval (fun j : Fin L => x (e.symm j)) = true then (1 : ℝ) else 0)
+    _ = 𝔼 y : Fin L → Bool, if P.eval y = true then (1 : ℝ) else 0 :=
+        Fintype.expect_comp_arrowCongr e
+          (fun y : Fin L → Bool => if P.eval y = true then (1 : ℝ) else 0)
 
 /-- **Sequential `k`-fold OR of a read-once program**: reads `k` contiguous blocks of length `L`
 (`0 < L`) using `Option S` states (`none` = absorbing accept), accepting iff at least one block is
@@ -307,21 +309,6 @@ def repeatOr (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ) :
       else
         some s'
   accept := Option.isNone
-
-private theorem prefixState_repeatOr_none (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ)
-    (x : Fin (k * L) → Bool) {a b : ℕ} (hab : a ≤ b)
-    (ha : (P.repeatOr hL k).prefixState a x = none) :
-    (P.repeatOr hL k).prefixState b x = none := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hab
-  clear hab
-  induction d with
-  | zero => simpa only [Nat.add_zero] using ha
-  | succ d ih =>
-    rw [← Nat.add_assoc, prefixState_succ]
-    split_ifs with hlt
-    · rw [ih]
-      rfl
-    · exact ih
 
 /-- Evaluating `P.repeatOr hL k` accepts iff some block of length `L` is accepted by `P`. -/
 theorem eval_repeatOr_iff (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ)
@@ -344,36 +331,31 @@ theorem eval_repeatOr_iff (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ)
     | succ t ih =>
       have htL : t < L := Nat.lt_of_succ_le ht.le
       have hidx : r.val * L + t < k * L := by
-        have hr := r.isLt
+        have := r.isLt
         nlinarith
       rw [← Nat.add_assoc, prefixState_succ, dite_eq_left hidx, ih htL,
         prefixState_succ, dite_eq_left htL]
       dsimp only [repeatOr]
-      have hmod : (r.val * L + t) % L = t := Nat.mul_add_mod_of_lt htL
-      have hne : t + 1 ≠ L := by omega
-      simp only [hmod, ite_eq_right hne, blk]
+      simp only [Nat.mul_add_mod_of_lt htL, ite_eq_right (by omega : t + 1 ≠ L), blk]
   have hblk_end : ∀ (r : Fin k),
       (P.repeatOr hL k).prefixState (r.val * L) x = some P.start →
       (P.repeatOr hL k).prefixState ((r.val + 1) * L) x =
         if P.eval (blk r) = true then none else some P.start := by
     intro r hstart
-    have heq : (r.val + 1) * L = r.val * L + (L - 1) + 1 := by
-      have : L - 1 + 1 = L := Nat.sub_add_cancel hL
-      nlinarith
+    have hlast : L - 1 + 1 = L := Nat.sub_add_cancel hL
+    have heq : (r.val + 1) * L = r.val * L + (L - 1) + 1 := by nlinarith
     have hlt1 : L - 1 < L := by omega
     have hidx : r.val * L + (L - 1) < k * L := by
-      have hr := r.isLt
+      have := r.isLt
       nlinarith
     rw [heq, prefixState_succ, dite_eq_left hidx, hblk_step r (L - 1) hlt1 hstart]
     dsimp only [repeatOr]
-    have hmod : (r.val * L + (L - 1)) % L = L - 1 := Nat.mul_add_mod_of_lt hlt1
-    have hlast : L - 1 + 1 = L := Nat.sub_add_cancel hL
     have hfin : P.step ⟨L - 1, hlt1⟩ (P.prefixState (L - 1) (blk r)) (blk r ⟨L - 1, hlt1⟩) =
         P.finalState (blk r) := by
       have hs := P.prefixState_succ (L - 1) (blk r)
       rw [hlast, prefixState_length, dite_eq_left hlt1] at hs
       exact hs.symm
-    simp only [hmod, hlast, ↓reduceIte, eval, blk] at hfin ⊢
+    simp only [Nat.mul_add_mod_of_lt hlt1, hlast, ↓reduceIte, eval, blk] at hfin ⊢
     rw [hfin]
     rfl
   have houter : ∀ m ≤ k, (P.repeatOr hL k).prefixState (m * L) x =
@@ -387,99 +369,55 @@ theorem eval_repeatOr_iff (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ)
       have hmk : m < k := Nat.lt_of_succ_le hm
       have hih := ih hmk.le
       by_cases hex : ∃ r : Fin k, r.val < m ∧ P.eval (blk r) = true
-      · have hex' : ∃ r : Fin k, r.val < m + 1 ∧ P.eval (blk r) = true := by
-          obtain ⟨r, hrm, hr⟩ := hex
-          exact ⟨r, Nat.lt_succ_of_lt hrm, hr⟩
-        rw [ite_eq_left hex']
+      · have hex' : ∃ r : Fin k, r.val < m + 1 ∧ P.eval (blk r) = true :=
+          hex.imp fun r ⟨hrm, hr⟩ => ⟨Nat.lt_succ_of_lt hrm, hr⟩
         rw [ite_eq_left hex] at hih
-        exact prefixState_repeatOr_none P hL k x (Nat.mul_le_mul_right L (Nat.le_succ m)) hih
+        rw [ite_eq_left hex']
+        exact (P.repeatOr hL k).prefixState_absorbing (fun _ _ => rfl) x
+          (Nat.mul_le_mul_right L (Nat.le_succ m)) hih
       · rw [ite_eq_right hex] at hih
-        have hend := hblk_end ⟨m, hmk⟩ hih
-        rw [hend]
-        by_cases hm_ev : P.eval (blk ⟨m, hmk⟩) = true
-        · have hex' : ∃ r : Fin k, r.val < m + 1 ∧ P.eval (blk r) = true :=
-            ⟨⟨m, hmk⟩, Nat.lt_succ_self m, hm_ev⟩
-          rw [ite_eq_left hm_ev, ite_eq_left hex']
-        · have hex' : ¬ ∃ r : Fin k, r.val < m + 1 ∧ P.eval (blk r) = true := by
-            rintro ⟨r, hrm, hr⟩
-            by_cases hlt : r.val < m
-            · exact hex ⟨r, hlt, hr⟩
-            · have hreq : r = ⟨m, hmk⟩ :=
-                Fin.ext (le_antisymm (Nat.lt_succ_iff.mp hrm) (not_lt.mp hlt))
-              exact hm_ev (hreq ▸ hr)
-          rw [ite_eq_right hm_ev, ite_eq_right hex']
+        rw [hblk_end ⟨m, hmk⟩ hih]
+        have hiff : (∃ r : Fin k, r.val < m + 1 ∧ P.eval (blk r) = true) ↔
+            P.eval (blk ⟨m, hmk⟩) = true := by
+          refine ⟨fun ⟨r, hrm, hr⟩ => ?_, fun h => ⟨⟨m, hmk⟩, Nat.lt_succ_self m, h⟩⟩
+          rcases (Nat.lt_succ_iff_lt_or_eq.mp hrm) with hlt | hEq
+          · exact absurd ⟨r, hlt, hr⟩ hex
+          · exact (Fin.ext hEq : r = ⟨m, hmk⟩) ▸ hr
+        simp only [hiff]
   rw [eval, ← prefixState_length, houter k le_rfl]
   simp only [repeatOr]
-  split_ifs with h
-  · constructor
-    · intro _
-      obtain ⟨r, _, hr⟩ := h
-      exact ⟨r, hr⟩
-    · intro _
-      rfl
-  · constructor
-    · intro hfalse
-      simp at hfalse
-    · rintro ⟨r, hr⟩
-      exact absurd ⟨r, r.isLt, hr⟩ h
+  split_ifs with h <;> simp only [Option.isNone_none, Option.isNone_some, true_iff,
+    Bool.false_eq_true, false_iff]
+  · exact h.imp fun r hr => hr.2
+  · exact fun ⟨r, hr⟩ => h ⟨r, r.isLt, hr⟩
 
 /-- The acceptance probability of the sequential `k`-fold OR is `1 - (1 - P.acceptProb) ^ k`. -/
 theorem acceptProb_repeatOr (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ) :
     (P.repeatOr hL k).acceptProb = 1 - (1 - P.acceptProb) ^ k := by
   let e : (Fin (k * L) → Bool) ≃ (Fin k → Fin L → Bool) :=
-    { toFun := fun x r j => x ⟨r.val * L + j.val, by
-        have hr := r.isLt
-        have hj := j.isLt
-        nlinarith⟩
-      invFun := fun y t =>
-        y ⟨t.val / L, Nat.div_lt_of_lt_mul (Nat.mul_comm k L ▸ t.isLt)⟩
-          ⟨t.val % L, Nat.mod_lt _ hL⟩
-      left_inv := fun x => by
-        funext t
-        exact congrArg x (Fin.ext (Nat.div_add_mod' t.val L))
-      right_inv := fun y => by
-        funext r j
-        have hdiv : (r.val * L + j.val) / L = r.val := nat_mul_add_div_right j.isLt
-        have hmod : (r.val * L + j.val) % L = j.val := Nat.mul_add_mod_of_lt j.isLt
-        simp only [hdiv, hmod, Fin.eta] }
-  have hrej : 2 ^ (k * L) - (P.repeatOr hL k).acceptCount = (2 ^ L - P.acceptCount) ^ k := by
-    have h1 : 2 ^ (k * L) - (P.repeatOr hL k).acceptCount =
-        (Finset.univ.filter fun x : Fin (k * L) → Bool =>
-          ¬ (P.repeatOr hL k).eval x = true).card := by
-      have hc := card_sub_filter (T := Fin (k * L) → Bool)
-        (fun x => (P.repeatOr hL k).eval x = true)
-      simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, acceptCount] using hc
-    have h2 : 2 ^ L - P.acceptCount =
-        (Finset.univ.filter fun y : Fin L → Bool => ¬ P.eval y = true).card := by
-      have hc := card_sub_filter (T := Fin L → Bool) (fun y => P.eval y = true)
-      simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, acceptCount] using hc
-    rw [h1, h2]
-    let R : Finset (Fin L → Bool) := Finset.univ.filter fun y => ¬ P.eval y = true
-    have hmap : (Finset.univ.filter fun x : Fin (k * L) → Bool =>
-        ¬ (P.repeatOr hL k).eval x = true).map e.toEmbedding =
-        Fintype.piFinset (fun _ : Fin k => R) := by
-      ext y
-      simp only [Finset.mem_map_equiv, Finset.mem_filter, Finset.mem_univ, true_and,
-        Fintype.mem_piFinset, R, eval_repeatOr_iff, not_exists]
-      have heq (r : Fin k) :
-          (fun j : Fin L => e.symm y ⟨r.val * L + j.val, by
-            have := r.isLt
-            have := j.isLt
-            nlinarith⟩) = y r := by
-        funext j
-        exact congrFun (congrFun (e.apply_symm_apply y) r) j
-      exact ⟨fun h r => heq r ▸ h r, fun h r => by rw [heq r]; exact h r⟩
-    rw [← Finset.card_map e.toEmbedding, hmap, Fintype.card_piFinset_const]
-  have hcast : ((2 ^ (k * L) - (P.repeatOr hL k).acceptCount : ℕ) : ℝ) =
-      ((2 ^ L - P.acceptCount : ℕ) : ℝ) ^ k := by exact_mod_cast hrej
-  rw [Nat.cast_sub (P.repeatOr hL k).acceptCount_le, Nat.cast_sub P.acceptCount_le] at hcast
-  push_cast at hcast
-  unfold acceptProb
-  have hpos1 : (0 : ℝ) < 2 ^ L := by positivity
-  have hpos2 : (0 : ℝ) < 2 ^ (k * L) := by positivity
-  rw [one_sub_div hpos1.ne', div_pow, ← pow_mul, mul_comm L k, ← hcast, sub_div,
-    div_self hpos2.ne']
-  ring
+    ((finProdFinEquiv (m := k) (n := L)).symm.arrowCongr (Equiv.refl Bool)).trans
+      (Equiv.curry _ _ _)
+  let acc : Finset (Fin L → Bool) := Finset.univ.filter fun y => P.eval y = true
+  have heq (x : Fin (k * L) → Bool) :
+      (P.repeatOr hL k).eval x = true ↔ ∃ r : Fin k, e x r ∈ acc := by
+    rw [eval_repeatOr_iff]
+    refine exists_congr fun r => ?_
+    simp only [acc, Finset.mem_filter, Finset.mem_univ, true_and]
+    have hfn : (fun j : Fin L => x ⟨r.val * L + j.val, by
+        have := r.isLt; have := j.isLt; nlinarith⟩) = e x r :=
+      funext fun j => congrArg x (Fin.ext (by simp [finProdFinEquiv]; ring))
+    rw [hfn]
+  rw [acceptProb_eq_dens, acceptProb_eq_dens]
+  calc (Finset.dens {x : Fin (k * L) → Bool | (P.repeatOr hL k).eval x = true} : ℝ)
+      = (Finset.dens {x : Fin (k * L) → Bool | ∃ r : Fin k, e x r ∈ acc} : ℝ) := by
+        congr 2; ext x; simp only [Finset.mem_filter, Finset.mem_univ, true_and, heq]
+    _ = (Finset.dens {y : Fin k → Fin L → Bool | ∃ r : Fin k, y r ∈ acc} : ℝ) :=
+        congrArg (fun q : ℚ≥0 => (q : ℝ))
+          (Fintype.dens_filter_comp_equiv e
+            (fun y : Fin k → Fin L → Bool => ∃ r : Fin k, y r ∈ acc))
+    _ = 1 - (1 - (Finset.dens acc : ℝ)) ^ k := by
+        simpa only [Fintype.card_fin] using
+          Fintype.cast_dens_filter_exists_apply_mem (ι := Fin k) (𝕜 := ℝ) (s := acc)
 
 end ReadOnceProgram
 
@@ -648,44 +586,11 @@ theorem walkProb_same_layer [DecidableEq S] (P : ReadOnceProgram L S Bool)
         decide_eq_true_eq, h, Finset.notMem_empty]
     rw [hfilt, Finset.card_empty, Nat.cast_zero, zero_div, ite_eq_right h]
 
-private theorem card_filter_coord_eq_half {n : ℕ} (i₀ : Fin n) (b : Bool)
-    (q : (Fin n → Bool) → Prop) [DecidablePred q]
-    (hind : ∀ x : Fin n → Bool, q (Function.update x i₀ (!x i₀)) ↔ q x) :
-    2 * (Finset.univ.filter fun x : Fin n → Bool => x i₀ = b ∧ q x).card =
-      (Finset.univ.filter q).card := by
-  let S_b := Finset.univ.filter fun x : Fin n → Bool => x i₀ = b ∧ q x
-  let S_nb := Finset.univ.filter fun x : Fin n → Bool => x i₀ = !b ∧ q x
-  let flip : (Fin n → Bool) ≃ (Fin n → Bool) :=
-    { toFun := fun x => Function.update x i₀ (!x i₀)
-      invFun := fun x => Function.update x i₀ (!x i₀)
-      left_inv := fun x => by
-        funext j
-        by_cases hj : j = i₀
-        · subst hj; simp only [Function.update_self, Bool.not_not]
-        · simp only [Function.update_of_ne hj]
-      right_inv := fun x => by
-        funext j
-        by_cases hj : j = i₀
-        · subst hj; simp only [Function.update_self, Bool.not_not]
-        · simp only [Function.update_of_ne hj] }
-  have hcard_eq : S_b.card = S_nb.card := by
-    have hmap : S_b.map flip.toEmbedding = S_nb := by
-      ext x
-      simp only [Finset.mem_map_equiv, S_b, S_nb, Finset.mem_filter, Finset.mem_univ, true_and,
-        flip, Equiv.coe_fn_symm_mk, Function.update_self, hind]
-      cases hx : x i₀ <;> cases b <;> simp
-    rw [← Finset.card_map flip.toEmbedding, hmap]
-  have hunion : S_b ∪ S_nb = Finset.univ.filter q := by
-    ext x
-    simp only [Finset.mem_union, S_b, S_nb, Finset.mem_filter, Finset.mem_univ, true_and]
-    cases hx : x i₀ <;> cases b <;> simp
-  have hdisj : Disjoint S_b S_nb := by
-    rw [Finset.disjoint_left]
-    intro x hx1 hx2
-    simp only [S_b, S_nb, Finset.mem_filter, Finset.mem_univ, true_and] at hx1 hx2
-    rw [hx1.1] at hx2
-    cases b <;> simp at hx2
-  rw [← hunion, Finset.card_union_of_disjoint hdisj, ← hcard_eq, two_mul]
+private theorem walkProb_eq_expect [DecidableEq S] (P : ReadOnceProgram L S Bool)
+    (u v : LayeredVertex L S) :
+    P.walkProb u v = 𝔼 x : Fin L → Bool, if P.reaches u v x = true then (1 : ℝ) else 0 := by
+  rw [Fintype.expect_boole, Finset.nnratCast_dens, walkProb, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
 
 /-- One-step Markov recurrence for `walkProb` whenever `u.1 < v.1`. -/
 theorem walkProb_step [DecidableEq S] (P : ReadOnceProgram L S Bool)
@@ -693,63 +598,19 @@ theorem walkProb_step [DecidableEq S] (P : ReadOnceProgram L S Bool)
     P.walkProb u v =
       (P.walkProb (⟨u.1.val + 1, by omega⟩, P.step ⟨u.1.val, by omega⟩ u.2 false) v +
        P.walkProb (⟨u.1.val + 1, by omega⟩, P.step ⟨u.1.val, by omega⟩ u.2 true) v) / 2 := by
-  have hiL : u.1.val < L := by omega
-  let i₀ : Fin L := ⟨u.1.val, hiL⟩
-  let uNext (b : Bool) : LayeredVertex L S :=
-    (⟨u.1.val + 1, by omega⟩, P.step i₀ u.2 b)
-  have hsplit : (Finset.univ.filter fun x : Fin L → Bool => P.reaches u v x = true).card =
-      (Finset.univ.filter fun x : Fin L → Bool =>
-        x i₀ = false ∧ P.reaches (uNext false) v x = true).card +
-      (Finset.univ.filter fun x : Fin L → Bool =>
-        x i₀ = true ∧ P.reaches (uNext true) v x = true).card := by
-    let A := Finset.univ.filter fun x : Fin L → Bool =>
-      x i₀ = false ∧ P.reaches (uNext false) v x = true
-    let B := Finset.univ.filter fun x : Fin L → Bool =>
-      x i₀ = true ∧ P.reaches (uNext true) v x = true
-    have hdisj : Disjoint A B := by
-      rw [Finset.disjoint_left]
-      intro x hxA hxB
-      simp only [A, B, Finset.mem_filter, Finset.mem_univ, true_and] at hxA hxB
-      rw [hxA.1] at hxB
-      exact Bool.false_ne_true hxB.1
-    rw [← Finset.card_union_of_disjoint hdisj]
-    congr 1
-    ext x
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union, A, B,
-      reaches_step P huv]
-    cases x i₀ <;> simp [uNext, i₀]
-  have hind (b : Bool) (x : Fin L → Bool) :
-      (P.reaches (uNext b) v (Function.update x i₀ (!x i₀)) = true) ↔
-        (P.reaches (uNext b) v x = true) := by
-    simp only [reaches, decide_eq_true_eq]
-    have hcongr : P.runBetween (uNext b).1 v.1 (uNext b).2 (Function.update x i₀ (!x i₀)) =
+  let i₀ : Fin L := ⟨u.1.val, by omega⟩
+  let uNext (b : Bool) : LayeredVertex L S := (⟨u.1.val + 1, by omega⟩, P.step i₀ u.2 b)
+  have hstep (x : Fin L → Bool) (b : Bool) :
+      P.reaches u v (Function.update x i₀ b) = P.reaches (uNext b) v x := by
+    rw [reaches_step P huv, Function.update_self]
+    have hcongr : P.runBetween (uNext b).1 v.1 (uNext b).2 (Function.update x i₀ b) =
         P.runBetween (uNext b).1 v.1 (uNext b).2 x :=
-      P.runBetween_congr _ _ _ fun k hk _ => by
-        have hne : k ≠ i₀ := fun heq => by
-          subst heq
-          dsimp only [uNext, i₀] at hk
-          omega
-        exact Function.update_of_ne hne _ _
-    rw [hcongr]
-  have hf := card_filter_coord_eq_half i₀ false
-    (fun x => P.reaches (uNext false) v x = true) (hind false)
-  have ht := card_filter_coord_eq_half i₀ true
-    (fun x => P.reaches (uNext true) v x = true) (hind true)
-  have h2 : 2 * (Finset.univ.filter fun x : Fin L → Bool => P.reaches u v x = true).card =
-      (Finset.univ.filter fun x : Fin L → Bool => P.reaches (uNext false) v x = true).card +
-      (Finset.univ.filter fun x : Fin L → Bool => P.reaches (uNext true) v x = true).card := by
-    omega
-  have h2R :
-      (2 : ℝ) *
-        ((Finset.univ.filter fun x : Fin L → Bool => P.reaches u v x = true).card : ℝ) =
-      ((Finset.univ.filter fun x : Fin L → Bool => P.reaches (uNext false) v x = true).card : ℝ) +
-      ((Finset.univ.filter fun x : Fin L → Bool =>
-        P.reaches (uNext true) v x = true).card : ℝ) := by
-    exact_mod_cast h2
-  unfold walkProb
-  have hpos : (0 : ℝ) < 2 ^ L := by positivity
-  field_simp [hpos.ne']
-  linarith
+      P.runBetween_congr _ _ _ fun k hk _ =>
+        Function.update_of_ne (fun h => by subst h; dsimp only [uNext, i₀] at hk; omega) _ _
+    simp only [reaches, hcongr, uNext, i₀]
+  rw [walkProb_eq_expect, ← Fintype.expect_expect_update _ i₀]
+  simp only [hstep, Fintype.expect_bool]
+  rw [← Finset.expect_div, Finset.expect_add_distrib, ← walkProb_eq_expect, ← walkProb_eq_expect]
 
 /-- The uniform walk probabilities from `u` to a fixed layer `j ≥ u.1` sum to `1`. -/
 theorem sum_walkProb_layer [Fintype S] [DecidableEq S] (P : ReadOnceProgram L S Bool)
@@ -912,60 +773,47 @@ theorem one_sub_layeredLaplacian_mul_apply [Fintype S] [DecidableEq S]
 theorem layeredLaplacian_mul_walkProbMatrix [Fintype S] [DecidableEq S]
     (P : ReadOnceProgram L S Bool) :
     P.layeredLaplacian * P.walkProbMatrix = 1 := by
-  ext u v
+  ext ⟨i, s⟩ ⟨j, t⟩
   rw [layeredLaplacian, sub_mul, one_mul, Matrix.sub_apply, P.layeredTransMatrix_mul_apply,
     Matrix.one_apply]
-  rcases u with ⟨i, s⟩
-  rcases v with ⟨j, t⟩
-  by_cases hi : i.val < L
-  · rw [dite_eq_left hi]
-    rcases lt_trichotomy i.val j.val with hij | hij | hij
-    · have hne : ((i, s) : LayeredVertex L S) ≠ (j, t) := fun h => by
-        have h1 : i.val = j.val := congrArg (fun p : LayeredVertex L S => p.1.val) h
-        omega
-      rw [ite_eq_right hne]
-      change P.walkProb (i, s) (j, t) -
-          (P.walkProb (⟨i.val + 1, by omega⟩, P.step ⟨i.val, hi⟩ s false) (j, t) +
-           P.walkProb (⟨i.val + 1, by omega⟩, P.step ⟨i.val, hi⟩ s true) (j, t)) / 2 = 0
-      rw [P.walkProb_step (u := (i, s)) (v := (j, t)) hij]
-      ring
-    · have hjeq : i = j := Fin.ext hij
-      rcases hjeq with rfl
-      have hgt : i.val < i.val + 1 := Nat.lt_succ_self _
-      change P.walkProb (i, s) (i, t) -
-          (P.walkProb (⟨i.val + 1, by omega⟩, _) (i, t) +
-           P.walkProb (⟨i.val + 1, by omega⟩, _) (i, t)) / 2 = _
-      rw [P.walkProb_same_layer i s t, P.walkProb_of_gt hgt, P.walkProb_of_gt hgt]
-      by_cases hst : s = t
-      · subst hst; simp
-      · have hne : ((i, s) : LayeredVertex L S) ≠ (i, t) := fun h => hst (Prod.mk.inj h).2
-        simp [hst, hne]
-    · have hne : ((i, s) : LayeredVertex L S) ≠ (j, t) := fun h => by
-        have h1 : i.val = j.val := congrArg (fun p : LayeredVertex L S => p.1.val) h
-        omega
-      have hgt2 : j.val < i.val + 1 := by omega
-      change P.walkProb (i, s) (j, t) -
-          (P.walkProb (⟨i.val + 1, by omega⟩, _) (j, t) +
-           P.walkProb (⟨i.val + 1, by omega⟩, _) (j, t)) / 2 = _
-      rw [ite_eq_right hne, P.walkProb_of_gt hij, P.walkProb_of_gt hgt2, P.walkProb_of_gt hgt2]
-      ring
-  · rw [dite_eq_right hi, sub_zero]
-    have hiL : i.val = L := by omega
-    by_cases hji : i = j
-    · rcases hji with rfl
-      change P.walkProb (i, s) (i, t) = _
-      rw [P.walkProb_same_layer i s t]
-      by_cases hst : s = t
-      · subst hst; simp
-      · have hne : ((i, s) : LayeredVertex L S) ≠ (i, t) := fun h => hst (Prod.mk.inj h).2
-        simp [hst, hne]
-    · have hjlt : j.val < i.val := by
-        have := j.isLt
-        have hne : i.val ≠ j.val := fun h => hji (Fin.ext h)
-        omega
-      have hne : ((i, s) : LayeredVertex L S) ≠ (j, t) := fun h => hji (Prod.mk.inj h).1
-      change P.walkProb (i, s) (j, t) = _
-      rw [P.walkProb_of_gt hjlt, ite_eq_right hne]
+  rcases lt_trichotomy i.val j.val with hij | hij | hij
+  · have hi : i.val < L := by have := j.isLt; omega
+    have hne : ((i, s) : LayeredVertex L S) ≠ (j, t) := fun h => by
+      have := congrArg (fun p : LayeredVertex L S => p.1.val) h; dsimp only at this; omega
+    rw [dite_eq_left hi, ite_eq_right hne]
+    change P.walkProb (i, s) (j, t) -
+        (P.walkProb (⟨i.val + 1, by omega⟩, P.step ⟨i.val, hi⟩ s false) (j, t) +
+         P.walkProb (⟨i.val + 1, by omega⟩, P.step ⟨i.val, hi⟩ s true) (j, t)) / 2 = 0
+    rw [P.walkProb_step (u := (i, s)) (v := (j, t)) hij]
+    ring
+  · rcases Fin.ext hij with rfl
+    have htail : (if h : i.val < L then
+        (P.walkProbMatrix (⟨i.val + 1, by omega⟩, P.step ⟨i.val, h⟩ s false) (i, t) +
+         P.walkProbMatrix (⟨i.val + 1, by omega⟩, P.step ⟨i.val, h⟩ s true) (i, t)) / 2
+      else 0) = 0 := by
+      split_ifs with hi
+      · change (P.walkProb _ _ + P.walkProb _ _) / 2 = 0
+        rw [P.walkProb_of_gt (Nat.lt_succ_self _), P.walkProb_of_gt (Nat.lt_succ_self _)]
+        norm_num
+      · rfl
+    rw [htail, sub_zero]
+    change P.walkProb (i, s) (i, t) = if ((i, s) : LayeredVertex L S) = (i, t) then 1 else 0
+    rw [P.walkProb_same_layer]
+    by_cases hst : s = t <;> simp [hst]
+  · have hne : ((i, s) : LayeredVertex L S) ≠ (j, t) := fun h => by
+      have := congrArg (fun p : LayeredVertex L S => p.1.val) h; dsimp only at this; omega
+    have htail : (if h : i.val < L then
+        (P.walkProbMatrix (⟨i.val + 1, by omega⟩, P.step ⟨i.val, h⟩ s false) (j, t) +
+         P.walkProbMatrix (⟨i.val + 1, by omega⟩, P.step ⟨i.val, h⟩ s true) (j, t)) / 2
+      else 0) = 0 := by
+      split_ifs with hi
+      · change (P.walkProb _ _ + P.walkProb _ _) / 2 = 0
+        have hgt : j.val < i.val + 1 := by omega
+        rw [P.walkProb_of_gt hgt, P.walkProb_of_gt hgt]
+        norm_num
+      · rfl
+    rw [htail, sub_zero, ite_eq_right hne]
+    exact P.walkProb_of_gt hij
 
 /-- Every step of `layeredTransMatrix ^ k` advances the layer by exactly `k`. -/
 theorem layeredTransMatrix_pow_eq_zero_of_ne [Fintype S] [DecidableEq S]
@@ -996,15 +844,7 @@ theorem layeredTransMatrix_pow_eq_zero [Fintype S] [DecidableEq S]
 private theorem sum_pow_layeredTransMatrix_mul_layeredLaplacian [Fintype S] [DecidableEq S]
     (P : ReadOnceProgram L S Bool) :
     (∑ k ∈ Finset.range (L + 1), P.layeredTransMatrix ^ k) * P.layeredLaplacian = 1 := by
-  have hgeom : ∀ n, (∑ k ∈ Finset.range n, P.layeredTransMatrix ^ k) *
-      (1 - P.layeredTransMatrix) = 1 - P.layeredTransMatrix ^ n := by
-    intro n
-    induction n with
-    | zero => simp
-    | succ n ih =>
-      rw [Finset.sum_range_succ, add_mul, ih, mul_sub, mul_one, ← pow_succ]
-      abel
-  rw [layeredLaplacian, hgeom, P.layeredTransMatrix_pow_eq_zero, sub_zero]
+  rw [layeredLaplacian, geom_sum_mul_neg, P.layeredTransMatrix_pow_eq_zero, sub_zero]
 
 /-- **Neumann series for the inverse directed Laplacian**:
 `walkProbMatrix = ∑ k ∈ Finset.range (L + 1), layeredTransMatrix ^ k`. -/
@@ -1175,13 +1015,7 @@ theorem one_sub_mul_richardsonApprox {ι : Type*} [Fintype ι] [DecidableEq ι]
     1 - Lmat * richardsonApprox Lmat A k = (1 - Lmat * A) ^ k := by
   set E := 1 - Lmat * A with hE
   have hLA : Lmat * A = 1 - E := by rw [hE, sub_sub_cancel]
-  have hsum : (1 - E) * ∑ j ∈ Finset.range k, E ^ j = 1 - E ^ k := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      rw [Finset.sum_range_succ, mul_add, ih, sub_mul, one_mul, ← pow_succ']
-      abel
-  rw [richardsonApprox, ← Matrix.mul_assoc, ← hE, hLA, hsum, sub_sub_cancel]
+  rw [richardsonApprox, ← Matrix.mul_assoc, ← hE, hLA, mul_neg_geom_sum, sub_sub_cancel]
 
 /-- **Geometric local-consistency decay under Richardson iteration**:
 `‖I - L * R_k(L, A)‖_∞ ≤ ‖I - L * A‖_∞ ^ k`. -/
@@ -1361,181 +1195,28 @@ theorem chebyshev_bernoulli_avg {L m : ℕ} (hm : 0 < m) (q : (Fin L → Bool) �
         γ < |((Finset.univ.filter fun r : Fin m => q (Y r) = true).card : ℝ) / m - p|).card : ℝ) /
       (2 ^ L : ℝ) ^ m ≤ 1 / (4 * m * γ ^ 2) := by
   intro p
-  let f : (Fin L → Bool) → ℝ := fun y => (if q y = true then (1 : ℝ) else 0) - p
-  have hcardU : (Fintype.card (Fin L → Bool) : ℝ) = 2 ^ L := by
+  have : NeZero m := ⟨hm.ne'⟩
+  let g : (Fin L → Bool) → ℝ := fun y => if q y = true then 1 else 0
+  have hcardL : (Fintype.card (Fin L → Bool) : ℝ) = 2 ^ L := by
     simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-  have hp_nonneg : 0 ≤ p := by dsimp only [p]; positivity
-  have hp_le_one : p ≤ 1 := by
-    dsimp only [p]
-    rw [div_le_one (by positivity : (0 : ℝ) < 2 ^ L)]
-    have hc : (Finset.univ.filter fun y : Fin L → Bool => q y = true).card ≤ 2 ^ L :=
-      (Finset.card_filter_le _ _).trans (by simp)
-    exact_mod_cast hc
-  have hsum_f : ∑ y : Fin L → Bool, f y = 0 := by
-    dsimp only [f]
-    rw [Finset.sum_sub_distrib, Finset.sum_boole, Finset.sum_const, Finset.card_univ,
-      nsmul_eq_mul, hcardU]
-    dsimp only [p]
-    have hpos : (2 : ℝ) ^ L ≠ 0 := by positivity
-    field_simp [hpos]
-    ring
-  have hsum_sq : ∑ y : Fin L → Bool, (f y) ^ 2 = 2 ^ L * (p * (1 - p)) := by
-    have hterm : ∀ y : Fin L → Bool,
-        (f y) ^ 2 = (if q y = true then (1 : ℝ) else 0) * (1 - 2 * p) + p ^ 2 := by
-      intro y
-      dsimp only [f]
-      split_ifs <;> ring
-    simp only [hterm, Finset.sum_add_distrib, ← Finset.sum_mul, Finset.sum_boole, Finset.sum_const,
-      Finset.card_univ, nsmul_eq_mul, hcardU]
-    have hcount : ((Finset.univ.filter fun y : Fin L → Bool => q y = true).card : ℝ) =
-        2 ^ L * p := by
-      dsimp only [p]
-      have hpos : (2 : ℝ) ^ L ≠ 0 := by positivity
-      field_simp [hpos]
-    rw [hcount]
-    ring
-  have hcoord_sum : ∀ (r₁ r₂ : Fin m),
-      ∑ Y : Fin m → Fin L → Bool, f (Y r₁) * f (Y r₂) =
-        if r₁ = r₂ then (2 ^ L : ℝ) ^ m * (p * (1 - p)) else 0 := by
-    intro r₁ r₂
-    by_cases h : r₁ = r₂
-    · subst h
-      rw [ite_eq_left rfl]
-      let e1 : (Fin m → Fin L → Bool) ≃
-          (Fin L → Bool) × ({r : Fin m // r ≠ r₁} → Fin L → Bool) :=
-        { toFun := fun Y => (Y r₁, fun r => Y r.val)
-          invFun := fun pair r => if hr : r = r₁ then pair.1 else pair.2 ⟨r, hr⟩
-          left_inv := fun Y => by
-            funext r
-            by_cases hr : r = r₁
-            · subst hr; simp
-            · simp [hr]
-          right_inv := fun pair => by
-            rcases pair with ⟨y, rest⟩
-            refine Prod.ext ?_ ?_
-            · simp
-            · funext r
-              simp [r.property] }
-      rw [← Equiv.sum_comp e1.symm]
-      rw [Fintype.sum_prod_type]
-      simp only [e1, Equiv.coe_fn_symm_mk, ↓reduceDIte, Finset.sum_const, Finset.card_univ,
-        nsmul_eq_mul, ← sq]
-      rw [← Finset.mul_sum, hsum_sq]
-      have hcard_sub : Fintype.card {r : Fin m // r ≠ r₁} = m - 1 := by
-        rw [Fintype.card_subtype_compl, Fintype.card_fin]
-        have hu : Fintype.card {r : Fin m // r = r₁} = 1 := Fintype.card_unique
-        rw [hu]
-      have hcard_rest : (Fintype.card ({r : Fin m // r ≠ r₁} → Fin L → Bool) : ℝ) =
-          (2 ^ L : ℝ) ^ (m - 1) := by
-        rw [Fintype.card_fun, hcard_sub, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-        push_cast
-        rfl
-      rw [hcard_rest]
-      have hpow : (2 ^ L : ℝ) * (2 ^ L : ℝ) ^ (m - 1) = (2 ^ L : ℝ) ^ m := by
-        rw [← pow_succ', Nat.sub_add_cancel hm]
-      calc (2 ^ L : ℝ) ^ (m - 1) * ((2 ^ L : ℝ) * (p * (1 - p)))
-          = ((2 ^ L : ℝ) * (2 ^ L : ℝ) ^ (m - 1)) * (p * (1 - p)) := by ring
-        _ = (2 ^ L : ℝ) ^ m * (p * (1 - p)) := by rw [hpow]
-    · rw [ite_eq_right h]
-      let e2 : (Fin m → Fin L → Bool) ≃
-          ((Fin L → Bool) × (Fin L → Bool)) ×
-            ({r : Fin m // r ≠ r₁ ∧ r ≠ r₂} → Fin L → Bool) :=
-        { toFun := fun Y => ((Y r₁, Y r₂), fun r => Y r.val)
-          invFun := fun ((y₁, y₂), rest) r =>
-            if h1 : r = r₁ then y₁
-            else if h2 : r = r₂ then y₂
-            else rest ⟨r, h1, h2⟩
-          left_inv := fun Y => by
-            funext r
-            by_cases h1 : r = r₁
-            · subst h1; simp
-            · by_cases h2 : r = r₂
-              · subst h2; simp [h1]
-              · simp [h1, h2]
-          right_inv := fun pair => by
-            rcases pair with ⟨⟨y₁, y₂⟩, rest⟩
-            refine Prod.ext (Prod.ext ?_ ?_) ?_
-            · simp
-            · simp [Ne.symm h]
-            · funext r
-              simp [r.property.1, r.property.2] }
-      rw [← Equiv.sum_comp e2.symm, Fintype.sum_prod_type]
-      simp only [e2, Equiv.coe_fn_symm_mk, ↓reduceDIte, dite_eq_right (Ne.symm h), Finset.sum_const,
-        Finset.card_univ, nsmul_eq_mul]
-      rw [Fintype.sum_prod_type]
-      have hzero : ∑ y₁ : Fin L → Bool, ∑ y₂ : Fin L → Bool,
-          (Fintype.card ({r : Fin m // r ≠ r₁ ∧ r ≠ r₂} → Fin L → Bool) : ℝ) *
-            (f y₁ * f y₂) = 0 := by
-        refine Finset.sum_eq_zero fun y₁ _ => ?_
-        have : ∀ y₂ : Fin L → Bool,
-            (Fintype.card ({r : Fin m // r ≠ r₁ ∧ r ≠ r₂} → Fin L → Bool) : ℝ) *
-              (f y₁ * f y₂) =
-            ((Fintype.card ({r : Fin m // r ≠ r₁ ∧ r ≠ r₂} → Fin L → Bool) : ℝ) * f y₁) *
-              f y₂ := fun _ => by ring
-        simp only [this, ← Finset.mul_sum, hsum_f, mul_zero]
-      exact hzero
-  have hvar_sum : ∑ Y : Fin m → Fin L → Bool, (∑ r : Fin m, f (Y r)) ^ 2 =
-      m * (2 ^ L : ℝ) ^ m * (p * (1 - p)) := by
-    have hexp : ∀ Y : Fin m → Fin L → Bool,
-        (∑ r : Fin m, f (Y r)) ^ 2 = ∑ r₁ : Fin m, ∑ r₂ : Fin m, f (Y r₁) * f (Y r₂) := by
-      intro Y
-      rw [sq, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun r₁ _ => Finset.mul_sum _ _ _
-    simp only [hexp]
-    rw [Finset.sum_comm]
-    calc ∑ r₁ : Fin m, ∑ Y : Fin m → Fin L → Bool, ∑ r₂ : Fin m, f (Y r₁) * f (Y r₂)
-        = ∑ r₁ : Fin m, ∑ r₂ : Fin m, ∑ Y : Fin m → Fin L → Bool, f (Y r₁) * f (Y r₂) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ r₁ : Fin m, ∑ r₂ : Fin m,
-            if r₁ = r₂ then (2 ^ L : ℝ) ^ m * (p * (1 - p)) else 0 :=
-          Finset.sum_congr rfl fun r₁ _ => Finset.sum_congr rfl fun r₂ _ => hcoord_sum r₁ r₂
-      _ = ∑ _r₁ : Fin m, (2 ^ L : ℝ) ^ m * (p * (1 - p)) := by
-          refine Finset.sum_congr rfl fun r₁ _ => ?_
-          rw [Finset.sum_ite_eq, ite_eq_left (Finset.mem_univ _)]
-      _ = m * (2 ^ L : ℝ) ^ m * (p * (1 - p)) := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-          ring
-  let B := Finset.univ.filter fun Y : Fin m → Fin L → Bool =>
-    γ < |((Finset.univ.filter fun r : Fin m => q (Y r) = true).card : ℝ) / m - p|
+  have hcardM : (Fintype.card (Fin m → Fin L → Bool) : ℝ) = (2 ^ L : ℝ) ^ m := by
+    simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+  have hp : 𝔼 y, g y = p := by
+    rw [Fintype.expect_boole, Finset.nnratCast_dens, hcardL]
+  have havg (Y : Fin m → Fin L → Bool) :
+      𝔼 r, g (Y r) = ((Finset.univ.filter fun r : Fin m => q (Y r) = true).card : ℝ) / m := by
+    rw [Fintype.expect_eq_sum_div_card, Finset.sum_boole, Fintype.card_fin]
+  have hvar : 𝔼 y, (g y - p) ^ 2 ≤ 1 / 4 := by
+    rw [← hp, Fintype.expect_sub_expect_sq, Fintype.expect_boole_sq, Fintype.expect_boole]
+    nlinarith [sq_nonneg ((Finset.dens {y : Fin L → Bool | q y = true} : ℝ) - 1 / 2)]
+  have hcheb := Fintype.dens_lt_abs_le_expect_sq_div_sq
+    (fun Y : Fin m → Fin L → Bool => 𝔼 r, g (Y r) - 𝔼 y, g y) hγ
+  rw [Finset.nnratCast_dens, hcardM, Cslib.Probability.expect_expect_sub_sq] at hcheb
+  simp only [havg, hp] at hcheb
+  refine hcheb.trans ?_
   have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
-  have hB_le : (B.card : ℝ) * (m * γ) ^ 2 ≤ m * (2 ^ L : ℝ) ^ m * (p * (1 - p)) := by
-    calc (B.card : ℝ) * (m * γ) ^ 2
-        = ∑ _Y ∈ B, (m * γ) ^ 2 := by rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ Y ∈ B, (∑ r : Fin m, f (Y r)) ^ 2 := by
-          refine Finset.sum_le_sum fun Y hY => ?_
-          have hgt :
-              γ < |((Finset.univ.filter fun r : Fin m => q (Y r) = true).card : ℝ) / m - p| :=
-            (Finset.mem_filter.mp hY).2
-          have hsumY : ∑ r : Fin m, f (Y r) =
-              ((Finset.univ.filter fun r : Fin m => q (Y r) = true).card : ℝ) - m * p := by
-            dsimp only [f]
-            rw [Finset.sum_sub_distrib, Finset.sum_boole, Finset.sum_const, Finset.card_univ,
-              Fintype.card_fin, nsmul_eq_mul]
-          have habs : m * γ < |∑ r : Fin m, f (Y r)| := by
-            rw [hsumY]
-            have heq : |((Finset.univ.filter fun r : Fin m => q (Y r) = true).card : ℝ) - m * p| =
-                m * |((Finset.univ.filter fun r : Fin m => q (Y r) = true).card : ℝ) / m - p| := by
-              have hmul : ((Finset.univ.filter fun r : Fin m => q (Y r) = true).card : ℝ) - m * p =
-                  m * (((Finset.univ.filter fun r : Fin m =>
-                    q (Y r) = true).card : ℝ) / m - p) := by
-                field_simp [hm_pos.ne']
-              rw [hmul, abs_mul, abs_of_pos hm_pos]
-            rw [heq]
-            exact mul_lt_mul_of_pos_left hgt hm_pos
-          have hsq : (m * γ) ^ 2 ≤ |∑ r : Fin m, f (Y r)| ^ 2 :=
-            pow_le_pow_left₀ (by positivity) habs.le 2
-          rwa [sq_abs] at hsq
-      _ ≤ ∑ Y : Fin m → Fin L → Bool, (∑ r : Fin m, f (Y r)) ^ 2 :=
-          Finset.sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
-      _ = m * (2 ^ L : ℝ) ^ m * (p * (1 - p)) := hvar_sum
-  have hp_quarter : p * (1 - p) ≤ 1 / 4 := by nlinarith [sq_nonneg (p - 1 / 2)]
-  have hB_le' : (B.card : ℝ) * (m * γ) ^ 2 ≤ m * (2 ^ L : ℝ) ^ m * (1 / 4) :=
-    hB_le.trans (mul_le_mul_of_nonneg_left hp_quarter (by positivity))
-  have hden1 : (0 : ℝ) < (2 ^ L : ℝ) ^ m := by positivity
-  have hden2 : (0 : ℝ) < 4 * m * γ ^ 2 := by positivity
-  rw [div_le_div_iff₀ hden1 hden2]
-  have hmul : (B.card : ℝ) * (4 * m * γ ^ 2) * m ≤ (2 ^ L : ℝ) ^ m * m := by linarith
-  exact le_of_mul_le_mul_right (by linarith) hm_pos
+  rw [div_div, div_le_div_iff₀ (by positivity) (by positivity)]
+  nlinarith [mul_pos hm_pos (sq_pos_of_pos hγ)]
 
 namespace ReadOnceProgram
 
@@ -1581,124 +1262,77 @@ theorem chebyshev_empiricalWalkMatrix_good_ge (P : ReadOnceProgram L S Bool)
         2 ^ (N * N * m * L) := by
   let _ : Nonempty (LayeredVertex L S) := ⟨(0, P.start)⟩
   intro N
-  have hN : 0 < N := by
-    have hS : 0 < Fintype.card S := Fintype.card_pos_iff.mpr ⟨P.start⟩
-    exact Nat.mul_pos (Nat.succ_pos L) hS
-  let eB := blockIndexEquiv hN hm hL
+  have hN : 0 < N := Nat.mul_pos (Nat.succ_pos L) (Fintype.card_pos_iff.mpr ⟨P.start⟩)
+  have hcardX : (Fintype.card (Fin (N * N * m * L) → Bool) : ℝ) = 2 ^ (N * N * m * L) := by
+    simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+  have hcardY : (Fintype.card (Fin m → Fin L → Bool) : ℝ) = (2 ^ L : ℝ) ^ m := by
+    simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+  let eCurried : (Fin (N * N * m * L) → Bool) ≃ ((Fin N × Fin N) → Fin m → Fin L → Bool) :=
+    ((blockIndexEquiv hN hm hL).symm.arrowCongr (Equiv.refl Bool)).trans
+      ((Equiv.curry _ _ _).trans (Equiv.piCongrRight fun _ => Equiv.curry _ _ _))
   have hbad_pair (u v : LayeredVertex L S) :
-      ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-          γ < |P.walkProb u v - P.empiricalWalkMatrix eV m x u v|).card : ℝ) /
-        2 ^ (N * N * m * L) ≤ 1 / (4 * m * γ ^ 2) := by
-    let p₀ : Fin N × Fin N := (eV u, eV v)
-    let splitX : (Fin (N * N * m * L) → Bool) ≃
-        (Fin m → Fin L → Bool) × ({p : Fin N × Fin N // p ≠ p₀} → Fin m → Fin L → Bool) :=
-      { toFun := fun x =>
-          (fun r k => x (eB (p₀, (r, k))),
-           fun p r k => x (eB (p.val, (r, k))))
-        invFun := fun (Y, rest) idx =>
-          let (uv, (r, k)) := eB.symm idx
-          if hd : uv = p₀ then Y r k
-          else rest ⟨uv, hd⟩ r k
-        left_inv := fun x => by
-          funext idx
-          dsimp only
-          split_ifs with hd
-          · have h1 : (p₀, (eB.symm idx).2) = eB.symm idx := by
-              ext <;> simp [hd]
-            rw [h1, eB.apply_symm_apply]
-          · simp only [eB.apply_symm_apply]
-        right_inv := fun pair => by
-          rcases pair with ⟨Y, rest⟩
-          refine Prod.ext ?_ ?_
-          · funext r k
-            simp only [Equiv.symm_apply_apply, ↓reduceDIte]
-          · funext p r k
-            simp only [Equiv.symm_apply_apply, dite_eq_right p.property] }
-    let badY : Finset (Fin m → Fin L → Bool) :=
-      Finset.univ.filter fun Y =>
-        γ < |((Finset.univ.filter fun r : Fin m => P.reaches u v (Y r) = true).card : ℝ) / m -
-          P.walkProb u v|
-    have hmap : (Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-        γ < |P.walkProb u v - P.empiricalWalkMatrix eV m x u v|).map splitX.toEmbedding =
-        badY ×ˢ (Finset.univ : Finset ({p : Fin N × Fin N // p ≠ p₀} → Fin m → Fin L → Bool)) := by
-      ext ⟨Y, rest⟩
-      simp only [Finset.mem_map_equiv, Finset.mem_filter, Finset.mem_univ, true_and,
-        Finset.mem_product, and_true, badY]
-      have harg : ∀ r k, splitX.symm (Y, rest) (blockIndex N m L (eV u) (eV v) r k) = Y r k := by
-        intro r k
-        exact congrFun (congrFun (congrArg Prod.fst (splitX.apply_symm_apply (Y, rest))) r) k
-      have heq : P.empiricalWalkMatrix eV m (splitX.symm (Y, rest)) u v =
-          ((Finset.univ.filter fun r : Fin m => P.reaches u v (Y r) = true).card : ℝ) / m := by
-        unfold empiricalWalkMatrix empiricalWalkCount
-        congr 2
-        congr 1
-        ext r
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-        have hf : (fun k : Fin L =>
-            splitX.symm (Y, rest) (blockIndex N m L (eV u) (eV v) r k)) = Y r :=
-          funext fun k => harg r k
-        rw [hf]
-      rw [heq, abs_sub_comm]
-    have hcard_sub : Fintype.card {p : Fin N × Fin N // p ≠ p₀} = N * N - 1 := by
-      rw [Fintype.card_subtype_compl, Fintype.card_prod, Fintype.card_fin]
-      have hu : Fintype.card {p : Fin N × Fin N // p = p₀} = 1 := Fintype.card_unique
-      rw [hu]
-    have hcard_rest :
-        Fintype.card ({p : Fin N × Fin N // p ≠ p₀} → Fin m → Fin L → Bool) =
-          2 ^ ((N * N - 1) * m * L) := by
-      rw [Fintype.card_fun, hcard_sub, Fintype.card_fun, Fintype.card_fun, Fintype.card_bool,
-        Fintype.card_fin, Fintype.card_fin, ← pow_mul, ← pow_mul]
-      congr 1
-      ring
-    have hcard : (Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-        γ < |P.walkProb u v - P.empiricalWalkMatrix eV m x u v|).card =
-        badY.card * 2 ^ ((N * N - 1) * m * L) := by
-      rw [← Finset.card_map splitX.toEmbedding, hmap, Finset.card_product, Finset.card_univ,
-        hcard_rest]
-    have hpow : (2 : ℝ) ^ (N * N * m * L) = (2 ^ L : ℝ) ^ m * 2 ^ ((N * N - 1) * m * L) := by
-      rw [← pow_mul, ← pow_add]
-      have hge : 1 ≤ N * N := Nat.mul_pos hN hN
-      have hexp : L * m + (N * N - 1) * m * L = N * N * m * L := by
-        have hsub : (N * N - 1) + 1 = N * N := Nat.sub_add_cancel hge
-        calc L * m + (N * N - 1) * m * L
-            = ((N * N - 1) + 1) * m * L := by ring
-          _ = N * N * m * L := by rw [hsub]
-      rw [hexp]
-    rw [hcard, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, hpow,
-      mul_div_mul_right _ _ (by positivity)]
-    exact chebyshev_bernoulli_avg hm (fun y => P.reaches u v y) hγ
-  have hunion : (Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-      ¬ matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ) ⊆
-      (Finset.univ : Finset (LayeredVertex L S × LayeredVertex L S)).biUnion fun p =>
-        Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-          γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2| := by
-    intro x hx
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, matrixMaxNorm_le_iff, not_forall,
-      not_le] at hx
-    obtain ⟨u, v, huv⟩ := hx
-    exact Finset.mem_biUnion.mpr ⟨(u, v), Finset.mem_univ _,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, huv⟩⟩
-  have hbad_tot : ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-      ¬ matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ).card : ℝ) /
-      2 ^ (N * N * m * L) ≤ (N : ℝ) ^ 2 / (4 * m * γ ^ 2) := by
-    have hcard_le : ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-        ¬ matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ).card : ℝ) ≤
-        ∑ p : LayeredVertex L S × LayeredVertex L S,
-          ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-            γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2|).card : ℝ) := by
-      exact_mod_cast (Finset.card_le_card hunion).trans Finset.card_biUnion_le
-    calc ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-            ¬ matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ).card : ℝ) /
-          2 ^ (N * N * m * L)
-        ≤ (∑ p : LayeredVertex L S × LayeredVertex L S,
-            ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-              γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2|).card : ℝ)) /
-          2 ^ (N * N * m * L) :=
-          div_le_div_of_nonneg_right hcard_le (by positivity)
+      (𝔼 x : Fin (N * N * m * L) → Bool,
+        if γ < |P.walkProb u v - P.empiricalWalkMatrix eV m x u v| then (1 : ℝ) else 0) ≤
+        1 / (4 * m * γ ^ 2) := by
+    let bad (Y : Fin m → Fin L → Bool) : Prop :=
+      γ < |((Finset.univ.filter fun r : Fin m => P.reaches u v (Y r) = true).card : ℝ) / m -
+        P.walkProb u v|
+    have hmat (x : Fin (N * N * m * L) → Bool) :
+        P.empiricalWalkMatrix eV m x u v =
+          ((Finset.univ.filter fun r : Fin m =>
+            P.reaches u v (eCurried x (eV u, eV v) r) = true).card : ℝ) / m := rfl
+    have heq (x : Fin (N * N * m * L) → Bool) :
+        (γ < |P.walkProb u v - P.empiricalWalkMatrix eV m x u v|) ↔
+          bad (eCurried x (eV u, eV v)) := by
+      rw [hmat x, abs_sub_comm]
+    calc (𝔼 x : Fin (N * N * m * L) → Bool,
+            if γ < |P.walkProb u v - P.empiricalWalkMatrix eV m x u v| then (1 : ℝ) else 0)
+        = 𝔼 X : (Fin N × Fin N) → Fin m → Fin L → Bool,
+            if bad (X (eV u, eV v)) then (1 : ℝ) else 0 :=
+          Fintype.expect_equiv eCurried
+            (fun x =>
+              if γ < |P.walkProb u v - P.empiricalWalkMatrix eV m x u v| then (1 : ℝ) else 0)
+            (fun X => if bad (X (eV u, eV v)) then (1 : ℝ) else 0)
+            (fun x => by simp only [heq x])
+      _ = 𝔼 Y : Fin m → Fin L → Bool, if bad Y then (1 : ℝ) else 0 :=
+          Finset.expect_pi_eval (R := Fin N × Fin N) (A := Fin m → Fin L → Bool)
+            (eV u, eV v) (fun Y => if bad Y then (1 : ℝ) else 0)
+      _ = ((Finset.univ.filter bad).card : ℝ) / (2 ^ L : ℝ) ^ m := by
+          rw [Fintype.expect_boole, Finset.nnratCast_dens, hcardY]
+      _ ≤ 1 / (4 * m * γ ^ 2) := chebyshev_bernoulli_avg hm (fun y => P.reaches u v y) hγ
+  have hunion :
+      (𝔼 x : Fin (N * N * m * L) → Bool,
+        if ¬ matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ
+          then (1 : ℝ) else 0) ≤
+        (N : ℝ) ^ 2 / (4 * m * γ ^ 2) := by
+    calc _ ≤ 𝔼 x : Fin (N * N * m * L) → Bool,
+          ∑ p : LayeredVertex L S × LayeredVertex L S,
+            if γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2|
+              then (1 : ℝ) else 0 := by
+          refine Finset.expect_le_expect fun x _ => ?_
+          by_cases hx : matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ
+          · rw [ite_eq_right (not_not.mpr hx)]
+            exact Finset.sum_nonneg fun p _ => by split_ifs <;> norm_num
+          · rw [ite_eq_left hx]
+            simp only [matrixMaxNorm_le_iff, Matrix.sub_apply, walkProbMatrix, not_forall,
+              not_le] at hx
+            obtain ⟨u, v, huv⟩ := hx
+            calc (1 : ℝ)
+                = if γ < |P.walkProb u v - P.empiricalWalkMatrix eV m x u v| then 1 else 0 :=
+                  (ite_eq_left huv).symm
+              _ ≤ ∑ p : LayeredVertex L S × LayeredVertex L S,
+                    if γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2|
+                      then 1 else 0 :=
+                  Finset.single_le_sum
+                    (f := fun p : LayeredVertex L S × LayeredVertex L S =>
+                      if γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2|
+                        then (1 : ℝ) else 0)
+                    (a := (u, v)) (fun p _ => by split_ifs <;> norm_num) (Finset.mem_univ (u, v))
       _ = ∑ p : LayeredVertex L S × LayeredVertex L S,
-            ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-              γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2|).card : ℝ) /
-            2 ^ (N * N * m * L) := Finset.sum_div _ _ _
+            𝔼 x : Fin (N * N * m * L) → Bool,
+              if γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2|
+                then (1 : ℝ) else 0 :=
+          Finset.expect_sum_comm _ _ _
       _ ≤ ∑ _p : LayeredVertex L S × LayeredVertex L S, 1 / (4 * m * γ ^ 2) :=
           Finset.sum_le_sum fun p _ => hbad_pair p.1 p.2
       _ = (N : ℝ) ^ 2 / (4 * m * γ ^ 2) := by
@@ -1707,24 +1341,23 @@ theorem chebyshev_empiricalWalkMatrix_good_ge (P : ReadOnceProgram L S Bool)
           dsimp only [N]
           push_cast
           ring
-  have hcompl := Finset.card_filter_add_card_filter_not
-    (s := (Finset.univ : Finset (Fin (N * N * m * L) → Bool)))
-    (fun x => matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ)
-  rw [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hcompl
-  have hcomplR : ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-      matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ).card : ℝ) +
+  have hgood :
       ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-        ¬ matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ).card : ℝ) =
-      2 ^ (N * N * m * L) := by exact_mod_cast hcompl
-  have hpos : (0 : ℝ) < 2 ^ (N * N * m * L) := by positivity
-  have hsum1 : ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-      matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ).card : ℝ) /
-        2 ^ (N * N * m * L) +
-      ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
-        ¬ matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ).card : ℝ) /
-        2 ^ (N * N * m * L) = 1 := by
-    rw [← add_div, hcomplR, div_self hpos.ne']
-  linarith
+          matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ).card : ℝ) /
+        2 ^ (N * N * m * L) =
+      1 - 𝔼 x : Fin (N * N * m * L) → Bool,
+        if ¬ matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ
+          then (1 : ℝ) else 0 := by
+    rw [← hcardX, ← Finset.nnratCast_dens, ← Fintype.expect_boole]
+    have h1 (x : Fin (N * N * m * L) → Bool) :
+        (if matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ
+          then (1 : ℝ) else 0) =
+          1 - if ¬ matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ
+            then (1 : ℝ) else 0 := by
+      split_ifs <;> norm_num
+    simp only [h1, Finset.expect_sub_distrib, Fintype.expect_const]
+  rw [hgood]
+  linarith only [hunion]
 
 /-- **Accuracy-verifier read-once branching program** [ChengHoza2020], [ChengHoza2022]:
 a standard-order ROBP of length `N² * m * L` and width `(m + 1) * |S| + 1` (states
@@ -1824,24 +1457,6 @@ private theorem partialWalk_eq_runBetween (P : ReadOnceProgram L S Bool)
   have hadd : u.1.val + (v.1.val - u.1.val) = v.1.val := Nat.add_sub_cancel' huv
   simp only [hadd, Fin.eta] at h2v
   exact h2v
-
-private theorem prefixState_accuracyVerifier_none (P : ReadOnceProgram L S Bool)
-    (eV : LayeredVertex L S ≃ Fin ((L + 1) * Fintype.card S))
-    {m : ℕ} (hm : 0 < m) (hL : 0 < L) (γ : ℝ)
-    (x : Fin (((L + 1) * Fintype.card S) *
-      ((L + 1) * Fintype.card S) * m * L) → Bool)
-    {a b : ℕ} (hab : a ≤ b)
-    (ha : (P.accuracyVerifierROBP eV hm hL γ).prefixState a x = none) :
-    (P.accuracyVerifierROBP eV hm hL γ).prefixState b x = none := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hab
-  clear hab
-  induction d with
-  | zero => simpa only [Nat.add_zero] using ha
-  | succ d ih =>
-    rw [← Nat.add_assoc, prefixState_succ]
-    split_ifs with hlt
-    · rw [ih]; rfl
-    · exact ih
 
 private theorem blockIndexEquiv_symm_flat {N m L : ℕ} (hN : 0 < N) (hm : 0 < m) (hL : 0 < L)
     (pIdx : Fin (N * N)) (r : Fin m) (k : Fin L) :
@@ -2025,60 +1640,21 @@ private theorem prefixState_accuracyVerifier_pair (P : ReadOnceProgram L S Bool)
   intro N hN u v
   let sampleWord (r : Fin m) : Fin L → Bool := fun k => x (blockIndex N m L (eV u) (eV v) r k)
   let prefCnt (t : ℕ) : ℕ :=
-    (Finset.univ.filter fun r : Fin m => r.val < t ∧ P.reaches u v (sampleWord r) = true).card
+    ∑ r ∈ Finset.range t, if hr : r < m then
+      (if P.reaches u v (sampleWord ⟨r, hr⟩) = true then 1 else 0) else 0
   have hprefCnt_le (t : ℕ) : prefCnt t ≤ t := by
-    have hsub : (Finset.univ.filter fun r : Fin m =>
-        r.val < t ∧ P.reaches u v (sampleWord r) = true).map
-        ⟨Fin.val, Fin.val_injective⟩ ⊆ Finset.range t := by
-      intro a ha
-      simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and,
-        Function.Embedding.coeFn_mk] at ha
-      obtain ⟨r, ⟨hrt, _⟩, rfl⟩ := ha
-      exact Finset.mem_range.mpr hrt
-    exact (Finset.card_map _).symm.trans_le
-      ((Finset.card_le_card hsub).trans_eq (Finset.card_range t))
+    calc prefCnt t ≤ ∑ _r ∈ Finset.range t, 1 := Finset.sum_le_sum fun r _ => by split_ifs <;> omega
+      _ = t := by simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]
   have hprefCnt_succ (t : ℕ) (ht : t < m) :
       prefCnt (t + 1) = prefCnt t +
         if P.reaches u v (sampleWord ⟨t, ht⟩) = true then 1 else 0 := by
-    let S1 := Finset.univ.filter fun r : Fin m => r.val < t ∧ P.reaches u v (sampleWord r) = true
-    let S2 := Finset.univ.filter fun r : Fin m =>
-      r.val < t + 1 ∧ P.reaches u v (sampleWord r) = true
-    by_cases hhit : P.reaches u v (sampleWord ⟨t, ht⟩) = true
-    · rw [ite_eq_left hhit]
-      have hins : S2 = insert ⟨t, ht⟩ S1 := by
-        ext r
-        simp only [S1, S2, Finset.mem_insert, Finset.mem_filter, Finset.mem_univ, true_and]
-        constructor
-        · rintro ⟨hlt, hr⟩
-          by_cases heq : r = ⟨t, ht⟩
-          · exact Or.inl heq
-          · exact Or.inr ⟨by have : r.val ≠ t := fun h => heq (Fin.ext h); omega, hr⟩
-        · rintro (rfl | ⟨hlt, hr⟩)
-          · exact ⟨Nat.lt_succ_self t, hhit⟩
-          · exact ⟨Nat.lt_succ_of_lt hlt, hr⟩
-      have hnot : (⟨t, ht⟩ : Fin m) ∉ S1 := by
-        simp only [S1, Finset.mem_filter, Finset.mem_univ, true_and, Nat.lt_irrefl, false_and,
-          not_false_eq_true]
-      change S2.card = S1.card + 1
-      rw [hins, Finset.card_insert_of_notMem hnot]
-    · rw [ite_eq_right hhit, Nat.add_zero]
-      have heq : S2 = S1 := by
-        ext r
-        simp only [S1, S2, Finset.mem_filter, Finset.mem_univ, true_and]
-        exact ⟨fun ⟨hlt, hr⟩ =>
-            ⟨by have : r.val ≠ t := fun h => hhit (by exact (Fin.ext h : r = ⟨t, ht⟩) ▸ hr); omega,
-              hr⟩,
-          fun ⟨hlt, hr⟩ => ⟨Nat.lt_succ_of_lt hlt, hr⟩⟩
-      exact congrArg Finset.card heq
+    simp only [prefCnt, Finset.sum_range_succ, dite_eq_left ht]
   have hloop : ∀ (t : ℕ) (ht : t < m),
       (P.accuracyVerifierROBP eV hm hL γ).prefixState ((pIdx.val * m + t) * L) x =
         some (⟨prefCnt t, Nat.lt_succ_of_le ((hprefCnt_le t).trans ht.le)⟩, P.start) := by
     intro t ht
     induction t with
-    | zero =>
-      have h0 : prefCnt 0 = 0 := by
-        simp only [prefCnt, Nat.not_lt_zero, false_and, Finset.filter_false, Finset.card_empty]
-      simpa only [Nat.add_zero, h0] using hstart
+    | zero => simpa only [Nat.add_zero, prefCnt, Finset.range_zero, Finset.sum_empty] using hstart
     | succ t ih =>
       have htm : t < m := Nat.lt_of_succ_lt ht
       have hend := prefixState_accuracyVerifier_sample_end P eV hm hL γ x pIdx ⟨t, htm⟩
@@ -2099,10 +1675,11 @@ private theorem prefixState_accuracyVerifier_pair (P : ReadOnceProgram L S Bool)
   have hcnt_eq : prefCnt (m - 1) +
       (if P.reaches u v (sampleWord ⟨m - 1, hm1⟩) = true then 1 else 0) =
       P.empiricalWalkCount eV m x u v := by
-    rw [← hprefCnt_succ (m - 1) hm1, hmsub]
-    dsimp only [prefCnt, empiricalWalkCount, sampleWord, N]
-    congr 1; ext r
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, r.isLt]
+    rw [← hprefCnt_succ (m - 1) hm1, hmsub, empiricalWalkCount, Finset.card_filter]
+    dsimp only [prefCnt]
+    rw [← Fin.sum_univ_eq_sum_range]
+    refine Finset.sum_congr rfl fun r _ => ?_
+    simp only [r.isLt, ↓reduceDIte, Fin.eta, sampleWord, N]
   rw [hcnt_eq] at hend
   exact hend
 
@@ -2151,7 +1728,7 @@ theorem eval_accuracyVerifierROBP_iff (P : ReadOnceProgram L S Bool)
           exact fun h' => hcur (h' ⟨t, htNN⟩ (Nat.lt_succ_self t))
       · rw [ite_eq_right hall] at hih
         rw [ite_eq_right fun h' => hall fun pIdx hp => h' pIdx (Nat.lt_succ_of_lt hp)]
-        exact prefixState_accuracyVerifier_none P eV hm hL γ x
+        exact (P.accuracyVerifierROBP eV hm hL γ).prefixState_absorbing (fun _ _ => rfl) x
           (Nat.mul_le_mul_right L (Nat.mul_le_mul_right m (Nat.le_succ t))) hih
   rw [eval, ← prefixState_length, houter (N * N) le_rfl]
   simp only [accuracyVerifierROBP, matrixMaxNorm_le_iff]

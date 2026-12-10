@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.FrontProgram
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Tactic.Linarith
 
 /-!
 # Original-input instruction ledger for one-geometry box products
@@ -55,8 +55,6 @@ theorem sum_tileCharge {L m N : ℕ} (hm : m ≤ L) (t : ℕ)
   have hcount := CountingSort.sum_count_eq_count_lt
     (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) qs.length (numBands L m N ^ 2)
   rw [Nat.count_of_forall hkey] at hcount
-  simp only [tileCharge, Finset.sum_add_distrib, Finset.sum_const,
-    Finset.card_range, smul_eq_mul, ← Finset.sum_mul, hcount]
-  ring
+  sum_ring [tileCharge, Finset.sum_add_distrib, ← Finset.sum_mul, hcount, Finset.card_range]
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct

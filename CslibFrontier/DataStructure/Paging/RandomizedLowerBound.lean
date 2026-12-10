@@ -11,10 +11,12 @@ public import CslibFrontier.DataStructure.Online.Randomized
 public import CslibFrontier.DataStructure.Paging.Marking
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.List.FinRange
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -188,8 +190,7 @@ private theorem subphase_loop {S M : Finset α} {cost : List α → ℝ}
         have heq : σ ++ (mid ++ [i]) = (σ ++ mid) ++ [i] := (List.append_assoc _ _ _).symm
         refine subphase_loop hcost hMS hM_ne hU_ne hε σ fuel (mid ++ [i]) hmid' ?_ ?_
         · rw [heq]
-          push_cast at hfuel
-          linarith
+          cast_linarith
         · rw [heq]
           have hpos_step : 0 ≤ ε / (M.card : ℝ) := by positivity
           linarith
@@ -220,12 +221,8 @@ theorem exists_subphase {S M : Finset α} {cost : List α → ℝ}
       exact div_le_div_of_nonneg_right hU_sum hu_pos.le
     exact hdiv.trans hj_ge
   · push Not at hP0
-    have hex : ∃ i₀ ∈ M, 0 < cost (σ ++ [i₀]) - cost σ := by
-      by_contra! hall
-      have : ∑ x ∈ M, (cost (σ ++ [x]) - cost σ) ≤ 0 :=
-        Finset.sum_nonpos fun x hx => hall x hx
-      linarith
-    obtain ⟨i₀, hi₀, hε⟩ := hex
+    obtain ⟨i₀, hi₀, hε⟩ := Finset.exists_pos_of_sum_pos (s := M)
+      (f := fun x => cost (σ ++ [x]) - cost σ) (by linarith)
     set ε := cost (σ ++ [i₀]) - cost σ
     have hM_pos : (0 : ℝ) < M.card := Nat.cast_pos.mpr hM_ne.card_pos
     have hstep_pos : 0 < ε / (M.card : ℝ) := div_pos hε hM_pos
@@ -377,8 +374,7 @@ theorem exists_phases {k : ℕ} (hk : 0 < k) {S M₀ : Finset α} {cost : List �
     · have heq : σ ++ (phase ++ reqs_rest) = (σ ++ phase) ++ reqs_rest :=
         (List.append_assoc _ _ _).symm
       rw [heq]
-      push_cast
-      linarith
+      cast_linarith
 
 private theorem exists_warmup_aux {k : ℕ} :
     ∀ (xs : List α) (kept cur : Finset α),
@@ -513,10 +509,7 @@ private theorem one_le_sum_toReal_tsum {β : Type*} (π : PMF β) (S : Finset α
       _ ≤ ∑' b, π b * ∑ x ∈ S, step b x :=
         Cslib.Probability.PMF.tsum_mul_mono_support π hsum
       _ = _ := by simp only [Finset.mul_sum]
-  have hsum_ne_top : (∑ x ∈ S, ∑' b, π b * step b x) ≠ ⊤ :=
-    ENNReal.sum_ne_top.mpr fun x _ => hterm_ne_top x
-  have hreal := ENNReal.toReal_mono hsum_ne_top hsum_enn
-  rwa [ENNReal.toReal_one, ENNReal.toReal_sum (fun x _ => hterm_ne_top x)] at hreal
+  ennreal_to_real using hsum_enn
 
 /-- Every `BehavioralStrategy (problem α k)` satisfies `ObliviousPagingCost` on any `(k + 1)`-page
 subset `S` from any admissible initial cache `s₀`. -/
@@ -562,16 +555,6 @@ theorem obliviousPagingCost_behavioral {k : ℕ} (B : BehavioralStrategy (proble
       rw [sum_ite_notMem_ennreal S (B.project m)]
       exact_mod_cast hsdiff_pos
 
-omit [DecidableEq α] in
-private theorem detStrategy_costFrom_append {P : Problem} (A : DetStrategy P) (m : A.Mem) :
-    ∀ reqs₁ reqs₂ : List P.Req,
-      A.costFrom m (reqs₁ ++ reqs₂) = A.costFrom m reqs₁ + A.costFrom (A.runMem m reqs₁) reqs₂
-  | [], reqs₂ => by simp only [List.nil_append, DetStrategy.costFrom_nil, DetStrategy.runMem_nil,
-      Nat.zero_add]
-  | r :: rs, reqs₂ => by
-    simp only [List.cons_append, DetStrategy.costFrom_cons, DetStrategy.runMem_cons,
-      detStrategy_costFrom_append A (A.step m r) rs reqs₂, Nat.add_assoc]
-
 private theorem randStrategy_expectedCost_paging_le_length {k : ℕ}
     (μ : RandStrategy (problem α k)) (s₀ : Finset α) (rs : List α) :
     μ.expectedCost s₀ rs ≤ rs.length :=
@@ -596,7 +579,7 @@ theorem obliviousPagingCost_rand {k : ℕ} (μ : RandStrategy (problem α k))
           (A.cost s₀ (σ ++ [x]) : ℝ≥0∞) =
             (A.cost s₀ σ : ℝ≥0∞) + (A.costFrom (A.runMem (A.init s₀) σ) [x] : ℝ≥0∞) := by
         intro A
-        rw [A.cost_eq_costFrom hs₀, A.cost_eq_costFrom hs₀, detStrategy_costFrom_append,
+        rw [A.cost_eq_costFrom hs₀, A.cost_eq_costFrom hs₀, DetStrategy.costFrom_append,
           Nat.cast_add]
       simp only [RandStrategy.expectedCost, hA, mul_add, tsum_add]
     have hfin1 : μ.expectedCost s₀ σ ≠ ⊤ :=
@@ -628,7 +611,7 @@ theorem obliviousPagingCost_rand {k : ℕ} (μ : RandStrategy (problem α k))
     · have hA : ∀ A : DetStrategy (problem α k),
           (A.cost s₀ (σ ++ [x]) : ℝ≥0∞) = (A.cost s₀ σ : ℝ≥0∞) + stepA A x := by
         intro A
-        rw [A.cost_eq_costFrom hs₀, A.cost_eq_costFrom hs₀, detStrategy_costFrom_append,
+        rw [A.cost_eq_costFrom hs₀, A.cost_eq_costFrom hs₀, DetStrategy.costFrom_append,
           Nat.cast_add]
       simp only [RandStrategy.expectedCost, hA, mul_add, tsum_add]
     · rw [hstepA_eq]
@@ -651,8 +634,7 @@ private theorem not_competitive_of_oblivious_cost {k : ℕ} (hk : 0 < k) {s₀ S
     (hcomp : ∀ reqs offStates, (problem α k).ValidSchedule s₀ reqs offStates →
       costE reqs ≤ c * (problem α k).scheduleCost s₀ reqs offStates + b) : False := by
   have hc_ne_top : c ≠ ⊤ := ne_top_of_lt hc
-  have hc_lt : c.toReal < (harmonic k : ℝ) :=
-    (ENNReal.lt_ofReal_iff_toReal_lt hc_ne_top).mp hc
+  have hc_lt : c.toReal < (harmonic k : ℝ) := by ennreal_to_real using hc
   obtain ⟨M₀, hM₀_sub, hM₀_card⟩ :=
     Finset.exists_subset_card_eq (show k ≤ S.card by omega)
   obtain ⟨reqs₀, ss₀, hv₀, hfin₀, hcost₀⟩ := exists_warmup_to_subset hs₀ hM₀_card
@@ -672,24 +654,10 @@ private theorem not_competitive_of_oblivious_cost {k : ℕ} (hk : 0 < k) {s₀ S
   have hbase_nonneg : 0 ≤ (costE reqs₀).toReal := ENNReal.toReal_nonneg
   have honline_ge : (m : ℝ) * (harmonic k : ℝ) ≤ (costE (reqs₀ ++ reqs_p)).toReal := by linarith
   have hbound := hcomp (reqs₀ ++ reqs_p) (ss₀ ++ ss_p) hsched
-  have hrhs_ne_top :
-      c * ((problem α k).scheduleCost s₀ (reqs₀ ++ reqs_p) (ss₀ ++ ss_p) : ℝ≥0∞) + b ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr
-      ⟨ENNReal.mul_ne_top hc_ne_top (ENNReal.natCast_ne_top _), hb⟩
-  have hreal_bound := ENNReal.toReal_mono hrhs_ne_top hbound
-  rw [ENNReal.toReal_add (ENNReal.mul_ne_top hc_ne_top (ENNReal.natCast_ne_top _)) hb,
-    ENNReal.toReal_mul, ENNReal.toReal_natCast] at hreal_bound
-  have hoff_real :
-      ((problem α k).scheduleCost s₀ (reqs₀ ++ reqs_p) (ss₀ ++ ss_p) : ℝ) ≤
-        (k : ℝ) + (m : ℝ) := by
-    exact_mod_cast hoff_le
-  have hmul_le :
-      c.toReal * ((problem α k).scheduleCost s₀ (reqs₀ ++ reqs_p) (ss₀ ++ ss_p) : ℝ) ≤
-        c.toReal * ((k : ℝ) + (m : ℝ)) :=
-    mul_le_mul_of_nonneg_left hoff_real ENNReal.toReal_nonneg
+  ennreal_to_real at hbound
   have hexpand : (m : ℝ) * gap = (m : ℝ) * (harmonic k : ℝ) - c.toReal * (m : ℝ) := by
     simp only [gap]; ring
-  linarith
+  cast_nlinarith [ENNReal.toReal_nonneg (a := c)]
 
 /-- **Exact `m`-phase randomized lower-bound witness (`BehavioralStrategy`)**: from any full initial
 cache `s₀ ⊆ S` (`s₀.card = k`, `S.card = k + 1`, `0 < k`), there is a request sequence on which
@@ -1126,17 +1094,13 @@ theorem markingStrategy_not_isCompetitive_lt_two_fin_four {c b : ℝ≥0∞}
     ¬ (markingStrategy (α := Fin 4) 2 (by omega)).IsCompetitiveFrom ({0, 1} : Finset (Fin 4))
         c b := by
   have hc_ne_top : c ≠ ⊤ := ne_top_of_lt hc
-  have hc_real : c.toReal < 2 := by
-    have h2 : (2 : ℝ≥0∞) = ENNReal.ofReal 2 := by norm_num
-    rw [h2] at hc
-    exact (ENNReal.lt_ofReal_iff_toReal_lt hc_ne_top).mp hc
+  have hc_real : c.toReal < 2 := by ennreal_to_real using hc
   set gap : ℝ := 8 - 4 * c.toReal
   have hgap_pos : 0 < gap := by simp only [gap]; linarith
   obtain ⟨m, hm⟩ := exists_nat_gt ((5 * c.toReal + b.toReal) / gap)
   have hm_ineq : 5 * c.toReal + b.toReal < ((m + 1 : ℕ) : ℝ) * gap := by
     have h := (div_lt_iff₀ hgap_pos).mp hm
-    push_cast
-    linarith
+    cast_linarith
   obtain ⟨hv0, hfin0, hcost0⟩ := offline_fin4Block_first
   obtain ⟨ss_rest, hv_rest, hcost_rest⟩ := offline_fin4Block_iter m
   set reqs := (List.replicate (m + 1) fin4Block).flatten
@@ -1161,18 +1125,12 @@ theorem markingStrategy_not_isCompetitive_lt_two_fin_four {c b : ℝ≥0∞}
   intro hcomp
   have hbound := hcomp reqs offStates hv
   rw [hmark, hoff_cost] at hbound
-  have hrhs_ne_top : c * ((4 * m + 5 : ℕ) : ℝ≥0∞) + b ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top hc_ne_top (ENNReal.natCast_ne_top _), hb⟩
-  have hreal := ENNReal.toReal_mono hrhs_ne_top hbound
-  rw [ENNReal.toReal_ofReal (by positivity),
-    ENNReal.toReal_add (ENNReal.mul_ne_top hc_ne_top (ENNReal.natCast_ne_top _)) hb,
-    ENNReal.toReal_mul, ENNReal.toReal_natCast] at hreal
-  push_cast at hreal hm_ineq
+  ennreal_to_real at hbound
   simp only [gap] at hm_ineq
   have hc_nonneg : 0 ≤ c.toReal := ENNReal.toReal_nonneg
   have hexpand : ((m : ℝ) + 1) * (8 - 4 * c.toReal) =
       8 * ((m : ℝ) + 1) - c.toReal * (4 * (m : ℝ) + 4) := by ring
-  linarith
+  cast_linarith
 
 /-- **FKLMSY Section 3 (`markingStrategy` is not `H_2`-competitive on four pages)**
 [FiatKarpLubyMcGeochSleatorYoung1991]: on `Fin 4` at `k = 2`, `markingStrategy` is not

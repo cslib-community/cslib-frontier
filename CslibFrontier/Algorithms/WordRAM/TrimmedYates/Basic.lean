@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Algorithms.WordRAM.TrimmedYates.TrieRep
+public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.TrieRep
 import Mathlib.Data.List.MinMax
 import Mathlib.Order.Nat
 
@@ -118,6 +118,11 @@ theorem setMask_sdiff {d : ℕ} {C Y : Finset (Fin d)} (hY : Y ⊆ C) :
 /-- Read-only view of a depth-`d` trie whose nodes all lie in `Ico 1 bound`. -/
 def HoldsTrie (mem : ℕ → ℕ) (bound d root : ℕ) (fn : ℕ → ℕ) : Prop :=
   ∃ S ⊆ Set.Ico 1 bound, TrieRep mem d root S fn
+
+/-- Unfold `HoldsTrie` into an owned cell footprint `S ⊆ Set.Ico 1 bound` with `TrieRep`. -/
+theorem HoldsTrie.iff_exists_trieRep {mem : ℕ → ℕ} {bound d root : ℕ} {fn : ℕ → ℕ} :
+    HoldsTrie mem bound d root fn ↔ ∃ S ⊆ Set.Ico 1 bound, TrieRep mem d root S fn :=
+  Iff.rfl
 
 /-- Enlarging the address bound preserves `HoldsTrie`. -/
 theorem HoldsTrie.mono_bound {mem : ℕ → ℕ} {b b' d root : ℕ} {fn : ℕ → ℕ}

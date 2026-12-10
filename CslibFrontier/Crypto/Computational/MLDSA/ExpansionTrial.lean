@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.PriorCommitmentRefresh
--- Reads private `Boundary`, `Mask`, `Register`, `abs_common_bind`, and `commitmentTrialGame`.
-import all CslibFrontier.Crypto.Computational.MLDSA.PriorCommitmentRefresh
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofMask
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -28,7 +27,9 @@ public section
 namespace Cslib.Crypto.MLDSA.FIPS204
 open Cslib.Probability Cslib.Quantum
 
-private def rowMasks (s : Level) (row : FixedBytes 2 → FixedBytes (maskPolyBytes s))
+/-- Decode the 814 scheduled signing masks for a single signing call from a raw Algorithm 34 byte
+row. -/
+@[expose] def rowMasks (s : Level) (row : FixedBytes 2 → FixedBytes (maskPolyBytes s))
     (i : Fin 814) : Fin s.params.ℓ → Poly :=
   ringVectorCoeffs (maskFromRow s row (signingAttemptCounter s.params 0 i))
 
@@ -50,34 +51,13 @@ private theorem replace_row_mask {α : Type} (s : Level) (j : Fin 814)
     congrArg (fun p => p.bind score)
       (PMF.iid_bind_update (signingMaskLaw s.params (by cases s <;> decide)) j)
 
--- Separate the tests before the selected nonce. A terminal error prevents further attempts.
-private theorem split_firstAccepted (step : ℕ) (tryAt : ℕ → Option (Option (List Byte)))
-    (pre post start : ℕ) :
-    firstAccepted step tryAt (pre + post) start =
-      match Fin.findSome? (fun i : Fin pre => terminalReply (tryAt (start + i.val * step))) with
-      | some r => r
-      | none => firstAccepted step tryAt post (start + pre * step) := by
-  unfold firstAccepted
-  induction pre generalizing start with
-  | zero => simp [Fin.findSome?]
-  | succ pre ih =>
-    rw [Nat.succ_add, Fin.findSome?_succ]
-    have next (i : Fin pre) : start + i.succ.val * step = start + step + i.val * step := by
-      rw [Fin.val_succ, Nat.succ_mul]; omega
-    simp only [Fin.val_zero, Nat.zero_mul, Nat.add_zero, next]
-    rcases h : tryAt start with _ | (_ | sig)
-    · simp [signingRetryLoop, id_bind_eq, id_pure_eq, terminalReply, h]
-    · have eq : start + (pre + 1) * step = start + step + pre * step := by ring
-      simpa only [signingRetryLoop, id_bind_eq, id_pure_eq, id_eq, h, terminalReply,
-        Option.map_none, Option.none_or, eq] using ih (start + step)
-    · simp [signingRetryLoop, id_bind_eq, id_pure_eq, terminalReply, h]
-
-
-private def tupleReply (s : Level) (G : Xofs) (A : PublicMatrix s) (sk : PrivateKey s)
+/-- Return the first terminal reply across an explicit tuple of 814 signing masks. -/
+@[expose] def tupleReply (s : Level) (G : Xofs) (A : PublicMatrix s) (sk : PrivateKey s)
     (m : List Bool) (v : Fin 814 → Fin s.params.ℓ → Poly) : Option (List Byte) :=
   (Fin.findSome? fun i => terminalReply (G.attemptWithMask s sk A m (v i))).join
 
-private theorem tupleReply_row (s : Level) (G : Xofs) (A : PublicMatrix s) (sk : PrivateKey s)
+/-- Evaluating `tupleReply` on `rowMasks s r` equals `Xofs.signingRetries` on `maskFromRow s r`. -/
+theorem tupleReply_row (s : Level) (G : Xofs) (A : PublicMatrix s) (sk : PrivateKey s)
     (m : List Bool) (r) :
     tupleReply s G A sk m (rowMasks s r) = G.signingRetries s sk A m (maskFromRow s r) := by
   rw [Xofs.signingRetries, firstAccepted_eq_terminal]
@@ -114,7 +94,7 @@ private theorem find_updated (s : Level) (G : Xofs) (A : PublicMatrix s) (sk : P
       firstAccepted step attempt (j.val + (1 + (813 - j.val))) 0 := by
     rw [← h814, firstAccepted_eq_terminal]
     simp only [tupleReply, Nat.zero_add, addr, attempt]
-  rw [full, split_firstAccepted, ← Fin.findSome?_eq_findSome?_finRange]
+  rw [full, firstAccepted_add, ← Fin.findSome?_eq_findSome?_finRange]
   have before (i : Fin j.val) : attempt (i.val * step) =
       G.attemptWithMask s sk A m (raw (i.val * step)) := by
     have ne : i.val * step ≠ cutAt := Nat.ne_of_lt (Nat.mul_lt_mul_of_pos_right i.isLt pos)
@@ -125,9 +105,9 @@ private theorem find_updated (s : Level) (G : Xofs) (A : PublicMatrix s) (sk : P
   | some reply => rfl
   | none =>
     change firstAccepted step attempt (1 + (813 - j.val)) cutAt = _
-    rw [Nat.one_add, firstAccepted, signingRetryLoop]
+    rw [Nat.one_add, firstAccepted_succ]
     have mid : attempt cutAt = G.attemptWithMask s sk A m y := by simp [attempt]
-    simp only [id_bind_eq, id_pure_eq, id_eq, mid]
+    rw [mid]
     rcases h : G.attemptWithMask s sk A m y with _ | (_ | sig)
     · rfl
     · change firstAccepted step attempt (813 - j.val) (cutAt + step) = _
@@ -138,6 +118,8 @@ private theorem find_updated (s : Level) (G : Xofs) (A : PublicMatrix s) (sk : P
     · rfl
 
 namespace QuantumSigningForger
+
+private abbrev prob (p : PMF Bool) := (p true).toReal
 
 private theorem afterTrial_read {C : QuantumSigningForger} (s : Level) (G : Xofs)
     (A : PublicMatrix s) (sk : PrivateKey s) (q : SigningQuery) (k : Option (List Byte) →
@@ -162,29 +144,35 @@ private theorem afterTrial_read {C : QuantumSigningForger} (s : Level) (G : Xofs
     · simp only [bits, m]; rfl
     · rfl
 
-private abbrev Resume (C : QuantumSigningForger) (s : Level) :=
-  Boundary C → C.Device → List Forgery → List (Row s) → Game
+/-- Continuation from a paused `Boundary` with its retained quantum device, signing log, and
+remaining Algorithm 34 mask-expansion rows. -/
+abbrev Resume (C : QuantumSigningForger) (s : Level) :=
+  Boundary C → C.Device → List Forgery → List (ExpansionRow (maskPolyBytes s)) → Game
 
--- Pause the actual controller immediately before the indexed signing call and pass the full
--- remaining state to the specified continuation. Early termination passes the final forgery.
-private noncomputable def prefixInteraction (C : QuantumSigningForger) (s : Level) (G : Xofs)
+/-- Run the native private-expansion controller up to `cut prog i` and return the resulting
+`Boundary`, device state, signing log, and unconsumed mask rows. -/
+@[expose] noncomputable def prefixInteraction (C : QuantumSigningForger) (s : Level) (G : Xofs)
     (keys : KeyPair) (prog : C.Program Forgery) (i : ℕ) (dev : C.Device) (l : List Forgery)
-    (t : List (Row s)) :=
-  (OracleComp.interpret (OracleComp.withSampleListWhen isSigningCall (0 : Row s)
+    (t : List (ExpansionRow (maskPolyBytes s))) :=
+  (OracleComp.interpret (OracleComp.withSampleListWhen isSigningCall
+    (0 : ExpansionRow (maskPolyBytes s))
     (fun row => C.signingCommand G (fun q => G.signWithExpansionRow s keys.secretKey q row)))
     (cut (C := C) prog i)).run ((dev, l), t)
 
-private noncomputable def prefixRun (C : QuantumSigningForger) (s : Level) (G : Xofs)
+/-- Pause the native private-expansion controller before signing call `i` and hand the resulting
+state to `resume`. -/
+@[expose] noncomputable def prefixRun (C : QuantumSigningForger) (s : Level) (G : Xofs)
     (keys : KeyPair) (prog : C.Program Forgery) (i : ℕ) (dev : C.Device) (l : List Forgery)
-    (t : List (Row s)) (resume : Resume C s) : Game :=
+    (t : List (ExpansionRow (maskPolyBytes s))) (resume : Resume C s) : Game :=
   (C.prefixInteraction s G keys prog i dev l t).bind fun (x, (d, log), rest) => resume x d log rest
 
-private theorem prefixRun_step (C : QuantumSigningForger) (s : Level) (G keys)
+/-- Unfold one `liftBind` step of `prefixRun` when `cut` pushes through `cmd`. -/
+theorem prefixRun_step (C : QuantumSigningForger) (s : Level) (G keys)
     {cmd : Request C} (k : _ → C.Program Forgery) (i i' : ℕ)
     (push : cut (C := C) (.liftBind cmd k) i =
       .liftBind cmd (fun b => cut (C := C) (k b) i')) (dev log rows) (resume : Resume C s) :
     C.prefixRun s G keys (.liftBind cmd k) i dev log rows resume =
-    ((OracleComp.withSampleListWhen isSigningCall (0 : Row s)
+    ((OracleComp.withSampleListWhen isSigningCall (0 : ExpansionRow (maskPolyBytes s))
       (fun row => C.signingCommand G (fun q => G.signWithExpansionRow s keys.secretKey q row))
       cmd).run ((dev, log), rows)).bind fun (b, (d, l), t) =>
         C.prefixRun s G keys (k b) i' d l t resume := by
@@ -197,8 +185,8 @@ private theorem prefixRun_step (C : QuantumSigningForger) (s : Level) (G keys)
 -- Past native replies depend only on the rows they have consumed. At a signing boundary all
 -- those rows have been spent. Early termination leaves the unused rows before the suffix.
 private theorem prefixRun_split (C : QuantumSigningForger) (s : Level) (G : Xofs) (keys : KeyPair)
-    (prog : C.Program Forgery) (d : C.Device) (log : List Forgery) (pre suffix : List (Row s))
-    (resume : Resume C s) :
+    (prog : C.Program Forgery) (d : C.Device) (log : List Forgery)
+    (pre suffix : List (ExpansionRow (maskPolyBytes s))) (resume : Resume C s) :
     C.prefixRun s G keys prog pre.length d log (pre ++ suffix) resume =
       C.prefixRun s G keys prog pre.length d log pre (fun x st l t =>
         resume x st l (match x with | .finished _ => t ++ suffix | .signing .. => suffix)) := by
@@ -240,14 +228,18 @@ private theorem cut_resume (C : QuantumSigningForger) (prog : C.Program Forgery)
     on_goal 5 => rfl
     all_goals exact congrArg (PFunctor.FreeM.liftBind _) (funext fun r => ih r _)
 
-private theorem prefixRun_mix {V : Type} (C : QuantumSigningForger) (s : Level)
+/-- Replace a randomized continuation `resume y` at a signing boundary with `ref` when they agree
+on finished boundaries and after averaging over the uniform row consumed at the boundary. -/
+theorem prefixRun_mix {V : Type} (C : QuantumSigningForger) (s : Level)
     (G : Xofs) (keys : KeyPair) (μ : PMF V) (resume : V → Resume C s) (ref : Resume C s)
     (finish : ∀ y f d l t, resume y (.finished f) d l t = ref (.finished f) d l t)
-    (sign : ∀ q k d l t, ((PMF.uniformOfFintype (Row s)).bind fun r =>
+    (sign : ∀ q k d l t, ((PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
         μ.bind fun y => resume y (.signing q k) d l (r :: t)) =
-      (PMF.uniformOfFintype (Row s)).bind fun r => ref (.signing q k) d l (r :: t))
-    (prog : C.Program Forgery) (dev : C.Device) (log : List Forgery) (pre rows : List (Row s)) :
-    let U := PMF.uniformOfFintype (Row s)
+      (PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
+        ref (.signing q k) d l (r :: t))
+    (prog : C.Program Forgery) (dev : C.Device) (log : List Forgery)
+    (pre rows : List (ExpansionRow (maskPolyBytes s))) :
+    let U := PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))
     (U.bind fun r => μ.bind fun y =>
       C.prefixRun s G keys prog pre.length dev log (pre ++ r :: rows) (resume y)) =
     U.bind fun r => C.prefixRun s G keys prog pre.length dev log (pre ++ r :: rows) ref := by
@@ -260,17 +252,20 @@ private theorem prefixRun_mix {V : Type} (C : QuantumSigningForger) (s : Level)
   | finished f => simp only [finish, PMF.bind_const]
   | signing q k => exact sign q k d l rows
 
-private theorem prefixRun_eq {V : Type} (C : QuantumSigningForger) (s : Level) (G : Xofs)
+/-- Identify `prefixRun` followed by a randomized continuation with `expansionContinuation` when
+the continuation matches native signing on average over the uniform boundary row. -/
+theorem prefixRun_eq {V : Type} (C : QuantumSigningForger) (s : Level) (G : Xofs)
     (keys : KeyPair) (A : PublicMatrix s) (μ : PMF V) (resume : V → Resume C s)
     (finish : ∀ y f d l t, resume y (.finished f) d l t =
       C.expansionContinuation s G A keys (.pure f) d l t)
-    (sign : ∀ q k d l t, ((PMF.uniformOfFintype (Row s)).bind fun r =>
+    (sign : ∀ q k d l t, ((PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
         μ.bind fun y => resume y (.signing q k) d l (r :: t)) =
-      (PMF.uniformOfFintype (Row s)).bind fun r =>
+      (PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
         let sig := G.signWithExpansionRow s keys.secretKey q r
         C.expansionContinuation s G A keys (k sig) d (q.logReply sig l) t)
-    (prog : C.Program Forgery) (dev : C.Device) (log : List Forgery) (pre rows : List (Row s)) :
-    let U := PMF.uniformOfFintype (Row s)
+    (prog : C.Program Forgery) (dev : C.Device) (log : List Forgery)
+    (pre rows : List (ExpansionRow (maskPolyBytes s))) :
+    let U := PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))
     (U.bind fun r => μ.bind fun y =>
       C.prefixRun s G keys prog pre.length dev log (pre ++ r :: rows) (resume y)) =
     U.bind fun r => C.expansionContinuation s G A keys prog dev log (pre ++ r :: rows) := by
@@ -278,7 +273,8 @@ private theorem prefixRun_eq {V : Type} (C : QuantumSigningForger) (s : Level) (
   let full : Resume C s := fun x d l t =>
     C.expansionContinuation s G A keys (resumeProgram x) d l t
   have ordinary (q : SigningQuery) (k : Option (List Byte) → C.Program Forgery) (d : C.Device)
-      (l : List Forgery) (r : Row s) (t : List (Row s)) :
+      (l : List Forgery) (r : ExpansionRow (maskPolyBytes s))
+      (t : List (ExpansionRow (maskPolyBytes s))) :
       full (.signing q k) d l (r :: t) = C.expansionContinuation s G A keys
         (k (G.signWithExpansionRow s keys.secretKey q r)) d
         (q.logReply (G.signWithExpansionRow s keys.secretKey q r) l) t := by
@@ -286,7 +282,8 @@ private theorem prefixRun_eq {V : Type} (C : QuantumSigningForger) (s : Level) (
     change measured _ _ (OracleComp.query (.inr (.inr q)) >>= k) _ _ _ = _
     simp only [measured_sign (C := C) (ask := q) (k := k), tapeReply, List.headD_cons,
       List.tail_cons, PMF.pure_bind]
-  have ref (t : List (Row s)) : C.prefixRun s G keys prog pre.length dev log t full =
+  have ref (t : List (ExpansionRow (maskPolyBytes s))) :
+      C.prefixRun s G keys prog pre.length dev log t full =
       C.expansionContinuation s G A keys prog dev log t := by
     conv_rhs => rw [← C.cut_resume prog pre.length]
     simp only [full, prefixRun, prefixInteraction, expansionContinuation, scored,
@@ -297,8 +294,8 @@ private theorem prefixRun_eq {V : Type} (C : QuantumSigningForger) (s : Level) (
 
 private noncomputable def readUntil (C : QuantumSigningForger) (s : Level) (G : Xofs)
     (A : PublicMatrix s) (keys : KeyPair) (sk : PrivateKey s) (prog : C.Program Forgery)
-    (i : ℕ) (j : Fin 814) (dev : C.Device) (log : List Forgery) (rows : List (Row s))
-    (y : Mask s) : Game :=
+    (i : ℕ) (j : Fin 814) (dev : C.Device) (log : List Forgery)
+    (rows : List (ExpansionRow (maskPolyBytes s))) (y : SigningMask s) : Game :=
   C.prefixRun s G keys prog i dev log rows fun x d l t =>
     let (next, signed, rest) := afterTrial s G A sk j y x (nativePreparation s G A sk j x t) l t
     C.expansionContinuation s G A keys next d signed rest
@@ -306,8 +303,9 @@ private noncomputable def readUntil (C : QuantumSigningForger) (s : Level) (G : 
 private theorem readUntil_eq (C : QuantumSigningForger) (s : Level) (G : Xofs) (keys : KeyPair)
     (sk : PrivateKey s) (A : PublicMatrix s) (key : decodePrivate s keys.secretKey = some sk)
     (mat : G.expandA s sk.rho = some A) (prog : C.Program Forgery)
-    (j : Fin 814) (dev : C.Device) (log : List Forgery) (pre rows : List (Row s)) :
-    let U := PMF.uniformOfFintype (Row s)
+    (j : Fin 814) (dev : C.Device) (log : List Forgery)
+    (pre rows : List (ExpansionRow (maskPolyBytes s))) :
+    let U := PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))
     let μ := signingMaskLaw s.params (by cases s <;> decide)
     (U.bind fun r => μ.bind fun y =>
       C.readUntil s G A keys sk prog pre.length j dev log (pre ++ r :: rows) y) =
@@ -319,7 +317,7 @@ private theorem readUntil_eq (C : QuantumSigningForger) (s : Level) (G : Xofs) (
     let reply v := if 255 < q.context.length then none else tupleReply s G A sk m v
     let score v := C.expansionContinuation s G A keys (k (reply v)) dev
       (q.logReply (reply v) log) rows
-    have native (r : Row s) : G.signWithExpansionRow s keys.secretKey q r =
+    have native (r : ExpansionRow (maskPolyBytes s)) : G.signWithExpansionRow s keys.secretKey q r =
         reply (rowMasks s r) := by
       by_cases large : 255 < q.context.length
       · simp [Xofs.signWithExpansionRow, reply, large, Nat.not_le.mpr large]
@@ -328,21 +326,26 @@ private theorem readUntil_eq (C : QuantumSigningForger) (s : Level) (G : Xofs) (
     simp only [afterTrial_read, native]
     exact replace_row_mask s j score
 
-private theorem uniform_tape_eq (s : Level) {n : ℕ} (i : Fin n)
-    (left right : List (Row s) → Game)
+/-- Prove equality of two games averaged over a uniform `n`-row tape by proving equality after
+averaging over the single row at index `i`. -/
+theorem uniform_tape_eq (s : Level) {n : ℕ} (i : Fin n)
+    (left right : List (ExpansionRow (maskPolyBytes s)) → Game)
     (same : ∀ pre rows, pre.length = i.val →
-      ((PMF.uniformOfFintype (Row s)).bind fun r => left (pre ++ r :: rows)) =
-      (PMF.uniformOfFintype (Row s)).bind fun r => right (pre ++ r :: rows)) :
-    let U := PMF.uniformOfFintype (Fin n → Row s)
+      ((PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
+        left (pre ++ r :: rows)) =
+      (PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
+        right (pre ++ r :: rows)) :
+    let U := PMF.uniformOfFintype (Fin n → ExpansionRow (maskPolyBytes s))
     (U.bind fun v => left (List.ofFn v)) = U.bind fun v => right (List.ofFn v) := by
   intro U
-  have split (v : Fin n → Row s) (r : Row s) : List.ofFn (Function.update v i r) =
+  have split (v : Fin n → ExpansionRow (maskPolyBytes s)) (r : ExpansionRow (maskPolyBytes s)) :
+      List.ofFn (Function.update v i r) =
       (List.ofFn v).take i.val ++ r :: (List.ofFn v).drop (i.val + 1) := by
     rw [← (List.set_eq_take_append_cons_drop ..).trans (ite_eq_left (by simp))]
     refine List.ext_getElem (by simp) fun h h₁ _ => ?_
     simp [List.getElem_set, Function.update_apply, Fin.ext_iff, eq_comm]
-  have mix (f : List (Row s) → Game) :
-      (U.bind fun v => (PMF.uniformOfFintype (Row s)).bind fun r =>
+  have mix (f : List (ExpansionRow (maskPolyBytes s)) → Game) :
+      (U.bind fun v => (PMF.uniformOfFintype (ExpansionRow (maskPolyBytes s))).bind fun r =>
         f (List.ofFn (Function.update v i r))) = U.bind (fun v => f (List.ofFn v)) :=
     PMF.uniformOfFintype_bind_bind_adaptiveUpdate (fun _ => i) (fun _ _ => rfl)
       (fun v => f (List.ofFn v))
@@ -354,7 +357,7 @@ private theorem uniform_tape_eq (s : Level) {n : ℕ} (i : Fin n)
 private theorem uniform_readUntil (C : QuantumSigningForger) (s : Level) (G : Xofs) (keys : KeyPair)
     (sk : PrivateKey s) (A : PublicMatrix s) (key : decodePrivate s keys.secretKey = some sk)
     (mat : G.expandA s sk.rho = some A) {n : ℕ} (i : Fin n) (j : Fin 814) :
-    let U := PMF.uniformOfFintype (Fin n → Row s)
+    let U := PMF.uniformOfFintype (Fin n → ExpansionRow (maskPolyBytes s))
     let μ := signingMaskLaw s.params (by cases s <;> decide)
     let prog := C.program keys.publicKey
     (U.bind fun rs => μ.bind fun y =>
@@ -366,12 +369,14 @@ private theorem uniform_readUntil (C : QuantumSigningForger) (s : Level) (G : Xo
     (C.expansionContinuation s G A keys prog C.initialDevice []) fun pre rows len => by
     simpa only [len] using C.readUntil_eq s G keys sk A key mat prog j C.initialDevice [] pre rows
 
-private theorem read_at_generated (C : QuantumSigningForger) (s : Level) (H : Xofs)
+/-- Averaging the read-only `commitmentTrialGame` over uniform row tapes recovers
+`expansionContinuation` averaged over the uniform digest register. -/
+theorem read_at_generated (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (seed : FixedBytes 32) (keys : KeyPair) (kg : H.keyGen s seed = some keys)
     {n : ℕ} (i : Fin n) (j : Fin 814) :
-    let rows := PMF.uniformOfFintype (Fin n → Row s)
+    let rows := PMF.uniformOfFintype (Fin n → ExpansionRow (maskPolyBytes s))
     (rows.bind fun rs => C.commitmentTrialGame s H keys i j (List.ofFn rs) false) =
-      (PMF.uniformOfFintype (Register s)).bind fun D =>
+      (PMF.uniformOfFintype (DigestMap s)).bind fun D =>
         let G := H.withDigestRegister s D
         match G.expandA s (keys.publicKey.take 32) with
         | some A => rows.bind fun rs => C.expansionContinuation s G A keys
@@ -383,7 +388,7 @@ private theorem read_at_generated (C : QuantumSigningForger) (s : Level) (H : Xo
     rw [pk, take_encodePublic, mat]
   simp only [commitmentTrialGame, sk, mat, pmf_norm,
     Xofs.expandA_congr (K := H.withDigestRegister s _) (H := H) rfl s, pub]
-  have eval (priv : PrivateKey s) D (rs : Fin n → Row s) y : ∀ v,
+  have eval (priv : PrivateKey s) D (rs : Fin n → ExpansionRow (maskPolyBytes s)) y : ∀ v,
       C.nativeStage s H D pair.A priv keys i j (List.ofFn rs) false y v =
       C.readUntil s (H.withDigestRegister s D) pair.A keys priv (C.program keys.publicKey)
         i j C.initialDevice [] (List.ofFn rs) y := fun _ => rfl
@@ -395,26 +400,27 @@ private theorem read_at_generated (C : QuantumSigningForger) (s : Level) (H : Xo
 /-- The private-expansion signing experiment with one selected attempt. The actual seeded
 setup and the entire private row tape are sampled before running the forger. At that attempt
 the signer reads the shared digest, or writes a fresh digest and retains it on rejection. -/
-noncomputable def expansionTrialGame (C : QuantumSigningForger) (s : Level) (base : Xofs)
+@[expose] noncomputable def expansionTrialGame (C : QuantumSigningForger) (s : Level) (base : Xofs)
     (a b : ℕ) {n : ℕ} (i : Fin n) (j : Fin 814) (write : Bool) : Game := do
   let H ← base.uniformPrefixes a b
   let seed ← PMF.uniformOfFintype (FixedBytes 32)
   let some keys := H.keyGen s seed | return false
-  let rows ← PMF.uniformOfFintype (Fin n → Row s)
+  let rows ← PMF.uniformOfFintype (Fin n → ExpansionRow (maskPolyBytes s))
   C.commitmentTrialGame s H keys i j (List.ofFn rows) write
 
--- The independent uniform register can be reinstalled in a seeded raw-stream game without
--- changing its distribution, including on inputs whose raw SHAKE domains overlap.
-private theorem average_register (s : Level) (base : Xofs) {a b : ℕ}
+/-- Reinstalling a uniform commitment digest register preserves any seeded game averaged over
+`uniformPrefixes` when `a` and `b` cover the commitment input and digest widths. -/
+theorem average_register (s : Level) (base : Xofs) {a b : ℕ}
     (ha : s.commitmentInputBits ≤ a) (hb : digestBytes s ≤ b)
     (source target : Xofs → FixedBytes 32 → Game)
-    (law : ∀ H seed, source H seed = (PMF.uniformOfFintype (Register s)).bind fun D =>
+    (law : ∀ H seed, source H seed = (PMF.uniformOfFintype (DigestMap s)).bind fun D =>
       target (H.withDigestRegister s D) seed) :
     let U := PMF.uniformOfFintype (FixedBytes 32)
     ((base.uniformPrefixes a b).bind fun H => U.bind (source H)) =
       (base.uniformPrefixes a b).bind fun H => U.bind (target H) := by
   intro U
-  have reg := congrArg (fun p : PMF (Register s × Xofs) => p.bind fun x => U.bind (target x.2))
+  have reg := congrArg (fun p : PMF (DigestMap s × Xofs) =>
+      p.bind fun x => U.bind (target x.2))
     (base.uniformPrefixes_digestRegister s ha hb)
   simp only [pmf_norm] at reg
   rw [← reg]
@@ -438,26 +444,32 @@ theorem expansionTrialGame_read_eq_freshExpansionGame (C : QuantumSigningForger)
   | none => simp
   | some keys => exact C.read_at_generated s H seed keys kg i j
 
-private def generatedMatrix (s : Level) (H : Xofs) (seed : FixedBytes 32) :
+/-- Public matrix produced by `H.keyGen s seed` followed by `H.expandA`. -/
+@[expose] def generatedMatrix (s : Level) (H : Xofs) (seed : FixedBytes 32) :
     Option (PublicMatrix s) := do
   let keys ← H.keyGen s seed
   H.expandA s (keys.publicKey.take 32)
 
-private theorem seeded_gap_le (s : Level) (base : Xofs) (a b : ℕ)
+/-- Average a per-oracle, per-seed probability difference bound controlled by `generatedMatrix` over
+`uniformPrefixes` and uniform key-generation seeds. -/
+theorem seeded_gap_le (s : Level) (base : Xofs) (a b : ℕ)
     (test : Bool → Xofs → FixedBytes 32 → Game) (cost : Option (PublicMatrix s) → ℝ)
-    (point : ∀ H seed, |prob (test true H seed) - prob (test false H seed)| ≤
+    (point : ∀ H seed, |(test true H seed true).toReal - (test false H seed true).toReal| ≤
       cost (generatedMatrix s H seed)) :
     let law := PMF.uniformOfFintype (FixedBytes 32)
     let matrices := (base.uniformPrefixes a b).bind fun H => law.map (generatedMatrix s H)
-    |prob ((base.uniformPrefixes a b).bind fun H => law.bind (test true H)) -
-      prob ((base.uniformPrefixes a b).bind fun H => law.bind (test false H))| ≤
+    |(((base.uniformPrefixes a b).bind fun H => law.bind (test true H)) true).toReal -
+      (((base.uniformPrefixes a b).bind fun H => law.bind (test false H)) true).toReal| ≤
       ∑ A, (matrices A).toReal * cost A := by
   classical
   intro law matrices
-  unfold matrices Xofs.uniformPrefixes
-  simp only [PMF.bind_map, Function.comp_def, PMF.sum_bind_mul, PMF.sum_map_mul]
+  unfold matrices
+  rw [Xofs.uniformPrefixes_eq_independentTables]
+  simp only [pmf_norm, PMF.sum_bind_mul, PMF.sum_map_mul]
   refine (PMF.abs_bind_sub_le_meanAbsDiffAt _ true _ _).trans
-    (Finset.sum_le_sum fun table _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg)
+    (Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg)
+  refine (PMF.abs_bind_sub_le_meanAbsDiffAt _ true _ _).trans
+    (Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg)
   exact (PMF.abs_bind_sub_le_meanAbsDiffAt _ true _ _).trans
     (Finset.sum_le_sum fun seed _ =>
       mul_le_mul_of_nonneg_left (point _ seed) ENNReal.toReal_nonneg)
@@ -483,7 +495,7 @@ theorem abs_expansionTrialGame_write_sub_freshExpansionGame_le (C : QuantumSigni
   classical
   intro matrices win orig
   let law := PMF.uniformOfFintype (FixedBytes 32)
-  let U := PMF.uniformOfFintype (Fin n → Row s)
+  let U := PMF.uniformOfFintype (Fin n → ExpansionRow (maskPolyBytes s))
   let cost (A : Option (PublicMatrix s)) : ℝ := A.elim 0 fun M =>
     let δ := (commitmentGuessProbability s.params (by cases s <;> decide) M).toReal
     2 * (4 * qH * √δ + (815 * i.val + (1 + j.val)) * δ)
@@ -499,8 +511,9 @@ theorem abs_expansionTrialGame_write_sub_freshExpansionGame_le (C : QuantumSigni
       obtain ⟨rho, pair, mat, pk, sk, _⟩ := privateKey_of_keyGen kg
       simp only [test, kg, generatedMatrix, Option.bind_eq_bind, Option.bind_some, pk,
         take_encodePublic, mat]
-      apply abs_common_bind
-      intro rs
+      rw [prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability, ← Game.coe_advantage]
+      refine Game.advantage_bind_le U _ _ fun rs => ?_
+      rw [Game.coe_advantage]
       simpa only [Game.coe_succProbability, prob, sk, mat, Option.bind_eq_bind, Option.bind_some,
         Option.pure_def, Option.getD_some, cost, Option.elim_some] using
         C.abs_commitmentTrialGame_write_sub_read_le s H keys i j (List.ofFn rs) hash

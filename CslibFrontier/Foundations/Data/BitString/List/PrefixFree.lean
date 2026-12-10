@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.InformationTheory.Coding.PrefixFree
 import CslibFrontier.Foundations.Data.Nat.Bits
 import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -54,8 +53,9 @@ together with two basic binary prefix-free codes in `Cslib.BitString`:
   relations on tails.
 * `Cslib.BitString.finIdxBits_injective`,
   `Cslib.BitString.isPrefixFree_range_finIdxBits`,
-  `Cslib.BitString.clog_two_lt_logb_add_one`: fixed-width index code properties and ceiling slack
-  `(Nat.clog 2 K : ℝ) < Real.logb 2 K + 1`.
+  `Cslib.BitString.clog_two_lt_logb_add_one`,
+  `Cslib.BitString.clog_two_lt_logb_add_one_of_le`: fixed-width index code properties and ceiling
+  slack bounds `(Nat.clog 2 K : ℝ) < Real.logb 2 K + 1`.
 * `Cslib.BitString.encodeFintype`, `Cslib.BitString.encodeMemFinset`,
   `Cslib.BitString.encodeRestr`: canonical binary encodings, exact lengths, and injectivity for
   finite types, subsets, and restricted maps (`encodeFintype_injective`, `encodeMemFinset_inj`,
@@ -235,6 +235,13 @@ theorem clog_two_lt_logb_add_one {K : ℕ} (hK : 1 ≤ K) :
     (Nat.clog 2 K : ℝ) < Real.logb 2 K + 1 := by
   rw [← Real.natCeil_logb_natCast]
   exact Nat.ceil_lt_add_one (Real.logb_nonneg (by norm_num) (by exact_mod_cast hK))
+
+/-- Monotone ceiling-log slack bound: for `1 ≤ a` and `(a : ℝ) ≤ b`,
+`⌈log₂ a⌉ < log₂ b + 1`. -/
+theorem clog_two_lt_logb_add_one_of_le {a : ℕ} {b : ℝ} (ha : 1 ≤ a) (hab : (a : ℝ) ≤ b) :
+    (Nat.clog 2 a : ℝ) < Real.logb 2 b + 1 :=
+  (clog_two_lt_logb_add_one ha).trans_le
+    (add_le_add (Real.logb_le_logb_of_le one_lt_two (by exact_mod_cast ha) hab) le_rfl)
 
 /-! ### Elias gamma positive-integer code (`eliasGamma`) -/
 

@@ -12,10 +12,9 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
 import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedExtraction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Executable extraction of observations and retained seeds
@@ -76,12 +75,8 @@ theorem isPPTOn_extractWordObservations {α : Type} {input : α ↪ List Bool}
     (houtput : ComputableInPolyTime outputBits input encUnary)
     (hobservations : ComputableInPolyTime observations input (encList encBits)) :
     IsPPTOn input encBits
-      (fun a => extractWordObservations (bound a) (outputBits a) (observations a)) := by
-  exact LinearHash.isPPTOn_extract houtput (ComputableInPolyTime.bitsFlatten
-    (ComputableInPolyTime.mapWithInput (f := fun a word => padWord (bound a) word) hobservations
-      (ComputableInPolyTime.bitsPadWord
-        (hbound.comp (ComputableInPolyTime.fst input encBits))
-        (ComputableInPolyTime.snd input encBits))))
+      (fun a => extractWordObservations (bound a) (outputBits a) (observations a)) :=
+  LinearHash.isPPTOn_extract houtput (by realize_ppt)
 
 attribute [program_certificate] isPPTOn_extractWordObservations
 
@@ -160,9 +155,7 @@ theorem SamplablePair.SeedRealization.extract_word_observations {pair : Samplabl
   dsimp only
   simp only [ProbComp.eval_uniform]
   rw [← hrealTest, uniformList_add]
-  simp only [count, extractWordObservations, OracleComp.replicate_map, ProbComp.eval_bind,
-    ProbComp.eval_map, uniformList, PMF.bind_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
-  simp only [monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
+  simp only [count, extractWordObservations, OracleComp.replicate_map, uniformList, pmf_norm]
 
 /-- Hash complete sampler seeds while retaining every sampled observation and label. -/
 noncomputable def extractWordSeeds (count seedBits outputBits : ℕ)
@@ -180,8 +173,7 @@ theorem isPPTOn_extractWordSeeds {α : Type} {input : α ↪ List Bool}
       (encList (encProd (encProd encBits encBool) encBits))) :
     IsPPTOn input (encProd encLabeledSamples (encProd encBits encBits))
       (fun a => extractWordSeeds (count a) (seedBits a) (outputBits a) (samples a)) := by
-  unfold extractWordSeeds
-  ppt
+  realize_ppt [extractWordSeeds]
 
 attribute [program_certificate] isPPTOn_extractWordSeeds
 

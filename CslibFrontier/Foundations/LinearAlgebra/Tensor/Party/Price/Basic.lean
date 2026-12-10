@@ -52,7 +52,7 @@ open Finset Filter
 
 section Field
 
-variable {K : Type} [Field K]
+variable {K : Type*} [Field K]
 
 section Finite
 
@@ -228,7 +228,7 @@ end Field
 
 section CommSemiring
 
-variable {K : Type} [CommSemiring K]
+variable {K : Type*} [CommSemiring K]
 
 /-- The entries of the unit tensor with two legs (a wire before it is placed). -/
 theorem unit_two_entry {n : ℕ} (y : Fin 2 → Fin n) :
@@ -250,7 +250,7 @@ variable (K) in
 end CommSemiring
 
 /-- A spectral point at a product of wires of dimensions `n e ≥ 1`. -/
-theorem SpectralPoint.apply_wires {K : Type} [Field K] {I E : Type} [Fintype I] [DecidableEq I]
+theorem SpectralPoint.apply_wires {K : Type*} [Field K] {I E : Type} [Fintype I] [DecidableEq I]
     [Fintype E] [DecidableEq E] (F : SpectralPoint K I) (a b : E → I) {n : E → ℕ}
     (hn : ∀ e, 1 ≤ n e) : F (wires K a b n) = ∏ e, (n e : ℝ) ^ F.wireExponent (a e) (b e) := by
   rw [wires, F.map_prod]

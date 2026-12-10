@@ -1,13 +1,28 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Karn Seth, Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Karn Seth, Abdulrahman Diaa
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Protocols.AnonymousToken.RandomTarget
+import CslibFrontier.Crypto.Protocols.UOV.Attacks
+import CslibFrontier.Crypto.Protocols.UOV.Games
 import CslibFrontier.Crypto.Protocols.VOLE.Basic
+import CslibFrontier.Crypto.Protocols.VOLE.PSI
+import CslibFrontier.Crypto.Protocols.VOLE.RingMulCheck
+import Mathlib.Tactic.NormNum.Prime
+
+set_option linter.privateModule false
 
 /-!
-# Tests for VOLE correlations, IT-MACs, and a linear Sigma protocol
+# Core VOLE, ring VOLE, PSI, and composition tests
+-/
+
+/-!
+## Tests for VOLE correlations, IT-MACs, and a linear Sigma protocol
 
 Concrete examples over `ZMod 5` and `ZMod 7` exercising `VOLECorrelation`, `voleSample`,
 `voleIdealDist`, linear homomorphism (`add`, `smul`, `addConst`, `Valid.linearComb`), witness
@@ -21,7 +36,7 @@ namespace CslibFrontierTests.Crypto.VOLE
 
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.VOLE
 
-instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
 /-- A concrete length-2 VOLE correlation over `ZMod 5` with `u = ![2, 4]`, `v = ![1, 3]`, and
 global key `Δ = 3`. -/
@@ -154,3 +169,329 @@ example :
 end SigmaTest
 
 end CslibFrontierTests.Crypto.VOLE
+
+/-!
+## Tests for IT-MACs and the masked multiplication check over `ZMod n`
+
+The bounds of `RingMAC.lean` and `RingMulCheck.lean` are instantiated at the Damgård–Jurik
+modulus `n = (3 * 5) ^ 2 = 225`, whose smallest prime factor is `3`. The binding bound `75` and the
+quadratic bound `150` are attained, so the premises are satisfiable and the bounds are not
+vacuous. Small cases over `ZMod 15` are checked by evaluation, and the masked multiplication check
+is run on concrete values.
+-/
+
+namespace CslibFrontierTests.Crypto.VOLERing
+
+open Cslib Cslib.Probability Cslib.Crypto.Protocols.VOLE
+open scoped ENNReal
+
+/-- The smallest prime factor of the Damgård–Jurik modulus `(3 * 5) ^ 2 = 225` is `3`. -/
+theorem minFac_225 : Nat.minFac 225 = 3 :=
+  Nat.minFac_mul_pow (p := 3) (q := 5) (ζ := 2) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num)
+
+/-! ### Root counts by evaluation over `ZMod 15` -/
+
+-- `5 * Δ = 0` has the `5 = 15 / 3` roots `0, 3, 6, 9, 12`.
+example : (Finset.univ.filter fun delta : ZMod 15 => 5 * delta = 0).card = 5 := by decide
+
+-- `5 * χ ^ 2 - 5 * χ = 0` has `10 = 2 * (15 / 3)` roots.
+example : (Finset.univ.filter fun χ : ZMod 15 => 5 * χ ^ 2 + -5 * χ + 0 = 0).card = 10 := by
+  decide
+
+/-! ### IT-MAC binding at `n = 225` -/
+
+/-- A forged opening `x' = 1 ≠ 0 = x` passes for at most `75` keys. -/
+example (m m' : ZMod 225) :
+    (Finset.univ.filter fun delta : ZMod 225 => 0 * delta + m = 1 * delta + m').card ≤ 75 := by
+  simpa [minFac_225] using card_filter_mac_eq_le (n := 225) (x := 0) (x' := 1) m m' (by decide)
+
+/-- The bound `75` is attained by the value gap `ringMacGap 225 = 75`. -/
+example : ringMacGap 225 = 75 := by
+  simp [ringMacGap, minFac_225]
+
+example : ringMacGap 225 ≠ 0 :=
+  ringMacGap_ne_zero (by norm_num)
+
+example (x m : ZMod 225) :
+    (Finset.univ.filter fun delta : ZMod 225 =>
+      x * delta + m = (x + ringMacGap 225) * delta + m).card = 75 := by
+  simpa [minFac_225] using card_filter_mac_ringMacGap x m
+
+/-- A forged vector opening passes under a uniform key with probability at most `1 / 3`. -/
+example (v v' : Fin 2 → ZMod 225) :
+    (PMF.uniformOfFintype (ZMod 225)).toOuterMeasure
+      {delta : ZMod 225 | ∀ i, ![1, 2] i * delta + v i = ![1, 3] i * delta + v' i} ≤
+      1 / 3 := by
+  have h := toOuterMeasure_voleVerifyOpening_le_minFac (n := 225) (x := ![1, 2])
+    (x' := ![1, 3]) (v := v) (v' := v') (by decide)
+  rw [minFac_225] at h
+  exact_mod_cast h
+
+/-- The paper's form of Lemma 3 at `(p, q, ζ) = (3, 5, 2)`. -/
+example (v v' : Fin 1 → ZMod ((3 * 5) ^ 2)) :
+    (PMF.uniformOfFintype (ZMod ((3 * 5) ^ 2))).toOuterMeasure
+      {delta | ∀ i, ![0] i * delta + v i = ![1] i * delta + v' i} ≤ 1 / (3 : ℝ≥0∞) := by
+  have h := toOuterMeasure_voleVerifyOpening_le_inv_prime (p := 3) (q := 5) (ζ := 2)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (x := ![0]) (x' := ![1]) (v := v)
+    (v' := v') (by decide)
+  exact_mod_cast h
+
+/-! ### Quadratic root bound at `n = 225` -/
+
+/-- The paper's form of Lemma 4: at most `2 * 3 ^ 1 * 5 ^ 2 = 150` roots. -/
+example (b c : ZMod ((3 * 5) ^ 2)) :
+    (Finset.univ.filter fun χ : ZMod ((3 * 5) ^ 2) => 7 * χ ^ 2 + b * χ + c = 0).card ≤
+      2 * 3 ^ (2 - 1) * 5 ^ 2 :=
+  card_filter_quadratic_eq_zero_le_mul_pow (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) b c (by decide)
+
+example (b c : ZMod 225) :
+    (Finset.univ.filter fun χ : ZMod 225 => 7 * χ ^ 2 + b * χ + c = 0).card ≤ 150 := by
+  simpa [minFac_225] using card_filter_quadratic_eq_zero_le (n := 225) (a := 7) b c (by decide)
+
+/-- The bound `150` is attained. -/
+example :
+    (Finset.univ.filter fun χ : ZMod 225 =>
+      ringMacGap 225 * χ ^ 2 + -ringMacGap 225 * χ + 0 = 0).card = 150 := by
+  simpa [minFac_225] using card_filter_quadratic_ringMacGap (n := 225) (by norm_num)
+
+/-- Fibres of `ZMod 225 → ZMod 3` have `75` elements. -/
+example (r : ZMod 3) :
+    (Finset.univ.filter fun x : ZMod 225 =>
+      ZMod.castHom (show 3 ∣ 225 by norm_num) (ZMod 3) x = r).card = 75 :=
+  ZMod.card_filter_castHom_eq _ r
+
+/-! ### The masked multiplication check -/
+
+/-- The honest coefficients for `x = 2`, `y = 3`, `z = 6` with masks `1, 4, 5` and `r = 7`,
+`m_r = 8` pass at the key `Δ = 9` over `ZMod 225`. -/
+example :
+    RingMulCheckAccepts (2 * 9 + 1) (3 * 9 + 4) (6 * 9 + 5) (7 * 9 + 8) (9 : ZMod 225)
+      (ringMulCheckReply 2 1 3 4 5 7 8) := by
+  decide
+
+example (m_x m_y m_z r m_r delta : ZMod 225) :
+    RingMulCheckAccepts (2 * delta + m_x) (3 * delta + m_y) (6 * delta + m_z) (r * delta + m_r)
+      delta (ringMulCheckReply 2 m_x 3 m_y m_z r m_r) :=
+  ringMulCheck_complete m_x m_y m_z r m_r delta (by decide)
+
+/-- The honest view of the true product `2 * 3 = 6` has the simulator's distribution. -/
+example (m_x m_y m_z delta : ZMod 225) :
+    (PMF.uniformOfFintype (ZMod 225 × ZMod 225)).map (ringMulCheckView 2 m_x 3 m_y m_z delta) =
+      (PMF.uniformOfFintype (ZMod 225 × ZMod 225)).map
+        (ringMulCheckSimulate (2 * delta + m_x) (3 * delta + m_y) (6 * delta + m_z) delta) :=
+  ringMulCheckView_eq_simulate m_x m_y m_z delta (by decide)
+
+/-- The false product `2 * 3 ≠ 7` passes under a uniform key with probability at most `2 / 3`. -/
+example (m_x m_y m_z r m_r : ZMod 225) (reply : ZMod 225 × ZMod 225) :
+    (PMF.uniformOfFintype (ZMod 225)).toOuterMeasure
+      {delta | RingMulCheckAccepts (2 * delta + m_x) (3 * delta + m_y) (7 * delta + m_z)
+        (r * delta + m_r) delta reply} ≤ 2 / 3 := by
+  have h := toOuterMeasure_ringMulCheck_le (n := 225) (x := 2) (y := 3) (z := 7) m_x m_y m_z r
+    m_r reply (by decide)
+  rw [minFac_225] at h
+  exact_mod_cast h
+
+-- Over `ZMod 15`, the false product `1 * 1 ≠ 0` with zero masks and coefficients `(0, 0)`
+-- accepts exactly when `Δ ^ 2 = 0`, that is only at `Δ = 0`, within the bound `2 * (15 / 3)`.
+example :
+    (Finset.univ.filter fun delta : ZMod 15 =>
+      RingMulCheckAccepts (1 * delta + 0) (1 * delta + 0) (0 * delta + 0) (0 * delta + 0) delta
+        (0, 0)).card = 1 := by
+  decide
+
+example :
+    (Finset.univ.filter fun delta : ZMod 15 =>
+      RingMulCheckAccepts (1 * delta + 0) (1 * delta + 0) (0 * delta + 0) (0 * delta + 0) delta
+        (0, 0)).card ≤ 2 * (15 / Nat.minFac 15) :=
+  card_filter_ringMulCheck_le 0 0 0 0 0 (0, 0) (by decide)
+
+/-- A randomized prover that draws its value `x` uniformly and claims `x * 1 = 0` passes with
+probability at most `2 / 3` over `ZMod 15`. -/
+example :
+    (do
+      let s ← PMF.uniformOfFintype (ZMod 15)
+      let delta ← PMF.uniformOfFintype (ZMod 15)
+      return (s, delta)).toOuterMeasure
+      {sd : ZMod 15 × ZMod 15 | sd.1 * 1 ≠ 0 ∧
+        RingMulCheckAccepts (sd.1 * sd.2 + 0) (1 * sd.2 + 0) (0 * sd.2 + 0) (0 * sd.2 + 0) sd.2
+          (0, 0)} ≤ 2 / 3 := by
+  have h := toOuterMeasure_ringMulCheck_bind_le (n := 15) (PMF.uniformOfFintype (ZMod 15))
+    id (fun _ => 1) (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ => 0)
+    (fun _ => (0, 0))
+  rw [show Nat.minFac 15 = 3 by norm_num] at h
+  exact_mod_cast h
+
+end CslibFrontierTests.Crypto.VOLERing
+
+/-!
+## Concrete witnesses for the Unhashed Linear VOLE-PSI Core
+
+Non-vacuity, computational `decide`, quantitative, boundary, and external `module` witnesses over
+`ZMod 11` and `ZMod 101` exercising:
+* `Cslib.Crypto.Protocols.VOLE.PSI.volePSIReceiverOutput` (both exact recovery at `v = ![0, 1, 0]`
+  and a `v = ![0, 0, 0]` collision boundary witness showing why randomness over `v` is required),
+* `Cslib.Crypto.Protocols.VOLE.PSI.volePSIReceiverOutput_ne_inter_prob_le_of_encodeDist`,
+* `Cslib.Crypto.Protocols.VOLE.PSI.volePSISenderViewWorld_eq_uniform` (unfolding
+  `volePSISenderViewProgram` to the explicit two-query VOLE session without `import all`),
+* `Cslib.Crypto.Protocols.VOLE.PSI.voleOPRF_falsePositive_le`.
+-/
+namespace CslibFrontierTests.Crypto.VOLEPSI
+
+open Matrix Cslib.Crypto.OKVS Cslib.Crypto.Protocols.VOLE Cslib.Crypto.Protocols.VOLE.PSI
+open Cslib.Probability
+open scoped ENNReal
+
+private local instance fact_prime_eleven : Fact (Nat.Prime 11) := ⟨by norm_num⟩
+
+private local instance fact_prime_one_hundred_one : Fact (Nat.Prime 101) := ⟨by norm_num⟩
+
+private abbrev psiO : LinearOKVS (ZMod 11) (ZMod 11) 3 := vandermondeOKVS (ZMod 11) 3
+
+private abbrev psiH : ZMod 11 → ZMod 11 := fun k => k ^ 3
+
+private abbrev psiY : Fin 3 → ZMod 11 := ![2, 5, 7]
+
+private abbrev psiX : Fin 3 → ZMod 11 := ![1, 2, 5]
+
+private abbrev psiP : Fin 3 → ZMod 11 := ![4, 7, 3]
+
+private def psiRightInv : Matrix (Fin 3) (Fin 3) (ZMod 11) :=
+  !![6, 5, 1; 8, 7, 7; 3, 9, 10]
+
+private theorem psiO_mul_rightInv : psiO.rowMatrix psiY * psiRightInv = 1 := by decide
+
+private theorem psiP_encodes : ∀ i, psiO.decode psiP (psiY i) = psiH (psiY i) := by decide
+
+/-- Exact receiver-side intersection recovery at a concrete correlation: `X ∩ Y = {2, 5}`. -/
+example : volePSIReceiverOutput psiO (voleSample ![1, 2, 3] ![0, 1, 0] 4)
+    (voleSenderMessage psiO psiH (voleSample ![1, 2, 3] ![0, 1, 0] 4) psiP psiX) psiY =
+    {2, 5} := by
+  decide
+
+/-- **Collision boundary witness**: fixing `v = ![0, 0, 0]` makes `receiverOPRF` collide across all
+keys in `Y`, causing `7 ∈ Y \ X` to appear as a false positive in `volePSIReceiverOutput` for
+every `Δ` (showing why exact recovery requires randomness over `v` in `voleIdealDist`). -/
+example : volePSIReceiverOutput psiO (voleSample ![1, 2, 3] ![0, 0, 0] 4)
+    (voleSenderMessage psiO psiH (voleSample ![1, 2, 3] ![0, 0, 0] 4) psiP psiX) psiY =
+    {2, 5, 7} := by
+  decide
+
+/-- End-to-end exact receiver-side intersection recovery via `encodeDist`: under
+`voleIdealDist (ZMod 11) 3`, `volePSIReceiverOutput` equals `{2, 5}` except with probability
+`≤ 9 / 11`. -/
+example :
+    (voleIdealDist (ZMod 11) 3).toOuterMeasure
+        {c | volePSIReceiverOutput psiO c (voleSenderMessage psiO psiH c psiP psiX) psiY ≠
+          Finset.univ.image psiX ∩ Finset.univ.image psiY} ≤ (3 * 3 : ℝ≥0∞) / 11 := by
+  have hmem : psiP ∈ (encodeDist (psiO.rowMatrix psiY) psiRightInv (psiH ∘ psiY)).support :=
+    (mem_support_encodeDist_iff psiO_mul_rightInv (psiH ∘ psiY) psiP).2 (funext psiP_encodes)
+  have h := volePSIReceiverOutput_ne_inter_prob_le_of_encodeDist psiO psiH psiO_mul_rightInv hmem
+    (X := psiX) (by decide)
+  simpa [ZMod.card] using h
+
+/-- External `module` accessibility check: `volePSISenderViewProgram` unfolds across the `module`
+boundary without `import all`, so a client writing the two-query VOLE-PSI session directly
+obtains uniformity in `voleWorld`. -/
+example : (voleWorld (ZMod 11) 3).eval (do
+      let uv ← Cslib.ProbOracleComp.query (Sum.inl ())
+      let share ← Cslib.ProbOracleComp.query (Sum.inr ())
+      return (share, voleCommitWitness psiP uv.1)) =
+    PMF.uniformOfFintype ((ZMod 11 × (Fin 3 → ZMod 11)) × (Fin 3 → ZMod 11)) :=
+  volePSISenderViewWorld_eq_uniform psiP
+
+/-- Over `ZMod 101`, three-by-three non-member OPRF collisions occur with probability below
+`1 / 10` over uniform `Δ`. -/
+example (u v P : Fin 3 → ZMod 101) (X Y : Fin 3 → ZMod 101) :
+    ((PMF.uniformOfFintype (ZMod 101)).toOuterMeasure
+        {Δ | ∃ a b, (vandermondeOKVS (ZMod 101) 3).decode P (X a) ≠ X a ^ 3 ∧
+          senderOPRF (vandermondeOKVS (ZMod 101) 3) (· ^ 3) (voleSample u v Δ) P (X a) =
+            receiverOPRF (vandermondeOKVS (ZMod 101) 3) (voleSample u v Δ) (Y b)}).toReal <
+      1 / 10 := by
+  have h := voleOPRF_falsePositive_le (vandermondeOKVS (ZMod 101) 3) (· ^ 3) u v P X Y
+  have h' := ENNReal.toReal_mono (ENNReal.div_lt_top
+    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top 3) (ENNReal.natCast_ne_top 3))
+    (by simp [ZMod.card])).ne h
+  refine lt_of_le_of_lt h' ?_
+  simp [ZMod.card, ENNReal.toReal_div]
+  norm_num
+
+end CslibFrontierTests.Crypto.VOLEPSI
+
+/-!
+## Top-down clients of the credential and UOV game interfaces
+
+The MQ client concatenates the two structured target blocks into the actual vector codomain
+of the ideal UOV scheme. It uses the same optional-preimage certifier as the IHAT random-target
+client in `AnonymousTokenRandomTarget`. The displayed ACT bound is the generic finite extracted
+certificate partition; raw-target EUF-CMA is not assumed to hold for UOV.
+
+The second client checks an exact attack probability with signer failures. A simple certifier
+refuses one of two target values. The one-query collision strategy then succeeds with probability
+one quarter, so silently assuming perfect oracle correctness would give the wrong answer.
+-/
+
+section
+
+namespace CslibFrontierTests.Crypto.VOLEComposition
+
+open Cslib Cslib.Crypto Cslib.Crypto.AnonymousToken
+open Probability
+open scoped NNReal
+
+/-- Concatenate the ACT-MQ blocks for a UOV map with `k + g` output coordinates. -/
+def mqTarget {F Opening : Type} [Field F] {k g : Nat}
+    (front : Opening → Fin k → F) (tail : Opening → Fin g → F)
+    (message : Fin k → F) (opening : Opening) : Fin (k + g) → F :=
+  let blocks := UOV.structuredTarget front tail message opening
+  Fin.append blocks.1 blocks.2
+
+/-- The structured ACT target and ideal UOV optional-preimage scheme compose through the same
+finite certification reduction as other target encoders. This assumes no target hardness. -/
+theorem actMq_extracted_partition {F Opening : Type} [Field F] [Fintype F] [DecidableEq F]
+    {v k g : Nat}
+    (derive : UOV.IdealKeyMaterial F v (k + g) → (Fin (k + g) → F) →
+      ProbComp (Option (Fin (v + (k + g)) → F)))
+    (front : Opening → Fin k → F) (tail : Opening → Fin g → F)
+    (A : ExtractedForger
+      (MultivariateQuadraticMap F (Fin (v + (k + g))) (Fin (k + g)))
+      (Fin k → F) Opening (Option (Fin (v + (k + g)) → F))) :
+    Experiment.succProbability
+      (extractedExperiment (UOV.idealRawScheme derive) (mqTarget front tail) A) ≤
+    Experiment.succProbability ((UOV.idealRawScheme derive).eufCmaExperiment
+      (targetForger (mqTarget front tail) A)) +
+    Experiment.succProbability
+      (bindingExperiment (UOV.idealRawScheme derive) (mqTarget front tail) A) :=
+  extracted_succProbability_le _ _ _
+
+/-- A small certifier whose failure probability is observable in its game. -/
+def refusesTrue : Signature.Scheme Unit Unit Bool (Option Bool) where
+  keyGen := pure ((), ())
+  sign _ target := pure (if target then none else some false)
+  verify _ target signature := match signature with
+    | none => false
+    | some answer => decide (answer = target)
+
+/-- Retaining failed replies gives success `1/4`, rather than the collision probability `1/2`. -/
+theorem collisionAttack_with_failures :
+    Experiment.succProbability
+        (Signature.oneMoreExperiment refusesTrue
+          (fun _ => ProbComp.uniform (Fin 2 → Bool)) 1 Signature.collisionAttack) =
+      1 / 4 := by
+  have hfunctional : ∀ pk y z s,
+      refusesTrue.verify pk y s = true → refusesTrue.verify pk z s = true → y = z := by
+    intro pk y z s hy hz
+    cases s with
+    | none => simp [refusesTrue] at hy
+    | some answer =>
+      simp only [refusesTrue, decide_eq_true_eq] at hy hz
+      exact hy.symm.trans hz
+  rw [Signature.succProbability_collisionAttack_uniform refusesTrue hfunctional]
+  norm_num [Signature.signingCorrectnessExperiment, refusesTrue, Experiment.succProbability,
+    Game.succProbability, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_bool, ENNReal.toNNReal_ofNat]
+
+end CslibFrontierTests.Crypto.VOLEComposition
+
+end
