@@ -20,13 +20,15 @@ import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# IND-CPA security of Blum–Goldwasser encryption
+# Fixed-length IND-CPA step for the Goldreich–Levin Blum–Goldwasser variant
 
-This module proves that the word-level Goldreich–Levin variant of Blum–Goldwasser public-key
-encryption (`CslibFrontier/Crypto/Computational/BlumGoldwasser/Scheme.lean`) satisfies
-`Encryption.INDCPAOn` for any fixed message length `k : ℕ`, directly under the existing standard
-`Cslib.Crypto.RabinOneWay`, `Cslib.Crypto.FactoringHard`, and
-`Cslib.Crypto.QuadraticResiduosityHard` assumptions.
+Intermediate step toward #5293 (not Blum–Goldwasser 1984 LSB or arbitrary polynomial-length
+`WordINDCPA` security): this module proves that the word-level Goldreich–Levin inner-product mask
+variant of Blum–Goldwasser public-key encryption
+(`CslibFrontier/Crypto/Computational/BlumGoldwasser/Scheme.lean`) satisfies
+`Encryption.INDCPAOn (validMessages k)` for any fixed constant message length `k : ℕ` independent
+of the security parameter `n`, directly under the existing standard `Cslib.Crypto.RabinOneWay`,
+`Cslib.Crypto.FactoringHard`, and `Cslib.Crypto.QuadraticResiduosityHard` assumptions.
 
 ## Proof structure
 
@@ -63,15 +65,16 @@ bit `bit : Bool`.
 
 * `Cslib.Crypto.BlumGoldwasser.isPPTOn_bgStepPredictor`: uniform strict-PPT certificate for
   `bgStepPredictor`.
-* `Cslib.Crypto.BlumGoldwasser.RabinOneWay.indcpaOn_blumGoldwasser`: `RabinOneWay` implies
-  fixed-length (`k`-bit) `Encryption.INDCPAOn (validMessages k) encBits (keyGen gen) encrypt` for
-  the Goldreich–Levin inner-product mask variant (a step toward #5293).
-* `Cslib.Crypto.BlumGoldwasser.FactoringHard.indcpaOn_blumGoldwasser`: `FactoringHard` implies
-  fixed-length (`k`-bit) `INDCPAOn` security for the Goldreich–Levin inner-product mask variant
-  (a step toward #5293).
-* `Cslib.Crypto.BlumGoldwasser.QuadraticResiduosityHard.indcpaOn_blumGoldwasser`:
-  `QuadraticResiduosityHard` implies fixed-length (`k`-bit) `INDCPAOn` security for the
-  Goldreich–Levin inner-product mask variant (a step toward #5293).
+* `Cslib.Crypto.BlumGoldwasser.RabinOneWay.indcpaOn_blumGoldwasserGL_fixedLen`: intermediate step
+  toward #5293 showing that `RabinOneWay` implies fixed-length (`k`-bit)
+  `Encryption.INDCPAOn (validMessages k) encBits (keyGen gen) encrypt` for the Goldreich–Levin
+  inner-product mask variant.
+* `Cslib.Crypto.BlumGoldwasser.FactoringHard.indcpaOn_blumGoldwasserGL_fixedLen`: intermediate step
+  toward #5293 showing that `FactoringHard` implies fixed-length (`k`-bit) `INDCPAOn` security for
+  the Goldreich–Levin inner-product mask variant.
+* `Cslib.Crypto.BlumGoldwasser.QuadraticResiduosityHard.indcpaOn_blumGoldwasserGL_fixedLen`:
+  intermediate step toward #5293 showing that `QuadraticResiduosityHard` implies fixed-length
+  (`k`-bit) `INDCPAOn` security for the Goldreich–Levin inner-product mask variant.
 
 ## References
 
@@ -399,19 +402,19 @@ private theorem negligible_hybrid_zero_to_top (k : ℕ) (gen : ℕ → ProbComp 
     simpa only [Finset.sum_apply] using
       Game.advantage_hybrid_le_sum (fun i => hybridGame k i gen adversary bit n) k
 
-/-! ### Main IND-CPA security theorems -/
+/-! ### Fixed-length IND-CPA theorems for the Goldreich–Levin variant -/
 
-/-- Fixed-length (`k`-bit) IND-CPA security for the **Goldreich–Levin inner-product mask
-variant** of Blum–Goldwasser encryption under `RabinOneWay` (a step toward #5293, not the
-Blum–Goldwasser 1984 LSB or arbitrary polynomial-length `WordINDCPA` endpoint): each pad bit
-is extracted via `listDot mask s.bits` using a public `|N|`-bit mask carried in the ciphertext
-(per [GoldreichLevin1989]) rather than Blum–Goldwasser's least-significant-bit extraction, and
-`INDCPAOn (validMessages k)` fixes a constant message length `k : ℕ` independent of the security
-parameter `n`. Security holds against all uniform strict-PPT word adversaries
+/-- Intermediate step toward #5293 (not Blum–Goldwasser 1984 LSB or arbitrary polynomial-length
+`WordINDCPA` security): fixed-length (`k`-bit) `Encryption.INDCPAOn` security for the
+Goldreich–Levin inner-product mask variant of Blum–Goldwasser encryption under `RabinOneWay`.
+Each pad bit is extracted via `listDot mask s.bits` using a public `|N|`-bit mask carried in the
+ciphertext (after [GoldreichLevin1989]) rather than Blum–Goldwasser's least-significant-bit
+extraction, and `INDCPAOn (validMessages k)` fixes a constant message length `k : ℕ` independent
+of the security parameter `n`. Security holds against all uniform strict-PPT word adversaries
 (`WordAdversary.IsPPT`). The prime-size guard `hsize` (`n ≤ d.p.size ∧ n ≤ d.q.size`) ensures
 that the dyadic sampler `ProbComp.sampleModNat` followed by `unitOrOne` is within `5 / 2 ^ n`
 statistical distance of a uniform quadratic residue (and of the Rabin challenge law). -/
-theorem RabinOneWay.indcpaOn_blumGoldwasser (k : ℕ) {gen : ℕ → ProbComp BlumDesc}
+theorem RabinOneWay.indcpaOn_blumGoldwasserGL_fixedLen (k : ℕ) {gen : ℕ → ProbComp BlumDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hRabin : RabinOneWay fun n => ProbComp.eval (gen n)) :
     INDCPAOn (validMessages k) encBits (keyGen gen) encrypt := by
@@ -423,41 +426,42 @@ theorem RabinOneWay.indcpaOn_blumGoldwasser (k : ℕ) {gen : ℕ → ProbComp Bl
       advantage_gameOn_hybridZero_le k gen hsize adversary true n]
     exact le_rfl
 
-/-- Fixed-length (`k`-bit) IND-CPA security for the **Goldreich–Levin inner-product mask
-variant** of Blum–Goldwasser encryption under `FactoringHard` (a step toward #5293, not the
-Blum–Goldwasser 1984 LSB or arbitrary polynomial-length `WordINDCPA` endpoint): each pad bit
-is extracted via `listDot mask s.bits` using a public `|N|`-bit mask carried in the ciphertext
-(per [GoldreichLevin1989]) rather than Blum–Goldwasser's least-significant-bit extraction, and
-`INDCPAOn (validMessages k)` fixes a constant message length `k : ℕ` independent of the security
-parameter `n`. Security holds against all uniform strict-PPT word adversaries
+/-- Intermediate step toward #5293 (not Blum–Goldwasser 1984 LSB or arbitrary polynomial-length
+`WordINDCPA` security): fixed-length (`k`-bit) `Encryption.INDCPAOn` security for the
+Goldreich–Levin inner-product mask variant of Blum–Goldwasser encryption under `FactoringHard`.
+Each pad bit is extracted via `listDot mask s.bits` using a public `|N|`-bit mask carried in the
+ciphertext (after [GoldreichLevin1989]) rather than Blum–Goldwasser's least-significant-bit
+extraction, and `INDCPAOn (validMessages k)` fixes a constant message length `k : ℕ` independent
+of the security parameter `n`. Security holds against all uniform strict-PPT word adversaries
 (`WordAdversary.IsPPT`), via `rabinOneWay_of_factoringHard`. The prime-size guard `hsize`
 (`n ≤ d.p.size ∧ n ≤ d.q.size`) ensures that the dyadic sampler `ProbComp.sampleModNat` followed
 by `unitOrOne` is within `5 / 2 ^ n` statistical distance of a uniform quadratic residue (and of
 the Rabin challenge law). -/
-theorem FactoringHard.indcpaOn_blumGoldwasser (k : ℕ) {gen : ℕ → ProbComp BlumDesc}
+theorem FactoringHard.indcpaOn_blumGoldwasserGL_fixedLen (k : ℕ) {gen : ℕ → ProbComp BlumDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hFac : FactoringHard fun n => ProbComp.eval (gen n)) :
     INDCPAOn (validMessages k) encBits (keyGen gen) encrypt :=
-  RabinOneWay.indcpaOn_blumGoldwasser k hsize (rabinOneWay_of_factoringHard hFac)
+  RabinOneWay.indcpaOn_blumGoldwasserGL_fixedLen k hsize (rabinOneWay_of_factoringHard hFac)
 
-/-- Fixed-length (`k`-bit) IND-CPA security for the **Goldreich–Levin inner-product mask
-variant** of Blum–Goldwasser encryption under `QuadraticResiduosityHard` (a step toward #5293,
-not the Blum–Goldwasser 1984 LSB or arbitrary polynomial-length `WordINDCPA` endpoint): each pad
-bit is extracted via `listDot mask s.bits` using a public `|N|`-bit mask carried in the ciphertext
-(per [GoldreichLevin1989]) rather than Blum–Goldwasser's least-significant-bit extraction, and
-`INDCPAOn (validMessages k)` fixes a constant message length `k : ℕ` independent of the security
-parameter `n`. Security holds against all uniform strict-PPT word adversaries
-(`WordAdversary.IsPPT`), via `QuadraticResiduosityHard.factoringHard` for any Blum-modulus
-generator `gen` whose modulus distribution matches `setup` (`hmod`). The prime-size guard
-`hsize` (`n ≤ d.p.size ∧ n ≤ d.q.size`) ensures that the dyadic sampler `ProbComp.sampleModNat`
-followed by `unitOrOne` is within `5 / 2 ^ n` statistical distance of a uniform quadratic residue
-(and of the Rabin challenge law). -/
-theorem QuadraticResiduosityHard.indcpaOn_blumGoldwasser (k : ℕ) {setup : ℕ → PMF ModulusDesc}
-    {gen : ℕ → ProbComp BlumDesc}
+/-- Intermediate step toward #5293 (not Blum–Goldwasser 1984 LSB or arbitrary polynomial-length
+`WordINDCPA` security): fixed-length (`k`-bit) `Encryption.INDCPAOn` security for the
+Goldreich–Levin inner-product mask variant of Blum–Goldwasser encryption under
+`QuadraticResiduosityHard`. Each pad bit is extracted via `listDot mask s.bits` using a public
+`|N|`-bit mask carried in the ciphertext (after [GoldreichLevin1989]) rather than
+Blum–Goldwasser's least-significant-bit extraction, and `INDCPAOn (validMessages k)` fixes a
+constant message length `k : ℕ` independent of the security parameter `n`. Security holds against
+all uniform strict-PPT word adversaries (`WordAdversary.IsPPT`), via
+`QuadraticResiduosityHard.factoringHard` for any Blum-modulus generator `gen` whose modulus
+distribution matches `setup` (`hmod`). The prime-size guard `hsize`
+(`n ≤ d.p.size ∧ n ≤ d.q.size`) ensures that the dyadic sampler `ProbComp.sampleModNat` followed
+by `unitOrOne` is within `5 / 2 ^ n` statistical distance of a uniform quadratic residue (and of
+the Rabin challenge law). -/
+theorem QuadraticResiduosityHard.indcpaOn_blumGoldwasserGL_fixedLen (k : ℕ)
+    {setup : ℕ → PMF ModulusDesc} {gen : ℕ → ProbComp BlumDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard setup)
     (hmod : ∀ n, (setup n).map ModulusDesc.modulus = (ProbComp.eval (gen n)).map BlumDesc.modulus) :
     INDCPAOn (validMessages k) encBits (keyGen gen) encrypt :=
-  FactoringHard.indcpaOn_blumGoldwasser k hsize (hQR.factoringHard hmod)
+  FactoringHard.indcpaOn_blumGoldwasserGL_fixedLen k hsize (hQR.factoringHard hmod)
 
 end Cslib.Crypto.BlumGoldwasser

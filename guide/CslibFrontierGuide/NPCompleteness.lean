@@ -176,23 +176,24 @@ example : {l : List ℕ | 0 ∈ l} ∈ P (encList encNat) :=
 `Prod.fst '' W` of a set `W` of instance–witness pairs that is in {name}`P` and whose witnesses
 are polynomially short in the encoded instance ({name}`PolyBalanced`; see
 {name}`mem_NP_iff_polyBalanced`). In practice one supplies a verifier. A verifier
-`V : α × List Bool → Bool` reads an instance together with a certificate. {name}`IsVerifier`
-`enc p V A` says that `a ∈ A` exactly when some certificate of length `p.eval (enc a).length` makes
-`V` accept. A problem is in {name}`NP` exactly when it has such a verifier that is computable in
-polynomial time on the encoded pair ({name}`mem_NP`):
+`V : α × List Bool → Bool` reads an instance together with a certificate. A problem `A` is in
+{name}`NP` exactly when, for a polynomial `p` and a verifier `V` computable in polynomial time on
+the encoded pair, `a ∈ A` exactly when some certificate of length `p.eval (enc a).length` makes `V`
+accept ({name}`mem_NP`):
 
 ```lean
 example {α : Type} (enc : α ↪ List Bool) (A : Set α) :
     A ∈ NP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
       ComputableInPolyTime V (encProd enc encBits) encBool ∧
-        IsVerifier enc p V A :=
+        ∀ a, a ∈ A ↔ ∃ w : List Bool,
+          w.length = p.eval (enc a).length ∧ V (a, w) = true :=
   mem_NP
 ```
 
 Certificates have exactly the prescribed length. When the natural certificate is shorter, pad it
-with `false` and use {name}`IsVerifier.of_padding`. Every problem in {name}`P` is in {name}`NP`,
-with a verifier that ignores its certificate ({name}`P_subset_NP`), and {name}`coNP` consists of
-the complements of problems in {name}`NP`.
+with `false` and use {name}`mem_iff_exists_certificate_of_padding`. Every problem in {name}`P` is
+in {name}`NP`, with a verifier that ignores its certificate ({name}`P_subset_NP`), and
+{name}`coNP` consists of the complements of problems in {name}`NP`.
 
 # Reductions
 %%%
@@ -531,8 +532,9 @@ problems that ask for a set of vertices with a pairwise property share this veri
 which leaves only the pairwise test to check:
 
 ```lean
-example : IsVerifier encCliqueInstance Polynomial.X
-    Clique.verifier Clique := by
+example : ∀ a, a ∈ Clique ↔ ∃ w : List Bool,
+    w.length = Polynomial.X.eval (encCliqueInstance a).length ∧
+      Clique.verifier (a, w) = true := by
   have h := Graph.isVerifier_verifySubset (rel := Graph.adjBool)
     (P := fun G u v => G.toSimpleGraph.Adj u v)
     (fun G u v _ => by rw [Graph.adjBool_eq_true_iff])
@@ -624,6 +626,7 @@ example : NPComplete encCliqueInstance Clique :=
 ```
 
 A new problem follows the same outline. Define it with its encoding, give a verifier and prove
-{name}`IsVerifier`, certify the verifier, give a reduction map from a problem in the catalogue and
-prove it correct, certify the map, and combine. Put it in its own module under
+that it accepts a certificate of the prescribed length exactly for the members, certify the
+verifier, give a reduction map from a problem in the catalogue and prove it correct, certify the
+map, and combine. Put it in its own module under
 `CslibFrontier/Computability/Complexity/Problems/`, next to the problems it reduces from.

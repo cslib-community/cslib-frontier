@@ -7,11 +7,11 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Transfer
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Admissible
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Asymptotics
-public import CslibFrontier.Computability.WordRAM.Time
-
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Callee
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Program
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Runtime
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Asymptotics
+import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Execute
 /-!
 # Ordinary native integer 3SUM in time O(n^1.9992)
 
