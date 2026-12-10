@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
+public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazApprox
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazInterpolation
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
@@ -20,7 +20,7 @@ import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Algebra.Ring.GeomSum
+import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
@@ -96,6 +96,7 @@ public section
 
 namespace Cslib.Circuits.Monotone.RealWPluck
 
+open Cslib.Combinatorics.BernoulliSubset
 open scoped BigOperators
 
 /-! ### Uniform Polynomial Expectation and Explicit Harnik–Raz Monotone Function -/
@@ -241,7 +242,7 @@ private theorem output_advantage_nonpos {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max
     (hU : IsUnspread (hrR k ℓ : ℝ) ℓ F_out.dom)
     (hV : ∀ T ∈ F_out.dom, IsValid T) (τ : ℝ) :
     hrPolyProb k ℓ (fun P => τ ≤ F_out.eval (hrGraph k ℓ P)) -
-    bernoulliProb ((1 : ℝ) / 4) (fun Y => τ ≤ F_out.eval Y) ≤ 0 := by
+    bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => τ ≤ F_out.eval Y) ≤ 0 := by
   classical
   let D_out := F_out.dom.filter (fun T => τ ≤ F_out.weight T)
   have heval_iff : ∀ z : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)),
@@ -263,23 +264,23 @@ private theorem output_advantage_nonpos {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max
         (fun Y => ∃ T ∈ D_out, T ⊆ Y) from funext fun _ => propext (heval_iff _)]
   by_cases hDe : D_out = ∅
   · simp only [hDe, Finset.notMem_empty, false_and, exists_false, hrPolyProb_false,
-      bernoulliProb_false, sub_self, le_rfl]
+      bernProb_false, sub_self, le_rfl]
   · by_cases h0 : ∅ ∈ D_out
     · rw [show (fun P => ∃ T ∈ D_out, T ⊆ hrGraph k ℓ P) = (fun _ => True) from
             funext fun _ => propext ⟨fun _ => trivial, fun _ => ⟨∅, h0, Finset.empty_subset _⟩⟩,
           show (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => ∃ T ∈ D_out, T ⊆ Y) =
             (fun _ => True) from
             funext fun _ => propext ⟨fun _ => trivial, fun _ => ⟨∅, h0, Finset.empty_subset _⟩⟩,
-          hrPolyProb_true, bernoulliProb_true, sub_self]
+          hrPolyProb_true, bernProb_true, sub_self]
     · obtain ⟨T₀, hT₀, hT₀_min⟩ :=
         Finset.exists_min_image D_out Finset.card (Finset.ne_empty_iff_nonempty.mp hDe)
       set s₀ := T₀.card
       have hs₀_pos : 1 ≤ s₀ :=
         Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp fun h => h0 (h ▸ hT₀))
       have hY_lb : ((1 : ℝ) / 4) ^ s₀ ≤
-          bernoulliProb ((1 : ℝ) / 4) (fun Y => ∃ T ∈ D_out, T ⊆ Y) := by
-        rw [← bernoulliProb_subset ((1 : ℝ) / 4) T₀]
-        exact bernoulliProb_mono_event (by norm_num) (by norm_num) fun Y hsub => ⟨T₀, hT₀, hsub⟩
+          bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∃ T ∈ D_out, T ⊆ Y) := by
+        rw [← bernProb_subset (Finset.subset_univ T₀) ((1 : ℝ) / 4)]
+        exact bernProb_mono (by norm_num) (by norm_num) fun Y _ hsub => ⟨T₀, hT₀, hsub⟩
       have hP_ub := hrPolyProb_unspread_le_geom hk hℓ hU hV (Finset.filter_subset _ _)
         hT₀_min hs₀_pos
       linarith only [hY_lb, hP_ub]
@@ -294,7 +295,7 @@ theorem harnikRaz_pointwise_advantage_kary {k N S : ℕ}
     (C : MonotoneRealCircuit k N S) (τ : ℝ) :
     let ℓ := hrEll k N
     hrPolyProb k ℓ (fun P => τ ≤ C.eval (padToN N (hrGraph k ℓ P))) -
-    bernoulliProb ((1 : ℝ) / 4)
+    bernProb Finset.univ ((1 : ℝ) / 4)
       (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => τ ≤ C.eval (padToN N Y)) ≤
     (S : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
   intro ℓ
@@ -326,17 +327,18 @@ theorem harnikRaz_pointwise_advantage_kary {k N S : ℕ}
     exact (hrPolyProb_mono k ℓ himp).trans
       ((hrPolyProb_or_le k ℓ _ _).trans (add_le_add le_rfl hPyes))
   have hY_bound :
-      bernoulliProb ((1 : ℝ) / 4)
+      bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => τ ≤ F_out.eval Y) ≤
-      bernoulliProb ((1 : ℝ) / 4)
+      bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => τ ≤ C.eval (padToN N Y)) +
         (S : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) := by
     have himp : ∀ Y, τ ≤ F_out.eval Y → τ ≤ C.eval (padToN N Y) ∨ E_no Y := fun Y hτ => by
       by_cases hE : E_no Y
       · exact Or.inr hE
       · exact Or.inl (le_trans hτ (hout_no Y hE))
-    exact (bernoulliProb_mono_event (by norm_num) (by norm_num) himp).trans
-      ((bernoulliProb_or_le (by norm_num) (by norm_num) _ _).trans (add_le_add le_rfl hPno))
+    exact (bernProb_mono (by norm_num) (by norm_num) fun Y _ => himp Y).trans
+      ((bernProb_or_le Finset.univ (by norm_num) (by norm_num) _ _).trans
+        (add_le_add le_rfl hPno))
   have hadv := output_advantage_nonpos hk hℓ F_out hU_out hV_out τ
   linarith
 
@@ -360,14 +362,18 @@ private theorem weightedSum_telescoping {α : Type*} [Fintype α]
   conv_rhs => rw [← one_mul a, ← hw]
   sum_ring [hite]
 
-private theorem bernoulliExpect_telescoping {U : Type*} [Fintype U]
+private theorem bernExpect_telescoping {U : Type*} [Fintype U]
     (p a : ℝ) (M : ℕ) (t : ℕ → ℝ) (g : Finset U → ℝ)
     (htel : ∀ Y : Finset U, g Y = a + ∑ j ∈ Finset.range M,
       (t (j + 1) - t j) * (open Classical in if t (j + 1) ≤ g Y then (1 : ℝ) else 0)) :
-    bernoulliExpect p g =
+    bernExpect Finset.univ p g =
       a + ∑ j ∈ Finset.range M,
-        (t (j + 1) - t j) * bernoulliProb p (fun Y => t (j + 1) ≤ g Y) :=
-  weightedSum_telescoping (bernoulliWeight p) (sum_bernoulliWeight p) a M t g htel
+        (t (j + 1) - t j) * bernProb Finset.univ p (fun Y => t (j + 1) ≤ g Y) := by
+  classical
+  rw [bernExpect_congr fun Y _ => htel Y, bernExpect_add, bernExpect_const, bernExpect_sum]
+  congr 1
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [bernExpect_mul_const, bernProb]
 
 private theorem hrPolyExpect_telescoping (k ℓ : ℕ) (a : ℝ) (M : ℕ) (t : ℕ → ℝ)
     (g : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → ℝ)
@@ -487,21 +493,21 @@ theorem harnikRaz_expectation_gap {k N S : ℕ}
     (hbound : ∀ x : Finset (Fin N), a ≤ C.eval x ∧ C.eval x ≤ b) :
     let ℓ := hrEll k N
     hrPolyExpect k ℓ (fun P => C.eval (padToN N (hrGraph k ℓ P))) -
-    bernoulliExpect ((1 : ℝ) / 4)
+    bernExpect Finset.univ ((1 : ℝ) / 4)
       (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => C.eval (padToN N Y)) ≤
     (b - a) * (S : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
   intro ℓ
   obtain ⟨M, t, ht0, htM, htmono, htel⟩ := bounded_fn_telescoping C.eval a b hbound
   have hP_eq := hrPolyExpect_telescoping k ℓ a M t
     (fun P => C.eval (padToN N (hrGraph k ℓ P))) (fun P => htel _)
-  have hY_eq := bernoulliExpect_telescoping ((1 : ℝ) / 4) a M t
+  have hY_eq := bernExpect_telescoping ((1 : ℝ) / 4) a M t
     (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => C.eval (padToN N Y)) (fun Y => htel _)
   rw [hP_eq, hY_eq, add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib]
   calc ∑ j ∈ Finset.range M,
         ((t (j + 1) - t j) *
           hrPolyProb k ℓ (fun P => t (j + 1) ≤ C.eval (padToN N (hrGraph k ℓ P))) -
          (t (j + 1) - t j) *
-          bernoulliProb ((1 : ℝ) / 4)
+          bernProb Finset.univ ((1 : ℝ) / 4)
             (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) =>
               t (j + 1) ≤ C.eval (padToN N Y)))
       ≤ ∑ j ∈ Finset.range M, (t (j + 1) - t j) * ((S : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) := by
@@ -529,7 +535,7 @@ theorem harnikRaz_randomized_advantage {k N S : ℕ}
     (∑ ω : Ω, ν ω *
       hrPolyProb k ℓ (fun P => τ ≤ (C_of ω).eval (padToN N (hrGraph k ℓ P)))) -
     (∑ ω : Ω, ν ω *
-      bernoulliProb ((1 : ℝ) / 4)
+      bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) =>
           τ ≤ (C_of ω).eval (padToN N Y))) ≤
     (S : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
@@ -537,7 +543,7 @@ theorem harnikRaz_randomized_advantage {k N S : ℕ}
   rw [← Finset.sum_sub_distrib]
   calc ∑ ω : Ω,
         (ν ω * hrPolyProb k ℓ (fun P => τ ≤ (C_of ω).eval (padToN N (hrGraph k ℓ P))) -
-         ν ω * bernoulliProb ((1 : ℝ) / 4)
+         ν ω * bernProb Finset.univ ((1 : ℝ) / 4)
           (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) =>
             τ ≤ (C_of ω).eval (padToN N Y)))
       ≤ ∑ ω : Ω, ν ω * ((S : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) := by
@@ -558,7 +564,7 @@ theorem harnikRaz_advantage_size_lb {k N S : ℕ}
     (hk : 2 ≤ k) (hN : hrN k (max 10 k) ≤ N)
     (C : MonotoneRealCircuit k N S) {τ δ : ℝ}
     (hδ : δ ≤ hrPolyProb k (hrEll k N) (fun P => τ ≤ C.eval (padToN N (hrGraph k (hrEll k N) P))) -
-      bernoulliProb ((1 : ℝ) / 4)
+      bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol k (hrEll k N)) × Fin (hrQ k (hrEll k N))) =>
           τ ≤ C.eval (padToN N Y))) :
     δ * (4 : ℝ) ^ hrEll k N ≤ (S : ℝ) := by
@@ -585,7 +591,7 @@ theorem harnikRaz_exact_size_lb {k N S : ℕ}
         (hcomp _).left (harnikRazFn_padToN_hrGraph hk hN P)⟩
     rw [hev, hrPolyProb_true]
   have hY_le :
-      bernoulliProb ((1 : ℝ) / 4)
+      bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => 1 ≤ C.eval (padToN N Y)) ≤
       ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ := by
     have himp : ∀ Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)),
@@ -599,7 +605,7 @@ theorem harnikRaz_exact_size_lb {k N S : ℕ}
       simp only [hk, hN, and_self, ↓reduceIte] at hfn
       rcases hfn with ⟨P, hsub⟩
       exact ⟨P, (padToN_subset_iff (hrQ_pos k ℓ) hN_ℓ_le _ _).mp hsub⟩
-    exact (bernoulliProb_mono_event (by norm_num) (by norm_num) himp).trans
+    exact (bernProb_mono (by norm_num) (by norm_num) fun Y _ => himp Y).trans
       (hrP2_no_sound hk (le_trans (le_max_left 10 k) hℓ_ge)).left
   have h20 := (hrP2_no_sound hk (le_trans (le_max_left 10 k) hℓ_ge)).right
   exact ⟨harnikRaz_advantage_size_lb hk hN C (by rw [hP1]; linarith only [hY_le]),
@@ -612,7 +618,7 @@ theorem harnikRaz_weak_advantage_size_lb {k N S : ℕ}
     (C : MonotoneRealCircuit k N S) {τ : ℝ}
     (hτ : ((2 : ℝ) ^ hrEll k N)⁻¹ ≤
       hrPolyProb k (hrEll k N) (fun P => τ ≤ C.eval (padToN N (hrGraph k (hrEll k N) P))) -
-      bernoulliProb ((1 : ℝ) / 4)
+      bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol k (hrEll k N)) × Fin (hrQ k (hrEll k N))) =>
           τ ≤ C.eval (padToN N Y))) :
     (2 : ℝ) ^ hrEll k N ≤ (S : ℝ) := by

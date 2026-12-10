@@ -60,7 +60,9 @@ private theorem fits_of_lt_tail {L : PageArenaLayout} (hv : L.Valid L.w) {k : �
     (hk : k < 16 * L.pgB) : Fits L.w k :=
   hk.trans hv.tailBounds.2.1
 
-private def pageWriteCleanProg (hb ph cvp coff : ℕ) : Memory.Prog Unit :=
+/-- Write the 3-word clean-progress header tuple `(cleanPhase, cleanVp, cleanOff)` at
+`hb + 0`, `hb + 1`, and `hb + 12`. -/
+@[expose] def pageWriteCleanProg (hb ph cvp coff : ℕ) : Memory.Prog Unit :=
   pageWriteScalarTripleProg ((hb + 0, (hb + 1, hb + 12)), (ph, (cvp, coff)))
 
 private theorem extractPageUnperm_writeClean {L : PageArenaLayout} (hvL : L.Valid L.w)
@@ -93,7 +95,8 @@ private theorem extractPageUnperm_writeClean {L : PageArenaLayout} (hvL : L.Vali
   dsimp only [extractPageUnperm, m']
   update_simp
 
-private theorem pageWriteClean_owned_framed {L : PageArenaLayout} {s : Memory.State}
+/-- Framed postcondition over `S ⊇ L.hdrSet` for `pageWriteCleanProg`, preserving `arenaPairAt`. -/
+theorem pageWriteClean_owned_framed {L : PageArenaLayout} {s : Memory.State}
     {S : Set ℕ} (hsub : L.hdrSet ⊆ S) {ph cvp coff c : ℕ} (hc : 3 ≤ c)
     (hwf : Memory.WellFormed L.w s) (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
     (hph : Fits L.w ph) (hcvp : Fits L.w cvp) (hcoff : Fits L.w coff) :
@@ -790,7 +793,8 @@ private theorem realizesBounded_pageUnpermPhase3 :
     have := hv.hnCapFit
     omega)
 
-private theorem hdr_nCap_guards {L : PageArenaLayout} {mem : ℕ → ℕ}
+/-- Derive the header-level `nCap` partition guards from `pageSize` and `totalItems ≤ L.nCap`. -/
+theorem hdr_nCap_guards {L : PageArenaLayout} {mem : ℕ → ℕ}
     (hB : 0 < L.pgB) (hps : (extractPagePair L mem).pageSize = L.pgB)
     (hti : (extractPagePair L mem).totalItems ≤ L.nCap) :
     (mem (L.hdrBase + 3) + mem (L.hdrBase + 4)) * L.pgB + mem (L.hdrBase + 5) +

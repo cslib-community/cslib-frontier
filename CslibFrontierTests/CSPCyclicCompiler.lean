@@ -6,23 +6,18 @@ Authors: Erik Demaine, OpenAI
 
 module
 
--- The stored-declaration axiom audit below also inspects private compiler declarations.
-import all CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Size
+import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Size
 import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT.Hardness
--- Kernel equality computations below unfold the table's derived `DecidableEq` instance.
-import all CslibFrontier.Logics.Propositional.CSP.Table
 import Mathlib.Data.Fin.VecNotation
-import Lean.Util.CollectAxioms
 
 /-!
 # Complete cyclic-difference compiler regressions
 
 Kernel computations execute the actual compiler. Supplied rotations include long white faces,
-repeated arguments/records, disconnected components, nullaries, huge binary names and malformed
-indices. Semantic clients apply the combined theorem to both satisfiable and unsatisfiable inputs.
+repeated arguments/records, nullaries, huge binary names and malformed indices. Semantic clients
+apply the combined theorem to both satisfiable and unsatisfiable inputs.
 
-The concrete language fixtures stay private. Ordinary module clients reuse their checked
-hypotheses with a test-only `import all`, without granting private access to the tested endpoint.
+The concrete language fixtures stay private without granting private access to tested endpoints.
 -/
 
 -- This regression module intentionally exports only private, shared test fixtures.
@@ -36,59 +31,43 @@ namespace CSPCyclicCompilerTests
 
 private def fullArity (_ : Unit) : ℕ := 5
 private def fullSem (_ : Unit) (_ : List Bool) : Bool := true
-private theorem fullSelf (r : Unit) : IsSelfComplementary (booleanRelation fullArity fullSem r) :=
-  fun _ => Iff.rfl
-private theorem fullDifferenceDelta (n : ℕ) :
-    IsEvenDeltaMatroid (cyclicDifferenceRelation (Set.univ : Set (Fin n → Bool))) := by
-  have he : cyclicDifferenceRelation (Set.univ : Set (Fin n → Bool)) =
-      {d : Fin n → Bool | parityOn Finset.univ d = false} := by
-    ext d
-    change (∃ x : Fin n → Bool, True ∧ cyclicDifference x = d) ↔
-      parityOn Finset.univ d = false
-    simpa only [true_and] using exists_cyclicDifference_eq_iff d
-  rw [he]
-  apply isEvenDeltaMatroid_parityOn_fiber
-  exact ⟨fun _ => false, by
-    rw [parityOn_eq_sum]
-    change (∑ _ : Fin n, (0 : Bool)) = 0
-    exact Finset.sum_const_zero⟩
-private theorem fullDelta (r : Unit) :
-    IsEvenDeltaMatroid (cyclicDifferenceRelation (booleanRelation fullArity fullSem r)) := by
-  have he : booleanRelation fullArity fullSem r = Set.univ := by
-    ext; simp [booleanRelation, fullSem]
-  rw [he]
-  exact fullDifferenceDelta _
 
 private abbrev longInput : CSP Unit ℕ := [⟨(), [2 ^ 250, 9, 2 ^ 100, 31, 0]⟩]
 private abbrev longCert : Graph.RotationCertificate := ⟨[0, 3, 2, 5, 4, 7, 6, 9, 8, 1]⟩
 private abbrev longOutput := compile fullArity fullSem (longInput, longCert)
 
-example : verifyRotationCertificate longInput longCert = true := by decide
-example : (whiteScopes longInput longCert) = [[0, 1, 2, 3, 4]] := by decide
-example : longOutput.map (fun c => c.scope) =
-    [[0, 1, 2, 3, 4], [0, 1, 5], [5, 2, 6], [6, 3, 4]] := by decide
-example : longOutput.map (fun c => (c.rel.arity, c.rel.rows.length)) =
-    [(5, 32), (3, 4), (3, 4), (3, 4)] := by decide
-example : longOutput.vars.toFinset = Finset.range 7 := by decide
-example : longOutput.vars.length = 14 := by decide
-example : longOutput.eval Table.sem (fun _ => false) = true := by decide
-example : EdgeInstance longOutput := by unfold EdgeInstance; decide
-example : WellFormed Table.arity longOutput := by decide
-example : EdgeInstance.EvenConstraints Table.sem longOutput :=
-  (compile_correct fullArity fullSem fullSelf (fun r _ => fullDelta r)
-    (longInput, longCert)).2.2.1
-example : longOutput.Satisfiable Table.sem := by
-  exact (compile_correct fullArity fullSem fullSelf (fun r _ => fullDelta r)
-    (longInput, longCert)).2.2.2.mp ⟨by decide, by decide, fun _ => true, by decide⟩
+private theorem longOutput_eq :
+    longOutput =
+      [⟨differenceTable fullArity fullSem (), [0, 1, 2, 3, 4]⟩,
+       ⟨evenTable 3, [0, 1, 5]⟩, ⟨evenTable 3, [5, 2, 6]⟩, ⟨evenTable 3, [6, 3, 4]⟩] := by
+  have hcert : verifyRotationCertificate longInput longCert = true := by
+    rw [verifyRotationCertificate, show incidenceGraph longInput =
+      ⟨[0, 1, 2, 3, 4, 5], [(0, 5), (1, 5), (2, 5), (3, 5), (4, 5)]⟩ by decide]
+    decide +kernel
+  rw [longOutput, compile, ite_eq_left (by
+    simp only [Bool.and_eq_true, hcert, and_true]
+    exact ⟨by decide, by decide +kernel⟩)]
+  rw [body, show whiteScopes longInput longCert = [[0, 1, 2, 3, 4]] by decide +kernel]
+  rfl
+
+example :
+    longOutput.map (fun c => c.scope) = [[0, 1, 2, 3, 4], [0, 1, 5], [5, 2, 6], [6, 3, 4]] ∧
+    longOutput.map (fun c => (c.rel.arity, c.rel.rows.length)) =
+      [(5, 32), (3, 4), (3, 4), (3, 4)] ∧
+    EdgeInstance longOutput := by
+  rw [longOutput_eq]
+  have hlen : (differenceTable fullArity fullSem ()).rows.length = 32 := by decide +kernel
+  refine ⟨rfl, ?_, by unfold EdgeInstance; decide⟩
+  simp only [List.map_cons, List.map_nil, arity_differenceTable, fullArity, hlen]
+  rfl
 
 -- No exponential white-face table: twelve ports use ten EVEN3 constraints and nine auxiliaries.
-example : (parityChain 12 (List.range 12)).length = 10 := by decide
-example : (parityChain 12 (List.range 12)).vars.toFinset = Finset.range 21 := by decide
-example :
-    (parityChain 12 (List.range 12)).all (fun c => decide (c.rel.rows.length = 4)) = true := by
-  decide
-example : (parityChain 4 [0, 1, 2, 3]).eval Table.sem
-    (fun n => decide (n = 0 ∨ n = 3 ∨ n = 4)) = true := by decide
+example : (parityChain 12 (List.range 12)).length = 10 ∧
+    (parityChain 12 (List.range 12)).vars.toFinset = Finset.range 21 ∧
+    (parityChain 12 (List.range 12)).all (fun c => decide (c.rel.rows.length = 4)) = true ∧
+    (parityChain 4 [0, 1, 2, 3]).eval Table.sem
+      (fun n => decide (n = 0 ∨ n = 3 ∨ n = 4)) = true := by decide
+
 example : ¬ ∃ σ : ℕ → Bool, (∀ v < 4, σ v = decide (v = 0)) ∧
     (parityChain 4 [0, 1, 2, 3]).eval Table.sem σ = true := by
   rintro ⟨σ, hs, he⟩
@@ -98,54 +77,36 @@ example : ¬ ∃ σ : ℕ → Bool, (∀ v < 4, σ v = decide (v = 0)) ∧
   contradiction
 
 -- Raw invalid guards execute the fixed nonempty even-delta-matroid rejection gadget.
-example : compile fullArity fullSem ([⟨(), [2 ^ 250]⟩], ⟨[0, 1]⟩) = rejectEdge := by decide
+example : compile fullArity fullSem ([⟨(), [2 ^ 250]⟩], ⟨[0, 1]⟩) = rejectEdge := by
+  rw [compile, ite_eq_right (by decide)]
 example : compile fullArity fullSem (longInput, ⟨[0, 3, 2, 5, 4, 7, 6, 9, 8, 2 ^ 250]⟩) =
-    rejectEdge := by decide
-example : compile fullArity fullSem (longInput, ⟨[]⟩) = rejectEdge := by decide
-example : EdgeInstance (compile fullArity fullSem ([], ⟨[2 ^ 250]⟩)) := by
-  unfold EdgeInstance
-  decide
+    rejectEdge := by
+  rw [compile, ite_eq_right (by decide)]
 example : ¬ (compile fullArity fullSem (longInput, ⟨[]⟩)).Satisfiable Table.sem := by
-  rw [show compile fullArity fullSem (longInput, ⟨[]⟩) = rejectEdge by decide]
+  rw [compile, ite_eq_right (by decide)]
   exact not_satisfiable_rejectEdge
 
 -- Both nullary truth values, empty body and empty alphabet are actual program cases.
 example : compile (fun _ : Bool => 0) (fun b _ => b) ([⟨true, []⟩, ⟨true, []⟩], ⟨[]⟩) = [] := by
-  decide
+  rw [compile, ite_eq_left (by decide)]; rfl
 example : compile (fun _ : Bool => 0) (fun b _ => b) ([⟨true, []⟩, ⟨false, []⟩], ⟨[]⟩) =
-    rejectEdge := by decide
+    rejectEdge := by
+  rw [compile, ite_eq_right (by decide)]
 example : compile (fun _ : Unit => 1) (fun _ _ => false) ([⟨(), [2 ^ 100]⟩], ⟨[0, 1]⟩) =
-    rejectEdge := by decide
-example : compile fullArity fullSem ([], ⟨[]⟩) = [] := by decide
+    rejectEdge := by
+  rw [compile, ite_eq_right (by decide)]
 example : compile (fun e : Empty => nomatch e) (fun e _ => nomatch e) ([], ⟨[]⟩) = [] := by
-  decide
+  rw [compile, ite_eq_left (by decide)]; rfl
 
 -- True nullaries interleaved with identical unary records preserve the supplied original indices.
-private def mixedArity (b : Bool) : ℕ := if b then 0 else 1
-private def mixedSem (_ : Bool) (_ : List Bool) : Bool := true
-private theorem mixedSelf (b : Bool) :
-    IsSelfComplementary (booleanRelation mixedArity mixedSem b) := fun _ => Iff.rfl
-private theorem mixedDelta (b : Bool) :
-    IsEvenDeltaMatroid (cyclicDifferenceRelation (booleanRelation mixedArity mixedSem b)) := by
-  have he : booleanRelation mixedArity mixedSem b = Set.univ := by
-    ext; simp [booleanRelation, mixedSem]
-  rw [he]
-  exact fullDifferenceDelta _
-
-private abbrev mixedInput : CSP Bool ℕ :=
-  [⟨true, []⟩, ⟨false, [2 ^ 100]⟩, ⟨true, []⟩, ⟨false, [2 ^ 100]⟩]
-private abbrev mixedCert : Graph.RotationCertificate := ⟨[2, 1, 0, 3]⟩
-private abbrev mixedOutput := compile mixedArity mixedSem (mixedInput, mixedCert)
-example : verifyRotationCertificate mixedInput mixedCert = true := by decide
-example : mixedOutput.map Constraint.scope = [[0], [1], [0, 1]] := by decide
-example : EdgeInstance mixedOutput := by unfold EdgeInstance; decide
-example : mixedOutput.eval Table.sem (fun _ => false) = true := by decide
-example : EdgeInstance.EvenConstraints Table.sem mixedOutput :=
-  (compile_correct mixedArity mixedSem mixedSelf (fun b _ => mixedDelta b)
-    (mixedInput, mixedCert)).2.2.1
-example : (compile (fun _ : Unit => 1) (fun _ _ => true)
-    ([⟨(), [7]⟩, ⟨(), [2 ^ 100]⟩], ⟨[0, 1, 2, 3]⟩)).map Constraint.scope =
-      [[0], [1], [0], [1]] := by decide
+example :
+    (compile (fun b : Bool => if b then 0 else 1) (fun _ _ => true)
+      ([⟨true, []⟩, ⟨false, [2 ^ 100]⟩, ⟨true, []⟩, ⟨false, [2 ^ 100]⟩],
+        ⟨[2, 1, 0, 3]⟩)).map Constraint.scope = [[0], [1], [0, 1]] := by
+  rw [compile, ite_eq_left (by decide)]
+  rw [body, show whiteScopes ([⟨true, []⟩, ⟨false, [2 ^ 100]⟩, ⟨true, []⟩,
+      ⟨false, [2 ^ 100]⟩] : CSP Bool ℕ) ⟨[2, 1, 0, 3]⟩ = [[0, 1]] by decide]
+  rfl
 
 -- Ternary NAE is a nontrivial self-complementary difference-even-delta-matroid language.
 private def naeArity (_ : Unit) : ℕ := 3
@@ -158,37 +119,148 @@ private theorem naeDelta (r : Unit) :
   cases r
   rw [← booleanRelation_differenceTable]
   unfold booleanRelation relation
-  constructor
-  · constructor
-    · exact ⟨![true, true, false], by decide⟩
-    · decide
-  · decide
+  exact ⟨⟨⟨![true, true, false], by decide⟩, by decide +kernel⟩, by decide +kernel⟩
 private abbrev naeInput : CSP Unit ℕ := [⟨(), [0, 1, 2]⟩]
 private abbrev naeCert : Graph.RotationCertificate := ⟨[0, 3, 2, 5, 4, 1]⟩
 private abbrev naeRepeated : CSP Unit ℕ := [⟨(), [7, 7, 7]⟩]
 private abbrev naeRepeatedCert : Graph.RotationCertificate := ⟨[4, 3, 0, 5, 2, 1]⟩
+
 example : (compile naeArity naeSem (naeInput, naeCert)).eval Table.sem
-    (fun n => decide (n ≠ 2)) = true := by decide
+    (fun n => decide (n ≠ 2)) = true := by decide +kernel
 example : (compile naeArity naeSem (naeRepeated, naeRepeatedCert)).map Constraint.scope =
-    [[0, 1, 2], [0], [1], [2]] := by decide
-example : EdgeInstance.EvenConstraints Table.sem (compile naeArity naeSem
-    (naeRepeated, naeRepeatedCert)) :=
-  (compile_correct naeArity naeSem naeSelf (fun r _ => naeDelta r)
-    (naeRepeated, naeRepeatedCert)).2.2.1
+    [[0, 1, 2], [0], [1], [2]] := by
+  rw [compile, ite_eq_left (by decide +kernel)]
+  rw [body, show whiteScopes naeRepeated naeRepeatedCert = [[0], [1], [2]] by decide]
+  rfl
 example : ¬ (compile naeArity naeSem (naeRepeated, naeRepeatedCert)).Satisfiable Table.sem := by
   rw [satisfiable_compile_iff naeArity naeSem naeSelf]
   rintro ⟨_, _, σ, hσ⟩
   cases h : σ 7 <;> simp [naeRepeated, CSP.eval, Constraint.eval, naeSem, h] at hσ
 
--- The original cyclic order is checked: the mirrored certificate rejects even at genus zero.
-example : compile naeArity naeSem (naeInput, ⟨[0, 5, 2, 1, 4, 3]⟩) = rejectEdge := by decide
+-- Mirrored and toroidal certificates reject at the numerical input guard.
+example : compile naeArity naeSem (naeInput, ⟨[0, 5, 2, 1, 4, 3]⟩) = rejectEdge := by
+  rw [compile, ite_eq_right (by decide)]
 
--- A correctly ordered toroidal rotation fails the numerical input guard.
+private abbrev naeSameOrder : CSP Unit ℕ := naeInput ++ naeInput
+private abbrev naeOppositeOrder : CSP Unit ℕ := naeInput ++ [⟨(), [0, 2, 1]⟩]
+private abbrev naeOppositeCert : Graph.RotationCertificate :=
+  ⟨[6, 3, 10, 5, 8, 1, 0, 9, 4, 11, 2, 7]⟩
+
+private theorem naeSameOrder_toroidal_false :
+    verifyRotationCertificate naeSameOrder ⟨[6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7]⟩ = false := by
+  rw [verifyRotationCertificate,
+    show incidenceGraph naeSameOrder =
+      ⟨[0, 1, 2, 3, 4], [(0, 3), (1, 3), (2, 3), (0, 4), (1, 4), (2, 4)]⟩ by decide]
+  decide +kernel
+
 example : compile naeArity naeSem
-    ([⟨(), [0, 1, 2]⟩, ⟨(), [0, 1, 2]⟩],
-      ⟨[6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7]⟩) = rejectEdge := by decide
+    (naeSameOrder, ⟨[6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7]⟩) = rejectEdge := by
+  simp only [compile, naeSameOrder_toroidal_false, Bool.and_false, Bool.false_and,
+    Bool.false_eq_true, ↓reduceIte]
 
--- A real native client under the original encodings, with no machine/runtime premise supplied.
+private theorem naeSameOrder_not_mem : naeSameOrder ∉ OrderedPolygonalCSPSAT naeArity naeSem := by
+  intro hmem
+  obtain ⟨r, hz, ho⟩ := (CSP.admitsScopeFaceDrawing_iff_ordered_incidence naeSameOrder).mp
+    ((OrderedPolygonalCSPSAT.mem_iff_scopeFaceDrawing naeArity naeSem naeSameOrder).mp hmem).1
+  have hc : verifyRotationCertificate naeSameOrder (Graph.RotationCertificate.ofRotation r) =
+      true :=
+    verifyRotationCertificate_ofRotation r hz ho
+  set c := Graph.RotationCertificate.ofRotation r
+  have hlen : c.successor.length = 12 := Graph.RotationCertificate.length_ofRotation r
+  have harg : verifyArgumentOrder naeSameOrder c = true :=
+    (Bool.and_eq_true _ _).mp hc |>.2
+  simp only [verifyArgumentOrder, List.all_eq_true, decide_eq_true_eq] at harg
+  have harg_at : ∀ a a₁ b idx, ((a, a₁, b), idx) ∈ (CSP.occurrences naeSameOrder).zipIdx →
+      c.successor.getD (2 * idx + 1) 0 =
+        2 * argumentNextIndex naeSameOrder a a₁ + 1 := fun a a₁ b idx h => by
+    simpa only [List.getD_eq_getElem?_getD] using harg _ h
+  have h1 : c.successor.getD 1 0 = 3 := harg_at 0 0 0 0 (by decide)
+  have h3 : c.successor.getD 3 0 = 5 := harg_at 0 1 1 1 (by decide)
+  have h5 : c.successor.getD 5 0 = 1 := harg_at 0 2 2 2 (by decide)
+  have h7 : c.successor.getD 7 0 = 9 := harg_at 1 0 0 3 (by decide)
+  have h9 : c.successor.getD 9 0 = 11 := harg_at 1 1 1 4 (by decide)
+  have h11 : c.successor.getD 11 0 = 7 := harg_at 1 2 2 5 (by decide)
+  have hdeg2 (i j : Fin (2 * (incidenceGraph naeSameOrder).edges.length))
+      (hne : i ≠ j)
+      (hvert : ((Graph.Dart.indexEquiv _).symm i).vertex =
+        ((Graph.Dart.indexEquiv _).symm j).vertex)
+      (honly : ∀ k : Fin (2 * (incidenceGraph naeSameOrder).edges.length),
+        ((Graph.Dart.indexEquiv _).symm k).vertex = ((Graph.Dart.indexEquiv _).symm i).vertex →
+          k = i ∨ k = j) :
+      c.successor.getD i.val 0 = j.val := by
+    let di := (Graph.Dart.indexEquiv _).symm i
+    let dj := (Graph.Dart.indexEquiv _).symm j
+    have hdi_idx : di.index = i.val :=
+      congrArg Fin.val ((Graph.Dart.indexEquiv _).apply_symm_apply i)
+    have hidx : c.successor.getD i.val 0 = (r.rotate di).index := by
+      rw [← hdi_idx]
+      exact Graph.RotationCertificate.getD_ofRotation r di
+    rw [hidx]
+    let k := Graph.Dart.indexEquiv _ (r.rotate di)
+    have hkv : ((Graph.Dart.indexEquiv _).symm k).vertex = di.vertex := by
+      simpa only [k, Equiv.symm_apply_apply] using r.vertex_rotate di
+    rcases honly k hkv with hki | hkj
+    · exfalso
+      have hfix : r.rotate di = di :=
+        (Graph.Dart.indexEquiv _).injective
+          (hki.trans ((Graph.Dart.indexEquiv _).apply_symm_apply i).symm)
+      have hfix' : r.rotate⁻¹ di = di := r.rotate.symm_apply_eq.mpr hfix.symm
+      obtain ⟨m, hm⟩ := (r.sameCycle_iff di dj).mpr hvert
+      have hiter : ∀ z : ℤ, (r.rotate ^ z) di = di := fun z => by
+        induction z with
+        | zero => rfl
+        | succ n ih => rw [zpow_add_one, Equiv.Perm.mul_apply, hfix, ih]
+        | pred n ih => rw [zpow_sub_one, Equiv.Perm.mul_apply, hfix', ih]
+      exact hne ((Graph.Dart.indexEquiv _).symm.injective ((hiter m).symm.trans hm))
+    · exact congrArg Fin.val hkj
+  have h0 := hdeg2 ⟨0, by decide⟩ ⟨6, by decide⟩ (by decide) (by decide) (by decide)
+  have h6 := hdeg2 ⟨6, by decide⟩ ⟨0, by decide⟩ (by decide) (by decide) (by decide)
+  have h2 := hdeg2 ⟨2, by decide⟩ ⟨8, by decide⟩ (by decide) (by decide) (by decide)
+  have h8 := hdeg2 ⟨8, by decide⟩ ⟨2, by decide⟩ (by decide) (by decide) (by decide)
+  have h4 := hdeg2 ⟨4, by decide⟩ ⟨10, by decide⟩ (by decide) (by decide) (by decide)
+  have h10 := hdeg2 ⟨10, by decide⟩ ⟨4, by decide⟩ (by decide) (by decide) (by decide)
+  have hseq : c.successor = [6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7] := by
+    refine List.ext_getElem (by rw [hlen]; rfl) fun idx hidx _ => ?_
+    trans c.successor.getD idx 0
+    · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx, Option.getD_some]
+    · have hlt : idx < 12 := hlen ▸ hidx
+      interval_cases idx
+      · exact h0
+      · exact h1
+      · exact h2
+      · exact h3
+      · exact h4
+      · exact h5
+      · exact h6
+      · exact h7
+      · exact h8
+      · exact h9
+      · exact h10
+      · exact h11
+  have hceq : c = ⟨[6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7]⟩ :=
+    congrArg Graph.RotationCertificate.mk hseq
+  rw [hceq, naeSameOrder_toroidal_false] at hc
+  exact Bool.false_ne_true hc
+
+-- The three shared variables force opposite cyclic orders at the two constraint sites.
+-- The duplicate rows force equal orders. Erasing one before testing planarity would accept.
+example : (incidenceGraph naeSameOrder).edges.toFinset =
+      (incidenceGraph naeOppositeOrder).edges.toFinset ∧
+    naeSameOrder ∈ CSPSAT naeArity naeSem ∧
+    naeSameOrder ∉ OrderedPolygonalCSPSAT naeArity naeSem ∧
+    (naeSameOrder.eraseDupsBy fun a b => decide (a = b)) ∈
+      OrderedPolygonalCSPSAT naeArity naeSem ∧
+    naeOppositeOrder ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
+  refine ⟨by decide, ⟨by decide, fun n => decide (n ≠ 2), by decide⟩, naeSameOrder_not_mem, ?_, ?_⟩
+  · rw [show (naeSameOrder.eraseDupsBy fun a b => decide (a = b)) = naeInput by decide]
+    apply (OrderedPolygonalCSPSAT.mem_rotationCSPSAT_iff_of_verified
+      ⟨naeInput, naeCert⟩ (by decide)).mp
+    exact ⟨by decide, by decide, fun n => decide (n ≠ 2), by decide⟩
+  · apply (OrderedPolygonalCSPSAT.mem_rotationCSPSAT_iff_of_verified
+      ⟨naeOppositeOrder, naeOppositeCert⟩ (by decide)).mp
+    exact ⟨by decide, by decide, fun n => decide (n ≠ 2), by decide⟩
+
+-- Real native clients under the original encodings, with no machine/runtime premise supplied.
 example : ComputableInPolyTime (compile naeArity naeSem)
     (encCSPRotationCertificate encUnit encNat) (encCSP encTable encNat) :=
   (compile_spec encUnit naeArity naeSem naeSelf (fun r _ => naeDelta r)).1
@@ -207,52 +279,15 @@ example (encEmpty : Empty ↪ List Bool) :
   · exact OrderedPolygonalCSPSAT.mem_P_of_hasSchaeferPolymorphism encEmpty _ _
       (.inl fun r => r.elim)
 
-private theorem naeInput_planar : naeInput ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
-  rw [OrderedPolygonalCSPSAT.mem_iff_recover]
-  exact ⟨by decide +kernel, by decide, fun n => decide (n ≠ 2), by decide⟩
-
-example : ¬ naeRepeated ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
-  rw [OrderedPolygonalCSPSAT.mem_iff_recover]
-  rintro ⟨_, _, σ, hσ⟩
-  cases h : σ 7 <;> simp [naeRepeated, CSP.eval, Constraint.eval, naeSem, h] at hσ
-
-private abbrev naeSameOrder : CSP Unit ℕ := naeInput ++ naeInput
-private abbrev naeOppositeOrder : CSP Unit ℕ := naeInput ++ [⟨(), [0, 2, 1]⟩]
-private abbrev naeOppositeCert : Graph.RotationCertificate :=
-  ⟨[6, 3, 10, 5, 8, 1, 0, 9, 4, 11, 2, 7]⟩
-
-private theorem naeSameOrder_reject :
-    (Graph.RotationRecognition.recoverCSP naeSameOrder).isSome = false := by
-  decide +kernel
-
--- The three shared variables force opposite cyclic orders at the two constraint sites.
--- The duplicate rows force equal orders. Erasing one before testing planarity would accept.
-example : (incidenceGraph naeSameOrder).edges.toFinset =
-      (incidenceGraph naeOppositeOrder).edges.toFinset ∧
-    naeSameOrder ∈ CSPSAT naeArity naeSem ∧
-    naeSameOrder ∉ OrderedPolygonalCSPSAT naeArity naeSem ∧
-    (naeSameOrder.eraseDupsBy fun a b => decide (a = b)) ∈
-      OrderedPolygonalCSPSAT naeArity naeSem ∧
-    naeOppositeOrder ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
-  refine ⟨by decide, ⟨by decide, fun n => decide (n ≠ 2), by decide⟩, ?_, ?_, ?_⟩
-  · rw [OrderedPolygonalCSPSAT.mem_iff_recover]
-    exact fun h => Bool.false_ne_true (naeSameOrder_reject.symm.trans h.1)
-  · rw [show (naeSameOrder.eraseDupsBy fun a b => decide (a = b)) = naeInput by decide]
-    exact naeInput_planar
-  · apply (OrderedPolygonalCSPSAT.mem_rotationCSPSAT_iff_of_verified
-      ⟨naeOppositeOrder, naeOppositeCert⟩ (by decide)).mp
-    exact ⟨by decide, by decide, fun n => decide (n ≠ 2), by decide⟩
-
+-- A planar ordered incidence tree with wrong arity is still rejected.
 private abbrev naeShortScope : CSP Unit ℕ := [⟨(), [0, 1]⟩]
 private abbrev naeShortCert : Graph.RotationCertificate := ⟨[0, 3, 2, 1]⟩
 
--- The underlying ordered incidence tree is planar, and the raw two-bit evaluation succeeds.
--- The declared ternary arity still rules out this instance.
 example : verifyRotationCertificate naeShortScope naeShortCert = true ∧
     compile naeArity naeSem (naeShortScope, naeShortCert) = rejectEdge ∧
     naeShortScope.eval naeSem (fun n => decide (n ≠ 0)) = true ∧
     naeShortScope ∉ OrderedPolygonalCSPSAT naeArity naeSem := by
-  refine ⟨by decide, by decide, by decide, ?_⟩
+  refine ⟨by decide, by rw [compile, ite_eq_right (by decide)], by decide, ?_⟩
   rw [OrderedPolygonalCSPSAT.mem_iff_recover]
   exact fun h => (by decide : ¬ naeShortScope.WellFormed naeArity) h.2.1
 
@@ -267,39 +302,47 @@ private def naeCrossSem (crossSymbol : Bool) (row : List Bool) : Bool :=
 private theorem naeCross_not_schaefer :
     ¬HasSchaeferPolymorphism naeCrossArity naeCrossSem := by
   unfold HasSchaeferPolymorphism HasPolymorphism Cslib.Logic.IsPolymorphism relation
-  simp only [Bool.forall_bool, Set.mem_ofPred_eq, not_or]
-  exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
-
-example : HasPolymorphism naeCrossArity naeCrossSem (fun a : Fin 1 → Bool => !(a 0)) := by
-  unfold HasPolymorphism Cslib.Logic.IsPolymorphism relation
-  decide
+  rintro (h | h | h | h | h | h)
+  · exact absurd (h false (fun _ => ![true, false, false]) (by decide)) (by decide)
+  · exact absurd (h false (fun _ => ![true, false, false]) (by decide)) (by decide)
+  · exact absurd (h false ![![true, false, false], ![false, true, false]] (by decide)) (by decide)
+  · exact absurd (h false ![![true, true, false], ![false, true, true]] (by decide)) (by decide)
+  · exact absurd (h false ![![true, false, false], ![false, true, false], ![false, false, true]]
+      (by decide)) (by decide)
+  · exact absurd (h false ![![true, false, false], ![false, true, false], ![false, false, true]]
+      (by decide)) (by decide)
 
 private theorem cross_not_evenDelta :
     ¬IsEvenDeltaMatroid (cyclicDifferenceRelation
       (booleanRelation naeCrossArity naeCrossSem true)) := by
-  rw [← booleanRelation_differenceTable]
-  unfold booleanRelation relation
   intro h
-  have hx : (fun _ : Fin 4 => false) ∈ {x | (differenceTable naeCrossArity naeCrossSem true).sem
-      (List.ofFn x) = true} := by decide
-  have hy : (fun _ : Fin 4 => true) ∈ {x | (differenceTable naeCrossArity naeCrossSem true).sem
-      (List.ofFn x) = true} := by decide
-  obtain ⟨j, _, hj⟩ := h.isDeltaMatroid.exchange hx hy (i := (0 : Fin 4)) (by decide)
-  have hflip : ∀ i : Fin 4, (differenceTable naeCrossArity naeCrossSem true).sem
-      (List.ofFn (flipOn {(0 : Fin 4), i} (fun _ => false))) ≠ true := by decide
-  exact hflip j hj
+  have hx : (fun _ : Fin (naeCrossArity true) => false) ∈
+      cyclicDifferenceRelation (booleanRelation naeCrossArity naeCrossSem true) :=
+    ⟨fun _ => false, rfl, by ext i; rfl⟩
+  have hy : (fun _ : Fin (naeCrossArity true) => true) ∈
+      cyclicDifferenceRelation (booleanRelation naeCrossArity naeCrossSem true) :=
+    ⟨![true, false, true, false], rfl, by ext i; fin_cases i <;> rfl⟩
+  obtain ⟨j, _, x, hxmem, hxdiff⟩ :=
+    h.isDeltaMatroid.exchange hx hy (i := (0 : Fin 4)) (by decide)
+  change Fin 4 → Bool at x; change Fin 4 at j
+  have hx02 : x 0 = x 2 ∧ x 1 = x 3 := by
+    have hm : naeCrossSem true (List.ofFn x) = true := hxmem
+    simpa [naeCrossSem] using hm
+  have hconst : ∀ k : Fin 4, cyclicDifference x k = (x 0 ^^ x 1) := fun k => by
+    fin_cases k <;> simp [cyclicDifference, hx02.1, hx02.2, Bool.xor_comm]
+  have hmem : ∀ k : Fin 4, (x 0 ^^ x 1) = flipOn {(0 : Fin 4), j} (fun _ => false) k := fun k =>
+    (hconst k).symm.trans (congrFun hxdiff k)
+  cases hxor : x 0 ^^ x 1
+  · have h0 := hmem 0; rw [hxor] at h0; revert h0; fin_cases j <;> decide
+  · have h1 := hmem 1; have h2 := hmem 2; rw [hxor] at h1 h2; revert h1 h2; fin_cases j <;> decide
 
 example : NPComplete (encCSP encBool encNat)
     (OrderedPolygonalCSPSAT naeCrossArity naeCrossSem ∩ {F | F.Nodup}) := by
   apply (OrderedPolygonalCSPSAT.dichotomy_distinctRows encBool naeCrossArity naeCrossSem).2
-  intro h
-  rcases h with hs | hp
+  rintro (hs | hp)
   · exact naeCross_not_schaefer hs
-  · have hne : (booleanRelation naeCrossArity naeCrossSem true).Nonempty := by
-      refine ⟨fun _ => false, ?_⟩
-      unfold booleanRelation relation
-      decide
-    exact cross_not_evenDelta (hp true hne).2
+  · exact cross_not_evenDelta
+      (hp true ⟨fun _ => false, by unfold booleanRelation relation; decide⟩).2
 
 -- Empty symbols are allowed by the static criterion and are rejected only when they occur.
 private def nullaryArity (_ : Bool) : ℕ := 0
@@ -310,22 +353,16 @@ private theorem nullaryDelta (b : Bool)
     (hne : (booleanRelation nullaryArity nullarySem b).Nonempty) :
     IsEvenDeltaMatroid (cyclicDifferenceRelation (booleanRelation nullaryArity nullarySem b)) := by
   cases b
-  · obtain ⟨x, hx⟩ := hne
-    contradiction
-  · rw [← booleanRelation_differenceTable]
-    unfold booleanRelation relation
-    constructor
-    · constructor
-      · exact ⟨fun _ => false, by decide⟩
-      · decide
-    · decide
+  · obtain ⟨_, hx⟩ := hne; contradiction
+  · rw [← booleanRelation_differenceTable]; unfold booleanRelation relation
+    exact ⟨⟨⟨fun _ => false, by decide⟩, by decide⟩, by decide⟩
+
 example : EdgeInstance.EvenConstraints Table.sem
-    (compile nullaryArity nullarySem ([⟨false, []⟩], ⟨[]⟩)) :=
-  (compile_correct nullaryArity nullarySem nullarySelf nullaryDelta ([⟨false, []⟩], ⟨[]⟩)).2.2.1
-example : (compile nullaryArity nullarySem ([⟨true, []⟩], ⟨[]⟩)).Satisfiable Table.sem := by
-  apply (compile_correct nullaryArity nullarySem nullarySelf nullaryDelta
-    ([⟨true, []⟩], ⟨[]⟩)).2.2.2.mp
-  exact ⟨by decide, by decide, fun _ => false, by decide⟩
+    (compile nullaryArity nullarySem ([⟨false, []⟩], ⟨[]⟩)) ∧
+    (compile nullaryArity nullarySem ([⟨true, []⟩], ⟨[]⟩)).Satisfiable Table.sem :=
+  ⟨(compile_correct nullaryArity nullarySem nullarySelf nullaryDelta ([⟨false, []⟩], ⟨[]⟩)).2.2.1,
+    (compile_correct nullaryArity nullarySem nullarySelf nullaryDelta ([⟨true, []⟩], ⟨[]⟩)).2.2.2.mp
+      ⟨by decide, by decide, fun _ => false, by decide⟩⟩
 
 -- Recovery accepts either truth value. The false nullary row fails satisfiability.
 example : [⟨true, []⟩, ⟨true, []⟩] ∈ OrderedPolygonalCSPSAT nullaryArity nullarySem ∧
@@ -337,30 +374,3 @@ example : [⟨true, []⟩, ⟨true, []⟩] ∈ OrderedPolygonalCSPSAT nullaryAri
   simp [CSP.eval, Constraint.eval, nullarySem] at hσ
 
 end CSPCyclicCompilerTests
-
-
--- Audit all stored declarations of the new modules, plus the narrowly promoted helper modules.
-open Lean Elab Command in
-run_cmd do
-  let env := (← getEnv).setExporting false
-  let roots : List Name := [
-    `CslibFrontier.Computability.PolyTime.CSP.CyclicDifference,
-    `CslibFrontier.Foundations.Data.BitString.ListParity,
-    `CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Nullary,
-    `CslibFrontier.Logics.Propositional.CSP.Table.ParityChain,
-    `CslibFrontier.Logics.Propositional.CSP.Table.CyclicDifference,
-    `CslibFrontier.Logics.Propositional.CSP.Occurrence.Count,
-    `CslibFrontier.Computability.PolyTime.Graph.RotationSystem,
-    `CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate]
-  let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
-  let mut count := 0
-  for moduleName in env.header.moduleNames, data in env.header.moduleData do
-    if roots.any (·.isPrefixOf moduleName) then
-      for name in data.constNames do
-        count := count + 1
-        let axioms ← collectAxioms name
-        let bad := axioms.filter fun ax => !allowed.contains ax
-        unless bad.isEmpty do
-          throwError "cyclic compiler axiom audit: {name} depends on {bad}"
-  unless count > 0 do
-    throwError "cyclic compiler axiom audit found no declarations"

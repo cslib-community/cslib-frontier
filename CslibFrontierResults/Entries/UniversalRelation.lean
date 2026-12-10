@@ -47,7 +47,7 @@ register_result "universal-relation-communication-bounds" where
     universal.pdf for HastadWigderson1993 (SHA-256 80737e34, §1 p. 2, §3 Def. 1 p. 5). \
     Paywalled KarchmerWigderson1990 (SIDMA 3(2):255–265; only 1-page abstract verified) and AMS \
     DIMACS Vol. 13 pagination (pp. 119–134) are unverified. Non-vacuity witnesses verified in \
-    CslibFrontierTests/Computability/Communication/UniversalRelation.lean."
+    CslibFrontierTests/Computability/Communication/Basic.lean."
   scope := "Single-instance deterministic communication complexity of UniversalRel (Fin n) and \
     MonotoneUniversalRel (Fin n) over total Boolean inputs Fin n → Bool (historically rooted in \
     KarchmerWigderson1990, whose paywalled full text is unverified, and DIMACS Vol. 13 \

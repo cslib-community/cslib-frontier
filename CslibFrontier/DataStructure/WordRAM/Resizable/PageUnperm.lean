@@ -72,7 +72,9 @@ downstream modules tracked by `#3167` and `#5356`.
 ## Main results
 
 * `PageUnpermState.effCleanPage_involutive`, `PageUnpermState.InvWithSlack.toPhys_lt`,
-  `PageUnpermState.InvWithSlack.toPhys_inj`: involution and bijection bounds for `toPhys`.
+  `PageUnpermState.InvWithSlack.toPhys_inj`, `PageUnpermState.InvWithSlack.tailCount_succ_lt`,
+  `PageUnpermState.InvWithSlack.tailCount_pos_of_virtLen`: involution, bijection, and tail bounds
+  under `InvWithSlack`.
 * `PageUnpermState.beginUnperm_spec`, `PageUnpermState.unpermStep_spec`,
   `PageUnpermState.runUnpermSteps_restores_valid`: exact invariant, virtual-array, and
   bounded-swap (`≤ 1` per step) preservation across entry and single steps (composable via
@@ -289,6 +291,37 @@ def popBackSlot (u : PageUnpermState) (side : Bool) : PageUnpermState × List Ph
     (⟨res.1, u.cleanPhase,
       if u.cleanPhase = 2 then u.cleanVp else min u.cleanVp (res.1.tailCount true),
       if u.cleanPhase = 2 then u.cleanOff else 0⟩, res.2))
+
+/-- Equation lemma for `PageUnpermState.appendSlot`. -/
+theorem appendSlot_def (u : PageUnpermState) (side : Bool) :
+    u.appendSlot side =
+      let wbRes := u.st.stepAppend side
+      if u.cleanPhase = 0 then
+        (⟨wbRes.1, 0, 0, 0⟩, wbRes.2)
+      else if u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0) then
+        let ph' := if wbRes.1.job = .idle then 2 else 1
+        (⟨wbRes.1, ph', min u.cleanVp (wbRes.1.fullPages true), 0⟩, wbRes.2)
+      else
+        (⟨u.st.rawAppend side, u.cleanPhase, u.cleanVp, u.cleanOff⟩, []) := by
+  unfold appendSlot slotOp
+  rfl
+
+/-- Equation lemma for `PageUnpermState.popBackSlot`. -/
+theorem popBackSlot_def (u : PageUnpermState) (side : Bool) :
+    u.popBackSlot side =
+      let wbRes := u.st.stepPopBack side
+      if u.cleanPhase = 0 then
+        (⟨wbRes.1, 0, 0, 0⟩, wbRes.2)
+      else if u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0) then
+        let ph' := if wbRes.1.job = .idle then 2 else 1
+        (⟨wbRes.1, ph', min u.cleanVp (wbRes.1.fullPages true), 0⟩, wbRes.2)
+      else
+        let res := u.st.rawPopBack side
+        (⟨res.1, u.cleanPhase,
+          if u.cleanPhase = 2 then u.cleanVp else min u.cleanVp (res.1.tailCount true),
+          if u.cleanPhase = 2 then u.cleanOff else 0⟩, res.2) := by
+  unfold popBackSlot slotOp
+  rfl
 
 /-! ## Drift-Slack Invariant and Bijection Bounds -/
 
@@ -597,6 +630,64 @@ theorem InvWithSlack.toPhys_inj {u : PageUnpermState} {slack : ℕ} (hi : u.InvW
       h₁ h₂ heq
   · rw [toPhys_of_not_cleanSwap u hcs, toPhys_of_not_cleanSwap u hcs] at heq
     exact hi.valid.toPhys_inj h₁ h₂ heq
+
+private theorem InvWithSlack.active_phi_bound {u : PageUnpermState} {slack : ℕ}
+    (hi : u.InvWithSlack slack) (hph_lt : u.cleanPhase < 4)
+    (hact : ¬(u.cleanPhase = 0 ∨ u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0))) :
+    16 * u.st.phi ≤ 25 * u.st.pageSize + 24 := by
+  have hsl := hi.slack_le
+  by_cases h2 : u.cleanPhase = 2
+  · obtain ⟨_, _, _, hpot⟩ := hi.phase2_pos h2 (by omega)
+    omega
+  · obtain ⟨_, _, hpot⟩ := hi.phase3_tail (by omega)
+    omega
+
+/-- Under `InvWithSlack slack` with `cleanPhase < 4`, every tail keeps room for at least one
+more entry (`tailCount side + 1 < 4 * pageSize`). -/
+theorem InvWithSlack.tailCount_succ_lt {u : PageUnpermState} {slack : ℕ}
+    (hi : u.InvWithSlack slack) (hph_lt : u.cleanPhase < 4) (side : Bool) :
+    u.st.tailCount side + 1 < 4 * u.st.pageSize := by
+  have hB32 := hi.pageSize_ge
+  by_cases hwb : u.cleanPhase = 0 ∨ u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0)
+  · have hw := hi.wb_boundary (by
+      rcases hwb with h | h | h
+      · exact Or.inl (by omega)
+      · exact Or.inl (by omega)
+      · exact Or.inr h)
+    have := hw.tailCount_le side
+    omega
+  · cases side
+    · rw [(hi.src_empty (by omega)).2]
+      omega
+    · have hphi25 := hi.active_phi_bound hph_lt hwb
+      rw [PagePairState.phi, PagePairState.dev, PagePairState.dev] at hphi25
+      split_ifs at hphi25 <;> omega
+
+/-- Under `InvWithSlack slack` with `cleanPhase < 4`, a non-empty virtual side has a non-empty
+tail (`0 < tailCount side`). -/
+theorem InvWithSlack.tailCount_pos_of_virtLen {u : PageUnpermState} {slack : ℕ}
+    (hi : u.InvWithSlack slack) (hph_lt : u.cleanPhase < 4) {side : Bool}
+    (hpos : 0 < u.st.virtLen side) : 0 < u.st.tailCount side := by
+  have hB32 := hi.pageSize_ge
+  by_cases hwb : u.cleanPhase = 0 ∨ u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0)
+  · have hw := hi.wb_boundary (by
+      rcases hwb with h | h | h
+      · exact Or.inl (by omega)
+      · exact Or.inl (by omega)
+      · exact Or.inr h)
+    exact hw.tailCount_pos_of_virtLen hpos
+  · obtain ⟨hf0, ht0⟩ := hi.src_empty (by omega)
+    obtain rfl : side = true := by
+      cases side
+      · simp [PagePairState.virtLen, hf0, ht0] at hpos
+      · rfl
+    have hphi25 := hi.active_phi_bound hph_lt hwb
+    simp only [PagePairState.phi, PagePairState.dev, hf0, Nat.lt_irrefl, ↓reduceIte] at hphi25
+    unfold PagePairState.virtLen at hpos
+    by_cases hft : 0 < u.st.fullPages true
+    · simp only [hft, ↓reduceIte] at hphi25
+      omega
+    · simp_all
 
 /-- `beginUnperm` leaves `u.st` unchanged, preserves `InvWithSlack slack`, transitions to
 `⟨u.st, if u.st.job = .idle then 2 else 1, 0, 0⟩` when `cleanPhase = 0` and `virtLen false = 0`
@@ -1062,12 +1153,9 @@ theorem appendSlot_spec {u : PageUnpermState} {side : Bool} (hv : u.Valid)
     (fun hpos hwb hf0 ht0 hpref => by
       obtain rfl := hside hpos
       exact PagePairState.stepAppend_prefix_fixed hwb hf0 ht0 hpref)
-    (fun hp0 hp_pos hs hactive hphi25 => ?_)
+    (fun hp0 hp_pos hs hactive _ => ?_)
   subst hs
-  have hr_add_lt : u.st.tailCount true + 1 < 4 * u.st.pageSize := by
-    have hB32 := hv.pageSize_ge
-    unfold PagePairState.phi PagePairState.dev at hphi25
-    omega
+  have hr_add_lt := hv.tailCount_succ_lt hph_lt true
   obtain ⟨hv_r, hphi_r, hps_r, hfp_r, htc_t, htc_o, hpo_r, hj_r, hvl_t, hvl_o, hti_r,
     _, htp_old⟩ := PagePairState.rawAppend_valid_spec hv.valid hr_add_lt
   dsimp only [SlotOpPost]
@@ -1155,13 +1243,7 @@ theorem popBackSlot_spec {u : PageUnpermState} {side : Bool} (hv : u.Valid)
     (fun hp0 hp_pos hs _ hphi25 => ?_)
   subst hs
   obtain ⟨hf0, ht0⟩ := hv.src_empty hp_pos
-  have hr_pos : 0 < u.st.tailCount true := by
-    have hB32 := hv.pageSize_ge
-    simp only [PagePairState.phi, PagePairState.dev, hf0, Nat.lt_irrefl, ↓reduceIte] at hphi25
-    unfold PagePairState.virtLen at hpos
-    split_ifs at hphi25
-    · omega
-    · simp_all
+  have hr_pos : 0 < u.st.tailCount true := hv.tailCount_pos_of_virtLen hph_lt hpos
   dsimp only [SlotOpPost]
   rw [ite_eq_right hp0]
   obtain ⟨hv_r, hphi_r, hps_r, hfp_r, htc_t, htc_o, _, hpo_r, hj_r, hvl_t, hvl_o, hti_r,

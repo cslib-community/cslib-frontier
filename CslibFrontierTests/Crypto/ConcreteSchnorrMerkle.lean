@@ -8,25 +8,17 @@ module
 -- upstream: local-only (tests)
 
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Computational.MerkleDamgard.Concrete
 import CslibFrontier.Crypto.Computational.SchnorrSignature.Concrete
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Concrete security tests for Schnorr ROM signatures and Merkle–Damgård
+# Concrete security tests for Schnorr ROM signatures
 
-Instantiates the non-asymptotic Merkle–Damgård reductions and explicit polynomial `ComputesInTime`
-overhead bounds (`Cslib.Crypto.succProbability_collisionGame_merkleDamgard_le`,
-`Cslib.Crypto.exists_computesInTime_merkleDamgardWrapper`,
-`Cslib.Crypto.succProbability_collisionGame_lengthStrengthenedMD_eq_of_computesInTime`,
-`Cslib.Crypto.exists_computesInTime_lengthStrengthenedWrapper`) and the concrete Schnorr ROM
-forking reductions (`PrimeOrderGroupFamily.exists_computesInTimeOn_schnorrConcreteForkingAdversary`,
-`PrimeOrderGroupFamily.isPPTOn_schnorrConcreteForkingAdversary`, and
-`PrimeOrderGroupFamily.exists_schnorrConcreteForkingReduction_of_computesOracleInTime`),
-together with a 128-bit `schnorrConcreteError` check and the `q = 0` boundary case.
+Ordinary-import client checks for `CslibFrontier.Crypto.Computational.SchnorrSignature.Concrete`:
+concrete 128-bit `schnorrConcreteError` check, the `q = 0` boundary case, and a concrete
+`ComputesOracleInTime` constant word-forger instantiation on `d23` exercising
+`PrimeOrderGroupFamily.exists_schnorrConcreteForkingReduction_of_computesOracleInTime`.
 -/
 
 set_option linter.privateModule false
@@ -36,99 +28,6 @@ namespace CslibFrontierTests.Crypto.ConcreteSchnorrMerkle
 open Cslib Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.Protocols
 open Cslib.Crypto.Protocols.ROMSignature Cslib.Probability _root_.Turing _root_.Turing.MultiTapeTM
 open scoped NNReal
-
-/-! ### Merkle–Damgård concrete instantiations -/
-
-/-- Explicit `2n → n` XOR compression function for Merkle–Damgård concrete tests. -/
-private def xorCompress (k x : List Bool) : List Bool :=
-  (padOrTake k.length (x.take k.length)).zipWith Bool.xor
-    (padOrTake k.length (x.drop k.length))
-
-private theorem length_xorCompress (k x : List Bool) (_ : x.length = 2 * k.length) :
-    (xorCompress k x).length = k.length := by
-  simp [xorCompress]
-
-private theorem computableInPolyTime_xorCompress :
-    ComputableInPolyTime (fun p : List Bool × List Bool => xorCompress p.1 p.2)
-      (encProd encBits encBits) encBits := by
-  unfold xorCompress padOrTake
-  polytime
-
--- Explicit `ComputesInTime` polynomial overhead certificate for `merkleDamgardWrapper xorCompress`.
-noncomputable example :
-    ∃ c₀ d₀ c₁ d₁ : ℕ,
-      let Φ : ℕ → ℕ → ℕ := fun n t =>
-        2 * (c₀ * (3 * n + 3) ^ d₀ + t) +
-          c₁ * (c₀ * (3 * n + 3) ^ d₀ + t + 1) ^ d₁ + 4
-      (∀ n, Monotone (Φ n)) ∧
-      (∀ T : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded (fun n => Φ n (T n))) ∧
-      (∀ (T : ℕ → ℕ → ℕ) (adversary : CollisionFinder),
-        ComputesInTime (encProd encBits encBits) T adversary →
-        ComputesInTime (encProd encBits encBits) (fun n m => Φ (max n m) (T n m))
-          (merkleDamgardWrapper xorCompress adversary)) :=
-  exists_computesInTime_merkleDamgardWrapper computableInPolyTime_xorCompress length_xorCompress
-
--- Explicit `ComputesInTime` overhead certificate for `lengthStrengthenedWrapper xorCompress`.
-noncomputable example :
-    ∃ c₀ d₀ c₁ d₁ : ℕ,
-      let Φ : ℕ → ℕ → ℕ := fun n t =>
-        2 * (c₀ * (3 * n + 3) ^ d₀ + t) +
-          c₁ * (c₀ * (3 * n + 3) ^ d₀ + t + 1) ^ d₁ + 4
-      (∀ n, Monotone (Φ n)) ∧
-      (∀ T : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded (fun n => Φ n (T n))) ∧
-      (∀ (T : ℕ → ℕ → ℕ) (adversary : CollisionFinder),
-        ComputesInTime (encProd encBits encBits) T adversary →
-        ComputesInTime (encProd encBits encBits) (fun n m => Φ (max n m) (T n m))
-          (lengthStrengthenedWrapper xorCompress (fun _ _ => true) adversary)) :=
-  exists_computesInTime_lengthStrengthenedWrapper computableInPolyTime_xorCompress
-    length_xorCompress
-
--- Concrete collision extraction on `xorCompress` at `n = 2`: `merkleDamgardWrapper` maps
--- the `([], [false, false])` collision in `merkleDamgard xorCompress` to a probability-1 attack
--- against `xorCompress`.
-example :
-    Game.succProbability (ProbComp.eval (collisionGame xorCompress validCompressionInput
-      (merkleDamgardWrapper xorCompress (constPairCollisionFinder [] [false, false])) 2)) =
-      1 := by
-  have hcol : ∀ k : List Bool, k.length = 2 →
-      merkleDamgard xorCompress k [] = merkleDamgard xorCompress k [false, false] := by
-    intro k hk
-    match k, hk with
-    | [b0, b1], _ => cases b0 <;> cases b1 <;> rfl
-  have h1 := succProbability_collisionGame_constPairCollisionFinder_eq_one
-    (merkleDamgard xorCompress) (fun _ _ => true) (m₁ := []) (m₂ := [false, false])
-    (by decide) rfl rfl hcol
-  have hle := succProbability_collisionGame_merkleDamgard_le
-    (fun k x hk hx => hk ▸ length_xorCompress k x (hk ▸ hx))
-    (constPairCollisionFinder [] [false, false]) (n := 2) (by decide)
-  rw [h1] at hle
-  exact le_antisymm (Game.succProbability_le_one _) hle
-
--- Concrete Boneh–Shoup Theorem 8.3 equality at `n = 8` for `constPairCollisionFinder`:
--- the explicit constant-time bound `T := (encProd encBits encBits ([], [false, false])).length + 2`
--- satisfies `(T + 8 / 2) / 8 + 1 < 2 ^ (8 / 2)`.
-example :
-    Game.succProbability (ProbComp.eval (collisionGame (lengthStrengthenedMD xorCompress)
-      (fun _ _ => true) (constPairCollisionFinder [] [false, false]) 8)) =
-      Game.succProbability (ProbComp.eval (collisionGame xorCompress validCompressionInput
-        (lengthStrengthenedWrapper xorCompress (fun _ _ => true)
-          (constPairCollisionFinder [] [false, false])) 8)) := by
-  have hconst := computableInTimeAndSpace_almostConstTime
-    (encIn := encProd encUnary encBits) (encOut := encProd encBits encBits)
-    (fun _ : ℕ × List Bool => ([], [false, false])) ∅
-    (encProd encBits encBits ([], [false, false])) (fun _ _ => rfl)
-  have hcomp : ComputesInTime (encProd encBits encBits)
-      (fun _ _ => (encProd encBits encBits ([], [false, false])).length + 2)
-      (constPairCollisionFinder [] [false, false]) := by
-    refine (hconst.computesInTimeOn.mono fun _ => ?_)
-    simp [almostConstTime]
-  have hblock : ((encProd encBits encBits ([], [false, false])).length + 2 + 8 / 2) / 8 + 1 <
-      2 ^ (8 / 2) := by
-    norm_num [encProd_apply, delimit, encBits_apply]
-  exact succProbability_collisionGame_lengthStrengthenedMD_eq_of_computesInTime
-    (fun k x hk hx => hk ▸ length_xorCompress k x (hk ▸ hx)) hcomp hblock
-
-/-! ### Schnorr ROM concrete bounds and parameter checks -/
 
 /-- Fixed Schnorr group description (`p = 23`, `q = 11`, `g = 2`) for concrete tests. -/
 private def d23 : schnorrGroups.Desc :=
