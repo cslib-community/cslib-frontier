@@ -733,11 +733,19 @@ register_result "goldreich-pcp-effective-length" where
     { paper := Goldreich2007DraftR5, theorem := "Exercise 9.15 (adaptive bound)",
       locator := "r5.pdf; PDF pp. 66–67 / printed pp. 448–449" }
   ]
-  theorems := [Cslib.DecisionTree.card_biUnion_allQueries_le]
-  scope := "Bound 2^(q+r) for a fixed input, with the verifier given as its family of decision \
-    trees of depth at most q indexed by the r-bit coin sequences (all answer sequences \
-    counted; no compiler from adaptive machines to trees is asserted). Outside-fleet six-point \
-    source check: review 5953164508 on PR #6392."
+  theorems := [Cslib.Complexity.exists_proofLocations_adaptive]
+  review := .recorded
+  reviewNote := "Replaced decision-tree stand-in with adaptive WordOracleComp proof-oracle bound; \
+    awaiting independent non-author source check against Goldreich (2007 Draft R5), Exercise 9.15 \
+    (r5.pdf pp. 66–67 / printed pp. 448–449); not human review."
+  scope := "Sharp bound (2^q(n) - 1) · 2^r(n) ≤ 2^(q(n) + r(n)) on the finite set S of proof \
+    locations for an adaptive verifier V : α → WordOracleComp Unit Bool against bit-valued proof \
+    oracles Prover.ofProof π, where n = (enc a).length and V a has structural budgets of at most \
+    r(n) fair-bit draws (unifSpec 1) and q(n) adaptively interleaved external queries; proves both \
+    logged-transcript containment (every supported run against every π queries only S) and \
+    acceptance-probability locality (proofs agreeing on S give equal acceptProb). Randomness and \
+    query budgets are structural hypotheses on V a rather than extracted from an unbudgeted \
+    IsOraclePPTOn clock."
 
 register_result "goldreich-pcp-effective-length-nonadaptive" where
   title := "Effective length of non-adaptive PCP proofs"

@@ -211,12 +211,11 @@ theorem card_allQueries_le_nodeCount (t : DecisionTree ι β) :
     exact (Finset.card_insert_le _ _).trans
       (Nat.add_le_add_right ((Finset.card_union_le _ _).trans (Nat.add_le_add ihl ihr)) 1)
 
-/-- **The effective length of adaptive PCP proofs**
-[Goldreich, Exercise 9.15][Goldreich2007DraftR5]: an oracle machine with `r` coins that makes at
-most `q` queries examines, over all its coin sequences and all answers it may receive, at most
-`2 ^ (q + r)` locations of its oracle. On coins `ρ` the machine is the decision tree `T ρ`, of
-depth at most `q`, over the oracle's locations; the locations it may examine are the variables at
-its internal nodes. -/
+/-- A family of `2 ^ r` decision trees of depth at most `q` indexed by `BitString r` contains at
+most `2 ^ (q + r)` distinct queried variables across all internal nodes of all trees. (This is a
+pure decision-tree counting bound, not an oracle-machine theorem; for the adaptive PCP verifier
+effective-length theorem see `Cslib.Complexity.exists_proofLocations_adaptive` in
+`CslibFrontier/Computability/Complexity/Classes/PCP/ProofLocations.lean`.) -/
 theorem card_biUnion_allQueries_le {r q : ℕ}
     (T : BitString r → DecisionTree ι β) (hT : ∀ ρ, (T ρ).depth ≤ q) :
     (Finset.univ.biUnion fun ρ => (T ρ).allQueries).card ≤ 2 ^ (q + r) := by
