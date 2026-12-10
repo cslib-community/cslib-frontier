@@ -17,9 +17,9 @@ import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Holder
 import CslibFrontier.Foundations.Data.Finset.Variance
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.MeanInequalities
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -34,7 +34,7 @@ hypercube `ι → Bool` for arbitrary finite decidable coordinate types `ι`, in
 `Cslib.BitString` API (`signVal`, `derivative`, `influence`, `noiseOp`, `Finset.expect`):
 
 1. **Pointwise quadratic noise-gradient tensorization** (`BitString.one_sub_noiseOp_sq_le`): for
-   `-1 ≤ ρ ≤ 1` and `|f| ≤ 1`,
+   `-1 ≤ ρ ≤ 1` and any real-valued function `f : (ι → Bool) → ℝ`,
    `1 - (T_ρ f x)² ≤ T_ρ (√((1 - f²)² + 2 (1 - ρ²) ∑ᵢ (Dᵢ f)²)) x`.
    Averaging over the cube for `F x = signVal (f x)` gives the noise-semigroup variance-decay
    bound `Var[F] - Var[T_ρ F] ≤ √(2 (1 - ρ²)) 𝔼[√(sens_f)]`
@@ -48,7 +48,8 @@ hypercube `ι → Bool` for arbitrary finite decidable coordinate types `ι`, in
    `Var[T_ρ F] ≤ (∑ᵢ Infᵢ[F]²)^((1 - ρ²)/(1 + ρ²)) Var[F]^(2 ρ² / (1 + ρ²))`,
    proved by decomposing `F - 𝔼 F` into coordinate-exposure martingale differences and combining
    `(1 + ρ², 2)`-hypercontractivity (`BitString.lpNorm_two_noiseOp_le`) with `L¹`–`L²` log-convexity
-   (`Fintype.expect_rpow_le_rpow_mul_rpow`) and finite Hölder's inequality.
+   (`Fintype.expect_rpow_le_rpow_mul_rpow`) and weighted finite Hölder's inequality
+   (`Finset.sum_rpow_mul_rpow_le`).
 3. **Talagrand's small-variance sensitivity inequality**
    (`BitString.talagrand_small_variance_sensitivity`) [Talagrand1993] and the **Eldan–Gross
    sensitivity–influence inequality** (`BitString.eldan_gross_sensitivity`) [EldanGross2022]: for
@@ -63,8 +64,8 @@ noise-gradient tensorization with coordinate-exposure martingale hypercontractiv
 
 ## Main results
 
-* `Cslib.BitString.one_sub_noiseOp_sq_le`: pointwise quadratic noise-gradient inequality for
-  bounded functions `|f| ≤ 1`.
+* `Cslib.BitString.one_sub_noiseOp_sq_le`: pointwise quadratic noise-gradient inequality for any
+  real-valued function on `ι → Bool`.
 * `Cslib.BitString.expect_sub_expect_sq_sub_noiseOp_le`: semigroup variance-decay bound in terms of
   expected square-root sensitivity.
 * `Cslib.BitString.expect_sub_expect_sq_signVal_le_sqrt_two_mul_expect_sqrt_sensitivity`:
@@ -173,124 +174,117 @@ private theorem noiseOp_cons {n : ℕ} (ρ : ℝ) (f : (Fin (n + 1) → Bool) �
   have htrue : b + true = !b := by cases b <;> rfl
   simp only [hfalse, htrue]
 
+/-- Jensen's inequality for `noiseOp ρ`: `(T_ρ f x)² ≤ T_ρ (f²) x` for `|ρ| ≤ 1`. -/
+private theorem noiseOp_sq_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) (f : (ι → Bool) → ℝ)
+    (x : ι → Bool) : noiseOp ρ f x ^ 2 ≤ noiseOp ρ (fun y => f y ^ 2) x := by
+  have hvar : 0 ≤ bernoulliAverage ((1 - ρ) / 2)
+      (fun P => (f (x + P) - bernoulliAverage ((1 - ρ) / 2) fun Q => f (x + Q)) ^ 2) := by
+    rw [← bernoulliAverage_const (ι := ι) ((1 - ρ) / 2) 0]
+    exact bernoulliAverage_mono (by linarith) (by linarith) fun _ => sq_nonneg _
+  rw [bernoulliAverage_sub_bernoulliAverage_sq] at hvar
+  unfold noiseOp
+  linarith
+
 /-- Derivative of a slice `y ↦ f (Fin.cons b y)` in coordinate `k` agrees with the derivative of
 `f` in coordinate `k.succ`. -/
 private theorem derivative_cons_succ {n : ℕ} (b : Bool) (f : (Fin (n + 1) → Bool) → ℝ) (k : Fin n)
     (y : Fin n → Bool) :
     derivative k (fun w => f (Fin.cons b w)) y = derivative k.succ f (Fin.cons b y) := by
-  have hupd (c : Bool) : (Fin.cons b (Function.update y k c) : Fin (n + 1) → Bool) =
-      Function.update (Fin.cons b y : Fin (n + 1) → Bool) k.succ c := by
-    ext j
-    refine Fin.cases ?_ (fun m => ?_) j
-    · simp [Function.update_of_ne (Fin.succ_ne_zero k).symm]
-    · by_cases hmk : m = k
-      · subst hmk; simp
-      · simp [hmk, Fin.succ_inj]
-  simp only [derivative, hupd]
+  simp only [derivative, Fin.cons_update]
 
-/-- Absolute difference between the two head-bit slices is twice the head-bit derivative. -/
-private theorem abs_sub_cons_not_eq_two_mul_abs_derivative {n : ℕ} (b c : Bool)
+/-- Half-difference between the two head-bit slices has absolute value `|D₀ f|`. -/
+private theorem abs_sub_cons_not_div_two {n : ℕ} (b c : Bool)
     (f : (Fin (n + 1) → Bool) → ℝ) (y : Fin n → Bool) :
-    |f (Fin.cons b y) - f (Fin.cons (!b) y)| = 2 * |derivative 0 f (Fin.cons c y)| := by
-  have hupd (d : Bool) :
-      Function.update (Fin.cons c y : Fin (n + 1) → Bool) 0 d =
-        (Fin.cons d y : Fin (n + 1) → Bool) := by
-    ext j; refine Fin.cases ?_ (fun k => ?_) j <;> simp
-  rw [derivative, hupd false, hupd true, abs_div, abs_two]
+    |(f (Fin.cons b y) - f (Fin.cons (!b) y)) / 2| = |derivative 0 f (Fin.cons c y)| := by
+  rw [derivative, Fin.update_cons_zero, Fin.update_cons_zero]
   cases b
-  · simp only [Bool.not_false]; ring
-  · simp only [Bool.not_true, abs_sub_comm]; ring
-
-/-- Elementary square-root rescaling `√((1 - ρ²) / 2) * 2 = √(2 * (1 - ρ²))` for `|ρ| ≤ 1`. -/
-private theorem sqrt_one_sub_sq_div_two_mul_two {ρ : ℝ} (h : 0 ≤ 1 - ρ ^ 2) :
-    √((1 - ρ ^ 2) / 2) * 2 = √(2 * (1 - ρ ^ 2)) := by
-  have hsq4 : (2 : ℝ) = √(2 ^ 2) := (Real.sqrt_sq zero_le_two).symm
-  conv_lhs => arg 2; rw [hsq4]
-  rw [← Real.sqrt_mul (by positivity)]
-  congr 1
-  ring
+  · rfl
+  · simp only [Bool.not_true, abs_div, abs_sub_comm]
 
 /-- Pointwise quadratic noise-gradient inequality on `Fin n`, proved by induction on `n`. -/
 private theorem one_sub_noiseOp_sq_le_fin {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) :
-    ∀ {n : ℕ} {f : (Fin n → Bool) → ℝ}, (∀ x, |f x| ≤ 1) → ∀ x : Fin n → Bool,
+    ∀ {n : ℕ} (f : (Fin n → Bool) → ℝ) (x : Fin n → Bool),
       1 - noiseOp ρ f x ^ 2 ≤
         noiseOp ρ (fun y => √((1 - f y ^ 2) ^ 2 +
           2 * (1 - ρ ^ 2) * ∑ i : Fin n, derivative i f y ^ 2)) x
-  | 0, f, hf, x => by
-    have hfx2 : f x ^ 2 ≤ 1 := by rw [← sq_abs]; exact pow_le_one₀ (abs_nonneg _) (hf x)
+  | 0, f, x => by
     simp only [noiseOp_of_isEmpty, Finset.univ_eq_empty, sum_empty, mul_zero, add_zero,
-      Real.sqrt_sq_eq_abs, abs_of_nonneg (sub_nonneg.mpr hfx2), le_rfl]
-  | n + 1, f, hf, x => by
+      Real.sqrt_sq_eq_abs]
+    exact le_abs_self _
+  | n + 1, f, x => by
     set b : Bool := x 0
-    set x' : Fin n → Bool := fun k => x k.succ
-    have hx_eq : x = Fin.cons b x' :=
-      funext fun j => Fin.cases (by simp [b]) (fun k => by simp [x']) j
+    set x' : Fin n → Bool := Fin.tail x
+    have hx_eq : x = Fin.cons b x' := (Fin.cons_self_tail x).symm
     let p : ℝ := (1 + ρ) / 2
     let q : ℝ := (1 - ρ) / 2
     have hp : 0 ≤ p := by dsimp [p]; linarith
     have hq : 0 ≤ q := by dsimp [q]; linarith
+    have h1mρ2 : 0 ≤ 1 - ρ ^ 2 := by nlinarith
     set f₀ : (Fin n → Bool) → ℝ := fun y => f (Fin.cons b y)
     set f₁ : (Fin n → Bool) → ℝ := fun y => f (Fin.cons (!b) y)
     set a : ℝ := noiseOp ρ f₀ x'
     set c : ℝ := noiseOp ρ f₁ x'
-    have hbd (d : Bool) : noiseOp ρ (fun y => f (Fin.cons d y)) x' ^ 2 ≤ 1 := by
-      have habs : |noiseOp ρ (fun y => f (Fin.cons d y)) x'| ≤ 1 :=
-        (abs_noiseOp_le hρ0 hρ1 _ x').trans
-          ((noiseOp_mono hρ0 hρ1 (fun y => hf (Fin.cons d y)) x').trans_eq (noiseOp_const ρ 1 x'))
-      rw [← sq_abs]; exact pow_le_one₀ (abs_nonneg _) habs
     have hstep : 1 - noiseOp ρ f x ^ 2 ≤
         √((p * (1 - a ^ 2) + q * (1 - c ^ 2)) ^ 2 + 2 * p * q * (a - c) ^ 2) := by
-      rw [hx_eq, noiseOp_cons]; exact two_point_one_sub_sq_le hp hq (by ring)
+      rw [hx_eq, noiseOp_cons]
+      exact two_point_one_sub_sq_le hp hq (by ring)
     set U : (Fin (n + 1) → Bool) → ℝ := fun y =>
       √((1 - f y ^ 2) ^ 2 + 2 * (1 - ρ ^ 2) * ∑ k : Fin n, derivative k.succ f y ^ 2)
     set V : (Fin (n + 1) → Bool) → ℝ := fun y => √(2 * (1 - ρ ^ 2)) * |derivative 0 f y|
-    have hih (d : Bool) : 1 - noiseOp ρ (fun y => f (Fin.cons d y)) x' ^ 2 ≤
+    have hih (d : Bool) : |1 - noiseOp ρ (fun y => f (Fin.cons d y)) x' ^ 2| ≤
         noiseOp ρ (fun y => U (Fin.cons d y)) x' := by
-      simpa only [U, derivative_cons_succ] using
-        one_sub_noiseOp_sq_le_fin hρ0 hρ1 (fun y => hf (Fin.cons d y)) x'
-    have hU_le : p * (1 - a ^ 2) + q * (1 - c ^ 2) ≤ noiseOp ρ U x := by
+      refine abs_le.mpr ⟨?_, ?_⟩
+      · have hjen := noiseOp_sq_le hρ0 hρ1 (fun y => f (Fin.cons d y)) x'
+        have hsub : noiseOp ρ (fun y => f (Fin.cons d y) ^ 2 - 1) x' ≤
+            noiseOp ρ (fun y => U (Fin.cons d y)) x' :=
+          noiseOp_mono hρ0 hρ1 (fun y =>
+            ((by linarith [neg_le_abs (1 - f (Fin.cons d y) ^ 2)] :
+              f (Fin.cons d y) ^ 2 - 1 ≤ |1 - f (Fin.cons d y) ^ 2|).trans
+              (Real.sqrt_sq_eq_abs _).symm.le).trans
+              (Real.sqrt_le_sqrt (le_add_of_nonneg_right (by positivity)))) x'
+        rw [noiseOp_sub, noiseOp_const] at hsub
+        linarith
+      · simpa only [U, derivative_cons_succ] using
+          one_sub_noiseOp_sq_le_fin hρ0 hρ1 (fun y => f (Fin.cons d y)) x'
+    have hU_sq : (p * (1 - a ^ 2) + q * (1 - c ^ 2)) ^ 2 ≤ noiseOp ρ U x ^ 2 := by
+      rw [← sq_abs (p * (1 - a ^ 2) + q * (1 - c ^ 2))]
+      refine pow_le_pow_left₀ (abs_nonneg _) ?_ 2
       rw [hx_eq, noiseOp_cons]
-      exact add_le_add (mul_le_mul_of_nonneg_left (hih b) hp)
-        (mul_le_mul_of_nonneg_left (hih (!b)) hq)
-    have hac_le : |a - c| ≤ noiseOp ρ (fun y => 2 * |derivative 0 f y|) x := by
-      rw [show a - c = noiseOp ρ (fun y => f₀ y - f₁ y) x' from (noiseOp_sub ρ f₀ f₁ x').symm]
+      exact (abs_add_le _ _).trans (by
+        rw [abs_mul, abs_mul, abs_of_nonneg hp, abs_of_nonneg hq]
+        exact add_le_add (mul_le_mul_of_nonneg_left (hih b) hp)
+          (mul_le_mul_of_nonneg_left (hih (!b)) hq))
+    have hac_le : |(a - c) / 2| ≤ noiseOp ρ (fun y => |derivative 0 f y|) x := by
+      rw [show (a - c) / 2 = noiseOp ρ (fun y => (f₀ y - f₁ y) / 2) x' by
+        rw [← noiseOp_sub, show (fun y => (f₀ y - f₁ y) / 2) = fun y => (1 / 2) * (f₀ y - f₁ y) by
+          funext y; ring, noiseOp_const_mul]; ring]
       refine (abs_noiseOp_le hρ0 hρ1 _ x').trans ?_
       rw [hx_eq, noiseOp_cons]
-      have hfl (d : Bool) :
-          (fun y => 2 * |derivative 0 f (Fin.cons d y)|) = fun y => |f₀ y - f₁ y| :=
-        funext fun y => (abs_sub_cons_not_eq_two_mul_abs_derivative b d f y).symm
-      rw [hfl b, hfl (!b)]; linarith
-    have h1mρ2 : 0 ≤ 1 - ρ ^ 2 := by nlinarith
+      have hfl (d : Bool) : (fun y => |derivative 0 f (Fin.cons d y)|) =
+          fun y => |(f₀ y - f₁ y) / 2| :=
+        funext fun y => (abs_sub_cons_not_div_two b d f y).symm
+      rw [hfl b, hfl (!b)]
+      linarith
     have hV_sq : 2 * p * q * (a - c) ^ 2 ≤ noiseOp ρ V x ^ 2 := by
-      have h2pq : 2 * p * q * (a - c) ^ 2 = (√((1 - ρ ^ 2) / 2) * |a - c|) ^ 2 := by
-        rw [mul_pow, Real.sq_sqrt (by positivity), sq_abs]; ring
-      have hV_eq : noiseOp ρ V x =
-          √((1 - ρ ^ 2) / 2) * noiseOp ρ (fun y => 2 * |derivative 0 f y|) x := by
-        have hV_pt : V = fun y => √((1 - ρ ^ 2) / 2) * (2 * |derivative 0 f y|) :=
-          funext fun y => by
-            dsimp [V]
-            rw [← sqrt_one_sub_sq_div_two_mul_two h1mρ2, mul_assoc]
-        rw [hV_pt, noiseOp_const_mul]
-      rw [h2pq, hV_eq]
+      rw [show 2 * p * q * (a - c) ^ 2 = (√(2 * (1 - ρ ^ 2)) * |(a - c) / 2|) ^ 2 by
+          rw [mul_pow, Real.sq_sqrt (by linarith), sq_abs]; ring,
+        show noiseOp ρ V x = √(2 * (1 - ρ ^ 2)) * noiseOp ρ (fun y => |derivative 0 f y|) x from
+          noiseOp_const_mul _ _ _ _]
       exact pow_le_pow_left₀ (by positivity)
         (mul_le_mul_of_nonneg_left hac_le (Real.sqrt_nonneg _)) 2
-    have hcomb := Real.sqrt_le_sqrt
-      (add_le_add (pow_le_pow_left₀ (by nlinarith [hbd b, hbd (!b)]) hU_le 2) hV_sq)
-    refine (hstep.trans hcomb).trans ((sqrt_sq_add_sq_noiseOp_le hρ0 hρ1 U V x).trans_eq ?_)
+    refine (hstep.trans (Real.sqrt_le_sqrt (add_le_add hU_sq hV_sq))).trans
+      ((sqrt_sq_add_sq_noiseOp_le hρ0 hρ1 U V x).trans_eq ?_)
     refine congrFun (congrArg (noiseOp ρ) (funext fun y => congrArg Real.sqrt ?_)) x
-    have hU2 : U y ^ 2 =
-        (1 - f y ^ 2) ^ 2 + 2 * (1 - ρ ^ 2) * ∑ k : Fin n, derivative k.succ f y ^ 2 :=
-      Real.sq_sqrt (add_nonneg (sq_nonneg _)
-        (mul_nonneg (by linarith) (sum_nonneg fun _ _ => sq_nonneg _)))
-    have hV2 : V y ^ 2 = 2 * (1 - ρ ^ 2) * derivative 0 f y ^ 2 := by
-      rw [mul_pow, Real.sq_sqrt (by linarith), sq_abs]
-    rw [hU2, hV2, Fin.sum_univ_succ]; ring
+    rw [Real.sq_sqrt (add_nonneg (sq_nonneg _)
+        (mul_nonneg (by linarith) (sum_nonneg fun _ _ => sq_nonneg _))),
+      mul_pow, Real.sq_sqrt (by linarith), sq_abs, Fin.sum_univ_succ]
+    ring
 
 /-- **Pointwise quadratic noise-gradient inequality**: for every finite decidable coordinate type
-`ι`, correlation `-1 ≤ ρ ≤ 1`, bounded function `|f| ≤ 1`, and input `x`,
+`ι`, correlation `-1 ≤ ρ ≤ 1`, function `f : (ι → Bool) → ℝ`, and input `x`,
 `1 - (T_ρ f x)² ≤ T_ρ (√((1 - f²)² + 2 (1 - ρ²) ∑ᵢ (Dᵢ f)²)) x`. -/
-theorem one_sub_noiseOp_sq_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) {f : (ι → Bool) → ℝ}
-    (hf : ∀ x, |f x| ≤ 1) (x : ι → Bool) :
+theorem one_sub_noiseOp_sq_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) (f : (ι → Bool) → ℝ)
+    (x : ι → Bool) :
     1 - noiseOp ρ f x ^ 2 ≤
       noiseOp ρ (fun y => √((1 - f y ^ 2) ^ 2 +
         2 * (1 - ρ ^ 2) * ∑ i : ι, derivative i f y ^ 2)) x := by
@@ -298,7 +292,7 @@ theorem one_sub_noiseOp_sq_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) {f
   let g : (Fin (Fintype.card ι) → Bool) → ℝ := fun z => f fun j => z (e.symm j)
   let x' : Fin (Fintype.card ι) → Bool := fun k => x (e k)
   have hx' : (fun j => x' (e.symm j)) = x := funext fun j => by simp [x']
-  have hfin := one_sub_noiseOp_sq_le_fin hρ0 hρ1 (f := g) (fun _ => hf _) x'
+  have hfin := one_sub_noiseOp_sq_le_fin hρ0 hρ1 g x'
   have hlhs : noiseOp ρ g x' = noiseOp ρ f x := by
     rw [noiseOp_comp_arrowCongr e, hx']
   have hsum : ∀ z : Fin (Fintype.card ι) → Bool,
@@ -315,12 +309,6 @@ theorem one_sub_noiseOp_sq_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) {f
       2 * (1 - ρ ^ 2) * ∑ i : ι, derivative i f y ^ 2)) x', hx']
   rwa [hlhs, hrhs] at hfin
 
-/-- The noise operator preserves expectations: `𝔼 (T_ρ f) = 𝔼 f`. -/
-private theorem expect_noiseOp (ρ : ℝ) (f : (ι → Bool) → ℝ) :
-    𝔼 x, noiseOp ρ f x = 𝔼 x, f x := by
-  rw [← fourierCoeff_empty, fourierCoeff_noiseOp, card_empty, pow_zero, one_mul,
-    fourierCoeff_empty]
-
 /-- **Noise-semigroup variance-decay inequality**: for `-1 ≤ ρ ≤ 1` and a Boolean function
 `f : (ι → Bool) → Bool` read as signs `F = (-1)^f`,
 `Var[F] - Var[T_ρ F] ≤ √(2 (1 - ρ²)) 𝔼[√(sens_f)]`. -/
@@ -331,7 +319,6 @@ theorem expect_sub_expect_sq_sub_noiseOp_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 
           𝔼 y, noiseOp ρ (fun z => signVal (f z)) y) ^ 2) ≤
       √(2 * (1 - ρ ^ 2)) * 𝔼 x, √(#{i | f (Function.update x i (!x i)) ≠ f x} : ℝ) := by
   let F : (ι → Bool) → ℝ := fun x => signVal (f x)
-  have hF_abs : ∀ x, |F x| ≤ 1 := fun x => by simp [F, abs_signVal]
   have hF_sq : ∀ x, F x ^ 2 = 1 := fun x => by rw [sq, signVal_mul_self]
   have hdiff : (𝔼 x, (F x - 𝔼 y, F y) ^ 2) -
       (𝔼 x, (noiseOp ρ F x - 𝔼 y, noiseOp ρ F y) ^ 2) =
@@ -340,7 +327,7 @@ theorem expect_sub_expect_sq_sub_noiseOp_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 
       expect_sub_distrib, Fintype.expect_const]
     ring
   rw [hdiff]
-  have havg := expect_le_expect (s := univ) fun x _ => one_sub_noiseOp_sq_le hρ0 hρ1 hF_abs x
+  have havg := expect_le_expect (s := univ) fun x _ => one_sub_noiseOp_sq_le hρ0 hρ1 F x
   rw [expect_noiseOp] at havg
   refine havg.trans_eq ?_
   have hpt (y : ι → Bool) :
@@ -398,24 +385,6 @@ private theorem lpNorm_sq_le_one_two_interp {ι : Type*} [Fintype ι] [Decidable
     ← Real.rpow_mul (expect_nonneg fun _ _ => abs_nonneg _),
     ← Real.rpow_mul (expect_nonneg fun _ _ => sq_nonneg _), lpNorm_one]
   congr 2; ring
-
-/-- Finite Hölder inequality in convex form `∑ a_i^θ b_i^(1 - θ) ≤ (∑ a_i)^θ (∑ b_i)^(1 - θ)`. -/
-private theorem sum_rpow_mul_rpow_le {α : Type*} (s : Finset α) {θ : ℝ}
-    (hθ0 : 0 < θ) (hθ1 : θ < 1) {a b : α → ℝ} (ha : ∀ i ∈ s, 0 ≤ a i) (hb : ∀ i ∈ s, 0 ≤ b i) :
-    (∑ i ∈ s, a i ^ θ * b i ^ (1 - θ)) ≤ (∑ i ∈ s, a i) ^ θ * (∑ i ∈ s, b i) ^ (1 - θ) := by
-  have hθ' : 0 < 1 - θ := sub_pos.mpr hθ1
-  have hpq : θ⁻¹.HolderConjugate (1 - θ)⁻¹ :=
-    ⟨by rw [inv_inv, inv_inv]; ring, inv_pos.mpr hθ0, inv_pos.mpr hθ'⟩
-  have h := Real.inner_le_Lp_mul_Lq_of_nonneg s (f := fun i => a i ^ θ)
-    (g := fun i => b i ^ (1 - θ)) hpq (fun i hi => Real.rpow_nonneg (ha i hi) _)
-    (fun i hi => Real.rpow_nonneg (hb i hi) _)
-  refine h.trans_eq ?_
-  simp only [one_div, inv_inv]
-  congr 2
-  · exact sum_congr rfl fun i hi => by
-      rw [← Real.rpow_mul (ha i hi), mul_inv_cancel₀ hθ0.ne', Real.rpow_one]
-  · exact sum_congr rfl fun i hi => by
-      rw [← Real.rpow_mul (hb i hi), mul_inv_cancel₀ hθ'.ne', Real.rpow_one]
 
 private theorem lpNorm_one_coordExpect_le {n : ℕ} (i : Fin n) (f : (Fin n → Bool) → ℝ) :
     lpNorm 1 (coordExpect i f) ≤ lpNorm 1 f := by
@@ -573,10 +542,19 @@ private theorem expect_sub_expect_sq_noiseOp_le_sum_influence_sq_rpow_fin {n : �
       ≤ ∑ j : Fin n, (influence j F ^ 2) ^ θ * (𝔼 x, d j x ^ 2) ^ (1 - θ) :=
         sum_le_sum fun j _ => hterm j
     _ ≤ (∑ j : Fin n, influence j F ^ 2) ^ θ * (∑ j : Fin n, 𝔼 x, d j x ^ 2) ^ (1 - θ) :=
-        sum_rpow_mul_rpow_le univ hθ0 hθ1 (fun _ _ => sq_nonneg _)
-          (fun _ _ => expect_nonneg fun _ _ => sq_nonneg _)
+        Finset.sum_rpow_mul_rpow_le univ (fun _ _ => sq_nonneg _)
+          (fun _ _ => expect_nonneg fun _ _ => sq_nonneg _) hθ0 (sub_pos.mpr hθ1)
+          (add_sub_cancel θ 1)
     _ = (∑ j : Fin n, influence j F ^ 2) ^ θ * (𝔼 x, (F x - 𝔼 y, F y) ^ 2) ^ (1 - θ) := by
         rw [sum_expect_suffixProj_diff_sq F]
+
+/-- Reindexing coordinates by an equivalence preserves variance. -/
+private theorem expect_sub_expect_sq_comp_arrowCongr {α β : Type*} [Fintype α] [Fintype β]
+    [DecidableEq α] [DecidableEq β] (e : α ≃ β) (h : (β → Bool) → ℝ) :
+    (𝔼 x : α → Bool, (h (fun j => x (e.symm j)) - 𝔼 y : α → Bool, h (fun j => y (e.symm j))) ^ 2) =
+      𝔼 x : β → Bool, (h x - 𝔼 y : β → Bool, h y) ^ 2 := by
+  rw [Fintype.expect_comp_arrowCongr e h]
+  exact Fintype.expect_comp_arrowCongr e (fun y => (h y - 𝔼 z, h z) ^ 2)
 
 /-- **Coordinate-exposure martingale hypercontractivity**: for every finite decidable coordinate
 type `ι`, `-1 ≤ ρ ≤ 1`, and Boolean function `f : (ι → Bool) → Bool` with sign version `F = (-1)^f`,
@@ -600,9 +578,7 @@ theorem expect_sub_expect_sq_noiseOp_le_sum_influence_sq_rpow {ι : Type*} [Fint
           𝔼 y, noiseOp ρ (fun z => signVal (f z)) y) ^ 2) =
         𝔼 x, (noiseOp |ρ| (fun z => signVal (f z)) x -
           𝔼 y, noiseOp |ρ| (fun z => signVal (f z)) y) ^ 2 := by
-    rw [Fintype.expect_sub_expect_sq, Fintype.expect_sub_expect_sq, expect_noiseOp, expect_noiseOp,
-      expect_sq_eq_sum_fourierCoeff_sq, expect_sq_eq_sum_fourierCoeff_sq]
-    congr 1
+    rw [expect_sub_expect_sq_eq_sum_fourierCoeff_sq, expect_sub_expect_sq_eq_sum_fourierCoeff_sq]
     refine sum_congr rfl fun S _ => ?_
     rw [fourierCoeff_noiseOp, fourierCoeff_noiseOp, mul_pow, mul_pow, ← pow_mul, ← pow_mul,
       mul_comm (#S) 2, pow_mul, pow_mul, sq_abs]
@@ -611,32 +587,24 @@ theorem expect_sub_expect_sq_noiseOp_le_sum_influence_sq_rpow {ι : Type*} [Fint
   let g : (Fin (Fintype.card ι) → Bool) → Bool := fun z => f fun j => z (e.symm j)
   have hfin := expect_sub_expect_sq_noiseOp_le_sum_influence_sq_rpow_fin
     (abs_pos.mpr hρne0) habs_lt1 g
-  have hmean : (𝔼 y, signVal (g y)) = 𝔼 y, signVal (f y) :=
-    Fintype.expect_comp_arrowCongr e (fun y => signVal (f y))
-  have hvar : (𝔼 x, (signVal (g x) - 𝔼 y, signVal (g y)) ^ 2) =
-      𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2 := by
-    rw [hmean]
-    exact Fintype.expect_comp_arrowCongr e (fun y => (signVal (f y) - 𝔼 z, signVal (f z)) ^ 2)
   have hnoise_var : (𝔼 x, (noiseOp |ρ| (fun z => signVal (g z)) x -
         𝔼 y, noiseOp |ρ| (fun z => signVal (g z)) y) ^ 2) =
       𝔼 x, (noiseOp |ρ| (fun z => signVal (f z)) x -
         𝔼 y, noiseOp |ρ| (fun z => signVal (f z)) y) ^ 2 := by
-    rw [expect_noiseOp, expect_noiseOp, hmean]
-    have hpt (z : Fin (Fintype.card ι) → Bool) :
-        noiseOp |ρ| (fun w => signVal (g w)) z =
-          noiseOp |ρ| (fun w => signVal (f w)) (fun j => z (e.symm j)) :=
-      noiseOp_comp_arrowCongr e |ρ| (fun w => signVal (f w)) z
-    simp_rw [hpt]
-    exact Fintype.expect_comp_arrowCongr e
-      (fun y => (noiseOp |ρ| (fun z => signVal (f z)) y - 𝔼 z, signVal (f z)) ^ 2)
+    have hstep (x : Fin (Fintype.card ι) → Bool) :
+        noiseOp |ρ| (fun z => signVal (g z)) x =
+          noiseOp |ρ| (fun y => signVal (f y)) (fun j => x (e.symm j)) :=
+      noiseOp_comp_arrowCongr e |ρ| (fun y => signVal (f y)) x
+    simp_rw [hstep]
+    exact expect_sub_expect_sq_comp_arrowCongr e _
   have hinf : (∑ k : Fin (Fintype.card ι), influence k (fun z => signVal (g z)) ^ 2) =
       ∑ i : ι, influence i (fun z => signVal (f z)) ^ 2 := by
-    have hk (k : Fin (Fintype.card ι)) :
-        influence k (fun z => signVal (g z)) = influence (e k) (fun z => signVal (f z)) :=
-      influence_comp_arrowCongr e k (fun z => signVal (f z))
-    simp_rw [hk]
+    have hstep (k : Fin (Fintype.card ι)) :
+        influence k (fun z => signVal (g z)) = influence (e k) (fun y => signVal (f y)) :=
+      influence_comp_arrowCongr e k (fun y => signVal (f y))
+    simp_rw [hstep]
     exact e.sum_comp (fun i => influence i (fun z => signVal (f z)) ^ 2)
-  rwa [hvar, hnoise_var, hinf] at hfin
+  rwa [expect_sub_expect_sq_comp_arrowCongr e (fun z => signVal (f z)), hnoise_var, hinf] at hfin
 
 end MartingaleHypercontractivity
 
@@ -729,14 +697,12 @@ private theorem one_third_variance_le_sqrt_two_div_mul_sensitivity
     calc 1 / (2 * L) = ε / 2 := by dsimp [ε]; ring
       _ ≤ ε / (1 + (1 - ε)) := div_le_div_of_nonneg_left hε_pos.le (by linarith) (by linarith)
   have hrθ_le : r ^ θ ≤ 2 / 3 := by
-    rw [Real.rpow_def_of_pos hr0]
-    have hθL : 1 / 2 ≤ θ * L := by
-      calc (1 / 2 : ℝ) = (1 / (2 * L)) * L := by field_simp [hL_pos.ne']
+    have hθ_nn : 0 ≤ θ := le_trans (by positivity) hθ_ge
+    have hθL : 1 / 2 ≤ θ * L :=
+      calc (1 / 2 : ℝ) = 1 / (2 * L) * L := by field_simp [hL_pos.ne']
         _ ≤ θ * L := mul_le_mul_of_nonneg_right hθ_ge hL_pos.le
-    have harg : Real.log r * θ ≤ -(1 / 2 : ℝ) := by
-      have hθ_nn : 0 ≤ θ := le_trans (by positivity) hθ_ge
-      nlinarith
-    exact (Real.exp_le_exp.mpr harg).trans exp_neg_half_le_two_thirds
+    rw [Real.rpow_def_of_pos hr0]
+    exact (Real.exp_le_exp.mpr (by nlinarith)).trans exp_neg_half_le_two_thirds
   have hV_nn : 0 ≤ 𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2 :=
     expect_nonneg fun _ _ => sq_nonneg _
   have hvar_t : (𝔼 x, (noiseOp ρ (fun z => signVal (f z)) x -
@@ -767,18 +733,16 @@ theorem talagrand_small_variance_sensitivity (f : (ι → Bool) → Bool)
       linarith
     have hbase : V ≤ √2 * S :=
       expect_sub_expect_sq_signVal_le_sqrt_two_mul_expect_sqrt_sensitivity f
-    have h3 : √2 * √3 ≤ 3 * √3 := by
-      have hsq9 : √(9 : ℝ) = 3 := by
-        rw [show (9 : ℝ) = 3 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-      exact mul_le_mul_of_nonneg_right
-        ((Real.sqrt_le_sqrt (by norm_num : (2 : ℝ) ≤ 9)).trans_eq hsq9)
-        (Real.sqrt_nonneg 3)
+    have hconst : (1 / (3 * √3)) * √2 * √3 ≤ 1 := by
+      have h2 : √2 ≤ 3 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+      rw [show (1 / (3 * √3)) * √2 * √3 = √2 / 3 by field_simp]
+      linarith
     calc (1 / (3 * √3)) * V * √(Real.log (Real.exp 1 / V))
         ≤ (1 / (3 * √3)) * (√2 * S) * √3 :=
           mul_le_mul (mul_le_mul_of_nonneg_left hbase (by positivity))
             (Real.sqrt_le_sqrt hlog_lt.le) (Real.sqrt_nonneg _) (by positivity)
-      _ = (√2 * √3 / (3 * √3)) * S := by ring
-      _ ≤ 1 * S := mul_le_mul_of_nonneg_right ((div_le_one (by positivity)).mpr h3) hS_nn
+      _ = ((1 / (3 * √3)) * √2 * √3) * S := by ring
+      _ ≤ 1 * S := mul_le_mul_of_nonneg_right hconst hS_nn
       _ = S := one_mul S
   · let L : ℝ := -Real.log V
     have hL_ge2 : 2 ≤ L := by
@@ -793,21 +757,16 @@ theorem talagrand_small_variance_sensitivity (f : (ι → Bool) → Bool)
           rwa [Real.rpow_add hV, Real.rpow_one] at h
     have hlog_le : Real.log (Real.exp 1 / V) ≤ (3 / 2) * L := by
       rw [Real.log_div (Real.exp_pos 1).ne' hV.ne', Real.log_exp]; dsimp [L]; linarith
-    have hsqrt_log : √(Real.log (Real.exp 1 / V)) ≤ √(3 / 2) * √L :=
-      (Real.sqrt_le_sqrt hlog_le).trans_eq (Real.sqrt_mul (by norm_num) L)
-    have hprod : √(2 / L) * √(3 / 2) * √L = √3 := by
-      rw [mul_assoc, ← Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 3 / 2),
-        ← Real.sqrt_mul (by positivity : (0 : ℝ) ≤ 2 / L)]
-      congr 1; field_simp [hL_pos.ne']
+    have hconst : (1 / √3) * √(2 / L) * √((3 / 2) * L) = 1 := by real_log
     calc (1 / (3 * √3)) * V * √(Real.log (Real.exp 1 / V))
-        ≤ (1 / (3 * √3)) * V * (√(3 / 2) * √L) :=
-          mul_le_mul_of_nonneg_left hsqrt_log (by positivity)
-      _ = (1 / √3) * ((1 / 3) * V) * (√(3 / 2) * √L) := by ring
-      _ ≤ (1 / √3) * (√(2 / L) * S) * (√(3 / 2) * √L) :=
+        ≤ (1 / (3 * √3)) * V * √((3 / 2) * L) :=
+          mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hlog_le) (by positivity)
+      _ = (1 / √3) * ((1 / 3) * V) * √((3 / 2) * L) := by ring
+      _ ≤ (1 / √3) * (√(2 / L) * S) * √((3 / 2) * L) :=
           mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hthird (by positivity))
             (by positivity)
-      _ = ((√(2 / L) * √(3 / 2) * √L) / √3) * S := by ring
-      _ = S := by rw [hprod, div_self (by positivity), one_mul]
+      _ = ((1 / √3) * √(2 / L) * √((3 / 2) * L)) * S := by ring
+      _ = S := by rw [hconst, one_mul]
 
 /-- A nonconstant Boolean function has positive sum of squared influences. -/
 private theorem sum_influence_sq_pos_of_variance_pos (f : (ι → Bool) → Bool)
@@ -827,13 +786,10 @@ private theorem sum_influence_sq_pos_of_variance_pos (f : (ι → Bool) → Bool
 private theorem log_two_add_exp_div_le_eight {W : ℝ} (hW : Real.exp (-6) ≤ W) :
     Real.log (2 + Real.exp 1 / W) ≤ 8 := by
   have hW_pos : 0 < W := (Real.exp_pos (-6)).trans_le hW
-  have hdiv_le : Real.exp 1 / W ≤ Real.exp 7 := by
-    calc Real.exp 1 / W ≤ Real.exp 1 / Real.exp (-6) :=
-          div_le_div_of_nonneg_left (Real.exp_pos 1).le (Real.exp_pos _) hW
-      _ = Real.exp 7 := by rw [← Real.exp_sub]; norm_num
+  have hdiv_le : Real.exp 1 / W ≤ Real.exp 7 := by real_log [hW]
   have harg_le : 2 + Real.exp 1 / W ≤ Real.exp 8 := by
     have he7 : (8 : ℝ) ≤ Real.exp 7 := by linarith [Real.add_one_le_exp (7 : ℝ)]
-    have he8 : Real.exp 8 = Real.exp 7 * Real.exp 1 := by rw [← Real.exp_add]; norm_num
+    have he8 : Real.exp 8 = Real.exp 7 * Real.exp 1 := by real_log
     nlinarith [Real.exp_one_gt_d9]
   simpa only [Real.log_exp] using Real.log_le_log (by positivity) harg_le
 
@@ -846,79 +802,11 @@ private theorem log_two_add_exp_div_le_four_thirds {W : ℝ} (hW0 : 0 < W)
   have harg_le : 2 + Real.exp 1 / W ≤ Real.exp 2 / W := by
     rw [show (2 : ℝ) + Real.exp 1 / W = (2 * W + Real.exp 1) / W by field_simp [hW0.ne']]
     refine div_le_div_of_nonneg_right ?_ hW0.le
-    have he2 : Real.exp 2 = Real.exp 1 * Real.exp 1 := by rw [← Real.exp_add]; norm_num
+    have he2 : Real.exp 2 = Real.exp 1 * Real.exp 1 := by real_log
     nlinarith [Real.exp_one_gt_d9]
   have hle := Real.log_le_log (by positivity) harg_le
   rw [Real.log_div (Real.exp_pos 2).ne' hW0.ne', Real.log_exp] at hle
   linarith
-
-/-- Martingale regime of Eldan–Gross (`W < e⁻⁶` and `√W < V`). -/
-private theorem eldan_gross_martingale_case (f : (ι → Bool) → Bool)
-    (hV : 0 < 𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2)
-    (hW_pos : 0 < ∑ i : ι, influence i (fun z => signVal (f z)) ^ 2)
-    (hW_small : ∑ i : ι, influence i (fun z => signVal (f z)) ^ 2 < Real.exp (-6))
-    (hV_big : √(∑ i : ι, influence i (fun z => signVal (f z)) ^ 2) <
-      𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2) :
-    (1 / 16 : ℝ) * (𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2) *
-        √(Real.log (2 + Real.exp 1 / ∑ i : ι, influence i (fun z => signVal (f z)) ^ 2)) ≤
-      𝔼 x, √(#{i | f (Function.update x i (!x i)) ≠ f x} : ℝ) := by
-  set W : ℝ := ∑ i : ι, influence i (fun z => signVal (f z)) ^ 2
-  set V : ℝ := 𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2
-  set S : ℝ := 𝔼 x, √(#{i | f (Function.update x i (!x i)) ≠ f x} : ℝ)
-  have hlogW : Real.log W < -6 := by
-    simpa only [Real.log_exp] using Real.log_lt_log hW_pos hW_small
-  set L : ℝ := Real.log (V / W)
-  have hL_gt : (1 / 2) * (-Real.log W) < L := by
-    rw [show L = Real.log V - Real.log W from Real.log_div hV.ne' hW_pos.ne']
-    have h := Real.log_lt_log (Real.sqrt_pos.mpr hW_pos) hV_big
-    rw [Real.log_sqrt hW_pos.le] at h
-    linarith
-  have hL_pos : 0 < L := by linarith
-  have hthird : (1 / 3 : ℝ) * V ≤ √(2 / L) * S :=
-    one_third_variance_le_sqrt_two_div_mul_sensitivity f (by linarith) (div_pos hW_pos hV)
-      (by
-        rw [Real.log_div hW_pos.ne' hV.ne',
-          show L = Real.log V - Real.log W from Real.log_div hV.ne' hW_pos.ne']
-        linarith)
-      fun {ρ} hρ0 hρ1 => by
-        have hmart := expect_sub_expect_sq_noiseOp_le_sum_influence_sq_rpow
-          (by linarith) hρ1.le f
-        set θ : ℝ := (1 - ρ ^ 2) / (1 + ρ ^ 2)
-        have h1mθ : 2 * ρ ^ 2 / (1 + ρ ^ 2) = 1 - θ := by
-          dsimp [θ]
-          field_simp
-          ring
-        refine hmart.trans_eq ?_
-        rw [h1mθ, Real.div_rpow hW_pos.le hV.le, Real.rpow_sub hV, Real.rpow_one]
-        field_simp [(Real.rpow_pos_of_pos hV θ).ne']
-        dsimp [V, W]
-        ring
-  have hlog_bound := log_two_add_exp_div_le_four_thirds hW_pos hW_small
-  have hsqrt_log : √(Real.log (2 + Real.exp 1 / W)) ≤ √3 * √L :=
-    (Real.sqrt_le_sqrt (by linarith)).trans_eq (Real.sqrt_mul (by norm_num) L)
-  have hprod : √(2 / L) * √3 * √L = √6 := by
-    rw [mul_assoc, ← Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 3),
-      ← Real.sqrt_mul (by positivity : (0 : ℝ) ≤ 2 / L)]
-    congr 1
-    field_simp [hL_pos.ne']
-    norm_num
-  have h6_le : √6 ≤ 3 := by
-    have hsq9 : √(9 : ℝ) = 3 := by
-      rw [show (9 : ℝ) = 3 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-    exact (Real.sqrt_le_sqrt (by norm_num : (6 : ℝ) ≤ 9)).trans_eq hsq9
-  have h1_16 : (1 / 16 : ℝ) ≤ 1 / (3 * √6) := by
-    rw [one_div_le_one_div (by norm_num) (by positivity)]
-    linarith
-  calc (1 / 16 : ℝ) * V * √(Real.log (2 + Real.exp 1 / W))
-      ≤ (1 / (3 * √6)) * V * (√3 * √L) :=
-        mul_le_mul (mul_le_mul_of_nonneg_right h1_16 hV.le) hsqrt_log
-          (Real.sqrt_nonneg _) (by positivity)
-    _ = (1 / √6) * ((1 / 3) * V) * (√3 * √L) := by ring
-    _ ≤ (1 / √6) * (√(2 / L) * S) * (√3 * √L) :=
-        mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hthird (by positivity))
-          (by positivity)
-    _ = ((√(2 / L) * √3 * √L) / √6) * S := by ring
-    _ = S := by rw [hprod, div_self (by positivity), one_mul]
 
 /-- **The Eldan–Gross sensitivity–influence inequality** [EldanGross2022]: for every finite
 decidable coordinate type `ι` and every nonconstant Boolean function `f : (ι → Bool) → Bool` with
@@ -935,42 +823,69 @@ theorem eldan_gross_sensitivity (f : (ι → Bool) → Bool)
   have hW_pos : 0 < W := sum_influence_sq_pos_of_variance_pos f hV
   have hS_nn : 0 ≤ S := expect_nonneg fun _ _ => Real.sqrt_nonneg _
   rcases le_or_gt (Real.exp (-6)) W with hW_large | hW_small
-  · have hlog_le := log_two_add_exp_div_le_eight hW_large
-    have hbase := expect_sub_expect_sq_signVal_le_sqrt_two_mul_expect_sqrt_sensitivity f
-    have hsqrt16 : √2 * √8 = 4 := by
-      rw [← Real.sqrt_mul zero_le_two, show (2 : ℝ) * 8 = 4 ^ 2 by norm_num,
-        Real.sqrt_sq (by norm_num)]
+  · have hbase := expect_sub_expect_sq_signVal_le_sqrt_two_mul_expect_sqrt_sensitivity f
+    have hconst : (1 / 16 : ℝ) * √2 * √8 ≤ 1 := by real_log
     calc (1 / 16 : ℝ) * V * √(Real.log (2 + Real.exp 1 / W))
         ≤ (1 / 16 : ℝ) * (√2 * S) * √8 :=
           mul_le_mul (mul_le_mul_of_nonneg_left hbase (by norm_num))
-            (Real.sqrt_le_sqrt hlog_le) (Real.sqrt_nonneg _) (by positivity)
-      _ = (√2 * √8 / 16) * S := by ring
-      _ = (1 / 4 : ℝ) * S := by rw [hsqrt16]; ring
-      _ ≤ S := by linarith
-  · rcases le_or_gt V √W with hV_small | hV_big
-    · have hlog_bound := log_two_add_exp_div_le_four_thirds hW_pos hW_small
-      have hlog_V : (1 / 3) * Real.log (2 + Real.exp 1 / W) ≤ Real.log (Real.exp 1 / V) := by
+            (Real.sqrt_le_sqrt (log_two_add_exp_div_le_eight hW_large))
+            (Real.sqrt_nonneg _) (by positivity)
+      _ = ((1 / 16 : ℝ) * √2 * √8) * S := by ring
+      _ ≤ 1 * S := mul_le_mul_of_nonneg_right hconst hS_nn
+      _ = S := one_mul S
+  · have hlogW : Real.log W < -6 := by
+      simpa only [Real.log_exp] using Real.log_lt_log hW_pos hW_small
+    have hlog_bound := log_two_add_exp_div_le_four_thirds hW_pos hW_small
+    rcases le_or_gt V √W with hV_small | hV_big
+    · have hlog_V : Real.log (2 + Real.exp 1 / W) ≤ 3 * Real.log (Real.exp 1 / V) := by
         rw [Real.log_div (Real.exp_pos 1).ne' hV.ne', Real.log_exp]
         have h := Real.log_le_log hV hV_small
         rw [Real.log_sqrt hW_pos.le] at h
-        have hlogW : Real.log W < -6 := by
-          simpa only [Real.log_exp] using Real.log_lt_log hW_pos hW_small
         linarith
-      have hsqrt_V :
-          (1 / √3) * √(Real.log (2 + Real.exp 1 / W)) ≤ √(Real.log (Real.exp 1 / V)) := by
-        have h := Real.sqrt_le_sqrt hlog_V
-        rwa [Real.sqrt_mul (by norm_num), Real.sqrt_div one_pos.le, Real.sqrt_one] at h
-      have h1_9 : (1 / 16 : ℝ) ≤ (1 / (3 * √3)) * (1 / √3) := by
-        rw [one_div_mul_one_div, mul_assoc, Real.mul_self_sqrt (by norm_num)]
-        norm_num
+      have hconst : (1 / 16 : ℝ) * √3 ≤ 1 / (3 * √3) := by
+        rw [le_div_iff₀ (by positivity)]
+        nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
       calc (1 / 16 : ℝ) * V * √(Real.log (2 + Real.exp 1 / W))
-          ≤ ((1 / (3 * √3)) * (1 / √3)) * V * √(Real.log (2 + Real.exp 1 / W)) :=
-            mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right h1_9 hV.le) (Real.sqrt_nonneg _)
-        _ = (1 / (3 * √3)) * V * ((1 / √3) * √(Real.log (2 + Real.exp 1 / W))) := by ring
+          ≤ (1 / 16 : ℝ) * V * √(3 * Real.log (Real.exp 1 / V)) :=
+            mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hlog_V) (by positivity)
+        _ = ((1 / 16 : ℝ) * √3) * V * √(Real.log (Real.exp 1 / V)) := by
+            rw [Real.sqrt_mul (by norm_num)]; ring
         _ ≤ (1 / (3 * √3)) * V * √(Real.log (Real.exp 1 / V)) :=
-            mul_le_mul_of_nonneg_left hsqrt_V (by positivity)
+            mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hconst hV.le)
+              (Real.sqrt_nonneg _)
         _ ≤ S := talagrand_small_variance_sensitivity f hV
-    · exact eldan_gross_martingale_case f hV hW_pos hW_small hV_big
+    · set L : ℝ := Real.log (V / W)
+      have hL_gt : (1 / 2) * (-Real.log W) < L := by
+        rw [show L = Real.log V - Real.log W from Real.log_div hV.ne' hW_pos.ne']
+        have h := Real.log_lt_log (Real.sqrt_pos.mpr hW_pos) hV_big
+        rw [Real.log_sqrt hW_pos.le] at h
+        linarith
+      have hL_pos : 0 < L := by linarith
+      have hthird : (1 / 3 : ℝ) * V ≤ √(2 / L) * S :=
+        one_third_variance_le_sqrt_two_div_mul_sensitivity f (by linarith) (div_pos hW_pos hV)
+          (by
+            rw [Real.log_div hW_pos.ne' hV.ne',
+              show L = Real.log V - Real.log W from Real.log_div hV.ne' hW_pos.ne']
+            linarith)
+          fun {ρ} hρ0 hρ1 => (expect_sub_expect_sq_noiseOp_le_sum_influence_sq_rpow
+            (by linarith) hρ1.le f).trans_eq (by
+              have hρ_den : (0 : ℝ) < 1 + ρ ^ 2 := by positivity
+              real_log)
+      have hconst : (3 / 16 : ℝ) * √(2 / L) * √(3 * L) ≤ 1 := by
+        have hprod : √(2 / L) * √(3 * L) = √6 := by real_log
+        have h6 : √6 ≤ 16 / 3 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+        rw [mul_assoc, hprod]
+        linarith
+      calc (1 / 16 : ℝ) * V * √(Real.log (2 + Real.exp 1 / W))
+          ≤ (1 / 16 : ℝ) * V * √(3 * L) :=
+            mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (by linarith)) (by positivity)
+        _ = (3 / 16 : ℝ) * ((1 / 3 : ℝ) * V) * √(3 * L) := by ring
+        _ ≤ (3 / 16 : ℝ) * (√(2 / L) * S) * √(3 * L) :=
+            mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hthird (by positivity))
+              (by positivity)
+        _ = ((3 / 16 : ℝ) * √(2 / L) * √(3 * L)) * S := by ring
+        _ ≤ 1 * S := mul_le_mul_of_nonneg_right hconst hS_nn
+        _ = S := one_mul S
 
 end EldanGross
 
