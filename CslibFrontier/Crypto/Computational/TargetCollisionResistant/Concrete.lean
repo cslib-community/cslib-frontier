@@ -56,6 +56,11 @@ finite-parameter counterexamples over
   `targetedPairHash` in `collisionGame`.
 * `Cslib.Crypto.flipPairEnhancedAdversary`: uniform strict-PPT adversary breaking `xorTargetHash id`
   in `enhancedTargetCollisionGame`.
+* `Cslib.Crypto.appendTailKeyHash`: partial key-append construction `H n k msg ++ k.tail`
+  dropping only the leading bit of `k`, sharpening Exercise 8.27(d) (`++ k`).
+* `Cslib.Crypto.keyFlipEnhancedAdversary`: uniform strict-PPT two-stage enhanced target-collision
+  adversary committing to target `m₀` and flipping the first bit of the sampled key via
+  `flipHeadBit`.
 
 ## Main results
 
@@ -66,6 +71,12 @@ finite-parameter counterexamples over
 * `Cslib.Crypto.succWithin_enhancedTargetCollisionGame_appendKeyHash_of_reduction`: conditional
   TCR-to-eTCR concrete transfer step adapted from [BonehShoup2023], Exercise 8.27(d) (`#4088`,
   `#5285`).
+* `Cslib.Crypto.isPPT_keyFlipEnhancedAdversary`,
+  `Cslib.Crypto.succProbability_enhancedTargetCollisionGame_keyFlip_eq_one_of_eq`,
+  `Cslib.Crypto.succWithin_targetCollisionGame_appendTailKeyHash`,
+  `Cslib.Crypto.succProbability_enhancedTargetCollisionGame_appendTailKeyHash_eq_one`: Exercise
+  8.27(d) sharpness showing that omitting even 1 bit of `++ k` (`appendTailKeyHash`) preserves exact
+  `0`-error plain TCR while breaking eTCR with probability `1`.
 * `Cslib.Crypto.succWithin_targetCollisionGame_uowhfTreeHash_of_reduction`: conditional
   domain-extension transfer step for `uowhfTreeHash` inside the `< 2 ^ n` capacity regime (`#4088`,
   `#5285`).
@@ -178,6 +189,116 @@ theorem succWithin_enhancedTargetCollisionGame_appendKeyHash_of_reduction
   intro n r E hw
   exact (succProbability_enhancedTargetCollisionGame_appendKeyHash_le keyLen H valid E n).trans
     (hTCR n (mapRes n r) E.toTargetFinder (hwithin n r E hw))
+
+/-! ### Exercise 8.27(d) sharpness: omitting the leading key bit (`appendTailKeyHash`) -/
+
+/-- Partial key-append construction `H n k msg ++ k.tail` that omits only the leading bit of `k`,
+sharpening [BonehShoup2023], Exercise 8.27(d)'s full `appendKeyHash` (`H n k msg ++ k`). -/
+@[expose]
+def appendTailKeyHash (H : ℕ → List Bool → List Bool → List Bool)
+    (n : ℕ) (k msg : List Bool) : List Bool :=
+  H n k msg ++ k.tail
+
+/-- Explicit two-stage strict-PPT enhanced target-collision adversary targeting fixed message `m₀`:
+Stage 1 outputs `(m₀, [])`, and Stage 2 flips the first bit of the challenged key via `flipHeadBit`,
+returning `(flipHeadBit k, m₀)`. -/
+def keyFlipEnhancedAdversary (m₀ : List Bool) : EnhancedTargetCollisionFinder where
+  choose _ := pure (m₀, [])
+  find _ _ key := pure (flipHeadBit key, m₀)
+
+/-- For every fixed `m₀ : List Bool`, `keyFlipEnhancedAdversary m₀` is uniformly strict PPT in both
+stages. -/
+theorem isPPT_keyFlipEnhancedAdversary (m₀ : List Bool) :
+    (keyFlipEnhancedAdversary m₀).IsPPT where
+  choose := (ComputableInPolyTime.const (m₀, [])).isPPTOn
+  find := ((computableInPolyTime_flipHeadBit.comp
+      ((ComputableInPolyTime.snd encBits encBits).comp
+        (ComputableInPolyTime.snd encUnary (encProd encBits encBits)))).prod
+    (ComputableInPolyTime.const m₀)).isPPTOn
+
+/-- **Exact probability-`1` enhanced target-collision break via `keyFlipEnhancedAdversary`**: at any
+`n` with `1 ≤ keyLen n`, valid `m₀`, and invariance `H n (flipHeadBit k) m₀ = H n k m₀`,
+`keyFlipEnhancedAdversary m₀` wins `enhancedTargetCollisionGame` with probability `1`. -/
+theorem succProbability_enhancedTargetCollisionGame_keyFlip_eq_one_of_eq
+    {keyLen : ℕ → ℕ} {H : ℕ → List Bool → List Bool → List Bool}
+    {valid : ℕ → List Bool → Bool} {n : ℕ} {m₀ : List Bool}
+    (hkey : 1 ≤ keyLen n) (hm₀ : valid n m₀ = true)
+    (heq : ∀ k, k.length = keyLen n → H n (flipHeadBit k) m₀ = H n k m₀) :
+    Game.succProbability
+      (ProbComp.eval
+        (enhancedTargetCollisionGame keyLen H valid (keyFlipEnhancedAdversary m₀) n)) = 1 := by
+  have heval :
+      ProbComp.eval
+          (enhancedTargetCollisionGame keyLen H valid (keyFlipEnhancedAdversary m₀) n) =
+        PMF.pure true := by
+    simp only [enhancedTargetCollisionGame, keyFlipEnhancedAdversary, ProbComp.eval_bind,
+      ProbComp.eval_pure, pure_bind, BitString.eval_sampleList]
+    trans (BitString.uniformList (keyLen n)).bind fun _ => PMF.pure true
+    · apply PMF.bind_congr_on_support
+      intro k hk
+      have hk_len : k.length = keyLen n := BitString.length_of_mem_support_uniformList hk
+      have hk_ne : k ≠ [] := List.ne_nil_of_length_pos (by omega)
+      congr 1
+      rw [isEnhancedTargetCollision_eq_true_iff]
+      exact ⟨hm₀, hm₀, (length_flipHeadBit_of_ne_nil hk_ne).trans hk_len,
+        fun hpair => flipHeadBit_ne_self k (Prod.mk.inj hpair).1, heq k hk_len⟩
+    · rw [PMF.bind_const]
+  simp only [Game.succProbability, heval, PMF.pure_apply_self, ENNReal.toNNReal_one]
+
+/-- **Exact `0`-error plain TCR for `appendTailKeyHash (fun n _ m => f n m)`**: fixing `k` fixes
+`k.tail`, so `m ↦ f n m ++ k.tail` inherits injectivity on `valid n` (covering unrestricted
+`List Bool` via `f := fun _ m => m`). -/
+theorem succWithin_targetCollisionGame_appendTailKeyHash
+    {Resource : Type*} (Within : ℕ → Resource → TargetCollisionFinder → Prop)
+    (keyLen : ℕ → ℕ) (f : ℕ → List Bool → List Bool) (valid : ℕ → List Bool → Bool)
+    (hinj : ∀ n m₀ m₁, valid n m₀ = true → valid n m₁ = true → f n m₀ = f n m₁ → m₀ = m₁) :
+    Game.SuccWithin
+      (fun A n => ProbComp.eval
+        (targetCollisionGame keyLen (appendTailKeyHash (fun n _ m => f n m)) valid A n))
+      Within (fun _ _ => 0) := by
+  intro n _ A _
+  have heval :
+      ProbComp.eval
+          (targetCollisionGame keyLen (appendTailKeyHash (fun n _ m => f n m)) valid A n) =
+        PMF.pure false := by
+    simp only [targetCollisionGame, ProbComp.eval_bind, ProbComp.eval_pure,
+      BitString.eval_sampleList]
+    trans (ProbComp.eval (A.choose n)).bind fun _ => PMF.pure false
+    · apply PMF.bind_congr_on_support
+      intro choice _
+      trans (BitString.uniformList (keyLen n)).bind fun _ => PMF.pure false
+      · apply PMF.bind_congr_on_support
+        intro k _
+        trans (ProbComp.eval (A.find n choice.2 k)).bind fun _ => PMF.pure false
+        · apply PMF.bind_congr_on_support
+          intro m₁ _
+          congr 1
+          exact Bool.eq_false_iff.mpr fun hcol => by
+            obtain ⟨hm₀, hm₁, hne, heq⟩ := isCollision_eq_true_iff.mp hcol
+            exact hne (hinj n choice.1 m₁ hm₀ hm₁ (List.append_cancel_right heq))
+        · rw [PMF.bind_const]
+      · rw [PMF.bind_const]
+    · rw [PMF.bind_const]
+  simp only [Game.succProbability, heval, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+    ENNReal.toNNReal_zero, le_rfl]
+
+/-- **Omitting even 1 bit of `++ k` (`appendTailKeyHash`) breaks eTCR with probability `1`**: since
+`(flipHeadBit k).tail = k.tail` for `k ≠ []`, `keyFlipEnhancedAdversary m₀` wins with probability
+`1` whenever `1 ≤ keyLen n` and `valid n m₀ = true`. Combine with `Game.SuccWithin.not_of_lt` to
+refute any admitting `(Within, ε)` with `ε n r < 1`. -/
+theorem succProbability_enhancedTargetCollisionGame_appendTailKeyHash_eq_one
+    {keyLen : ℕ → ℕ} {f : ℕ → List Bool → List Bool} {valid : ℕ → List Bool → Bool}
+    {n : ℕ} {m₀ : List Bool} (hkey : 1 ≤ keyLen n) (hm₀ : valid n m₀ = true) :
+    Game.succProbability
+      (ProbComp.eval
+        (enhancedTargetCollisionGame keyLen (appendTailKeyHash (fun n _ m => f n m)) valid
+          (keyFlipEnhancedAdversary m₀) n)) = 1 :=
+  succProbability_enhancedTargetCollisionGame_keyFlip_eq_one_of_eq hkey hm₀ fun k hk => by
+    cases k with
+    | nil =>
+      simp only [List.length_nil] at hk
+      omega
+    | cons _ _ => rfl
 
 /-! ### Domain-extended tree UOWHF (`uowhfTreeHash`): concrete transfer and capacity boundary -/
 
