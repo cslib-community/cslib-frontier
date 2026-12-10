@@ -4937,6 +4937,7 @@ public import CslibFrontier.Computability.QueryComplexity.Randomized.DeutschJozs
 public import CslibFrontier.Logics.Propositional.CNF.Compact
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Member
 public import CslibFrontier.Computability.LocallyDecodable.OneQuery
+public import CslibFrontier.Crypto.Primitives.PRG.RegularWidth4INW.PermutationAllWidth
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Explicit
 public import CslibFrontier.Computability.Automata.MPDA.WellNested
 public import CslibFrontier.Computability.Circuit.Boolean.PopulationCount.PolyTime
