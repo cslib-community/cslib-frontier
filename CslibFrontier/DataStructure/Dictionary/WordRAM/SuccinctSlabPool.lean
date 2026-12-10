@@ -132,6 +132,33 @@ private theorem readGM_eq {U V w n_max h_space base idx : ℕ} (s : Memory.State
     (Memory.spec 0).clientResult s (readGMProg U V w n_max h_space (base, idx)) = val :=
   (clientResult_readGMProg s hidx).trans hval
 
+set_option hygiene false in
+local macro "fastRealizeGM" "[" extra:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic| (
+    realize [realizes_readGMGen, realizes_writeGMGen]
+    all_goals try exact h.1
+    all_goals (
+      rcases d with ⟨dp, d⟩
+      obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
+      try with_reducible exact fits_const_of_dictEnv (c := 0) h.1 (Nat.zero_le 24)
+      try with_reducible exact fits_const_of_dictEnv (c := 1) h.1 (by decide)
+      try with_reducible exact fits_const_of_dictEnv (c := 2) h.1 (by decide)
+      try with_reducible exact fits_const_of_dictEnv (c := 3) h.1 (by decide)
+      try with_reducible exact fits_const_of_dictEnv (c := 4) h.1 (by decide)
+      try with_reducible exact zero_lt_globalMetaLen n_max
+      simpDictParamsWith [$extra,*])))
+
+set_option hygiene false in
+local macro "fastDictSide" : tactic =>
+  `(tactic| first
+    | with_reducible assumption
+    | with_reducible exact fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ‹_›)
+    | with_reducible exact fits_of_le_max_n_one ‹_› hw hnU hU (le_trans ‹_› (Nat.le_max_left _ 1))
+    | (apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
+    | (refine fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ?_)
+       apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
+    | exact fits_const_of_dictEnv ‹_› (by omega))
+
 /-! ## Section 2: `gmPushSlabProg` and `realizes_gmPushSlabGen` -/
 
 /-- Parameter-free `Memory.Prog` operation allocating a new full slab `p_new = gm 0` as the new top
@@ -311,12 +338,12 @@ theorem realizes_gmPushSlabGen :
       (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
       GmPushSlabGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [gmPushSlabGenPre_mk] using [realizes_readGMGen, realizes_writeGMGen]
+  fastRealizeGM [gmPushSlabGenPre_mk]
   all_goals
     obtain ⟨hdict, hslab, hb, hp_lt, hb_pos⟩ := h
     obtain ⟨hq, h0, htop, hownB, hownS, hbel, habv, hdir, hq_le, hp_le⟩ :=
       gmPushSlab_bounds (V := V) (h_space := h_space) ⟨hslab, hb, hp_lt, hb_pos⟩
-  all_goals dictSide
+    fastDictSide
 
 /-! ## Section 3: `gmUnlinkTopSlabProg`, `gmCompactSlabProg`, `gmPopSlabProg` -/
 
@@ -407,7 +434,8 @@ theorem gmUnlinkTopSlabProg_effect {U V w n_max h_space base b : ℕ}
     StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
     clientState_readGMProg, clientResult_readGMProg s hbel_idx_lt]
   repeat rw [StateTransitionSpec.clientState_bind]
-  rw [StateTransitionSpec.clientState_pure]
+  rw [StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_bind,
+    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
   refine ⟨rfl, GmFrame.effect hw
     ((gmFrame_writeGMProg hw htop_idx_lt s).trans (gmFrame_writeGMProg hw hq_idx_lt _)) ?_⟩
   rw [gmAt_writeGMProg hw hq_idx_lt hq1_val_lt, gmAt_writeGMProg hw htop_idx_lt (gmAt_lt ..)]
@@ -446,12 +474,12 @@ theorem realizes_gmUnlinkTopSlabGen :
       (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
       GmPopSlabGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [gmPopSlabGenPre_mk] using [realizes_readGMGen, realizes_writeGMGen]
+  fastRealizeGM [gmPopSlabGenPre_mk]
   all_goals
     obtain ⟨hdict, hslab, hb, hq_pos, hb_pos⟩ := h
     obtain ⟨hq, htop, hbel, hq_le⟩ :=
       gmUnlinkTopSlab_bounds (V := V) (h_space := h_space) ⟨hslab, hb, hq_pos, hb_pos⟩
-  all_goals dictSide
+    fastDictSide
 
 /-- Pure first half of `gmCompactSlab` when `p_del < p_last`: updates the directory and top pointer
 of `b_last`. -/
@@ -676,12 +704,12 @@ theorem realizes_gmRelinkMovedSlabGen :
       (WordEncoding.encode (α := DictParams × ((ℕ × ℕ) × ℕ))) (WordEncoding.encode (α := Unit))
       GmMovedSlabGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [gmMovedSlabGenPre_mk] using [realizes_readGMGen, realizes_writeGMGen]
+  fastRealizeGM [gmMovedSlabGenPre_mk]
   all_goals
     obtain ⟨hdict, hinv⟩ := h
     obtain ⟨-, -, -, -, -, -, hb_pos⟩ := id hinv
     obtain ⟨hlast0, hlast1, hq, hdir, hs_next, htop⟩ := gmRelinkMovedSlab_bounds hb_pos hinv
-  all_goals dictSide
+    fastDictSide
 
 /-- Parameter-free `Memory.Prog` helper performing `gmLinkMovedNeighbors` for
 `d = (dp, ((base, p_del), p_last))`. -/
@@ -841,13 +869,13 @@ theorem realizes_gmLinkMovedNeighborsGen :
       (WordEncoding.encode (α := DictParams × ((ℕ × ℕ) × ℕ))) (WordEncoding.encode (α := Unit))
       GmMovedSlabGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [gmMovedSlabGenPre_mk] using [realizes_readGMGen, realizes_writeGMGen]
+  fastRealizeGM [gmMovedSlabGenPre_mk]
   all_goals
     obtain ⟨hdict, hinv⟩ := h
     obtain ⟨-, -, -, -, -, -, hb_pos⟩ := id hinv
     obtain ⟨hlast0, hlast1, hlast2, hlast3, hq, hbelow, hs_next, habove,
       hdel0, hdel1, hdel2, hdel3⟩ := gmLinkMovedNeighbors_bounds hb_pos hinv
-  all_goals dictSide
+    fastDictSide
 
 /-- Parameter-free `Memory.Prog` operation compacting the slab pool by relocating the metadata of
 `p_last = gm 0 - 1` into `p_del = d.2.2` (when `p_del < p_last`) and decrementing `gm 0`. -/
