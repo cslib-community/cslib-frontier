@@ -11,17 +11,9 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryCo
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionLeaf
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RowsFirstPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The native machine of the contraction with entry procedures
@@ -121,42 +113,29 @@ ports. -/
   | (_, fl, r, G) => decide (fl = modulus G.numEdges ∧ G.IsRowsFirstBipartite r ∧
       ∀ v ∈ G.vertices, v.1.length ≤ degreeBound G.numEdges)
 
-/-- The network of an input, from `(P, fl, r, G)`. -/
-private theorem network_polyTime :
-    ComputableInPolyTime (fun ((_, _, _, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) => G)
-      (encInput encT) (DescribedNetwork.encDescribed encT) :=
-  (ComputableInPolyTime.snd _ _).snd'.snd'
-
-/-- The number of edges of an input, in unary. -/
-private theorem numEdges_polyTime :
-    ComputableInPolyTime (fun ((_, _, _, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) => G.numEdges)
-      (encInput encT) encUnary :=
-  DescribedNetwork.numEdges_polyTime.comp network_polyTime
-
-/-- The network of an input with its number of rows, from `(P, fl, r, G)`. -/
-private theorem rowsNet_polyTime :
-    ComputableInPolyTime (fun ((_, _, r, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) => (r, G))
-      (encInput encT) (encProd encNat (DescribedNetwork.encDescribed encT)) :=
-  (ComputableInPolyTime.snd _ _).snd'
+attribute [local fun_prop] FastContraction.modulus_polyTime degreeBound_polyTime
 
 /-- **The guard is polynomial-time.** -/
 theorem guard_polyTime : ComputableInPolyTime (guard (T := T)) (encInput encT) encBool := by
-  have hm := numEdges_polyTime (encT := encT)
-  have hfl : ComputableInPolyTime (fun ((_, fl, _, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) =>
-      decide (fl = modulus G.numEdges)) (encInput encT) encBool :=
-    ComputableInPolyTime.decide_eq' (ComputableInPolyTime.snd _ _).fst'
-      (FastContraction.modulus_polyTime.comp hm)
-  have hrows := (DescribedNetwork.rowsFirst_polyTime (encT := encT)).comp rowsNet_polyTime
-  have hvs := (DescribedNetwork.vertices_polyTime (encT := encT)).comp network_polyTime
-  have hdeg : ComputableInPolyTime (fun ((_, _, _, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) =>
-      G.vertices.all (fun v => decide (v.1.length ≤ degreeBound G.numEdges)))
+  have hrows : ComputableInPolyTime
+      (fun x : ℕ × List ℕ × ℕ × DescribedNetwork T =>
+        decide (x.2.2.2.IsRowsFirstBipartite x.2.2.1)) (encInput encT) encBool :=
+    DescribedNetwork.rowsFirst_polyTime.comp
+      (g := fun x : ℕ × List ℕ × ℕ × DescribedNetwork T => (x.2.2.1, x.2.2.2)) (by polytime)
+  have hall : ComputableInPolyTime
+      (fun x : ℕ × List ℕ × ℕ × DescribedNetwork T =>
+        x.2.2.2.vertices.all (fun v => decide (v.1.length ≤ degreeBound x.2.2.2.numEdges)))
       (encInput encT) encBool := by
-    refine ComputableInPolyTime.allWithInput hvs ?_
-    exact ComputableInPolyTime.binary_le' (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-      (degreeBound_polyTime.comp (hm.comp (ComputableInPolyTime.fst _ _)))
-  refine (ComputableInPolyTime.bool_and.comp (hfl.prod (ComputableInPolyTime.bool_and.comp
-    (hrows.prod hdeg)))).of_enc_eq fun ⟨_, _, _, _⟩ => ?_
-  simp only [guard, Function.comp_apply, Bool.decide_and, List.all_eq, decide_eq_true_eq]
+    polytime
+  have h : ComputableInPolyTime
+      (fun x : ℕ × List ℕ × ℕ × DescribedNetwork T =>
+        decide (x.2.1 = modulus x.2.2.2.numEdges) &&
+          decide (x.2.2.2.IsRowsFirstBipartite x.2.2.1) &&
+          x.2.2.2.vertices.all (fun v => decide (v.1.length ≤ degreeBound x.2.2.2.numEdges)))
+      (encInput encT) encBool := by
+    polytime
+  refine h.of_enc_eq fun ⟨_, _, _, _⟩ => ?_
+  simp only [guard, Bool.decide_and, Bool.and_assoc, List.all_eq, decide_eq_true_eq]
 
 /-- **Admissible inputs pass the guard** at the modulus of the number of edges: their degree is at
 most `⌈s ^ (9/10)⌉ ≤ degreeBound s ≤ degreeBound m`, for `s ≤ m`. -/
@@ -190,29 +169,15 @@ for each unit of its root bound. -/
 /-- **The root call is polynomial-time.** -/
 theorem rootCall_polyTime :
     ComputableInPolyTime (rootCall (T := T)) (encInput encT) (encCall encT) := by
-  have hm := numEdges_polyTime (encT := encT)
-  have hP := ComputableInPolyTime.fst encUnary
-    (encProd (encList encNat) (encProd encNat (DescribedNetwork.encDescribed encT)))
-  have hfl := (ComputableInPolyTime.fst (encList encNat)
-    (encProd encNat (DescribedNetwork.encDescribed encT))).comp
-    (ComputableInPolyTime.snd encUnary _)
-  have hr := (ComputableInPolyTime.fst encNat (DescribedNetwork.encDescribed encT)).comp
-    rowsNet_polyTime
-  exact (hm.prod ((ComputableInPolyTime.const 0).prod
-    ((ComputableInPolyTime.unary_add' hm (ComputableInPolyTime.const 1)).prod
-      (hP.prod (hfl.prod hr))))).prod
-    ((FastContraction.rootNet_polyTime encT).comp network_polyTime)
+  have := FastContraction.rootNet_polyTime encT
+  polytime [rootCall]
 
 /-- **The clock is polynomial-time.** -/
-theorem clock_polyTime : ComputableInPolyTime (clock (T := T)) (encInput encT) encNat := by
-  have hm := numEdges_polyTime (encT := encT)
-  have hlog := ComputableInPolyTime.binary_log_two.comp
-    (ComputableInPolyTime.unary_to_binary.comp hm)
-  have hq := ComputableInPolyTime.unary_div.comp
-    ((ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.unary_add' hlog (ComputableInPolyTime.const 1)))
-  exact (ComputableInPolyTime.unary_two_pow_div_sqrt_log_two fuelConst).comp
-    (ComputableInPolyTime.unary_add' hm hq)
+theorem clock_polyTime : ComputableInPolyTime (clock (T := T)) (encInput encT) encNat :=
+  ((ComputableInPolyTime.unary_two_pow_div_sqrt_log_two fuelConst).comp
+    (g := fun ((P, _, _, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) =>
+      G.numEdges + normalizedPrecision G.numEdges P)
+    (by polytime [normalizedPrecision])).of_enc_eq fun ⟨_, _, _, _⟩ => congrArg encNat rfl
 
 /-- **Guarded roots are well-formed**: the modulus is irreducible modulo `2`, and the descriptors
 of `G` keep its rows-first ports. -/
@@ -280,17 +245,15 @@ theorem val_coreValue (P r : ℕ) (G : DescribedNetwork T) :
 theorem valueTag_polyTime :
     ComputableInPolyTime
       (fun ((_, (tag, _)) : (ℕ × List ℕ × ℕ × DescribedNetwork T) × (ℕ × List ℕ)) =>
-        decide (tag = 0)) (encProd (encInput encT) encValue) encBool :=
-  ComputableInPolyTime.decide_eq' ((ComputableInPolyTime.fst encUnary (encList encNat)).comp
-    (ComputableInPolyTime.snd (encInput encT) encValue)) (ComputableInPolyTime.const 0)
+        decide (tag = 0)) (encProd (encInput encT) encValue) encBool := by
+  polytime
 
 /-- The coefficient list of a returned value. -/
 theorem valueList_polyTime :
     ComputableInPolyTime
       (fun ((_, (_, coeffs)) : (ℕ × List ℕ × ℕ × DescribedNetwork T) × (ℕ × List ℕ)) => coeffs)
-      (encProd (encInput encT) encValue) (encList encNat) :=
-  (ComputableInPolyTime.snd encUnary (encList encNat)).comp
-    (ComputableInPolyTime.snd (encInput encT) encValue)
+      (encProd (encInput encT) encValue) (encList encNat) := by
+  polytime
 
 variable (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
   (encList encNat))

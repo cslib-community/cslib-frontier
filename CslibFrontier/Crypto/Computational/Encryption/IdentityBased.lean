@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Identity-based encryption and its semantic, private and selective security
@@ -356,11 +356,8 @@ theorem IBEAdversaryOf.IsPPT.toPrivate {Msg : Type} {encMsg : Msg ↪ List Bool}
     {adversary : IBEAdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
     adversary.toPrivate.IsPPT encMsg where
   choose := by
-    have hpost : ComputableInPolyTime
-        (fun c : (List Bool × Msg × Msg) × List Bool =>
-          (((c.1.1, c.1.2.1), (c.1.1, c.1.2.2)), c.2))
-        (encIBEChoice encMsg) (encIBEPairChoice encMsg) := by fun_prop
-    exact (hA.choose.on.map hpost).isOraclePPT
+    have _ := hA.choose.on
+    realize_ppt [IBEAdversaryOf.toPrivate]
   guess := hA.guess
 
 /-- `toAdaptive` preserves the efficiency predicate: its first stage samples the target stage and
@@ -369,20 +366,9 @@ theorem SelectiveIBEAdversaryOf.IsPPT.toAdaptive {Msg : Type} {encMsg : Msg ↪ 
     {adversary : SelectiveIBEAdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
     adversary.toAdaptive.IsPPT encMsg where
   choose := by
-    have htarget :=
-      (hA.target.preprocess (ComputableInPolyTime.fst encUnary encBits)).isOraclePPTOn
-        (Operation := Unit)
-    have hchoose := hA.choose.preprocess
-      (prepare := fun p : (ℕ × List Bool) × (List Bool × List Bool) => (p.1.1, p.2.2, p.1.2))
-      (by fun_prop : ComputableInPolyTime _
-        (encProd (encProd encUnary encBits) (encProd encBits encBits)) _)
-    have hpost : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × (List Bool × List Bool)) × ((Msg × Msg) × List Bool) =>
-          ((q.1.2.1, q.2.1), q.2.2))
-        (encProd (encProd (encProd encUnary encBits) (encProd encBits encBits))
-          (encChoiceOut encMsg)) (encIBEChoice encMsg) := by
-      fun_prop
-    exact (htarget.bind_with (hchoose.bind_with hpost.isOraclePPTOn)).isOraclePPT
+    have _ := hA.target
+    have _ := hA.choose
+    realize_ppt [SelectiveIBEAdversaryOf.toAdaptive]
   guess := hA.guess
 
 /-- Semantically secure and private identity-based encryption ([BonehShoup2023], Section 15.6.2,

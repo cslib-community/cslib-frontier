@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.UtilityGame.Basic
-import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -185,13 +184,9 @@ variable {ι : Type*} {P : ι → Type*} {E : Type*} [Fintype ι] [DecidableEq �
 private theorem profileLoad_update (s : ∀ j, Option (P j)) (i : ι) (a : Option (P i)) (e : E) :
     G.profileLoad (Function.update s i a) e + (if G.usesEdge e ⟨i, s i⟩ then 1 else 0) =
       G.profileLoad s e + (if G.usesEdge e ⟨i, a⟩ then 1 else 0) := by
-  have hcard : ∀ t : ∀ j, Option (P j),
-      G.profileLoad t e = ∑ j : ι, if G.usesEdge e ⟨j, t j⟩ then 1 else 0 := fun t => by
-    rw [profileLoad, Finset.card_filter]
-  rw [hcard, hcard, Finset.sum_apply_update_of_mem (Finset.mem_univ i)
-    (fun j b => if G.usesEdge e ⟨j, b⟩ then 1 else 0),
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-  omega
+  simp only [profileLoad, Finset.card_filter]
+  exact Finset.sum_apply_update_add_of_mem (Finset.mem_univ i)
+    (fun j b => if G.usesEdge e ⟨j, b⟩ then 1 else 0) s a
 
 /-- **Exercise 19.18(a) (exact potential)** ([TardosWexler2007], p. 515): `G.potential` is an exact
 potential for `G.toCostGame`. -/
@@ -204,10 +199,8 @@ theorem isExactPotential_potential [Fintype E] :
         (∑ j : ι, Option.elim (s j) (0 : ℝ) fun _ => G.tolerance j) =
       (Option.elim a (0 : ℝ) fun _ => G.tolerance i) -
         (Option.elim (s i) (0 : ℝ) fun _ => G.tolerance i) := by
-    rw [hs'_def, Finset.sum_apply_update_of_mem (Finset.mem_univ i)
-      (fun j b => Option.elim b (0 : ℝ) fun _ => G.tolerance j),
-      ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-    ring
+    rw [hs'_def, Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ i)
+      (fun j b => Option.elim b (0 : ℝ) fun _ => G.tolerance j), add_sub_cancel_left]
   have hedge : ∀ e : E,
       (∑ m ∈ Finset.range (G.profileLoad s' e), G.delay e (m + 1)) -
         (∑ m ∈ Finset.range (G.profileLoad s e), G.delay e (m + 1)) =
@@ -300,13 +293,10 @@ private theorem mul_delay_second_diff_nonneg {ℓ : ℕ → ℝ}
     hmono (by simp : (1 : ℕ) ≤ k + 1) (by simp : (1 : ℕ) ≤ k + 2) (by omega)
   cases k with
   | zero =>
-    push_cast
-    linarith
+    cast_linarith
   | succ k' =>
     have hc := hconv (k' + 1) (by omega)
-    have hnn : (0 : ℝ) ≤ ((k' + 1 : ℕ) : ℝ) := Nat.cast_nonneg _
-    push_cast at hc ⊢
-    nlinarith
+    cast_nlinarith
 
 /-- Monotonicity of first differences `g(a + 1) - g(a) ≤ g(b + 1) - g(b)` for `a ≤ b`. -/
 private theorem first_diff_mono {g : ℕ → ℝ}
@@ -415,9 +405,7 @@ theorem isValid_toUtilityGame
         | succ m' =>
           have hle := hmono e (by simp : (1 : ℕ) ≤ m' + 1) (by simp : (1 : ℕ) ≤ m' + 1 + 1)
             (by omega)
-          have hnn : (0 : ℝ) ≤ ((m' + 1 : ℕ) : ℝ) := Nat.cast_nonneg _
-          push_cast
-          nlinarith
+          cast_nlinarith
       · simp only [hu, ↓reduceIte, add_zero] at hr ⊢
         rw [hr, sub_self]
     have hsum_ge : (∑ e : E, if G.usesEdge e ⟨i, s i⟩ then G.delay e (G.profileLoad s e) else 0) ≤

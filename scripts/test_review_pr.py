@@ -2,6 +2,7 @@
 """Unit tests for scripts/review_pr.py (4-angle Phase A clean-room PR review pilot)."""
 from __future__ import annotations
 
+import contextlib
 import datetime
 import io
 import json
@@ -57,6 +58,10 @@ def _make_trusted_checkout(dest: Path) -> str:
     for src in (ROOT / "scripts").glob("*.py"):
         if not src.name.startswith("test_"):
             shutil.copyfile(src, dest / "scripts" / src.name)
+    (dest / "scripts" / "ci").mkdir()
+    for src in (ROOT / "scripts" / "ci").glob("*.py"):
+        if not src.name.startswith("test_"):
+            shutil.copyfile(src, dest / "scripts" / "ci" / src.name)
     (dest / "policy").mkdir()
     (dest / "policy" / "review.md").write_text("# Trusted review policy\n", encoding="utf-8")
     (dest / "AGENTS.md").write_text("# Trusted AGENTS\n", encoding="utf-8")
@@ -1040,6 +1045,217 @@ class TestEndToEndCLI(unittest.TestCase):
             with self.assertRaises(ValueError) as ctx2:
                 rp._check_candidate_symlinks(repo2)
             self.assertIn(".lake", str(ctx2.exception))
+
+    def test_verdict_json_extraction_and_line_number_hardening(self) -> None:
+        marker = rp.make_verdict_marker()
+        # 1. Valid JSON followed by trailing prose containing Lean binders `{x : Nat}`.
+        trailing = (
+            f"{marker}\n```json\n"
+            '{"verdict": "approve", "summary": "Checked {x : Nat}.", "findings": []}\n'
+            "```\nNote: verified `{x : Nat}` and `{y : Bool}`.\n"
+        )
+        parsed, err = rp._parse_verdict_with_reason(trailing, marker)
+        self.assertIsNone(err)
+        assert parsed is not None
+        self.assertEqual(parsed["verdict"], "approve")
+        self.assertEqual(parsed["summary"], "Checked {x : Nat}.")
+
+        # 2. Leading prose with `{x : Nat}` before valid JSON also parses cleanly.
+        leading = (
+            f"{marker}\nNote on `{{x : Nat}}`:\n"
+            '{"verdict": "approve", "summary": "Ok.", "findings": []}\n'
+            "Trailing `{y : Int}`.\n"
+        )
+        parsed_lead, err_lead = rp._parse_verdict_with_reason(leading, marker)
+        self.assertIsNone(err_lead)
+        assert parsed_lead is not None
+        self.assertEqual(parsed_lead["verdict"], "approve")
+
+        # 3. Adversarial malformed inputs (huge `{` run, deep nesting) never crash or hang.
+        for bad_tail in ("{" * 4096, '{"a":' * 2000, '{"a":' * 200 + '"' + "x" * 4096):
+            self.assertEqual(
+                rp._parse_verdict_with_reason(f"{marker}\n{bad_tail}", marker),
+                (None, "malformed_json"),
+            )
+
+        # 4. Non-ASCII Unicode digits and huge digit strings in findings[].line never crash.
+        payload = json.dumps({
+            "verdict": "request_changes",
+            "summary": "Check lines.",
+            "findings": [
+                {"file": "A.lean", "line": "²", "issue": "sup", "fix": "f", "evidence": "e"},
+                {"file": "B.lean", "line": "١٢", "issue": "arabic", "fix": "f", "evidence": "e"},
+                {"file": "C.lean", "line": "9" * 5000, "issue": "huge", "fix": "f", "evidence": "e"},
+                {"file": "D.lean", "line": True, "issue": "bool", "fix": "f", "evidence": "e"},
+                {"file": "E.lean", "line": -7, "issue": "neg", "fix": "f", "evidence": "e"},
+                {"file": "F.lean", "line": "  42 ", "issue": "ascii", "fix": "f", "evidence": "e"},
+            ],
+        })
+        parsed_lines, err_lines = rp._parse_verdict_with_reason(f"{marker}\n{payload}", marker)
+        self.assertIsNone(err_lines)
+        assert parsed_lines is not None
+        self.assertEqual([f["line"] for f in parsed_lines["findings"]], [0, 0, 0, 0, 0, 42])
+
+    def test_collect_audit_packets_uses_exact_module_tokens(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            trusted = tmp_path / "trusted"
+            (trusted / "scripts").mkdir(parents=True)
+            (trusted / "scripts" / "audit_packet.py").write_text("# stub\n", encoding="utf-8")
+
+            cand = tmp_path / "cand"
+            (cand / "CslibFrontierResults" / "Entries").mkdir(parents=True)
+            (cand / "CslibFrontierResults" / "Entries" / "GraphColoring.lean").write_text(
+                "import CslibFrontier.Algorithms.GraphColoring\n"
+                "import CslibFrontier.Algorithms.Graph.Basic\n",
+                encoding="utf-8",
+            )
+            changed = [
+                "CslibFrontier/Algorithms/G.lean",
+                "CslibFrontier/Algorithms/Gr.lean",
+                "CslibFrontier/Algorithms/Gra.lean",
+                "CslibFrontier/Algorithms/Graph.lean",
+                "CslibFrontier/Algorithms/GraphColoring.lean",
+            ]
+            requested_modules: list[str] = []
+
+            def fake_run(cmd, **kwargs):
+                if "--module" in cmd:
+                    requested_modules.append(cmd[cmd.index("--module") + 1])
+                return subprocess.CompletedProcess(cmd, 0, stdout="packet body\n", stderr="")
+
+            out = rp.collect_audit_packets(
+                trusted, cand, changed, runner=fake_run, _symlinks_checked=True
+            )
+            self.assertEqual(requested_modules, ["CslibFrontier.Algorithms.GraphColoring"])
+            self.assertIn("CslibFrontier.Algorithms.GraphColoring", out)
+            self.assertNotIn("Audit packet: `CslibFrontier.Algorithms.Graph`", out)
+
+    def test_resolve_local_shas_passes_end_of_options_and_rejects_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            _git(repo, "init", "-q", "-b", "main")
+            (repo / "a.txt").write_text("v1\n", encoding="utf-8")
+            _git(repo, "add", "a.txt")
+            _git(repo, "commit", "-q", "-m", "c1")
+            c1 = _git(repo, "rev-parse", "HEAD")
+            (repo / "a.txt").write_text("v2\n", encoding="utf-8")
+            _git(repo, "add", "a.txt")
+            _git(repo, "commit", "-q", "-m", "c2")
+            c2 = _git(repo, "rev-parse", "HEAD")
+
+            observed: list[list[str]] = []
+            real_run = subprocess.run
+
+            def spy_run(cmd, **kwargs):
+                observed.append(list(cmd))
+                return real_run(cmd, **kwargs)
+
+            head, mb = rp.resolve_local_shas(repo, c1, "HEAD", runner=spy_run)
+            self.assertEqual((head, mb), (c2, c1))
+            self.assertEqual(len(observed), 2)
+            self.assertEqual(observed[0], ["git", "rev-parse", "--verify", "--end-of-options", "HEAD"])
+            self.assertEqual(observed[1], ["git", "merge-base", "--end-of-options", c1, "HEAD"])
+
+            for bad_base, bad_head in (
+                ("--is-ancestor", "HEAD"),
+                (c1, "--show-toplevel"),
+                (c1, "-q"),
+                ("", "HEAD"),
+                ("main\n--all", "HEAD"),
+            ):
+                with self.subTest(bad_base=bad_base, bad_head=bad_head), \
+                     self.assertRaises(RuntimeError):
+                    rp.resolve_local_shas(repo, bad_base, bad_head)
+
+    def test_gh_paginated_list_linear_and_whitespace_tolerant(self) -> None:
+        payload = '[{"id": 1}]\n  \t{"id": 2}\r\n[{"id": 3}, "ignored", {"id": 4}]  '
+        cp = subprocess.CompletedProcess(["gh"], 0, stdout=payload, stderr="")
+        self.assertEqual(
+            rp._gh_paginated_list("repos/o/r/x", runner=lambda *a, **kw: cp),
+            [{"id": 1}, {"id": 2}, {"id": 3}, {"id": 4}],
+        )
+        # Linear scaling check over 8192 concatenated JSON pages (old slicing was O(n^2)).
+        big_payload = "".join(f'[{{"id":{i}}}]\n' for i in range(8192))
+        big_cp = subprocess.CompletedProcess(["gh"], 0, stdout=big_payload, stderr="")
+        out = rp._gh_paginated_list("repos/o/r/x", runner=lambda *a, **kw: big_cp)
+        self.assertEqual(len(out), 8192)
+        self.assertEqual(out[-1]["id"], 8191)
+
+        # Empty, whitespace-only, and None stdout return []; malformed/truncated JSON raises RuntimeError
+        # so fetch_ci_status degrades cleanly to state="unknown".
+        for empty_out in (None, "", "  \n\t\r "):
+            with self.subTest(empty_out=empty_out):
+                cp_empty = subprocess.CompletedProcess(["gh"], 0, stdout=empty_out, stderr="")
+                self.assertEqual(rp._gh_paginated_list("repos/o/r/x", runner=lambda *a, **kw: cp_empty), [])
+        for bad_out in ('[{"check_runs": [', '[{"a": 1}] garbage', "not-json"):
+            with self.subTest(bad_out=bad_out):
+                cp_bad = subprocess.CompletedProcess(["gh"], 0, stdout=bad_out, stderr="")
+                with self.assertRaisesRegex(RuntimeError, "invalid JSON"):
+                    rp._gh_paginated_list("repos/o/r/x", runner=lambda *a, **kw: cp_bad)
+                ci = rp.fetch_ci_status("o/r", "a" * 40, runner=lambda *a, **kw: cp_bad)
+                self.assertEqual(ci["state"], "unknown")
+                self.assertIn("invalid JSON", ci.get("error", ""))
+
+    def test_pr_and_repo_validation_rejects_nonpositive_and_unsafe_inputs(self) -> None:
+        for bad_repo in (
+            "", "../evil", "owner/../other", "owner/..", "owner/.", "-flag/repo",
+            "owner/-flag", "--help", "owner/name/extra", "owner/name?q=1", "owner/name\n",
+        ):
+            with self.subTest(bad_repo=bad_repo):
+                with self.assertRaises(ValueError):
+                    rp._validate_repo(bad_repo)
+                with self.assertRaises(ValueError):
+                    rp.fetch_pr_metadata(bad_repo, 1)
+                with self.assertRaises(ValueError):
+                    rp.fetch_ci_status(bad_repo, "a" * 40)
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+                    rp.main(["1", "--repo", bad_repo])
+                self.assertEqual(ctx.exception.code, 2)
+
+        for bad_pr_argv in (["0"], ["--pr", "0"], ["--pr", "-5"], ["1", "--pr", "2"]):
+            with self.subTest(argv=bad_pr_argv):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+                    rp.main(bad_pr_argv)
+                self.assertEqual(ctx.exception.code, 2)
+
+        with self.assertRaises(ValueError):
+            rp.fetch_pr_metadata("cslib-community/cslib-frontier", 0)
+        with self.assertRaises(ValueError):
+            rp.fetch_pr_metadata("cslib-community/cslib-frontier", -7)
+
+    def test_prepare_pr_checkout_rebuilds_dirty_cached_checkout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            trusted = root / "trusted"
+            trusted.mkdir()
+            _git(trusted, "init", "-q", "-b", "main")
+            (trusted / "a.txt").write_text("v1\n", encoding="utf-8")
+            _git(trusted, "add", "a.txt")
+            _git(trusted, "commit", "-q", "-m", "base")
+            base_sha = _git(trusted, "rev-parse", "HEAD")
+            (trusted / "a.txt").write_text("v2\n", encoding="utf-8")
+            _git(trusted, "add", "a.txt")
+            _git(trusted, "commit", "-q", "-m", "head")
+            head_sha = _git(trusted, "rev-parse", "HEAD")
+
+            cache_dir = root / "checkouts"
+            co1 = rp.prepare_pr_checkout(trusted, 42, head_sha, base_sha, checkout_base=cache_dir)
+            rp.verify_checkout_head(co1, head_sha)
+
+            # Dirty the cached checkout with both an untracked file and a tracked edit.
+            (co1 / "untracked.tmp").write_text("dirty\n", encoding="utf-8")
+            (co1 / "a.txt").write_text("tampered\n", encoding="utf-8")
+
+            # prepare_pr_checkout must discard the dirty cache and return a clean checkout.
+            co2 = rp.prepare_pr_checkout(trusted, 42, head_sha, base_sha, checkout_base=cache_dir)
+            self.assertEqual(co2, co1)
+            rp.verify_checkout_head(co2, head_sha)
+            self.assertFalse((co2 / "untracked.tmp").exists())
+            self.assertEqual((co2 / "a.txt").read_text(encoding="utf-8"), "v2\n")
 
 
 if __name__ == "__main__":

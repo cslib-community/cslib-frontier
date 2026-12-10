@@ -36,7 +36,7 @@ def terms : Terms Unit ℕ where
 example : terms.value () [1, 2] [1, 0, 0] = [3, 3] := by decide
 
 -- The stack machine, with fuel `2 (2 + 2) ^ 2 = 32`, returns it.
-example : terms.scheme.run terms.fuel id ((), ([1, 2], [1, 0, 0])) = some [3, 3] := by decide
+example : terms.scheme.run terms.fuel id ⟨(), [1, 2], [1, 0, 0]⟩ = some [3, 3] := by decide
 
 -- With both exponents zero, the coefficient of the constant term is `1 * 2 = 2`.
 example : terms.value () [1, 2] [0, 0, 0] = [2, 0] := by decide
@@ -46,7 +46,7 @@ example : terms.value () [1] [2, 0, 0] = [0, 0] := by decide
 
 -- On every node, the run is the value, and the value in `A_p` is `listCoeff`.
 example (x : Node Unit ℕ) :
-    terms.scheme.run terms.fuel id x = some (terms.value x.1 x.2.1 x.2.2) :=
+    terms.scheme.run terms.fuel id x = some (terms.value x.ctx x.rows x.exps) :=
   terms.run_scheme x
 
 example (rows : List ℕ) (γ : List ℕ) :
@@ -58,5 +58,13 @@ example (rows : List ℕ) (γ : List ℕ) :
 
 -- At most `(m + 2) ^ L` nodes.
 example : count 2 2 = 13 ∧ count 2 2 ≤ (2 + 2) ^ 2 := by decide
+
+-- `encNode` agrees bit-for-bit with the former right-nested tuple encoding.
+example {C Rw : Type} (encC : C ↪ List Bool) (encRw : Rw ↪ List Bool) (x : Node C Rw) :
+    Terms.encNode encC encRw x =
+      Turing.MultiTapeTM.encProd encC
+        (Turing.MultiTapeTM.encProd (Turing.MultiTapeTM.encList encRw)
+          (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat))
+        (x.ctx, (x.rows, x.exps)) := rfl
 
 end CslibFrontierTests.TensorNetworkCoeffScheme

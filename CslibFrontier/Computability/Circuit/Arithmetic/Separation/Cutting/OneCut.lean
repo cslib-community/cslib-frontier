@@ -127,9 +127,7 @@ theorem exists_oneCut (hθ : (Function.support θ).Finite) (hgen : ∀ a, ∃ w 
   generalize htU : (CU + 1) * (2 * τ) * lg (2 * τ) ^ 2 = tU
   generalize hT : tU / K + 1 = T
   have hτ1 : 1 ≤ τ := (Nat.one_le_pow _ _ (by omega)).trans hτ
-  have hKT : tU ≤ K * T := by
-    simpa only [← hT, Nat.mul_comm K, Nat.add_mul, Nat.one_mul] using
-      (Nat.lt_div_mul_add (a := tU) hK0).le
+  have hKT : tU ≤ K * T := hT ▸ (Nat.lt_mul_div_succ tU hK0).le
   have hτtU : 2 * τ ≤ tU := by
     rw [← htU]
     exact (Nat.le_mul_of_pos_left _ (Nat.succ_pos CU)).trans
@@ -166,9 +164,7 @@ theorem exists_oneCut (hθ : (Function.support θ).Finite) (hgen : ∀ a, ∃ w 
   have hℓT : ℓ ≤ T := by
     rw [← hℓ, ← hT]
     exact Nat.add_le_add_right (Nat.div_le_div_right (by omega)) 1
-  have hsK : s ≤ K * ℓ := by
-    simpa only [← hℓ, Nat.mul_comm K, Nat.add_mul, Nat.one_mul] using
-      (Nat.lt_div_mul_add (a := s) hK0).le
+  have hsK : s ≤ K * ℓ := hℓ ▸ (Nat.lt_mul_div_succ s hK0).le
   -- the numbers below `X`
   generalize hX : v ^ b₁ = X
   have hvX {p : ℕ} (hp : p ≤ b₁) : v ^ p ≤ X := hX ▸ vp hp

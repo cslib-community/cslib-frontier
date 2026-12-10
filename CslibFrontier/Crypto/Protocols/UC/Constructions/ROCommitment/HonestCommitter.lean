@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Honest-Committer Security of the Random-Oracle Commitment Protocol
@@ -350,10 +351,8 @@ theorem advantage_roCommit_honestCommitter (saltBits outBits : ℕ → ℕ)
   have hideal : PMF.map Prod.fst
       (ProbOracleComp.runWith (honestStep false saltBits outBits κ C) (Z κ z) {}) =
       (exec fcom.toProtocol (roCommitSim saltBits outBits) C Z κ z).eval := by
-    rw [← hsim, PMF.map_bind]
-    refine Eq.trans (congrArg (PMF.bind _) (funext fun ⟨a, s'⟩ => ?_))
-      (g2_to_ideal saltBits outBits h0 Z κ z)
-    exact (PMF.map_comp _ _ _).trans (PMF.map_const _ a)
+    simpa only [← hsim, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map_const] using
+      g2_to_ideal saltBits outBits h0 Z κ z
   rw [hreal, hideal] at hadv
   exact hadv
 

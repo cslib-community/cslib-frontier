@@ -12,7 +12,7 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.BilinearMap
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Dodis–Yampolskiy Pairing-Based Verifiable Random Function (`VRF`)
@@ -46,11 +46,20 @@ Given `P : Params q G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, 
   `P.eval s x` over `P.nonzeroTargetSpan` (`⟨P.target⟩ \ {0}` when `q` is prime and
   `P.target ≠ 0`, and `GT \ {0}` when `Fintype.card GT = q`) under uniform valid `x` or uniform
   valid `s` (`map_eval_validInputs`, `map_eval_validSecrets`).
-* **Out of scope:** Computational pseudorandomness under the `q`-Decisional Bilinear
-  Diffie–Hellman Inversion (`q`-DBDHI) assumption and word-level PPT pairing machines are not
-  formalized here.
-* **Reference:** Y. Dodis and A. Yampolskiy, *A Verifiable Random Function with Short Proofs and
-  Keys*, Public Key Cryptography (PKC 2005).
+* **Companion modules:** The asymmetric `q`-DBDHI assumption (`PairingGroupFamily.QDBDHI`) is
+  defined in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI`, shifted linear
+  polynomial arithmetic (`shiftedLinearPoly`) lives in
+  `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly` (using
+  `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`), and the word-level algorithms
+  (`dyWordKeyGen`, `dyWordEvalWithProof`, `dyWordVerify`) together with the security
+  reduction without post-challenge oracle queries
+  (`PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure`) are
+  formalized in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security`.
+* **Out of scope:** Post-challenge evaluation oracle queries (`VRFAdversary.guess` receives no
+  oracle; unlike [DodisYampolskiy2005], Definition 1(3)) and a reduction using a fixed base `g₀` in
+  `pk` rather than a fresh randomized base `δ • g₀` are not formalized.
+* **Reference:** [Y. Dodis and A. Yampolskiy, *A Verifiable Random Function with Short Proofs and
+  Keys*][DodisYampolskiy2005], PKC 2005, pp. 416–431.
 
 ## Main definitions
 
@@ -346,14 +355,9 @@ private theorem eval_inv_add_uniform {GT : Type*} [AddCommGroup GT] [Module (ZMo
   let e : validInputs s ≃ S := (validInputsEquivUnits s).trans (Equiv.ofBijective f hfbij)
   have : Nonempty (validInputs s) := Finset.nonempty_coe_sort.mpr (validInputs_nonempty s)
   have : Nonempty S := ⟨⟨(1 : (ZMod q)ˣ) • z, Finset.mem_image_of_mem _ (Finset.mem_univ _)⟩⟩
-  have hcomp :
-      ((fun x => (s + x)⁻¹ • z) ∘ (Subtype.val : validInputs s → ZMod q)) = Subtype.val ∘ e := by
-    funext ⟨x, _⟩
-    simp only [Function.comp_def, e, Equiv.trans_apply, validInputsEquivUnits, Equiv.coe_fn_mk,
-      Equiv.ofBijective_apply, f, Units.smul_def, Units.val_inv_eq_inv_val, Units.val_mk0]
   rw [← PMF.uniformOfFintype_finset_map_val (validInputs s),
-    ← PMF.uniformOfFintype_finset_map_val S, PMF.map_comp, hcomp, ← PMF.map_comp,
-    PMF.uniformOfFintype_map_equiv e]
+    ← PMF.uniformOfFintype_finset_map_val S]
+  relabel_uniform e
 
 namespace Params
 

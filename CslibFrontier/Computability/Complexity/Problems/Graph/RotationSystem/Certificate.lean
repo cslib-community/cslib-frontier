@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Foundations.GroupTheory.Perm.SameCycleBound
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Combinatorics.SimpleGraph.Paths
 import Mathlib.Data.List.GetD
@@ -170,18 +171,6 @@ private noncomputable def tablePerm (G : Graph) (c : RotationCertificate)
   Equiv.ofBijective (tableMap G c h)
     ⟨tableMap_injective h, Finite.surjective_of_injective (tableMap_injective h)⟩
 
-private theorem sameCycle_iff_bounded {α : Type} [Fintype α]
-    (f : Equiv.Perm α) (d e : α) :
-    f.SameCycle d e ↔ ∃ k < Fintype.card α, f^[k] d = e := by
-  classical
-  refine ⟨fun h => ?_, fun ⟨k, _, he⟩ =>
-    ⟨(k : ℤ), by simpa only [zpow_natCast, Equiv.Perm.iterate_eq_pow] using he⟩⟩
-  by_cases hd : d ∈ f.support
-  · obtain ⟨k, hk, he⟩ := h.exists_pow_eq_of_mem_support hd
-    exact ⟨k, hk.trans_le (Finset.card_le_univ _), by
-      simpa only [Equiv.Perm.iterate_eq_pow] using he⟩
-  · exact ⟨0, Fintype.card_pos_iff.mpr ⟨d⟩, h.eq_of_left (Equiv.Perm.notMem_support.mp hd)⟩
-
 /-- A bounded table orbit is the existing permutation's `SameCycle`, when its entries encode
 that permutation. The clock is the cardinality, rather than the permutation's order. -/
 theorem orbitBool_eq_true_iff {G : Graph} (f : Equiv.Perm (Dart G)) (table : List ℕ)
@@ -193,7 +182,7 @@ theorem orbitBool_eq_true_iff {G : Graph} (f : Equiv.Perm (Dart G)) (table : Lis
     | succ k ih =>
       rw [walk, Function.iterate_succ_apply', ← walk, ih, ht, Function.iterate_succ_apply']
   simp only [orbitBool, List.any_eq_true, List.mem_range, decide_eq_true_eq, hw,
-    sameCycle_iff_bounded, Dart.card]
+    Equiv.Perm.sameCycle_iff_bounded, Dart.card]
   exact exists_congr fun _ => and_congr_right fun _ =>
     ⟨fun he => (Dart.indexEquiv G).injective (Fin.ext he), congrArg Dart.index⟩
 
@@ -480,7 +469,7 @@ theorem sameComponent_of_sameFace {G : Graph} (r : RotationSystem G)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) {d e : Dart G}
     (h : r.faceNext.SameCycle d e) :
     RotationCertificate.SameComponent G d.vertex e.vertex := by
-  obtain ⟨k, -, rfl⟩ := (RotationCertificate.sameCycle_iff_bounded r.faceNext d e).mp h
+  obtain ⟨k, -, rfl⟩ := (Equiv.Perm.sameCycle_iff_bounded r.faceNext d e).mp h
   clear h
   induction k with
   | zero => exact .refl (vertex_mem hG d)

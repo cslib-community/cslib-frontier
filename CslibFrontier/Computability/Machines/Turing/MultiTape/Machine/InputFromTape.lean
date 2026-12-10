@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Adapter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
@@ -58,12 +59,6 @@ def action (a : Turing.Action k Symbol State) (symbol flag : Option Symbol) :
     inputTape := 0
     workTapes := Fin.append a.workTapes
       (fun _ => (none, MultiTapeTM.clampMove symbol flag a.inputTape)) }
-
-/-- Redirect input movement while retaining communication instructions. -/
-def instruction (symbol flag : Option Symbol) :
-    Action k Symbol State Oracle → Action (k + 2) Symbol State Oracle
-  | .step a querySymbol answerMove => .step (action a symbol flag) querySymbol answerMove
-  | .query oracle next => .query oracle next
 
 /-- Embed the source input on work tapes while retaining every communication channel. -/
 def config (mark : Symbol) (cfg : Config k Symbol State Oracle input) (outerInput : List Symbol)
@@ -120,19 +115,12 @@ end InputFromTape
 /-- Read the input from two fresh work tapes: a word and its boundary marker. -/
 @[simps! initial] def inputFromTape [Functor Choose]
     (machine : MultiTapeMachine k Symbol State Oracle Choose) :
-    MultiTapeMachine (k + 2) Symbol State Oracle Choose where
-  initial := machine.initial
-  tr state _ work answer :=
-    InputFromTape.instruction (work (Fin.natAdd k 0)) (work (Fin.natAdd k 1)) <$>
-      machine.tr state (work (Fin.natAdd k 0)) (fun i => work (i.castAdd 2)) answer
-
-/-- Unfold a single virtual-input transition without unfolding its machine in continuations. -/
-theorem inputFromTape_tr [Functor Choose] (machine : MultiTapeMachine k Symbol State Oracle Choose)
-    (state : State) (symbol : Option Symbol) (work : Fin (k + 2) → Option Symbol)
-    (answer : Oracle → Option Symbol) :
-    machine.inputFromTape.tr state symbol work answer =
-      InputFromTape.instruction (work (Fin.natAdd k 0)) (work (Fin.natAdd k 1)) <$>
-        machine.tr state (work (Fin.natAdd k 0)) (fun i => work (i.castAdd 2)) answer := rfl
+    MultiTapeMachine (k + 2) Symbol State Oracle Choose :=
+  machine.adapt
+    { read := fun heads =>
+        ⟨heads.workTapeSymbols (Fin.natAdd k 0), fun i => heads.workTapeSymbols (i.castAdd 2)⟩
+      action := fun heads a => InputFromTape.action a
+        (heads.workTapeSymbols (Fin.natAdd k 0)) (heads.workTapeSymbols (Fin.natAdd k 1)) }
 
 variable [Functor Choose] [DecidableEq Oracle]
   (machine : MultiTapeMachine k Symbol State Oracle Choose)
@@ -159,10 +147,10 @@ theorem runConfigFrom_inputFromTape (mark : Symbol) (fuel : ℕ)
   | some state =>
     simp only [runConfigFrom, InputFromTape.config_state, hs,
       InputFromTape.config_workTapeSymbols, InputFromTape.config_inputSymbol,
-      InputFromTape.config_flagSymbol, InputFromTape.config_answerSymbols, inputFromTape_tr,
+      InputFromTape.config_flagSymbol, InputFromTape.config_answerSymbols, inputFromTape, adapt,
       hchoose, bind_map_left, map_bind]
     congr 1 with a : 1
-    cases a <;> simp only [InputFromTape.instruction, InputFromTape.step_config,
+    cases a <;> simp only [Action.mapStep, InputFromTape.step_config,
       InputFromTape.receive_config, InputFromTape.config_channels, map_pure, map_bind]
 
 /-- The virtual-input compiler emits exactly the source output program. -/
@@ -177,12 +165,7 @@ theorem runFrom_inputFromTape (mark : Symbol) (fuel : ℕ)
 omit hchoose in
 /-- Effect-free deterministic input redirection is exactly upstream's compiler. -/
 theorem toTM_inputFromTape (machine : MultiTapeMachine k Symbol State Empty Id) :
-    machine.inputFromTape.toTM = machine.toTM.inputFromTape := by
-  simp only [toTM, MultiTapeTM.inputFromTape, MultiTapeTM.adapt, inputFromTape]
-  congr 1 with state symbol work : 3
-  simp only [MultiTapeTM.adaptedTr, MultiTapeTM.tr_ofTr, Function.comp_def]
-  cases machine.tr state (work (Fin.natAdd k 0)) (fun i => work (i.castAdd 2)) Empty.elim with
-  | step a symbol move => rfl
-  | query oracle next => exact oracle.elim
+    machine.inputFromTape.toTM = machine.toTM.inputFromTape :=
+  toTM_adapt machine _
 
 end Turing.MultiTapeMachine

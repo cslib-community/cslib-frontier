@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Write-once non-erasing storage and coin exposure for adaptive UC
@@ -644,16 +645,12 @@ private theorem RouterSim.honest_party {α γ₁ γ₂ : Type} (hsim : RouterSim
           pure (wrap₂ p.fst (P₂.recordSnapshot κ p.snd rs₂.corrupted rs₂.trace))) >>= k₂) := by
   by_cases hi : i ∈ rs₁.corrupted
   · have hi₂ : i ∈ rs₂.corrupted := hsim.corrupted_eq hR ▸ hi
-    simp only [hi, hi₂, ↓reduceIte]
-    erw [pure_bind, pure_bind]
+    uc_norm [hi, hi₂, ↓reduceIte]
     exact hcont none rs₁ rs₂ hR
   · have hi₂ : i ∉ rs₂.corrupted := hsim.corrupted_eq hR ▸ hi
-    simp only [hi, hi₂, ↓reduceIte]
-    conv_lhs => erw [bind_assoc]
-    conv_rhs => erw [bind_assoc]
-    exact hsim.handle_eq (.inl (i, x)) rs₁ rs₂ (fun p => pure (wrap₁ p.fst p.snd) >>= k₁)
-      (fun p => pure (wrap₂ p.fst p.snd) >>= k₂) hR fun out rs₁' rs₂' hR' => by
-        erw [pure_bind, pure_bind]; exact hcont out rs₁' rs₂' hR'
+    uc_norm [hi, hi₂, ↓reduceIte]
+    exact hsim.handle_eq (.inl (i, x)) rs₁ rs₂ (fun p => k₁ (wrap₁ p.fst p.snd))
+      (fun p => k₂ (wrap₂ p.fst p.snd)) hR fun out rs₁' rs₂' hR' => hcont out rs₁' rs₂' hR'
 
 private theorem RouterSim.net_step {β : Type} (hsim : RouterSim P₁ P₂ κ ρ R)
     (mode : CorruptionMode) (C₀ : Finset (Fin n)) (q : AdaptiveNetQ n In NetQ)
@@ -665,36 +662,32 @@ private theorem RouterSim.net_step {β : Type} (hsim : RouterSim P₁ P₂ κ ρ
     (hcont : ∀ r rs₁' rs₂', R rs₁' rs₂' → k₁ (r, rs₁') = k₂ (r, rs₂')) :
     ((adaptiveRouter mode P₁ κ C₀).runFrom (ρ <$> ProbOracleComp.query (Sum.inr q)) rs₁ >>= k₁) =
       ((adaptiveRouter mode P₂ κ C₀).runFrom (ProbOracleComp.query (Sum.inr q)) rs₂ >>= k₂) := by
-  erw [Machine.runFrom_map, Machine.runFrom_query, Machine.runFrom_query, bind_map_left]
-  dsimp only [adaptiveRouter, StateT.run]
+  uc_norm [adaptiveRouter, StateT.run]
   cases q with
   | party i x =>
     by_cases hi : i ∈ rs₁.corrupted
     · have hi₂ : i ∈ rs₂.corrupted := hsim.corrupted_eq hR ▸ hi
-      simp only [hi, hi₂, ↓reduceIte]
-      conv_lhs => erw [bind_assoc]
-      conv_rhs => erw [bind_assoc]
+      uc_norm [hi, hi₂, ↓reduceIte]
       exact hsim.handle_eq (.inl (i, x)) rs₁ rs₂
-        (fun p => pure (AdaptiveNetR.party p.fst, p.snd) >>= fun a => k₁ (Prod.map ρ id a))
-        (fun p => pure (AdaptiveNetR.party p.fst, p.snd) >>= k₂) hR fun out rs₁' rs₂' hR' => by
-          erw [pure_bind, pure_bind]; rw [Prod.map, hsim.party_eq]; exact hcont _ _ _ hR'
+        (fun p => k₁ (Prod.map ρ id (AdaptiveNetR.party p.fst, p.snd)))
+        (fun p => k₂ (AdaptiveNetR.party p.fst, p.snd)) hR fun out rs₁' rs₂' hR' => by
+          rw [Prod.map, hsim.party_eq]; exact hcont _ _ _ hR'
     · have hi₂ : i ∉ rs₂.corrupted := hsim.corrupted_eq hR ▸ hi
-      simp only [hi, hi₂, ↓reduceIte, pure_bind, Prod.map, id_eq, hsim.party_eq]
+      uc_norm [hi, hi₂, ↓reduceIte, hsim.party_eq]
       exact hcont _ rs₁ rs₂ hR
   | corrupt i =>
     have hc := hq i rfl
     have hi₂ : i ∈ rs₂.corrupted ↔ i ∈ rs₁.corrupted := by rw [hsim.corrupted_eq hR]
     cases mode <;> by_cases hi : i ∈ rs₁.corrupted <;>
-      simp only [hi, hi₂, ↓reduceIte, pure_bind, Prod.map, id_eq, hc.none_eq, hc.report_eq i hR,
+      simp only [hi, hi₂, ↓reduceIte, pure_bind, hc.none_eq, hc.report_eq i hR,
         hc.report_eq i (hc.onCorrupt i hR)] <;>
       first | exact hcont _ _ _ hR | exact hcont _ _ _ (hc.onCorrupt i hR)
   | net nq =>
-    conv_lhs => erw [bind_assoc]
-    conv_rhs => erw [bind_assoc]
+    uc_norm
     exact hsim.handle_eq (.inr nq) rs₁ rs₂
-      (fun p => pure (AdaptiveNetR.net p.fst, p.snd) >>= fun a => k₁ (Prod.map ρ id a))
-      (fun p => pure (AdaptiveNetR.net p.fst, p.snd) >>= k₂) hR fun r rs₁' rs₂' hR' => by
-        erw [pure_bind, pure_bind]; rw [Prod.map, hsim.net_eq]; exact hcont _ _ _ hR'
+      (fun p => k₁ (Prod.map ρ id (AdaptiveNetR.net p.fst, p.snd)))
+      (fun p => k₂ (AdaptiveNetR.net p.fst, p.snd)) hR fun r rs₁' rs₂' hR' => by
+        rw [Prod.map, hsim.net_eq]; exact hcont _ _ _ hR'
 
 private theorem runFrom_adaptiveExecMachine_mapNetR {α : Type} (mode : CorruptionMode)
     (hsim : RouterSim P₁ P₂ κ ρ R) (hcor : CorruptSim P₁ P₂ κ ρ R)

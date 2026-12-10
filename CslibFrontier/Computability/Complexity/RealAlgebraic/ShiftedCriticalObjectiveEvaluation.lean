@@ -10,7 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalRootLabelEvaluation
 import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ModularArithmetic
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalPolynomialEvaluation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.AlgebraMap
 import Mathlib.Tactic.Ring
 
@@ -54,9 +54,9 @@ theorem criticalShiftedObjectiveResidue_mem {α : Type} {enc : α ↪ List Bool}
     (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalShiftedObjectiveResidue (p w) (n w) (d w) (b w) (e w) (z w)
       (data w) (fun y => value (w, y))) ∈ CountingFunction (a + 13) enc encNat := by
-  have hell := binary_add' hd (.const 1)
-  have hu := criticalParameterResidue_polyTime hp hn hell hb
-  have hobjective := criticalObjectiveValue_mem hp hn hell hu hz hv
+  have hell : ComputableInPolyTime (fun w => d w + 1) enc encNat := by polytime
+  have hobjective := criticalObjectiveValue_mem hp hn hell
+    (criticalParameterResidue_polyTime hp hn hell hb) hz hv
   have hf := fst enc encNat
   have hlabel := criticalRootLabelResidue_mem (Decoder.pair E Decoder.nat)
     (hp.comp hf) (hn.comp hf) (hd.comp hf) (hb.comp hf) (snd enc encNat) (hdata.comp hf)
@@ -64,11 +64,10 @@ theorem criticalShiftedObjectiveResidue_mem {α : Type} {enc : α ↪ List Bool}
       ((fst (encProd enc encNat) (encList encNat)).fst'.prod (snd _ _)))
   have hcomp := CountingFunction.comp_with hlabel
     (CountingFunction.mono (by omega : a ≤ a + 13) hobjective)
-  have hD := binary_pow' (hbase := hell) (hexponent := hn)
   simpa only [criticalShiftedObjectiveResidue, Function.comp_apply] using
     modularSub_mem (CountingFunction.of_polyTime hp)
-      (CountingFunction.of_polyTime (binary_mod.comp (he.prod (binary_add' hD (.const 1)))))
-      (CountingFunction.nat_mul (CountingFunction.of_polyTime (binary_mul' (.const 4) hD)) hcomp)
+      (CountingFunction.of_polyTime (by polytime))
+      (CountingFunction.nat_mul (CountingFunction.of_polyTime (by polytime)) hcomp)
 
 /-- At the coefficient evaluator's prime cutoffs, the computed residue equals the evaluation
 of the integer multivariate objective used in the final quotient determinant. -/

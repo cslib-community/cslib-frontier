@@ -97,7 +97,12 @@ stand-in it supersedes (rule 4). In `Cslib.Crypto`, read what the advisory repor
 `scripts/check_security_premises.py` and the reduction-witness check
 `scripts/check_reduction_witnesses.py` report for the changed modules and baseline
 ([Security theorems](statements.md#security-theorems)): each item is a prompt to open a statement,
-a baseline entry does not clear one, and a clean report is not evidence.
+a baseline entry does not clear one, and a clean report is not evidence. Unfold the admitted class
+before classifying it as (ii). Check whether it contains a witness for a constructed reduction,
+whether length caps cover the actual game inputs, and what the machine witness charges.
+Use the [concrete resource checks](../manual/workflows/probabilistic-workflows.md#carry-the-certificate-into-a-security-proof)
+for pointwise time bounds. In numerical examples, identify the premises instantiated by the test
+and the ones it still assumes.
 
 **Ask what should not exist.** For each new public declaration, definition, file and test, ask
 whether the library is better with it ([taste.md](taste.md)). Is it used by a caller in this PR, by
@@ -261,7 +266,12 @@ for the whole PR and in a few lines each, with declaration names:
 
    Elaborate what you request where that is cheap. A shorter proof is a finding when it elaborates,
    keeps the main steps visible and is no slower or more brittle; joining lines with `;` does not
-   make a proof shorter. Over 100 lines, request changes unless the answer says, for each of the
+   make a proof shorter. Inspect CI's **Semicolon-packing** notice
+   (`scripts/proof_lengths.py --base REF`) alongside named proofs over 60 lines to catch
+   `;`-packing that ducks under a review threshold (60, 100 or 200 lines), and inspect the diff
+   for long (`> 60`-line) unnamed `example` proofs that should be compressed or factored into
+   reusable helpers. Over 100
+   lines, request changes unless the answer says, for each of the
    three, why it does not help, and why no step is a lemma worth stating—or, for a shrinking
    refactor whose rewritten proof remains over 100 lines, confirms that the PR resolved its
    diagnosed cause and that both the PR description and review record give a brief rationale naming
@@ -270,9 +280,16 @@ for the whole PR and in a few lines each, with declaration names:
    helpers that only it uses, with no meaning of their own, is no answer: count them as one proof.
 5. **Removals.** What should not exist: the declarations, files, imports and tests asked to be
    deleted, merged, moved or made private, or that none were found. Check helper and import cleanup
-   made necessary by the change: remove any `private` helper or import (such as an import for a
+   made necessary by the change across both library modules and test files (`CslibFrontierTests/`):
+   remove any `private` helper or import (such as an import for a
    removed tactic or lemma) that the change adds or leaves unused, without pulling unrelated
-   pre-existing helpers in the file into the acceptance gate. Registered automation—such as a
+   pre-existing helpers in the file into the acceptance gate. Check ordinary new test files for
+   `module` headers (barring documented internal, metaprogramming or axiom access;
+   [Public surface under the module system](../CONTRIBUTING.md#public-surface-under-the-module-system)),
+   inspect CI's pure-lemma import and hub-impact notices (`scripts/check_dead_code.py --pure-imports`,
+   `scripts/check_hub_impact.py`), and inspect the diff for proof-only `public import`s or newly
+   added cross-topic heavy-leaf `public import`s that should be demoted to plain `import` or split.
+   Registered automation—such as a
    `private` `[simp]`, `fun_prop`, `grind` or Aesop lemma, or a local `instance`—counts as a use
    even when it has no direct call. Flag newly added `import all` and data-bearing `def ... := by`
    blocks that should be terms. Ask to delete a test that no rule requires and that would still
@@ -404,7 +421,7 @@ line (or `Supersedes: <reason>` when unlabelled). Check the thread for these bef
 check.
 
 Coordinators sweep these records as part of tending
-([Backpressure and tending](workflow.md#backpressure-and-tending)):
+([Tending](workflow.md#tending)):
 
 - an expired hold: post `HOLD-RELEASED by=<id> reason=expired` after checking that its condition
   no longer applies or notifying its owner;
@@ -421,10 +438,15 @@ helper or an old copy. Invoke the trusted script by its path; from private scrat
 explicitly ([queue command](../manual/workflows/agent-operations.md#queue-approved-work-and-keep-its-approval)).
 Keep the approved PR head; do not refresh its branch just to obtain the tool. The helper queues
 exactly that head once its required check passes; `--wait 30` waits up to 30 minutes for a running
-check. Write access is sufficient authority to queue a head approved under this cycle. A request
-for human review is not a hold, but a hold a maintainer posts on the PR is. Approve without
-queueing, and say why in the approval, when the approval names a hold, such as an unlanded lower
-PR, a migration or an upstream dependency; queue once the hold clears.
+check. Write access is sufficient authority to queue a head approved under this cycle, except that a PR
+whose net diff (`insertions - deletions`) across `{scripts/, tools/, policy/, AGENTS.md, .agents/}`
+is positive requires recorded human maintainer authorization unless it falls under the
+necessary-fix exception
+([Closing the loop](workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)). Otherwise a
+request for human review is not a hold, while a hold a maintainer posts on the PR is. Approve
+without queueing, and say why in the approval, when the approval names a hold, such as an unlanded
+lower PR, a migration, an upstream dependency, or missing maintainer sign-off on a net-positive
+meta-directory change; queue once the hold clears.
 
 Pending source or advisory-notice review is also a hold. Inspect that material,
 record the hold's resolution and link the existing proof/API/caller assessment before queueing;
@@ -440,11 +462,66 @@ conflicting PR and failed checks. When the reviewer cannot queue, any other non-
 write access may run the same command for the approved head; coordinators sweep for approved heads
 still waiting. Authors do not queue their own PRs.
 
+#### Declared dependencies
+
+A PR that must land after another PR says so in its description, on a whole line outside fenced
+code blocks: `Depends-on: #N`, with further numbers after commas or on further lines. Use it when
+the order matters and the branch does not already contain the other PR's commits: a dependency
+bump waiting for a forward-compatible fix, a migration whose clients land first, or two halves of
+a change split across PRs. `scripts/queue_pr.py` refuses to enqueue until every named PR has
+merged into `main`; a dependency that is open, even one already in the queue, or closed without
+merging refuses, and so does a `Depends-on:` line that is not a list of `#N` numbers. Such a line
+replaces the free-text hold "queue after #N" and needs no release: the tender report lists a PR
+under **Declared dependencies** as soon as its dependencies have merged, and a non-author queues
+the approved head then. Only the description counts. When a dependency no longer applies, the
+author edits the line out and says why in a comment; the non-author who queues reads that
+comment. The line orders landing only: a [stacked layer](#stacked-chains) still merges `main`
+after its lower PR lands, and the approval still covers one exact head.
+
 **Every merge to `main` goes through the merge queue.** Enqueue with `scripts/queue_pr.py`. Never
 call a direct merge endpoint: the REST merge API, a GitHub connector's `merge_pull_request` tool,
 or `gh pr merge --admin`. With admin rights such a call skips the queue: it lands a combination
 that the queue never built, and every queued build restarts on the new `main`. The only exception
 is a human maintainer's explicit request for that PR, recorded in the PR.
+
+### Queue freeze
+
+A landing that invalidates every build cache, such as a pin bump, needs one cold build of its
+head on current `main`, and any PR that enters the queue meanwhile is written for the old `main`
+and can break that build. A maintainer, or a coordinator acting on a maintainer's decision
+recorded in the PR, freezes the queue for such a landing instead of asking in a comment:
+
+```bash
+python3 scripts/queue_freeze.py start <PR> --owner <id> --until <time> --reason "<text>"
+```
+
+This labels the PR `queue-freeze` and posts `FREEZE owner=<id> until=<time> reason=<text>`. While
+that line is in force, `scripts/queue_pr.py` refuses every other PR. A line binds for at most 12
+hours after it is posted and is renewed with a fresh one. The freeze ends when `until` passes,
+when its owner posts `FREEZE-RELEASED by=<id> reason=<text>` (`queue_freeze.py release`; from the
+maintainer's own account, `by=maintainer` ends any freeze), or when the holder is closed or
+merged. `release` posts nothing for an id that is neither the owner nor the maintainer. The
+label only makes the holder discoverable and stays until the holder closes: without a line in
+force it freezes nothing, and removing it could hide a freeze started at the same moment. An issue can hold a freeze for a reason that has no PR, such as a CI outage. These lines
+follow the [record conventions](#verdicts-claims-and-holds) and count only from accounts with
+write access.
+
+- **Review continues.** A freeze stops enqueueing, not review or approval. Approve as usual and
+  queue when it ends; `python3 scripts/queue_freeze.py status` says whether one is in force.
+- **Admissions.** A fix that the landing needs on `main` first is admitted by
+  `FREEZE-ADMIT #<N> by=<id> reason=<text>` on the holder (`queue_freeze.py admit`). Admit only
+  such fixes, with the freeze owner's id as `by=`. An admission lasts for that owner's freeze
+  and its renewals, not for a later freeze on the same holder.
+- **Two owners.** Each owner's freeze on a holder is its own: a release ends only its owner's,
+  and while two are in force a PR is admitted only when both owners admit it.
+- **Entries already queued** keep building. The holder may pass them with `queue_pr.py --jump`,
+  which puts it at the front and is refused for any PR that does not hold a freeze. Nothing is
+  ahead of the holder then, so its queue-prefix replay and hub pacing are skipped. Every entry it
+  passes is rebuilt on top of it; one that then conflicts with it or fails under it leaves the
+  queue, and its author repairs and requeues it after the landing. That cost to the displaced
+  entries is the accepted price of the landing.
+- **Keep it short.** Freeze when the head is approved and ready to land, not while it is still
+  in review, and release it as soon as the landing succeeds or is abandoned.
 
 ### Restacks
 
@@ -470,9 +547,9 @@ non-author, once the `check_restack.py` check below passes or the delta is revie
 
 When the only conflicts with `main` are in the aggregates, `references.bib` or `manual/sources.md`,
 `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` does the whole restack
-without running the PR's code. It requires the `check_restack.py` check below to pass for the
-current head, merges `origin/main` with their drivers, writes the aggregates as `lake exe mk_all`
-would for the merged tree, and runs the check on the result, both times from a checkout of
+without running the PR's code. It verifies the current head by exact approved-commit identity or
+the `check_restack.py` check below, merges `origin/main` with their drivers, writes the aggregates
+as `lake exe mk_all` would for the merged tree, and checks the result, using a checkout of
 `origin/main`. It refuses any other conflict and is a dry run unless given `--push`, which pushes
 the merge only when the check passes and the PR's branch still points at the head it merged. It
 never queues and never comments: post its result line, and queue the new head under the rules

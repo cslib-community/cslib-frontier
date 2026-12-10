@@ -34,3 +34,13 @@ example : freshBatchWordBlock 1 [[false], [false, false]] = some [true] := by
 example : freshBatchWordBlock 1 [[false], [true]] = none := by
   rw [freshBatchWordBlock_eq_map_freshBatchBlock]
   decide
+
+/-- A proper-prefix pair uses the whole alphabet but admits a common delimiter. -/
+example :
+    let batch : List (List Bool) :=
+      [[false, false], [false, false, false, true, true, false, true, true]]
+    freshBatchWordBlock 2 batch = none ∧ (separatingBatchWordBlock 2 batch).isSome := by
+  constructor
+  · rw [freshBatchWordBlock_eq_map_freshBatchBlock]
+    decide
+  · exact separatingBatchWordBlock_isSome (by decide)

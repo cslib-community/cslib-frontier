@@ -18,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
@@ -777,9 +778,7 @@ theorem succProbability_treeIdealGame_le_lazy (S : IndexedSignatureScheme) (T : 
     rw [OracleComp.IdenticalUntilBad.bad_eq hiub] at hdiff
     exact hdiff.trans (add_le_add le_rfl (toOuterMeasure_bad_guardedTreeHandler_le depth n Q _
       (hq root (T.keyGenWith_mem_support n _)) _ []))
-  have h := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) hle_enn
-  rwa [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top, ENNReal.toNNReal_coe] at h
+  ennreal_to_nnreal [Game.succProbability] using hle_enn
 
 end TreeSignature
 

@@ -232,7 +232,7 @@ example :
   · exact (by decide : ¬ RAM.bitLength 15 ≤ 3) (h.2 15 (by simp [r]))
   · exact (by decide : ¬ RAM.bitLength 8 ≤ 3) (h.2 (5, (8 : ℕ)) (by simp [r])).2
 
-/-! ## 6. Logarithmic list-length bound in `Ty.Fits` -/
+/-! ## 6. Logarithmic collection-length bounds in `Ty.Fits` -/
 
 /-- A ten-element list of small naturals first fits at width four, the bit length of its count. -/
 example :
@@ -244,6 +244,16 @@ example :
   have hx' : x = 3 := List.eq_of_mem_replicate hx
   subst hx'; change RAM.bitLength 3 ≤ 4; decide
 
+/-- A ten-entry association list of one-bit pairs also needs four bits for its count. -/
+example :
+    let entries : List (ℕ × ℕ) := List.replicate 10 (0, 1)
+    (Ty.map 10 .nat .nat).Fits S 4 entries ∧ ¬ (Ty.map 10 .nat .nat).Fits S 3 entries := by
+  intro entries
+  refine ⟨⟨(by decide : RAM.bitLength 10 ≤ 4), fun p hp => ?_⟩,
+    fun h => (by decide : ¬ RAM.bitLength 10 ≤ 3) h.1⟩
+  obtain rfl := List.eq_of_mem_replicate hp
+  exact ⟨(by decide : RAM.bitLength 0 ≤ 4), (by decide : RAM.bitLength 1 ≤ 4)⟩
+
 /-- Empty collections need one bit for the entry count. A map can fit the width bound at one bit
 and still exceed its capacity. -/
 example :
@@ -251,9 +261,8 @@ example :
       (Ty.map 0 .nat .nat).Fits S 1 [] ∧ ¬ (Ty.map 0 .nat .nat).Fits S 0 [] ∧
       (Ty.map 0 .nat .nat).Fits S 1 [(0, 1)] ∧
       ¬ MapWellFormed (v := .nat) OI 0 (MapKeyOrd.nat O).eqE [(0, 1)] := by
-  have hzero : RAM.bitLength 0 = 1 := rfl
   have hone : RAM.bitLength 1 = 1 := rfl
-  simp [Ty.Fits, MapWellFormed, hzero, hone]
+  simp [Ty.Fits, MapWellFormed, hone]
 
 /-! ## 7. Runtime-bounded `whileB` and its width annotation -/
 

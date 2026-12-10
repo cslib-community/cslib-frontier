@@ -133,6 +133,7 @@ theorem subsingleton_of_length_eq_zero (h : fl.length = 0) : Subsingleton (Ring 
 theorem val_tabulate (g : ℕ → ℕ) :
     val p fl ((List.range fl.length).map g) =
       ∑ i ∈ range fl.length, (g i : Ring p fl) * AdjoinRoot.root _ ^ i := by
+  simp only [GaloisRingArith.val, modVal]
   refine sum_congr rfl fun i hi => ?_
   rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map, List.getElem_range]
 

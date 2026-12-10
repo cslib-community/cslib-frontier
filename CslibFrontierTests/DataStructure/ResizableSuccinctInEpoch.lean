@@ -21,6 +21,8 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import CslibFrontier.Computability.WordRAM.Resizable.Basic
+import CslibFrontier.Tactic.WramOmega
+import CslibFrontier.Tactic.StrideOmega
 
 public section
 
@@ -430,16 +432,14 @@ theorem h_items : offCompItems 2 64 1 = 267 := by
   decide
 
 theorem test_quot : compQuotAt 267 2 2 64 1 1 testOneMem 0 = 0 := by
-  unfold compQuotAt
+  unfold compQuotAt pairQuotAt
   rw [h_qb, h_vb]
-  dsimp only
   unfold readBitSlice wOffQ bOffQ wordOffset bitOffset
   decide
 
 theorem test_val : compValAt 267 2 2 64 1 1 testOneMem 0 = 0 := by
-  unfold compValAt
+  unfold compValAt pairValAt
   rw [h_qb, h_vb]
-  dsimp only
   unfold readBitSlice wOffV bOffV wOffQ bOffQ wordOffset bitOffset
   decide
 
@@ -818,4 +818,16 @@ theorem test_reconstructKeyAt_concrete_eval :
     exact test_quot
   · rw [Nat.zero_add, h_items]
     exact test_val
+
+example (U V N n : ℕ) :
+    compactedItemWords U V 1 N n = n * (quotientBits U N + valBits V) + 2 := by
+  wram_omega
+
+example (U V N n : ℕ) :
+    compactedItemWords U V 1 N n = n * (quotientBits U N + valBits V) + 2 := by
+  stride_omega
+
+example (U V w N n : ℕ) :
+    compactedItemWords U V w N n = packedWords n (quotientBits U N + valBits V) w := by
+  rfl
 

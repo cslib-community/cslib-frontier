@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Crypto.Protocols.UC.Linking
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.Simulation
 
@@ -35,13 +36,20 @@ sequential composition is `Machine.comp`, and its linking laws (`Machine.link_co
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.SSP.sessionSpec`: the interface of `m` tagged sessions.
-* `Cslib.Crypto.Protocols.SSP.parFin`: `m` packages run side by side.
+* `Cslib.Crypto.Protocols.SSP.sessionSpec`, `Cslib.Crypto.Protocols.SSP.depSessionSpec`: the
+  interfaces of `m` uniform and heterogeneous tagged sessions.
+* `Cslib.Crypto.Protocols.SSP.parFin`, `Cslib.Crypto.Protocols.SSP.parFinDep`: `m` uniform and
+  heterogeneous packages run side by side.
+* `Cslib.Crypto.Protocols.SSP.sessionToDepProg`, `Cslib.Crypto.Protocols.SSP.prodOfDep`:
+  relabeling between the uniform (`Fin m × ιE`) and dependent (`(j : Fin m) × ιE`) session
+  interfaces (with caller specialization `eval_run_parFin_eq_dep`).
 * `Cslib.Crypto.Protocols.SSP.par`: two packages run side by side.
 * `Cslib.Crypto.Protocols.SSP.advantage`: the distinguishing advantage between closed packages.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.SSP.eval_run_prodOfDep`: running `prodOfDep M` agrees in output
+  distribution with running `M` on `sessionToDepProg`.
 * `Cslib.Crypto.Protocols.SSP.advantage_comp`: a reduction package moves into the adversary.
 * `Cslib.Crypto.Protocols.SSP.advantage_le_sum_range`: the hybrid bound along a sequence of
   closed packages.
@@ -74,13 +82,59 @@ variable {ιI ιJ ιE ιE₁ ιE₂ : Type} {I : ιI → Type} {J : ιJ → Type
 query of `E`, and it is answered as in `E`. -/
 abbrev sessionSpec (m : ℕ) (E : ιE → Type) : Fin m × ιE → Type := fun q => E q.2
 
-/-- The packages `M j` run side by side as `m` independent sessions: the state is the tuple of the
-session states, initialized session by session, and the query `(j, q)` runs the activation of the
-`j`-th package on its own state, leaving the other sessions untouched. -/
-@[expose] def parFin {m : ℕ} (M : Fin m → Machine I E) : Machine I (sessionSpec m E) where
+/-- The interface of `m` heterogeneous sessions: a query is a session index `j : Fin m` together
+with a query of `E j`, and it is answered in `E j`. -/
+abbrev depSessionSpec {m : ℕ} {ι : Fin m → Type} (E : (j : Fin m) → ι j → Type) :
+    (j : Fin m) × ι j → Type := fun q => E q.1 q.2
+
+/-- The heterogeneous packages `M j` run side by side as `m` independent sessions: the state is
+the tuple of the session states, initialized session by session, and the query `⟨j, q⟩` runs the
+activation of the `j`-th package on its own state. -/
+@[expose] def parFinDep {m : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
+    (M : (j : Fin m) → Machine I (E j)) : Machine I (depSessionSpec E) where
   State := (j : Fin m) → (M j).State
   init := OracleComp.pi fun j => (M j).init
   handle q s := (fun x => (x.1, Function.update s q.1 x.2)) <$> ((M q.1).handle q.2).run (s q.1)
+
+/-- On the session `j`, `parFinDep M` runs an activation of `M j` on the state of that session. -/
+theorem parFinDep_handle {m : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
+    (M : (j : Fin m) → Machine I (E j)) (j : Fin m) (e : ι j)
+    (s : (parFinDep M).State) :
+    ((parFinDep M).handle ⟨j, e⟩).run s =
+      (fun x => ((x.1, Function.update s j x.2) :
+        depSessionSpec E ⟨j, e⟩ × (parFinDep M).State)) <$> ((M j).handle e).run (s j) :=
+  rfl
+
+/-- Running `m` heterogeneous packages side by side, each with initialization call budget `t` and
+per-activation call budget `t`, gives a package with initialization and per-activation call budget
+`m * t`. -/
+theorem isBounded_parFinDep {m : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
+    {M : (j : Fin m) → Machine I (E j)} {t : ℕ}
+    (hM : ∀ j, (M j).IsBounded t) : (parFinDep M).IsBounded (m * t) := by
+  refine ⟨OracleComp.isCostBounded_pi fun j => (hM j).1, fun q s => ?_⟩
+  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr ((hM q.1).2 q.2 (s q.1))).mono
+    (Nat.le_mul_of_pos_left t q.1.pos)
+
+/-- Wrap a dependent-interface machine (`(j : Fin m) × ιE`) as a uniform-interface
+machine (`Fin m × ιE`). -/
+@[expose] def prodOfDep {m : ℕ} {ιE : Type} {E : ιE → Type}
+    (M : Machine I (depSessionSpec fun _ : Fin m => E)) :
+    Machine I (sessionSpec m E) where
+  State := M.State
+  init := M.init
+  handle q := M.handle ⟨q.1, q.2⟩
+
+/-- Wrapping a dependent-interface machine with call budget `t` preserves its call budget `t`. -/
+theorem isBounded_prodOfDep {m : ℕ} {ιE : Type} {E : ιE → Type}
+    {M : Machine I (depSessionSpec fun _ : Fin m => E)} {t : ℕ}
+    (hM : M.IsBounded t) : (prodOfDep M).IsBounded t :=
+  ⟨hM.1, fun q s => hM.2 ⟨q.1, q.2⟩ s⟩
+
+/-- The packages `M j` run side by side as `m` independent sessions: the state is the tuple of the
+session states, initialized session by session, and the query `(j, q)` runs the activation of the
+`j`-th package on its own state, leaving the other sessions untouched. -/
+@[expose] def parFin {m : ℕ} (M : Fin m → Machine I E) : Machine I (sessionSpec m E) :=
+  prodOfDep (parFinDep (E := fun _ => E) M)
 
 /-- On the session `j`, `parFin M` runs an activation of `M j` on the state of that session. -/
 theorem parFin_handle {m : ℕ} (M : Fin m → Machine I E) (j : Fin m) (e : ιE)
@@ -93,10 +147,59 @@ theorem parFin_handle {m : ℕ} (M : Fin m → Machine I E) (j : Fin m) (e : ιE
 /-- Running `m` packages with per-activation call budget `t` side by side gives a package with
 call budget `m * t`. -/
 theorem isBounded_parFin {m : ℕ} {M : Fin m → Machine I E} {t : ℕ}
-    (hM : ∀ j, (M j).IsBounded t) : (parFin M).IsBounded (m * t) := by
-  refine ⟨OracleComp.isCostBounded_pi fun j => (hM j).1, fun q s => ?_⟩
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr ((hM q.1).2 q.2 (s q.1))).mono
-    (Nat.le_mul_of_pos_left t q.1.pos)
+    (hM : ∀ j, (M j).IsBounded t) : (parFin M).IsBounded (m * t) :=
+  isBounded_prodOfDep (isBounded_parFinDep hM)
+
+/-- Relabel a uniform-interface `m`-session program (`Fin m × ιE`) to the dependent-interface
+program (`(j : Fin m) × ιE`). -/
+@[expose] def sessionToDepProg {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type}
+    (program : ProbOracleComp (sessionSpec m E) α) :
+    ProbOracleComp (depSessionSpec fun _ : Fin m => E) α :=
+  OracleComp.interpret
+    (sumHandler
+      (fun k => OracleComp.query (spec := probOracleSpec (depSessionSpec fun _ : Fin m => E))
+        (Sum.inl k))
+      fun (q : Fin m × ιE) =>
+        OracleComp.query (spec := probOracleSpec (depSessionSpec fun _ : Fin m => E))
+          (Sum.inr ⟨q.1, q.2⟩))
+    program
+
+/-- `sessionToDepProg` leaves pure values unchanged. -/
+@[simp] theorem sessionToDepProg_pure {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type} (a : α) :
+    sessionToDepProg (E := E) (m := m) (pure a) = pure a := rfl
+
+/-- `sessionToDepProg` commutes with monadic bind. -/
+theorem sessionToDepProg_bind {m : ℕ} {ιE : Type} {E : ιE → Type} {α β : Type}
+    (p : ProbOracleComp (sessionSpec m E) α) (k : α → ProbOracleComp (sessionSpec m E) β) :
+    sessionToDepProg (p >>= k) = sessionToDepProg p >>= fun a => sessionToDepProg (k a) := by
+  rw [sessionToDepProg]; erw [OracleComp.interpret_bind]; rfl
+
+/-- `sessionToDepProg` commutes with `Functor.map`. -/
+theorem sessionToDepProg_map {m : ℕ} {ιE : Type} {E : ιE → Type} {α β : Type}
+    (f : α → β) (p : ProbOracleComp (sessionSpec m E) α) :
+    sessionToDepProg (f <$> p) = f <$> sessionToDepProg p := by
+  rw [sessionToDepProg, OracleComp.interpret_map]; rfl
+
+/-- `sessionToDepProg` preserves private sampling. -/
+theorem sessionToDepProg_sample {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type} (p : ProbComp α) :
+    sessionToDepProg (E := E) (m := m) (ProbOracleComp.sample p) = ProbOracleComp.sample p := by
+  rw [sessionToDepProg, ProbOracleComp.interpret_sample, ← OracleComp.substitute_eq_interpret]
+  rfl
+
+/-- `sessionToDepProg` preserves random-coin queries `.inl k`. -/
+theorem sessionToDepProg_query_inl {m : ℕ} {ιE : Type} {E : ιE → Type} (k : ℕ) :
+    sessionToDepProg
+      (OracleComp.query (spec := probOracleSpec (sessionSpec m E)) (.inl k)) =
+      OracleComp.query (spec := probOracleSpec (depSessionSpec fun _ : Fin m => E)) (.inl k) := by
+  rw [sessionToDepProg]; erw [OracleComp.interpret_query]
+
+/-- `sessionToDepProg` maps `.inr (j, q)` to `.inr ⟨j, q⟩`. -/
+theorem sessionToDepProg_query_inr {m : ℕ} {ιE : Type} {E : ιE → Type} (q : Fin m × ιE) :
+    sessionToDepProg
+      (OracleComp.query (spec := probOracleSpec (sessionSpec m E)) (.inr q)) =
+      OracleComp.query (spec := probOracleSpec (depSessionSpec fun _ : Fin m => E))
+        (.inr ⟨q.1, q.2⟩) := by
+  rw [sessionToDepProg]; erw [OracleComp.interpret_query]
 
 /-- Two packages importing the same interface, run side by side behind the sum of their exported
 interfaces: each query is answered by the corresponding package, on its own state. -/
@@ -179,12 +282,6 @@ end Advantage
 
 section Simulation
 
-/-- Closing a program interprets it, so closing is a monad morphism. -/
-private theorem isMonadHom_closeProgram :
-    IsMonadHom (ProbOracleComp OracleSpec.empty) ProbComp @Machine.closeProgram :=
-  PFunctor.FreeM.isMonadHom_liftM (P := ⟨ℕ ⊕ Empty, probOracleSpec OracleSpec.empty⟩)
-    (sumHandler ProbComp.unifFin fun q => q.elim)
-
 /-- The output distribution of a program run against a closed package: sample the initial state,
 then interpret the program with each activation read as a distribution. -/
 theorem eval_run (N : Machine OracleSpec.empty E) (program : ProbOracleComp E α) :
@@ -192,11 +289,30 @@ theorem eval_run (N : Machine OracleSpec.empty E) (program : ProbOracleComp E α
       ((OracleComp.interpret (m := StateT N.State PMF)
         (fun q state => (Machine.closeProgram (N.handler q state)).eval) program).run s).map
           Prod.fst := by
-  simp only [Machine.run, Machine.link, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    Machine.closeProgram_map, ProbComp.eval_bind, ProbComp.eval_map, Machine.runFrom]
-  refine congrArg N.init.eval.bind (funext fun s => ?_)
-  rw [OracleComp.map_run_interpret isMonadHom_closeProgram,
-    OracleComp.map_run_interpret ProbComp.isMonadHom_eval]
+  rw [Machine.eval_run_eq_bind_closeEval]
+  simp only [Machine.closeEval_runFrom_eq_interpret]
+
+/-- Running a wrapped dependent-interface machine `prodOfDep M` on `A` has the same output
+distribution as running `M` on `sessionToDepProg A`. -/
+theorem eval_run_prodOfDep {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type}
+    (M : Machine OracleSpec.empty (depSessionSpec fun _ : Fin m => E))
+    (A : ProbOracleComp (sessionSpec m E) α) :
+    ((prodOfDep M).run A).eval = (M.run (sessionToDepProg A)).eval := by
+  rw [eval_run (prodOfDep M) A, eval_run M (sessionToDepProg A)]
+  refine congrArg M.init.eval.bind (funext fun s => congrArg (PMF.map Prod.fst) ?_)
+  rw [sessionToDepProg, OracleComp.interpret_interpret]
+  refine congrArg (fun h => (OracleComp.interpret (m := StateT M.State PMF) h A).run s)
+    (funext fun q => ?_)
+  cases q with
+  | inl k => simp only [sumHandler, OracleComp.interpret_query]; rfl
+  | inr q => simp only [sumHandler, OracleComp.interpret_query]; rfl
+
+/-- Running `parFin G` on `A` has the same output distribution as running `parFinDep G` on
+`sessionToDepProg A`. -/
+theorem eval_run_parFin_eq_dep {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type}
+    (G : Fin m → Machine OracleSpec.empty E) (A : ProbOracleComp (sessionSpec m E) α) :
+    ((parFin G).run A).eval = ((parFinDep (E := fun _ => E) G).run (sessionToDepProg A)).eval :=
+  eval_run_prodOfDep (parFinDep (E := fun _ => E) G) A
 
 /-- The output distribution of a program run against a closed package, written with
 `ProbOracleComp.runWith`: sample the initial state, then run against the closed activation kernels
@@ -205,17 +321,8 @@ theorem eval_run_eq_runWith (N : Machine OracleSpec.empty E) (program : ProbOrac
     (N.run program).eval = N.init.eval.bind fun s =>
       (ProbOracleComp.runWith (fun q s => Machine.closeEval ((N.handle q).run s)) program s).map
         Prod.fst := by
-  rw [eval_run]
-  refine congrArg N.init.eval.bind (funext fun s => ?_)
-  rw [ProbOracleComp.runWith_eq_run_interpret]
-  refine congrArg (fun h => ((OracleComp.interpret (m := StateT N.State PMF) h program).run s).map
-    Prod.fst) (funext fun q => funext fun state => ?_)
-  rcases q with n | q
-  · simp only [Machine.handler, sumHandler, StateT.lift, Machine.closeProgram_bind,
-      Machine.closeProgram_sample, Machine.closeProgram_pure, ProbComp.eval_bind,
-      ProbComp.eval_pure, ProbComp.eval_unifFin]
-    rfl
-  · rfl
+  rw [Machine.eval_run_eq_bind_closeEval]
+  simp only [Machine.closeEval_runFrom]
 
 /-- The output distribution of a program run against a closed package whose initialization returns
 `s₀` with probability one: run against the closed activation kernels from `s₀`. -/
@@ -236,22 +343,11 @@ theorem eval_run_eq_of_represent (M M' : Machine OracleSpec.empty E)
         (fun (a, s') => (a, represent s')) =
       (Machine.closeProgram ((M'.handle q).run (represent s))).eval)
     (program : ProbOracleComp E α) : (M.run program).eval = (M'.run program).eval := by
-  have hstep : ∀ q s, (Machine.closeProgram (M.handler q s)).eval.map
-      (fun (a, s') => (a, represent s')) =
-        (Machine.closeProgram (M'.handler q (represent s))).eval := by
-    rintro (n | q) s
-    · simp only [Machine.handler, StateT.lift,
-        Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_pure,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    · exact step q s
-  rw [eval_run M, eval_run M', ← init, PMF.bind_map]
+  rw [eval_run_eq_runWith M, eval_run_eq_runWith M', ← init, PMF.bind_map]
   refine congrArg M.init.eval.bind (funext fun s => ?_)
-  simp only [Function.comp_apply]
-  rw [← OracleComp.run_interpret_map_state
-    (fun q state => (Machine.closeProgram (M.handler q state)).eval)
-    (fun q state => (Machine.closeProgram (M'.handler q state)).eval) represent hstep,
-    PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext fun ⟨_, _⟩ => rfl)
+  dsimp only [Function.comp_apply]
+  rw [← ProbOracleComp.runWith_map_state _ _ represent step program s, PMF.map_comp]
+  rfl
 
 end Simulation
 

@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Normed.Group.AddCircle
-import Mathlib.Tactic.Linarith
 
 /-!
 # Cycle metric graphs and shortest cycles
@@ -486,13 +486,12 @@ theorem circleMap_dist_le [Finite V] {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc
   rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hst)]
   let d : ℝ := Int.fract ((t - s) / L) * L
   obtain ⟨hd0, hdL⟩ : 0 ≤ d ∧ d < L := fract_mul_mem_Ico hL _
-  have hk_nn : 0 ≤ (⌊(t - s) / L⌋ : ℝ) := by
-    exact_mod_cast Int.floor_nonneg.mpr (div_nonneg (sub_nonneg.mpr hst) hL.le)
   have ht_shift : t - s = d + (⌊(t - s) / L⌋ : ℝ) * L := eq_fract_mul_add_floor_mul hL _
   have hs_shift := eq_fract_mul_add_floor_mul hL s
   let r := Int.fract (s / L) * L
   obtain ⟨hr0, hrl⟩ : 0 ≤ r ∧ r < L := fract_mul_mem_Ico hL _
-  refine le_trans ?_ (show d ≤ t - s by nlinarith)
+  refine le_trans ?_ (show d ≤ t - s by
+    cast_nlinarith [Int.floor_nonneg.mpr (div_nonneg (sub_nonneg.mpr hst) hL.le)])
   rw [show t = (s + d) + (⌊(t - s) / L⌋ : ℝ) * L by linarith,
     circleMap_add_int_mul hc _ ⌊(t - s) / L⌋]
   have hsm : circleMap hc s = walkPoint c r := rfl
@@ -508,7 +507,7 @@ theorem circleMap_dist_le [Finite V] {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc
       exact (dist_walkPoint_le c r L).trans_eq (by
         rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hrl.le)])
     have htm : circleMap hc (s + d) = walkPoint c (r + d - L) := by
-      rw [show s + d = (r + d - L) + ((⌊s / L⌋ + 1 : ℤ) : ℝ) * L by push_cast; linarith,
+      rw [show s + d = (r + d - L) + ((⌊s / L⌋ + 1 : ℤ) : ℝ) * L by cast_linarith,
         circleMap_add_int_mul hc _ (⌊s / L⌋ + 1),
         circleMap_eq_walkPoint hc (by linarith) (by linarith)]
     have h2 : Dist.dist (vertex v₀) (walkPoint c (r + d - L)) ≤ r + d - L := by
@@ -1134,7 +1133,7 @@ private lemma circleMap_rotate_eq [DecidableEq V] {v₀ v : V} {c : W.graph.Walk
   · have hsub0 : 0 ≤ r - walkLength W.weight c₂ := by linarith
     have hsubL : r - walkLength W.weight c₂ ≤ walkLength W.weight c₁ := by linarith
     rw [show walkLength W.weight c₁ + r = (r - walkLength W.weight c₂) + (1 : ℤ) * L by
-        push_cast; linarith,
+        cast_linarith,
       circleMap_add_int_mul hc _ 1, circleMap_eq_walkPoint hc hsub0 (by linarith)]
     conv_lhs => arg 1; rw [← hc_eq]
     rw [walkPoint_append_of_le c₁ c₂ hsubL, show c_v = c₂.append c₁ from rfl]

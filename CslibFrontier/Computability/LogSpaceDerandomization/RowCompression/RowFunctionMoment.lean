@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.RowFunction
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.MomentSchedule
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCountRarity
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.MomentSchedule
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflowNorm
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 
 /-!
 # Integrated comparison for a general row function

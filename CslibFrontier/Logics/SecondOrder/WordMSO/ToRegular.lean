@@ -76,11 +76,11 @@ namespace ExtLetter
 variable {m n : ℕ}
 
 /-- Forget the bit of the last first-order variable. -/
-private def dropVar (e : ExtLetter α (m + 1) n) : ExtLetter α m n :=
+@[expose] def dropVar (e : ExtLetter α (m + 1) n) : ExtLetter α m n :=
   ⟨e.letter, Fin.init e.vars, e.sets⟩
 
 /-- Forget the bit of the last set variable. -/
-private def dropSet (e : ExtLetter α m (n + 1)) : ExtLetter α m n :=
+@[expose] def dropSet (e : ExtLetter α m (n + 1)) : ExtLetter α m n :=
   ⟨e.letter, e.vars, Fin.init e.sets⟩
 
 end ExtLetter

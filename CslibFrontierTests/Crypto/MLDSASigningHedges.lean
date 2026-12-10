@@ -85,5 +85,5 @@ example (C : QuantumSigningForger) (s : Level) (base : Xofs) {a b n : ℕ}
   rw [NNReal.coe_add] at split
   refine split.trans (add_le_add_left ?_ _)
   apply Game.coe_succProbability_le_add_of_advantage_le
-  rw [Game.advantage_eq_nndist, coe_nndist]
+  rw [Game.advantage_eq_nnDist, coe_nnDist]
   exact C.dist_matrixTrial_distinctHedges s base ha hb hn hsize _

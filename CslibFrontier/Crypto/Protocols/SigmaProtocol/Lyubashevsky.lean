@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.RejectionSampling
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Option
 
 /-!
 # Lyubashevsky's identification protocol
@@ -185,15 +186,6 @@ theorem mulVec_lyubashevskyChallenge_mem_intBox {η : ℕ} {S : Matrix (Fin m) (
       exact (mul_le_of_le_one_right (abs_nonneg _) (abs_lyubashevskyChallenge_le c j)).trans
         (hS i j)
     _ = ((k * η : ℕ) : ℤ) := by simp
-
-/-- Erasing the commitment of a published transcript leaves the abort probability unchanged. -/
-private theorem map_optionMap_apply_none {α δ : Type} (p : PMF (Option α)) (f : α → δ) :
-    p.map (Option.map f) none = p none := by
-  rw [PMF.map_apply, tsum_eq_single none]
-  · simp
-  · rintro (_ | a) ho
-    · exact absurd rfl ho
-    · simp
 
 /-- **Completeness up to aborts.** Every answer of the honest prover is accepted, for any
 witness with `A S = T`, however large its entries. -/

@@ -14,10 +14,11 @@ public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 
@@ -57,6 +58,10 @@ exactly, which matters for the honest prover and for simulation but not for this
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.SchnorrImpersonator`: a two-stage word adversary.
+* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrRecoverCommitBits`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.encodeSchnorrVerify`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrVerifyGame`: shared bit-encoded Schnorr
+  commitment recovery, verification predicate, and challenge/response verifier continuation.
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrDirectGame`: the direct impersonation attack, with
   an ideal key.
 * `Cslib.Crypto.PrimeOrderGroupFamily.SchnorrImpersonator.rewind`: the rewinding
@@ -68,6 +73,10 @@ exactly, which matters for the honest prover and for simulation but not for this
 
 ## Main results
 
+* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrRecoverCommitBits_encode`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.encodeSchnorrVerify_encode`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.encodeSchnorrVerify_eq_true_iff`: canonical-key
+  characterizations of `schnorrRecoverCommitBits` and `encodeSchnorrVerify`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_rewind`: the rewinding adversary is uniform strict
   PPT.
 
@@ -109,6 +118,60 @@ def SchnorrImpersonator.IsPPT (A : F.SchnorrImpersonator) : Prop :=
       (fun input => A.respond input.1 input.2)
 
 variable (F) in
+/-- Bit-level Schnorr commitment recovery ([BonehShoup2023], Sections 19.1 and 19.2.1): given
+`(d, pk, c, z)`, compute the encoded group element `z • g - c • pk`. -/
+def schnorrRecoverCommitBits (input : F.Desc × List Bool × List Bool × List Bool) : List Bool :=
+  let (d, pk, roOut, z) := input
+  F.add (d, F.smul (d, ofBits z, F.encode d (F.generator d)),
+    F.smul (d, F.order d - ofBits roOut % F.order d, pk))
+
+/-- On an encoded public key `pk = F.encode d u`, `schnorrRecoverCommitBits` computes the encoding
+of `z • g - roOut • u`. -/
+@[simp] theorem schnorrRecoverCommitBits_encode (d : F.Desc) (u : F.Carrier d)
+    (roOut z : List Bool) :
+    F.schnorrRecoverCommitBits (d, F.encode d u, roOut, z) =
+      F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
+        (ofBits roOut : ZMod (F.order d)) • u) := by
+  simp only [schnorrRecoverCommitBits, F.smul_encode, F.add_encode, ZMod.natCast_sub_mod_eq_neg,
+    neg_smul, ← sub_eq_add_neg]
+
+variable (F) in
+/-- Polynomial-time Schnorr verification on an encoded public key `pk`, commitment word `t`,
+challenge word `c`, and response word `z`: compares `t` with the canonical commitment recovery
+`schnorrRecoverCommitBits (d, pk, c, z)`. -/
+def encodeSchnorrVerify (d : F.Desc) (pk t c z : List Bool) : Bool :=
+  t == F.schnorrRecoverCommitBits (d, pk, c, z)
+
+/-- On a canonical encoded public key `F.encode d u`, `encodeSchnorrVerify` agrees with the
+algebraic Schnorr verification check `t = encode (z • g - c • u)`. -/
+@[simp]
+theorem encodeSchnorrVerify_encode (d : F.Desc) (u : F.Carrier d) (t c z : List Bool) :
+    F.encodeSchnorrVerify d (F.encode d u) t c z =
+      decide (t = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
+        (ofBits c : ZMod (F.order d)) • u)) := by
+  simp only [encodeSchnorrVerify, schnorrRecoverCommitBits_encode, beq_eq_decide]
+
+/-- Under a canonical public key `F.encode d u`, `encodeSchnorrVerify` accepts if and only if `t`
+equals the canonical encoding of `z • g - c • u`. -/
+theorem encodeSchnorrVerify_eq_true_iff (d : F.Desc) (u : F.Carrier d) (t c z : List Bool) :
+    F.encodeSchnorrVerify d (F.encode d u) t c z = true ↔
+      t = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
+        (ofBits c : ZMod (F.order d)) • u) := by
+  simp only [encodeSchnorrVerify, schnorrRecoverCommitBits_encode, beq_iff_eq]
+
+variable (F) in
+/-- Shared Schnorr verifier continuation given group description `d`, encoded public key `pk`,
+challenge length `m`, commitment stage `commit`, and response stage `respond`: run `commit`, sample
+a uniform `m`-bit challenge `c`, run `respond`, and accept via `encodeSchnorrVerify`. -/
+noncomputable def schnorrVerifyGame (d : F.Desc) (pk : List Bool) (m : ℕ)
+    (commit : ProbComp (List Bool × List Bool))
+    (respond : List Bool × List Bool → ProbComp (List Bool)) : Game := do
+  let ts ← ProbComp.eval commit
+  let c ← BitString.uniformList m
+  let z ← ProbComp.eval (respond (ts.2, c))
+  return F.encodeSchnorrVerify d pk ts.1 c z
+
+variable (F) in
 /-- The direct impersonation attack on Schnorr identification ([BonehShoup2023], Attack
 Game 18.1), with challenges of `k n` bits and an ideal key: the secret key is drawn with
 `PMF.uniformOfFintype`, which a strict PPT machine cannot do. The verifier accepts when the
@@ -118,11 +181,8 @@ noncomputable def schnorrDirectGame (setup : ℕ → PMF F.Desc) (k : ℕ → �
     (A : F.SchnorrImpersonator) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let ts ← ProbComp.eval (A.commit n (d, F.encode d (α • F.generator d)))
-  let c ← BitString.uniformList (k n)
-  let z ← ProbComp.eval (A.respond n (ts.2, c))
-  return decide (ts.1 = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-    (ofBits c : ZMod (F.order d)) • (α • F.generator d)))
+  let pk := F.encode d (α • F.generator d)
+  F.schnorrVerifyGame d pk (k n) (A.commit n (d, pk)) (A.respond n)
 
 /-- The rewinding discrete-logarithm adversary (proof of [BonehShoup2023], Theorem 19.1): run the
 impersonator to its commitment, answer two independent uniform `k n`-bit challenges from the same
@@ -196,10 +256,9 @@ private theorem schnorrDirectGame_eq (setup : ℕ → PMF F.Desc) (k : ℕ → �
     (A : F.SchnorrImpersonator) (n : ℕ) :
     F.schnorrDirectGame setup k A n =
       (wordProtocol F (k n)).directAttack (wordKeyGen F setup n) (A.typed n (k n)) := by
-  simp only [schnorrDirectGame, SigmaProtocol.directAttack, wordKeyGen, wordProtocol,
-    SchnorrImpersonator.typed, BitString.uniformList, Probability.PMF.monad_bind_eq_bind,
-    Probability.PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_map,
-    Function.comp_def]
+  simp only [schnorrDirectGame, schnorrVerifyGame, encodeSchnorrVerify_encode,
+    SigmaProtocol.directAttack, wordKeyGen, wordProtocol, SchnorrImpersonator.typed,
+    BitString.uniformList, pmf_norm]
 
 private theorem specialSoundOn (setup : ℕ → PMF F.Desc) {k : ℕ → ℕ} {n : ℕ}
     (hkq : ∀ d ∈ (setup n).support, 2 ^ k n ≤ F.order d) :
@@ -207,10 +266,7 @@ private theorem specialSoundOn (setup : ℕ → PMF F.Desc) {k : ℕ → ℕ} {n
       (wordExtract F (k n)) := by
   rintro ⟨x, d, u⟩ hkey t c z c' z' hc hz hz'
   have hd : d ∈ (setup n).support := by
-    simp only [wordKeyGen, Probability.PMF.monad_bind_eq_bind,
-      Probability.PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-      Prod.mk.injEq, Sigma.mk.injEq] at hkey
-    obtain ⟨_, hd', -, -, -, rfl, -⟩ := hkey
+    supp_cases hkey [wordKeyGen, Sigma.mk.injEq] with ⟨_, hd', _, -, rfl, -⟩
     exact hd'
   simp only [SigmaProtocol.Accepts, wordProtocol, decide_eq_true_eq] at hz hz'
   have hcne : (ofBits (List.ofFn c) : ZMod (F.order d)) ≠ ofBits (List.ofFn c') :=
@@ -235,9 +291,7 @@ private theorem oneWayGame_eq (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ) (A 
       F.discreteLogGame setup (A.rewind k) n := by
   simp only [SigmaProtocol.oneWayGame, wordKeyGen, discreteLogGame,
     SigmaProtocol.Impersonator.rewind, SchnorrImpersonator.rewind, SchnorrImpersonator.typed,
-    ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, BitString.uniformList,
-    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind, PMF.bind_map, Function.comp_def, wordExtract, decide_wordRelation]
+    BitString.eval_sampleList, BitString.uniformList, pmf_norm, wordExtract, decide_wordRelation]
 
 /-- Ideal-sampling step toward [BonehShoup2023], Theorem 19.1, not the cited result: in the
 ideal-key game `schnorrDirectGame`, at each security parameter where every possible group has at
@@ -264,15 +318,7 @@ theorem isPPTOn_rewind {k : ℕ → ℕ} (hk : ComputableInPolyTime k encUnary e
     {A : F.SchnorrImpersonator} (hA : A.IsPPT) :
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => A.rewind k input.1 input.2) := by
-  unfold SchnorrImpersonator.rewind
-  refine hA.1.bind_with ((ComputableInPolyTime.sampleList (by fun_prop)).bind_with
-    ((ComputableInPolyTime.sampleList (by fun_prop)).bind_with ?_))
-  refine (hA.2.preprocess
-    (prepare := fun p : (((ℕ × F.Desc × List Bool) × List Bool × List Bool) × List Bool) ×
-      List Bool => (p.1.1.1.1, (p.1.1.2.2, p.1.2))) (by fun_prop)).bind_with ?_
-  refine (hA.2.preprocess
-    (prepare := fun p : ((((ℕ × F.Desc × List Bool) × List Bool × List Bool) × List Bool) ×
-      List Bool) × List Bool => (p.1.1.1.1.1, (p.1.1.1.2.2, p.1.2))) (by fun_prop)).bind_with ?_
-  exact ComputableInPolyTime.isPPTOn (by fun_prop)
+  have ⟨_, _⟩ := hA
+  realize_ppt [SchnorrImpersonator.rewind]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

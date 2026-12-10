@@ -14,10 +14,10 @@ import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Insert
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -419,7 +419,6 @@ theorem partWriteStride4_spec {w dst idx a b c eid : ℕ} {s : Memory.State}
     (∀ x, ¬(dst + 4 * idx ≤ x ∧ x < dst + 4 * idx + 4) → s'.mem x = s.mem x) ∧
     s'.mem (dst + 4 * idx) = a ∧ s'.mem (dst + 4 * idx + 1) = b ∧
     s'.mem (dst + 4 * idx + 2) = c ∧ s'.mem (dst + 4 * idx + 3) = eid := by
-  have hfront := hwf.frontier_fits
   obtain ⟨hvh, -, hfr, hS, h0, h1, h2, h3⟩ := FramedTriple.realization_of_frontier_eq (w := w)
     (s := s) (c := 4) (p := partWriteStride4 ⟨dst, idx, a, b, c, eid⟩)
     (S := {x | dst + 4 * idx ≤ x ∧ x < dst + 4 * idx + 4})
@@ -429,9 +428,7 @@ theorem partWriteStride4_spec {w dst idx a b c eid : ℕ} {s : Memory.State}
     exact ⟨rfl, by update_simp, by update_simp, by update_simp, by update_simp⟩)
   refine ⟨by rw [partWriteStride4Safe_def]; exact ⟨h16, hlt⟩, hvh, ?_, hfr,
     wellFormed_clientState hwf hvh, fun x hx => by_contra fun h => hx (hS x h), h0, h1, h2, h3⟩
-  rw [partWriteStride4_def, memoryCost_bind', memoryCost_write, clientState_write,
-    memoryCost_bind', memoryCost_write, clientState_write,
-    memoryCost_bind', memoryCost_write, memoryCost_write]
+  prog_cost [partWriteStride4_def]
 
 /-- Specification of `partCopyIndexedEdge`: copies one stride-4 edge from `srcBase + 4 * srcIdx`
 to `dstBase + 4 * dstIdx` in cost `8` while framing other memory cells. -/
@@ -451,7 +448,6 @@ theorem partCopyIndexedEdge_spec {w srcBase dstBase srcIdx dstIdx : ℕ} {s : Me
      s'.mem (dstBase + 4 * dstIdx + 1) = s.mem (srcBase + 4 * srcIdx + 1) ∧
      s'.mem (dstBase + 4 * dstIdx + 2) = s.mem (srcBase + 4 * srcIdx + 2) ∧
      s'.mem (dstBase + 4 * dstIdx + 3) = s.mem (srcBase + 4 * srcIdx + 3)) := by
-  have hfront := hwf.frontier_fits
   obtain ⟨-, hvh_w, hc_w, hfr_w, hwf_w, hmod_w, h0, h1, h2, h3⟩ := partWriteStride4_spec h16 hwf
     (hwf.mem_fits (srcBase + 4 * srcIdx)) (hwf.mem_fits (srcBase + 4 * srcIdx + 1))
     (hwf.mem_fits (srcBase + 4 * srcIdx + 2)) (hwf.mem_fits (srcBase + 4 * srcIdx + 3)) hd_lt
@@ -465,6 +461,8 @@ theorem partCopyIndexedEdge_spec {w srcBase dstBase srcIdx dstIdx : ℕ} {s : Me
   refine ⟨by rw [partCopyIndexedEdgeSafe_def]; exact ⟨h16, hs_lt, hd_lt⟩, hvh, hc,
     hst ▸ hfr_w, hst ▸ hwf_w, fun a ha => hst ▸ hmod_w a ha, hst ▸ h0, hst ▸ h1, hst ▸ h2,
     hst ▸ h3⟩
+
+attribute [local wram_arith] partSHFuel shFuelBound partRankThreshold
 
 /-- Specification of `partSetup`: constructs CSR, allocates Soft-Heap pool (`rankThreshold = 8`),
 zeros initial `dead`, `inCur`, and `edgeState` arrays, and yields a validated `PartLayout`. -/
@@ -499,30 +497,24 @@ theorem partSetup_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge n)}
       L.itemBase = res.sh.itemBase ∧ L.nodeBase = res.sh.nodeBase ∧
       L.bufBase = res.env.bufBase ∧ L.initFrontier = s.frontier := by
   let m := es.length
-  have hfit_csr : Fits w (s.frontier + (2 * n + 4 * m + 1)) := hfit.of_le (by omega)
-  have hft_csr := buildUndirCSR_spec h16 hwf hin hin_lt hfit_csr
+  have hft_csr := buildUndirCSR_spec h16 hwf hin hin_lt (by fits)
   obtain ⟨-, -, -, hcsr1, hcsr2, hfr1, hwf1, hcsr_hold⟩ := framedTriple_iff_realization.mp hft_csr
   set csr := (Memory.spec 0).clientResult s (buildUndirCSR ⟨n, m, edgeBase⟩)
   set s1 := (Memory.spec 0).clientState s (buildUndirCSR ⟨n, m, edgeBase⟩)
-  have hfit_pool : Fits w (s1.frontier + 3 * (2 * m + 1) + 12 * (4 * m + 1) + 16) := by
-    rw [hfr1]; exact hfit.of_le (by omega)
-  obtain ⟨hv_pool, hm_pool, hp1, hp2, hfr2, hmod2, hwf2⟩ := allocPool_spec hwf1 hfit_pool
+  obtain ⟨hv_pool, hm_pool, hp1, hp2, hfr2, hmod2, hwf2⟩ :=
+    allocPool_spec (maxItems := 2 * m) (maxNodes := 4 * m) hwf1 (by fits)
   set pool := (Memory.spec 0).clientResult s1 (allocPool (2 * m) (4 * m))
   set s2 := (Memory.spec 0).clientState s1 (allocPool (2 * m) (4 * m))
   let bufBase := s2.frontier
   let s3 : Memory.State := ⟨s2.mem, bufBase + (14 * n + 14 * m)⟩
-  have hfit_buf : Fits w (bufBase + (14 * n + 14 * m)) := by
-    dsimp only [bufBase]; rw [hfr2, hfr1]; exact hfit.of_le (by omega)
+  have hfit_buf : Fits w (bufBase + (14 * n + 14 * m)) := by dsimp only [bufBase]; fits
   have hwf3 : Memory.WellFormed w s3 := ⟨hfit_buf, fun a => hwf2.mem_fits a⟩
-  have h2n : Fits w (2 * n) := hfit.of_le (by omega)
-  have hm : Fits w m := hfit.of_le (by omega)
-  have h0_fit : Fits w 0 := h16.of_le (by omega)
-  have hft_z1 := fillConstProg_spec (base := bufBase) (val := 0) (count := 2 * n) hwf3 h0_fit h2n
-    (by dsimp only [s3]; omega)
+  have hft_z1 := fillConstProg_spec (base := bufBase) (val := 0) (count := 2 * n) hwf3
+    (by fits) (by fits) (by dsimp only [s3]; omega)
   obtain ⟨hv_z1, -, hmod_z1, hfr4, hwf4, hval4⟩ := framedTriple_iff_realization.mp hft_z1
   set s4 := (Memory.spec 0).clientState s3 (fillConstProg bufBase 0 (2 * n))
-  have hft_z2 := fillConstProg_spec (base := bufBase + 14 * n) (val := 0) (count := m) hwf4 h0_fit
-    hm (by rw [hfr4]; dsimp only [s3]; omega)
+  have hft_z2 := fillConstProg_spec (base := bufBase + 14 * n) (val := 0) (count := m) hwf4
+    (by fits) (by fits) (by rw [hfr4]; dsimp only [s3]; omega)
   obtain ⟨hv_z2, -, hmod_z2, hfr5, hwf5, hval5⟩ := framedTriple_iff_realization.mp hft_z2
   set s5 := (Memory.spec 0).clientState s4 (fillConstProg (bufBase + 14 * n) 0 m)
   have hagree_z1 : ∀ x, x ∉ Set.Ico bufBase (bufBase + 2 * n) → s4.mem x = s3.mem x :=
@@ -557,8 +549,8 @@ theorem partSetup_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge n)}
   have hedges_in : ∀ j < m, s.mem (edgeBase + 4 * j) < n ∧ s.mem (edgeBase + 4 * j + 1) < n :=
     fun j hj => ⟨(hin j hj).1 ▸ es[j].u.isLt, (hin j hj).2.1 ▸ es[j].v.isLt⟩
   have hsafe : partSetupSafe w ⟨n, m, edgeBase, maxsize⟩ s := by
-    rw [partSetupSafe_def]
-    exact ⟨h16, hin_lt, hfit_csr, hedges_in, hfit_pool, hfit_buf, h2n, hm⟩
+    rw [partSetupSafe_def]; dsimp only [m]
+    exact ⟨h16, hin_lt, by fits, hedges_in, by rw [hfr1]; fits, hfit_buf, by fits, by fits⟩
   have hval4' : ∀ j < 2 * n, s5.mem (bufBase + j) = 0 := fun j hj =>
     (hagree_z2 _ (by region_omega)).trans (hval4 j hj)
   let L : PartLayout w n :=
@@ -570,8 +562,8 @@ theorem partSetup_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge n)}
       hadj_it := by rw [hcsr2, hp1, hfr1]; omega,
       hit_nd := by rw [hp1, hp2],
       hnd_buf := by dsimp only [bufBase]; rw [hp2, hfr2],
-      hfit_end := by dsimp only [bufBase]; rw [hfr2, hfr1]; exact hfit.of_le (by omega),
-      hfit_fuel := hfit.of_le (by dsimp only [partSHFuel, shFuelBound, partRankThreshold]; omega) }
+      hfit_end := by dsimp only [bufBase, m]; rw [hfr2, hfr1]; fits,
+      hfit_fuel := by wram_omega }
   dsimp only
   rw [hres_eq, hs'_eq]
   refine ⟨hsafe, hv_all, hcost_all, rfl, rfl, rfl, rfl, ?_, rfl, by rw [hfr5, hfr4], hwf5,
@@ -623,7 +615,6 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
   have hwf := hsh.wf
   have hfuel_fit : Fits w (500 * (2 * m + 1)) := by
     simpa [partSHFuel, shFuelBound, partRankThreshold] using L.hfit_fuel
-  have hbuf_fit : Fits w (L.bufBase + 14 * n + 14 * m) := L.hfit_end.of_le (by omega)
   have hst_lt : L.bufBase + 14 * n + eIdx < s.frontier := by rw [hfr]; omega
   have hnb_fr : L.bufBase + n + nb < s.frontier := by rw [hfr]; omega
   have he_lt_fr : L.edgeBase + 4 * eIdx + 2 < s.frontier := by
@@ -631,16 +622,15 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
   by_cases hcond : s.mem (L.bufBase + 14 * n + eIdx) = 0 ∧ s.mem (L.bufBase + n + nb) ≠ cid
   · obtain ⟨hst, hnb⟩ := hcond
     have hcap_lt : h.itemCount < 2 * m := by omega
-    have he_fit : Fits w eIdx := L.hfit_end.of_le (by omega)
-    have hwt_fit : Fits w (s.mem (L.edgeBase + 4 * eIdx + 2)) := hwf.mem_fits _
     have hfuel_ge : shFuelBound h.rankThreshold (2 * m) ≤ 500 * (2 * m + 1) := by
       rw [hrt]; dsimp only [shFuelBound, partRankThreshold]; exact le_rfl
-    have hins_all := shInsert_spec hsh hcap_lt he_fit hwt_fit hfuel_ge hfuel_fit
+    have hins_all := shInsert_spec (val := eIdx) (origKey := s.mem (L.edgeBase + 4 * eIdx + 2))
+      hsh hcap_lt (by fits [L.hfit_end]) (by fits) hfuel_ge hfuel_fit
     rcases hins_all with ⟨hv_ins, hsafe_ins, h_ib, h_nb, h_ic, _h_nc, h_rt, h_sfr, h_mod,
       roots', created', hsh', hperm', hent', hpot'⟩
     have hsafe : partTryInsertEdgeSafe w d s := by
-      rw [partTryInsertEdgeSafe_def]
-      exact ⟨h16, hfuel_fit, hbuf_fit, hst_lt, fun _ => ⟨hnb_fr, fun _ => ⟨he_lt_fr, hsafe_ins⟩⟩⟩
+      simp only [partTryInsertEdgeSafe_def, d]
+      exact ⟨h16, hfuel_fit, by fits, hst_lt, fun _ => ⟨hnb_fr, fun _ => ⟨he_lt_fr, hsafe_ins⟩⟩⟩
     set insP := shInsert (h, eIdx, s.mem (L.edgeBase + 4 * eIdx + 2), 500 * (2 * m + 1))
     have hft_ins := FramedTriple.of_realization (S := Set.univ) hv_ins h_sfr fun _ _ => trivial
     obtain ⟨hvh, hcost, -, hres_eq, hs'_eq⟩ := (framedTriple_iff_realization (w := w) (s := s)
@@ -657,13 +647,13 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
       ?_, fun p hp => ?_, fun _ _ => ⟨h_ic, hperm'⟩, fun hnot => absurd ⟨hst, hnb⟩ hnot⟩
     · rw [hrt] at hpot'
       have : ((partRankThreshold : ℕ) : ℚ) = 8 := by norm_num [partRankThreshold]
-      have hc := (Nat.cast_le (α := ℚ)).2 hcost; push_cast at hc; linarith
+      cast_linarith
     · rcases hent' p hp with ⟨hp1, hp2⟩ | hc₀
       · exact .inr ⟨hst, hnb, hp1.trans (by rw [hwt_eq]), hwt_eq ▸ hp2⟩
       · exact .inl hc₀
   · have hsafe : partTryInsertEdgeSafe w d s := by
-      rw [partTryInsertEdgeSafe_def]
-      exact ⟨h16, hfuel_fit, hbuf_fit, hst_lt, fun h0 =>
+      simp only [partTryInsertEdgeSafe_def, d]
+      exact ⟨h16, hfuel_fit, by fits, hst_lt, fun h0 =>
         ⟨hnb_fr, fun hne => absurd ⟨h0, hne⟩ hcond⟩⟩
     obtain ⟨hvh, hcost_le, -, hres_eq, hs'_eq⟩ := (framedTriple_iff_realization (w := w) (s := s)
       (p := partTryInsertEdge d) (S := ∅) (c := 2) (Q := fun r t => r = h ∧ t = s)).mp (by
@@ -901,7 +891,7 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
         rw [hsh_eq]; exact ⟨le_rfl, Nat.le_succ _, W.hnd, W.hlen, fun _ h => h⟩
     refine ⟨?_, hstep_vh, (roots₁, created₁), ?_, ?_, hmod_step⟩
     · rw [partExpandStepSafe_def]; dsimp only [stepD]; rw [hadj0, hadj1]
-      exact ⟨L.h16, L.hfit_end.of_le (by rw [W.hidx]; omega), hadj_lt, htry_safe⟩
+      exact ⟨L.h16, by fits [L.hfit_end, W.hidx], hadj_lt, htry_safe⟩
     · dsimp only [inv]; rw [hres_eq, hs'_eq]
       refine ⟨by have := W.hidx; dsimp only; omega, htry_fr.trans W.hfr, fun x hx => ?_,
         htry_ib.trans W.hib, htry_nb.trans W.hnb, htry_rt, W.hic_ge.trans hic₁,
@@ -929,8 +919,7 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
           obtain ⟨c₁, hc₁⟩ :=
             mem_forestItems_iff.mp (hkeep_step _ (mem_forestItems_iff.mpr ⟨p.2, hp⟩))
           exact ⟨(p.1, c₁), hc₁, hp1, hlt, hp2, hsh₁.origKey_le_ckey _ hc₁⟩
-    · have hc := (Nat.cast_le (α := ℚ)).2 hcost
-      push_cast at hc; linarith
+    · cast_linarith
   obtain ⟨hsafe, hv, -, ⟨roots', created'⟩, I, hpot⟩ := hit
   exact ⟨hsafe, hv, I.hidx, I.hfr, I.hmod, I.hib, I.hnb, I.hrt, I.hic_ge, I.hic_le, roots',
     created', I.hsh, hpot, I.hlen, I.hnd, I.hkeep, I.hent, I.hcov⟩
@@ -1019,8 +1008,7 @@ theorem partExpandVertex_spec {w n : ℕ} (L : PartLayout w n)
   rw [hres_eq, hs'_eq]
   refine ⟨hsafe, hvh, hfr_it, hsh'.wf, hmod_it, hib_it, hnb_it, hrt_it, hic1, hic2, roots',
     created', hsh', ?_, hlen_it, hnd_it, hkeep_it, ?_, ?_⟩
-  · have hc := (Nat.cast_le (α := ℚ)).2 hcost
-    dsimp only [deg, startJ, endJ] at hpot_it hc ⊢; push_cast at hc; linarith
+  · dsimp only [deg, startJ, endJ] at hpot_it ⊢; cast_linarith
   · intro p hp
     rcases hent_it p hp with hc₀ | ⟨t, ht1, ht2, eIdx, hnb_lt, h1, h2, h3, h4, h5, h6⟩
     · exact .inl hc₀

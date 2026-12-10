@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Streaming first-match search on Boolean words
@@ -66,7 +67,8 @@ abbrev encTestInput (encC : C ↪ List Bool) : C × List Bool ↪ List Bool :=
 /-- Retain the context and the first match, using the existing list-search step. -/
 @[expose] def step (test : C × List Bool → Bool)
     (p : (ℕ × List Bool) × (C × Option (List Bool))) : C × Option (List Bool) :=
-  (p.2.1, if p.2.2.isSome then p.2.2 else if test (p.2.1, p.1.2) then some p.1.2 else none)
+  let ((_, word), (ctx, acc)) := p
+  (ctx, if acc.isSome then acc else if test (ctx, word) then some word else none)
 
 /-- Prefix state: binary index, unary width, context and at most one matching word. -/
 @[expose] def runPrefix (test : C × List Bool → Bool) (p : C × ℕ) (j : ℕ) :
@@ -76,7 +78,7 @@ abbrev encTestInput (encC : C ↪ List Bool) : C × List Bool ↪ List Bool :=
 /-- Stream all words of the runtime width and return the first match in enumeration order.
 After finding a match the traversal retains it and makes no further calls to the test. -/
 @[expose] def run (test : C × List Bool → Bool) (p : C × ℕ) : Option (List Bool) :=
-  (runPrefix test p (2 ^ p.2)).2.2.2
+  (BooleanFold.accumulator (runPrefix test p (2 ^ p.2))).2
 
 private theorem foldl_step (test : C × List Bool → Bool) (ctx : C)
     (words : List (List Bool)) (acc : Option (List Bool)) :
@@ -96,7 +98,7 @@ private theorem foldl_step (test : C × List Bool → Bool) (ctx : C)
 /-- Every prefix retains the original context and the first match among the visited words.
 The list on the right is specification-only, not a stored traversal history. -/
 theorem prefix_accumulator (test : C × List Bool → Bool) (p : C × ℕ) (j : ℕ) :
-    (runPrefix test p j).2.2 =
+    BooleanFold.accumulator (runPrefix test p j) =
       (p.1, ((List.range j).map (lowBits p.2)).find? fun w => test (p.1, w)) := by
   rw [runPrefix, BooleanFold.prefix_accumulator]
   change (List.range j).foldl
@@ -113,8 +115,7 @@ theorem prefix_accumulator (test : C × List Bool → Bool) (p : C × ℕ) (j : 
 /-- The streaming result has exactly the first-match semantics of the existing enumeration. -/
 theorem run_eq_find? (test : C × List Bool → Bool) (p : C × ℕ) :
     run test p = (enumList p.2).find? fun w => test (p.1, w) := by
-  unfold run
-  rw [prefix_accumulator, BooleanFold.decoded_range_eq_enumList]
+  rw [run, prefix_accumulator, BooleanFold.decoded_range_eq_enumList]
 
 /-- A returned word passes the test and every earlier word in enumeration order fails it. -/
 theorem run_eq_some_iff (test : C × List Bool → Bool) (p : C × ℕ) (word : List Bool) :
@@ -126,7 +127,7 @@ theorem run_eq_some_iff (test : C × List Bool → Bool) (p : C × ℕ) (word : 
 
 /-- A match retained at any prefix has the requested width and passes the test. -/
 theorem prefix_some (test : C × List Bool → Bool) (p : C × ℕ) (j : ℕ)
-    {word : List Bool} (h : (runPrefix test p j).2.2.2 = some word) :
+    {word : List Bool} (h : (BooleanFold.accumulator (runPrefix test p j)).2 = some word) :
     word.length = p.2 ∧ test (p.1, word) = true := by
   rw [prefix_accumulator] at h
   have hm := List.mem_of_find?_eq_some h
@@ -156,21 +157,20 @@ variable {encC : C ↪ List Bool}
 
 /-- A prefix stores at most one width-sized result, including the option tag and list framing. -/
 theorem length_prefix_result_le (test : C × List Bool → Bool) (p : C × ℕ) (j : ℕ) :
-    (encResult (runPrefix test p j).2.2.2).length ≤ 3 * p.2 + 1 := by
-  cases h : (runPrefix test p j).2.2.2 with
+    (encResult (BooleanFold.accumulator (runPrefix test p j)).2).length ≤ 3 * p.2 + 1 := by
+  cases h : (BooleanFold.accumulator (runPrefix test p j)).2 with
   | none => simp
   | some word =>
     have hw := (prefix_some test p j h).1
-    simp only [encSilentOption_some, List.length_cons, length_encList_encBool, hw]
-    omega
+    enc_len [length_encList_encBool, hw]
 
 /-- The complete captured accumulator has polynomial size at every prefix, independently of
 the number of visited assignments. -/
 theorem length_prefix_accumulator_le (test : C × List Bool → Bool) (p : C × ℕ) (j : ℕ) :
-    (encProd encC encResult (runPrefix test p j).2.2).length ≤
+    (encProd encC encResult (BooleanFold.accumulator (runPrefix test p j))).length ≤
       2 * (encC p.1).length + 3 * p.2 + 2 := by
   rw [length_encProd]
-  have hc : (runPrefix test p j).2.2.1 = p.1 := by rw [prefix_accumulator]
+  have hc : (BooleanFold.accumulator (runPrefix test p j)).1 = p.1 := by rw [prefix_accumulator]
   rw [hc]
   have := length_prefix_result_le test p j
   omega
@@ -218,8 +218,8 @@ encoding before invoking the test. -/
 noncomputable def stepCertificate {test : C × List Bool → Bool}
     (ct : NativeCertificate test (encTestInput encC) encBool) :
     NativeCertificate (step test)
-      (BooleanFold.encCallbackInput (encProd encC encResult)) (encProd encC encResult) := by
-  exact (contextCertificate.prod
+      (BooleanFold.encCallbackInput (encProd encC encResult)) (encProd encC encResult) :=
+  (contextCertificate.prod
     (NativeCertificate.branch
       (resultCertificate.post (ComputableInDegree.isSome (encList encBool)).inO_one)
       resultCertificate
@@ -254,10 +254,11 @@ preparation, initialization, decoding, the selected test calls and output projec
 noncomputable def certificate {test : C × List Bool → Bool}
     (ct : NativeCertificate test (encTestInput encC) encBool) :
     NativeCertificate (run test) (encProd encC encUnary) encResult :=
-  ((BooleanFold.certificate
-    (NativeCertificate.linear (ComputableInO.snd encC encUnary))
-    ((NativeCertificate.linear (ComputableInO.fst encC encUnary)).prod
-      (NativeCertificate.const none)) (stepCertificate ct)).snd.snd.snd).congr (fun _ => rfl)
+  (NativeCertificate.snd (NativeCertificate.snd (NativeCertificate.snd
+    (BooleanFold.certificate
+      (NativeCertificate.linear (ComputableInO.snd encC encUnary))
+      ((NativeCertificate.linear (ComputableInO.fst encC encUnary)).prod
+        (NativeCertificate.const none)) (stepCertificate ct))))).congr (fun _ => rfl)
 
 private theorem stepCertificate_bounds {test : C × List Bool → Bool}
     (ct : NativeCertificate test (encTestInput encC) encBool)
@@ -314,10 +315,6 @@ theorem exists_computableInO_of_visit_bounds {test : C × List Bool → Bool}
     (stateSize p + (p.2 + 2) ^ 2) + stateSize p + (p.2 + 2) ^ 2
   let workspace := fun p : C × ℕ => cn.space p + (size p + ci.space p) +
     (stateSize p + (p.2 + 2)) + stateSize p + (p.2 + 1)
-  have hn : PolyBounded size (fun p : C × ℕ => p.2) := PolyBounded.self.mono fun p => by
-    enc_len [size]
-  have hB : PolyBounded size B := (PolyBounded.const 10).mul
-    (PolyBounded.self.add (PolyBounded.const 1))
   have hci : ci.IsPolynomial := NativeCertificate.prod_isPolynomial _ _
     (NativeCertificate.linear_isPolynomial _)
     (NativeCertificate.prod_isPolynomial _ _ (NativeCertificate.linear_isPolynomial _)
@@ -327,20 +324,9 @@ theorem exists_computableInO_of_visit_bounds {test : C × List Bool → Bool}
     apply NativeCertificate.comp_isPolynomial
     · exact ⟨PolyBounded.self, PolyBounded.self⟩
     · exact NativeCertificate.linear_isPolynomial _
-  have hstateSize : PolyBounded size stateSize :=
-    (((PolyBounded.const 2).mul (hn.add (PolyBounded.const 1))).add
-      (PolyBounded.const 1)).add hB
-  have hsq : PolyBounded size (fun p : C × ℕ => (p.2 + 2) ^ 2) := by
-    simpa only [one_mul, Nat.add_assoc] using
-      NativeCertificate.polyBounded_pow_of_polyBounded (hn.add (PolyBounded.const 1)) 1 2
-  have htime : PolyBounded size overhead :=
-    ((((hcn.1.add (PolyBounded.self.add hci.1)).add
-      (hstateSize.add hsq)).add hstateSize).add hsq)
-  have hspace : PolyBounded size workspace :=
-    ((((hcn.2.add (PolyBounded.self.add hci.2)).add
-      (hstateSize.add (hn.add (PolyBounded.const 2)))).add hstateSize).add
-      (hn.add (PolyBounded.const 1)))
-  refine ⟨fun p => overhead p + workspace p, htime.add hspace, hfinal.mono_le ?_ ?_⟩
+  refine ⟨fun p => overhead p + workspace p, by
+    dsimp only [overhead, workspace, stateSize, B, size]
+    growth_poly, hfinal.mono_le ?_ ?_⟩
   · intro p
     simp only [Function.comp_apply, length_encNat_two_pow]
     dsimp only [overhead, workspace, stateSize, size]
@@ -401,7 +387,7 @@ theorem exists_computableInO_of_bounds {test : C × List Bool → Bool}
         (BooleanFold.visitCertificate (stepCertificate ct)).space (runPrefix test p j) ≤
           glueS (runPrefix test p j) + ct.space (p.1, Cslib.BitString.lowBits p.2 j) := by
     have h := stepCertificate_bounds ct (prepare (runPrefix test p j))
-    have hc : (runPrefix test p j).2.2.1 = p.1 := by rw [prefix_accumulator]
+    have hc : (runPrefix test p j).2.2.1 = p.1 := congrArg Prod.fst (prefix_accumulator test p j)
     have hi : (runPrefix test p j).1 = j := IndexFold.run_index _ _ _
     have hn : (runPrefix test p j).2.1 = p.2 := BooleanFold.prefix_width _ _ _ _
     change (encState (runPrefix test p j)).length + (cp.time (runPrefix test p j) +

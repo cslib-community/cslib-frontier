@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Probability.Uniform
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
@@ -24,8 +24,9 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
 
 1. **Shamir Algebraic Homomorphisms and Lagrange Weights at Zero:**
    - Linearity of `Polynomial.tailPolynomial`, `Polynomial.sharingPolynomial`, and `Shamir.share`
-     under addition, scalar multiplication, constant shifts, and finite sums (`share_zero`,
-     `share_zero_randomness`, `share_add`, `share_smul`, `share_add_const`, `share_sum`).
+     under addition, subtraction, scalar multiplication, constant shifts, and finite sums
+     (`share_zero`, `share_zero_randomness`, `share_add`, `share_sub`, `share_smul`,
+     `share_add_const`, `share_sum`).
    - Explicit Lagrange weights at zero (`Polynomial.lagrangeWeightAtZero`) and the
      linear-functional expansion `Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero`, yielding
      linearity of `Polynomial.reconstruct` and `Shamir.reconstruct` (`Polynomial.reconstruct_add`,
@@ -65,6 +66,7 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
 ## Main results
 
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_add`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_sub`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_smul`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_sum`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero`,
@@ -262,6 +264,14 @@ theorem share_add (params : Params F Party) (r₁ r₂ : Randomness params) (s�
     _root_.Polynomial.eval_add]
   ring
 
+/-- Subtractive homomorphism of Shamir sharing: subtracting two share values at party `i` produces
+party `i`'s share of `s₁ - s₂` under randomness `r₁ - r₂`. -/
+theorem share_sub (params : Params F Party) (r₁ r₂ : Randomness params) (s₁ s₂ : F) (i : Party) :
+    share params (r₁ - r₂) (s₁ - s₂) i = share params r₁ s₁ i - share params r₂ s₂ i := by
+  have h := share_add params (r₁ - r₂) r₂ (s₁ - s₂) s₂ i
+  rw [sub_add_cancel, sub_add_cancel] at h
+  exact eq_sub_of_add_eq h.symm
+
 /-- Scalar-multiplication homomorphism of Shamir sharing: scaling party `i`'s share by `c`
 produces party `i`'s share of `c * s` under randomness `c • r`. -/
 theorem share_smul (params : Params F Party) (c : F) (r : Randomness params) (s : F) (i : Party) :
@@ -373,32 +383,9 @@ theorem degree_mulTailPolynomial_lt {t : ℕ} (a : F) {t₁ : _root_.Polynomial 
   · have h0 {p : _root_.Polynomial F} (hp : p.degree < (0 : ℕ)) : p = 0 :=
       _root_.Polynomial.degree_eq_bot.mp (WithBot.lt_coe_bot.mp (by simpa using hp))
     simp [mulTailPolynomial, h0 ht₁, h0 ht₂]
-  · have hle {p : _root_.Polynomial F} (hp : p.degree < ((k + 1 : ℕ) : WithBot ℕ)) :
-        p.degree ≤ (k : WithBot ℕ) := by
-      cases h : p.degree with
-      | bot => exact bot_le
-      | coe d =>
-        exact WithBot.coe_le_coe.mpr (Nat.lt_succ_iff.mp (WithBot.coe_lt_coe.mp (h ▸ hp)))
-    have hlt : ((k + 1 : ℕ) : WithBot ℕ) ≤ (2 * (k + 1 : ℕ) : WithBot ℕ) := by
-      exact_mod_cast (by omega : k + 1 ≤ 2 * (k + 1))
-    have hC (c : F) (p : _root_.Polynomial F) : (_root_.Polynomial.C c * p).degree ≤ p.degree :=
-      _root_.Polynomial.smul_eq_C_mul c ▸ _root_.Polynomial.degree_smul_le c p
-    have h1 : (_root_.Polynomial.C a * t₂).degree < (2 * (k + 1 : ℕ) : WithBot ℕ) :=
-      (hC a t₂).trans_lt (ht₂.trans_le hlt)
-    have h2 : (_root_.Polynomial.C b * t₁).degree < (2 * (k + 1 : ℕ) : WithBot ℕ) :=
-      (hC b t₁).trans_lt (ht₁.trans_le hlt)
-    have h3 : (_root_.Polynomial.X * (t₁ * t₂)).degree < (2 * (k + 1 : ℕ) : WithBot ℕ) := calc
-      (_root_.Polynomial.X * (t₁ * t₂)).degree
-          ≤ _root_.Polynomial.X.degree + (t₁ * t₂).degree := _root_.Polynomial.degree_mul_le _ _
-      _ ≤ 1 + (t₁.degree + t₂.degree) := by
-          rw [_root_.Polynomial.degree_X]
-          exact add_le_add_right (_root_.Polynomial.degree_mul_le t₁ t₂) _
-      _ ≤ (1 : WithBot ℕ) + ((k : WithBot ℕ) + (k : WithBot ℕ)) :=
-          add_le_add_right (add_le_add (hle ht₁) (hle ht₂)) _
-      _ < (2 * (k + 1 : ℕ) : WithBot ℕ) := by
-          exact_mod_cast (by omega : 1 + (k + k) < 2 * (k + 1))
-    exact (_root_.Polynomial.degree_add_le _ _).trans_lt
-      (max_lt ((_root_.Polynomial.degree_add_le _ _).trans_lt (max_lt h1 h2)) h3)
+  · refine _root_.Polynomial.degree_le_natDegree.trans_lt ?_
+    norm_cast
+    nat_degree [mulTailPolynomial]
 
 /-- Coefficient vector in `Fin (2 * t) → F` of the degree-`< 2 * t` tail polynomial of the product
 of two degree-$\le t$ Shamir sharing polynomials. -/

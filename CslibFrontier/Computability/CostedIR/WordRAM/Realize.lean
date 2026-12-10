@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Computability.CostedIR.SemEquiv
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.AVL
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
+import CslibFrontier.Computability.WordRAM.Realization.Backend
+import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Width
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 
 /-!
 # Width-Uniform Realization Contracts and `Memory.Prog` Bridge for `CostedIR`
@@ -19,18 +20,18 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 Defines the width-uniform Word-RAM realization contracts consumed by whole-expression `CostedIR`
 compilation (`UniformOpsRealization`, `MapOpsRealization`), the structural AVL map-validity
 invariant (`ValMapValid`) aligning compiled map representations with `MapAVL.Valid` and
-`MapAVL.Rep` (`CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/AVL.lean`), deterministic
-`.rand`-stripping (`stripRandCode`), and the `Memory.Prog` / `by realize` bridge
-(`UniformOpsRealization.ofRealizes`, `UniformOpsRealization.ofRealizesExact`).
+`MapAVL.Rep` (`CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/AVL.lean`), and the
+`Memory.Prog` / `by realize` bridge (`UniformOpsRealization.ofRealizes`,
+`UniformOpsRealization.ofRealizesExact`) backed by `Cslib.WordRAM.Realization.Backend` and
+`Cslib.WordRAM.Realization.stripRandCode`.
 
 ## Main definitions
 
-- `stripRandCode`: deterministic `.rand`-stripping transform on structured `Code`.
 - `ListMapValid`, `ValMapValid`: structural `MapAVL.Valid` / `MapAVL.Rep` invariant lifted across
   represented `CostedIR` values, vacuous on `Ty.mapFree` types and preserved by `PrefixFrame`.
-- `UniformOpsRealization`, `UniformOpsRealization.ofOpsRealization`,
-  `UniformOpsRealization.empty`, `UniformOpsRealization.rename`: width-uniform atomic-operation
-  realizations sharing one fixed `Code .standard r` across all word widths.
+- `UniformOpsRealization`, `UniformOpsRealization.empty`, `UniformOpsRealization.rename`:
+  width-uniform atomic-operation realizations sharing one fixed `Code .standard r` across all word
+  widths.
 - `MapOpsRealization`, `MapOpsRealization.empty`, `MapOpsRealization.rename`: width-uniform
   Word-RAM realization contract for persistent map lookup (`mGet`) and update (`mSet`) modulo
   `SemEquiv` and preserving `ValMapValid`.
@@ -38,16 +39,16 @@ invariant (`ValMapValid`) aligning compiled map representations with `MapAVL.Val
 ## Main results
 
 - `fits_of_bitLength_le`: `RAM.bitLength n ≤ w → Fits w n`.
-- `stripRandCode_isRandFree`, `stripRandCode_not_readsWidth`, `stripRandCode_preserves`,
-  `exec_stripRandCode`, `execWithin_stripRandCode`: invariants and transfer for `stripRandCode`.
-- `ListMapValid.frame`, `ValMapValid.of_mapFree`, `ValMapValid.frame`, `ValMapValid.mEmpty`,
-  `ValMapValid.allocWords_some`, `ValMapValid.allocWords_pair`, `ValMapValid.allocSum_inl`,
-  `ValMapValid.allocSum_inr`, `ValMapValid.allocCons`, `ValMapValid.load_offset1`:
-  frame preservation, map-free triviality, empty-map validity, and constructor/destructor
-  execution certificates preserving `ValMapValid`.
+- `ListMapValid.of_forall`, `ListMapValid.frame`, `ValMapValid.of_mapFree`, `ValMapValid.frame`,
+  `ValMapValid.mEmpty`, `ValMapValid.allocWords_some`, `ValMapValid.allocWords_pair`,
+  `ValMapValid.allocSum_inl`, `ValMapValid.allocSum_inr`, `ValMapValid.allocCons`: frame
+  preservation, map-free triviality, empty-map validity, and constructor execution certificates
+  preserving `ValMapValid` (reusing the execution certificates in
+  `CslibFrontier/Computability/CostedIR/WordRAM/Repr.lean`).
 - `UniformOpsRealization.ofRealizes`, `UniformOpsRealization.ofRealizesExact`: lift finite
   families of `WordRAM.Realization.Realizes .standard` / `.exact` certificates (such as routines
-  synthesized by `by realize`) directly into `UniformOpsRealization`.
+  synthesized by `by realize`) into `UniformOpsRealization` via `WordRAM.Realization.Backend` and
+  `WordRAM.Realization.stripRandCode`.
 -/
 
 public section
@@ -56,80 +57,11 @@ namespace Cslib.Computability.CostedIR
 
 open Cslib Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 
-/-! ## 1. Bit-Width Conversion and Deterministic `.rand`-Stripping -/
+/-! ## 1. Bit-Width Conversion -/
 
 /-- Any natural number whose `RAM.bitLength` fits within `w` bits satisfies `Fits w`. -/
-theorem fits_of_bitLength_le {w n : ℕ} (h : RAM.bitLength n ≤ w) : Fits w n := by
-  rcases eq_or_ne n 0 with rfl | _
-  · exact fits_zero w
-  · simp only [RAM.bitLength] at h
-    exact lt_of_lt_of_le (Nat.lt_pow_succ_log_self (by omega) n) (Nat.pow_le_pow_right (by omega) h)
-
-/-- Replace unreachable `.rand` nodes in structured `Code` with `.skip`, preserving deterministic
-`ExecWithin`, register preservation, and width-blindness. -/
-@[expose] def stripRandCode {B : Basis} {r : ℕ} : Code B r → Code B r
-  | .skip => .skip
-  | .op o => .op o
-  | .rand _ _ => .skip
-  | .seq c₁ c₂ => .seq (stripRandCode c₁) (stripRandCode c₂)
-  | .branch cond c₁ c₂ => .branch cond (stripRandCode c₁) (stripRandCode c₂)
-  | .loop cond body => .loop cond (stripRandCode body)
-  | .loopUntil cond body => .loopUntil cond (stripRandCode body)
-
-/-- `stripRandCode c` contains no `.rand` instructions. -/
-theorem stripRandCode_isRandFree {B : Basis} {r : ℕ} (c : Code B r) :
-    (stripRandCode c).IsRandFree := by
-  induction c using Code.induct with
-  | skip | op | rand => trivial
-  | seq _ _ ih1 ih2 => exact ⟨ih1, ih2⟩
-  | branch _ _ _ ih1 ih2 => exact ⟨ih1, ih2⟩
-  | loop _ _ ih | loopUntil _ _ ih => exact ih
-
-/-- `stripRandCode` preserves width-blindness (`¬Code.ReadsWidth`). -/
-theorem stripRandCode_not_readsWidth {B : Basis} {r : ℕ} {c : Code B r} (h : ¬c.ReadsWidth) :
-    ¬(stripRandCode c).ReadsWidth := by
-  induction c using Code.induct with
-  | skip | rand => simp [stripRandCode, Code.ReadsWidth]
-  | op _ => simpa [stripRandCode, Code.ReadsWidth] using h
-  | seq _ _ ih1 ih2 =>
-    simp only [stripRandCode, Code.ReadsWidth, not_or] at h ⊢
-    exact ⟨ih1 h.1, ih2 h.2⟩
-  | branch _ _ _ ih1 ih2 =>
-    simp only [stripRandCode, Code.ReadsWidth, not_or] at h ⊢
-    exact ⟨ih1 h.1, ih2 h.2⟩
-  | loop _ _ ih | loopUntil _ _ ih =>
-    simp only [stripRandCode, Code.ReadsWidth] at h ⊢
-    exact ih h
-
-/-- `stripRandCode` preserves every register preserved by `c`. -/
-theorem stripRandCode_preserves {B : Basis} {r : ℕ} {c : Code B r} {j : Fin r}
-    (h : c.Preserves j) : (stripRandCode c).Preserves j := by
-  induction c using Code.induct with
-  | skip | rand => trivial
-  | op _ => exact h
-  | seq _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
-  | branch _ _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
-  | loop _ _ ih | loopUntil _ _ ih => exact ih h
-
-/-- Deterministic `Exec` transfers verbatim to `stripRandCode c`. -/
-theorem exec_stripRandCode {B : Basis} {r w n : ℕ} {c : Code B r} {x y : Data r}
-    (h : Exec w c x y n) : Exec w (stripRandCode c) x y n := by
-  induction h with
-  | skip => exact .skip
-  | op ho => exact Exec.op ho
-  | seq _ _ ih₁ ih₂ => exact ih₁.seq ih₂
-  | branch_pos hc _ ih => exact .branch_pos hc ih
-  | branch_neg hc _ ih => exact .branch_neg hc ih
-  | loop_exit hc => exact .loop_exit hc
-  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb ihl
-  | loopUntil_exit hc => exact .loopUntil_exit hc
-  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb ihl
-
-/-- Deterministic `ExecWithin` transfers verbatim to `stripRandCode c`. -/
-theorem execWithin_stripRandCode {B : Basis} {r w T : ℕ} {c : Code B r} {x y : Data r}
-    (h : ExecWithin w c x y T) : ExecWithin w (stripRandCode c) x y T :=
-  let ⟨n, hn, he⟩ := h
-  ⟨n, hn, exec_stripRandCode he⟩
+theorem fits_of_bitLength_le {w n : ℕ} (h : RAM.bitLength n ≤ w) : Fits w n :=
+  (RAM.bitLength_le_iff (by have := RAM.one_le_bitLength n; omega)).1 h
 
 /-! ## 2. Structural AVL Map-Validity Invariant (`ListMapValid`, `ValMapValid`) -/
 
@@ -145,6 +77,17 @@ theorem ListMapValid.of_forall {α : Type} {mem : ℕ → ℕ} {P : α → ℕ �
   | [], _ => trivial
   | _ :: xs, _ => ⟨hP _ _, ListMapValid.of_forall hP xs _⟩
 
+private theorem frame_cell {hp hp' ptr len w0 : ℕ} {mem mem' : ℕ → ℕ}
+    {vs : Fin len → ℕ} {P Q : ℕ → Prop}
+    (hext : PrefixFrame hp hp hp' mem mem')
+    (hb : ptr + len ≤ hp) (hcell : (Block.mk ptr len).Realizes mem vs)
+    (i : Fin len) (hi : vs i = w0)
+    (hP : P (mem (ptr + i.val))) (hPQ : P w0 → Q w0) :
+    Q (mem' (ptr + i.val)) := by
+  have h0 : mem (ptr + i.val) = w0 := (hcell i).trans hi
+  have h1 : mem' (ptr + i.val) = w0 := (hext.realizes_block hb hcell i).trans hi
+  exact h1 ▸ hPQ (h0 ▸ hP)
+
 /-- `ListMapValid` is preserved across append-only prefix frames and monotone element predicates on
 any `ListRep`-represented list. -/
 theorem ListMapValid.frame {α : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ}
@@ -154,14 +97,9 @@ theorem ListMapValid.frame {α : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ}
     ∀ {xs : List α} {ptr : ℕ},
       ListRep w hp mem R xs ptr → ListMapValid mem P xs ptr → ListMapValid mem' P' xs ptr
   | _, _, .nil, _ => trivial
-  | _, ptr, .cons (hdW := hdW) (tlPtr := tlPtr) _ hbound _ _ hcell hhd htl, ⟨ha, hxs⟩ => by
-    have ⟨_, _, hmem⟩ := hext
-    have hm0 : mem' ptr = mem ptr := hmem ptr (by omega)
-    have hm1 : mem' (ptr + 1) = mem (ptr + 1) := hmem (ptr + 1) (by omega)
-    have h0 : mem ptr = hdW := by simpa [Block.Realizes, Block.read] using hcell 0
-    have h1 : mem (ptr + 1) = tlPtr := by simpa [Block.Realizes, Block.read] using hcell 1
-    exact ⟨by rw [hm0]; exact hP _ _ (h0 ▸ hhd) ha,
-      by rw [hm1]; exact ListMapValid.frame hext hP (h1 ▸ htl) hxs⟩
+  | _, _, .cons _ hbound _ _ hcell hhd htl, ⟨ha, hxs⟩ =>
+    ⟨frame_cell hext hbound hcell 0 rfl ha (hP _ _ hhd),
+     frame_cell hext hbound hcell 1 rfl hxs (ListMapValid.frame hext hP htl)⟩
 
 /-- Structural `MapAVL.Valid` / `MapAVL.Rep` invariant for represented `CostedIR` values under
 registered key comparators `keyOrd`. Vacuous on all `Ty.mapFree` types (`ValMapValid.of_mapFree`);
@@ -225,38 +163,16 @@ theorem ValMapValid.frame {B : Type} {S : SortInterp B} {O : OpSig B}
       ValMapValid OI keyOrd BRep hp' mem' t x ptr
   | .base _, _, _, _, _ | .unit, _, _, _, _ | .bool, _, _, _, _ | .nat, _, _, _, _ => trivial
   | .opt _, none, _, _, _ => trivial
-  | .opt t, some a, ptr, hrep, hval => by
-    have ⟨_, _, hmem⟩ := hext
-    obtain ⟨_, hb, _, aW, hcell, ha⟩ := hrep
-    have hm0 : mem' ptr = mem ptr := hmem ptr (by omega)
-    have h0 : mem ptr = aW := by simpa [Block.Realizes, Block.read] using hcell 0
-    dsimp only [ValMapValid] at hval ⊢
-    rw [hm0]; exact ValMapValid.frame hext (h0 ▸ ha) hval
-  | .prod t u, (a, b), ptr, hrep, ⟨hva, hvb⟩ => by
-    have ⟨_, _, hmem⟩ := hext
-    obtain ⟨_, hb, _, aW, bW, hcell, ha, hbr⟩ := hrep
-    have hm0 : mem' ptr = mem ptr := hmem ptr (by omega)
-    have hm1 : mem' (ptr + 1) = mem (ptr + 1) := hmem (ptr + 1) (by omega)
-    have h0 : mem ptr = aW := by simpa [Block.Realizes, Block.read] using hcell 0
-    have h1 : mem (ptr + 1) = bW := by simpa [Block.Realizes, Block.read] using hcell 1
-    dsimp only [ValMapValid]
-    exact ⟨by rw [hm0]; exact ValMapValid.frame hext (h0 ▸ ha) hva,
-      by rw [hm1]; exact ValMapValid.frame hext (h1 ▸ hbr) hvb⟩
-  | .sum t _, .inl a, ptr, hrep, hval => by
-    have ⟨_, _, hmem⟩ := hext
-    obtain ⟨_, hb, _, aW, hcell, ha⟩ := hrep
-    have hm1 : mem' (ptr + 1) = mem (ptr + 1) := hmem (ptr + 1) (by omega)
-    have h1 : mem (ptr + 1) = aW := by simpa [Block.Realizes, Block.read] using hcell 1
-    dsimp only [ValMapValid] at hval ⊢
-    rw [hm1]; exact ValMapValid.frame hext (h1 ▸ ha) hval
-  | .sum _ u, .inr b, ptr, hrep, hval => by
-    have ⟨_, _, hmem⟩ := hext
-    obtain ⟨_, hb, _, bW, hcell, hbr⟩ := hrep
-    have hm1 : mem' (ptr + 1) = mem (ptr + 1) := hmem (ptr + 1) (by omega)
-    have h1 : mem (ptr + 1) = bW := by simpa [Block.Realizes, Block.read] using hcell 1
-    dsimp only [ValMapValid] at hval ⊢
-    rw [hm1]; exact ValMapValid.frame hext (h1 ▸ hbr) hval
-  | .list t, xs, ptr, hrep, hval =>
+  | .opt _, some _, _, ⟨_, hb, _, _, hcell, ha⟩, hval =>
+    frame_cell hext hb hcell 0 rfl hval (ValMapValid.frame hext ha)
+  | .prod _ _, (_, _), _, ⟨_, hb, _, _, _, hcell, ha, hbr⟩, ⟨hva, hvb⟩ =>
+    ⟨frame_cell hext hb hcell 0 rfl hva (ValMapValid.frame hext ha),
+     frame_cell hext hb hcell 1 rfl hvb (ValMapValid.frame hext hbr)⟩
+  | .sum _ _, .inl _, _, ⟨_, hb, _, _, hcell, ha⟩, hval =>
+    frame_cell hext hb hcell 1 rfl hval (ValMapValid.frame hext ha)
+  | .sum _ _, .inr _, _, ⟨_, hb, _, _, hcell, hbr⟩, hval =>
+    frame_cell hext hb hcell 1 rfl hval (ValMapValid.frame hext hbr)
+  | .list _, _, _, hrep, hval =>
     ListMapValid.frame hext (fun _ _ h => ValMapValid.frame hext h) hrep hval
   | .map _ _ _, _, _, _, ⟨ko, hko, t, hvt, hcap, htRep, hlist⟩ =>
     ⟨ko, hko, t, hvt, hcap,
@@ -270,19 +186,18 @@ theorem ValMapValid.mEmpty {B : Type} {S : SortInterp B} {O : OpSig B}
     ValMapValid OI keyOrd BRep hp mem (.map cap k v) [] 0 :=
   ⟨ko, hko, .nil, ⟨trivial, trivial, trivial⟩, Nat.zero_le cap, .nil, rfl⟩
 
-/-- Execute `readAt cursor dst ptr one` in `2` exact instructions, returning the exact word
-`x.mem (x.regs ptr + 1)` in `dst` with unchanged memory and frame. -/
-theorem ValMapValid.load_offset1 {r w : ℕ} (dst ptr cursor one : Fin r) (x : Data r)
-    (hone : x.regs one = 1) (hfit : Fits w (x.regs ptr + 1)) :
-    ∃ y, Exec w (readAt cursor dst ptr one) x y 2 ∧
-      y.mem = x.mem ∧
-      y.regs dst = x.mem (x.regs ptr + 1) ∧
-      ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
-  have hfit' : Fits w (x.regs ptr + x.regs one) := by simpa only [hone] using hfit
-  refine ⟨(x.set cursor (x.regs ptr + x.regs one)).set dst (x.mem (x.regs ptr + x.regs one)),
-    readAt_exec hfit', rfl, ?_, fun j hj_dst hj_cur => ?_⟩
-  · simp only [Data.set_regs, Function.update_self, hone]
-  · simp only [Data.set_regs, Function.update_of_ne hj_dst, Function.update_of_ne hj_cur]
+private theorem allocWords_read {k w r n : ℕ} [NeZero k] (hp dst cursor one : Fin r)
+    (fields : Fin k → Fin r) {x y : Data r}
+    (he : Exec w (allocWords hp dst cursor one fields) x y n)
+    (hone_ne : one ≠ cursor) (hfields_ne : ∀ i, fields i ≠ cursor)
+    (hdst_cur : dst ≠ cursor) (hdst_one : dst ≠ one) (hdst_hp : dst ≠ hp)
+    (hhp_cur : hp ≠ cursor) (hone : x.regs one = 1) (hfit : Fits w (x.regs hp + k)) :
+    (Block.mk (y.regs dst) k).Realizes y.mem (fun i => x.regs (fields i)) := by
+  obtain ⟨y', hy', -, -, -, -, hcell, -⟩ :=
+    allocWords_exec hp dst cursor one fields x hone_ne hfields_ne hdst_cur hdst_one
+      hdst_hp hhp_cur hone hfit
+  obtain ⟨rfl, -⟩ := he.unique hy'
+  exact hcell
 
 /-- Allocate `some a` via `allocWords` in `5` exact instructions, preserving both `ValRep` and
 `ValMapValid`. -/
@@ -301,16 +216,13 @@ theorem ValMapValid.allocWords_some {B : Type} {S : SortInterp B} {O : OpSig B}
       ValRep BRep (y.regs hp) y.mem (.opt t) (some a) (y.regs dst) ∧
       ValMapValid OI keyOrd BRep (y.regs hp) y.mem (.opt t) (some a) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
-  obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
-    allocWords_exec hp dst cursor one ![src] x hone_ne
-      (fun i => by fin_cases i; exact hsrc_cur) hdst_cur hdst_one hdst_hp hhp_cur hone hfit
-  have hcell' : (Block.mk (y.regs dst) 1).Realizes y.mem ![x.regs src] := fun i => by
-    fin_cases i; exact hcell 0
-  have h0 : y.mem (y.regs dst) = x.regs src := by
-    simpa [Block.Realizes, Block.read] using hcell' 0
-  exact ⟨y, hy, hyhp, hext,
-    ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega), x.regs src, hcell',
-      ValRep.frame hext ha⟩,
+  obtain ⟨y, hy, hyhp, hext, hrep, hyregs⟩ :=
+    ValRep.allocWords_some hp dst cursor one src x hpos hone_ne hsrc_cur hdst_cur hdst_one
+      hdst_hp hhp_cur hone hfit ha
+  have h0 : y.mem (y.regs dst) = x.regs src :=
+    allocWords_read hp dst cursor one ![src] hy hone_ne (fun i => by fin_cases i; exact hsrc_cur)
+      hdst_cur hdst_one hdst_hp hhp_cur hone hfit 0
+  exact ⟨y, hy, hyhp, hext, hrep,
     by simpa only [ValMapValid, h0] using ValMapValid.frame hext ha hva, hyregs⟩
 
 /-- Allocate `(a, b)` via `allocWords` in `7` exact instructions, preserving both `ValRep` and
@@ -332,22 +244,45 @@ theorem ValMapValid.allocWords_pair {B : Type} {S : SortInterp B} {O : OpSig B}
       ValRep BRep (y.regs hp) y.mem (.prod t u) (a, b) (y.regs dst) ∧
       ValMapValid OI keyOrd BRep (y.regs hp) y.mem (.prod t u) (a, b) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
-  obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
-    allocWords_exec hp dst cursor one ![srcA, srcB] x hone_ne
-      (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hone hfit
-  have hcell' : (Block.mk (y.regs dst) 2).Realizes y.mem ![x.regs srcA, x.regs srcB] := fun i => by
-    fin_cases i
-    · exact hcell 0
-    · exact hcell 1
-  have h0 : y.mem (y.regs dst) = x.regs srcA := by
-    simpa [Block.Realizes, Block.read] using hcell' 0
-  have h1 : y.mem (y.regs dst + 1) = x.regs srcB := by
-    simpa [Block.Realizes, Block.read] using hcell' 1
-  exact ⟨y, hy, hyhp, hext,
-    ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega), x.regs srcA, x.regs srcB, hcell',
-      ValRep.frame hext ha, ValRep.frame hext hb⟩,
-    ⟨by simpa only [h0] using ValMapValid.frame hext ha hva,
-     by simpa only [h1] using ValMapValid.frame hext hb hvb⟩, hyregs⟩
+  obtain ⟨y, hy, hyhp, hext, hrep, hyregs⟩ :=
+    ValRep.allocWords_pair hp dst cursor one srcA srcB x hpos hone_ne hA_cur hB_cur hdst_cur
+      hdst_one hdst_hp hhp_cur hone hfit ha hb
+  have hcell := allocWords_read hp dst cursor one ![srcA, srcB] hy hone_ne
+    (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hone hfit
+  have h0 : y.mem (y.regs dst) = x.regs srcA := hcell 0
+  have h1 : y.mem (y.regs dst + 1) = x.regs srcB := hcell 1
+  exact ⟨y, hy, hyhp, hext, hrep,
+    ⟨h0 ▸ ValMapValid.frame hext ha hva, h1 ▸ ValMapValid.frame hext hb hvb⟩, hyregs⟩
+
+private theorem allocSum_valid {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
+    {w r : ℕ} {BRep : BaseRepr S w} {t : Ty B} {a : t.denote S} {Q : Data r → Prop}
+    (isRight : Bool) (hp dst tag cursor one src : Fin r) (x : Data r)
+    (hone_ne : one ≠ cursor) (htag_cur : tag ≠ cursor) (hsrc_cur : src ≠ cursor)
+    (htag_one : tag ≠ one) (htag_hp : tag ≠ hp) (htag_src : tag ≠ src)
+    (hdst_cur : dst ≠ cursor) (hdst_one : dst ≠ one) (hdst_hp : dst ≠ hp) (hhp_cur : hp ≠ cursor)
+    (hone : x.regs one = 1) (htag_fit : Fits w (if isRight then 1 else 0))
+    (hfit : Fits w (x.regs hp + 2))
+    (ha : ValRep BRep (x.regs hp) x.mem t a (x.regs src))
+    (hva : ValMapValid OI keyOrd BRep (x.regs hp) x.mem t a (x.regs src))
+    (hexec : ∃ y, Exec w (allocSum isRight hp dst tag cursor one src) x y 8 ∧
+      y.regs hp = x.regs hp + 2 ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      Q y ∧
+      ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j) :
+    ∃ y, Exec w (allocSum isRight hp dst tag cursor one src) x y 8 ∧
+      y.regs hp = x.regs hp + 2 ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      Q y ∧
+      ValMapValid OI keyOrd BRep (y.regs hp) y.mem t a (y.mem (y.regs dst + 1)) ∧
+      ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
+  obtain ⟨y, hy, hyhp, hext, hQ, hyregs⟩ := hexec
+  obtain ⟨y', hy', -, -, -, hcell, -⟩ :=
+    allocSum_exec isRight hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
+      htag_src hdst_cur hdst_one hdst_hp hhp_cur hone htag_fit hfit
+  obtain ⟨rfl, -⟩ := hy.unique hy'
+  have h1 : y.mem (y.regs dst + 1) = x.regs src := hcell 1
+  exact ⟨y, hy, hyhp, hext, hQ, h1 ▸ ValMapValid.frame hext ha hva, hyregs⟩
 
 /-- Allocate `Sum.inl a` via `allocSum false` in `8` exact instructions, preserving both `ValRep`
 and `ValMapValid`. -/
@@ -366,29 +301,11 @@ theorem ValMapValid.allocSum_inl {B : Type} {S : SortInterp B} {O : OpSig B}
       PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       ValRep BRep (y.regs hp) y.mem (.sum t u) (.inl a) (y.regs dst) ∧
       ValMapValid OI keyOrd BRep (y.regs hp) y.mem (.sum t u) (.inl a) (y.regs dst) ∧
-      ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
-  set x₁ := x.set tag 0
-  have he1 : Exec (B := .standard) w (.op (.const tag 0)) x x₁ 1 := Exec.const (fits_zero w)
-  have hx₁hp : x₁.regs hp = x.regs hp := by simp [x₁, Function.update_of_ne htag_hp.symm]
-  have hx₁one : x₁.regs one = 1 := by simp [x₁, Function.update_of_ne htag_one.symm, hone]
-  have hx₁src : x₁.regs src = x.regs src := by simp [x₁, Function.update_of_ne htag_src.symm]
-  obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
-    allocWords_exec hp dst cursor one ![tag, src] x₁ hone_ne
-      (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hx₁one
-      (hx₁hp ▸ hfit)
-  have hcell' : (Block.mk (y.regs dst) 2).Realizes y.mem ![0, x.regs src] := by
-    intro i; fin_cases i
-    · simpa [x₁, Block.Realizes, Block.read] using hcell 0
-    · simpa [hx₁src, Block.Realizes, Block.read] using hcell 1
-  have hext' : PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem := hx₁hp ▸ hext
-  have h1 : y.mem (y.regs dst + 1) = x.regs src := by
-    simpa [Block.Realizes, Block.read] using hcell' 1
-  refine ⟨y, he1.seq hy, hyhp.trans (by rw [hx₁hp]), hext',
-    ⟨hydst ▸ hx₁hp ▸ hpos, by omega, hydst ▸ hx₁hp ▸ hfit.of_le (by omega), x.regs src, hcell',
-      ValRep.frame hext' ha⟩,
-    by simpa only [ValMapValid, h1] using ValMapValid.frame hext' ha hva,
-    fun j hj_hp hj_dst hj_tag hj_cur => ?_⟩
-  rw [hyregs j hj_hp hj_dst hj_cur]; simp [x₁, Function.update_of_ne hj_tag]
+      ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j :=
+  allocSum_valid false hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
+    htag_src hdst_cur hdst_one hdst_hp hhp_cur hone (fits_zero w) hfit ha hva
+    (ValRep.allocSum_inl hp dst tag cursor one src x hpos hone_ne htag_cur hsrc_cur htag_one
+      htag_hp htag_src hdst_cur hdst_one hdst_hp hhp_cur hone hfit ha)
 
 /-- Allocate `Sum.inr b` via `allocSum true` in `8` exact instructions, preserving both `ValRep`
 and `ValMapValid`. -/
@@ -407,36 +324,18 @@ theorem ValMapValid.allocSum_inr {B : Type} {S : SortInterp B} {O : OpSig B}
       PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       ValRep BRep (y.regs hp) y.mem (.sum t u) (.inr b) (y.regs dst) ∧
       ValMapValid OI keyOrd BRep (y.regs hp) y.mem (.sum t u) (.inr b) (y.regs dst) ∧
-      ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
-  set x₁ := x.set tag 1
-  have he1 : Exec (B := .standard) w (.op (.const tag 1)) x x₁ 1 :=
-    Exec.const (hfit.of_le (by omega))
-  have hx₁hp : x₁.regs hp = x.regs hp := by simp [x₁, Function.update_of_ne htag_hp.symm]
-  have hx₁one : x₁.regs one = 1 := by simp [x₁, Function.update_of_ne htag_one.symm, hone]
-  have hx₁src : x₁.regs src = x.regs src := by simp [x₁, Function.update_of_ne htag_src.symm]
-  obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
-    allocWords_exec hp dst cursor one ![tag, src] x₁ hone_ne
-      (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hx₁one
-      (hx₁hp ▸ hfit)
-  have hcell' : (Block.mk (y.regs dst) 2).Realizes y.mem ![1, x.regs src] := by
-    intro i; fin_cases i
-    · simpa [x₁, Block.Realizes, Block.read] using hcell 0
-    · simpa [hx₁src, Block.Realizes, Block.read] using hcell 1
-  have hext' : PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem := hx₁hp ▸ hext
-  have h1 : y.mem (y.regs dst + 1) = x.regs src := by
-    simpa [Block.Realizes, Block.read] using hcell' 1
-  refine ⟨y, he1.seq hy, hyhp.trans (by rw [hx₁hp]), hext',
-    ⟨hydst ▸ hx₁hp ▸ hpos, by omega, hydst ▸ hx₁hp ▸ hfit.of_le (by omega), x.regs src, hcell',
-      ValRep.frame hext' hb⟩,
-    by simpa only [ValMapValid, h1] using ValMapValid.frame hext' hb hvb,
-    fun j hj_hp hj_dst hj_tag hj_cur => ?_⟩
-  rw [hyregs j hj_hp hj_dst hj_cur]; simp [x₁, Function.update_of_ne hj_tag]
+      ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j :=
+  allocSum_valid true hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
+    htag_src hdst_cur hdst_one hdst_hp hhp_cur hone (by simpa using hfit.of_le (by omega)) hfit
+    hb hvb
+    (ValRep.allocSum_inr hp dst tag cursor one src x hpos hone_ne htag_cur hsrc_cur htag_one
+      htag_hp htag_src hdst_cur hdst_one hdst_hp hhp_cur hone hfit hb)
 
-/-- Execute `allocCons` within `15` instructions, exposing the allocated cell values `y.mem (y.regs
-dst) = x.regs hd` and `y.mem (y.regs dst + 1) = x.regs tl` so any prefix-frame-monotone element
-invariant (including `ListMapValid` / `ValMapValid`) is preserved across list consing. -/
-theorem ValMapValid.allocCons {B : Type} {S : SortInterp B} {w r : ℕ} {BRep : BaseRepr S w}
-    {t : Ty B} {a : t.denote S} {xs : List (t.denote S)}
+/-- Execute `allocCons` within `15` instructions, preserving both `ValRep` and `ValMapValid` across
+list consing by reusing `ValRep.allocCons_execWithin` and `ValMapValid.frame`. -/
+theorem ValMapValid.allocCons {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
+    {w r : ℕ} {BRep : BaseRepr S w} {t : Ty B} {a : t.denote S} {xs : List (t.denote S)}
     (hp dst len cursor zero one hd tl : Fin r) (x : Data r)
     (hpos : 1 ≤ x.regs hp) (hone_ne : one ≠ cursor) (hone_len : one ≠ len)
     (hhp_cur : hp ≠ cursor) (hhp_len : hp ≠ len) (hdst_cur : dst ≠ cursor) (hdst_one : dst ≠ one)
@@ -445,49 +344,21 @@ theorem ValMapValid.allocCons {B : Type} {S : SortInterp B} {w r : ℕ} {BRep : 
     (hzero : x.regs zero = 0) (hone : x.regs one = 1)
     (hfitHp : Fits w (x.regs hp + 3)) (hfitLen : Fits w (xs.length + 1))
     (ha : ValRep BRep (x.regs hp) x.mem t a (x.regs hd))
-    (hxs : ValRep BRep (x.regs hp) x.mem (.list t) xs (x.regs tl)) :
+    (hxs : ValRep BRep (x.regs hp) x.mem (.list t) xs (x.regs tl))
+    (hva : ValMapValid OI keyOrd BRep (x.regs hp) x.mem t a (x.regs hd))
+    (hvxs : ValMapValid OI keyOrd BRep (x.regs hp) x.mem (.list t) xs (x.regs tl)) :
     ∃ y, ExecWithin w (allocCons hp dst len cursor zero one hd tl) x y 15 ∧
       y.regs hp = x.regs hp + 3 ∧
       PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       ValRep BRep (y.regs hp) y.mem (.list t) (a :: xs) (y.regs dst) ∧
-      y.mem (y.regs dst) = x.regs hd ∧
-      y.mem (y.regs dst + 1) = x.regs tl ∧
+      ValMapValid OI keyOrd BRep (y.regs hp) y.mem (.list t) (a :: xs) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ len → j ≠ cursor → y.regs j = x.regs j := by
-  obtain ⟨y₁, hy₁, hy₁len, hy₁mem, hy₁regs⟩ :=
-    ValRep.listLen_execWithin len tl cursor zero x htl_cur hzero (hfitHp.of_le (by omega)) hxs
-  have hy₁one : y₁.regs one = 1 := by rw [hy₁regs one hone_len hone_ne, hone]
-  have hadd : Fits w (BinOp.add.eval (y₁.regs len) (y₁.regs one)) := by
-    simpa only [BinOp.eval, hy₁len, hy₁one] using hfitLen
-  set y₂ := y₁.set len (BinOp.add.eval (y₁.regs len) (y₁.regs one))
-  have hy₂hp : y₂.regs hp = x.regs hp := by
-    simp [y₂, Function.update_of_ne hhp_len, hy₁regs hp hhp_len hhp_cur]
-  have hy₂one : y₂.regs one = 1 := by simp [y₂, Function.update_of_ne hone_len, hy₁one]
-  have hy₂hd : y₂.regs hd = x.regs hd := by
-    simp [y₂, Function.update_of_ne hhd_len, hy₁regs hd hhd_len hhd_cur]
-  have hy₂tl : y₂.regs tl = x.regs tl := by
-    simp [y₂, Function.update_of_ne htl_len, hy₁regs tl htl_len htl_cur]
-  have hy₂len : y₂.regs len = xs.length + 1 := by simp [y₂, BinOp.eval, hy₁len, hy₁one]
-  obtain ⟨y₃, hy₃, hy₃dst, hy₃hp, -, hext, hcell, hy₃regs⟩ :=
-    allocWords_exec hp dst cursor one ![hd, tl, len] y₂ hone_ne
-      (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hy₂one
-      (hy₂hp ▸ hfitHp)
-  have hcell' : (Block.mk (y₃.regs dst) 3).Realizes y₃.mem
-      ![x.regs hd, x.regs tl, xs.length + 1] := by
-    intro i; fin_cases i
-    · simpa [hy₂hd, Block.Realizes, Block.read] using hcell 0
-    · simpa [hy₂tl, Block.Realizes, Block.read] using hcell 1
-    · simpa [hy₂len, Block.Realizes, Block.read] using hcell 2
-  have hext' : PrefixFrame (x.regs hp) (x.regs hp) (y₃.regs hp) x.mem y₃.mem := by
-    simpa only [hy₂hp, y₂, Data.set_mem, hy₁mem] using hext
-  refine ⟨y₃, hy₁.seq ((Exec.bin (f := .add) (d := len) hadd).within.seq hy₃.within),
-    hy₃hp.trans (by rw [hy₂hp]), hext',
-    .cons (by omega) (by omega) (by rw [hy₃dst, hy₂hp]; exact hfitHp.of_le (by omega)) hfitLen
-      hcell' (ValRep.frame hext' ha) (ValRep.frame hext' hxs),
-    by simpa [Block.Realizes, Block.read] using hcell' 0,
-    by simpa [Block.Realizes, Block.read] using hcell' 1,
-    fun j hj_hp hj_dst hj_len hj_cur => ?_⟩
-  rw [hy₃regs j hj_hp hj_dst hj_cur]
-  simp [y₂, Function.update_of_ne hj_len, hy₁regs j hj_len hj_cur]
+  obtain ⟨y, hy, hyhp, hext, hrep, h0, h1, hyregs⟩ :=
+    ValRep.allocCons_execWithin hp dst len cursor zero one hd tl x hpos hone_ne hone_len hhp_cur
+      hhp_len hdst_cur hdst_one hdst_hp hhd_cur hhd_len htl_cur htl_len hlen_cur hzero hone hfitHp
+      hfitLen ha hxs
+  exact ⟨y, hy, hyhp, hext, hrep,
+    ⟨h0 ▸ ValMapValid.frame hext ha hva, h1 ▸ ValMapValid.frame hext hxs hvxs⟩, hyregs⟩
 
 /-! ## 3. Width-Uniform Atomic Operation Realization (`UniformOpsRealization`) -/
 
@@ -534,34 +405,6 @@ structure UniformOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
       y.regs hpReg ≤ x.regs hpReg + spaceFactor * (O.cost o + 1) ∧
       ValRep (BRep w) (y.regs hpReg) y.mem (O.cod o) (OI.eval o a) (y.regs resReg)
 
-/-- Lift a width-uniform family of `OpsRealization`s sharing fixed code and linear factors into
-`UniformOpsRealization`. -/
-@[expose] def UniformOpsRealization.ofOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {BRep : ∀ w, BaseRepr S w} {r : ℕ}
-    (argReg resReg hpReg oneReg : Fin r) (hnodup : List.Nodup [argReg, hpReg, oneReg])
-    (timeFactor spaceFactor : ℕ)
-    (code : O.Op → Code .standard r)
-    (R : ∀ w, OpsRealization OI (BRep w) r)
-    (harg : ∀ w, (R w).argReg = argReg) (hres : ∀ w, (R w).resReg = resReg)
-    (hhp : ∀ w, (R w).hpReg = hpReg) (hone : ∀ w, (R w).oneReg = oneReg)
-    (ht : ∀ w, (R w).timeFactor = timeFactor) (hs : ∀ w, (R w).spaceFactor = spaceFactor)
-    (hc : ∀ w, (R w).code = code) : UniformOpsRealization OI BRep r where
-  argReg := argReg
-  resReg := resReg
-  hpReg := hpReg
-  oneReg := oneReg
-  inputRegs_nodup := hnodup
-  timeFactor := timeFactor
-  spaceFactor := spaceFactor
-  code := code
-  isRandFree o := by rw [← hc 0]; exact (R 0).isRandFree o
-  not_readsWidth o := by rw [← hc 0]; exact (R 0).not_readsWidth o
-  exec w o x a W _ hpos honeW haFits hW haRep hSpace := by
-    have h := (R w).exec o x a W (by rw [hhp w]; exact hpos) (by rw [hone w]; exact honeW)
-      haFits hW (by rw [hhp w, harg w]; exact haRep)
-      (by rw [hhp w, hs w]; exact hSpace)
-    simpa only [hc w, ht w, hs w, hhp w, hres w] using h
-
 /-- Trivial `UniformOpsRealization` for an empty atomic-operation signature (`IsEmpty O.Op`). -/
 @[expose] def UniformOpsRealization.empty {B : Type} {S : SortInterp B}
     {O : OpSig B} (hE : IsEmpty O.Op) (OI : OpsInterp S O) (BRep : ∀ w, BaseRepr S w) :
@@ -607,7 +450,10 @@ structure UniformOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
 
 /-- Lift a finite family of `WordRAM.Realization.Realizes .standard` certificates (for example,
 `Memory.Prog` operations certified with `by realize`) into a width-uniform
-`CostedIR.UniformOpsRealization` over one shared register file. -/
+`CostedIR.UniformOpsRealization` over one shared register file, reusing
+`WordRAM.Realization.Backend` for certificate choice, register layout, exchange factor, and native
+execution on live prepared inputs, with one spare register for `oneReg` and `stripRandCode` for
+deterministic `.rand` erasure. -/
 theorem UniformOpsRealization.ofRealizes {B : Type} {S : SortInterp B} {O : OpSig B}
     [Finite O.Op] (OI : OpsInterp S O) (BRep : ∀ w, BaseRepr S w)
     (prog : O.Op → ℕ → Memory.Prog ℕ)
@@ -633,61 +479,65 @@ theorem UniformOpsRealization.ofRealizes {B : Type} {S : SortInterp B} {O : OpSi
       ValRep (BRep w) s'.frontier s'.mem (O.cod o) (OI.eval o a) res) :
     ∃ r, Nonempty (UniformOpsRealization OI BRep r) := by
   classical
+  by_cases hne : Nonempty O.Op
+  swap
+  · exact ⟨4, ⟨UniformOpsRealization.empty (not_nonempty_iff.mp hne) OI BRep⟩⟩
+  obtain ⟨o₀⟩ := hne
   have : Fintype O.Op := Fintype.ofFinite O.Op
-  choose n C emit hEmit using hreal
-  let nMax : ℕ := Finset.univ.sup n
-  let cMax : ℕ := Finset.univ.sup C
-  let r : ℕ := 5 + nMax
-  let argR : Fin r := ⟨0, by omega⟩
-  let hpR : Fin r := ⟨1, by omega⟩
-  let oneR : Fin r := ⟨2, by omega⟩
-  let resR : Fin r := ⟨3, by omega⟩
-  let tmp (o : O.Op) : Fin (1 + n o + 1) → Fin r := fun j =>
-    ⟨3 + j.val, by
-      have hle : n o ≤ nMax := Finset.le_sup (f := n) (Finset.mem_univ o)
-      have := j.isLt; omega⟩
-  have htmpInj (o : O.Op) : Function.Injective (tmp o) := fun i j h => by
-    have := congrArg Fin.val h; simp only [tmp] at this; exact Fin.ext (by omega)
-  have hsrcTmp (o : O.Op) : ∀ i j, (![argR] : Fin 1 → Fin r) i ≠ tmp o j := fun i j h => by
-    fin_cases i; have := congrArg Fin.val h; simp [argR, tmp] at this; omega
-  have htmpHp (o : O.Op) : ∀ j, tmp o j ≠ hpR := fun j h => by
-    have := congrArg Fin.val h; simp [hpR, tmp] at this; omega
-  have hsrcHp : ∀ i, (![argR] : Fin 1 → Fin r) i ≠ hpR := fun i h => by
-    fin_cases i; have := congrArg Fin.val h; simp [argR, hpR] at this
+  let C : O.Op → Certificate .standard := fun o => Certificate.ofRealizes (hreal o)
+  let rB : ℕ := Backend.registers C
+  let r : ℕ := rB + 1
+  have hinj : Function.Injective (Fin.castSucc : Fin rB → Fin r) := Fin.castSucc_injective rB
+  let hpR : Fin r := (Backend.frontier C).castSucc
+  let argR : Fin r := (Backend.src C o₀ 0).castSucc
+  let resR : Fin r :=
+    (Backend.tmp C o₀ (Fin.castAdd ((C o₀).realizes.scratchSize + 1) 0)).castSucc
+  let oneR : Fin r := Fin.last rB
   refine ⟨r, ⟨{
     argReg := argR, resReg := resR, hpReg := hpR, oneReg := oneR
-    inputRegs_nodup := by simp [argR, hpR, oneR, List.nodup_cons, Fin.ext_iff]
-    timeFactor := cMax * costFactor, spaceFactor := spaceFactor
-    code := fun o => stripRandCode (emit o hpR ![argR] (tmp o))
-    isRandFree := fun o => stripRandCode_isRandFree _
+    inputRegs_nodup := by
+      simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, List.nodup_nil,
+        not_false_eq_true, and_true]
+      exact ⟨⟨hinj.ne (Backend.src_ne_frontier C o₀ 0), Fin.castSucc_ne_last _⟩,
+        Fin.castSucc_ne_last _⟩
+    timeFactor := Backend.factor C * costFactor, spaceFactor := spaceFactor
+    code := fun o => stripRandCode ((Backend.code C o).rename Fin.castSucc)
+    isRandFree := fun o => isRandFree_stripRandCode _
     not_readsWidth := fun o =>
-      stripRandCode_not_readsWidth (hEmit o hpR ![argR] (tmp o)
-        (htmpInj o) (hsrcTmp o) (htmpHp o) hsrcHp).1
+      not_readsWidth_stripRandCode <|
+        mt (Code.readsWidth_rename Fin.castSucc (Backend.code C o)).mp
+          ((C o).realizes.code_spec (Backend.frontier C) (Backend.src C o) (Backend.tmp C o)
+            (Backend.tmp_injective C o) (Backend.src_ne_tmp C o o) (Backend.tmp_ne_frontier C o)
+            (Backend.src_ne_frontier C o)).1
     exec := fun w o x a W hbdd hpos _ haFits hW haRep hSpace => by
-      have hwf := wellFormed_memoryState (frontier := hpR) hbdd
+      let xB : Data rB := x.comap Fin.castSucc
+      have hxB : xB.Bounded w := ⟨fun i => hbdd.1 i.castSucc, hbdd.2⟩
       obtain ⟨hsafe, hvh, hcost, hext, hsp, hval⟩ :=
-        hspec w o (memoryState hpR x) (x.regs argR) a W hwf hpos haFits hW haRep hSpace
-      have hsrc : x.regs ∘ (![argR] : Fin 1 → Fin r) =
-          WordEncoding.encode (α := ℕ) (x.regs argR) := by
-        funext i; fin_cases i; rfl
-      obtain ⟨y, hy, hmem, hres, -⟩ :=
-        (hEmit o hpR ![argR] (tmp o) (htmpInj o) (hsrcTmp o) (htmpHp o) hsrcHp).2
-          w (x.regs argR) x hbdd hsrc hsafe hvh
-      have hC : C o ≤ cMax := Finset.le_sup (f := C) (Finset.mem_univ o)
-      have htime : C o * (memoryCost (prog o (x.regs argR)) (memoryState hpR x) +
-          work o (x.regs argR) (memoryState hpR x) + 1) ≤
-          cMax * costFactor * (O.cost o + 1) := by
-        calc _ ≤ cMax * (costFactor * (O.cost o + 1)) := Nat.mul_le_mul hC hcost
-          _ = cMax * costFactor * (O.cost o + 1) := (Nat.mul_assoc ..).symm
-      have hyHp : y.regs hpR = ((Memory.spec w).clientState (memoryState hpR x)
-          (prog o (x.regs argR))).frontier := congrArg Memory.State.frontier hmem
-      have hyMem : y.mem = ((Memory.spec w).clientState (memoryState hpR x)
-          (prog o (x.regs argR))).mem := congrArg Memory.State.mem hmem
-      have hyRes : y.regs resR = (Memory.spec w).clientResult (memoryState hpR x)
-          (prog o (x.regs argR)) := by
-        simpa [tmp, resR, WordEncoding.encode] using hres 0
-      exact ⟨y, (execWithin_stripRandCode hy).mono htime, hyHp ▸ hyMem ▸ hext, hyHp ▸ hsp,
-        hyHp ▸ hyMem ▸ hyRes ▸ hval⟩ }⟩⟩
+        hspec w o (memoryState (Backend.frontier C) xB) (x.regs argR) a W
+          (wellFormed_memoryState hxB) hpos haFits hW haRep hSpace
+      have hin : xB.regs ∘ Backend.src C o = (C o).input (x.regs argR) := by
+        funext i; fin_cases i
+        exact congrArg x.regs (congrArg Fin.castSucc (Backend.src_eq_of_val_eq C o o₀ rfl))
+      obtain ⟨yB, n, heB, hn, hmem, hout, -, -⟩ :=
+        Backend.exists_exec_live C o (x.regs argR) hxB hin hsafe hvh
+      have htime : n ≤ Backend.factor C * costFactor * (O.cost o + 1) :=
+        hn.trans <| (Nat.mul_le_mul_left (Backend.factor C) hcost).trans_eq (Nat.mul_assoc ..).symm
+      let y : Data r := yB.extend Fin.castSucc x
+      have hyHp : y.regs hpR = ((Memory.spec w).clientState
+          (memoryState (Backend.frontier C) xB) (prog o (x.regs argR))).frontier := by
+        rw [Data.extend_regs_of_eq hinj yB x (Backend.frontier C) hpR rfl]
+        exact congrArg Memory.State.frontier hmem
+      have hyMem : y.mem = ((Memory.spec w).clientState
+          (memoryState (Backend.frontier C) xB) (prog o (x.regs argR))).mem :=
+        congrArg Memory.State.mem hmem
+      have hyRes : y.regs resR = (Memory.spec w).clientResult
+          (memoryState (Backend.frontier C) xB) (prog o (x.regs argR)) := by
+        have htmp : (Backend.tmp C o (Fin.castAdd ((C o).realizes.scratchSize + 1) 0)).castSucc =
+            resR := congrArg Fin.castSucc (Backend.tmp_eq_of_val_eq C o o₀ rfl)
+        rw [Data.extend_regs_of_eq hinj yB x _ resR htmp]
+        exact hout 0
+      exact ⟨y, execWithin_stripRandCode (ExecWithin.rename hinj ⟨n, htime, heB⟩),
+        hyHp ▸ hyMem ▸ hext, hyHp ▸ hsp, hyHp ▸ hyMem ▸ hyRes ▸ hval⟩ }⟩⟩
 
 /-- Lift a finite family of `Realizes .exact` certificates (as produced directly by `by realize`
 on allocating `Memory.Prog` routines) into `CostedIR.UniformOpsRealization` via

@@ -76,19 +76,31 @@ reader can take a file's public names as the things it offers.
 
 When a change introduces a better notion, it migrates the old one's clients and deletes it,
 except under an accepted deferral
-([Improving library ergonomics](../AGENTS.md#improving-library-ergonomics)). A third eavesdropping game beside two existing ones, a second
+([Improving library ergonomics](../AGENTS.md#improving-library-ergonomics)). Likewise, before the
+first release, moving or renaming a declaration migrates every in-repo client and deletes the old
+name in the same change rather than leaving a compatibility wrapper or alias
+([Proof hygiene](../AGENTS.md#proof-hygiene); upstream shims are the sole exception; #11759). A
+third eavesdropping game beside two existing ones, a second
 CPA formalism bridged to the first, a new first-success construction beside two others: each
 leaves the reader to work out which is authoritative. Bridging lemmas between parallel notions
 are a sign that one of them should go ([Faithful headlines](../AGENTS.md#faithful-headlines),
 rule 4).
 
+Do not fork an existing Mathlib, CSLib, or library API solely to avoid a transitive import or
+satisfy a local `assert_not_exists` guard: parameterize or generalize the shared definition (or
+factor out the heavier import) instead of maintaining a parallel copy.
+
 ## Hypotheses are checked one at a time
 
 - Decide whether each hypothesis is necessary from the *statement*, not only from Lean's
-  `unusedArguments` linter: classify each as **dropped** (unnecessary for the statement),
-  **derived** (implied by the remaining hypotheses), **needed to state** (required to type the
-  statement), or **kept** (essential, backed by a concrete counterexample when dropped; #9654,
-  #9889, #10316).
+  `unusedArguments` linter, checking strength (domain scope, `=` vs `≤`) as well as presence:
+  classify each as **dropped** (unnecessary for the statement), **derived** (implied by the
+  remaining hypotheses, except explicit guards whose implication holds only via a Lean junk
+  value—keep e.g. `HasFiniteVCDim C` alongside `1 ≤ vcDim C`, since `sSup` on `ℕ` returns `0` on
+  unbounded sets; #10956), **needed to state** (required to type the statement), or **kept**
+  (essential, backed by a concrete counterexample to the *public statement* itself when dropped,
+  not merely an internal helper's precondition that an alternative proof route avoids; #9654, #9889,
+  #10316, #10809, #11696, #11752).
 - Every hypothesis of a corollary is needed by that corollary, not inherited from the headline it
   follows. Ask whether a stronger lemma already on `main` removes it.
 - Check natural generality before fixing a concrete domain (`Type*` instead of a fixed universe,
@@ -105,15 +117,18 @@ rule 4).
 
 ## Check Lean junk values at boundaries
 
-Lean totalizes partial operations with conventional values—`x / 0 = 0`, `sSup ∅ = 0`, off-support
-`0`, truncated `ℕ` subtraction (`a - b = 0` for `a ≤ b`), `Real.log 0 = 0`—and allows degenerate
-parameter ranges such as `α ≤ 0`, `ρ < 1`, `δ ≤ 0` or `k < 2`. Check every new definition and
-statement at these boundaries: a theorem that compiles only because a junk value makes an
-inequality or equality hold trivially (or masks a missing positivity or nonemptiness hypothesis)
-misstates the mathematics. Prefer a stronger codomain (`ℝ≥0∞`, `ℕ∞`, `Option`), a division-free
-predicate or an explicit domain hypothesis over arbitrary default outputs, or verify that the
-boundary case matches the intended mathematical meaning (#7841, #9816, #9826, #9829, #9882, #9883,
-#9884, #10328).
+Lean totalizes partial operations with conventional values—`x / 0 = 0`, `sSup ∅ = 0`, `sInf ∅ = 0`
+on `ℕ`, off-support `0`, truncated `ℕ` subtraction (`a - b = 0` for `a ≤ b`),
+`Real.log 0 = 0`—and allows degenerate parameter ranges such as `α ≤ 0`, `ρ < 1`, `δ ≤ 0` or
+`k < 2`. Check every new definition and statement at these boundaries: a theorem that compiles
+only because a junk value makes an inequality or equality hold trivially (or masks a missing
+positivity or nonemptiness hypothesis) misstates the mathematics. Prefer a stronger codomain
+(`ℝ≥0∞`, `ℕ∞`, `Option`), a division-free predicate or an explicit domain hypothesis over
+arbitrary default outputs, or verify that the boundary case matches the intended mathematical
+meaning (#7841, #9816, #9826, #9829, #9882, #9883, #9884, #10328). In particular, for an infimum
+over `ℕ` (`sInf {k : ℕ | ...}`), return `ℕ∞` (`⨅`) unless nonemptiness is proved for every
+admitted input (including dual or transposed uses)—otherwise infeasible instances silently return
+`0`, indistinguishable from cost `0` (#12134).
 
 ## Words match what is proved
 

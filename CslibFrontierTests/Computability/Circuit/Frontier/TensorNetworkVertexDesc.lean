@@ -55,7 +55,7 @@ def ctx : PacketCtx :=
   ⟨3, [1, 1], 1, 2, 0, 2, 1, 2, true, false, true, [], [0, 1]⟩
 
 /-- The descriptor: a row port in slot `0` and a column port in slot `1`, zero exponents. -/
-def desc : VertexDesc (List ℕ) := .inr (ctx, [(true, 0), (false, 1)], [0, 0, 0, 0])
+def desc : VertexDesc (List ℕ) := .inr ⟨ctx, [(true, 0), (false, 1)], [0, 0, 0, 0]⟩
 
 -- The column ports are read from the tags and the bits: the entry is `W_1(T) = 5 + 2 U`.
 example : VertexDesc.entry tableEntry desc [true, true] = [5, 2] := by decide
@@ -70,7 +70,7 @@ example : VertexDesc.entry (fun (n : ℕ) _ => [n, 1]) (.inl 7) [true] = [7, 1] 
 
 -- A packet descriptor reads the same entry whatever the type of the root descriptors.
 example : VertexDesc.entry (fun (n : ℕ) _ => [n])
-    (.inr (ctx, [(true, 0), (false, 1)], [0, 0, 0, 0])) [true, true] = [5, 2] := by decide
+    (.inr ⟨ctx, [(true, 0), (false, 1)], [0, 0, 0, 0]⟩) [true, true] = [5, 2] := by decide
 
 /-! ### Tagged ports -/
 

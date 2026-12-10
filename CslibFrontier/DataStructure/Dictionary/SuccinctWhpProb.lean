@@ -12,13 +12,12 @@ public import CslibFrontier.DataStructure.Dictionary.Dynamic.Spec
 public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
-public import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -114,14 +113,12 @@ noncomputable abbrev seedLawWhp (c U n_max : ℕ) : PMF (SeedWhp c U n_max) :=
 /-- Pure Feistel bucket hash `ℕ → ℕ` induced by `θ_bkt`, mapping quotients `q < U` into
 `< 2 ^ bWhp n_max = numBucketsWhp n_max` via salt `0`. -/
 @[expose] def bktHash (c U n_max : ℕ) (θ₁ : BktSeed c U n_max) (q : ℕ) : ℕ :=
-  if hq : q < U then
-    (evalSalted U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
-      (bCharWhp n_max) (bWhp n_max) 1 θ₁ (⟨0, Nat.zero_lt_one⟩, ⟨q, hq⟩)).val
-  else 0
+  evalSaltedZero U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
+    (bCharWhp n_max) (bWhp n_max) θ₁ q
 
 theorem bktHash_lt (c U n_max : ℕ) (θ₁ : BktSeed c U n_max) (q : ℕ) :
     bktHash c U n_max θ₁ q < numBucketsWhp n_max := by
-  unfold bktHash numBucketsWhp
+  unfold bktHash BitPackedDoubleTabulation.evalSaltedZero numBucketsWhp
   split_ifs with hq
   · exact (evalSalted _ _ _ _ _ _ _ _ θ₁ _).isLt
   · exact Nat.two_pow_pos _
@@ -274,13 +271,6 @@ theorem card_dom_le_of_validHistory {U V n_max : ℕ} {s₀ : State U}
 @[expose] def windowSuffix (U n_max : ℕ) (ops : List (Dynamic.Op U)) : List (Dynamic.Op U) :=
   ops.drop (ops.length - windowLenWhp n_max)
 
-private theorem spec_run_window_eq (U V n_max : ℕ) (ops : List (Dynamic.Op U)) :
-    ((Dynamic.spec U V n_max).run (windowStartState U n_max ops) (windowSuffix U n_max ops)).1 =
-      ((Dynamic.spec U V n_max).run (Dictionary.empty U) ops).1 := by
-  unfold windowStartState windowSuffix
-  rw [spec_run_fst_irrel (V₁ := 0) (n₁ := 0) (V₂ := V) (n₂ := n_max) (Dictionary.empty U),
-    ← spec_run_fst_append, List.take_append_drop]
-
 private theorem length_windowSuffix_le (U n_max : ℕ) (ops : List (Dynamic.Op U)) :
     (windowSuffix U n_max ops).length ≤ windowLenWhp n_max := by
   unfold windowSuffix
@@ -364,11 +354,9 @@ theorem GoodSeedOnWindow.goodSeedOnState_of_mem {c U n_max : ℕ} {ops : List (D
 theorem log_le_scaleWhp (n_max : ℕ) :
     Nat.log 2 n_max ≤ slabScale n_max := by
   unfold slabScale Dynamic.logLogFactor
-  calc Nat.log 2 n_max
-      ≤ Nat.log 2 (max n_max 4) := Nat.log_mono_right (le_max_left n_max 4)
-    _ ≤ Nat.clog 2 (max n_max 4) := Nat.log_le_clog 2 _
-    _ ≤ 2 ^ Nat.clog 2 (Nat.clog 2 (max n_max 4)) :=
-        Nat.le_pow_clog Nat.one_lt_two _
+  have : n_max ≤ max n_max 4 := le_max_left n_max 4
+  have : Nat.clog 2 (max n_max 4) ≤ 2 ^ Nat.clog 2 (Nat.clog 2 (max n_max 4)) := by nat_log
+  nat_log
 
 /-- When `whpThreshold c ≤ n_max`, `6553600 ≤ slabScale n_max` and
 `cEff c + 4 ≤ slabScale n_max`. -/
@@ -434,14 +422,7 @@ private theorem mul_inv_two_pow_le_sixteenth_inv_pow {K D a b n_max c : ℕ}
   rw [← div_eq_mul_inv, ENNReal.div_le_iff_le_mul (Or.inl h2D_ne) (Or.inl h2D_top),
     mul_comm _ ((2 : ℝ≥0∞) ^ D), ← div_eq_mul_inv,
     ENNReal.le_div_iff_mul_le (Or.inl h16n_ne) (Or.inl h16n_top)]
-  have hnat : K * (16 * n_max ^ c) ≤ 2 ^ D := by
-    calc K * (16 * n_max ^ c)
-        ≤ 2 ^ a * (2 ^ 4 * (2 ^ b) ^ c) := by
-          gcongr
-          norm_num
-      _ = 2 ^ (a + (4 + b * c)) := by
-          rw [← Nat.pow_mul, ← Nat.pow_add, ← Nat.pow_add]
-      _ ≤ 2 ^ D := Nat.pow_le_pow_right (by decide) (by omega)
+  have hnat : K * (16 * n_max ^ c) ≤ 2 ^ D := by nat_log
   exact_mod_cast hnat
 
 /-- A union bound over at most `8 * n_max ^ 2` events of probability `2 ^ (-3 * sMaxWhp c n_max)`
@@ -450,16 +431,8 @@ theorem mul_inv_two_pow_sMaxWhp_le {c n_max K : ℕ} (hth : whpThreshold c ≤ n
     (hK : K ≤ 8 * n_max ^ 2) :
     (K : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ ≤
       (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
-  have hn_pow : n_max ≤ 2 ^ (Nat.log 2 n_max + 1) :=
-    (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
-  have hK_pow : K ≤ 2 ^ (2 * Nat.log 2 n_max + 5) :=
-    hK.trans (by
-      calc 8 * n_max ^ 2 ≤ 2 ^ 3 * (2 ^ (Nat.log 2 n_max + 1)) ^ 2 := by
-            gcongr
-            norm_num
-        _ = 2 ^ (2 * Nat.log 2 n_max + 5) := by
-            rw [← Nat.pow_mul, ← Nat.pow_add]
-            ring_nf)
+  have hn_pow : n_max ≤ 2 ^ (Nat.log 2 n_max + 1) := by nat_log
+  have hK_pow : K ≤ 2 ^ (2 * Nat.log 2 n_max + 5) := by nat_log
   refine mul_inv_two_pow_le_sixteenth_inv_pow (a := 2 * Nat.log 2 n_max + 5)
     ((whpThreshold_pos c).trans_le hth) hK_pow hn_pow ?_
   have hm_big : 6553600 ≤ Nat.log 2 n_max := (le_bMinWhp c).trans (bMinWhp_le_log hth)
@@ -507,14 +480,7 @@ theorem toOuterMeasure_seed_le_of_goodTop {c U n_max M_out : ℕ}
   refine (toOuterMeasure_not_goodTop_le (R := rRedWhp c n_max) (M_out := M_out)
     (w0Whp_pos U) (le_two_pow_w0Whp U) hq1 rfl (two_mul_doubleTabCodeBound_le_pow_q_sub_one hth)
     W).trans (add_le_add ?_ ?_) <;> rw [div_eq_mul_inv]
-  · have hW_pow : #W ≤ 2 ^ (Nat.log 2 n_max + 4) := by
-      calc #W ≤ 8 * n_max := hW
-        _ ≤ 2 ^ 3 * 2 ^ (Nat.log 2 n_max + 1) := by
-            gcongr
-            norm_num
-        _ = 2 ^ (Nat.log 2 n_max + 4) := by
-            rw [← Nat.pow_add]
-            ring_nf
+  · have hW_pow : #W ≤ 2 ^ (Nat.log 2 n_max + 4) := by nat_log
     refine mul_inv_two_pow_le_sixteenth_inv_pow (a := 2 * Nat.log 2 n_max + 8) hn_pos
       ((Nat.mul_le_mul hW_pow ((Nat.sub_le _ _).trans hW_pow)).trans_eq (by
         rw [← pow_add]
@@ -642,37 +608,9 @@ private theorem feistelQuotScore_props {U n_max : ℕ} (W_quot : Finset (Fin U))
     exact_mod_cast hle1
   · have hg_exp : ∀ q : W_quot,
         𝔼 y : Fin (2 ^ bWhp n_max), feistelQuotScore n_max S b q.val y =
-          (#(S_q q) : ℝ) / (numBucketsWhp n_max : ℝ) := by
-      intro q
-      have hgs (y : Fin (2 ^ bWhp n_max)) :
-          feistelQuotScore n_max S b q.val y = ∑ u ∈ S_q q,
-            if (y.val ^^^ keyLow (bWhp n_max) u.val) = b.val then (1 : ℝ) else 0 := by
-        unfold feistelQuotScore
-        rw [Finset.sum_boole]
-      simp_rw [hgs]
-      rw [expect_sum_comm]
-      have hterm_u : ∀ u ∈ S_q q,
-          (𝔼 y : Fin (2 ^ bWhp n_max),
-            if (y.val ^^^ keyLow (bWhp n_max) u.val) = b.val then (1 : ℝ) else 0) =
-            1 / (numBucketsWhp n_max : ℝ) := by
-        intro u _
-        let y₀ : Fin (2 ^ bWhp n_max) :=
-          ⟨b.val ^^^ keyLow (bWhp n_max) u.val, Nat.xor_lt_two_pow b.isLt (keyLow_lt _ _)⟩
-        have hiff : ∀ y : Fin (2 ^ bWhp n_max),
-            ((y.val ^^^ keyLow (bWhp n_max) u.val) = b.val) ↔ y = y₀ := by
-          intro y
-          constructor
-          · intro hy
-            apply Fin.ext
-            dsimp only [y₀]
-            rw [← hy, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-          · rintro rfl
-            dsimp only [y₀]
-            rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-        simp_rw [hiff]
-        rw [Finset.expect_eq_sum_div_card, card_univ, Fintype.card_fin, Fintype.sum_ite_eq']
-        rfl
-      rw [Finset.sum_congr rfl hterm_u, sum_const, nsmul_eq_mul, mul_one_div]
+          (#(S_q q) : ℝ) / (numBucketsWhp n_max : ℝ) := fun q => by
+      simpa [feistelQuotScore, S_q, numBucketsWhp] using
+        expect_card_xor_keyLow_eq (𝕜 := ℝ) (S_q q) b
     simp_rw [hg_exp, ← sum_div]
     congr 1
     have hcS := hpart_card (fun _ => True)
@@ -754,7 +692,7 @@ theorem toOuterMeasure_feistelBucket_dev_bot_le {c U n_max mult a : ℕ}
       (fun q => evalSalted U (w0Whp U) (cTabWhp c * bCharWhp n_max) (cTabWhp c) (dTabWhp c)
         (bCharWhp n_max) (bWhp n_max) 1 (α₁, T₁, T₂) ((e_in q).1, (e_in q).2.val))
       (bktHash c U n_max (α₁, T₁, T₂)) fun q => by
-        unfold bktHash
+        unfold bktHash BitPackedDoubleTabulation.evalSaltedZero
         simp [q.val.isLt, e_in, rRedWhp]
     rwa [sum_sub_distrib, hsum_T₂, hsum_exp]
   · rw [ENNReal.ofReal_mul (Nat.cast_nonneg r), ENNReal.ofReal_natCast]

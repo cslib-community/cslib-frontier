@@ -44,7 +44,7 @@ theorem removeNone_permCongr_option {α β : Type*} (e : α ≃ β) (f : Perm (O
 
 /-- After inserting a point at each of two distinct corners, splicing the two new outgoing
 successors and deleting the inserted points is the original outgoing corner splice. -/
-theorem removeNone_twice_insertAfter_mul_swap {α : Type} [DecidableEq α]
+theorem removeNone_twice_insertAfter_mul_swap {α : Type*} [DecidableEq α]
     (f : Perm α) (h k : α) (hk : h ≠ k) :
     removeNone (removeNone (insertAfter (insertAfter f h) (some k) *
       swap (some none) none)) = f * swap h k :=

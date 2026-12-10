@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordReduction
 import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Crypto.Computational.OneWay.Normalize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # The pseudoentropy prediction gap from one-wayness
@@ -68,23 +68,12 @@ private theorem exists_advice_budget_le {advice : ℕ → List Bool}
     ∃ c' d' : ℕ, ∀ n word,
       c * ((encAdvisedInput ((n, advice n), word)).length + 1) ^ d ≤
         c' * ((encProd encUnary encBits (n, word)).length + 1) ^ d' := by
-  obtain ⟨C, D, hC⟩ := polynomiallyBounded_iff_le.mp hadvice
-  refine ⟨c * (2 * C + 4) ^ d, (D + 1) * d, fun n word => ?_⟩
-  simp only [encAdvisedInput, length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-  set L := 2 * n + 1 + word.length + 1 with hL
-  have hLD : L ≤ L ^ (D + 1) := Nat.le_self_pow (Nat.succ_ne_zero D) L
-  have hCL : C * (n + 1) ^ D ≤ C * L ^ (D + 1) :=
-    Nat.mul_le_mul_left C
-      ((Nat.pow_le_pow_left (by omega) D).trans (Nat.pow_le_pow_right (by omega) (Nat.le_succ D)))
-  have hC1 : C ≤ C * L ^ (D + 1) := Nat.le_mul_of_pos_right C (by omega)
-  have hbase : 2 * (2 * n + 1 + (advice n).length) + 1 + word.length + 1 ≤
-      (2 * C + 4) * L ^ (D + 1) := by
-    have := hC n
-    rw [add_mul, mul_assoc]
-    omega
-  calc c * (2 * (2 * n + 1 + (advice n).length) + 1 + word.length + 1) ^ d
-      ≤ c * ((2 * C + 4) * L ^ (D + 1)) ^ d := Nat.mul_le_mul_left c (Nat.pow_le_pow_left hbase d)
-    _ = c * (2 * C + 4) ^ d * L ^ ((D + 1) * d) := by rw [mul_pow, ← pow_mul, mul_assoc]
+  have hpoly : PolyBounded (fun p : ℕ × List Bool => (encProd encUnary encBits p).length)
+      (fun p => c * ((encAdvisedInput ((p.1, advice p.1), p.2)).length + 1) ^ d) := by
+    obtain ⟨C, D, hC⟩ := polynomiallyBounded_iff_le.mp hadvice
+    growth_poly [encAdvisedInput]
+  obtain ⟨c', d', h⟩ := hpoly.exists_le
+  exact ⟨c', d', fun n word => h (n, word)⟩
 
 /-- **The prediction gap relative to fixed advice.** If inverting `f` is hard with a polynomially
 bounded advice family, then every uniform strict PPT word predictor reading the same advice
@@ -116,15 +105,14 @@ theorem eventually_prediction_entropy_le_withAdvice {f : List Bool → List Bool
         ((ℕ × List Bool) × List Bool) × List Bool)
     (encProd (encProd encAdvisedInput (encProd encUnary encBits))
       encBits) (encProd encAdvisedInput encBits) by fun_prop)
+  have := hhard.inversion_negligible _ (isPPTOn_wordInverter (evaluate := advisedEvaluate)
+    (parameter := fun ((n, _), _) => n) (image := fun ((_, _), image) => image) hf hevaluate
+    (by fun_prop) (by fun_prop) c' d' 3)
   have hloss : Negligible (fun n => 128 * (dyadicSize (16 * hashCount n) : ℝ≥0) ^ 2 *
       Game.succProbability (ProbComp.eval (inversionGame f
         (fun n image => wordInverter f (advisedEvaluate ((n, advice n), image)) c' d' 3 n image)
           n))) := by
-    simpa only [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow] using
-      (hhard.inversion_negligible _ (isPPTOn_wordInverter (evaluate := advisedEvaluate)
-        (parameter := fun ((n, _), _) => n) (image := fun ((_, _), image) => image) hf hevaluate
-        (by fun_prop) (by fun_prop) c' d' 3)).polynomiallyBounded_mul
-        (show PolynomiallyBounded (fun n => 128 * dyadicSize (16 * hashCount n) ^ 2) by fun_prop)
+    negligible
   filter_upwards [hloss.eventually_le_inv_polynomial hashCount_polynomiallyBounded
     (fun n => Nat.pos_of_ne_zero (NeZero.ne (hashCount n))), eventually_ge_atTop 8]
     with n hsmall hn

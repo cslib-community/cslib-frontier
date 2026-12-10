@@ -91,7 +91,6 @@ open Finset in
 verifier rejects every malformed answer before decoding. -/
 theorem commutingWinProb_pauliBraidingCHSHGame_le [Nonempty (Fin n)]
     [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-    [NonnegSpectrumClass ℝ 𝒜]
     (S : CommutingStrategy (PauliBraidingQuestion n Bool) (PauliBraidingQuestion n Bool)
       ((Bool × Bool) ⊕ Bool) ((Bool × Bool) ⊕ Bool) 𝒜)
     (roles : Bool) (p : ↥(oddPairs (Fin n))) :
@@ -136,7 +135,7 @@ section Scores
 open scoped BigOperators Real
 
 variable [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ 𝒜] [Nonempty (Fin n)]
+  [Nonempty (Fin n)]
 
 omit [IsOrderedAddMonoid 𝒜] in
 /-- The anticommutation branch score is the uniform mean over physical role assignments

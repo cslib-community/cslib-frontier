@@ -412,9 +412,9 @@ enc_structure encGaussState : GaussState where
 /-- Exact complex value represented by a `GaussState` of width `k`:
 `2^{cnt2} (1 + i)^{cntPos} (1 - i)^{cntNeg} ∑_{x : Fin k →
   Bool, Holds rows x} i^{evalPhaseZ4 x}`. -/
-@[expose] noncomputable def GaussState.eval (k : ℕ) (st : GaussState) : ℂ := by
-  classical
-  exact (2 : ℂ) ^ st.cnt2 * (1 + Complex.I) ^ st.cntPos * (1 - Complex.I) ^ st.cntNeg *
+@[expose] noncomputable def GaussState.eval (k : ℕ) (st : GaussState) : ℂ :=
+  open scoped Classical in
+  (2 : ℂ) ^ st.cnt2 * (1 + Complex.I) ^ st.cntPos * (1 - Complex.I) ^ st.cntNeg *
     ∑ x : Fin k → Bool,
       let xl := List.ofFn x
       if XORSAT.Dense.Holds st.rows xl then

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import CslibFrontier.Tactic.UpdateSimp
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Program
 
 /-!
@@ -35,18 +36,15 @@ theorem exec_logarithm {w : ℕ} (x : Data 128)
       ∀ i, 4 ≤ i.val → i ≠ Reg.depth → i ≠ Reg.zero → i ≠ Reg.one →
         i ≠ Reg.two → i ≠ Reg.four → y.regs i = x.regs i := by
   unfold logarithm
-  have fit (v : ℕ) (hv : v ≤ 8) : Fits w v := hw.of_le (by omega)
-  wram_exec [fit]
-  wram_call (NatClog.exec _ (hw.of_le (by omega))
-    (by wram_simp [NatClog.arg]; exact hw.of_le (by omega))
-    (by wram_simp [NatClog.arg]; exact hw.of_le (by omega))) canonical
-    (Fin.castLE_injective _) with t ⟨result, memory, _, _⟩
-  wram_exec [NatClog.result, result]
+  wram_exec *
+  wram_call (NatClog.exec _ (by fits) (by wram_simp [NatClog.arg]; fits)
+      (by wram_simp [NatClog.arg]; fits)) canonical (Fin.castLE_injective _)
+    with t ⟨result, memory, _, _⟩
+  wram_exec * [NatClog.result, result]
   wram_simp [NatClog.arg, memory, result]
   intro i hi hd h0 h1 h2 h4
+  have hlow0 : i ≠ Reg.low0 := fun h => by subst i; contradiction
   rw [Data.set_regs_of_ne hd, Data.extend_castLE_regs_of_le _ _ i hi]
-  simp only [Data.set_regs, Function.update_of_ne (show i ≠ Reg.low0 by
-    intro h; subst i; contradiction), Function.update_of_ne h0,
-    Function.update_of_ne h1, Function.update_of_ne h2, Function.update_of_ne h4]
+  update_simp [Data.set_regs]
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime

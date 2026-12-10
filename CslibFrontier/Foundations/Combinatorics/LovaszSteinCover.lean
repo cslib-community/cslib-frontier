@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -73,9 +73,7 @@ theorem exists_cover_card_le_of_mul_le_card_hit {S β : Type*} [Fintype S] [None
   have hScard : (0 : ℝ) < Fintype.card S := by exact_mod_cast Fintype.card_pos (α := S)
   have hp1 : p ≤ 1 := by
     obtain ⟨w₀, hw₀⟩ := hW
-    have hle : ((univ.filter (hit · w₀)).card : ℝ) ≤ Fintype.card S := by
-      exact_mod_cast (card_filter_le (univ : Finset S) (hit · w₀)).trans_eq card_univ
-    nlinarith [hdeg w₀ hw₀]
+    cast_nlinarith [hdeg w₀ hw₀, (card_filter_le (univ : Finset S) (hit · w₀)).trans_eq card_univ]
   let pick (U : Finset β) : S :=
     (exists_max_image (univ : Finset S) (fun s => (U.filter (hit s ·)).card) univ_nonempty).choose
   have hpick (U : Finset β) (s : S) :
@@ -108,12 +106,9 @@ theorem exists_cover_card_le_of_mul_le_card_hit {S β : Type*} [Fintype S] [None
         (card_nsmul_le_card_nsmul (s := U i) (t := univ) (fun w s => hit s w)
           (fun w hw => hdeg w (hU_sub i hw))
           (fun s _ => by exact_mod_cast hpick (U i) s))
-    have hpart :
-        (((U i).filter (hit (pick (U i)) ·)).card : ℝ) + (U (i + 1)).card = (U i).card := by
-      exact_mod_cast card_filter_add_card_filter_not (p := fun w => hit (pick (U i)) w) (s := U i)
     have hhit_ge : (U i).card * p ≤ ((U i).filter (hit (pick (U i)) ·)).card := by
       nlinarith
-    linarith
+    cast_linarith [card_filter_add_card_filter_not (p := fun w => hit (pick (U i)) w) (s := U i)]
   have hU_pow : ∀ k, ((U k).card : ℝ) ≤ W.card * (1 - p) ^ k := by
     intro k
     induction k with

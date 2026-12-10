@@ -28,15 +28,15 @@ namespace Turing.MultiTapePTM.BlockComputation.ImplicitPath
 theorem provider_le (k σ n : ℕ) (p : Fin (k * 3)) : provider k (σ, n) p ≤ n := by
   unfold provider
   rcases finProdFinEquiv.symm p with ⟨h, δ⟩
-  cases hs : ScheduleRead.search k (h + 1) (σ, n, δ) with
+  cases hs : ScheduleRead.search k (h + 1) ⟨σ, n, δ⟩ with
   | none => simp [hs]
   | some j =>
-    have hj := ScheduleRead.searchIterate_latest_bound k (h + 1) (σ, n, δ) n j hs
+    have hj := ScheduleRead.searchIterate_latest_bound k (h + 1) ⟨σ, n, δ⟩ n j hs
     simp only [hs, Option.map_some, Option.getD_some]
     omega
 
 /-- Every numeric child of a positive parent is strictly earlier, even malformed requests. -/
-theorem child_lt (k σ q n j : ℕ) (hn : 0 < n) : child k (σ, q, n, j) < n := by
+theorem child_lt (k σ q n j : ℕ) (hn : 0 < n) : child k ⟨σ, q, n, j⟩ < n := by
   cases n with
   | zero => omega
   | succ n =>
@@ -50,14 +50,14 @@ theorem child_lt (k σ q n j : ℕ) (hn : 0 < n) : child k (σ, q, n, j) < n := 
     · omega
 
 /-- No child advances the current interval. -/
-theorem child_le (k σ q n j : ℕ) : child k (σ, q, n, j) ≤ n := by
+theorem child_le (k σ q n j : ℕ) : child k ⟨σ, q, n, j⟩ ≤ n := by
   cases n with
   | zero => simp [child]
   | succ n => exact (child_lt k σ q (n + 1) j (by omega)).le
 
 /-- Numeric navigation agrees with the existing functional tree's typed child map. -/
 theorem child_eq {k q : ℕ} (σ : ℕ) (n : ℕ) (j : Fin (k * 3 + 1)) :
-    child k (σ, q, n, j) =
+    child k ⟨σ, q, n, j⟩ =
       BlockComputation.child (scheduleOfNat k q σ) n j := by
   cases n with
   | zero => rfl
@@ -74,7 +74,7 @@ theorem child_eq {k q : ℕ} (σ : ℕ) (n : ℕ) (j : Fin (k * 3 + 1)) :
     · simp [child, hn, BlockComputation.child]
 
 private theorem foldl_child_eq {k q : ℕ} (σ : ℕ) (path : List (Fin (k * 3 + 1))) (n : ℕ) :
-    (path.map Fin.val).foldl (fun index j => child k (σ, q, index, j)) n =
+    (path.map Fin.val).foldl (fun index j => child k ⟨σ, q, index, j⟩) n =
       path.foldl (BlockComputation.child (scheduleOfNat k q σ)) n := by
   induction path generalizing n with
   | nil => rfl
@@ -92,7 +92,7 @@ theorem walk_eq {k q : ℕ} (σ : ℕ) (path : List (Fin (k * 3 + 1))) :
 theorem walk_le (k σ q : ℕ) (path : List ℕ) : walk k (σ, q, path) ≤ q := by
   unfold walk
   have hfold (path : List ℕ) (n : ℕ) :
-      path.foldl (fun index j => child k (σ, q, index, j)) n ≤ n := by
+      path.foldl (fun index j => child k ⟨σ, q, index, j⟩) n ≤ n := by
     induction path generalizing n with
     | nil => exact le_rfl
     | cons j path ih =>

@@ -100,18 +100,24 @@ Exercise 11.8 (p. 299): `v({a, b}) = 2`, `v({a}) = α`, `v({b}) = β`, `v(∅) =
   | 0 => aliceImpossVal α β
   | 1 => bobImpossVal
 
+/-- Swapping the two items `0` and `1` exchanges `α` and `β` in Alice's valuation. -/
+private def swapFin2 : Fin 2 ≃ Fin 2 := Equiv.swap 0 1
+
+private theorem aliceImpossVal_map_swap (α β : ℝ) (S : Finset (Fin 2)) :
+    aliceImpossVal α β (S.map swapFin2.toEmbedding) = aliceImpossVal β α S := by
+  simp only [aliceImpossVal, Finset.mem_map_equiv]
+  change (if (1 : Fin 2) ∈ S ∧ (0 : Fin 2) ∈ S then (2 : ℝ) else if (1 : Fin 2) ∈ S then α
+    else if (0 : Fin 2) ∈ S then β else 0) = _
+  by_cases h0 : (0 : Fin 2) ∈ S <;> by_cases h1 : (1 : Fin 2) ∈ S <;> simp [h0, h1]
+
 /-- Every subset of `Fin 2` is one of `∅`, `{0}`, `{1}`, or `Finset.univ`. -/
 private theorem finset_fin2_cases (S : Finset (Fin 2)) :
     S = ∅ ∨ S = {0} ∨ S = {1} ∨ S = Finset.univ := by
   by_cases h0 : (0 : Fin 2) ∈ S <;> by_cases h1 : (1 : Fin 2) ∈ S
-  · refine Or.inr (Or.inr (Or.inr ?_))
-    ext x; fin_cases x <;> simp [h0, h1]
-  · refine Or.inr (Or.inl ?_)
-    ext x; fin_cases x <;> simp [h0, h1]
-  · refine Or.inr (Or.inr (Or.inl ?_))
-    ext x; fin_cases x <;> simp [h0, h1]
-  · refine Or.inl ?_
-    ext x; fin_cases x <;> simp [h0, h1]
+  · exact Or.inr (Or.inr (Or.inr (by ext x; fin_cases x <;> simp [h0, h1])))
+  · exact Or.inr (Or.inl (by ext x; fin_cases x <;> simp [h0, h1]))
+  · exact Or.inr (Or.inr (Or.inl (by ext x; fin_cases x <;> simp [h0, h1])))
+  · exact Or.inl (by ext x; fin_cases x <;> simp [h0, h1])
 
 @[simp] theorem aliceImpossVal_empty (α β : ℝ) : aliceImpossVal α β ∅ = 0 := by
   simp [aliceImpossVal]
@@ -129,9 +135,13 @@ private theorem finset_fin2_cases (S : Finset (Fin 2)) :
 theorem aliceImpossVal_mono {α β : ℝ} (hα0 : 0 ≤ α) (hβ0 : 0 ≤ β) (hα2 : α ≤ 2) (hβ2 : β ≤ 2)
     {S T : Finset (Fin 2)} (hST : S ⊆ T) :
     aliceImpossVal α β S ≤ aliceImpossVal α β T := by
-  rcases finset_fin2_cases S with rfl | rfl | rfl | rfl <;>
-    rcases finset_fin2_cases T with rfl | rfl | rfl | rfl <;>
-    simp_all [Finset.subset_iff]
+  unfold aliceImpossVal
+  by_cases h0 : (0 : Fin 2) ∈ S <;> by_cases h1 : (1 : Fin 2) ∈ S
+  · simp [h0, h1, hST h0, hST h1]
+  · by_cases h1' : (1 : Fin 2) ∈ T <;> simp [h0, h1, hST h0, h1', hα2]
+  · by_cases h0' : (0 : Fin 2) ∈ T <;> simp [h0, h1, hST h1, h0', hβ2]
+  · by_cases h0' : (0 : Fin 2) ∈ T <;> by_cases h1' : (1 : Fin 2) ∈ T <;>
+      simp [h0, h1, h0', h1', hα0, hβ0]
 
 /-- The allocation giving `{0}` (`a`) to Alice and `{1}` (`b`) to Bob. -/
 @[expose] def allocAliceA : Allocation (Fin 2) (Fin 2) where
@@ -151,28 +161,51 @@ theorem welfare_allocAliceB (α β : ℝ) :
     welfare (itemPriceImpossProfile α β) allocAliceB = β + 2 := by
   simp [welfare, Fin.sum_univ_two, itemPriceImpossProfile, allocAliceB, bobImpossVal]
 
+/-- Swapping items `0` and `1` across every bidder's bundle. -/
+private def swapAlloc (a : Allocation (Fin 2) (Fin 2)) : Allocation (Fin 2) (Fin 2) where
+  bundle i := (a.bundle i).map swapFin2.toEmbedding
+  disjoint _ _ h := (Finset.disjoint_map _).2 (a.disjoint h)
+
+private theorem swapAlloc_invol (a : Allocation (Fin 2) (Fin 2)) : swapAlloc (swapAlloc a) = a :=
+  Allocation.ext (funext fun i => by ext x; simp [swapAlloc, swapFin2])
+
+private theorem welfare_swapAlloc (α β : ℝ) (a : Allocation (Fin 2) (Fin 2)) :
+    welfare (itemPriceImpossProfile β α) (swapAlloc a) =
+      welfare (itemPriceImpossProfile α β) a := by
+  simp only [welfare, Fin.sum_univ_two, itemPriceImpossProfile, swapAlloc,
+    aliceImpossVal_map_swap, bobImpossVal, Finset.map_nonempty]
+
 /-- When `0 < β < α`, every socially optimal allocation gives Alice `{0}` and Bob `{1}`. -/
 theorem optimal_itemPriceImposs_of_gt {α β : ℝ} (hα0 : 0 < α) (hβα : β < α)
     {a : Allocation (Fin 2) (Fin 2)}
     (hopt : ∀ b : Allocation (Fin 2) (Fin 2),
       welfare (itemPriceImpossProfile α β) b ≤ welfare (itemPriceImpossProfile α β) a) :
     a = allocAliceA := by
-  have hle : α + 2 ≤ welfare (itemPriceImpossProfile α β) a := by
-    simpa only [welfare_allocAliceA] using hopt allocAliceA
+  have hle : α + 2 ≤ aliceImpossVal α β (a.bundle 0) + bobImpossVal (a.bundle 1) := by
+    have h := hopt allocAliceA
+    rw [welfare_allocAliceA] at h
+    simpa only [welfare, Fin.sum_univ_two, itemPriceImpossProfile] using h
   have hdisj : Disjoint (a.bundle 0) (a.bundle 1) := a.disjoint (by decide : (0 : Fin 2) ≠ 1)
-  have h01 : a.bundle 0 = {0} ∧ a.bundle 1 = {1} := by
-    rcases finset_fin2_cases (a.bundle 0) with h0 | h0 | h0 | h0 <;>
-      rcases finset_fin2_cases (a.bundle 1) with h1 | h1 | h1 | h1 <;>
-      simp only [welfare, Fin.sum_univ_two, itemPriceImpossProfile, h0, h1,
-        aliceImpossVal_empty, aliceImpossVal_zero, aliceImpossVal_one, aliceImpossVal_univ,
-        bobImpossVal, Finset.not_nonempty_empty, Finset.singleton_nonempty,
-        Finset.univ_nonempty, ↓reduceIte] at hle hdisj
-    all_goals first | exact ⟨h0, h1⟩ | linarith | (exfalso; revert hdisj; decide)
-  apply Allocation.ext
-  funext i
-  fin_cases i
-  · exact h01.1
-  · exact h01.2
+  have h1_ne : (a.bundle 1).Nonempty := by
+    by_contra hemp
+    simp only [bobImpossVal, hemp, ↓reduceIte, add_zero] at hle
+    rcases finset_fin2_cases (a.bundle 0) with h0 | h0 | h0 | h0 <;> simp [h0] at hle <;> linarith
+  have h0_eq : a.bundle 0 = {0} := by
+    simp only [bobImpossVal, h1_ne, ↓reduceIte] at hle
+    rcases finset_fin2_cases (a.bundle 0) with h0 | h0 | h0 | h0
+    · simp [h0] at hle; linarith
+    · exact h0
+    · simp [h0] at hle; linarith
+    · obtain ⟨x, hx⟩ := h1_ne
+      exact (Finset.disjoint_left.1 hdisj (h0 ▸ Finset.mem_univ x) hx).elim
+  have h1_eq : a.bundle 1 = {1} := by
+    obtain ⟨x, hx⟩ := h1_ne
+    have h0not : (0 : Fin 2) ∉ a.bundle 1 :=
+      Finset.disjoint_left.1 hdisj (h0_eq ▸ Finset.mem_singleton_self 0)
+    have h1in : (1 : Fin 2) ∈ a.bundle 1 := by
+      fin_cases x <;> first | exact absurd hx h0not | exact hx
+    ext y; fin_cases y <;> simp [h0not, h1in]
+  exact Allocation.ext (funext fun i => by fin_cases i <;> assumption)
 
 /-- When `0 < α < β`, every socially optimal allocation gives Alice `{1}` and Bob `{0}`. -/
 theorem optimal_itemPriceImposs_of_lt {α β : ℝ} (hβ0 : 0 < β) (hαβ : α < β)
@@ -180,41 +213,29 @@ theorem optimal_itemPriceImposs_of_lt {α β : ℝ} (hβ0 : 0 < β) (hαβ : α 
     (hopt : ∀ b : Allocation (Fin 2) (Fin 2),
       welfare (itemPriceImpossProfile α β) b ≤ welfare (itemPriceImpossProfile α β) a) :
     a = allocAliceB := by
-  have hle : β + 2 ≤ welfare (itemPriceImpossProfile α β) a := by
-    simpa only [welfare_allocAliceB] using hopt allocAliceB
-  have hdisj : Disjoint (a.bundle 0) (a.bundle 1) := a.disjoint (by decide : (0 : Fin 2) ≠ 1)
-  have h01 : a.bundle 0 = {1} ∧ a.bundle 1 = {0} := by
-    rcases finset_fin2_cases (a.bundle 0) with h0 | h0 | h0 | h0 <;>
-      rcases finset_fin2_cases (a.bundle 1) with h1 | h1 | h1 | h1 <;>
-      simp only [welfare, Fin.sum_univ_two, itemPriceImpossProfile, h0, h1,
-        aliceImpossVal_empty, aliceImpossVal_zero, aliceImpossVal_one, aliceImpossVal_univ,
-        bobImpossVal, Finset.not_nonempty_empty, Finset.singleton_nonempty,
-        Finset.univ_nonempty, ↓reduceIte] at hle hdisj
-    all_goals first | exact ⟨h0, h1⟩ | linarith | (exfalso; revert hdisj; decide)
-  apply Allocation.ext
-  funext i
-  fin_cases i
-  · exact h01.1
-  · exact h01.2
+  have h : swapAlloc a = allocAliceA :=
+    optimal_itemPriceImposs_of_gt hβ0 hαβ fun b => by
+      simpa only [welfare_swapAlloc, swapAlloc_invol] using hopt (swapAlloc b)
+  rw [← swapAlloc_invol a, h]
+  exact Allocation.ext (funext fun i => by fin_cases i <;> decide)
 
 /-! ### Demand-correspondence invariance outside the two incompatible quadrants -/
 
-/-- Outside the quadrant `p 1 < 1 ∧ 1 < p 0`, Alice never demands `{1}` for any `β ∈ (0, 1)`. -/
-private theorem not_isDemand_one_of_not_regionB {α β : ℝ} (hβ1 : β < 1) {p : Fin 2 → ℝ}
+/-- Outside the quadrant `p 1 < 1 ∧ 1 < p 0`, `{1}` is strictly dominated in Alice's utility by
+either `∅` (when `1 ≤ p 1`) or `Finset.univ` (when `p 0 ≤ 1`) whenever `β < 1`. -/
+private theorem exists_strict_dom_one_of_not_regionB {α β : ℝ} (hβ1 : β < 1) {p : Fin 2 → ℝ}
     (hreg : ¬ (p 1 < 1 ∧ 1 < p 0)) :
-    ¬ IsDemand (aliceImpossVal α β) p {1} := by
-  intro hdem
+    ∃ U : Finset (Fin 2), U ≠ {1} ∧
+      aliceImpossVal α β {1} - ∑ j ∈ ({1} : Finset (Fin 2)), p j <
+        aliceImpossVal α β U - ∑ j ∈ U, p j := by
   by_cases hp1 : 1 ≤ p 1
-  · have h := hdem ∅
-    simp only [aliceImpossVal_empty, aliceImpossVal_one, Finset.sum_empty,
-      Finset.sum_singleton, sub_zero] at h
+  · refine ⟨∅, by decide, ?_⟩
+    simp only [aliceImpossVal_one, aliceImpossVal_empty, Finset.sum_singleton, Finset.sum_empty,
+      sub_zero]
     linarith
-  · have hp0 : p 0 ≤ 1 := by
-      push Not at hreg hp1
-      exact hreg hp1
-    have h := hdem Finset.univ
-    simp only [aliceImpossVal_univ, aliceImpossVal_one, Fin.sum_univ_two,
-      Finset.sum_singleton] at h
+  · have hp0 : p 0 ≤ 1 := by push Not at hreg hp1; exact hreg hp1
+    refine ⟨Finset.univ, by decide, ?_⟩
+    simp only [aliceImpossVal_one, aliceImpossVal_univ, Finset.sum_singleton, Fin.sum_univ_two]
     linarith
 
 /-- Outside the quadrant `p 1 < 1 ∧ 1 < p 0`, Alice's demand correspondence is independent of
@@ -222,77 +243,49 @@ private theorem not_isDemand_one_of_not_regionB {α β : ℝ} (hβ1 : β < 1) {p
 theorem isDemand_aliceImpossVal_iff_of_not_regionB {α β₁ β₂ : ℝ} (hβ₁ : β₁ < 1) (hβ₂ : β₂ < 1)
     {p : Fin 2 → ℝ} (hreg : ¬ (p 1 < 1 ∧ 1 < p 0)) (T : Finset (Fin 2)) :
     IsDemand (aliceImpossVal α β₁) p T ↔ IsDemand (aliceImpossVal α β₂) p T := by
-  have hdir : ∀ {γ₁ γ₂ : ℝ}, γ₁ < 1 → γ₂ < 1 →
-      IsDemand (aliceImpossVal α γ₁) p T → IsDemand (aliceImpossVal α γ₂) p T := by
-    intro γ₁ γ₂ hγ₁ hγ₂ hT
-    have hTne : T ≠ {1} := fun heq => not_isDemand_one_of_not_regionB hγ₁ hreg (heq ▸ hT)
-    have hTeq : aliceImpossVal α γ₂ T = aliceImpossVal α γ₁ T := by
-      rcases finset_fin2_cases T with rfl | rfl | rfl | rfl
-      · simp
-      · simp
-      · exact (hTne rfl).elim
-      · simp
-    intro S
-    rw [hTeq]
+  have hval_ne {γ₁ γ₂ : ℝ} {S : Finset (Fin 2)} (hS : S ≠ {1}) :
+      aliceImpossVal α γ₂ S = aliceImpossVal α γ₁ S := by
     rcases finset_fin2_cases S with rfl | rfl | rfl | rfl
-    · simpa using hT ∅
-    · simpa using hT {0}
-    · by_cases hp1 : 1 ≤ p 1
-      · have h0 := hT ∅
-        simp only [aliceImpossVal_empty, aliceImpossVal_one, Finset.sum_empty,
-          Finset.sum_singleton, sub_zero] at h0 ⊢
-        linarith
-      · have hp0 : p 0 ≤ 1 := by push Not at hreg hp1; exact hreg hp1
-        have hu := hT Finset.univ
-        simp only [aliceImpossVal_univ, aliceImpossVal_one, Fin.sum_univ_two,
-          Finset.sum_singleton] at hu ⊢
-        linarith
-    · simpa using hT Finset.univ
+    · simp
+    · simp
+    · exact absurd rfl hS
+    · simp
+  have hdir {γ₁ γ₂ : ℝ} (hγ₁ : γ₁ < 1) (hγ₂ : γ₂ < 1)
+      (hT : IsDemand (aliceImpossVal α γ₁) p T) : IsDemand (aliceImpossVal α γ₂) p T := by
+    have hTne : T ≠ {1} := fun heq => by
+      obtain ⟨U, -, hlt⟩ := exists_strict_dom_one_of_not_regionB (α := α) hγ₁ hreg
+      linarith [hT U, heq ▸ hT U]
+    intro S
+    rw [hval_ne (γ₁ := γ₁) (γ₂ := γ₂) hTne]
+    by_cases hS : S = {1}
+    · subst hS
+      obtain ⟨U, hUne, hlt⟩ := exists_strict_dom_one_of_not_regionB (α := α) hγ₂ hreg
+      exact hlt.le.trans (hval_ne hUne ▸ hT U)
+    · rw [hval_ne (γ₁ := γ₁) (γ₂ := γ₂) hS]; exact hT S
   exact ⟨hdir hβ₁ hβ₂, hdir hβ₂ hβ₁⟩
-
-/-- Swapping the two items `0` and `1` exchanges `α` and `β` in Alice's valuation. -/
-private def swapFin2 : Fin 2 ≃ Fin 2 := Equiv.swap 0 1
-
-private theorem aliceImpossVal_map_swap (α β : ℝ) (S : Finset (Fin 2)) :
-    aliceImpossVal α β (S.map swapFin2.toEmbedding) = aliceImpossVal β α S := by
-  rcases finset_fin2_cases S with rfl | rfl | rfl | rfl
-  · simp [swapFin2]
-  · have h : ({0} : Finset (Fin 2)).map swapFin2.toEmbedding = {1} := by decide
-    rw [h]; simp
-  · have h : ({1} : Finset (Fin 2)).map swapFin2.toEmbedding = {0} := by decide
-    rw [h]; simp
-  · have h : (Finset.univ : Finset (Fin 2)).map swapFin2.toEmbedding = Finset.univ := by decide
-    rw [h]; simp
 
 private theorem isDemand_aliceImpossVal_swap_iff (α β : ℝ) (p : Fin 2 → ℝ) (T : Finset (Fin 2)) :
     IsDemand (aliceImpossVal α β) p T ↔
       IsDemand (aliceImpossVal β α) (p ∘ swapFin2) (T.map swapFin2.toEmbedding) := by
-  have hsum : ∀ S : Finset (Fin 2),
-      ∑ j ∈ S.map swapFin2.toEmbedding, (p ∘ swapFin2) j = ∑ j ∈ S, p j := by
-    intro S
+  have hsum (q : Fin 2 → ℝ) (S : Finset (Fin 2)) :
+      ∑ j ∈ S.map swapFin2.toEmbedding, (q ∘ swapFin2) j = ∑ j ∈ S, q j := by
     rw [Finset.sum_map]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    change p (swapFin2 (swapFin2 j)) = p j
-    simp [swapFin2]
-  have hval : ∀ S : Finset (Fin 2),
-      aliceImpossVal β α (S.map swapFin2.toEmbedding) = aliceImpossVal α β S := by
-    intro S
-    exact aliceImpossVal_map_swap β α S
-  constructor
-  · intro hT S
-    have hS' : S = (S.map swapFin2.toEmbedding).map swapFin2.toEmbedding := by
-      ext j
-      simp only [Finset.mem_map, Equiv.coe_toEmbedding]
-      refine ⟨fun hj => ⟨swapFin2 j, ⟨j, hj, rfl⟩, by simp [swapFin2]⟩, ?_⟩
-      rintro ⟨_, ⟨x, hx, rfl⟩, rfl⟩
-      simpa [swapFin2] using hx
-    rw [hval T, hsum T]
-    conv_lhs => rw [hS']
-    rw [hval (S.map swapFin2.toEmbedding), hsum (S.map swapFin2.toEmbedding)]
-    exact hT (S.map swapFin2.toEmbedding)
-  · intro hT S
-    have h := hT (S.map swapFin2.toEmbedding)
-    rwa [hval T, hsum T, hval S, hsum S] at h
+    exact Finset.sum_congr rfl fun j _ => congrArg q (Equiv.swap_apply_self _ _ j)
+  have hq_inv (q : Fin 2 → ℝ) : (q ∘ swapFin2) ∘ swapFin2 = q :=
+    funext fun j => congrArg q (Equiv.swap_apply_self _ _ j)
+  have hdir {α' β' : ℝ} {q : Fin 2 → ℝ} {U : Finset (Fin 2)}
+      (hU : IsDemand (aliceImpossVal α' β') q U) :
+      IsDemand (aliceImpossVal β' α') (q ∘ swapFin2) (U.map swapFin2.toEmbedding) := fun S => by
+    have h := hU (S.map swapFin2.toEmbedding)
+    rw [aliceImpossVal_map_swap, hsum q U]
+    have hS : ∑ j ∈ S.map swapFin2.toEmbedding, q j = ∑ j ∈ S, (q ∘ swapFin2) j := by
+      simpa only [hq_inv] using hsum (q ∘ swapFin2) S
+    rwa [aliceImpossVal_map_swap, hS] at h
+  refine ⟨hdir, fun h => ?_⟩
+  have h' := hdir h
+  have hT : (T.map swapFin2.toEmbedding).map swapFin2.toEmbedding = T := by
+    ext j; simp [swapFin2]
+  rwa [hq_inv p, hT] at h'
 
 /-- Outside the quadrant `p 0 < 1 ∧ 1 < p 1`, Alice's demand correspondence is independent of
 `α ∈ (0, 1)` ([BlumrosenNisan2007], Exercise 11.8, p. 299). -/
@@ -383,31 +376,15 @@ private theorem eval_eq_of_oracle_eq_on_queried {M : Type} {α : Type}
 private theorem pairwise_le_avoids_quadrant {L : List (Fin 2 → ℝ)}
     (hL : L.Pairwise (fun p q => ∀ j, p j ≤ q j)) :
     (∀ p ∈ L, ¬ (p 0 < 1 ∧ 1 < p 1)) ∨ (∀ p ∈ L, ¬ (p 1 < 1 ∧ 1 < p 0)) := by
-  induction L with
-  | nil => exact Or.inl fun _ h => by cases h
-  | cons p₀ rest ih =>
-    rcases List.pairwise_cons.mp hL with ⟨hhead, htail⟩
-    by_cases hA : p₀ 0 < 1 ∧ 1 < p₀ 1
-    · refine Or.inr fun p hp => ?_
-      rcases List.mem_cons.mp hp with rfl | hrest
-      · intro hB; linarith
-      · have hle1 : p₀ 1 ≤ p 1 := hhead p hrest 1
-        intro hB; linarith
-    · by_cases hB : p₀ 1 < 1 ∧ 1 < p₀ 0
-      · refine Or.inl fun p hp => ?_
-        rcases List.mem_cons.mp hp with rfl | hrest
-        · exact hA
-        · have hle0 : p₀ 0 ≤ p 0 := hhead p hrest 0
-          intro hA'; linarith
-      · rcases ih htail with hnoA | hnoB
-        · refine Or.inl fun p hp => ?_
-          rcases List.mem_cons.mp hp with rfl | hrest
-          · exact hA
-          · exact hnoA p hrest
-        · refine Or.inr fun p hp => ?_
-          rcases List.mem_cons.mp hp with rfl | hrest
-          · exact hB
-          · exact hnoB p hrest
+  by_contra h
+  push Not at h
+  obtain ⟨⟨p, hpL, hp0, hp1⟩, ⟨q, hqL, hq1, hq0⟩⟩ := h
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hpL
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hqL
+  rcases lt_trichotomy i j with hij | rfl | hji
+  · linarith [List.pairwise_iff_getElem.1 hL i j hi hj hij 1]
+  · linarith
+  · linarith [List.pairwise_iff_getElem.1 hL j i hj hi hji 0]
 
 /-- Helper: splicing an oracle `o₀` on `queriedPrices o₀ prog` with an auxiliary valid oracle `o₁`
 yields a valid oracle whenever `o₀`'s answers on the trace remain valid for the target valuation. -/
@@ -453,34 +430,25 @@ theorem not_exists_ascendingDemandProg_optimal :
               welfare (itemPriceImpossProfile α β) (prog.eval oracle) := by
   rintro ⟨prog, hasc, hopt⟩
   obtain ⟨o₀, ho₀⟩ := DemandQuery.exists_isValidOracle (aliceImpossVal (1 / 2) (1 / 2))
-  have hAB : allocAliceA = allocAliceB := by
+  obtain ⟨α₁, β₁, α₂, β₂, h1, h2, hv₁, hv₂⟩ :
+      ∃ α₁ β₁ α₂ β₂ : ℝ, (0 < α₁ ∧ α₁ < 1 ∧ 0 < β₁ ∧ β₁ < 1 ∧ β₁ < α₁) ∧
+        (0 < α₂ ∧ α₂ < 1 ∧ 0 < β₂ ∧ β₂ < 1 ∧ α₂ < β₂) ∧
+        (∀ p ∈ queriedPrices o₀ prog, IsDemand (aliceImpossVal α₁ β₁) p (o₀ (.demand p))) ∧
+        (∀ p ∈ queriedPrices o₀ prog, IsDemand (aliceImpossVal α₂ β₂) p (o₀ (.demand p))) := by
     rcases pairwise_le_avoids_quadrant (isAscendingFrom_pairwise o₀ hasc) with hnoA | hnoB
-    · have hB : prog.eval o₀ = allocAliceB :=
-        optimal_itemPriceImposs_of_lt (by norm_num) (by norm_num)
-          (eval_eq_of_avoids_region
-            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionA (by norm_num) (by norm_num)
-              (hnoA p hp) (o₀ (.demand p))).1 (ho₀ p))
-            (hopt (1 / 4) (1 / 2) (by norm_num) (by norm_num) (by norm_num) (by norm_num)))
-      have hA : prog.eval o₀ = allocAliceA :=
-        optimal_itemPriceImposs_of_gt (by norm_num) (by norm_num)
-          (eval_eq_of_avoids_region
-            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionA (by norm_num) (by norm_num)
-              (hnoA p hp) (o₀ (.demand p))).1 (ho₀ p))
-            (hopt (3 / 4) (1 / 2) (by norm_num) (by norm_num) (by norm_num) (by norm_num)))
-      exact hA.symm.trans hB
-    · have hA : prog.eval o₀ = allocAliceA :=
-        optimal_itemPriceImposs_of_gt (by norm_num) (by norm_num)
-          (eval_eq_of_avoids_region
-            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionB (by norm_num) (by norm_num)
-              (hnoB p hp) (o₀ (.demand p))).1 (ho₀ p))
-            (hopt (1 / 2) (1 / 4) (by norm_num) (by norm_num) (by norm_num) (by norm_num)))
-      have hB : prog.eval o₀ = allocAliceB :=
-        optimal_itemPriceImposs_of_lt (by norm_num) (by norm_num)
-          (eval_eq_of_avoids_region
-            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionB (by norm_num) (by norm_num)
-              (hnoB p hp) (o₀ (.demand p))).1 (ho₀ p))
-            (hopt (1 / 2) (3 / 4) (by norm_num) (by norm_num) (by norm_num) (by norm_num)))
-      exact hA.symm.trans hB
+    · refine ⟨3 / 4, 1 / 2, 1 / 4, 1 / 2, by norm_num, by norm_num, ?_, ?_⟩ <;>
+        exact fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionA (by norm_num) (by norm_num)
+          (hnoA p hp) _).1 (ho₀ p)
+    · refine ⟨1 / 2, 1 / 4, 1 / 2, 3 / 4, by norm_num, by norm_num, ?_, ?_⟩ <;>
+        exact fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionB (by norm_num) (by norm_num)
+          (hnoB p hp) _).1 (ho₀ p)
+  rcases h1 with ⟨hα₁, hα₁', hβ₁, hβ₁', hgt⟩
+  rcases h2 with ⟨hα₂, hα₂', hβ₂, hβ₂', hlt⟩
+  have hAB : allocAliceA = allocAliceB :=
+    (optimal_itemPriceImposs_of_gt hα₁ hgt
+        (eval_eq_of_avoids_region hv₁ (hopt _ _ hα₁ hα₁' hβ₁ hβ₁'))).symm.trans
+      (optimal_itemPriceImposs_of_lt hβ₂ hlt
+        (eval_eq_of_avoids_region hv₂ (hopt _ _ hα₂ hα₂' hβ₂ hβ₂')))
   have h0 : ({0} : Finset (Fin 2)) = {1} := congrArg (fun a => a.bundle 0) hAB
   exact absurd h0 (by decide)
 

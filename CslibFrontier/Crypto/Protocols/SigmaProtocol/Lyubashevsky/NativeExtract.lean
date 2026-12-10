@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -162,12 +163,6 @@ private theorem getD_optional_ofFn {m : ℕ} (z : Option (Fin m → ℤ)) (i : F
     ((z.map List.ofFn).getD []).getD i.val 0 = (z.getD 0) i := by
   cases z <;> simp [List.getD_eq_getElem?_getD]
 
-private theorem map_range_eq_ofFn {α : Type} (n : ℕ) (f : ℕ → α) (g : Fin n → α)
-    (h : ∀ i : Fin n, f i.val = g i) : (List.range n).map f = List.ofFn g := by
-  rw [← List.map_coe_finRange_eq_range, List.map_map]
-  conv_rhs => rw [List.ofFn_eq_map]
-  exact List.map_congr_left fun i _ => h i
-
 /-- Canonical typed vectors give exactly the ordered response difference and signed reversed
 challenge difference. This formula is independent of statement matrices and the modulus. -/
 theorem lyubashevskyExtractList_ofFn {m k : ℕ} (c : Fin k → Bool) (z : Option (Fin m → ℤ))
@@ -180,12 +175,10 @@ theorem lyubashevskyExtractList_ofFn {m k : ℕ} (c : Fin k → Bool) (z : Optio
   unfold lyubashevskyExtractList
   dsimp only
   congr 1
-  · apply map_range_eq_ofFn
-    intro i
-    rw [getD_optional_ofFn, getD_optional_ofFn]
-  · apply map_range_eq_ofFn
-    intro i
-    simp [List.getD_eq_getElem?_getD]
+  · rw [List.map_range_eq_ofFn]
+    exact congrArg List.ofFn <| funext fun i => by rw [getD_optional_ofFn, getD_optional_ofFn]
+  · rw [List.map_range_eq_ofFn]
+    exact congrArg List.ofFn <| funext fun i => by simp [List.getD_eq_getElem?_getD]
 
 /-- The complete serialized program: parse, extract, and frame every signed output coordinate. -/
 def lyubashevskyExtractWord (word : List Bool) : List Bool :=

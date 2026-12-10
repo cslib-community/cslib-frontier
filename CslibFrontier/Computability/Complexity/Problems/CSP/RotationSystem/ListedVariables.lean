@@ -52,6 +52,57 @@ private noncomputable def variableArgumentCoordinates (F : CSP Rel V) :
       · obtain ⟨o, ho⟩ := exists_incidenceDart ((i, true) : Dart (incidenceGraph F))
         exact ⟨Sum.inr o, ho⟩⟩
 
+private theorem rotationOfVariableCycles_sameCycle_iff (F : CSP Rel V) (cycles : List (List ℕ))
+    (hcover : ∀ i, i ∈ cycles.flatten ↔ i < (incidenceGraph F).edges.length)
+    (hfibers : ∀ o p : F.Occurrence,
+      (List.cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
+        o.var = p.var)
+    (d e : Dart (incidenceGraph F)) :
+    ((variableArgumentCoordinates F).permCongr
+      (Equiv.sumCongr (List.finiteCyclePermutation cycles hcover)
+        (argumentPermutation F))).SameCycle d e ↔ d.vertex = e.vertex := by
+  obtain ⟨x, rfl⟩ := (variableArgumentCoordinates F).surjective d
+  obtain ⟨y, rfl⟩ := (variableArgumentCoordinates F).surjective e
+  rw [Equiv.Perm.sameCycle_equiv_iff (variableArgumentCoordinates F)
+    (Equiv.sumCongr (List.finiteCyclePermutation cycles hcover) (argumentPermutation F))
+    _ (fun z => by simp) x y, Equiv.Perm.sameCycle_sumCongr_iff]
+  cases x with
+  | inl i =>
+    obtain ⟨o, ho⟩ := exists_incidenceEdgeIndex (F := F) i.val i.isLt
+    have he : (⟨incidenceEdgeIndex o, incidenceEdgeIndex_lt o⟩ :
+        Fin (incidenceGraph F).edges.length) = i := Fin.ext ho
+    subst i
+    cases y with
+    | inl j =>
+      obtain ⟨p, hp⟩ := exists_incidenceEdgeIndex (F := F) j.val j.isLt
+      have he : (⟨incidenceEdgeIndex p, incidenceEdgeIndex_lt p⟩ :
+          Fin (incidenceGraph F).edges.length) = j := Fin.ext hp
+      subst j
+      change (List.finiteCyclePermutation cycles hcover).SameCycle _ _ ↔
+        (incidenceDart o false).vertex = (incidenceDart p false).vertex
+      rw [List.sameCycle_finiteCyclePermutation_iff, hfibers,
+        vertex_incidenceDart_eq_iff]
+      simp
+    | inr p =>
+      change False ↔ (incidenceDart o false).vertex = (incidenceDart p true).vertex
+      rw [vertex_incidenceDart_eq_iff]
+      simp
+  | inr o =>
+    cases y with
+    | inl j =>
+      obtain ⟨p, hp⟩ := exists_incidenceEdgeIndex (F := F) j.val j.isLt
+      have he : (⟨incidenceEdgeIndex p, incidenceEdgeIndex_lt p⟩ :
+          Fin (incidenceGraph F).edges.length) = j := Fin.ext hp
+      subst j
+      change False ↔ (incidenceDart o true).vertex = (incidenceDart p false).vertex
+      rw [vertex_incidenceDart_eq_iff]
+      simp
+    | inr p =>
+      change (argumentPermutation F).SameCycle o p ↔
+        (incidenceDart o true).vertex = (incidenceDart p true).vertex
+      rw [sameCycle_argumentPermutation, vertex_incidenceDart_eq_iff]
+      simp
+
 /-- A positional variable-cycle partition with its proved variable fibers determines an
 actual ordered incidence rotation. These invariants do not assert numerical genus zero. -/
 noncomputable def rotationOfVariableCycles (F : CSP Rel V) (cycles : List (List ℕ))
@@ -61,48 +112,7 @@ noncomputable def rotationOfVariableCycles (F : CSP Rel V) (cycles : List (List 
         o.var = p.var) : RotationSystem (incidenceGraph F) where
   rotate := (variableArgumentCoordinates F).permCongr
     (Equiv.sumCongr (List.finiteCyclePermutation cycles hcover) (argumentPermutation F))
-  sameCycle_iff d e := by
-    obtain ⟨x, rfl⟩ := (variableArgumentCoordinates F).surjective d
-    obtain ⟨y, rfl⟩ := (variableArgumentCoordinates F).surjective e
-    rw [Equiv.Perm.sameCycle_equiv_iff (variableArgumentCoordinates F)
-      (Equiv.sumCongr (List.finiteCyclePermutation cycles hcover) (argumentPermutation F))
-      _ (fun z => by simp) x y, Equiv.Perm.sameCycle_sumCongr_iff]
-    cases x with
-    | inl i =>
-      obtain ⟨o, ho⟩ := exists_incidenceEdgeIndex (F := F) i.val i.isLt
-      have he : (⟨incidenceEdgeIndex o, incidenceEdgeIndex_lt o⟩ :
-          Fin (incidenceGraph F).edges.length) = i := Fin.ext ho
-      subst i
-      cases y with
-      | inl j =>
-        obtain ⟨p, hp⟩ := exists_incidenceEdgeIndex (F := F) j.val j.isLt
-        have he : (⟨incidenceEdgeIndex p, incidenceEdgeIndex_lt p⟩ :
-            Fin (incidenceGraph F).edges.length) = j := Fin.ext hp
-        subst j
-        change (List.finiteCyclePermutation cycles hcover).SameCycle _ _ ↔
-          (incidenceDart o false).vertex = (incidenceDart p false).vertex
-        rw [List.sameCycle_finiteCyclePermutation_iff, hfibers,
-          vertex_incidenceDart_eq_iff]
-        simp
-      | inr p =>
-        change False ↔ (incidenceDart o false).vertex = (incidenceDart p true).vertex
-        rw [vertex_incidenceDart_eq_iff]
-        simp
-    | inr o =>
-      cases y with
-      | inl j =>
-        obtain ⟨p, hp⟩ := exists_incidenceEdgeIndex (F := F) j.val j.isLt
-        have he : (⟨incidenceEdgeIndex p, incidenceEdgeIndex_lt p⟩ :
-            Fin (incidenceGraph F).edges.length) = j := Fin.ext hp
-        subst j
-        change False ↔ (incidenceDart o true).vertex = (incidenceDart p false).vertex
-        rw [vertex_incidenceDart_eq_iff]
-        simp
-      | inr p =>
-        change (argumentPermutation F).SameCycle o p ↔
-          (incidenceDart o true).vertex = (incidenceDart p true).vertex
-        rw [sameCycle_argumentPermutation, vertex_incidenceDart_eq_iff]
-        simp
+  sameCycle_iff := rotationOfVariableCycles_sameCycle_iff F cycles hcover hfibers
 
 /-- The constructed constraint-side successor is exactly the original ordered scope step. -/
 theorem rotate_rotationOfVariableCycles_true (cycles : List (List ℕ))

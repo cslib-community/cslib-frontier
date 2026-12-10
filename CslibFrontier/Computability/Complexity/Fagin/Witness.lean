@@ -68,12 +68,12 @@ def witnessTable (a : EncodedStructure) (w : List Bool) (i : Φ.Var) : List Bool
 its enumeration are fixed parameters, not parts of the machine input. -/
 @[expose]
 def witnessInput (p : EncodedStructure × List Bool) : EncodedStructure :=
-  (p.1.1, p.1.2 ++ List.ofFn fun j : Fin m => ℓ.witnessTable p.1 p.2 (e j))
+  (p.1.card, p.1.tables ++ List.ofFn fun j : Fin m => ℓ.witnessTable p.1 p.2 (e j))
 
 /-- Materialization does not change the universe. -/
 @[simp]
 theorem witnessInput_card (p : EncodedStructure × List Bool) :
-    (ℓ.witnessInput e p).1 = p.1.1 :=
+    (ℓ.witnessInput e p).1 = p.1.card :=
   rfl
 
 /-- A materialized relation table has one entry for each tuple, including one for arity zero. -/

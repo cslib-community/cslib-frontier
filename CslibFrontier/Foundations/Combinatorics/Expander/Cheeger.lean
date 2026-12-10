@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.MarkovChain.Conductance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.QuadraticDiscriminant
 
@@ -329,14 +330,12 @@ theorem edgeExpansion_mul_card_div_three_le_card_interedges {S : Finset V}
     G.edgeExpansion * Fintype.card V / 3 ≤ #(G.interedges S Sᶜ) := by
   have hc := card_add_card_compl S
   rcases le_or_gt (2 * #S) (Fintype.card V) with h | h
-  · have hS : (Fintype.card V : ℝ) ≤ 3 * #S := by exact_mod_cast h₁
-    have := G.edgeExpansion_mul_card_le h
-    nlinarith [G.edgeExpansion_nonneg]
+  · have := G.edgeExpansion_mul_card_le h
+    cast_nlinarith [G.edgeExpansion_nonneg]
   · have hle : 2 * #Sᶜ ≤ Fintype.card V := by omega
-    have hS : (Fintype.card V : ℝ) ≤ 3 * #Sᶜ := by exact_mod_cast (show _ ≤ _ by omega)
     have := G.edgeExpansion_mul_card_le hle
     rw [compl_compl, card_interedges_comm] at this
-    nlinarith [G.edgeExpansion_nonneg]
+    cast_nlinarith [G.edgeExpansion_nonneg]
 
 end EdgeExpansion
 
@@ -403,34 +402,13 @@ private theorem sum_edgeCount_mul_eq (f : V → ℝ) (u : V) :
 private theorem half_sum_edgeCount_sub_sq (f : V → ℝ) :
     (1 / 2) * ∑ u, ∑ v, (G.edgeCount u v : ℝ) * (f u - f v) ^ 2 =
       Fintype.card V * Fintype.card D * (𝔼 v, f v ^ 2 - 𝔼 v, f v * G.walk f v) := by
-  have hsq : ∑ u, ∑ v, (G.edgeCount u v : ℝ) * f u ^ 2 =
-      Fintype.card V * Fintype.card D * 𝔼 v, f v ^ 2 := by
-    simp_rw [← sum_mul, ← Nat.cast_sum, G.sum_edgeCount, ← mul_sum, ← Fintype.card_mul_expect]
-    ring
-  have hsq' : ∑ u, ∑ v, (G.edgeCount u v : ℝ) * f v ^ 2 =
-      Fintype.card V * Fintype.card D * 𝔼 v, f v ^ 2 := by
-    rw [sum_comm]
-    simpa only [G.edgeCount_comm] using hsq
-  have hcross : ∑ u, ∑ v, (G.edgeCount u v : ℝ) * (f u * f v) =
-      Fintype.card V * Fintype.card D * 𝔼 v, f v * G.walk f v := by
-    have hinner (u : V) :
-        ∑ v, (G.edgeCount u v : ℝ) * (f u * f v) = Fintype.card D * (f u * G.walk f u) := by
-      have h := congrArg (f u * ·) (G.sum_edgeCount_mul_eq f u)
-      rw [mul_sum] at h
-      convert h using 1
-      · exact sum_congr rfl fun v _ ↦ by ring
-      · ring
-    simp_rw [hinner, ← mul_sum, ← Fintype.card_mul_expect]
-    ring
-  calc (1 / 2) * ∑ u, ∑ v, (G.edgeCount u v : ℝ) * (f u - f v) ^ 2
-      = (1 / 2) * ∑ u, ∑ v, ((G.edgeCount u v : ℝ) * f u ^ 2 +
-          (G.edgeCount u v : ℝ) * f v ^ 2 - 2 * ((G.edgeCount u v : ℝ) * (f u * f v))) := by
-        congr 1; exact sum_congr rfl fun u _ ↦ sum_congr rfl fun v _ ↦ by ring
-    _ = (1 / 2) * ((∑ u, ∑ v, (G.edgeCount u v : ℝ) * f u ^ 2) +
-          (∑ u, ∑ v, (G.edgeCount u v : ℝ) * f v ^ 2) -
-          2 * ∑ u, ∑ v, (G.edgeCount u v : ℝ) * (f u * f v)) := by
-        simp only [sum_sub_distrib, sum_add_distrib, ← mul_sum]
-    _ = _ := by rw [hsq, hsq', hcross]; ring
+  rcases isEmpty_or_nonempty D with hD | hD
+  · simp [edgeCount_eq_card_filter]
+  have edges (u : V) := G.sum_edgeCount_mul_eq (fun v ↦ (f u - f v) ^ 2) u
+  simp only [walk_apply] at edges
+  simp_rw [edges, ← mul_sum, ← Fintype.card_mul_expect]
+  rw [G.expect_expect_sub_sq_neighbor f]
+  ring
 
 /-- **Edge expansion bounds the second eigenvalue**
 [Hoory, Linial and Wigderson, Theorem 2.4][HooryLinialWigderson2006]

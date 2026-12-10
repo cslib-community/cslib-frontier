@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.Polynomial.Degree.SmallDegree
-import Mathlib.Algebra.Polynomial.Roots
 
 /-!
 # Soundness of the VOLE multiplication check
@@ -57,18 +57,13 @@ theorem card_filter_voleMulCheck_le_two [Fintype F] [DecidableEq F]
   have hp : p ≠ 0 := fun h => by
     have hd : p.natDegree = 2 := natDegree_quadratic (sub_ne_zero.mpr hfalse)
     simp [h] at hd
-  have hsub : (Finset.univ.filter fun delta : F =>
-      (x * delta + v_x) * (y * delta + v_y) - (z * delta + v_z) * delta =
-        a * delta + b) ⊆ p.roots.toFinset := by
-    intro delta hdelta
-    have hc := (Finset.mem_filter.mp hdelta).2
-    rw [Multiset.mem_toFinset, Polynomial.mem_roots hp, Polynomial.IsRoot]
-    have hid := voleMulCheck_sub_eq (x := x) (y := y) (z := z)
-      (v_x := v_x) (v_y := v_y) (v_z := v_z) (delta := delta) rfl rfl rfl
-    simp only [p, eval_add, eval_mul, eval_C, eval_pow, eval_X]
-    linear_combination hid.symm + hc
-  exact (Finset.card_le_card hsub).trans ((Multiset.toFinset_card_le _).trans
-    ((Polynomial.card_roots' p).trans natDegree_quadratic_le))
+  refine (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hp fun delta hdelta => ?_).trans
+    natDegree_quadratic_le
+  have hc := (Finset.mem_filter.mp hdelta).2
+  have hid := voleMulCheck_sub_eq (x := x) (y := y) (z := z)
+    (v_x := v_x) (v_y := v_y) (v_z := v_z) (delta := delta) rfl rfl rfl
+  simp only [p, eval_add, eval_mul, eval_C, eval_pow, eval_X]
+  linear_combination hid.symm + hc
 
 /-- A false multiplication with arbitrary fixed affine coefficients passes the check under a
 uniform secret key with probability at most `2 / |F|`. -/

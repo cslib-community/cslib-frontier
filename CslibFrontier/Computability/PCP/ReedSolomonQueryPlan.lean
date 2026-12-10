@@ -111,7 +111,9 @@ variable {Addr Src : Type*}
 @[expose] def word (plan : ReedSolomonQueryPlan F Addr) (reply : Addr → F) : plan.domain → F :=
   fun z => ((plan.source z).map reply).getD 0
 
-private theorem word_pullback (plan : ReedSolomonQueryPlan F Addr) (route : Addr → Option Src)
+/-- Reading a pulled-back plan gives the original plan the routed replies, with zero
+at addresses that have no route. -/
+theorem word_pullback (plan : ReedSolomonQueryPlan F Addr) (route : Addr → Option Src)
     (reply : Src → F) :
     (plan.pullback route).word reply =
       plan.word (fun a => ((route a).map reply).getD 0) := by

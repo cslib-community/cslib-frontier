@@ -8,15 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
-public import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 import CslibFrontier.Computability.Communication.BinarySearch
+import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Int.Interval
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Feasible interpolation for cutting planes
@@ -27,8 +26,8 @@ planes [Krajíček, Theorem 6.4][Krajicek1997] says that a cutting planes refuta
 `Γ_A ∪ Γ_B` with `k` lines, all of whose coefficients are at most `M` in absolute value, gives a
 circuit with `k · (M N) ^ O(1) · (M n) ^ O(log n)` gates, where `N` counts all variables, that is
 true on every `u` with `Γ_A(u, q)` for some `q` and false on every `v` with `Γ_B(v, r)` for some
-`r`. If the shared variables occur in `Γ_A` with nonnegative coefficients only, the circuit can be
-taken monotone.
+`r`. If the shared variables occur in `Γ_A` with nonnegative coefficients only, or in `Γ_B` with
+nonpositive coefficients only, the circuit can be taken monotone.
 
 The proof goes through Krajíček's interpolation theorem for semantic derivations
 (`Cslib.Logic.PL.IsSemanticRefutation.exists_circuit`). The solution sets of the lines of a
@@ -62,9 +61,15 @@ in `M |y|` and `(M₀ n) ^ O(log n)`, this is the bound of Theorem 6.4.
   `Cslib.Logic.PL.CuttingPlanes.IsProof.exists_monotone_circuit`: interpolation, with separate
   bounds on the shared coefficients of `Γ_A` and on the coefficients of `y` in the refutation.
 * `Cslib.Logic.PL.CuttingPlanes.IsProof.exists_circuit_of_abs_coeff_le`,
-  `Cslib.Logic.PL.CuttingPlanes.IsProof.exists_monotone_circuit_of_abs_coeff_le`:
+  `Cslib.Logic.PL.CuttingPlanes.IsProof.exists_monotone_circuit_of_abs_coeff_le`,
+  `Cslib.Logic.PL.CuttingPlanes.IsProof.exists_monotone_circuit_of_nonpos_of_abs_coeff_le`:
   **Krajíček's interpolation theorem for cutting planes** [Krajíček, Theorem 6.4][Krajicek1997],
-  for refutations all of whose coefficients are at most `M` in absolute value.
+  for refutations all of whose coefficients are at most `M` in absolute value: the circuit, the
+  monotone circuit when the shared variables have nonnegative coefficients in `Γ_A`, and the
+  monotone circuit when they have nonpositive coefficients in `Γ_B`.
+* `Cslib.Logic.PL.CuttingPlanes.IsProof.exists_monotone_circuit_of_nonpos`: the second monotone
+  case, with separate bounds on the shared coefficients of `Γ_B` and on the coefficients of `z` in
+  the refutation.
 
 ## Implementation notes
 
@@ -80,9 +85,16 @@ in `M |y|` and `(M₀ n) ^ O(log n)`, this is the bound of Theorem 6.4.
 * In the monotone case the search runs only at inequalities of `Γ_A`, whose shared coefficients
   are nonnegative, so Krajíček's second case (a coordinate of `u` that can be raised) does not
   arise.
-* Only the monotone case for `Γ_A` is stated; Theorem 6.4 also has the case in which the shared
-  variables occur in `Γ_B` with nonpositive coefficients only, which needs the monotone case of the
-  interpolation theorem for semantic derivations with respect to `V`.
+* The second monotone case, in which the shared variables occur in `Γ_B` with nonpositive
+  coefficients only, is the first with the players exchanged ("the other case is analogous" in the
+  source). The refutation is renamed along `Sum.map id Sum.swap`, which exchanges `Γ_A` and `Γ_B`,
+  the protocol of `IsSemanticRefutation.exists_dagProtocol` is run for the relation
+  `uᵢ = 1 ∧ vᵢ = 0` with Bob's inputs first, and the players of the resulting dag-like protocol are
+  exchanged (`Cslib.Communication.DagProtocol.swap`). The search then runs at the inequalities of
+  `Γ_B`, where a drop in the contribution of a shared variable with a nonpositive coefficient is a
+  coordinate that is one for Alice and zero for Bob. The bound counts the private variables `z` of
+  `Γ_B`, as the source's `N` counts all variables. The monotone interpolation theorem for semantic
+  derivations itself is stated only with respect to `U`.
 
 ## References
 
@@ -341,14 +353,20 @@ private theorem isProof_restrict_left {X : Type*} {ΓA : Set (Ineq (X ⊕ Y))}
   · exact Or.inl ⟨E, ⟨hE, hls⟩, rfl⟩
   · exact Or.inr hI
 
-/-- The shared coefficients of an inequality of `Γ_A` used in `ls` are coefficients of `ls`. -/
-private theorem abs_coeff_le_of_relabel_mem {X : Type*} {ls : List (Ineq (X ⊕ (Y ⊕ Z)))} {M : ℕ}
-    (hM : ∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M) {E : Ineq (X ⊕ Y)}
-    (hE : E.relabel (Sum.map id Sum.inl) ∈ ls) (x : X) : |E.coeff (.inl x)| ≤ M := by
-  have := hM _ hE (.inl x)
-  rwa [show (Sum.inl x : X ⊕ (Y ⊕ Z)) = Sum.map id Sum.inl (.inl x) from rfl,
-    Ineq.coeff_relabel_apply (Sum.map_injective.2 ⟨Function.injective_id, Sum.inl_injective⟩)]
-    at this
+/-- The coefficients of an inequality of `Γ_A` or `Γ_B` used in `ls` are coefficients of `ls`. -/
+private theorem abs_coeff_le_of_relabel_mem {V W : Type*} {f : V → W} (hf : f.Injective)
+    {ls : List (Ineq W)} {M : ℕ} (hM : ∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M) {E : Ineq V}
+    (hE : E.relabel f ∈ ls) (v : V) : |E.coeff v| ≤ M := by
+  have := hM _ hE (f v)
+  rwa [Ineq.coeff_relabel_apply hf] at this
+
+private theorem injective_map_inl {X : Type*} :
+    (Sum.map (id : X → X) (Sum.inl : Y → Y ⊕ Z)).Injective :=
+  Sum.map_injective.2 ⟨Function.injective_id, Sum.inl_injective⟩
+
+private theorem injective_map_inr {X : Type*} :
+    (Sum.map (id : X → X) (Sum.inr : Z → Y ⊕ Z)).Injective :=
+  Sum.map_injective.2 ⟨Function.injective_id, Sum.inr_injective⟩
 
 /-- **Krajíček's interpolation theorem for cutting planes** [Krajíček, Theorem 6.4][Krajicek1997].
 If a cutting planes refutation `ls` of `Γ_A(x, y) ∪ Γ_B(x, z)` over `n` shared variables has all
@@ -369,7 +387,8 @@ theorem IsProof.exists_circuit_of_abs_coeff_le [Fintype Y] [Finite Z]
       (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → C.eval Boolean.interpretation u 0 = true) ∧
       ∀ v r, (∀ E ∈ ΓB, E.Holds (Sum.elim v r)) → C.eval Boolean.interpretation v 0 = false := by
   obtain ⟨C, hsize, hU, hV⟩ := (isProof_restrict_left h).exists_circuit hc
-    (fun E hE i => abs_coeff_le_of_relabel_mem hM hE.2 i) (fun I hI y => hM I hI _) ht₂ ht₃
+    (fun E hE i => abs_coeff_le_of_relabel_mem injective_map_inl hM hE.2 (.inl i))
+    (fun I hI y => hM I hI _) ht₂ ht₃
   exact ⟨C, hsize, fun u q hq => hU u q fun E hE => hq E hE.1, hV⟩
 
 /-- **Krajíček's monotone interpolation theorem for cutting planes**
@@ -390,9 +409,142 @@ theorem IsProof.exists_monotone_circuit_of_abs_coeff_le [Fintype Y] [Finite Z]
       (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → C.eval Monotone.interpretation u 0 = true) ∧
       ∀ v r, (∀ E ∈ ΓB, E.Holds (Sum.elim v r)) → C.eval Monotone.interpretation v 0 = false := by
   obtain ⟨C, hsize, hU, hV⟩ := (isProof_restrict_left h).exists_monotone_circuit hc
-    (fun E hE i => hpos E hE.1 i) (fun E hE i => abs_coeff_le_of_relabel_mem hM hE.2 i)
+    (fun E hE i => hpos E hE.1 i)
+    (fun E hE i => abs_coeff_le_of_relabel_mem injective_map_inl hM hE.2 (.inl i))
     (fun I hI y => hM I hI _) ht₂ ht₃
   exact ⟨C, hsize, fun u q hq => hU u q fun E hE => hq E hE.1, hV⟩
+
+
+/-! ### Monotone interpolation when `Γ_B` has nonpositive shared coefficients -/
+
+section Nonpositive
+
+/-- With a nonpositive coefficient, a drop in the contribution of a shared variable is a
+coordinate where it is one for the lower input and zero for the other. -/
+private theorem exceedsAt_of_mul_toInt_lt_of_nonpos {a : ℤ} (ha : a ≤ 0) {u v : Fin n → Bool}
+    {i : Fin n} (h : a * (v i).toInt < a * (u i).toInt) : ExceedsAt v u i := by
+  cases hu : u i <;> cases hv : v i <;> simp_all [ExceedsAt]
+  omega
+
+private theorem relabel_relabel {U V W : Type*} (f : V → W) (g : U → V) (I : Ineq U) :
+    (I.relabel g).relabel f = I.relabel (f ∘ g) :=
+  Ineq.ext Finsupp.mapDomain_comp.symm rfl
+
+private theorem injective_map_swap {X : Type*} :
+    (Sum.map (id : X → X) (Sum.swap : Y ⊕ Z → Z ⊕ Y)).Injective :=
+  Sum.map_injective.2 ⟨Function.injective_id, Sum.swap_leftInverse.injective⟩
+
+/-- Exchanging the private variables of `Γ_A` and `Γ_B` in a refutation gives a refutation with
+the roles of the two systems exchanged. -/
+private theorem isProof_swap {X : Type*} {ΓA : Set (Ineq (X ⊕ Y))} {ΓB : Set (Ineq (X ⊕ Z))}
+    {ls : List (Ineq (X ⊕ (Y ⊕ Z)))}
+    (h : IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓA ∪
+      Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls) :
+    IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓB ∪
+      Ineq.relabel (Sum.map id Sum.inr) '' ΓA) (ls.map (Ineq.relabel (Sum.map id Sum.swap))) := by
+  refine (h.relabel (Sum.map id Sum.swap)).mono ?_
+  rintro _ ⟨_, ⟨E, hE, rfl⟩ | ⟨E, hE, rfl⟩, rfl⟩
+  · refine Or.inr ⟨E, hE, ?_⟩
+    rw [relabel_relabel]
+    congr 1
+    funext x
+    rcases x with x | x <;> rfl
+  · refine Or.inl ⟨E, hE, ?_⟩
+    rw [relabel_relabel]
+    congr 1
+    funext x
+    rcases x with x | x <;> rfl
+
+/-- **Monotone interpolation for cutting planes when the shared variables have nonpositive
+coefficients in `Γ_B`**, with separate coefficient bounds [Krajíček, Theorem 6.4][Krajicek1997].
+Let `ls` be a cutting planes refutation of `Γ_A(x, y) ∪ Γ_B(x, z)` over `n` shared variables. If
+the shared coefficients of `Γ_B` are nonpositive and at most `M₀` in absolute value, the
+coefficients of the variables `z` in `ls` are at most `M` in absolute value, and `t` is at least
+`⌈log₂ (2 M |z| + 1)⌉ + 1` and `⌈log₂ n⌉ (⌈log₂ (2 M₀ n + 1)⌉ + 1)`, then a monotone circuit with at
+most `(|ls| · 2 ^ (2 t) + 1) · 2 ^ (2 t + 1)` gates is true on every `u` with `Γ_A(u, q)` for some
+`q` and false on every `v` with `Γ_B(v, r)` for some `r`. -/
+theorem IsProof.exists_monotone_circuit_of_nonpos [Finite Y] [Fintype Z]
+    {ΓA : Set (Ineq (Fin n ⊕ Y))} {ΓB : Set (Ineq (Fin n ⊕ Z))}
+    {ls : List (Ineq (Fin n ⊕ (Y ⊕ Z)))}
+    (h : IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓA ∪
+      Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls) (hc : Ineq.contra ∈ ls) {M₀ M t : ℕ}
+    (hneg : ∀ E ∈ ΓB, ∀ i, E.coeff (.inl i) ≤ 0)
+    (hM₀ : ∀ E ∈ ΓB, ∀ i, |E.coeff (.inl i)| ≤ M₀)
+    (hM : ∀ I ∈ ls, ∀ z, |I.coeff (.inr (.inr z))| ≤ M)
+    (ht₂ : Nat.clog 2 (2 * M * Fintype.card Z + 1) + 1 ≤ t)
+    (ht₃ : Nat.clog 2 n * (Nat.clog 2 (2 * M₀ * n + 1) + 1) ≤ t) :
+    ∃ C : Circuit Monotone.signature n 1,
+      C.size ≤ (ls.length * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
+      (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → C.eval Monotone.interpretation u 0 = true) ∧
+      ∀ v r, (∀ E ∈ ΓB, E.Holds (Sum.elim v r)) → C.eval Monotone.interpretation v 0 = false := by
+  have hM' : ∀ I ∈ ls.map (Ineq.relabel (Sum.map id Sum.swap)), ∀ z,
+      |I.coeff (.inr (.inl z))| ≤ M := fun I hI z => by
+    obtain ⟨J, hJ, rfl⟩ := List.mem_map.1 hI
+    have h1 : (J.relabel (Sum.map id Sum.swap)).coeff (.inr (.inl z)) =
+        J.coeff (.inr (.inr z)) := Ineq.coeff_relabel_apply injective_map_swap J (.inr (.inr z))
+    rw [h1]
+    exact hM J hJ z
+  have hc' : Ineq.contra ∈ ls.map (Ineq.relabel (Sum.map id Sum.swap)) :=
+    List.mem_map.2 ⟨_, hc, Ineq.relabel_contra _⟩
+  obtain ⟨P, hd, hP⟩ := ((isProof_swap h).isSemanticRefutation hc').exists_dagProtocol (t := t)
+    (R := fun v u i => ExceedsAt u v i)
+    (fun j => (ecomplexity_memRight_holds_le _ (hM' _ (List.mem_reverse.1 (List.getElem_mem _)))
+      _ _).trans (by exact_mod_cast ht₂))
+    (fun j S hS _ => by
+      obtain ⟨E, hE, rfl⟩ := hS
+      exact (ecomplexity_search_holds_le E (hM₀ E hE)
+        (fun _ _ i => exceedsAt_of_mul_toInt_lt_of_nonpos (hneg E hE i)) _ _).trans
+          (by exact_mod_cast ht₃))
+  obtain ⟨C, hsize, hU, hV⟩ := (hP.swap : P.swap.Solves ExceedsAt _ _).exists_monotone_circuit
+  rw [DagProtocol.depth_swap] at hsize
+  generalize P.depth = d at hsize hd
+  rw [List.length_reverse, List.length_map] at hsize
+  refine ⟨C, hsize.trans (Nat.mul_le_mul (Nat.add_le_add_right (Nat.mul_le_mul_left _
+    (Nat.pow_le_pow_right Nat.two_pos hd)) 1) (Nat.pow_le_pow_right Nat.two_pos
+      (Nat.succ_le_succ hd))), fun u q hq => hU u ⟨q, mem_models_iff.2 hq⟩,
+    fun v r hr => hV v ⟨r, mem_models_iff.2 hr⟩⟩
+
+/-- A refutation of `Γ_A ∪ Γ_B` is a refutation of `Γ_A ∪ Γ'_B`, where `Γ'_B` consists of the
+inequalities of `Γ_B` used in it. -/
+private theorem isProof_restrict_right {X : Type*} {ΓA : Set (Ineq (X ⊕ Y))}
+    {ΓB : Set (Ineq (X ⊕ Z))} {ls : List (Ineq (X ⊕ (Y ⊕ Z)))}
+    (h : IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓA ∪
+      Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls) :
+    IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓA ∪
+      Ineq.relabel (Sum.map id Sum.inr) ''
+        {E | E ∈ ΓB ∧ E.relabel (Sum.map id Sum.inr) ∈ ls}) ls := by
+  refine h.restrict.mono ?_
+  rintro I ⟨hI | ⟨E, hE, rfl⟩, hls⟩
+  · exact Or.inl hI
+  · exact Or.inr ⟨E, ⟨hE, hls⟩, rfl⟩
+
+/-- **Krajíček's monotone interpolation theorem for cutting planes, second case**
+[Krajíček, Theorem 6.4][Krajicek1997]. If a cutting planes refutation `ls` of
+`Γ_A(x, y) ∪ Γ_B(x, z)` over `n` shared variables has all coefficients at most `M` in absolute
+value, the shared variables occur in `Γ_B` with nonpositive coefficients only, and `t` is at least
+`⌈log₂ (2 M |z| + 1)⌉ + 1` and `⌈log₂ n⌉ (⌈log₂ (2 M n + 1)⌉ + 1)`, then a monotone circuit with at
+most `(|ls| · 2 ^ (2 t) + 1) · 2 ^ (2 t + 1)` gates is true on every `u` with `Γ_A(u, q)` for some
+`q` and false on every `v` with `Γ_B(v, r)` for some `r`. -/
+theorem IsProof.exists_monotone_circuit_of_nonpos_of_abs_coeff_le [Finite Y] [Fintype Z]
+    {ΓA : Set (Ineq (Fin n ⊕ Y))} {ΓB : Set (Ineq (Fin n ⊕ Z))}
+    {ls : List (Ineq (Fin n ⊕ (Y ⊕ Z)))}
+    (h : IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓA ∪
+      Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls) (hc : Ineq.contra ∈ ls) {M t : ℕ}
+    (hneg : ∀ E ∈ ΓB, ∀ i, E.coeff (.inl i) ≤ 0)
+    (hM : ∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M)
+    (ht₂ : Nat.clog 2 (2 * M * Fintype.card Z + 1) + 1 ≤ t)
+    (ht₃ : Nat.clog 2 n * (Nat.clog 2 (2 * M * n + 1) + 1) ≤ t) :
+    ∃ C : Circuit Monotone.signature n 1,
+      C.size ≤ (ls.length * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
+      (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → C.eval Monotone.interpretation u 0 = true) ∧
+      ∀ v r, (∀ E ∈ ΓB, E.Holds (Sum.elim v r)) → C.eval Monotone.interpretation v 0 = false := by
+  obtain ⟨C, hsize, hU, hV⟩ := (isProof_restrict_right h).exists_monotone_circuit_of_nonpos hc
+    (fun E hE i => hneg E hE.1 i)
+    (fun E hE i => abs_coeff_le_of_relabel_mem injective_map_inr hM hE.2 (.inl i))
+    (fun I hI z => hM I hI _) ht₂ ht₃
+  exact ⟨C, hsize, hU, fun v r hr => hV v r fun E hE => hr E hE.1⟩
+
+end Nonpositive
 
 end CuttingPlanes
 

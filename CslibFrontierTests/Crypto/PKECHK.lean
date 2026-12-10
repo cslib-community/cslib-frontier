@@ -1,0 +1,318 @@
+/-
+Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Abdulrahman Diaa
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Game.HiddenBit
+import CslibFrontier.Crypto.Protocols.PKE.TagCHK
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.UniformRelabel
+
+/-!
+# Checked witnesses for the Canetti–Halevi–Katz / Kiltz transform
+
+Exercises `TagPKE`, `CHKCiphertext`, `TagPKE.cca2_correct`, and `TagPKE.cca2Advantage_le` across
+non-degenerate schemes and boundary cases:
+
+1. **Correctness and signature-tamper rejection**: `xorTagPKE` and `parityOTS` are both correct,
+   `cca2_correct` recovers `some μ` on every honest ciphertext, and flipping the signature makes
+   `cca2Decrypt` reject with `none`.
+2. **Strong-vs-existential one-time forgery separation and live Phase-2 malleability**: against
+   `malleableOTS` (which accepts both `false` and `true` as signatures on any message), a Phase-2
+   adversary flipping `c.sig` achieves `cca2Advantage = 1 / 2`, and `cca2ToForger` achieves
+   `oneTimeSufCmaExperiment.succProbability = 1` while its existential forgery probability
+   `oneTimeEufCmaExperiment.succProbability = 0`.
+3. **Live Phase-1 attack and zero-query Phase-1 forgery**: `leakTagPKE` reveals its secret key via
+   a Phase-1 decryption query on tag `false`, giving `cca2Advantage = 1 / 2` and
+   `selTagAdvantage (cca2ToSelTag ...) = 1 / 2` with zero Phase-2 queries; a Phase-1 adversary
+   submitting a valid signature under `vk*` triggers `cca2ToForger`'s zero-signing-query branch
+   with `oneTimeSufCmaExperiment.succProbability = 1`.
+4. **Non-injective `encodeVK` counterexample and zero-advantage CHK bound**: a constant `encodeVK`
+   breaks oracle simulation (`cca2Decrypt` answers where `restrictedDec` refuses), while on a
+   hiding `TagPKE` with the correct `parityOTS`, `Game.uniform_bool_bind_map_beq_const` gives
+   `selTagAdvantage = 0`, `oneTimeSufCmaExperiment.succProbability = 0`, and `cca2Advantage = 0`.
+-/
+
+set_option linter.privateModule false
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Probability
+open scoped NNReal
+
+private theorem stateT_pure_apply {σ α : Type} (a : α) (s : σ) :
+    (pure a : StateT σ ProbComp α) s = pure (a, s) := rfl
+
+private theorem guessingAdvantage_pure_true :
+    Game.guessingAdvantage (PMF.pure true) = 1 / 2 := by
+  apply NNReal.coe_injective
+  rw [Game.coe_guessingAdvantage]
+  simp [Game.succProbability]
+  norm_num
+
+private abbrev xorTagPKE : TagPKE Bool Bool Bool Bool where
+  keyGen := pure (true, true)
+  encrypt pk tag μ := pure (μ ^^ pk ^^ tag)
+  decrypt sk _ tag ct := some (ct ^^ sk ^^ tag)
+
+private abbrev parityOTS : Signature.Scheme Bool Bool Bool Bool where
+  keyGen := pure (true, true)
+  sign sk m := pure (m ^^ sk)
+  verify vk m σ := σ == (m ^^ vk)
+
+private theorem xorTagPKE_correct : xorTagPKE.Correct := by
+  intro keys hkeys tag μ ct hct
+  simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hct
+  subst hkeys hct
+  cases tag <;> cases μ <;> decide
+
+private theorem parityOTS_correct : parityOTS.Correct := by
+  intro keys hkeys m σ hσ
+  simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hσ
+  subst hkeys hσ
+  cases m <;> decide
+
+/-- Honest CHK ciphertexts under `xorTagPKE` and `parityOTS` decrypt to `some μ` via
+`TagPKE.cca2_correct`, and flipping the signature bit causes `cca2Decrypt` to reject (`none`). -/
+example :
+    (∀ μ, ∀ c ∈ (ProbComp.eval (xorTagPKE.cca2Encrypt (OTS := parityOTS) id true μ)).support,
+      xorTagPKE.cca2Decrypt (OTS := parityOTS) id true true c = some μ) ∧
+    xorTagPKE.cca2Decrypt (OTS := parityOTS) id true true ⟨true, true, false⟩ = some true ∧
+    xorTagPKE.cca2Decrypt (OTS := parityOTS) id true true ⟨true, true, true⟩ = none := by
+  have hk : (true, true) ∈ (ProbComp.eval xorTagPKE.keyGen).support := by
+    simp [ProbComp.eval_pure]
+  exact ⟨fun μ _ hc => TagPKE.cca2_correct (S := xorTagPKE) (OTS := parityOTS) id
+      xorTagPKE_correct parityOTS_correct hk μ hc,
+    by simp [TagPKE.cca2Decrypt], by simp [TagPKE.cca2Decrypt]⟩
+
+/-! ### Strong vs. existential OTS separation and Phase-2 malleability -/
+
+private abbrev malleableOTS : Signature.Scheme Bool Unit Bool Bool where
+  keyGen := pure (true, ())
+  sign _ _ := pure false
+  verify vk _ _ := vk
+
+private def malleableAdv : BitCCA2Adversary Bool (CHKCiphertext Bool Bool Bool) where
+  St := Unit
+  phase1 _ := pure ()
+  phase2 _ c := do
+    let ans ← ProbOracleComp.query ⟨c.vk, c.ct, !c.sig⟩
+    return ans.getD false
+
+private theorem malleable_forge_eval (fresh : Bool → Bool → List (Bool × Bool) → Bool) (r : Bool)
+    (hfresh : ∀ μ : Bool, fresh μ true [(μ, false)] = r) :
+    ProbComp.eval (forgeExperiment malleableOTS.keyGen
+      (Signer.ofSign malleableOTS.sign).oneTime (fun vk _ => malleableOTS.verify vk) fresh
+      (xorTagPKE.cca2ToForger (OTS := malleableOTS) id malleableAdv)) = PMF.pure r := by
+  simp only [eval_forgeExperiment_eq, TagPKE.cca2ToForger, malleableAdv, ProbOracleComp.runLogWith,
+    ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, ProbOracleComp.runState_pure,
+    ProbOracleComp.runState_query, StateT.run_bind, StateT.run_lift, StateT.run_pure,
+    ProbOracleComp.logOracle_run, Signer.oneTime_nil, Signer.ofSign_apply, ProbComp.eval_bind,
+    ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_bind, pmf_norm, PMF.map, Function.comp_def]
+  drop_uniform with μ
+  cases μ
+  · dsimp only [StateT.run]
+    simp [stateT_pure_apply, ProbComp.eval_pure, PMF.pure_bind, hfresh false]
+  · dsimp only [StateT.run]
+    simp [stateT_pure_apply, ProbComp.eval_pure, PMF.pure_bind, hfresh true]
+
+/-- Flipping `c.sig` breaks IND-CCA2 against `malleableOTS` (`cca2Advantage = 1 / 2`), and
+`cca2ToForger` achieves strong forgery probability `1` while its existential forgery probability is
+`0` (witnessing why strong OTS is required). -/
+example :
+    xorTagPKE.cca2Advantage (OTS := malleableOTS) id malleableAdv = 1 / 2 ∧
+    (malleableOTS.oneTimeSufCmaExperiment
+      (xorTagPKE.cca2ToForger (OTS := malleableOTS) id malleableAdv)).succProbability = 1 ∧
+    (malleableOTS.oneTimeEufCmaExperiment
+      (xorTagPKE.cca2ToForger (OTS := malleableOTS) id malleableAdv)).succProbability = 0 := by
+  have hcca : ProbComp.eval (xorTagPKE.cca2Game (OTS := malleableOTS) id malleableAdv) =
+      PMF.pure true := by
+    simp only [TagPKE.cca2Game, TagPKE.cca2Encrypt, TagPKE.cca2Decrypt, malleableAdv,
+      ProbOracleComp.run_pure, ProbOracleComp.run_bind, ProbOracleComp.run_query,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    drop_uniform with μ
+    cases μ <;> simp
+  have hsuf : ProbComp.eval (malleableOTS.oneTimeSufCmaExperiment
+      (xorTagPKE.cca2ToForger (OTS := malleableOTS) id malleableAdv)) = PMF.pure true :=
+    malleable_forge_eval freshPair true (fun μ => by cases μ <;> simp [freshPair])
+  have heuf : ProbComp.eval (malleableOTS.oneTimeEufCmaExperiment
+      (xorTagPKE.cca2ToForger (OTS := malleableOTS) id malleableAdv)) = PMF.pure false :=
+    malleable_forge_eval freshMessage false (fun μ => by cases μ <;> simp [freshMessage])
+  refine ⟨?_, ?_, ?_⟩
+  · rw [TagPKE.cca2Advantage, hcca, guessingAdvantage_pure_true]
+  · rw [Experiment.succProbability, hsuf]
+    simp [Game.succProbability]
+  · rw [Experiment.succProbability, heuf]
+    simp [Game.succProbability]
+
+/-! ### Live Phase-1 decryption query and zero-signing-query Phase-1 forgery -/
+
+private noncomputable abbrev leakTagPKE : TagPKE Bool Bool Bool Bool where
+  keyGen := (fun k => (k, k)) <$> ProbComp.uniform Bool
+  encrypt pk _ μ := pure (μ ^^ pk)
+  decrypt sk _ tag ct := if tag = false then some sk else some (ct ^^ sk)
+
+private def phase1LeakAdv : BitCCA2Adversary Bool (CHKCiphertext Bool Bool Bool) where
+  St := Bool
+  phase1 _ := do
+    let ans ← ProbOracleComp.query ⟨false, false, false⟩
+    return ans.getD false
+  phase2 sk c := pure (c.ct ^^ sk)
+
+private def phase1ForgeAdv : BitCCA2Adversary Bool (CHKCiphertext Bool Bool Bool) where
+  St := Unit
+  phase1 _ := do
+    let _ ← ProbOracleComp.query ⟨true, false, true⟩
+    return ()
+  phase2 _ _ := pure false
+
+/-- Phase 1 decryption queries are live in both `cca2Game` and `selTagGame`: `phase1LeakAdv` makes
+one Phase-1 query on tag `false` and zero Phase-2 queries, achieving `cca2Advantage = 1 / 2` and
+`selTagAdvantage (cca2ToSelTag ...) = 1 / 2`. In addition, `phase1ForgeAdv` submits a valid
+signature under `vk* = true` in Phase 1, triggering `cca2ToForger`'s zero-signing-query branch with
+strong forgery probability `1`. -/
+example :
+    leakTagPKE.cca2Advantage (OTS := parityOTS) id phase1LeakAdv = 1 / 2 ∧
+    leakTagPKE.selTagAdvantage (TagPKE.cca2ToSelTag (OTS := parityOTS) id phase1LeakAdv) = 1 / 2 ∧
+    (parityOTS.oneTimeSufCmaExperiment
+      (leakTagPKE.cca2ToForger (OTS := parityOTS) id phase1ForgeAdv)).succProbability = 1 := by
+  have hcca : ProbComp.eval (leakTagPKE.cca2Game (OTS := parityOTS) id phase1LeakAdv) =
+      PMF.pure true := by
+    simp only [TagPKE.cca2Game, TagPKE.cca2Encrypt, TagPKE.cca2Decrypt, phase1LeakAdv,
+      ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure,
+      ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, pmf_norm, Function.comp_def]
+    drop_uniform with k
+    drop_uniform with μ
+    cases k <;> cases μ <;> simp
+  have hsel : ProbComp.eval
+      (leakTagPKE.selTagGame (TagPKE.cca2ToSelTag (OTS := parityOTS) id phase1LeakAdv)) =
+      PMF.pure true := by
+    simp only [TagPKE.selTagGame, TagPKE.cca2ToSelTag, TagPKE.restrictedDec, phase1LeakAdv,
+      ProbOracleComp.run_bind, ProbOracleComp.run_pure, ProbOracleComp.run_simulate,
+      ProbOracleComp.run_query, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+      pmf_norm, Function.comp_def]
+    drop_uniform with k
+    simp only [Bool.false_eq_true, ↓reduceIte, Bool.xor_false, beq_self_eq_true,
+      ProbOracleComp.run_query, ProbComp.eval_pure, PMF.pure_bind]
+    drop_uniform with μ
+    cases k <;> cases μ <;> simp
+  have hforge : ProbComp.eval (parityOTS.oneTimeSufCmaExperiment
+      (leakTagPKE.cca2ToForger (OTS := parityOTS) id phase1ForgeAdv)) = PMF.pure true := by
+    simp only [Signature.Scheme.oneTimeSufCmaExperiment, eval_forgeExperiment_eq,
+      TagPKE.cca2ToForger, phase1ForgeAdv, ProbOracleComp.runLogWith, ProbOracleComp.runState_bind,
+      ProbOracleComp.runState_sample, ProbOracleComp.runState_pure, ProbOracleComp.runState_query,
+      StateT.run_bind, StateT.run_lift, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbComp.eval_pure, PMF.pure_bind, pmf_norm, PMF.map, Function.comp_def, freshPair]
+    drop_uniform with k
+    cases k
+    · dsimp only [StateT.run]
+      simp [stateT_pure_apply, ProbComp.eval_pure, PMF.pure_bind]
+    · dsimp only [StateT.run]
+      simp [stateT_pure_apply, ProbComp.eval_pure, PMF.pure_bind]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [TagPKE.cca2Advantage, hcca, guessingAdvantage_pure_true]
+  · rw [TagPKE.selTagAdvantage, hsel, guessingAdvantage_pure_true]
+  · rw [Experiment.succProbability, hforge]
+    simp [Game.succProbability]
+
+/-! ### Non-injective `encodeVK` counterexample and zero-advantage CHK bound -/
+
+/-- When `encodeVK` is not injective (`fun _ => false`), `cca2Decrypt` answers a valid ciphertext
+under `vk' = false ≠ true = vk*` while `restrictedDec` refuses tag `encodeVK false = encodeVK true`,
+witnessing why `Function.Injective encodeVK` is required in `cca2Advantage_le`. -/
+example :
+    let enc : Bool → Bool := fun _ => false
+    let c' : CHKCiphertext Bool Bool Bool := ⟨false, false, false⟩
+    c'.vk ≠ true ∧
+    xorTagPKE.cca2Decrypt (OTS := parityOTS) enc true true c' = some true ∧
+    xorTagPKE.restrictedDec true true (enc true) (enc c'.vk, c'.ct) = none :=
+  ⟨by decide, by simp [TagPKE.cca2Decrypt], by simp [TagPKE.restrictedDec]⟩
+
+private noncomputable abbrev hidingTagPKE : TagPKE Unit Unit Bool Bool where
+  keyGen := pure ((), ())
+  encrypt _ _ _ := ProbComp.uniform Bool
+  decrypt _ _ _ _ := none
+
+private abbrev benignAdv : BitCCA2Adversary Unit (CHKCiphertext Bool Bool Bool) where
+  St := Unit
+  phase1 _ := do
+    let _ ← ProbOracleComp.query ⟨false, false, false⟩
+    return ()
+  phase2 _ _ := do
+    let _ ← ProbOracleComp.query ⟨false, true, true⟩
+    return false
+
+private theorem hidingTagPKE_selTagAdvantage_eq_zero (A : TagPKE.SelTagAdversary Unit Bool Bool) :
+    hidingTagPKE.selTagAdvantage A = 0 := by
+  simp only [TagPKE.selTagAdvantage, Game.guessingAdvantage, TagPKE.selTagGame,
+    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind]
+  have hinner (st1 : A.St) (tag : Bool) :
+      ((PMF.uniformOfFintype Bool).bind fun μ =>
+        (PMF.uniformOfFintype Bool).bind fun ct =>
+          (ProbComp.eval ((A.phase2 st1 ct).run fun q =>
+            pure (hidingTagPKE.restrictedDec () () tag q))).bind fun μ' => PMF.pure (μ' == μ)) =
+      PMF.uniformOfFintype Bool := by
+    have hmap : ∀ μ : Bool,
+        ((PMF.uniformOfFintype Bool).bind fun ct =>
+          (ProbComp.eval ((A.phase2 st1 ct).run fun q =>
+            pure (hidingTagPKE.restrictedDec () () tag q))).bind fun μ' => PMF.pure (μ' == μ)) =
+        ((PMF.uniformOfFintype Bool).bind fun ct =>
+          ProbComp.eval ((A.phase2 st1 ct).run fun q =>
+            pure (hidingTagPKE.restrictedDec () () tag q))).map (· == μ) := by
+      intro μ
+      simp only [PMF.map, PMF.bind_bind]
+      rfl
+    simp_rw [hmap]
+    exact Game.uniform_bool_bind_map_beq_const _
+  simp only [hinner, PMF.bind_const, Game.advantage_self]
+
+/-- On `hidingTagPKE` with the correct `parityOTS`, `benignAdv` queries only `vk' = false ≠ vk*`,
+so `selTagAdvantage = 0` (via `Game.uniform_bool_bind_map_beq_const`), `cca2ToForger` achieves
+forging probability `0`, and `cca2Advantage_le` yields `cca2Advantage = 0`. -/
+example :
+    hidingTagPKE.selTagAdvantage (TagPKE.cca2ToSelTag (OTS := parityOTS) id benignAdv) = 0 ∧
+    (parityOTS.oneTimeSufCmaExperiment
+      (hidingTagPKE.cca2ToForger (OTS := parityOTS) id benignAdv)).succProbability = 0 ∧
+    hidingTagPKE.cca2Advantage (OTS := parityOTS) id benignAdv = 0 := by
+  have hsel := hidingTagPKE_selTagAdvantage_eq_zero
+    (TagPKE.cca2ToSelTag (OTS := parityOTS) id benignAdv)
+  have hforge : (parityOTS.oneTimeSufCmaExperiment
+      (hidingTagPKE.cca2ToForger (OTS := parityOTS) id benignAdv)).succProbability = 0 := by
+    have heval : ProbComp.eval (parityOTS.oneTimeSufCmaExperiment
+        (hidingTagPKE.cca2ToForger (OTS := parityOTS) id benignAdv)) = PMF.pure false := by
+      have hstep (q : CHKCiphertext Bool Bool Bool)
+          (O : CHKCiphertext Bool Bool Bool →
+            StateT (Option (Bool × Bool)) ProbComp (Option Bool))
+          (hO : O q none = pure (none, none)) :
+          ProbComp.eval (((ProbOracleComp.query q).runState O).run none) =
+            PMF.pure (none, none) := by
+        rw [ProbOracleComp.runState_query]
+        exact congrArg ProbComp.eval hO
+      simp only [Signature.Scheme.oneTimeSufCmaExperiment, eval_forgeExperiment_eq,
+        TagPKE.cca2ToForger, ProbOracleComp.runLogWith, ProbOracleComp.runState_bind,
+        ProbOracleComp.runState_sample, StateT.run_bind, StateT.run_lift, ProbComp.eval_bind,
+        ProbComp.eval_pure, PMF.pure_bind, pmf_norm, PMF.map, Function.comp_def, freshPair]
+      rw [hstep _ _ (by simp)]
+      simp only [PMF.pure_bind, ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_pure,
+        ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, ProbOracleComp.runState_query,
+        StateT.run_bind, StateT.run_lift, ProbOracleComp.logOracle_run, Signer.oneTime_nil,
+        Signer.ofSign_apply, ProbComp.eval_bind, ProbComp.eval_map, pmf_norm]
+      drop_uniform with μ
+      drop_uniform with ct
+      cases ct
+      · dsimp only [StateT.run]
+        simp [stateT_pure_apply, ProbComp.eval_pure, PMF.pure_bind]
+      · dsimp only [StateT.run]
+        simp [stateT_pure_apply, ProbComp.eval_pure, PMF.pure_bind]
+    rw [Experiment.succProbability, heval]
+    simp [Game.succProbability]
+  have hle : hidingTagPKE.cca2Advantage (OTS := parityOTS) id benignAdv ≤ 0 := by
+    calc hidingTagPKE.cca2Advantage (OTS := parityOTS) id benignAdv
+        ≤ hidingTagPKE.selTagAdvantage (TagPKE.cca2ToSelTag (OTS := parityOTS) id benignAdv) +
+            (parityOTS.oneTimeSufCmaExperiment
+              (hidingTagPKE.cca2ToForger (OTS := parityOTS) id benignAdv)).succProbability :=
+          hidingTagPKE.cca2Advantage_le (OTS := parityOTS) id Function.injective_id benignAdv
+      _ = 0 := by rw [hsel, hforge, add_zero]
+  exact ⟨hsel, hforge, le_antisymm hle zero_le⟩

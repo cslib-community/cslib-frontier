@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.CNF.Parity
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
@@ -61,16 +62,6 @@ theorem Clause.toBoolPoly_exclude [CommRing R] (B : Finset ι) (y : ι → Bool)
       rw [List.map_cons, Clause.toBoolPoly_cons, ih, List.map_cons, List.prod_cons]
       cases y i <;> simp [Literal.truthPoly]
   rw [Clause.exclude, h, prod_map_toList]
-
-private theorem totalDegree_one_sub_X [CommRing R] [Nontrivial R] (i : ι) :
-    (1 - X i : MvPolynomial ι R).totalDegree = 1 := by
-  classical
-  rw [← totalDegree_neg, neg_sub]
-  refine le_antisymm ((totalDegree_sub_C_le (X i) 1).trans_eq (totalDegree_X i)) ?_
-  have hi : (Finsupp.single i 1 : ι →₀ ℕ) ≠ 0 := Finsupp.single_ne_zero.2 one_ne_zero
-  simpa using le_totalDegree
-    (show Finsupp.single i 1 ∈ (X i - 1 : MvPolynomial ι R).support by
-      simp [mem_support_iff, coeff_X, coeff_one, hi.symm])
 
 private theorem totalDegree_ite [CommRing R] [Nontrivial R] (y : ι → Bool) (i : ι) :
     (if y i then X i else 1 - X i : MvPolynomial ι R).totalDegree = 1 := by

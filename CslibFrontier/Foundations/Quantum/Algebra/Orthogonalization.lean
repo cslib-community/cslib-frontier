@@ -46,7 +46,6 @@ open Finset
 
 variable {α A : Type*} [Fintype α] [Ring A] [StarRing A] [PartialOrder A] [StarOrderedRing A]
   [Algebra ℂ A] [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A]
 
 /-- `x (1 - x) ≥ 0` sandwiched by a commuting `0 ≤ c`. -/
 private theorem nonneg_mul_sub_mul_self {c x : A} (hc : 0 ≤ c) (hx0 : 0 ≤ x) (hx1 : x ≤ 1)

@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Sloppy CCA: an ignored ciphertext bit breaks CCA security
@@ -46,8 +45,10 @@ queries equivalent to the challenge under a scheme-specific relation, is not for
   `Cslib.Crypto.Encryption.sloppyDecrypt_append_singleton`: the law of `E′`'s ciphertexts, and
   decryption ignoring the last bit.
 * `Cslib.Crypto.Encryption.sloppy_correct`: `E′` is correct when `E` is.
-* `Cslib.Crypto.Encryption.isPPT_sloppyAdversary`: the adversary is strict oracle PPT when its
-  challenge messages are polynomial-time.
+* `Cslib.Crypto.Encryption.isPPT_sloppyAdversary`,
+  `Cslib.Crypto.Encryption.isQueryBounded_sloppyAdversary`: the adversary is strict oracle PPT
+  when its challenge messages are polynomial-time, and makes `0` Phase 1 queries and at most `1`
+  Phase 2 query.
 * `Cslib.Crypto.Encryption.advantage_cca2GameOn_sloppyAdversary`: the adversary has 1CCA advantage
   exactly `1` against `E′` at every parameter where `E` is correct and the two challenge messages
   are distinct and admissible.
@@ -115,11 +116,10 @@ def sloppyAdversary {Msg : Type} (encMsg : Msg ↪ List Bool) (msg₀ msg₁ : �
 private theorem computableInPolyTime_setLastTrue :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2.dropLast ++ [true])
       encGuessInput encBits := by
-  have h : ComputableInPolyTime
+  simpa only [List.tail_reverse, List.reverse_cons, List.reverse_reverse] using
+    (by realize_ppt : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (true :: p.2.2.reverse.tail).reverse)
-      encGuessInput encBits := by
-    fun_prop
-  simpa only [List.tail_reverse, List.reverse_cons, List.reverse_reverse] using h
+      encGuessInput encBits)
 
 /-- `sloppyAdversary` is strict oracle PPT when its challenge messages are computable in
 polynomial time. -/
@@ -129,6 +129,13 @@ theorem isPPT_sloppyAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encProd encUnary encBits) encMsg) :
     (sloppyAdversary encMsg msg₀ msg₁).IsPPT encMsg :=
   isPPT_maulAdversary hmsg₀ hmsg₁ computableInPolyTime_setLastTrue (by fun_prop)
+
+/-- The sloppy-decryption attacker `sloppyAdversary` makes `0` Phase 1 decryption queries and at
+most `1` Phase 2 decryption query. -/
+theorem isQueryBounded_sloppyAdversary {Msg : Type} (encMsg : Msg ↪ List Bool)
+    (msg₀ msg₁ : ℕ → List Bool → Msg) :
+    (sloppyAdversary encMsg msg₀ msg₁).IsQueryBounded (fun _ => 0) (fun _ => 1) :=
+  isQueryBounded_maulAdversary msg₀ msg₁ _ _
 
 /-- The malleability conditions of `eval_cca2GameOn_maulAdversary` for the sloppy scheme: on every
 honest key pair and challenge ciphertext of world `bit`, replacing the last bit by `true` changes

@@ -54,24 +54,21 @@ theorem exec_scanPair {w U n first length out queries count i scans a b : ℕ}
         first ≤ y.regs Reg.witnessC ∧ y.regs Reg.witnessC < first + length ∧
         AB a b + BC b (y.regs Reg.witnessC) + AC a (y.regs Reg.witnessC) = 0) := by
   obtain ⟨d, hd, dFixed, dm, da, db, ds, di, df, -⟩ :=
-    exec_deliverPair x hx hi hs haWord hbWord (hfit.of_le (by omega))
+    exec_deliverPair (W := w + 2) x hx hi hs haWord hbWord (by fits)
   obtain ⟨s, he, sFixed, sm, sa, sb, sf, iffFound, sw, frame⟩ :=
-    exec_scan AB BC AC d dFixed da db ha hb hc (by simpa only [dm] using hmem)
-      hmag hU (hfit.of_le (by omega))
+    exec_scan AB BC AC d dFixed da db ha hb hc (by simpa only [dm] using hmem) hmag hU (by fits)
   obtain ⟨y, hy, yFixed, ym, yf, ya, yb, yc, ys, yi, -⟩ :=
     exec_receiveWitness s sFixed rfl sa sb rfl
-  have sIndex : s.regs Reg.index = i := by regs_frame
-  have sScans : s.regs Reg.scans = scans + 1 := by regs_frame
-  have sFound : s.regs Reg.found = 0 := by regs_frame
+  obtain ⟨sIndex, sScans, sFound⟩ :
+      s.regs Reg.index = i ∧ s.regs Reg.scans = scans + 1 ∧ s.regs Reg.found = 0 := by regs_frame
   have yflag : y.regs Reg.found = s.regs (scanBank WitnessScan.Reg.found) := by
     rcases sf with sf | sf <;> simp only [yf, sf, sFound, Nat.zero_ne_one, ↓reduceIte]
   refine ⟨y, (hd.seq (he.seq hy)).mono (by omega), yFixed, ym.trans (sm.trans dm),
-    yi.trans sIndex, ys.trans sScans, ?_, ?_, fun hfound => ?_⟩
-  · simpa only [yflag] using sf
-  · simpa only [yflag] using iffFound
-  · have hsfound : s.regs (scanBank WitnessScan.Reg.found) = 1 := yflag.symm.trans hfound
-    obtain ⟨lo, hi, hz⟩ := sw hsfound
-    simp only [hsfound, ↓reduceIte] at ya yb yc
-    exact ⟨ya, yb, yc ▸ lo, yc ▸ hi, yc ▸ hz⟩
+    yi.trans sIndex, ys.trans sScans, by simpa only [yflag] using sf,
+    by simpa only [yflag] using iffFound, fun hfound => ?_⟩
+  have hsfound : s.regs (scanBank WitnessScan.Reg.found) = 1 := yflag.symm.trans hfound
+  obtain ⟨lo, hi, hz⟩ := sw hsfound
+  simp only [hsfound, ↓reduceIte] at ya yb yc
+  exact ⟨ya, yb, yc ▸ lo, yc ▸ hi, yc ▸ hz⟩
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.RecordWitness

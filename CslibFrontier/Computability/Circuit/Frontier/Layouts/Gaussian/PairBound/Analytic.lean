@@ -308,18 +308,20 @@ theorem quadEval_anti_on {q : Cert.QuadI} {r1 r2 : ℝ} (hc2 : 0 ≤ (q.c2 : ℝ
   linarith
 
 private theorem arccos_le_quadEval_of_witness {q : Cert.QuadI} (t0 tmax : ℝ)
-    (hc2_nn : 0 ≤ (q.c2 : ℝ))
-    (ht0 : 0 < t0) (htm : t0 ≤ tmax) (hmax : tmax ≤ 45 / 100)
-    (hr0_eq : 1 - t0 ^ 2 = (q.r0 : ℝ) / 100000000)
-    (hrmin : 1 - tmax ^ 2 ≤ (q.rmin : ℝ) / 100000000)
-    (hdc2 : (q.c2 : ℝ) / 100000000 ≤ 132 / 100 / (2 * t0 * (tmax + t0) ^ 2))
+    {r : ℝ} (hr0 : (q.rmin : ℝ) / 100000000 ≤ r) (hr1 : r ≤ 1)
+    (hc2_nn : 0 ≤ (q.c2 : ℝ) := by norm_num)
+    (ht0 : 0 < t0 := by norm_num) (htm : t0 ≤ tmax := by norm_num)
+    (hmax : tmax ≤ 45 / 100 := by norm_num)
+    (hr0_eq : 1 - t0 ^ 2 = (q.r0 : ℝ) / 100000000 := by norm_num)
+    (hrmin : 1 - tmax ^ 2 ≤ (q.rmin : ℝ) / 100000000 := by norm_num)
+    (hdc2 : (q.c2 : ℝ) / 100000000 ≤ 132 / 100 / (2 * t0 * (tmax + t0) ^ 2) := by norm_num)
     (hlo : qPoly t0 - qPolyDeriv t0 / (2 * t0) *
         ((q.rmin : ℝ) / 100000000 - (q.r0 : ℝ) / 100000000) ≤
       (q.c0 : ℝ) / 100000000 - (q.c1 : ℝ) / 100000000 *
-        ((q.rmin : ℝ) / 100000000 - (q.r0 : ℝ) / 100000000))
+        ((q.rmin : ℝ) / 100000000 - (q.r0 : ℝ) / 100000000) := by norm_num [qPoly, qPolyDeriv])
     (hhi : qPoly t0 - qPolyDeriv t0 / (2 * t0) * (1 - (q.r0 : ℝ) / 100000000) ≤
-      (q.c0 : ℝ) / 100000000 - (q.c1 : ℝ) / 100000000 * (1 - (q.r0 : ℝ) / 100000000))
-    {r : ℝ} (hr0 : (q.rmin : ℝ) / 100000000 ≤ r) (hr1 : r ≤ 1) :
+      (q.c0 : ℝ) / 100000000 - (q.c1 : ℝ) / 100000000 * (1 - (q.r0 : ℝ) / 100000000) :=
+        by norm_num [qPoly, qPolyDeriv]) :
     0 ≤ (q.c2 : ℝ) ∧ arccos r ≤ quadEval q r := by
   refine ⟨hc2_nn, (arccos_le_quadAt ht0 htm hmax (hrmin.trans hr0) hr1).trans ?_⟩
   unfold quadAt quadEval
@@ -354,39 +356,15 @@ theorem arccos_le_starQI {ia : Nat} {q : Cert.QuadI} (hq : Cert.starQI ia = some
     0 ≤ (q.c2 : ℝ) ∧ arccos r ≤ quadEval q r := by
   match ia with
   | 0 =>
-    injection hq with hq'; subst hq'
+    cases hq
     refine ⟨by norm_num, (arccos_le_qs (by norm_num at hr0; linarith) hr1).trans_eq ?_⟩
     unfold qsPoly quadEval; norm_num
-  | 1 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (47 / 200) (6 / 25)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 2 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (21 / 100) (6 / 25)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 3 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (7 / 40) (6 / 25)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 4 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (13 / 100) (6 / 25)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 5 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (17 / 200) (6 / 25)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 6 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (1 / 25) (6 / 25)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
+  | 1 => cases hq; exact arccos_le_quadEval_of_witness (47 / 200) (6 / 25) hr0 hr1
+  | 2 => cases hq; exact arccos_le_quadEval_of_witness (21 / 100) (6 / 25) hr0 hr1
+  | 3 => cases hq; exact arccos_le_quadEval_of_witness (7 / 40) (6 / 25) hr0 hr1
+  | 4 => cases hq; exact arccos_le_quadEval_of_witness (13 / 100) (6 / 25) hr0 hr1
+  | 5 => cases hq; exact arccos_le_quadEval_of_witness (17 / 200) (6 / 25) hr0 hr1
+  | 6 => cases hq; exact arccos_le_quadEval_of_witness (1 / 25) (6 / 25) hr0 hr1
   | n + 7 => cases hq
 
 theorem arccos_le_crossQI {ic : Nat} {q : Cert.QuadI} (hq : Cert.crossQI ic = some q)
@@ -394,94 +372,26 @@ theorem arccos_le_crossQI {ic : Nat} {q : Cert.QuadI} (hq : Cert.crossQI ic = so
     0 ≤ (q.c2 : ℝ) ∧ arccos r ≤ quadEval q r := by
   match ic with
   | 0 =>
-    injection hq with hq'; subst hq'
+    cases hq
     refine ⟨by norm_num, (arccos_le_qo1 (by norm_num at hr0; linarith) hr1).trans_eq ?_⟩
     unfold qoPoly quadEval; norm_num
-  | 1 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (11 / 25) (179 / 400)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 2 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (21 / 50) (179 / 400)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 3 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (19 / 50) (179 / 400)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 4 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (7 / 20) (179 / 400)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 5 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (31 / 100) (179 / 400)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 6 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (13 / 50) (179 / 400)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 7 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (1 / 5) (179 / 400)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 8 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (13 / 100) (179 / 400)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 9 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (3 / 50) (179 / 400)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 10 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (7 / 20) (41 / 100)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 11 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (13 / 50) (41 / 100)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 12 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (1 / 5) (41 / 100)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 13 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (13 / 50) (9 / 25)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 14 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (1 / 5) (9 / 25)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 15 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (13 / 100) (3 / 10)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 16 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (13 / 100) (6 / 25)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
-  | 17 =>
-    injection hq with hq'; subst hq'
-    exact arccos_le_quadEval_of_witness (3 / 50) (6 / 25)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num [qPoly, qPolyDeriv]) (by norm_num [qPoly, qPolyDeriv]) hr0 hr1
+  | 1 => cases hq; exact arccos_le_quadEval_of_witness (11 / 25) (179 / 400) hr0 hr1
+  | 2 => cases hq; exact arccos_le_quadEval_of_witness (21 / 50) (179 / 400) hr0 hr1
+  | 3 => cases hq; exact arccos_le_quadEval_of_witness (19 / 50) (179 / 400) hr0 hr1
+  | 4 => cases hq; exact arccos_le_quadEval_of_witness (7 / 20) (179 / 400) hr0 hr1
+  | 5 => cases hq; exact arccos_le_quadEval_of_witness (31 / 100) (179 / 400) hr0 hr1
+  | 6 => cases hq; exact arccos_le_quadEval_of_witness (13 / 50) (179 / 400) hr0 hr1
+  | 7 => cases hq; exact arccos_le_quadEval_of_witness (1 / 5) (179 / 400) hr0 hr1
+  | 8 => cases hq; exact arccos_le_quadEval_of_witness (13 / 100) (179 / 400) hr0 hr1
+  | 9 => cases hq; exact arccos_le_quadEval_of_witness (3 / 50) (179 / 400) hr0 hr1
+  | 10 => cases hq; exact arccos_le_quadEval_of_witness (7 / 20) (41 / 100) hr0 hr1
+  | 11 => cases hq; exact arccos_le_quadEval_of_witness (13 / 50) (41 / 100) hr0 hr1
+  | 12 => cases hq; exact arccos_le_quadEval_of_witness (1 / 5) (41 / 100) hr0 hr1
+  | 13 => cases hq; exact arccos_le_quadEval_of_witness (13 / 50) (9 / 25) hr0 hr1
+  | 14 => cases hq; exact arccos_le_quadEval_of_witness (1 / 5) (9 / 25) hr0 hr1
+  | 15 => cases hq; exact arccos_le_quadEval_of_witness (13 / 100) (3 / 10) hr0 hr1
+  | 16 => cases hq; exact arccos_le_quadEval_of_witness (13 / 100) (6 / 25) hr0 hr1
+  | 17 => cases hq; exact arccos_le_quadEval_of_witness (3 / 50) (6 / 25) hr0 hr1
   | n + 18 => cases hq
 
 private theorem star_qsPoly_sum_le {r1 r2 r3 : ℝ}
@@ -1429,6 +1339,22 @@ private theorem integrable_hat (c : ℝ) : Integrable fun w : ℝ => max 0 (|c| 
       · rw [abs_of_pos (by linarith [abs_nonneg c])]; linarith
     exact (max_eq_left (by linarith)).symm
 
+private theorem integral_gaussianReal_le_inv_sqrt_mul {v : ℝ≥0} (hv : v ≠ 0) {f : ℝ → ℝ}
+    (hf_cont : Continuous f) (hf_int : Integrable f) (hf_nn : ∀ y, 0 ≤ f y) :
+    ∫ y, f y ∂gaussianReal 0 v ≤ (√(2 * π * v))⁻¹ * ∫ y, f y := by
+  rw [integral_gaussianReal_eq_integral_smul hv]
+  simp only [smul_eq_mul]
+  have hmono : ∫ y, gaussianPDFReal 0 v y * f y ≤ ∫ y, (√(2 * π * v))⁻¹ * f y := by
+    refine integral_mono ?_ (hf_int.const_mul _) fun y =>
+      mul_le_mul_of_nonneg_right (gaussianPDFReal_le 0 v y) (hf_nn y)
+    refine Integrable.mono' (hf_int.const_mul (√(2 * π * v))⁻¹)
+      ((by fun_prop : Continuous fun y => gaussianPDFReal 0 v y).mul hf_cont).aestronglyMeasurable
+      (ae_of_all _ fun y => ?_)
+    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (gaussianPDFReal_nonneg _ _ _),
+      abs_of_nonneg (hf_nn y)]
+    exact mul_le_mul_of_nonneg_right (gaussianPDFReal_le 0 v y) (hf_nn y)
+  rwa [integral_const_mul] at hmono
+
 private theorem integral_abs_add_gaussianReal_le {v : ℝ≥0} (hv : v ≠ 0) (c : ℝ) :
     ∫ w, |c + w| ∂gaussianReal 0 v ≤ √(2 / π) * √(v : ℝ) + c ^ 2 / √(2 * π * v) := by
   have hint_pos : Integrable (fun w : ℝ => |c + w|) (gaussianReal 0 v) :=
@@ -1459,19 +1385,10 @@ private theorem integral_abs_add_gaussianReal_le {v : ℝ≥0} (hv : v ≠ 0) (c
       ring
     rw [← h1, funext hpt, integral_add (integrable_abs_gaussianReal v) hint_hat_g]
   have hhat_le : ∫ w, max 0 (|c| - |w|) ∂gaussianReal 0 v ≤ c ^ 2 / √(2 * π * v) := by
-    rw [integral_gaussianReal_eq_integral_smul hv]
-    simp only [smul_eq_mul]
-    have hmono : ∫ w, gaussianPDFReal 0 v w * max 0 (|c| - |w|) ≤
-        ∫ w, (√(2 * π * v))⁻¹ * max 0 (|c| - |w|) := by
-      refine integral_mono ?_ ((integrable_hat c).const_mul _) fun w =>
-        mul_le_mul_of_nonneg_right (gaussianPDFReal_le 0 v w) (le_max_left _ _)
-      exact Integrable.mono' ((integrable_hat c).const_mul (√(2 * π * v))⁻¹) (by fun_prop)
-        (ae_of_all _ fun w => by
-          rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (gaussianPDFReal_nonneg _ _ _),
-            abs_of_nonneg (le_max_left _ _)]
-          exact mul_le_mul_of_nonneg_right (gaussianPDFReal_le 0 v w) (le_max_left _ _))
-    rw [integral_const_mul, integral_hat_le_sq] at hmono
-    exact hmono.trans_eq (inv_mul_eq_div _ _)
+    have h := integral_gaussianReal_le_inv_sqrt_mul hv (by fun_prop) (integrable_hat c)
+      (fun _ => le_max_left _ _)
+    rw [integral_hat_le_sq] at h
+    exact h.trans_eq (inv_mul_eq_div _ _)
   rw [havg, integral_abs_gaussianReal]
   linarith
 
@@ -1787,19 +1704,10 @@ private theorem integral_abs_mul_abs_unit_le_hCub {e₁ e₂ : E} (h1 : ‖e₁�
         integral_const, probReal_univ, one_smul, integral_const_mul]
       have hcap_le : ∫ y, max 0 (c ^ 2 - y ^ 2) ∂gaussianReal 0 1 ≤
           (√(2 * π))⁻¹ * (4 / 3 * c ^ 3) := by
-        rw [integral_gaussianReal_eq_integral_smul one_ne_zero]
-        simp only [smul_eq_mul]
-        have hmono : ∫ y, gaussianPDFReal 0 1 y * max 0 (c ^ 2 - y ^ 2) ≤
-            ∫ y, (√(2 * π * (1 : ℝ≥0)))⁻¹ * max 0 (c ^ 2 - y ^ 2) := by
-          refine integral_mono ?_ ((integrable_parab_cap c).const_mul _) fun y =>
-            mul_le_mul_of_nonneg_right (gaussianPDFReal_le 0 1 y) (le_max_left _ _)
-          exact Integrable.mono' ((integrable_parab_cap c).const_mul _) (by fun_prop)
-            (ae_of_all _ fun y => by
-              rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (gaussianPDFReal_nonneg _ _ _),
-                abs_of_nonneg (le_max_left _ _)]
-              exact mul_le_mul_of_nonneg_right (gaussianPDFReal_le 0 1 y) (le_max_left _ _))
-        rw [integral_const_mul, integral_parab_cap hc_nn] at hmono
-        simpa only [NNReal.coe_one, mul_one] using hmono
+        have h := integral_gaussianReal_le_inv_sqrt_mul one_ne_zero (by fun_prop)
+          (integrable_parab_cap c) (fun _ => le_max_left _ _)
+        rw [integral_parab_cap hc_nn] at h
+        simpa only [NNReal.coe_one, mul_one] using h
       linarith [mul_le_mul_of_nonneg_left hcap_le (by positivity : 0 ≤ 2 * a)]
     have hsub_int : Integrable (fun z : ℝ => a - b * z ^ 2) (gaussianReal 0 1) :=
       (integrable_const a).sub ((integrable_sq_gaussianReal 1).const_mul b)
@@ -2146,53 +2054,35 @@ private theorem orth_residuals_calc {p_x p_y d_x d_y : E} {vx vy rb o1 o2 tau : 
     dsimp only [w_v]
     rw [inner_add_right, inner_sub_right, real_inner_smul_right, real_inner_smul_right,
       real_inner_self_eq_norm_sq, hpy, cyx, hpxy, hpd_yy]; ring
+  have hperp {w d : E} (h1 : ⟪p_x, w⟫ = 0) (h2 : ⟪p_y, w⟫ = 0) (c1 c2 : ℝ) :
+      ⟪w, d + c1 • p_x + c2 • p_y⟫ = ⟪w, d⟫ := by
+    rw [inner_add_right, inner_add_right, real_inner_smul_right, real_inner_smul_right,
+      real_inner_comm p_x w, real_inner_comm p_y w, h1, h2]
+    ring
+  have hwu_eq : w_u = d_x + (b1 * rb) • p_x + (-(b1 * vx)) • p_y := by
+    dsimp only [w_u]; rw [sub_eq_add_neg, neg_smul]
+  have hwv_eq : w_v = d_y + (-(b2 * vy)) • p_x + (b2 * rb) • p_y := by
+    dsimp only [w_v]; rw [sub_eq_add_neg, neg_smul]
+  have hnorm_res {w d : E} (h1 : ⟪p_x, w⟫ = 0) (h2 : ⟪p_y, w⟫ = 0) {c1 c2 : ℝ}
+      (hw : w = d + c1 • p_x + c2 • p_y) :
+      ‖w‖ ^ 2 = ‖d‖ ^ 2 + c1 * ⟪p_x, d⟫ + c2 * ⟪p_y, d⟫ := by
+    rw [← real_inner_self_eq_norm_sq, (congrArg (⟪w, ·⟫) hw).trans (hperp h1 h2 c1 c2), hw,
+      inner_add_left, inner_add_left, real_inner_smul_left, real_inner_smul_left,
+      real_inner_self_eq_norm_sq]
   have hwu_sq : ‖w_u‖ ^ 2 = 1 - vx - o1 ^ 2 * vx / D := by
-    have hdx_eq : d_x = w_u + ((-(b1 * rb)) • p_x + (b1 * vx) • p_y) := by
-      simp only [w_u, neg_smul, sub_eq_add_neg]; abel
-    have horth_u : ⟪w_u, (-(b1 * rb)) • p_x + (b1 * vx) • p_y⟫ = 0 := by
-      have c1 : ⟪w_u, p_x⟫ = ⟪p_x, w_u⟫ := real_inner_comm _ _
-      have c2 : ⟪w_u, p_y⟫ = ⟪p_y, w_u⟫ := real_inner_comm _ _
-      rw [inner_add_right, real_inner_smul_right, real_inner_smul_right,
-        c1, ho1, c2, ho3]
-      ring
-    have hcomb_sq : ‖(-(b1 * rb)) • p_x + (b1 * vx) • p_y‖ ^ 2 = o1 ^ 2 * vx / D := by
-      rw [norm_add_sq_real, norm_smul, norm_smul, Real.norm_eq_abs, Real.norm_eq_abs,
-        mul_pow, mul_pow, sq_abs, sq_abs, real_inner_smul_left,
-        real_inner_smul_right, hpx, hpy, hpxy]
-      dsimp only [b1, D]; field_simp [hD.ne']; ring
-    have hpyth : ‖d_x‖ ^ 2 = ‖w_u‖ ^ 2 + ‖(-(b1 * rb)) • p_x + (b1 * vx) • p_y‖ ^ 2 := by
-      conv_lhs => rw [hdx_eq]
-      rw [norm_add_sq_real, horth_u]; ring
-    linarith [hdx, hcomb_sq]
+    rw [hnorm_res ho1 ho3 hwu_eq, hdx, hpd_xx, hpd_yx]
+    dsimp only [b1]
+    ring
   have hwv_sq : ‖w_v‖ ^ 2 = 1 - vy - o2 ^ 2 * vy / D := by
-    have hdy_eq : d_y = w_v + ((b2 * vy) • p_x - (b2 * rb) • p_y) := by
-      dsimp only [w_v]; abel
-    have horth_v : ⟪w_v, (b2 * vy) • p_x - (b2 * rb) • p_y⟫ = 0 := by
-      have c1 : ⟪w_v, p_x⟫ = ⟪p_x, w_v⟫ := real_inner_comm _ _
-      have c2 : ⟪w_v, p_y⟫ = ⟪p_y, w_v⟫ := real_inner_comm _ _
-      rw [inner_sub_right, real_inner_smul_right, real_inner_smul_right,
-        c1, ho2, c2, ho4]
-      ring
-    have hcomb_sq : ‖(b2 * vy) • p_x - (b2 * rb) • p_y‖ ^ 2 = o2 ^ 2 * vy / D := by
-      rw [norm_sub_sq_real, norm_smul, norm_smul, Real.norm_eq_abs, Real.norm_eq_abs,
-        mul_pow, mul_pow, sq_abs, sq_abs, real_inner_smul_left,
-        real_inner_smul_right, hpx, hpy, hpxy]
-      dsimp only [b2, D]; field_simp [hD.ne']; ring
-    have hpyth : ‖d_y‖ ^ 2 = ‖w_v‖ ^ 2 + ‖(b2 * vy) • p_x - (b2 * rb) • p_y‖ ^ 2 := by
-      conv_lhs => rw [hdy_eq]
-      rw [norm_add_sq_real, horth_v]; ring
-    linarith [hdy, hcomb_sq]
+    rw [hnorm_res ho2 ho4 hwv_eq, hdy, hpd_xy, hpd_yy]
+    dsimp only [b2]
+    ring
   have hwuv : ⟪w_u, w_v⟫ = tau + o1 * o2 * rb / D := by
-    have h1 : ⟪w_u, w_v⟫ = ⟪w_u, d_y⟫ := by
-      have c1 : ⟪w_u, p_x⟫ = ⟪p_x, w_u⟫ := real_inner_comm _ _
-      have c2 : ⟪w_u, p_y⟫ = ⟪p_y, w_u⟫ := real_inner_comm _ _
-      dsimp only [w_v]
-      rw [inner_add_right, inner_sub_right, real_inner_smul_right, real_inner_smul_right,
-        c1, ho1, c2, ho3]; ring
-    rw [h1]
+    rw [(congrArg (⟪w_u, ·⟫) hwv_eq).trans (hperp ho1 ho3 _ _)]
     dsimp only [w_u, b1]
     rw [inner_sub_left, inner_add_left, real_inner_smul_left, real_inner_smul_left,
-      hdd_xy, hpd_xy, hpd_yy]; ring
+      hdd_xy, hpd_xy, hpd_yy]
+    ring
   refine ⟨ho1, ho2, ho3, ho4, hwu_sq, hwv_sq, hwuv, fun x => ?_⟩
   simp only [planarRectSet, mem_ofPred_eq, w_u, w_v, inner_add_left, inner_sub_left,
     real_inner_smul_left]
@@ -2313,15 +2203,77 @@ private theorem measureReal_planarRect_cond_le {p_x p_y w_u w_v : E} {b1 b2 rb v
   have hmono := integral_mono hint_lhs (hg_int.div_const (2 * π * √D)) hpt
   rwa [integral_div] at hmono
 
-private theorem pairCxMax_nonneg {u v x y d : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v)
-    (hx0 : 0 ≤ x) (hx1 : x < 1) (hy0 : 0 ≤ y) (hy1 : y < 1) :
-    0 ≤ pairCxMax u v x y d := by
-  unfold pairCxMax pairCxp
-  have : 0 < 1 - x := by linarith
-  have : 0 < 1 - y := by linarith
-  have : 0 < 1 + x := by linarith
-  have : 0 < 1 + y := by linarith
-  exact le_trans (by positivity) (le_max_left _ _)
+private structure PlanarPairParams (u : Fin 4 → E) : Prop where
+  hu : ∀ i, ‖u i‖ = 1
+  ho1 : 0 ≤ pairO1 u
+  ho2 : 0 ≤ pairO2 u
+  hrb : 0 < pairRb u
+  hD : 0 < (1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2
+  hx1 : pairO1 u / ((1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2) * pairRb u < 1
+  hx2 : pairO2 u / ((1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2) * pairRb u < 1
+
+omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
+private theorem PlanarPairParams.derived {u : Fin 4 → E} (p : PlanarPairParams u) :
+    let vx := (1 + pairSab u) / 2
+    let vy := (1 + pairScd u) / 2
+    let rb := pairRb u
+    let D := vx * vy - rb ^ 2
+    let u1 := pairO1 u / D
+    let u2 := pairO2 u / D
+    let x1 := u1 * rb
+    let x2 := u2 * rb
+    let P := u1 * u2 * vx * vy
+    0 ≤ vx ∧ 0 ≤ vy ∧ 0 ≤ u1 ∧ 0 ≤ u2 ∧ |u1| = u1 ∧ |u2| = u2 ∧
+    0 ≤ x1 ∧ 0 ≤ x2 ∧ 0 < 1 - x1 ∧ 0 < 1 - x2 ∧ |x1| < 1 ∧ |x2| < 1 ∧ 0 ≤ P := by
+  intro vx vy rb D u1 u2 x1 x2 P
+  obtain ⟨hpx, hpy, -⟩ := pair_orth_residuals p.hu p.hD
+  have hvx : 0 ≤ vx := (sq_nonneg _).trans_eq hpx
+  have hvy : 0 ≤ vy := (sq_nonneg _).trans_eq hpy
+  have hu1 : 0 ≤ u1 := div_nonneg p.ho1 p.hD.le
+  have hu2 : 0 ≤ u2 := div_nonneg p.ho2 p.hD.le
+  have hx1_nn : 0 ≤ x1 := mul_nonneg hu1 p.hrb.le
+  have hx2_nn : 0 ≤ x2 := mul_nonneg hu2 p.hrb.le
+  exact ⟨hvx, hvy, hu1, hu2, abs_of_nonneg hu1, abs_of_nonneg hu2, hx1_nn, hx2_nn,
+    sub_pos.mpr p.hx1, sub_pos.mpr p.hx2,
+    abs_lt.mpr ⟨by linarith, p.hx1⟩, abs_lt.mpr ⟨by linarith, p.hx2⟩, by positivity⟩
+
+private theorem integral_planar_quad_majorant_le {w_u w_v : E} {a b c C_ex : ℝ} (hc : 0 ≤ c)
+    (hcorr : ∫ x, |⟪w_u, x⟫| * |⟪w_v, x⟫| ∂stdGaussian E ≤ C_ex * √(‖w_u‖ ^ 2 * ‖w_v‖ ^ 2)) :
+    Integrable (fun x : E => a * ⟪w_u, x⟫ ^ 2 + b * ⟪w_v, x⟫ ^ 2 +
+      c * (|⟪w_u, x⟫| * |⟪w_v, x⟫|)) (stdGaussian E) ∧
+    ∫ x, (a * ⟪w_u, x⟫ ^ 2 + b * ⟪w_v, x⟫ ^ 2 +
+      c * (|⟪w_u, x⟫| * |⟪w_v, x⟫|)) ∂stdGaussian E ≤
+      a * ‖w_u‖ ^ 2 + b * ‖w_v‖ ^ 2 + c * (C_ex * √(‖w_u‖ ^ 2 * ‖w_v‖ ^ 2)) := by
+  have hm1 := integrable_sq_inner_stdGaussian w_u
+  have hm2 := integrable_sq_inner_stdGaussian w_v
+  have hm12 : Integrable (fun x : E => a * ⟪w_u, x⟫ ^ 2 + b * ⟪w_v, x⟫ ^ 2) (stdGaussian E) :=
+    (hm1.const_mul a).add (hm2.const_mul b)
+  have hmc := (integrable_abs_mul_abs_inner w_u w_v).const_mul c
+  refine ⟨hm12.add hmc, ?_⟩
+  rw [integral_add hm12 hmc, integral_add (hm1.const_mul a) (hm2.const_mul b),
+    integral_const_mul, integral_const_mul, integral_const_mul,
+    integral_sq_inner_stdGaussian, integral_sq_inner_stdGaussian]
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hcorr hc)
+
+private theorem integral_planar_tail_le {w₁ w₂ : E} {t k : ℝ} (ht : 0 ≤ t) (hk : 0 ≤ k)
+    (hdet : 0 < ‖w₁‖ ^ 2 * ‖w₂‖ ^ 2 - ⟪w₁, w₂⟫ ^ 2) :
+    Integrable (fun x : E => if |⟪w₂, x⟫| < k * |⟪w₁, x⟫| then t * ⟪w₁, x⟫ ^ 2 else 0)
+      (stdGaussian E) ∧
+    ∫ x, (if |⟪w₂, x⟫| < k * |⟪w₁, x⟫| then t * ⟪w₁, x⟫ ^ 2 else 0) ∂stdGaussian E ≤
+      t * (4 * k * ‖w₁‖ ^ 2 / (π * √(‖w₁‖ ^ 2 * ‖w₂‖ ^ 2 - ⟪w₁, w₂⟫ ^ 2))) * ‖w₁‖ ^ 2 := by
+  have hfun : (fun x : E => if |⟪w₂, x⟫| < k * |⟪w₁, x⟫| then t * ⟪w₁, x⟫ ^ 2 else 0) =
+      fun x => t * ({x : E | |⟪w₂, x⟫| < k * |⟪w₁, x⟫|}).indicator (fun x => ⟪w₁, x⟫ ^ 2) x :=
+    funext fun x => by
+      by_cases hx : |⟪w₂, x⟫| < k * |⟪w₁, x⟫| <;>
+        simp only [mem_ofPred_eq, hx, ↓reduceIte, not_false_eq_true, indicator_of_mem,
+          indicator_of_notMem, mul_zero]
+  have hind : Integrable (fun x : E => ({x : E | |⟪w₂, x⟫| < k * |⟪w₁, x⟫|}).indicator
+      (fun x => ⟪w₁, x⟫ ^ 2) x) (stdGaussian E) :=
+    (integrable_sq_inner_stdGaussian w₁).indicator (measurableSet_lt (by fun_prop) (by fun_prop))
+  rw [hfun, integral_const_mul]
+  refine ⟨hind.const_mul t,
+    (mul_le_mul_of_nonneg_left (integral_sq_indicator_abs_lt_le hk hdet) ht).trans_eq ?_⟩
+  ring
 
 private theorem pairCost_zero_le_of_planarRect_bound {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
     (hD : 0 < (1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2)
@@ -2416,26 +2368,15 @@ theorem pairCost_zero_le_planar_out {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1
       (pairCxMax u2 vy x1 x2 detM * K00 + pairCxMax u1 vx x2 x1 detM * K11 +
         pairCAB x1 x2 P detM * (C_ex * √(K00 * K11))) / (4 * π * √D) := by
   intro vx vy rb D u1 u2 x1 x2 P detM K00 K11
-  have hu1_nn : 0 ≤ u1 := div_nonneg ho1 hD.le
-  have hu2_nn : 0 ≤ u2 := div_nonneg ho2 hD.le
-  have hx1_nn : 0 ≤ x1 := mul_nonneg hu1_nn hrb.le
-  have hx2_nn : 0 ≤ x2 := mul_nonneg hu2_nn hrb.le
-  have habs_u1 : |u1| = u1 := abs_of_nonneg hu1_nn
-  have habs_u2 : |u2| = u2 := abs_of_nonneg hu2_nn
-  obtain ⟨hpx, hpy, -⟩ := pair_orth_residuals hu hD
-  have hvx_nn : 0 ≤ vx := (sq_nonneg _).trans_eq hpx
-  have hvy_nn : 0 ≤ vy := (sq_nonneg _).trans_eq hpy
-  have hcx_nn : 0 ≤ pairCxMax u2 vy x1 x2 detM :=
-    pairCxMax_nonneg hu2_nn hvy_nn hx1_nn hx1 hx2_nn hx2
-  have hce_nn : 0 ≤ pairCxMax u1 vx x2 x1 detM :=
-    pairCxMax_nonneg hu1_nn hvx_nn hx2_nn hx2 hx1_nn hx1
+  obtain ⟨hvx_nn, hvy_nn, hu1_nn, hu2_nn, habs_u1, habs_u2, hx1_nn, hx2_nn,
+    h1mx1, h1mx2, hx1_abs, hx2_abs, hP_nn⟩ :=
+    PlanarPairParams.derived ⟨hu, ho1, ho2, hrb, hD, hx1, hx2⟩
+  have hcx_nn : 0 ≤ pairCxMax u2 vy x1 x2 detM := pairCxMax_nonneg hu2_nn hvy_nn hx2_abs
+  have hce_nn : 0 ≤ pairCxMax u1 vx x2 x1 detM := pairCxMax_nonneg hu1_nn hvx_nn hx1_abs
   have hcAB_nn : 0 ≤ pairCAB x1 x2 P detM := by
     unfold pairCAB
     have : 0 < 1 - x1 ^ 2 := by nlinarith
     have : 0 < 1 - x2 ^ 2 := by nlinarith
-    have : 0 < 1 - x1 := by linarith
-    have : 0 < 1 - x2 := by linarith
-    have : 0 ≤ P := by dsimp only [P]; positivity
     positivity
   let g : ℝ × ℝ → ℝ := fun q =>
     pairCxMax u2 vy x1 x2 detM * q.1 ^ 2 + pairCxMax u1 vx x2 x1 detM * q.2 ^ 2 +
@@ -2446,196 +2387,11 @@ theorem pairCost_zero_le_planar_out {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1
         (by rwa [habs_u1]) (by rwa [habs_u2]) hvxy (by rwa [habs_u1, habs_u2]) ξ η
       simpa only [habs_u1, habs_u2, g] using hv)
     fun w_u w_v hwu_sq hwv_sq hwuv => ?_
-  have hm1 := integrable_sq_inner_stdGaussian w_u
-  have hm2 := integrable_sq_inner_stdGaussian w_v
-  have hm12 : Integrable (fun x : E =>
-      pairCxMax u2 vy x1 x2 detM * ⟪w_u, x⟫ ^ 2 +
-        pairCxMax u1 vx x2 x1 detM * ⟪w_v, x⟫ ^ 2) (stdGaussian E) :=
-    (hm1.const_mul _).add (hm2.const_mul _)
-  refine ⟨hm12.add ((integrable_abs_mul_abs_inner w_u w_v).const_mul _), ?_⟩
   dsimp only [g]
-  rw [integral_add hm12 ((integrable_abs_mul_abs_inner w_u w_v).const_mul _),
-    integral_add (hm1.const_mul _) (hm2.const_mul _),
-    integral_const_mul, integral_const_mul, integral_const_mul,
-    integral_sq_inner_stdGaussian, integral_sq_inner_stdGaussian]
-  have hc_le := hcorr w_u w_v hwu_sq hwv_sq hwuv
-  rw [hwu_sq, hwv_sq] at hc_le ⊢
-  exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hc_le hcAB_nn)
-
-private theorem pairCost_zero_le_planar_in_aux {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
-    {vx vy rb D u1 u2 x1 x2 P detM detM2 k2 k1 cxe cxm cem cAB tail_cx tail_ce
-      K00 K11 K01 detK C_ex : ℝ}
-    (ho1 : 0 ≤ pairO1 u) (ho2 : 0 ≤ pairO2 u) (hrb : 0 < rb)
-    (hD : 0 < D) (hx1 : x1 < 1) (hx2 : x2 < 1) (hvxy : vx * vy ≤ 2 * rb ^ 2)
-    (hdetM2 : 0 < detM2) (hdetK : 0 < detK)
-    (hcorr : ∀ w_u w_v : E, ‖w_u‖ ^ 2 = K00 → ‖w_v‖ ^ 2 = K11 → ⟪w_u, w_v⟫ = K01 →
-      ∫ x, |⟪w_u, x⟫| * |⟪w_v, x⟫| ∂stdGaussian E ≤ C_ex * √(‖w_u‖ ^ 2 * ‖w_v‖ ^ 2))
-    (hvx_def : vx = (1 + pairSab u) / 2) (hvy_def : vy = (1 + pairScd u) / 2)
-    (hrb_def : rb = pairRb u) (hD_def : D = vx * vy - rb ^ 2)
-    (hu1_def : u1 = pairO1 u / D) (hu2_def : u2 = pairO2 u / D)
-    (hx1_def : x1 = u1 * rb) (hx2_def : x2 = u2 * rb)
-    (hP_def : P = u1 * u2 * vx * vy) (hdetM_def : detM = (1 - x1) * (1 - x2) - P)
-    (hdetM2_def : detM2 = (1 - x1) * (1 - x2) - 2 * P)
-    (hk2_def : k2 = u2 * vy * (1 - x2) / detM2) (hk1_def : k1 = u1 * vx * (1 - x1) / detM2)
-    (hcxe_def : cxe = pairCxe u1 u2 rb D)
-    (hcxm_def : cxm = pairCxMax u2 vy x1 x2 detM)
-    (hcem_def : cem = pairCxMax u1 vx x2 x1 detM)
-    (hcAB_def : cAB = pairCAB x1 x2 P detM)
-    (htcx_def : tail_cx = cxm + max 0 (cAB - cxe) * k2 + cem * k2 ^ 2)
-    (htce_def : tail_ce = cem + max 0 (cAB - cxe) * k1 + cxm * k1 ^ 2)
-    (hK00_def : K00 = (1 - pairSab u) / 2 - pairO1 u ^ 2 * vx / D)
-    (hK11_def : K11 = (1 - pairScd u) / 2 - pairO2 u ^ 2 * vy / D)
-    (hK01_def : K01 = pairTau u + pairO1 u * pairO2 u * rb / D)
-    (hdetK_def : detK = K00 * K11 - K01 ^ 2) :
-    pairCost u 0 ≤
-      (arccos ⟪u 0, u 1⟫ + arccos ⟪u 2, u 3⟫) / (2 * π) +
-      (arccos ⟪u 0, u 2⟫ + arccos ⟪u 1, u 3⟫ + arccos ⟪u 0, u 3⟫ + arccos ⟪u 1, u 2⟫) / (4 * π) +
-      ((pairAbsCx2 u1 u2 rb vy D + tail_cx * (4 * k2 * K00 / (π * √detK))) * K00 +
-        (pairAbsCe2 u1 u2 rb vx D + tail_ce * (4 * k1 * K11 / (π * √detK))) * K11 +
-        cxe * (C_ex * √(K00 * K11))) / (4 * π * √D) := by
-  have hD' : 0 < (1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2 := by
-    rwa [← hvx_def, ← hvy_def, ← hrb_def, ← hD_def]
-  obtain ⟨hpx, hpy, -⟩ := pair_orth_residuals hu hD'
-  have hvx_nn : 0 ≤ vx := hvx_def ▸ (sq_nonneg _).trans_eq hpx
-  have hvy_nn : 0 ≤ vy := hvy_def ▸ (sq_nonneg _).trans_eq hpy
-  have hu1_nn : 0 ≤ u1 := hu1_def ▸ div_nonneg ho1 hD.le
-  have hu2_nn : 0 ≤ u2 := hu2_def ▸ div_nonneg ho2 hD.le
-  have habs_u1 : |u1| = u1 := abs_of_nonneg hu1_nn
-  have habs_u2 : |u2| = u2 := abs_of_nonneg hu2_nn
-  have hx1_nn : 0 ≤ x1 := hx1_def ▸ mul_nonneg hu1_nn hrb.le
-  have hx2_nn : 0 ≤ x2 := hx2_def ▸ mul_nonneg hu2_nn hrb.le
-  have h1mx1 : 0 < 1 - x1 := by linarith
-  have h1mx2 : 0 < 1 - x2 := by linarith
-  have h1px1 : 0 < 1 + x1 := by linarith
-  have h1px2 : 0 < 1 + x2 := by linarith
-  have hP_nn : 0 ≤ P := by rw [hP_def]; positivity
-  have hdetM : 0 < detM := by linarith [hdetM_def, hdetM2_def]
-  have hk2_nn : 0 ≤ k2 := by rw [hk2_def]; positivity
-  have hk1_nn : 0 ≤ k1 := by rw [hk1_def]; positivity
-  have hcxm_nn : 0 ≤ cxm := hcxm_def ▸ pairCxMax_nonneg hu2_nn hvy_nn hx1_nn hx1 hx2_nn hx2
-  have hcem_nn : 0 ≤ cem := hcem_def ▸ pairCxMax_nonneg hu1_nn hvx_nn hx2_nn hx2 hx1_nn hx1
-  have htcx_nn : 0 ≤ tail_cx := by rw [htcx_def]; positivity
-  have htce_nn : 0 ≤ tail_ce := by rw [htce_def]; positivity
-  have hQp_pos : 0 < pairQp u1 u2 rb D := by
-    unfold pairQp
-    have hlt : u2 * |rb - u1 * D| < 1 + x1 := by
-      rcases abs_cases (rb - u1 * D) with ⟨h, _⟩ | ⟨h, _⟩
-      · rw [h]
-        have h1 : u2 * (rb - u1 * D) = x2 - u1 * u2 * D := by rw [hx2_def]; ring
-        have h2 : 0 ≤ u1 * u2 * D := by positivity
-        linarith
-      · rw [h]
-        have h1 : u2 * -(rb - u1 * D) = P - x2 * (1 + x1) := by
-          rw [hP_def, hx1_def, hx2_def, hD_def]; ring
-        have h2 : (1 + x1) - (P - x2 * (1 + x1)) = detM + 2 * x1 + 2 * x2 := by
-          rw [hdetM_def]; ring
-        linarith
-    have hsq : (u2 * |rb - u1 * D|) ^ 2 < (1 + x1) ^ 2 :=
-      pow_lt_pow_left₀ hlt (by positivity) two_ne_zero
-    rw [mul_pow, sq_abs, hx1_def] at hsq; linarith
-  have hQm_pos : 0 < pairQm u1 u2 rb D := by
-    unfold pairQm
-    have h1 : u2 * (rb + u1 * D) = x2 + P - x1 * x2 := by
-      rw [hx1_def, hx2_def, hP_def, hD_def]; ring
-    have h2 : (1 - x1) - (x2 + P - x1 * x2) = detM := by rw [hdetM_def]; ring
-    have hnn : 0 ≤ u2 * (rb + u1 * D) := by positivity
-    have hsq : (u2 * (rb + u1 * D)) ^ 2 < (1 - x1) ^ 2 :=
-      pow_lt_pow_left₀ (by linarith) hnn two_ne_zero
-    rw [mul_pow, hx1_def] at hsq; linarith
-  have h1pu1 : 0 < 1 + u1 * rb := by rwa [← hx1_def]
-  have h1mu1 : 0 < 1 - u1 * rb := by rwa [← hx1_def]
-  have hcxe_nn : 0 ≤ cxe := by rw [hcxe_def]; unfold pairCxe; positivity
-  have hacx_nn : 0 ≤ pairAbsCx2 u1 u2 rb vy D := by unfold pairAbsCx2; positivity
-  have hace_nn : 0 ≤ pairAbsCe2 u1 u2 rb vx D := by unfold pairAbsCe2; positivity
-  let acx := pairAbsCx2 u1 u2 rb vy D
-  let ace := pairAbsCe2 u1 u2 rb vx D
-  let g : ℝ × ℝ → ℝ := fun q =>
-    acx * q.1 ^ 2 + ace * q.2 ^ 2 + cxe * (|q.1| * |q.2|) +
-      (if |q.2| < k2 * |q.1| then tail_cx * q.1 ^ 2 else 0) +
-      (if |q.1| < k1 * |q.2| then tail_ce * q.2 ^ 2 else 0)
-  have hres := pairCost_zero_le_of_planarRect_bound hu hD' g
-    (B := (acx + tail_cx * (4 * k2 * K00 / (π * √detK))) * K00 +
-      (ace + tail_ce * (4 * k1 * K11 / (π * √detK))) * K11 + cxe * (C_ex * √(K00 * K11)))
-    (fun q => by
-      dsimp only [g, acx, ace]
-      have t1 : 0 ≤ (if |q.2| < k2 * |q.1| then tail_cx * q.1 ^ 2 else 0) := by
-        split_ifs <;> positivity
-      have t2 : 0 ≤ (if |q.1| < k1 * |q.2| then tail_ce * q.2 ^ 2 else 0) := by
-        split_ifs <;> positivity
-      positivity)
-    (fun _ _ ξ η => by
-      simp only [← hvx_def, ← hvy_def, ← hrb_def, ← hD_def, ← hu1_def, ← hu2_def]
-      have hv := volume_planarRectSet_le_in hrb hvx_nn hvy_nn
-        (by rwa [habs_u1, ← hx1_def]) (by rwa [habs_u2, ← hx2_def]) hvxy
-        (by rwa [habs_u1, habs_u2, ← hx1_def, ← hx2_def, ← hP_def, ← hdetM2_def]) ξ η
-      simpa only [habs_u1, habs_u2, ← hD_def, ← hx1_def, ← hx2_def, ← hP_def, ← hdetM_def,
-        ← hdetM2_def, ← hk2_def, ← hk1_def, ← hcxe_def, ← hcxm_def, ← hcem_def, ← hcAB_def,
-        ← htcx_def, ← htce_def, g, acx, ace] using hv)
-    fun w_u w_v hwu_sq hwv_sq hwuv => ?_
-  · simpa only [← hvx_def, ← hvy_def, ← hrb_def, ← hD_def, acx, ace] using hres
-  · simp only [← hvx_def, ← hvy_def, ← hrb_def, ← hD_def] at hwu_sq hwv_sq hwuv
-    rw [← hK00_def] at hwu_sq
-    rw [← hK11_def] at hwv_sq
-    rw [← hK01_def] at hwuv
-    have hm1 := integrable_sq_inner_stdGaussian w_u
-    have hm2 := integrable_sq_inner_stdGaussian w_v
-    have hind_eq (c k : ℝ) (w1 w2 : E) :
-        (fun x : E => if |⟪w2, x⟫| < k * |⟪w1, x⟫| then c * ⟪w1, x⟫ ^ 2 else 0) =
-          fun x => c * ({x : E | |⟪w2, x⟫| < k * |⟪w1, x⟫|}).indicator (fun x => ⟪w1, x⟫ ^ 2) x :=
-      funext fun x => by
-        by_cases hx : |⟪w2, x⟫| < k * |⟪w1, x⟫| <;>
-          simp only [mem_ofPred_eq, hx, ↓reduceIte, not_false_eq_true, indicator_of_mem,
-            indicator_of_notMem, mul_zero]
-    have hind1_eq := hind_eq tail_cx k2 w_u w_v
-    have hind2_eq := hind_eq tail_ce k1 w_v w_u
-    have hi_ind1 : Integrable (fun x : E => ({x : E | |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫|}).indicator
-        (fun x => ⟪w_u, x⟫ ^ 2) x) (stdGaussian E) :=
-      hm1.indicator (measurableSet_lt (by fun_prop) (by fun_prop))
-    have hi_ind2 : Integrable (fun x : E => ({x : E | |⟪w_u, x⟫| < k1 * |⟪w_v, x⟫|}).indicator
-        (fun x => ⟪w_v, x⟫ ^ 2) x) (stdGaussian E) :=
-      hm2.indicator (measurableSet_lt (by fun_prop) (by fun_prop))
-    have h12 : Integrable (fun x : E => acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2) (stdGaussian E) :=
-      (hm1.const_mul acx).add (hm2.const_mul ace)
-    have hbase : Integrable (fun x : E => acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2 +
-        cxe * (|⟪w_u, x⟫| * |⟪w_v, x⟫|)) (stdGaussian E) :=
-      h12.add ((integrable_abs_mul_abs_inner w_u w_v).const_mul cxe)
-    have hb_i1 : Integrable (fun x : E => acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2 +
-        cxe * (|⟪w_u, x⟫| * |⟪w_v, x⟫|) +
-        tail_cx * ({x : E | |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫|}).indicator (fun x => ⟪w_u, x⟫ ^ 2) x)
-        (stdGaussian E) :=
-      hbase.add (hi_ind1.const_mul tail_cx)
-    have hfun : (fun x => g (⟪w_u, x⟫, ⟪w_v, x⟫)) = fun x =>
-        acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2 + cxe * (|⟪w_u, x⟫| * |⟪w_v, x⟫|) +
-          tail_cx * ({x : E | |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫|}).indicator (fun x => ⟪w_u, x⟫ ^ 2) x +
-          tail_ce * ({x : E | |⟪w_u, x⟫| < k1 * |⟪w_v, x⟫|}).indicator
-            (fun x => ⟪w_v, x⟫ ^ 2) x := by
-      funext x; dsimp only [g]; rw [congr_fun hind1_eq x, congr_fun hind2_eq x]
-    refine ⟨hfun ▸ hb_i1.add (hi_ind2.const_mul tail_ce), ?_⟩
-    have hdetK_uv : 0 < ‖w_u‖ ^ 2 * ‖w_v‖ ^ 2 - ⟪w_u, w_v⟫ ^ 2 := by
-      rwa [hwu_sq, hwv_sq, hwuv, ← hdetK_def]
-    have hdetK_vu : 0 < ‖w_v‖ ^ 2 * ‖w_u‖ ^ 2 - ⟪w_v, w_u⟫ ^ 2 := by
-      rw [mul_comm (‖w_v‖ ^ 2), real_inner_comm]; exact hdetK_uv
-    have htail1 := integral_sq_indicator_abs_lt_le hk2_nn hdetK_uv
-    have htail2 := integral_sq_indicator_abs_lt_le hk1_nn hdetK_vu
-    rw [mul_comm (‖w_v‖ ^ 2), real_inner_comm] at htail2
-    rw [hfun, integral_add hb_i1 (hi_ind2.const_mul tail_ce),
-      integral_add hbase (hi_ind1.const_mul tail_cx),
-      integral_add h12 ((integrable_abs_mul_abs_inner w_u w_v).const_mul cxe),
-      integral_add (hm1.const_mul acx) (hm2.const_mul ace),
-      integral_const_mul, integral_const_mul, integral_const_mul,
-      integral_const_mul, integral_const_mul,
-      integral_sq_inner_stdGaussian, integral_sq_inner_stdGaussian]
-    have hc_le := hcorr w_u w_v hwu_sq hwv_sq hwuv
-    rw [hwu_sq, hwv_sq, hwuv, ← hdetK_def] at htail1 htail2
-    rw [hwu_sq, hwv_sq] at hc_le ⊢
-    have hm_t1 := mul_le_mul_of_nonneg_left htail1 htcx_nn
-    have hm_t2 := mul_le_mul_of_nonneg_left htail2 htce_nn
-    have hm_cx := mul_le_mul_of_nonneg_left hc_le hcxe_nn
-    have hr1 : tail_cx * (4 * k2 * K00 ^ 2 / (π * √detK)) =
-        tail_cx * (4 * k2 * K00 / (π * √detK)) * K00 := by ring
-    have hr2 : tail_ce * (4 * k1 * K11 ^ 2 / (π * √detK)) =
-        tail_ce * (4 * k1 * K11 / (π * √detK)) * K11 := by ring
-    linarith
+  have ⟨hi, hle⟩ := integral_planar_quad_majorant_le (a := pairCxMax u2 vy x1 x2 detM)
+    (b := pairCxMax u1 vx x2 x1 detM) hcAB_nn (hcorr w_u w_v hwu_sq hwv_sq hwuv)
+  rw [hwu_sq, hwv_sq] at hle
+  exact ⟨hi, hle⟩
 
 theorem pairCost_zero_le_planar_in {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
     (ho1 : 0 ≤ pairO1 u) (ho2 : 0 ≤ pairO2 u) (hrb : 0 < pairRb u)
@@ -2695,9 +2451,75 @@ theorem pairCost_zero_le_planar_in {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
       (arccos ⟪u 0, u 2⟫ + arccos ⟪u 1, u 3⟫ + arccos ⟪u 0, u 3⟫ + arccos ⟪u 1, u 2⟫) / (4 * π) +
       ((pairAbsCx2 u1 u2 rb vy D + tail_cx * (4 * k2 * K00 / (π * √detK))) * K00 +
         (pairAbsCe2 u1 u2 rb vx D + tail_ce * (4 * k1 * K11 / (π * √detK))) * K11 +
-        cxe * (C_ex * √(K00 * K11))) / (4 * π * √D) :=
-  pairCost_zero_le_planar_in_aux hu ho1 ho2 hrb hD hx1 hx2 hvxy hdetM2 hdetK hcorr
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        cxe * (C_ex * √(K00 * K11))) / (4 * π * √D) := by
+  intro vx vy rb D u1 u2 x1 x2 P detM detM2 k2 k1 cxe cxm cem cAB tail_cx tail_ce K00 K11 K01 detK
+  obtain ⟨hvx_nn, hvy_nn, hu1_nn, hu2_nn, habs_u1, habs_u2, hx1_nn, _,
+    h1mx1, h1mx2, hx1_abs, hx2_abs, hP_nn⟩ :=
+    PlanarPairParams.derived ⟨hu, ho1, ho2, hrb, hD, hx1, hx2⟩
+  have hdetM2' : 0 < detM2 := hdetM2
+  have hdetM : 0 < detM := lt_of_lt_of_le hdetM2' (by
+    have hP' : 0 ≤ P := hP_nn
+    dsimp only [detM, detM2]
+    linarith only [hP'])
+  have hk2_nn : 0 ≤ k2 :=
+    div_nonneg (mul_nonneg (mul_nonneg hu2_nn hvy_nn) h1mx2.le) hdetM2'.le
+  have hk1_nn : 0 ≤ k1 :=
+    div_nonneg (mul_nonneg (mul_nonneg hu1_nn hvx_nn) h1mx1.le) hdetM2'.le
+  have hcxm_nn : 0 ≤ cxm := pairCxMax_nonneg hu2_nn hvy_nn hx2_abs
+  have hcem_nn : 0 ≤ cem := pairCxMax_nonneg hu1_nn hvx_nn hx1_abs
+  have htail_nn {a b c k : ℝ} (ha : 0 ≤ a) (hc : 0 ≤ c) (hk : 0 ≤ k) :
+      0 ≤ a + max 0 b * k + c * k ^ 2 :=
+    add_nonneg (add_nonneg ha (mul_nonneg (le_max_left _ _) hk)) (mul_nonneg hc (sq_nonneg _))
+  have htcx_nn : 0 ≤ tail_cx := htail_nn hcxm_nn hcem_nn hk2_nn
+  have htce_nn : 0 ≤ tail_ce := htail_nn hcem_nn hcxm_nn hk1_nn
+  obtain ⟨hQp_pos, hQm_pos⟩ := pairQp_pairQm_pos (b2 := u2) hrb.le hvx_nn hvy_nn
+    (by rwa [habs_u1]) (by rwa [habs_u1, habs_u2])
+  have hcxe_nn : 0 ≤ cxe :=
+    add_nonneg (div_nonneg (by linarith only [hx1_nn]) hQp_pos.le)
+      (div_nonneg (by linarith only [h1mx1]) hQm_pos.le)
+  have hcoeff_nn {v u_s : ℝ} (hv : 0 ≤ v) :
+      0 ≤ 4 * |u1| * |u2| * rb * v * (1 + u_s ^ 2 * D) / (pairQp u1 u2 rb D * pairQm u1 u2 rb D) :=
+    div_nonneg (mul_nonneg (mul_nonneg (mul_nonneg (mul_nonneg (mul_nonneg zero_le_four
+      (abs_nonneg _)) (abs_nonneg _)) hrb.le) hv)
+      (add_nonneg zero_le_one (mul_nonneg (sq_nonneg _) hD.le))) (mul_pos hQp_pos hQm_pos).le
+  let acx := pairAbsCx2 u1 u2 rb vy D
+  let ace := pairAbsCe2 u1 u2 rb vx D
+  let g : ℝ × ℝ → ℝ := fun q =>
+    acx * q.1 ^ 2 + ace * q.2 ^ 2 + cxe * (|q.1| * |q.2|) +
+      (if |q.2| < k2 * |q.1| then tail_cx * q.1 ^ 2 else 0) +
+      (if |q.1| < k1 * |q.2| then tail_ce * q.2 ^ 2 else 0)
+  have hite_nn {P : Prop} [Decidable P] {a x : ℝ} (ha : 0 ≤ a) :
+      0 ≤ if P then a * x ^ 2 else 0 := by
+    split_ifs <;> first | exact mul_nonneg ha (sq_nonneg _) | exact le_rfl
+  refine pairCost_zero_le_of_planarRect_bound hu hD g
+    (fun q => add_nonneg (add_nonneg (add_nonneg (add_nonneg
+      (mul_nonneg (hcoeff_nn hvy_nn) (sq_nonneg _))
+      (mul_nonneg (hcoeff_nn hvx_nn) (sq_nonneg _)))
+      (mul_nonneg hcxe_nn (mul_nonneg (abs_nonneg _) (abs_nonneg _))))
+      (hite_nn htcx_nn)) (hite_nn htce_nn))
+    (fun _ _ ξ η => by
+      have hv := volume_planarRectSet_le_in hrb hvx_nn hvy_nn
+        (by rwa [habs_u1]) (by rwa [habs_u2]) hvxy (by rwa [habs_u1, habs_u2]) ξ η
+      simpa only [habs_u1, habs_u2, g, acx, ace] using hv)
+    fun w_u w_v hwu_sq hwv_sq hwuv => ?_
+  have hdetK_uv : 0 < ‖w_u‖ ^ 2 * ‖w_v‖ ^ 2 - ⟪w_u, w_v⟫ ^ 2 := by rwa [hwu_sq, hwv_sq, hwuv]
+  obtain ⟨hi0, hb0⟩ := integral_planar_quad_majorant_le (a := acx) (b := ace) hcxe_nn
+    (hcorr w_u w_v hwu_sq hwv_sq hwuv)
+  obtain ⟨hi1, hb1⟩ := integral_planar_tail_le htcx_nn hk2_nn hdetK_uv
+  obtain ⟨hi2, hb2⟩ := integral_planar_tail_le htce_nn hk1_nn
+    (by rwa [mul_comm (‖w_v‖ ^ 2), real_inner_comm])
+  have hi01 : Integrable (fun x =>
+      (acx * ⟪w_u, x⟫ ^ 2 + ace * ⟪w_v, x⟫ ^ 2 + cxe * (|⟪w_u, x⟫| * |⟪w_v, x⟫|)) +
+      if |⟪w_v, x⟫| < k2 * |⟪w_u, x⟫| then tail_cx * ⟪w_u, x⟫ ^ 2 else 0) (stdGaussian E) :=
+    hi0.add hi1
+  refine ⟨hi01.add hi2, ?_⟩
+  dsimp only [g]
+  rw [integral_add hi01 hi2, integral_add hi0 hi1]
+  rw [mul_comm (‖w_v‖ ^ 2), real_inner_comm] at hb2
+  refine (add_le_add (add_le_add hb0 hb1) hb2).trans_eq ?_
+  rw [hwu_sq, hwv_sq, hwuv]
+  dsimp only [acx, ace, K00, K11, K01, detK, vx, vy, rb, D]
+  ring
 
 end PlanarAndMoments
 

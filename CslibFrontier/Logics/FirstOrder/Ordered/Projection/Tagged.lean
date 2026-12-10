@@ -249,24 +249,21 @@ the canonical ordered image `I.toDomainInterpretation.map _ M`. -/
 noncomputable def tupleEquiv (I : FullTupleInterpretation L L' k) (hk : 0 < k)
     {hI : I.toDomainInterpretation.Admissible} (M : Ordered.Structure L) :
     letI := I.tupleStructure M
-    (Fin k → Fin M.size) ≃[L'] I.toDomainInterpretation.map hI M := by
+    (Fin k → Fin M.size) ≃[L'] I.toDomainInterpretation.map hI M :=
   letI := I.tupleStructure M
-  have hI_eq : hI = I.admissible_toDomainInterpretation hk := Subsingleton.elim _ _
-  subst hI_eq
-  let hc : (I.toDomainInterpretation.map (I.admissible_toDomainInterpretation hk) M).size =
-      M.size ^ k :=
+  let hc : (I.toDomainInterpretation.map hI M).size = M.size ^ k :=
     I.card_toDomainInterpretation M
-  let e : (Fin k → Fin M.size) ≃
-      Fin (I.toDomainInterpretation.map (I.admissible_toDomainInterpretation hk) M).size :=
+  let e : (Fin k → Fin M.size) ≃ Fin (I.toDomainInterpretation.map hI M).size :=
     lexEquiv.trans (finCongr hc.symm)
-  refine { e with map_fun' := fun f _ => isEmptyElim f, map_rel' := ?_ }
-  intro r R u
-  rw [I.relMap_map_toDomainInterpretation hk R (e.toFun ∘ u)]
-  change (I.rel R).Realize (fun p => lexEquiv.symm ((Fin.cast hc ∘ (e.toFun ∘ u)) p.1) p.2) ↔
-    (I.rel R).Realize (fun p => u p.1 p.2)
-  refine iff_of_eq (congrArg (I.rel R).Realize (funext fun ⟨a, j⟩ => ?_))
-  change lexEquiv.symm (lexEquiv (u a)) j = u a j
-  exact congrFun (lexEquiv.symm_apply_apply (u a)) j
+  { e with
+    map_fun' := fun f _ => isEmptyElim f
+    map_rel' := fun {r} R u => by
+      rw [I.relMap_map_toDomainInterpretation hk R (e.toFun ∘ u)]
+      change (I.rel R).Realize (fun p => lexEquiv.symm ((Fin.cast hc ∘ (e.toFun ∘ u)) p.1) p.2) ↔
+        (I.rel R).Realize (fun p => u p.1 p.2)
+      refine iff_of_eq (congrArg (I.rel R).Realize (funext fun ⟨a, j⟩ => ?_))
+      change lexEquiv.symm (lexEquiv (u a)) j = u a j
+      exact congrFun (lexEquiv.symm_apply_apply (u a)) j }
 
 /-- On `tupleStructure`, `ofQFProjection q` realizes each relation symbol `R` via `(q R).toFormula`.
 -/

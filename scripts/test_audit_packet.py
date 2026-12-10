@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit_packet as ap  # noqa: E402
@@ -1055,7 +1056,7 @@ end Cslib.Demo
             reg_path.write_text(
                 reg_path.read_text(encoding="utf-8").replace(
                     "pullrequestreview-5947915507",
-                    f"re-audited at {c3[:12]}",
+                    f"re-audited at commit {c3[:12]}",
                 ),
                 encoding="utf-8",
             )
@@ -1488,6 +1489,55 @@ end Cslib.Demo
             self.assertNotEqual(r_let_1["meaning_hash"], r_let_2["meaning_hash"])
             self.assertNotEqual(r_abs_1["meaning_hash"], r_abs_2["meaning_hash"])
 
+    def test_numeric_audit_commit_abbreviations(self):
+        with tempfile.TemporaryDirectory(prefix="cslib-numeric-audit-sha-") as tmp, mock.patch.dict(
+            os.environ,
+            {
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.invalid",
+                "GIT_AUTHOR_DATE": "2020-01-01T00:00:00Z",
+                "GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z",
+            },
+        ):
+            root = Path(tmp)
+            self._git(root, "init", "-q", "--object-format=sha1")
+            tree = self._git(root, "write-tree")
+            older = self._git(root, "commit-tree", tree, "-m", "initial")
+            # These fixed messages produce two commits starting with 7857339 and a
+            # side commit starting with 0680895.
+            reviewed = self._git(root, "commit-tree", tree, "-p", older, "-m", "review fixture 20371")
+            side = self._git(root, "commit-tree", tree, "-p", older, "-m", "review fixture 9")
+            self._git(root, "update-ref", "HEAD", reviewed)
+            self._git(root, "branch", "1234567890", reviewed)
+            prefix = reviewed[:7]
+            self.assertTrue(prefix.isdigit())
+            self.assertTrue(side[:7].isdigit())
+
+            for suffix, expected in (
+                (f"re-audited at commit {prefix}", reviewed),
+                (f"re-audited at commit `{prefix}`", reviewed),
+                (f"re-audited at {reviewed[:10]}", reviewed),
+                (f"re-audited at {prefix}", older),
+                (f"see issue #{prefix}", older),
+                (f"review `{prefix}`", older),
+                (f"pull/1#pullrequestreview-{prefix}", older),
+                (f"re-audited at commit {side[:7]}", older),
+                ("re-audited at commit 1234567890", older),
+            ):
+                with self.subTest(suffix=suffix), ap._GitObjectStore(root) as gs:
+                    entry = {"review_note": f"Originally checked at {older[:10]}; {suffix}."}
+                    self.assertEqual(
+                        ap._find_audit_commit(entry, root, gs), (expected, "review_note", None)
+                    )
+
+            other = self._git(root, "commit-tree", tree, "-p", older, "-m", "review fixture 94881")
+            self.assertTrue(other.startswith(prefix))
+            with ap._GitObjectStore(root) as gs:
+                entry = {"review_note": f"Originally checked at {older[:10]}; re-audited at commit {prefix}."}
+                self.assertEqual(ap._find_audit_commit(entry, root, gs), (older, "review_note", None))
+
     def test_audit_commit_ancestry_multi_sha_missing_cslib_pin_and_nextline_review_note(self):
         """Finding #4: reject non-ancestor SHAs, pick newest SHA, guard missing cslib pin, next-line reviewNote."""
         with tempfile.TemporaryDirectory(prefix="cslib-commit-bugs-") as tmp:
@@ -1555,7 +1605,7 @@ register_result "neg-ok" where
             reg_path.write_text(
                 reg_path.read_text(encoding="utf-8").replace(
                     '    "Initial check."',
-                    f'    "Checked on PR branch at {c_unmerged[:10]}."',
+                    f'    "Checked on PR branch at {c_unmerged}."',
                 ),
                 encoding="utf-8",
             )
@@ -1571,7 +1621,7 @@ register_result "neg-ok" where
             rev_lines = ap._registry_review_lines(root, pred_entry)
             reg_text_lines = reg_path.read_text(encoding="utf-8").splitlines()
             self.assertTrue(
-                any(c_unmerged[:10] in reg_text_lines[ln - 1] for ln in rev_lines),
+                any(c_unmerged in reg_text_lines[ln - 1] for ln in rev_lines),
                 f"next-line reviewNote string missing from {rev_lines}",
             )
             with ap._GitObjectStore(root) as gs:
@@ -1583,8 +1633,8 @@ register_result "neg-ok" where
             # 2. Multi-SHA `reviewNote`: MUST select the newest ancestor SHA (`c2`), even when listed second!
             reg_path.write_text(
                 reg_path.read_text(encoding="utf-8").replace(
-                    f'    "Checked on PR branch at {c_unmerged[:10]}."',
-                    f'    "Originally checked at {c1[:10]}; re-audited at {c2[:10]} (branch {c_unmerged[:10]})."',
+                    f'    "Checked on PR branch at {c_unmerged}."',
+                    f'    "Originally checked at {c1}; re-audited at {c2} (branch {c_unmerged})."',
                 ),
                 encoding="utf-8",
             )
