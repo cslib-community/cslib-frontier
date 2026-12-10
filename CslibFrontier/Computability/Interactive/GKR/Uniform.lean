@@ -153,7 +153,7 @@ theorem wiringPred_sumElim {R : Type*} [CommRing R] (C : LayeredCircuit) (g : Ga
 
 end LayeredCircuit
 
-/-! ### Log-space uniformity and polynomial-time wiring MLE interfaces -/
+/-! ### Log-space uniformity and wiring-MLE query interface -/
 
 /-- Input to a direct gate/in-neighbour lookup: circuit family index, unary layer index `i`, and
 raw bit label `outGate` of a gate in layer `i + 1`. -/
@@ -305,7 +305,7 @@ enc_structure encWiringMLEQuery (I : Type) (encI : I ↪ List Bool) (encLayer : 
 /-! ### Coordinate-literal and subcube-wired layered circuits -/
 
 /-- A coordinate literal reading at most one bit of a gate label `a` in the layer above:
-either a constant Boolean or `a[idx] ^^ neg` (with binary index `idx`). -/
+either a constant Boolean or `a[idx] ^^ neg`. -/
 inductive WireLit where
   /-- Constant bit `val`. -/
   | const (val : Bool)

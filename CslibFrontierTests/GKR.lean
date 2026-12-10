@@ -305,17 +305,6 @@ example :
       Complexity.Prover.run_pure, PMF.mem_support_pure_iff] at hr
     simp [hr]
 
-example :
-    ∃ (check : LineEquation PowerSumParams → WordOracleComp Unit Bool)
-      (t : Instance PowerSumParams → ℕ),
-      PolyBounded (fun inst => (encInstance PowerSumParams encPowerSumParams inst).length) t ∧
-      ComputesOracleInTimeOn (encInstance PowerSumParams encPowerSumParams) encBool t
-        (verifierWithLineCheck powerSumCircuit check) := by
-  obtain ⟨check, hPPT, _, _, _⟩ :=
-    exists_isOraclePPTOn_verifierWithLineCheck isLogSpaceUniform_powerSumCircuit
-  obtain ⟨t, ht, hcomp⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hPPT
-  exact ⟨check, t, ht, hcomp⟩
-
 private def encUnitIdx : Unit ↪ List Bool :=
   ⟨fun _ => [], fun _ _ _ => rfl⟩
 

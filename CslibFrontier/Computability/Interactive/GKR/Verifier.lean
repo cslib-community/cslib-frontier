@@ -100,12 +100,11 @@ circuit’s Boolean wiring recognizer and addresses in the prime-field represent
 * `Cslib.Interactive.GKR.layerCost`, `Cslib.Interactive.GKR.minModulus`: soundness error numerator
   and `3 * layerCost C` modulus threshold.
 * `Cslib.Interactive.GKR.verifierWithLineCheck`: executable word-oracle verifier iterating
-  sumcheck and delegated line-reduction checks from the output layer down to the input layer.
+  sumcheck and delegated line-reduction checks from the output layer down to the input layer
+  (rejecting moduli below `minModulus` by `verifierWithLineCheck_of_lt_minModulus`).
 
 ## Main results
 
-* `Cslib.Interactive.GKR.verifierWithLineCheck_of_lt_minModulus`: immediate rejection below
-  `minModulus`.
 * `Cslib.Interactive.GKR.exists_time_verifierWithLineCheck`,
   `Cslib.Interactive.GKR.exists_isOraclePPTOn_verifierWithLineCheck`: native multi-tape Turing
   machine polynomial-time and near-linear input-table runtime bounds for the delegated GKR word
@@ -392,9 +391,13 @@ private lemma minModulus_pt {I : Type} {encI : I ↪ List Bool}
 
 private lemma coinBits_pt {γ : Type} {enc : γ ↪ List Bool} {p M : γ → ℕ}
     (hp : ComputableInPolyTime p enc encNat) (hM : ComputableInPolyTime M enc encNat) :
-    ComputableInPolyTime (fun x => coinBits (p x) (M x)) enc encUnary :=
-  ((const 2).unary_mul' ((binary_log_two.comp hp).unary_add' (const 1))).unary_add'
-    ((binary_log_two.comp (hM.binary_add' (const 1))).unary_add' (const 1))
+    ComputableInPolyTime (fun x => coinBits (p x) (M x)) enc encUnary := by
+  unfold coinBits
+  have hpLog : ComputableInPolyTime (fun x => Nat.log 2 (p x)) enc encUnary :=
+    binary_log_two.comp hp
+  have hMLog : ComputableInPolyTime (fun x => Nat.log 2 (M x + 1)) enc encUnary :=
+    binary_log_two.comp (hM.binary_add' (const 1))
+  polytime
 
 private theorem padded_width_sum (C : LayeredCircuit) (scale bias : ℕ)
     (hw : ∀ j, j + 1 < C.depth → C.width (j + 1) = C.width 1) :
