@@ -4265,6 +4265,7 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedPairCode
 public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Derandomized
 public import CslibFrontier.Foundations.Geometry.Polyhedra.RegularSystem
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.BeimelOrlovCeiling
 public import CslibFrontier.Foundations.Data.Bracketing
 public import CslibFrontier.Foundations.Analysis.ENNRealOneSubInvPow
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.LookupStep
