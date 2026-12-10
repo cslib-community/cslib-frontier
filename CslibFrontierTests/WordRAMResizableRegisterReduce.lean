@@ -322,7 +322,7 @@ noncomputable def sixRegResOblivReducedBaseZero :
   reduceResizableObliviousSequenceBaseZero exactAdditiveSimStandard arity_le_two_standard
     (sixRegResRandCert.toObliviousSequenceImpl (fun _ => 1) (fun _ _ => 2)
       (hspace := fun _ _ _ => le_rfl) (hpeak := fun _ _ _ _ _ => le_rfl))
-    [] [4] (by simp)
+    [] [4]
     (fun _ h => by cases h) (fun _ h => by cases h)
     (fun _ _ _ h => congrArg some (h 4 List.mem_cons_self))
 

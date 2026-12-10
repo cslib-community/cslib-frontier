@@ -689,6 +689,20 @@ private theorem resIndexedIn_find?_fst {r_ds k_init k_out : ℕ} (inRegs : List 
     exact (List.nodup_finRange _).map fun _ _ h => Fin.ext (by simpa using congrArg Fin.val h)
   exact List.find?_eq_some_of_nodup_map hnd (List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩)
 
+private theorem resPrepare_in_get {r_ds k_init k_out : ℕ} {Op : Type v}
+    (inRegs : List (Fin r_ds)) (encode : Op → Fin r_ds → ℕ) (o : Op)
+    (regs : Fin (resPhysRegs k_init inRegs.length k_out) → ℕ) (i : Fin inRegs.length) :
+    let q : Fin (resPhysRegs k_init inRegs.length k_out) := ⟨i.val, by simp [resPhysRegs]; omega⟩
+    (if decide (q ≠ resBase) = true then resEncode (resIndexedIn k_init k_out inRegs) encode o q
+      else regs q) = encode o (inRegs.get i) := by
+  have hne : (⟨i.val, by simp [resPhysRegs]; omega⟩ :
+      Fin (resPhysRegs k_init inRegs.length k_out)) ≠ resBase := by
+    simp only [resBase, ne_eq, Fin.ext_iff, resPhysRegs]
+    omega
+  have hf := resIndexedIn_find?_fst (k_init := k_init) (k_out := k_out) inRegs i
+  dsimp only at hf
+  simp only [decide_eq_true hne, ↓reduceIte, resEncode, hf]
+
 private theorem resIndexedIn_find?_snd_none {B : Basis} {r_ds k_init k_out : ℕ}
     (P : SubroutineCode B r_ds k_init) (inRegs : List (Fin r_ds))
     (hin_only : ∀ v ∈ inRegs, P.input v = true) {i : Fin r_ds} (hi : P.input i = false) :
@@ -1489,15 +1503,9 @@ private theorem obliv_prepare_eq {B : Basis} {r_ds k_init : ℕ} {Op : Type v}
     change (resIndexedIn k_init outRegs_len inRegs).find? (fun u => decide (u.2 = inRegs.get k)) =
       some q at hq
     obtain ⟨j, _, rfl⟩ := List.mem_map.mp hqm
-    have hf := resIndexedIn_find?_fst (k_init := k_init) (k_out := outRegs_len) inRegs j
-    dsimp only at hf
-    have hne : (⟨j.val, by simp [resPhysRegs]; omega⟩ :
-        Fin (resPhysRegs k_init inRegs.length outRegs_len)) ≠ resBase := by
-      simp only [resBase, ne_eq, Fin.ext_iff, resPhysRegs]
-      omega
     rw [hq]
-    simp only [SubroutineCode.prepareRegs, hi, decide_eq_true hne, ↓reduceIte, resEncode, hf]
-    exact congrArg (encode o) hqeq
+    simp only [SubroutineCode.prepareRegs, hi, ↓reduceIte]
+    exact (resPrepare_in_get inRegs encode o z.regs j).trans (congrArg (encode o) hqeq)
   · rw [resIndexedIn_find?_snd_none P inRegs hin_only (Bool.eq_false_iff.mpr hi)]
     simp only [SubroutineCode.prepareRegs, Bool.eq_false_iff.mpr hi]
     rfl
@@ -1505,7 +1513,7 @@ private theorem obliv_prepare_eq {B : Basis} {r_ds k_init : ℕ} {Op : Type v}
 private theorem lift_rexecSteps {B : Basis} {r_ds k_init w base : ℕ}
     {P : SubroutineCode B r_ds k_init} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
     {Latent : Type z} (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
-    (inRegs outRegs : List (Fin r_ds)) (hin_nd : inRegs.Nodup)
+    (inRegs outRegs : List (Fin r_ds))
     (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
     (hin_only : ∀ v ∈ inRegs, P.input v = true)
     {spaceBound : List S.Op → ℕ} {peakSpaceBound : List S.Op → S.Op → ℕ}
@@ -1580,21 +1588,19 @@ private theorem lift_rexecSteps {B : Basis} {r_ds k_init w base : ℕ}
         hstep (decSeq t') (hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)
       have harg_fits (i : Fin rp) (_ : P'.input i = true) :=
         resEncode_fits inRegs encode o (fun v hv => hfit_enc v (hin_only v hv)) i
-      have hprep_rep : resRep (r_ds := r_ds) base resBase w
-          (P'.prepare (resEncode ip encode) o t'.data) :=
-        ⟨⟨⟨fun q => by
-          dsimp only [P', SubroutineCode.prepare, SubroutineCode.prepareRegs,
-            reduceResizableSubroutineCode, RData.toData]
-          split_ifs with hq
-          · exact harg_fits q (by simpa [P', reduceResizableSubroutineCode] using hq)
-          · exact hr1.1.regs_fits q, hr1.1.1.2⟩, hr1.1.2.1, hr1.1.2.2⟩,
-          by simp [P', SubroutineCode.prepare, SubroutineCode.prepareRegs,
-            reduceResizableSubroutineCode, hr1.2.1], hr1.2.2.1, hr1.2.2.2⟩
+      have hprep_rep : resRep (r_ds := r_ds) base resBase w _ :=
+        ⟨P'.prepare_bounded hr1.1 harg_fits,
+          (P'.prepare_regs_baseReg ..).trans hr1.2.1, hr1.2.2.1, hr1.2.2.2⟩
       rw [← obliv_prepare_eq P inRegs (outRegs_len := outRegs.length) hin_cov hin_only
         encode base o t'.data] at hex
-      obtain ⟨hw, _⟩ := wrapRBody_dist φ hArity res0_ne_res1 res0_ne_resBase res1_ne_resBase
+      obtain ⟨hw, hfr_supp⟩ := wrapRBody_dist φ hArity res0_ne_res1 res0_ne_resBase res1_ne_resBase
         ip op (resIndexedOut_ne_base outRegs) hprep_rep hge hfit'
-        (resIndexedIn_agree inRegs hin_nd _) hex
+        (fun _ h₁ _ h₂ heq => by
+          obtain ⟨i₁, _, rfl⟩ := List.mem_map.mp h₁
+          obtain ⟨i₂, _, rfl⟩ := List.mem_map.mp h₂
+          exact (resPrepare_in_get inRegs encode o _ i₁).trans
+            ((congrArg (encode o) heq).trans (resPrepare_in_get inRegs encode o _ i₂).symm))
+        hex
       refine ⟨hr1.1, harg_fits, hprep_rep.1, by
         rw [← Nat.add_assoc]
         simpa only [μ', T', P', reduceResizableSubroutineCode, ip, op, resIndexedIn, resIndexedOut,
@@ -1604,8 +1610,8 @@ private theorem lift_rexecSteps {B : Basis} {r_ds k_init w base : ℕ}
       obtain ⟨hqb, ⟨hqlo, hqhi, _⟩, hqdec, hqcal⟩ := hqsupp q hq
       have hqrep := exitRData_resRep res0_ne_resBase res1_ne_resBase (hfit'.of_le (by omega))
         op (resIndexedOut_ne_base outRegs) hprep_rep.1.1.1 hprep_rep.2.1 hqb hqlo
-        (hfit'.of_le (Nat.add_le_add_right (hex.toExecRCodeDist.post_frontier_le q.data
-          ((PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)) _))
+        (hfit'.of_le (Nat.add_le_add_right (hfr_supp q.data
+          ((PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)).2 _))
       exact ⟨hqrep.1, ⟨by dsimp only [exitRData]; omega, by dsimp only [exitRData]; omega,
         hqrep.2.1⟩, (resDecode_exit outRegs decode hout_cov base _ o q.data).trans hqdec,
         fun addr hlt => (embMem_eq_of_lt _ _ _ _ _ hlt).trans (by
@@ -1679,7 +1685,7 @@ private theorem obliv_steps_exec {B : Basis} {r_ds k_init w base : ℕ}
     {params : Fin k_init → ℕ}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     (C : Randomized.ObliviousSequenceImpl.{u, v, z} P S w base params)
-    (inRegs outRegs : List (Fin r_ds)) (hin_nd : inRegs.Nodup)
+    (inRegs outRegs : List (Fin r_ds))
     (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
     (hin_only : ∀ v ∈ inRegs, P.input v = true)
     (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ),
@@ -1709,7 +1715,7 @@ private theorem obliv_steps_exec {B : Basis} {r_ds k_init w base : ℕ}
         ((ops.map fun o => dilation * C.charge o +
           callOverhead inRegs.length outRegs.length).sum : ℝ≥0∞) := by
   obtain ⟨ν_final, T_ops, hex, hcon, hT⟩ := hsteps_above ops _ hv (peakFits_down hpeak) hinv.2
-  obtain ⟨ν'_final, hex', htr⟩ := lift_rexecSteps φ hArity inRegs outRegs hin_nd hin_cov hin_only
+  obtain ⟨ν'_final, hex', htr⟩ := lift_rexecSteps φ hArity inRegs outRegs hin_cov hin_only
     hout_cov hex (ν₀'.map SeqOutcome.ofLatentState)
     (by simp [PMF.map_comp, Function.comp_def, SeqOutcome.ofLatentState])
     (fun t' ht' => by
@@ -1734,7 +1740,7 @@ noncomputable def reduceResizableObliviousSequence {B : Basis} {r_ds k_init w ba
     {params : Fin k_init → ℕ}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     (C : Randomized.ObliviousSequenceImpl.{u, v, z} P S w base params)
-    (inRegs outRegs : List (Fin r_ds)) (hin_nd : inRegs.Nodup)
+    (inRegs outRegs : List (Fin r_ds))
     (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
     (hin_only : ∀ v ∈ inRegs, P.input v = true)
     (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ),
@@ -1774,7 +1780,7 @@ noncomputable def reduceResizableObliviousSequence {B : Basis} {r_ds k_init w ba
   init_exec hx₀ hfr₀ hpar hfit := by
     exact obliv_init_exec φ hArity C inRegs outRegs hinit_above hx₀ hfr₀ hpar hfit
   steps_exec ops ν₀' hv hpeak hinv := by
-    exact obliv_steps_exec φ hArity C inRegs outRegs hin_nd hin_cov hin_only hout_cov hsteps_above
+    exact obliv_steps_exec φ hArity C inRegs outRegs hin_cov hin_only hout_cov hsteps_above
       ops ν₀' hv hpeak hinv
 
 /-- Zero-overhead `base = 0` specialization of `reduceResizableObliviousSequence` requiring no
@@ -1784,12 +1790,12 @@ noncomputable abbrev reduceResizableObliviousSequenceBaseZero {B : Basis} {r_ds 
     {params : Fin k_init → ℕ}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     (C : Randomized.ObliviousSequenceImpl.{u, v, z} P S w 0 params)
-    (inRegs outRegs : List (Fin r_ds)) (hin_nd : inRegs.Nodup)
+    (inRegs outRegs : List (Fin r_ds))
     (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
     (hin_only : ∀ v ∈ inRegs, P.input v = true)
     (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ),
       (∀ v ∈ outRegs, r₁ v = r₂ v) → C.decode o r₁ = C.decode o r₂) :=
-  reduceResizableObliviousSequence φ hArity C inRegs outRegs hin_nd hin_cov hin_only hout_cov
+  reduceResizableObliviousSequence φ hArity C inRegs outRegs hin_cov hin_only hout_cov
     (fun hx₀ hfr hpar hfit => let ⟨ν₀, he, hi, hc⟩ := C.init_exec hx₀ hfr hpar hfit
       ⟨ν₀, .of_base_zero he, hi, hc⟩)
     (fun ops ν₀ hv hp hi => let ⟨νf, T, he, hc, hT⟩ := C.steps_exec ops ν₀ hv hp hi

@@ -242,20 +242,9 @@ private theorem loopExitRPMF_map_inv {r r' : ℕ} {c₁ : Cond r} {c₂ : Cond r
   have hp' : ∀ z', I' z' → c₂.Holds z'.toData →
       p_exit ≤ (μ₂ z').toOuterMeasure {y' : RData r' | ¬c₂.Holds y'.toData} := by
     rintro _ ⟨z, rfl, hIz, _⟩ hcz
-    rw [hμ z, PMF.toOuterMeasure_apply]
-    refine (hp z hIz ((hc z).mp hcz)).trans_eq ?_
-    rw [PMF.toOuterMeasure_apply]
     have hpre : f ⁻¹' {y' : RData r' | ¬c₂.Holds y'.toData} =
-        {y : RData r | ¬c₁.Holds y.toData} := by ext y; exact not_congr (hc y)
-    symm
-    refine tsum_eq_tsum_of_ne_zero_bij (fun a => f a.val)
-      (fun _ _ h => Subtype.ext (hf h)) (fun b hb => ?_) (fun a => ?_)
-    · simp only [Function.mem_support, Set.indicator_apply_ne_zero] at hb
-      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp ((PMF.mem_support_iff ..).mpr hb.2)
-      exact ⟨⟨y, by simp [Function.mem_support, show ¬c₁.Holds y.toData by simpa [hc y] using hb.1,
-        (PMF.mem_support_iff ..).mp hy]⟩, rfl⟩
-    · simp only [Set.indicator_apply, Set.mem_ofPred_eq, hc a.val,
-        Cslib.Probability.PMF.map_apply_of_injective _ hf]
+        {y : RData r | ¬c₁.Holds y.toData} := Set.ext fun y => not_congr (hc y)
+    simpa only [hμ z, PMF.toOuterMeasure_map_apply, hpre] using hp z hIz ((hc z).mp hcz)
   have hx' : RLoopStateInv c₂ I' Q' (f x) :=
     hx.elim (fun ⟨h1, h2⟩ => Or.inl ⟨(hc x).mpr h1, x, rfl, h2, hix⟩)
       (fun ⟨h1, h2⟩ => Or.inr ⟨mt (hc x).mp h1, x, rfl, h2, hix⟩)
@@ -774,10 +763,6 @@ private theorem layout_at {r w base off slots L_peak fr : ℕ}
     FitsLayout r w base off slots fr :=
   FitsLayout.of_bound hoff (hfit.of_le (by omega)) (Nat.le_of_lt (hfit.of_le (by omega)))
 
-private theorem targetBound_eq {base slots fr : ℕ} (hbase : base ≤ fr) :
-    targetBound base slots fr = fr + slots := by
-  simp only [targetBound, shiftAddr_ge hbase]; omega
-
 private theorem lift_eb {B : Basis} {r w L_peak base off slots door v0 v1 v0' v1' n : ℕ}
     {c : Code B 3} {x y : RData r} (hbase : base ≤ x.frontier) (hL : x.frontier ≤ L_peak)
     (hyf : y.frontier = x.frontier)
@@ -788,9 +773,20 @@ private theorem lift_eb {B : Basis} {r w L_peak base off slots door v0 v1 v0' v1
       (embRWith base off slots door v0 v1 x) n (· = embRWith base off slots door v0' v1' y) := by
   have h1 := RDemonicExec.of_execBoundedExact (x := embRWith base off slots door v0 v1 x)
     (L_peak := L_peak + slots) (by simp only [embRWith_frontier]; omega)
-    (by rw [embRWith_frontier, targetBound_eq hbase]) h
+    (by rw [embRWith_frontier, targetBound_eq_add_of_le hbase]) h
   exact h1.mono le_rfl fun _ hz => hz.trans (RData.ext rfl rfl (by simp only [embRWith_frontier,
     hyf]))
+
+private theorem lift_storeAndClear {B : Basis} {r w base L_peak off slots door : ℕ}
+    (φ : exactAdditive.Simulates B) (hoff : off + r ≤ slots) (hfit : Fits w (L_peak + slots))
+    (dst : Fin r) {x : RData r} (hbase : base ≤ x.frontier) (hL : x.frontier ≤ L_peak)
+    (v v1 : ℕ) :
+    RDemonicExec w (L_peak + slots)
+      (RCode.ofCode (.seq (storeReg φ off dst r0 r1) clearScratch))
+      (embRWith base off slots door v v1 x) 5 (· = embR base off slots door (x.set dst v)) :=
+  lift_eb (L_peak := L_peak) (y := x.set dst v) hbase hL rfl
+    (storeAndClear_exec φ (layout_at hoff hfit hbase hL) x.toData dst (door := door) (v := v)
+      (v1' := v1))
 
 private theorem compileGrow_exec {B : Basis} {r w L_peak base off slots door : ℕ}
     (φ : exactAdditive.Simulates B) (hoff : off + r ≤ slots) (hfit : Fits w (L_peak + slots))
@@ -820,15 +816,12 @@ private theorem compileGrow_exec {B : Basis} {r w L_peak base off slots door : �
   change RDemonicExec _ _ _ ⟨Function.update (embR base off slots door x).regs r0
     (x.frontier + slots), mem'', (embR base off slots door x).frontier + 1⟩ _ _
   rw [hz1]
-  have hlay := layout_at (r := r) hoff hfit (by simp only [xg]; omega : base ≤ xg.frontier)
-    (by simp only [xg]; omega : xg.frontier ≤ L_peak)
   let z2 := embRWith base off slots door (x.frontier + slots) slots xg
   let z3 := embRWith base off slots door x.frontier slots xg
   have h2 : RDemonicExec (B := B) w (L_peak + slots) (.op (.const r1 slots))
       (embRWith base off slots door (x.frontier + slots) 0 xg) 1 (· = z2) :=
-    .op (by simp [xg]; omega) (by
-      rw [evalResizable, RData.put_of_fits (hfit.of_le (by omega))]
-      congr 1; refine RData.ext (funext fun i => ?_) rfl rfl; fin_cases i <;> rfl) rfl
+    (RDemonicExec.const (by simp [xg]; omega) (hfit.of_le (by omega))).mono le_rfl
+      fun _ h => h.trans (RData.ext (funext fun i => by fin_cases i <;> rfl) rfl rfl)
   have h3 : RDemonicExec (B := B) w (L_peak + slots) (.op (subOp φ r0 r0 r1)) z2 1 (· = z3) := by
     have hev := eval_subOp (w := w) φ r0 r0 r1 z2.toData (by simp [z2, embRWith, embWith])
       (by simpa [z2, embRWith, embWith, r0, r1] using hfit.of_le (by omega : x.frontier ≤ _))
@@ -838,17 +831,9 @@ private theorem compileGrow_exec {B : Basis} {r w L_peak base off slots door : �
     congr 1
     refine RData.ext (funext fun i => ?_) rfl rfl
     fin_cases i <;> simp [z2, z3, embRWith, embWith, Data.set, r0]
-  have h4 := lift_eb (L_peak := L_peak) (y := xg.set dst x.frontier)
-    (by simp only [xg]; omega : base ≤ xg.frontier) (by simp only [xg]; omega) rfl
-    (storeReg_r0_execBoundedExact φ hlay xg.toData dst (door := door) (v0 := x.frontier)
-      (v1 := slots))
-  have h5 := lift_eb (L_peak := L_peak) (x := xg.set dst x.frontier) (y := xg.set dst x.frontier)
-    (by simp only [xg, RData.set_frontier]; omega)
-    (by simp only [xg, RData.set_frontier]; omega) rfl
-    (clearScratch_execBoundedExact (B := B) (w' := w) (L' := targetBound base slots xg.frontier)
-      (xg.set dst x.frontier).toData (base := base) (off := off) (slots := slots) (door := door)
-      (v0 := x.frontier) (v1 := base + off + dst.val))
-  exact (h2.seq_eq (h3.seq_eq (h4.seq_eq h5))).mono le_rfl fun _ hz =>
+  have h4 := lift_storeAndClear (L_peak := L_peak) φ hoff hfit dst (door := door)
+    (by simp only [xg]; omega : base ≤ xg.frontier) (by simp only [xg]; omega) x.frontier slots
+  exact (h2.seq_eq (h3.seq_eq h4)).mono le_rfl fun _ hz =>
     ⟨xg.set dst x.frontier, hp mem' hdem', by simp [xg]; omega, hL, hz⟩
 
 private theorem compileShrink_exec {B : Basis} {r w L_peak base off slots door : ℕ}
@@ -932,20 +917,6 @@ private theorem lift_rand_load {B : Basis} {r w base L_peak off slots door : ℕ
   lift_eb (L_peak := L_peak) hbase hL rfl
     (loadReg_r0_execBoundedExact φ (layout_at hoff hfit hbase hL) x.toData src (door := door)
       (v0 := 0) (v1 := 0))
-
-private theorem lift_rand_store_clear {B : Basis} {r w base L_peak off slots door : ℕ}
-    (φ : exactAdditive.Simulates B) (hoff : off + r ≤ slots) (hfit : Fits w (L_peak + slots))
-    (dst : Fin r) {x : RData r} (hbase : base ≤ x.frontier) (hL : x.frontier ≤ L_peak) (v : ℕ) :
-    RDemonicExec w (L_peak + slots)
-      (.seq (RCode.ofCode (storeReg φ off dst r0 r1)) (RCode.ofCode clearScratch))
-      (embRWith base off slots door v 0 x) 5 (· = embR base off slots door (x.set dst v)) :=
-  (lift_eb (L_peak := L_peak) (y := x.set dst v) hbase hL rfl
-    (storeReg_r0_execBoundedExact φ (layout_at hoff hfit hbase hL) x.toData dst (door := door)
-      (v0 := v) (v1 := 0))).seq_eq
-    (lift_eb (L_peak := L_peak) (x := x.set dst v) (y := x.set dst v) hbase hL rfl
-      (clearScratch_execBoundedExact (B := B) (w' := w) (L' := targetBound base slots x.frontier)
-        (x.set dst v).toData (base := base) (off := off) (slots := slots) (door := door)
-        (v0 := v) (v1 := base + off + dst.val)))
 
 private theorem demonic_branch_lift {B : Basis} {r w base L_peak off slots door T cost : ℕ}
     (φ : exactAdditive.Simulates B) (hoff : off + r ≤ slots) (hfit : Fits w (L_peak + slots))
@@ -1042,7 +1013,7 @@ private theorem compileRCode_demonic_full {B : Basis} {r w base L_peak off slots
         ⟨v, hv, RData.ext (funext fun i => by fin_cases i <;> rfl) rfl rfl⟩
     exact ⟨(h1.seq_eq (h2.seq fun _ ⟨v, hv, hz⟩ => by
       subst hz
-      exact (lift_rand_store_clear φ hoff hfit dst hbase hL v).mono le_rfl fun _ hu =>
+      exact (lift_storeAndClear φ hoff hfit dst hbase hL v 0).mono le_rfl fun _ hu =>
         ⟨x.set dst v, hp v hv, hbase, hL, hu⟩)).mono (by simp [dilation]) fun _ h => h,
       fun _ _ => nofun, fun _ _ => nofun⟩
   | seq _ _ ih₁ ih₂ =>
@@ -1318,8 +1289,8 @@ private theorem compileRCode_dist_full {B : Basis} {r w base L_peak off slots do
       (fun (a b : Fin (x.regs src + 1)) e => Fin.ext (by
         simpa [step, embRWith, embWith, r0] using congrArg (fun d => d.regs r0) e)) eR
       (μ₂ := fun k => PMF.pure (x.set dst k.val)) (T₂ := fun _ => (5 : ℝ≥0∞)) fun k _ =>
-        (ExecRCodeDist.of_demonicExec (lift_rand_store_clear φ hoff hfit dst hbase (hL.trans hLp)
-          k.val)).congr_dist (PMF.pure_map ..).symm (by norm_num)
+        (ExecRCodeDist.of_demonicExec (lift_storeAndClear φ hoff hfit dst hbase (hL.trans hLp)
+          k.val 0)).congr_dist (PMF.pure_map ..).symm (by norm_num)
     exact ⟨⟨(h1.seq_pure (h2.seq h3)).congr_dist (hdist.trans (congrArg _ (PMF.bind_pure_comp ..)))
       (by rw [htime, Cslib.Probability.PMF.tsum_mul_const]; norm_num [dilation]),
       fun _ hy => ((PMF.mem_support_map_iff ..).mp hy).elim fun _ ⟨_, he⟩ => he ▸ ⟨hbase, hL⟩⟩,
