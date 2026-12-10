@@ -56,7 +56,7 @@ register_result "crt-doubling-sign-recovery" where
   review := .recorded
   scope := "Elementary Chinese Remainder Theorem circle identity and dyadic doubling sign \
     recovery for any Y >= 1 and integer X with 8 * |X| < oddPrimorial Y, using odd primes up to \
-    2 * Y and B = crtPrecBits Y dyadic precision bits, together with the exact fair-coin \
+    Y and B = crtPrecBits Y dyadic precision bits, together with the exact fair-coin \
     word-RAM path-count identity 2 ^ T * randAcceptProb = sum fairPathCount for FairPrTISP_RAM \
     programs whose Instr.rand draws fair coins (regs src = 1). Covers the number-theoretic and \
     fair-coin path-count engine rather than a full TC0/logspace division circuit construction."

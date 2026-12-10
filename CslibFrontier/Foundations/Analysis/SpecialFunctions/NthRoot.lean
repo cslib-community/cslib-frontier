@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.NthRoot.Defs
 public import Mathlib.Order.Filter.AtTopBot.Defs
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
-import Mathlib.Tactic.Positivity
 
 /-! # Real power bounds for `Nat.nthRoot` and real-exponent dominance
 
@@ -72,10 +72,8 @@ theorem Real.eventually_mul_rpow_le_rpow {a b : ℝ} (hab : a < b) (c : ℝ) :
   have ht := (tendsto_rpow_atTop (sub_pos.mpr hab)).comp tendsto_natCast_atTop_atTop
   filter_upwards [ht.eventually_ge_atTop c, Filter.eventually_ge_atTop 1] with n hn h1
   have hn0 : (0 : ℝ) < n := by exact_mod_cast h1
-  calc c * (n : ℝ) ^ a
-      ≤ (n : ℝ) ^ (b - a) * (n : ℝ) ^ a :=
-        mul_le_mul_of_nonneg_right hn (Real.rpow_nonneg hn0.le a)
-    _ = (n : ℝ) ^ b := by rw [← Real.rpow_add hn0, sub_add_cancel]
+  have heq : (n : ℝ) ^ (b - a) * (n : ℝ) ^ a = (n : ℝ) ^ b := by real_log
+  exact (mul_le_mul_of_nonneg_right hn (by positivity)).trans_eq heq
 
 /-- The floor of a natural number raised to a nonnegative rational power is an integer root. -/
 theorem Nat.floor_rpow_div_natCast_eq_nthRoot_pow (p q n : ℕ) (hq : q ≠ 0) :

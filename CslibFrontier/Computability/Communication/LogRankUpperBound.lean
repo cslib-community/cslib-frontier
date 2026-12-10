@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Rank
 public import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Computability.Communication.DistinctRows
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Matrix.Spectrum
@@ -302,17 +302,8 @@ private theorem div_pow_lt_half {invD : ℕ} (hinv : 1 ≤ invD) :
   have hle : ((invD - 1 : ℕ) : ℝ) / (invD : ℝ) ≤ Real.exp (-(invD : ℝ)⁻¹) := by
     rw [hsub, sub_eq_add_neg, add_comm]
     exact Real.add_one_le_exp _
-  have hpow : (((invD - 1 : ℕ) : ℝ) / (invD : ℝ)) ^ invD ≤ Real.exp (-1) := by
-    calc (((invD - 1 : ℕ) : ℝ) / (invD : ℝ)) ^ invD
-        ≤ (Real.exp (-(invD : ℝ)⁻¹)) ^ invD := pow_le_pow_left₀ (by positivity) hle invD
-      _ = Real.exp ((invD : ℝ) * (-(invD : ℝ)⁻¹)) := by rw [← Real.exp_natCast_mul]
-      _ = Real.exp (-1) := by
-          congr 1
-          field_simp
-  have hexp : Real.exp (-1) < 1 / 2 := by
-    rw [Real.exp_neg, inv_eq_one_div]
-    exact one_div_lt_one_div_of_lt (by norm_num) (by linarith [Real.exp_one_gt_d9])
-  exact hpow.trans_lt hexp
+  have he : (2 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
+  exact (pow_le_pow_left₀ (by positivity) hle invD).trans_lt (by real_log [he])
 
 /-- Removing a subset `A ⊆ S` with `#S ≤ #A * invD` shrinks `#S` by `(invD - 1) / invD`. -/
 private theorem card_sdiff_mul_le_of_le_mul {α : Type*} [DecidableEq α] {S A : Finset α}
@@ -1165,15 +1156,7 @@ private theorem exists_unit_padded_vectors {X Y P : Type*} [Fintype X] [Fintype 
 /-- Exponential decay bound for `T = ⌈3 * π * log 2 * L2⌉` Gaussian hyperplanes. -/
 private theorem exp_neg_two_mul_ceil_le {L2 : ℝ} (hL2 : 0 < L2) :
     Real.exp (-2 * (Nat.ceil (3 * Real.pi * Real.log 2 * L2) : ℝ) / (Real.pi * L2)) ≤ 1 / 64 := by
-  have hTge : 3 * Real.pi * Real.log 2 * L2 ≤ (Nat.ceil (3 * Real.pi * Real.log 2 * L2) : ℝ) :=
-    Nat.le_ceil _
-  have hle : -2 * (Nat.ceil (3 * Real.pi * Real.log 2 * L2) : ℝ) / (Real.pi * L2) ≤
-      -(6 * Real.log 2) := by
-    rw [div_le_iff₀ (mul_pos Real.pi_pos hL2)]
-    nlinarith
-  exact (Real.exp_le_exp.mpr hle).trans_eq <| by
-    have h6 := Real.exp_neg_natCast_mul_log 6 two_pos
-    norm_num at h6 ⊢; exact h6
+  real_log [Nat.le_ceil (3 * Real.pi * Real.log 2 * L2)]
 
 /-- Probabilistic averaging over a probability measure: if `target ≤ ∫ W`, some point achieves
 `target ≤ W ω`. -/
@@ -1205,10 +1188,7 @@ private theorem arccos_inv_div_two_pi_pow_le {L2 : ℝ} (hL2_ge : 1 ≤ L2) :
   set T : ℕ := Nat.ceil (3 * Real.pi * Real.log 2 * L2)
   have hstep := arccos_div_two_pi_le_exp (by positivity) (div_le_one_of_le₀ hL2_ge hL2_pos.le)
   refine (pow_le_pow_left₀ (div_nonneg (Real.arccos_nonneg _) (by positivity)) hstep T).trans ?_
-  rw [mul_pow, ← Real.exp_natCast_mul]
-  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  rw [show (T : ℝ) * (-2 * (1 / L2) / Real.pi) = -2 * (T : ℝ) / (Real.pi * L2) by field_simp]
-  exact exp_neg_two_mul_ceil_le hL2_pos
+  real_log [T, exp_neg_two_mul_ceil_le hL2_pos]
 
 /-- Expectation lower bound for the `T`-hyperplane linear witness `Z₀ - (2 / p) * Z₁`. -/
 private theorem exists_hyperplane_witness {X Y ι : Type*} [Fintype X] [Fintype Y] [Fintype ι]
@@ -1533,12 +1513,7 @@ private theorem ceil_hyperplanes_le_geom {p : ℝ} {R s : ℕ}
   have hceil : (Nat.ceil (3 * Real.pi * Real.log 2 * (4 * √(p * R))) : ℝ) <
       3 * Real.pi * Real.log 2 * (4 * √(p * R)) + 1 :=
     Nat.ceil_lt_add_one (by positivity)
-  have hsqrt_pow : √((1 / 2 : ℝ) ^ (s + 1)) = (1 / √2) ^ (s + 1) := by
-    induction (s + 1) with
-    | zero => simp
-    | succ n ih =>
-      rw [pow_succ, pow_succ, Real.sqrt_mul (by positivity), ih, Real.sqrt_div zero_le_one,
-        Real.sqrt_one]
+  have hsqrt_pow : √((1 / 2 : ℝ) ^ (s + 1)) = (1 / √2) ^ (s + 1) := by real_log
   have hsqrt_le : √(p * R) ≤ √(R : ℝ) * (1 / √2) ^ (s + 1) := by
     calc √(p * R) ≤ √((1 / 2 : ℝ) ^ (s + 1) * R) :=
           Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right hdens (Nat.cast_nonneg R))
@@ -1843,15 +1818,12 @@ theorem ecomplexityFun_le_sqrt_rank {X Y : Type*} [Finite X] [Finite Y] (f : X �
       rw [one_pow]
       exact_mod_cast (show 1 ≤ r by omega))
     have hhalf : √((((r + 1) / 2 : ℕ) : ℝ)) ≤ (5 / 6 : ℝ) * √(r : ℝ) := by
-      have hnat : 3 * ((r + 1) / 2) ≤ 2 * r := by omega
-      have hsq : (((r + 1) / 2 : ℕ) : ℝ) ≤ (25 / 36 : ℝ) * (r : ℝ) := by
-        have hnn : (0 : ℝ) ≤ (r : ℝ) := Nat.cast_nonneg r
-        cast_linarith [hnat, hnn]
-      calc √((((r + 1) / 2 : ℕ) : ℝ))
-          ≤ √((25 / 36 : ℝ) * (r : ℝ)) := Real.sqrt_le_sqrt hsq
-        _ = √(25 / 36 : ℝ) * √(r : ℝ) := Real.sqrt_mul (by norm_num) _
-        _ = (5 / 6 : ℝ) * √(r : ℝ) := by
-            rw [show (25 / 36 : ℝ) = (5 / 6 : ℝ) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+      have hr0 : (0 : ℝ) < r := by exact_mod_cast (by omega : 0 < r)
+      have h0 : (0 : ℝ) < (((r + 1) / 2 : ℕ) : ℝ) := by
+        exact_mod_cast (by omega : 0 < (r + 1) / 2)
+      have hle : (((r + 1) / 2 : ℕ) : ℝ) ≤ (25 / 36 : ℝ) * r := by
+        cast_linarith [show 3 * ((r + 1) / 2) ≤ 2 * r by omega]
+      real_log [hle]
     have hfloor : (d ((r + 1) / 2) : ℝ) ≤ 4000 * √((((r + 1) / 2 : ℕ) : ℝ)) :=
       Nat.floor_le (by positivity)
     dsimp only [Φ]

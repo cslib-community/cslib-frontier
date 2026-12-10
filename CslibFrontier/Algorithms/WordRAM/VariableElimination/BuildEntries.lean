@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.SumDomain
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Tactic.Realize
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -71,12 +72,12 @@ private word_enc_structure encBuildEntryEnv : BuildEntryEnv where
 
 private instance : WordEncoding BuildEntryEnv := ⟨7, encBuildEntryEnv⟩
 
-private def buildEntryStep (p : BuildEntryEnv × ℕ) : Memory.Prog ℕ :=
-  Memory.read 0 >>= fun _ =>
-  sumDomainValues ⟨p.1.dom, p.1.x, p.1.outPtr, p.1.outLen, p.2, p.1.bucketPtr, p.1.bucketLen⟩
-    >>= fun val =>
-  Memory.write (p.1.entriesPtr + p.2) val >>= fun _ =>
-  pure (p.2 + 1)
+private def buildEntryBody (x : (BuildEntryEnv × ℕ) × Unit) : Memory.Prog Unit := do
+  let ((env, k), _) := x
+  let _ ← Memory.read 0
+  let val ← sumDomainValues
+    ⟨env.dom, env.x, env.outPtr, env.outLen, k, env.bucketPtr, env.bucketLen⟩
+  Memory.write (env.entriesPtr + k) val
 
 /-- Materialize the `dom ^ outScopeLen`-entry array for an eliminated bucket. -/
 def buildOutEntries (args : BuildOutArgs) : Memory.Prog (ℕ × ℕ) :=
@@ -88,27 +89,19 @@ def buildOutEntries (args : BuildOutArgs) : Memory.Prog (ℕ × ℕ) :=
   else
     powProg args.dom args.outLen >>= fun numEntries =>
     Memory.allocDirty numEntries >>= fun entriesPtr =>
-    iterate buildEntryStep
+    forRangeFoldProg buildEntryBody
       ⟨args.dom, args.x, args.outPtr, args.outLen, args.bucketPtr, args.bucketLen, entriesPtr⟩
-      numEntries 0 >>= fun _ =>
+      numEntries () >>= fun _ =>
     pure (entriesPtr, numEntries)
 
-private theorem buildEntryStep_state (env : BuildEntryEnv) (curIdx : ℕ) (t : Memory.State) :
-    (Memory.spec 0).clientState t (buildEntryStep (env, curIdx)) =
-      ⟨Function.update t.mem (env.entriesPtr + curIdx)
+private theorem buildEntryBody_state (env : BuildEntryEnv) (k : ℕ) (t : Memory.State) :
+    (Memory.spec 0).clientState t (buildEntryBody ((env, k), ())) =
+      ⟨Function.update t.mem (env.entriesPtr + k)
         ((Memory.spec 0).clientResult t (sumDomainValues
-          ⟨env.dom, env.x, env.outPtr, env.outLen, curIdx, env.bucketPtr, env.bucketLen⟩)),
+          ⟨env.dom, env.x, env.outPtr, env.outLen, k, env.bucketPtr, env.bucketLen⟩)),
         t.frontier⟩ := by
-  unfold buildEntryStep
-  rw [clientState_bind_read, StateTransitionSpec.clientState_bind, sumDomainValues_state,
-    StateTransitionSpec.clientState_bind]
-  rfl
-
-private theorem buildEntryStep_result (env : BuildEntryEnv) (curIdx : ℕ) (t : Memory.State) :
-    (Memory.spec 0).clientResult t (buildEntryStep (env, curIdx)) = curIdx + 1 := by
-  unfold buildEntryStep
-  rw [clientResult_bind_read, StateTransitionSpec.clientResult_bind, sumDomainValues_state,
-    StateTransitionSpec.clientResult_bind]
+  unfold buildEntryBody
+  rw [clientState_bind_read, StateTransitionSpec.clientState_bind, sumDomainValues_state]
   rfl
 
 theorem buildOutEntries_spec {w : ℕ} {args : BuildOutArgs} {outScope : List ℕ}
@@ -170,13 +163,11 @@ theorem buildOutEntries_spec {w : ℕ} {args : BuildOutArgs} {outScope : List �
       let env : BuildEntryEnv :=
         ⟨args.dom, args.x, args.outPtr, args.outLen, args.bucketPtr, args.bucketLen, s.frontier⟩
       let s₀ : Memory.State := ⟨s.mem, s.frontier + numEntries⟩
-      obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (w := w) (s := s₀) (body := buildEntryStep)
-        (safe := fun _ _ _ => True) (d := env) (n := numEntries) (a₀ := 0)
-        (c := perEntry) (S := Set.Ici s.frontier)
-        (fun k i t => i = k ∧ t.frontier = s.frontier + numEntries ∧
+      have hloop := forRangeFoldProg_framed_triple (w := w) (s := s₀) (body := buildEntryBody)
+        (env := env) (n := numEntries) (init := ()) (c := perEntry) (S := Set.Ici s.frontier)
+        (fun k _ t => t.frontier = s.frontier + numEntries ∧
           Block.HoldsList s.frontier ((List.range k).map entryFn) t.mem)
-        ⟨rfl, rfl, Block.holdsList_nil _ _⟩ (fun k hk i t ⟨hi, hfr, hlist⟩ hmod => by
-          subst i
+        ⟨rfl, Block.holdsList_nil _ _⟩ (fun k hk _ t ⟨hfr, hlist⟩ hmod => by
           have hpres : PreservesBelow s.frontier s t :=
             preservesBelow_of_modifies hmod ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩
           have hout_t := hout.mono_frontier hpres
@@ -193,18 +184,17 @@ theorem buildOutEntries_spec {w : ℕ} {args : BuildOutArgs} {outScope : List �
           have hval : Fits w (entryFn k) := hB.of_le <| hresult ▸
             (sumDomainValues_le_cap (args := sumArgs) hb_t hlen).trans
               (by simpa [sumArgs, hdom] using hcapB)
-          refine ⟨trivial, ?_⟩
-          unfold buildEntryStep
-          dsimp only [env, Prod.fst, Prod.snd]
+          unfold buildEntryBody
+          dsimp only [env]
           framed_triple
-          · refine ⟨rfl, hfr, ?_⟩
+          · refine ⟨hfr, ?_⟩
             rw [List.range_succ, List.map_append, List.map_singleton]
             simpa using hlist.append_one (entryFn k)
           · dsimp only [sumArgs, perEntry]
             omega) fun _ _ h _ => h
       have hpow := powProg_spec (w := w) (base := args.dom) (exp := args.outLen) hs0
       refine (hpow.call_eq (Set.empty_subset _) (Memory.FramedTriple.allocDirty_bind hfit
-        (hloop.call (c₂ := 0) subset_rfl fun _ t ⟨_, hfr, hlist⟩ _ =>
+        (hloop.call (c₂ := 0) subset_rfl fun _ t ⟨hfr, hlist⟩ _ =>
           Memory.FramedTriple.pure ⟨rfl, hfr, hlist⟩))).mono ?_ fun _ _ => id
       rw [Nat.mul_comm perEntry]
       omega
@@ -230,8 +220,23 @@ theorem buildOutEntries_realizes :
           (max 1 args.dom) * (bucket.map capFactor).prod ≤ B ∧
           Fits w B)
       (fun _ _ => 0) := by
+  have hbody : Realizes .exact buildEntryBody WordEncoding.encode WordEncoding.encode
+      (fun w ((env, k), _) t =>
+        Fits w (env.entriesPtr + k) ∧
+        0 < env.dom ∧ Fits w 1 ∧ env.outPtr + env.outLen ≤ t.frontier ∧
+        ∃ bucket B maxScope,
+          bucket.length = env.bucketLen ∧ HoldsFactorList env.bucketPtr bucket t ∧
+          (∀ f ∈ bucket, f.scope.length ≤ maxScope) ∧ Fits w (env.dom ^ maxScope) ∧
+          env.dom * (bucket.map capFactor).prod ≤ B ∧ Fits w B)
+      (fun _ _ => 0) := by
+    unfold buildEntryBody
+    realize [sumDomainValues_realizes]
+    all_goals
+      obtain ⟨hf, hdom, h1, hout, hex⟩ := h
+      assumption
+  have hloop := realizes_forRangeFoldProg hbody fun _ _ => one_le_memoryCost_liftBind _ _ _
   unfold buildOutEntries
-  realize [realizes_powProg, sumDomainValues_realizes]
+  realize [realizes_powProg, hloop]
   · exact h.1
   · exact h.1
   · exact h.2.2.1.of_le
@@ -241,25 +246,15 @@ theorem buildOutEntries_realizes :
     have hmax_dom : max 1 d.dom = d.dom := max_eq_right hdom
     rw [powProg_state, powProg_result]
     have hfit_fr' : Fits w (s.frontier + d.dom ^ d.outLen) := by simpa [hmax_dom] using hfit_fr
-    refine iterationSafe_of_stepInv _ _ w _
-      (fun j curIdx t => curIdx + j = d.dom ^ d.outLen ∧
-        t.frontier = s.frontier + d.dom ^ d.outLen ∧
-        PreservesBelow s.frontier s t)
-      (fun j curIdx t ⟨hcur, hfr, hpres⟩ => ?_)
-      ⟨by simp, rfl, ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩⟩
-    dsimp only
-    have hbf_t : HoldsFactorList d.bucketPtr bucket t := hbf.mono_frontier hpres
-    have hout_t : d.outPtr + d.outLen ≤ t.frontier := hout.trans hpres.2.1
-    have hdomPow' : Fits w (d.dom ^ maxScope) := by simpa [hmax_dom] using hdomPow
-    have hcapB' : d.dom * (bucket.map capFactor).prod ≤ B := by simpa [hmax_dom] using hcapB
-    refine ⟨?_, ?_⟩
-    · exact ⟨⟨hdom, h1, hout_t, bucket, B, maxScope, hblen, hbf_t, hmax, hdomPow', hcapB', hB⟩,
-        hfit_fr'.of_le (by omega), hfit_fr'.of_le (by omega)⟩
-    · rw [buildEntryStep_state, buildEntryStep_result]
-      refine ⟨by omega, hfr, ?_⟩
-      refine ⟨le_rfl, by dsimp only; omega, fun a ha => ?_⟩
-      dsimp only
-      rw [Function.update_of_ne (by omega)]
-      exact hpres.2.2 a ha
+    refine forRangeFoldSafe_of_inv
+      (fun _ _ t => t.frontier = s.frontier + d.dom ^ d.outLen ∧ PreservesBelow s.frontier s t)
+      ⟨rfl, ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩⟩ fun k hk _ t ⟨hfr, hpres⟩ => ?_
+    refine ⟨⟨hfit_fr'.of_le (Nat.add_le_add_left hk.le _), hdom, h1, hout.trans hpres.2.1, bucket,
+      B, maxScope, hblen, hbf.mono_frontier hpres, hmax, by simpa [hmax_dom] using hdomPow,
+      by simpa [hmax_dom] using hcapB, hB⟩, ?_⟩
+    rw [buildEntryBody_state]
+    exact ⟨hfr, le_rfl, hfr ▸ Nat.le_add_right _ _, fun a ha =>
+      (Function.update_of_ne (Nat.ne_of_lt (ha.trans_le (Nat.le_add_right _ _))) _ _).trans
+        (hpres.2.2 a ha)⟩
 
 end Cslib.Algorithms.WordRAM.VariableElimination

@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
+public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
-import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -47,19 +47,18 @@ reference distribution `seedLaw : PMF Seed` up to a bounded density factor `seed
 
 3. **Addition-only `ℝ≥0∞` amortized-in-expectation bound:**
    - Every operation `o : D.Op` from a coupled state distribution
-     `ν : PMF (CoupledState Seed D.State r_ds)` whose support states satisfy `D.valid t.state o`
-     (and are concentrated on a single abstract state when `C.singleState` holds) produces a
-     transition kernel
-     `μ_step : CoupledState Seed D.State r_ds → PMF (CoupledState Seed D.State r_ds)` and expected
-     step count `T_step : CoupledState Seed D.State r_ds → ℝ≥0∞` angelically realizing
+     `ν : PMF (CoupledState Seed D.State (Data r_ds))` whose support states satisfy
+     `D.valid t.state o` (and are concentrated on a single abstract state when `C.singleState`
+     holds) produces a transition kernel `μ_step` and expected step count
+     `T_step : CoupledState Seed D.State (Data r_ds) → ℝ≥0∞` angelically realizing
      `D.step t.state o q.state a` on every branch, preserving single-state support (when
      `C.singleState` holds) and the seed-marginal bound, and satisfying
      (for `Φ(t) := potential t.seed t.data`)
      `∑' t, ν t * (T_step t + ∑' q, μ_step t q * Φ(q)) ≤ ∑' t, ν t * (charge t.state o + Φ(t))`.
    - General relational certificates (`singleState := False`, the default, including
      `Cslib.DataStructure.WordRAM.StateTransitionImpl.toRandomized`) apply to arbitrary
-     branch-dependent state distributions `ν : PMF (CoupledState Seed D.State r_ds)`, whether `D`
-     is deterministic or nondeterministic.
+     branch-dependent state distributions `ν : PMF (CoupledState Seed D.State (Data r_ds))`, whether
+     `D` is deterministic or nondeterministic.
    - For functional specifications (`[D.HasStepFn f]`), `StateTransitionImpl.ofFn`
      (`singleState := True`), `step_exec_ofFn`, `frame_caller_dist_ofFn`, `code_rename_ofFn`,
      `call_rename_ofFn`, `ExecStepsOfFn`, `steps_expected_amortized_ofFn`, and
@@ -81,11 +80,9 @@ requires canonical result words, with any conversion justified by a paid
 
 ## Main definitions
 
-* `Cslib.DataStructure.WordRAM.Randomized.CoupledState`: coupled latent seed,
-  abstract specification state, and concrete Word-RAM state for relational randomized subroutine
-  analysis.
 * `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl`: reusable randomized Word-RAM
-  subroutine certificate for a relational specification `D : StateTransitionSpec`.
+  subroutine certificate for a relational specification `D : StateTransitionSpec` (over the shared
+  `SeedCoupled.CoupledState`).
 * `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl.ofFn`: constructor for functional
   specifications `[D.HasStepFn f]`.
 * `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl.ExecSteps`, `ExecStepsOfFn`:
@@ -128,27 +125,10 @@ requires canonical result words, with any conversion justified by a paid
 namespace Cslib.DataStructure.WordRAM.Randomized
 
 open Cslib.WordRAM
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v z
-
-/-- Coupled latent seed, abstract specification state, and concrete Word-RAM state for
-relational randomized subroutine analysis. -/
-structure CoupledState (Seed : Type) (State : Type u) (r : ℕ) : Type u where
-  /-- Latent random seed. -/
-  seed : Seed
-  /-- Abstract specification state. -/
-  state : State
-  /-- Concrete Word-RAM register and memory state. -/
-  data : Data r
-
-/-- Coordinate view of `CoupledState` for the generic `SeedCoupled` layer. -/
-private abbrev CoupledState.repr (Seed : Type) (State : Type u) (r : ℕ) :
-    SeedCoupled.CoupledRepr (CoupledState Seed State r) Seed State (Data r) where
-  seed := CoupledState.seed
-  state := CoupledState.state
-  machine := CoupledState.data
-  build := CoupledState.mk
 
 /-- Inline subroutine specification/resource certificate for a randomized
 Word-RAM data structure `P` realizing a relational specification `D` at word width `w`, base
@@ -238,18 +218,19 @@ structure StateTransitionImpl {B : Basis} {r_ds k_init : ℕ}
   to `(D.stepFn s o).1`). -/
   singleState : Prop := False
   /-- Coupled one-step execution of `P.code` for any operation `o` from a coupled distribution
-  `ν : PMF (CoupledState Seed D.State r_ds)` (supported on a single abstract state when
+  `ν : PMF (CoupledState Seed D.State (Data r_ds))` (supported on a single abstract state when
   `singleState` holds) with seed marginal bounded by `seedSlack * seedLaw`: produces a transition
   kernel `μ_step` and expected step count `T_step` preserving single-state support (when
   `singleState` holds) and the seed-marginal bound, angelically realizing
   `D.step t.state o q.state a`, modifying only `[base, base + space)`, and satisfying the
   addition-only `ℝ≥0∞` amortized-in-expectation inequality. -/
-  step_exec : ∀ (o : D.Op) (ν : PMF (CoupledState Seed D.State r_ds)),
+  step_exec : ∀ (o : D.Op) (ν : PMF (CoupledState Seed D.State (Data r_ds))),
     (singleState → ∃ s, ∀ t ∈ ν.support, t.state = s) →
     (∀ θ, (ν.map CoupledState.seed) θ ≤ seedSlack * seedLaw θ) →
     (∀ t ∈ ν.support, D.valid t.state o ∧ rep t.seed t.state t.data ∧ argMatch o t.data.regs) →
-    ∃ (μ_step : CoupledState Seed D.State r_ds → PMF (CoupledState Seed D.State r_ds))
-      (T_step : CoupledState Seed D.State r_ds → ℝ≥0∞),
+    ∃ (μ_step : CoupledState Seed D.State (Data r_ds) →
+        PMF (CoupledState Seed D.State (Data r_ds)))
+      (T_step : CoupledState Seed D.State (Data r_ds) → ℝ≥0∞),
       (∀ t ∈ ν.support,
         ExecCodeDist w P.code t.data ((μ_step t).map CoupledState.data) (T_step t) ∧
         ∀ q ∈ (μ_step t).support,
@@ -268,7 +249,7 @@ end Cslib.DataStructure.WordRAM.Randomized
 namespace Cslib.DataStructure.WordRAM.StateTransitionImpl
 
 open Cslib.WordRAM
-open Cslib.DataStructure.WordRAM.Randomized (CoupledState)
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v z
@@ -316,8 +297,7 @@ noncomputable def toRandomized (C : StateTransitionImpl P D w base params s₀) 
       exact ⟨hfr', hrep, hpot, hmod⟩
   step_exec o ν _ _ hsupp := by
     obtain ⟨μ_step, T_step, hstep, hseed, hsingle, hamort⟩ :=
-      SeedCoupled.step_ofDet (Randomized.CoupledState.repr Unit D.State r_ds)
-        (.unconditional (PMF.pure ()) 1) le_rfl
+      SeedCoupled.step_ofDet (.unconditional (PMF.pure ()) 1) le_rfl
         CoupledState.seed CoupledState.state CoupledState.data
         C.potential C.charge o (fun s' y _ => ⟨(), s', y⟩)
         (fun s x => D.valid s o ∧ C.rep s x ∧ C.argMatch o x.regs)
@@ -338,6 +318,7 @@ end Cslib.DataStructure.WordRAM.StateTransitionImpl
 namespace Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl
 
 open Cslib.WordRAM
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v z
@@ -438,8 +419,7 @@ noncomputable abbrev ofFn {stepFn : (s : D.State) → (o : D.Op) → D.State × 
   span_exec := span_exec
   setup_exec := setup_exec
   step_exec o ν hsingle hseed hsupp := by
-    exact SeedCoupled.step_ofFn (CoupledState.repr Seed D.State r_ds)
-      (.unconditional seedLaw seedSlack) potential charge o
+    exact SeedCoupled.step_ofFn (.unconditional seedLaw seedSlack) potential charge o
       CoupledState.seed CoupledState.state CoupledState.data
       (fun s q => ⟨q.1, (D.stepFn s o).1, q.2⟩)
       (fun s p => rep p.1 s p.2 ∧ argMatch o p.2.regs)
@@ -475,17 +455,17 @@ private theorem ofFn_of_lift (C : StateTransitionImpl P D w base params s₀)
     {r : ℕ} {s : D.State} {o : D.Op} {ν : PMF (C.Seed × Data r)} {c : Code B r}
     {Φ : C.Seed × Data r → ℝ≥0∞} {F : ℝ≥0∞ → ℝ≥0∞}
     (Post : C.Seed × Data r → C.Seed × Data r → D.Result o → D.State → Prop)
-    {μ_rel : CoupledState C.Seed D.State r → PMF (CoupledState C.Seed D.State r)}
-    {T_rel : CoupledState C.Seed D.State r → ℝ≥0∞}
+    {μ_rel : CoupledState C.Seed D.State (Data r) → PMF (CoupledState C.Seed D.State (Data r))}
+    {T_rel : CoupledState C.Seed D.State (Data r) → ℝ≥0∞}
     (hstep : ∀ p ∈ ν.support,
       ExecCodeDist w c p.2 ((μ_rel ⟨p.1, s, p.2⟩).map CoupledState.data) (T_rel ⟨p.1, s, p.2⟩) ∧
       ∀ q ∈ (μ_rel ⟨p.1, s, p.2⟩).support,
         ∃ a : D.Result o, D.step s o q.state a ∧ Post p (q.seed, q.data) a q.state)
-    (hseed : ∀ θ, (((ν.map fun p => (⟨p.1, s, p.2⟩ : CoupledState C.Seed D.State r)).bind
+    (hseed : ∀ θ, (((ν.map fun p => (⟨p.1, s, p.2⟩ : CoupledState C.Seed D.State (Data r))).bind
       μ_rel).map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
-    (hamort : (∑' t, (ν.map fun p => (⟨p.1, s, p.2⟩ : CoupledState C.Seed D.State r)) t *
+    (hamort : (∑' t, (ν.map fun p => (⟨p.1, s, p.2⟩ : CoupledState C.Seed D.State (Data r))) t *
         (T_rel t + ∑' q, μ_rel t q * Φ (q.seed, q.data))) ≤
-      F (∑' t, (ν.map fun p => (⟨p.1, s, p.2⟩ : CoupledState C.Seed D.State r)) t *
+      F (∑' t, (ν.map fun p => (⟨p.1, s, p.2⟩ : CoupledState C.Seed D.State (Data r))) t *
         ((C.charge t.state o : ℝ≥0∞) + Φ (t.seed, t.data)))) :
     ∃ (μ : C.Seed × Data r → PMF (C.Seed × Data r)) (T : C.Seed × Data r → ℝ≥0∞),
       (∀ p ∈ ν.support,
@@ -493,7 +473,7 @@ private theorem ofFn_of_lift (C : StateTransitionImpl P D w base params s₀)
         ∀ q ∈ (μ p).support, Post p q (D.stepFn s o).2 (D.stepFn s o).1) ∧
       (∀ θ', ((ν.bind μ).map Prod.fst) θ' ≤ C.seedSlack * C.seedLaw θ') ∧
       (∑' p, ν p * (T p + ∑' q, μ p q * Φ q)) ≤ F ((C.charge s o : ℝ≥0∞) + ∑' p, ν p * Φ p) := by
-  let lift : C.Seed × Data r → CoupledState C.Seed D.State r := fun p => ⟨p.1, s, p.2⟩
+  let lift : C.Seed × Data r → CoupledState C.Seed D.State (Data r) := fun p => ⟨p.1, s, p.2⟩
   let μ : C.Seed × Data r → PMF (C.Seed × Data r) :=
     fun p => (μ_rel (lift p)).map fun q => (q.seed, q.data)
   let T : C.Seed × Data r → ℝ≥0∞ := fun p => T_rel (lift p)
@@ -531,8 +511,8 @@ theorem step_exec_ofFn (C : StateTransitionImpl P D w base params s₀)
       (∀ θ', ((ν.bind μ_step).map Prod.fst) θ' ≤ C.seedSlack * C.seedLaw θ') ∧
       (∑' p, ν p * (T_step p + ∑' q, μ_step p q * (C.potential q.1 q.2 : ℝ≥0∞))) ≤
         (C.charge s o : ℝ≥0∞) + ∑' p, ν p * (C.potential p.1 p.2 : ℝ≥0∞) := by
-  let lift : C.Seed × Data r_ds → CoupledState C.Seed D.State r_ds := fun p => ⟨p.1, s, p.2⟩
-  let ν_rel : PMF (CoupledState C.Seed D.State r_ds) := ν.map lift
+  let lift : C.Seed × Data r_ds → CoupledState C.Seed D.State (Data r_ds) := fun p => ⟨p.1, s, p.2⟩
+  let ν_rel : PMF (CoupledState C.Seed D.State (Data r_ds)) := ν.map lift
   obtain ⟨μ_rel, T_rel, hstep_rel, hseed_rel', _, hamort_rel⟩ :=
     C.step_exec o ν_rel (fun _ => ⟨s, fun _ ht => by supp_cases ht [ν_rel]; rfl⟩)
       (fun θ => by rw [PMF.map_comp]; exact hseed θ)
@@ -744,18 +724,18 @@ theorem frame_caller (C : StateTransitionImpl P D w base params s₀)
   exact ⟨C.rep_supported (x := x.comap f) (x' := x'.comap f) hreg hag hb' hr,
     C.potential_supported (x := x.comap f) (x' := x'.comap f) hreg hag hr⟩
 
-/-- Coupled caller distribution on `CoupledState C.Seed D.State r_caller` after a caller transition
-kernel `μ_caller` that does not resample the DS seed or change the abstract DS state. -/
+/-- Coupled caller distribution on `CoupledState C.Seed D.State (Data r_caller)` after a caller
+transition kernel `μ_caller` that does not resample the DS seed or change the abstract DS state. -/
 noncomputable def frameStateDist (C : StateTransitionImpl P D w base params s₀)
-    (ν : PMF (CoupledState C.Seed D.State r_caller))
-    (μ_caller : CoupledState C.Seed D.State r_caller → PMF (Data r_caller)) :
-    PMF (CoupledState C.Seed D.State r_caller) :=
+    (ν : PMF (CoupledState C.Seed D.State (Data r_caller)))
+    (μ_caller : CoupledState C.Seed D.State (Data r_caller) → PMF (Data r_caller)) :
+    PMF (CoupledState C.Seed D.State (Data r_caller)) :=
   ν.bind fun t => (μ_caller t).map fun x' => ⟨t.seed, t.state, x'⟩
 
 @[simp]
 theorem frameStateDist_map_seed (C : StateTransitionImpl P D w base params s₀)
-    (ν : PMF (CoupledState C.Seed D.State r_caller))
-    (μ_caller : CoupledState C.Seed D.State r_caller → PMF (Data r_caller)) :
+    (ν : PMF (CoupledState C.Seed D.State (Data r_caller)))
+    (μ_caller : CoupledState C.Seed D.State (Data r_caller) → PMF (Data r_caller)) :
     (C.frameStateDist ν μ_caller).map CoupledState.seed = ν.map CoupledState.seed := by
   unfold frameStateDist
   rw [PMF.map_bind, PMF.map]
@@ -806,8 +786,8 @@ writes only to a set `F` disjoint from `[base, base + C.space)` preserves the co
 marginal bound, `C.rep`, and expected potential under `C.frameStateDist ν μ_caller`. -/
 theorem frame_caller_dist (C : StateTransitionImpl P D w base params s₀)
     {f : Fin r_ds → Fin r_caller}
-    {ν : PMF (CoupledState C.Seed D.State r_caller)}
-    {μ_caller : CoupledState C.Seed D.State r_caller → PMF (Data r_caller)}
+    {ν : PMF (CoupledState C.Seed D.State (Data r_caller))}
+    {μ_caller : CoupledState C.Seed D.State (Data r_caller) → PMF (Data r_caller)}
     {F : Finset ℕ}
     (hseed : ∀ θ, (ν.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
     (hrep : ∀ t ∈ ν.support, C.rep t.seed t.state (t.data.comap f))
@@ -872,17 +852,18 @@ theorem frame_caller_dist_ofFn (C : StateTransitionImpl P D w base params s₀)
 `code_rename_ofFn`, `call_rename_ofFn`) -/
 
 /-- Execute `P.code.rename f` inline when arguments already match `(t.data.comap f).regs` on the
-support of a coupled caller distribution `ν : PMF (CoupledState C.Seed D.State r_caller)`. -/
+support of a coupled caller distribution `ν : PMF (CoupledState C.Seed D.State (Data r_caller))`. -/
 theorem code_rename (C : StateTransitionImpl P D w base params s₀)
     {f : Fin r_ds → Fin r_caller} (hf : f.Injective)
-    (o : D.Op) (ν : PMF (CoupledState C.Seed D.State r_caller))
+    (o : D.Op) (ν : PMF (CoupledState C.Seed D.State (Data r_caller)))
     (hseed : ∀ θ, (ν.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
     (hsupp : ∀ t ∈ ν.support,
       D.valid t.state o ∧ C.rep t.seed t.state (t.data.comap f) ∧
         C.argMatch o (t.data.comap f).regs)
     (hsingle : C.singleState → ∃ s, ∀ t ∈ ν.support, t.state = s := by intro h; cases h) :
-    ∃ (μ_caller : CoupledState C.Seed D.State r_caller → PMF (CoupledState C.Seed D.State r_caller))
-      (T_caller : CoupledState C.Seed D.State r_caller → ℝ≥0∞),
+    ∃ (μ_caller : CoupledState C.Seed D.State (Data r_caller) →
+        PMF (CoupledState C.Seed D.State (Data r_caller)))
+      (T_caller : CoupledState C.Seed D.State (Data r_caller) → ℝ≥0∞),
       (∀ t ∈ ν.support,
         ExecCodeDist w (P.code.rename f) t.data ((μ_caller t).map CoupledState.data) (T_caller t) ∧
         ∀ q ∈ (μ_caller t).support,
@@ -897,9 +878,10 @@ theorem code_rename (C : StateTransitionImpl P D w base params s₀)
           (T_caller t + ∑' q, μ_caller t q * (C.potential q.seed (q.data.comap f) : ℝ≥0∞))) ≤
         ∑' t, ν t *
           ((C.charge t.state o : ℝ≥0∞) + (C.potential t.seed (t.data.comap f) : ℝ≥0∞)) := by
-  let proj : CoupledState C.Seed D.State r_caller → CoupledState C.Seed D.State r_ds :=
+  let proj : CoupledState C.Seed D.State (Data r_caller) →
+      CoupledState C.Seed D.State (Data r_ds) :=
     fun t => ⟨t.seed, t.state, t.data.comap f⟩
-  let ν_ds : PMF (CoupledState C.Seed D.State r_ds) := ν.map proj
+  let ν_ds : PMF (CoupledState C.Seed D.State (Data r_ds)) := ν.map proj
   have hsupp_ds : ∀ t_ds ∈ ν_ds.support,
       D.valid t_ds.state o ∧ C.rep t_ds.seed t_ds.state t_ds.data ∧
         C.argMatch o t_ds.data.regs := fun _ ht_ds => by
@@ -908,10 +890,10 @@ theorem code_rename (C : StateTransitionImpl P D w base params s₀)
   obtain ⟨μ_ds, T_ds, hstep_ds, hseed_ds', _, hamort_ds⟩ :=
     C.step_exec o ν_ds (SeedCoupled.SingleStateSupport.map proj (fun _ => rfl) hsingle)
       (fun θ => by rw [PMF.map_comp]; exact hseed θ) hsupp_ds
-  let μ_caller :
-      CoupledState C.Seed D.State r_caller → PMF (CoupledState C.Seed D.State r_caller) :=
+  let μ_caller : CoupledState C.Seed D.State (Data r_caller) →
+      PMF (CoupledState C.Seed D.State (Data r_caller)) :=
     fun t => (μ_ds (proj t)).map fun q => ⟨q.seed, q.state, q.data.extend f t.data⟩
-  let T_caller : CoupledState C.Seed D.State r_caller → ℝ≥0∞ := fun t => T_ds (proj t)
+  let T_caller : CoupledState C.Seed D.State (Data r_caller) → ℝ≥0∞ := fun t => T_ds (proj t)
   refine ⟨μ_caller, T_caller, fun t ht => ?_, fun θ' => ?_, ?_⟩
   · obtain ⟨he_ds, hq_ds⟩ := hstep_ds (proj t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)
     refine ⟨(he_ds.rename hf (x := t.data)).congr_dist
@@ -955,8 +937,9 @@ theorem code_rename_ofFn (C : StateTransitionImpl P D w base params s₀)
       (∀ θ', ((ν.bind μ_caller).map Prod.fst) θ' ≤ C.seedSlack * C.seedLaw θ') ∧
       (∑' p, ν p * (T_caller p + ∑' q, μ_caller p q * (C.potential q.1 (q.2.comap f) : ℝ≥0∞))) ≤
         (C.charge s o : ℝ≥0∞) + ∑' p, ν p * (C.potential p.1 (p.2.comap f) : ℝ≥0∞) := by
-  let lift : C.Seed × Data r_caller → CoupledState C.Seed D.State r_caller := fun p => ⟨p.1, s, p.2⟩
-  let ν_rel : PMF (CoupledState C.Seed D.State r_caller) := ν.map lift
+  let lift : C.Seed × Data r_caller → CoupledState C.Seed D.State (Data r_caller) :=
+    fun p => ⟨p.1, s, p.2⟩
+  let ν_rel : PMF (CoupledState C.Seed D.State (Data r_caller)) := ν.map lift
   obtain ⟨μ_rel, T_rel, hcode_rel, hseed_rel', hamort_rel⟩ :=
     C.code_rename hf o ν_rel (fun θ => by rw [PMF.map_comp]; exact hseed θ)
       (fun _ ht => by supp_cases ht [ν_rel] with ⟨p, hp, rfl⟩; exact ⟨hv, hsupp p hp⟩)
@@ -974,9 +957,9 @@ argument-preparation block `prep` that preserves persistent DS registers and mem
 theorem call_rename (C : StateTransitionImpl P D w base params s₀)
     {f : Fin r_ds → Fin r_caller} (hf : f.Injective)
     {prep : Code B r_caller} {B_prep : ℝ≥0∞}
-    (o : D.Op) (ν : PMF (CoupledState C.Seed D.State r_caller))
-    {μ_prep : CoupledState C.Seed D.State r_caller → PMF (Data r_caller)}
-    {T_prep : CoupledState C.Seed D.State r_caller → ℝ≥0∞}
+    (o : D.Op) (ν : PMF (CoupledState C.Seed D.State (Data r_caller)))
+    {μ_prep : CoupledState C.Seed D.State (Data r_caller) → PMF (Data r_caller)}
+    {T_prep : CoupledState C.Seed D.State (Data r_caller) → ℝ≥0∞}
     (hseed : ∀ θ, (ν.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
     (hrep : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.seed t.state (t.data.comap f))
     (hprep : ∀ t ∈ ν.support,
@@ -988,8 +971,9 @@ theorem call_rename (C : StateTransitionImpl P D w base params s₀)
         (∀ a ∈ (Block.mk base C.space).footprint, x'.mem a = t.data.mem a) ∧
         C.argMatch o (x'.comap f).regs)
     (hsingle : C.singleState → ∃ s, ∀ t ∈ ν.support, t.state = s := by intro h; cases h) :
-    ∃ (μ_call : CoupledState C.Seed D.State r_caller → PMF (CoupledState C.Seed D.State r_caller))
-      (T_call : CoupledState C.Seed D.State r_caller → ℝ≥0∞),
+    ∃ (μ_call : CoupledState C.Seed D.State (Data r_caller) →
+        PMF (CoupledState C.Seed D.State (Data r_caller)))
+      (T_call : CoupledState C.Seed D.State (Data r_caller) → ℝ≥0∞),
       (∀ t ∈ ν.support,
         ExecCodeDist w (.seq prep (P.code.rename f)) t.data
           ((μ_call t).map CoupledState.data) (T_call t) ∧
@@ -1025,9 +1009,10 @@ theorem call_rename (C : StateTransitionImpl P D w base params s₀)
     exact hseed θ
   obtain ⟨μ_code, T_code, hcode, hseed_code, hamort_code⟩ :=
     C.code_rename hf o ν_prep hseed_prep hsupp_prep hsingle_prep
-  let μ_call : CoupledState C.Seed D.State r_caller → PMF (CoupledState C.Seed D.State r_caller) :=
+  let μ_call : CoupledState C.Seed D.State (Data r_caller) →
+      PMF (CoupledState C.Seed D.State (Data r_caller)) :=
     fun t => (μ_prep t).bind fun x' => μ_code ⟨t.seed, t.state, x'⟩
-  let T_call : CoupledState C.Seed D.State r_caller → ℝ≥0∞ :=
+  let T_call : CoupledState C.Seed D.State (Data r_caller) → ℝ≥0∞ :=
     fun t => T_prep t + ∑' x', μ_prep t x' * T_code ⟨t.seed, t.state, x'⟩
   have hmem_prep {t x'} (ht : t ∈ ν.support) (hx' : x' ∈ (μ_prep t).support) :
       ⟨t.seed, t.state, x'⟩ ∈ ν_prep.support :=
@@ -1064,7 +1049,7 @@ theorem call_rename (C : StateTransitionImpl P D w base params s₀)
           (∑' t, ν t * T_prep t) +
             ∑' t', ν_prep t' *
               (T_code t' + ∑' q, μ_code t' q * (C.potential q.seed (q.data.comap f) : ℝ≥0∞)) := by
-      have hmul (t : CoupledState C.Seed D.State r_caller) :
+      have hmul (t : CoupledState C.Seed D.State (Data r_caller)) :
           ν t * (T_call t + ∑' q, μ_call t q * (C.potential q.seed (q.data.comap f) : ℝ≥0∞)) =
             ν t * T_prep t + ν t * ∑' x', μ_prep t x' *
               (T_code ⟨t.seed, t.state, x'⟩ +
@@ -1114,8 +1099,9 @@ theorem call_rename_ofFn (C : StateTransitionImpl P D w base params s₀)
       (∀ θ', ((ν.bind μ_call).map Prod.fst) θ' ≤ C.seedSlack * C.seedLaw θ') ∧
       (∑' p, ν p * (T_call p + ∑' q, μ_call p q * (C.potential q.1 (q.2.comap f) : ℝ≥0∞))) ≤
         B_prep + (C.charge s o : ℝ≥0∞) + ∑' p, ν p * (C.potential p.1 (p.2.comap f) : ℝ≥0∞) := by
-  let lift : C.Seed × Data r_caller → CoupledState C.Seed D.State r_caller := fun p => ⟨p.1, s, p.2⟩
-  let ν_rel : PMF (CoupledState C.Seed D.State r_caller) := ν.map lift
+  let lift : C.Seed × Data r_caller → CoupledState C.Seed D.State (Data r_caller) :=
+    fun p => ⟨p.1, s, p.2⟩
+  let ν_rel : PMF (CoupledState C.Seed D.State (Data r_caller)) := ν.map lift
   obtain ⟨μ_rel, T_rel, hcall_rel, hseed_rel', hamort_rel⟩ :=
     C.call_rename hf o ν_rel (fun θ => by rw [PMF.map_comp]; exact hseed θ)
       (fun _ ht => by supp_cases ht [ν_rel] with ⟨p, hp, rfl⟩; exact ⟨hv, hrep p hp⟩)
@@ -1175,59 +1161,45 @@ theorem prepare_argMatch (C : StateTransitionImpl P D w base params s₀) (o : D
     C.argMatch o (C.prepare o x).regs :=
   C.encode_matches o x.regs
 
-/-- Inductive multi-operation distributional execution relation for a randomized subroutine `C`
-over a relational specification `D`.
+/-- Multi-operation distributional execution relation for a randomized subroutine `C` over a
+relational specification `D`, specializing `SeedCoupled.ExecSteps`.
 `C.ExecSteps ops ν ν_final T_ops C_ops` witnesses that starting from coupled distribution
-`ν : PMF (CoupledState C.Seed D.State r_ds)`, executing each operation `o` in `ops` by delivering
-arguments via `C.prepare o` and running `P.code` under `ExecCodeDist` produces the
-final coupled distribution `ν_final`, angelically witnesses a valid transition `D.step s o s' a` and
+`ν : PMF (CoupledState C.Seed D.State (Data r_ds))`, executing each operation `o` in `ops` by
+delivering arguments via `C.prepare o` and running `P.code` under `ExecCodeDist` produces the final
+coupled distribution `ν_final`, angelically witnesses a valid transition `D.step s o s' a` and
 decoded observation `C.decode o q.data.regs = some a` at every step, modifies memory only within
 `[base, base + C.space)`, incurs total expected operation body cost `T_ops`, and accumulates total
 expected operation charge `C_ops`. -/
-inductive ExecSteps (C : StateTransitionImpl P D w base params s₀) :
-    List D.Op → PMF (CoupledState C.Seed D.State r_ds) →
-      PMF (CoupledState C.Seed D.State r_ds) → ℝ≥0∞ → ℝ≥0∞ → Prop where
-  | nil (ν : PMF (CoupledState C.Seed D.State r_ds)) :
-      C.ExecSteps [] ν ν 0 0
-  | cons {o : D.Op} {ops : List D.Op}
-      {ν ν_final : PMF (CoupledState C.Seed D.State r_ds)}
-      {μ_step : CoupledState C.Seed D.State r_ds → PMF (CoupledState C.Seed D.State r_ds)}
-      {T_step : CoupledState C.Seed D.State r_ds → ℝ≥0∞} {T_rest C_rest : ℝ≥0∞} :
-      (∀ t ∈ ν.support,
-        ExecCodeDist w P.code (C.prepare o t.data)
-          ((μ_step t).map CoupledState.data) (T_step t) ∧
-        ∀ q ∈ (μ_step t).support,
-          ∃ a : D.Result o,
-            D.step t.state o q.state a ∧
-            C.decode o q.data.regs = some a ∧
-            C.rep q.seed q.state q.data ∧
-            Modifies (Block.mk base C.space).footprint t.data.mem q.data.mem) →
-      C.ExecSteps ops (ν.bind μ_step) ν_final T_rest C_rest →
-      C.ExecSteps (o :: ops) ν ν_final
-        ((∑' t, ν t * T_step t) + T_rest)
-        ((∑' t, ν t * (C.charge t.state o : ℝ≥0∞)) + C_rest)
+abbrev ExecSteps (C : StateTransitionImpl P D w base params s₀) :
+    List D.Op → PMF (CoupledState C.Seed D.State (Data r_ds)) →
+      PMF (CoupledState C.Seed D.State (Data r_ds)) → ℝ≥0∞ → ℝ≥0∞ → Prop :=
+  SeedCoupled.ExecSteps C.charge
+    (fun _ o x μ T => ExecCodeDist w P.code (C.prepare o x) μ T)
+    (fun o x θ' s' y a =>
+      C.decode o y.regs = some a ∧ C.rep θ' s' y ∧
+        Modifies (Block.mk base C.space).footprint x.mem y.mem)
 
 /-- **Multi-operation expected-amortized telescope (`steps_expected_amortized`).**
-From any coupled state distribution `ν : PMF (CoupledState C.Seed D.State r_ds)` satisfying the
-seed-marginal bound, `C.rep t.seed t.state t.data`, and demonic admissibility
+From any coupled state distribution `ν : PMF (CoupledState C.Seed D.State (Data r_ds))` satisfying
+the seed-marginal bound, `C.rep t.seed t.state t.data`, and demonic admissibility
 `D.ValidOpSeq t.state ops` on `ν.support`, executing `ops : List D.Op` produces a final coupled
 distribution `ν_final`, total expected operation step count `T_ops : ℝ≥0∞`, and total expected
 operation charge `C_ops : ℝ≥0∞` witnessing `C.ExecSteps ops ν ν_final T_ops C_ops` and satisfying
 the addition-only `ℝ≥0∞` telescope inequality
 `T_ops + ∑' q, ν_final q * Φ(q) ≤ C_ops + ∑' t, ν t * Φ(t)`. -/
 theorem steps_expected_amortized (C : StateTransitionImpl P D w base params s₀)
-    (ops : List D.Op) (ν : PMF (CoupledState C.Seed D.State r_ds))
+    (ops : List D.Op) (ν : PMF (CoupledState C.Seed D.State (Data r_ds)))
     (hv : ∀ t ∈ ν.support, D.ValidOpSeq t.state ops)
     (hseed : ∀ θ, (ν.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
     (hrep : ∀ t ∈ ν.support, C.rep t.seed t.state t.data)
     (hsingle : C.singleState → ∃ s, ∀ t ∈ ν.support, t.state = s := by intro h; cases h) :
-    ∃ (ν_final : PMF (CoupledState C.Seed D.State r_ds)) (T_ops C_ops : ℝ≥0∞),
+    ∃ (ν_final : PMF (CoupledState C.Seed D.State (Data r_ds))) (T_ops C_ops : ℝ≥0∞),
       C.ExecSteps ops ν ν_final T_ops C_ops ∧
       (∀ θ, (ν_final.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ) ∧
       (∀ t ∈ ν_final.support, C.rep t.seed t.state t.data) ∧
       T_ops + (∑' q, ν_final q * (C.potential q.seed q.data : ℝ≥0∞)) ≤
         C_ops + ∑' t, ν t * (C.potential t.seed t.data : ℝ≥0∞) :=
-  SeedCoupled.steps_expected_amortized (CoupledState.repr C.Seed D.State r_ds)
+  SeedCoupled.steps_expected_amortized
     (.unconditional C.seedLaw C.seedSlack) C.rep C.potential C.ExecSteps C.singleState C.charge
     C.prepare (fun _ _ => True) (fun o x => C.argMatch o x.regs)
     (fun o t μ_t T_t =>
@@ -1240,7 +1212,7 @@ theorem steps_expected_amortized (C : StateTransitionImpl P D w base params s₀
     C.prepare_rep C.prepare_potential C.prepare_argMatch
     (fun o ν hsingle hseed hsupp =>
       C.step_exec o ν hsingle hseed fun t ht => let ⟨hv, hr, ha, _⟩ := hsupp t ht; ⟨hv, hr, ha⟩)
-    .nil .cons ops ν
+    .nil (fun hs hr => .cons hs hr) ops ν
     (fun t ht => (SeedCoupled.validStepSeq_iff_validOpSeq D (fun _ _ => trivial) _ _).mpr
       (hv t ht))
     hseed hrep hsingle
@@ -1256,7 +1228,7 @@ theorem seq_expected_amortized (C : StateTransitionImpl P D w base params s₀)
     (hz : ∀ a ∈ (Block.mk base C.space).footprint, x.mem a = 0)
     (hv : D.ValidOpSeq s₀ ops) :
     ∃ (ν₀ : PMF (C.Seed × Data r_ds))
-      (ν_final : PMF (CoupledState C.Seed D.State r_ds)) (T_ops C_ops : ℝ≥0∞),
+      (ν_final : PMF (CoupledState C.Seed D.State (Data r_ds))) (T_ops C_ops : ℝ≥0∞),
       ExecCodeDist w P.initFresh x (ν₀.map Prod.snd) C.initTime ∧
       C.ExecSteps ops (ν₀.map fun p => ⟨p.1, s₀, p.2⟩) ν_final T_ops C_ops ∧
       (∀ θ, (ν_final.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ) ∧
@@ -1265,7 +1237,7 @@ theorem seq_expected_amortized (C : StateTransitionImpl P D w base params s₀)
         C.initTime + (C.initPotential : ℝ≥0∞) + C_ops := by
   obtain ⟨ν₀, he_init, hseed₀, hsupp₀⟩ := C.initFresh_exec hx hfr hpar hz
   obtain ⟨_, ν_final, T_ops, C_ops, hex, hseed_f, hrep_f, hamort⟩ :=
-    SeedCoupled.steps_expected_amortized_of_single (CoupledState.repr C.Seed D.State r_ds)
+    SeedCoupled.steps_expected_amortized_of_single
       (.unconditional C.seedLaw C.seedSlack) C.rep C.potential C.ExecSteps C.singleState ops ν₀
       hseed₀ (fun p hp => let ⟨_, hr, _, _⟩ := hsupp₀ p hp; hr)
       (fun ν_rel hs₀ hseed_r hrep_r hsingle_r =>
@@ -1276,59 +1248,16 @@ theorem seq_expected_amortized (C : StateTransitionImpl P D w base params s₀)
     SeedCoupled.init_amortized_le ν₀ (fun p => C.potential p.1 p.2)
       (fun p hp => let ⟨_, _, hpot, _⟩ := hsupp₀ p hp; hpot) hamort⟩
 
-/-- Inductive multi-operation distributional execution relation for a randomized subroutine `C`
-over a functional specification `[D.HasStepFn stepFn]`. -/
-inductive ExecStepsOfFn (C : StateTransitionImpl P D w base params s₀)
+/-- Multi-operation distributional execution relation for a randomized subroutine `C` over a
+functional specification `[D.HasStepFn stepFn]`, specializing `SeedCoupled.ExecStepsOfFn`. -/
+abbrev ExecStepsOfFn (C : StateTransitionImpl P D w base params s₀)
     {stepFn : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasStepFn stepFn] :
-    D.State → List D.Op → PMF (C.Seed × Data r_ds) → PMF (C.Seed × Data r_ds) → ℝ≥0∞ → Prop where
-  | nil (s : D.State) (ν : PMF (C.Seed × Data r_ds)) :
-      C.ExecStepsOfFn s [] ν ν 0
-  | cons {s : D.State} {o : D.Op} {ops : List D.Op}
-      {ν ν_final : PMF (C.Seed × Data r_ds)}
-      {μ_step : C.Seed × Data r_ds → PMF (C.Seed × Data r_ds)}
-      {T_step : C.Seed × Data r_ds → ℝ≥0∞} {T_rest : ℝ≥0∞} :
-      (∀ p ∈ ν.support,
-        ExecCodeDist w P.code (C.prepare o p.2)
-          ((μ_step p).map Prod.snd) (T_step p) ∧
-        ∀ q ∈ (μ_step p).support,
-          C.decode o q.2.regs = some (D.stepFn s o).2 ∧
-          C.rep q.1 (D.stepFn s o).1 q.2 ∧
-          Modifies (Block.mk base C.space).footprint p.2.mem q.2.mem) →
-      C.ExecStepsOfFn (D.stepFn s o).1 ops (ν.bind μ_step) ν_final T_rest →
-      C.ExecStepsOfFn s (o :: ops) ν ν_final ((∑' p, ν p * T_step p) + T_rest)
-
-/-- Project a relational `ExecSteps` derivation to `ExecStepsOfFn` when `[D.HasStepFn stepFn]`
-and the initial coupled distribution is supported on a single abstract state `s`. -/
-theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
-    {stepFn : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasStepFn stepFn]
-    {s : D.State} {ops : List D.Op}
-    {ν_rel ν_final : PMF (CoupledState C.Seed D.State r_ds)} {T_ops C_ops : ℝ≥0∞}
-    (hex : C.ExecSteps ops ν_rel ν_final T_ops C_ops)
-    (hs : ∀ t ∈ ν_rel.support, t.state = s) :
-    C.ExecStepsOfFn s ops
-      (ν_rel.map fun t => (t.seed, t.data))
-      (ν_final.map fun t => (t.seed, t.data)) T_ops ∧
-    C_ops = (D.totalCost C.charge s ops : ℝ≥0∞) ∧
-    (∀ q ∈ ν_final.support, q.state = (D.run s ops).1) := by
-  induction hex generalizing s with
-  | nil ν_rel => exact ⟨ExecStepsOfFn.nil s _, by simp, hs⟩
-  | @cons o ops ν_rel ν_final μ_step T_step T_rest C_rest hstep _ ih =>
-    obtain ⟨hs₁, hbind, hT, hC, hstep_det⟩ :=
-      SeedCoupled.execSteps_toOfFn_step (CoupledState.repr C.Seed D.State r_ds)
-        ν_rel μ_step T_step C.charge
-        (fun x μ T => ExecCodeDist w P.code (C.prepare o x) μ T)
-        (fun x q a s' =>
-          C.decode o q.2.regs = some a ∧ C.rep q.1 s' q.2 ∧
-          Modifies (Block.mk base C.space).footprint x.mem q.2.mem)
-        hs fun t ht =>
-          let ⟨he, hq⟩ := hstep t ht
-          ⟨he, fun q hq_m =>
-            let ⟨a, hst, hdec, hrep', hmod⟩ := hq q hq_m
-            ⟨a, hst, hdec, hrep', hmod⟩⟩
-    obtain ⟨hex_rest_det, hC_rest, hs_final⟩ := ih hs₁
-    exact ⟨hT ▸ ExecStepsOfFn.cons hstep_det (hbind ▸ hex_rest_det),
-      by simp only [hC, hC_rest, StateTransitionSpec.totalCost_cons, Nat.cast_add],
-      fun q hq => by simpa only [StateTransitionSpec.run_cons] using hs_final q hq⟩
+    D.State → List D.Op → PMF (C.Seed × Data r_ds) → PMF (C.Seed × Data r_ds) → ℝ≥0∞ → Prop :=
+  SeedCoupled.ExecStepsOfFn
+    (fun _ o x μ T => ExecCodeDist w P.code (C.prepare o x) μ T)
+    (fun o x θ' s' y a =>
+      C.decode o y.regs = some a ∧ C.rep θ' s' y ∧
+        Modifies (Block.mk base C.space).footprint x.mem y.mem)
 
 /-- **Multi-operation expected-amortized telescope for functional specifications
 (`steps_expected_amortized_ofFn`).** -/
@@ -1344,15 +1273,13 @@ theorem steps_expected_amortized_ofFn (C : StateTransitionImpl P D w base params
       (∀ p ∈ ν_final.support, C.rep p.1 (D.run s ops).1 p.2) ∧
       T_ops + (∑' q, ν_final q * (C.potential q.1 q.2 : ℝ≥0∞)) ≤
         (D.totalCost C.charge s ops : ℝ≥0∞) + ∑' p, ν p * (C.potential p.1 p.2 : ℝ≥0∞) :=
-  SeedCoupled.steps_expected_amortized_ofFn (CoupledState.repr C.Seed D.State r_ds)
-    (.unconditional C.seedLaw C.seedSlack) C.rep C.potential C.ExecSteps C.singleState C.charge
-    C.ExecStepsOfFn ops ν hseed hrep
-    (fun ν_rel hs₀ hseed_r hrep_r hsingle_r =>
+  SeedCoupled.steps_expected_amortized_ofFn
+    (.unconditional C.seedLaw C.seedSlack) C.rep C.potential C.singleState ops ν hseed hrep
+    fun ν_rel hs₀ hseed_r hrep_r hsingle_r =>
       C.steps_expected_amortized ops ν_rel
         (fun t ht => Eq.mpr (congrArg (D.ValidOpSeq · ops) (hs₀ t ht))
           ((D.validOpSeq_iff_validHistory s ops).mpr hv))
-        hseed_r hrep_r hsingle_r)
-    (fun h hs => h.toOfFn hs)
+        hseed_r hrep_r hsingle_r
 
 /-- **End-to-end expected-amortized theorem from fresh initialization for functional specifications
 (`seq_expected_amortized_ofFn`).** -/

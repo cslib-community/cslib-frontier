@@ -1,0 +1,135 @@
+/-
+Copyright (c) 2026 Renfei Zhou. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Renfei Zhou
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.WordRAM.Tape.Bridge
+
+/-! Boundary witnesses for `CslibFrontier.Computability.WordRAM.Tape.Bridge`. -/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.WordRAMTapeBridge
+
+open Cslib.WordRAM (Fits WordTape)
+open Cslib.WordRAM.Resizable (DemonicGrow RCode RData RDemonicExec)
+open Cslib.WordRAM.Tape
+open Cslib
+
+private def flatProg : WordRAM.Program .standard 2 :=
+  [ .op (.const 0 3)
+  , .op (.const 1 11)
+  , .op (.store 0 1)
+  , .op (.const 1 0)
+  , .op (.load 1 0)
+  , .halt 1 ]
+
+private def flatInit : WordRAM.State 2 :=
+  ⟨0, ⟨fun _ => 0, fun _ => 0⟩⟩
+
+private theorem flatProg_executes : WordRAM.Executes 4 flatProg flatInit 11 6 := by
+  refine WordRAM.Executes.of_run (fuel := 6) ?_
+  simp [WordRAM.run, WordRAM.step, flatProg, flatInit, WordRAM.Op.eval, WordRAM.Data.put,
+    WordRAM.Data.set, WordRAM.Data.write, Fits]
+
+example : (flatStore 4 (fun _ => 0) 5).Bounded := fun
+  | .mem => ⟨fun _ _ => WordRAM.fits_zero 4, fun _ _ => rfl⟩
+  | .out => WordTape.bounded_ofList_iff.mpr (by simp [Fits])
+
+example :
+    DemonicHalts 4 (compileFlat flatProg) (liftFlatState 4 flatInit 99)
+      (fun fin => (fin .out).read? 0 = some 11) 12 :=
+  executes_to_demonicHalts (outVal := 99) (fun _ => WordRAM.fits_zero 4)
+    (fun _ _ => WordRAM.fits_zero 4) flatProg_executes
+
+example :
+    ∃ n, 2 * n ≤ 4 ∧
+      WordRAM.Executes 4 ([.op (.const 0 5), .halt 0] : WordRAM.Program .standard 2)
+        ⟨0, ⟨fun i => if i.val = 0 then 0 else 99, fun _ => 0⟩⟩ 5 n ∧ Fits 4 5 := by
+  let s₀ : WordRAM.State 2 := ⟨0, ⟨fun i => if i.val = 0 then 0 else 99, fun _ => 0⟩⟩
+  let x₀ := liftFlatData 4 s₀.data 99
+  let x₁ := x₀.set 0 5
+  let x₂ := x₁.setTape .out ⟨4, 1, Function.update (WordTape.ofList 4 [99]).mem 0 5⟩
+  have hlast : Fin.snoc (α := fun _ => ℕ) s₀.data.regs 0 (2 : Fin (2 + 1)) = 0 := rfl
+  have hd : DemonicHalts 4 (compileFlat ([.op (.const 0 5), .halt 0] : WordRAM.Program .standard 2))
+      (liftFlatState 4 s₀ 99) (fun fin => (fin .out).read? 0 = some 5) 4 :=
+    .op rfl (x := x₁)
+      (by simp [Op.eval, liftFlatOp, liftSingleOp, WordRAM.Op.rename, liftFlatState, x₁, x₀,
+        Data.put, Fits])
+      (.op rfl (x := x₁) (by simp [Op.eval, Data.set])
+        (.op rfl (x := x₂)
+          (by simp [Op.eval, x₂, x₁, x₀, liftFlatData, flatStore, WordTape.ofList,
+            WordTape.write?, Data.set, Data.setTape, hlast, Fits])
+          (.halt rfl (by simp [x₂, Data.setTape, WordTape.read?]))))
+  exact demonicHalts_to_executes hd
+
+private def dirtyAboveTape : WordTape :=
+  ⟨4, 1, fun a => if a = 2 then 1 else 0⟩
+
+example :
+    ∃ t', dirtyAboveTape.push? 0 = some t' ∧
+      ¬DemonicGrow 4 1 1 dirtyAboveTape.mem t'.mem := by
+  refine ⟨⟨4, 2, Function.update dirtyAboveTape.mem 1 0⟩, by simp [WordTape.push?,
+    dirtyAboveTape, Fits], fun hdg => ?_⟩
+  have h2 := hdg.2.2 2 le_rfl
+  simp [dirtyAboveTape] at h2
+
+private def resizeRoundTrip : RCode .standard 2 :=
+  .seq (.grow 0) <|
+  .seq (.op (.const 1 7)) <|
+  .seq (.op (.store 0 1)) <|
+  .seq (.op (.const 1 0)) <|
+  .seq (.op (.load 1 0)) <|
+  .shrink
+
+private def resizeInit : RData 2 :=
+  ⟨fun _ => 0, fun _ => 0, 0⟩
+
+private theorem resizeRoundTrip_exec :
+    RDemonicExec 4 1 resizeRoundTrip resizeInit 6 fun y => y.regs 1 = 7 ∧ y.frontier = 0 := by
+  dsimp only [resizeRoundTrip]
+  refine RDemonicExec.grow_seq (w := 4) (L_peak := 1) (T := 5) le_rfl (by decide) fun mem' _ => ?_
+  refine RDemonicExec.seq_eq (T₂ := 4) (RDemonicExec.const le_rfl (by decide)) ?_
+  refine RDemonicExec.seq_eq (T₂ := 3) (RDemonicExec.store le_rfl (by simp)) ?_
+  refine RDemonicExec.seq_eq (T₂ := 2) (RDemonicExec.const le_rfl (by decide)) ?_
+  refine RDemonicExec.seq_eq (T₂ := 1) (RDemonicExec.load le_rfl (by simp)) ?_
+  exact .shrink le_rfl le_rfl ⟨by simp, rfl⟩
+
+example :
+    DemonicHaltsPeak 4 (liftRCode resizeRoundTrip).program ⟨0, ofRData 4 resizeInit⟩
+      (fun fin peak => (fin ()).frontier = 0 ∧ (fin ()).width = 4 ∧ peak () ≤ 1) 7 := by
+  have hx : (ofRData 4 resizeInit).Bounded 4 :=
+    ⟨fun _ => WordRAM.fits_zero 4, fun () => WordTape.bounded_empty 4⟩
+  have hc := rDemonicExec_to_codeExecPeak (by decide) hx resizeRoundTrip_exec
+  exact hc.program_halts.mono
+    (fun _ _ ⟨_, hfin, ⟨_, hf⟩, hw, hpk, _⟩ => ⟨hfin ▸ hf, hfin ▸ hw, hpk⟩) le_rfl
+
+private def growShrink : RCode .standard 1 :=
+  .seq (.grow 0) .shrink
+
+example :
+    RDemonicExec 4 1 growShrink ⟨fun _ => 99, fun _ => 0, 0⟩ 2 fun y =>
+      y.frontier = 0 ∧ ∀ a, y.frontier ≤ a → y.mem a = 0 := by
+  let x : Data Unit 1 := ⟨fun _ => 99, fun _ => WordTape.empty 4⟩
+  have hc : CodeExecPeak 4 (liftRCode growShrink) x (fun y peak => (y.tapes ()).frontier = 0 ∧
+      peak () ≤ 1) 2 := by
+    dsimp only [growShrink, liftRCode]
+    refine CodeExecPeak.seq (n₂ := 1)
+      (CodeExecPeak.grow (show Fits 4 1 by decide)
+        (post := fun y peak => (y.tapes ()).frontier = 1 ∧ peak () = 1) fun v t' hpush => ?_)
+      fun y peak₁ ⟨hf, hp₁⟩ => ?_
+    · obtain ⟨-, rfl⟩ := WordTape.push?_eq_some.mp hpush
+      exact ⟨by simp [Data.set, Data.setTape, x, WordTape.empty],
+        by simp [Data.set, Data.setTape, x, WordTape.empty]⟩
+    · refine .op (o := .shrink () rfl) (y := y.setTape ()
+        ⟨(y.tapes ()).width, 0, Function.update (y.tapes ()).mem 0 0⟩) ?_ ?_
+      · simp [Op.eval, WordTape.pop?, hf]
+      · simp [Data.setTape, hf, hp₁]
+  exact (codeExecPeak_to_rDemonicExec (w := 4) (L_peak := 1) rfl (fun _ _ => rfl) hc
+    fun _ _ h => h.2).mono le_rfl fun _ ⟨⟨_, hf, _⟩, hz⟩ => ⟨hf, hz⟩
+
+end CslibFrontierTests.WordRAMTapeBridge

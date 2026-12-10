@@ -105,6 +105,33 @@ noncomputable def forgetfulWithBad (q : Query Key Block) :
   (RandomPermutation.forgetfulWithBad q.2 (st q.1, bad)).map fun (b, (c, bad')) =>
     (b, (Function.update st q.1 c, bad'))
 
+omit [DecidableEq Block] [Fintype Block] [Nonempty Block] in
+/-- Updating one key's cache in `st` to a list of length at most `(st k).length + 1` increases
+the total cache length across all keys by at most `1`. -/
+theorem sum_length_update_le {st : Key → Cache Block} {k : Key} {c : Cache Block}
+    (hc : c.length ≤ (st k).length + 1) :
+    ∑ k', (Function.update st k c k').length ≤ (∑ k', (st k').length) + 1 := by
+  have hsum : ∀ c' : Cache Block, ∑ k', (Function.update st k c' k').length =
+      c'.length + ∑ k' ∈ Finset.univ \ {k}, (st k').length := fun c' => by
+    simp only [Function.apply_update (fun _ => List.length),
+      Finset.sum_update_of_mem (Finset.mem_univ k)]
+  have h1 := hsum c
+  have h2 := hsum (st k)
+  rw [Function.update_eq_self] at h2
+  omega
+
+/-- Each step of `forgetfulAnswer` increases the total cache length across all keys by at most
+`1`. -/
+theorem sum_length_le_of_mem_support_forgetfulAnswer (q : Query Key Block)
+    (st : Key → Cache Block) (x : Block × (Key → Cache Block))
+    (hx : x ∈ (forgetfulAnswer q st).support) :
+    ∑ k, (x.2 k).length ≤ (∑ k, (st k).length) + 1 := by
+  rcases x with ⟨a, st'⟩
+  supp_cases hx [forgetfulAnswer] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
+  refine sum_length_update_le ?_
+  rcases RandomPermutation.mem_support_forgetfulAnswer hbc with ⟨-, hc⟩ | ⟨-, hc⟩ <;>
+    dsimp only at hc <;> simp [hc]
+
 omit [Fintype Key] in
 /-- A query step of `answer` preserves the invariant that every key's cache is a partial
 bijection. -/

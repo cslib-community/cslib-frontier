@@ -17,21 +17,17 @@ register_result "const-depth-local-goldreich-levin-and-nw-reconstructor" where
   topic := "circuit complexity"
   sources := [
     { paper := GoldreichLevin1989, theorem := unverified, locator := unverified },
-    { paper := NisanWigderson1994, theorem := unverified, locator := unverified },
-    { paper := ShaltielViola2010,
-      theorem := "Theorem 1.3, Theorem 1.4",
-      locator := "ECCC TR07-130, Theorems 1.3–1.4 (pp. 4–5) and Section 8 Definitions 8.1–8.2 \
-        (pp. 31–32; majority-gate decoding motivation)" }
+    { paper := NisanWigderson1994, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Circuits.Boolean.exists_glLocalWordCircuit,
     Cslib.Circuits.Boolean.exists_glLocalInverter,
     Cslib.Circuits.Boolean.exists_constDepth_nw_gl_reconstructor
   ]
-  review := .agentReviewed
-  reviewNote := "Independent agent primary-source check by up-srccheck-batch-b against \
-    ShaltielViola2010 ECCC TR07-130 (SHA-256 9d4dded5); GoldreichLevin1989 (scanned PDF) and \
-    NisanWigderson1994 unverified; not human review."
+  review := .recorded
+  reviewNote := "GoldreichLevin1989 and NisanWigderson1994 primary-source theorem/locator \
+    verification pending; ShaltielViola2010 removed from sources because it is cited only as \
+    background motivation for using majority gates rather than as a formalized theorem."
   scope := "Nonuniform Boolean circuits over any signature σ extending Unbounded.extSignature \
     with an interpretation preserving odd-arity Cslib.majority gates. Depth is the unweighted \
     Cslib.Circuits.Circuit.depth counting every gate including constants and negations. \
@@ -42,7 +38,7 @@ register_result "const-depth-local-goldreich-levin-and-nw-reconstructor" where
     distinguisher with advantage ε ∈ (0, 1/2], exists_constDepth_nw_gl_reconstructor yields a \
     depth ≤ d + 7 circuit recovering f x on at least an ε³ / (10 t M³) fraction of inputs. \
     Nonuniform circuit-level reductions only (not uniform PPT Turing machines); Shaltiel–Viola \
-    is cited as motivation for using majority gates rather than proving its lower bound."
+    (2010) is background motivation for using majority gates rather than a proved lower bound."
 
 register_result "hadamard-list-decoding-tight-bounds" where
   title := "Strict Parseval upper bound and majority lower bound for Hadamard list decoding"

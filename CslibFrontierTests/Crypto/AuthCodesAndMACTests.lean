@@ -1,0 +1,1256 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann, Abdulrahman Diaa, Erik Demaine.
+All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Phillipp Schoppmann, Abdulrahman Diaa, Erik Demaine
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Computational.MAC.Concrete
+import CslibFrontier.Crypto.Computational.MAC.RandomNonce
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.FiniteChildTable
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
+import CslibFrontier.Crypto.Primitives.AuthCodes
+import CslibFrontier.Crypto.Primitives.AuthCodes.Concrete
+import CslibFrontier.Crypto.Primitives.AuthCodes.EntropyBounds
+import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
+import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations
+import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Nonce
+import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PolyTime
+import Mathlib.Algebra.Field.ZMod
+import Mathlib.Data.Set.Finite.List
+
+/-!
+# Authentication codes, MAC verification-query boundaries, Carter–Wegman, and Cascade tests
+
+Consolidated executable `decide` checks, entropy/deception witnesses, broken linear auth-code
+refutations, `WithinVqQueries` non-vacuity, Carter–Wegman MACs, and Cascade prefix hybrids.
+-/
+
+set_option linter.privateModule false
+
+/-! ## AuthCodes -/
+
+section AuthCodesSection
+
+namespace CslibFrontierTests.Crypto.AuthCodes
+
+open scoped ENNReal
+open Cslib.Crypto.Primitives.AuthCodes
+
+local instance instFactPrime5 : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+/-- Cyclic 3-key non-Cartesian authentication code encoding 2 source states into 3 messages via
+`encode k s = k + s (mod 3)`. -/
+def toyAuthCode : AuthCode (Fin 2) (Fin 3) (Fin 3) where
+  encode k s := ⟨(k.val + s.val) % 3, Nat.mod_lt _ (by decide)⟩
+  encode_injective k s₁ s₂ h := by revert k s₁ s₂ h; decide
+
+/-- Nonemptiness witness that message `0 : Fin 3` has at least one consistent key in `toyAuthCode`
+(`k = 0`). -/
+theorem toyAuthCodeConsistent0Nonempty : (toyAuthCode.consistentKeys 0).Nonempty :=
+  ⟨0, by decide⟩
+
+/-- Concrete decidability, consistent-key, impersonation, substitution, and Bayes conditioning
+checks on the non-Cartesian `toyAuthCode`. -/
+theorem toyAuthCodeChecks :
+    toyAuthCode.valid 0 1 ∧
+    ¬ toyAuthCode.valid 0 2 ∧
+    (toyAuthCode.consistentKeys 0).card = 2 ∧
+    (∀ m : Fin 3, impProb toyAuthCode m = (2 : ℝ≥0∞) * (3 : ℝ≥0∞)⁻¹) ∧
+    subCondProb toyAuthCode 0 1 toyAuthCodeConsistent0Nonempty = (2 : ℝ≥0∞)⁻¹ ∧
+    subCondProb toyAuthCode 0 2 toyAuthCodeConsistent0Nonempty = (2 : ℝ≥0∞)⁻¹ ∧
+    subJointProb toyAuthCode 0 1 = (3 : ℝ≥0∞)⁻¹ := by
+  have hdec01 : toyAuthCode.valid 0 1 := by decide
+  have hdec02 : ¬ toyAuthCode.valid 0 2 := by decide
+  have hcard0 : (toyAuthCode.consistentKeys 0).card = 2 := by decide
+  have himp : ∀ m : Fin 3, impProb toyAuthCode m = (2 : ℝ≥0∞) * (3 : ℝ≥0∞)⁻¹ := by
+    intro m
+    rw [impProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype]
+    have hcard : (Finset.univ.filter fun k : Fin 3 => toyAuthCode.valid k m).card = 2 := by
+      revert m; decide
+    have hK : Fintype.card (Fin 3) = 3 := by decide
+    simp only [hcard, hK, Set.mem_ofPred_eq]
+    norm_num
+  have hsub1 : subCondProb toyAuthCode 0 1 toyAuthCodeConsistent0Nonempty = (2 : ℝ≥0∞)⁻¹ := by
+    rw [subCondProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFinset]
+    have hfilt :
+        ((toyAuthCode.consistentKeys 0).filter fun k : Fin 3 => toyAuthCode.valid k 1).card =
+          1 := by decide
+    have hc : (toyAuthCode.consistentKeys 0).card = 2 := by decide
+    simp only [Set.mem_ofPred_eq, hfilt, hc, Nat.cast_one, one_mul]
+    norm_num
+  have hsub2 : subCondProb toyAuthCode 0 2 toyAuthCodeConsistent0Nonempty = (2 : ℝ≥0∞)⁻¹ := by
+    rw [subCondProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFinset]
+    have hfilt :
+        ((toyAuthCode.consistentKeys 0).filter fun k : Fin 3 => toyAuthCode.valid k 2).card =
+          1 := by decide
+    have hc : (toyAuthCode.consistentKeys 0).card = 2 := by decide
+    simp only [Set.mem_ofPred_eq, hfilt, hc, Nat.cast_one, one_mul]
+    norm_num
+  have hjoint : subJointProb toyAuthCode 0 1 = (3 : ℝ≥0∞)⁻¹ := by
+    rw [← subCondProb_mul_impProb toyAuthCode 0 1 toyAuthCodeConsistent0Nonempty, hsub1, himp 0,
+      ← mul_assoc, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul]
+  exact ⟨hdec01, hdec02, hcard0, himp, hsub1, hsub2, hjoint⟩
+
+/-- Concrete `ZMod 5` tag evaluation, consistent-key cardinality, exact `5⁻¹` impersonation &
+conditional substitution, and non-vacuity witness for
+`CartesianAuthCode.sq_card_tag_le_card_key`. -/
+theorem affineAuthCodeChecks :
+    (affineAuthCode (ZMod 5)).tag (2, 3) 4 = 1 ∧
+    (affineAuthCode (ZMod 5)).toAuthCode.valid (2, 3) (4, 1) ∧
+    ¬ (affineAuthCode (ZMod 5)).toAuthCode.valid (2, 3) (4, 2) ∧
+    ((affineAuthCode (ZMod 5)).toAuthCode.consistentKeys (1, 2)).card = 5 ∧
+    impProb (affineAuthCode (ZMod 5)).toAuthCode (1, 2) = (5 : ℝ≥0∞)⁻¹ ∧
+    subCondProb (affineAuthCode (ZMod 5)).toAuthCode (1, 2) (3, 4)
+      (CartesianAuthCode.consistentKeys_nonempty (affineAuthCode (ZMod 5))
+        (isPairwiseIndependentHash_affineAuthCode (ZMod 5)) 1 2) = (5 : ℝ≥0∞)⁻¹ ∧
+    subJointProb (affineAuthCode (ZMod 5)).toAuthCode (1, 2) (3, 4) =
+      (5 : ℝ≥0∞)⁻¹ * (5 : ℝ≥0∞)⁻¹ ∧
+    Fintype.card (ZMod 5) ^ 2 ≤ Fintype.card (ZMod 5 × ZMod 5) := by
+  have ht5 : (affineAuthCode (ZMod 5)).tag (2, 3) 4 = 1 := by decide
+  have hv5 : (affineAuthCode (ZMod 5)).toAuthCode.valid (2, 3) (4, 1) := by decide
+  have hnv5 : ¬ (affineAuthCode (ZMod 5)).toAuthCode.valid (2, 3) (4, 2) := by decide
+  have hc5 : ((affineAuthCode (ZMod 5)).toAuthCode.consistentKeys (1, 2)).card = 5 := by decide
+  have hm := CartesianAuthCode.consistentKeys_nonempty (affineAuthCode (ZMod 5))
+    (isPairwiseIndependentHash_affineAuthCode (ZMod 5)) 1 2
+  have himp5 : impProb (affineAuthCode (ZMod 5)).toAuthCode (1, 2) = (5 : ℝ≥0∞)⁻¹ := by
+    simpa [ZMod.card] using affineAuthCode_impProb (ZMod 5) 1 2
+  have hsub5 : subCondProb (affineAuthCode (ZMod 5)).toAuthCode (1, 2) (3, 4) hm =
+      (5 : ℝ≥0∞)⁻¹ := by
+    simpa [ZMod.card] using affineAuthCode_subCondProb (ZMod 5) (by decide : (1 : ZMod 5) ≠ 3) 2 4
+  have hjoint5 : subJointProb (affineAuthCode (ZMod 5)).toAuthCode (1, 2) (3, 4) =
+      (5 : ℝ≥0∞)⁻¹ * (5 : ℝ≥0∞)⁻¹ := by
+    rw [← subCondProb_mul_impProb _ _ _ hm, hsub5, himp5]
+  have hsq5 : Fintype.card (ZMod 5) ^ 2 ≤ Fintype.card (ZMod 5 × ZMod 5) :=
+    CartesianAuthCode.sq_card_tag_le_card_key (affineAuthCode (ZMod 5)) 1 3 2
+      (fun u => (affineAuthCode_impProb (ZMod 5) 1 u).le) hm
+      (fun t' => (affineAuthCode_subCondProb (ZMod 5) (by decide : (1 : ZMod 5) ≠ 3) 2 t').le)
+  exact ⟨ht5, hv5, hnv5, hc5, himp5, hsub5, hjoint5, hsq5⟩
+
+/-- Negative boundary Cartesian code over `F` with one-parameter linear tag `a * s`. Note that
+because `tag a 0 = 0` for every key `a`, it already fails impersonation at `s = 0` (`impProb = 1`),
+so it does not separate impersonation optimality from substitution optimality. -/
+def linearAuthCode (F : Type*) [Mul F] : CartesianAuthCode F F F where
+  tag a s := a * s
+
+/-- Nonemptiness witness that `(2, 3)` has consistent key `4` in `linearAuthCode (ZMod 5)`. -/
+theorem linearAuthCodeConsistent23Nonempty :
+    ((linearAuthCode (ZMod 5)).toAuthCode.consistentKeys (2, 3)).Nonempty :=
+  ⟨4, by decide⟩
+
+/-- Negative boundary witnesses for `linearAuthCode (ZMod 5)`: `(0, 0)` validates under every key
+(`impProb = 1`), `(0, 1)` has `consistentKeys = ∅`, and `(2, 3)` determines key `4 = 3 * 2⁻¹`
+making substitution to `(4, 1)` succeed with `subCondProb = 1 > 5⁻¹`. -/
+theorem linearAuthCodeNegativeChecks :
+    impProb (linearAuthCode (ZMod 5)).toAuthCode (0, 0) = 1 ∧
+    (linearAuthCode (ZMod 5)).toAuthCode.consistentKeys (0, 1) = ∅ ∧
+    impProb (linearAuthCode (ZMod 5)).toAuthCode (2, 3) = (5 : ℝ≥0∞)⁻¹ ∧
+    subCondProb (linearAuthCode (ZMod 5)).toAuthCode (2, 3) (4, 1)
+      linearAuthCodeConsistent23Nonempty = 1 ∧
+    (5 : ℝ≥0∞)⁻¹ < subCondProb (linearAuthCode (ZMod 5)).toAuthCode (2, 3) (4, 1)
+      linearAuthCodeConsistent23Nonempty := by
+  have hz5 : impProb (linearAuthCode (ZMod 5)).toAuthCode (0, 0) = 1 := by
+    rw [impProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype]
+    have hall : (Finset.univ.filter fun k : ZMod 5 =>
+        k ∈ {k | (linearAuthCode (ZMod 5)).toAuthCode.valid k (0, 0)}).card = 5 := by decide
+    have hK : Fintype.card (ZMod 5) = 5 := ZMod.card 5
+    rw [hall, hK, ENNReal.mul_inv_cancel (by norm_num) (by norm_num)]
+  have hempty5 : (linearAuthCode (ZMod 5)).toAuthCode.consistentKeys (0, 1) = ∅ := by decide
+  have hnz5 : impProb (linearAuthCode (ZMod 5)).toAuthCode (2, 3) = (5 : ℝ≥0∞)⁻¹ := by
+    rw [impProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype]
+    have h1 : (Finset.univ.filter fun k : ZMod 5 =>
+        k ∈ {k | (linearAuthCode (ZMod 5)).toAuthCode.valid k (2, 3)}).card = 1 := by decide
+    have hK : Fintype.card (ZMod 5) = 5 := ZMod.card 5
+    rw [h1, hK, Nat.cast_one, one_mul]
+    norm_num
+  have hsub5 : subCondProb (linearAuthCode (ZMod 5)).toAuthCode (2, 3) (4, 1)
+      linearAuthCodeConsistent23Nonempty = 1 := by
+    rw [subCondProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFinset]
+    have hfilt : (((linearAuthCode (ZMod 5)).toAuthCode.consistentKeys (2, 3)).filter
+        fun k : ZMod 5 => k ∈ {k | (linearAuthCode (ZMod 5)).toAuthCode.valid k (4, 1)}).card =
+          1 := by decide
+    have hc : ((linearAuthCode (ZMod 5)).toAuthCode.consistentKeys (2, 3)).card = 1 := by decide
+    rw [hfilt, hc, Nat.cast_one, one_mul, inv_one]
+  have hlt5 : (5 : ℝ≥0∞)⁻¹ < subCondProb (linearAuthCode (ZMod 5)).toAuthCode (2, 3) (4, 1)
+      linearAuthCodeConsistent23Nonempty := by
+    rw [hsub5]
+    norm_num
+  exact ⟨hz5, hempty5, hnz5, hsub5, hlt5⟩
+
+end CslibFrontierTests.Crypto.AuthCodes
+
+end AuthCodesSection
+
+/-! ## AuthCodesEntropyBounds -/
+
+section AuthCodesEntropyBoundsSection
+
+namespace CslibFrontierTests.Crypto.AuthCodesEntropyBounds
+
+open Cslib.Crypto.Primitives.AuthCodes
+open Cslib.Probability
+
+local instance instFactPrime5 : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+/-- Concrete non-vacuity and sharpness witness over `ZMod 5` under uniform keys and uniform
+source prior: achieves `P_I = P_S = 1 / 5 = 1 / √25` and `H(K) = 2 log₂ 5`,
+`H(K | M) = I(M; K) = log₂ 5`. -/
+theorem affineAuthCodeZMod5UniformWitness :
+    let c := (affineAuthCode (ZMod 5)).toAuthCode
+    let pS := PMF.uniformOfFintype (ZMod 5)
+    let pK := PMF.uniformOfFintype (ZMod 5 × ZMod 5)
+    impersonationProb c pK = (1 : ℝ) / 5 ∧
+      substitutionProb c pS pK = (1 : ℝ) / 5 ∧
+      max (impersonationProb c pK) (substitutionProb c pS pK) = (Real.sqrt 25)⁻¹ ∧
+      (Real.sqrt 25)⁻¹ = (1 : ℝ) / 5 ∧
+      PMF.entropy pK = 2 * Real.logb 2 5 ∧
+      PMF.conditionalEntropy (authMsgKeyPMF c pS pK) = Real.logb 2 5 ∧
+      PMF.mutualInfo (authMsgKeyPMF c pS pK) = Real.logb 2 5 ∧
+      (2 : ℝ) ^ (-PMF.mutualInfo (authMsgKeyPMF c pS pK)) ≤ impersonationProb c pK ∧
+      (2 : ℝ) ^ (-PMF.conditionalEntropy (authMsgKeyPMF c pS pK)) ≤
+        substitutionProb c pS pK ∧
+      (2 : ℝ) ^ (-PMF.entropy pK) ≤ impersonationProb c pK * substitutionProb c pS pK ∧
+      (Fintype.card (ZMod 5) : ℝ) / (Fintype.card (ZMod 5 × ZMod 5) : ℝ) ≤
+        impersonationProb c pK ∧
+      (Real.sqrt (Fintype.card (ZMod 5 × ZMod 5) : ℝ))⁻¹ ≤
+        max (impersonationProb c pK) (substitutionProb c pS pK) := by
+  have hPI := affineAuthCode_impersonationProb (ZMod 5)
+  have hPS := affineAuthCode_substitutionProb (ZMod 5) (PMF.uniformOfFintype (ZMod 5))
+  have hmax := max_deceptionProb_of_isPairwiseIndependentHash (affineAuthCode (ZMod 5))
+    (isPairwiseIndependentHash_affineAuthCode (ZMod 5)) (by decide)
+    (PMF.uniformOfFintype (ZMod 5))
+  have hent := entropies_of_isPairwiseIndependentHash (affineAuthCode (ZMod 5))
+    (isPairwiseIndependentHash_affineAuthCode (ZMod 5)) (by decide)
+    (PMF.uniformOfFintype (ZMod 5))
+  have hcard : (Fintype.card (ZMod 5) : ℝ) = 5 := by simp [ZMod.card]
+  have hcard2 : (Fintype.card (ZMod 5 × ZMod 5) : ℝ) = 25 := by
+    simp [Fintype.card_prod, ZMod.card]
+  have hsqrt : (Real.sqrt 25)⁻¹ = (1 : ℝ) / 5 := by
+    rw [show (25 : ℝ) = 5 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+    norm_num
+  refine ⟨?_, ?_, ?_, hsqrt, ?_, ?_, ?_,
+    impersonationProb_ge_rpow_neg_mutualInfo _ _ _,
+    substitutionProb_ge_rpow_neg_conditionalEntropy _ _ _,
+    rpow_neg_entropy_le_impersonationProb_mul_substitutionProb _ _ _,
+    impersonationProb_ge_card_div _ _,
+    inv_sqrt_card_key_le_max_deceptionProb _ _ _⟩
+  · simpa [hcard, one_div] using hPI
+  · simpa [hcard, one_div] using hPS
+  · simpa [hcard2] using hmax
+  · simpa [hcard] using hent.1
+  · simpa [hcard] using hent.2.1
+  · simpa [hcard] using hent.2.2
+
+/-- Non-uniform source prior witness (`pS = PMF.pure 0` over `ZMod 5`): `affineAuthCode (ZMod 5)`
+retains exact sharpness `P_I = P_S = 1 / 5` and exact entropies `H(K | M) = I(M; K) = log₂ 5`. -/
+theorem affineAuthCodeZMod5PointSourceWitness :
+    let c := (affineAuthCode (ZMod 5)).toAuthCode
+    let pS : PMF (ZMod 5) := PMF.pure 0
+    let pK := PMF.uniformOfFintype (ZMod 5 × ZMod 5)
+    substitutionProb c pS pK = (1 : ℝ) / 5 ∧
+      PMF.conditionalEntropy (authMsgKeyPMF c pS pK) = Real.logb 2 5 ∧
+      PMF.mutualInfo (authMsgKeyPMF c pS pK) = Real.logb 2 5 := by
+  have hPS := affineAuthCode_substitutionProb (ZMod 5) (PMF.pure (0 : ZMod 5))
+  have hent := entropies_of_isPairwiseIndependentHash (affineAuthCode (ZMod 5))
+    (isPairwiseIndependentHash_affineAuthCode (ZMod 5)) (by decide) (PMF.pure (0 : ZMod 5))
+  have hcard : (Fintype.card (ZMod 5) : ℝ) = 5 := by simp [ZMod.card]
+  exact ⟨by simpa [hcard, one_div] using hPS,
+    by simpa [hcard] using hent.2.1,
+    by simpa [hcard] using hent.2.2⟩
+
+/-- Non-uniform (deterministic) key strategy `pK = PMF.pure (0, 0)` over `ZMod 5`: the product
+entropy bound reduces to `1 = 2 ^ 0 ≤ P_I * P_S`, forcing `P_I = 1` and `P_S = 1`. -/
+theorem affineAuthCodeZMod5NonUniformKeyWitness :
+    let c := (affineAuthCode (ZMod 5)).toAuthCode
+    let pS := PMF.uniformOfFintype (ZMod 5)
+    let pK : PMF (ZMod 5 × ZMod 5) := PMF.pure (0, 0)
+    PMF.entropy pK = 0 ∧
+      impersonationProb c pK = 1 ∧
+      substitutionProb c pS pK = 1 := by
+  let c := (affineAuthCode (ZMod 5)).toAuthCode
+  let pS := PMF.uniformOfFintype (ZMod 5)
+  let pK : PMF (ZMod 5 × ZMod 5) := PMF.pure (0, 0)
+  have hH : PMF.entropy pK = 0 := PMF.entropy_pure (0, 0)
+  have hprod : (1 : ℝ) ≤ impersonationProb c pK * substitutionProb c pS pK := by
+    have h := rpow_neg_entropy_le_impersonationProb_mul_substitutionProb c pS pK
+    simpa [hH] using h
+  have hPI_le : impersonationProb c pK ≤ 1 := impersonationProb_le_one c pK
+  have hPS_le : substitutionProb c pS pK ≤ 1 := substitutionProb_le_one c pS pK
+  have hPI_nn : 0 ≤ impersonationProb c pK := impersonationProb_nonneg c pK
+  have hPS_nn : 0 ≤ substitutionProb c pS pK := substitutionProb_nonneg c pS pK
+  have hPI : impersonationProb c pK = 1 := le_antisymm hPI_le (by nlinarith)
+  have hPS : substitutionProb c pS pK = 1 := le_antisymm hPS_le (by nlinarith)
+  exact ⟨hH, hPI, hPS⟩
+
+/-- Non-field ring witness (`ZMod 4`): `affineAuthCode_impersonationProb` holds under
+`[AddGroup F] [Mul F]` without requiring `[Field F]`. -/
+theorem affineAuthCodeZMod4ImpersonationWitness :
+    impersonationProb (affineAuthCode (ZMod 4)).toAuthCode
+      (PMF.uniformOfFintype (ZMod 4 × ZMod 4)) = (1 : ℝ) / 4 := by
+  have h := affineAuthCode_impersonationProb (ZMod 4)
+  have hcard : (Fintype.card (ZMod 4) : ℝ) = 4 := by simp [ZMod.card]
+  simpa [hcard, one_div] using h
+
+/-- Singleton source witness (`S = Unit`): `entropies_of_isPairwiseIndependentHash` holds without
+`[Nontrivial S]`. -/
+theorem singletonSourceEntropiesWitness :
+    let c : CartesianAuthCode Unit (Fin 2) (Fin 2 × Fin 2) := ⟨fun k _ => k.2⟩
+    let pS : PMF Unit := PMF.pure ()
+    let pK := PMF.uniformOfFintype (Fin 2 × Fin 2)
+    PMF.entropy pK = 2 * Real.logb 2 2 ∧
+      PMF.conditionalEntropy (authMsgKeyPMF c.toAuthCode pS pK) = Real.logb 2 2 ∧
+      PMF.mutualInfo (authMsgKeyPMF c.toAuthCode pS pK) = Real.logb 2 2 := by
+  let c : CartesianAuthCode Unit (Fin 2) (Fin 2 × Fin 2) := ⟨fun k _ => k.2⟩
+  have hh : IsPairwiseIndependentHash c.tag := by
+    refine ⟨fun () y => ?_, fun hx _ _ => (hx (Subsingleton.elim _ _)).elim⟩
+    have hc : ({i : Fin 2 × Fin 2 | c.tag i () = y} : Finset (Fin 2 × Fin 2)).card = 2 := by
+      fin_cases y <;> decide
+    rw [Finset.dens, hc]
+    norm_num
+  have hent := entropies_of_isPairwiseIndependentHash c hh (by decide) (PMF.pure ())
+  simpa [Fintype.card_fin] using hent
+
+end CslibFrontierTests.Crypto.AuthCodesEntropyBounds
+
+end AuthCodesEntropyBoundsSection
+
+/-! ## ConcreteAuthCodesAont -/
+
+section ConcreteAuthCodesAontSection
+
+namespace CslibFrontierTests.Crypto.ConcreteAuthCodesAont
+
+open Cslib.Crypto Cslib.Crypto.Primitives.AuthCodes
+open CslibFrontierTests.Crypto.AuthCodes (linearAuthCode)
+open scoped NNReal
+private theorem fact_prime5 : Fact (Nat.Prime 5) := ⟨by decide⟩
+attribute [local instance] fact_prime5
+
+/-- Explicit impersonation break on `linearAuthCode (ZMod 5)`: forging `(0, 0)` succeeds with
+probability `1`, refuting `Game.SuccWithin` at error `(2 : ℝ≥0)⁻¹`. -/
+private theorem linearAuthCodeMod5_impersonation_break :
+    ¬ Game.SuccWithin (impersonationGame fun _ => (linearAuthCode (ZMod 5)).toAuthCode)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) := by
+  intro hsucc
+  have hle : Game.succProbability
+      (impersonationGame (fun _ => (linearAuthCode (ZMod 5)).toAuthCode)
+        (fun _ => PMF.pure ((0 : ZMod 5), (0 : ZMod 5))) 0) ≤ (2 : ℝ≥0)⁻¹ :=
+    hsucc 0 () _ trivial
+  have h1 : Game.succProbability
+      (impersonationGame (fun _ => (linearAuthCode (ZMod 5)).toAuthCode)
+        (fun _ => PMF.pure ((0 : ZMod 5), (0 : ZMod 5))) 0) = 1 := by
+    have hval : ∀ k : ZMod 5,
+        (linearAuthCode (ZMod 5)).toAuthCode.valid k ((0 : ZMod 5), (0 : ZMod 5)) := fun k => by
+      rw [CartesianAuthCode.valid_iff]
+      simp only [linearAuthCode, mul_zero]
+    have htrue : (impersonationGame (fun _ => (linearAuthCode (ZMod 5)).toAuthCode)
+        (fun _ => PMF.pure ((0 : ZMod 5), (0 : ZMod 5))) 0) true = 1 := by
+      rw [impersonationGame, PMF.bind_comm]
+      simp only [PMF.pure_bind, hval, decide_true, PMF.bind_const, PMF.pure_apply, ite_true]
+    rw [Game.succProbability, htrue, ENNReal.toNNReal_one]
+  rw [h1, ← NNReal.coe_le_coe] at hle
+  norm_num at hle
+
+/-- Explicit key-recovery substitution break on `linearAuthCode (ZMod 5)` on source `s = 1`:
+observing `(1, t)` reveals `a = t`, so forging `(2, 2 * t)` succeeds with probability `1 > 2⁻¹`. -/
+private theorem linearAuthCodeMod5_substitution_break :
+    ¬ Game.SuccWithin
+        (substitutionGame (fun _ => linearAuthCode (ZMod 5)) (fun _ => PMF.pure (1 : ZMod 5)))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) := by
+  let adv : ∀ _n : ℕ, ZMod 5 × ZMod 5 → PMF (ZMod 5 × ZMod 5) :=
+    fun _ p => PMF.pure (2, 2 * p.2)
+  intro hsucc
+  have hle : Game.succProbability
+      (substitutionGame (fun _ => linearAuthCode (ZMod 5)) (fun _ => PMF.pure (1 : ZMod 5))
+        adv 0) ≤ (2 : ℝ≥0)⁻¹ :=
+    hsucc 0 () adv trivial
+  have h1 : Game.succProbability
+      (substitutionGame (fun _ => linearAuthCode (ZMod 5)) (fun _ => PMF.pure (1 : ZMod 5))
+        adv 0) = 1 := by
+    have hne : (2 : ZMod 5) ≠ 1 := by decide
+    have htag : ∀ k : ZMod 5,
+        (linearAuthCode (ZMod 5)).tag k 2 = 2 * (linearAuthCode (ZMod 5)).tag k 1 := fun k => by
+      simp only [linearAuthCode, mul_one, mul_comm]
+    have htrue : (substitutionGame (fun _ => linearAuthCode (ZMod 5))
+        (fun _ => PMF.pure (1 : ZMod 5)) adv 0) true = 1 := by
+      simp only [substitutionGame, adv, PMF.pure_bind, ← htag, eq_true hne, true_and, decide_true,
+        PMF.bind_const, PMF.pure_apply, ite_true]
+    rw [Game.succProbability, htrue, ENNReal.toNNReal_one]
+  rw [h1, ← NNReal.coe_le_coe] at hle
+  norm_num at hle
+
+
+end CslibFrontierTests.Crypto.ConcreteAuthCodesAont
+
+end ConcreteAuthCodesAontSection
+
+/-! ## ConcreteMAC -/
+
+section ConcreteMACSection
+
+namespace CslibFrontierTests.Crypto.ConcreteMAC
+
+open Cslib Cslib.Crypto Cslib.Probability ProbOracleComp Turing.MultiTapeTM
+open scoped NNReal ENNReal
+private noncomputable def alwaysAcceptMAC : MACScheme where
+  keyGen _ := pure []
+  sign _ msg := pure msg
+  verify _ _ _ := true
+  keyGen_ppt := by ppt
+  sign_ppt := by ppt
+  verify_polyTime := by polytime
+  verify_sign := fun _ _ _ _ _ _ _ => rfl
+
+private def oneVqForger : VqForger :=
+  fun n _ => do
+    let _ ← ProbOracleComp.query (true, encProd encBits encBits (List.replicate n false, []))
+    return ()
+
+/-- Positive/negative budget boundary for `WithinVqQueries`: `oneVqForger` fits `⟨0, 1⟩`, fails
+`⟨0, 0⟩`, and wins `alwaysAcceptMAC.sufCmaVqGame` at `n = 128` with probability `1`. -/
+theorem withinVqQueries_boundary_and_refutation_128 :
+    WithinVqQueries 128 ⟨0, 1⟩ oneVqForger ∧
+      ¬ WithinVqQueries 128 ⟨0, 0⟩ oneVqForger ∧
+      Game.succProbability (alwaysAcceptMAC.sufCmaVqGame oneVqForger 128).eval = 1 ∧
+      ¬ Game.SuccWithin (fun f n => (alwaysAcceptMAC.sufCmaVqGame f n).eval)
+        WithinVqQueries (fun _ _ => (1 : ℝ≥0) / 2) := by
+  have hFit : WithinVqQueries 128 ⟨0, 1⟩ oneVqForger := by
+    refine ⟨?_, ?_⟩
+    · exact ((IsWordSigningQueryBounded.query_verify _).bind fun _ => .pure () 0)
+    · exact ((IsWordVerificationQueryBounded.query_verify _).bind fun _ => .pure () 0)
+  have hNotZero : ¬ WithinVqQueries 128 ⟨0, 0⟩ oneVqForger := by
+    rintro ⟨_, hQv⟩
+    exact absurd (OracleComp.IsCostBounded.liftBind_iff.mp hQv).1 (by decide)
+  have hEval : (alwaysAcceptMAC.sufCmaVqGame oneVqForger 128).eval = PMF.pure true := by
+    simp only [MACScheme.sufCmaVqGame, alwaysAcceptMAC, oneVqForger,
+      OracleComp.interpret_bind, OracleComp.interpret_pure, ProbOracleComp.interpret_query,
+      StateT.run_bind, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    dsimp only [MACScheme.sufCmaVqOracle, StateT.run]
+    simp only [List.length_replicate, beq_self_eq_true, Bool.true_and, encProd_apply,
+      encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, ↓reduceIte,
+      List.contains_nil, Bool.not_false, Bool.false_or, ProbComp.eval_pure, PMF.pure_bind]
+  have hProb : Game.succProbability (alwaysAcceptMAC.sufCmaVqGame oneVqForger 128).eval = 1 := by
+    rw [hEval]
+    simp [Game.succProbability]
+  refine ⟨hFit, hNotZero, hProb, fun h => ?_⟩
+  have hLe := h 128 ⟨0, 1⟩ oneVqForger hFit
+  rw [hProb] at hLe
+  exact absurd (NNReal.coe_le_coe.mpr hLe) (by norm_num)
+
+end CslibFrontierTests.Crypto.ConcreteMAC
+
+end ConcreteMACSection
+
+/-! ## CarterWegman -/
+
+section CarterWegmanSection
+
+namespace CslibFrontierTests.Crypto.CarterWegman
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.CarterWegman Turing.MultiTapeTM
+open scoped ENNReal
+
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+-- Concrete polynomial Carter–Wegman sign and verify over `ZMod 7`:
+-- `polyHash 3 [2, 4] = ((1 * 3 + 2) * 3 + 4) = 19 ≡ 5 (mod 7)`,
+-- `xpolyHash 3 [2, 4] = 3 * 5 = 15 ≡ 1 (mod 7)`,
+-- `sign xpolyHash 3 4 [2, 4] = 1 + 4 = 5 (mod 7)`.
+example : sign (xpolyHash (F := ZMod 7)) 3 4 [2, 4] = 5 := by decide
+
+example : verify (xpolyHash (F := ZMod 7)) 3 4 [2, 4] 5 = true := by decide
+
+example : verify (xpolyHash (F := ZMod 7)) 3 4 [2, 4] 6 = false := by decide
+
+-- Concrete pad reconstruction: `-xpolyHash 3 [2, 4] + 5 = -1 + 5 = 4 (mod 7)`.
+example : -xpolyHash (F := ZMod 7) 3 [2, 4] + 5 = 4 := by decide
+
+-- Concrete `checkCounterSlot`, `checkCounterEUF`, and `checkCounterSUF` checks on a two-slot
+-- pad log.
+example :
+    checkCounterSlot (xpolyHash (F := ZMod 7)) 3 [([2, 4], 4), ([1], 2)] (0, [2, 4], 5) =
+      false := by decide
+
+example :
+    checkCounterSUF (xpolyHash (F := ZMod 7)) 3 [([2, 4], 4), ([1], 2)] (0, [2, 4], 5) =
+      false := by decide
+
+-- Out-of-bounds counter slot is rejected.
+example :
+    checkCounterSlot (xpolyHash (F := ZMod 7)) 3 [([2, 4], 4)] (1, [1], 0) = false := by decide
+
+/-- Concrete adaptive one-time forger over `ZMod 7` messages of length at most `2`:
+queries `[1, 2]` and outputs `([2, 1], t + 1)`. -/
+noncomputable def sampleOneTimeForger :
+    OneTimeForger {m : List (ZMod 7) // m.length ≤ 2} (ZMod 7) where
+  query := PMF.pure ⟨[1, 2], by decide⟩
+  forge _ t := PMF.pure (⟨[2, 1], by decide⟩, t + 1)
+
+/-- Concrete two-query adaptive counter forger over `ZMod 7` messages of length at most `2`:
+queries `m₀ = [1, 2]` (receiving `t₀`), queries `m₁ = [2, 1]` (receiving `t₁`), and outputs a
+forgery attempt `(0, [0, 3], t₀ + t₁)` against counter slot `0`. -/
+noncomputable def sampleCounterForger :
+    CounterForger {m : List (ZMod 7) // m.length ≤ 2} (ZMod 7) where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge _ := do
+    let t₀ ← OracleComp.query (spec := fun _ : {m : List (ZMod 7) // m.length ≤ 2} => ZMod 7)
+      ⟨[1, 2], by decide⟩
+    let t₁ ← OracleComp.query (spec := fun _ : {m : List (ZMod 7) // m.length ≤ 2} => ZMod 7)
+      ⟨[2, 1], by decide⟩
+    return (0, ⟨[0, 3], by decide⟩, t₀ + t₁)
+
+-- Concrete instantiation of one-time, two-query adaptive counter, and zero-query polynomial
+-- Carter–Wegman security over `ZMod 7` (`ℓ = 2`).
+example :
+    oneTimeGame (PMF.uniformOfFintype (ZMod 7))
+      (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
+      sampleOneTimeForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    counterGame (PMF.uniformOfFintype (ZMod 7))
+      (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
+      sampleCounterForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    counterStrongGame (PMF.uniformOfFintype (ZMod 7))
+      (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
+      sampleCounterForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    zeroQueryGame (PMF.uniformOfFintype (ZMod 7)) (xpolyHash (F := ZMod 7))
+      (PMF.pure ([1, 2], 5)) true = (Fintype.card (ZMod 7) : ℝ≥0∞)⁻¹ :=
+  ⟨oneTimeGame_xpolyHash_le 2 sampleOneTimeForger,
+   counterGame_xpolyHash_le 2 sampleCounterForger,
+   counterStrongGame_xpolyHash_le 2 sampleCounterForger,
+   zeroQueryGame_apply_true _ _ _⟩
+
+-- Concrete `checkNonceSUF` and `checkRandomNonceSUF` checks over `ZMod 7`:
+-- issued nonce `0` with `m₀ = [2, 4]`, `t₀ = 5`, pad function `fun x => if x = 0 then 4 else 1`.
+-- Unissued nonce `1` with `m' = [2, 4]` and `t' = xpolyHash 3 [2, 4] + 1 = 1 + 1 = 2` is accepted
+-- by `checkNonceSUF` and `checkRandomNonceSUF`.
+example :
+    checkNonceSUF (xpolyHash (F := ZMod 7)) 3 (fun x : ZMod 7 => if x = 0 then 4 else 1)
+      [((([2, 4], 0), 5))] (([2, 4], 1), 2) = true := by decide
+
+-- Repeated nonce in transcript (`0` used twice) is rejected by `checkNonceSUF`.
+example :
+    checkNonceSUF (xpolyHash (F := ZMod 7)) 3 (fun _ : ZMod 7 => 4)
+      [((([2, 4], 0), 5)), ((([1], 0), 0))] (([2, 4], 1), 5) = false := by decide
+
+example :
+    checkRandomNonceSUF (xpolyHash (F := ZMod 7)) 3 (fun x : ZMod 7 => if x = 0 then 4 else 1)
+      [((([2, 4], 0), 5))] (([2, 4], 1), 2) = true := by decide
+
+-- An accepted candidate under an issued nonce fixes the order of the digest difference.
+example : (3 : ZMod 7) ≠ 1 ∧ (3 : ZMod 7) - 1 = 6 - 4 := by
+  let hash (_ : Unit) (m : ZMod 7) := m
+  let tr : List ((ZMod 7 × Bool) × ZMod 7) := [((1, false), 4)]
+  let table : Bool → ZMod 7 := fun _ => 0
+  have he : ((1, false), 4) ∈ tr := by decide
+  have hcheck : checkNonceSUF hash () (reconstructPadFn hash () tr table) tr ((3, false), 6) =
+      true := by
+    rw [show tr = [((1, false), 4)] from rfl, reconstructPadFn_cons, reconstructPadFn_nil]
+    decide
+  exact difference_of_checkNonceSUF_reusedNonce hash () tr table he hcheck
+
+/-- Concrete two-query adaptive nonce-based forger over `ZMod 7` messages of length at most `2`:
+queries `(m₀ = [1, 2], x₀ = 0)` (receiving `t₀`), queries `(m₁ = [2, 1], x₁ = 1)` (receiving `t₁`),
+and outputs a forgery attempt `(([0, 3], 2), t₀ + t₁)` at an unissued nonce `x' = 2`. -/
+noncomputable def sampleNonceForger :
+    NonceForger {m : List (ZMod 7) // m.length ≤ 2} (ZMod 7) (ZMod 7) where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge _ := do
+    let t₀ ← OracleComp.query
+      (spec := fun _ : {m : List (ZMod 7) // m.length ≤ 2} × ZMod 7 => ZMod 7)
+      (⟨[1, 2], by decide⟩, 0)
+    let t₁ ← OracleComp.query
+      (spec := fun _ : {m : List (ZMod 7) // m.length ≤ 2} × ZMod 7 => ZMod 7)
+      (⟨[2, 1], by decide⟩, 1)
+    return ((⟨[0, 3], by decide⟩, 2), t₀ + t₁)
+
+-- Concrete instantiation of two-query adaptive nonce-based Carter–Wegman security over `ZMod 7`
+-- (`ℓ = 2`): forgery probability (even at an unissued nonce `x' = 2`) is at most `3 / 7`.
+example :
+    nonceStrongGame (PMF.uniformOfFintype (ZMod 7))
+      (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
+      sampleNonceForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    nonceGame (PMF.uniformOfFintype (ZMod 7))
+      (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
+      sampleNonceForger true ≤ (2 + 1) / Fintype.card (ZMod 7) :=
+  ⟨nonceStrongGame_xpolyHash_le 2 sampleNonceForger,
+   nonceGame_xpolyHash_le 2 sampleNonceForger⟩
+
+/-- Concrete two-query adaptive randomized Carter–Wegman forger over `ZMod 7` messages of length at
+most `2`: queries `m₀ = [1, 2]` (receiving `(x₀, t₀)`), queries `m₁ = [2, 1]` (receiving
+`(x₁, t₁)`), and outputs `(([0, 3], x₀), t₀ + t₁)`. -/
+noncomputable def sampleRandomNonceForger :
+    RandomNonceForger {m : List (ZMod 7) // m.length ≤ 2} (ZMod 7) (ZMod 7) where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge _ := do
+    let p₀ ← OracleComp.query
+      (spec := fun _ : {m : List (ZMod 7) // m.length ≤ 2} => ZMod 7 × ZMod 7)
+      ⟨[1, 2], by decide⟩
+    let p₁ ← OracleComp.query
+      (spec := fun _ : {m : List (ZMod 7) // m.length ≤ 2} => ZMod 7 × ZMod 7)
+      ⟨[2, 1], by decide⟩
+    return ((⟨[0, 3], by decide⟩, p₀.1), p₀.2 + p₁.2)
+
+theorem isQueryBounded_sampleRandomNonceForger (s : sampleRandomNonceForger.Coins) :
+    (sampleRandomNonceForger.forge s).IsQueryBounded 2 :=
+  .liftBind _ _ 1 fun _ => .liftBind _ _ 0 fun _ => .pure _ 0
+
+-- Concrete instantiation of two-query adaptive randomized Carter–Wegman security over `ZMod 7`
+-- (`ℓ = 2`, `Q = 2`): forgery probability is at most `2^2 / (2 * 7) + 1 / 7 + 3 / 7`.
+example :
+    randomNonceStrongGame (PMF.uniformOfFintype (ZMod 7))
+      (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
+      sampleRandomNonceForger true ≤
+      (2 : ℝ≥0∞) ^ 2 / (2 * Fintype.card (ZMod 7)) + (Fintype.card (ZMod 7) : ℝ≥0∞)⁻¹ +
+        (2 + 1) / Fintype.card (ZMod 7) :=
+  randomNonceStrongGame_xpolyHash_le 2 isQueryBounded_sampleRandomNonceForger
+
+-- A repeated nonce selects the first reply and subtracts its tag from the candidate tag.
+example :
+    let tr : List ((Bool × Bool) × ZMod 7) := [((false, false), 1), ((true, false), 2)]
+    nonceDifferenceGuess tr ((true, false), 4) = some ⟨⟨false, true⟩, 3⟩ ∧
+      nonceDifferenceGuess tr ((true, true), 4) = none := by
+  dsimp only
+  constructor
+  · simp [nonceDifferenceGuess, show (4 : ZMod 7) - 1 = 3 by decide]
+  · simp [nonceDifferenceGuess]
+
+-- The word predictor takes the first response at the candidate nonce and abstains at a fresh one.
+example :
+    let log : List ((List Bool × List Bool) × List Bool) :=
+      [(([true], [false]), [false]), (([false], [false]), [true])]
+    noncePredictWord 1 1 (([true], [false]), [true]) log = ⟨⟨[false], [true]⟩, [false]⟩ ∧
+      noncePredictWord 1 1 (([], [true]), [true]) log = ⟨⟨[false], [false]⟩, []⟩ := ⟨rfl, rfl⟩
+
+/-! ### Computational `NonceMACScheme` and `MACScheme` Carter–Wegman tests -/
+
+/-- Identity schedule `id : ℕ → ℕ` is computable in plain polynomial time in unary. -/
+theorem computableInPolyTime_id : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary := by
+  polytime
+
+/-- Two-query adaptive `NonceMACForger` that queries `0^n` at nonce `0^n` (receiving `t₀`),
+then queries `1^n` at nonce `true :: 0^(n-1)` (receiving `t₁`), and outputs a candidate forgery
+`((0^n, true :: 0^(n-1)), BitString.listXor n [t₀, t₁])`. -/
+def twoQueryNonceMACForger : NonceMACForger :=
+  fun n _ => do
+    let t₀ ← List.take n <$>
+      ProbOracleComp.query
+        ((), encProd encBits encBits (List.replicate n false, List.replicate n false))
+    let t₁ ← List.take n <$>
+      ProbOracleComp.query
+        ((), encProd encBits encBits
+          (List.replicate n true, true :: List.replicate (n - 1) false))
+    return ((List.replicate n false, true :: List.replicate (n - 1) false),
+      BitString.listXor n [t₀, t₁])
+
+/-- `twoQueryNonceMACForger` is uniformly strict oracle-PPT. -/
+theorem isOraclePPT_twoQueryNonceMACForger :
+    IsOraclePPT encNonceTaggedMessage twoQueryNonceMACForger := by
+  have hq0 : IsOraclePPTOn (encProd encUnary encBits) encBits
+      (fun p : ℕ × List Bool =>
+        List.take p.1 <$>
+          ProbOracleComp.query
+            ((), encProd encBits encBits (List.replicate p.1 false, List.replicate p.1 false))) :=
+    IsOraclePPTOn.query_take () (by polytime) (by polytime)
+  have hq1 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
+      (fun q : (ℕ × List Bool) × List Bool =>
+        List.take q.1.1 <$>
+          ProbOracleComp.query
+            ((), encProd encBits encBits
+              (List.replicate q.1.1 true, true :: List.replicate (q.1.1 - 1) false))) :=
+    IsOraclePPTOn.query_take () (by polytime) (by polytime)
+  have hstep1 := hq1.map_with
+    (output := encProd (encProd encBits encBits) encBits)
+    (f := fun (q : (ℕ × List Bool) × List Bool) t₁ =>
+      ((List.replicate q.1.1 false, true :: List.replicate (q.1.1 - 1) false),
+        BitString.listXor q.1.1 [q.2, t₁]))
+    (by polytime)
+  unfold twoQueryNonceMACForger
+  exact (hq0.bind_with hstep1).isOraclePPT
+
+-- Concrete `IsOraclePPT` admissibility check for `prfNonceToPrfDistinguisher` on the two-query
+-- adaptive `NonceMACForger` and `BitString.LinearHash.wordHash`.
+example :
+    IsOraclePPT encBool
+      (prfNonceToPrfDistinguisher id
+        (fun n => BitString.sampleList (n * id n))
+        BitString.LinearHash.wordHash
+        twoQueryNonceMACForger) :=
+  isOraclePPT_prfNonceToPrfDistinguisher
+    computableInPolyTime_id
+    (isPPTOn_linearHashSeed computableInPolyTime_id)
+    computableInPolyTime_linearHashWordHash
+    isOraclePPT_twoQueryNonceMACForger
+
+-- End-to-end asymptotic `NonceMACScheme.SUFCMA` and `NonceMACScheme.EUFCMA` checks for
+-- `linearHashNonceMAC`, plus quantitative SUF-CMA bound instantiated on `twoQueryNonceMACForger`.
+example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
+    (linearHashNonceMAC id family computableInPolyTime_id hprf.polyTime).SUFCMA ∧
+    (linearHashNonceMAC id family computableInPolyTime_id hprf.polyTime).EUFCMA :=
+  ⟨hprf.sufCma_linearHashNonceMAC computableInPolyTime_id,
+   hprf.eufCma_linearHashNonceMAC computableInPolyTime_id⟩
+
+example {family : List Bool → List Bool → List Bool}
+    (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits) (n : ℕ) :
+    (ProbComp.eval
+      ((linearHashNonceMAC id family computableInPolyTime_id hfamily).sufCmaGame
+        twoQueryNonceMACForger n) true).toReal ≤
+      ((2 : ℝ) ^ n)⁻¹ + ((2 : ℝ) ^ n)⁻¹ +
+        (Game.advantage
+          (ProbComp.eval
+            (prfRealGame id family
+              (prfNonceToPrfDistinguisher id (fun k => BitString.sampleList (k * id k))
+                BitString.LinearHash.wordHash twoQueryNonceMACForger) n))
+          (ProbComp.eval
+            (prfIdealGame id id
+              (prfNonceToPrfDistinguisher id (fun k => BitString.sampleList (k * id k))
+                BitString.LinearHash.wordHash twoQueryNonceMACForger) n)) : ℝ) :=
+  sufCmaGame_linearHashNonceMAC_toReal_le
+    computableInPolyTime_id hfamily n twoQueryNonceMACForger
+
+-- Counter-stateful use: the nonce of counter `j` is the `n`-bit little-endian binary
+-- representation of `j`, so counter `0` is the all-zero nonce `0ⁿ`.
+example : BitString.lowBits 3 0 = List.replicate 3 false ∧
+    BitString.lowBits 3 6 = [false, true, true] := by decide
+
+-- The counter signing oracle unfolds in a client: once `2 ^ L` tags are issued, every request
+-- receives the empty word and leaves the state unchanged.
+example (M : NonceMACScheme) (n : ℕ) (sk : List Bool) (request : Unit × List Bool)
+    (issued : List ((List Bool × List Bool) × List Bool)) :
+    M.counterSigningOracle n sk request (2 ^ M.nonceLen n, issued) =
+      pure ([], 2 ^ M.nonceLen n, issued) := by
+  simp [NonceMACScheme.counterSigningOracle]
+
+-- A request of the wrong length is refused without using a counter value: the reply is the empty
+-- word and the state, counter included, is unchanged.
+example (M : NonceMACScheme) (n j : ℕ) (sk msg : List Bool) (hmsg : msg.length ≠ M.msgLen n)
+    (issued : List ((List Bool × List Bool) × List Bool)) :
+    M.counterSigningOracle n sk ((), msg) (j, issued) = pure ([], j, issued) := by
+  simp [NonceMACScheme.counterSigningOracle, hmsg]
+
+-- The counter game unfolds in a client: a forger that outputs a message of the wrong length
+-- without querying never wins.
+example (M : NonceMACScheme) (n : ℕ) (msg nonce tag : List Bool) (hmsg : msg.length ≠ M.msgLen n) :
+    ProbComp.eval (M.counterSufCmaGame (fun _ _ => pure ((msg, nonce), tag)) n) =
+      PMF.pure false := by
+  have hbeq : (msg.length == M.msgLen n) = false := beq_false_of_ne hmsg
+  simp only [NonceMACScheme.counterSufCmaGame, OracleComp.interpret_pure, StateT.run_pure,
+    bind_pure_comp, map_pure, hbeq, Bool.false_and, ProbComp.eval_map]
+  exact PMF.map_const _ _
+
+-- `CounterSUFCMA` unfolds in a client to indistinguishability from the always-losing game.
+example (M : NonceMACScheme) (h : M.CounterSUFCMA) :
+    Game.Indistinguishable (fun adversary n => ProbComp.eval (M.counterSufCmaGame adversary n))
+      (fun _ _ => PMF.pure false) (IsOraclePPT encNonceTaggedMessage) :=
+  h
+
+-- The counter-to-nonce reduction is oracle-PPT on a concrete forger, for any polynomial-time
+-- truncation bound.
+example {family : List Bool → List Bool → List Bool}
+    (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits) :
+    IsOraclePPT encNonceTaggedMessage
+      ((linearHashNonceMAC id family computableInPolyTime_id hfamily).counterForger
+        (fun n ℓ => n + ℓ) twoQueryNonceMACForger) :=
+  NonceMACScheme.isOraclePPT_counterForger (by polytime) isOraclePPT_twoQueryNonceMACForger
+
+-- End-to-end: under a PRF, the two-query forger has negligible success against the
+-- counter-stateful linear-hash Carter–Wegman MAC.
+example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
+    Negligible (fun n => Game.succProbability (ProbComp.eval
+      ((linearHashNonceMAC id family computableInPolyTime_id hprf.polyTime).counterSufCmaGame
+        twoQueryNonceMACForger n))) :=
+  (hprf.counterSufCma_linearHashNonceMAC computableInPolyTime_id).negligible _
+    isOraclePPT_twoQueryNonceMACForger
+
+/-- Two-query adaptive `Forger` for randomized Carter–Wegman (`MACScheme`): queries `0^n`
+(receiving encoded `(nonce₀, tag₀)` of length at most `2 * n + 2`), queries `1^n` (receiving
+encoded `(nonce₁, tag₁)`), and outputs `(0^n, raw₁)` as its candidate forgery. -/
+def twoQueryRandomMACForger : Forger :=
+  fun n _ => do
+    let _ ← List.take (2 * n + 2) <$>
+      ProbOracleComp.query ((), List.replicate n false)
+    let raw₁ ← List.take (2 * n + 2) <$>
+      ProbOracleComp.query ((), List.replicate n true)
+    return (List.replicate n false, raw₁)
+
+/-- `twoQueryRandomMACForger` is uniformly strict oracle-PPT. -/
+theorem isOraclePPT_twoQueryRandomMACForger :
+    IsOraclePPT (encProd encBits encBits) twoQueryRandomMACForger := by
+  have hq0 : IsOraclePPTOn (encProd encUnary encBits) encBits
+      (fun p : ℕ × List Bool =>
+        List.take (2 * p.1 + 2) <$>
+          ProbOracleComp.query ((), List.replicate p.1 false)) :=
+    IsOraclePPTOn.query_take () (by polytime) (by polytime)
+  have hq1 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
+      (fun q : (ℕ × List Bool) × List Bool =>
+        List.take (2 * q.1.1 + 2) <$>
+          ProbOracleComp.query ((), List.replicate q.1.1 true)) :=
+    IsOraclePPTOn.query_take () (by polytime) (by polytime)
+  have hstep1 := hq1.map_with
+    (output := encProd encBits encBits)
+    (f := fun (q : (ℕ × List Bool) × List Bool) raw₁ =>
+      (List.replicate q.1.1 false, raw₁))
+    (by polytime)
+  unfold twoQueryRandomMACForger
+  exact (hq0.bind_with hstep1).isOraclePPT
+
+/-- `twoQueryRandomMACForger` makes at most `2` signing queries. -/
+theorem isQueryBounded_twoQueryRandomMACForger (k : ℕ) :
+    (twoQueryRandomMACForger k []).IsQueryBounded 2 := by
+  unfold twoQueryRandomMACForger
+  refine OracleComp.IsCostBounded.bind (n := 1) (m := 1) ?_ fun _ => ?_
+  · rw [OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.IsQueryBounded.query ((), List.replicate k false)
+  · refine OracleComp.IsCostBounded.bind (n := 1) (m := 0) ?_ fun _ => ?_
+    · rw [OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query ((), List.replicate k true)
+    · exact OracleComp.IsCostBounded.pure _ 0
+
+-- `randomMAC.verify` rejects a non-canonical empty word even when the underlying verifier accepts.
+example (M : NonceMACScheme) (nonceLenOfKey : List Bool → ℕ)
+    (hpoly : ComputableInPolyTime nonceLenOfKey encBits encUnary)
+    (hlen : ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, nonceLenOfKey sk = M.nonceLen n)
+    (sk msg : List Bool) :
+    (M.randomMAC nonceLenOfKey hpoly hlen).verify sk msg [] = false := by
+  simp [NonceMACScheme.randomMAC]
+
+-- `randomMAC.verify` rejects a canonically framed tag whose nonce has the wrong length.
+example (M : NonceMACScheme) (nonceLenOfKey : List Bool → ℕ)
+    (hpoly : ComputableInPolyTime nonceLenOfKey encBits encUnary)
+    (hlen : ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, nonceLenOfKey sk = M.nonceLen n)
+    (sk msg nonce tag : List Bool) (hnl : nonce.length ≠ nonceLenOfKey sk) :
+    (M.randomMAC nonceLenOfKey hpoly hlen).verify sk msg
+      (encProd encBits encBits (nonce, tag)) = false := by
+  simp [NonceMACScheme.randomMAC, encProd_apply, encBits_apply, undelimit_delimit_append, hnl]
+
+-- `randomNonceForger` preserves the query budget of `twoQueryRandomMACForger`.
+example (k : ℕ) :
+    (NonceMACScheme.randomNonceForger id id (fun n _ => n)
+      twoQueryRandomMACForger k []).IsQueryBounded 2 :=
+  NonceMACScheme.isQueryBounded_randomNonceForger id id (fun n _ => n)
+    (isQueryBounded_twoQueryRandomMACForger k)
+
+-- Concrete `IsOraclePPT` admissibility check for `prfRandomNonceToPrfDistinguisher` on the
+-- two-query adaptive `Forger` and `BitString.LinearHash.wordHash`.
+example :
+    IsOraclePPT encBool
+      (prfRandomNonceToPrfDistinguisher id
+        (fun n => BitString.sampleList (n * id n))
+        BitString.LinearHash.wordHash
+        twoQueryRandomMACForger) :=
+  isOraclePPT_prfRandomNonceToPrfDistinguisher
+    computableInPolyTime_id
+    (isPPTOn_linearHashSeed computableInPolyTime_id)
+    computableInPolyTime_linearHashWordHash
+    isOraclePPT_twoQueryRandomMACForger
+
+-- End-to-end asymptotic `MACScheme.SUFCMA`, `MACScheme.EUFCMA`, and `MACScheme.OneTimeEUFCMA`
+-- checks for `linearHashRandomMAC`, plus quantitative SUF-CMA bound instantiated on
+-- `twoQueryRandomMACForger`.
+example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
+    (linearHashRandomMAC id family computableInPolyTime_id hprf.polyTime).SUFCMA ∧
+    (linearHashRandomMAC id family computableInPolyTime_id hprf.polyTime).EUFCMA ∧
+    (linearHashRandomMAC id family computableInPolyTime_id hprf.polyTime).OneTimeEUFCMA :=
+  ⟨hprf.sufCma_linearHashRandomMAC computableInPolyTime_id,
+   hprf.eufCma_linearHashRandomMAC computableInPolyTime_id,
+   hprf.oneTimeEUFCMA_linearHashRandomMAC computableInPolyTime_id⟩
+
+example {family : List Bool → List Bool → List Bool}
+    (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits) (n : ℕ) :
+    (ProbComp.eval
+      ((linearHashRandomMAC id family computableInPolyTime_id hfamily).sufCmaGame
+        twoQueryRandomMACForger n) true).toReal ≤
+      (2 : ℝ) ^ 2 / (2 * (2 : ℝ) ^ n) + ((2 : ℝ) ^ n)⁻¹ + ((2 : ℝ) ^ n)⁻¹ +
+        (Game.advantage
+          (ProbComp.eval
+            (prfRealGame id family
+              (prfRandomNonceToPrfDistinguisher id
+                (fun k => BitString.sampleList (k * id k))
+                BitString.LinearHash.wordHash twoQueryRandomMACForger) n))
+          (ProbComp.eval
+            (prfIdealGame id id
+              (prfRandomNonceToPrfDistinguisher id
+                (fun k => BitString.sampleList (k * id k))
+                BitString.LinearHash.wordHash twoQueryRandomMACForger) n)) : ℝ) :=
+  sufCmaGame_linearHashRandomMAC_toReal_le
+    computableInPolyTime_id hfamily (isQueryBounded_twoQueryRandomMACForger n)
+
+end CslibFrontierTests.Crypto.CarterWegman
+
+end CarterWegmanSection
+
+/-! ## Cascade -/
+
+section CascadeSection
+
+namespace CslibFrontierTests.Crypto.Cascade
+
+open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+
+private def toggle (key block : List Bool) : List Bool :=
+  if block.headD false then key.map (!·) else key
+
+example : cascadeFamily (fun _ => 1) toggle [true, false] [] = [true, false] :=
+  cascadeFamily_nil _ _ _
+
+example : cascadeFamily (fun _ => 1) toggle [true, false] [true, false] = [false, true] := by
+  decide
+
+example :
+    cascadeFamily (fun _ => 2) toggle [true, false, true] ([true, false] ++ [true, false, true]) =
+      cascadeFamily (fun _ => 2) toggle
+        (cascadeFamily (fun _ => 2) toggle [true, false, true] [true, false]) [true, false, true] :=
+  cascadeFamily_append (fun key block _ => by
+    unfold toggle
+    split <;> simp) _ (by decide)
+
+example : ComputableInPolyTime
+    (fun p : List Bool × List Bool => cascadeFamily (fun _ => 1) (fun key _ => key) p.1 p.2)
+    (encProd encBits encBits) encBits :=
+  computableInPolyTime_cascadeFamily (ComputableInPolyTime.const 1) (fun _ _ _ => rfl)
+    (ComputableInPolyTime.fst encBits encBits)
+
+private def boundedWords (_ : ℕ) (word : List Bool) : Bool := decide (word.length ≤ 2)
+
+private def compareReplies : OracleDistinguisher := fun _ _ => do
+  let empty ← ProbOracleComp.query ((), [])
+  let twoBits ← ProbOracleComp.query ((), [true, false])
+  let repeated ← ProbOracleComp.query ((), [true, false])
+  let malformed ← ProbOracleComp.query ((), [true, false, true])
+  return empty != twoBits && twoBits == repeated && malformed.isEmpty
+
+-- The final hybrid handles different valid lengths, a repeat, and an invalid word.
+example :
+    ProbComp.eval (cascadePrefixHybridGame boundedWords (fun _ => 1) toggle compareReplies 2 2) =
+      ProbComp.eval (prfIdealGameOn boundedWords id compareReplies 2) :=
+  eval_cascadePrefixHybridGame_eq_ideal _ _ fun query hquery => by
+    simpa [boundedWords] using hquery
+
+-- At one block of depth, distinct queries sharing a first block reuse its sampled label.
+example :
+    ProbComp.eval (prefixHybridOracle (boundedWords 2) (cascadeFamily (fun _ => 1) toggle)
+        2 1 [true, true] [([true], [true, false])]) =
+      PMF.pure ([false, true], [([true], [true, false])]) := by
+  simp [prefixHybridOracle, boundedWords, ProbComp.eval_pure, memoize, cascadeFamily,
+    BitString.listRows, BitString.listRow, toggle]
+
+-- The eager table keeps the actual lengths of both the empty prefix and the two-bit prefix.
+noncomputable local instance : Fintype {word : List Bool // word.length ≤ 2} :=
+  (List.finite_length_le Bool 2).fintype
+
+example :
+    ProbComp.eval (cascadePrefixHybridGame boundedWords (fun _ => 1) toggle compareReplies 2 2) =
+      (PMF.uniformOfFintype ({word : List Bool // word.length ≤ 2} → BitString 2)).bind
+        fun table => OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
+          (fun request => PMF.pure (if boundedWords 2 request.2 then
+            cascadeFamily (fun _ => 1) toggle
+              (List.ofFn (table ⟨request.2.take 2, by simp⟩)) (request.2.drop 2)
+            else []))) (compareReplies 2 []) :=
+  eval_prefixHybridGame_eq_eager boundedWords (cascadeFamily (fun _ => 1) toggle) compareReplies 2 2
+
+noncomputable local instance : Fintype {word : List Bool // word.length ≤ 1} :=
+  (List.finite_length_le Bool 1).fintype
+
+-- A word at the old cut uses its own label. Reading another bit switches to its child table.
+example :
+    let short : {word : List Bool // word.length ≤ 1} → BitString 1 := fun _ _ => true
+    let children : BitString 1 → BitString 1 → BitString 1 :=
+      fun parent block _ => parent 0 && block 0
+    prefixHybridSplitAnswer (cascadeFamily (fun _ => 1) toggle) short children [true] = [true] ∧
+      prefixHybridSplitAnswer (cascadeFamily (fun _ => 1) toggle) short children
+        [true, false] = [false] := by
+  exact ⟨(prefixHybridSplitAnswer_of_length_le (by decide)).trans rfl,
+    (prefixHybridSplitAnswer_of_lt_length (by decide)).trans rfl⟩
+
+example :
+    ProbComp.eval (cascadePrefixHybridGame boundedWords (fun _ => 1) toggle compareReplies 2 2) =
+      (PMF.uniformOfFintype
+        (({word : List Bool // word.length ≤ 1} → BitString 2) ×
+          (BitString 1 → BitString 1 → BitString 2))).bind fun tables =>
+        OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
+          (fun request => PMF.pure (if boundedWords 2 request.2 then
+            prefixHybridSplitAnswer (cascadeFamily (fun _ => 1) toggle)
+              tables.1 tables.2 request.2 else []))) (compareReplies 2 []) :=
+  eval_prefixHybridGame_add_eq_split boundedWords (cascadeFamily (fun _ => 1) toggle)
+    compareReplies 2 1 1 (by decide) (cascadeFamily_nil _ _) (fun _ _ h => h)
+
+private def realValid (_ : ℕ) (word : List Bool) : Bool :=
+  [[false], [true, false], [true, true]].contains word
+
+-- An earlier short reply picks the next query, which is then repeated.
+private def adaptiveSides : OracleDistinguisher := fun _ _ => do
+  let short ← ProbOracleComp.query ((), [false])
+  let long := [true, short.headD false]
+  let first ← ProbOracleComp.query ((), long)
+  let repeated ← ProbOracleComp.query ((), long)
+  return first == repeated && short.headD false
+
+private theorem adaptiveSides_prefixFree :
+    IsPrefixFreeOn (realValid 2) 2 (adaptiveSides 2 []) := by
+  have h : WordPrefixFree (fun _ => true) [[false], [true, false], [true, true]] := by
+    unfold WordPrefixFree
+    decide
+  intro _ _ _ _ _ x _ hx y _ hy hne hprefix
+  exact h x (by simpa [realValid] using hx) rfl y (by simpa [realValid] using hy) rfl hne hprefix
+
+private theorem length_toggle (key block : List Bool) :
+    (toggle key block).length = key.length := by
+  unfold toggle
+  split <;> simp
+
+example :
+    let Labels := {word : List Bool // word.length ≤ 1} → BitString 2
+    ProbComp.eval (cascadePrefixHybridGame realValid (fun _ => 1) toggle adaptiveSides 2 1) =
+      (PMF.uniformOfFintype (Labels × Labels)).bind fun tables =>
+        OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun request =>
+          PMF.pure (prefixHybridIndependentLabelOracle (realValid 2)
+            (cascadeFamily (fun _ => 1) toggle) tables.1 tables.2 request.2)))
+          (adaptiveSides 2 []) :=
+  eval_prefixHybridGame_eq_independentLabels realValid (cascadeFamily (fun _ => 1) toggle)
+    adaptiveSides 2 1
+    (fun seed suffix hseed =>
+      (length_cascadeFamily (fun key block _ => length_toggle key block) seed suffix).trans hseed)
+    adaptiveSides_prefixFree
+
+example :
+    ProbComp.eval (cascadePrefixHybridGame realValid (fun _ => 1) toggle adaptiveSides 2 1) =
+      cascadeChildTableGame realValid (fun _ => 1) toggle adaptiveSides 2 1
+        ((PMF.uniformOfFintype (BitString 1 → BitString 2)).map fun keys parent block =>
+          BitString.ofList 2 (toggle (List.ofFn (keys parent)) (List.ofFn block))) :=
+  eval_cascadePrefixHybridGame_eq_childTables_real realValid (fun _ => 1) toggle adaptiveSides 2 1
+    (by decide) (fun _ _ => Nat.one_dvd _) (fun key block _ => length_toggle key block)
+    adaptiveSides_prefixFree
+
+example :
+    ProbComp.eval (cascadePrefixHybridGame realValid (fun _ => 1) toggle adaptiveSides 2 2) =
+      cascadeChildTableGame realValid (fun _ => 1) toggle adaptiveSides 2 1
+        (PMF.uniformOfFintype (BitString 1 → BitString 1 → BitString 2)) :=
+  eval_cascadePrefixHybridGame_succ_eq_childTables_ideal realValid (fun _ => 1) toggle adaptiveSides
+    2 1 (by decide) (fun _ _ => Nat.one_dvd _)
+
+-- A new parent takes the next channel, while a repeat keeps that channel and state.
+example :
+    let old : CascadeChildRouterState := ⟨[[false]], [([false], [false, true])]⟩
+    let next : CascadeChildRouterState := { old with parents := [[false], [true]] }
+    let forwarded : WordOracleComp ℕ (List Bool × CascadeChildRouterState) := do
+      let reply ← ProbOracleComp.query (1, [false])
+      return (reply.take 2, next)
+    cascadeChildRoute (boundedWords 2) (fun _ => 1) toggle 2 1 [true, false] old = forwarded ∧
+      cascadeChildRoute (boundedWords 2) (fun _ => 1) toggle 2 1 [true, false] next =
+        forwarded := by
+  dsimp only
+  constructor <;> simp [cascadeChildRoute, boundedWords, List.idxOf_cons_ne]
+
+-- A cached query at the cut and an invalid long word consume no child-oracle call.
+example :
+    let state : CascadeChildRouterState := ⟨[], [([false], [false, true])]⟩
+    cascadeChildRoute (boundedWords 2) (fun _ => 1) toggle 2 1 [false] state =
+      pure ([false, true], state) ∧
+    cascadeChildRoute (boundedWords 2) (fun _ => 1) toggle 2 1 [true, false, true] state =
+      pure ([], state) :=
+  ⟨rfl, rfl⟩
+
+private theorem adaptiveSides_isQueryBounded : (adaptiveSides 2 []).IsQueryBounded 3 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+
+example :
+    (cascadeChildRouter (realValid 2) (fun _ => 1) toggle 2 1
+      (adaptiveSides 2 [])).IsQueryBounded 3 :=
+  isQueryBounded_cascadeChildRouter _ _ _ _ _ adaptiveSides_isQueryBounded
+
+-- A short label determines the order in which the two parents are visited.
+private def visitBothParents : WordOracleComp Unit Bool := do
+  let short ← ProbOracleComp.query ((), [false])
+  let start := short.headD false
+  let first ← ProbOracleComp.query ((), [start, false])
+  let other ← ProbOracleComp.query ((), [!start, true])
+  let replay ← ProbOracleComp.query ((), [start, false])
+  return first == replay && first != other
+
+example :
+    let distribution := PMF.uniformOfFintype (BitString 1 → BitString 2)
+    (ProbOracleComp.runWith (cascadeChildChannelOracle distribution)
+      (cascadeChildRouter (boundedWords 2) (fun _ => 1) toggle 2 1 visitBothParents) []).map
+        Prod.fst =
+      cascadeChildPrefixGame (boundedWords 2) (fun _ => 1) toggle 2 1 distribution
+        visitBothParents :=
+  runWith_cascadeChildRouter_eq_prefixGame (boundedWords 2) (fun _ => 1) toggle 2 1
+    (PMF.uniformOfFintype (BitString 1 → BitString 2)) visitBothParents
+
+-- The prefix-indexed oracle reads the next block and records the sampled row under its parent.
+example :
+    let row : BitString 1 → BitString 2 := fun block _ => block 0
+    let initial : CascadeChildPrefixState 1 2 := ⟨[], fun _ => none⟩
+    cascadeChildPrefixOracle (boundedWords 2) (fun _ => 1) toggle 2 1 (PMF.pure row)
+      [false, true] initial =
+      PMF.pure ([true, true], { initial with
+        parentRows := Function.update initial.parentRows [false] (some row) }) := by
+  have hword : List.ofFn (BitString.ofList 1 [true]) = [true] := BitString.ofFn_ofList rfl
+  have hbit : BitString.ofList 1 [true] 0 = true := by
+    simpa using congrArg (fun word : List Bool => word.headD false) hword
+  simp [cascadeChildPrefixOracle, boundedWords, RandomOracle.answer, hbit]
+
+-- An out-of-order channel leaves the table empty for the actual first request.
+example (distribution : PMF (BitString 1 → BitString 2)) :
+    cascadeChildChannelOracle distribution (1, [true]) [] = PMF.pure ([], []) ∧
+    cascadeChildChannelOracle distribution (0, [true]) [] =
+      distribution.map (fun row => (List.ofFn (row (BitString.ofList 1 [true])), [row])) :=
+  ⟨rfl, rfl⟩
+
+-- The word used as a short index is also visited as a parent, with a separate child table.
+example :
+    let distribution := PMF.uniformOfFintype (BitString 1 → BitString 2)
+    (ProbOracleComp.runWith (cascadeChildChannelOracle distribution)
+      (cascadeChildRouter (boundedWords 2) (fun _ => 1) toggle 2 1 visitBothParents) []).map
+        Prod.fst =
+      cascadeChildTableGame boundedWords (fun _ => 1) toggle (fun _ _ => visitBothParents) 2 1
+        (PMF.uniformOfFintype (BitString 1 → BitString 1 → BitString 2)) := by
+  calc
+    _ = cascadeChildPrefixGame (boundedWords 2) (fun _ => 1) toggle 2 1
+        (PMF.uniformOfFintype (BitString 1 → BitString 2)) visitBothParents :=
+      runWith_cascadeChildRouter_eq_prefixGame (boundedWords 2) (fun _ => 1) toggle 2 1
+        (PMF.uniformOfFintype (BitString 1 → BitString 2)) visitBothParents
+    _ = _ := by
+      simpa only [PMF.pi_uniformOfFintype] using
+        cascadeChildPrefixGame_eq_childTableGame boundedWords (fun _ => 1) toggle
+          (fun _ _ => visitBothParents) 2 1 (PMF.uniformOfFintype (BitString 1 → BitString 2))
+
+-- The first long query sends channel zero and reads at most two bits of its reply.
+example :
+    encodedCascadeChildRouter (boundedWords 2) (fun _ => 1) toggle 2 1 (do
+      let reply ← ProbOracleComp.query ((), [true, false])
+      return reply == [true, false]) =
+      (do
+        let reply ← ProbOracleComp.query ((), encMultiKeyRequest (0, [false]))
+        return reply.take 2 == [true, false]) := by
+  simp only [encodedCascadeChildRouter, cascadeChildRouter, bind_pure_comp,
+    OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query]
+  simp [StateT.run, cascadeChildRoute, boundedWords, Functor.map_map]
+
+-- Skipping channel zero cannot allocate channel one. Once zero is assigned, channel one
+-- can be used and its subsequent calls leave the cursor unchanged.
+example (table : Fin 2 → BitString 1 → BitString 2) :
+    cascadeChildFiniteOracle table (1, [true]) 0 = PMF.pure ([], 0) ∧
+      cascadeChildFiniteOracle table (1, [true]) 1 =
+        PMF.pure (List.ofFn (table 1 (BitString.ofList 1 [true])), 2) ∧
+      cascadeChildFiniteOracle table (1, [true]) 2 =
+        PMF.pure (List.ofFn (table 1 (BitString.ofList 1 [true])), 2) :=
+  ⟨rfl, rfl, rfl⟩
+
+private theorem visitBothParents_isQueryBounded : visitBothParents.IsQueryBounded 4 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+
+example :
+    let source := PMF.uniformOfFintype (BitString 1 → BitString 2)
+    let router := cascadeChildRouter (boundedWords 2) (fun _ => 1) toggle 2 1 visitBothParents
+    (ProbOracleComp.runWith (cascadeChildChannelOracle source) router []).map Prod.fst =
+      (PMF.pi (fun _ : Fin 4 => source)).bind fun table =>
+        (ProbOracleComp.runWith (cascadeChildFiniteOracle table) router 0).map Prod.fst :=
+  runWith_cascadeChildChannelOracle_eq_finite
+    (PMF.uniformOfFintype (BitString 1 → BitString 2))
+    (isQueryBounded_cascadeChildRouter (boundedWords 2) (fun _ => 1) toggle 2 1
+      visitBothParents_isQueryBounded)
+
+-- Mixed-length, prefix-free queries use the single-key PRF game across one adjacent step.
+example :
+    let reduction := cascadeChildDistinguisher realValid (fun _ => 1) (fun _ => 1)
+      (fun _ => 3) (fun _ => 2) toggle adaptiveSides
+    Game.advantage
+        (ProbComp.eval (cascadePrefixHybridGame realValid (fun _ => 1) toggle adaptiveSides 2 1))
+        (ProbComp.eval (cascadePrefixHybridGame realValid (fun _ => 1) toggle adaptiveSides 2 2)) =
+      (4 : ℕ) * Game.advantage
+        (ProbComp.eval (prfRealGame (fun _ => 1) toggle reduction 2))
+        (ProbComp.eval (prfIdealGame (fun _ => 1) id reduction 2)) :=
+  advantage_cascadePrefixHybridGame_succ_eq realValid (fun _ => 1) (fun _ => 1)
+    (fun _ => 3) (fun _ => 2) toggle adaptiveSides 2 (by decide) (fun _ _ => Nat.one_dvd _)
+    (fun key block _ => length_toggle key block) adaptiveSides_prefixFree
+    adaptiveSides_isQueryBounded (by decide)
+
+-- The uniform reduction crosses two depths and three channels, with padding in both draws.
+example :
+    let reduction := cascadeDistinguisher realValid (fun _ => 1) (fun _ => 2)
+      (fun _ => 3) toggle adaptiveSides
+    (reduction 2 []).IsQueryBounded 3 ∧
+    Game.advantage
+      (ProbComp.eval (prfRealGameOn realValid (cascadeFamily (fun _ => 1) toggle) adaptiveSides 2))
+      (ProbComp.eval (prfIdealGameOn realValid id adaptiveSides 2)) =
+      (16 : NNReal) * Game.advantage
+        (ProbComp.eval (prfRealGame (fun _ => 1) toggle reduction 2))
+        (ProbComp.eval (prfIdealGame (fun _ => 1) id reduction 2)) := by
+  have hcut : ∀ word, realValid 2 word = true → word.length ≤ 2 * 1 := by
+    intro word hw
+    have hmem : word ∈ [[false], [true, false], [true, true]] := by
+      simpa [realValid] using hw
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+    rcases hmem with rfl | rfl | rfl <;> decide
+  refine ⟨isQueryBounded_cascadeDistinguisher adaptiveSides_isQueryBounded, ?_⟩
+  exact advantage_cascade_eq_dyadic (hops := fun _ => 2) (count := fun _ => 3)
+    2 (by decide) (fun _ _ => Nat.one_dvd _) hcut
+    (fun key block _ => length_toggle key block) adaptiveSides_prefixFree
+    adaptiveSides_isQueryBounded
+
+-- A zero-query client has zero endpoint advantage even with a valid empty message.
+example :
+    let valid := fun (_ : ℕ) (word : List Bool) => decide (word.length = 0)
+    let client : OracleDistinguisher := fun _ _ => pure true
+    Game.advantage
+      (ProbComp.eval (prfRealGameOn valid (cascadeFamily (fun _ => 1) fun key _ => key) client 2))
+      (ProbComp.eval (prfIdealGameOn valid id client 2)) = 0 := by
+  dsimp only
+  let hvalid := (ComputableInPolyTime.snd encUnary encBits).length_bits_comp.unary_decide_eq
+    (.const 0)
+  have hq : (pure true : WordOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
+  obtain ⟨_, _, _, h⟩ := advantage_cascade_le_pointwise
+    (valid := fun _ word => decide (word.length = 0)) (family := fun key _ => key)
+    (adversary := fun _ _ => pure true) 2 0 0 hvalid (.const 1) (by decide)
+    (fun _ _ => Nat.one_dvd _)
+    (fun _ he => Nat.le_of_eq (of_decide_eq_true he))
+    (fun _ _ _ => rfl) (ComputableInPolyTime.fst _ _)
+    ((ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn)
+    (isPrefixFreeOn_of_isQueryBounded_one _ _ (hq.mono (by decide))) hq
+  simpa only [Nat.mul_zero, Nat.cast_zero, zero_mul, nonpos_iff_eq_zero] using h
+
+private def nmacToyPRF (key block : List Bool) : List Bool :=
+  key.map (fun bit => bit ^^ (block.headD false && !(block.getLastD true)))
+
+/-- With a one-bit key and a two-bit block, the cascade produces `[true]`. Padding it to
+`[true, false]` makes the outer evaluator flip its key bit. -/
+example :
+    PRF.hashThenPRF (PRF.nmacDigest (· + 1) nmacToyPRF 1) nmacToyPRF
+      ([true], [false]) [false, true] = [true] := by
+  decide
+
+/-- The zero-width bound accepts a positive cap and budget and certifies the inner wrapper. -/
+example : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
+    (inner 0 []).IsQueryBounded 2 := by
+  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le_of_freshBlockRoom
+    (width := fun _ => 0) (ℓ := fun _ => 2) (F := fun key _ => key)
+    (.const 0) (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
+    (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn 0 2
+    (.pure _ _) (by decide) (fun h => (Nat.not_lt_zero _ h).elim)
+  exact ⟨inner, hPPT, hQ⟩
+
+end CslibFrontierTests.Crypto.Cascade
+
+end CascadeSection

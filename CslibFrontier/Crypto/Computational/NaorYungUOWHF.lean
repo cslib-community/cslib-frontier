@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
@@ -667,14 +667,8 @@ private structure CascadeState where
   state : List Bool
 
 /-- The encoding of `CascadeState`: the flag and slot, then the subkeys and the saved state. -/
-private enc_structure encCascadeState : CascadeState where
-  active : encBool, slot : encUnary, front : encBits, state : encBits
-
-/-- The decoder of `encCascadeState`. -/
-private def cascadeStateDecoder : Decoder encCascadeState :=
-  (Decoder.bool.pair (Decoder.unary.pair (Decoder.bits.pair Decoder.bits))).map
-    (fun p => ⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩) (fun s => (s.active, s.slot, s.front, s.state))
-    (fun _ => rfl) (fun _ => rfl)
+private dec_structure encCascadeState cascadeStateDecoder : CascadeState where
+  active : Decoder.bool, slot : Decoder.unary, front : Decoder.bits, state : Decoder.bits
 
 /-- Planted-subkey reduction from `naorYungCompressionEval f` to `naorYungStep f`: guess a dyadic
 slot `slot < n + 1`, sample `slot` prefix `(n + 2)`-bit subkeys `front` before seeing the challenge
