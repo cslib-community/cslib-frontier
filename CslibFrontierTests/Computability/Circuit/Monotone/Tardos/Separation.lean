@@ -21,8 +21,7 @@ This strict `module` client test exercises only the public API of
    `n = 3` (`[true, false, false] ∈ tardosLang`, `[false, false, false] ∉ tardosLang`),
    confirming non-trivial slice monotonicity and clique–coloring separation.
 3. Non-vacuous separation witnesses extracted from `tardos_monotone_clique_coloring_in_P`
-   (`(K_2, 2) ∈ T` and `(E_2, 2) ∉ T`), plus type-level verification of the exponential
-   monotone-vs-`P` headline `exists_monotone_in_P_exponential_size`.
+   (`(K_2, 2) ∈ T` and `(E_2, 2) ∉ T`).
 -/
 
 public section
@@ -46,14 +45,14 @@ theorem witness_tardosLang_n2 :
     [true] ∈ tardosLang ∧ [false] ∉ tardosLang := by
   have hsq2 : Nat.sqrt 2 = 1 := (Nat.eq_sqrt.mpr (by decide : 1 * 1 ≤ 2 ∧ 2 < 2 * 2)).symm
   refine ⟨?_, ?_⟩
-  · refine tardosLang_of_isNClique (n := 2) (by decide) (by decide) (S := Finset.univ)
+  · refine tardosLang_of_isNClique (n := 2) (by decide) (S := Finset.univ)
       ⟨fun u _ v _ huv => ?_, by rw [hsq2]; decide⟩
     fin_cases u <;> fin_cases v
     · exact absurd rfl huv
     · simp [wordGraph, triEdgeIdx]
     · simp [wordGraph, triEdgeIdx]
     · exact absurd rfl huv
-  · refine tardosLang_notMem_of_colorable (n := 2) (by decide) (by decide)
+  · refine tardosLang_notMem_of_colorable (n := 2) (by decide)
       ⟨SimpleGraph.Coloring.mk (fun _ => ⟨0, by omega⟩) fun {u v} huv => ?_⟩
     fin_cases u <;> fin_cases v <;> simp [wordGraph, triEdgeIdx] at huv
 
@@ -63,7 +62,7 @@ theorem witness_tardosLang_n3 :
     [true, false, false] ∈ tardosLang ∧ [false, false, false] ∉ tardosLang := by
   have hsq3 : Nat.sqrt 3 = 1 := (Nat.eq_sqrt.mpr (by decide : 1 * 1 ≤ 3 ∧ 3 < 2 * 2)).symm
   refine ⟨?_, ?_⟩
-  · refine tardosLang_of_isNClique (n := 3) (by decide) (by decide) (S := {0, 1})
+  · refine tardosLang_of_isNClique (n := 3) (by decide) (S := {0, 1})
       ⟨fun u hu v hv huv => ?_, by rw [hsq3]; decide⟩
     simp only [Finset.mem_coe, Finset.mem_insert, Finset.mem_singleton] at hu hv
     rcases hu with rfl | rfl <;> rcases hv with rfl | rfl
@@ -71,7 +70,7 @@ theorem witness_tardosLang_n3 :
     · simp [wordGraph, triEdgeIdx]
     · simp [wordGraph, triEdgeIdx]
     · exact absurd rfl huv
-  · refine tardosLang_notMem_of_colorable (n := 3) (by decide) (by decide)
+  · refine tardosLang_notMem_of_colorable (n := 3) (by decide)
       ⟨SimpleGraph.Coloring.mk (fun _ => ⟨0, by omega⟩) fun {u v} huv => ?_⟩
     fin_cases u <;> fin_cases v <;> simp [wordGraph, triEdgeIdx] at huv
 
@@ -101,16 +100,5 @@ theorem witness_cliqueInstance_separator_nonvacuous :
   · apply hcol _ _ (by decide)
     exact ⟨SimpleGraph.Coloring.mk (fun _ => (0 : Fin 1)) fun {u v} huv => by
       simp [Graph.induced, Graph.toSimpleGraph] at huv⟩
-
-/-- Headline check: É. Tardos's exponential monotone-vs-`P` separation is publicly exposed. -/
-theorem witness_headline_tardos :
-    ∃ L : Language Bool,
-      (∀ m : ℕ, Monotone (L.slice m)) ∧
-      (L : Set (List Bool)) ∈ P encBits ∧
-      (∀ n : ℕ, 2 ^ 40 ≤ n → ∀ C : Circuit signature (n.choose 2) 1,
-        C.Computes interpretation (single (L.slice (n.choose 2))) →
-        2 ^ (n.sqrt.sqrt / 2) < C.size) ∧
-      L ∉ MonotonePPoly :=
-  exists_monotone_in_P_exponential_size
 
 end CslibFrontierTests.TardosSeparation

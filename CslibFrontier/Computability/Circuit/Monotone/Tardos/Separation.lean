@@ -25,8 +25,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.PolyTime.Int.MatrixPower
 import CslibFrontier.Computability.PolyTime.Int.Table
+import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -112,41 +115,6 @@ open scoped Matrix
 
 /-! ### 1. Executable integer Frank–Wolfe solver -/
 
-/-- Executable Euclidean integer division matching `a / b` whenever `0 < b`. -/
-private def posDiv (a b : ℤ) : ℤ :=
-  let q : ℤ := ((a.natAbs / b.natAbs : ℕ) : ℤ)
-  if a < 0 then
-    if a.natAbs % b.natAbs = 0 then -q else -q - 1
-  else
-    q
-
-private theorem posDiv_eq_ediv {a b : ℤ} (hb : 0 < b) : posDiv a b = a / b := by
-  have hb_eq : (b.natAbs : ℤ) = b := Int.natAbs_of_nonneg hb.le
-  unfold posDiv
-  split_ifs with ha hmod
-  · have hdm : (b.natAbs : ℤ) * ((a.natAbs / b.natAbs : ℕ) : ℤ) +
-        ((a.natAbs % b.natAbs : ℕ) : ℤ) = (a.natAbs : ℤ) := by
-      exact_mod_cast Nat.div_add_mod a.natAbs b.natAbs
-    have hmul : a = b * -((a.natAbs / b.natAbs : ℕ) : ℤ) := by
-      rw [hb_eq, hmod, Nat.cast_zero, add_zero] at hdm
-      linarith [show -(a.natAbs : ℤ) = a by omega]
-    conv_rhs => rw [hmul]
-    rw [Int.mul_ediv_cancel_left _ hb.ne']
-  · have hlt : a.natAbs % b.natAbs < b.natAbs := Nat.mod_lt _ (by omega)
-    have hdm : (b.natAbs : ℤ) * ((a.natAbs / b.natAbs : ℕ) : ℤ) +
-        ((a.natAbs % b.natAbs : ℕ) : ℤ) = (a.natAbs : ℤ) := by
-      exact_mod_cast Nat.div_add_mod a.natAbs b.natAbs
-    have hrem : a = b * (-((a.natAbs / b.natAbs : ℕ) : ℤ) - 1) +
-        ((b.natAbs - a.natAbs % b.natAbs : ℕ) : ℤ) := by
-      have hsub : ((b.natAbs - a.natAbs % b.natAbs : ℕ) : ℤ) =
-          b - ((a.natAbs % b.natAbs : ℕ) : ℤ) := by omega
-      rw [hb_eq] at hdm
-      linarith [show -(a.natAbs : ℤ) = a by omega]
-    conv_rhs => rw [hrem]
-    rw [Int.mul_add_ediv_left _ _ hb.ne', Int.ediv_eq_zero_of_lt (by omega) (by omega), add_zero]
-  · conv_rhs => rw [← Int.natAbs_of_nonneg (by omega : 0 ≤ a), ← hb_eq]
-    exact (Int.natCast_ediv a.natAbs b.natAbs).symm
-
 /-- Common positive denominator `n * roundDenom n * triWeight t` of the `t`-th Frank–Wolfe
 integer numerator matrix. -/
 private def fwDenom (n t : ℕ) : ℕ :=
@@ -177,7 +145,7 @@ private def powerCols (n : ℕ) (B : List (List ℤ)) : List (List ℤ) :=
 private def roundBaseTable (n : ℕ) (cols : List (List ℤ)) : List (List ℤ) :=
   let trP : ℤ := ((List.range n).map fun i => rowEntry cols i i).sum
   tabulateTable n n fun i j =>
-    posDiv ((roundScale n : ℤ) * rowEntry cols j i) trP + if i = j then (n : ℤ) else 0
+    ((roundScale n : ℤ) * rowEntry cols j i) / trP + if i = j then (n : ℤ) else 0
 
 /-- Executable table version of `roundIntMatrix`, reading `P i j` as `rowEntry cols j i`. -/
 private def roundTable (n : ℕ) (cols : List (List ℤ)) : List (List ℤ) :=
@@ -247,27 +215,6 @@ private def matOfTable (n : ℕ) (A : List (List ℤ)) : Matrix (Fin n) (Fin n) 
 private noncomputable def realMat (n t : ℕ) (A : List (List ℤ)) : Matrix (Fin n) (Fin n) ℝ :=
   (1 / (fwDenom n t : ℝ)) • (matOfTable n A).map (Int.cast : ℤ → ℝ)
 
-private theorem sum_map_range_eq_fin {α : Type*} [AddCommMonoid α] (n : ℕ) (f : ℕ → α) :
-    ((List.range n).map f).sum = ∑ i : Fin n, f i.val := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
-      ih, Fin.sum_univ_castSucc]
-    rfl
-
-private theorem tabulateTable_eq_ofFn_matOfTable {n : ℕ} {A : List (List ℤ)}
-    (hA : IsTableShape n n A) :
-    A = List.ofFn fun i : Fin n => List.ofFn fun j : Fin n => matOfTable n A i j := by
-  refine List.ext_getElem (by simp [hA.1]) fun i hi1 hi2 => ?_
-  have hi : i < n := by simpa [hA.1] using hi1
-  have hrow_len : A[i].length = n := hA.2 A[i] (List.getElem_mem hi1)
-  refine List.ext_getElem (by simp [hrow_len]) fun j hj1 hj2 => ?_
-  have hj : j < n := by simpa [hrow_len] using hj1
-  simp only [List.getElem_ofFn, matOfTable, Matrix.of_apply, rowEntry,
-    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi1, Option.getD_some,
-    List.getElem?_eq_getElem hj1]
-
 private theorem matOfTable_shiftedGrad {n t : ℕ} (G : SimpleGraph (Fin n))
     {adj A : List (List ℤ)} (hadj : RepresentsGraph n adj G) :
     (matOfTable n (shiftedGradTable n adj t A)).map (Int.cast : ℤ → ℝ) =
@@ -299,29 +246,29 @@ private theorem matOfTable_shiftedGrad {n t : ℕ} (G : SimpleGraph (Fin n))
       field_simp [hDne]
 
 private theorem roundTable_spec {n : ℕ} (hn : 1 ≤ n) {B : List (List ℤ)}
-    (hB : IsTableShape n n B)
-    (hPtr : 0 < (matOfTable n B ^ (2 ^ powerSteps n)).trace) :
+    (hB : IsTableShape n n B) :
     matOfTable n (roundTable n (powerCols n B)) =
       roundIntMatrix hn (matOfTable n B ^ (2 ^ powerSteps n)) := by
   set P : Matrix (Fin n) (Fin n) ℤ := matOfTable n B ^ (2 ^ powerSteps n)
   have hcol (i j : Fin n) : rowEntry (powerCols n B) j.val i.val = P i j := by
     simp only [powerCols, rowEntry, List.getD_eq_getElem?_getD, List.getElem?_map,
       List.getElem?_range j.isLt, Option.map_some, Option.getD_some]
-    rw [tabulateTable_eq_ofFn_matOfTable hB,
-      IntTable.powerColumn_ofFn (matOfTable n B) (2 ^ powerSteps n) j]
+    have hB_eq : B = List.ofFn fun r : Fin n => List.ofFn fun c : Fin n => matOfTable n B r c :=
+      (congrArg RowTable.rows (RowTable.ofMatrix_toMatrix (T := ⟨n, n, B⟩) hB)).symm
+    rw [hB_eq, IntTable.powerColumn_ofFn (matOfTable n B) (2 ^ powerSteps n) j]
     simp [P]
   have htrP : ((List.range n).map fun i => rowEntry (powerCols n B) i i).sum = P.trace := by
-    rw [sum_map_range_eq_fin]
+    rw [List.sum_map_range]
     simp only [Matrix.trace, Matrix.diag]
     exact Finset.sum_congr rfl fun i _ => hcol i i
   have hbase (i j : Fin n) :
       rowEntry (roundBaseTable n (powerCols n B)) i.val j.val = roundBaseInt P i j := by
     simp only [roundBaseTable, rowEntry_tabulateTable_of_lt _ i.isLt j.isLt, roundBaseInt,
-      Matrix.of_apply, htrP, hcol i j, posDiv_eq_ediv hPtr, Fin.ext_iff]
+      Matrix.of_apply, htrP, hcol i j, Fin.ext_iff]
   have htrBase :
       ((List.range n).map fun i => rowEntry (roundBaseTable n (powerCols n B)) i i).sum =
         (roundBaseInt P).trace := by
-    rw [sum_map_range_eq_fin]
+    rw [List.sum_map_range]
     simp only [Matrix.trace, Matrix.diag]
     exact Finset.sum_congr rfl fun i _ => hbase i i
   ext i j
@@ -353,10 +300,10 @@ private theorem fwStep_spec {n t : ℕ} (hn : 1 ≤ n) (G : SimpleGraph (Fin n))
         ((matOfTable n B).map (Int.cast : ℤ → ℝ)) ^ (2 ^ powerSteps n) from
       map_pow (RingHom.mapMatrix (Int.castRingHom ℝ)) (matOfTable n B) (2 ^ powerSteps n),
       matOfTable_shiftedGrad G hadj, smul_pow]
-  obtain ⟨hPtr, hY_spec, hgap, hQ_bound⟩ :=
+  obtain ⟨_, hY_spec, hgap, hQ_bound⟩ :=
     rounded_power_lmo_gap hn G hspec (pow_pos (Nat.cast_pos.mpr (fwDenom_pos hn t)) _) hP_eq
   have hQ_eq : matOfTable n (roundTable n (powerCols n B)) = roundIntMatrix hn P :=
-    roundTable_spec hn (isTableShape_tabulateTable n n _) hPtr
+    roundTable_spec hn (isTableShape_tabulateTable n n _)
   refine ⟨(1 / (roundDenom n : ℝ)) • (roundIntMatrix hn P).map Int.cast, hY_spec, hgap,
     fun i hi j hj => ?_, ?_⟩
   · have heq : rowEntry (roundTable n (powerCols n B)) i j =
@@ -501,11 +448,11 @@ private theorem tardosCoreDecider_eq_true_iff {n k : ℕ} (hk1 : 1 ≤ k) (hkn :
   have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
   have hscale_pos : (0 : ℝ) < 4 * (n : ℝ) ^ 2 * (D : ℝ) ^ 2 := by positivity
   have hsumAll : (tableSum n A : ℝ) = ∑ i : Fin n, ∑ j : Fin n, (rowEntry A i.val j.val : ℝ) := by
-    simp only [tableSum, sum_map_range_eq_fin, Int.cast_sum]
+    simp only [tableSum, List.sum_map_range, Int.cast_sum]
   have hnonEdge : (nonEdgeSqSum n adj A : ℝ) =
       ∑ i : Fin n, ∑ j : Fin n,
         if i ≠ j ∧ ¬ G.Adj i j then (rowEntry A i.val j.val : ℝ) ^ 2 else 0 := by
-    simp only [nonEdgeSqSum, sum_map_range_eq_fin, Int.cast_sum]
+    simp only [nonEdgeSqSum, List.sum_map_range, Int.cast_sum]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
     by_cases hij : i = j
     · subst hij; simp
@@ -515,7 +462,7 @@ private theorem tardosCoreDecider_eq_true_iff {n k : ℕ} (hk1 : 1 ≤ k) (hkn :
       · simp [hij, hval, he, (hadj.2 i j).2 he, sq]
   have he2 : (tableSum n adj : ℝ) =
       ((Finset.univ.filter fun p : Fin n × Fin n => G.Adj p.1 p.2).card : ℝ) := by
-    simp only [tableSum, sum_map_range_eq_fin, Int.cast_sum, Finset.card_filter,
+    simp only [tableSum, List.sum_map_range, Int.cast_sum, Finset.card_filter,
       Fintype.sum_prod_type, Nat.cast_sum]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
     by_cases he : G.Adj i j
@@ -674,33 +621,6 @@ private theorem tardosCoreDecider_eq_false_of_colorable {n k : ℕ} (hk1 : 1 ≤
 
 /-! ### 4. Native multi-tape `PolyTime` certificates for `tardosCoreDecider` -/
 
-@[fun_prop]
-private theorem computableInPolyTime_posDiv {α : Type} {encIn : α ↪ List Bool}
-    {a b : α → ℤ} (ha : ComputableInPolyTime a encIn encIntBin)
-    (hb : ComputableInPolyTime b encIn encIntBin) :
-    ComputableInPolyTime (fun x => posDiv (a x) (b x)) encIn encIntBin := by
-  have ha_abs : ComputableInPolyTime (fun x => (a x).natAbs) encIn encNat :=
-    ComputableInPolyTime.intBin_natAbs.comp ha
-  have hb_abs : ComputableInPolyTime (fun x => (b x).natAbs) encIn encNat :=
-    ComputableInPolyTime.intBin_natAbs.comp hb
-  have hq : ComputableInPolyTime (fun x => (((a x).natAbs / (b x).natAbs : ℕ) : ℤ))
-      encIn encIntBin := by
-    polytime
-  have hmod0 : ComputableInPolyTime (fun x => decide ((a x).natAbs % (b x).natAbs = 0))
-      encIn encBool := by
-    polytime
-  have hneg_branch : ComputableInPolyTime
-      (fun x => if (a x).natAbs % (b x).natAbs = 0 then
-          -(((a x).natAbs / (b x).natAbs : ℕ) : ℤ)
-        else -(((a x).natAbs / (b x).natAbs : ℕ) : ℤ) - 1) encIn encIntBin := by
-    have hnq := ComputableInPolyTime.intBin_neg.comp hq
-    have hnq1 := ComputableInPolyTime.intBin_sub' hnq (ComputableInPolyTime.const 1)
-    refine (hmod0.ite' hnq hnq1).of_enc_eq fun x => congrArg encIntBin ?_
-    simp only [decide_eq_true_eq, Function.comp_apply]
-  have hcond : ComputableInPolyTime (fun x => decide (a x < 0)) encIn encBool := by polytime
-  refine (hcond.ite' hneg_branch hq).of_enc_eq fun x => congrArg encIntBin ?_
-  simp only [posDiv, decide_eq_true_eq]
-
 private theorem two_pow_powerSteps_le (n : ℕ) : 2 ^ powerSteps n ≤ 384 * n ^ 7 + 1 := by
   unfold powerSteps
   rcases Nat.eq_zero_or_pos n with rfl | hn
@@ -793,7 +713,6 @@ private theorem computableInPolyTime_roundBaseTable {α : Type} {encIn : α ↪ 
     ComputableInPolyTime.intBin_natCast.comp (by polytime [roundScale])
   have htr' := htrP.comp (by polytime : ComputableInPolyTime (fun q : TableIndex α => q.ctx)
       (encProd (encProd encIn encUnary) encUnary) encIn)
-  have hdiv := computableInPolyTime_posDiv (ComputableInPolyTime.intBin_mul' hsc (by polytime)) htr'
   polytime
 
 @[fun_prop]
@@ -862,29 +781,58 @@ private theorem length_encIntTable_le {n B : ℕ} {A : List (List ℤ)}
   rw [length_encIntBin]
   exact Nat.add_le_add_right (hbound i (hshape.1 ▸ hi) j (hshape.2 row hrow ▸ hj)) 1
 
+@[fun_prop]
+private theorem computableInPolyTime_tableSum {α : Type} {encIn : α ↪ List Bool}
+    {n : α → ℕ} {A : α → List (List ℤ)}
+    (hn : ComputableInPolyTime n encIn encUnary) (hA : ComputableInPolyTime A encIn encIntTable) :
+    ComputableInPolyTime (fun x => tableSum (n x) (A x)) encIn encIntBin := by
+  unfold tableSum
+  refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput (by polytime) ?_)
+  refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput (by polytime) ?_)
+  polytime
+
+@[fun_prop]
+private theorem computableInPolyTime_nonEdgeSqSum {α : Type} {encIn : α ↪ List Bool}
+    {n : α → ℕ} {adj A : α → List (List ℤ)}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hadj : ComputableInPolyTime adj encIn encIntTable)
+    (hA : ComputableInPolyTime A encIn encIntTable) :
+    ComputableInPolyTime (fun x => nonEdgeSqSum (n x) (adj x) (A x)) encIn encIntBin := by
+  unfold nonEdgeSqSum
+  refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput (by polytime) ?_)
+  refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput (by polytime) ?_)
+  polytime
+
 private theorem size_fwDenom_le (n t : ℕ) (ht : t ≤ fwSteps n) :
-    (fwDenom n t).size ≤ 22 * n + 30 := by
-  have h1 : n + 1 ≤ 2 ^ n := Nat.lt_two_pow_self
-  have hrd : roundDenom n ≤ 2 ^ 9 * (2 ^ n) ^ 9 := by
-    have h2 : n ^ 2 ≤ (n + 1) ^ 9 :=
-      (Nat.pow_le_pow_left (Nat.le_succ n) 2).trans (Nat.pow_le_pow_right (by omega) (by decide))
-    have h9 : n ^ 9 ≤ (n + 1) ^ 9 := Nat.pow_le_pow_left (Nat.le_succ n) 9
-    calc roundDenom n = 384 * n ^ 9 + n ^ 2 := rfl
-      _ ≤ 2 ^ 9 * (n + 1) ^ 9 := by omega
-      _ ≤ 2 ^ 9 * (2 ^ n) ^ 9 := by gcongr
-  have htri : triWeight t ≤ (2 ^ 10 * (2 ^ n) ^ 6) ^ 2 := by
-    have hfw : fwSteps n + 2 ≤ 2 ^ 10 * (2 ^ n) ^ 6 := by
-      have hge1 : 1 ≤ (n + 1) ^ 6 := one_le_pow₀ (by omega)
-      have h6 : n ^ 6 ≤ (n + 1) ^ 6 := Nat.pow_le_pow_left (Nat.le_succ n) 6
-      calc fwSteps n + 2 = 512 * n ^ 6 + 2 := rfl
-        _ ≤ 2 ^ 10 * (n + 1) ^ 6 := by omega
-        _ ≤ 2 ^ 10 * (2 ^ n) ^ 6 := by gcongr
-    exact (Nat.div_le_self _ 2).trans (by nlinarith)
-  rw [Nat.size_le]
-  calc fwDenom n t = n * roundDenom n * triWeight t := rfl
-    _ ≤ 2 ^ n * (2 ^ 9 * (2 ^ n) ^ 9) * (2 ^ 10 * (2 ^ n) ^ 6) ^ 2 := by gcongr; omega
-    _ = 2 ^ (22 * n + 29) := by ring
-    _ < 2 ^ (22 * n + 30) := Nat.pow_lt_pow_right (by decide) (by omega)
+    (fwDenom n t).size ≤ 24 * n + 41 := by
+  have hsz (k : ℕ) : (n ^ k).size ≤ k * n + 1 :=
+    (Nat.size_pow_le n k).trans (Nat.add_le_add_right (Nat.mul_le_mul_left k n.size_le_self) 1)
+  have hrd : (roundDenom n).size ≤ 11 * n + 13 := by
+    have h1 := (Nat.size_add_le (384 * n ^ 9) (n ^ 2)).trans
+      (Nat.add_le_add_right (Nat.add_le_add (Nat.size_mul_le 384 (n ^ 9)) (hsz 2)) 1)
+    have h9 := hsz 9
+    have h384 : (384 : ℕ).size = 9 := by decide
+    change (384 * n ^ 9 + n ^ 2).size ≤ _
+    omega
+  have htri : (triWeight t).size ≤ 12 * n + 28 := by
+    have hfw : (fwSteps n + 2).size ≤ 6 * n + 14 := by
+      have h1 := (Nat.size_add_le (512 * n ^ 6) 2).trans
+        (Nat.add_le_add_right
+          (Nat.add_le_add (Nat.size_mul_le 512 (n ^ 6)) (le_refl (2 : ℕ).size)) 1)
+      have h6 := hsz 6
+      have h512 : (512 : ℕ).size = 10 := by decide
+      have h2 : (2 : ℕ).size = 2 := by decide
+      change (512 * n ^ 6 + 2).size ≤ _
+      omega
+    have hle : triWeight t ≤ (fwSteps n + 2) * (fwSteps n + 2) := by
+      unfold triWeight
+      exact (Nat.div_le_self _ 2).trans (Nat.mul_le_mul (by omega) (by omega))
+    exact (Nat.size_le_size hle).trans ((Nat.size_mul_le _ _).trans (by omega))
+  have hmul := (Nat.size_mul_le (n * roundDenom n) (triWeight t)).trans
+    (Nat.add_le_add_right (Nat.size_mul_le n (roundDenom n)) _)
+  have hn := n.size_le_self
+  change (n * roundDenom n * triWeight t).size ≤ _
+  omega
 
 /-- Uniform `PolyTime` certificate for `tardosCoreDecider` whenever every input's adjacency table
 represents a simple graph on `Fin (n x)`. -/
@@ -907,10 +855,8 @@ private theorem computableInPolyTime_tardosCoreDecider {α : Type} {encIn : α �
       (encState := encProd encUnary encIntTable)
       (hn.prod hadj) hcount hinit computableInPolyTime_fwStep
       (bound := fun x =>
-        2 * (fwSteps (n x) + 1) + 2 * (n x * (2 * (n x * (2 * (22 * n x + 31) + 1)) + 1)) + 2)
-      (by
-        unfold fwSteps
-        growth_poly [hnBound])
+        2 * (fwSteps (n x) + 1) + 2 * (n x * (2 * (n x * (2 * (24 * n x + 42) + 1)) + 1)) + 2)
+      (by unfold fwSteps; growth_poly [hnBound])
       (fun x i hi => by
         rcases Nat.eq_zero_or_pos (n x) with hn0 | hn1
         · have hi0 : i = 0 := by simp [fwSteps, hn0] at hi; omega
@@ -925,65 +871,23 @@ private theorem computableInPolyTime_tardosCoreDecider {α : Type} {encIn : α �
             have hu : (encUnary st.1).length = st.1 := List.length_replicate
             omega
           have htab_le : (encIntTable st.2).length ≤
-              n x * (2 * (n x * (2 * (22 * n x + 31) + 1)) + 1) := by
+              n x * (2 * (n x * (2 * (24 * n x + 42) + 1)) + 1) := by
             refine length_encIntTable_le hshape fun r hr c hc => ?_
             have habs : (rowEntry st.2 r c).natAbs ≤ fwDenom (n x) i :=
               Int.ofNat_le.mp (by rw [Int.natCast_natAbs]; exact hbound r hr c hc)
             exact (Nat.size_le_size habs).trans ((size_fwDenom_le (n x) i hi).trans (by omega))
-          rw [ht1] at hlen_st
-          omega)
+          rw [ht1] at hlen_st; omega)
     exact (ComputableInPolyTime.snd encUnary encIntTable).comp hiter
-  have htableSum : ∀ {f : α → List (List ℤ)},
-      ComputableInPolyTime f encIn encIntTable →
-      ComputableInPolyTime (fun x => tableSum (n x) (f x)) encIn encIntBin := fun hf => by
-    unfold tableSum
-    refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput (by polytime) ?_)
-    refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput (by polytime) ?_)
-    polytime
-  have hsumAll := htableSum hfw
-  have he2 := htableSum hadj
-  have hnonEdge : ComputableInPolyTime
-      (fun x => nonEdgeSqSum (n x) (adj x) (fwFinalTable (n x) (adj x))) encIn encIntBin := by
-    have hgen : ∀ {A : α → List (List ℤ)},
-        ComputableInPolyTime A encIn encIntTable →
-        ComputableInPolyTime (fun x => nonEdgeSqSum (n x) (adj x) (A x)) encIn encIntBin :=
-      fun hA => by
-        unfold nonEdgeSqSum
-        have hrange1 :
-            ComputableInPolyTime (fun x => List.range (n x)) encIn (encList encUnary) := by
-          polytime
-        refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput hrange1 ?_)
-        have hrange2 : ComputableInPolyTime (fun p : α × ℕ => List.range (n p.1))
-            (encProd encIn encUnary) (encList encUnary) := by polytime
-        refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput hrange2 ?_)
-        polytime
-    exact hgen hfw
+  have hnB := ComputableInPolyTime.unary_to_binary.comp hn
   have hD : ComputableInPolyTime (fun x => (fwDenom (n x) (fwSteps (n x)) : ℤ)) encIn encIntBin :=
     computableInPolyTime_fwDenom_int hn (by polytime [fwSteps])
-  have hpen : ComputableInPolyTime (fun x => (penaltyCoeff (n x) : ℤ)) encIn encIntBin := by
-    have hnB := ComputableInPolyTime.unary_to_binary.comp hn
-    exact ComputableInPolyTime.intBin_natCast.comp (by polytime [penaltyCoeff])
+  have hpen : ComputableInPolyTime (fun x => (penaltyCoeff (n x) : ℤ)) encIn encIntBin :=
+    ComputableInPolyTime.intBin_natCast.comp (by polytime [penaltyCoeff])
   have hnZ : ComputableInPolyTime (fun x => (n x : ℤ)) encIn encIntBin :=
     ComputableInPolyTime.intBin_natCast_unary.comp hn
   have hkZ : ComputableInPolyTime (fun x => (k x : ℤ)) encIn encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp hk
-  have hmain : ComputableInPolyTime
-      (fun x => decide
-        ((2 * (k x : ℤ) - 1) * (2 * (n x : ℤ) ^ 2 * (fwDenom (n x) (fwSteps (n x)) : ℤ) ^ 2) ≤
-          4 * (n x : ℤ) ^ 2 *
-            ((fwDenom (n x) (fwSteps (n x)) : ℤ) * tableSum (n x) (fwFinalTable (n x) (adj x)) -
-              (penaltyCoeff (n x) : ℤ) *
-                nonEdgeSqSum (n x) (adj x) (fwFinalTable (n x) (adj x))) +
-            tableSum (n x) (adj x) * (fwDenom (n x) (fwSteps (n x)) : ℤ) ^ 2))
-      encIn encBool := by
-    polytime
-  have hk0 : ComputableInPolyTime (fun x => decide (k x = 0)) encIn encBool := by polytime
-  have hnlt : ComputableInPolyTime (fun x => decide (n x < k x)) encIn encBool := by
-    have hnB := ComputableInPolyTime.unary_to_binary.comp hn
-    polytime
-  refine (hk0.ite' (ComputableInPolyTime.const true)
-    (hnlt.ite' (ComputableInPolyTime.const false) hmain)).of_enc_eq fun x => congrArg encBool ?_
-  simp only [tardosCoreDecider, decide_eq_true_eq]
+  polytime [tardosCoreDecider]
 
 /-! ### 5. Explicit monotone language in `P encBits \ MonotonePPoly` -/
 
@@ -1167,23 +1071,40 @@ theorem monotone_slice_tardosLang (m : ℕ) : Monotone (tardosLang.slice m) := b
     rw [hy]
 
 /-- **Clique acceptance for `tardosLang`**: if the graph decoded from an `n.choose 2`-bit word `w`
-(`n ≥ 2`) contains an `(n.sqrt + 1)`-clique, then `w ∈ tardosLang`. -/
-theorem tardosLang_of_isNClique {n : ℕ} (hn : 2 ≤ n) {w : List Bool} (hw : w.length = n.choose 2)
+contains an `(n.sqrt + 1)`-clique, then `w ∈ tardosLang`. -/
+theorem tardosLang_of_isNClique {n : ℕ} {w : List Bool} (hw : w.length = n.choose 2)
     {S : Finset (Fin n)} (hS : (wordGraph n w).IsNClique (n.sqrt + 1) S) :
     w ∈ tardosLang := by
+  have hcard : n.sqrt + 1 ≤ n := by
+    calc n.sqrt + 1 = S.card := hS.card_eq.symm
+      _ ≤ Fintype.card (Fin n) := Finset.card_le_univ S
+      _ = n := Fintype.card_fin n
+  have hn : 2 ≤ n := by
+    rcases n with _ | _ | n
+    · simp at hcard
+    · simp at hcard
+    · omega
   rw [mem_tardosLang_iff_of_length hn hw]
   exact tardosCoreDecider_of_isNClique (representsGraph_wordAdjTable n w) hS
 
 /-- **Coloring rejection for `tardosLang`**: if the graph decoded from an `n.choose 2`-bit word `w`
-(`n ≥ 2`) is `n.sqrt`-colorable, then `w ∉ tardosLang`. -/
-theorem tardosLang_notMem_of_colorable {n : ℕ} (hn : 2 ≤ n) {w : List Bool}
+is `n.sqrt`-colorable, then `w ∉ tardosLang`. -/
+theorem tardosLang_notMem_of_colorable {n : ℕ} {w : List Bool}
     (hw : w.length = n.choose 2) (hcol : (wordGraph n w).Colorable n.sqrt) :
     w ∉ tardosLang := by
-  rw [mem_tardosLang_iff_of_length hn hw]
-  have hf := tardosCoreDecider_eq_false_of_colorable (k := n.sqrt + 1) (by omega)
-    (representsGraph_wordAdjTable n w) (by simpa using hcol)
-  rw [hf]
-  decide
+  by_cases hn : 2 ≤ n
+  · rw [mem_tardosLang_iff_of_length hn hw]
+    have hf := tardosCoreDecider_eq_false_of_colorable (k := n.sqrt + 1) (by omega)
+      (representsGraph_wordAdjTable n w) (by simpa using hcol)
+    rw [hf]
+    decide
+  · have hlen : w.length = 0 := by
+      have : n = 0 ∨ n = 1 := by omega
+      rcases this with rfl | rfl <;> simpa using hw
+    have hw_nil : w = [] := List.eq_nil_of_length_eq_zero hlen
+    subst hw_nil
+    change tardosLangDecider [] ≠ true
+    simp [tardosLangDecider]
 
 @[fun_prop]
 private theorem computableInPolyTime_triEdgeIdx {α : Type} {encIn : α ↪ List Bool}
@@ -1292,21 +1213,13 @@ theorem two_pow_lt_size_tardosLang {n : ℕ} (hn : 2 ^ 40 ≤ n)
         simpa only [C', Circuit.eval_mapInputs, single] using congrFun (hC (x ∘ π)) 0
       dsimp only
       rw [heval, Language.slice_eq_true_iff]
-      exact tardosLang_of_isNClique (by omega) List.length_ofFn (hgraph_eq x ▸ hS)
+      exact tardosLang_of_isNClique List.length_ofFn (hgraph_eq x ▸ hS)
     · have heval : C'.eval interpretation x 0 = tardosLang.slice (n.choose 2) (x ∘ π) := by
         simpa only [C', Circuit.eval_mapInputs, single] using congrFun (hC (x ∘ π)) 0
       dsimp only
       rw [heval, Bool.eq_false_iff, ne_eq, Language.slice_eq_true_iff]
-      exact tardosLang_notMem_of_colorable (by omega) List.length_ofFn (hgraph_eq x ▸ hcol)
+      exact tardosLang_notMem_of_colorable List.length_ofFn (hgraph_eq x ▸ hcol)
   exact two_pow_lt_size_of_separates_sqrt hn (Nat.lt_succ_self _) (by omega) hsep
-
-private theorem sq_le_two_pow_of_four_le {t : ℕ} (ht : 4 ≤ t) : t ^ 2 ≤ 2 ^ t := by
-  induction t, ht using Nat.le_induction with
-  | base => decide
-  | succ t ht ih =>
-    have h1 : (t + 1) ^ 2 ≤ 2 * t ^ 2 := by nlinarith
-    rw [pow_succ 2 t]
-    omega
 
 /-- **`tardosLang ∉ MonotonePPoly`** [Tardos1988]: no polynomial-size family of fan-in-two
 monotone circuits decides `tardosLang`. -/
@@ -1314,30 +1227,19 @@ theorem tardosLang_notMem_MonotonePPoly : tardosLang ∉ MonotonePPoly := by
   rintro ⟨s, ⟨d, hd⟩, hC⟩
   rw [Filter.EventuallyLE, Filter.eventually_atTop] at hd
   obtain ⟨M, hM⟩ := hd
-  let r : ℕ := max 10 (max M (8 * d + 5))
+  let r : ℕ := max 10 (max M (32 * d + 10))
   let n : ℕ := 2 ^ (4 * r)
   have hr10 : 10 ≤ r := le_max_left _ _
   have hrM : M ≤ r := (le_max_left _ _).trans (le_max_right _ _)
-  have hrd : 8 * d + 5 ≤ r := (le_max_right _ _).trans (le_max_right _ _)
+  have hrd : 32 * d + 10 ≤ r := (le_max_right _ _).trans (le_max_right _ _)
   have hn40 : 2 ^ 40 ≤ n := Nat.pow_le_pow_right (by decide) (by omega)
-  have hsqrt1 : n.sqrt = 2 ^ (2 * r) := by
-    have hsq : n = 2 ^ (2 * r) * 2 ^ (2 * r) := by
-      dsimp only [n]
-      rw [← pow_add]
-      congr 1
-      omega
-    rw [hsq, Nat.sqrt_eq]
-  have hsqrt2 : n.sqrt.sqrt = 2 ^ r := by
-    rw [hsqrt1]
-    have hsq : 2 ^ (2 * r) = 2 ^ r * 2 ^ r := by
-      rw [← pow_add]
-      congr 1
-      omega
-    rw [hsq, Nat.sqrt_eq]
+  have hpow_sqrt (k : ℕ) : (2 ^ (2 * k)).sqrt = 2 ^ k := by
+    rw [show 2 ^ (2 * k) = 2 ^ k * 2 ^ k by rw [← pow_add]; congr 1; omega, Nat.sqrt_eq]
   have hhalf : n.sqrt.sqrt / 2 = 2 ^ (r - 1) := by
-    have hpow : 2 ^ r = 2 ^ (r - 1) * 2 := by
-      rw [← pow_succ, Nat.sub_add_cancel (by omega)]
-    rw [hsqrt2, hpow]
+    have h1 : n.sqrt = 2 ^ (2 * r) := by
+      simpa only [n, show 4 * r = 2 * (2 * r) by omega] using hpow_sqrt (2 * r)
+    rw [h1, hpow_sqrt r, show 2 ^ r = 2 ^ (r - 1) * 2 by
+      rw [← pow_succ, Nat.sub_add_cancel (by omega)]]
     exact Nat.mul_div_cancel _ (by decide)
   obtain ⟨C, hCc, hCs⟩ := hC (n.choose 2)
   have hlb : 2 ^ (2 ^ (r - 1)) < C.size := by
@@ -1356,24 +1258,20 @@ theorem tardosLang_notMem_MonotonePPoly : tardosLang ∉ MonotonePPoly := by
     rw [Nat.choose_two_right]
     calc n * (n - 1) / 2 ≤ n * n :=
           (Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left n (Nat.sub_le _ _))
-      _ = 2 ^ (8 * r) := by
-          dsimp only [n]
-          rw [← pow_add]
-          congr 1
-          omega
-  have hub : C.size ≤ 2 ^ (8 * d * r) := by
+      _ = 2 ^ (8 * r) := by dsimp only [n]; rw [← pow_add]; congr 1; omega
+  have hub : C.size ≤ 2 ^ (8 * d * r) :=
     calc C.size ≤ s (n.choose 2) := hCs
       _ ≤ (n.choose 2) ^ d := hM _ hM_le
       _ ≤ (2 ^ (8 * r)) ^ d := Nat.pow_le_pow_left hch_le d
-      _ = 2 ^ (8 * d * r) := by
-          rw [← pow_mul]
-          congr 1
-          ring
+      _ = 2 ^ (8 * d * r) := by rw [← pow_mul]; congr 1; ring
   have hexp_lt : 2 ^ (r - 1) < 8 * d * r :=
     (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp (hlb.trans_le hub)
-  have hsq : (r - 1) ^ 2 ≤ 2 ^ (r - 1) := sq_le_two_pow_of_four_le (by omega)
-  have hrsub : r - 1 + 1 = r := Nat.sub_add_cancel (by omega)
-  have hdom : 8 * d * r ≤ (r - 1) ^ 2 := by nlinarith
+  let k := (r - 1) / 2
+  have hk_pow : (k + 1) ^ 2 ≤ 2 ^ (r - 1) :=
+    calc (k + 1) ^ 2 ≤ (2 ^ k) ^ 2 := Nat.pow_le_pow_left (Nat.lt_two_pow_self (n := k)) 2
+      _ = 2 ^ (2 * k) := by rw [← pow_mul, mul_comm]
+      _ ≤ 2 ^ (r - 1) := Nat.pow_le_pow_right (by decide) (by omega)
+  have hdom : 8 * d * r ≤ (k + 1) ^ 2 := by nlinarith [show r ≤ 2 * (k + 1) by omega]
   omega
 
 /-- **É. Tardos's exponential separation between monotone circuits and `P`**
