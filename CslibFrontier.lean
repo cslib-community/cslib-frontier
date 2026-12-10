@@ -13834,6 +13834,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ResidueClasses
 public import CslibFrontier.Computability.WangTile.Pointed
 public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
+public import CslibFrontier.Crypto.Computational.FlipHeadBitConcrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Kept
 public import CslibFrontier.Computability.PolyTime.Int.MatrixPower
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.CircuitEvaluation.PolyTime
