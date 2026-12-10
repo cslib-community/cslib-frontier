@@ -19,7 +19,10 @@ Reuses `testPgL`, `valid_testPgL`, `inFrontier_testPgL`, `fits_testPgL`, `oneIte
 1. Direct-mode `directSlotIo 12 8 4 8 100`: `slotIoWriteProg_framedTriple` + native
    `ExecBounded 12` + `¬Code.ReadsWidth` + `x.regs ∘ src = WordEncoding.encode ...` readback of
    `(42, 7)` via `slotIoReadProg`.
-2. Paged-mode `pagedSlotIo 0 testPgL`: `slotIoAppendProg_framedTriple` (`+ (42, 7)`),
+2. Overlapping split-mode `splitSlotIo 12 4 4 8 8 12 14 10` (`baseHi = baseLo + 2`) and small-width
+   `splitSlotIo 5 2 2 3 4 10 12 8` (`Fits 5`): exercises `qBits < qBitsHi` quotient masking,
+   `idx < sp` vs `sp ≤ idx` writes across overlapping slices, and cross-boundary `slotIoSwapProg`.
+3. Paged-mode `pagedSlotIo 0 testPgL`: `slotIoAppendProg_framedTriple` (`+ (42, 7)`),
    `slotIoPopBackProg_framedTriple`, and native `ExecBounded 12` execution of `slotIoAppendProg`
    binding `x.regs ∘ src = WordEncoding.encode ...` and `memoryState fr y = s₁`.
 -/
@@ -191,7 +194,7 @@ private theorem paged_append_post :
 theorem paged_append_popBack_roundTrip :
     let s₁ := (Memory.spec 12).clientState ⟨oneItemMem, 600⟩
       (slotIoAppendProg (testPagedL, (1, (42, 7))))
-    let s₂ := (Memory.spec 12).clientState s₁ (slotIoPopBackProg (testPagedL, 2))
+    let s₂ := (Memory.spec 12).clientState s₁ (slotIoPopBackProg testPagedL)
     Memory.WellFormed 12 s₁ ∧ Memory.WellFormed 12 s₂ ∧
     s₁.frontier = 600 ∧ s₂.frontier = 600 ∧
     slotIoPairAt testPagedL s₁.mem 1 = (42, 7) ∧
@@ -203,7 +206,7 @@ theorem paged_append_popBack_roundTrip :
     hwf1 valid_testPagedL (hfr1.symm ▸ inFrontier_testPagedL) hinv1 (by decide)
   obtain ⟨_, hwf2, hfr2, hinv2, hpairs2, _⟩ := hpb.post
   have hs₂ : (Memory.spec testPagedL.pgL.w).clientState s₁
-      (slotIoPopBackProg (testPagedL, 2)) = s₂ := rfl
+      (slotIoPopBackProg testPagedL) = s₂ := rfl
   rw [hs₂] at hwf2 hfr2 hinv2 hpairs2
   have hinv2' : testPagedL.StateInvWithSlack s₂.mem 1 24 :=
     hinv2.mono (by split_ifs <;> decide) le_rfl
@@ -254,5 +257,99 @@ theorem paged_append_oneItemMem_native :
     rw [hm] at hlen2
     exact absurd (hlen1.symm.trans hlen2) (by decide)
   exact ⟨h42, r, C, c, fr, src, out, x, y, hnw, hne, hxmem, hxfr, hsrc, hy, hms_y⟩
+
+/-! ## Overlapping `splitSlotIo` Boundary (`baseHi = baseLo + 2`) and `w = 5` Fit -/
+
+private def testSplitSmallL : SlotIoLayout := splitSlotIo 5 2 2 3 4 10 12 8
+
+private def testSplitL : SlotIoLayout := splitSlotIo 12 4 4 8 8 12 14 10
+
+private theorem valid_testSplitL : testSplitL.Valid 12 :=
+  { hw := by decide
+    hwEq := rfl
+    hqBits := by decide
+    hvBits := by decide
+    hnCapFit := by decide
+    hsplit := fun _ _ => by
+      dsimp [testSplitL, splitSlotIo]
+      decide
+    hpaged := fun h => absurd rfl h }
+
+private theorem inFrontier_testSplitL : testSplitL.inFrontier 30 := by
+  unfold SlotIoLayout.inFrontier testSplitL splitSlotIo
+  rw [ite_eq_left rfl, ite_eq_right (by decide)]
+  dsimp only [PageArenaLayout.metaBase, PageArenaLayout.offDir, PageArenaLayout.itemBase,
+    PageArenaLayout.nCap, PageArenaLayout.qBits, PageArenaLayout.offTail,
+    PageArenaLayout.vBits, PageArenaLayout.w]
+  decide
+
+private def splitInitMem : ℕ → ℕ :=
+  writePair 14 8 4 12 (Function.update (fun _ => 0) 10 2) 4 23 6
+
+private theorem wellFormed_splitInitMem : Memory.WellFormed 12 ⟨splitInitMem, 30⟩ := by
+  have hm : ∀ b, Fits 12 (Function.update (fun _ => 0) 10 2 b) := fun b => by
+    by_cases hb : b = 10 <;> simp [Function.update, hb, Fits]
+  exact ⟨by decide, fun a => (wellFormed_writePair (cfg := ⟨14, 8, 4, 12⟩)
+    (s := ⟨Function.update (fun _ => 0) 10 2, 30⟩) ⟨by decide, hm⟩
+    (by decide) (by decide)).mem_fits a⟩
+
+example (i : Fin 14) : Fits 5 (WordEncoding.encode testSplitSmallL i) := by
+  fin_cases i <;>
+    exact by decide
+
+theorem split_overlapping_mask_write_swap :
+    let s₀ : Memory.State := ⟨splitInitMem, 30⟩
+    let s₁ := (Memory.spec 12).clientState s₀ (slotIoWriteProg (testSplitL, (0, (9, 5))))
+    let s₂ := (Memory.spec 12).clientState s₁ (slotIoWriteProg (testSplitL, (5, (11, 3))))
+    let s₃ := (Memory.spec 12).clientState s₂ (slotIoSwapProg (testSplitL, (0, 4)))
+    (Memory.spec 12).clientResult s₀ (slotIoReadProg (testSplitL, 4)) = (7, 6) ∧
+    slotIoPairAt testSplitL s₃.mem 0 = (7, 6) ∧
+    slotIoPairAt testSplitL s₃.mem 4 = (9, 5) ∧
+    slotIoPairAt testSplitL s₃.mem 5 = (11, 3) := by
+  intro s₀ s₁ s₂ s₃
+  have hinv₀ : testSplitL.StateInv splitInitMem 8 := by
+    unfold SlotIoLayout.StateInv SlotIoLayout.StateInvWithSlack testSplitL splitSlotIo
+    rw [ite_eq_left rfl]
+  have hr4 := (slotIoReadProg_framedTriple (s := s₀) (slack := 0) valid_testSplitL
+    inFrontier_testSplitL hinv₀ (idx := 4) (by decide)).post.1
+  have h4_init : slotIoPairAt testSplitL splitInitMem 4 = (7, 6) := by
+    unfold slotIoPairAt splitPairRead SlotIoLayout.splitCfg testSplitL splitSlotIo splitInitMem
+    have hm10 : writePair 14 8 4 12 (Function.update (fun _ => 0) 10 2) 4 23 6 10 = 2 :=
+      writePair_outside (n := 8) (by decide) (by decide) _ fun ha => by omega
+    simp only [hm10]
+    rw [pairQuotAt_writePair_self (by decide) _ (by decide),
+      pairValAt_writePair_self _ (by decide)]
+    decide
+  have hw0 := slotIoWriteProg_framedTriple (slack := 0) wellFormed_splitInitMem valid_testSplitL
+    inFrontier_testSplitL hinv₀ (idx := 0) (q := 9) (v := 5) (by decide) (by decide) (by decide)
+  obtain ⟨_, hwf1, hfr1, hinv1, hpairs1, _⟩ := hw0.post
+  have hs₁ : (Memory.spec testSplitL.pgL.w).clientState s₀
+      (slotIoWriteProg (testSplitL, (0, (9, 5)))) = s₁ := rfl
+  rw [hs₁] at hwf1 hfr1 hinv1 hpairs1
+  have hw5 := slotIoWriteProg_framedTriple (slack := 0) hwf1 valid_testSplitL
+    (hfr1.symm ▸ inFrontier_testSplitL) hinv1 (idx := 5) (q := 11) (v := 3)
+    (by decide) (by decide) (by decide)
+  obtain ⟨_, hwf2, hfr2, hinv2, hpairs2, _⟩ := hw5.post
+  have hs₂ : (Memory.spec testSplitL.pgL.w).clientState s₁
+      (slotIoWriteProg (testSplitL, (5, (11, 3)))) = s₂ := rfl
+  rw [hs₂] at hwf2 hfr2 hinv2 hpairs2
+  have hsw := slotIoSwapProg_framedTriple (slack := 0) hwf2 valid_testSplitL
+    (hfr2.symm ▸ hfr1.symm ▸ inFrontier_testSplitL) hinv2 (p₁ := 0) (p₂ := 4)
+    (by decide) (by decide)
+  obtain ⟨_, _, _, _, hpairs3, _⟩ := hsw.post
+  have hs₃ : (Memory.spec testSplitL.pgL.w).clientState s₂
+      (slotIoSwapProg (testSplitL, (0, 4))) = s₃ := rfl
+  rw [hs₃] at hpairs3
+  have h4_s2 : slotIoPairAt testSplitL s₂.mem 4 = (7, 6) := by
+    rw [hpairs2 4 (by decide), ite_eq_right (by decide), hpairs1 4 (by decide),
+      ite_eq_right (by decide), h4_init]
+  have h0_s2 : slotIoPairAt testSplitL s₂.mem 0 = (9, 5) := by
+    rw [hpairs2 0 (by decide), ite_eq_right (by decide), hpairs1 0 (by decide), ite_eq_left rfl]
+  have h5_s2 : slotIoPairAt testSplitL s₂.mem 5 = (11, 3) := by
+    rw [hpairs2 5 (by decide), ite_eq_left rfl]
+  refine ⟨hr4.trans h4_init, ?_, ?_, ?_⟩
+  · rw [hpairs3 0 (by decide), PhysSwap.apply_p₁, h4_s2]
+  · rw [hpairs3 4 (by decide), PhysSwap.apply_p₂, h0_s2]
+  · rw [hpairs3 5 (by decide), PhysSwap.apply_of_ne _ _ (by decide) (by decide), h5_s2]
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpSlotIo
