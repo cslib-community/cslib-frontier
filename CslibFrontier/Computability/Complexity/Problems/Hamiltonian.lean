@@ -505,7 +505,9 @@ def verifier : PathInstance × List Bool → Bool :=
 /-- `DirHamPath.verifier` verifies `DirHamPath` with certificates of length `n ^ 2` for instances
 of encoded length `n`. -/
 theorem isVerifier :
-    IsVerifier encPathInstance (Polynomial.X ^ 2) verifier DirHamPath :=
+    ∀ a, a ∈ DirHamPath ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encPathInstance a).length ∧
+      verifier (a, w) = true :=
   Graph.isVerifier_verifyOrdering
     (P := fun (x : PathInstance) p => p.head? = some x.source ∧ p.getLast? = some x.target ∧
       p.IsChain fun u v => (u, v) ∈ x.graph.edges)
@@ -538,7 +540,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `DirHamCycle.verifier` verifies `DirHamCycle` with certificates of length `n ^ 2` for graphs
 of encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier DirHamCycle :=
+theorem isVerifier : ∀ a, a ∈ DirHamCycle ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true :=
   Graph.isVerifier_verifyOrdering
     (P := fun (G : Graph) p => p ≠ [] ∧ (p : Cycle ℕ).Chain fun u v => (u, v) ∈ G.edges)
     Graph.length_vertices_le_encGraph fun G p => by
@@ -571,7 +575,9 @@ def verifier : PathInstance × List Bool → Bool :=
 /-- `HamPath.verifier` verifies `HamPath` with certificates of length `n ^ 2` for instances of
 encoded length `n`. -/
 theorem isVerifier :
-    IsVerifier encPathInstance (Polynomial.X ^ 2) verifier HamPath := by
+    ∀ a, a ∈ HamPath ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encPathInstance a).length ∧
+      verifier (a, w) = true := by
   rintro ⟨G, s, t⟩
   rw [mem_HamPath_iff]
   refine Graph.isVerifier_verifyOrdering
@@ -606,7 +612,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `HamCycle.verifier` verifies `HamCycle` with certificates of length `n ^ 2` for graphs of
 encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier HamCycle := by
+theorem isVerifier : ∀ a, a ∈ HamCycle ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true := by
   intro G
   rw [mem_HamCycle_iff]
   refine Graph.isVerifier_verifyOrdering

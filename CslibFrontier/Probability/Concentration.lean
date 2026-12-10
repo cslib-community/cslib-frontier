@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformBridge
+import CslibFrontier.Probability.PMF.Union
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -45,6 +46,8 @@ statements.
   uniform points.
 * `Cslib.Probability.PMF.iid_bool_count_far_le`: two-sided finite Hoeffding bound for the count of
   `true` draws in `N` i.i.d. Boolean trials.
+* `Cslib.Probability.PMF.pi_iid_freq_hoeffding_union`: simultaneous two-sided finite Hoeffding
+  union bound for empirical frequencies across a finite family of independent i.i.d. trials.
 
 ## References
 
@@ -263,6 +266,64 @@ theorem iid_bool_count_far_le {N : ℕ} (μ : PMF Bool) {ε : ℝ} (hε : 0 ≤ 
   simpa [Finset.sum_boole] using
     pi_sum_abs_sub_mean_ge (fun _ : Fin N => μ) (fun _ b => if b then (1 : ℝ) else 0)
       (bound := 1) zero_le_one (fun _ b _ => by cases b <;> simp) hε
+
+/-- Simultaneous two-sided finite Hoeffding bound for empirical frequencies across a finite family
+of independent i.i.d. trials: if each coordinate `i : ι` draws `m` independent samples from `q i`,
+the probability that any empirical frequency of `target i` deviates from `(q i (target i)).toReal`
+by at least `γ` is at most `2 * card ι * exp (-2 * m * γ ^ 2)`. Holds for all `m : ℕ` (including
+`m = 0`) and any finite-type family `[Fintype ι]` over `[Finite α]`. -/
+theorem pi_iid_freq_hoeffding_union {ι α : Type*} [Fintype ι] [Finite α] [DecidableEq α]
+    {m : ℕ} (q : ι → PMF α) (target : ι → α) {γ : ℝ} (hγ : 0 ≤ γ) :
+    ((pi fun i : ι => pi fun _ : Fin m => q i).toOuterMeasure
+      {ω | ∃ i : ι, γ ≤ |(∑ j : Fin m, if ω i j = target i then (1 : ℝ) else 0) / (m : ℝ) -
+        (q i (target i)).toReal|}).toReal ≤
+      2 * (Fintype.card ι : ℝ) * Real.exp (-2 * (m : ℝ) * γ ^ 2) := by
+  let P : PMF (ι → Fin m → α) := pi fun i : ι => pi fun _ : Fin m => q i
+  let bad (i : ι) : Set (ι → Fin m → α) :=
+    {ω | γ ≤ |(∑ j : Fin m, if ω i j = target i then (1 : ℝ) else 0) / (m : ℝ) -
+      (q i (target i)).toReal|}
+  have hcoord (i : ι) :
+      (P.toOuterMeasure (bad i)).toReal ≤ 2 * Real.exp (-2 * (m : ℝ) * γ ^ 2) := by
+    rcases Nat.eq_zero_or_pos m with rfl | hm
+    · have hle1 := ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one P (bad i))
+      simp only [ENNReal.toReal_one, Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero,
+        mul_one] at hle1 ⊢
+      linarith
+    have hmpos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+    let μ : PMF Bool := (q i).map (fun a => decide (a = target i))
+    have hμ_true : μ true = q i (target i) := by
+      rw [PMF.map_apply, tsum_eq_single (target i)]
+      · simp
+      · intro a ha
+        simp [ha]
+    have hmarg : P.toOuterMeasure (bad i) =
+        (pi fun _ : Fin m => μ).toOuterMeasure
+          {x | (m : ℝ) * γ ≤
+            |((Finset.univ.filter fun j => x j = true).card : ℝ) - (m : ℝ) * (μ true).toReal|} := by
+      rw [pi_map (fun _ : Fin m => q i) (fun _ a => decide (a = target i)),
+        PMF.toOuterMeasure_map_apply, ← pi_map_eval (fun i' : ι => pi fun _ : Fin m => q i') i,
+        PMF.toOuterMeasure_map_apply]
+      congr 1
+      ext ω
+      have hmul :
+          ((Finset.univ.filter fun j => decide (ω i j = target i) = true).card : ℝ) -
+              (m : ℝ) * (μ true).toReal =
+            (m : ℝ) * ((∑ j : Fin m, if ω i j = target i then (1 : ℝ) else 0) / (m : ℝ) -
+              (q i (target i)).toReal) := by
+        rw [hμ_true, show (∑ j : Fin m, if ω i j = target i then (1 : ℝ) else 0) =
+          ((Finset.univ.filter fun j => decide (ω i j = target i) = true).card : ℝ) by
+            simp [Finset.sum_boole]]
+        field_simp [hmpos.ne']
+      simp only [bad, Set.mem_preimage, Set.mem_ofPred_eq, hmul, abs_mul, abs_of_pos hmpos]
+      exact (mul_le_mul_iff_right₀ hmpos).symm
+    rw [hmarg]
+    refine (iid_bool_count_far_le μ (by positivity : 0 ≤ (m : ℝ) * γ)).trans_eq ?_
+    congr 2
+    field_simp [hmpos.ne']
+  refine (toOuterMeasure_toReal_le_card_mul P Finset.univ bad (E := {ω | ∃ i : ι, ω ∈ bad i})
+    (fun _ ⟨i, hi⟩ => ⟨i, Finset.mem_univ i, hi⟩) fun i _ => hcoord i).trans_eq ?_
+  rw [Finset.card_univ]
+  ring
 
 end Average
 

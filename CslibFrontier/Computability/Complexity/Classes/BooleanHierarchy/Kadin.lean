@@ -162,7 +162,7 @@ theorem allWordsIn_mem_NP {m : Polynomial ℕ} {E : Set (α × List Bool)}
     (hE : E ∈ NP (encProd enc encBits)) (d : ℕ) :
     allWordsIn enc m E d ∈ NP (encProd enc encBits) := by
   induction d with
-  | zero => exact mem_NP.2 ⟨0, fun _ => true, .const _, by simp [IsVerifier]⟩
+  | zero => exact mem_NP.2 ⟨0, fun _ => true, .const _, by simp⟩
   | succ d ih =>
     have hN := (unary_eval m).comp (encoding_length enc)
     exact inter_mem_NP ((polyTimeReducible_take hN E).mem_NP hE)
@@ -408,7 +408,7 @@ private theorem exists_kadin_sigmaP_three (hm : m = p₁ + p₂)
     subst hD0
     have hempty : (∅ : Set α) ∈ SigmaP 3 enc :=
       SigmaP_subset_SigmaP_succ 2 (SigmaP_subset_SigmaP_succ 1
-        (SigmaP_one (enc := enc) ▸ mem_NP.2 ⟨0, fun _ => false, .const _, by simp [IsVerifier]⟩))
+        (SigmaP_one (enc := enc) ▸ mem_NP.2 ⟨0, fun _ => false, .const _, by simp⟩))
     refine ⟨∅, hempty, Set.empty_subset _, fun a _ hComp => ?_⟩
     obtain ⟨z, _, _, hz⟩ := hComp [] (by simp) (by simp [kadinChain])
     exact hz
@@ -513,7 +513,7 @@ theorem PiP_three_subset_SigmaP_three_of_coBH_subset_BH {k : ℕ}
   have hLk_compl : (kadinChain enc m E k)ᶜ ∈ BH (encProd enc encBits) k :=
     h (compl_mem_coBH_iff.mpr (kadinChain_mem_BH hE k))
   have hU : (Set.univ : Set (α × List Bool)) ∈ NP (encProd enc encBits) :=
-    mem_NP.2 ⟨0, fun _ => true, .const _, by simp [IsVerifier]⟩
+    mem_NP.2 ⟨0, fun _ => true, .const _, by simp⟩
   have hSoundD : kadinSoundD enc m E k 0 (kadinChain enc m E k)ᶜ := by
     rintro a s z _ hz _ hmem
     obtain rfl := List.length_eq_zero_iff.1 (by simpa using hz)
