@@ -100,9 +100,9 @@ randomized word-size compilers; the `*_execBounded` theorems below cover determi
 * `copyToScratch_size`, `copyToScratch_isRegOnlyCode`, `copyToScratch_exec`,
   `copyFromScratch_isRegOnlyCode`, `copyFromScratch_exec`: shared multi-limb scratch-bank copy
   specifications.
-* `compileOpSingle_execBounded`, `compileCodeSingleWithRand_execBounded`,
+* `singleRel_set`, `compileOpSingle_execBounded`, `compileCodeSingleWithRand_execBounded`,
   `compileCodeSingle_execBounded`: frontier-bounded simulation for `w₁ ≤ w₂`.
-* `compileCondMulti_execBounded`, `compileOpMulti_execBounded`,
+* `multiRel_frame_ge`, `compileCondMulti_execBounded`, `compileOpMulti_execBounded`,
   `compileCodeMultiWithRand_execBounded`, `compileCodeMulti_execBounded`: frontier-bounded
   simulation for `w₁ ≤ C * w₂` and `2 ≤ w₂` (`1 ≤ w₂` for `compileCondMulti_execBounded`).
 * `unpackAllRegsCode_isRegOnlyCode`, `unpackAllRegsCode_exec`, `packAllRegsCode_isRegOnlyCode`,
@@ -922,8 +922,9 @@ def compileOpSingle (isExact : Bool) {r : ℕ} :
     .seq (.op (.copy (singleScratch r 9) (singleWidthReg r))) <|
     writeWordSingleCode.rename (singleScratch r)
 
-private theorem singleRel_set_reg {r base S w₁ w₂ : ℕ} {src : Data r} {tgt : Data (singleRegs r)}
-    (hrel : SingleRel r base S w₁ w₂ src tgt) (hle : w₁ ≤ w₂) (d : Fin r) {v : ℕ}
+/-- Writing a `w₁`-fitting value to register `d` preserves `SingleRel` when `w₁ ≤ w₂`. -/
+theorem singleRel_set {r base S w₁ w₂ : ℕ} (hle : w₁ ≤ w₂) {src : Data r}
+    {tgt : Data (singleRegs r)} (hrel : SingleRel r base S w₁ w₂ src tgt) (d : Fin r) {v : ℕ}
     (hv : Fits w₁ v) : SingleRel r base S w₁ w₂ (src.set d v) (tgt.set (singleReg r d) v) where
   tgt_bounded := hrel.tgt_bounded.set (hv.mono hle)
   src_regs_lt i := by by_cases h : i = d <;> simp [h, hv, hrel.src_regs_lt]
@@ -960,7 +961,7 @@ private theorem compileBinSingle_execBounded {isExact : Bool} {r base S w₁ w�
           tgt y 4 ∧
         SingleRel r base S w₁ w₂ (src.set d v) y ∧ ∀ addr < base, y.mem addr = tgt.mem addr :=
     ⟨_, (exactBinBounded (by rw [hrel.reg_eq, hrel.reg_eq]; exact hf) (hv.mono hle)).mono
-        (by omega), singleRel_set_reg hrel hle d hv, fun _ _ => rfl⟩
+        (by omega), singleRel_set hle hrel d hv, fun _ _ => rfl⟩
   have hdivMod (zCode : Code .exact (singleRegs r)) (zVal : ℕ) (hzf : Fits w₁ zVal)
       (hzeq : src.regs j = 0 → v = zVal)
       (hnzeq : src.regs j ≠ 0 → f.evalExact (src.regs i) (src.regs j) = some v)
@@ -976,11 +977,11 @@ private theorem compileBinSingle_execBounded {isExact : Bool} {r base S w₁ w�
     · rw [hzeq hz]
       exact ⟨_, ((ExecBounded.const (fits_zero w₂)).seq
         (.branch_pos (by simp [ht0.reg_eq, hz]) (hzexec t0 ht0))).mono (by omega),
-        singleRel_set_reg ht0 hle d hzf, fun _ _ => rfl⟩
+        singleRel_set hle ht0 d hzf, fun _ _ => rfl⟩
     · exact ⟨_, ((ExecBounded.const (fits_zero w₂)).seq
         (.branch_neg (by simp [ht0.reg_eq, hz])
           (exactBinBounded (by rw [ht0.reg_eq, ht0.reg_eq]; exact hnzeq hz) (hv.mono hle)))).mono
-        (by omega), singleRel_set_reg ht0 hle d hv, fun _ _ => rfl⟩
+        (by omega), singleRel_set hle ht0 d hv, fun _ _ => rfl⟩
   cases isExact
   · simp only [evalWordBin, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hev
     subst hev
@@ -990,10 +991,10 @@ private theorem compileBinSingle_execBounded {isExact : Bool} {r base S w₁ w�
       · rw [show BinOp.sub.eval (src.regs i) (src.regs j) = 0 by simp; omega]
         exact ⟨_, (ExecBounded.branch_pos (by simp [hrel.reg_eq, hlt])
           (ExecBounded.const (fits_zero w₂))).mono (by omega),
-          singleRel_set_reg hrel hle d (fits_zero w₁), fun _ _ => rfl⟩
+          singleRel_set hle hrel d (fits_zero w₁), fun _ _ => rfl⟩
       · exact ⟨_, (ExecBounded.branch_neg (by simp [hrel.reg_eq, hlt])
           (exactBinBounded (by rw [hrel.reg_eq, hrel.reg_eq]; simp [Nat.le_of_not_lt hlt])
-            (hv.mono hle))).mono (by omega), singleRel_set_reg hrel hle d hv, fun _ _ => rfl⟩
+            (hv.mono hle))).mono (by omega), singleRel_set hle hrel d hv, fun _ _ => rfl⟩
     | div =>
       exact hdivMod _ 0 (fits_zero w₁) (fun hz => by simp [hz]) (fun hz => by simp [hz])
         (fun _ _ => ExecBounded.const (fits_zero w₂))
@@ -1050,18 +1051,18 @@ theorem compileOpSingle_execBounded {isExact : Bool} {r base S w₁ w₂ : ℕ}
   | const d v =>
     obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp he
     exact ⟨_, (ExecBounded.const (hv.mono hle)).mono (by decide),
-      singleRel_set_reg hrel hle d hv, fun _ _ => rfl⟩
+      singleRel_set hle hrel d hv, fun _ _ => rfl⟩
   | copy d s =>
     cases he
     exact ⟨_, (hrel.reg_eq s ▸ ExecBounded.copy).mono (by decide),
-      singleRel_set_reg hrel hle d (hrel.src_regs_lt s), fun _ _ => rfl⟩
+      singleRel_set hle hrel d (hrel.src_regs_lt s), fun _ _ => rfl⟩
   | alu f d args =>
     obtain ⟨v, hv_int, hv, rfl⟩ := Op.eval_alu_eq_some.mp he
     cases isExact <;> cases f with
     | width =>
       cases hv_int
       exact ⟨_, (copyEq hrel.width_eq).mono (by decide),
-        singleRel_set_reg hrel hle d hv, fun _ _ => rfl⟩
+        singleRel_set hle hrel d hv, fun _ _ => rfl⟩
     | bin f =>
       first
       | exact (compileBinSingle_execBounded (isExact := false) hle f d (args (0 : Fin 2))
@@ -1087,7 +1088,7 @@ theorem compileOpSingle_execBounded {isExact : Bool} {r base S w₁ w₂ : ℕ}
       (hsinj.extend_apply y.regs t2.regs 2).trans (hy2.trans (hrel.packed.read_eq _ hb))
     exact ⟨_, (h0.seq (h1.seq (h2.seq (hrn.seq (copyEq (d := singleReg r d) hext2))))).mono
         (by decide),
-      singleRel_set_reg hrel' hle d (hrel.packed.read_eq _ hb ▸ readWord_lt base w₁ w₂ tgt.mem _),
+      singleRel_set hle hrel' d (hrel.packed.read_eq _ hb ▸ readWord_lt base w₁ w₂ tgt.mem _),
       fun _ _ => by simp [t2, hym]⟩
   | store a s =>
     cases he
@@ -1373,7 +1374,8 @@ structure MultiRel (r d base S w₁ w₂ : ℕ) (src : Data r) (tgt : Data (mult
   /-- Target memory `[base, base + packedWords S w₁ w₂)` tightly packs `src.mem[0, S)`. -/
   packed : PackedMem base S w₁ w₂ src.mem tgt.mem
 
-private theorem multiRel_frame_ge {r d base S w₁ w₂ : ℕ} {src : Data r}
+/-- `MultiRel` is preserved when memory and registers strictly below `r * d + 2` are unchanged. -/
+theorem multiRel_frame_ge {r d base S w₁ w₂ : ℕ} {src : Data r}
     {x y : Data (multiRegs r d)} (hrel : MultiRel r d base S w₁ w₂ src x) (hyb : y.Bounded w₂)
     (hregs : ∀ j : Fin (multiRegs r d), j.val < r * d + 2 → y.regs j = x.regs j)
     (hmem : y.mem = x.mem) : MultiRel r d base S w₁ w₂ src y where
