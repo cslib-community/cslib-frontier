@@ -43,8 +43,8 @@ on `[-2, 2]` with density `ρ_sc(x) = √(4 - x²) / (2π)` [Wigner][Wigner1955]
 3. **Cumulative distribution function and classical quantiles**:
    `semicircleCDF x = ∫_{(-∞, x]} ρ_sc`
    is continuous, monotone, strictly increasing on `[-2, 2]`, equals `0` on `(-∞, -2]` and `1` on
-   `[2, ∞)`, satisfies a quantitative linear lower bound in the bulk `[-2 + κ, 2 - κ]`, and defines
-   unique classical semicircle quantiles `semicircleQuantile m k ∈ (-2, 2)` at level
+   `[2, ∞)`, satisfies a quantitative linear lower bound in the bulk `[-2 + κ, 2 - κ]` (`0 ≤ κ`),
+   and defines unique classical semicircle quantiles `semicircleQuantile m k ∈ (-2, 2)` at level
    `(k + 1 / 2) / m` for every `k : Fin m` [Erdős, Yau, and Yin, Section 2][ErdosYauYin2012].
 
 ## Main definitions
@@ -817,18 +817,20 @@ theorem strictMonoOn_semicircleCDF : StrictMonoOn semicircleCDF (Icc (-2) 2) := 
     ⟨(a + b) / 2, ⟨by linarith, by linarith⟩,
       wignerSemicircleDensity_pos (abs_lt.mpr ⟨by linarith [ha.1], by linarith [hb.2]⟩)⟩
 
-/-- Bulk lower bound on `wignerSemicircleDensity`: whenever `|x| ≤ 2 - κ`,
+/-- Bulk lower bound on `wignerSemicircleDensity`: whenever `0 ≤ κ` and `|x| ≤ 2 - κ`,
 `√(κ * (4 - κ)) / (2π) ≤ wignerSemicircleDensity x`. -/
-theorem wignerSemicircleDensity_bulk_lower_bound {κ x : ℝ} (hx : |x| ≤ 2 - κ) :
+theorem wignerSemicircleDensity_bulk_lower_bound {κ x : ℝ} (hκ : 0 ≤ κ) (hx : |x| ≤ 2 - κ) :
     √(κ * (4 - κ)) / (2 * π) ≤ wignerSemicircleDensity x := by
-  rw [wignerSemicircleDensity_eq_div]
+  have hx2 : |x| ≤ 2 := by linarith
+  simp only [wignerSemicircleDensity, hx2, ↓reduceIte]
   refine div_le_div_of_nonneg_right (sqrt_le_sqrt ?_) (by positivity)
   have hsq : |x| ^ 2 ≤ (2 - κ) ^ 2 :=
     pow_le_pow_left₀ (abs_nonneg x) hx 2
   nlinarith [sq_abs x]
 
-/-- Quantitative linear growth of `semicircleCDF` across a bulk interval `[a, b] ⊆ [-2+κ, 2-κ]`. -/
-theorem semicircleCDF_sub_ge_bulk {κ a b : ℝ}
+/-- Quantitative linear growth of `semicircleCDF` across a bulk interval `[a, b] ⊆ [-2 + κ, 2 - κ]`
+(`0 ≤ κ`). -/
+theorem semicircleCDF_sub_ge_bulk {κ a b : ℝ} (hκ : 0 ≤ κ)
     (ha : |a| ≤ 2 - κ) (hb : |b| ≤ 2 - κ) (hab : a ≤ b) :
     (√(κ * (4 - κ)) / (2 * π)) * (b - a) ≤ semicircleCDF b - semicircleCDF a := by
   rw [semicircleCDF_sub_eq_setIntegral hab]
@@ -840,7 +842,7 @@ theorem semicircleCDF_sub_ge_bulk {κ a b : ℝ}
           integrable_wignerSemicircleDensity.integrableOn measurableSet_Ioc fun t ht => ?_
         have hta := abs_le.mp ha
         have htb := abs_le.mp hb
-        exact wignerSemicircleDensity_bulk_lower_bound
+        exact wignerSemicircleDensity_bulk_lower_bound hκ
           (abs_le.mpr ⟨by linarith [ht.1], by linarith [ht.2]⟩)
 
 /-- Every classical quantile level `(k + 1 / 2) / m` (`k : Fin m`) is attained at a unique point

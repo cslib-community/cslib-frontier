@@ -44,7 +44,8 @@ theorem density_boundaries_and_bulk :
       rw [show (4 : ℝ) - 0 ^ 2 = 2 ^ 2 by norm_num, sqrt_sq (by norm_num)]
     simp only [wignerSemicircleDensity, abs_zero, show (0 : ℝ) ≤ 2 by norm_num, ↓reduceIte, hsqrt]
     field_simp [pi_ne_zero]
-  · have hbulk := wignerSemicircleDensity_bulk_lower_bound (κ := 1) (x := 1 / 2) (by norm_num)
+  · have hbulk := wignerSemicircleDensity_bulk_lower_bound (κ := 1) (x := 1 / 2)
+      (by norm_num) (by norm_num)
     simpa [show (1 : ℝ) * (4 - 1) = 3 by norm_num] using hbulk
 
 /-- First five even moments `1, 1, 2, 5, 14` (Catalan numbers `C_0` through `C_4`) and vanishing
@@ -136,7 +137,7 @@ theorem cdf_boundaries_and_bulk_growth :
     semicircleCDF_eq_one_of_ge (by norm_num),
     strictMonoOn_semicircleCDF (by norm_num) (by norm_num) (by norm_num), ?_⟩
   have hbulk := semicircleCDF_sub_ge_bulk (κ := 1) (a := -1) (b := 1)
-    (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   have hsimp : √(1 * (4 - 1)) / (2 * π) * (1 - (-1 : ℝ)) = √3 / π := by
     rw [show (1 : ℝ) * (4 - 1) = 3 by norm_num]
     field_simp [pi_ne_zero]
