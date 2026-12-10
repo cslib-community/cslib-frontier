@@ -9792,6 +9792,7 @@ public import CslibFrontier.Foundations.Combinatorics.GreedySchedules
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformFlow
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Model
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.InitFirstSetup
+public import CslibFrontier.Logics.FirstOrder.Ordered.String
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Deletion
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ProtocolArthur
 public import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound.UnitaryPacking
@@ -12849,6 +12850,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 public import CslibFrontier.Crypto.Primitives.Garbling.Foundations
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
+public import CslibFrontier.Computability.Complexity.Reduction.FirstOrderString
 public import CslibFrontier.Probability.PMF.MultiplyHigh
 public import CslibFrontier.Crypto.Protocols.HessIBS.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Words
@@ -13802,6 +13804,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Chosen
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.RehashBounds
 public import CslibFrontier.Languages.SQL.IndexedIntEquality
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation
+public import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.Diagonal
 public import CslibFrontier.Computability.Circuit.Boolean.ModMajority
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelEfficiency
