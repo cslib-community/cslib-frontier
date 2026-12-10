@@ -21,12 +21,13 @@ not. This is the blocking lemma, which [GaleSotomayor1985] credit to J. S. Hwang
 
 Consequences in this file:
 
-* weak Pareto optimality of deferred acceptance for the proposers ([Roth1982], Theorem 6): no
-  matching makes every proposer strictly better off;
+* weak Pareto optimality of deferred acceptance for the proposers ([Roth1982], Theorem 6, locator
+  not verified): no matching makes every proposer strictly better off;
 * coalitional strategy-proofness of deferred acceptance for the proposers [DubinsFreedman1981]:
   no nonempty coalition of proposers can misreport so that, in some stable matching of the
   reported instance, every member gets a partner it truly prefers to its deferred-acceptance
-  partner; in particular no single proposer gains by misreporting ([Roth1982], Theorem 5).
+  partner; in particular no single proposer gains by misreporting ([Roth1982], Theorem 5, locator
+  not verified).
 
 The misreported instances are built with `Instance.updatePropPref` from `Basic`.
 
@@ -42,7 +43,7 @@ The misreported instances are built with `Instance.updatePropPref` from `Basic`.
 * [DubinsFreedman1981]
 * [GaleSotomayor1985]
 * [GusfieldIrving1989]
-* [Roth1982]
+* [Roth1982] (internal theorem locators not verified against primary PDF)
 -/
 
 public section
@@ -85,9 +86,9 @@ theorem exists_isBlockingPair_of_lt {μ : Matching n} {q₀ : Fin n}
 
 /-! ### Consequences -/
 
-/-- Weak Pareto optimality of deferred acceptance for the proposers ([Roth1982], Theorem 6): when
-there is at least one proposer, no matching gives every proposer a partner it strictly prefers to
-its deferred-acceptance partner. -/
+/-- Weak Pareto optimality of deferred acceptance for the proposers ([Roth1982], Theorem 6,
+locator not verified): when there is at least one proposer, no matching gives every proposer a
+partner it strictly prefers to its deferred-acceptance partner. -/
 theorem not_forall_propRank_lt_deferredAcceptance [NeZero n] (μ : Matching n) :
     ¬ ∀ p, I.propRank p (μ p) < I.propRank p (I.deferredAcceptance p) := by
   intro h
@@ -123,7 +124,7 @@ theorem propRank_deferredAcceptance_le_of_isStable_updatePropPref (p : Fin n)
     (C := {p}) rfl (fun q hq => Function.update_of_ne hq _ _) ⟨p, rfl⟩ hμ fun _ hq => hq ▸ h
 
 /-- Truthful reporting is a dominant strategy for each proposer under deferred acceptance
-([DubinsFreedman1981]; [Roth1982], Theorem 5). -/
+([DubinsFreedman1981]; [Roth1982], Theorem 5, locator not verified). -/
 theorem propRank_deferredAcceptance_le_updatePropPref (p : Fin n) (π : Equiv.Perm (Fin n)) :
     I.propRank p (I.deferredAcceptance p) ≤
       I.propRank p ((I.updatePropPref p π).deferredAcceptance p) :=

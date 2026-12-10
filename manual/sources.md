@@ -8827,6 +8827,15 @@ The executable finite PEO check requires decidable vertex equality and adjacency
 Empty and disconnected graphs are included.
 The implementation uses Boolean-list labels and the proof uses the four-point property from [Brandstädt–Dragan–Nicolai](#brandstadtdragannicolai97), rather than the partition-refinement implementation; no time or space bound is claimed.
 
+<a id="roth1982"></a>
+## roth1982
+
+Alvin E. Roth.
+"The Economics of Matching: Stability and Incentives."
+*Mathematics of Operations Research* 7(4), 617–628, 1982 (bibliography key `Roth1982`). https://doi.org/10.1287/moor.7.4.617 . Bibliographic metadata only (`references.bib`); the publisher's full text is paywalled and was not inspected directly, so internal theorem numbers (Theorems 3, 5 and 6) are unverified (locator not verified).
+Distinct from [roth82](#roth82) (`Roth1982Indivisible`, *Economics Letters* 9(2), 1982).
+Cited in [Blocking.lean](../CslibFrontier/Algorithms/Lean/StableMatching/Blocking.lean), [Incentives.lean](../CslibFrontier/Algorithms/Lean/StableMatching/Incentives.lean), [RothImpossibility.lean](../CslibFrontier/Algorithms/Lean/StableMatching/RothImpossibility.lean) and [Incomplete/Incentives.lean](../CslibFrontier/Algorithms/Lean/StableMatching/Incomplete/Incentives.lean) for impossibility of simultaneous stability and two-sided strategy-proofness, proposer strategy-proofness of proposer-proposing deferred acceptance, and weak Pareto optimality for the proposing side.
+
 <a id="roth82"></a>
 ## roth82
 
