@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
-public import CslibFrontier.Foundations.Quantum.DensityMatrix.Product
+public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 import CslibFrontier.Tactic.PolyTime
 

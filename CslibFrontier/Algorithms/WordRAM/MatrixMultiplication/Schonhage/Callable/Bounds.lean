@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Flat
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
 import CslibFrontier.Tactic.LinarithCast
 
 /-!

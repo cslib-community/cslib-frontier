@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabPool
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Slab Promotion Loop in `Memory.Prog`
@@ -141,6 +139,112 @@ def PromoteStepGenPre (w : ℕ) : (DictParams × (ℕ × ℕ)) × ℕ → Memory
     PromoteStepGenPre w ((mkDictParams U V w₀ n_max h_space, d1), d2) s ↔
       PromoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s := Iff.rfl
 
+/-- Array payload invariant at iteration `k ≤ slabSize n_max` of the slab-promotion loop. -/
+structure PromoteArrInv {α : Type*} (n_max b : ℕ) (gm₀ : ℕ → ℕ) (arr₀ : ℕ → α)
+    (k : ℕ) (gm : ℕ → ℕ) (arr : ℕ → α) : Prop where
+  other_bucket : ∀ b' < numBuckets n_max, b' ≠ b → ∀ j < bCount n_max gm₀ b',
+    arr (slotOf n_max gm b' j) = arr₀ (slotOf n_max gm₀ b' j)
+  same_slabs : ∀ j < gm₀ (gmQIdx b) * slabSize n_max,
+    arr (slotOf n_max gm b j) = arr₀ (slotOf n_max gm₀ b j)
+  low_tail : ∀ u < slabSize n_max - k,
+    arr (slotOf n_max gm b (gm₀ (gmQIdx b) * slabSize n_max + u)) =
+      arr₀ (slotOf n_max gm₀ b (gm₀ (gmQIdx b) * slabSize n_max + u))
+  high_tail : ∀ u < slabSize n_max - k,
+    arr (slotOf n_max gm b (gm₀ (gmQIdx b) * slabSize n_max + (slabSize n_max + u))) =
+      arr₀ (slotOf n_max gm₀ b (gm₀ (gmQIdx b) * slabSize n_max + (slabSize n_max + u)))
+  shifted_tail : ∀ u, slabSize n_max - k ≤ u → u < slabSize n_max →
+    arr (slotOf n_max gm b (gm₀ (gmQIdx b) * slabSize n_max + u)) =
+      arr₀ (slotOf n_max gm₀ b (gm₀ (gmQIdx b) * slabSize n_max + (slabSize n_max + u)))
+  new_slab : ∀ k' < k,
+    arr (gm₀ 0 * slabSize n_max + k') =
+      arr₀ (slotOf n_max gm₀ b (gm₀ (gmQIdx b) * slabSize n_max + (slabSize n_max - 1 - k')))
+
+/-- Loop invariant at step `k ≤ slabSize n_max` of `promoteLoopProg`. -/
+structure PromoteLoopInv (U V w₀ n_max h_space base b : ℕ) (s₀ : Memory.State)
+    (k : ℕ) (s : Memory.State) : Prop where
+  b_lt : b < numBuckets n_max
+  k_le : k ≤ slabSize n_max
+  frontier_eq : s.frontier = s₀.frontier
+  mem_out : ∀ a, ¬(base + offQuot h_space ≤ a ∧
+    a < base + totalSpace U V w₀ n_max h_space) → s.mem a = s₀.mem a
+  lm_eq : lmAt base U V w₀ n_max h_space s.mem = lmAt base U V w₀ n_max h_space s₀.mem
+  tail_bij : TailBijection n_max (gmAt base U V w₀ n_max h_space s.mem)
+    (fun b' => gmAt base U V w₀ n_max h_space s.mem (gmRIdx b'))
+    (gmAt base U V w₀ n_max h_space s.mem 1)
+  slab_bij : SlabBijection n_max (gmAt base U V w₀ n_max h_space s.mem)
+    (fun b' => gmAt base U V w₀ n_max h_space s.mem (gmQIdx b'))
+    (gmAt base U V w₀ n_max h_space s.mem 0)
+  gm0_eq : gmAt base U V w₀ n_max h_space s.mem 0 = gmAt base U V w₀ n_max h_space s₀.mem 0
+  gm1_eq : gmAt base U V w₀ n_max h_space s.mem 1 + k = gmAt base U V w₀ n_max h_space s₀.mem 1
+  rb_eq : gmAt base U V w₀ n_max h_space s.mem (gmRIdx b) = 2 * slabSize n_max - k
+  r_other : ∀ b' < numBuckets n_max, b' ≠ b →
+    gmAt base U V w₀ n_max h_space s.mem (gmRIdx b') =
+      gmAt base U V w₀ n_max h_space s₀.mem (gmRIdx b')
+  q_eq : ∀ b' < numBuckets n_max,
+    gmAt base U V w₀ n_max h_space s.mem (gmQIdx b') =
+      gmAt base U V w₀ n_max h_space s₀.mem (gmQIdx b')
+  tot_le : gmAt base U V w₀ n_max h_space s.mem 0 * slabSize n_max + k +
+    gmAt base U V w₀ n_max h_space s.mem 1 ≤ n_max
+  quot_inv : PromoteArrInv n_max b (gmAt base U V w₀ n_max h_space s₀.mem)
+    (quotAt base U w₀ n_max h_space s₀.mem) k
+    (gmAt base U V w₀ n_max h_space s.mem) (quotAt base U w₀ n_max h_space s.mem)
+  val_inv : PromoteArrInv n_max b (gmAt base U V w₀ n_max h_space s₀.mem)
+    (valAt base U V w₀ n_max h_space s₀.mem) k
+    (gmAt base U V w₀ n_max h_space s.mem) (valAt base U V w₀ n_max h_space s.mem)
+
+/-- Parameter-free wrapper for `iterate promoteStepGenProg` with signature
+`(((dp, (base, b)), k), m) → Memory.Prog ℕ` matching `Realizes.iterate₀`. -/
+def promoteLoopGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ := fun ((ctx, k), m) =>
+  iterate promoteStepGenProg ctx m k
+
+/-- Wrapper for `iterate (promoteStepProg U V w n_max h_space)` with signature
+`(((base, b), k), m) → Memory.Prog ℕ` matching `Realizes.iterate₀`. -/
+@[expose]
+def promoteLoopProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
+  fun ((ctx, k), m) => iterate (promoteStepProg U V w n_max h_space) ctx m k
+
+/-- Parameter-free `Memory.Prog` operation promoting `K = slabSize n_max` tail items of bucket
+`b = d.2.2` at `base = d.2.1` into a new full slab. -/
+@[expose]
+def promoteSlabGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog Unit := do
+  let _ ← promoteLoopGenProg ((d, 0), dpSlabSize d.1)
+  gmPushSlabGenProg d
+
+/-- `Memory.Prog` operation promoting `K = slabSize n_max` tail items of bucket `b = d.2` at
+`base = d.1` (`gm (gmRIdx b) = 2 * K`) into a new full slab via `promoteLoopProg` followed by
+`gmPushSlabProg`. -/
+@[expose]
+def promoteSlabProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog Unit :=
+  promoteSlabGenProg (mkDictParams U V w n_max h_space, d)
+
+/-- Pure entry invariant for `promoteSlabProg`. -/
+@[expose]
+def PromoteSlabInv (U V w₀ n_max h_space base b : ℕ) (s : Memory.State) : Prop :=
+  let gm := gmAt base U V w₀ n_max h_space s.mem
+  b < numBuckets n_max ∧
+  TailBijection n_max gm (fun b' => gm (gmRIdx b')) (gm 1) ∧
+  SlabBijection n_max gm (fun b' => gm (gmQIdx b')) (gm 0) ∧
+  gm (gmRIdx b) = 2 * slabSize n_max ∧
+  (∀ b' < numBuckets n_max, b' ≠ b →
+    gm (gmRIdx b') < tailCapPerBucket n_max ∧
+    (0 < gm (gmQIdx b') → 1 ≤ gm (gmRIdx b'))) ∧
+  gm 0 * slabSize n_max + gm 1 ≤ n_max
+
+/-- Precondition for `promoteSlabProg` in `Realizes`. -/
+@[expose]
+def PromoteSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : Prop :=
+  DictEnvGen w (mkDictParams U V w₀ n_max h_space) base ∧
+  PromoteSlabInv U V w₀ n_max h_space base b s ∧
+  0 < bucketBits n_max
+
+/-- Parameter-free precondition for `promoteSlabGenProg`. -/
+@[expose]
+def PromoteSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
+  fun (dp, (base, b)) s =>
+  DictEnvGen w dp base ∧
+  PromoteSlabInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b s ∧
+  0 < bucketBits (dpNMax dp)
+
 /-- Execute promotion using only readback and individual state equations. Keeping the five
 intermediate states abstract prevents equality checking from evaluating the packed writes or
 `removeLastTailItemProg`; the invariant proof supplies their semantic effects separately. -/
@@ -179,7 +283,8 @@ private theorem promoteStepProg_exec {U V w n_max h_space base b k : ℕ}
         (promoteStepProg U V w n_max h_space ((base, b), k)) = k + 1 ∧
     (Memory.spec 0).clientState s
         (promoteStepProg U V w n_max h_space ((base, b), k)) = s₅ := by
-  simp only [promoteStepProg, promoteStepGenProg, p_slabSizeSubOne_mk, p_slabSize_mk,
+  dsimp only [promoteStepProg, promoteStepGenProg]
+  simp only [p_slabSizeSubOne_mk, p_slabSize_mk,
     p_gmTailPtrBase_mk, p_tailCap_mk, p_nMaxSubOne_mk, readGMGenProg_mk, readQuotGenProg_mk,
     readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk, removeLastTailItemGenProg_mk]
   refine ⟨by simp only [StateTransitionSpec.clientResult_bind,
@@ -228,7 +333,8 @@ private theorem promoteStep_index_bounds {U V w n_max h_space base b k : ℕ}
   have htu_lt := htail.ptr_lt b hb (slabSize n_max - 1 - k) (by omega)
   have httop_lt := htail.ptr_lt b hb (slabSize n_max + (slabSize n_max - 1 - k)) (by omega)
   exact ⟨hr_top_cap, gmTailPtrIdx_lt hb_pos hb (by omega), gmTailPtrIdx_lt hb_pos hb hr_top_cap,
-    by wram_omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+    Nat.zero_lt_of_lt (gmTailPtrIdx_lt hb_pos hb hr_top_cap), by omega, by omega, by omega,
+    by omega, by omega, by omega, by omega⟩
 
 /-- Under `PromoteStepInv U V w n_max h_space base b k s` (`k < slabSize n_max`,
 `gm (gmRIdx b) = 2 * slabSize n_max - k`), `promoteStepProg` returns `k + 1` in `memoryCost = 66`
@@ -309,9 +415,9 @@ theorem promoteStepProg_effect {U V w n_max h_space base b k : ℕ}
     by rw [hl5, hl4, hl3, hl2, hl1],
     by rw [hg5, hg4, hg3, hgm2]⟩
   have ha_q : ¬(base + offQuot h_space ≤ a ∧ a < base + offVal U w n_max h_space) := by
-    wram_omega [ha]
+    dsimp only [offQuot, offVal, offLM, offGM, totalSpace] at ha ⊢; omega
   have ha_v : ¬(base + offVal U w n_max h_space ≤ a ∧ a < base + offLM U V w n_max h_space) := by
-    wram_omega [ha]
+    dsimp only [offQuot, offVal, offLM, offGM, totalSpace] at ha ⊢; omega
   rw [hout5 a ha_v, hout4 a ha_q, hout3 a ha, hout2 a ha_v, hout1 a ha_q]
 
 /-- Bounds for the reads and writes of `promoteStepProg`, stated on the results of its reads,
@@ -388,43 +494,27 @@ theorem realizes_promoteStepGen :
     [realizes_readGMGen, realizes_readQuotGen, realizes_writeQuotGen, realizes_readValGen,
       realizes_writeValGen, realizes_removeLastTailItemGen]
   all_goals (
-    rcases d with ⟨⟨dp, d1⟩, d2⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    simpDictParamsWith [promoteStepGenPre_mk, removeLastTailItemGenPre_mk,
-      removeLastTailItemGenProg_mk]
-    obtain ⟨hdict, hinv, hbp⟩ := h
-    obtain ⟨hk, _, hpu, hpt, h0, htu, httop, hgu, hgtop, hgslab, htail', hr1, hk1⟩ :=
-      promoteStep_bounds hw ⟨hinv, hbp⟩
+    rcases d with ⟨⟨dp, ⟨base, b⟩⟩, k⟩
+    dsimp only [PromoteStepGenPre] at h
     first
-    | exact hdict
-    | with_reducible assumption
-    | exact ⟨hdict, htail', hinv.1, hr1, hbp⟩
-    | exact fits_of_le_globalMetaLen hdict hbp hw hnU hU hpu.le
-    | exact fits_of_le_globalMetaLen hdict hbp hw hnU hU hpt.le
-    | exact fits_of_le_max_n_one hdict hw hnU hU (hgslab.le.trans (le_max_left n_max 1))
-    | exact fits_of_le_max_n_one hdict hw hnU hU hk1)
+    | with_reducible exact h.1
+    | (obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
+       obtain ⟨hdict, hinv, hbp⟩ := h
+       dsimp only [p_U_mk, p_V_mk, p_w_mk, p_nMax_mk, p_hSpace_mk] at hinv hbp
+       simp only [p_slabSizeSubOne_mk, p_slabSize_mk, p_gmTailPtrBase_mk, p_tailCap_mk,
+         p_nMaxSubOne_mk, p_nMax_mk, readGMGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk,
+         removeLastTailItemGenPre_mk]
+       obtain ⟨hk, _, hpu, hpt, h0, htu, httop, hgu, hgtop, hgslab, htail', hr1, hk1⟩ :=
+         promoteStep_bounds hw ⟨hinv, hbp⟩
+       first
+       | with_reducible assumption
+       | exact ⟨hdict, htail', hinv.1, hr1, hbp⟩
+       | exact fits_of_le_globalMetaLen hdict hbp hw hnU hU hpu.le
+       | exact fits_of_le_globalMetaLen hdict hbp hw hnU hU hpt.le
+       | exact fits_of_le_max_n_one hdict hw hnU hU (hgslab.le.trans (le_max_left n_max 1))
+       | exact fits_of_le_max_n_one hdict hw hnU hU hk1))
 
 /-! ## Section 2: `PromoteArrInv`, `PromoteLoopInv`, and `promoteSlabProg` -/
-
-/-- Array payload invariant at iteration `k ≤ slabSize n_max` of the slab-promotion loop. -/
-structure PromoteArrInv {α : Type*} (n_max b : ℕ) (gm₀ : ℕ → ℕ) (arr₀ : ℕ → α)
-    (k : ℕ) (gm : ℕ → ℕ) (arr : ℕ → α) : Prop where
-  other_bucket : ∀ b' < numBuckets n_max, b' ≠ b → ∀ j < bCount n_max gm₀ b',
-    arr (slotOf n_max gm b' j) = arr₀ (slotOf n_max gm₀ b' j)
-  same_slabs : ∀ j < gm₀ (gmQIdx b) * slabSize n_max,
-    arr (slotOf n_max gm b j) = arr₀ (slotOf n_max gm₀ b j)
-  low_tail : ∀ u < slabSize n_max - k,
-    arr (slotOf n_max gm b (gm₀ (gmQIdx b) * slabSize n_max + u)) =
-      arr₀ (slotOf n_max gm₀ b (gm₀ (gmQIdx b) * slabSize n_max + u))
-  high_tail : ∀ u < slabSize n_max - k,
-    arr (slotOf n_max gm b (gm₀ (gmQIdx b) * slabSize n_max + (slabSize n_max + u))) =
-      arr₀ (slotOf n_max gm₀ b (gm₀ (gmQIdx b) * slabSize n_max + (slabSize n_max + u)))
-  shifted_tail : ∀ u, slabSize n_max - k ≤ u → u < slabSize n_max →
-    arr (slotOf n_max gm b (gm₀ (gmQIdx b) * slabSize n_max + u)) =
-      arr₀ (slotOf n_max gm₀ b (gm₀ (gmQIdx b) * slabSize n_max + (slabSize n_max + u)))
-  new_slab : ∀ k' < k,
-    arr (gm₀ 0 * slabSize n_max + k') =
-      arr₀ (slotOf n_max gm₀ b (gm₀ (gmQIdx b) * slabSize n_max + (slabSize n_max - 1 - k')))
 
 theorem promoteArrInv_zero {α : Type*} (n_max b : ℕ) (gm₀ : ℕ → ℕ) (arr₀ : ℕ → α) :
     PromoteArrInv n_max b gm₀ arr₀ 0 gm₀ arr₀ := by
@@ -451,9 +541,10 @@ private theorem slotOf_slab_lt_nslabs_mul {n_max b' j : ℕ} {gm : ℕ → ℕ}
   have hK_pos : 0 < slabSize n_max := slabSize_pos n_max
   unfold slotOf
   rw [ite_eq_right hb0, ite_eq_left hj]
-  have hs_lt : j / slabSize n_max < gm (gmQIdx b') := by stride_omega
-  have := hslab.ptr_lt b' hb' _ hs_lt
-  stride_omega
+  have hs_lt : j / slabSize n_max < gm (gmQIdx b') :=
+    Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hj)
+  have hptr := hslab.ptr_lt b' hb' _ hs_lt
+  exact Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hptr (by omega)
 
 theorem promoteArrInv_step {α : Type*} {n_max b k : ℕ} {gm₀ gm : ℕ → ℕ} {arr₀ arr : ℕ → α}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) (hk : k < slabSize n_max)
@@ -575,39 +666,6 @@ theorem promoteArrInv_step {α : Type*} {n_max b k : ℕ} {gm₀ gm : ℕ → �
       rw [Function.update_of_ne (by omega), hlow]
       exact harr.new_slab k' (by omega)
 
-/-- Loop invariant at step `k ≤ slabSize n_max` of `promoteLoopProg`. -/
-structure PromoteLoopInv (U V w₀ n_max h_space base b : ℕ) (s₀ : Memory.State)
-    (k : ℕ) (s : Memory.State) : Prop where
-  b_lt : b < numBuckets n_max
-  k_le : k ≤ slabSize n_max
-  frontier_eq : s.frontier = s₀.frontier
-  mem_out : ∀ a, ¬(base + offQuot h_space ≤ a ∧
-    a < base + totalSpace U V w₀ n_max h_space) → s.mem a = s₀.mem a
-  lm_eq : lmAt base U V w₀ n_max h_space s.mem = lmAt base U V w₀ n_max h_space s₀.mem
-  tail_bij : TailBijection n_max (gmAt base U V w₀ n_max h_space s.mem)
-    (fun b' => gmAt base U V w₀ n_max h_space s.mem (gmRIdx b'))
-    (gmAt base U V w₀ n_max h_space s.mem 1)
-  slab_bij : SlabBijection n_max (gmAt base U V w₀ n_max h_space s.mem)
-    (fun b' => gmAt base U V w₀ n_max h_space s.mem (gmQIdx b'))
-    (gmAt base U V w₀ n_max h_space s.mem 0)
-  gm0_eq : gmAt base U V w₀ n_max h_space s.mem 0 = gmAt base U V w₀ n_max h_space s₀.mem 0
-  gm1_eq : gmAt base U V w₀ n_max h_space s.mem 1 + k = gmAt base U V w₀ n_max h_space s₀.mem 1
-  rb_eq : gmAt base U V w₀ n_max h_space s.mem (gmRIdx b) = 2 * slabSize n_max - k
-  r_other : ∀ b' < numBuckets n_max, b' ≠ b →
-    gmAt base U V w₀ n_max h_space s.mem (gmRIdx b') =
-      gmAt base U V w₀ n_max h_space s₀.mem (gmRIdx b')
-  q_eq : ∀ b' < numBuckets n_max,
-    gmAt base U V w₀ n_max h_space s.mem (gmQIdx b') =
-      gmAt base U V w₀ n_max h_space s₀.mem (gmQIdx b')
-  tot_le : gmAt base U V w₀ n_max h_space s.mem 0 * slabSize n_max + k +
-    gmAt base U V w₀ n_max h_space s.mem 1 ≤ n_max
-  quot_inv : PromoteArrInv n_max b (gmAt base U V w₀ n_max h_space s₀.mem)
-    (quotAt base U w₀ n_max h_space s₀.mem) k
-    (gmAt base U V w₀ n_max h_space s.mem) (quotAt base U w₀ n_max h_space s.mem)
-  val_inv : PromoteArrInv n_max b (gmAt base U V w₀ n_max h_space s₀.mem)
-    (valAt base U V w₀ n_max h_space s₀.mem) k
-    (gmAt base U V w₀ n_max h_space s.mem) (valAt base U V w₀ n_max h_space s.mem)
-
 theorem promoteStepInv_of_loopInv {U V w₀ n_max h_space base b k : ℕ} {s₀ s : Memory.State}
     (hinv : PromoteLoopInv U V w₀ n_max h_space base b s₀ k s) (hk : k < slabSize n_max) :
     PromoteStepInv U V w₀ n_max h_space base b k s :=
@@ -632,17 +690,21 @@ theorem promoteLoopInv_step {U V w₀ n_max h_space base b k : ℕ} {s₀ s : Me
   have harr_step {arr₀ arr : ℕ → ℕ} :=
     promoteArrInv_step (arr₀ := arr₀) (arr := arr) hb_pos hinv.b_lt hk hinv.tail_bij hinv.slab_bij
       hinv.gm0_eq hinv.q_eq hinv.r_other hinv.rb_eq hinv.tot_le
-  exact ⟨hres, ⟨hinv.b_lt, by omega, hf.trans hinv.frontier_eq,
+  have hgm1 := hinv.gm1_eq
+  have htot := hinv.tot_le
+  refine ⟨hres, ⟨hinv.b_lt, by omega, hf.trans hinv.frontier_eq,
     fun a ha => (hout a ha).trans (hinv.mem_out a ha), hl.trans hinv.lm_eq,
-    hgm ▸ htail', hgm ▸ hslab',
+    hgm.symm ▸ htail', hgm.symm ▸ hslab',
     by rw [hgm, hpres.1, hinv.gm0_eq],
-    by rw [hgm, hpres.2.1]; have := hinv.gm1_eq; omega,
+    by rw [hgm, hpres.2.1]; omega,
     by rw [hgm, hpres.2.2.1, hinv.rb_eq]; omega,
     fun b' hb' hne => by rw [hgm, hpres.2.2.2.1 b' hb' hne, hinv.r_other b' hb' hne],
     fun b' hb' => by rw [hgm, hpres.2.2.2.2.1 b' hb', hinv.q_eq b' hb'],
-    by rw [hgm, hpres.1, hpres.2.1]; have := hinv.tot_le; omega,
-    hgm ▸ hq ▸ harr_step hinv.quot_inv,
-    hgm ▸ hv ▸ harr_step hinv.val_inv⟩⟩
+    by rw [hgm, hpres.1, hpres.2.1]; omega, ?_, ?_⟩⟩
+  · rw [hgm, hq]
+    exact harr_step hinv.quot_inv
+  · rw [hgm, hv]
+    exact harr_step hinv.val_inv
 
 theorem iterate_promoteStepProg_spec {U V w₀ n_max h_space w base b : ℕ} {s₀ : Memory.State}
     (hw : 0 < w₀) (hb_pos : 0 < bucketBits n_max) :
@@ -676,17 +738,6 @@ theorem iterate_promoteStepProg_spec {U V w₀ n_max h_space w base b : ℕ} {s�
       omega
     · simp only [iterationSafe, hres]
       exact ⟨⟨hdenv, promoteStepInv_of_loopInv hinv hk_lt, hb_pos⟩, hsafe hdenv⟩
-
-/-- Parameter-free wrapper for `iterate promoteStepGenProg` with signature
-`(((dp, (base, b)), k), m) → Memory.Prog ℕ` matching `Realizes.iterate₀`. -/
-def promoteLoopGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ := fun ((ctx, k), m) =>
-  iterate promoteStepGenProg ctx m k
-
-/-- Wrapper for `iterate (promoteStepProg U V w n_max h_space)` with signature
-`(((base, b), k), m) → Memory.Prog ℕ` matching `Realizes.iterate₀`. -/
-@[expose]
-def promoteLoopProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
-  fun ((ctx, k), m) => iterate (promoteStepProg U V w n_max h_space) ctx m k
 
 @[simp] theorem iterate_promoteStepGenProg_mk (U V w n_max h_space : ℕ)
     (d : ℕ × ℕ) (m k : ℕ) :
@@ -722,52 +773,10 @@ theorem realizes_promoteLoopGen :
     realizes_promoteStepGen
     one_le_memoryCost_promoteStepGenProg
 
-/-- Parameter-free `Memory.Prog` operation promoting `K = slabSize n_max` tail items of bucket
-`b = d.2.2` at `base = d.2.1` into a new full slab. -/
-@[expose]
-def promoteSlabGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog Unit := do
-  let _ ← promoteLoopGenProg ((d, 0), dpSlabSize d.1)
-  gmPushSlabGenProg d
-
-/-- `Memory.Prog` operation promoting `K = slabSize n_max` tail items of bucket `b = d.2` at
-`base = d.1` (`gm (gmRIdx b) = 2 * K`) into a new full slab via `promoteLoopProg` followed by
-`gmPushSlabProg`. -/
-@[expose]
-def promoteSlabProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog Unit :=
-  promoteSlabGenProg (mkDictParams U V w n_max h_space, d)
-
 @[simp] theorem promoteSlabGenProg_mk (U V w n_max h_space : ℕ) (d : ℕ × ℕ) :
     promoteSlabGenProg (mkDictParams U V w n_max h_space, d) =
       promoteSlabProg U V w n_max h_space d := by
   rfl
-
-/-- Pure entry invariant for `promoteSlabProg`. -/
-@[expose]
-def PromoteSlabInv (U V w₀ n_max h_space base b : ℕ) (s : Memory.State) : Prop :=
-  let gm := gmAt base U V w₀ n_max h_space s.mem
-  b < numBuckets n_max ∧
-  TailBijection n_max gm (fun b' => gm (gmRIdx b')) (gm 1) ∧
-  SlabBijection n_max gm (fun b' => gm (gmQIdx b')) (gm 0) ∧
-  gm (gmRIdx b) = 2 * slabSize n_max ∧
-  (∀ b' < numBuckets n_max, b' ≠ b →
-    gm (gmRIdx b') < tailCapPerBucket n_max ∧
-    (0 < gm (gmQIdx b') → 1 ≤ gm (gmRIdx b'))) ∧
-  gm 0 * slabSize n_max + gm 1 ≤ n_max
-
-/-- Precondition for `promoteSlabProg` in `Realizes`. -/
-@[expose]
-def PromoteSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : Prop :=
-  DictEnvGen w (mkDictParams U V w₀ n_max h_space) base ∧
-  PromoteSlabInv U V w₀ n_max h_space base b s ∧
-  0 < bucketBits n_max
-
-/-- Parameter-free precondition for `promoteSlabGenProg`. -/
-@[expose]
-def PromoteSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
-  fun (dp, (base, b)) s =>
-  DictEnvGen w dp base ∧
-  PromoteSlabInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b s ∧
-  0 < bucketBits (dpNMax dp)
 
 @[simp] theorem promoteSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     PromoteSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
@@ -804,7 +813,11 @@ theorem slotOf_gmPushSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ 
       gmPushSlab n_max gm b (gmTailPtrIdx n_max b' r) = gm (gmTailPtrIdx n_max b' r) := by
     intro b' hb' r hr
     have hd_lt := mul_tailCapPerBucket_add_lt_maxTailItems hb' hr
-    exact hf.2.2.2.1 _ (by wram_omega) (by wram_omega)
+    refine hf.2.2.2.1 _ ?_ ?_
+    · dsimp only [gmTailPtrIdx, gmTailPtrFlatIdx]
+      omega
+    · dsimp only [gmTailPtrIdx, gmTailPtrFlatIdx, gmSlabMetaBase, gmTailOwnerBase]
+      omega
   intro b' hb' j hj
   rw [bCount_of_pos hb0 _ hb'] at hj
   by_cases hbeq : b' = b
@@ -817,7 +830,7 @@ theorem slotOf_gmPushSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ 
     split_ifs with hj_slab
     · have hs_lt : j / slabSize n_max < gmPushSlab n_max gm b (gmQIdx b) := by
         rw [hq_b_push, hq b hb]
-        stride_omega
+        exact Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hj_slab)
       by_cases hj_old : j < gm₀ (gmQIdx b) * slabSize n_max
       · have hs_ne : j / slabSize n_max ≠ gm (gmQIdx b) :=
           (hq b hb ▸ Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hj_old)).ne
@@ -825,21 +838,27 @@ theorem slotOf_gmPushSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ 
           ← harr.same_slabs j hj_old]
         simp only [slotOf, hb0, hq b hb, hj_old, ↓reduceIte]
       · set u := j - gm₀ (gmQIdx b) * slabSize n_max
-        have hu_lt : u < slabSize n_max := by stride_omega
+        have hu_lt : u < slabSize n_max := by rw [Nat.add_one_mul] at hj_slab; omega
         have hj_eq : j = gm₀ (gmQIdx b) * slabSize n_max + u := by omega
         obtain ⟨hs_eq, hmod_eq⟩ : j / slabSize n_max = gm (gmQIdx b) ∧ j % slabSize n_max = u := by
-          rw [hq b hb]
-          stride_omega [Nat.mul_comm (slabSize n_max) (j / slabSize n_max)]
+          rw [hq b hb, hj_eq, Nat.add_comm]
+          exact ⟨by rw [Nat.add_mul_div_right _ _ hK_pos, Nat.div_eq_of_lt hu_lt, Nat.zero_add],
+            by rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hu_lt]⟩
         rw [hptr b hb (j / slabSize n_max) hs_lt, ite_eq_left ⟨rfl, hs_eq⟩, hmod_eq, h0]
         have hsub : slabSize n_max - 1 - (slabSize n_max - 1 - u) = u := by omega
         simpa only [hsub, ← hj_eq] using harr.new_slab (slabSize n_max - 1 - u) (by omega)
     · set u := j - (gm₀ (gmQIdx b) + 1) * slabSize n_max
       have hu_lt : u < slabSize n_max := by omega
       have hu_cap : u < tailCapPerBucket n_max := by
-        unfold tailCapPerBucket; rw [ite_eq_right hb0]; omega
+        unfold tailCapPerBucket
+        rw [ite_eq_right hb0]
+        omega
       rw [htail_ptr b hb u hu_cap, ← slotOf_tail_add hb0 (hq b hb),
         harr.shifted_tail u (by omega) hu_lt]
-      congr 2; dsimp only [u]; stride_omega
+      refine congrArg (fun x => arr₀ (slotOf n_max gm₀ b x)) ?_
+      dsimp only [u]
+      rw [Nat.add_one_mul] at hj_slab ⊢
+      omega
   · have hq_b'_push : gmPushSlab n_max gm b (gmQIdx b') = gm (gmQIdx b') := by
       rw [hf.2.2.2.2.1 b' hb', ite_eq_right hbeq]
     rw [hq_b'_push, hf.2.2.1 b' hb', hq b' hb', hr_other b' hb' hbeq] at hj
@@ -894,8 +913,7 @@ theorem promoteSlabProg_effect {U V w n_max h_space base b : ℕ}
       (by omega) (promoteLoopInv_zero hpre)
   rw [Nat.zero_add] at hloopK
   set s₁ := (Memory.spec 0).clientState s
-    (promoteLoopProg U V w n_max h_space (((base, b), 0), slabSize n_max))
-  change PromoteLoopInv U V w n_max h_space base b s (slabSize n_max) s₁ at hloopK
+    (iterate (promoteStepProg U V w n_max h_space) (base, b) (slabSize n_max) 0)
   let gm₁ := gmAt base U V w n_max h_space s₁.mem
   have htot_push : (gm₁ 0 + 1) * slabSize n_max + gm₁ 1 ≤ n_max := by
     rw [Nat.add_one_mul]; have := hloopK.tot_le; omega
@@ -907,7 +925,7 @@ theorem promoteSlabProg_effect {U V w n_max h_space base b : ℕ}
   have hst : s' =
       (Memory.spec 0).clientState s₁ (gmPushSlabProg U V w n_max h_space (base, b)) := by
     simp only [s', promoteSlabProg, promoteSlabGenProg, p_slabSize_mk, promoteLoopGenProg_mk,
-      gmPushSlabGenProg_mk]
+      promoteLoopProg, gmPushSlabGenProg_mk]
     rw [StateTransitionSpec.clientState_bind]
   have hgm'_eq : gm' = gmPushSlab n_max gm₁ b := by dsimp only [gm']; rw [hst, hgm_push]
   have hf_fields := gmPushSlab_fields gm₁ hloopK.b_lt
@@ -949,7 +967,8 @@ theorem promoteSlabProg_effect {U V w n_max h_space base b : ℕ}
   refine ⟨by rw [hst, hf_push, hloopK.frontier_eq],
     fun a ha => by
       have ha' : ¬(base + offGM U V w n_max h_space ≤ a ∧
-          a < base + totalSpace U V w n_max h_space) := by wram_omega [ha]
+          a < base + totalSpace U V w n_max h_space) := by
+        dsimp only [offQuot, offVal, offLM, offGM, totalSpace] at ha ⊢; omega
       rw [hst, hout_push a ha', hloopK.mem_out a ha],
     by rw [hst, hl_push, hloopK.lm_eq],
     hinv2, hqb, hrb, hother, hbc,
@@ -975,9 +994,10 @@ theorem realizes_promoteSlabGen :
   · rcases d with ⟨base, b⟩
     have hloopK := (iterate_promoteStepProg_spec (w := w) hw h.2.2 (slabSize n_max) 0 s
       (by omega) (promoteLoopInv_zero h.2.1)).1
+    dsimp only [GmPushSlabPre, promoteLoopProg] at *
+    rw [Nat.zero_add] at hloopK
     have htot := hloopK.tot_le
     refine ⟨h.1, hloopK.slab_bij, h.2.1.1, nslabs_lt_maxFullSlabs_of_mul_le h.2.2 ?_, h.2.2⟩
-    dsimp only [GmPushSlabPre, promoteLoopProg] at htot ⊢
     rw [Nat.add_one_mul]
     omega
 

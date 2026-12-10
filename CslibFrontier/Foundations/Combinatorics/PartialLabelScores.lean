@@ -25,9 +25,13 @@ then gives a deterministic nonincreasing step when its explicit candidate list i
 first minimizer is at most the average (`argmin_le_expect`).
 The scores enumerate incidence/variable pairs, not full completions.
 
-This supplies score evaluation and one greedy step, not traversal of every choice index, an
-initial potential estimate, or a new complete schedule-existence theorem. Polynomial rational
-operation/bit-cost bounds and native machine certification remain separate obligations.
+This module supplies partial score evaluation and one greedy step. Initial potential estimates
+and schedule existence live in `CslibFrontier.Foundations.Combinatorics.UniformSchedules`, full
+slot traversal and deterministic schedule construction in
+`CslibFrontier.Foundations.Combinatorics.GreedySchedules`, and cleared-integer bit-cost bounds
+and native multi-tape Turing machine certification in
+`CslibFrontier.Computability.PolyTime.GreedySlotScore` and
+`CslibFrontier.Computability.PolyTime.GreedyLabelSchedule`.
 -/
 
 public section
@@ -264,7 +268,8 @@ theorem expect_partialGroupPotential_update {T V G : Type*} [Fintype T] [Decidab
   simp_rw [Finset.expect_sum_comm, expect_partialCoordinateCollision_update _ _ k _ _ hk]
 
 /-- The paper's normalized partial score, with `C = b + w`. Both normalization denominators
-remain explicit. This rational value carries no algorithmic cost certificate. -/
+remain explicit; its cleared-integer counterpart and polynomial-time bit-cost certificate live in
+`CslibFrontier.Computability.PolyTime.GreedySlotScore`. -/
 @[expose] def normalizedPartialScore {E V F T G : Type*} [Fintype E] [Fintype V]
     [DecidableEq V] [DecidableEq F] [Fintype T] [DecidableEq T] [Fintype G] [DecidableEq G]
     (edge : E → F × V) (varLabels : V → Option (T → G))

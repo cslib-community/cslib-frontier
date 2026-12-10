@@ -58,7 +58,7 @@ variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_r
 `scripts/check_dead_code.py --base REF` to catch newly introduced or refactor-orphaned unattributed
 `private` declarations under `CslibFrontier/` (exempting `import all` targets and `## Main ...`
 module-docstring entries) and orphaned `private def`/`abbrev` helpers under `CslibFrontierTests/`
-and `CslibFrontierKiCadTests/` (never `private theorem`/`lemma`; additionally exempting `: Unit` /
+(never `private theorem`/`lemma`; additionally exempting `: Unit` /
 `: PUnit` tactic-check `def`s, documented parameterless `where` structure witnesses, and
 `-- shake: keep`), unused plain private imports of tracked single-tactic `Mathlib.Tactic.*` and
 leaf pure-tactic `CslibFrontier.Tactic.*` modules (`TACTIC_IMPORTS`, excluding `public`, `meta`,
@@ -73,13 +73,14 @@ noted without blocking; `--ref TARGET` audits a committed revision without check
 `manual/programs-crypto-and-probability/assumptions.md`. Also on `pull_request` runs,
 `lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
-thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
+thresholds; `#5163`) and uploads `lean-advisory-notices` (including `scripts/parallel_defs.py` and
+Lean-native `scripts/frontier_lint.py tactics`) right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/proof_lengths.py` — also flagging long unnamed `example` proofs (`> 60` lines) and
 `;`-packing (crossing review thresholds, including newly added proofs with `>= 1` packed semicolon
 and modified proofs that newly cross or grow in raw and unpacked lines, or any modified proof adding
 net-new packed semicolons without reducing unpacked lines),
-`scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py` — reporting modified modules with
+`scripts/check_hub_impact.py` — reporting modified modules with
 `>= 500` transitive importers and newly added cross-topic `public import`s of low-fan-in heavy-leaf
 modules (`>= 100` incremental transitive public library dependencies),
 `scripts/check_pr_names.py`, `scripts/check_quality_pass.py` — checking post-`#10911` library PR
@@ -117,17 +118,14 @@ checks need not invoke quick mode.
 
 `lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in
 `CslibFrontierTests/`; the test library is built from a Lake glob, so there is no aggregator to update.
-Newly added test files under `CslibFrontierTests/` and `CslibFrontierKiCadTests/` must use
+Newly added test files under `CslibFrontierTests/` must use
 `module` (unless opting out with `-- module: exempt (<reason>)` for intentional internal,
 metaprogramming or axiom tests per `CONTRIBUTING.md`) and `-- upstream: local-only (<reason>)`
 (such as `-- upstream: local-only (tests)`), checked by `scripts/check_changed_files.py`.
-A test that reads a committed file with `include_str` goes in a dedicated small test library
-instead (as `CslibFrontierKiCadTests/` does for KiCad exports), with the file declared as an
-`[[input_file]]` (not a `.lean` file) in that library's `needs` in `lakefile.toml`, since Lake
-does not track `include_str` itself. Editing such a file then rebuilds only that library. A
-module of `CslibFrontierTests` (for KiCad, `CslibFrontierTests/KiCad.lean`) imports each of its
-modules so that `lake test` checks them, and the dedicated library does not import
-`CslibFrontierTests`.
+Any test that reads a committed file with `include_str` records the committed file's SHA-256
+hash in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`), rather than adding
+library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test
+module's cache trace), so regenerating a fixture updates and rebuilds the test module.
 
 ## File rules
 
@@ -136,7 +134,7 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    namespace `Turing`, everything else `Cslib.*` as upstream does.
 2. **File template:** use the Apache header below, `module`, an `-- upstream:` marker,
    `public import` for API dependencies and plain `import` for proof-only dependencies (newly added
-   test files under `CslibFrontierTests/` and `CslibFrontierKiCadTests/` likewise use `module` —
+   test files under `CslibFrontierTests/` likewise use `module` —
    unless opting out with `-- module: exempt (<reason>)` for intentional internal, metaprogramming
    or axiom tests per `CONTRIBUTING.md` — and `-- upstream: local-only (<reason>)`, checked by
    `scripts/check_changed_files.py`). After edits,
@@ -244,6 +242,14 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    format at their place in key order (`scripts/check_hygiene.py` checks the order and that every
    cited key has an entry), keeping bibliography and project-documentation changes in focused
    commits.
+8. **Subtree `AGENTS.md` guides.** Area-specific `AGENTS.md` files under
+   `CslibFrontier/<Area>/.../AGENTS.md` are local-only repository scaffolding (ignored by Lake and
+   `mk_all`, and omitted when upstreaming modules to `cslib`). They are **author-side operational
+   aids only and are never trusted review criteria** (`scripts/review_pr.py` enforces only root
+   `AGENTS.md` and `policy/` from the trusted base and disregards candidate-tree subtree guides).
+   Each file is capped at 4 KB LF-normalized (`scripts/check_hygiene.py`) so nested agent contexts
+   stay lean; keep rules operational and link to `policy/` and `manual/` rather than duplicating
+   prose.
 
 ## Staying current with upstream
 

@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDr
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Numbering
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.OriginalFaces
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexStars
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Foundations.Geometry.ComplementLogarithm
 import CslibFrontier.Foundations.Topology.RelativeComponents
-import Mathlib.Data.Finset.Sort
 import Mathlib.LinearAlgebra.AffineSpace.Ordered
 import Mathlib.MeasureTheory.Integral.CircleIntegral
 
@@ -85,22 +85,12 @@ private theorem exists_circle_breakpoints {ι : Type*} [Finite ι]
 private theorem mem_consecutive_interval {n : ℕ} (hn : 0 < n) {θ : Fin (n + 1) → ℝ}
     (hθ : Monotone θ) {a : ℝ} (ha : a ∈ Icc (θ 0) (θ (Fin.last n))) :
     ∃ i : Fin n, a ∈ Icc (θ i.castSucc) (θ i.succ) := by
-  classical
-  have ex : ∃ k : ℕ, ∃ hk : k < n + 1, a ≤ θ ⟨k, hk⟩ :=
-    ⟨n, Nat.lt_succ_self n, ha.2⟩
-  obtain ⟨hk, hka⟩ := Nat.find_spec ex
-  cases he : Nat.find ex with
-  | zero =>
-    have hzero : (⟨Nat.find ex, hk⟩ : Fin (n + 1)) = 0 := Fin.ext he
-    refine ⟨⟨0, hn⟩, ha.1, ?_⟩
-    exact (hzero ▸ hka).trans (hθ (Fin.zero_le _))
-  | succ k =>
-    have hkn : k < n := by omega
-    refine ⟨⟨k, hkn⟩, ?_, ?_⟩
-    · exact le_of_not_gt (fun hlt => Nat.find_min ex (by omega : k < Nat.find ex)
-        ⟨Nat.lt_succ_of_lt hkn, hlt.le⟩)
-    · have hs : (⟨Nat.find ex, hk⟩ : Fin (n + 1)) = (⟨k, hkn⟩ : Fin n).succ := Fin.ext he
-      exact hs ▸ hka
+  by_cases h0 : a ≤ θ 0
+  · exact ⟨⟨0, hn⟩, ha.1, h0.trans (hθ (Fin.zero_le _))⟩
+  · obtain ⟨k, -, hkn, hk0, hk1⟩ := Nat.exists_not_and_succ
+      (P := fun k => ∃ hk : k < n + 1, a ≤ θ ⟨k, hk⟩)
+      (Nat.zero_le n) (fun ⟨_, h⟩ => h0 h) ⟨Nat.lt_succ_self n, ha.2⟩
+    exact ⟨⟨k, hkn⟩, (not_le.mp fun h => hk0 ⟨Nat.lt_succ_of_lt hkn, h⟩).le, hk1.2⟩
 
 private theorem exists_circle_subdivision {ι : Type*} [Finite ι] {c : ℂ} {r : ℝ}
     (hr : 0 < r) (x : ι → ℂ) (hs : ∀ d, x d ∈ sphere c r) :

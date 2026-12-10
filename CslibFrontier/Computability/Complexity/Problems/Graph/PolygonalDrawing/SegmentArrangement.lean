@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColorsRayParity
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Germs
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityColors
-public import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
-public import CslibFrontier.Foundations.Geometry.Polygonal.SegmentRays
+public import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import CslibFrontier.Foundations.Geometry.Polygonal.Join
 import CslibFrontier.Tactic.LinarithCast
 

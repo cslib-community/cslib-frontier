@@ -7,10 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Interactive.Bundle
 public import CslibFrontier.Computability.Interactive.Sequential
+public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
+import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.PolynomialAgreement
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
@@ -46,6 +50,8 @@ development.
 * `Sumcheck.finalCheck`: final reduction for an `n`-variate polynomial `P` from `rel P n` to
   acceptance by evaluating `P` without interaction.
 * `Sumcheck.proof`: rounds zero through `n - 1`, by `Reduction.iterate`, followed by `finalCheck`.
+* `Sumcheck.samplers`, `Sumcheck.bundleRounds`, `Sumcheck.bundleVerifier`: challenge samplers
+  and bundled `k`-round sumcheck reduction parameterized by a statement component `θ`.
 
 ## Main results
 
@@ -56,6 +62,10 @@ development.
 * `Sumcheck.proof_complete`, `Sumcheck.proof_sound`: the end-to-end theorems, corollaries of the
   component theorems through the composition theorems. The soundness error `n * (d / |F|)` is the
   sum of the per-round errors, and no step of the composed protocol is reasoned about directly.
+* `Sumcheck.partialSum_zero_eq_sum`, `Sumcheck.samplers_iterate_round`,
+  `Sumcheck.bundleRounds_verifier`, `Sumcheck.bundleRounds_complete`,
+  `Sumcheck.bundleRounds_rbrSound`, `Sumcheck.toOuterMeasure_eval_eq_zero_le`: shared sumcheck
+  bundling and Schwartz–Zippel lemmas.
 
 ## References
 
@@ -309,5 +319,150 @@ theorem proof_sound (hP : ∀ j, P.degreeOf j ≤ d) :
   simp only [PerChallenge.sum_append, PerChallenge.sum_iterate, PerChallenge.sum, add_zero,
     Finset.sum_const, Finset.card_range, nsmul_eq_mul] at h
   exact h
+
+/-! ### Shared bundling, sampler, and Schwartz–Zippel helpers -/
+
+omit [Fintype F] [DecidableEq F] in
+/-- At round `0`, `partialSum P Fin.elim0` is the full Boolean-hypercube sum of `P`. -/
+theorem partialSum_zero_eq_sum :
+    partialSum P Fin.elim0 =
+      ∑ b : Fin n → Bool, MvPolynomial.eval (Cslib.BitString.bitPoint b) P := by
+  unfold partialSum
+  refine Fintype.sum_equiv (Equiv.piCongrLeft (fun _ => Bool) (finCongr (Nat.sub_zero n)))
+    (fun b : Fin (n - 0) → Bool => MvPolynomial.eval (point Fin.elim0 b) P)
+    (fun b : Fin n → Bool => MvPolynomial.eval (Cslib.BitString.bitPoint b) P) fun b => ?_
+  refine congrArg (MvPolynomial.eval · P) (funext fun j => ?_)
+  simp [point, Cslib.BitString.bitPoint, Cslib.BitString.bitVal, Equiv.piCongrLeft]
+
+/-- Challenge samplers for `k` rounds of sumcheck over `F`: `k` uniform draws from `F`. -/
+noncomputable def samplers (F : Type) [Field F] [Fintype F] :
+    (k : ℕ) → PerChallenge ProbComp (iterSpec (fun _ => roundSpec F) k)
+  | 0 => ()
+  | k + 1 => PerChallenge.append _ _ (samplers F k) (ProbComp.uniform F, ())
+
+/-- Running `k` iterated sumcheck rounds on any polynomial `P` uses `Sumcheck.samplers F k`. -/
+theorem samplers_iterate_round (k : ℕ) :
+    (Reduction.iterate (s := fun _ => roundSpec F) (S := Claim F) (W := fun _ => Unit)
+      (round d P) k).verifier.samplers = samplers F k := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    change PerChallenge.append (iterSpec (fun _ => roundSpec F) k) (roundSpec F)
+        (Reduction.iterate (s := fun _ => roundSpec F) (S := Claim F) (W := fun _ => Unit)
+          (round d P) k).verifier.samplers (ProbComp.uniform F, ()) =
+      PerChallenge.append _ _ (samplers F k) (ProbComp.uniform F, ())
+    rw [ih]
+
+private theorem verifier_iterate_round_eq {m : ℕ} (P : MvPolynomial (Fin n) F)
+    (Q : MvPolynomial (Fin m) F) (k : ℕ) :
+    (Reduction.iterate (s := fun _ => roundSpec F) (S := Claim F) (W := fun _ => Unit)
+        (round d P) k).verifier =
+      (Reduction.iterate (s := fun _ => roundSpec F) (S := Claim F) (W := fun _ => Unit)
+        (round d Q) k).verifier := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    change ((Reduction.iterate (s := fun _ => roundSpec F) (S := Claim F) (W := fun _ => Unit)
+          (round d P) k).verifier).append (round d P k).verifier =
+      ((Reduction.iterate (s := fun _ => roundSpec F) (S := Claim F) (W := fun _ => Unit)
+          (round d Q) k).verifier).append (round d Q k).verifier
+    rw [ih]
+    rfl
+
+/-- Bundled `k`-round sumcheck reduction on a polynomial family `P : Θ → MvPolynomial (Fin n) F`. -/
+noncomputable def bundleRounds {Θ : Type} (P : Θ → MvPolynomial (Fin n) F) (k : ℕ) :
+    Reduction OracleSpec.empty OracleSpec.empty (iterSpec (fun _ => roundSpec F) k)
+      (Σ _ : Θ, Claim F 0) Unit (Σ _ : Θ, Claim F k) Unit :=
+  Reduction.bundle (samplers F k) fun θ =>
+    Reduction.iterate (s := fun _ => roundSpec F) (S := Claim F) (W := fun _ => Unit)
+      (round d (P θ)) k
+
+/-- Witness-independent verifier for `bundleRounds`. -/
+noncomputable def bundleVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
+    (Θ : Type) (d k : ℕ) :
+    Verifier OracleSpec.empty (iterSpec (fun _ => roundSpec F) k)
+      (Σ _ : Θ, Claim F 0) (Σ _ : Θ, Claim F k) :=
+  Verifier.bundle (samplers F k) fun _ : Θ =>
+    (Reduction.iterate (s := fun _ => roundSpec F) (S := Claim F) (W := fun _ => Unit)
+      (round d (0 : MvPolynomial (Fin 0) F)) k).verifier
+
+/-- The verifier of `bundleRounds` depends only on `F`, `Θ`, `d`, and `k`. -/
+theorem bundleRounds_verifier {Θ : Type} (P : Θ → MvPolynomial (Fin n) F) (k : ℕ) :
+    (bundleRounds d P k).verifier = bundleVerifier F Θ d k := by
+  simp only [bundleRounds, bundleVerifier, Reduction.bundle]
+  congr 1
+  funext θ
+  exact verifier_iterate_round_eq d (P θ) (0 : MvPolynomial (Fin 0) F) k
+
+/-- Bundled `k`-round sumcheck (`k ≤ n`) is perfectly complete when every `P θ` has individual
+degrees at most `d`. -/
+theorem bundleRounds_complete {Θ : Type} {k : ℕ} (hk : k ≤ n)
+    (P : Θ → MvPolynomial (Fin n) F) (hP : ∀ θ j, (P θ).degreeOf j ≤ d) :
+    (bundleRounds d P k).Complete World.plain
+      (fun x _ => x.2 ∈ language (rel (P x.1) 0))
+      (fun y _ => y.2 ∈ language (rel (P y.1) k)) 0 := by
+  have h := Reduction.Complete.bundle
+    (smp := samplers F k)
+    (R := fun θ => Reduction.iterate (s := fun _ => roundSpec F) (S := Claim F)
+      (W := fun _ => Unit) (round d (P θ)) k)
+    (fun _θ => samplers_iterate_round d (P _θ) k)
+    (rel₁ := fun θ => rel (P θ) 0) (rel₂ := fun θ => rel (P θ) k) (ε := 0)
+    fun θ => by
+      simpa only [Finset.sum_const_zero] using
+        Reduction.Complete.iterate (rel := rel (P θ)) (ε := fun _ => 0) k fun j hj =>
+          round_complete d (P θ) (hP θ) (Nat.lt_of_lt_of_le hj hk)
+  intro x w hxw
+  refine le_trans (le_of_eq (congrArg _ (Set.ext fun r => ?_))) (h x w hxw.choose_spec)
+  simp only [Set.mem_ofPred_eq, language]
+  exact not_congr (and_congr_right fun _ => ⟨fun ⟨_, hr⟩ => hr, fun hr => ⟨_, hr⟩⟩)
+
+/-- Bundled `k`-round sumcheck (`k ≤ n`) is round-by-round sound with error `d / |F|` per round
+when every `P θ` has individual degrees at most `d`. -/
+theorem bundleRounds_rbrSound {Θ : Type} {k : ℕ} (hk : k ≤ n)
+    (P : Θ → MvPolynomial (Fin n) F) (hP : ∀ θ j, (P θ).degreeOf j ≤ d) :
+    (bundleRounds d P k).verifier.RbrSound
+      {x | x.2 ∈ language (rel (P x.1) 0)}
+      {y | y.2 ∈ language (rel (P y.1) k)}
+      (PerChallenge.iterate (fun _ => ((d : ℝ≥0∞) / Fintype.card F, ())) k) :=
+  Verifier.RbrSound.bundle
+    (smp := samplers F k)
+    (V := fun θ => (Reduction.iterate (s := fun _ => roundSpec F) (S := Claim F)
+      (W := fun _ => Unit) (round d (P θ)) k).verifier)
+    (fun _θ => samplers_iterate_round d (P _θ) k)
+    (L₁ := fun θ => language (rel (P θ) 0))
+    (L₂ := fun θ => language (rel (P θ) k))
+    fun θ => Verifier.RbrSound.iterate
+      (L := fun j => language (rel (P θ) j)) k
+      fun _j hj => round_rbrSound d (P θ) (hP θ) (Nat.lt_of_lt_of_le hj hk)
+
+omit [DecidableEq F] in
+/-- Schwartz–Zippel at a uniform random point in `F^k`: a nonzero polynomial `p` of total degree
+at most `d` vanishes at a uniform random point with probability at most `d / |F|`. -/
+theorem toOuterMeasure_eval_eq_zero_le {k d : ℕ} {p : MvPolynomial (Fin k) F} (hp : p ≠ 0)
+    (hdeg : p.totalDegree ≤ d) :
+    (ProbComp.eval (ProbComp.uniform (Fin k → F))).toOuterMeasure
+        {r | MvPolynomial.eval r p = 0} ≤ (d : ℝ≥0∞) / Fintype.card F := by
+  classical
+  rw [ProbComp.eval_uniform, Probability.PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fun,
+    Fintype.card_fin, Nat.cast_pow, ← div_eq_mul_inv]
+  simp only [Set.mem_ofPred_eq]
+  have hcard : (Finset.univ.filter fun r : Fin k → F => MvPolynomial.eval r p = 0).card *
+      Fintype.card F ≤ d * Fintype.card F ^ k :=
+    MvPolynomial.card_filter_eval_eq_zero_mul_card_le hp hdeg
+  have hcast : ((Finset.univ.filter fun r : Fin k → F => MvPolynomial.eval r p = 0).card : ℝ≥0∞) *
+      (Fintype.card F : ℝ≥0∞) ≤ (d : ℝ≥0∞) * (Fintype.card F : ℝ≥0∞) ^ k := by
+    exact_mod_cast hcard
+  have hpos : (Fintype.card F : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hne : (Fintype.card F : ℝ≥0∞) ^ k ≠ 0 := pow_ne_zero k hpos
+  have htop : (Fintype.card F : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  have hptop : (Fintype.card F : ℝ≥0∞) ^ k ≠ ⊤ := ENNReal.pow_ne_top htop
+  rw [ENNReal.div_le_iff_le_mul (Or.inl hne) (Or.inl hptop)]
+  calc ((Finset.univ.filter fun r : Fin k → F => MvPolynomial.eval r p = 0).card : ℝ≥0∞)
+      = ((Finset.univ.filter fun r : Fin k → F => MvPolynomial.eval r p = 0).card : ℝ≥0∞) *
+          (Fintype.card F : ℝ≥0∞) * (Fintype.card F : ℝ≥0∞)⁻¹ := by
+        rw [mul_assoc, ENNReal.mul_inv_cancel hpos htop, mul_one]
+    _ ≤ ((d : ℝ≥0∞) * (Fintype.card F : ℝ≥0∞) ^ k) * (Fintype.card F : ℝ≥0∞)⁻¹ := by gcongr
+    _ = ((d : ℝ≥0∞) / Fintype.card F) * (Fintype.card F : ℝ≥0∞) ^ k := by
+        rw [div_eq_mul_inv, mul_assoc, mul_comm ((Fintype.card F : ℝ≥0∞) ^ k), ← mul_assoc]
 
 end Cslib.Interactive.Sumcheck

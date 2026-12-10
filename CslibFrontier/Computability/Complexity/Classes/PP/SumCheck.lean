@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SharpSAT
+public import CslibFrontier.Computability.PolyTime.FieldOps
 public import CslibFrontier.Foundations.Data.BitString.WordCount
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Polynomial.Degree.Defs
@@ -18,10 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatDegree
@@ -43,23 +40,20 @@ arguments [LundFortnowKarloffNisan1992], [Vinodchandran2005]:
   to its falsification weight (`1 - x_v` or `x_v`), a clause `c` to `1 - ∏_{l ∈ c} falsLit l`, and
   `φ` to the product over clauses. Summing over `{0, 1} ^ φ.numVars` yields `SharpSAT φ`, while
   Boolean suffixes keep every univariate round polynomial of degree at most `φ.vars.length`.
-* **Represented-field Lagrange sum-check** (`FieldOps`, `FieldOps.Lawful`, `FieldOps.IsPolyTime`):
-  executable CNF evaluation (`FieldOps.evalCNF`), Lagrange interpolation (`FieldOps.lagrangeEval`),
-  and the `m`-round verifier (`FieldOps.verify`) over any raw carrier `α` with a canonical
-  normalizer and node enumeration, together with generic completeness, soundness (at most
-  `2 * m * D / q` of the `(m * W)`-bit challenge strings), and polynomial-time certificates.
+* **Represented-field Lagrange sum-check** (`Cslib.FieldOps.evalCNF`, `Cslib.FieldOps.verify`):
+  executable CNF evaluation and the `m`-round verifier over any `Cslib.FieldOps` representation,
+  together with generic completeness, soundness (at most `2 * m * D / q` of the `(m * W)`-bit
+  challenge strings), and polynomial-time certificates.
 * **Fixed-prime instantiation** (`evalMod`, `lagrangeEvalMod`, `sumCheckVerify`): specialization to
-  `ℕ` modulo `max p 1` (avoiding zero-modulus edge cases inside folds), agreeing with `cnfPoly` and
-  `Lagrange.interpolate` in `ZMod p` for prime `p > D`.
+  `Cslib.FieldOps.zmodOps p`, agreeing with `cnfPoly` and `Lagrange.interpolate` in `ZMod p` for
+  prime `p > D`.
 
 ## Main definitions
 
 * `Cslib.Complexity.SumCheck.primeSearchBound`, `Cslib.Complexity.SumCheck.primeList`.
 * `Cslib.Complexity.SumCheck.cnfPoly`, `Cslib.Complexity.SumCheck.partialSum`,
   `Cslib.Complexity.SumCheck.partialSumPoly`.
-* `Cslib.Complexity.SumCheck.FieldOps`, `Cslib.Complexity.SumCheck.FieldOps.evalCNF`,
-  `Cslib.Complexity.SumCheck.FieldOps.lagrangeEval`, `Cslib.Complexity.SumCheck.FieldOps.verify`,
-  `Cslib.Complexity.SumCheck.FieldOps.Lawful`, `Cslib.Complexity.SumCheck.FieldOps.IsPolyTime`.
+* `Cslib.FieldOps.evalCNF`, `Cslib.FieldOps.verify`.
 * `Cslib.Complexity.SumCheck.evalMod`, `Cslib.Complexity.SumCheck.lagrangeEvalMod`,
   `Cslib.Complexity.SumCheck.sumCheckVerify`.
 
@@ -71,13 +65,11 @@ arguments [LundFortnowKarloffNisan1992], [Vinodchandran2005]:
   `Cslib.Complexity.SumCheck.natDegree_partialSumPoly_le`,
   `Cslib.Complexity.SumCheck.eval_partialSumPoly`,
   `Cslib.Complexity.SumCheck.eval_zero_add_eval_one_partialSumPoly`.
-* `Cslib.Complexity.SumCheck.FieldOps.toRing_evalCNF`,
-  `Cslib.Complexity.SumCheck.FieldOps.Lawful.toField_lagrangeEval`,
-  `Cslib.Complexity.SumCheck.FieldOps.Lawful.verify_complete`,
-  `Cslib.Complexity.SumCheck.FieldOps.Lawful.verify_sound`,
-  `Cslib.Complexity.SumCheck.FieldOps.IsPolyTime.evalCNF`,
-  `Cslib.Complexity.SumCheck.FieldOps.IsPolyTime.lagrangeEval`,
-  `Cslib.Complexity.SumCheck.FieldOps.IsPolyTime.verify`.
+* `Cslib.FieldOps.RingLawful.toRing_evalCNF`,
+  `Cslib.FieldOps.Lawful.verify_complete`,
+  `Cslib.FieldOps.Lawful.verify_sound`,
+  `Cslib.FieldOps.IsPolyTime.evalCNF`,
+  `Cslib.FieldOps.IsPolyTime.verify`.
 * `Cslib.Complexity.SumCheck.natCast_evalMod`, `Cslib.Complexity.SumCheck.natCast_lagrangeEvalMod`,
   `Cslib.Complexity.SumCheck.sumCheckVerify_complete`,
   `Cslib.Complexity.SumCheck.sumCheckVerify_sound`,
@@ -447,42 +439,17 @@ theorem eval_zero_add_eval_one_partialSumPoly (φ : CNF ℕ) {r : List R} (hr : 
 
 end Arithmetization
 
+end Cslib.Complexity.SumCheck
+
 /-! ### Executable represented-field Lagrange sum-check -/
 
-/-- Executable arithmetic operations on a raw carrier `α` representing a finite field (or a
-commutative ring for `FieldOps.evalCNF`), with a canonical normalizer `norm` and an enumeration
-`node : ℕ → α` of interpolation nodes and challenge elements. -/
-structure FieldOps (α : Type) where
-  /-- Representative of the additive identity `0`. -/
-  zero : α
-  /-- Representative of the multiplicative identity `1`. -/
-  one : α
-  /-- Canonical normalizer sending equivalent representatives to a common value. -/
-  norm : α → α
-  /-- Multiplicative inverse on representatives (arbitrary on representatives of `0`). -/
-  inv : α → α
-  /-- Addition on representatives. -/
-  add : α → α → α
-  /-- Subtraction on representatives. -/
-  sub : α → α → α
-  /-- Multiplication on representatives. -/
-  mul : α → α → α
-  /-- Enumeration of interpolation nodes and challenge elements. -/
-  node : ℕ → α
+namespace Cslib.FieldOps
 
-namespace FieldOps
+open Cslib.Complexity Cslib.Complexity.SumCheck Cslib.Logic.PL Finset Polynomial Turing.MultiTapeTM
 
 section Ops
 
 variable {α : Type}
-
-/-- Product of a list of representatives, left-folded from `ops.one`. -/
-private def listProd (ops : FieldOps α) (ls : List α) : α :=
-  ls.foldl ops.mul ops.one
-
-/-- Sum of a list of representatives, left-folded from `ops.zero`. -/
-private def listSum (ops : FieldOps α) (ls : List α) : α :=
-  ls.foldl ops.add ops.zero
 
 /-- Literal falsification value over `ops`. -/
 private def falsLit (ops : FieldOps α) (vs : List ℕ) (xs : List α) (l : Literal ℕ) : α :=
@@ -496,18 +463,6 @@ private def clause (ops : FieldOps α) (vs : List ℕ) (xs : List α) (c : Claus
 /-- Executable evaluation of the direct CNF arithmetization `cnfPoly` at `xs` using `ops`. -/
 def evalCNF (ops : FieldOps α) (φ : CNF ℕ) (xs : List α) : α :=
   ops.listProd (φ.map (ops.clause φ.distinctVars xs))
-
-/-- `u`-th Lagrange basis value at `z` for nodes `ops.node 0, …, ops.node D`. -/
-private def lagrangeBasis (ops : FieldOps α) (D u : ℕ) (z : α) : α :=
-  ops.listProd ((List.range (D + 1)).map fun v =>
-    if v = u then ops.one
-    else ops.mul (ops.sub z (ops.node v)) (ops.inv (ops.sub (ops.node u) (ops.node v))))
-
-/-- Executable Lagrange interpolation of `(ops.node 0, ys[0]), …, (ops.node D, ys[D])` evaluated
-at `z` using `ops`. -/
-def lagrangeEval (ops : FieldOps α) (D : ℕ) (z : α) (ys : List α) : α :=
-  ops.listSum ((List.range (D + 1)).map fun u =>
-    ops.mul (ys.getD u ops.zero) (ops.lagrangeBasis D u z))
 
 /-- State of the `m`-round sum-check loop: assigned prefix values, current claim, and whether
 every check so far passed. -/
@@ -547,61 +502,24 @@ def verify [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ) (c₀ : α) (orac
   let final := zs.foldl (ops.step φ oracle) ⟨[], ops.norm c₀, true⟩
   final.passed && decide (ops.norm final.claim = ops.norm (ops.evalCNF φ final.prefixVals))
 
-private theorem foldl_closed {P : α → Prop} {op : α → α → α} {init : α}
-    (hinit : P init) (hop : ∀ a b, P (op a b)) (ls : List α) :
-    P (ls.foldl op init) := by
-  induction ls generalizing init with
-  | nil => exact hinit
-  | cons x ls ih => exact ih (hop init x)
-
 /-- Any predicate satisfied by `ops.one` and every output of `ops.mul` holds on `ops.evalCNF`. -/
 theorem evalCNF_closed (ops : FieldOps α) {P : α → Prop}
     (hone : P ops.one) (hmul : ∀ a b, P (ops.mul a b)) (φ : CNF ℕ) (xs : List α) :
     P (ops.evalCNF φ xs) :=
   foldl_closed hone hmul _
 
-/-- Any predicate satisfied by `ops.zero` and every output of `ops.add` holds on
-`ops.lagrangeEval`. -/
-theorem lagrangeEval_closed (ops : FieldOps α) {P : α → Prop}
-    (hzero : P ops.zero) (hadd : ∀ a b, P (ops.add a b)) (D : ℕ) (z : α) (ys : List α) :
-    P (ops.lagrangeEval D z ys) :=
-  foldl_closed hzero hadd _
-
-private theorem map_listProd {R : Type*} [Monoid R] (ops : FieldOps α) (f : α → R)
-    (hone : f ops.one = 1) (hmul : ∀ a b, f (ops.mul a b) = f a * f b) (ls : List α) :
-    f (ops.listProd ls) = (ls.map f).prod := by
-  have h (acc : α) (l : List α) : f (l.foldl ops.mul acc) = f acc * (l.map f).prod := by
-    induction l generalizing acc with
-    | nil => simp
-    | cons x l ih => rw [List.foldl_cons, ih, hmul, List.map_cons, List.prod_cons, mul_assoc]
-  rw [listProd, h, hone, one_mul]
-
-private theorem map_listSum {R : Type*} [AddMonoid R] (ops : FieldOps α) (f : α → R)
-    (hzero : f ops.zero = 0) (hadd : ∀ a b, f (ops.add a b) = f a + f b) (ls : List α) :
-    f (ops.listSum ls) = (ls.map f).sum := by
-  have h (acc : α) (l : List α) : f (l.foldl ops.add acc) = f acc + (l.map f).sum := by
-    induction l generalizing acc with
-    | nil => simp
-    | cons x l ih => rw [List.foldl_cons, ih, hadd, List.map_cons, List.sum_cons, add_assoc]
-  rw [listSum, h, hzero, zero_add]
-
-/-- Correctness of `FieldOps.evalCNF` into any commutative ring `R` (without requiring a field,
-`inv`, or `node`): whenever `toRing` preserves `one`, `norm`, `sub`, and `mul`, `ops.evalCNF`
-evaluates `cnfPoly`. -/
-theorem toRing_evalCNF {R : Type*} [CommRing R] (ops : FieldOps α) (toRing : α → R)
-    (hone : toRing ops.one = 1)
-    (hnorm : ∀ a, toRing (ops.norm a) = toRing a)
-    (hsub : ∀ a b, toRing (ops.sub a b) = toRing a - toRing b)
-    (hmul : ∀ a b, toRing (ops.mul a b) = toRing a * toRing b)
-    (φ : CNF ℕ) (xs : List α) :
+/-- Correctness of `FieldOps.evalCNF` into any commutative ring `R` via `RingLawful`. -/
+theorem RingLawful.toRing_evalCNF {R : Type*} [CommRing R] {ops : FieldOps α} {toRing : α → R}
+    (h : ops.RingLawful toRing) (φ : CNF ℕ) (xs : List α) :
     toRing (ops.evalCNF φ xs) =
       cnfPoly φ.distinctVars (fun i => toRing (xs.getD i ops.zero)) φ := by
-  rw [evalCNF, map_listProd ops toRing hone hmul, cnfPoly, List.map_map]
+  rw [evalCNF, h.map_listProd, cnfPoly, List.map_map]
   refine congrArg List.prod (List.map_congr_left fun c _ => ?_)
-  simp only [Function.comp_apply, clause, hsub, hone, map_listProd ops toRing hone hmul,
-    clausePoly, List.map_map]
+  simp only [Function.comp_apply, clause, h.toRing_sub, h.toRing_one, h.map_listProd,
+    SumCheck.clausePoly, List.map_map]
   refine congrArg (1 - ·) (congrArg List.prod (List.map_congr_left fun l _ => ?_))
-  cases h : l.2 <;> simp [falsLit, falsLitPoly, h, hnorm, hsub, hone]
+  cases hl : l.2 <;> simp [falsLit, SumCheck.falsLitPoly, hl, h.toRing_norm, h.toRing_sub,
+    h.toRing_one]
 
 private theorem foldl_step_of_passed_false [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ)
     (oracle : List α → ℕ → α) (st : State α) (h : st.passed = false) (zs : List α) :
@@ -613,71 +531,9 @@ private theorem foldl_step_of_passed_false [DecidableEq α] (ops : FieldOps α) 
 
 end Ops
 
-/-- Algebraic correctness of `ops : FieldOps α` as a representation of a field `F` via `toField`,
-with `q` distinct nodes `ops.node 0, …, ops.node (q - 1)` mapping `0 ↦ 0` and `1 ↦ 1`. -/
-structure Lawful {α : Type} {F : Type*} [Field F]
-    (ops : FieldOps α) (toField : α → F) (q : ℕ) : Prop where
-  /-- `ops.zero` represents `0`. -/
-  toField_zero : toField ops.zero = 0
-  /-- `ops.one` represents `1`. -/
-  toField_one : toField ops.one = 1
-  /-- `ops.norm` preserves the represented field element. -/
-  toField_norm : ∀ a, toField (ops.norm a) = toField a
-  /-- `ops.norm` agrees on two inputs iff they represent the same field element. -/
-  norm_eq_iff : ∀ a b, ops.norm a = ops.norm b ↔ toField a = toField b
-  /-- `ops.add` represents field addition. -/
-  toField_add : ∀ a b, toField (ops.add a b) = toField a + toField b
-  /-- `ops.sub` represents field subtraction. -/
-  toField_sub : ∀ a b, toField (ops.sub a b) = toField a - toField b
-  /-- `ops.mul` represents field multiplication. -/
-  toField_mul : ∀ a b, toField (ops.mul a b) = toField a * toField b
-  /-- `ops.inv` represents multiplicative inversion on nonzero elements. -/
-  toField_inv : ∀ {a}, toField a ≠ 0 → toField (ops.inv a) = (toField a)⁻¹
-  /-- Node `0` represents `0`. -/
-  toField_node_zero : toField (ops.node 0) = 0
-  /-- Node `1` represents `1`. -/
-  toField_node_one : toField (ops.node 1) = 1
-  /-- The first `q` nodes represent distinct elements of `F`. -/
-  node_injOn : Set.InjOn (fun v : ℕ => toField (ops.node v)) (Finset.range q : Set ℕ)
-
 namespace Lawful
 
 variable {α : Type} {F : Type*} [Field F] {ops : FieldOps α} {toField : α → F} {q : ℕ}
-
-private theorem node_injOn_succ (h : ops.Lawful toField q) {D : ℕ} (hD : D < q) :
-    Set.InjOn (fun v : ℕ => toField (ops.node v)) (Finset.range (D + 1) : Set ℕ) :=
-  h.node_injOn.mono (Finset.coe_subset.2 (Finset.range_mono (Nat.succ_le_of_lt hD)))
-
-private theorem toField_evalCNF (h : ops.Lawful toField q) (φ : CNF ℕ) (xs : List α) :
-    toField (ops.evalCNF φ xs) =
-      cnfPoly φ.distinctVars (fun i => toField (xs.getD i ops.zero)) φ :=
-  ops.toRing_evalCNF toField h.toField_one h.toField_norm h.toField_sub h.toField_mul φ xs
-
-/-- Interpreting `ops.lagrangeEval D z ys` in `F` equals evaluating `Lagrange.interpolate` on the
-nodes `ops.node 0, …, ops.node D` whenever `D < q`. -/
-theorem toField_lagrangeEval (h : ops.Lawful toField q) {D : ℕ} (hD : D < q)
-    (z : α) (ys : List α) :
-    toField (ops.lagrangeEval D z ys) =
-      (Lagrange.interpolate (Finset.range (D + 1)) (fun v : ℕ => toField (ops.node v))
-        (fun u => toField (ys.getD u ops.zero))).eval (toField z) := by
-  have hinj := h.node_injOn_succ hD
-  rw [lagrangeEval, map_listSum ops toField h.toField_zero h.toField_add, List.map_map,
-    Lagrange.interpolate_apply, ← Polynomial.coe_evalRingHom, map_sum,
-    List.sum_map_range_eq_sum_range]
-  refine Finset.sum_congr rfl fun u hu => ?_
-  simp only [Function.comp_apply, h.toField_mul, Polynomial.coe_evalRingHom, Polynomial.eval_mul,
-    Polynomial.eval_C]
-  refine congrArg (_ * ·) ?_
-  rw [lagrangeBasis, map_listProd ops toField h.toField_one h.toField_mul, List.map_map,
-    List.prod_map_range, Fin.prod_univ_eq_prod_range, Lagrange.eval_basis,
-    ← Finset.mul_prod_erase _ _ hu]
-  simp only [Function.comp_apply, ↓reduceIte, h.toField_one, one_mul]
-  refine Finset.prod_congr rfl fun v hv => ?_
-  obtain ⟨hne, hvmem⟩ := Finset.mem_erase.1 hv
-  have hsubne : toField (ops.sub (ops.node u) (ops.node v)) ≠ 0 := by
-    rw [h.toField_sub]
-    exact sub_ne_zero.2 fun heq => hne (hinj hu hvmem heq).symm
-  simp only [hne, ↓reduceIte, h.toField_mul, h.toField_sub, h.toField_inv hsubne, div_eq_mul_inv]
 
 private theorem foldl_step_complete [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF ℕ)
     (hD : φ.vars.length < q) (oracle : List α → ℕ → α)
@@ -708,11 +564,11 @@ private theorem foldl_step_complete [DecidableEq α] (h : ops.Lawful toField q) 
         simp only [ys, List.length_map, List.length_range]
         omega
       rw [List.getD_eq_getElem _ _ hult]
-      simp only [ys, List.getElem_map, List.getElem_range, h.toField_norm, honest r hrm hr u hu,
+      simp only [ys, List.getElem_map, List.getElem_range, h.toRing_norm, honest r hrm hr u hu,
         eval_partialSumPoly, List.map_append, List.map_singleton]
     have hchk : ops.norm (ops.add (ys.getD 0 ops.zero) (ys.getD 1 ops.zero)) = ops.norm c :=
       (h.norm_eq_iff _ _).2 (by
-        rw [h.toField_add, hys_get 0 (Nat.zero_le D), hys_get 1 hD1, h.toField_node_zero,
+        rw [h.toRing_add, hys_get 0 (Nat.zero_le D), hys_get 1 hD1, h.toField_node_zero,
           h.toField_node_one, eval_zero_add_eval_one_partialSumPoly φ (by simpa using hrm), hc])
     simp only [List.foldl_cons, step, Bool.not_true, Bool.false_eq_true, ↓reduceIte, D, ys, hchk]
     have hlen' : (r ++ [ops.norm z]).length + zs.length = φ.numVars := by
@@ -744,10 +600,10 @@ theorem verify_complete [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF �
     (zs : List α) (hzs : zs.length = φ.numVars) :
     ops.verify φ c₀ oracle zs = true := by
   obtain ⟨hpass, hlen, hclaim⟩ := h.foldl_step_complete φ hD oracle honest zs [] (ops.norm c₀)
-    (by simp [hzs]) (by simp) (by rw [h.toField_norm, hc₀, List.map_nil, partialSum_nil])
+    (by simp [hzs]) (by simp) (by rw [h.toRing_norm, hc₀, List.map_nil, partialSum_nil])
   simp only [verify, Bool.and_eq_true, decide_eq_true_eq, hpass, true_and, h.norm_eq_iff]
-  rw [hclaim, partialSum_of_length_eq φ (by simp [hlen]), h.toField_evalCNF]
-  exact cnfPoly_congr fun v _ => by rw [← h.toField_zero, List.getD_map]
+  rw [hclaim, partialSum_of_length_eq φ (by simp [hlen]), h.toRing_evalCNF]
+  exact cnfPoly_congr fun v _ => by rw [← h.toRing_zero, List.getD_map]
 
 private theorem mul_card_filter_node_mod_le [DecidableEq F] (h : ops.Lawful toField q)
     {W : ℕ} (hq : 0 < q) (hqW : q ≤ 2 ^ W) (a : F) :
@@ -803,7 +659,7 @@ private theorem exists_bad_challenges_of_claim_ne [DecidableEq F] (h : ops.Lawfu
     Lagrange.eval_interpolate_at_node _ hinj (Finset.mem_range.2 hu)
   have hQS_ne : Q - S ≠ 0 := fun h0 => hc <| by
     have hsum : toField c = toField (ys.getD 0 ops.zero) + toField (ys.getD 1 ops.zero) := by
-      rw [← h.toField_add, ← h.norm_eq_iff]
+      rw [← h.toRing_add, ← h.norm_eq_iff]
       exact hchk.symm
     have h0' : Q.eval 0 = toField (ys.getD 0 ops.zero) :=
       h.toField_node_zero ▸ hQ_at 0 (Nat.succ_pos D)
@@ -835,7 +691,7 @@ private theorem exists_bad_challenges_of_claim_ne [DecidableEq F] (h : ops.Lawfu
       _ ≤ D * (2 * 2 ^ W) := Nat.mul_le_mul_right _ hBad_card
       _ = 2 * D * 2 ^ W := by ring
   · rw [h.toField_lagrangeEval hD, List.map_append, List.map_singleton, ← eval_partialSumPoly,
-      h.toField_norm] at heq
+      h.toRing_norm] at heq
     refine hnot <| Multiset.mem_toFinset.2 <| (Polynomial.mem_roots hQS_ne).2 ?_
     rw [Polynomial.IsRoot, Polynomial.eval_sub, sub_eq_zero]
     exact heq
@@ -893,8 +749,8 @@ private theorem sound_zero [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF
       2 * 0 * φ.vars.length * (2 ^ W) ^ 0 := by
   have hne : ops.norm c ≠ ops.norm (ops.evalCNF φ r) := fun heq => hc <| by
     rw [partialSum_of_length_eq φ (by simpa [List.length_map] using hlen),
-      (h.norm_eq_iff _ _).1 heq, h.toField_evalCNF]
-    exact cnfPoly_congr fun v _ => by rw [← h.toField_zero, List.getD_map]
+      (h.norm_eq_iff _ _).1 heq, h.toRing_evalCNF]
+    exact cnfPoly_congr fun v _ => by rw [← h.toRing_zero, List.getD_map]
   rw [Finset.filter_false_of_mem fun u _ => by simp [hne], Finset.card_empty, mul_zero]
   exact Nat.zero_le _
 
@@ -969,7 +825,7 @@ theorem verify_sound [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF ℕ) 
       2 * φ.numVars * φ.vars.length * 2 ^ (φ.numVars * W) := by
   have hmain := h.sound_aux φ hD hqW oracle φ.numVars [] (ops.norm c₀) (by simp)
     (by
-      rw [h.toField_norm, List.map_nil, partialSum_nil]
+      rw [h.toRing_norm, List.map_nil, partialSum_nil]
       exact hc₀)
   rw [← pow_mul, Nat.mul_comm W] at hmain
   refine (Nat.mul_le_mul_left q ?_).trans hmain
@@ -980,133 +836,14 @@ theorem verify_sound [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF ℕ) 
 
 end Lawful
 
-/-! #### Polynomial-time certificates for `FieldOps` -/
-
-/-- Encoding of a parameterized binary-operation input `(s, a, b)` as
-`encProd encπ (encProd encα encα)`: framed parameter, framed first operand, and unframed second
-operand. -/
-abbrev encBinOpArgs {π α : Type} (encπ : π ↪ List Bool) (encα : α ↪ List Bool) :
-    π × α × α ↪ List Bool :=
-  encProd encπ (encProd encα encα)
-
-/-- Polynomial-time certificate for a parameterized family `ops : π → FieldOps α`, together with
-a parameter-only polynomial bound on the encoded lengths of `norm`, `add`, and `mul` outputs (the
-operations feeding fold accumulators and verifier step outputs; `zero` and `one` are already
-bounded in `(encπ s).length` by `zero_pt` and `one_pt`). -/
-structure IsPolyTime {π α : Type} (ops : π → FieldOps α)
-    (encπ : π ↪ List Bool) (encα : α ↪ List Bool) : Prop where
-  /-- `zero` is polynomial-time computable from the parameter. -/
-  zero_pt : ComputableInPolyTime (fun s => (ops s).zero) encπ encα
-  /-- `one` is polynomial-time computable from the parameter. -/
-  one_pt : ComputableInPolyTime (fun s => (ops s).one) encπ encα
-  /-- `norm` is polynomial-time computable. -/
-  norm_pt : ComputableInPolyTime (fun t : π × α => (ops t.1).norm t.2) (encProd encπ encα) encα
-  /-- `inv` is polynomial-time computable. -/
-  inv_pt : ComputableInPolyTime (fun t : π × α => (ops t.1).inv t.2) (encProd encπ encα) encα
-  /-- `add` is polynomial-time computable. -/
-  add_pt : ComputableInPolyTime (fun t : π × α × α => (ops t.1).add t.2.1 t.2.2)
-    (encBinOpArgs encπ encα) encα
-  /-- `sub` is polynomial-time computable. -/
-  sub_pt : ComputableInPolyTime (fun t : π × α × α => (ops t.1).sub t.2.1 t.2.2)
-    (encBinOpArgs encπ encα) encα
-  /-- `mul` is polynomial-time computable. -/
-  mul_pt : ComputableInPolyTime (fun t : π × α × α => (ops t.1).mul t.2.1 t.2.2)
-    (encBinOpArgs encπ encα) encα
-  /-- `node` is polynomial-time computable from the parameter and a unary index. -/
-  node_pt : ComputableInPolyTime (fun t : π × ℕ => (ops t.1).node t.2) (encProd encπ encUnary) encα
-  /-- Uniform polynomial bound in `(encπ s).length` on encoded outputs of `norm`, `add`, and
-  `mul`. -/
-  elemBound : ∃ B : π → ℕ, PolyBounded (fun s => (encπ s).length) B ∧
-    (∀ s a, (encα ((ops s).norm a)).length ≤ B s) ∧
-    (∀ s a b, (encα ((ops s).add a b)).length ≤ B s) ∧
-    (∀ s a b, (encα ((ops s).mul a b)).length ≤ B s)
-
 namespace IsPolyTime
 
 open ComputableInPolyTime
 
-private lemma listGetD_dyn {α γ : Type} {encα : α ↪ List Bool} {encIn : γ ↪ List Bool}
-    {ls : γ → List α} {idx : γ → ℕ} {d : γ → α}
-    (hls : ComputableInPolyTime ls encIn (encList encα))
-    (hidx : ComputableInPolyTime idx encIn encUnary)
-    (hd : ComputableInPolyTime d encIn encα) :
-    ComputableInPolyTime (fun x => (ls x).getD (idx x) (d x)) encIn encα := by
-  simpa only [List.getD_eq_getElem?_getD] using
-    optionGetDWithInput (ComputableInPolyTime.getElem? hls hidx) hd
-
-private lemma foldlOp {π α γ : Type} {encπ : π ↪ List Bool} {encα : α ↪ List Bool}
-    {encIn : γ ↪ List Bool} {s : γ → π} {init : γ → α} {ls : γ → List α}
-    {op : π → α → α → α} {B : π → ℕ}
-    (hs : ComputableInPolyTime s encIn encπ)
-    (hinit : ComputableInPolyTime init encIn encα)
-    (hls : ComputableInPolyTime ls encIn (encList encα))
-    (hop : ComputableInPolyTime (fun t : π × α × α => op t.1 t.2.1 t.2.2)
-      (encBinOpArgs encπ encα) encα)
-    (hB : PolyBounded (fun p => (encπ p).length) B)
-    (hle : ∀ p a b, (encα (op p a b)).length ≤ B p) :
-    ComputableInPolyTime (fun x => (ls x).foldl (op (s x)) (init x)) encIn encα :=
-  foldlWithInput_of_bounded_growth (encA := encα) (encL := encList encα)
-    hinit ⟨hls, by polytime, inferInstance, inferInstance⟩
-    (growth := fun x => B (s x))
-    ⟨hB.comp hs.polyBounded_length, fun x _ a _ => (hle (s x) _ a).trans (Nat.le_add_left _ _)⟩
-
 variable {π α γ : Type} {ops : π → FieldOps α} {encπ : π ↪ List Bool} {encα : α ↪ List Bool}
   {encIn : γ ↪ List Bool}
 
-private lemma listProd (h : IsPolyTime ops encπ encα) {s : γ → π} {ls : γ → List α}
-    (hs : ComputableInPolyTime s encIn encπ)
-    (hls : ComputableInPolyTime ls encIn (encList encα)) :
-    ComputableInPolyTime (fun x => (ops (s x)).listProd (ls x)) encIn encα := by
-  obtain ⟨_, hB, _, _, hmul_le⟩ := h.elemBound
-  exact foldlOp (op := fun p => (ops p).mul) hs (h.one_pt.comp hs) hls h.mul_pt hB hmul_le
-
-private lemma listSum (h : IsPolyTime ops encπ encα) {s : γ → π} {ls : γ → List α}
-    (hs : ComputableInPolyTime s encIn encπ)
-    (hls : ComputableInPolyTime ls encIn (encList encα)) :
-    ComputableInPolyTime (fun x => (ops (s x)).listSum (ls x)) encIn encα := by
-  obtain ⟨_, hB, _, hadd_le, _⟩ := h.elemBound
-  exact foldlOp (op := fun p => (ops p).add) hs (h.zero_pt.comp hs) hls h.add_pt hB hadd_le
-
-private lemma zero' (h : IsPolyTime ops encπ encα) {s : γ → π}
-    (hs : ComputableInPolyTime s encIn encπ) :
-    ComputableInPolyTime (fun x => (ops (s x)).zero) encIn encα := h.zero_pt.comp hs
-
-private lemma one' (h : IsPolyTime ops encπ encα) {s : γ → π}
-    (hs : ComputableInPolyTime s encIn encπ) :
-    ComputableInPolyTime (fun x => (ops (s x)).one) encIn encα := h.one_pt.comp hs
-
-private lemma norm' (h : IsPolyTime ops encπ encα) {s : γ → π} {a : γ → α}
-    (hs : ComputableInPolyTime s encIn encπ) (ha : ComputableInPolyTime a encIn encα) :
-    ComputableInPolyTime (fun x => (ops (s x)).norm (a x)) encIn encα := h.norm_pt.comp (hs.prod ha)
-
-private lemma inv' (h : IsPolyTime ops encπ encα) {s : γ → π} {a : γ → α}
-    (hs : ComputableInPolyTime s encIn encπ) (ha : ComputableInPolyTime a encIn encα) :
-    ComputableInPolyTime (fun x => (ops (s x)).inv (a x)) encIn encα := h.inv_pt.comp (hs.prod ha)
-
-private lemma add' (h : IsPolyTime ops encπ encα) {s : γ → π} {a b : γ → α}
-    (hs : ComputableInPolyTime s encIn encπ) (ha : ComputableInPolyTime a encIn encα)
-    (hb : ComputableInPolyTime b encIn encα) :
-    ComputableInPolyTime (fun x => (ops (s x)).add (a x) (b x)) encIn encα :=
-  h.add_pt.comp (hs.prod (ha.prod hb))
-
-private lemma sub' (h : IsPolyTime ops encπ encα) {s : γ → π} {a b : γ → α}
-    (hs : ComputableInPolyTime s encIn encπ) (ha : ComputableInPolyTime a encIn encα)
-    (hb : ComputableInPolyTime b encIn encα) :
-    ComputableInPolyTime (fun x => (ops (s x)).sub (a x) (b x)) encIn encα :=
-  h.sub_pt.comp (hs.prod (ha.prod hb))
-
-private lemma mul' (h : IsPolyTime ops encπ encα) {s : γ → π} {a b : γ → α}
-    (hs : ComputableInPolyTime s encIn encπ) (ha : ComputableInPolyTime a encIn encα)
-    (hb : ComputableInPolyTime b encIn encα) :
-    ComputableInPolyTime (fun x => (ops (s x)).mul (a x) (b x)) encIn encα :=
-  h.mul_pt.comp (hs.prod (ha.prod hb))
-
-private lemma node' (h : IsPolyTime ops encπ encα) {s : γ → π} {u : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn encπ) (hu : ComputableInPolyTime u encIn encUnary) :
-    ComputableInPolyTime (fun x => (ops (s x)).node (u x)) encIn encα := h.node_pt.comp (hs.prod hu)
-
-attribute [local fun_prop] listGetD_dyn listProd listSum
-  zero' one' norm' inv' add' sub' mul' node'
+attribute [local fun_prop] listGetD_dyn listProd zero one norm add sub lagrangeEval
   encState_mk_polyTime encState_prefixVals_polyTime encState_claim_polyTime encState_passed_polyTime
 
 /-- Compositional polynomial-time certificate for `FieldOps.evalCNF`. -/
@@ -1118,17 +855,7 @@ theorem evalCNF (h : IsPolyTime ops encπ encα) {s : γ → π} {φ : γ → CN
   have hφ' : ComputableInPolyTime φ encIn (encList (encList (encProd encNat encBool))) := hφ
   polytime [FieldOps.evalCNF, FieldOps.clause, FieldOps.falsLit]
 
-/-- Compositional polynomial-time certificate for `FieldOps.lagrangeEval`. -/
-theorem lagrangeEval (h : IsPolyTime ops encπ encα)
-    {s : γ → π} {D : γ → ℕ} {z : γ → α} {ys : γ → List α}
-    (hs : ComputableInPolyTime s encIn encπ)
-    (hD : ComputableInPolyTime D encIn encUnary)
-    (hz : ComputableInPolyTime z encIn encα)
-    (hys : ComputableInPolyTime ys encIn (encList encα)) :
-    ComputableInPolyTime (fun x => (ops (s x)).lagrangeEval (D x) (z x) (ys x)) encIn encα := by
-  polytime [FieldOps.lagrangeEval, FieldOps.lagrangeBasis]
-
-attribute [local fun_prop] evalCNF lagrangeEval
+attribute [local fun_prop] evalCNF
 
 private lemma step [DecidableEq α] (h : IsPolyTime ops encπ encα)
     {s : γ → π} {φ : γ → CNF ℕ} {oracle : γ → List α → ℕ → α}
@@ -1156,7 +883,7 @@ theorem verify [DecidableEq α] (h : IsPolyTime ops encπ encα)
       (encProd (encProd encIn (encList encα)) encUnary) encα) :
     ComputableInPolyTime (fun x => (ops (s x)).verify (φ x) (c₀ x) (oracle x) (zs x))
       encIn encBool := by
-  obtain ⟨B, hB, hnorm_le, hadd_le, _⟩ := h.elemBound
+  obtain ⟨B, hB, hnorm_le, hadd_le, _, _⟩ := h.elemBound
   let B' (x : γ) : ℕ := B (s x) + (encα (ops (s x)).zero).length
   have hB' : PolyBounded (fun x => (encIn x).length) B' :=
     (hB.comp hs.polyBounded_length).add (h.zero_pt.comp hs).polyBounded_length
@@ -1185,130 +912,47 @@ theorem verify [DecidableEq α] (h : IsPolyTime ops encπ encα)
 
 end IsPolyTime
 
-end FieldOps
+end Cslib.FieldOps
 
 /-! ### Fixed-prime `ZMod p` instantiation -/
 
-/-- Positive normalized modulus `max p 1`, avoiding zero moduli inside unary folds. -/
-private def posMod (p : ℕ) : ℕ := p - 1 + 1
+namespace Cslib.Complexity.SumCheck
 
-private theorem posMod_pos (p : ℕ) : 0 < posMod p := by
-  unfold posMod
-  omega
-
-private theorem posMod_eq {p : ℕ} (hp : p ≠ 0) : posMod p = p := by
-  unfold posMod
-  omega
-
-private theorem mod_posMod_le (p a : ℕ) : a % posMod p ≤ p := by
-  have := Nat.mod_lt a (posMod_pos p)
-  unfold posMod at this ⊢
-  omega
-
-/-- Modular subtraction `a - b` modulo `posMod p`. -/
-private def subModPos (p a b : ℕ) : ℕ :=
-  (a % posMod p + (posMod p - b % posMod p)) % posMod p
-
-/-- Modular inverse of `a` modulo `p` by unary search in `0, …, p - 1` (returns `0` if none). -/
-private def invMod (p a : ℕ) : ℕ :=
-  ((List.range p).find? fun k => decide ((a * k) % p = 1 % p)).elim 0 id
-
-/-- Executable `FieldOps ℕ` for `ZMod p`, totalized modulo `posMod p = max p 1` with `node = id`. -/
-private def zmodOps (p : ℕ) : FieldOps ℕ where
-  zero := 0
-  one := 1 % posMod p
-  norm a := a % posMod p
-  inv a := invMod p a
-  add a b := (a + b) % posMod p
-  sub a b := subModPos p a b
-  mul a b := (a * b) % posMod p
-  node := id
+open Cslib.Logic.PL Finset Polynomial Turing.MultiTapeTM
 
 /-- Executable modular evaluation of the direct CNF arithmetization `cnfPoly` at `xs`. -/
 def evalMod (p : ℕ) (φ : CNF ℕ) (xs : List ℕ) : ℕ :=
-  (zmodOps p).evalCNF φ xs
+  (FieldOps.zmodOps p).evalCNF φ xs
 
 /-- Executable Lagrange interpolation of `(0, ys[0]), …, (D, ys[D])` evaluated at `z` modulo
 `max p 1`. -/
 def lagrangeEvalMod (p D z : ℕ) (ys : List ℕ) : ℕ :=
-  (zmodOps p).lagrangeEval D z ys
+  (FieldOps.zmodOps p).lagrangeEval D z ys
 
 /-- Run the `m`-round sum-check verifier over the challenge list `zs` and perform the final
 evaluation check against `evalMod p φ`. -/
 def sumCheckVerify (φ : CNF ℕ) (p c₀ : ℕ) (oracle : List ℕ → ℕ → ℕ)
     (zs : List ℕ) : Bool :=
-  (zmodOps p).verify φ c₀ oracle zs
-
-private theorem natCast_subModPos {p : ℕ} [NeZero p] (a b : ℕ) :
-    ((subModPos p a b : ℕ) : ZMod p) = (a : ZMod p) - (b : ZMod p) := by
-  rw [subModPos, posMod_eq (NeZero.ne p), ZMod.natCast_mod, Nat.cast_add,
-    ZMod.natCast_sub_mod_eq_neg, ZMod.natCast_mod]
-  ring
-
-/-- For prime `p` and `(a : ZMod p) ≠ 0`, `invMod p a` computes `(a : ZMod p)⁻¹`. -/
-private theorem natCast_invMod {p : ℕ} [Fact p.Prime] {a : ℕ} (ha : (a : ZMod p) ≠ 0) :
-    ((invMod p a : ℕ) : ZMod p) = (a : ZMod p)⁻¹ := by
-  let pred (k : ℕ) : Bool := decide ((a * k) % p = 1 % p)
-  have hk₀_ok : pred ((a : ZMod p)⁻¹).val = true := by
-    rw [decide_eq_true_iff, ← ZMod.natCast_eq_natCast_iff', Nat.cast_mul, Nat.cast_one,
-      ZMod.natCast_zmod_val, mul_inv_cancel₀ ha]
-  obtain ⟨k, hk⟩ := Option.isSome_iff_exists.1
-    (List.find?_isSome.2 ⟨_, List.mem_range.2 (ZMod.val_lt _), hk₀_ok⟩)
-  have hmul : (a : ZMod p) * (k : ZMod p) = 1 := by
-    rw [← Nat.cast_mul, ← Nat.cast_one, ZMod.natCast_eq_natCast_iff']
-    exact of_decide_eq_true (List.find?_some (p := pred) hk)
-  rw [invMod, hk, Option.elim_some, id_eq]
-  exact mul_left_cancel₀ ha (hmul.trans (mul_inv_cancel₀ ha).symm)
-
-/-- Injectivity of `Nat.cast : ℕ → ZMod p` on `{0, …, D}` when `D < p`. -/
-theorem natCast_injOn_range {p D : ℕ} (hD : D < p) :
-    Set.InjOn (fun v : ℕ => (v : ZMod p)) (Finset.range (D + 1) : Set ℕ) := by
-  intro u hu v hv huv
-  simp only [Finset.coe_range, Set.mem_Iio] at hu hv
-  simpa only [Nat.mod_eq_of_lt (by omega : u < p), Nat.mod_eq_of_lt (by omega : v < p)] using
-    (ZMod.natCast_eq_natCast_iff' u v p).1 huv
-
-private theorem zmodOps_lawful {p : ℕ} [Fact p.Prime] :
-    (zmodOps p).Lawful (Nat.cast : ℕ → ZMod p) p := by
-  have hp : p.Prime := Fact.out
-  have : NeZero p := ⟨hp.ne_zero⟩
-  refine
-    { toField_zero := Nat.cast_zero
-      toField_one := by simp [zmodOps, posMod_eq hp.ne_zero]
-      toField_norm := fun a => by simp [zmodOps, posMod_eq hp.ne_zero]
-      norm_eq_iff := fun a b => by
-        simp only [zmodOps, posMod_eq hp.ne_zero, ZMod.natCast_eq_natCast_iff']
-      toField_add := fun a b => by simp [zmodOps, posMod_eq hp.ne_zero]
-      toField_sub := natCast_subModPos
-      toField_mul := fun a b => by simp [zmodOps, posMod_eq hp.ne_zero]
-      toField_inv := natCast_invMod
-      toField_node_zero := Nat.cast_zero
-      toField_node_one := Nat.cast_one
-      node_injOn := by
-        simpa [zmodOps, Nat.sub_add_cancel hp.one_le] using
-          natCast_injOn_range (Nat.sub_lt hp.pos one_pos) }
+  (FieldOps.zmodOps p).verify φ c₀ oracle zs
 
 /-- `evalMod p φ xs < p` whenever `0 < p`. -/
 theorem evalMod_lt {p : ℕ} (hp : 0 < p) (φ : CNF ℕ) (xs : List ℕ) : evalMod p φ xs < p :=
-  (zmodOps p).evalCNF_closed (P := (· < p))
-    (by simpa [zmodOps, posMod_eq hp.ne'] using Nat.mod_lt 1 hp)
-    (fun a b => by simpa [zmodOps, posMod_eq hp.ne'] using Nat.mod_lt (a * b) hp) φ xs
+  (FieldOps.zmodOps p).evalCNF_closed (P := (· < p))
+    (by simpa [FieldOps.zmodOps, Nat.sub_add_cancel hp] using Nat.mod_lt 1 hp)
+    (fun a b => by simpa [FieldOps.zmodOps, Nat.sub_add_cancel hp] using Nat.mod_lt (a * b) hp) φ xs
 
 /-- `lagrangeEvalMod p D z ys < p` whenever `0 < p`. -/
 theorem lagrangeEvalMod_lt {p : ℕ} (hp : 0 < p) (D z : ℕ) (ys : List ℕ) :
     lagrangeEvalMod p D z ys < p :=
-  (zmodOps p).lagrangeEval_closed (P := (· < p)) hp
-    (fun a b => by simpa [zmodOps, posMod_eq hp.ne'] using Nat.mod_lt (a + b) hp) D z ys
+  (FieldOps.zmodOps p).lagrangeEval_closed (P := (· < p)) hp
+    (fun a b => by simpa [FieldOps.zmodOps, Nat.sub_add_cancel hp] using Nat.mod_lt (a + b) hp)
+    D z ys
 
 /-- Casting `evalMod p φ xs` into `ZMod p` equals `cnfPoly`. -/
 theorem natCast_evalMod {p : ℕ} [NeZero p] (φ : CNF ℕ) (xs : List ℕ) :
     ((evalMod p φ xs : ℕ) : ZMod p) =
       cnfPoly φ.distinctVars (fun i => (xs.getD i 0 : ZMod p)) φ :=
-  (zmodOps p).toRing_evalCNF Nat.cast
-    (by simp [zmodOps, posMod_eq (NeZero.ne p)])
-    (fun a => by simp [zmodOps, posMod_eq (NeZero.ne p)])
-    natCast_subModPos
-    (fun a b => by simp [zmodOps, posMod_eq (NeZero.ne p)]) φ xs
+  FieldOps.zmodOps_ringLawful.toRing_evalCNF φ xs
 
 /-- Casting the sum of `evalMod p φ` over Boolean suffixes into `ZMod p` equals `partialSum`. -/
 theorem natCast_sum_evalMod_eq_partialSum {p : ℕ} [NeZero p] (φ : CNF ℕ) (r : List ℕ) :
@@ -1352,26 +996,7 @@ theorem natCast_lagrangeEvalMod {p D : ℕ} [Fact p.Prime] (hD : D < p) (z : ℕ
     ((lagrangeEvalMod p D z ys : ℕ) : ZMod p) =
       (Lagrange.interpolate (Finset.range (D + 1)) (fun v : ℕ => (v : ZMod p))
         (fun u => (ys.getD u 0 : ZMod p))).eval (z : ZMod p) :=
-  (zmodOps_lawful (p := p)).toField_lagrangeEval hD z ys
-
-private theorem zmodOps_isPolyTime : FieldOps.IsPolyTime zmodOps encUnary encUnary := by
-  open ComputableInPolyTime in
-  refine
-    { zero_pt := const 0
-      one_pt := by polytime [zmodOps, posMod]
-      norm_pt := by polytime [zmodOps, posMod]
-      inv_pt := by
-        dsimp only [zmodOps, invMod]
-        exact optionElimWithInput (findWithInput (range.comp (fst _ _)) (by fun_prop))
-          (const 0) (by fun_prop)
-      add_pt := by polytime [zmodOps, posMod, FieldOps.encBinOpArgs]
-      sub_pt := by polytime [zmodOps, subModPos, posMod, FieldOps.encBinOpArgs]
-      mul_pt := by polytime [zmodOps, posMod, FieldOps.encBinOpArgs]
-      node_pt := snd _ _
-      elemBound := ⟨id, polyBounded id',
-        fun p a => by simpa [zmodOps, encUnary_apply] using mod_posMod_le p a,
-        fun p a b => by simpa [zmodOps, encUnary_apply] using mod_posMod_le p (a + b),
-        fun p a b => by simpa [zmodOps, encUnary_apply] using mod_posMod_le p (a * b)⟩ }
+  (FieldOps.zmodOps_lawful (p := p)).toField_lagrangeEval hD z ys
 
 /-- Modular CNF evaluation `evalMod` is polynomial-time with `p` and `xs` in unary. -/
 @[fun_prop]
@@ -1381,7 +1006,7 @@ theorem computableInPolyTime_evalMod {γ : Type} {encIn : γ ↪ List Bool}
     (hφ : ComputableInPolyTime φ encIn encCNF)
     (hxs : ComputableInPolyTime xs encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => evalMod (p x) (φ x) (xs x)) encIn encUnary :=
-  zmodOps_isPolyTime.evalCNF hp hφ hxs
+  FieldOps.zmodOps_isPolyTime.evalCNF hp hφ hxs
 
 /-- Modular Lagrange evaluation `lagrangeEvalMod` is polynomial-time in unary inputs. -/
 @[fun_prop]
@@ -1392,7 +1017,7 @@ theorem computableInPolyTime_lagrangeEvalMod {γ : Type} {encIn : γ ↪ List Bo
     (hz : ComputableInPolyTime z encIn encUnary)
     (hys : ComputableInPolyTime ys encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => lagrangeEvalMod (p x) (D x) (z x) (ys x)) encIn encUnary :=
-  zmodOps_isPolyTime.lagrangeEval hp hD hz hys
+  FieldOps.zmodOps_isPolyTime.lagrangeEval hp hD hz hys
 
 /-- Compositional polynomial-time certificate for `sumCheckVerify`. -/
 theorem computableInPolyTime_sumCheckVerify {γ : Type} {encIn : γ ↪ List Bool}
@@ -1405,7 +1030,7 @@ theorem computableInPolyTime_sumCheckVerify {γ : Type} {encIn : γ ↪ List Boo
       (encProd (encProd encIn (encList encUnary)) encUnary) encUnary) :
     ComputableInPolyTime (fun x => sumCheckVerify (φ x) (p x) (c₀ x) (oracle x) (zs x))
       encIn encBool :=
-  zmodOps_isPolyTime.verify hp hφ hc₀ hzs horacle
+  FieldOps.zmodOps_isPolyTime.verify hp hφ hc₀ hzs horacle
 
 /-- **Completeness of fixed-prime sum-check**: against an oracle answering `partialSum` modulo `p`
 on all valid prefixes, `sumCheckVerify` accepts every challenge list of length `φ.numVars`. -/
@@ -1418,10 +1043,10 @@ theorem sumCheckVerify_complete (φ : CNF ℕ) {p : ℕ} [Fact p.Prime]
     (zs : List ℕ) (hzs : zs.length = φ.numVars) :
     sumCheckVerify φ p c₀ oracle zs = true := by
   have hp : p.Prime := Fact.out
-  exact (zmodOps_lawful (p := p)).verify_complete φ hD c₀ hc₀ oracle
+  exact (FieldOps.zmodOps_lawful (p := p)).verify_complete φ hD c₀ hc₀ oracle
     (fun r hr hnorm => honest r hr fun a ha => by
       obtain ⟨x, rfl⟩ := hnorm a ha
-      simpa [zmodOps, posMod_eq hp.ne_zero] using Nat.mod_lt x hp.pos) zs hzs
+      simpa [FieldOps.zmodOps, Nat.sub_add_cancel hp.pos] using Nat.mod_lt x hp.pos) zs hzs
 
 /-- **Soundness of fixed-prime sum-check**: if `p > φ.vars.length` is prime, `p ≤ 2 ^ W`, and
 `c₀ ≢ SharpSAT φ (mod p)`, then against every stateless oracle `oracle`, at most a
@@ -1434,6 +1059,6 @@ theorem sumCheckVerify_sound (φ : CNF ℕ) {p W : ℕ} [Fact p.Prime] (hD : φ.
         ((BitString.listRows φ.numVars W (List.ofFn v)).map fun row =>
           BitString.binaryValue row % p) = true).card ≤
       2 * φ.numVars * φ.vars.length * 2 ^ (φ.numVars * W) :=
-  (zmodOps_lawful (p := p)).verify_sound φ hD hpW c₀ hc₀ oracle
+  (FieldOps.zmodOps_lawful (p := p)).verify_sound φ hD hpW c₀ hc₀ oracle
 
 end Cslib.Complexity.SumCheck

@@ -176,10 +176,10 @@ example (A : Set (List Bool)) :
       NPWithOracle A encBits := by
   ext L
   constructor
-  · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
-    exact ⟨p, v, ⟨program, h, fun a => (Bool.eq_iff_iff.mpr (hv a).symm : _ = v a)⟩, hL⟩
-  · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
-    exact ⟨p, v, ⟨program, h, fun a => Iff.of_eq (congrArg (· = true) (hv a).symm)⟩, hL⟩
+  · rintro ⟨W, hW, ⟨program, h, hWP⟩, hL⟩
+    exact ⟨W, hW, ⟨_, ⟨program, h, fun _ => rfl⟩, hWP⟩, hL⟩
+  · rintro ⟨W, hW, ⟨f, ⟨program, h, hf⟩, hWP⟩, hL⟩
+    exact ⟨W, hW, ⟨program, h, fun a => (hWP a).trans (by rw [← hf a])⟩, hL⟩
 
 /-! ### Words that code no query -/
 

@@ -45,6 +45,10 @@ bounded, trace, randomized, and resizable Word-RAM judgments, and flat-to-struct
   `Cslib.WordRAM.FourRussians.demonicGrow_memInsert`: table insertion and demonic-growth lifting.
 * `Cslib.WordRAM.FourRussians.clearRangeCode_execBounded`,
   `Cslib.WordRAM.FourRussians.clearScratchCode_execWithin`: scratch-clearing specifications.
+* `Cslib.WordRAM.FourRussians.Code.allOps_true`, `Cslib.WordRAM.FourRussians.RCode.allOps_true`,
+  `Cslib.WordRAM.FourRussians.expandCode_not_readsWidth`,
+  `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_not_readsWidth`: universal `AllOps` witnesses
+  and width-blindness preservation under macro expansion.
 * `Cslib.WordRAM.FourRussians.expandCode_traceExec`,
   `Cslib.WordRAM.FourRussians.expandCode_execBounded`,
   `Cslib.WordRAM.FourRussians.expandCode_execRandBounded_inv`,
@@ -310,7 +314,8 @@ abbrev expandRCode {B B' : Basis} {r r' : ℕ}
   | .seq c₁ c₂ | .branch _ c₁ c₂ => Code.AllOps P c₁ ∧ Code.AllOps P c₂
   | .loop _ body | .loopUntil _ body => Code.AllOps P body
 
-private theorem Code.allOps_true {B : Basis} {r : ℕ} (c : Code B r) :
+/-- Every `Code` satisfies the trivial all-true `Code.AllOps` predicate. -/
+theorem Code.allOps_true {B : Basis} {r : ℕ} (c : Code B r) :
     Code.AllOps (fun _ => True) c := by induction c <;> simp_all [Code.AllOps]
 
 /-- Predicate requiring every operation node inside `c` to satisfy `P`. -/
@@ -319,6 +324,27 @@ private theorem Code.allOps_true {B : Basis} {r : ℕ} (c : Code B r) :
   | .op o => P o
   | .seq c₁ c₂ | .branch _ c₁ c₂ => RCode.AllOps P c₁ ∧ RCode.AllOps P c₂
   | .loop _ body | .loopUntil _ body => RCode.AllOps P body
+
+/-- Every `RCode` satisfies the trivial all-true `RCode.AllOps` predicate. -/
+theorem RCode.allOps_true {B : Basis} {r : ℕ} (c : RCode B r) :
+    RCode.AllOps (fun _ => True) c := by induction c <;> simp_all [RCode.AllOps]
+
+/-- `expandCode` preserves width-blindness (`¬ReadsWidth`) when `compileOp` does on every op. -/
+theorem expandCode_not_readsWidth {B B' : Basis} {r r' : ℕ}
+    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} {c : Code B r}
+    (hOp : ∀ o, ¬o.ReadsWidth → ¬(compileOp o).ReadsWidth) (hc : ¬c.ReadsWidth) :
+    ¬(expandCode compileOp liftReg c).ReadsWidth := by
+  induction c <;> simp_all [expandCode, Code.ReadsWidth]
+
+/-- `expandRCodeWithGrow` preserves width-blindness (`¬ReadsWidth`) when `compileOp` and
+`compileGrow` do. -/
+theorem expandRCodeWithGrow_not_readsWidth {B B' : Basis} {r r' : ℕ}
+    {compileOp : Op B r → RCode B' r'} {compileGrow : Fin r → RCode B' r'}
+    {liftReg : Fin r → Fin r'} {c : RCode B r}
+    (hOp : ∀ o, ¬o.ReadsWidth → ¬(compileOp o).ReadsWidth)
+    (hGrow : ∀ dst, ¬(compileGrow dst).ReadsWidth) (hc : ¬c.ReadsWidth) :
+    ¬(expandRCodeWithGrow compileOp compileGrow liftReg c).ReadsWidth := by
+  induction c <;> simp_all [expandRCodeWithGrow, RCode.ReadsWidth]
 
 /-- Predicate stating that `c` contains no `RCode.shrink` nodes. -/
 @[expose] def RCode.IsShrinkFree {B : Basis} {r : ℕ} : RCode B r → Prop

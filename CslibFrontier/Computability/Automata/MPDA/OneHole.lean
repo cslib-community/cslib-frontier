@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Automata.MPDA.Holes
 import CslibFrontier.Foundations.Data.List.Extract
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-! # One hole is no hole
 
@@ -295,13 +296,10 @@ then some push on stack `j` in `u` is still pending at the end of `u`. -/
 theorem exists_pending_push {j : Fin n} {u : List (α × Op n Γ)}
     (hk : ∀ k, 0 ≤ net j (u.take k)) (hpos : 0 < net j u) :
     ∃ q < u.length, IsPushOn u j q ∧ ∀ k, 0 ≤ net j ((u.drop (q + 1)).take k) := by
-  classical
-  let K := Nat.findGreatest (fun k => net j (u.take k) = 0) u.length
-  have hPK : net j (u.take K) = 0 :=
-    Nat.findGreatest_spec (P := fun k => net j (u.take k) = 0) (Nat.zero_le u.length) (by simp)
-  have hKle : K ≤ u.length := Nat.findGreatest_le _
+  obtain ⟨K, -, hKle, hPK, hKmax⟩ := Nat.exists_greatest_between
+    (P := fun k => net j (u.take k) = 0) (Nat.zero_le u.length) (by simp)
   have hgt (k : ℕ) (hk₁ : K < k) (hk₂ : k ≤ u.length) : 1 ≤ net j (u.take k) := by
-    have := Nat.findGreatest_is_greatest (P := fun k => net j (u.take k) = 0) hk₁ hk₂
+    have := hKmax k hk₁ hk₂
     have := hk k
     omega
   have hKlt : K < u.length := lt_of_le_of_ne hKle fun h => by

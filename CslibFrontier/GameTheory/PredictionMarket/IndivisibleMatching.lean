@@ -618,7 +618,7 @@ p. 661]: an acceptance bitmask of length `|encOrderList O|` is verified in polyn
 all `2 ^ |E| ≤ C * (|encOrderList O| + 1) ^ c` states. -/
 theorem LogBoundedIndivisibleOrderMatching_mem_NP (C c : ℕ) :
     LogBoundedIndivisibleOrderMatching C c ∈ NP encOrderList := by
-  refine ⟨Polynomial.X, logBoundedIndivVerifier C c,
+  refine Complexity.mem_NP.2 ⟨Polynomial.X, logBoundedIndivVerifier C c,
     computableInPolyTime_logBoundedIndivVerifier C c, fun O => ?_⟩
   simp only [LogBoundedIndivisibleOrderMatching, IndivisibleOrderMatching, Set.mem_ofPred_eq,
     Polynomial.eval_X, logBoundedIndivVerifier, Bool.and_eq_true, List.all_eq_true,
