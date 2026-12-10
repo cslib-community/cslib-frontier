@@ -61,7 +61,6 @@ SOURCE_CHECK_NAMES = frozenset({
 PR_NOTICE_NAMES = frozenset({
     "Repeated-proof-block notice (advisory)",
     "Long-proof notice (advisory)",
-    "Tactic adoption and hygiene notice (advisory)",
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
     "Quality pass notice (advisory)",
@@ -918,18 +917,23 @@ class AdvisoryNoticeTests(unittest.TestCase):
         lean_steps = job_steps(self.text, "lean-checks")
         names = [s.get("name") for s in lean_steps]
         parallel_idx = names.index("Parallel-definition and duplicate-statement notices (advisory)")
+        tactic_idx = names.index("Tactic adoption and hygiene notice (advisory)")
         upload_idx = names.index("Upload early Lean advisory notices")
         self.assertGreater(parallel_idx, names.index("lake lint"))
-        self.assertEqual(upload_idx, parallel_idx + 1)
+        self.assertEqual(tactic_idx, parallel_idx + 1)
+        self.assertEqual(upload_idx, tactic_idx + 1)
         self.assertLess(upload_idx, names.index("Tidy statement ratchet"))
         self.assertLess(upload_idx, names.index("Changed-file lints"))
         parallel_step = lean_steps[parallel_idx]
+        tactic_step = lean_steps[tactic_idx]
         upload_step = lean_steps[upload_idx]
-        self.assertEqual(parallel_step.get("if"), "github.event_name == 'pull_request'")
-        self.assertEqual(parallel_step.get("continue-on-error"), "true")
-        self.assertIn("lean-advisory-notices.md", parallel_step["run"])
-        self.assertIn("--summary-file", parallel_step["run"])
-        self.assertNotIn("| tee", parallel_step["run"])
+        for step in (parallel_step, tactic_step):
+            self.assertEqual(step.get("if"), "github.event_name == 'pull_request'")
+            self.assertEqual(step.get("continue-on-error"), "true")
+            self.assertIn("lean-advisory-notices.md", step["run"])
+            self.assertIn("--summary-file", step["run"])
+            self.assertNotIn("| tee", step["run"])
+        self.assertIn("scripts/frontier_lint.py tactics", tactic_step["run"])
         self.assertEqual(upload_step.get("if"), "github.event_name == 'pull_request'")
         self.assertEqual(upload_step.get("continue-on-error"), "true")
 

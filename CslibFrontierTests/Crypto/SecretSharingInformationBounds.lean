@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Josh Liebow-Feeser. All rights reserved.
+Copyright (c) 2026 Josh Liebow-Feeser, Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Josh Liebow-Feeser
+Authors: Josh Liebow-Feeser, Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -9,10 +9,18 @@ module
 
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.InformationBounds
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.VamosLowerBounds
+import CslibFrontier.Crypto.Protocols.SecretSharing.VisualCrypto
 import CslibFrontier.Probability.Entropy
 
 /-!
-# Secret-Sharing Information-Theoretic Bounds: Client Tests
+# Secret-sharing information bounds, Vamos lower bounds, and visual cryptography tests
+-/
+
+set_option linter.privateModule false
+
+/-!
+## Secret-Sharing Information-Theoretic Bounds: Client Tests
 
 Exercises the public surface of
 `CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.InformationBounds` on concrete
@@ -27,9 +35,6 @@ instances:
 3. Csirmaz's universal Shannon ceiling (`csirmaz_shannon_upper_bound`) instantiated on the
    nontrivial 3-party additive access structure `additiveAccessStructure 2`.
 -/
-
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.Crypto.SecretSharingInformationBounds
 
 open Cslib.Crypto.Protocols.SecretSharing Cslib.Probability.PMF
@@ -121,3 +126,125 @@ example :
   simpa using csirmaz_shannon_upper_bound (by decide : 0 < 3) hnt
 
 end CslibFrontierTests.Crypto.SecretSharingInformationBounds
+
+/-!
+## Vámos Matroid Secret-Sharing Lower Bounds: Client Tests
+
+Exercises the public surface of
+`CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.VamosLowerBounds`:
+
+1. Non-vacuity and polymatroidal (`κ`-) ideality of both Vámos ports `vamosV1Access` and
+   `vamosV6Access`, together with boundary membership checks matching the five circuit non-bases
+   of `V_8` (e.g., `{2, 3, 6}` is authorized in `V_1` while `{0, 1, 6}` is unauthorized, and
+   `{0, 1, 3}` is authorized in `V_6` while `{0, 1, 4, 5}` is unauthorized).
+2. Seymour non-ideality separating `vamosRankVec` (polymatroidally ideal) from
+   `AlmostEntropicCone 8` across both ports.
+3. Concrete `AccessScheme` share-alphabet lower bounds for 1-bit uniform secrets (`ZMod 2`) on
+   `vamosV6Access` (via `AccessScheme.vamosPortAccess_exists_large_share`) and `vamosV1Access`.
+-/
+namespace CslibFrontierTests.Crypto.SecretSharingVamosLowerBounds
+
+open Cslib.Crypto.Protocols.SecretSharing Cslib.Probability.PMF
+
+/-- Boundary coalition checks on `vamosV1Access` and `vamosV6Access` verifying that authorized
+and unauthorized 3- and 4-party coalitions match the five circuit non-bases of `V_8`. -/
+example :
+    vamosV1Access.authorized {2, 3, 6} ∧ ¬ vamosV1Access.authorized {0, 1, 6} ∧
+      ¬ vamosV1Access.authorized {0, 1, 2, 3} ∧ vamosV1Access.authorized {0, 1, 2, 6} ∧
+    vamosV6Access.authorized {0, 1, 3} ∧ ¬ vamosV6Access.authorized {0, 1, 6} ∧
+      ¬ vamosV6Access.authorized {0, 1, 4, 5} ∧ vamosV6Access.authorized {0, 1, 2, 6} := by
+  dsimp only [vamosV1Access, vamosV6Access, vamosPortAccess]
+  decide
+
+/-- Both Vámos ports are nontrivial and polymatroidally (`κ`-) ideal via `vamosRankVec`, yet
+neither admits an ideal almost-entropic realization (Seymour 1992 separation). -/
+example :
+    vamosV1Access.IsNontrivial ∧ vamosV6Access.IsNontrivial ∧
+      IsIdealSecretSharing (by decide : 0 < 7) vamosV1Access vamosRankVec ∧
+      IsIdealSecretSharing (by decide : 0 < 7) vamosV6Access
+        (fun S => vamosRankVec (S.image (Equiv.swap 2 7))) ∧
+      vamosRankVec ∉ AlmostEntropicCone 8 ∧
+      (∀ h ∈ AlmostEntropicCone 8, ¬ IsIdealSecretSharing (by decide : 0 < 7) vamosV1Access h) ∧
+      (∀ h ∈ AlmostEntropicCone 8, ¬ IsIdealSecretSharing (by decide : 0 < 7) vamosV6Access h) := by
+  have h1 : IsIdealSecretSharing (by decide : 0 < 7) vamosV1Access vamosRankVec := by
+    simpa using vamosPortAccess_isIdeal_rankVec 1
+  have hnot1 : ∀ h ∈ AlmostEntropicCone 8,
+      ¬ IsIdealSecretSharing (by decide : 0 < 7) vamosV1Access h :=
+    fun _ halm => vamosPortAccess_not_ideal_almostEntropic 1 halm
+  exact ⟨vamosPortAccess_isNontrivial 1, vamosPortAccess_isNontrivial (Equiv.swap 2 7),
+    h1, vamosPortAccess_isIdeal_rankVec (Equiv.swap 2 7),
+    fun halm => hnot1 vamosRankVec halm h1,
+    hnot1, fun _ halm => vamosPortAccess_not_ideal_almostEntropic (Equiv.swap 2 7) halm⟩
+
+/-- Concrete `AccessScheme` alphabet lower bound on `V_6` for a uniform 1-bit secret (`ZMod 2`):
+some participant must have `Real.logb 2 (Fintype.card (Share i)) ≥ 19 / 17`. -/
+example {Key : Type} {Share : Fin 7 → Type} [∀ i, Fintype (Share i)]
+    (scheme : AccessScheme (ZMod 2) Key (Fin 7) Share)
+    (hacc : scheme.access = vamosV6Access)
+    {P : PMF Key} (hP : P ∈ scheme.sources) :
+    ∃ i : Fin 7, (19 : ℝ) / 17 ≤ Real.logb 2 (Fintype.card (Share i)) := by
+  have hS : entropy (uniformOfFintype (ZMod 2)) = 1 := by
+    rw [entropy_uniform]
+    norm_num [ZMod.card]
+  obtain ⟨i, hi⟩ :=
+    scheme.vamosPortAccess_exists_large_share (Equiv.swap 2 7) hacc hP (by linarith : 0 < entropy _)
+  refine ⟨i, ?_⟩
+  simpa [hS] using hi
+
+/-- Concrete `AccessScheme` alphabet lower bound on `V_1` for a uniform 1-bit secret (`ZMod 2`):
+some participant must have `Real.logb 2 (Fintype.card (Share i)) ≥ 9 / 8`. -/
+example {Key : Type} {Share : Fin 7 → Type} [∀ i, Fintype (Share i)]
+    (scheme : AccessScheme (ZMod 2) Key (Fin 7) Share)
+    (hacc : scheme.access = vamosV1Access)
+    {P : PMF Key} (hP : P ∈ scheme.sources) :
+    ∃ i : Fin 7, (9 : ℝ) / 8 ≤ Real.logb 2 (Fintype.card (Share i)) := by
+  have hS : entropy (uniformOfFintype (ZMod 2)) = 1 := by
+    rw [entropy_uniform]
+    norm_num [ZMod.card]
+  obtain ⟨i, hi⟩ :=
+    scheme.vamosV1_exists_large_share hacc hP (by linarith : 0 < entropy _)
+  refine ⟨i, ?_⟩
+  simpa [hS] using hi
+
+end CslibFrontierTests.Crypto.SecretSharingVamosLowerBounds
+
+/-!
+## Concrete and Boundary Tests for Naor–Shamir Visual Cryptography
+
+Concrete `stackWeight` evaluations for `twoNScheme` (`(2, 2)` and `(2, 4)`) and `kkScheme`
+(`(3, 3)` and `(4, 4)`), and a negative witness showing that equal basis matrices (`S0 = S1`)
+cannot satisfy `IsThresholdVisualScheme`.
+-/
+
+section
+
+namespace CslibFrontierTests.Crypto.VisualCrypto
+
+open Cslib.Crypto.Protocols.SecretSharing.VisualCrypto
+
+theorem twoNScheme_stackWeight_witness :
+    stackWeight Finset.univ (twoNScheme 2).S0 = 1 ∧
+      stackWeight Finset.univ (twoNScheme 2).S1 = 2 ∧
+      stackWeight ({1, 3} : Finset (Fin 4)) (twoNScheme 4).S0 = 1 ∧
+      stackWeight ({1, 3} : Finset (Fin 4)) (twoNScheme 4).S1 = 2 := by
+  decide
+
+theorem kkScheme_stackWeight_witness :
+    stackWeight Finset.univ (kkScheme 2).S0 = 3 ∧
+      stackWeight Finset.univ (kkScheme 2).S1 = 4 ∧
+      stackWeight Finset.univ (kkScheme 3).S0 = 7 ∧
+      stackWeight Finset.univ (kkScheme 3).S1 = 8 := by
+  decide
+
+theorem degenerate_equalBasis_negative_witness :
+    ∀ k ≤ 2, ∀ l h : ℕ, ¬ IsThresholdVisualScheme ⟨(twoNScheme 2).S0, (twoNScheme 2).S0⟩ k l h := by
+  intro k hk l h hC
+  have hw := hC.white_le Finset.univ (by simpa using hk)
+  have hb := hC.black_ge Finset.univ (by simpa using hk)
+  dsimp only at hw hb
+  have hlt := hC.contrast_lt
+  omega
+
+end CslibFrontierTests.Crypto.VisualCrypto
+
+end

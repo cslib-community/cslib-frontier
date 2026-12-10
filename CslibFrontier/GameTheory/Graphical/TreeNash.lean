@@ -389,6 +389,53 @@ theorem treePassTable_iff_exists_subtreeEquilibrium {M : GraphicalGame ι S}
           rfl, fun z hz => hq_allow z (hsub hz), fun z hz => hq_br z (hsub hz)⟩
       · simpa only [← hq_p, assembleNeighbors_restrict, ← hq_v] using hq_br v hv_mem
 
+/-- **Tree-edge gluing of subtree equilibria**: given an edge `hadj : M.graph.Adj v w` of a tree
+and two profiles `qv`, `qw` agreeing on `(w, v)` that lie in `allowed` and are local `ε`-best
+responses on the complementary sides `hT.treeSide v w` and `hT.treeSide w v`, gluing them along
+the edge produces a global `ε`-Nash equilibrium in `allowed` agreeing with `(xw, xv)` on
+`(w, v)`. -/
+theorem exists_isApproxNash_of_subtreeEquilibria {M : GraphicalGame ι S} {hT : M.graph.IsTree}
+    {allowed : ∀ i, Set (S i → ℝ)} {ε : ℝ} {v w : ι} (hadj : M.graph.Adj v w)
+    {xw : S w → ℝ} {xv : S v → ℝ} {qv qw : ∀ i, S i → ℝ}
+    (hqv_w : qv w = xw) (hqv_v : qv v = xv)
+    (hqv_allow : ∀ z ∈ hT.treeSide v w, qv z ∈ allowed z)
+    (hqv_br : ∀ z ∈ hT.treeSide v w, M.IsApproxBestResponse ε z (qv z) (fun j => qv j.val))
+    (hqw_v : qw v = xv) (hqw_w : qw w = xw)
+    (hqw_allow : ∀ z ∈ hT.treeSide w v, qw z ∈ allowed z)
+    (hqw_br : ∀ z ∈ hT.treeSide w v, M.IsApproxBestResponse ε z (qw z) (fun j => qw j.val)) :
+    ∃ q : ∀ i, S i → ℝ,
+      q w = xw ∧ q v = xv ∧ (∀ i, q i ∈ allowed i) ∧ M.IsApproxNash ε q := by
+  classical
+  let q : ∀ i, S i → ℝ := fun i => if i ∈ hT.treeSide v w then qv i else qw i
+  have hcompl : hT.treeSide w v = (hT.treeSide v w)ᶜ := hT.treeSide_compl_of_adj hadj
+  have hq_vside : ∀ i ∈ hT.treeSide v w, q i = qv i := fun i hi => ite_eq_left hi
+  have hq_wside : ∀ i ∈ hT.treeSide w v, q i = qw i := fun i hi => by
+    rw [hcompl] at hi
+    exact ite_eq_right hi
+  have hq_w : q w = xw := (hq_wside w (hT.self_mem_treeSide_of_adj hadj.symm)).trans hqw_w
+  have hq_v : q v = xv := (hq_vside v (hT.self_mem_treeSide_of_adj hadj)).trans hqv_v
+  have hside : ∀ {a b : ι} (hab : M.graph.Adj a b) {qa : ∀ i, S i → ℝ},
+      (∀ i ∈ hT.treeSide a b, q i = qa i) → q b = qa b →
+      (∀ z ∈ hT.treeSide a b, M.IsApproxBestResponse ε z (qa z) (fun j => qa j.val)) →
+      ∀ z ∈ hT.treeSide a b, M.IsApproxBestResponse ε z (q z) (fun j => q j.val) := by
+    intro a b hab qa hq_side hq_b hqa_br z hz
+    have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
+        (fun j : M.graph.neighborSet z => qa j.val) := funext fun ⟨j, hj⟩ => by
+      by_cases hjs : j ∈ hT.treeSide a b
+      · exact hq_side j hjs
+      · obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem hab hz hjs hj
+        exact hq_b
+    rw [hq_side z hz, hnbr]
+    exact hqa_br z hz
+  refine ⟨q, hq_w, hq_v, fun i => ?_, M.isApproxNash_iff_local.mpr fun z => ?_⟩
+  · by_cases hi : i ∈ hT.treeSide v w
+    · exact (hq_vside i hi).symm ▸ hqv_allow i hi
+    · have hi' : i ∈ hT.treeSide w v := by rw [hcompl]; exact hi
+      exact (hq_wside i hi').symm ▸ hqw_allow i hi'
+  · by_cases hz : z ∈ hT.treeSide v w
+    · exact hside hadj hq_vside (hq_w.trans hqv_w.symm) hqv_br z hz
+    · exact hside hadj.symm hq_wside (hq_v.trans hqw_v.symm) hqw_br z (by rw [hcompl]; exact hz)
+
 /-- **Root table characterization** ([Kearns2007], §7.3, p. 166): `rootPassTable` accepts `xr` iff
 `xr` extends to an `ε`-Nash equilibrium `q` of `M` with `q r = xr` and `∀ i, q i ∈ allowed i`. -/
 theorem rootPassTable_iff_exists_isApproxNash {M : GraphicalGame ι S} {hT : M.graph.IsTree}
