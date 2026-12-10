@@ -142,6 +142,6 @@ example :
     change ([true, true] : List Bool).count true % 2 ≠ 1
     decide
   exact ⟨h0, h1, h2, h3, hmem, hmemSq,
-    LUniformUnboundedXorSize_subset_SpaceUniformUnboundedXorSize _ hmem⟩
+    (LUniformUnboundedXorSize_eq_SpaceUniformUnboundedXorSize _).subset hmem⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace

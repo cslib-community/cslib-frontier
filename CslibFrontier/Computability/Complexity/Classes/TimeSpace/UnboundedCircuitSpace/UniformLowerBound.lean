@@ -17,11 +17,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.Evaluator
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WilliamsSeparation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigOLe
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Foundations.Data.Nat.LogRpow
@@ -39,7 +39,7 @@ bounds (`ComputableInTimeAndSpace.exists_time_two_pow`) proves that any language
 `u(n)`-space-uniform family of unbounded-fan-in `{NOT, AND, OR, XOR}` circuits of eventual gate
 count `s(n)` (`∀ᶠ n in atTop, (C n).size ≤ s n`) — with **no** bound on gate fan-ins or total wire
 count — belongs to
-`DSPACE encBits (fun n => u n + √(s n · (⌊log₂ (s n)⌋ + 1)) + ⌊log₂ n⌋ + 1)`
+`DSPACE encBits (fun n => u n + √(s n · (⌊log₂ (s n)⌋ + 1)) + ⌊log₂ n⌋)`
 (`SpaceUniformUnboundedXorSize_subset_DSPACE`).
 
 Together with the deterministic space hierarchy theorem (`Cslib.Complexity.DSPACE_ssubset_DSPACE`,
@@ -88,10 +88,13 @@ every `ε > 0`, witnessed explicitly by `{x | spaceDiagonal (fun n => 4 * n) x =
 
 ## Main results
 
+* `Cslib.Complexity.UnboundedCircuitSpace.LUniformUnboundedXorSize_eq_SpaceUniformUnboundedXorSize`:
+  `L`-uniform unbounded `{NOT, AND, OR, XOR}` circuits coincide with
+  `(⌊log₂ n⌋ + 1)`-space-uniform circuits.
 * `Cslib.Complexity.UnboundedCircuitSpace.SpaceUniformUnboundedXorSize_subset_DSPACE`:
-  `SpaceUniformUnboundedXorSize u s ⊆ DSPACE encBits (u + √(s log s) + log n + 1)`.
+  `SpaceUniformUnboundedXorSize u s ⊆ DSPACE encBits (u + √(s log s) + log n)`.
 * `Cslib.Complexity.UnboundedCircuitSpace.LUniformUnboundedXorSize_subset_DSPACE`:
-  `LUniformUnboundedXorSize s ⊆ DSPACE encBits (√(s log s) + log n + 1)`.
+  `LUniformUnboundedXorSize s ⊆ DSPACE encBits (√(s log s) + log n)`.
 * `Cslib.Complexity.UnboundedCircuitSpace.SpaceUniformUnboundedXorSize_ssubset_DSPACE`:
   general space-constructible `S` separation.
 * `SpaceUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id`,
@@ -151,12 +154,19 @@ of single-output unbounded-fan-in `{NOT, AND, OR, XOR}` circuits satisfying
     (∀ n, (C n).Computes (Unbounded.extInterpretation (modGate 2)) (single (L.slice n))) ∧
     ∀ᶠ n in atTop, (C n).size ≤ s n}
 
-/-- Every `L`-uniform circuit family is `(⌊log₂ n⌋ + 1)`-space-uniform. -/
-theorem LUniformUnboundedXorSize_subset_SpaceUniformUnboundedXorSize (s : ℕ → ℕ) :
-    LUniformUnboundedXorSize s ⊆ SpaceUniformUnboundedXorSize (fun n => Nat.log2 n + 1) s := by
-  rintro L ⟨C, ⟨t, c, hgen⟩, hC, hsize⟩
-  refine ⟨C, c, 0, t, hgen.mono (fun _ => le_rfl) fun n => ?_, hC, hsize⟩
-  simp only [encUnary_apply, List.length_replicate, Nat.add_zero, le_rfl]
+/-- `L`-uniform unbounded-fan-in `{NOT, AND, OR, XOR}` circuits coincide with
+`(⌊log₂ n⌋ + 1)`-space-uniform circuits. -/
+theorem LUniformUnboundedXorSize_eq_SpaceUniformUnboundedXorSize (s : ℕ → ℕ) :
+    LUniformUnboundedXorSize s = SpaceUniformUnboundedXorSize (fun n => Nat.log2 n + 1) s := by
+  ext L
+  constructor
+  · rintro ⟨C, ⟨t, c, hgen⟩, hC, hsize⟩
+    refine ⟨C, c, 0, t, hgen.mono (fun _ => le_rfl) fun n => ?_, hC, hsize⟩
+    simp only [encUnary_apply, List.length_replicate, Nat.add_zero, le_rfl]
+  · rintro ⟨C, c₁, c₂, t, hgen, hC, hsize⟩
+    refine ⟨C, ⟨t, c₁ + c₂, hgen.mono (fun _ => le_rfl) fun n => ?_⟩, hC, hsize⟩
+    simp only [encUnary_apply, List.length_replicate]
+    nlinarith
 
 /-- `SpaceUniformUnboundedXorSize` is monotone in both the eventual uniformity space and eventual
 gate count. -/
@@ -181,32 +191,14 @@ private theorem mul_log2_le_of_le {a b : ℕ} (h : a ≤ b) :
     a * (Nat.log2 a + 1) ≤ b * (Nat.log2 b + 1) :=
   Nat.mul_le_mul h (Nat.add_le_add_right (Nat.log2_mono_le h) 1)
 
-private theorem log2_output_le_of_space {f : ℕ → Σ n, Circuit Unbounded.extSignature n 1}
-    {t s : ℕ → ℕ}
-    (hf : ComputableInTimeAndSpace f encUnary (Unbounded.encExtCircuit 1) t s) :
-    ∃ K, ∀ n, Nat.log2 ((Unbounded.encExtCircuit 1 (f n)).length + 1) ≤
-      K * (s n + Nat.log2 n + 1) := by
-  have hf' : ComputableInTimeAndSpace f encUnary (Unbounded.encExtCircuit 1) t
-      (fun n => s (encUnary n).length) :=
-    hf.mono (fun _ => le_rfl) fun n => by simp
-  obtain ⟨c, k, State, hfin, tm, htm⟩ := hf'.exists_time_two_pow
-  refine ⟨c + (c + 2).size + 4, fun n => ?_⟩
-  obtain ⟨u, hu_le, hu⟩ := exists_haltsAt_of_runsInTime (htm n).2.1
-  have hout_le : (Unbounded.encExtCircuit 1 (f n)).length ≤
-      (n + 2) * (c * 2 ^ (c * s n)) := by
-    rw [← output_haltsAt (htm n).1 hu, ← Nat.mul_assoc]
-    refine (tm.length_output_runFrom_le _ u).trans ?_
-    simpa only [_root_.Turing.MultiTapeNTM.initCfg, Cfg.init, List.length_nil, Nat.zero_add,
-      encUnary_apply, List.length_replicate] using hu_le
-  have h1 := Nat.log2_mono_le (Nat.le_succ ((Unbounded.encExtCircuit 1 (f n)).length + 1))
-  have h2 := Nat.log2_add_two_of_exp_bound hout_le
-  have h3 := Nat.log2_add_le_sum n 2
-  have hlog2 : Nat.log2 2 = 1 := by decide
-  nlinarith
+private theorem bigO_encNat_succ {α : Type*} {f g : α → ℕ}
+    (h : (fun a => Nat.log2 (f a)) ≼ g) :
+    (fun a => (encNat (f a + 1)).length) ≼ g :=
+  BigOLe.trans ⟨2, fun _ => (length_encNat_le_log2_add_two le_rfl).trans (by omega)⟩ h
 
 /-- Space-bounded instance formatter: given a `u`-space generator for a circuit family `C`, formats
-each input `x` into `⟨x.length, C x.length, fun i => x[i.val]⟩` in space `O(u |x| + log |x| + 1)`
-and returns a linear upper bound `K_mid` on the log-length of the encoded circuit instance. -/
+each input `x` into `⟨x.length, C x.length, fun i => x[i.val]⟩` in space `O(u |x| + log |x|)`
+with logarithmic encoded-instance length `O(u |x| + log |x|)`. -/
 private theorem computableInBigO_unboundedXorInstance {u : ℕ → ℕ}
     {C : ∀ n, Circuit Unbounded.extSignature n 1} {c₁ c₂ : ℕ} {tgen : ℕ → ℕ}
     (hgen : ComputableInTimeAndSpace
@@ -214,24 +206,50 @@ private theorem computableInBigO_unboundedXorInstance {u : ℕ → ℕ}
       encUnary (Unbounded.encExtCircuit 1) tgen (fun n => c₁ * u n + c₂)) :
     let inst : List Bool → Σ n, Circuit Unbounded.extSignature n 1 × BitString n :=
       fun x => ⟨x.length, C x.length, fun i => x[i.val]⟩
-    ∃ (tInst : List Bool → ℕ) (cInst K_mid : ℕ),
-      ComputableInTimeAndSpace inst encBits encUnboundedXorCircuitValue tInst
-        (fun x => cInst * (u x.length + Nat.log2 x.length + 1 + (Nat.log2 x.length + 1) + 1)) ∧
-      (∀ x, Nat.log2 (encUnboundedXorCircuitValue (inst x)).length ≤
-        (K_mid + 4) * (u x.length + Nat.log2 x.length + 1)) ∧
-      (∀ x, (encNat ((encUnboundedXorCircuitValue (inst x)).length + 1)).length ≤
-        (K_mid + 7) * (u x.length + Nat.log2 x.length + 1)) := by
+    ∃ tInst,
+      ComputableInBigO inst encBits encUnboundedXorCircuitValue tInst
+        (fun x => u x.length + Nat.log2 x.length) ∧
+      (fun x => Nat.log2 (encUnboundedXorCircuitValue (inst x)).length) ≼
+        (fun x => u x.length + Nat.log2 x.length) := by
   intro inst
   let gen : ℕ → Σ n, Circuit Unbounded.extSignature n 1 := fun n => ⟨n, C n⟩
-  obtain ⟨Klen, hKlen⟩ := log2_output_le_of_space hgen
+  obtain ⟨Klen, hKlen⟩ := (hgen.mono (fun _ => le_rfl) fun n => by
+    simp only [encUnary_apply, List.length_replicate, le_rfl]).exists_log2_output_le
+    (s := fun m => c₁ * u m + c₂)
+  set U : List Bool → ℕ := fun x => u x.length + Nat.log2 x.length
+  have hu : (fun x : List Bool => u x.length) ≼ U := .of_le fun _ => Nat.le_add_right _ _
+  have hl : (fun x : List Bool => Nat.log2 x.length) ≼ U := .of_le fun _ => Nat.le_add_left _ _
+  have hN : (fun x : List Bool => (encNat (x.length + 1)).length) ≼ U := bigO_encNat_succ hl
+  have hm_log : (fun x : List Bool =>
+      Nat.log2 ((Unbounded.encExtCircuit 1 (gen x.length)).length + 1)) ≼ U :=
+    ⟨Klen * (c₁ + c₂ + 1), fun x => by
+      have h := hKlen x.length
+      simp only [encUnary_apply, List.length_replicate] at h
+      exact h.trans (by
+        dsimp only [U]
+        rw [Nat.mul_assoc]
+        exact Nat.mul_le_mul_left Klen (by nlinarith))⟩
+  have hlog_circ : (fun x : List Bool =>
+      (encNat ((Unbounded.encExtCircuit 1 (gen x.length)).length + 1)).length) ≼ U :=
+    BigOLe.trans ⟨1, fun _ => by simpa only [one_mul] using length_encNat_le_log2 le_rfl⟩ hm_log
   obtain ⟨tlen, clen, hlen⟩ := ComputableInLogSpace.bitsLength
   obtain ⟨cA, hcirc⟩ := hlen.comp_space hgen
-  have hframeT : ComputableInTimeAndSpace
-      (fun c : Σ n, Circuit Unbounded.extSignature n 1 => Unbounded.encExtCircuit 1 c)
-      (Unbounded.encExtCircuit 1) (encDelimited encBits) _ (fun _ => 0) :=
-    Encodings.frameT.computableInTimeAndSpace fun c => by
-      rw [encDelimited_apply, encBits_apply, Encodings.frameT_run]
-  obtain ⟨cB, hframed⟩ := hcirc.comp_space hframeT
+  obtain ⟨cB, hframed⟩ := hcirc.comp_space
+    (Encodings.frameT.computableInTimeAndSpace (encIn := Unbounded.encExtCircuit 1)
+      (encOut := encDelimited encBits)
+      (f := fun c : Σ n, Circuit Unbounded.extSignature n 1 => Unbounded.encExtCircuit 1 c)
+      fun c => by rw [encDelimited_apply, encBits_apply, Encodings.frameT_run])
+  have hframed_bigO : ComputableInBigO
+      (fun x : List Bool => Unbounded.encExtCircuit 1 (gen x.length))
+      encBits (encDelimited encBits) _ U :=
+    ComputableInBigO.of_bounds hframed (.refl _) (by
+      simp only [Function.comp_apply, encBits_apply, encUnary_apply, List.length_replicate]
+      bigO)
+  obtain ⟨tid, cid, hid_c⟩ := ComputableInLogSpace.id (encIn := encBits)
+  have hid_bigO : ComputableInBigO (fun x : List Bool => x) encBits encBits tid U :=
+    ComputableInBigO.of_bounds hid_c (.refl tid) (by
+      simp only [encBits_apply]
+      bigO)
   have hinst_enc (x : List Bool) :
       encUnboundedXorCircuitValue (inst x) =
         encDelimited encBits (Unbounded.encExtCircuit 1 (gen x.length)) ++ encBits x := by
@@ -239,151 +257,94 @@ private theorem computableInBigO_unboundedXorInstance {u : ℕ → ℕ}
       encBits_apply]
     congr 1
     exact List.ofFn_getElem
-  set K_mid := Klen * (c₁ + c₂ + 1) + 2
-  have hm_log (x : List Bool) :
-      Nat.log2 ((Unbounded.encExtCircuit 1 (gen x.length)).length + 1) ≤
-        Klen * ((c₁ + c₂ + 1) * (u x.length + Nat.log2 x.length + 1)) :=
-    (hKlen x.length).trans (Nat.mul_le_mul_left Klen (by nlinarith))
-  have hlog_circ (x : List Bool) :
-      (encNat ((Unbounded.encExtCircuit 1 (gen x.length)).length + 1)).length ≤
-        K_mid * (u x.length + Nat.log2 x.length + 1) := by
-    have h3 : (encNat ((Unbounded.encExtCircuit 1 (gen x.length)).length + 1)).length ≤
-        Nat.log2 ((Unbounded.encExtCircuit 1 (gen x.length)).length + 1) + 2 :=
-      length_encNat_le_log2_add_two (Nat.le_succ _)
-    have := hm_log x
-    dsimp only [K_mid]
-    nlinarith
-  set K_fr := cB * (cA * (clen + c₁ + c₂ + 5) + K_mid + 4)
-  obtain ⟨tfr, hframed_clean⟩ : ∃ tfr, ComputableInTimeAndSpace
-      (fun x : List Bool => Unbounded.encExtCircuit 1 (gen x.length))
-      encBits (encDelimited encBits) tfr
-      (fun x => K_fr * (u x.length + Nat.log2 x.length + 1)) := by
-    refine ⟨_, hframed.mono (fun _ => le_rfl) fun x => ?_⟩
-    have hx : (encNat (x.length + 1)).length ≤ Nat.log2 x.length + 2 :=
-      length_encNat_le_log2_add_two le_rfl
-    have hc := hlog_circ x
-    dsimp only [Function.comp_apply, encBits_apply, encUnary_apply, K_fr]
-    rw [List.length_replicate, Nat.mul_assoc]
-    refine Nat.mul_le_mul_left cB ?_
-    have hmul := Nat.mul_le_mul_left cA
-      (show clen * (Nat.log2 x.length + 1) + (c₁ * u x.length + c₂) +
-          (encNat (x.length + 1)).length + (encNat (x.length + 1)).length + 1 ≤
-          (clen + c₁ + c₂ + 5) * (u x.length + Nat.log2 x.length + 1) by nlinarith)
-    nlinarith
-  have hframed_bigO : ComputableInBigO
-      (fun x : List Bool => Unbounded.encExtCircuit 1 (gen x.length))
-      encBits (encDelimited encBits) tfr (fun x => u x.length + Nat.log2 x.length + 1) :=
-    ComputableInBigO.of_bounds hframed_clean (.refl _) (.of_le_linear K_fr 0 fun _ => by omega)
-  obtain ⟨tid, cid, hid_c⟩ := ComputableInLogSpace.id (encIn := encBits)
-  have hid_bigO : ComputableInBigO (fun x : List Bool => x) encBits encBits tid
-      (fun x => Nat.log2 x.length + 1) :=
-    ComputableInBigO.of_bounds hid_c (.refl tid) (.of_le_linear cid 0 fun _ => by simp)
-  obtain ⟨cInst, hinst_comp⟩ := hframed_bigO.append hid_bigO hinst_enc
-  have hlog_inst (x : List Bool) :
-      Nat.log2 (encUnboundedXorCircuitValue (inst x)).length ≤
-        (K_mid + 4) * (u x.length + Nat.log2 x.length + 1) := by
+  have hlog_inst : (fun x : List Bool => Nat.log2 (encUnboundedXorCircuitValue (inst x)).length) ≼
+      U := by
+    refine BigOLe.trans (v := fun x =>
+        Nat.log2 ((Unbounded.encExtCircuit 1 (gen x.length)).length + 1) + Nat.log2 x.length + 2)
+      (.of_le fun x => ?_) (by bigO)
     have hlen_eq : (encUnboundedXorCircuitValue (inst x)).length =
         2 * (Unbounded.encExtCircuit 1 (gen x.length)).length + 1 + x.length := by
       simp only [hinst_enc, List.length_append, encDelimited_apply, length_delimit, encBits_apply]
     set m := (Unbounded.encExtCircuit 1 (gen x.length)).length + 1
-    have h1 : Nat.log2 (encUnboundedXorCircuitValue (inst x)).length ≤
-        Nat.log2 (2 * m + x.length) :=
-      Nat.log2_mono_le (by omega)
+    have h1 := Nat.log2_mono_le (show (encUnboundedXorCircuitValue (inst x)).length ≤
+      2 * m + x.length by omega)
     have h2 := Nat.log2_add_le_sum (2 * m) x.length
     have h3 := Nat.log2_two_mul_le m
-    have := hm_log x
-    dsimp only [K_mid]
-    nlinarith
-  refine ⟨_, cInst, K_mid, hinst_comp, hlog_inst, fun x => ?_⟩
-  have h2 : (encNat ((encUnboundedXorCircuitValue (inst x)).length + 1)).length ≤
-      Nat.log2 (encUnboundedXorCircuitValue (inst x)).length + 2 :=
-    length_encNat_le_log2_add_two le_rfl
-  have := hlog_inst x
-  nlinarith
+    omega
+  exact ⟨_, (hframed_bigO.append hid_bigO hinst_enc).weaken (.refl _) (by bigO), hlog_inst⟩
 
 /-- **Core uniform simulation** (following [SibgatullinWilliams2026] and [Shalunov2025]): every
 `u`-space-uniform family of unbounded-fan-in `{NOT, AND, OR, XOR}` circuits of eventual gate count
 `s` (`∀ᶠ n in atTop, (C n).size ≤ s n`) is decided in deterministic space
-`O(u n + √(s n · (⌊log₂ (s n)⌋ + 1)) + ⌊log₂ n⌋ + 1)` with no restriction on gate fan-ins or wire
+`O(u n + √(s n · (⌊log₂ (s n)⌋ + 1)) + ⌊log₂ n⌋)` with no restriction on gate fan-ins or wire
 count. -/
 theorem SpaceUniformUnboundedXorSize_subset_DSPACE (u s : ℕ → ℕ) :
     SpaceUniformUnboundedXorSize u s ⊆
       DSPACE encBits
-        (fun n => u n + Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + Nat.log2 n + 1) := by
+        (fun n => u n + Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + Nat.log2 n) := by
   rintro L ⟨C, c₁, c₂, tgen, hgen, hC, hsize⟩
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hsize
   let inst (x : List Bool) : Σ n, Circuit Unbounded.extSignature n 1 × BitString n :=
     ⟨x.length, C x.length, fun i => x[i.val]⟩
-  obtain ⟨tInst, cInst, K_mid, hinst_comp, hlog_inst, hlog_inst_enc⟩ :=
-    computableInBigO_unboundedXorInstance hgen
+  obtain ⟨tInst, ⟨cInst, hinst_comp⟩, hlog_inst⟩ := computableInBigO_unboundedXorInstance hgen
   obtain ⟨tEval, cEval, hEval⟩ := computableInSpace_eval_unboundedXorCircuit
   obtain ⟨cComp, hAll⟩ := hinst_comp.comp_space hEval
-  have hfn_eq (x : List Bool) :
-      ((fun z : Σ n, Circuit Unbounded.extSignature n 1 × BitString n =>
-        z.2.1.eval (Unbounded.extInterpretation (modGate 2)) z.2.2 0) ∘ inst) x =
-        indicator L x := by
-    have hcomp := congrFun (hC x.length (fun i : Fin x.length => x[i.val])) 0
-    simp only [Function.comp_apply, inst, single, Language.slice] at hcomp ⊢
-    rw [hcomp, List.ofFn_getElem, Bool.eq_iff_iff]
-    simp only [indicator, decide_eq_true_eq]
-    split_ifs with h
-    · exact ⟨fun _ => rfl, fun _ => h⟩
-    · exact ⟨fun hx => absurd hx h, False.elim⟩
+  set R : List Bool → ℕ :=
+    fun x => u x.length + Nat.sqrt (s x.length * (Nat.log2 (s x.length) + 1)) + Nat.log2 x.length
+  have hul : (fun x : List Bool => u x.length + Nat.log2 x.length) ≼ R :=
+    .of_le fun _ => Nat.add_le_add_right (Nat.le_add_right _ _) _
+  have hN_len : (fun x : List Bool => (encNat (x.length + 1)).length) ≼ R :=
+    bigO_encNat_succ (.of_le fun _ => Nat.le_add_left _ _)
+  have hlog_R : (fun x : List Bool => Nat.log2 (encUnboundedXorCircuitValue (inst x)).length) ≼ R :=
+    hlog_inst.trans hul
+  have hlog_enc_R : (fun x : List Bool =>
+      (encNat ((encUnboundedXorCircuitValue (inst x)).length + 1)).length) ≼ R :=
+    bigO_encNat_succ hlog_R
   set M := (Finset.range N).sup (fun n => (C n).size)
-  set S_M := Nat.sqrt (M * (Nat.log2 M + 1))
-  set Ctot := cComp * (3 * cInst + cEval * (K_mid + S_M + 7) + K_mid + 12)
-  have hAll_ex : ∃ tAll, ComputableInTimeAndSpace
-      ((fun z : Σ n, Circuit Unbounded.extSignature n 1 × BitString n =>
-        z.2.1.eval (Unbounded.extInterpretation (modGate 2)) z.2.2 0) ∘ inst)
-      encBits encBool tAll
-      (fun x => Ctot * (u x.length + Nat.sqrt (s x.length * (Nat.log2 (s x.length) + 1)) +
-        Nat.log2 x.length + 1) + Ctot) := by
-    refine ⟨_, hAll.mono (fun _ => le_rfl) fun x => ?_⟩
-    have hsqrt_le : Nat.sqrt ((C x.length).size * (Nat.log2 (C x.length).size + 1)) ≤
-        Nat.sqrt (s x.length * (Nat.log2 (s x.length) + 1)) + S_M := by
-      by_cases hge : N ≤ x.length
-      · exact (Nat.sqrt_le_sqrt (mul_log2_le_of_le (hN x.length hge))).trans (Nat.le_add_right _ _)
-      · exact (Nat.sqrt_le_sqrt (mul_log2_le_of_le (Finset.le_sup (f := fun m => (C m).size)
-          (Finset.mem_range.mpr (by omega))))).trans (Nat.le_add_left _ _)
-    have hl1 : (encNat (x.length + 1)).length ≤ Nat.log2 x.length + 2 :=
-      length_encNat_le_log2_add_two le_rfl
-    have hl2 := hlog_inst x
-    have hl3 := hlog_inst_enc x
-    set R := u x.length + Nat.sqrt (s x.length * (Nat.log2 (s x.length) + 1)) +
-      Nat.log2 x.length + 1
-    have h1m := Nat.mul_le_mul_left cInst
-      (show u x.length + Nat.log2 x.length + 1 + (Nat.log2 x.length + 1) + 1 ≤ 3 * R by
-        dsimp only [R]; omega)
-    have h2m := Nat.mul_le_mul_left cEval
-      (show Nat.sqrt ((C x.length).size * (Nat.log2 (C x.length).size + 1)) +
-          Nat.log2 (encUnboundedXorCircuitValue (inst x)).length + 1 ≤ (K_mid + S_M + 7) * R by
-        dsimp only [R]; nlinarith)
-    have hsum :
-        cInst * (u x.length + Nat.log2 x.length + 1 + (Nat.log2 x.length + 1) + 1) +
+  have hsqrt_R : (fun x : List Bool =>
+      Nat.sqrt ((C x.length).size * (Nat.log2 (C x.length).size + 1))) ≼ R :=
+    .of_le_linear 1 (Nat.sqrt (M * (Nat.log2 M + 1))) fun x => by
+      have hle : Nat.sqrt ((C x.length).size * (Nat.log2 (C x.length).size + 1)) ≤
+          Nat.sqrt (s x.length * (Nat.log2 (s x.length) + 1)) +
+            Nat.sqrt (M * (Nat.log2 M + 1)) := by
+        by_cases hge : N ≤ x.length
+        · exact (Nat.sqrt_le_sqrt (mul_log2_le_of_le (hN x.length hge))).trans
+            (Nat.le_add_right _ _)
+        · exact (Nat.sqrt_le_sqrt (mul_log2_le_of_le (Finset.le_sup (f := fun m => (C m).size)
+            (Finset.mem_range.mpr (Nat.lt_of_not_ge hge))))).trans (Nat.le_add_left _ _)
+      dsimp only [R]
+      omega
+  obtain ⟨Ctot, hCtot⟩ : (fun x : List Bool =>
+      cComp * (cInst * (u x.length + Nat.log2 x.length + 1) +
         cEval * (Nat.sqrt ((C x.length).size * (Nat.log2 (C x.length).size + 1)) +
           Nat.log2 (encUnboundedXorCircuitValue (inst x)).length + 1) +
         (encNat (x.length + 1)).length +
-        (encNat ((encUnboundedXorCircuitValue (inst x)).length + 1)).length + 1 ≤
-        (3 * cInst + cEval * (K_mid + S_M + 7) + K_mid + 12) * R := by
-      dsimp only [R] at h1m h2m ⊢
-      nlinarith
-    have htot := Nat.mul_le_mul_left cComp hsum
-    dsimp only [inst, encBits_apply, Ctot, R] at htot ⊢
-    exact htot.trans (by rw [← Nat.mul_assoc]; exact Nat.le_add_right _ _)
-  obtain ⟨tAll, kF, QF, hfinF, tmF, htmF⟩ := hAll_ex
-  refine mem_DSPACE_iff.mpr ⟨Ctot, Ctot, tAll, kF, QF, hfinF, tmF, fun x => ?_⟩
-  have hx := htmF x
-  exact ⟨by rw [← hfn_eq x]; exact hx.1, hx.2.1, hx.2.2⟩
+        (encNat ((encUnboundedXorCircuitValue (inst x)).length + 1)).length + 1)) ≼ R := by
+    bigO
+  obtain ⟨kF, QF, hfinF, tmF, htmF⟩ :=
+    hAll.mono (fun _ => le_rfl) fun x => by simpa only [inst, encBits_apply] using hCtot x
+  have hfn_eq (x : List Bool) : (C x.length).eval (Unbounded.extInterpretation (modGate 2))
+      (fun i : Fin x.length => x[i.val]) 0 = indicator L x := by
+    have hcomp := congrFun (hC x.length (fun i : Fin x.length => x[i.val])) 0
+    simp only [single, Language.slice] at hcomp
+    rw [hcomp, List.ofFn_getElem, Bool.eq_iff_iff]
+    simp only [indicator, decide_eq_true_eq, ite_eq_left_iff, Bool.false_eq_true, imp_false,
+      not_not]
+    exact Iff.rfl
+  exact mem_DSPACE_iff.mpr ⟨Ctot, Ctot, _, kF, QF, hfinF, tmF, fun x =>
+    ⟨by simpa only [Function.comp_apply, inst, hfn_eq, encBool_apply,
+        Function.Embedding.coeFn_mk] using (htmF x).1, (htmF x).2.1,
+      by simpa only [R, encBits_apply, Nat.mul_add, Nat.mul_one] using (htmF x).2.2⟩⟩
 
 /-- **`L`-uniform corollary**: any language decided by an `L`-uniform family of unbounded-fan-in
 `{NOT, AND, OR, XOR}` circuits of eventual gate count `s n` (`∀ᶠ n in atTop, (C n).size ≤ s n`)
-belongs to `DSPACE encBits (fun n => Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + Nat.log2 n + 1)`. -/
+belongs to `DSPACE encBits (fun n => Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + Nat.log2 n)`. -/
 theorem LUniformUnboundedXorSize_subset_DSPACE (s : ℕ → ℕ) :
     LUniformUnboundedXorSize s ⊆
-      DSPACE encBits (fun n => Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + Nat.log2 n + 1) := by
-  refine (LUniformUnboundedXorSize_subset_SpaceUniformUnboundedXorSize s).trans ?_
+      DSPACE encBits (fun n => Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + Nat.log2 n) := by
+  rw [LUniformUnboundedXorSize_eq_SpaceUniformUnboundedXorSize]
   refine (SpaceUniformUnboundedXorSize_subset_DSPACE _ s).trans ?_
-  exact DSPACE_mono_of_le_mul_add (C := 3) fun n => by omega
+  exact DSPACE_mono_of_le_mul_add (C := 2) fun n => by omega
 
 /-! ### 3. Unconditional `DSPACE` uniform circuit lower bounds -/
 
@@ -392,10 +353,10 @@ private theorem eventually_combined_dom {u s S : ℕ → ℕ}
     (hlog : ∀ c, ∀ᶠ n in atTop, c * Nat.log2 n + c ≤ S n)
     (hs : ∀ c, ∀ᶠ n in atTop, c * (s n * (Nat.log2 (s n) + 1)) + c ≤ S n ^ 2) :
     ∀ c, ∀ᶠ n in atTop,
-      c * (u n + Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + Nat.log2 n + 1) + c ≤ S n := by
+      c * (u n + Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + Nat.log2 n) + c ≤ S n := by
   intro c
-  filter_upwards [hu (4 * c + 1), eventually_mul_sqrt_add_le_of_mul_add_le_sq hs (4 * c + 1),
-    hlog (4 * c + 1)] with n h1 h2 h3
+  filter_upwards [hu (3 * c + 1), eventually_mul_sqrt_add_le_of_mul_add_le_sq hs (3 * c + 1),
+    hlog (3 * c + 1)] with n h1 h2 h3
   nlinarith
 
 /-- **General space-constructible uniform `{NOT, AND, OR, XOR}` circuit lower bound**:
@@ -482,18 +443,18 @@ theorem SpaceUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id {u : ℕ → ℕ
 [SibgatullinWilliams2026] and [Shalunov2025]). -/
 theorem LUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id :
     LUniformUnboundedXorSize (fun n => n ^ 2 / (Nat.log2 n + 1) ^ 2) ⊂
-      DSPACE encBits (fun n => n) :=
-  (LUniformUnboundedXorSize_subset_SpaceUniformUnboundedXorSize _).trans_ssubset
-    (SpaceUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id fun c =>
-      (eventually_log2_o_id (2 * c)).mono fun _ hn => by nlinarith)
+      DSPACE encBits (fun n => n) := by
+  rw [LUniformUnboundedXorSize_eq_SpaceUniformUnboundedXorSize]
+  exact SpaceUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id fun c =>
+    (eventually_log2_o_id (2 * c)).mono fun _ hn => by nlinarith
 
 /-- **`L`-uniform `DSPACE(n)` separation at `⌊n ^ (2 - ε)⌋₊` gates** (`∀ ε > 0`; following
 [SibgatullinWilliams2026] and [Shalunov2025]). -/
 theorem LUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id {ε : ℝ} (hε : 0 < ε) :
     LUniformUnboundedXorSize (fun n => ⌊(n : ℝ) ^ (2 - ε)⌋₊) ⊂
-      DSPACE encBits (fun n => n) :=
-  (LUniformUnboundedXorSize_subset_SpaceUniformUnboundedXorSize _).trans_ssubset
-    (SpaceUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id
-      (fun c => (eventually_log2_o_id (2 * c)).mono fun _ hn => by nlinarith) hε)
+      DSPACE encBits (fun n => n) := by
+  rw [LUniformUnboundedXorSize_eq_SpaceUniformUnboundedXorSize]
+  exact SpaceUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id
+    (fun c => (eventually_log2_o_id (2 * c)).mono fun _ hn => by nlinarith) hε
 
 end Cslib.Complexity.UnboundedCircuitSpace
