@@ -5,13 +5,17 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Quantum.Approximation
+import CslibFrontier.Computability.Circuit.Quantum.Reversible.Resources
+import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
+import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 import CslibFrontier.Computability.Complexity.Classes.BQP.ConstantGap
+import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontierTests.BQP
 
-/-! Approximation bookkeeping for quantum circuits and `BQP` from a constant gap: exact binomial
-tails of threshold votes, a Hoeffding bound checked against the exact tail, gaps on one side of
-`1 / 2`, the degenerate gap below `0`, lower bounds on distances forced by measurements, and the
-distance between `NOT` and the identity. -/
+/-! `BQP` approximation, error amplification, reversible classical compilation, and counting-path
+simulation: threshold/majority votes, Hoeffding tails, gaps away from `1 / 2`, measurement
+perturbation bounds, reversible De Morgan compilation, and amplitude/pair gaps. -/
 
 namespace CslibFrontierTests.BQPApproximation
 
@@ -127,5 +131,97 @@ example : 1 ≤ ‖(notGate.matrix : Matrix (Fin 1 → Bool) (Fin 1 → Bool) �
     ite_eq_right fun h => Bool.false_ne_true (congrFun (mem_singleton.mp h) 0), sub_zero,
     abs_one] at h
   simpa using h
+
+/-! ### Amplification and reversible counter -/
+
+section Amplification
+
+example : GateCode.classicalRun (Amplify.copyCodes 1 2 1) ![true, false, true, true] =
+    ![true, false, false, true] := by decide
+
+example :
+    readBit (GateCode.classicalRun (Counter.codes 2 2 id 2)
+      (fun i : Fin 9 => decide (i = 0))) (Counter.level 2 2 2 0) = true ∧
+    readBit (GateCode.classicalRun (Counter.codes 2 2 id 2)
+      (fun i : Fin 9 => decide (i = 0))) (Counter.level 2 2 2 1) = false ∧
+    readBit (GateCode.classicalRun (Counter.codes 2 2 id 2)
+      (fun i : Fin 9 => decide (i.val < 2))) (Counter.level 2 2 2 1) = true := by decide
+
+theorem acceptProb_amplify_hadamardOnce (x : List Bool) :
+    (hadamardOnce.amplify (fun _ => 1) (ComputableInPolyTime.const _)).acceptProb x = 1 / 4 := by
+  rw [UniformCircuitFamily.acceptProb_amplify, acceptProb_hadamardOnce]
+  have hhalf (c : Bool) : (if c = true then (1 / 2 : ℝ) else 1 - 1 / 2) = 1 / 2 := by
+    cases c <;> norm_num
+  simp only [hhalf, prod_const, card_univ, Fintype.card_fin, sum_const, nsmul_eq_mul]
+  have hcard : (univ.filter fun b : Fin (2 * 1) → Bool =>
+      1 < (univ.filter fun j => b j = true).card).card = 1 := by decide
+  rw [hcard]
+  norm_num
+
+end Amplification
+
+/-! ### Reversible classical compilation (`P ⊆ BQP`) -/
+
+section Classical
+
+open Cslib.Circuits Cslib.Circuits.Boolean
+
+def xorGates : List (Op × List ℕ) := [(.or, [0, 1]), (.and, [0, 1]), (.not, [3]), (.and, [2, 4])]
+
+example :
+    readBit (GateCode.classicalRun (Reversible.codes 2 6 xorGates)
+      (fun i : Fin 7 => decide (i = 0))) 5 = true ∧
+    readBit (GateCode.classicalRun (Reversible.codes 2 6 xorGates)
+      (fun i : Fin 7 => decide (i.val < 2))) 5 = false ∧
+    readBit (GateCode.classicalRun (Reversible.codes 1 3 [(.or, [0, 0]), (.and, [0, 7])])
+      (fun i : Fin 4 => decide (i = 0))) 1 = true ∧
+    readBit (GateCode.classicalRun (Reversible.codes 1 3 [(.or, [0, 0]), (.and, [0, 7])])
+      (fun i : Fin 4 => decide (i = 0))) 2 = false ∧
+    (Reversible.circuitCodes 2 (xorGates, [5])).length = 10 := by decide
+
+example : acceptProb (2 + xorGates.length + 1) (Reversible.circuitCodes 2 (xorGates, [5]))
+    [true, false] = 1 := by
+  have h : evalOutput [true, false] xorGates 5 = true := by decide
+  exact (Reversible.acceptProb_circuitCodes (n := 2) (xorGates, [5]) rfl).trans (ite_eq_left h)
+
+example : acceptProb (2 + xorGates.length + 1) (Reversible.circuitCodes 2 (xorGates, [5]))
+    [true, true] = 0 := by
+  have h : ¬evalOutput [true, true] xorGates 5 = true := by decide
+  exact (Reversible.acceptProb_circuitCodes (n := 2) (xorGates, [5]) rfl).trans (ite_eq_right h)
+
+example : OracleCircuit.Within
+    ((Reversible.circuitCodes 2 (xorGates, [5])).map fun g => OracleGateCode.gate (false, g))
+    7 (encList encGateCode (Reversible.circuitCodes 2 (xorGates, [5]))).length
+    ⟨7, 15, 0, (encList encGateCode (Reversible.circuitCodes 2 (xorGates, [5]))).length⟩ :=
+  Reversible.within_circuitCodes 2 (xorGates, [5])
+
+end Classical
+
+/-! ### Path counting and interference (`BQP ⊆ AWPP`) -/
+
+section Counting
+
+example :
+    pathRun [(false, 2, [0, 1])] [true, true, false] [] = ([true, true, true], false) ∧
+    pathRun [(false, 2, [0, 1])] [true, false, false] [] = ([true, false, false], false) ∧
+    pathRun [(true, 0, [])] [true] [true] = ([true], true) ∧
+    pathRun [(true, 0, [])] [true] [false] = ([false], false) ∧
+    pathGap [(true, 0, [])] [true] [false] = 1 ∧
+    pathGap [(true, 0, [])] [true] [true] = -1 ∧
+    acceptGap [(true, 0, [])] [false] = 1 ∧
+    acceptGap [(true, 0, []), (true, 0, [])] [false] = 0 ∧
+    acceptGap [(true, 0, []), (true, 0, [])] [true] = 4 ∧
+    onesPairGap [0] [(true, 0, [])] [false] [true] = -1 ∧
+    onesPairGap [0] [(true, 0, [])] [true] [true] = 1 ∧
+    onesPairGap [0] [(true, 0, [])] [false] [false] = acceptGap [(true, 0, [])] [false] ∧
+    onesPairGap [] [(true, 0, [])] [false] [true] = 0 := by decide
+
+example : acceptProb 1 [(true, 0, [])] [] = 1 / 2 := by
+  rw [acceptProb_eq_acceptGap _ (by decide)]
+  have : List.ofFn (inputState 1 []) = [false] := by decide
+  rw [this, show acceptGap [(true, 0, [])] [false] = 1 by decide]
+  norm_num
+
+end Counting
 
 end CslibFrontierTests.BQPApproximation

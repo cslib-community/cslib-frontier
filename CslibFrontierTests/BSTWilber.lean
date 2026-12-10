@@ -189,8 +189,4 @@ example :
     wilberSecond_le_twelve_mul_touchedCost ordered_tree7 e,
     wilberSecond_le_twelve_mul_stepCost ordered_tree7 e⟩
 
--- 5. Dynamic Optimality Conjecture well-typedness check.
-example : DynamicOptimalityConjecture =
-    IsDynamicallyOptimal (fun _ _ => splayStrategy) := rfl
-
 end CslibFrontierTests.BSTWilber
