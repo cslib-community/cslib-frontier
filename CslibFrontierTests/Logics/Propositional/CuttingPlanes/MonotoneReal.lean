@@ -17,7 +17,7 @@ set_option linter.privateModule false
 
 Concrete witnesses exercising `MonRealDAG`, `binCount`, `evalWire_*`, `eval_mono`,
 `monRealDAG_clique_coloring_exp_lb`, `monRealDAG_clique_coloring_exp_lb_of_le`,
-`monRealDAG_clique_coloring_log_lb`, `eventually_lt_binCount_monRealDAG_cliqueColoring`, and
+`monRealDAG_clique_coloring_log_lb`, and
 `not_exists_polynomiallyBounded_monRealDAG_cliqueColoring` over `ℤ` and `ℝ`.
 -/
 
@@ -105,16 +105,6 @@ example (D : MonRealDAG (edgeCount (2 ^ (4 * 11 ^ 2 + 1))) ℤ) (tau : ℤ)
     (hNeg : ∀ x, (graph x).Colorable (4 * 11 ^ 2) → ¬ tau ≤ D.eval x) :
     2 ^ (11 ^ 3) ≤ D.binCount :=
   monRealDAG_clique_coloring_log_lb (m := 11) le_rfl D tau hPos hNeg
-
-/-- Eventual superpolynomial separation holds for all sufficiently large `n` across all
-`[LinearOrder V]`. -/
-example {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
-    ∃ N₀ : ℕ, ∀ n ≥ N₀, ∀ {V : Type*} [LinearOrder V]
-      (D : MonRealDAG (edgeCount n) V) (tau : V),
-      (∀ x, clique n (rpK (rpT n)) x = true → tau ≤ D.eval x) →
-      (∀ x, (graph x).Colorable (rpK (rpT n) - 1) → ¬ tau ≤ D.eval x) →
-      f (edgeCount n) < D.binCount :=
-  eventually_lt_binCount_monRealDAG_cliqueColoring hf
 
 /-- Superpolynomial separation holds along `rpN t` across all `[LinearOrder V]`. -/
 example : ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧

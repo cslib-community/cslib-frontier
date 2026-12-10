@@ -31,7 +31,7 @@ of [Pudlak1997]) parameterized over an arbitrary `[Preorder V]` / `[LinearOrder 
 unconditional exponential binary-gate lower bounds of order `2 ^ Ω((n / log² n) ^ (1 / 8))` on
 Clique vs. Coloring via Erdős–Rado sunflower step-function approximation (after [Pudlak1997],
 [Razborov1985]). This does **not** formalize Pudlák's sharper Alon–Boppana closure bound
-`2 ^ Ω((n / log n) ^ (1 / 3))` ([Pudlak1997], Section 5 Theorem 6):
+`2 ^ Ω((n / log n) ^ (1 / 3))` ([Pudlak1997], Section 5 Theorem 6; tracked in #12269):
 
 1. **Polymorphic monotone ordered-value circuits (`MonRealDAG`):** acyclic circuits on `n` Boolean
    inputs over any `[Preorder V]` supporting constants, monotone input wires (`v₀ ≤ v₁`), arbitrary
@@ -76,7 +76,7 @@ Clique vs. Coloring via Erdős–Rado sunflower step-function approximation (aft
   `Cslib.Logic.PL.CuttingPlanes.monRealDAG_clique_coloring_exp_lb_of_le`: sunflower-approximation
   `2 ^ Ω((n / log² n) ^ (1 / 8))` binary-gate lower bounds over any `[LinearOrder V]`, along
   `rpN t` (`t ≥ 1`) and for every vertex count `n ≥ rpN 1` (after [Pudlak1997], [Razborov1985];
-  weaker in exponent than Pudlák's Alon–Boppana Theorem 6).
+  weaker in exponent than Pudlák's Alon–Boppana Theorem 6, tracked in #12269).
 * `Cslib.Logic.PL.CuttingPlanes.monRealDAG_clique_coloring_log_lb`: logarithmic-clique
   `2 ^ (m ^ 3)` binary-gate lower bound at `k = 4 * m ^ 2 + 1`, `n = 2 ^ k` (`m ≥ 11`), separating
   `MonRealDAG`s from `poly(n)`-size circuits.
@@ -1049,39 +1049,31 @@ public def rpN (t : ℕ) : ℕ := 4 * (rpP t) ^ 2 * (rpR t) ^ 4 * rpK t
 lower bound on every vertex count `n ≥ rpN 1`. -/
 public def rpT (n : ℕ) : ℕ := Nat.findGreatest (fun t => rpN t ≤ n) n
 
+private theorem rpR_succ (t : ℕ) : rpR (t + 1) = 2 * rpR t := by
+  simp only [rpR, pow_succ]
+  ring
+
 private theorem rpP_lt_succ (t : ℕ) : rpP t < rpP (t + 1) := by
   have hr : 1 ≤ rpR t := Nat.one_le_two_pow
-  have hr1 : rpR (t + 1) = 2 * rpR t := by
-    simp only [rpR, pow_succ]
-    ring
   dsimp only [rpP]
-  rw [hr1]
+  rw [rpR_succ]
   nlinarith
 
 private theorem rpP_succ_le (t : ℕ) : rpP (t + 1) ≤ 3 * rpP t := by
   have hr : 1 ≤ rpR t := Nat.one_le_two_pow
-  have hr1 : rpR (t + 1) = 2 * rpR t := by
-    simp only [rpR, pow_succ]
-    ring
   dsimp only [rpP]
-  rw [hr1]
+  rw [rpR_succ]
   nlinarith
 
 private theorem rpK_lt_succ (t : ℕ) : rpK t < rpK (t + 1) := by
   have hr : 1 ≤ rpR t := Nat.one_le_two_pow
-  have hr1 : rpR (t + 1) = 2 * rpR t := by
-    simp only [rpR, pow_succ]
-    ring
   dsimp only [rpK]
-  rw [hr1]
+  rw [rpR_succ]
   nlinarith
 
 private theorem rpK_succ_le (t : ℕ) : rpK (t + 1) ≤ 4 * rpK t := by
-  have hr1 : rpR (t + 1) = 2 * rpR t := by
-    simp only [rpR, pow_succ]
-    ring
   dsimp only [rpK]
-  rw [hr1]
+  rw [rpR_succ]
   nlinarith
 
 private theorem rpN_strictMono : StrictMono rpN := by
@@ -1103,12 +1095,9 @@ private theorem rpN_strictMono : StrictMono rpN := by
         Nat.mul_lt_mul_of_pos_left hk_lt (by positivity)
 
 private theorem rpN_succ_le (t : ℕ) : rpN (t + 1) ≤ 576 * rpN t := by
-  have hr1 : rpR (t + 1) = 2 * rpR t := by
-    simp only [rpR, pow_succ]
-    ring
   calc rpN (t + 1) = 4 * (rpP (t + 1)) ^ 2 * (2 * rpR t) ^ 4 * rpK (t + 1) := by
         dsimp only [rpN]
-        rw [hr1]
+        rw [rpR_succ]
     _ ≤ 4 * (3 * rpP t) ^ 2 * (2 * rpR t) ^ 4 * (4 * rpK t) :=
         Nat.mul_le_mul
           (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (rpP_succ_le t) 2)))
@@ -1360,11 +1349,11 @@ private theorem monRealDAG_clique_coloring_exp_lb_aux {t n : ℕ} (ht : 1 ≤ t)
 
 /-- **Sunflower-approximation exponential `MonRealDAG` lower bound on Clique vs. Coloring along
 `rpN t`** (after [Pudlak1997], [Razborov1985]; does not formalize the sharper
-`2 ^ Ω((n / log n) ^ (1 / 3))` Alon–Boppana closure bound of Pudlák's Section 5 Theorem 6). For
-every `t ≥ 1`, over any `[LinearOrder V]` and threshold `tau : V`, every `MonRealDAG` on
-`edgeCount (rpN t)` inputs separating graphs with an `rpK t`-clique from `(rpK t - 1)`-colorable
-graphs has at least `2 ^ (2 * rpR t)` binary gates (giving `2 ^ Ω((n / log² n) ^ (1 / 8))` at
-`n = rpN t`). -/
+`2 ^ Ω((n / log n) ^ (1 / 3))` Alon–Boppana closure bound of Pudlák's Section 5 Theorem 6, tracked
+in #12269). For every `t ≥ 1`, over any `[LinearOrder V]` and threshold `tau : V`, every
+`MonRealDAG` on `edgeCount (rpN t)` inputs separating graphs with an `rpK t`-clique from
+`(rpK t - 1)`-colorable graphs has at least `2 ^ (2 * rpR t)` binary gates (giving
+`2 ^ Ω((n / log² n) ^ (1 / 8))` at `n = rpN t`). -/
 public theorem monRealDAG_clique_coloring_exp_lb {t : ℕ} (ht : 1 ≤ t)
     {V : Type*} [LinearOrder V]
     (D : MonRealDAG (edgeCount (rpN t)) V) (tau : V)
@@ -1377,8 +1366,8 @@ public theorem monRealDAG_clique_coloring_exp_lb {t : ℕ} (ht : 1 ≤ t)
 
 /-- **All-`n` sunflower-approximation exponential `MonRealDAG` lower bound on Clique vs. Coloring**
 (after [Pudlak1997], [Razborov1985]; does not formalize the sharper `2 ^ Ω((n / log n) ^ (1 / 3))`
-Alon–Boppana closure bound of Pudlák's Section 5 Theorem 6). For **every** vertex count
-`n ≥ rpN 1`, over any `[LinearOrder V]` and threshold `tau : V`, every `MonRealDAG` on
+Alon–Boppana closure bound of Pudlák's Section 5 Theorem 6, tracked in #12269). For **every**
+vertex count `n ≥ rpN 1`, over any `[LinearOrder V]` and threshold `tau : V`, every `MonRealDAG` on
 `edgeCount n` inputs separating `rpK (rpT n)`-cliques from `(rpK (rpT n) - 1)`-colorable graphs
 has at least `2 ^ (2 * rpR (rpT n))` binary gates, where
 `n < 737280 * (Nat.log 2 n + 2) ^ 2 * rpR (rpT n) ^ 8` (explicitly witnessing a
@@ -1404,21 +1393,13 @@ private theorem edgeCount_le_const_mul_rpR_rpT_pow {n : ℕ} (hn : rpN 1 ≤ n) 
     change 2 ^ 1 ≤ 2 ^ t
     exact Nat.pow_le_pow_right (by omega) ht1
   have htr : t ≤ r := Nat.lt_two_pow_self.le
-  have hp_le : rpP t ≤ 16 * r ^ 2 := by
-    change 8 * (t + 2) * r ≤ 16 * r ^ 2
-    nlinarith
-  have hk_le : rpK t ≤ 5 * r ^ 2 := by
-    change 4 * r ^ 2 + 1 ≤ 5 * r ^ 2
-    nlinarith
+  have ht2 : t + 2 ≤ 2 * r := by omega
   have hrpN_le : rpN t ≤ 5120 * (2 * r) ^ 10 := by
-    have hrm : r ≤ 2 * r := by omega
-    calc rpN t = 4 * (rpP t) ^ 2 * r ^ 4 * rpK t := rfl
-      _ ≤ 4 * (16 * r ^ 2) ^ 2 * r ^ 4 * (5 * r ^ 2) :=
-          Nat.mul_le_mul
-            (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hp_le 2)))
-            hk_le
+    calc rpN t ≤ 1280 * (t + 2) ^ 2 * r ^ 8 := rpN_le_mul_sq_mul_pow_eight ht1
+      _ ≤ 1280 * (2 * r) ^ 2 * r ^ 8 :=
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 1280 (Nat.pow_le_pow_left ht2 2))
       _ = 5120 * r ^ 10 := by ring
-      _ ≤ 5120 * (2 * r) ^ 10 := Nat.mul_le_mul_left 5120 (Nat.pow_le_pow_left hrm 10)
+      _ ≤ 5120 * (2 * r) ^ 10 := Nat.mul_le_mul_left 5120 (Nat.pow_le_pow_left (by omega) 10)
   have hn_le : n ≤ 2949120 * (2 * r) ^ 10 := by
     calc n ≤ rpN (t + 1) := (lt_rpN_rpT_succ hn).le
       _ ≤ 576 * rpN t := rpN_succ_le t
