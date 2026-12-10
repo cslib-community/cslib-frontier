@@ -30,7 +30,7 @@ public section
 namespace CslibFrontierTests.QuantumCollisionLowerBound
 
 open Cslib.Quantum
-open scoped Cslib.Probability.PMF
+open scoped BigOperators Cslib.Probability.PMF
 
 /-! ### Concrete `1`-to-`1` and `2`-to-`1` witnesses on `Fin 4` -/
 
@@ -256,5 +256,25 @@ theorem witness_collision_zero_query_impossible {V W : Type*} [Fintype V] [Finty
   rintro ⟨h1, h2⟩
   have h := collision_query_lower_bound (n := 2) ⟨1, rfl⟩ step U hψ₀ 0 S h1 h2
   omega
+
+/-- Birthday-paradox embedding count for `halfFin4` (`N = 4`) both within (`k = 2`, count `8`)
+and above (`k = 3`, count `0`) the `2 * k ≤ N` threshold. -/
+theorem witness_card_injective_comp_twoToOne :
+    (Finset.univ.filter fun e : Fin 2 ↪ Fin 4 => Function.Injective (halfFin4 ∘ e)).card = 8 ∧
+    (Finset.univ.filter fun e : Fin 3 ↪ Fin 4 => Function.Injective (halfFin4 ∘ e)).card = 0 := by
+  refine ⟨?_, ?_⟩
+  · rw [halfFin4_isTwoToOne.card_injective_comp]
+    decide
+  · rw [halfFin4_isTwoToOne.card_injective_comp]
+    decide
+
+/-- Closure of `IsIndPolyMap 2` under constants, linear combinations, expectations, permutation
+actions, and index pre-composition. -/
+theorem witness_isIndPolyMap_closure {P : (Fin 2 → Fin 2) → ℝ} (hP : IsIndPolyMap 2 P) :
+    IsIndPolyMap 2 (fun g : Fin 3 → Fin 2 =>
+      (1 : ℝ) + 2 * 𝔼 (π : Equiv.Perm (Fin 2)), P ((g ∘ Fin.castLE (by decide)) ∘ π)) :=
+  (IsIndPolyMap.const (by decide) 1).add <|
+    (IsIndPolyMap.expect _ fun π =>
+      (hP.comp_perm π (Equiv.refl (Fin 2))).comp_fun (Fin.castLE (by decide))).smul 2
 
 end CslibFrontierTests.QuantumCollisionLowerBound
