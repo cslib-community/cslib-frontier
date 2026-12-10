@@ -15,10 +15,12 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Option
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Bounded retries and independent coordinates
@@ -191,10 +193,8 @@ theorem evalWith_retry_some (fuel : ℕ) (a : α) :
       · by_cases hb : good b <;> simp [hb, hba, hba.symm]
     rw [retry_succ, evalWith_bind, PMF.bind_apply]
     refine (tsum_congr hterm).trans ?_
-    rw [tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply, ih,
-      Finset.sum_range_succ', pow_zero]
-    simp only [pow_succ', ← Finset.mul_sum]
-    ring
+    rw [tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply, ih]
+    sum_ring [Finset.sum_range_succ', pow_succ']
 
 variable (cost : ι → ℝ≥0∞)
 
@@ -216,9 +216,7 @@ theorem expectedCost_retry (fuel : ℕ) :
   induction fuel with
   | zero => simp
   | succ fuel ih =>
-    rw [expectedCost_retry_succ, ih, Finset.sum_range_succ', pow_zero]
-    simp only [pow_succ', ← Finset.mul_sum]
-    ring
+    sum_ring [expectedCost_retry_succ, ih, Finset.sum_range_succ', pow_succ']
 
 /-- **Expected cost of a retry loop.** If one run fails with probability at most `1 / 2`, the loop
 costs at most twice a run in expectation, whatever the fuel. -/
@@ -429,11 +427,8 @@ theorem eval_retrySome_some (attempt : ProbComp (Option α)) (fuel : ℕ) (a : �
 private lemma toOuterMeasure_isSome_eq_one_sub (attempt : ProbComp (Option α)) :
     (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} =
       1 - ProbComp.eval attempt none := by
-  have hset := setOf_isSome_compl_eq (α := α)
-  have hc := Probability.PMF.toOuterMeasure_add_compl_ennreal
-    (ProbComp.eval attempt) {o : Option α | o.isSome = true}
-  rw [hset, PMF.toOuterMeasure_apply_singleton] at hc
-  exact ENNReal.eq_sub_of_add_eq (ne_top_of_le_ne_top ENNReal.one_ne_top (PMF.coe_le_one _ _)) hc
+  rw [← PMF.toOuterMeasure_apply_singleton, ← setOf_isSome_compl_eq,
+    ← Probability.PMF.toOuterMeasure_compl, compl_compl]
 
 private lemma toOuterMeasure_isSome_ne_zero (attempt : ProbComp (Option α))
     (hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
@@ -554,10 +549,9 @@ theorem closeTo_retrySome_totalConditionedSome (attempt : ProbComp (Option α))
     exact closeTo_retrySome_conditioned attempt hgood fuel hfail
   · rw [totalConditionedSome_of_not_exists attempt hgood]
     have hnone : ProbComp.eval attempt none = 1 := by
-      have h0 : (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} = 0 := by
-        rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-        intro o ho hmem
-        exact hgood ⟨o, hmem, ho⟩
+      have h0 : (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} = 0 :=
+        Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun o ho hmem =>
+          hgood ⟨o, hmem, ho⟩
       have hsub := toOuterMeasure_isSome_eq_one_sub attempt
       rw [h0] at hsub
       exact le_antisymm (PMF.coe_le_one _ _) (tsub_eq_zero_iff_le.mp hsub.symm)

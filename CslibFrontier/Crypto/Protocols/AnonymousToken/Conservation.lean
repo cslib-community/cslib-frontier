@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Commitment.Scheme
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Credit
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
@@ -755,16 +756,11 @@ theorem noteForger_queryBound
     (A : ExtractedAdversary Nullifier Context Opening Commitment PK Sig) (pk : PK) {q : ℕ}
     (hA : (A pk).IsQueryBounded q) :
     (noteForger com tag S A pk).IsQueryBounded q := by
-  refine (OracleComp.IsCostBounded.run_interpret (fun r accepted => ?_) hA []).bind
-    fun _ => OracleComp.IsCostBounded.pure _ 0
-  rcases r with k | req
-  · exact (ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin k)).bind
-      fun a => .pure (a, accepted) 0
-  · simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, noteForgerHandler]
-    split_ifs
-    · exact (ProbOracleComp.IsQueryBounded.query req.outputPayload).bind fun σ =>
-        .pure (some σ, accepted ++ [req]) 0
-    · exact .pure (none, accepted) 1
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun req accepted => ?_) hA []).bind_pure
+  simp only [StateT.run, noteForgerHandler]
+  split_ifs
+  · exact (ProbOracleComp.IsQueryBounded.query req.outputPayload).bind_pure
+  · exact .pure (none, accepted) 1
 
 /-- A `q`-query adversary logs at most `q` accepted requests in `runExtractedConservation`. -/
 theorem runExtractedConservation_log_length_le

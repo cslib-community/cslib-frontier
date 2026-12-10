@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Transfer
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Actual matrix-word adaptation between producer inputs
@@ -52,46 +51,37 @@ public theorem exec_prepareBits {w L m N Q A : ℕ} (x : Data 160)
   let S := snapshotBase L m N Q + 5
   have hb := matrix_transfer_bounds L m N Q
   have hsource : Fits w S := allocated_fits hfit (by dsimp [S]; omega)
-  let P (k : ℕ) (z : Data 160) : Prop := Parameters L m N Q z ∧ z.regs Reg.source = S ∧
+  let P (k : ℕ) (z : Data 160) : Prop :=
     (∀ j < k, z.mem (4 + j) = 2 * x.mem (S + j)) ∧
     (∀ a, a < 4 ∨ 4 + k ≤ a → z.mem a = x.mem a)
-  have hbody (z : Data 160) (hz : P (z.regs Reg.index) z) (hi : z.regs Reg.index < M) :
-      ∃ u, ExecWithin w bitCopyStep z u 6 ∧ P (z.regs Reg.index + 1) u ∧
-        u.regs Reg.index = z.regs Reg.index + 1 := by
-    obtain ⟨hzp, hzs, hzj, hza⟩ := hz
-    have hload : z.mem (S + z.regs Reg.index) = x.mem (S + z.regs Reg.index) :=
-      hza _ (Or.inr (by dsimp [S, M] at *; omega))
-    have hsrc : Fits w (S + z.regs Reg.index) := allocated_fits hfit (by dsimp [S, M] at *; omega)
-    have hdst : Fits w (4 + z.regs Reg.index) := allocated_fits hfit (by dsimp [S, M] at *; omega)
-    have hnext : Fits w (z.regs Reg.index + 1) := allocated_fits hfit (by dsimp [S, M] at *; omega)
-    have hvalue : Fits w (x.mem (S + z.regs Reg.index) * 2) := hA.of_le (by
-      have hv := hentries (z.regs Reg.index) hi
-      dsimp only [S]
-      omega)
-    refine WP.exists_execWithin ?_
-    wram_exec * [bitCopyStep, hload, hsrc, hdst, hnext, hvalue]
-    refine ⟨⟨by regs_frame, by wram_simp [hzs], ?_, ?_⟩, by wram_simp⟩
-    · intro j hj
-      by_cases h : j = z.regs Reg.index
-      · subst h
-        wram_simp
-        exact Nat.mul_comm _ _
-      · wram_simp
-        exact hzj j (by omega)
-    · intro a ha
-      have hne : a ≠ 4 + z.regs Reg.index := by rcases ha with ha | ha <;> omega
-      wram_simp [hne]
-      exact hza a (by rcases ha with ha | ha <;> omega)
-  refine WP.exists_execWithin ?_
   dsimp only [S] at hsource
   unfold prepareMatrices
   simp only [↓reduceIte]
   wram_exec * [hsource]
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.1.matrixWords) hbody
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by regs_frame, by wram_simp; rfl, by wram_simp; simp, fun _ _ => rfl⟩)
-    with y ⟨⟨hyp, _, hyj, hya⟩, _⟩
-  exact ⟨by wram_simp; omega, hyp, hyj, hya⟩
+  wram_loop_count P limit M cost 6 [hp.matrixWords]
+  · intro k hi v m' hk ⟨hzj, hza⟩
+    have hload : m' (S + k) = x.mem (S + k) := hza _ (Or.inr (by dsimp [S, M] at *; omega))
+    have hsrc : Fits w (S + k) := allocated_fits hfit (by dsimp [S, M] at *; omega)
+    have hdst : Fits w (4 + k) := allocated_fits hfit (by dsimp [S, M] at *; omega)
+    have hnext : Fits w (k + 1) := allocated_fits hfit (by dsimp [S, M] at *; omega)
+    have hvalue : Fits w (x.mem (S + k) * 2) := hA.of_le (by
+      have hv := hentries k hi
+      dsimp only [S]
+      omega)
+    dsimp only [S] at hload
+    wram_exec * [bitCopyStep, hp.two, hp.four, hp.one, hk, hload, hsrc, hdst, hnext, hvalue]
+    refine ⟨by wram_simp [hk], fun j hj => ?_, fun a ha => ?_⟩
+    · by_cases h : j = k
+      · subst h
+        wram_simp [hload]
+        exact Nat.mul_comm _ _
+      · wram_simp
+        exact hzj j (by omega)
+    · have hne : a ≠ 4 + k := by rcases ha with ha | ha <;> omega
+      wram_simp [hne]
+      exact hza a (by rcases ha with ha | ha <;> omega)
+  · rintro v m' - ⟨hyj, hya⟩
+    exact ⟨by omega, by regs_frame, hyj, hya⟩
 
 /-- Canonical signed inputs use actual dynamic copying with no conversion arithmetic. -/
 public theorem exec_prepareSigned {w L m N Q : ℕ} (x : Data 160)

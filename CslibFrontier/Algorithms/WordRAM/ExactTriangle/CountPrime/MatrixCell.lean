@@ -88,7 +88,6 @@ theorem exec_matrixStep {w n p k source destination table i : ℕ}
   have rblock : r.regs Reg.block =
       destination + Nat.Morton.index (i / 2 ^ k) (i % 2 ^ k) * p := by regs_frame
   have rmod : r.regs Reg.modulus = p := by regs_frame
-  refine WP.seq ?_
   wram_call (exec_writeCoefficients r (by regs_frame) (by regs_frame) (by regs_frame)
     (by rw [rblock, rmod]; unfold Fits at hw ⊢; stride_omega)) with s' ⟨values, memory, regs⟩
   have s'index : s'.regs Reg.index = i := by regs_frame

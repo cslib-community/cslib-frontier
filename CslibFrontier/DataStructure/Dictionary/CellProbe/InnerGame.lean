@@ -18,8 +18,10 @@ import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.GroupTheory.Perm.ViaEmbedding
@@ -815,8 +817,7 @@ theorem prob_innerPoolDist_eq {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 1 ≤ V)
   have hinner : (∑ b : ↥(F s),
       if true = decide (ev s b.val) then ((PMF.uniformOfFintype ↥(F s)) b).toReal else 0) =
       (C : ℝ)⁻¹ * (((F s).filter (ev s)).card : ℝ) := by
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_coe, hC s, ENNReal.toReal_inv,
-      true_eq_decide_iff]
+    simp only [PMF.uniformOfFintype_apply_toReal, Fintype.card_coe, hC s, true_eq_decide_iff]
     rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_comm]; congr 1; norm_cast
     rw [Finset.card_filter, Finset.sum_coe_sort (F s) fun B => if ev s B then 1 else 0,
       Finset.card_filter]
@@ -1421,8 +1422,7 @@ private theorem expected_length_innerPoolMsg_le {γ R t : ℝ}
     have hcard : ∑ ω, (p ω).toReal *
         (((innerProbedPair D_det hp ω).1.card + (innerProbedPair D_det hp ω).2.card : ℕ) : ℝ) ≤
         2 * (m : ℝ) * t := by
-      refine (PMF.sum_toReal_mul_mono_support p (g := fun _ => 2 * (m : ℝ) * t)
-        fun ω hω => ?_).trans_eq (by rw [← Finset.sum_mul, PMF.sum_toReal p, one_mul])
+      refine PMF.sum_toReal_mul_le_of_support p fun ω hω => ?_
       obtain ⟨_, hSA_c, hSB_c⟩ := hp_supp ω hω
       cast_linarith [show (innerProbedPair D_det hp ω).2.card ≤
           (D_det.probedCellsInterval (n + 3 * t₀) (memAt D_det ω.1.ops (n + 3 * t₀))
@@ -1455,8 +1455,7 @@ private theorem expected_length_innerPoolMsg_le {γ R t : ℝ}
     simp only [innerPoolMsg, List.length_append, length_encodeMemFinset, Nat.cast_add]
     dsimp only [C_const] at hm2 hm3 hmdiff ⊢
     linarith only [hm2, hm3, hmdiff, hclog_Um, hclog_nm, hclog_n]
-  simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul] at hpt
-  rw [PMF.sum_toReal p, one_mul] at hpt
+  simp only [mul_add, Finset.sum_add_distrib, PMF.sum_toReal_mul_const] at hpt
   rw [Nat.cast_add]; dsimp only [C_const] at hpt
   linarith only [hpt, hspace, hsep_exp]
 
@@ -1777,8 +1776,7 @@ private theorem prob_innerPool_eq_le {g P : ℕ} (hg : g < m / 2) (ht₀ : t₀ 
         (true = W ⟨s, b⟩) ↔ IsSeedConsistent D_det t₀ m ht₀ γ t s b.val := by
       simp only [W, true_eq_decide_iff, IsSeedConsistent]
       exact ⟨fun h => ⟨(innerPoolCfg hp ⟨s, b⟩).card_B, h⟩, fun ⟨_, h⟩ => h⟩
-    simp only [μ, PMF.uniformOfFintype_apply, hcard_Ω, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      hw_iff]
+    simp only [μ, PMF.uniformOfFintype_apply_toReal, hcard_Ω, hw_iff]
     rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
     conv_rhs =>
       rw [Finset.card_filter, Finset.sum_coe_sort (innerSlicePk pool t₀ m g ht₀ s.permKeyEmb)

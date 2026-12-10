@@ -113,48 +113,29 @@ theorem startCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
     (fun regs m _ ⟨htab2, hcand2, hfr2⟩ => ?_)
   · wram_simp at hidx hzTab hzCand hzFr
     wram_exec * [startBody, hidx]
-    refine ⟨by wram_simp, ?_, ?_, ?_⟩
+    refine ⟨by wram_simp, ?_, ?_,
+      fun addr h1 h2 => by update_simp using hzFr addr (by omega) (by omega)⟩
     · intro a ha
-      simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
       by_cases hak : a = k
       · subst hak
         update_simp
-      · update_simp
-        exact hzTab a (by omega)
+      · update_simp using hzTab a (by omega)
     · intro a ha
-      simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
       by_cases hak : a = k
       · subst hak
         update_simp
-      · update_simp
-        exact hzCand a (by omega)
-    · intro addr h1 h2
-      simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
-      update_simp
-      exact hzFr addr (by omega) (by omega)
+      · update_simp using hzCand a (by omega)
   · wram_simp at htab2 hcand2 hfr2
     wram_exec * [startPost]
     refine ⟨?_, by wram_simp⟩
     refine ⟨hT.set_slot hs (by wram_simp [hC]) rfl nofun (fun _ h => by
         cases h
-        refine ⟨?_, fun a ha => ?_⟩
-        · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
-          update_simp
-        · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
-          update_simp
-          exact htab2 a ha)
-        (fun a ha hrow hvis => by
-          simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
-          update_simp
-          exact hfr2 a hrow (by omega)),
+        exact ⟨by update_simp, fun a ha => by update_simp using htab2 a ha⟩)
+        (fun a ha hrow hvis => by update_simp using hfr2 a hrow (by omega)),
       hT.len_table ▸ potential_start (hT.len_table ▸ hs),
-      fun a ha => by
-        simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
-        update_simp
-        exact hcand2 a ha,
+      fun a ha => by update_simp using hcand2 a ha,
       by wram_simp [start, List.length_singleton], fun u hu => (List.mem_singleton.mp hu) ▸ hs,
-      by simp only [start, List.reverse_singleton, holdsList_cons_iff, holdsList_nil, and_true,
-           Data.set_mem, Data.write_mem, Data.havoc_mem]
+      by simp only [start, List.reverse_singleton, holdsList_cons_iff, holdsList_nil, and_true]
          update_simp,
       by wram_simp [start, List.length_nil], Nat.zero_le _,
       fun _ h => by simp only [start, List.not_mem_nil] at h, holdsList_nil _ _⟩

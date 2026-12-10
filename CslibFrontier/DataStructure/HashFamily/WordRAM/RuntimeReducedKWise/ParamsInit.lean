@@ -259,11 +259,10 @@ private theorem realizesBounded_initTableClear :
     have hwIdx_lt := shiftRight_lt_reducedTableWords (w := w) hidx
     set sh := (idx &&& (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b')
     have hsh_lt : sh < w := packSlot_sh_lt hc_lt.le
-    have _ : Fits w w := Nat.lt_two_pow_self
     have hge1 := Nat.zero_le (idx >>> rPack w w₀ b b'))
   all_goals try omega
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
-  all_goals try fits [hmem.frontier_fits]
+  all_goals try fits
   wram_omega [hmem.frontier_fits]
 
 private theorem realizesBounded_initTableWrite :
@@ -278,7 +277,6 @@ private theorem realizesBounded_initTableWrite :
       hpMask2C_mk] at *)
     dsimp only [ReducedKWise.tabBase] at hlimb
     have hc_pos : 0 < rChunk w₀ b b' := reducedChunkBits_pos _
-    have _ : Fits w w := Nat.lt_two_pow_self
     have hpack_le : 2 ^ rPack w w₀ b b' * (2 * rChunk w₀ b b') ≤ w :=
       two_pow_reducedPackShift_mul_le (le_of_lt hc_lt)
     obtain ⟨hu_lt, hv_lt, _, hprev_le, _, _, _, _⟩ := clmulTab_index_props hidx
@@ -311,7 +309,7 @@ private theorem realizesBounded_initTableWrite :
     have hge2 := Nat.zero_le (((idx >>> rChunk w₀ b b' <<< rChunk w₀ b b') +
       ((idx &&& (2 ^ rChunk w₀ b b' - 1)) >>> 1)) >>> rPack w w₀ b b'))
   all_goals try omega
-  all_goals try fits [hmem.frontier_fits]
+  all_goals try fits
   all_goals try (rw [hlimb, clmul_eq_bit_mul_xor]; fits [hsh_add])
   all_goals wram_omega [hmem.frontier_fits]
 
@@ -611,7 +609,7 @@ theorem realizesBounded_zeroWordsStep :
   realize
   all_goals (rcases d with ⟨baseAddr, i⟩; dsimp only [ZeroWordsStepPre] at h)
   all_goals try omega
-  all_goals fits [hmem.frontier_fits]
+  all_goals fits
 
 theorem zeroWordsLoop_spec {w baseAddr n : ℕ} {s₀ : Memory.State}
     (hfr : baseAddr + n ≤ s₀.frontier) :

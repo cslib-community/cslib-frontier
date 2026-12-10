@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Privacy
 public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -65,7 +65,7 @@ public section
 
 namespace Cslib.Crypto.Garbling.HalfGates
 
-open Cslib.Circuits Probability
+open Cslib.Circuits Probability GateGadget
 
 /-! ### The simulated view -/
 
@@ -221,21 +221,8 @@ private theorem uniformList_map_simCoins (k : ℕ) (f : XorAndCircuit) :
     (BitString.uniformList (simCoinLen k f.circuit)).map
         (fun coins => ((simInputLabels k coins : Fin f.circuit.n → _), simTable k f coins)) =
       PMF.uniformOfFintype ((Fin f.circuit.n → BitString (k + 1) × Bool) ×
-        (Slot (toCircuit f) → BitString (k + 1) × Bool)) := by
-  let e := Equiv.ofBijective _ (simIndex_bijective f)
-  let E : (Fin f.circuit.n ⊕ Slot (toCircuit f) → BitString (k + 2)) ≃
-      (Fin f.circuit.n → BitString (k + 1) × Bool) ×
-        (Slot (toCircuit f) → BitString (k + 1) × Bool) :=
-    (Equiv.sumArrowEquivProdArrow _ _ _).trans (Equiv.prodCongr
-      (Equiv.arrowCongr (Equiv.refl _) (labelEquiv k))
-      (Equiv.arrowCongr (Equiv.refl _) (labelEquiv k)))
-  have h : (fun coins => ((simInputLabels k coins : Fin f.circuit.n → _), simTable k f coins)) =
-      (E : _ → _) ∘
-        fun coins i => BitString.ofList (k + 2) (BitString.listRow (k + 2) (e i) coins) := by
-    funext coins
-    rfl
-  rw [h, ← PMF.map_comp, simCoinLen, BitString.uniformList_map_listRow_equiv e (k + 2)]
-  exact PMF.uniformOfFintype_map_equiv E
+        (Slot (toCircuit f) → BitString (k + 1) × Bool)) :=
+  uniformList_map_labelOfWord_prod (Equiv.ofBijective _ (simIndex_bijective f)) k
 
 /-! ### The simulated view is the typed simulator's -/
 
@@ -372,12 +359,10 @@ private theorem simFn_eq (k : ℕ) (f : ConventionalCircuit) (coins : List Bool)
           (fun g => (f.gateList.getD g (0, 0, [])).2.1)
           (fun g _ _ i => simRow k f.n coins ((f.gateList.getD g (0, 0, [])).2.2.getD 3 false)
             ((f.gateList.take g).countP fun gate => gate.2.2.getD 3 false) i)) := by
-  have hgate (g : Fin f.q) : f.gateList.getD g (0, 0, []) = (f.A g, f.B g,
-      [f.G g false false, f.G g false true, f.G g true false, f.G g true true]) := by
-    simp [ConventionalCircuit.gateList, List.getD_eq_getElem?_getD]
   rw [ConventionalCircuit.length_gateList, PointPermute.bodyWith_eq_ofFn f.A f.B
-    (fun g i => simRow k f.n coins (f.G g true true) (andRank f g) i) (fun g => by rw [hgate])
-    (fun g => by rw [hgate]) (fun g i => by rw [hgate, ← andRank_eq_gateList]; rfl)]
+    (fun g i => simRow k f.n coins (f.G g true true) (andRank f g) i)
+    (fun g => by rw [gateList_getD]) (fun g => by rw [gateList_getD])
+    (fun g i => by rw [gateList_getD, ← andRank_eq_gateList]; rfl)]
   congr 2
   refine congrArg List.flatten (congrArg List.ofFn (funext fun g => ?_))
   simp only [simGateWord, simRow, List.ofFn_succ, List.ofFn_zero, List.flatten_cons,
@@ -491,8 +476,8 @@ private theorem simViewWord_polyTime :
     realize_ppt [BitString.listRow]
   have hev := ((scheme_isEfficient hf).evalGarbled.comp (hF.prod hX)).comp
     (ComputableInPolyTime.fst (encProd encSimInput encBits) encUnary)
-  dsimp only [Function.comp_def, scheme] at hev
-  simp only [simViewWord_eq_data]
+  dsimp only [Function.comp_def, scheme, WordGadget.scheme] at hev
+  simp only [simViewWord_eq_data, evalWord]
   exact encPrvView_mk_polyTime hF hX (by realize_ppt)
 
 include hf in

@@ -229,8 +229,7 @@ theorem realizes_step : Realizes .exact step
     have halloc : d.1.layout.base + (3 * d.1.capacity + 1) ≤ s.frontier := hA
     first
     | omega
-    | exact hn.of_le (by omega)
-    | exact hmem.frontier_fits.of_le (by omega)
+    | fits
     | exact hmem.fits_of_lt_frontier (BinaryHeap.Memory.key_lt hA
         (hshape.vertex_lt (2 * d.2 + 1) (by omega) (by omega)))
     | exact hmem.fits_of_lt_frontier (BinaryHeap.Memory.pos_lt hA

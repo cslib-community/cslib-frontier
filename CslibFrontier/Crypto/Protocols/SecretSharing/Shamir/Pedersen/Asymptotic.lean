@@ -16,9 +16,8 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen.Concr
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.PedersenCommitment
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -490,13 +489,12 @@ theorem succProbability_bindingGame_le_discreteLogGame (F : PrimeOrderGroupFamil
     (A : ℕ → F.Desc × List Bool → ProbComp WordEquivocation) (n : ℕ) :
     Game.succProbability (bindingGame F setup threshold A n) ≤
       Game.succProbability (F.discreteLogGame setup (vssToDLWord F A) n) := by
-  refine Game.succProbability_mono ?_
   unfold bindingGame PrimeOrderGroupFamily.discreteLogGame vssToDLWord
-  refine PMF.bind_apply_mono_on_support (setup n) true fun d _ => ?_
-  refine PMF.bind_apply_mono_on_support _ true fun α _ => ?_
+  refine Game.succProbability_bind_mono_on_support (setup n) fun d _ =>
+    Game.succProbability_bind_mono_on_support _ fun α _ => ?_
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   simp only [Bind.bind, Pure.pure, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_apply_mono_on_support _ true fun e _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun e _ => ?_
   classical
   by_cases he : e.Valid F d (threshold d) (α • F.generator d)
   · obtain ⟨⟨C, -, ⟨hlen₁, hnodup₁, hver₁⟩, ⟨hlen₂, hnodup₂, hver₂⟩⟩, hne⟩ := he
@@ -514,9 +512,9 @@ theorem succProbability_bindingGame_le_discreteLogGame (F : PrimeOrderGroupFamil
       simpa only [PrimeOrderGroupFamily.pedersenCommit] using hc₁.trans hc₂.symm
     have hextract := F.extractNat_eq_of_pedersenCommit_eq d α
       (fun hpair => hne (congrArg Prod.fst hpair)) hped
-    simp only [ofBits_bits, hextract, decide_true, PMF.pure_apply_self]
-    exact PMF.coe_le_one _ _
-  · simp [he]
+    simp only [ofBits_bits, hextract, decide_true]
+    exact (Game.succProbability_le_one _).trans_eq (by simp [Game.succProbability])
+  · simp [Game.succProbability, he]
 
 /-- Original word-level asymptotic computational binding formulation for Pedersen VSS extending
 `Shamir.Pedersen.Concrete` (relates to #5684; not a registered formalization of a cited theorem

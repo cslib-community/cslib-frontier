@@ -18,15 +18,11 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Computability.Complexity.AffineDisperser.Coordinates
 import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 import CslibFrontier.Computability.Complexity.HardnessEncoding.Program
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Code.SelfCorrection
@@ -36,6 +32,7 @@ import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
@@ -1226,9 +1223,7 @@ theorem card_bfHintDecode_ne_le {w d D : ℕ} (hw : 2 ≤ w) (hd : 1 ≤ d)
         exact Finset.mem_image.2 ⟨ab.1, Finset.mem_range.2 (by omega), Prod.ext rfl hb0.symm⟩
       omega
     omega
-  refine (Finset.card_le_card (t := (S.eval P).roots.toFinset) fun τ hτ => ?_).trans
-    ((Multiset.toFinset_card_le _).trans ((Polynomial.card_roots' _).trans hSdeg))
-  rw [Multiset.mem_toFinset, Polynomial.mem_roots hS0, Polynomial.IsRoot.def]
+  refine (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hS0 fun τ hτ => ?_).trans hSdeg
   by_contra hne
   have hlam : (derivative Q).evalEval τ (P.eval τ) ≠ 0 := by
     simpa only [hQS, derivative_mul, derivative_sub, derivative_X, derivative_C, sub_zero, one_mul,
@@ -1988,16 +1983,14 @@ variable {α : Type} {input : α ↪ List Bool}
 private theorem computableInPolyTime_bfZero {w : α → ℕ}
     (hw : ComputableInPolyTime w input encUnary) :
     ComputableInPolyTime (fun x => bfZero (w x)) input encBits := by
-  unfold bfZero
-  fun_prop
+  polytime [bfZero]
 
 /-- Unit word is polynomial-time in unary width. -/
 @[local fun_prop]
 private theorem computableInPolyTime_bfOne {w : α → ℕ}
     (hw : ComputableInPolyTime w input encUnary) :
     ComputableInPolyTime (fun x => bfOne (w x)) input encBits := by
-  unfold bfOne
-  fun_prop
+  polytime [bfOne]
 
 /-- Coordinate addition is polynomial-time. -/
 @[local fun_prop]
@@ -2006,8 +1999,7 @@ private theorem computableInPolyTime_bfAdd {w : α → ℕ} {a b : α → List B
     (ha : ComputableInPolyTime a input encBits)
     (hb : ComputableInPolyTime b input encBits) :
     ComputableInPolyTime (fun x => bfAdd (w x) (a x) (b x)) input encBits := by
-  unfold bfAdd
-  fun_prop
+  polytime [bfAdd]
 
 /-- Zero test is polynomial-time. -/
 @[local fun_prop]
@@ -2015,8 +2007,7 @@ private theorem computableInPolyTime_bfIsZero {w : α → ℕ} {a : α → List 
     (hw : ComputableInPolyTime w input encUnary)
     (ha : ComputableInPolyTime a input encBits) :
     ComputableInPolyTime (fun x => bfIsZero (w x) (a x)) input encBool := by
-  unfold bfIsZero
-  fun_prop
+  polytime [bfIsZero]
 
 /-- Coordinate exponentiation is polynomial-time in the unary exponent. -/
 @[local fun_prop]
@@ -2053,8 +2044,7 @@ private theorem computableInPolyTime_bfDot {tab : α → List (List (List Bool))
     (hu : ComputableInPolyTime u input (encList encBits))
     (hv : ComputableInPolyTime v input (encList encBits)) :
     ComputableInPolyTime (fun x => bfDot (tab x) (w x) (u x) (v x)) input encBits := by
-  unfold bfDot
-  fun_prop
+  polytime [bfDot]
 
 /-- First nonzero coordinate entry is polynomial-time. -/
 @[local fun_prop]
@@ -2062,8 +2052,7 @@ private theorem computableInPolyTime_bfFirstNonzero {w : α → ℕ} {u : α →
     (hw : ComputableInPolyTime w input encUnary)
     (hu : ComputableInPolyTime u input (encList encBits)) :
     ComputableInPolyTime (fun x => bfFirstNonzero (w x) (u x)) input encBits := by
-  unfold bfFirstNonzero
-  fun_prop
+  polytime [bfFirstNonzero]
 
 /-- Standard unit basis is polynomial-time in unary width and dimension. -/
 @[local fun_prop]
@@ -2071,8 +2060,7 @@ private theorem computableInPolyTime_bfIdentityBasis {w n : α → ℕ}
     (hw : ComputableInPolyTime w input encUnary)
     (hn : ComputableInPolyTime n input encUnary) :
     ComputableInPolyTime (fun x => bfIdentityBasis (w x) (n x)) input encTable := by
-  unfold bfIdentityBasis
-  fun_prop
+  polytime [bfIdentityBasis]
 
 /-- One Gaussian elimination step is polynomial-time. -/
 @[local fun_prop]
@@ -2086,11 +2074,6 @@ private theorem computableInPolyTime_bfKernelStep {tab : α → List (List (List
     ComputableInPolyTime (fun x => bfKernelStep (tab x) (w x) (n x) (basis x) (a x))
       input encTable := by
   let rowVals (x : α) := (basis x).map (bfDot (tab x) (w x) (a x))
-  have hrv : ComputableInPolyTime rowVals input (encList encBits) := by
-    dsimp only [rowVals]; fun_prop
-  let pivOpt (x : α) := (List.range (n x)).find? fun i => !bfIsZero (w x) ((rowVals x).getD i [])
-  have hpiv : ComputableInPolyTime pivOpt input (encOption encUnary) := by
-    dsimp only [pivOpt]; fun_prop
   let bodyFn (x : α) (j : ℕ) : List (List (List Bool)) :=
     let piv := (basis x).getD j []
     let betaInv := fieldInv (tab x) (w x) ((rowVals x).getD j [])
@@ -2099,15 +2082,13 @@ private theorem computableInPolyTime_bfKernelStep {tab : α → List (List (List
       let vi := (basis x).getD i []
       (List.range (n x)).map fun col =>
         bfAdd (w x) (vi.getD col []) (fieldMul (tab x) coeff (piv.getD col []))
-  have hbody : ComputableInPolyTime (fun p : α × ℕ => bodyFn p.1 p.2)
-      (encProd input encUnary) encTable := by
-    dsimp only [bodyFn]
-    fun_prop
-  have h := optionElimWithInput (body := bodyFn) hpiv hbasis hbody
-  convert h using 1
+  have hpiv : ComputableInPolyTime
+      (fun x => (List.range (n x)).find? fun i => !bfIsZero (w x) ((rowVals x).getD i []))
+      input (encOption encUnary) := by polytime [rowVals]
+  convert optionElimWithInput (body := bodyFn) hpiv hbasis (by polytime [bodyFn, rowVals]) using 1
   funext x
   unfold bfKernelStep
-  dsimp only [rowVals, pivOpt, bodyFn]
+  dsimp only [rowVals, bodyFn]
   cases ((List.range (n x)).find? fun i =>
       !bfIsZero (w x) (((basis x).map (bfDot (tab x) (w x) (a x))).getD i [])) <;> rfl
 
@@ -2121,6 +2102,18 @@ private theorem length_encTable_of_basisShape {w n : ℕ} {B : List (List (List 
   exact (length_encList_le encBits v (b := w) fun u hu => by
     simpa only [encBits_apply] using (hvB.2 u hu).le).trans (Nat.mul_le_mul_right _ hvB.1.le)
 
+/-- Parameters for the Gaussian elimination kernel fold: multiplication table, field width,
+and ambient dimension. -/
+private structure KernelPar where
+  tab : List (List (List Bool))
+  width : ℕ
+  dim : ℕ
+
+private enc_structure encKernelPar : KernelPar where
+  tab : encTable,
+  width : encUnary,
+  dim : encUnary
+
 /-- Kernel basis computation is polynomial-time. -/
 @[local fun_prop]
 private theorem computableInPolyTime_bfKernelBasis {tab : α → List (List (List Bool))}
@@ -2132,16 +2125,15 @@ private theorem computableInPolyTime_bfKernelBasis {tab : α → List (List (Lis
     ComputableInPolyTime (fun x => bfKernelBasis (tab x) (w x) (n x) (rows x)) input encTable := by
   unfold bfKernelBasis
   have hstep : ComputableInPolyTime
-      (fun q : (((List (List (List Bool)) × ℕ) × ℕ) × List (List (List Bool))) × List (List Bool) =>
-        bfKernelStep q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd (encProd encTable encUnary) encUnary) encTable) (encList encBits))
-      encTable := by
+      (fun q : (KernelPar × List (List (List Bool))) × List (List Bool) =>
+        bfKernelStep q.1.1.tab q.1.1.width q.1.1.dim q.1.2 q.2)
+      (encProd (encProd encKernelPar encTable) (encList encBits)) encTable := by
     fun_prop
   exact (foldlWith_spec (encA := encList encBits) (encL := encTable)
-    (par := fun x => ((tab x, w x), n x)) (list := rows)
+    (par := fun x => KernelPar.mk (tab x) (w x) (n x)) (list := rows)
     (init := fun x => bfIdentityBasis (w x) (n x))
-    (step := fun p basis a => bfKernelStep p.1.1 p.1.2 p.2 basis a)
-    ((htab.prod hw).prod hn) hrows (by fun_prop) hstep
+    (step := fun p basis a => bfKernelStep p.tab p.width p.dim basis a)
+    (by fun_prop) hrows (by fun_prop) hstep
     (fun x _ state => BasisShape (w x) (n x) state)
     (fun x => basisShape_bfIdentityBasis (w x) (n x))
     (fun _ _ _ _ _ h => basisShape_bfKernelStep h _)
@@ -2158,19 +2150,15 @@ theorem computableInPolyTime_bfKernelVec {tab : α → List (List (List Bool))} 
     (hrows : ComputableInPolyTime rows input encTable) :
     ComputableInPolyTime (fun x => bfKernelVec (tab x) (w x) (n x) (rows x))
       input (encList encBits) := by
-  let B (x : α) := bfKernelBasis (tab x) (w x) (n x) (rows x)
-  have hB : ComputableInPolyTime B input encTable := by dsimp only [B]; fun_prop
-  have hfind : ComputableInPolyTime (fun x => (B x).find? fun v => !v.all (bfIsZero (w x)))
-      input (encOption (encList encBits)) := by
-    fun_prop
-  have hdef : ComputableInPolyTime (fun x => List.replicate (n x) (bfZero (w x)))
-      input (encList encBits) := by
-    fun_prop
-  have h := optionGetDWithInput hfind hdef
-  convert h using 1
+  have hfind : ComputableInPolyTime
+      (fun x => (bfKernelBasis (tab x) (w x) (n x) (rows x)).find? fun v => !v.all (bfIsZero (w x)))
+      input (encOption (encList encBits)) := by polytime
+  convert optionGetDWithInput hfind
+      (by polytime : ComputableInPolyTime (fun x => List.replicate (n x) (bfZero (w x)))
+        input (encList encBits)) using 1
   funext x
   unfold bfKernelVec
-  dsimp only [B]
+  dsimp only
   cases ((bfKernelBasis (tab x) (w x) (n x) (rows x)).find? fun v =>
       !v.all (bfIsZero (w x))) <;> rfl
 
@@ -2190,8 +2178,7 @@ private theorem computableInPolyTime_bfMonomialsUpTo {d D j : α → ℕ}
     (hj : ComputableInPolyTime j input encUnary) :
     ComputableInPolyTime (fun x => bfMonomialsUpTo (d x) (D x) (j x))
       input encMonomialList := by
-  unfold bfMonomialsUpTo
-  fun_prop
+  polytime [bfMonomialsUpTo]
 
 /-- Computing `2 ^ w` in unary when `2 ^ w` is polynomially bounded in input length. -/
 private theorem computableInPolyTime_two_pow_of_polyBounded {w : α → ℕ}
@@ -2199,8 +2186,8 @@ private theorem computableInPolyTime_two_pow_of_polyBounded {w : α → ℕ}
     (h2w : PolyBounded (fun x => (input x).length) (fun x => 2 ^ w x)) :
     ComputableInPolyTime (fun x => 2 ^ w x) input encUnary := by
   have henum := bitsEnumList_of_polyBounded hw h2w
-  have hlen : ComputableInPolyTime (fun x => (BitString.enumList (w x)).length) input encUnary :=
-    (length_list encBits).comp henum
+  have hlen : ComputableInPolyTime (fun x => (BitString.enumList (w x)).length) input encUnary := by
+    polytime
   simpa only [BitString.length_enumList] using hlen
 
 /-- Candidate Sudan interpolant at fixed `Y`-degree bound `j` is polynomial-time. -/
@@ -2214,26 +2201,20 @@ private theorem computableInPolyTime_bfTryDeg {tab : α → List (List (List Boo
     (hwVals : ComputableInPolyTime wVals input (encList encBits)) :
     ComputableInPolyTime (fun p : α × ℕ => bfTryDeg (tab p.1) (w p.1) (d p.1) (D p.1) p.2
       (wVals p.1)) (encProd input encUnary) (encProd encMonomialList (encList encBits)) := by
-  have henum : ComputableInPolyTime (fun x => BitString.enumList (w x)) input (encList encBits) :=
-    bitsEnumList_of_polyBounded hw h2w
-  have henum' : ComputableInPolyTime (fun p : α × ℕ => BitString.enumList (w p.1))
+  have henum := bitsEnumList_of_polyBounded hw h2w
+  have _ : ComputableInPolyTime (fun p : α × ℕ => BitString.enumList (w p.1))
       (encProd input encUnary) (encList encBits) := henum.comp (fst _ _)
-  have hmons : ComputableInPolyTime (fun p : α × ℕ => bfMonomialsUpTo (d p.1) (D p.1) p.2)
-      (encProd input encUnary) encMonomialList := by fun_prop
-  have hrows : ComputableInPolyTime
-      (fun p : α × ℕ => bfSudanRows (tab p.1) (w p.1) (d p.1) (D p.1) p.2 (wVals p.1))
-      (encProd input encUnary) encTable := by
-    unfold bfSudanRows
-    refine mapWithInput (range.comp ((length_list encBits).comp henum')) ?_
-    refine mapWithInput (hmons.comp (fst _ _)) ?_
-    have henum'' : ComputableInPolyTime
-        (fun q : ((α × ℕ) × ℕ) × ℕ × ℕ => BitString.enumList (w q.1.1.1))
-        (encProd (encProd (encProd input encUnary) encUnary) (encProd encUnary encUnary))
-        (encList encBits) := henum.comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))
-    fun_prop
   unfold bfTryDeg
-  exact hmons.prod (computableInPolyTime_bfKernelVec (htab.comp (fst _ _))
-    (hw.comp (fst _ _)) ((length_list _).comp hmons) hrows)
+  refine prod (by polytime) (computableInPolyTime_bfKernelVec
+    (by polytime) (by polytime) (by polytime) ?_)
+  unfold bfSudanRows
+  refine mapWithInput (encA := encUnary) (by polytime)
+    (mapWithInput (encA := encProd encUnary encUnary) (by polytime) ?_)
+  have _ : ComputableInPolyTime
+      (fun q : ((α × ℕ) × ℕ) × ℕ × ℕ => BitString.enumList (w q.1.1.1))
+      (encProd (encProd (encProd input encUnary) encUnary) (encProd encUnary encUnary))
+      (encList encBits) := henum.comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))
+  polytime
 
 /-- Least-`Y`-degree Sudan interpolant is polynomial-time when `2 ^ w` is polynomially bounded. -/
 private theorem computableInPolyTime_bfMinDegInterpolant {tab : α → List (List (List Bool))}
@@ -2250,12 +2231,10 @@ private theorem computableInPolyTime_bfMinDegInterpolant {tab : α → List (Lis
   have hfind : ComputableInPolyTime (fun x =>
       (List.range (D x / d x + 1)).find? fun j =>
         !(bfTryDeg (tab x) (w x) (d x) (D x) j (wVals x)).2.all (bfIsZero (w x)))
-      input (encOption encUnary) := by
-    fun_prop
-  have h := optionElimWithInput
-    (body := fun x j => bfTryDeg (tab x) (w x) (d x) (D x) j (wVals x))
-    hfind (const ([], [])) htry
-  convert h using 1
+      input (encOption encUnary) := by polytime
+  convert optionElimWithInput
+      (body := fun x j => bfTryDeg (tab x) (w x) (d x) (D x) j (wVals x))
+      hfind (const ([], [])) htry using 1
   funext x
   unfold bfMinDegInterpolant
   dsimp only
@@ -2275,8 +2254,7 @@ private theorem computableInPolyTime_bfEvalBivariate {tab : α → List (List (L
     ComputableInPolyTime
       (fun a => bfEvalBivariate (tab a) (w a) (mons a) (coeffs a) (x a) (y a))
       input encBits := by
-  unfold bfEvalBivariate
-  fun_prop
+  polytime [bfEvalBivariate]
 
 /-- Bivariate `Y`-derivative evaluation is polynomial-time. -/
 @[local fun_prop]
@@ -2291,8 +2269,7 @@ private theorem computableInPolyTime_bfEvalDerivY {tab : α → List (List (List
     ComputableInPolyTime
       (fun a => bfEvalDerivY (tab a) (w a) (mons a) (coeffs a) (x a) (y a))
       input encBits := by
-  unfold bfEvalDerivY
-  fun_prop
+  polytime [bfEvalDerivY]
 
 /-- Univariate polynomial evaluation is polynomial-time. -/
 @[local fun_prop]
@@ -2303,35 +2280,37 @@ private theorem computableInPolyTime_bfEvalPoly {tab : α → List (List (List B
     (hhs : ComputableInPolyTime hs input (encList encBits))
     (hs' : ComputableInPolyTime s input encBits) :
     ComputableInPolyTime (fun a => bfEvalPoly (tab a) (w a) (hs a) (s a)) input encBits := by
-  unfold bfEvalPoly
-  fun_prop
+  polytime [bfEvalPoly]
 
-/-- Packed Hensel fold parameters, paired into a binary tree for `foldlWith_spec`. -/
-private abbrev HenselPar :=
-  (((List (List (List Bool)) × ℕ) × (List (ℕ × ℕ) × List (List Bool))) ×
-    (List Bool × List Bool)) × (List (List Bool) × ℕ)
+/-- Parameters for the Hensel lifting fold in `computableInPolyTime_bfHenselFold`. -/
+private structure HenselPar where
+  tab : List (List (List Bool))
+  width : ℕ
+  mons : List (ℕ × ℕ)
+  coeffs : List (List Bool)
+  tau : List Bool
+  lamInv : List Bool
+  pts : List (List Bool)
+  fieldSize : ℕ
 
-/-- Framing encoding for packed Hensel fold parameters. -/
-private abbrev encHenselPar : HenselPar ↪ List Bool :=
-  encProd (encProd (encProd (encProd encTable encUnary)
-    (encProd encMonomialList (encList encBits)))
-    (encProd encBits encBits)) (encProd (encList encBits) encUnary)
+private enc_structure encHenselPar : HenselPar where
+  tab : encTable,
+  width : encUnary,
+  mons : encMonomialList,
+  coeffs : (encList encBits),
+  tau : encBits,
+  lamInv : encBits,
+  pts : (encList encBits),
+  fieldSize : encUnary
 
 /-- One Hensel lifting fold step parameterized by `HenselPar`. -/
 private def bfHenselFoldStep (p : HenselPar) (acc : List (List Bool)) (j : ℕ) : List (List Bool) :=
-  let tab := p.1.1.1.1
-  let w := p.1.1.1.2
-  let mons := p.1.1.2.1
-  let coeffs := p.1.1.2.2
-  let τ := p.1.2.1
-  let lamInv := p.1.2.2
-  let pts := p.2.1
-  let q := p.2.2
-  let num := BitString.listXor w (pts.map fun s =>
-    let wt := bfPow tab w s (q - 1 - (j + 1))
-    let val := bfEvalBivariate tab w mons coeffs (bfAdd w s τ) (bfEvalPoly tab w acc s)
-    fieldMul tab wt val)
-  acc ++ [fieldMul tab num lamInv]
+  let num := BitString.listXor p.width (p.pts.map fun s =>
+    let wt := bfPow p.tab p.width s (p.fieldSize - 1 - (j + 1))
+    let val := bfEvalBivariate p.tab p.width p.mons p.coeffs
+      (bfAdd p.width s p.tau) (bfEvalPoly p.tab p.width acc s)
+    fieldMul p.tab wt val)
+  acc ++ [fieldMul p.tab num p.lamInv]
 
 /-- The Hensel lifting coefficient fold is polynomial-time when `2 ^ w` is polynomially bounded. -/
 private theorem computableInPolyTime_bfHenselFold {par : α → HenselPar} {d : α → ℕ}
@@ -2350,7 +2329,7 @@ private theorem computableInPolyTime_bfHenselFold {par : α → HenselPar} {d : 
     (par := par) (list := fun x => List.range (d x)) (init := fun x => [a x])
     (step := bfHenselFoldStep) hpar (by fun_prop) (by fun_prop) hstep
     (fun x consumed state => state.length = consumed.length + 1 ∧
-      ∀ u ∈ state, u.length ≤ (a x).length + (par x).1.1.1.1.length)
+      ∀ u ∈ state, u.length ≤ (a x).length + (par x).tab.length)
     (fun x => ⟨rfl, fun u hu => by simp only [List.mem_singleton] at hu; subst hu; omega⟩)
     (fun x consumed state value _ h => by
       refine ⟨by simp [bfHenselFoldStep, h.1], fun u hu => ?_⟩
@@ -2358,11 +2337,11 @@ private theorem computableInPolyTime_bfHenselFold {par : α → HenselPar} {d : 
       rcases hu with hu | rfl
       · exact h.2 u hu
       · simp [length_fieldMul])
-    (size := fun x => (d x + 1) * (2 * ((a x).length + (par x).1.1.1.1.length) + 1))
+    (size := fun x => (d x + 1) * (2 * ((a x).length + (par x).tab.length) + 1))
     (by growth_poly) (fun x consumed state hpref h => by
       have hclen : consumed.length ≤ d x := by
         simpa only [List.length_range] using hpref.length_le
-      exact (length_encList_le encBits state (b := (a x).length + (par x).1.1.1.1.length)
+      exact (length_encList_le encBits state (b := (a x).length + (par x).tab.length)
         fun u hu => by simpa only [encBits_apply] using h.2 u hu).trans
         (Nat.mul_le_mul_right _ (by omega)))).1
 
@@ -2386,11 +2365,17 @@ private theorem computableInPolyTime_bfHenselValue {tab : α → List (List (Lis
   have hq : ComputableInPolyTime (fun x => 2 ^ w x) input encUnary :=
     computableInPolyTime_two_pow_of_polyBounded hw h2w
   let par (x : α) : HenselPar :=
-    ((((tab x, w x), (mons x, coeffs x)), (τ x, fieldInv (tab x) (w x)
-      (bfEvalDerivY (tab x) (w x) (mons x) (coeffs x) (τ x) (a x)))),
-      (BitString.enumList (w x), 2 ^ w x))
+    { tab := tab x
+      width := w x
+      mons := mons x
+      coeffs := coeffs x
+      tau := τ x
+      lamInv := fieldInv (tab x) (w x)
+        (bfEvalDerivY (tab x) (w x) (mons x) (coeffs x) (τ x) (a x))
+      pts := BitString.enumList (w x)
+      fieldSize := 2 ^ w x }
   have hpar : ComputableInPolyTime par input encHenselPar := by
-    dsimp only [par, encHenselPar]
+    dsimp only [par]
     fun_prop
   have hfold := computableInPolyTime_bfHenselFold hpar hd ha
   have hres : ComputableInPolyTime (fun x => bfEvalPoly (tab x) (w x)
@@ -2437,24 +2422,20 @@ theorem computableInPolyTime_bfLineListDecode {tab : α → List (List (List Boo
       (fun x => bfLineListDecode (tab x) (w x) (m x) (d x) (D x) (evalG x) (z x) (a x) (pt x))
       input encBits := by
   unfold bfLineListDecode
-  have henum : ComputableInPolyTime (fun x => BitString.enumList (w x)) input (encList encBits) :=
-    bitsEnumList_of_polyBounded hw h2w
-  let diff (x : α) :=
-    (List.range (m x)).map fun i => bfAdd (w x) ((z x).getD i []) ((pt x).getD i [])
-  let c (x : α) := bfFirstNonzero (w x) (diff x)
-  let cInv (x : α) := fieldInv (tab x) (w x) (c x)
-  let v (x : α) := (diff x).map fun u => fieldMul (tab x) (cInv x) u
-  have hdiff : ComputableInPolyTime diff input (encList encBits) := by dsimp only [diff]; fun_prop
-  have hc : ComputableInPolyTime c input encBits := by dsimp only [c]; fun_prop
-  have hcInv : ComputableInPolyTime cInv input encBits := by dsimp only [cInv]; fun_prop
-  have hv : ComputableInPolyTime v input (encList encBits) := by dsimp only [v]; fun_prop
+  have _ := bitsEnumList_of_polyBounded hw h2w
+  have hc : ComputableInPolyTime
+      (fun x => bfFirstNonzero (w x) ((List.range (m x)).map fun i =>
+        bfAdd (w x) ((z x).getD i []) ((pt x).getD i []))) input encBits := by
+    polytime
   have hwVals : ComputableInPolyTime (fun x => (BitString.enumList (w x)).map fun t =>
       evalG x ((List.range (m x)).map fun i =>
-        bfAdd (w x) ((pt x).getD i []) (fieldMul (tab x) t ((v x).getD i []))))
+        bfAdd (w x) ((pt x).getD i []) (fieldMul (tab x) t
+          ((((List.range (m x)).map fun i => bfAdd (w x) ((z x).getD i []) ((pt x).getD i [])).map
+            fun u => fieldMul (tab x) (fieldInv (tab x) (w x)
+              (bfFirstNonzero (w x) ((List.range (m x)).map fun i =>
+                bfAdd (w x) ((z x).getD i []) ((pt x).getD i [])))) u).getD i []))))
       input (encList encBits) := by
-    refine mapWithInput henum ?_
-    refine hevalG.comp ((fst _ _).prod ?_)
-    fun_prop
+    polytime
   exact computableInPolyTime_bfHintDecode htab hw h2w hd hD hwVals hc ha
 
 /-- Canonical nonzero nodes are polynomial-time when `2 ^ w` is polynomially bounded. -/
@@ -2463,9 +2444,8 @@ private theorem computableInPolyTime_bfNonzeroNodes {w d : α → ℕ}
     (h2w : PolyBounded (fun x => (input x).length) (fun x => 2 ^ w x))
     (hd : ComputableInPolyTime d input encUnary) :
     ComputableInPolyTime (fun x => bfNonzeroNodes (w x) (d x)) input (encList encBits) := by
-  unfold bfNonzeroNodes
-  have henum := bitsEnumList_of_polyBounded hw h2w
-  fun_prop
+  have _ := bitsEnumList_of_polyBounded hw h2w
+  polytime [bfNonzeroNodes]
 
 /-- Executable Lagrange decoding along a direction is polynomial-time. -/
 private theorem computableInPolyTime_bfLagrangeDecode {tab : α → List (List (List Bool))}
@@ -2482,11 +2462,7 @@ private theorem computableInPolyTime_bfLagrangeDecode {tab : α → List (List (
     ComputableInPolyTime
       (fun x => bfLagrangeDecode (tab x) (w x) (m x) (nodes x) (evalG x) (pt x) (dir x))
       input encBits := by
-  unfold bfLagrangeDecode
-  refine bitsXorWithInput hw (mapWithInput hnodes ?_)
-  refine computableInPolyTime_fieldMul' (htab.comp (fst _ _)) (by fun_prop) ?_
-  refine hevalG.comp ((fst _ _).prod ?_)
-  fun_prop
+  polytime [bfLagrangeDecode]
 
 /-- Strict majority over a list of bit words is polynomial-time. -/
 @[local fun_prop]
@@ -2494,8 +2470,7 @@ private theorem computableInPolyTime_bfMajority {w : α → ℕ} {vals : α → 
     (hw : ComputableInPolyTime w input encUnary)
     (hvals : ComputableInPolyTime vals input (encList encBits)) :
     ComputableInPolyTime (fun x => bfMajority (w x) (vals x)) input encBits := by
-  unfold bfMajority
-  fun_prop
+  polytime [bfMajority]
 
 /-- **Executable Lagrange self-correction is polynomial-time**, uniformly in any oracle `evalG`
 certified jointly with the input, when `2 ^ w` is polynomially bounded. -/
@@ -2516,11 +2491,10 @@ theorem computableInPolyTime_bfSelfCorrect {tab : α → List (List (List Bool))
       input encBits := by
   unfold bfSelfCorrect
   have hnodes := computableInPolyTime_bfNonzeroNodes hw h2w hd
-  refine computableInPolyTime_bfMajority hw (mapWithInput hdirs ?_)
-  exact computableInPolyTime_bfLagrangeDecode (htab.comp (fst _ _)) (hw.comp (fst _ _))
-    (hm.comp (fst _ _)) (hnodes.comp (fst _ _))
-    (hevalG.comp (((fst _ _).comp (fst _ _)).prod (snd _ _)))
-    (hpt.comp (fst _ _)) (snd _ _)
+  exact computableInPolyTime_bfMajority hw (mapWithInput hdirs
+    (computableInPolyTime_bfLagrangeDecode (by polytime) (by polytime) (by polytime)
+      (hnodes.comp (fst _ _)) (hevalG.comp (((fst _ _).comp (fst _ _)).prod (snd _ _)))
+      (by polytime) (by polytime)))
 
 /-- Decoding a raw bit block into a point in `(BinaryField w)^m` is polynomial-time. -/
 @[fun_prop]
@@ -2529,8 +2503,7 @@ theorem computableInPolyTime_bitsToPoint {w m : α → ℕ} {bs : α → List Bo
     (hm : ComputableInPolyTime m input encUnary)
     (hbs : ComputableInPolyTime bs input encBits) :
     ComputableInPolyTime (fun x => bitsToPoint (w x) (m x) (bs x)) input (encList encBits) := by
-  unfold bitsToPoint BitString.listBlock
-  fun_prop
+  polytime [bitsToPoint, BitString.listBlock]
 
 end PolyTime
 

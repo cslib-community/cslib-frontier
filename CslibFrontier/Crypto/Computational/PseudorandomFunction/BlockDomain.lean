@@ -20,6 +20,7 @@ import CslibFrontier.Tactic.PolyTime
 `nonemptyBlockWordValid` additionally requires at least one bit. These validators
 supply the query domains and polynomial-time guards for several word PRF constructions.
 The append laws extend either domain by a whole block at the next cap.
+`IsBlockExtendableOn` says that a common block extension preserves collisions.
 -/
 
 public section
@@ -57,7 +58,7 @@ theorem computableInPolyTime_boundedBlockWordValid {width ℓ : ℕ → ℕ}
 
 /-- Test whether a word is nonempty and consists of at most the prescribed number of complete
 blocks. This is the variable-length CBC-MAC prefix-free domain when `blockWidth := id`
-([BonehShoup2023], v0.6, §6.4, printed p. 226). -/
+([BonehShoup2023], v0.6, §6.4, printed p. 225). -/
 @[expose] def nonemptyBlockWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ)
     (word : List Bool) : Bool :=
   decide (0 < word.length) && boundedBlockWordValid blockWidth maxBlocks n word
@@ -105,5 +106,14 @@ theorem nonemptyBlockWordValid_append {width ℓ : ℕ → ℕ} {n : ℕ}
     exact hPositive.trans_le (Nat.le_add_left _ _)
   exact Bool.and_eq_true_iff.mpr
     ⟨decide_eq_true hNonempty, boundedBlockWordValid_append halign hlen hb⟩
+
+/-- Block extendability as in Definition 6.4 of [BonehShoup2023], v0.6, §6.5, printed p. 231.
+Appending the same whole block to two valid messages that collide preserves their collision.
+The validity test describes the smaller domain, before appending the block. -/
+@[expose] def IsBlockExtendableOn (blockWidth : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
+    (family : List Bool → List Bool → List Bool) : Prop :=
+  ∀ ⦃key left right block⦄, valid key.length left = true → valid key.length right = true →
+    block.length = blockWidth key.length → family key left = family key right →
+    family key (left ++ block) = family key (right ++ block)
 
 end Cslib.Crypto.PRF

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.Bind
@@ -450,20 +451,12 @@ theorem strongReuseAdvantage_commonMatrixWordStrongAttack_ge
             (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
             (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
             (LWEFamily.encVector (k κ) (w κ)) κ)) : ℝ) := by
-  have hideal : ((strongReuseIdealGame
-      (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
-      (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ)) W (t κ)
-      ((commonMatrixWordStrongAttack m k l w).toReuseAdversary (m κ) (w κ)
-        (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
-        (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
-        (LWEFamily.encVector (k κ) (w κ)) κ)) true).toReal ≤
-      ((2 ^ w κ : ℝ) ^ k κ)⁻¹ + (2 ^ w κ : ℝ) ^ l κ * ((2 : ℝ) ^ m κ)⁻¹ := by
-    have h := NNReal.coe_le_coe.mpr
-      (strongReuseIdealGame_commonMatrixWordStrongAttack_le t κ W decode)
-    simpa [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using h
-  rw [strongReuseRealGame_commonMatrixWordStrongAttack_eq_pure_true t κ W decode,
-    Game.coe_advantage_pure_true_left]
-  linarith
+  rw [strongReuseRealGame_commonMatrixWordStrongAttack_eq_pure_true t κ W decode]
+  have hideal := NNReal.coe_le_coe.mpr
+    (strongReuseIdealGame_commonMatrixWordStrongAttack_le t κ W decode)
+  push_cast at hideal
+  simpa only [sub_sub] using
+    (Game.sub_le_coe_advantage_of_le (by simp) hideal : (1 : ℝ) - _ ≤ _)
 
 end CommonMatrixWordStrongAttack
 
@@ -951,19 +944,12 @@ theorem strongReuseAdvantage_lweEncryptZeroNoiseAttack_ge
             (decode κ) A)
           W (t κ)
             (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ)) : ℝ) := by
-  have hideal : ((strongReuseIdealGame
-      (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
-      (fun A => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (pure (e₀ κ))
-        (decode κ) A)
-      W (t κ) (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ))
-        true).toReal ≤
-      ((2 : ℝ) ^ l κ)⁻¹ + (2 ^ w κ : ℝ) ^ n κ * ((2 : ℝ) ^ l κ)⁻¹ := by
-    have h := NNReal.coe_le_coe.mpr
-      (strongReuseIdealGame_lweEncryptZeroNoiseAttack_le κ hw e₀ t W decode)
-    simpa [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using h
-  rw [strongReuseRealGame_lweEncryptZeroNoiseAttack_eq_pure_true e₀ t κ W decode,
-    Game.coe_advantage_pure_true_left]
-  linarith
+  rw [strongReuseRealGame_lweEncryptZeroNoiseAttack_eq_pure_true e₀ t κ W decode]
+  have hideal := NNReal.coe_le_coe.mpr
+    (strongReuseIdealGame_lweEncryptZeroNoiseAttack_le κ hw e₀ t W decode)
+  push_cast at hideal
+  simpa only [sub_sub] using
+    (Game.sub_le_coe_advantage_of_le (by simp) hideal : (1 : ℝ) - _ ≤ _)
 
 end EncryptBoundary
 

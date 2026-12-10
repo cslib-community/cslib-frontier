@@ -246,6 +246,9 @@ private meta partial def boundOf (atoms avoid : Array Expr) (useHypBounds : Bool
     match_expr fn.consumeMData with
     | Polynomial.C _ _ =>
       mkZero (← mkAppOptM ``Polynomial.natDegree_C #[some R, some inst, some arg])
+    | Polynomial.monomial _ _ n =>
+      return (n, ← mkAppOptM ``Polynomial.natDegree_monomial_le
+        #[some R, some inst, some arg, some n], true)
     | Polynomial.derivative _ _ =>
       let (da, pa, _) ← go arg
       let pf ← app2 ``le_trans (← mkAppM ``Polynomial.natDegree_derivative_le #[arg])
@@ -399,33 +402,38 @@ private meta partial def reduceDegreeLt (atoms avoid : Array Expr) (g : MVarId) 
     restoreState s; return ([g], false)
 
 /-- Reduce a univariate polynomial degree upper-bound goal (`p.natDegree ≤ d`, `p.natDegree < d`,
-or `p.degree < d` for `d : ℕ`) structurally through `0`, `1`, casts, `C`, `X`, `+`, `-`, unary `-`,
-`*`, `^`, `•`, `map`, `derivative`, `comp`, `Finset.sum`, and `Finset.prod`, instantiating local
-`natDegree`/`degree` hypotheses and trying `omega` (with a targeted `Finset` fallback) on remaining
-`ℕ` obligations. Subterms appearing in a local hypothesis or on the RHS stay atomic. -/
-syntax (name := natDegreeTac) "nat_degree" : tactic
+or `p.degree < d` for `d : ℕ`) structurally through `0`, `1`, casts, `C`, `X`, `monomial`, `+`,
+`-`, unary `-`, `*`, `^`, `•`, `map`, `derivative`, `comp`, `Finset.sum`, and `Finset.prod`,
+instantiating local `natDegree`/`degree` hypotheses and trying `omega` (with a targeted `Finset`
+fallback) on remaining `ℕ` obligations. `nat_degree [f, h]` first simplifies the goal with
+`simp only [f, h]`. Subterms appearing in a local hypothesis or on the RHS stay atomic. -/
+syntax (name := natDegreeTac) "nat_degree" (" [" Parser.Tactic.simpLemma,+ "]")? : tactic
 
 elab_rules : tactic
-  | `(tactic| nat_degree) => withMainContext do
-    let g ← getMainGoal
-    let target := (← instantiateMVars (← g.getType)).consumeMData
-    let atoms ← collectHypAtoms
-    let bad :=
-      throwError "nat_degree expects a `natDegree` or `degree` bound, got{indentExpr target}"
-    let runNat (st : Bool) (lhs rhs : Expr) := do
-      if (degInfo? true lhs).isSome then
-        reduceNatGoal st atoms (← collectDegreeArgs rhs) false 4 g else bad
-    let (rem, progress) ←
-      if let some (_, lhs, rhs) := target.le? then runNat false lhs rhs
-      else if let some (_, lhs, rhs) := target.lt? then
-        if (degInfo? true lhs).isSome then runNat true lhs rhs
-        else if (degInfo? false lhs).isSome then
-          if let some d ← withBotNat? rhs then reduceDegreeLt atoms (← collectDegreeArgs d) g
+  | `(tactic| nat_degree $[ [ $lems,* ] ]?) => focus do
+    if let some lems := lems then
+      withoutRecover <| evalTactic (← `(tactic| simp only [$lems,*]))
+      if (← getUnsolvedGoals).isEmpty then return
+    withMainContext do
+      let g ← getMainGoal
+      let target := (← instantiateMVars (← g.getType)).consumeMData
+      let atoms ← collectHypAtoms
+      let bad :=
+        throwError "nat_degree expects a `natDegree` or `degree` bound, got{indentExpr target}"
+      let runNat (st : Bool) (lhs rhs : Expr) := do
+        if (degInfo? true lhs).isSome then
+          reduceNatGoal st atoms (← collectDegreeArgs rhs) false 4 g else bad
+      let (rem, progress) ←
+        if let some (_, lhs, rhs) := target.le? then runNat false lhs rhs
+        else if let some (_, lhs, rhs) := target.lt? then
+          if (degInfo? true lhs).isSome then runNat true lhs rhs
+          else if (degInfo? false lhs).isSome then
+            if let some d ← withBotNat? rhs then reduceDegreeLt atoms (← collectDegreeArgs d) g
+            else bad
           else bad
         else bad
-      else bad
-    unless progress do throwError "nat_degree: nothing to decompose in{indentExpr target}"
-    replaceMainGoal rem
+      unless progress do throwError "nat_degree: nothing to decompose in{indentExpr target}"
+      replaceMainGoal rem
 
 end Cslib.Tactic.NatDegree
 

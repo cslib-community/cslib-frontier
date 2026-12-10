@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -875,9 +876,8 @@ private theorem crsCommit_close_dummy (F : PrimeOrderGroupFamily) (d : ℕ → F
     · simp only [h0, h1, ↓reduceIte] at hle
       exact negligible_of_le negligible_zero hle
     · simp only [h0, h1, ↓reduceIte] at hle
-      have hord : Negligible (fun κ => (F.order (d κ) : ℝ≥0)⁻¹) :=
-        hddh.negligible_expected_inv_order.congr fun κ => by simp [PMF.pure_apply]
-      exact negligible_of_le (hord.add negligible_one_div_two_pow) hle
+      have := hddh.negligible_inv_order
+      negligible using hle
   · simp only [h0, ↓reduceIte] at hle
     exact negligible_of_le ((hddh _ (hD draw hdraw)).add negligible_seven_div_two_pow) hle
 

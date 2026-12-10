@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.G
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.CorrelationBounds
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
@@ -74,12 +75,9 @@ private theorem exists_Ioo_of_eventually_nhds_one {P : ℝ → Prop} (h : ∀ᶠ
 
 /-- For `θ ∈ (0, 1)`, the error term `C * θ ^ S'` is below `ε > 0` once `S' ≥ S ≥ S₀`. -/
 private theorem exists_radius_mul_pow_lt {θ : ℝ} (hθ0 : 0 < θ) (hθ1 : θ < 1) (C : ℝ) {ε : ℝ}
-    (hε : 0 < ε) : ∃ S₀ : ℕ, 1 ≤ S₀ ∧ ∀ S ≥ S₀, ∀ S' ≥ S, C * θ ^ S' < ε := by
-  obtain ⟨N, hN⟩ := eventually_atTop.mp
-    (((tendsto_pow_atTop_nhds_zero_of_lt_one hθ0.le hθ1).const_mul C).eventually_lt_const
-      (by simpa using hε))
-  exact ⟨max 1 N, le_max_left _ _,
-    fun S hS S' hS' => hN S' ((le_max_right _ _).trans (hS.trans hS'))⟩
+    (hε : 0 < ε) : ∃ S₀ : ℕ, 1 ≤ S₀ ∧ ∀ S ≥ S₀, ∀ S' ≥ S, C * θ ^ S' < ε :=
+  let ⟨N, hN⟩ := eventually_atTop.mp (Real.eventually_mul_pow_lt C θ (by rwa [abs_of_pos hθ0]) hε)
+  ⟨max 1 N, le_max_left _ _, fun _ hS _ hS' => hN _ ((le_max_right _ _).trans (hS.trans hS'))⟩
 
 /-- Slack selection: if `F` is continuous at `x₀` with `F x₀ < v`, some `δ ∈ (0, c]` keeps
 `F (x₀ - 3 * δ / 4) ≤ v`. -/

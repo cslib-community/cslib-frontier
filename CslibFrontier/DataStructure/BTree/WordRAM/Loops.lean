@@ -212,15 +212,13 @@ theorem shiftLoop_spec {w arrBase upper count : ℕ} {x : Data 20}
     (P := fun reg => reg ∉ ([rIdx, rTmp1, rTmp2] : List (Fin 20))) (by decide)
   refine WP.bounded hbdd ?_
   wram_exec * [shiftLoop]
-  refine WP.loop_count (T := 7) (N := count)
-    (fun j z => z.mem = shiftArrRight arrBase upper j x.mem)
-    (by decide) (by wram_simp [hlim]) (Nat.zero_le _) rfl
-    (fun k hk v m hidx hmem_z => ?_) fun v m _ hymem => ?_
-  · wram_simp [Data.havoc_mem] at hidx hmem_z
+  wram_loop_count (fun j z => z.mem = shiftArrRight arrBase upper j x.mem) limit count cost 7 [hlim]
+  · rfl
+  · intro k hk v m hidx hmem_z
     wram_exec * [shiftBody, ho, hsrc, hdst, hidx]
-    wram_simp [Data.set_mem, Data.write_mem, Data.havoc_mem, shiftArrRight, hmem_z,
+    wram_simp [Data.set_mem, Data.write_mem, shiftArrRight, hmem_z,
       show upper - k - 1 = upper - 1 - k by omega]
-  · exact fun hb => ⟨by wram_simp; omega, fun hkeep => ⟨hb, hymem, hkeep⟩⟩
+  · exact fun v m _ hymem hb => ⟨by omega, fun hkeep => ⟨hb, hymem, hkeep⟩⟩
 
 private def slotScanBody : Code .standard 20 := ram[
   rTmp1 ← rSrc + rIdx;
@@ -257,17 +255,16 @@ theorem slotScanLoop_spec {w base t u k m : ℕ} {x : Data 20}
     (P := fun reg => reg ∉ ([rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20))) (by decide)
   refine WP.bounded hbdd ?_
   wram_exec * [slotScanLoop]
-  refine WP.loop_count (T := 6) (N := m)
+  wram_loop_count
     (fun j z => z.mem = x.mem ∧ z.regs rSlot = slotCount base t x.mem u k j ∧ z.regs rZero = 0)
-    (by decide) (by wram_simp [hlim]) (Nat.zero_le _)
-    ⟨rfl, by wram_simp [slotCount], by wram_simp [hz]⟩
-    (fun j hj v m' hidx ⟨hmem_z, hslot_z, hz_z⟩ => ?_) fun v m' _ ⟨hymem, hyslot, hyz⟩ => ?_
-  · have := slotCount_le base t x.mem u k j
-    wram_simp [Data.havoc_mem] at hidx hmem_z hslot_z hz_z
+    limit m cost 6 [hlim, slotCount, hz]
+  · intro j hj v m' hidx ⟨hmem_z, hslot_z, hz_z⟩
+    have := slotCount_le base t x.mem u k j
     have hkj : m' (nodeAddr base t u + 2 + j) = keyAt base t x.mem u j := congrFun hmem_z _
     wram_exec * [slotScanBody, ho, hkey, hsrc, hidx, hslot_z, hkj]
-    all_goals wram_simp [Data.havoc_mem, hmem_z, hslot_z, hz_z, slotCount, hc]
-  · exact fun hb => ⟨by wram_simp; omega, fun hkeep => ⟨hb, hymem, hyslot, hyz, hkeep⟩⟩
+    all_goals wram_simp [hmem_z, hslot_z, hz_z, slotCount, hc]
+  · exact fun v m' _ ⟨hymem, hyslot, hyz⟩ hb =>
+      ⟨by omega, fun hkeep => ⟨hb, hymem, hyslot, hyz, hkeep⟩⟩
 
 private def loadNodeHeader : Code .standard 20 := ram[
   rSrc ← rCur * rStride;

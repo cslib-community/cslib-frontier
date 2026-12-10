@@ -193,11 +193,7 @@ theorem computableInPolyTime_blockVar {kind i j : γ → ℕ}
     (hj : Turing.MultiTapeTM.ComputableInPolyTime j encIn encUnary) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => blockVar (kind x) (i x) (j x)) encIn encNat :=
       by
-  have h : Turing.MultiTapeTM.ComputableInPolyTime (fun x => blockVar (kind x) (i x) (j x)) encIn
-      encUnary := by
-    unfold blockVar
-    fun_prop
-  exact unary_to_binary.comp h
+  polytime [blockVar]
 
 /-- The variables of a block, from the width, kind and level in unary. -/
 @[fun_prop]
@@ -299,12 +295,8 @@ private theorem computableInPolyTime_index_unary :
 theorem computableInPolyTime_tabVar :
     Turing.MultiTapeTM.ComputableInPolyTime (tabVar (k := k) (State := State)) CookLevin.encVar
       encNat := by
-  have := computableInPolyTime_index_unary (k := k) (State := State)
-  have h : Turing.MultiTapeTM.ComputableInPolyTime (fun v => tabVar (k := k) (State := State) v)
-      CookLevin.encVar encUnary := by
-    unfold tabVar
-    fun_prop
-  exact unary_to_binary.comp h
+  have _ := computableInPolyTime_index_unary (k := k) (State := State)
+  polytime [tabVar]
 
 /-- The block variable holding a certificate bit, from the width and the index in unary. -/
 @[fun_prop]

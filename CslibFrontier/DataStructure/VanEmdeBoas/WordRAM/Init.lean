@@ -100,7 +100,6 @@ private theorem dfsBody_leaf_spec {w base d ptr : ℕ} {s : Data 32}
     simpa only [Nat.mul_zero, Nat.add_zero, splitSize] using (hinv 0 (by omega)).1
   have htbl1 : s.mem (base + span d + 1) = 0 := by
     simpa only [Nat.mul_zero, Nat.add_zero, childSpan] using (hinv 0 (by omega)).2
-  apply WP.exists_execWithin
   wram_exec * [dfsBody, dfsEnterBody, h0, h1, h2, h3, h5, htbl, hp, hx, hkind, htbl0, htbl1]
   refine ⟨⟨by struct_frame hc, by wram_simp [span], by wram_simp [hx], by wram_simp,
     by wram_simp [hrun]⟩, ?_, by mem_frame⟩
@@ -128,7 +127,6 @@ private theorem dfsBody_enter_succ_spec {w base d ptr k : ℕ} {s : Data 32}
   have htbl1 : s.mem (base + span d + (k + 1) * 2 + 1) = span k := by
     rw [Nat.mul_comm]; exact (hinv (k + 1) hk).2
   have hne : k + 1 ≠ 0 := by omega
-  apply WP.exists_execWithin
   wram_exec * [dfsBody, dfsEnterBody, hne]
   refine ⟨⟨by struct_frame hc, by wram_simp, by wram_simp, by wram_simp [hkind],
     by wram_simp [hrun]⟩, ?_, by wram_simp, by mem_frame⟩
@@ -149,7 +147,6 @@ private theorem dfsBody_next_cluster_spec {w base d ptr k cnt : ℕ} {s : Data 3
   have ⟨h0, h1, _, _, _, _, _, hdepth, _, _, _, hlow, _⟩ := hc
   have hnot_lt : ¬d < k + 1 := by omega
   have hne : cnt + 1 ≠ 0 := by omega
-  apply WP.exists_execWithin
   wram_exec * [dfsBody, dfsExitBody, h0, h1, hdepth, hlow, hx, hkind, hcnt, hnot_lt, hne]
   exact ⟨⟨by struct_frame hc, by wram_simp [hp], by wram_simp, by wram_simp,
     by wram_simp [hrun]⟩, by wram_simp, by mem_frame⟩
@@ -165,7 +162,6 @@ private theorem dfsBody_exit_node_spec {w base d ptr k : ℕ} {s : Data 32}
   have ⟨hc, hp, hx, hkind, hrun⟩ := hs
   have ⟨h0, h1, _, _, _, _, _, hdepth, _, _, _, hlow, _⟩ := hc
   have hnot_lt : ¬d < k + 1 := by omega
-  apply WP.exists_execWithin
   wram_exec * [dfsBody, dfsExitBody, h0, h1, hdepth, hlow, hx, hkind, hrem, hnot_lt]
   exact ⟨⟨by struct_frame hc, by wram_simp [hp], by wram_simp, by wram_simp,
     by wram_simp [hrun]⟩, by wram_simp⟩
@@ -181,7 +177,6 @@ private theorem dfsBody_finish_spec {w base d ptr : ℕ} {s : Data 32}
   obtain ⟨hc, _, hx, hkind, _⟩ := hs
   obtain ⟨h0, h1, _, _, _, _, hroot, hdepth, hpay, _, hstk, _, _⟩ := hc
   have hlt : d < d + 1 := by omega
-  apply WP.exists_execWithin
   wram_exec * [dfsBody, dfsExitBody, h0, h1, hdepth, hx, hkind, hlt]
   exact ⟨by wram_simp [h0], by wram_simp, by wram_simp [hroot],
     by wram_simp [hpay], by wram_simp [hstk], by wram_simp⟩
@@ -379,7 +374,6 @@ theorem init_dispatch_spec {w base d : ℕ} {s : Data 32}
       z.regs out = base + span d ∧
       (∀ a, a < base ∨ base + span d + 4 * (d + 1) ≤ a → z.mem a = s.mem a) := by
   have h5_le := five_le_span d
-  apply WP.exists_execWithin
   wram_exec * [initProgram, initSetup]
   wram_call (sizeLoop_spec (w := w) (d := d) d (k := 0) (by omega) (by fits) (by fits))
     [hdepth, universeSize, span]

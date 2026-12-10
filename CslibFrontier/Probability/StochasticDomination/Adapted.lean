@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.StochasticDomination.PoissonBinomial
 public import Mathlib.Probability.Kernel.IonescuTulcea.Traj
 public import Mathlib.Probability.Process.Filtration
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.MeasureTheory.Function.ConditionalExpectation.PullOut
@@ -838,8 +839,8 @@ private theorem abs_tsum_pmf_mul_le_one {α : Type*} (p : PMF α) (F : α → �
     _ = 1 := PMF.tsum_toReal p
 
 private theorem tsum_indicator_pmf_toReal {α : Type*} (p : _root_.PMF α) (s : Set α) :
-    (∑' a : α, s.indicator (fun a => (p a).toReal) a) = (p.toOuterMeasure s).toReal := by
-  rw [PMF.toOuterMeasure_apply]
+    (∑' a : α, (p a).toReal * s.indicator (fun _ => (1 : ℝ)) a) = (p.toOuterMeasure s).toReal := by
+  simp_rw [← Set.indicator_mul_right s (fun a => (p a).toReal), mul_one, PMF.toOuterMeasure_apply]
   ennreal_to_real
 
 private theorem seqCount_stochasticallyDominates_poissonBinomial_of_length {α : Type*}
@@ -885,16 +886,16 @@ private theorem seqCount_stochasticallyDominates_poissonBinomial_of_length {α :
           Cslib.Probability.pbValue ps f (k + 1) (seqCount E k h) +
             ((step k h).toOuterMeasure (E k h)).toReal * D := by
         classical
-        have heq (a : α) : ((step k h) a).toReal *
-              Cslib.Probability.pbValue ps f (k + 1) (seqCount E (k + 1) (Fin.snoc h a)) =
-            ((step k h) a).toReal * Cslib.Probability.pbValue ps f (k + 1) (seqCount E k h) +
-              (E k h).indicator (fun a => ((step k h) a).toReal) a * D := by
+        have heq (a : α) : Cslib.Probability.pbValue ps f (k + 1)
+              (seqCount E (k + 1) (Fin.snoc h a)) =
+            Cslib.Probability.pbValue ps f (k + 1) (seqCount E k h) +
+              D * (E k h).indicator (fun _ => (1 : ℝ)) a := by
           rw [seqCount_snoc]
-          by_cases ha : a ∈ E k h <;> simp [D, ha]; ring
+          by_cases ha : a ∈ E k h <;> simp [D, ha]
         simp_rw [heq]
-        rw [((PMF.summable_toReal _).mul_right _).tsum_add
-            (((PMF.summable_toReal (step k h)).indicator (E k h)).mul_right D),
-          tsum_mul_right, PMF.tsum_toReal, one_mul, tsum_mul_right, tsum_indicator_pmf_toReal]
+        rw [tsum_toReal_mul_affine (step k h) _ D (summable_toReal_mul_of_abs_le (C := 1) _ _
+            fun a _ => by by_cases ha : a ∈ E k h <;> simp [ha]),
+          tsum_indicator_pmf_toReal, mul_comm D]
       rw [Cslib.Probability.pbValue_step ps f hk (seqCount E k h), hinner]
       exact add_le_add_right (mul_le_mul_of_nonneg_right (hp k hk h) hD_nn) _
   have hmain := hchain ps.length le_rfl
@@ -909,7 +910,7 @@ private theorem seqCount_stochasticallyDominates_poissonBinomial_of_length {α :
         (Set.Ici r)).toReal := by
     simp_rw [Cslib.Probability.pbValue_length]
     rw [PMF.toOuterMeasure_map_apply, ← tsum_indicator_pmf_toReal]
-    refine tsum_congr fun h => by by_cases hh : r ≤ seqCount E ps.length h <;> simp [f, hh]
+    rfl
   rwa [← hlhs, ← hrhs]
 
 /-- **Sequential finite-horizon Poisson-binomial domination**: if at every step `t < ps.length` and
@@ -988,20 +989,15 @@ private theorem tsum_seqCount_sub_step {α : Type*} (step : ∀ t : ℕ, (Fin t 
         ((step k h).toOuterMeasure (E k h)).toReal := by
   classical
   have heq (x : α) :
-      ((step k h) x).toReal *
-          ((seqCount E (k + 1) (Fin.snoc h x) : ℝ) - ∑ t ∈ Finset.range (k + 1), p t) =
-        ((step k h) x).toReal * (((seqCount E k h : ℝ) - ∑ t ∈ Finset.range k, p t) - p k) +
-          (E k h).indicator (fun a => ((step k h) a).toReal) x := by
+      (seqCount E (k + 1) (Fin.snoc h x) : ℝ) - ∑ t ∈ Finset.range (k + 1), p t =
+        ((seqCount E k h : ℝ) - ∑ t ∈ Finset.range k, p t) - p k +
+          1 * (E k h).indicator (fun _ => (1 : ℝ)) x := by
     rw [seqCount_snoc, Finset.sum_range_succ]
-    by_cases hx : x ∈ E k h
-    · simp only [hx, ↓reduceIte, Set.indicator_of_mem hx, Nat.cast_add, Nat.cast_one]
-      ring
-    · simp only [hx, ↓reduceIte, Set.indicator_of_notMem hx, add_zero]
-      ring
+    by_cases hx : x ∈ E k h <;> simp [hx] <;> ring
   simp_rw [heq]
-  rw [((PMF.summable_toReal (step k h)).mul_right _).tsum_add
-      ((PMF.summable_toReal (step k h)).indicator (E k h)),
-    tsum_mul_right, PMF.tsum_toReal, one_mul, tsum_indicator_pmf_toReal]
+  rw [tsum_toReal_mul_affine (step k h) _ 1 (summable_toReal_mul_of_abs_le (C := 1) _ _
+      fun a _ => by by_cases ha : a ∈ E k h <;> simp [ha]),
+    one_mul, tsum_indicator_pmf_toReal]
 
 private theorem seqCount_sub_step_range {α : Type*}
     (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (k : ℕ) (h : Fin k → α) :
@@ -1013,11 +1009,12 @@ private theorem seqCount_sub_step_range {α : Type*}
   rw [seqCount_snoc]
   split_ifs <;> push_cast <;> exact ⟨by linarith, by linarith⟩
 
-/-- **Azuma–Hoeffding upper tail for sequential event counts**: if at every step `t < n` and
-supported prefix `h`, the conditional probability of `E t h` is at most `p t`, then `seqCount E n`
-exceeds `∑ t < n, p t + ε` (`ε ≥ 0`) with probability at most `exp (-2 ε² / n)`. -/
+/-- **Azuma–Hoeffding upper tail for sequential event counts**: if `0 < n` and at every step
+`t < n` and supported prefix `h`, the conditional probability of `E t h` is at most `p t`, then
+`seqCount E n` exceeds `∑ t < n, p t + ε` (`ε ≥ 0`) with probability at most
+`exp (-2 ε² / n)`. -/
 theorem seqCount_ge_le {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF α)
-    (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (n : ℕ)
+    (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (n : ℕ) (hn : 0 < n)
     (hp : ∀ t, t < n → ∀ h ∈ (seqProcess step t).support,
       ((step t h).toOuterMeasure (E t h)).toReal ≤ p t)
     {ε : ℝ} (hε : 0 ≤ ε) :
@@ -1034,18 +1031,19 @@ theorem seqCount_ge_le {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF 
     exact ⟨fun hh => by linarith, fun hh => by linarith⟩
   rw [hset]
   refine (seqProcess_ge_le step X (fun _ => 1) n (fun k hk h hh => ?_)
-    (fun k _ h _ => ?_) hε).trans_eq ?_
+    (fun k _ h _ => ?_) (by simpa using hn) hε).trans_eq ?_
   · rw [tsum_seqCount_sub_step]
     linarith [hp k hk h hh]
   · obtain ⟨a, b, hab, hg⟩ := seqCount_sub_step_range E p k h
     exact ⟨a, b, hab, fun x _ => hg x⟩
   · simp
 
-/-- **Azuma–Hoeffding lower tail for sequential event counts**: if at every step `t < n` and
-supported prefix `h`, the conditional probability of `E t h` is at least `p t`, then `seqCount E n`
-falls at or below `∑ t < n, p t - ε` (`ε ≥ 0`) with probability at most `exp (-2 ε² / n)`. -/
+/-- **Azuma–Hoeffding lower tail for sequential event counts**: if `0 < n` and at every step
+`t < n` and supported prefix `h`, the conditional probability of `E t h` is at least `p t`, then
+`seqCount E n` falls at or below `∑ t < n, p t - ε` (`ε ≥ 0`) with probability at most
+`exp (-2 ε² / n)`. -/
 theorem seqCount_le_le {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF α)
-    (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (n : ℕ)
+    (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (n : ℕ) (hn : 0 < n)
     (hp : ∀ t, t < n → ∀ h ∈ (seqProcess step t).support,
       p t ≤ ((step t h).toOuterMeasure (E t h)).toReal)
     {ε : ℝ} (hε : 0 ≤ ε) :
@@ -1062,7 +1060,7 @@ theorem seqCount_le_le {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF 
     exact ⟨fun hh => by linarith, fun hh => by linarith⟩
   rw [hset]
   refine (seqProcess_le_le step X (fun _ => 1) n (fun k hk h hh => ?_)
-    (fun k _ h _ => ?_) hε).trans_eq ?_
+    (fun k _ h _ => ?_) (by simpa using hn) hε).trans_eq ?_
   · rw [tsum_seqCount_sub_step]
     linarith [hp k hk h hh]
   · obtain ⟨a, b, hab, hg⟩ := seqCount_sub_step_range E p k h

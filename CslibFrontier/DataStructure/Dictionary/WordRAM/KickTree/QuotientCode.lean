@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.KickTree.QuotientPerm
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedBundleProg
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.MultiLimbDoubleTabulation
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -638,21 +639,7 @@ structure AuxKeyHashes where
   simp only [Equiv.apply_symm_apply]
 
 private theorem log_add_four_le {A B : ℕ} (h : A ≤ B + 4) : Nat.log 2 A ≤ Nat.log 2 B + 4 := by
-  rcases Nat.eq_zero_or_pos B with rfl | hB
-  · rcases Nat.eq_zero_or_pos A with rfl | hA
-    · decide
-    · have hlt := Nat.log_lt_of_lt_pow hA.ne' (by omega : A < 2 ^ 3)
-      have h0 : Nat.log 2 0 = 0 := rfl
-      omega
-  · rcases Nat.eq_zero_or_pos A with rfl | hA
-    · simp
-    · have hltB := Nat.lt_pow_succ_log_self Nat.one_lt_two B
-      have hA_lt : A < 2 ^ (Nat.log 2 B + 4) := by
-        rw [show Nat.log 2 B + 4 = (Nat.log 2 B + 1) + 3 by omega, Nat.pow_add]
-        change A < 2 ^ (Nat.log 2 B + 1) * 8
-        omega
-      have hlt := Nat.log_lt_of_lt_pow hA.ne' hA_lt
-      omega
+  nat_log
 
 private theorem iterLog_add_four_le {A B : ℕ} (hAB : A ≤ B + 4) :
     ∀ t, Nat.iterLog t A ≤ Nat.iterLog t B + 4
@@ -665,27 +652,17 @@ private theorem cubbyExp_le_seven_iterLog_two {c n_max : ℕ} (hth : kickThresho
     63 ≤ Nat.iterLog 2 n_max ∧ cubbyExp n_max ≤ 7 * max (Nat.iterLog 2 n_max) 1 := by
   have hm := log_ge_of_kickThreshold hth
   have hm_big := log_ge_big_of_kickThreshold hth
-  have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
-  have hn4 : 4 ≤ n_max :=
-    (by decide : 4 ≤ 2 ^ 2).trans
-      ((Nat.pow_le_pow_right two_pos (by omega : 2 ≤ Nat.log 2 n_max)).trans
-        (Nat.pow_log_le_self 2 hn_pos.ne'))
-  have h2_65 : 2 ^ 65 ≤ Nat.clog 2 (max n_max 4) :=
-    (by decide : 2 ^ 65 ≤ 64000000000000000000).trans
-      (hm_big.trans ((Nat.log_mono_right (le_max_left n_max 4)).trans (Nat.log_le_clog 2 _)))
+  have hn4 : 4 ≤ n_max := by nat_log
+  have h2_65 : 2 ^ 65 ≤ 64000000000000000000 := by decide
   have hell65 : 65 ≤ Dynamic.logLogFactor n_max := by
     unfold Dynamic.logLogFactor
-    have hclog := Nat.clog_mono_right 2 h2_65
+    have : 2 ^ 65 ≤ Nat.clog 2 (max n_max 4) := by nat_log
+    have hclog := Nat.clog_mono_right 2 this
     rwa [Nat.clog_pow 2 65 Nat.one_lt_two] at hclog
   have hell_ub : Dynamic.logLogFactor n_max ≤ Nat.iterLog 2 n_max + 2 := by
     unfold Dynamic.logLogFactor
     rw [max_eq_left hn4, show Nat.iterLog 2 n_max = Nat.log 2 (Nat.log 2 n_max) from rfl]
-    have hcl1 : Nat.clog 2 n_max ≤ Nat.log 2 n_max + 1 :=
-      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
-    have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two (Nat.log 2 n_max)
-    refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
-    rw [Nat.pow_succ]
-    omega
+    nat_log
   exact ⟨by omega, by wram_omega [le_max_left (Nat.iterLog 2 n_max) 1]⟩
 
 /-- Large-regime iterated-log cubby bridge:
@@ -720,20 +697,11 @@ theorem max_iterLog_cubbySize_le_seven_mul {c n_max : ℕ}
     rw [hk_eq]
     have hmax_eq : max (Nat.iterLog 2 n_max) 1 = Nat.iterLog 2 n_max := max_eq_left (by omega)
     rw [hmax_eq] at hce7
-    have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two (Nat.iterLog 2 n_max)
-    have hce_pos : 0 < cubbyExp n_max := by wram_omega [Dynamic.one_le_logLogFactor n_max]
-    have hce_lt : cubbyExp n_max < 2 ^ (Nat.iterLog 3 n_max + 4) := by
-      rw [show Nat.iterLog 3 n_max = Nat.log 2 (Nat.iterLog 2 n_max) from Nat.iterLog_succ 2 _,
-        show Nat.log 2 (Nat.iterLog 2 n_max) + 4 = (Nat.log 2 (Nat.iterLog 2 n_max) + 1) + 3 by
-          omega,
-        Nat.pow_add]
-      change cubbyExp n_max < 2 ^ (Nat.log 2 (Nat.iterLog 2 n_max) + 1) * 8
-      omega
     have hbase2 : Nat.iterLog 2 (cubbySize n_max) ≤ Nat.iterLog 3 n_max + 4 := by
       rw [show (2 : ℕ) = 1 + 1 from rfl, Nat.iterLog_add, hexp_eq, Nat.iterLog_succ,
-        Nat.iterLog_zero]
-      have hlt := Nat.log_lt_of_lt_pow hce_pos.ne' hce_lt
-      omega
+        Nat.iterLog_zero,
+        show Nat.iterLog 3 n_max = Nat.log 2 (Nat.iterLog 2 n_max) from Nat.iterLog_succ 2 _]
+      nat_log
     have hr_step : Nat.iterLog (r + 2) (cubbySize n_max) ≤ Nat.iterLog (r + 3) n_max + 4 := by
       rw [Nat.iterLog_add r 2, Nat.iterLog_add r 3]
       exact iterLog_add_four_le hbase2 r

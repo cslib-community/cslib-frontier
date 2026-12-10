@@ -13,8 +13,8 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.IID.Birthday
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -128,9 +128,7 @@ private theorem succProbability_idealExperiment_birthdayDistinguisher_eq_iid
     have hcomp : (fun f : D → D => f ∘ x) = fun f i => f ((⟨x, hx⟩ : Fin Q ↪ D) i) := rfl
     rw [PMF.bind_pure_comp, ← PMF.map_comp, hcomp,
       uniformOfFintype_pi_map_comp_embedding, ← iid_uniformOfFintype Q]
-  rw [Game.coe_succProbability, heval, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply]
-  simp only [Set.preimage, Set.mem_singleton_iff, decide_eq_true_eq]
+  rw [Game.coe_succProbability, heval, map_decide_apply_true]
 
 /-- In Experiment 1 (`PRF.idealExperiment`), for injective `x : Fin Q → D`,
 `birthdayDistinguisher x` outputs `true` with probability `1 - (|D|)_Q / |D|^Q`. -/
@@ -139,13 +137,9 @@ theorem succProbability_idealExperiment_birthdayDistinguisher
     {Q : ℕ} {x : Fin Q → D} (hx : Function.Injective x) :
     (Game.succProbability (ProbComp.eval (PRF.idealExperiment (birthdayDistinguisher x))) : ℝ) =
       1 - ((Fintype.card D).descFactorial Q : ℝ) / (Fintype.card D : ℝ) ^ Q := by
-  rw [succProbability_idealExperiment_birthdayDistinguisher_eq_iid hx]
-  have hsum := toOuterMeasure_toReal_add_compl (iid (uniformOfFintype D) Q)
-    {y : Fin Q → D | Function.Injective y}
-  have hinj := iid_uniformOfFintype_injective (α := D) Q
-  change ((iid (uniformOfFintype D) Q).toOuterMeasure
-    {y : Fin Q → D | Function.Injective y}ᶜ).toReal = _
-  linarith
+  rw [succProbability_idealExperiment_birthdayDistinguisher_eq_iid hx,
+    show {y : Fin Q → D | ¬Function.Injective y} = {y : Fin Q → D | Function.Injective y}ᶜ from rfl,
+    toOuterMeasure_toReal_compl, iid_uniformOfFintype_injective]
 
 private theorem coe_advantage_birthdayDistinguisher_eq_succProbability
     {Key D : Type} [Fintype Key] [Nonempty Key] [Fintype D] [DecidableEq D] [Nonempty D]

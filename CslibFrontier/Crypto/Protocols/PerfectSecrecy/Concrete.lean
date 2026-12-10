@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.Cipher.Perfect
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -306,18 +307,12 @@ private theorem exists_mem_inv_le_pmf_of_card_le {α : Type}
     by_contra hsemp
     rw [Finset.not_nonempty_iff_eq_empty.mp hsemp, Finset.sum_empty] at hsum
     exact zero_ne_one hsum
-  by_contra hlt
-  push Not at hlt
-  have hltSum : ∑ c ∈ s, (p c).toNNReal < ∑ _ ∈ s, (K : ℝ≥0)⁻¹ :=
-    Finset.sum_lt_sum_of_nonempty hsne hlt
-  have hbound : ∑ _ ∈ s, (K : ℝ≥0)⁻¹ ≤ 1 := by
-    rw [Finset.sum_const, nsmul_eq_mul]
-    have hKpos : (0 : ℝ≥0) < K := Nat.cast_pos.mpr hK
-    calc (s.card : ℝ≥0) * (K : ℝ≥0)⁻¹
-        ≤ (K : ℝ≥0) * (K : ℝ≥0)⁻¹ := by gcongr
-      _ = 1 := mul_inv_cancel₀ hKpos.ne'
-  rw [hsum] at hltSum
-  exact absurd (hltSum.trans_le hbound) (lt_irrefl 1)
+  have hKpos : (0 : ℝ≥0) < K := Nat.cast_pos.mpr hK
+  have hle : (s.card : ℝ≥0) * (K : ℝ≥0)⁻¹ ≤ ∑ c ∈ s, (p c).toNNReal := by
+    rw [hsum]
+    exact (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard) (by positivity)).trans_eq
+      (mul_inv_cancel₀ hKpos.ne')
+  exact Finset.exists_le_of_card_mul_le_sum hsne hle
 
 /-- Quantitative game extension of Shannon's key-count argument
 ([Shannon 1949, §10, pp. 680–681][Shannon1949Secrecy]): for any deterministic cipher

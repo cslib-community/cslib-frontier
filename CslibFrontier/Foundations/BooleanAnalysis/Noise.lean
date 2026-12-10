@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.Linarith
@@ -396,11 +397,9 @@ theorem noiseSensitivity_eq_noiseStability (δ : ℝ) (f : (ι → Bool) → Boo
 theorem noiseSensitivity_eq_sum (δ : ℝ) (f : (ι → Bool) → Bool) :
     noiseSensitivity δ f =
       ∑ S, (1 - (1 - 2 * δ) ^ #S) / 2 * fourierCoeff (fun x => signVal (f x)) S ^ 2 := by
-  have h (S : Finset ι) (c : ℝ) : (1 - (1 - 2 * δ) ^ #S) / 2 * c ^ 2 =
-      1 / 2 * c ^ 2 - 1 / 2 * ((1 - 2 * δ) ^ #S * c ^ 2) := by
-    ring
-  simp only [noiseSensitivity_eq_noiseStability, noiseStability_eq_sum, h, sum_sub_distrib,
-    ← mul_sum, sum_fourierCoeff_sq_signVal, mul_one]
+  rw [noiseSensitivity_eq_noiseStability, noiseStability_eq_sum]
+  nth_rw 1 [← sum_fourierCoeff_sq_signVal f]
+  sum_ring
 
 /-- With no noise, `f` never changes. -/
 @[simp] theorem noiseSensitivity_zero (f : (ι → Bool) → Bool) : noiseSensitivity 0 f = 0 := by

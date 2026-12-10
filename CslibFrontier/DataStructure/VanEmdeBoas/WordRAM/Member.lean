@@ -98,7 +98,6 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
     have hmem_f : tree.member query = false := by
       cases tree <;> simp_all [Tree.bounds, Tree.member]
     apply memberLoop_finish hs
-    apply WP.exists_execWithin
     wram_exec * [memberBody]
     exact ⟨by wram_simp [hs.zero_eq], by wram_simp,
       by wram_simp [hs.out_eq, hmem_f, Bool.false_eq_true, ↓reduceIte],
@@ -109,7 +108,6 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
   · have hmem_t : tree.member query = true := by
       cases tree <;> simp_all [Tree.bounds, Tree.member]
     apply memberLoop_finish hs
-    apply WP.exists_execWithin
     wram_exec * [memberBody, readAt, heq]
     exact ⟨by wram_simp [hs.zero_eq], by wram_simp, by wram_simp [hmem_t, ↓reduceIte],
       by wram_simp [hmem_t, ↓reduceIte], by wram_simp⟩
@@ -117,7 +115,6 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
   · have hneM : M ≠ m := by simpa only [heq'] using heq
     have hmem_t : tree.member query = true := heq' ▸ member_maximum ht hb
     apply memberLoop_finish hs
-    apply WP.exists_execWithin
     wram_exec * [memberBody, readAt, heq, heq', hneM]
     exact ⟨by wram_simp [hs.zero_eq], by wram_simp, by wram_simp [hmem_t, ↓reduceIte],
       by wram_simp [hmem_t, ↓reduceIte], by wram_simp⟩
@@ -128,7 +125,6 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       have hmem_f : (Tree.leaf (some (m, M))).member query = false := by
         simp [Tree.member, heq, heq']
       apply memberLoop_finish hs
-      apply WP.exists_execWithin
       wram_exec * [memberBody, readAt, splitSize, heq, heq', hlt]
       exact ⟨by wram_simp [hs.zero_eq], by wram_simp,
         by wram_simp [hs.out_eq, hmem_f, Bool.false_eq_true, ↓reduceIte],
@@ -145,7 +141,6 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       obtain ⟨s₁, he_step, hentry, hs₁_mem⟩ : ∃ s₁, ExecWithin w memberBody s s₁ 26 ∧
           MemberEntry (base + clusterOffset d i.val) (query % universeSize d) s₁ ∧
           s₁.mem = s.mem := by
-        apply WP.exists_execWithin
         wram_exec * [memberBody, readAt, coordinates, splitSize, childSpan, heq, heq', hlt, hqne]
         refine ⟨?_, by wram_simp⟩
         struct_frame hs
@@ -163,7 +158,6 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       · simpa only [Tree.member, heq, hi, ↓reduceDIte, ↓reduceIte] using hf_z
   · have hmem_f := member_eq_false_of_max_lt (query := query) ht hb (by omega)
     apply memberLoop_finish hs
-    apply WP.exists_execWithin
     wram_exec * [memberBody, readAt, heq, heq', hlt]
     exact ⟨by wram_simp [hs.zero_eq], by wram_simp,
       by wram_simp [hs.out_eq, hmem_f, Bool.false_eq_true, ↓reduceIte],

@@ -91,10 +91,17 @@ attribute [aesop unsafe 95% apply (rule_sets := [PolyTime])] ComputableInPolyTim
 attribute [program_certificate hlist]
   ComputableInPolyTime.anyWithInput ComputableInPolyTime.allWithInput
   ComputableInPolyTime.findWithInput
+  ComputableInPolyTime.filterWithInput
+  ComputableInPolyTime.mapWithInput ComputableInPolyTime.flatMapWithInput
+  ComputableInPolyTime.countPWithInput
   ComputableInPolyTime.bitsGetElem?
   ComputableInPolyTime.mapToBitsWithInput
   ComputableInPolyTime.bitsFoldlWithInput
 attribute [program_certificate] ComputableInPolyTime.bitsStrictMajorityWithInput
+
+-- Binary combinators (`&&`, binary `*`, `decide (_ = _)`) are decomposed only by the low-priority
+-- `polytimeCombinator` fallback below so `fun_prop` and named certificates stay primary and the
+-- `@[fun_prop]` scopes of `PolyTime.Captured` and `PolyTime.Nat.Binary` are preserved.
 
 -- Option eliminators, defaults, and maps hide the payload encoding in their result. Resolve the
 -- option subterm first so Aesop can handle conditionals, loops, or nested eliminators inside their
@@ -146,6 +153,94 @@ private meta def polytimeListInstance : TacticM Unit := withMainContext do
 -- be registered as a `fun_prop` theorem, so Aesop supplies this closure step.
 attribute [aesop unsafe 75% apply (rule_sets := [PolyTime])]
   ComputableInPolyTime.pi_apply'
+
+/-- Convert a unary natural certificate into a binary `encNat` certificate via `unary_to_binary`. -/
+theorem Internal.plain_unary_to_binary {γ : Type} {encIn : γ ↪ List Bool} {f : γ → ℕ}
+    (hf : ComputableInPolyTime f encIn encUnary) :
+    ComputableInPolyTime f encIn encNat :=
+  ComputableInPolyTime.unary_to_binary.comp hf
+
+open Lean Meta in
+/-- Whether `encOut` is concretely the encoding constant `expected` (or a reducible constant alias
+of it), without assigning encoding metavariables. -/
+private meta def isConcreteEncoding (encOut : Expr) (expected : Name) : MetaM Bool := do
+  let encOut := (← instantiateMVars encOut).consumeMData
+  if encOut.isConstOf expected then
+    return true
+  if encOut.isConst && !encOut.isConstOf ``encNat && !encOut.isConstOf ``encUnary &&
+      !encOut.isConstOf ``encBool && !encOut.isConstOf ``encBits then
+    return (← whnfR encOut).isConstOf expected
+  return false
+
+open Lean Meta Elab Tactic in
+/-- Low-priority fallback decomposing binary `*` and `decide (_ = _)` only after `fun_prop`
+(`90%`), `PPT`/`fstWithEncoding` (`80%`), and `pi_apply'` (`75%`) cannot close the compound
+expression directly, without altering global `@[fun_prop]` tables or intercepting unrelated
+`decide` predicates. -/
+@[aesop unsafe 70% tactic (rule_sets := [PolyTime])
+  (index := [target ComputableInPolyTime _ _ _])]
+private meta def polytimeCombinator : TacticM Unit := withMainContext <|
+    Term.withoutErrToSorry <| withoutRecover do
+  let goal ← getMainGoal
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  unless target.isAppOfArity ``ComputableInPolyTime 5 do
+    throwError "expected a polynomial-time goal"
+  let encOut := target.getAppArgs[4]!
+  let program ← Core.betaReduce (← etaExpand target.getAppArgs[2]!)
+  let rule? ← lambdaTelescope program fun _ body => do
+    let body := body.consumeMData
+    if body.isAppOfArity ``HMul.hMul 6 then
+      if ← isConcreteEncoding encOut ``encNat then
+        return some (``ComputableInPolyTime.binary_mul', false)
+    else if body.isAppOfArity ``Decidable.decide 2 &&
+        (body.getAppArgs[0]!).consumeMData.isAppOfArity ``Eq 3 then
+      return some (``ComputableInPolyTime.decide_eq', true)
+    return none
+  let some (rule, eagerLeft) := rule? | throwError "not a supported binary combinator"
+  liftMetaTactic fun g => g.applyConst rule
+  if eagerLeft then
+    Cslib.Tactic.solveTagged `hleft
+  if ← Aesop.hasSorry (mkMVar goal) then
+    throwError "combinator decomposition admitted a premise"
+
+open Lean Meta Elab Tactic in
+/-- Fallback splitting a `&&` conjunction spine via `bool_and'` in one step, strictly below
+`polytimeSimpFallback` (`10%`) so `let`/`!=` normalization and `fun_prop` run once at the root
+before decomposing conjunctions that contain loops, conditionals, or `binary_mod'`. -/
+@[aesop unsafe 9% tactic (rule_sets := [PolyTime])
+  (index := [target ComputableInPolyTime _ _ _])]
+private meta def polytimeBoolAnd : TacticM Unit := withMainContext <|
+    Term.withoutErrToSorry <| withoutRecover do
+  let isBoolAnd (g : MVarId) : MetaM Bool := g.withContext do
+    let target := (← instantiateMVars (← g.getType)).consumeMData
+    unless target.isAppOfArity ``ComputableInPolyTime 5 do return false
+    let program ← Core.betaReduce (← etaExpand target.getAppArgs[2]!)
+    lambdaTelescope program fun _ body => pure (body.consumeMData.isAppOfArity ``Bool.and 2)
+  let root ← getMainGoal
+  unless ← isBoolAnd root do throwError "expected a Boolean conjunction"
+  let mut queue : List MVarId := [root]
+  let mut leaves : List MVarId := []
+  while let g :: rest := queue do
+    queue := rest
+    if ← isBoolAnd g then
+      let subgoals ← g.applyConst ``ComputableInPolyTime.bool_and'
+      queue := subgoals ++ queue
+    else
+      leaves := g :: leaves
+  replaceMainGoal leaves.reverse
+
+open Lean Meta Elab Tactic in
+/-- Fall back from concrete binary `encNat` output to `encUnary` through `unary_to_binary`, never
+guessing `encNat` on an unassigned encoding metavariable. -/
+@[aesop unsafe 30% tactic (rule_sets := [PolyTime])
+  (index := [target ComputableInPolyTime _ _ _])]
+private meta def polytimeUnaryToBinary : TacticM Unit := withMainContext do
+  let target := (← instantiateMVars (← getMainTarget)).consumeMData
+  unless target.isAppOfArity ``ComputableInPolyTime 5 do
+    throwError "expected a polynomial-time goal"
+  unless ← isConcreteEncoding target.getAppArgs[4]! ``encNat do
+    throwError "expected a binary natural output encoding"
+  liftMetaTactic fun goal => goal.applyConst ``Internal.plain_unary_to_binary
 
 open Lean Meta in
 /-- Select the certificate family before searching, keeping plain goals in the plain calculus. -/
@@ -987,6 +1082,12 @@ private meta def polytimeSimpAll (preserveDefinitions : Bool) : TacticM Unit := 
         `bind_map_left, `LawfulMonad.bind_pure_comp,
         `Functor.map_map, `LawfulMonad.map_map, `map_bind,
         `PFunctor.FreeM.bind_pure_comp, `PFunctor.FreeM.map_bind]
+    let goalType ← instantiateMVars (← goal.getType)
+    if isEfficiencyGoal goalType then
+      if (goalType.find? (·.isConstOf ``List.headD)).isSome then
+        erased := erased.push `List.headD_eq_head?_getD
+      if (goalType.find? (·.isConstOf ``List.all)).isSome then
+        erased := erased.push `List.all_eq_true
     if preserveDefinitions then
       erased := erased ++ #[`List.isEmpty_iff] ++
         (← Cslib.Tactic.foldedEncodingSimpLemmas goal)

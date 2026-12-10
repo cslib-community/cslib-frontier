@@ -1058,7 +1058,6 @@ theorem allocSpan_execWithin {w base n_max : ℕ} {x : Data rLP}
       x₁.mem = x.mem ∧
       x₁.regs 0 = base ∧
       x₁.regs 18 = base + space n_max := by
-  refine WP.exists_execWithin ?_
   wram_exec * [allocSpan]
   wram_simp
 

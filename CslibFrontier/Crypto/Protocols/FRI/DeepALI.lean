@@ -67,8 +67,7 @@ outside the box") polynomial protocols across three layers:
    `1 - √ρ - η` Johnson list-decoding regime (`deepALIGame_le_of_johnson_eta`, using this library's
    explicit Siegel constants for batched FRI; internal theorem and page locators of
    [BenSassonGoldbergKoppartySaraf2020] were not re-verified against the primary PDF). Binary 2-to-1
-   `FRIParams` corollaries follow via `FRIParams.toSmooth`
-   (`deepALIGame_ofBinary_le_of_johnson_eta`).
+   schedules are instantiated directly via `FRISmoothParams.binary`.
 
 ## Main definitions
 
@@ -109,8 +108,7 @@ outside the box") polynomial protocols across three layers:
   composed with smooth batched FRI.
 * `Cslib.Crypto.Protocols.FRI.exists_polys_of_batchStmt_mem_proximityLang`,
   `Cslib.Crypto.Protocols.FRI.deepALIGame_le_of_unique`,
-  `Cslib.Crypto.Protocols.FRI.deepALIGame_le_of_johnson_eta`,
-  `Cslib.Crypto.Protocols.FRI.deepALIGame_ofBinary_le_of_johnson_eta`: correlated-agreement
+  `Cslib.Crypto.Protocols.FRI.deepALIGame_le_of_johnson_eta`: correlated-agreement
   polynomial extraction and unconditional adaptive soundness of DEEP-ALI across the unique-decoding
   and `1 - √ρ - η` Johnson list-decoding regimes.
 
@@ -720,33 +718,23 @@ theorem natDegree_evalMaskPoly_le (sys : DeepALISystem F w M c_num q_extra)
     (sys.evalMaskPoly m P).natDegree ≤
       constraintDegBound (sys.constraintPoly m) (sys.params.dim 0) := by
   classical
-  have hcomp_le (u : Fin M) :
-      ((P (sys.maskCol u)).comp
-        (Polynomial.C (sys.maskShift u) * Polynomial.X)).natDegree ≤ sys.params.dim 0 := by
-    nat_degree
+  have hterm (v : Option (Fin M)) :
+      (Option.elim' (Polynomial.X : F[X]) (fun u =>
+        (P (sys.maskCol u)).comp (Polynomial.C (sys.maskShift u) * Polynomial.X)) v).natDegree ≤
+      Option.elim' 1 (fun _ => sys.params.dim 0) v := by
+    cases v with
+    | none => simp
+    | some u =>
+      dsimp only [Option.elim']
+      nat_degree
   rw [evalMaskPoly, MvPolynomial.eval₂_eq]
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun μ hμ => ?_
-  refine (Polynomial.natDegree_C_mul_le _ _).trans ((Polynomial.natDegree_prod_le _ _).trans ?_)
-  let termPoly : Option (Fin M) → F[X] := Option.elim' Polynomial.X fun u =>
-    (P (sys.maskCol u)).comp (Polynomial.C (sys.maskShift u) * Polynomial.X)
-  have hsub : (∑ v ∈ μ.support, (termPoly v ^ μ v).natDegree) ≤
-      ∑ v : Option (Fin M), (termPoly v ^ μ v).natDegree :=
-    Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-  refine hsub.trans ?_
-  rw [Fintype.sum_option]
-  simp only [termPoly, Option.elim'_none, Option.elim'_some, natDegree_X_pow]
-  have hmask_sum : (∑ u : Fin M,
-      (((P (sys.maskCol u)).comp
-        (Polynomial.C (sys.maskShift u) * Polynomial.X)) ^ μ (some u)).natDegree) ≤
-      sys.params.dim 0 * ∑ u : Fin M, μ (some u) := by
-    calc _ ≤ ∑ u : Fin M, μ (some u) * sys.params.dim 0 :=
-          Finset.sum_le_sum fun u _ =>
-            Polynomial.natDegree_pow_le.trans (Nat.mul_le_mul_left _ (hcomp_le u))
-      _ = (∑ u : Fin M, μ (some u)) * sys.params.dim 0 := (Finset.sum_mul _ _ _).symm
-      _ = sys.params.dim 0 * ∑ u : Fin M, μ (some u) := mul_comm _ _
-  exact (Nat.add_le_add_left hmask_sum _).trans
-    (Finset.le_sup (f := fun μ : Option (Fin M) →₀ ℕ =>
-      μ none + sys.params.dim 0 * ∑ u : Fin M, μ (some u)) hμ)
+  nat_degree
+  rename_i μ hμ
+  refine (Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _).trans ?_
+  rw [Fintype.sum_option, Option.elim'_none, mul_one]
+  simp only [Option.elim'_some, mul_comm _ (sys.params.dim 0), ← Finset.mul_sum]
+  exact Finset.le_sup (f := fun μ : Option (Fin M) →₀ ℕ =>
+    μ none + sys.params.dim 0 * ∑ u : Fin M, μ (some u)) hμ
 
 /-- **Pointwise root-set characterization of zerofier divisibility**: when `zerofier m =
 ∏ x ∈ H, (X - C x)` for a subset `H : Finset F`, divisibility `zerofier m ∣ evalMaskPoly m P` holds
@@ -1505,39 +1493,6 @@ theorem deepALIGame_le_of_johnson_eta {F : Type} [Field F] [Fintype F] [Decidabl
       exact hfar
     exact friSmoothBatchIOP_interactiveGame_le_of_johnson_eta sys.params (M + q_extra) hη hα_ge
       hfar_corr P_fri
-
-/-- **Binary 2-to-1 `FRIParams` specialization of `deepALIGame_le_of_johnson_eta`** (when
-`sys.params = binParams.toSmooth`). -/
-theorem deepALIGame_ofBinary_le_of_johnson_eta {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {w M c_num q_extra : ℕ} {η α : ℝ}
-    (binParams : FRIParams F)
-    (sys : DeepALISystem F w M c_num q_extra) (hsys : sys.params = binParams.toSmooth)
-    (hunsat : ¬ sys.Satisfiable) (hη : 0 < η)
-    (hα_ge : Real.sqrt ((binParams.dim 0 : ℝ) / (2 ^ binParams.d : ℝ)) + η ≤ α)
-    (hα_le : α ≤ 1)
-    (hinterp_card : binParams.dim 0 + 1 ≤ ⌈α * (2 ^ binParams.d : ℝ)⌉₊)
-    (hjohnson : 2 ^ binParams.d * binParams.dim 0 < ⌈α * (2 ^ binParams.d : ℝ)⌉₊ ^ 2)
-    (adv : DeepALIProver sys) :
-    let L := sys.johnsonListBound α
-    deepALIGame sys adv true ≤
-      ((L ^ w : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) +
-        ((L ^ (w + (q_extra + 1)) * sys.linkDegBound : ℕ) : ℝ≥0∞) /
-          (sys.oodDom.card : ℝ≥0∞) +
-        ENNReal.ofReal
-          (friBatchJohnsonEtaCommitError binParams η + α ^ binParams.q) := by
-  intro L
-  have hdim : sys.params.dim 0 = binParams.dim 0 := by
-    rw [hsys, binParams.toSmooth_dim (Nat.zero_le _)]
-  have hd : sys.params.d = binParams.d := by rw [hsys]
-  have hq : sys.params.q = binParams.q := by rw [hsys]
-  have herr : friSmoothBatchJohnsonEtaCommitError sys.params η =
-      friBatchJohnsonEtaCommitError binParams η := by
-    rw [hsys]
-    simp only [friBatchJohnsonEtaCommitError, friSmoothBatchJohnsonEtaCommitError,
-      binParams.toSmooth_totalLog, binParams.toSmooth_dim (Nat.zero_le _)]
-  rw [← herr, ← hq]
-  exact deepALIGame_le_of_johnson_eta sys hunsat hη
-    (by rwa [hdim, hd]) hα_le (by rwa [hdim, hd]) (by rwa [hdim, hd]) adv
 
 end DeepALI
 

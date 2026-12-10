@@ -1,0 +1,57 @@
+/-
+Copyright (c) 2026 Daniel M. Borkhus. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Daniel M. Borkhus
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Foundations.Combinatorics.BitGateProduct
+import Mathlib.Data.Fin.VecNotation
+
+/-! Checked clients for products of single-target bit gates and the V-shaped decomposition. -/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.Combinatorics.BitGateProduct
+
+open Cslib
+
+/-- The V shape of the bits `1, 0` is `1, 0, 1`, and of `2, 1, 0` it is `2, 1, 0, 1, 2`. -/
+example : vShape ([1, 0] : List (Fin 2)) = [1, 0, 1] := by decide
+
+example : vShape ([2, 1, 0] : List (Fin 3)) = [2, 1, 0, 1, 2] := by decide
+
+/-- Exchange the two bits of a two-bit word. -/
+abbrev swapWords : Equiv.Perm (Fin 2 → ZMod 2) :=
+  Equiv.arrowCongr (Equiv.swap (0 : Fin 2) 1) (Equiv.refl (ZMod 2))
+
+/-- The exchange of two bits is a product of three gates, on bits `1`, `0`, `1`. -/
+example : ∃ F : (Fin 2 → ZMod 2) → Fin 2 → ZMod 2, IsGateProduct [1, 0, 1] F ∧
+    ∀ w, swapWords w = F w := by
+  have h : vShape (List.finRange 2).reverse = [1, 0, 1] := by decide
+  refine ⟨swapWords, ?_, fun _ => rfl⟩
+  rw [← h]
+  exact isGateProduct_vShape_finRange swapWords
+
+/-- The exchange is not a single gate on bit `0`: it moves bit `1` too. This is why
+`isBitGate_of_forall_ne` needs its hypothesis. -/
+example : ¬ IsBitGate 0 (swapWords : (Fin 2 → ZMod 2) → Fin 2 → ZMod 2) := by
+  rintro ⟨h, -, hG⟩
+  have h1 := congrFun (congrFun hG ![1, 0]) 1
+  rw [bitGate_apply_of_ne (by decide)] at h1
+  revert h1
+  decide
+
+/-- The schedule of `n` turns of the descending bits: for two bits it is `1, 0, 1, 0`, and for
+three bits `2, 1, 0, 2, 1, 0, 2, 1, 0`. -/
+example : downSchedule 2 = [1, 0, 1, 0] := by decide
+
+example : downSchedule 3 = [2, 1, 0, 2, 1, 0, 2, 1, 0] := by decide
+
+/-- The exchange of two bits is a gate product on the schedule `1, 0, 1, 0`. -/
+example : IsGateProduct (downSchedule 2) (swapWords : (Fin 2 → ZMod 2) → Fin 2 → ZMod 2) :=
+  isGateProduct_downSchedule swapWords
+
+end CslibFrontierTests.Combinatorics.BitGateProduct

@@ -126,16 +126,20 @@ theorem exec {w : ℕ} (x : Data 14) (hn : 2 ≤ x.regs n)
   have hLN : L < N := hL ▸ Nat.log_lt_self 2 (by omega)
   have hLpos : 1 ≤ L := hL ▸ Nat.le_log_of_pow_le one_lt_two (by omega)
   let Good (b : ℕ) : Prop := ∃ c, 2 ≤ c ∧ c < b ∧ Nat.nthRoot c N ^ c = N
-  let P (j : ℕ) (y : Data 14) : Prop := y.regs n = N ∧ y.regs one = 1 ∧ y.regs two = 2 ∧
-    y.regs lim = L + 1 ∧ 2 ≤ j ∧
-    y.regs flag = (if Good j then 1 else 0) ∧ y.mem = x.mem
+  let P (j : ℕ) (y : Data 14) : Prop :=
+    2 ≤ j ∧ y.regs flag = (if Good j then 1 else 0) ∧ y.mem = x.mem
   set T₀ := Nat.clog 2 (N + 1) * (6 * L + 13) + 6 * L + 18 with hT₀
-  have hbody (y : Data 14) (hy : P (y.regs k) y) (hlt : y.regs k < L + 1) :
-      WP w body y fun z t => t ≤ T₀ ∧ z.regs k = y.regs k + 1 ∧ P (y.regs k + 1) z := by
-    obtain ⟨hyn, hyo, hyt, hyl, hk2, hyf, hym⟩ := hy
-    obtain ⟨b, hb⟩ : ∃ b, y.regs k = b := ⟨_, rfl⟩
-    have hkL' : b ≤ L := by rw [hb] at hlt; omega
-    rw [hb] at hk2 hyf
+  wram_exec * [program, hN]
+  wram_call (NatLog.exec (w := w)) renamed [hL]
+    with y₁ ⟨⟨hy₁r, hy₁m, hy₁o, hy₁t⟩, hout₁⟩
+  wram_simp [hL] at hy₁r hy₁o hy₁t
+  have hy₁n : y₁.regs n = N := by regs_frame
+  wram_exec * [hy₁r, hy₁o]
+  wram_loop_count P limit (L + 1) cost T₀ [hy₁r]
+  · have hgood2 : ¬Good 2 := fun ⟨c, hc2, hc, _⟩ => by omega
+    wram_simp [P, show y₁.mem = x.mem by mem_frame, hgood2]
+  · intro b hlt v m hb ⟨hk2, hyf, hym⟩
+    have hkL' : b ≤ L := by omega
     set a := Nat.nthRoot b N
     have hb0 : b ≠ 0 := by omega
     have hale : a ^ b ≤ N := Nat.pow_nthRoot_le_iff.mpr (Or.inl hb0)
@@ -152,47 +156,35 @@ theorem exec {w : ℕ} (x : Data 14) (hn : 2 ≤ x.regs n)
         · exact ⟨b, hk2, by omega, h⟩
     unfold body
     wram_call (NatNthRoot.exec (w := w)) renamed rootMap_injective
-      [hb, hyn, show 1 ≤ b by omega, hfit]
-      with y₁ ⟨⟨hy₁lo, hy₁n, hy₁k, hy₁o, hy₁t, hy₁m⟩, hout₁⟩
-    wram_simp [hb, hyn] at hy₁lo hy₁n hy₁k hy₁o hy₁t
+      [hb, hy₁n, hy₁o, hy₁t, show 1 ≤ b by omega, hfit]
+      with y₂ ⟨⟨hy₂lo, hy₂n, hy₂k, hy₂o, hy₂t, hy₂m⟩, hout₂⟩
+    wram_simp [hb, hy₁n] at hy₂lo hy₂n hy₂k hy₂o hy₂t
     wram_call (NatNthRoot.CapPow.exec (w := w)) renamed
-      [hy₁lo, hy₁k, hy₁n, ha1]
-      with y₂ ⟨⟨-, hpeq, -, hy₂k, hy₂n, hy₂o, hy₂m⟩, hout₂⟩
-    wram_simp [hy₁lo, hy₁k, hy₁n] at hpeq hy₂k hy₂n hy₂o
-    have hy₂p : y₂.regs p = a ^ b := hpeq hale
-    have hy₂t : y₂.regs two = 2 := by regs_frame
-    have hy₂l : y₂.regs lim = L + 1 := by regs_frame
-    have hy₂f : y₂.regs flag = if Good b then 1 else 0 := by regs_frame
-    have hy₂m' : y₂.mem = x.mem := by mem_frame
+      [hy₂lo, hy₂k, hy₂n, ha1]
+      with y₃ ⟨⟨-, hpeq, -, hy₃k, hy₃n, hy₃o, hy₃m⟩, hout₃⟩
+    wram_simp [hy₂lo, hy₂k, hy₂n] at hpeq hy₃k hy₃n hy₃o
+    have hy₃p : y₃.regs p = a ^ b := hpeq hale
+    have hy₃f : y₃.regs flag = if Good b then 1 else 0 := by regs_frame
+    have hy₃m' : y₃.mem = x.mem := by mem_frame
     have hclog_le : Nat.clog 2 (N + 1) * (6 * b + 13) ≤ Nat.clog 2 (N + 1) * (6 * L + 13) :=
       Nat.mul_le_mul_left _ (by omega)
-    wram_exec * [hy₂p, hy₂n, hy₂o, hy₂k] <;>
-      { wram_simp [P, hT₀, hy₁k, hy₂n, hy₂o, hy₂t, hy₂l, hy₂f, hy₂m', hb, hyn, hgood]
-        simp [hc]; omega }
-  wram_exec * [program, hN]
-  wram_call (NatLog.exec (w := w)) renamed [hL]
-    with y₁ ⟨⟨hy₁r, hy₁m, hy₁o, hy₁t⟩, hout₁⟩
-  wram_simp [hL] at hy₁r hy₁o hy₁t
-  wram_exec * [hy₁r, hy₁o]
-  refine WP.loop_count (N := L + 1) (T := T₀) P (by decide) (by wram_simp [hy₁r])
-    (by wram_simp; omega)
-    (by have hgood2 : ¬Good 2 := fun ⟨c, hc2, hc, _⟩ => by omega
-        wram_simp [P, show y₁.regs n = N by regs_frame, hy₁o, hy₁t, hy₁r,
-          show y₁.mem = x.mem by mem_frame, hgood2])
-    (fun j hj v m hk hy => hk ▸ hbody _ (hk.symm ▸ hy) (hk ▸ hj))
-    fun v m _ ⟨hyn, _, _, _, _, hyf, hym⟩ => ?_
-  wram_simp [hL] at hyn hyf hym ⊢
-  refine ⟨?_, ?_, hyn, hym⟩
-  · have h1le := Nat.mul_le_mul_right (T₀ + 2) (show L + 1 - 2 ≤ L + 1 by omega)
-    have h2le := Nat.mul_le_mul_left (L + 1)
-      (show T₀ + 2 ≤ Nat.clog 2 (N + 1) * (6 * L + 13) + 6 * L + 22 by rw [hT₀]; omega)
-    simp only [time, hL] at h2le ⊢
-    omega
-  · have hiff : Good (L + 1) ↔ Cslib.AKS.IsPerfectPower N := by
-      rw [Cslib.AKS.isPerfectPower_iff_nthRoot hn]
-      exact ⟨fun ⟨c, hc2, hck, hc⟩ => ⟨c, by omega, hc2, hc⟩,
-        fun ⟨c, hcL, hc2, hc⟩ => ⟨c, hc2, by omega, hc⟩⟩
-    rw [hyf]
-    exact if_congr hiff rfl rfl
+    wram_exec * [hy₃p, hy₃n, hy₃o, hy₃k] <;>
+    · wram_simp [P, hT₀, hy₂k, hy₃n, hy₃o, hy₃f, hy₃m', hb, hy₁n, hgood]
+      simp [hc]
+      omega
+  · rintro v m _ ⟨_, hyf, hym⟩
+    wram_simp [hL] at hyf hym ⊢
+    refine ⟨?_, ?_, by wram_simp [hy₁n], hym⟩
+    · have h1le := Nat.mul_le_mul_right (T₀ + 2) (show L + 1 - 2 ≤ L + 1 by omega)
+      have h2le := Nat.mul_le_mul_left (L + 1)
+        (show T₀ + 2 ≤ Nat.clog 2 (N + 1) * (6 * L + 13) + 6 * L + 22 by rw [hT₀]; omega)
+      simp only [time, hL] at h2le ⊢
+      omega
+    · have hiff : Good (L + 1) ↔ Cslib.AKS.IsPerfectPower N := by
+        rw [Cslib.AKS.isPerfectPower_iff_nthRoot hn]
+        exact ⟨fun ⟨c, hc2, hck, hc⟩ => ⟨c, by omega, hc2, hc⟩,
+          fun ⟨c, hcL, hc2, hc⟩ => ⟨c, hc2, by omega, hc⟩⟩
+      rw [hyf]
+      exact if_congr hiff rfl rfl
 
 end Cslib.Algorithms.WordRAM.AKS.PerfectPower

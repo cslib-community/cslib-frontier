@@ -141,11 +141,10 @@ omit [Fintype C] in
 and never otherwise. -/
 theorem ballFirst_some [Nonempty R] (bin : R → C) (r : R) (c : C) :
     ballFirst bin (some (r, c)) = if bin r = c then (Fintype.card R : ℝ≥0∞)⁻¹ else 0 := by
-  rw [ballFirst, PMF.map_apply, tsum_eq_single r (fun r' hr' => by simp [Ne.symm hr'])]
-  by_cases hr : bin r = c
-  · simp [hr]
-  · have hr' : c ≠ bin r := fun h => hr h.symm
-    simp [hr, hr']
+  split_ifs with hr
+  · rw [ballFirst, PMF.map_apply_eq_of_unique _ (a₀ := r) (by simp [hr])
+      fun _ _ h => (Prod.mk.inj (Option.some.inj h)).1, PMF.uniformOfFintype_apply]
+  · exact PMF.map_apply_eq_zero_of_forall_ne _ fun _ _ h => by grind
 
 /-- Positive part of one bin's term, summed over the balls of that bin. -/
 private theorem sum_fiber_tsub (bin : R → C) (c : C) :

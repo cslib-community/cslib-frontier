@@ -702,7 +702,7 @@ theorem IsEfficient.isPPT_romFilterCpaReductionWord {P : WordPKE} (hP : P.IsEffi
           (q.2.2.gCache.lookup (D.decode q.1.guess.state).2).isSome)
         (encProd encGuessKey (encProd encBool encSimState)) encBool := by
       simp only [lookup_isSome_eq_any]
-      exact ComputableInPolyTime.anyWithInput (by realize_ppt) (by realize_ppt)
+      realize_ppt
     have hguess : IsPPTOn encGuessInputStruct encBool (fun x : GuessInput =>
         (P.romFilterCpaReductionWord keyLen d A).guess x.secParam x.state x.cStar) := by
       have hkey : ComputableInPolyTime (fun p : GuessInput × List Bool => (⟨p.1, p.2⟩ : GuessKey))
@@ -743,28 +743,16 @@ private theorem IsEfficient.computableInPolyTime_simBotCheck {P : WordPKE}
       (fun (n, pk, cache, c) => Scheme.simBotCheck (P.toExplicitCoin n) pk cache c)
       encFilterInput encBool := by
   have hencDet := hP.encDet
-  have hfind : ComputableInPolyTime (fun p : FilterArgs × Entry => p.1.gCache.find? fun e =>
-      decide (p.2.1 = e.1)) (encProd encFilterArgs (encProd encBits encBits))
-      (encSilentOption (encProd encBits encBits)) :=
-    ComputableInPolyTime.findWithInput (by realize_ppt) (by realize_ppt)
-  have htest := ComputableInPolyTime.optionElimWithInput (body := fun (p : FilterArgs × Entry)
-      (e : Entry) => decide (P.encDet p.1.secParam p.1.pk p.2.1 e.2 = p.1.ciphertext)) hfind
-    (.const false) (by realize_ppt)
-  have heq : (fun x : FilterArgs => Scheme.simBotCheck (P.toExplicitCoin x.secParam) x.pk x.gCache
-      x.ciphertext) = fun x => x.gCache.any fun p =>
-        (x.gCache.find? fun e => decide (p.1 = e.1)).elim false fun e =>
-          decide (P.encDet x.secParam x.pk p.1 e.2 = x.ciphertext) := by
-    funext ⟨n, pk, cache, c⟩
-    simp only [Scheme.simBotCheck, List.lookup_eq_map_find?]
-    congr 1 with p : 1
-    cases List.find? (fun e => decide (p.1 = e.1)) cache <;> rfl
   have hcheck : ComputableInPolyTime (fun x : FilterArgs =>
-      Scheme.simBotCheck (P.toExplicitCoin x.secParam) x.pk x.gCache x.ciphertext)
-      encFilterArgs encBool := by
-    rw [heq]
-    exact ComputableInPolyTime.anyWithInput (by realize_ppt) htest
-  exact hcheck.comp (ComputableInPolyTime.of_eq (encIn := encFilterInput)
-    (f := fun (n, pk, cache, c) => (⟨n, pk, cache, c⟩ : FilterArgs)) fun ⟨_, _, _, _⟩ => rfl)
+      x.gCache.any fun p => (x.gCache.find? fun e => decide (p.1 = e.1)).elim false fun e =>
+        decide (P.encDet x.secParam x.pk p.1 e.2 = x.ciphertext)) encFilterArgs encBool := by
+    realize_ppt
+  refine (hcheck.comp (ComputableInPolyTime.of_eq (encIn := encFilterInput)
+    (f := fun (n, pk, cache, c) => (⟨n, pk, cache, c⟩ : FilterArgs))
+    fun ⟨_, _, _, _⟩ => rfl)).of_enc_eq fun ⟨n, pk, cache, c⟩ => congrArg encBool ?_
+  simp only [Function.comp_apply, Scheme.simBotCheck, List.lookup_eq_map_find?]
+  congr 1 with p : 1
+  cases List.find? (fun e => decide (p.1 = e.1)) cache <;> rfl
 
 /-- **The `FO^⊥` reduction is uniform strict PPT.** For an efficient PKE family and a
 polynomial-time key length, the word-level IND-CPA reduction `romBotCpaReductionWord A` of every

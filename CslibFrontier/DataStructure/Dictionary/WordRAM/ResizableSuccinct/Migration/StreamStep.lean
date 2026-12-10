@@ -10,9 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
-import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Single-Tape Block Copy, New-Epoch Metadata Initialization, and Streaming Rebuild (`Memory.Prog`)
@@ -467,7 +465,8 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
       let L := reducedLimbCount (reducedTrinomialStep (qBits U N) (hashB N) (totalMicroBits N))
       have hlt_sw : m.val + L * j.val < 3 * L := by
         have h1 : m.val + L * j.val < L + L * j.val := Nat.add_lt_add_right m.isLt _
-        have h2 : L + L * j.val = (j.val + 1) * L := by ring
+        have h2 : L + L * j.val = (j.val + 1) * L := by
+          rw [Nat.succ_mul, Nat.mul_comm, Nat.add_comm]
         exact h1.trans_le (h2 ▸ Nat.mul_le_mul_right L j.isLt)
       wram_omega
     exact epochHashRep_congr ⟨htab_rep, hseed₁⟩ (mem' := s'.mem) fun a _ hhi => by
@@ -476,12 +475,13 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
   refine ⟨⟨U, V, N, hw, hN, hNU, hU, hV, rfl, rfl, hfr, hfit⟩, ?_, ?_,
     by rw [hs'_eq, hfr_zw', hfr_tab], hrep_hash, htot₀, hpot₀', ⟨s_fix₀, hinv₀, hcpl₀⟩,
     fun a ha => ?_⟩
-  · dsimp only [prog, d, initNewEpochMetaProg, offCompLM, epochHdrWords]
-    simp only [cpHashSpace_mk, cpOffItems_mk]
-    valid_prog [hv_tab, hv_zw]
-  · dsimp only [offLM, metaWords, offCompLM, epochHdrWords, s₁] at hc_zw
-    prog_cost [prog, d, initNewEpochMetaProg, offCompLM, epochHdrWords,
-      cpHashSpace_mk, cpOffItems_mk]
+  · simp only [prog, d, initNewEpochMetaProg, cpHashSpace_mk, cpOffItems_mk, pure_bind]
+    rw [validHistory_bind', validHistory_bind', StateTransitionSpec.clientHistory_pure]
+    exact ⟨hv_tab, hv_zw, trivial⟩
+  · simp only [prog, d, initNewEpochMetaProg, cpHashSpace_mk, cpOffItems_mk, pure_bind]
+    rw [memoryCost_bind', memoryCost_bind', memoryCost_pure]
+    dsimp only [s₁, offLM, metaWords, offCompLM, epochHdrWords] at hc_zw ⊢
+    omega
   · rw [hs'_eq, hframe_zw a (by wram_omega)]
     rcases lt_or_ge a (newMetaBase + 225) with hlt | hge
     · exact hframe_tab a (Or.inl (by wram_omega))
@@ -561,7 +561,6 @@ private theorem evalHashAtQuot_spec {w U N metaBase q : ℕ} {θ : QuotHashSeed 
   obtain ⟨hfr_h, hfit_h, hc_lt⟩ := hashTable_fits hNU hU hfr hfit
   have hlm_le := offCompLM_le_offCompItems U w N
   have hfr_s : (metaBase + 63) + scratchWords ≤ s₀.frontier := by wram_omega
-  have hfit_s : Fits w ((metaBase + 63) + scratchWords) := hfit.of_le (by wram_omega)
   have hdisj : (metaBase + 225) +
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤ metaBase + 63 ∨
       (metaBase + 63) + scratchWords ≤ metaBase + 225 := Or.inr (by wram_omega)
@@ -574,7 +573,7 @@ private theorem evalHashAtQuot_spec {w U N metaBase q : ℕ} {θ : QuotHashSeed 
       (qBits_pos U N) (qBits_le_of_le_pow hw hU.le)
       (two_pow_quotientBits_le_two_pow_qBits U N)
       (totalMicroBits_le_of_le_pow hNU hU.le) (by decide) hc_lt
-      hfr_h hfit_h hfr_s hfit_s hdisj hrep
+      hfr_h hfit_h hfr_s (by fits) hdisj hrep
   have heval_eq : evalMemBound 3 = 45151 := by decide
   have hres_eq : (Memory.spec 0).clientResult s₀ prog = hValOfSeed U N θ q := by
     rw [hres]
@@ -927,13 +926,15 @@ theorem streamInsertFreshGenProg_spec {w U V N m_cap newMetaBase arenaBase u v :
     rw [hres_eh, (hc_ro _ _).2.2.2]
     simp only [pure_bind]
     exact validProg_compInsertAppendNewGen hpre_app
-  · prog_cost [prog, d, streamInsertFreshGenProg, clientState_compExtractQuotGenProg,
-      clientResult_compExtractQuotGenProg U V w N u s₀, memoryCost_compExtractQuotGenProg,
-      hres_eh, clientState_compFeistelCoordsProg,
-      clientResult_compFeistelCoordsProg U V w N u (hValOfSeed U N θ q) s₁,
-      memoryCost_compFeistelCoordsProg, hs'_eq]
+  · rw [hs'_eq]
+    dsimp only [prog, d, streamInsertFreshGenProg]
+    rw [memoryCost_bind', memoryCost_compExtractQuotGenProg, clientState_compExtractQuotGenProg,
+      clientResult_compExtractQuotGenProg U V w N u s₀, memoryCost_bind', hres_eh,
+      memoryCost_bind', memoryCost_compFeistelCoordsProg, clientState_compFeistelCoordsProg,
+      clientResult_compFeistelCoordsProg U V w N u (hValOfSeed U N θ q) s₁, pure_bind]
     rw [hgm₁] at hcost_app
     rw [show feistelBucket (bucketBits N) (fun _ => hValOfSeed U N θ q) u = b from rfl]
+    dsimp only
     wram_omega
 
 theorem realizesBounded_streamInsertFreshGen :
@@ -1100,8 +1101,9 @@ private theorem memoryCost_streamStep_ge_one
     (s : Memory.State) :
     1 ≤ memoryCost (streamStepProg x) s := by
   rcases x with ⟨⟨⟨⟨oldHp, oldCp⟩, ⟨oldMetaBase, oldItemBase⟩⟩, newCtx⟩, k⟩
-  prog_cost [streamStepProg, readOldItemKeyValGenProg, clientState_readCompQuotGenProg,
-    memoryCost_readCompQuotGenProg]
+  dsimp only [streamStepProg, readOldItemKeyValGenProg]
+  rw [memoryCost_bind', memoryCost_bind', memoryCost_readCompQuotGenProg]
+  omega
 
 /-- Stream `n` items starting from index `a` (`0` for a full epoch migration) from
 `(oldMetaBase, oldItemBase)` into `(newMetaBase, arenaBase)` (`¬ReadsWidth`). -/
@@ -1329,9 +1331,10 @@ theorem streamAllItemsProg_spec {U V w N_old N_new n oldMetaBase newMetaBase are
           fun a ha => ?_⟩⟩
       · dsimp only [pot]
         rw [hs_next_eq]
-        dsimp only [s_mid] at hc_si ⊢
-        prog_cost [streamStepProg, env, hres_ro]
+        dsimp only [streamStepProg, env]
+        rw [memoryCost_bind', hres_ro, memoryCost_bind', memoryCost_pure]
         rw [hgm_new_mid] at hc_si
+        dsimp only [s_mid] at hc_si ⊢
         wram_omega
       · have := henv.new_le_arena
         have hcm : compactedItemWords U V w N_new k ≤ compactedItemWords U V w N_new (k + 1) :=

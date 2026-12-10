@@ -180,14 +180,8 @@ private theorem implPrimePower_correct (p : ℕ) [Fact p.Prime] (k : ℕ) (op : 
   cases op with
   | ac op => intro x; funext i; rfl
   | gate m mult =>
-    intro x
-    funext i
-    rw [Subsingleton.elim i 0]
-    simp only [implPrimePower, Circuit.eval_comp, Circuit.eval_wiring, multInterpretation_gate,
-      single]
-    rw [computes_primePowerGateCircuit]
-    simp only [single, modGate_eq_modCount, modCount, weight_comp_expandIndex, decide_eq_decide]
-    exact multWeight_modMult_mod_ne_zero_iff (p ^ k) mult x
+    exact computes_comp_wiring_expandIndex_modMult (p ^ k) mult fun x =>
+      (computes_primePowerGateCircuit p k _ x).trans (funext fun _ => modGate_eq_modCount _ _ x)
 
 private def simCost (p k m : ℕ) : ℕ := k * ((m * p ^ k + 1) ^ (p ^ k) + 1) + 1
 
@@ -198,12 +192,7 @@ private theorem implPrimePower_size (p k : ℕ) (hp : 0 < p) (op : MultOp) :
   | gate m mult =>
     simp only [implPrimePower, Circuit.size_comp, Circuit.size_wiring, zero_add]
     have hK : ∑ i : Fin m, modMult (p ^ k) (mult i) ≤ m * p ^ k := by
-      have maxEq : max (p ^ k) 1 = p ^ k := max_eq_left (Nat.one_le_pow _ _ hp)
-      have h := Finset.sum_le_card_nsmul (Finset.univ : Finset (Fin m))
-        (fun i => modMult (p ^ k) (mult i)) (max (p ^ k) 1)
-        (fun i _ => modMult_le (p ^ k) (mult i))
-      rw [maxEq] at h
-      simpa using h
+      simpa [max_eq_left (Nat.one_le_pow _ _ hp), mul_comm] using sum_modMult_le (p ^ k) mult
     refine (size_primePowerGateCircuit_le p k _ hp).trans ?_
     unfold simCost
     gcongr

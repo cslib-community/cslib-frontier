@@ -246,9 +246,8 @@ theorem eval_restrict_maskedAdditiveShares {m : ℕ}
     rfl
   simp_rw [hs]
   rw [PMF.uniformOfFintype_pi_bind_restrict (π := fun _ => Mask) I (fun maskI =>
-    (PMF.uniformOfFintype ((i : I) → G)).map fun sI i => e (maskI i, sI i)),
-    PMF.uniformOfFintype_bind_map]
-  exact PMF.uniformOfFintype_map_equiv
+    (PMF.uniformOfFintype ((i : I) → G)).map fun sI i => e (maskI i, sI i))]
+  relabel_uniform
     ((Equiv.arrowProdEquivProdArrow I (fun _ => Mask) (fun _ => G)).symm.trans
       (Equiv.piCongrRight fun _ => e))
 

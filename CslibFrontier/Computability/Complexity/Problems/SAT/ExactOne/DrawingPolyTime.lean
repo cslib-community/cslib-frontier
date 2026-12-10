@@ -13,12 +13,9 @@ public import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRoutes
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Encoding
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.SAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
 import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
@@ -157,15 +154,13 @@ theorem positiveBoxOrigin :
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ =>
         ExactOne.positiveBoxOrigin p.1.1 p.1.2 p.2)
       (encProd encInput encUnary) encPoint := by
-  have hd := CNF.computableInPolyTime_distinctVars encNat
-  have hn : ComputableInPolyTime
-      (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => p.1.1.distinctVars.length + p.2)
-      (encProd encInput encUnary) encUnary := by fun_prop
-  have hp := computableInPolyTime_drawingPosition.comp
-    ((graphDrawing.comp (ComputableInPolyTime.fst encInput encUnary)).prod
-      (ComputableInPolyTime.unary_to_binary.comp hn))
-  simpa only [Function.comp_def, ExactOne.positiveBoxOrigin] using
-    (point_scale positiveScale).comp hp
+  have _ := CNF.computableInPolyTime_distinctVars encNat
+  have _ := graphDrawing
+  exact ((point_scale positiveScale).comp (computableInPolyTime_drawingPosition.comp
+      (encIn := encProd encInput encUnary)
+      (g := fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ =>
+        ((SAT.incidenceGraph p.1.1, p.1.2), p.1.1.distinctVars.length + p.2))
+      (by polytime))).of_enc_eq fun _ => rfl
 
 /-- The actual dilated and trimmed inherited route is emitted without searching the plane. -/
 @[fun_prop]
@@ -413,12 +408,10 @@ private theorem sourceVariablePosition :
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => positiveScale •
         Graph.drawingPosition (SAT.incidenceGraph p.1.1) p.1.2 (p.1.1.distinctVars.idxOf p.2) +
           positiveTranslation) (encProd encInput encNat) encPoint := by
-  have hi : ComputableInPolyTime
-      (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => p.1.1.distinctVars.idxOf p.2)
-      (encProd encInput encNat) encUnary := by fun_prop
-  have hp := computableInPolyTime_drawingPosition.comp
-    ((graphDrawing.comp (ComputableInPolyTime.fst encInput encNat)).prod
-      (ComputableInPolyTime.unary_to_binary.comp hi))
+  have _ := graphDrawing
+  have _ := computableInPolyTime_drawingPosition.comp (encIn := encProd encInput encNat)
+    (g := fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ =>
+      ((SAT.incidenceGraph p.1.1, p.1.2), p.1.1.distinctVars.idxOf p.2)) (by polytime)
   fun_prop
 
 private theorem positiveSourcePositions :

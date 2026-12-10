@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -349,8 +350,7 @@ private theorem cr_case1_tail {q d r : ℕ} {x : ℝ} (hq : 1 ≤ q)
   rw [← Real.exp_sum]
   refine Real.exp_le_exp.mpr ?_
   rw [show ∑ j ∈ Ico (15 * q) (d + 1), 200 * (q : ℝ) ^ 2 / (j : ℝ) ^ 2 =
-      200 * (q : ℝ) ^ 2 * ∑ j ∈ Ico (15 * q) (d + 1), (1 : ℝ) / (j : ℝ) ^ 2 by
-    rw [mul_sum]; exact sum_congr rfl fun _ _ => by ring]
+      200 * (q : ℝ) ^ 2 * ∑ j ∈ Ico (15 * q) (d + 1), (1 : ℝ) / (j : ℝ) ^ 2 by sum_ring]
   have hinv := le_trans (sum_Ico_inv_sq_le (a := 15 * q) (b := d + 1) (by omega))
     (one_div_le_one_div_of_le (by positivity) (by cast_linarith only [hq] :
       14 * (q : ℝ) ≤ ((15 * q : ℕ) : ℝ) - 1))
@@ -409,75 +409,15 @@ private theorem cr_case1_sum {q d : ℕ} {x : ℝ} (hq : 1 ≤ q) (hdq : 15 * q 
   rw [← Real.exp_add, show 10 * (q : ℝ) + 105 * (q : ℝ) = 115 * (q : ℝ) by ring] at htot
   exact le_trans hsum htot
 
-private theorem factorial_sq_le_sub_mul_add {d r : ℕ} (hrd : r ≤ d) :
-    d.factorial * d.factorial ≤ (d - r).factorial * (d + r).factorial := by
-  induction r with
-  | zero => simp only [Nat.sub_zero, Nat.add_zero, le_refl]
-  | succ k ih =>
-    have hsub : (d - k).factorial = (d - k) * (d - (k + 1)).factorial := by
-      rw [show d - k = (d - (k + 1)) + 1 by omega, Nat.factorial_succ]
-    have hadd : (d + (k + 1)).factorial = (d + k + 1) * (d + k).factorial := by
-      rw [show d + (k + 1) = (d + k) + 1 by omega, Nat.factorial_succ]
-    refine le_trans (ih (by omega)) ?_
-    rw [hsub, hadd]
-    calc (d - k) * (d - (k + 1)).factorial * (d + k).factorial
-        = (d - k) * ((d - (k + 1)).factorial * (d + k).factorial) := by ring
-      _ ≤ (d + k + 1) * ((d - (k + 1)).factorial * (d + k).factorial) :=
-          Nat.mul_le_mul_right _ (by omega)
-      _ = (d - (k + 1)).factorial * ((d + k + 1) * (d + k).factorial) := by ring
-
-private theorem prod_abs_sq_sub_eq_factorial {d r : ℕ} (hr1 : 1 ≤ r) (hrd : r ≤ d) :
-    2 * (r : ℝ) ^ 2 * ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) ^ 2 - (j : ℝ) ^ 2| =
-      ((d - r).factorial : ℝ) * ((d + r).factorial : ℝ) := by
-  have hfac : ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) ^ 2 - (j : ℝ) ^ 2| =
-      (∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) - (j : ℝ)|) *
-        ∏ j ∈ (Ico 1 (d + 1)).erase r, ((j : ℝ) + (r : ℝ)) := by
-    rw [← prod_mul_distrib]
-    exact prod_congr rfl fun j _ => by
-      rw [show (r : ℝ) ^ 2 - (j : ℝ) ^ 2 = ((r : ℝ) - (j : ℝ)) * ((j : ℝ) + (r : ℝ)) by ring,
-        abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ (j : ℝ) + (r : ℝ))]
-  have hsub : (r : ℝ) * ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) - (j : ℝ)| =
-      (r.factorial : ℝ) * ((d - r).factorial : ℝ) := by
-    have hins : insert 0 ((Ico 1 (d + 1)).erase r) = (range (d + 1)).erase r := by
-      ext j; simp only [mem_insert, mem_erase, mem_Ico, mem_range]; omega
-    have h0 : (0 : ℕ) ∉ (Ico 1 (d + 1)).erase r := by simp only [mem_erase, mem_Ico]; omega
-    have h1 := prod_abs_sub_range_eq_factorial (show r < d + 1 by omega)
-    rw [Nat.add_sub_cancel] at h1
-    rw [← h1, ← hins, prod_insert h0, Nat.cast_zero, sub_zero, abs_of_nonneg (Nat.cast_nonneg r)]
-  have hadd : (r.factorial : ℝ) * ((2 * (r : ℝ)) *
-        ∏ j ∈ (Ico 1 (d + 1)).erase r, ((j : ℝ) + (r : ℝ))) = ((d + r).factorial : ℝ) := by
-    have hmul : (2 * (r : ℝ)) * ∏ j ∈ (Ico 1 (d + 1)).erase r, ((j : ℝ) + (r : ℝ)) =
-        ∏ j ∈ Ico 1 (d + 1), ((j : ℝ) + (r : ℝ)) := by
-      rw [show (2 * (r : ℝ)) = (r : ℝ) + (r : ℝ) by ring]
-      exact mul_prod_erase (Ico 1 (d + 1)) (fun j => (j : ℝ) + (r : ℝ))
-        (mem_Ico.mpr ⟨hr1, by omega⟩)
-    rw [hmul, prod_congr rfl fun j _ => (Nat.cast_add j r).symm,
-      prod_Ico_add' (fun k : ℕ => (k : ℝ)) 1 (d + 1) r, add_comm 1 r,
-      show d + 1 + r = d + r + 1 by omega,
-      show (r.factorial : ℝ) = ∏ k ∈ Ico 1 (r + 1), (k : ℝ) by
-        rw [← Nat.cast_prod, Finset.prod_Ico_id_eq_factorial],
-      prod_Ico_consecutive (fun k => (k : ℝ)) (by omega) (by omega),
-      ← Nat.cast_prod, Finset.prod_Ico_id_eq_factorial]
-  have hmul_r : (r.factorial : ℝ) * (2 * (r : ℝ) ^ 2 *
-      ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) ^ 2 - (j : ℝ) ^ 2|) =
-      (r.factorial : ℝ) * (((d - r).factorial : ℝ) * ((d + r).factorial : ℝ)) := by
-    rw [hfac, show (r.factorial : ℝ) * (2 * (r : ℝ) ^ 2 * ((∏ j ∈ (Ico 1 (d + 1)).erase r,
-        |(r : ℝ) - (j : ℝ)|) * ∏ j ∈ (Ico 1 (d + 1)).erase r, ((j : ℝ) + (r : ℝ)))) =
-        ((r : ℝ) * ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) - (j : ℝ)|) *
-        ((r.factorial : ℝ) * (2 * (r : ℝ) * ∏ j ∈ (Ico 1 (d + 1)).erase r, ((j : ℝ) + (r : ℝ))))
-      by ring, hsub, hadd]
-    ring
-  exact mul_left_cancel₀ (by positivity : (r.factorial : ℝ) ≠ 0) hmul_r
-
 private theorem prod_sq_div_abs_sq_sub_le_two {d r : ℕ} (hr1 : 1 ≤ r) (hrd : r ≤ d) :
     ∏ j ∈ (Ico 1 (d + 1)).erase r, (j : ℝ) ^ 2 / |(r : ℝ) ^ 2 - (j : ℝ) ^ 2| ≤ 2 := by
   have hnum : (r : ℝ) ^ 2 * ∏ j ∈ (Ico 1 (d + 1)).erase r, (j : ℝ) ^ 2 = (d.factorial : ℝ) ^ 2 := by
     rw [mul_prod_erase (Ico 1 (d + 1)) (fun j => (j : ℝ) ^ 2) (mem_Ico.mpr ⟨hr1, by omega⟩),
       prod_pow, ← Nat.cast_prod, Finset.prod_Ico_id_eq_factorial]
-  have hden := prod_abs_sq_sub_eq_factorial hr1 hrd
+  have hden := prod_abs_sq_sub_Ico_eq_factorial hr1 hrd
   have hfac_le : (d.factorial : ℝ) ^ 2 ≤ ((d - r).factorial : ℝ) * ((d + r).factorial : ℝ) := by
     rw [sq]
-    exact_mod_cast factorial_sq_le_sub_mul_add hrd
+    exact_mod_cast Nat.factorial_sq_le_sub_mul_add hrd
   have hr2pos : (0 : ℝ) < (r : ℝ) ^ 2 := by
     have : (0 : ℝ) < (r : ℝ) := by exact_mod_cast (by omega : 0 < r)
     positivity
@@ -867,9 +807,7 @@ private theorem abs_eval_le_of_lagrange_sum {d : ℕ} {v : ℕ → ℝ} {p : ℝ
     (hsum : ∑ r ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) v r).eval x| ≤ C) :
     |p.eval x| ≤ C * B := by
   have hB0 : 0 ≤ B := le_trans (abs_nonneg _) (hB 0 (mem_range.mpr (Nat.succ_pos d)))
-  have hdeg : p.degree < #(range (d + 1)) := by
-    rw [card_range]
-    exact lt_of_le_of_lt degree_le_natDegree (by exact_mod_cast Nat.lt_succ_of_le hp)
+  have hdeg : p.degree < #(range (d + 1)) := by nat_degree
   rw [Lagrange.eval_eq_sum_eval_basis_mul_eval hinj hdeg x]
   calc |∑ r ∈ range (d + 1), (Lagrange.basis (range (d + 1)) v r).eval x * p.eval (v r)|
       ≤ (∑ r ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) v r).eval x|) * B := by
@@ -1037,20 +975,9 @@ private theorem sum_dirichletSum_eq (r : ℕ) (t : ℝ) :
       simp only [dirichletSum, Nat.cast_zero, Nat.cast_one, Ico_self,
         Ico_eq_empty (by omega : ¬(1 < 0)), sum_empty, mul_zero, add_zero, zero_add]
     | succ s =>
-      rw [sum_Ico_succ_top (by omega : 1 ≤ s + 1)]
-      have hsplit : ∑ m ∈ Ico 1 (s + 1), (((s + 2 : ℕ) : ℝ) - (m : ℝ)) * Real.cos ((m : ℝ) * t) =
-          (∑ m ∈ Ico 1 (s + 1), (((s + 1 : ℕ) : ℝ) - (m : ℝ)) * Real.cos ((m : ℝ) * t)) +
-            ∑ m ∈ Ico 1 (s + 1), Real.cos ((m : ℝ) * t) := by
-        rw [← sum_add_distrib]
-        exact sum_congr rfl fun m _ => by push_cast; ring
-      have hdir : dirichletSum (s + 1) t =
-          1 + 2 * (∑ m ∈ Ico 1 (s + 1), Real.cos ((m : ℝ) * t) +
-            Real.cos (((s + 1 : ℕ) : ℝ) * t)) := by
-        simp only [dirichletSum, sum_Ico_succ_top (by omega : 1 ≤ s + 1)]
-      rw [hsplit, show ((s + 2 : ℕ) : ℝ) - ((s + 1 : ℕ) : ℝ) = 1 by push_cast; ring, one_mul,
-        hdir]
+      simp only [dirichletSum, sum_Ico_succ_top (by omega : 1 ≤ s + 1)]
       push_cast
-      ring
+      sum_ring
 
 private theorem sq_mul_fejerKernel_eq {r : ℕ} (hr : 1 ≤ r) (t : ℝ) :
     (r : ℝ) ^ 2 * fejerKernel r t = ∑ k ∈ range r, dirichletSum k t := by
@@ -1087,14 +1014,12 @@ theorem fejerKernel_zero {r : ℕ} (hr : 1 ≤ r) : fejerKernel r 0 = 1 := by
   have hrne : (r : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hsum : ∑ k ∈ range r, dirichletSum k 0 = (r : ℝ) ^ 2 := by
     have hdir (k : ℕ) : dirichletSum k 0 = 2 * (k : ℝ) + 1 := by
-      simp only [dirichletSum, mul_zero, Real.cos_zero, sum_const, Nat.card_Ico,
-        Nat.add_sub_cancel, nsmul_eq_mul, mul_one]
-      ring
+      sum_ring [dirichletSum, mul_zero, Real.cos_zero, Nat.card_Ico, Nat.add_sub_cancel]
     have hgauss : (∑ k ∈ range r, (k : ℝ)) * 2 = (r : ℝ) * ((r : ℝ) - 1) := by
       simpa only [Nat.cast_sum, Nat.cast_mul, Nat.cast_sub hr, Nat.cast_one, Nat.cast_ofNat] using
         congrArg (Nat.cast (R := ℝ)) (Finset.sum_range_id_mul_two r)
-    rw [sum_congr rfl fun k _ => hdir k, sum_add_distrib, ← mul_sum, sum_const, card_range,
-      nsmul_eq_mul, mul_one]
+    have hsum_eq : ∑ k ∈ range r, dirichletSum k 0 = 2 * ∑ k ∈ range r, (k : ℝ) + (r : ℝ) := by
+      sum_ring [hdir, card_range]
     linarith
   exact mul_left_cancel₀ (pow_ne_zero 2 hrne) (by rw [sq_mul_fejerKernel_eq hr 0, hsum, mul_one])
 
@@ -1162,20 +1087,8 @@ theorem eval_fejerCosPoly_cos (r : ℕ) (θ₀ θ : ℝ) :
       (fejerKernel r (θ - θ₀) + fejerKernel r (θ + θ₀)) / 2 := by
   simp only [fejerCosPoly, fejerKernel, eval_mul, eval_add, eval_one, eval_C]
   rw [← coe_evalRingHom, map_sum]
-  simp only [coe_evalRingHom, eval_mul, eval_C]
-  have hsum : ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * θ₀) *
-        (Chebyshev.T ℝ (m : ℤ)).eval (Real.cos θ) =
-      (∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * (θ - θ₀)) +
-        ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * (θ + θ₀))) / 2 := by
-    rw [← sum_add_distrib, div_eq_mul_inv, sum_mul]
-    refine sum_congr rfl fun m _ => ?_
-    rw [Chebyshev.T_real_cos, show (m : ℝ) * (θ - θ₀) = (m : ℝ) * θ - (m : ℝ) * θ₀ by ring,
-      show (m : ℝ) * (θ + θ₀) = (m : ℝ) * θ + (m : ℝ) * θ₀ by ring,
-      Real.cos_sub, Real.cos_add]
-    simp only [Int.cast_natCast]
-    ring
-  rw [hsum]
-  ring
+  sum_ring [coe_evalRingHom, eval_mul, eval_C, Chebyshev.T_real_cos, Int.cast_natCast,
+    mul_sub, mul_add, Real.cos_sub, Real.cos_add]
 
 /-- Evaluation of `fejerSinPoly r θ₀` at `cos θ` multiplied by `sin θ`. -/
 private theorem eval_fejerSinPoly_cos_mul_sin (r : ℕ) (θ₀ θ : ℝ) :
@@ -1183,22 +1096,13 @@ private theorem eval_fejerSinPoly_cos_mul_sin (r : ℕ) (θ₀ θ : ℝ) :
       (fejerKernel r (θ - θ₀) - fejerKernel r (θ + θ₀)) / 2 := by
   simp only [fejerSinPoly, fejerKernel, eval_mul, eval_C]
   rw [← coe_evalRingHom, map_sum]
-  simp only [coe_evalRingHom, eval_mul, eval_C]
-  rw [mul_assoc, sum_mul]
-  have hsum : ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.sin ((m : ℝ) * θ₀) *
-        (Chebyshev.U ℝ ((m : ℤ) - 1)).eval (Real.cos θ) * Real.sin θ =
-      (∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * (θ - θ₀)) -
-        ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * (θ + θ₀))) / 2 := by
-    rw [← sum_sub_distrib, div_eq_mul_inv, sum_mul]
-    refine sum_congr rfl fun m _ => ?_
-    have hU := Chebyshev.U_real_cos θ ((m : ℤ) - 1)
-    rw [show (((m : ℤ) - 1 : ℤ) : ℝ) + 1 = (m : ℝ) by push_cast; ring] at hU
-    rw [show (m : ℝ) * (θ - θ₀) = (m : ℝ) * θ - (m : ℝ) * θ₀ by ring,
-      show (m : ℝ) * (θ + θ₀) = (m : ℝ) * θ + (m : ℝ) * θ₀ by ring,
-      Real.cos_sub, Real.cos_add, mul_assoc _ ((Chebyshev.U ℝ ((m : ℤ) - 1)).eval _), hU]
-    ring
-  rw [hsum]
-  ring
+  have hU (m : ℕ) : (Chebyshev.U ℝ ((m : ℤ) - 1)).eval (Real.cos θ) * Real.sin θ =
+      Real.sin ((m : ℝ) * θ) := by
+    have h := Chebyshev.U_real_cos θ ((m : ℤ) - 1)
+    simp only [Int.cast_sub, Int.cast_natCast, Int.cast_one, sub_add_cancel] at h
+    exact h
+  sum_ring [coe_evalRingHom, eval_mul, eval_C, mul_assoc, hU,
+    mul_sub, mul_add, Real.cos_sub, Real.cos_add]
 
 /-- Degree bound for `fejerCosPoly r θ₀`: `natDegree ≤ r - 1`. -/
 theorem natDegree_fejerCosPoly_le (r : ℕ) (θ₀ : ℝ) :

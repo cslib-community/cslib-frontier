@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Code.Plotkin
 import CslibFrontier.Tactic.LinarithCast
@@ -121,14 +122,9 @@ theorem eventually_logb_card_le_of_le_hammingDist {σ : Type*} {ιs : σ → Typ
   -- eventually `δ n ≥ 1`, `4 ≤ ε n / 2` and `log_q n ≤ ε n / 2`
   have h1 : ∀ᶠ s in l, 1 / δ + 8 / ε ≤ (Fintype.card (ιs s) : ℝ) :=
     hnR.eventually_ge_atTop _
-  have h2 : ∀ᶠ s in l, Real.log (Fintype.card (ιs s)) ≤
-      ε * Real.log q / 2 * Fintype.card (ιs s) := by
-    have hlogq : 0 < Real.log q := Real.log_pos hqR
-    have := (Real.isLittleO_log_id_atTop.bound (c := ε * Real.log q / 2) (by positivity))
-    filter_upwards [hnR.eventually this, hnR.eventually_ge_atTop 1] with s hs hs1
-    rwa [Real.norm_eq_abs, Real.norm_eq_abs, id, abs_of_nonneg (Real.log_nonneg hs1),
-      abs_of_nonneg (by linarith)] at hs
-  filter_upwards [h1, h2] with s hs1 hs2
+  filter_upwards [h1, hnR.eventually (Real.eventually_log_le_mul_rpow one_pos
+      (by have := Real.log_pos hqR; positivity : 0 < ε * Real.log q / 2))] with s hs1 hs2
+  rw [Real.rpow_one] at hs2
   set n := Fintype.card (ιs s)
   set d := ⌊δ * n⌋₊
   have h8ε : 0 ≤ 8 / ε := by positivity

@@ -11,12 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BitBounds
 
 import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Data.List.GetD
-import Mathlib.LinearAlgebra.Dimension.Finrank
 
 /-!
 # Polynomial Coefficient Bit Bounds and Frontier Size Bounds for Rational Sturm Sequences
@@ -98,9 +98,8 @@ private theorem exists_cramer_rep_of_inj_mulVec {R H : ℕ} {ι : Type*} [Fintyp
   classical
   let SQ : Matrix (Fin R) ι ℚ := S.map (algebraMap ℤ ℚ)
   have hrank : SQ.rank = Fintype.card ι := by
-    have hf := SQ.mulVecLin.finrank_range_add_finrank_ker
-    rwa [LinearMap.ker_eq_bot'.2 hinj, finrank_bot, add_zero, Module.finrank_fintype_fun_eq_card,
-      Matrix.finrank_range_mulVecLin] at hf
+    have hf := Matrix.rank_add_finrank_ker_mulVecLin SQ
+    rwa [LinearMap.ker_eq_bot'.2 hinj, finrank_bot, add_zero] at hf
   obtain ⟨r0, c0, -, hc0, hdet0⟩ := Matrix.exists_submatrix_det_ne_zero SQ
   let e : Fin SQ.rank ≃ ι := Equiv.ofBijective c0
     ((Fintype.bijective_iff_injective_and_card c0).2 ⟨hc0, by rw [Fintype.card_fin, hrank]⟩)

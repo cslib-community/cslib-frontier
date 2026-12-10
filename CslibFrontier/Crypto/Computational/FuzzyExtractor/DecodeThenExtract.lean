@@ -11,9 +11,10 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Basic
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # LWE decode-then-extract computational fuzzy extractor
@@ -219,9 +220,8 @@ theorem uniform_bind_decode_bind_apply_false_le_of_failProbability_le {m n q : �
     (hδ : Game.failProbability (decodeGame decode s e) ≤ δ) :
     ((PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
       (ProbComp.eval (decode A (A.mulVec s + e))).bind (k A)) false ≤ δ :=
-  (uniform_bind_decode_bind_apply_false_le decode s e k hk).trans <| by
-    simpa only [Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using
-      ENNReal.coe_le_coe.mpr hδ
+  (uniform_bind_decode_bind_apply_false_le decode s e k hk).trans
+    (Game.failProbability_le_iff_apply_false_le.mp hδ)
 
 /-- Pointwise bound on the reproduction failure probability of `decodeThenExtract`:
 whenever `decodeGame decode s (w - w')` fails with probability at most `δ` for every secret `s`,
@@ -234,10 +234,9 @@ theorem failProbability_reproduceGame_decodeThenExtract_le {m n q : ℕ} [NeZero
     {w w' : Fin m → ZMod q} {δ : ℝ≥0}
     (hδ : ∀ s : Fin n → ZMod q, Game.failProbability (decodeGame decode s (w - w')) ≤ δ) :
     Game.failProbability ((decodeThenExtract m n q decode ext).reproduceGame w w') ≤ δ := by
-  rw [← ENNReal.coe_le_coe]
-  simp only [pmf_norm, Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    FuzzyExtractor.reproduceGame, FuzzyExtractor.reproduceCheck, decodeThenExtract,
-    ProbComp.eval_uniform, add_sub_assoc]
+  rw [Game.failProbability_le_iff_apply_false_le]
+  simp only [pmf_norm, FuzzyExtractor.reproduceGame, FuzzyExtractor.reproduceCheck,
+    decodeThenExtract, ProbComp.eval_uniform, add_sub_assoc]
   pmf_hoist (PMF.uniformOfFintype (Fin n → ZMod q))
   refine PMF.bind_apply_le_on_support _ fun s _ => ?_
   pmf_hoist (PMF.uniformOfFintype Seed)
@@ -298,8 +297,7 @@ theorem realDistribution_decodeThenExtract_add_uniform (m n q : ℕ) [NeZero q]
   pmf_swap with A c
   pmf_hoist (occ := 2) (PMF.uniformOfFintype (Fin n → ZMod q))
   congr 1 with x : 1
-  exact Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addRight x)
-    (fun u => PMF.pure (u, DecodeHelper.mk A c x))
+  relabel_uniform (· + x)
 
 /-- On a uniform source with the additive key derivation `ext s x = s + x`, every distinguisher
 has advantage `0` against `decodeThenExtract`. -/
@@ -368,15 +366,15 @@ theorem realDistribution_lweFuzzyExtractor_uniform (m k l q : ℕ) [NeZero q]
   simp only [pmf_norm, realDistribution, idealDistribution, lweFuzzyExtractor, decodeThenExtract,
     ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_unit]
   rw [uniform_bind_offset fun A s c =>
-    PMF.pure (fun i => s (Fin.castAdd l i), DecodeHelper.mk A c ())]
-  symm
-  rw [uniform_bind_offset fun A _ c =>
+    PMF.pure (fun i => s (Fin.castAdd l i), DecodeHelper.mk A c ()),
+    uniform_bind_offset fun A _ c =>
     (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun u => PMF.pure (u, DecodeHelper.mk A c ())]
   congr 1 with A : 1
-  symm
-  rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv (Fin.appendEquiv k l)]
-  simp only [Fin.appendEquiv, Equiv.coe_fn_mk, Fin.append_left]
-  pmf_swap
+  rw [PMF.bind_const]
+  pmf_swap with c
+  refine Eq.trans ?_ (PMF.bind_const (PMF.uniformOfFintype (Fin l → ZMod q)) _)
+  relabel_uniform ((Equiv.prodComm _ _).trans (Fin.appendEquiv k l)) with p
+  simp [Fin.appendEquiv, Fin.append_left]
 
 /-- The real-key branch of the reduction behind [FullerMengReyzin2020], Lemma 4.7 (from
 Akavia, Goldwasser, and Vaikuntanathan), as an LWE distinguisher: given a sample `(A₂, c₂)` for

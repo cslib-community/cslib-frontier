@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay.Normalize
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -123,13 +123,12 @@ theorem inversion_le {g : List Bool → List Bool} {L : ℕ → ℕ}
       Game.succProbability (ProbComp.eval (inversionGame
         (OneWayReindex.reindex (schedule L) (core g)) (fun n image => adversary n (fit n image))
         M)) := by
-  apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
   simp only [inversionGame, inversionExperiment, ProbComp.eval_bind, BitString.eval_sampleList]
-  refine PMF.bind_apply_mono_on_support _ true fun input hinput => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun input hinput => ?_
   have hlen : input.length = M := BitString.length_of_mem_support_uniformList hinput
   simp only [lengthPreserving, hlen]
-  refine PMF.bind_apply_mono_on_support _ true fun candidate _ => ?_
-  simp only [ProbComp.eval_pure, PMF.pure_apply]
+  refine Game.succProbability_bind_mono_on_support _ fun candidate _ => ?_
+  simp only [ProbComp.eval_pure, Game.succProbability, PMF.pure_apply]
   by_cases h : fit candidate.length (OneWayReindex.reindex (schedule L) (core g) candidate) =
       fit M (OneWayReindex.reindex (schedule L) (core g) input)
   · have hc : candidate.length = M := by simpa using congrArg List.length h

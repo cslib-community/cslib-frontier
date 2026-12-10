@@ -11,11 +11,14 @@ public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -331,41 +334,21 @@ private theorem advantage_bind_extend_le (hencode : Function.Injective2 encode) 
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (answers f O)) A
   set bad : Key → ℝ≥0∞ := fun key =>
     (ProbOracleComp.runWith (tracked encode f O) A ∅).toOuterMeasure {z | key ∈ z.2}
-  have h1 (key : Key) : G1 key true ≤ G2 true + bad key := by
-    have hub := identicalUntilBad_tracked hencode key f O
-    have h := hub.bind_apply_le A ∅ (PMF.pure ∘ Prod.fst) true
-    rw [hub.bad_eq] at h
-    simpa only [PMF.bind_pure_comp, runWith_tracked_map_fst] using h
-  have h2 (key : Key) : G2 true ≤ G1 key true + bad key := by
-    have h := (identicalUntilBad_tracked hencode key f O).symm.bind_apply_le A ∅
-      (PMF.pure ∘ Prod.fst) true
-    simpa only [PMF.bind_pure_comp, runWith_tracked_map_fst] using h
   set u := uniformOfFintype Key
   have hsum : ∑' key, u key * bad key ≤ Q * (Fintype.card Key : ℝ≥0∞)⁻¹ := by
     rw [tsum_fintype]
     simp only [u, Cslib.Probability.PMF.uniformOfFintype_apply]
     exact sum_toOuterMeasure_mem_le (encode := encode) f O hQ _
-  have hB : (Q : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top Q)
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-  have hle1 : (u.bind G1) true ≤ G2 true + Q * (Fintype.card Key : ℝ≥0∞)⁻¹ := by
-    rw [PMF.bind_apply]
-    calc ∑' key, u key * G1 key true ≤ ∑' key, (u key * G2 true + u key * bad key) :=
-          tsum_le_tsum fun key => by rw [← mul_add]; gcongr; exact h1 key
-      _ = G2 true + ∑' key, u key * bad key := by
-          rw [tsum_add, ENNReal.tsum_mul_right, u.tsum_coe, one_mul]
-      _ ≤ G2 true + Q * (Fintype.card Key : ℝ≥0∞)⁻¹ := by gcongr
-  have hle2 : G2 true ≤ (u.bind G1) true + Q * (Fintype.card Key : ℝ≥0∞)⁻¹ := by
-    rw [PMF.bind_apply]
-    calc G2 true = ∑' key, u key * G2 true := by
-          rw [ENNReal.tsum_mul_right, u.tsum_coe, one_mul]
-      _ ≤ ∑' key, (u key * G1 key true + u key * bad key) :=
-          tsum_le_tsum fun key => by rw [← mul_add]; gcongr; exact h2 key
-      _ = (∑' key, u key * G1 key true) + ∑' key, u key * bad key := tsum_add
-      _ ≤ (∑' key, u key * G1 key true) + Q * (Fintype.card Key : ℝ≥0∞)⁻¹ := by gcongr
-  have h := Game.advantage_le_of_apply_le hB hle1 hle2
-  rwa [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-    ← div_eq_mul_inv] at h
+  have hadv : (Game.advantage (u.bind G1) G2 : ℝ≥0∞) ≤ Q * (Fintype.card Key : ℝ≥0∞)⁻¹ := by
+    rw [← PMF.bind_const u G2]
+    refine (Game.coe_advantage_bind_le_affine_tsum u G1 _ (b := 0) (c := 1) fun key _ => ?_).trans
+      (by simpa only [zero_add, one_mul] using hsum)
+    have hub := identicalUntilBad_tracked hencode key f O
+    have hclose := (hub.closeTo_run A ∅).map Prod.fst
+    rw [hub.bad_eq, runWith_tracked_map_fst, runWith_tracked_map_fst] at hclose
+    simpa only [zero_add, one_mul] using Game.closeTo_iff_coe_advantage_le.mp hclose
+  ennreal_to_real at hadv
+  simpa only [div_eq_mul_inv] using hadv
 
 end Bound
 

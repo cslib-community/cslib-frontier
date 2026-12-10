@@ -11,8 +11,10 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.Bivariate
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Tactic.Positivity
@@ -334,27 +336,13 @@ theorem IsWeightedInterpolant.eval_eq_zero (hα : Function.Injective α)
     (hagree : D < ∑ i ∈ {i | P.eval (α i) = w i}, mult i) : Q.eval P = 0 := by
   classical
   by_contra hne
-  let agree : Finset ι := {i | P.eval (α i) = w i}
-  let ms : Multiset F := ∑ i ∈ agree, Multiset.replicate (mult i) (α i)
-  have hle_roots : ms ≤ (Q.eval P).roots := Multiset.le_iff_count.2 fun x => by
-    rw [Polynomial.count_roots, Multiset.count_sum']
-    by_cases hx : ∃ i ∈ agree, α i = x
-    · obtain ⟨i, hi, rfl⟩ := hx
-      rw [Finset.sum_eq_single_of_mem i hi fun j _ hji => by
-        rw [Multiset.count_replicate, ite_eq_right fun heq => hji (hα heq)],
-        Multiset.count_replicate_self]
-      exact (le_rootMultiplicity_iff hne).2
-        ((hQ.vanishes i).X_sub_C_pow_dvd_eval (mem_filter.1 hi).2)
-    · push Not at hx
-      rw [Finset.sum_eq_zero fun j hj => by rw [Multiset.count_replicate, ite_eq_right (hx j hj)]]
-      exact Nat.zero_le _
-  have hcard : ∑ i ∈ agree, mult i ≤ D := by
-    calc ∑ i ∈ agree, mult i = ms.card := by
-          simp only [ms, Multiset.card_sum, Multiset.card_replicate]
-      _ ≤ (Q.eval P).roots.card := Multiset.card_le_card hle_roots
-      _ ≤ (Q.eval P).natDegree := Polynomial.card_roots' _
-      _ ≤ D := hQ.weightedDegree_le.natDegree_eval_le hP
-  exact absurd hcard (not_le.2 hagree)
+  have hcard : ∑ i ∈ {i | P.eval (α i) = w i}, mult i ≤ D :=
+    ((Finset.sum_le_sum fun i hi => (le_rootMultiplicity_iff hne).2
+        ((hQ.vanishes i).X_sub_C_pow_dvd_eval (mem_filter.1 hi).2)).trans
+      ((Finset.sum_image fun _ _ _ _ h => hα h).symm.trans_le
+        (Polynomial.sum_rootMultiplicity_le_natDegree (Q.eval P) _))).trans
+      (hQ.weightedDegree_le.natDegree_eval_le hP)
+  omega
 
 /-- Under the hypotheses of `IsWeightedInterpolant.eval_eq_zero`, `Y - C P` divides `Q`. -/
 theorem IsWeightedInterpolant.X_sub_C_dvd (hα : Function.Injective α)
@@ -485,7 +473,7 @@ theorem degree_lt_and_lt_mul_card_of_mem_guruswamiSudan (h : P ∈ guruswamiSuda
 /-- The list size of `guruswamiSudan` is at most the `Y`-degree of the elimination interpolant. -/
 theorem card_guruswamiSudan_le_natDegree :
     #(guruswamiSudan α w m k D) ≤ (GuruswamiSudan.interpolant α w m (k - 1) D).natDegree :=
-  (card_filter_le _ _).trans (Multiset.toFinset_card_le _ |>.trans (card_roots' _))
+  (card_filter_le _ _).trans (Polynomial.card_roots_toFinset_le _)
 
 /-- The list size of `guruswamiSudan` is always at most `D` (including the case `k = 1`). -/
 theorem card_guruswamiSudan_le : #(guruswamiSudan α w m k D) ≤ D :=
@@ -508,10 +496,8 @@ theorem mem_guruswamiSudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
   refine ⟨degree_lt_and_lt_mul_card_of_mem_guruswamiSudan, fun hP => ?_⟩
   have hQ := GuruswamiSudan.isInterpolant_interpolant α w (by omega) hn
   have hPdeg : P.natDegree ≤ k - 1 := by
-    rcases eq_or_ne P 0 with rfl | hP0
-    · simp
-    · have := (natDegree_lt_iff_degree_lt hP0).2 hP.1
-      omega
+    have := hP.1
+    nat_degree
   exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα hPdeg hP.2), hP⟩
 
 /-- **Guruswami–Sudan list decoding** [GuruswamiSudan1999], [GuruswamiRudraSudan2019,

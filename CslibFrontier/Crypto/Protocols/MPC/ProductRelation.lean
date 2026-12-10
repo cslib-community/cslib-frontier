@@ -226,8 +226,7 @@ theorem discrepancyPoly_natDegree_le (d₁ d₂ : PartyDeal q m) (hm : 2 * m < q
   have := interpPoly_natDegree_le d₂.b (by omega)
   have := interpPoly_natDegree_le d₁.c (by omega)
   have := interpPoly_natDegree_le d₂.c (by omega)
-  dsimp only [discrepancyPoly, PartyDeal.polyA, PartyDeal.polyB, PartyDeal.polyC]
-  nat_degree
+  nat_degree [discrepancyPoly, PartyDeal.polyA, PartyDeal.polyB, PartyDeal.polyC]
 
 theorem discrepancyPoly_ne_zero_of_not_productRelations {d₁ d₂ : PartyDeal q m} (hm : 2 * m < q)
     (hnot : ¬ ProductRelations d₁.triples d₂.triples) :

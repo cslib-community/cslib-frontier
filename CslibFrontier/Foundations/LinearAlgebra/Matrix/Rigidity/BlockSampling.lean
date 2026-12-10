@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SpikyRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -708,21 +709,13 @@ private theorem expected_product_eq_sub_bad {ι : Type*} [DecidableEq ι] {N D :
         μZ Z * μW Wset * ((X Z Wset).card : ℝ) * ((Y Z Wset).card : ℝ)
       = ∑ Z ∈ Mid.powerset, ∑ Wset ∈ A₀.powerset,
           (μZ Z * μW Wset * ((X Z Wset).card : ℝ) * (N : ℝ) -
-            ∑ x ∈ A₀, ∑ y : Fin N,
-              μZ Z * μW Wset * (if x ∈ X Z Wset ∧ y ∉ Y Z Wset then (1 : ℝ) else 0)) :=
+            μZ Z * μW Wset *
+              ∑ x ∈ A₀, ∑ y : Fin N, if x ∈ X Z Wset ∧ y ∉ Y Z Wset then (1 : ℝ) else 0) :=
         Finset.sum_congr rfl fun Z _ => Finset.sum_congr rfl fun Wset hW => by
-          rw [mul_assoc, hcard_prod Z Wset hW, mul_sub, ← mul_assoc, Finset.mul_sum]
-          congr 1
-          exact Finset.sum_congr rfl fun _ _ => Finset.mul_sum _ _ _
-    _ = p * (A₀.card : ℝ) * (N : ℝ) -
-        ∑ Z ∈ Mid.powerset, ∑ Wset ∈ A₀.powerset, ∑ x ∈ A₀, ∑ y : Fin N,
-          μZ Z * μW Wset * (if x ∈ X Z Wset ∧ y ∉ Y Z Wset then (1 : ℝ) else 0) := by
-        simp only [Finset.sum_sub_distrib, hmain]
+          rw [mul_assoc, hcard_prod Z Wset hW, mul_sub, ← mul_assoc]
     _ = _ := by
-        congr 1
-        refine (Finset.sum_congr rfl fun _ _ => Finset.sum_comm).trans (Finset.sum_comm.trans ?_)
-        refine Finset.sum_congr rfl fun _ _ =>
-          (Finset.sum_congr rfl fun _ _ => Finset.sum_comm).trans Finset.sum_comm
+        rw [← hmain]
+        sum_ring
 
 private theorem bad_indicator_le_sum_pairs {ι : Type*} {N : ℕ}
     (Small : Finset ι) (A B : ι → Finset (Fin N)) (A₀ : Finset (Fin N))
@@ -867,11 +860,7 @@ private theorem expected_bad_pair_sum_le {ι : Type*} [DecidableEq ι] {N k L D 
                     ((Finset.filter_subset _ _).trans (Finset.mem_powerset.mp hW)) x y)
                   (bernoulliWeight_prod_nonneg Mid A A₀ hα_pos hα_le_one hZ hW)
           _ = ∑ e ∈ Small.filter (fun e => y ∈ B e), ∑ x' ∈ A e ∩ A₀, P2 x x' := by
-              simp_rw [Finset.mul_sum,
-                Finset.sum_comm (s := A₀.powerset) (t := Small.filter _),
-                Finset.sum_comm (s := A₀.powerset) (t := A _ ∩ A₀)]
-              rw [Finset.sum_comm]
-              exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+              sum_ring [P2]
     _ = ∑ e ∈ Small, ((B e).card : ℝ) * ∑ x' ∈ A e ∩ A₀, ∑ x ∈ A₀, P2 x x' := by
         have h1 (x) :
             (∑ y : Fin N, ∑ e ∈ Small.filter (fun e => y ∈ B e), ∑ x' ∈ A e ∩ A₀, P2 x x') =
@@ -882,8 +871,7 @@ private theorem expected_bad_pair_sum_le {ι : Type*} [DecidableEq ι] {N k L D 
           rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter,
             Finset.sum_const, nsmul_eq_mul]
         simp_rw [h1]
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun e _ => by rw [← Finset.mul_sum, Finset.sum_comm]
+        sum_ring
     _ ≤ ∑ e ∈ Small, ((B e).card : ℝ) *
           (((A e).card : ℝ) * ((A₀.card : ℝ) * p ^ 2 + (1 + (D : ℝ) * T₂) * p)) :=
         Finset.sum_le_sum fun e _ => mul_le_mul_of_nonneg_left (by
@@ -898,8 +886,7 @@ private theorem expected_bad_pair_sum_le {ι : Type*} [DecidableEq ι] {N k L D 
           (Nat.cast_nonneg _)
     _ = ((∑ e ∈ Small, (A e).card * (B e).card : ℕ) : ℝ) *
           ((A₀.card : ℝ) * p ^ 2 + (1 + (D : ℝ) * T₂) * p) := by
-        rw [Nat.cast_sum, Finset.sum_mul]
-        exact Finset.sum_congr rfl fun e _ => by push_cast; ring
+        sum_ring [Nat.cast_sum, Nat.cast_mul]
 
 /-- Steps 4 & 5: Two-stage Bernoulli sampling lower bound on `E[|X| · |Y|]`. -/
 private theorem expected_product_lower_bound {ι : Type*} [DecidableEq ι]
@@ -1055,17 +1042,14 @@ private theorem expected_product_upper_bound {ι : Type*} [DecidableEq ι]
               (bernoulliWeight_nonneg hq_bounds (Finset.mem_powerset.mp hW)))
     _ = ∑ Z ∈ Mid.powerset, μZ Z * ((N : ℝ) * ((Large.card : ℝ) + (Z.card : ℝ))) :=
         Finset.sum_congr rfl fun Z _ => by
-          have h1 : ∑ Wset ∈ A₀.powerset,
+          rw [show ∑ Wset ∈ A₀.powerset,
                 (μZ Z * μW Wset) * ((N : ℝ) * ((Large.card : ℝ) + (Z.card : ℝ))) =
               (∑ Wset ∈ A₀.powerset, μW Wset) *
-                (μZ Z * ((N : ℝ) * ((Large.card : ℝ) + (Z.card : ℝ)))) := by
-            rw [Finset.sum_mul]
-            exact Finset.sum_congr rfl fun _ _ => by ring
-          rw [h1, sum_bernoulliWeight A₀ q, one_mul]
+                (μZ Z * ((N : ℝ) * ((Large.card : ℝ) + (Z.card : ℝ)))) by sum_ring,
+            sum_bernoulliWeight A₀ q, one_mul]
     _ = (N : ℝ) * ((Large.card : ℝ) * (∑ Z ∈ Mid.powerset, μZ Z) +
           ∑ Z ∈ Mid.powerset, μZ Z * (Z.card : ℝ)) := by
-        rw [Finset.mul_sum (a := (Large.card : ℝ)), ← Finset.sum_add_distrib, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun _ _ => by ring
+        sum_ring
     _ = (N : ℝ) * ((Large.card : ℝ) + α * (Mid.card : ℝ)) := by
         rw [sum_bernoulliWeight Mid _, mul_one, sum_bernoulliWeight_mul_card Mid (fun _ => α)]
         simp only [Finset.sum_const, nsmul_eq_mul, mul_comm]

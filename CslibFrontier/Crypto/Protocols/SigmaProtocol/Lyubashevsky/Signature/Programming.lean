@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Commitment
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -99,13 +100,10 @@ private theorem closeTo_attempt_program {Ω M : Type} [DecidableEq M]
     simp only [pmf_norm]
     rfl
   have hb := lyubashevsky_commit_lookup_le n m k q γ β Q hγ H S T msg cache hcache
-  have hevent : src.toOuterMeasure {a | hit a} = (src.map hit) true := by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    rfl
   have hbound : src.toOuterMeasure {a | hit a} ≤
       Q / (q : ℝ≥0∞) ^ n +
         ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2) := by
-    rw [hevent]
+    rw [← Cslib.Probability.PMF.map_apply_eq_toOuterMeasure src hit true]
     simpa only [pmf_norm, src, hit] using hb
   simpa only [pmf_norm, src, real, programmed, PMF.map] using hc.mono hbound
 

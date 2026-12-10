@@ -9,11 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete eavesdropping bounds and nonce-reuse breaks for Schnorr
@@ -253,15 +256,19 @@ binary discrete logarithm extracted via `extractNat`. -/
   | _, (d, _, (_, c₁, z₁), (_, c₂, z₂)) =>
     pure (extractNat (F.order d) (ofBits c₁) (ofBits z₁) (ofBits c₂) (ofBits z₂)).bits
 
-attribute [local fun_prop] ComputableInPolyTime.bitsToNat ComputableInPolyTime.natBits
-
 /-- `schnorrNonceReuseKeyRecover` is uniform strict PPT. -/
 theorem isPPTOn_schnorrNonceReuseKeyRecover :
     IsPPTOn
       (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encTranscript encTranscript))))
       encBits (fun input => schnorrNonceReuseKeyRecover (F := F) input.1 input.2) := by
-  have _ := F.computableInPolyTime_order
-  realize_ppt [schnorrNonceReuseKeyRecover]
+  let h2 := ComputableInPolyTime.snd (enc₁ := encUnary)
+    (enc₂ := encProd F.encDesc (encProd encBits (encProd encTranscript encTranscript)))
+  let htr := h2.snd'.snd'
+  let hb {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
+      (hf : ComputableInPolyTime f enc encBits) := ComputableInPolyTime.bitsToNat.comp hf
+  exact (ComputableInPolyTime.natBits.comp (computableInPolyTime_extractNat h2.fst'
+    (hb htr.fst'.snd'.fst') (hb htr.fst'.snd'.snd')
+    (hb htr.snd'.snd'.fst') (hb htr.snd'.snd'.snd'))).isPPTOn
 
 /-- Deterministic algebraic extraction identity: from two Schnorr transcripts sharing commitment
 exponent `r` and distinct modulo-`q` challenges `c₁ ≠ c₂`, `extractNat` recovers `α` exactly. -/
@@ -312,23 +319,21 @@ theorem succProbability_schnorrNonceReuseKeyGame_eq_one (setup : ℕ → PMF F.D
       (ofBits (c₁ n) : ZMod (F.order d)) ≠ ofBits (c₂ n)) :
     Game.succProbability (F.schnorrNonceReuseKeyGame setup c₁ c₂ schnorrNonceReuseKeyRecover n) =
       1 := by
-  have heval : F.schnorrNonceReuseKeyGame setup c₁ c₂ schnorrNonceReuseKeyRecover n =
-      PMF.pure true := by
-    simp only [schnorrNonceReuseKeyGame, schnorrNonceReuseKeyRecover, schnorrSigKeyGen, pmf_norm,
-      ProbComp.eval_pure, PMF.pure_bind]
-    refine (PMF.bind_congr_on_support _ _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
-    have hconst : ∀ sk rExp : ℕ,
-        decide ((ofBits (extractNat (F.order d) (ofBits (c₁ n))
-          (ofBits ((rExp : ZMod (F.order d)) +
-            (ofBits (c₁ n) : ZMod (F.order d)) * ofBits ((sk % F.order d).bits)).val.bits)
-          (ofBits (c₂ n))
-          (ofBits ((rExp : ZMod (F.order d)) +
-            (ofBits (c₂ n) : ZMod (F.order d)) * ofBits ((sk % F.order d).bits)).val.bits)).bits :
-            ZMod (F.order d)) = ofBits ((sk % F.order d).bits)) = true := fun sk rExp => by
-      simpa only [ofBits_bits, decide_eq_true_eq] using
-        schnorrExtract_eq_secret_of_same_nonce d (ofBits ((sk % F.order d).bits)) rExp (hc d hd)
-    simp only [hconst, PMF.bind_const]
-  simp [heval, Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [schnorrNonceReuseKeyGame, schnorrNonceReuseKeyRecover, schnorrSigKeyGen, pmf_norm,
+    ProbComp.eval_pure, PMF.pure_bind]
+  refine (PMF.bind_congr_on_support _ _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
+  have hconst : ∀ sk rExp : ℕ,
+      decide ((ofBits (extractNat (F.order d) (ofBits (c₁ n))
+        (ofBits ((rExp : ZMod (F.order d)) +
+          (ofBits (c₁ n) : ZMod (F.order d)) * ofBits ((sk % F.order d).bits)).val.bits)
+        (ofBits (c₂ n))
+        (ofBits ((rExp : ZMod (F.order d)) +
+          (ofBits (c₂ n) : ZMod (F.order d)) * ofBits ((sk % F.order d).bits)).val.bits)).bits :
+          ZMod (F.order d)) = ofBits ((sk % F.order d).bits)) = true := fun sk rExp => by
+    simpa only [ofBits_bits, decide_eq_true_eq] using
+      schnorrExtract_eq_secret_of_same_nonce d (ofBits ((sk % F.order d).bits)) rExp (hc d hd)
+  simp only [hconst, PMF.bind_const]
 
 /-- **Arbitrary-`{Within}` nonce-reuse key-recovery refutation:** concrete security of
 `schnorrNonceReuseKeyGame` below `1` fails whenever `Within` admits `schnorrNonceReuseKeyRecover`
@@ -371,16 +376,50 @@ private theorem isPPTOn_schnorrNonceReuseEavesdropCommit :
     IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encList encTranscript))))
       (encProd encBits encBits)
       (fun input => (schnorrNonceReuseEavesdropAdversary (F := F)).commit input.1 input.2) := by
-  have _ := F.computableInPolyTime_order
-  have _ := F.computableInPolyTime_generator
-  have _ := F.computableInPolyTime_smul
-  realize_ppt [schnorrNonceReuseEavesdropAdversary]
+  let h2 := ComputableInPolyTime.snd (enc₁ := encUnary)
+    (enc₂ := encProd F.encDesc (encProd encBits (encList encTranscript)))
+  let hd := h2.fst'
+  let hviews := h2.snd'.snd'
+  let hcond := ComputableInPolyTime.unary_le' (ComputableInPolyTime.const 2)
+    (ComputableInPolyTime.length_list' hviews)
+  let htr1 : ComputableInPolyTime (fun ⟨_, _, _, vs⟩ => vs.getD 0 ([], [], []))
+      (encProd encUnary (encProd F.encDesc (encProd encBits (encList encTranscript))))
+      encTranscript :=
+    (ComputableInPolyTime.listHeadDWithInput hviews
+      (ComputableInPolyTime.const ([], [], []))).of_enc_eq fun ⟨_, _, _, vs⟩ => by
+        cases vs <;> rfl
+  let htr2 : ComputableInPolyTime (fun ⟨_, _, _, vs⟩ => vs.getD 1 ([], [], []))
+      (encProd encUnary (encProd F.encDesc (encProd encBits (encList encTranscript))))
+      encTranscript :=
+    (ComputableInPolyTime.listHeadDWithInput
+      ((ComputableInPolyTime.listTail encTranscript).comp hviews)
+      (ComputableInPolyTime.const ([], [], []))).of_enc_eq fun ⟨_, _, _, vs⟩ => by
+        rcases vs with _ | ⟨_, _ | ⟨_, _⟩⟩ <;> rfl
+  let hb {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
+      (hf : ComputableInPolyTime f enc encBits) := ComputableInPolyTime.bitsToNat.comp hf
+  let hx := computableInPolyTime_extractNat hd
+    (hb htr1.snd'.fst') (hb htr1.snd'.snd') (hb htr2.snd'.fst') (hb htr2.snd'.snd')
+  let hsmul := F.computableInPolyTime_smul.comp
+    (hd.prod ((ComputableInPolyTime.const (encOut := encNat) 0).prod
+      (F.computableInPolyTime_generator.comp hd)))
+  let hst := ComputableInPolyTime.encoding_comp
+    ((ComputableInPolyTime.natBits.comp (F.computableInPolyTime_order.comp hd)).prod
+      (ComputableInPolyTime.natBits.comp hx))
+  exact (ComputableInPolyTime.ite hcond (hsmul.prod hst)
+    (ComputableInPolyTime.const ([], []))).isPPTOn
 
 private theorem isPPTOn_schnorrNonceReuseEavesdropRespond :
     IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun input =>
         (schnorrNonceReuseEavesdropAdversary (F := F)).respond input.1 input.2) := by
-  realize_ppt [schnorrNonceReuseEavesdropAdversary]
+  let h2 := ComputableInPolyTime.snd (enc₁ := encUnary) (enc₂ := encProd encBits encBits)
+  let hdec := (Decoder.bits.pair Decoder.bits).computableInPolyTime.comp h2.fst'
+  exact (ComputableInPolyTime.natBits.comp
+    (ComputableInPolyTime.binary_mod'
+      (ComputableInPolyTime.binary_mul'
+        (ComputableInPolyTime.bitsToNat.comp h2.snd')
+        (ComputableInPolyTime.bitsToNat.comp hdec.snd'))
+      (ComputableInPolyTime.bitsToNat.comp hdec.fst'))).isPPTOn
 
 /-- `schnorrNonceReuseEavesdropAdversary` is uniform strict PPT
 (`SchnorrEavesdropAdversary.IsPPT`). -/
@@ -475,8 +514,8 @@ theorem succProbability_schnorrNonceReuseEavesdropGame_eq_one (setup : ℕ → P
     (hc : ∀ d ∈ (setup n).support,
       (ofBits (c₁ n) : ZMod (F.order d)) ≠ ofBits (c₂ n)) :
     Game.succProbability (F.schnorrNonceReuseEavesdropGame setup c₁ c₂ k
-      schnorrNonceReuseEavesdropAdversary n) = 1 := by
-  simp [schnorrNonceReuseEavesdropGame_eq_pure_true setup k hc, Game.succProbability]
+      schnorrNonceReuseEavesdropAdversary n) = 1 :=
+  Game.succProbability_eq_one_iff.mpr (schnorrNonceReuseEavesdropGame_eq_pure_true setup k hc)
 
 /-- **Arbitrary-`{Within}` nonce-reuse eavesdropping refutation:** concrete security below `1`
 fails whenever `Within` admits `schnorrNonceReuseEavesdropAdversary`. -/
@@ -535,11 +574,8 @@ theorem one_sub_le_succProbability_schnorrNonceReuseUniformEavesdropGame (setup 
       _ = (2 ^ k n : ℝ≥0∞)⁻¹ := by
           rw [Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, Fintype.card_fun,
             Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-  have hfail_nnreal : Game.failProbability (F.schnorrNonceReuseUniformEavesdropGame setup k
-      schnorrNonceReuseEavesdropAdversary n) ≤ (1 : ℝ≥0) / 2 ^ k n := by
-    ennreal_to_nnreal [Game.failProbability, one_div] using hfail
-  have hsum := Game.succProbability_add_failProbability
-    (F.schnorrNonceReuseUniformEavesdropGame setup k schnorrNonceReuseEavesdropAdversary n)
-  exact tsub_le_iff_right.mpr (hsum.symm.le.trans (add_le_add le_rfl hfail_nnreal))
+  exact Game.one_sub_le_succProbability_of_failProbability_le
+    (Game.failProbability_le_iff_apply_false_le.mpr
+      (by simpa [one_div, ENNReal.coe_inv (pow_ne_zero _ two_ne_zero)] using hfail))
 
 end Cslib.Crypto.PrimeOrderGroupFamily

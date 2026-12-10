@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.HashFamily.WordRAM.MaskedLimbInsert
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Runtime-Parameterized `ReducedKWise` Hashing on the Resizable Word RAM
@@ -238,8 +239,9 @@ private theorem evalHashGenProg_aux {w U w₀ b b' k hashBase scratchBase : ℕ}
   have hL_le : rLimbs w₀ b b' ≤ 54 := reducedLimbCount_le _
   have hu_lt_w0 : u.val < 2 ^ w₀ := lt_of_lt_of_le u.isLt hU
   have hα_eq : s₀.mem hashBase = θ.1.val := hrep.2.1
-  have hhb_lt : hashBase < s₀.frontier := by
-    unfold ReducedKWise.space ReducedKWise.seedWords at hfr_h; omega
+  have hhb_lt : hashBase < s₀.frontier :=
+    lt_of_lt_of_le (Nat.lt_add_of_pos_right (Nat.add_pos_left (Nat.add_pos_left Nat.one_pos _) _))
+      hfr_h
   have hr_eq : (Memory.spec 0).clientResult s₀ (reduceKeyGenProg (hp, hashBase, u.val)) =
       r.val := by
     change oddMulModWord w₀ (s₀.mem hashBase) u.val >>> (w₀ - min w₀ (3 * b)) = r.val
@@ -327,8 +329,7 @@ theorem realizesBounded_evalHashGen :
     rcases d with ⟨hp, hashBase, scratchBase, uVal⟩
     obtain ⟨U, w₀, b, b', k, θ, u, hw₀_pos, hw₀, hU, hb', hk_pos, hc_lt, rfl, rfl,
       hfr_h, hfit_h, hfr_s, hfit_s, hdisj, hrep⟩ := h
-    dsimp only [hpL0_mk, hpK_mk, hpB'_mk] at *
-    dsimp only [accWords, prodWords, scratchWords] at *
+    dsimp only [hpL0_mk, hpK_mk, hpB'_mk, accWords, prodWords, scratchWords] at *
     have hL_le : rLimbs w₀ b b' ≤ 54 := reducedLimbCount_le _
     have h2L0 : 2 * rHalf w₀ b b' = rLimbs w₀ b b' := rfl
     obtain ⟨_, hrk_pre, hsafe_z, hsafe_h, hsafe_p, _⟩ :=
@@ -341,7 +342,7 @@ theorem realizesBounded_evalHashGen :
       rw [hrep.2.1, show w₀ - min w₀ (3 * b) = w₀ - 3 * b by omega]
       exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀_pos θ.1 u)
   all_goals try exact hrk_pre
-  all_goals try exact hfit_s.of_le (by omega)
+  all_goals try fits
   all_goals first
     | (rw [h2L0]; exact iterationSafe_imp hsafe_z (fun _ => rfl) (fun _ _ hs => hs))
     | (rw [hr_eq]; exact iterationSafe_imp hsafe_h (fun _ => rfl) (fun _ _ hs => hs))
@@ -386,10 +387,9 @@ private theorem mem_support_randFillRPMF {r bits arrBase len : ℕ} {rPtr rVal :
         exact k.isLt.trans_le (Nat.sub_add_cancel Nat.one_le_two_pow).le
       · simpa only [show arrBase + 1 + (i - 1) = arrBase + i by omega] using hlt (i - 1) (by omega)
     · rw [hframe a (by omega)]
-      simp only [RData.set_mem, RData.write_mem, Function.update_of_ne (by omega : a ≠ arrBase)]
+      update_simp [RData.set_mem, RData.write_mem]
     · rw [hregs j hj1 hj2]
-      simp only [RData.set_regs, RData.write_regs, Function.update_of_ne hj1,
-        Function.update_of_ne hj2]
+      update_simp [RData.set_regs, RData.write_regs]
 
 private theorem map_extractSlice_randFillRPMF {r : ℕ} (rPtr rVal : Fin r) (bits arrBase len : ℕ)
     (x : RData r) :
@@ -450,8 +450,8 @@ private theorem randFillRLoop_execRCodeDist {r w L_peak bits arrBase : ℕ} (len
           (.of_demonicExec (RDemonicExec.exactBin
             (x := (x.set rVal k.val).write ((x.set rVal k.val).regs rPtr)
               ((x.set rVal k.val).regs rVal)) (v := arrBase + 1) hL
-            (by simp [BinOp.evalExact, hne_pv, hne_ov, hptr, hone])
-            (hfit_end.of_le (by omega))))).congr_dist ?_ (by norm_num)
+            (by simp [BinOp.evalExact, hne_pv, hne_ov, hptr, hone]) (by fits)))).congr_dist ?_
+            (by norm_num)
         simp [hne_pv, hptr]
       · rw [PMF.bind_map]
         simp only [PMF.map, Function.comp_def, RData.set_regs, Function.update_self]
@@ -580,13 +580,12 @@ theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}
     refine ⟨hfr2.trans hfr1, ReducedKWise.seedRep_extractSeed ?_ hlt2, fun a ha => ?_,
       fun j hj => ?_⟩
     · rw [hframe2 hashBase (Or.inl (by omega))]
-      change y1.mem hashBase < 2 ^ (w₀ - 1)
-      simpa using hlt1 0 Nat.one_pos
+      simpa [x2] using hlt1 0 Nat.one_pos
     · exact (hframe2 a (by omega)).trans (hframe1 a (by omega))
     · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hj
       obtain ⟨hjp, hje, hjm, hjo, hjv⟩ := hj
-      rw [hreg2 j hjp hjv]
-      simp only [x2, RData.set_regs, Function.update_of_ne hjm, Function.update_of_ne hje,
-        Function.update_of_ne hjp, hreg1 j hjp hjv, x1, Function.update_of_ne hjo]
+      rw [hreg2 j hjp hjv, show (x2 y1).regs j = y1.regs j by update_simp [x2, RData.set_regs],
+        hreg1 j hjp hjv]
+      update_simp [x1, RData.set_regs]
 
 end Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise

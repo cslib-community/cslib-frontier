@@ -38,33 +38,23 @@ theorem exec_power {w B E : ℕ} (x : Data 16)
     ∃ y, ExecWithin w power x y (4 * E + 2) ∧
       y.regs envelope = B ^ E ∧ y.regs remaining = 0 ∧
       (∀ i, i ≠ envelope → i ≠ remaining → y.regs i = x.regs i) ∧ y.mem = x.mem := by
-  refine WP.exists_execWithin ?_
   unfold power
-  refine WP.loop_invariant
+  wram_loop_invariant
     (fun y => y.regs remaining ≤ E ∧ y.regs envelope = B ^ (E - y.regs remaining) ∧ y.mem = x.mem)
-    (fun y => y.regs remaining) (T := 2)
-    ⟨by omega, by simp only [hc, hv, Nat.sub_self, pow_zero], rfl⟩
-    (fun v m ⟨hyc, hyv, hym⟩ hlt => by
-      wram_simp at hyc hyv
-      have hcpos : 0 < v remaining := by
-        have hyz : (x.havoc powerBody v m).regs zero = 0 := by regs_frame
-        wram_simp [Cond.holds_lt, hyz] at hlt
-        exact hlt
-      have hexp : E - v remaining + 1 = E - (v remaining - 1) := by omega
-      have hmul : Fits w (B ^ (E - v remaining) * B) := by
-        rw [← pow_succ]
-        exact hfit.of_le (Nat.pow_le_pow_right hB (by omega))
-      wram_exec * [powerBody, hyv, hmul]
-      exact ⟨⟨by wram_simp; omega, by wram_simp [hyv]; rw [← pow_succ, hexp],
-        by wram_simp [hym]⟩, by wram_simp; omega⟩)
-    (fun v m ⟨hyc, hyv, hym⟩ hstop => by
-      have hyz : (x.havoc powerBody v m).regs zero = 0 := by regs_frame
-      have hy0 : (x.havoc powerBody v m).regs remaining = 0 := by
-        change ¬(x.havoc powerBody v m).regs zero < (x.havoc powerBody v m).regs remaining at hstop
-        omega
-      refine ⟨by omega, by simpa only [hy0, Nat.sub_zero] using hyv, hy0, fun i hie hir => ?_, hym⟩
-      exact Data.havoc_regs_of_preserves
-        ((by decide : ∀ i : Fin 16, i ≠ envelope → i ≠ remaining → powerBody.Preserves i)
-          i hie hir) x v m)
+    measure (fun y => y.regs remaining) cost 2 [hc, hv, hz, Nat.sub_self, pow_zero]
+  · intro v m ⟨hyc, hyv, hym⟩ hlt
+    have hexp : E - v remaining + 1 = E - (v remaining - 1) := by omega
+    have hmul : Fits w (B ^ (E - v remaining) * B) := by
+      rw [← pow_succ]
+      exact hfit.of_le (Nat.pow_le_pow_right hB (by omega))
+    wram_exec * [powerBody, hyv, hmul]
+    exact ⟨⟨by wram_simp; omega, by wram_simp [hyv]; rw [← pow_succ, hexp],
+      by wram_simp [hym]⟩, by wram_simp; omega⟩
+  · intro v m ⟨hyc, hyv, hym⟩ hstop
+    have hy0 : v remaining = 0 := by omega
+    refine ⟨by omega, by simpa only [hy0, Nat.sub_zero] using hyv, hy0, fun i hie hir => ?_, hym⟩
+    exact Data.havoc_regs_of_preserves
+      ((by decide : ∀ i : Fin 16, i ≠ envelope → i ≠ remaining → powerBody.Preserves i)
+        i hie hir) x v m
 
 end Cslib.Algorithms.WordRAM.ThreeSum.Decision

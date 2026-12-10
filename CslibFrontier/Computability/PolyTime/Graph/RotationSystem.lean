@@ -157,8 +157,7 @@ encodings, without an assumed checker, recognizer, or well-formedness hypothesis
 private theorem componentStep_polyTime :
     ComputableInPolyTime (fun p : Graph × List ℕ => componentStep p.1 p.2)
       (encProd encGraph (encList encNat)) (encList encNat) := by
-  unfold componentStep encGraph
-  fun_prop
+  polytime [componentStep, encGraph]
 
 /-- Breadth-first expansion is native polynomial-time; the accumulated list grows by at most
 one copy of the declared vertex list per iteration, including on malformed graphs. -/
@@ -187,8 +186,6 @@ private theorem componentBool_polyTime {α : Type} {enc : α ↪ List Bool}
 attribute [local fun_prop] componentBool_polyTime
 
 private theorem reverseIndex_polyTime : ComputableInPolyTime reverseIndex encNat encNat := by
-  have heq : ComputableInPolyTime (fun i : ℕ => decide (i % 2 = 0)) encNat encBool :=
-    (ComputableInPolyTime.binary_mod' .id' (.const 2)).decide_eq' (.const 0)
   polytime [reverseIndex]
 
 attribute [local fun_prop] reverseIndex_polyTime
@@ -199,10 +196,7 @@ binary successors; no validity or endpoint-declaration premise is used. -/
 theorem faceTable_polyTime :
     ComputableInPolyTime (fun p : Graph × RotationCertificate => faceTable p.1 p.2)
       encGraphRotationCertificate (encList encNat) := by
-  unfold faceTable encGraphRotationCertificate
-  apply ComputableInPolyTime.mapWithInput (encA := encNat) (by fun_prop)
-  exact ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop))
+  polytime [faceTable, encGraphRotationCertificate]
 
 private theorem faceTable_polyTime_comp {α : Type} {enc : α ↪ List Bool}
     {G : α → Graph} {c : α → RotationCertificate}

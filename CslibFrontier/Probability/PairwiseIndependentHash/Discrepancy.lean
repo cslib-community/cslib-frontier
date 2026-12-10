@@ -12,6 +12,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PairwiseIndependentHash
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
 
@@ -118,11 +119,7 @@ theorem expect_sq_weighted_sign_sum [Fintype α] [Nonempty α] {H : ι → α �
   have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   have hexp (i : ι) : (∑ a : α, w a * BitString.signVal (H i a)) ^ 2 =
       ∑ a : α, ∑ b : α, (w a * w b) * (BitString.signVal (H i a) * BitString.signVal (H i b)) := by
-    rw [sq, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    ring
+    sum_ring
   simp_rw [hexp]
   rw [Finset.sum_comm]
   have hinner (a : α) :

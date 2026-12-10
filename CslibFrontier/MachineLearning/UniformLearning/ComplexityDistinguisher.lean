@@ -30,6 +30,7 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -484,10 +485,8 @@ private theorem eval_run_distinguisher_true {j : ℕ} {Control : Type}
         {w | (#{x : BitString n | hypothesisValue w x = g x} : ℝ) <
           2 ^ n / 2 + 2 ^ n / (n : ℝ) ^ k} := by
   rw [eval_run_distinguisher, eval_runOracle_eq_of_halted machine g (encUnary n) hT hhalt,
-    ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  congr 1
-  ext w
-  simp [threshold_iff hn]
+    Probability.PMF.map_decide_apply_true]
+  simp only [threshold_iff hn]
 
 /-- **Non-trivial learners give complexity distinguishers** [OliveiraSanthanam2017, Theorem 8,
 (1) ⇒ (5)]. If `C` has non-trivial learners, then it has a complexity distinguisher running in time

@@ -70,8 +70,7 @@ theorem computableInPolyTime_coinBudget {α : Type} {encode : α ↪ List Bool}
     (hlength : ComputableInPolyTime length encode encUnary) :
     ComputableInPolyTime (fun a => coinBudget c d (parameter a) (length a))
       encode encUnary := by
-  unfold coinBudget
-  fun_prop
+  realize_ppt [coinBudget]
 
 /-- Call the saved-coin predictor on the complete public observation. -/
 def predictWithCoins (evaluate : (ℕ × List Bool) → List Bool → Bool) (n : ℕ)
@@ -95,9 +94,8 @@ theorem computableInPolyTime_predictWithCoins {α : Type} {encode : α ↪ List 
     (hcoins : ComputableInPolyTime coins encode encBits)
     (hquery : ComputableInPolyTime query encode encBits) :
     ComputableInPolyTime (fun a => predictWithCoins (evaluate a) (parameter a) (image a)
-      (index a) (matrix a) (digest a) (coins a) (query a)) encode encBool :=
-  hevaluate.comp <| ((ComputableInPolyTime.of_eq fun _ => rfl).prod
-    (hparameter.prod (by fun_prop))).prod hcoins
+      (index a) (matrix a) (digest a) (coins a) (query a)) encode encBool := by
+  realize_ppt [predictWithCoins]
 
 /-- Guess the unknown hash value and decode, using the same predictor coins for every query. -/
 noncomputable def wordInverter (f : List Bool → List Bool)

@@ -505,36 +505,44 @@ private theorem encList_getElem?_inSpace {ε : Type} (encE : ε ↪ List Bool) :
 
 /-- The input to Borodin's circuit evaluator: an input bit word and a single-output De Morgan
 circuit. -/
-private abbrev EvalInput := List Bool × (Σ n, Circuit signature n 1)
+private structure EvalInput where
+  /-- Input bit word. -/
+  bits : List Bool
+  /-- Single-output De Morgan circuit bundled with its input count. -/
+  circ : Σ n, Circuit signature n 1
 
-/-- The canonical encoding of `(x, ⟨n, c⟩)`: framed input bits followed by `encCircuit 1`. -/
-private abbrev encEvalInput : EvalInput ↪ List Bool := encProd encBits (encCircuit 1)
+/-- The canonical encoding of `⟨x, ⟨n, c⟩⟩`: framed input bits followed by `encCircuit 1`,
+bit-for-bit identical to `encProd encBits (encCircuit 1)`. -/
+private enc_structure encEvalInput : EvalInput logspace where
+  bits : encBits,
+  circ : (encCircuit 1)
 
-private theorem length_encNat_wire_le (a : EvalInput) {w : ℕ} (hw : w < a.2.1 + a.2.2.size) :
+private theorem length_encNat_wire_le (a : EvalInput) {w : ℕ} (hw : w < a.circ.1 + a.circ.2.size) :
     (encNat w).length ≤ Nat.log2 (encEvalInput a).length + 2 := by
-  have hn : a.2.1 ≤ (encEvalInput a).length :=
-    (le_length_encCircuit a.2).trans (by simp [encEvalInput])
-  have hs : a.2.2.size ≤ (encEvalInput a).length :=
-    (Circuit.size_le_length_encCircuit encOp a.2).trans (by simp [encEvalInput])
+  have hn : a.circ.1 ≤ (encEvalInput a).length :=
+    (le_length_encCircuit a.circ).trans (by simp [encEvalInput_apply, encEvalInputFields])
+  have hs : a.circ.2.size ≤ (encEvalInput a).length :=
+    (Circuit.size_le_length_encCircuit encOp a.circ).trans
+      (by simp [encEvalInput_apply, encEvalInputFields])
   have hlog := length_encNat_le_log2 (show w ≤ 2 * (encEvalInput a).length by omega)
   have h2 := log2_two_mul_le (encEvalInput a).length
   omega
 
 private theorem evalInputCode_logSpace :
-    ComputableInLogSpace (fun a : EvalInput => a.2.2.code) encEvalInput encCode := by
-  have hcirc : ComputableInLogSpace (fun a : EvalInput => a.2) encEvalInput (encCircuit 1) :=
-    ComputableInLogSpace.snd encBits (encCircuit 1)
+    ComputableInLogSpace (fun a : EvalInput => a.circ.2.code) encEvalInput encCode := by
+  have hcirc : ComputableInLogSpace (fun a : EvalInput => a.circ) encEvalInput (encCircuit 1) := by
+    logspace
   have hcode : ComputableInLogSpace (fun c : Σ n, Circuit signature n 1 => c.2.code)
       (encCircuit 1) encCode :=
     ComputableInLogSpace.of_dropDelimited fun c => by simp [encCircuit_apply, encProd_apply]
   exact hcode.comp hcirc
 
 private theorem length_encGate_mem_le (a : EvalInput) {g : Op × List ℕ}
-    (hg : g ∈ a.2.2.code.1) :
+    (hg : g ∈ a.circ.2.code.1) :
     (encGate g).length ≤ 19 + 4 * Nat.log2 (encEvalInput a).length := by
   rw [Circuit.code, Program.code_eq_ofFn_lines] at hg
   obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hg
-  set line := a.2.2.program.lines j
+  set line := a.circ.2.program.lines j
   have hop : (encOp line.op).length ≤ 4 := by
     cases line.op with
     | const b => cases b <;> decide
@@ -555,73 +563,73 @@ private theorem length_encGate_mem_le (a : EvalInput) {g : Op × List ℕ}
   omega
 
 private theorem inputCount_inSpace :
-    ComputableInSpace (fun a : EvalInput => a.2.1) encEvalInput encNat
+    ComputableInSpace (fun a : EvalInput => a.circ.1) encEvalInput encNat
       fun a => Nat.log2 (encEvalInput a).length := by
-  have hlogU : ComputableInLogSpace (fun a : EvalInput => a.2.1) encEvalInput encUnary :=
+  have hlogU : ComputableInLogSpace (fun a : EvalInput => a.circ.1) encEvalInput encUnary :=
     (ComputableInLogSpace.of_undelimit (encIn := encCircuit 1) (encOut := encUnary)
       (f := fun c : Σ n, Circuit signature n 1 => c.1) fun c => by
         simp [encCircuit_apply, encProd_apply]).comp
-      (ComputableInLogSpace.snd encBits (encCircuit 1))
+      (by logspace : ComputableInLogSpace EvalInput.circ encEvalInput (encCircuit 1))
   refine (ComputableInLogSpace.unaryToBinary hlogU).inSpace_of_length_log ⟨1, fun a => ?_⟩
   rw [one_mul]
   exact length_encNat_le_log2
-    ((le_length_encCircuit a.2).trans (by simp [encEvalInput]))
+    ((le_length_encCircuit a.circ).trans (by simp [encEvalInput_apply, encEvalInputFields]))
 
 private theorem outWire_inSpace :
-    ComputableInSpace (fun a : EvalInput => (a.2.2.outputs 0).toNat) encEvalInput encNat
+    ComputableInSpace (fun a : EvalInput => (a.circ.2.outputs 0).toNat) encEvalInput encNat
       fun a => Nat.log2 (encEvalInput a).length := by
-  have hhead : ComputableInLogSpace (fun a : EvalInput => a.2.2.code.2.headD 0)
+  have hhead : ComputableInLogSpace (fun a : EvalInput => a.circ.2.code.2.headD 0)
       encEvalInput encNat := by
     have := evalInputCode_logSpace
     logspace
-  have hhead_eq (a : EvalInput) : a.2.2.code.2.headD 0 = (a.2.2.outputs 0).toNat := by
+  have hhead_eq (a : EvalInput) : a.circ.2.code.2.headD 0 = (a.circ.2.outputs 0).toNat := by
     simp [Circuit.code]
   refine (hhead.congr_fun fun a => (hhead_eq a).symm).inSpace_of_length_log ⟨3, fun a => ?_⟩
-  exact (length_encNat_wire_le a (Wire.toNat_lt (a.2.2.outputs 0))).trans (by omega)
+  exact (length_encNat_wire_le a (Wire.toNat_lt (a.circ.2.outputs 0))).trans (by omega)
 
 private theorem readInputBit_inSpace :
-    ComputableInSpace (fun p : ℕ × EvalInput => p.2.1.getD p.1 false)
+    ComputableInSpace (fun p : ℕ × EvalInput => p.2.bits.getD p.1 false)
       (encProd encNat encEvalInput) encBool
       fun p => (encNat p.1).length + Nat.log2 (encEvalInput p.2).length := by
-  have hlog : ComputableInLogSpace (fun p : ℕ × EvalInput => p.2.1[p.1]?)
+  have hlog : ComputableInLogSpace (fun p : ℕ × EvalInput => p.2.bits[p.1]?)
       (encProd encNat encEvalInput) (encSilentOption encBool) :=
     computableInLogSpace_bitsGetElem?.comp' (by logspace : ComputableInLogSpace
-      (fun p : ℕ × EvalInput => (p.2.1, p.1)) (encProd encNat encEvalInput)
+      (fun p : ℕ × EvalInput => (p.2.bits, p.1)) (encProd encNat encEvalInput)
       (encProd encBits encNat))
-  have hopt : ComputableInSpace (fun p : ℕ × EvalInput => p.2.1[p.1]?)
+  have hopt : ComputableInSpace (fun p : ℕ × EvalInput => p.2.bits[p.1]?)
       (encProd encNat encEvalInput) (encSilentOption encBool)
       fun p => (encNat p.1).length + Nat.log2 (encEvalInput p.2).length :=
     hlog.inSpace_context ⟨2, fun p => by
-      cases h : p.2.1[p.1]? <;> simp [h, encSilentOption]⟩
+      cases h : p.2.bits[p.1]? <;> simp [h, encSilentOption]⟩
   exact (budget_optionGetD false hopt).of_enc_eq fun p => by
     simp [List.getD_eq_getElem?_getD]
 
 private theorem readGate_inSpace :
-    ComputableInSpace (fun p : ℕ × EvalInput => p.2.2.2.code.1[p.1]?)
+    ComputableInSpace (fun p : ℕ × EvalInput => p.2.circ.2.code.1[p.1]?)
       (encProd encNat encEvalInput) (encSilentOption encGate)
       fun p => (encNat p.1).length + Nat.log2 (encEvalInput p.2).length := by
-  have hgates : ComputableInLogSpace (fun p : ℕ × EvalInput => (p.1, p.2.2.2.code.1))
+  have hgates : ComputableInLogSpace (fun p : ℕ × EvalInput => (p.1, p.2.circ.2.code.1))
       (encProd encNat encEvalInput) (encProd encNat (encList encGate)) := by
     have := evalInputCode_logSpace.comp' (ComputableInLogSpace.snd encNat encEvalInput)
     logspace
   refine ((encList_getElem?_inSpace encGate).comp_logSpace hgates).weaken ⟨25, fun p => ?_⟩
-  have hlen_gates : (encList encGate p.2.2.2.code.1).length ≤ (encEvalInput p.2).length := by
-    have : (encEvalInput p.2).length = 2 * p.2.1.length + 1 +
-        (2 * p.2.2.1 + 1 + (2 * (encList encGate p.2.2.2.code.1).length + 1 +
-          (encList encNat p.2.2.2.code.2).length)) := by
-      simp [encEvalInput, encCircuit_apply, encCode]
+  have hlen_gates : (encList encGate p.2.circ.2.code.1).length ≤ (encEvalInput p.2).length := by
+    have : (encEvalInput p.2).length = 2 * p.2.bits.length + 1 +
+        (2 * p.2.circ.1 + 1 + (2 * (encList encGate p.2.circ.2.code.1).length + 1 +
+          (encList encNat p.2.circ.2.code.2).length)) := by
+      simp [encEvalInput_apply, encEvalInputFields, encCircuit_apply, encCode]
     omega
-  have hlog_g : Nat.log2 (encList encGate p.2.2.2.code.1).length ≤
+  have hlog_g : Nat.log2 (encList encGate p.2.circ.2.code.1).length ≤
       Nat.log2 (encEvalInput p.2).length := by
     simpa only [Nat.log2_eq_log_two] using Nat.log_mono_right hlen_gates
-  have hel : (p.2.2.2.code.1[p.1]?.elim 0 fun e => (encGate e).length) ≤
+  have hel : (p.2.circ.2.code.1[p.1]?.elim 0 fun e => (encGate e).length) ≤
       19 + 4 * Nat.log2 (encEvalInput p.2).length := by
-    cases h : p.2.2.2.code.1[p.1]? with
+    cases h : p.2.circ.2.code.1[p.1]? with
     | none => simp
     | some g => exact length_encGate_mem_le p.2 (List.mem_of_getElem? h)
   have hlog_in := log2_length_encProd_le encNat encEvalInput p
-  change (encNat p.1).length + Nat.log2 (encList encGate p.2.2.2.code.1).length +
-      (p.2.2.2.code.1[p.1]?.elim 0 fun e => (encGate e).length) +
+  change (encNat p.1).length + Nat.log2 (encList encGate p.2.circ.2.code.1).length +
+      (p.2.circ.2.code.1[p.1]?.elim 0 fun e => (encGate e).length) +
       Nat.log2 (encProd encNat encEvalInput p).length ≤
     25 * ((encNat p.1).length + Nat.log2 (encEvalInput p.2).length + 1)
   omega
@@ -653,32 +661,45 @@ private theorem length_encList_encEvalFrame_le (path : List EvalFrame) :
   have h := length_encList_le encEvalFrame path (b := 2) fun f _ => length_encEvalFrame_le f
   omega
 
+/-- Private wire-and-frame step argument `(wire, frame)` for `wireStep`. -/
+private structure WireStepArg where
+  /-- Current wire index (binary-encoded). -/
+  wire : ℕ
+  /-- Direction frame to follow downward. -/
+  frame : EvalFrame
+
+/-- Private right-nested encoding of `WireStepArg` (`wire` binary, `frame`), bit-for-bit identical
+to `encProd encNat encEvalFrame`. -/
+private enc_structure encWireStepArg : WireStepArg logspace where
+  wire : encNat,
+  frame : encEvalFrame
+
 /-- One downward step along a frame from wire `w`: inputs stay fixed, and gate wires advance to
 argument `0` (for `.left`) or argument `1` (for `.rightWithFalse` / `.rightWithTrue`). -/
-private def wireStep (p : (ℕ × EvalFrame) × EvalInput) : ℕ :=
-  if p.1.1 < p.2.2.1 then p.1.1
+private def wireStep (p : WireStepArg × EvalInput) : ℕ :=
+  if p.1.wire < p.2.circ.1 then p.1.wire
   else
-    match p.2.2.2.code.1[p.1.1 - p.2.2.1]? with
+    match p.2.circ.2.code.1[p.1.wire - p.2.circ.1]? with
     | none => 0
-    | some g => g.2.getD (match p.1.2 with | .left => 0 | _ => 1) 0
+    | some g => g.2.getD (match p.1.frame with | .left => 0 | _ => 1) 0
 
 private theorem wireStep_lt (w : ℕ) (f : EvalFrame) (a : EvalInput)
-    (hw : w < a.2.1 + a.2.2.size) : wireStep ((w, f), a) < a.2.1 + a.2.2.size := by
+    (hw : w < a.circ.1 + a.circ.2.size) : wireStep (⟨w, f⟩, a) < a.circ.1 + a.circ.2.size := by
   unfold wireStep
   dsimp only
   split_ifs with hlt
   · exact hw
-  · cases hget : a.2.2.code.1[w - a.2.1]? with
+  · cases hget : a.circ.2.code.1[w - a.circ.1]? with
     | none => exact Nat.zero_lt_of_lt hw
     | some g =>
       dsimp only
       set idx := match f with | .left => 0 | _ => 1
       by_cases hidx : idx < g.2.length
       · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx, Option.getD_some]
-        have hmem : g ∈ a.2.2.code.1 := List.mem_of_getElem? hget
+        have hmem : g ∈ a.circ.2.code.1 := List.mem_of_getElem? hget
         rw [Circuit.code, Program.code_eq_ofFn_lines] at hmem
         obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hmem
-        have hmem2 : (a.2.2.program.lines k).code.2[idx] ∈ (a.2.2.program.lines k).code.2 :=
+        have hmem2 : (a.circ.2.program.lines k).code.2[idx] ∈ (a.circ.2.program.lines k).code.2 :=
           List.getElem_mem hidx
         dsimp only [Line.code] at hmem2 ⊢
         obtain ⟨arg, harg⟩ := List.mem_ofFn.mp hmem2
@@ -689,86 +710,95 @@ private theorem wireStep_lt (w : ℕ) (f : EvalFrame) (a : EvalInput)
         exact Nat.zero_lt_of_lt hw
 
 private theorem wireStep_inSpace :
-    ComputableInSpace wireStep (encProd (encProd encNat encEvalFrame) encEvalInput) encNat
-      fun p => (encProd encNat encEvalFrame p.1).length + Nat.log2 (encEvalInput p.2).length := by
-  let encR := encProd encNat encEvalFrame
-  let B : (ℕ × EvalFrame) × EvalInput → ℕ :=
-    fun p => (encR p.1).length + Nat.log2 (encEvalInput p.2).length
-  have : ComputableInSpace (fun p : (ℕ × EvalFrame) × EvalInput => p.1)
-      (encProd encR encEvalInput) encR B := budget_registers (.refl _)
-  have : ComputableInSpace (fun p : (ℕ × EvalFrame) × EvalInput => p.2.2.1)
-      (encProd encR encEvalInput) encNat B :=
+    ComputableInSpace wireStep (encProd encWireStepArg encEvalInput) encNat
+      fun p => (encWireStepArg p.1).length + Nat.log2 (encEvalInput p.2).length := by
+  let B : WireStepArg × EvalInput → ℕ :=
+    fun p => (encWireStepArg p.1).length + Nat.log2 (encEvalInput p.2).length
+  have : ComputableInSpace (fun p : WireStepArg × EvalInput => p.1)
+      (encProd encWireStepArg encEvalInput) encWireStepArg B := budget_registers (.refl _)
+  have : ComputableInSpace (fun p : WireStepArg × EvalInput => p.2.circ.1)
+      (encProd encWireStepArg encEvalInput) encNat B :=
     budget_ofInput inputCount_inSpace (.refl _) (.of_le fun _ => Nat.le_add_left _ _)
   have : ComputableInSpace
-      (fun p : (ℕ × EvalFrame) × EvalInput => p.2.2.2.code.1[p.1.1 - p.2.2.1]?)
-      (encProd encR encEvalInput) (encSilentOption encGate) B :=
-    bindWith_context (encR := encR) (encA := encEvalInput) (by space) readGate_inSpace
-  refine (by space : ComputableInSpace (fun p : (ℕ × EvalFrame) × EvalInput =>
-      if p.1.1 < p.2.2.1 then p.1.1
-      else if (p.2.2.2.code.1[p.1.1 - p.2.2.1]?).isSome then
-        ((p.2.2.2.code.1[p.1.1 - p.2.2.1]?).getD (.const false, [])).2.getD
-          (match p.1.2 with | .left => 0 | _ => 1) 0
-      else 0) (encProd encR encEvalInput) encNat B).of_enc_eq fun p => by
+      (fun p : WireStepArg × EvalInput => p.2.circ.2.code.1[p.1.wire - p.2.circ.1]?)
+      (encProd encWireStepArg encEvalInput) (encSilentOption encGate) B :=
+    bindWith_context (encR := encWireStepArg) (encA := encEvalInput) (by space) readGate_inSpace
+  refine (by space : ComputableInSpace (fun p : WireStepArg × EvalInput =>
+      if p.1.wire < p.2.circ.1 then p.1.wire
+      else if (p.2.circ.2.code.1[p.1.wire - p.2.circ.1]?).isSome then
+        ((p.2.circ.2.code.1[p.1.wire - p.2.circ.1]?).getD (.const false, [])).2.getD
+          (match p.1.frame with | .left => 0 | _ => 1) 0
+      else 0) (encProd encWireStepArg encEvalInput) encNat B).of_enc_eq fun p => by
     unfold wireStep
-    by_cases hlt : p.1.1 < p.2.2.1
+    by_cases hlt : p.1.wire < p.2.circ.1
     · simp only [hlt, ↓reduceIte]
     · simp only [hlt, ↓reduceIte]
-      cases h : p.2.2.2.code.1[p.1.1 - p.2.2.1]? <;> simp
+      cases h : p.2.circ.2.code.1[p.1.wire - p.2.circ.1]? <;> simp
 
 /-- Walk down from the circuit's output wire along `path` (stored innermost-frame-first, so we walk
 `path.reverse`). -/
 private def walkPath (p : List EvalFrame × EvalInput) : ℕ :=
-  p.1.reverse.foldl (fun w f => wireStep ((w, f), p.2)) (p.2.2.2.outputs 0).toNat
+  p.1.reverse.foldl (fun w f => wireStep (⟨w, f⟩, p.2)) (p.2.circ.2.outputs 0).toNat
 
 private theorem walkPath_cons (f : EvalFrame) (rest : List EvalFrame) (a : EvalInput) :
-    walkPath (f :: rest, a) = wireStep ((walkPath (rest, a), f), a) := by
+    walkPath (f :: rest, a) = wireStep (⟨walkPath (rest, a), f⟩, a) := by
   simp [walkPath, List.reverse_cons, List.foldl_append]
 
-private def walkStep (q : (List EvalFrame × ℕ) × (List EvalFrame × EvalInput)) :
-    Option (List EvalFrame × ℕ) :=
-  match q.1.1 with
+/-- Private loop state `(frames, wire)` for top-down path recomputation `walkStep`. -/
+private structure WalkState where
+  /-- Remaining path frames to descend (outermost first). -/
+  frames : List EvalFrame
+  /-- Current wire index (binary-encoded). -/
+  wire : ℕ
+
+/-- Private right-nested encoding of `WalkState` (`frames`, `wire` binary), bit-for-bit identical
+to `encProd (encList encEvalFrame) encNat`. -/
+private enc_structure encWalkState : WalkState logspace where
+  frames : (encList encEvalFrame),
+  wire : encNat
+
+private def walkStep (q : WalkState × (List EvalFrame × EvalInput)) : Option WalkState :=
+  match q.1.frames with
   | [] => none
-  | f :: rest => some (rest, wireStep ((q.1.2, f), q.2.2))
+  | f :: rest => some ⟨rest, wireStep (⟨q.1.wire, f⟩, q.2.2)⟩
 
 private theorem walkStep_inSpace :
     ComputableInSpace walkStep
-      (encProd (encProd (encList encEvalFrame) encNat)
-        (encProd (encList encEvalFrame) encEvalInput))
-      (encSilentOption (encProd (encList encEvalFrame) encNat))
-      fun q => (encProd (encList encEvalFrame) encNat q.1).length +
+      (encProd encWalkState (encProd (encList encEvalFrame) encEvalInput))
+      (encSilentOption encWalkState)
+      fun q => (encWalkState q.1).length +
         Nat.log2 (encProd (encList encEvalFrame) encEvalInput q.2).length := by
   let encCtx := encProd (encList encEvalFrame) encEvalInput
-  let encW := encProd (encList encEvalFrame) encNat
-  let B : (List EvalFrame × ℕ) × (List EvalFrame × EvalInput) → ℕ :=
-    fun q => (encW q.1).length + Nat.log2 (encCtx q.2).length
-  have : ComputableInSpace (fun q : (List EvalFrame × ℕ) × (List EvalFrame × EvalInput) =>
-      q.1) (encProd encW encCtx) encW B := budget_registers (.refl _)
+  let B : WalkState × (List EvalFrame × EvalInput) → ℕ :=
+    fun q => (encWalkState q.1).length + Nat.log2 (encCtx q.2).length
+  have : ComputableInSpace (fun q : WalkState × (List EvalFrame × EvalInput) =>
+      q.1) (encProd encWalkState encCtx) encWalkState B := budget_registers (.refl _)
   have : ComputableInSpace
-      (fun q : (List EvalFrame × ℕ) × (List EvalFrame × EvalInput) =>
-        wireStep ((q.1.2, q.1.1.headD EvalFrame.left), q.2.2))
-      (encProd encW encCtx) encNat B :=
-    bindWith_context_proj (encR := encW) (encA := encCtx) (encA₀ := encEvalInput)
+      (fun q : WalkState × (List EvalFrame × EvalInput) =>
+        wireStep (⟨q.1.wire, q.1.frames.headD EvalFrame.left⟩, q.2.2))
+      (encProd encWalkState encCtx) encNat B :=
+    bindWith_context_proj (encR := encWalkState) (encA := encCtx) (encA₀ := encEvalInput)
       (ComputableInLogSpace.snd (encList encEvalFrame) encEvalInput)
       (fun x => by simp [encCtx]) (by space) wireStep_inSpace
   refine (by space : ComputableInSpace
-      (fun q : (List EvalFrame × ℕ) × (List EvalFrame × EvalInput) =>
-        if q.1.1.isEmpty then none
-        else some (q.1.1.tail, wireStep ((q.1.2, q.1.1.headD EvalFrame.left), q.2.2)))
-      (encProd encW encCtx) (encSilentOption encW) B).of_enc_eq fun q => by
+      (fun q : WalkState × (List EvalFrame × EvalInput) =>
+        if q.1.frames.isEmpty then none
+        else some ⟨q.1.frames.tail, wireStep (⟨q.1.wire, q.1.frames.headD EvalFrame.left⟩, q.2.2)⟩)
+      (encProd encWalkState encCtx) (encSilentOption encWalkState) B).of_enc_eq fun q => by
     unfold walkStep
-    cases q.1.1 <;> rfl
+    cases q.1.frames <;> rfl
 
-private theorem walkPath_budget_inv (p : List EvalFrame × EvalInput) (r : List EvalFrame × ℕ)
-    (hlen_r : (encList encEvalFrame r.1).length ≤ (encList encEvalFrame p.1).length)
-    (hr_lt : r.2 < p.2.2.1 + p.2.2.2.size) :
-    (encProd (encList encEvalFrame) encNat r).length +
+private theorem walkPath_budget_inv (p : List EvalFrame × EvalInput) (r : WalkState)
+    (hlen_r : (encList encEvalFrame r.frames).length ≤ (encList encEvalFrame p.1).length)
+    (hr_lt : r.wire < p.2.circ.1 + p.2.circ.2.size) :
+    (encWalkState r).length +
         Nat.log2 (encProd (encList encEvalFrame) encEvalInput p).length ≤
       10 * ((encList encEvalFrame p.1).length + Nat.log2 (encEvalInput p.2).length + 1) := by
   have hw_len := length_encNat_wire_le p.2 hr_lt
   have hlog_ctx := log2_length_encProd_le (encList encEvalFrame) encEvalInput p
-  have hlen_w : (encProd (encList encEvalFrame) encNat r).length =
-      2 * (encList encEvalFrame r.1).length + 1 + (encNat r.2).length := by
-    simp
+  have hlen_w : (encWalkState r).length =
+      2 * (encList encEvalFrame r.frames).length + 1 + (encNat r.wire).length := by
+    simp [encWalkState_apply, encWalkStateFields]
   rw [hlen_w]
   omega
 
@@ -776,25 +806,25 @@ private theorem walkPath_inSpace :
     ComputableInSpace walkPath (encProd (encList encEvalFrame) encEvalInput) encNat
       fun p => (encList encEvalFrame p.1).length + Nat.log2 (encEvalInput p.2).length := by
   let encCtx := encProd (encList encEvalFrame) encEvalInput
-  let encW := encProd (encList encEvalFrame) encNat
   have hinit : ComputableInSpace
-      (fun p : List EvalFrame × EvalInput => (p.1.reverse, (p.2.2.2.outputs 0).toNat))
-      encCtx encW
+      (fun p : List EvalFrame × EvalInput =>
+        (⟨p.1.reverse, (p.2.circ.2.outputs 0).toNat⟩ : WalkState))
+      encCtx encWalkState
       fun p => (encList encEvalFrame p.1).length + Nat.log2 (encEvalInput p.2).length := by
     have := budget_registers (encR := encList encEvalFrame) (encA := encEvalInput) (.refl _)
     have := budget_ofInput (encR := encList encEvalFrame) outWire_inSpace (.refl _)
       (.of_le fun _ => Nat.le_add_left _ _)
     have := listReverse encEvalFrame
     space
-  let Inv (p : List EvalFrame × EvalInput) (m : ℕ) (r : List EvalFrame × ℕ) : Prop :=
-    m = r.1.length ∧
-      (encList encEvalFrame r.1).length ≤ (encList encEvalFrame p.1).length ∧
-      r.2 < p.2.2.1 + p.2.2.2.size ∧
-      r.1.foldl (fun w f => wireStep ((w, f), p.2)) r.2 = walkPath p
-  have hloop := ComputableInSpace.loopWith_of_invariant (encA := encCtx) (encR := encW)
+  let Inv (p : List EvalFrame × EvalInput) (m : ℕ) (r : WalkState) : Prop :=
+    m = r.frames.length ∧
+      (encList encEvalFrame r.frames).length ≤ (encList encEvalFrame p.1).length ∧
+      r.wire < p.2.circ.1 + p.2.circ.2.size ∧
+      r.frames.foldl (fun w f => wireStep (⟨w, f⟩, p.2)) r.wire = walkPath p
+  have hloop := ComputableInSpace.loopWith_of_invariant (encA := encCtx) (encR := encWalkState)
     (step := walkStep)
-    (init := fun p : List EvalFrame × EvalInput => (p.1.reverse, (p.2.2.2.outputs 0).toNat))
-    (f := fun p : List EvalFrame × EvalInput => ([], walkPath p))
+    (init := fun p : List EvalFrame × EvalInput => ⟨p.1.reverse, (p.2.circ.2.outputs 0).toNat⟩)
+    (f := fun p : List EvalFrame × EvalInput => ⟨[], walkPath p⟩)
     (S := fun p => (encList encEvalFrame p.1).length + Nat.log2 (encEvalInput p.2).length)
     (B := fun p =>
       10 * ((encList encEvalFrame p.1).length + Nat.log2 (encEvalInput p.2).length + 1))
@@ -819,10 +849,12 @@ private theorem walkPath_inSpace :
       cases rem with
       | nil =>
         simp only [List.foldl_nil] at hfold
-        exact Prod.ext rfl hfold
+        exact congrArg (WalkState.mk []) hfold
       | cons f rest => simp [walkStep] at hnone)
     (fun p _ r hinv => walkPath_budget_inv p r hinv.2.1 hinv.2.2.1)
-  refine hloop.snd'.weaken ⟨25, fun p => ?_⟩
+  have hwire : ComputableInSpace WalkState.wire encWalkState encNat
+      fun st => (encWalkState st).length := by space
+  refine (budget_comp_linear hwire hloop).weaken ⟨25, fun p => ?_⟩
   have hlog_ctx := log2_length_encProd_le (encList encEvalFrame) encEvalInput p
   dsimp only [encCtx] at hlog_ctx ⊢
   omega
@@ -859,9 +891,9 @@ private def evalStepDesc (q : EvalState × EvalInput) : EvalState :=
   let st := q.1
   let a := q.2
   let w := walkPath (st.path, a)
-  if w < a.2.1 then ⟨st.path, some (a.1.getD w false), false⟩
+  if w < a.circ.1 then ⟨st.path, some (a.bits.getD w false), false⟩
   else
-    match a.2.2.code.1[w - a.2.1]? with
+    match a.circ.2.code.1[w - a.circ.1]? with
     | none => ⟨[], some false, true⟩
     | some g =>
       match g.1 with
@@ -876,7 +908,7 @@ private def evalStepRet (q : EvalState × EvalInput) : EvalState :=
   | [] => ⟨[], some b, true⟩
   | f :: rest =>
     let pw := walkPath (rest, a)
-    match a.2.2.code.1[pw - a.2.1]? with
+    match a.circ.2.code.1[pw - a.circ.1]? with
     | none => ⟨[], some false, true⟩
     | some g => combineParent g.1 f b rest
 
@@ -891,13 +923,13 @@ private abbrev evalStepBudget (q : EvalState × EvalInput) : ℕ :=
 private theorem evalStep_readGate_inSpace {p : EvalState × EvalInput → List EvalFrame}
     (hp : ComputableInSpace p (encProd encEvalState encEvalInput) (encList encEvalFrame)
       evalStepBudget) :
-    ComputableInSpace (fun q => q.2.2.2.code.1[walkPath (p q, q.2) - q.2.2.1]?)
+    ComputableInSpace (fun q => q.2.circ.2.code.1[walkPath (p q, q.2) - q.2.circ.1]?)
       (encProd encEvalState encEvalInput) (encOption encGate) evalStepBudget := by
   have := budget_ofInput (encR := encEvalState) inputCount_inSpace (.refl _)
     (.of_le fun _ => Nat.le_add_left _ _)
   have := bindWith_context (encR := encEvalState) (encA := encEvalInput) hp walkPath_inSpace
   exact bindWith_context (encR := encEvalState) (encA := encEvalInput)
-    (by space : ComputableInSpace (fun q => walkPath (p q, q.2) - q.2.2.1)
+    (by space : ComputableInSpace (fun q => walkPath (p q, q.2) - q.2.circ.1)
       (encProd encEvalState encEvalInput) encNat evalStepBudget) readGate_inSpace
 
 private theorem evalStepDesc_inSpace :
@@ -905,7 +937,7 @@ private theorem evalStepDesc_inSpace :
       evalStepBudget := by
   have : ComputableInSpace (fun q : EvalState × EvalInput => q.1)
       (encProd encEvalState encEvalInput) encEvalState evalStepBudget := budget_registers (.refl _)
-  have : ComputableInSpace (fun q : EvalState × EvalInput => q.2.2.1)
+  have : ComputableInSpace (fun q : EvalState × EvalInput => q.2.circ.1)
       (encProd encEvalState encEvalInput) encNat evalStepBudget :=
     budget_ofInput inputCount_inSpace (.refl _) (.of_le fun _ => Nat.le_add_left _ _)
   have hpath : ComputableInSpace (fun q : EvalState × EvalInput => q.1.path)
@@ -913,13 +945,13 @@ private theorem evalStepDesc_inSpace :
   have hw := bindWith_context (encR := encEvalState) (encA := encEvalInput) hpath walkPath_inSpace
   have := bindWith_context (encR := encEvalState) (encA := encEvalInput) hw readInputBit_inSpace
   have : ComputableInSpace (fun q : EvalState × EvalInput =>
-      q.2.2.2.code.1[walkPath (q.1.path, q.2) - q.2.2.1]?)
+      q.2.circ.2.code.1[walkPath (q.1.path, q.2) - q.2.circ.1]?)
       (encProd encEvalState encEvalInput) (encOption encGate) evalStepBudget :=
     evalStep_readGate_inSpace hpath
   refine (by space : ComputableInSpace (fun q : EvalState × EvalInput =>
       let w := walkPath (q.1.path, q.2)
-      let g := q.2.2.2.code.1[w - q.2.2.1]?
-      if w < q.2.2.1 then ⟨q.1.path, some (q.2.1.getD w false), false⟩
+      let g := q.2.circ.2.code.1[w - q.2.circ.1]?
+      if w < q.2.circ.1 then ⟨q.1.path, some (q.2.bits.getD w false), false⟩
       else if g.isSome then
         let op := (g.getD (.const false, [])).1
         if match op with | .const _ => true | _ => false then
@@ -929,10 +961,10 @@ private theorem evalStepDesc_inSpace :
     (encProd encEvalState encEvalInput) encEvalState evalStepBudget).of_enc_eq fun q => by
     unfold evalStepDesc
     rcases q with ⟨⟨path, ret, done⟩, xs, n, c⟩
-    by_cases hlt : walkPath (path, (xs, ⟨n, c⟩)) < n
+    by_cases hlt : walkPath (path, ⟨xs, ⟨n, c⟩⟩) < n
     · simp only [hlt, ↓reduceIte]
     · simp only [hlt, ↓reduceIte]
-      cases c.code.1[walkPath (path, (xs, ⟨n, c⟩)) - n]? with
+      cases c.code.1[walkPath (path, ⟨xs, ⟨n, c⟩⟩) - n]? with
       | none => simp
       | some g =>
         simp only [Option.isSome_some, Option.getD_some, ↓reduceIte]
@@ -944,7 +976,7 @@ private theorem evalStepRet_inSpace :
   have : ComputableInSpace (fun q : EvalState × EvalInput => q.1)
       (encProd encEvalState encEvalInput) encEvalState evalStepBudget := budget_registers (.refl _)
   have : ComputableInSpace (fun q : EvalState × EvalInput =>
-      q.2.2.2.code.1[walkPath (q.1.path.tail, q.2) - q.2.2.1]?)
+      q.2.circ.2.code.1[walkPath (q.1.path.tail, q.2) - q.2.circ.1]?)
       (encProd encEvalState encEvalInput) (encOption encGate) evalStepBudget :=
     evalStep_readGate_inSpace
       (by space : ComputableInSpace (fun q : EvalState × EvalInput => q.1.path.tail) _ _
@@ -952,7 +984,7 @@ private theorem evalStepRet_inSpace :
   refine (by space : ComputableInSpace (fun q : EvalState × EvalInput =>
       let b := q.1.ret.getD false
       let rest := q.1.path.tail
-      let g := q.2.2.2.code.1[walkPath (rest, q.2) - q.2.2.1]?
+      let g := q.2.circ.2.code.1[walkPath (rest, q.2) - q.2.circ.1]?
       if q.1.path.isEmpty then ⟨[], some b, true⟩
       else if g.isSome then
         let t : Op × EvalFrame × Bool :=
@@ -972,7 +1004,7 @@ private theorem evalStepRet_inSpace :
     | nil => simp
     | cons f rest =>
       simp only [List.isEmpty_cons, List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte]
-      rcases Option.eq_none_or_eq_some (c.code.1[walkPath (rest, (xs, ⟨n, c⟩)) - n]?) with
+      rcases Option.eq_none_or_eq_some (c.code.1[walkPath (rest, ⟨xs, ⟨n, c⟩⟩) - n]?) with
         h | ⟨g, h⟩
       · simp [h]
       · simp only [h, Option.isSome_some, Option.getD_some, ↓reduceIte, combineParent]
@@ -1055,7 +1087,7 @@ private theorem wireStep_gate_eq {n : ℕ} {c : Circuit signature n 1} {xs : Lis
     (k : Fin c.size) (f : EvalFrame) (idx : ℕ)
     (hidx : (match f with | .left => 0 | _ => 1) = idx)
     (hlt : idx < signature.Arity (c.program.lines k).op) :
-    wireStep (((Wire.gate k : Wire n c.size).toNat, f), (xs, ⟨n, c⟩)) =
+    wireStep (⟨(Wire.gate k : Wire n c.size).toNat, f⟩, ⟨xs, ⟨n, c⟩⟩) =
       ((c.program.lines k).wires ⟨idx, hlt⟩).toNat := by
   unfold wireStep
   have hnot : ¬ (n + k.val < n) := by omega
@@ -1069,7 +1101,7 @@ private theorem wireStep_gate_eq {n : ℕ} {c : Circuit signature n 1} {xs : Lis
 private theorem ValidPath.walkPath_eq {n : ℕ} {c : Circuit signature n 1} {x : Fin n → Bool}
     {xs : List Bool} {path : List EvalFrame} {w : Wire n c.size} {anc : ℕ}
     (h : ValidPath c x path w anc) :
-    walkPath (path, (xs, ⟨n, c⟩)) = w.toNat := by
+    walkPath (path, ⟨xs, ⟨n, c⟩⟩) = w.toNat := by
   induction h with
   | nil => rfl
   | @left_not rest k anc hrest hop ih =>
@@ -1109,18 +1141,18 @@ does not match the circuit's input count. -/
       c.eval interpretation (fun i => xs[i.val]'(by omega)) 0
     else false
 
-private def evalInputOf (a : EvalInput) : Fin a.2.1 → Bool :=
-  fun i => a.1.getD i.val false
+private def evalInputOf (a : EvalInput) : Fin a.circ.1 → Bool :=
+  fun i => a.bits.getD i.val false
 
 private def EvalInv (a : EvalInput) (m : ℕ) (st : EvalState) : Prop :=
   if st.done then
-    st = ⟨[], some (a.2.2.eval interpretation (evalInputOf a) 0), true⟩ ∧ m = 0
+    st = ⟨[], some (a.circ.2.eval interpretation (evalInputOf a) 0), true⟩ ∧ m = 0
   else
-    ∃ (w : Wire a.2.1 a.2.2.size) (anc : ℕ),
-      ValidPath a.2.2 (evalInputOf a) st.path w anc ∧
+    ∃ (w : Wire a.circ.1 a.circ.2.size) (anc : ℕ),
+      ValidPath a.circ.2 (evalInputOf a) st.path w anc ∧
       match st.ret with
-      | none => m = wireTreeSteps a.2.2 w + anc
-      | some b => b = a.2.2.program.trace interpretation (evalInputOf a) w ∧ m = anc
+      | none => m = wireTreeSteps a.circ.2 w + anc
+      | some b => b = a.circ.2.program.trace interpretation (evalInputOf a) w ∧ m = anc
 
 private theorem trace_gate_const {n : ℕ} (c : Circuit signature n 1) (x : Fin n → Bool)
     (k : Fin c.size) {b : Bool} (hop : (c.program.lines k).op = .const b) :
@@ -1164,41 +1196,41 @@ private theorem trace_gate_bin {n : ℕ} (c : Circuit signature n 1) (x : Fin n 
     rcases hop with rfl | rfl <;> rfl
 
 private theorem evalLoop_step_none (a : EvalInput) {m : ℕ} {st st' : EvalState}
-    {w : Wire a.2.1 a.2.2.size} {anc : ℕ}
+    {w : Wire a.circ.1 a.circ.2.size} {anc : ℕ}
     (hdone : st.done = false) (hsr : st.ret = none)
-    (hvp : ValidPath a.2.2 (evalInputOf a) st.path w anc)
-    (hm : m = wireTreeSteps a.2.2 w + anc)
+    (hvp : ValidPath a.circ.2 (evalInputOf a) st.path w anc)
+    (hm : m = wireTreeSteps a.circ.2 w + anc)
     (hstep : evalStep (st, a) = some st') :
     ∃ m' < m, EvalInv a m' st' := by
-  have hw_eq := hvp.walkPath_eq (xs := a.1)
+  have hw_eq := hvp.walkPath_eq (xs := a.bits)
   simp only [evalStep, evalStepDesc, hdone, hsr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
     hw_eq, Option.some.injEq] at hstep
   cases w with
   | input i =>
-    have hlt : (Wire.input i : Wire a.2.1 a.2.2.size).toNat < a.2.1 := i.isLt
+    have hlt : (Wire.input i : Wire a.circ.1 a.circ.2.size).toNat < a.circ.1 := i.isLt
     simp only [hlt, ↓reduceIte] at hstep
     subst hstep
-    have hwt : wireTreeSteps a.2.2 (.input i) = 1 := by
+    have hwt : wireTreeSteps a.circ.2 (.input i) = 1 := by
       unfold wireTreeSteps
       rfl
     refine ⟨anc, by omega, ?_⟩
     simp only [EvalInv, Bool.false_eq_true, ↓reduceIte]
     exact ⟨.input i, anc, hvp, by simp [evalInputOf], rfl⟩
   | gate k =>
-    have hnot : ¬ (a.2.1 + k.val < a.2.1) := by omega
+    have hnot : ¬ (a.circ.1 + k.val < a.circ.1) := by omega
     simp only [Wire.toNat_gate, hnot, ↓reduceIte, Nat.add_sub_cancel_left,
-      getElem?_circuit_code_fst a.2.2 k, Line.code_fst] at hstep
-    have hbin (hop : (a.2.2.program.lines k).op = .and ∨ (a.2.2.program.lines k).op = .or)
+      getElem?_circuit_code_fst a.circ.2 k, Line.code_fst] at hstep
+    have hbin (hop : (a.circ.2.program.lines k).op = .and ∨ (a.circ.2.program.lines k).op = .or)
         (hst' : (⟨.left :: st.path, none, false⟩ : EvalState) = st')
-        (hm' : m = (1 + wireTreeSteps a.2.2 ((a.2.2.program.lines k).wires
+        (hm' : m = (1 + wireTreeSteps a.circ.2 ((a.circ.2.program.lines k).wires
             ⟨0, by rcases hop with h | h <;> simp [h]⟩) + 1 +
-          wireTreeSteps a.2.2 ((a.2.2.program.lines k).wires
+          wireTreeSteps a.circ.2 ((a.circ.2.program.lines k).wires
             ⟨1, by rcases hop with h | h <;> simp [h]⟩) + 1) + anc) :
         ∃ m' < m, EvalInv a m' st' := by
       subst hst'
-      refine ⟨wireTreeSteps a.2.2 ((a.2.2.program.lines k).wires
+      refine ⟨wireTreeSteps a.circ.2 ((a.circ.2.program.lines k).wires
           ⟨0, by rcases hop with h | h <;> simp [h]⟩) +
-        (anc + 1 + wireTreeSteps a.2.2 ((a.2.2.program.lines k).wires
+        (anc + 1 + wireTreeSteps a.circ.2 ((a.circ.2.program.lines k).wires
           ⟨1, by rcases hop with h | h <;> simp [h]⟩) + 1), by omega, ?_⟩
       simp only [EvalInv, Bool.false_eq_true, ↓reduceIte]
       exact ⟨_, _, .left_bin hvp hop, rfl⟩
@@ -1209,13 +1241,13 @@ private theorem evalLoop_step_none (a : EvalInput) {m : ℕ} {st st' : EvalState
       subst hstep
       refine ⟨anc, by omega, ?_⟩
       simp only [EvalInv, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨.gate k, anc, hvp, (trace_gate_const a.2.2 (evalInputOf a) k hop).symm, rfl⟩
+      exact ⟨.gate k, anc, hvp, (trace_gate_const a.circ.2 (evalInputOf a) k hop).symm, rfl⟩
     · rename_i hop
       simp only [hop] at hstep
       subst hstep
-      let w0 := (a.2.2.program.lines k).wires ⟨0, by simp [hop]⟩
-      change m = (1 + wireTreeSteps a.2.2 w0 + 1) + anc at hm
-      refine ⟨wireTreeSteps a.2.2 w0 + (anc + 1), by omega, ?_⟩
+      let w0 := (a.circ.2.program.lines k).wires ⟨0, by simp [hop]⟩
+      change m = (1 + wireTreeSteps a.circ.2 w0 + 1) + anc at hm
+      refine ⟨wireTreeSteps a.circ.2 w0 + (anc + 1), by omega, ?_⟩
       simp only [EvalInv, Bool.false_eq_true, ↓reduceIte]
       exact ⟨w0, anc + 1, .left_not hvp hop, rfl⟩
     · rename_i hop
@@ -1226,10 +1258,10 @@ private theorem evalLoop_step_none (a : EvalInput) {m : ℕ} {st st' : EvalState
       exact hbin (Or.inr hop) hstep hm
 
 private theorem evalLoop_step_some (a : EvalInput) {m : ℕ} {st st' : EvalState}
-    {w : Wire a.2.1 a.2.2.size} {anc : ℕ} {b : Bool}
+    {w : Wire a.circ.1 a.circ.2.size} {anc : ℕ} {b : Bool}
     (hdone : st.done = false) (hsr : st.ret = some b)
-    (hvp : ValidPath a.2.2 (evalInputOf a) st.path w anc)
-    (hb_eq : b = a.2.2.program.trace interpretation (evalInputOf a) w) (hm : m = anc)
+    (hvp : ValidPath a.circ.2 (evalInputOf a) st.path w anc)
+    (hb_eq : b = a.circ.2.program.trace interpretation (evalInputOf a) w) (hm : m = anc)
     (hstep : evalStep (st, a) = some st') :
     ∃ m' < m, EvalInv a m' st' := by
   rcases st with ⟨path, ret, done⟩
@@ -1243,30 +1275,30 @@ private theorem evalLoop_step_some (a : EvalInput) {m : ℕ} {st st' : EvalState
     simp only [EvalInv, ↓reduceIte, and_true, EvalState.mk.injEq, Option.some.injEq, true_and]
     exact hb_eq
   | @left_not rest k anc' hrest hop =>
-    have hpw := hrest.walkPath_eq (xs := a.1)
+    have hpw := hrest.walkPath_eq (xs := a.bits)
     simp only [hpw, Wire.toNat_gate, Nat.add_sub_cancel_left,
-      getElem?_circuit_code_fst a.2.2 k, Line.code_fst, combineParent, hop] at hstep
+      getElem?_circuit_code_fst a.circ.2 k, Line.code_fst, combineParent, hop] at hstep
     subst hstep
     refine ⟨anc', by omega, ?_⟩
     simp only [EvalInv, Bool.false_eq_true, ↓reduceIte]
     exact ⟨.gate k, anc', hrest,
-      by rw [trace_gate_not a.2.2 (evalInputOf a) k hop, ← hb_eq], rfl⟩
+      by rw [trace_gate_not a.circ.2 (evalInputOf a) k hop, ← hb_eq], rfl⟩
   | @left_bin rest k anc' hrest hop =>
-    have hpw := hrest.walkPath_eq (xs := a.1)
+    have hpw := hrest.walkPath_eq (xs := a.bits)
     simp only [hpw, Wire.toNat_gate, Nat.add_sub_cancel_left,
-      getElem?_circuit_code_fst a.2.2 k, Line.code_fst, combineParent] at hstep
+      getElem?_circuit_code_fst a.circ.2 k, Line.code_fst, combineParent] at hstep
     have hstep' : (⟨(if b then .rightWithTrue else .rightWithFalse) :: rest, none, false⟩ :
         EvalState) = st' := by rcases hop with h | h <;> simpa only [h] using hstep
     subst hstep'
-    refine ⟨wireTreeSteps a.2.2 ((a.2.2.program.lines k).wires
+    refine ⟨wireTreeSteps a.circ.2 ((a.circ.2.program.lines k).wires
       ⟨1, by rcases hop with h | h <;> simp [h]⟩) + (anc' + 1), by omega, ?_⟩
     simp only [EvalInv, Bool.false_eq_true, ↓reduceIte]
     exact ⟨_, anc' + 1, .right_bin hrest hop hb_eq.symm, rfl⟩
   | @right_bin rest k anc' b0 hrest hop hleft =>
-    have hpw := hrest.walkPath_eq (xs := a.1)
-    have htr := trace_gate_bin a.2.2 (evalInputOf a) k hop
+    have hpw := hrest.walkPath_eq (xs := a.bits)
+    have htr := trace_gate_bin a.circ.2 (evalInputOf a) k hop
     simp only [hpw, Wire.toNat_gate, Nat.add_sub_cancel_left,
-      getElem?_circuit_code_fst a.2.2 k, Line.code_fst, combineParent] at hstep
+      getElem?_circuit_code_fst a.circ.2 k, Line.code_fst, combineParent] at hstep
     rcases hop with hop | hop <;> cases b0 <;>
       simp only [hop, Bool.false_eq_true, ↓reduceIte] at hstep hleft htr ⊢ <;>
       · subst hstep
@@ -1279,8 +1311,8 @@ private theorem evalLoop_step_some (a : EvalInput) {m : ℕ} {st st' : EvalState
 private theorem evalLoop_budget_inv (a : EvalInput) {m : ℕ} {st : EvalState}
     (hinv : EvalInv a m st) :
     (encEvalState st).length + Nat.log2 (encEvalInput a).length ≤
-      12 * (a.2.2.depth + Nat.log2 (encEvalInput a).length + 1) := by
-  have hpath_le : st.path.length ≤ a.2.2.depth := by
+      12 * (a.circ.2.depth + Nat.log2 (encEvalInput a).length + 1) := by
+  have hpath_le : st.path.length ≤ a.circ.2.depth := by
     by_cases hdone : st.done = true
     · simp only [EvalInv, hdone, ↓reduceIte] at hinv
       rw [hinv.1]
@@ -1304,21 +1336,21 @@ private theorem evalLoop_budget_inv (a : EvalInput) {m : ℕ} {st : EvalState}
 /-- The DFS loop evaluates `c` on `x` (when `x.length = c.1`, using `x.getD i false` for inputs). -/
 private theorem evalCircuitLoop_inSpace :
     ComputableInSpace
-      (fun a : EvalInput => a.2.2.eval interpretation (evalInputOf a) 0)
+      (fun a : EvalInput => a.circ.2.eval interpretation (evalInputOf a) 0)
       encEvalInput encBool
-      fun a => a.2.2.depth + Nat.log2 (encEvalInput a).length := by
+      fun a => a.circ.2.depth + Nat.log2 (encEvalInput a).length := by
   have hinit : ComputableInSpace (fun _ : EvalInput => (⟨[], none, false⟩ : EvalState))
       encEvalInput encEvalState fun _ => 0 := budget_const _
   have hloop := ComputableInSpace.loopWith_of_invariant
     (encA := encEvalInput) (encR := encEvalState)
     (step := evalStep) (init := fun _ => ⟨[], none, false⟩)
-    (f := fun a => ⟨[], some (a.2.2.eval interpretation (evalInputOf a) 0), true⟩)
+    (f := fun a => ⟨[], some (a.circ.2.eval interpretation (evalInputOf a) 0), true⟩)
     (S := fun _ => 0)
-    (B := fun a => 12 * (a.2.2.depth + Nat.log2 (encEvalInput a).length + 1))
+    (B := fun a => 12 * (a.circ.2.depth + Nat.log2 (encEvalInput a).length + 1))
     EvalInv hinit evalStep_inSpace
-    (fun a => ⟨wireTreeSteps a.2.2 (a.2.2.outputs 0) + 1, by
+    (fun a => ⟨wireTreeSteps a.circ.2 (a.circ.2.outputs 0) + 1, by
       simp only [EvalInv, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨a.2.2.outputs 0, 1, .nil, rfl⟩⟩)
+      exact ⟨a.circ.2.outputs 0, 1, .nil, rfl⟩⟩)
     (fun a m st st' hinv hstep_eq => by
       by_cases hdone : st.done = true
       · simp [evalStep, hdone] at hstep_eq
@@ -1353,19 +1385,24 @@ theorem computableInSpace_evalCircuit_depth :
       (encProd encBits (encCircuit 1)) encBool
       fun ⟨x, ⟨n, c⟩⟩ =>
         c.depth + Nat.log2 (encProd encBits (encCircuit 1) (x, ⟨n, c⟩)).length := by
-  let B : EvalInput → ℕ := fun p => p.2.2.depth + Nat.log2 (encEvalInput p).length
-  have hxlen : ComputableInSpace (fun p : EvalInput => p.1.length) encEvalInput encNat B := by
-    have hlog : ComputableInLogSpace (fun p : EvalInput => p.1.length) encEvalInput encNat :=
-      computableInLogSpace_bitsLength.comp (ComputableInLogSpace.fst encBits (encCircuit 1))
+  let B : EvalInput → ℕ := fun p => p.circ.2.depth + Nat.log2 (encEvalInput p).length
+  have hxlen : ComputableInSpace (fun p : EvalInput => p.bits.length) encEvalInput encNat B := by
+    have hlog : ComputableInLogSpace (fun p : EvalInput => p.bits.length) encEvalInput encNat :=
+      computableInLogSpace_bitsLength.comp
+        (by logspace : ComputableInLogSpace EvalInput.bits encEvalInput encBits)
     refine (hlog.inSpace_of_length_log ⟨1, fun p => ?_⟩).mono_le fun p => Nat.le_add_left _ _
     rw [one_mul]
-    have hle : p.1.length ≤ (encEvalInput p).length := by enc_len [encEvalInput]
+    have hle : p.bits.length ≤ (encEvalInput p).length := by
+      enc_len [encEvalInput_apply, encEvalInputFields]
     exact length_encNat_le_log2 hle
   have := inputCount_inSpace.mono_le (S₁ := B) fun _ => Nat.le_add_left _ _
   have := evalCircuitLoop_inSpace
-  refine ((by space : ComputableInSpace (fun p : EvalInput =>
-    if p.1.length = p.2.1 then p.2.2.eval interpretation (evalInputOf p) 0 else false)
-    encEvalInput encBool B).of_enc_eq fun ⟨xs, ⟨n, c⟩⟩ => ?_).mono_le fun _ => le_rfl
+  have hstruct : ComputableInSpace (fun p : EvalInput =>
+      if p.bits.length = p.circ.1 then p.circ.2.eval interpretation (evalInputOf p) 0 else false)
+      encEvalInput encBool B := by space
+  refine ((hstruct.of_encIn_eq (encIn' := encProd encBits (encCircuit 1))
+    (fun p : List Bool × (Σ n, Circuit signature n 1) => EvalInput.mk p.1 p.2)
+    (fun _ => rfl)).of_enc_eq fun ⟨xs, ⟨n, c⟩⟩ => ?_).mono_le fun _ => le_rfl
   unfold evalCircuitOnBits evalInputOf
   by_cases h : xs.length = n
   · simp only [h, ↓reduceIte, ↓reduceDIte]

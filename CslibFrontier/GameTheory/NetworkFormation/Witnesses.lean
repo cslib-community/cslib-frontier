@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
@@ -950,10 +951,8 @@ theorem potentialGapNetwork_best_nash_not_min_potential :
     set m := (Finset.univ.filter fun j : Fin 3 => broadcastIsDirect (s j) = false).card
     have hcomp : (Finset.univ.filter fun j : Fin 3 => broadcastIsDirect (s j) = true).card =
         3 - m := by
-      have hadd := Finset.card_filter_add_card_filter_not
-        (fun j : Fin 3 => broadcastIsDirect (s j) = false) (s := Finset.univ)
-      simp only [Bool.not_eq_false, Finset.card_univ, Fintype.card_fin] at hadd
-      omega
+      simpa only [Bool.not_eq_false, Finset.card_univ, Fintype.card_fin] using
+        Finset.card_filter_not Finset.univ fun j : Fin 3 => broadcastIsDirect (s j) = false
     have hm_le : m ≤ 3 := (Finset.card_filter_le _ _).trans_eq (by simp)
     rw [hcomp]
     rcases m with _ | _ | _ | _ | m

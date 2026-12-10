@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # The terminal Reed–Solomon codeword check in coordinates
@@ -201,10 +201,7 @@ theorem run_reedSolomonLeafOracleCheck_ofQueryPlan {Addr : Type} {w : ℕ} (hw :
   apply Bool.eq_iff_iff.mpr
   have hcard : Nat.card plan.domain = points.length := by
     let := Fintype.ofFinite plan.domain
-    rw [Nat.card_eq_fintype_card, ← Finset.card_univ, ← List.toFinset_card_of_nodup hn]
-    congr 1
-    ext i
-    simp [hall i]
+    rw [Nat.card_eq_fintype_card, hn.length_eq_card_of_forall_mem hall]
   rw [plan.evalPure_oracleCheck, hcard, ReedSolomonLeafRequestPlan.width_ofQueryPlan]
   exact reedSolomonLeafCheck_eq_true hw htab
     (Function.Embedding.subtype (· ∈ plan.domain)) _ points hn hall

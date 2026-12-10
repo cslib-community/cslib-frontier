@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Fin.Tuple.Embedding
 import Mathlib.Tactic.FinCases
 
@@ -391,16 +392,11 @@ public theorem parityPreparedCfg_view (scratch : ℕ) (timed : TimedRoundTapes l
       by_cases hj : j = gd
       · rw [hj]
         simp only [parityAttachedCfg, Function.update_self, Function.update_of_ne (h1 gd),
-          Function.update_of_ne (h2 gd), hspos, hbase gd]
-        simp only [gd, hblank, tapeOfList_nil, small, parityVerifierCfg, Function.update_self]
-        rfl
-      · have ht : controllerTape scratch j ≠ controllerTape scratch gd := by
-          intro h
-          exact hj (Fin.ext (congrArg (fun z : Fin ((K + 5) + scratch) => z.val) h))
-        simp only [parityAttachedCfg, Function.update_of_ne ht,
-          Function.update_of_ne (h1 j), Function.update_of_ne (h2 j), hbase j]
-        have hne : j ≠ layout.read.guess 1 := hj
-        simp only [small, parityVerifierCfg, Function.update_of_ne hne]
+          Function.update_of_ne (h2 gd), hspos, hbase gd, gd, hblank, tapeOfList_nil, small,
+          parityVerifierCfg, zero_sub]
+      · have h1j := h1 j
+        have h2j := h2 j
+        update_simp [parityAttachedCfg, parityVerifierCfg, small, gd, controllerTape] using hbase j
     | right j =>
       change large.workTapes (parityVerifierTapes K scratch (Fin.natAdd K j)) =
         (inCfg true small x).workTapes (Fin.natAdd K j)

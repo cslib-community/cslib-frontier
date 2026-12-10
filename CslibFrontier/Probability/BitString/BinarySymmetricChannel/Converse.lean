@@ -14,6 +14,7 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.Entropy.Pi
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Order.Filter.AtTopBot.Basic
 
@@ -126,12 +127,10 @@ private theorem map_snd_uniformOfFintype_bind_bsc [DecidableEq ι] (p : I) :
     (PMF.map_comp ..).trans (PMF.map_id _)
   simp only [PMF.map_bind, hmap]
   ext y
-  rw [PMF.bind_apply, tsum_fintype]
-  simp only [Probability.PMF.uniformOfFintype_apply, ← Finset.mul_sum, bsc_apply]
-  rw [Fintype.sum_equiv (Equiv.addRight y) (fun x => bscNoise p (x + y)) (bscNoise p) fun _ => rfl]
-  have h1 := (bscNoise (ι := ι) p).tsum_coe
-  rw [tsum_fintype] at h1
-  rw [h1, mul_one]
+  simp only [Probability.PMF.uniformOfFintype_bind_apply, Probability.PMF.uniformOfFintype_apply,
+    bsc_apply]
+  rw [Fintype.sum_equiv (Equiv.addRight y) (fun x => bscNoise p (x + y)) (bscNoise p) fun _ => rfl,
+    show ∑ x, bscNoise p x = 1 from (tsum_fintype _).symm.trans (bscNoise p).tsum_coe, mul_one]
 
 /-- On a uniformly random input, `n` uses of `BSC_p` carry exactly `n (1 - h₂(p))` bits, so the
 bound `Cslib.BitString.mutualInfo_bind_bsc_le` is attained: `1 - h₂(p)` is the capacity of `BSC_p`

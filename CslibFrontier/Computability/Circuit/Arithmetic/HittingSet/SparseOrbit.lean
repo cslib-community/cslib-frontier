@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
 public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
@@ -91,9 +92,8 @@ theorem card_sparseOrbitHittingSet_le (s d : ℕ) :
 
 private theorem natDegree_sparseOrbitCurve_le (B : ℕ) (β : F) (i : Fin n) :
     (sparseOrbitCurve F n B β i).natDegree ≤ 2 * B := by
-  rw [sparseOrbitCurve]
   have := natDegree_logCurve_le (F := F) B i
-  nat_degree
+  nat_degree [sparseOrbitCurve]
 
 /-- **Lemma 1.6 of the source**, the choice of the parameter. For an invertible matrix `A`, one
 of the values `β = 0, …, n ^ 2` makes all coordinates of `A (β, β ^ 2, …, β ^ n) + b` nonzero. -/
@@ -120,8 +120,7 @@ private theorem exists_forall_sum_mul_pow_add_ne_zero {A : Matrix (Fin n) (Fin n
       not_forall_not.1 fun h => hall ⟨k, hk, h⟩
     rw [Polynomial.eval_prod]
     exact prod_eq_zero (mem_univ i) (by rw [heval, hi])
-  · rw [card_image_of_injective _ Nat.cast_injective, card_range, sq]
-    nat_degree
+  · nat_degree [card_image_of_injective _ Nat.cast_injective, card_range, sq]
 
 /-- For a nonzero polynomial `p` with at most `s` monomials, an invertible matrix `A` and a
 parameter `β` at which all coordinates of `A (β, β ^ 2, …, β ^ n) + b` are nonzero, the
@@ -142,10 +141,8 @@ private theorem aeval_sparseOrbitCurve_ne_zero {p : MvPolynomial (Fin n) F}
       aeval (fun i => Polynomial.X ^ B * z i) g := by
     rw [hg, shift, comp_aeval_apply, comp_aeval_apply]
     refine congrArg (fun L => aeval L p) (funext fun i => ?_)
-    simp only [map_add, map_sum, map_mul, aeval_C, aeval_X, Polynomial.algebraMap_eq,
-      sparseOrbitCurve, hz, hudef, mul_add, sum_add_distrib, mul_sum]
-    rw [add_right_comm, add_comm]
-    refine congrArg₂ (· + ·) (sum_congr rfl fun j _ => by ring) rfl
+    sum_ring [map_add, map_sum, map_mul, aeval_C, aeval_X, Polynomial.algebraMap_eq,
+      sparseOrbitCurve, hz, hudef]
   -- the lowest homogeneous component `h` of `g`
   have hg0 : g ≠ 0 := fun h0 =>
     hp (shift_injective (algebraMap F F).injective u (h0.trans (map_zero _).symm))

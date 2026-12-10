@@ -18,12 +18,13 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -212,10 +213,8 @@ theorem dist_strongExtractor_weakSeed_le
         refine Finset.sum_le_sum fun s _ => ?_
         rw [← mul_assoc]
         refine mul_le_mul_of_nonneg_right ?_ dist_nonneg
-        rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-        have hmul : (Fintype.card Seed : ℝ) * (2 : ℝ) ^ (-kSeed) * (Fintype.card Seed : ℝ)⁻¹ =
-            (2 : ℝ) ^ (-kSeed) := by field_simp
-        rw [hmul]
+        rw [PMF.uniformOfFintype_apply_toReal, mul_right_comm, mul_inv_cancel₀ (by positivity),
+          one_mul]
         exact (le_minEntropy_iff _).mp hseed s
     _ = ((Fintype.card Seed : ℝ) * (2 : ℝ) ^ (-kSeed)) *
           ∑ s : Seed, ((PMF.uniformOfFintype Seed) s).toReal *
@@ -363,15 +362,11 @@ private theorem condY_hbad {α β T L : Type} [Finite T] [Fintype L]
         (∑ τ : T, (S.μ τ).toReal *
           ((ν τ).toOuterMeasure {ℓ | ((ν τ) ℓ).toReal < δ / Fintype.card L}).toReal) := by
         simp_rw [hsum1, Finset.sum_add_distrib]
-    _ ≤ (S.μ.toOuterMeasure S.goodᶜ).toReal + ∑ τ : T, (S.μ τ).toReal * δ := by
-        refine add_le_add ?_ (Finset.sum_le_sum fun τ _ => ?_)
-        · rw [toOuterMeasure_apply_toReal]
-          exact Finset.sum_le_sum fun τ _ => by convert le_rfl
-        · exact mul_le_mul_of_nonneg_left (toOuterMeasure_badLeak_le (ν τ) hδ)
-            ENNReal.toReal_nonneg
     _ ≤ S.bad + δ := by
-        rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
-        linarith [S.hbad]
+        refine add_le_add (le_trans ?_ S.hbad)
+          (PMF.sum_toReal_mul_le_of_support S.μ fun τ _ => toOuterMeasure_badLeak_le (ν τ) hδ)
+        rw [toOuterMeasure_apply_toReal]
+        exact Finset.sum_le_sum fun _ _ => by convert le_rfl
 
 open Classical in
 /-- Condition the `Y`-side on a deterministic leakage `leak : T → β → L`. -/

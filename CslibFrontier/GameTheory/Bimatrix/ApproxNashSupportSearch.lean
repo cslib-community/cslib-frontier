@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -424,16 +425,7 @@ private lemma payoffs_mixPure {M N : Type*} [Fintype M] [Fintype N]
       one_mul]
     have hlin : xStar ⬝ᵥ (fun i => (1 - δ) * (G.A *ᵥ yStar) i + δ * G.A i j₂) =
         (1 - δ) * G.payoff₁ xStar yStar + δ * (xStar ᵥ* G.A) j₂ := by
-      simp only [dotProduct, mul_add, sum_add_distrib, G.payoff₁_eq_dotProduct]
-      have h1 : ∑ i, xStar i * ((1 - δ) * (G.A *ᵥ yStar) i) =
-          (1 - δ) * ∑ i, xStar i * (G.A *ᵥ yStar) i := by
-        rw [mul_sum]
-        exact sum_congr rfl fun _ _ => by ring
-      have h2 : ∑ i, xStar i * (δ * G.A i j₂) = δ * ∑ i, xStar i * G.A i j₂ := by
-        rw [mul_sum]
-        exact sum_congr rfl fun _ _ => by ring
-      rw [h1, h2]
-      rfl
+      sum_ring [dotProduct, vecMul, mul_add, G.payoff₁_eq_dotProduct]
     rw [hlin]
     dsimp only [g₁]
     ring
@@ -441,14 +433,7 @@ private lemma payoffs_mixPure {M N : Type*} [Fintype M] [Fintype N]
     simp only [yHat, mixPure, add_dotProduct, smul_dotProduct, single_dotProduct, smul_eq_mul,
       one_mul]
     congr 1
-    simp only [hxHatB, dotProduct, mul_add, sum_add_distrib]
-    have h1 : ∑ j, yStar j * ((1 - α) * (xStar ᵥ* G.B) j) = (1 - α) * G.payoff₂ xStar yStar := by
-      rw [G.payoff₂_eq_dotProduct, dotProduct, mul_sum]
-      exact sum_congr rfl fun _ _ => by ring
-    have h2 : ∑ j, yStar j * (α * G.B i₁ j) = α * (G.B *ᵥ yStar) i₁ := by
-      simp only [mulVec, dotProduct, mul_sum]
-      exact sum_congr rfl fun _ _ => by ring
-    rw [h1, h2]
+    sum_ring [hxHatB, dotProduct, mulVec, mul_add, G.payoff₂_eq_dotProduct]
 
 /-- Scalar weight bounds for `bbmAdaptiveDelta`: proves `δ ∈ [0, 1]` and equalizes the row and
 column regret upper bounds at or below `ε`. -/
@@ -1088,16 +1073,14 @@ private lemma solveGame_diff_isNash {m n : ℕ} [NeZero m] [NeZero n]
     have heq : (xR ᵥ* (G.A - G.B)) j =
         -(∑ i : Fin m, (sol.row i : ℝ) * ((B i j : ℝ) - (A i j : ℝ))) := by
       change (∑ i : Fin m, (sol.row i : ℝ) * ((A i j : ℝ) - (B i j : ℝ))) = _
-      rw [← sum_neg_distrib]
-      exact sum_congr rfl fun _ _ => by ring
+      sum_ring [mul_sub]
     cast_linarith [hrow_le j]
   have hminimax : IsMinimaxFeasible (G.A - G.B) yR (-(sol.value : ℝ)) := by
     refine ⟨hyR, fun i => ?_⟩
     have heq : ((G.A - G.B) *ᵥ yR) i =
         -(∑ j : Fin n, (sol.col j : ℝ) * ((B i j : ℝ) - (A i j : ℝ))) := by
       change (∑ j : Fin n, ((A i j : ℝ) - (B i j : ℝ)) * (sol.col j : ℝ)) = _
-      rw [← sum_neg_distrib]
-      exact sum_congr rfl fun _ _ => by ring
+      sum_ring [sub_mul, mul_sub]
     cast_linarith [hcol_ge i]
   obtain ⟨hx_opt, hy_opt⟩ := isMaximinOptimal_and_isMinimaxOptimal_of_feasible hmaximin hminimax
   exact isNash_zeroSum_of_lpOptimal hx_opt hy_opt

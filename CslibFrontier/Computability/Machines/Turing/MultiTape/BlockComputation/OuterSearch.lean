@@ -92,17 +92,16 @@ variable {E} in
 
 /-- Native positive starting guess from the measured input length. -/
 theorem initial_inSpace : ComputableInSpace (initial E) encNat (encState E)
-    (fun N => (encNat N).length) :=
-  (budget_comp_linear (of_inO (ComputableInO.inl encCaller
-    (encProd encCaller (ScheduleSearch.encState E)))) (by space)).of_enc_eq fun _ => rfl
+    (fun N => (encNat N).length) := by
+  space [initial, encState]
 
+attribute [local fun_prop] ScheduleSearch.encArgs_mk_budget in
 /-- Native block arguments are computed from the actual binary guess. -/
 theorem parameters_inSpace (P : Parameters) : ComputableInSpace (parameters P) encCaller
     ScheduleSearch.encArgs (fun a => (encCaller a).length) := by
-  have hT : ComputableInSpace CallerState.guess encCaller encNat
-      fun a => (encCaller a).length := by space
-  exact ScheduleSearch.encArgs_mk_budget (by space)
-    (budget_comp_linear P.blockWidth_inSpace hT) (budget_comp_linear P.horizon_inSpace hT)
+  have := P.blockWidth_inSpace
+  have := P.horizon_inSpace
+  space [parameters]
 
 /-- Native stopping guard depends only on the returned Boolean option. -/
 theorem pending_inSpace : ComputableInSpace pending encCaller encBool
@@ -121,16 +120,8 @@ theorem resume_inSpace : ComputableInSpace
     (fun a : CallerState × ScheduleSearch.State E => resume E a.1 a.2)
     (encProd encCaller (ScheduleSearch.encState E)) encCaller
     (fun a => (encProd encCaller (ScheduleSearch.encState E) a).length) := by
-  have := budget_comp_linear (ScheduleSearch.answer_inSpace E)
-    (snd encCaller (ScheduleSearch.encState E))
-  have h : ComputableInSpace (fun a : CallerState × ScheduleSearch.State E =>
-      ⟨a.1.inputLength, if (ScheduleSearch.answer a.2).isSome then a.1.guess else a.1.guess + 1,
-        ScheduleSearch.answer a.2⟩) (encProd encCaller (ScheduleSearch.encState E)) encCaller
-      fun a => (encProd encCaller (ScheduleSearch.encState E) a).length := by
-    space
-  refine h.of_enc_eq ?_
-  rintro ⟨⟨N, T, result⟩, returned⟩
-  cases ho : ScheduleSearch.answer returned <;> simp [resume, ho]
+  have := ScheduleSearch.answer_inSpace E
+  space [resume]
 
 /-- Native linear-space certificates for all five components of `machine`, covering entry,
 schedule-search execution, return and final Boolean output. -/

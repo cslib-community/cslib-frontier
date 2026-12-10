@@ -13,14 +13,15 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Analysis.Asymptotics.Lemmas
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.Powerset
@@ -175,7 +176,6 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
         MvPolynomial.C coeffS
   have hblock_deg : ∀ side a r, (blockPoly side a r).totalDegree ≤ 1 := fun side a r => by
     total_degree
-    split_ifs <;> total_degree
   have hblock_eval : ∀ (side : Fin m → Fin m ⊕ Fin m) (env : Fin m ⊕ Fin m → R)
       (a x : Fin n → Bool) (r : Fin q),
       (∀ idx, env (side idx) = bitVal R (encode x idx)) →
@@ -484,11 +484,7 @@ theorem div_logb_le_polyBSMDeg_equality (F : Type*) [Field F]
   rw [div_le_iff₀ hlog_pos]
   have hpowR : (2 : ℝ) ^ n ≤ ((m : ℝ) + 1) ^ (polyBSMDeg F m (equality (X := Fin n → Bool))) := by
     exact_mod_cast hpow
-  have hlog_le : Real.logb 2 ((2 : ℝ) ^ n) ≤
-      Real.logb 2 (((m : ℝ) + 1) ^ (polyBSMDeg F m (equality (X := Fin n → Bool)))) :=
-    Real.logb_le_logb_of_le (by norm_num) (by positivity) hpowR
-  rw [Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one] at hlog_le
-  exact hlog_le
+  real_log [hpowR, Real.logb]
 
 end LowerBound
 
@@ -501,24 +497,13 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
     (fun n : ℕ => (maxPolyBSMDeg F n ⌊(n : ℝ) ^ C⌋₊ : ℝ)) =Θ[Filter.atTop]
       (fun n : ℕ => (n : ℝ) / Real.logb 2 (n : ℝ)) := by
   have hC1 : 0 < C - 1 := by linarith
-  have hlim_exp : Filter.Tendsto (fun n : ℕ => (2 : ℝ) ^ n / (n : ℝ) ^ C)
-      Filter.atTop Filter.atTop := by
-    have h1 := (tendsto_exp_mul_div_rpow_atTop C (Real.log 2)
-      (Real.log_pos (by norm_num))).comp tendsto_natCast_atTop_atTop
-    refine h1.congr' (Filter.eventually_atTop.mpr ⟨1, fun n _ => ?_⟩)
-    simp only [Function.comp_apply]
-    congr 1
-    rw [← Real.rpow_natCast (2 : ℝ) n, Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have hlim_nC1 : Filter.Tendsto (fun n : ℕ => (n : ℝ) ^ (C - 1))
-      Filter.atTop Filter.atTop :=
-    (tendsto_rpow_atTop hC1).comp tendsto_natCast_atTop_atTop
   have hev_small : ∀ᶠ n : ℕ in Filter.atTop, (n : ℝ) ^ C < (2 : ℝ) ^ n := by
-    filter_upwards [Filter.eventually_ge_atTop 1, Filter.tendsto_atTop.mp hlim_exp 2] with n hn h2
-    have hpos : 0 < (n : ℝ) ^ C := Real.rpow_pos_of_pos (by exact_mod_cast hn) C
-    have := (le_div_iff₀ hpos).mp h2
-    linarith
+    filter_upwards [Filter.eventually_ge_atTop 1, tendsto_natCast_atTop_atTop.eventually
+        (Real.eventually_mul_rpow_le_rpow_rpow 2 C one_lt_two one_pos one_pos)] with n hn h2
+    rw [one_mul, Real.rpow_one, Real.rpow_natCast] at h2
+    linarith [Real.rpow_pos_of_pos (by exact_mod_cast hn : (0 : ℝ) < n) C]
   have hev_big : ∀ᶠ n : ℕ in Filter.atTop, (4 : ℝ) ≤ (n : ℝ) ^ (C - 1) :=
-    Filter.tendsto_atTop.mp hlim_nC1 4
+    ((tendsto_rpow_atTop hC1).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop 4
   have hev_all : ∀ᶠ n : ℕ in Filter.atTop,
       2 ≤ n ∧ n < ⌊(n : ℝ) ^ C⌋₊ ∧ ⌊(n : ℝ) ^ C⌋₊ < 2 ^ n ∧
       (1 / (2 * C)) * ((n : ℝ) / Real.logb 2 (n : ℝ)) ≤
@@ -550,19 +535,15 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
       have hle2 : (⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1 ≤ (n : ℝ) ^ (2 * C) := by
         have hnC_ge2 : (2 : ℝ) ≤ (n : ℝ) ^ C := by cast_linarith
         have hsq : (n : ℝ) ^ C + 1 ≤ (n : ℝ) ^ C * (n : ℝ) ^ C := by nlinarith
-        have hpow : (n : ℝ) ^ (2 * C) = (n : ℝ) ^ C * (n : ℝ) ^ C := by
-          rw [two_mul, Real.rpow_add hn_pos]
+        have hpow : (n : ℝ) ^ (2 * C) = (n : ℝ) ^ C * (n : ℝ) ^ C := by real_log
         linarith
-      have hlog1 : Real.logb 2 ((⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1) ≤ Real.logb 2 ((n : ℝ) ^ (2 * C)) :=
-        Real.logb_le_logb_of_le (by norm_num) (by positivity) hle2
-      rw [Real.logb_rpow_eq_mul_logb_of_pos hn_pos] at hlog1
-      exact hlog1
+      real_log [hle2, Real.logb]
     have hlog_lb : ((C - 1) / 2) * Real.logb 2 (n : ℝ) ≤
         Real.logb 2 ((⌊(n : ℝ) ^ C⌋₊ : ℝ) / (n : ℝ)) := by
       have hfl_ge : (n : ℝ) ^ C - 1 < (⌊(n : ℝ) ^ C⌋₊ : ℝ) := Nat.sub_one_lt_floor _
       have hhalf : (n : ℝ) ^ ((C - 1) / 2) ≤ (⌊(n : ℝ) ^ C⌋₊ : ℝ) / (n : ℝ) := by
         have h1 : (n : ℝ) ^ ((C - 1) / 2) * (n : ℝ) ^ ((C - 1) / 2) = (n : ℝ) ^ (C - 1) := by
-          rw [← Real.rpow_add hn_pos]; congr 1; ring
+          real_log
         have h2 : (2 : ℝ) ≤ (n : ℝ) ^ ((C - 1) / 2) := by
           nlinarith [Real.rpow_nonneg hn_pos.le ((C - 1) / 2)]
         have h3 : (n : ℝ) ^ ((C - 1) / 2) ≤ (1 / 2) * (n : ℝ) ^ (C - 1) := by nlinarith

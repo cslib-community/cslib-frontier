@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.WitnessBase
 -- Unfolds `rResize` and `migFactor` solely to discharge witness scratch and factor bounds.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -490,9 +491,7 @@ private theorem growZeroPost_regs_of_not_mem {s : RData rResize} {reg : Fin rRes
     (hreg : reg ∉ ([mRes, mCur, mIdx, mZero, mOne] : List (Fin rResize))) :
     (growZeroPost mK mRes mCur mIdx mZero mOne s).regs reg = s.regs reg := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hreg
-  simp only [growZeroPost, Function.update_of_ne hreg.2.1, Function.update_of_ne hreg.2.2.1,
-    Function.update_of_ne hreg.1, Function.update_of_ne hreg.2.2.2.2,
-    Function.update_of_ne hreg.2.2.2.1]
+  update_simp [growZeroPost, hreg.1, hreg.2.1, hreg.2.2.1, hreg.2.2.2.1, hreg.2.2.2.2]
 
 theorem fixedCoupled_of_shift {metaBase srcItemBase dstItemBase U V w N n : ℕ}
     {s_fix s₀ s₁ : Memory.State} (hw : 0 < w)
@@ -960,7 +959,6 @@ theorem exec_shrink {w L_peak fr fr' : ℕ} {x : RData rResize}
     have h10 : mReg c ≠ mIdx := mReg_ne fun h => by subst h; omega
     have h11 : mReg c ≠ mZero := mReg_ne fun h => by subst h; omega
     have h12 : mReg c ≠ mOne := mReg_ne fun h => by subst h; omega
-    simp only [shrinkPost, Function.update_of_ne h10, Function.update_of_ne h12,
-      Function.update_of_ne h11]
+    update_simp [shrinkPost]
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

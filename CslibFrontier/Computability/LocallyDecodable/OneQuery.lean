@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.FiberWeight
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -109,8 +110,8 @@ private theorem two_mul_abs_sum_mul_decodeLaw_le_aux (Y : M → P → Γ) (φ : 
       have hu (r : Fin (k + 1)) : 0 ≤ u r := ENNReal.toReal_nonneg
       calc 2 * |∑ m, φ m * ∑ r, u r * (decodeLaw (cont r) (Y m) a).toReal|
           = 2 * |∑ r, u r * ∑ m, φ m * (decodeLaw (cont r) (Y m) a).toReal| := by
-            simp only [mul_sum, mul_left_comm (φ _)]
-            rw [sum_comm]
+            congr 2
+            sum_ring
         _ ≤ ∑ r, u r * (2 * |∑ m, φ m * (decodeLaw (cont r) (Y m) a).toReal|) := by
             refine (mul_le_mul_of_nonneg_left (abs_sum_le_sum_abs _ _) zero_le_two).trans ?_
             rw [mul_sum]
@@ -121,10 +122,7 @@ private theorem two_mul_abs_sum_mul_decodeLaw_le_aux (Y : M → P → Γ) (φ : 
             sum_le_sum fun r _ =>
               mul_le_mul_of_nonneg_left (ih r n hn (hcont' r)) (hu r)
         _ = ∑ j, (∑ r, u r * (expectedReads (cont r) z j).toReal) * S j := by
-            simp only [mul_sum, sum_mul]
-            rw [sum_comm]
-            refine sum_congr rfl fun j _ => sum_congr rfl fun r _ => ?_
-            ring
+            sum_ring
     | inr j0 =>
       have h0 (σ : Γ) : ProbOracleComp.IsQueryBounded (cont σ) 0 :=
         (hcont σ).mono (by simp only [Sum.elim_inr] at hle ⊢; omega)
@@ -166,9 +164,7 @@ private theorem two_mul_abs_sum_mul_decodeLaw_le_aux (Y : M → P → Γ) (φ : 
             rw [abs_le]
             constructor <;> linarith
         _ = ∑ σ, |T σ| := by
-            rw [mul_sum]
-            refine sum_congr rfl fun σ _ => ?_
-            ring
+            sum_ring
 
 /-- **A one-query decoder sees one symbol**: for a weight `φ` on received words `Y m` with total
 zero, twice the correlation of `φ` with the probability that a decoder making at most one query
@@ -247,8 +243,7 @@ theorem IsSmoothDecoder.four_mul_card_mul_sq_le [DecidableEq P] [Nonempty Γ]
         _ ≤ _ := hkey
         _ ≤ ∑ j, c / n * (2 ^ Fintype.card ι * ∑ σ, F j σ i) := sum_le_sum fun j _ => hS j
         _ = 2 ^ Fintype.card ι * (c / n * ∑ j, ∑ σ, F j σ i) := by
-            rw [← mul_sum, ← mul_sum]
-            ring
+            sum_ring
     nlinarith
   -- Sum over the message indices.
   set X : ℝ := ∑ j, ∑ σ, ∑ i, F j σ i
@@ -256,9 +251,7 @@ theorem IsSmoothDecoder.four_mul_card_mul_sq_le [DecidableEq P] [Nonempty Γ]
     have h := sum_le_sum fun i (_ : i ∈ univ) => hindex i
     rw [sum_const, card_univ, nsmul_eq_mul, ← mul_sum] at h
     have hX : ∑ i, ∑ j, ∑ σ, F j σ i = X := by
-      rw [sum_comm]
-      refine sum_congr rfl fun j _ => ?_
-      rw [sum_comm]
+      sum_ring [X]
     rw [hX] at h
     linarith
   -- Each position carries little degree-one weight.

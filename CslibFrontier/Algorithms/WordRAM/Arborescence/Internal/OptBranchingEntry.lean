@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.CoreSpec
 import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
@@ -36,11 +39,6 @@ attribute [local client_simps] StateTransitionSpec.clientState
   runClient_read runClient_write runClient_allocDirty runClient_ite
   prog_clientState_ite
 attribute [local wram_arith] wsSize curAdjBase curCostBase
-
-@[local client_simps] private theorem local_fst_snd_signedNegProg (w : ℕ)
-    (s : Memory.State) (u : ℕ) :
-    ((Memory.spec w).runClient s (signedNegProg u)).2.1 = s :=
-  clientState_signedNegProg s u
 
 private theorem init_mem_encode_branching_adj (I : BranchingInput) (u v : Fin I.n) :
     (Memory.State.init I.encode).mem (2 + (u.val * I.n + v.val)) = if I.adj u v then 1 else 0 := by
@@ -94,9 +92,8 @@ private word_enc_structure encSuperRootRowArgs : SuperRootRowArgs where
 
 private instance : WordEncoding SuperRootRowArgs := ⟨3, encSuperRootRowArgs⟩
 
-private def superRootRowStep (q : SuperRootRowArgs × ℕ) : Memory.Prog ℕ := do
-  let env := Prod.fst q
-  let y := Prod.snd q
+private def superRootRowBody (q : SuperRootRowArgs × ℕ) : Memory.Prog Unit := do
+  let (env, y) := q
   let _ ← Memory.read 0
   let m := env.n + 1
   if env.x < env.n then
@@ -106,29 +103,25 @@ private def superRootRowStep (q : SuperRootRowArgs × ℕ) : Memory.Prog ℕ := 
       let nw ← signedNegProg wtVal
       Memory.write (curAdjBase env.ws m + env.x * m + y) a
       Memory.write (curCostBase env.ws m + env.x * m + y) nw
-      pure (y + 1)
     else
       Memory.write (curAdjBase env.ws m + env.x * m + y) 1
       Memory.write (curCostBase env.ws m + env.x * m + y) 0
-      pure (y + 1)
   else
     Memory.write (curAdjBase env.ws m + env.x * m + y) 0
     Memory.write (curCostBase env.ws m + env.x * m + y) 0
-    pure (y + 1)
 
-private abbrev SuperRootRowStepSafe (w : ℕ) (q : SuperRootRowArgs × ℕ)
+private abbrev SuperRootRowBodySafe (w : ℕ) (q : SuperRootRowArgs × ℕ)
     (s : Memory.State) : Prop :=
-  let env := Prod.fst q
-  let y := Prod.snd q
+  let (env, y) := q
   let m := env.n + 1
   env.x < m ∧ y < m ∧ WsFits w env.ws m ∧ Fits w (2 + 2 * (env.n * env.n)) ∧
     (env.x < env.n → y < env.n →
       Fits w (s.mem (2 + env.n * env.n + y * env.n + env.x) + 1))
 
-private theorem superRootRowStep_realizes :
-    Realizes .exact superRootRowStep (appendWords encSuperRootRowArgs wordWords) wordWords
-      SuperRootRowStepSafe (fun _ _ => 0) := by
-  unfold superRootRowStep
+private theorem superRootRowBody_realizes :
+    Realizes .exact superRootRowBody WordEncoding.encode WordEncoding.encode
+      SuperRootRowBodySafe (fun _ _ => 0) := by
+  unfold superRootRowBody
   realize [signedNegProg_realizes]
   all_goals
     obtain ⟨hx_m, hy_m, hws, hin, hwt_fit⟩ := h
@@ -140,50 +133,26 @@ private theorem superRootRowStep_realizes :
         nlinarith)
     | exact hws.of_le (by dsimp only [wsSize, curAdjBase, curCostBase]; nlinarith)
 
-private def fillSuperRootRowProg (a : SuperRootRowArgs) : Memory.Prog ℕ :=
-  iterate superRootRowStep a (a.n + 1) 0
-
-private theorem fillSuperRootRowProg_realizes :
-    Realizes .exact fillSuperRootRowProg encSuperRootRowArgs wordWords
-      (fun w a s => iterationSafe superRootRowStep SuperRootRowStepSafe w a (a.n + 1) 0 s)
-      (fun _ _ => 0) := by
-  unfold fillSuperRootRowProg
-  realize [superRootRowStep_realizes]
-  all_goals first | exact h | exact h.1.2.2.1.of_le (by dsimp only [wsSize]; nlinarith)
-
-private def superRootOuterStep (q : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let env := Prod.fst q
-  let x := Prod.snd q
+private def superRootOuterBody (q : (ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
+  let ((n, ws), x) := q
   let _ ← Memory.read 0
-  let _ ← fillSuperRootRowProg ⟨Prod.fst env, x, Prod.snd env⟩
-  pure (x + 1)
+  forRangeProg superRootRowBody ⟨n, x, ws⟩ (n + 1)
 
-private abbrev SuperRootOuterStepSafe (w : ℕ) (q : (ℕ × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  let env := Prod.fst q
-  let x := Prod.snd q
-  Fits w (x + 1) ∧
-    iterationSafe superRootRowStep SuperRootRowStepSafe w ⟨Prod.fst env, x, Prod.snd env⟩
-      (Prod.fst env + 1) 0 s
+private abbrev SuperRootOuterBodySafe (w : ℕ) (q : (ℕ × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  let ((n, ws), x) := q
+  Fits w (n + 1) ∧ forRangeSafe superRootRowBody SuperRootRowBodySafe w ⟨n, x, ws⟩ (n + 1) s
 
-private theorem superRootOuterStep_realizes :
-    Realizes .exact superRootOuterStep (appendWords pairWords wordWords) wordWords
-      SuperRootOuterStepSafe (fun _ _ => 0) := by
-  unfold superRootOuterStep
-  realize [fillSuperRootRowProg_realizes]
+private theorem superRootOuterBody_realizes :
+    Realizes .exact superRootOuterBody WordEncoding.encode WordEncoding.encode
+      SuperRootOuterBodySafe (fun _ _ => 0) := by
+  have hrow := realizes_forRangeProg superRootRowBody_realizes
+    (fun _ _ => by simp only [superRootRowBody, memoryCost_bind', memoryCost_read]; omega)
+  unfold superRootOuterBody
+  realize [hrow]
   all_goals first | exact h.1 | exact h.2
 
-private def superRootProg (d : ℕ × ℕ) : Memory.Prog ℕ :=
-  iterate superRootOuterStep d (Prod.fst d + 1) 0
-
-private theorem superRootProg_realizes :
-    Realizes .exact superRootProg pairWords wordWords
-      (fun w d s =>
-        Fits w (Prod.fst d + 1) ∧
-          iterationSafe superRootOuterStep SuperRootOuterStepSafe w d (Prod.fst d + 1) 0 s)
-      (fun _ _ => 0) := by
-  unfold superRootProg
-  realize [superRootOuterStep_realizes]
-  all_goals first | exact h.1 | exact h.2
+private def superRootProg (d : ℕ × ℕ) : Memory.Prog Unit :=
+  forRangeProg superRootOuterBody d (d.1 + 1)
 
 private theorem fillSuperRootRowProg_spec {w n ws : ℕ} (xFin : Fin (n + 1))
     (G : Digraph (Fin n)) [DecidableRel G.Adj] (wt : Fin n → Fin n → ℤ) (s : Memory.State)
@@ -193,124 +162,92 @@ private theorem fillSuperRootRowProg_spec {w n ws : ℕ} (xFin : Fin (n + 1))
     (hwt_in : ∀ u v : Fin n, s.mem (2 + n * n + (u.val * n + v.val)) = Signed.encode (wt u v))
     (hfit_wt1 : ∀ u v : Fin n, Fits w (Signed.encode (wt u v) + 1)) :
     let m := n + 1
-    let ra : SuperRootRowArgs := ⟨n, xFin.val, ws⟩
-    let sr' := (Memory.spec 0).clientState s (fillSuperRootRowProg ra)
-    iterationSafe superRootRowStep SuperRootRowStepSafe w ra m 0 s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (fillSuperRootRowProg ra)) ∧
-      memoryCost (fillSuperRootRowProg ra) s ≤ 5 * m ∧
-      sr'.frontier = s.frontier ∧
-      (∀ addr, ¬(curAdjBase ws m + xFin.val * m ≤ addr ∧ addr < curAdjBase ws m + xFin.val * m + m ∨
-        curCostBase ws m + xFin.val * m ≤ addr ∧ addr < curCostBase ws m + xFin.val * m + m) →
-        sr'.mem addr = s.mem addr) ∧
-      (∀ y : Fin m,
-        sr'.mem (curAdjBase ws m + xFin.val * m + y.val) =
-          (if (superRootAdjFin G)[xFin.val][y.val] then 1 else 0) ∧
-        sr'.mem (curCostBase ws m + xFin.val * m + y.val) =
-          Signed.encode (superRootCostFin wt)[xFin.val][y.val]) := by
+    forRangeSafe superRootRowBody SuperRootRowBodySafe w ⟨n, xFin.val, ws⟩ m s ∧
+      Memory.FramedTriple w s (forRangeProg superRootRowBody ⟨n, xFin.val, ws⟩ m) (5 * m)
+        (Set.Ico (curAdjBase ws m + xFin.val * m) (curAdjBase ws m + xFin.val * m + m) ∪
+          Set.Ico (curCostBase ws m + xFin.val * m) (curCostBase ws m + xFin.val * m + m))
+        fun () sr' => sr'.frontier = s.frontier ∧
+          ∀ y : Fin m,
+            sr'.mem (curAdjBase ws m + xFin.val * m + y.val) =
+              (if (superRootAdjFin G)[xFin.val][y.val] then 1 else 0) ∧
+            sr'.mem (curCostBase ws m + xFin.val * m + y.val) =
+              Signed.encode (superRootCostFin wt)[xFin.val][y.val] := by
   let m := n + 1
-  let ra : SuperRootRowArgs := ⟨n, xFin.val, ws⟩
   have h1 : Fits w 1 := hws.of_le (by wram_omega)
   have hx_lt := xFin.isLt
-  have hrow := iterate_spec superRootRowStep SuperRootRowStepSafe w ra 5 m
-    (fun y idxR sr =>
-      idxR = y ∧ sr.frontier = s.frontier ∧
-        (∀ u v : Fin n, sr.mem (2 + (u.val * n + v.val)) = if decide (G.Adj u v) then 1 else 0) ∧
-        (∀ u v : Fin n, sr.mem (2 + n * n + (u.val * n + v.val)) = Signed.encode (wt u v)) ∧
-        (∀ y0 : Fin m, y0.val < y →
-          sr.mem (curAdjBase ws m + xFin.val * m + y0.val) =
-            (if (superRootAdjFin G)[xFin.val][y0.val] then 1 else 0) ∧
-          sr.mem (curCostBase ws m + xFin.val * m + y0.val) =
-            Signed.encode (superRootCostFin wt)[xFin.val][y0.val]))
-    (fun addr => curAdjBase ws m + xFin.val * m ≤ addr ∧ addr < curAdjBase ws m + xFin.val * m + m ∨
-      curCostBase ws m + xFin.val * m ≤ addr ∧ addr < curCostBase ws m + xFin.val * m + m)
-    (fun y hy idxR sr ⟨hidxR, hfr_r, ha_r, hwt_r, hdone_r⟩ => by
-      subst idxR
-      have hcell_xy := List.mul_add_lt_sq hx_lt hy
-      have ha_yx (hy_n : y < n) (hx_n : xFin.val < n) : sr.mem (2 + y * n + xFin.val) =
-          if decide (G.Adj ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩) then 1 else 0 := by
-        simpa [Nat.add_assoc] using ha_r ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩
-      have hw_yx (hy_n : y < n) (hx_n : xFin.val < n) : sr.mem (2 + n * n + y * n + xFin.val) =
-          Signed.encode (wt ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩) := by
-        simpa [Nat.add_assoc] using hwt_r ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩
-      -- The step writes the two cells `(x, y)` of the super-root tables and nothing else.
-      have hstep : (Memory.spec 0).clientResult sr (superRootRowStep (ra, y)) = y + 1 ∧
-          (Memory.spec 0).clientState sr (superRootRowStep (ra, y)) =
-            ⟨Function.update (Function.update sr.mem (curAdjBase ws m + xFin.val * m + y)
-                (if (superRootAdjFin G)[xFin.val][y] then 1 else 0))
-              (curCostBase ws m + xFin.val * m + y)
-              (Signed.encode (superRootCostFin wt)[xFin.val][y]),
-              sr.frontier⟩ := by
-        unfold superRootRowStep
-        dsimp only [ra, m]
-        by_cases hx_n : xFin.val < n
-        · by_cases hy_n : y < n
-          · simp only [hx_n, hy_n, ↓reduceIte, client_simps, hw_yx hy_n hx_n, ha_yx hy_n hx_n,
-              clientResult_signedNegProg]
-            simp [superRootAdjFin, superRootCostFin, initAdjTable, initCostTable, hx_n, hy_n]
-          · simp [hx_n, hy_n, client_simps, superRootAdjFin, superRootCostFin, initAdjTable,
-              initCostTable, Signed.encode]
-        · simp [hx_n, client_simps, superRootAdjFin, superRootCostFin, initAdjTable,
-            initCostTable, Signed.encode]
-      have hfr_step : ((Memory.spec 0).clientState sr (superRootRowStep (ra, y))).frontier =
-          sr.frontier := by rw [hstep.2]
-      have hout : ∀ addr, ¬(curAdjBase ws m + xFin.val * m ≤ addr ∧
-          addr < curAdjBase ws m + xFin.val * m + m ∨ curCostBase ws m + xFin.val * m ≤ addr ∧
-          addr < curCostBase ws m + xFin.val * m + m) →
-          ((Memory.spec 0).clientState sr (superRootRowStep (ra, y))).mem addr = sr.mem addr :=
-        fun addr h => by update_simp [hstep.2]
-      have hwr (a c : ℕ) (ha : Fits w a) (hc : Fits w c) :
-          (Memory.spec w).ValidHistory sr ((Memory.spec w).clientHistory sr
-            (do Memory.write (curAdjBase ws m + xFin.val * m + y) a
-                Memory.write (curCostBase ws m + xFin.val * m + y) c
-                pure (y + 1))) :=
-        validHistory_write_bind (by wram_omega) ha
-          (validHistory_write_bind (by wram_omega) hc (validHistory_pure w _ _))
-      refine ⟨by
-          dsimp only [SuperRootRowStepSafe, ra]
-          refine ⟨hx_lt, hy, hws, hin_fit, fun hx_n hy_n => ?_⟩
-          rw [hw_yx hy_n hx_n]
-          exact hfit_wt1 ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩,
-        ?_, ?_, hfr_step, hout, hstep.1, hfr_step.trans hfr_r,
-        fun u v => ?_, fun u v => ?_, fun y0 hy0 => ?_⟩
-      · unfold superRootRowStep
-        dsimp only [ra]
-        refine validHistory_read_bind (by omega) ?_
-        by_cases hx_n : xFin.val < n
-        · simp only [hx_n, ↓reduceIte]
-          by_cases hy_n : y < n
-          · simp only [hy_n, ↓reduceIte]
-            have hcell_in := List.mul_add_lt_sq hy_n hx_n
-            refine validHistory_read_bind (by omega) <|
-              validHistory_read_bind (by omega) ?_
-            refine validHistory_bind_step (validHistory_signedNegProg w _ _) ?_
-            rw [clientState_signedNegProg, hw_yx hy_n hx_n, clientResult_signedNegProg]
-            refine hwr _ _
-              (by rw [ha_yx hy_n hx_n]; split_ifs <;> first | exact h1 | exact fits_zero w) ?_
-            have hfit1 := hfit_wt1 ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩
-            unfold Signed.encode at hfit1 ⊢
-            rw [Int.natAbs_neg]
-            exact hfit1.of_le (by split_ifs <;> omega)
-          · simp only [hy_n, ↓reduceIte]
-            exact hwr _ _ h1 (fits_zero w)
-        · simp only [hx_n, ↓reduceIte]
-          exact hwr _ _ (fits_zero w) (fits_zero w)
-      · unfold superRootRowStep
-        dsimp only [ra]
-        by_cases hx_n : xFin.val < n <;> by_cases hy_n : y < n <;>
-          simp only [hx_n, hy_n, ↓reduceIte, client_simps] <;> omega
-      · have := List.mul_add_lt_sq u.isLt v.isLt
-        exact (hout _ (by wram_omega)).trans (ha_r u v)
-      · have := List.mul_add_lt_sq u.isLt v.isLt
-        exact (hout _ (by wram_omega)).trans (hwt_r u v)
-      · rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hy0) with hlt | rfl
-        · update_simp [hstep.2, curAdjBase, curCostBase]
-          exact hdone_r y0 hlt
-        · update_simp [hstep.2, curAdjBase, curCostBase]
-          exact ⟨rfl, rfl⟩)
-    0 s ⟨rfl, rfl, hadj_in, hwt_in, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  obtain ⟨hsafe, hvh, hmc, hfr_end, hmod_end, _, _, _, _, hdone_end⟩ := hrow
-  unfold fillSuperRootRowProg
-  exact ⟨hsafe, hvh, hmc, hfr_end, hmod_end, fun y => hdone_end y y.isLt⟩
+  refine forRangeProg_framed
+    (fun y sr => sr.frontier = s.frontier ∧ ∀ y0 : Fin m, y0.val < y →
+      sr.mem (curAdjBase ws m + xFin.val * m + y0.val) =
+        (if (superRootAdjFin G)[xFin.val][y0.val] then 1 else 0) ∧
+      sr.mem (curCostBase ws m + xFin.val * m + y0.val) =
+        Signed.encode (superRootCostFin wt)[xFin.val][y0.val])
+    ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun y hy sr ⟨hfr_r, hdone_r⟩ hmod => ?_)
+    fun _ ⟨hfr, hdone⟩ _ => ⟨hfr, fun y => hdone y y.isLt⟩
+  have hcell_xy := List.mul_add_lt_sq hx_lt hy
+  have hf_pos : 0 < sr.frontier := by dsimp only [wsSize, m] at hf; nlinarith
+  have ha_yx (hy_n : y < n) (hx_n : xFin.val < n) : sr.mem (2 + y * n + xFin.val) =
+      if decide (G.Adj ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩) then 1 else 0 := by
+    have := List.mul_add_lt_sq hy_n hx_n
+    rw [hmod.2 _ (by omega) (by region_omega), Nat.add_assoc]
+    exact hadj_in ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩
+  have hw_yx (hy_n : y < n) (hx_n : xFin.val < n) : sr.mem (2 + n * n + y * n + xFin.val) =
+      Signed.encode (wt ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩) := by
+    have := List.mul_add_lt_sq hy_n hx_n
+    rw [hmod.2 _ (by omega) (by region_omega), Nat.add_assoc]
+    exact hwt_in ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩
+  refine ⟨⟨hx_lt, hy, hws, hin_fit, fun hx_n hy_n =>
+    hw_yx hy_n hx_n ▸ hfit_wt1 ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩⟩, ?_⟩
+  have hpost_upd (a c : ℕ)
+      (ha : a = if (superRootAdjFin G)[xFin.val][y] then 1 else 0)
+      (hc : c = Signed.encode (superRootCostFin wt)[xFin.val][y]) :
+      ∀ y0 : Fin m, y0.val < y + 1 →
+        (Function.update (Function.update sr.mem (curAdjBase ws m + xFin.val * m + y) a)
+          (curCostBase ws m + xFin.val * m + y) c) (curAdjBase ws m + xFin.val * m + y0.val) =
+          (if (superRootAdjFin G)[xFin.val][y0.val] then 1 else 0) ∧
+        (Function.update (Function.update sr.mem (curAdjBase ws m + xFin.val * m + y) a)
+          (curCostBase ws m + xFin.val * m + y) c) (curCostBase ws m + xFin.val * m + y0.val) =
+          Signed.encode (superRootCostFin wt)[xFin.val][y0.val] := by
+    intro y0 hy0
+    rcases eq_or_ne y0.val y with heq | hne
+    · obtain rfl : y0 = ⟨y, hy⟩ := Fin.ext heq
+      dsimp only
+      simp (disch := wram_omega) only [Function.update_self, Function.update_of_ne]
+      exact ⟨ha, hc⟩
+    · have := List.mul_add_lt_sq hx_lt y0.isLt
+      obtain ⟨ha0, hc0⟩ := hdone_r y0 (by omega)
+      refine ⟨?_, ?_⟩ <;> simp (disch := wram_omega) only [Function.update_of_ne, ha0, hc0]
+  unfold superRootRowBody
+  by_cases hx_n : xFin.val < n
+  · by_cases hy_n : y < n
+    · have hcell_in := List.mul_add_lt_sq hy_n hx_n
+      have ha_eq := ha_yx hy_n hx_n
+      have hw_eq := hw_yx hy_n hx_n
+      have hfit_a : Fits w (sr.mem (2 + y * n + xFin.val)) := by
+        rw [ha_eq]; split_ifs <;> first | exact h1 | exact fits_zero w
+      have hneg : Memory.FramedTriple w sr
+          (signedNegProg (Signed.encode (wt ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩))) 0 ∅
+          fun r t => r = Signed.encode (-wt ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩) ∧ t = sr :=
+        Memory.FramedTriple.of_readOnly (validHistory_signedNegProg w sr _)
+          (clientState_signedNegProg sr _) (clientResult_signedNegProg sr _)
+          (memoryCost_signedNegProg _ sr).le
+      have hfit_neg : Fits w (Signed.encode (-wt ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩)) := by
+        have hfit1 := hfit_wt1 ⟨y, hy_n⟩ ⟨xFin.val, hx_n⟩
+        unfold Signed.encode at hfit1 ⊢
+        rw [Int.natAbs_neg]
+        split_ifs <;> fits
+      framed_triple [hx_n, hy_n, hw_eq]
+      exact ⟨hfr_r, hpost_upd _ _
+        (by rw [ha_eq]; simp [superRootAdjFin, initAdjTable, hx_n, hy_n])
+        (by simp [superRootCostFin, initCostTable, hx_n, hy_n])⟩
+    · framed_triple [hx_n, hy_n]
+      exact ⟨hfr_r, hpost_upd _ _
+        (by simp [superRootAdjFin, initAdjTable, hx_n, hy_n])
+        (by simp [superRootCostFin, initCostTable, hx_n, hy_n, Signed.encode])⟩
+  · framed_triple [hx_n]
+    exact ⟨hfr_r, hpost_upd _ _
+      (by simp [superRootAdjFin, initAdjTable, hx_n])
+      (by simp [superRootCostFin, initCostTable, hx_n, Signed.encode])⟩
 
 private theorem superRootProg_spec {w n ws : ℕ}
     (G : Digraph (Fin n)) [DecidableRel G.Adj] (wt : Fin n → Fin n → ℤ) (s₀ : Memory.State)
@@ -321,96 +258,59 @@ private theorem superRootProg_spec {w n ws : ℕ}
     (hwt_in : ∀ u v : Fin n, s₀.mem (2 + n * n + (u.val * n + v.val)) = Signed.encode (wt u v))
     (hfit_wt1 : ∀ u v : Fin n, Fits w (Signed.encode (wt u v) + 1)) :
     let m := n + 1
-    let s' := (Memory.spec 0).clientState s₀ (superRootProg (n, ws))
-    (Fits w m ∧ iterationSafe superRootOuterStep SuperRootOuterStepSafe w (n, ws) m 0 s₀) ∧
-      (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ (superRootProg (n, ws))) ∧
-      memoryCost (superRootProg (n, ws)) s₀ ≤ (5 * m + 1) * m ∧
-      s'.frontier = s₀.frontier ∧
-      (∀ x y : Fin m,
-        s'.mem (curAdjBase ws m + x.val * m + y.val) =
-          if (superRootAdjFin G)[x.val][y.val] then 1 else 0) ∧
-      (∀ x y : Fin m,
-        s'.mem (curCostBase ws m + x.val * m + y.val) =
-          Signed.encode (superRootCostFin wt)[x.val][y.val]) := by
+    forRangeSafe superRootOuterBody SuperRootOuterBodySafe w (n, ws) m s₀ ∧
+      Memory.FramedTriple w s₀ (superRootProg (n, ws)) ((5 * m + 1) * m)
+        (Set.Ico (curAdjBase ws m) (curCostBase ws m + m * m))
+        fun () s' => s'.frontier = s₀.frontier ∧
+          (∀ x y : Fin m,
+            s'.mem (curAdjBase ws m + x.val * m + y.val) =
+              if (superRootAdjFin G)[x.val][y.val] then 1 else 0) ∧
+          (∀ x y : Fin m,
+            s'.mem (curCostBase ws m + x.val * m + y.val) =
+              Signed.encode (superRootCostFin wt)[x.val][y.val]) := by
   let m := n + 1
   have hfit_m : Fits w m := hws.of_le (by dsimp only [wsSize, m]; nlinarith)
-  have hf_pos : 0 < s₀.frontier := by dsimp only [wsSize] at hf; nlinarith
-  have h := iterate_spec superRootOuterStep SuperRootOuterStepSafe w (n, ws) (5 * m + 1) m
-    (fun k idx s =>
-      idx = k ∧ s.frontier = s₀.frontier ∧
-        (∀ u v : Fin n, s.mem (2 + (u.val * n + v.val)) = if decide (G.Adj u v) then 1 else 0) ∧
-        (∀ u v : Fin n, s.mem (2 + n * n + (u.val * n + v.val)) = Signed.encode (wt u v)) ∧
-        (∀ x y : Fin m, x.val < k →
-          s.mem (curAdjBase ws m + x.val * m + y.val) =
-            (if (superRootAdjFin G)[x.val][y.val] then 1 else 0) ∧
-          s.mem (curCostBase ws m + x.val * m + y.val) =
-            Signed.encode (superRootCostFin wt)[x.val][y.val]))
-    (fun addr => curAdjBase ws m ≤ addr ∧ addr < curCostBase ws m + m * m)
-    (fun k hk idx s ⟨hidx, hfr, ha_s, hwt_s, hdone_o⟩ => by
-      subst idx
-      let xFin : Fin m := ⟨k, hk⟩
-      have hrow := fillSuperRootRowProg_spec xFin G wt s hws hin_fit hws_lo
-        (by rw [hfr]; exact hf) ha_s hwt_s hfit_wt1
-      have hdisj : ∀ addr, addr < curAdjBase ws m + k * m ∨
-          curAdjBase ws m + k * m + m ≤ addr ∧ addr < curCostBase ws m + k * m ∨
-          curCostBase ws m + k * m + m ≤ addr →
-          ((Memory.spec 0).clientState s (fillSuperRootRowProg ⟨n, k, ws⟩)).mem addr =
-            s.mem addr :=
-        fun addr h => hrow.2.2.2.2.1 addr (by wram_omega)
-      refine ⟨by dsimp only [SuperRootOuterStepSafe]; exact ⟨hws.of_le
-          (by dsimp only [wsSize, m] at hk ⊢; nlinarith), hrow.1⟩,
-        ?_, ?_, ?_, ?_, ?_⟩
-      · unfold superRootOuterStep
-        valid_prog [hrow.2.1]
-        omega
-      · have hc_r : memoryCost (fillSuperRootRowProg ⟨n, k, ws⟩) s ≤ 5 * m := hrow.2.2.1
-        prog_cost [superRootOuterStep]
-      · unfold superRootOuterStep
-        dsimp only
-        have hrow_fr := hrow.2.2.2.1
-        dsimp only [xFin] at hrow_fr
-        simp [client_simps, hrow_fr, hfr]
-      · intro addr haddr
-        unfold superRootOuterStep
-        dsimp only
-        simp only [client_simps]
-        exact hrow.2.2.2.2.1 addr
-          (by have hmul_le := Nat.mul_le_mul_right m (Nat.succ_le_of_lt hk)
-              rw [Nat.succ_mul] at hmul_le
-              wram_omega)
-      · unfold superRootOuterStep
-        dsimp only
-        have hrow_fr := hrow.2.2.2.1
-        dsimp only [xFin] at hrow_fr
-        simp only [client_simps]
-        refine ⟨trivial, hrow_fr.trans hfr, ?_, ?_, ?_⟩
-        · intro u v
-          have := List.mul_add_lt_sq u.isLt v.isLt
-          rw [hdisj _ (Or.inl (by wram_omega))]
-          exact ha_s u v
-        · intro u v
-          have := List.mul_add_lt_sq u.isLt v.isLt
-          rw [hdisj _ (Or.inl (by wram_omega))]
-          exact hwt_s u v
-        · intro x0 y0 hx0
-          rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hx0) with hlt | heq
-          · have hlt_mul : x0.val * m + y0.val < k * m := by
-              have := y0.isLt
-              have := Nat.mul_le_mul_right m hlt
-              linarith [Nat.succ_mul x0.val m]
-            have hk_mul : k * m + m ≤ m * m := by
-              simpa [Nat.succ_mul] using Nat.mul_le_mul_right m hk
-            rw [hdisj _ (Or.inl (by wram_omega)), hdisj _ (Or.inr (Or.inl (by wram_omega)))]
-            exact hdone_o x0 y0 hlt
-          · have hx_eq : x0 = xFin := Fin.ext heq
-            subst hx_eq
-            exact hrow.2.2.2.2.2 y0)
-    0 s₀ ⟨rfl, rfl, hadj_in, hwt_in, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
-  obtain ⟨hsafe, hvh, hmc, hfr_end, _, _, _, _, _, hdone_end⟩ := h
-  unfold superRootProg
-  exact ⟨⟨hfit_m, hsafe⟩, hvh, hmc, hfr_end,
-    fun x y => (hdone_end x y x.isLt).1,
-    fun x y => (hdone_end x y x.isLt).2⟩
+  refine forRangeProg_framed
+    (fun k s => s.frontier = s₀.frontier ∧ ∀ x y : Fin m, x.val < k →
+      s.mem (curAdjBase ws m + x.val * m + y.val) =
+        (if (superRootAdjFin G)[x.val][y.val] then 1 else 0) ∧
+      s.mem (curCostBase ws m + x.val * m + y.val) =
+        Signed.encode (superRootCostFin wt)[x.val][y.val])
+    ⟨rfl, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun k hk s ⟨hfr, hdone_o⟩ hmod => ?_)
+    fun _ ⟨hfr, hdone⟩ _ => ⟨hfr, fun x y => (hdone x y x.isLt).1, fun x y => (hdone x y x.isLt).2⟩
+  have hf_pos : 0 < s.frontier := by dsimp only [wsSize, m] at hf; nlinarith
+  obtain ⟨hsafe_r, hrow⟩ := fillSuperRootRowProg_spec ⟨k, hk⟩ G wt s hws hin_fit hws_lo (hfr ▸ hf)
+    (fun u v => by
+      have := List.mul_add_lt_sq u.isLt v.isLt
+      exact (hmod.2 _ (by omega) (by region_omega)).trans (hadj_in u v))
+    (fun u v => by
+      have := List.mul_add_lt_sq u.isLt v.isLt
+      exact (hmod.2 _ (by omega) (by region_omega)).trans (hwt_in u v))
+    hfit_wt1
+  have hk_mul : k * m + m ≤ m * m := by dsimp only [m]; nlinarith
+  refine ⟨⟨hfit_m, hsafe_r⟩, ?_⟩
+  have hrow' : Memory.FramedTriple w s (forRangeProg superRootRowBody ⟨n, k, ws⟩ m) (5 * m)
+      (Set.Ico (curAdjBase ws m) (curCostBase ws m + m * m))
+      fun () t => t.frontier = s₀.frontier ∧ ∀ x y : Fin m, x.val < k + 1 →
+        t.mem (curAdjBase ws m + x.val * m + y.val) =
+          (if (superRootAdjFin G)[x.val][y.val] then 1 else 0) ∧
+        t.mem (curCostBase ws m + x.val * m + y.val) =
+          Signed.encode (superRootCostFin wt)[x.val][y.val] :=
+    hrow.weaken (by region_omega) fun _ t ⟨ht_fr, ht_row⟩ hmod_r => ⟨ht_fr.trans hfr,
+      fun x0 y0 hx0 => by
+        rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hx0) with hlt | heq
+        · have hlt_mul : x0.val * m + y0.val < k * m := by
+            have := y0.isLt; have := Nat.mul_le_mul_right m hlt
+            nlinarith [Nat.succ_mul x0.val m]
+          have := List.mul_add_lt_sq x0.isLt y0.isLt
+          obtain ⟨ha0, hc0⟩ := hdone_o x0 y0 hlt
+          exact ⟨(hmod_r.2 _ (by wram_omega) (by region_omega)).trans ha0,
+            (hmod_r.2 _ (by wram_omega) (by region_omega)).trans hc0⟩
+        · obtain rfl : x0 = ⟨k, hk⟩ := Fin.ext heq
+          exact ht_row y0⟩
+  unfold superRootOuterBody
+  framed_triple
 
 private structure ExtractArgs where
   n : ℕ
@@ -422,90 +322,58 @@ private word_enc_structure encExtractArgs : ExtractArgs where
 
 private instance : WordEncoding ExtractArgs := ⟨3, encExtractArgs⟩
 
-private def extractBranchingStep (q : ExtractArgs × ℕ) : Memory.Prog ℕ := do
-  let env := Prod.fst q
-  let v := Prod.snd q
+private def extractBranchingBody (q : ExtractArgs × ℕ) : Memory.Prog Unit := do
+  let (env, v) := q
   let pv ← Memory.read (env.src + v)
   let outVal := if pv < env.n then pv else v
   Memory.write (env.dst + v) outVal
-  pure (v + 1)
 
-private abbrev ExtractStepSafe (w : ℕ) (q : ExtractArgs × ℕ) (_ : Memory.State) : Prop :=
-  let env := Prod.fst q
-  let v := Prod.snd q
-  Fits w (env.src + v) ∧ Fits w (env.dst + v) ∧ Fits w (v + 1)
-
-private theorem extractBranchingStep_realizes :
-    Realizes .exact extractBranchingStep (appendWords encExtractArgs wordWords) wordWords
-      ExtractStepSafe (fun _ _ => 0) := by
-  unfold extractBranchingStep
-  realize
-  all_goals first | exact h.1 | exact h.2.1 | exact h.2.2
-
-private def extractBranchingProg (a : ExtractArgs) : Memory.Prog ℕ :=
-  iterate extractBranchingStep a a.n 0
+private def extractBranchingProg (a : ExtractArgs) : Memory.Prog Unit :=
+  forRangeProg extractBranchingBody a a.n
 
 private theorem extractBranchingProg_realizes :
-    Realizes .exact extractBranchingProg encExtractArgs wordWords
-      (fun w a s => iterationSafe extractBranchingStep ExtractStepSafe w a a.n 0 s)
-      (fun _ _ => 0) := by
+    Realizes .exact extractBranchingProg encExtractArgs (WordEncoding.encode (α := Unit))
+      (fun w a _ => Fits w (a.src + a.n) ∧ Fits w (a.dst + a.n)) (fun _ _ => 0) := by
+  have hbody : Realizes .exact extractBranchingBody WordEncoding.encode WordEncoding.encode
+      (fun w (env, v) _ => Fits w (env.src + v) ∧ Fits w (env.dst + v)) (fun _ _ => 0) := by
+    unfold extractBranchingBody
+    realize
+    all_goals first | exact h.1 | exact h.2
+  have hloop := realizes_forRangeProg_stateless hbody
+    (fun _ _ => by simp only [extractBranchingBody, memoryCost_bind', memoryCost_read]; omega)
+    (pre := fun w (a, cnt) _ => cnt = a.n ∧ Fits w (a.src + a.n) ∧ Fits w (a.dst + a.n))
+    fun _ a cnt _ _ ⟨hcnt, hsrc, hdst⟩ _ hv _ =>
+      ⟨hsrc.of_le (by omega), hdst.of_le (by omega)⟩
   unfold extractBranchingProg
-  realize [extractBranchingStep_realizes]
-  exact h
+  realize [hloop]
+  all_goals
+    rcases h with ⟨hsrc, hdst⟩
+    assumption
 
-private theorem extractBranchingProg_spec {w : ℕ} (a : ExtractArgs) (s₀ : Memory.State)
+private theorem extractBranching_framed {w : ℕ} (a : ExtractArgs) (s₀ : Memory.State)
     (hsrc_f : a.src + a.n ≤ s₀.frontier) (hdst_f : a.dst + a.n ≤ s₀.frontier)
-    (hdisj : a.src + a.n ≤ a.dst)
-    (hfit_src : Fits w (a.src + a.n)) (hfit_dst : Fits w (a.dst + a.n))
-    (hfit_n : Fits w a.n) :
-    let s' := (Memory.spec 0).clientState s₀ (extractBranchingProg a)
-    iterationSafe extractBranchingStep ExtractStepSafe w a a.n 0 s₀ ∧
-      (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ (extractBranchingProg a)) ∧
-      memoryCost (extractBranchingProg a) s₀ ≤ 2 * a.n ∧
-      s'.frontier = s₀.frontier ∧
-      (∀ addr, ¬(a.dst ≤ addr ∧ addr < a.dst + a.n) → s'.mem addr = s₀.mem addr) ∧
-      (∀ i < a.n, s'.mem (a.dst + i) =
-        if s₀.mem (a.src + i) < a.n then s₀.mem (a.src + i) else i) := by
-  have h := iterate_spec extractBranchingStep ExtractStepSafe w a 2 a.n
-    (fun k idx s =>
-      idx = k ∧ s.frontier = s₀.frontier ∧
-        (∀ j < a.n, s.mem (a.src + j) = s₀.mem (a.src + j)) ∧
-        (∀ j < k, s.mem (a.dst + j) =
-          if s₀.mem (a.src + j) < a.n then s₀.mem (a.src + j) else j))
-    (fun addr => a.dst ≤ addr ∧ addr < a.dst + a.n)
-    (fun k hk idx s ⟨hidx, hfr, hsrc_eq, hdone⟩ => by
-      subst idx
-      have hk_val := hsrc_eq k hk
-      refine ⟨by dsimp only [ExtractStepSafe]; exact ⟨hfit_src.of_le (by omega),
-          hfit_dst.of_le (by omega), hfit_n.of_le (by omega)⟩,
-        ?_, ?_, ?_, ?_, ?_⟩
-      · unfold extractBranchingStep
-        dsimp only
-        valid_prog
-        · omega
-        · omega
-        · split_ifs <;> exact hfit_n.of_le (by omega)
-      · prog_cost [extractBranchingStep]
-      · simp [extractBranchingStep, client_simps, hfr]
-      · intro addr haddr
-        simp only [extractBranchingStep, client_simps]
-        exact Function.update_of_ne (by omega) _ _
-      · unfold extractBranchingStep
-        dsimp only
-        simp only [client_simps, hk_val]
-        refine ⟨trivial, hfr, ?_, ?_⟩
-        · intro j hj
-          rw [Function.update_of_ne (by omega)]
-          exact hsrc_eq j hj
-        · intro j hj
-          by_cases heq : j = k
-          · subst heq; simp
-          · rw [Function.update_of_ne (by omega)]
-            exact hdone j (by omega))
-    0 s₀ ⟨rfl, rfl, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  obtain ⟨hsafe, hvh, hmc, hfr_e, hmod_e, _, _, _, hdone_e⟩ := h
-  unfold extractBranchingProg
-  exact ⟨hsafe, hvh, hmc, hfr_e, hmod_e, hdone_e⟩
+    (hdisj : a.src + a.n ≤ a.dst) (hfit_n : Fits w a.n) :
+    Memory.FramedTriple w s₀ (extractBranchingProg a) (2 * a.n) (Set.Ico a.dst (a.dst + a.n))
+      fun () s' => s'.frontier = s₀.frontier ∧
+        ∀ i < a.n, s'.mem (a.dst + i) =
+          if s₀.mem (a.src + i) < a.n then s₀.mem (a.src + i) else i :=
+  forRangeProg_framed_triple
+    (fun k s => s.frontier = s₀.frontier ∧
+      ∀ j < k, s.mem (a.dst + j) = if s₀.mem (a.src + j) < a.n then s₀.mem (a.src + j) else j)
+    ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun k hk s ⟨hfr, hdone⟩ hmod => by
+      have hk_val : s.mem (a.src + k) = s₀.mem (a.src + k) :=
+        hmod.2 _ (by omega) (by region_omega)
+      have hfit_out : Fits w (if s.mem (a.src + k) < a.n then s.mem (a.src + k) else k) := by
+        split_ifs <;> fits
+      unfold extractBranchingBody
+      framed_triple
+      refine ⟨hfr, fun j hj => ?_⟩
+      rcases eq_or_ne j k with rfl | hne
+      · simp [hk_val]
+      · simp only [Function.update_of_ne (by omega : a.dst + j ≠ a.dst + k)]
+        exact hdone j (by omega))
+    fun _ hr _ => hr
 
 /-- Word-RAM entry program solving maximum-weight branching on `n` vertices via the `(n + 1)`-node
 super-root reduction to `edmondsCoreProg`. -/
@@ -513,10 +381,10 @@ public def optimumBranchingProg (n : ℕ) : Memory.Prog ℕ := do
   let m := n + 1
   let ws ← Memory.allocDirty (wsSize m)
   let outAddr ← Memory.allocDirty (n + 1)
-  let _ ← superRootProg (n, ws)
+  superRootProg (n, ws)
   let _ ← edmondsCoreProg ⟨m, n, ws⟩
   Memory.write outAddr n
-  let _ ← extractBranchingProg ⟨n, curParentBase ws m, outAddr + 1⟩
+  extractBranchingProg ⟨n, curParentBase ws m, outAddr + 1⟩
   pure outAddr
 
 /-- Safety precondition for `optimumBranchingProg`. -/
@@ -529,28 +397,25 @@ public def OptimumBranchingProgSafe (w n : ℕ) (s₀ : Memory.State) : Prop :=
   let ca : CoreArgs := ⟨m, n, ws⟩
   let res := (Memory.spec 0).clientResult s3 (forwardProg ca)
   let sf := (Memory.spec 0).clientState s3 (forwardProg ca)
-  let s4 := (Memory.spec 0).clientState s3 (edmondsCoreProg ca)
-  let s4w : Memory.State := ⟨Function.update s4.mem outAddr n, s4.frontier⟩
   Fits w (outAddr + (n + 1) + 8) ∧
-    iterationSafe superRootOuterStep SuperRootOuterStepSafe w (n, ws) m 0 s1 ∧
+    forRangeSafe superRootOuterBody SuperRootOuterBodySafe w (n, ws) m s1 ∧
     iterationSafe forwardStep ForwardStepSafe w ca m ⟨0, 0, 0⟩ s3 ∧
     (res.status = 1 →
-      iterationSafe backwardStep BackwardStepSafe w ⟨m, ws, res.depth⟩ res.depth 0 sf) ∧
-    iterationSafe extractBranchingStep ExtractStepSafe w
-      ⟨n, curParentBase ws m, outAddr + 1⟩ n 0 s4w
+      iterationSafe backwardStep BackwardStepSafe w ⟨m, ws, res.depth⟩ res.depth 0 sf)
 
 public theorem optimumBranchingProg_realizes :
     Realizes .exact optimumBranchingProg wordWords wordWords
       OptimumBranchingProgSafe (fun _ _ => 0) := by
-  unfold optimumBranchingProg
-  realize [superRootProg_realizes, edmondsCoreProg_realizes, extractBranchingProg_realizes]
+  have hsr := realizes_forRangeProg superRootOuterBody_realizes
+    (fun _ _ => by simp only [superRootOuterBody, memoryCost_bind', memoryCost_read]; omega)
+  unfold optimumBranchingProg superRootProg
+  realize [hsr, edmondsCoreProg_realizes, extractBranchingProg_realizes]
   all_goals
-    obtain ⟨hfit, hsr, hfwd, hbwd, hext⟩ := h
+    obtain ⟨hfit, hsr', hfwd, hbwd⟩ := h
     first
-    | exact hsr
+    | exact hsr'
     | exact hfwd
     | exact hbwd
-    | exact hext
     | exact hfit.of_le (by dsimp only [wsSize, curParentBase, frameBase]; nlinarith)
 
 public theorem optimumBranchingProg_spec {w M₀ : ℕ} (I : BranchingInput)
@@ -586,7 +451,7 @@ public theorem optimumBranchingProg_spec {w M₀ : ℕ} (I : BranchingInput)
   have hfit_wt1 : ∀ u v : Fin n, Fits w (Signed.encode (weight u v) + 1) :=
     fun u v => fits_signedEncode_add_one_of_wordBound (hM u v) hwb
   let G : Digraph (Fin n) := BranchingInput.digraph ⟨n, adj, weight⟩
-  have hsr := superRootProg_spec G weight s1 hws_fit
+  obtain ⟨hsr_safe, hsr_ft⟩ := superRootProg_spec G weight s1 hws_fit
     (hfit_top.of_le (by dsimp only [outAddr, ws, m, wsSize] at hws_eq ⊢; rw [hws_eq]; nlinarith))
     (by rw [hws_eq])
     (by dsimp only [s1, outAddr, ws, m]; omega)
@@ -596,8 +461,8 @@ public theorem optimumBranchingProg_spec {w M₀ : ℕ} (I : BranchingInput)
       simp [I, G, BranchingInput.digraph])
     (fun u v => init_mem_encode_branching_wt I u v)
     hfit_wt1
+  obtain ⟨hsr_vh, hsr_mc, -, hs3_fr, hsr_adj, hsr_cost⟩ := framedTriple_iff_realization.mp hsr_ft
   let s3 := (Memory.spec 0).clientState s1 (superRootProg (n, ws))
-  have hs3_fr : s3.frontier = outAddr + (n + 1) := hsr.2.2.2.1
   let a₀ := superRootAdjFin G
   let c₀ := superRootCostFin weight
   have hB₀ : ∀ x y : Fin m, (c₀[x.val][y.val]).natAbs ≤ M₀ := by
@@ -609,8 +474,8 @@ public theorem optimumBranchingProg_spec {w M₀ : ℕ} (I : BranchingInput)
     · simp
     · simp
   have hcore := edmondsCoreProg_spec (Fin.last n) a₀ c₀ s3 hws_fit
-    (by rw [hs3_fr]; dsimp only [outAddr, ws, m]; omega) hwb
-    hsr.2.2.2.2.1 hsr.2.2.2.2.2 hB₀
+    (by dsimp only [s1, outAddr, ws, m] at hs3_fr ⊢; rw [hs3_fr]; omega) hwb
+    hsr_adj hsr_cost hB₀
   let ca : CoreArgs := ⟨m, n, ws⟩
   let s4 := (Memory.spec 0).clientState s3 (edmondsCoreProg ca)
   have hs4_fr : s4.frontier = outAddr + (n + 1) := hcore.2.2.2.1.trans hs3_fr
@@ -621,16 +486,15 @@ public theorem optimumBranchingProg_spec {w M₀ : ℕ} (I : BranchingInput)
     rwa [show edmondsTableAux (Fin.last n) m a₀ c₀ = some pTab from haux] at h
   let s4w : Memory.State := ⟨Function.update s4.mem outAddr n, s4.frontier⟩
   let extA : ExtractArgs := ⟨n, curParentBase ws m, outAddr + 1⟩
-  have hext := extractBranchingProg_spec extA s4w
+  have hext_ft := extractBranching_framed extA s4w
     (by dsimp only [extA, s4w]; rw [hs4_fr]; dsimp only [outAddr, ws, m, wsSize, curParentBase];
         nlinarith)
     (by dsimp only [extA, s4w]; rw [hs4_fr]; dsimp only [outAddr, ws]; omega)
     (by dsimp only [extA, outAddr, ws, m, wsSize, curParentBase]; nlinarith)
-    (hfit_top.of_le (by dsimp only [extA, outAddr, ws, m, wsSize, curParentBase]; nlinarith))
     (hfit_top.of_le (by dsimp only [extA, outAddr, ws]; omega))
-    (hfit_top.of_le (by dsimp only [extA, outAddr, ws]; omega))
+  obtain ⟨hext_vh, hext_mc, hext_mod, -, hext_v⟩ := framedTriple_iff_realization.mp hext_ft
   have hsafe : OptimumBranchingProgSafe w n s₀ :=
-    ⟨hfit_top, hsr.1.2, hcore.1.2.1, hcore.1.2.2, hext.1⟩
+    ⟨hfit_top, hsr_safe, hcore.1.2.1, hcore.1.2.2⟩
   unfold optimumBranchingProg
   dsimp only [I]
   refine ⟨hsafe, ?_, ?_, ?_, ?_⟩
@@ -638,29 +502,26 @@ public theorem optimumBranchingProg_spec {w M₀ : ℕ} (I : BranchingInput)
       (hfit_top.of_le (by dsimp only [outAddr, ws, m]; omega))
       (validHistory_allocDirty_bind
         (hfit_top.of_le (by dsimp only [outAddr, ws, m]; omega)) ?_)
-    refine validHistory_bind_step hsr.2.1 (validHistory_bind_step hcore.2.1 ?_)
+    refine validHistory_bind_step hsr_vh (validHistory_bind_step hcore.2.1 ?_)
     exact validHistory_write_bind (by rw [hs4_fr]; dsimp only [outAddr, ws, m]; omega)
       (hfit_top.of_le (by dsimp only [outAddr, ws, m]; omega))
-      (validHistory_bind_step hext.2.1 (validHistory_pure w _ _))
-  · have cSr := hsr.2.2.1
-    have cCore := hcore.2.2.1
-    have cExt := hext.2.2.1
-    dsimp only [s4w, s4, s3, s1, ca, extA, outAddr, ws, m, I] at cSr cCore cExt ⊢
+      (validHistory_bind_step hext_vh (validHistory_pure w _ _))
+  · have cCore := hcore.2.2.1
+    dsimp only [s4w, s4, s3, s1, ca, extA, outAddr, ws, m, I] at hsr_mc cCore hext_mc ⊢
     prog_cost [clientState_allocDirty, clientState_write]
     have hid : 1 + (1 + ((5 * (n + 1) + 1) * (n + 1) +
         ((43 * (n + 1) ^ 3 + 18 * (n + 1) ^ 2 + 6 * (n + 1)) + (1 + (2 * n + 0))))) + 2 =
         43 * (n + 1) ^ 3 + 23 * (n + 1) ^ 2 + 9 * (n + 1) + 3 := by ring
-    linarith only [cSr, cCore, cExt, hid]
-  · have hext_m := hext.2.2.2.2.1
-    have hext_v := hext.2.2.2.2.2
-    have hcore_m := hcore_res.2
+    linarith only [hsr_mc, cCore, hext_mc, hid]
+  · have hcore_m := hcore_res.2
     unfold BranchingInput.expectedParentList
-    dsimp only [s4w, s4, s3, s1, ca, extA, outAddr, ws, m, I, G] at hext_m hext_v hcore_m hp_val ⊢
+    dsimp only [s4w, s4, s3, s1, ca, extA, outAddr, ws, m, I, G] at hext_mod hext_v hcore_m hp_val ⊢
     simp only [client_simps]
     rw [outputList_eq_iff]
     refine ⟨?_, fun i => ?_⟩
     · simp only [List.length_map, List.length_finRange]
-      rw [hext_m (s₀.frontier + wsSize (n + 1)) (by omega)]
+      rw [hext_mod.2 (s₀.frontier + wsSize (n + 1))
+        (by rw [hs4_fr]; dsimp only [outAddr, ws, m]; omega) (by region_omega)]
       exact Function.update_self _ _ _
     · have hi : i.val < n := by simpa using i.isLt
       change ((Memory.spec 0).clientState _ _).mem (s₀.frontier + wsSize (n + 1) + 1 + i.val) =

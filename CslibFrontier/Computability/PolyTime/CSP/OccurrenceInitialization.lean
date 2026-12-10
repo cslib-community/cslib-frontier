@@ -92,10 +92,8 @@ theorem computableInPolyTime_initializeOccurrences (encRel : Rel ↪ List Bool) 
   have hnames : ComputableInPolyTime
       (fun p : State Rel × Constraint Rel ℕ => List.range' p.1.ports.length p.2.scope.length)
       input (encList encNat) := by
-    have _ := ComputableInPolyTime.unary_to_binary.comp' (hm.comp' (.fst input encUnary))
-    have _ := ComputableInPolyTime.unary_to_binary.comp' (.snd input encUnary)
     simp only [List.range'_eq_map_range]
-    exact ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) (by polytime)
+    polytime
   have hM : ComputableInPolyTime
       (fun p : State Rel × Constraint Rel ℕ => p.1.body.occurrences.length) input encUnary := by
     simpa only [CSP.vars_length_eq_occurrences, Function.comp_def] using

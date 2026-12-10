@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.BlockDivision
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -213,9 +214,7 @@ private lemma lift_totalDegree_le (R : Matrix (ZMod d) (ZMod d) K[X]) (D : ℕ)
   unfold lift
   total_degree
   rename_i a _ b _
-  have hcoeff : (coeffP χ R a b).natDegree ≤ D := by
-    unfold coeffP
-    nat_degree
+  have hcoeff : (coeffP χ R a b).natDegree ≤ D := by nat_degree [coeffP]
   have := (uni_totalDegree_le (coeffP χ R a b)).trans hcoeff
   have := ZMod.val_lt a
   have := ZMod.val_lt b
@@ -309,9 +308,8 @@ lemma entry_degree (χ : AddChar (ZMod M) K)
   have hblk (i j : ZMod M) : (polyBlocks (M := M) (N := N) A points a.1 b.1 i j).natDegree ≤
       M - 1 := by
     have _ (r : Fin w) (u v : Fin M) := padded_natDegree_le M N (points r) u v
-    simp only [polyBlocks, test, Matrix.sum_apply, Matrix.smul_apply, Matrix.reindex_apply,
+    nat_degree [polyBlocks, test, Matrix.sum_apply, Matrix.smul_apply, Matrix.reindex_apply,
       Matrix.submatrix_apply]
-    nat_degree
   exact (ThreeLift.lift_totalDegree_le χ (polyBlocks (M := M) (N := N) A points a.1 b.1)
     (M - 1) hblk a.2 b.2).trans (by omega)
 
@@ -328,8 +326,7 @@ variable (χ : AddChar (ZMod d) K)
 
 private lemma coeffP_smul (c : K) (R : Matrix (ZMod d) (ZMod d) K[X]) (a b : ZMod d) :
     coeffP χ (c • R) a b = Polynomial.C c * coeffP χ R a b := by
-  simp only [coeffP, Matrix.smul_apply, Polynomial.smul_eq_C_mul, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [coeffP, Matrix.smul_apply, Polynomial.smul_eq_C_mul]
 
 /-- The three-parameter lift of the zero matrix is zero. -/
 lemma lift_zero : lift χ 0 = 0 := by
@@ -346,9 +343,8 @@ lemma lift_add (R S : Matrix (ZMod d) (ZMod d) K[X]) :
 lemma lift_smul (c : K) (R : Matrix (ZMod d) (ZMod d) K[X]) :
     lift χ (c • R) = c • lift χ R := by
   funext i j
-  simp only [lift, coeffP_smul, map_mul, uni, Polynomial.coe_eval₂RingHom, Polynomial.eval₂_C,
-    Matrix.smul_apply, MvPolynomial.smul_eq_C_mul, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [lift, coeffP_smul, map_mul, uni, Polynomial.coe_eval₂RingHom, Polynomial.eval₂_C,
+    Matrix.smul_apply, MvPolynomial.smul_eq_C_mul]
 
 /-- The three-parameter lift `lift χ` as a `K`-linear map. -/
 def linear : Matrix (ZMod d) (ZMod d) K[X] →ₗ[K]

@@ -13,11 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Combinatorics.Sperner
 public import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.FinEnum
 
 /-!
@@ -317,27 +315,7 @@ private theorem color_poly {α : Type} {enc : α ↪ List Bool} {a : α → Sper
     {p : α → ℕ × ℕ} (ha : ComputableInPolyTime a enc encSperner2D)
     (hp : ComputableInPolyTime p enc (encProd encNat encNat)) :
     ComputableInPolyTime (fun b => color (a b) (p b)) enc (encFinEnum (Fin 3)) := by
-  have hx := hp.fst'
-  have hy := hp.snd'
-  have hm := encSperner2D_gridExp_polyTime ha
-  have hcode := encSperner2D_circuit_polyTime ha
-  have hside := ComputableInPolyTime.binary_two_pow.comp hm
-  have hboundary : ComputableInPolyTime (fun b => boundaryColor (p b))
-      enc (encFinEnum (Fin 3)) := by
-    unfold boundaryColor
-    exact ite_decide (hy.decide_eq' (const 0)) (const 2)
-      (ite_decide (hx.decide_eq' (const 0)) (const 1) (const 0))
-  have hwordx := bitsLow hm hx
-  have hwordy := bitsLow hm hy
-  have hout := computableInPolyTime_evalCircuitOutputs hcode (bitsAppend hwordx hwordy)
-  have hzero := bitsGetDWithInput hout (const 0) false
-  have htwo := bitsGetDWithInput hout (const 2) false
-  unfold color outputColor
-  exact ite_decide
-    (decide_or (hx.decide_eq' (const 0))
-      (decide_or (hy.decide_eq' (const 0))
-        (decide_or (hx.decide_eq' hside) (hy.decide_eq' hside))))
-    hboundary (hzero.ite (const 1) (htwo.ite (const 2) (const 0)))
+  polytime [color, outputColor, boundaryColor]
 
 attribute [local fun_prop] color_poly
 

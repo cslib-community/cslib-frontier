@@ -38,12 +38,7 @@ limit pays the source word; binary widths alone cannot allocate a list of their 
 theorem label_inSpace : ComputableInSpace label encArgs (encList encBool)
     (fun a => (encArgs a).length) := by
   have := NativeEncode.word_inSpace
-  have := budget_comp_linear (encIn := encArgs) (Bs := fun a => (encArgs a).length)
-    (listDrop encBool)
-    (f := fun a : Args => (NativeEncode.word a.1 a.2.1, a.2.2.2.2 * a.2.2.1)) (by space)
-  exact (budget_comp_linear (listTake encBool)
-    (f := fun a : Args => ((NativeEncode.word a.1 a.2.1).drop (a.2.2.2.2 * a.2.2.1), a.2.2.2.1))
-    (by space)).of_enc_eq fun ⟨_, _, _, _, _⟩ => rfl
+  space [label]
 
 /-- The extracted label is available as raw bits for canonical block-label checking. -/
 theorem label_bits_inSpace : ComputableInSpace label encArgs encBits

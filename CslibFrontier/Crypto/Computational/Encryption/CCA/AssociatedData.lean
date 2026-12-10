@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -495,32 +494,10 @@ private theorem isOraclePPTOn_frameADProgram {γ α AD : Type} {input : γ ↪ L
     {output : α ↪ List Bool} (encAD : AD ↪ List Bool) (ad₀ : AD)
     {program : γ → WordOracleComp Unit α} (hprog : IsOraclePPTOn input output program) :
     IsOraclePPTOn input output (fun a => frameADProgram encAD ad₀ (program a)) := by
-  obtain ⟨_, k, Control, hfiniteC, machine, c, d, hrealize⟩ := hprog
-  let _ := hfiniteC
-  let fuel (a : γ) : ℕ := c * ((input a).length + 1) ^ d
-  let handler (a : γ) (req : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
-    List.take (fuel a) <$>
-      ProbOracleComp.query ((), encProd encBits encBits (req.2, encAD ad₀))
-  have hsim := (IsOraclePPTOn.of_machine (input := input) machine c d).isOraclePPTOn_simulate
-    (operationEncoding := encFinEnum Unit) (handler := handler) (prepare := id)
-    ComputableInPolyTime.id' (by realize_ppt [handler, fuel])
-  refine IsOraclePPTOn.iff_encoded.mpr (hsim.congr fun a State oracle s => ?_)
-  let normOracle : Unit × List Bool → StateT State PMF (List Bool) :=
-    fun req => oracle ((), encProd encBits encBits (req.2, encAD ad₀))
-  have hstep : (fun req => ProbOracleComp.runWith oracle (handler a req)) =
-      (fun req => ProbOracleComp.runWith normOracle
-        (List.take (fuel a) <$> ProbOracleComp.query req)) := by
-    funext req t
-    simp only [handler, normOracle, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  change ProbOracleComp.runWith oracle
-      (ProbOracleComp.simulate (handler a) (machine.runOracle (fuel a) (input a))) s = _
-  rw [ProbOracleComp.runWith_simulate, hstep, ← ProbOracleComp.runWith_simulate,
-    ← Turing.MultiTapePTM.runOracle_eq_simulate_take machine (fuel a) (input a),
-    ← hrealize a State normOracle s, frameADProgram,
-    ← ProbOracleComp.simulate_map, ProbOracleComp.runWith_simulate]
-  congr 1
-  funext req s'
-  rw [ProbOracleComp.runWith_query]
+  simpa [frameADProgram] using hprog.simulate_guardedQueries
+    (operationEncoding := encUnit) (valid := fun _ => true)
+    (encode := fun p => ((), encProd encBits encBits (p.2.2, encAD ad₀)))
+    (ComputableInPolyTime.const true) (by realize_ppt)
 
 /-- `CCA2AdversaryOf.toADFramed` preserves uniform strict oracle PPT admissibility with no
 reply-length hypothesis. -/

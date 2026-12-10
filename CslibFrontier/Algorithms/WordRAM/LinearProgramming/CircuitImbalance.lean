@@ -1215,18 +1215,13 @@ private theorem exec_initWorkspaceCode {w : ℕ} (hw32 : 32 ≤ w)
         (modifies_workspace_write hy_mod (by omega) hws_hi1 _)
         (by omega) hws_hi2 _
     · intro k hk
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
       rcases eq_or_ne k idx with rfl | hki
-      · exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]
-        exact hy_piv k (by omega)
-    · intro k hk
-      wram_simp [Data.write_mem]
-      rcases eq_or_ne k idx with rfl | hki
-      · exact Function.update_self _ _ _
       · update_simp
-        exact hy_used k (by omega)
+      · update_simp using hy_piv k (by omega)
+    · intro k hk
+      rcases eq_or_ne k idx with rfl | hki
+      · update_simp
+      · update_simp using hy_used k (by omega)
   · intro v m _ ⟨hy_mod, hy_piv, hy_used⟩
     refine ⟨?_, ?_, ?_, hy_mod, hy_piv, hy_used⟩
     · wram_simp
@@ -1421,31 +1416,17 @@ private theorem exec_gramMatColLoop {w L : ℕ}
         (by wram_simp [hz_mod]) hi hj (by wram_simp [hI₀]) (by wram_simp [hj_eq]) rfl rfl)
       with z₂ ⟨hz₂_base, hz₂_mem, hz₂_i, hz₂_j, hz₂_acc⟩
     wram_exec * [hz₂_i, hz₂_j, hz₂_base.stride, hz₂_base.wsBase, hz₂_base.one, hz₂_acc]
-    refine ⟨by wram_simp [hz₂_j], ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨by wram_simp [hz₂_j], ?_,
+      fun u hu v' hv' => by update_simp [hz₂_mem] using hz_prev u hu v' hv',
+      by update_simp [hz₂_mem] using hz_im, fun v' hv' => ?_,
+      fun u hu => by update_simp [hz₂_mem] using hz_piv u hu,
+      fun u hu => by update_simp [hz₂_mem] using hz_used u hu⟩
     · wram_simp [Data.write_mem, hz₂_mem]
       exact modifies_workspace_write hz_mod (by omega) (by dsimp only [workspaceLen]; omega) _
-    · intro u hu v' hv'
-      have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv'
-      wram_simp [Data.write_mem, hz₂_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hz_prev u hu v' hv'
-    · wram_simp [Data.write_mem, hz₂_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hz_im
-    · intro v' hv'
-      wram_simp [Data.write_mem, hz₂_mem]
-      rcases eq_or_ne v' j with rfl | hvj
-      · rw [Function.update_self, augGramTable_entry inst hi (Nat.lt_succ_of_lt hj), ite_eq_left hj]
-      · rw [Function.update_of_ne (by omega)]
-        exact hz_row v' (by omega)
-    · intro u hu
-      wram_simp [Data.write_mem, hz₂_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hz_piv u hu
-    · intro u hu
-      wram_simp [Data.write_mem, hz₂_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hz_used u hu
+    · rcases eq_or_ne v' j with rfl | hvj
+      · update_simp [hz₂_mem]
+        rw [augGramTable_entry inst hi (Nat.lt_succ_of_lt hj), ite_eq_left hj]
+      · update_simp [hz₂_mem] using hz_row v' (by omega)
   · intro v m _ ⟨hy_mod, hy_prev, hy_im, hy_row, hy_piv, hy_used⟩
     exact ⟨by rw [hJ₀, Nat.sub_zero], by struct_frame hbase₀, by wram_simp [hI₀],
       hy_mod, hy_prev, hy_im, hy_row, hy_piv, hy_used⟩
@@ -1509,23 +1490,12 @@ private theorem exec_buildGramCode {w L : ℕ}
       modifies_workspace_write hy_mod (by omega) (by dsimp only [workspaceLen]; omega) _
     wram_call (exec_gramMatColLoop hw hMagA hMagC hLayout (by struct_frame hy₂_base) hi
         (by wram_simp [hy₂_i]) rfl (by wram_simp [Data.write_mem, hy₂_mem]; exact hmod₃)
-        (fun u hu v' hv' => by
-          have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv'
-          wram_simp [Data.write_mem, hy₂_mem]
-          rw [Function.update_of_ne (by omega)]
-          exact hy_tbl u hu v' hv')
+        (fun u hu v' hv' => by update_simp [hy₂_mem] using hy_tbl u hu v' hv')
         (by
-          wram_simp [Data.write_mem, hy₂_mem]
-          rw [Function.update_self, augGramTable_entry inst hi (Nat.lt_succ_self _),
-            ite_eq_right (lt_irrefl _)])
-        (fun u hu => by
-          wram_simp [Data.write_mem, hy₂_mem]
-          rw [Function.update_of_ne (by omega)]
-          exact hy_piv u hu)
-        (fun u hu => by
-          wram_simp [Data.write_mem, hy₂_mem]
-          rw [Function.update_of_ne (by omega)]
-          exact hy_used u hu))
+          update_simp [hy₂_mem]
+          rw [augGramTable_entry inst hi (Nat.lt_succ_self _), ite_eq_right (lt_irrefl _)])
+        (fun u hu => by update_simp [hy₂_mem] using hy_piv u hu)
+        (fun u hu => by update_simp [hy₂_mem] using hy_used u hu))
       with y₄ ⟨hy₄_base, hy₄_i, hy₄_mod, hy₄_prev, hy₄_im, hy₄_row, hy₄_piv, hy₄_used⟩
     wram_exec * [hy₄_i, hy₄_base.one]
     refine ⟨by dsimp only [rowBodyBudget]; ring_nf; omega, by wram_simp, hy₄_mod, ?_,
@@ -2063,13 +2033,11 @@ private theorem exec_bareissColBody_none {w : ℕ}
     exact modifies_workspace_write hy_mod (by omega) (by dsimp only [workspaceLen]; omega) _
   · intro i hi j hj
     have hoff := tbl_offset_lt hi hj
-    wram_simp [Data.write_mem, hst_eq, hy2_mem]
-    rw [Function.update_of_ne (by omega)]
-    exact hy_tbl i hi j hj
+    rw [hst_eq]
+    update_simp using (congrFun hy2_mem _).trans (hy_tbl i hi j hj)
   · intro r hr
-    wram_simp [Data.write_mem, hst_eq, hy2_mem]
-    rw [Function.update_of_ne (by omega)]
-    exact hy_used r hr
+    rw [hst_eq]
+    update_simp using (congrFun hy2_mem _).trans (hy_used r hr)
   · intro c hc
     wram_simp [Data.write_mem, hst_eq, hy2_mem]
     rcases Nat.lt_succ_iff_lt_or_eq.mp hc with hlt | rfl
@@ -2138,8 +2106,7 @@ private theorem exec_bareissColBody_some {w L : ℕ}
       (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + p) 1
       (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + col)) =
       encode (st.table.entry p col) := by
-    update_simp
-    exact hy_tbl p hp col (Nat.lt_succ_of_lt hcol)
+    update_simp using hy_tbl p hp col (Nat.lt_succ_of_lt hcol)
   refine WP.exists_execWithin ?_
   unfold BareissCode.bareissColBody
   wram_exec * [hy_base.rows]
@@ -2158,8 +2125,7 @@ private theorem exec_bareissColBody_some {w L : ℕ}
       fun u hu j hj => by
         have hoff := tbl_offset_lt hu hj
         wram_simp [Data.write_mem, hy2_mem]
-        update_simp
-        exact hy_tbl u hu j hj)
+        update_simp using hy_tbl u hu j hj)
     with y4 ⟨hy4_base, hy4_mod, hy4_pv, hy4_k, hy4_done, hy4_high⟩
   wram_exec * [hy4_pv, hy4_k, hy4_base.one]
   refine ⟨?_, by struct_frame hy4_base, by wram_simp [hst'_step.1], hy4_mod,
@@ -2503,8 +2469,7 @@ private theorem exec_extractProjCode {w L : ℕ}
         (by dsimp only [workspaceLen]; omega) _
     · intro j
       wram_simp [Data.write_mem, hbase₀.outBase]
-      rw [Function.update_of_ne (by omega)]
-      exact hy₁_out j.val j.isLt
+      update_simp using hy₁_out j.val j.isLt
     · wram_simp [Data.write_mem, hbase₀.outBase]
       exact Function.update_self _ _ _
 

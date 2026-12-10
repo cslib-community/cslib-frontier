@@ -72,25 +72,11 @@ private theorem treeStepCode_polyTime {α : Type} {enc : α ↪ List Bool}
     (hw : ComputableInPolyTime w enc encUnary)
     (hc : ComputableInPolyTime c enc encCode) :
     ComputableInPolyTime (fun a => treeStepCode (p a) (w a) (c a)) enc encCode := by
-  have hp' : ComputableInPolyTime p enc encNat := unary_to_binary.comp hp
-  have hn : ComputableInPolyTime (fun a => p a + p a) enc encNat := by polytime
-  have hl : ComputableInPolyTime (fun a => ([], List.range (p a))) enc encCode := by
-    have h := unary_to_binary.map.comp (range.comp hp)
-    simpa only [Function.comp_def, List.map_id_fun', id_eq] using
-      (const (encOut := encList encGate) []).prod h
-  have hr : ComputableInPolyTime
-      (fun a => ([], (List.range (p a)).map (fun i => p a + i))) enc encCode := by
-    have hi : ComputableInPolyTime (fun a : α × ℕ => p a.1 + a.2)
-        (encProd enc encUnary) encNat := by
-      have hleft := hp'.comp (fst enc encUnary)
-      have hright := unary_to_binary.comp (snd enc encUnary)
-      polytime
-    exact (const (encOut := encList encGate) []).prod (mapWithInput (range.comp hp) hi)
-  exact computableInPolyTime_compCode hn (computableInPolyTime_carryLookahead.comp hw)
-    (computableInPolyTime_appendCode hn
-      (computableInPolyTime_appendCode hn
-        (computableInPolyTime_compCode hn hc hl)
-        (computableInPolyTime_compCode hn hc hr)) (by polytime))
+  have _ := computableInPolyTime_carryLookahead
+  have _ : ComputableInPolyTime (fun a => List.range (p a)) enc (encList encNat) := by
+    simpa only [Function.comp_def, List.map_id'] using
+      mapWithInput (f := fun _ i => i) (encB := encNat) (range.comp hp) (by polytime)
+  polytime [treeStepCode]
 
 /-- Generate the power-of-two tree selected by an arbitrary unary input count. -/
 theorem computableInPolyTime_tree :

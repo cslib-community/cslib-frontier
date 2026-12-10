@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 
@@ -322,9 +322,7 @@ theorem recWithRuns_proj {χ : Type} {encX : χ ↪ List Bool}
   have hstart : ComputableInSpace
       (fun a => (⟨(((((init a).1, none), []), (init a).2)), false⟩ : Registers φ β σ)) encA
       (encRegisters φ β σ encF encB encS) S :=
-    encRegisters_mk_budget φ β σ encF encB encS
-      (budget_prod (budget_prod (budget_prod hinit.fst' (budget_const none)) (budget_const []))
-        hinit.snd') (budget_const false)
+    encRegisters_mk_budget φ β σ encF encB encS (by space) (budget_const false)
   have hends (a : α) := ends_of_runs (encB := encB) (encS := encS) (d := d)
     (z := deliver d [] (f a)) (K := B a) (M := M a) (fun p => hk (proj p.1, p.2))
     (by dsimp only [M]; omega) (h a) (by simp)

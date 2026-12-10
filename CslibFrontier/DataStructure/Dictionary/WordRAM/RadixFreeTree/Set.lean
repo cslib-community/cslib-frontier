@@ -26,7 +26,7 @@ import Mathlib.Tactic.Ring
 This module implements and verifies the deterministic `O(nodeChunks)` bottom-up point-update
 routine `freeTreeSetGenProg` for height-`5` `B`-ary free-slot radix trees over
 `Cslib.DataStructure.Dictionary.WordRAM.RadixFreeTree.Layout` and
-`ResizableSuccinct.writeBitSliceGenProg`.
+`BitPackedArray.writeBitSliceGenProg`.
 
 ## Main definitions
 
@@ -50,7 +50,6 @@ open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.FourRussians
-open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 /-- Recursive height-`h` `freeTreeSet` program setting slot `slot` to `occBit` (`0` = free). -/
 def freeTreeSetAtGenProg : (h : ℕ) → FreeTreeParams × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit
@@ -726,8 +725,7 @@ private theorem realizesBounded_freeTreeSetAt_succ {k : ℕ} (hh : k + 1 < 6)
     have hbit : nodeIdx * p.B + slot / p.B ^ (k + 1) < 2 ^ p.frp.w :=
       (node_bit_lt_total (Nat.mul_le_mul_right _ (Nat.succ_le_succ hnd)) hco).trans hv.maxNode_fit
     simp only [powLit_clientState_zero p.frp.w, powLit_clientResult_zero p.frp.w,
-      clientState_width p.frp.w] at *
-    try unfold Fits)
+      clientState_width p.frp.w] at *)
   all_goals first
     | exact hv | exact hv₁ | exact hrep | exact hsp.2 | exact ha.1 | exact hp5 | exact hbd'
     | exact Nat.one_lt_two_pow ha.1.ne' | exact (by omega : k < 6).trans h26

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateVectorBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NodeReply
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NormalizePoint
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Tactic.Space
 
@@ -98,16 +97,8 @@ theorem prepare_inSpace : ComputableInSpace (prepare k) encArgs GateVector.encPa
       NormalizePoint.normalize a.2.1.grid.modulus a.2.1.point)
       encArgs (encList encNat) (fun a => (encArgs a).length) :=
     budget_comp_linear (f := fun a : Args => ⟨a.2.1.grid.modulus, a.2.1.point⟩)
-      NormalizePoint.normalize_inSpace (by unfold encArgs GateVector.encParams; space)
-  refine (?_ : ComputableInSpace (fun a : Args =>
-      (({ context := { a.2.1.context with
-            schedule := a.1.1, interval := ImplicitPath.walk k a.1 - 1, chunk := 0 }
-          grid := a.2.1.grid
-          point := NormalizePoint.normalize a.2.1.grid.modulus a.2.1.point
-          limit := a.2.1.limit } : QueryGate.Params Interpolation.Context), a.2.2))
-      encArgs GateVector.encParams (fun a => (encArgs a).length)).of_enc_eq fun _ => rfl
-  unfold encArgs GateVector.encParams
-  space
+      NormalizePoint.normalize_inSpace (by space [encArgs, GateVector.encParams])
+  space [prepare, encArgs, GateVector.encParams]
 
 /-- Dispatch and paid source construction use the actual encoded arguments. -/
 theorem initial_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
@@ -117,38 +108,26 @@ theorem initial_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
   have := InitialVector.values_inSpace M e
   have := GateVector.initial_inSpace (k := k) (Q := Q)
   have := prepare_inSpace (k := k)
-  refine (?_ : ComputableInSpace (fun a : Args =>
-      if ImplicitNode.classify k a.1 = 2 then
-        if ImplicitPath.walk k a.1 = 0 then
-          (Sum.inl (0, InitialVector.values M e (a.2.1.limit, a.2.1.context.chunkWidth, a.2.2)) :
-            State k Q)
-        else Sum.inr (GateVector.initial (prepare k a))
-      else Sum.inl (0, [])) encArgs encState (fun a => (encArgs a).length)).of_enc_eq fun _ => rfl
-  unfold encArgs encState GateVector.encParams RawController.encReply
-  space
+  space [initial, encArgs, encState, GateVector.encParams, RawController.encReply]
 
 /-- Reading a reply retains the existing raw-controller encoding. -/
 theorem answer_inSpace : ComputableInSpace (answer (k := k) (Q := Q)) encState
     RawController.encReply (fun a => (encState a).length) := by
-  unfold answer encState RawController.encReply
-  refine sumElim (by space) (sumElim (by space) (by space))
+  space [answer, encState, RawController.encReply]
 
 /-- Native linear-space certificates for all five components of `machine`, covering immediate
 replies and active gate-vector execution. -/
 theorem machine_linearSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     (machine M e).LinearSpace encState := by
   have hvec := GateVector.machine_linearSpace M e
+  have := hvec.query
   have := hvec.next
-  refine
-    { query := sumElim (budget_const 0) hvec.query
-      next := ?_
+  have := hvec.halted
+  exact
+    { query := by space [machine, encState]
+      next := by space [machine, encState]
       emit := budget_const []
-      halted := sumElim (budget_const true) hvec.halted
+      halted := by space [machine, encState]
       finish := budget_const [] }
-  dsimp only [machine, encState]
-  refine (sumElimFst
-    (f := fun p : RawController.Reply × Option Bool => (Sum.inl p.1 : State k Q))
-    (g := fun p => (Sum.inr ((GateVector.machine M e).next p) : State k Q))
-    (by space) (by space)).of_enc_eq fun _ => rfl
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.GateReply

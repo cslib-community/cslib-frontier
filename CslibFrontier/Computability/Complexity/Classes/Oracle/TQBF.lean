@@ -10,13 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The words of `TQBF`
@@ -246,11 +243,10 @@ theorem isCode_iff (w : List Bool) : isCode w = true ↔ ∃ φ, encQBF φ = w :
 theorem isCode_pt : Turing.MultiTapeTM.ComputableInPolyTime isCode encBits encBool := by
   obtain ⟨d, e, hD⟩ := tokensDecoder.computable
   have hD := hD.computableInPolyTime
-  have hre : ComputableInPolyTime (fun w => encList encToken (tokensDecoder.decode w))
+  have _ : ComputableInPolyTime (fun w => encList encToken (tokensDecoder.decode w))
       encBits encBits := hD.of_enc_eq fun _ => rfl
-  exact (ComputableInPolyTime.of_finite (fun q : Bool × Bool => q.1 && q.2)).comp
-    ((wellFormed_pt.comp hD).prod
-      (ComputableInPolyTime.decide_eq' hre ComputableInPolyTime.id'))
+  have _ := wellFormed_pt
+  polytime [isCode]
 
 /-- The formula a word encodes, or `bot` if it encodes none. -/
 noncomputable def decodeQBF : List Bool → QBF ℕ :=

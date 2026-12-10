@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.PartiallyBlindSig
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security Bounds and Sharpness Attacks for Abe–Okamoto Partially Blind Signatures
@@ -242,8 +242,7 @@ theorem advantage_partialBlindnessGame_infoMismatchAttack
         (infoMismatchAttack H g sk sc₀ sc₁ z₀ z₁ m₀ m₁) κ) = 1 := by
   obtain ⟨ht, hf⟩ :=
     partialBlindnessGame_infoMismatchAttack_eq H g sk sc₀ sc₁ z₀ z₁ m₀ m₁ κ hsep
-  rw [ht, hf, Game.advantage_pure_false]
-  simp [Game.succProbability]
+  rw [ht, hf, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end PartialBlindnessConcrete
 
@@ -294,13 +293,11 @@ theorem sessionVerifyFailure_succWithin
       ∀ e, ViewValid (g κ) (pk κ) (adv.z κ) (adv.cm κ) e (adv.S κ e)) :
     Game.SuccWithin (sessionVerifyFailureGame H g pk) Within (fun _ _ => 0) := by
   intro κ r adv hW
-  have hgame : sessionVerifyFailureGame H g pk adv κ = PMF.pure false := by
-    rw [sessionVerifyFailureGame, sessionDist, PMF.map_comp, Probability.PMF.map_eq_pure_iff]
-    intro bc _
-    simp [verify_userOutcome (H κ) (g κ) (pk κ) (adv.z κ) (adv.m κ) (adv.cm κ) (adv.S κ)
-      (hValid κ r adv hW) bc]
-  rw [hgame]
-  simp [Game.succProbability]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  rw [sessionVerifyFailureGame, sessionDist, PMF.map_comp, Probability.PMF.map_eq_pure_iff]
+  intro bc _
+  simp [verify_userOutcome (H κ) (g κ) (pk κ) (adv.z κ) (adv.m κ) (adv.cm κ) (adv.S κ)
+    (hValid κ r adv hW) bc]
 
 /-- Cheating signer committing to `⟨0, 0⟩` and returning `⟨-(e + 1) * sk κ, e + 1, 0, 0⟩`,
 preserving `commitA_eq` and `commitB_eq` under `pk = sk • g` while violating `chal_eq` by `+ 1`. -/
@@ -359,9 +356,9 @@ theorem succProbability_sessionVerifyFailureGame_invalidChalSplitAttack
     (sk : ∀ κ, ZMod (q κ)) (z : ∀ κ, G κ) (m : ∀ κ, M κ) (κ : ℕ)
     (hone : (1 : ZMod (q κ)) ≠ 0) :
     Game.succProbability (sessionVerifyFailureGame H g (fun κ => sk κ • g κ)
-      (invalidChalSplitAttack q sk z m) κ) = 1 := by
-  rw [sessionVerifyFailureGame_invalidChalSplitAttack_eq_pure_true H g sk z m κ hone]
-  simp [Game.succProbability]
+      (invalidChalSplitAttack q sk z m) κ) = 1 :=
+  Game.succProbability_eq_one_iff.mpr
+    (sessionVerifyFailureGame_invalidChalSplitAttack_eq_pure_true H g sk z m κ hone)
 
 end SessionVerificationSoundness
 
@@ -478,17 +475,14 @@ theorem succProbability_forkGame_le
     Game.succProbability (forkGame g pk z adv κ) ≤
       Game.succProbability (extractedPkDlogGame g pk adv κ) +
         Game.succProbability (extractedZDlogGame g z adv κ) := by
-  have hcoe : (forkGame g pk z adv κ) true ≤
-      (extractedPkDlogGame g pk adv κ) true + (extractedZDlogGame g z adv κ) true := by
-    simp only [forkGame, extractedPkDlogGame, extractedZDlogGame, PMF.map]
-    refine Probability.PMF.bind_apply_le_add_on_support (adv.fork κ) true fun p _ => ?_
-    by_cases hp : reconCommit (g κ) (pk κ) (z κ) p.1 = reconCommit (g κ) (pk κ) (z κ) p.2 ∧
-        p.1.omega + p.1.delta ≠ p.2.omega + p.2.delta
-    · rcases extract_witness_of_fork hp.1 hp.2 with ⟨hω, hpk⟩ | ⟨hδ, hz⟩
-      · simp [hp, hω, hpk]
-      · simp [hp, hδ, hz]
-    · simp [hp]
-  ennreal_to_nnreal [Game.succProbability] using hcoe
+  simp only [forkGame, extractedPkDlogGame, extractedZDlogGame, PMF.map]
+  refine Game.succProbability_bind_le_add_on_support (adv.fork κ) fun p _ => ?_
+  by_cases hp : reconCommit (g κ) (pk κ) (z κ) p.1 = reconCommit (g κ) (pk κ) (z κ) p.2 ∧
+      p.1.omega + p.1.delta ≠ p.2.omega + p.2.delta
+  · rcases extract_witness_of_fork hp.1 hp.2 with ⟨hω, hpk⟩ | ⟨hδ, hz⟩
+    · simp [Game.succProbability, hp, hω, hpk]
+    · simp [Game.succProbability, hp, hδ, hz]
+  · simp [Game.succProbability, hp]
 
 /-- Concrete reprogrammed-oracle fork bound into `extractedPkDlogGame` and
 `extractedZDlogGame`. -/
@@ -502,9 +496,8 @@ theorem succProbability_verifyForkGame_le
         Game.succProbability (extractedZDlogGame g z adv κ) := by
   have hle : Game.succProbability (verifyForkGame H₁ H₂ g pk z m₁ m₂ adv κ) ≤
       Game.succProbability (forkGame g pk z adv κ) := by
-    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
     simp only [verifyForkGame, forkGame, PMF.map]
-    refine Probability.PMF.bind_apply_mono_on_support (adv.fork κ) true fun p _ => ?_
+    refine Game.succProbability_bind_mono_on_support (adv.fork κ) fun p _ => ?_
     by_cases hp : verify (H₁ κ) (g κ) (pk κ) (z κ) (m₁ κ) p.1 ∧
         verify (H₂ κ) (g κ) (pk κ) (z κ) (m₂ κ) p.2 ∧
         reconCommit (g κ) (pk κ) (z κ) p.1 = reconCommit (g κ) (pk κ) (z κ) p.2 ∧
@@ -520,7 +513,7 @@ theorem succProbability_verifyForkGame_le
       dsimp only [Function.comp_def]
       rw [@decide_eq_true _ (Classical.propDecidable _) hp,
         @decide_eq_true _ (Classical.propDecidable _) hfork]
-    · simp [hp]
+    · simp [Game.succProbability, hp]
   exact hle.trans (succProbability_forkGame_le g pk z adv κ)
 
 /-- Trapdoor-info deterministic fork adversary emitting `(⟨0, 0, d κ, 0⟩, ⟨0, 0, 0, 1⟩)`,
@@ -551,9 +544,9 @@ theorem succProbability_forkGame_knownInfoTrapdoorFork
     [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (ZMod (q κ)) (G κ)]
     (g pk z : ∀ κ, G κ) (d : ∀ κ, ZMod (q κ)) {κ : ℕ}
     (hone : (1 : ZMod (q κ)) ≠ 0) (hz : z κ = d κ • g κ) :
-    Game.succProbability (forkGame g pk z (knownInfoTrapdoorFork q d) κ) = 1 := by
-  rw [forkGame_knownInfoTrapdoorFork_eq_pure_true g pk z d hone hz]
-  simp [Game.succProbability]
+    Game.succProbability (forkGame g pk z (knownInfoTrapdoorFork q d) κ) = 1 :=
+  Game.succProbability_eq_one_iff.mpr
+    (forkGame_knownInfoTrapdoorFork_eq_pure_true g pk z d hone hz)
 
 /-- Under `[∀ κ, Fact (q κ).Prime]` and `z κ = d κ • g κ`, `knownInfoTrapdoorFork q d` succeeds in
 `extractedZDlogGame` with probability `1` and `extractDlog` recovers `d κ`. -/
@@ -574,9 +567,9 @@ theorem succProbability_extractedZDlogGame_knownInfoTrapdoorFork
     {G : ℕ → Type*} {q : ℕ → ℕ} [∀ κ, Fact (q κ).Prime]
     [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (ZMod (q κ)) (G κ)]
     (g z : ∀ κ, G κ) (d : ∀ κ, ZMod (q κ)) {κ : ℕ} (hz : z κ = d κ • g κ) :
-    Game.succProbability (extractedZDlogGame g z (knownInfoTrapdoorFork q d) κ) = 1 := by
-  rw [(extractedZDlogGame_knownInfoTrapdoorFork_eq_pure_true g z d hz).1]
-  simp [Game.succProbability]
+    Game.succProbability (extractedZDlogGame g z (knownInfoTrapdoorFork q d) κ) = 1 :=
+  Game.succProbability_eq_one_iff.mpr
+    (extractedZDlogGame_knownInfoTrapdoorFork_eq_pure_true g z d hz).1
 
 end SpecialSoundnessConcrete
 

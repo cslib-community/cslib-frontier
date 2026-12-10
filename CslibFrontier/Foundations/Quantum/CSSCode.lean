@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Quantum.LocalHamiltonian
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.NormNum
@@ -835,9 +836,7 @@ private theorem sum_expected_parity_eq_expected_hammingNorm {m : ℕ}
     (H : Matrix (Fin m) (Fin n) Bool) (p : (Fin n → Bool) → ℝ) :
     (∑ i : Fin m, ∑ x : Fin n → Bool, p x * ((H i ⬝ᵥ x).toNat : ℝ)) =
       ∑ x : Fin n → Bool, p x * (hammingNorm (H *ᵥ x) : ℝ) := by
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [← Finset.mul_sum, sum_dotProduct_toNat_eq_hammingNorm]
+  sum_ring [← sum_dotProduct_toNat_eq_hammingNorm]
 
 /-- **Exact CSS energy-syndrome identity**: the unnormalized energy `(mX + mZ) · Tr(H ρ)` of any
 density matrix `ρ` equals the sum of the expected `X`-syndrome weight in the Hadamard basis and
@@ -922,8 +921,7 @@ private theorem markov_codeDist_gt_le_aux {m : ℕ} (H : Matrix (Fin m) (Fin n) 
   have hfactor :
       ∑ x : Fin n → Bool, p x * ((hammingNorm (H *ᵥ x) : ℝ) * (n : ℝ)) =
         (n : ℝ) * ∑ x : Fin n → Bool, p x * (hammingNorm (H *ᵥ x) : ℝ) := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun x _ => by ring
+    sum_ring
   exact hstep1.trans (hstep2.trans hfactor.le)
 
 private theorem markov_notMem_code_le_aux {m : ℕ} (H : Matrix (Fin m) (Fin n) Bool)

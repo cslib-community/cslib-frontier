@@ -15,10 +15,10 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Code.Justesen
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.LinearAlgebra.Dimension.Finite
-import Mathlib.LinearAlgebra.Dimension.RankNullity
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -157,19 +157,6 @@ theorem sum_submatrix_rigidity_rows_le {m n κ : Type*} [Finite m] [Finite n] [F
     (fun t _ _ hp => Prod.ext (hinj t (Prod.mk.inj hp).1) (Prod.mk.inj hp).2)
     (fun t₁ t₂ hne p₁ p₂ hp => hdisj t₁ t₂ hne p₁.1 p₂.1 (Prod.mk.inj hp).1) r
 
-/-- Every matrix with strictly more rows than its rank has a nonzero left-kernel vector. -/
-private theorem exists_vecMul_eq_zero_of_rank_lt {m n : ℕ} {K : Type*} [Field K]
-    (B : Matrix (Fin m) (Fin n) K) (hrk : B.rank < m) :
-    ∃ c : Fin m → K, c ≠ 0 ∧ c ᵥ* B = 0 := by
-  have hfr : Module.finrank K (LinearMap.range B.vecMulLinear) < Module.finrank K (Fin m → K) := by
-    rw [range_vecMulLinear, B.finrank_span_range_row, Module.finrank_fin_fun]
-    exact hrk
-  have hker : 0 < Module.finrank K (LinearMap.ker B.vecMulLinear) := by
-    have := LinearMap.finrank_range_add_finrank_ker B.vecMulLinear
-    omega
-  obtain ⟨v, hv0⟩ := Module.finrank_pos_iff_exists_ne_zero.1 hker
-  exact ⟨v.val, fun h => hv0 (Subtype.ext h), LinearMap.mem_ker.1 v.property⟩
-
 /-- Hamming weight of a left linear combination is bounded by the sum of row Hamming weights. -/
 private theorem hammingNorm_vecMul_le_sum {m n : Type*} [Fintype m] [Fintype n]
     {K : Type*} [Semiring K] [DecidableEq K] (c : m → K) (S : Matrix m n K) :
@@ -242,7 +229,7 @@ theorem linearCode_rigidity_ge_div_mul_dist {m n : ℕ} {K : Type*} [Field K] [D
   have hblock (t : Fin (m / (r + 1))) : d ≤ ∑ i ∈ univ.image (emb t), hammingNorm (S i) := by
     have hrk : (B.submatrix (emb t) id).rank < r + 1 :=
       Nat.lt_succ_of_le ((rank_submatrix_le B (emb t) id).trans hB)
-    obtain ⟨c, hc0, hcB⟩ := exists_vecMul_eq_zero_of_rank_lt _ hrk
+    obtain ⟨c, hc0, hcB⟩ := Matrix.exists_vecMul_eq_zero_of_rank_lt _ (by rwa [Fintype.card_fin])
     obtain ⟨x, hx0, hxM⟩ := exists_vecMul_eq_submatrix_of_injective (n := Fin n) (hinj t) hc0
     have hxS : x ᵥ* S = x ᵥ* G := by
       have : x ᵥ* S = x ᵥ* G - x ᵥ* B := vecMul_sub G B x

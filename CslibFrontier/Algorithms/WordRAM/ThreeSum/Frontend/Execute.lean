@@ -77,7 +77,6 @@ theorem setup_exec {w U : ℕ} (l : Layout) (k : ℕ) (x : Data 48)
     ∃ y, ExecWithin w setup x y 19 ∧ Registers l U k y ∧
       y.regs current = 0 ∧ y.regs heap = l.pointer 0 ∧ y.mem = x.mem := by
   have hf (v : ℕ) (hv : v ≤ budget l U) : Fits w v := hfit.of_le hv
-  refine WP.exists_execWithin ?_
   wram_exec (disch := (
     try dsimp only [budget, Layout.endpoint, Layout.pointer, Layout.payloads,
       Layout.descriptors, Layout.capacity, Layout.arrays, Layout.count, Layout.splits]
@@ -119,7 +118,6 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
       {b : ℕ} {vs : List ℕ} (hb : b + vs.length ≤ l.descriptors) (h : Block.HoldsList b vs x.mem) :
       Block.HoldsList b vs m := fun i =>
     (hm _ (by simp only [Block.mem_footprint]; wram_omega)).trans (h i)
-  refine WP.exists_execWithin ?_
   wram_fold (fun rest y =>
       y.regs current + rest.length = l.arrays ∧
       y.regs heap = l.pointer (y.regs current) ∧

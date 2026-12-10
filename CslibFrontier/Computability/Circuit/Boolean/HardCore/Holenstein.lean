@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Sort
@@ -506,10 +507,7 @@ private theorem bregmanBoost_kl_step (f : BooleanFunction n)
         split_ifs <;> nlinarith [sq_nonneg η]
       linarith
     calc ∑ x, q x ≤ ∑ x, p x * (1 - η * a x + η ^ 2 / 2) := sum_le_sum fun x _ => hterm x
-      _ = (1 + η ^ 2 / 2) * ∑ x, p x - η * ∑ x, p x * a x := by
-          have hexp : ∀ x, p x * (1 - η * a x + η ^ 2 / 2) =
-              (1 + η ^ 2 / 2) * p x - η * (p x * a x) := fun _ => by ring
-          simp_rw [hexp, sum_sub_distrib, ← mul_sum]
+      _ = (1 + η ^ 2 / 2) * ∑ x, p x - η * ∑ x, p x * a x := by sum_ring [mul_add, mul_sub]
       _ = 1 - η * (∑ x with h x = f x, p x) + η ^ 2 / 2 := by
           rw [hp_smooth.2, mul_one]
           have hfilter : ∑ x, p x * a x = ∑ x with h x = f x, p x := by
@@ -749,11 +747,6 @@ private theorem pairing_weighted_sum_le {m : ℕ} (hm_pos : 1 ≤ m) {r T : ℝ}
     simpa only [Nat.add_comm] using Finset.sum_range_reflect (fun i => w i * a i) m
   have hrev_w : ∑ i ∈ range m, w (m - 1 - i) = ∑ i ∈ range m, w i := by
     simpa only [Nat.add_comm] using Finset.sum_range_reflect w m
-  have hsum_pair : 2 * ∑ i ∈ range m, w i * a i =
-      ∑ i ∈ range m, (w i * a i + w (m - 1 - i) * a (m - 1 - i)) := by
-    rw [sum_add_distrib, hrev_a, two_mul]
-  have hsum_w : 2 * ∑ i ∈ range m, w i = ∑ i ∈ range m, (w i + w (m - 1 - i)) := by
-    rw [sum_add_distrib, hrev_w, two_mul]
   have h2a0 : 2 * a 0 ≤ T := by linarith
   have hend : 2 * (a 0 + r * a (m - 1)) ≤ T * (1 + r) := by
     have hpi0 : a 0 + a (m - 1) ≤ T := by simpa only [Nat.sub_zero] using hpair 0 (by omega)
@@ -783,12 +776,12 @@ private theorem pairing_weighted_sum_le {m : ℕ} (hm_pos : 1 ≤ m) {r T : ℝ}
           linarith
   have h4 : 4 * ∑ i ∈ range m, w i * a i ≤ 2 * T * ∑ i ∈ range m, w i := by
     calc 4 * ∑ i ∈ range m, w i * a i
-        = 2 * (2 * ∑ i ∈ range m, w i * a i) := by ring
-      _ = ∑ i ∈ range m, 2 * (w i * a i + w (m - 1 - i) * a (m - 1 - i)) := by
-          rw [hsum_pair, mul_sum]
+        = 2 * ∑ i ∈ range m, w i * a i + 2 * ∑ i ∈ range m, w (m - 1 - i) * a (m - 1 - i) := by
+          rw [hrev_a]; ring
+      _ = ∑ i ∈ range m, 2 * (w i * a i + w (m - 1 - i) * a (m - 1 - i)) := by sum_ring
       _ ≤ ∑ i ∈ range m, T * (w i + w (m - 1 - i)) := sum_le_sum hterm_le
-      _ = T * (2 * ∑ i ∈ range m, w i) := by rw [hsum_w, mul_sum]
-      _ = 2 * T * ∑ i ∈ range m, w i := by ring
+      _ = T * ∑ i ∈ range m, w i + T * ∑ i ∈ range m, w (m - 1 - i) := by sum_ring
+      _ = 2 * T * ∑ i ∈ range m, w i := by rw [hrev_w]; ring
   linarith
 
 /-- Sorted-index count bound: if `xs : Fin N ≃ BitString n` makes `i ↦ α (xs i)` monotone and
@@ -1300,11 +1293,10 @@ theorem bregmanBoost_strictMajority_agree_gt (f : BooleanFunction n)
             hswap
       _ ≤ ∑ x ∈ B, M x * ((T : ℝ) / 2) :=
           sum_le_sum fun x hx => mul_le_mul_of_nonneg_left (hB_le x hx) (hM01 x).1
-      _ = ((T : ℝ) / 2) * ∑ x ∈ B, M x := by rw [← sum_mul]; ring
       _ = (1 / 2 : ℝ) * T * ∑ x, M x := by
           have heq : ∑ x ∈ B, M x = ∑ x, M x :=
             sum_subset (subset_univ B) fun x _ hx => by simp [M, hx]
-          rw [heq]; ring
+          rw [← heq]; sum_ring
   linarith
 
 /-- **Optimal-density smooth oracle boosting** (after [Holenstein2005], Lemma 2.1, and

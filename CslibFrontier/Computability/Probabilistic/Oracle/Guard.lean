@@ -8,8 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time guarded word-oracle substitution
@@ -22,6 +26,8 @@ reply-length bound for open substitution.
 
 * `Cslib.Probability.IsOraclePPT.interpret_wordGuard`: strict oracle-PPT composition through a
   word guard.
+* `Cslib.Probability.IsOraclePPTOn.simulate_guardedQueries`: filtering and rewriting individual
+  word requests preserves strict oracle PPT with unmodified replies.
 -/
 
 public section
@@ -57,5 +63,56 @@ theorem IsOraclePPT.interpret_wordGuard {External result : Type} [DecidableEq Ex
     exact IsOraclePPTOn.cond (hvalid.comp hinput) (hcall.preprocess hinput) (by fun_prop)
   exact (hprogram.interpret_preprocess_open (operationEncoding := encUnit)
     (handler := fun caller => handler caller.1) (prepare := id) .id' hhandler).isOraclePPT
+
+/-- Polynomial-time filtering and rewriting of individual requests preserves strict oracle PPT.
+The wrapper forwards the full accepted reply. Its realizing machine needs only the prefix that
+the original machine can inspect within its clock. -/
+theorem IsOraclePPTOn.simulate_guardedQueries {Operation α β : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {output : β ↪ List Bool}
+    {operationEncoding : Operation ↪ List Bool}
+    {program : α → WordOracleComp Operation β} (hprogram : IsOraclePPTOn input output program)
+    {valid : α × (Operation × List Bool) → Bool}
+    {encode : α × (Operation × List Bool) → Operation × List Bool}
+    (hvalid : ComputableInPolyTime valid (encProd input (encProd operationEncoding encBits))
+      encBool)
+    (hencode : ComputableInPolyTime encode (encProd input (encProd operationEncoding encBits))
+      (encProd operationEncoding encBits)) :
+    IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
+      (fun req => if valid (a, req) then ProbOracleComp.query (encode (a, req)) else pure [])
+      (program a)) := by
+  obtain ⟨hfinite, k, Control, hfiniteC, machine, c, d, hrealize⟩ := hprogram
+  let _ := hfinite
+  let _ := hfiniteC
+  let requestEncoding := encProd operationEncoding encBits
+  let fuel (a : α) : ℕ := c * ((input a).length + 1) ^ d
+  let handler (a : α) (req : Operation × List Bool) : WordOracleComp Operation (List Bool) :=
+    if valid (a, req) then ProbOracleComp.query (encode (a, req)) else pure []
+  let capped (a : α) (req : Operation × List Bool) : WordOracleComp Operation (List Bool) :=
+    if valid (a, req) then List.take (fuel a) <$> ProbOracleComp.query (encode (a, req))
+    else pure []
+  have hfuel : ComputableInPolyTime fuel input encUnary := by polytime [fuel]
+  have hhandler : IsOraclePPTOn (encProd input requestEncoding) encBits
+      (fun p => capped p.1 p.2) := by
+    exact IsOraclePPTOn.cond hvalid
+      (IsOraclePPTOn.query_take_with
+        ((ComputableInPolyTime.fst operationEncoding encBits).comp hencode)
+        ((ComputableInPolyTime.snd operationEncoding encBits).comp hencode)
+        (hfuel.comp (ComputableInPolyTime.fst input requestEncoding))) (by fun_prop)
+  have hsim := (IsOraclePPTOn.of_machine (input := input) machine c d).isOraclePPTOn_simulate
+    (operationEncoding := operationEncoding) (handler := capped) (prepare := id)
+    ComputableInPolyTime.id' hhandler
+  refine IsOraclePPTOn.iff_encoded.mpr (hsim.congr fun a State oracle s => ?_)
+  change ProbOracleComp.runWith oracle
+    (ProbOracleComp.simulate (capped a) (machine.runOracle (fuel a) (input a))) s =
+    ProbOracleComp.runWith oracle (output <$> ProbOracleComp.simulate (handler a) (program a)) s
+  have hstep : ProbOracleComp.simulate (capped a) (machine.runOracle (fuel a) (input a)) =
+      ProbOracleComp.simulate (handler a) (machine.runOracle (fuel a) (input a)) := by
+    conv_rhs => rw [machine.runOracle_eq_simulate_take (fuel a) (input a)]
+    rw [ProbOracleComp.simulate_simulate]
+    congr 1
+    funext req
+    by_cases h : valid (a, req) <;> simp [capped, handler, h]
+  rw [hstep, ProbOracleComp.runWith_simulate, ← hrealize a State _ s,
+    ← ProbOracleComp.runWith_simulate, ProbOracleComp.simulate_map]
 
 end Cslib.Probability

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT
 public import CslibFrontier.Computability.Complexity.Problems.PlanarPositiveOneInThreeSAT
 public import CslibFrontier.Computability.PolyTime.CSP.OneHotOrder
 public import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRotation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The executed ThreeSAT-to-rotation-OneHot3 compiler
@@ -56,18 +57,11 @@ and binary successor-table conjugation. Every raw formula has a concrete output 
 runtime proof includes the actual drawing generator and the literal binary table. -/
 theorem computableInPolyTime_compileThreeSAT :
     ComputableInPolyTime compileThreeSAT encCNF (encRotationInstance encUnit) := by
-  unfold compileThreeSAT
-  have hd := computableInPolyTime_toDrawnPlanarPositiveOneInExactThreeSATThree
-  have hf := computableInPolyTime_ofCNF.comp
-    (encDrawnPlanarPositiveOneInExactThreeSATThree_formula_polyTime hd)
-  have hg := (computableInPolyTime_incidenceGraph encUnit encNat).comp hf
-  have hc := OrthogonalDrawing.computableInPolyTime_rotationCertificate.comp
-    (hg.prod (encDrawnPlanarPositiveOneInExactThreeSATThree_drawing_polyTime hd))
-  have hi := hf.prod hc
-  have hp := encRotationInstance_mk_polyTime encUnit
-    (computableInPolyTime_orderedConstraints.comp hi)
-    (computableInPolyTime_orderedCertificate.comp hi)
-  simpa only [Function.comp_def] using hp
+  have _ := computableInPolyTime_ofCNF
+  have _ := OrthogonalDrawing.computableInPolyTime_rotationCertificate
+  have _ := computableInPolyTime_orderedConstraints
+  have _ := computableInPolyTime_orderedCertificate
+  polytime [compileThreeSAT]
 
 /-- Every raw source formula produces scopes of exactly the fixed OneHot3 arity. -/
 theorem wellFormed_compileThreeSAT (φ : CNF ℕ) :

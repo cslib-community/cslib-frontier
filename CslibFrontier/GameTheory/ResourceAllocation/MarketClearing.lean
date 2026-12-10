@@ -32,6 +32,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Order.IntermediateValue
@@ -1198,9 +1199,8 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
       (hsol i _ hμ_lo).lt_of_pos (hgap_anti i _ hμ_lo) ⟨by positivity, by linarith⟩ (by
         simp only [gap, show C / 2 / C = 1 / 2 by field_simp]
         linarith [hi₁ i, (hD.invPriceScale_spec hμ_lo).1])
-    calc C ≤ Fintype.card ι * (C / 2) := by cast_nlinarith [hcard]
-      _ = ∑ _i : ι, C / 2 := by simp
-      _ < ∑ i, sol i μ_lo := Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun i _ => hgt i
+    exact (by cast_nlinarith [hcard] : C ≤ Fintype.card ι * (C / 2)).trans_lt
+      (by simpa using Finset.card_mul_lt_sum Finset.univ_nonempty fun i _ => hgt i)
   -- Intermediate value theorem for aggregate demand `∑ i, sol i μ` in `μ`.
   have hsub : uIcc μ_lo (B M) ⊆ Ioi 0 := fun μ hμ => (lt_min hμ_lo hμ_hi).trans_le hμ.1
   obtain ⟨μs, hμs_mem, hμs : ∑ i, sol i μs = C⟩ := intermediate_value_uIcc
@@ -1234,8 +1234,8 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
     simp only [← hd]; exact G.sum_allocation_eq_capacity hW.ne'
   have hdec : ∀ {μ₁ μ₂}, 0 < μ₁ → μ₁ < μ₂ → ∑ i, sol i μ₁ = C → ∑ i, sol i μ₂ < C :=
     fun {μ₁ μ₂} hμ₁ hlt hs => by
-      obtain ⟨i₀, -, hi₀⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
-        (g := fun i => sol i μ₁) (by simpa [hs] using hC)
+      obtain ⟨i₀, -, hi₀⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ)
+        (f := fun i => sol i μ₁) (by rwa [hs])
       exact hs ▸ Finset.sum_lt_sum (fun i _ => (hsol_anti i hμ₁ hlt).1)
         ⟨i₀, Finset.mem_univ _, (hsol_anti i₀ hμ₁ hlt).2 hi₀⟩
   have hμ_eq : μ = μs := by
@@ -1335,11 +1335,7 @@ private theorem welfare_pos_of_isSocialOptimum {ι : Type*} [Fintype ι] [Nonemp
   classical
   have hsum_d : ∑ r, d r = G.capacity :=
     hd.sum_eq_capacity fun r => (hU r).strictMonoOn.mono fun _ hz => hz.1
-  have hex_pos : ∃ r₀, 0 < d r₀ := by
-    by_contra hall
-    push Not at hall
-    linarith [Finset.sum_nonpos (s := Finset.univ) fun r _ => hall r]
-  obtain ⟨r₀, hr₀⟩ := hex_pos
+  obtain ⟨r₀, -, hr₀⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ) (f := d) (by rwa [hsum_d])
   unfold KellyGame.welfare
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ r₀)]
   have h0 : 0 < G.utility r₀ (d r₀) :=

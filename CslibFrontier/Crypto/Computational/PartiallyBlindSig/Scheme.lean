@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
@@ -29,6 +30,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Computational Abe–Okamoto partially blind Schnorr-OR signatures over prime-order groups
@@ -172,8 +174,8 @@ enc_structure encPbsSignerRespWord : PbsSignerRespWord where
   deriving DecidableEq, Inhabited
 
 /-- Encoding of `PbsSignatureWord` as `(rho, omega, sigma, delta)`. -/
-enc_structure encPbsSignatureWord : PbsSignatureWord where
-  rho : encBits, omega : encBits, sigma : encBits, delta : encBits
+dec_structure encPbsSignatureWord decoderPbsSignatureWord : PbsSignatureWord where
+  rho : Decoder.bits, omega : Decoder.bits, sigma : Decoder.bits, delta : Decoder.bits
 
 /-- Encoding of a pair `(pk, z)` or `(sk, z)` as framed bit strings. -/
 abbrev encPbsKeyPairWord : (List Bool × List Bool) ↪ List Bool :=
@@ -182,14 +184,6 @@ abbrev encPbsKeyPairWord : (List Bool × List Bool) ↪ List Bool :=
 /-- Encoding of a partially blind signature random-oracle point `(cm', z, msg)`. -/
 abbrev encPbsHashInput : (PbsCommitPairWord × List Bool × List Bool) ↪ List Bool :=
   encProd encPbsCommitPairWord (encProd encBits encBits)
-
-/-- Total polynomial-time decoder for `encPbsSignatureWord`. -/
-def decoderPbsSignatureWord : Decoder encPbsSignatureWord :=
-  (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).map
-    (fun (r, o, s, d) => ⟨r, o, s, d⟩)
-    (fun sig => (sig.rho, sig.omega, sig.sigma, sig.delta))
-    (fun _ => rfl)
-    (fun ⟨_, _, _, _⟩ => (encPbsSignatureWord_apply _).symm)
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -546,7 +540,7 @@ theorem pbsVerifyWord_unblind_honest (d : F.Desc) (sk : List Bool) (u zv : F.Car
 theorem isPPTOn_pbsSampleSignerCoins :
     IsPPTOn (encProd encUnary F.encDesc) encPbsSignerCoinsWord
       (fun input => F.pbsSampleSignerCoins input.1 input.2) := by
-  ppt [pbsSampleSignerCoins]
+  realize_ppt [pbsSampleSignerCoins]
 
 /-- `pbsSampleSignerCoins` is within `3 / 2 ^ n` of uniform `ZMod (F.order d)` triples. -/
 theorem closeTo_pbsSampleSignerCoins (n : ℕ) (d : F.Desc) :
@@ -577,8 +571,7 @@ theorem closeTo_pbsSampleSignerCoins (n : ℕ) (d : F.Desc) :
     (h1.map fun dv => F.toPbsSignerCoinsWord d ⟨u, s, dv⟩)
   convert h3 using 1
   rw [← ENNReal.coe_add, ← ENNReal.coe_add]
-  congr 1
-  ring
+  exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by ring)
 
 /-- Fair-coin `sampleExp` sampler of `PbsBlindingCoinsWord` (`4` exponent draws). -/
 noncomputable def pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
@@ -634,8 +627,7 @@ theorem closeTo_pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
     (h1.map fun t₄ => F.toPbsBlindingCoinsWord d ⟨t₁, t₂, t₃, t₄⟩)
   convert h4 using 1
   rw [← ENNReal.coe_add, ← ENNReal.coe_add, ← ENNReal.coe_add]
-  congr 1
-  ring
+  exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by ring)
 
 /-- Static-info key generation: draw `(pk, sk) ← schnorrSigKeyGen` and an independent public tag
 `(z, _) ← schnorrSigKeyGen`, returning `(encPbsKeyPairWord (pk, z), encPbsKeyPairWord (sk, z))`. -/
@@ -677,8 +669,7 @@ private theorem closeTo_pbsStaticInfoKeyGen (n : ℕ) (d : F.Desc) :
   convert h using 1
   · simp only [← PMF.bind_pure_comp, Function.comp_def]
   · rw [← ENNReal.coe_add]
-    congr 1
-    ring
+    exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by ring)
 
 /-- Input record `(secParam, desc, width, pk, sk, tag, msg)` of `pbsSignSessionHonest`. -/
 @[ext] structure PbsSessionInput (F : PrimeOrderGroupFamily) where
@@ -836,8 +827,8 @@ theorem pbsSignSessionHonest_complete (n : ℕ) (d : F.Desc) (m : ℕ) (sk : Lis
         else
           return false) := by
     simp only [pbsSignSessionHonest, bind_assoc]
-    congr 1 with sc; congr 1 with bc; congr 1 with eps
-    split_ifs <;> rfl
+    exact congrArg (Bind.bind _) <| funext fun _ => congrArg (Bind.bind _) <| funext fun _ =>
+      congrArg (Bind.bind _) <| funext fun _ => by split_ifs <;> rfl
   rw [hwrap, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
   drop_uniform with sc
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
@@ -1190,8 +1181,10 @@ private theorem pbsStaticInfoEncodedROMScheme_sign_eq {d : F.Desc} {m : ℕ} (hm
   simp only [pbsStaticInfoEncodedROMScheme, pbsWordROMScheme, fiatShamir, pbsWordSigma,
     pbsHashPointEmbedding, Decoder.decode_enc, pbsSignerCommitWord_encode,
     decodePbsSignerCoins_toWord, Functor.map_map]
-  congr 1
-  funext eps
+  refine congrArg (fun f => Functor.map f
+    (OracleComp.query (spec := fun _ : List Bool => BitString m)
+      (encPbsHashInput (F.toPbsCommitPairWord d (signerCommit (F.generator d) zv ⟨u, s, dv⟩),
+        F.encode d zv, msg)))) (funext fun eps => ?_)
   have hce : F.challengeEmbedding d hm eps = (ofBits (List.ofFn eps) : ZMod (F.order d)) := rfl
   have hs := F.decodePbsSignerResp_pbsSignerRespondWord d (F.encScalar d x) (List.ofFn eps)
     (F.toPbsSignerCoinsWord d ⟨u, s, dv⟩)
@@ -1202,10 +1195,7 @@ private theorem pbsStaticInfoEncodedROMScheme_sign_eq {d : F.Desc} {m : ℕ} (hm
       F.toPbsSignerRespWord d (signerRespond x ⟨u, s, dv⟩
         (F.challengeEmbedding d hm eps)) := by
     rw [hce]
-    apply (by
-      intro a b h1 h2 h3 h4
-      exact PbsSignerRespWord.ext h1 h2 h3 h4 : ∀ {a b : PbsSignerRespWord},
-        a.r = b.r → a.c = b.c → a.s = b.s → a.d = b.d → a = b)
+    apply PbsSignerRespWord.ext
     · have := congrArg ZMod.val (congrArg SignerResp.r hs)
       simpa [pbsSignerRespondWord, toPbsSignerRespWord, encScalar, encNat_apply,
         ← ZMod.val_natCast, ofBits_bits, decodePbsSignerResp, signerRespond] using this
@@ -1231,8 +1221,11 @@ private theorem pbsStaticInfoEncodedROMScheme_verify_eq {d : F.Desc} {m : ℕ}
           decoderPbsSignatureWord.decode rawSig) := by
   simp only [pbsStaticInfoEncodedROMScheme, pbsWordROMScheme, fiatShamir, pbsWordSigma,
     pbsHashPointEmbedding, Decoder.decode_enc, pbsReconCommitWord_encode]
-  congr 1
-  funext eps
+  refine congrArg (fun f => Functor.map f
+    (OracleComp.query (spec := fun _ : List Bool => BitString m)
+      (encPbsHashInput (F.toPbsCommitPairWord d (reconCommit (F.generator d) pk zv
+        (F.decodePbsSignature d (decoderPbsSignatureWord.decode rawSig))),
+        F.encode d zv, msg)))) (funext fun eps => ?_)
   have hce : F.challengeEmbedding d hm eps = (ofBits (List.ofFn eps) : ZMod (F.order d)) := rfl
   rw [hce, Bool.eq_iff_iff, pbsVerifyWord_eq_true_iff, decide_eq_true_iff]
   simp
@@ -1346,10 +1339,8 @@ private theorem closeTo_pbsSignerCoins (n : ℕ) (d : F.Desc) :
   have hm := (F.closeTo_pbsSampleSignerCoins n d).symm.map fun w : PbsSignerCoinsWord =>
     ((ofBits w.u : ZMod (F.order d)), (ofBits w.s : ZMod (F.order d)),
       (ofBits w.d : ZMod (F.order d)))
-  simpa only [PMF.map_comp, Function.comp_def, toPbsSignerCoinsWord, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, ZMod.natCast_zmod_val,
-    show (fun x : ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d) =>
-      (x.1, x.2.1, x.2.2)) = id from funext fun ⟨_, _, _⟩ => rfl, PMF.map_id] using hm
+  rwa [PMF.map_map_eq_self _ fun ⟨_, _, _⟩ => by
+    simp [toPbsSignerCoinsWord, encScalar, encNat_apply, ofBits_bits]] at hm
 
 /-- Adaptive signing pays `3 / 2 ^ n` sampler error per signing call, retaining cache and log. -/
 private theorem closeTo_runWith_pbsStaticInfoEncodedROMScheme (n : ℕ) (d : F.Desc) (m : ℕ)
@@ -1422,11 +1413,9 @@ private theorem closeTo_eufCmaGame_pbsStaticInfoNativeROMScheme (n : ℕ) (d : F
   have hdelta : (↑(2 / 2 ^ n : ℝ≥0) + ↑(↑Qs * (3 / 2 ^ n : ℝ≥0)) : ℝ≥0∞) =
       ↑((3 * Qs + 2 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
     rw [← ENNReal.coe_add]
-    congr 1
-    push_cast
-    ring
+    exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by push_cast; ring)
   convert hmain using 1
-  · congr 1; funext keys; congr 1; funext coins
+  · refine congrArg (PMF.bind _) (funext fun keys => congrArg (PMF.bind _) (funext fun coins => ?_))
     rw [← OracleComp.runWith_eq_run_interpret,
       hhand _ (F.pbsStaticInfoIdealKeyGen d) _ _ keys.2 rfl,
       hvis _ (F.pbsStaticInfoIdealKeyGen d) _

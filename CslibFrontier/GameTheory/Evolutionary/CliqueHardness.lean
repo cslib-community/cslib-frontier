@@ -17,8 +17,8 @@ public import Mathlib.Combinatorics.SimpleGraph.Clique
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MotzkinStraus
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Combinatorics.SimpleGraph.AdjMatrix
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -241,27 +241,7 @@ private theorem cliqueQuad_eq_of_isClique [Fintype V] (G : SimpleGraph V) [Decid
   have hsq : ∑ v : V, x v ^ 2 = ∑ v ∈ C, x v ^ 2 :=
     (Finset.sum_subset (Finset.subset_univ C) fun v _ hv => by simp [hxout v hv]).symm
   have hadj : x ⬝ᵥ G.adjMatrix ℝ *ᵥ x = 1 - ∑ v ∈ C, x v ^ 2 := by
-    have hterm (u v : V) :
-        x u * (G.adjMatrix ℝ u v * x v) =
-          x u * x v - if u = v then x u ^ 2 else 0 := by
-      by_cases hmem : u ∈ C ∧ v ∈ C
-      · by_cases huv : u = v
-        · subst huv; simp [SimpleGraph.adjMatrix_apply, sq]
-        · simp [SimpleGraph.adjMatrix_apply, hC hmem.1 hmem.2 huv, huv]
-      · rcases not_and_or.1 hmem with hu | hv
-        · simp [hxout u hu]
-        · by_cases huv : u = v
-          · subst huv; simp [hxout u hv]
-          · simp [hxout v hv, huv]
-    calc x ⬝ᵥ G.adjMatrix ℝ *ᵥ x
-        = ∑ u : V, ∑ v : V, x u * (G.adjMatrix ℝ u v * x v) := by
-            simp only [dotProduct, mulVec, Finset.mul_sum]
-      _ = ∑ u : V, ∑ v : V, (x u * x v - if u = v then x u ^ 2 else 0) :=
-            Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => hterm u v
-      _ = (∑ u : V, x u) * (∑ v : V, x v) - ∑ u : V, x u ^ 2 := by
-            simp only [Finset.sum_sub_distrib, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
-              ← Finset.mul_sum, ← Finset.sum_mul]
-      _ = 1 - ∑ v ∈ C, x v ^ 2 := by rw [hx1, hsq, one_mul]
+    rw [SimpleGraph.dotProduct_adjMatrix_eq_of_isClique G hC hxout, hsumC, one_pow]
   have hvar :
       ∑ v ∈ C, (x v - 1 / (C.card : ℝ)) ^ 2 = (∑ v ∈ C, x v ^ 2) - 1 / (C.card : ℝ) := by
     have hexp :
@@ -287,34 +267,11 @@ private theorem cliqueQuad_add_smul [Fintype V] (G : SimpleGraph V) [DecidableRe
       cliqueQuad G x + 2 * t * ((G.adjMatrix ℝ *ᵥ x) u - (G.adjMatrix ℝ *ᵥ x) v) +
         t * (x u - x v) + t ^ 2 := by
   intro d
-  set A := G.adjMatrix ℝ
-  have hsymm : Aᵀ = A := G.transpose_adjMatrix
-  have hd (y : V → ℝ) : d ⬝ᵥ y = y u - y v := by
-    simp only [d, Pi.sub_apply, dotProduct, Pi.single_apply, sub_mul, Finset.sum_sub_distrib,
-      ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  have hdAd : d ⬝ᵥ (A *ᵥ d) = 0 := by
-    have hrow (w : V) : (A *ᵥ d) w = A w u - A w v := by
-      simp only [d, mulVec, dotProduct, Pi.sub_apply, Pi.single_apply, mul_sub,
-        Finset.sum_sub_distrib, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
-        Finset.mem_univ, ↓reduceIte]
-    rw [hd, hrow u, hrow v]
-    simp only [A, SimpleGraph.adjMatrix_apply, G.loopless.irrefl, hadj, G.adj_comm v u, ↓reduceIte,
-      sub_self]
   have hquadA :
-      (x + t • d) ⬝ᵥ A *ᵥ (x + t • d) =
-        x ⬝ᵥ A *ᵥ x + 2 * t * ((A *ᵥ x) u - (A *ᵥ x) v) := by
-    have hdx : d ⬝ᵥ (A *ᵥ x) = (A *ᵥ x) u - (A *ᵥ x) v := hd (A *ᵥ x)
-    have hxd : x ⬝ᵥ (A *ᵥ d) = d ⬝ᵥ (A *ᵥ x) := by
-      rw [dotProduct_mulVec, dotProduct_comm, ← mulVec_transpose, hsymm]
-    calc (x + t • d) ⬝ᵥ A *ᵥ (x + t • d)
-        = (x + t • d) ⬝ᵥ (A *ᵥ x + t • (A *ᵥ d)) := by rw [mulVec_add, mulVec_smul]
-      _ = x ⬝ᵥ (A *ᵥ x) + t * (x ⬝ᵥ (A *ᵥ d)) + t * (d ⬝ᵥ (A *ᵥ x)) +
-            t * (t * (d ⬝ᵥ (A *ᵥ d))) := by
-          simp only [add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul,
-            smul_eq_mul]
-          ring
-      _ = x ⬝ᵥ A *ᵥ x + 2 * t * ((A *ᵥ x) u - (A *ᵥ x) v) := by
-          rw [hxd, hdx, hdAd]; ring
+      (x + t • d) ⬝ᵥ G.adjMatrix ℝ *ᵥ (x + t • d) =
+        x ⬝ᵥ G.adjMatrix ℝ *ᵥ x +
+          2 * t * ((G.adjMatrix ℝ *ᵥ x) u - (G.adjMatrix ℝ *ᵥ x) v) :=
+    SimpleGraph.dotProduct_adjMatrix_add_smul G hadj x t
   have hsqDiff :
       ∑ w : V, (x + t • d) w ^ 2 - ∑ w : V, x w ^ 2 = 2 * t * (x u - x v) + 2 * t ^ 2 := by
     rw [← Finset.sum_sub_distrib]
@@ -370,46 +327,24 @@ private theorem cliqueQuad_le_and_lt_of_not_isClique [Fintype V] (G : SimpleGrap
   · have hnot := hclique
     simp only [SimpleGraph.IsClique, Set.Pairwise, Finset.mem_coe, not_forall] at hnot
     obtain ⟨u, huS, v, hvS, huv, hadj⟩ := hnot
-    have hxu : 0 < x u := lt_of_le_of_ne (hx0 u) (Ne.symm (by simpa [S] using huS))
-    have hxv : 0 < x v := lt_of_le_of_ne (hx0 v) (Ne.symm (by simpa [S] using hvS))
-    let d : V → ℝ := Pi.single u 1 - Pi.single v 1
-    have hstep (t : ℝ) (ht1 : 0 ≤ x u + t) (ht2 : 0 ≤ x v - t) :
-        (∀ w, 0 ≤ (x + t • d) w) ∧ ∑ w, (x + t • d) w = 1 := by
-      refine ⟨fun w => ?_, ?_⟩
-      · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, d, Pi.sub_apply, Pi.single_apply]
-        by_cases hwu : w = u
-        · subst hwu; simp only [↓reduceIte, huv, sub_zero, mul_one]; exact ht1
-        · by_cases hwv : w = v
-          · subst hwv; simp only [hwu, ↓reduceIte, zero_sub, mul_neg, mul_one]; linarith
-          · simp only [hwu, hwv, ↓reduceIte, sub_self, mul_zero, add_zero]; exact hx0 w
-      · simp [Pi.add_apply, Pi.smul_apply, smul_eq_mul, d, Finset.sum_add_distrib,
-          Finset.sum_sub_distrib, ← Finset.mul_sum, hx1]
-    have hlt_supp (t : ℝ) (hzero : (x + t • d) u = 0 ∨ (x + t • d) v = 0) :
-        (Finset.univ.filter fun w => (x + t • d) w ≠ 0).card < S.card := by
-      refine Finset.card_lt_card ⟨fun w hw => ?_, fun hsub => ?_⟩
-      · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw
-        by_contra hxw
-        have hxw0 := hxout w hxw
-        have hwu : w ≠ u := fun h => hxu.ne' (h ▸ hxw0)
-        have hwv : w ≠ v := fun h => hxv.ne' (h ▸ hxw0)
-        exact hw (by simp [d, hxw0, hwu, hwv])
-      · rcases hzero with h | h
-        · exact (Finset.mem_filter.1 (hsub huS)).2 h
-        · exact (Finset.mem_filter.1 (hsub hvS)).2 h
+    have hxu_ne : x u ≠ 0 := by simpa [S] using huS
+    have hxv_ne : x v ≠ 0 := by simpa [S] using hvS
+    have hxu : 0 < x u := lt_of_le_of_ne (hx0 u) (Ne.symm hxu_ne)
+    have hxv : 0 < x v := lt_of_le_of_ne (hx0 v) (Ne.symm hxv_ne)
     have hlt_goal : cliqueQuad G x < 1 - 1 / (2 * (G.cliqueNum : ℝ)) := by
       rcases le_total ((G.adjMatrix ℝ *ᵥ x) v) ((G.adjMatrix ℝ *ᵥ x) u) with hle | hle
-      · have ht := hstep (x v) (by linarith) (by linarith)
-        have hlt := hlt_supp (x v) (Or.inr (by simp [d, Ne.symm huv]))
-        have hih := (cliqueQuad_le_and_lt_of_not_isClique G ht.1 ht.2).1
+      · obtain ⟨hy0, hy1, hlt⟩ := SimpleGraph.simplex_shift_props hx0 hx1 huv hxu_ne hxv_ne
+          (t := x v) (Or.inr (sub_self _))
+        have hih := (cliqueQuad_le_and_lt_of_not_isClique G hy0 hy1).1
         have hlin := cliqueQuad_add_smul G huv hadj x (x v)
         have hpos1 : 0 ≤ 2 * x v * ((G.adjMatrix ℝ *ᵥ x) u - (G.adjMatrix ℝ *ᵥ x) v) :=
           mul_nonneg (by linarith) (sub_nonneg.2 hle)
         have hpos2 : 0 < x u * x v := mul_pos hxu hxv
         have halg : x v * (x u - x v) + x v ^ 2 = x u * x v := by ring
         linarith
-      · have ht := hstep (-x u) (by linarith) (by linarith)
-        have hlt := hlt_supp (-x u) (Or.inl (by simp [d, huv]))
-        have hih := (cliqueQuad_le_and_lt_of_not_isClique G ht.1 ht.2).1
+      · obtain ⟨hy0, hy1, hlt⟩ := SimpleGraph.simplex_shift_props hx0 hx1 huv hxu_ne hxv_ne
+          (t := -x u) (Or.inl (add_neg_cancel _))
+        have hih := (cliqueQuad_le_and_lt_of_not_isClique G hy0 hy1).1
         have hlin := cliqueQuad_add_smul G huv hadj x (-x u)
         have hpos1 : 0 ≤ 2 * x u * ((G.adjMatrix ℝ *ᵥ x) v - (G.adjMatrix ℝ *ᵥ x) u) :=
           mul_nonneg (by linarith) (sub_nonneg.2 hle)

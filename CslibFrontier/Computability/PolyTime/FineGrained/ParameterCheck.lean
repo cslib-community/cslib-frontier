@@ -596,13 +596,9 @@ theorem computableInPolyTime_chooseBeta :
       (encProd (encProd encNat encNat) encNat) encNat := by
   have := binary_size
   have := unary_max
-  have hfind : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ =>
-      ((List.range (max p.1.2.size p.2.size + 1)).map (· + 1)).find? fun β =>
-        decide (p.1.2 ≤ p.1.1 ^ β) && decide (p.2 ≤ p.1.1 ^ β))
-      (encProd (encProd encNat encNat) encNat) (encSilentOption encUnary) := by
-    polytime
-  unfold chooseBeta
-  exact unary_to_binary.comp (hfind.optionGetDWithInput (const 1))
+  exact (by polytime [chooseBeta] : ComputableInPolyTime
+    (fun p : (ℕ × ℕ) × ℕ => chooseBeta p.1.1 p.1.2 p.2)
+    (encProd (encProd encNat encNat) encNat) encNat).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
 
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_chooseBeta_apply {α : Type} {encIn : α ↪ List Bool}
@@ -622,17 +618,12 @@ theorem computableInPolyTime_binomTailNumerator :
     ComputableInPolyTime
       (fun ((((Q, r), A₀), R) : ((ℕ × ℕ) × ℕ) × ℕ) => binomTailNumerator Q r A₀ R)
       encTailParams encNat := by
-  have hfilter : ComputableInPolyTime
+  have _ := computableInPolyTime_binomTailTerm
+  exact (binary_sum.comp (mapWithInput (f := fun p w => binomTailTerm p.1.1.1 p.1.1.2 w)
+    (by polytime [encTailParams] : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × ℕ => (List.range (p.1.1.1 + 1)).filter fun w =>
         !(decide (p.1.2 ≤ w) && decide (w < p.1.2 + p.2)))
-      encTailParams (encList encUnary) := by
-    refine filterWithInput (by polytime [encTailParams]) ?_
-    have hw : ComputableInPolyTime (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ => q.2)
-        (encProd (encProd (encProd (encProd encUnary encNat) encNat) encNat) encUnary) encNat :=
-      unary_to_binary.comp (snd _ _)
-    polytime [encTailParams]
-  have := computableInPolyTime_binomTailTerm
-  exact (binary_sum.comp (mapWithInput (f := fun p w => binomTailTerm p.1.1.1 p.1.1.2 w) hfilter
+      encTailParams (encList encUnary))
     (by polytime [encTailParams]))).of_enc_eq fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => rfl
 
 /-- `binomTailNumerator` is also polynomial-time when both `(Q, r)` are given in `encUnary`. -/
@@ -698,11 +689,6 @@ theorem computableInPolyTime_checkReplacementFeasible :
         checkReplacementFeasible n M b wmax lam Q r A₀ R)
       (encProd (encProd (encProd (encProd (encProd encSizeParams encNat) encUnary) encNat) encNat)
         encNat) encBool := by
-  have hQb : ComputableInPolyTime
-      (fun p : (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ => p.1.1.1.2)
-      (encProd (encProd (encProd (encProd (encProd (encProd (encProd (encProd encNat encNat)
-        encNat) encNat) encNat) encUnary) encNat) encNat) encNat) encNat :=
-    unary_to_binary.comp (by polytime)
   refine (by polytime [checkReplacementFeasible, encSizeParams] : ComputableInPolyTime
       (fun p : (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ =>
         checkReplacementFeasible p.1.1.1.1.1.1.1.1 p.1.1.1.1.1.1.1.2 p.1.1.1.1.1.1.2

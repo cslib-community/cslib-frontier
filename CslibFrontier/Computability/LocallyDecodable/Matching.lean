@@ -11,7 +11,9 @@ public import CslibFrontier.Computability.LocallyDecodable.Smoothing
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product
@@ -130,13 +132,9 @@ private theorem toReal_uniformOfFintype_eq_const [Fintype ι] [DecidableEq ι] (
     simp [PMF.uniformOfFintype_apply, Probability.PMF.pi_apply, ENNReal.inv_pow]
   have hmap : (PMF.uniformOfFintype (ι → Bool)).map (fun x => x i) = PMF.uniformOfFintype Bool := by
     rw [hU, Probability.PMF.pi_map_eval]
-  have hev : (PMF.uniformOfFintype (ι → Bool)).toOuterMeasure {x | b = x i} =
-      ((PMF.uniformOfFintype (ι → Bool)).map fun x => x i) b := by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 1
-    exact Set.ext fun _ => eq_comm
-  rw [hev, hmap, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
-    ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
+  rw [show {x : ι → Bool | b = x i} = {x | x i = b} from Set.ext fun _ => eq_comm,
+    ← Probability.PMF.map_apply_eq_toOuterMeasure, hmap, PMF.uniformOfFintype_apply,
+    Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
 
 /-- A non-adaptive plan with empty query set has accuracy exactly `1 / 2` on a uniform bit. -/
 private theorem acc_eq_half_of_querySet_eq_empty [Fintype ι] [DecidableEq ι] [DecidableEq P]
@@ -186,16 +184,10 @@ theorem exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [DecidableEq ι]
               ((1 / 2 + η) + (1 / 2) * (if plan ∈ good then (1 : ℝ) else 0)) :=
             Finset.sum_le_sum fun plan _ =>
               mul_le_mul_of_nonneg_left (hpt plan) ENNReal.toReal_nonneg
-        _ = (1 / 2 + η) * (∑ plan, (planLaw plan).toReal) +
-              (1 / 2) * (∑ plan, (planLaw plan).toReal * if plan ∈ good then (1 : ℝ) else 0) := by
-            simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul]
-            congr 1
-            · ring
-            · rw [Finset.mul_sum]
-              exact Finset.sum_congr rfl fun plan _ => by ring
         _ = (1 / 2 + η) + (1 / 2) * (planLaw.toOuterMeasure good).toReal := by
-            rw [Probability.PMF.sum_toReal, mul_one,
-              ← Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
+            simp only [mul_add, Finset.sum_add_distrib, Probability.PMF.sum_toReal_mul_const]
+            rw [Probability.PMF.toOuterMeasure_toReal_eq_sum_ite, Finset.mul_sum]
+            exact congrArg _ (Finset.sum_congr rfl fun plan _ => by ring)
     change 1 / 2 + ε ≤ ∑ plan, (planLaw plan).toReal * acc plan at hacc
     linarith
   -- Step 2: form the hypergraph `H` of query sets of good plans.
@@ -310,12 +302,7 @@ private theorem average_acc_of_isSmoothDecoder [Fintype ι] [DecidableEq ι] [Fi
     · have hx' : x ∉ {x | plan.eval (C x) = x i} := hx
       simp [hx', Ne.symm hx]
   rw [hswap]
-  calc 1 / 2 + ε = ∑ x : ι → Bool, (U x).toReal * (1 / 2 + ε) := by
-        rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
-    _ ≤ ∑ x : ι → Bool, (U x).toReal *
-          (decodeLaw (nonadaptivePlan (planLaw i)) (C x) (x i)).toReal :=
-        Finset.sum_le_sum fun x _ =>
-          mul_le_mul_of_nonneg_left (hA.correct x i) ENNReal.toReal_nonneg
+  exact Probability.PMF.le_sum_toReal_mul_of_support U fun x _ => hA.correct x i
 
 /-- **Hypergraph matching extraction from a smooth decoder** [KatzTrevisan2000], [Yekhanin2012]:
 every `(q, c, ε)` smooth decoder (`IsSmoothDecoder`) yields, for every message bit `i`, a

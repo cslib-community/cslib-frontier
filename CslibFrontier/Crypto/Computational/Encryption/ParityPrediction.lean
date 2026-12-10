@@ -21,7 +21,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Parity-prediction security from semantic security (Boneh–Shoup §2.2.3.2)
@@ -264,30 +264,16 @@ private theorem computableInPolyTime_wordParity {α : Type} {enc : α ↪ List B
   simpa only [BitString.wordParity, List.foldr_eq_foldl] using
     ComputableInPolyTime.bitsFoldlWithInput Bool.xor hf (.const false)
 
-private theorem computableInPolyTime_flipLastBitWord {α : Type} {enc : α ↪ List Bool}
-    {L : α → ℕ} {w : α → List Bool}
-    (hL : ComputableInPolyTime L enc encUnary)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => flipLastBitWord (L a) (w a)) enc encBits := by
-  have hmask := ComputableInPolyTime.bitsAppend
-    ((ComputableInPolyTime.bitsReplicate false).comp
-      (ComputableInPolyTime.unary_sub' hL (ComputableInPolyTime.const 1)))
-    (ComputableInPolyTime.const [true])
-  exact ComputableInPolyTime.bitsXorWithInput hL
-    (ComputableInPolyTime.cons' hw
-      (ComputableInPolyTime.cons' hmask (ComputableInPolyTime.const [])))
-
-attribute [local fun_prop] computableInPolyTime_wordParity computableInPolyTime_flipLastBitWord
+attribute [local fun_prop] computableInPolyTime_wordParity
 
 /-- Uniform strict PPT certificate for `parityWordToDEMAdversary`. -/
 theorem isPPT_parityWordToDEMAdversary {msgLen : ℕ → ℕ}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {A : ℕ → List Bool → ProbComp Bool}
     (hA : IsPPTOn (encProd encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
-    AdversaryOf.IsPPT encBits (parityWordToDEMAdversary msgLen A) := by
-  refine ⟨?_, ?_⟩ <;>
-  · dsimp only [parityWordToDEMAdversary, parityReduction]
-    ppt
+    AdversaryOf.IsPPT encBits (parityWordToDEMAdversary msgLen A) :=
+  ⟨by realize_ppt [parityWordToDEMAdversary, parityReduction, flipLastBitWord],
+    by realize_ppt [parityWordToDEMAdversary, parityReduction]⟩
 
 /-- Exact word-level advantage identity of the proof of Theorem 2.8 ([BonehShoup2023], p. 21) at
 each `n` with `1 ≤ msgLen n`: `Parityadv[A, E](n) = (1 / 2) · SSadv[B, E](n)` for

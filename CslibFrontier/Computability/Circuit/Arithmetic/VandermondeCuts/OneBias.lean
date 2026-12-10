@@ -17,6 +17,7 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # One random bias per site
@@ -500,25 +501,12 @@ private theorem centeringError_le {d : ℕ} (hd : 432 ≤ d) :
     FlagSources.centeringError d ≤ 1 / d := by
   have hdpos : (0 : ℝ) < d := by cast_linarith [hd]
   have hm := one_le_log_two_mul (d := d) (by omega)
-  set m := Real.log (2 * d)
-  have hM : biasRange d = 100 * m := rfl
-  -- `e^{-M/8} ≤ (2d)^{-3}`.
-  have hexp : Real.exp (-biasRange d / 8) ≤ 1 / (8 * (d : ℝ) ^ 3) := by
-    have h1 : Real.exp (-biasRange d / 8) ≤ Real.exp (-(3 * m)) :=
-      Real.exp_le_exp.mpr (by rw [hM]; linarith)
-    have h2 : Real.exp (-(3 * m)) = 1 / (8 * (d : ℝ) ^ 3) := by
-      rw [Real.exp_neg, show 3 * m = m * 3 by ring, Real.exp_mul, Real.exp_log (by positivity)]
-      rw [show ((2 * (d : ℝ)) ^ (3 : ℝ)) = (2 * d) ^ (3 : ℕ) by norm_cast]
-      field_simp; ring
-    linarith
-  have hM1 : 1 ≤ biasRange d ^ 2 := by rw [hM]; nlinarith
+  have hd1 : (1 : ℝ) < d := by exact_mod_cast (by omega : 1 < d)
+  have hM1 : (1 : ℝ) ≤ biasRange d := by
+    rw [show biasRange d = 100 * Real.log (2 * d) from rfl]; linarith
+  have hexp : Real.exp (-biasRange d / 8) ≤ 1 / (8 * (d : ℝ) ^ 3) := by real_log [biasRange]
   have h1 : 864 * Real.exp (-biasRange d / 8) / biasRange d ^ 2 ≤ 108 / (d : ℝ) ^ 3 := by
-    have h1a : 864 * Real.exp (-biasRange d / 8) / biasRange d ^ 2 ≤
-        864 * Real.exp (-biasRange d / 8) := div_le_self (by positivity) hM1
-    have h1b : 864 * Real.exp (-biasRange d / 8) ≤ 864 * (1 / (8 * (d : ℝ) ^ 3)) :=
-      mul_le_mul_of_nonneg_left hexp (by norm_num)
-    have h1c : 864 * (1 / (8 * (d : ℝ) ^ 3)) = 108 / (d : ℝ) ^ 3 := by field_simp; norm_num
-    linarith
+    real_log [hexp, hM1]
   have h2 : 108 / (d : ℝ) ^ 3 ≤ 1 / (2 * (d : ℝ) ^ 2) := by
     rw [div_le_div_iff₀ (by positivity) (by positivity)]; cast_nlinarith [hd]
   have h3 : 1 / (((d ^ 2 : ℕ) : ℝ)) ^ 2 ≤ 1 / (2 * (d : ℝ) ^ 2) := by
@@ -543,33 +531,18 @@ private theorem deficit_const_le {d : ℕ} (hd : 4 ≤ d) :
   have hM : biasRange d = 100 * Real.log (2 * d) := rfl
   have hM0 : 100 ≤ biasRange d := by rw [hM]; linarith
   have hlog2 := Real.log_two_gt_d9
-  have hlogd : 1.38 ≤ Real.log d := by
-    have h4 : Real.log 4 ≤ Real.log d := Real.log_le_log (by norm_num) (by exact_mod_cast hd)
-    have : Real.log 4 = 2 * Real.log 2 := by
-      rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]; norm_num
-    linarith
+  have hd4 : (4 : ℝ) ≤ d := by exact_mod_cast hd
+  have hlogd : 1.38 ≤ Real.log d := by real_log [hd4]
   -- `J ≤ log d / log 2 + 1`.
   set J := Nat.clog 2 d
   have hJ : (J : ℝ) ≤ Real.log d / Real.log 2 + 1 := by
-    have h1 := Nat.pow_pred_clog_lt_self 2 (by omega : 1 < d)
-    have h2 : ((2 : ℝ)) ^ (J - 1) < d := by exact_mod_cast h1
-    have h3 : (J - 1 : ℕ) * Real.log 2 < Real.log d := by
-      rw [← Real.log_pow]; exact Real.log_lt_log (by positivity) h2
+    have h2 : ((2 : ℝ)) ^ (J - 1) < d := by
+      exact_mod_cast Nat.pow_pred_clog_lt_self 2 (by omega : 1 < d)
     have hJ1 : (J : ℝ) - 1 ≤ ((J - 1 : ℕ) : ℝ) := by
-      rcases Nat.eq_zero_or_pos J with h | h
-      · rw [h]; norm_num
-      · rw [Nat.cast_sub h]; norm_num
-    have : ((J - 1 : ℕ) : ℝ) < Real.log d / Real.log 2 := by
-      rw [lt_div_iff₀ (by linarith)]; linarith
-    linarith
+      rcases Nat.eq_zero_or_pos J with h | h <;> [rw [h]; rw [Nat.cast_sub h]] <;> norm_num
+    real_log [h2]
   -- `d e^{-M} ≤ 1/2`.
-  have hexp : (d : ℝ) * Real.exp (-biasRange d) ≤ 1 / 2 := by
-    have h1 : Real.exp (-biasRange d) ≤ Real.exp (-Real.log (2 * d)) :=
-      Real.exp_le_exp.mpr (by rw [hM]; linarith)
-    rw [Real.exp_neg (Real.log (2 * (d : ℝ))), Real.exp_log (by positivity)] at h1
-    calc (d : ℝ) * Real.exp (-biasRange d) ≤ (d : ℝ) * (2 * (d : ℝ))⁻¹ :=
-          mul_le_mul_of_nonneg_left h1 hdpos.le
-      _ = 1 / 2 := by field_simp
+  have hexp : (d : ℝ) * Real.exp (-biasRange d) ≤ 1 / 2 := by real_log [biasRange]
   have hJ' : (J : ℝ) ≤ 1.45 * Real.log d + 1 := by
     have : Real.log d / Real.log 2 ≤ 1.45 * Real.log d := by
       rw [div_le_iff₀ (by linarith)]; nlinarith

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Zip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Linear workspace for table-free binary-polynomial operations
@@ -155,16 +156,14 @@ private theorem mulXMod_inSpace :
     ComputableInSpace (fun p : List Bool × List Bool => mulXMod p.1 p.2)
       (encProd encCoefficients encCoefficients) encCoefficients
       (fun p => (encProd encCoefficients encCoefficients p).length) := by
-  have hg := fst encCoefficients encCoefficients
-  have hr := snd encCoefficients encCoefficients
-  have hn := budget_natPred (budget_length hg)
-  have hs := budget_cons (budget_const (encB := encBool) false) hr
-  have ht := budget_headD false (budget_comp_linear (listDrop encBool) (budget_prod hs hn))
-  have hx := budget_comp_linear xor_inSpace (budget_prod hs hg)
-  exact (budget_comp_linear (listTake encBool)
-    (budget_prod (budget_ite ht hx hs) hn)).of_enc_eq fun p => by
-      simp only [mulXMod, List.getD_eq_getElem?_getD, List.headD_eq_head?_getD,
-        List.head?_drop]
+  have := xor_inSpace
+  refine (budget_comp_linear (listTake encBool) (by space : ComputableInSpace
+      (fun p : List Bool × List Bool =>
+        (if ((false :: p.2).drop (p.1.length - 1)).headD false then
+          (false :: p.2).zipWith xor p.1 else false :: p.2, p.1.length - 1))
+      (encProd encCoefficients encCoefficients) (encProd encCoefficients encNat)
+      (fun p => (encProd encCoefficients encCoefficients p).length))).of_enc_eq fun p => by
+    simp only [mulXMod, List.getD_eq_getElem?_getD, List.headD_eq_head?_getD, List.head?_drop]
 
 /-- The two coefficient registers carried by multiplication. -/
 private structure Registers where
@@ -182,14 +181,9 @@ private theorem advance_inSpace :
       advance p.1.1 p.1.2 p.2)
       (encProd (encProd encCoefficients encRegisters) encBool) encRegisters
       (fun p => (encProd (encProd encCoefficients encRegisters) encBool p).length) := by
-  have hp := fst (encProd encCoefficients encRegisters) encBool
-  have hb := snd (encProd encCoefficients encRegisters) encBool
-  have hg := hp.fst'
-  have hs := encRegisters_shift_budget hp.snd'
-  have ha := encRegisters_product_budget hp.snd'
-  exact encRegisters_mk_budget
-    (budget_comp_linear mulXMod_inSpace (budget_prod hg hs))
-    (budget_ite hb (budget_comp_linear xor_inSpace (budget_prod ha hs)) ha)
+  have := mulXMod_inSpace
+  have := xor_inSpace
+  space [advance]
 
 private theorem advance_lengths (g : List Bool) (s : Registers) (bit : Bool) (d : ℕ)
     (hs : s.shift.length ≤ d) (ha : s.product.length ≤ d) (hg : g.length - 1 ≤ d) :
@@ -253,18 +247,14 @@ callees, with no assumptions about the supplied modulus. -/
 theorem fieldMulMod_inSpace :
     ComputableInSpace (fun p : MulInput => fieldMulMod p.modulus p.left p.right)
       encMulInput encCoefficients (fun p => (encMulInput p).length) := by
-  have hid : ComputableInSpace (fun p : MulInput => p) encMulInput encMulInput
-      (fun p => (encMulInput p).length) := of_inO ComputableInO.id'
-  have hg := encMulInput_modulus_budget hid
-  have hl := encMulInput_left_budget hid
-  have hr := encMulInput_right_budget hid
-  have ht := budget_tail hg
-  have hleft := budget_comp_linear pad_inSpace (budget_prod ht hl)
-  have hright := budget_comp_linear pad_inSpace (budget_prod ht hr)
-  have hzero := budget_comp_linear pad_inSpace
-    (budget_prod ht (budget_const (encB := encCoefficients) []))
-  have hinit := encRegisters_mk_budget hleft hzero
-  have hout := fold_inSpace hg hright hinit
+  have := pad_inSpace
+  have hout := fold_inSpace (by space : ComputableInSpace MulInput.modulus encMulInput
+      encCoefficients fun p => (encMulInput p).length)
+    (by space : ComputableInSpace (fun p : MulInput => pad p.modulus.tail p.right) encMulInput
+      encCoefficients fun p => (encMulInput p).length)
+    (by space : ComputableInSpace (fun p : MulInput =>
+      Registers.mk (pad p.modulus.tail p.left) (pad p.modulus.tail [])) encMulInput
+      encRegisters fun p => (encMulInput p).length)
     (fun p => by simp [pad_length])
     (fun p => by enc_len [encMulInput_apply, encMulInputFields, coefficients_length])
     (fun p => by
@@ -304,18 +294,14 @@ no algebraic meaning is asserted here for malformed modulus words. -/
 theorem modBits_inSpace :
     ComputableInSpace (fun p : RemainderInput => modBits p.modulus p.dividend)
       encRemainderInput encCoefficients (fun p => (encRemainderInput p).length) := by
-  have hid : ComputableInSpace (fun p : RemainderInput => p)
-      encRemainderInput encRemainderInput (fun p => (encRemainderInput p).length) :=
-    of_inO ComputableInO.id'
-  have hg := encRemainderInput_modulus_budget hid
-  have hf := encRemainderInput_dividend_budget hid
-  have ht := budget_tail hg
-  have hone := budget_comp_linear pad_inSpace
-    (budget_prod ht (budget_const (encB := encCoefficients) [true]))
-  have hzero := budget_comp_linear pad_inSpace
-    (budget_prod ht (budget_const (encB := encCoefficients) []))
-  have hinit := encRegisters_mk_budget hone hzero
-  have hout := fold_inSpace hg hf hinit
+  have := pad_inSpace
+  have hout := fold_inSpace (by space : ComputableInSpace RemainderInput.modulus
+      encRemainderInput encCoefficients fun p => (encRemainderInput p).length)
+    (by space : ComputableInSpace RemainderInput.dividend encRemainderInput encCoefficients
+      fun p => (encRemainderInput p).length)
+    (by space : ComputableInSpace (fun p : RemainderInput =>
+      Registers.mk (pad p.modulus.tail [true]) (pad p.modulus.tail [])) encRemainderInput
+      encRegisters fun p => (encRemainderInput p).length)
     (fun p => by simp [pad_length])
     (fun p => by enc_len [encRemainderInput_apply, encRemainderInputFields, coefficients_length])
     (fun p => by enc_len [encRemainderInput_apply, encRemainderInputFields])

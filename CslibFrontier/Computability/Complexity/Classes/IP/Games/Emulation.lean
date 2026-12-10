@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -421,11 +422,9 @@ theorem one_sub_le_value (B Z K : ℕ) (hBK : B ≤ K) (hZ : B + K ≤ Z) (V : L
               rw [sum_comm]
               refine sum_congr rfl fun β _ => ?_
               rw [← sum_filter, sum_const, smul_eq_mul, mul_comm]
-      obtain ⟨β, hβ, hβU⟩ : ∃ β ∈ range (B + 1), 2 ^ κ ≤ (B + 1) * (2 ^ β * #(U β)) := by
-        by_contra! hcon
-        have h1 := sum_lt_sum_of_nonempty nonempty_range_add_one hcon
-        rw [← mul_sum, sum_const, card_range, smul_eq_mul] at h1
-        exact h1.not_ge (Nat.mul_le_mul_left (B + 1) hsumU)
+      obtain ⟨β, hβ, hβU⟩ : ∃ β ∈ range (B + 1), 2 ^ κ ≤ (B + 1) * (2 ^ β * #(U β)) :=
+        exists_le_of_card_mul_le_sum nonempty_range_add_one <| by
+          rw [card_range, ← mul_sum]; exact Nat.mul_le_mul_left (B + 1) hsumU
       have hβB : β ≤ B := Nat.lt_succ_iff.1 (mem_range.1 hβ)
       let S : Finset (Fin (n + Z) → Bool) :=
         (U β ×ˢ (univ.filter fun z : Fin Z → Bool =>

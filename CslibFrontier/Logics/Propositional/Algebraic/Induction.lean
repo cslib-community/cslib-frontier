@@ -546,7 +546,7 @@ private theorem nsDerivable_sub_of_place {n d v : ℕ} {C : Finset ℕ} (hv : v 
           rfl
         rw [hprodIns, hprodC]; ring
       rw [hid]
-      have hstep := NSDerivable.mem
+      have hstep := NSDerivable.mem (d := 2)
         (step_mem_toBoolPolys (R := R) (a := u') (b := v') (by simp [u', v']; omega))
         (by total_degree)
       have hmul := hstep.mul_left (totalDegree_prod_X_le (R := R) (FC.erase u'))

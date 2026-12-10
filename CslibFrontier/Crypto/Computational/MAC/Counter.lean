@@ -67,7 +67,6 @@ honest tags never exceed, so that the reduction is strict oracle PPT for every e
 
 ## Main results
 
-* `Cslib.Crypto.NonceMACScheme.exists_sign_length_bound`: tags have polynomially bounded length.
 * `Cslib.Crypto.NonceMACScheme.succProbability_counterSufCmaGame_le`: the exact bound.
 * `Cslib.Crypto.NonceMACScheme.isOraclePPT_counterForger`: the reduction is efficient.
 * `Cslib.Crypto.NonceMACScheme.SUFCMA.counterSufCma`: nonce-based SUF-CMA security gives
@@ -87,25 +86,6 @@ open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
 namespace NonceMACScheme
-
-/-- Tags have polynomially bounded length: some plain polynomial-time `bound n ℓ` bounds every tag
-on an `ℓ`-bit message under a `M.nonceLen n`-bit nonce and a key sampled at parameter `n`. -/
-theorem exists_sign_length_bound (M : NonceMACScheme) :
-    ∃ bound : ℕ → ℕ → ℕ,
-      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encProd encUnary encUnary) encUnary ∧
-      ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, ∀ msg nonce,
-        nonce.length = M.nonceLen n → ∀ tag ∈ (ProbComp.eval (M.sign sk msg nonce)).support,
-          tag.length ≤ bound n msg.length := by
-  obtain ⟨ck, dk, hlenk⟩ := M.keyGen_ppt.length_le
-  obtain ⟨cs, ds, hlens⟩ := M.sign_ppt.length_le
-  have := M.nonceLen_polyTime
-  refine ⟨fun n ℓ => cs * (2 * (ck * (n + 1) ^ dk) + 2 * ℓ + M.nonceLen n + 4) ^ ds,
-    by fun_prop, fun n sk hsk msg nonce hnonceLen tag htag => ?_⟩
-  have hkeyLen := hlenk n sk hsk
-  have htagLen := hlens (sk, msg, nonce) tag htag
-  simp only [encUnary_apply, List.length_replicate, length_encProd,
-    encBits_apply] at hkeyLen htagLen
-  exact htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
 
 variable (M : NonceMACScheme)
 

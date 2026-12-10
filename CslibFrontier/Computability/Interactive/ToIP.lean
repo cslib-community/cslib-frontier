@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -543,9 +543,7 @@ theorem acceptProb_wordVerifier_honestWordProver {α : Type}
     rw [h1, runWith_honestWordState_runWordRounds s codecs hLawful V.samplers P,
       World.plain_eval_execute]
     simp [PMF.map_comp, Function.comp_def]
-  rw [Complexity.acceptProb, hdist, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply]
-  rfl
+  rw [Complexity.acceptProb, hdist, Probability.PMF.map_apply_eq_toOuterMeasure]
 
 /-- **Completeness transfer**: if a plain-model reduction `R` is complete with error `ε_c` and
 `codecs` is lawful, then for every valid statement-witness pair `(x, w)`, the compiled honest
@@ -567,14 +565,8 @@ theorem Reduction.Complete.acceptProb_wordVerifier
       Sᶜ ⊆ {r | ¬ (r.output = some r.result.1 ∧ relOut r.result.1 r.result.2)} := by
     rintro r (hr : ¬ r.output.isSome) ⟨h1, _⟩
     exact hr (by simp [h1])
-  have hSc : μ.toOuterMeasure Sᶜ ≤ ε_c :=
-    (MeasureTheory.OuterMeasure.mono _ hcompl).trans hfail
-  have hsum : μ.toOuterMeasure S + μ.toOuterMeasure Sᶜ = 1 :=
-    Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal μ S
-  rw [tsub_le_iff_right]
-  calc (1 : ℝ≥0∞)
-    _ = μ.toOuterMeasure S + μ.toOuterMeasure Sᶜ := hsum.symm
-    _ ≤ μ.toOuterMeasure S + ε_c := add_le_add le_rfl hSc
+  exact Cslib.Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le μ S
+    ((MeasureTheory.OuterMeasure.mono _ hcompl).trans hfail)
 
 /-! ### Adversarial decoding and soundness transfer -/
 

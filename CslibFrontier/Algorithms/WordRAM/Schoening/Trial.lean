@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.MemoryView
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
 public import CslibFrontier.Init
@@ -259,7 +259,6 @@ theorem flip_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ} (hw : Fits w
         simp only [encodeClause_eq, List.getElem_cons_succ, List.getElem_map] at h
         rw [show x.regs cPtr + 1 + k.val = x.regs cPtr + (k.val + 1) by omega, h, hl,
           List.get_eq_getElem]
-      refine WP.exists_execWithin ?_
       wram_exec * [flipRest, x₂, hx.one_eq, hx.aBase_eq, hlit, litCode_shiftRight, hσ l.1]
       refine ⟨⟨by dsimp only [x₂]; struct_frame hx, fun i hi => ?_⟩, ?_⟩
       · simp only [x₂, Data.set_mem, Data.write_mem, Function.update_apply]
@@ -443,15 +442,15 @@ theorem trialCore_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ}
             z'.regs out = if φ.eval (assignmentAt z'.mem A n) then 1 else 0) ∧
           assignmentAt z'.mem A n = assignmentAt z.mem A n := by
       intro z ⟨hz, hzb⟩
-      obtain ⟨z₁, hz₁, hm₁, hr₁⟩ := scan_spec (w := w) (assignmentAt z.mem A n) φ z hz.zero_eq
+      refine WP.exists_execWithin (WP.seq ?_)
+      wram_call (scan_spec (w := w) (assignmentAt z.mem A n) φ z hz.zero_eq
         hz.one_eq (by rw [hz.cBeg_eq]; exact hz.clauses)
         (by rw [hz.cBeg_eq, hz.aBase_eq]; exact hz.span)
         (by rw [hz.aBase_eq]; exact assignAt_assignmentAt hzb)
-        (by rw [hz.aBase_eq]; fits) (by rw [hz.aBase_eq]; omega)
-      have hzf₁ : Frame φ C A M z₁ := hz.of_execWithin (by decide) hz₁ fun a _ => by rw [hm₁]
-      refine WP.exists_execWithin (WP.seq (WP.of_execWithin hz₁ ?_))
-      wram_exec * [hzf₁.one_eq, hr₁.found_eq]
-      refine ⟨⟨⟨hzf₁.set (by decide) _, by simpa [hm₁] using hzb⟩, ?_⟩, by simp [hm₁]⟩
+        (by rw [hz.aBase_eq]; fits) (by rw [hz.aBase_eq]; omega)) framed with v₁ m₁ ⟨hm₁, hr₁⟩
+      wram_exec * [hz.one_eq, hr₁.found_eq]
+      refine ⟨⟨⟨by struct_frame hz, by simpa [Data.havoc_mem, hm₁] using hzb⟩, ?_⟩,
+        by simp [Data.havoc_mem, hm₁]⟩
       wram_simp [hm₁]
       split_ifs <;> rfl
     have hrest := ExecRandLaw.seq_det hpre (ExecRandLaw.seq_det_right hwalk hpost)
@@ -494,8 +493,7 @@ theorem trialSetup_exec (φ : CNF (Fin n)) {w : ℕ} (hw : Fits w ((encode φ).l
   have hm0 : (Data.init (encode φ) : Data 24).mem 0 = (encode φ).length := rfl
   have hm1 : (Data.init (encode φ) : Data 24).mem 1 = n := rfl
   refine ⟨WP.execWithin (by
-      unfold trialSetup setupData
-      wram_exec * [Data.init_regs, hm0, hm1]
+      wram_exec * [trialSetup, setupData, Data.init_regs, hm0, hm1]
       rfl), ?_⟩
   refine ⟨by wram_simp [setupData, Data.init_regs], by wram_simp [setupData],
     by wram_simp [setupData], by wram_simp [setupData], by wram_simp [setupData],

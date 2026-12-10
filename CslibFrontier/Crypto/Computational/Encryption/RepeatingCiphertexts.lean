@@ -15,10 +15,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
@@ -184,23 +186,12 @@ theorem isQueryBounded_repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
     {A : ℕ → List Bool → WordOracleComp Unit α} {n q : ℕ} (aux : List Bool)
     (hq : (A n []).IsQueryBounded q) :
     (repeatToCPAAdversary ctBound A n aux).IsQueryBounded q := by
-  have hstep : ∀ req (seen : List (List Bool × List Bool)),
-      ((repeatWrapperStep n (ctBound n) req).run seen).IsQueryBounded 1 := by
-    intro req seen
-    dsimp only [StateT.run]
-    unfold repeatWrapperStep
-    by_cases hlen : (req.2.length == n) = true
-    · simp only [hlen, ↓reduceIte]
-      refine ((ProbOracleComp.IsQueryBounded.sample (BitString.sampleList n)).bind fun r =>
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), encProd encBits encBits (req.2, r)))).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono ?_
-      simp
-    · simp only [hlen, Bool.false_eq_true, ↓reduceIte]
-      exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-  simpa only [repeatToCPAAdversary, bind_pure_comp, OracleComp.isCostBounded_map_iff] using
-    ProbOracleComp.IsCostBounded.run_interpret hstep hq []
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun req seen => ?_) hq []).bind_pure
+  dsimp only [StateT.run, repeatWrapperStep]
+  split_ifs
+  · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
+  · exact .pure _ 1
 
 /-- In Experiment `true` (`b = 1`), every recorded entry `(c, r)` in `repeatToCPAAdversary`
 satisfies `c ∈ support(E.encrypt n k r)` when `ctBound n` bounds ciphertext lengths on `n`-bit
@@ -279,14 +270,11 @@ private theorem half_le_uniformList_bne {n : ℕ} (hn : 1 ≤ n) (target : List 
   have hnot : ((BitString.uniformList n).map (· != target)) true =
       1 - ((BitString.uniformList n).map (· == target)) true := by
     simpa only [bne] using PMF.map_not_true (BitString.uniformList n) (· == target)
-  have heq : ((BitString.uniformList n).map (· == target)) true =
-      BitString.uniformList n target := by
-    rw [PMF.map_apply, tsum_eq_single target fun r hr => by simp [beq_eq_false_iff_ne.mpr hr]]
-    simp
   have hle : BitString.uniformList n target ≤ (1 : ℝ≥0∞) / 2 := by
     refine (BitString.uniformList_apply_le n target).trans (ENNReal.div_le_div_left ?_ 1)
     simpa only [pow_one] using pow_le_pow_right' one_le_two hn
-  rw [hnot, heq]
+  rw [hnot, PMF.map_apply_eq_of_unique _ (f := (· == target)) (beq_self_eq_true target)
+    fun _ _ hr => eq_of_beq hr]
   calc (1 : ℝ≥0∞) / 2 = 1 - 1 / 2 := by norm_num
     _ ≤ 1 - BitString.uniformList n target := tsub_le_tsub_left hle 1
 

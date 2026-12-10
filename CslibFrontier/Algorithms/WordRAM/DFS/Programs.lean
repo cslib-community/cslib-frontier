@@ -14,6 +14,7 @@ import CslibFrontier.Algorithms.WordRAM.DFS.Transpose
 import CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.List.GetD
 
@@ -283,18 +284,16 @@ private theorem revCopyLoop_spec {N w : ℕ} (O P : ℕ) (hOP : O + N ≤ P)
     refine WP.exists_execWithin (WP.loop_iter hlt ?_)
     wram_exec * [revCopyBody]
     wram_call (revCopyLoop_spec O P hOP hfit f rem (k + 1) _ (by omega)
+        (fun q hq => by update_simp using hord q hq)
         (fun q hq => by
-          simp (disch := omega) only [Data.set_mem, Data.write_mem, Function.update_of_ne,
-            hord q hq])
-        (fun q hq => by
-          mem_upd
           rcases eq_or_ne q k with rfl | hqk
-          · rw [Nat.add_right_comm, Function.update_self]
-          · exact (Function.update_of_ne (by omega) _ _).trans (hcp q (by omega))) ..)
+          · rw [Nat.add_right_comm]
+            update_simp
+          · update_simp using hcp q (by omega)) ..)
       [hc1, hNv, hO, hP] with y ⟨hy_cp, hy_low, hy_fr⟩
     refine ⟨by omega, hy_cp, fun a ha => ?_, fun r hr => (hy_fr r hr).trans (by wram_simp)⟩
     rw [hy_low a ha]
-    simp (disch := omega) only [Data.set_mem, Data.write_mem, Function.update_of_ne]
+    update_simp
 
 /-- Topological-sort output: `topologicalSort G.adj (List.finRange G.n)` (the vertices in reverse
 DFS finishing order) as vertex numbers. -/
@@ -380,9 +379,8 @@ theorem topoCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
   wram_exec * [hs₁_fr, hs_ord, hs_n, hs_r.czero, ← hP_def]
   wram_call (revCopyLoop_spec O P le_rfl hP_fit (fun q => (topoWords G).getD q 0) G.n 0 _ (by omega)
       (fun q hq => by
-        mem_upd
-        rw [Function.update_of_ne (by omega), hs₁_omem q hq,
-          List.getD_eq_getElem _ 0 (by rw [hlen]; exact hq)]
+        update_simp
+        rw [hs₁_omem q hq, List.getD_eq_getElem _ 0 (by rw [hlen]; exact hq)]
         simp [topoWords])
       (fun q hq => absurd hq (Nat.not_lt_zero q)) ..)
     [hs₁_fr, hs_r.cone, hs_n, hs_ord] with y ⟨hy_cp, hy_low, hy_fr⟩
@@ -419,8 +417,8 @@ theorem sccCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
   rw [outputList_eq_iff]
   refine ⟨by wram_simp [hlen], fun i => ?_⟩
   change ((s₁.set outReg P).write P G.n).mem (P + 1 + i.val) = (sccWords G)[i.val]
-  simp (disch := omega) [Data.write_mem, Function.update_of_ne, ← hC, hC_def,
-    hs₁_comp ⟨i.val, hlen ▸ i.isLt⟩, sccWords]
+  update_simp
+  simp [← hC, hC_def, hs₁_comp ⟨i.val, hlen ▸ i.isLt⟩, sccWords]
 
 /-- `topoProgram` computes `topoWords` in `O(n + m)` instructions
 (`Program.ComputesListInTime`). -/

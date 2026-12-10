@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Cipher
 public import CslibFrontier.Crypto.Primitives.PRP.Finite
 import CslibFrontier.Crypto.Computational.Encryption.Cipher.Perfect
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.HiddenBit
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
@@ -129,16 +131,8 @@ theorem advantage_twoBlockAdversary [DecidableEq D] (E : Key → Equiv.Perm D)
   have hval : admissible ℓ [x, x] [x, y] = true := by simp [admissible, hℓ]
   have hconst (c : Bool) : (ProbComp.eval sampleKey).map (fun _ => c) = PMF.pure c :=
     PMF.map_const _ _
-  have h₀ : ProbComp.eval
-      ((Cipher.ecb E).oneTimeExperiment sampleKey (admissible ℓ) (twoBlockAdversary x y) false) =
-      PMF.pure true := by
-    simp [Cipher.oneTimeExperiment, lrExperiment, twoBlockAdversary, Cipher.ecb, hval, hconst]
-  have h₁ : ProbComp.eval
-      ((Cipher.ecb E).oneTimeExperiment sampleKey (admissible ℓ) (twoBlockAdversary x y) true) =
-      PMF.pure false := by
-    simp [Cipher.oneTimeExperiment, lrExperiment, twoBlockAdversary, Cipher.ecb, hval, hxy, hconst]
-  rw [Experiment.advantage, h₀, h₁]
-  simp [Game.advantage, Game.succProbability]
+  simpa [Experiment.advantage, Cipher.oneTimeExperiment, lrExperiment, twoBlockAdversary,
+    Cipher.ecb, hval, hxy, hconst] using Game.advantage_pure_of_ne Bool.false_ne_true.symm
 
 /-! ### Theorem 4.1 -/
 
@@ -165,19 +159,18 @@ noncomputable def reduction (ℓ : ℕ) {σ : Type}
 theorem isQueryBounded_reduction (ℓ : ℕ) {σ : Type}
     (A : TwoStage Unit (MessagePair (List D)) (List D) Bool σ) :
     (reduction ℓ A).IsQueryBounded ℓ := by
-  refine ((ProbOracleComp.IsQueryBounded.sample _).bind fun b =>
-    (ProbOracleComp.IsQueryBounded.sample _).bind fun p => ?_ :
-      (reduction ℓ A).IsQueryBounded (0 + (0 + ℓ))).mono (by omega)
+  refine ProbOracleComp.isCostBounded_sample_bind fun b =>
+    ProbOracleComp.isCostBounded_sample_bind fun p => ?_
   split_ifs with h
   · have hlen : (p.1.select b).length ≤ ℓ := by
       simp only [distinctAdmissible, decide_eq_true_eq] at h
       cases b <;> simp only [MessagePair.select_false, MessagePair.select_true] <;> omega
-    exact (((OracleComp.IsCostBounded.mapM fun x _ =>
+    exact ((OracleComp.IsCostBounded.mapM fun x _ =>
       ProbOracleComp.IsQueryBounded.query (spec := fun _ : D => D) x).mono
-        (by simpa using hlen)).bind fun c =>
+        (by simpa using hlen)).bind_zero_right fun c =>
       (OracleComp.isCostBounded_map_iff (· == b) _ _).mpr
-        (ProbOracleComp.IsQueryBounded.sample (A.guess p.2 c))).mono (by omega)
-  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
+        (ProbOracleComp.IsQueryBounded.sample (A.guess p.2 c))
+  · exact .pure _ ℓ
 
 /-- Against a fixed function `f`, the reduction draws the hidden bit, runs `A` on the challenge
 `m_b.map f`, and returns whether `A` guessed the bit. -/

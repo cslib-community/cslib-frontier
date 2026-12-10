@@ -12,11 +12,11 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.BooleanAnalysis.IndicatorComponent
 import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
 # The single-cycle predicate
@@ -261,28 +261,25 @@ private theorem eventually_overhead_lt {c δ γ : ℝ} (hc : 0 < c) (hγ : 0 < �
   have hδ : 0 < δ := by linarith
   set K := c ^ δ with hK
   have hK0 : 0 < K := rpow_pos_of_pos hc δ
-  have hl2 : 0 < log 2 := log_pos one_lt_two
-  filter_upwards [eventually_mul_rpow_le_rpow hγδ (3 / K),
+  filter_upwards [eventually_mul_rpow_le_rpow hγδ (2 / K),
     tendsto_natCast_atTop_atTop.eventually
-      ((isLittleO_log_rpow_atTop hδ).bound (show 0 < K * log 2 / 9 by positivity)),
-    eventually_ge_atTop 20] with m hm hlog hm20
+      (Real.eventually_mul_rpow_le_rpow_rpow 21 2 one_lt_two (half_pos hK0) hδ),
+    eventually_ge_atTop 1] with m hm hpoly hm1
   set x : ℝ := (m : ℝ)
   have hx0 : 0 < x := by cast_linarith
-  have h1 : x ^ (2 * γ) ≤ K / 3 * x ^ δ := by
+  have h1 : x ^ (2 * γ) ≤ K / 2 * x ^ δ := by
     rw [div_mul_eq_mul_div, div_le_iff₀ hK0] at hm; linarith
-  have hlog5 : log (5 * (x + 1) ^ 2) ≤ 3 * log x := by
-    rw [show 3 * log x = log (x ^ 3) by rw [log_pow]; norm_num]
-    exact log_le_log (by positivity) (by cast_nlinarith [sq_nonneg x])
-  rw [Real.norm_of_nonneg (log_nonneg (by cast_linarith)),
-    Real.norm_of_nonneg (rpow_nonneg hx0.le _)] at hlog
-  rw [show 5 * (x + 1) ^ 2 = (2 : ℝ) ^ (logb 2 (5 * (x + 1) ^ 2)) from
-    (rpow_logb (by norm_num) (by norm_num) (by positivity)).symm, ← rpow_add (by norm_num)]
-  refine rpow_lt_rpow_of_exponent_lt (by norm_num) ?_
-  rw [mul_rpow hc.le hx0.le, ← hK]
-  have hlogb : logb 2 (5 * (x + 1) ^ 2) ≤ K / 3 * x ^ δ := by
-    rw [logb, div_le_iff₀ hl2]; linarith
-  have : 0 < K / 3 * x ^ δ := by positivity
-  linarith
+  have h5 : 5 * (x + 1) ^ 2 < (2 : ℝ) ^ (K / 2 * x ^ δ) := by
+    rw [rpow_two] at hpoly
+    have : 5 * (x + 1) ^ 2 < 21 * x ^ 2 := by cast_nlinarith [sq_nonneg x]
+    exact this.trans_le hpoly
+  calc 5 * (x + 1) ^ 2 * (2 : ℝ) ^ (x ^ (2 * γ))
+      < (2 : ℝ) ^ (K / 2 * x ^ δ) * (2 : ℝ) ^ (x ^ (2 * γ)) :=
+        mul_lt_mul_of_pos_right h5 (rpow_pos_of_pos two_pos _)
+    _ = (2 : ℝ) ^ (K / 2 * x ^ δ + x ^ (2 * γ)) := (rpow_add two_pos _ _).symm
+    _ ≤ (2 : ℝ) ^ ((c * x) ^ δ) := by
+        refine rpow_le_rpow_of_exponent_le one_le_two ?_
+        rw [mul_rpow hc.le hx0.le, ← hK]; linarith
 
 /-- The Hamiltonian cycle sum of the empty matrix is `1`: the empty permutation is one cycle
 through all of the empty type. -/

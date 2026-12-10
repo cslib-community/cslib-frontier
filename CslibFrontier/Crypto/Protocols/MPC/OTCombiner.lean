@@ -1016,19 +1016,8 @@ private theorem eval_pi_receiverOTCoins (Op : Type) (op₀ op₁ : Op) (k : ℕ)
         (fun p (i : Fin 2) => match i with | ⟨0, _⟩ => p.fst | ⟨1, _⟩ => p.snd) := by
   rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
   simp only [receiverOTCombiner, Fin.succ_zero_eq_one, pmf_norm, ProbComp.eval_uniform]
-  have hmap : ∀ a : receiverOTCoins k R 0,
-      (PMF.uniformOfFintype (receiverOTCoins k R 1)).bind
-          (fun a₁ => PMF.pure (Fin.cons a (Fin.cons a₁ fun i => i.elim0))) =
-        (PMF.uniformOfFintype (receiverOTCoins k R 1)).map
-          (fun a₁ => Fin.cons a (Fin.cons a₁ fun i => i.elim0)) :=
-    fun _ => PMF.bind_pure_comp _ _
-  refine (congrArg (PMF.bind (PMF.uniformOfFintype (ReceiverOTSenderCoins k R)))
-    (funext hmap)).trans ?_
-  refine (PMF.uniformOfFintype_bind_map (fun (a : ReceiverOTSenderCoins k R) (a₁ : Fin k → Bool) =>
-    Fin.cons (α := receiverOTCoins k R) a (Fin.cons a₁ fun i => i.elim0))).trans ?_
-  refine PMF.map_congr_on_support _ _ _ fun ab _ => ?_
-  funext i
-  fin_cases i <;> rfl
+  relabel_uniform (Equiv.refl (ReceiverOTSenderCoins k R × (Fin k → Bool))) with ab
+  exact congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl)
 
 private theorem evalWith_receiverOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
     [AddCommGroup R] [Fintype R] (mode : Op → OTLeakage)

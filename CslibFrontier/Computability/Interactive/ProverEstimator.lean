@@ -14,6 +14,7 @@ public import Mathlib.Basic.Sign.Defs
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -681,11 +682,8 @@ theorem le_toOuterMeasure_le_expectedPayoff_honestProver [NeZero q] (hρ : 1 ≤
     rw [Set.compl_inter, two_mul]
     exact (MeasureTheory.measure_union_le _ _).trans
       (add_le_add (hcompl A hprov) (hcompl S hstab))
-  have h1 := Probability.PMF.toOuterMeasure_add_compl_ennreal μ (A ∩ S)
-  have hle : 1 - 2 * γ ≤ μ.toOuterMeasure (A ∩ S) := by
-    rw [tsub_le_iff_right, ← h1]
-    exact add_le_add le_rfl hAS
-  exact hle.trans (MeasureTheory.measure_mono hsub)
+  exact (Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le μ (A ∩ S) hAS).trans
+    (MeasureTheory.measure_mono hsub)
 
 end Game
 

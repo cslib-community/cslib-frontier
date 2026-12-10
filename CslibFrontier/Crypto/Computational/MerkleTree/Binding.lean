@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.MerkleTree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -497,13 +496,12 @@ theorem succProbability_merkleBindingGame_le (hlen : ∀ k x, (H k x).length = k
     Game.succProbability (ProbComp.eval (merkleBindingGame H leafSpace adversary n)) ≤
       Game.succProbability (ProbComp.eval
         (collisionGame H (merkleHashDomain leafSpace) (merkleCollisionFinder H adversary) n)) := by
-  refine Game.succProbability_mono ?_
   simp only [pmf_norm, merkleBindingGame, collisionGame, merkleCollisionFinder,
     BitString.eval_sampleList]
-  refine PMF.bind_apply_mono_on_support _ _ fun k hk =>
-    PMF.bind_apply_mono_on_support _ _ fun out _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun k hk =>
+    Game.succProbability_bind_mono_on_support _ fun out _ => ?_
   cases hbreak : merkleBreaksBinding H leafSpace n k out
-  · simp
+  · simp [Game.succProbability]
   · rw [isCollision_of_merkleBreaksBinding hlen
       (BitString.length_of_mem_support_uniformList hk) hbreak]
 

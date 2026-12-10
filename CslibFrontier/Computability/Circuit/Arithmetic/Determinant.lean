@@ -109,8 +109,7 @@ variable {K : Type u} [CommRing K]
 
 /-- The generic determinant has total degree at most `n`. -/
 theorem totalDegree_det_genericMatrix_le (n : ℕ) : (genericMatrix K n).det.totalDegree ≤ n := by
-  simp only [Matrix.det_apply, genericMatrix, Matrix.of_apply]
-  total_degree
+  total_degree [Matrix.det_apply, genericMatrix, Matrix.of_apply]
 
 /-! ### The permanent family -/
 
@@ -122,9 +121,8 @@ noncomputable def permFamily (K : Type u) [CommSemiring K] : PolynomialFamily K 
 
 /-- The generic permanent has total degree at most `n`. -/
 theorem totalDegree_permanent_genericMatrix_le (n : ℕ) :
-    (genericMatrix K n).permanent.totalDegree ≤ n :=
-  totalDegree_finsetSum_le fun _ _ =>
-    (totalDegree_finsetProd_le_card_mul fun _ _ => totalDegree_X_le _).trans_eq (by simp)
+    (genericMatrix K n).permanent.totalDegree ≤ n := by
+  total_degree [Matrix.permanent, genericMatrix, Matrix.of_apply]
 
 /-- The permanent family over `K` is a p-family (`vars n = n ^ 2` and `totalDegree ≤ n`). -/
 theorem isPFamily_permFamily : (permFamily K).IsPFamily :=

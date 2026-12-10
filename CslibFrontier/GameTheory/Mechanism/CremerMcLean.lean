@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Convex.Independent
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.LinearAlgebra.Matrix.ToLin
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Combination
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -480,10 +481,8 @@ theorem interimUtility_withOpponentTransfer (P : CorrelatedPrior ι T) (val : �
     (D : IndirectMechanism ι T Ω) (g : ∀ i, OppProfile T i → ℝ) (i : ι) (ti ti' : T i) :
     P.interimUtility val (D.withOpponentTransfer g) i ti ti' =
       P.interimUtility val D i ti ti' - (P.condBelief i *ᵥ g i) ti := by
-  simp only [interimUtility_apply, IndirectMechanism.withOpponentTransfer_outcome,
+  sum_ring [interimUtility_apply, IndirectMechanism.withOpponentTransfer_outcome,
     IndirectMechanism.withOpponentTransfer_payment, oppProj_extendProfile, mulVec, dotProduct]
-  rw [← sum_sub_distrib]
-  exact sum_congr rfl fun _ _ => by ring
 
 /-- **Bayesian incentive compatibility (`IsBIC`)**: for every agent `i` and true type `ti`,
 truthful reporting `ti' = ti` maximizes `P.interimUtility val D i ti`. -/
@@ -889,9 +888,8 @@ theorem exists_outcome_eq_isBIC_extractsFullSurplus {P : CorrelatedPrior ι T}
   have hinterim : ∀ (i : ι) (ti r : T i),
       P.interimUtility val D i ti r =
         gain i ti r - scale i r * (P.condBelief i *ᵥ h i r) ti := fun i ti r => by
-    simp only [interimUtility_apply, D, extendProfile_self, oppProj_extendProfile, gain, mulVec,
-      dotProduct, mul_sum, ← sum_sub_distrib]
-    exact sum_congr rfl fun _ _ => by ring
+    sum_ring [interimUtility_apply, D, extendProfile_self, oppProj_extendProfile, gain, mulVec,
+      dotProduct]
   have hzero : ∀ i (ti : T i), P.interimUtility val D i ti ti = 0 := fun i ti => by
     rw [hinterim, (hh i ti).1, mul_zero, sub_zero]
     simp only [gain, sub_self, mul_zero, sum_const_zero]
@@ -962,22 +960,7 @@ theorem le_interimUtility_add_sum_of_convexComb (P : CorrelatedPrior ι T) {Ω :
     simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using congr_fun hcomb t_opp
   refine le_of_eq_of_le ?_
     (sum_le_sum fun ti' _ => mul_le_mul_of_nonneg_left (hBIC i₀ ti'.val ti₀) (hw ti'))
-  simp only [interimUtility_apply]
-  have hti₀_expand :
-      ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti₀ t_opp *
-          (val i₀ ti₀ (D.outcome (extendProfile i₀ ti₀ t_opp)) -
-            D.payment (extendProfile i₀ ti₀ t_opp) i₀) =
-        ∑ ti' : {ti' : T i₀ // ti' ≠ ti₀}, w ti' *
-          ∑ t_opp : OppProfile T i₀, P.condBelief i₀ ti'.val t_opp *
-            (val i₀ ti₀ (D.outcome (extendProfile i₀ ti₀ t_opp)) -
-              D.payment (extendProfile i₀ ti₀ t_opp) i₀) := by
-    simp_rw [← hcomb_pt, sum_mul]
-    rw [sum_comm]
-    simp_rw [mul_assoc, ← mul_sum]
-  rw [hti₀_expand, ← sum_add_distrib]
-  refine sum_congr rfl fun ti' _ => ?_
-  rw [← mul_add, ← sum_add_distrib]
-  exact congrArg (w ti' * ·) (sum_congr rfl fun _ _ => by ring)
+  sum_ring [interimUtility_apply, ← hcomb_pt]
 
 /-- **Converse to Crémer–McLean Bayesian extraction**: if `P.HasConvexIndependentBeliefs` fails and
 `Ω` has at least two outcomes, there exists a nonnegative valuation profile (normalized to `0` on

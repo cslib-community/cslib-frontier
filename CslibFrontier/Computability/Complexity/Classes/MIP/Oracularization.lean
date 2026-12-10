@@ -18,8 +18,9 @@ import CslibFrontier.Probability.PMF.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Probabilistic.Sampling
@@ -533,9 +534,11 @@ theorem tsum_composite_before (j : ℕ) (P : Fin 2 → Prover Unit) (ps : (Prove
             rw [Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Function.update_self]
           simp only [List.length_cons, hupd] at h
           rw [← h, Probability.PMF.tsum_map_mul, ← ENNReal.tsum_mul_left]
-          refine tsum_congr fun z => ?_
-          simp only [Bool.false_or]
-          split_ifs <;> simp_all [L]
+          refine tsum_congr fun ⟨z1, z2⟩ => ?_
+          simp only [Bool.false_or, Prod.map_apply, id_eq]
+          cases z1 <;> cases (y.1.headD false != b₀) <;>
+            simp only [Bool.false_eq_true, Bool.true_eq_false, and_false, and_true,
+              ↓reduceIte, mul_one, one_mul, mul_zero, zero_mul, L]
         rw [Probability.PMF.tsum_map_mul]
         simp only [hafter]
         -- the agreement probability of prover `1`
@@ -544,11 +547,7 @@ theorem tsum_composite_before (j : ℕ) (P : Fin 2 → Prover Unit) (ps : (Prove
           rw [answerProb, PMF.map_apply]
           refine tsum_congr fun y => ?_
           rw [mul_ite, mul_one, mul_zero]
-          split_ifs with h₁ h₂ h₂
-          · rfl
-          · exact absurd (by cases hb : y.1.headD false <;> cases hc : b₀ <;> simp_all) h₂
-          · exact absurd (by cases hb : y.1.headD false <;> cases hc : b₀ <;> simp_all) h₁
-          · rfl
+          simp only [bne_eq_false_iff_eq, eq_comm (a := b₀)]
         -- the weight of every reachable final log is that agreement probability
         have hweight : ∀ z, L z * ((if z.1 = true then 1 else 0) *
               weight (P 1) s.history.length z.2.history) =
@@ -690,7 +689,8 @@ theorem acceptProb_round_le (V : WordOracleComp Unit Bool) (T : ℕ) (hT : V.IsQ
     refine le_trans (le_of_eq (tsum_congr fun y => ?_)) (h.trans (hs (likely (P 1))))
     congr 1
     simp only [ι, c]
-    split_ifs <;> simp_all
+    by_cases h1 : y.1 = true <;> by_cases h2 : Consistent (likely (P 1)) y.2.history <;>
+      simp only [h1, h2, and_true, and_false, ↓reduceIte, tsub_zero, tsub_self, mul_one, mul_zero]
   have hab : a + b ≤ 1 := by
     rw [← tsum_add]
     refine le_trans (tsum_le_tsum fun y => ?_) (le_of_eq (PMF.tsum_coe L))
@@ -759,21 +759,8 @@ private theorem pow_round_le (T : ℕ) :
     rw [div_le_one (by positivity)]
     linarith [(Nat.cast_nonneg T : (0 : ℝ) ≤ T)]
   rw [← ENNReal.ofReal_pow (by linarith)]
-  have hreal : (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)) ≤ 1 / 3 := by
-    calc (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1))
-        ≤ Real.exp (-(1 / (4 * ((T : ℝ) + 1)))) ^ (8 * (T + 1)) :=
-          pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) _
-      _ = Real.exp (-2) := by
-          rw [← Real.exp_natCast_mul]
-          congr 1
-          push_cast
-          field_simp
-          ring
-      _ ≤ 1 / 3 := by
-          rw [Real.exp_neg, one_div]
-          refine inv_anti₀ (by norm_num) ?_
-          have := Real.add_one_le_exp 2
-          linarith
+  have hreal : (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)) ≤ 1 / 3 :=
+    Real.pow_le_one_third (by linarith) le_rfl (by push_cast; field_simp; norm_num)
   calc ENNReal.ofReal ((1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)))
       ≤ ENNReal.ofReal (1 / 3) := ENNReal.ofReal_le_ofReal hreal
     _ = 1 / 3 := by

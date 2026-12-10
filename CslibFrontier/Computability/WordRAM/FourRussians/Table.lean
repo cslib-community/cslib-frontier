@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Memory.TripleFrame
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 
 /-!
@@ -253,19 +254,18 @@ private theorem stepWriteBody_framed {S : StorageBackend} {Cfg : Type} {kCfg : �
       r = i + 1 ∧ t.frontier = s.frontier ∧ Memory.WellFormed L.wordWidth t ∧
       ∀ j < i + 1, S.read L t.mem j = spec cfg j := by
   obtain ⟨hok, hnum, hbits⟩ := c.valid_ok hv
-  refine Memory.FramedTriple.bind_same ((c.triple_step hwf hv hi hpref).mono le_rfl ?_)
-  intro v t₁ ⟨hfr₁, hwf₁, hv_eq, hpref₁⟩
-  have hok₁ : L.Ok S.toStorageOps t₁.frontier := hfr₁.symm ▸ hok
-  have hiL : i < L.numEntries := hnum ▸ hi
+  obtain ⟨v, t₁, -, -, hst, -, hfr₁, hwf₁, hv_eq, hpref₁⟩ :=
+    (c.triple_step hwf hv hi hpref).exists_eq
   have hv_lt : v < 2 ^ L.entryBits := hv_eq ▸ hbits ▸ c.spec_lt hv hi
-  refine Memory.FramedTriple.bind_same (c₂ := 0)
-    ((S.triple_write hok₁ hiL hv_lt hwf₁).mono le_rfl ?_)
-  intro _ t₂ ⟨hfr₂, hwf₂, hmem₂⟩
-  refine Memory.FramedTriple.pure ⟨rfl, hfr₂.trans hfr₁, hwf₂, fun j hj => ?_⟩
+  obtain ⟨_, t₂, -, -, hwr, -, hfr₂, hwf₂, hmem₂⟩ :=
+    (S.triple_write (hfr₁.symm ▸ hok) (hnum ▸ hi) hv_lt hwf₁).exists_eq
+  unfold stepWriteBody
+  framed_triple
+  refine ⟨rfl, hfr₂.trans hfr₁, hwf₂, fun j hj => ?_⟩
   rw [hmem₂]
   rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hj) with rfl | hj_lt
-  · exact (S.read_write_self (m := t₁.mem) hok.1 hok.2.1 hiL hv_lt).trans hv_eq
-  · rw [S.read_write_of_ne hok.1 hok.2.1 hiL (hnum ▸ (hj_lt.trans hi)) (by omega)]
+  · exact (S.read_write_self (m := t₁.mem) hok.1 hok.2.1 (hnum ▸ hi) hv_lt).trans hv_eq
+  · rw [S.read_write_of_ne hok.1 hok.2.1 (hnum ▸ hi) (hnum ▸ (hj_lt.trans hi)) (by omega)]
     exact hpref₁ j hj_lt
 
 private theorem stepWriteLoop_framed {S : StorageBackend} {Cfg : Type} {kCfg : ℕ}
@@ -407,19 +407,10 @@ def Tabulatable.ofStep (S : StorageBackend) {Cfg : Type} {kCfg : ℕ}
     realizes_init := ofStep_realizes_init c
     triple_init := fun {cfg L s} hwf hv => by
       have hnum := (valid_ok hv).2.1
-      have hl := (stepWriteLoop_framed c hwf hv).2
+      obtain ⟨_, t, -, -, hl, -, -, hfr, hwft, hrep⟩ := (stepWriteLoop_framed c hwf hv).2.exists_eq
       rw [← hnum] at hl
-      have hbind : Memory.FramedTriple L.wordWidth s
-          (do
-            let _ ← iterate (stepWriteBody S stepProg) (cfg, L) L.numEntries 0
-            pure ())
-          (L.numEntries * (stepCost cfg + S.writeCost) + 0) (S.region L)
-          fun _ t => t.frontier = s.frontier ∧ Memory.WellFormed L.wordWidth t ∧
-            TableRep S L (spec cfg) t.mem := by
-        refine Memory.FramedTriple.bind_same (c₂ := 0) (hl.mono le_rfl ?_)
-        intro _ t ⟨_, hfr, hwft, hrep⟩
-        exact Memory.FramedTriple.pure ⟨hfr, hwft, hrep⟩
-      exact hbind.mono (by simp [hnum]) fun _ _ h => h }
+      framed_triple
+      simp [hnum] }
 
 end
 

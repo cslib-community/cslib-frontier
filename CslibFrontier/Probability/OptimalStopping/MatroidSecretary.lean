@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Matroid.Greedy
-public import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Konig
+public import CslibFrontier.Algorithms.Lean.Matroid.Intersection
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
 import CslibFrontier.Foundations.Data.Fin.CardFilter
-import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -141,26 +141,6 @@ theorem sampleSet_nonempty {σ : Fin (Fintype.card α) ≃ α} {s : ℕ}
     (hs : 1 ≤ s) (hn : 1 ≤ Fintype.card α) : (sampleSet σ s).Nonempty :=
   ⟨σ ⟨0, hn⟩, (mem_sampleSet_iff σ s (σ ⟨0, hn⟩)).mpr (by simp; omega)⟩
 
-private theorem card_filter_perm_eq_two {n : ℕ} {i j : Fin n} (hij : i ≠ j)
-    {p q : Fin n} (hpq : p ≠ q) :
-    (Finset.univ.filter fun τ : Equiv.Perm (Fin n) => τ i = p ∧ τ j = q).card =
-      Nat.factorial (n - 2) := by
-  let U : Finset (Fin n) := {i, j}
-  let f : Fin n → Fin n := fun x => if x = i then p else q
-  have hf : Set.InjOn f U := by
-    intro a ha b hb hab
-    simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-      Set.mem_singleton_iff, U] at ha hb
-    rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;>
-      simp_all [f, hij.symm, hpq.symm]
-  have hset : (Finset.univ.filter fun τ : Equiv.Perm (Fin n) => τ i = p ∧ τ j = q) =
-      Finset.univ.filter fun τ : Equiv.Perm (Fin n) => ∀ u ∈ U, τ u = f u := by
-    ext τ; simp [U, f, hij.symm]
-  have hres := Equiv.Perm.card_filter_forall_eq_of_injOn U f hf
-  rw [Fintype.card_fin, Finset.card_pair hij] at hres
-  rw [hset]
-  convert hres
-
 /-- For any two distinct elements `a ≠ b` and sample size `s ≤ |α|`, exactly
 `s * (|α| - s) * (|α| - 2)!` arrival orders place `a` in the sample and `b` after the sample. -/
 theorem card_filter_mem_sample_not_mem_sample {a b : α} (hab : a ≠ b) {s : ℕ}
@@ -199,8 +179,8 @@ theorem card_filter_mem_sample_not_mem_sample {a b : α} (hab : a ≠ b) {s : �
       ext τ
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq]
       exact ⟨fun h => h.2, fun ⟨h1, h2⟩ => ⟨⟨h1 ▸ hpq.1, h2 ▸ hpq.2⟩, h1, h2⟩⟩
-    rw [hfilt]
-    exact card_filter_perm_eq_two (e.injective.ne hab) (by rintro rfl; omega)
+    rw [hfilt, Equiv.Perm.card_filter_apply_eq_and_apply_eq (e.injective.ne hab),
+      ite_eq_right (by rintro rfl; omega), Fintype.card_fin]
   have hP : P.card = s := by rw [Fin.card_filter_val_lt, min_eq_right hs]
   rw [Finset.sum_congr rfl hfib, Finset.sum_const, Finset.card_product, smul_eq_mul, hP,
     show Q.card = n - s from Fin.card_filter_le_val s]

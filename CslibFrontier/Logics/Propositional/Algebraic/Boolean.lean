@@ -129,8 +129,7 @@ theorem setOf_mem_boolAxioms [Fintype σ] :
 
 /-- A Boolean axiom has total degree at most two. -/
 theorem totalDegree_boolAxiom_le (i : σ) : (boolAxiom i : MvPolynomial σ R).totalDegree ≤ 2 := by
-  rw [boolAxiom]
-  total_degree
+  total_degree [boolAxiom]
 
 /-- Over a nontrivial ring, a Boolean axiom is nonzero: its coefficient at `X i ^ 2` is `1`. -/
 theorem boolAxiom_ne_zero [Nontrivial R] (i : σ) : (boolAxiom i : MvPolynomial σ R) ≠ 0 := by
@@ -232,11 +231,10 @@ theorem NS.refutableInDegree_of_forall_not_isBoolSolution {F : List (MvPolynomia
       simp only [g, map_sub, map_one, map_sum, map_mul, eval_C, eval_indicatorPoly, mul_ite,
         mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
       rw [mul_inv_cancel₀ (hf y), sub_self]
-  have := totalDegree_indicatorPoly_le (ι := σ) (R := K)
-  have hgdeg (x : σ → Bool) : (g x).totalDegree ≤ Fintype.card σ := by total_degree
+  have hgdeg (x : σ → Bool) : (g x).totalDegree ≤ Fintype.card σ := by
+    total_degree [totalDegree_indicatorPoly_le]
   have hGdeg : (1 - ∑ x, f x * g x).totalDegree ≤ Fintype.card σ + D := by
-    have (x : σ → Bool) : (f x).totalDegree ≤ D := hF _ (hfF x)
-    total_degree
+    total_degree [fun x => hF _ (hfF x)]
   have hsum : ∑ t : (σ → Bool) ⊕ σ, Sum.elim f boolAxiom t * Sum.elim g b t = 1 := by
     rw [Fintype.sum_sum_type]
     simp only [Sum.elim_inl, Sum.elim_inr] at hbeq ⊢

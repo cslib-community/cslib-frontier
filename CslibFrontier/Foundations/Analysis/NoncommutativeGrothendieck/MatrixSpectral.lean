@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.HermitianFunctionalCalculus
 public import Mathlib.Analysis.Matrix.Order
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Spectral calculus, threshold truncation, and noncommutative 4th-moment Khintchine inequality
@@ -100,8 +101,7 @@ private theorem norm_bilin_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n
       rw [Matrix.matrix_eq_sum_single Y]
       simp only [show ∀ k l, Matrix.single k l (Y k l) = Y k l • Matrix.single k l (1 : ℂ) from
         fun _ _ => by simp]
-    simp only [map_sum, map_smul, smul_eq_mul, mul_sum]
-    exact sum_congr rfl fun k _ => sum_congr rfl fun l _ => by ring
+    sum_ring [map_sum, map_smul]
   rw [hB]
   calc ‖∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
           X i j * Y k l * B (Matrix.single i j 1) (Matrix.single k l 1)‖
@@ -120,9 +120,7 @@ private theorem norm_bilin_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n
         · exact Matrix.norm_apply_le_l2_opNorm Y k l
     _ = (∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
           ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖) * ‖X‖ * ‖Y‖ := by
-        simp only [sum_mul]
-        refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => sum_congr rfl fun k _ =>
-          sum_congr rfl fun l _ => by ring
+        sum_ring
 
 private theorem norm_bilin_unit_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
     (X : {X : Matrix m m ℂ // ‖X‖ ≤ 1}) (Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1}) :
@@ -586,13 +584,7 @@ private theorem rademacher_fourth_moment_expand {m : Type*} [Fintype m] [Decidab
       ∑ j, ∑ k, ∑ l, ((((2 ^ r : ℝ)⁻¹ * ∑ ε : Fin r → Bool,
         signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) : ℝ) : ℂ) •
           (A i * A j * A k * A l) := by
-    rw [sum_comm, smul_sum]
-    refine sum_congr rfl fun j _ => ?_
-    rw [sum_comm, smul_sum]
-    refine sum_congr rfl fun k _ => ?_
-    rw [sum_comm, smul_sum]
-    refine sum_congr rfl fun l _ => ?_
-    rw [← sum_smul, smul_smul, ← Complex.ofReal_sum, ← Complex.ofReal_mul]
+    sum_ring [smul_sum, sum_smul, Complex.ofReal_mul, Complex.ofReal_sum, smul_smul]
   simp_rw [h4]
   rw [sum_comm, smul_sum]
   simp_rw [hswap, sum_signVal_quad_eq]

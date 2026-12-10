@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.Prediction
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -157,10 +158,8 @@ private theorem ideal_probability (f : List Bool → List Bool) (adversary : Dis
         ((Pr[adversary n (f (List.ofFn bits) ++ [false])] +
           Pr[adversary n (f (List.ofFn bits) ++ [true])]) / 2) := by
   simp only [pmf_norm, Game.coe_succProbability, distinguishingGame_eq_bind, hardCoreIdeal,
-    BitString.uniformList, PMF.bind_apply_toReal]
-  refine Finset.sum_congr rfl fun bits _ => ?_
-  norm_num [PMF.uniformOfFintype_apply, Fintype.sum_bool]
-  ring
+    BitString.uniformList, PMF.bind_apply_toReal, Fintype.sum_bool,
+    PMF.uniformOfFintype_bool_apply_toReal, one_div, ← div_eq_inv_mul, ← add_div, add_comm]
 
 private theorem prediction_probability (f : List Bool → List Bool) (predicate : List Bool → Bool)
     (adversary : Distinguisher) (n : ℕ) :

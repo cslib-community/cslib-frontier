@@ -16,8 +16,6 @@ import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Foundations.Data.BitString.Block
-import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -360,10 +358,7 @@ private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bo
     simpa only [Function.comp_def, BitString.length_enumList] using (length_list encBits).comp henum
   have hrows := bitsRowsWithInput hm hwidth hbits
   have hpairs := (zip encBits encNat).comp (hrows.prod houts)
-  have hcode := computableInPolyTime_codeCheck hn hgates
-  have hbound : ComputableInPolyTime (fun a => (outs a).all (· < n a + (gates a).length))
-      encIn encBool :=
-    allWithInput houts (binary_lt' (snd encIn encNat) (unary_to_binary.comp (by polytime)))
+  have _ := computableInPolyTime_codeCheck hn hgates
   have hinner : ComputableInPolyTime
       (fun q : (γ × List Bool) × (List Bool × ℕ) =>
         evalOutput q.1.2 (gates q.1.1) q.2.2 == MCSP.tableValue q.2.1 q.1.2)
@@ -371,7 +366,7 @@ private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bo
     (computableInPolyTime_evalOutput (fst _ _).snd' (hgates.comp (fst _ _).fst')
       (snd _ _).snd').beq (MCSP.computableInPolyTime_tableValue.comp
         ((snd _ _).fst'.prod (fst _ _).snd'))
-  have houter := allWithInput
+  have _ := allWithInput
     (test := fun (p : γ × List Bool) (r : List Bool × ℕ) =>
       evalOutput p.2 (gates p.1) r.2 == MCSP.tableValue r.1 p.2)
     (hpairs.comp (fst encIn encBits)) hinner
@@ -387,25 +382,20 @@ private theorem computableInPolyTime_fields :
 theorem computableInPolyTime_booleanVerifier :
     ComputableInPolyTime booleanVerifier (encProd encInstance encBits) encBool := by
   have hf := computableInPolyTime_fields.comp (fst encInstance encBits)
-  have hn : ComputableInPolyTime (fun p : Instance × List Bool => p.1.arity)
-      (encProd encInstance encBits) encUnary := hf.fst'
-  have hm : ComputableInPolyTime (fun p : Instance × List Bool => p.1.outputs)
-      (encProd encInstance encBits) encUnary := hf.snd'.fst'
-  have hs : ComputableInPolyTime (fun p : Instance × List Bool => p.1.threshold)
-      (encProd encInstance encBits) encUnary := hf.snd'.snd'.fst'
-  have hbits : ComputableInPolyTime (fun p : Instance × List Bool => p.1.tableBits)
-      (encProd encInstance encBits) encBits := hf.snd'.snd'.snd'
-  have hread := computableInPolyTime_readCertificate hn hs (snd encInstance encBits)
-  have hdrop : ComputableInPolyTime
-      (fun p : Instance × List Bool => p.2.drop (certLength p.1.arity p.1.threshold))
-      (encProd encInstance encBits) encBits := by polytime [certLength]
+  have hread := computableInPolyTime_readCertificate hf.fst' hf.snd'.snd'.fst'
+    (snd encInstance encBits)
   have houts : ComputableInPolyTime
       (fun p : Instance × List Bool => readOutputs p.1.arity p.1.outputs p.1.threshold p.2)
       (encProd encInstance encBits) (encList encNat) := by
-    unfold readOutputs
-    exact mapWithInput (bitsRowsWithInput hm (by polytime) hdrop)
-      (unary_to_binary.comp (bitsCountWithInput (snd _ _) (const true)))
-  refine computableInPolyTime_accepts hn hm hbits hread.fst' houts
+    have _ := hf.fst'
+    have _ := hf.snd'.fst'
+    have _ := hf.snd'.snd'.fst'
+    have _ := bitsRowsWithInput hf.snd'.fst' (by polytime)
+      (by polytime [certLength] : ComputableInPolyTime
+        (fun p : Instance × List Bool => p.2.drop (certLength p.1.arity p.1.threshold))
+        (encProd encInstance encBits) encBits)
+    polytime [readOutputs, certLength]
+  refine computableInPolyTime_accepts hf.fst' hf.snd'.fst' hf.snd'.snd'.snd' hread.fst' houts
     (size := fun L => L * L) (by fun_prop) fun p => ?_
   rcases Nat.eq_zero_or_pos p.1.outputs with h | h
   · have : 3 ≤ (encProd encInstance encBits p).length := by
@@ -436,8 +426,10 @@ theorem computableInPolyTime_verifier :
 /-- `booleanVerifier` verifies the library variant over `Boolean.interpretation`, with
 certificates of length `certPolynomial`. -/
 theorem isVerifier_boolean :
-    IsVerifier encInstance certPolynomial booleanVerifier (MultiMCSP interpretation) := by
-  refine IsVerifier.of_padding (fun x w _ hw => ?_) fun x hx => ?_
+    ∀ a, a ∈ MultiMCSP interpretation ↔
+      ∃ w : List Bool, w.length = certPolynomial.eval (encInstance a).length ∧
+      booleanVerifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => ?_) fun x hx => ?_
   · obtain ⟨c, hc, hs, -⟩ := exists_circuit_of_booleanVerifier hw
     exact mem_iff_exists_circuit.2 ⟨c, hc, hs⟩
   · obtain ⟨c, hc, hs⟩ := mem_iff_exists_circuit.1 hx
@@ -447,9 +439,10 @@ theorem isVerifier_boolean :
 /-- `verifier` verifies Multi-output MCSP over the constant-free basis, with certificates of length
 `certPolynomial`. -/
 theorem isVerifier :
-    IsVerifier encInstance certPolynomial verifier
-      (MultiMCSP Boolean.DeMorgan.interpretation) := by
-  refine IsVerifier.of_padding (fun x w _ hw => mem_iff_exists_circuit.2
+    ∀ a, a ∈ MultiMCSP Boolean.DeMorgan.interpretation ↔
+      ∃ w : List Bool, w.length = certPolynomial.eval (encInstance a).length ∧
+      verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_iff_exists_circuit.2
     (exists_circuit_of_verifier hw)) fun x hx => ?_
   obtain ⟨d, hd, hs⟩ := mem_iff_exists_circuit.1 hx
   have hcs : (d.mapOp Boolean.DeMorgan.toBoolean).size ≤ x.threshold := by simpa using hs
@@ -460,10 +453,11 @@ theorem isVerifier :
 /-- **Multi-output MCSP is in `NP`** [IlangoLoffOliveira2020, Definition 1]: over the constant-free
 basis of fan-in-two AND and OR and NOT, for the encoding `encInstance`. -/
 theorem mem_NP : MultiMCSP Boolean.DeMorgan.interpretation ∈ NP encInstance :=
-  ⟨certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Complexity.mem_NP.2 ⟨certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-- The library variant over cslib's basis with constants is in `NP`. -/
 theorem mem_NP_boolean : MultiMCSP interpretation ∈ NP encInstance :=
-  ⟨certPolynomial, booleanVerifier, computableInPolyTime_booleanVerifier, isVerifier_boolean⟩
+  Complexity.mem_NP.2
+    ⟨certPolynomial, booleanVerifier, computableInPolyTime_booleanVerifier, isVerifier_boolean⟩
 
 end Cslib.MultiMCSP

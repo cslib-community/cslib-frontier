@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.CountStep
 
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.ScatterStep
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -59,73 +58,69 @@ theorem exec_scatter {w L m N Q : ℕ} (hm : m ≤ L) (pairs : ℕ → ℕ × �
       (∀ a, a < cursorAddressBase L m N Q ∨ memoryLimit L m N Q ≤ a →
         y.mem a = x.mem a) := by
   let key := tileKey L m N ∘ pairs
-  let P (j : ℕ) (z : Data 96) : Prop := Parameters L m N Q z ∧
-    (∀ i < Q, z.mem (5 + 2 * i) = (pairs i).1 ∧
-      z.mem (5 + 2 * i + 1) = (pairs i).2) ∧
-    (∀ gh : Fin (K0 L m) × Fin (K0 L m),
-      z.mem (tableAddress L Q + (MaskTable.pairRank gh).val) = (MaskTable.selectedMask gh).val) ∧
-    (∀ t < numBands L m N ^ 2, z.mem (cursorAddressBase L m N Q + t) =
-      Nat.count (fun k => key k < t) Q + Nat.count (fun k => key k = t) j) ∧
-    (∀ i < j,
-      z.mem (codeAddress L m N Q + CountingSort.position key Q i) =
-          (PrunedQuery.queryIndex
-            (outStrOfPos (MaskTable.layout hm) (pairs i).1 (pairs i).2)).val ∧
-        z.mem (originalAddress L m N Q + CountingSort.position key Q i) = i) ∧
-    (∀ a, a < cursorAddressBase L m N Q ∨ memoryLimit L m N Q ≤ a → z.mem a = x.mem a)
-  have hb (z : Data 96) (hz : P (z.regs index) z) (hn : z.regs index < Q) :
-      ∃ u, ExecWithin w scatterStep z u (15 * L + 39) ∧
-        P (z.regs index + 1) u ∧ u.regs index = z.regs index + 1 := by
-    obtain ⟨u, he, hu, hidx, hcur, hcode, horig, hf⟩ := exec_scatterStep hm pairs hn
-      (hpairs _ hn) z hz.1 rfl (hz.2.1 _ hn) hz.2.2.1 hz.2.2.2.1 hfit
-    change ∀ a, a ≠ cursorAddressBase L m N Q + key (z.regs index) →
-      a ≠ codeAddress L m N Q + CountingSort.position key Q (z.regs index) →
-      a ≠ originalAddress L m N Q + CountingSort.position key Q (z.regs index) →
-        u.mem a = z.mem a at hf
-    have hk : key (z.regs index) < numBands L m N ^ 2 := tileKey_lt hm _ (hpairs _ hn).1
-      (hpairs _ hn).2
-    have hpos : CountingSort.position key Q (z.regs index) < Q :=
-      CountingSort.position_lt key hn
+  wram_exec [scatter]
+  wram_loop_count
+    (fun j z => Parameters L m N Q z ∧
+      (∀ i < Q, z.mem (5 + 2 * i) = (pairs i).1 ∧
+        z.mem (5 + 2 * i + 1) = (pairs i).2) ∧
+      (∀ gh : Fin (K0 L m) × Fin (K0 L m),
+        z.mem (tableAddress L Q + (MaskTable.pairRank gh).val) = (MaskTable.selectedMask gh).val) ∧
+      (∀ t < numBands L m N ^ 2, z.mem (cursorAddressBase L m N Q + t) =
+        Nat.count (fun k => key k < t) Q + Nat.count (fun k => key k = t) j) ∧
+      (∀ i < j,
+        z.mem (codeAddress L m N Q + CountingSort.position key Q i) =
+            (PrunedQuery.queryIndex
+              (outStrOfPos (MaskTable.layout hm) (pairs i).1 (pairs i).2)).val ∧
+          z.mem (originalAddress L m N Q + CountingSort.position key Q i) = i) ∧
+      (∀ a, a < cursorAddressBase L m N Q ∨ memoryLimit L m N Q ≤ a → z.mem a = x.mem a))
+    limit Q cost (15 * L + 39) [hx.queryCount, Nat.count_zero]
+  · exact ⟨by regs_frame, hinput, htable, fun t ht => by simpa [key] using hcursors t ht⟩
+  · intro idx hn v mem hidx ⟨hp, hin, htab, hcur', hpos', hfr⟩
+    wram_call (exec_scatterStep hm pairs hn (hpairs _ hn) _ hp (by wram_simp [hidx])
+        (by wram_simp [hin _ hn]) (fun gh => by wram_simp [htab gh])
+        (fun t ht => by wram_simp [key, hcur' t ht]) hfit)
+      with u ⟨hu, hidx', hcur, hcode, horig, hf⟩
+    wram_simp at hf
+    change ∀ a, a ≠ cursorAddressBase L m N Q + key idx →
+      a ≠ codeAddress L m N Q + CountingSort.position key Q idx →
+      a ≠ originalAddress L m N Q + CountingSort.position key Q idx → u.mem a = mem a at hf
+    have hk : key idx < numBands L m N ^ 2 := tileKey_lt hm _ (hpairs _ hn).1 (hpairs _ hn).2
+    have hpos : CountingSort.position key Q idx < Q := CountingSort.position_lt key hn
     have hcode_eq : codeAddress L m N Q = cursorAddressBase L m N Q + numBands L m N ^ 2 := rfl
     have horig_eq : originalAddress L m N Q = codeAddress L m N Q + Q := rfl
     have hlim_eq : memoryLimit L m N Q = originalAddress L m N Q + Q := rfl
-    have hlow (a : ℕ) (ha : a < cursorAddressBase L m N Q) : u.mem a = z.mem a :=
+    have hlow (a : ℕ) (ha : a < cursorAddressBase L m N Q) : u.mem a = mem a :=
       hf a (by omega) (by omega) (by omega)
-    refine ⟨u, he, ⟨hu, ?_, ?_, hcur, ?_, ?_⟩, hidx⟩
+    refine ⟨le_rfl, hidx', hu, ?_, ?_, hcur, ?_, ?_⟩
     · intro i hi
       have ha : 5 + 2 * i + 1 < cursorAddressBase L m N Q := by wram_omega
       rw [hlow _ (by omega), hlow _ ha]
-      exact hz.2.1 i hi
+      exact hin i hi
     · intro gh
       have hr : (MaskTable.pairRank gh).val < 2 ^ L :=
         (MaskTable.pairRank gh).isLt.trans_le (Nat.choose_le_two_pow L m)
       have ha : tableAddress L Q + (MaskTable.pairRank gh).val < cursorAddressBase L m N Q := by
         wram_omega
       rw [hlow _ ha]
-      exact hz.2.2.1 gh
+      exact htab gh
     · intro i hi
-      by_cases h : i = z.regs index
-      · subst i; exact ⟨hcode, horig⟩
-      · have hip : i < z.regs index := by omega
+      by_cases h : i = idx
+      · subst i
+        exact ⟨hcode, horig⟩
+      · have hip : i < idx := by omega
         have hiQ : i < Q := hip.trans hn
-        have hp : CountingSort.position key Q i < Q := CountingSort.position_lt key hiQ
-        have hne : CountingSort.position key Q i ≠ CountingSort.position key Q (z.regs index) :=
+        have hp' : CountingSort.position key Q i < Q := CountingSort.position_lt key hiQ
+        have hne : CountingSort.position key Q i ≠ CountingSort.position key Q idx :=
           fun heq => h (congrArg Fin.val (CountingSort.position_injective key Q
-            (a₁ := ⟨i, hiQ⟩) (a₂ := ⟨z.regs index, hn⟩) heq))
+            (a₁ := ⟨i, hiQ⟩) (a₂ := ⟨idx, hn⟩) heq))
         rw [hf _ (by omega) (by omega) (by omega), hf _ (by omega) (by omega) (by omega)]
-        exact hz.2.2.2.2.1 i hip
+        exact hpos' i hip
     · intro a ha
       rw [hf _ (by omega) (by omega) (by omega)]
-      exact hz.2.2.2.2.2 a ha
-  refine WP.exists_execWithin ?_
-  wram_exec [scatter]
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.1.queryCount) hb
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by regs_frame, hinput, htable, fun t ht => by
-      wram_simp [hcursors t ht, Nat.count_zero]; rfl, by wram_simp; simp, fun _ _ => rfl⟩)
-    with y ⟨hy, _⟩
-  refine ⟨?_, hy.1, hy.2.2.2.2.1, fun t ht =>
-    (hy.2.2.2.1 t ht).trans (CountingSort.count_lt_succ key Q t).symm, hy.2.2.2.2.2⟩
-  wram_simp
-  rw [show 15 * L + 39 + 2 = 15 * L + 41 by omega, Nat.mul_comm]
+      exact hfr a ha
+  · intro v mem _ ⟨hp, _, _, hcur', hpos', hfr⟩
+    refine ⟨?_, hp, hpos', fun t ht =>
+      (hcur' t ht).trans (CountingSort.count_lt_succ key Q t).symm, hfr⟩
+    rw [show 15 * L + 39 + 2 = 15 * L + 41 by omega, Nat.mul_comm]
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted

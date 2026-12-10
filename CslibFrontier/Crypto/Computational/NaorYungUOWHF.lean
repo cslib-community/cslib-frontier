@@ -10,18 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
@@ -32,7 +25,6 @@ import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Crypto.Game.Order
 import Mathlib.Data.List.GetD
 
 /-!
@@ -148,13 +140,8 @@ theorem computableInPolyTime_naorYungPivot
     {γ : Type} {encIn : γ ↪ List Bool} {m : γ → ℕ} {δ : γ → List Bool}
     (hm : ComputableInPolyTime m encIn encUnary)
     (hδ : ComputableInPolyTime δ encIn encBits) :
-    ComputableInPolyTime (fun a => naorYungPivot (m a) (δ a)) encIn encUnary :=
-  (ComputableInPolyTime.headD (encA := encUnary) (encL := encList encUnary) 0).comp
-    (ComputableInPolyTime.filterWithInput (test := fun a i => (δ a).getD i false)
-      (ComputableInPolyTime.range.comp hm)
-      (ComputableInPolyTime.bitsGetDWithInput
-        (hδ.comp (ComputableInPolyTime.fst encIn encUnary))
-        (ComputableInPolyTime.snd encIn encUnary) false))
+    ComputableInPolyTime (fun a => naorYungPivot (m a) (δ a)) encIn encUnary := by
+  realize_ppt [naorYungPivot]
 
 /-- Canonical `{0, δ}`-coset representative of `y` at width `m`: normalize `y` to width `m` and XOR
 with `δ` when coordinate `naorYungPivot m δ` is `true`. -/
@@ -328,9 +315,7 @@ theorem isPPT_naorYungStepInverter
     {f : List Bool → List Bool} {adversary : TargetCollisionFinder}
     (hf : ComputableInPolyTime f encBits encBits) (ha : adversary.IsPPT) :
     IsPPT encBits (naorYungStepInverter f adversary) := by
-  have ⟨hchoose, hfind⟩ := ha
-  unfold naorYungStepInverter
-  exact IsPPTOn.isPPT (IsPPTOn.ite (by realize_ppt) (by realize_ppt) (by realize_ppt))
+  realize_ppt [naorYungStepInverter]
 
 private theorem naorYungStep_inversion_eval_eq
     {f : List Bool → List Bool} (hf_len : ∀ w, (f w).length = w.length)
@@ -382,15 +367,14 @@ theorem succProbability_targetCollisionGame_naorYungStep_le
       Game.succProbability
         (ProbComp.eval (inversionGame f (naorYungStepInverter f adversary) (n + 2))) := by
   let validStep (m : ℕ) (w : List Bool) : Bool := w.length == m + 2
-  apply Game.succProbability_mono
   rw [naorYungStep_inversion_eval_eq hf_len hf_bij adversary n]
   simp only [targetCollisionGame, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-  apply PMF.bind_apply_mono_on_support; intro choice _
-  apply PMF.bind_apply_mono_on_support; intro δ hδ
-  apply PMF.bind_apply_mono_on_support; intro w₁ _
+  refine Game.succProbability_bind_mono_on_support _ fun choice _ =>
+    Game.succProbability_bind_mono_on_support _ fun δ hδ =>
+      Game.succProbability_bind_mono_on_support _ fun w₁ _ => ?_
   have hδ_len : δ.length = n + 2 := BitString.length_of_mem_support_uniformList hδ
   cases hcol : isCollision (naorYungStep f n) validStep n δ choice.1 w₁
-  · simp
+  · simp [Game.succProbability]
   · rw [isCollision_eq_true_iff] at hcol
     obtain ⟨hw₀_valid, hw₁_valid, hne, hstep_eq⟩ := hcol
     have hw₀_len : choice.1.length = n + 2 := beq_iff_eq.mp hw₀_valid
@@ -417,8 +401,7 @@ theorem succProbability_targetCollisionGame_naorYungStep_le
           naorYungShrink_collision_eq_listXor hδ_nz hfw₀_len hfw₁_len
             (fun heq => hne (hw₀_eq ▸ hf_bij.1 heq)) hstep_eq'
         simp only [hfw₁_eq, beq_self_eq_true, ↓reduceIte]
-    change PMF.pure true true ≤ PMF.pure (f (if f w₁ == y then w₁ else w₀) == y) true
-    rw [hwin]
+    exact (congrArg (Game.succProbability ∘ PMF.pure) hwin).ge
 
 /-- **Single-step Naor–Yung UOWHF theorem** (adapting [NaorYung1989], Section 3; [Goldreich2004],
 Section 6.4.3.2, June 2003 draft Construction 6.4.20 and Proposition 6.4.21): if `f` is a
@@ -684,14 +667,8 @@ private structure CascadeState where
   state : List Bool
 
 /-- The encoding of `CascadeState`: the flag and slot, then the subkeys and the saved state. -/
-private enc_structure encCascadeState : CascadeState where
-  active : encBool, slot : encUnary, front : encBits, state : encBits
-
-/-- The decoder of `encCascadeState`. -/
-private def cascadeStateDecoder : Decoder encCascadeState :=
-  (Decoder.bool.pair (Decoder.unary.pair (Decoder.bits.pair Decoder.bits))).map
-    (fun p => ⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩) (fun s => (s.active, s.slot, s.front, s.state))
-    (fun _ => rfl) (fun _ => rfl)
+private dec_structure encCascadeState cascadeStateDecoder : CascadeState where
+  active : Decoder.bool, slot : Decoder.unary, front : Decoder.bits, state : Decoder.bits
 
 /-- Planted-subkey reduction from `naorYungCompressionEval f` to `naorYungStep f`: guess a dyadic
 slot `slot < n + 1`, sample `slot` prefix `(n + 2)`-bit subkeys `front` before seeing the challenge
@@ -719,10 +696,8 @@ polynomial-time and `adversary` is strict PPT. -/
 theorem isPPT_naorYungCascadeAdversary
     {f : List Bool → List Bool} {adversary : TargetCollisionFinder}
     (hf : ComputableInPolyTime f encBits encBits) (ha : adversary.IsPPT) :
-    (naorYungCascadeAdversary f adversary).IsPPT := by
-  have ⟨hchoose, hfind⟩ := ha
-  have := cascadeStateDecoder.computableInPolyTime
-  exact ⟨by ppt [naorYungCascadeAdversary], by ppt [naorYungCascadeAdversary]⟩
+    (naorYungCascadeAdversary f adversary).IsPPT :=
+  ⟨by realize_ppt [naorYungCascadeAdversary], by realize_ppt [naorYungCascadeAdversary]⟩
 
 private noncomputable def naorYungCascadeSlotTrial
     (f : List Bool → List Bool) (adversary : TargetCollisionFinder) (n slot : ℕ) : Game := do

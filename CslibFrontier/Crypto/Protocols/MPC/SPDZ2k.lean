@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 import CslibFrontier.Foundations.Data.ZMod.Multiples
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.ENNRealToReal
@@ -320,13 +321,7 @@ theorem eval_ringSingleOpeningGame_le {k s : ℕ} {err : ZMod (2 ^ (k + s))}
     (herr : plaintextHom k s err ≠ 0) (deltaShift : ZMod (2 ^ (k + s))) :
     (ProbComp.eval (ringSingleOpeningGame k s err deltaShift)) true ≤ (2 ^ s : ℝ≥0∞)⁻¹ := by
   simp only [ringSingleOpeningGame, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform,
-    ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  have hpre :
-      (fun alpha : ZMod (2 ^ s) =>
-          decide (err * (alpha.cast : ZMod (2 ^ (k + s))) = deltaShift)) ⁻¹' {true} =
-        {alpha : ZMod (2 ^ s) | err * (alpha.cast : ZMod (2 ^ (k + s))) = deltaShift} := by
-    ext alpha; simp
-  rw [hpre]
+    Cslib.Probability.PMF.map_decide_apply_true]
   calc (PMF.uniformOfFintype (ZMod (2 ^ s))).toOuterMeasure
         {alpha : ZMod (2 ^ s) | err * (alpha.cast : ZMod (2 ^ (k + s))) = deltaShift}
       ≤ ((1 : ℕ) : ℝ≥0∞) / (2 ^ s : ℕ) := by
@@ -520,17 +515,16 @@ theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
     refine congrArg₂ (· + ·) ?_ (Finset.sum_congr rfl fun l hl => ?_)
     · simp [split, Equiv.piSplitAt_symm_apply]
     · simp [split, Equiv.piSplitAt_symm_apply, (Finset.mem_erase.mp hl).left]
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  rw [PMF.map_apply_eq_toOuterMeasure]
+  dsimp only [Function.comp_apply]
   have hpre :
-      ((Function.comp (fun p : ZMod (2 ^ s) × (Fin T → ZMod (2 ^ s)) =>
-          decide ((p.fst.cast : ZMod (2 ^ (k + s))) *
-            (∑ l : Fin T, (p.snd l).cast * err l) = deltaShift p.snd)) e) ∘
-          fun x => (rest, x)) ⁻¹' {true} =
+      {p : ZMod (2 ^ s) × ZMod (2 ^ s) |
+          decide ((((e (rest, p)).1.cast : ZMod (2 ^ (k + s))) *
+            (∑ l : Fin T, ((e (rest, p)).2 l).cast * err l)) = deltaShift (e (rest, p)).2) = true} =
         {p : ZMod (2 ^ s) × ZMod (2 ^ s) |
           ((p.snd.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * p.fst.cast = δ p.snd} := by
     ext p
-    simp only [Set.mem_preimage, Set.mem_singleton_iff, Function.comp_apply, e, Equiv.coe_fn_mk,
-      decide_eq_true_eq, Set.mem_ofPred_eq]
+    simp only [e, Equiv.coe_fn_mk, decide_eq_true_eq, Set.mem_ofPred_eq]
     rw [hsum p.snd, mul_comm]
   rw [hpre]
   have hdiv := PMF.toOuterMeasure_uniformOfFintype_le_div

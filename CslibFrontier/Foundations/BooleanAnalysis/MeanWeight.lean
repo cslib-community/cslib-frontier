@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -149,10 +150,8 @@ expansion `∑_S f̂(S) ∏_{i ∈ S} μ i`, the multilinear extension of `f` at
 theorem sum_meanWeight_mul_eq_sum_fourierCoeff [DecidableEq ι] (μ : ι → ℝ)
     (f : (ι → Bool) → ℝ) :
     ∑ a, meanWeight μ a * f a = ∑ S, fourierCoeff f S * ∏ i ∈ S, μ i := by
-  simp only [← sum_meanWeight_mul_chi, mul_sum]
-  conv_lhs => enter [2, a]; rw [← sum_fourierCoeff_mul_chi f a, mul_sum]
-  rw [sum_comm]
-  exact sum_congr rfl fun S _ => sum_congr rfl fun a _ => by ring
+  conv_lhs => enter [2, a]; rw [← sum_fourierCoeff_mul_chi f a]
+  sum_ring [← sum_meanWeight_mul_chi]
 
 /-- At the signs of a string `x`, the bits are `x` itself: the weights are the point mass at
 `x`. -/

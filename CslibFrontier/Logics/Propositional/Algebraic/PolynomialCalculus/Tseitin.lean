@@ -12,7 +12,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import CslibFrontier.Foundations.Data.Finsupp.OddSupport
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
@@ -210,8 +209,8 @@ private theorem toSign_X (i : E) : (toSign (X i) : MvPolynomial E K) = C 2⁻¹ 
   aeval_X _ i
 
 private theorem totalDegree_toSign_le (p : MvPolynomial E K) :
-    (toSign p).totalDegree ≤ p.totalDegree :=
-  totalDegree_aeval_le (fun _ => by total_degree) p
+    (toSign p).totalDegree ≤ p.totalDegree := by
+  total_degree [toSign]
 
 private theorem C_inv_two_mul_two (h2 : (2 : K) ≠ 0) :
     (C 2⁻¹ : MvPolynomial E K) * 2 = 1 := by

@@ -15,11 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Bits
@@ -28,10 +24,10 @@ import CslibFrontier.Languages.Probabilistic.Concentration
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
@@ -219,9 +215,8 @@ variable {F} in
     {d : α → F.Desc} {x : (a : α) → F.Carrier (d a)} (hd : ComputableInPolyTime d enc F.encDesc)
     (hx : ComputableInPolyTime (fun a => F.encode (d a) (x a)) enc encBits) :
     ComputableInPolyTime (fun a => F.encode (d a) (-x a)) enc encBits :=
-  .of_enc_eq (computableInPolyTime_encode_natCast_smul hd
-      ((F.computableInPolyTime_order.comp hd).binary_sub' (.const 1)) hx) fun a => by
-    rw [Function.comp_apply, ZMod.natCast_self_sub_one, neg_one_smul]
+  (computableInPolyTime_encode_natCast_smul hd (k := fun a => F.order (d a) - 1)
+    (by realize_ppt) hx).of_enc_eq fun a => by rw [ZMod.natCast_self_sub_one, neg_one_smul]
 
 variable {F} in
 /-- The encoded difference of computed elements. -/
@@ -528,12 +523,9 @@ theorem ddhRerandomizeLaw_real (d : F.Desc) (α β : ZMod (F.order d)) :
       F.ddhRealTupleLaw d := by
   simp only [ddhRerandomizeLaw, ddhRealTupleLaw, ddhRerandomize_smul_generator, sub_self, mul_zero,
     add_zero, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  have hs₂ (α' : ZMod (F.order d)) := PMF.uniformOfFintype_bind_add_left β
-    (fun β' => PMF.pure (α' • F.generator d, β' • F.generator d, (α' * β') • F.generator d))
-  have hs₁ (r : ZMod (F.order d)) := PMF.uniformOfFintype_bind_add_left (r * α)
-    (fun α' => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β' =>
-      PMF.pure (α' • F.generator d, β' • F.generator d, (α' * β') • F.generator d))
-  simp_rw [hs₂, hs₁, PMF.bind_const]
+  drop_uniform with r
+  relabel_uniform (Equiv.addLeft (r * α)) with α'
+  relabel_uniform (Equiv.addLeft β)
 
 /-- **Random self-reducibility of DDH (random case)**: re-randomizing any fixed non-DDH tuple
 `(α • g, β • g, γ • g)` with `γ ≠ α * β` yields the exact uniform random DDH tuple distribution. -/
@@ -541,20 +533,15 @@ theorem ddhRerandomizeLaw_random (d : F.Desc) {α β γ : ZMod (F.order d)} (hγ
     F.ddhRerandomizeLaw d (α • F.generator d) (β • F.generator d) (γ • F.generator d) =
       F.ddhRandomTupleLaw d := by
   simp only [ddhRerandomizeLaw, ddhRandomTupleLaw, ddhRerandomize_smul_generator, pmf_norm]
-  have hs₂ (r α' : ZMod (F.order d)) := PMF.uniformOfFintype_bind_add_left β
-    (fun β' => PMF.pure (α' • F.generator d, β' • F.generator d,
-      (α' * β' + r * (γ - α * β)) • F.generator d))
-  have hs₁ (r : ZMod (F.order d)) := PMF.uniformOfFintype_bind_add_left (r * α)
-    (fun α' => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β' =>
-      PMF.pure (α' • F.generator d, β' • F.generator d,
-        (α' * β' + r * (γ - α * β)) • F.generator d))
-  simp_rw [hs₂, hs₁]
-  conv_rhs =>
-    enter [2, α', 2, β']
-    rw [← PMF.uniformOfFintype_bind_equiv
-      ((Equiv.mulRight₀ (γ - α * β) (sub_ne_zero.mpr hγ)).trans (Equiv.addLeft (α' * β')))]
-    simp only [Equiv.trans_apply, Equiv.mulRight₀_apply, Equiv.coe_addLeft]
-  pmf_swap
+  relabel_uniform (fun p => (p.1 * α + p.2.1, β + p.2.2,
+    (p.1 * α + p.2.1) * (β + p.2.2) + p.1 * (γ - α * β)))
+  rintro ⟨r₁, s₁, t₁⟩ ⟨r₂, s₂, t₂⟩ h
+  rcases Prod.mk.inj h with ⟨h1, h23⟩
+  rcases Prod.mk.inj h23 with ⟨h2, h3⟩
+  obtain rfl := add_left_cancel h2
+  rw [h1] at h3
+  obtain rfl := mul_right_cancel₀ (sub_ne_zero.mpr hγ) (add_left_cancel h3)
+  exact Prod.ext rfl (Prod.ext (add_left_cancel h1) rfl)
 
 /-! ### Approximately uniform exponents -/
 
@@ -861,12 +848,12 @@ theorem isPPT_ddhAmplifiedDecider {distinguisher : F.DDHDistinguisher} (hD : dis
     {invEps : ℕ → ℕ} (hinvEps : ComputableInPolyTime invEps encUnary encUnary) :
     (F.ddhAmplifiedDecider distinguisher invEps).IsPPT := by
   have hself := F.isPPT_ddhSelfReduceDistinguisher hD
-  have hreal : IsPPTOn (encProd encUnary F.encDesc) encBool
+  have _ : IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p => F.ddhSelfReduceDistinguisher distinguisher p.1 p.2 0 0 0) :=
-    hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  have hrand : IsPPTOn (encProd encUnary F.encDesc) encBool
+    hself.comp (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ : IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p => F.ddhSelfReduceDistinguisher distinguisher p.1 p.2 0 0 (F.generator p.2)) :=
-    hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    hself.comp (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
   dsimp only [DDHDistinguisher.IsPPT] at hself ⊢
   realize_ppt [ddhAmplifiedDecider]
 

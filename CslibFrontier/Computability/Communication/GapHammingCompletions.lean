@@ -15,6 +15,8 @@ import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Calculus.ContDiff.Deriv
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
@@ -480,11 +482,7 @@ private theorem norm_poly_exp_le_on_arc {n m : ℕ} (hn : 1 ≤ n)
     congr 1
     dsimp only [δ]
     field_simp [hn_pos.ne', he_pos.ne']
-  have h4 : (Real.exp 1 ^ 2)⁻¹ ^ m * Real.exp (m : ℝ) = Real.exp (-(m : ℝ)) := by
-    rw [inv_pow, ← pow_mul, ← Real.exp_natCast_mul, ← Real.exp_neg, ← Real.exp_add]
-    congr 1
-    push_cast
-    ring
+  have h4 : (Real.exp 1 ^ 2)⁻¹ ^ m * Real.exp (m : ℝ) = Real.exp (-(m : ℝ)) := by real_log
   have hpow : (n : ℝ) ^ m * |θ - Real.pi| ^ m / (m.factorial : ℝ) ≤ Real.exp (-(m : ℝ)) :=
     calc (n : ℝ) ^ m * |θ - Real.pi| ^ m / (m.factorial : ℝ)
         ≤ (n : ℝ) ^ m * δ ^ m / (m.factorial : ℝ) :=
@@ -561,10 +559,7 @@ theorem exp_le_l1Coeff_of_X_add_one_pow_dvd {n m : ℕ} (hn : 1 ≤ n) (hm : 1 �
         dsimp only [δ] at hθ
         exact abs_sub_le_iff.mpr ⟨by linarith [hθ.2], by linarith [hθ.1]⟩
       have harc := norm_poly_exp_le_on_arc hn hB_pos.le P hP_eq hB hdvd hθ_abs
-      calc Real.log ‖g θ‖ ≤ Real.log (Real.exp (-(m : ℝ)) * B) := Real.log_le_log hpos harc
-        _ = Real.log B - (m : ℝ) := by
-            rw [Real.log_mul (Real.exp_pos _).ne' hB_pos.ne', Real.log_exp]
-            ring
+      real_log [harc]
     · rw [Set.indicator_of_notMem hθ, sub_zero]
       have h0 := norm_iteratedDeriv_poly_exp_le (m := 0) P hP_eq hB θ
       simp only [iteratedDeriv_zero, pow_zero, one_mul] at h0
@@ -848,25 +843,7 @@ private theorem walshSignMatrix_mem_unitaryGroup {sgn : Finset (Fin n) → ℂ}
       ((2 ^ n : ℂ)⁻¹ * (2 ^ n : ℂ)⁻¹) *
         ∑ S : Finset (Fin n), ∑ T : Finset (Fin n),
           (sgn S * sgn T * chi ℂ S x * chi ℂ T z) * ∑ y : BitString n, chi ℂ S y * chi ℂ T y := by
-    trans ∑ y : BitString n, ((2 ^ n : ℂ)⁻¹ * (2 ^ n : ℂ)⁻¹) *
-        ∑ S : Finset (Fin n), ∑ T : Finset (Fin n),
-          (sgn S * sgn T * chi ℂ S x * chi ℂ T z) * (chi ℂ S y * chi ℂ T y)
-    · refine sum_congr rfl fun y _ => ?_
-      rw [show ((2 ^ n : ℂ)⁻¹ * ∑ S, sgn S * chi ℂ S x * chi ℂ S y) *
-            ((2 ^ n : ℂ)⁻¹ * ∑ T, sgn T * chi ℂ T y * chi ℂ T z) =
-          ((2 ^ n : ℂ)⁻¹ * (2 ^ n : ℂ)⁻¹) *
-            ((∑ S, sgn S * chi ℂ S x * chi ℂ S y) * (∑ T, sgn T * chi ℂ T y * chi ℂ T z)) by ring]
-      congr 1
-      rw [sum_mul]
-      refine sum_congr rfl fun S _ => ?_
-      rw [mul_sum]
-      exact sum_congr rfl fun T _ => by ring
-    · rw [← mul_sum]
-      congr 1
-      rw [sum_comm]
-      refine sum_congr rfl fun S _ => ?_
-      rw [sum_comm]
-      exact sum_congr rfl fun T _ => (mul_sum _ _ _).symm
+    sum_ring
   rw [hexp]
   have horth : ∀ S T : Finset (Fin n),
       ∑ y : BitString n, chi ℂ S y * chi ℂ T y = if S = T then (2 : ℂ) ^ n else 0 := fun S T => by
@@ -915,16 +892,7 @@ private theorem trace_walshSignMatrix_mul_xor (sgn : Finset (Fin n) → ℂ) (f 
         ((2 ^ n : ℂ)⁻¹ * ∑ S : Finset (Fin n), sgn S * chi ℂ S x * chi ℂ S y) * (f (x + y) : ℂ) =
       (2 ^ n : ℂ)⁻¹ * ∑ S : Finset (Fin n), sgn S *
         ∑ x : BitString n, ∑ y : BitString n, (f (x + y) : ℂ) * (chi ℂ S x * chi ℂ S y) := by
-    trans ∑ x : BitString n, ∑ y : BitString n,
-        (2 ^ n : ℂ)⁻¹ * ∑ S : Finset (Fin n), sgn S * ((f (x + y) : ℂ) * (chi ℂ S x * chi ℂ S y))
-    · refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-      rw [mul_assoc, sum_mul]
-      exact congrArg _ (sum_congr rfl fun S _ => by ring)
-    · simp_rw [← mul_sum]
-      congr 1
-      conv_lhs => arg 2; ext x; rw [sum_comm]
-      rw [sum_comm]
-      exact sum_congr rfl fun S _ => by simp_rw [← mul_sum]
+    sum_ring
   rw [hstep1]
   have hinner : ∀ S : Finset (Fin n),
       ∑ x : BitString n, ∑ y : BitString n, (f (x + y) : ℂ) * (chi ℂ S x * chi ℂ S y) =
@@ -1073,14 +1041,7 @@ private theorem sum_fourierCoeff_pow_eq_bernstein {n : ℕ} (f : BitString n →
       refine sum_congr rfl fun S _ => ?_
       simp only [prod_const_one, mul_one, prod_mul_distrib, prod_const, chi]
     simp_rw [hprod_id]
-    trans ∑ S : Finset (Fin n), ∑ x : BitString n,
-        (2 ^ n : ℂ)⁻¹ * ((f x : ℂ) * chi ℂ S x * w ^ S.card)
-    · refine sum_congr rfl fun S _ => ?_
-      rw [mul_assoc, sum_mul, mul_sum]
-    · rw [sum_comm]
-      refine sum_congr rfl fun x _ => ?_
-      rw [mul_sum, mul_sum]
-      refine sum_congr rfl fun S _ => by ring
+    sum_ring
   rw [hstep1]
   -- Group `x : BitString n` by its Hamming weight `k = hammingDist x 0 ∈ range (n + 1)`.
   have hmaps : ∀ x ∈ (univ : Finset (BitString n)), hammingDist x 0 ∈ range (n + 1) := fun x _ =>
@@ -1422,9 +1383,8 @@ private theorem traceNorm_allOnes_eq (n : ℕ) :
     refine ⟨hJ_herm, fun v => ?_⟩
     have hmul : star v ⬝ᵥ (J *ᵥ v) =
         starRingEnd ℂ (∑ y : BitString n, v y) * (∑ y : BitString n, v y) := by
-      simp only [dotProduct, Matrix.mulVec, J, Matrix.of_apply, one_mul, map_sum, sum_mul,
-        mul_sum, Pi.star_apply, Complex.star_def]
-      exact sum_comm
+      sum_ring [dotProduct, Matrix.mulVec, J, Matrix.of_apply, one_mul, map_sum,
+        Pi.star_apply, Complex.star_def]
     rw [hmul]
     refine Complex.nonneg_iff.mpr ⟨?_, ?_⟩
     · simp only [Complex.mul_re, Complex.conj_re, Complex.conj_im]
@@ -1648,19 +1608,10 @@ private theorem two_pow_mul_rpow_le_exp_gap {n k : ℕ} {D t : ℝ} (hn1 : 1 ≤
     (2 : ℝ) ^ k * (2 : ℝ) ^ ((n : ℝ) / D) ≤
       Real.exp (t ^ 2 / (Real.pi * Real.exp 1 ^ 2 * (n : ℝ))) := by
   have hlog2_lt : Real.log 2 < 0.7 := lt_trans Real.log_two_lt_d9 (by norm_num)
-  have hexp_gap : (n : ℝ) / D * Real.log 2 + (k : ℝ) * Real.log 2 ≤
-      t ^ 2 / (Real.pi * Real.exp 1 ^ 2 * (n : ℝ)) := by
-    have h375 := div_375_le_sq_div_pi_exp_sq hn1 ht
-    have hm1 := mul_le_mul_of_nonneg_left hlog2_lt.le (by positivity : (0 : ℝ) ≤ (n : ℝ) / D)
-    have hm2 := mul_le_mul_of_nonneg_left hlog2_lt.le (Nat.cast_nonneg k)
-    linarith
-  calc (2 : ℝ) ^ k * (2 : ℝ) ^ ((n : ℝ) / D)
-      = Real.exp ((k : ℝ) * Real.log 2) * Real.exp ((n : ℝ) / D * Real.log 2) := by
-          rw [← Real.log_pow, Real.exp_log (by positivity), Real.rpow_def_of_pos two_pos,
-            mul_comm (Real.log 2)]
-    _ = Real.exp ((n : ℝ) / D * Real.log 2 + (k : ℝ) * Real.log 2) := by
-          rw [← Real.exp_add, add_comm]
-    _ ≤ _ := Real.exp_le_exp.mpr hexp_gap
+  have h375 := div_375_le_sq_div_pi_exp_sq hn1 ht
+  have hnn1 : (0 : ℝ) ≤ (n : ℝ) / D := by positivity
+  have hnn2 : (0 : ℝ) ≤ k := Nat.cast_nonneg k
+  real_log
 
 /-- Explicit `2 ^ (n / 400)` exponential normalized trace-norm lower bound for every real `±1`
 completion of `GapHammingRel n g` at any linear gap `0 ≤ g ≤ n / 4` (`n ≥ 1000`). -/
@@ -1798,17 +1749,11 @@ theorem Protocol.depth_ge_of_solves_gapHammingRel {n : ℕ} {g : ℝ}
     (hp : ∀ x y, GapHammingRel n g x y (p.run x y)) :
     n ≤ 200 * p.depth := by
   have hlb := two_rpow_le_gamma2Norm_signMatrix_of_gapHammingRel hn hg0 hg hp
-  have hub : gamma2Norm (signMatrix ℝ p.run) ≤ (2 : ℝ) ^ ((p.depth : ℝ) / 2) := by
-    have h1 := gamma2Norm_le (Protocol.hasFactorNorm_sqrt_two_pow_depth p)
-    have h2 : Real.sqrt ((2 : ℝ) ^ p.depth) = (2 : ℝ) ^ ((p.depth : ℝ) / 2) := by
-      rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-      congr 1; ring
-    rwa [h2] at h1
-  have hrpow : (2 : ℝ) ^ ((n : ℝ) / 400) ≤ (2 : ℝ) ^ ((p.depth : ℝ) / 2) := hlb.trans hub
-  have hexp : (n : ℝ) / 400 ≤ (p.depth : ℝ) / 2 :=
-    (Real.rpow_le_rpow_left_iff one_lt_two).mp hrpow
-  have hnat : (n : ℝ) ≤ ((200 * p.depth : ℕ) : ℝ) := by cast_linarith
-  exact Nat.cast_le.mp hnat
+  have h1 := gamma2Norm_le (Protocol.hasFactorNorm_sqrt_two_pow_depth p)
+  have hexp : (n : ℝ) / 400 * Real.log 2 ≤ (p.depth : ℝ) / 2 * Real.log 2 := by
+    real_log [hlb.trans h1]
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  exact Nat.cast_le.mp (by cast_nlinarith : (n : ℝ) ≤ ((200 * p.depth : ℕ) : ℝ))
 
 /-- **Cauchy–Schwarz trace-norm–rank–Frobenius inequality**: for any real square matrix
 `M : Matrix α α ℝ`, `‖M‖_tr ^ 2 ≤ M.rank * ∑ x, ∑ y, M x y ^ 2`. -/
@@ -1857,12 +1802,9 @@ theorem traceNorm_sq_le_rank_mul_sum_sq {α : Type*} [Fintype α] [DecidableEq �
       rw [hDD, Matrix.trace_diagonal, Complex.re_sum]
       exact sum_congr rfl fun i _ => Complex.ofReal_re (ev i ^ 2)
     have h2 : (Aᴴ * A).trace.re = ∑ x : α, ∑ y : α, M x y ^ 2 := by
-      rw [Matrix.trace, Complex.re_sum]
-      simp only [Matrix.diag_apply, Matrix.mul_apply, Matrix.conjTranspose_apply, A,
-        Matrix.map_apply, Complex.star_def, Complex.conj_ofReal, Complex.re_sum]
-      rw [sum_comm]
-      refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-      rw [← Complex.ofReal_mul, Complex.ofReal_re, sq]
+      sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.conjTranspose_apply, A,
+        Matrix.map_apply, Complex.star_def, Complex.conj_ofReal, Complex.re_sum,
+        ← Complex.ofReal_mul, Complex.ofReal_re]
     rw [← h1, hHH_eq, h2]
   let S : Finset α := univ.filter fun i => ev i ≠ 0
   have hS_sum : ∑ i : α, ev i = ∑ i ∈ S, ev i := by
@@ -1921,11 +1863,7 @@ theorem two_rpow_le_mul_rank_of_gapHamming_pmOne_bounded {n : ℕ} {g K : ℝ}
           mul_le_mul_of_nonneg_left hfro (Nat.cast_nonneg _)
       _ = (K ^ 2 * (M.rank : ℝ)) * ((2 : ℝ) ^ n) ^ 2 := by ring
   have hlhs : ((2 : ℝ) ^ ((n : ℝ) / 400) * (2 : ℝ) ^ n) ^ 2 =
-      (2 : ℝ) ^ ((n : ℝ) / 200) * ((2 : ℝ) ^ n) ^ 2 := by
-    rw [mul_pow]
-    congr 1
-    rw [← Real.rpow_natCast ((2 : ℝ) ^ ((n : ℝ) / 400)) 2, ← Real.rpow_mul (by norm_num)]
-    congr 1; push_cast; ring
+      (2 : ℝ) ^ ((n : ℝ) / 200) * ((2 : ℝ) ^ n) ^ 2 := by real_log
   rw [hlhs] at hcomb
   exact le_of_mul_le_mul_right hcomb (by positivity)
 
@@ -2134,12 +2072,9 @@ theorem gamma2Approx_ge_of_gapHammingRel {n : ℕ} {g α : ℝ}
     (hw_half : 2 * g / (n : ℝ) + Real.sqrt (2 * Real.log (4 * α) / (n : ℝ)) ≤ 1 / 2)
     {f : BitString n → BitString n → Bool}
     (hf : ∀ x y, GapHammingRel n g x y (f x y)) :
-    1 / (4 * g / (n : ℝ) + 2 * Real.sqrt (2 * Real.log (4 * α) / (n : ℝ))) ≤
+    ENNReal.ofReal (1 / (4 * g / (n : ℝ) + 2 * Real.sqrt (2 * Real.log (4 * α) / (n : ℝ)))) ≤
       gamma2Approx α (signMatrix ℝ f) := by
-  have hsq : ∀ x y, signMatrix ℝ f x y ^ 2 = 1 := fun x y => by
-    simp only [signMatrix_apply]
-    split_ifs <;> norm_num
-  refine le_gamma2Approx (exists_isGamma2Approx_of_sq_eq_one hα hsq) fun B ⟨M, hM, hbd⟩ => ?_
+  refine le_gamma2Approx fun B ⟨M, hM, hbd⟩ => ENNReal.ofReal_le_ofReal ?_
   obtain ⟨h, hh_sym, hh_le_neg1, hh_ge_one, hh_bd, hL_le_B⟩ :=
     exists_radial_of_gamma2Approx_gapHamming hf hM hbd
   have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
@@ -2160,10 +2095,8 @@ theorem gamma2Approx_ge_of_gapHammingRel {n : ℕ} {g α : ℝ}
     rw [mul_add, add_div, show (n : ℝ) * (2 * g / (n : ℝ)) / 2 = g by field_simp [hn_pos.ne']]
     linarith
   have hexp_t : Real.exp (-2 * t ^ 2 / (n : ℝ)) = (4 * α)⁻¹ := by
-    rw [Real.sq_sqrt (by positivity),
-      show -2 * ((n : ℝ) * Real.log (4 * α) / 2) / (n : ℝ) = -Real.log (4 * α) by
-        field_simp [hn_pos.ne'],
-      Real.exp_neg, Real.exp_log (by linarith)]
+    rw [Real.sq_sqrt (by positivity)]
+    real_log
   have hFw₀ : ∑ j ∈ range (n + 1), radialFourierCoeff h j * w₀ ^ j ≤ -(1 / 2) := by
     set p : ℝ := (1 - w₀) / 2
     have hp0 : 0 ≤ p := by dsimp only [p]; linarith
@@ -2225,7 +2158,7 @@ theorem gamma2Approx_ge_of_gapHammingRel {n : ℕ} {g α : ℝ}
 theorem sqrt_div_ten_le_gamma2Approx_three_of_gapHammingRel {n : ℕ} (hn : 100 ≤ n)
     {f : BitString n → BitString n → Bool}
     (hf : ∀ x y, GapHammingRel n (Real.sqrt n) x y (f x y)) :
-    Real.sqrt (n : ℝ) / 10 ≤ gamma2Approx 3 (signMatrix ℝ f) := by
+    ENNReal.ofReal (Real.sqrt (n : ℝ) / 10) ≤ gamma2Approx 3 (signMatrix ℝ f) := by
   have hn1 : 1 ≤ n := by omega
   have hnr : (100 : ℝ) ≤ n := Nat.cast_le.mpr hn
   have hsqn_ge : (10 : ℝ) ≤ Real.sqrt (n : ℝ) := by
@@ -2233,11 +2166,8 @@ theorem sqrt_div_ten_le_gamma2Approx_three_of_gapHammingRel {n : ℕ} (hn : 100 
     exact Real.sqrt_le_sqrt (by linarith)
   have hsqn_pos : 0 < Real.sqrt (n : ℝ) := by linarith
   have hlog12 : Real.log (4 * (3 : ℝ)) < 2.8 := by
-    have h12 : (4 * 3 : ℝ) ≤ (2 : ℝ) ^ 4 := by norm_num
-    have hlog2 : Real.log 2 < 0.7 := lt_trans Real.log_two_lt_d9 (by norm_num)
-    calc Real.log (4 * (3 : ℝ)) ≤ Real.log ((2 : ℝ) ^ 4) := Real.log_le_log (by norm_num) h12
-      _ = 4 * Real.log 2 := by rw [Real.log_pow]; norm_num
-      _ < 2.8 := by linarith
+    have := Real.log_two_lt_d9
+    real_log [show (4 * 3 : ℝ) ≤ (2 : ℝ) ^ 4 by norm_num]
   have hterm1 : 2 * Real.sqrt (n : ℝ) / (n : ℝ) = 2 / Real.sqrt (n : ℝ) := by
     have hsq : Real.sqrt (n : ℝ) * Real.sqrt (n : ℝ) = (n : ℝ) :=
       Real.mul_self_sqrt (by linarith)
@@ -2278,12 +2208,15 @@ theorem sqrt_div_ten_le_gamma2Approx_three_of_gapHammingRel {n : ℕ} (hn : 100 
     have h1 : 0 ≤ 4 * Real.sqrt (n : ℝ) / (n : ℝ) := by positivity
     have h2 : 0 < 2 * Real.sqrt (2 * Real.log (4 * (3 : ℝ)) / (n : ℝ)) := by positivity
     linarith
-  calc Real.sqrt (n : ℝ) / 10
-      = 1 / (10 / Real.sqrt (n : ℝ)) := by field_simp [hsqn_pos.ne']
-    _ ≤ 1 / (4 * Real.sqrt (n : ℝ) / (n : ℝ) +
-          2 * Real.sqrt (2 * Real.log (4 * (3 : ℝ)) / (n : ℝ))) :=
-        one_div_le_one_div_of_le hden_pos hden_le
-    _ ≤ gamma2Approx 3 (signMatrix ℝ f) := hmain
+  have hle : Real.sqrt (n : ℝ) / 10 ≤
+      1 / (4 * Real.sqrt (n : ℝ) / (n : ℝ) +
+        2 * Real.sqrt (2 * Real.log (4 * (3 : ℝ)) / (n : ℝ))) :=
+    calc Real.sqrt (n : ℝ) / 10
+        = 1 / (10 / Real.sqrt (n : ℝ)) := by field_simp [hsqn_pos.ne']
+      _ ≤ 1 / (4 * Real.sqrt (n : ℝ) / (n : ℝ) +
+            2 * Real.sqrt (2 * Real.log (4 * (3 : ℝ)) / (n : ℝ))) :=
+          one_div_le_one_div_of_le hden_pos hden_le
+  exact (ENNReal.ofReal_le_ofReal hle).trans hmain
 
 end GapHammingApproxNorm
 

@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
@@ -55,11 +55,10 @@ theorem mem_P_of_constant [Finite Rel] (encRel : Rel ↪ List Bool) (arity : Rel
   let possible : Rel → Bool := fun R => decide ((CSP.booleanRelation arity sem R).Nonempty)
   let solver : CSP Rel ℕ → Bool := fun F =>
     F.validArity arity && F.all (fun c => possible c.rel)
-  refine ⟨solver, ComputableInPolyTime.bool_and.comp
-    ((CSP.computableInPolyTime_validArity encRel arity).prod
-      (ComputableInPolyTime.allWithInput ComputableInPolyTime.id'
-        ((ComputableInPolyTime.of_finite possible).comp
-          (encConstraint_rel_polyTime (ComputableInPolyTime.snd _ _))))), fun F => ?_⟩
+  refine ⟨solver, by
+    have _ := CSP.computableInPolyTime_validArity encRel arity
+    have _ : ComputableInPolyTime possible encRel encBool := .of_finite _
+    polytime [solver], fun F => ?_⟩
   change F.WellFormed arity ∧ F.Satisfiable sem ↔ solver F = true
   simp only [solver, Bool.and_eq_true, CSP.validArity_eq_true_iff, List.all_eq_true]
   refine ⟨fun ⟨hF, _, hσ⟩ => ⟨hF, fun c hc =>

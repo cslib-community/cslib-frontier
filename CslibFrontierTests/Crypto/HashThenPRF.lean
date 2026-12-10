@@ -306,13 +306,9 @@ example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F
       (IsOraclePPT encBool) := by
   have hExtend :
       IsBlockExtendableOn id (boundedBlockWordValid id (fun _ => 1)) (cbcMacFamily F) := by
-    intro key left right block hl hr hb hEq
-    rcases Nat.eq_zero_or_pos key.length with hn | hn
-    · have hbEmpty : block = [] := List.length_eq_zero_iff.mp (hb.trans hn)
-      simpa only [hbEmpty, List.append_nil] using hEq
-    · simp only [cbcMacFamily] at hEq ⊢
-      rw [cbcMacWord_append_block F hn key (boundedBlockWordValid_spec.mp hl).1 hb,
-        cbcMacWord_append_block F hn key (boundedBlockWordValid_spec.mp hr).1 hb, hEq]
+    intro key left right block hl hr _ hEq
+    exact cbcMacFamily_append_congr F
+      (boundedBlockWordValid_spec.mp hl).1 (boundedBlockWordValid_spec.mp hr).1 hEq
   refine PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable
     (width := id) (ℓ := fun _ => 1) ?_ (fun key => length_cbcMacFamily hF.length_eq key [])
     hF .id' (.const 1) hExtend negligible_inv_two_pow

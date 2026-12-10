@@ -15,7 +15,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
@@ -442,12 +442,9 @@ theorem repEscape_le_dyadicSize_mul_escape (t inLen₀ outLen₀ : ℕ → ℕ)
     _ ≤ ∑ k ∈ range (dyadicSize rCount), idxGame k true :=
         sum_le_sum_of_subset (range_mono (lt_dyadicSize rCount).le)
     _ = (dyadicSize rCount : ℝ≥0∞) * rhsGame true := by
-        simp only [hrhs_eq, PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply,
-          Fintype.card_fin]
-        rw [← mul_sum, ← mul_assoc,
-          ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (dyadicSize_pos rCount).ne')
-            (ENNReal.natCast_ne_top _),
-          one_mul, Fin.sum_univ_eq_sum_range (fun k => idxGame k true)]
+        rw [hrhs_eq, ← Fin.sum_univ_eq_sum_range]
+        simpa only [Fintype.card_fin] using
+          (PMF.card_mul_uniformOfFintype_bind_apply (α := Fin (dyadicSize rCount)) _ true).symm
   rw [Game.coe_succProbability, Game.coe_succProbability]
   ennreal_to_real using hle_ennreal
 

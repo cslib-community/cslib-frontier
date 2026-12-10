@@ -16,7 +16,7 @@ import Mathlib.Tactic.Positivity
 /-!
 # Internal Algebraic, Floor, Ceiling, and BCS-ROM Helpers for Batched FRI Soundness
 
-Internal helper lemmas shared across the smooth and binary batched FRI soundness submodules
+Internal helper lemmas shared across the smooth batched FRI soundness submodules
 (imported privately by sibling submodules under `BatchJohnsonSoundness` and not re-exported by
 `CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness`).
 -/
@@ -198,18 +198,6 @@ theorem bcsMTCost_friSmoothBatchSoundnessProg (t : ℕ) {encSym : F → List Boo
       (t_MT + params.proofOracleQueries * (L_path + 1)) :=
   isCostBounded_bcsMTCost_bcsSoundnessProg _ _ _ hMT fun x prf hmem =>
     isCostBounded_bcsMTCost_friSmoothBatchVerifyROM params t encSym x prf (hops x prf hmem)
-
-omit [Fintype F] params in
-/-- Combine prover and verifier Merkle hash query budgets for `friBatchIOP`. -/
-theorem bcsMTCost_friBatchSoundnessProg (params : FRIParams F) (t : ℕ) {encSym : F → List Bool}
-    {lang : Set (FRIBatchStmt F params.d t)}
-    {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
-    {t_MT L_path : ℕ} (hMT : IsCostBounded bcsMTCost P t_MT)
-    (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
-    IsCostBounded bcsMTCost (bcsSoundnessProg (friBatchIOP params t) encSym lang P)
-      (t_MT + params.proofOracleQueries * (L_path + 1)) := by
-  rw [friBatchIOP_eq_friSmoothBatchIOP, ← params.toSmooth_proofOracleQueries]
-  exact bcsMTCost_friSmoothBatchSoundnessProg params.toSmooth t hMT hops
 
 /-- **Conditional step (ceiling-threshold `batchCorrAgreeLang` smooth batched BCS-FRI ROM
 soundness assuming `SmoothBatchRound0Escape` and `WeightedCurveGapBound`)**. -/

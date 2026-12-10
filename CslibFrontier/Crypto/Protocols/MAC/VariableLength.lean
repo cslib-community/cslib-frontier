@@ -26,7 +26,6 @@ import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
@@ -525,9 +524,8 @@ theorem computableInPolyTime_blockInputs_comp {E : Encoder} (hE : IsPolyTimeEnco
     (hr : ComputableInPolyTime r encIn encBits)
     (hm : ComputableInPolyTime m encIn encBits) :
     ComputableInPolyTime (fun a => blockInputs E (L a) (r a) (m a))
-      encIn (encList encBits) :=
-  ComputableInPolyTime.comp (g := fun a => (L a, r a, m a))
-    (computableInPolyTime_blockInputs hE) (hL.prod (hr.prod hm))
+      encIn (encList encBits) := by
+  realize_ppt
 
 /-- `authenticatedInputs E` is computable in polynomial time whenever `E` is polynomial-time. -/
 @[fun_prop]
@@ -545,9 +543,8 @@ theorem computableInPolyTime_authenticatedInputs_comp {E : Encoder} (hE : IsPoly
     (hL : ComputableInPolyTime L encIn encUnary)
     (hlog : ComputableInPolyTime log encIn encLog) :
     ComputableInPolyTime (fun a => authenticatedInputs E (L a) (log a))
-      encIn (encList encBits) :=
-  ComputableInPolyTime.comp (g := fun a => (L a, log a))
-    (computableInPolyTime_authenticatedInputs hE) (hL.prod hlog)
+      encIn (encList encBits) := by
+  realize_ppt
 
 /-- `freshBlockPair E` is computable in polynomial time whenever `E` is polynomial-time. -/
 @[fun_prop]
@@ -569,9 +566,8 @@ theorem computableInPolyTime_freshBlockPair_comp {E : Encoder} (hE : IsPolyTimeE
     (hmsg : ComputableInPolyTime msg encIn encBits)
     (htag : ComputableInPolyTime tag encIn encTag) :
     ComputableInPolyTime (fun a => freshBlockPair E (L a) (log a) (msg a) (tag a))
-      encIn (encProd encBits encBits) :=
-  ComputableInPolyTime.comp (g := fun a => (L a, log a, msg a, tag a))
-    (computableInPolyTime_freshBlockPair hE) (hL.prod (hlog.prod (hmsg.prod htag)))
+      encIn (encProd encBits encBits) := by
+  realize_ppt
 
 end BlockwiseMAC
 

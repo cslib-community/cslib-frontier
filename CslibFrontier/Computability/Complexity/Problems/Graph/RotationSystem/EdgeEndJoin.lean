@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Edge
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinGenus
 import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 import CslibFrontier.Foundations.GroupTheory.Perm.InvariantPredicate
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Joining both ends of two edges
@@ -429,21 +430,18 @@ private theorem exists_numericalGenusZero_glueDisjointMarkerEdges {G H : Graph}
   let lift := emb.trans e.symm.toEmbedding
   have hEmb (d : Dart K) : e (lift d) = emb d := e.apply_symm_apply _
   have leftName (v : ℕ) : names (2 * v) = 2 * v := by
-    simp only [names, Function.comp_apply, av, bv, arv, brv,
-      Function.update_of_ne (show 2 * v ≠ 2 * b.vertex + 1 by omega),
-      Function.update_of_ne (show 2 * v ≠ 2 * b.reverse.vertex + 1 by omega), id_eq]
+    dsimp only [names, Function.comp_apply]
+    rw [av, bv, arv, brv]
+    update_simp [id]
   have rightName_eq (v : ℕ) : names (2 * v + 1) = rightName v := by
     dsimp only [names, rightName, Function.comp_apply]
     rw [av, bv, arv, brv]
-    by_cases h1 : v = b.vertex
-    · rw [ite_eq_left h1, h1, Function.update_self,
-        Function.update_of_ne (show 2 * a.vertex ≠ 2 * b.reverse.vertex + 1 by omega), id_eq]
-    · rw [ite_eq_right h1, Function.update_of_ne (show 2 * v + 1 ≠ 2 * b.vertex + 1 by omega),
-        id_eq]
-      by_cases h2 : v = b.reverse.vertex
-      · rw [ite_eq_left h2, h2, Function.update_self]
-      · rw [ite_eq_right h2,
-          Function.update_of_ne (show 2 * v + 1 ≠ 2 * b.reverse.vertex + 1 by omega), id_eq]
+    split_ifs with h1 h2
+    · subst h1
+      update_simp [id]
+    · subst h2
+      update_simp [id]
+    · update_simp [id]
   have hK : ∀ v ∈ K.incidenceVertices, v ∈ K.vertices :=
     endpoints_declared_of_edge_sublist ((G.disjointUnion H).endpoints_declared_relabel names hEnd)
       hV (hE.symm ▸ List.eraseIdx_sublist _ _)

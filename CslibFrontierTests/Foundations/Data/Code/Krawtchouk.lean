@@ -30,9 +30,12 @@ example :
     (krawtchouk 3 1).eval 2 = -1 ∧
     (krawtchouk 3 2).eval 1 = -1 ∧
     (krawtchouk 3 2).eval 3 = 3 := by
-  simp only [krawtchouk, Polynomial.eval_one, Polynomial.eval_sub, Polynomial.eval_mul,
-    Polynomial.eval_C, Polynomial.eval_ofNat, Polynomial.eval_X]
-  norm_num
+  have h21 := krawtchouk_eval_one (n := 3) (by omega) 2
+  have h23 := krawtchouk_eval_self 3 2
+  simp only [krawtchouk_zero, krawtchouk_one, Polynomial.eval_one, Polynomial.eval_sub,
+    Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_ofNat, Polynomial.eval_X, h21,
+    show (3 : ℝ) = ((3 : ℕ) : ℝ) by norm_num, h23]
+  norm_num [Nat.choose]
 
 example :
     krawtchoukCoeff 3 (krawtchouk 3 1 + Polynomial.C (2 : ℝ) * krawtchouk 3 2) 1 = 1 ∧
@@ -92,8 +95,8 @@ example :
       subst hj3
       simp only [Fintype.card_fin, Finset.sum_range_succ, Finset.sum_range_zero, zero_add]
       dsimp [α]
-      simp only [krawtchouk, Polynomial.eval_one, Polynomial.eval_sub, Polynomial.eval_mul,
-        Polynomial.eval_C, Polynomial.eval_ofNat, Polynomial.eval_X]
+      simp only [krawtchouk_zero, krawtchouk_one, Polynomial.eval_one, Polynomial.eval_sub,
+        Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_ofNat, Polynomial.eval_X]
       norm_num)
   simp only [Fintype.card_fin, α] at hbound
   exact hbound

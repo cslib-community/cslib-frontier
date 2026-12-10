@@ -267,23 +267,8 @@ private theorem reconstruct_eq_eval_zero_of_matchesPolyOn (params : Params F Par
     reconstruct params S (fun i : S => v i.val) = p.eval 0 := by
   have hpoly : Polynomial.sharingPolynomial (p.eval 0)
       (Polynomial.tailPolynomial params.threshold fun k => p.coeff (k.val + 1)) = p := by
-    ext m
-    cases m with
-    | zero =>
-      rw [Polynomial.coeff_zero_sharingPolynomial, _root_.Polynomial.coeff_zero_eq_eval_zero]
-    | succ k =>
-      simp only [Polynomial.sharingPolynomial, _root_.Polynomial.coeff_add,
-        _root_.Polynomial.coeff_C_succ, zero_add, _root_.Polynomial.coeff_X_mul]
-      by_cases hk : k < params.threshold
-      · exact Polynomial.tailPolynomial_coeff params.threshold
-          (fun j : Fin params.threshold => p.coeff (j.val + 1)) ⟨k, hk⟩
-      · have hdeg : p.natDegree < k + 1 := by
-          have := natDegree_le_of_degree_lt_succ hp.left
-          omega
-        rw [_root_.Polynomial.coeff_eq_zero_of_natDegree_lt hdeg]
-        exact _root_.Polynomial.coeff_eq_zero_of_degree_lt
-          ((Polynomial.tailPolynomial_degree_lt params.threshold _).trans_le
-            (WithBot.coe_le_coe.mpr (Nat.not_lt.mp hk)))
+    rw [← _root_.Polynomial.coeff_zero_eq_eval_zero]
+    exact Polynomial.sharingPolynomial_tailPolynomial_coeff hp.left
   have hfun : (fun i : S => v i.val) =
       fun i : S => share params (fun k => p.coeff (k.val + 1)) (p.eval 0) i.val := by
     funext i

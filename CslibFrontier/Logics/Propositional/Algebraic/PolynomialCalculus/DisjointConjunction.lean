@@ -379,10 +379,8 @@ private theorem totalDegree_sliceLeft_le (ℓ₂ : MvPolynomial V₂ K →ₗ[K]
   classical
   conv_lhs => rw [P.as_sum, map_sum]
   total_degree
-  rw [sliceLeft_monomial]
   have := degree_eq_splitLeft_add_splitRight ‹_›
-  have := MvPolynomial.le_totalDegree ‹_›
-  total_degree
+  total_degree [sliceLeft_monomial]
 
 private theorem totalDegree_sliceRight_le (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
     (P : MvPolynomial (V₁ ⊕ V₂) K) :
@@ -390,10 +388,8 @@ private theorem totalDegree_sliceRight_le (ℓ₁ : MvPolynomial V₁ K →ₗ[K
   classical
   conv_lhs => rw [P.as_sum, map_sum]
   total_degree
-  rw [sliceRight_monomial]
   have := degree_eq_splitLeft_add_splitRight ‹_›
-  have := MvPolynomial.le_totalDegree ‹_›
-  total_degree
+  total_degree [sliceRight_monomial]
 
 private def bilinKernel (F₁ : List (MvPolynomial V₁ K)) (F₂ : List (MvPolynomial V₂ K))
     (d : ℕ) : Submodule K (MvPolynomial (V₁ ⊕ V₂) K) where

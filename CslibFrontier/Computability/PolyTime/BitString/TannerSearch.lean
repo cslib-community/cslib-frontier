@@ -206,6 +206,7 @@ theorem isSmallBias_findSmallBiasShiftsCeil (r : ℕ) {p q : ℕ} (hp : 0 < p) (
   simpa only [findSmallBiasShiftsCeil] using
     isSmallBias_findSmallBiasShifts_of_le (r := r) (d := smallBiasCeil r p q) hp hq le_rfl
 
+@[local fun_prop]
 private theorem smallBiasCeil_polyTime {α : Type} {encIn : α ↪ List Bool} {r p q : α → ℕ}
     (hr : ComputableInPolyTime r encIn encUnary)
     (hp : ComputableInPolyTime p encIn encUnary)
@@ -246,14 +247,11 @@ theorem findSmallBiasShiftsCeil_computableInO :
             ((encSmallBiasCeilParams q).length + 1) ^ eT)
         (fun q => ((encSmallBiasCeilParams q).length + 1) ^ eS) := by
   obtain ⟨pT, pS, hpT, hpS, hcomp⟩ := findSmallBiasShifts_computableInO
-  let hId : ComputableInPolyTime (fun x : SmallBiasCeilParams => x)
-      encSmallBiasCeilParams encSmallBiasCeilParams := of_eq fun _ => rfl
-  have hr := encSmallBiasCeilParams_r_polyTime hId
-  have hp := encSmallBiasCeilParams_p_polyTime hId
-  have hq := encSmallBiasCeilParams_q_polyTime hId
-  exact search_computableInO_preprocess hpT hpS (a := fun q => q.2.1 * q.1) (b := fun q => q.1)
-    hcomp (hr.prod ((smallBiasCeil_polyTime hr hp hq).prod
-      ((unary_to_binary.comp hp).prod (unary_to_binary.comp hq))))
+  exact search_computableInO_preprocess hpT hpS
+    (a := fun q : ℕ × ℕ × ℕ × ℕ => q.2.1 * q.1) (b := fun q => q.1) hcomp
+    (by polytime : ComputableInPolyTime
+      (fun q : SmallBiasCeilParams => (q.r, smallBiasCeil q.r q.p q.q, q.p, q.q))
+      encSmallBiasCeilParams (encProd encUnary (encProd encUnary (encProd encNat encNat))))
 
 end SmallBias
 
@@ -409,47 +407,41 @@ theorem tannerParityTests_computableInO :
         (fun q =>
           2 ^ (q.d * q.r + q.r + (q.c * q.d + q.d)) * ((encTannerParityParams q).length + 1) ^ e)
         (fun q => ((encTannerParityParams q).length + 1) ^ e) := by
-  let hId : ComputableInPolyTime (fun x : TannerParityParams => x)
-      encTannerParityParams encTannerParityParams := of_eq fun _ => rfl
-  have p3 := encTannerParityParams_r_polyTime hId
-  have p4 := encTannerParityParams_d_polyTime hId
-  have p5 := encTannerParityParams_c_polyTime hId
-  have p6 := encTannerParityParams_h_polyTime hId
-  have p7 := encTannerParityParams_p_polyTime hId
-  have p8 := encTannerParityParams_q_polyTime hId
   obtain ⟨pT1, pS1, hpT1, hpS1, hcomp1⟩ := findSmallBiasShifts_computableInO
   obtain ⟨c1, hc1⟩ := search_expTimePolySpace hpT1 hpS1
-    (a := fun q => q.2.1 * q.1) (b := fun q => q.1) hcomp1 (p3.prod (p4.prod (p7.prod p8)))
+    (a := fun q : ℕ × ℕ × ℕ × ℕ => q.2.1 * q.1) (b := fun q => q.1) hcomp1
+    (by polytime : ComputableInPolyTime (fun q : TannerParityParams => (q.r, q.d, q.p, q.q))
+      encTannerParityParams (encProd encUnary (encProd encUnary (encProd encNat encNat))))
   obtain ⟨pT2, pS2, hpT2, hpS2, hcomp2⟩ := findLocalCheckMatrix_computableInO
   obtain ⟨c2, hc2⟩ := search_expTimePolySpace hpT2 hpS2
-    (a := fun q => q.1 * q.2.1) (b := fun q => q.2.1) hcomp2
-    (p5.prod (p4.prod (unary_add' p6 (.const 1))))
-  have hcProd := ((NativeCertificate.expTimePolySpace_ofPolyTime hId (fun _ => 0)).prod
+    (a := fun q : ℕ × ℕ × ℕ => q.1 * q.2.1) (b := fun q => q.2.1) hcomp2
+    (by polytime : ComputableInPolyTime (fun q : TannerParityParams => (q.c, q.d, q.h + 1))
+      encTannerParityParams (encProd encUnary (encProd encUnary encUnary)))
+  have hcProd := ((NativeCertificate.expTimePolySpace_ofPolyTime
+    (of_eq (encIn := encTannerParityParams) fun _ => rfl) (fun _ => 0)).prod
     (hc1.prod hc2)).mono (fun _ => by simp only [zero_add]; exact le_rfl)
   let encMid := encProd encTannerParityParams (encProd (encList encBits) (encList encBits))
   have hFst : ComputableInPolyTime
       (fun x : TannerParityParams × List (List Bool) × List (List Bool) => x.1)
       encMid encTannerParityParams := fst _ _
-  have hM_m := encTannerParityParams_maxVerts_polyTime hFst
-  have hm_m := encTannerParityParams_m_polyTime hFst
-  have hr_m := encTannerParityParams_r_polyTime hFst
-  have hd_m := encTannerParityParams_d_polyTime hFst
-  have hc_m := encTannerParityParams_c_polyTime hFst
   have hMax_m : ComputableInPolyTime
       (fun x : TannerParityParams × List (List Bool) × List (List Bool) => max x.1.maxVerts 1)
       encMid encUnary := by
-    simpa only [decide_eq_true_eq, max_def] using ite (unary_le' hM_m (.const 1)) (.const 1) hM_m
+    simp only [max_def]
+    polytime [encMid]
   have heff_m : ComputableInPolyTime
       (fun x : TannerParityParams × List (List Bool) × List (List Bool) =>
-        effectiveCubeDim x.1.maxVerts x.1.r)
-      encMid encUnary := by
+        effectiveCubeDim x.1.maxVerts x.1.r) encMid encUnary := by
+    have hr_m := encTannerParityParams_r_polyTime hFst
     simpa only [Function.comp_apply, decide_eq_true_eq, effectiveCubeDim] using
       ite (binary_le.comp ((binary_two_pow.comp hr_m).prod (unary_to_binary.comp hMax_m)))
         hr_m (.const 0)
-  have hsh_m := (fst (encList encBits) (encList encBits)).comp' (snd encTannerParityParams _)
-  have hlo_m := (snd (encList encBits) (encList encBits)).comp' (snd encTannerParityParams _)
-  exact (hcProd.comp_ofPolyTime (buildShortenedTannerRows_polyTime hm_m heff_m hd_m hc_m hMax_m
-    hsh_m hlo_m fun x => two_pow_effectiveCubeDim_le x.1.maxVerts x.1.r)).computableInO
+  exact (hcProd.comp_ofPolyTime (buildShortenedTannerRows_polyTime
+    (encTannerParityParams_m_polyTime hFst) heff_m
+    (encTannerParityParams_d_polyTime hFst) (encTannerParityParams_c_polyTime hFst) hMax_m
+    (fst (encList encBits) (encList encBits) |>.comp' (snd encTannerParityParams _))
+    (snd (encList encBits) (encList encBits) |>.comp' (snd encTannerParityParams _))
+    fun x => two_pow_effectiveCubeDim_le x.1.maxVerts x.1.r)).computableInO
 
 end EndToEnd
 

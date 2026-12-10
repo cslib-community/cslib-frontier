@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.UHF.Cascade
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Security of nested MAC as a pseudorandom function
@@ -65,8 +65,8 @@ theorem PRF.computableInPolyTime_nmacDigest {width : ℕ → ℕ}
     (hF : ComputableInPolyTime (fun p => F p.1 p.2) (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p => PRF.nmacDigest width F p.1 p.2.1 p.2.2)
       (encKeyedInput encBits) encBits := by
-  have hCascade := computableInPolyTime_cascadeFamily hWidth hlen hF
-  polytime [PRF.nmacDigest]
+  have _ := computableInPolyTime_cascadeFamily hWidth hlen hF
+  realize_ppt [PRF.nmacDigest]
 
 private theorem multiQueryGame_nmacDigest {width : ℕ → ℕ}
     {F : List Bool → List Bool → List Bool}
@@ -101,27 +101,27 @@ theorem PseudorandomFunctionOver.nmac_indistinguishable
       (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun id
         (PRF.boundedBlockWordValid width ℓ) A (n, []))).map Prod.fst) (IsOraclePPT encBool) := by
   intro A hA
+  let valid := PRF.boundedBlockWordValid width ℓ
   have hValid := PRF.computableInPolyTime_boundedBlockWordValid hWidth hℓ
   have hOuter := hF.secure _ (PRF.isOraclePPT_hashThenPRFWordReduction (keyLen := id) (outLen := id)
-    (valid := PRF.boundedBlockWordValid width ℓ) (H := PRF.nmacDigest width F) .id' .id' hValid
+    (valid := valid) (H := PRF.nmacDigest width F) .id' .id' hValid
     (PRF.computableInPolyTime_nmacDigest hWidth hF.length_eq hF.polyTime) hA)
-  have hCollect := (PRF.isPPTOn_hashThenPRFWordIdealQueries
-    (valid := PRF.boundedBlockWordValid width ℓ) (outLen := id) .id' hValid hA).preprocess
-    ((ComputableInPolyTime.fst encUnary encUnary).prod (ComputableInPolyTime.const []))
-  have hCascade := hF.isMultiQueryUHF_cascade hWidth hℓ (valid := PRF.boundedBlockWordValid width ℓ)
-    hValid (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
+  have _ := PRF.isPPTOn_hashThenPRFWordIdealQueries (valid := valid) (outLen := id) .id' hValid hA
+  have hCascade := hF.isMultiQueryUHF_cascade hWidth hℓ (valid := valid) hValid
+    (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
     (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).2)
     (negligible_inv_two_pow_comp_of_le hFits)
-  refine negligible_of_le (hOuter.add (hCascade.negligible_succProbability _ hCollect)) fun n => ?_
-  have hDigestWidth (key msg : List Bool) (hk : key.length = n) :=
-    PRF.length_nmacDigest hF.length_eq (hk.trans_le (hFits n)) msg
-  simpa only [Pi.add_apply, multiQueryGame_nmacDigest hF.length_eq ℓ _ n (hFits n)] using
-    PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id)
-      (PRF.boundedBlockWordValid width ℓ)
-      (PRF.nmacDigest width F) F n
-      (fun key msg hk _ => hDigestWidth key msg hk)
-      (fun key hashKey msg hk hh _ =>
-        hk ▸ (hF.length_eq key _ (hk.symm ▸ hDigestWidth hashKey msg hh)).le) A
+  have _ := hCascade.negligible_succProbability
+    (fun p : ℕ × ℕ => PRF.hashThenPRFWordIdealQueries id valid A (p.1, [])) (by realize_ppt)
+  negligible using fun n => by
+    have hDigestWidth (key msg : List Bool) (hk : key.length = n) :=
+      PRF.length_nmacDigest hF.length_eq (hk.trans_le (hFits n)) msg
+    simpa only [valid, multiQueryGame_nmacDigest hF.length_eq ℓ _ n (hFits n)] using
+      PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id) valid
+        (PRF.nmacDigest width F) F n
+        (fun key msg hk _ => hDigestWidth key msg hk)
+        (fun key hashKey msg hk hh _ =>
+          hk ▸ (hF.length_eq key _ (hk.symm ▸ hDigestWidth hashKey msg hh)).le) A
 
 /-- Conditional pointwise bound toward (6.20) of [BonehShoup2023], v0.6, §6.5.1.2,
 printed p. 234, under the fresh-block room premise of (7.11) at positive width.
@@ -158,12 +158,9 @@ theorem PRF.advantage_nmac_le_of_freshBlockRoom
       (H := PRF.nmacDigest width F) .id' .id' hValid
       (PRF.computableInPolyTime_nmacDigest hWidth hLen hEval) hA
   refine ⟨hOuterPPT, PRF.isQueryBounded_hashThenPRFWordReduction id id valid _ hQ, ?_⟩
-  have hGuess : IsPPTOn (encProd encUnary encUnary) (encList encBits) guess :=
-    (PRF.isPPTOn_hashThenPRFWordIdealQueries (valid := valid)
-      (outLen := id) .id' hValid hA).preprocess
-      ((ComputableInPolyTime.fst encUnary encUnary).prod (ComputableInPolyTime.const []))
+  have _ := PRF.isPPTOn_hashThenPRFWordIdealQueries (valid := valid) (outLen := id) .id' hValid hA
   have hBound := UHF.succProbability_multiQueryGame_cascade_le_pointwise
-    (valid := valid) guess n (ℓ n) Q hWidth hValid hLen hEval hGuess
+    (valid := valid) guess n (ℓ n) Q hWidth hValid hLen hEval (by realize_ppt [guess])
     (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
     (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).2) hAlphabet
     (fun _ => PRF.length_le_of_mem_support_hashThenPRFWordIdealQueries hQ)

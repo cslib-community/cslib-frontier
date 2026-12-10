@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.WordROM
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native sampled Schnorr signing and verification in the ROM
@@ -79,7 +78,7 @@ theorem isOraclePPTOn_schnorrROMSign :
       (encProd encUnary (encProd F.encDesc (encProd encUnary (encProd encBits encBits)))) encBits
       (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool =>
         F.schnorrROMSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
-  ppt [PrimeOrderGroupFamily.schnorrROMSign]
+  realize_ppt [PrimeOrderGroupFamily.schnorrROMSign]
 
 /-- The native verifier is uniformly strict oracle-PPT in the full description, unary challenge
 width, public key, message and signature word, for every external oracle reply. -/
@@ -88,8 +87,7 @@ theorem isOraclePPTOn_schnorrROMVerify :
       (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits)))) encBool
       (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool =>
         F.schnorrROMVerify p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
-  have := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  ppt [PrimeOrderGroupFamily.schnorrROMVerify]
+  realize_ppt [PrimeOrderGroupFamily.schnorrROMVerify]
 
 variable (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
   {Store : Type} (reply : List Bool → StateT Store PMF (BitString m))

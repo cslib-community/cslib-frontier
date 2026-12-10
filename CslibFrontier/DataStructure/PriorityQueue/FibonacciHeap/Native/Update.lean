@@ -67,7 +67,6 @@ theorem realizes_addRoot : Realizes .exact
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.validHistory_nil,
       StateTransitionSpec.stepFn, Memory.step_read, Memory.step_write, Memory.valid]
   all_goals
-    have hfront := hmem.frontier_fits
     fits
 
 private def incrementSize (d : ℕ × ℕ) : Memory.Prog Unit :=
@@ -127,7 +126,6 @@ theorem realizes_unlink : Realizes .exact
       StateTransitionSpec.validHistory_nil, StateTransitionSpec.stepFn, Memory.read,
       Memory.write, Memory.step_read, Memory.step_write, Memory.valid, ite_false]
   all_goals
-    have hfront := hmem.frontier_fits
     fits
 
 /-- Store the runtime key and perform the original minimum-root priority comparison. The
@@ -151,7 +149,6 @@ theorem realizes_setKey : Realizes .exact
     StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
     Memory.write, Memory.step_read, Memory.step_write, Memory.valid,
     Function.update_of_ne haddr]
-  have hfront := hmem.frontier_fits
   fits
 
 /-- Move the detached handle into the root list using its original memory source. The minimum

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
@@ -242,9 +243,8 @@ end Step
 private theorem length_encList_residues_le {k ℓ : ℕ} (R : Fin ℓ → ZMod (2 ^ k)) :
     (encList encNat (residues R)).length ≤ ℓ * (2 * k + 1) := by
   rw [length_encList]
-  refine (List.sum_le_length_nsmul _ (2 * k + 1) fun x hx => ?_).trans (by simp [residues])
-  simp only [residues, List.mem_map, List.mem_ofFn] at hx
-  obtain ⟨_, ⟨i, rfl⟩, rfl⟩ := hx
+  refine (List.sum_map_le_length_mul (c := 2 * k + 1) fun x hx => ?_).trans_eq (by simp [residues])
+  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
   have := Nat.size_le.2 (ZMod.val_lt (R i))
   rw [length_encNat_eq_size]
   omega
@@ -259,9 +259,9 @@ private theorem length_encVertexMemory_le {B n : ℕ} (T : VertexCatState B n) :
   have h₅ : (encList encNat (VertexMemory.ofState (B := B) (n := n) (T₁, T₂, W)).table).length ≤
       2 ^ innerAccBits B n * 3 := by
     rw [length_encList]
-    refine (List.sum_le_length_nsmul _ 3 fun x hx => ?_).trans (by simp [VertexMemory.ofState])
-    simp only [VertexMemory.ofState, List.mem_map, List.mem_ofFn] at hx
-    obtain ⟨_, ⟨i, rfl⟩, rfl⟩ := hx
+    refine (List.sum_map_le_length_mul (c := 3) fun x hx => ?_).trans_eq
+      (by simp [VertexMemory.ofState])
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
     have := Nat.size_le.2 ((ZMod.val_lt (W (i : ℕ))).trans_eq (pow_one 2).symm)
     rw [length_encNat_eq_size]
     omega

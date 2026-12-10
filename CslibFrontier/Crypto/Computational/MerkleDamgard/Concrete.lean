@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Crypto.Computational.MerkleDamgard.LengthStrengthened
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete collision-resistance reductions for Merkle–Damgård hashing
@@ -83,11 +83,8 @@ private theorem exists_computesInTime_post
         ComputesInTime (encProd encBits encBits) T adversary →
         ComputesInTime (encProd encBits encBits) (fun n m => Φ (max n m) (T n m))
           (fun n k => do let pair ← adversary n k; pure (post (n, k) pair))) := by
-  have hkeep : ComputableInPolyTime
-      (fun p : ℕ × List Bool => delimit (encProd encUnary encBits p))
-      (encProd encUnary encBits) encBits := by
-    polytime
-  obtain ⟨c₀, d₀, c₁, d₁, hcomp⟩ := ComputesInTimeOn.exists_polyOverhead_map_with hkeep hpost
+  obtain ⟨c₀, d₀, c₁, d₁, hcomp⟩ := ComputesInTimeOn.exists_polyOverhead_map_with
+    (by realize_ppt) hpost
   let Φ : ℕ → ℕ → ℕ := fun n t =>
     2 * (c₀ * (3 * n + 3) ^ d₀ + t) + c₁ * (c₀ * (3 * n + 3) ^ d₀ + t + 1) ^ d₁ + 4
   refine ⟨c₀, d₀, c₁, d₁, ?_, ?_, ?_⟩
@@ -144,9 +141,7 @@ theorem isPPT_merkleDamgardWrapper {h : List Bool → List Bool → List Bool}
     (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length)
     (ha : IsPPT (encProd encBits encBits) adversary) :
     IsPPT (encProd encBits encBits) (merkleDamgardWrapper h adversary) := by
-  have hext := computableInPolyTime_extractMerkleDamgardCollision hh hlen
-  unfold merkleDamgardWrapper
-  ppt
+  realize_ppt [merkleDamgardWrapper]
 
 /-- **Concrete collision-resistance reduction for one-bit-per-block Merkle–Damgård
 (`merkleDamgard h`, `2 ≤ n`)**: any `adversary` finding a collision in `merkleDamgard h` succeeds
@@ -187,15 +182,8 @@ theorem exists_computesInTime_merkleDamgardWrapper {h : List Bool → List Bool 
         ComputesInTime (encProd encBits encBits) T adversary →
         ComputesInTime (encProd encBits encBits) (fun n m => Φ (max n m) (T n m))
           (merkleDamgardWrapper h adversary)) := by
-  have hext := computableInPolyTime_extractMerkleDamgardCollision hh hlen
-  have hpost : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (List Bool × List Bool) =>
-        extractMerkleDamgardCollision h p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encUnary encBits) (encProd encBits encBits))
-      (encProd encBits encBits) := by
-    polytime
   exact exists_computesInTime_post
-    (fun nk pair => extractMerkleDamgardCollision h nk.2 pair.1 pair.2) hpost
+    (fun nk pair => extractMerkleDamgardCollision h nk.2 pair.1 pair.2) (by realize_ppt)
 
 end MerkleDamgardConcrete
 
@@ -274,21 +262,8 @@ theorem exists_computesInTime_lengthStrengthenedWrapper {h : List Bool → List 
       extractChainCollision h nk.2 (List.replicate nk.2.length false)
         (mdLengthBlocks nk.2.length pair.1) (mdLengthBlocks nk.2.length pair.2)
     else ([], [])
-  have hMD := computableInPolyTime_lengthStrengthenedMD hh hlen
-  have hValid : ComputableInPolyTime
-      (fun p : ℕ × List Bool => (fun (_ : ℕ) (_ : List Bool) => true) p.1 p.2)
-      (encProd encUnary encBits) encBool := by
-    polytime
-  have hCol := computableInPolyTime_isCollision (valid := fun _ _ => true) hMD hValid
-  have hExt := computableInPolyTime_extractChainCollision hh hlen
-  have hBlk := computableInPolyTime_mdLengthBlocks
-  have hpost : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (List Bool × List Bool) => post p.1 p.2)
-      (encProd (encProd encUnary encBits) (encProd encBits encBits))
-      (encProd encBits encBits) := by
-    dsimp only [post]
-    polytime
-  exact exists_computesInTime_post post hpost
+  have _ := computableInPolyTime_extractChainCollision hh hlen
+  exact exists_computesInTime_post post (by realize_ppt [post])
 
 end LengthStrengthenedConcrete
 

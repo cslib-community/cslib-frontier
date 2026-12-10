@@ -1403,6 +1403,24 @@ noncomputable def resumeIssue0AfterOpen
       ⟨c.n, c.hs.ck, c.hs.dummyNf, c.b, c.hs.hop + 1, preRounds c.n,
         ⟨c.pk, c.ctx, ⟨c.nf0, c.t0, 0⟩, ⟨c.nf1, c.t1, 0⟩, issResp.st, 0⟩⟩
 
+/-- Private context record `(n, hs, cStar)` for `isPPTOn_resumeAfterComWord`, avoiding
+`.1.1`/`.1.2.1`/`.1.2.2` projection chains across the four continuation branch certificates. -/
+private structure ResumeAfterComCtx where
+  /-- Security parameter (unary-encoded). -/
+  secParam : ℕ
+  /-- Word-level hiding reduction state. -/
+  hidingState : WordUnlinkHidingState
+  /-- Challenge commitment `c*`. -/
+  comStar : List Bool
+
+/-- Private right-nested encoding of `ResumeAfterComCtx` (`secParam` unary, `hidingState`,
+`comStar`), bit-for-bit identical to
+`encProd encUnary (encProd encWordUnlinkHidingState encBits)`. -/
+private enc_structure encResumeAfterComCtx : ResumeAfterComCtx where
+  secParam : encUnary,
+  hidingState : encWordUnlinkHidingState,
+  comStar : encBits
+
 private theorem isPPTOn_resumeAfterComWord
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
     (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
@@ -1418,7 +1436,6 @@ private theorem isPPTOn_resumeAfterComWord
     IsPPTOn (encProd encUnary (encProd encWordUnlinkHidingState encBits)) encBool
       (fun p => resumeAfterComWord Com tag S bound sys nfGen preRounds challengeSpends
         adv p.1 p.2.1 p.2.2) := by
-  let EC := encProd encUnary (encProd encWordUnlinkHidingState encBits)
   have hpreRun := isPPTOn_runSimPreLoopWord Com tag htag S bound hbound sys nfGen hnfGen
     preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
   have hchalRun := isPPTOn_runSimChalLoopWord preRounds hpreRounds Com tag htag S bound hbound
@@ -1430,51 +1447,53 @@ private theorem isPPTOn_resumeAfterComWord
     unfold resumeIssue0AfterOpen
     dsimp only
     fun_prop
-  have h0 : IsPPTOn (encProd EC encWordContIssue0) encBool fun q =>
+  have h0 : IsPPTOn (encProd encResumeAfterComCtx encWordContIssue0) encBool fun q =>
       resumeIssue0Word Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
+        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
     refine IsPPTOn.congr (program := fun q => do
-      let pi0 ← sys.simulate q.1.1 q.1.2.1.ck
-        (encProofStatement (.issue ⟨q.2.ctx, q.1.2.2, q.2.t0⟩))
-      let nf1 ← nfGen q.1.1
-      let r1 ← Com.openSample q.1.1
+      let pi0 ← sys.simulate q.1.secParam q.1.hidingState.ck
+        (encProofStatement (.issue ⟨q.2.ctx, q.1.comStar, q.2.t0⟩))
+      let nf1 ← nfGen q.1.secParam
+      let r1 ← Com.openSample q.1.secParam
       resumeIssue0AfterOpen Com tag S bound sys nfGen preRounds challengeSpends adv
-        ⟨q.1.1, q.1.2.1, q.1.2.2, q.2.b, q.2.pk, q.2.ctx, q.2.t0, q.2.t1, q.2.st, q.2.nf0,
-          pi0, nf1, r1⟩) ?_ fun q => by
+        ⟨q.1.secParam, q.1.hidingState, q.1.comStar, q.2.b, q.2.pk, q.2.ctx, q.2.t0, q.2.t1,
+          q.2.st, q.2.nf0, pi0, nf1, r1⟩) ?_ fun q => by
       rcases q with ⟨⟨_, _, _⟩, _⟩
       simp only [resumeIssue0Word, resumeIssue0AfterOpen]
     have := sys.simulate_ppt
     have := Com.openSample_ppt
     fun_prop
-  have h1 : IsPPTOn (encProd EC encWordContIssue1) encBool fun q =>
+  have h1 : IsPPTOn (encProd encResumeAfterComCtx encWordContIssue1) encBool fun q =>
       resumeIssue1Word Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
+        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
     have := sys.simulate_ppt
     have := hadv.issue
     unfold resumeIssue1Word
     dsimp only
     fun_prop
-  have hpre : IsPPTOn (encProd EC encWordContPre) encBool fun q =>
+  have hpre : IsPPTOn (encProd encResumeAfterComCtx encWordContPre) encBool fun q =>
       resumePreWord Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
+        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
     have := sys.simulate_ppt
     have := hadv.finalizePre
     unfold resumePreWord
     dsimp only
     fun_prop
-  have hchal : IsPPTOn (encProd EC encWordContChal) encBool fun q =>
+  have hchal : IsPPTOn (encProd encResumeAfterComCtx encWordContChal) encBool fun q =>
       resumeChalWord Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.1 q.1.2.1 q.1.2.2 q.2 := by
+        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
     have := sys.simulate_ppt
     have := hadv.finalizeChallenge
     unfold resumeChalWord
     dsimp only
     fun_prop
-  have helim := isPPTOn_wordSimContElimSnd (encC := EC) (encG := encBool)
+  have helim := isPPTOn_wordSimContElimSnd (encC := encResumeAfterComCtx) (encG := encBool)
     h0 h1 hpre hchal (onDone := fun q => pure q.2) (by fun_prop)
   exact (helim.preprocess (by fun_prop : ComputableInPolyTime
-      (fun p : ℕ × WordUnlinkHidingState × List Bool => (p, p.2.1.cont))
-      EC (encProd EC encWordSimContinuation))).congr fun ⟨n, st, cStar⟩ => by
+      (fun p : ℕ × WordUnlinkHidingState × List Bool =>
+        (ResumeAfterComCtx.mk p.1 p.2.1 p.2.2, p.2.1.cont))
+      (encProd encUnary (encProd encWordUnlinkHidingState encBits))
+      (encProd encResumeAfterComCtx encWordSimContinuation))).congr fun ⟨n, st, cStar⟩ => by
     cases hcont : st.cont <;> simp [resumeAfterComWord, hcont]
 
 private theorem eval_resumeAfterComWord_eq

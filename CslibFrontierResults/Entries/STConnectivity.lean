@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Olivia Daniels
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
+import CslibFrontier.Computability.Circuit.Monotone.STConnectivityUpperBound
 
 /-!
 # Collected results: monotone depth and formula size of st-connectivity
@@ -52,6 +53,49 @@ register_result "st-connectivity-monotone-depth" where
     lifting, using the library's lifting theorem with the index gadget on 2^(12k) bits for \
     2^k - 1 variables in place of the source's n^20; the players' graphs, which the source does \
     not write out, are this library's. The size bound \
-    follows from the depth bound by Spira's balancing of monotone formulas. Not covered: a \
-    matching upper bound on the depth, the separation of the monotone versions of NC¹ and AC¹ \
-    that the paper's introduction draws using it, and the directed problem (#890)."
+    follows from the depth bound by Spira's balancing of monotone formulas. A matching upper \
+    bound on the depth, and the separation of the monotone versions of NC¹ and AC¹ that the \
+    paper's introduction draws using it, are in the entry st-connectivity-monotone-separation. \
+    Not covered: the directed problem (#890)."
+
+register_result "st-connectivity-monotone-separation" where
+  title := "Monotone NC¹ is strictly contained in monotone AC¹: upper bounds for undirected \
+    st-connectivity matching Karchmer and Wigderson's depth lower bound"
+  topic := "circuit complexity"
+  sources := [
+    { paper := KarchmerWigderson1990,
+      theorem := "Introduction: the upper bound and the separation; Section 4.1: the protocol",
+      locator := "journal version, SIAM J. Discrete Math. 3(2), pp. 256 and 260; scan at \
+        https://www.math.ias.edu/~avi/PUBLICATIONS/MYPAPERS/KW90/KW90.pdf" }
+  ]
+  theorems := [
+    Cslib.Circuits.Monotone.MonotoneNC_one_ssubset_MonotoneAC_one,
+    Cslib.Circuits.Monotone.stConnectivityLanguage_mem_MonotoneAC_one,
+    Cslib.Circuits.Monotone.stConnectivityLanguage_mem_MonotoneNC_two,
+    Cslib.Circuits.Monotone.stConnectivityLanguage_notMem_MonotoneNC_one,
+    Cslib.Circuits.Monotone.exists_computes_stConnectivity,
+    Cslib.Circuits.Monotone.exists_unbounded_computes_stConnectivity,
+    Cslib.Circuits.Monotone.eformulaDepth_stConnectivity_le
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by reviewer-jetski-a29a-12959-r1 at \
+    a1a45084cc, against pp. 255–256 and 259–260 of the journal scan of Karchmer–Wigderson, \
+    opening the circuit classes and graph functions the statements name, in \
+    https://github.com/cslib-community/cslib-frontier/pull/12959#issuecomment-7538265383. \
+    Not a human review."
+  scope := "Nonuniform classes of languages over bits, decided at every input length n by \
+    circuits of polynomially bounded size: monotone NC^i has AND and OR gates of fan-in two and \
+    constants, monotone AC^i has AND and OR gates of any fan-in, and the depth is at most a \
+    constant times (⌊log₂ n⌋ + 1)^i, every gate counted. The language stConnectivityLanguage has \
+    at length C(N, 2), N ≥ 2, one bit for each unordered pair of the N vertices, and accepts \
+    when the second vertex is reachable from the first; it rejects every word of other lengths. \
+    It lies in monotone AC^1 and monotone NC^2 and not in monotone NC^1, so monotone NC^1 is \
+    strictly contained in monotone AC^1. For every s and t among N vertices, with \
+    d = ⌈log₂ N⌉: fan-in two circuits of depth at most d(d+1)+1 and at most N² + 2dN³ gates, \
+    formulas of depth at most d(d+1)+1 with constants free, and unbounded fan-in circuits of \
+    depth at most 2d+1 and at most N² + dN²(N+1) gates. The upper bounds are repeated squaring \
+    of the adjacency matrix. The source's introduction states monotone circuits of size \
+    O(n² log n) and depth O(log² n). That depth is proved here and that size is not: the \
+    fan-in two circuits here have O(N³ log N) gates. Not claimed: the size O(n² log n), \
+    uniformity of the circuits, the inclusion of all of monotone AC^1 in monotone NC^2, and \
+    the directed problem (#890)."

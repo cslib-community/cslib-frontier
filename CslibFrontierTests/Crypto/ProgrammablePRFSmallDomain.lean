@@ -10,6 +10,8 @@ module
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainCorrect
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainEfficiency
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainPseudorandom
+import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainRandomSim
+import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -18,7 +20,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 set_option linter.privateModule false
 
 /-!
-# Checked tests for Figure 2 on GGM: efficiency, correctness, pseudorandomness and key sizes
+# Checked tests for Figure 2 on GGM: Theorem 5.1, Corollary 5.2, key sizes and small instances
 
 Exercises `CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomain` and the results built on
 it as a client.
@@ -27,12 +29,14 @@ it as a client.
    bins, between `λ` and `2 λ`, and `2 ^ (3 (⌊log₂ λ⌋ + 1))` balls, between `λ³` and `8 λ³`.
    Both counts are polynomially bounded, so that `binBits λ ≤ λ` for all large `λ`, with
    logarithms computable in polynomial time, and the number of balls is `ω(n · log λ)` for `n`
-   bins. These give all the hypotheses on `binBits` and `ballBits` of the efficiency, correctness
-   and pseudorandomness theorems, which therefore apply to every secure length-doubling generator;
-   the generator stays a hypothesis.
-2. **Small instances.** `padTo`, `leafBin`, `shiftBin`, `smallDomainEval` and `smallDomainPEval`
-   on concrete words. The toy generator `s ↦ s ++ s` is not pseudorandom: every GGM leaf equals
-   the key, so all balls land in one bin.
+   bins. These give all the hypotheses on `binBits` and `ballBits` of Lemma B.1, Theorem 5.1
+   (efficiency, correctness, pseudorandomness and privacy) and Corollary 5.2, which therefore
+   apply to every secure length-doubling generator; the generator stays a hypothesis. The error
+   `√(n/m)/2` of the schedule is `1/16` at `λ = 4`, and with `4` bins and one ball it is `1`, where
+   privacy says nothing.
+2. **Small instances.** `padTo`, `leafBin`, `shiftBin`, `xorTarget`, `smallDomainEval` and
+   `smallDomainPEval` on concrete words. The toy generator `s ↦ s ++ s` is not pseudorandom: every
+   GGM leaf equals the key, so all balls land in one bin.
 3. **Key sizes.** The schedule's balls are longer than `λ` up to `λ = 11`, where
    `max λ (ballBits λ)` in `GGM.smallDomainPRF_keySizeBounded` is `ballBits λ`. The encoded lengths
    of concrete keys of the toy instances attain the bounds; with `λ = 1` and `2 ^ 3` balls a
@@ -112,6 +116,44 @@ example (generator : List Bool → List Bool) :
       (fun n => (4 * n + 6) * max n (ballBits n) + 2 * n + 4 + binBits n) :=
   GGM.smallDomainPRF_keySizeBounded generator binBits ballBits
 
+/-- Theorem 5.1, privacy, applies to the schedule. -/
+example {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    (hgenerator : PseudorandomGenerator generator length) (hdouble : ∀ n, 2 * n ≤ length n) :
+    (GGM.smallDomainPRF generator binBits ballBits).XorFunctionalProgPrivate
+      GGM.encSmallDomainProgKey (GGM.binBallError binBits ballBits) :=
+  hgenerator.smallDomainPRF_xorFunctionalProgPrivate hdouble computableInPolyTime_binBits
+    computableInPolyTime_ballBits polynomiallyBounded_balls
+
+/-- Theorem 5.1, all parts with the key sizes, applies to the schedule. -/
+example {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    (hgenerator : PseudorandomGenerator generator length) (hdouble : ∀ n, 2 * n ≤ length n) :=
+  hgenerator.smallDomainPRF_secure hdouble computableInPolyTime_binBits
+    computableInPolyTime_ballBits polynomiallyBounded_balls many
+
+/-- Corollary 5.2, with its strict-PPT simulator of uniform strings, applies to the schedule. -/
+example {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    (hgenerator : PseudorandomGenerator generator length) (hdouble : ∀ n, 2 * n ≤ length n) :=
+  hgenerator.smallDomainPRF_xorProgPrivate_randomSim hdouble computableInPolyTime_binBits
+    computableInPolyTime_ballBits polynomiallyBounded_balls
+
+/-- The error of the schedule at `λ = 4`: `8` bins and `512` balls give `√(8/512)/2 = 1/16`. -/
+example : GGM.binBallError binBits ballBits 4 = 1 / 16 := by
+  have hlog : Nat.log 2 4 = 2 := by decide
+  have hsqrt : NNReal.sqrt (1 / 64) = 1 / 8 := by
+    rw [NNReal.sqrt_eq_iff_eq_sq]
+    norm_num
+  simp only [GGM.binBallError, binBits, ballBits, hlog]
+  norm_num [hsqrt]
+
+/-- With `4` bins and one ball (`m = n / 4`) the error `√(n/m)/2` is `1` at every `λ`, so privacy
+says nothing; it is below one exactly when `m > n / 4`. -/
+example (n : ℕ) : GGM.binBallError (fun _ => 2) (fun _ => 0) n = 1 := by
+  have hsqrt : NNReal.sqrt 4 = 2 := by
+    rw [NNReal.sqrt_eq_iff_eq_sq]
+    norm_num
+  simp only [GGM.binBallError]
+  norm_num [hsqrt]
+
 /-! ### 2. Small instances -/
 
 example : GGM.padTo 4 [true] = [true, false, false, false] := by decide
@@ -121,6 +163,14 @@ example : GGM.padTo 1 [true, false] = [true, false] := by decide
 example : GGM.leafBin 2 [true, false, true] = 2 := by decide
 
 example : GGM.shiftBin 2 3 [false, true] = 0 := by decide
+
+/-- A valid point is kept when the XOR member's first bit is `true`, and replaced by the special
+bin otherwise; an invalid point gives a word of the wrong length. -/
+example : GGM.xorTarget (fun _ => 2) 0 [true, false] [true] = [true, false] := by decide
+
+example : GGM.xorTarget (fun _ => 2) 0 [true, false] [false, true] = [true, true] := by decide
+
+example : GGM.xorTarget (fun _ => 2) 0 [true, true] [true] = [false, false, false] := by decide
 
 /-- The toy generator `s ↦ s ++ s`: both children of a GGM node equal the node. -/
 private def doubler (s : List Bool) : List Bool := s ++ s

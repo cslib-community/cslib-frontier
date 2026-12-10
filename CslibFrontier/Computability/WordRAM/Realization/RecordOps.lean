@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
@@ -239,58 +240,50 @@ theorem concatRecordsProg_spec {w stride srcA srcB srcC : ℕ}
     Set.Ico_subset_Ico (by omega) (by wram_omega [hmul_tot])
   have hft : Memory.FramedTriple w s (concatRecordsProg
       ⟨stride, srcA, rowsA.length, srcB, rowsB.length, srcC, rowsC.length⟩)
-      ((2 * (stride * rowsA.length) +
-        (2 * (stride * rowsB.length) + (2 * (stride * rowsC.length) + 0))) + 1) S
+      (2 * (stride * tot) + 1) S
       fun out s' =>
         out = ⟨outBase, stride * tot⟩ ∧
         out.Allocated s' ∧
         s'.frontier = fEnd ∧
         Memory.WellFormed w s' ∧
         HoldsRecords stride out.base (rowsA ++ rowsB ++ rowsC) s'.mem := by
-    dsimp only [concatRecordsProg]
-    refine Memory.FramedTriple.allocBlockDirty_bind hfit ?_
     have hwf0 : Memory.WellFormed w ⟨s.mem, fEnd⟩ := hwf.step (o := .allocDirty _) hfit
-    have hcA := (framedTriple_preserve_below (bound := s.frontier) (dst := outBase)
-      (len := stride * rowsA.length) le_rfl (by wram_omega)
-      (HoldsRecords.copy (w := w) (s := ⟨s.mem, fEnd⟩) (src := srcA) (dst := outBase)
-        (rows := rowsA) (Or.inl hA_lt) (by wram_omega)
-        (by wram_omega) hwf0 hA)).frame_mono hsubA
-    refine Memory.FramedTriple.bind_same
-      (hcA.mono le_rfl fun _ s₁ ⟨⟨hs₁_fr, hwf₁, hrowsA₁⟩, hkeep₁⟩ => ?_)
+    obtain ⟨_, s₁, -, -, hcA, -, ⟨hs₁_fr, hwf₁, hrowsA₁⟩, hkeep₁⟩ :=
+      ((framedTriple_preserve_below (bound := s.frontier) (dst := outBase)
+        (len := stride * rowsA.length) le_rfl (by wram_omega)
+        (HoldsRecords.copy (w := w) (s := ⟨s.mem, fEnd⟩) (src := srcA) (dst := outBase)
+          (rows := rowsA) (Or.inl hA_lt) (by wram_omega)
+          (by wram_omega) hwf0 hA)).frame_mono hsubA).exists_eq
     have hB₁ : HoldsRecords stride srcB rowsB s₁.mem :=
       hB.congr fun x _ hhi => hkeep₁ x (lt_of_lt_of_le hhi hB_lt)
-    have hcB := (framedTriple_preserve_below (bound := dstB) (dst := dstB)
-      (len := stride * rowsB.length) le_rfl (by wram_omega [hs₁_fr])
-      (HoldsRecords.copy (w := w) (s := s₁) (src := srcB) (dst := dstB) (rows := rowsB)
-        (Or.inl (by omega)) (by wram_omega [hs₁_fr])
-        (by wram_omega [hs₁_fr]) hwf₁ hB₁)).frame_mono hsubB
-    refine Memory.FramedTriple.bind_same
-      (hcB.mono le_rfl fun _ s₂ ⟨⟨hs₂_fr, hwf₂, hrowsB₂⟩, hkeep₂⟩ => ?_)
+    obtain ⟨_, s₂, -, -, hcB, -, ⟨hs₂_fr, hwf₂, hrowsB₂⟩, hkeep₂⟩ :=
+      ((framedTriple_preserve_below (bound := dstB) (dst := dstB)
+        (len := stride * rowsB.length) le_rfl (by wram_omega [hs₁_fr])
+        (HoldsRecords.copy (w := w) (s := s₁) (src := srcB) (dst := dstB) (rows := rowsB)
+          (Or.inl (by omega)) (by wram_omega [hs₁_fr])
+          (by wram_omega [hs₁_fr]) hwf₁ hB₁)).frame_mono hsubB).exists_eq
     have hs₂_end : s₂.frontier = fEnd := hs₂_fr.trans hs₁_fr
     have hC₂ : HoldsRecords stride srcC rowsC s₂.mem :=
       hC.congr fun x _ hhi =>
         (hkeep₂ x (by omega)).trans (hkeep₁ x (lt_of_lt_of_le hhi hC_lt))
-    have hcC := (framedTriple_preserve_below (bound := dstC) (dst := dstC)
-      (len := stride * rowsC.length) le_rfl (by wram_omega [hs₂_end])
-      (HoldsRecords.copy (w := w) (s := s₂) (src := srcC) (dst := dstC) (rows := rowsC)
-        (Or.inl (by omega)) (by wram_omega [hs₂_end])
-        (by wram_omega [hs₂_end]) hwf₂ hC₂)).frame_mono hsubC
-    refine Memory.FramedTriple.bind_same
-      (hcC.mono le_rfl fun _ s₃ ⟨⟨hs₃_fr, hwf₃, hrowsC₃⟩, hkeep₃⟩ => ?_)
+    obtain ⟨_, s₃, -, -, hcC, -, ⟨hs₃_fr, hwf₃, hrowsC₃⟩, hkeep₃⟩ :=
+      ((framedTriple_preserve_below (bound := dstC) (dst := dstC)
+        (len := stride * rowsC.length) le_rfl (by wram_omega [hs₂_end])
+        (HoldsRecords.copy (w := w) (s := s₂) (src := srcC) (dst := dstC) (rows := rowsC)
+          (Or.inl (by omega)) (by wram_omega [hs₂_end])
+          (by wram_omega [hs₂_end]) hwf₂ hC₂)).frame_mono hsubC).exists_eq
     have hs₃_end : s₃.frontier = fEnd := hs₃_fr.trans hs₂_end
-    refine Memory.FramedTriple.pure ⟨rfl, ?_, hs₃_end, hwf₃, ?_⟩
-    · change outBase + stride * tot ≤ s₃.frontier
-      rw [hs₃_end]
+    dsimp only [concatRecordsProg]
+    framed_triple
+    refine ⟨rfl, by simp only [Block.Allocated, hs₃_end, fEnd, outBase, tot, hmul_tot]; omega,
+      hs₃_end, hwf₃, ?_⟩
     have hrowsA₃ : HoldsRecords stride outBase rowsA s₃.mem :=
-      hrowsA₁.congr fun x hlo hhi =>
-        (hkeep₃ x (by omega)).trans (hkeep₂ x hhi)
+      hrowsA₁.congr fun x hlo hhi => (hkeep₃ x (by omega)).trans (hkeep₂ x hhi)
     have hrowsB₃ : HoldsRecords stride dstB rowsB s₃.mem :=
       hrowsB₂.congr fun x _ hhi => hkeep₃ x hhi
-    have hAB := HoldsRecords.append_iff.mpr ⟨hrowsA₃, hrowsB₃⟩
-    exact HoldsRecords.append_iff.mpr ⟨hAB, by
+    exact HoldsRecords.append_iff.mpr ⟨HoldsRecords.append_iff.mpr ⟨hrowsA₃, hrowsB₃⟩, by
       simpa only [List.length_append, Nat.mul_add, ← Nat.add_assoc] using hrowsC₃⟩
-  exact (Memory.FramedTriple.mono hft (by rw [hmul_tot]; omega)
-    fun _ _ h => h).frame_empty_of_ge_frontier fun _ ha => ha.1
+  exact hft.frame_empty_of_ge_frontier fun _ ha => ha.1
 
 /-- Uniform `Realizes .exact` certificate for `concatRecordsProg` with `work = 0`. -/
 theorem realizes_concatRecordsProg :
@@ -306,7 +299,7 @@ theorem realizes_concatRecordsProg :
     obtain ⟨hfit, h1, h2, h3⟩ := h
     dsimp only [concatRecordsProg, StateTransitionSpec.clientHistory] at hv
     rw [Memory.runClient_allocBlockDirty_bind] at hv
-    have htot := hv.1
+    have htot : Fits w (s.frontier + d.stride * (d.lenA + d.lenB + d.lenC)) := hv.1
     have hmul : d.stride * (d.lenA + d.lenB + d.lenC) =
         d.stride * d.lenA + d.stride * d.lenB + d.stride * d.lenC := by
       rw [Nat.mul_add, Nat.mul_add]
@@ -332,7 +325,7 @@ theorem realizes_concatRecordsProg :
     simp only [hres0, hst0, hc2, hc1] at *
     first
     | exact hfit
-    | exact htot.of_le (by omega)
+    | fits [htot, hmul]
     | omega
 
 end Cslib.WordRAM.Realization

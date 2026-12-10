@@ -12,17 +12,12 @@ public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.SmoothUni
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.SmoothDiscrete
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.SmoothJohnsonIOP
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.SmoothJohnsonROM
-public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryUnique
-public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryDiscrete
-public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryJohnsonIOP
-public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryJohnsonROM
 
 /-!
-# Smooth & Binary Summed Batched FRI IOP Soundness, Closed-Form Bounds, and BCS-FRI ROM Composition
+# Smooth Summed Batched FRI IOP Soundness, Closed-Form Bounds, and BCS-FRI ROM Composition
 
 This facade re-exports the batched FRI soundness and BCS-FRI ROM composition modules
-(`SmoothBridge`, `SmoothUnique`, `SmoothDiscrete`, `SmoothJohnsonIOP`, `SmoothJohnsonROM`,
-`BinaryBridge`, `BinaryUnique`, `BinaryDiscrete`, `BinaryJohnsonIOP`, and `BinaryJohnsonROM`),
+(`SmoothBridge`, `SmoothUnique`, `SmoothDiscrete`, `SmoothJohnsonIOP`, and `SmoothJohnsonROM`),
 combining the round-`0` unweighted affine-word escape bounds of
 `CslibFrontier.Crypto.Protocols.FRI.BatchSoundness` with the per-round telescoping degree-`(l⁽ⁱ⁾-1)`
 curve folding budgets of `CslibFrontier.Crypto.Protocols.FRI.Soundness` and
@@ -32,8 +27,8 @@ bounds `Cslib.Crypto.Protocols.BCS.iopCommitPhase_map_true_le_sum` and
 (`CslibFrontier.Crypto.Protocols.BCS.Interactive`), yielding unconditional whole-protocol
 commit-phase, interactive IOP, and adaptive two-channel BCS random-oracle soundness upper bounds
 for the `(params.m + 2)`-round smooth batched FRI protocol
-`Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP` (per-round folding arity `l⁽ⁱ⁾ = 2 ^ stepLog i ≥ 2`)
-and its binary 2-to-1 specialization `Cslib.Crypto.Protocols.FRI.friBatchIOP` across the
+`Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP` (per-round folding arity `l⁽ⁱ⁾ = 2 ^ stepLog i ≥ 2`,
+including binary 2-to-1 schedules via `FRISmoothParams.binary`) across the
 unique-decoding, discrete Guruswami–Sudan, closed-form Johnson, and `η`-gap regimes
 ([BenSassonCarmonIshaiKoppartySaraf2020], accepted *Journal of the ACM* 2023 manuscript,
 Section 8.2 on printed pp. 36–40 and Section 8.2.1 on printed pp. 41–43;
@@ -98,8 +93,8 @@ Section 8.2 on printed pp. 36–40 and Section 8.2.1 on printed pp. 41–43;
   (`(2 - 1 / 2 ^ totalLog) * 115200 * (2 ^ d) ^ 2 / (ρ * η ^ 6 * |F|)`, using `η` directly rather
   than `min(η, √ρ / 20)` in Eq. (1.3)) are this library's **original explicit Siegel finite bounds**
   for smooth per-round folding arity `l⁽ⁱ⁾ = 2 ^ stepLog i ≥ 2` (specializing to binary `l⁽ⁱ⁾ = 2`
-  with `(2 - 1 / 2 ^ m)` via `FRIParams.toSmooth`; `mJ ≥ 1` vs. the paper's `m ≥ 3`), not uniformly
-  smaller at small `mJ` than the displayed `(m + 1 / 2) ^ 7 / (2 * ρ ^ (3 / 2))` +
+  with `(2 - 1 / 2 ^ m)` via `FRISmoothParams.binary`; `mJ ≥ 1` vs. the paper's `m ≥ 3`), not
+  uniformly smaller at small `mJ` than the displayed `(m + 1 / 2) ^ 7 / (2 * ρ ^ (3 / 2))` +
   `(2 * m + 1) * (|D⁰| + 1) / √ρ · ∑ l⁽ⁱ⁾` expressions of JACM Lemma 8.2 / Theorem 8.3. Exact
   correspondence with the paper's displayed constants remains open on `#5968`.
 
@@ -108,21 +103,17 @@ Section 8.2 on printed pp. 36–40 and Section 8.2.1 on printed pp. 41–43;
 * `Cslib.Crypto.Protocols.FRI.friSmoothBatchRoundEscape`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchSumError`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchFinalPasses`,
-  `Cslib.Crypto.Protocols.FRI.friSmoothBatchCommitGame` (and binary counterparts
-  `friBatchRoundEscape`, `friBatchSumError`, `friBatchFinalPasses`, `friBatchCommitGame`).
+  `Cslib.Crypto.Protocols.FRI.friSmoothBatchCommitGame`.
 * `Cslib.Crypto.Protocols.FRI.friSmoothBatchUniqueCommitError`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchJohnsonCommitError`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchJohnsonEtaCommitError`: closed-form
-  `(2 - 1 / 2 ^ totalLog)` smooth batched commit-phase error bounds (and binary `(2 - 1 / 2 ^ m)`
-  counterparts `friBatchUniqueCommitError`, `friBatchJohnsonCommitError`,
-  `friBatchJohnsonEtaCommitError`).
+  `(2 - 1 / 2 ^ totalLog)` smooth batched commit-phase error bounds.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.FRI.friSmoothBatchCommitRound_escape_le_of_weightedCurveEscapePerRound`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchCommitGame_le_of_escape`,
-  `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP_interactiveGame_le_of_escape` (and binary
-  corollaries).
+  `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP_interactiveGame_le_of_escape`.
 * `Cslib.Crypto.Protocols.FRI.friSmoothBatchCommitGame_proximity_le_of_unique`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchCommitGame_le_of_johnson_discrete`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchCommitGame_proximity_le_of_johnson`,
@@ -131,7 +122,7 @@ Section 8.2 on printed pp. 36–40 and Section 8.2.1 on printed pp. 41–43;
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchCommitGame_le_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchCommitGame_le_of_johnson_eta`: unconditional integer-`e`
   and real-`α` (`⌊α₀ * 2 ^ d⌋₊`) smooth batched commit-phase upper bounds in the setting of
-  Lemma 8.2 (with binary corollaries).
+  Lemma 8.2.
 * `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP_interactiveGame_proximity_le_of_unique`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP_interactiveGame_le_of_johnson_discrete`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP_interactiveGame_proximity_le_of_johnson`,
@@ -142,8 +133,7 @@ Section 8.2 on printed pp. 36–40 and Section 8.2.1 on printed pp. 41–43;
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP_sound_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP_interactiveGame_le_of_johnson_eta`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchIOP_sound_of_johnson_eta`: unconditional smooth
-  interactive batched FRI soundness bounds and contrapositives in the setting of Theorem 8.3 (with
-  binary corollaries).
+  interactive batched FRI soundness bounds and contrapositives in the setting of Theorem 8.3.
 * `Cslib.Crypto.Protocols.FRI.friSmoothBatchBCS_romSoundness_bound_of_unique`,
   `FRI.friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_unique`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchBCS_corrAgree_romSoundness_bound_of_unique`,
@@ -155,7 +145,7 @@ Section 8.2 on printed pp. 36–40 and Section 8.2.1 on printed pp. 41–43;
   `FRI.friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_johnson_eta`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBatchBCS_corrAgree_romSoundness_bound_of_johnson`,
   `FRI.friSmoothBatchBCS_corrAgree_romSoundness_bound_of_prover_verifier_of_johnson`: adaptive
-  two-channel smooth batched BCS-FRI ROM soundness bounds (with binary corollaries).
+  two-channel smooth batched BCS-FRI ROM soundness bounds.
 
 ## References
 

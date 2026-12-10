@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Bipartite
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.SymmDiff
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF
@@ -19,6 +20,7 @@ import CslibFrontier.Probability.Product
 import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Testing bipartiteness in the dense graph model
@@ -480,17 +482,11 @@ private theorem two_pow_mul_one_sub_pow_le {ε : ℝ} (hε : ε ≤ 1) {s m : �
     (2 : ℝ) ^ s * (1 - ε) ^ m ≤ 1 / 8 := by
   have h₁ : (1 - ε) ^ m ≤ Real.exp (-ε) ^ m :=
     pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg ε) m
-  have h₂ : Real.exp (-ε) ^ m ≤ Real.exp (-1) ^ (s + 3) := by
-    rw [← Real.exp_natCast_mul, ← Real.exp_natCast_mul, Real.exp_le_exp]
-    cast_linarith
-  have h₃ : Real.exp (-1) ≤ 1 / 2 := by
-    rw [Real.exp_neg, inv_eq_one_div, div_le_div_iff₀ (Real.exp_pos 1) (by norm_num)]
-    linarith [Real.add_one_le_exp (1 : ℝ)]
-  have h₄ : Real.exp (-1) ^ (s + 3) ≤ (1 / 2) ^ (s + 3) :=
-    pow_le_pow_left₀ (Real.exp_pos _).le h₃ _
-  calc (2 : ℝ) ^ s * (1 - ε) ^ m ≤ 2 ^ s * (1 / 2) ^ (s + 3) :=
-        mul_le_mul_of_nonneg_left (h₁.trans (h₂.trans h₄)) (by positivity)
-    _ = 1 / 8 := by rw [pow_add, ← mul_assoc, ← mul_pow]; norm_num
+  have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+  have hsm : ((s : ℝ) + 3) * Real.log 2 ≤ (s : ℝ) + 3 :=
+    mul_le_of_le_one_right (by positivity) (by real_log [h2e])
+  have hm' : (s : ℝ) + 3 ≤ (m : ℝ) * ε := by cast_linarith
+  exact (mul_le_mul_of_nonneg_left h₁ (by positivity)).trans (by real_log)
 
 omit [Fintype V] [DecidableEq V] in
 /-- Positivity of the proximity parameter from the sample-size condition. -/
@@ -596,19 +592,14 @@ theorem bipartiteTester_succ (n' s m : ℕ) :
 /-- A run asks `m (2 s + 1)` queries. -/
 theorem isQueryBounded_bipartiteRun (n' s m : ℕ) :
     ProbOracleComp.IsQueryBounded (bipartiteRun n' s m) (m * (2 * s + 1)) := by
-  have h := (ProbOracleComp.IsQueryBounded.sample
-      (spec := pairSpec (Fin (n' + 1))) (OracleComp.replicateFin s (ProbComp.unifFin n'))).bind
-    fun u => (ProbOracleComp.IsQueryBounded.sample
-      (spec := pairSpec (Fin (n' + 1))) (OracleComp.replicateFin m (ProbComp.unifFin n'))).bind
-    fun x => (ProbOracleComp.IsQueryBounded.sample
-      (spec := pairSpec (Fin (n' + 1))) (OracleComp.replicateFin m (ProbComp.unifFin n'))).bind
-    fun y => (OracleComp.isCostBounded_pi fun k => OracleComp.isCostBounded_pi fun i =>
-      isQueryBounded_queryAdj (x k) (u i)).bind
-    fun a => (OracleComp.isCostBounded_pi fun k => OracleComp.isCostBounded_pi fun i =>
-      isQueryBounded_queryAdj (y k) (u i)).bind
-    fun b => (OracleComp.isCostBounded_pi fun k => isQueryBounded_queryAdj (x k) (y k)).bind
-    fun c => OracleComp.IsCostBounded.pure (bipAccept a b c) 0
-  refine OracleComp.IsCostBounded.mono h ?_
+  refine ProbOracleComp.isCostBounded_sample_bind fun u =>
+    ProbOracleComp.isCostBounded_sample_bind fun x =>
+      ProbOracleComp.isCostBounded_sample_bind fun y => ?_
+  refine ((OracleComp.isCostBounded_pi fun k => OracleComp.isCostBounded_pi fun i =>
+    isQueryBounded_queryAdj (x k) (u i)).bind fun _ =>
+    (OracleComp.isCostBounded_pi fun k => OracleComp.isCostBounded_pi fun i =>
+      isQueryBounded_queryAdj (y k) (u i)).bind fun _ =>
+      (OracleComp.isCostBounded_pi fun k => isQueryBounded_queryAdj (x k) (y k)).bind_pure).mono ?_
   ring_nf
   omega
 

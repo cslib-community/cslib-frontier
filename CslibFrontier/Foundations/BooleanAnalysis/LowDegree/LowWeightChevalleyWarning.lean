@@ -17,7 +17,6 @@ public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.FieldTheory.ChevalleyWarning
 import Mathlib.LinearAlgebra.Dual.Lemmas
@@ -583,7 +582,6 @@ theorem exists_commonSolution_hammingDist_le (F : κ → MvPolynomial ι (ZMod 2
     ∃ x : ι → Bool, x ≠ x₀ ∧ IsCommonSolution F x ∧ hammingDist x x₀ ≤ w := by
   let shift : ι → MvPolynomial ι (ZMod 2) :=
     fun i => MvPolynomial.X i + MvPolynomial.C (bitVal (ZMod 2) (x₀ i))
-  have hshift_deg (i : ι) : (shift i).totalDegree ≤ 1 := by total_degree
   let F' : κ → MvPolynomial ι (ZMod 2) := fun k => MvPolynomial.aeval shift (F k)
   have heval_poly (p : MvPolynomial ι (ZMod 2)) (z : ι → Bool) :
       evalCubeHom ι (ZMod 2) (MvPolynomial.aeval shift p) z =
@@ -598,16 +596,15 @@ theorem exists_commonSolution_hammingDist_le (F : κ → MvPolynomial ι (ZMod 2
       rw [hp]
   have h0' : IsCommonSolution F' 0 := fun k => by rw [heval_poly, zero_add]; exact hx₀ k
   have hD : cumulativeDegree F' ≤ cumulativeDegree F :=
-    sum_le_sum fun k _ => MvPolynomial.totalDegree_aeval_le hshift_deg (F k)
+    sum_le_sum fun k _ => by total_degree
   have hΔ : nonlinearDegree F' ≤ nonlinearDegree F :=
     calc (∑ k with 1 < (F' k).totalDegree, (F' k).totalDegree)
         ≤ ∑ k with 1 < (F k).totalDegree, (F' k).totalDegree :=
           sum_le_sum_of_subset fun k hk => by
-            have hle : (F' k).totalDegree ≤ (F k).totalDegree :=
-              MvPolynomial.totalDegree_aeval_le hshift_deg (F k)
+            have hle : (F' k).totalDegree ≤ (F k).totalDegree := by total_degree
             simp only [mem_filter, mem_univ, true_and] at hk ⊢; omega
       _ ≤ nonlinearDegree F :=
-          sum_le_sum fun k _ => MvPolynomial.totalDegree_aeval_le hshift_deg (F k)
+          sum_le_sum fun k _ => by total_degree
   have hball : #{S : Finset ι | #S ≤ nonlinearDegree F' / 2} ≤
       #{S : Finset ι | #S ≤ nonlinearDegree F / 2} :=
     card_le_card fun S hS => by

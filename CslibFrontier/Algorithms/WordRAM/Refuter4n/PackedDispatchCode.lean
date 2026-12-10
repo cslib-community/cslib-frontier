@@ -143,7 +143,6 @@ private def tagTest (k : ℕ) (pos neg : Code .standard 32) : Code .standard 32 
 private theorem exec_loadTag {w k : ℕ} (x : Data 32) (hk : Fits w k) :
     ∃ y, ExecWithin w (ram[ dT ← #k ] : Code .standard 32) x y 1 ∧ y.mem = x.mem ∧
       y.regs dT = k ∧ ∀ i : Fin 32, i ≠ dT → y.regs i = x.regs i := by
-  refine WP.exists_execWithin ?_
   wram_exec *
   exact ⟨rfl, by wram_simp, fun i h₁ => by wram_simp [h₁]⟩
 
@@ -195,7 +194,6 @@ private theorem exec_eqnArg {w N e : ℕ} (x : Data 32) (hN : x.regs Reg.argN = 
     (hv : x.regs Reg.passVar = e) (hf : Fits w (N + e)) :
     ∃ y, ExecWithin w eqnArg x y 1 ∧ y.mem = x.mem ∧ y.regs Reg.tmp₁ = N + e ∧
       ∀ i : Fin 32, i ≠ Reg.tmp₁ → y.regs i = x.regs i := by
-  refine WP.exists_execWithin ?_
   wram_exec * [eqnArg]
   exact ⟨rfl, by wram_simp, fun i h₁ => by wram_simp [h₁]⟩
 
@@ -204,7 +202,6 @@ private theorem exec_pairArgs {w G p : ℕ} (x : Data 32) (hv : x.regs Reg.passV
     ∃ y, ExecWithin w pairArgs x y 3 ∧ y.mem = x.mem ∧ y.regs Reg.passVar = p ∧
       y.regs Reg.argQ = G ∧
       ∀ i : Fin 32, i ≠ dT → i ≠ Reg.passVar → i ≠ Reg.argQ → y.regs i = x.regs i := by
-  refine WP.exists_execWithin ?_
   wram_exec * [pairArgs]
   exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ h₃ => by wram_simp [h₁, h₂, h₃]⟩
 

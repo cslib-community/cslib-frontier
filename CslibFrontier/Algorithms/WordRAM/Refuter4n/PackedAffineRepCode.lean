@@ -13,7 +13,6 @@ import CslibFrontier.Computability.WordRAM.ListArray
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
@@ -569,13 +568,10 @@ theorem exec_evalAuxCode {w b N E n y a : ℕ} {P : PackedState} (x : Data 32)
       ∀ c, (c < Z ∨ Z + E + N + 1 ≤ c) → z.mem c = x.mem c := by
     refine WP.exists_execWithin ?_
     wram_exec * [evalAuxCode, auxStart, hb, hN, hE, hn, hI.params, hs₁, hs₂]
-    refine WP.loop_count (N := E + N) (T := 16)
-      (fun j z => z.regs eW = (L j).length ∧ Block.HoldsList Z (L j) z.mem ∧
-        ∀ c, (c < Z ∨ Z + j ≤ c) → z.mem c = x.mem c)
-      (by decide) (by wram_simp) (by wram_simp [Nat.zero_le])
-      ⟨by wram_simp; rfl, by wram_simp; exact Block.holdsList_nil _ _, fun _ _ => rfl⟩ ?_ ?_
+    wram_loop_count (fun j z => z.regs eW = (L j).length ∧ Block.HoldsList Z (L j) z.mem ∧
+        ∀ c, (c < Z ∨ Z + j ≤ c) → z.mem c = x.mem c) limit (E + N) cost 16
+    · exact ⟨rfl, Block.holdsList_nil _ _⟩
     · intro K hlt _ mem hK ⟨hk, hrec, hfr⟩
-      wram_simp at hK hk hrec hfr
       have hkK := hLle K
       have hhv : K < E → mem (Q + K) = P.eqnRows.getD K 0 := fun hKE => by
         rw [hfr _ (.inl (by omega))]; exact hI.eqnRow (e := K) (by omega)
@@ -593,7 +589,6 @@ theorem exec_evalAuxCode {w b N E n y a : ℕ} {P : PackedState} (x : Data 32)
       | some v =>
         exact ⟨hrec.append_one v, fun c hc => by dsimp only; update_simp; exact hfr c (by omega)⟩
     · intro v₁ m₁ hK₁ ⟨k₁, rec₁, fr₁⟩
-      wram_simp at hK₁ k₁ rec₁ fr₁
       set W := L (E + N) ++ [unitWord N a false] with hW
       have hWlen : W.length = (L (E + N)).length + 1 := by simp [hW]
       have hkle := hLle (E + N)
@@ -767,15 +762,13 @@ theorem exec_findAffineRepCode {w b N E n a : ℕ} {P : PackedState} (x : Data 3
   rw [htop] at m₂
   have hs : x₂.regs Reg.result = cst.toNat := by rw [s₂, pEvaluateAux_eq_N]
   wram_exec * [farInit, hs]
-  refine WP.loop_count (N := N) (T := evalAuxTime N E + 9)
-    (fun j z => z.regs Reg.tmp₂ = M j ∧
+  wram_loop_count (fun j z => z.regs Reg.tmp₂ = M j ∧
       ∀ c, (c < b + 5 + 3 * N + E + n + 2 * N ∨
         b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → z.mem c = x.mem c)
-    (hbody_pres _ (by decide) (by decide) (by decide))
-    (by wram_simp [r₂ Reg.argN (by decide), hN]) (by wram_simp [Nat.zero_le])
-    ⟨by wram_simp; rfl, fun c hc => by wram_simp [m₂ c hc]⟩ ?_ ?_
+    limit N cost (evalAuxTime N E + 9) [r₂ Reg.argN (by decide), hN]
+  · exact hbody_pres _ (by decide) (by decide) (by decide)
+  · exact ⟨rfl, m₂⟩
   · intro j hlt v mem hj ⟨hS, hm⟩
-    wram_simp at hj hS hm
     have hIz : Stored ⟨b, N, E, n⟩ P mem :=
       hI.of_eq_below hgl hel.le hpl hk
         fun c hc => hm c (.inl (by dsimp only [Layout.top] at hc; omega))

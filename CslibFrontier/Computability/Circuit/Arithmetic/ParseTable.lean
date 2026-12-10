@@ -137,11 +137,7 @@ theorem totalDegree_coeff_table_le (d : ℕ) (hd : 1 ≤ d) (g : Fin (s + 1))
   induction d using Nat.strong_induction_on generalizing g μ with
   | _ d ih =>
     match d, hd with
-    | 1, _ =>
-      rw [table_one, coeff_sum]
-      total_degree
-      rw [coeff_C_mul, coeff_X]
-      split_ifs <;> total_degree
+    | 1, _ => total_degree [table_one, coeff_sum, coeff_C_mul, coeff_X]
     | d + 2, _ =>
       classical
       rw [table_add_two]

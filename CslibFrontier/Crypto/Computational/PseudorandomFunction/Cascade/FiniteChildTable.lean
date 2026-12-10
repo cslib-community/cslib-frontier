@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingLaw
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Finite channel tables for cascade routing
@@ -145,11 +146,8 @@ theorem runWith_cascadeChildChannelOracle_eq_finite {α : Type} {count width n :
       (completeChannels count source) List.length (fun rem rows => rows.length + rem ≤ count)
       (fun _ _ h => by omega) (finiteStep source) (s := []) (by simp)).1
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def,
-    ← ProbOracleComp.runWith_eq_run_interpret] at hmap
-  change (ProbOracleComp.runWith (cascadeChildChannelOracle source) program []).bind
-      (fun x => (completeChannels count source x.2).map (Function.const _ x.1)) = _ at hmap
-  simp only [PMF.map_const, completeChannels, List.getElem?_nil, RandomOracle.complete_empty,
-    List.length_nil] at hmap
-  simpa only [PMF.map, Function.comp_def] using hmap
+    ← ProbOracleComp.runWith_eq_run_interpret, Probability.PMF.bind_map_const,
+    completeChannels, List.getElem?_nil, RandomOracle.complete_empty, List.length_nil] at hmap
+  exact hmap
 
 end Cslib.Crypto

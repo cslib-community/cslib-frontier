@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Quantum Singleton and non-degenerate Quantum Hamming bounds
@@ -135,13 +136,7 @@ theorem rank_le_rank_partialTraceRight_mul_card [Finite α] [Fintype β]
         simp only [ite_true]
         ring
       simp_rw [hterm]
-      simp only [dotProduct, mulVec, Pi.star_apply, σ, partialTraceRight_apply]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum, Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Finset.sum_mul, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun i' _ => by ring
+      sum_ring [dotProduct, mulVec, Pi.star_apply, σ, partialTraceRight_apply]
     have hdot_k : star (δ k) ⬝ᵥ (ρ *ᵥ δ k) = 0 :=
       (Finset.sum_eq_zero_iff_of_nonneg fun j _ =>
         hρ.dotProduct_mulVec_nonneg (δ j)).mp hdot_sum k (Finset.mem_univ k)
@@ -216,8 +211,7 @@ private theorem rank_smul_one_kronecker [Fintype α] [Finite β] [DecidableEq α
     simp only [M, mulVec, dotProduct, kroneckerMap_apply, Matrix.smul_apply, Matrix.one_apply,
       smul_eq_mul, Fintype.sum_prod_type]
     rw [Finset.sum_eq_single_of_mem i (Finset.mem_univ i) (fun i' _ hi' => by simp [Ne.symm hi'])]
-    simp only [ite_true, mul_one, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun j' _ => by ring
+    sum_ring [ite_true]
   let e : LinearMap.range M.mulVecLin ≃ₗ[ℂ] (α → LinearMap.range A.mulVecLin) :=
     { toFun := fun w i =>
         ⟨fun j => w.val (i, j), by
@@ -227,8 +221,7 @@ private theorem rank_smul_one_kronecker [Fintype α] [Finite β] [DecidableEq α
           have hj := congrFun hv (i, j)
           rw [Matrix.mulVecLin_apply, hmulVec] at hj
           rw [Matrix.mulVecLin_apply, ← hj]
-          simp only [mulVec, dotProduct, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j' _ => by ring⟩
+          sum_ring [mulVec, dotProduct]⟩
       invFun := fun g =>
         ⟨fun p => (g p.1).val p.2, by
           choose u hu using fun i => (g i).property

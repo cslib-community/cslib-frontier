@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
-public import CslibFrontier.Computability.Circuit.Arithmetic.DeterminantalComplexity
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Formula
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
-import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.ENat.Lattice
@@ -182,10 +180,10 @@ theorem HasDeterminantalRepresentation.hasBorderDeterminantalRepresentation {f :
     {m : ℕ} (h : HasDeterminantalRepresentation f m) :
     HasBorderDeterminantalRepresentation f m := by
   obtain ⟨A, hA, rfl⟩ := h
-  refine ⟨MvPolynomial.map HahnSeries.C A.det, approximates_map_C A.det,
-    A.map (MvPolynomial.map HahnSeries.C), fun i j => (totalDegree_map_le _ _).trans (hA i j), ?_⟩
-  rw [RingHom.map_det]
-  rfl
+  let φ : MvPolynomial σ K →+* MvPolynomial σ K⸨X⸩ :=
+    MvPolynomial.map (HahnSeries.C : K →+* K⸨X⸩)
+  exact ⟨φ A.det, approximates_map_C A.det,
+    A.map φ, fun i j => (totalDegree_map_le _ _).trans (hA i j), (φ.map_det A).symm⟩
 
 /-- Border determinantal complexity never exceeds exact determinantal complexity. -/
 theorem borderDeterminantalComplexity_le_determinantalComplexity (f : MvPolynomial σ K) :
@@ -350,7 +348,6 @@ private theorem exists_laurentPolynomial_trunc (u : MvPolynomial σ K⸨X⸩) (T
   let u' : MvPolynomial σ K[T;T⁻¹] := ∑ d ∈ u.support, monomial d (truncate T (u.coeff d))
   refine ⟨u', ?_, ?_⟩
   · total_degree
-    exact le_totalDegree ‹_›
   · intro d i hi
     rw [AddMonoidAlgebra.coeff_sub_apply, coeff_map, HahnSeries.coeff_sub]
     have hcoeff : u'.coeff d = if d ∈ u.support then truncate T (u.coeff d) else 0 := by
@@ -495,9 +492,7 @@ theorem HasBorderDeterminantalRepresentation.of_affine_subst {g : MvPolynomial �
   obtain ⟨A, hA, hQ⟩ := hasBorderDeterminantalRepresentation_iff_exists_matrix.1 hg
   let ρ' : τ → MvPolynomial σ K⸨X⸩ := fun j => MvPolynomial.map HahnSeries.C (ρ j)
   refine hasBorderDeterminantalRepresentation_iff_exists_matrix.2
-    ⟨A.map (aeval ρ'), fun i j =>
-      (totalDegree_aeval_le (fun k => (totalDegree_map_le _ _).trans (hρ k)) (A i j)).trans
-        (hA i j), ?_⟩
+    ⟨A.map (aeval ρ'), fun i j => by total_degree [Matrix.map_apply], ?_⟩
   have hdet : (A.map (aeval ρ')).det = aeval ρ' A.det := by
     rw [AlgHom.map_det]
     rfl

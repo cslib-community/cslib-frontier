@@ -11,10 +11,9 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedSchedule
 public import CslibFrontier.Probability.UniformNat
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.MatrixExtraction
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.Pseudoentropy.LabelExtraction
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Executable extraction of repeated labels
@@ -121,12 +120,9 @@ theorem isPPTOn_extractedWordTest {α : Type} {input : α ↪ List Bool} {count 
             (ofList (count input.1) bits)) input.2
         test input.1
           (result.1, List.ofFn (extractedSeed result), List.ofFn (extractedDigest result))) := by
-  let sampleEnc := encList (encProd encBits encBool)
-  let resultEnc := encProd (encList encBits) (encProd encBits encBits)
-  have hparam := ComputableInPolyTime.fst input sampleEnc
-  have hword := (isPPTOn_extractWordLabels (hcount.comp hparam) (houtput.comp hparam)
-    (.snd input sampleEnc)).bind_with (second := fun p => test p.1)
-    (htest.preprocess ((hparam.comp (.fst _ resultEnc)).prod (.snd _ resultEnc)))
+  have hword : IsPPTOn (encProd input encLabeledSamples) encBool
+      (fun p => extractWordLabels (count p.1) (outputBits p.1) p.2 >>= test p.1) := by
+    realize_ppt
   refine hword.congr fun input => ?_
   simp only [pmf_norm, eval_extractWordLabels]
 
@@ -167,8 +163,6 @@ theorem SamplablePair.HasGapWithAdvice.extract_indexed_word_labels {pair : Sampl
       (ProbComp.eval (extractWordLabelsIdeal (Prod.fst <$> pair.sample n) (count n)
         (outputBits n (choose n)) >>= test (n, advice n) (choose n)))) := by
   let count := realization.sampleCount inverseSlack
-  have hcount := realization.isPolyTime_sampleCount hslack
-  have hn := (ComputableInPolyTime.fst (encProd encUnary encBits) encUnary).fst'
   have h := hpair.extract_indexed_labels_of_isPPTOn realization choose
     (inverseSlack := inverseSlack)
     (fun n i => ProbComp.uniform (BitString (outputBits n i * count n)))
@@ -179,7 +173,7 @@ theorem SamplablePair.HasGapWithAdvice.extract_indexed_word_labels {pair : Sampl
       (count := fun input : (ℕ × List Bool) × ℕ => count input.1.1)
       (outputBits := fun input : (ℕ × List Bool) × ℕ => outputBits input.1.1 input.2)
       (fun input : (ℕ × List Bool) × ℕ => test input.1 input.2) htest
-      (hcount.comp hn) (houtput.comp (hn.prod (.snd _ encUnary))))
+      (by realize_ppt) (by realize_ppt))
     hcandidates hslack hnumerator hdensity hchoose hvalid
     (fun n i => by simpa only [ProbComp.eval_uniform, ofList_ofFn] using
       LinearHash.isTwoUniversal_flat (count n) (outputBits n i)) hbudget
@@ -220,13 +214,10 @@ theorem SamplablePair.HasGapWithAdvice.extract_word_labels {pair : SamplablePair
         test (n, advice n) result))
       (ProbComp.eval (extractWordLabelsIdeal (Prod.fst <$> pair.sample n) (count n)
         (outputBits n) >>= test (n, advice n)))) := by
-  have hn := ComputableInPolyTime.fst encUnary encUnary
-  have houter := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encUnary)
-    (encProd (encList encBits) (encProd encBits encBits))
   exact hpair.extract_indexed_word_labels realization (fun _ => 0)
     (outputBits := fun n _ => outputBits n) (numerator := fun n _ => numerator n)
-    (.const 1) (houtput.comp hn) hslack (hnumerator.comp hn) hdensity
+    (.const 1) (by realize_ppt) hslack (by realize_ppt) hdensity
     (Eventually.of_forall (by intro n; decide)) hvalid hbudget (fun a _ => test a)
-    (htest.preprocess (houter.fst'.prod (.snd _ _)))
+    (by realize_ppt)
 
 end Cslib.Crypto.Pseudoentropy

@@ -240,6 +240,14 @@ theorem holdsFactorList_append {base : ℕ} {fs gs : List (FactorTable ℕ ℕ)}
     rw [ih, heq]
     exact and_assoc.symm
 
+/-- Descriptor `k` of a factor-descriptor list. -/
+theorem HoldsFactorList.getElem {base : ℕ} {fs : List (FactorTable ℕ ℕ)}
+    {s : Memory.State} (h : HoldsFactorList base fs s) {k : ℕ} (hk : k < fs.length) :
+    HoldsFactor (base + 4 * k) fs[k] s := by
+  rw [← List.take_append_drop k fs, holdsFactorList_append, List.drop_eq_getElem_cons hk,
+    List.length_take_of_le hk.le] at h
+  exact h.2.1
+
 theorem allDataBelow_append {F base : ℕ} {fs gs : List (FactorTable ℕ ℕ)}
     {s : Memory.State} :
     AllDataBelow F base (fs ++ gs) s ↔

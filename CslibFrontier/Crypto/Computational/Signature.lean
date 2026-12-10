@@ -13,9 +13,10 @@ public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Tactic.RealizePPT
@@ -261,24 +262,17 @@ private theorem isPPTOn_run_guardedSigningOracle
               else
                 return ([], queried)))
           (adversary caller.1 caller.2.1)).run []) := by
-  apply hadversary.run_interpret_preprocess_of_bounded_growth (operationEncoding := encFinEnum Unit)
+  apply hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
     (initial := fun _ => ([] : List (List Bool)))
-    (growth := fun _ query => 2 * query.length + 2)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (fun _ _ => True) (fun _ => trivial)
-    (by
-      have hpb : ComputableInPolyTime
-          (fun pair : (ℕ × (List Bool × List Bool)) × List Bool => 2 * pair.2.length + 2)
-          (encProd encKeyPairInput encBits) encUnary := by realize_ppt
-      simpa only [encUnary_apply, List.length_replicate] using hpb.polyBounded_length)
-  intro caller request queried _ result hresult
+    (entryBound := fun _ query => query.length)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by growth_poly)
+  intro caller request queried result hresult
   split_ifs at hresult
   · supp_cases hresult with ⟨sig, _, rfl⟩
-    refine ⟨trivial, ?_⟩
-    simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
-    lia
+    exact Or.inr ⟨request.2, rfl, le_rfl⟩
   · supp_cases hresult
-    exact ⟨trivial, by lia⟩
+    exact Or.inl rfl
 
 /-- Running an oracle-PPT forger against `signingOracleOn (adm n) sign` is uniformly strict PPT in
 the unary security parameter `n`, public/auxiliary input, and secret key, when the message space

@@ -78,8 +78,7 @@ private theorem cutoffPolynomial_natDegree (cuts : List (Fin (n + 1))) :
   induction cuts with
   | nil => simp [cutoffPolynomial]
   | cons c cuts ih =>
-      simp only [cutoffPolynomial, List.length_cons]
-      nat_degree
+      nat_degree [cutoffPolynomial, List.length_cons]
 
 private theorem cutoffPolynomial_sign (cuts : List (Fin (n + 1))) (i : Fin n) :
     0 < signVal (cutoffWord cuts i) * (cutoffPolynomial cuts).eval (i.val : ℝ) := by

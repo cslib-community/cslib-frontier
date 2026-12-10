@@ -20,7 +20,6 @@ import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.Faithful
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Field.Subfield.Defs
@@ -34,6 +33,8 @@ import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Vandermonde
+import Mathlib.RingTheory.Algebraic.Integral
+import Mathlib.RingTheory.AlgebraicIndependent.Transcendental
 import Mathlib.RingTheory.Coprime.Lemmas
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
 import Mathlib.Tactic.Linarith
@@ -88,6 +89,8 @@ checked against original printings.
 
 * `MvPolynomial.algebraicIndependent_of_exists_jacobian_minor_ne_zero`
 * `MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP`
+* `MvPolynomial.aeval_map_eq_zero_iff_of_max_algebraicIndependent`
+* `MvPolynomial.aeval_map_ne_zero_of_bounded_algebraicIndependent`
 * `MvPolynomial.exists_coordFreezeHom_aeval_eq_zero_iff`
 * `MvPolynomial.bmsVandermondeHom`
 * `MvPolynomial.exists_bmsVandermondeHom_aeval_eq_zero_iff`
@@ -140,30 +143,6 @@ private theorem totalDegree_eq_of_associated {σ F : Type*} [Field F]
     rw [totalDegree_mul_of_isDomain hp hu,
       (isUnit_iff_totalDegree_eq_zero_of_ne_zero hu).mp u.isUnit, add_zero]
 
-private theorem pderiv_ne_zero_of_coeff_ne_zero {σ F : Type*} [Field F]
-    {g : MvPolynomial σ F} {d : σ →₀ ℕ} {i : σ} (hd : g.coeff d ≠ 0)
-    (hdi_pos : 0 < d i) (hcast_ne : ((d i : ℕ) : F) ≠ 0) :
-    pderiv i g ≠ 0 := by
-  classical
-  intro h0
-  let s : σ →₀ ℕ := d - Finsupp.single i 1
-  have hs_add : s + Finsupp.single i 1 = d := by
-    ext j
-    simp only [s, Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-      Finsupp.single_apply]
-    by_cases hij : i = j
-    · subst hij; simp only [↓reduceIte]; omega
-    · simp only [hij, ↓reduceIte, tsub_zero, add_zero]
-  have hsi : s i + 1 = d i := by
-    have := congrArg (fun f : σ →₀ ℕ => f i) hs_add
-    simpa only [Finsupp.add_apply, Finsupp.single_eq_same] using this
-  have hcoeff := congrArg (fun q : MvPolynomial σ F => q.coeff s) h0
-  rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_pderiv, hs_add] at hcoeff
-  have hcast' : ((s i : F) + 1) ≠ 0 := by
-    rw [← Nat.cast_one, ← Nat.cast_add, hsi]
-    exact hcast_ne
-  exact mul_ne_zero hd hcast' hcoeff
-
 end Helpers
 
 /-! ### Section 1: Universal Separable Jacobi Soundness Over Every Field -/
@@ -212,11 +191,8 @@ private theorem exists_smaller_relation_of_forall_pderiv_eq_zero
   have hmul_divP : ∀ d ∈ g.support, p • divP d = d := fun d hd => Finsupp.ext fun i => by
     simp only [Finsupp.smul_apply, divP, Finsupp.mapRange_apply, smul_eq_mul]
     refine Nat.mul_div_cancel' ?_
-    rcases eq_or_ne (d i) 0 with hdi | hdi
-    · exact hdi ▸ dvd_zero p
-    · exact (CharP.cast_eq_zero_iff F p (d i)).mp <| by_contra fun hcast =>
-        pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd)
-          (Nat.pos_of_ne_zero hdi) hcast (hp0 i)
+    exact (CharP.cast_eq_zero_iff F p (d i)).mp <| by_contra fun hcast =>
+      pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hcast (hp0 i)
   let Fp := pthPowerSubfield F p hp
   let B := Module.Basis.ofVectorSpace ↥Fp F
   let rootP (z : ↥Fp) : F := if z = 0 then 0 else z.property.choose
@@ -639,7 +615,7 @@ theorem algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP
         have hcast_ne : ((d none : ℕ) : F) ≠ 0 := by
           rw [hdn_eq, Ne, CharP.cast_eq_zero_iff F p]
           exact fun hdvd => absurd (Nat.le_of_dvd hδ₀_pos hdvd) (by omega)
-        exact pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) (hdn_eq ▸ hδ₀_pos) hcast_ne
+        exact pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hcast_ne
       have hpnone_deg_lt : (pderiv none R_min).degreeOf none < δ₀ := by
         rw [degreeOf_eq_sup, Finset.sup_lt_iff hδ₀_pos]
         intro μ hμ
@@ -661,6 +637,165 @@ theorem algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP
         exact hc_ne
 
 end PerronBMSJacobi
+
+/-! ### Section 2b: Faithfulness of Algebra Homomorphisms (BMS Theorem 11) -/
+
+section BMSFaithfulness
+
+variable {F R A ι : Type*} [Field F] [CommRing R] [IsDomain R] [Algebra F R]
+  [CommRing A] [Algebra F A]
+
+omit [IsDomain R] in
+/-- If `Φ ∘ g` is algebraically independent over `F`, then so is `g`. -/
+private theorem algebraicIndependent_of_comp_algHom {κ : Type*} (g : κ → R) (Φ : R →ₐ[F] A)
+    (hΦ : AlgebraicIndependent F (fun i => Φ (g i))) :
+    AlgebraicIndependent F g := by
+  rw [algebraicIndependent_iff] at hΦ ⊢
+  intro Q hQ
+  apply hΦ Q
+  have hcomp : aeval (fun i => Φ (g i)) Q = Φ (aeval g Q) :=
+    (comp_aeval_apply g Φ Q).symm
+  rw [hcomp, hQ, map_zero]
+
+/-- **Faithfulness of algebra homomorphisms (exact form, Theorem 11 "Faithful is useful" in
+[BeeckenMittmannSaxena2013]):** Let `F` be any field, `R` a commutative `F`-algebra
+that is an integral domain, `A` any commutative `F`-algebra, `g : ι → R` a family, and
+`Φ : R →ₐ[F] A`. If `B : Finset ι` achieves the maximum cardinality among `F`-algebraically
+independent subfamilies of `g` and `Φ ∘ g|_B` remains algebraically independent over `F`, then for
+every `P : MvPolynomial ι F`, `Φ (aeval g P) = 0 ↔ aeval g P = 0`. -/
+theorem aeval_map_eq_zero_iff_of_max_algebraicIndependent
+    (g : ι → R) (Φ : R →ₐ[F] A) (B : Finset ι)
+    (hB_max : ∀ S : Finset ι, AlgebraicIndependent F (fun b : S => g b.val) → S.card ≤ B.card)
+    (hΦB_ind : AlgebraicIndependent F (fun b : B => Φ (g b.val)))
+    (P : MvPolynomial ι F) :
+    Φ (aeval g P) = 0 ↔ aeval g P = 0 := by
+  classical
+  constructor
+  · intro hΦf
+    by_contra hf
+    have hB_ind : AlgebraicIndependent F (fun b : B => g b.val) :=
+      algebraicIndependent_of_comp_algHom (fun b : B => g b.val) Φ hΦB_ind
+    let RB : Subalgebra F R := Algebra.adjoin F (Set.range fun b : B => g b.val)
+    -- Every `g i` is algebraic over `RB` by maximality of `B.card`.
+    have hg_alg : ∀ i : ι, IsAlgebraic RB (g i) := by
+      intro i
+      by_cases hi : i ∈ B
+      · exact isAlgebraic_algebraMap
+          (⟨g i, Algebra.subset_adjoin ⟨⟨i, hi⟩, rfl⟩⟩ : RB)
+      · have hnot_ins : ¬ AlgebraicIndependent F (fun b : (insert i B : Finset ι) => g b.val) := by
+          intro hins
+          have hle := hB_max (insert i B) hins
+          rw [Finset.card_insert_of_notMem hi] at hle
+          omega
+        let eOpt : Option B ≃ (insert i B : Finset ι) :=
+          { toFun := Option.elim' ⟨i, Finset.mem_insert_self i B⟩
+              (fun b => ⟨b.val, Finset.mem_insert_of_mem b.property⟩)
+            invFun := fun y =>
+              if h : y.val = i then none
+              else some ⟨y.val, (Finset.mem_insert.mp y.property).resolve_left h⟩
+            left_inv := fun o => by
+              cases o with
+              | none => simp
+              | some b =>
+                have hne : b.val ≠ i := fun h => hi (h ▸ b.property)
+                simp [hne]
+            right_inv := fun y => by
+              by_cases h : y.val = i <;> ext <;> simp [h] }
+        have hnot_opt :
+            ¬ AlgebraicIndependent F (fun o : Option B => o.elim (g i) (fun b : B => g b.val)) := by
+          intro hopt
+          apply hnot_ins
+          have hcomp : (fun b : (insert i B : Finset ι) => g b.val) =
+              (fun o : Option B => o.elim (g i) (fun b : B => g b.val)) ∘ eOpt.symm := by
+            funext y
+            by_cases h : y.val = i <;> simp [eOpt, h]
+          rw [hcomp]
+          exact hopt.comp eOpt.symm eOpt.symm.injective
+        exact not_not.mp fun htr =>
+          hnot_opt ((hB_ind.option_iff_transcendental (g i)).mpr htr)
+    -- Therefore `f := aeval g P` lies in `Subalgebra.algebraicClosure RB R`.
+    have hf_alg : IsAlgebraic RB (aeval g P) := by
+      let algSub : Subalgebra F R := (Subalgebra.algebraicClosure RB R).restrictScalars F
+      have hrange : Set.range g ⊆ (algSub : Set R) := by
+        rintro _ ⟨i, rfl⟩
+        exact hg_alg i
+      have hadj : Algebra.adjoin F (Set.range g) ≤ algSub := Algebra.adjoin_le hrange
+      have hmem : aeval g P ∈ Algebra.adjoin F (Set.range g) := by
+        rw [Algebra.adjoin_range_eq_range_aeval]
+        exact ⟨P, rfl⟩
+      exact hadj hmem
+    -- Extract a nonzero multiple of `f` lying in `RB` (constant-term minimal relation).
+    obtain ⟨r, hr0, c, hrc⟩ := hf_alg.exists_ne_zero_dvd (mem_nonZeroDivisors_of_ne_zero hf)
+    have hΦr : Φ (r : R) = 0 := by
+      have hval : (r : R) = aeval g P * c := hrc
+      rw [hval, map_mul, hΦf, zero_mul]
+    -- Represent `r ∈ RB` as `aeval (g|_B) Q` with `Q ≠ 0`, contradicting `hΦB_ind`.
+    let Q : MvPolynomial B F := hB_ind.aevalEquiv.symm r
+    have hQ0 : Q ≠ 0 := by
+      intro h0
+      apply hr0
+      have := congrArg hB_ind.aevalEquiv h0
+      simpa [Q] using this
+    have hQr : aeval (fun b : B => g b.val) Q = (r : R) := by
+      have h1 : hB_ind.aevalEquiv Q = r := hB_ind.aevalEquiv.apply_symm_apply r
+      exact congrArg (Subtype.val : RB → R) h1
+    have hΦQ : aeval (fun b : B => Φ (g b.val)) Q = 0 := by
+      rw [← comp_aeval_apply (fun b : B => g b.val) Φ Q, hQr, hΦr]
+    exact hQ0 (algebraicIndependent_iff.mp hΦB_ind Q hΦQ)
+  · intro hf
+    rw [hf, map_zero]
+
+/-- **BMS Faithfulness (`(R_max + 1)`-Bounded Transfer):** If `Φ : R →ₐ[F] A` preserves algebraic
+independence of every finite subset of `g` of cardinality at most `R_max + 1`, and every
+algebraically independent finite subset of `Φ ∘ g` has cardinality at most `R_max`, then `Φ`
+preserves nonvanishing of every polynomial expression `aeval g P`. -/
+theorem aeval_map_ne_zero_of_bounded_algebraicIndependent
+    (g : ι → R) (Φ : R →ₐ[F] A) (R_max : ℕ)
+    (hPres : ∀ S : Finset ι, S.card ≤ R_max + 1 →
+      AlgebraicIndependent F (fun b : S => g b.val) →
+      AlgebraicIndependent F (fun b : S => Φ (g b.val)))
+    (hBound : ∀ S : Finset ι,
+      AlgebraicIndependent F (fun b : S => Φ (g b.val)) → S.card ≤ R_max)
+    {P : MvPolynomial ι F} (hNe : aeval g P ≠ 0) :
+    Φ (aeval g P) ≠ 0 := by
+  classical
+  have hCardLe : ∀ S : Finset ι,
+      AlgebraicIndependent F (fun b : S => g b.val) → S.card ≤ R_max := by
+    intro S hS
+    by_contra hgt
+    have hge : R_max + 1 ≤ S.card := by omega
+    obtain ⟨T, hTS, hTCard⟩ := Finset.exists_subset_card_eq hge
+    let incl : T → S := fun t => ⟨t.val, hTS t.property⟩
+    have hincl_inj : Function.Injective incl := fun _ _ h =>
+      Subtype.ext (congrArg (Subtype.val : S → ι) h)
+    have hTInd : AlgebraicIndependent F (fun t : T => g t.val) := hS.comp incl hincl_inj
+    have hTLe := hBound T (hPres T (le_of_eq hTCard) hTInd)
+    omega
+  let hasInd (k : ℕ) : Prop :=
+    ∃ S : Finset ι, S.card = k ∧ AlgebraicIndependent F (fun b : S => g b.val)
+  have hZero : hasInd 0 := by
+    refine ⟨∅, Finset.card_empty, ?_⟩
+    have hInj : Function.Injective (algebraMap F R) := FaithfulSMul.algebraMap_injective F R
+    let fEmpty : (∅ : Finset ι) → (∅ : Set R) := fun b =>
+      False.elim (Finset.notMem_empty b.val b.property)
+    have hEq : (fun b : (∅ : Finset ι) => g b.val) = Subtype.val ∘ fEmpty :=
+      funext fun b => False.elim (Finset.notMem_empty b.val b.property)
+    rw [hEq]
+    exact ((algebraicIndependent_empty_iff F R).mpr hInj).comp fEmpty
+      (fun b => False.elim (Finset.notMem_empty b.val b.property))
+  let kMax := Nat.findGreatest hasInd R_max
+  obtain ⟨B, hBCard, hBInd⟩ := Nat.findGreatest_spec (Nat.zero_le R_max) hZero
+  have hBCardLe : B.card ≤ R_max := hBCard.trans_le (Nat.findGreatest_le R_max)
+  have hΦBInd : AlgebraicIndependent F (fun b : B => Φ (g b.val)) :=
+    hPres B (Nat.le_succ_of_le hBCardLe) hBInd
+  have hBMaxAll : ∀ S : Finset ι,
+      AlgebraicIndependent F (fun b : S => g b.val) → S.card ≤ B.card := fun S hS => by
+    rw [hBCard]
+    exact Nat.le_findGreatest (hCardLe S hS) ⟨S, rfl, hS⟩
+  intro h0
+  exact hNe ((aeval_map_eq_zero_iff_of_max_algebraicIndependent g Φ B hBMaxAll hΦBInd P).mp h0)
+
+end BMSFaithfulness
 
 /-! ### Section 3: Coordinate-Freezing Faithful Reduction (`n → #B`) -/
 
@@ -691,8 +826,7 @@ private theorem exists_eval_jacobian_minor_ne_zero_of_subset
       rw [← Finset.sum_coe_sort B, ← eB.sum_comp]
     have hM_entry (i j : Fin r) : (M_minor i j).totalDegree ≤ (fB i).totalDegree - 1 :=
       totalDegree_pderiv_le (fB i) (ι j)
-    rw [← hsum_B, Matrix.det_apply]
-    total_degree
+    total_degree [hsum_B.symm, Matrix.det_apply]
     exact (Equiv.sum_comp _ fun i => (fB i).totalDegree - 1).le
   obtain ⟨c, hc_mem, hc_eval_ne⟩ :=
     exists_eval_ne_zero_of_totalDegree_lt_card hdet_ne (hM_deg.trans_lt hS)
@@ -757,14 +891,12 @@ theorem exists_coordFreezeHom_aeval_eq_zero_iff
   have hsubst_ι : ∀ l : Fin r, substFn (ι l) = X l := ι.injective.extend_apply X _
   have hsubst_out : ∀ j : Fin n, j ∉ Set.range ι → substFn j = C (c j) := fun j hj =>
     Function.extend_apply' X (fun j => C (c j)) j hj
-  have hΦ_deg : ∀ i : Fin m, (Φ (f i)).totalDegree ≤ (f i).totalDegree := fun i =>
-    totalDegree_aeval_le (fun j => by
-      by_cases hj : j ∈ Set.range ι
-      · obtain ⟨l, rfl⟩ := hj
-        rw [hsubst_ι l]
-        exact totalDegree_X_le l
-      · rw [hsubst_out j hj, totalDegree_C]
-        exact Nat.zero_le 1) (f i)
+  have hsubst_deg (j : Fin n) : (substFn j).totalDegree ≤ 1 := by
+    by_cases hj : j ∈ Set.range ι
+    · obtain ⟨l, rfl⟩ := hj
+      total_degree [hsubst_ι l]
+    · total_degree [hsubst_out j hj]
+  have hΦ_deg : ∀ i : Fin m, (Φ (f i)).totalDegree ≤ (f i).totalDegree := fun i => by total_degree
   have hΦ_supp : ∀ i : Fin m, #(Φ (f i)).support ≤ #(f i).support := by
     intro i
     let projExp (d : Fin n →₀ ℕ) : Fin r →₀ ℕ := d.comapDomain ι ι.injective.injOn
@@ -888,13 +1020,10 @@ theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
   let P_v : MvPolynomial (Fin n) F := M_prod.det
   have hPv_deg : P_v.totalDegree ≤ r * (r + 1) / 2 := by
     dsimp only [P_v]
-    rw [← sum_fin_succ_eq_choose r, Matrix.det_apply]
-    total_degree
+    total_degree [(sum_fin_succ_eq_choose r).symm, Matrix.det_apply]
     refine Finset.sum_le_sum fun l _ => ?_
     dsimp only [M_prod, V_poly]
-    rw [Matrix.mul_apply]
-    simp only [Matrix.map_apply, Matrix.of_apply]
-    total_degree
+    total_degree [Matrix.mul_apply, Matrix.map_apply, Matrix.of_apply]
   have hPv_ne : P_v ≠ 0 := by
     let φ_sub : MvPolynomial (Fin n) F →ₐ[F] MvPolynomial (Fin r) F :=
       aeval (Function.extend ι X (0 : Fin n → MvPolynomial (Fin r) F))
@@ -1118,7 +1247,7 @@ private theorem deg_add_one_le_sum_of_first_pos
         exact Nat.cast_ne_zero.mpr (Nat.pos_iff_ne_zero.mp hj_pos)
       · rw [Ne, CharP.cast_eq_zero_iff F p]
         exact fun hdvd => absurd (Nat.le_of_dvd hj_pos hdvd) (by omega)
-    exact ⟨j, pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hj_pos hcast_ne⟩
+    exact ⟨j, pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hcast_ne⟩
   let W := A * pderiv j B - B * pderiv j A
   have hW_ne : W ≠ 0 := fun hW0 => by
     obtain ⟨q, hq⟩ := hcAB.dvd_of_dvd_mul_left ⟨pderiv j B, (sub_eq_zero.mp hW0).symm⟩
@@ -1229,9 +1358,7 @@ theorem max_totalDegree_lt_sum_prime_totalDegree_of_three_term
       have hA0 : A.totalDegree = 0 := Nat.eq_zero_of_le_zero hboth0.1
       have hB0 : B.totalDegree = 0 := Nat.eq_zero_of_le_zero hboth0.2
       have hC_eq : C_poly = -(A + B) := by linear_combination hABC
-      have hC0 : C_poly.totalDegree ≤ 0 := by
-        rw [hC_eq]
-        total_degree
+      have hC0 : C_poly.totalDegree ≤ 0 := by total_degree [hC_eq]
       have : max A.totalDegree (max B.totalDegree C_poly.totalDegree) ≤ 0 :=
         max_le (by omega) (max_le (by omega) hC0)
       omega

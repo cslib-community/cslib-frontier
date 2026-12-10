@@ -266,7 +266,6 @@ theorem litBody_spec (π : List (Literal ℕ)) (l : Literal ℕ) (r : LitRegs) (
   have hvn := hπ l.negate hlN
   have hxor : litCode l ^^^ 1 = litCode l.negate := litCodeBy_xor_one _root_.id l
   have hshr : litCode l >>> 1 = l.1 := litCodeBy_shiftRight _root_.id l
-  refine WP.exists_execWithin ?_
   unfold litBody
   cases hn : π.contains l.negate <;> cases hp : π.contains l <;> cases o <;>
     simp only [hn, hp, Bool.toNat_false, Bool.toNat_true, Option.isSome_none, Option.isSome_some,
@@ -316,7 +315,6 @@ theorem clauseEnd_spec (π : List (Literal ℕ)) (r : LitRegs) (s : ScanRegs) (x
   obtain ⟨sc, sa, su, so⟩ := s
   obtain ⟨hcnt, huc, hsat, hopf, hov⟩ := hr
   simp only at hcnt huc hsat hopf hov hconf halls huf hunit hu hfit
-  refine WP.exists_execWithin ?_
   unfold clauseEnd
   rcases Nat.lt_trichotomy k 1 with hk | rfl | hk
   · obtain rfl : k = 0 := by omega
@@ -403,7 +401,6 @@ theorem scan_spec (π : List (Literal ℕ)) (φ : CNF ℕ) (x : Data 32) (N : �
     ∃ y, ExecWithin w scan x y (23 * (φ.flatMap encodeClause).length + 9) ∧ y.mem = x.mem ∧
       ScanAt y ⟨φ.any (Falsifies π), φ.all (fun c => c.any (Holds π)),
         (unitLiteral? φ π).map litCode, φ.vars.find? fun x => !Assigned π x⟩ := by
-  refine WP.exists_execWithin ?_
   wram_exec * [scan]
   wram_call (clauseLoop_spec (w := w) π φ .init _ N ..) framed [ScanRegs.init]
     with v m ⟨rfl, hs⟩

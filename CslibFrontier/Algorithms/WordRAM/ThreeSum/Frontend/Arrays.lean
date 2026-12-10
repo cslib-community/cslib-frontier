@@ -108,7 +108,6 @@ theorem pick_exec {w U Λ j : ℕ} (x : Data 48) (rs : List (ℕ × ℕ))
     fun a ha => hf a fun hmem => ha (by
       simp only [Block.mem_footprint, Block.Owns] at hmem ⊢; omega)
   have hsmall := h.small
-  refine WP.exists_execWithin ?_
   unfold pick split splitSetup extra
   by_cases hsplit : j / 3 < 2 * Λ ^ 2
   · have hΛpos : 0 < Λ := by nlinarith
@@ -170,7 +169,6 @@ theorem body_exec {w U Λ j : ℕ} (x : Data 48) (rs : List (ℕ × ℕ))
   have h1 : x.regs one = 1 := by simpa +decide using hready.constants.2.1
   have h3 : x.regs three = 3 := by simpa +decide using hready.constants.2.2.2.1
   have hj3_le : j % 3 ≤ j + 1 := (Nat.mod_le _ _).trans (by omega)
-  refine WP.exists_execWithin ?_
   unfold body writeDescriptor
   wram_exec * [h3]
   have hr : ScanReady w rs (((x.set triple (j / 3)).set slot (j % 3)).set dst (x.regs heap)) := by

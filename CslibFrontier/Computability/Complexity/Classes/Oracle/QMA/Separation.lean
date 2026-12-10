@@ -84,37 +84,8 @@ private theorem exists_stageLen (V : UniformUnitaryOracleVerifierFamily) (B : �
   obtain ⟨c, d, hpoly⟩ := V.exists_poly_bound
   let g : ℕ → ℕ := fun n => 288 * (c * (n + 1) ^ d) ^ 2 * (c * (n + 1) ^ d + 1)
   have hg : Cslib.PolynomiallyBounded g := by
-    refine ⟨3 * d + 1, ?_⟩
-    filter_upwards [eventually_ge_atTop (max 2 (288 * (c + 1) ^ 3 * 2 ^ (3 * d + 1)))] with n hn
-    have hn2 : 2 ≤ n := (le_max_left _ _).trans hn
-    have hnC : 288 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) ≤ n := (le_max_right _ _).trans hn
-    have hadd : n + 1 ≤ 2 * n := by omega
-    have hpow : (n + 1) ^ d ≤ 2 ^ d * n ^ d := by
-      calc (n + 1) ^ d ≤ (2 * n) ^ d := Nat.pow_le_pow_left hadd d
-        _ = 2 ^ d * n ^ d := mul_pow 2 n d
-    have h1 : c * (n + 1) ^ d ≤ (c + 1) * 2 ^ d * n ^ d := by
-      calc c * (n + 1) ^ d ≤ (c + 1) * (2 ^ d * n ^ d) :=
-            Nat.mul_le_mul (Nat.le_succ c) hpow
-        _ = (c + 1) * 2 ^ d * n ^ d := (mul_assoc _ _ _).symm
-    have h2 : c * (n + 1) ^ d + 1 ≤ (c + 1) * 2 ^ (d + 1) * n ^ d := by
-      have hpos : 1 ≤ (c + 1) * 2 ^ d * n ^ d :=
-        Nat.mul_pos (Nat.mul_pos (Nat.succ_pos c) (Nat.two_pow_pos d))
-          (Nat.pow_pos (by omega))
-      calc c * (n + 1) ^ d + 1
-          ≤ (c + 1) * 2 ^ d * n ^ d + (c + 1) * 2 ^ d * n ^ d := Nat.add_le_add h1 hpos
-        _ = (c + 1) * 2 ^ (d + 1) * n ^ d := by ring
-    have hmul :
-        g n ≤ 288 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d) := by
-      dsimp only [g]
-      calc
-        288 * (c * (n + 1) ^ d) ^ 2 * (c * (n + 1) ^ d + 1)
-          ≤ 288 * ((c + 1) * 2 ^ d * n ^ d) ^ 2 * ((c + 1) * 2 ^ (d + 1) * n ^ d) :=
-            Nat.mul_le_mul (Nat.mul_le_mul_left 288 (Nat.pow_le_pow_left h1 2)) h2
-        _ = 288 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d) := by ring
-    exact hmul.trans (by
-      calc 288 * (c + 1) ^ 3 * 2 ^ (3 * d + 1) * n ^ (3 * d)
-          ≤ n * n ^ (3 * d) := Nat.mul_le_mul_right _ hnC
-        _ = n ^ (3 * d + 1) := by rw [pow_succ, mul_comm])
+    dsimp only [g]
+    fun_prop
   have hev := hg.eventually_lt_two_pow
   rw [Filter.eventually_atTop] at hev
   obtain ⟨N, hN⟩ := hev
@@ -245,32 +216,6 @@ private theorem diagStep_spec (V : UniformUnitaryOracleVerifierFamily) (st : Dia
       have hbase := hsound y
       linarith
 
-private theorem diagSeq_bound_strictMono (enum : ℕ → UniformUnitaryOracleVerifierFamily) :
-    StrictMono (fun k => (diagSeq enum k).bound) := by
-  refine strictMono_nat_of_lt_succ fun k => ?_
-  have hsp := diagStep_spec (enum k) (diagSeq enum k)
-  exact lt_of_lt_of_le hsp.1 hsp.2.1
-
-private theorem le_diagSeq_bound (enum : ℕ → UniformUnitaryOracleVerifierFamily) (k : ℕ) :
-    k ≤ (diagSeq enum k).bound := by
-  induction k with
-  | zero => exact Nat.zero_le _
-  | succ k ih =>
-    have hlt : (diagSeq enum k).bound < (diagSeq enum (k + 1)).bound :=
-      diagSeq_bound_strictMono enum (Nat.lt_succ_self k)
-    omega
-
-private theorem diagSeq_oracle_stable (enum : ℕ → UniformUnitaryOracleVerifierFamily)
-    {k j r : ℕ} (hkj : k ≤ j) (hr : r ≤ (diagSeq enum k).bound) :
-    (diagSeq enum j).oracle r = (diagSeq enum k).oracle r := by
-  induction j, hkj using Nat.le_induction with
-  | base => rfl
-  | succ m hkm ih =>
-    have hbound_le : (diagSeq enum k).bound ≤ (diagSeq enum m).bound :=
-      (diagSeq_bound_strictMono enum).monotone hkm
-    have hstep := (diagStep_spec (enum m) (diagSeq enum m)).2.2.2.1 r (hr.trans hbound_le)
-    exact hstep.trans ih
-
 /-- **Existence of a reflection oracle defeating every `QCMA^U` verifier**: there exists a
 reflection oracle `U : UnitaryOracle` such that
 `unitaryMarkedLanguage U ∉ QCMAWithUnitaryOracle U encBits`. -/
@@ -281,13 +226,11 @@ theorem exists_isReflectionOracle_unitaryMarkedLanguage_notMem_QCMAWithUnitaryOr
   obtain ⟨enum, henum⟩ := exists_surjective_nat UniformUnitaryOracleVerifierFamily
   let U : UnitaryOracle := fun r => (diagSeq enum (r + 1)).oracle r
   have hU_eq (k r : ℕ) (hr : r ≤ (diagSeq enum k).bound) :
-      U r = (diagSeq enum k).oracle r := by
-    by_cases hk : k ≤ r + 1
-    · exact diagSeq_oracle_stable enum hk hr
-    · have hrk : r + 1 ≤ k := by omega
-      have hrb : r ≤ (diagSeq enum (r + 1)).bound := by
-        have := le_diagSeq_bound enum (r + 1); omega
-      exact (diagSeq_oracle_stable enum hrk hrb).symm
+      U r = (diagSeq enum k).oracle r :=
+    diagOracle_eq_of_stable (fun m => (diagSeq enum m).oracle) (fun m => (diagSeq enum m).bound)
+      (fun m => lt_of_lt_of_le (diagStep_spec (enum m) (diagSeq enum m)).1
+        (diagStep_spec (enum m) (diagSeq enum m)).2.1)
+      (fun m => (diagStep_spec (enum m) (diagSeq enum m)).2.2.2.1) k r hr
   have hU_refl : IsReflectionOracle U := fun r => (diagSeq enum (r + 1)).isRefl r
   refine ⟨U, hU_refl, ?_⟩
   rintro ⟨V, hV⟩

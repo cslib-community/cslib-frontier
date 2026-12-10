@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Foundations.BooleanAnalysis.SmallSetExpansion
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Analysis.MeanInequalities
@@ -132,7 +133,7 @@ private theorem tsum_pmf_mul_rpow_le_rpow_tsum {κ : Type*} (seed : PMF κ) {f :
       (fun k => mul_nonneg ENNReal.toReal_nonneg (Real.rpow_nonneg (hf0 k) θ))
       (fun k => mul_le_of_le_one_right ENNReal.toReal_nonneg (hfθ1 k))
   set a : ℝ := ∑' k, (seed k).toReal * f k with ha_def
-  have ha0 : 0 ≤ a := tsum_nonneg fun k => mul_nonneg ENNReal.toReal_nonneg (hf0 k)
+  have ha0 : 0 ≤ a := PMF.tsum_toReal_mul_nonneg seed fun k _ => hf0 k
   rcases hθ0.eq_or_lt with rfl | hθ_pos
   · simp [htsum_one]
   rcases ha0.eq_or_lt with ha_eq | ha_pos
@@ -148,33 +149,10 @@ private theorem tsum_pmf_mul_rpow_le_rpow_tsum {κ : Type*} (seed : PMF κ) {f :
       · rw [hf, Real.zero_rpow hθ_pos.ne', mul_zero]
     rw [show (fun k => (seed k).toReal * (f k) ^ θ) = fun _ => 0 from funext hzero, tsum_zero,
       ← ha_eq, Real.zero_rpow hθ_pos.ne']
-  · have hsum_t2 : Summable fun k => (seed k).toReal * (θ * a ^ (θ - 1) * f k) :=
-      (hsum_f.mul_left (θ * a ^ (θ - 1))).congr fun k => by ring
-    have hsum_rhs : Summable fun k =>
-        (seed k).toReal * ((1 - θ) * a ^ θ) + (seed k).toReal * (θ * a ^ (θ - 1) * f k) :=
-      (hsum_seed.mul_right _).add hsum_t2
-    have hle : ∀ k, (seed k).toReal * (f k) ^ θ ≤
-        (seed k).toReal * ((1 - θ) * a ^ θ) + (seed k).toReal * (θ * a ^ (θ - 1) * f k) := by
-      intro k
-      calc (seed k).toReal * (f k) ^ θ
-          ≤ (seed k).toReal * ((1 - θ) * a ^ θ + θ * a ^ (θ - 1) * f k) :=
-            mul_le_mul_of_nonneg_left (rpow_le_tangent hθ0 hθ1 ha_pos (hf0 k))
-              ENNReal.toReal_nonneg
-        _ = _ := mul_add _ _ _
-    have hrearr : (fun k => (seed k).toReal * (θ * a ^ (θ - 1) * f k)) =
-        fun k => θ * a ^ (θ - 1) * ((seed k).toReal * f k) := funext fun k => by ring
-    calc ∑' k, (seed k).toReal * (f k) ^ θ
-        ≤ ∑' k, ((seed k).toReal * ((1 - θ) * a ^ θ) +
-            (seed k).toReal * (θ * a ^ (θ - 1) * f k)) :=
-          hsum_fθ.tsum_le_tsum hle hsum_rhs
-      _ = (∑' k, (seed k).toReal * ((1 - θ) * a ^ θ)) +
-            (∑' k, (seed k).toReal * (θ * a ^ (θ - 1) * f k)) :=
-          (hsum_seed.mul_right _).tsum_add hsum_t2
-      _ = (1 - θ) * a ^ θ * (∑' k, (seed k).toReal) +
-            θ * a ^ (θ - 1) * (∑' k, (seed k).toReal * f k) := by
-          rw [tsum_mul_right, hrearr, tsum_mul_left]
-          ring
-      _ = (1 - θ) * a ^ θ + θ * a ^ (θ - 1) * a := by rw [htsum_one, mul_one, ← ha_def]
+  · calc ∑' k, (seed k).toReal * (f k) ^ θ
+        ≤ (1 - θ) * a ^ θ + θ * a ^ (θ - 1) * a :=
+          PMF.tsum_toReal_mul_le_affine_of_support seed hsum_fθ hsum_f fun k _ =>
+            rpow_le_tangent hθ0 hθ1 ha_pos (hf0 k)
       _ = a ^ θ := by
           rw [Real.rpow_sub ha_pos, Real.rpow_one, mul_assoc, div_mul_cancel₀ _ ha_pos.ne']
           ring
@@ -399,7 +377,7 @@ private theorem avgCorrelatedCollisionProb_le_rpow_of_pointwise {κ ι Y : Type*
         (Real.rpow_le_one (hf0 k) (hf1 k) hθ0))
   calc ∑' k, (seed k).toReal * correlatedCollisionProb ρ₁ (hash k)
       ≤ ∑' k, (seed k).toReal * (correlatedCollisionProb ρ₂ (hash k)) ^ θ :=
-        hsum1.tsum_le_tsum (fun k => mul_le_mul_of_nonneg_left (hpt k) ENNReal.toReal_nonneg) hsum2
+        PMF.tsum_toReal_mul_mono_support seed hsum1 hsum2 fun k _ => hpt k
     _ ≤ (∑' k, (seed k).toReal * correlatedCollisionProb ρ₂ (hash k)) ^ θ :=
         tsum_pmf_mul_rpow_le_rpow_tsum seed hθ0 hθ1 hf0 hf1
 

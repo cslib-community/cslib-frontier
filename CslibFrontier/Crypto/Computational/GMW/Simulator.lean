@@ -732,32 +732,6 @@ theorem isPPTOn_gmwRealWithPads {α β Param : Type} {enc : α ↪ List Bool}
     (hpads : ComputableInPolyTime pads input (encList encBits)) :
     IsPPTOn input (encSilentOption encB) (fun p =>
       gmwRealWithPads generator (s p) (m p) (φ p) (w p) (Vstar (n p) (a p) (z p)) (pads p)) := by
-  have _ : ComputableInPolyTime (fun φ : CNF ℕ => φ.vars.length) encCNF encUnary :=
-    SAT.computableInPolyTime_vars_length .id'
-  have _ : ComputableInPolyTime totalLen encCNF encUnary := computableInPolyTime_totalLen .id'
-  have _ : ComputableInPolyTime
-      (fun p : (CNF ℕ × List Bool) × (List Bool × List Bool × List Bool) =>
-        realBits p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd (encProd encCNF encBits) (encProd encBits (encProd encBits encBits))) encBits :=
-    computableInPolyTime_realBits (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun p : (CNF ℕ × List Bool) × List Bool => allOpenFlags p.1.1 p.1.2 p.2)
-      (encProd (encProd encCNF encBits) encBits) encBits :=
-    computableInPolyTime_allOpenFlags (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime (fun p : List Bool × (β × TwoRoundState) => acceptGuess p.1 p.2)
-      (encProd encBits (encProd encB encTwoRoundState)) (encSilentOption encB) :=
-    computableInPolyTime_acceptGuess (.fst _ _) (.snd _ _)
-  have _ : IsPPTOn
-      (encProd (encProd input (encProd encBits (encProd encBits encBits))) (encList encBits))
-      (encProd encB encTwoRoundState)
-      (fun q => runTwoRound
-        (fun r => proverReply1 generator (m q.1.1) r q.1.2.1 q.1.2.2.1 q.2 (pads q.1.1))
-        (fun _ => proverReply2 (s q.1.1) (φ q.1.1) q.1.2.2.2 q.1.2.2.1 q.2)
-        (Vstar (n q.1.1) (a q.1.1) (z q.1.1)) .init) :=
-    isPPTOn_runTwoRound_prover hV hg (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt)
   realize_ppt [gmwRealWithPads]
 
 /-- Internal input record for the GMW view reduction: unary security parameter, instance, witness,
@@ -800,10 +774,6 @@ private theorem isPPTOn_gmwViewReduction_struct {α γ : Type} {enc : α ↪ Lis
           p.1.secParam p.1.inst p.1.witness (z p.1.aux) p.2) := by
   let input := encViewRedInput α γ enc encAux
   have _ := PRG.polyTime_length hg hlen
-  have _ : ComputableInPolyTime totalLen encCNF encUnary := computableInPolyTime_totalLen .id'
-  have _ : ComputableInPolyTime (firstSuccess ([] : List Bool))
-      (encList (encSilentOption encBits)) encBits :=
-    computableInPolyTime_firstSuccess (.const []) .id'
   have hpad : IsPPTOn (encProd input (encList encBits)) (encSilentOption encBits)
       (fun p : ViewRedInput α γ × List (List Bool) =>
         gmwRealWithPads generator (p.1.secParam + 7) (length (p.1.secParam + 7)) (f p.1.inst)
@@ -811,17 +781,17 @@ private theorem isPPTOn_gmwViewReduction_struct {α γ : Type} {enc : α ↪ Lis
     isPPTOn_gmwRealWithPads hg hV (by realize_ppt [input]) (by realize_ppt [input])
       (by realize_ppt [input]) (by realize_ppt [input]) (by realize_ppt [input])
       (by realize_ppt [input]) (by realize_ppt [input]) (by realize_ppt [input])
-  have hzero : IsPPTOn input (encSilentOption encBits)
+  have _ : IsPPTOn input (encSilentOption encBits)
       (fun p : ViewRedInput α γ =>
         gmwRealPRGPads generator (p.secParam + 7) (length (p.secParam + 7)) (f p.inst)
           p.witness (Vstar p.secParam p.inst (z p.aux))) := by
     realize_ppt [gmwRealPRGPads, input]
-  have hone : IsPPTOn input (encSilentOption encBits)
+  have _ : IsPPTOn input (encSilentOption encBits)
       (fun p : ViewRedInput α γ =>
         gmwRealUniformPads generator (p.secParam + 7) (length (p.secParam + 7)) (f p.inst)
           p.witness (Vstar p.secParam p.inst (z p.aux))) := by
     realize_ppt [gmwRealUniformPads, input]
-  have houter : IsPPTOn (encProd input (encSilentOption encBits)) encBool
+  have _ : IsPPTOn (encProd input (encSilentOption encBits)) encBool
       (fun p : ViewRedInput α γ × Option (List Bool) =>
         sequenceTest
           (gmwRealUniformPads generator (p.1.secParam + 7) (length (p.1.secParam + 7)) (f p.1.inst)
@@ -834,19 +804,6 @@ private theorem isPPTOn_gmwViewReduction_struct {α γ : Type} {enc : α ↪ Lis
     isPPTOn_sequenceTest (sample := encSilentOption encBits) (by realize_ppt [input])
       (by realize_ppt [input]) (by realize_ppt [input]) (by realize_ppt [input])
       (by realize_ppt [input])
-  have hcontext : IsPPTOn (encProd input (encList encBits)) encBool
-      (fun p : ViewRedInput α γ × List (List Bool) => do
-        let attempt ← gmwRealWithPads generator (p.1.secParam + 7) (length (p.1.secParam + 7))
-          (f p.1.inst) p.1.witness (Vstar p.1.secParam p.1.inst (z p.1.aux)) p.2
-        sequenceTest
-          (gmwRealUniformPads generator (p.1.secParam + 7) (length (p.1.secParam + 7)) (f p.1.inst)
-            p.1.witness (Vstar p.1.secParam p.1.inst (z p.1.aux)))
-          (gmwRealPRGPads generator (p.1.secParam + 7) (length (p.1.secParam + 7)) (f p.1.inst)
-            p.1.witness (Vstar p.1.secParam p.1.inst (z p.1.aux)))
-          (p.1.secParam + 1)
-          (fun attempts => adversary p.1.secParam p.1.inst (z' p.1.aux) (firstSuccess [] attempts))
-          attempt) := by
-    realize_ppt [input]
   exact isPPTOn_sequenceTest (sample := encBits) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
 

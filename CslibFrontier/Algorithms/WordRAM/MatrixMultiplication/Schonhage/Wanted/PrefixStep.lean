@@ -62,7 +62,6 @@ theorem exec_prefixStep {w L m N Q t : ℕ} (key : ℕ → ℕ)
   have hsep : offsetAddress L m N Q + t ≠ cursorAddressBase L m N Q + t := by
     unfold cursorAddressBase
     omega
-  refine WP.exists_execWithin ?_
   wram_exec * [prefixStep, hcount, hoff, hcursor, hadd, hnext]
   refine ⟨by regs_frame, by wram_simp, ?_, ?_, ?_, ?_⟩
   · wram_simp

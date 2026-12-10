@@ -11,6 +11,9 @@ public import CslibFrontier.Computability.Distributed.BenOr.Basic
 public import Cslib.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -129,22 +132,16 @@ noncomputable def localCoinLaw (P : Type*) [Fintype P] : PMF (P → Bool) :=
 (including when `P` is empty, where both constant vectors coincide and have mass `1`). -/
 theorem half_le_commonCoinLaw (P : Type*) (b : Bool) :
     (1 / 2 : ℝ≥0∞) ≤ commonCoinLaw P (fun _ => b) := by
-  classical
-  rw [commonCoinLaw, PMF.map_apply, tsum_fintype]
-  simpa [uniformOfFintype_apply, one_div] using Finset.single_le_sum
-    (f := fun a : Bool =>
-      if (fun _ : P => b) = (fun _ : P => a) then uniformOfFintype Bool a else 0)
-    (fun _ _ => bot_le) (Finset.mem_univ b)
+  simpa [commonCoinLaw, uniformOfFintype_apply, one_div] using
+    le_map_apply (uniformOfFintype Bool) (fun a (_ : P) => a) b
 
 /-- On a nonempty process set `P`, `commonCoinLaw P` assigns probability `1 / 2` to each constant
 coin vector `fun _ => b`. -/
 theorem commonCoinLaw_const {P : Type*} [Nonempty P] (b : Bool) :
     commonCoinLaw P (fun _ => b) = (1 / 2 : ℝ≥0∞) := by
-  classical
   obtain ⟨p₀⟩ := ‹Nonempty P›
-  rw [commonCoinLaw, PMF.map_apply, tsum_eq_single b]
-  · simp [uniformOfFintype_apply, one_div]
-  · exact fun _ hb' => ite_eq_right fun h => hb' (congrFun h p₀).symm
+  rw [commonCoinLaw, map_apply_eq_of_unique _ rfl fun _ _ h => congrFun h p₀]
+  simp [uniformOfFintype_apply, one_div]
 
 /-- Under `localCoinLaw P`, every coin assignment `c : P → Bool` has probability `(1 / 2) ^ |P|`. -/
 @[simp]
@@ -172,8 +169,7 @@ private lemma singlePhase_not_unanimous_eq_zero {P : Type*} [Fintype P] {t : ℕ
     {sched : PhaseSchedule P} (hv : sched.Valid t)
     {st : P → ProcState} (hu : IsUnanimous st) :
     (coinLaw.map fun c => phaseStep t sched c st).toOuterMeasure {st' | ¬ IsUnanimous st'} = 0 := by
-  rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-  intro _ hsupp hnot
+  refine toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ hsupp hnot => ?_
   supp_cases hsupp with ⟨c, _, rfl⟩
   exact hnot (hu.phaseStep ht hv c)
 
@@ -198,8 +194,7 @@ private lemma singlePhase_not_allDecided_eq_zero {P : Type*} [Fintype P] {t : �
     {st : P → ProcState} (hlock : EstimateLocked st) (hu : IsUnanimous st) :
     (coinLaw.map fun c => phaseStep t sched c st).toOuterMeasure {st' | ¬ AllDecided st'} = 0 := by
   obtain ⟨b, hb⟩ := hu
-  rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-  intro _ hsupp hnot
+  refine toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ hsupp hnot => ?_
   supp_cases hsupp with ⟨c, _, rfl⟩
   exact hnot ⟨b, phaseStep_allDecided_of_est_eq ht hv c hlock hb⟩
 

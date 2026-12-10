@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Padding
 public import CslibFrontier.Crypto.Computational.Stretch
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Amplifying the entropy-grid candidates
@@ -60,8 +59,7 @@ private theorem isPolyTime_count {pair : SamplablePair} (saved : pair.SeedRealiz
     ComputableInPolyTime
       (fun n => size (saved.length n) (densityBound n) * common n + 1 - common n)
       encUnary encUnary := by
-  have := isPolyTime_size saved.length_isPolyTime hdensity
-  polytime
+  realize_ppt
 
 /-- The entire amplified family is uniformly efficient, including on malformed seed inputs. -/
 theorem isPolyTime_amplifiedGenerate {pair : SamplablePair} (saved : pair.SeedRealization)
@@ -75,8 +73,8 @@ theorem isPolyTime_amplifiedGenerate {pair : SamplablePair} (saved : pair.SeedRe
           (saved.evaluate input.1.1) input.2)
       (encProd (encProd encUnary encUnary) encBits) encBits := by
   have := isPolyTime_paddedGenerate saved hobservation hdensity hcommon
-  have := isPolyTime_count saved hdensity hcommon
-  exact PRGStretch.polyTime_iterate (by polytime) (by polytime) (by polytime) (by polytime)
+  exact PRGStretch.polyTime_iterate (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt)
 
 private theorem length_add_count (sourceBits densityBound commonBits : ℕ) :
     commonBits + (size sourceBits densityBound * commonBits + 1 - commonBits) =
@@ -115,20 +113,14 @@ theorem exists_secure_amplified_choice_withAdvice {pair : SamplablePair} {gap : 
   obtain ⟨choose, hchoose, hsecure⟩ :=
     exists_secure_padded_choice_withAdvice hpair saved bounds hgap
   obtain ⟨hobservationPlain, hdensityPlain, hcommonPlain, _, _⟩ := bounds
-  have hgenPlain := isPolyTime_paddedGenerate saved hobservationPlain hdensityPlain hcommonPlain
-  have hgen : ComputableInPolyTime
-      (fun ((n, (context : List Bool × ℕ)), seed) =>
-        paddedGenerate n (saved.length n) (observationBound n)
-          (densityBound n) (common n) context.2 (saved.evaluate n) seed)
-      (encProd (encProd encUnary (encProd encBits encUnary)) encBits) encBits := by
-    polytime
+  have _ := isPolyTime_paddedGenerate saved hobservationPlain hdensityPlain hcommonPlain
   have h := PRGStretch.indexed_indistinguishable (κ := List Bool × ℕ)
     (encContext := encProd encBits encUnary) (seedBits := common)
     (generator := fun n context => paddedGenerate n (saved.length n) (observationBound n)
       (densityBound n) (common n) context.2 (saved.evaluate n))
     (count := fun n => size (saved.length n) (densityBound n) * common n + 1 - common n)
     (choose := fun n => (advice n, choose n))
-    hgen hcommonPlain (isPolyTime_count saved hdensityPlain hcommonPlain)
+    (by realize_ppt) hcommonPlain (isPolyTime_count saved hdensityPlain hcommonPlain)
     (fun adversary hadversary => by
       simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind] using
         hsecure.negligible_encoded (test := fun ((n, context), word) => adversary n context word)

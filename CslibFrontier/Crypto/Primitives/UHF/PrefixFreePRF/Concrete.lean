@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -95,10 +96,7 @@ theorem collisionGame_prefixFreePRF_succWithin_of_reduction_within
       PRFWithin n (mapRes n r) (prefixFreeCollisionReduction width outLen valid guessPair))
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = width n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block)) :
+    (hExtend : PRF.IsBlockExtendableOn width valid family) :
     Game.SuccWithin
       (collisionGame pure (fun _ d => valid d)
         (fun _ d (key : BitString d) => family (List.ofFn key)))
@@ -107,7 +105,8 @@ theorem collisionGame_prefixFreePRF_succWithin_of_reduction_within
   intro n r guessPair hw
   have hred := succProbability_collisionGame_le_prefixFreeCollisionReduction
     (width := width) (outLen := outLen) (valid := valid) (oracleValid := oracleValid)
-    family guessPair n (hDomain (n := n)) (hExtend (n := n))
+    family guessPair n (hDomain (n := n))
+    (fun {key left right block} hk => hk ▸ @hExtend key left right block)
   refine hred.trans ?_
   exact add_le_add (hPRF n (mapRes n r)
     (prefixFreeCollisionReduction width outLen valid guessPair) (hwithin n r guessPair hw))
@@ -143,10 +142,7 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
       maxBlocks n * q n r < 2 ^ width n)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = width n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block)) :
+    (hExtend : PRF.IsBlockExtendableOn width valid family) :
     Game.SuccWithin
       (multiQueryGame pure (fun _ d => valid d)
         (fun _ d (key : BitString d) => family (List.ofFn key)))
@@ -156,7 +152,8 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
   have hred := succProbability_multiQueryGame_le_prefixFreeBatchReduction
     (width := width) (outLen := outLen) (Q := fun _ => q n r) (valid := valid)
     (oracleValid := oracleValid) family guessBatch n (maxBlocks n) (hBudget n r guessBatch hw)
-    (hBlocks n) (hAlphabet n r guessBatch hw) (hDomain (n := n)) (hExtend (n := n))
+    (hBlocks n) (hAlphabet n r guessBatch hw) (hDomain (n := n))
+    (fun {key left right block} hk => hk ▸ @hExtend key left right block)
   refine hred.trans ?_
   exact add_le_add (hPRF n (mapRes n r)
     (prefixFreeBatchReduction width outLen (fun _ => q n r) valid guessBatch)
@@ -337,18 +334,11 @@ theorem succProbability_collisionGame_constCollisionPair_eq_one
     (hv₁ : ∀ d ∈ (ProbComp.eval (setup n)).support, valid n d m₁ = true)
     (hcoll : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ k : K d, H n d k m₀ = H n d k m₁) :
     Game.succProbability (collisionGame setup valid H (constCollisionPair m₀ m₁) n) = 1 := by
-  have hgame : collisionGame setup valid H (constCollisionPair m₀ m₁) n = PMF.pure true := by
-    simp only [collisionGame, Game.withSetup, constCollisionPair, ProbComp.eval_bind,
-      ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind]
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun d hd => ?_).trans
-      (PMF.bind_const _ _)
-    have hinner : ∀ k : K d, PMF.pure (decide (m₀ ≠ m₁ ∧ valid n d m₀ = true ∧
-        valid n d m₁ = true ∧ H n d k m₀ = H n d k m₁)) = PMF.pure true := fun k => by
-      simp [hne, hv₀ d hd, hv₁ d hd, hcoll d hd k]
-    simpa [PMF.bind_const] using PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
-      fun k _ => hinner k
-  rw [hgame]
-  simp [Game.succProbability]
+  simp only [collisionGame, Game.withSetup, constCollisionPair, ProbComp.eval_bind,
+    ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind]
+  refine Game.succProbability_bind_eq_of_support _ fun d hd =>
+    Game.succProbability_bind_eq_of_support _ fun k _ =>
+      Game.succProbability_eq_one_iff.mpr (by simp [hne, hv₀ d hd, hv₁ d hd, hcoll d hd k])
 
 end UHF
 

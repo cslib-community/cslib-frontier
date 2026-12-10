@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.HigherType.FunctionOracleMachine
 import CslibFrontier.Computability.Complexity.NatCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.EncLen
@@ -843,28 +841,13 @@ theorem type2PolyTime_constOracle_iff_computableInPolyTime {g : ℕ → ℕ} :
         | query arg r =>
           rw [M.stepRunState_query f₀ hcur hact]
           simp only [step0, Sum.elim_inl, hact, f₀]
-  have hcount_poly : ComputableInPolyTime count encNat encUnary := by
-    have hs1 : ComputableInPolyTime (fun x : ℕ => x.size + 1) encNat encUnary :=
-      ComputableInPolyTime.unary_add.comp
-        (ComputableInPolyTime.binary_size.prod (ComputableInPolyTime.const 1))
-    have hpow : ComputableInPolyTime (fun x : ℕ => (x.size + 1) ^ d) encNat encUnary :=
-      (ComputableInPolyTime.unary_pow d).comp hs1
-    exact ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const c).prod hpow)
-  have hinit0 : ComputableInPolyTime (fun x => (.inl (M.init x) : State ⊕ ℕ)) encNat encCfg :=
-    (ComputableInPolyTime.sumInl M.encState encNat).comp M.init_poly
+  have hcount_poly : ComputableInPolyTime count encNat encUnary := by polytime [count]
+  have hinit0 : ComputableInPolyTime (fun x => (.inl (M.init x) : State ⊕ ℕ)) encNat encCfg := by
+    polytime
   have hstep0_poly : ComputableInPolyTime step0 encCfg encCfg :=
     ComputableInPolyTime.sumElim
-      (computableInPolyTime_oracleAction_elim M.step_poly
-        ((ComputableInPolyTime.sumInr M.encState encNat).comp
-          (ComputableInPolyTime.snd M.encState encNat))
-        ((ComputableInPolyTime.sumInl M.encState encNat).comp
-          (ComputableInPolyTime.snd M.encState M.encState))
-        ((ComputableInPolyTime.sumInl M.encState encNat).comp
-          (M.resume_poly.comp
-            (((ComputableInPolyTime.snd encNat M.encState).comp
-                (ComputableInPolyTime.snd M.encState (encProd encNat M.encState))).prod
-              (ComputableInPolyTime.const 0)))))
-      (ComputableInPolyTime.sumInr M.encState encNat)
+      (computableInPolyTime_oracleAction_elim M.step_poly (by polytime) (by polytime) (by polytime))
+      (by polytime)
   have hB0 : ∀ x, P.eval (oracleLength f₀) x.size ≤ count x := by
     intro x
     have hf0 : ∀ m, oracleLength f₀ m = 0 := oracleLength_const_zero

@@ -23,6 +23,7 @@ import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Affine sources, conditioning, block decomposition, and disperser bridges
@@ -443,10 +444,8 @@ theorem affineBlockDecomposition {t r k : ℕ} {b : Fin t → ℕ}
   let P : C_flat → ∀ i : Fin t, PMF (BitString (b i)) := fun c i =>
     uniformAffine (AffineSubspace.mk' (x₀ i + (piBlocksLinearEquiv b c.val) i) (W i))
       ⟨_, AffineSubspace.self_mem_mk' _ _⟩
-  have hX_eq : X = (uniformAffine A_flat ⟨x₀_flat, hx₀_flat⟩).map (piBlocksLinearEquiv b) := by
-    rw [← hX_flat, PMF.map_comp,
-      show (⇑(piBlocksLinearEquiv b) ∘ ⇑(piBlocksLinearEquiv b).symm) = id from
-        funext (piBlocksLinearEquiv b).apply_symm_apply, PMF.map_id]
+  have hX_eq : X = (uniformAffine A_flat ⟨x₀_flat, hx₀_flat⟩).map (piBlocksLinearEquiv b) :=
+    (hX_flat ▸ map_map_eq_self X (piBlocksLinearEquiv b).apply_symm_apply).symm
   refine ⟨C_flat, inferInstance, PMF.uniformOfFintype C_flat, P,
     fun c i => ⟨finrank Bool (W i), blockSlice_codim_le V_flat eB (hdim_flat ▸ hr) i,
       _, _, by rw [AffineSubspace.direction_mk'], rfl⟩, ?_⟩

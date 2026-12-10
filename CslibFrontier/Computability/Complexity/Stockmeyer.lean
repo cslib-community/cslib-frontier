@@ -1137,33 +1137,6 @@ private noncomputable def phAcceptMatrix (k : ℕ) :
     (phMatrixLanguage v (m := m) (State := State) k).Sentence :=
   FO.acceptSentence (phTableauRels v (m := m) (State := State) k)
 
-omit [Fintype State] [DecidableEq State] in
-/-- Canonical witness interpretation of `FO.TableauVar m State` on `Fin B` for certificate `w`. -/
-private def canonicalTableauR (B : ℕ) (u w : List Bool) :
-    ∀ idx : FO.TableauVar m State, Set (Fin (FO.tableauArity m State idx) → Fin B)
-  | .inl (.inl ()) => {x : Fin 1 → Fin B | (x 0 : ℕ) = u.length + w.length}
-  | .inl (.inr (.inl ())) =>
-    {x : Fin 1 → Fin B | w[(x 0 : ℕ) - 1 - u.length]? = some true}
-  | .inl (.inr (.inr (.inl q))) =>
-    {x : Fin 1 → Fin B | (Feature.state q).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inl (.inr (.inr (.inr o))) =>
-    {x : Fin 1 → Fin B | (Feature.out o).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inr (.inl ()) =>
-    {x : Fin 2 → Fin B |
-      (Feature.inPos (x 1 : ℕ)).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inr (.inr (.inl i)) =>
-    {x : Fin 2 → Fin B |
-      (Feature.head i (x 1 : ℤ)).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inr (.inr (.inr (.inl i))) =>
-    {x : Fin 2 → Fin B |
-      (Feature.head i (-(x 1 : ℤ))).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inr (.inr (.inr (.inr (.inl (i, s))))) =>
-    {x : Fin 2 → Fin B |
-      (Feature.cell i (x 1 : ℤ) s).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-  | .inr (.inr (.inr (.inr (.inr (i, s))))) =>
-    {x : Fin 2 → Fin B |
-      (Feature.cell i (-(x 1 : ℤ)) s).Holds (tm.runFrom (tm.initCfg (u ++ w)) (x 0 : ℕ))}
-
 /-- Exact deterministic soundness of `phValidMatrix`: any auxiliary assignment satisfying
 `phValidMatrix` makes `phAcceptMatrix` agree with `tm` accepting `u ++ packedWord W L` within
 `B - 1` steps. -/
@@ -1269,7 +1242,7 @@ private theorem exists_valid_phAux {a : EncodedStructure} (ha : v.WellFormed a)
     (v.realize_layoutESOSentence ha (by omega) I_in).2 ⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩
   let R_add : Set (Fin 3 → Fin B) := {x | (x 0 : ℕ) + (x 1 : ℕ) = (x 2 : ℕ)}
   let R_mul : Set (Fin 3 → Fin B) := {x | (x 0 : ℕ) * (x 1 : ℕ) = (x 2 : ℕ)}
-  let R_tab := canonicalTableauR tm B u w
+  let R_tab := FO.canonicalTableauR tm B u w
   let R_aux : ∀ idx : AuxVar v.count m State, Set (Fin (auxArity v.count m State idx) → Fin B)
     | .inl b => I_in b
     | .inr (.inl l) => R_lay l

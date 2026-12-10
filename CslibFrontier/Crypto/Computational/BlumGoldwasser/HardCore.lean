@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.GameHop
@@ -372,28 +373,12 @@ private theorem tsum_le_affine_of_support {α : Type*} (μ : PMF α) {a b : ℝ}
     (h : ∀ x ∈ μ.support, score x ≤ a + b * bound x) :
     (∑' x, (μ x).toReal * score x) ≤ a + b * ∑' x, (μ x).toReal * bound x := by
   have hm : Summable fun x => (μ x).toReal := Probability.PMF.summable_toReal μ
-  have hsum_s : Summable fun x => (μ x).toReal * score x :=
-    hm.of_nonneg_of_le (fun x => mul_nonneg ENNReal.toReal_nonneg (hs0 x))
-      fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hs1 x)
-  have hsum_b : Summable fun x => (μ x).toReal * bound x :=
-    hm.of_nonneg_of_le (fun x => mul_nonneg ENNReal.toReal_nonneg (hb0 x))
-      fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hb1 x)
-  have hsum_rhs : Summable fun x => (μ x).toReal * a + b * ((μ x).toReal * bound x) :=
-    (hm.mul_right a).add (hsum_b.mul_left b)
-  calc (∑' x, (μ x).toReal * score x)
-      ≤ ∑' x, ((μ x).toReal * a + b * ((μ x).toReal * bound x)) := by
-        refine hsum_s.tsum_le_tsum (fun x => ?_) hsum_rhs
-        by_cases hx : x ∈ μ.support
-        · have hle := mul_le_mul_of_nonneg_left (h x hx) (ENNReal.toReal_nonneg (a := μ x))
-          linarith
-        · have hzero : (μ x).toReal = 0 := by
-            rw [PMF.mem_support_iff, not_not] at hx
-            simp [hx]
-          simp [hzero]
-    _ = (∑' x, (μ x).toReal * a) + ∑' x, b * ((μ x).toReal * bound x) :=
-        (hm.mul_right a).tsum_add (hsum_b.mul_left b)
-    _ = a + b * ∑' x, (μ x).toReal * bound x := by
-        rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul, tsum_mul_left]
+  exact Probability.PMF.tsum_toReal_mul_le_affine_of_support μ
+    (hm.of_nonneg_of_le (fun x => mul_nonneg ENNReal.toReal_nonneg (hs0 x))
+      fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hs1 x))
+    (hm.of_nonneg_of_le (fun x => mul_nonneg ENNReal.toReal_nonneg (hb0 x))
+      fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hb1 x))
+    h
 
 /-- The QR-world Rabin inversion game for a fixed sign bit `flip`. -/
 private noncomputable def qrInvertFlip (gen : BlumGen)
@@ -531,14 +516,14 @@ private theorem rabinParityGame_flip_le {gen : BlumGen}
   have hagr0 : ∀ (L : ℕ) (p : BitString L → Bool) (x : BitString L), 0 ≤ agreement p x :=
     fun _ p x => by rw [agreement_eq_probability]; exact ENNReal.toReal_nonneg
   have hsum_le_one : ∀ {α : Type} (μ : PMF α) {g : α → ℝ},
-      (∀ x, 0 ≤ g x) → (∀ x, g x ≤ 1) → ∑' x, (μ x).toReal * g x ≤ 1 := by
-    intro α μ g hg0 hg1
-    have h := tsum_le_affine_of_support μ (a := 1) (b := 0) (score := g) (bound := fun _ => 0)
-      hg0 hg1 (fun _ => le_rfl) (fun _ => by norm_num) (fun x _ => by linarith [hg1 x])
-    simpa using h
+      (∀ x, 0 ≤ g x) → (∀ x, g x ≤ 1) → ∑' x, (μ x).toReal * g x ≤ 1 := fun μ _ hg0 hg1 =>
+    Probability.PMF.tsum_toReal_mul_le_of_support μ
+      ((Probability.PMF.summable_toReal μ).of_nonneg_of_le
+        (fun x => mul_nonneg ENNReal.toReal_nonneg (hg0 x))
+        fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hg1 x)) fun x _ => hg1 x
   have hsum_nonneg : ∀ {α : Type} (μ : PMF α) {g : α → ℝ},
       (∀ x, 0 ≤ g x) → 0 ≤ ∑' x, (μ x).toReal * g x :=
-    fun μ _ hg0 => tsum_nonneg fun x => mul_nonneg ENNReal.toReal_nonneg (hg0 x)
+    fun μ _ hg0 => Probability.PMF.tsum_toReal_mul_nonneg μ fun x _ => hg0 x
   refine tsum_le_affine_of_support (gen n)
     (fun desc => hsum_nonneg (uniformQR desc) fun s => hsum_nonneg _ fun coins => hagr0 _ _ _)
     (fun desc => hsum_le_one (uniformQR desc)

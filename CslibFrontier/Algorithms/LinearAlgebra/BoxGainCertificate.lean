@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.IntervalSign
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Gain bounds over a box of parameters, by first-order dominance on cells
@@ -391,11 +392,7 @@ theorem norm_eval_sub_le (F : Frame) (P : ParPoly) (m : ℕ)
             ∑ i ∈ Finset.range m, τ i * (sigma1 F t.vars i : ℝ)) : ℝ)) : ℂ) := by
         rw [hc, cast_prodA]
         push_cast
-        rw [mul_sub, mul_sub, Finset.mul_sum]
-        congr 1
-        apply Finset.sum_congr rfl
-        intro i _
-        ring
+        sum_ring
       rw [e, norm_mul, Complex.norm_real, Real.norm_eq_abs]
       gcongr
       rw [hv]
@@ -415,9 +412,7 @@ theorem norm_eval_sub_le (F : Frame) (P : ParPoly) (m : ℕ)
           ∑ i ∈ Finset.range m, (τ i : ℂ) * (c * ((sigma1 F t.vars i : ℚ) : ℂ))) +
         (ParPoly.eval P (F.val τ) z - aeval z (ofCoeffList (taylor0 F P)) -
           ∑ i ∈ Finset.range m, (τ i : ℂ) * aeval z (ofCoeffList (taylor1 F P i))) := by
-      rw [e0, e1, Finset.sum_congr rfl fun i _ => by rw [e2 i]]
-      simp only [mul_add, Finset.sum_add_distrib]
-      ring
+      sum_ring [e0, e1, e2]
     rw [hsplit]
     refine (norm_add_le _ _).trans ?_
     have hsum : ∑ i ∈ Finset.range m, τ i *
@@ -425,9 +420,7 @@ theorem norm_eval_sub_le (F : Frame) (P : ParPoly) (m : ℕ)
         ‖c‖ * ∑ i ∈ Finset.range m, τ i * (rho F t.vars i : ℝ) +
         ∑ i ∈ Finset.range m, τ i *
           (P.map fun t => (rho F t.vars i : ℝ) * ‖aeval z (ofCoeffList t.coeffs)‖).sum := by
-      simp only [List.map_cons, List.sum_cons]
-      rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-      apply Finset.sum_congr rfl; intro i _; ring
+      sum_ring [List.map_cons, List.sum_cons]
     rw [hsum]
     exact add_le_add hhead ih'
 
@@ -568,8 +561,7 @@ theorem dominance (m : ℕ) {X X0 Y Y0 : ℂ} {X1 Y1 : ℕ → ℂ} {τ EX EY la
         γ * (2 * ∑ i ∈ s, τ i * (Y1 i * (starRingEnd ℂ) Y0).re +
           ∑ i ∈ s, τ i * (mu i * normSq Y0 + EY i ^ 2 / mu i) +
           ∑ i ∈ s, τ i * ((‖Y1 i‖ + EY i) ^ 2 * (∑ j ∈ s, beta j) / beta i)) := by
-    simp only [domCoeff, Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
-    apply Finset.sum_congr rfl; intro i _; ring
+    sum_ring [domCoeff]
   rw [hsumC, hXexp, hYexp, add_mul, add_mul, Complex.add_re, Complex.add_re, hReLX, hReLY]
   have hnX : 0 ≤ normSq (LX + RX) := normSq_nonneg _
   nlinarith [(abs_le.1 hReRX).1, (abs_le.1 hReRY).2, hamX, hamY, hq, hγ, norm_nonneg X0,

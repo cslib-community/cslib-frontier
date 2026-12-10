@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.BatchVerify
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Soundness and Query-Bounded Oracle Indistinguishability for Batch Verification
@@ -156,7 +157,7 @@ private theorem closeTo_batchVerifierOracle {Query : Type} (S : Query → Type)
     rw [batchVerifierOracle, hright]
     refine Game.closeTo_iff_advantage_le.mpr ?_
     rw [Game.advantage_pure_false]
-    ennreal_to_nnreal [Game.succProbability] using hsound req hv
+    exact Game.succProbability_le_iff_apply_true_le.mpr (hsound req hv)
 
 /-- Shared adaptive `Q`-query indistinguishability of stateless `taggedBatchOracle` vs.
 `taggedIdealBatchOracle` with error `(M n : ℝ≥0)⁻¹`. -/
@@ -230,19 +231,12 @@ theorem batchAddSoundness_succWithin (q : ℕ → ℕ) (G : ℕ → Type*) (m : 
   refine succWithin_bind_of_le batches _ (fun n => (q n : ℝ≥0)⁻¹) fun n p => ?_
   rcases p with ⟨lhs, rhs⟩
   by_cases hbad : ∃ i, lhs i ≠ rhs i
-  · have hpr : ((PMF.uniformOfFintype (Fin (m n) → ZMod (q n))).map fun s =>
-        decide (∃ i, lhs i ≠ rhs i) && decide (batchCheckAdd s lhs rhs)) true ≤
-        (q n : ℝ≥0∞)⁻¹ := by
-      simpa [hbad] using eval_batchCheckAdd_le_inv_q (q := q n) hbad
-    ennreal_to_nnreal [Game.succProbability] using hpr
-  · have hfalse : ((PMF.uniformOfFintype (Fin (m n) → ZMod (q n))).map fun s =>
-        decide (∃ i, lhs i ≠ rhs i) && decide (batchCheckAdd s lhs rhs)) =
-        PMF.pure false := by
-      simp only [hbad, decide_false, Bool.false_and]
-      exact PMF.map_const _ false
-    dsimp only
-    rw [hfalse, Game.succProbability, PMF.pure_apply]
-    simp
+  · rw [Game.succProbability_le_iff_apply_true_le,
+      ENNReal.coe_inv (Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero), ENNReal.coe_natCast]
+    simpa [hbad] using eval_batchCheckAdd_le_inv_q (q := q n) hbad
+  · refine (Game.succProbability_eq_zero_iff.mpr ?_).le.trans bot_le
+    simp only [hbad, decide_false, Bool.false_and]
+    exact PMF.map_const _ false
 
 /-- Randomized single-batch small-exponent Schnorr soundness experiment (weights uniform in
 `Fin L`, as in the Bellare–Garay–Rabin weighting step). -/
@@ -267,19 +261,12 @@ theorem batchSchnorrSmallSoundness_succWithin (q L : ℕ → ℕ) (G : ℕ → T
       (fun n _ => (L n : ℝ≥0)⁻¹) := by
   refine succWithin_bind_of_le batches _ (fun n => (L n : ℝ≥0)⁻¹) fun n entries => ?_
   by_cases hbad : ∃ i, ¬ (entries i).valid (g n)
-  · have hpr' : ((PMF.uniformOfFintype (Fin (m n) → Fin (L n))).map fun s =>
-        decide (∃ i, ¬ (entries i).valid (g n)) &&
-          decide (batchVerifySchnorrSmall (g n) s entries)) true ≤
-        (L n : ℝ≥0∞)⁻¹ := by
-      simpa [hbad] using eval_batchVerifySchnorrSmall_le_inv (hL n) (g n) hbad
-    ennreal_to_nnreal [Game.succProbability] using hpr'
-  · have hfalse : ((PMF.uniformOfFintype (Fin (m n) → Fin (L n))).map fun s =>
-        decide (∃ i, ¬ (entries i).valid (g n)) &&
-          decide (batchVerifySchnorrSmall (g n) s entries)) = PMF.pure false := by
-      simp only [hbad, decide_false, Bool.false_and]
-      exact PMF.map_const _ false
-    rw [hfalse, Game.succProbability, PMF.pure_apply]
-    simp
+  · rw [Game.succProbability_le_iff_apply_true_le,
+      ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne (L n))), ENNReal.coe_natCast]
+    simpa [hbad] using eval_batchVerifySchnorrSmall_le_inv (hL n) (g n) hbad
+  · refine (Game.succProbability_eq_zero_iff.mpr ?_).le.trans bot_le
+    simp only [hbad, decide_false, Bool.false_and]
+    exact PMF.map_const _ false
 
 end SingleBatch
 
@@ -583,13 +570,12 @@ theorem inv_le_batchSchnorrSmallSoundness_succProbability (q L : ℕ → ℕ) (G
   have hzero : batchVerifySchnorrSmall (g n) (fun _ : Fin 1 => (0 : Fin (L n)))
       (fun _ : Fin 1 => (⟨0, g n, 0, 0⟩ : SchnorrEntry (q n) (G n))) := by
     simp [batchVerifySchnorrSmall]
-  have hge := Probability.PMF.le_map_apply (PMF.uniformOfFintype (Fin 1 → Fin (L n)))
+  rw [Game.le_succProbability_iff_le_apply_true,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne (L n))), ENNReal.coe_natCast, heq]
+  simpa only [hzero, decide_true, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin,
+    pow_one] using Probability.PMF.le_map_apply (PMF.uniformOfFintype (Fin 1 → Fin (L n)))
     (fun s => decide (batchVerifySchnorrSmall (g n) s
       (fun _ : Fin 1 => (⟨0, g n, 0, 0⟩ : SchnorrEntry (q n) (G n))))) (fun _ => 0)
-  simp only [hzero, decide_true, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin,
-    pow_one] at hge
-  rw [← heq] at hge
-  ennreal_to_nnreal [Game.succProbability] using hge
 
 end NonVacuity
 

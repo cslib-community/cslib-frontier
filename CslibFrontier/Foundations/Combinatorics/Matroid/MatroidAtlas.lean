@@ -11,6 +11,7 @@ public import Mathlib.Data.Fintype.Defs
 public import Mathlib.Data.Set.Card
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -20,7 +21,7 @@ import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Data.Rat.Defs
 import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.RankNullity
+import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
 import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -298,14 +299,11 @@ private theorem laplacian_surj {U : Type*} [Fintype U] [Nonempty U]
   have hquad (w : U → ℚ) :
       2 * ∑ u : U, w u * L w u = ∑ u : U, ∑ v : U, A u v * (w u - w v) ^ 2 := by
     have h1 : ∑ u : U, w u * L w u = ∑ u : U, ∑ v : U, A u v * (w u ^ 2 - w u * w v) := by
-      simp only [L, d, mul_sub, Finset.sum_mul, Finset.mul_sum, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
+      sum_ring [L, d]
     have h2 : ∑ u : U, w u * L w u = ∑ u : U, ∑ v : U, A u v * (w v ^ 2 - w v * w u) := by
       rw [h1, Finset.sum_comm]
       exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by rw [hsym v u]
-    refine (two_mul _).trans ((congrArg₂ (· + ·) h1 h2).trans ?_)
-    simp_rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
+    exact (two_mul _).trans ((congrArg₂ (· + ·) h1 h2).trans (by sum_ring))
   have hnn_term (w : U → ℚ) (u v : U) : 0 ≤ A u v * (w u - w v) ^ 2 :=
     mul_nonneg (hnn u v) (sq_nonneg _)
   have hpsd (w : U → ℚ) : 0 ≤ ∑ u : U, w u * L w u := by
@@ -349,11 +347,10 @@ private theorem laplacian_surj {U : Type*} [Fintype U] [Nonempty U]
     (Submodule.finrank_mono hker_le).trans <| le_of_eq <| finrank_span_singleton fun h => by
       have := congrFun h u₀
       norm_num at this
-  have hsurj : LinearMap.range sumLin = ⊤ := LinearMap.range_eq_top.mpr fun q =>
-    ⟨Pi.single u₀ q, by simp [sumLin, Pi.single_apply]⟩
-  have hrn_sum := LinearMap.finrank_range_add_finrank_ker sumLin
+  have hrn_sum : Module.finrank ℚ (LinearMap.ker sumLin) + 1 = Module.finrank ℚ (U → ℚ) :=
+    Module.Dual.finrank_ker_add_one_of_ne_zero fun h => by
+      simpa [sumLin, Pi.single_apply] using LinearMap.congr_fun h (Pi.single u₀ 1)
   have hrn_L := LinearMap.finrank_range_add_finrank_ker Llin
-  rw [hsurj, finrank_top, Module.finrank_self] at hrn_sum
   have hrange_eq : LinearMap.range Llin = LinearMap.ker sumLin :=
     Submodule.eq_of_le_of_finrank_eq hrange_le (by
       have := Submodule.finrank_mono hrange_le
@@ -743,10 +740,9 @@ private theorem matroid_pullback_row {E : Type*} [Fintype E] [DecidableEq E] (M 
       simp [hterm, M.sum_extCount, matroidMat_inr_inl]
   have hmh : mhVec { e : E // e ≠ u } = restrictVec u (mhVec E) := by
     funext i; rcases i with _ | ⟨⟩ <;> rfl
-  rw [hmh, dotProduct_matroidMat_contract M hk u hu, dotProduct, mulVec, dotProduct,
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [hrow, (matroidMat_symm M k).apply]; ring
+  rw [hmh, dotProduct_matroidMat_contract M hk u hu]
+  simp only [dotProduct, hrow]
+  sum_ring [mulVec, dotProduct, (matroidMat_symm M k).apply]
 
 /-- Quadratic pullback identity for `2 ≤ k`: summing `v_u^T Q(M / u, k - 1) v_u` over all non-loops
 `u` equals `(k - 1) * v^T Q(M, k) v`. -/

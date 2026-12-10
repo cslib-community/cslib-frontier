@@ -174,19 +174,14 @@ private theorem exec_pcArgs {w N t l r K : ℕ} (z : Data 32) (ht : z.regs Reg.a
     Bool.toNat_xor_toNat_xor_one _ _
   have hβ' : ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = β.toNat :=
     Bool.toNat_xor_toNat_xor_one _ _
-  have hα1 := Bool.toNat_le α
-  have hβ1 := Bool.toNat_le β
   have hidx : idx α β = α.toNat + α.toNat + β.toNat := by unfold idx; omega
   have hbt : ∀ k, Fits w (t.testBit k).toNat := fun k =>
     Fits.mono (by cases t.testBit k <;> decide : (t.testBit k).toNat < 2 ^ 4) h4
   have hb1 := hbt 1; have hb2 := hbt 2; have hb3 := hbt 3
-  have hx₁ : Fits w ((t.testBit 2).toNat ^^^ (t.testBit 3).toNat) :=
-    Nat.xor_lt_two_pow hb2 hb3
   have hx₂ : Fits w ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) :=
     Nat.xor_lt_two_pow hb1 hb3
   have hbi := hbt (α.toNat + α.toNat + β.toNat)
   rw [hidx]
-  refine WP.exists_execWithin ?_
   wram_exec * [pcArgs, ht, hl, hr, hK, hα', hβ', hl2, hr2, Nat.shiftRight_and_one]
   exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp; omega, by wram_simp; omega,
     by wram_simp, fun i hi h₁ h₂ h₃ h₄ h₅ => by have := not_mem_lowRegs hi; wram_simp⟩
@@ -213,7 +208,6 @@ theorem exec_gateRowLoadCode {w G : ℕ} {L : Layout} {P : PackedState} {r : Gat
   obtain ⟨rt, rl, rr⟩ := hrow
   have h15 : Fits w 15 := Fits.mono (by decide : 15 < 2 ^ 4) h4
   have hN2 : Fits w (N + 2) := Fits.mono Nat.lt_two_pow_self hw
-  refine WP.exists_execWithin ?_
   wram_exec * [gateRowLoadCode, hb, hv, ht, hl, hrr]
   refine ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, fun i hi h₁ h₂ h₃ => ?_⟩
   have := not_mem_lowRegs hi
@@ -411,7 +405,6 @@ theorem exec_pairCandSaveCode {w N Q : ℕ} (z : Data 32) (hs : z.regs Reg.wT = 
       y.regs dA = 8 * N ∧ ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.tmp₂ → y.regs i = z.regs i := by
   have hsl : N <<< 3 = 8 * N := by rw [Nat.shiftLeft_eq]; ring
   have h3 : Fits w 3 := Fits.mono (by decide : 3 < 2 ^ 4) h4
-  refine WP.exists_execWithin ?_
   wram_exec * [pairCandSaveCode, hs, hN, hsl]
   refine ⟨rfl, by wram_simp, by wram_simp, fun i hi h₁ => ?_⟩
   have := not_mem_lowRegs hi
@@ -608,7 +601,6 @@ theorem exec_pairCandArgsCode {w N E q C₁ C₂ : ℕ} (z : Data 32) (hq : z.re
         y.regs Reg.argA = (q.testBit 1).toNat ∧ y.regs d7 = (q.testBit 2).toNat ∧
         y.regs d8 = 0 ∧ y.regs Reg.tmp₁ = C₁ ∧ y.regs Reg.pairSnd = C₂ ∧ y.regs dC = N + E ∧
         y.regs Reg.wT = C₂ := by
-    refine WP.exists_execWithin ?_
     wram_exec * [pairCandArgsCode, hq, hC₁, hC₂, hN, hE, hq3, hq0, Nat.shiftRight_and_one]
     exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp, by wram_simp, by wram_simp, by wram_simp [hC₂]⟩
@@ -631,7 +623,6 @@ theorem exec_pairCandSelCode {w p q : ℕ} (z : Data 32) (h₄ : z.regs d4 = q /
       z'.regs Reg.argD = (if q.testBit 2 && q / 8 != p then q.testBit 1 else q.testBit 0).toNat ∧
       z'.regs Reg.argA = (if q.testBit 2 && q / 8 != p then q.testBit 0 else q.testBit 1).toNat ∧
       Set.EqOn z'.regs z.regs (keptRegs pairCandSelChanged 0) := by
-  refine WP.exists_execWithin ?_
   unfold pairCandSelCode
   cases hb2 : q.testBit 2
   · wram_exec * [h₇, h₈, hb2]

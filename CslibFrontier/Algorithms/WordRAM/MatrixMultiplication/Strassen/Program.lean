@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Phases
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Program
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Exec
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Program
 public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.Computability.WordRAM.Power

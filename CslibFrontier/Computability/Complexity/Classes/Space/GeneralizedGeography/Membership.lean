@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.GeneralizedGeography
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
 import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Generalized Geography is in `PSPACE`
@@ -445,44 +442,17 @@ private theorem computableInPolyTime_next :
       (fun p : (Graph × Play) × List Bool =>
         next p.1.1 p.1.2.first p.1.2.visited p.1.2.current p.2)
       (encProd (encProd encGraph encPlay) (encList encBool)) encPlay := by
-  set encQ := encProd (encProd encGraph encPlay) (encList encBool)
-  have hG : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.1) encQ
-      encGraph := by fun_prop
-  have hV : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.1.vertices) encQ
-      (encList encNat) := encGraph_vertices_polyTime hG
-  have hE : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.1.edges) encQ
-      (encList (encProd encNat encNat)) := encGraph_edges_polyTime hG
-  have hvis : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.2.visited)
-      encQ (encList encNat) := by fun_prop
-  have hv : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.2.current)
-      encQ encNat := by fun_prop
-  have hi : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => choice p.2)
-      encQ encUnary := idxOfWithInput (snd _ _) (const true)
-  have hN : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.1.edges.length)
-      encQ encUnary := (length_list _).comp hE
-  have harc : ComputableInPolyTime
-      (fun p : (Graph × Play) × List Bool => arc p.1.1 (choice p.2)) encQ
-      (encProd encNat encNat) := (listGetD (0, 0)).comp (hE.prod hi)
-  have hw : ComputableInPolyTime
-      (fun p : (Graph × Play) × List Bool => (arc p.1.1 (choice p.2)).2) encQ encNat :=
-    (snd _ _).comp harc
-  have hmem {l : (Graph × Play) × List Bool → List ℕ}
-      (hl : ComputableInPolyTime l encQ (encList encNat)) :
-      ComputableInPolyTime
-        (fun p => decide ((arc p.1.1 (choice p.2)).2 ∈ l p)) encQ encBool := by
-    simp only [List.decide_mem_eq_any]
-    exact anyWithInput hl (decide_eq' (snd _ _) (hw.comp (fst _ _)))
+  have _ : ComputableInPolyTime
+      (fun p : (Graph × Play) × List Bool => arc p.1.1 (choice p.2))
+      (encProd (encProd encGraph encPlay) (encList encBool)) (encProd encNat encNat) := by
+    polytime [arc, choice]
   have hlegal : ComputableInPolyTime
       (fun p : (Graph × Play) × List Bool =>
         legal p.1.1 p.1.2.visited p.1.2.current (choice p.2))
-      encQ encBool := by
-    unfold legal
-    have hv' := decide_eq' ((fst _ _).comp harc) hv
-    have hV' := hmem hV
-    have hvis' := hmem hvis
-    fun_prop
+      (encProd (encProd encGraph encPlay) (encList encBool)) encBool := by
+    polytime [legal, choice]
   unfold next
-  exact ite' hlegal (by fun_prop) (by fun_prop)
+  exact ite' hlegal (by polytime) (by polytime)
 
 /-- A target of an arc is no longer in binary than the encoded graph. -/
 private theorem length_encNat_le_of_mem {G : Graph} {e : ℕ × ℕ} (he : e ∈ G.edges) :
@@ -524,82 +494,34 @@ private abbrev encStep :
 vertex per block. -/
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encGeneralizedGeography encBits) encBool := by
-  have hG : ComputableInPolyTime
-      (fun x : GeneralizedGeographyInstance × List Bool => x.1.graph) encInput encGraph := by
-    fun_prop
-  have hB : ComputableInPolyTime
-      (fun x : GeneralizedGeographyInstance × List Bool => x.1.graph.edges.length) encInput
-      encUnary := (length_list _).comp (encGraph_edges_polyTime hG)
-  have hR : ComputableInPolyTime
-      (fun x : GeneralizedGeographyInstance × List Bool => x.1.graph.vertices.length + 1)
-      encInput encUnary :=
-    unary_add.comp (((length_list _).comp (encGraph_vertices_polyTime hG)).prod (const 1))
   have hblocks : ComputableInPolyTime
       (fun x : GeneralizedGeographyInstance × List Bool =>
         blocks x.1.graph.edges.length (x.1.graph.vertices.length + 1) x.2)
-      encInput (encList encBits) := by
-    have h2B : ComputableInPolyTime
-        (fun p : (GeneralizedGeographyInstance × List Bool) × ℕ => 2 * p.1.1.graph.edges.length)
-        (encProd encInput encUnary) encUnary :=
-      unary_mul.comp ((const 2).prod (hB.comp (fst _ _)))
-    unfold blocks
-    exact mapWithInput (range.comp hR) (bitsTakeWithInput (bitsDropWithInput
-      ((snd _ _).comp (fst _ _)) (unary_mul.comp (h2B.prod (snd _ _)))) h2B)
-  have hinit : ComputableInPolyTime
-      (fun x : GeneralizedGeographyInstance × List Bool =>
-        (⟨none, true, [x.1.start], x.1.start⟩ : Play))
-      encInput encPlay := by
-    fun_prop
+      encInput (encList encBits) := by polytime [blocks]
   have hstep : ComputableInPolyTime
       (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
         step p.1.1.1.graph p.1.1.1.graph.edges.length p.1.2 p.2)
       encStep encPlay := by
-    have hst : ComputableInPolyTime
-        (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) => p.1.2)
-        encStep encPlay := by fun_prop
-    have hX : ComputableInPolyTime
-        (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) => p.1.1)
-        encStep encInput := by fun_prop
-    have hbits : ComputableInPolyTime
-        (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
-          moverBits p.1.1.1.graph.edges.length p.1.2.first p.2)
-        encStep (encList encBool) :=
-      computableInPolyTime_moverBits (hB.comp hX) (by fun_prop) (snd _ _)
-    have hpair : ComputableInPolyTime
-        (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
-          ((p.1.1.1.graph, p.1.2), moverBits p.1.1.1.graph.edges.length p.1.2.first p.2))
-        encStep
-        (encProd (encProd encGraph encPlay) (encList encBool)) :=
-      ((hG.comp hX).prod hst).prod hbits
-    have hnext : ComputableInPolyTime
+    have _ : ComputableInPolyTime
         (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
           next p.1.1.1.graph p.1.2.first p.1.2.visited p.1.2.current
-            (moverBits p.1.1.1.graph.edges.length p.1.2.first p.2))
-        encStep encPlay := by
-      have h := computableInPolyTime_next.comp hpair
-      simp only [Function.comp_def] at h
-      exact h
-    have hsome : ComputableInPolyTime
-        (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
-          p.1.2.outcome.isSome)
-        encStep encBool := by fun_prop
-    unfold step
-    exact ite' hsome hst hnext
-  have hfold := foldlWithInput_of_bounded_growth (encA := encBits) (encL := encList encBits)
+            (moverBits p.1.1.1.graph.edges.length p.1.2.first p.2)) encStep encPlay :=
+      computableInPolyTime_next.comp (encIn := encStep)
+        (g := fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
+          ((p.1.1.1.graph, p.1.2), moverBits p.1.1.1.graph.edges.length p.1.2.first p.2))
+        (by polytime)
+    polytime [step]
+  have _ := foldlWithInput_of_bounded_growth (encA := encBits) (encL := encList encBits)
     (step := fun x : GeneralizedGeographyInstance × List Bool =>
       step x.1.graph x.1.graph.edges.length)
-    hinit ⟨hblocks, hstep, inferInstance, inferInstance⟩
+    (by polytime : ComputableInPolyTime
+      (fun x : GeneralizedGeographyInstance × List Bool =>
+        (⟨none, true, [x.1.start], x.1.start⟩ : Play)) encInput encPlay)
+    ⟨hblocks, hstep, inferInstance, inferInstance⟩
     (growth := fun x => 5 * (encInput x).length + 4)
-    ⟨((PolyBounded.const 5).mul .self).add (.const 4),
-      fun x st b _ => (length_encPlay_step_le _ _ st b).trans (by
-        have := length_le_encProd_left encGeneralizedGeography encBits x
-        have : (encInput x).length = (encProd encGeneralizedGeography encBits x).length := rfl
-        have := length_le_encProd_left encGraph encNat (x.1.graph, x.1.start)
-        rw [← encGeneralizedGeography_apply] at this
-        dsimp only at this
-        omega)⟩
-  unfold verifier
-  exact optionGetDWithInput (encPlay_outcome_polyTime hfold) (const false)
+    ⟨by growth_poly, fun x st b _ => (length_encPlay_step_le _ _ st b).trans (by
+      enc_len [encInput, encGeneralizedGeography_apply])⟩
+  polytime [verifier]
 
 end PolyTime
 

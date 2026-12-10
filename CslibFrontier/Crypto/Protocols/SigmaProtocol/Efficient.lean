@@ -15,9 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Traverse
@@ -371,8 +368,7 @@ theorem computableInPolyTime_andExtractWord
     ComputableInPolyTime (andExtractWord f₀ f₁)
       (encExtractorWordInput (enc₀.andProof enc₁).index) encBits := by
   rw [← hI] at hf₁
-  unfold andExtractWord Encoding.andProof encExtractorWordInput
-  fun_prop
+  realize_ppt [andExtractWord, Encoding.andProof, encExtractorWordInput]
 
 /-- `andExtractWord` realizes `andExtract` on `enc₀.andProof enc₁` when `f₀` and `f₁` realize
 `extract₀` and `extract₁` and share the same challenge encoding. -/
@@ -544,9 +540,8 @@ theorem computableInPolyTime_orExtractWord
     (hf₁ : ComputableInPolyTime f₁ (encExtractorWordInput enc₁.index) encBits) :
     ComputableInPolyTime (orExtractWord subWord f₀ f₁)
       (encExtractorWordInput (enc₀.orProof enc₁).index) encBits := by
-  have hf₁' : ComputableInPolyTime f₁ (encExtractorWordInput enc₀.index) encBits := hI ▸ hf₁
-  dsimp only [orExtractWord, Encoding.orProof]
-  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)
+  rw [← hI] at hf₁
+  realize_ppt [orExtractWord, Encoding.orProof, encExtractorWordInput]
 
 /-- `orExtractWord` realizes `orExtract` on `enc₀.orProof enc₁` with witness encoding `encSum`. -/
 theorem extractorRealizedBy_orExtractWord [∀ i, AddCommGroup (C i)] [∀ i, DecidableEq (C i)]
@@ -755,28 +750,7 @@ theorem computableInPolyTime_parallelExtractWord
     (hf : ComputableInPolyTime f (encExtractorWordInput enc.index) encBits) :
     ComputableInPolyTime (parallelExtractWord defaultWord f)
       (encExtractorWordInput (enc.parallelRepetition k).index) encBits := by
-  let encIn := encExtractorWordInput enc.index
-  have hfind : ComputableInPolyTime
-      (fun input : I × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool =>
-        (List.range (frames input.2.2.2.1).length).find?
-          fun idx => (frames input.2.2.2.1).getD idx [] != (frames input.2.2.2.2.2.1).getD idx [])
-      encIn (encSilentOption encUnary) := by
-    simp only [bne]
-    exact ComputableInPolyTime.findWithInput (by fun_prop)
-      (ComputableInPolyTime.bool_not.comp
-        ((by fun_prop : ComputableInPolyTime _ (encProd encIn encUnary) encBits).beq
-          (by fun_prop)))
-  have hbody : ComputableInPolyTime
-      (fun p : (I × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool) × ℕ =>
-        f (p.1.1, p.1.2.1, (frames p.1.2.2.1).getD p.2 [], (frames p.1.2.2.2.1).getD p.2 [],
-          (frames p.1.2.2.2.2.1).getD p.2 [], (frames p.1.2.2.2.2.2.1).getD p.2 [],
-          (frames p.1.2.2.2.2.2.2).getD p.2 []))
-      (encProd encIn encUnary) encBits := by fun_prop
-  unfold parallelExtractWord Encoding.parallelRepetition
-  refine hfind.optionElimWithInput ?_ hbody
-  simpa only [beq_iff_eq, Function.comp_def] using
-    (ComputableInPolyTime.unary_beq (by fun_prop) (.const 0)).ite (by fun_prop)
-      (hbody.comp (ComputableInPolyTime.id'.prod (.const 0)))
+  realize_ppt [parallelExtractWord, Encoding.parallelRepetition, encExtractorWordInput]
 
 /-- `parallelExtractWord` realizes `parallelExtract` on `enc.parallelRepetition k`. -/
 theorem extractorRealizedBy_parallelExtractWord

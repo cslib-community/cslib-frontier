@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -301,8 +300,7 @@ theorem computableInPolyTime_bgStream {α : Type} {input : α ↪ List Bool}
   have hstep : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × (ℕ × List Bool)) × Bool =>
         bgStreamStep q.1.1 q.1.2 q.2) (encProd (encProd EP EP) encBool) EP := by
-    have := ComputableInPolyTime.natBits
-    have := ComputableInPolyTime.bool_xor
+    have _ := ComputableInPolyTime.bool_xor
     realize_ppt [bgStreamStep]
   have hfold := ComputableInPolyTime.foldlWith (encP := EP) (encA := encBool) (encL := encBits)
     (encB := EP) (hN.prod hmask) hm (hs.prod (.const [])) hstep
@@ -324,20 +322,16 @@ theorem isPPTOn_keyGen {gen : ℕ → ProbComp BlumDesc}
 theorem isPPTOn_encrypt :
     IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  have := ComputableInPolyTime.bitsToNat
   realize_ppt [encrypt]
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
       (encProd encBits encBits) encBits := by
-  have hord : ComputableInPolyTime (fun p : ℕ × ℕ => blumOrder p.1 p.2)
-      (encProd encNat encNat) encNat := by
-    realize_ppt [blumOrder]
-  have hsqrt : ComputableInPolyTime (fun p : ℕ × ℕ => blumSqrtExp p.1 p.2)
-      (encProd encNat encNat) encNat := by
-    realize_ppt [blumSqrtExp]
-  have := ComputableInPolyTime.bitsToNat
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => blumOrder p.1 p.2)
+      (encProd encNat encNat) encNat := by realize_ppt [blumOrder]
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => blumSqrtExp p.1 p.2)
+      (encProd encNat encNat) encNat := by realize_ppt [blumSqrtExp]
   realize_ppt [decrypt, decryptNat]
 
 /-! ### Perfect correctness -/

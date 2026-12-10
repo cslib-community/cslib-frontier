@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Code.VanishingReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -260,10 +261,9 @@ private theorem exists_affineComparisonAndQuotient {K : Type*} [Field K] {k d : 
   obtain ⟨comparison, hdegree, heval⟩ :=
     exists_affineConstraintComposition constraint labeling scale offset
   have hcomparison : comparison.degree < (quotientDegree + H.card : ℕ) := by
-    apply Polynomial.degree_le_natDegree.trans_lt
-    exact_mod_cast (show comparison.natDegree < quotientDegree + H.card from
-      (hdegree.trans (Nat.add_le_add (Nat.mul_le_mul hs hlabel) haddress)).trans_lt
-        (by have := hH.card_pos; dsimp only [quotientDegree]; omega))
+    have := Nat.mul_le_mul hs hlabel
+    have := hH.card_pos
+    nat_degree
   have hvanishing : comparison.eval ∈ Code.vanishingReedSolomon id H (quotientDegree + H.card) :=
     Code.mem_vanishingReedSolomon.mpr
       ⟨comparison, hcomparison, fun x hx => (heval x).trans (hzero x hx), rfl⟩
@@ -336,9 +336,8 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_complete
   intro k H scale offset hH hlabel haddress hanswer hlabelCutoff hquotientCutoff hzero
   classical
   let quotientDegree := k * answerBound * (H.card - 1)
-  have hlabelDegree : labeling.degree < (H.card : ℕ) :=
-    Polynomial.degree_le_natDegree.trans_lt (by exact_mod_cast
-      (show labeling.natDegree < H.card by have := hH.card_pos; omega))
+  have hHpos := hH.card_pos
+  have hlabelDegree : labeling.degree < (H.card : ℕ) := by nat_degree
   obtain ⟨comparison, quotient, hquotientDegree, heval, hproduct⟩ :=
     exists_affineComparisonAndQuotient constraint scale offset H hH labeling hlabel
       haddress hanswer hzero
@@ -347,7 +346,6 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_complete
     by_contra! hwidth
     have hsmall := Nat.pow_le_pow_right (by decide : 0 < 2)
       (show (p).modulusTail.length ≤ 1 by omega)
-    have := hH.card_pos
     omega
   let labelChannel : PairedChannel := .inl (.inl ())
   let comparisonChannel : PairedChannel := .inr (.inl ())

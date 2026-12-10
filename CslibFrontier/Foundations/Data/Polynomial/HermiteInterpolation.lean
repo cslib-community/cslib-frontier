@@ -13,9 +13,9 @@ public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.RingTheory.PowerSeries.Inverse
 public import Mathlib.RingTheory.PowerSeries.Trunc
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.RingTheory.Polynomial.Basic
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Confluent Hermite interpolation
@@ -175,7 +175,7 @@ theorem X_sub_C_pow_dvd_hermiteBasis {i k : ι} (hk : k ∈ s) (hki : k ≠ i) :
 
 theorem natDegree_hermiteBasis_le (s : Finset ι) (t : ι → R) (J : ι → ℕ) (i : ι) :
     (hermiteBasis s t J i).natDegree ≤ ∑ j ∈ s.erase i, J j :=
-  (natDegree_prod_le _ _).trans (Finset.sum_le_sum fun j _ => by compute_degree!)
+  (natDegree_prod_le _ _).trans (Finset.sum_le_sum fun j _ => by nat_degree)
 
 /-- The Hermite basis commutes with ring homomorphisms, at nodes with unit differences. -/
 theorem map_hermiteBasis {S : Type*} [CommRing S] (f : R →+* S)
@@ -200,15 +200,13 @@ theorem eq_sum_hermiteBasis_mul_of_dvd (ht : (s : Set ι).Pairwise fun i j => Is
   refine sub_eq_zero.mp (eq_zero_of_forall_X_sub_C_pow_dvd (J := J) ht ?_ fun k hk => ?_)
   · refine (degree_sub_le _ _).trans_lt (max_lt hp ((degree_sum_le _ _).trans_lt ?_))
     refine (Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr fun i hi => ?_
-    rcases eq_or_ne (r i) 0 with hri | hri
+    by_cases hri : r i = 0
     · rw [hri, mul_zero, degree_zero]
       exact WithBot.bot_lt_coe _
-    refine degree_le_natDegree.trans_lt ?_
-    rw [← Finset.add_sum_erase s J hi, Nat.cast_lt]
+    rw [← Finset.add_sum_erase s J hi]
     have := (natDegree_lt_iff_degree_lt hri).mpr (hr i hi)
     have := natDegree_hermiteBasis_le s t J i
-    compute_degree
-    omega
+    nat_degree
   · rw [← Finset.add_sum_erase s _ hk, ← sub_sub]
     exact dvd_sub (hdvd k hk) (Finset.dvd_sum fun i hi =>
       (X_sub_C_pow_dvd_hermiteBasis hk (Finset.ne_of_mem_erase hi).symm).mul_right _)
@@ -291,12 +289,10 @@ theorem eq_sum_hermiteBasis_mul_hermiteQuotient
         (C (↑α⁻¹ : R) * (X - C (t i))) := by
   refine eq_sum_hermiteBasis_mul_of_dvd ht hp _ (fun i _ => ?_) fun i hi => ?_
   · set q := hermiteQuotient s t J α i (p.comp (C (t i) + C (α : R) * X))
-    rcases eq_or_ne q 0 with hq | hq
+    by_cases hq : q = 0
     · simp [hq]
-    have hlin : (C (↑α⁻¹ : R) * (X - C (t i))).natDegree ≤ 1 := by compute_degree!
-    have hdeg := (natDegree_lt_iff_degree_lt hq).mpr (degree_hermiteQuotient_lt _ _ _ _ _ _)
-    exact degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
-      ((natDegree_comp_le.trans (Nat.mul_le_mul_left _ hlin)).trans_lt (by omega)))
+    have := (natDegree_lt_iff_degree_lt hq).mpr (degree_hermiteQuotient_lt _ _ _ _ _ _)
+    nat_degree
   · rw [X_sub_C_pow_dvd_iff_X_pow_dvd_comp α, sub_comp, mul_comp, comp_assoc]
     simp only [mul_comp, sub_comp, C_comp, X_comp, add_sub_cancel_left, ← mul_assoc, ← C_mul,
       Units.inv_mul, C_1, one_mul, comp_X]

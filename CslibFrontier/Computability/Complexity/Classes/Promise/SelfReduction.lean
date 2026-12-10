@@ -29,8 +29,7 @@ import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Analysis.SpecialFunctions.Exp
-import Mathlib.Tactic.FieldSimp
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -505,24 +504,6 @@ theorem mem_RPWithPromiseOracle_iff_forall_decidesWithOneSidedErrorExponent
     obtain ⟨p, prog, hcert, hspec⟩ := h 1
     exact ⟨p, prog, hcert, fun A hA => (hspec A hA).solvesWithOneSidedError fun _ => by simp⟩
 
-/-- For every positive natural `T`, `(1 - 1 / T) ^ T ≤ e⁻¹ ≤ 1 / 2`. -/
-private theorem one_sub_inv_pow_le_half {T : ℕ} (hT : 0 < T) :
-    (1 - 1 / (T : ℝ)) ^ T ≤ 1 / 2 := by
-  have hT_real : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  have hnn : (0 : ℝ) ≤ 1 - 1 / T :=
-    sub_nonneg.mpr (div_le_one_of_le₀ (by exact_mod_cast hT) hT_real.le)
-  have hstep : 1 - 1 / (T : ℝ) ≤ Real.exp (-(1 / (T : ℝ))) := by
-    linarith [Real.add_one_le_exp (-(1 / (T : ℝ)))]
-  calc (1 - 1 / (T : ℝ)) ^ T
-      ≤ Real.exp (-(1 / (T : ℝ))) ^ T := pow_le_pow_left₀ hnn hstep T
-    _ = Real.exp (-(T : ℝ) * (1 / (T : ℝ))) := by
-        rw [← Real.exp_natCast_mul]; congr 1; ring
-    _ = Real.exp (-1) := by congr 1; field_simp
-    _ ≤ 1 / 2 := by
-        have he2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-        rw [Real.exp_neg, one_div]
-        exact inv_anti₀ (by norm_num) he2
-
 /-- Counting amplification for `T` independent blocks of length `B`: if at least a `1 / T` fraction
 of `B`-bit blocks hit a good event, then at most half of all `(T * B)`-bit strings miss the event
 on every block (as a bound on `bad1 ^ T`). -/
@@ -531,7 +512,8 @@ private theorem two_mul_bad_pow_le_two_pow {T B bad1 good1 : ℕ} (hT : 0 < T)
     2 * bad1 ^ T ≤ 2 ^ (T * B) := by
   rw [le_div_iff₀ (by positivity : (0 : ℝ) < (2 : ℝ) ^ B)] at hhit
   have hbad1_le : (bad1 : ℝ) ≤ (1 - 1 / (T : ℝ)) * (2 : ℝ) ^ B := by cast_linarith
-  have hpow_exp := one_sub_inv_pow_le_half hT
+  have hpow_exp : (1 - 1 / (T : ℝ)) ^ T ≤ 1 / 2 :=
+    (Real.one_sub_div_pow_le_exp_neg (by exact_mod_cast hT)).trans Real.exp_neg_one_lt_half.le
   have h2 : (bad1 : ℝ) ^ T ≤ (1 - 1 / (T : ℝ)) ^ T * (2 : ℝ) ^ (T * B) := by
     calc (bad1 : ℝ) ^ T
         ≤ ((1 - 1 / (T : ℝ)) * (2 : ℝ) ^ B) ^ T := pow_le_pow_left₀ (Nat.cast_nonneg _) hbad1_le T

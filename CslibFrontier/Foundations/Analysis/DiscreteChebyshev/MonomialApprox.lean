@@ -489,9 +489,8 @@ theorem exists_mem_doutSet_le_sub_poly {n k : ℕ} (hn : 1 ≤ n) (hkn : k < n) 
       have hrem_eq : rem = (P - C (P.coeff k) * X ^ k).comp (C s * X) := by
         simp only [rem, P_in, sub_comp, mul_comp, C_comp, pow_comp, X_comp, mul_pow, ← C_pow,
           ← mul_assoc, ← C_mul]
-      rw [hrem_eq]
       have _ := natDegree_sub_C_mul_X_pow_lt (by omega) hP
-      nat_degree
+      nat_degree [hrem_eq]
     have hP_in_eq : P_in = rem + C (P.coeff k * s ^ k) * X ^ k := by dsimp [rem]; ring
     rw [hP_in_eq, gramCoeff_add_left, gramCoeff_eq_zero_of_natDegree_lt hn1 hk1 hrem_deg,
       zero_add, gramCoeff_smul_left]

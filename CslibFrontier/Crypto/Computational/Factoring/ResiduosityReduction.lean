@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Probability.Uniform
 public import Mathlib.Data.ZMod.Units
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
 
@@ -107,9 +108,8 @@ theorem two_mul_succProbability_uniform_factorTest_le
         (PMF.uniformOfFintype (α d)).bind fun a =>
           (ProbComp.eval (F n (modulus d))).bind fun ab => PMF.pure (test d a ab)) ≤
       Game.succProbability (modulusFactoringGame (fun k => (setup k).map modulus) F n) := by
-  rw [Game.succProbability, Game.succProbability, ← ENNReal.toNNReal_ofNat 2,
-    ← ENNReal.toNNReal_mul]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
+  rw [Game.le_succProbability_iff_le_apply_true, ENNReal.coe_mul, ENNReal.coe_ofNat,
+    Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
   unfold modulusFactoringGame
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def,
     PMF.bind_apply, PMF.pure_apply, eq_comm (a := true)]
@@ -128,13 +128,10 @@ probability of `game₁` is at most twice `Game.advantage game₁ game₂`. -/
 theorem Game.succProbability_le_two_mul_advantage {game₁ game₂ : Game}
     (h : 2 * Game.succProbability game₂ ≤ Game.succProbability game₁) :
     Game.succProbability game₁ ≤ 2 * Game.advantage game₁ game₂ := by
-  rw [Game.advantage, NNReal.nnDist_eq]
-  set p := Game.succProbability game₁
-  set q := Game.succProbability game₂
-  have hle : q ≤ p := le_trans
+  have hle : Game.succProbability game₂ ≤ Game.succProbability game₁ := le_trans
     (by simpa using mul_le_mul_of_nonneg_right (by norm_num : (1 : ℝ≥0) ≤ 2) zero_le) h
-  refine (NNReal.coe_le_coe.mp ?_).trans (mul_le_mul_of_nonneg_left (le_max_left _ _) zero_le)
-  rw [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_sub hle]
+  rw [Game.advantage_eq_tsub_of_le hle, ← NNReal.coe_le_coe, NNReal.coe_mul, NNReal.coe_ofNat,
+    NNReal.coe_sub hle]
   cast_linarith
 
 end Cslib.Crypto

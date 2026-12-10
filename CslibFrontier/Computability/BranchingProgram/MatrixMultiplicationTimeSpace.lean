@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -25,7 +26,6 @@ import Mathlib.Data.Matrix.Mul
 import Mathlib.Data.Nat.Log
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Dimension.Free
-import Mathlib.LinearAlgebra.Dimension.RankNullity
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.GCongr
@@ -1005,15 +1005,10 @@ private theorem card_good_le_prod_ker {n p : ℕ} {F : Type*} [Field F] [Fintype
       ≤ Fintype.card (∀ j : Fin p, LinearMap.ker (Mj j).mulVecLin) :=
         Fintype.card_le_of_injective toKer hinj
     _ = ∏ j : Fin p, Fintype.card (LinearMap.ker (Mj j).mulVecLin) := Fintype.card_pi
-    _ = ∏ j : Fin p, (Fintype.card F) ^ ((Uj j).card - (Mj j).rank) := by
-        refine Finset.prod_congr rfl fun j _ => ?_
-        let b := Module.finBasis F (LinearMap.ker (Mj j).mulVecLin)
-        rw [Fintype.card_congr b.equivFun.toEquiv, Fintype.card_fun, Fintype.card_fin]
-        congr 1
-        have hrn := LinearMap.finrank_range_add_finrank_ker (Mj j).mulVecLin
-        rw [Module.finrank_fintype_fun_eq_card, Fintype.card_coe] at hrn
-        rw [← Matrix.finrank_range_mulVecLin]
-        omega
+    _ = ∏ j : Fin p, (Fintype.card F) ^ ((Uj j).card - (Mj j).rank) :=
+        Finset.prod_congr rfl fun j _ => by
+          rw [LinearMap.card_ker_eq_pow_sub_finrank, Matrix.finrank_range_mulVecLin,
+            Module.finrank_fintype_fun_eq_card, Fintype.card_coe]
 
 open scoped Classical in
 /-- Single-leaf column-by-column kernel-shift bound (pure `ℕ`). -/

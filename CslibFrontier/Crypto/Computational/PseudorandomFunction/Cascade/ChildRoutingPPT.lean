@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -51,7 +52,7 @@ noncomputable def encodedCascadeChildRouter (valid : List Bool → Bool) (inLen 
     (program : WordOracleComp Unit Bool) : WordOracleComp Unit Bool :=
   ProbOracleComp.simulate
     (fun request => ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-      ((), encCascadeChildRequest request))
+      ((), encMultiKeyRequest request))
     (cascadeChildRouter valid inLen family n depth program)
 
 /-- Framed parent list, followed by the short-word memoization cache. -/
@@ -82,7 +83,7 @@ private enc_structure encRouterCall : RouterCall where
 
 private abbrev forwardChild (request : ℕ × List Bool) : WordOracleComp Unit (List Bool) :=
   ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-    ((), encCascadeChildRequest request)
+    ((), encMultiKeyRequest request)
 
 private theorem encodedRouter_eq_interpret (valid : List Bool → Bool) (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (n depth : ℕ)
@@ -125,7 +126,7 @@ private theorem isOraclePPTOn_route
     exact ComputableInPolyTime.idxOfWithInput (by realize_ppt) (by realize_ppt)
   let cut (x : RouterCall) := x.caller.2 * inLen x.caller.1.1
   let parent (x : RouterCall) := x.request.2.take (cut x)
-  let req (x : RouterCall) := encCascadeChildRequest
+  let req (x : RouterCall) := encMultiKeyRequest
     (x.state.parents.idxOf (parent x), (x.request.2.drop (cut x)).take (inLen x.caller.1.1))
   let finish (x : RouterCall) (reply : List Bool) :=
     (cascadeFamily inLen family reply ((x.request.2.drop (cut x)).drop (inLen x.caller.1.1)),

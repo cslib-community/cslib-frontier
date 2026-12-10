@@ -11,10 +11,8 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete hiding and binding of Pedersen verifiable secret sharing
@@ -272,14 +270,14 @@ theorem succProbability_bindingExperiment_le [DecidableEq G] (params : Params (Z
     {g : G} (hg : g ≠ 0) (A : G → ProbComp (Equivocation (ZMod q) G Party params.threshold)) :
     Experiment.succProbability (bindingExperiment params g A) ≤
       dlAdvantage q g fun h => (fun e => e.dlog params) <$> A h := by
-  refine Game.succProbability_mono ?_
-  simp only [bindingExperiment, dlExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-  refine PMF.bind_apply_mono_on_support _ _ fun β _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun e _ => ?_
+  simp only [Experiment.succProbability, dlAdvantage, bindingExperiment, dlExperiment,
+    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, ProbComp.eval_map,
+    PMF.bind_map, Function.comp_def]
+  refine Game.succProbability_bind_mono_on_support _ fun β _ =>
+    Game.succProbability_bind_mono_on_support _ fun e _ => ?_
   by_cases he : e.Valid params g (β • g)
-  · simp [he, smul_left_injective (ZMod q) hg (e.dlog_smul_eq params hg he)]
-  · simp [he]
+  · simp [Game.succProbability, he, smul_left_injective (ZMod q) hg (e.dlog_smul_eq params hg he)]
+  · simp [Game.succProbability, he]
 
 /-- **Equivocation from the discrete logarithm.** A discrete-logarithm solver wins at most as
 often as the dealer that maps the solver's answer through `equivocation` equivocates, plus `1 / q`
@@ -290,23 +288,21 @@ theorem dlAdvantage_le_bindingExperiment_add [DecidableEq G]
       Experiment.succProbability
           (bindingExperiment params g fun h => equivocation params <$> B h) +
         (q : ℝ≥0)⁻¹ := by
-  suffices ProbComp.eval (dlExperiment q g B) true ≤
-      ProbComp.eval (bindingExperiment params g fun h => equivocation params <$> B h) true +
-        (q : ℝ≥0∞)⁻¹ by
-    ennreal_to_nnreal [dlAdvantage, Experiment.succProbability, Game.succProbability] using this
-  conv_rhs =>
-    arg 2
-    rw [← ZMod.card q, ← PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod q)]
-  simp only [bindingExperiment, dlExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-  refine PMF.bind_apply_le_add_on_support _ true fun β _ => ?_
+  have hzero : Game.succProbability
+      ((PMF.uniformOfFintype (ZMod q)).bind fun β => PMF.pure (decide (β = 0))) = (q : ℝ≥0)⁻¹ := by
+    simp [Game.succProbability, ZMod.card, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  rw [← hzero]
+  simp only [dlAdvantage, Experiment.succProbability, bindingExperiment, dlExperiment,
+    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, ProbComp.eval_map,
+    PMF.bind_map, Function.comp_def]
+  refine Game.succProbability_bind_le_add_on_support _ fun β _ => ?_
   by_cases hβ : β = 0
-  · simp only [hβ, decide_true, PMF.pure_apply, ↓reduceIte]
-    exact le_add_of_le_right (PMF.coe_le_one _ _)
-  · refine le_add_of_le_left (PMF.bind_apply_mono_on_support _ _ fun b _ => ?_)
+  · simp only [hβ, decide_true, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+    exact le_add_of_le_right (Game.succProbability_le_one _)
+  · refine le_add_of_le_left (Game.succProbability_bind_mono_on_support _ fun b _ => ?_)
     by_cases hb : b = β
-    · simp [hb, equivocation_valid params g hβ]
-    · simp [hb]
+    · simp [Game.succProbability, hb, equivocation_valid params g hβ]
+    · simp [Game.succProbability, hb]
 
 end Binding
 

@@ -13,9 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Tactic.PolyTime
@@ -222,23 +220,15 @@ private theorem anyRange_polySpace {γ : Type} {enc : γ ↪ List Bool}
   rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
   · exact of_isEmpty _
   let _ : Inhabited γ := ⟨y₀⟩
-  have hcount : ComputableInPolyTime n enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hn
-  have hacc : ComputableInPolyTime (fun p : γ × ℕ × Bool => p.2.2)
-      (encProd enc (encProd encNat encBool)) encBool := by polytime
-  have harg : ComputableInPolyTime (fun p : γ × ℕ × Bool => (p.1, min (n p.1) p.2.1))
-      (encProd enc (encProd encNat encBool)) (encProd enc encUnary) := by
-    have hidx : ComputableInPolyTime (fun p : γ × ℕ × Bool => min (n p.1) p.2.1)
-        (encProd enc (encProd encNat encBool)) encUnary :=
-      ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)
-    polytime
   have hstep : ComputableInPolySpace (fun p : γ × ℕ × Bool => p.2.2 || f p.1 (min (n p.1) p.2.1))
       (encProd enc (encProd encNat encBool)) encBool :=
     (of_polyTime ComputableInPolyTime.bool_or).comp
-      ((of_polyTime hacc).prod (hf.comp (of_polyTime harg)))
+      ((of_polyTime (f := fun p : γ × ℕ × Bool => p.2.2) (by polytime)).prod
+        (hf.comp (of_polyTime (f := fun p : γ × ℕ × Bool => (p.1, min (n p.1) p.2.1))
+          (by polytime))))
   have hfold := natFold (step := fun y i acc => acc || f y (min (n y) i))
     (init := fun _ => false) (count := n) (bound := fun _ => 1)
-    hcount (of_polyTime (by polytime)) hstep (.const 1)
+    (by polytime) (of_polyTime (by polytime)) hstep (.const 1)
     (fun _ _ _ => by simp)
   exact hfold.congr fun y => fold_any_eq (f y) (n y) le_rfl
 
@@ -259,25 +249,16 @@ private theorem mapRangeToBits_polySpace {γ : Type} {enc : γ ↪ List Bool}
   rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
   · exact of_isEmpty _
   let _ : Inhabited γ := ⟨y₀⟩
-  have hcount : ComputableInPolyTime n enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hn
-  have hacc : ComputableInPolyTime (fun p : γ × ℕ × List Bool => p.2.2)
-      (encProd enc (encProd encNat encBits)) encBits := by polytime
-  have harg : ComputableInPolyTime (fun p : γ × ℕ × List Bool => (p.1, min (n p.1) p.2.1))
-      (encProd enc (encProd encNat encBits)) (encProd enc encUnary) := by
-    have hidx : ComputableInPolyTime (fun p : γ × ℕ × List Bool => min (n p.1) p.2.1)
-        (encProd enc (encProd encNat encBits)) encUnary :=
-      ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)
-    polytime
-  have happ : ComputableInPolyTime (fun p : List Bool × Bool => p.1 ++ [p.2])
-      (encProd encBits encBool) encBits := by polytime
   have hstep : ComputableInPolySpace
       (fun p : γ × ℕ × List Bool => p.2.2 ++ [f p.1 (min (n p.1) p.2.1)])
       (encProd enc (encProd encNat encBits)) encBits :=
-    (of_polyTime happ).comp ((of_polyTime hacc).prod (hf.comp (of_polyTime harg)))
+    (of_polyTime (f := fun p : List Bool × Bool => p.1 ++ [p.2]) (by polytime)).comp
+      ((of_polyTime (f := fun p : γ × ℕ × List Bool => p.2.2) (by polytime)).prod
+        (hf.comp (of_polyTime (f := fun p : γ × ℕ × List Bool => (p.1, min (n p.1) p.2.1))
+          (by polytime))))
   have hfold := natFold (step := fun y i acc => acc ++ [f y (min (n y) i)])
     (init := fun _ => []) (count := n) (bound := n)
-    hcount (of_polyTime (by polytime)) hstep (by growth_poly)
+    (by polytime) (of_polyTime (by polytime)) hstep (by growth_poly)
     (fun y m hm => by
       rw [fold_map_eq (f y) m hm]
       simpa only [encBits_apply, List.length_map, List.length_range] using hm)
@@ -347,19 +328,12 @@ private theorem computableInPolySpace_pfp_op {γ : Type} {α : Type w} {enc : γ
   rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
   · exact of_isEmpty _
   let _ : Inhabited γ := ⟨y₀⟩
-  have hcountU : ComputableInPolyTime (fun y => (a y).1 ^ k) enc encUnary := by polytime
-  have hsteps : ComputableInPolyTime (fun y => 2 ^ ((a y).1 ^ k)) enc encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hcountU
-  have hpairStep : ComputableInPolySpace (fun p : γ × List Bool => (p.1, stepFn p.1 p.2))
-      (encProd enc encBits) (encProd enc encBits) :=
-    (of_polyTime (by polytime)).prod htableStep
-  have hinit : ComputableInPolySpace (fun y => (y, ([] : List Bool)))
-      enc (encProd enc encBits) :=
-    id'.prod (of_polyTime (by polytime))
   have hiterPair : ComputableInPolySpace
       (fun y => (fun p : γ × List Bool => (p.1, stepFn p.1 p.2))^[2 ^ ((a y).1 ^ k)] (y, []))
       enc (encProd enc encBits) :=
-    iterate hsteps hinit hpairStep
+    iterate (by polytime)
+      (id'.prod (of_polyTime (f := fun _ : γ => ([] : List Bool)) (by polytime)))
+      ((of_polyTime (f := fun p : γ × List Bool => p.1) (by polytime)).prod htableStep)
       (B := fun y => 2 * (enc y).length + (a y).1 ^ k + 2) (by growth_poly) fun y m _ => by
       rw [iterate_pair_snd]
       simp only [length_encProd, encBits_apply]
@@ -368,26 +342,21 @@ private theorem computableInPolySpace_pfp_op {γ : Type} {α : Type w} {enc : γ
       | succ m =>
         rw [Function.iterate_succ_apply', hlen_step]
         omega
-  have hsnd : ComputableInPolyTime (fun p : γ × List Bool => p.2)
-      (encProd enc encBits) encBits := by polytime
   have hfinal : ComputableInPolySpace (fun y => (stepFn y)^[2 ^ ((a y).1 ^ k)] [])
       enc encBits :=
-    ((of_polyTime hsnd).comp hiterPair).congr fun y => by rw [iterate_pair_snd]
-  have hnext : ComputableInPolySpace (fun y => stepFn y ((stepFn y)^[2 ^ ((a y).1 ^ k)] []))
-      enc encBits :=
-    htableStep.comp (id'.prod hfinal)
-  have hbeq : ComputableInPolyTime (fun p : List Bool × List Bool => p.1 == p.2)
-      (encProd encBits encBits) encBool := by polytime
+    ((of_polyTime (f := fun p : γ × List Bool => p.2) (by polytime)).comp hiterPair).congr
+      fun y => by rw [iterate_pair_snd]
   have hcond : ComputableInPolySpace
       (fun y => stepFn y ((stepFn y)^[2 ^ ((a y).1 ^ k)] []) ==
         (stepFn y)^[2 ^ ((a y).1 ^ k)] []) enc encBool :=
-    (of_polyTime hbeq).comp (hnext.prod hfinal)
-  have hidx := computableInPolyTime_valuesIndex_terms ha hσ ts
+    (of_polyTime (f := fun p : List Bool × List Bool => p.1 == p.2) (by polytime)).comp
+      ((htableStep.comp (id'.prod hfinal)).prod hfinal)
   have hlookup : ComputableInPolySpace
       (fun y => ((stepFn y)^[2 ^ ((a y).1 ^ k)] []).getD
         (valuesIndex (a y).1 (fun j => termValue (a y).1 (σ y) (ts j))) false)
       enc encBool :=
-    (of_polyTime (ComputableInPolyTime.bitsGetD false)).comp (hfinal.prod (of_polyTime hidx))
+    (of_polyTime (ComputableInPolyTime.bitsGetD false)).comp
+      (hfinal.prod (of_polyTime (computableInPolyTime_valuesIndex_terms ha hσ ts)))
   exact hcond.ite hlookup (of_polyTime (by polytime))
 
 /-- Every fixed ordered FO(PFP) formula's bounded evaluator is computable in native polynomial

@@ -35,8 +35,8 @@ private def fixedPairFamily : Finset (Finset (Fin 6)) :=
 
 /-- Non-vacuous concrete `4`-uniform family on `Fin 6` with all pairwise intersections in `{2, 3}`,
 i.e. residues `{0, 2} : Finset (ZMod 3)` (`|L| = 2 ≤ 4`, `2 > 4 % 3 = 1`), exercising both
-`Finset.card_le_choose_of_card_inter_mem_zmod_of_le` and
-`Fintype.card_le_choose_of_card_inter_ne_zmod_of_le` beyond `|L| ≤ d % p`. -/
+`Fintype.card_le_choose_of_card_inter_mem_zmod` and
+`Fintype.card_le_choose_of_card_inter_ne_zmod` beyond `|L| ≤ d % p`. -/
 example :
     #fixedPairFamily = 6 ∧
       (∀ A ∈ fixedPairFamily, #A = 4) ∧
@@ -49,12 +49,15 @@ example :
       (#(A ∩ B) : ZMod 3) ∈ ({0, 2} : Finset (ZMod 3)) := by decide
   have hne : ∀ A B : fixedPairFamily, A ≠ B → (#(A.val ∩ B.val) : ZMod 3) ≠ (4 : ZMod 3) := by
     decide
-  have hbound : #fixedPairFamily ≤ (Fintype.card (Fin 6)).choose 2 :=
-    (Finset.card_le_choose_of_card_inter_mem_zmod_of_le (p := 3) fixedPairFamily
-      ({0, 2} : Finset (ZMod 3)) hcard hinter (by decide) (by decide)).trans (by decide)
+  have hbound : Fintype.card fixedPairFamily ≤ (Fintype.card (Fin 6)).choose 2 :=
+    (Fintype.card_le_choose_of_card_inter_mem_zmod (p := 3) (fun A : fixedPairFamily => A.val)
+      ({0, 2} : Finset (ZMod 3)) (fun A => hcard A.val A.property)
+      (fun A B hAB => hinter A.val A.property B.val B.property (mt Subtype.ext hAB))
+      (by decide) (by decide)).trans (by decide)
   have _hbound_ne : Fintype.card fixedPairFamily ≤ (Fintype.card (Fin 6)).choose 2 :=
-    Fintype.card_le_choose_of_card_inter_ne_zmod_of_le (p := 3) (fun A : fixedPairFamily => A.val)
+    Fintype.card_le_choose_of_card_inter_ne_zmod (p := 3) (fun A : fixedPairFamily => A.val)
       (fun A => hcard A.val A.property) hne (by decide)
+  rw [Fintype.card_coe] at hbound
   exact ⟨h6, hcard, hinter, hbound.trans (by decide)⟩
 
 /-- Gottlieb's full-row-rank theorem over `ZMod 3` for singletons vs. pairs on `Fin 5`. -/

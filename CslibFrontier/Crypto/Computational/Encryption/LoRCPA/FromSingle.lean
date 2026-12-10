@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -91,16 +88,9 @@ private structure LoRToSingleState where
   transcript : List (List Bool)
 
 /-- Framing encoding of `LoRToSingleState`. -/
-private enc_structure encLoRToSingleState : LoRToSingleState where
-  active : encBool, pk : encBits, split : encUnary, stateA : encBits,
-  transcript : (encList encBits)
-
-/-- Total polynomial-time decoder for `encLoRToSingleState`. -/
-private def lorToSingleStateDecoder : Decoder encLoRToSingleState :=
-  (Decoder.bool.pair (Decoder.bits.pair (Decoder.unary.pair (Decoder.bits.pair
-    (Decoder.list Decoder.bits))))).map
-    (fun (active, pk, split, stateA, transcript) => ⟨active, pk, split, stateA, transcript⟩)
-    (fun s => (s.active, s.pk, s.split, s.stateA, s.transcript)) (fun _ => rfl) (fun _ => rfl)
+private dec_structure encLoRToSingleState lorToSingleStateDecoder : LoRToSingleState where
+  active : Decoder.bool, pk : Decoder.bits, split : Decoder.unary, stateA : Decoder.bits,
+  transcript : (Decoder.list Decoder.bits)
 
 /-- Encoded inactive state returned when `split ≥ Q n`. -/
 private def rejectLoRToSingleState : List Bool :=
@@ -166,8 +156,6 @@ private theorem isPPTOn_lorToSingleAt_choose {Msg : Type} {encMsg : Msg ↪ List
     IsPPTOn (encProd (encProd encUnary encBits) encUnary)
       (encProd (encProd encMsg encMsg) encBits)
       (fun p => (lorToSingleAt valid encrypt Q adversary p.2).choose p.1.1 p.1.2) := by
-  have := hadversary.start.on
-  have := hadversary.query
   have hrun := isPPTOn_lorRunOn hvalid hencrypt hadversary
     (input := encProd (encProd (encProd encUnary encBits) encUnary) encBits)
     (security := fun q => q.1.1.1) (pk := fun q => q.1.1.2) (bit := fun _ => true)
@@ -189,11 +177,10 @@ theorem isPPT_lorToSingleAt {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hadversary : adversary.IsPPT encMsg) (split : ℕ) :
     (lorToSingleAt valid encrypt Q adversary split).IsPPT encMsg where
-  choose :=
-    (isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary).preprocess
-      (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const split))
+  choose := by
+    have _ := isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary
+    realize_ppt
   guess := by
-    have := hadversary.guess
     have hrun := isPPTOn_lorRunOn hvalid hencrypt hadversary (input := encGuessInput)
       (security := fun p => p.1)
       (pk := fun p => (lorToSingleStateDecoder.decode p.2.1).pk)
@@ -218,9 +205,9 @@ theorem isPPT_lorToSingle {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hadversary : adversary.IsPPT encMsg) :
     (lorToSingle valid encrypt Q adversary).IsPPT encMsg where
-  choose := (isPPTOn_sampleDyadicIndex
-    (hQ.comp (ComputableInPolyTime.fst encUnary encBits))).bind_with
-      (isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary)
+  choose := by
+    have _ := isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary
+    realize_ppt [lorToSingle]
   guess := (isPPT_lorToSingleAt hvalid hencrypt hQ hadversary 0).guess
 
 /-! ### Hybrid games and exact advantage identity -/
@@ -410,9 +397,7 @@ private theorem advantage_lorGameOn_eq_mixture {Msg : Type}
     simpa only [one_mul] using lorHybridGameOn_step_gap valid keyGen encrypt Q adversary split n
   rw [eval_lorHybridGameOn_zero, eval_lorHybridGameOn_of_le valid keyGen encrypt Q adversary le_rfl,
     mul_one] at hred
-  apply NNReal.eq
-  rw [NNReal.coe_mul, Game.coe_advantage, Game.coe_advantage, NNReal.coe_natCast, hred,
-    abs_mul, Nat.abs_cast]
+  exact Game.advantage_eq_mul_of_sub_eq (by simpa only [NNReal.coe_natCast] using hred)
 
 /-- **Quantitative Theorem 11.1 (exact strict-PPT reduction equality):** for every `n`, the
 `Q`-query left-or-right CPA advantage of `adversary` equals `dyadicSize (Q n)` times the

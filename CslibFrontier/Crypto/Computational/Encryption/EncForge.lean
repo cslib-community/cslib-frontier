@@ -8,15 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -126,37 +123,14 @@ theorem isPPTOn_run_encForgeOracle (E : SymmetricCipher) {adversary : CIAdversar
   E.isPPTOn_run_loggingEncryptionOracle (allow := fun _ => true) (by fun_prop)
     (logEntry := fun m _ => m) (by fun_prop) hadversary
 
-private theorem computableInPolyTime_encForgePost (E : SymmetricCipher) :
-    ComputableInPolyTime
-      (fun pair : (ℕ × List Bool) × (List Bool × List (List Bool)) =>
-        (E.decrypt pair.1.1 pair.1.2 pair.2.1).isSome &&
-          !pair.2.2.contains ((E.decrypt pair.1.1 pair.1.2 pair.2.1).getD []))
-      (encProd (encProd encUnary encBits) (encProd encBits (encList encBits))) encBool := by
-  let EOut := encProd (encProd encUnary encBits) (encProd encBits (encList encBits))
-  have hdec : ComputableInPolyTime
-      (fun pair : (ℕ × List Bool) × (List Bool × List (List Bool)) =>
-        E.decrypt pair.1.1 pair.1.2 pair.2.1)
-      EOut (encSilentOption encBits) :=
-    E.decrypt_polyTime.comp (show ComputableInPolyTime
-      (fun pair : (ℕ × List Bool) × (List Bool × List (List Bool)) =>
-        (pair.1.1, pair.1.2, pair.2.1))
-      EOut (encProd encUnary (encProd encBits encBits)) by fun_prop)
-  have hcontains := ComputableInPolyTime.contains
-    (show ComputableInPolyTime (fun pair : (ℕ × List Bool) × (List Bool × List (List Bool)) =>
-      pair.2.2) EOut (encList encBits) by fun_prop)
-    (ComputableInPolyTime.optionGetDWithInput hdec (ComputableInPolyTime.const []))
-  exact ComputableInPolyTime.bool_and.comp
-    (hdec.optionIsSome.prod (ComputableInPolyTime.bool_not.comp hcontains))
-
 /-- The fresh-message encryption unforgeability experiment is uniformly strict PPT in the unary
 security parameter. -/
 @[program_certificate, fun_prop]
 theorem isPPTOn_encForgeGame (E : SymmetricCipher) {adversary : CIAdversary}
     (hadversary : IsOraclePPT encBits adversary) :
     IsPPTOn encUnary encBool (E.encForgeGame adversary) := by
-  have hrun := E.isPPTOn_run_encForgeOracle hadversary
-  unfold encForgeGame
-  exact E.keyGen_ppt.bind_with (hrun.bind_with E.computableInPolyTime_encForgePost.isPPTOn)
+  have _ := E.isPPTOn_run_encForgeOracle hadversary
+  realize_ppt [encForgeGame]
 
 /-- The fresh-message encryption unforgeability experiment is uniformly strict PPT, independently of
 unused auxiliary input. -/

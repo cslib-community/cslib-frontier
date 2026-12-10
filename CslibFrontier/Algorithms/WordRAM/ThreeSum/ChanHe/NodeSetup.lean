@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeProgram
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Charged runtime layout and tag setup for one Chan–He node
@@ -89,12 +88,9 @@ theorem exec_layout {w : ℕ} (x : Data 64) (hfit : Fits w (layout x).budget) :
         y.regs histogram = (layout x).hist ∧ y.regs one = 1 ∧ y.regs four = 4 ∧
         y.regs temporary = 3 := by
     refine WP.exists_execWithin ?_
-    wram_exec (disch := first | fits | omega) [layoutCode]
-    refine ⟨by wram_simp, ?_, ?_, ?_, by wram_simp, by wram_simp, by wram_simp⟩
-    · wram_simp; dsimp only [layout, Layout.packed, Layout.total]; omega
-    · wram_simp; dsimp only [layout, Layout.scratch, Layout.packed, Layout.total]; omega
-    · wram_simp
-      dsimp only [layout, Layout.hist, Layout.scratch, Layout.packed, Layout.total]
+    wram_exec * [layoutCode]
+    refine ⟨by wram_simp, ?_, ?_, ?_, by wram_simp, by wram_simp, by wram_simp⟩ <;>
+    · wram_simp [layout, Layout.packed, Layout.scratch, Layout.hist, Layout.total]
       omega
   exact ⟨y, he, fun i hi => he.regs_eq (hpres i hi), hm, hp, hs, hh, h1, h4, h3⟩
 
@@ -109,11 +105,12 @@ theorem exec_constants {w : ℕ} (L : Layout) (x : Data 64)
       Prepared L y ∧ PaddingReady L y := by
   have hpres : ∀ i : Fin 64, 46 ≤ i.val ∧ i.val ≤ 55 → constantsCode.Preserves i :=
     by decide +kernel
+  have hbd2 := L.bounds.2.1
   obtain ⟨y, he, hm, hprep, hpad⟩ :
       ∃ y, ExecWithin w constantsCode x y 16 ∧ y.mem = x.mem ∧
         Prepared L y ∧ PaddingReady L y := by
     refine WP.exists_execWithin ?_
-    wram_exec (disch := first | fits [L.bounds.2.1] | omega) [constantsCode, hU, hN, hp, h1, h4, h3]
+    wram_exec * [constantsCode, hU, hN, hp, h1, h4, h3]
     refine ⟨by wram_simp,
       ⟨by wram_simp [hk], by wram_simp [hh], by wram_simp [hp],
         by wram_simp [Layout.gap]; omega, by wram_simp; omega,

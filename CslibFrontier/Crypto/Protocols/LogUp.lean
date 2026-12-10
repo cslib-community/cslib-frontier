@@ -273,8 +273,7 @@ private lemma logUpClearedPoly_eval_neg {F : Type*} [Field F] [DecidableEq F]
 private lemma logUpClearedPoly_natDegree_le {F : Type*} [Field F] [DecidableEq F]
     (f t : List F) (m : Fin t.length → ℕ) :
     (logUpClearedPoly f t m).natDegree ≤ (f.toFinset ∪ t.toFinset).card - 1 := by
-  unfold logUpClearedPoly
-  nat_degree
+  nat_degree [logUpClearedPoly]
   rw [Finset.card_erase_of_mem ‹_›]
 
 private theorem logUpClearedPoly_aeval_eq {F K : Type*} [Field F] [DecidableEq F]

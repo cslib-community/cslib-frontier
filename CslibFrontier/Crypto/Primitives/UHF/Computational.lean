@@ -10,14 +10,13 @@ module
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Primitives.UHF.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational universal hashing
@@ -103,11 +102,7 @@ theorem length_of_mem_support_collisionPairToBatch {guess : ProbComp (CollisionG
 theorem isPPTOn_collisionPairToBatch {I : Type} {encI : I ↪ List Bool} {encM : M ↪ List Bool}
     {A : I → ProbComp (CollisionGuess M)} (hA : IsPPTOn encI (encCollisionGuess encM) A) :
     IsPPTOn encI (encList encM) (fun i => collisionPairToBatch (A i)) := by
-  have hId : ComputableInPolyTime id (encCollisionGuess encM) (encCollisionGuess encM) := .id'
-  exact hA.map ((ComputableInPolyTime.cons encM).comp
-    ((encCollisionGuess_first_polyTime encM hId).prod
-      ((ComputableInPolyTime.cons encM).comp
-        ((encCollisionGuess_second_polyTime encM hId).prod (.const [])))))
+  realize_ppt [collisionPairToBatch]
 
 variable [∀ d, Fintype (K d)] [∀ d, Nonempty (K d)] [DecidableEq M] [∀ d, DecidableEq (Y d)]
 

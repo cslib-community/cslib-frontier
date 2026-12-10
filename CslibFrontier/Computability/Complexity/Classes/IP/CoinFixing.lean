@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Query
 import CslibFrontier.Foundations.Control.Monad.IsMonadHom.StateT
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -198,13 +199,11 @@ theorem acceptProb_eq_sum {V : WordOracleComp Operation Bool} {t : ℕ} {x : Lis
     rw [acceptProb, Prover.run_eq_runWith, ProbOracleComp.runWith_eq_run_interpret]
     congr 2 with z : 1
     obtain ⟨_ | _, _⟩ := z <;> rfl
-  rw [hl, h, PMF.map_bind, BitString.uniformList, PMF.bind_map, PMF.bind_apply, tsum_fintype,
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  rw [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Function.comp_apply, coinProgram, acceptFrom, OracleComp.interpret_map, StateT.run_map,
-    _root_.PMF.monad_map_eq_map, PMF.map_comp, OracleComp.interpret_map, StateT.run_map,
-    _root_.PMF.monad_map_eq_map, PMF.map_comp, Nat.cast_pow, Nat.cast_ofNat]
+  rw [hl, h, PMF.map_bind, BitString.uniformList, PMF.bind_map, PMF.uniformOfFintype_bind_apply,
+    Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+  refine congrArg _ (Finset.sum_congr rfl fun r _ => ?_)
+  simp only [Function.comp_apply, coinProgram, acceptFrom, OracleComp.interpret_map, StateT.run_map,
+    _root_.PMF.monad_map_eq_map, PMF.map_comp]
   rfl
 
 end CoinFixing

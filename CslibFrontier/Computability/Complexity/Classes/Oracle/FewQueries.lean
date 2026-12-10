@@ -182,12 +182,10 @@ private theorem computableInPolyTime_popStep [Fintype Operation] :
     (encProd encFiniteConfig encBits) (encProd encFiniteConfig encBits) := by
   have _ := machine.pendingQuery_pt
   have _ := machine.localStep_pt
-  unfold popStep
-  exact ComputableInPolyTime.ite
-    ((ComputableInPolyTime.of_finite (encOut := encBool) Option.isSome).comp (by polytime))
-    ((machine.receiveBit_pt.comp ((ComputableInPolyTime.fst _ _).prod
-      ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        (by polytime)))).prod (by polytime)) (by polytime)
+  have _ := machine.receiveBit_pt
+  have _ : ComputableInPolyTime (Option.isSome (α := Operation × Control))
+      (encFinite _) encBool := .of_finite _
+  polytime [popStep]
 
 /-- **A clocked run against a list of answers is polynomial-time** in the encoded input and the
 list together. -/

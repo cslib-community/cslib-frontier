@@ -14,12 +14,12 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.ModQIncidence
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MonoidAlgebra.Basic
 import Mathlib.Algebra.MonoidAlgebra.Support
 import Mathlib.Data.ZMod.Basic
@@ -305,10 +305,8 @@ theorem CNF.length_mod3TseitinFormula_le {V E : Type*} [Fintype V] [DecidableEq 
     (CNF.mod3TseitinFormula ends χ).length ≤ Fintype.card E + Fintype.card V * 3 ^ k := by
   rw [CNF.mod3TseitinFormula, List.length_append, List.length_map, length_toList, card_univ]
   refine Nat.add_le_add_left ?_ _
-  rw [List.length_flatMap, ← card_univ, ← length_toList,
-    ← List.length_map (f := fun v => (vertexMod3Clauses ends v (χ v)).length), ← smul_eq_mul]
-  refine List.sum_le_length_nsmul _ _ fun m hm => ?_
-  obtain ⟨v, -, rfl⟩ := List.mem_map.1 hm
+  rw [List.length_flatMap, ← card_univ, ← length_toList]
+  refine List.sum_map_le_length_mul fun v _ => ?_
   rw [vertexMod3Clauses, List.length_map, length_toList]
   calc
     #(univ.filter fun b : Multigraph.incidence ends v → ZMod 3 =>
@@ -1379,8 +1377,7 @@ private theorem ns_refutableInDegree_of_aeval {V₁ V₂ K : Type*} [Field K]
     NS.RefutableInDegree target d := by
   classical
   let σ : MvPolynomial V₁ K →ₐ[K] MvPolynomial V₂ K := MvPolynomial.aeval g
-  have hdeg_σ : ∀ p, (σ p).totalDegree ≤ p.totalDegree :=
-    MvPolynomial.totalDegree_aeval_le hg
+  have hdeg_σ : ∀ p, (σ p).totalDegree ≤ p.totalDegree := fun p => by total_degree
   obtain ⟨P, hP, hdeg⟩ := h
   rw [NS.degree_le_iff] at hdeg
   let active := (univ : Finset (Fin L₀.length)).filter fun i => σ (L₀.get i) ≠ 0
@@ -1469,10 +1466,8 @@ private theorem ns_refutableInDegree_selector_left {α β K : Type*} [Field K]
     Sum.elim (Sum.elim X (fun _ => 0)) (fun _ => 0)
   refine ns_refutableInDegree_selector_side g
     (fun u => by
-      rcases u with (a | b) | ⟨⟩
-      · exact MvPolynomial.totalDegree_X_le a
-      · simp [g]
-      · simp [g])
+      dsimp only [g]
+      rcases u with (a | b) | ⟨⟩ <;> total_degree [Sum.elim_inl, Sum.elim_inr])
     (fun c hc => Or.inr (aeval_toBoolPoly_selector_active (fun a => Sum.inl (Sum.inl a)) g
       (Sum.inr ()) true (fun _ => rfl) (by simp [Literal.truthPoly, g]) hc))
     (fun c _ => Or.inl (by rw [Clause.toBoolPoly_cons, map_mul]; simp [Literal.truthPoly, g]))
@@ -1491,10 +1486,8 @@ private theorem ns_refutableInDegree_selector_right {α β K : Type*} [Field K]
     Sum.elim (Sum.elim (fun _ => 0) X) (fun _ => 1)
   refine ns_refutableInDegree_selector_side g
     (fun u => by
-      rcases u with (a | b) | ⟨⟩
-      · simp [g]
-      · exact MvPolynomial.totalDegree_X_le b
-      · simp [g])
+      dsimp only [g]
+      rcases u with (a | b) | ⟨⟩ <;> total_degree [Sum.elim_inl, Sum.elim_inr])
     (fun c _ => Or.inl (by rw [Clause.toBoolPoly_cons, map_mul]; simp [Literal.truthPoly, g]))
     (fun c hc => Or.inr (aeval_toBoolPoly_selector_active (fun b => Sum.inl (Sum.inr b)) g
       (Sum.inr ()) false (fun _ => rfl) (by simp [Literal.truthPoly, g]) hc))

@@ -8,16 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness
-public import CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness
+public import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
-import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformBound
@@ -313,12 +311,12 @@ theorem stateRestorationSoundness_of_roundByRound [Fintype Chal] [Nonempty Chal]
     IOPStateRestorationSoundness iop lang (fun b => (b : ℝ≥0∞) * ε_rbr) := by
   classical
   intro b P_SR hb
-  rw [sriopSoundnessGame, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  refine (PMF.toOuterMeasure_mono _ fun ⟨⟨x, tr⟩, unlocked⟩ ⟨hwin, _⟩ => ?_).trans
+  rw [sriopSoundnessGame]
+  refine (Probability.PMF.map_apply_le_toOuterMeasure _ _ _
+      fun ⟨⟨x, tr⟩, unlocked⟩ _ hwin => ?_).trans
     (toOuterMeasure_run_sriopHandler_srBad_le langᶜ hrbr.init_doomed
       (fun x _ => hrbr.step_doomed x) hescape P_SR hb)
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq] at hwin
-  rcases hwin with ⟨hx, hunl, hacc⟩
+  rcases decide_eq_true_eq.mp hwin with ⟨hx, hunl, hacc⟩
   by_contra hnot
   have hdoomed : doomed x tr.toList := by
     rcases hunl with hnil | hmem
@@ -345,12 +343,12 @@ theorem stateRestorationKnowledgeSoundness_of_roundByRound [Fintype Chal] [Nonem
     IOPStateRestorationKnowledgeSoundness iop rel iopExtract (fun b => (b : ℝ≥0∞) * ε_rbr) := by
   classical
   intro b P_SR hb
-  rw [sriopKnowledgeGame, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  refine (PMF.toOuterMeasure_mono _ fun ⟨⟨x, tr⟩, unlocked⟩ ⟨hwin, _⟩ => ?_).trans
+  rw [sriopKnowledgeGame]
+  refine (Probability.PMF.map_apply_le_toOuterMeasure _ _ _
+      fun ⟨⟨x, tr⟩, unlocked⟩ _ hwin => ?_).trans
     (toOuterMeasure_run_sriopHandler_srBad_le Set.univ (fun x _ => hks.init_doomed x)
       (fun x _ => hks.step_doomed x) (fun x _ => hescape x) P_SR hb)
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq] at hwin
-  rcases hwin with ⟨hunl, hacc, hnot_rel⟩
+  rcases decide_eq_true_eq.mp hwin with ⟨hunl, hacc, hnot_rel⟩
   by_contra hnot
   have hdoomed : doomed x tr.toList := by
     rcases hunl with hnil | hmem
@@ -1683,14 +1681,8 @@ theorem bcsROMSoundness_of_stateRestoration
   refine (bcsJointExec_pred_le iop hdec defaultSym σ hFS hMT_exec (fun x _ => x ∉ lang)
     fun Q hQ => ?_)
   have hsr' := hsr (t_FS + r) Q hQ
-  simp only [sriopSoundnessGame, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply] at hsr'
-  refine le_trans (le_of_eq ?_) hsr'
-  congr 1
-  apply Set.ext
-  rintro ⟨⟨x, tr⟩, unlocked⟩
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq, decide_eq_true_eq]
-  tauto
+  rw [sriopSoundnessGame, Probability.PMF.map_decide_apply_true] at hsr'
+  exact hsr'.trans_eq' (congrArg _ (Set.ext fun ⟨⟨_, _⟩, _⟩ => by simp; tauto))
 
 /-- **Adaptive BCS ROM soundness from state-restoration soundness (separate prover/verifier
 Merkle budgets on `P.support`)** ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024], Theorem 25.2.1,
@@ -1797,13 +1789,8 @@ theorem bcsROMKnowledgeSoundness_of_stateRestoration
   refine (bcsJointExec_pred_le iop hdec defaultSym σ hFS hMT
     (fun x tr => ¬ rel x (iopExtract x tr.oracles)) fun Q hQ => ?_)
   have hks' := hks (t_FS + r) Q hQ
-  simp only [sriopKnowledgeGame, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply] at hks'
-  refine le_trans (le_of_eq ?_) hks'
-  congr 1
-  apply Set.ext
-  rintro ⟨⟨x, tr⟩, unlocked⟩
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq, decide_eq_true_eq]
+  rw [sriopKnowledgeGame, Probability.PMF.map_decide_apply_true] at hks'
+  exact hks'.trans_eq' (congrArg _ (Set.ext fun ⟨⟨_, _⟩, _⟩ => by simp))
 
 /-- **Adaptive straight-line BCS ROM knowledge soundness from state-restoration knowledge soundness
 (separate prover/verifier Merkle budgets on `P.support`)** ([BenSassonChiesaSpooner2016];

@@ -18,7 +18,9 @@ import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
@@ -235,8 +237,7 @@ theorem hasDivisibleMatch_iff_exists_unit_sum (O : List CompoundOrder) :
     refine ⟨fun i => α i / S, fun i => div_nonneg (hbounds i).1 hpos.le, ?_, fun ω => ?_⟩
     · rw [← sum_div, div_self hpos.ne']
     · have hscale : auctioneerPayoff O (fun i => α i / S) ω = auctioneerPayoff O α ω / S := by
-        simp only [auctioneerPayoff, sum_div]
-        exact sum_congr rfl fun i _ => by ring
+        sum_ring [auctioneerPayoff]
       rw [hscale]
       exact div_nonneg (hpay ω) hpos.le
   · rintro ⟨α, hnn, hsum, hpay⟩
@@ -416,9 +417,7 @@ private theorem exists_small_int_farkas (O : List CompoundOrder) (hno : ¬ HasDi
   have hV (i) : 1 ≤ (V.map (Int.cast : ℤ → ℝ) *ᵥ lam) i := by
     have h : (V.map (Int.cast : ℤ → ℝ) *ᵥ lam) i =
         (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) * (lam ᵥ* U) i := by
-      simp only [V, U, mulVec, vecMul, dotProduct, map_apply, of_apply, intOrderPayoff_cast_eq,
-        mul_sum]
-      exact sum_congr rfl fun s _ => by ring
+      sum_ring [V, U, mulVec, vecMul, dotProduct, map_apply, of_apply, intOrderPayoff_cast_eq]
     rw [h]
     exact one_le_mul_of_one_le_of_one_le (one_le_den_mul_den O[i]) (hlam i)
   set B : ℕ := 2 ^ (2 * L + 1)
@@ -437,21 +436,12 @@ private theorem exists_small_int_farkas (O : List CompoundOrder) (hno : ¬ HasDi
   -- Step 3: the support `T` of the state part of `p`, with weights `p`, is the certificate.
   have hm_le : m ≤ L := length_le_length_encList encCompoundOrder O
   have hbound : m.factorial * (m * B ^ 2 + 1) ^ m ≤ 2 ^ ((5 * L + 3) * (4 * L)) := by
-    have hB2 : B ^ 2 = 2 ^ (4 * L + 2) := by rw [← pow_mul]; ring_nf
-    have hB2_pos : 1 ≤ B ^ 2 := Nat.one_le_pow 2 B hB1
-    have hm : m + 1 ≤ 2 ^ (L + 1) := (by omega : m + 1 ≤ L + 1).trans Nat.lt_two_pow_self.le
-    have hX : m * B ^ 2 + 1 ≤ 2 ^ (5 * L + 3) :=
-      calc m * B ^ 2 + 1 ≤ (m + 1) * B ^ 2 := by nlinarith
-        _ ≤ 2 ^ (L + 1) * 2 ^ (4 * L + 2) := by rw [hB2]; exact Nat.mul_le_mul_right _ hm
-        _ = 2 ^ (5 * L + 3) := by rw [← pow_add]; ring_nf
-    have hmX : m ≤ m * B ^ 2 + 1 := by nlinarith
-    calc m.factorial * (m * B ^ 2 + 1) ^ m ≤ (m * B ^ 2 + 1) ^ m * (m * B ^ 2 + 1) ^ m :=
-          Nat.mul_le_mul_right _ ((Nat.factorial_le_pow m).trans (Nat.pow_le_pow_left hmX m))
-      _ ≤ (2 ^ (5 * L + 3)) ^ (4 * L) := by
-          rw [← pow_add]
-          exact (Nat.pow_le_pow_left hX _).trans
-            (Nat.pow_le_pow_right Nat.one_le_two_pow (by omega))
-      _ = 2 ^ ((5 * L + 3) * (4 * L)) := by rw [← pow_mul]
+    have : m ≤ 2 ^ m := Nat.lt_two_pow_self.le
+    have : m.factorial ≤ m ^ m := Nat.factorial_le_pow m
+    have : m * B ^ 2 + 1 ≤ 2 ^ (5 * L + 3) :=
+      (by nlinarith : m * B ^ 2 + 1 ≤ (m + 1) * B ^ 2).trans (by nat_log)
+    have : m * m + (5 * L + 3) * m ≤ (5 * L + 3) * (4 * L) := by nlinarith
+    nat_log
   refine ⟨({s | p (.inl s) ≠ 0} : Finset _), fun s => p (.inl s), ?_,
     fun s _ => ⟨hp_nn _, (hp_le _).trans (by exact_mod_cast hbound)⟩, fun i => ?_⟩
   · refine (card_le_card_of_injOn Sum.inl (fun s hs => ?_) Sum.inl_injective.injOn).trans
@@ -480,9 +470,7 @@ private theorem not_hasDivisibleMatchOn_of_farkas {O : List CompoundOrder}
     sum_nonneg fun ω hω => mul_nonneg (by exact_mod_cast hw_nn ω hω) (hpay ω hω)
   have hrel : ∑ ω ∈ S, (w ω : ℝ) * auctioneerPayoff O α ω =
       -(∑ i : Fin O.length, α i * ∑ ω ∈ S, (w ω : ℝ) * orderPayoff O[i] ω) := by
-    simp only [auctioneerPayoff, Finset.mul_sum, ← Finset.sum_neg_distrib]
-    rw [Finset.sum_comm]
-    exact sum_congr rfl fun i _ => sum_congr rfl fun ω _ => by ring
+    sum_ring [auctioneerPayoff]
   linarith
 
 /-- **Small-support rational Farkas certificate** [PennockSami2007, Theorem 26.6(ii) proof,
@@ -516,11 +504,9 @@ theorem not_hasDivisibleMatch_iff_exists_small_farkas (O : List CompoundOrder) :
     have hmul_eq : (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) *
         ∑ ω ∈ S, (w ω : ℝ) * orderPayoff O[i] ω =
         ((∑ s ∈ T, wint s * intOrderPayoff O[i] (evalState O s) : ℤ) : ℝ) := by
-      rw [hsum_eq, Finset.mul_sum]
+      rw [hsum_eq]
       push_cast
-      refine sum_congr rfl fun s _ => ?_
-      rw [intOrderPayoff_cast_eq]
-      ring
+      sum_ring [intOrderPayoff_cast_eq]
     exact pos_of_den_mul_den_mul_eq hmul_eq (hw_pos i)
   · rintro ⟨S, w, -, hw_nn, hw_pos⟩ ⟨α, hbounds, hpos, hpay⟩
     exact not_hasDivisibleMatchOn_of_farkas hw_nn hw_pos ⟨α, hbounds, hpos, fun ω _ => hpay ω⟩
@@ -577,8 +563,7 @@ private theorem cert_auctioneer_sum_eq (O : List CompoundOrder) (α : Fin O.leng
   | cons hd tl ih =>
     simp only [List.map_cons, List.sum_cons, ih, mul_add, Finset.sum_add_distrib, neg_add]
     congr 1
-    simp only [auctioneerPayoff, Finset.mul_sum, ← Finset.sum_neg_distrib]
-    exact sum_congr rfl fun i _ => by ring
+    sum_ring [auctioneerPayoff]
 
 private theorem notMem_of_farkasCertCheck {O : List CompoundOrder}
     {cert : List (List Bool × ℤ)} (h : farkasCertCheck (O, cert) = true) :
@@ -610,8 +595,7 @@ private theorem length_encIntBin_le_of_le {z : ℤ} {E : ℕ} (h0 : 0 ≤ z)
     (encIntBin z).length ≤ E + 2 := by
   rw [length_encIntBin]
   have h1 : z.natAbs ≤ 2 ^ E := by omega
-  have h2 : z.natAbs.size ≤ E + 1 :=
-    Nat.size_le.mpr (h1.trans_lt (Nat.pow_lt_pow_right (by decide) (by omega)))
+  have h2 : z.natAbs.size ≤ E + 1 := by nat_log
   omega
 
 /-- Polynomial bounding the encoded size of a small integer Farkas certificate. -/

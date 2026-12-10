@@ -232,7 +232,6 @@ theorem litBody_spec (τ : Fin n → Option Bool) (x : Fin n) (b : Bool) (l : Li
       z.regs lptr = y.regs lptr + 1 := by
   have := hf.fits
   have := hf.pos
-  refine WP.exists_execWithin ?_
   unfold litBody
   by_cases hvx : l.1 = x
   · subst hvx
@@ -344,7 +343,6 @@ theorem unitScan_spec (τ : Fin n → Option Bool) (x : Fin n) (b : Bool) (φ : 
     ∃ z, ExecWithin w unitScan y z (14 * (encodeClauses φ).length + 4) ∧ z.mem = y.mem ∧
       z.regs fnd = (φ.any (unitTest τ x b)).toNat := by
   obtain ⟨hz, h1, h2, hx, hst, hfit, hpos⟩ := hf
-  refine WP.exists_execWithin ?_
   wram_exec * [unitScan, hz]
   wram_call (clauseLoop_spec τ x b φ false _ ..) framed [*] with v m ⟨rfl, hfz⟩
   exact ⟨by omega, rfl, by simpa using hfz⟩
@@ -359,7 +357,6 @@ theorem forcedCode_spec (φ : CNF (Fin n)) (τ : Fin n → Option Bool) (x : Fin
       z.regs res = optCode (forced φ τ x) := by
   obtain ⟨hz, h1, h2, hx, hst, hfit, hpos⟩ := hf
   rw [forced_eq_ite]
-  refine WP.exists_execWithin ?_
   wram_exec * [forcedCode, h1]
   wram_call (unitScan_spec τ x true φ _ ..) framed [*] with v₁ m₁ ⟨rfl, hfnd₁⟩
   by_cases ht : φ.any (unitTest τ x true) = true

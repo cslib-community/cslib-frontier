@@ -9,19 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PPT
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -304,17 +299,10 @@ theorem Machine.IsReplyBounded.hybridSim
       (bOut p + ((party.reply none).length + 1)),
     by growth_poly, fun p q s y hy => ?_⟩
   rcases q with qp | qm | qs
-  · rw [show ((UC.hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-        S p.secParam p.corrupted).handle (.inl qp)).run s =
-        (fun r => (outerReply (OuterR₁ := RoutedNetR SubOut NR₁) r, s)) <$> queryNet (.inl qp) from
-      (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))] at hy
+  · uc_norm [UC.hybridSim, hybridSimMachine, bind_pure_comp] at hy
     exact (hybridSim_pass_reply_le party raw sub subNet₁ subNet₂ hleOut hy).trans
       (Nat.le_add_left _ _)
-  · rw [show ((UC.hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-        S p.secParam p.corrupted).handle (.inr (.inl qm))).run s =
-        (fun r => (outerReply (OuterR₁ := RoutedNetR SubOut NR₁) r, s)) <$>
-          queryNet (.inr (.inl qm)) from
-      (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))] at hy
+  · uc_norm [UC.hybridSim, hybridSimMachine, bind_pure_comp] at hy
     exact (hybridSim_pass_reply_le party raw sub subNet₁ subNet₂ hleOut hy).trans
       (Nat.le_add_left _ _)
   · dsimp only [UC.hybridSim, hybridSimMachine, StateT.run, Functor.map, StateT.map] at hy
@@ -420,16 +408,14 @@ theorem runWith_lowerWith_empty {α State : Type} (b : ℕ)
   induction prog with
   | pure a =>
     change ProbOracleComp.runWith oracle (pure a) sO = (Machine.closeEval (pure a)).map (·, sO)
-    rw [ProbOracleComp.runWith_pure, Machine.closeEval_pure, PMF.pure_map]
+    uc_norm [ProbOracleComp.runWith_pure]
   | liftBind q cont ih =>
     cases q with
     | inl k =>
       have heq : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ Empty) cont =
           (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      rw [heq]
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        Machine.closeEval_bind, Machine.closeEval_sample, pmf_norm]
+      uc_norm [heq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
       exact congrArg (PMF.bind _) (funext ih)
     | inr e => exact e.elim
 
@@ -496,21 +482,15 @@ theorem runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
   | @coin k cont s0 s _ ih =>
     have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ιE) cont =
         (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-    rw [hk, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample, Machine.runFrom_bind, Machine.runFrom_sample,
-      ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_sample]
-    simp only [OracleComp.interpret_bind, StateT.run_bind, ProbOracleComp.interpret_sample,
-      ProbComp.unifFin, OracleComp.interpret_query, H, StateT.run_lift,
+    uc_norm [hk, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_map, ProbOracleComp.simulate_sample, OracleComp.interpret_bind,
+      ProbOracleComp.interpret_sample, ProbComp.unifFin, OracleComp.interpret_query, H,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_pure, pmf_norm, Prod.map_apply, id_eq]
+      ProbOracleComp.runWith_pure]
     exact congrArg _ (funext fun a => ih a)
   | @query eQ cont s0 s fits _ ih =>
     have hq_eq : PFunctor.FreeM.liftBind (Sum.inr eQ : ℕ ⊕ ιE) cont =
         (ProbOracleComp.query eQ >>= cont) := rfl
-    rw [hq_eq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query, WordInterface.lowerQuery, Machine.runFrom_bind,
-      Machine.runFrom_query, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
     have hwh : wordHandle M iI iE codec p (iE.channel eQ, iE.request eQ) (cod.enc s0) =
         (fun res => (iE.reply eQ res.1, cod.enc res.2)) <$>
           ProbOracleComp.lowerWith iI p.replyBound ((m.handle eQ).run s0) := by
@@ -518,13 +498,13 @@ theorem runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
       generalize hq : iE.decodeQuery (iE.channel eQ) (iE.request eQ) = q'
       obtain rfl := hq.symm.trans (iE.decodeQuery_request eQ)
       simp only [cod, m, (codec p.secParam p.corrupted).decode_enc]
-    simp only [OracleComp.interpret_bind, OracleComp.interpret_map, StateT.run_bind,
-      StateT.run_map, ProbOracleComp.interpret_query, H]
-    simp only [StateT.run, hwh, ProbOracleComp.lowerWith,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, pmf_norm, Prod.map, id_eq]
+    uc_norm [hq_eq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, WordInterface.lowerQuery, OracleComp.interpret_bind,
+      OracleComp.interpret_map, ProbOracleComp.interpret_query, H]
+    uc_norm [StateT.run, hwh, ProbOracleComp.lowerWith, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_map]
     refine PMF.bind_congr_on_support _ _ _ fun x hx => ?_
-    rw [List.take_of_length_le (fits x hx),
-      iE.decodeReply_reply]
+    rw [List.take_of_length_le (fits x hx), iE.decodeReply_reply]
     exact ih x hx
 
 /-- A caller-specific cap suffices for strict-PPT linking. Its unary value must be efficiently
@@ -550,21 +530,17 @@ theorem Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable
   rcases hM with ⟨cert⟩
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
   let envParam : EnvParam → EnvParam := fun e => ⟨e.secParam, cap e, e.aux⟩
-  have hconst : ComputableInPolyTime (fun _ : EnvParam => C)
-      encEnvParam (encFinite (Finset (Fin n))) := .const C
-  have hparam : ComputableInPolyTime param encEnvParam (encPPTParam n) := by fun_prop
-  have henv : ComputableInPolyTime envParam encEnvParam encEnvParam := by fun_prop
-  refine (hZ.isOraclePPTOn_run_wordHandle cert hparam henv).congr fun e State oracle s => ?_
-  simp only [wordRun, wordRunFrom, Machine.link, ProbOracleComp.lowerWith,
+  refine (hZ.isOraclePPTOn_run_wordHandle cert (param := param) (envParam := envParam)
+    (by realize_ppt [param]) (by realize_ppt [envParam])).congr fun e State oracle s => ?_
+  uc_norm [wordRun, wordRunFrom, Machine.link, ProbOracleComp.lowerWith,
     ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map,
-    pmf_norm]
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map]
   refine PMF.bind_congr_on_support _ _ _ fun s0 hs0 => ?_
   have hstep := congrArg (PMF.map (Prod.map Prod.fst id))
     (runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit M iI
       (WordInterface.exec party adv) cert.codec (param e) (cap e)
       (Z e.secParam e.aux) oracle s0 s (hreach e State oracle s s0 hs0))
-  simp only [param, ProbOracleComp.lowerWith, PMF.map_comp] at hstep
+  uc_norm [param, ProbOracleComp.lowerWith] at hstep
   exact hstep
 
 namespace Computational
@@ -594,13 +570,7 @@ theorem ReplyCap.of_global {n : ℕ} {ι : Type} {I : ι → Type} {In Out Q R :
   obtain ⟨c, d, hcd⟩ := hpoly.exists_le
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
   let cap : EnvParam → ℕ := fun e => c * ((encPPTParam n (param e)).length + 1) ^ d
-  have hconst : ComputableInPolyTime (fun _ : EnvParam => C)
-      encEnvParam (encFinite (Finset (Fin n))) := .const C
-  have hparam : ComputableInPolyTime param encEnvParam (encPPTParam n) := by fun_prop
-  have hcap : ComputableInPolyTime cap encEnvParam encUnary :=
-    (show ComputableInPolyTime (fun k : ℕ => c * (k + 1) ^ d) encUnary encUnary by fun_prop).comp
-      ((ComputableInPolyTime.encoding_length (encPPTParam n)).comp hparam)
-  refine ⟨cap, hcap, fun e _ _ _ _ _ => ?_⟩
+  refine ⟨cap, by realize_ppt [cap, param], fun e _ _ _ _ _ => ?_⟩
   apply RepliesFitOn.mono_cap _ (hcd (param e))
   apply RepliesFitOn.of_global
   exact hle (param e)
@@ -691,30 +661,26 @@ theorem WordPort.isPPTOn_run_constReply {Q R α β : Type} (port : WordPort Q R)
     (hreply : ComputableInPolyTime reply encIn port.reply) :
     IsPPTOn encIn encOut (fun a => (K (secParam a) (aux a)).run (fun _ => pure (reply a))) := by
   let word (a : α) : List Bool := port.reply (reply a)
-  have hword : ComputableInPolyTime word encIn encBits := hreply.encoding_comp
-  have hlen : ComputableInPolyTime (fun a => (word a).length) encIn encUnary :=
-    ComputableInPolyTime.length_bits.comp hword
   let prepare (a : α) : EnvParam := ⟨secParam a, (word a).length, aux a⟩
-  have hprep : ComputableInPolyTime prepare encIn encEnvParam := by
-    unfold prepare
-    fun_prop
   let O (a : α) (_ : Unit × List Bool) : StateT Unit ProbComp (List Bool) :=
     StateT.lift (pure (word a))
-  let hEnc := encHandlerCall encIn (encFinite Unit) encUnit
-  have ho : IsPPTOn hEnc (encProd encBits encUnit)
+  have _ := hreply.encoding_comp
+  have ho : IsPPTOn (encHandlerCall encIn (encFinite Unit) encUnit) (encProd encBits encUnit)
       (fun p : α × (Unit × List Bool) × Unit => O p.1 p.2.1 p.2.2) := by
-    have hproj : ComputableInPolyTime (fun p : α × (Unit × List Bool) × Unit => p.1)
-        hEnc encIn := by
-      unfold hEnc encHandlerCall; fun_prop
-    exact ((hword.comp hproj).prod (.const ())).isPPTOn
-  have hrun := hK.isPPTOn_runState (oracle := O) (initial := fun _ => ())
-    (resources := fun a _ => (word a).length) hprep ho (.const ()) (fun _ _ => True)
-    (fun _ => trivial) (hlen.comp (ComputableInPolyTime.fst encIn encBits))
+    realize_ppt [O, word, encHandlerCall, StateT.lift]
+  have hrun := hK.isPPTOn_runState (stateEncoding := encUnit) (prepare := prepare)
+    (oracle := O) (initial := fun _ => ()) (resources := fun a _ => (word a).length)
+    (by realize_ppt [prepare, word]) ho (.const ()) (fun _ _ => True) (fun _ => trivial)
+    (by realize_ppt [word])
     (fun a _ s _ y hy => by
       change y ∈ (pure (word a, s) : PMF (List Bool × Unit)).support at hy
       obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
       exact ⟨trivial, le_rfl, Nat.le_add_right _ _⟩)
-  refine (hrun.map (ComputableInPolyTime.fst encOut encUnit)).congr fun a => ?_
+  refine (by realize_ppt : IsPPTOn encIn encOut fun a =>
+    Prod.fst <$> (ProbOracleComp.runState
+      (ProbOracleComp.lowerWith (WordInterface.net port) (prepare a).replyBound
+        (K (prepare a).secParam (prepare a).aux))
+      (O a)).run ()).congr fun a => ?_
   dsimp only [O, prepare]
   let prog : ProbOracleComp (fun _ : Unit × List Bool => List Bool) β :=
     ProbOracleComp.lowerWith (WordInterface.net port) (word a).length (K (secParam a) (aux a))
@@ -722,8 +688,7 @@ theorem WordPort.isPPTOn_run_constReply {Q R α β : Type} (port : WordPort Q R)
   have h1 : Prod.fst <$> (ProbOracleComp.runState prog
       (fun _ => StateT.lift (pure (word a)))).run () =
       (K (secParam a) (aux a)).run (fun _ => pure (reply a)) := by
-    rw [hrl, map_eq_bind_pure_comp, map_eq_bind_pure_comp, bind_assoc]
-    simp only [pure_bind, Function.comp_apply, bind_pure]
+    uc_norm [hrl, map_eq_bind_pure_comp, Function.comp_apply]
     exact run_lowerWith_net_const port (K (secParam a) (aux a)) (reply a)
   exact congrArg ProbComp.eval h1
 

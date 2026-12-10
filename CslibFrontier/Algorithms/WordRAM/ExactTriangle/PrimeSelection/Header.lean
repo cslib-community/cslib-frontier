@@ -7,7 +7,6 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Program
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Input
@@ -74,7 +73,6 @@ theorem exec_header {W n D : ℕ} (x : Data 160) (hn : x.mem 1 = n) (hD : x.mem 
     fun _ _ h => Fin.ext (congrArg (fun i : Fin 160 => i.val) h)
   refine WP.exists_execWithin ?_
   unfold header
-  refine WP.seq ?_
   wram_call (CountPrime.exec_header (x.comap counterRegisters) hn hD hw)
     renamed hinj with q ⟨⟨hm, hs, hd, ha, hb, hc, hf⟩, -⟩
   have qs : q.regs Reg.countSide = n := hs

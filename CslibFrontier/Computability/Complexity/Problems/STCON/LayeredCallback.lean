@@ -108,13 +108,8 @@ theorem layeredCallback_parts_inSpace (ntm : MultiTapeNTM k Bool State) :
     ComputableInSpace (layeredCallback ntm).finish encLayeredCallback encBits
       (fun s => (encLayeredCallback s).length) := by
   have := layeredEdgeQuery_inSpace ntm
-  unfold layeredCallback encLayeredCallback
-  refine ⟨sumElim (layeredQueryIndex_inSpace (k := k)) (by space),
-    sumElimFst (f := fun p : LayeredQuery × Option Bool =>
-      (Sum.inr (layeredEdgeQuery ntm { p.1 with symbol := p.2 }) : LayeredQuery ⊕ Bool))
-      (g := fun p : Bool × Option Bool => (Sum.inr p.1 : LayeredQuery ⊕ Bool)) ?_ ?_,
-    sumElim (by space) (by space), budget_const [], budget_const []⟩
-  · space
-  · space
+  have := layeredQueryIndex_inSpace (k := k)
+  exact ⟨by space [layeredCallback], by space [layeredCallback], by space [layeredCallback],
+    budget_const [], budget_const []⟩
 
 end Cslib.Complexity.STCON

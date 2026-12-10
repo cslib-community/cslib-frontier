@@ -1031,59 +1031,31 @@ private theorem deal211LeakTwoROTProto_coin_marginal (k : Fin 24)
           | ⟨1, _⟩ => (coins 1, otSelect (coins 0) (coins 1)))) out =
     if Tetrahedral.senderOutput k = out 0 0 ∧ Tetrahedral.receiverOutput k = out 1 0 ∧
         out 1 1 = ((out 1 1).1, otSelect (out 0 1) (out 1 1).1) then (8 : ℝ≥0∞)⁻¹ else 0 := by
-  classical
-  rw [PMF.map_apply, tsum_fintype]
   split_ifs with h
   · rcases h with ⟨hs, hr, hout1⟩
     let c₀ : ∀ i : Fin 2, Deal211LeakTwoROTCoins i := fun i => match i with
       | ⟨0, _⟩ => out 0 1
       | ⟨1, _⟩ => (out 1 1).1
-    rw [Finset.sum_eq_single c₀]
-    · have heq : pairVec (fun j : Fin 2 => match j with
-            | ⟨0, _⟩ => Tetrahedral.senderOutput k
-            | ⟨1, _⟩ => c₀ 0)
-          (fun j : Fin 2 => match j with
-            | ⟨0, _⟩ => Tetrahedral.receiverOutput k
-            | ⟨1, _⟩ => (c₀ 1, otSelect (c₀ 0) (c₀ 1))) = out := by
-        funext i j
-        fin_cases i <;> fin_cases j <;> dsimp only [pairVec, c₀]
+    rw [map_apply_eq_of_unique _ (a₀ := c₀) (by
+        funext i j; fin_cases i <;> fin_cases j <;> dsimp only [pairVec, c₀]
         · exact hs
         · rfl
         · exact hr
-        · exact hout1.symm
-      simp only [heq.symm, ↓reduceIte, PMF.uniformOfFintype_apply, Fintype.card_pi,
-        Fin.prod_univ_two, Deal211LeakTwoROTCoins, Fintype.card_prod, Fintype.card_bool]
-      norm_num
-    · intro c _ hc
-      have hne : out ≠ pairVec (fun j : Fin 2 => match j with
-            | ⟨0, _⟩ => Tetrahedral.senderOutput k
-            | ⟨1, _⟩ => c 0)
-          (fun j : Fin 2 => match j with
-            | ⟨0, _⟩ => Tetrahedral.receiverOutput k
-            | ⟨1, _⟩ => (c 1, otSelect (c 0) (c 1))) := by
-        intro heq
-        apply hc
+        · exact hout1.symm)
+      fun c _ heq => by
         funext i; fin_cases i
-        · exact (congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 0 1) heq).symm
-        · exact (congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => (f 1 1).1) heq).symm
-      simp only [hne, ↓reduceIte]
-    · simp
-  · refine Finset.sum_eq_zero fun c _ => ?_
-    have hne : out ≠ pairVec (fun j : Fin 2 => match j with
-          | ⟨0, _⟩ => Tetrahedral.senderOutput k
-          | ⟨1, _⟩ => c 0)
-        (fun j : Fin 2 => match j with
-          | ⟨0, _⟩ => Tetrahedral.receiverOutput k
-          | ⟨1, _⟩ => (c 1, otSelect (c 0) (c 1))) := by
-      intro heq
-      apply h
-      have h0 := (congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 0 1) heq).symm
-      have h1 := (congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 1 1) heq).symm
-      dsimp only [pairVec] at h0 h1
-      refine ⟨(congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 0 0) heq).symm,
-        (congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 1 0) heq).symm, ?_⟩
-      rw [← h1, ← h0]
-    simp only [hne, ↓reduceIte]
+        · exact congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 0 1) heq
+        · exact congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => (f 1 1).1) heq]
+    simp only [PMF.uniformOfFintype_apply, Fintype.card_pi, Fin.prod_univ_two,
+      Deal211LeakTwoROTCoins, Fintype.card_prod, Fintype.card_bool]
+    norm_num
+  · refine map_apply_eq_zero_of_forall_ne _ fun c _ heq => h ?_
+    have h0 : c 0 = out 0 1 := congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 0 1) heq
+    have h1 : (c 1, otSelect (c 0) (c 1)) = out 1 1 :=
+      congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 1 1) heq
+    refine ⟨congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 0 0) heq,
+      congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 1 0) heq, ?_⟩
+    rw [← h1, ← h0]
 
 /-- `deal211LeakTwoROTProto` realizes the exact `idealROT 2` output distribution over `deal211`. -/
 theorem deal211LeakTwoROTProto_correct :

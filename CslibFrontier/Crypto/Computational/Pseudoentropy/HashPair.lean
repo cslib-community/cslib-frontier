@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.LinearHash
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.HashIsolation
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -166,10 +167,8 @@ theorem conditionalEntropy_joint_le {n count : ℕ} [NeZero count]
       ((∑ x, Real.logb 2 (Nat.card {y // f y = f x})) / (2 : ℝ) ^ n + 2) / count := by
   refine (conditionalEntropy_map_fst_ge (joint (count := count) f) observationEquiv).trans ?_
   simpa only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def, observationEquiv,
-    Equiv.coe_fn_mk, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast, Nat.cast_pow,
-    ENNReal.toReal_pow, ENNReal.toReal_ofNat, Nat.cast_ofNat,
-    ← Finset.mul_sum, ← div_eq_inv_mul, ← Finset.sum_div] using
+    Equiv.coe_fn_mk, PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fun,
+    Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
     conditionalEntropy_random_hash_le count
       (PMF.uniformOfFintype (Seed n count)) (PMF.uniformOfFintype (BitString n))
       f prefixHash prefixHash_isTwoUniversal (fun _ seed x => x ⬝ᵥ seed.2)

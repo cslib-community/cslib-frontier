@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid.Game
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 
@@ -167,10 +168,8 @@ theorem publicKeyChainHybrid_advantage_linkAdversary (depth capacity : ℕ → �
       (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n) *
         Encryption.advantage (Encryption.game E.keyGen E.encrypt
           (E.linkAdversary depth capacity test)) n := by
-  apply NNReal.eq
-  rw [NNReal.coe_mul, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_natCast,
-    Game.coe_advantage, Game.coe_advantage,
-    E.publicKeyChainHybrid_gap_linkAdversary depth capacity test n width hwidth hcapacity,
-    abs_mul, abs_mul, Nat.abs_cast, Nat.abs_cast]
+  exact Game.advantage_eq_mul_of_sub_eq <| by
+    simpa only [NNReal.coe_mul, NNReal.coe_natCast, mul_assoc] using
+      E.publicKeyChainHybrid_gap_linkAdversary depth capacity test n width hwidth hcapacity
 
 end Cslib.Crypto.Homomorphic.Scheme

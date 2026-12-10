@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GraphBall
 public import CslibFrontier.Foundations.Quantum.LocalSupport
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
 
 /-!
@@ -676,10 +677,7 @@ theorem layeredLocalCircuit_run_correlator_factorizes {G : SimpleGraph (Fin n)} 
     have hrun : (C.toCircuit.run x).ofLp = fun y => U y x :=
       funext fun y => Circuit.eval_ket_apply C.toCircuit x y
     rw [hrun]
-    simp only [dotProduct, mulVec, Matrix.mul_apply, conjTranspose_apply, Pi.star_apply,
-      Finset.mul_sum, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun z _ => Finset.sum_congr rfl fun y _ => by ring
+    sum_ring [dotProduct, mulVec, Matrix.mul_apply, conjTranspose_apply, Pi.star_apply]
   rw [hexp (A * B), hexp A, hexp B]
   have hprod : Uᴴ * (A * B) * U = (Uᴴ * A * U) * (Uᴴ * B * U) := by
     calc Uᴴ * (A * B) * U = Uᴴ * A * (1 * (B * U)) := by

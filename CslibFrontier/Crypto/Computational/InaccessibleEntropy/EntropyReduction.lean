@@ -15,6 +15,7 @@ import CslibFrontier.Probability.HashFamily.Collisions
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.RealizePPT
@@ -834,16 +835,8 @@ private theorem shrunkBadOut_sum_le {w₁ out₁ j₀ s : ℕ} (hs : s ≤ input
             (2 : ℝ) ^ outHashLen w₁ s := by
           gcongr; exact card_image_inputHashFin_le f₁ j₀ K_min
       _ = C := by rw [mul_div_assoc, hpow_ratio, mul_comm]
-  calc
-    shrunkExpect w₁ out₁ s (fun z iRows oRows =>
-        if shrunkBadOut f₁ j₀ ⟨z, iRows⟩ oRows then 1 else 0)
-      ≤ ∑ z : BitString w₁, ((PMF.uniformOfFintype (BitString w₁)) z).toReal *
-          ∑ iRows : Fin w₁ → BitString w₁,
-            ((PMF.uniformOfFintype (Fin w₁ → BitString w₁)) iRows).toReal * C := by
-        dsimp only [shrunkExpect]
-        gcongr with z _ iRows _
-        exact hper_w z iRows
-    _ = C := by simp only [← sum_mul, PMF.sum_toReal, one_mul]
+  exact PMF.sum_toReal_mul_le_of_support _ fun z _ =>
+    PMF.sum_toReal_mul_le_of_support _ fun iRows _ => hper_w z iRows
 
 private theorem shrunkExpect_le_add3 {w₁ out₁ s : ℕ}
     {f g₁ g₂ g₃ : BitString w₁ → (Fin w₁ → BitString w₁) →

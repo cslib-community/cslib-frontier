@@ -822,9 +822,7 @@ private theorem uniform_qsMaskedPrefix {α : Type} (d : ℕ) (w : Fin n → F) (
       let b ← PMF.uniformOfFintype (Fin (d - 1) → F)
       let uv := (qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)
       f uv.1 uv.2) := by
-  have h := congrArg (fun p => p.bind (fun uv => f uv.1 uv.2))
-    (PMF.uniformOfFintype_map_equiv (qsMaskedPrefixEquiv d w delta).symm)
-  simpa only [pmf_norm, ← PMF.uniformOfFintype_prod] using h.symm
+  relabel_uniform (qsMaskedPrefixEquiv d w delta).symm
 
 omit [DecidableEq F] [DecidableEq ι] in
 private theorem uniform_qsMaskedReply {α : Type} {d : ℕ} (hd : 1 ≤ d)
@@ -1123,8 +1121,7 @@ private theorem qsDiffPoly_ne_zero (d : ℕ) (P : Polynomial F) (a : Fin d → F
 private theorem natDegree_qsDiffPoly_le {d : ℕ} {P : Polynomial F} (hdeg : P.natDegree ≤ d)
     (a : Fin d → F) :
     (qsDiffPoly d P a).natDegree ≤ d := by
-  unfold qsDiffPoly
-  nat_degree
+  nat_degree [qsDiffPoly]
 
 /-- For any injective challenge map `ι : C ↪ F` and any polynomial `P` of degree at most `d` with
 nonzero degree-`d` coefficient, at most `d` challenges satisfy `P.eval (ι c) = qsPolySum d a (ι c)`.

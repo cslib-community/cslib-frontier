@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import Mathlib.Analysis.Convex.Basic
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.GameTheory.Mechanism.Bayesian
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import Mathlib.Topology.MetricSpace.Cauchy
 import Mathlib.Tactic.Linarith
@@ -407,20 +407,12 @@ private theorem triCirc_eq_zero {h : ℝ × ℝ → ℝ × ℝ}
     rw [Metric.tendsto_atTop] at hpStar ⊢
     intro ε hε
     obtain ⟨N₁, hN₁⟩ := hpStar (ε / 2) (by linarith)
-    have hpow : Tendsto (fun n : ℕ => D₀ * (1 / 2 : ℝ) ^ n) atTop (nhds 0) := by
-      simpa only [mul_zero] using
-        (tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num : (0 : ℝ) ≤ 1 / 2)
-          (by norm_num)).const_mul D₀
-    rw [Metric.tendsto_atTop] at hpow
-    obtain ⟨N₂, hN₂⟩ := hpow (ε / 2) (by linarith)
+    obtain ⟨N₂, hN₂⟩ := Filter.eventually_atTop.mp <|
+      Real.eventually_mul_pow_lt D₀ (1 / 2) (by norm_num) (by linarith : 0 < ε / 2)
     refine ⟨max N₁ N₂, fun n hn => ?_⟩
     have h1 : dist (q n) (seq n).a ≤ D₀ * (1 / 2 : ℝ) ^ n :=
       hdiam n ▸ dist_inTri_left_le (hq n)
-    have h2 : D₀ * (1 / 2 : ℝ) ^ n < ε / 2 := by
-      have := hN₂ n (le_trans (le_max_right _ _) hn)
-      rw [Real.dist_eq, sub_zero,
-        abs_of_nonneg (mul_nonneg (triDiam_nonneg _ _ _) (by positivity))] at this
-      exact this
+    have h2 : D₀ * (1 / 2 : ℝ) ^ n < ε / 2 := hN₂ n (le_trans (le_max_right _ _) hn)
     have h3 : dist (seq n).a pStar < ε / 2 := hN₁ n (le_trans (le_max_left _ _) hn)
     exact (dist_triangle (q n) (seq n).a pStar).trans_lt (by linarith)
   let S : ℕ → Set (ℝ × ℝ) := fun n => h '' {p | inTri (seq n).a (seq n).b (seq n).c p}

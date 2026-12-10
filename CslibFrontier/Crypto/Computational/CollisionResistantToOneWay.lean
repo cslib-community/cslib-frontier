@@ -13,13 +13,13 @@ public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.WordSignature
 import CslibFrontier.Crypto.Computational.MerkleDamgard
 import CslibFrontier.Crypto.Computational.Rompel
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -182,24 +182,21 @@ theorem succProbability_inversionGame_le {H : List Bool → List Bool → List B
       (fun digest => (ProbComp.eval (adversary (3 * n + r) (key ++ digest))).map
         fun candidate => candidate.drop (candidate.length / 3))).trans
       (two_pow_mul_one_div_two_pow_le n r)
-  have key : ProbComp.eval (inversionGame (keyDigest H) adversary (3 * n + r)) true ≤
-      ProbComp.eval (collisionGame H (fun _ _ => true) (finder H adversary r) n) true +
-        ((1 / 2 : ℝ≥0) ^ n : ℝ≥0) := by
-    simp only [inversionGame, inversionExperiment, collisionGame, finder, BitString.eval_sampleList,
-      hsplit, pmf_norm]
-    refine (PMF.bind_apply_le_add_on_support _ true fun key hkey => ?_).trans
-      (add_le_add le_rfl (PMF.bind_apply_le_on_support _ hguess))
-    refine PMF.bind_apply_le_add_on_support _ true fun message hmessage => ?_
-    rw [keyDigest_append H (by
-      rw [BitString.length_of_mem_support_uniformList hmessage,
-        BitString.length_of_mem_support_uniformList hkey]) hr]
-    refine PMF.bind_apply_le_add_on_support _ true fun candidate _ => ?_
-    cases hwin : (keyDigest H candidate == key ++ H key message)
-    · simp
-    · rcases isCollision_or_eq_of_keyDigest_eq hlen n (beq_iff_eq.1 hwin) with hcol | rfl
-      · simpa only [hcol] using le_add_right le_rfl
-      · simpa only [beq_self_eq_true] using le_add_left le_rfl
-  ennreal_to_nnreal [Game.succProbability] using key
+  simp only [inversionGame, inversionExperiment, collisionGame, finder, BitString.eval_sampleList,
+    hsplit, pmf_norm]
+  refine (Game.succProbability_bind_le_add_on_support _ fun key hkey => ?_).trans
+    (add_le_add le_rfl (Game.succProbability_le_iff_apply_true_le.mpr
+      (PMF.bind_apply_le_on_support _ hguess)))
+  refine Game.succProbability_bind_le_add_on_support _ fun message hmessage => ?_
+  rw [keyDigest_append H (by
+    rw [BitString.length_of_mem_support_uniformList hmessage,
+      BitString.length_of_mem_support_uniformList hkey]) hr]
+  refine Game.succProbability_bind_le_add_on_support _ fun candidate _ => ?_
+  cases hwin : (keyDigest H candidate == key ++ H key message)
+  · simp [Game.succProbability]
+  · rcases isCollision_or_eq_of_keyDigest_eq hlen n (beq_iff_eq.1 hwin) with hcol | rfl
+    · simpa only [hcol] using le_add_right le_rfl
+    · simpa only [beq_self_eq_true] using le_add_left le_rfl
 
 end CollisionResistantToOneWay
 

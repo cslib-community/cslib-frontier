@@ -321,9 +321,11 @@ private theorem isOraclePPT_paddingReduction
 
 end Reduction
 
-/-- **Pseudorandomness of Figure 2 on GGM**, one component toward Theorem 5.1 of
-[GhoshalZhouShiPeng2025] (Appendix B.1); Theorem 5.1's XOR functional programming privacy and its
-entry in the results inventory are left to the later parts of #12289. Evaluation under a fresh
+/-- **Pseudorandomness of Figure 2 on GGM**, one component of Theorem 5.1 of
+[GhoshalZhouShiPeng2025] (Appendix B.1), which `PseudorandomGenerator.smallDomainPRF_secure` (in
+`CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainSecurity`) states in full, with the
+privacy of `CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainPrivacy`, and the results
+inventory registers as `small-domain-pprf`. Evaluation under a fresh
 master key is indistinguishable from a random one-bit function on the valid points. As in the
 paper, the proof uses only the pseudorandomness of the padding PRF, here the GGM tree of the
 generator (`PseudorandomGenerator.ggm`). The bound on the number of balls makes the reduction

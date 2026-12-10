@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Compact decryption for the leveled construction
@@ -109,7 +109,7 @@ theorem exists_decrypt_circuits :
   have hdecrypt : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => decrypt D p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) encBool := by
-    apply computableInPolyTime_decrypt D hD <;> fun_prop
+    realize_ppt
   obtain ⟨L, hL, hdecryptL⟩ := Boolean.PPoly.exists_of_polyTime hdecrypt
   obtain ⟨c, p, hp, hc⟩ := Boolean.mem_PPoly_iff_exists_circuits.mp hL
   let K := fun n => 3 * secretWidth n + 1
@@ -173,16 +173,13 @@ theorem exists_uniform_decrypt_circuits
         fun_prop)
   let K := fun n => 3 * secretWidth n + 1
   let W := fun n => K n + (ciphertextWidth n + 1)
-  have hK : ComputableInPolyTime K encUnary encUnary := by dsimp [K]; fun_prop
-  have hW : ComputableInPolyTime W encUnary encUnary := by dsimp [W]; fun_prop
+  have hW : ComputableInPolyTime W encUnary encUnary := by realize_ppt [W, K]
   let decryptConcat (p : ℕ × List Bool) : Bool :=
     decrypt D p.1 (p.2.take (K p.1)) (p.2.drop (K p.1))
-  have hdecryptConcat : ComputableInPolyTime decryptConcat (encProd encUnary encBits) encBool := by
-    unfold decryptConcat
-    exact computableInPolyTime_decrypt D hD (by polytime) (by polytime) (by polytime)
   let F (p : ℕ × List Bool) : List Bool := [decryptConcat p]
   have hF : ComputableInPolyTime F (encProd encUnary encBits) encBits :=
-    hdecryptConcat.of_enc_eq fun _ => rfl
+    (show ComputableInPolyTime decryptConcat (encProd encUnary encBits) encBool by
+      realize_ppt [decryptConcat, K]).of_enc_eq fun _ => rfl
   obtain ⟨circuits, hcode, hcorrect⟩ :=
     Complexity.CircuitValue.exists_uniformCircuitFamily
       (n := W) (m := fun _ => 1) hW (by fun_prop) hF

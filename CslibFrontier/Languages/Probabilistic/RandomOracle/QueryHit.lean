@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
 
@@ -142,13 +142,11 @@ private theorem interpret_trackHit_eager {Q V α : Type} (pred : Q → Bool)
         (trackHit pred prog) =
       (ProbOracleComp.runWith (fun q log => PMF.pure (table q, q :: log)) prog []).map
         (fun res => res.2.any pred) := by
-  have hro := congrArg (PMF.map Prod.fst) <|
-    ProbOracleComp.run_interpret_readOnly (fun q (_ : Unit) => PMF.pure (table q))
-      (trackHit pred prog) ()
-  simp only [PMF.map_comp, Function.comp_def] at hro
-  rw [show (fun x : Bool => x) = id from rfl, PMF.map_id] at hro
-  rw [← hro, trackHit, ← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_run_interpret, PMF.map_comp, PMF.map_comp]
+  rw [← OracleComp.evalWith_eq_interpret, ← ProbOracleComp.runWith_map_fst_of_reply
+    (fun q (u : Unit) => (PMF.pure (table q)).map (·, u)) (fun q => PMF.pure (table q))
+    (fun _ _ => by simp) (trackHit pred prog) (),
+    trackHit, ProbOracleComp.runWith_map, ProbOracleComp.runWith_run_interpret, PMF.map_comp,
+    PMF.map_comp]
   have hsim := congrArg (PMF.map fun x : α × Bool × Unit => x.2.1) <|
     ProbOracleComp.runWith_map_state (fun q log => PMF.pure (table q, q :: log))
       (fun q (st : Bool × Unit) => (ProbOracleComp.runWith

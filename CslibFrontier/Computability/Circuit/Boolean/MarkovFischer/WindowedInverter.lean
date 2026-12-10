@@ -20,7 +20,9 @@ import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
+import CslibFrontier.Foundations.Data.Nat.RecursionTree
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -229,14 +231,12 @@ decreasing_by all_goals omega
 
 private theorem clog_half_le {m : ℕ} (hm : 2 ≤ m) :
     Nat.clog 2 ((m + 1) / 2) + 1 ≤ Nat.clog 2 m := by
-  have hk : 1 ≤ Nat.clog 2 m := Nat.clog_pos (by decide) (by omega)
-  have hpow : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog (by decide) m
-  have hhalf : (m + 1) / 2 ≤ 2 ^ (Nat.clog 2 m - 1) := by
-    have : 2 ^ Nat.clog 2 m = 2 * 2 ^ (Nat.clog 2 m - 1) := by
-      rw [← pow_succ', Nat.sub_add_cancel hk]
-    omega
-  have hc : Nat.clog 2 ((m + 1) / 2) ≤ Nat.clog 2 m - 1 :=
-    (Nat.clog_le_iff_le_pow (by decide)).2 hhalf
+  have hk : 1 ≤ Nat.clog 2 m := by nat_log
+  have hpow : m ≤ 2 ^ Nat.clog 2 m := by nat_log
+  have h2 : 2 ^ Nat.clog 2 m = 2 * 2 ^ (Nat.clog 2 m - 1) := by
+    rw [← pow_succ', Nat.sub_add_cancel hk]
+  have hhalf : (m + 1) / 2 ≤ 2 ^ (Nat.clog 2 m - 1) := by omega
+  have hc : Nat.clog 2 ((m + 1) / 2) ≤ Nat.clog 2 m - 1 := by nat_log
   omega
 
 private theorem orTree_spec (m : ℕ) :
@@ -1482,20 +1482,6 @@ private theorem sum_tLen (k m : ℕ) (hm : m < 2 ^ k) :
     rw [hshift, ih (m / 2) (by rw [pow_succ] at hm; omega), pow_zero, pow_one]
     omega
 
-private theorem sum_div_two_pow_le (k m : ℕ) :
-    ∑ j ∈ Finset.range k, m / 2 ^ (j + 1) ≤ m := by
-  induction k generalizing m with
-  | zero => simp
-  | succ k ih =>
-    rw [Finset.sum_range_succ']
-    have hshift : ∑ j ∈ Finset.range k, m / 2 ^ (j + 1 + 1) =
-        ∑ j ∈ Finset.range k, (m / 2) / 2 ^ (j + 1) := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [pow_succ, Nat.mul_comm _ 2, ← Nat.div_div_eq_div_mul]
-    rw [hshift, pow_one]
-    have := ih (m / 2)
-    omega
-
 private def stage2Bit (w j : ℕ) (hj : j < Nat.clog 2 w) :
     Circuit signature ((w - 1) + aLen w (j + 1)) 1 :=
   let t := tLen w j
@@ -1514,17 +1500,10 @@ private def stage2Bit (w j : ℕ) (hj : j < Nat.clog 2 w) :
 private theorem clog_tLen_le {w j : ℕ} (hj : j < Nat.clog 2 w) :
     Nat.clog 2 (tLen w j) ≤ Nat.clog 2 w - j - 1 := by
   refine (Nat.clog_le_iff_le_pow (by decide)).2 ?_
-  have hpow : w ≤ 2 ^ Nat.clog 2 w := Nat.le_pow_clog (by decide) w
-  have hsplit : 2 ^ (j + 1) * 2 ^ (Nat.clog 2 w - j - 1) = 2 ^ Nat.clog 2 w := by
-    rw [← pow_add]
-    congr 1
-    omega
   unfold tLen
-  rw [Nat.div_le_iff_le_mul_add_pred (by positivity), hsplit]
-  have : 2 ^ j < 2 ^ (j + 1) := by
-    have : 0 < 2 ^ j := by positivity
-    rw [pow_succ, Nat.mul_two]
-    omega
+  rw [Nat.div_le_iff_le_mul_add_pred (by positivity)]
+  have : w ≤ 2 ^ (j + 1) * 2 ^ (Nat.clog 2 w - j - 1) := by nat_log
+  have : 2 ^ j < 2 ^ (j + 1) := by nat_log
   omega
 
 private theorem stage2Bit_spec {w j : ℕ} (hj : j < Nat.clog 2 w) :
@@ -1838,7 +1817,12 @@ private theorem binaryWeightInverter_spec (w : ℕ) (hw : 1 ≤ w) :
     rw [Finset.sum_add_distrib, ← Finset.mul_sum]
     simp only [tLen]
     rw [sum_tLen k (w - 1) (by omega)]
-    have := sum_div_two_pow_le k (w - 1)
+    have hdiv : ∑ j ∈ Finset.range k, (w - 1) / 2 ^ (j + 1) ≤ w - 1 := by
+      have hshift : ∑ j ∈ Finset.range k, (w - 1) / 2 ^ (j + 1) =
+          ∑ j ∈ Finset.range k, ((w - 1) / 2) / 2 ^ j :=
+        Finset.sum_congr rfl fun j _ => by rw [pow_succ', ← Nat.div_div_eq_div_mul]
+      rw [hshift]
+      exact (Nat.sum_div_two_pow_le ((w - 1) / 2) k).trans (by omega)
     omega
   have hclogP : Nat.clog 2 (w - 1) ≤ k := Nat.clog_mono_right 2 (Nat.sub_le w 1)
   have hcost (f : Op → ℕ) : (binaryWeightInverter w).program.cost f =

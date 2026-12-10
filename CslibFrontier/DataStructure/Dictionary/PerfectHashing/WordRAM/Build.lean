@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
 import CslibFrontier.Foundations.Data.List.Perm
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UpdateSimp
@@ -215,10 +216,8 @@ private theorem half_le_toOuterMeasure_map_of_bad_le_half {w₀ : ℕ}
     finCongr (Nat.sub_add_cancel Nat.one_le_two_pow)
   let μ₀ : PMF (Fin (2 ^ (w₀ - 1))) := PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1)))
   have hhalf : (2⁻¹ : ℝ≥0∞) ≤ μ₀.toOuterMeasure badᶜ := by
-    have hcompl := Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal μ₀ bad
-    have hle : (2⁻¹ : ℝ≥0∞) + 2⁻¹ ≤ 2⁻¹ + μ₀.toOuterMeasure badᶜ := by
-      rw [ENNReal.inv_two_add_inv_two, ← hcompl]; exact add_le_add hbad le_rfl
-    exact (ENNReal.add_le_add_iff_left (by norm_num)).mp hle
+    have h := Cslib.Probability.PMF.one_sub_le_toOuterMeasure_compl μ₀ bad hbad
+    rwa [ENNReal.sub_eq_of_eq_add (by simp) ENNReal.inv_two_add_inv_two.symm] at h
   have hpush : μ₀.toOuterMeasure badᶜ ≤
       ((PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1) - 1 + 1))).map f).toOuterMeasure E := by
     have hμ : μ₀ = (PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1) - 1 + 1))).map e :=

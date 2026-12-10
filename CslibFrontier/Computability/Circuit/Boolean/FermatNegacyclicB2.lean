@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.BitListSynthesis
 import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 import CslibFrontier.Foundations.Algebra.DFT
 import CslibFrontier.Foundations.Algebra.Negacyclic
+import CslibFrontier.Foundations.Data.Nat.LogRpow
 import Mathlib.Data.BitVec
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -2209,21 +2210,23 @@ private theorem garner_crt_signed_reconstruct {k m : ℕ} {c : ℤ}
   have hloZ : -((R : ℤ) - 1) * (M₁ : ℤ) < c := by
     have hRsub : ((R - 1 : ℕ) : ℤ) = (R : ℤ) - 1 := by omega
     simpa only [R, M₁, hRsub] using hlo
+  have h4RM₁_nn : (0 : ℤ) ≤ ((4 * R * M₁ : ℕ) : ℤ) := Nat.cast_nonneg _
   by_cases hc : 0 ≤ c
   · have hq0 : q = 0 := by
       by_contra hne
       rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have hqle : q ≤ -1 := by omega
-        nlinarith [h4RM₁_eq]
-      · have hqge : 1 ≤ q := by omega
-        nlinarith [h4RM₁_eq]
+      · have hmul := mul_le_mul_of_nonneg_right (by omega : q ≤ -1) h4RM₁_nn
+        linarith only [hq, h4RM₁_eq, hw_nnZ, hhiZ, hmul]
+      · have hmul := mul_le_mul_of_nonneg_right (by omega : 1 ≤ q) h4RM₁_nn
+        linarith only [hq, h4RM₁_eq, hw_ltZ, hc, hmul]
     have hwc : (w : ℤ) = c := by
       rw [hq0, mul_zero] at hq
-      linarith
+      linarith only [hq]
     have hδ_lt_R : δ.toNat < R := by
       have hy : (0 : ℤ) ≤ y := Nat.cast_nonneg y
       exact_mod_cast lt_of_mul_lt_mul_right
-        (by linarith : (δ.toNat : ℤ) * (M₁ : ℤ) < (R : ℤ) * (M₁ : ℤ)) hM₁Z.le
+        (by linarith only [hwz, hwc, hhiZ, hy] :
+          (δ.toNat : ℤ) * (M₁ : ℤ) < (R : ℤ) * (M₁ : ℤ)) hM₁Z.le
     have hnf : negFlag = false := by
       cases h : negFlag
       · rfl
@@ -2237,23 +2240,26 @@ private theorem garner_crt_signed_reconstruct {k m : ℕ} {c : ℤ}
     rw [hpos_eq, hneg_eq, ← hwc, hwz]
     push_cast
     ring
-  · have hq1 : q = 1 := by
+  · have hloZ' : -((R : ℤ) * (M₁ : ℤ)) + (M₁ : ℤ) < c := by
+      linarith only [show -((R : ℤ) - 1) * (M₁ : ℤ) =
+        -((R : ℤ) * (M₁ : ℤ)) + (M₁ : ℤ) by ring, hloZ]
+    have hq1 : q = 1 := by
       by_contra hne
       rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have hqle : q ≤ 0 := by omega
-        nlinarith [h4RM₁_eq]
-      · have hqge : 2 ≤ q := by omega
-        nlinarith [h4RM₁_eq]
+      · have hmul := mul_le_mul_of_nonneg_right (by omega : q ≤ 0) h4RM₁_nn
+        linarith only [hq, h4RM₁_eq, hw_nnZ, hc, hmul]
+      · have hmul := mul_le_mul_of_nonneg_right (by omega : 2 ≤ q) h4RM₁_nn
+        linarith only [hq, h4RM₁_eq, hw_ltZ, hloZ', hM₁Z, hmul]
     have hwc : (w : ℤ) = ((4 * R * M₁ : ℕ) : ℤ) + c := by
       rw [hq1, mul_one] at hq
-      linarith
+      linarith only [hq]
     have hδ_gt : 3 * R < δ.toNat := by
       have hyZ : (y : ℤ) < (M₁ : ℤ) := by exact_mod_cast ZMod.val_lt (c : ZMod M₁)
-      have h3 : ((3 * R : ℕ) : ℤ) = 3 * (R : ℤ) := by
+      have h3 : ((3 * R : ℕ) : ℤ) * (M₁ : ℤ) = 3 * ((R : ℤ) * (M₁ : ℤ)) := by
         push_cast
         ring
       exact_mod_cast lt_of_mul_lt_mul_right
-        (by nlinarith [h4RM₁_eq, h3, hyZ, hloZ, hwc, hwz] :
+        (by linarith only [h4RM₁_eq, h3, hyZ, hloZ', hwc, hwz] :
           ((3 * R : ℕ) : ℤ) * (M₁ : ℤ) < (δ.toNat : ℤ) * (M₁ : ℤ)) hM₁Z.le
     have hnf : negFlag = true := hflag_iff.mpr (by omega)
     have hpos_eq : pos = 0 := by
@@ -2589,7 +2595,8 @@ private theorem negacyclicMul_int_bounds {k b m : ℕ} (hk : 2 ≤ k) (hm_eq : m
           neg_mul]
       have hcardZ : ((Finset.univ.filter (fun j : Fin R => ¬ j.val ≤ r.val)).card : ℤ) ≤
           ((R - 1 : ℕ) : ℤ) := by exact_mod_cast hcard
-      nlinarith [hstrict, hsum_eq, hcardZ]
+      have hmul := mul_le_mul_of_nonneg_right hcardZ (Nat.cast_nonneg (2 ^ m + 1))
+      linarith only [hstrict, hsum_eq, hmul]
     · have hnonneg : (0 : ℤ) ≤ ∑ j : Fin R, (if h : j.val ≤ r.val then
           ((a ⟨r.val - j.val, by omega⟩).toNat : ℤ) * ((bvec j).toNat : ℤ)
         else -(((a ⟨R + r.val - j.val, by omega⟩).toNat : ℤ) * ((bvec j).toNat : ℤ))) :=
@@ -2602,7 +2609,7 @@ private theorem negacyclicMul_int_bounds {k b m : ℕ} (hk : 2 ≤ k) (hm_eq : m
       have h4R : 4 ≤ R := (show 4 = 2 ^ 2 by decide) ▸ Nat.pow_le_pow_right (by norm_num) hk
       have hR1Z : (0 : ℤ) < ((R - 1 : ℕ) : ℤ) := by exact_mod_cast (by omega : 0 < R - 1)
       have hM1Z : (0 : ℤ) < ((2 ^ m + 1 : ℕ) : ℤ) := by positivity
-      nlinarith
+      linarith only [hnonneg, mul_pos hR1Z hM1Z]
   · have hlt_sum := Finset.sum_lt_sum_of_nonempty
       (Finset.univ_nonempty_iff.mpr ⟨⟨0, Nat.two_pow_pos k⟩⟩)
       (f := fun j : Fin R => if h : j.val ≤ r.val then
@@ -3271,7 +3278,8 @@ private theorem ssFermatGates_le_shifted {N : ℕ} (hN : 3 ≤ N) :
       have h2 : 2 * ((N' + 4 - 2) / 2) ≤ N' + 4 - 2 := by omega
       calc R * ssFermatGates μ
           ≤ 150000 * (R * m) * ((N' + 4 - 2) / 2) * Nat.log 2 (N' + 4 - 2) := by
-            linarith [h1]
+            linarith only [h1, show R * (150000 * m * ((N' + 4 - 2) / 2) * Nat.log 2 (N' + 4 - 2)) =
+              150000 * (R * m) * ((N' + 4 - 2) / 2) * Nat.log 2 (N' + 4 - 2) by ring]
         _ = 150000 * 2 ^ (N' + 4) * (2 * ((N' + 4 - 2) / 2)) * Nat.log 2 (N' + 4 - 2) := by
             rw [hRm]; ring
         _ ≤ 150000 * 2 ^ (N' + 4) * (N' + 4 - 2) * Nat.log 2 (N' + 4 - 2) := by
@@ -3306,7 +3314,7 @@ private theorem ssFermatGates_le_shifted {N : ℕ} (hN : 3 ≤ N) :
             Karatsuba.gates (R * (3 * k + 4)) + 170 * (2 ^ (N' + 4) + 1)
         ≤ 150000 * 2 ^ (N' + 4) * (N' + 4 - 2) * Nat.log 2 (N' + 4 - 2) +
             (960 + 144555 + 170) * 2 ^ (N' + 4) * (N' + 4 - 2) := by
-          linarith [hrec, hbutt, hkar, hlin]
+          linarith only [hrec, hbutt, hkar, hlin]
       _ ≤ 150000 * 2 ^ (N' + 4) * (N' + 4 - 2) * Nat.log 2 (N' + 4 - 2) +
             150000 * 2 ^ (N' + 4) * (N' + 4 - 2) := by
           gcongr; norm_num
@@ -3405,8 +3413,10 @@ private theorem ssFermatGates_mulBits_bound (w : ℕ) :
             (Nat.clog 2 (Nat.clog 2 (w + 2) + 2) + 1) := by gcongr
       _ = 2 + 600000 * ((w + 1) * (Nat.clog 2 (w + 2) + 1) *
             (Nat.clog 2 (Nat.clog 2 (w + 2) + 2) + 1)) := by ring
-      _ ≤ 600002 * (w + 1) * (Nat.clog 2 (w + 2) + 1) *
-            (Nat.clog 2 (Nat.clog 2 (w + 2) + 2) + 1) := by nlinarith
+      _ ≤ 600002 * ((w + 1) * (Nat.clog 2 (w + 2) + 1) *
+            (Nat.clog 2 (Nat.clog 2 (w + 2) + 2) + 1)) := by omega
+      _ = 600002 * (w + 1) * (Nat.clog 2 (w + 2) + 1) *
+            (Nat.clog 2 (Nat.clog 2 (w + 2) + 2) + 1) := by ring
 
 /-- **Unconditional explicit `B₂` Schönhage–Strassen upper bound for `mulBits w`**
 [SchonhageStrassen1971], [vonZurGathenGerhard2013]:
@@ -3472,46 +3482,31 @@ theorem complexity_mulBits_b2_le_nlogn_loglogn (w : ℕ) :
   obtain ⟨c, hc, hsz⟩ := exists_b2Circuit_mulBits_nlogn_loglogn w
   exact (complexity_le_of_computes c hc).trans hsz
 
-/-- Pure-`ℕ` eventual square-root domination: for any `M : ℕ`, `(M * (clog₂ (w + 2) + 2)^2)^2 < w`
+/-- Eventual square-root domination: for any `M : ℕ`, `(M * (clog₂ (w + 2) + 2)^2)^2 < w`
 for all sufficiently large `w`. -/
 private theorem exists_mul_clog_sq_lt_sqrt (M : ℕ) :
     ∃ w₀ : ℕ, 0 < w₀ ∧ ∀ w ≥ w₀, (M * (Nat.clog 2 (w + 2) + 2) ^ 2) ^ 2 < w := by
-  have hpow_dom : ∀ t ≥ 24, (2 * t + 8) ^ 4 < 2 ^ t := fun t ht => by
-    induction t, ht using Nat.le_induction with
-    | base => decide
-    | succ t ht ih =>
-      have hratio : (2 * (t + 1) + 8) ^ 4 ≤ 2 * (2 * t + 8) ^ 4 := by
-        nlinarith [sq_nonneg t, sq_nonneg (t ^ 2)]
-      calc (2 * (t + 1) + 8) ^ 4 ≤ 2 * (2 * t + 8) ^ 4 := hratio
-        _ < 2 * 2 ^ t := Nat.mul_lt_mul_of_pos_left ih (by decide)
-        _ = 2 ^ (t + 1) := (pow_succ' 2 t).symm
-  let K := max 26 (Nat.clog 2 (M ^ 2 + 1) + 2)
-  refine ⟨2 ^ (2 * K), Nat.two_pow_pos _, fun w hw => ?_⟩
-  set L := Nat.clog 2 (w + 2)
-  have hL_ge : 2 * K ≤ L :=
-    (Nat.clog_pow 2 (2 * K) (by decide)).symm ▸ Nat.clog_mono_right 2 (by omega)
-  have h2L2_le_w : 2 ^ (L - 2) ≤ w := by
-    have hlt : 2 ^ (L - 1) < w + 2 := by
-      have := Nat.pow_pred_clog_lt_self 2 (by omega : 1 < w + 2)
-      rwa [Nat.pred_eq_sub_one] at this
-    have h1 : 2 ^ (L - 1) = 2 * 2 ^ (L - 2) := by
-      rw [← pow_succ', show L - 2 + 1 = L - 1 by omega]
-    have h2 : 2 ≤ 2 ^ (L - 2) :=
-      (show 2 = 2 ^ 1 by decide) ▸ Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
-  have hM2_lt : M ^ 2 < 2 ^ K := by
-    have h1 : M ^ 2 + 1 ≤ 2 ^ Nat.clog 2 (M ^ 2 + 1) := Nat.le_pow_clog (by decide) _
-    have h2 : 2 ^ Nat.clog 2 (M ^ 2 + 1) ≤ 2 ^ K := Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
-  have hL4_lt : (L + 2) ^ 4 < 2 ^ (L - 2 - K) :=
-    lt_of_le_of_lt (Nat.pow_le_pow_left (by omega : L + 2 ≤ 2 * (L - 2 - K) + 8) 4)
-      (hpow_dom (L - 2 - K) (by omega))
-  have hsplit : 2 ^ K * 2 ^ (L - 2 - K) = 2 ^ (L - 2) := by
-    rw [← pow_add, show K + (L - 2 - K) = L - 2 by omega]
-  calc (M * (L + 2) ^ 2) ^ 2 = M ^ 2 * (L + 2) ^ 4 := by ring
-    _ < 2 ^ K * 2 ^ (L - 2 - K) := Nat.mul_lt_mul'' hM2_lt hL4_lt
-    _ = 2 ^ (L - 2) := hsplit
-    _ ≤ w := h2L2_le_w
+  obtain ⟨w₀, hw₀⟩ := Filter.eventually_atTop.mp <|
+    Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 2 3 4 (K := (M : ℝ) ^ 2 + 1)
+      (by positivity) one_pos
+  refine ⟨max w₀ 1, by omega, fun w hw => ?_⟩
+  have hdom := hw₀ w (le_of_max_le_left hw)
+  rw [Real.rpow_one, Nat.cast_ofNat] at hdom
+  have hclog : Nat.clog 2 (w + 2) ≤ Nat.log 2 (w + 2) + 1 :=
+    (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).2 (Nat.lt_pow_succ_log_self one_lt_two _).le
+  have hbase : ((Nat.clog 2 (w + 2) + 2 : ℕ) : ℝ) ≤ (Nat.log 2 (w + 2) : ℝ) + 3 := by
+    exact_mod_cast (by omega : Nat.clog 2 (w + 2) + 2 ≤ Nat.log 2 (w + 2) + 3)
+  have hpow : ((Nat.clog 2 (w + 2) + 2 : ℕ) : ℝ) ^ 4 ≤ ((Nat.log 2 (w + 2) : ℝ) + 3) ^ 4 :=
+    pow_le_pow_left₀ (by positivity) hbase 4
+  have hpos : (0 : ℝ) < ((Nat.log 2 (w + 2) : ℝ) + 3) ^ 4 := by positivity
+  have hreal : (((M * (Nat.clog 2 (w + 2) + 2) ^ 2) ^ 2 : ℕ) : ℝ) < (w : ℝ) := by
+    have hcast : (((M * (Nat.clog 2 (w + 2) + 2) ^ 2) ^ 2 : ℕ) : ℝ) =
+        (M : ℝ) ^ 2 * ((Nat.clog 2 (w + 2) + 2 : ℕ) : ℝ) ^ 4 := by
+      push_cast
+      ring
+    rw [hcast]
+    linarith [mul_le_mul_of_nonneg_left hpow (sq_nonneg (M : ℝ)), hdom, hpos]
+  exact_mod_cast hreal
 
 /-- **Unconditional asymptotic separation over Karatsuba (`O(w ^ log₂ 3)`):**
 for every positive constant `ε > 0`, for all sufficiently large bit-widths `w`, the `B₂` circuit
@@ -3525,7 +3520,7 @@ theorem b2_mulBits_strictly_beats_karatsuba_asymptotically {ε : ℝ} (hε : 0 <
     have hsq : ((2 : ℝ) ^ (3 / 2 : ℝ)) ^ (2 : ℕ) < (3 : ℝ) ^ (2 : ℕ) := by
       rw [← Real.rpow_natCast ((2 : ℝ) ^ (3 / 2 : ℝ)) 2, ← Real.rpow_mul (by norm_num)]
       norm_num
-    nlinarith [Real.rpow_pos_of_pos (by norm_num : (0 : ℝ) < 2) (3 / 2 : ℝ)]
+    exact lt_of_pow_lt_pow_left₀ 2 (by norm_num) hsq
   obtain ⟨M, hM⟩ := exists_nat_gt (1200004 / ε)
   obtain ⟨w₀, hw₀_pos, hdom⟩ := exists_mul_clog_sq_lt_sqrt M
   refine ⟨w₀, fun w hw => ?_⟩
@@ -3553,7 +3548,9 @@ theorem b2_mulBits_strictly_beats_karatsuba_asymptotically {ε : ℝ} (hε : 0 <
     have hw_half_sq : ((w : ℝ) ^ (1 / 2 : ℝ)) ^ (2 : ℕ) = (w : ℝ) := by
       rw [← Real.rpow_natCast ((w : ℝ) ^ (1 / 2 : ℝ)) 2, ← Real.rpow_mul hw_real_pos.le]
       norm_num
-    nlinarith [Real.rpow_pos_of_pos hw_real_pos (1 / 2 : ℝ)]
+    exact lt_of_pow_lt_pow_left₀ 2 (by positivity) (by
+      rw [hw_half_sq]
+      exact hsq_r)
   have hM_mul : (1200004 : ℝ) < ε * (M : ℝ) := by rwa [div_lt_iff₀ hε, mul_comm] at hM
   have hcomp_real : (complexity B2Interp (mulBits w) : ℝ) ≤
       1200004 * (w : ℝ) * ((L + 2 : ℕ) : ℝ) ^ 2 := by exact_mod_cast hcomp_nat

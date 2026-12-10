@@ -16,10 +16,12 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
@@ -464,9 +466,7 @@ theorem isCostBounded_micaliFSCost_micaliSoundnessProg (V : PCPVerifier α) (L :
     IsCostBounded micaliFSCost (micaliSoundnessProg V L P) (t_FS + 1) := by
   unfold micaliSoundnessProg
   open Classical in
-  exact hFS.bind fun (x, proof) =>
-    (isCostBounded_micaliFSCost_micaliVerify V x proof).bind fun ok =>
-      IsCostBounded.pure (decide (x ∉ L) && ok) 0
+  exact hFS.bind fun (x, proof) => (isCostBounded_micaliFSCost_micaliVerify V x proof).bind_pure
 
 /-- If `P` makes at most `t_MT` Merkle hash queries and `micaliVerify V x proof` makes at most
 `q_V` Merkle hash queries for every `(x, proof)` that `P` can output, then
@@ -479,9 +479,7 @@ theorem isCostBounded_micaliMTCost_micaliSoundnessProg (V : PCPVerifier α) (L :
     IsCostBounded micaliMTCost (micaliSoundnessProg V L P) (t_MT + q_V) := by
   unfold micaliSoundnessProg
   open Classical in
-  exact hMT.bind_on_support fun (x, proof) hmem =>
-    (hV x proof hmem).bind fun ok =>
-      IsCostBounded.pure (decide (x ∉ L) && ok) 0
+  exact hMT.bind_on_support fun (x, proof) hmem => (hV x proof hmem).bind_pure
 
 /-- The Micali ROM soundness experiment with `σ`-bit Merkle digests and `m` PCP repetitions: runs
 `micaliSoundnessProg V L P` against the shared lazy random oracle
@@ -750,17 +748,12 @@ theorem micaliSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set α)
     micaliSoundnessGame V L P σ m true ≤
       ((t_FS + 1 : ℕ) : ℝ≥0∞) * (1 / 2) ^ m +
         (Q_MT : ℝ≥0∞) * (((3 * Q_MT + (t_FS + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  rw [micaliSoundnessGame_eq_run_micaliMemoize, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply]
-  set run := (OracleComp.interpret (micaliMemoize V σ m) (micaliSoundnessProg V L P)).run ([], [])
-  calc run.toOuterMeasure (Prod.fst ⁻¹' {true})
-      ≤ run.toOuterMeasure {out | ¬ MicaliGoodState V L out.2} :=
-        run.toOuterMeasure_mono fun ⟨_, _⟩ ⟨hres, hmem⟩ =>
-          not_micaliGoodState_of_mem_support_micaliSoundnessProg V L σ m P (hres ▸ hmem)
-    _ ≤ ((t_FS + 1 : ℕ) : ℝ≥0∞) * (1 / 2) ^ m +
-          (Q_MT : ℝ≥0∞) * (((3 * Q_MT + (t_FS + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-        toOuterMeasure_run_micaliMemoize_not_goodState_le V L σ m hsound hMT
-          (isCostBounded_micaliFSCost_micaliSoundnessProg V L hFS)
+  rw [micaliSoundnessGame_eq_run_micaliMemoize]
+  refine (Probability.PMF.map_apply_le_toOuterMeasure _ Prod.fst true
+    (s := {out | ¬ MicaliGoodState V L out.2}) fun ⟨_, _⟩ hmem hres =>
+      not_micaliGoodState_of_mem_support_micaliSoundnessProg V L σ m P (hres ▸ hmem)).trans
+    (toOuterMeasure_run_micaliMemoize_not_goodState_le V L σ m hsound hMT
+      (isCostBounded_micaliFSCost_micaliSoundnessProg V L hFS))
 
 /-- **Micali's ROM Soundness Theorem (separate prover/verifier Merkle budgets)**: if the cheating
 prover `P` makes at most `t_MT` Merkle hash queries and at most `t_FS` Fiat–Shamir queries, and

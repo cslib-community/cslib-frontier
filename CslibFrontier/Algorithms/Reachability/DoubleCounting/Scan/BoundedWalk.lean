@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.NondeterministicChoice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Tactic.EncLen
@@ -922,11 +921,10 @@ private theorem doneWord_budget {dimension : α → ℕ} {f : α → Option ℕ}
     (hf : ComputableInSpace f encIn (encSilentOption encNat) budget) :
     ComputableInSpace
       (fun a => encState encCallee (.done (N := dimension a) (f a))) encIn encBits budget :=
-  let right := encSum (encCallWord encCallee) (encSilentOption encNat)
-  (budget_comp_linear (of_inO (ComputableInO.inr encBits right))
-    (budget_comp_linear
-      (of_inO (ComputableInO.inr (encCallWord encCallee) (encSilentOption encNat)))
-      hf)).of_enc_eq fun _ => rfl
+  (by space : ComputableInSpace
+    (fun a => (Sum.inr (Sum.inr (f a)) : List Bool ⊕ ((List Bool × ℕ × ℕ × τ) ⊕ Option ℕ))) encIn
+    (encSum encBits (encSum (encCallWord encCallee) (encSilentOption encNat))) budget).of_enc_eq
+    fun _ => rfl
 
 private theorem done_budget {f : α → Option ℕ}
     (hf : ComputableInSpace f encIn (encSilentOption encNat) budget) :
@@ -1157,34 +1155,29 @@ private theorem readState_budget
 theorem query_budget {calleeQuery : τ → ℕ}
     (hquery : ComputableInSpace calleeQuery encCallee encNat (fun s => (encCallee s).length))
     (hstate : ComputableInSpace (fun a => encState encCallee (state a)) encIn encBits budget) :
-    ComputableInSpace (fun a => query calleeQuery (state a)) encIn encNat budget := by
-  have h := sumElim (budget_const (encIn := encReadChoice) 0)
-    (sumElim (budget_comp_linear hquery
-      (encReadCall_callee_budget encCallee (budget_id (.refl _))))
-      (budget_const (encIn := encSilentOption encNat) 0))
-  exact (budget_comp_linear h (readState_budget hstate)).of_enc_eq
-    fun a => by cases state a <;> rfl
+    ComputableInSpace (fun a => query calleeQuery (state a)) encIn encNat budget :=
+  (budget_comp_linear (by space : ComputableInSpace
+      (Sum.elim (fun _ => 0) (Sum.elim (fun c : CallFields τ => calleeQuery c.callee) fun _ => 0))
+      (encReadState encCallee) encNat fun s => (encReadState encCallee s).length)
+    (readState_budget hstate)).of_enc_eq fun a => by cases state a <;> rfl
 
 /-- Detect a terminal walk state within the budget for its encoded word. -/
 theorem halted_budget
     (hstate : ComputableInSpace (fun a => encState encCallee (state a)) encIn encBits budget) :
-    ComputableInSpace (fun a => halted (state a)) encIn encBool budget := by
-  have h := sumElim (budget_const (encIn := encReadChoice) (encB := encBool) false)
-    (sumElim (budget_const (encIn := encReadCall encCallee) (encB := encBool) false)
-      (budget_const (encIn := encSilentOption encNat) (encB := encBool) true))
-  exact (budget_comp_linear h (readState_budget hstate)).of_enc_eq
-    fun a => by cases state a <;> rfl
+    ComputableInSpace (fun a => halted (state a)) encIn encBool budget :=
+  (budget_comp_linear (by space : ComputableInSpace
+      (Sum.elim (fun _ => false) (Sum.elim (fun _ : CallFields τ => false) fun _ => true))
+      (encReadState encCallee) encBool fun s => (encReadState encCallee s).length)
+    (readState_budget hstate)).of_enc_eq fun a => by cases state a <;> rfl
 
 /-- Decode unused fuel from a completed walk, including a runtime-dependent carrier. -/
 theorem remainingFuel_budget
     (hstate : ComputableInSpace (fun a => encState encCallee (state a)) encIn encBits budget) :
-    ComputableInSpace (fun a => remainingFuel (state a)) encIn (encSilentOption encNat) budget := by
-  have h := sumElim
-    (budget_const (encIn := encReadChoice) (encB := encSilentOption encNat) none)
-    (sumElim (budget_const (encIn := encReadCall encCallee) (encB := encSilentOption encNat)
-      none) (of_inO ComputableInDegree.id'.inO_one))
-  exact (budget_comp_linear h (readState_budget hstate)).of_enc_eq
-    fun a => by cases state a <;> rfl
+    ComputableInSpace (fun a => remainingFuel (state a)) encIn (encSilentOption encNat) budget :=
+  (budget_comp_linear (by space : ComputableInSpace
+      (Sum.elim (fun _ => none) (Sum.elim (fun _ : CallFields τ => none) id))
+      (encReadState encCallee) (encSilentOption encNat) fun s => (encReadState encCallee s).length)
+    (readState_budget hstate)).of_enc_eq fun a => by cases state a <;> rfl
 
 private def positiveDimension (n : ℕ) : ℕ := (n - 1) + 1
 
@@ -1351,20 +1344,20 @@ theorem query_inSpace (encCallee : τ ↪ List Bool)
     (hquery : ComputableInSpace edge.query encCallee encNat (fun s => (encCallee s).length)) :
     ComputableInSpace (M).query (encState encCallee) encNat
       (fun s => (encState encCallee s).length) :=
-  query_budget (state := id) hquery (of_inO (ComputableInO.of_eq fun _ => rfl))
+  query_budget (state := id) hquery ((budget_id (.refl _)).of_enc_eq fun _ => rfl)
 
 /-- Detect the walk’s terminal state in linear workspace. -/
 theorem halted_inSpace (encCallee : τ ↪ List Bool) :
     ComputableInSpace (M).halted (encState encCallee) encBool
       (fun s => (encState encCallee s).length) :=
-  halted_budget (state := id) (of_inO (ComputableInO.of_eq fun _ => rfl))
+  halted_budget (state := id) ((budget_id (.refl _)).of_enc_eq fun _ => rfl)
 
 /-- Decode unused fuel at success, with no result on live or rejected states. -/
 theorem remainingFuel_inSpace (encCallee : τ ↪ List Bool) :
     ComputableInSpace (remainingFuel (N := N) (τ := τ)) (encState encCallee)
       (encSilentOption encNat)
       (fun s => (encState encCallee s).length) :=
-  remainingFuel_budget (state := id) (of_inO (ComputableInO.of_eq fun _ => rfl))
+  remainingFuel_budget (state := id) ((budget_id (.refl _)).of_enc_eq fun _ => rfl)
 
 private theorem accept_inSpace (encCallee : τ ↪ List Bool) :
     ComputableInSpace (M).accept (encState encCallee) encBool

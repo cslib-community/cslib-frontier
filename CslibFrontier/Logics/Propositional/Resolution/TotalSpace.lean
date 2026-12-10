@@ -14,7 +14,6 @@ public import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -257,33 +256,6 @@ section LTSProperties
 
 variable {V : Type*} [DecidableEq V] {φ : CNF V} {s t m : ℕ}
 
-private theorem derives_of_configStep_mTr {P : Finset (Clause V) → Prop}
-    {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
-    (h : ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ P B } :
-      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M')
-    (hM : ∀ c ∈ M, φ.Derives c) : ∀ c ∈ M', φ.Derives c := by
-  induction h with
-  | refl => exact hM
-  | stepL hstep _ ih =>
-    refine ih fun c hc => ?_
-    cases hstep.1 with
-    | download hc' => exact (Finset.mem_insert.1 hc).elim (· ▸ .mem hc') (hM c)
-    | infer v h₁ h₂ hv₁ hv₂ =>
-      exact (Finset.mem_insert.1 hc).elim
-        (· ▸ .resolvent v (hM _ h₁) (hM _ h₂) hv₁ hv₂) (hM c)
-    | erase _ => exact hM c (Finset.mem_of_mem_erase hc)
-
-/-- A generic transport along `P ≤ Q` on `ConfigStep`-based LTSs. -/
-private theorem mTr_mono_of_imp {P Q : Finset (Clause V) → Prop} (hPQ : ∀ A, P A → Q A)
-    {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
-    (h : ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ P B } :
-      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M') :
-    ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ Q B } :
-      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M' := by
-  induction h with
-  | refl => exact .refl
-  | stepL hstep _ ih => exact .stepL ⟨hstep.1, hPQ _ hstep.2⟩ ih
-
 /-- **Soundness** of bounded-variable-space refutations. -/
 theorem RefutableInVarSpace.not_satisfiable (h : φ.RefutableInVarSpace s) : ¬ φ.Satisfiable :=
   let ⟨_, _, hM, hnil⟩ := h
@@ -305,44 +277,45 @@ theorem RefutableInWideSpace.not_satisfiable (h : φ.RefutableInWideSpace m s) :
 theorem RefutableInVarSpace.mono (h : φ.RefutableInVarSpace s) (hst : s ≤ t) :
     φ.RefutableInVarSpace t :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun _ hle => hle.trans hst) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun _ hle => hle.trans hst) hM, hnil⟩
 
 /-- Monotonicity of total-space refutability. -/
 theorem RefutableInTotalSpace.mono (h : φ.RefutableInTotalSpace s) (hst : s ≤ t) :
     φ.RefutableInTotalSpace t :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun _ hle => hle.trans hst) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun _ hle => hle.trans hst) hM, hnil⟩
 
 /-- Monotonicity of wide-clause refutability in the wide-clause count. -/
 theorem RefutableInWideSpace.mono (h : φ.RefutableInWideSpace m s) (hst : s ≤ t) :
     φ.RefutableInWideSpace m t :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun _ hle => hle.trans hst) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun _ hle => hle.trans hst) hM, hnil⟩
 
 /-- Every total-space-`s` refutation is a variable-space-`s` refutation. -/
 theorem RefutableInTotalSpace.refutableInVarSpace (h : φ.RefutableInTotalSpace s) :
     φ.RefutableInVarSpace s :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun A hle => (varSpace_le_totalSpace A).trans hle) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun A hle => (varSpace_le_totalSpace A).trans hle) hM, hnil⟩
 
 /-- Every total-space-`s` refutation is a clause-space-`(s + 1)` refutation. -/
 theorem RefutableInTotalSpace.refutableInSpace (h : φ.RefutableInTotalSpace s) :
     φ.RefutableInSpace (s + 1) :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun A hle => (card_le_totalSpace_add_one A).trans (by omega)) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun A hle => (card_le_totalSpace_add_one A).trans (by omega)) hM,
+    hnil⟩
 
 /-- Every clause-space-`s` refutation is a wide-clause-`s` refutation for every width cutoff `m`. -/
 theorem RefutableInSpace.refutableInWideSpace (h : φ.RefutableInSpace s) (m : ℕ) :
     φ.RefutableInWideSpace m s :=
   let ⟨ms, M, hM, hnil⟩ := h
-  ⟨ms, M, mTr_mono_of_imp (fun _A hle => (Finset.card_filter_le _ _).trans hle) hM, hnil⟩
+  ⟨ms, M, configStep_mTr_mono (fun _A hle => (Finset.card_filter_le _ _).trans hle) hM, hnil⟩
 
 /-- **Markov counting for total space**: a total-space-`t` refutation holds at most `t / (m + 1)`
 clauses of width strictly greater than `m`. -/
 theorem RefutableInTotalSpace.refutableInWideSpace (h : φ.RefutableInTotalSpace t) (m : ℕ) :
     φ.RefutableInWideSpace m (t / (m + 1)) := by
   obtain ⟨ms, M, hM, hnil⟩ := h
-  refine ⟨ms, M, mTr_mono_of_imp (fun A hA => ?_) hM, hnil⟩
+  refine ⟨ms, M, configStep_mTr_mono (fun A hA => ?_) hM, hnil⟩
   have hmul : (m + 1) * #{c ∈ A | m < c.width} ≤ totalSpace A := by
     calc (m + 1) * #{c ∈ A | m < c.width}
         = ∑ _ ∈ {c ∈ A | m < c.width}, (m + 1) := by simp [mul_comm]
@@ -359,14 +332,14 @@ private theorem exists_totalConfigLTS_mTr_toFinset {ls : List (Clause V)} (h : �
   | nil => exact ⟨[], .refl⟩
   | @mem ls' c _ hc ih =>
     obtain ⟨ms, hms⟩ := ih
-    have hmono := mTr_mono_of_imp (Q := fun A => totalSpace A ≤ totalSpace (c :: ls').toFinset)
+    have hmono := configStep_mTr_mono (Q := fun A => totalSpace A ≤ totalSpace (c :: ls').toFinset)
       (fun _ hA => hA.trans (totalSpace_mono (by
         rw [List.toFinset_cons]; exact Finset.subset_insert _ _))) hms
     exact ⟨ms ++ [.download c], hmono.stepR _
       ⟨List.toFinset_cons (a := c) ▸ ConfigStep.download hc, le_rfl⟩⟩
   | @resolvent ls' c₁ c₂ v _ h₁ h₂ hv₁ hv₂ ih =>
     obtain ⟨ms, hms⟩ := ih
-    have hmono := mTr_mono_of_imp
+    have hmono := configStep_mTr_mono
       (Q := fun A => totalSpace A ≤ totalSpace (c₁.resolvent c₂ v :: ls').toFinset)
       (fun _ hA => hA.trans (totalSpace_mono (by
         rw [List.toFinset_cons]; exact Finset.subset_insert _ _))) hms
@@ -386,7 +359,7 @@ theorem IsProof.refutableInTotalSpace {ls : List (Clause V)} (h : φ.IsProof ls)
       _ = ls.toFinset.card * w := by simp
       _ ≤ ls.length * w := Nat.mul_le_mul_right _ (List.toFinset_card_le _)
       _ = w * ls.length := Nat.mul_comm _ _
-  exact ⟨ms, ls.toFinset, mTr_mono_of_imp (fun _ hA => hA.trans hle) hms,
+  exact ⟨ms, ls.toFinset, configStep_mTr_mono (fun _ hA => hA.trans hle) hms,
     List.mem_toFinset.2 hnil⟩
 
 /-- **Resolution refutes exactly the unsatisfiable formulas**, in some total space. -/

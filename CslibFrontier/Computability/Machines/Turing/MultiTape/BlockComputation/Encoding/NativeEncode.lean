@@ -79,13 +79,6 @@ bit by streaming the charged payload, rather than allocating an uncharged width-
   let (b, success, raw) := a
   if valid a then success :: (payload e b raw).map (fun bit => success && bit) else []
 
-private theorem append_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    {f g : α → List Bool}
-    (hf : ComputableInSpace f enc (encList encBool) S)
-    (hg : ComputableInSpace g enc (encList encBool) S) :
-    ComputableInSpace (fun a => f a ++ g a) enc (encList encBool) S :=
-  (hf.append hg (fun _ => encList_append _ _ _)).weaken (.add (.refl _) (.refl _))
-
 private theorem finiteAppend {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {n : ℕ} {f : Fin n → α → List Bool}
     (hf : ∀ i, ComputableInSpace (f i) enc (encList encBool) S) :
@@ -94,7 +87,7 @@ private theorem finiteAppend {α : Type} {enc : α ↪ List Bool} {S : α → �
   induction n with
   | zero => exact (budget_const []).of_enc_eq fun _ => rfl
   | succ n ih =>
-    refine (append_budget (hf 0) (ih fun i => hf i.succ)).of_enc_eq fun a => ?_
+    refine (budget_listAppend (hf 0) (ih fun i => hf i.succ)).of_enc_eq fun a => ?_
     simp only [List.ofFn_succ, List.flatten_cons]
 
 /-- Binary width metadata pays the fixed-width head word, including at tape count zero. -/
@@ -130,7 +123,7 @@ theorem windowWord_inSpace : ComputableInSpace windowWord (encList encNat) (encL
     (fun cells => (encList encNat cells).length) := by
   have hid : ComputableInSpace (fun l : List ℕ => l) (encList encNat) (encList encNat)
       (fun l => (encList encNat l).length) := of_inO ComputableInDegree.id'.inO_one
-  have hs := append_budget (fst (encList encBool) encNat)
+  have hs := budget_listAppend (fst (encList encBool) encNat)
     (budget_comp_linear cellWord_inSpace (snd (encList encBool) encNat))
   have hstate (cells : List ℕ) (i : ℕ) (hi : i ≤ cells.length) :
       (encList encBool ((cells.take i).foldl (fun acc n => acc ++ cellWord n) [])).length ≤
@@ -175,15 +168,15 @@ theorem payload_inSpace (e : Q ≃ Fin s) :
   have := windowWord_inSpace
   have hs := budget_finite (encC := encList encBool)
     (fun q : Option Q => List.ofFn (encodeState e q)) hr.fst'
-  have hh (i : Fin (k + 1)) : ComputableInSpace
-      (fun a : ℕ × RawResult k Q => word a.1 (a.2.2.1 (finSuccEquiv k i) % a.1))
-      E (encList encBool) fun a => (E a).length := by space
   have ht := budget_finite (encC := encList encBool)
     (fun t : OutputSummary => List.ofFn (encodeTrack t)) hr.snd'.snd'.fst'
-  have hw (i : Fin k) : ComputableInSpace (fun a : ℕ × RawResult k Q => windowWord (a.2.2.2.2 i))
-      E (encList encBool) fun a => (E a).length := by space
-  exact (append_budget (append_budget (append_budget hs (finiteAppend hh)) ht)
-    (finiteAppend hw)).of_enc_eq fun _ => rfl
+  have := finiteAppend (enc := E) (S := fun a => (E a).length)
+    (f := fun (i : Fin (k + 1)) (a : ℕ × RawResult k Q) =>
+      word a.1 (a.2.2.1 (finSuccEquiv k i) % a.1)) fun _ => by space
+  have := finiteAppend (enc := E) (S := fun a => (E a).length)
+    (f := fun (i : Fin k) (a : ℕ × RawResult k Q) =>
+      windowWord (a.2.2.2.2 i)) fun _ => by space
+  space [payload]
 
 /-- Both tag branches have a native linear-space certificate. The FAIL branch streams the
 retained payload; it cannot create a width-sized word from binary width metadata alone. -/

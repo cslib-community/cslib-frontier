@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Crypto.Primitives.UHF.PolynomialPrediction
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -167,15 +168,10 @@ theorem not_succWithin_multiQueryExperiment_of_pigeonhole {K M Y : ℕ → Type}
     refine ⟨messages[i], List.getElem_mem _, messages[j], List.getElem_mem _, ?_, heq⟩
     exact fun h => hij (Fin.ext (hnodup.getElem_inj_iff.mp h))
   have h1 : Game.succProbability (ProbComp.eval (multiQueryExperiment (H n₀) (A n₀))) = 1 := by
-    have htrue : ProbComp.eval (multiQueryExperiment (H n₀) (A n₀)) = PMF.pure true := by
-      have hwin : (fun k : K n₀ =>
-          ProbComp.eval (pure (decide (∃ m ∈ messages, ∃ m' ∈ messages,
-            m ≠ m' ∧ H n₀ k m = H n₀ k m')))) = fun _ => PMF.pure true :=
-        funext fun k => by rw [ProbComp.eval_pure, decide_eq_true (hcol k)]
-      rw [hA, multiQueryExperiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-        ProbComp.eval_bind, ProbComp.eval_uniform, hwin]
-      exact PMF.bind_const _ _
-    rw [htrue, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+    rw [hA, multiQueryExperiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      ProbComp.eval_bind, ProbComp.eval_uniform]
+    exact Game.succProbability_bind_eq_of_support _ fun k _ =>
+      Game.succProbability_eq_one_iff.mpr (by rw [ProbComp.eval_pure, decide_eq_true (hcol k)])
   exact not_le_of_gt hε (h1 ▸ hsucc n₀ r₀ A hw)
 
 /-- **Exercise 7.29 break on `xpolyHash`** ([BonehShoup2023], v0.6, Exercise 7.29, p. 285): when
@@ -197,8 +193,8 @@ theorem not_succWithin_predictionExperiment_xpolyHash {F : ℕ → Type} {Resour
   intro hsucc
   have h1 : Game.succProbability (ProbComp.eval
       (predictionExperiment (fun k (m : {m : List (F n₀) // m.length ≤ ℓ}) => xpolyHash k m.val)
-        (xpolyPrediction hℓ))) = 1 := by
-    rw [Game.succProbability, eval_predictionExperiment_xpolyHash hℓ, ENNReal.toNNReal_one]
+        (xpolyPrediction hℓ))) = 1 :=
+    Game.succProbability_eq_iff_apply_true_eq.mpr (eval_predictionExperiment_xpolyHash hℓ)
   exact not_le_of_gt hε (h1 ▸ hsucc n₀ r₀ (fun n => xpolyPrediction (F := F n) hℓ) hw)
 
 end Refutations

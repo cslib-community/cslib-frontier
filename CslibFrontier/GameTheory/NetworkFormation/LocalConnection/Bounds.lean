@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSide
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -97,8 +98,7 @@ private theorem sum_sum_diamLowerTerm [DecidableEq V] (G : SimpleGraph V) [Decid
       rw [← sum_erase_add _ _ (mem_univ u), ite_eq_left rfl, add_zero,
         sum_congr rfl fun v hv => ite_eq_right (ne_of_mem_erase hv).symm,
         sum_const, card_erase_of_mem (mem_univ u), card_univ, nsmul_eq_mul, mul_comm]
-    simp only [hinner, sum_const, card_univ, nsmul_eq_mul]
-    ring
+    sum_ring [hinner, card_univ]
   have hadj1 : (∑ u : V, ∑ v : V, if G.Adj u v then (1 : ℝ) else 0) =
       2 * (G.edgeSet.ncard : ℝ) := by
     simp only [← sum_filter, sum_const, nsmul_eq_mul, mul_one, ← G.neighborFinset_eq_filter,
@@ -277,62 +277,6 @@ end OptimalNetworks
 section PriceOfAnarchySmallAlpha
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
-
-private def addLink (s : Profile V) (u v : V) : Profile V :=
-  Function.update s u (LinkSet.ofFinset u (insert v (s u).neighbors))
-
-omit [Fintype V] in
-private theorem formedGraph_le_addLink (s : Profile V) (u v : V) :
-    formedGraph s ≤ formedGraph (addLink s u v) := by
-  intro a b hab
-  have hab_ne : a ≠ b := hab.ne
-  rw [formedGraph_adj] at hab ⊢
-  simp only [addLink]
-  by_cases hau : a = u
-  · subst hau
-    rw [Function.update_self, Function.update_of_ne hab_ne.symm]
-    exact hab.elim
-      (fun h => Or.inl (LinkSet.mem_ofFinset.mpr ⟨hab_ne.symm, mem_insert_of_mem h⟩)) Or.inr
-  · by_cases hbu : b = u
-    · subst hbu
-      rw [Function.update_of_ne hau, Function.update_self]
-      exact hab.elim Or.inl
-        (fun h => Or.inr (LinkSet.mem_ofFinset.mpr ⟨hau, mem_insert_of_mem h⟩))
-    · rw [Function.update_of_ne hau, Function.update_of_ne hbu]
-      exact hab
-
-omit [Fintype V] in
-private theorem adj_addLink {s : Profile V} {u v : V} (huv : u ≠ v) :
-    (formedGraph (addLink s u v)).Adj u v := by
-  rw [formedGraph_adj]
-  left
-  rw [addLink, Function.update_self, LinkSet.mem_ofFinset]
-  exact ⟨huv.symm, mem_insert_self v _⟩
-
-/-- At any pure Nash equilibrium (`0 ≤ α`), adding a single link `(u, v)` decreases player `u`'s
-total distance sum over any subset `S : Finset V` by at most `α`. -/
-private theorem sum_dist_sub_addLink_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
-    (hs : IsPureNash α s) (u v : V) (S : Finset V) :
-    ∑ x ∈ S, (((formedGraph s).dist u x : ℝ) -
-      ((formedGraph (addLink s u v)).dist u x : ℝ)) ≤ α := by
-  let s' := addLink s u v
-  have hmono : formedGraph s ≤ formedGraph s' := formedGraph_le_addLink s u v
-  have hreach' : ∀ x, (formedGraph s').Reachable u x :=
-    fun x => (hs.preconnected u x).mono hmono
-  have hsub : ∑ x ∈ S, (((formedGraph s).dist u x : ℝ) - ((formedGraph s').dist u x : ℝ)) ≤
-      (∑ x : V, ((formedGraph s).dist u x : ℝ)) -
-        ∑ x : V, ((formedGraph s').dist u x : ℝ) := by
-    rw [← sum_sub_distrib]
-    exact sum_le_univ_sum_of_nonneg fun x =>
-      sub_nonneg.mpr (Nat.cast_le.mpr ((hs.preconnected u x).dist_anti hmono))
-  have hne_cost := hs.playerCost_le hα₀ hreach'
-  rw [playerCost_def, playerCost_def] at hne_cost
-  have hcard : ((s' u).neighbors.card : ℝ) ≤ ((s u).neighbors.card : ℝ) + 1 := by
-    simp only [s', addLink, Function.update_self, LinkSet.neighbors_ofFinset]
-    exact_mod_cast (card_erase_le (a := u)).trans (card_insert_le v (s u).neighbors)
-  dsimp only [s', addLink] at hsub hcard
-  dsimp only [addLink]
-  nlinarith
 
 /-- At any pure Nash equilibrium (`0 ≤ α`), all vertices `u, v` satisfy `dist u v ≤ α + 1`. -/
 theorem IsPureNash.dist_le_alpha_add_one {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
@@ -592,10 +536,7 @@ theorem IsPureNash.socialCost_le_five_mul_of_isTree [DecidableEq V] {α : ℝ} (
         rw [sum_add_distrib, ← mul_sum] at h1
         have h2 : (∑ u : V, ∑ v ∈ univ.erase u, ((formedGraph s).dist v c : ℝ)) =
             ((Fintype.card V - 1 : ℕ) : ℝ) * ∑ v : V, ((formedGraph s).dist v c : ℝ) := by
-          simp only [sum_erase_eq_sub (mem_univ _), sum_sub_distrib, sum_const, card_univ,
-            nsmul_eq_mul]
-          rw [Nat.cast_sub hn.le, Nat.cast_one]
-          ring
+          sum_ring [sum_erase_eq_sub (mem_univ _), card_univ, Nat.cast_sub hn.le, Nat.cast_one]
         linarith
       have hm : (formedGraph s).edgeSet.ncard = Fintype.card V - 1 := by
         have := hT.card_edgeFinset
@@ -655,9 +596,7 @@ theorem IsPureNash.socialCost_le_three_mul_sub_one_of_dist_le {α : ℝ} (hα₀
           _ = d * (Fintype.card V - 1 : ℕ) := mul_comm _ _
       calc ∑ u : V, ∑ v : V, (H.dist u v : ℝ)
         _ ≤ ∑ _u : V, d * (Fintype.card V - 1 : ℕ) := sum_le_sum fun u _ => hinner u
-        _ = d * ((Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ)) := by
-            rw [sum_const, card_univ, nsmul_eq_mul]
-            ring
+        _ = d * ((Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ)) := by sum_ring [card_univ]
     have hlow_s' : α * (Fintype.card V - 1 : ℕ) +
         (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) ≤ socialCost α s' := by
       have hle := networkECost_formedGraph_le α s'

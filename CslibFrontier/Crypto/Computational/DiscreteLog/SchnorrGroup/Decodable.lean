@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.Roots
 
@@ -111,9 +112,7 @@ theorem mem_zpowers_of_pow_eq_one (d : Desc) (u : (ZMod d.modulus)ˣ)
     exact card_carrier d
   have hcardR : f.roots.toFinset.card ≤ S.card := by
     rw [hcardS]
-    exact (Multiset.toFinset_card_le _).trans <| (Polynomial.card_roots' f).trans <|
-      (Polynomial.natDegree_sub_le _ _).trans
-        (max_le (Polynomial.natDegree_X_pow_le d.order) (by simp))
+    exact (Multiset.toFinset_card_le _).trans <| (Polynomial.card_roots' f).trans (by nat_degree)
   have hur : (u : ZMod d.modulus) ∈ S := by
     rw [Finset.eq_of_subset_of_card_le hsub hcardR, Multiset.mem_toFinset,
       Polynomial.mem_roots hf, Polynomial.IsRoot.def]

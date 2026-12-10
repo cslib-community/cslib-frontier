@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -70,18 +71,9 @@ theorem two_branch_hit_prob_ge {α β γ : Type*} (m₁ : PMF α) (m₂ : α →
       hit₁ᶜ hitᶜ (toOuterMeasure_compl_le_one_sub m₁ hit₁ hb₁) ?_ ?_
     · exact fun a ha ha_miss => toOuterMeasure_compl_le_one_sub _ hit (hb₂ a ha ha_miss)
     · intro a ha ha_not_miss
-      rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
-      refine tsum_eq_zero_iff.mpr fun b => ?_
-      by_cases hb : m₂ a b = 0
-      · simp [hb]
-      · exact Set.indicator_of_notMem (fun hc : b ∈ f a ⁻¹' hitᶜ =>
-          hc (hprop₁ a ha (not_not.mp ha_not_miss) b (((m₂ a).mem_support_iff b).mpr hb))) _
-  have hsum := toOuterMeasure_add_compl_ennreal p hit
-  have hhit_ge : 1 - (1 - (1 : ℝ≥0∞) / (s : ℝ≥0∞)) ^ 2 ≤ p.toOuterMeasure hit := by
-    refine tsub_le_iff_right.mpr ?_
-    calc
-      (1 : ℝ≥0∞) = p.toOuterMeasure hit + p.toOuterMeasure hitᶜ := hsum.symm
-      _ ≤ p.toOuterMeasure hit + (1 - (1 : ℝ≥0∞) / (s : ℝ≥0∞)) ^ 2 := by gcongr
-  exact (one_sub_sq_one_sub_inv_ge hs).trans hhit_ge
+      rw [PMF.toOuterMeasure_map_apply]
+      exact toOuterMeasure_eq_zero_of_forall_notMem_support (m₂ a) fun b hb hc =>
+        hc (hprop₁ a ha (not_not.mp ha_not_miss) b hb)
+  exact (one_sub_sq_one_sub_inv_ge hs).trans (one_sub_le_toOuterMeasure_of_compl_le p hit hcompl_le)
 
 end Cslib.Probability.PMF

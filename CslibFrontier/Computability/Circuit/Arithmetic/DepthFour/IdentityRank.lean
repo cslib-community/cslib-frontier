@@ -15,7 +15,6 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.Ideal.Quotient.Operations
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Nilpotent
@@ -31,8 +30,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Factor-Span Rank and Structural Theorems for Quadratic Depth-Four Identities
 
-Algebraic foundations for Gupta's quadratic depth-four (`ΣΠΣΠ`) polynomial identity rank problem
-over arbitrary fields `K`:
+Algebraic foundations and structural theorems for quadratic depth-four (`ΣΠΣΠ`) polynomial
+identities over arbitrary fields `K`. The motivating rank-bound conjecture of
+[Gupta][Gupta2014], Conjecture 1, is stated over `ℂ` (characteristic zero) and fails in every
+positive characteristic (via Frobenius linearized-polynomial identities); this module develops
+the arbitrary-field algebraic model and structural results:
 
 1. Characterization of units and associates in `MvPolynomial (Fin n) K`, linear pivot substitution,
    homogeneity helpers (`IsHomogDeg`), and irreducibility of `2 × 2` bilinear determinants
@@ -44,10 +46,9 @@ over arbitrary fields `K`:
 3. Structural theorems for small fan-in (`no_depth4_id_k1`, `simple_k2_rank_zero`), single-factor
    identities (`single_factor_rank_le_k_sub_one`), and the infinite `k`-cycle quadratic witness
    family (`cycleQuadId`, `cycle_quadratic_rank_k_sub_one`).
-4. Homogeneous `k = 3` 3-colored Sylvester–Gallai (`homog_linear_k3_sylvester_gallai`), quadratic
-   prime-pair and Peleg–Shpilka linear-pivot dichotomies (`quad_k3_prime_pair_sg_triple`,
-   `quad_k3_linear_pivot_dichotomy`), and Gupta's polynomial rank-bound predicate
-   (`HasPolyRankBound`).
+4. Homogeneous `k = 3` 3-colored Sylvester–Gallai (`homog_linear_k3_sylvester_gallai`), and
+   quadratic prime-pair and Peleg–Shpilka linear-pivot dichotomies (`quad_k3_prime_pair_sg_triple`,
+   `quad_k3_linear_pivot_dichotomy`).
 
 ## Main definitions
 
@@ -63,8 +64,6 @@ over arbitrary fields `K`:
   of the span of all irreducible factors occurring in the identity.
 * `Cslib.Circuits.Arithmetic.DepthFour.cycleQuadId`: infinite `k`-cycle quadratic depth-four
   identity family (`k ≥ 3`).
-* `Cslib.Circuits.Arithmetic.DepthFour.HasPolyRankBound`: Gupta's polynomial rank-bound predicate
-  over a field `K`.
 
 ## Main results
 
@@ -90,10 +89,9 @@ over arbitrary fields `K`:
 ## References
 
 * [A. Gupta, *Algebraic Geometric Techniques for Depth-4 PIT & Sylvester–Gallai Conjectures for
-  Varieties*][Gupta2014], Conjecture 1 formulates the depth-four polynomial identity conjecture
-  for transcendence degree of low-degree depth-four configurations (`HasPolyRankBound` states the
-  strengthened polynomial `K`-linear factor-span dimension bound `I.factorRank ≤ C * k ^ c` for
-  simple minimal quadratic depth-four identities).
+  Varieties*][Gupta2014], Conjecture 1 formulates the characteristic-zero (over `ℂ`) depth-four
+  polynomial identity conjecture bounding transcendence degree of low-degree depth-four
+  configurations, motivating the quadratic identity model formalized here.
 * [S. Peleg and A. Shpilka, *Polynomial Time Deterministic Identity Testing Algorithm for
   $\Sigma^{[3]}\Pi\Sigma\Pi^{[2]}$ Circuits via Edelstein-Kelly Type Theorem for Quadratic
   Polynomials*][PelegShpilka2021] introduces the linear-pivot quotient method for `k = 3`
@@ -453,11 +451,8 @@ private theorem substLinear_isHomogDeg_one {K : Type*} [Field K] {n : Nat}
 private theorem totalDegree_substLinear_le {K : Type*} [Field K] {n : Nat}
     {a : Fin n} {A : MvPolynomial (Fin n) K} (hA : A.totalDegree ≤ 1)
     (p : MvPolynomial (Fin n) K) :
-    (substLinear a A p).totalDegree ≤ p.totalDegree :=
-  MvPolynomial.totalDegree_aeval_le (fun j => by
-    split_ifs
-    · exact hA
-    · total_degree) p
+    (substLinear a A p).totalDegree ≤ p.totalDegree := by
+  total_degree [substLinear]
 
 /-- Extracting the coefficient of `X i * X j` in `X u * X v`. -/
 theorem coeff_pair_X_mul_X {K : Type*} [CommSemiring K] {n : Nat}
@@ -1024,10 +1019,9 @@ theorem homog_linear_k3_sylvester_gallai {K : Type*} [Field K] {n : Nat}
     rw [map_sub, map_mul, algHom_C, algebraMap_eq, hγ, ← mul_assoc, ← map_mul,
       inv_mul_cancel₀ hγ_ne0, map_one, one_mul, sub_self]
   have hdiff_deg : (Q - C γ⁻¹ * R).totalDegree ≤ 1 := by
-    have := totalDegree_eq_of_isHomogDeg ((I.terms j).factors_quad Q hQ).1.ne_zero (hhom j Q hQ)
-    have := totalDegree_eq_of_isHomogDeg
-      ((I.terms r).factors_quad R hR_mem).1.ne_zero (hhom r R hR_mem)
-    total_degree
+    total_degree [
+      totalDegree_eq_of_isHomogDeg ((I.terms j).factors_quad Q hQ).1.ne_zero (hhom j Q hQ),
+      totalDegree_eq_of_isHomogDeg ((I.terms r).factors_quad R hR_mem).1.ne_zero (hhom r R hR_mem)]
   obtain ⟨β, hβ⟩ := exists_C_mul_of_dvd_deg_le_one hP_deg hdiff_deg ((hker _).mp hφ_diff)
   exact ⟨R, hR_mem, γ⁻¹, β, inv_ne_zero hγ_ne0, by linear_combination hβ⟩
 
@@ -1493,14 +1487,5 @@ theorem cycle_quadratic_rank_k_sub_one (K : Type*) [Field K] (k : Nat) (hk : 3 �
     have h1 := Submodule.finrank_mono hsub
     rwa [finrank_span_eq_card hv_lin, Fintype.card_fin] at h1
   exact ⟨⟨hS, hM⟩, le_antisymm hle hge⟩
-
-/-- **Gupta's Polynomial Rank-Bound Predicate for Quadratic Depth-4 Identities:**
-There exist constants `C` and `c ≥ 1` such that every simple minimal quadratic depth-4
-identity of top fan-in `k ≥ 2` over `K[x_0, ..., x_{n-1}]` satisfies
-`I.factorRank ≤ C * k ^ c` (strengthening the transcendence-degree bound of
-[Gupta, Conjecture 1][Gupta2014] to a polynomial `K`-linear factor-span bound). -/
-@[expose] def HasPolyRankBound (K : Type*) [Field K] : Prop :=
-  ∃ (C c : Nat), 1 ≤ c ∧ ∀ (n k : Nat), 2 ≤ k →
-    ∀ (I : QuadraticDepth4Id K n k), I.IsSimpleMinimal → I.factorRank ≤ C * k ^ c
 
 end Cslib.Circuits.Arithmetic.DepthFour

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -84,35 +84,30 @@ private theorem inv_two_pow_le_succProbability_bind_guessing (dGen : PMF F.Desc)
         F.schnorrVerifyGame d (F.encode d u) (k n)
           ((F.schnorrGuessingImpersonator m).commit n (d, F.encode d u))
           ((F.schnorrGuessingImpersonator m).respond n)) := by
-  have key : (1 : ℝ≥0∞) / 2 ^ k n ≤
-      (dGen.bind fun d => (uGen d).bind fun u =>
-        F.schnorrVerifyGame d (F.encode d u) (k n)
-          ((F.schnorrGuessingImpersonator m).commit n (d, F.encode d u))
-          ((F.schnorrGuessingImpersonator m).respond n)) true := by
-    simp only [schnorrVerifyGame, encodeSchnorrVerify_encode, schnorrGuessingImpersonator,
-      pmf_norm]
-    refine PMF.le_bind_apply_on_support _ fun d _ => ?_
-    refine PMF.le_bind_apply_on_support _ fun u _ => ?_
-    rw [eval_schnorrSimulatedTranscript]
-    simp only [PMF.bind_bind, PMF.map, PMF.pure_bind, Function.comp_apply]
-    refine PMF.le_bind_apply_on_support _ fun c₀ hc₀ => ?_
-    refine PMF.le_bind_apply_on_support _ fun z _ => ?_
-    obtain ⟨r₀, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hc₀
-    rw [BitString.uniformList, PMF.map, PMF.bind_bind, PMF.bind_apply]
-    have hpad :
-        ofBits (List.ofFn fun i : Fin (k n) => if h : i.val < m n then r₀ ⟨i, h⟩ else false) =
-          ofBits (List.ofFn r₀) := by
-      have hlist :
-          (List.ofFn fun i : Fin (k n) => if h : i.val < m n then r₀ ⟨i, h⟩ else false) =
-            List.ofFn r₀ ++ List.replicate (k n - m n) false := by
-        refine List.ext_getElem (by simp; omega) fun i h₁ h₂ => ?_
-        by_cases hi : i < m n <;> simp [List.getElem_append, hi]
-      rw [hlist, ofBits_append, ofBits_replicate_false]
-      simp
-    refine le_trans ?_
-      (le_tsum _ fun i : Fin (k n) => if h : i.val < m n then r₀ ⟨i, h⟩ else false)
-    simp [PMF.uniformOfFintype_apply, hpad]
-  ennreal_to_nnreal [Game.succProbability] using key
+  rw [Game.le_succProbability_iff_le_apply_true, ENNReal.coe_div (by positivity), ENNReal.coe_one,
+    ENNReal.coe_pow, ENNReal.coe_ofNat]
+  simp only [schnorrVerifyGame, encodeSchnorrVerify_encode, schnorrGuessingImpersonator, pmf_norm]
+  refine PMF.le_bind_apply_on_support _ fun d _ => ?_
+  refine PMF.le_bind_apply_on_support _ fun u _ => ?_
+  rw [eval_schnorrSimulatedTranscript]
+  simp only [PMF.bind_bind, PMF.map, PMF.pure_bind, Function.comp_apply]
+  refine PMF.le_bind_apply_on_support _ fun c₀ hc₀ => ?_
+  refine PMF.le_bind_apply_on_support _ fun z _ => ?_
+  obtain ⟨r₀, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hc₀
+  rw [BitString.uniformList, PMF.map, PMF.bind_bind, PMF.bind_apply]
+  have hpad :
+      ofBits (List.ofFn fun i : Fin (k n) => if h : i.val < m n then r₀ ⟨i, h⟩ else false) =
+        ofBits (List.ofFn r₀) := by
+    have hlist :
+        (List.ofFn fun i : Fin (k n) => if h : i.val < m n then r₀ ⟨i, h⟩ else false) =
+          List.ofFn r₀ ++ List.replicate (k n - m n) false := by
+      refine List.ext_getElem (by simp; omega) fun i h₁ h₂ => ?_
+      by_cases hi : i < m n <;> simp [List.getElem_append, hi]
+    rw [hlist, ofBits_append, ofBits_replicate_false]
+    simp
+  refine le_trans ?_
+    (le_tsum _ fun i : Fin (k n) => if h : i.val < m n then r₀ ⟨i, h⟩ else false)
+  simp [PMF.uniformOfFintype_apply, hpad]
 
 /-- **The guessing impersonator succeeds with probability at least `1 / 2 ^ k n`**
 ([BonehShoup2023], Section 19.1.1) whenever the prepared-challenge length satisfies `m n ≤ k n`

@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.BallVolume
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
+import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.LinearAlgebra.Dimension.Free
@@ -58,22 +60,6 @@ open Finset Matrix Real
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- A nonzero word of `𝔽₂^ι` is orthogonal to exactly half of the words: the signs
-`(-1) ^ (r ⬝ᵥ x)` cancel (`Matrix.sum_neg_one_pow_val_dotProduct`). -/
-private theorem card_filter_dotProduct_eq_zero_mul_two {x : ι → ZMod 2} (hx : x ≠ 0) :
-    #{r : ι → ZMod 2 | r ⬝ᵥ x = 0} * 2 = 2 ^ Fintype.card ι := by
-  have hsign (z : ZMod 2) : (-1 : ℝ) ^ z.val = if z = 0 then 1 else -1 := by
-    obtain rfl | rfl : z = 0 ∨ z = 1 := by revert z; decide
-    · simp
-    · simp [ZMod.val_one]
-  have h := sum_neg_one_pow_val_dotProduct x
-  simp only [hx, ite_false, hsign, sum_ite, sum_const, nsmul_eq_mul, mul_one, mul_neg] at h
-  have hsplit := card_filter_add_card_filter_not (s := (univ : Finset (ι → ZMod 2)))
-    fun r => r ⬝ᵥ x = 0
-  rw [card_univ, Fintype.card_fun, ZMod.card] at hsplit
-  have hR : (#{r : ι → ZMod 2 | r ⬝ᵥ x = 0} : ℝ) * 2 = 2 ^ Fintype.card ι := by cast_linarith
-  exact_mod_cast hR
-
 omit [DecidableEq ι] in
 /-- **Varshamov's union bound** [Varshamov1957]. If a set `B` of nonzero words of `𝔽₂^ι` has fewer
 than `2 ^ c` elements, some matrix with `c` rows maps every element of `B` to a nonzero vector:
@@ -82,12 +68,9 @@ theorem exists_mulVec_ne_zero_of_card_lt {B : Finset (ι → ZMod 2)} (h0 : 0 �
     (hB : #B < 2 ^ c) : ∃ H : Matrix (Fin c) ι (ZMod 2), ∀ x ∈ B, H *ᵥ x ≠ 0 := by
   classical
   by_contra! hbad
-  have hcover : (univ : Finset (Matrix (Fin c) ι (ZMod 2))) ⊆
-      B.biUnion fun x => {H : Matrix (Fin c) ι (ZMod 2) | ∀ y ∈ ({x} : Finset _), H *ᵥ y = 0} := by
-    intro H _
-    obtain ⟨x, hx, hHx⟩ := hbad H
-    exact mem_biUnion.2 ⟨x, hx, by simpa using hHx⟩
-  have hle := (card_le_card hcover).trans card_biUnion_le
+  have hle : #(univ : Finset (Matrix (Fin c) ι (ZMod 2))) ≤
+      ∑ x ∈ B, #{H : Matrix (Fin c) ι (ZMod 2) | ∀ y ∈ ({x} : Finset _), H *ᵥ y = 0} :=
+    card_le_sum_card fun H _ => (hbad H).imp fun _ ⟨hx, hHx⟩ => ⟨hx, by simpa using hHx⟩
   have hcard : Fintype.card (Matrix (Fin c) ι (ZMod 2)) = 2 ^ (Fintype.card ι * c) := by
     change Fintype.card (Fin c → ι → ZMod 2) = _
     simp [ZMod.card, ← pow_mul, mul_comm]
@@ -95,7 +78,9 @@ theorem exists_mulVec_ne_zero_of_card_lt {B : Finset (ι → ZMod 2)} (h0 : 0 �
   have hsum : (∑ x ∈ B, #{r : ι → ZMod 2 | ∀ y ∈ ({x} : Finset _), r ⬝ᵥ y = 0} ^ c) * 2 ^ c =
       #B * 2 ^ (Fintype.card ι * c) := by
     rw [sum_mul, sum_congr rfl fun x hx => ?_, sum_const, smul_eq_mul]
-    have h := card_filter_dotProduct_eq_zero_mul_two (ι := ι) (x := x) (fun hx0 => h0 (hx0 ▸ hx))
+    have h : #{r : ι → ZMod 2 | r ⬝ᵥ x = 0} * 2 = 2 ^ Fintype.card ι := by
+      simpa only [ZMod.card] using
+        Finset.card_filter_dotProduct_eq_mul_card (fun hx0 => h0 (hx0 ▸ hx)) 0
     simp only [mem_singleton, forall_eq]
     rw [← mul_pow, h, pow_mul]
   have := Nat.mul_le_mul_right (2 ^ c) hle

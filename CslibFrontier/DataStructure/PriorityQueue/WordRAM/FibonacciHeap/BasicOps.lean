@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Program
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Basic
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -173,38 +173,36 @@ theorem addRootAndUpdateMin_exec {n base w : ℕ} {x : Data rFib}
     have hmin_x : x.regs minRootReg = m.val + 1 := hmin_m
     obtain ⟨r, hr_eq, -⟩ := hcirc.right_head
     wram_exec * [addRootAndUpdateMin, hfit]
-    obtain ⟨x2, he_ins, hbr2, hmod2, hst2⟩ :=
-      insertIntoNonEmptyList_exec (x := x.set s1 m.val) (hReg := s1) (uReg := uReg) (h := m)
-        (u := u) (r := r) (hb.set (hfit _ (by omega))) (hbr.set_non_base (by decide) _)
+    wram_call (insertIntoNonEmptyList_exec (x := x.set s1 m.val) (hReg := s1) (uReg := uReg)
+        (h := m) (u := u) (r := r) (hb.set (hfit _ (by omega))) (hbr.set_non_base (by decide) _)
         (by decide) (by decide) hu0 hu2 (by wram_simp) (by wram_simp [hu_val])
-        (by rw [ofData_set_scratch _ (by decide : 17 ≤ s1.val)]; exact hr_eq)
+        (by rw [ofData_set_scratch _ (by decide : 17 ≤ s1.val)]; exact hr_eq))
+      framed with v2 m2 ⟨hbr2, hmod2, hst2⟩
     rw [ofData_set_scratch _ (by decide : 17 ≤ s1.val)] at hst2
-    refine WP.of_execWithin he_ins ?_
+    set x2 := (x.set s1 m.val).havoc (insertIntoNonEmptyList s1 uReg) v2 m2
     have hx2_u : x2.regs uReg = u.val := by
-      rw [he_ins.regs_eq (insertIntoNonEmptyList_preserves hu0 hu2)]
+      rw [Data.havoc_regs_of_preserves (insertIntoNonEmptyList_preserves hu0 hu2)]
       wram_simp [hu_val]
     have hx2_s1 : x2.regs s1 = m.val := by
-      rw [he_ins.regs_eq (insertIntoNonEmptyList_preserves (by decide) (by decide))]
+      rw [Data.havoc_regs_of_preserves (insertIntoNonEmptyList_preserves (by decide) (by decide))]
       wram_simp
     have hku_mem : x2.mem (base + u.val) = st.key u := congrFun (congrArg RawState.key hst2) u
     have hkm_mem : x2.mem (base + m.val) = st.key m := congrFun (congrArg RawState.key hst2) m
     wram_exec * [hfit]
     refine WP.name fun x4 hx4 => ?_
-    have hbr4 : BaseRegs n base x4 := by
-      subst hx4
-      wram_simp [BaseRegs.set_iff, hbr2]
+    have hbr4 : BaseRegs n base x4 := by wram_simp [hx4, BaseRegs.set_iff, hbr2]
     have hflag : (x4.regs s3 < x4.regs s4 ∨ x4.regs s3 = x4.regs s4 ∧ x4.regs uReg < x4.regs s1) ↔
         IndexedMinPQ.PrioLT (u, st.key u) (m, st.key m) := by
-      subst hx4
-      wram_simp [hx2_u, hx2_s1]
+      wram_simp [hx4, hx2_u, hx2_s1]
       rfl
-    refine WP.of_execWithin (prioLTFlag_exec (w := w) hbr4 uReg s3 s1 s4 s5) ?_
+    wram_call (show ExecWithin _ _ _ _ _ from prioLTFlag_exec (w := w) hbr4 uReg s3 s1 s4 s5)
     simp only [hflag]
     subst hx4
     have hx2_nr : x2.regs numRootsReg = st.numRoots := congrArg RawState.numRoots hst2
     by_cases hlt : IndexedMinPQ.PrioLT (u, st.key u) (m, st.key m) <;>
       · wram_exec * [hfit, hlt]
-        refine ⟨by wram_simp [BaseRegs.set_iff, hbr2], hmod2, Or.inr ⟨m, r, hmin_m, hr_eq, ?_⟩⟩
+        refine ⟨by wram_simp [BaseRegs.set_iff, hbr2], by simpa [x2, Data.havoc_mem] using hmod2,
+          Or.inr ⟨m, r, hmin_m, hr_eq, ?_⟩⟩
         wram_simp [ofData_set_numRoots, ofData_set_minRoot, ofData_set_scratch, hst2, ← hst_def,
           hlt, ← hmin_m]
 

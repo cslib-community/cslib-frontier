@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.IdealCipher.Compression
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Explicit Collisions for Insecure Block-Cipher Compression Variants
@@ -73,9 +74,8 @@ def keyMaskedAdversary [Sub Block] (k1 k2 y : Block) :
 /-- `keyMaskedAdversary` makes at most `2` ideal-cipher queries on every execution path. -/
 theorem isQueryBounded_keyMaskedAdversary [Sub Block] (k1 k2 y : Block) :
     (keyMaskedAdversary k1 k2 y).IsQueryBounded 2 :=
-  IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
-    IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
-      IsCostBounded.pure _ 0
+  ProbOracleComp.isCostBounded_query_bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 /-- For any distinct keys `k1 ≠ k2` and any target `y`, `keyMaskedAdversary k1 k2 y` wins
 `collisionGame keyMasked` with exact distribution `PMF.pure true`. -/
@@ -108,9 +108,8 @@ def keyMaskedInputAdversary [AddGroup Block] (k1 k2 y : Block) :
 /-- `keyMaskedInputAdversary` makes at most `2` ideal-cipher queries on every execution path. -/
 theorem isQueryBounded_keyMaskedInputAdversary [AddGroup Block] (k1 k2 y : Block) :
     (keyMaskedInputAdversary k1 k2 y).IsQueryBounded 2 :=
-  IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
-    IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
-      IsCostBounded.pure _ 0
+  ProbOracleComp.isCostBounded_query_bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 /-- For any distinct keys `k1 ≠ k2` and any target `y`, `keyMaskedInputAdversary k1 k2 y` wins
 `collisionGame keyMaskedInput` with exact distribution `PMF.pure true`. -/

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Probability.BitString.List
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Crypto.Computational.Basic
@@ -78,11 +77,7 @@ theorem isPolyTime_generate {α : Type} {input : α ↪ List Bool}
     (hseed : ComputableInPolyTime seed input encBits) :
     ComputableInPolyTime (fun a =>
       generate (count a) (seedBits a) (outputBits a) (generator a) (seed a)) input encBits := by
-  have h1 := ComputableInPolyTime.fst input encUnary
-  exact .bitsXorWithInput houtputBits
-    (.mapWithInput (ComputableInPolyTime.range.comp hcount)
-      (hgenerator.comp (ComputableInPolyTime.id'.prod (.bitsRowWithInput (hseedBits.comp h1)
-        (.snd _ _) (hseed.comp h1)))))
+  realize_ppt [generate]
 
 attribute [program_certificate] isPolyTime_generate
 

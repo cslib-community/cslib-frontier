@@ -17,17 +17,9 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Static Deterministic Cell-Probe Schemes, Local-Map Duality, and Space Lower Bounds
@@ -1201,21 +1193,9 @@ private theorem exists_bfs_parent
     (r : ℕ) {u : Fin S} (hu : u ∈ bfsBall P E' v₀ r) (hne : u ≠ v₀) :
     ∃ d < r, u ∈ bfsBall P E' v₀ (d + 1) ∧ u ∉ bfsBall P E' v₀ d ∧
       ∃ q ∈ E', ∃ w ∈ bfsBall P E' v₀ d, edgeEnds P q = {u, w} := by
-  classical
   let B := bfsBall P E' v₀
-  have hex : ∃ k, u ∈ B k := ⟨r, hu⟩
-  let d₁ := Nat.find hex
-  have hd₁_mem : u ∈ B d₁ := Nat.find_spec hex
-  have hd₁_le : d₁ ≤ r := Nat.find_min' hex hu
-  have hd₁_pos : 0 < d₁ := by
-    by_contra h0
-    have hd0 : d₁ = 0 := by omega
-    rw [hd0] at hd₁_mem
-    exact hne (Finset.mem_singleton.mp hd₁_mem)
-  set d := d₁ - 1
-  have hd_succ : d + 1 = d₁ := by omega
-  have hu_not : u ∉ B d := Nat.find_min hex (by omega)
-  rw [← hd_succ] at hd₁_mem
+  obtain ⟨d, -, hdr, hu_not, hd₁_mem⟩ := Nat.exists_not_and_succ (P := fun k => u ∈ B k)
+    (Nat.zero_le r) (fun h => hne (Finset.mem_singleton.mp h)) hu
   have hmem_new :
       u ∈ (E'.filter fun q => (edgeEnds P q ∩ B d).Nonempty).biUnion (edgeEnds P) := by
     rcases Finset.mem_union.mp hd₁_mem with h | h

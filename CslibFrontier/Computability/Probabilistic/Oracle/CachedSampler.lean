@@ -9,13 +9,16 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Probabilistic.Oracle
-public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -187,14 +190,10 @@ theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
       ((program (prepare a)).runState fun req =>
         cachedSamplerOracle (valid a) (sampleReply a) req.2).run []) := by
   obtain ⟨cS, dS, hlenS⟩ := hsample.length_le
-  let maxVal (a : Caller) : ℕ := cS * ((input a).length + 1) ^ dS
-  have hraw : ComputableInPolyTime (fun a : Caller => input a) input encBits :=
-    ComputableInPolyTime.of_enc_eq (ComputableInPolyTime.id' (encIn := input)) fun _ => rfl
-  have hmaxVal : ComputableInPolyTime maxVal input encUnary := by polytime [maxVal]
-  refine hprogram.isPPTOn_runState (operationEncoding := encFinEnum Unit)
-    (resources := fun a query => 4 * query.length + 2 * maxVal a + 3)
-    hprepare ?_ (.const [])
-    (fun a cache => ∀ entry ∈ cache, entry.2.length ≤ maxVal a) (by simp) (by polytime) ?_
+  refine hprogram.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
+    (entryEncoding := encProd encBits encBits)
+    (entryBound := fun a query => 2 * query.length + cS * ((input a).length + 1) ^ dS + 1)
+    hprepare ?_ (.const []) (by growth_poly) ?_
   · exact isPPTOn_cachedSamplerOracle
       (valid := fun p : Caller × (Unit × List Bool) × List (List Bool × List Bool) => valid p.1)
       (sampleReply := fun p => sampleReply p.1)
@@ -202,18 +201,17 @@ theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
         (fun p : Caller × (Unit × List Bool) × List (List Bool × List Bool) => (p.1, p.2.1.2))
         _ _))
       (hsample.preprocess (prepare := Prod.fst) (by polytime)) (by polytime) (by polytime)
-  · intro a request cache hcache result hresult
+  · intro a request cache result hresult
     by_cases hquery : valid a request.2 = true
     · simp only [cachedSamplerOracle, ite_eq_left hquery, ProbComp.eval_memoize] at hresult
-      obtain ⟨hreply, hcache', hgrowth⟩ := memoize_call_size_le encBits encBits
-        (fun _ => ProbComp.eval (sampleReply a)) request.2 cache (maxVal a) hcache
-        (fun value hvalue => by simpa only [encBits_apply] using hlenS a value hvalue)
-        result hresult
-      exact ⟨hcache', by simpa only [encBits_apply] using hreply.trans (by omega),
-        by simpa only [encBits_apply, Nat.add_assoc] using hgrowth⟩
+      rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hresult with
+        ⟨_, heq⟩ | ⟨_, hval, heq⟩
+      · exact Or.inl heq
+      · have hlen := hlenS a result.1 hval
+        exact Or.inr ⟨(request.2, result.1), heq, by enc_len at hlen ⊢⟩
     · simp only [cachedSamplerOracle, ite_eq_right hquery, ProbComp.eval_pure,
         PMF.mem_support_pure_iff] at hresult
-      exact hresult ▸ ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
+      exact Or.inl (congrArg Prod.snd hresult)
 
 /-- If `CloseTo μ ν ε`, one call to `cachedDistOracle` preserves `CloseTo` with error `ε`. -/
 theorem closeTo_cachedDistOracle (valid : List Bool → Bool) {μ ν : PMF (List Bool)}

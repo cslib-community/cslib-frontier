@@ -24,15 +24,10 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.List
@@ -44,8 +39,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -80,18 +74,10 @@ structure WordROMTokenRequest where
   proof : WordVOLEITHProof
 
 /-- Binary encoding of `WordROMTokenRequest`. -/
-enc_structure encWordROMTokenRequest : WordROMTokenRequest where
-  message : encBits,
-  target : encBits,
-  proof : encWordVOLEITHProof
-
-/-- Total binary decoder for `WordROMTokenRequest`. -/
-def wordROMTokenRequestDecoder : Decoder encWordROMTokenRequest :=
-  (Decoder.bits.pair (Decoder.bits.pair wordVOLEITHProofDecoder)).map
-    (fun p => match p with | (m, t, prf) => ⟨m, t, prf⟩)
-    (fun r => (r.message, r.target, r.proof))
-    (fun _ => rfl)
-    (fun _ => rfl)
+dec_structure encWordROMTokenRequest wordROMTokenRequestDecoder : WordROMTokenRequest where
+  message : Decoder.bits,
+  target : Decoder.bits,
+  proof : wordVOLEITHProofDecoder
 
 /-- Statement word `(message, target)` associated to a word-level token issuance request. -/
 def wordTokenStmt (r : WordROMTokenRequest) : List Bool :=
@@ -300,7 +286,7 @@ theorem isOraclePPT_extractedForgerWordOfROM (d : ℕ) (sdLen comLen rowLen chal
   let encPairBB := Decoder.pair Decoder.bits Decoder.bits
   let normStmt := fun w => encWordPair (encPairBB.decode w)
   have hnormStmt : ComputableInPolyTime normStmt encBits encBits := by
-    polytime [normStmt, encPairBB]
+    realize_ppt [normStmt, encPairBB]
   let signBranch :=
     tokenSignBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel sigCap
   let encSignIn := encProd encParamInput (encProd encBits (encWordVOLETraceState d))
@@ -312,14 +298,14 @@ theorem isOraclePPT_extractedForgerWordOfROM (d : ℕ) (sdLen comLen rowLen chal
           checkRel p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
         (encProd encParamInput (encProd encBits
           (encProd (encWordCols d) (encProd encBits (encProd encBits encBits))))) encBool := by
-    polytime
+    realize_ppt
   have hsignBranch :
       IsOraclePPTOn encSignIn encOut fun x => signBranch x.1 x.2.1 x.2.2 := by
     have _ := isPPTOn_voleithVerifyWord d hsdLen hcomLen hrowLen hchalLen hexpand hchalToIdx
       hnormStmt hcheckRelAssoc
     have _ := computableInPolyTime_extractWitnessBitsFromTrace d hsdLen hcomLen hrowLen hexpand
       hdecWit
-    ppt [signBranch, tokenSignBranchWord, wordTokenStmt]
+    realize_ppt [signBranch, tokenSignBranchWord, wordTokenStmt]
   let signGrowth : (ℕ × List Bool) → List Bool → ℕ := fun caller reqWord =>
     let r := wordROMTokenRequestDecoder.decode reqWord
     let prf := r.proof
@@ -338,8 +324,7 @@ theorem isOraclePPT_extractedForgerWordOfROM (d : ℕ) (sdLen comLen rowLen chal
   have hsignGrowth :
       PolyBounded (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
         fun p => signGrowth p.1 p.2 := by
-    let encIn := encProd encParamInput encBits
-    have hqCanon : ComputableInPolyTime
+    have _ : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × List Bool =>
           canonicalizeFSQuery d (comLen p.1.1) (rowLen p.1.1) normStmt
             { stmt := wordTokenStmt (wordROMTokenRequestDecoder.decode p.2),
@@ -347,35 +332,17 @@ theorem isOraclePPT_extractedForgerWordOfROM (d : ℕ) (sdLen comLen rowLen chal
               coms := (wordROMTokenRequestDecoder.decode p.2).proof.coms,
               dCorr := (wordROMTokenRequestDecoder.decode p.2).proof.dCorr,
               preMsg := (wordROMTokenRequestDecoder.decode p.2).proof.preMsg })
-        encIn encWordFSQuery :=
+        (encProd encParamInput encBits) encWordFSQuery :=
       computableInPolyTime_canonicalizeFSQuery (d := d)
-        (by polytime) (by polytime) hnormStmt (by polytime [wordTokenStmt])
-    have _ : PolyBounded (fun p => (encIn p).length)
-        fun p => (encList encBits
-          (wordROMTokenRequestDecoder.decode p.2).proof.openKeys).length :=
-      (show ComputableInPolyTime _ encIn (encList encBits) by polytime).polyBounded_length
-    have _ : PolyBounded (fun p => (encIn p).length)
-        fun p => (wordROMTokenRequestDecoder.decode p.2).proof.iv.length := by
-      simpa only [encBits_apply] using
-        (show ComputableInPolyTime _ encIn encBits by polytime).polyBounded_length
-    have _ : PolyBounded (fun p => (encIn p).length)
-        fun p => (encWordFSQuery (canonicalizeFSQuery d (comLen p.1.1) (rowLen p.1.1)
-          normStmt {
-            stmt := wordTokenStmt (wordROMTokenRequestDecoder.decode p.2),
-            iv := (wordROMTokenRequestDecoder.decode p.2).proof.iv,
-            coms := (wordROMTokenRequestDecoder.decode p.2).proof.coms,
-            dCorr := (wordROMTokenRequestDecoder.decode p.2).proof.dCorr,
-            preMsg := (wordROMTokenRequestDecoder.decode p.2).proof.preMsg })).length :=
-      hqCanon.polyBounded_length
-    have _ : PolyBounded (fun p => (encIn p).length) fun p => sdLen p.1.1 := by
-      simpa only [encUnary_apply, List.length_replicate] using
-        (show ComputableInPolyTime _ encIn encUnary by polytime).polyBounded_length
-    have _ : PolyBounded (fun p => (encIn p).length) fun p => comLen p.1.1 := by
-      simpa only [encUnary_apply, List.length_replicate] using
-        (show ComputableInPolyTime _ encIn encUnary by polytime).polyBounded_length
-    have _ : PolyBounded (fun p => (encIn p).length) fun p => chalLen p.1.1 := by
-      simpa only [encUnary_apply, List.length_replicate] using
-        (show ComputableInPolyTime _ encIn encUnary by polytime).polyBounded_length
+        (by realize_ppt) (by realize_ppt) hnormStmt (by realize_ppt [wordTokenStmt])
+    have _ : ComputableInPolyTime
+        (fun p : (ℕ × List Bool) × List Bool =>
+          (wordROMTokenRequestDecoder.decode p.2).proof.openKeys)
+        (encProd encParamInput encBits) (encList encBits) := by realize_ppt
+    have _ : ComputableInPolyTime
+        (fun p : (ℕ × List Bool) × List Bool =>
+          (wordROMTokenRequestDecoder.decode p.2).proof.iv)
+        (encProd encParamInput encBits) encBits := by realize_ppt
     dsimp only [signGrowth]
     growth_poly
   have hsignPreserve :
@@ -506,9 +473,12 @@ private theorem eval_runROMUnextractedToken_eq (d : ℕ)
     (oracle' := fun q st =>
       (((romWordToTypedHandler d sdLen comLen rowLen chalLen n q).runState
         (Protocols.VOLE.verifyGatedHandlerProg
+          (Resp := ROMTokenSignSpec (List Bool) (List Bool) d (comLen n) (rowLen n)
+            (List Bool) (List Bool) (List Bool) (List Bool))
           (wordExpandBit sdLen rowLen expand n) (wordChalToIdxBit d chalLen chalToIdx n)
-          ROMTokenRequest.stmt ROMTokenRequest.proof
-          (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck) none
+          (fun req _ => some (req.stmt, req.proof))
+          (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
+          (fun _ msgs => pure (none, msgs)) (fun _ => none)
           (romTokenAcceptReal (S.toScheme n) keys))).run st).eval)
     rep inv
     (fun ⟨op, arg⟩ ⟨roSt, msgs⟩ hs a s' ha => by

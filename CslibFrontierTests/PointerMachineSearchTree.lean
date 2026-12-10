@@ -12,8 +12,9 @@ import CslibFrontier.DataStructure.SearchTree.PointerMachine.Update
 import CslibFrontier.DataStructure.SearchTree.PointerMachine.Context
 import CslibFrontier.DataStructure.SearchTree.PointerMachine.Encoding
 
-/-! A linked three-node tree with an unrelated record, metadata and client registers.
-Both outcomes and empty-tree termination are tested, together with the logarithmic theorem. -/
+/-! A linked three-node tree with an unrelated record, metadata and client registers,
+testing the logarithmic AVL search theorem, representation invariants, scalar updates,
+ancestor contexts and canonical encoding. -/
 
 -- This regression module intentionally exports no declarations.
 set_option linter.privateModule false
@@ -43,25 +44,11 @@ private def initial (query : ℕ) : State model (layout 1 1) where
     record none none (some 0) (label 1 1), record none none (some 0) (label 2 3),
     record none none none (label 3 100)]
 
-private def run (s : State model (layout 1 1)) : State model (layout 1 1) :=
-  (fun x => (step (search ()) x).getD x)^[30] s
-
-example : ((run (initial 1)).ptr 0 == some 1) = true := by decide
-example : ((run (initial 2)).ptr 0 == some 0) = true := by decide
-example : ((run (initial 3)).ptr 0 == some 2) = true := by decide
-example : ((run (initial 0)).ptr 0 == none) = true := by decide
-example : ((run (initial 4)).ptr 0 == none) = true := by decide
-example : ((run (initial 1)).data 2 == 42) = true := by decide
-example : ((run (initial 1)).ptr 6 == some 3) = true := by decide
-example : (((run (initial 1)).heap[1]?.map (fun n => n.data 1)) == some 99) = true := by decide
-example : ((run (initial 4)).pc == 10) = true := by decide
-example : ((run ((initial 2).setPtr 0 none)).pc == 10) = true := by decide
-
 private def avl : AVLTree ℕ :=
   .node 2 2 (.node 1 1 .nil .nil) (.node 3 1 .nil .nil)
 
 example (query : ℕ) :
-    ∃ y time, Executes (search ()) (initial query) y time ∧ time ≤ 27 ∧
+    ∃ y time, Executes (Structured.search ()).program (initial query) y time ∧ time ≤ 32 ∧
       SearchResult (initial query) y tree ∧
       ((y.ptr 0).isSome = true ↔ query ∈ ({1, 2, 3} : Finset ℕ)) := by
   obtain ⟨y, time, exec, bound, result, member⟩ := AVLTree.search_correct
@@ -135,6 +122,12 @@ example : Represents (encodeHeap (regs := 1) (tree.map Label.data) 0 none) none 
 
 example : AddressesDistinct tree := by
   exact addressesDistinct_labelTree 0 (tree.map Label.data)
+
+-- Two positions cannot own the same heap record in the separation invariant.
+example : ¬ AddressesDistinct
+    (.node (label 0 3) (.node (label 0 1) .nil .nil) .nil) := by
+  intro h
+  cases h .one (.bit0 .one) (label 0 3) (label 0 1) rfl rfl rfl
 
 -- The generic encoding creates valid parent/child links, including for an empty tree.
 example (t : BinaryTree (Fin 2 → model.Value)) :

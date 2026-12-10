@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Protocols.VOLE.CircuitSound
 public import CslibFrontier.Crypto.Protocols.VOLE.Native
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -108,12 +109,9 @@ theorem succProbability_voleCircuitCheckGame_le_mixture {F : Type} [Field F] [Fi
         (1 - (Fintype.card F : ℝ≥0)⁻¹) * (2 / (Fintype.card F : ℝ≥0)) := by
   have hle : (voleCircuitCheckGame C adv) true ≤
       (Fintype.card F : ℝ≥0∞)⁻¹ + (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * (2 / Fintype.card F) := by
-    rw [← PMF.toOuterMeasure_apply_singleton, voleCircuitCheckGame, PMF.toOuterMeasure_map_apply]
-    refine le_trans (MeasureTheory.measure_mono ?_)
+    rw [voleCircuitCheckGame, Cslib.Probability.PMF.map_decide_apply_true]
+    exact (MeasureTheory.measure_mono fun ⟨_, verOut, _⟩ hr => ⟨(), Set.mem_univ (), hr⟩).trans
       (circuitCheck_sound C adv.statement hfalse α adv.prover)
-    rintro ⟨_, verOut, _⟩ hr
-    simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq] at hr
-    simpa using (⟨(), hr⟩ : ∃ x' : Unit, verOut = some x')
   ennreal_to_nnreal [Game.succProbability, ENNReal.toNNReal_sub] using hle
 
 /-- Simpler `3 / |F|` circuit soundness bound independent of `C.size`. -/
@@ -401,11 +399,10 @@ theorem two_div_le_succProbability_voleCircuitCheat (F : Type) [Field F] [Fintyp
   refine Cslib.Probability.PMF.le_bind_apply_on_support _ fun u _ =>
     Cslib.Probability.PMF.le_bind_apply_on_support _ fun v _ =>
     Cslib.Probability.PMF.le_bind_apply_on_support _ fun r _ => ?_
-  rw [← PMF.toOuterMeasure_apply_singleton]
   change (2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ≤
-    ((PMF.uniformOfFintype F).map fun delta => _).toOuterMeasure {true}
+    ((PMF.uniformOfFintype F).map fun delta => _) true
   classical
-  rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFintype]
+  rw [Cslib.Probability.PMF.map_apply_eq_toOuterMeasure, PMF.toOuterMeasure_uniformOfFintype]
   let g0 := voleCircuitSquareGate F
   let aTarget : Fin ((1 + 0) + (voleCircuitSquare F).size) → F := ![1, 0]
   let first := (aTarget - Fin.init u,
@@ -413,8 +410,8 @@ theorem two_div_le_succProbability_voleCircuitCheat (F : Type) [Field F] [Fintyp
   let reply := (r g0 * (2 * v 0 - v 1 + 1) + u 2, r g0 * (v 0 * v 0) + v 2)
   have hpair : ({0, 1} : Finset F).card ≤
       (Finset.univ.filter fun delta : F =>
-        delta ∈ (fun d : F => circuitVerify (voleCircuitSquare F) (fun _ => 1, fun _ => 0)
-          (voleSample u v d).receiverView first r reply) ⁻¹' {true}).card := by
+        delta ∈ {d : F | circuitVerify (voleCircuitSquare F) (fun _ => 1, fun _ => 0)
+          (voleSample u v d).receiverView first r reply = true}).card := by
     refine Finset.card_le_card fun delta hmem => ?_
     simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
     exact Finset.mem_filter.mpr

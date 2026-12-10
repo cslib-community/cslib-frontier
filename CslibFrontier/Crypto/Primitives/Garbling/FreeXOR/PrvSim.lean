@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Reduction
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Free-XOR garbling is simulation private
@@ -67,7 +63,7 @@ public section
 
 namespace Cslib.Crypto
 
-open Garbling Garbling.FreeXOR Turing.MultiTapeTM Probability Filter
+open Garbling Garbling.FreeXOR Turing.MultiTapeTM Probability
 
 variable {hash : List Bool → List Bool → List Bool}
 
@@ -82,24 +78,14 @@ theorem CircularCorrelationRobust.negligible_prvSimAdvantage_freeXOR
       (encSilentOption encPrvView)
       encBool encσ B) :
     Negligible fun k => prvSimAdvantage (FreeXOR.scheme hash) FreeXOR.phiXor k
-      (simWord hash k) (B k) := by
-  obtain ⟨c, d, hlen⟩ := exists_length_fn_le_of_isPPT hB
-  let P : ℕ → ℕ := fun k => c * (4 * (k + 1)) ^ d
-  have hP : ∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.fn.val.q ≤ P k := by
-    intro k query state hmem
-    have h₁ := n_add_q_le_length_encValidCircuit query.fn
-    have h₂ := hlen k query state hmem
-    simp only [P]
-    omega
-  have hsmall : PolynomiallyBounded fun k => 8 * P k := by
-    dsimp only [P]
-    fun_prop
-  have hneg := h.negligible_advantage (isOraclePPT_prvSimReduction h.polyTime hB)
-    (isTweakUnique_prvSimReduction hash B)
-  negligible eventually (hsmall.eventually_lt_two_pow.mono fun k hk =>
-    (prvSimAdvantage_simWord_eq hash B k fun query state hmem _ =>
-      (Nat.mul_le_mul_left 8 (hP k query state hmem)).trans hk.le).le)
+      (simWord hash k) (B k) :=
+  Scheme.negligible_prvSimAdvantage_of_poly_length_bound hB 8 fun P _ hlen =>
+    ⟨_, h.negligible_advantage (isOraclePPT_prvSimReduction h.polyTime hB)
+        (isTweakUnique_prvSimReduction hash B),
+      fun k hk => (prvSimAdvantage_simWord_eq hash B k fun query state hmem _ =>
+        have h₁ := n_add_q_le_length_encValidCircuit query.fn
+        have h₂ := hlen k query state hmem
+        by omega).le⟩
 
 /-- This is this library's own theorem under [ZahurRosulekEvans2015] Definition 1, in the form
 `CircularCorrelationRobust` states; it is not [ChoiKatzKumaresanZhou2012] Theorem 3 (dual-key

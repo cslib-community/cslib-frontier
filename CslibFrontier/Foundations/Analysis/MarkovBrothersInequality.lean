@@ -14,6 +14,7 @@ public import Mathlib.Order.Interval.Set.Defs
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.HasseDeriv
 import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
@@ -22,7 +23,6 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.ComputeDegree
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Order.Compact
 
@@ -216,8 +216,7 @@ theorem abs_eval_le_mul_of_sqrt_mul_abs_eval_le {n : ℕ} (hn : 0 < n) {q : ℝ[
   · exact abs_eval_le_mul_of_cos_le hn hq hM h hx.2
   rcases le_or_gt x (-cos (π / (2 * n))) with h' | h'
   · -- reflect `q` to `q(-x)`
-    have hq' : (q.comp (-X)).natDegree < n := by
-      rwa [natDegree_comp, natDegree_neg, natDegree_X, mul_one]
+    have hq' : (q.comp (-X)).natDegree < n := by nat_degree
     simpa [eval_comp] using abs_eval_le_mul_of_cos_le hn hq' (M := M)
       (fun y hy => by simpa [eval_comp] using hM (-y) ⟨neg_le_neg hy.2, neg_le.1 hy.1⟩)
       (le_neg.1 h') (neg_le.1 hx.1)
@@ -249,12 +248,8 @@ private theorem natDegree_oddPart_lt {p : ℝ[X]} {n : ℕ} (hn : 0 < n) (hp : p
   refine (natDegree_sum_le_of_forall_le _ _ fun m _ => ?_).trans_lt (Nat.sub_lt hn one_pos)
   by_cases hm : p.natDegree < 2 * m + 1
   · simp [hasseDeriv_eq_zero_of_lt_natDegree p _ hm]
-  have hX : (C a * X).natDegree ≤ 1 := by compute_degree!
-  have hcomp := (natDegree_comp_le (p := hasseDeriv (2 * m + 1) p) (q := C a * X)).trans
-    (Nat.mul_le_mul_left _ hX)
-  rw [natDegree_hasseDeriv, mul_one] at hcomp
-  compute_degree!
-  omega
+  have := natDegree_hasseDeriv p (2 * m + 1)
+  nat_degree
 
 private theorem eval_oddPart_one {p : ℝ[X]} {n : ℕ} (hn : 0 < n) (a b : ℝ) :
     (oddPart p n a b).eval 1 = (derivative p).eval a * b := by

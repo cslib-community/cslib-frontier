@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Routines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CallReplay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
@@ -173,25 +172,21 @@ theorem query_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     (walk : NondeterministicQueryMachine τ) (enter : Registers → τ) (result : τ → Option ℕ)
     (hq : ComputableInSpace walk.query encT encNat (fun t => (encT t).length)) :
     ComputableInSpace (machine ctx walk enter result).query (encState encT) encNat
-      (fun s => (encState encT s).length) :=
-  (sumElim (budget_const 0)
-    (sumElim (budget_comp_linear hq (snd encRegisters encT)) (budget_const 0))).of_enc_eq
-    fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl
+      (fun s => (encState encT s).length) := by
+  space [machine, encState]
 
 /-- The halt test reads only the phase tag. -/
 theorem halted_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     (walk : NondeterministicQueryMachine τ) (enter : Registers → τ) (result : τ → Option ℕ) :
     ComputableInSpace (machine ctx walk enter result).halted (encState encT) encBool
-      (fun s => (encState encT s).length) :=
-  (sumElim (budget_const false) (sumElim (budget_const false) (budget_const true))).of_enc_eq
-    fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl
+      (fun s => (encState encT s).length) := by
+  space [machine, encState]
 
 /-- Decode the optional terminal membership bit in linear workspace. -/
 theorem reply_inSpace {τ : Type} (encT : τ ↪ List Bool) :
     ComputableInSpace reply (encState encT) (encSilentOption encBool)
-      (fun s => (encState encT s).length) :=
-  (sumElim (budget_const none) (sumElim (budget_const none) (budget_id (.refl _)))).of_enc_eq
-    fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl
+      (fun s => (encState encT s).length) := by
+  space [reply, encState]
 
 /-- Acceptance is the presence of a membership bit at the terminal boundary. -/
 theorem accept_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
@@ -216,43 +211,10 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
       (fun p : State τ × π × Option Bool × Bool =>
         (machine ctx walk (enter p.2.1) result).next (p.1, p.2.2))
       encStep (encState encT) (fun p => (encStep p).length) := by
-  let recordState (r : Registers) (rem : ℕ) : State τ := .inl
-    ⟨r.context, r.cursor + 1,
-      ⟨⟨r.observed.tally.count + 1,
-        r.observed.tally.lengthSum + (r.context.radius - rem)⟩,
-       r.observed.hit || decide (r.cursor = r.context.target)⟩⟩
-  refine of_enc_eq (encB := encState encT) (sumElimFst
-    (f := fun p : Registers × π × Option Bool × Bool =>
-      if p.1.cursor < p.1.context.size then
-        if p.2.2.2 then (.inr (.inl (p.1, enter p.2.1 p.1)) : State τ) else .inl p.1.skip
-      else .inr (.inr (if p.2.2.2 then none else p.1.observed.finish p.1.context.expected)))
-    ?_ (sumElimFst
-      (f := fun p : (Registers × τ) × π × Option Bool × Bool =>
-        if walk.halted p.1.2 then
-          if p.2.2.2 then (.inr (.inr none) : State τ)
-          else (result p.1.2).elim (.inr (.inr none)) (recordState p.1.1)
-        else .inr (.inl (p.1.1, walk.next (p.1.2, p.2.2))))
-      (g := fun p : Option Bool × π × Option Bool × Bool => (.inr (.inr p.1) : State τ))
-      ?_ ?_)) ?_
-  · have := matches_inSpace
-    space [Registers.skip, Scan.Result.finish, encState]
-  · have hfinish := optionElimSnd (encP := encRegisters) (encA := encNat) (encE := encState encT)
-      (f := fun _ => (.inr (.inr none) : State τ))
-      (g := fun p : Registers × ℕ => recordState p.1 p.2)
-      (by space [encState]) (by dsimp only [recordState]; space [encState])
-    have := budget_comp_linear
-      (encIn := encProd (encProd encRegisters encT) (encProd encParam encReadChoice))
-      (f := fun p : (Registers × τ) × π × Option Bool × Bool => (p.1.1, result p.1.2))
-      hfinish (by space)
-    space [encState]
-  · space [encState]
-  · rintro ⟨r | (⟨r, t⟩ | b), param, read, choice⟩
-    · cases choice <;> rfl
-    · cases choice <;> cases h : result t <;>
-        simp [machine, recordState, Registers.record, Registers.skip, Scan.Result.recordWalk, h,
-          show (r.cursor == r.context.target) = decide (r.cursor = r.context.target) from
-            Bool.eq_iff_iff.mpr (by simp)]
-    · rfl
+  have := matches_inSpace
+  simp only [machine, Registers.skip, Registers.record, Scan.Result.recordWalk,
+    Scan.Result.finish, beq_eq_decide]
+  space [encState]
 
 /-- Stepping a tally uses native linear workspace in its encoded state and supplied read and
 choice, given linear-space walk entry, step, halt, and result operations. -/

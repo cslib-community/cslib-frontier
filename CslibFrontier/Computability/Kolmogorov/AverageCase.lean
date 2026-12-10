@@ -13,10 +13,11 @@ public import CslibFrontier.Probability.Entropy.BitString
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.UniformBridge
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Computability.Kolmogorov.TimeBounded.Counting
 import CslibFrontier.Computability.Kolmogorov.TimeBounded.PolyTime
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Average-case hardness building blocks for time-bounded Kolmogorov complexity (`K^t`)
@@ -147,19 +148,17 @@ theorem sum_uniform_timeBoundedNat_lt_le {t : ℕ → ℕ} {n : ℕ} (ht : n + 1
         if timeBoundedNat t (List.ofFn x) < n - k then (1 : ℝ) else 0) =
         (((Finset.univ : Finset (BitString n)).filter fun x =>
           timeBoundedNat t (List.ofFn x) < n - k).card : ℝ) / (2 : ℝ) ^ n := by
-      rw [sum_uniformOfFintype_toReal_mul, Finset.expect_eq_sum_div_card]
-      simp only [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one, Finset.card_univ,
-        Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+      simp only [sum_uniformOfFintype_toReal_mul_eq_div, Finset.sum_boole, Fintype.card_fun,
+        Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
     rw [hsum]
-    calc
-      (((Finset.univ : Finset (BitString n)).filter fun x =>
-          timeBoundedNat t (List.ofFn x) < n - k).card : ℝ) / (2 : ℝ) ^ n
-        ≤ ((2 ^ (n - k) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-          gcongr
-      _ = (2 : ℝ) ^ (-(k : ℝ)) := by
-          rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_natCast,
-            ← Real.rpow_sub (by norm_num : (0 : ℝ) < 2), Nat.cast_sub hkn]
-          ring_nf
+    have hle : (((Finset.univ : Finset (BitString n)).filter fun x =>
+        timeBoundedNat t (List.ofFn x) < n - k).card : ℝ) / (2 : ℝ) ^ n ≤
+        (2 : ℝ) ^ (n - k) / (2 : ℝ) ^ n := by
+      gcongr
+      exact_mod_cast hcard
+    refine hle.trans_eq ?_
+    rw [← Real.rpow_natCast 2 (n - k), Nat.cast_sub hkn]
+    real_log
   · have hnk : n - k = 0 := Nat.sub_eq_zero_of_le (by omega)
     simp only [hnk, Nat.not_lt_zero, ↓reduceIte, mul_zero, Finset.sum_const_zero]
     positivity
@@ -263,17 +262,14 @@ theorem generator_threshold_accept_le {t : ℕ → ℕ} {m : ℕ} (hm : 1 ≤ m)
     have hbind_approx :
         1 - (((BitString.uniformList m).bind approx) true).toReal =
           ((2 : ℝ) ^ m)⁻¹ * ∑ x : BitString m, fail x := by
-      rw [BitString.uniformList, PMF.bind_map, bind_apply_toReal]
-      simp only [Function.comp_apply, sum_uniformOfFintype_toReal_mul,
-        Finset.expect_eq_sum_div_card, fail, Finset.sum_sub_distrib, Finset.sum_const,
+      rw [BitString.uniformList, PMF.bind_map, uniformOfFintype_bind_apply_toReal]
+      simp only [Function.comp_apply, fail, Finset.sum_sub_distrib, Finset.sum_const,
         Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
         Nat.cast_ofNat, nsmul_eq_mul, mul_one]
       field_simp
     rw [hbind_approx, ← mul_assoc]
     congr 1
-    rw [← Real.rpow_natCast 2 m, ← Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2),
-      ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-    ring_nf
+    real_log
   have hbind_pG :
       (((pG.map List.ofFn).bind accept) true).toReal =
         (∑ x ∈ S, (pG x).toReal * (accept (List.ofFn x) true).toReal) +

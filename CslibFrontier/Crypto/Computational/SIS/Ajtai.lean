@@ -10,12 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.SIS.Basic
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Ajtai's hash function and collision finding
@@ -160,12 +156,12 @@ difference of a collision in `[0, β]^m` is a SIS solution with bound `β`. -/
 theorem ajtaiAdvantage_le_sisAdvantage (β : ℕ)
     (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp ((Fin m → ℤ) × (Fin m → ℤ))) :
     ajtaiAdvantage q β F ≤ sisAdvantage q β (collisionToSIS F) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  simp only [ajtaiCollisionExperiment, sisExperiment, collisionToSIS, bind_assoc,
-    ProbComp.eval_bind]
-  exact PMF.bind_apply_mono_on_support _ _ fun A _ =>
-    PMF.bind_apply_mono_on_support _ _ fun ⟨x, y⟩ _ => by
-      by_cases h : IsAjtaiCollision A β x y <;> simp [h, IsAjtaiCollision.isSolution_sub]
+  simp only [ajtaiAdvantage, sisAdvantage, ajtaiCollisionExperiment, sisExperiment,
+    collisionToSIS, bind_assoc, ProbComp.eval_bind]
+  exact Game.succProbability_bind_mono_on_support _ fun A _ =>
+    Game.succProbability_bind_mono_on_support _ fun ⟨x, y⟩ _ => by
+      by_cases h : IsAjtaiCollision A β x y <;>
+        simp [Game.succProbability, h, IsAjtaiCollision.isSolution_sub]
 
 end Experiment
 
@@ -233,19 +229,18 @@ theorem succProbability_collisionGameFor_ajtaiWordHash_le (F : CollisionFinderFo
     Game.succProbability (collisionGameFor (ajtaiSetup P) (ajtaiWordHash P)
         (fun _ d s => s.length == P.m d.secParam) F κ) ≤
       sisAdvantage (P.q κ) (P.β κ) (ajtaiWordCollisionToSIS P F κ) := by
-  refine (Game.succProbability_mono ?_).trans (ajtaiAdvantage_le_sisAdvantage (P.q κ) (P.β κ) _)
-  simp only [collisionGameFor, Game.withSetup, collisionExperiment, ajtaiSetup,
+  refine le_trans ?_ (ajtaiAdvantage_le_sisAdvantage (P.q κ) (P.β κ) _)
+  simp only [collisionGameFor, Game.withSetup, collisionExperiment, ajtaiSetup, ajtaiAdvantage,
     ajtaiCollisionExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
     PMF.bind_map, Function.comp_def]
-  refine PMF.bind_apply_mono_on_support _ _ fun A _ =>
-    PMF.bind_apply_mono_on_support _ _ fun (s₁, s₂) _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun A _ =>
+    Game.succProbability_bind_mono_on_support _ fun (s₁, s₂) _ => ?_
   by_cases hcol : isCollisionFor (ajtaiWordHash P) (fun _ d s => s.length == P.m d.secParam) κ
       ⟨κ, A⟩ s₁ s₂ = true
   · obtain ⟨h₁, h₂, hne, hH⟩ := isCollisionFor_eq_true_iff.mp hcol
     have hA := isAjtaiCollision_binaryVec hβ (beq_iff_eq.mp h₁) (beq_iff_eq.mp h₂) hne hH
     simp only [hcol, hA, decide_true, le_refl]
-  · simp only [Bool.eq_false_iff.mpr hcol, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-      zero_le]
+  · simp [Game.succProbability, Bool.eq_false_iff.mpr hcol]
 
 /-- Subtracting the 0/1 vectors of two words and encoding the result as a SIS answer takes
 polynomial time in the unary length and the two words. -/
@@ -253,15 +248,11 @@ private theorem computableInPolyTime_encodeVec_binaryVec_sub :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
         SIS.encodeVec (binaryVec p.1 p.2.1 - binaryVec p.1 p.2.2))
       (encProd encUnary (encProd encBits encBits)) encBits := by
-  have hbit : ComputableInPolyTime (fun b : Bool => (b.toNat : ℤ)) encBool encIntBin := .of_finite _
   have h : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
       (List.range p.1).map fun i =>
         ((p.2.1.getD i false).toNat : ℤ) - ((p.2.2.getD i false).toNat : ℤ))
-      (encProd encUnary (encProd encBits encBits)) (encList encIntBin) :=
-    ComputableInPolyTime.mapWithInput (encA := encUnary)
-      (f := fun (p : ℕ × List Bool × List Bool) (i : ℕ) =>
-        ((p.2.1.getD i false).toNat : ℤ) - ((p.2.2.getD i false).toNat : ℤ))
-      (by polytime) (by polytime)
+      (encProd encUnary (encProd encBits encBits)) (encList encIntBin) := by
+    realize_ppt
   convert h.encoding_comp using 1
   funext ⟨m, s₁, s₂⟩
   refine congrArg (encList encIntBin) (List.ext_getElem (by simp) fun _ _ _ => ?_)
@@ -273,16 +264,12 @@ theorem isPPT_ajtaiWordCollisionToSIS (hm : ComputableInPolyTime P.m encUnary en
     {F : CollisionFinderFor P.Input}
     (hF : IsPPTOn (encProd encUnary P.encInput) (encProd encBits encBits) fun p => F p.1 p.2) :
     (ajtaiWordCollisionToSIS P F).IsPPT := by
-  have hsec := SISParams.computableInPolyTime_secParam (P := P)
-  have hsub := computableInPolyTime_encodeVec_binaryVec_sub
-  have hpost : ComputableInPolyTime
-      (fun p : P.Input × List Bool × List Bool =>
-        SIS.encodeVec (binaryVec (P.m p.1.secParam) p.2.1 - binaryVec (P.m p.1.secParam) p.2.2))
-      (encProd P.encInput (encProd encBits encBits)) encBits := by polytime
-  exact ((hF.preprocess (prepare := fun x : P.Input => (x.secParam, x)) (by polytime)).map_with
-    (f := fun x w =>
-      SIS.encodeVec (binaryVec (P.m x.secParam) w.1 - binaryVec (P.m x.secParam) w.2)) hpost).congr
-    fun _ => by simp [ajtaiWordCollisionToSIS, collisionToSIS]
+  have _ := SISParams.computableInPolyTime_secParam (P := P)
+  have _ := computableInPolyTime_encodeVec_binaryVec_sub
+  refine (by realize_ppt : IsPPTOn P.encInput encBits fun x =>
+    (fun w => SIS.encodeVec (binaryVec (P.m x.secParam) w.1 - binaryVec (P.m x.secParam) w.2)) <$>
+      F x.secParam x).congr fun _ => by
+    simp [ajtaiWordCollisionToSIS, collisionToSIS]
 
 /-- **Ajtai's hash family is collision resistant under SIS** ([GoldreichGoldwasserHalevi1996],
 Theorem 2, p. 4). Let `P` be a SIS parameter family whose column count `P.m` is computable in

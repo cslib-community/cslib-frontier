@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Ideal UC Secure Function Evaluation with Abort
@@ -341,8 +342,7 @@ private theorem fsfe_single_step_monotone {n : ℕ} {In Out : Type}
           rw [hj] at hi
           cases hi
         · dsimp only
-          rw [Function.update_of_ne hji]
-          exact hj
+          update_simp using hj
       · exact SFEState.Monotone.refl s
     | query => exact SFEState.Monotone.refl s
   · rw [fsfe_handle_inr_run] at hr
@@ -357,8 +357,7 @@ private theorem fsfe_single_step_monotone {n : ℕ} {In Out : Type}
         · subst hji
           simp [Function.update_self]
         · dsimp only
-          rw [Function.update_of_ne hji]
-          exact hj
+          update_simp using hj
       · exact SFEState.Monotone.refl s
     | abort => exact ⟨fun _ _ h => h, fun _ h => h, fun _ => rfl⟩
 
@@ -733,14 +732,12 @@ private theorem sfeCorrupt_input_branch {n : ℕ} {In Out : Type} {C : Finset (F
       · subst hji
         simp [Function.update_self]
       · dsimp only
-        rw [Function.update_of_ne hji, Function.update_of_ne hji]
-        exact h_corrupt j hj
+        update_simp using h_corrupt j hj
     · by_cases hji : j = i
       · subst hji
         simp [Function.update_self]
       · dsimp only
-        rw [Function.update_of_ne hji, Function.update_of_ne hji]
-        exact h_sub j
+        update_simp using h_sub j
   · exact h_refl
 
 private theorem sfeCorruptEquiv_step {n : ℕ} {In Out : Type}
@@ -908,8 +905,7 @@ private theorem sfePreOutputEquiv_step {n : ℕ} {In Out : Type}
           · subst hkj
             simp [Function.update_self]
           · dsimp only
-            rw [Function.update_of_ne hkj, Function.update_of_ne hkj]
-            exact h.honest_delivered_eq k hk
+            update_simp using h.honest_delivered_eq k hk
       · exact ⟨h, fun _ _ => rfl⟩
     | abort =>
       exact ⟨rfl, ⟨h.inputs_corrupt, h.submitted_eq, h.corrupt_undelivered₁,
@@ -2092,8 +2088,7 @@ private theorem otInSFE_step_subBackdoor {M : Type} (κ : ℕ) (C : Finset (Fin 
         · cases hwf : sim.wf0 C && sim.wf1 C <;>
             · simp only [sim', ot', h10, ↓reduceIte, hwf, Bool.false_eq_true]
               exact ⟨h.in_corrupt, h.in_honest,
-                by simpa only [sfe', Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1)] using
-                  h.del0_eq,
+                by simpa only [sfe', Cslib.Tactic.UpdateSimp.reduceUpdate] using h.del0_eq,
                 by simp [sfe'], h.aborted_eq, fun _ => hall, fun _ => hall,
                 by simp [sfe', hwfAnd.symm.trans hwf, h.ot_delivered_eq, Bool.and_assoc],
                 by simp [sfe', hnotAb, h.ot_aborted_eq]⟩
@@ -2250,22 +2245,20 @@ theorem otSFE_selective_deliver_zero {M : Type} (msgs : OTMessages M) (b : Bool)
     { inputs := Function.update (Function.update (fun _ : Fin 2 => none) 0
         (some (Sum.inl msgs))) 1 (some (Sum.inr b)) }
   have hall : sAll.allSubmitted = true := by
-    simp [sAll, SFEState.allSubmitted, Fin.forall_fin_two, Function.update_self,
-      Function.update_of_ne]
+    simp [sAll, SFEState.allSubmitted, Fin.forall_fin_two]
   let sDel0 : SFEState 2 (OTMessages M ⊕ Bool) :=
     { sAll with delivered := Function.update (fun _ : Fin 2 => false) 0 true }
   let sDel0Ab : SFEState 2 (OTMessages M ⊕ Bool) := { sDel0 with aborted := true }
   simp only [Machine.run, Machine.link, otSFE, IdealFunctionality.toProtocol, fsfe, SFEState.input,
     SFEState.backdoor, StateT.run, ProbOracleComp.sample_pure, Option.isNone_none, ↓reduceIte,
-    Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0), pure_bind, Machine.runFrom_bind,
+    Cslib.Tactic.UpdateSimp.reduceUpdate, pure_bind, Machine.runFrom_bind,
     Machine.runFrom_query, Machine.runFrom_pure, Machine.closeProgram_map,
     Machine.closeProgram_pure, ProbComp.eval_map, ProbComp.eval_pure]
   erw [hall]
   simp only [Bool.not_false, Bool.and_self, ↓reduceIte, PMF.pure_map]
-  simp only [SFEState.partyOutput, Function.update_self,
-    Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0),
-    Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1), SFEState.eval?, Fin.forall_fin_two,
-    Option.isSome_some, and_self, ↓reduceDIte, otEvalFn, ↓reduceIte, Option.map_some]
+  simp only [SFEState.partyOutput, Cslib.Tactic.UpdateSimp.reduceUpdate, SFEState.eval?,
+    Fin.forall_fin_two, Option.isSome_some, and_self, ↓reduceDIte, otEvalFn, ↓reduceIte,
+    Option.map_some]
   rfl
 
 end Cslib.Crypto.Protocols.UC

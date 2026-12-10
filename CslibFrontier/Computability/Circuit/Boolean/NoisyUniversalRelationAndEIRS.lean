@@ -19,6 +19,7 @@ public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.Rectangle
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
@@ -550,12 +551,9 @@ private theorem parityHash1_update_of_padBit_false {n : ℕ}
     parityHash1 (Function.update m j₀ (!m j₀)) lo len z = parityHash1 m lo len z := by
   simp only [parityHash1]
   congr 3
-  ext j
-  simp only [mem_filter, mem_univ, true_and]
-  by_cases hj : j = j₀
-  · subst hj
-    simp [hz]
-  · simp [Function.update_of_ne hj]
+  exact Finset.filter_apply_update_of_iff univ (i := j₀)
+    (fun j b => lo ≤ j.val ∧ j.val < lo + len ∧ b = true ∧ padBit z j = true) m (!m j₀)
+    (by simp [hz])
 
 private theorem parityHash1_update_of_padBit_true {n : ℕ}
     (m : BitString (2 ^ Nat.clog 2 n)) (lo len : ℕ) (z : BitString n)
@@ -569,28 +567,18 @@ private theorem parityHash1_update_of_padBit_true {n : ℕ}
     have hc : c % 2 = 0 ∨ c % 2 = 1 := Nat.mod_two_eq_zero_or_one c
     rcases hc with h | h <;> simp [Nat.add_mod, h]
   cases hm : m j₀
-  · have hnot : j₀ ∉ S m := by
-      simp [S, hm]
-    have hins : S (Function.update m j₀ (!false)) = insert j₀ (S m) := by
-      ext j
-      simp only [S, mem_insert, mem_filter, mem_univ, true_and]
-      by_cases hj : j = j₀
-      · subst hj
-        simp [hlo, hhi, hm, hz]
-      · simp [hj]
+  · have hins : S (Function.update m j₀ (!false)) = insert j₀ (S m) :=
+      Finset.filter_apply_update_of_pos (mem_univ j₀)
+        (fun j b => lo ≤ j.val ∧ j.val < lo + len ∧ b = true ∧ padBit z j = true) m (!false)
+        ⟨hlo, hhi, rfl, hz⟩
     change ((S (Function.update m j₀ (!false))).card % 2 == 1) = !((S m).card % 2 == 1)
-    rw [hins, card_insert_of_notMem hnot, hflip]
-  · have hnot : j₀ ∉ S (Function.update m j₀ (!true)) := by
-      simp [S]
-    have hins : S m = insert j₀ (S (Function.update m j₀ (!true))) := by
-      ext j
-      simp only [S, mem_insert, mem_filter, mem_univ, true_and]
-      by_cases hj : j = j₀
-      · subst hj
-        simp [hlo, hhi, hm, hz]
-      · simp [hj]
+    rw [hins, card_insert_of_notMem (by simp [S, hm]), hflip]
+  · have hcard : (S (Function.update m j₀ (!true))).card + 1 = (S m).card :=
+      Finset.card_filter_apply_update_of_neg_of_pos (mem_univ j₀)
+        (fun j b => lo ≤ j.val ∧ j.val < lo + len ∧ b = true ∧ padBit z j = true) m (!true)
+        (by simp) ⟨hlo, hhi, hm, hz⟩
     change ((S (Function.update m j₀ (!true))).card % 2 == 1) = !((S m).card % 2 == 1)
-    rw [hins, card_insert_of_notMem hnot, hflip, Bool.not_not]
+    rw [← hcard, hflip, Bool.not_not]
 
 private theorem two_mul_card_parityHash1_eq {n : ℕ} (lo len : ℕ)
     {x y : BitString n} (hdiff : intervalDiffers x y lo len) :

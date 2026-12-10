@@ -94,20 +94,15 @@ private theorem map_formalEqParityFactor {n' : ℕ} (dDen : ℤ) (k' ℓ : ℕ)
 private noncomputable def gradedDegSubring (n' : ℕ) :
     Subring (Polynomial (MvPolynomial (Fin n') ℤ)) where
   carrier := {Q | ∀ j, (Q.coeff j).totalDegree ≤ j}
-  mul_mem' {P Q} hP hQ j := by
-    rw [Polynomial.coeff_mul]
-    total_degree
-  one_mem' j := by rw [Polynomial.coeff_one]; split_ifs <;> simp
-  add_mem' {P Q} hP hQ j := by
-    rw [Polynomial.coeff_add]
-    exact (MvPolynomial.totalDegree_add _ _).trans (max_le (hP j) (hQ j))
+  mul_mem' {P Q} hP hQ j := by total_degree [Polynomial.coeff_mul]
+  one_mem' j := by total_degree [Polynomial.coeff_one]
+  add_mem' {P Q} hP hQ j := by total_degree [Polynomial.coeff_add]
   zero_mem' j := by simp
-  neg_mem' {P} hP j := by rw [Polynomial.coeff_neg, MvPolynomial.totalDegree_neg]; exact hP j
+  neg_mem' {P} hP j := by total_degree [Polynomial.coeff_neg]
 
 private theorem const_mem_gradedDegSubring (n' : ℕ) (c : ℤ) :
     Polynomial.C (MvPolynomial.C c) ∈ gradedDegSubring n' := fun j => by
-  rw [Polynomial.coeff_C]
-  split_ifs <;> total_degree
+  total_degree [Polynomial.coeff_C]
 
 private theorem formalClearedMonomialSum_mem_gradedDegSubring {n' : ℕ} (dDen : ℤ) (k' : ℕ)
     (rows : Fin n' → Fin n' → Polynomial ℤ) (node : ℤ) (x : BitString n')

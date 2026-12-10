@@ -275,15 +275,12 @@ theorem exec {w N count cap : ℕ} (L : Layout) (widths : Fin N → ℕ)
     ⟨0, Nat.zero_le _, by simp [initial], by simp [initial, bitOffset],
       by simp [initial, outputAt, outPtr],
       by simp [initial, remaining], rfl, rfl, rfl, rfl, rfl, by simp, fun _ _ => rfl⟩
-  refine WP.exists_execWithin ?_
   unfold code
-  refine WP.loop_invariant (T := 11 * cap + 20) I (fun x => x.regs remaining) xStart
-    (fun v m hx hgo => ?_) fun v m hyInv hStop => ?_
-  · set x := Data.havoc body (initial L count mem) v m
+  wram_loop_invariant I measure (fun x => x.regs remaining) cost (11 * cap + 20)
+  · intro v m hx hgo
+    set x := Data.havoc body (initial L count mem) v m
     obtain ⟨k, hk, hsel, hp, ho, hn, ht, hs, hPitch', h0, h1, written, frame⟩ := hx
-    have hklt : k < count := by
-      change x.regs zero < x.regs remaining at hgo
-      omega
+    have hklt : k < count := by omega
     let i : Fin count := ⟨k, hklt⟩
     have offsetNext : bitOffset size (k + 1) = bitOffset size k + size i :=
       bitOffset_next size i
@@ -292,13 +289,15 @@ theorem exec {w N count cap : ℕ} (L : Layout) (widths : Fin N → ℕ)
       exact (Nat.add_le_add_left (bitOffset_mono size (show k + 1 ≤ count by omega)) _).trans
         hPayload
     have tableAddr := hTable (selector i)
+    have hxmem : x.mem = m := Data.havoc_mem ..
     have readSel : x.mem (x.regs selectPtr) = (selector i).val :=
-      hsel.symm ▸ (frame _ (fun j _ => before _ (by omega) j)).trans (hNumberRead i)
+      hsel.symm ▸ (hxmem ▸ frame _ (fun j _ => before _ (by omega) j)).trans (hNumberRead i)
     have readTable : x.mem (x.regs tableReg + (selector i).val * x.regs stride) = size i :=
-      ht.symm ▸ hs.symm ▸ (frame _ (fun j _ => before _ tableAddr j)).trans
+      ht.symm ▸ hs.symm ▸ (hxmem ▸ frame _ (fun j _ => before _ tableAddr j)).trans
         (hTableRead (selector i))
     have hLit : ∀ j : Fin (size i), x.mem (x.regs bitPtr + j.val) = (fields i j).toNat := fun j =>
-      hp.symm ▸ (frame _ (fun q _ => before _ (by have := j.isLt; omega) q)).trans (hRead i j)
+      hp.symm ▸ (hxmem ▸ frame _ (fun q _ => before _ (by have := j.isLt; omega) q)).trans
+        (hRead i j)
     have plusOut : outputAt k + L.pitch = outputAt (k + 1) := by
       simp only [outputAt, Nat.succ_mul, Nat.add_assoc]
     have outputFit : Fits w (x.regs outPtr + x.regs pitchReg) := by
@@ -306,23 +305,22 @@ theorem exec {w N count cap : ℕ} (L : Layout) (widths : Fin N → ℕ)
       rw [ho, hPitch', plusOut]
       dsimp only [outputAt]
       fits [hmul]
-    obtain ⟨y, hy, hNewSel, hNewBit, hNewOut, hNewRem, hNewTab, hNewStride, hNewPitch, hNewZero,
-      hNewOne, hmSelf, hmNe⟩ := step_exec x (fields i) hTwo ((hSizes i).trans hCap) h1 readSel
+    wram_call (step_exec x (fields i) hTwo ((hSizes i).trans hCap) h1 readSel
       readTable (by rw [ht, hs]; fits) (by fits) (by rw [hp]; fits [hEndBit]) outputFit
-      (by omega) (by fits) hLit
-    refine WP.of_execWithin (hy.mono (by have := hSizes i; dsimp [size] at *; omega))
-      ⟨le_rfl, ⟨k + 1, by omega, by omega, by rw [hNewBit, hp, offsetNext, Nat.add_assoc]; rfl,
+      (by omega) (by fits) hLit)
+      with y ⟨hNewSel, hNewBit, hNewOut, hNewRem, hNewTab, hNewStride, hNewPitch, hNewZero,
+        hNewOne, hmSelf, hmNe⟩
+    refine ⟨by have := hSizes i; dsimp [size] at *; omega,
+      ⟨k + 1, by omega, by omega, by rw [hNewBit, hp, offsetNext, Nat.add_assoc]; rfl,
         by rw [hNewOut, ho, hPitch', plusOut], by omega, hNewTab.trans ht, hNewStride.trans hs,
         hNewPitch.trans hPitch', hNewZero.trans h0, hNewOne, fun j hj => ?_, fun a ha => ?_⟩,
-        by omega⟩
+      by omega⟩
     · by_cases he : j.val = k
       · obtain rfl : j = i := Fin.ext he
         exact ho ▸ hmSelf
-      · exact (hmNe _ (ho ▸ ne_of_lt (inc _ _ (by omega)))).trans (written j (by omega))
-    · exact (hmNe a (ho ▸ ha k (by omega))).trans (frame a fun j hj => ha j (by omega))
-  · obtain ⟨k, hk, _, _, _, hlen, _, _, _, hzero, _, hWritten, frame⟩ := hyInv
-    change ¬(Data.havoc body (initial L count mem) v m).regs zero <
-      (Data.havoc body (initial L count mem) v m).regs remaining at hStop
+      · exact (hmNe _ (ho ▸ ne_of_lt (inc _ _ (by omega)))).trans (hxmem ▸ written j (by omega))
+    · exact (hmNe a (ho ▸ ha k (by omega))).trans (hxmem ▸ frame a fun j hj => ha j (by omega))
+  · intro v m ⟨k, hk, _, _, _, hlen, _, _, _, hzero, _, hWritten, frame⟩ hStop
     obtain rfl : k = count := by omega
     exact ⟨le_rfl, fun i => hWritten i i.isLt, fun a ha => frame _ fun j hj => ha ⟨j, hj⟩⟩
 

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.IsChain
 import CslibFrontier.Tactic.PolyTime
 
@@ -97,7 +98,8 @@ encoded length `n`: a path on `k` vertices extends to an ordering of the declare
 first `k` entries of such an ordering form a path when there are `k` of them and consecutive ones
 are adjacent. -/
 theorem isVerifier :
-    IsVerifier encLongPath (Polynomial.X ^ 2) verifier LongPath := by
+    ∀ a, a ∈ LongPath ↔ ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encLongPath a).length ∧
+      verifier (a, w) = true := by
   have h := Graph.isVerifier_verifyOrdering (enc := encLongPath)
     (V := fun x : LongPathInstance => x.graph.vertices)
     (check := fun x p =>
@@ -146,7 +148,7 @@ theorem computableInPolyTime_verifier :
 
 /-- **k-Path belongs to `NP`.** -/
 theorem mem_NP : LongPath ∈ NP encLongPath :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end LongPath
 
@@ -171,18 +173,12 @@ private theorem computableInPolyTime_copyLabel {γ : Type} {enc : γ ↪ List Bo
     {G : γ → Graph} {i v : γ → ℕ} (hG : ComputableInPolyTime G enc encGraph)
     (hi : ComputableInPolyTime i enc encUnary) (hv : ComputableInPolyTime v enc encNat) :
     ComputableInPolyTime (fun c => copyLabel (G c) (i c) (v c)) enc encNat := by
-  have h : ComputableInPolyTime (fun c => copyLabel (G c) (i c) (v c)) enc encUnary := by
-    polytime [copyLabel]
-  exact unary_to_binary.comp h
+  polytime [copyLabel]
 
 /-- Building a pendant copy is polynomial-time, with the copy index in unary. -/
 theorem computableInPolyTime_pendantCopy :
     ComputableInPolyTime (fun p : PathInstance × ℕ => pendantCopy p.1 p.2)
       (encProd encPathInstance encUnary) encGraph := by
-  have h0 : ComputableInPolyTime (fun p : PathInstance × ℕ => Nat.pair p.2 0)
-      (encProd encPathInstance encUnary) encNat := unary_to_binary.comp (by polytime)
-  have h1 : ComputableInPolyTime (fun p : PathInstance × ℕ => Nat.pair p.2 1)
-      (encProd encPathInstance encUnary) encNat := unary_to_binary.comp (by polytime)
   unfold pendantCopy
   exact encGraph_mk_polyTime (by polytime) (by polytime)
 
@@ -379,13 +375,9 @@ private theorem mem_HamPath_of_mem_LongPath
     (h : ⟨pendantCopy ⟨G, s, t⟩ i, G.distinctVertices.length + 2⟩ ∈ LongPath) :
     (⟨G, s, t⟩ : PathInstance) ∈ HamPath := by
   obtain ⟨q, ⟨hnd, hV, hch⟩, hlen⟩ := mem_LongPath_iff.1 h
-  have hfin : q.toFinset = (pendantCopy ⟨G, s, t⟩ i).vertices.toFinset := by
-    refine Finset.eq_of_subset_of_card_le
-      (fun w hw => List.mem_toFinset.2 (hV w (List.mem_toFinset.1 hw))) ?_
-    rw [card_pendantCopy, List.toFinset_card_of_nodup hnd, hlen]
-  have hmem : ∀ w ∈ (pendantCopy ⟨G, s, t⟩ i).vertices, w ∈ q := fun w hw => by
-    rw [← List.mem_toFinset, hfin, List.mem_toFinset]
-    exact hw
+  have hmem : ∀ w ∈ (pendantCopy ⟨G, s, t⟩ i).vertices, w ∈ q := fun w hw =>
+    hnd.mem_of_subset_of_card_le_length (fun x hx => List.mem_toFinset.2 (hV x hx))
+      (by rw [card_pendantCopy, hlen]) (List.mem_toFinset.2 hw)
   have hcov : ∀ v ∈ G.vertices, copyLabel G i v ∈ q := fun v hv =>
     hmem _ (mem_pendantCopy_fst.2 (Or.inr (Or.inr ⟨v, hv, rfl⟩)))
   have hend0 := hch.head?_eq_or_getLast?_eq_of_rel_eq hnd (hmem _ pair_zero_mem_pendantCopy)
@@ -469,16 +461,11 @@ end HamPath
 Hamiltonian path from `s` to `t` exactly when its pendant copy has a path on two more vertices than
 the graph has. -/
 theorem LongPath_npHard : NPHard encLongPath LongPath := by
-  have hk : ComputableInPolyTime (fun x : PathInstance => x.graph.distinctVertices.length + 2)
-      encPathInstance encNat := by
-    have := Graph.computableInPolyTime_distinctVertices
-    exact unary_to_binary.comp (by polytime)
-  have hf : ComputableInPolyTime (fun x : PathInstance => HamPath.pendantCopy x 0)
-      encPathInstance encGraph := by
-    have := HamPath.computableInPolyTime_pendantCopy
-    polytime
-  exact HamPath_npHard.trans ⟨_, encLongPath_mk_polyTime hf hk,
-    fun ⟨_, _, _⟩ => HamPath.pendantCopy_mem_LongPath_iff.symm⟩
+  have _ := Graph.computableInPolyTime_distinctVertices
+  have _ := HamPath.computableInPolyTime_pendantCopy
+  exact HamPath_npHard.trans
+    ⟨fun x => ⟨HamPath.pendantCopy x 0, x.graph.distinctVertices.length + 2⟩,
+      by polytime, fun ⟨_, _, _⟩ => HamPath.pendantCopy_mem_LongPath_iff.symm⟩
 
 /-- **k-Path is `NP`-complete**, with the target `k` in binary. -/
 theorem LongPath_npComplete : NPComplete encLongPath LongPath :=

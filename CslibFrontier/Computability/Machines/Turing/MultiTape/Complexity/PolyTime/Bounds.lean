@@ -21,6 +21,8 @@ from its actual polynomial clocks; it does not use a higher normal-form calculus
 
 * `ComputableInTimeAndSpace.computableInPolyTime`: polynomial time suffices at arbitrary space.
 * `ComputableInPolyTime.exists_degree`: fixed resource and independent output degrees exist.
+* `Turing.MultiTapeTM.computableInPolyTime_exists_timeAndSpace`: extract uniform explicit
+  `ComputableInTimeAndSpace` bounds `c * ((encIn a).length + 1) ^ d` from `ComputableInPolyTime`.
 -/
 
 public section
@@ -53,5 +55,16 @@ theorem ComputableInPolyTime.exists_degree (h : ComputableInPolyTime f encIn enc
       (fun a => s (encIn a).length) ds := ⟨cs, fun a => hs _⟩
   exact ⟨max dt ds, dt, ⟨⟨_, _, htime.mono_deg (le_max_left _ _),
     hspace.mono_deg (le_max_right _ _), h⟩, htime.mono h.length_le⟩⟩
+
+/-- Unwrap a `ComputableInPolyTime` witness into a uniform `ComputableInTimeAndSpace` witness
+with explicit polynomial constants `(c, d)` in `((encIn a).length + 1)`. -/
+theorem computableInPolyTime_exists_timeAndSpace (h : ComputableInPolyTime f encIn encOut) :
+    ∃ c d : ℕ, ComputableInTimeAndSpace f encIn encOut
+      (fun a => c * ((encIn a).length + 1) ^ d)
+      (fun a => c * ((encIn a).length + 1) ^ d) := by
+  obtain ⟨t, s, ht, hs, hcomp⟩ := h.exists_bounds
+  obtain ⟨c, d, hmax⟩ := polynomiallyBounded_iff_le.mp (ht.max hs)
+  exact ⟨c, d, hcomp.mono (fun a => (le_max_left _ _).trans (hmax _))
+    (fun a => (le_max_right _ _).trans (hmax _))⟩
 
 end Turing.MultiTapeTM

@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Exact `0`-query bound and fixed-hash collision forgery witness for BLS signatures
@@ -119,22 +121,18 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_zeroSig_eq (P : PairingGrou
       · intro γ hγ; simp [hγ, hα]
   have hprob : eufCmaGame (P.blsTypedROMScheme d) (P.blsZeroSigForger d mStar) true =
       ((2 * q - 1 : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 2 := by
-    rw [heq, PMF.bind_apply, tsum_fintype]
-    simp_rw [hinner, PMF.uniformOfFintype_apply, ZMod.card]
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod q))]
-    simp only [↓reduceIte, mul_one]
-    have hrest : ∑ x ∈ Finset.univ.erase (0 : ZMod q),
-        (q : ℝ≥0∞)⁻¹ * (if x = 0 then (1 : ℝ≥0∞) else (q : ℝ≥0∞)⁻¹) =
-        ((q - 1 : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) := by
-      rw [Finset.sum_congr rfl (g := fun _ => (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) fun x hx => by
-          simp [(Finset.mem_erase.mp hx).1],
-        Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
-        ZMod.card, nsmul_eq_mul]
-    rw [hrest]
+    rw [heq, PMF.uniformOfFintype_bind_apply, ZMod.card]
+    simp_rw [hinner]
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod q)), ite_eq_left rfl,
+      Finset.sum_congr rfl (g := fun _ => (q : ℝ≥0∞)⁻¹) fun x hx =>
+        ite_eq_right (Finset.mem_erase.mp hx).1,
+      Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
+      ZMod.card, nsmul_eq_mul, mul_add, mul_one]
     nth_rw 1 [show (q : ℝ≥0∞)⁻¹ = (q : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) by
       rw [← mul_assoc, ENNReal.mul_inv_cancel hq_ne hq_top, one_mul]]
-    rw [← add_mul, ← Nat.cast_add, show q + (q - 1) = 2 * q - 1 by omega,
-      div_eq_mul_inv, sq, ENNReal.mul_inv (Or.inl hq_ne) (Or.inl hq_top)]
+    rw [mul_left_comm (q : ℝ≥0∞)⁻¹, ← add_mul, ← Nat.cast_add,
+      show q + (q - 1) = 2 * q - 1 by omega, div_eq_mul_inv, sq,
+      ENNReal.mul_inv (Or.inl hq_ne) (Or.inl hq_top)]
   apply ENNReal.coe_injective
   rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), hprob,
     ENNReal.coe_div (by exact_mod_cast pow_ne_zero 2 (P.G₀.prime_order d).ne_zero)]
@@ -199,15 +197,12 @@ theorem succProbability_blsFixedHashScheme_collapsed_eq_one (P : PairingGroupFam
     Game.succProbability (eufCmaGame (P.blsFixedHashScheme d H)
       (P.blsCollapsedHashForger d m₀ m₁)) = 1 := by
   let _ : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  have hgame : eufCmaGame (P.blsFixedHashScheme d H)
-      (P.blsCollapsedHashForger d m₀ m₁) = PMF.pure true := by
-    simp only [eufCmaGame, blsFixedHashScheme, blsCollapsedHashForger, handler,
-      interp_norm, pmf_norm]
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun α _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp [StateT.run, pmf_norm, hcoll, map_smul, hne.symm]
-  rw [hgame]
-  simp [Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [eufCmaGame, blsFixedHashScheme, blsCollapsedHashForger, handler,
+    interp_norm, pmf_norm]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun α _ => ?_).trans
+    (PMF.bind_const _ _)
+  simp [StateT.run, pmf_norm, hcoll, map_smul, hne.symm]
 
 end PairingGroupFamily
 

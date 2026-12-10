@@ -21,13 +21,14 @@ import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Sparse
 import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Syntax
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Optimal correlated equilibria in succinct games: compact symmetric LP and `NP`-hardness
@@ -251,45 +252,9 @@ omit [Fintype A] in
 permutation. -/
 theorem profileSym_eq_iff_exists_perm (s₁ s₂ : ι → A) :
     profileSym s₁ = profileSym s₂ ↔ ∃ π : Equiv.Perm ι, s₁ ∘ π = s₂ := by
-  classical
-  constructor
-  · intro heq
-    have hcount : ∀ a : A, Fintype.card {i : ι // s₂ i = a} = Fintype.card {i : ι // s₁ i = a} := by
-      intro a
-      have hc := congrArg (fun x : Sym A (Fintype.card ι) => Multiset.count a x.val) heq
-      have hcard (s : ι → A) :
-          Multiset.count a (Finset.univ.val.map s) = Fintype.card {i : ι // s i = a} := by
-        rw [Multiset.count_map, Fintype.card_subtype]
-        change (univ.filter fun i : ι => a = s i).card = (univ.filter fun i : ι => s i = a).card
-        exact congrArg Finset.card (Finset.filter_congr fun i _ => eq_comm)
-      dsimp only [profileSym] at hc
-      rw [hcard s₁, hcard s₂] at hc
-      exact hc.symm
-    let e (a : A) : {i : ι // s₂ i = a} ≃ {i : ι // s₁ i = a} :=
-      Fintype.equivOfCardEq (hcount a)
-    let π : Equiv.Perm ι :=
-      (Equiv.sigmaFiberEquiv s₂).symm.trans
-        ((Equiv.sigmaCongrRight e).trans (Equiv.sigmaFiberEquiv s₁))
-    refine ⟨π, funext fun i => ?_⟩
-    exact (e (s₂ i) ⟨i, rfl⟩).property
-  · rintro ⟨π, rfl⟩
-    apply Subtype.ext
-    dsimp only [profileSym]
-    rw [← Multiset.map_map]
-    congr 1
-    ext i
-    rw [Multiset.count_map, Multiset.count_univ]
-    have hcard : (Multiset.filter (fun x => i = π x) Finset.univ.val).card = 1 := by
-      have : Multiset.filter (fun x => i = π x) Finset.univ.val = {π.symm i} := by
-        ext x
-        rw [Multiset.count_filter, Multiset.count_univ, Multiset.count_singleton]
-        by_cases hx : x = π.symm i
-        · subst hx; simp
-        · have hne : i ≠ π x := fun h => hx ((π.symm_apply_eq).2 h).symm
-          simp [hx, hne]
-      rw [this]
-      simp
-    exact hcard.symm
+  rw [← Sym.coe_injective.eq_iff]
+  simpa only [profileSym, Sym.coe_mk, eq_comm (a := Finset.univ.val.map s₁), funext_iff,
+    Function.comp_apply] using (Equiv.exists_apply_eq_iff_map_univ_eq (f := s₂) (g := s₁)).symm
 
 omit [Fintype A] in
 /-- Every action multiset `h : Sym A (Fintype.card ι)` is realized by at least one pure profile. -/
@@ -498,13 +463,8 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
         simp only [hw_perm π s, Function.comp_apply, h1, h2, hπj]
       have hsum_R : ∑ j : ι, R j ≤ 0 := by
         have hswap : ∑ j : ι, R j = ∑ h, q h * symRegret G a b h := by
-          dsimp only [R]
-          rw [sum_comm]
-          calc ∑ s : ι → A, ∑ j : ι,
-                w s * (if s j = a then G.cost j s - G.cost j (update s j b) else 0)
-              = ∑ s : ι → A, w s * symRegret G a b (profileSym s) :=
-                sum_congr rfl fun s _ => by rw [← mul_sum, sum_regret_eq_symRegret hG a b s]
-            _ = ∑ h, q h * symRegret G a b h := hw_sum_fiber (symRegret G a b)
+          rw [← hw_sum_fiber]
+          sum_ring [R, ← sum_regret_eq_symRegret hG a b]
         rw [hswap]
         exact hq_ce a b
       have hcard_mul : (Fintype.card ι : ℝ) * R i ≤ 0 := by
@@ -515,12 +475,11 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
       have hR_rew : R i =
           (∑ s : ι → A, σ.weights s * if s i = a then G.cost i s else 0) -
           (∑ s : ι → A, σ.weights s * if s i = a then G.cost i (update s i b) else 0) := by
-        dsimp only [R]
-        rw [← sum_sub_distrib]
-        exact sum_congr rfl fun s _ => by
-          have : σ.weights s = w s := by simp [σ]
-          rw [this]
+        have hσ (s : ι → A) : σ.weights s = w s := by simp [σ]
+        have hite (p : Prop) [Decidable p] (x y : ℝ) :
+            (if p then x - y else 0) = (if p then x else 0) - if p then y else 0 := by
           split_ifs <;> ring
+        sum_ring [R, hσ, hite]
       linarith
     · rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
       have hsum_obj : ∑ s : ι → A, σ.weights s * obj s = ∑ h, q h * obj (repProfile h) := by

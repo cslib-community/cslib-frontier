@@ -15,10 +15,10 @@ public import Mathlib.Algebra.Polynomial.BigOperators
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.Data.Int.ModEq
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Degree.SmallDegree
 import Mathlib.Algebra.Ring.Int.Parity
 import Mathlib.Data.Nat.Choose.Bounds
@@ -619,31 +619,24 @@ theorem totalDegree_evalInt_of_natDegree_le_one {σ R : Type*} [CommRing R] {q :
     (evalInt y q).totalDegree ≤ d := by
   rw [evalInt, eq_X_add_C_of_natDegree_le_one hq, eval₂_add, eval₂_mul, eval₂_X, eval₂_C, eval₂_C]
   simp only [eq_intCast, ← zsmul_one, smul_mul_assoc, one_mul]
-  exact (MvPolynomial.totalDegree_add _ _).trans (max_le
-    ((MvPolynomial.totalDegree_smul_le _ _).trans hy)
-    ((MvPolynomial.totalDegree_smul_le _ _).trans (by simp)))
+  total_degree
 
 /-- Evaluating `hPoly = X ^ 2 - X` at `y : MvPolynomial σ R` of total degree at most `d` gives
 a polynomial of total degree at most `2 * d`. -/
 theorem totalDegree_evalInt_hPoly_le {σ R : Type*} [CommRing R] {y : MvPolynomial σ R} {d : ℕ}
     (hy : y.totalDegree ≤ d) :
     (evalInt y hPoly).totalDegree ≤ 2 * d := by
-  rw [evalInt_hPoly]
-  refine (MvPolynomial.totalDegree_sub (y ^ 2) y).trans (max_le ?_ (hy.trans (by omega)))
-  exact (MvPolynomial.totalDegree_pow y 2).trans (Nat.mul_le_mul_left 2 hy)
+  total_degree [evalInt_hPoly]
 
 /-- For `y : MvPolynomial σ R` of total degree at most `d`, the `V ^ s`-coefficient of
 `parityFactor ℓ y` has total degree at most `d + 2 * d * s`. -/
 theorem totalDegree_coeff_parityFactor_le {σ R : Type*} [CommRing R] (ℓ : ℕ)
     {y : MvPolynomial σ R} {d : ℕ} (hy : y.totalDegree ≤ d) (s : ℕ) :
     ((parityFactor ℓ y).coeff s).totalDegree ≤ d + 2 * d * s := by
-  rw [coeff_parityFactor]
-  split_ifs with hs
-  · exact (MvPolynomial.totalDegree_mul _ _).trans (add_le_add
-      (totalDegree_evalInt_of_natDegree_le_one (natDegree_parityBaseDigit_le ℓ s) hy)
-      ((MvPolynomial.totalDegree_pow _ s).trans
-        ((Nat.mul_le_mul_left s (totalDegree_evalInt_hPoly_le hy)).trans_eq (by ring))))
-  · simp only [MvPolynomial.totalDegree_zero, zero_le]
+  total_degree [coeff_parityFactor,
+    totalDegree_evalInt_of_natDegree_le_one (natDegree_parityBaseDigit_le ℓ s) hy,
+    totalDegree_evalInt_hPoly_le hy]
+  nlinarith
 
 /-- Graded total-degree bounds `totalDegree (coeff s) ≤ M + 2 * d * s` add in the offset `M`
 under multiplication in `(MvPolynomial σ R)[X]`. -/
@@ -652,10 +645,8 @@ theorem totalDegree_coeff_mul_le {σ R : Type*} [CommRing R] {P Q : (MvPolynomia
     (hP : ∀ s, (P.coeff s).totalDegree ≤ M₁ + 2 * d * s)
     (hQ : ∀ s, (Q.coeff s).totalDegree ≤ M₂ + 2 * d * s) (s : ℕ) :
     ((P * Q).coeff s).totalDegree ≤ (M₁ + M₂) + 2 * d * s := by
-  rw [coeff_mul]
-  refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun ij hij =>
-    (MvPolynomial.totalDegree_mul _ _).trans ?_)
-  linarith [hP ij.1, hQ ij.2, congr_arg (2 * d * ·) (mem_antidiagonal.1 hij)]
+  total_degree [coeff_mul]
+  linarith [congr_arg (2 * d * ·) (mem_antidiagonal.1 ‹_›)]
 
 /-- **Lemma 5.2 (graded total-degree bound)**: if every `y i` (`i ∈ I`) has multivariate total
 degree at most `d`, then the `V ^ s`-coefficient of `∏ i ∈ I, parityFactor ℓ (y i)` has total
@@ -665,9 +656,7 @@ theorem totalDegree_coeff_prod_parityFactor_le {ι σ R : Type*} [CommRing R] (I
     ((∏ i ∈ I, parityFactor ℓ (y i)).coeff s).totalDegree ≤ d * (#I + 2 * s) := by
   classical
   induction I using Finset.induction_on generalizing s with
-  | empty =>
-    rw [prod_empty, coeff_one]
-    split_ifs <;> simp
+  | empty => total_degree [prod_empty, coeff_one]
   | insert a I ha ih =>
     rw [prod_insert ha, card_insert_of_notMem ha]
     refine (totalDegree_coeff_mul_le (M₁ := d) (M₂ := d * #I) (d := d)
@@ -691,8 +680,7 @@ theorem totalDegree_sumCoeffsBelow_prod_parityFactor_le {ι σ R : Type*} [CommR
     (hy : ∀ i ∈ I, (y i).totalDegree ≤ d) :
     (sumCoeffsBelow ℓ (∏ i ∈ I, parityFactor ℓ (y i))).totalDegree ≤
       d * (#I + 2 * (ℓ - 1)) := by
-  rw [sumCoeffsBelow]
-  exact (MvPolynomial.totalDegree_finsetSum _ _).trans
-    (Finset.sup_le fun s hs => totalDegree_coeff_prod_parityFactor_le_of_lt I (mem_range.1 hs) hy)
+  total_degree [sumCoeffsBelow]
+  exact totalDegree_coeff_prod_parityFactor_le_of_lt I (mem_range.1 ‹_›) hy
 
 end Polynomial

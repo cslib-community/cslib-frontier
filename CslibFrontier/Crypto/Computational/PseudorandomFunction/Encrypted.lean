@@ -20,10 +20,6 @@ independently keyed PRF on its digest gives a PRF on bounded whole-block message
 give empty replies to malformed messages. The encrypted function accepts the empty word.
 The inner prefix-free PRF game accepts nonempty queries only.
 
-## Main definitions
-
-* `Cslib.Crypto.PRF.IsBlockExtendableOn`: appending a common block preserves digest equality.
-
 ## Main results
 
 * `Cslib.Crypto.PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable`: Theorem 6.5
@@ -38,15 +34,6 @@ namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
 open scoped NNReal
-
-/-- Block extendability as in Definition 6.4 of [BonehShoup2023], v0.6, §6.5, printed p. 231.
-Appending the same whole block to two valid messages that collide preserves their collision.
-The validity test describes the smaller domain, before appending the block. -/
-@[expose] def PRF.IsBlockExtendableOn (blockWidth : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
-    (family : List Bool → List Bool → List Bool) : Prop :=
-  ∀ ⦃key left right block⦄, valid key.length left = true → valid key.length right = true →
-    block.length = blockWidth key.length → family key left = family key right →
-    family key (left ++ block) = family key (right ++ block)
 
 private theorem multiQueryGame_guardBlockWidth {width ℓ : ℕ → ℕ}
     (PF : List Bool → List Bool → List Bool) (guess : ℕ × ℕ → ProbComp (List (List Bool)))
@@ -103,8 +90,8 @@ theorem PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable
       (PRF.boundedBlockWordValid_spec.mp (PRF.positiveBlockDomain_spec h).2).1⟩)
     (fun h hb => PRF.nonemptyBlockWordValid_append (PRF.positiveBlockDomain_spec h).1
       (PRF.positiveBlockDomain_spec h).2 hb)
-    (fun {n} _ _ _ _ hk hl hr hb he => by
-      subst n
+    (by
+      intro key left right block hl hr hb he
       exact hExtend (PRF.positiveBlockDomain_spec hl).2 (PRF.positiveBlockDomain_spec hr).2 hb he)
     hDigestSpace
   have hPair (guess : ℕ × ℕ → ProbComp (UHF.CollisionGuess (List Bool))) (n : ℕ) :

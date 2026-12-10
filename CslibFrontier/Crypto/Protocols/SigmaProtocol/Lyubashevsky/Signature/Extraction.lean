@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 public import CslibFrontier.Probability.Guessing.Leakage
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -111,21 +112,19 @@ theorem lyubashevsky_predict_difference_le {n m k q η : ℕ} [NeZero q] {Ω : T
     simpa only [joint, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind,
       PMF.pure_map, PMF.bind_pure, PMF.map_comp, PMF.map, PMF.bind_bind, PMF.pure_bind,
       Function.comp_def] using h
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  rw [Probability.PMF.map_decide_apply_true]
   calc
     _ ≤ joint.toOuterMeasure (⋃ j : Fin k, {pair | c pair.2 j ≠ c' pair.2 j ∧
         difference pair.2 = secrets pair.1 *ᵥ delta pair.2}) :=
-      MeasureTheory.measure_mono fun pair hp => Set.mem_iUnion.mpr <|
-        (Function.ne_iff.mp (of_decide_eq_true hp).1).imp fun _ hj => ⟨hj, (of_decide_eq_true hp).2⟩
+      by
+        refine MeasureTheory.measure_mono ?_
+        rintro pair ⟨h1, h2⟩
+        exact Set.mem_iUnion.mpr <| (Function.ne_iff.mp h1).imp fun _ hj => ⟨hj, h2⟩
     _ ≤ ∑' j : Fin k, joint.toOuterMeasure {pair | c pair.2 j ≠ c' pair.2 j ∧
         difference pair.2 = secrets pair.1 *ᵥ delta pair.2} := MeasureTheory.measure_iUnion_le _
     _ = ∑ j : Fin k, (joint.map fun pair => decide (c pair.2 j ≠ c' pair.2 j ∧
         difference pair.2 = secrets pair.1 *ᵥ delta pair.2)) true := by
-      simp only [tsum_fintype]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-      congr 1 with pair
-      simp
+      simp only [tsum_fintype, Probability.PMF.map_decide_apply_true]
     _ ≤ ∑ _j : Fin k, (q : ℝ≥0∞) ^ n / (2 * η + 1) ^ m :=
       Finset.sum_le_sum fun j _ => hcoord j
     _ = _ := by simp [div_eq_mul_inv, mul_assoc]

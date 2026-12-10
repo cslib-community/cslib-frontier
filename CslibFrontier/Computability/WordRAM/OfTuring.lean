@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 /-!
@@ -1084,14 +1085,48 @@ variable {α β : Type*}
 /-- At word size `logWidth (D + d) n`, words hold numbers below `D (n + 1) ^ d`. -/
 theorem lt_two_pow_logWidth (D d n : ℕ) : D * (n + 1) ^ d < 2 ^ logWidth (D + d) n := by
   unfold logWidth
-  have hn : n + 1 ≤ 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by norm_num) n
-  have h1 : D < 2 ^ (D * (Nat.log 2 n + 1)) := Nat.lt_two_pow_self.trans_le
-    (Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_right _ (by omega)))
-  have h2 : (n + 1) ^ d ≤ 2 ^ (d * (Nat.log 2 n + 1)) := by
-    rw [mul_comm, pow_mul]; exact Nat.pow_le_pow_left hn d
-  calc D * (n + 1) ^ d < 2 ^ (D * (Nat.log 2 n + 1)) * 2 ^ (d * (Nat.log 2 n + 1)) :=
-        Nat.mul_lt_mul_of_lt_of_le h1 h2 (by positivity)
-    _ = 2 ^ ((D + d) * (Nat.log 2 n + 1)) := by rw [← pow_add, add_mul]
+  have : D + (Nat.log 2 n + 1) * d ≤ (D + d) * (Nat.log 2 n + 1) := by nlinarith
+  nat_log
+
+/-- `simBound K m n (t n)` is polynomially bounded whenever `t` is. -/
+private theorem polynomiallyBounded_simBound (K m : ℕ) {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
+    PolynomiallyBounded fun n => simBound K m n (t n) :=
+  ((((PolynomiallyBounded.id.add (PolynomiallyBounded.const 1)).add
+    ((PolynomiallyBounded.const (2 * K)).mul (ht.add (PolynomiallyBounded.const 1)))).add
+    (PolynomiallyBounded.const m)).add (PolynomiallyBounded.const 2))
+
+/-- Simulating a multi-tape Turing machine at logarithmic word width: if `tm` computes `f` within
+polynomially bounded time `t` and every encoded output is shorter than `logWidth cOut |encIn a|`,
+then at every word size `w ≥ logWidth c |encIn a|` (for some `c > 0`), `simProgram` executes on
+`(encIn a).map Bool.toNat` in at most `simTime K |Q| (t |encIn a|)` steps and returns
+`BitString.lsbValue (encOut (f a))`. -/
+theorem exists_logWidth_simProgram {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    {f : α → β} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) {K : ℕ} {Q : Type} [Fintype Q]
+    (tm : Turing.MultiTapeTM K Bool Q)
+    (htm : ∀ a,
+      (tm.runFrom (tm.initCfg (encIn a)) (t (encIn a).length)).state = none ∧
+      (tm.runFrom (tm.initCfg (encIn a)) (t (encIn a).length)).output = encOut (f a))
+    (cOut : ℕ) (houtLen : ∀ a, (encOut (f a)).length < logWidth cOut (encIn a).length) :
+    ∃ c : ℕ, 0 < c ∧
+      ∀ a w, logWidth c (encIn a).length ≤ w →
+        ∃ n, n ≤ simTime K (Fintype.card Q) (t (encIn a).length) ∧
+          Executes w (simProgram tm.tr tm.q₀ (Fintype.equivFin Q))
+            (State.init ((encIn a).map Bool.toNat))
+            (BitString.lsbValue (encOut (f a))) n := by
+  obtain ⟨D, e, hD⟩ :=
+    polynomiallyBounded_iff_le.1 (polynomiallyBounded_simBound K (Fintype.card Q) ht)
+  refine ⟨D + e + cOut + 1, by omega, fun a w hw => ?_⟩
+  obtain ⟨hhalt, hout⟩ := htm a
+  have hb : simBound K (Fintype.card Q) (encIn a).length (t (encIn a).length) < 2 ^ w :=
+    calc _ ≤ D * ((encIn a).length + 1) ^ e := hD _
+      _ < 2 ^ logWidth (D + e) (encIn a).length := lt_two_pow_logWidth _ _ _
+      _ ≤ 2 ^ w := Nat.pow_le_pow_right (by norm_num)
+        ((logWidth_mono (by omega) le_rfl).trans hw)
+  have hlt : (encOut (f a)).length < w :=
+    (houtLen a).trans_le ((logWidth_mono (by omega) le_rfl).trans hw)
+  obtain ⟨n, hn, hex⟩ := executes_simProgram (fun _ _ _ => rfl) (Fintype.equivFin Q) hhalt hb
+    (hout ▸ hlt)
+  exact ⟨n, hn, hout ▸ hex⟩
 
 /-- **Polynomial-time Turing machines on the word RAM.** A function computable in polynomial time
 by a multi-tape Turing machine is computed by one fixed word-RAM program over `Basis.additive`, on
@@ -1109,18 +1144,8 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_wordRAM {f : α �
   have := Fintype.ofFinite Q
   refine ⟨regs K, simProgram tm.tr tm.q₀ (Fintype.equivFin Q),
     fun n => simTime K (Fintype.card Q) (t n), fun n => simBound K (Fintype.card Q) n (t n) + t n,
-    ?_, ?_, fun a w hw _ => ?_⟩
+    ?_, (polynomiallyBounded_simBound K (Fintype.card Q) ht).add ht, fun a w hw _ => ?_⟩
   · unfold simTime; exact (PolynomiallyBounded.const _).add (ht.mul (.const _))
-  · unfold simBound
-    obtain ⟨c, d, hc⟩ := polynomiallyBounded_iff_le.1 ht
-    refine PolynomiallyBounded.of_forall_le (2 * K * c + c + 2 * K + Fintype.card Q + 4) (d + 1)
-      fun n => ?_
-    have hP1 : 1 ≤ (n + 1) ^ (d + 1) := Nat.one_le_pow _ _ (by omega)
-    have hPn : n + 1 ≤ (n + 1) ^ (d + 1) :=
-      (pow_one (n + 1)).symm.le.trans (Nat.pow_le_pow_right (by omega) (by omega))
-    have ht' : t n ≤ c * (n + 1) ^ (d + 1) :=
-      (hc n).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_right (by omega) (by omega)))
-    nlinarith
   · beta_reduce at hw
     obtain ⟨hhalt, hout⟩ := (htm a).runFrom_of_le le_rfl
     beta_reduce at hhalt hout

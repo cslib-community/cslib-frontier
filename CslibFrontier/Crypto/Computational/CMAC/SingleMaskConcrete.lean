@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -65,17 +66,9 @@ theorem PRF.cmacSingleMaskWord_nil_eq_onePad {n : ℕ} (hn : 0 < n) {key : List 
     simpa using BitString.pad10star_of_dvd hn (msg := []) (dvd_zero n)
   have hlenOne : (true :: List.replicate (n - 1) false).length = n := by
     rw [List.length_cons, List.length_replicate, Nat.sub_add_cancel hn]
-  have hr0 : BitString.listRow n 0 (key ++ key) = key := by
-    simp [BitString.listRow, hkey]
-  have hr1 : BitString.listRow n 1 (key ++ key) = key := by
-    simp [BitString.listRow, hkey]
-  have hbranch0 : PRF.cmacSingleMaskWord n key [] =
-      List.zipWith xor (true :: List.replicate (n - 1) false) key := by
-    simp [PRF.cmacSingleMaskWord, PRF.cmacRpfWord, hne, hpad, hlenOne, hr1]
-  have hbranch1 : PRF.cmacSingleMaskWord n key (true :: List.replicate (n - 1) false) =
-      List.zipWith xor (true :: List.replicate (n - 1) false) key := by
-    simp [PRF.cmacSingleMaskWord, PRF.cmacRpfWord, hne, hlenOne, hn, hr0]
-  exact hbranch0.trans hbranch1.symm
+  have hdrop : (key ++ key).drop n = key := List.drop_left' hkey
+  simp [PRF.cmacSingleMaskWord, PRF.cmacRpfWord, PRF.xorLastBlockWord, hne, hpad,
+    hlenOne, hn, hdrop, BitString.listRow, hkey]
 
 /-- 2-query PPT word distinguisher checking whether CMAC assigns equal tags to `[]` and
 `1 ‖ 0^(n - 1)`. -/
@@ -94,16 +87,8 @@ theorem isOraclePPT_cmacSingleMaskCollisionAdv :
 theorem isQueryBounded_cmacSingleMaskCollisionAdv (n : ℕ) :
     (cmacSingleMaskCollisionAdv n []).IsQueryBounded 2 := by
   unfold cmacSingleMaskCollisionAdv
-  have h1 : (List.take n <$>
-      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), [])).IsQueryBounded
-        1 := by
-    change OracleComp.IsCostBounded _ _ 1
-    rw [OracleComp.isCostBounded_map_iff]
-    exact ProbOracleComp.isCostBounded_query _ _
-  change OracleComp.IsCostBounded _ _ (1 + 1)
-  refine h1.bind fun _ => ?_
-  rw [bind_pure_comp, OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-  exact ProbOracleComp.isCostBounded_query _ _
+  refine ProbOracleComp.isCostBounded_query_map_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 private theorem boundedBitWordValid_collisionPair (ℓ : ℕ → ℕ) {n : ℕ} (hn : 0 < n)
     (hℓ : 1 ≤ ℓ n) :

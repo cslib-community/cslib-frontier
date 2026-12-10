@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.GGM.Expansion
 public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Computability.Probabilistic.Presample
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -199,10 +200,8 @@ theorem reduction_advantage (generator : List Bool → List Bool) (adversary : O
           (ProbComp.eval ((generator <$> BitString.sampleList n) >>=
             reduction generator adversary count n))
           (ProbComp.eval (BitString.sampleList (2 * n) >>=
-            reduction generator adversary count n)) := by
-  apply NNReal.eq
-  rw [NNReal.coe_mul, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_natCast,
-    Game.coe_advantage, Game.coe_advantage, reduction_gap generator adversary count n
-      hqueries, abs_mul, abs_mul, Nat.abs_cast, Nat.abs_cast]
+            reduction generator adversary count n)) :=
+  Game.advantage_eq_mul_of_sub_eq <| by
+    simpa only [NNReal.coe_mul, NNReal.coe_natCast, mul_assoc] using reduction_gap _ _ _ _ hqueries
 
 end Cslib.Crypto.GGM

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenRoundCallback
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenWeightedSubdivision.Replay
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Dispatch.Resource
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.Space
 
@@ -67,6 +66,7 @@ theorem justesenRoundCallback_parts_inSpace {k : ℕ} {State : Type} [Fintype St
   exact ⟨sumElim heq hmq, hnext, sumElim heh hmh, sumElim her hmr⟩
 
 open scoped SourceRound Predecessor in
+attribute [local fun_prop] justesenRoundMembershipStart_budget in
 /-- Enter either requested callback using linear workspace in the retained adjacency and
 scalar round state. The request is read from the existing round state encoding. -/
 theorem justesenRoundCallbackStart_inSpace :
@@ -75,30 +75,18 @@ theorem justesenRoundCallbackStart_inSpace :
       justesenRoundCallbackStart p.1 p.2.context (SourceRound.request p.2))
       E encJustesenRoundCallbackState (fun p => (E p).length) := by
   intro E
-  let P := encProd E Predecessor.encState
-  have hpred : ComputableInSpace (fun p => (p, p.2.predecessor)) E
-      (encProd E (encSilentOption Predecessor.encState)) fun p => (E p).length := by space
-  have houter : ComputableInSpace (fun p => justesenRoundCallbackStart p.1 p.2.context
-      (.member p.2.cursor)) E encJustesenRoundCallbackState fun p => (E p).length :=
-    budget_sumInr (justesenRoundMembershipStart_budget (by space) (by space) (by space))
-  have hmember : ComputableInSpace (fun p => justesenRoundCallbackStart p.1.1 p.1.2.context
-      (.member p.2.cursor)) P encJustesenRoundCallbackState fun p => (P p).length :=
-    budget_sumInr (justesenRoundMembershipStart_budget (by space) (by space) (by space))
-  have hedge : ComputableInSpace (fun p => justesenRoundCallbackStart p.1.1 p.1.2.context
-      (.edge p.2.cursor p.1.2.cursor)) P encJustesenRoundCallbackState fun p => (P p).length := by
-    have := justesenSubdivisionEdgeStart_inSpace
-    clear hpred houter hmember
-    unfold encJustesenRoundCallbackState
-    space [justesenRoundCallbackStart]
-  refine (budget_comp_linear (optionElimSnd houter
-      (budget_ite (Predecessor.encState_memberPhase_budget (snd E Predecessor.encState))
-        hmember hedge)) hpred).of_enc_eq ?_
-  rintro ⟨adjacency, q⟩
-  cases hp : q.predecessor with
-  | none => simp only [hp, SourceRound.request, Option.elim_none]
-  | some p =>
-    cases hphase : p.memberPhase <;> simp only [hp, hphase, SourceRound.request,
-      Option.elim_some, Bool.false_eq_true, ite_false, ite_true]
+  have := justesenSubdivisionEdgeStart_inSpace
+  refine (by space [encJustesenRoundCallbackState] : ComputableInSpace
+    (fun p : JustesenSubdivisionContext × SourceRound.State =>
+      p.2.predecessor.elim (Sum.inr (justesenRoundMembershipStart p.1 p.2.context p.2.cursor))
+        fun q =>
+          if q.memberPhase then Sum.inr (justesenRoundMembershipStart p.1 p.2.context q.cursor)
+          else Sum.inl (some (justesenSubdivisionEdgeStart (p.1, q.cursor, p.2.cursor))))
+    E encJustesenRoundCallbackState (fun p => (E p).length)).of_enc_eq fun ⟨_, q⟩ => by
+      cases hp : q.predecessor with
+      | none => simp only [hp, SourceRound.request, Option.elim_none, justesenRoundCallbackStart]
+      | some p => cases hphase : p.memberPhase <;>
+          simp [hp, hphase, SourceRound.request, justesenRoundCallbackStart]
 
 open Cslib.Code.JustesenFamily Cslib.DoubleCounting
 

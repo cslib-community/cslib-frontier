@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscript
 public import CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerStates
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Conditional checked-answer states of the anchored experiment
@@ -38,16 +39,10 @@ namespace Cslib.PCP.AnchoredDependency
 open Cslib.Probability.PMF
 open ParallelRepetition (Revealed Shared)
 
-private theorem map_snd_bind_pair {U V : Type*} (p : PMF U) (q : PMF V) :
-    (p.bind fun x => q.map (x, ·)).map Prod.snd = q := by
-  simp only [PMF.map_bind, PMF.map_comp]
-  change (p.bind fun _ => q.map id) = q
-  simp only [PMF.map_id, PMF.bind_const]
-
 private theorem bind_marginals_eq {U V : Type*} (p : PMF U) (q : PMF V) :
     let joint := p.bind fun x => q.map (x, ·)
     (joint.map Prod.fst).bind (fun x => (joint.map Prod.snd).map (x, ·)) = joint := by
-  simp only [map_snd_bind_pair, map_fst_bind_pair]
+  simp only [map_snd_bind_pair_const, map_fst_bind_pair]
 
 variable {X Y A B ι κ : Type*} {n : ℕ}
 variable [Fintype X] [Fintype Y] [Fintype A] [Fintype B]

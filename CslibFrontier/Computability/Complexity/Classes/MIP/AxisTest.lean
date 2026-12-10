@@ -27,6 +27,7 @@ import Mathlib.Data.List.GetD
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Axis-line verification for a bit-valued proof oracle
@@ -342,12 +343,10 @@ private theorem closeTo_sampleAxisChallenge (n p precision : ℕ) [hzero : NeZer
   have hf : ((PMF.uniformOfFintype (Fin 1 → ZMod n)).map
         (fun v => List.ofFn fun j => (v j).val)).map (fun v => v.headD 0) =
       (PMF.uniformOfFintype (Fin n)).map Fin.val := by
-    rw [← PMF.uniformOfFintype_map_equiv e, _root_.PMF.map_comp, _root_.PMF.map_comp]
-    congr 1
-    funext v
+    relabel_uniform e with v
     cases n with
     | zero => exact (NeZero.ne (0 : ℕ) rfl).elim
-    | succ k => simp [e, Function.comp_def, List.ofFn_succ, Equiv.funUnique, ZMod.finEquiv]; rfl
+    | succ k => simp [e, List.ofFn_succ, Equiv.funUnique, ZMod.finEquiv]; rfl
   rw [hf] at hi
   have hx := ProbComp.closeTo_replicate_sampleModIndex_precision n p precision
   have joint := hi.bind (fun i _ => hx.map (Prod.mk i))

@@ -13,8 +13,8 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Foundations.Control.Monad.Memoize
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.Product
@@ -61,6 +61,8 @@ averaging step.
   runs the adversary with eager uniform tables in place of its lazily sampled channels.
 * `Cslib.Crypto.PRF.multiKeyAdvantage_le_sum`: the multi-key advantage is at most the sum of the
   PRF advantages of the `t` hybrid reductions.
+* `Cslib.Crypto.PRF.succProbability_multiKey_sub_eq`: exact signed telescoping identity for a
+  uniformly sampled hybrid index in a padded range `Fin capacity` (`t ≤ capacity`).
 
 ## References
 
@@ -131,16 +133,14 @@ makes at most one query, and private samples make none. -/
 theorem isQueryBounded_multiKeyReduction [Fintype Key] [Nonempty Key] [DecidableEq D] [Fintype R]
     [Nonempty R] (F : Key → D → R) (j : ℕ) {A : MultiKeyAdversary t D R} {Q : ℕ}
     (hQ : A.IsQueryBounded Q) : (multiKeyReduction F j A).IsQueryBounded Q := by
-  simpa [multiKeyReduction] using (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : D => R)
-    (ProbComp.uniform (Fin t → Key))).bind fun keys => by
-      rw [OracleComp.isCostBounded_map_iff]
-      refine ProbOracleComp.IsCostBounded.run_interpret (fun ⟨i, x⟩ cache => ?_) hQ []
-      simp only [StateT.run, multiKeyHandler]
-      split_ifs
-      · exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1)
-      · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query (spec := fun _ : D => R) x)
-      · exact OracleComp.IsCostBounded.pure _ 1
+  refine ProbOracleComp.isCostBounded_sample_bind fun keys =>
+    ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun ⟨i, x⟩ cache => ?_) hQ []
+  simp only [StateT.run, multiKeyHandler]
+  split_ifs
+  · exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1)
+  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query (spec := fun _ : D => R) x)
+  · exact OracleComp.IsCostBounded.pure _ 1
 
 /-! ### Correctness of the hybrid reductions -/
 
@@ -306,6 +306,35 @@ theorem multiKeyAdvantage_le_sum (F : Key → D → R) (A : MultiKeyAdversary t 
     hj => le_of_eq <| by
       rw [advantage, eval_realExperiment_multiKeyReduction F (Finset.mem_range.mp hj),
         eval_idealExperiment_multiKeyReduction F (Finset.mem_range.mp hj)]
+
+/-- Signed telescoping identity for a uniformly sampled hybrid index in `Fin capacity` with
+`t ≤ capacity`. Padding indices at or above `t` return `false` on both sides, so the signed gap
+between the real and ideal multi-key experiments equals `capacity` times the signed gap of the
+averaged `multiKeyReduction` experiments. -/
+theorem succProbability_multiKey_sub_eq (F : Key → D → R) (A : MultiKeyAdversary t D R)
+    (capacity : ℕ) [NeZero capacity] (hcap : t ≤ capacity) :
+    (Game.succProbability (ProbComp.eval (multiKeyRealExperiment F A)) : ℝ) -
+        Game.succProbability (ProbComp.eval (multiKeyIdealExperiment A)) =
+      (capacity : ℝ) *
+        ((Game.succProbability
+            ((PMF.uniformOfFintype (Fin capacity)).bind fun i =>
+              if i.val < t then ProbComp.eval (realExperiment F (multiKeyReduction F i.val A))
+              else PMF.pure false) : ℝ) -
+          Game.succProbability
+            ((PMF.uniformOfFintype (Fin capacity)).bind fun i =>
+              if i.val < t then ProbComp.eval (idealExperiment (multiKeyReduction F i.val A))
+              else PMF.pure false)) := by
+  rw [eval_multiKeyRealExperiment F A, eval_multiKeyIdealExperiment F A,
+    Game.succProbability_hybrid_average (fun j => hybrid F j A) t capacity hcap]
+  congr 4
+  · congr 1 with i : 1
+    split_ifs with hi
+    · exact (eval_realExperiment_multiKeyReduction F hi A).symm
+    · rfl
+  · congr 1 with i : 1
+    split_ifs with hi
+    · exact (eval_idealExperiment_multiKeyReduction F hi A).symm
+    · rfl
 
 end Correctness
 

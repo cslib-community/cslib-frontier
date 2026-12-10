@@ -17,8 +17,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Parity
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import CslibFrontier.Logics.Propositional.CNF.XorCNF
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.UnitSum
@@ -724,8 +722,8 @@ private lemma affineSub_X {n : ℕ} (v : Fin n) :
   simp only [affineSub, aeval_X]
 
 private lemma totalDegree_affineSub_le {n : ℕ} (p : MvPolynomial (Fin n) R) :
-    (affineSub n R p).totalDegree ≤ p.totalDegree :=
-  MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) p
+    (affineSub n R p).totalDegree ≤ p.totalDegree := by
+  total_degree [affineSub]
 
 private lemma totalDegree_eq_one_of_mem_cnfIneqs {m n : ℕ} {H : Fin m → Finset (Fin n)}
     (hk : ∀ e, #(H e) = 3) (b : Fin m → Bool) :
@@ -915,10 +913,7 @@ private lemma exists_sq_mod_ideal_xorClause {m n : ℕ} {H : Fin m → Finset (F
     · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₂, hZ_err v₁ v₃ v₂⟩
     · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₃, hZ_err v₁ v₂ v₃⟩
     · refine ⟨ParitySystem.parityPoly_mem_toPolys (List.mem_ofFn.2 ⟨e, rfl⟩), ?_⟩
-      have hpar_deg : pPar.totalDegree ≤ 3 :=
-        (ParitySystem.totalDegree_parityPoly_le (H e) (b e)).trans (by rw [hk e])
-      dsimp only [Z]
-      total_degree
+      total_degree [ParitySystem.totalDegree_parityPoly_le, hk e]
   · rw [hHe, affineSub_xorClause_eq h12 h13 h23 A]
     simp only [errs, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
     have h18 : (C (1 / 8 : R) : MvPolynomial (Fin n) R) * 4 = C (1 / 2 : R) :=
@@ -1074,8 +1069,7 @@ private theorem psatzPseudoExpectationOfSOS_map_sq_mul_prod_nonneg {m n d : ℕ}
       rw [card_insert_of_notMem hfT] at ht
       have h1 : 0 ≤ c * E.toLinearMap ((t * u) ^ 2 * ∏ g ∈ T, affineSub n R g) := by
         refine mul_nonneg hc0 (ih (t * u) hT_in ?_)
-        have htu : (t * u).totalDegree ≤ t.totalDegree + 1 :=
-          (totalDegree_mul t u).trans (by omega)
+        have htu : (t * u).totalDegree ≤ t.totalDegree + 1 := by total_degree
         omega
       have h2 := psatzPseudoExpectationOfSOS_err_sum_eq_zero hk b E hT_in herrs ht
       linarith

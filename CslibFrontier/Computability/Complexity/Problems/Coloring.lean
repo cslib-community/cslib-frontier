@@ -128,7 +128,9 @@ def verifier (k : ℕ) (x : Graph × List Bool) : Bool :=
 /-- `KColoring.verifier k` verifies `KColoring k` with certificates of `k` bits per symbol of the
 encoded graph. -/
 theorem isVerifier (k : ℕ) :
-    IsVerifier encGraph (Polynomial.C k * Polynomial.X) (verifier k) (KColoring k) := by
+    ∀ a, a ∈ KColoring k ↔
+      ∃ w : List Bool, w.length = (Polynomial.C k * Polynomial.X).eval (encGraph a).length ∧
+      (verifier k) (a, w) = true := by
   intro G
   simp only [mem_KColoring_iff, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X,
     verifier, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.not_eq_true',
@@ -160,12 +162,8 @@ theorem isVerifier (k : ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_colorOf (k : ℕ) :
     ComputableInPolyTime (fun p : (List ℕ × List Bool) × ℕ => colorOf k p.1.1 p.1.2 p.2)
-      (encProd (encProd (encList encNat) encBits) encNat) encUnary := by
-  have hrange : ComputableInPolyTime (fun _ : (List ℕ × List Bool) × ℕ => List.range k)
-      (encProd (encProd (encList encNat) encBits) encNat) (encList encUnary) := const _
-  have hk : ComputableInPolyTime (fun _ : ((List ℕ × List Bool) × ℕ) × ℕ => k)
-      (encProd (encProd (encProd (encList encNat) encBits) encNat) encUnary) encUnary := const _
-  exact countPWithInput hrange (by fun_prop)
+      (encProd (encProd (encList encNat) encBits) encNat) encUnary :=
+  countPWithInput (const (encOut := encList encUnary) (List.range k)) (by polytime)
 
 /-- The `KColoring k` verifier is polynomial-time. -/
 @[fun_prop]
@@ -176,11 +174,10 @@ theorem computableInPolyTime_verifier (k : ℕ) :
       (encProd (encProd encGraph encBits) encNat) encUnary :=
     (computableInPolyTime_colorOf k).comp
       (g := fun p : (Graph × List Bool) × ℕ => ((p.1.1.vertices, p.1.2), p.2)) (by polytime)
-  have hcol_u : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : ((Graph × List Bool) × ℕ) × ℕ => colorOf k p.1.1.1.vertices p.1.1.2 p.1.2)
-      (encProd (encProd (encProd encGraph encBits) encNat) encNat) encUnary :=
-    hcol.comp (fst _ _)
-  have hcol_v : ComputableInPolyTime
+      (encProd (encProd (encProd encGraph encBits) encNat) encNat) encUnary := hcol.comp (fst _ _)
+  have _ : ComputableInPolyTime
       (fun p : ((Graph × List Bool) × ℕ) × ℕ => colorOf k p.1.1.1.vertices p.1.1.2 p.2)
       (encProd (encProd (encProd encGraph encBits) encNat) encNat) encUnary :=
     hcol.comp (g := fun p : ((Graph × List Bool) × ℕ) × ℕ => (p.1.1, p.2)) (by polytime)
@@ -188,7 +185,7 @@ theorem computableInPolyTime_verifier (k : ℕ) :
 
 /-- `KColoring k` belongs to `NP`. -/
 theorem mem_NP (k : ℕ) : KColoring k ∈ NP encGraph :=
-  ⟨_, verifier k, (computableInPolyTime_verifier k), isVerifier k⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier k, (computableInPolyTime_verifier k), isVerifier k⟩
 
 end KColoring
 
@@ -501,17 +498,15 @@ private theorem computableInPolyTime_literalVertex {γ : Type} {enc : γ ↪ Lis
     (hφ : ComputableInPolyTime φ enc encCNF)
     (hl : ComputableInPolyTime l enc (encProd encNat encBool)) :
     ComputableInPolyTime (fun x => literalVertex (φ x) (l x)) enc encNat := by
-  have hb : ComputableInPolyTime (fun x => (l x).2.toNat) enc encUnary :=
-    (of_finite Bool.toNat).comp hl.snd'
-  exact unary_to_binary.comp (by polytime)
+  polytime [literalVertex]
 
 private theorem computableInPolyTime_gadgetVertex {γ : Type} {enc : γ ↪ List Bool}
     {i j r : γ → ℕ}
     (hi : ComputableInPolyTime i enc encUnary)
     (hj : ComputableInPolyTime j enc encUnary)
     (hr : ComputableInPolyTime r enc encUnary) :
-    ComputableInPolyTime (fun x => gadgetVertex (i x) (j x) (r x)) enc encNat :=
-  unary_to_binary.comp (by polytime)
+    ComputableInPolyTime (fun x => gadgetVertex (i x) (j x) (r x)) enc encNat := by
+  polytime [gadgetVertex]
 
 attribute [local fun_prop] computableInPolyTime_literalVertex computableInPolyTime_gadgetVertex
 
@@ -713,8 +708,7 @@ theorem toKColoring_mem_iff (m : ℕ) (φ : CNF ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_toKColoring (m : ℕ) :
     ComputableInPolyTime (toKColoring m) encCNF encGraph := by
-  have hU : ComputableInPolyTime universalVertex encUnary encNat :=
-    unary_to_binary.comp (by polytime)
+  have _ : ComputableInPolyTime universalVertex encUnary encNat := by polytime [universalVertex]
   polytime [toKColoring, kColoringEdges]
 
 end SAT

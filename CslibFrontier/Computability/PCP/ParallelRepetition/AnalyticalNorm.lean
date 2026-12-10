@@ -195,7 +195,8 @@ variable {U V E A B : Type*} [Fintype E] [DecidableEq U] [DecidableEq V]
 @[expose] def norm22Sq [Fintype V] [Fintype B] (g : V × B → ℝ) : ℝ :=
   (∑ v, ∑ b, g (v, b) ^ 2) / Fintype.card V
 
-/-- Squared normalized `L_{2,∞}` norm `‖F‖_{2,∞}^2`. -/
+/-- Squared normalized `L_{2,∞}` norm `‖F‖_{2,∞}^2` on nonnegative `F` (since `^ 2` is outside
+`sup'`, matching `opNormSet`'s `g ≥ 0` restriction). -/
 @[expose] def norm2InfSq [Fintype U] [Fintype A] [Nonempty A] (F : U → A → ℝ) : ℝ :=
   (∑ u, (univ.sup' univ_nonempty (F u)) ^ 2) / Fintype.card U
 
@@ -214,7 +215,7 @@ variable {U V E A B : Type*} [Fintype E] [DecidableEq U] [DecidableEq V]
     [Nonempty A] [Fintype B] : ℝ :=
   Real.sqrt G.opNormSq
 
-/-- Spectral bound `σ₂(B_G) ≤ lam` on mean-zero functions in `L₂(V)`. -/
+/-- Spectral bound `σ₂(B_G) ≤ |lam|` on mean-zero functions in `L₂(V)`. -/
 @[expose] def Sigma2Le (G : BiRegularProjGame U V E A B) [Fintype U] [Fintype V] (lam : ℝ) :
     Prop :=
   ∀ h : V → ℝ, (∑ v : V, h v) = 0 →

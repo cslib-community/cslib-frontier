@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Topology.Order.Compact
 import Mathlib.Topology.Order.IntermediateValue
@@ -1128,12 +1129,8 @@ theorem markup_ge_mul_deriv_of_wardrop_bestResponse {Link : Type*} [Fintype Link
     choose! step hstep_pos hstep_lt hdq using hex_dq
     have hΔ0 : 0 < ∑ q ∈ Q0, step q := Finset.sum_pos hstep_pos hQ0_nonempty
     have hΔ_lt : ∑ q ∈ Q0, step q < min η (x i) :=
-      calc ∑ q ∈ Q0, step q < ∑ _q ∈ Q0, εStep :=
-            Finset.sum_lt_sum_of_nonempty hQ0_nonempty hstep_lt
-        _ = Q0.card * εStep := by simp
-        _ ≤ min η (x i) := by
-          rw [← le_div_iff₀' hcard_pos]
-          exact min_le_right _ _
+      (Finset.sum_lt_card_mul hQ0_nonempty hstep_lt).trans_le
+        ((le_div_iff₀' hcard_pos).mp (min_le_right _ _))
     have hΔx := hΔ_lt.trans_le (min_le_right _ _)
     have hx'sum : ∑ k, flowShift i Q0 step x k = d :=
       (sum_flowShift_eq (fun hiQ => ((hmem_Q0 i).1 hiQ).1 hown_i) step x).trans hsum_d

@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
@@ -229,11 +230,9 @@ theorem Generator.exists_div_le_hybridGap (G : Generator Seed (Fin m → α))
     (hε : ε ≤ (G.realExperiment adversary true).toReal -
       (idealExperiment adversary true).toReal) :
     ∃ i, ε / m ≤ G.hybridGap adversary i := by
-  obtain ⟨i, -, hi⟩ := Finset.exists_le_of_sum_le (f := fun _ => ε / m)
-    (g := G.hybridGap adversary) ⟨⟨0, hm⟩, Finset.mem_univ _⟩ (by
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-        mul_div_cancel₀ _ (by positivity), G.sum_hybridGap]
-      exact hε)
+  obtain ⟨i, -, hi⟩ := Finset.exists_le_of_card_mul_le_sum (s := Finset.univ)
+    ⟨⟨0, hm⟩, Finset.mem_univ _⟩ (f := G.hybridGap adversary) (c := ε / m) <| by
+      simpa [mul_div_cancel₀ _ (by positivity : (m : ℝ) ≠ 0), G.sum_hybridGap] using hε
   exact ⟨i, hi⟩
 
 end Hybrid

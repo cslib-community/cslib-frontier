@@ -658,35 +658,25 @@ private theorem exec_leafLevel {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
   have hlen := I.length_encode
   refine WP.exists_execWithin ?_
   wram_exec *
-  refine WP.loop_count (N := I.word.length) (T := 15 * I.rules.length + 8)
-    (fun i st => CellBoundaryMem I 0 i st.mem) (by decide) (by wram_simp [hfix₀.n])
-    (by wram_simp [Nat.zero_le])
-    (by
-      wram_simp
-      exact hmem₀) ?_ ?_
+  wram_loop_count (fun i st => CellBoundaryMem I 0 i st.mem)
+    limit I.word.length cost (15 * I.rules.length + 8) [hfix₀.n]
   · intro i hi v m hi_eq hb
-    wram_simp at hi_eq hb
     have ⟨_, _, hle_tbl⟩ := le_tableBound_of_lt I 0 i (Nat.zero_lt_of_lt hi) hi
     simp only [Nat.zero_mul, Nat.zero_add] at hle_tbl
     have hread_wi : m (6 + 4 * I.rules.length + i) = I.word[i] :=
       (hb.1 (6 + 4 * I.rules.length + i) (by omega)).trans (cyk_read_word I hi)
     unfold leafCellBody
     wram_exec * [leafPre, hfix₀.wordBase, hfix₀.v, hfix₀.dpBase, hi_eq, hread_wi]
-    refine WP.loop_count (N := I.rules.length) (T := 13)
-      (fun rIdx q => ActiveCellMem I 0 i (LeafAccProp I I.word[i] rIdx) q.mem)
-      (by decide) (by wram_simp [hfix₀.r]) (by wram_simp [Nat.zero_le])
-      (by
-        wram_simp
-        exact activeCellMem_congr I 0 i (fun _ => False) _ (by simp [LeafAccProp])
-          (activeCellMem_start I 0 i hb)) ?_ ?_
+    wram_loop_count (fun rIdx q => ActiveCellMem I 0 i (LeafAccProp I I.word[i] rIdx) q.mem)
+      limit I.rules.length cost 13 [hfix₀.r]
+    · exact activeCellMem_congr I 0 i (fun _ => False) _ (by simp [LeafAccProp])
+        (activeCellMem_start I 0 i hb)
     · intro rIdx hrlt v₂ m₂ hr_eq hq_mem
-      wram_simp at hr_eq hq_mem
       wram_call (exec_leafRuleStep I hw hi hrlt _ (by struct_frame hfix₀)
         (by wram_simp [cellBase, Nat.zero_mul, Nat.zero_add]) (by wram_simp)
         (by wram_simp [hr_eq]) (by wram_simp [hq_mem])) framed with v₃ m₃ ⟨hr₃, hm₃⟩
       exact ⟨hr₃, hm₃⟩
     · intro v₂ m₂ _ hp2_mem
-      wram_simp at hp2_mem
       wram_exec * [hfix₀.one, hi_eq]
       refine ⟨by wram_simp, ?_⟩
       wram_simp
@@ -700,12 +690,9 @@ private theorem exec_leafLevel {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
           obtain ⟨idx, hidx, heq⟩ := List.mem_iff_getElem.1 hmem_r
           exact ⟨idx, hidx, hidx, heq⟩⟩
   · intro v m _ hx₁_mem
-    wram_simp at hx₁_mem
     have hx₁_mem' : CellBoundaryMem I 0 (I.word.length - 0) m := by
       simpa only [Nat.sub_zero] using hx₁_mem
-    refine ⟨?_, by struct_frame hfix₀,
-      by simpa only [Data.havoc_mem] using cellBoundaryMem_next_level I 0 hx₁_mem'⟩
-    wram_simp
+    refine ⟨?_, by struct_frame hfix₀, cellBoundaryMem_next_level I 0 hx₁_mem'⟩
     ring_nf
     omega
 
@@ -839,18 +826,14 @@ private theorem exec_nodeSplitStep {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth
   refine WP.exists_execWithin ?_
   unfold nodeSplitBody
   wram_exec * [nodeSplitPre, hfix.n, hfix.v, hfix.dpBase, hfix.one, hd_reg, hi_reg, hk_reg]
-  refine WP.loop_count (N := I.rules.length) (T := 19)
-    (fun rIdx q => ActiveCellMem I d i (NodeAccProp I d i k rIdx) q.mem)
-    (by decide) (by wram_simp [hfix.r]) (by wram_simp; exact Nat.zero_le _)
-    (by wram_simp; exact hmem) ?_ ?_
+  wram_loop_count (fun rIdx q => ActiveCellMem I d i (NodeAccProp I d i k rIdx) q.mem)
+    limit I.rules.length cost 19 [hfix.r]
   · intro rIdx hrlt v m hr_eq hq_mem
-    wram_simp at hr_eq hq_mem
     wram_call (exec_nodeRuleStep I hw hd1 hd hi hk hrlt _ (by struct_frame hfix)
       (by wram_simp [hcb]) (by wram_simp [cellBase]) (by wram_simp [cellBase])
       (by wram_simp [hr_eq]) (by wram_simp [hq_mem])) framed with v₂ m₂ ⟨hr₂, hm₂⟩
     exact ⟨hr₂, hm₂⟩
   · intro v m _ hp2_mem
-    wram_simp at hp2_mem
     wram_exec * [hfix.one, hk_reg]
     refine ⟨by wram_simp, ?_⟩
     wram_simp
@@ -883,26 +866,21 @@ private theorem exec_nodeCellStep {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth 
   refine WP.exists_execWithin ?_
   unfold nodeCellBody
   wram_exec * [nodeCellPre, hfix.n, hfix.v, hfix.dpBase, hd_reg, hi_reg]
-  refine WP.loop_count (N := d) (T := 21 * I.rules.length + 16)
-    (fun k q => ActiveCellMem I d i (NodeAccProp I d i k 0) q.mem)
-    (by decide) (by wram_simp [hd_reg]) (by wram_simp; exact Nat.zero_le _)
-    (by
-      wram_simp
-      exact activeCellMem_congr I d i (fun _ => False) _ (by simp [NodeAccProp])
-        (activeCellMem_start I d i hb)) ?_ ?_
+  wram_loop_count (fun k q => ActiveCellMem I d i (NodeAccProp I d i k 0) q.mem)
+    limit d cost (21 * I.rules.length + 16) [hd_reg]
+  · exact activeCellMem_congr I d i (fun _ => False) _ (by simp [NodeAccProp])
+      (activeCellMem_start I d i hb)
   · intro k hklt v m hk_eq hq_mem
-    wram_simp at hk_eq hq_mem
     wram_call (exec_nodeSplitStep I hw hd1 hd hi hklt _ (by struct_frame hfix)
       (by wram_simp [hd_reg]) (by wram_simp [hi_reg]) (by wram_simp [cellBase])
       (by wram_simp [hk_eq]) (by wram_simp [hq_mem])) framed with v₂ m₂ ⟨hk₂, hm₂⟩
     exact ⟨le_rfl, hk₂, hm₂⟩
   · intro v m _ hp2_mem
-    wram_simp at hp2_mem
     wram_exec * [hfix.one, hi_reg]
     have hle_d : d * (21 * I.rules.length + 18) ≤
         (I.word.length - 1) * (21 * I.rules.length + 18) :=
       Nat.mul_le_mul_right _ (by omega)
-    refine ⟨by wram_simp; simp only [Nat.add_assoc, Nat.reduceAdd]; omega, by wram_simp, ?_⟩
+    refine ⟨by simp only [Nat.add_assoc, Nat.reduceAdd]; omega, by wram_simp, ?_⟩
     wram_simp
     refine cellBoundaryMem_finish_cell I _ (fun A => ?_) hp2_mem
     rw [table, level_apply (G := I.grammar), ite_eq_left ⟨rfl, by omega⟩, cell,
@@ -933,50 +911,30 @@ private theorem exec_nodeLevels {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
   have hlen := I.length_encode
   refine WP.exists_execWithin ?_
   wram_exec *
-  refine WP.loop_count (N := I.word.length)
-    (T := (I.word.length - 1) * ((I.word.length - 1) * (21 * I.rules.length + 18) + 10) + 5)
-    (fun d st => 1 ≤ d ∧ CellBoundaryMem I d 0 st.mem)
-    (by decide) (by wram_simp [hfix₁.n])
-    (by
-      wram_simp
-      exact hn_pos)
-    ⟨le_rfl, by
-      wram_simp
-      exact hmem₁⟩ ?_ ?_
+  wram_loop_count (fun d st => 1 ≤ d ∧ CellBoundaryMem I d 0 st.mem) limit I.word.length
+    cost ((I.word.length - 1) * ((I.word.length - 1) * (21 * I.rules.length + 18) + 10) + 5)
+    [hfix₁.n]
   · intro d hd v m hd_eq ⟨hd1, hb⟩
-    wram_simp at hd_eq hb
     unfold nodeLevelBody
     wram_exec * [hfix₁.n, hd_eq]
-    refine WP.loop_count (N := I.word.length - d)
-      (T := (I.word.length - 1) * (21 * I.rules.length + 18) + 8)
-      (fun i q => CellBoundaryMem I d i q.mem) (by decide) (by wram_simp)
-      (by wram_simp [Nat.zero_le])
-      (by
-        wram_simp
-        exact hb) ?_ ?_
+    wram_loop_count (fun i q => CellBoundaryMem I d i q.mem) limit (I.word.length - d)
+      cost ((I.word.length - 1) * (21 * I.rules.length + 18) + 8)
     · intro i hilt v₂ m₂ hi_eq hq_mem
-      wram_simp at hi_eq hq_mem
       wram_call (exec_nodeCellStep I hw hd1 hd hilt _ (by struct_frame hfix₁)
         (by wram_simp [hd_eq]) (by wram_simp [hi_eq]) (by wram_simp [hq_mem]))
         framed with v₃ m₃ ⟨hi₃, hm₃⟩
       exact ⟨le_rfl, hi₃, hm₃⟩
     · intro v₂ m₂ _ hp2_mem
-      wram_simp at hp2_mem
       wram_exec * [hfix₁.one, hd_eq]
       have hle_row : (I.word.length - d) *
           ((I.word.length - 1) * (21 * I.rules.length + 18) + 10) ≤
           (I.word.length - 1) *
             ((I.word.length - 1) * (21 * I.rules.length + 18) + 10) :=
         Nat.mul_le_mul_right _ (by omega)
-      refine ⟨?_, by wram_simp, by omega,
-        by simpa only [Data.set_mem, Data.havoc_mem] using cellBoundaryMem_next_level I d hp2_mem⟩
-      wram_simp [Nat.add_assoc]
-      omega
+      refine ⟨by wram_simp [Nat.add_assoc]; omega, by wram_simp,
+        by wram_simp; exact cellBoundaryMem_next_level I d hp2_mem⟩
   · intro v m _ ⟨_, hx₂_mem⟩
-    wram_simp at hx₂_mem
-    refine ⟨?_, by struct_frame hfix₁, by simpa only [Data.havoc_mem] using hx₂_mem⟩
-    wram_simp [Nat.add_assoc]
-    omega
+    refine ⟨by wram_simp [Nat.add_assoc]; omega, by struct_frame hfix₁, hx₂_mem⟩
 
 /-! ## Top-level execution and public running-time theorems -/
 

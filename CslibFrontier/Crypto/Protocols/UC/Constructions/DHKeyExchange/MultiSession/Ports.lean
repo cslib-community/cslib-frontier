@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Certified word ports and association-table codecs for multi-session DHKE
@@ -402,15 +402,7 @@ theorem computable_assocGet {SID V Γ : Type} [DecidableEq SID]
     (htbl : ComputableInPolyTime tbl encIn (encAssocList encSID encV))
     (hsid : ComputableInPolyTime sid encIn encSID) :
     ComputableInPolyTime (fun x => assocGet (tbl x) (sid x)) encIn (encSilentOption encV) := by
-  have hfind : ComputableInPolyTime
-      (fun x => (tbl x).find? (fun p => decide (p.1 = sid x))) encIn
-      (encSilentOption (encProd encSID encV)) := by
-    refine ComputableInPolyTime.findWithInput htbl ?_
-    fun_prop
-  change ComputableInPolyTime
-    (fun x => ((tbl x).find? (fun p => decide (p.1 = sid x))).map Prod.snd) encIn
-    (encSilentOption encV)
-  fun_prop
+  realize_ppt [assocGet]
 
 /-- `assocSet` is uniformly computable in polynomial time. -/
 theorem computable_assocSet {SID V Γ : Type} [DecidableEq SID]
@@ -421,12 +413,7 @@ theorem computable_assocSet {SID V Γ : Type} [DecidableEq SID]
     (hval : ComputableInPolyTime val encIn encV) :
     ComputableInPolyTime (fun x => assocSet (tbl x) (sid x) (val x)) encIn
       (encAssocList encSID encV) := by
-  have hfilt : ComputableInPolyTime
-      (fun x => (tbl x).filter (fun p => !decide (p.1 = sid x))) encIn
-      (encList (encProd encSID encV)) := by
-    refine ComputableInPolyTime.filterWithInput htbl ?_
-    fun_prop
-  exact ComputableInPolyTime.cons (encProd encSID encV) |>.comp ((hsid.prod hval).prod hfilt)
+  realize_ppt [assocSet]
 
 /-- `routedNetSID` on multi-session routed duplex queries is computable in polynomial time. -/
 theorem computable_routedNetSID {SID : Type} {encSID : SID ↪ List Bool}
@@ -435,21 +422,8 @@ theorem computable_routedNetSID {SID : Type} {encSID : SID ↪ List Bool}
       (routedNetSID : RoutedNetQ 2 (SubSessionInput SID AuthInput)
         (SubSessionBackdoor SID DuplexBackdoor) → SID)
       (duplexMultiNetPort sidDecoder).query encSID := by
-  let pP := (duplexMultiPartyPort sidDecoder).query
-  let pB := (duplexMultiBackdoorPort sidDecoder).query
-  have hL : ComputableInPolyTime (fun q : Fin 2 × SubSessionInput SID AuthInput => q.2.ssid)
-      pP encSID := by
-    change ComputableInPolyTime
-      (fun q : Fin 2 × SubSessionInput SID AuthInput => q.2.ssid)
-      (encProd (encFinEnum (Fin 2))
-        (encSubSessionInput SID AuthInput encSID authInputPort.query)) encSID
-    fun_prop
-  have hR : ComputableInPolyTime (fun q : SubSessionBackdoor SID DuplexBackdoor => q.ssid)
-      pB encSID := by
-    change ComputableInPolyTime (fun q : SubSessionBackdoor SID DuplexBackdoor => q.ssid)
-      (encSubSessionBackdoor SID DuplexBackdoor encSID duplexBackdoorPort.query) encSID
-    fun_prop
-  exact (ComputableInPolyTime.sumElim hL hR).of_enc_eq fun q => by cases q <;> rfl
+  realize_ppt [routedNetSID, duplexMultiNetPort, WordPort.sum, duplexMultiPartyPort,
+    WordPort.party, subSessionInputPort, duplexMultiBackdoorPort, subSessionBackdoorPort]
 
 /-- `routedNetToSingle` on multi-session routed duplex queries is computable in polynomial time. -/
 theorem computable_routedNetToSingle {SID : Type} {encSID : SID ↪ List Bool}
@@ -458,30 +432,9 @@ theorem computable_routedNetToSingle {SID : Type} {encSID : SID ↪ List Bool}
       (routedNetToSingle : RoutedNetQ 2 (SubSessionInput SID AuthInput)
         (SubSessionBackdoor SID DuplexBackdoor) → RoutedNetQ 2 AuthInput DuplexBackdoor)
       (duplexMultiNetPort sidDecoder).query duplexNetPort.query := by
-  let pP := (duplexMultiPartyPort sidDecoder).query
-  let pB := (duplexMultiBackdoorPort sidDecoder).query
-  have hL : ComputableInPolyTime
-      (fun q : Fin 2 × SubSessionInput SID AuthInput => (q.1, q.2.input))
-      pP duplexPartyPort.query := by
-    rw [duplexPartyPort_query_eq]
-    change ComputableInPolyTime
-      (fun q : Fin 2 × SubSessionInput SID AuthInput => (q.1, q.2.input))
-      (encProd (encFinEnum (Fin 2))
-        (encSubSessionInput SID AuthInput encSID authInputPort.query))
-      (encProd (encFinEnum (Fin 2)) encAuthInput)
-    rw [authInputPort_query]
-    fun_prop
-  have hR : ComputableInPolyTime
-      (fun q : SubSessionBackdoor SID DuplexBackdoor => q.query)
-      pB duplexBackdoorPort.query := by
-    change ComputableInPolyTime (fun q : SubSessionBackdoor SID DuplexBackdoor => q.query)
-      (encSubSessionBackdoor SID DuplexBackdoor encSID duplexBackdoorPort.query)
-      duplexBackdoorPort.query
-    fun_prop
-  have hR_sum :=
-    (ComputableInPolyTime.sumInr duplexPartyPort.query duplexBackdoorPort.query).comp hR
-  exact (ComputableInPolyTime.sumElim
-    ((ComputableInPolyTime.sumInl duplexPartyPort.query duplexBackdoorPort.query).comp hL)
-    hR_sum).of_enc_eq fun q => by cases q <;> rfl
+  dsimp only [duplexNetPort, WordPort.sum, duplexMultiNetPort, duplexMultiPartyPort,
+    WordPort.party, subSessionInputPort]
+  rw [duplexPartyPort_query_eq, authInputPort_query]
+  realize_ppt [routedNetToSingle, duplexMultiBackdoorPort, subSessionBackdoorPort]
 
 end Cslib.Crypto.Protocols.UC

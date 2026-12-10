@@ -396,11 +396,8 @@ private theorem aeval_gcd_mem_derivable [DecidableEq F] {L : List (MvPolynomial 
         have h2 := totalDegree_aeval_le_natDegree hS (q / p)
         omega)
     have hrem_deg : (q % p).natDegree ≤ d := by
-      by_cases hr0 : q % p = 0
-      · simp [hr0]
-      · rw [Polynomial.degree_eq_natDegree hr0, Polynomial.degree_eq_natDegree hpz] at hlt
-        norm_cast at hlt
-        omega
+      rw [Polynomial.degree_eq_natDegree hpz] at hlt
+      nat_degree
     rw [EuclideanDomain.gcd_val]
     exact ih (q % p) hlt p hrem_deg hpd hrem hdp
 

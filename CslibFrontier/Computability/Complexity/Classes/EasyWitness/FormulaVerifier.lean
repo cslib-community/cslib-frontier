@@ -96,30 +96,23 @@ private theorem computableInPolyTime_satCheck :
     ComputableInPolyTime (fun a : List Bool × List Bool => R.satCheck a.1 a.2)
       (encProd encBits encBits) encBool := by
   have _ := R.addressBits_polyTime
+  have _ := ComputableInPolyTime.undelimit
   have _ : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ =>
-      decide (u.2 < 2 ^ R.addressBits u.1.1)) (encProd (encProd encBits encBits) encUnary)
-      encBool := ComputableInPolyTime.unary_lt_two_pow' (by polytime) (by polytime)
+      decide (u.2 < 2 ^ R.addressBits (undelimit u.1.1)))
+      (encProd (encProd encBits encBits) encUnary) encBool :=
+    ComputableInPolyTime.unary_lt_two_pow' (by polytime) (by polytime)
   have hclause : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ =>
-      R.clause (u.1.1, u.2)) (encProd (encProd encBits encBits) encUnary)
+      R.clause (undelimit u.1.1, u.2)) (encProd (encProd encBits encBits) encUnary)
       (encList (encProd encNat encBool)) :=
-    R.clause_polyTime.comp
-      ((by polytime : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ => u.1.1)
-          (encProd (encProd encBits encBits) encUnary) encBits).prod
-        (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
+    R.clause_polyTime.comp (g := fun u : (List Bool × List Bool) × ℕ => (undelimit u.1.1, u.2))
+      (by polytime)
   have _ : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ =>
-      (R.clause (u.1.1, u.2)).eval fun v => u.1.2.getD v false)
+      (R.clause (undelimit u.1.1, u.2)).eval fun v => u.1.2.getD v false)
       (encProd (encProd encBits encBits) encUnary) encBool :=
     Clause.computableInPolyTime_eval (encV := encNat) hclause
       (ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
         (by polytime) (by polytime))
-  exact ComputableInPolyTime.allWith (test := fun u : (List Bool × List Bool) × ℕ =>
-      !decide (u.2 < 2 ^ R.addressBits u.1.1) ||
-        (R.clause (u.1.1, u.2)).eval fun v => u.1.2.getD v false)
-    (by polytime)
-    (by polytime : ComputableInPolyTime (fun a : List Bool × List Bool => (undelimit a.1, a.2))
-      (encProd encBits encBits) (encProd encBits encBits))
-    (by polytime : ComputableInPolyTime (fun a : List Bool × List Bool => List.range a.2.length)
-      (encProd encBits encBits) (encList encUnary))
+  polytime [satCheck]
 
 /-- The check of a table accepts exactly the tables that satisfy the formula. -/
 private theorem satCheck_iff {w T : List Bool} (hT : T.length = 2 ^ R.tableBits (undelimit w)) :

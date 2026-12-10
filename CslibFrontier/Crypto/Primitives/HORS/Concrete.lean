@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.HORS
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -319,16 +320,11 @@ theorem not_succWithin_horsTupleSubsetGame_of_cover {M : ℕ → Type} {Resource
     ¬ Game.SuccWithin (horsTupleSubsetGame r t k H) Within ε := by
   intro hsucc
   have h1 : Game.succProbability (horsTupleSubsetGame r t k H A n₀) = 1 := by
-    rw [Game.succProbability, horsTupleSubsetGame, hA, PMF.pure_bind]
-    have hmap : (PMF.uniformOfFintype (Fin (k n₀) → Fin (t n₀))).map
-        (fun h => decide (∀ i : Fin (k n₀), h i ∈ revealedIndices (H n₀) msgs₀)) =
-        PMF.pure true := by
-      have hpred : (fun h : Fin (k n₀) → Fin (t n₀) =>
-          decide (∀ i, h i ∈ revealedIndices (H n₀) msgs₀)) = Function.const _ true :=
-        funext fun h => decide_eq_true fun i => hcov (h i)
-      rw [hpred, PMF.map_const]
-    rw [hmap]
-    simp
+    rw [Game.succProbability_eq_one_iff, horsTupleSubsetGame, hA, PMF.pure_bind]
+    have hpred : (fun h : Fin (k n₀) → Fin (t n₀) =>
+        decide (∀ i, h i ∈ revealedIndices (H n₀) msgs₀)) = Function.const _ true :=
+      funext fun h => decide_eq_true fun i => hcov (h i)
+    rw [hpred, PMF.map_const]
   exact not_le_of_gt hε (h1 ▸ hsucc n₀ r₀ A hw)
 
 /-- When `k n₀ = 0`, every tuple `h : Fin 0 → Fin (t n₀)` vacuously lies in `revealedIndices`, so
@@ -342,22 +338,12 @@ theorem not_succWithin_horsTupleSubsetGame_zero {M : ℕ → Type} {Resource : T
     ¬ Game.SuccWithin (horsTupleSubsetGame r t k H) Within ε := by
   intro hsucc
   have h1 : Game.succProbability (horsTupleSubsetGame r t k H A n₀) = 1 := by
-    rw [Game.succProbability, horsTupleSubsetGame]
-    have hgame : (A n₀).bind (fun msgs =>
-        (PMF.uniformOfFintype (Fin (k n₀) → Fin (t n₀))).map fun h =>
-          decide (∀ i : Fin (k n₀), h i ∈ revealedIndices (H n₀) msgs)) = PMF.pure true := by
-      have hinner : ∀ msgs : Fin (r n₀) → M n₀,
-          (PMF.uniformOfFintype (Fin (k n₀) → Fin (t n₀))).map (fun h =>
-            decide (∀ i : Fin (k n₀), h i ∈ revealedIndices (H n₀) msgs)) = PMF.pure true := by
-        intro msgs
-        have hpred : (fun h : Fin (k n₀) → Fin (t n₀) =>
-            decide (∀ i, h i ∈ revealedIndices (H n₀) msgs)) = Function.const _ true :=
-          funext fun _ => decide_eq_true fun i => Fin.elim0 (hk ▸ i)
-        rw [hpred, PMF.map_const]
-      simp_rw [hinner]
-      exact PMF.bind_const _ _
-    rw [hgame]
-    simp
+    refine Game.succProbability_bind_eq_of_support _ fun msgs _ =>
+      Game.succProbability_eq_one_iff.mpr ?_
+    have hpred : (fun h : Fin (k n₀) → Fin (t n₀) =>
+        decide (∀ i, h i ∈ revealedIndices (H n₀) msgs)) = Function.const _ true :=
+      funext fun _ => decide_eq_true fun i => Fin.elim0 (hk ▸ i)
+    rw [hpred, PMF.map_const]
   exact not_le_of_gt hε (h1 ▸ hsucc n₀ r₀ A hw)
 
 end BoundaryRefutations

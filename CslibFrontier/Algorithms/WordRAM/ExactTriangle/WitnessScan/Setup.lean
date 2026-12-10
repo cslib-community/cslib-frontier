@@ -45,7 +45,6 @@ theorem exec_setup {W : ℕ} (A : Args) (x : Data 32) (v : ℤ)
   have hread' : x.mem (A.a * A.n + A.b + A.ab) = Signed.encode v := by
     simpa only [Nat.add_comm] using hread
   dsimp only [Args.addressBound] at hfit
-  refine WP.exists_execWithin ?_
   wram_exec [setup, hab, hbc, hac, hn, ha', hb', hf, hl, hread']
   unfold Args.InRegisters
   wram_simp [hab, hbc, hac, hn, ha', hb', hf, hl]

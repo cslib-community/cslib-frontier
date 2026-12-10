@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Order.Bounds.Basic
 import Mathlib.Tactic.Linarith
@@ -347,7 +348,6 @@ private theorem exec_setup {w : ℕ} (I : Instance) (hwS : Fits w I.spaceBound) 
   have hmul : I.n + 1 ≤ 2 ^ I.n * (I.n + 1) := Nat.le_mul_of_pos_left _ hpow1
   have hpow_mul : 2 ^ I.n ≤ 2 ^ I.n * (I.n + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
   simp only [Instance.spaceBound] at hwS
-  refine WP.exists_execWithin ?_
   wram_exec * [setupCode, setupInit, hn_mem]
   wram_loop_count
     (fun k y => y.mem = (Data.init I.encode : Data 18).mem ∧ y.regs rDpBase = 2 + k * (I.n + 1))
@@ -385,8 +385,7 @@ private theorem exec_setup {w : ℕ} (I : Instance) (hwS : Fits w I.spaceBound) 
           by_cases hjeq : j = k
           · subst hjeq
             simp
-          · rw [Function.update_of_ne (by omega)]
-            exact hwr j (by omega) hjlt
+          · update_simp using hwr j (by omega) hjlt
       · intro v₃ m₃ _ ⟨hdist, hwr⟩
         wram_exec * [setupMaskInit, hdp₁]
         refine ⟨by regs_frame, by wram_simp [hdist], fun m hm t => ?_,
@@ -544,7 +543,6 @@ private theorem exec_targetStep {w : ℕ} (I : Instance) (hw : I.FitsWidth w)
   have hsq : I.n + 1 ≤ (I.n + 1) * (I.n + 1) := Nat.le_mul_self _
   have hfit_addr : Fits w (dp0 + mask * (I.n + 1) + tIdx) := fit_table_cell hwS hlt ht_lt
   simp only [Instance.spaceBound] at hwS
-  refine WP.exists_execWithin ?_
   wram_exec * [targetStep, targetInit]
   wram_loop_count
     (fun k u => u.mem = st.mem ∧ BitRegs I k u ∧
@@ -593,7 +591,6 @@ private theorem exec_maskStep {w : ℕ} (I : Instance) (hw : I.FitsWidth w)
   have hmask_mul : (mask + 1) * (I.n + 1) ≤ 2 ^ I.n * (I.n + 1) := Nat.mul_le_mul_right _ hlt
   have hwS := hw.1
   simp only [Instance.spaceBound] at hwS
-  refine WP.exists_execWithin ?_
   wram_exec * [maskStep, maskZeroT]
   wram_loop_count
     (fun tIdx st => DistIntact I st.mem ∧ TableInv I mask st.mem ∧
@@ -614,8 +611,7 @@ private theorem exec_maskStep {w : ℕ} (I : Instance) (hw : I.FitsWidth w)
       by_cases hjeq : j = tIdx
       · subst hjeq
         simpa [dp0] using hleast
-      · rw [Function.update_of_ne (by omega)]
-        exact hcur j (by omega) hjlt
+      · update_simp using hcur j (by omega) hjlt
   · intro v m _ ⟨hdist, htab, hcur⟩
     wram_exec * [maskInc, hmb_next]
     refine ⟨?_, by wram_simp [hdist], fun m' hm' t' => ?_, by wram_simp *, by wram_simp *⟩

@@ -15,8 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Pairing
@@ -589,7 +589,7 @@ private theorem BipartiteCoverModel.idxR_inj {g : Graph (β → γ)} {G : Partit
     (M : BipartiteCoverModel g G) : Function.Injective M.idxR :=
   fun _ _ h => Fin.ext (by have := congrArg Fin.val h; dsimp only [idxR] at this; omega)
 
-private theorem BipartiteCoverModel.complete [DecidableEq γ] [Nonempty β] [Nonempty γ]
+private theorem BipartiteCoverModel.complete [DecidableEq γ]
     {g : Graph (β → γ)} {G : PartitionGadget γ} (M : BipartiteCoverModel g G)
     (hL : M.left.HasAll) (hR : M.right.HasAll)
     (hsat : 1 ≤ 1 - (g.toGraph projectionEval).unsatVal) :
@@ -828,7 +828,7 @@ theorem weightedSetSystemOf_coverable [Nonempty β] {bs : List β} {gs : List γ
   (weightedModel bs gs fallback G g).coverable
     (weightedSideInfo_hasAll hbs_all _) (weightedSideInfo_hasAll hgs_all _)
 
-theorem weightedSetSystemOf_complete [DecidableEq γ] [Nonempty β] [Nonempty γ]
+theorem weightedSetSystemOf_complete [DecidableEq γ]
     {bs : List β} {gs : List γ} {fallback : γ}
     (hbs_all : ∀ a, a ∈ bs) (hgs_all : ∀ b, b ∈ gs)
     (G : PartitionGadget γ) (g : Graph (β → γ))
@@ -1051,7 +1051,7 @@ theorem setSystemOf_coverable [Nonempty β] {bs : List β} {gs : List γ} {fallb
     (unweightedSideInfo_hasAll hbs_all (degL g) (fun _ => degL_pos_of_mem))
     (unweightedSideInfo_hasAll hgs_all (degR g) (fun _ => degR_pos_of_mem))
 
-theorem setSystemOf_complete [DecidableEq γ] [Nonempty β] [Nonempty γ]
+theorem setSystemOf_complete [DecidableEq γ]
     {bs : List β} {gs : List γ} {fallback : γ}
     (hbs_all : ∀ a, a ∈ bs) (hgs_all : ∀ b, b ∈ gs)
     (G : PartitionGadget γ) (g : Graph (β → γ))
@@ -1138,8 +1138,7 @@ theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Fi
       (encProd (Graph.encoding encC) encUnary) encWeightedSet := by
     refine encWeightedSet_mk_polyTime
       (flatMapWithInput (by polytime) (ite_decide (by fun_prop)
-        (mapWithInput (encA := encUnary) ?_ (by polytime)) (const [])))
-      (unary_to_binary.comp (by polytime))
+        (mapWithInput (encA := encUnary) ?_ (by polytime)) (const []))) (by polytime)
     exact (of_finite (encIn := encC) (encOut := encList encUnary)
       (fun c : β → γ => (List.range G.size).filter fun x => !G.mem x (c a))).comp
         (by fun_prop : ComputableInPolyTime
@@ -1148,11 +1147,8 @@ theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Fi
           (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encC)
   have hright (b : γ) : ComputableInPolyTime
       (fun p : Graph (β → γ) × ℕ => weightedRightSet fallback G p.1 p.2 b)
-      (encProd (Graph.encoding encC) encUnary) encWeightedSet :=
-    encWeightedSet_mk_polyTime
-      (flatMapWithInput (by polytime) (ite_decide (by fun_prop)
-        (mapWithInput (const (encOut := encList encUnary) _) (by polytime)) (const [])))
-      (unary_to_binary.comp (by polytime))
+      (encProd (Graph.encoding encC) encUnary) encWeightedSet := by
+    polytime [weightedRightSet]
   have mapFlat {α : Type} (verts : Graph (β → γ) → List ℕ) (ls : List α)
       (f : Graph (β → γ) → ℕ → α → WeightedSet)
       (hv : ComputableInPolyTime verts (Graph.encoding encC) (encList encUnary))
@@ -1165,12 +1161,10 @@ theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Fi
           fun p => f g p.1 p.2) = fun g => (verts g).flatMap fun u => ls.map fun a => f g u a := by
       funext g; simp [List.map_flatMap, List.map_map, Function.comp_def]
     rw [heq]; exact flatMapWithInput hv (mapConst ls hf)
-  have hL := mapFlat leftVertices bs (weightedLeftSet fallback G) (by polytime) fun a _ => hleft a
-  have hR := mapFlat rightVertices gs (weightedRightSet fallback G) (by polytime)
+  have _ := mapFlat leftVertices bs (weightedLeftSet fallback G) (by polytime) fun a _ => hleft a
+  have _ := mapFlat rightVertices gs (weightedRightSet fallback G) (by polytime)
     fun b _ => hright b
-  exact encWeightedSetCover_mk_polyTime
-    (encWeightedSetSystem_mk_polyTime (by polytime [weightedGround]) (listAppend' hL hR))
-    (binary_mul' (const 2) ((length_list_binary _).comp (by polytime)))
+  polytime [toWeightedSetCoverOf, weightedSetSystemOf, weightedGround]
 
 theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
     (encC : (β → γ) ↪ List Bool) (bs : List β) (gs : List γ) (fallback : γ)
@@ -1190,9 +1184,8 @@ theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
           (encProd (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encUnary) encC)
   have hright (b : γ) : ComputableInPolyTime
       (fun q : (Graph (β → γ) × ℕ) × ℕ => unweightedRightSet fallback G q.1.1 q.1.2 q.2 b)
-      (encProd (encProd (Graph.encoding encC) encUnary) encUnary) (encList encNat) :=
-    flatMapWithInput (by polytime) (ite_decide (by fun_prop)
-      (flatMapWithInput (const (encOut := encList encUnary) _) (by fun_prop)) (const []))
+      (encProd (encProd (Graph.encoding encC) encUnary) encUnary) (encList encNat) := by
+    polytime [unweightedRightSet]
   have mapFlat {α : Type} (verts : Graph (β → γ) → List ℕ) (deg : Graph (β → γ) → ℕ → ℕ)
       (ls : List α) (f : Graph (β → γ) → ℕ → ℕ → α → List ℕ)
       (hv : ComputableInPolyTime verts (Graph.encoding encC) (encList encUnary))
@@ -1211,13 +1204,11 @@ theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
           ls.map fun a => f g u r a := by
       funext g; simp [List.map_flatMap, List.map_map, Function.comp_def]
     rw [heq]; exact flatMapWithInput hv (flatMapWithInput (unary_range' hd) (mapConst ls hf))
-  have hL := mapFlat leftVertices degL bs (unweightedLeftSet fallback G) (by polytime)
+  have _ := mapFlat leftVertices degL bs (unweightedLeftSet fallback G) (by polytime)
     (by polytime) fun a _ => hleft a
-  have hR := mapFlat rightVertices degR gs (unweightedRightSet fallback G) (by polytime)
+  have _ := mapFlat rightVertices degR gs (unweightedRightSet fallback G) (by polytime)
     (by polytime) fun b _ => hright b
-  exact encSetCover_mk_polyTime
-    (encSetSystem_mk_polyTime (by unfold unweightedGround; fun_prop) (listAppend' hL hR))
-    (binary_mul' (const 2) ((length_list_binary _).comp (by polytime)))
+  polytime [toSetCoverOf, setSystemOf, unweightedGround]
 
 end PolyTime
 
@@ -1445,8 +1436,7 @@ private theorem log_gap_ratio_bounds {c : ℝ} (hc0 : 0 < c) {t m len p A₀ : �
     1 < c * Real.log len ∧ c * Real.log len ≤ (t : ℝ) / 4 := by
   have hlow_real : (2 : ℝ) ^ t ≤ len := by exact_mod_cast hlow_len
   have hlen_pos : (0 : ℝ) < len := lt_of_lt_of_le (by positivity) hlow_real
-  have hlog_ge : t * Real.log 2 ≤ Real.log len :=
-    (Real.log_pow 2 t).symm ▸ Real.log_le_log (by positivity) hlow_real
+  have hlog_ge : t * Real.log 2 ≤ Real.log len := by real_log [hlow_real]
   have hup_nat : len ≤ m ^ p * (2 ^ t * ((t + 1) * (A₀ + 1))) :=
     hup_len.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
       (by rw [add_mul, mul_add, one_mul, mul_one]; omega)))
@@ -1455,12 +1445,7 @@ private theorem log_gap_ratio_bounds {c : ℝ} (hc0 : 0 < c) {t m len p A₀ : �
   have hm_pos : (0 : ℝ) < m := by exact_mod_cast hm
   have hA_pos : (0 : ℝ) < ((A₀ + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos A₀
   have hlog_le : Real.log len ≤ ((p : ℝ) * Real.log m + Real.log ((A₀ + 1 : ℕ) : ℝ)) +
-      Real.log ((t : ℝ) + 1) + t * Real.log 2 := by
-    have h := Real.log_le_log hlen_pos hup_real
-    rw [Real.log_mul (by positivity) (by positivity),
-      Real.log_mul (by positivity) (by positivity),
-      Real.log_mul (by positivity) hA_pos.ne', Real.log_pow, Real.log_pow] at h
-    linarith
+      Real.log ((t : ℝ) + 1) + t * Real.log 2 := by real_log [hup_real]
   exact ⟨hlog_low.trans_le (mul_le_mul_of_nonneg_left hlog_ge hc0.le),
     (mul_le_mul_of_nonneg_left hlog_le hc0.le).trans (by simpa only [add_assoc] using hlog_high)⟩
 

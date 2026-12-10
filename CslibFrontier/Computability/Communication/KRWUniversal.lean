@@ -22,7 +22,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Consistency-Promised KRW Universal-Relation Composition and Direct Sum of Universal Relations
@@ -590,14 +590,10 @@ private theorem allNeMatrix_mul_allNeInv :
           (∑ z : BitString m,
             (if x ≠ z then (1 : ℚ) else 0) * (((2 : ℚ) ^ m - 1)⁻¹ - if z = y then 1 else 0)) *
           (∑ zs : DirectSumInput ms, allNeMatrix ms xs zs * allNeInv ms zs ys) := by
-      change ∑ p : BitString m × DirectSumInput ms, _ = _
-      rw [Fintype.sum_prod_type, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun z _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun zs _ => ?_
-      change ((if x ≠ z then (1 : ℚ) else 0) * allNeMatrix ms xs zs) *
-        ((((2 : ℚ) ^ m - 1)⁻¹ - if z = y then 1 else 0) * allNeInv ms zs ys) = _
-      ring
+      change ∑ p : BitString m × DirectSumInput ms,
+          ((if x ≠ p.1 then (1 : ℚ) else 0) * allNeMatrix ms xs p.2) *
+          ((((2 : ℚ) ^ m - 1)⁻¹ - if p.1 = y then 1 else 0) * allNeInv ms p.2 ys) = _
+      sum_ring [Fintype.sum_prod_type]
     rw [hsplit]
     have h1 :
         ∑ z : BitString m,
@@ -609,8 +605,7 @@ private theorem allNeMatrix_mul_allNeInv :
             (∑ z : BitString m, (if x ≠ z then (1 : ℚ) else 0)) * ((2 : ℚ) ^ m - 1)⁻¹ -
               ∑ z : BitString m,
                 (if x ≠ z then (1 : ℚ) else 0) * (if z = y then (1 : ℚ) else 0) := by
-        rw [Finset.sum_mul, ← Finset.sum_sub_distrib]
-        refine Finset.sum_congr rfl fun z _ => by ring
+        sum_ring [mul_sub]
       have hcnt : ∑ z : BitString m, (if x ≠ z then (1 : ℚ) else 0) = (2 : ℚ) ^ m - 1 := by
         rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ x)]
         simp only [ne_eq, not_true_eq_false, ↓reduceIte, zero_add]

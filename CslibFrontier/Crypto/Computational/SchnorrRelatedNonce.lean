@@ -18,6 +18,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.N
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
@@ -195,12 +197,8 @@ theorem isQueryBounded_schnorrRelatedNonceWordAdversary (F : PrimeOrderGroupFami
     (input : SchnorrRelatedNonceInput F) :
     (F.schnorrRelatedNonceWordAdversary input).IsQueryBounded 2 := by
   unfold schnorrRelatedNonceWordAdversary
-  rw [ProbOracleComp.IsQueryBounded]
-  exact ((OracleComp.isCostBounded_map_iff _ _ 1).mpr
-    (ProbOracleComp.IsQueryBounded.query _)).bind fun _ =>
-    (OracleComp.isCostBounded_map_iff _ _ 1).mpr
-      ((OracleComp.isCostBounded_map_iff _ _ 1).mpr
-        (ProbOracleComp.IsQueryBounded.query _))
+  refine ProbOracleComp.isCostBounded_query_map_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 /-- Efficiency certificate: `schnorrRelatedNonceWordAdversary` is uniform strict oracle PPT with
 `chalLen` encoded in unary. -/
@@ -251,10 +249,8 @@ theorem one_sub_inv_two_pow_le_succProbability_schnorrRelatedNonceWordGame
     1 - (2 ^ m : ℝ≥0)⁻¹ ≤
       Game.succProbability (F.schnorrRelatedNonceWordGame n d m a b msg₀ msg₁
         F.schnorrRelatedNonceWordAdversary) := by
-  rw [tsub_le_iff_right, ← Game.succProbability_add_failProbability _, Game.failProbability,
-    ← ENNReal.toNNReal_coe ((2 ^ m : ℝ≥0)⁻¹)]
-  refine add_le_add_right (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_) _
-  push_cast
+  refine Game.one_sub_le_succProbability_of_failProbability_le
+    (Game.failProbability_le_iff_apply_false_le.mpr ?_)
   dsimp only [schnorrRelatedNonceWordGame]
   refine PMF.bind_apply_le_on_support _ fun keys hkeys =>
     PMF.bind_apply_le_on_support _ fun r₀ _ => ?_

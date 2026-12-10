@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.NoPorts
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The exponential bound for the incidence-graph 2-CNF from the bounds of its two cases
@@ -61,25 +62,16 @@ open Filter Real
 /-- `C log x ^ k ≤ c (x ^ β) ^ m` for every large `x`, when `c, β > 0` and `m > 0`. -/
 private theorem eventually_mul_log_pow_le (C : ℝ) (k : ℕ) {c β : ℝ} (hc : 0 < c) (hβ : 0 < β)
     {m : ℕ} (hm : 0 < m) : ∀ᶠ x : ℝ in atTop, C * log x ^ k ≤ c * (x ^ β) ^ m := by
-  have h := (isLittleO_log_rpow_rpow_atTop (k : ℝ) (mul_pos hβ (Nat.cast_pos.mpr hm))).def
-    (by positivity : 0 < c / (|C| + 1))
-  filter_upwards [h, eventually_ge_atTop 1] with x hx hx1
-  rw [Real.norm_of_nonneg (rpow_nonneg (log_nonneg hx1) _),
-    Real.norm_of_nonneg (rpow_nonneg (by linarith) _), rpow_natCast,
-    rpow_mul_natCast (by linarith)] at hx
-  calc C * log x ^ k ≤ (|C| + 1) * log x ^ k :=
-        mul_le_mul_of_nonneg_right (by linarith [le_abs_self C]) (pow_nonneg (log_nonneg hx1) k)
-    _ ≤ (|C| + 1) * (c / (|C| + 1) * (x ^ β) ^ m) := by gcongr
-    _ = c * (x ^ β) ^ m := by field_simp
+  filter_upwards [Real.eventually_mul_log_rpow_le_rpow (C / c) k (mul_pos hβ (Nat.cast_pos.mpr hm)),
+    eventually_ge_atTop (1 : ℝ)] with x hx hx1
+  rw [rpow_natCast, rpow_mul_natCast (by linarith), div_mul_eq_mul_div, div_le_iff₀ hc] at hx
+  linarith
 
 /-- `log (x a) ≤ 2 log x` for `0 < a ≤ x`. -/
 private theorem log_mul_le_two_mul_log {x a : ℝ} (ha : 0 < a) (hax : a ≤ x) :
     log (x * a) ≤ 2 * log x := by
   have hx0 : 0 < x := ha.trans_le hax
-  have h : log (x * a) ≤ log (x * x) :=
-    log_le_log (by positivity) (mul_le_mul_of_nonneg_left hax hx0.le)
-  rw [log_mul hx0.ne' hx0.ne'] at h
-  linarith
+  real_log [hax]
 
 /-- **The comparison fails for small circuits.** For `α, c > 0`, `Y = x ^ (α / 6)` and every large
 `x`: if `Y ^ 3 ≤ a ≤ x`, `0 ≤ Q < 3 Y ^ 2` and `ℓ ≤ 1 + 4 x a / Y ^ 4`, then
@@ -177,8 +169,7 @@ private theorem exists_vandermondeDictionaryRepresentable_log_le [Infinite K] {n
               (by positivity : (0 : ℝ) ≤ A.size ^ 2 + A.size)]
         _ ≤ 27 ^ 2 * (n : ℝ) ^ 2 * ((n : ℝ) ^ 2 * (A.size + 1) ^ 2) := by gcongr; linarith
         _ = _ := by ring
-    calc log D ≤ log ((27 * (n : ℝ) ^ 2 * (A.size + 1)) ^ 2) := log_le_log (by positivity) hDU
-      _ = _ := by rw [log_pow]; push_cast; ring
+    real_log [hDU]
   · rcases Nat.eq_zero_or_pos L with h0 | h0
     · rw [h0, Nat.cast_zero, mul_zero, log_zero]; positivity
     rw [log_mul two_ne_zero (by positivity), ← log_pow]

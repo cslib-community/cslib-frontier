@@ -20,12 +20,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.Negligible
@@ -1859,16 +1860,11 @@ private lemma dyVrfCoreUnif_advantage_le_scaled (P : PairingGroupFamily) (B : �
     rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
     refine tsum_congr fun d => ?_
     rw [dyVrfGuessDesc_apply_true_eq, ← mul_assoc, mul_comm (setup n d) _, mul_assoc]
-  have hreal (isReal : Bool) :
-      (Game.succProbability ((setup n).bind fun d => dyVrfGuessDesc P B A n d isReal) : ℝ) =
-        (M : ℝ)⁻¹ *
-          (Game.succProbability ((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d isReal) :
-            ℝ) := by
-    simp only [Game.coe_succProbability, hrel isReal, ENNReal.toReal_mul, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast]
-  apply NNReal.eq
-  rw [NNReal.coe_mul, NNReal.coe_natCast, Game.coe_advantage, Game.coe_advantage,
-    hreal true, hreal false, ← mul_sub, abs_mul, abs_inv, abs_of_pos hMpos, ← mul_assoc,
+  have h1 := hrel true
+  have h0 := hrel false
+  ennreal_to_real at h1 h0
+  refine Game.advantage_eq_mul_of_sub_eq (c := (M : ℝ≥0)) ?_
+  simp only [Game.coe_succProbability, h1, h0, NNReal.coe_natCast, ← mul_sub, ← mul_assoc,
     mul_inv_cancel₀ hMpos.ne', one_mul]
 
 private lemma dyVrfGame_eq_pure_false_of_zero (P : PairingGroupFamily) (B : ℕ → ℕ)
@@ -1912,19 +1908,10 @@ private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFami
   have hE_top : E ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.one_ne_top ((tsum_le_tsum hinv_le).trans_eq setup.tsum_coe)
   have hstep : (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞) ≤
-      (a : ℝ≥0∞) + (b : ℝ≥0∞) * E := by
-    calc (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞)
-        ≤ ∑' d, setup d * (Game.advantage (f d) (g d) : ℝ≥0∞) :=
-          Game.coe_advantage_bind_le_tsum setup f g
-      _ ≤ ∑' d, setup d * ((a : ℝ≥0∞) + (b : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
-          refine tsum_le_tsum fun d => mul_le_mul_of_nonneg_left ?_ zero_le
-          have := (P.G₀.prime_order d).ne_zero
-          ennreal_to_nnreal using h d
-      _ = ∑' d, (setup d * (a : ℝ≥0∞) + setup d * ((b : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹)) :=
-          tsum_congr fun _ => mul_add _ _ _
-      _ = (a : ℝ≥0∞) + (b : ℝ≥0∞) * E := by
-          rw [tsum_add, ENNReal.tsum_mul_right, setup.tsum_coe, one_mul, hE]
-          congr 1; rw [← ENNReal.tsum_mul_left]; exact tsum_congr fun _ => by ring
+      (a : ℝ≥0∞) + (b : ℝ≥0∞) * E :=
+    Game.coe_advantage_bind_le_affine_tsum setup f g fun d _ => by
+      have := (P.G₀.prime_order d).ne_zero
+      ennreal_to_nnreal using h d
   ennreal_to_nnreal using hstep
 
 private lemma dyVrfGame_coreUnif_advantage_le (P : PairingGroupFamily) (B : ℕ → ℕ)

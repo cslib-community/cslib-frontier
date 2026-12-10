@@ -357,80 +357,91 @@ private theorem stageCursorPrefix_lt_fastStep {c U V w n_max base tailCost : ℕ
     FastStateStep base c U V w n_max θ fsOut s ((Memory.spec 0).clientState s prog) :=
   stageCursorPrefix_ite_fastStep hr (by rw [ite_eq_left hlt, hBr_eq]) hBr_mc hBr_vp hBr_step
 
-/-- Lift a verified `itemAlloc ≤ stageCursor` branch across the Stage 0/1/3 3-read prefix. -/
-theorem stageCursorPrefix_ge_fastStep {c U V w n_max base tailCost maxCost : ℕ}
+/-- Dispatch the shared Stage 0/1/3 cursor-and-slot-check skeleton (`sc < itemAlloc`, with
+`bufCheckSlot` returning `some` vs `none`, or `itemAlloc ≤ sc`). -/
+theorem stageSlotCheckDispatch_fastStep {c U V w n_max base maxCost : ℕ}
     {θ : SeedWhp c U n_max} {fs fsOut : FastState} {s : Memory.State}
-    {kLt kGe : ℕ → ℕ × ℕ → ℕ → Memory.Prog Unit}
-    {pBranch : Memory.Prog Unit}
-    (hr : StageCursorReads w (base + largeSpaceWhp c U V w n_max) base fs.oldEp
-      (fs.buf fs.oldEp).nodeAlloc (fs.buf fs.oldEp).itemAlloc fs.stageCursor s)
-    (hnlt : ¬(fs.stageCursor < (fs.buf fs.oldEp).itemAlloc))
-    (hBr_eq : kGe fs.oldEp ((fs.buf fs.oldEp).nodeAlloc, (fs.buf fs.oldEp).itemAlloc)
-      fs.stageCursor = pBranch)
-    (hBr_mc : memoryCost pBranch s ≤ tailCost)
-    (hBr_vp : ValidProg w (base + largeSpaceWhp c U V w n_max) s pBranch)
-    (hBr_step : FastStateStep base c U V w n_max θ fsOut s
-      ((Memory.spec 0).clientState s pBranch))
-    (hCost : tailCost + 4 ≤ maxCost) :
+    {oldMap : ℕ → Option (ℕ × ℕ)} {kGe : ℕ → ℕ × ℕ → ℕ → Memory.Prog Unit}
+    {kSlot : ℕ → ℕ × ℕ → ℕ → ℕ × (ℕ × ℕ) → Memory.Prog Unit}
+    (henv : WhpLargeEnv c U V w n_max w base)
+    (hce : fs.curEp = 0 ∨ fs.curEp = 1)
+    (hv_o : ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) oldMap)
+    (hrep : FastMemRep base c U V w n_max fs s.mem)
+    (hSome : ∀ p, fs.stageCursor < (fs.buf fs.oldEp).itemAlloc →
+      bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor = some p →
+      ∃ (pMid pTail : Memory.Prog Unit) (fsMid : FastState),
+        kSlot fs.oldEp ((fs.buf fs.oldEp).nodeAlloc, (fs.buf fs.oldEp).itemAlloc) fs.stageCursor
+          (1, p) = (pMid >>= fun _ => pTail) ∧
+        ValidProg w (base + largeSpaceWhp c U V w n_max) s pMid ∧
+        FastStateStep base c U V w n_max θ fsMid s ((Memory.spec 0).clientState s pMid) ∧
+        ValidProg w (base + largeSpaceWhp c U V w n_max)
+          ((Memory.spec 0).clientState s pMid) pTail ∧
+        FastStateStep base c U V w n_max θ fsOut
+          ((Memory.spec 0).clientState s pMid)
+          ((Memory.spec 0).clientState ((Memory.spec 0).clientState s pMid) pTail) ∧
+        memoryCost pMid s + memoryCost pTail ((Memory.spec 0).clientState s pMid) + 16 ≤ maxCost)
+    (hNone : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc →
+      bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor = none →
+      let pNone := kSlot fs.oldEp ((fs.buf fs.oldEp).nodeAlloc, (fs.buf fs.oldEp).itemAlloc)
+        fs.stageCursor (0, (0, 0))
+      memoryCost pNone s + 16 ≤ maxCost ∧
+      ValidProg w (base + largeSpaceWhp c U V w n_max) s pNone ∧
+      FastStateStep base c U V w n_max θ fsOut s ((Memory.spec 0).clientState s pNone))
+    (hGe : ¬(fs.stageCursor < (fs.buf fs.oldEp).itemAlloc) →
+      let pGe := kGe fs.oldEp ((fs.buf fs.oldEp).nodeAlloc, (fs.buf fs.oldEp).itemAlloc)
+        fs.stageCursor
+      memoryCost pGe s + 4 ≤ maxCost ∧
+      ValidProg w (base + largeSpaceWhp c U V w n_max) s pGe ∧
+      FastStateStep base c U V w n_max θ fsOut s ((Memory.spec 0).clientState s pGe)) :
     let prog := readOldEpProg base >>= fun oldEp =>
       readBufAllocsProg (base, oldEp) >>= fun allocs =>
       readHdrProg (base, hdrStageCursor) >>= fun sc =>
-      if sc < allocs.2 then kLt oldEp allocs sc else kGe oldEp allocs sc
-    memoryCost prog s ≤ maxCost ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-    FastStateStep base c U V w n_max θ fsOut s ((Memory.spec 0).clientState s prog) :=
-  have h := stageCursorPrefix_ite_fastStep hr (by rw [ite_eq_right hnlt, hBr_eq])
-    hBr_mc hBr_vp hBr_step
-  ⟨by have := h.1; omega, h.2.1, h.2.2⟩
-
-/-- Lift a `bufCheckSlotGenProg` continuation across `stageCursorPrefix_lt_fastStep` and
-`seqUnitProg_fastStep`. -/
-theorem stageSlotCheckSeq_fastStep {c U V w n_max base midCost tailCost maxCost : ℕ}
-    {θ : SeedWhp c U n_max} {fs fsMid fsOut : FastState} {s : Memory.State}
-    {kLt kGe : ℕ → ℕ × ℕ → ℕ → Memory.Prog Unit}
-    {kSlot : ℕ × (ℕ × ℕ) → Memory.Prog Unit}
-    {pMid pTail : Memory.Prog Unit} {csRes : ℕ × (ℕ × ℕ)}
-    (hr : StageCursorReads w (base + largeSpaceWhp c U V w n_max) base fs.oldEp
-      (fs.buf fs.oldEp).nodeAlloc (fs.buf fs.oldEp).itemAlloc fs.stageCursor s)
-    (hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc)
-    (hkLt : kLt fs.oldEp ((fs.buf fs.oldEp).nodeAlloc, (fs.buf fs.oldEp).itemAlloc) fs.stageCursor =
-      bufCheckSlotGenProg (((mkWhpCoreParams c U V w n_max, base), fs.oldEp), fs.stageCursor) >>=
-        kSlot)
-    (hcs_st : (Memory.spec 0).clientState s
-      (bufCheckSlotGenProg (((mkWhpCoreParams c U V w n_max, base), fs.oldEp), fs.stageCursor)) = s)
-    (hcs_res : (Memory.spec 0).clientResult s
-      (bufCheckSlotGenProg (((mkWhpCoreParams c U V w n_max, base), fs.oldEp),
-        fs.stageCursor)) = csRes)
-    (hcs_mc : memoryCost (bufCheckSlotGenProg
-      (((mkWhpCoreParams c U V w n_max, base), fs.oldEp), fs.stageCursor)) s ≤ 12)
-    (hcs_vp : ValidProg w (base + largeSpaceWhp c U V w n_max) s
-      (bufCheckSlotGenProg (((mkWhpCoreParams c U V w n_max, base), fs.oldEp), fs.stageCursor)))
-    (hSlot_eq : kSlot csRes = pMid >>= fun _ => pTail)
-    (hMid_mc : memoryCost pMid s ≤ midCost)
-    (hMid_vp : ValidProg w (base + largeSpaceWhp c U V w n_max) s pMid)
-    (hMid_step : FastStateStep base c U V w n_max θ fsMid s ((Memory.spec 0).clientState s pMid))
-    (hTail_mc : memoryCost pTail ((Memory.spec 0).clientState s pMid) ≤ tailCost)
-    (hTail_vp : ValidProg w (base + largeSpaceWhp c U V w n_max)
-      ((Memory.spec 0).clientState s pMid) pTail)
-    (hTail_step : FastStateStep base c U V w n_max θ fsOut
-      ((Memory.spec 0).clientState s pMid)
-      ((Memory.spec 0).clientState ((Memory.spec 0).clientState s pMid) pTail))
-    (hCost : midCost + tailCost + 16 ≤ maxCost) :
-    let prog := readOldEpProg base >>= fun oldEp =>
-      readBufAllocsProg (base, oldEp) >>= fun allocs =>
-      readHdrProg (base, hdrStageCursor) >>= fun sc =>
-      if sc < allocs.2 then kLt oldEp allocs sc else kGe oldEp allocs sc
+      if sc < allocs.2 then
+        bufCheckSlotGenProg (((mkWhpCoreParams c U V w n_max, base), oldEp), sc) >>=
+          kSlot oldEp allocs sc
+      else kGe oldEp allocs sc
     memoryCost prog s ≤ maxCost ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ fsOut s ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨hmc_seq, hvp_seq, hst_seq⟩ := seqUnitProg_fastStep (c₁ := midCost) (c₂ := tailCost)
-    ⟨hMid_mc, hMid_vp, hMid_step⟩ ⟨hTail_mc, hTail_vp, hTail_step⟩
-  have hpref := stageCursorPrefix_lt_fastStep (kLt := kLt) (kGe := kGe) hr hlt hkLt
-    (tailCost := midCost + tailCost + 12)
-    (by prog_cost [hcs_st, hcs_res, hSlot_eq])
-    (validProg_bind hcs_vp (by rwa [hcs_st, hcs_res, hSlot_eq]))
-    (by rwa [clientState_bind, hcs_st, hcs_res, hSlot_eq])
-  exact ⟨by have := hpref.1; omega, hpref.2.1, hpref.2.2⟩
+  have hold_or : fs.oldEp = 0 ∨ fs.oldEp = 1 := by
+    rcases hce with h | h <;> simp [FastState.oldEp, h]
+  have hr := stageCursorReads_spec henv hce hold_or hrep (s := s)
+  let kLt : ℕ → ℕ × ℕ → ℕ → Memory.Prog Unit := fun oldEp allocs sc =>
+    bufCheckSlotGenProg (((mkWhpCoreParams c U V w n_max, base), oldEp), sc) >>=
+      kSlot oldEp allocs sc
+  dsimp only
+  by_cases hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc
+  · obtain ⟨hcs_st, hcs_res, hcs_mc, hcs_vp⟩ :=
+      bufCheckSlotGenProg_spec henv hold_or (hrep.buf_rep hold_or) hv_o
+        (id := fs.stageCursor) (s := s)
+    cases hchk : bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with
+    | some p =>
+      rw [hchk] at hcs_res; dsimp only at hcs_res
+      obtain ⟨pMid, pTail, fsMid, hSlot_eq, hMid_vp, hMid_step, hTail_vp, hTail_step, hCost⟩ :=
+        hSome p hlt hchk
+      obtain ⟨hmc_seq, hvp_seq, hst_seq⟩ := seqUnitProg_fastStep
+        ⟨le_rfl, hMid_vp, hMid_step⟩ ⟨le_rfl, hTail_vp, hTail_step⟩
+      have hpref := stageCursorPrefix_lt_fastStep (kLt := kLt) (kGe := kGe) hr hlt rfl
+        (tailCost := memoryCost pMid s + memoryCost pTail ((Memory.spec 0).clientState s pMid) + 12)
+        (by dsimp only [kLt]; prog_cost [hcs_st, hcs_res, hSlot_eq])
+        (validProg_bind hcs_vp (by rwa [hcs_st, hcs_res, hSlot_eq]))
+        (by rwa [clientState_bind, hcs_st, hcs_res, hSlot_eq])
+      exact ⟨le_trans hpref.1 (by omega), hpref.2.1, hpref.2.2⟩
+    | none =>
+      rw [hchk] at hcs_res; dsimp only at hcs_res
+      obtain ⟨hTail_mc, hTail_vp, hTail_step⟩ := hNone hlt hchk
+      have hpref := stageCursorPrefix_lt_fastStep (kLt := kLt) (kGe := kGe) hr hlt rfl
+        (tailCost := memoryCost (kSlot fs.oldEp
+          ((fs.buf fs.oldEp).nodeAlloc, (fs.buf fs.oldEp).itemAlloc) fs.stageCursor (0, (0, 0))) s +
+            12)
+        (by dsimp only [kLt]; prog_cost [hcs_st, hcs_res])
+        (validProg_bind hcs_vp (by rwa [hcs_st, hcs_res]))
+        (by rwa [clientState_bind, hcs_st, hcs_res])
+      exact ⟨le_trans hpref.1 (by omega), hpref.2.1, hpref.2.2⟩
+  · obtain ⟨hGe_mc, hGe_vp, hGe_step⟩ := hGe hlt
+    have hpref := stageCursorPrefix_ite_fastStep (kLt := kLt) (kGe := kGe) hr
+      (by rw [ite_eq_right hlt]) le_rfl hGe_vp hGe_step
+    exact ⟨le_trans hpref.1 (by omega), hpref.2.1, hpref.2.2⟩
 
 /-- Transition to Stage 3 (`rebStage := 3, stageCursor := 0`). -/
 @[irreducible] def tickToStage3Prog (base : ℕ) : Memory.Prog Unit := do

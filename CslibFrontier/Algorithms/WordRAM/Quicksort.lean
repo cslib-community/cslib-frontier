@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
@@ -1329,7 +1328,6 @@ theorem setup_spec {w : ℕ} {input : List ℕ} (hw : logWidth 3 input.length �
   wram_call (alloc_stack_spec (dst := stackLo) (base := n + 1) (n := n) (by decide)
     (by wram_simp) (by wram_simp) (by fits) (by fits))
     framed with v₄ m₄ ⟨hs₄_z, hs₄_o, hs₄_lo, hs₄_gt, hs₄_mem, -⟩
-  refine WP.seq ?_
   wram_call (alloc_stack_spec (dst := stackHi) (base := n + 1 + n) (n := n) (by decide)
     (by wram_simp [hs₄_gt]) (by wram_simp) (by fits) (by fits))
     framed with v₅ m₅ ⟨hs₅_z, hs₅_o, hs₅_hi, hs₅_gt, hs₅_mem, -⟩

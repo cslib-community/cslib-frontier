@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Log
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Finite
@@ -196,21 +197,11 @@ private theorem hammingBall_le_pow_rank_of_rowBound {F : Type*} [Field F] [Finty
       rw [hxM L, hL'0, sub_zero] at hsub
       rw [← hsub, hxM S]
     have hsupp_δ : hammingNorm δ ≤ 2 * t := by
-      have hsub_supp :
-          (univ.filter fun u : Fin K' => δ u ≠ 0) ⊆
-            (univ.filter fun u : Fin K' => w₁.val u ≠ 0) ∪
-              (univ.filter fun u : Fin K' => w₂.val u ≠ 0) := by
-        intro u hu
-        have hdu : w₁.val u - w₂.val u ≠ 0 := (mem_filter.1 hu).2
-        rw [mem_union, mem_filter, mem_filter]
-        by_cases h1 : w₁.val u = 0
-        · right
-          exact ⟨mem_univ u, fun h2 => hdu (by rw [h1, h2, sub_self])⟩
-        · exact Or.inl ⟨mem_univ u, h1⟩
       have hw1 : hammingNorm w₁.val ≤ t := (mem_filter.1 w₁.property).2
       have hw2 : hammingNorm w₂.val ≤ t := (mem_filter.1 w₂.property).2
-      have hcard := (card_le_card hsub_supp).trans (card_union_le _ _)
-      change hammingNorm δ ≤ hammingNorm w₁.val + hammingNorm w₂.val at hcard
+      have hcard : hammingNorm δ ≤ hammingNorm w₁.val + hammingNorm w₂.val :=
+        card_filter_le_add univ fun u _ hdu => or_iff_not_imp_left.mpr fun h1 h2 =>
+          hdu (by simp [δ, not_ne_iff.mp h1, h2])
       omega
     have hwt_S : hammingNorm (δ ᵥ* S.submatrix emb id) ≤ 2 * t * a := by
       let suppδ := univ.filter fun u : Fin K' => δ u ≠ 0

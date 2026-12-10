@@ -133,7 +133,6 @@ private theorem exec_emitCode (inp : Input) (w : ℕ) (hvalid : inp.Valid)
     lt_of_le_of_lt (depth_le_self hT _ hoh_lt) hoh_lt
   have hfol_eq := hB.follow_spec (x.regs rState) hu_lt
   have hfol_len := (congrArg List.length hfol_eq).trans (List.length_map _)
-  refine WP.exists_execWithin ?_
   unfold emitCode
   wram_exec * [hM.outHead_cell _ hu_maxS]
   wram_call (exec_emitLoop inp w hvalid hw inp.trie.numStates acc _ (by regs_frame) hM
@@ -203,7 +202,6 @@ private theorem exec_scanLoop (inp : Input) (w : ℕ) (hvalid : inp.Valid)
       rw [hu'_lns, output_longestNodeSuffix]
     wram_call he_st with x₂' hx₂'
     subst x₂'
-    apply WP.seq
     wram_call (exec_emitCode inp w hvalid hw (encodeOccurrences (occurrences inp.patterns pref)) x₂
         hL₂ (by rwa [hm2]) (by rwa [hs2])
         (by rw [h22, hr2, length_encodeOccurrences]) (by rwa [hm2])
@@ -240,7 +238,6 @@ theorem exec_scanCode (inp : Input) (w : ℕ) (hvalid : inp.Valid)
   obtain ⟨hT, _, _, _, _⟩ := inp.trie_spec hvalid
   have hlo := layout_order inp
   have hwb := wordBound_eq_outBase inp
-  refine WP.exists_execWithin ?_
   unfold scanCode
   wram_exec *
   wram_call (exec_scanLoop inp w hvalid hw inp.text [] _ (List.nil_append _) (by regs_frame) hM

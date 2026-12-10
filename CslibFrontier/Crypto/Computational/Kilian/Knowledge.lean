@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Kilian.Extraction
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
 import CslibFrontier.Computability.PCP.Completeness
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -240,13 +241,13 @@ theorem failProbability_kilianAmplifiedExtractionGame
       rw [hprog]
       simp only [ProbComp.eval_bind, ProbComp.eval_pure]
       rfl
-    rw [hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    have hpre : (fun cands : List (KilianExtractedTable α) =>
-        (cands.find? (kilianTablePassesFrac V num den)).isSome) ⁻¹' {false} =
+    rw [hmap, Cslib.Probability.PMF.map_apply_eq_toOuterMeasure]
+    have hpre : {cands : List (KilianExtractedTable α) |
+        (cands.find? (kilianTablePassesFrac V num den)).isSome = false} =
         {cands | ∀ ext ∈ cands, !(kilianTablePassesFrac V num den ext) = true} := by
       ext cands
-      simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq]
-      rw [Option.isSome_eq_false_iff, Option.isNone_iff_eq_none, List.find?_eq_none]
+      rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq, Option.isSome_eq_false_iff,
+        Option.isNone_iff_eq_none, List.find?_eq_none]
       simp [Bool.not_eq_true]
     rw [hpre]
   have hone_false :
@@ -268,10 +269,8 @@ theorem failProbability_kilianAmplifiedExtractionGame
           (ProbComp.eval oneTrial).bind (fun ext => PMF.pure (kilianTablePassesFrac V num den ext))
       simp only [kilianExtractionFracGame, oneTrial, ProbComp.eval_bind, ProbComp.eval_pure, hcongr]
       rw [PMF.bind_bind]
-    rw [hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 1
-    ext ext
-    simp [Set.mem_ofPred_eq]
+    rw [hmap, Cslib.Probability.PMF.map_apply_eq_toOuterMeasure]
+    simp
   have hpow_enn :
       (ProbComp.eval (kilianAmplifiedExtractionGame H V P T R num den n)) false =
         ((ProbComp.eval (kilianExtractionFracGame H V P T num den n)) false) ^ R n := by
@@ -384,26 +383,22 @@ theorem succProbability_kilianRawAcceptGame_le
           let raw ← P.answer n cm.state ρs
           return kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode raw) := by
     simp [kilianAcceptGame, KilianRawProver.toKilianProver]
-  have hle :
-      (ProbComp.eval (kilianRawAcceptGame H V P n)) true ≤
-        (ProbComp.eval (kilianAcceptGame H V P.toKilianProver n)) true := by
-    rw [hacc_eq]
-    simp only [kilianRawAcceptGame, ProbComp.eval_bind]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun k _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun cm _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun ρs _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun rawResp _ => ?_
-    have himpl :
-        kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-          (encProd encBits encBits (cm.rawRoot, rawResp)) = true →
-        kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp) = true := by
-      simp only [kilianVerifyRawBounded, Bool.and_eq_true, kilianProverMsgDecoder_encProd_bits]
-      exact fun h => h.2
-    rcases hb1 : kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-        (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
-    · simp [ProbComp.eval_pure]
-    · rw [himpl hb1]
-  exact ENNReal.toNNReal_mono (PMF.apply_lt_top _ _).ne hle
+  rw [hacc_eq]
+  simp only [kilianRawAcceptGame, ProbComp.eval_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun k _ =>
+    Game.succProbability_bind_mono_on_support _ fun cm _ =>
+      Game.succProbability_bind_mono_on_support _ fun ρs _ =>
+        Game.succProbability_bind_mono_on_support _ fun rawResp _ => ?_
+  have himpl :
+      kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
+        (encProd encBits encBits (cm.rawRoot, rawResp)) = true →
+      kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp) = true := by
+    simp only [kilianVerifyRawBounded, Bool.and_eq_true, kilianProverMsgDecoder_encProd_bits]
+    exact fun h => h.2
+  rcases hb1 : kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
+      (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
+  · simp [Game.succProbability, ProbComp.eval_pure]
+  · rw [himpl hb1]
 
 /-- **Amplified strict-PPT compact-table extraction from raw cheating provers**: for any uniform
 strict PPT raw prover `P : KilianRawProver α` verified by `kilianVerifyRawBounded`, decoding `P`

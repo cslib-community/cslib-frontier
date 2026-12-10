@@ -9,13 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -143,7 +139,7 @@ theorem computableInPolyTime_elGamalAddCiphertext :
     ComputableInPolyTime
       (fun p : F.Desc × List Bool × List Bool => F.elGamalAddCiphertext p.1 p.2.1 p.2.2)
       (encProd F.encDesc (encProd encBits encBits)) encBits := by
-  polytime [elGamalAddCiphertext]
+  realize_ppt [elGamalAddCiphertext]
 
 /-- **Word-level encryption homomorphism** ([BonehShoup2023], Exercise 11.5(c), p. 459): combining
 two `encodeElGamalEncrypt` ciphertexts under `encode u` with exponents `b₁, b₂ : ℕ` yields the
@@ -234,23 +230,8 @@ theorem isPPT_ddhWordToElGamalAdversary {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hW : IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits))))
       encBool (fun x => W x.1 x.2)) :
-    (F.ddhWordToElGamalAdversary d W).IsPPT := by
-  have hret : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ =>
-        ((F.encode (d p.1.1) 0, F.smul (d p.1.1, p.2, F.encode (d p.1.1) (F.generator (d p.1.1)))),
-          p.1.2))
-      (encProd (encProd encUnary encBits) encNat) (encChoiceOut encBits) := by
-    polytime
-  have h0 := (F.isPPTOn_sampleExp (n := fun p : ℕ × List Bool => p.1)
-    (d := fun p => d p.1) (by polytime) (by polytime)).keep_input.bind hret.isPPTOn
-  have hprep : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool =>
-        (p.1, d p.1, dropDelimited p.2.1, undelimit p.2.2, dropDelimited p.2.2))
-      encGuessInput
-      (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits)))) := by
-    polytime
-  exact ⟨IsPPTOn.isPPT (h0.congr fun _ => congrArg ProbComp.eval (bind_map_left _ _ _)),
-    (hW.preprocess hprep).congr fun _ => congrArg ProbComp.eval rfl⟩
+    (F.ddhWordToElGamalAdversary d W).IsPPT :=
+  ⟨by realize_ppt [ddhWordToElGamalAdversary], by realize_ppt [ddhWordToElGamalAdversary]⟩
 
 /-- In world `false` (`m₀ = 0`), `ddhWordToElGamalAdversary` ignores its sampled exponent `c` and
 passes `(α • g, β • g, (α * β) • g)` to `W`, matching `ddhRealGame` with zero sampling loss. -/
@@ -265,7 +246,7 @@ private theorem ddhRealGame_eq_elGamalGroupCPAGameOn_false
       F.elGamalGroupCPAGameOn valid (fun m => PMF.pure (d m))
         (F.ddhWordToElGamalAdversary d W) false n := by
   simp only [ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment, elGamalGroupCPAGameOn,
-    elGamalMsgCPAGameOn, elGamalMsgCPAGameWith, ddhWordToElGamalAdversary, ProbComp.eval_bind,
+    elGamalMsgCPAGameOn, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
     PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, Bool.false_eq_true, ↓reduceIte]
   refine congrArg (PMF.bind _) (funext fun α => ?_)
@@ -286,7 +267,7 @@ private theorem advantage_elGamalGroupCPAGameOn_true_ddhRandomGame_le
       (F.ddhRandomGame (fun m => PMF.pure (d m))
         (fun m d' u v w => W m (d', F.encode d' u, F.encode d' v, F.encode d' w)) n) ≤
       1 / 2 ^ n := by
-  simp only [elGamalGroupCPAGameOn, elGamalMsgCPAGameOn, elGamalMsgCPAGameWith, ddhRandomGame,
+  simp only [elGamalGroupCPAGameOn, elGamalMsgCPAGameOn, ddhRandomGame,
     Game.withSetup_pure, eval_ddhRandomExperiment, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
     PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ↓reduceIte]

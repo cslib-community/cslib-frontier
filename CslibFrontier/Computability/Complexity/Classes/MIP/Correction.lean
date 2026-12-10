@@ -133,11 +133,7 @@ private theorem verdict_polyTime {α : Type} {enc : α ↪ List Bool} {p n : α 
     ComputableInPolyTime (fun a => verdict (p a) (n a) (word a) (reads a))
       enc (encSilentOption encUnary) := by
   have hnorm : ComputableInPolyTime (fun a => (reads a).map fun r => min (p a) (r % p a))
-      enc (encList encUnary) := by
-    refine ComputableInPolyTime.mapWithInput hr
-      (ComputableInPolyTime.binary_min_unary' (by polytime)
-        ((ComputableInPolyTime.snd _ _).binary_mod'
-          (ComputableInPolyTime.unary_to_binary.comp (by polytime))))
+      enc (encList encUnary) := by polytime
   have _ := computableInPolyTime_checkLineReply hp hn hw hnorm
   have _ := ComputableInPolyTime.evalCoeffListMod_unary hp (.const 0)
     (computableInPolyTime_decodeReply hp hn hw)

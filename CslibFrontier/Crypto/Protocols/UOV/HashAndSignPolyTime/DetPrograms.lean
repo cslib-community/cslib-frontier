@@ -8,129 +8,29 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
--- Uses private `Basic.lean` helpers (`toBoundedTyped`, `computableInPolyTime_wordCheck_comp`,
--- `length_encOption_decodePreimageWord_le`).
-import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
-import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Deterministic unsalted ROM hash-and-sign word reductions and certificates
 
 Defines `detPSDistinguisherWord`, `detPSOneDistinguisherWord`, and `detInverterWord`
-together with their uniform strict `IsOraclePPT` / `IsPPTOn` efficiency certificates
-and typed forger adapter.
+together with their uniform strict `IsOraclePPT` / `IsPPTOn` efficiency certificates.
 -/
 
 public section
 
 namespace Cslib.Crypto.UOV.HashAndSign
 
-open Probability OracleComp Protocols Turing.MultiTapeTM Cslib.Crypto.AnonymousToken
+open Probability OracleComp Protocols Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
 attribute [local fun_prop] computableInPolyTime_wordCheck_comp
-
-/-- Typed-domain query adapter mapping deterministic word `ForgerSpec` queries to typed
-`ForgerSpec` queries. -/
-private noncomputable def detAdaptHandler (sys : WordTrapdoorPreimageSystem) (n bound : ℕ) :
-    (q : List Bool ⊕ List Bool) →
-      ProbOracleComp (ROMSignature.ForgerSpec (List Bool) (List Bool) (Option (BoundedWord bound))
-        (BitString (sys.targetLen n)))
-        (ROMSignature.ForgerSpec (List Bool) (List Bool) (List Bool)
-          (BitString (sys.targetLen n)) q) :=
-  fun q =>
-    match q with
-    | Sum.inl m => do
-      let x ← ProbOracleComp.query
-        (spec := ROMSignature.ForgerSpec (List Bool) (List Bool) (Option (BoundedWord bound))
-          (BitString (sys.targetLen n))) (Sum.inl m)
-      pure (encSilentOption encBits (x.map Subtype.val))
-    | Sum.inr w =>
-      ProbOracleComp.query
-        (spec := ROMSignature.ForgerSpec (List Bool) (List Bool) (Option (BoundedWord bound))
-          (BitString (sys.targetLen n))) (Sum.inr w)
-
-/-- Typed deterministic output decoder mapping a forged word `(mStar, sigWord)` to
-`(mStar, xOpt)`. -/
-private noncomputable def wordDetDecodeSig (bound : ℕ) (msig : List Bool × List Bool) :
-    List Bool × Option (BoundedWord bound) :=
-  (msig.1, clipPreimageWord bound (decodePreimageWord msig.2))
-
-/-- Typed-domain adapter mapping a saved-coin word forger `A` against `wordDetScheme` to a
-probabilistic `ForgerSpec` adversary against `detScheme (toBoundedTyped sys n bound)`. -/
-private noncomputable def wordDetProbForgerToTyped (sys : WordTrapdoorPreimageSystem)
-    (n bound : ℕ)
-    (A : ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool)
-      (BitString (sys.targetLen n)))
-    (coinSampler : ProbComp A.Coins) :
-    List Bool → ProbOracleComp
-      (ROMSignature.ForgerSpec (List Bool) (List Bool) (Option (BoundedWord bound))
-        (BitString (sys.targetLen n)))
-      (List Bool × Option (BoundedWord bound)) :=
-  fun pk => do
-    let coins ← ProbOracleComp.sample coinSampler
-    let res ← OracleComp.interpret (detAdaptHandler sys n bound) (A.forge pk coins)
-    pure (wordDetDecodeSig bound res)
-
-private theorem wordDetProbForgerToTyped_callBounded (sys : WordTrapdoorPreimageSystem)
-    (n bound : ℕ)
-    (A : ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool)
-      (BitString (sys.targetLen n)))
-    (coinSampler : ProbComp A.Coins) {q_S q_H : ℕ}
-    (hA : A.CallBounded q_S q_H) :
-    ProbForgerCallBounded (wordDetProbForgerToTyped sys n bound A coinSampler)
-      q_S (dyadicSize q_H - 1) := by
-  have hle : q_H ≤ dyadicSize q_H - 1 := by
-    have := lt_dyadicSize q_H
-    omega
-  intro pk
-  have hrun (b : ℕ) (cost : List Bool ⊕ List Bool → ℕ)
-      (hcb : ∀ coins, OracleComp.IsCostBounded cost (A.forge pk coins) b) :
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-        (wordDetProbForgerToTyped sys n bound A coinSampler pk) b := by
-    dsimp only [wordDetProbForgerToTyped]
-    simpa only [Nat.zero_add, Nat.add_zero, ProbOracleComp.sample_eq_liftLeft] using
-      (OracleComp.IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl) coinSampler).bind
-        fun coins =>
-          (OracleComp.IsCostBounded.interpret (fun q => by
-            cases q with
-            | inl m =>
-              exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl m))).bind
-                fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by simp)
-            | inr w =>
-              exact (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr w))).mono (by simp))
-            (hcb coins)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  exact ⟨hrun q_S ROMSignature.signingCost fun coins => (hA pk coins).1,
-    (hrun q_H ROMSignature.hashCost fun coins => (hA pk coins).2).mono hle⟩
 
 /-- Cache entry `(yBits, xOpt)` stored by `wordDetPSHandler`. -/
 abbrev DetPSCacheEntry := List Bool × Option (List Bool)
@@ -204,8 +104,6 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       (detPSDistinguisherWord sys psBound keyC keyD c d k Control machine) := by
   have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   have htLen := sys.targetLen_poly
-  have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
-    unfold savedCoinBudget; fun_prop
   let entryEnc : DetPSCacheEntry ↪ List Bool := encProd encBits (encSilentOption encBits)
   let stateEnc : List (List Bool × DetPSCacheEntry) × List (List Bool) ↪ List Bool :=
     encProd (encList (encProd encBits entryEnc)) (encList encBits)
@@ -216,21 +114,24 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     (handler := fun a req st => wordDetPSHandler sys.targetLen psBound a.1 req st)
     (prepare := fun a => (a.1.1, a.1.2, a.2)) (initial := fun _ => ([], []))
     (growth := fun a w => 16 * w.length + 12 * sys.targetLen a.1.1 + 8 * psBound a.1.1 + 64)
-    (by fun_prop) (by ppt [wordDetPSHandler]) (by fun_prop)
+    (by fun_prop) (by realize_ppt [wordDetPSHandler]) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
     (fun ⟨⟨n, pk⟩, coins⟩ req ⟨cache, signed⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
+      have hdec (w : List Bool) :
+          (encSilentOption encBits (decodePreimageWord w)).length ≤ w.length + 1 := by
+        rcases w with _ | ⟨_ | _, tl⟩ <;> simp [decodePreimageWord]
       supp_cases hres [wordDetPSHandler, decodeWordPSReplyList, OracleComp.support,
         ProbOracleComp.supportWith_query]
       · exact Nat.le_add_right _ _
-      · have := length_encOption_decodePreimageWord_le (dropDelimited (List.take (psBound n) ‹_›))
+      · have := hdec (dropDelimited (List.take (psBound n) ‹_›))
         have hdrop := length_dropDelimited_le (List.take (psBound n) ‹_›)
         enc_len [stateEnc, entryEnc, List.length_take] at hdrop ⊢
       · enc_len [stateEnc, entryEnc]
-      · have := length_encOption_decodePreimageWord_le (dropDelimited (List.take (psBound n) ‹_›))
+      · have := hdec (dropDelimited (List.take (psBound n) ‹_›))
         have hdrop := length_dropDelimited_le (List.take (psBound n) ‹_›)
         enc_len [stateEnc, entryEnc, List.length_take] at hdrop ⊢)
-  ppt [detPSDistinguisherWord]
+  realize_ppt [detPSDistinguisherWord]
 
 /-- Caller context for target-embedding deterministic handlers. -/
 structure DetTargetCaller where
@@ -374,8 +275,6 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   have hsmp := sys.isPPTOn_wordSampleSimPair
   have htLen := sys.targetLen_poly
-  have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
-    unfold savedCoinBudget; fun_prop
   obtain ⟨B, _, hBp, hB⟩ := isPPTOn_exists_mono_poly_length sys.isPPTOn_wordSampleSimPair
   let callerEnc : DetTargetCaller × List Bool ↪ List Bool :=
     encProd encDetTargetCaller encBits
@@ -386,7 +285,7 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     (growth := fun a w =>
       16 * w.length + 16 * a.1.yStarWord.length +
         16 * B (encProd encUnary encBits (a.1.n, a.1.pk)).length + 64)
-    (by fun_prop) (by ppt [wordDetPSOneSimHandler]) (by fun_prop)
+    (by fun_prop) (by realize_ppt [wordDetPSOneSimHandler]) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
     (fun ⟨⟨n, pk, yStarWord, jVal⟩, coins⟩ req ⟨cache, signed, hCount⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
@@ -402,9 +301,7 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       · have := hB (n, pk) _ ‹_›
         enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
           encDetPSOneEntryFields, encWordOptPair] at this ⊢)
-  have hRunOracle := hRun.isOraclePPTOn (Operation := Unit)
-  clear hRun hreplay hsmp hB hBp
-  ppt [detPSOneDistinguisherWord]
+  realize_ppt [detPSOneDistinguisherWord]
 
 /-- Cache entry stored by `wordDetInvHandler`. -/
 structure DetInvEntry where
@@ -483,8 +380,6 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
   have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   have hsmp := sys.isPPTOn_wordSampleSimPair
   have htLen := sys.targetLen_poly
-  have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
-    unfold savedCoinBudget; fun_prop
   obtain ⟨B, _, hBp, hB⟩ := isPPTOn_exists_mono_poly_length sys.isPPTOn_wordSampleSimPair
   let callerEnc : DetTargetCaller × List Bool ↪ List Bool :=
     encProd encDetTargetCaller encBits
@@ -495,7 +390,7 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
     (growth := fun a w =>
       16 * w.length + 16 * a.1.yStarWord.length +
         16 * B (encProd encUnary encBits (a.1.n, a.1.pk)).length + 64)
-    (by fun_prop) (by ppt [wordDetInvHandler]) (by fun_prop)
+    (by fun_prop) (by realize_ppt [wordDetInvHandler]) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
     (fun ⟨⟨n, pk, yStarWord, jVal⟩, coins⟩ req ⟨cache, hCount⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
@@ -510,6 +405,6 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
       · have := hB (n, pk) _ ‹_›
         enc_len [encDetInvState_apply, encDetInvStateFields, encDetInvEntry_apply,
           encDetInvEntryFields, encWordOptPair] at this ⊢)
-  ppt [detInverterWord]
+  realize_ppt [detInverterWord]
 
 end Cslib.Crypto.UOV.HashAndSign

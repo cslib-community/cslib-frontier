@@ -63,12 +63,10 @@ theorem exec_prepare_at {w N U src workspace : ℕ} (x : Data 64)
   have hw : N + (workspace - N) = workspace := by omega
   have hsi : sqrtRegisters.Injective := fun _ _ h =>
     Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
-  refine WP.exists_execWithin ?_
   unfold prepareAt callerSetup restoreSource
   wram_exec *
   wram_call (NatSqrt.exec _ (by wram_simp [sqrtRegisters, NatSqrt.arg]; exact hsqrt))
     canonical hsi with s ⟨hsr, _, hsm, _⟩
-  refine WP.seq ?_
   wram_call (exec_layout_at (N := N) (U := U) (src := workspace - N) _
     (by wram_simp [hN]) (by wram_simp [hU]) (by wram_simp) (by wram_simp)
     (by wram_simp [sqrtRegisters, NatSqrt.root, hsr, NatSqrt.arg])

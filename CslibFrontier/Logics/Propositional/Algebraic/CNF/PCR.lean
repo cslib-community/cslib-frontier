@@ -108,8 +108,7 @@ theorem Clause.card_support_toPCRPoly_le (c : Clause V) : (c.toPCRPoly R).suppor
 /-- The degree of the squarefree polynomial is at most the number of distinct literals. -/
 theorem Clause.totalDegree_toPCRPoly_le (c : Clause V) : (c.toPCRPoly R).totalDegree ≤ c.width := by
   classical
-  unfold Clause.toPCRPoly Clause.width
-  total_degree
+  total_degree [Clause.toPCRPoly, Clause.width]
 
 /-- A squarefree clause polynomial is zero at a satisfying Boolean assignment and one at a
 falsifying assignment. -/
@@ -162,8 +161,7 @@ theorem card_support_complementAxiom_le (v : V) :
 /-- A complementarity equation has degree at most one. -/
 theorem totalDegree_complementAxiom_le (v : V) :
     (complementAxiom v : MvPolynomial (Literal V) R).totalDegree ≤ 1 := by
-  unfold complementAxiom
-  total_degree
+  total_degree [complementAxiom]
 
 variable (V R) in
 /-- The PCR axioms: a complementarity equation for each original variable, followed by the

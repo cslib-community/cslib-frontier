@@ -668,7 +668,7 @@ private theorem litTest_spec (El : List ℕ) (f : Bool) (y : Data 32)
       | simp only [hc, bne_self_eq_false, Bool.and_false, Bool.toNat_false]
       | simp only [bne_iff_ne.mpr hc, Bool.and_true]
   unfold litTest
-  refine WP.exists_execWithin (WP.seq ?_)
+  refine WP.exists_execWithin ?_
   wram_call hhead framed with v₁ m₁ ⟨rfl, hs₁, hl₁⟩
   wram_exec * [hf.fits_le, hl₁, hf.one_eq, hf.zero_eq]
   wram_call (pairLoop_spec (c ^^^ 1) El g _ (by struct_frame hf) ..) framed [hlen, hs₁]
@@ -914,7 +914,6 @@ private theorem innerLoop_spec (t : List ℕ)
     exact mem_litAddr_lt hf.clauses (htA a ha) hpa
   refine WP.exists_execWithin (WP.loop_iter hcond ?_)
   unfold innerBody
-  refine WP.seq ?_
   wram_call (goodTest_spec e hlen _ hf ..) framed with v₁ m₁ ⟨rfl, hz₁s⟩
   replace hz₁s : v₁ sat = (litOk y.mem Tb x b e).toNat := hz₁s
   rcases hok : litOk y.mem Tb x b e
@@ -970,7 +969,7 @@ theorem innerSearch_spec (t : List ℕ) (ht : t ∈ (List.replicate s (clauseAdd
         exact length_litAddrs_le (htA a ha))
     simpa [htlen] using this
   unfold innerSearch
-  refine WP.exists_execWithin (WP.seq ?_)
+  refine WP.exists_execWithin ?_
   wram_call (initE_spec t y hf ht hl) framed with v₁ m₁ ⟨hz₁f, hz₁m, hz₁e, hz₁s⟩
   rcases hall : t.all fun a => (clauseOf C φ a).length != 0
   · obtain ⟨a, ha, ha0⟩ : ∃ a ∈ t, (clauseOf C φ a).length = 0 := by simpa using hall
@@ -1066,7 +1065,6 @@ private theorem outerLoop_spec (xs : List (List ℕ)) (t : List ℕ) (y : Data 3
   have hcond : (Cond.lt zero contO).Holds y := by simp [Cond.holds_lt, hf.zero_eq, hc]
   refine WP.exists_execWithin (WP.loop_iter hcond ?_)
   unfold outerBody
-  refine WP.seq ?_
   wram_call (innerSearch_spec t ht _ hf hl) framed with v₁ m₁ ⟨hz₁f, hz₁m, hz₁s⟩
   replace hz₁s : v₁ sat = (clauseOk y.mem C Tb φ x b t).toNat := hz₁s
   rcases hok : clauseOk y.mem C Tb φ x b t
@@ -1127,7 +1125,7 @@ theorem outerSearch_spec (hφ : φ ≠ []) (y : Data 32) (hf : ImpFrame w φ τ 
     exact nextSection_sections fun l hl => by
       rw [List.eq_of_mem_replicate hl]; exact clauseAddrs_nodup C φ
   unfold outerSearch
-  refine WP.exists_execWithin (WP.seq ?_)
+  refine WP.exists_execWithin ?_
   wram_call (initD_spec y hf) framed with v₁ m₁ ⟨hz₁f, hz₁l, hz₁m⟩
   wram_exec * [hf.one_eq]
   wram_call (outerLoop_spec xs (List.replicate s C) _ (by struct_frame hz₁f) _ _ hen

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.LinearAlgebra.Lagrange
@@ -120,12 +121,11 @@ theorem exists_correlatedAgreement_of_lifted_poly {ι : Type*} [Fintype ι] [Dec
       (fun z hz => by simpa only [agree, hz, ↓reduceDIte] using hW_agree ⟨z, hz⟩)
       fun i hi_not => by
         obtain ⟨res, hres_ne, hres_deg, hres_van⟩ := hIstar_bad i hi_not
-        have hle := card_filter_eval_eq_zero_le hres_ne (T''.filter fun z => agree z i)
-        rw [Finset.filter_true_of_mem fun z hz => by
+        exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hres_ne fun z hz => by
           obtain ⟨hzT, hag⟩ := mem_filter.1 hz
           exact hres_van z hzT _ (hP_deg ⟨z, hzT⟩) (hS_ev ⟨z, hzT⟩) (hF_ev ⟨z, hzT⟩)
-            (hγ_ev ⟨z, hzT⟩) (by simpa only [agree, hzT, ↓reduceDIte] using hag)] at hle
-        exact hle.trans (hres_deg.trans_eq (by ring))
+            (hγ_ev ⟨z, hzT⟩) (by simpa only [agree, hzT, ↓reduceDIte] using hag)).trans
+          (hres_deg.trans_eq (by ring))
   obtain ⟨J, hJ_sub, hJ_card⟩ := Finset.exists_subset_card_eq
     (hk_le_t.trans (ceil_div_le_card_of_sum_le hM hW_le hW_Istar))
   let Pj : Fin (r + 1) → F[X] := fun j => Lagrange.interpolate J α (u j)
@@ -142,15 +142,13 @@ theorem exists_correlatedAgreement_of_lifted_poly {ι : Type*} [Fintype ι] [Dec
     rw [Polynomial.eval_map_apply, hFZ]
   have hPstar_eq : Pstar = P_L := sub_eq_zero.1 <| by_contra fun hne => by
     have hdeg : (Pstar - P_L).natDegree < k := by nat_degree
-    let f_pts : ι → L := fun i => j_L (C (α i))
-    have hcard := card_filter_eval_eq_zero_le hne (J.image f_pts)
-    have hvan : ∀ x ∈ J.image f_pts, (Pstar - P_L).eval x = 0 := fun x hx => by
-      obtain ⟨i, hiJ, rfl⟩ := mem_image.1 hx
-      have hcw : curveWord u i = curveWord v i := congrArg (Polynomial.ofFn (r + 1)) <|
-        funext fun j => (Lagrange.eval_interpolate_at_node _ hα.injOn hiJ).symm
-      rw [eval_sub, hIstar_agree i (hJ_sub hiJ), hP_L_eval i, hcw, sub_self]
-    have hf_inj : Function.Injective f_pts := hj_L_inj.comp (Polynomial.C_injective.comp hα)
-    rw [Finset.filter_true_of_mem hvan, card_image_of_injective J hf_inj, hJ_card] at hcard
+    have hcard := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hne
+      (hj_L_inj.comp (Polynomial.C_injective.comp hα)).injOn fun i hiJ => by
+        have hcw : curveWord u i = curveWord v i := congrArg (Polynomial.ofFn (r + 1)) <|
+          funext fun j => (Lagrange.eval_interpolate_at_node _ hα.injOn hiJ).symm
+        rw [eval_sub, Function.comp_apply, Function.comp_apply,
+          hIstar_agree i (hJ_sub hiJ), hP_L_eval i, hcw, sub_self]
+    rw [hJ_card] at hcard
     omega
   refine ⟨Istar, hW_Istar, v, fun j => mem_reedSolomon.2 ⟨Pj j, hPj_deg j, rfl⟩, fun i hi j => ?_⟩
   have hcw : curveWord v i = curveWord u i :=

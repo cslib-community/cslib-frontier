@@ -332,11 +332,8 @@ theorem learns_bestOf_of_success [NeZero k] {A : QueryLearner ι Ω} {μ : PMF �
   refine (learns_bestOf hA (by linarith) hθ).mono le_rfl le_rfl ?_
   have hkpos : (0 : ℝ) < k := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne k))
   -- all `k` runs fail with probability at most `η / 2`
-  have h1 : (1 - p) ^ k ≤ η / 2 := by
-    calc (1 - p) ^ k ≤ Real.exp (-Real.log (2 / η)) :=
-          Real.one_sub_pow_le_exp hp (by linarith)
-      _ = η / 2 := by
-          rw [Real.exp_neg, Real.exp_log (by positivity), inv_div]
+  have h1 : (1 - p) ^ k ≤ η / 2 :=
+    (Real.one_sub_pow_le_exp hp (by linarith)).trans (Real.exp_neg_le_div_of_log two_pos hη le_rfl)
   -- some agreement estimate is off by `t θ` with probability at most `η / 2`
   have h3 : 2 * k * Real.exp (-2 * t * θ ^ 2) ≤ η / 2 := by
     rw [show -2 * t * θ ^ 2 = -(1 * (2 * t * θ ^ 2)) by ring]

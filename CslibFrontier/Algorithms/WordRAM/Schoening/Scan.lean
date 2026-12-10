@@ -266,8 +266,6 @@ theorem litLoop_spec (σ : Fin n → Bool) (ls : Clause (Fin n)) (x : Data 24)
     obtain ⟨hlit, hrest⟩ := holdsList_cons_iff.mp (by simpa using hl')
     have := Bool.toNat_le l.2
     have := toNat_xor_le_one (σ l.1) l.2
-    have := Bool.toNat_le (σ l.1 == l.2)
-    have := Bool.toNat_le (s || (σ l.1 == l.2))
     refine ⟨by omega, ?_⟩
     wram_exec * [litBody,
       hone, hlit, litCode_shiftRight, litCode_and_one, hσ l.1, hs', one_sub_toNat_xor,
@@ -333,7 +331,6 @@ theorem scan_spec (σ : Fin n → Bool) (φ : CNF (Fin n)) (x : Data 24)
     (hw : Fits w (x.regs aBase + 2 * n)) (hpos : 1 ≤ x.regs aBase + 2 * n) :
     ∃ y, ExecWithin w scan x y (12 * (encodeClauses φ).length + 4) ∧ y.mem = x.mem ∧
       ScanResult σ φ x.mem (x.regs aBase) (y.regs found) (y.regs cPtr) := by
-  refine WP.exists_execWithin ?_
   wram_exec * [scan, hzero]
   wram_call (clauseLoop_spec (w := w) σ φ _ ..) framed with v m ⟨rfl, hyr⟩
   exact ⟨by omega, rfl, hyr⟩

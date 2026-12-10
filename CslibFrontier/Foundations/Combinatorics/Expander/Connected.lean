@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Hom
 public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Tactic.LinarithCast
 
@@ -526,16 +527,12 @@ theorem card_pow_lt_two_mul_card_mul_card_filter_neighbor_pow_eq [DecidableEq V]
       _ ≤ 10 * d * n ^ 3 * Real.log n := by gcongr
       _ ≤ T := hT
   have hexp : (lam ^ 2) ^ T ≤ (1 / n ^ 5) ^ 2 := by
-    calc (lam ^ 2) ^ T ≤ (1 - a) ^ T :=
-          pow_le_pow_left₀ (sq_nonneg _) hgap T
-      _ ≤ Real.exp (-a) ^ T :=
-          pow_le_pow_left₀ ((sq_nonneg lam).trans hgap) (by linarith [Real.add_one_le_exp (-a)]) T
-      _ = Real.exp (-(a * T)) := by rw [← Real.exp_natCast_mul]; ring_nf
-      _ ≤ Real.exp (-(10 * Real.log n)) := Real.exp_le_exp.2 (neg_le_neg haT)
+    calc (lam ^ 2) ^ T ≤ (1 - a) ^ T := pow_le_pow_left₀ (sq_nonneg _) hgap T
+      _ ≤ Real.exp (-(10 * Real.log n)) :=
+            Real.one_sub_pow_le_exp (by linarith [sq_nonneg lam]) (by linarith)
       _ = (1 / n ^ 5) ^ 2 := by
-          rw [Real.exp_neg, show (10 : ℝ) * Real.log n = ((10 : ℕ) : ℝ) * Real.log n by norm_num,
-            Real.exp_natCast_mul, Real.exp_log (by linarith)]
-          ring
+            have h10 := Real.exp_neg_natCast_mul_log 10 (by linarith : (0 : ℝ) < n)
+            push_cast at h10; rw [h10]; ring
   have hlamT : lam ^ T ≤ 1 / n ^ 5 := by
     rw [← pow_mul, mul_comm, pow_mul] at hexp
     exact (pow_le_pow_iff_left₀ (pow_nonneg C.spectralExpansion_nonneg T) (by positivity)

@@ -17,6 +17,7 @@ import Mathlib.Topology.Order.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Copy Lemma and non-Shannon information inequalities
@@ -249,6 +250,22 @@ theorem smul {c : ℝ} (hc : 0 ≤ c) (hh : IsPolymatroid h) :
   empty_eq := by simp [hh.empty_eq]
   mono hST := mul_le_mul_of_nonneg_left (hh.mono hST) hc
   submod S T := by nlinarith [hh.submod S T]
+
+/-- `IsPolymatroid` is closed under union-preserving subset-block pullbacks
+`S ↦ h (S.biUnion f)`. -/
+theorem comp_biUnion {m : ℕ} (hh : IsPolymatroid h) (f : Fin m → Finset (Fin n)) :
+    IsPolymatroid (fun S : Finset (Fin m) => h (S.biUnion f)) where
+  empty_eq := by simpa using hh.empty_eq
+  mono hST := hh.mono (Finset.biUnion_subset_biUnion_of_subset_left f hST)
+  submod S T := by
+    have h1 : (S ∪ T).biUnion f = S.biUnion f ∪ T.biUnion f := Finset.union_biUnion
+    have h2 : (S ∩ T).biUnion f ⊆ S.biUnion f ∩ T.biUnion f := fun x hx => by
+      rcases Finset.mem_biUnion.mp hx with ⟨i, hi, hix⟩
+      rw [Finset.mem_inter] at hi
+      exact Finset.mem_inter.mpr ⟨Finset.mem_biUnion.mpr ⟨i, hi.1, hix⟩,
+        Finset.mem_biUnion.mpr ⟨i, hi.2, hix⟩⟩
+    rw [h1]
+    linarith [hh.mono h2, hh.submod (S.biUnion f) (T.biUnion f)]
 
 theorem vecCondMutualInfo_nonneg (hh : IsPolymatroid h) (A B C : Finset (Fin n)) :
     0 ≤ vecCondMutualInfo h A B C := by
@@ -649,16 +666,12 @@ theorem entVec_copyTuple_map {n : ℕ} {α : Fin n → Type u} [∀ i, Finite (�
     calc ((copyTuple P C U).map (S.map Fin.castSuccEmb).restrict).map g
       _ = ((condCopy (P.map fun x => (C.restrict x, U.restrict x, x))).map
             (fun ⟨c, u, x, _⟩ => (c, u, x))).map (fun t => S.restrict t.2.2) := by
-            simp only [copyTuple, PMF.map_comp]
-            congr 1
-            funext t
-            funext ⟨k, hk⟩
-            exact castCopyCoord_copyVec t.2.2.2 t.2.2.1 k
+            rw [copyTuple, PMF.map_comp, PMF.map_comp]
+            exact (map_map_eq_map _ fun t => funext fun ⟨k, hk⟩ =>
+              (castCopyCoord_copyVec t.2.2.2 t.2.2.1 k).symm).symm
       _ = (P.map fun x => (C.restrict x, U.restrict x, x)).map (fun t => S.restrict t.2.2) := by
             rw [condCopy_map_orig]
-      _ = P.map S.restrict := by
-            rw [PMF.map_comp]
-            rfl
+      _ = P.map S.restrict := map_map_eq_map P fun _ => rfl
   rw [entVec, entVec, ← hlaw]
   exact (entropy_map_of_injective _ hg).symm
 

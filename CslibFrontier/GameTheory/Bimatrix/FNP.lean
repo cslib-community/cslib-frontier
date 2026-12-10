@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 
 /-!
@@ -283,13 +284,6 @@ theorem codeCols_polytime :
 @[fun_prop]
 theorem wellFormedB_polytime :
     ComputableInPolyTime wellFormedB encBimatrix encBool := by
-  have hB := encBimatrix_matB_polyTime .id'
-  have hlenB := ((length_list _).comp hB).decide_eq' codeRows_polytime
-  have hrow := ((length_list encRat).comp (snd _ _)).decide_eq' (codeCols_polytime.comp (fst _ _))
-  have ha1 := allWithInput (encA := encList encRat) (test := fun c r => decide (r.length = cols c))
-    (encBimatrix_matA_polyTime .id') hrow
-  have ha2 := allWithInput (encA := encList encRat) (test := fun c r => decide (r.length = cols c))
-    hB hrow
   polytime [wellFormedB]
 
 /-! ### Section 3: Exact FNP verifier -/
@@ -453,14 +447,10 @@ private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
     (hw : ComputableInPolyTime w encIn encBits)
     (hdec : ComputableInPolyTime dec encIn encWitnessPairs) :
     ComputableInPolyTime (fun x => verifiesDecoded (c x) (w x) (dec x)) encIn encBool := by
-  have hreenc : ComputableInPolyTime (fun x => encWitnessPairs (dec x)) encIn encBits :=
+  have _ : ComputableInPolyTime (fun x => encWitnessPairs (dec x)) encIn encBits :=
     (of_eq (f := fun z => encWitnessPairs z) (encIn := encWitnessPairs)
       (encOut := encBits) fun _ => rfl).comp hdec
-  have hxl : ComputableInPolyTime (fun x => (dec x).1) encIn (encList encRatData) :=
-    (fst _ _).comp hdec
-  have hyl : ComputableInPolyTime (fun x => (dec x).2) encIn (encList encRatData) :=
-    (snd _ _).comp hdec
-  have hm1 : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x => ListMatrix.dotProduct (c x).rows
         (scaleVecNum (vecProdDen (dec x).1) (dec x).1) (pay1Vec (c x) (dec x).2))
       encIn encIntBin :=
@@ -468,7 +458,7 @@ private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
       (fun x => ((c x).rows, scaleVecNum (vecProdDen (dec x).1) (dec x).1,
         pay1Vec (c x) (dec x).2))
       encIn (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))))
-  have hm2 : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x => ListMatrix.dotProduct (c x).cols
         (scaleVecNum (vecProdDen (dec x).2) (dec x).2) (pay2Vec (c x) (dec x).1))
       encIn encIntBin :=
@@ -476,15 +466,6 @@ private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
       (fun x => ((c x).cols, scaleVecNum (vecProdDen (dec x).2) (dec x).2,
         pay2Vec (c x) (dec x).1))
       encIn (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))))
-  have h1 := hreenc.decide_eq' hw
-  have h2 := ((length_list encRatData).comp hxl).decide_eq' (codeRows_polytime.comp hc)
-  have h3 := ((length_list encRatData).comp hyl).decide_eq' (codeCols_polytime.comp hc)
-  have h4 := (intBin_sum.comp (by polytime : ComputableInPolyTime
-    (fun x => scaleVecNum (vecProdDen (dec x).1) (dec x).1) encIn (encList encIntBin))).decide_eq'
-    (vecProdDen_polytime hxl)
-  have h5 := (intBin_sum.comp (by polytime : ComputableInPolyTime
-    (fun x => scaleVecNum (vecProdDen (dec x).2) (dec x).2) encIn (encList encIntBin))).decide_eq'
-    (vecProdDen_polytime hyl)
   polytime [verifiesDecoded]
 
 private theorem verifiesBimatrixNash_polytime :
@@ -592,8 +573,7 @@ private lemma rowPayoffs_scaleVecNum_getD_cast {m n : ℕ} {M_int : List (List �
         Finset.sum_congr rfl fun j _ => by
           rw [hentry i j, scaleVecNum_getD_cast hvl_c hvl_len j]
     _ = C * (vecProdDen vl : ℚ) * ∑ j : Fin n, entry i j * (vl.map mkRatOfPair).getD j.val 0 := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => by ring
+        sum_ring
 
 private lemma pay1Vec_getD_cast {c : BimatrixCode} (hc : c.WellFormed)
     {yl : List (ℤ × ℕ)} (hyl_c : yl.all isCanonicalNonnegPair = true) (hyl_len : yl.length = c.cols)
@@ -651,8 +631,7 @@ private lemma bilinear_dotProduct_eq_cast {m n : ℕ} (xl yl : List (ℤ × ℕ)
     _ = (vecProdDen xl : ℚ) * C * (vecProdDen yl : ℚ) *
           ∑ a : Fin m, ∑ j : Fin n,
             (xl.map mkRatOfPair).getD a.val 0 * M a j * (yl.map mkRatOfPair).getD j.val 0 := by
-          simp only [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun j _ => by ring
+          sum_ring
 
 private lemma mix1_eq_cast {c : BimatrixCode} (hc : c.WellFormed)
     {xl yl : List (ℤ × ℕ)} (hxl_c : xl.all isCanonicalNonnegPair = true)
@@ -678,9 +657,8 @@ private lemma mix2_eq_cast {c : BimatrixCode} (hc : c.WellFormed)
   rw [bilinear_dotProduct_eq_cast yl xl (pay2Vec c xl) (clearScale c) (fun b i => c.toMatB i b)
       hyl_c hyl_len (fun b => by
         rw [pay2Vec_getD_cast hc hxl_c hxl_len b]
-        refine congrArg _ (Finset.sum_congr rfl fun i _ => mul_comm _ _)),
-      Finset.sum_comm]
-  refine congrArg _ (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun b _ => by ring)
+        sum_ring)]
+  sum_ring
 
 private lemma all_mkRatOfPair_nonneg {l : List (ℤ × ℕ)}
     (hl : l.all isCanonicalNonnegPair = true) : ∀ q ∈ l.map mkRatOfPair, 0 ≤ q := by

@@ -66,8 +66,7 @@ public theorem copyWordsProg_spec {w : ℕ} (a : CopyArgs) (s₀ : Memory.State)
     (fun k hk idx s ⟨hidx, hfr, hdst, hsrc⟩ => by
       subst idx
       have hsrc_eq := hsrc k hk
-      refine ⟨by dsimp only [CopyStepSafe]; exact ⟨hfit_src.of_le (by omega),
-          hfit_dst.of_le (by omega), hfit_len.of_le (by omega)⟩,
+      refine ⟨by dsimp only [CopyStepSafe]; exact ⟨by fits, by fits, by fits⟩,
         ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · unfold copyStep
         dsimp only
@@ -79,20 +78,18 @@ public theorem copyWordsProg_spec {w : ℕ} (a : CopyArgs) (s₀ : Memory.State)
       · simp [copyStep, client_simps]
       · intro x hx
         simp only [copyStep, client_simps]
-        exact Function.update_of_ne (by omega) _ _
+        update_simp
       · simp [copyStep, client_simps]
       · simpa [copyStep, client_simps] using hfr
       · intro j hj
         simp only [copyStep, client_simps]
         by_cases hjk : j = k
         · subst j
-          simp [hsrc_eq]
-        · rw [Function.update_of_ne (by omega)]
-          exact hdst j (by omega)
+          update_simp using hsrc_eq
+        · update_simp using hdst j (by omega)
       · intro j hj
         simp only [copyStep, client_simps]
-        rw [Function.update_of_ne (by omega)]
-        exact hsrc j hj)
+        update_simp using hsrc j hj)
     0 s₀ ⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩
   unfold copyWordsProg
   exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.2.2.1⟩
@@ -112,27 +109,26 @@ private theorem zeroWordsProg_spec {w : ℕ} (a : ZeroArgs) (s₀ : Memory.State
     (fun x => a.dst ≤ x ∧ x < a.dst + a.len)
     (fun k hk idx s ⟨hidx, hfr, hz⟩ => by
       subst idx
-      refine ⟨by dsimp only [ZeroStepSafe]; exact ⟨hfit_dst.of_le (by omega),
-          hfit_len.of_le (by omega)⟩,
+      refine ⟨by dsimp only [ZeroStepSafe]; exact ⟨by fits, by fits⟩,
         ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · unfold zeroStep
         dsimp only
-        exact validHistory_write_bind
-          (by rw [hfr]; omega) (fits_zero w) (validHistory_pure w _ _)
+        valid_prog
+        · rw [hfr]; omega
+        · exact fits_zero w
       · prog_cost [zeroStep]
       · simp [zeroStep, client_simps]
       · intro x hx
         simp only [zeroStep, client_simps]
-        exact Function.update_of_ne (by omega) _ _
+        update_simp
       · simp [zeroStep, client_simps]
       · simpa [zeroStep, client_simps] using hfr
       · intro j hj
         simp only [zeroStep, client_simps]
         by_cases hjk : j = k
         · subst j
-          simp
-        · rw [Function.update_of_ne (by omega)]
-          exact hz j (by omega))
+          update_simp
+        · update_simp using hz j (by omega))
     0 s₀ ⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   unfold zeroWordsProg
   refine ⟨h.1, h.2.1, by simpa using h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
@@ -175,8 +171,7 @@ public theorem argMinArrayProg_spec {w n : ℕ} (predBase costBase : ℕ)
         dsimp only [a]
         rw [clientState_bind_read, clientState_bind_read]
         split_ifs <;> rfl
-      refine ⟨by dsimp only [ArgMinStepSafe, a]; exact ⟨h2, hfit_p.of_le (by omega),
-          hfit_c.of_le (by omega), hfit_n.of_le (by omega)⟩,
+      refine ⟨by dsimp only [ArgMinStepSafe, a]; exact ⟨h2, by fits, by fits, by fits⟩,
         ?_, ?_, by rw [hst], fun _ _ => by rw [hst], ?_⟩
       · unfold argMinStep
         dsimp only [a]
@@ -240,9 +235,7 @@ public theorem writeCandidate_spec {w ws n pred cost : ℕ} {t : Memory.State} (
         r = x.val + 1 ∧ t' = ⟨Function.update
           (Function.update t.mem (candPredBase ws n + x.val) pred)
           (candCostBase ws n + x.val) cost, t.frontier⟩ := by
-  apply Memory.FramedTriple.write_bind_of_mem (by region_omega) hp (by region_omega)
-  apply Memory.FramedTriple.write_bind_of_mem (by region_omega) hc (by region_omega)
-  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  framed_triple
 
 /-- A scan that writes the flag and cost for its current candidate fills both arrays with
 at most `budget * n` memory accesses and preserves the allocation frontier. -/
@@ -412,21 +405,14 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
         by_cases hmr : m = r.val
         · have hopt_r : optFn r = some r := by simp [optFn]
           simp only [hmr, ↓reduceIte, client_simps]
-          refine ⟨trivial, ?_, hfr,
-            fun u col => by
-              update_simp
-              exact ha_s u col,
-            fun u col => by
-              update_simp
-              exact hc_s u col,
-            fun j hj => ?_⟩
+          refine ⟨trivial, ?_, hfr, fun u col => by update_simp using ha_s u col,
+            fun u col => by update_simp using hc_s u col, fun j hj => ?_⟩
           · rw [show (⟨r.val, _⟩ : Fin n) = r from Fin.ext rfl, hopt_r]
             simp [hfeas, hmr]
           · by_cases hjm : j.val = m
             · obtain rfl : j = r := Fin.ext (hjm.trans hmr)
               simp [hopt_r]
-            · rw [Function.update_of_ne (by omega)]
-              exact hpar j (by omega)
+            · update_simp using hpar j (by omega)
         · have hvr : vFin ≠ r := fun h => hmr (congrArg Fin.val h)
           have hopt_v : optFn vFin =
               argMinFin n (fun col => a[m][col.val] && col != vFin) (fun col => c[m][col.val]) := by
@@ -504,12 +490,12 @@ private theorem hasCycleFromProg_spec {w n parentBase : ℕ} (x : Fin n) (f : Pa
         dsimp only
         rw [clientState_bind_read]
         split_ifs <;> rfl
-      refine ⟨by dsimp only [HasCycleStepSafe]; exact ⟨h1, hfit_p.of_le (by omega),
-          hfit_n.of_le (by omega)⟩,
+      refine ⟨by dsimp only [HasCycleStepSafe]; exact ⟨h1, by fits, by fits⟩,
         ?_, ?_, by rw [hst], fun _ _ => by rw [hst], ?_⟩
       · unfold hasCycleStep
         dsimp only
-        exact validHistory_read_bind (by omega) (by split_ifs <;> trivial)
+        valid_prog
+        omega
       · prog_cost [hasCycleStep]
       · unfold hasCycleStep
         dsimp only
@@ -570,7 +556,7 @@ public theorem findCycleProg_spec {w n parentBase : ℕ} (r : Fin n) (f : Parent
         dsimp only
         simp only [client_simps]
         repeat (split_ifs <;> simp only [client_simps, hc_s])
-      refine ⟨by dsimp only [FindCycleOuterStepSafe]; exact ⟨h1, hfit_n.of_le (by omega), hcyc.1⟩,
+      refine ⟨by dsimp only [FindCycleOuterStepSafe]; exact ⟨h1, by fits, hcyc.1⟩,
         ?_, ?_, by rw [hst], fun _ _ => by rw [hst], ?_⟩
       · unfold findCycleOuterStep
         valid_prog [hcyc.2.1] with [hcyc.2.2.2.1]
@@ -655,40 +641,34 @@ public theorem cycleMaskProg_spec {w n parentBase maskBase : ℕ} (f : ParentTab
       have hmem_cur : s.mem (parentBase + cur) = (f[curFin.val]).val := by
         rw [hcur]
         exact hpar_s curFin
-      refine ⟨by dsimp only [CycleMaskStepSafe, cm]; exact ⟨h1, hfit_p.of_le (by omega),
-          hfit_m.of_le (by omega), hfit_n.of_le (by omega)⟩,
+      refine ⟨by dsimp only [CycleMaskStepSafe, cm]; exact ⟨h1, by fits, by fits, by fits⟩,
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold cycleMaskStep
         dsimp only [cm]
-        exact validHistory_read_bind (by rw [hfr, hzero.2.2.2.1]; omega)
-          (validHistory_write_bind (by rw [hfr, hzero.2.2.2.1]; omega) h1
-            (validHistory_pure w _ _))
+        valid_prog <;> rw [hfr, hzero.2.2.2.1] <;> omega
       · prog_cost [cycleMaskStep, cm]
       · simp [cycleMaskStep, cm, client_simps]
       · intro addr haddr
         simp only [cycleMaskStep, cm, client_simps]
-        exact Function.update_of_ne (by omega) _ _
+        update_simp
       · simp only [cycleMaskStep, cm, client_simps, hmem_cur, Function.iterate_succ_apply']
-        refine ⟨trivial, rfl, hfr, ?_, ?_⟩
-        · intro v
-          rw [Function.update_of_ne (by have := v.isLt; omega)]
-          exact hpar_s v
-        · intro y
-          by_cases hcy : y.val = cur
-          · have hy_eq : (fun i : Fin n => f[i.val])^[m] x0 = y :=
-              Fin.ext (hcur.symm.trans hcy.symm)
-            have hex : ∃ j < m + 1, (fun i : Fin n => f[i.val])^[j] x0 = y :=
-              ⟨m, Nat.lt_succ_self m, hy_eq⟩
-            rw [hcy, Function.update_self, ite_eq_left hex]
-          · rw [Function.update_of_ne (by omega), hmask_s y]
-            have hiff : (∃ j < m + 1, (fun i : Fin n => f[i.val])^[j] x0 = y) ↔
-                (∃ j < m, (fun i : Fin n => f[i.val])^[j] x0 = y) := by
-              refine ⟨?_, fun ⟨j, hj, h⟩ => ⟨j, Nat.lt_succ_of_lt hj, h⟩⟩
-              rintro ⟨j, hj, h⟩
-              rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hlt | rfl
-              · exact ⟨j, hlt, h⟩
-              · exact absurd (hcur.trans (congrArg Fin.val h)).symm hcy
-            rw [if_congr hiff rfl rfl])
+        refine ⟨trivial, rfl, hfr, fun v => by update_simp using hpar_s v, ?_⟩
+        intro y
+        by_cases hcy : y.val = cur
+        · have hy_eq : (fun i : Fin n => f[i.val])^[m] x0 = y :=
+            Fin.ext (hcur.symm.trans hcy.symm)
+          have hex : ∃ j < m + 1, (fun i : Fin n => f[i.val])^[j] x0 = y :=
+            ⟨m, Nat.lt_succ_self m, hy_eq⟩
+          rw [hcy, Function.update_self, ite_eq_left hex]
+        · rw [Function.update_of_ne (by omega), hmask_s y]
+          have hiff : (∃ j < m + 1, (fun i : Fin n => f[i.val])^[j] x0 = y) ↔
+              (∃ j < m, (fun i : Fin n => f[i.val])^[j] x0 = y) := by
+            refine ⟨?_, fun ⟨j, hj, h⟩ => ⟨j, Nat.lt_succ_of_lt hj, h⟩⟩
+            rintro ⟨j, hj, h⟩
+            rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hlt | rfl
+            · exact ⟨j, hlt, h⟩
+            · exact absurd (hcur.trans (congrArg Fin.val h)).symm hcy
+          rw [if_congr hiff rfl rfl])
     ⟨0, x0.val⟩ s0z
     ⟨rfl, rfl, rfl, hf_mem_z, fun y => by
       simp [hzero.2.2.2.2.2 y.val y.isLt]⟩

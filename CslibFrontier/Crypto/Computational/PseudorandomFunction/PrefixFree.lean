@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Prefix-free word-oracle distinguishers
@@ -34,6 +36,8 @@ is nonempty and belongs to the PRF input domain.
 * `Cslib.Crypto.wordQueryRunDist_simulate_guard`: guarding calls filters the chronological trace.
 * `Cslib.Crypto.isOraclePPT_simulate_guardWordOracleQuery`: a guard that reads capped replies
   preserves strict oracle PPT.
+* `Cslib.Crypto.IsPrefixFreeOraclePPT.simulate_guard`: preserve uniform prefix-free admissibility
+  and restrict every forwarded query to the input domain.
 
 ## References
 
@@ -256,12 +260,49 @@ def IsPrefixFreeOn {α : Type} (valid : List Bool → Bool) (outLen : ℕ)
     ∀ result ∈ (wordQueryRunDist oracle program).support,
       WordPrefixFree valid result.2
 
+private theorem IsPrefixFreeOn.simulate_guard {α : Type} {valid : List Bool → Bool}
+    {outLen : ℕ} {program : WordOracleComp Unit α}
+    (hprefix : IsPrefixFreeOn valid outLen program) :
+    IsPrefixFreeOn valid outLen
+      (ProbOracleComp.simulate (guardWordOracleQuery valid id) program) := by
+  intro oracle hbad hwidth result hresult
+  rw [wordQueryRunDist_simulate_guard] at hresult
+  have horacle : (fun word => if valid word then id (oracle word) else []) = oracle := by
+    funext word
+    by_cases hw : valid word = true
+    · simp [hw]
+    · simp [hw, hbad word (Bool.eq_false_iff.mpr hw)]
+  rw [horacle] at hresult
+  obtain ⟨⟨output, log⟩, hlog, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hresult
+  intro x hx hvalidX y hy hvalidY
+  exact hprefix oracle hbad hwidth (output, log) hlog x (List.mem_filter.mp hx).1 hvalidX
+    y (List.mem_filter.mp hy).1 hvalidY
+
 /-- Uniform strict oracle-PPT distinguishers whose queries are prefix-free on `valid n` with
 `outLen n`-bit valid replies at every security parameter `n`, in the sense of `IsPrefixFreeOn`. -/
 @[expose]
 def IsPrefixFreeOraclePPT (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
     (adversary : OracleDistinguisher) : Prop :=
   IsOraclePPT encBool adversary ∧ ∀ n, IsPrefixFreeOn (valid n) (outLen n) (adversary n [])
+
+/-- Guard a uniform domain-relative prefix-free adversary. The wrapper retains its strict
+oracle-PPT and prefix-free certificates and forwards only in-domain requests at any auxiliary
+input. It returns the full reply to accepted requests. -/
+theorem IsPrefixFreeOraclePPT.simulate_guard {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    {adversary : OracleDistinguisher} (hA : IsPrefixFreeOraclePPT valid outLen adversary)
+    (hvalid : ComputableInPolyTime (fun a : ℕ × List Bool => valid a.1 a.2)
+      (encProd encUnary encBits) encBool) :
+    let guarded : OracleDistinguisher := fun n aux => ProbOracleComp.simulate
+      (guardWordOracleQuery (valid n) id) (adversary n aux)
+    IsPrefixFreeOraclePPT valid outLen guarded ∧ ∀ n aux,
+      (guarded n aux).QueriesSatisfy (fun q => valid n q.2 = true) := by
+  refine ⟨⟨?_, fun n => (hA.2 n).simulate_guard⟩, fun n aux => ?_⟩
+  · exact IsOraclePPTOn.isOraclePPT <| hA.1.on.simulate_guardedQueries
+      (operationEncoding := encUnit)
+      (valid := fun a : (ℕ × List Bool) × (Unit × List Bool) => valid a.1.1 a.2.2)
+      (encode := Prod.snd) (by realize_ppt) (by realize_ppt)
+  · exact ProbOracleComp.queriesSatisfy_simulate
+      (queriesSatisfy_guardWordOracleQuery (valid n) id) (adversary n aux)
 
 /-- Every program is prefix-free on a fixed-length domain, since equal-length prefixes are equal. -/
 theorem isPrefixFreeOn_of_fixedLength {α : Type} {valid : List Bool → Bool} {outLen : ℕ}
@@ -310,7 +351,7 @@ theorem isPrefixFreeOn_of_isQueryBounded_one {α : Type} (valid : List Bool → 
     omega
 
 /-- Prefix-free uniform computational pseudorandom function over `valid` ([BonehShoup2023],
-Section 4.6.1, Definition 4.5, printed p. 152, and Section 6.4, printed p. 226): deterministic
+Section 4.6.1, Definition 4.5, printed p. 152, and Section 6.4, printed p. 225): deterministic
 polynomial-time evaluation, output length `outLen`, and indistinguishability against
 the domain-relative class `IsPrefixFreeOraclePPT valid outLen`. -/
 structure PrefixFreePseudorandomFunctionOn (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)

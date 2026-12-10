@@ -12,8 +12,8 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 public import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 public import Mathlib.Data.Fin.Tuple.Basic
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Tactic.Ring
 
 /-!
 # Fixed-sample unbiased estimation
@@ -69,12 +69,7 @@ theorem expectation_eq_sum (p : α → ℝ) (d : ℕ) (g : (Fin d → α) → �
       expectation p (d + 1) g =
           ∑ a, ∑ v : Fin d → α, g (Fin.cons a v) *
             (p a * ∏ t, p (v t)) := by
-        simp only [expectation, ih, Finset.mul_sum]
-        apply Finset.sum_congr rfl
-        intro a _
-        apply Finset.sum_congr rfl
-        intro v _
-        ring
+        sum_ring [expectation, ih]
       _ = ∑ w : α × (Fin d → α), g (Fin.cons w.1 w.2) *
           (p w.1 * ∏ t, p (w.2 t)) := by rw [Fintype.sum_prod_type]
       _ = _ := by
@@ -109,15 +104,7 @@ theorem expectation_channel {β : Type*} [Fintype β]
     expectation (fun b => ∑ a, p a * K a b) d g =
       ∑ v : Fin d → α, (∏ t, p (v t)) *
         ∑ w : Fin d → β, g w * ∏ t, K (v t) (w t) := by
-  rw [expectation_eq_sum]
-  simp_rw [Fintype.prod_sum, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  apply Finset.sum_congr rfl
-  intro v _
-  apply Finset.sum_congr rfl
-  intro w _
-  rw [Finset.prod_mul_distrib]
-  ring
+  sum_ring [expectation_eq_sum, Fintype.prod_sum, Finset.prod_mul_distrib]
 
 /-- The polynomial whose evaluation is a statistic's expectation. -/
 @[expose] def expectationPolynomial :

@@ -230,9 +230,8 @@ theorem hgt_sym2Pair {r s r' s' : k[X]} (h : IsCoprime r s) (h' : IsCoprime r' s
 degree at most `n * hgt w`. -/
 private lemma natDegree_eval₂_C_le {P : MvPolynomial (Fin 3) k} {n : ℕ} (hP : P.IsHomogeneous n)
     (w : Fin 3 → k[X]) : (MvPolynomial.eval₂ C w P).natDegree ≤ n * hgt w := by
-  rw [MvPolynomial.eval₂_eq']
   have _ := natDegree_le_hgt w
-  nat_degree
+  nat_degree [MvPolynomial.eval₂_eq']
   rw [← Finset.sum_mul, hP.degree_eq_sum_deg_support ‹_›, ← Finsupp.degree_apply,
     Finsupp.degree_eq_sum]
 

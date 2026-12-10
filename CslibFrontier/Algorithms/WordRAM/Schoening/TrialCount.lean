@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Counter
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -268,16 +269,12 @@ theorem length_stages_le (k n c : ℕ) :
 theorem div_sub_one_pow_le_three {k : ℕ} (hk : 3 ≤ k) :
     ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) ≤ 3 := by
   have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith only [hk]
-  have h1 : (k : ℝ) / ((k : ℝ) - 1) = 1 / ((k : ℝ) - 1) + 1 := by field_simp; ring
   have hcast : ((k - 3 : ℕ) : ℝ) = (k : ℝ) - 3 := by rw [Nat.cast_sub hk]; norm_num
-  calc ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) ≤ Real.exp (1 / ((k : ℝ) - 1)) ^ (k - 3) := by
-        rw [h1]
-        exact pow_le_pow_left₀ (by positivity) (Real.add_one_le_exp _) _
-    _ = Real.exp ((k - 3 : ℕ) * (1 / ((k : ℝ) - 1))) := by rw [Real.exp_natCast_mul]
-    _ ≤ Real.exp 1 := by
-        rw [Real.exp_le_exp, hcast, ← mul_div_assoc, mul_one, div_le_one hk1]
-        linarith
-    _ ≤ 3 := Real.exp_one_lt_three.le
+  rw [show (k : ℝ) / ((k : ℝ) - 1) = 1 + 1 / ((k : ℝ) - 1) by field_simp; ring]
+  refine (Real.one_add_pow_le_exp (by positivity) (k - 3)).trans
+    ((Real.exp_le_exp.mpr ?_).trans Real.exp_one_lt_three.le)
+  rw [hcast, ← mul_div_assoc, mul_one, div_le_one hk1]
+  linarith
 
 /-- **The size of the trial count**: at most `(9 n + 4) (2 (k - 1) / k) ^ n c`. -/
 theorem schoeningTrials_le {k : ℕ} (hk : 3 ≤ k) (n c : ℕ) :

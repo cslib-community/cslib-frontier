@@ -98,31 +98,8 @@ private theorem exists_permStageLen (V : UniformUnitaryOracleVerifierFamily) (B 
   obtain ⟨c, d, hpoly⟩ := V.exists_poly_bound
   let g : ℕ → ℕ := fun t => (4 + 648 ^ 2) * (c * (2 * t + 3) ^ d + 1) ^ 2
   have hg : Cslib.PolynomiallyBounded g := by
-    refine ⟨2 * d + 1, ?_⟩
-    let C : ℕ := (4 + 648 ^ 2) * (c * 5 ^ d + 1) ^ 2
-    filter_upwards [eventually_ge_atTop (max 2 C)] with t ht
-    have ht2 : 2 ≤ t := (le_max_left _ _).trans ht
-    have htC : C ≤ t := (le_max_right _ _).trans ht
-    have hadd : 2 * t + 3 ≤ 5 * t := by omega
-    have hpow : (2 * t + 3) ^ d ≤ 5 ^ d * t ^ d := by
-      calc (2 * t + 3) ^ d ≤ (5 * t) ^ d := Nat.pow_le_pow_left hadd d
-        _ = 5 ^ d * t ^ d := mul_pow 5 t d
-    have htd_pos : 1 ≤ t ^ d := Nat.pow_pos (by omega)
-    have hbase : c * (2 * t + 3) ^ d + 1 ≤ (c * 5 ^ d + 1) * t ^ d := by
-      calc c * (2 * t + 3) ^ d + 1
-          ≤ c * (5 ^ d * t ^ d) + 1 * t ^ d :=
-            Nat.add_le_add (Nat.mul_le_mul_left c hpow) (by omega)
-        _ = (c * 5 ^ d + 1) * t ^ d := by ring
-    have hmul : g t ≤ C * t ^ (2 * d) := by
-      dsimp only [g, C]
-      calc (4 + 648 ^ 2) * (c * (2 * t + 3) ^ d + 1) ^ 2
-          ≤ (4 + 648 ^ 2) * ((c * 5 ^ d + 1) * t ^ d) ^ 2 :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hbase 2)
-        _ = (4 + 648 ^ 2) * (c * 5 ^ d + 1) ^ 2 * t ^ (2 * d) := by
-            rw [mul_pow, ← pow_mul, mul_comm d 2]; ring
-    calc g t ≤ C * t ^ (2 * d) := hmul
-      _ ≤ t * t ^ (2 * d) := Nat.mul_le_mul_right _ htC
-      _ = t ^ (2 * d + 1) := by rw [pow_succ, mul_comm]
+    dsimp only [g]
+    fun_prop
   have hev := hg.eventually_lt_two_pow
   rw [Filter.eventually_atTop] at hev
   obtain ⟨K, hK⟩ := hev
@@ -347,30 +324,6 @@ private theorem permDiagStep_fwd_spec (V : UniformUnitaryOracleVerifierFamily)
   rw [List.length_replicate]
   exact le_max_right _ _
 
-private theorem permDiagSeq_bound_strictMono (enum : ℕ → UniformUnitaryOracleVerifierFamily) :
-    StrictMono (fun k => (permDiagSeq enum k).bound) :=
-  strictMono_nat_of_lt_succ fun k => permDiagStep_bound_gt (enum k) (permDiagSeq enum k)
-
-private theorem le_permDiagSeq_bound (enum : ℕ → UniformUnitaryOracleVerifierFamily) (k : ℕ) :
-    k ≤ (permDiagSeq enum k).bound := by
-  induction k with
-  | zero => exact Nat.zero_le _
-  | succ k ih =>
-    have hlt : (permDiagSeq enum k).bound < (permDiagSeq enum (k + 1)).bound :=
-      permDiagSeq_bound_strictMono enum (Nat.lt_succ_self k)
-    omega
-
-private theorem permDiagSeq_perms_stable (enum : ℕ → UniformUnitaryOracleVerifierFamily)
-    {k j r : ℕ} (hkj : k ≤ j) (hr : r ≤ (permDiagSeq enum k).bound) :
-    (permDiagSeq enum j).oracle.perms r = (permDiagSeq enum k).oracle.perms r := by
-  induction j, hkj using Nat.le_induction with
-  | base => rfl
-  | succ m hkm ih =>
-    have hbound_le : (permDiagSeq enum k).bound ≤ (permDiagSeq enum m).bound :=
-      (permDiagSeq_bound_strictMono enum).monotone hkm
-    have hstep := permDiagStep_preserves (enum m) (permDiagSeq enum m) (hr.trans hbound_le)
-    exact hstep.trans ih
-
 /-! ### Main separation theorems -/
 
 /-- **Existence of a preimage-structured distributional in-place permutation oracle defeating every
@@ -387,13 +340,11 @@ theorem exists_isPreimageDistOracle_notMem_ForwardQCMAWithDistPermOracle :
     { perms := fun r => (permDiagSeq enum (r + 1)).oracle.perms r
       nonempty := fun r => (permDiagSeq enum (r + 1)).oracle.nonempty r }
   have hD_eq (k r : ℕ) (hr : r ≤ (permDiagSeq enum k).bound) :
-      D.perms r = (permDiagSeq enum k).oracle.perms r := by
-    by_cases hk : k ≤ r + 1
-    · exact permDiagSeq_perms_stable enum hk hr
-    · have hrk : r + 1 ≤ k := by omega
-      have hrb : r ≤ (permDiagSeq enum (r + 1)).bound := by
-        have := le_permDiagSeq_bound enum (r + 1); omega
-      exact (permDiagSeq_perms_stable enum hrk hrb).symm
+      D.perms r = (permDiagSeq enum k).oracle.perms r :=
+    diagOracle_eq_of_stable (fun m => (permDiagSeq enum m).oracle.perms)
+      (fun m => (permDiagSeq enum m).bound)
+      (fun m => permDiagStep_bound_gt (enum m) (permDiagSeq enum m))
+      (fun m r hr => permDiagStep_preserves (enum m) (permDiagSeq enum m) hr) k r hr
   have hD_pre : IsPreimageDistOracle D := fun r hr => by
     rcases (permDiagSeq enum (r + 1)).isPre r hr with hY | hN
     · exact Or.inl hY

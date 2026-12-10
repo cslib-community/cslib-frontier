@@ -7,10 +7,13 @@ Authors: Stefan Langerman
 module
 -- upstream: local-only (regression tests)
 
+import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Allocation
 import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Search
+import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Seek
 
 /-! The structured search, assembled and run on a linked three-node tree with an unrelated
-record. -/
+record, plus boundary witnesses for `SearchPath` and minimal-layout (`layout 0 0`) `seek` and
+`insertLeaf`. -/
 
 -- This regression module intentionally exports no declarations.
 set_option linter.privateModule false
@@ -55,6 +58,7 @@ example : ((run (initial 4)).ptr 0 == none) = true := by decide
 example : ((run (initial 1)).data 2 == 42) = true := by decide
 example : ((run (initial 1)).ptr 6 == some 3) = true := by decide
 example : ((run (initial 4)).pc == 11) = true := by decide
+example : ((run ((initial 2).setPtr 0 none)).pc == 11) = true := by decide
 
 example (query : ℕ) :
     ∃ y time, Executes (Structured.search ()).program (initial query) y time ∧ time ≤ 18 ∧
@@ -66,3 +70,36 @@ example (query : ℕ) :
   have := SearchTree.searchVisits_le_height ((initial query).data 0) (keys tree)
   have height : (keys tree).height = 2 := by decide
   omega
+
+-- Positive and negative `SearchPath` witnesses on a right-then-left ancestor context.
+private def missContext : List (Frame treeModel 1) :=
+  [.left (label 2 30) .nil, .right (.node (label 1 10) .nil .nil) (label 0 20)]
+
+example : SearchPath (M := treeModel) 25 missContext := by
+  simp [SearchPath, missContext, label]
+
+example : ¬ SearchPath (M := treeModel) 35 missContext := by
+  simp [SearchPath, missContext, label]
+
+-- Empty-tree `seek` works on the minimal layout without extra metadata fields (`layout 0 0`).
+example :
+    ∃ y cs focus,
+      ExecWithin (Structured.seek ()) (State.empty : State treeModel (layout 0 0)) y 3 ∧
+        SeekResult State.empty y .nil focus cs := by
+  simpa [keys, BinaryTree.map, SearchTree.searchVisits] using
+    Structured.seek_correct () (fun _ _ => rfl)
+      (State.empty : State treeModel (layout 0 0)) .nil trivial rfl
+
+-- Empty-root `insertLeaf` works without metadata fields (`layout 0 0`) and for either side.
+example (side : Fin 2) :
+    ∃ y, ExecWithin (Structured.insertLeaf (fun _ : Fin 1 => (0 : Fin 2)) side)
+        ((State.empty : State treeModel (layout 0 0)).setData 0 9) y 7 ∧
+      Represents y.heap none (.node ⟨0, fun _ => 9⟩ .nil .nil) ∧
+      y.heap.length = 1 ∧ y.ptr 1 = some 0 := by
+  obtain ⟨y, exec, _, leaf, len, _, rootReg, _, _, _, _⟩ :=
+    Structured.insertLeaf_correct (fun _ : Fin 1 => (0 : Fin 2)) side
+      ((State.empty : State treeModel (layout 0 0)).setData 0 9) rfl
+  refine ⟨y, exec, ?_, ?_, ?_⟩
+  · simpa [State.empty, State.setData] using leaf
+  · simpa [State.empty, State.setData] using len
+  · simpa [State.empty, State.setData] using rootReg

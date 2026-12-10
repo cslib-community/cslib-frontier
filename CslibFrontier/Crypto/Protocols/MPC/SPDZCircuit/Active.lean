@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PMFSwap
@@ -587,14 +588,9 @@ theorem toOuterMeasure_spdzStaticShiftSingleBatchReal_accept_le {q m inCount out
   have herr : shiftBatchError (m := m) C adv.mulShifts adv.outShifts ≠ 0 := fun h0 => by
     rcases (shiftBatchError_eq_zero_iff C adv.mulShifts adv.outShifts).mp h0 with ⟨hm, ho⟩
     exact hne.elim (fun h => h hm) (fun h => h ho)
-  have hmeas :
-      (ProbComp.eval (spdzStaticShiftSingleBatchReal C I x adv)).toOuterMeasure
-          {v | v.outcome.isSome} =
-        ((ProbComp.eval (spdzStaticShiftSingleBatchReal C I x adv)).map
-          (fun v => v.outcome.isSome)) true := by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    rfl
-  rw [hmeas, map_isSome_spdzStaticShiftSingleBatchReal C I hI x adv, PMF.bind_apply]
+  refine (PMF.map_apply_eq_toOuterMeasure _
+    (fun v => (AuthCircuitStaticShiftView.outcome v).isSome) true).symm.trans_le ?_
+  rw [map_isSome_spdzStaticShiftSingleBatchReal C I hI x adv, PMF.bind_apply]
   calc ∑' tr, (ProbComp.eval (spdzSimTranscript C I adv.mulShifts)) tr *
         (ProbComp.eval (macCheckSoundnessGame q (circuitBatchLen C)
           (shiftBatchError (m := m) C adv.mulShifts adv.outShifts)

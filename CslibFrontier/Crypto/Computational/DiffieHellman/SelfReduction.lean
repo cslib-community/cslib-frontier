@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Retry
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -205,14 +206,10 @@ private theorem toOuterMeasure_eval_dlRerandomize_not
     (hg : Function.Injective fun c : ZMod q => c • g) (A : G → ProbComp (ZMod q)) (α : ZMod q) :
     (ProbComp.eval (dlRerandomize q g A (α • g))).toOuterMeasure {x | ¬x • g = α • g} =
       1 - (dlAdvantage q g A : ℝ≥0∞) := by
-  have hsum := Probability.PMF.toOuterMeasure_add_compl_ennreal
-    (ProbComp.eval (dlRerandomize q g A (α • g))) {α}
-  rw [PMF.toOuterMeasure_apply_singleton, eval_dlRerandomize_smul_apply, ← coe_dlAdvantage]
-    at hsum
   have hset : {x : ZMod q | ¬x • g = α • g} = ({α} : Set (ZMod q))ᶜ :=
     Set.ext fun _ => not_congr hg.eq_iff
-  rw [hset]
-  exact ENNReal.eq_sub_of_add_eq ENNReal.coe_ne_top (by rw [add_comm]; exact hsum)
+  rw [hset, Probability.PMF.toOuterMeasure_compl, PMF.toOuterMeasure_apply_singleton,
+    eval_dlRerandomize_smul_apply, ← coe_dlAdvantage]
 
 /-- When `c ↦ c • g` is injective on `ZMod q` (that is, `g` has order `q`), `k` attempts on `α • g`
 all fail with probability exactly `(1 - ε) ^ k`. -/
@@ -232,13 +229,13 @@ private theorem eval_dlSelfReduce_smul_some_add_none [DecidableEq G]
   set p := ProbComp.eval (dlSelfReduce q g A k (α • g)) with hp
   have hc : p.toOuterMeasure {none}ᶜ = p (some α) := by
     rw [← PMF.toOuterMeasure_apply_singleton]
-    refine p.toOuterMeasure_apply_eq_of_inter_support_eq (Set.ext fun y => ?_)
+    refine Probability.PMF.toOuterMeasure_congr_on_support p fun y hy => ?_
     cases y with
     | none => simp
     | some x =>
-      simp only [Set.mem_inter_iff, Set.mem_compl_iff, Set.mem_singleton_iff, reduceCtorEq,
-        not_false_eq_true, true_and, Option.some.injEq]
-      exact ⟨fun hs => ⟨hg (smul_eq_of_mem_support_dlSelfReduce q g (hp ▸ hs)), hs⟩, And.right⟩
+      simp only [Set.mem_compl_iff, Set.mem_singleton_iff, reduceCtorEq, not_false_eq_true,
+        Option.some.injEq, true_iff]
+      exact hg (smul_eq_of_mem_support_dlSelfReduce q g (hp ▸ hy))
   rw [← hc, ← PMF.toOuterMeasure_apply_singleton, add_comm]
   exact Probability.PMF.toOuterMeasure_add_compl_ennreal p {none}
 

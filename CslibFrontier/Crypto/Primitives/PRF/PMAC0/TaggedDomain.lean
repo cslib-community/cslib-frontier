@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.MaskReduction
 public import CslibFrontier.Probability.HashFamily
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Tagged word domain for the PMAC0 mask
@@ -69,22 +69,12 @@ theorem computableInPolyTime_pmac0TaggedWordValid {p ℓ width : ℕ → ℕ}
     (hwidth : ComputableInPolyTime width encUnary encUnary) :
     ComputableInPolyTime (fun x => pmac0TaggedWordValid (p x.1) (ℓ x.1) (width x.1) x.2)
       (encProd encUnary encBits) encBool := by
-  let enc := encProd encUnary encBits
-  have hcap := hℓ.comp (ComputableInPolyTime.fst encUnary encBits)
-  have hidx : ComputableInPolyTime
-      (fun x : ℕ × List Bool => (x.2.take (ℓ x.1)).count true) enc encUnary :=
-    .bitsCountWithInput (by polytime) (.const true)
-  have hres : ComputableInPolyTime
-      (fun x : ℕ × List Bool => BitString.binaryValue (x.2.drop (ℓ x.1))) enc encNat :=
-    ComputableInPolyTime.bitsBinaryValue.comp (by polytime)
-  have hblock := Complexity.binaryWord_polyTime (hwidth.comp (.fst _ _)) hres
-  unfold pmac0TaggedWordValid
-  refine ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.unary_lt' hidx hcap).prod
-        (ComputableInPolyTime.binary_lt' hres (hp.comp (.fst _ _))))).prod ?_)
-  exact ComputableInPolyTime.decide_eq' (.snd _ _)
-    (UHF.computableInPolyTime_xorHashTaggedWord hcap hblock hidx)
+  have _ : ComputableInPolyTime
+      (fun x : ℕ × List Bool =>
+        BitString.binaryWord (width x.1) (BitString.binaryValue (x.2.drop (ℓ x.1))))
+      (encProd encUnary encBits) encBits :=
+    Complexity.binaryWord_polyTime (by realize_ppt) (by realize_ppt)
+  realize_ppt [pmac0TaggedWordValid]
 
 /-- The affine evaluator on canonical tagged words has collision bound `1/p`
 under a uniform residue key and the textbook's position cap. -/

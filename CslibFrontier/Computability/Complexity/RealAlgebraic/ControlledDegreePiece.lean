@@ -13,11 +13,9 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.DegreePiecePolynomial
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledBoundedSum
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledCoordinateLift
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledFirstCoefficient
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.MvPolynomial.FirstVariable
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Controlled degree-piece polynomials
@@ -48,9 +46,8 @@ private noncomputable def liftedFirstCoefficient (C : Controlled P enc a) (E : D
     (hk : ComputableInPolyTime k enc encNat) :
     Controlled (fun w => MvPolynomial.rename Fin.succ ((finSuccEquiv ℤ (n w) (P w)).coeff (k w)))
       enc (a + 1) :=
-  (C.firstVariableCoefficient E hn k hk).rename (unary_add' hn (.const 1))
-    (fun _ => Fin.succ) (fun (_, z) => z.drop 1)
-    (listDropWithInput (snd enc (encList encNat)) (.const 1))
+  (C.firstVariableCoefficient E hn k hk).rename (by polytime)
+    (fun _ => Fin.succ) (fun (_, z) => z.drop 1) (by polytime)
     (fun _ z i => by
       simp only [List.getD_eq_getElem?_getD, List.getElem?_drop, Fin.val_succ, Nat.add_comm])
 
@@ -69,14 +66,14 @@ private noncomputable def degreePieceWithCutoff (C : Controlled P enc a) (E : De
   let A (w : α) (j : ℕ) :=
     MvPolynomial.rename Fin.succ ((finSuccEquiv ℤ (n w) (P w)).coeff j)
   let term (w : α) (j : ℕ) := if decide (k w < j) then A w j else MvPolynomial.C 0
-  have hArity := unary_add' hn (.const 1)
+  have hArity : ComputableInPolyTime (fun w => n w + 1) enc encUnary := by polytime
   have hw := fst enc encNat
   have hj := snd enc encNat
   let indexed := liftedFirstCoefficient (C.preprocess Prod.fst hw) (Decoder.pair E Decoder.nat)
     (hn.comp hw) Prod.snd hj
   let zero := Controlled.constant (a := a + 1) (hArity.comp hw) (fun _ => (0 : ℤ)) (.const 0)
   let guarded : Controlled (fun q : α × ℕ => term q.1 q.2) (encProd enc encNat) (a + 1) :=
-    indexed.ite zero (fun (w, j) => decide (k w < j)) (binary_lt' (hk.comp hw) hj)
+    indexed.ite zero (fun (w, j) => decide (k w < j)) (by polytime)
   let U (w : α) := max (C.cutoff w) (max (C.degreeBound w) (N w)) + 1
   have hU : ComputableInPolyTime U enc encNat :=
     binary_add' (binary_max' C.cutoff_computable (binary_max' C.degree_computable hN)) (.const 1)
@@ -98,7 +95,7 @@ private noncomputable def degreePieceWithCutoff (C : Controlled P enc a) (E : De
     exact Nat.add_le_add_right (max_le_max le_rfl
       (max_le_max le_rfl (Nat.lt_succ_iff.mp hjN))) 1
   let squares := guarded.sumSquares E hArity (fun w => N w + 1)
-    C.degreeBound C.massExponent U (binary_add' hN (.const 1))
+    C.degreeBound C.massExponent U (by polytime)
     C.degree_computable C.mass_computable hU
     (fun w j _ => hdegree w j) (fun w j _ => hmass w j) hcut
   let selected := liftedFirstCoefficient C E hn k hk
@@ -141,9 +138,9 @@ noncomputable def boundedDegreePiece (C : Controlled P enc a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) (k : α → ℕ)
     (hk : ComputableInPolyTime k enc encNat) (hchoice : ∀ w, k w ≤ C.degreeBound w) :
     Controlled (fun w => degreePiecePolynomial (P w) (C.degreeBound w) (k w)) enc (a + 2) where
-  arity_computable := unary_add' hn (.const 1)
+  arity_computable := by polytime
   degreeBound := fun w => 2 * (C.degreeBound w + 1)
-  degree_computable := binary_mul' (.const 2) (binary_add' C.degree_computable (.const 1))
+  degree_computable := by polytime
   degree_le := fun w => (totalDegree_degreePiecePolynomial_le _ _ _).trans
     (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (C.degree_le w) 1))
   massExponent := fun w => degreePieceMassExponent (C.degreeBound w) (C.massExponent w)
@@ -206,9 +203,8 @@ theorem exists_degreeChoiceWord {N : ℕ} (k : Fin (N + 1)) (suffix : List Bool)
 /-- Degree selection takes polynomial time on a binary bound and a raw witness word. -/
 theorem decodeDegreeChoice_polyTime {N : α → ℕ} {word : α → List Bool}
     (hN : ComputableInPolyTime N enc encNat) (hword : ComputableInPolyTime word enc encBits) :
-    ComputableInPolyTime (fun w => (decodeDegreeChoice (N w) (word w)).val) enc encNat :=
-  binary_mod' (bitsBinaryValue.comp (bitsTakeWithInput hword (binary_size.comp hN)))
-    (binary_add' hN (.const 1))
+    ComputableInPolyTime (fun w => (decodeDegreeChoice (N w) (word w)).val) enc encNat := by
+  polytime [decodeDegreeChoice]
 
 /-- A witness word selects a bounded degree piece at two additional counting levels.
 The arity and all three access bounds are determined by the source family. -/

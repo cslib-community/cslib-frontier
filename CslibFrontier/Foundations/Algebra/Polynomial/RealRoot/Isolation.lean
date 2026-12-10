@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RatPoly
 public import Mathlib.FieldTheory.Perfect
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -180,13 +181,12 @@ theorem natDegree_ge_two_of_two_roots {cs : List ℚ} (hsep : (ofCoeffList cs).S
     (hβ : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot β) (hne : α ≠ β) :
     2 ≤ (ofCoeffList cs).natDegree := by
   let pR := (ofCoeffList cs).map (algebraMap ℚ ℝ)
-  have hpR0 : pR ≠ 0 := Polynomial.map_ne_zero hsep.ne_zero
-  have hsub : ({α, β} : Finset ℝ) ⊆ pR.roots.toFinset := Finset.insert_subset
-    (Multiset.mem_toFinset.mpr ((mem_roots hpR0).mpr hα))
-    (Finset.singleton_subset_iff.mpr (Multiset.mem_toFinset.mpr ((mem_roots hpR0).mpr hβ)))
   calc 2 = ({α, β} : Finset ℝ).card := (Finset.card_pair hne).symm
-    _ ≤ pR.roots.toFinset.card := Finset.card_le_card hsub
-    _ ≤ pR.natDegree := (Multiset.toFinset_card_le _).trans (Polynomial.card_roots' pR)
+    _ ≤ pR.natDegree := Polynomial.card_le_natDegree_of_forall_eval_eq_zero
+        (Polynomial.map_ne_zero hsep.ne_zero) fun x hx => by
+          rcases Finset.mem_insert.mp hx with rfl | hx
+          · exact hα
+          · exact Finset.mem_singleton.mp hx ▸ hβ
     _ = (ofCoeffList cs).natDegree :=
       Polynomial.natDegree_map_eq_of_injective (algebraMap ℚ ℝ).injective _
 
@@ -579,9 +579,8 @@ theorem sturmVariationsList_cauchy_sub_le {cs : List ℚ} (hsep : (ofCoeffList c
       sturmVariationsList (sturmSeqList cs) (cauchyBoundNat cs : ℚ) ≤
       (ofCoeffList cs).natDegree := by
   rw [card_roots_Ioc_eq hsep (neg_le_self (Nat.cast_nonneg _))]
-  exact ((Finset.card_filter_le _ _).trans (Multiset.toFinset_card_le _)).trans
-    ((Polynomial.card_roots' _).trans_eq
-      (Polynomial.natDegree_map_eq_of_injective (algebraMap ℚ ℝ).injective _))
+  exact ((Finset.card_filter_le _ _).trans (Polynomial.card_roots_toFinset_le _)).trans_eq
+    (Polynomial.natDegree_map_eq_of_injective (algebraMap ℚ ℝ).injective _)
 
 /-- Soundness for squarefree `ofCoeffList cs`: every interval in `isolateRoots cs` isolates a
 unique real root. -/

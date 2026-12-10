@@ -14,8 +14,6 @@ public import CslibFrontier.Crypto.Computational.TreeSignature.CoinHybrid
 import CslibFrontier.Crypto.Computational.TreeSignature.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Option
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
@@ -23,9 +21,8 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
@@ -222,7 +219,7 @@ theorem computableInPolyTime_otsMsg_comp (H : KeyedHashFamily) {α : Type}
     (hk : ComputableInPolyTime k input encBits)
     (hd : ComputableInPolyTime d input encBits) :
     ComputableInPolyTime (fun a => otsMsg H (n a) (k a) (d a)) input encBits := by
-  polytime [otsMsg]
+  realize_ppt [otsMsg]
 
 /-- Compose `otsMsg H` with `H.eval` in polynomial time. -/
 theorem computableInPolyTime_otsMsg_eval_comp (H : KeyedHashFamily) {α : Type}
@@ -264,9 +261,7 @@ theorem computableInPolyTime_otsForgeryOf_comp (H : KeyedHashFamily) {α : Type}
     ComputableInPolyTime
       (fun a => otsForgeryOf H (n a) (msg a) (sig a))
       input (encProd encBits encBits) := by
-  have hparsed := hsig.trans sigDecoder.computableInPolyTime
-  exact ((computableInPolyTime_otsMsg_eval_comp H hn hparsed.fst' hmsg).prod
-    hparsed.snd').of_enc_eq fun _ => rfl
+  realize_ppt [otsForgeryOf]
 
 attribute [local fun_prop] computableInPolyTime_otsForgeryOf_comp
 
@@ -306,18 +301,18 @@ def verify (S : SignatureScheme) (H : KeyedHashFamily) (pk : List Bool) (u : ℕ
 
 theorem keyGen_ppt (S : SignatureScheme) (H : KeyedHashFamily) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen S H) := by
-  ppt [keyGen]
+  realize_ppt [keyGen]
 
 theorem sign_ppt (S : SignatureScheme) (H : KeyedHashFamily) :
     IsPPTOn encIndexedSignInput encBits
       (fun p => sign S H p.1 p.2.1 p.2.2) := by
-  ppt [sign]
+  realize_ppt [sign]
 
 theorem verify_polyTime (S : SignatureScheme) (H : KeyedHashFamily) :
     ComputableInPolyTime
       (fun p : List Bool × ℕ × List Bool × List Bool => verify S H p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encBits encIndexedSignedMessage) encBool := by
-  polytime [verify]
+  realize_ppt [verify]
 
 theorem verify_sign (S : SignatureScheme) (H : KeyedHashFamily)
     (n : ℕ) (keys : List Bool × List Bool)
@@ -373,11 +368,8 @@ section Simulator
 theorem computableInPolyTime_finiteConfig_reqWord {k : ℕ} {Control α : Type} [Finite Control]
     {encIn : α ↪ List Bool} {cfg : α → FiniteConfig k Bool Control Unit}
     (hcfg : ComputableInPolyTime cfg encIn encFiniteConfig) :
-    ComputableInPolyTime (fun a => ((cfg a).channels ()).1) encIn encBits :=
-  ((ComputableInPolyTime.pi_apply (encProd encBits (encBiTape encBool)) ()).comp
-    (ComputableInPolyTime.finiteConfig_channels.comp hcfg)).fst'
-
-attribute [local fun_prop] computableInPolyTime_finiteConfig_reqWord
+    ComputableInPolyTime (fun a => ((cfg a).channels ()).1) encIn encBits := by
+  realize_ppt
 
 /-- Finite-tag transition dispatch on `FiniteConfig`: given polynomial-time projections for a
 `FiniteConfig` `cfg` and a coin `coin`, plus polynomial-time handlers for the halted branch, each
@@ -469,9 +461,8 @@ private theorem computableInPolyTime_simStep {k : ℕ} {Control : Type} [Finite 
   unfold simStep
   refine (computableInPolyTime_finiteConfig_cases machine (by fun_prop) (by fun_prop)
     (by fun_prop) (fun _ _ _ => by fun_prop) (fun _ => ?_)).of_enc_eq fun _ => rfl
-  have := IndexedSignatureScheme.requestDecoder.computableInPolyTime
   simp only [← Option.not_isSome]
-  polytime
+  realize_ppt
 
 private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Unit) :
@@ -536,12 +527,7 @@ private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Fini
       · enc_len [Nat.add_mul]
       · have := (hq m₀ rfl).trans hlenPre
         enc_len [Nat.add_mul])).1
-  have hout : ComputableInPolyTime
-      (fun acc : FiniteConfig k Bool Control Unit × Option (List Bool) =>
-        (acc.1.tapes.output, acc.2))
-      (encProd encFiniteConfig (encSilentOption encBits))
-      (encProd encBits (encSilentOption encBits)) := by fun_prop
-  exact (hfold.trans hout).of_enc_eq fun _ => rfl
+  realize_ppt [simRun]
 
 /-- `simRun` is computable in plain polynomial time for every finite-control `MultiTapePTM`. -/
 theorem computableInPolyTime_simRun_comp {k : ℕ} {Control α : Type} [Finite Control]
@@ -552,9 +538,9 @@ theorem computableInPolyTime_simRun_comp {k : ℕ} {Control α : Type} [Finite C
     (hreply : ComputableInPolyTime reply input encBits)
     (hcoins : ComputableInPolyTime coins input encBits) :
     ComputableInPolyTime (fun a => simRun machine (word a) (reply a) (coins a))
-      input (encProd encBits (encSilentOption encBits)) :=
-  ((hword.prod (hreply.prod hcoins)).trans
-    (computableInPolyTime_simRun_raw machine)).of_enc_eq fun _ => rfl
+      input (encProd encBits (encSilentOption encBits)) := by
+  have _ := computableInPolyTime_simRun_raw machine
+  realize_ppt
 
 /-! ### Exact coupling between `finiteStep` and `simStep` -/
 
@@ -818,7 +804,7 @@ theorem computableInPolyTime_wordOf {α : Type} {input : α ↪ List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hpk : ComputableInPolyTime pk input encBits) :
     ComputableInPolyTime (fun a => simWordOf (n a) (pk a)) input encBits := by
-  polytime [simWordOf, simPkOf]
+  realize_ppt [simWordOf, simPkOf]
 
 attribute [local fun_prop] computableInPolyTime_wordOf
 
@@ -827,7 +813,7 @@ theorem computableInPolyTime_fuelOf {α : Type} {input : α ↪ List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hpk : ComputableInPolyTime pk input encBits) :
     ComputableInPolyTime (fun a => simFuelOf c d (n a) (pk a)) input encUnary := by
-  polytime [simFuelOf]
+  realize_ppt [simFuelOf]
 
 attribute [local fun_prop] computableInPolyTime_simRun_comp computableInPolyTime_fuelOf
 
@@ -838,25 +824,15 @@ theorem isOraclePPT_oneTimeForger {k : ℕ} {Control : Type} [Finite Control]
     (hsigBound : ComputableInPolyTime sigBound encUnary encUnary)
     (machine : MultiTapePTM k Bool Control Unit) (c d : ℕ) :
     IsOraclePPT (encProd encBits encBits) (oneTimeForger H sigBound machine c d) := by
-  apply IsOraclePPTOn.isOraclePPT
-  unfold oneTimeForger
-  option_match_to_elim
-  simp only [Option.elim_eq_if_isSome ([] : List Bool)]
-  ppt
+  realize_ppt [oneTimeForger]
 
 /-- Both stages of `tcrAdversary` are uniformly strict PPT. -/
 theorem isPPT_tcrAdversary {k : ℕ} {Control : Type} [Finite Control]
     (S : SignatureScheme) (H : KeyedHashFamily)
     (machine : MultiTapePTM k Bool Control Unit) (c d : ℕ) :
     (tcrAdversary S H machine c d).IsPPT where
-  choose := by
-    ppt [tcrAdversary]
-  find := by
-    unfold tcrAdversary
-    dsimp only
-    option_match_to_elim
-    simp only [Option.elim_eq_if_isSome ([] : List Bool)]
-    ppt
+  choose := by realize_ppt [tcrAdversary]
+  find := by realize_ppt [tcrAdversary]
 
 /-! ### Security bound and existential upgrades -/
 

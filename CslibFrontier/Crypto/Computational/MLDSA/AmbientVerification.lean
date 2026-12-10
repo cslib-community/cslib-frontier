@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Checking a fresh ML-DSA forgery with the original random oracle
@@ -160,25 +160,22 @@ theorem freshMask_freshDigest_le_ambient (C : QuantumSigningForger) (s : Level)
       Game.succProbability (run fun H r =>
         H.terminalRepresentativeMatch r.trial.publicKey r.writes) := by
   intro run
-  rw [C.freshMask_newDigestGame_eq_publicPair, ← ENNReal.coe_le_coe]
-  simp only [Game.succProbability, ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-  refine Cslib.Probability.PMF.bind_apply_le_add_on_support _ _ fun H _ => ?_
+  rw [C.freshMask_newDigestGame_eq_publicPair]
+  refine Game.succProbability_bind_le_add_on_support _ fun H _ => ?_
   unfold Xofs.fullPairExperiment Xofs.keyExperiment
-  refine Cslib.Probability.PMF.bind_apply_le_add_on_support _ _ fun seed _ => ?_
+  refine Game.succProbability_bind_le_add_on_support _ fun seed _ => ?_
   cases hk : H.keyGen s seed with
-  | none => simp
+  | none => simp [Game.succProbability]
   | some keys =>
     cases hd : decodePrivate s keys.secretKey with
-    | none => simp [hd]
+    | none => simp [hd, Game.succProbability]
     | some sk =>
       cases ha : H.expandA s sk.rho with
-      | none => simp [hd, ha]
+      | none => simp [hd, ha, Game.succProbability]
       | some A =>
-        simpa only [Game.succProbability, ENNReal.coe_add,
-          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), hd, ha,
-          Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.getD_some] using
-          ENNReal.coe_le_coe.mpr (C.publicPairSigning_freshDigest_le s H
-            (fun j : Fin 32 => sk.rho[j.val]!) (MLDSA.SecretKey.mk A sk.s₁ sk.s₂).publicKey)
+        simpa only [hd, ha, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
+          Option.getD_some] using C.publicPairSigning_freshDigest_le s H
+            (fun j : Fin 32 => sk.rho[j.val]!) (MLDSA.SecretKey.mk A sk.s₁ sk.s₂).publicKey
 
 end QuantumSigningForger
 

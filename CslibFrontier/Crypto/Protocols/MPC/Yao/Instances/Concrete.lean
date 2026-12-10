@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Instances
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPi
@@ -657,11 +658,9 @@ theorem not_indistinguishableWithin_oneSidedYao_constZeroPRF_simWord {Resource :
         (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
         (oneSidedEvaluatorSim _ Garbling.phiTopo (PointPermute.simWord (fun _ _ => [])))
         (rowCollisionEnv (fun _ _ => [])) n) = 1 - (2 ^ (n + 2) : ℝ≥0)⁻¹ := by
-    rw [Game.advantage, hreal, hideal, NNReal.nnDist_eq]
-    have hle1 : (2 ^ (n + 2) : ℝ≥0)⁻¹ ≤ 1 := by
-      rw [inv_le_one₀ (by positivity)]
-      exact_mod_cast (Nat.one_le_two_pow (n := n + 2))
-    exact max_eq_left (by simp [tsub_eq_zero_iff_le.mpr hle1])
+    rw [Game.advantage_eq_tsub_of_le (by
+      rw [hreal, hideal, inv_le_one₀ (by positivity)]
+      exact_mod_cast Nat.one_le_two_pow (n := n + 2)), hreal, hideal]
   exact not_lt_of_ge (hadv.symm.trans_le (hind n r _ hw)) hlt
 
 end SharpnessAndBreaks

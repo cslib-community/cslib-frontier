@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Communication.NOF.Discrepancy
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Communication.NOF.GeneralizedInnerProduct
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Tactic.LinarithCast
@@ -1411,11 +1412,8 @@ theorem exists_balanced_nof_discrepancy (n : ℕ) :
           have hne : (2 : ℝ) ^ (2 * m) ≠ 0 := by positivity
           field_simp
         have hexp_bound : Real.exp (-((2 : ℝ) ^ E)) ≤ ((2 : ℝ) ^ (2 ^ E))⁻¹ := by
-          have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp 1]
-          have hpow : (2 : ℝ) ^ (2 ^ E) ≤ Real.exp (2 ^ E : ℕ) :=
-            (pow_le_pow_left₀ zero_le_two h2e (2 ^ E)).trans_eq (by simp)
           rw [show (2 : ℝ) ^ E = ((2 ^ E : ℕ) : ℝ) by norm_cast, Real.exp_neg]
-          exact inv_anti₀ (by positivity) hpow
+          exact inv_anti₀ (by positivity) (Real.two_pow_le_exp (2 ^ E))
         have hcyl_le : ∀ φ, ((badCyl X φ).card : ℝ) ≤
             2 * (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (2 ^ E))⁻¹ := by
           intro φ

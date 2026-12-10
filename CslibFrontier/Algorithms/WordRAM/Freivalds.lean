@@ -463,12 +463,9 @@ private theorem dotLoop_spec {w q cols mBase vBase : ℕ} [NeZero q]
   let v := readVec q x.mem vBase cols
   let P (j : ℕ) (y : Data 28) : Prop :=
     y.mem = x.mem ∧ y.regs acc = (partialDot u v j).val
-  refine WP.exists_execWithin ?_
   unfold dotLoop
-  refine WP.loop_count (N := cols) (T := 10) P (by decide) hcols
-    (by rw [hcol0]; exact Nat.zero_le _) ⟨rfl, by simp [hcol0, hacc0, partialDot]⟩ ?_ ?_
+  wram_loop_count P limit cols cost 10 [hcols, hcol0, hacc0, partialDot, ZMod.val_zero, Nat.zero_le]
   · intro j hj v_r m_r hj_eq ⟨hym, hyacc⟩
-    wram_simp at hj_eq hym hyacc
     have hqpos : 0 < q := NeZero.pos q
     have hmcell : m_r (mBase + j) = (u ⟨j, hj⟩).val := by rw [hym]; exact hu ⟨j, hj⟩
     have hvcell : m_r (vBase + j) = x.mem (vBase + j) := by rw [hym]
@@ -482,12 +479,12 @@ private theorem dotLoop_spec {w q cols mBase vBase : ℕ} [NeZero q]
     wram_exec * [dotBody, hj_eq, ho, hq, hmCur, hvec, hmcell, hvcell, hyacc]
     refine ⟨by wram_simp [hj_eq], by wram_simp [hym], ?_⟩
     wram_simp
-    simp only [partialDot, hj, ↓reduceDIte]
+    simp only [hj, ↓reduceDIte]
     have hvval : x.mem (vBase + j) % q = (v ⟨j, hj⟩).val := by
       simp only [v, readVec, ZMod.val_natCast]
     rw [hvval, ← ZMod.val_mul, ← ZMod.val_add]
   · intro v_r m_r _ ⟨hym, hyacc⟩
-    refine ⟨by rw [hcol0]; omega, hym, by rw [hyacc, partialDot_self], fun i hi => by
+    refine ⟨by omega, hym, by rw [hyacc, partialDot_self], fun i hi => by
       fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
 
 /-- **Deterministic modular matrix-vector multiplication.** When `M : Matrix (Fin rows) (Fin cols)
@@ -517,13 +514,9 @@ theorem mulVecCode_spec {w q rows cols mBase vBase oBase : ℕ} [NeZero q]
     y.regs mCur = mBase + r * cols ∧
     (∀ i < r, y.mem (oBase + i) = outVec i) ∧
     (∀ a, ¬(oBase ≤ a ∧ a < oBase + r) → y.mem a = x.mem a)
-  refine WP.exists_execWithin ?_
   wram_exec * [mulVecCode, mulVecLoop]
-  refine WP.loop_count (N := rows) (T := 12 * cols + 8) P (by decide) (by wram_simp [hrows])
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp [hmPtr]; omega, fun _ hi => absurd hi (by wram_simp), fun _ _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit rows cost (12 * cols + 8) [hrows, hmPtr, Nat.zero_le]
   · intro r hr v_r m_r hr_eq ⟨hmCur_y, hpre_y, hout_y⟩
-    wram_simp at hr_eq hmCur_y hpre_y hout_y
     have hrow_end : mBase + r * cols + cols ≤ mBase + rows * cols := by
       have : (r + 1) * cols ≤ rows * cols := Nat.mul_le_mul_right cols hr
       calc mBase + r * cols + cols = mBase + (r + 1) * cols := by ring
@@ -551,7 +544,7 @@ theorem mulVecCode_spec {w q rows cols mBase vBase oBase : ℕ} [NeZero q]
     · simpa [Data.set_mem, Data.write_mem, Data.havoc_mem] using hstep_mem.1
     · simpa [Data.set_mem, Data.write_mem, Data.havoc_mem] using hstep_mem.2
   · intro v_r m_r _ ⟨_, hpre, hout⟩
-    refine ⟨by wram_simp; ring_nf; omega, fun i => ?_, hout, fun i hi => by
+    refine ⟨by ring_nf; omega, fun i => ?_, hout, fun i hi => by
       fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
     simpa only [outVec, i.isLt, ↓reduceDIte] using hpre i.val i.isLt
 
@@ -569,12 +562,9 @@ private theorem vecEqCode_spec {w q l zAddr wAddr : ℕ} [NeZero q]
       ∀ i : Fin 28, i.val < 21 → y.regs i = x.regs i := by
   let P (j : ℕ) (y : Data 28) : Prop :=
     y.mem = x.mem ∧ y.regs acc = (decide (∀ i : Fin l, i.val < j → zvec i = wvec i)).toNat
-  refine WP.exists_execWithin ?_
   wram_exec * [vecEqCode, vecEqLoop]
-  refine WP.loop_count (N := l) (T := 8) P (by decide) (by wram_simp [hl])
-    (by wram_simp; exact Nat.zero_le _) ⟨rfl, by wram_simp; simp⟩ ?_ ?_
+  wram_loop_count P limit l cost 8 [hl, decide_true, Bool.toNat_true, Nat.zero_le]
   · intro j hj v_r m_r hj_eq ⟨hym_y, hyacc_y⟩
-    wram_simp at hj_eq hym_y hyacc_y
     have hzj : m_r (zAddr + j) = (zvec ⟨j, hj⟩).val := by rw [hym_y]; exact hzv ⟨j, hj⟩
     have hwj : m_r (wAddr + j) = (wvec ⟨j, hj⟩).val := by rw [hym_y]; exact hwv ⟨j, hj⟩
     by_cases heq : (zvec ⟨j, hj⟩).val = (wvec ⟨j, hj⟩).val
@@ -598,7 +588,7 @@ private theorem vecEqCode_spec {w q l zAddr wAddr : ℕ} [NeZero q]
       rw [decide_eq_false hnot]
       rfl
   · intro v_r m_r _ ⟨hym, hyacc⟩
-    refine ⟨by wram_simp; ring_nf; omega, hym, ?_, fun i hi => by
+    refine ⟨by ring_nf; omega, hym, ?_, fun i hi => by
       fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
     rw [hyacc]
     congr 1
@@ -650,8 +640,6 @@ private theorem checkCurrentVec_spec {w q k l m n : ℕ} [NeZero q]
   set zAddr := yAddr + m with hzAddr
   set wAddr := zAddr + l with hwAddr
   have hxvec : readVec q x.mem xAddr n = bit ∘ σ := readVec_eq_bit_comp_bitsAt hbits
-  have hbit_le := Bool.toNat_le (curOk && check A B C (bit ∘ σ))
-  apply WP.exists_execWithin
   unfold checkCurrentVec callMulB callMulA callMulC
   -- 1. `callMulB`: compute `y = B *ᵥ (bit ∘ σ)` at `yAddr`
   wram_exec * [hx.bBase_eq, hx.xBase_eq, hx.yBase_eq, hx.mReg_eq, hx.nReg_eq]
@@ -885,7 +873,6 @@ private theorem setupCode_spec {w q k l m n : ℕ}
     length_encodeMatrix] at hin
   obtain ⟨-, -, -, -, -, ⟨hA, hB⟩, hC⟩ := hin
   unfold wordBound at hw
-  refine WP.exists_execWithin (w := w) (c := setupCode) ?_
   wram_exec * [setupCode, hm1, hm2, hm3, hm4, hm5]
   refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩,
     rfl, rfl⟩

@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Strategic.Nash
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Order.RelClasses
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Strategic dominance, iterated deletion, and swap-regret decay
@@ -333,9 +333,7 @@ theorem IsEpsStrictlyDominatedByMixed.sum_mul_deviationCost_add_le {p : ∀ i, S
   have hsum : ∑ s, productWeight p s = 1 := sum_productWeight fun j => (hp j).sum_eq_one
   have hswap : ∑ b : S i, q b * G.deviationCost p i b =
       ∑ s, productWeight p s * ∑ b : S i, q b * G.cost i (update s i b) := by
-    simp_rw [deviationCost_def, mul_sum]
-    rw [sum_comm]
-    refine sum_congr rfl fun s _ => sum_congr rfl fun b _ => by ring
+    sum_ring [deviationCost_def]
   rw [hswap, deviationCost_def]
   calc (∑ s, productWeight p s * ∑ b : S i, q b * G.cost i (update s i b)) + ε
       = ∑ s, productWeight p s * ((∑ b : S i, q b * G.cost i (update s i b)) + ε) := by
@@ -1028,9 +1026,7 @@ theorem timeAverage_weight_isEpsStrictlyDominatedMixed_set_le
               sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (hbMin b (mem_univ b)) (hq.1.nonneg b)
       have havg : ∑ b : S i, q b * ∑ t ∈ range T, p t i a * G.deviationCost (p t) i b =
           ∑ t ∈ range T, p t i a * ∑ b : S i, q b * G.deviationCost (p t) i b := by
-        simp_rw [mul_sum]
-        rw [sum_comm]
-        exact sum_congr rfl fun t _ => sum_congr rfl fun b _ => by ring
+        sum_ring
       have hstep : ∑ t ∈ range T, p t i a * (∑ b : S i, q b * G.deviationCost (p t) i b) +
           ε * ∑ t ∈ range T, p t i a ≤
           ∑ t ∈ range T, p t i a * G.deviationCost (p t) i a := by

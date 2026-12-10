@@ -13,9 +13,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Finiteness
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Probability.PMF.Finiteness
 
 /-!
 # Collapsing the uniform ensemble at a prefix code
@@ -250,10 +251,8 @@ theorem cdf_ensemble (y : List Bool) :
     H.ensemble.cdf y = (H.cdfNum y : ℝ≥0∞) / (2 ^ y.length : ℕ) := by
   rw [Ensemble.cdf, ensemble_dist, PMF.toOuterMeasure_map_apply,
     ← Ensemble.uniform_toOuterMeasure_binaryValue_lt (H.cdfNum_le_two_pow y)]
-  apply PMF.toOuterMeasure_apply_eq_of_inter_support_eq
-  ext r
-  simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_ofPred_eq]
-  exact and_congr_left fun hr => H.binaryValue_collapse_le_iff (Ensemble.uniform.length_eq _ _ hr)
+  exact Probability.PMF.toOuterMeasure_congr_on_support _ fun r hr =>
+    H.binaryValue_collapse_le_iff (Ensemble.uniform.length_eq _ _ hr)
 
 theorem collapse_polyTime (hvalid : ComputableInPolyTime H.valid encBits encBool) :
     ComputableInPolyTime H.collapse encBits encBits := by
@@ -334,12 +333,9 @@ theorem ensemble_dist_collapse {r : List Bool} (hv : H.valid r = true) :
           {r' | H.lo r ≤ BitString.binaryValue r' ∧ BitString.binaryValue r' < H.hi r} :=
       Set.ext fun _ => by simp only [Set.mem_ofPred_eq, Set.mem_union]; omega
     rw [hunion, Probability.PMF.toOuterMeasure_union_of_disjoint _ hdisj, ensemble_dist,
-      ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+      Probability.PMF.map_apply_eq_toOuterMeasure]
     congr 1
-    apply PMF.toOuterMeasure_apply_eq_of_inter_support_eq
-    ext r'
-    simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq]
-    exact and_congr_left fun hr =>
+    exact Probability.PMF.toOuterMeasure_congr_on_support _ fun r' hr =>
       (H.collapse_eq_collapse_iff hv (Ensemble.uniform.length_eq _ _ hr)).symm
   rw [Ensemble.uniform_toOuterMeasure_binaryValue_lt (H.hi_le_two_pow hv),
     Ensemble.uniform_toOuterMeasure_binaryValue_lt (hlohi.trans (H.hi_le_two_pow hv))] at hblock

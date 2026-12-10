@@ -19,7 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
@@ -797,26 +798,16 @@ private theorem isOraclePPTOn_simulateTreeGame_aux {adversary : Forger}
       (fun pair : (ℕ × (List Bool × List Bool)) × ((Unit × List Bool) × List (List Bool)) =>
         signHandler S T depth pair.1.1 pair.2.1 pair.2.2) := by
     realize_ppt [signHandler]
-  have hgrowth : PolyBounded
-      (fun pair : (ℕ × (List Bool × List Bool)) × List Bool =>
-        (encProd encCaller encBits pair).length)
-      (fun pair => 2 * pair.2.length + 2) := by
-    have hpb : ComputableInPolyTime
-        (fun pair : (ℕ × (List Bool × List Bool)) × List Bool => 2 * pair.2.length + 2)
-        (encProd encCaller encBits) encUnary := by realize_ppt
-    simpa only [encUnary_apply, List.length_replicate] using hpb.polyBounded_length
-  have hrun := hA.run_interpret_preprocess_open_of_bounded_growth (External := Unit)
+  have hrun := hA.on.run_interpret_preprocess_open_of_cons_le (External := Unit)
     (handler := fun c : ℕ × (List Bool × List Bool) => signHandler S T depth c.1)
     (prepare := fun c : ℕ × (List Bool × List Bool) =>
       (c.1, encProd encUnary encBits (c.1, c.2.1)))
     (initial := fun _ => ([] : List (List Bool)))
-    (growth := fun _ w => 2 * w.length + 2)
-    (by fun_prop) hhandler (ComputableInPolyTime.const [])
-    (fun _ _ => True) (fun _ => trivial) hgrowth fun c request queried _ result hresult => by
+    (entryBound := fun _ w => w.length)
+    (by fun_prop) hhandler (ComputableInPolyTime.const []) (by growth_poly)
+    fun c request queried result hresult => by
       supp_cases hresult [signHandler] with ⟨sig, _, rfl⟩
-      refine ⟨trivial, ?_⟩
-      change (encList encBits (request.2 :: queried)).length ≤ _
-      enc_len
+      exact Or.inr ⟨request.2, rfl, le_rfl⟩
   have := computableInPolyTime_verify (S := S) (depth := depth) hdepth
   realize_ppt [simulateTreeGame]
 

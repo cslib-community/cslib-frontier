@@ -96,8 +96,7 @@ theorem lagrangeScale_ne_zero {E : Type*} [CommRing E] [IsDomain E] {n : ℕ}
 
 theorem natDegree_lagrangeBasis_le {E : Type*} [CommRing E] {n : ℕ} (α : Fin n → E) (i : Fin n) :
     (lagrangeBasis α i).natDegree ≤ n - 1 := by
-  unfold lagrangeBasis
-  nat_degree
+  nat_degree [lagrangeBasis]
 
 /-- Division-free `K`-spike Shpilka–Volkovich generator in variables `Fin K ⊕ Fin K`, where
 `Sum.inl j` represents `y_j` and `Sum.inr j` represents `z_j`. -/

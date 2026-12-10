@@ -18,14 +18,12 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 public import Mathlib.RingTheory.Polynomial.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.List.GetD
@@ -192,11 +190,7 @@ theorem wrappedDeBruijnTargetCode_spec {vertices : ℕ} (hv : vertices ≠ 0) :
       vertices < Nat.card (AdjoinRoot q) ∧ Nat.card (AdjoinRoot q) ≤ 2 * vertices := by
   let d := Nat.log 2 vertices + 1
   have hd : d ≠ 0 := Nat.succ_ne_zero _
-  have hpow := Nat.pow_log_le_self 2 hv
-  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by
-    change 2 ^ (Nat.log 2 vertices + 1 + 1) ≤ _
-    rw [pow_succ, pow_succ]
-    omega
+  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by nat_log
   have hcode : polyOfCode (wrappedDeBruijnTargetCode vertices) = leastIrreducible d :=
     polyOfCode_leastIrreducibleCode hd hbound
   have hcard : Nat.card (AdjoinRoot (leastIrreducible d)) = 2 ^ d := by
@@ -204,10 +198,7 @@ theorem wrappedDeBruijnTargetCode_spec {vertices : ℕ} (hv : vertices ≠ 0) :
     rw [Nat.card_eq_fintype_card, BinaryField.card hd]
   dsimp only
   rw [hcode, natDegree_leastIrreducible hd, hcard]
-  refine ⟨irreducible_leastIrreducible d, rfl, rfl, Nat.lt_pow_succ_log_self one_lt_two _, ?_⟩
-  change 2 ^ (Nat.log 2 vertices + 1) ≤ _
-  rw [pow_succ]
-  omega
+  exact ⟨irreducible_leastIrreducible d, rfl, rfl, by nat_log, by nat_log⟩
 
 /-- Compute the target modulus in polynomial time with a unary vertex count and unary code. -/
 @[fun_prop]
@@ -618,12 +609,7 @@ theorem computableInPolyTime_wrappedDeBruijnVertexWord {I : Type} {enc : I ↪ L
     (hpayload : ComputableInPolyTime payload enc encBits) :
     ComputableInPolyTime (fun x => wrappedDeBruijnVertexWord (modulusTail x) (layer x) (payload x))
       enc encBits := by
-  unfold wrappedDeBruijnVertexWord
-  have hzeros := (bitsReplicate false).comp (unary_sub' hlayer (const 1))
-  have hbit := (of_finite (fun b : Bool => [b]) (encIn := encBool) (encOut := encBits)).comp
-    (unary_lt' (const 0) hlayer)
-  exact bitsAppend (BinaryField.computableInPolyTime_modBits.comp
-    ((bitsAppend hmod (const [true])).prod (bitsAppend hzeros hbit))) hpayload
+  polytime [wrappedDeBruijnVertexWord]
 
 /-- Search layers zero through `order` for the first layer whose word matches the packed prefix.
 Return `none` if no layer matches. The leading one of the monic modulus is implicit. -/
@@ -672,12 +658,7 @@ theorem computableInPolyTime_wrappedDeBruijnLayerIndex {I : Type} {enc : I ↪ L
     (hpacked : ComputableInPolyTime packed enc encBits) :
     ComputableInPolyTime (fun x => wrappedDeBruijnLayerIndex? (modulusTail x) (order x) (packed x))
       enc (encSilentOption encUnary) := by
-  unfold wrappedDeBruijnLayerIndex?
-  apply findWithInput (unary_range' (unary_add.comp (horder.prod (const 1))))
-  have hinput := fst enc encUnary
-  exact beq (computableInPolyTime_wrappedDeBruijnVertexWord (hmod.comp hinput)
-    (snd enc encUnary) (const []))
-    ((bitsTakeWithInput hpacked (length_bits_comp hmod)).comp hinput)
+  polytime [wrappedDeBruijnLayerIndex?]
 
 /-- The highest possible occupied slot is the last word coefficient. -/
 theorem wrappedDeBruijnPolynomial_natDegree_le {p : (ZMod 2)[X]} [Fact (Irreducible p)]
@@ -764,18 +745,7 @@ theorem computableInPolyTime_wrappedDeBruijnShiftWord {I : Type} {enc : I ↪ Li
     (hk : ComputableInPolyTime k enc encUnary) (hc : ComputableInPolyTime correction enc encBits) :
     ComputableInPolyTime (fun x => wrappedDeBruijnShiftWord (modulusTail x) (k x) (correction x))
       enc encBits := by
-  have hbit (i : ℕ) := bitsGetDWithInput hc (const i) false
-  have hsingleton := of_finite (fun b : Bool => [b]) (encIn := encBool) (encOut := encBits)
-  have hxor := of_finite (fun p : Bool × Bool => [p.1 ^^ p.2])
-    (encIn := encProd encBool encBool) (encOut := encBits)
-  have hlen := length_bits_comp hmod
-  unfold wrappedDeBruijnShiftWord
-  exact bitsZipWithInput xor
-    (bitsAppend (hsingleton.comp (hbit 0))
-      ((bitsReplicate false).comp (unary_add' (unary_add' hlen hk) (const 1))))
-    (bitsAppend ((hbit 1).ite' hmod ((bitsReplicate false).comp hlen))
-      (bitsAppend (hxor.comp ((hbit 1).prod (hbit 2)))
-        (bitsAppend ((bitsReplicate false).comp hk) (hsingleton.comp (hbit 3)))))
+  polytime [wrappedDeBruijnShiftWord]
 
 /-- Select the four correction bits from the layer and the last payload bit. -/
 noncomputable def wrappedDeBruijnShiftIndex {p : (ZMod 2)[X]} [Fact (Irreducible p)]
@@ -791,6 +761,20 @@ def wrappedDeBruijnCorrectionBits (degree order layer : ℕ) (packed : List Bool
     (edge : Bool) : List Bool :=
   let last := packed.getD (packed.length - 1) false
   [decide (layer = 0 ∨ layer = order), packed.getD (degree - 1) false, last ^^ edge, last]
+
+/-- Each edge correction has four coordinates. -/
+@[simp]
+theorem length_wrappedDeBruijnCorrectionBits (degree order layer : ℕ) (packed : List Bool)
+    (edge : Bool) : (wrappedDeBruijnCorrectionBits degree order layer packed edge).length = 4 := by
+  simp [wrappedDeBruijnCorrectionBits]
+
+/-- The two edge corrections differ in their third coordinate. -/
+theorem wrappedDeBruijnCorrectionBits_false_ne_true (degree order layer : ℕ) (packed : List Bool) :
+    wrappedDeBruijnCorrectionBits degree order layer packed false ≠
+      wrappedDeBruijnCorrectionBits degree order layer packed true := by
+  intro heq
+  have hbit := congrArg (fun w : List Bool => w[2]?) heq
+  simp [wrappedDeBruijnCorrectionBits] at hbit
 
 private theorem layerDividend_div_coeff_zero {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     (g : (AdjoinRoot p)ˣ) (hg : (g : AdjoinRoot p) = AdjoinRoot.root p)
@@ -876,15 +860,7 @@ theorem computableInPolyTime_wrappedDeBruijnCorrectionBits {I : Type} {enc : I �
     (hedge : ComputableInPolyTime edge enc encBool) :
     ComputableInPolyTime (fun x => wrappedDeBruijnCorrectionBits
       (degree x) (order x) (layer x) (packed x) (edge x)) enc encBits := by
-  have htoggle := decide_or (unary_decide_eq hlayer (const 0)) (unary_decide_eq hlayer horder)
-  have htop := bitsGetDWithInput hpacked (unary_sub' hdegree (const 1)) false
-  have hlast := bitsGetDWithInput hpacked
-    (unary_sub' (length_bits_comp hpacked) (const 1)) false
-  unfold wrappedDeBruijnCorrectionBits
-  exact (of_finite (fun c : Bool × Bool × Bool × Bool =>
-    [c.1, c.2.1, c.2.2.1 ^^ c.2.2.2, c.2.2.1])
-    (encIn := encProd encBool (encProd encBool (encProd encBool encBool)))
-    (encOut := encBits)).comp (htoggle.prod (htop.prod (hlast.prod hedge)))
+  polytime [wrappedDeBruijnCorrectionBits]
 
 /-- A quotient wider than the packed polynomial preserves the injective representation. -/
 theorem wrappedDeBruijnEmbedding_injective {p q : (ZMod 2)[X]} [Fact (Irreducible p)]
@@ -1174,13 +1150,6 @@ theorem computableInPolyTime_wrappedDeBruijnNeighborWord {I : Type} {enc : I ↪
     ComputableInPolyTime
       (fun x => wrappedDeBruijnNeighborWord (modulusTail x) (order x) (layer x) (packed x) (edge x))
       enc encBits := by
-  have hwidth := length_bits_comp hpacked
-  have hdegree := length_bits_comp hmod
-  have hk := unary_sub' hwidth (unary_add' hdegree (const 1))
-  have hc := computableInPolyTime_wrappedDeBruijnCorrectionBits hdegree horder hlayer hpacked hedge
-  have hs := computableInPolyTime_wrappedDeBruijnShiftWord hmod hk hc
-  have hx := bitsAppend (const [false]) hpacked
-  unfold wrappedDeBruijnNeighborWord
-  exact bitsTakeWithInput (bitsZipWithInput xor hx hs) hwidth
+  polytime [wrappedDeBruijnNeighborWord]
 
 end Cslib.PCP

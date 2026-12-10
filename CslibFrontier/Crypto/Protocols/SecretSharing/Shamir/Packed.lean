@@ -216,25 +216,18 @@ theorem degree_packPoly_lt (params : PackedParams F SecretIdx Party)
     (r : PackedRandomness params) (secrets : SecretIdx → F) :
     (packPoly params r secrets).degree < ((params.degree + 1 : ℕ) : WithBot ℕ) := by
   classical
-  have hbase :
-      (_root_.Lagrange.interpolate Finset.univ params.secretPoint secrets).degree <
-        ((params.degree + 1 : ℕ) : WithBot ℕ) :=
-    (_root_.Lagrange.degree_interpolate_lt (r := secrets)
-      params.secretPoint_injective.injOn).trans_le
-      (by exact_mod_cast params.card_secretIdx_le_degree_succ)
-  have htail :
-      (_root_.Lagrange.nodal Finset.univ params.secretPoint *
-        Polynomial.tailPolynomial params.paddingDim r).degree <
-          ((params.degree + 1 : ℕ) : WithBot ℕ) := by
-    refine (_root_.Polynomial.degree_mul_le _ _).trans_lt ?_
-    rw [_root_.Lagrange.degree_nodal, Finset.card_univ]
-    refine (WithBot.add_lt_add_left WithBot.coe_ne_bot
-      (Polynomial.tailPolynomial_degree_lt (F := F) params.paddingDim r)).trans_eq ?_
-    change ((Fintype.card SecretIdx : ℕ) : WithBot ℕ) +
-        ((params.degree + 1 - Fintype.card SecretIdx : ℕ) : WithBot ℕ) =
-      ((params.degree + 1 : ℕ) : WithBot ℕ)
-    exact_mod_cast Nat.add_sub_of_le params.card_secretIdx_le_degree_succ
-  exact (_root_.Polynomial.degree_add_le _ _).trans_lt (max_lt hbase htail)
+  unfold packPoly
+  have := _root_.Lagrange.degree_interpolate_lt (s := Finset.univ) (r := secrets)
+    params.secretPoint_injective.injOn
+  have := _root_.Lagrange.natDegree_nodal (s := Finset.univ) (v := params.secretPoint)
+  have hpad : params.paddingDim = params.degree + 1 - Fintype.card SecretIdx := rfl
+  have := params.card_secretIdx_le_degree_succ
+  rcases eq_or_ne (Polynomial.tailPolynomial params.paddingDim r) 0 with h0 | h0
+  · rw [h0, mul_zero, add_zero]
+    nat_degree
+  · have := (_root_.Polynomial.natDegree_lt_iff_degree_lt h0).mpr
+      (Polynomial.tailPolynomial_degree_lt (F := F) params.paddingDim r)
+    nat_degree
 
 theorem natDegree_packPoly_le (params : PackedParams F SecretIdx Party)
     (r : PackedRandomness params) (secrets : SecretIdx → F) :

@@ -125,18 +125,15 @@ theorem Clause.eval_toBoolPoly (x : V → Bool) (c : Clause V) :
 
 /-- A literal's truth polynomial has total degree at most one. -/
 theorem Literal.totalDegree_truthPoly_le (l : Literal V) : (l.truthPoly R).totalDegree ≤ 1 := by
-  unfold Literal.truthPoly
-  split_ifs <;> total_degree
+  total_degree [Literal.truthPoly]
 
 /-- A clause polynomial has total degree at most the number of literals. -/
 theorem Clause.totalDegree_toBoolPoly_le (c : Clause V) :
     (c.toBoolPoly R).totalDegree ≤ c.length := by
   induction c with
   | nil => simp
-  | cons l c ih =>
-    rw [Clause.toBoolPoly_cons, List.length_cons]
-    have := Literal.totalDegree_truthPoly_le (R := R) l
-    total_degree
+  | cons l c ih => total_degree [Clause.toBoolPoly_cons, List.length_cons,
+      Literal.totalDegree_truthPoly_le]
 
 /-- A literal's truth polynomial has at most two supported monomials. -/
 theorem Literal.card_support_truthPoly_le (l : Literal V) :

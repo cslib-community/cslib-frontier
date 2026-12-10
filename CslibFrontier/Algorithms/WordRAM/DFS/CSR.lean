@@ -308,8 +308,7 @@ theorem incCurCode_spec {N w : ℕ} (curBase maxDeg : ℕ)
   by_cases hu : u = src
   · subst hu
     update_simp
-  · update_simp
-    exact hmem u
+  · update_simp using hmem u
 
 /-- Compute CSR prefix sums `offB[0..N]` from degrees in `curB[0..N)` and set
 `curB[u] := offB[u + 1]` in `9 * N + 5` instructions. -/
@@ -350,24 +349,17 @@ theorem prefixSumCode_spec {N w : ℕ} (targetAdj : Fin N → List (Fin N))
       (∀ a, ¬ ((offBase ≤ a ∧ a < offBase + N + 1) ∨ (degBase ≤ a ∧ a < degBase + N)) →
         y.mem a = x.mem a) ∧
       (∀ r : Fin 28, r.val < 18 → y.regs r = x.regs r) := by
-  refine WP.exists_execWithin ?_
   wram_exec * [prefixSumCode, hc0, hoffB]
-  refine WP.loop_count (N := N) (T := 7)
+  wram_loop_count
     (fun k y => y.regs pReg = csrOffset targetAdj k ∧
       (∀ u ≤ k, y.mem (offBase + u) = csrOffset targetAdj u) ∧
       (∀ u : Fin N, y.mem (degBase + u.val) =
         if u.val < k then csrOffset targetAdj (u.val + 1) else (targetAdj u).length) ∧
       (∀ a, ¬ ((offBase ≤ a ∧ a ≤ offBase + k) ∨ (degBase ≤ a ∧ a < degBase + k)) →
         y.mem a = x.mem a))
-    (by decide) (by wram_simp [hL]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
-  · refine ⟨by wram_simp [csrOffset_zero], fun u hu => ?_, fun u => ?_, fun a ha => ?_⟩
-    · wram_simp at hu ⊢
-      simp [Nat.le_zero.mp hu]
-    · wram_simp
-      exact hdeg u
-    · wram_simp
+    limit N cost 7 [hL, csrOffset_zero]
+  · exact ⟨fun u hu => by simp [Nat.le_zero.mp hu], hdeg, fun a ha => by wram_simp⟩
   · rintro k hlt v m hk ⟨hy_p, hy_off, hy_deg, hy_out⟩
-    wram_simp at hk hy_p hy_off hy_deg hy_out
     have hdeg_k : m (degBase + k) = (targetAdj ⟨k, hlt⟩).length := by
       simpa using hy_deg ⟨k, hlt⟩
     have hoff_succ := csrOffset_succ targetAdj hlt
@@ -376,8 +368,7 @@ theorem prefixSumCode_spec {N w : ℕ} (targetAdj : Fin N → List (Fin N))
     refine ⟨by wram_simp, by wram_simp [hoff_succ], fun u hu => ?_, fun u => ?_, fun a ha => ?_⟩
     · by_cases huk : u = k + 1
       · subst huk
-        update_simp
-        exact hoff_succ.symm
+        update_simp using hoff_succ.symm
       · update_simp
         wram_simp [hy_off u (by omega)]
     · by_cases huk : u.val = k
@@ -389,7 +380,6 @@ theorem prefixSumCode_spec {N w : ℕ} (targetAdj : Fin N → List (Fin N))
     · update_simp
       wram_simp [hy_out a (by omega)]
   · rintro v m _ ⟨-, hy_off, hy_deg, hy_out⟩
-    wram_simp at hy_off hy_deg hy_out ⊢
     refine ⟨by omega, hy_off, fun u => by simpa [u.isLt] using hy_deg u,
       fun a ha => hy_out a (by omega), fun r hr => ?_⟩
     have hpb : prefixSumBody.Preserves r := by revert r hr; decide +kernel
@@ -443,8 +433,7 @@ private theorem partialCSRAt_step {N : ℕ}
     · subst hu
       update_simp
       rw [List.length_cons, ← Nat.add_assoc, Nat.add_right_comm c _ 1, hc_succ, hp.2.1 u]
-    · update_simp
-      exact hp.2.1 u
+    · update_simp using hp.2.1 u
   · by_cases hu : u = src
     · subst hu
       update_simp at hk ⊢
@@ -463,8 +452,7 @@ private theorem partialCSRAt_step {N : ℕ}
       obtain ⟨hq_low, hq_high⟩ := hp.edge_in_row u hk
       have hne_edge := csrOffset_disjoint targetAdj hu hq_low hq_high hc_low hc_high
       have hq_lt_N := hq_high.trans_le (csrOffset_mono targetAdj u.isLt)
-      update_simp
-      exact hp.2.2 u k hk
+      update_simp using hp.2.2 u k hk
 
 theorem backfillStepCode_spec {N w : ℕ}
     (targetAdj part : Fin N → List (Fin N))

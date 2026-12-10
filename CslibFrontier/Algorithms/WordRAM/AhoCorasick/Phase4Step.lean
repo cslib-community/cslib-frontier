@@ -48,7 +48,6 @@ private theorem exec_computeFailCond (inp : Input) (w : ℕ) (hw : Fits w inp.wo
   have ht_read : x.mem (inp.trieBase + (x.regs rState * inp.alphabetSize + x.regs r5)) =
       T.trie (x.regs rState) (x.regs r5) := by
     rw [← Nat.add_assoc]; exact hM.trie_cell _ hu _ ha
-  refine WP.exists_execWithin ?_
   unfold computeFailCond
   by_cases hupos : 0 < x.regs rState
   · wram_exec * [hupos, ht_read]
@@ -111,7 +110,6 @@ private theorem exec_failLoop (inp : Input) (w : ℕ) (hvalid : inp.Valid)
         hfu_str ▸ nextMove_of_not_isNode hnot_node (hT.str_ne_nil _ hupos hu_lt)
       refine (fun ⟨y, u, hQ, he, hP⟩ => ⟨u, hQ, y, he, hP⟩) (wp_exists_wit ?_)
       refine WP.loop_iter hc ?_
-      apply WP.seq
       wram_exec * [hf_read]
       wram_call (exec_computeFailCond (T := inp.trie) (B := inp.bfs) inp w hw (by regs_frame) hM
           (by wram_simp [hfu_maxS]) (by wram_simp [ha_lt])) framed with v₁ m₁ ⟨hm₁, hr7₁⟩
@@ -155,10 +153,8 @@ theorem exec_stepCode (inp : Input) (w : ℕ) (hvalid : inp.Valid)
   have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
   refine wp_exists_wit ?_
   unfold stepCode
-  apply WP.seq
   wram_call (exec_computeFailCond inp w hw hL hM (lt_of_lt_of_le hu_lt hT_maxS) ha_lt)
     framed with v₁ m₁ ⟨hm₁, hr7₁⟩
-  apply WP.seq
   obtain ⟨u_ex, hu_ex_lt, hfl⟩ := exec_failLoop inp w hvalid hw
     (inp.trie.depth (x.regs rState)) (x.havoc computeFailCond v₁ m₁) (by regs_frame)
     (by wram_simp [hm₁, hM]) (by wram_simp [hu_lt]) (by wram_simp) (by wram_simp [ha_lt])

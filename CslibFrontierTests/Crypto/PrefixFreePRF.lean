@@ -46,14 +46,12 @@ private theorem cbcMacFamily_extend (family : List Bool → List Bool → List B
     {cap : ℕ → ℕ} {n : ℕ} {key left right block : List Bool} (hKey : key.length = n)
     (hLeft : nonemptyBlockWordValid id cap n left = true) (hRight :
       nonemptyBlockWordValid id cap n right = true)
-    (hBlock : block.length = n)
+    (_ : block.length = n)
     (hEq : cbcMacFamily family key left = cbcMacFamily family key right) :
     cbcMacFamily family key (left ++ block) = cbcMacFamily family key (right ++ block) := by
-  obtain ⟨hPos, hl⟩ := aligned_of_cbcBlockValid hLeft
-  have hr := (aligned_of_cbcBlockValid hRight).2
-  simp only [cbcMacFamily, hKey] at hEq ⊢
-  rw [cbcMacWord_append_block family hPos key hl hBlock,
-    cbcMacWord_append_block family hPos key hr hBlock, hEq]
+  subst n
+  exact cbcMacFamily_append_congr family
+    (aligned_of_cbcBlockValid hLeft).2 (aligned_of_cbcBlockValid hRight).2 hEq
 
 example : IsPrefixFreeOraclePPT (nonemptyBlockWordValid id (fun _ => 3)) id
     (prefixFreeCollisionReduction id id (nonemptyBlockWordValid id (fun _ => 2))
@@ -178,7 +176,9 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
   exact isComputationalUHF_of_extendable_prefixFreePRF hPRF ComputableInPolyTime.id'
     (computableInPolyTime_nonemptyBlockWordValid ComputableInPolyTime.id' hcap)
       (fun _ _ => aligned_of_cbcBlockValid)
-    cbcBlockValid_append (cbcMacFamily_extend family) negligible_inv_two_pow
+    cbcBlockValid_append (by
+      intro key left right block hl hr hb heq
+      exact cbcMacFamily_extend family rfl hl hr hb heq) negligible_inv_two_pow
 
 /-- The CBC-MAC application allows empty messages in the hash domain. -/
 example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) :

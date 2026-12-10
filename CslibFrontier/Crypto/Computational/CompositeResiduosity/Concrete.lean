@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -191,36 +193,14 @@ theorem succProbability_dcrRandomGame_factorToDCR_le
       congr 1
       simp only [decide_eq_false_iff_not]
       tauto
-  have hsum : dcrRandomGame setup (factorToDCR F) n true ≤ (Nmin : ℝ≥0∞)⁻¹ := by
-    unfold dcrRandomGame Game.withSetup factorToDCR dcrRandomExperiment
-    simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    rw [PMF.bind_apply]
-    calc ∑' d : BalancedModulus.Desc, setup n d *
-          ((PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun y =>
-            (ProbComp.eval (F n d.modulus)).bind fun ab =>
-              PMF.pure (dcrTotientTest d.modulus (y : ZMod (d.modulus ^ 2)).val ab.1 ab.2)) true
-      _ = ∑' d : BalancedModulus.Desc, setup n d *
-            ∑' ab : ℕ × ℕ, ProbComp.eval (F n d.modulus) ab *
-              ((PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun y =>
-                PMF.pure (dcrTotientTest d.modulus (y : ZMod (d.modulus ^ 2)).val ab.1 ab.2))
-                  true := by
-            refine tsum_congr fun d => congrArg (setup n d * ·) ?_
-            rw [PMF.bind_comm, PMF.bind_apply]
-      _ ≤ ∑' d : BalancedModulus.Desc, setup n d *
-            ∑' ab : ℕ × ℕ, ProbComp.eval (F n d.modulus) ab * (d.modulus : ℝ≥0∞)⁻¹ :=
-            tsum_le_tsum fun d => mul_le_mul_of_nonneg_left
-              (tsum_le_tsum fun ab => mul_le_mul_of_nonneg_left (hinner d ab) zero_le) zero_le
-      _ = ∑' d : BalancedModulus.Desc, setup n d * (d.modulus : ℝ≥0∞)⁻¹ := by
-            refine tsum_congr fun d => congrArg (setup n d * ·) ?_
-            rw [ENNReal.tsum_mul_right, (ProbComp.eval (F n d.modulus)).tsum_coe, one_mul]
-      _ ≤ ∑' d : BalancedModulus.Desc, setup n d * (Nmin : ℝ≥0∞)⁻¹ := by
-            refine tsum_le_tsum fun d => ?_
-            by_cases hd : d ∈ (setup n).support
-            · exact mul_le_mul_of_nonneg_left
-                (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hle d hd))) zero_le
-            · simp [(_root_.PMF.apply_eq_zero_iff _ _).mpr hd]
-      _ = (Nmin : ℝ≥0∞)⁻¹ := by rw [ENNReal.tsum_mul_right, (setup n).tsum_coe, one_mul]
-  ennreal_to_nnreal [Game.succProbability] using hsum
+  unfold dcrRandomGame Game.withSetup factorToDCR dcrRandomExperiment
+  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  refine Game.succProbability_bind_le_of_support _ _ fun d hd => ?_
+  rw [PMF.bind_comm]
+  refine Game.succProbability_bind_le_of_support _ _ fun ab _ =>
+    Game.succProbability_le_iff_apply_true_le.mpr <| (hinner d ab).trans ?_
+  rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hNmin.ne'), ENNReal.coe_natCast]
+  exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hle d hd))
 
 /-- **Lower bound on DCR advantage of `factorToDCR F`.** When `F n d.modulus` produces nontrivial
 factors of every supported modulus and every supported modulus is at least `Nmin > 0`, the DCR
@@ -232,10 +212,10 @@ theorem advantage_dcrGame_factorToDCR_ge
       1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus) :
     1 - (Nmin : ℝ≥0)⁻¹ ≤
       Game.advantage (dcrRealGame setup (factorToDCR F) n)
-        (dcrRandomGame setup (factorToDCR F) n) := by
-  rw [dcrRealGame_factorToDCR_eq_pure_true setup F n hfac, Game.advantage_pure_true_left,
-    Game.failProbability_eq]
-  exact tsub_le_tsub_left (succProbability_dcrRandomGame_factorToDCR_le setup F n Nmin hNmin hle) 1
+        (dcrRandomGame setup (factorToDCR F) n) :=
+  Game.tsub_le_advantage_of_le
+    (by simp [dcrRealGame_factorToDCR_eq_pure_true setup F n hfac, Game.succProbability])
+    (succProbability_dcrRandomGame_factorToDCR_le setup F n Nmin hNmin hle)
 
 end TotientAttack
 

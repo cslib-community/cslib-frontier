@@ -12,6 +12,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Renyi
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Randomized response
@@ -200,10 +201,7 @@ theorem sum_eval_randomizedResponseSurvey_mul_card {n : ℕ} (x : Fin n → Bool
   simp only [Fintype.sum_bool, ite_true, Bool.false_eq_true, ite_false, mul_one, mul_zero, add_zero,
     eval_randomizedResponse_apply]
   rw [show (n : ℝ) / 4 + (∑ i, if x i = true then (1 : ℝ) else 0) / 2 =
-      ∑ i, (1 / 4 + (if x i = true then (1 : ℝ) else 0) / 2) by
-    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul, Finset.sum_div]
-    ring]
+      ∑ i, (1 / 4 + (if x i = true then (1 : ℝ) else 0) / 2) by sum_ring [Fintype.card_fin]]
   exact Finset.sum_congr rfl fun i _ => by cases x i <;> norm_num
 
 /-- The estimator `2 · (fraction of "Yes" answers) - 1/2` is unbiased for the fraction of
@@ -218,9 +216,7 @@ theorem sum_eval_randomizedResponseSurvey_mul_estimator {n : ℕ} (hn : n ≠ 0)
         (2 * ((Finset.univ.filter fun i => answers i = true).card / n) - 1 / 2)
       = 2 / n * ∑ answers, (μ answers).toReal *
             (Finset.univ.filter fun i => answers i = true).card -
-          1 / 2 * ∑ answers, (μ answers).toReal := by
-        rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
-        exact Finset.sum_congr rfl fun _ _ => by ring
+          1 / 2 * ∑ answers, (μ answers).toReal := by sum_ring [mul_sub]
     _ = (Finset.univ.filter fun i => x i = true).card / n := by
         rw [sum_eval_randomizedResponseSurvey_mul_card, Probability.PMF.sum_toReal]
         field_simp

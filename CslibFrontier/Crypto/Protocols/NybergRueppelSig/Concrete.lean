@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.NybergRueppelSig
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -247,8 +248,7 @@ theorem advantage_nrFullSigGame_recoverDistinguisher (g : G) (f : G → ZMod q)
     Game.advantage (nrFullSigGame g f ν sk m₀ (nrRecoverDistinguisher g f (sk • g) m₀) n)
       (nrFullSigGame g f ν sk m₁ (nrRecoverDistinguisher g f (sk • g) m₀) n) = 1 := by
   rw [nrFullSigGame_recoverDistinguisher_eq, nrFullSigGame_recoverDistinguisher_eq,
-    decide_eq_true rfl, decide_eq_false hne.symm, Game.advantage_pure_false]
-  simp [Game.succProbability]
+    decide_eq_true rfl, decide_eq_false hne.symm, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- Single-signature secret-key guessing game with uniform key `sk` and uniform `(m, k)` (without
 publishing `pk`). -/
@@ -318,11 +318,9 @@ arbitrary key distribution `κ` and nonce distribution `ν`, checking whether th
 theorem nrNonceReuseKeyGame_extractSK_succ [Fact q.Prime] (g : G) (f : G → ZMod q)
     (κ ν : ℕ → PMF (ZMod q)) {m₁ m₂ : ZMod q} (hm : m₁ ≠ m₂) (n : ℕ) :
     Game.succProbability
-      (nrNonceReuseKeyGame g f κ ν m₁ m₂ nrNonceReuseKeyAttack n) = 1 := by
-  have hgame : nrNonceReuseKeyGame g f κ ν m₁ m₂ nrNonceReuseKeyAttack n = PMF.pure true := by
+      (nrNonceReuseKeyGame g f κ ν m₁ m₂ nrNonceReuseKeyAttack n) = 1 :=
+  Game.succProbability_eq_one_iff.mpr <| by
     simp [nrNonceReuseKeyGame, nrNonceReuseKeyAttack, extractSK_of_nonce_reuse, hm, PMF.bind_const]
-  rw [hgame]
-  simp [Game.succProbability]
 
 end HonestAttacksAndBounds
 

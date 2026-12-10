@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RootDecision
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerOutput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -109,21 +108,10 @@ open scoped ScheduleSearch RawController.Output in
 theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpace (outcome (k := k) e)
     (encProd ScheduleSearch.encArgs encState) (encSilentOption encBool)
     (fun a => (encProd ScheduleSearch.encArgs encState a).length) := by
-  let encC := RawController.Query.encContext ConcreteSupplier.encContext
   have := Encoding.width_inSpace k s
-  have hdecodeArgs : ComputableInSpace
-      (fun a : ScheduleSearch.Args × RawController.Query.Context ConcreteSupplier.Context =>
-        ⟨⟨Encoding.width k s a.1.blockWidth, a.2.1.2.2.2.2.1, a.2.2.1.1, a.2.2.1.2.2, 0⟩,
-          a.2.2.2.1⟩)
-      (encProd ScheduleSearch.encArgs encC) RawController.Output.encArgs
-      fun a => (encProd ScheduleSearch.encArgs encC a).length := by space
-  have hword := budget_comp_linear listToBits
-    (budget_comp_linear RawController.Output.decode_inSpace hdecodeArgs)
-  have hroot := budget_comp_linear (RootDecision.classify_inSpace (k := k) e)
-    (budget_prod (ScheduleSearch.encArgs_blockWidth_budget (fst ScheduleSearch.encArgs encC)) hword)
-  exact (sumElimSnd (budget_const (encB := encSilentOption encBool) none)
-    (sumElimSnd hroot (budget_const (encB := encSilentOption encBool) none))).of_enc_eq fun a => by
-      rcases a with ⟨args, initial | (active | suspended)⟩ <;> rfl
+  have := budget_comp_linear listToBits RawController.Output.decode_inSpace
+  have := RootDecision.classify_inSpace (k := k) e
+  space [outcome, encState, ConcreteEvaluator.encState, RawController.Query.encMachineState]
 
 /-- The initialized concrete evaluator as a schedule-search evaluator: schedule `σ` enters
 through `start`, and a returned bank's root is classified by `outcome`. -/

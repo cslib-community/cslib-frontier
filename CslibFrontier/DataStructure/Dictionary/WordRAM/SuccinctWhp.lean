@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -1631,7 +1632,8 @@ theorem reachable_step_whp {c U V w n_max base : ℕ}
   let ν_cur : PMF (SeedWhp c U n_max × Data rWhp) :=
     τ_pref.map fun tr => (tr.current.seed, tr.current.data)
   have hseed_cur : ∀ θ, (ν_cur.map Prod.fst) θ ≤ C.seedSlack * C.seedLaw θ := fun θ => by
-    have heq : ν_cur.map Prod.fst = (τ_pref.map WhpSeqOutcome.current).map CoupledState.seed := by
+    have heq : ν_cur.map Prod.fst =
+        (τ_pref.map WhpSeqOutcome.current).map SeedCoupled.CoupledState.seed := by
       simp only [ν_cur, PMF.map_comp]; rfl
     exact heq ▸ hseed_pref θ
   have hrep_cur : ∀ p ∈ ν_cur.support,

@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
 # Dimensions of the binary Toeplitz packing
@@ -201,25 +201,22 @@ private theorem eventually_log_bounds {ε : ℝ} (hε : 0 < ε) :
   have hshort : Tendsto (fun r => (short r : ℝ)) atTop atTop :=
     tendsto_natCast_atTop_atTop.comp
       ((tendsto_pow_atTop_atTop_of_one_lt (by decide : 1 < (3 : ℕ))).comp (tendsto_add_atTop_nat 1))
-  have hl2 : 0 < log 2 := log_pos one_lt_two
   filter_upwards [
-    hshort.eventually ((isLittleO_log_rpow_atTop one_pos).bound (show 0 < log 2 / 6 by positivity)),
-    hshort.eventually ((isLittleO_log_rpow_atTop (r := 1 / 2) (by norm_num)).bound
-      (show 0 < ε * log 2 / 6 by positivity))] with r h6 hε'
+    hshort.eventually (Real.eventually_logb_le_mul_rpow one_lt_two one_pos
+      (by norm_num : (0 : ℝ) < 1 / 6)),
+    hshort.eventually (Real.eventually_logb_le_mul_rpow one_lt_two one_half_pos
+      (by positivity : 0 < ε / 6))] with r hsb hsb'
   have hs2 : (2 : ℝ) ≤ short r := by
     exact_mod_cast (by have := three_le_short r; lia : 2 ≤ short r)
   have hlog1 : 1 ≤ logb 2 (short r) := by
     simpa only [logb_self_eq_one one_lt_two] using logb_le_logb_of_le one_lt_two two_pos hs2
-  rw [Real.norm_of_nonneg (log_nonneg (by linarith)),
-    Real.norm_of_nonneg (rpow_nonneg (by linarith) _), rpow_one] at h6
-  rw [Real.norm_of_nonneg (log_nonneg (by linarith)),
-    Real.norm_of_nonneg (rpow_nonneg (by linarith) _), ← sqrt_eq_rpow] at hε'
+  rw [rpow_one] at hsb
+  rw [← sqrt_eq_rpow] at hsb'
   have hratio : logb 2 (size r) ≤ 2 * logb 2 (long r) := by
     have hm : (long r : ℝ) * (short r : ℝ) = size r := by exact_mod_cast long_mul_short r
     have hl : 0 < (long r : ℝ) := by exact_mod_cast long_pos r
     have hsum : logb 2 (size r) = logb 2 (long r) + logb 2 (short r) := by
       rw [← hm, logb_mul hl.ne' (by linarith)]
-    have hsb : logb 2 (short r) ≤ short r / 6 := by rw [logb, div_le_iff₀ hl2]; linarith
     linarith [short_le_logb_size r]
   have hlong : 2 ≤ long r := by
     by_contra! hlt
@@ -230,7 +227,6 @@ private theorem eventually_log_bounds {ε : ℝ} (hε : 0 < ε) :
   have hlogl : 0 ≤ logb 2 (long r) := logb_nonneg one_lt_two (by exact_mod_cast long_pos r)
   have hsqrt : sqrt (short r) ≤ 3 * sqrt (logb 2 (long r)) := by
     rw [sqrt_le_iff]; refine ⟨by positivity, ?_⟩; nlinarith [sq_sqrt hlogl, short_le_logb_size r]
-  have hsb' : logb 2 (short r) ≤ ε / 6 * sqrt (short r) := by rw [logb, div_le_iff₀ hl2]; linarith
   nlinarith [mul_le_mul_of_nonneg_left hsqrt hε.le]
 
 /-- A batched long-transform lower estimate absorbs the two short-transform upper estimates.

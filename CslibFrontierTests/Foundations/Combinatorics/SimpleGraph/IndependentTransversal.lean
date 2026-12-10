@@ -18,6 +18,8 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 * The average-degree corollary applies to the star joining vertex `0` to the `22` vertices of the
   other half of `Fin 44`. Vertex `0` has degree `22`, so Alon's theorem would need parts of size
   at least `2 e · 22 > 22`, but the average degree of each part is `1` and `22 = 22 · 1`.
+* The overlapping-parts corollary applies to the parts `{0, …, 21}` and `{1, …, 22}` of `Fin 23`,
+  which share `21` vertices, with the single edge `0 ~ 22`.
 -/
 
 public section
@@ -71,5 +73,27 @@ example : ∃ f : Fin 2 → Fin 44, (∀ i, f i ∈ halves₂ i) ∧
   exists_independent_transversal_of_sum_degree_le (M := 1)
     (by unfold Pairwise Function.onFun; decide +kernel) (by decide +kernel) (by decide +kernel)
     (by decide +kernel)
+
+/-! ### The overlapping-parts corollary -/
+
+/-- The single edge `0 ~ 22` on `Fin 23`. -/
+private def edge : SimpleGraph (Fin 23) where
+  Adj u v := (u.val = 0 ∧ v.val = 22) ∨ (v.val = 0 ∧ u.val = 22)
+  symm := ⟨fun _ _ h => h.symm⟩
+  loopless := ⟨fun _ h => by omega⟩
+
+private local instance : DecidableRel edge.Adj := fun u v =>
+  inferInstanceAs (Decidable ((u.val = 0 ∧ v.val = 22) ∨ (v.val = 0 ∧ u.val = 22)))
+
+/-- Two overlapping parts of `Fin 23`: `{0, …, 21}` and `{1, …, 22}`. -/
+private def shifted (i : Fin 2) : Finset (Fin 23) := {v | i.val ≤ v.val ∧ v.val ≤ 21 + i.val}
+
+/-- The parts are not disjoint, so the disjoint-parts theorems do not apply directly. -/
+example : ¬Disjoint (shifted 0) (shifted 1) := by decide +kernel
+
+example : ∃ f : Fin 2 → Fin 23, (∀ i, f i ∈ shifted i) ∧
+    Pairwise fun i j => ¬edge.Adj (f i) (f j) :=
+  exists_independent_transversal_of_sum_cross_degree_le (M := 1)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 end Cslib.Tests.IndependentTransversal

@@ -164,9 +164,7 @@ private theorem computableInPolyTime_encodedFromTable {γ : Type} {encIn : γ �
         encIn encUnary) hCM
   have hpts : ComputableInPolyTime
       (fun x => ((List.range (2 ^ (M * b x))).filter fun i => (ans x).getD i false).map fun i =>
-        (BitString.enumList (M * b x)).getD i []) encIn (encList encBits) :=
-    mapWithInput (filterWithInput (range.comp h2Mb) (by polytime))
-      (listGetDWithInput (hEn.comp (fst encIn encUnary)) (snd encIn encUnary) [])
+        (BitString.enumList (M * b x)).getD i []) encIn (encList encBits) := by polytime
   exact computableInPolyTime_encodedProgramFromPts M hpts hy hb hpow4
 
 private theorem computableInPolyTime_truthTableSeedDecider {α : Type} {enc : α ↪ List Bool}
@@ -301,11 +299,10 @@ theorem BPP_subset_polyTimeTruthTableReducible_of_expCircuitHard
     (hpow_nw.mul (.const 2)).mono fun x => by
       rw [pow_succ]
       exact Nat.mul_le_mul_right 2 (Nat.pow_le_pow_right two_pos (h4blk_le x))
-  have hlog2 : ComputableInPolyTime (fun x : α => Nat.log 2 (enc x).length) enc encUnary :=
-    binary_log_two.comp (unary_to_binary.comp (encoding_length enc))
-  have hτ_pt : ComputableInPolyTime (fun x : α => τ (enc x).length) enc encUnary := by
-    dsimp only [τ]
+  have hlog2 : ComputableInPolyTime (fun x : α => Nat.log 2 (enc x).length) enc encUnary := by
     polytime
+  have hτ_pt : ComputableInPolyTime (fun x : α => τ (enc x).length) enc encUnary := by
+    polytime [τ]
   have hblk_pt : ComputableInPolyTime encBlk enc encUnary :=
     (unary_div_const (4 * (M + 1))).comp (by polytime : ComputableInPolyTime nwBlock enc encUnary)
   have hqLen_pt : ComputableInPolyTime qLen enc encUnary := by polytime

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Security of encrypted CBC
@@ -52,17 +53,14 @@ theorem PseudorandomFunction.ecbc_indistinguishable
         (PRF.hashThenPRFWordIdealRun id (boundedBlockWordValid id ℓ) A (n, []))).map Prod.fst)
       (IsOraclePPT encBool) := by
   intro A hA
-  have hvalid := computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id' hℓ
-  have hDigest := (computableInPolyTime_cbcMacFamily hF.polyTime).comp
-    (ComputableInPolyTime.snd encUnary (encProd encBits encBits))
+  have hvalid := computableInPolyTime_boundedBlockWordValid (width := id) (by polytime) hℓ
   have hOuter := hF.secure _ (PRF.isOraclePPT_hashThenPRFWordReduction
     (keyLen := id) (outLen := id) (valid := boundedBlockWordValid id ℓ)
-    (H := fun _ => cbcMacFamily F) ComputableInPolyTime.id' ComputableInPolyTime.id'
-    hvalid hDigest hA)
+    (H := fun _ => cbcMacFamily F) (by polytime) (by polytime)
+    hvalid ((computableInPolyTime_cbcMacFamily hF.polyTime).comp (by polytime)) hA)
   have hCollect := (PRF.isPPTOn_hashThenPRFWordIdealQueries (valid := boundedBlockWordValid id ℓ)
-    (outLen := id)
-    ComputableInPolyTime.id' hvalid hA).preprocess
-    ((ComputableInPolyTime.fst encUnary encUnary).prod (ComputableInPolyTime.const []))
+    (outLen := id) (by polytime) hvalid hA).preprocess
+    (input := encProd encUnary encUnary) (prepare := fun p : ℕ × ℕ => (p.1, [])) (by polytime)
   have hCBC := (hF.isMultiQueryUHF_cbcMac hℓ).negligible_succProbability _ hCollect
   refine negligible_of_le (hOuter.add hCBC) fun n => ?_
   have hDigestWidth (key msg : List Bool) (hk : key.length = n) :=

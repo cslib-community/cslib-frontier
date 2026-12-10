@@ -146,6 +146,28 @@ private theorem eq_of_mem_eval_pure_support {α : Type} {a b : α}
 
 /-! ### Shared party-step polytime and length-preservation helpers -/
 
+/-- Private input record for `partyStep_poly`, pairing context, party state, party index, and
+decoded party input without nested tuple projections. -/
+private structure PartyStepIn (Ctx S : Type) where
+  /-- Outer context (e.g. `Unit` or security parameter). -/
+  ctx : Ctx
+  /-- Current party state. -/
+  state : S
+  /-- Active party index (`0` for sender, `1` for receiver). -/
+  party : Fin 2
+  /-- Decoded party input (`.inl m` for send, `.inr ()` for poll). -/
+  input : List Bool ⊕ Unit
+
+/-- Private flattened right-nested `encProd` encoding of `PartyStepIn Ctx S`
+(`ctx`, `state`, `party` via `encFinEnum (Fin 2)`, `input` via `encSum encBits encUnit`);
+purely private helper layout (no public encoded words change). -/
+private enc_structure encPartyStepIn (Ctx : Type) (S : Type) (encCtx : Ctx ↪ List Bool)
+    (encS : S ↪ List Bool) : PartyStepIn Ctx S where
+  ctx : encCtx,
+  state : encS,
+  party : (encFinEnum (Fin 2)),
+  input : (encSum encBits encUnit)
+
 private theorem partyStep_poly {Ctx S R : Type} {encCtx : Ctx ↪ List Bool}
     {encS : S ↪ List Bool} {encR : R ↪ List Bool}
     {pend : S → Option (List Bool)} {rdy : S → Option R}
@@ -162,17 +184,17 @@ private theorem partyStep_poly {Ctx S R : Type} {encCtx : Ctx ↪ List Bool}
     (hres : ComputableInPolyTime (fun p : (Ctx × S) × R => resolve p.1.1 p.1.2 p.2)
       (encProd (encProd encCtx encS) encR) (encSilentOption encBits)) :
     ComputableInPolyTime
-      (fun x : (Ctx × S) × (Fin 2 × (List Bool ⊕ Unit)) =>
-        if x.2.1 = 0 then match x.2.2 with
-          | .inl m => if (pend x.1.2).isNone && valid x.1.1 x.1.2 m then
-              ((none : Option AEOutput), setPend x.1.2 (some m)) else (none, x.1.2)
-          | .inr () => (none, x.1.2)
-        else match x.2.2 with
-          | .inr () => match rdy x.1.2 with
-            | none => (none, x.1.2)
-            | some r => (some (.received (resolve x.1.1 x.1.2 r)), setRdy x.1.2 none)
-          | .inl _ => (none, x.1.2))
-      (encProd (encProd encCtx encS) (encProd (encFinEnum (Fin 2)) (encSum encBits encUnit)))
+      (fun x : PartyStepIn Ctx S =>
+        if x.party = 0 then match x.input with
+          | .inl m => if (pend x.state).isNone && valid x.ctx x.state m then
+              ((none : Option AEOutput), setPend x.state (some m)) else (none, x.state)
+          | .inr () => (none, x.state)
+        else match x.input with
+          | .inr () => match rdy x.state with
+            | none => (none, x.state)
+            | some r => (some (.received (resolve x.ctx x.state r)), setRdy x.state none)
+          | .inl _ => (none, x.state))
+      (encPartyStepIn Ctx S encCtx encS)
       (encProd (encSilentOption encAEOutput) encS) := by
   realize_ppt
 
@@ -268,10 +290,9 @@ private theorem fae_onInput_poly (validMsg : ℕ → List Bool → Bool)
     realize_ppt : ComputableInPolyTime
       (fun p : List Bool × List Bool =>
         let q := aePartyPort.queryDecoder.decode p.1
-        (((), aeStateDecoder.decode p.2), (q.1, aeInputEquiv q.2)))
+        (⟨(), aeStateDecoder.decode p.2, q.1, aeInputEquiv q.2⟩ : PartyStepIn Unit AEState))
       (encProd encBits encBits)
-      (encProd (encProd encUnit encAEState)
-        (encProd (encFinEnum (Fin 2)) (encSum encBits encUnit))))
+      (encPartyStepIn Unit AEState encUnit encAEState))
   exact (hrun.fst'.encoding_comp.prod hrun.snd'.encoding_comp).of_enc_eq fun x => by
     apply congrArg (encProd encBits encBits)
     dsimp only [Function.comp_def, AEState.input, aeStateCodec, aeInputEquiv, Equiv.coe_fn_mk,
@@ -434,10 +455,10 @@ private theorem aeProtocol_party_poly (E : SymmetricCipher) :
     realize_ppt : ComputableInPolyTime
       (fun x : ProtoCall =>
         let q := aePartyPort.queryDecoder.decode x.request.2
-        ((x.param.secParam, realAEStateDecoder.decode x.state), (q.1, aeInputEquiv q.2)))
+        (⟨x.param.secParam, realAEStateDecoder.decode x.state, q.1, aeInputEquiv q.2⟩ :
+          PartyStepIn ℕ RealAEState))
       encProtoCall
-      (encProd (encProd encUnary encRealAEState)
-        (encProd (encFinEnum (Fin 2)) (encSum encBits encUnit))))
+      (encPartyStepIn ℕ RealAEState encUnary encRealAEState))
   exact (hrun.fst'.encoding_comp.prod hrun.snd'.encoding_comp).of_enc_eq fun x => by
     apply congrArg (encProd encBits encBits)
     dsimp only [Function.comp_def, aeProtoPartyStep, RealAEState.partyStep, realAEStateCodec,

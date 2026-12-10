@@ -119,7 +119,6 @@ theorem exec_argminCode {w n bC M W : ℕ} {c : Fin n × Fin n → ℤ} {r : Fin
     obtain ⟨y, hy, hr, hmem, hrj1, hrdelta⟩ : ∃ y, ExecWithin w argminCode x y (13 * n + 5) ∧
         (∀ i : Fin 28, i.val < 18 → y.regs i = x.regs i) ∧ y.mem = x.mem ∧
         y.regs rj1 = j₁.val ∧ y.regs rdelta = (vget s.minv j₁).toNat := by
-      refine WP.exists_execWithin ?_
       wram_exec * [argminCode, hb.hrn]
       refine WP.loop_count (N := n) (T := 11) P (by decide) (by wram_simp [hb.hrn])
         (by wram_simp [Nat.zero_le])

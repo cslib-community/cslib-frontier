@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.LinearAlgebra.Matrix.Permanent
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Tactic.ComputeDegree
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Permanent of a matrix along an affine line
@@ -65,9 +64,7 @@ theorem eval_zero_permanentLinePoly (A B : Matrix ι ι R) :
 theorem natDegree_permanentLinePoly_le (A B : Matrix ι ι R) :
     (permanentLinePoly A B).natDegree ≤ Fintype.card ι := by
   simp only [permanentLinePoly, Matrix.permanent, Matrix.of_apply]
-  refine (Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun σ _ => ?_)
-  exact (Polynomial.natDegree_prod_le _ _).trans
-    ((Finset.sum_le_sum fun _ _ => (by compute_degree! : _ ≤ 1)).trans (by simp))
+  nat_degree
 
 /-- The permanent along the line `x ↦ A + x • B` agrees with a polynomial of degree at most
 `Fintype.card ι`. -/
