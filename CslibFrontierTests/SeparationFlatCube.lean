@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.CubePoints
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import Mathlib.Analysis.SpecialFunctions.Sqrt
