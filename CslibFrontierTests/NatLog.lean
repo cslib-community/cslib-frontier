@@ -193,3 +193,139 @@ example : True := by
   intro b k; nat_log
 example (x y : ℕ) (h : 2 ^ (2 ^ 65) ≤ y) (_ : h = h) : Nat.log 2 x ≤ x + 1 := by nat_log
 example (x y : ℕ) (h : let k := 2 ^ 65; 2 ^ k ≤ y) (_ : h = h) : Nat.log 2 x ≤ x + 1 := by nat_log
+
+-- Wave 2: `Nat.size`, `Nat.log2`, strict `HAdd`, `Nat.clog_mono_right`, `1 ≤ b`, `e ≤ b ^ 1`.
+example (a b c d : ℕ) : (a * b + c * d).size ≤ a.size + b.size + c.size + d.size + 1 := by nat_log
+example (n D : ℕ) (hD : D ≠ 0) : ((n + 2) ^ D).size ≤ (Nat.log2 n + 2) * D := by nat_log
+example (n m : ℕ) : (2 ^ n * (m + 1)).size ≤ n + Nat.log2 (m + 1) + 1 := by nat_log
+example (x : ℕ) (hx : 0 < x) : 2 ^ (x.size - 1) ≤ x ∧ x.size ≤ x := ⟨by nat_log, by nat_log⟩
+example (x y : ℕ) (h : x ≤ y) : Nat.clog 2 x ≤ Nat.clog 2 y := by nat_log
+example (a b k : ℕ) (h1 : 0 < b) (h2 : a ≤ b) : a * b ^ k ≤ b ^ (k + 1) := by nat_log
+example (n : ℕ) (h : Nat.log2 n < 5) : n < 2 ^ 5 := by nat_log
+
+-- Wave 2 guards: huge ground exponents, outer metavariables, and `.reducible` `ac_rfl`.
+/-- error: nat_log could not close
+  x.size ≤ 2 ^ 65 -/
+#guard_msgs in example (x : ℕ) : Nat.size x ≤ 2 ^ 65 := by nat_log
+example (n : ℕ) (h : 2 ^ (2 ^ 65) ≤ n) (_ : h = h) : Nat.log2 n ≤ n + 1 := by nat_log
+example : ∃ k : ℕ, (5 : ℕ).size ≤ k := by
+  fail_if_success (apply Exists.intro; · nat_log)
+  exact ⟨3, by decide⟩
+example : ∃ k : ℕ, Nat.log2 5 ≤ k := by
+  fail_if_success (apply Exists.intro; · nat_log)
+  exact ⟨3, by decide⟩
+example (n : ℕ) : Nat.add (Nat.pow 2 n) 1 ≤ 2 ^ n + 1 := by
+  fail_if_success nat_log
+  exact Nat.le_of_eq (by simp)
+
+-- Wave 2 adversarial guards: nested ground powers, huge/exotic shifts, non-`Prop` subtype & `let`.
+/-- error: nat_log could not close
+  ((2 ^ 10000) ^ 10000) ^ 10000 ≤ y -/
+#guard_msgs in example (y : ℕ) : ((2 ^ 10000) ^ 10000) ^ 10000 ≤ y := by nat_log
+/-- error: nat_log could not close
+  ((((2 ^ 100) ^ 100) ^ 100) ^ 100) ^ 100 ≤ y -/
+#guard_msgs in example (y : ℕ) : ((((2 ^ 100) ^ 100) ^ 100) ^ 100) ^ 100 ≤ y := by nat_log
+/-- error: nat_log could not close
+  1 <<< 2 ^ 65 ≤ y -/
+#guard_msgs in example (y : ℕ) : 1 <<< (2 ^ 65) ≤ y := by nat_log
+/-- error: nat_log could not close
+  1 >>> 2 ^ 65 ≤ y -/
+#guard_msgs in example (y : ℕ) : 1 >>> (2 ^ 65) ≤ y := by nat_log
+/-- error: nat_log could not close
+  a <<< b ≤ 2 ^ (a + b) -/
+#guard_msgs in example (a b : ℕ) :
+    let _ : ShiftLeft ℕ := ⟨fun x y => x + y + 1000⟩; a <<< b ≤ 2 ^ (a + b) := by
+  intro; nat_log
+/-- error: nat_log could not close
+  a >>> b ≤ a -/
+#guard_msgs in example (a b : ℕ) :
+    let _ : ShiftRight ℕ := ⟨fun x y => x + y + 1000⟩; a >>> b ≤ a := by
+  intro; nat_log
+example (x : ℕ) (_p : { y : ℕ // 2 ^ (2 ^ 65) ≤ y }) : Nat.log 2 x ≤ x + 1 := by nat_log
+example (x : ℕ) (_p : { y : ℕ // y ^ (2 ^ 65) ≤ 1 }) : Nat.log 2 x ≤ x + 1 := by nat_log
+example (x : ℕ) : let _k : ℕ := ((2 ^ 10000) ^ 10000) ^ 10000; Nat.log 2 x ≤ x + 1 := by
+  intro _; nat_log
+example (x : ℕ) :
+    let _p : { y : ℕ // 2 ^ (2 ^ 65) ≤ y } := ⟨2 ^ (2 ^ 65), le_refl _⟩
+    Nat.log 2 x ≤ x + 1 := by
+  intro _; nat_log
+/-- error: nat_log could not close
+  2 ^ k ≤ y -/
+#guard_msgs in example (y : ℕ) : let k := 1000000; 2 ^ k ≤ y := by intro k; nat_log
+example (x : ℕ) :
+    let big := 2 ^ (2 ^ 65); let _h : big ≤ big := le_rfl; Nat.log 2 x ≤ x + 1 := by
+  intro _ _; nat_log
+
+-- Wave 2 R1/R2 guards: closed ground exprs, `let`-DAG `HMul`/`HAdd`, and `ℕ` type aliases.
+/-- error: nat_log could not close
+  2 ^ max 100000000 0 ≤ 2 ^ max 100000000 0 + 1 -/
+#guard_msgs in example : 2 ^ max 100000000 0 ≤ 2 ^ max 100000000 0 + 1 := by nat_log
+example : True := by
+  fail_if_success have : 2 ^ max (2 ^ 65) 0 ≤ 2 ^ max (2 ^ 65) 0 + 1 := by nat_log
+  fail_if_success have : ∀ x : ℕ, Nat.clog 2 x ≤ max 100000000 0 := by intro x; nat_log
+  fail_if_success have : ∀ x : ℕ, Nat.size x ≤ max 100000000 0 := by intro x; nat_log
+  fail_if_success have : Nat.log2 (2 ^ max 100000000 0) ≤ max 100000000 0 := by nat_log
+  fail_if_success have : let k := max 100000000 0; 2 ^ k ≤ 2 ^ k + 1 := by intro k; nat_log
+  fail_if_success have : let a := 100000000; 2 ^ max a 0 ≤ 2 ^ max a 0 + 1 := by intro a; nat_log
+  trivial
+
+namespace CslibFrontierTests.NatLog
+/-- First-hop `ℕ` alias for `nat_log` `isNatLikeTy` guard tests. -/
+public abbrev MyNat1 := ℕ
+/-- Two-hop `ℕ` alias for `nat_log` `isNatLikeTy` guard tests. -/
+public abbrev MyNat2 := MyNat1
+/-- Parameterized `ℕ` alias for `nat_log` `isNatLikeTy` guard tests. -/
+public abbrev TaggedNat (_ : Unit) := ℕ
+
+/-- error: nat_log could not close
+  ((2 ^ 10000) ^ 10000) ^ 10000 ≤ y -/
+#guard_msgs in example (y : ℕ) : (((2 : MyNat2) ^ 10000) ^ 10000) ^ 10000 ≤ y := by nat_log
+/-- error: nat_log could not close
+  ((2 ^ 10000) ^ 10000) ^ 10000 ≤ y -/
+#guard_msgs in example (y : ℕ) : (((2 : TaggedNat ()) ^ 10000) ^ 10000) ^ 10000 ≤ y := by nat_log
+/-- error: nat_log could not close
+  x ≤ y -/
+#guard_msgs in example (y : ℕ) :
+    let T := ℕ; let iP : HPow T ℕ T := inferInstanceAs (HPow ℕ ℕ ℕ)
+    let iL : LE T := inferInstanceAs (LE ℕ)
+    let x : T := @HPow.hPow T ℕ T iP
+      (@HPow.hPow T ℕ T iP (@HPow.hPow T ℕ T iP (2 : T) 10000) 10000) 10000
+    @LE.le T iL x y := by intro T iP iL x; nat_log
+/-- error: nat_log could not close
+  a14 ≤ y -/
+#guard_msgs in example (y : ℕ) :
+    let a0 : MyNat2 := 2 ^ 100; let a1 : MyNat2 := a0 * a0; let a2 : MyNat2 := a1 * a1
+    let a3 : MyNat2 := a2 * a2; let a4 : MyNat2 := a3 * a3; let a5 : MyNat2 := a4 * a4
+    let a6 : MyNat2 := a5 * a5; let a7 : MyNat2 := a6 * a6; let a8 : MyNat2 := a7 * a7
+    let a9 : MyNat2 := a8 * a8; let a10 : MyNat2 := a9 * a9; let a11 : MyNat2 := a10 * a10
+    let a12 : MyNat2 := a11 * a11; let a13 : MyNat2 := a12 * a12; let a14 : MyNat2 := a13 * a13
+    a14 ≤ y := by intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ a14; nat_log
+end CslibFrontierTests.NatLog
+
+/-- error: nat_log could not close
+  a20 ≤ y -/
+#guard_msgs in example (y : ℕ) :
+    let a0 := 2 ^ 100; let a1 := a0 + a0; let a2 := a1 + a1; let a3 := a2 + a2
+    let a4 := a3 + a3; let a5 := a4 + a4; let a6 := a5 + a5; let a7 := a6 + a6
+    let a8 := a7 + a7; let a9 := a8 + a8; let a10 := a9 + a9; let a11 := a10 + a10
+    let a12 := a11 + a11; let a13 := a12 + a12; let a14 := a13 + a13; let a15 := a14 + a14
+    let a16 := a15 + a15; let a17 := a16 + a16; let a18 := a17 + a17; let a19 := a18 + a18
+    let a20 := a19 + a19; a20 ≤ y := by intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a20; nat_log
+
+-- Regression: proof-bearing `let`, dependent hyps, and symbolic `let` power stay fast.
+example (a n r E : ℕ) (_ha : 2 ≤ a) (hn : 3 ≤ n) (_hr : 1 ≤ r) (_hE : 3 ≤ E) :
+    let P : ℕ := (⟨n, by omega⟩ : { k : ℕ // k ≠ 0 ∧ 3 ≤ k }).val; let A := a ^ P ^ (r - 1)
+    3 ≤ P → 2 ^ 1 ≤ A → P ≠ 0 → 3 ≤ A ^ E := by intro P A _ _ _; nat_log
+
+/-- error: nat_log could not close
+  Nat.log 2 x ≤ x + 1 -/
+#guard_msgs in example (x : ℕ) :
+    let inst : HAdd (Bool.rec (motive := fun _ => Type) Bool ℕ true)
+      (Bool.rec (motive := fun _ => Type) Bool ℕ true)
+      (Bool.rec (motive := fun _ => Type) Bool ℕ true) := ⟨fun _ _ => 0⟩
+    Nat.log 2 x ≤ x + 1 := by
+  intro inst
+  nat_log
+example (n : ℕ) :
+    @LE.le (Bool.rec (motive := fun _ => Type) Bool ℕ true) instLENat (Nat.log 2 n) n := by nat_log
+example (b m k1 k2 : ℕ) (hb : 0 < b) (hk : k1 ≤ k2) : (b ^ m) ^ k1 ≤ (b ^ m) ^ k2 := by nat_log

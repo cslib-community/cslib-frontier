@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Time bounds with a power in the exponent
@@ -97,15 +97,9 @@ theorem ComputableInPowerExpTime.of_polyBounded_time {f : α → β} {t s : α �
   change (M : ℝ) * (3 * (X * L ^ e)) ^ j =
     ((M * 3 ^ j : ℕ) : ℝ) *
       (2 ^ (((C * j : ℕ) : ℝ) * (μA a + 1 : ℝ) ^ p) * L ^ (e * j))
-  rw [mul_pow, mul_pow, ← pow_mul]
-  have hX : X ^ j = (2 : ℝ) ^ (((C * j : ℕ) : ℝ) * (μA a + 1 : ℝ) ^ p) := by
-    dsimp only [X]
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), Nat.cast_mul]
-    congr 1
-    ring
-  rw [hX]
-  push_cast
-  ring
+  rcases Nat.eq_zero_or_pos M with rfl | hM0
+  · simp
+  · real_log [X]
 
 /-- At a nonnegative power, enlarging the instance parameter only relaxes the time bound. -/
 theorem DecidableInPowerExpTime.mono_measure {ν : α → ℕ} {p : ℝ}

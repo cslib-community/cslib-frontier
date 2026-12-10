@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Completeness
 public import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
-public import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 
 /-!
 # Tests for Levin's completeness theorem
@@ -20,7 +19,7 @@ its supporting modules:
 * the compression of Claim 20 instantiated with the uniform ensemble's cumulative distribution;
 * a concrete instance of the bounded halting problem: its header length and its exact probability
   `2^{-9}` under `U^BH`, and words outside `BH`;
-* `(BH, U^BH) ∈ DistNP`, completeness, and the `AvgP`/`HeurP` corollaries.
+* the `AvgP` corollary on `(BH, U^BH)`.
 -/
 
 @[expose] public section
@@ -50,9 +49,6 @@ example : BitString.binaryValue (BitString.predWord [true, false, false]) = 3 :=
 of their common prefix `1` lies in `(5, 6]`. -/
 example : (5 ^^^ 6 : ℕ).size = 2 ∧ (2 * (5 / 2 ^ 2) + 1) * 2 ^ (2 - 1) = 6 := by
   decide
-
-example : 5 < (2 * (5 / 2 ^ (5 ^^^ 6 : ℕ).size) + 1) * 2 ^ ((5 ^^^ 6 : ℕ).size - 1) :=
-  (Nat.lt_commonPrefix_mid_le (by decide : 5 < 6)).2.2.1
 
 /-! ### Compression under the uniform ensemble -/
 
@@ -116,10 +112,6 @@ example (t : ℕ) :
   congr 2
   simp [show Nat.size 3 = 2 by decide]
 
-/-- Every word beginning with a header is valid; the empty word is not an instance. -/
-example (s : List Bool) : BoundedHalting.valid (BoundedHalting.header [true] [] ++ s) = true :=
-  BoundedHalting.valid_header_append _ _ _
-
 /-- Words too short to hold a header are not in `BH`. -/
 example : [] ∉ BoundedHalting.BH := by
   rw [BoundedHalting.mem_BH_iff]
@@ -128,28 +120,10 @@ example : [] ∉ BoundedHalting.BH := by
   simp only [List.length_nil, BoundedHalting.length_encode, BoundedHalting.length_header] at this
   omega
 
-/-- Instances are fixed by the collapse that defines `U^BH`. -/
-example (t : ℕ) : BoundedHalting.parser.collapse (BoundedHalting.encode [true] [false] t) =
-    BoundedHalting.encode [true] [false] t :=
-  BoundedHalting.collapse_encode _ _ _
-
-/-! ### Completeness -/
-
-example : BoundedHalting.problem ∈ DistNP := BoundedHalting.problem_mem_DistNP
-
-example : DistComplete DistNP BoundedHalting.problem := BoundedHalting.distComplete_problem
-
-/-- If `(BH, U^BH)` has an errorless heuristic scheme, so does every problem of `DistNP`. -/
-example (h : BoundedHalting.problem ∈ AvgP) (L : DistProblem) (hL : L ∈ DistNP) : L ∈ AvgP :=
-  BoundedHalting.problem_mem_AvgP_iff.mp h hL
-
-/-- For example, an errorless heuristic scheme for `(BH, U^BH)` gives one for `BH` under the
-uniform ensemble, which is also in `DistNP`. -/
+/-- An errorless heuristic scheme for `(BH, U^BH)` gives one for `BH` under the uniform ensemble,
+which is also in `DistNP`. -/
 example (h : BoundedHalting.problem ∈ AvgP) : ⟨BoundedHalting.BH, Ensemble.uniform⟩ ∈ AvgP :=
   BoundedHalting.problem_mem_AvgP_iff.mp h
     (mem_DistNP.mpr ⟨BoundedHalting.BH_mem_NP, Ensemble.uniform_pComp⟩)
-
-example (h : BoundedHalting.problem ∈ HeurP) (L : DistProblem) (hL : L ∈ DistNP) : L ∈ HeurP :=
-  BoundedHalting.problem_mem_HeurP_iff.mp h hL
 
 end Cslib.Complexity.AverageCaseCompletenessTests

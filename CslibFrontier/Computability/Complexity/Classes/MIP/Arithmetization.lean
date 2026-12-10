@@ -50,7 +50,7 @@ two-prover simulation:
    given a De Morgan decoder `c : Circuit signature Q (3 * (L + 1))` and an assignment
    polynomial `A : MvPolynomial (Fin L) F`, the polynomial `tableauConstraintPoly c A r` on
    `Q + c.size` variables checks gate consistency (`gateTracePoly R c`), 3-literal clause
-   violation (`clauseUnsatPoly c A`), and a random multilinear equality weight (`eqCubePoly r`). It
+   violation (`clauseUnsatPoly c A`), and a random multilinear equality weight (`eqPoly r`). It
    has individual degree at most `1 + 3 * c.size + 3 * (L + 1)`, vanishes identically on the cube
    iff `A` induces a satisfying assignment of `SuccinctVerifier.toCNF c` (or `succinctCNF`), and
    on unsatisfiable formulas induces a nonzero multilinear polynomial detected by Schwartz–Zippel
@@ -64,7 +64,7 @@ to the uniformly constructed succinct decoder for every `NEXP` language.
 * `Cslib.Complexity.MIP.opEvalField`, `Cslib.Complexity.MIP.eqBit`: field-valued De Morgan gate
   semantics and multilinear bit-equality indicator.
 * `Cslib.Complexity.MIP.gateTracePoly`, `Cslib.Complexity.MIP.clauseUnsatPoly`,
-  `Cslib.Complexity.MIP.eqCubePoly`, `Cslib.Complexity.MIP.tableauConstraintPoly`: algebraic
+  `Cslib.Complexity.MIP.tableauConstraintPoly`: algebraic
   arithmetization polynomials for a succinct 3CNF decoder.
 * `Cslib.Complexity.MIP.evalGateTraceMod`, `Cslib.Complexity.MIP.evalConstraintMod`: uniform
   natural-number mod-`p` evaluators computable in polynomial time over growing fields `ZMod p`.
@@ -523,18 +523,12 @@ noncomputable def clauseUnsatPoly {Q L : ℕ} {R : Type*} [CommRing R]
     let val : MvPolynomial (Fin (Q + c.size)) R := rename addr A
     sign * (1 - val) + (1 - sign) * val
 
-/-- Multilinear equality indicator `∏ᵢ (rᵢ Xᵢ + (1 - rᵢ)(1 - Xᵢ))`: on Boolean `y`, evaluates to
-`eval r (indicatorPoly y)`. -/
-noncomputable def eqCubePoly {N : ℕ} {R : Type*} [CommRing R] (r : Fin N → R) :
-    MvPolynomial (Fin N) R :=
-  ∏ i : Fin N, (C (r i) * X i + C (1 - r i) * (1 - X i))
-
 /-- Combined arithmetized constraint polynomial
-`eqCubePoly r * gateTracePoly c * clauseUnsatPoly c A` for succinct 3CNF verification over `R`. -/
+`eqPoly r * gateTracePoly c * clauseUnsatPoly c A` for succinct 3CNF verification over `R`. -/
 noncomputable def tableauConstraintPoly {Q L : ℕ} {R : Type*} [CommRing R]
     (c : Circuit signature Q (3 * (L + 1))) (A : MvPolynomial (Fin L) R)
     (r : Fin (Q + c.size) → R) : MvPolynomial (Fin (Q + c.size)) R :=
-  eqCubePoly r * gateTracePoly R c * clauseUnsatPoly c A
+  eqPoly r * gateTracePoly R c * clauseUnsatPoly c A
 
 /-! ### Degree bounds -/
 
@@ -557,32 +551,6 @@ private theorem totalDegree_opEvalField_le {R : Type*} [CommRing R] {op : Op} {N
   | or =>
     refine (totalDegree_sub _ _).trans (max_le ((totalDegree_add _ _).trans (max_le
       (ha.trans (by omega)) (hb.trans (by omega)))) ((totalDegree_mul _ _).trans (by omega)))
-
-/-- Every variable in `eqCubePoly r` has degree at most `1`. -/
-theorem eqCubePoly_degreeOf_le {N : ℕ} {R : Type*} [CommRing R] (r : Fin N → R) (v : Fin N) :
-    (eqCubePoly r).degreeOf v ≤ 1 := by
-  unfold eqCubePoly
-  refine (degreeOf_prod_le v _ _).trans ?_
-  have hX (u v : Fin N) :
-      degreeOf v (X u : MvPolynomial (Fin N) R) ≤ if u = v then 1 else 0 := by
-    classical
-    rw [degreeOf_def]
-    exact (Multiset.count_le_of_le v (degrees_X' u)).trans (by
-      by_cases huv : u = v
-      · subst huv; simp
-      · simp [huv, Ne.symm huv])
-  have hone : degreeOf v (1 : MvPolynomial (Fin N) R) = 0 := by
-    classical simp [degreeOf_def, degrees_one]
-  calc ∑ i : Fin N, degreeOf v (C (r i) * X i + C (1 - r i) * (1 - X i))
-      ≤ ∑ i : Fin N, (if i = v then 1 else 0) := Finset.sum_le_sum fun i _ => by
-        refine (degreeOf_add_le v _ _).trans (max_le ?_ ?_)
-        · refine (degreeOf_mul_le v _ _).trans ?_
-          simpa [degreeOf_C] using hX i v
-        · refine (degreeOf_mul_le v _ _).trans ?_
-          have h1 : degreeOf v (1 - X i : MvPolynomial (Fin N) R) ≤ if i = v then 1 else 0 :=
-            (degreeOf_sub_le v _ _).trans (max_le (by simp [hone]) (hX i v))
-          simpa only [degreeOf_C, zero_add] using h1
-    _ = 1 := by simp
 
 /-- Total degree of `gateTracePoly R c` is at most `3 * c.size`. -/
 theorem gateTracePoly_totalDegree_le {Q M : ℕ} (R : Type*) [CommRing R]
@@ -660,13 +628,13 @@ theorem tableauConstraintPoly_degreeOf_le {Q L : ℕ} {R : Type*} [CommRing R]
     (v : Fin (Q + c.size)) :
     (tableauConstraintPoly c A r).degreeOf v ≤ 1 + 3 * c.size + 3 * (L + 1) := by
   unfold tableauConstraintPoly
-  have h1 := eqCubePoly_degreeOf_le r v
+  have h1 := degreeOf_eqPoly_le_one r v
   have h2 :=
     (degreeOf_le_totalDegree (gateTracePoly R c) v).trans (gateTracePoly_totalDegree_le R c)
   have h3 := (degreeOf_le_totalDegree (clauseUnsatPoly c A) v).trans
     (clauseUnsatPoly_totalDegree_le c hA)
   refine (degreeOf_mul_le v _ _).trans ?_
-  have h12 := degreeOf_mul_le v (eqCubePoly r) (gateTracePoly R c)
+  have h12 := degreeOf_mul_le v (eqPoly r) (gateTracePoly R c)
   omega
 
 /-! ### Boolean soundness and completeness -/
@@ -1058,17 +1026,9 @@ theorem partialSum_tableauConstraintPoly_eq {Q L : ℕ} {F : Type} [Field F]
     Sumcheck.partialSum (tableauConstraintPoly c A r) Fin.elim0 =
       MvPolynomial.eval r (multilinearExtension fun y : Fin (Q + c.size) → Bool =>
         MvPolynomial.eval (bitPoint y) (gateTracePoly F c * clauseUnsatPoly c A)) := by
-  simp only [Sumcheck.partialSum, Nat.sub_zero, eval_multilinearExtension_eq_sum]
+  rw [Sumcheck.partialSum_zero_eq_sum, eval_multilinearExtension_eq_sum]
   refine Finset.sum_congr rfl fun y _ => ?_
-  have hpt : Sumcheck.point (n := Q + c.size) (Fin.elim0 : Fin 0 → F) y = bitPoint y := by
-    funext i
-    simp [Sumcheck.point, bitPoint, bitVal]
-  rw [hpt, tableauConstraintPoly, mul_assoc, map_mul,
-    mul_comm (MvPolynomial.eval (bitPoint y) (gateTracePoly F c * clauseUnsatPoly c A))]
-  congr 1
-  rw [eqCubePoly, map_prod, eval_indicatorPoly_apply]
-  refine Finset.prod_congr rfl fun i _ => ?_
-  cases hyi : y i <;> simp [hyi, bitPoint, bitVal]
+  rw [tableauConstraintPoly, mul_assoc, map_mul, eval_eqPoly_bitPoint, mul_comm]
 
 /-- **Completeness of Sumcheck for the arithmetized succinct 3CNF**: when `SuccinctVerifier.toCNF c`
 is satisfiable, some multilinear `A` makes
@@ -1230,7 +1190,7 @@ def evalGateTraceMod (p Q : ℕ) (z : List ℕ) (gates : List (Op × List ℕ)) 
     (acc.1 + 1, mulMod p acc.2 (eqBitMod p w (opEvalMod p g.1 a b))))
     (0, mulMod p 1 1)).2
 
-/-- Evaluate the multilinear equality indicator `eqCubePoly r` at `z` mod `p`. -/
+/-- Evaluate the multilinear equality indicator `eqPoly r` at `z` mod `p`. -/
 def eqCubeMod (p : ℕ) (rVec z : List ℕ) : ℕ :=
   (rVec.zip z).foldl (fun prod rz => mulMod p prod (eqBitMod p rz.1 rz.2)) (mulMod p 1 1)
 
@@ -1319,11 +1279,11 @@ private theorem natCast_foldl_mulMod_zip_ofFn {p N : ℕ} (hp : 0 < p) (f g : Fi
   simp only [Nat.cast_one, mul_one, one_mul, List.map_ofFn, List.prod_ofFn]
   rfl
 
-/-- `eqCubeMod` agrees with evaluating `eqCubePoly r` in `ZMod p`. -/
+/-- `eqCubeMod` agrees with evaluating `eqPoly r` in `ZMod p`. -/
 theorem natCast_eqCubeMod {p N : ℕ} (hp : 0 < p) (r z : Fin N → ℕ) :
     ((eqCubeMod p (List.ofFn r) (List.ofFn z) : ℕ) : ZMod p) =
-      MvPolynomial.eval (fun i => (z i : ZMod p)) (eqCubePoly fun i => (r i : ZMod p)) := by
-  rw [eqCubeMod, natCast_foldl_mulMod_zip_ofFn hp, eqCubePoly, map_prod]
+      MvPolynomial.eval (fun i => (z i : ZMod p)) (eqPoly fun i => (r i : ZMod p)) := by
+  rw [eqCubeMod, natCast_foldl_mulMod_zip_ofFn hp, eval_eqPoly]
   refine Finset.prod_congr rfl fun i _ => ?_
   simp [natCast_eqBitMod hp, eqBit]
 
@@ -1540,7 +1500,7 @@ theorem computableInPolyTime_evalGateTraceMod {α : Type} {enc : α ↪ List Boo
       enc_len)).1.snd'
 
 /-- **Uniform polynomial-time verifier evaluation of `tableauConstraintPoly`**: evaluates
-`eqCubePoly * gateTracePoly * clauseUnsatPoly` mod `p` from
+`eqPoly * gateTracePoly * clauseUnsatPoly` mod `p` from
 `(p, Q, gates, rVec, z, signWires, litVals)` in time polynomial in their binary lengths. -/
 @[fun_prop]
 theorem computableInPolyTime_evalConstraintMod {α : Type} {enc : α ↪ List Bool}
