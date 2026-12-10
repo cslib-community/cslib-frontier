@@ -1628,16 +1628,23 @@ theorem canonicalHistreeDesc_inRange_eval {C : List Bool → List Bool} {N d : �
 /-! ### Deterministic symmetric selector `selectDesc` -/
 
 /-- State for scanning maximal roots of `De` for the first disagreement with `Dl`. -/
-private structure RootDiffState where
+structure RootDiffState where
+  /-- Current position along `De.uPath`. -/
   step : ℕ
+  /-- Whether a disagreeing maximal root has been found. -/
   found : Bool
+  /-- Path of the first disagreeing maximal root (when `found = true`). -/
   rp : List Bool
+  /-- Label assigned to `rp` by `De`. -/
   ae : List Bool
+  /-- Label assigned to `rp` by `Dl`. -/
   al : List Bool
 
-private enc_structure encRootDiffState : RootDiffState where
+/-- Framed structured encoding of `RootDiffState`. -/
+enc_structure encRootDiffState : RootDiffState where
   step : encUnary, found : encBool, rp : encBits, ae : encBits, al : encBits
 
+/-- Single scan step checking the left sibling at `st.step` along `De.uPath`. -/
 private def rootDiffStep (C : List Bool → List Bool) (N : ℕ) (De Dl : HistreeDesc)
     (st : RootDiffState) : RootDiffState :=
   let k := st.step
@@ -1651,7 +1658,7 @@ private def rootDiffStep (C : List Bool → List Bool) (N : ℕ) (De Dl : Histre
   else { st with step := k + 1 }
 
 /-- Find the left-most maximal root of `De` where `De` and `Dl` disagree. -/
-private def findFirstDiff (C : List Bool → List Bool) (N : ℕ)
+def findFirstDiff (C : List Bool → List Bool) (N : ℕ)
     (De Dl : HistreeDesc) : RootDiffState :=
   if !De.isFailed then
     let ae := De.rootSeed
@@ -1672,17 +1679,25 @@ private def findFirstDiff (C : List Bool → List Bool) (N : ℕ)
 
 /-- State for descending from a disagreeing node to either a colliding preimage or the lex-first
 disagreeing leaf. -/
-private structure DescentState where
+structure DescentState where
+  /-- Whether a colliding internal preimage has been reached. -/
   done : Bool
+  /-- Tie-break verdict (`wordLt ve vl`) recorded when `done = true`. -/
   pickEarly : Bool
+  /-- Current tree path during descent. -/
   cur : List Bool
+  /-- Label assigned to `cur` by `De`. -/
   ve : List Bool
+  /-- Label assigned to `cur` by `Dl`. -/
   vl : List Bool
 
-private enc_structure encDescentState : DescentState where
+/-- Framed structured encoding of `DescentState`. -/
+enc_structure encDescentState : DescentState where
   done : encBool, pickEarly : encBool, cur : encBits, ve : encBits, vl : encBits
 
-private def descentStep (C : List Bool → List Bool) (N d : ℕ)
+/-- Single descent step from a disagreeing node toward a colliding preimage or lex-first
+disagreeing leaf. -/
+def descentStep (C : List Bool → List Bool) (N d : ℕ)
     (st : DescentState) : DescentState :=
   if st.done || decide (d ≤ st.cur.length) then st
   else
@@ -1719,6 +1734,7 @@ def selectDesc (C : List Bool → List Bool) (N d : ℕ)
 
 /-! ### Correctness of `selectDesc` -/
 
+/-- Iterating `rootDiffStep` `m` times advances the step counter by `m`. -/
 private theorem rootDiffStep_iterate_step (C : List Bool → List Bool) (N : ℕ)
     (De Dl : HistreeDesc) (m : ℕ) (st : RootDiffState) :
     ((rootDiffStep C N De Dl)^[m] st).step = st.step + m := by
@@ -1730,6 +1746,7 @@ private theorem rootDiffStep_iterate_step (C : List Bool → List Bool) (N : ℕ
       unfold rootDiffStep; dsimp only; split_ifs <;> rfl
     rw [ih, h1]; omega
 
+/-- Loop invariant for `m` iterations of `rootDiffStep` from the initial scan state. -/
 private theorem rootDiffStep_iterate_spec (C : List Bool → List Bool) (N : ℕ)
     (De Dl : HistreeDesc) (m : ℕ) :
     let st := (rootDiffStep C N De Dl)^[m] ⟨0, false, [], [], []⟩
@@ -1886,17 +1903,20 @@ private theorem histreeDesc_eq_of_failed_roots_eq {C : List Bool → List Bool} 
   obtain ⟨⟨⟨⟨⟨rfl, _⟩, _⟩, _⟩, _⟩, _⟩ := hDl
   rfl
 
-/-- If `De, Dl` are well-formed, `De ≠ Dl`, `¬ descStopLt Dl De`, and all maximal roots of `De`
-agree with `Dl`, then `De.isFailed = true` and `Dl` gives a preimage of `De.vL ++ De.vR`. -/
-private theorem exists_preimage_of_no_diff {C : List Bool → List Bool} {N d : ℕ}
-    (hC : ∀ x, x.length = N → (C x).length = 2 * N)
+/-- When `findFirstDiff` finds no disagreeing maximal root of `De` against a distinct `Dl`
+with `descStopLt Dl De = false`, `De` must fail at `De.uPath`, `De` and `Dl` agree on every node
+in `De`'s domain, and `Dl` assigns a label at `De.uPath`. -/
+theorem findFirstDiff_not_found_spec {C : List Bool → List Bool} {N d : ℕ}
     {De Dl : HistreeDesc} (hDe : De.wellFormed N d = true) (hDl : Dl.wellFormed N d = true)
     (hne : De ≠ Dl) (hle : descStopLt Dl De = false)
-    (hnodiff : (findFirstDiff C N De Dl).found = false) :
-    De.isFailed = true ∧ ∃ b : List Bool, b.length = N ∧ C b = De.vL ++ De.vR := by
-  unfold findFirstDiff at hnodiff
+    (hfound : (findFirstDiff C N De Dl).found = false) :
+    De.isFailed = true ∧ De.uPath.length < d ∧
+    (∀ u : List Bool, (evalDesc C N De u).isSome = true →
+      evalDesc C N De u = evalDesc C N Dl u) ∧
+    ∃ vl, evalDesc C N Dl De.uPath = some vl := by
+  unfold findFirstDiff at hfound
   cases hfe : De.isFailed
-  · simp only [hfe, Bool.not_false, ↓reduceIte] at hnodiff
+  · simp only [hfe, Bool.not_false, ↓reduceIte] at hfound
     have hfl : Dl.isFailed = false := by
       cases h : Dl.isFailed
       · rfl
@@ -1904,9 +1924,9 @@ private theorem exists_preimage_of_no_diff {C : List Bool → List Bool} {N d : 
     have hreq : De.rootSeed = Dl.rootSeed := by
       have hev : (evalDesc C N Dl []).getD [] = Dl.rootSeed := by
         simp [evalDesc, hfl, ggmEval_nil]
-      rw [hev] at hnodiff
+      rw [hev] at hfound
       by_contra hne_r
-      simp [bne_iff_ne.2 hne_r] at hnodiff
+      simp [bne_iff_ne.2 hne_r] at hfound
     exfalso
     apply hne
     unfold HistreeDesc.wellFormed at hDe hDl
@@ -1919,448 +1939,436 @@ private theorem exists_preimage_of_no_diff {C : List Bool → List Bool} {N d : 
     obtain ⟨⟨⟨⟨_, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := hDe
     obtain ⟨⟨⟨⟨_, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := hDl
     rfl
-  · simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hnodiff
-    set st := (rootDiffStep C N De Dl)^[De.uPath.length] ⟨0, false, [], [], []⟩
-    have hstf : st.found = false := by
-      cases h : st.found
-      · rfl
-      · simp [h] at hnodiff
-    simp only [hstf, Bool.false_eq_true, ↓reduceIte] at hnodiff
-    have hvL : De.vL = (evalDesc C N Dl (De.uPath ++ [false])).getD [] := by
-      by_contra hne_l
-      simp [bne_iff_ne.2 hne_l] at hnodiff
-    have hvLf : (De.vL != (evalDesc C N Dl (De.uPath ++ [false])).getD []) = false := by
-      rw [hvL, bne_self_eq_false]
-    simp only [hvLf, Bool.false_eq_true, ↓reduceIte] at hnodiff
-    have hvR : De.vR = (evalDesc C N Dl (De.uPath ++ [true])).getD [] := by
-      by_contra hne_r
-      simp [bne_iff_ne.2 hne_r] at hnodiff
-    have hls_eq : ∀ k < De.uPath.length, De.uPath.getD k false = true →
-        De.leftSeeds.getD ((De.uPath.take k).count true) [] =
-          (evalDesc C N Dl (De.uPath.take k ++ [false])).getD [] := by
-      rcases rootDiffStep_iterate_spec C N De Dl De.uPath.length with ⟨_, hall⟩ | ⟨hbad, _⟩
-      · exact hall
-      · rw [hstf] at hbad
-        exact Bool.noConfusion hbad
-    have hstrict : Dl.isFailed = false ∨ postOrderLt De.uPath Dl.uPath = true := by
-      cases hfl : Dl.isFailed
-      · left
-        rfl
-      · right
-        simp only [descStopLt, hfl, hfe, Bool.not_true, Bool.false_or, Bool.true_and] at hle
-        rcases postOrderLt_trichotomy De.uPath Dl.uPath with heq | hlt | hgt
-        · exact absurd (histreeDesc_eq_of_failed_roots_eq hDe hDl hfe hfl heq hvL hvR hls_eq) hne
-        · exact hlt
-        · rw [hgt] at hle
-          exact Bool.noConfusion hle
-    have hsome_u : (evalDesc C N Dl De.uPath).isSome = true :=
-      (isSome_evalDesc_iff De.uPath).2 hstrict
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 hsome_u
-    have hb_len : b.length = N := length_of_evalDesc_eq_some hDl hb
-    have hbL : evalDesc C N Dl (De.uPath ++ [false]) = some (ggmStep C N b false) := by
-      simpa [ggmEval] using evalDesc_append hb [false]
-    have hbR : evalDesc C N Dl (De.uPath ++ [true]) = some (ggmStep C N b true) := by
-      simpa [ggmEval] using evalDesc_append hb [true]
-    rw [hbL, Option.getD_some] at hvL
-    rw [hbR, Option.getD_some] at hvR
-    refine ⟨rfl, b, hb_len, ?_⟩
-    rw [hvL, hvR]
-    unfold ggmStep
-    rw [clampOut_eq (hC b hb_len)]
-    simp [List.take_append_drop]
-
-/-- If `|j'| = d` and `binaryValue j' < binaryValue (rp ++ 0^{d - |rp|})`, then there is an index
-`i < |rp|` with `rp[i] = true` and `rp.take i ++ [false] = j'.take (i + 1)`. -/
-private theorem first_diff_bit_of_lt_pad {d : ℕ} {rp j' : List Bool}
-    (hrp_le : rp.length ≤ d) (hj' : j'.length = d)
-    (hlt : BitString.binaryValue j' <
-      BitString.binaryValue (rp ++ List.replicate (d - rp.length) false)) :
-    ∃ i < rp.length, rp.getD i false = true ∧ rp.take i ++ [false] = j'.take (i + 1) := by
-  set target := rp ++ List.replicate (d - rp.length) false
-  have htlen : target.length = d := by
-    simp only [target, List.length_append, List.length_replicate]
-    omega
-  have hwlt : BitString.wordLt j' target = true :=
-    (wordLt_iff_binaryValue_lt (hj'.trans htlen.symm)).2 hlt
-  simp only [BitString.wordLt, List.any_eq_true, List.mem_range, Bool.and_eq_true,
-    List.all_eq_true, beq_iff_eq, Bool.not_eq_true'] at hwlt
-  obtain ⟨i, hi, hpref, hji, hti⟩ := hwlt
-  have hi_rp : i < rp.length := by
-    by_contra hge
-    have hzero : target.getD i false = false := by
-      simp only [target]
-      rw [List.getD_append_right _ _ _ _ (by omega)]
-      simp [List.getD_eq_getElem?_getD]
-    rw [hzero] at hti
-    exact Bool.noConfusion hti
-  have hri : rp.getD i false = true := by
-    simpa only [target, List.getD_append _ _ _ _ hi_rp] using hti
-  refine ⟨i, hi_rp, hri, ?_⟩
-  apply List.ext_getElem
-    (by simp [Nat.min_eq_left hi_rp.le, Nat.min_eq_left (by omega : i + 1 ≤ j'.length)])
-  intro m hm₁ hm₂
-  simp only [List.length_append, List.length_take, List.length_singleton,
-    Nat.min_eq_left hi_rp.le] at hm₁
-  rcases Nat.lt_succ_iff_lt_or_eq.1 hm₁ with hlt' | rfl
-  · rw [List.getElem_append_left (by simp [Nat.min_eq_left hi_rp.le, hlt']),
-      List.getElem_take, List.getElem_take]
-    have hp := hpref m hlt'
-    have htm : target.getD m false = rp.getD m false := by
-      dsimp only [target]
-      exact List.getD_append _ _ _ _ (hlt'.trans hi_rp)
-    rw [htm] at hp
-    simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlt'.trans hi),
-      List.getElem?_eq_getElem (hlt'.trans hi_rp), Option.getD_some] using hp.symm
-  · rw [List.getElem_append_right (by simp [Nat.min_eq_left hi_rp.le])]
-    simp only [List.length_take, Nat.min_eq_left hi_rp.le, Nat.sub_self,
-      List.getElem_cons_zero, List.getElem_take]
-    simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
-      Option.getD_some] using hji.symm
-
-/-- Every leaf `j'` (`|j'| = d`) strictly lex-before `rp ++ replicate (d - rp.length) false` at a
-first disagreeing maximal root `rp` of `De` agrees between `De` and `Dl`. -/
-private theorem evalDesc_eq_left_of_first_diff {C : List Bool → List Bool} {N d : ℕ}
-    {De Dl : HistreeDesc} (hle : descStopLt Dl De = false)
-    (hdiff : (findFirstDiff C N De Dl).found = true) :
-    let diff := findFirstDiff C N De Dl
-    evalDesc C N De diff.rp = some diff.ae ∧
-    evalDesc C N Dl diff.rp = some diff.al ∧
-    diff.ae ≠ diff.al ∧
-    diff.rp.length ≤ d →
-    ∀ j' : List Bool, j'.length = d →
-      BitString.binaryValue j' <
-        BitString.binaryValue (diff.rp ++ List.replicate (d - diff.rp.length) false) →
-      evalDesc C N De j' = evalDesc C N Dl j' ∧ (evalDesc C N De j').isSome = true := by
-  intro diff ⟨_, _, _, hrp_le⟩ j' hj' hlt
-  obtain ⟨i, hi_rp, hri, htake_j⟩ := first_diff_bit_of_lt_pad hrp_le hj' hlt
-  have hfe : De.isFailed = true := by
-    cases h : De.isFailed
-    · exfalso
-      have hrp0 : diff.rp = [] := by
-        dsimp only [diff]
-        unfold findFirstDiff
-        simp only [h, Bool.not_false, ↓reduceIte]
-        split_ifs <;> rfl
-      rw [hrp0] at hi_rp
-      simp at hi_rp
-    · rfl
-  have hev_dl (p s : List Bool) (he : evalDesc C N De p = some s)
-      (hget : s = (evalDesc C N Dl p).getD []) : evalDesc C N Dl p = some s := by
-    have hsome := isSome_evalDesc_of_descStopLt_false hle (by rw [he]; rfl)
-    obtain ⟨s', hs'⟩ := Option.isSome_iff_exists.1 hsome
-    rw [hs', Option.getD_some] at hget
-    exact hget ▸ hs'
-  have hpref_agree : ∃ (p : List Bool) (s : List Bool),
-      p = j'.take (i + 1) ∧ evalDesc C N De p = some s ∧ evalDesc C N Dl p = some s := by
-    dsimp only [diff] at hi_rp hri htake_j
-    unfold findFirstDiff at hdiff hi_rp hri htake_j
-    simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hdiff hi_rp hri htake_j
-    rcases rootDiffStep_iterate_spec C N De Dl De.uPath.length with
-      ⟨hstf, hall_ls⟩ | ⟨hstf, k, hk, _, hrp, _, _, _, hprev⟩
-    · simp only [hstf, Bool.false_eq_true, ↓reduceIte] at hdiff hi_rp hri htake_j
-      have hfrom_u (b : Bool) (hi_u : i < De.uPath.length)
-          (hri' : (De.uPath ++ [b]).getD i false = true)
-          (htk' : (De.uPath ++ [b]).take i ++ [false] = j'.take (i + 1)) :
-          ∃ p s, p = j'.take (i + 1) ∧ evalDesc C N De p = some s ∧ evalDesc C N Dl p = some s := by
-        have hgui : De.uPath.getD i false = true := by rwa [List.getD_append _ _ _ _ hi_u] at hri'
-        have htake_u : De.uPath.take i ++ [false] = j'.take (i + 1) := by
-          rwa [List.take_append_of_le_length hi_u.le] at htk'
-        have he := evalDesc_failed_leftSibling (C := C) (N := N) hfe hi_u hgui
-        exact ⟨_, _, htake_u, he, hev_dl _ _ he (hall_ls i hi_u hgui)⟩
-      by_cases hvL : De.vL ≠ (evalDesc C N Dl (De.uPath ++ [false])).getD []
-      · simp only [bne_iff_ne.2 hvL, ↓reduceIte] at hi_rp hri htake_j
-        have hi_u : i < De.uPath.length := by
-          simp only [List.length_append, List.length_singleton] at hi_rp
-          by_contra hge
-          obtain rfl : i = De.uPath.length := by omega
-          rw [List.getD_append_right _ _ _ _ le_rfl] at hri
-          simp at hri
-        exact hfrom_u false hi_u hri htake_j
-      · push Not at hvL
-        have hbf : (De.vL != (evalDesc C N Dl (De.uPath ++ [false])).getD []) = false := by
-          rw [hvL, bne_self_eq_false]
-        simp only [hbf, Bool.false_eq_true, ↓reduceIte] at hdiff hi_rp hri htake_j
-        by_cases hvR : De.vR ≠ (evalDesc C N Dl (De.uPath ++ [true])).getD []
-        · simp only [bne_iff_ne.2 hvR, ↓reduceIte] at hi_rp hri htake_j
-          simp only [List.length_append, List.length_singleton] at hi_rp
-          rcases Nat.lt_succ_iff_lt_or_eq.1 hi_rp with hi_u | rfl
-          · exact hfrom_u true hi_u hri htake_j
-          · have he := evalDesc_failed_child (C := C) (N := N) hfe false
-            exact ⟨De.uPath ++ [false], De.vL, by simpa using htake_j, he, hev_dl _ _ he hvL⟩
-        · push Not at hvR
-          have hbf' : (De.vR != (evalDesc C N Dl (De.uPath ++ [true])).getD []) = false := by
-            rw [hvR, bne_self_eq_false]
-          simp [hbf'] at hdiff
-    · simp only [hstf, ↓reduceIte, hrp] at hi_rp hri htake_j
-      have hi_k : i < k := by
-        simp only [List.length_append, List.length_take, List.length_singleton,
-          Nat.min_eq_left hk.le] at hi_rp
-        by_contra hge
-        obtain rfl : i = k := by omega
-        rw [List.getD_append_right _ _ _ _ (by simp [Nat.min_eq_left hk.le])] at hri
-        simp [Nat.min_eq_left hk.le] at hri
-      have hi_u : i < De.uPath.length := hi_k.trans hk
-      have hgui : De.uPath.getD i false = true := by
-        have hlen_tk : i < (De.uPath.take k).length := by simp [Nat.min_eq_left hk.le, hi_k]
-        rw [List.getD_append _ _ _ _ hlen_tk] at hri
-        simpa [List.getD_eq_getElem?_getD, hi_k, hi_u] using hri
-      have htake_u : De.uPath.take i ++ [false] = j'.take (i + 1) := by
-        have h1 : (De.uPath.take k ++ [false]).take i = De.uPath.take i := by
-          rw [List.take_append_of_le_length (by simp [Nat.min_eq_left hk.le, hi_k.le]),
-            List.take_take, Nat.min_eq_left hi_k.le]
-        rwa [h1] at htake_j
-      have he := evalDesc_failed_leftSibling (C := C) (N := N) hfe hi_u hgui
-      exact ⟨De.uPath.take i ++ [false], De.leftSeeds.getD ((De.uPath.take i).count true) [],
-        htake_u, he, hev_dl _ _ he (hprev i hi_k hgui)⟩
-  obtain ⟨p, s, hpeq, he, hl⟩ := hpref_agree
-  have hj_eq : j' = p ++ j'.drop (i + 1) := by rw [hpeq, List.take_append_drop]
-  rw [hj_eq, evalDesc_append he, evalDesc_append hl]
-  exact ⟨rfl, rfl⟩
-
-/-- When `findFirstDiff` reports a disagreement, its reported root `diff.rp` has length at most `d`
-and evaluates to distinct labels `diff.ae ≠ diff.al` under `De` and `Dl`. -/
-private theorem findFirstDiff_found_spec {C : List Bool → List Bool} {N d : ℕ}
-    {De Dl : HistreeDesc} (hDe : De.wellFormed N d = true)
-    (hle : descStopLt Dl De = false) (hfound : (findFirstDiff C N De Dl).found = true) :
-    let diff := findFirstDiff C N De Dl
-    evalDesc C N De diff.rp = some diff.ae ∧
-    evalDesc C N Dl diff.rp = some diff.al ∧
-    diff.ae ≠ diff.al ∧ diff.rp.length ≤ d := by
-  have hdom_l (p : List Bool) (he : (evalDesc C N De p).isSome = true) :
-      ∃ al, evalDesc C N Dl p = some al :=
-    Option.isSome_iff_exists.1 (isSome_evalDesc_of_descStopLt_false hle he)
-  dsimp only
-  unfold findFirstDiff at hfound ⊢
-  cases hfe : De.isFailed
-  · simp only [hfe, Bool.not_false, ↓reduceIte] at hfound ⊢
-    have hneq : (De.rootSeed != (evalDesc C N Dl []).getD []) = true := by
-      by_contra h
-      have hf' : (De.rootSeed != (evalDesc C N Dl []).getD []) = false := Bool.eq_false_iff.2 h
-      simp [hf'] at hfound
-    have he : evalDesc C N De [] = some De.rootSeed := by simp [evalDesc, hfe, ggmEval_nil]
-    obtain ⟨al, hal⟩ := hdom_l [] (by rw [he]; rfl)
-    simp only [hneq, ↓reduceIte]
-    exact ⟨he, by simp [hal], by simpa using hneq, Nat.zero_le d⟩
-  · simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hfound ⊢
-    have hu_lt : De.uPath.length < d := by
+  · simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hfound
+    have hu_lt_d : De.uPath.length < d := by
       unfold HistreeDesc.wellFormed at hDe
       simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true,
         decide_eq_true_eq] at hDe
       exact hDe.1.1.1.1.2
     rcases rootDiffStep_iterate_spec C N De Dl De.uPath.length with
-      ⟨hstf, _⟩ | ⟨hstf, k, hk, hgk, hrp, hae, hal, hne', _⟩
-    · simp only [hstf, Bool.false_eq_true, ↓reduceIte] at hfound ⊢
-      have hev_L : evalDesc C N De (De.uPath ++ [false]) = some De.vL :=
-        evalDesc_failed_child hfe false
-      have hev_R : evalDesc C N De (De.uPath ++ [true]) = some De.vR :=
-        evalDesc_failed_child hfe true
-      by_cases h1 : (De.vL != (evalDesc C N Dl (De.uPath ++ [false])).getD []) = true
-      · simp only [h1, ↓reduceIte]
-        obtain ⟨al, hal⟩ := hdom_l _ (by rw [hev_L]; rfl)
-        exact ⟨hev_L, by rw [hal, Option.getD_some], by simpa using h1, by simp; omega⟩
-      · have h1f : (De.vL != (evalDesc C N Dl (De.uPath ++ [false])).getD []) = false :=
-          Bool.eq_false_iff.2 h1
-        simp only [h1f, Bool.false_eq_true, ↓reduceIte] at hfound ⊢
-        have h2 : (De.vR != (evalDesc C N Dl (De.uPath ++ [true])).getD []) = true := by
-          by_contra h
-          have h2f : (De.vR != (evalDesc C N Dl (De.uPath ++ [true])).getD []) = false :=
-            Bool.eq_false_iff.2 h
-          simp [h2f] at hfound
-        simp only [h2, ↓reduceIte]
-        obtain ⟨al, hal⟩ := hdom_l _ (by rw [hev_R]; rfl)
-        exact ⟨hev_R, by rw [hal, Option.getD_some], by simpa using h2, by simp; omega⟩
-    · simp only [hstf, ↓reduceIte]
-      have hev_k := evalDesc_failed_leftSibling (C := C) (N := N) hfe hk hgk
-      obtain ⟨al, hal_ev⟩ := hdom_l (De.uPath.take k ++ [false]) (by rw [hev_k]; rfl)
-      rw [hrp, hae, hal, hrp, hal_ev, Option.getD_some]
-      refine ⟨hev_k, rfl, ?_, by simp [Nat.min_eq_left hk.le]; omega⟩
-      simpa only [hrp, hae, hal, hal_ev, Option.getD_some] using hne'
+      ⟨hno_l, hls_eq⟩ | ⟨hfound_l, _⟩
+    · simp only [hno_l, Bool.false_eq_true, ↓reduceIte] at hfound
+      have hvL : De.vL = (evalDesc C N Dl (De.uPath ++ [false])).getD [] := by
+        by_contra hne_l
+        simp [bne_iff_ne.2 hne_l] at hfound
+      simp only [hvL, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hfound
+      have hvR : De.vR = (evalDesc C N Dl (De.uPath ++ [true])).getD [] := by
+        by_contra hne_r
+        simp [bne_iff_ne.2 hne_r] at hfound
+      have hagree : ∀ u : List Bool, (evalDesc C N De u).isSome = true →
+          evalDesc C N De u = evalDesc C N Dl u := by
+        intro u hs
+        have hroot_eq (p v : List Bool) (he0 : evalDesc C N De p = some v)
+            (hget : v = (evalDesc C N Dl p).getD []) (π : List Bool) :
+            evalDesc C N De (p ++ π) = evalDesc C N Dl (p ++ π) := by
+          obtain ⟨al, hal⟩ := Option.isSome_iff_exists.1
+            (isSome_evalDesc_of_descStopLt_false hle (by rw [he0]; rfl))
+          rw [hal, Option.getD_some] at hget
+          rw [evalDesc_append he0 π, evalDesc_append hal π, hget]
+        rcases evalDesc_isSome_root_prefix hs with ⟨hbad, _⟩ | ⟨_, hroot⟩
+        · exact absurd (hfe.symm.trans hbad) Bool.noConfusion
+        · rcases hroot with ⟨k, hk, hgk, ⟨π, rfl⟩⟩ | ⟨π, rfl⟩ | ⟨π, rfl⟩
+          · exact hroot_eq _ _ (evalDesc_failed_leftSibling hfe hk hgk) (hls_eq k hk hgk) π
+          · exact hroot_eq _ _ (evalDesc_failed_child hfe false) hvL π
+          · exact hroot_eq _ _ (evalDesc_failed_child hfe true) hvR π
+      have hstrict : Dl.isFailed = false ∨ postOrderLt De.uPath Dl.uPath = true := by
+        cases hfl : Dl.isFailed
+        · exact Or.inl rfl
+        · right
+          simp only [descStopLt, hfl, hfe, Bool.not_true, Bool.false_or, Bool.true_and] at hle
+          rcases postOrderLt_trichotomy De.uPath Dl.uPath with heq | hlt | hgt
+          · exact absurd
+              (histreeDesc_eq_of_failed_roots_eq hDe hDl hfe hfl heq hvL hvR hls_eq) hne
+          · exact hlt
+          · rw [hgt] at hle
+            exact Bool.noConfusion hle
+      exact ⟨rfl, hu_lt_d, hagree,
+        Option.isSome_iff_exists.1 ((isSome_evalDesc_iff De.uPath).2 hstrict)⟩
+    · simp [hfound_l] at hfound
 
-/-- Any `d`-bit word `j'` whose binary value lies between `p ++ 0...0` and `(p ++ [true]) ++ 0...0`
-starts with `p ++ [false]`. -/
-private theorem take_succ_eq_append_false_of_binaryValue_between {d : ℕ} {p j' : List Bool}
-    (hp : p.length < d) (hj' : j'.length = d)
-    (hge : ¬(BitString.binaryValue j' <
-      BitString.binaryValue (p ++ List.replicate (d - p.length) false)))
-    (hlt : BitString.binaryValue j' <
-      BitString.binaryValue ((p ++ [true]) ++ List.replicate (d - (p ++ [true]).length) false)) :
-    j'.take (p.length + 1) = p ++ [false] := by
-  have hdl : (j'.drop p.length).length = d - p.length := by simp [hj']
-  have hbv_j : BitString.binaryValue j' =
-      BitString.binaryValue (j'.take p.length) * 2 ^ (d - p.length) +
-      BitString.binaryValue (j'.drop p.length) := by
-    conv_lhs => rw [← List.take_append_drop p.length j']
-    rw [binaryValue_append, hdl]
-  have hbv_0 : BitString.binaryValue (p ++ List.replicate (d - p.length) false) =
-      BitString.binaryValue p * 2 ^ (d - p.length) := by
-    rw [binaryValue_append, List.length_replicate]
-    have hrz : BitString.binaryValue (List.replicate (d - p.length) false) = 0 := by
-      simpa [BitString.binaryValue] using
-        BitString.binaryValue_replicate_false_append (d - p.length) []
-    rw [hrz, Nat.add_zero]
-  have hbv_1 : BitString.binaryValue
-      ((p ++ [true]) ++ List.replicate (d - (p ++ [true]).length) false) =
-      BitString.binaryValue p * 2 ^ (d - p.length) + 2 ^ (d - (p.length + 1)) := by
-    rw [binaryValue_append, BitString.binaryValue_snoc, Bool.toNat_true,
-      List.length_append, List.length_singleton, List.length_replicate]
-    have hrz : BitString.binaryValue (List.replicate (d - (p.length + 1)) false) = 0 := by
-      simpa [BitString.binaryValue] using
-        BitString.binaryValue_replicate_false_append (d - (p.length + 1)) []
-    rw [hrz, Nat.add_zero, Nat.add_mul, Nat.one_mul,
-      show d - p.length = (d - (p.length + 1)) + 1 by omega, pow_succ]
-    ring
-  have hdt_lt := BitString.binaryValue_lt_two_pow (j'.drop p.length)
-  rw [hdl] at hdt_lt
-  have htk_eq_val : BitString.binaryValue (j'.take p.length) = BitString.binaryValue p := by
-    have hpos : 0 < 2 ^ (d - p.length) := Nat.two_pow_pos _
-    have h1 : BitString.binaryValue p * 2 ^ (d - p.length) ≤
-        BitString.binaryValue (j'.take p.length) * 2 ^ (d - p.length) +
-        BitString.binaryValue (j'.drop p.length) := by omega
-    have h2 : BitString.binaryValue (j'.take p.length) * 2 ^ (d - p.length) +
-        BitString.binaryValue (j'.drop p.length) <
-        (BitString.binaryValue p + 1) * 2 ^ (d - p.length) := by
-      have hpow : 2 ^ (d - (p.length + 1)) ≤ 2 ^ (d - p.length) :=
-        Nat.pow_le_pow_right (by norm_num) (by omega)
-      rw [hbv_1] at hlt
-      nlinarith
-    nlinarith
-  have htk_eq : j'.take p.length = p :=
-    BitString.binaryValue_injective_of_length_eq (by simp [hj', hp.le]) htk_eq_val
-  have hbit_f : j'[p.length]'(by omega) = false := by
-    have hdcons : j'.drop p.length = j'[p.length]'(by omega) :: j'.drop (p.length + 1) :=
-      List.drop_eq_getElem_cons (by omega)
-    cases hb : j'[p.length]'(by omega)
-    · rfl
-    · exfalso
-      rw [hb] at hdcons
-      have hval_d : 2 ^ (d - (p.length + 1)) ≤ BitString.binaryValue (j'.drop p.length) := by
-        have hlen' : (j'.drop (p.length + 1)).length = d - (p.length + 1) := by simp [hj']
-        have hcons_app : (true :: j'.drop (p.length + 1)) = [true] ++ j'.drop (p.length + 1) := rfl
-        rw [hdcons, hcons_app, binaryValue_append, hlen']
-        simp [BitString.binaryValue]
-      rw [hbv_j, htk_eq_val, hbv_1] at hlt
-      omega
-  rw [List.take_add_one, htk_eq, List.getElem?_eq_getElem (by omega), hbit_f]
-  rfl
+private theorem postOrderLt_append_false_true (p π₁ π₂ : List Bool) :
+    postOrderLt (p ++ false :: π₁) (p ++ true :: π₂) = true := by
+  rw [postOrderLt_eq_rec]
+  induction p with
+  | nil => rfl
+  | cons a ps ih => simpa [postOrderLtRec] using ih
 
-/-- Descent-loop invariant for `selectDesc`: after `m` steps starting from a disagreeing root `rp`,
-either a colliding preimage was found (with `pickEarly = decide (De = D*)`), or the cursor has
-advanced to depth `min d (rp.length + m)` maintaining distinct labels and exact agreement with `f`
-on all strictly earlier leaves. -/
-private theorem descentStep_iterate_honest {C : List Bool → List Bool} {N d : ℕ}
-    (hC : ∀ x, x.length = N → (C x).length = 2 * N)
-    {f : List Bool → List Bool} (hf : ∀ j, j.length = d → (f j).length = N)
-    {De Dl : HistreeDesc} (hDe : De.wellFormed N d = true) (hDl : Dl.wellFormed N d = true)
-    (hne : De ≠ Dl)
-    (hor : De = canonicalHistreeDesc C N d f ∨ Dl = canonicalHistreeDesc C N d f)
-    {rp ae al : List Bool} (hrp : rp.length ≤ d)
-    (he0 : evalDesc C N De rp = some ae) (hl0 : evalDesc C N Dl rp = some al) (hne0 : ae ≠ al)
-    (hleft0 : ∀ j' : List Bool, j'.length = d →
-      BitString.binaryValue j' <
-        BitString.binaryValue (rp ++ List.replicate (d - rp.length) false) →
-      (evalDesc C N De j').getD [] = f j') (m : ℕ) :
+/-- Helper for `findFirstDiff_found_spec`: when the first disagreement occurs at left sibling
+`De.uPath.take k ++ [false]`, every node in `De`'s domain strictly post-order before it and not
+under it agrees between `De` and `Dl`. -/
+private theorem evalDesc_eq_before_leftSibling {C : List Bool → List Bool} {N : ℕ}
+    {De Dl : HistreeDesc} (hle : descStopLt Dl De = false) (hfe : De.isFailed = true)
+    {k : ℕ} (hk : k < De.uPath.length) (hgk : De.uPath.getD k false = true)
+    (hprev_k : ∀ k' < k, De.uPath.getD k' false = true →
+      De.leftSeeds.getD ((De.uPath.take k').count true) [] =
+        (evalDesc C N Dl (De.uPath.take k' ++ [false])).getD [])
+    {u : List Bool} (hs : (evalDesc C N De u).isSome = true)
+    (hnp : ¬((De.uPath.take k ++ [false]) <+: u))
+    (hlt : postOrderLt u (De.uPath.take k ++ [false]) = true) :
+    evalDesc C N De u = evalDesc C N Dl u := by
+  have huPath_pre : (De.uPath.take k ++ [true]) <+: De.uPath := by
+    refine ⟨De.uPath.drop (k + 1), ?_⟩
+    have hdrop := List.drop_eq_getElem_cons hk
+    have hget : De.uPath[k] = true := by
+      simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk,
+        Option.getD_some] using hgk
+    calc De.uPath.take k ++ [true] ++ De.uPath.drop (k + 1)
+        = De.uPath.take k ++ (true :: De.uPath.drop (k + 1)) := by simp
+      _ = De.uPath.take k ++ De.uPath.drop k := by rw [hdrop, hget]
+      _ = De.uPath := List.take_append_drop k De.uPath
+  have hcontra_right {r : List Bool} (hr : (De.uPath.take k ++ [true]) <+: r)
+      (hru : postOrderLt r (De.uPath.take k ++ [false]) = true) : False := by
+    obtain ⟨π, rfl⟩ := hr
+    have hlt' : postOrderLt (De.uPath.take k ++ [false]) ((De.uPath.take k ++ [true]) ++ π) =
+        true := by
+      simpa [List.append_assoc] using postOrderLt_append_false_true (De.uPath.take k) [] π
+    exact Bool.noConfusion ((postOrderLt_asymm hlt').symm.trans hru)
+  rcases evalDesc_isSome_root_prefix hs with ⟨hbad, _⟩ | ⟨_, hroot⟩
+  · exact absurd (hfe.symm.trans hbad) Bool.noConfusion
+  · rcases hroot with ⟨k', hk', hgk', ⟨π, rfl⟩⟩ | hpreL | hpreR
+    · by_cases hlt' : k' < k
+      · have hek' := evalDesc_failed_leftSibling (C := C) (N := N) hfe hk' hgk'
+        obtain ⟨alk', halk'⟩ := Option.isSome_iff_exists.1
+          (isSome_evalDesc_of_descStopLt_false hle (by rw [hek']; rfl))
+        have heq := hprev_k k' hlt' hgk'
+        rw [halk', Option.getD_some] at heq
+        rw [evalDesc_append hek' π, evalDesc_append halk' π, heq]
+      · by_cases heqk : k' = k
+        · subst heqk
+          exact absurd (List.prefix_append _ π) hnp
+        · have hgt' : k < k' := by omega
+          have htake_k' : (De.uPath.take k').take (k + 1) = De.uPath.take k ++ [true] := by
+            rw [List.take_take, Nat.min_eq_left hgt']
+            obtain ⟨suf, hsuf⟩ := huPath_pre
+            have hlen1 : (De.uPath.take k ++ [true]).length = k + 1 := by
+              simp [Nat.min_eq_left hk.le]
+            conv_lhs => rw [← hsuf]
+            exact List.take_left' hlen1
+          have h1 : De.uPath.take k ++ [true] <+: De.uPath.take k' :=
+            ⟨(De.uPath.take k').drop (k + 1), by rw [← htake_k', List.take_append_drop]⟩
+          exact False.elim <| hcontra_right
+            (h1.trans ((List.prefix_append _ _).trans (List.prefix_append _ _))) hlt
+    · exact False.elim <| hcontra_right
+        (huPath_pre.trans ((List.prefix_append _ _).trans hpreL)) hlt
+    · exact False.elim <| hcontra_right
+        (huPath_pre.trans ((List.prefix_append _ _).trans hpreR)) hlt
+
+/-- When `findFirstDiff` reports a disagreement `diff`, `diff.rp` has length at most `d`,
+evaluates to `diff.ae ≠ diff.al` under `De` and `Dl`, and `De`/`Dl` agree on every earlier node
+outside `diff.rp`'s subtree. -/
+theorem findFirstDiff_found_spec {C : List Bool → List Bool} {N d : ℕ}
+    {De Dl : HistreeDesc} (hDe : De.wellFormed N d = true)
+    (hle : descStopLt Dl De = false) (hfound : (findFirstDiff C N De Dl).found = true) :
+    let diff := findFirstDiff C N De Dl
+    diff.rp.length ≤ d ∧
+    evalDesc C N De diff.rp = some diff.ae ∧
+    evalDesc C N Dl diff.rp = some diff.al ∧
+    diff.ae ≠ diff.al ∧
+    ∀ u : List Bool, (evalDesc C N De u).isSome = true →
+      ¬(diff.rp <+: u) → postOrderLt u diff.rp = true →
+      evalDesc C N De u = evalDesc C N Dl u := by
+  have hdom_l {u ae : List Bool} (he : evalDesc C N De u = some ae) :
+      ∃ al, evalDesc C N Dl u = some al :=
+    Option.isSome_iff_exists.1 (isSome_evalDesc_of_descStopLt_false hle (by rw [he]; rfl))
+  dsimp only
+  unfold findFirstDiff at hfound ⊢
+  by_cases hfe : De.isFailed = true
+  · simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hfound ⊢
+    have hu_lt_d : De.uPath.length < d := by
+      unfold HistreeDesc.wellFormed at hDe
+      simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true,
+        decide_eq_true_eq] at hDe
+      exact hDe.1.1.1.1.2
+    rcases rootDiffStep_iterate_spec C N De Dl De.uPath.length with
+      ⟨hno_l, hall_l⟩ | ⟨hfound_l, k, hk, hgk, hrp, hae, hal, hne_a, hprev_k⟩
+    · simp only [hno_l, Bool.false_eq_true, ↓reduceIte] at hfound ⊢
+      have hagree_ls (k : ℕ) (hk : k < De.uPath.length) (hgk : De.uPath.getD k false = true)
+          (π : List Bool) :
+          evalDesc C N De ((De.uPath.take k ++ [false]) ++ π) =
+            evalDesc C N Dl ((De.uPath.take k ++ [false]) ++ π) := by
+        have hek := evalDesc_failed_leftSibling (C := C) (N := N) hfe hk hgk
+        obtain ⟨alk, halk⟩ := hdom_l hek
+        have heq := hall_l k hk hgk
+        rw [halk, Option.getD_some] at heq
+        rw [evalDesc_append hek π, evalDesc_append halk π, heq]
+      by_cases hvL : De.vL ≠ (evalDesc C N Dl (De.uPath ++ [false])).getD []
+      · simp only [bne_iff_ne.2 hvL, ↓reduceIte]
+        have he0 := evalDesc_failed_child (C := C) (N := N) hfe false
+        obtain ⟨al0, hal0⟩ := hdom_l he0
+        refine ⟨by simp; omega, by simpa using he0, by simp [hal0], by simpa [hal0] using hvL,
+          fun u hs hnp hlt => ?_⟩
+        rcases evalDesc_isSome_root_prefix hs with ⟨hbad, _⟩ | ⟨_, hroot⟩
+        · exact absurd (hfe.symm.trans hbad) Bool.noConfusion
+        · rcases hroot with ⟨k, hk, hgk, ⟨π, rfl⟩⟩ | hpreL | ⟨π, rfl⟩
+          · exact hagree_ls k hk hgk π
+          · exact absurd hpreL hnp
+          · have hlt' : postOrderLt (De.uPath ++ [false]) ((De.uPath ++ [true]) ++ π) = true := by
+              simpa [List.append_assoc] using postOrderLt_append_false_true De.uPath [] π
+            exact absurd ((postOrderLt_asymm hlt').symm.trans hlt) Bool.noConfusion
+      · push Not at hvL
+        have hbfL : (De.vL != (evalDesc C N Dl (De.uPath ++ [false])).getD []) = false := by
+          rw [hvL, bne_self_eq_false]
+        simp only [hbfL, Bool.false_eq_true, ↓reduceIte] at hfound ⊢
+        have hvR : De.vR ≠ (evalDesc C N Dl (De.uPath ++ [true])).getD [] := fun h => by
+          simp [h] at hfound
+        simp only [bne_iff_ne.2 hvR, ↓reduceIte]
+        have he0 := evalDesc_failed_child (C := C) (N := N) hfe true
+        obtain ⟨al0, hal0⟩ := hdom_l he0
+        refine ⟨by simp; omega, by simpa using he0, by simp [hal0], by simpa [hal0] using hvR,
+          fun u hs hnp _ => ?_⟩
+        rcases evalDesc_isSome_root_prefix hs with ⟨hbad, _⟩ | ⟨_, hroot⟩
+        · exact absurd (hfe.symm.trans hbad) Bool.noConfusion
+        · rcases hroot with ⟨k, hk, hgk, ⟨π, rfl⟩⟩ | ⟨π, rfl⟩ | hpreR
+          · exact hagree_ls k hk hgk π
+          · have heL := evalDesc_failed_child (C := C) (N := N) hfe false
+            obtain ⟨alL, halL⟩ := hdom_l heL
+            rw [halL, Option.getD_some] at hvL
+            rw [evalDesc_append heL π, evalDesc_append halL π, hvL]
+            rfl
+          · exact absurd hpreR hnp
+    · simp only [hfound_l, ↓reduceIte]
+      have he0 := evalDesc_failed_leftSibling (C := C) (N := N) hfe hk hgk
+      obtain ⟨al0, hal0⟩ := hdom_l he0
+      have hrp_len : (De.uPath.take k ++ [false]).length ≤ d := by
+        simp only [List.length_append, List.length_take, List.length_singleton,
+          Nat.min_eq_left hk.le]
+        omega
+      refine ⟨hrp ▸ hrp_len, by rw [hrp, hae]; exact he0, by rw [hrp, hal, hrp, hal0]; rfl,
+        hne_a, fun u hs hnp hlt => ?_⟩
+      rw [hrp] at hnp hlt
+      exact evalDesc_eq_before_leftSibling hle hfe hk hgk hprev_k hs hnp hlt
+  · have hff : De.isFailed = false := Bool.eq_false_iff.2 hfe
+    simp only [hff, Bool.not_false, ↓reduceIte] at hfound ⊢
+    have hne_r : De.rootSeed ≠ (evalDesc C N Dl []).getD [] := fun h => by simp [h] at hfound
+    simp only [bne_iff_ne.2 hne_r, ↓reduceIte]
+    have he0 : evalDesc C N De [] = some De.rootSeed := by
+      rw [evalDesc_of_isFailed_false hff, ggmEval_nil]
+    obtain ⟨al0, hal0⟩ := hdom_l he0
+    refine ⟨Nat.zero_le d, he0, by simp [hal0], by simpa [hal0] using hne_r,
+      fun _ _ hnp _ => absurd List.nil_prefix hnp⟩
+
+/-- Step invariant for `descentStep` iterated `m` times from a disagreeing node `rp`. -/
+private theorem descentStep_iterate_inv {C : List Bool → List Bool} {N d : ℕ}
+    {De Dl : HistreeDesc} {rp ae al : List Bool} (hrp_len : rp.length ≤ d)
+    (he_rp : evalDesc C N De rp = some ae) (hl_rp : evalDesc C N Dl rp = some al)
+    (hne_rp : ae ≠ al) (m : ℕ) :
     let st := (descentStep C N d)^[m] ⟨false, false, rp, ae, al⟩
-    (st.done = true → st.pickEarly = decide (De = canonicalHistreeDesc C N d f)) ∧
-    (st.done = false →
-      st.cur.length = min d (rp.length + m) ∧
-      evalDesc C N De st.cur = some st.ve ∧
-      evalDesc C N Dl st.cur = some st.vl ∧
-      st.ve ≠ st.vl ∧
-      ∀ j' : List Bool, j'.length = d →
-        BitString.binaryValue j' <
-          BitString.binaryValue (st.cur ++ List.replicate (d - st.cur.length) false) →
-        (evalDesc C N De j').getD [] = f j') := by
-  set Dstar := canonicalHistreeDesc C N d f
+    rp <+: st.cur ∧ st.cur.length ≤ d ∧
+    (st.done = false → st.cur.length = min d (rp.length + m)) ∧
+    evalDesc C N De st.cur = some st.ve ∧
+    evalDesc C N Dl st.cur = some st.vl ∧
+    st.ve ≠ st.vl ∧
+    (∀ u : List Bool, rp <+: u →
+      (∃ k, rp.length ≤ k ∧ k < st.cur.length ∧
+        st.cur.getD k false = true ∧ (st.cur.take k ++ [false]) <+: u) →
+      evalDesc C N De u = evalDesc C N Dl u) ∧
+    (st.done = true →
+      st.cur.length < d ∧ clampOut C N st.ve = clampOut C N st.vl ∧
+      st.pickEarly = BitString.wordLt st.ve st.vl) := by
   induction m with
   | zero =>
-    refine ⟨fun h => Bool.noConfusion h, fun _ =>
-      ⟨by simp [Nat.min_eq_right hrp], he0, hl0, hne0, hleft0⟩⟩
+    refine ⟨List.prefix_rfl, hrp_len, fun _ => by simp [Nat.min_eq_right hrp_len], he_rp, hl_rp,
+      hne_rp,
+      fun _ _ ⟨k, hge, hlt, _⟩ => by simp only [Function.iterate_zero, id_eq] at hlt; omega,
+      fun h => Bool.noConfusion h⟩
   | succ m ih =>
     dsimp only at ih ⊢
     rw [Function.iterate_succ_apply']
     set st := (descentStep C N d)^[m] ⟨false, false, rp, ae, al⟩
-    unfold descentStep
-    cases hdone : st.done
-    · obtain ⟨hclen, he, hl, hvne, hleft⟩ := ih.2 hdone
-      by_cases hle_d : d ≤ st.cur.length
-      · simp only [hle_d, decide_true, Bool.false_or, ↓reduceIte]
-        exact ⟨fun h => Bool.noConfusion (hdone.symm.trans h),
-          fun _ => ⟨by omega, he, hl, hvne, hleft⟩⟩
-      · simp only [hle_d, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-        have hclt : st.cur.length < d := by omega
-        have hve_len : st.ve.length = N := length_of_evalDesc_eq_some hDe he
-        have hvl_len : st.vl.length = N := length_of_evalDesc_eq_some hDl hl
-        by_cases hy_eq : clampOut C N st.ve = clampOut C N st.vl
-        · simp only [hy_eq, beq_self_eq_true, ↓reduceIte]
-          refine ⟨fun _ => ?_, fun h => Bool.noConfusion h⟩
-          rw [clampOut_eq (hC st.ve hve_len), clampOut_eq (hC st.vl hvl_len)] at hy_eq
-          have hbv_ne : BitString.binaryValue st.ve ≠ BitString.binaryValue st.vl := fun h =>
-            hvne (BitString.binaryValue_injective_of_length_eq (hve_len.trans hvl_len.symm) h)
-          rcases hor with rfl | rfl
-          · have hmin := (canonicalHistreeDesc_evalDesc_spec hC hf hclt.le he).2 hclt
-              st.vl hvl_len hy_eq.symm
-            rw [decide_eq_true rfl,
-              (wordLt_iff_binaryValue_lt (hve_len.trans hvl_len.symm)).2 (by omega)]
-          · have hmin := (canonicalHistreeDesc_evalDesc_spec hC hf hclt.le hl).2 hclt
-              st.ve hve_len hy_eq
-            rw [decide_eq_false hne]
-            exact Bool.eq_false_iff.2 fun hw =>
-              (by omega : ¬BitString.binaryValue st.ve < BitString.binaryValue st.vl)
-                ((wordLt_iff_binaryValue_lt (hve_len.trans hvl_len.symm)).1 hw)
-        · simp only [beq_eq_false_iff_ne.2 hy_eq, Bool.false_eq_true, ↓reduceIte]
-          have heL : evalDesc C N De (st.cur ++ [false]) = some ((clampOut C N st.ve).take N) := by
-            simpa [ggmEval, ggmStep] using evalDesc_append he [false]
-          have hlL : evalDesc C N Dl (st.cur ++ [false]) = some ((clampOut C N st.vl).take N) := by
-            simpa [ggmEval, ggmStep] using evalDesc_append hl [false]
-          by_cases hLne : (clampOut C N st.ve).take N ≠ (clampOut C N st.vl).take N
-          · simp only [bne_iff_ne.2 hLne, ↓reduceIte]
-            refine ⟨fun h => Bool.noConfusion h, fun _ =>
-              ⟨by simp; omega, heL, hlL, hLne, fun j' hj' hlt => ?_⟩⟩
-            apply hleft j' hj'
-            have heq_pad : (st.cur ++ [false]) ++
-                List.replicate (d - (st.cur ++ [false]).length) false =
-                st.cur ++ List.replicate (d - st.cur.length) false := by
-              simp only [List.length_append, List.length_singleton, List.append_assoc,
-                List.singleton_append]
-              congr 1
-              rw [show d - st.cur.length = (d - (st.cur.length + 1)) + 1 by omega,
-                List.replicate_succ]
-            rwa [heq_pad] at hlt
-          · push Not at hLne
-            have hbf : ((clampOut C N st.ve).take N != (clampOut C N st.vl).take N) = false := by
-              rw [hLne, bne_self_eq_false]
+    obtain ⟨hpre, hlen, hprog, he, hl, hne, hleft, hdone⟩ := ih
+    by_cases hstop : st.done = true ∨ d ≤ st.cur.length
+    · have hbt : (st.done || decide (d ≤ st.cur.length)) = true :=
+        hstop.elim (fun h1 => by simp [h1]) (fun h2 => by simp [h2])
+      have hres : descentStep C N d st = st := by
+        unfold descentStep
+        simp only [hbt, ↓reduceIte]
+      rw [hres]
+      refine ⟨hpre, hlen, fun hnd => ?_, he, hl, hne, hleft, hdone⟩
+      rcases hstop with h1 | h2
+      · exact absurd (h1.symm.trans hnd) Bool.noConfusion
+      · have := hprog hnd; omega
+    · push Not at hstop
+      have hnd : st.done = false := Bool.eq_false_iff.2 hstop.1
+      have hlt_d : st.cur.length < d := hstop.2
+      have hbf : (st.done || decide (d ≤ st.cur.length)) = false := by
+        simp [hnd, Nat.not_le_of_lt hlt_d]
+      set ye := clampOut C N st.ve
+      set yl := clampOut C N st.vl
+      by_cases hye : ye = yl
+      · have hres : descentStep C N d st =
+            { st with done := true, pickEarly := BitString.wordLt st.ve st.vl } := by
+          unfold descentStep
+          simp only [hbf, Bool.false_eq_true, ↓reduceIte]
+          change (if (ye == yl) = true then _ else _) = _
+          simp only [beq_iff_eq.2 hye, ↓reduceIte]
+        rw [hres]
+        exact ⟨hpre, hlen, fun h => Bool.noConfusion h, he, hl, hne, hleft,
+          fun _ => ⟨hlt_d, hye, rfl⟩⟩
+      · have hlen_next (b : Bool) : (st.cur ++ [b]).length ≤ d := by
+          rw [List.length_append, List.length_singleton]
+          omega
+        have hprog_next (b : Bool) : (st.cur ++ [b]).length = min d (rp.length + (m + 1)) := by
+          have := hprog hnd
+          rw [List.length_append, List.length_singleton]
+          omega
+        have heL : evalDesc C N De (st.cur ++ [false]) = some (ye.take N) :=
+          evalDesc_append he [false]
+        have hlL : evalDesc C N Dl (st.cur ++ [false]) = some (yl.take N) :=
+          evalDesc_append hl [false]
+        by_cases htk : ye.take N ≠ yl.take N
+        · have hres : descentStep C N d st =
+              { st with cur := st.cur ++ [false], ve := ye.take N, vl := yl.take N } := by
+            unfold descentStep
             simp only [hbf, Bool.false_eq_true, ↓reduceIte]
-            have hRne : (clampOut C N st.ve).drop N ≠ (clampOut C N st.vl).drop N := fun hR =>
-              hy_eq (by rw [← List.take_append_drop N (clampOut C N st.ve),
-                ← List.take_append_drop N (clampOut C N st.vl), hLne, hR])
-            refine ⟨False.elim, fun _ =>
-              ⟨by simp; omega, by simpa [ggmEval, ggmStep] using evalDesc_append he [true],
-                by simpa [ggmEval, ggmStep] using evalDesc_append hl [true], hRne,
-                fun j' hj' hlt => ?_⟩⟩
-            by_cases hlt0 : BitString.binaryValue j' <
-                BitString.binaryValue (st.cur ++ List.replicate (d - st.cur.length) false)
-            · exact hleft j' hj' hlt0
-            · have hpref_L := take_succ_eq_append_false_of_binaryValue_between hclt hj' hlt0 hlt
-              have hj_eq : j' = (st.cur ++ [false]) ++ j'.drop (st.cur.length + 1) := by
-                rw [← hpref_L, List.take_append_drop]
-              have hej : evalDesc C N De j' =
-                  some (ggmEval C N ((clampOut C N st.ve).take N)
-                    (j'.drop (st.cur.length + 1))) := by
-                conv_lhs => rw [hj_eq]
-                exact evalDesc_append heL _
-              have hlj : evalDesc C N Dl j' =
-                  some (ggmEval C N ((clampOut C N st.ve).take N)
-                    (j'.drop (st.cur.length + 1))) := by
-                conv_lhs => rw [hj_eq]
-                rw [evalDesc_append hlL, hLne]
-              have hstar : evalDesc C N Dstar j' =
-                  some (ggmEval C N ((clampOut C N st.ve).take N) (j'.drop (st.cur.length + 1))) :=
-                hor.elim (fun h => h ▸ hej) (fun h => h ▸ hlj)
-              have hcan := (canonicalHistreeDesc_evalDesc_spec hC hf hj'.le hstar).1
-              simp only [hj', Nat.sub_self, buildSubtree, Sum.inl.injEq] at hcan
-              rw [hej, Option.getD_some, hcan]
-    · simp only [Bool.true_or, ↓reduceIte]
-      exact ⟨ih.1, fun h => Bool.noConfusion (hdone.symm.trans h)⟩
+            change (if (ye == yl) = true then _ else if (ye.take N != yl.take N) = true then _
+              else _) = _
+            simp only [beq_eq_false_iff_ne.2 hye, Bool.false_eq_true, ↓reduceIte, bne_iff_ne.2 htk]
+            rfl
+          rw [hres]
+          refine ⟨hpre.trans (List.prefix_append st.cur [false]), hlen_next false,
+            fun _ => hprog_next false, heL, hlL, htk,
+            fun u hu ⟨k, hge, hkl, hbit, hpre_u⟩ => ?_,
+            fun h => Bool.noConfusion (hnd.symm.trans h)⟩
+          have hkl' : k < st.cur.length := by
+            simp only [List.length_append, List.length_singleton] at hkl
+            rcases Nat.lt_succ_iff_lt_or_eq.1 hkl with h | rfl
+            · exact h
+            · rw [List.getD_append_right _ _ _ _ le_rfl] at hbit
+              simp at hbit
+          exact hleft u hu ⟨k, hge, hkl', by rwa [List.getD_append _ _ _ _ hkl'] at hbit,
+            by rwa [List.take_append_of_le_length hkl'.le] at hpre_u⟩
+        · push Not at htk
+          have hbf2 : (ye.take N != yl.take N) = false := by rw [htk, bne_self_eq_false]
+          have hres : descentStep C N d st =
+              { st with cur := st.cur ++ [true], ve := ye.drop N, vl := yl.drop N } := by
+            unfold descentStep
+            simp only [hbf, Bool.false_eq_true, ↓reduceIte]
+            change (if (ye == yl) = true then _ else if (ye.take N != yl.take N) = true then _
+              else _) = _
+            simp only [beq_eq_false_iff_ne.2 hye, Bool.false_eq_true, ↓reduceIte, hbf2]
+            rfl
+          rw [hres]
+          have hdp_ne : ye.drop N ≠ yl.drop N := fun hdp => hye (by
+            rw [← List.take_append_drop N ye, ← List.take_append_drop N yl, htk, hdp])
+          refine ⟨hpre.trans (List.prefix_append st.cur [true]), hlen_next true,
+            fun _ => hprog_next true, evalDesc_append he [true], evalDesc_append hl [true],
+            hdp_ne, fun u hu ⟨k, hge, hkl, hbit, hpre_u⟩ => ?_,
+            fun h => Bool.noConfusion (hnd.symm.trans h)⟩
+          simp only [List.length_append, List.length_singleton] at hkl
+          rcases Nat.lt_succ_iff_lt_or_eq.1 hkl with hkl' | rfl
+          · exact hleft u hu ⟨k, hge, hkl', by rwa [List.getD_append _ _ _ _ hkl'] at hbit,
+              by rwa [List.take_append_of_le_length hkl'.le] at hpre_u⟩
+          · rw [List.take_left] at hpre_u
+            obtain ⟨π, rfl⟩ := hpre_u
+            rw [evalDesc_append heL π, evalDesc_append hlL π, htk]
+
+/-- Terminal specification of `d` iterations of `descentStep` from a root disagreement `rp`:
+the final node `final.cur` has length at most `d` and disagrees between `De` and `Dl`, every
+post-order-earlier node of length at most `d` is in `De`'s domain and agrees between `De` and `Dl`,
+and `final.done` characterizes whether descent stopped early at an internal collision or reached a
+depth-`d` leaf. -/
+theorem descentStep_final_spec {C : List Bool → List Bool} {N d : ℕ}
+    {De Dl : HistreeDesc} {rp ae al : List Bool} (hrp_len : rp.length ≤ d)
+    (he_rp : evalDesc C N De rp = some ae) (hl_rp : evalDesc C N Dl rp = some al)
+    (hne_rp : ae ≠ al)
+    (hbefore_rp : ∀ u : List Bool, (evalDesc C N De u).isSome = true →
+      ¬(rp <+: u) → postOrderLt u rp = true → evalDesc C N De u = evalDesc C N Dl u) :
+    let final := (descentStep C N d)^[d] ⟨false, false, rp, ae, al⟩
+    final.cur.length ≤ d ∧
+    evalDesc C N De final.cur = some final.ve ∧
+    evalDesc C N Dl final.cur = some final.vl ∧
+    final.ve ≠ final.vl ∧
+    (∀ u : List Bool, u.length ≤ d → postOrderLt u final.cur = true →
+      (evalDesc C N De u).isSome = true ∧ evalDesc C N De u = evalDesc C N Dl u) ∧
+    (final.done = true →
+      final.cur.length < d ∧ clampOut C N final.ve = clampOut C N final.vl ∧
+      final.pickEarly = BitString.wordLt final.ve final.vl) ∧
+    (final.done = false → final.cur.length = d) := by
+  dsimp only
+  obtain ⟨hpre, hlen, hprog, he, hl, hne, hleft, hdone⟩ :=
+    descentStep_iterate_inv hrp_len he_rp hl_rp hne_rp d
+  set final := (descentStep C N d)^[d] ⟨false, false, rp, ae, al⟩
+  have hnd_eq : final.done = false → final.cur.length = d := fun hnd => by
+    simpa [Nat.min_eq_left (Nat.le_add_left d rp.length)] using hprog hnd
+  refine ⟨hlen, he, hl, hne, fun u hu_len hlt => ?_, hdone, hnd_eq⟩
+  have hs_e : (evalDesc C N De u).isSome = true :=
+    (isSome_evalDesc_iff u).2
+      (((isSome_evalDesc_iff final.cur).1 (Option.isSome_iff_exists.2 ⟨_, he⟩)).imp_right
+        (postOrderLt_trans hlt))
+  refine ⟨hs_e, ?_⟩
+  by_cases hu_pre : rp <+: u
+  · unfold postOrderLt at hlt
+    simp only [Bool.or_eq_true, List.any_eq_true, List.mem_range, Bool.and_eq_true,
+      List.all_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_true_eq] at hlt
+    rcases hlt with ⟨k, hk, hpref, huk, hfk⟩ | ⟨hall, hlen_lt⟩
+    · have hku : k < u.length := (Nat.lt_min.1 hk).1
+      have hkf : k < final.cur.length := (Nat.lt_min.1 hk).2
+      have hge_rp : rp.length ≤ k := by
+        by_contra hlt_rp
+        push Not at hlt_rp
+        obtain ⟨πu, rfl⟩ := hu_pre
+        obtain ⟨πf, hfeq⟩ := hpre
+        rw [List.getD_append _ _ _ _ hlt_rp] at huk
+        rw [← hfeq, List.getD_append _ _ _ _ hlt_rp] at hfk
+        exact Bool.noConfusion (huk.symm.trans hfk)
+      have htake_eq : final.cur.take k = u.take k := by
+        refine List.ext_getElem
+          (by simp [Nat.min_eq_left hkf.le, Nat.min_eq_left hku.le]) fun j hj _ => ?_
+        have hjk : j < k := by
+          simp only [List.length_take, Nat.min_eq_left hkf.le] at hj
+          exact hj
+        simp only [List.getElem_take]
+        simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hjk.trans hku),
+          List.getElem?_eq_getElem (hjk.trans hkf), Option.getD_some] using (hpref j hjk).symm
+      have huk' : u[k] = false := by
+        simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hku,
+          Option.getD_some] using huk
+      exact hleft u hu_pre ⟨k, hge_rp, hkf, hfk, ⟨u.drop (k + 1), by
+        rw [htake_eq, List.append_assoc, List.singleton_append, ← huk',
+          ← List.drop_eq_getElem_cons hku, List.take_append_drop]⟩⟩
+    · have hdone_t : final.done = true := by
+        cases hd : final.done
+        · have := hnd_eq hd
+          omega
+        · rfl
+      have hpre_fu : final.cur <+: u := ⟨u.drop final.cur.length, by
+        apply List.ext_getElem (by simp; omega)
+        intro j _ _
+        by_cases hj : j < final.cur.length
+        · rw [List.getElem_append_left hj]
+          have h := hall j (by simp [Nat.min_eq_right hlen_lt.le, hj])
+          simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hj.trans hlen_lt),
+            List.getElem?_eq_getElem hj, Option.getD_some] using h.symm
+        · rw [List.getElem_append_right (Nat.le_of_not_lt hj), List.getElem_drop]
+          congr 1
+          omega⟩
+      obtain ⟨suf, rfl⟩ := hpre_fu
+      cases suf with
+      | nil => simp at hlen_lt
+      | cons b rest =>
+        have hstep_eq : ggmStep C N final.ve b = ggmStep C N final.vl b := by
+          unfold ggmStep
+          rw [(hdone hdone_t).2.1]
+        have hcons : final.cur ++ b :: rest = (final.cur ++ [b]) ++ rest := by simp
+        rw [hcons, evalDesc_append (evalDesc_append he [b]) rest,
+          evalDesc_append (evalDesc_append hl [b]) rest]
+        simpa [ggmEval] using congrArg (fun v => some (ggmEval C N v rest)) hstep_eq
+  · refine hbefore_rp u hs_e hu_pre ?_
+    by_cases heq_rf : rp = final.cur
+    · exact heq_rf ▸ hlt
+    · obtain ⟨suf, hsuf⟩ := hpre
+      have hpos : 0 < suf.length :=
+        List.length_pos_iff.2 fun h => heq_rf (by simpa [h] using hsuf)
+      refine postOrderLt_trans hlt ?_
+      rw [← hsuf]
+      unfold postOrderLt
+      rw [Bool.or_eq_true]
+      right
+      simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range, beq_iff_eq,
+        decide_eq_true_eq]
+      refine ⟨fun j hj => List.getD_append _ _ _ _ (by simp at hj; omega), ?_⟩
+      simp
+      omega
 
 private theorem selectDesc_inner_honest {C : List Bool → List Bool} {N d : ℕ}
     (hC : ∀ x, x.length = N → (C x).length = 2 * N)
@@ -2392,63 +2400,79 @@ private theorem selectDesc_inner_honest {C : List Bool → List Bool} {N d : ℕ
   set diff := findFirstDiff C N De Dl
   cases hfound : diff.found
   · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true]
-    obtain ⟨hfe, b, hblen, hCb⟩ := exists_preimage_of_no_diff hC hDe hDl hne hle hfound
+    obtain ⟨hfe, _, hagree, b, hb⟩ := findFirstDiff_not_found_spec hDe hDl hne hle hfound
+    have hb_len : b.length = N := length_of_evalDesc_eq_some hDl hb
+    have hCb : C b = De.vL ++ De.vR := by
+      have heL : evalDesc C N De (De.uPath ++ [false]) = some De.vL :=
+        evalDesc_failed_child (C := C) (N := N) hfe false
+      have heR : evalDesc C N De (De.uPath ++ [true]) = some De.vR :=
+        evalDesc_failed_child (C := C) (N := N) hfe true
+      have hL : some De.vL = some (ggmStep C N b false) := by
+        rw [← heL, hagree _ (Option.isSome_iff_exists.2 ⟨_, heL⟩)]
+        simpa [ggmEval] using evalDesc_append hb [false]
+      have hR : some De.vR = some (ggmStep C N b true) := by
+        rw [← heR, hagree _ (Option.isSome_iff_exists.2 ⟨_, heR⟩)]
+        simpa [ggmEval] using evalDesc_append hb [true]
+      rw [Option.some.inj hL, Option.some.inj hR]
+      unfold ggmStep
+      rw [clampOut_eq (hC b hb_len)]
+      simp [List.take_append_drop]
     rcases hor with rfl | rfl
-    · exact absurd hCb (canonicalHistreeDesc_failed_not_in_range hf hfe b hblen)
+    · exact absurd hCb (canonicalHistreeDesc_failed_not_in_range hf hfe b hb_len)
     · rfl
   · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    have hdiff_props := findFirstDiff_found_spec (C := C) (N := N) hDe hle hfound
-    have hleft_init : ∀ j' : List Bool, j'.length = d →
-        BitString.binaryValue j' <
-          BitString.binaryValue (diff.rp ++ List.replicate (d - diff.rp.length) false) →
-        (evalDesc C N De j').getD [] = f j' := by
-      intro j' hj' hlt
-      obtain ⟨heq, hsome⟩ := evalDesc_eq_left_of_first_diff hle hfound hdiff_props j' hj' hlt
-      obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 hsome
-      have hv_star : evalDesc C N Dstar j' = some v :=
-        hor.elim (fun h => h ▸ hv) (fun h => h ▸ heq.symm.trans hv)
-      rw [hv, Option.getD_some, hleaf_star j' v hj' hv_star]
+    obtain ⟨hrp_le, he_rp, hl_rp, hne_rp, hbefore_rp⟩ :=
+      findFirstDiff_found_spec (C := C) (N := N) hDe hle hfound
+    obtain ⟨_, he, hl, hvne, hbefore_f, hdone, hnd⟩ :=
+      descentStep_final_spec hrp_le he_rp hl_rp hne_rp hbefore_rp
     set final := (descentStep C N d)^[d] ⟨false, false, diff.rp, diff.ae, diff.al⟩
-    obtain ⟨hdone_true, hdone_false⟩ := descentStep_iterate_honest hC hf hDe hDl hne hor
-      hdiff_props.2.2.2 hdiff_props.1 hdiff_props.2.1 hdiff_props.2.2.1 hleft_init d
     cases hfd : final.done
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨hclen, he, hl, hvne, hleft⟩ := hdone_false hfd
-      have hcd : final.cur.length = d := by
-        dsimp only [final] at hclen ⊢
-        rw [hclen, Nat.min_eq_left (Nat.le_add_left d diff.rp.length)]
+      have hcd : final.cur.length = d := hnd hfd
       have hv_eq_f : final.ve = f final.cur ∨ final.vl = f final.cur :=
         hor.elim (fun h => Or.inl (hleaf_star _ _ hcd (h ▸ he)))
           (fun h => Or.inr (hleaf_star _ _ hcd (h ▸ hl)))
       have hleft' : ∀ j' : List Bool, j'.length = d →
           BitString.binaryValue j' < BitString.binaryValue final.cur →
-          (evalDesc C N De j').getD [] = f j' := fun j' hj' hlt => by
-        apply hleft j' hj'
-        have hsub0 : d - final.cur.length = 0 := by omega
-        change BitString.binaryValue j' <
-          BitString.binaryValue (final.cur ++ List.replicate (d - final.cur.length) false)
-        rw [hsub0, List.replicate_zero, List.append_nil]
-        exact hlt
+          (evalDesc C N De j').getD [] = f j' := by
+        intro j' hj' hlt
+        have hpo : postOrderLt j' final.cur = true := by
+          have hw := (wordLt_iff_binaryValue_lt (hj'.trans hcd.symm)).2 hlt
+          unfold postOrderLt
+          unfold BitString.wordLt at hw
+          simpa [hj', hcd] using hw
+        obtain ⟨hsome, heq⟩ := hbefore_f j' hj'.le hpo
+        obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 hsome
+        have hv_star : evalDesc C N Dstar j' = some v :=
+          hor.elim (fun h => h ▸ hv) (fun h => h ▸ heq.symm.trans hv)
+        rw [hv, Option.getD_some, hleaf_star j' v hj' hv_star]
       rw [hres final.cur final.ve final.vl De hcd (length_of_evalDesc_eq_some hDe he)
         (length_of_evalDesc_eq_some hDl hl) hvne hv_eq_f hleft']
       rcases hor with hDe_star | hDl_star
-      · have he_star : evalDesc C N Dstar final.cur = some final.ve := by
-          rw [← hDe_star]
-          exact he
-        have hve_f : final.ve = f final.cur := hleaf_star _ _ hcd he_star
+      · have hve_f : final.ve = f final.cur := hleaf_star _ _ hcd (hDe_star ▸ he)
         simp only [hve_f, decide_true, ↓reduceIte, hDe_star]
-      · have hl_star : evalDesc C N Dstar final.cur = some final.vl := by
-          rw [← hDl_star]
-          exact hl
-        have hve_ne_f : final.ve ≠ f final.cur := (hleaf_star _ _ hcd hl_star) ▸ hvne
+      · have hve_ne_f : final.ve ≠ f final.cur := (hleaf_star _ _ hcd (hDl_star ▸ hl)) ▸ hvne
         simp only [hve_ne_f, decide_false, Bool.false_eq_true, ↓reduceIte, hDl_star]
     · simp only [↓reduceIte]
-      rw [hdone_true hfd]
-      change (if decide (De = Dstar) then De else Dl) = Dstar
+      obtain ⟨hlt_d, hclamp, hpick⟩ := hdone hfd
+      have hve_len : final.ve.length = N := length_of_evalDesc_eq_some hDe he
+      have hvl_len : final.vl.length = N := length_of_evalDesc_eq_some hDl hl
+      rw [clampOut_eq (hC final.ve hve_len), clampOut_eq (hC final.vl hvl_len)] at hclamp
+      have hbv_ne : BitString.binaryValue final.ve ≠ BitString.binaryValue final.vl := fun h =>
+        hvne (BitString.binaryValue_injective_of_length_eq (hve_len.trans hvl_len.symm) h)
+      rw [hpick]
       rcases hor with hDe_star | hDl_star
-      · simp only [hDe_star, decide_true, ↓reduceIte]
-      · have hne' : De ≠ Dstar := hDl_star ▸ hne
-        simp only [decide_eq_false hne', Bool.false_eq_true, ↓reduceIte, hDl_star]
+      · have hmin := (canonicalHistreeDesc_evalDesc_spec hC hf hlt_d.le
+          (by simpa only [← hDe_star, Dstar] using he)).2 hlt_d final.vl hvl_len hclamp.symm
+        rw [(wordLt_iff_binaryValue_lt (hve_len.trans hvl_len.symm)).2 (by omega),
+          ite_eq_left rfl, hDe_star]
+      · have hmin := (canonicalHistreeDesc_evalDesc_spec hC hf hlt_d.le
+          (by simpa only [← hDl_star, Dstar] using hl)).2 hlt_d final.ve hve_len hclamp
+        have hw : BitString.wordLt final.ve final.vl = false :=
+          Bool.eq_false_iff.2 fun hw =>
+            (by omega : ¬BitString.binaryValue final.ve < BitString.binaryValue final.vl)
+              ((wordLt_iff_binaryValue_lt (hve_len.trans hvl_len.symm)).1 hw)
+        rw [hw, ite_eq_right Bool.false_ne_true, hDl_star]
 
 /-- **Master soundness of `selectDesc`** [Li2024]: if `resolveLeaf` identifies the
 honest value `f j` whenever `evalDesc C N De` agrees with `f` on all strictly lex-earlier leaves,
@@ -2697,30 +2721,16 @@ private theorem rootDiffStep_iterate_found_false (C : List Bool → List Bool) (
   | zero => exact ⟨rfl, rfl, rfl⟩
   | succ m ihm =>
     rw [Function.iterate_succ_apply'] at hf ⊢
-    set st := (rootDiffStep C N De Dl)^[m] ⟨0, false, [], [], []⟩
     unfold rootDiffStep at hf ⊢
     dsimp only at hf ⊢
-    by_cases h1 : st.found = true
-    · simp only [h1, ↓reduceIte] at hf
+    split_ifs at hf ⊢ with h1 h2 h3
+    · simp only [h1] at hf
       exact Bool.noConfusion hf
-    · have h1f : st.found = false := Bool.eq_false_iff.2 h1
-      simp only [h1f, Bool.false_eq_true, ↓reduceIte] at hf ⊢
-      by_cases h2 : De.uPath.getD st.step false = true
-      · simp only [h2, ↓reduceIte] at hf ⊢
-        by_cases h3 : (De.leftSeeds.getD ((De.uPath.take st.step).count true) [] !=
-            (evalDesc C N Dl (De.uPath.take st.step ++ [false])).getD []) = true
-        · simp only [h3, ↓reduceIte] at hf
-          exact Bool.noConfusion hf
-        · have h3f : (De.leftSeeds.getD ((De.uPath.take st.step).count true) [] !=
-              (evalDesc C N Dl (De.uPath.take st.step ++ [false])).getD []) = false :=
-            Bool.eq_false_iff.2 h3
-          simp only [h3f, Bool.false_eq_true, ↓reduceIte] at hf ⊢
-          exact ihm h1f
-      · have h2f : De.uPath.getD st.step false = false := Bool.eq_false_iff.2 h2
-        simp only [h2f, Bool.false_eq_true, ↓reduceIte] at hf ⊢
-        exact ihm h1f
+    · exact ihm (Bool.eq_false_iff.2 h1)
+    · exact ihm (Bool.eq_false_iff.2 h1)
 
-private theorem computableInPolyTime_findFirstDiff {γ π : Type} {encIn : γ ↪ List Bool}
+/-- `findFirstDiff` is computable in polynomial time when `C` is. -/
+theorem computableInPolyTime_findFirstDiff {γ π : Type} {encIn : γ ↪ List Bool}
     {encP : π ↪ List Bool} {par : γ → π} {N : γ → ℕ} {De Dl : γ → HistreeDesc}
     {C : π → List Bool → List Bool}
     (hpar : ComputableInPolyTime par encIn encP)
@@ -2810,7 +2820,9 @@ private theorem computableInPolyTime_findFirstDiff {γ π : Type} {encIn : γ �
       (ComputableInPolyTime.ite' (by fun_prop) (by fun_prop)
         (ComputableInPolyTime.ite' (by fun_prop) (by fun_prop) (by fun_prop))))
 
-private theorem computableInPolyTime_descentIterate {γ π : Type} {encIn : γ ↪ List Bool}
+/-- Iterating `descentStep` `d` times from a `RootDiffState` is computable in polynomial time when
+`C` and the initial difference state are. -/
+theorem computableInPolyTime_descentIterate {γ π : Type} {encIn : γ ↪ List Bool}
     {encP : π ↪ List Bool} {par : γ → π} {N d : γ → ℕ} {diffFn : γ → RootDiffState}
     {C : π → List Bool → List Bool}
     (hpar : ComputableInPolyTime par encIn encP)

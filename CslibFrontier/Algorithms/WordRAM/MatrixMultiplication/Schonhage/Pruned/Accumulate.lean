@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.AccumulateStep
 public import CslibFrontier.Computability.WordRAM.Heap
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Complete native accumulation over a distinct parent list
@@ -61,75 +60,69 @@ theorem exec_accumulateLoop {w N capacity : ℕ} (x : Data registers) (input : �
     selected true (x.regs term) (input i)).image fun i => x.regs valueBase + input i)
   let newValue (a : ℕ) :=
     encode (V (a - x.regs valueBase) + B ((a - x.regs valueBase) / 10))
-  let P (j : ℕ) (y : Data registers) : Prop :=
-    y.mem = (written j).piecewise newValue x.mem ∧
-    (∀ i, ¬AccumulateStepLocal i → y.regs i = x.regs i)
-  have houtside (j : ℕ) (y : Data registers) (hj : j ≤ N) (hy : P j y) (a : ℕ)
-      (ha : ¬(Block.mk (x.regs valueBase) capacity).Owns a) : y.mem a = x.mem a := by
+  have houtside (j : ℕ) (m : ℕ → ℕ) (hj : j ≤ N)
+      (hm : m = (written j).piecewise newValue x.mem) (a : ℕ)
+      (ha : ¬(Block.mk (x.regs valueBase) capacity).Owns a) : m a = x.mem a := by
     have hnot : a ∉ written j := by
       rintro h
       obtain ⟨i, hi, rfl⟩ := mem_image.mp h
       have := hcode i ((mem_range.mp (mem_filter.mp hi).1).trans_le hj)
       exact ha (show x.regs valueBase ≤ _ ∧ _ < x.regs valueBase + capacity by omega)
-    simp only [hy.1, Finset.piecewise, hnot, ↓reduceIte]
-  have hread (j : ℕ) (y : Data registers) (hj : j ≤ N) (hy : P j y) (i : ℕ) (hi : i < N) :
-      y.mem (x.regs listBase + i) = input i := by
-    refine (houtside j y hj hy _ fun h => ?_).trans (hinput i hi)
+    simp only [hm, Finset.piecewise, hnot, ↓reduceIte]
+  have hread (j : ℕ) (m : ℕ → ℕ) (hj : j ≤ N)
+      (hm : m = (written j).piecewise newValue x.mem) (i : ℕ) (hi : i < N) :
+      m (x.regs listBase + i) = input i := by
+    refine (houtside j m hj hm _ fun h => ?_).trans (hinput i hi)
     dsimp only [Block.Owns] at h
     rcases hsepSource with hs | hs <;> omega
-  have hstep (y : Data registers) (hy : P (y.regs index) y) (hk : y.regs index < N) :
-      ∃ z, ExecWithin (w + 2) accumulateStep y z 29 ∧ P (y.regs index + 1) z ∧
-        z.regs index = y.regs index + 1 := by
-    obtain ⟨hmem, hf⟩ := hy
-    have hb := hf listBase (by decide)
-    have hv := hf valueBase (by decide)
-    have hcptr := hf childValues (by decide)
-    have ht := hf term (by decide)
-    have hq := hcode (y.regs index) hk
-    have hquot : input (y.regs index) / 10 < capacity := (Nat.div_le_self _ _).trans_lt hq
-    have hnot : x.regs valueBase + input (y.regs index) ∉ written (y.regs index) := by
+  wram_exec [accumulateLoop]
+  wram_loop_count (fun j y => y.mem = (written j).piecewise newValue x.mem)
+    limit N cost 29 [hN]
+  · funext a; simp [written, Finset.piecewise]
+  · intro k hk v m hidx hmem
+    have hq := hcode k hk
+    have hquot : input k / 10 < capacity := (Nat.div_le_self _ _).trans_lt hq
+    have hnot : x.regs valueBase + input k ∉ written k := by
       rintro h
       obtain ⟨j, hj, he⟩ := mem_image.mp h
       have hjk := mem_range.mp (mem_filter.mp hj).1
       exact absurd (hinj (hjk.trans_le hk.le) hk (Nat.add_left_cancel he)) (by omega)
-    have hleft : y.mem (y.regs valueBase + input (y.regs index)) =
-        encode (V (input (y.regs index))) := by
-      simp only [hv, hmem, Finset.piecewise, hnot, ↓reduceIte, hparent _ hk]
-    have hright (hs : selected true (y.regs term) (input (y.regs index))) :
-        y.mem (y.regs childValues + input (y.regs index) / 10) =
-          encode (B (input (y.regs index) / 10)) := by
-      rw [hcptr, houtside (y.regs index) y hk.le ⟨hmem, hf⟩]
-      · exact hchild _ hk (ht ▸ hs)
+    have hleft : m (x.regs valueBase + input k) = encode (V (input k)) := by
+      simp only [hmem, Finset.piecewise, hnot, ↓reduceIte, hparent _ hk]
+    have hright (hs : selected true (x.regs term) (input k)) :
+        m (x.regs childValues + input k / 10) = encode (B (input k / 10)) := by
+      rw [houtside k m hk.le hmem]
+      · exact hchild _ hk hs
       · intro h
         dsimp only [Block.Owns] at h
         rcases hsepChild with hc | hc <;> omega
-    obtain ⟨z, hz, hi, hm, hregs⟩ := exec_accumulateStep (hV _ hk) (hB _ hk) y
-      (input (y.regs index)) (by rw [hb]; exact hread (y.regs index) y hk.le ⟨hmem, hf⟩ _ hk)
-      (by regs_frame) (by regs_frame) (by regs_frame) (fun _ => hleft) hright
-      (hw.of_le (by omega)) (hw.of_le (by rw [hb]; omega))
-      (hw.of_le (by rw [hv]; omega)) (hw.of_le (by rw [hcptr]; omega)) (hw.of_le (by omega))
-    refine ⟨z, hz, ⟨?_, fun i hi => (hregs i hi).trans (hf i hi)⟩, hi⟩
-    have hnext : written (y.regs index + 1) =
-        if selected true (x.regs term) (input (y.regs index)) then
-          insert (x.regs valueBase + input (y.regs index)) (written (y.regs index))
-        else written (y.regs index) := by
-      by_cases hs : selected true (x.regs term) (input (y.regs index)) <;>
+    refine WP.of_spec (exec_accumulateStep (hV _ hk) (hB _ hk) _ (input k)
+      (by wram_simp [hidx]; exact hread k m hk.le hmem _ hk)
+      (by wram_simp [h1]) (by wram_simp [h9]) (by wram_simp [h10])
+      (fun _ => by wram_simp [hleft]) (fun hs => by wram_simp at hs ⊢; exact hright hs)
+      (by fits) (by wram_simp [hidx]; fits)
+      (by wram_simp; fits) (by wram_simp; fits)
+      (by wram_simp [hidx]; fits)) ?_
+    rintro z ⟨hi, hm, -⟩
+    have hnext : written (k + 1) =
+        if selected true (x.regs term) (input k) then
+          insert (x.regs valueBase + input k) (written k)
+        else written k := by
+      by_cases hs : selected true (x.regs term) (input k) <;>
         simp [written, range_add_one, filter_insert, hs]
-    rw [hm, ht, hv, hmem, hnext]
+    refine ⟨le_rfl, by wram_simp [hi, hidx], ?_⟩
+    wram_simp at hm
+    rw [hm, hmem, hnext]
     funext a
-    by_cases hs : selected true (x.regs term) (input (y.regs index)) <;>
-      by_cases he : a = x.regs valueBase + input (y.regs index) <;>
+    by_cases hs : selected true (x.regs term) (input k) <;>
+      by_cases he : a = x.regs valueBase + input k <;>
       simp [hs, he, Finset.piecewise, newValue]
-  refine WP.exists_execWithin ?_
-  wram_exec [accumulateLoop]
-  wram_call (ExecWithin.loop_count P (fun _ hy => (hy.2 count (by decide)).trans hN) hstep
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp; funext a; simp [written, Finset.piecewise], fun i hi => by
-      have hne : i ≠ index := fun h => by subst h; exact hi (by decide)
-      wram_simp [hne]⟩)
-    with y ⟨hIy, hindex⟩
-  exact ⟨by wram_simp; omega, hindex, hIy.1,
-    fun a ha => houtside N y le_rfl hIy a (by simpa only [Block.mem_footprint] using ha),
-    hread N y le_rfl hIy, hIy.2⟩
+  · rintro v m hidx hm
+    refine ⟨by omega, hidx, hm,
+      fun a ha => houtside N m le_rfl hm a (by simpa only [Block.mem_footprint] using ha),
+      hread N m le_rfl hm, fun i hi => ?_⟩
+    rw [Data.havoc_regs_of_preserves (by decide +kernel +revert)]
+    have hne : i ≠ index := fun h => by subst h; exact hi (by decide)
+    wram_simp [hne]
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PrunedQuery

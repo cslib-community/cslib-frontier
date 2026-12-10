@@ -12,6 +12,7 @@ public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Data.Set.Card
 import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Natarajan dimension and Natarajan's lemma
@@ -306,12 +307,8 @@ theorem natarajanSum_succ (n k d : ℕ) :
     natarajanSum (n + 1) k (d + 1) =
       natarajanSum n k (d + 1) + k.choose 2 * natarajanSum n k d := by
   simp only [natarajanSum]
-  rw [sum_range_succ', sum_range_succ' (fun i => n.choose i * k.choose 2 ^ i), mul_sum]
-  simp only [Nat.choose_succ_succ', Nat.choose_zero_right, pow_zero, add_mul, sum_add_distrib]
-  have : ∀ i ∈ range (d + 1), n.choose i * k.choose 2 ^ (i + 1) =
-      k.choose 2 * (n.choose i * k.choose 2 ^ i) := fun i _ => by ring
-  rw [sum_congr rfl this]
-  ring
+  rw [sum_range_succ', sum_range_succ' (fun i => n.choose i * k.choose 2 ^ i)]
+  sum_ring [Nat.choose_succ_succ', Nat.choose_zero_right, pow_zero, pow_succ]
 
 private theorem le_one_add_choose_two (s : ℕ) : s ≤ 1 + s.choose 2 := by
   rcases s with _ | s

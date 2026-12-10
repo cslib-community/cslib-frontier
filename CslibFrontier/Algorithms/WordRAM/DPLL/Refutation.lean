@@ -360,7 +360,6 @@ theorem logConflict_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
   have hmem' := hmem.update_ge (a := T + 4 * N + 2 + log.length) (by omega)
     (clauseAddr φ (φ.findIdx (Falsifies (Trail.lits t))))
   have hlog' := hlog.append_one (clauseAddr φ (φ.findIdx (Falsifies (Trail.lits t))))
-  refine WP.exists_execWithin ?_
   wram_exec * [logConflict]
   wram_call (findLoop_spec (w := w) (Trail.lits t) φ _ N ..) framed [*] with v m ⟨rfl, hptr⟩
   wram_exec * [hptr]
@@ -382,7 +381,6 @@ theorem logBranch_spec (φ : CNF ℕ) (N T : ℕ) (l : Literal ℕ) (t : Trail) 
   have e2 : T + 2 * N + 2 * (t.length + 1) - 2 = T + 2 * N + 2 * t.length := by omega
   have hmem' := hmem.update_ge (a := T + 4 * N + 2 + log.length) (by omega) (T + litCode l)
   have hlog' := hlog.append_one (T + litCode l)
-  refine WP.exists_execWithin ?_
   wram_exec * [logBranch, e2]
   wram_simp [*]
   exact ⟨by simp, by simp; omega⟩
@@ -409,11 +407,10 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
   refine stepDispatch_spec φ N T t x _ _ (stepTimeLog φ N t) _ hs hfit' (by wram_omega) ?_ ?_ ?_
   · intro x' hstat hs' hmem' hregs'
     have hl' : LogAt N T x' log := ⟨(hregs' lg (by decide)).trans hlg, hmem' ▸ hlog⟩
-    refine WP.exists_execWithin (WP.seq ?_)
+    refine WP.exists_execWithin ?_
     wram_call (logConflict_spec (w := w) φ N T t log _ hs' hl' hstat hfit) framed with v₁ m₁
       ⟨⟨-, -, -, -, -, -, -, -, -, -, hmem₁⟩, hlg₁, hlog₁⟩
     have hs₁ : StateAt φ N T (Data.havoc logConflict x' v₁ m₁) t := by wram_simp [*]
-    refine WP.seq ?_
     wram_call (backtrack_spec (w := w) φ N T t _ hs₁ hfit') framed with v₂ m₂ ⟨h₂, hfr₂⟩
     rw [Trail.step_of_status_eq_conflict hstat]
     have hlog₂ : HoldsList (T + 4 * N + 2) (log ++ logOut φ (Trail.lits t)) m₂ :=
@@ -432,8 +429,7 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
       refine ⟨by simp [answerLog, hlen'], ?_⟩
       rw [answerLog, holdsList_cons_iff]
       refine ⟨?_, hlog₂.frame fun a ha _ => by update_simp⟩
-      update_simp
-      exact hz₂'
+      update_simp using hz₂'
     · obtain ⟨-, -, -, -, -, -, -, -, hgo₂, htp₂, hmem₂⟩ := h₂
       wram_exec * [hgo₂]
       refine ⟨by wram_omega, by wram_simp [*]⟩
@@ -443,7 +439,7 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
     exact ⟨by simp only; omega, fun _ h => h⟩
   · intro x' hstat hs' hmem' hregs' hv hun hcode
     have hlg' : x'.regs lg = T + 4 * N + 2 + log.length := (hregs' lg (by decide)).trans hlg
-    refine WP.exists_execWithin (WP.seq ?_)
+    refine WP.exists_execWithin ?_
     wram_call (push_spec (w := w) φ N T _ t _ hs' hcode hv hun hfit')
       framed with v₂ m₂ ⟨⟨-, -, -, -, -, -, -, -, -, htp₂, hmem₂⟩, hfr₂⟩
     have hl₂ : LogAt N T (Data.havoc push x' v₂ m₂) log := by
@@ -537,7 +533,6 @@ theorem solverLog_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c,
   have hm1 : (Data.init (encode N φ) : Data 32).mem 1 = N := by
     rw [Data.init_mem_succ]; rfl
   obtain ⟨hrun, hwords⟩ := run_nodes N φ
-  refine WP.exists_execWithin ?_
   wram_exec * [solverLog, setup, Data.init_regs, Data.init_mem_zero, hm1]
   wram_call (mainLoopLog_spec φ N ((encode N φ).length + 1) _ [] [] _ (Trail.answer φ) ..)
     framed [memAt_init N φ hN, Data.init_regs, List.length_nil, holdsList_nil] with v m ⟨ho, hl⟩

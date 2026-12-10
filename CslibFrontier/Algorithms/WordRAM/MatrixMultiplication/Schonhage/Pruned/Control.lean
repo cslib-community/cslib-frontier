@@ -73,7 +73,6 @@ theorem exec_advance {w : ℕ} (x : Data registers) (h1 : x.regs one = 1)
       y.regs mode = 1 ∧
       y.mem = Function.update x.mem (x.regs frame + 3) (x.regs term + 1) ∧
       (∀ i, ¬AdvanceLocal i → y.regs i = x.regs i) := by
-  refine WP.exists_execWithin ?_
   wram_exec [advance, h1, ht]
   wram_call (exec_storeTerm _ (by wram_simp [h1]) (by wram_simp [h4]) (by wram_simp; exact hf))
     with y ⟨hmode, hmem, hregs⟩
@@ -91,7 +90,6 @@ theorem exec_clearValuesFinish {w : ℕ} (x : Data registers) (h1 : x.regs one =
     ∃ y, ExecWithin w clearValuesFinish x y 5 ∧ y.regs term = 0 ∧ y.regs mode = 1 ∧
       y.mem = Function.update x.mem (x.regs frame + 3) 0 ∧
       (∀ i, ¬AdvanceLocal i → y.regs i = x.regs i) := by
-  refine WP.exists_execWithin ?_
   wram_exec [clearValuesFinish]
   wram_call (exec_storeTerm _ (by wram_simp [h1]) (by wram_simp [h4]) (by wram_simp; exact hf))
     with y ⟨hmode, hmem, hregs⟩

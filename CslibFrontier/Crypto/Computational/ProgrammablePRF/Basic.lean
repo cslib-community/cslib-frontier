@@ -39,7 +39,8 @@ Eurocrypt 2025), stated for uniform strict-PPT adversaries on bit words.
   member from its index.
 * `Cslib.Crypto.FunctionFamily.PreservesLength`: every member maps `outLen n`-bit words to
   `outLen n`-bit words, as the paper's families map `{0,1}^ℓout` to `{0,1}^ℓout`.
-* `Cslib.Crypto.FunctionFamily.RandomToRandom`: δ-random-to-random families (Definition 4.1).
+* `Cslib.Crypto.FunctionFamily.RandomToRandom`: δ-random-to-random families (Definition 4.1), in
+  the chosen-member form.
 * `Cslib.Crypto.xorFamily`: the XOR family `f_Δ(v) = v ⊕ Δ` of Definition 4.2, indexed by `Δ`;
   it preserves length (`xorFamily_preservesLength`) and is `0`-random-to-random.
 * `Cslib.Crypto.ProgrammablePRF.FunctionalProgPrivate`: functional programming privacy
@@ -83,14 +84,17 @@ constructions should state a key-size bound together with privacy.
   `f(U) ≈_δ U` for every `f ∈ F`. Here the distinguisher first chooses the index of `f` (a two-stage
   adversary, with state), then receives `f(u)` for uniform `u` or a fresh uniform word. This is the
   form in which the proof of Theorem 5.3 uses the property (its hybrid `Hyb4 → Hyb5` replaces
-  `f(v)` by a uniform word for the `f` the privacy adversary chose), and it implies the paper's
-  condition for every member chosen by a uniform strict-PPT computation of `1ⁿ`. Against uniform
-  distinguishers it is a stronger hypothesis on a family than the per-member condition. Against
-  the paper's non-uniform distinguishers the two coincide, since the best member and state can be
-  hardwired, provided the per-member condition is read for sequences of members, one per
-  parameter, whose indices have polynomially bounded length, and with one negligible function for
-  each such sequence. So every family satisfying Definition 4.1 in that reading satisfies this
-  one, provided one strict-PPT machine evaluates all its members (`FunctionFamily.IsPPT`).
+  `f(v)` by a uniform word for the `f` the privacy adversary chose). It implies the per-member
+  condition against uniform strict-PPT distinguishers for every sequence of members that a uniform
+  strict-PPT machine computes from `1ⁿ`. Against uniform distinguishers it is a stronger
+  hypothesis on a family than the per-member condition. The
+  per-member condition against the paper's non-uniform distinguishers implies it, since the best
+  member and state can be hardwired: `FunctionFamily.NonuniformRandomToRandom` (in
+  `CslibFrontier.Crypto.Computational.Nonuniform.RandomToRandom`) states Definition 4.1 for
+  sequences of members, one per parameter, whose indices have polynomially bounded length,
+  against distinguishers with polynomially bounded advice, and
+  `FunctionFamily.NonuniformRandomToRandom.randomToRandom` derives this notion from it with the
+  same `δ`, for every family.
 * **Invalid points.** If the adversary's programming point is outside `valid n`, both privacy
   experiments output `false`, the library's convention for malformed challenges.
 * **Deterministic evaluation.** `eval` and `peval` are functions; the paper's syntax allows
@@ -248,7 +252,9 @@ noncomputable def randomToRandomIdealGame {σ : Type} (outLen : ℕ → ℕ)
 chosen by the distinguisher): for every uniform strict-PPT two-stage adversary that first chooses a
 member `f` and then distinguishes `f(U)` from `U` on `outLen n`-bit words, the advantage is at most
 `δ n` plus a negligible function. The paper asks `f(U) ≈_δ U` for each member separately; letting
-the distinguisher choose the member is what the proof of Theorem 5.3 uses (module docstring). -/
+the distinguisher choose the member is what the proof of Theorem 5.3 uses (module docstring). The
+per-member form against distinguishers with advice implies this one
+(`FunctionFamily.NonuniformRandomToRandom.randomToRandom`). -/
 def RandomToRandom (encIndex : Index ↪ List Bool) (F : FunctionFamily Index) (outLen : ℕ → ℕ)
     (δ : ℕ → ℝ≥0) : Prop :=
   ∀ {σ : Type} (encσ : σ ↪ List Bool) (adversary : ℕ → TwoStage Unit Index (List Bool) Bool σ),

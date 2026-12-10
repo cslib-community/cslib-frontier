@@ -14,11 +14,13 @@ import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.TailQuantile
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
@@ -400,10 +402,8 @@ private theorem one_sub_exp_neg_one_le_avg_before_prod {n : ℕ} (i : Fin n) (r 
       _ = ((Finset.univ.filter (fun σ => f σ = S)).card : ℝ) * ∏ j ∈ S, r j := by
             rw [Finset.sum_const, nsmul_eq_mul]
       _ = _ := by rw [card_perm_before_eq i (Finset.mem_powerset.mp hS)]
-  rw [hfiber, Finset.sum_div]
   refine hint_ge.trans_eq ?_
-  rw [hexpand]
-  refine Finset.sum_congr rfl fun S _ => by ring
+  sum_ring [hfiber, hexpand]
 
 /-! ### Existence of a single threshold with overall rejection probability `e⁻¹` -/
 
@@ -436,31 +436,22 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
   have : NeZero n := ⟨hn.ne'⟩
   let finMax : (Fin n → ℝ≥0) → ℝ≥0 := fun x => Finset.univ.sup' Finset.univ_nonempty x
   let ν : PMF ℝ≥0 := (piFin μ).map finMax
-  have hexp_pos : 0 < Real.exp (-1) := Real.exp_pos _
   have hexp_lt1 : Real.exp (-1) < 1 := by
     rw [Real.exp_lt_one_iff]; norm_num
   have hq_pos : (0 : ℝ≥0∞) < ENNReal.ofReal (1 - Real.exp (-1)) :=
     ENNReal.ofReal_pos.mpr (by linarith)
   have hq_le1 : ENNReal.ofReal (1 - Real.exp (-1)) ≤ 1 := by
     rw [← ENNReal.ofReal_one]
-    exact ENNReal.ofReal_le_ofReal (by linarith)
+    exact ENNReal.ofReal_le_ofReal (by linarith [Real.exp_pos (-1)])
   obtain ⟨τ, hgt, hge⟩ := PMF.exists_tail_quantile ν hq_pos hq_le1
-  have h1 : ENNReal.ofReal (1 - Real.exp (-1)) + ENNReal.ofReal (Real.exp (-1)) = 1 := by
-    rw [← ENNReal.ofReal_add (by linarith) hexp_pos.le, sub_add_cancel, ENNReal.ofReal_one]
+  have h1 : ENNReal.ofReal (Real.exp (-1)) = 1 - ENNReal.ofReal (1 - Real.exp (-1)) := by
+    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by linarith), sub_sub_cancel]
   have hIic_ge : ENNReal.ofReal (Real.exp (-1)) ≤ ν.toOuterMeasure (Set.Iic τ) := by
-    have hc := toOuterMeasure_add_compl_ennreal ν (Set.Ioi τ)
-    rw [Set.compl_Ioi] at hc
-    refine ENNReal.le_of_add_le_add_left (a := ENNReal.ofReal (1 - Real.exp (-1)))
-      ENNReal.ofReal_ne_top ?_
-    rw [h1, ← hc]
-    gcongr
+    rw [h1, ← Set.compl_Ioi]
+    exact Probability.PMF.one_sub_le_toOuterMeasure_compl ν (Set.Ioi τ) hgt
   have hIio_le : ν.toOuterMeasure (Set.Iio τ) ≤ ENNReal.ofReal (Real.exp (-1)) := by
-    have hc := toOuterMeasure_add_compl_ennreal ν (Set.Ici τ)
-    rw [Set.compl_Ici] at hc
-    refine ENNReal.le_of_add_le_add_left (a := ν.toOuterMeasure (Set.Ici τ))
-      (toOuterMeasure_ne_top _ _) ?_
-    rw [hc, ← h1]
-    gcongr
+    rw [h1, ← Set.compl_Ici, Probability.PMF.toOuterMeasure_compl]
+    exact tsub_le_tsub_left hge 1
   let g : ℝ → ℝ := fun p =>
     ∏ i : Fin n, (1 - (((μ i).toOuterMeasure (Set.Ioi τ)).toReal + p * (μ i τ).toReal))
   have hg_cont : ContinuousOn g (Set.Icc 0 1) := by
@@ -469,9 +460,7 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
   have hIic_eq (i : Fin n) :
       1 - ((μ i).toOuterMeasure (Set.Ioi τ)).toReal =
         ((μ i).toOuterMeasure (Set.Iic τ)).toReal := by
-    have hadd := toOuterMeasure_toReal_add_compl (μ i) (Set.Ioi τ)
-    rw [Set.compl_Ioi] at hadd
-    linarith
+    rw [← Set.compl_Ioi, Probability.PMF.toOuterMeasure_toReal_compl]
   have hIio_eq (i : Fin n) :
       1 - (((μ i).toOuterMeasure (Set.Ioi τ)).toReal + (μ i τ).toReal) =
         ((μ i).toOuterMeasure (Set.Iio τ)).toReal := by
@@ -724,8 +713,7 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
           (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) * ((τ : ℝ≥0∞) * q (σ k)) =
           (τ : ℝ≥0∞) * ∑ k : Fin n,
             (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) * q (σ k) := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun k _ => by ring
+        sum_ring
       rw [hτ]
       congr 1
       have h1 := sum_before_prod_mul_accept q r hqr σ
@@ -755,11 +743,7 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
         rw [← tsum_fintype (L := SummationFilter.unconditional _)]
         exact (uniformOfFintype (Equiv.Perm (Fin n))).tsum_coe
       rw [hsum1, one_mul]
-    · simp_rw [Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun σ _ => by ring
+    · sum_ring
   have hsurv (i : Fin n) :
       ENNReal.ofReal (1 - Real.exp (-1)) ≤
         ∑ σ : Equiv.Perm (Fin n),
@@ -881,12 +865,8 @@ theorem exists_prophetSecretary_deterministic_bound {n : ℕ} (μ : Fin n → PM
   have havg : secretaryTieExpectedReward τ coin μ =
       ∑ b : Fin n → Bool, piFin (fun _ : Fin n => coin) b *
         secretaryExpectedReward (stopOfCoins τ (List.ofFn b)) μ := by
-    rw [secretaryTieExpectedReward]
-    simp_rw [tieExpectedReward_ofFn_eq_sum_coins, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [secretaryExpectedReward, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun σ _ => by ring
+    sum_ring [secretaryTieExpectedReward, tieExpectedReward_ofFn_eq_sum_coins,
+      secretaryExpectedReward]
   obtain ⟨b, -, hmax⟩ := Finset.exists_max_image (Finset.univ : Finset (Fin n → Bool))
     (fun b => secretaryExpectedReward (stopOfCoins τ (List.ofFn b)) μ) Finset.univ_nonempty
   refine ⟨stopOfCoins τ (List.ofFn b), h.trans ?_⟩

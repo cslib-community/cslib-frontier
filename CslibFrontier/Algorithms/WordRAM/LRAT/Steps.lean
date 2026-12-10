@@ -62,8 +62,7 @@ theorem TableAt.cons {mem : ℕ → ℕ} {T : ℕ} {db : List (ℕ × Clause ℕ
   rcases eq_or_ne i j with rfl | hj
   · refine ⟨fun hn => by simp at hn, fun e he => ?_⟩
     obtain rfl : (i, c) = e := by simpa using he
-    update_simp
-    exact ⟨ha, haT, hfr haT hc⟩
+    update_simp using ⟨ha, haT, hfr haT hc⟩
   · have hfind : ((i, c) :: db).find? (·.1 == j) = db.find? (·.1 == j) := by simp [hj]
     rw [hfind]
     update_simp
@@ -110,13 +109,11 @@ theorem TrailAt.congr {mem : ℕ → ℕ} {T s : ℕ} {t₁ t₂ : List (Literal
 
 theorem Fresh.of_tcell {mem : ℕ → ℕ} {T s : ℕ} (h : Fresh mem T s) (i v : ℕ) :
     Fresh (Function.update mem (tcell T i) v) T s := fun c => by
-  update_simp
-  exact h c
+  update_simp using h c
 
 theorem TrailAt.of_tcell {mem : ℕ → ℕ} {T s : ℕ} {t : List (Literal ℕ)} (h : TrailAt mem T s t)
     (i v : ℕ) : TrailAt (Function.update mem (tcell T i) v) T s t := fun l => by
-  update_simp
-  exact h l
+  update_simp using h l
 
 /-! ### Work -/
 
@@ -201,7 +198,6 @@ theorem rupStep_spec (db : List (ℕ × Clause ℕ)) (i : ℕ) (c : Clause ℕ) 
   rw [holdsList_cons_iff, holdsList_cons_iff, holdsList_append_iff] at hl
   obtain ⟨hli, hlen, hlits, hl⟩ := hl
   simp only [List.length_map] at hl
-  refine WP.exists_execWithin ?_
   wram_exec * [rupStep, hli, hone, hlen]
   wram_call (assumeLoop_spec (w := w) c [] _ M T s) [hone, hT, hst, hlits, hfr.trailAt, hcM, hw]
     with y ⟨hyp, hyoa, hytr, hy1, hyT, hys, hye⟩
@@ -292,7 +288,6 @@ theorem delStep_spec (db : List (ℕ × Clause ℕ)) (ids : List ℕ) (x : Data 
       TableAt y.mem T (db.filter fun e => !ids.contains e.1) ∧ Fresh y.mem T s ∧
       y.regs zero = 0 ∧ y.regs one = 1 ∧ y.regs tbase = T ∧ ∀ a < T, y.mem a = x.mem a := by
   obtain ⟨hlen, hrest⟩ := holdsList_cons_iff.mp hl
-  refine WP.exists_execWithin ?_
   wram_exec * [delStep, hlen, hone]
   wram_call (delLoop_spec (w := w) db ids _ M T s) [hzero, hone, hT, hrest, htab, hfr, hM, hw]
     with y ⟨hyp, hytab, hyfr, hy0, hy1, hyT, hym⟩

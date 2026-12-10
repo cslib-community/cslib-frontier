@@ -139,6 +139,15 @@ private theorem exists_linear_comb_pow_ne_zero {K : Type u} {L : Type v} [Field 
   obtain ⟨m, hm, ham⟩ := ha
   exact ham (hzero ⟨m, hm⟩)
 
+private theorem exists_eq_of_eval_prod_X_sub_C_eq_zero {R ι : Type*} [CommRing R] [IsDomain R]
+    {s : Finset ι} {c : ι → R} {x : R}
+    (h : (∏ k ∈ s, (Polynomial.X - Polynomial.C (c k))).eval x = 0) :
+    ∃ k ∈ s, x = c k := by
+  rw [Polynomial.eval_prod] at h
+  obtain ⟨k, hk, h0⟩ := Finset.prod_eq_zero_iff.mp h
+  simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at h0
+  exact ⟨k, hk, h0⟩
+
 private theorem algEquiv_eq_of_eq_on_adjoin_singleton {K : Type u} {L : Type v}
     [Field K] [Field L] [Algebra K L] [FiniteDimensional K L] {α : L}
     (hadj : IntermediateField.adjoin K ({α} : Set L) = ⊤) {σ τ : L ≃ₐ[K] L}
@@ -146,13 +155,8 @@ private theorem algEquiv_eq_of_eq_on_adjoin_singleton {K : Type u} {L : Type v}
   have htop : Algebra.adjoin K ({α} : Set L) = ⊤ := by
     rw [← IntermediateField.adjoin_simple_toSubalgebra_of_isAlgebraic (IsAlgebraic.of_finite K α),
       hadj, IntermediateField.top_toSubalgebra]
-  refine AlgEquiv.ext fun x => ?_
-  have hx : x ∈ Algebra.adjoin K ({α} : Set L) := htop ▸ Algebra.mem_top
-  refine Algebra.adjoin_induction (fun y hy => ?_) (fun r => ?_)
-    (fun _ _ _ _ ih1 ih2 => by rw [map_add, map_add, ih1, ih2])
-    (fun _ _ _ _ ih1 ih2 => by rw [map_mul, map_mul, ih1, ih2]) hx
-  · rw [Set.mem_singleton_iff.mp hy]; exact hα
-  · rw [σ.commutes, τ.commutes]
+  exact AlgEquiv.ext (AlgHom.congr_fun (AlgHom.ext_of_adjoin_eq_top htop
+    (φ₁ := σ.toAlgHom) (φ₂ := τ.toAlgHom) fun y hy => Set.mem_singleton_iff.mp hy ▸ hα))
 
 private theorem finrank_eq_natDegree_minpoly_of_adjoin_top {K : Type u} {L : Type v}
     [Field K] [Field L] [Algebra K L] [FiniteDimensional K L] {α : L}
@@ -454,9 +458,7 @@ private theorem irreducible_X_pow_sub_C_of_prime {K : Type u} [Field K]
           (algebraMap K S)).IsRoot r := by
         obtain ⟨c, hc⟩ := Polynomial.map_dvd (algebraMap K S) hg₁_dvd
         rw [Polynomial.IsRoot, hc, Polynomial.eval_mul, hrt, zero_mul]
-      rw [Polynomial.IsRoot, hprod_S, Polynomial.eval_prod] at hrt'
-      obtain ⟨j, _, hj⟩ := Finset.prod_eq_zero_iff.mp hrt'
-      simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hj
+      obtain ⟨j, _, hj⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero (hprod_S ▸ hrt')
       exact ⟨j, hj⟩
     have hev0_prod : ∃ s : ℕ,
         algebraMap K S (g₁.coeff 0) = (-1 : S) ^ k * (algebraMap K S ζ) ^ s * α ^ k := by
@@ -629,24 +631,13 @@ theorem kummer_cyclic_dvd_iff {K : Type u} {L : Type v} [Field K] [Field L] [Alg
       have hmap_val : ∀ σ : L ≃ₐ[K] L, ∃ c : Subgroup.zpowers ζu,
           σ α = algebraMap K L c.val.val * α := by
         intro σ
-        have hpow_σ : (σ α) ^ n = α ^ n := by
-          rw [← map_pow, hαn, σ.commutes]
         have hdiv_pow : (σ α / α) ^ n = 1 := by
-          rw [div_pow, hpow_σ, div_self (pow_ne_zero n hα_ne)]
-        have hpoly : (Polynomial.X ^ n - 1 : Polynomial L) =
-            ∏ k ∈ Finset.range n, (Polynomial.X - Polynomial.C ((algebraMap K L ζ) ^ k)) := by
-          have h1 := X_pow_sub_C_eq_prod hζL (by omega) (one_pow n : (1 : L) ^ n = 1)
-          simpa only [map_one, mul_one] using h1
-        have hrt : (∏ k ∈ Finset.range n,
-            (Polynomial.X - Polynomial.C ((algebraMap K L ζ) ^ k))).eval (σ α / α) = 0 := by
-          rw [← hpoly, Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X,
-            Polynomial.eval_one, hdiv_pow, sub_self]
-        rw [Polynomial.eval_prod] at hrt
-        obtain ⟨k, _, hk⟩ := Finset.prod_eq_zero_iff.mp hrt
-        simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hk
+          rw [div_pow, ← map_pow, hαn, σ.commutes, div_self (hαn ▸ pow_ne_zero n hα_ne)]
+        have : NeZero n := ⟨by omega⟩
+        obtain ⟨k, _, hk⟩ := hζL.eq_pow_of_pow_eq_one hdiv_pow
         refine ⟨⟨ζu ^ (k : ℤ), Subgroup.mem_zpowers_iff.mpr ⟨k, rfl⟩⟩, ?_⟩
         dsimp only
-        rw [zpow_natCast, Units.val_pow_eq_pow_val, Units.val_mk0, map_pow, ← hk,
+        rw [zpow_natCast, Units.val_pow_eq_pow_val, Units.val_mk0, map_pow, hk,
           div_mul_cancel₀ _ hα_ne]
       let φ_fun : (L ≃ₐ[K] L) → Subgroup.zpowers ζu := fun σ => (hmap_val σ).choose
       have hφ_spec : ∀ σ : L ≃ₐ[K] L, σ α = algebraMap K L (φ_fun σ).val.val * α :=
@@ -923,12 +914,9 @@ theorem artinSchreierPoly_dichotomy {K : Type u} [Field K] {p : ℕ} [Fact p.Pri
         intro r hr
         have hrt : (g₁.map (algebraMap K S)).IsRoot r :=
           (Polynomial.mem_roots hg₁_mon_S.ne_zero).mp hr
-        have hrt' : ((artinSchreierPoly p a).map (algebraMap K S)).IsRoot r := by
-          obtain ⟨c, hc⟩ := Polynomial.map_dvd (algebraMap K S) hg₁_dvd
-          rw [Polynomial.IsRoot, hc, Polynomial.eval_mul, hrt, zero_mul]
-        rw [Polynomial.IsRoot, hprod_S, Polynomial.eval_prod] at hrt'
-        obtain ⟨j, _, hj⟩ := Finset.prod_eq_zero_iff.mp hrt'
-        simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hj
+        obtain ⟨c, hc⟩ := Polynomial.map_dvd (algebraMap K S) hg₁_dvd
+        obtain ⟨j, _, hj⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero (by
+          rw [← hprod_S, hc, Polynomial.eval_mul, hrt, zero_mul])
         exact ⟨j, hj⟩
       have hsum_roots : (g₁.map (algebraMap K S)).roots.sum =
           algebraMap K S (-g₁.coeff (k - 1)) := by
@@ -992,27 +980,25 @@ theorem artinSchreierPoly_dichotomy {K : Type u} [Field K] {p : ℕ} [Fact p.Pri
       eq_top_iff, ← Polynomial.SplittingField.adjoin_rootSet (K := K) (f := artinSchreierPoly p a)]
     apply Algebra.adjoin_le
     intro r hr
-    rw [Polynomial.mem_rootSet_of_ne hmon.ne_zero] at hr
-    have hrt : ((artinSchreierPoly p a).map (algebraMap K S)).IsRoot r := by
-      rwa [Polynomial.IsRoot, Polynomial.eval_map]
-    rw [Polynomial.IsRoot, hprod_S, Polynomial.eval_prod] at hrt
-    obtain ⟨j, _, hj⟩ := Finset.prod_eq_zero_iff.mp hrt
-    simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hj
+    rw [Polynomial.mem_rootSet_of_ne hmon.ne_zero, Polynomial.aeval_def, ← Polynomial.eval_map,
+      hprod_S] at hr
+    obtain ⟨j, _, hj⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero hr
     rw [hj]
     exact add_mem (Algebra.subset_adjoin (Set.mem_singleton α)) (natCast_mem _ j)
   have hfin : Module.finrank K S = p := by
     rw [finrank_eq_natDegree_minpoly_of_adjoin_top hadj, hmin, hdeg]
   have hshift_ex : ∀ σ : S ≃ₐ[K] S, ∃ j : ZMod p, σ α = α + (j.val : S) := by
     intro σ
-    have hrt : ((artinSchreierPoly p a).map (algebraMap K S)).IsRoot (σ α) := by
-      have h1 : (σ α) ^ p - σ α = algebraMap K S a := by
-        rw [← map_pow, ← map_sub, hα_eq, σ.commutes]
-      simp [Polynomial.IsRoot, artinSchreierPoly, h1]
-    rw [Polynomial.IsRoot, hprod_S, Polynomial.eval_prod] at hrt
-    obtain ⟨j, hj_mem, hj⟩ := Finset.prod_eq_zero_iff.mp hrt
-    simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hj
-    refine ⟨(j : ZMod p), ?_⟩
-    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (Finset.mem_range.mp hj_mem), hj]
+    have h1 : (σ α) ^ p - σ α = algebraMap K S a := by
+      rw [← map_pow, ← map_sub, hα_eq, σ.commutes]
+    obtain ⟨j, hj_mem, hj⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero (x := σ α) (by
+      rw [← hprod_S, Polynomial.eval_map]
+      change Polynomial.eval₂ (algebraMap K S) (σ α)
+        (Polynomial.X ^ p - Polynomial.X - Polynomial.C a) = 0
+      rw [Polynomial.eval₂_sub, Polynomial.eval₂_sub, Polynomial.eval₂_X_pow,
+        Polynomial.eval₂_X, Polynomial.eval₂_C, h1, sub_self])
+    exact ⟨(j : ZMod p), by
+      rw [ZMod.val_natCast, Nat.mod_eq_of_lt (Finset.mem_range.mp hj_mem), hj]⟩
   let ψ_fun : (S ≃ₐ[K] S) → ZMod p := fun σ => (hshift_ex σ).choose
   have hψ_spec : ∀ σ : S ≃ₐ[K] S, σ α = α + ZMod.castHom (dvd_rfl : p ∣ p) S (ψ_fun σ) := by
     intro σ
@@ -1120,11 +1106,8 @@ theorem artin_schreier_cyclic_iff {K : Type u} {L : Type v} [Field K] [Field L]
             (α - algebraMap K L r) = 0 := by
           rw [← artinSchreierPoly_eq_prod (a := (0 : L)) (r := 0) (by simp [zero_pow hp.ne_zero])]
           simp [artinSchreierPoly, hrt]
-        rw [Polynomial.eval_prod] at hy_prod
-        obtain ⟨j, _, hj⟩ := Finset.prod_eq_zero_iff.mp hy_prod
-        simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, zero_add,
-          sub_eq_zero] at hj
-        rw [hj, map_natCast]
+        obtain ⟨j, _, hj⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero hy_prod
+        rw [hj, zero_add, map_natCast]
       rw [map_sub, σ.commutes, hσα] at hfix_y
       have h10 : (1 : L) = 0 := by linear_combination hfix_y
       exact one_ne_zero h10
@@ -1572,22 +1555,15 @@ theorem galois_solvableByRadicals_iff {K : Type u} [Field K] [CharZero K] (f : P
           have hy' : y ^ n = 1 := by
             have h1 := (Polynomial.mem_rootSet_of_ne hxnL_ne).mp hy
             simpa only [map_sub, map_pow, Polynomial.aeval_X, map_one, sub_eq_zero] using h1
-          have hpoly : (Polynomial.X ^ n - 1 : Polynomial E) =
-              ∏ k ∈ Finset.range n, (Polynomial.X - Polynomial.C (ζ ^ k)) := by
-            simpa only [map_one, mul_one] using X_pow_sub_C_eq_prod hζ hn0 (one_pow n)
-          have hrt : (∏ k ∈ Finset.range n, (Polynomial.X - Polynomial.C (ζ ^ k))).eval y = 0 := by
-            rw [← hpoly, Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X,
-              Polynomial.eval_one, hy', sub_self]
-          rw [Polynomial.eval_prod] at hrt
-          obtain ⟨k, _, hk⟩ := Finset.prod_eq_zero_iff.mp hrt
-          simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hk
-          rw [hk, map_pow, map_pow, hζ_eq]
-        refine AlgEquiv.ext fun x => ?_
-        have hx : x ∈ Algebra.adjoin L ((Polynomial.X ^ n - 1 : Polynomial L).rootSet E) := by
-          rw [Polynomial.SplittingField.adjoin_rootSet]; exact Algebra.mem_top
-        exact Algebra.adjoin_induction hroots_eq hL_eq
+          have : NeZero n := ⟨hn0.ne'⟩
+          obtain ⟨k, _, hk⟩ := hζ.eq_pow_of_pow_eq_one hy'
+          rw [← hk, map_pow, map_pow, hζ_eq]
+        exact AlgEquiv.ext fun x => Algebra.adjoin_induction (p := fun y _ => σ y = τ y)
+          hroots_eq hL_eq
           (fun _ _ _ _ ih1 ih2 => by rw [map_add, map_add, ih1, ih2])
-          (fun _ _ _ _ ih1 ih2 => by rw [map_mul, map_mul, ih1, ih2]) hx
+          (fun _ _ _ _ ih1 ih2 => by rw [map_mul, map_mul, ih1, ih2])
+          ((Polynomial.SplittingField.adjoin_rootSet (K := L)
+            (f := Polynomial.X ^ n - 1)) ▸ Algebra.mem_top)
       have : Group.IsSolvable (E ≃ₐ[F₀] E) :=
         Group.isSolvable_of_isSolvable_injective hres_inj
       have hdiv : Module.finrank F₀ E ∣ n := by
@@ -1805,11 +1781,10 @@ private theorem exists_frob_cycle_on_block {p : ℕ} [Fact p.Prime] {κ : Type*}
       simpa only [artinSchreierPoly, map_zero, sub_zero] using h1
     have hrt : (∏ j ∈ Finset.range p, (Polynomial.X - Polynomial.C (0 + (j : κ)))).eval c = 0 := by
       rw [← hpoly, Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X, hc, sub_self]
-    rw [Polynomial.eval_prod] at hrt
-    obtain ⟨j, _, hj⟩ := Finset.prod_eq_zero_iff.mp hrt
-    simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, zero_add,
-      sub_eq_zero] at hj
-    exact ⟨(j : ZMod p), by rw [hj]; simp⟩
+    obtain ⟨j, _, hj⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero hrt
+    refine ⟨(j : ZMod p), ?_⟩
+    rw [hj, zero_add]
+    simp
   have hcoeff_mem : ∀ m : ℕ, h.coeff m ∈ Set.range (algebraMap (ZMod p) κ) := fun m => by
     apply hfixed_mem
     have h1 := congrArg (fun q : Polynomial κ => q.coeff m) hh_frob
@@ -2059,6 +2034,36 @@ private theorem monic_natDegree_one_eq {K : Type*} [Field K] {u : Polynomial K} 
   conv_lhs => rw [hlin]
   rw [map_neg, sub_neg_eq_add]
 
+private theorem exists_galRootPermHom {K L : Type*} [Field K] [Field L] [Algebra K L] {n : ℕ}
+    {f : Polynomial K} (α : Fin n → L) (hα_inj : Function.Injective α)
+    (hfac : f.map (algebraMap K L) = ∏ k : Fin n, (Polynomial.X - Polynomial.C (α k))) :
+    ∃ ρ : (L ≃ₐ[K] L) →* Equiv.Perm (Fin n), ∀ σ k, σ (α k) = α (ρ σ k) := by
+  have hex : ∀ (σ : L ≃ₐ[K] L) (k : Fin n), ∃ j : Fin n, σ (α k) = α j := fun σ k => by
+    have hrt : (f.map (algebraMap K L)).eval (σ (α k)) = 0 := by
+      have h0 : Polynomial.aeval (α k) f = 0 := by
+        rw [Polynomial.aeval_def, ← Polynomial.eval_map, hfac, Polynomial.eval_prod]
+        exact Finset.prod_eq_zero (Finset.mem_univ k) (by simp)
+      rw [Polynomial.eval_map, ← Polynomial.aeval_def, Polynomial.aeval_algHom_apply, h0, map_zero]
+    obtain ⟨j, _, hj⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero (hfac ▸ hrt)
+    exact ⟨j, hj⟩
+  let pf : (L ≃ₐ[K] L) → Fin n → Fin n := fun σ k => (hex σ k).choose
+  have hspec : ∀ σ k, σ (α k) = α (pf σ k) := fun σ k => (hex σ k).choose_spec
+  refine ⟨
+    { toFun := fun σ =>
+        { toFun := pf σ
+          invFun := pf σ⁻¹
+          left_inv := fun k => hα_inj (by
+            rw [← hspec, ← hspec, ← AlgEquiv.mul_apply, inv_mul_cancel, AlgEquiv.one_apply])
+          right_inv := fun k => hα_inj (by
+            rw [← hspec, ← hspec, ← AlgEquiv.mul_apply, mul_inv_cancel, AlgEquiv.one_apply]) }
+      map_one' := Equiv.Perm.ext fun k => hα_inj (by
+        change α (pf 1 k) = α k
+        rw [← hspec, AlgEquiv.one_apply])
+      map_mul' := fun σ τ => Equiv.Perm.ext fun k => hα_inj (by
+        change α (pf (σ * τ) k) = α (pf σ (pf τ k))
+        rw [← hspec, ← hspec, ← hspec, AlgEquiv.mul_apply]) },
+    hspec⟩
+
 end DedekindAndQuinticHelpers
 
 /-- **Dedekind–van der Waerden `mod p` Frobenius Cycle-Type Theorem:** if `f ∈ ℤ[X]` is monic and
@@ -2216,26 +2221,25 @@ theorem dedekind_mod_prime_cycleType (f : Polynomial ℤ) (hf : f.Monic) {p : �
       rw [eq_top_iff]
       intro x _
       obtain ⟨a, rfl⟩ := Ideal.Quotient.mk_surjective x
-      change πA a ∈ Algebra.adjoin (ZMod p) (Set.range αbar)
-      have hmemA : ∀ y : L, y ∈ A →
-          ∀ hy : y ∈ A, πA ⟨y, hy⟩ ∈ Algebra.adjoin (ZMod p) (Set.range αbar) := by
-        intro y hy
-        refine Subring.closure_induction (fun z hz => ?_)
-          (fun _ => by change πA 0 ∈ _; rw [map_zero]; exact zero_mem _)
-          (fun _ => by change πA 1 ∈ _; rw [map_one]; exact one_mem _)
-          (fun z₁ z₂ hz₁ hz₂ ih1 ih2 _ => by
+      have hmemA : ∀ y : L, ∀ hy : y ∈ A,
+          πA ⟨y, hy⟩ ∈ Algebra.adjoin (ZMod p) (Set.range αbar) := fun y hy =>
+        Subring.closure_induction
+          (fun _ hz => by obtain ⟨k, rfl⟩ := hz; exact Algebra.subset_adjoin ⟨k, rfl⟩)
+          (by change πA 0 ∈ _; rw [map_zero]; exact zero_mem _)
+          (by change πA 1 ∈ _; rw [map_one]; exact one_mem _)
+          (fun z₁ z₂ hz₁ hz₂ ih1 ih2 => by
             change πA (⟨z₁, hz₁⟩ + ⟨z₂, hz₂⟩) ∈ _
-            rw [map_add]; exact add_mem (ih1 hz₁) (ih2 hz₂))
-          (fun z hz ih _ => by
+            rw [map_add]
+            exact add_mem ih1 ih2)
+          (fun z hz ih => by
             change πA (-⟨z, hz⟩) ∈ _
-            rw [map_neg]; exact neg_mem (ih hz))
-          (fun z₁ z₂ hz₁ hz₂ ih1 ih2 _ => by
+            rw [map_neg]
+            exact neg_mem ih)
+          (fun z₁ z₂ hz₁ hz₂ ih1 ih2 => by
             change πA (⟨z₁, hz₁⟩ * ⟨z₂, hz₂⟩) ∈ _
-            rw [map_mul]; exact mul_mem (ih1 hz₁) (ih2 hz₂)) hy
-        intro hzA
-        obtain ⟨k, rfl⟩ := hz
-        exact Algebra.subset_adjoin ⟨k, rfl⟩
-      exact hmemA a.val a.property a.property
+            rw [map_mul]
+            exact mul_mem ih1 ih2) hy
+      exact hmemA a.val a.property
     have hκ_int : ∀ y ∈ Set.range αbar, IsIntegral (ZMod p) y := by
       rintro _ ⟨k, rfl⟩
       refine ⟨f.map (Int.castRingHom (ZMod p)), hf.map _, ?_⟩
@@ -2295,40 +2299,14 @@ theorem dedekind_mod_prime_cycleType (f : Polynomial ℤ) (hf : f.Monic) {p : �
       have hinj_on := (Multiset.nodup_map_iff_inj_on (Finset.nodup _)).mp hnd
       intro k₁ k₂ heq
       exact hinj_on k₁ (Finset.mem_univ k₁) k₂ (Finset.mem_univ k₂) heq
-    have hperm_ex :
-        ∀ (σ : L ≃ₐ[ℚ] L) (k : Fin f.natDegree), ∃ j : Fin f.natDegree, σ (α k) = α j := by
-      intro σ k
-      have hrt : (fQ.map (algebraMap ℚ L)).eval (σ (α k)) = 0 := by
-        have h1 : σ (Polynomial.aeval (α k) fQ) = 0 := by
-          rw [Polynomial.aeval_def, ← Polynomial.eval_map, hα_evalL k, map_zero]
-        have h2 : Polynomial.aeval (σ (α k)) fQ = 0 := by
-          simpa only [Polynomial.aeval_algHom_apply] using h1
-        rwa [Polynomial.aeval_def, ← Polynomial.eval_map] at h2
-      rw [hfac_L, Polynomial.eval_prod] at hrt
-      obtain ⟨j, _, hj⟩ := Finset.prod_eq_zero_iff.mp hrt
-      simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hj
-      exact ⟨j, hj⟩
-    let πFun : (L ≃ₐ[ℚ] L) → Fin f.natDegree → Fin f.natDegree :=
-      fun σ k => (hperm_ex σ k).choose
-    have hπFun_spec : ∀ (σ : L ≃ₐ[ℚ] L) (k : Fin f.natDegree), σ (α k) = α (πFun σ k) :=
-      fun σ k => (hperm_ex σ k).choose_spec
-    let πOf : (L ≃ₐ[ℚ] L) → Equiv.Perm (Fin f.natDegree) := fun σ =>
-      { toFun := πFun σ
-        invFun := πFun σ⁻¹
-        left_inv := fun k => hα_inj (by
-          rw [← hπFun_spec, ← hπFun_spec, ← AlgEquiv.mul_apply, inv_mul_cancel, AlgEquiv.one_apply])
-        right_inv := fun k => hα_inj (by
-          rw [← hπFun_spec, ← hπFun_spec, ← AlgEquiv.mul_apply, mul_inv_cancel,
-            AlgEquiv.one_apply]) }
-    have hσ_mem_A : ∀ (σ : L ≃ₐ[ℚ] L) (x : A), σ x.val ∈ A := fun σ x => by
-      refine Subring.closure_induction (fun y hy => ?_)
+    obtain ⟨πOf, hπFun_spec⟩ := exists_galRootPermHom α hα_inj hfac_L
+    have hσ_mem_A : ∀ (σ : L ≃ₐ[ℚ] L) (x : A), σ x.val ∈ A := fun σ x =>
+      Subring.closure_induction
+        (fun _ ⟨k, hk⟩ => hk ▸ hπFun_spec σ k ▸ Subring.subset_closure ⟨πOf σ k, rfl⟩)
         (by rw [map_zero]; exact zero_mem A) (by rw [map_one]; exact one_mem A)
         (fun _ _ _ _ ih1 ih2 => by rw [map_add]; exact add_mem ih1 ih2)
         (fun _ _ ih => by rw [map_neg]; exact neg_mem ih)
         (fun _ _ _ _ ih1 ih2 => by rw [map_mul]; exact mul_mem ih1 ih2) x.property
-      obtain ⟨k, rfl⟩ := hy
-      rw [hπFun_spec σ k]
-      exact Subring.subset_closure ⟨πFun σ k, rfl⟩
     let σA : (L ≃ₐ[ℚ] L) → (A ≃+* A) := fun σ =>
       { toFun := fun x => ⟨σ x.val, hσ_mem_A σ x⟩
         invFun := fun x => ⟨σ⁻¹ x.val, hσ_mem_A σ⁻¹ x⟩
@@ -2449,13 +2427,10 @@ theorem dedekind_mod_prime_cycleType (f : Polynomial ℤ) (hf : f.Monic) {p : �
         congr 1
         exact RingHom.ext_int _ _
       rw [eval_pow_char_eq_eval_pow hmap_frob θu.val, hQZ_root_θ, zero_pow hp.ne_zero]
-    have hprod_eval : (∏ σ : L ≃ₐ[ℚ] L, (θu.val ^ p - πA (σA σ y))) = 0 := by
-      dsimp only [QA] at hQZ_root_θp
-      rw [Polynomial.map_prod, Polynomial.eval_prod] at hQZ_root_θp
-      simpa only [Polynomial.map_sub, Polynomial.map_X, Polynomial.map_C, Polynomial.eval_sub,
-        Polynomial.eval_X, Polynomial.eval_C] using hQZ_root_θp
-    obtain ⟨σ, _, hσ_eq⟩ := Finset.prod_eq_zero_iff.mp hprod_eval
-    have hπ_σy : πA (σA σ y) = θu.val ^ p := (sub_eq_zero.mp hσ_eq).symm
+    have hQA_map : QA.map πA = ∏ σ : L ≃ₐ[ℚ] L, (Polynomial.X - Polynomial.C (πA (σA σ y))) := by
+      simp only [QA, Polynomial.map_prod, Polynomial.map_sub, Polynomial.map_X, Polynomial.map_C]
+    obtain ⟨σ, _, hσ_eq⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero (hQA_map ▸ hQZ_root_θp)
+    have hπ_σy : πA (σA σ y) = θu.val ^ p := hσ_eq.symm
     have hσ_pres : ∀ a ∈ 𝔪, σA σ a ∈ 𝔪 := by
       have hmap_in : ∀ z : A, z ∈ Ideal.map (σA σ⁻¹).toRingHom 𝔪 → σA σ z ∈ 𝔪 := by
         intro z hz
@@ -2883,62 +2858,23 @@ theorem abel_ruffini_quinticPoly_unsolvable :
       have h := hα_root t
       rw [Polynomial.aeval_def, ← Polynomial.eval_map, hmapL] at h
       exact h)
-  have hact_ex : ∀ (σ : L0 ≃ₐ[ℚ] L0) (k : Fin quinticIntPoly.natDegree),
-      ∃ j : Fin quinticIntPoly.natDegree, σ (α k) = α j := by
-    intro σ k
-    have hrt : ((quinticIntPoly.map (Int.castRingHom ℚ)).map (algebraMap ℚ L0)).eval (σ (α k)) =
-        0 := by
-      have h1 : σ (Polynomial.aeval (α k) (quinticIntPoly.map (Int.castRingHom ℚ))) = 0 := by
-        have h := hα_root k
-        rw [Polynomial.aeval_def, ← Polynomial.eval_map, hmapL] at h
-        rw [Polynomial.aeval_def, ← Polynomial.eval_map, h, map_zero]
-      have h2 : Polynomial.aeval (σ (α k)) (quinticIntPoly.map (Int.castRingHom ℚ)) = 0 := by
-        simpa only [Polynomial.aeval_algHom_apply] using h1
-      rwa [Polynomial.aeval_def, ← Polynomial.eval_map] at h2
-    rw [hfacL, Polynomial.eval_prod] at hrt
-    obtain ⟨j, _, hj⟩ := Finset.prod_eq_zero_iff.mp hrt
-    simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hj
-    exact ⟨j, hj⟩
-  let ρFun : (L0 ≃ₐ[ℚ] L0) → Fin quinticIntPoly.natDegree → Fin quinticIntPoly.natDegree :=
-    fun σ k => (hact_ex σ k).choose
-  have hρ_spec : ∀ σ k, σ (α k) = α (ρFun σ k) := fun σ k => (hact_ex σ k).choose_spec
-  let ρ : (L0 ≃ₐ[ℚ] L0) →* Equiv.Perm (Fin quinticIntPoly.natDegree) :=
-    { toFun := fun σ =>
-        { toFun := ρFun σ
-          invFun := ρFun σ⁻¹
-          left_inv := fun k => hα_inj (by
-            rw [← hρ_spec, ← hρ_spec, ← AlgEquiv.mul_apply, inv_mul_cancel, AlgEquiv.one_apply])
-          right_inv := fun k => hα_inj (by
-            rw [← hρ_spec, ← hρ_spec, ← AlgEquiv.mul_apply, mul_inv_cancel, AlgEquiv.one_apply]) }
-      map_one' := Equiv.Perm.ext fun k => hα_inj (by
-        change α (ρFun 1 k) = α k
-        rw [← hρ_spec, AlgEquiv.one_apply])
-      map_mul' := fun σ τ => Equiv.Perm.ext fun k => hα_inj (by
-        change α (ρFun (σ * τ) k) = α (ρFun σ (ρFun τ k))
-        rw [← hρ_spec, ← hρ_spec, ← hρ_spec, AlgEquiv.mul_apply]) }
+  obtain ⟨ρ, hρ_spec⟩ := exists_galRootPermHom α hα_inj hfacL
   have hρ_inj : Function.Injective ρ := by
     intro σ τ hst
-    have hα_eq : ∀ k, σ (α k) = τ (α k) := fun k => by
-      have hk := congrArg (fun π : Equiv.Perm _ => π k) hst
-      change ρFun σ k = ρFun τ k at hk
-      rw [hρ_spec σ k, hρ_spec τ k, hk]
     have hroot_eq : ∀ x ∈ (quinticIntPoly.map (Int.castRingHom ℚ)).rootSet L0, σ x = τ x := by
       intro x hx
       have hx' := (Polynomial.mem_rootSet_of_ne (quinticIntPoly_monic.map _).ne_zero).mp hx
-      rw [Polynomial.aeval_def, ← Polynomial.eval_map, hfacL, Polynomial.eval_prod] at hx'
-      obtain ⟨k, _, hk⟩ := Finset.prod_eq_zero_iff.mp hx'
-      simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hk
-      rw [hk, hα_eq k]
-    refine AlgEquiv.ext fun x => ?_
-    have hx : x ∈ Algebra.adjoin ℚ ((quinticIntPoly.map (Int.castRingHom ℚ)).rootSet L0) := by
-      rw [Polynomial.SplittingField.adjoin_rootSet]; exact Algebra.mem_top
-    exact Algebra.adjoin_induction hroot_eq (fun r => by rw [σ.commutes, τ.commutes])
-      (fun _ _ _ _ ih1 ih2 => by rw [map_add, map_add, ih1, ih2])
-      (fun _ _ _ _ ih1 ih2 => by rw [map_mul, map_mul, ih1, ih2]) hx
+      rw [Polynomial.aeval_def, ← Polynomial.eval_map, hfacL] at hx'
+      obtain ⟨k, _, hk⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero hx'
+      rw [hk, hρ_spec σ k, hρ_spec τ k, congrArg (fun π : Equiv.Perm _ => π k) hst]
+    exact AlgEquiv.ext (AlgHom.congr_fun (AlgHom.ext_of_adjoin_eq_top
+      (Polynomial.SplittingField.adjoin_rootSet (K := ℚ)
+        (f := quinticIntPoly.map (Int.castRingHom ℚ)))
+      (φ₁ := σ.toAlgHom) (φ₂ := τ.toAlgHom) hroot_eq))
   have hρ_σ5 : ρ σ₅ = π₅ := Equiv.Perm.ext fun k =>
-    hα_inj (by change α (ρFun σ₅ k) = α (π₅ k); rw [← hρ_spec, hσ₅_act k])
+    hα_inj ((hρ_spec σ₅ k).symm.trans (hσ₅_act k))
   have hρ_σ23 : ρ σ₂₃ = π₂₃ := Equiv.Perm.ext fun k =>
-    hα_inj (by change α (ρFun σ₂₃ k) = α (π₂₃ k); rw [← hρ_spec, hσ₂₃_act k])
+    hα_inj ((hρ_spec σ₂₃ k).symm.trans (hσ₂₃_act k))
   have hπ5_ct' : π₅.cycleType = {5} := by
     rw [hπ₅_ct]
     have hd : (quinticIntPoly.map (Int.castRingHom (ZMod 3))).natDegree = 5 := by
@@ -3236,66 +3172,48 @@ theorem solvableQuinticPoly_solvable_and_f20 :
       ∃ α ∈ (solvableQuinticPoly.map (algebraMap ℚ L)).roots.toFinset,
       ∃ β ∈ (solvableQuinticPoly.map (algebraMap ℚ L)).roots.toFinset, α ≠ β :=
     Finset.one_lt_card.mp (by omega)
-  have hα5 : α ^ 5 = 2 := by
-    have hr := (Polynomial.mem_roots hmap_ne).mp (Multiset.mem_toFinset.mp hα_mem)
-    simpa only [solvableQuinticPoly, Polynomial.IsRoot, Polynomial.map_sub, Polynomial.map_pow,
-      Polynomial.map_X, Polynomial.map_ofNat, Polynomial.eval_sub, Polynomial.eval_pow,
-      Polynomial.eval_X, Polynomial.eval_ofNat, sub_eq_zero] using hr
-  have hβ5 : β ^ 5 = 2 := by
-    have hr := (Polynomial.mem_roots hmap_ne).mp (Multiset.mem_toFinset.mp hβ_mem)
-    simpa only [solvableQuinticPoly, Polynomial.IsRoot, Polynomial.map_sub, Polynomial.map_pow,
-      Polynomial.map_X, Polynomial.map_ofNat, Polynomial.eval_sub, Polynomial.eval_pow,
-      Polynomial.eval_X, Polynomial.eval_ofNat, sub_eq_zero] using hr
+  have hroot5 : ∀ x ∈ (solvableQuinticPoly.map (algebraMap ℚ L)).roots.toFinset, x ^ 5 = 2 :=
+    fun x hx => by
+      have hr := (Polynomial.mem_roots hmap_ne).mp (Multiset.mem_toFinset.mp hx)
+      simpa only [solvableQuinticPoly, Polynomial.IsRoot, Polynomial.map_sub, Polynomial.map_pow,
+        Polynomial.map_X, Polynomial.map_ofNat, Polynomial.eval_sub, Polynomial.eval_pow,
+        Polynomial.eval_X, Polynomial.eval_ofNat, sub_eq_zero] using hr
+  have hα5 : α ^ 5 = 2 := hroot5 α hα_mem
+  have hβ5 : β ^ 5 = 2 := hroot5 β hβ_mem
   have hα_ne : α ≠ 0 := fun h0 => by
     rw [h0, zero_pow (by decide)] at hα5
     exact (by norm_num : (0 : L) ≠ 2) hα5
   set ζ : L := β / α
   have hζ5 : ζ ^ 5 = 1 := by
-    dsimp only [ζ]; rw [div_pow, hβ5, hα5, div_self (by norm_num)]
-  have hζ_ne1 : ζ ≠ 1 := fun h1 => hαβ_ne (by
-    dsimp only [ζ] at h1
-    exact ((div_eq_one_iff_eq hα_ne).mp h1).symm)
+    dsimp only [ζ]
+    rw [div_pow, hβ5, hα5, div_self (by norm_num)]
+  have hζ_ne1 : ζ ≠ 1 := fun h1 => hαβ_ne ((div_eq_one_iff_eq hα_ne).mp h1).symm
   have hζ_prim : IsPrimitiveRoot ζ 5 :=
     IsPrimitiveRoot.mk_of_lt ζ (by decide) hζ5 fun k hk1 hk5 hk => by
       have hcop : Nat.Coprime k 5 :=
         ((by decide : Nat.Prime 5).coprime_iff_not_dvd.mpr fun hd => by
-          have := Nat.le_of_dvd hk1 hd; omega).symm
-      have hord : orderOf ζ ∣ 5 := orderOf_dvd_of_pow_eq_one hζ5
-      have hord_dvd_k : orderOf ζ ∣ k := orderOf_dvd_of_pow_eq_one hk
-      have hord1 : orderOf ζ = 1 := by
-        have := Nat.dvd_gcd hord_dvd_k hord
-        rw [hcop] at this
-        exact Nat.dvd_one.mp this
+          have := Nat.le_of_dvd hk1 hd
+          omega).symm
+      have hord1 : orderOf ζ = 1 := Nat.dvd_one.mp <|
+        hcop ▸ Nat.dvd_gcd (orderOf_dvd_of_pow_eq_one hk) (orderOf_dvd_of_pow_eq_one hζ5)
       exact hζ_ne1 (orderOf_eq_one_iff.mp hord1)
-  have hζ_cyclo : ζ ^ 4 + ζ ^ 3 + ζ ^ 2 + ζ + 1 = 0 := by
-    have hmul : (ζ - 1) * (ζ ^ 4 + ζ ^ 3 + ζ ^ 2 + ζ + 1) = 0 := by
-      calc (ζ - 1) * (ζ ^ 4 + ζ ^ 3 + ζ ^ 2 + ζ + 1) = ζ ^ 5 - 1 := by ring
-        _ = 0 := by rw [hζ5, sub_self]
-    exact (mul_eq_zero.mp hmul).resolve_left (sub_ne_zero.mpr hζ_ne1)
+  have hζ_cyclo : ζ ^ 4 + ζ ^ 3 + ζ ^ 2 + ζ + 1 = 0 :=
+    (mul_eq_zero.mp (by linear_combination hζ5 :
+      (ζ - 1) * (ζ ^ 4 + ζ ^ 3 + ζ ^ 2 + ζ + 1) = 0)).resolve_left (sub_ne_zero.mpr hζ_ne1)
   -- `finrank ℚ L = 20`: `5 ∣ finrank` (via `α`), `4 ∣ finrank` (via `ζ`),
   -- and `L = ℚ(ζ, α)` has `finrank ≤ 20`:
   have h5_dvd : 5 ∣ Module.finrank ℚ L := by
-    have hminα : minpoly ℚ α = solvableQuinticPoly := by
-      symm
-      refine minpoly.eq_of_irreducible_of_monic hirr5 ?_ (by unfold solvableQuinticPoly; monicity!)
-      simp [solvableQuinticPoly, hα5, map_ofNat]
-    have hfinα : Module.finrank ℚ (IntermediateField.adjoin ℚ ({α} : Set L)) = 5 := by
-      rw [IntermediateField.adjoin.finrank (IsIntegral.of_finite ℚ α), hminα, hdeg5]
-    exact ⟨Module.finrank (IntermediateField.adjoin ℚ ({α} : Set L)) L, by
-      rw [← hfinα, Module.finrank_mul_finrank]⟩
+    rw [← hdeg5, congrArg Polynomial.natDegree (minpoly.eq_of_irreducible_of_monic (A := ℚ) (x := α)
+      hirr5 (by simp [solvableQuinticPoly, hα5, map_ofNat])
+      (by unfold solvableQuinticPoly; monicity!))]
+    exact minpoly.degree_dvd (IsIntegral.of_finite ℚ α)
   have h4_dvd : 4 ∣ Module.finrank ℚ L := by
     let Φ5 : Polynomial ℚ :=
       Polynomial.X ^ 4 + Polynomial.X ^ 3 + Polynomial.X ^ 2 + Polynomial.X + 1
-    have hΦ5_mon : Φ5.Monic := by dsimp only [Φ5]; monicity!
     have hΦ5_deg : Φ5.natDegree = 4 := by dsimp only [Φ5]; compute_degree!
-    have hminζ : minpoly ℚ ζ = Φ5 := by
-      symm
-      refine minpoly.eq_of_irreducible_of_monic irreducible_cyclo5_rat ?_ hΦ5_mon
-      simp [Φ5, hζ_cyclo]
-    have hfinζ : Module.finrank ℚ (IntermediateField.adjoin ℚ ({ζ} : Set L)) = 4 := by
-      rw [IntermediateField.adjoin.finrank (IsIntegral.of_finite ℚ ζ), hminζ, hΦ5_deg]
-    exact ⟨Module.finrank (IntermediateField.adjoin ℚ ({ζ} : Set L)) L, by
-      rw [← hfinζ, Module.finrank_mul_finrank]⟩
+    rw [← hΦ5_deg, minpoly.eq_of_irreducible_of_monic (A := ℚ) (x := ζ) (p := Φ5)
+      irreducible_cyclo5_rat (by simp [Φ5, hζ_cyclo]) (by dsimp only [Φ5]; monicity!)]
+    exact minpoly.degree_dvd (IsIntegral.of_finite ℚ ζ)
   have h20_dvd : 20 ∣ Module.finrank ℚ L :=
     (show Nat.Coprime 4 5 by decide).mul_dvd_of_dvd_of_dvd h4_dvd h5_dvd
   have hgen_L : Algebra.adjoin ℚ ({α, ζ} : Set L) = ⊤ := by
@@ -3304,79 +3222,38 @@ theorem solvableQuinticPoly_solvable_and_f20 :
     intro r hr
     have hprod_L : solvableQuinticPoly.map (algebraMap ℚ L) =
         ∏ k ∈ Finset.range 5, (Polynomial.X - Polynomial.C (ζ ^ k * α)) := by
-      have hsub2 : solvableQuinticPoly.map (algebraMap ℚ L) =
-          Polynomial.X ^ 5 - Polynomial.C (2 : L) := by
-        simp [solvableQuinticPoly, Polynomial.C_ofNat]
-      rw [hsub2]
+      rw [show solvableQuinticPoly.map (algebraMap ℚ L) = Polynomial.X ^ 5 - Polynomial.C (2 : L)
+        by simp [solvableQuinticPoly, Polynomial.C_ofNat]]
       exact X_pow_sub_C_eq_prod hζ_prim (by decide) hα5
     have hrt : (solvableQuinticPoly.map (algebraMap ℚ L)).eval r = 0 := by
       have h1 := (Polynomial.mem_rootSet_of_ne hirr5.ne_zero).mp hr
       rwa [Polynomial.aeval_def, ← Polynomial.eval_map] at h1
-    rw [hprod_L, Polynomial.eval_prod] at hrt
-    obtain ⟨k, _, hk⟩ := Finset.prod_eq_zero_iff.mp hrt
-    simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hk
+    obtain ⟨k, _, hk⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero (hprod_L ▸ hrt)
     rw [hk]
     exact mul_mem (pow_mem (Algebra.subset_adjoin (Or.inr rfl)) k)
       (Algebra.subset_adjoin (Or.inl rfl))
   -- Build injective homomorphism `ψ : Gal(L / ℚ) →* FrobeniusGroup20`:
-  have hζ_act : ∀ σ : L ≃ₐ[ℚ] L, ∃ a : (ZMod 5)ˣ, σ ζ = ζ ^ a.val.val := by
-    intro σ
-    have hpow : (σ ζ) ^ 5 = 1 := by rw [← map_pow, hζ5, map_one]
-    have hpoly : (Polynomial.X ^ 5 - 1 : Polynomial L) =
-        ∏ k ∈ Finset.range 5, (Polynomial.X - Polynomial.C (ζ ^ k)) := by
-      simpa only [map_one, mul_one] using X_pow_sub_C_eq_prod hζ_prim (by decide) (one_pow 5)
-    have hrt : (∏ k ∈ Finset.range 5, (Polynomial.X - Polynomial.C (ζ ^ k))).eval (σ ζ) = 0 := by
-      rw [← hpoly, Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X,
-        Polynomial.eval_one, hpow, sub_self]
-    rw [Polynomial.eval_prod] at hrt
-    obtain ⟨k, hk_mem, hk⟩ := Finset.prod_eq_zero_iff.mp hrt
-    simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hk
-    have hk_ne0 : k ≠ 0 := fun h0 => by
-      rw [h0, pow_zero] at hk
-      exact hζ_ne1 (σ.injective (by rw [hk, map_one]))
-    have hk_lt : k < 5 := Finset.mem_range.mp hk_mem
+  have hζ_act : ∀ σ : L ≃ₐ[ℚ] L, ∃ a : (ZMod 5)ˣ, σ ζ = ζ ^ a.val.val := fun σ => by
+    obtain ⟨k, hk_lt, hk⟩ := hζ_prim.eq_pow_of_pow_eq_one (ξ := σ ζ)
+      (by rw [← map_pow, hζ5, map_one])
+    have hk_ne0 : k ≠ 0 := fun h0 => hζ_ne1 (σ.injective (by rw [← hk, h0, pow_zero, map_one]))
     have : Fact (Nat.Prime 5) := ⟨by decide⟩
-    have hkz_ne : (k : ZMod 5) ≠ 0 := by
-      intro h0
-      have hdvd := (ZMod.natCast_eq_zero_iff k 5).mp h0
-      have := Nat.le_of_dvd (by omega) hdvd
+    have hkz_ne : (k : ZMod 5) ≠ 0 := fun h0 => by
+      have := Nat.le_of_dvd (by omega) ((ZMod.natCast_eq_zero_iff k 5).mp h0)
       omega
-    refine ⟨Units.mk0 (k : ZMod 5) hkz_ne, ?_⟩
-    simp only [Units.val_mk0, ZMod.val_natCast, Nat.mod_eq_of_lt hk_lt, hk]
-  have hα_act : ∀ σ : L ≃ₐ[ℚ] L, ∃ b : ZMod 5, σ α = ζ ^ b.val * α := by
-    intro σ
-    have hpow : (σ α / α) ^ 5 = 1 := by
-      rw [div_pow, ← map_pow, hα5, map_ofNat, div_self (by norm_num)]
-    have hpoly : (Polynomial.X ^ 5 - 1 : Polynomial L) =
-        ∏ k ∈ Finset.range 5, (Polynomial.X - Polynomial.C (ζ ^ k)) := by
-      simpa only [map_one, mul_one] using X_pow_sub_C_eq_prod hζ_prim (by decide) (one_pow 5)
-    have hrt : (∏ k ∈ Finset.range 5,
-        (Polynomial.X - Polynomial.C (ζ ^ k))).eval (σ α / α) = 0 := by
-      rw [← hpoly, Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X,
-        Polynomial.eval_one, hpow, sub_self]
-    rw [Polynomial.eval_prod] at hrt
-    obtain ⟨k, hk_mem, hk⟩ := Finset.prod_eq_zero_iff.mp hrt
-    simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hk
-    refine ⟨(k : ZMod 5), ?_⟩
-    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (Finset.mem_range.mp hk_mem), ← hk,
-      div_mul_cancel₀ _ hα_ne]
+    exact ⟨Units.mk0 (k : ZMod 5) hkz_ne, by
+      simp only [Units.val_mk0, ZMod.val_natCast, Nat.mod_eq_of_lt hk_lt, hk]⟩
+  have hα_act : ∀ σ : L ≃ₐ[ℚ] L, ∃ b : ZMod 5, σ α = ζ ^ b.val * α := fun σ => by
+    obtain ⟨k, hk_lt, hk⟩ := hζ_prim.eq_pow_of_pow_eq_one (ξ := σ α / α)
+      (by rw [div_pow, ← map_pow, hα5, map_ofNat, div_self (by norm_num)])
+    exact ⟨(k : ZMod 5), by
+      rw [ZMod.val_natCast, Nat.mod_eq_of_lt hk_lt, hk, div_mul_cancel₀ _ hα_ne]⟩
   have hζ_pow_mod : ∀ m : ℕ, ζ ^ m = ζ ^ (m % 5) := fun m => by
     conv_lhs => rw [← Nat.div_add_mod m 5, pow_add, pow_mul, hζ5, one_pow, one_mul]
-  have hζ_pow_inj : ∀ a b : ZMod 5, ζ ^ a.val = ζ ^ b.val → a = b := by
-    have hlt_absurd : ∀ a b : ZMod 5, a.val < b.val → ζ ^ a.val = ζ ^ b.val → False := by
-      intro a b hlt heq
-      have hdiff : ζ ^ (b.val - a.val) = 1 := by
-        apply mul_left_cancel₀ (pow_ne_zero a.val (hζ_prim.ne_zero (by decide)))
-        rw [← pow_add, Nat.add_sub_of_le (le_of_lt hlt), mul_one, heq]
-      have hdvd := hζ_prim.dvd_of_pow_eq_one _ hdiff
-      have := Nat.le_of_dvd (by omega) hdvd
-      have := b.val_lt; omega
-    intro a b heq
-    by_contra hne
-    have hval_ne : a.val ≠ b.val := fun h => hne (ZMod.val_injective 5 h)
-    rcases lt_or_gt_of_ne hval_ne with hlt | hgt
-    · exact hlt_absurd a b hlt heq
-    · exact hlt_absurd b a hgt heq.symm
+  have hζ_pow_inj : ∀ a b : ZMod 5, ζ ^ a.val = ζ ^ b.val → a = b := fun a b heq =>
+    ZMod.val_injective 5 (hζ_prim.injOn_pow
+      (Finset.mem_coe.mpr (Finset.mem_range.mpr a.val_lt))
+      (Finset.mem_coe.mpr (Finset.mem_range.mpr b.val_lt)) heq)
   let ψ : (L ≃ₐ[ℚ] L) →* FrobeniusGroup20 :=
     { toFun := fun σ => ⟨(hζ_act σ).choose, (hα_act σ).choose⟩
       map_one' := by
@@ -3415,26 +3292,24 @@ theorem solvableQuinticPoly_solvable_and_f20 :
           have h4' : ζ ^ (hα_act (σ * τ)).choose.val =
               ζ ^ ((hα_act σ).choose.val + (hζ_act σ).choose.val.val * (hα_act τ).choose.val) := by
             apply mul_right_cancel₀ hα_ne
-            rw [← h4, pow_add]; ring
+            rw [← h4, pow_add]
+            ring
           change ζ ^ (hα_act (σ * τ)).choose.val =
             ζ ^ ((hα_act σ).choose + (hζ_act σ).choose.val * (hα_act τ).choose).val
           rw [h4', hζ_pow_mod, ZMod.val_add, ZMod.val_mul, Nat.add_mod_mod] }
   have hψ_inj : Function.Injective ψ := by
     intro σ τ hst
     have hζ_eq : σ ζ = τ ζ := by
-      have ha : (hζ_act σ).choose = (hζ_act τ).choose := congrArg FrobeniusGroup20.scale hst
-      rw [(hζ_act σ).choose_spec, (hζ_act τ).choose_spec, ha]
+      have hsc : (hζ_act σ).choose = (hζ_act τ).choose := congrArg FrobeniusGroup20.scale hst
+      rw [(hζ_act σ).choose_spec, (hζ_act τ).choose_spec, hsc]
     have hα_eq : σ α = τ α := by
-      have hb : (hα_act σ).choose = (hα_act τ).choose := congrArg FrobeniusGroup20.shift hst
-      rw [(hα_act σ).choose_spec, (hα_act τ).choose_spec, hb]
-    refine AlgEquiv.ext fun x => ?_
-    have hx : x ∈ Algebra.adjoin ℚ ({α, ζ} : Set L) := hgen_L ▸ Algebra.mem_top
-    refine Algebra.adjoin_induction (fun y hy => ?_) (fun r => by rw [σ.commutes, τ.commutes])
-      (fun _ _ _ _ ih1 ih2 => by rw [map_add, map_add, ih1, ih2])
-      (fun _ _ _ _ ih1 ih2 => by rw [map_mul, map_mul, ih1, ih2]) hx
-    rcases hy with rfl | hy2
-    · exact hα_eq
-    · rw [Set.mem_singleton_iff.mp hy2]; exact hζ_eq
+      have hsh : (hα_act σ).choose = (hα_act τ).choose := congrArg FrobeniusGroup20.shift hst
+      rw [(hα_act σ).choose_spec, (hα_act τ).choose_spec, hsh]
+    exact AlgEquiv.ext (AlgHom.congr_fun (AlgHom.ext_of_adjoin_eq_top hgen_L
+      (φ₁ := σ.toAlgHom) (φ₂ := τ.toAlgHom) fun y hy => by
+        rcases hy with rfl | hy2
+        · exact hα_eq
+        · exact Set.mem_singleton_iff.mp hy2 ▸ hζ_eq))
   have hfin_le20 : Module.finrank ℚ L ≤ 20 := by
     rw [← IsGalois.card_aut_eq_finrank]
     have : Fintype (L ≃ₐ[ℚ] L) := Fintype.ofFinite _

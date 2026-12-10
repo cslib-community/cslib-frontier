@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Compact Oracle Step Semantics for Commit-Challenge-First UC Zero-Knowledge
@@ -83,15 +84,9 @@ private theorem fcomVal_runFrom_liftParty_query_bind {κ : ℕ} {C : Finset (Fin
       (liftParty (ProbOracleComp.query (spec := partySpec 2 (ValComInput E) (ValComOutput E))
         (i, cx) >>= k)) fc =
       (corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom (liftParty (k r)) fc' := by
-  have hq : (corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom
-      (liftParty (ProbOracleComp.query (spec := partySpec 2 (ValComInput E) (ValComOutput E))
-        (i, cx))) fc = pure (r, fc') := by
-    rw [liftParty_query]
-    erw [Machine.runFrom_query, corruptRouter_handle_inl_of_notMem _ _ hi]
-    change ProbOracleComp.sample (pure (ValComState.stepInput 1 i cx fc)) = _
-    rw [h]; rfl
-  rw [liftParty_bind]
-  erw [Machine.runFrom_bind, hq, pure_bind]
+  uc_norm [corruptRouter_handle_inl_of_notMem _ _ hi]
+  change (ProbOracleComp.sample (pure (ValComState.stepInput 1 i cx fc)) >>= _) = _
+  uc_norm [h]
 
 private theorem fzkMembership_runFrom_liftNet_backdoor_bind {κ : ℕ} {C : Finset (Fin 2)} {α : Type}
     (bq : ZKBackdoor X) (sf : ZKState X) {r : Option X} {sf' : ZKState X}
@@ -102,8 +97,7 @@ private theorem fzkMembership_runFrom_liftNet_backdoor_bind {κ : ℕ} {C : Fins
       (corruptRouter C ((fzkMembership cfg.rel).toProtocol κ C)).runFrom
         (liftNet (k (.inr r))) sf' := by
   refine runFrom_liftNet_bind_of_pure _ k ?_
-  simp only [liftNet, Machine.liftRightProgram_query]
-  erw [Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map]
+  uc_norm [corruptRouter_handle_inr_inr]
   change (fun p => (Sum.inr p.1, p.2)) <$>
     ProbOracleComp.sample (((fzkMembership cfg.rel).onBackdoor bq).run sf) = _
   rw [h]; rfl
@@ -137,19 +131,26 @@ def ensureProverRespVal (κ : ℕ)
   | .idle => (none, .idle)
   | .ready x w => (none, .ready x w)
 
-/-- Closed-form one-step PMF oracle kernel of the real execution `sigmaZKProtocol cfg`. -/
-noncomputable def realStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
-    [DecidableEq Z] (κ : ℕ) (C : Finset (Fin 2)) (q : ExecQ W X T E Z) (s : RealState cfg κ) :
-    PMF (ExecSpec W X T E Z q × RealState cfg κ) :=
+/-- Parametric one-step PMF oracle kernel for real-world Sigma-ZK executions, parameterized by the
+prover state type `PState`, initial/ready constructors, and commit/response transition helpers. -/
+noncomputable abbrev realStepOf [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
+    [DecidableEq Z] {PState : Type} (isIdle : PState → Bool) (mkReady : X → W → PState)
+    (ensureCommit : PState → ValComState E → PMF (Option (X × T) × PState))
+    (ensureResp : PState → ValComState E → Option Z × PState)
+    (κ : ℕ) (C : Finset (Fin 2)) (q : ExecQ W X T E Z)
+    (s : (PState × ZKVerifierState X T E) × ValComState E) :
+    PMF (ExecSpec W X T E Z q × ((PState × ZKVerifierState X T E) × ValComState E)) :=
   let ((p, v), fc) := s
   match q with
   | .inl (i, inp) =>
     if i ∈ C then PMF.pure (none, s)
     else if i = 0 then
-      match inp, p with
-      | .prove x w, .idle =>
-        if cfg.rel w x then PMF.pure (none, ((.ready x w, v), fc)) else PMF.pure (none, s)
-      | _, _ => PMF.pure (none, s)
+      match inp with
+      | .prove x w =>
+        if isIdle p then
+          if cfg.rel w x then PMF.pure (none, ((mkReady x w, v), fc)) else PMF.pure (none, s)
+        else PMF.pure (none, s)
+      | _ => PMF.pure (none, s)
     else
       match inp, v with
       | .query, .done (some x) => PMF.pure (some (.verified x), s)
@@ -163,7 +164,7 @@ noncomputable def realStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inl .readCommit)) =>
     if (0 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.commitMsg none)), s)
-    else (ensureProverCommitPMF cfg κ p fc).map fun mp =>
+    else (ensureCommit p fc).map fun mp =>
       (.inr (.inl (.commitMsg mp.1)), ((mp.2, v), fc))
   | .inr (.inr (.inl (.deliverCommit x t))) =>
     if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), s)
@@ -171,14 +172,14 @@ noncomputable def realStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T
       | .committed e =>
         if (0 : Fin 2) ∈ C then
           PMF.pure (.inr (.inl .ack), ((p, .opened e x t), ValComState.applyOpen fc))
-        else (ensureProverCommitPMF cfg κ p fc).map fun mp =>
+        else (ensureCommit p fc).map fun mp =>
           if mp.1 = some (x, t) then
             (.inr (.inl .ack), ((mp.2, .opened e x t), ValComState.applyOpen fc))
           else (.inr (.inl .ack), ((mp.2, .committed e), fc))
       | _ => PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inl .readResp)) =>
     if (0 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.respMsg none)), s)
-    else let mp := ensureProverRespVal cfg κ p fc
+    else let mp := ensureResp p fc
       PMF.pure (.inr (.inl (.respMsg mp.1)), ((mp.2, v), fc))
   | .inr (.inr (.inl (.deliverResp z))) =>
     if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), s)
@@ -187,7 +188,7 @@ noncomputable def realStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T
         if (0 : Fin 2) ∈ C then
           let out := if (cfg.proto κ).verify x t e z then some x else none
           PMF.pure (.inr (.inl .ack), ((p, .done out), fc))
-        else let mp := ensureProverRespVal cfg κ p fc
+        else let mp := ensureResp p fc
           if mp.1 = some z then
             let out := if (cfg.proto κ).verify x t e z then some x else none
             PMF.pure (.inr (.inl .ack), ((mp.2, .done out), fc))
@@ -196,6 +197,13 @@ noncomputable def realStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T
   | .inr (.inr (.inr rq)) =>
     let res := ValComState.stepRouted 1 C rq fc
     PMF.pure (.inr (.inr res.1), ((p, v), res.2))
+
+/-- Closed-form one-step PMF oracle kernel of the real execution `sigmaZKProtocol cfg`. -/
+noncomputable def realStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
+    [DecidableEq Z] (κ : ℕ) (C : Finset (Fin 2)) (q : ExecQ W X T E Z) (s : RealState cfg κ) :
+    PMF (ExecSpec W X T E Z q × RealState cfg κ) :=
+  realStepOf cfg (fun | .idle => true | _ => false) .ready
+    (ensureProverCommitPMF cfg κ) (ensureProverRespVal cfg κ) κ C q s
 
 private theorem closeEval_ensureProverCommitPMF_bind {κ : ℕ} {C : Finset (Fin 2)} {α : Type}
     (h0 : (0 : Fin 2) ∉ C) (p : ZKProverState W X T (cfg.proto κ).State Z)
@@ -217,12 +225,8 @@ private theorem closeEval_ensureProverCommitPMF_bind {κ : ℕ} {C : Finset (Fin
       rw [fcomVal_runFrom_liftParty_query_bind h0 .query _ fc rfl]
       cases ValComState.receiverView fc with
       | none => simp only [PMF.pure_map]; rfl
-      | some _ =>
-        erw [closeEval_runFrom_liftParty_sample_bind]; rw [PMF.map_comp]; rfl
-  rw [liftParty_bind]
-  erw [Machine.runFrom_bind]
-  simp only [Machine.closeEval_bind]
-  rw [hc]; erw [PMF.bind_map]; rfl
+      | some _ => uc_norm
+  uc_norm [hc]
 
 private theorem runFrom_ensureProverResp_bind {κ : ℕ} {C : Finset (Fin 2)} {α : Type}
     (h0 : (0 : Fin 2) ∉ C) (p : ZKProverState W X T (cfg.proto κ).State Z)
@@ -244,8 +248,7 @@ private theorem runFrom_ensureProverResp_bind {κ : ℕ} {C : Finset (Fin 2)} {�
       cases ValComState.receiverView fc with
       | none => rfl
       | some o => cases o <;> rfl
-  rw [liftParty_bind]
-  erw [Machine.runFrom_bind, hr, pure_bind]
+  uc_norm [hr]
 
 private theorem realOracle_inr_inr [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
     [DecidableEq Z] (κ : ℕ) (C : Finset (Fin 2)) (q : SigmaZKFullNetQ X T E Z)
@@ -255,11 +258,9 @@ private theorem realOracle_inr_inr [DecidableRel cfg.rel] [DecidableEq X] [Decid
       (Machine.closeEval ((corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom
         (((hybridWrap (sigmaZKHybrid cfg κ C)).handle (.inr q)).run (p, v)) fc)).map
         fun ((r, pv'), fc') => (.inr r, (pv', fc')) := by
-  dsimp only [realOracle]
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, Machine.closeEval_map]
+  uc_norm [realOracle, corruptRouter_handle_inr_inr]
   dsimp only [sigmaZKProtocol, compose, Machine.comp, StateT.run]
-  erw [Machine.closeEval_map, PMF.map_comp]; rfl
+  uc_norm
 
 private theorem realOracle_outer [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
     [DecidableEq Z] (κ : ℕ) (C : Finset (Fin 2)) (oq : SigmaZKNetQ X T Z)
@@ -272,8 +273,7 @@ private theorem realOracle_outer [DecidableRel cfg.rel] [DecidableEq X] [Decidab
   rw [realOracle_inr_inr]
   change (Machine.closeEval ((corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom
     (liftParty ((Sum.inl <$> (sigmaZKHybrid cfg κ C).handle (.inr oq)).run (p, v))) fc)).map _ = _
-  erw [StateT.run_map, liftParty_map, Machine.runFrom_map, Machine.closeEval_map, PMF.map_comp]
-  rfl
+  uc_norm
 
 private theorem pmf_map_bind_eq_map {α β γ : Type} (μ : PMF α) (g : α → PMF β)
     (f : β → γ) (h : α → γ) (heq : ∀ a, (g a).map f = PMF.pure (h a)) :
@@ -287,15 +287,17 @@ private theorem realOracle_eq_realStep [DecidableRel cfg.rel] [DecidableEq X] [D
   rcases s with ⟨⟨p, v⟩, fc⟩
   rcases q with ⟨i, inp⟩ | (⟨i, inp⟩ | (oq | rq))
   · by_cases hi : i ∈ C
-    · simp only [realOracle, realStep, hi, ↓reduceIte, corruptRouter_handle_inl_of_mem _ _ hi]
+    · simp only [realOracle, realStep, realStepOf, hi, ↓reduceIte,
+        corruptRouter_handle_inl_of_mem _ _ hi]
       rfl
-    · simp only [realOracle, realStep, hi, ↓reduceIte, corruptRouter_handle_inl_of_notMem _ _ hi]
+    · simp only [realOracle, realStep, realStepOf, hi, ↓reduceIte,
+        corruptRouter_handle_inl_of_notMem _ _ hi]
       fin_cases i
       · simp only [Fin.zero_eta, Fin.isValue, ↓reduceIte] at hi ⊢
         simp only [sigmaZKProtocol, compose, Machine.comp, hybridWrap, sigmaZKHybrid, StateT.run,
           hi, ↓reduceIte]
         cases inp <;> cases p <;> try rfl
-        dsimp only
+        simp only [↓reduceIte]
         split_ifs <;> rfl
       · simp only [Fin.mk_one, Fin.isValue, Fin.reduceEq, ↓reduceIte] at hi ⊢
         simp only [sigmaZKProtocol, compose, Machine.comp, hybridWrap, sigmaZKHybrid, StateT.run,
@@ -306,14 +308,14 @@ private theorem realOracle_eq_realStep [DecidableRel cfg.rel] [DecidableEq X] [D
           | idle | committed _ | opened _ _ _ => rfl
           | done ox => cases ox <;> rfl
   · by_cases hi : i ∈ C
-    · simp only [realOracle, realStep, corruptRouter_handle_inr_inl_of_mem _ _ hi]
+    · simp only [realOracle, realStep, realStepOf, corruptRouter_handle_inr_inl_of_mem _ _ hi]
       fin_cases i <;> simp only [Fin.zero_eta, Fin.mk_one, Fin.isValue] at hi ⊢ <;>
         simp only [sigmaZKProtocol, compose, Machine.comp, hybridWrap, sigmaZKHybrid, StateT.run,
           hi, ↓reduceIte, Fin.reduceEq] <;> rfl
-    · simp only [realOracle, realStep, corruptRouter_handle_inr_inl_of_notMem _ _ hi]
+    · simp only [realOracle, realStep, realStepOf, corruptRouter_handle_inr_inl_of_notMem _ _ hi]
       rfl
   · rw [realOracle_outer]
-    cases oq <;> dsimp only [realStep, sigmaZKHybrid, StateT.run] <;>
+    cases oq <;> dsimp only [realStep, realStepOf, sigmaZKHybrid, StateT.run] <;>
       (split <;> [exact PMF.pure_map _ _; skip])
     · cases v <;> dsimp only <;>
         [skip; exact PMF.pure_map _ _; exact PMF.pure_map _ _; exact PMF.pure_map _ _]
@@ -344,10 +346,7 @@ private theorem realOracle_eq_realStep [DecidableRel cfg.rel] [DecidableEq X] [D
       rw [runFrom_ensureProverResp_bind cfg ‹_›]
       split_ifs <;> exact PMF.pure_map _ _
   · rw [realOracle_inr_inr]
-    dsimp only [hybridWrap, realStep]
-    erw [StateT.run_lift, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query]
-    simp only [Machine.runFrom_pure, Machine.closeEval_bind, Machine.closeEval_map,
-      Machine.closeEval_pure, PMF.bind_map, PMF.map_bind]
+    uc_norm [hybridWrap, realStep, realStepOf]
     have hstep : Machine.closeEval
         (((corruptRouter C ((fcomVal 1 E).toProtocol κ C)).handle (.inr rq)).run fc) =
         PMF.pure (ValComState.stepRouted 1 C rq fc) := by
@@ -361,9 +360,7 @@ private theorem realOracle_eq_realStep [DecidableRel cfg.rel] [DecidableEq X] [D
           rfl
       · rw [corruptRouter_handle_inr_inr]
         rfl
-    rw [hstep]
-    erw [PMF.pure_bind]
-    exact PMF.pure_map _ _
+    uc_norm [hstep]
 
 /-- Closed-form PMF of `simEnsureTranscript` evaluated against `fzkMembership` state `sf`. -/
 noncomputable def simEnsureTranscriptPMF (simComp : ℕ → X → E → ProbComp (T × Z))
@@ -507,10 +504,9 @@ private theorem closeEval_simEnsureTranscriptPMF_bind {simComp : ℕ → X → E
           | some x =>
             rw [closeEval_runFrom_liftNet_sample_pure, PMF.map_comp]
             rfl
-  simp only [liftNet, Machine.liftRightProgram_bind]
-  erw [Machine.runFrom_bind]
-  simp only [Machine.closeEval_bind]
-  rw [← liftNet, ht]; erw [PMF.bind_map]; rfl
+  uc_norm
+  erw [ht]
+  uc_norm
 
 private theorem fzkMembership_onBackdoor_corruptProve_eq (x : X) (sf : ZKState X) :
     ((fzkMembership cfg.rel).onBackdoor (.corruptProve x)).run sf =

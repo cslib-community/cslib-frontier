@@ -616,29 +616,8 @@ private theorem computableInPolyTime_bchEvalList :
       (fun p : ℕ × List Bool => bchEvalList p.1 p.2)
       (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
       Turing.MultiTapeTM.encBool := by
-  open Turing.MultiTapeTM ComputableInPolyTime in
-  have hsynd : ComputableInPolyTime
-      (fun p : ℕ × List Bool => (List.range p.1).all (bchSyndromeZero p.2))
-      (encProd encUnary encBits) encBool := by
-    have hproj : ComputableInPolyTime (fun q : (ℕ × List Bool) × ℕ => (q.1.2, q.2))
-        (encProd (encProd encUnary encBits) encUnary) (encProd encBits encUnary) := by fun_prop
-    have hcheck : ComputableInPolyTime
-        (fun q : (ℕ × List Bool) × ℕ => bchSyndromeZero q.1.2 q.2)
-        (encProd (encProd encUnary encBits) encUnary) encBool := by
-      simpa only [Function.comp_def] using computableInPolyTime_bchSyndromeZero.comp hproj
-    exact allWithInput (encA := encUnary) (by fun_prop) hcheck
-  have hpar : ComputableInPolyTime
-      (fun p : ℕ × List Bool => decide (p.2.count true % 2 = 0))
-      (encProd encUnary encBits) encBool := by fun_prop
-  have hlt : ComputableInPolyTime
-      (fun p : ℕ × List Bool => decide (p.2.length < 2))
-      (encProd encUnary encBits) encBool := by fun_prop
-  have heq : (fun p : ℕ × List Bool => bchEvalList p.1 p.2) =
-      fun p => if decide (p.2.length < 2) then false
-        else decide (p.2.count true % 2 = 0) && (List.range p.1).all (bchSyndromeZero p.2) :=
-    funext fun p => by simp only [bchEvalList, decide_eq_true_eq]
-  rw [heq]
-  exact hlt.ite' (const false) (bool_and.comp (hpar.prod hsynd))
+  have _ := computableInPolyTime_bchSyndromeZero
+  polytime [bchEvalList]
 
 /-- **Polynomial-time decidability**: if `t` is unary-to-unary polynomial-time computable, then
 `muxBchEvalLang t ∈ P Turing.MultiTapeTM.encBits`. -/

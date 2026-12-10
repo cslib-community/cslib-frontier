@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Bonami
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Holder
 import CslibFrontier.Probability.KWiseIndependent.TugOfWar
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -110,18 +111,12 @@ theorem lpNorm_two_le_exp_mul_lpNorm {p : ℝ} (hp₀ : 0 < p) (hp₂ : p ≤ 2)
     have hBpos := hpos (2 + ε) (by positivity)
     set B := 𝔼 x, |f x| ^ (2 + ε) with hB
     have hlog1 : Real.log m ≤
-        ε / (2 + ε - p) * Real.log A + (1 - ε / (2 + ε - p)) * Real.log B := by
-      have := Real.log_le_log hmpos hhol
-      rwa [Real.log_mul (Real.rpow_pos_of_pos hApos _).ne' (Real.rpow_pos_of_pos hBpos _).ne',
-        Real.log_rpow hApos, Real.log_rpow hBpos] at this
+        ε / (2 + ε - p) * Real.log A + (1 - ε / (2 + ε - p)) * Real.log B := by real_log [hhol]
     have hbon := lpNorm_le_sqrt_pow_mul_lpNorm_two (q := 2 + ε) (by linarith only [hε]) hf
     rw [lpNorm, lpNorm_two, ← hB, ← hm] at hbon
     have hlog2 : (2 + ε)⁻¹ * Real.log B ≤ k * (Real.log (1 + ε) / 2) + Real.log m / 2 := by
-      have := Real.log_le_log (Real.rpow_pos_of_pos hBpos _) hbon
-      rwa [Real.log_rpow hBpos,
-        Real.log_mul (pow_pos (Real.sqrt_pos.2 (by linarith only [hε])) _).ne'
-          (Real.sqrt_pos.2 hmpos).ne', Real.log_pow, Real.log_sqrt (by linarith only [hε]),
-        Real.log_sqrt hmpos.le, show 2 + ε - 1 = 1 + ε by ring] at this
+      rw [show 2 + ε - 1 = 1 + ε by ring] at hbon
+      real_log [hbon]
     have hlog3 : Real.log (1 + ε) ≤ ε := by
       linarith only [Real.log_le_sub_one_of_pos (by positivity : 0 < 1 + ε)]
     have h1 : (2 + ε - p) * Real.log m ≤ ε * Real.log A + (2 - p) * Real.log B := by
@@ -147,9 +142,8 @@ theorem lpNorm_two_le_exp_mul_lpNorm {p : ℝ} (hp₀ : 0 < p) (hp₂ : p ≤ 2)
       field_simp; ring
     rw [e, le_div_iff₀ hp₀]
     linarith only [hkey]
-  rw [lpNorm_two, ← hm, lpNorm, ← hA, Real.sqrt_eq_rpow, Real.rpow_def_of_pos hmpos,
-    Real.rpow_def_of_pos hApos, ← Real.exp_add]
-  exact Real.exp_le_exp.2 hlogm
+  rw [lpNorm_two, ← hm, lpNorm, ← hA]
+  real_log [hlogm]
 
 /-- **The `L^1`–`L^2` comparison for low-degree functions**: if `f` has degree at most `k`, then
 `‖f‖_2 ≤ e ^ k ‖f‖_1` [O'Donnell, Theorem 9.22][ODonnell2014]. -/
@@ -195,18 +189,12 @@ theorem dens_le_exp_neg_mul_rpow {k : ℕ} {f : (ι → Bool) → ℝ} (hf : f �
   have hspos : 0 < s := Real.rpow_pos_of_pos ht0 _
   have hlogs : Real.log s = 2 / k * Real.log t := Real.log_rpow ht0 _
   -- `log t ≥ (k / 2) log (2 e)`, so `s ≥ 2 e`
-  have hlogt : k / 2 * Real.log (2 * Real.exp 1) ≤ Real.log t := by
-    have := Real.log_le_log (pow_pos (Real.sqrt_pos.2 h2e) k) ht
-    rwa [Real.log_pow, Real.log_sqrt h2e.le, ← mul_div_assoc, mul_div_right_comm] at this
+  have hlogt : k / 2 * Real.log (2 * Real.exp 1) ≤ Real.log t := by real_log [ht]
   set q := s / Real.exp 1 with hq
   have hqpos : 0 < q := div_pos hspos he
-  have hlogq : Real.log q = 2 / k * Real.log t - 1 := by
-    rw [hq, Real.log_div hspos.ne' he.ne', hlogs, Real.log_exp]
-  have hq2 : 2 ≤ q := by
-    rw [← Real.log_le_log_iff two_pos hqpos, hlogq, le_sub_iff_add_le, div_mul_eq_mul_div,
-      le_div_iff₀ hkpos]
-    rw [Real.log_mul two_ne_zero he.ne', Real.log_exp] at hlogt
-    linarith only [hlogt]
+  have hlogq : Real.log q = 2 / k * Real.log t - 1 := by real_log [hq, hlogs]
+  have h1 : k / 2 * Real.log q - Real.log t = -(k / 2) := by rw [hlogq]; field_simp; ring
+  have hq2 : 2 ≤ q := by real_log [h1, hlogt]
   -- Markov's inequality for `|f| ^ q`
   set D := (dens ({x | t * N ≤ |f x|} : Finset (ι → Bool)) : ℝ)
   have hbon := lpNorm_le_sqrt_pow_mul_lpNorm_two hq2 hf
@@ -226,22 +214,8 @@ theorem dens_le_exp_neg_mul_rpow {k : ℕ} {f : (ι → Bool) → ℝ} (hf : f �
   · rw [← hD0]; positivity
   -- take logarithms
   have hq1 : 0 < q - 1 := by linarith only [hq2]
-  have hlog := Real.log_le_log (by positivity) hmain
-  rw [Real.log_mul (by positivity) hDpos.ne', Real.log_rpow (by positivity),
-    Real.log_rpow (by positivity), Real.log_mul ht0.ne' hf0.ne',
-    Real.log_mul (by positivity) hf0.ne', Real.log_pow, Real.log_sqrt hq1.le] at hlog
-  have hlq : Real.log (q - 1) ≤ Real.log q := Real.log_le_log hq1 (by linarith only [])
-  -- `log D ≤ q (k / 2 log (q - 1) - log t) ≤ q (k / 2 log q - log t) = -(k / 2) q`
-  have hkey : Real.log D ≤ -(k / 2 * q) := by
-    have h1 : k / 2 * Real.log q - Real.log t = -(k / 2) := by rw [hlogq]; field_simp; ring
-    have h2 : q * (k * (Real.log (q - 1) / 2)) ≤ q * (k / 2 * Real.log q) := by
-      have hk := mul_le_mul_of_nonneg_left hlq (by positivity : (0 : ℝ) ≤ k / 2)
-      exact mul_le_mul_of_nonneg_left (by linarith only [hk]) hqpos.le
-    nlinarith only [hlog, h1, h2, hqpos]
-  have hfinal : k / (2 * Real.exp 1) * s = k / 2 * q := by
-    rw [hq]; field_simp
-  rw [hfinal, ← Real.exp_log hDpos]
-  exact Real.exp_le_exp.2 hkey
+  have hfinal : k / (2 * Real.exp 1) * s = k / 2 * q := by rw [hq]; field_simp
+  real_log [hmain, h1, hfinal, show q - 1 ≤ q by linarith]
 
 /-- **One-sided anticoncentration for low-degree functions**: a nonconstant function `f` of degree
 at most `k` exceeds its mean with probability at least `e ^ (-2 k) / 4`

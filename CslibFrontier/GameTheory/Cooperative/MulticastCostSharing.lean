@@ -15,6 +15,8 @@ import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -1166,10 +1168,8 @@ theorem mcMechanism_utility_eq (u b : A → ℝ) (i : A) :
   simp only [mcMechanism, netWelfare]
   by_cases hi : i ∈ M.mcReceivers b
   · have hsum : ∑ j ∈ M.mcReceivers b, Function.update b i (u i) j =
-        (∑ j ∈ M.mcReceivers b, b j) - b i + u i := by
-      rw [Finset.sum_update_of_mem hi, ← Finset.sum_erase_add _ b hi,
-        Finset.sdiff_singleton_eq_erase]
-      ring
+        (∑ j ∈ M.mcReceivers b, b j) + (u i - b i) :=
+      Finset.sum_apply_update_eq_add_sub_of_mem hi (fun _ x => x) b (u i)
     simp only [hi, ↓reduceIte, hsum]; ring
   · have hsum : ∑ j ∈ M.mcReceivers b, Function.update b i (u i) j = ∑ j ∈ M.mcReceivers b, b j :=
       Finset.sum_update_of_notMem hi b (u i)
@@ -1266,12 +1266,9 @@ theorem mcMechanism_payment_sum_le_cost (b : A → ℝ) :
   have hmain := hgap R
   rw [hempty, M.netWelfare_empty, sub_zero] at hmain
   have hpay_sum : ∑ i ∈ R, M.mcMechanism.payment b i =
-      (∑ i ∈ R, b i) - ∑ i ∈ R, (M.netWelfare b R - M.netWelfare b (T i)) :=
-    calc ∑ i ∈ R, M.mcMechanism.payment b i
-        = ∑ i ∈ R, (b i - (M.netWelfare b R - M.netWelfare b (T i))) :=
-          Finset.sum_congr rfl fun i hi => by rw [M.mcMechanism_payment_of_mem hi, ← hTeq i]; ring
-      _ = (∑ i ∈ R, b i) - ∑ i ∈ R, (M.netWelfare b R - M.netWelfare b (T i)) :=
-          Finset.sum_sub_distrib _ _
+      (∑ i ∈ R, b i) - ∑ i ∈ R, (M.netWelfare b R - M.netWelfare b (T i)) := by
+    rw [Finset.sum_congr rfl fun i hi => M.mcMechanism_payment_of_mem hi]
+    sum_ring [hTeq]
   change ∑ i ∈ R, M.mcMechanism.payment b i ≤ M.toCostSharingGame.cost R
   have hnwR : M.netWelfare b R = (∑ i ∈ R, b i) - M.toCostSharingGame.cost R := rfl
   linarith

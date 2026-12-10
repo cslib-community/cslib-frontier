@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Triangle.Removal
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Testing triangle-freeness with a constant number of queries
@@ -179,11 +180,9 @@ theorem acceptProb_triangleTrial (m : ℕ) (G : SimpleGraph (Fin (m + 1))) [Deci
       6 * #(G.cliqueFinset 3) := by
     exact_mod_cast card_orderedTriangles (Fin (m + 1)) G
   rw [acceptProb_eq, evalWith_triangleTrial]
-  simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast, Fintype.card_fin, toReal_pure_not_and,
-    Finset.mul_sum, mul_sub, mul_one]
-  simp only [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-    nsmul_eq_mul, ← Finset.mul_sum, hcount]
+  simp only [Probability.PMF.uniformOfFintype_bind_apply_toReal, Fintype.card_fin,
+    toReal_pure_not_and, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
+    nsmul_eq_mul, ← Finset.sum_div, hcount]
   have hm : (m + 1 : ℝ) ≠ 0 := by positivity
   push_cast
   field_simp

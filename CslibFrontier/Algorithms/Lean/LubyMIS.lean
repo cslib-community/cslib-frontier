@@ -11,7 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Iteration
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import CslibFrontier.Languages.Probabilistic.Expect
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.UniformOrder
@@ -544,11 +544,9 @@ independent set with probability at least `1 - 2 ^ (-t)`. -/
 theorem one_sub_le_toOuterMeasure_maximal_lubyMIS {m : ℕ} (hm : G.edgeFinset.card ≤ 2 ^ m)
     (t : ℕ) :
     1 - (2 ^ t)⁻¹ ≤ (ProbComp.eval (lubyMIS G (m + t + 1))).toOuterMeasure
-        {S | Maximal G.IsIndepSet (S : Set V)} := by
-  rw [tsub_le_iff_right, ← Probability.PMF.toOuterMeasure_add_compl_ennreal
-    (ProbComp.eval (lubyMIS G (m + t + 1))) {S | Maximal G.IsIndepSet (S : Set V)}]
-  gcongr
-  exact toOuterMeasure_not_maximal_lubyMIS_le G hm t
+        {S | Maximal G.IsIndepSet (S : Set V)} :=
+  Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le _ _
+    (toOuterMeasure_not_maximal_lubyMIS_le G hm t)
 
 /-- The success form with `m = ⌈log₂ |E|⌉`: `⌈log₂ |E|⌉ + t + 1` phases suffice. -/
 theorem one_sub_le_toOuterMeasure_maximal_lubyMIS_clog (t : ℕ) :

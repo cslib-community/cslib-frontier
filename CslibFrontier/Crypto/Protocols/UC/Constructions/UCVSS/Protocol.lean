@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.VSS
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
@@ -641,9 +642,8 @@ private theorem isQueryBounded_handleStepDealer {n : ℕ} {F G : Type} [Field F]
     OracleComp.IsQueryBounded (handleStepDealer dealer params g codec C st) (n + 2) := by
   dsimp only [handleStepDealer]; split_ifs
   · exact OracleComp.IsCostBounded.pure _ _
-  · exact ((isQueryBounded_listMapM_vssQuery (fun j => (dealer, .flushShare j))
-        (fun _ => ()) (List.finRange n)).bind (m := 0)
-      fun _ => OracleComp.IsCostBounded.pure _ 0).mono
+  · exact (isQueryBounded_listMapM_vssQuery (fun j => (dealer, .flushShare j))
+        (fun _ => ()) (List.finRange n)).bind_pure.mono
       (by simp only [List.length_finRange]; omega)
   · cases st.dealerInput with
     | none => exact OracleComp.IsCostBounded.pure _ _
@@ -652,8 +652,7 @@ private theorem isQueryBounded_handleStepDealer {n : ℕ} {F G : Type} [Field F]
         (isQueryBounded_vssQuery _).bind fun _ =>
         (isQueryBounded_listMapM_vssQuery
           (fun j => (dealer, .sendShare j (codec.enc (Shamir.share params r s j))))
-          (fun _ => ()) (List.finRange n)).bind (m := 0)
-          fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
+          (fun _ => ()) (List.finRange n)).bind_pure).mono ?_
       simp only [List.length_finRange]; omega
 
 private theorem isQueryBounded_handleStepFinishDeal {n : ℕ} {F G : Type} [Field F] [AddCommGroup G]
@@ -674,8 +673,7 @@ private theorem isQueryBounded_handleStepFinishDeal {n : ℕ} {F G : Type} [Fiel
     | some _ =>
       dsimp only; split_ifs
       · exact OracleComp.IsCostBounded.pure _ 1
-      · exact (isQueryBounded_vssQuery _).bind (m := 0) fun _ =>
-          OracleComp.IsCostBounded.pure _ 0
+      · exact (isQueryBounded_vssQuery _).bind_pure
 
 private theorem isQueryBounded_partyCheckStep {n : ℕ} {F G : Type} [Field F] [AddCommGroup G]
     [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
@@ -687,12 +685,10 @@ private theorem isQueryBounded_partyCheckStep {n : ℕ} {F G : Type} [Field F] [
   rcases rs? with _ | ⟨_ | w | _ | _ | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ 1
   dsimp only
   cases codec.dec w with
-  | none =>
-    exact (isQueryBounded_vssQuery _).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0
+  | none => exact (isQueryBounded_vssQuery _).bind_pure
   | some _ =>
     dsimp only
-    split_ifs <;>
-      exact (isQueryBounded_vssQuery _).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0
+    split_ifs <;> exact (isQueryBounded_vssQuery _).bind_pure
 
 private theorem isQueryBounded_stepDealerResolve {n : ℕ} {F G : Type} [Field F] [Fintype F]
     [AddCommGroup G] [Module F G] [DecidableEq G] (dealer : Fin n)
@@ -712,8 +708,7 @@ private theorem isQueryBounded_stepDealerResolve {n : ℕ} {F G : Type} [Field F
     | some _ =>
       dsimp only
       split_ifs
-      · exact (isQueryBounded_vssQuery _).bind (m := 0) fun _ =>
-          OracleComp.IsCostBounded.pure _ 0
+      · exact (isQueryBounded_vssQuery _).bind_pure
       · exact OracleComp.IsCostBounded.pure _ 1
 
 /-- Every activation of `vssHybrid` makes at most `n + 2` calls. -/
@@ -751,9 +746,7 @@ theorem vssHybrid_polyBounded (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] 
       · exact OracleComp.IsCostBounded.pure _ _
       · cases st.partyShare i with
         | none => exact OracleComp.IsCostBounded.pure _ _
-        | some _ =>
-          exact ((isQueryBounded_vssQuery _).bind (m := 0) fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        | some _ => exact (isQueryBounded_vssQuery _).bind_pure.mono (by omega)
       · exact OracleComp.IsCostBounded.pure _ _
     | stepFinishOpen i =>
       dsimp only [vssHybrid, vssHybridHandle, StateT.run]
@@ -765,7 +758,7 @@ theorem vssHybrid_polyBounded (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] 
           cases st.dealCommit i <;> try exact OracleComp.IsCostBounded.pure _ _
           case some C_vec =>
             refine ((isQueryBounded_listMapM_vssQuery (fun j => (i, .pollOpen j))
-                (collectOpenReplies (List.finRange n)) (List.finRange n)).bind (m := 0)
+                (collectOpenReplies (List.finRange n)) (List.finRange n)).bind_zero_right
               fun shares => by
                 cases reconstructFromOpens params g C_vec shares <;>
                   exact OracleComp.IsCostBounded.pure _ 0).mono

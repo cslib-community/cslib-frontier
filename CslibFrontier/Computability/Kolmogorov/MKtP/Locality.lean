@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.XorFormula
 public import CslibFrontier.Computability.Kolmogorov.MKtP
 import CslibFrontier.Computability.Kolmogorov.Incompressibility
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # `Gap-MKtP` and `MKtP` in local Formula-XOR classes
@@ -169,15 +170,9 @@ theorem localAndXorClass_MKtPAt {s : ℕ → ℕ}
         (MKtPAt s) (MKtPAt s)ᶜ := by
   have hk : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, ((s N + 1 : ℕ) : ℝ) ≤ (N : ℝ) ^ ε := by
     intro ε hε
-    filter_upwards [hs _ (half_pos hε), eventually_gt_atTop 0,
-      ((tendsto_rpow_atTop (half_pos hε)).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop 2]
-      with N hsN hN h2
-    have hsplit : (N : ℝ) ^ ε = (N : ℝ) ^ (ε / 2) * (N : ℝ) ^ (ε / 2) := by
-      rw [← Real.rpow_add (by exact_mod_cast hN), add_halves]
-    rw [Function.comp_apply] at h2
-    push_cast
-    rw [hsplit]
-    nlinarith
+    filter_upwards [hs _ (half_pos hε), tendsto_natCast_atTop_atTop.eventually
+        (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hε) hε 1 1)] with N hsN hdom
+    cast_linarith
   refine ⟨_, (eventually_andXor_bounds hk).2, ?_⟩
   refine (localAndXorClass_of_ncard_le (Yes := MKtPAt s) (No := (MKtPAt s)ᶜ)
     (k := fun N => s N + 1) disjoint_compl_right fun N => ?_).mono le_rfl

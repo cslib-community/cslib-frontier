@@ -14,8 +14,9 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Advice
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.RoundCollapse
 
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
-import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.Nat.PowClog
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -265,14 +266,10 @@ theorem le_two_pow_sub {x r ρ : ℕ} (h : x * 2 ^ r ≤ 2 ^ ρ) : x ≤ 2 ^ (ρ
 theorem two_pow_sub_le {N r ρ : ℕ} (h : 2 ^ r * 2 ^ ρ ≤ 3 ^ r * N) :
     2 ^ (ρ - r) ≤ N := by
   rcases le_or_gt r ρ with hr | hr
-  · have h3 : 3 ^ r ≤ 2 ^ r * 2 ^ r :=
-      (Nat.pow_le_pow_left (by decide) r).trans_eq (mul_pow 2 2 r)
+  · have h3 : 3 ^ r ≤ 2 ^ r * 2 ^ r := by nat_log
     have hmul : 2 ^ r * (2 ^ r * 2 ^ (ρ - r)) ≤ 2 ^ r * (2 ^ r * N) := by
-      calc 2 ^ r * (2 ^ r * 2 ^ (ρ - r)) = 2 ^ r * 2 ^ ρ := by
-            rw [← pow_add, Nat.add_sub_cancel' hr]
-        _ ≤ 3 ^ r * N := h
-        _ ≤ 2 ^ r * 2 ^ r * N := Nat.mul_le_mul_right _ h3
-        _ = 2 ^ r * (2 ^ r * N) := Nat.mul_assoc _ _ _
+      have : 2 ^ r * (2 ^ r * 2 ^ (ρ - r)) ≤ 2 ^ r * 2 ^ ρ := by nat_log
+      nlinarith [Nat.mul_le_mul_right N h3]
     exact Nat.le_of_mul_le_mul_left (Nat.le_of_mul_le_mul_left hmul (Nat.two_pow_pos r))
       (Nat.two_pow_pos r)
   · rw [Nat.sub_eq_zero_of_le hr.le, pow_zero]
@@ -281,17 +278,14 @@ theorem two_pow_sub_le {N r ρ : ℕ} (h : 2 ^ r * 2 ^ ρ ≤ 3 ^ r * N) :
 /-- `D r ^ d 2 ^ r ≤ 3 ^ r` for all large `r`. -/
 private theorem eventually_mul_pow_mul_two_pow_le (D d : ℕ) :
     ∀ᶠ r : ℕ in atTop, D * r ^ d * 2 ^ r ≤ 3 ^ r := by
-  filter_upwards [Nat.eventually_mul_pow_le_pow_div D d 2 one_lt_two two_pos] with r hr
-  have h89 : (2 ^ (r + r / 2)) ^ 2 ≤ (3 ^ r) ^ 2 := calc
-    (2 ^ (r + r / 2)) ^ 2 ≤ 2 ^ (3 * r) := by
-      rw [← pow_mul]
-      exact Nat.pow_le_pow_right two_pos (by omega)
-    _ = 8 ^ r := by rw [pow_mul]; norm_num
-    _ ≤ 9 ^ r := Nat.pow_le_pow_left (by norm_num) r
-    _ = (3 ^ r) ^ 2 := by rw [← pow_mul, mul_comm, pow_mul]; norm_num
-  calc D * r ^ d * 2 ^ r ≤ 2 ^ (r / 2) * 2 ^ r := Nat.mul_le_mul_right _ hr
-    _ = 2 ^ (r + r / 2) := by rw [← pow_add, Nat.add_comm]
-    _ ≤ 3 ^ r := (Nat.pow_le_pow_iff_left two_ne_zero).1 h89
+  filter_upwards [eventually_mul_add_one_pow_lt_pow (D : ℝ) d (by norm_num : (1 : ℝ) < 3 / 2)]
+    with r hr
+  have h1 : (D : ℝ) * (r : ℝ) ^ d ≤ (3 / 2 : ℝ) ^ r :=
+    (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (Nat.cast_nonneg r) (by linarith) d)
+      (Nat.cast_nonneg D)).trans hr.le
+  have h2 := mul_le_mul_of_nonneg_right h1 (by positivity : (0 : ℝ) ≤ 2 ^ r)
+  rw [div_pow, div_mul_cancel₀ _ (by positivity)] at h2
+  exact_mod_cast h2
 
 /-- **Private coins versus public coins** [Goldwasser and Sipser][GoldwasserSipser1986],
 [Arora and Barak, Theorem 8.8][AroraBarak07]: a problem with a polynomial-time private-coin game

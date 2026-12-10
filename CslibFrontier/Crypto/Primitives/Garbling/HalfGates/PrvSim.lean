@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Reduction
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Half-gates garbling is simulation private
@@ -61,7 +57,7 @@ public section
 
 namespace Cslib.Crypto
 
-open Garbling Garbling.HalfGates Turing.MultiTapeTM Probability Filter
+open Garbling Garbling.HalfGates Turing.MultiTapeTM Probability
 
 variable {hash : List Bool → List Bool → List Bool}
 
@@ -76,25 +72,14 @@ theorem CircularCorrelationRobust.negligible_prvSimAdvantage_simWord
       (encSilentOption encPrvView)
       encBool encσ B) :
     Negligible fun k => prvSimAdvantage (HalfGates.scheme hash)
-      (SideInfo.circ (HalfGates.scheme hash)) k (simWord hash k) (B k) := by
-  obtain ⟨c, d, hlen⟩ := exists_length_fn_le_of_isPPT hB
-  let P : ℕ → ℕ := fun k => c * (4 * (k + 1)) ^ d
-  have hP : ∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.fn.circuit.q ≤ P k := by
-    intro k query state hmem
-    have h₁ := n_add_q_le_length_encValidCircuit query.fn.val
-    have h₂ := hlen k query state hmem
-    rw [encXorAndCircuit_apply] at h₂
-    simp only [XorAndCircuit.circuit, P] at h₁ ⊢
-    omega
-  have hsmall : PolynomiallyBounded fun k => 2 * P k := by
-    dsimp only [P]
-    fun_prop
-  have hneg := h.negligible_advantage (isOraclePPT_prvSimReduction h.polyTime hB)
-    (isTweakUnique_prvSimReduction hash B)
-  negligible eventually (hsmall.eventually_lt_two_pow.mono fun k hk =>
-    (prvSimAdvantage_simWord_eq hash B k fun query state hmem _ =>
-      (Nat.mul_le_mul_left 2 (hP k query state hmem)).trans hk.le).le)
+      (SideInfo.circ (HalfGates.scheme hash)) k (simWord hash k) (B k) :=
+  Scheme.negligible_prvSimAdvantage_of_poly_length_bound hB 2 fun P _ hlen =>
+    ⟨_, h.negligible_advantage (isOraclePPT_prvSimReduction h.polyTime hB)
+        (isTweakUnique_prvSimReduction hash B),
+      fun k hk => (prvSimAdvantage_simWord_eq hash B k fun query state hmem _ =>
+        have h₁ := n_add_q_le_length_encValidCircuit query.fn.val
+        have h₂ := encXorAndCircuit_apply query.fn ▸ hlen k query state hmem
+        by simp only [XorAndCircuit.circuit] at h₁ ⊢; omega).le⟩
 
 /-- **Half-gates garbling is `prv.sim` secure with the side information `Φ_circ`**, for every
 circular correlation robust hash family `hash`: for every uniform strict PPT adversary there is a

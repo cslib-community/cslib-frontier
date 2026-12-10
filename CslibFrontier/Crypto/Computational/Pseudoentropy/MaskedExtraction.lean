@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 
@@ -58,11 +59,7 @@ theorem maskedSample_map_fst {α β : Type} (source : ProbComp α)
     (ProbComp.eval (maskedSample source observe truth mask)).map Prod.fst =
       (ProbComp.eval source).map observe := by
   simp only [pmf_norm, eval_maskedSample]
-  change (ProbComp.eval source).bind (fun value =>
-    (ProbComp.eval (maskBit (mask value) (truth value))).map
-      (Function.const Bool (observe value))) = _
-  simp only [PMF.map_const]
-  rfl
+  exact bind_map_const _ _ _
 
 /-- A mask with positive acceptance probability at least `mass` assigns each possible label
 probability at least `mass / 2`. Keeping the original label always has probability at least half. -/

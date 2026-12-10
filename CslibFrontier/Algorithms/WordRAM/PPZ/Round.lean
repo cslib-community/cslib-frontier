@@ -425,15 +425,13 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
     -- the value set, and the store
     have hstore : ∀ b : Bool, ∃ Y, ExecWithin w storeCode (z.set res b.toNat) Y 3 ∧
         StepPost φ C Tb M i τ g Y ∧ F Y = F (z.set res b.toNat) := fun b => by
-      refine WP.exists_execWithin ?_
       wram_exec * [storeCode, hfz.tBase_eq, hfz.one_eq]
       refine ⟨⟨k, b, by wram_simp [hjz]; omega, by wram_simp, ?_⟩, by wram_simp [F]⟩
       refine ⟨by struct_frame hfz, by wram_simp, ?_, ?_, cover_succ hx.cover k b⟩
       · intro v
         rcases eq_or_ne v (g k) with rfl | hv
         · update_simp [hzm]
-        · update_simp [hzm, Fin.val_ne_of_ne hv]
-          exact hx.stored v
+        · update_simp [hzm, Fin.val_ne_of_ne hv] using hx.stored v
       · intro t
         update_simp [hzm]
         rw [show Tb + n + (k'.val + i) = Tb + n + i + (k : ℕ) by omega,

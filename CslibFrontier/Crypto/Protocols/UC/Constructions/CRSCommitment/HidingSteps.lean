@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Bind
 public import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # CRS-Hybrid Dual-Mode DDH Commitment: Honest-Committer Step Kernels
@@ -188,9 +187,7 @@ theorem closeEval_fixedCRSMachine_eq_stepWithPMF (F : PrimeOrderGroupFamily)
       · subst h0
         cases x <;> cases stC
         · simp only [hi, ↓reduceIte]
-          erw [Machine.closeEval_bind, Machine.closeEval_sample]
-          simp only [Machine.closeEval_pure, Function.comp_def, ZMod.val_natCast,
-            ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind]
+          uc_norm [ZMod.val_natCast, ← PMF.bind_pure_comp]
         all_goals simp only [hi, ↓reduceIte, Machine.closeEval_pure]
       · cases x <;> cases stR <;> simp only [hi, h0, ↓reduceIte, Machine.closeEval_pure]
   · exact Machine.closeEval_pure _
@@ -303,9 +300,8 @@ theorem execIdeal_init_honest (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (
     let _ ← pure (ValComState.idle : CommitmentState)
     let sA ← (crsCommitSim F d κ C).init
     pure (sA, (ValComState.idle : CommitmentState))) = _
-  simp only [crsCommitSim, crsCommitSimWith, h0, ↓reduceIte, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind, simInitHonest, crsOfExponents,
-    F.smul_encode, ZMod.val_natCast, ZMod.natCast_mod, Nat.cast_mul]
+  simp only [crsCommitSim, crsCommitSimWith, h0, ↓reduceIte, simInitHonest, crsOfExponents,
+    F.smul_encode, ZMod.val_natCast, ZMod.natCast_mod, Nat.cast_mul, pmf_norm]
 
 /-- Closed single-step PMF transition kernel of the ideal execution when `0 ∉ C`, parameterized by
 the simulator's commitment randomness distribution `dR`. -/
@@ -405,14 +401,6 @@ the simulator's commitment randomness distribution `dR`. -/
           | _, _, _ => (st.recState, fSt)
       PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd { st with recState := next.1 }, next.2))
 
-private theorem evalFcomSimProg_sample {α : Type} (C : Finset (Fin 2)) (sp : ProbComp α)
-    (fSt : CommitmentState) :
-    evalFcomSimProg C (ProbOracleComp.sample sp) fSt = sp.eval.map (·, fSt) := by
-  dsimp only [evalFcomSimProg]
-  erw [Machine.liftRightProgram_sample, Machine.runFrom_sample, Machine.closeEval_map,
-    Machine.closeEval_sample]
-  rfl
-
 private theorem evalFcomSimProg_bind_backdoor {α : Type} (C : Finset (Fin 2))
     (bd : CommitmentBackdoor) (fSt : CommitmentState)
     (k : RoutedNetR CommitmentOutput (Option CommitmentOutput) →
@@ -427,8 +415,9 @@ private theorem evalFcomSimProg_bind_sample {α β : Type} (C : Finset (Fin 2)) 
     (k : α → ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
       (RoutedNetR CommitmentOutput (Option CommitmentOutput))) β) :
     evalFcomSimProg C (ProbOracleComp.sample sp >>= k) fSt =
-      sp.eval.bind fun a => evalFcomSimProg C (k a) fSt := by
-  rw [evalFcomSimProg_bind, evalFcomSimProg_sample, PMF.bind_map]; rfl
+      sp.eval.bind fun a => evalFcomSimProg C (k a) fSt :=
+  Machine.closeEval_runFrom_liftRightProgram_sample_bind _
+    (corruptRouter C (fcom.toProtocol 0 C)) sp k fSt
 
 /-- Closing the ideal execution handler when `0 ∉ C` equals `idealSimStepWithPMF` driven by
 `F.sampleExp`. -/
@@ -471,8 +460,8 @@ theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
         cases ph.opened <;> simp only [Bool.false_eq_true, ↓reduceIte,
           evalFcomSimProg_pure, PMF.pure_map]
         cases st.simCommit <;> simp only [evalFcomSimProg_pure, PMF.pure_map]
-        simp only [evalFcomSimProg_bind_sample, evalFcomSimProg_pure, Function.comp_def,
-          ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, simCommitPair, ZMod.val_natCast]
+        simp only [evalFcomSimProg_bind_sample, evalFcomSimProg_pure, ← PMF.bind_pure_comp,
+          simCommitPair, ZMod.val_natCast, pmf_norm]
       | deliverCommit c =>
         by_cases h1 : (1 : Fin 2) ∈ C <;>
           simp only [h1, h0, ↓reduceIte, evalFcomSimProg_pure, PMF.pure_map]

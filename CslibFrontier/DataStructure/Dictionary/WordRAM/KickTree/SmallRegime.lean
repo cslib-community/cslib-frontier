@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.Dynamic.Spec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Prog
 public import CslibFrontier.DataStructure.Memory.TripleFrame
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
@@ -471,66 +472,38 @@ private word_enc_structure encSmallScanEnv : SmallScanEnv where
 private instance : WordEncoding SmallScanEnv := ⟨14, encSmallScanEnv⟩
 
 private structure SmallScanState where
-  idx : ℕ
   found : ℕ
   slot : ℕ
   val : ℕ
 deriving DecidableEq, Repr
 
 private word_enc_structure encSmallScanState : SmallScanState where
-  idx : wordWords, found : wordWords, slot : wordWords, val : wordWords
+  found : wordWords, slot : wordWords, val : wordWords
 
-private instance : WordEncoding SmallScanState := ⟨4, encSmallScanState⟩
+private instance : WordEncoding SmallScanState := ⟨3, encSmallScanState⟩
 
-private def smallScanStepGenProg (d : SmallScanEnv × SmallScanState) :
+private def smallScanBodyGenProg (d : (SmallScanEnv × ℕ) × SmallScanState) :
     Memory.Prog SmallScanState := do
-  let env := d.1
-  let st := d.2
-  let res ← querySlotGenProg ⟨env.rp, env.base, st.idx, env.uVal⟩
+  let ((env, idx), st) := d
+  let res ← querySlotGenProg ⟨env.rp, env.base, idx, env.uVal⟩
   if st.found = 0 then
     match res with
-    | some v => pure ⟨st.idx + 1, 1, st.idx, v⟩
-    | none => pure ⟨st.idx + 1, 0, 0, 0⟩
+    | some v => pure ⟨1, idx, v⟩
+    | none => pure ⟨0, 0, 0⟩
   else
-    pure ⟨st.idx + 1, st.found, st.slot, st.val⟩
+    pure st
 
-private theorem memoryCost_smallScanStepGenProg_pos (d : SmallScanEnv × SmallScanState)
-    (s : Memory.State) :
-    1 ≤ memoryCost (smallScanStepGenProg d) s := by
-  unfold smallScanStepGenProg
-  dsimp only
-  rw [memoryCost_bind']
-  have h1 := one_le_memoryCost_querySlotGenProg ⟨d.1.rp, d.1.base, d.2.idx, d.1.uVal⟩ s
-  omega
-
-private def SmallScanStepSafe (w : ℕ) (d : SmallScanEnv × SmallScanState)
+private def SmallScanBodySafe (w : ℕ) (d : (SmallScanEnv × ℕ) × SmallScanState)
     (_ : Memory.State) : Prop :=
-  KickEnvGen w d.1.rp d.1.base ∧ d.2.idx < d.1.rp.nMax ∧ Fits w d.1.rp.nMax
+  KickEnvGen w d.1.1.rp d.1.1.base ∧ d.1.2 < d.1.1.rp.nMax
 
-private theorem realizes_smallScanStepGen :
-    Realizes .exact smallScanStepGenProg
-      (WordEncoding.encode (α := SmallScanEnv × SmallScanState))
-      (WordEncoding.encode (α := SmallScanState))
-      SmallScanStepSafe
-      (fun _ _ => 0) := by
-  unfold smallScanStepGenProg
+private theorem realizes_smallScanBodyGen :
+    Realizes .exact smallScanBodyGenProg WordEncoding.encode WordEncoding.encode
+      SmallScanBodySafe (fun _ _ => 0) := by
+  unfold smallScanBodyGenProg
   realize [realizes_querySlotGen]
-  all_goals obtain ⟨henv, hidx, hn_fit⟩ := h
-  all_goals first | exact henv | exact hidx | exact fits_one_of_env henv | fits
-
-private def smallScanIterGenProg : (SmallScanEnv × SmallScanState) × ℕ → Memory.Prog SmallScanState
-  | ((env, st), len) => iterate smallScanStepGenProg env len st
-
-private theorem realizes_smallScanIterGen :
-    Realizes .exact smallScanIterGenProg
-      (WordEncoding.encode (α := (SmallScanEnv × SmallScanState) × ℕ))
-      (WordEncoding.encode (α := SmallScanState))
-      (fun w ((env, st), len) s =>
-        iterationSafe smallScanStepGenProg SmallScanStepSafe w env len st s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀ (WordEncoding.encode (α := SmallScanEnv))
-    (WordEncoding.encode (α := SmallScanState)) realizes_smallScanStepGen
-    memoryCost_smallScanStepGenProg_pos
+  all_goals obtain ⟨henv, hidx⟩ := h
+  all_goals first | exact henv | exact hidx | exact fits_one_of_env henv
 
 /-- Input record for `smallOpGenProg` (`tag`: `0` = `query`, `1` = `insert`, `2` = `delete`). -/
 structure SmallOpInput where
@@ -648,7 +621,7 @@ in place when found or appending at `len` when absent), and `delete` (`tag = 2`,
 `popUnindexedSlotGenProg`). -/
 def smallOpGenProg (d : SmallOpInput) : Memory.Prog (Option ℕ) := do
   let len ← Memory.read d.base
-  let scan ← smallScanIterGenProg ((⟨d.base, d.uVal, d.rp⟩, ⟨0, 0, 0, 0⟩), len)
+  let scan ← forRangeFoldProg smallScanBodyGenProg ⟨d.base, d.uVal, d.rp⟩ len ⟨0, 0, 0⟩
   if d.tag = 0 then
     if scan.found = 0 then
       pure none
@@ -683,12 +656,12 @@ importing `SuccinctWhp`'s tuple encoding or hash-family stack. -/
 def SmallOpSafe (w : ℕ) (d : SmallOpInput) (s : Memory.State) : Prop :=
   let len := s.mem d.base
   let scan := (Memory.spec 0).clientResult s
-    (smallScanIterGenProg ((⟨d.base, d.uVal, d.rp⟩, ⟨0, 0, 0, 0⟩), len))
+    (forRangeFoldProg smallScanBodyGenProg ⟨d.base, d.uVal, d.rp⟩ len ⟨0, 0, 0⟩)
   KickEnvGen w d.rp d.base ∧
     Fits w d.rp.nMax ∧
     len ≤ d.rp.nMax ∧
-    iterationSafe smallScanStepGenProg SmallScanStepSafe w
-      ⟨d.base, d.uVal, d.rp⟩ len ⟨0, 0, 0, 0⟩ s ∧
+    forRangeFoldSafe smallScanBodyGenProg SmallScanBodySafe w
+      ⟨d.base, d.uVal, d.rp⟩ len ⟨0, 0, 0⟩ s ∧
     (d.tag = 1 → scan.found = 0 → len < d.rp.nMax) ∧
     (scan.found ≠ 0 → scan.slot < len ∧ 1 ≤ len)
 
@@ -702,8 +675,15 @@ theorem realizes_smallOpGen :
       (WordEncoding.encode (α := Option ℕ))
       SmallOpSafe
       (fun _ _ => 0) := by
+  have hscan := realizes_forRangeFoldProg realizes_smallScanBodyGen fun d s => by
+    rcases d with ⟨⟨env, idx⟩, st⟩
+    unfold smallScanBodyGenProg
+    dsimp only
+    rw [memoryCost_bind']
+    have := one_le_memoryCost_querySlotGenProg ⟨env.rp, env.base, idx, env.uVal⟩ s
+    omega
   unfold smallOpGenProg
-  realize [realizes_smallScanIterGen, realizes_smallInsertBranchGen, realizes_smallDeleteBranchGen]
+  realize [hscan, realizes_smallInsertBranchGen, realizes_smallDeleteBranchGen]
   all_goals obtain ⟨henv, hn_fit, hlen_le, hiter, hins_lt, hfnd_lt⟩ := h
   all_goals first
     | exact hiter
@@ -717,14 +697,14 @@ private theorem ico_subset_totalSpace {base off len tot : ℕ} (hle : off + len 
 
 private theorem smallScanIter_spec {U V w k nMax base : ℕ} {dict : Dictionary.State U}
     (u : Fin U) {s : Memory.State}
-    (henv : KickEnv (smallParams U V w k nMax) w base) (hn_fit : Fits w nMax)
+    (henv : KickEnv (smallParams U V w k nMax) w base)
     (ha : base + totalSpace (smallParams U V w k nMax) ≤ s.frontier)
     (hrep : SmallDictRep U V w k nMax base dict s.mem) :
     let p := smallParams U V w k nMax
     let env : SmallScanEnv := ⟨base, u.val, mkKickRuntimeParams p⟩
     let len := s.mem base
-    iterationSafe smallScanStepGenProg SmallScanStepSafe w env len ⟨0, 0, 0, 0⟩ s ∧
-      Memory.FramedTriple w s (smallScanIterGenProg ((env, ⟨0, 0, 0, 0⟩), len))
+    forRangeFoldSafe smallScanBodyGenProg SmallScanBodySafe w env len ⟨0, 0, 0⟩ s ∧
+      Memory.FramedTriple w s (forRangeFoldProg smallScanBodyGenProg env len ⟨0, 0, 0⟩)
         (6 * len) ∅ fun scan t =>
           t = s ∧
             ((scan.found = 0 ∧ dict u = none) ∨
@@ -739,42 +719,39 @@ private theorem smallScanIter_spec {U V w k nMax base : ℕ} {dict : Dictionary.
   have hlen_le : len ≤ nMax := hrep.len_le
   let inv (i : ℕ) (st : SmallScanState) (t : Memory.State) : Prop :=
     t = s ∧
-      st.idx = i ∧
       ((st.found = 0 ∧ ∀ j < i, quotAt base p s.mem j ≠ u.val) ∨
         (st.found = 1 ∧ st.slot < i ∧
           quotAt base p s.mem st.slot = u.val ∧
           valAt base p s.mem st.slot = st.val))
-  refine Memory.FramedTriple.iterate (w := w) (s := s) (c := 6) (S := ∅)
-    (body := smallScanStepGenProg) (safe := SmallScanStepSafe) (d := env) (n := len)
-    (a₀ := ⟨0, 0, 0, 0⟩) inv
-    ⟨rfl, rfl, Or.inl ⟨rfl, fun _ hj => absurd hj (Nat.not_lt_zero _)⟩⟩
-    (fun i hi st t ⟨ht, hidx, hcases⟩ _ => by
+  refine forRangeFoldProg_framed (w := w) (s := s) (c := 6) (S := ∅)
+    (body := smallScanBodyGenProg) (bodySafe := SmallScanBodySafe) (env := env) (n := len)
+    (init := ⟨0, 0, 0⟩) inv
+    ⟨rfl, Or.inl ⟨rfl, fun _ hj => absurd hj (Nat.not_lt_zero _)⟩⟩
+    (fun i hi st t ⟨ht, hcases⟩ _ => by
       subst t
-      have hi_lt : st.idx < nMax := by omega
-      have hq_spec := querySlotProg_spec p (base := base) (slot := st.idx) (q := u.val) hi_lt s
+      have hi_lt : i < nMax := by omega
+      have hq_spec := querySlotProg_spec p (base := base) (slot := i) (q := u.val) hi_lt s
       have hq_ft := Memory.FramedTriple.of_readOnly
         (validHistory_querySlotProg (w := w) p rfl hw hi_lt ha) hq_spec.1 hq_spec.2
-        (memoryCost_querySlotProg_le p base st.idx u.val s)
-      refine ⟨⟨⟨p, rfl, henv⟩, hi_lt, hn_fit⟩, ?_⟩
-      unfold smallScanStepGenProg
+        (memoryCost_querySlotProg_le p base i u.val s)
+      refine ⟨⟨⟨p, rfl, henv⟩, hi_lt⟩, ?_⟩
+      unfold smallScanBodyGenProg
       dsimp only [env]
       refine Memory.FramedTriple.call_eq (c₂ := 0) hq_ft subset_rfl ?_
       rcases hcases with ⟨hf0, hnone⟩ | ⟨hf1, hsl, hq_eq, hv_eq⟩
-      · have hocc1 : occAt base p s.mem st.idx = 1 := hrep.occ_one st.idx (by omega)
-        rw [ite_eq_left hf0, ite_eq_right (by omega : occAt base p s.mem st.idx ≠ 0)]
-        by_cases hhit : quotAt base p s.mem st.idx = u.val
+      · have hocc1 : occAt base p s.mem i = 1 := hrep.occ_one i hi
+        rw [ite_eq_left hf0, ite_eq_right (by omega : occAt base p s.mem i ≠ 0)]
+        by_cases hhit : quotAt base p s.mem i = u.val
         · rw [ite_eq_left hhit]
-          exact Memory.FramedTriple.pure
-            ⟨rfl, hidx ▸ rfl, Or.inr ⟨rfl, Nat.lt_succ_of_le (le_of_eq hidx), hhit, rfl⟩⟩
+          exact Memory.FramedTriple.pure ⟨rfl, Or.inr ⟨rfl, Nat.lt_succ_self i, hhit, rfl⟩⟩
         · rw [ite_eq_right hhit]
-          refine Memory.FramedTriple.pure ⟨rfl, hidx ▸ rfl, Or.inl ⟨rfl, fun j hj => ?_⟩⟩
+          refine Memory.FramedTriple.pure ⟨rfl, Or.inl ⟨rfl, fun j hj => ?_⟩⟩
           rcases lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hj_lt | rfl
           · exact hnone j hj_lt
-          · simpa [hidx] using hhit
+          · exact hhit
       · rw [ite_eq_right (by omega : st.found ≠ 0)]
-        exact Memory.FramedTriple.pure
-          ⟨rfl, hidx ▸ rfl, Or.inr ⟨hf1, Nat.lt_succ_of_lt hsl, hq_eq, hv_eq⟩⟩)
-    (fun scan t ⟨ht, _, hcases⟩ _ => by
+        exact Memory.FramedTriple.pure ⟨rfl, Or.inr ⟨hf1, Nat.lt_succ_of_lt hsl, hq_eq, hv_eq⟩⟩)
+    (fun scan t ⟨ht, hcases⟩ _ => by
       refine ⟨ht, ?_⟩
       rcases hcases with ⟨hf0, hnone⟩ | ⟨hf1, hsl, hq_eq, hv_eq⟩
       · refine Or.inl ⟨hf0, ?_⟩
@@ -955,7 +932,7 @@ theorem smallOpProg_spec {U V w k nMax base : ℕ} {dict : Dictionary.State U} (
     | .query u => u
     | .insert u _ => u
     | .delete u => u
-  obtain ⟨hsafe_sc, hft_sc⟩ := smallScanIter_spec key henv hn ha hrep
+  obtain ⟨hsafe_sc, hft_sc⟩ := smallScanIter_spec key henv ha hrep
   have hsc_post := (framedTriple_iff_realization.mp hft_sc).2.2.2.2
   have huVal_eq : (mkSmallOpInput base p o).uVal = key.val := by cases o <;> rfl
   have hsafe_op : SmallOpSafe w (mkSmallOpInput base p o) s := by

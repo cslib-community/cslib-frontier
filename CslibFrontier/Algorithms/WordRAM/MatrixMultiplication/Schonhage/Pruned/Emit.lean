@@ -51,7 +51,6 @@ theorem exec_emit {w : ℕ} (x : Data registers) (h1 : x.regs one = 1)
             (Function.update x.mem (x.regs childList + x.regs childCount) (x.regs suffix))
             (x.regs stamps + x.regs suffix) (x.regs epoch)) ∧
       (∀ i, ¬EmitLocal i → y.regs i = x.regs i) := by
-  refine WP.exists_execWithin ?_
   wram_exec [emit, h1, hs, hl, hn]
   all_goals
     refine ⟨by wram_simp; simp [hc], by wram_simp; simp [hc], fun i hi => ?_⟩

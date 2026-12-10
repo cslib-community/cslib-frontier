@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -341,11 +342,7 @@ private theorem expect_signVal_step_eq (P : TwoPartyCoinFlip.{u, v} r) (t : Fin 
       simp only [abortOut, hs, ↓reduceIte]
       rw [mul_comm (signVal (P.out₀ t.succ c)), mul_comm (signVal (P.out₀ t.castSucc c))]
       exact signVal_step_pointwise _ _ _
-  simp only [expect, abortProb, toReal_map_true_eq_sum, ← Finset.sum_sub_distrib, ← mul_sub,
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  rw [hpt c]
-  ring
+  sum_ring [expect, abortProb, toReal_map_true_eq_sum, fun c => sub_eq_iff_eq_add.mp (hpt c)]
 
 private theorem telescope_abort_eq (P : TwoPartyCoinFlip.{u, v} r) :
     1 - P.expect (fun c => signVal (P.out₀ 0 c)) * P.expect (fun c => signVal (P.out₁ 0 c)) =

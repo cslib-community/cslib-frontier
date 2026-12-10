@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import Mathlib.Tactic.FinCases
 
@@ -153,12 +154,9 @@ theorem succWithin_multiPartyMulIncorrectGame_zero (m : ℕ) (x : Fin m → Bool
     {Resource : Type*} (Within : ℕ → Resource → ((Fin m → Bool) → ProbComp Bool) → Prop) :
     Game.SuccWithin (multiPartyMulIncorrectGame m x) Within (fun _ _ => 0) := by
   intro _ _ A _
-  have hzero : multiPartyMulIncorrectGame m x A 0 = PMF.pure false := by
-    simp only [multiPartyMulIncorrectGame, evalWith_multiPartyMulProtocol, pmf_norm,
-      sum_realOut, ↓reduceIte, PMF.bind_const]
-  change Game.succProbability (multiPartyMulIncorrectGame m x A 0) ≤ 0
-  rw [hzero]
-  simp [Game.succProbability]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  simp only [multiPartyMulIncorrectGame, evalWith_multiPartyMulProtocol, pmf_norm,
+    sum_realOut, ↓reduceIte, PMF.bind_const]
 
 end PrivacyAndCorrectness
 
@@ -294,15 +292,8 @@ theorem not_indistinguishableWithin_detZeroMul_pairTarget {m : ℕ} {I : Finset 
     change PMF.pure (decide ((0 : Bool) + ((0 : Bool) + pairTarget y i₀ j₀) =
       pairTarget x i₀ j₀)) = _
     rw [zero_add, zero_add]
-  have hg1 : detZeroMulRealGame m I x (pairTargetDistinguisher I hj hi₀ (pairTarget x i₀ j₀)) n =
-      PMF.pure true := by
-    simpa using heval x
-  have hg2 : detZeroMulRealGame m I x' (pairTargetDistinguisher I hj hi₀ (pairTarget x i₀ j₀)) n =
-      PMF.pure false := by
-    simpa [hne.symm] using heval x'
-  exact Game.IndistinguishableWithin.not_of_lt n res _ hD (by
-    rw [hg1, hg2, Game.advantage_pure_true_left]
-    simpa [Game.failProbability] using hε)
+  refine Game.IndistinguishableWithin.not_of_lt n res _ hD ?_
+  simpa [heval x, heval x', hne.symm, Game.advantage_pure_of_ne Bool.false_ne_true.symm] using hε
 
 end Attacks
 

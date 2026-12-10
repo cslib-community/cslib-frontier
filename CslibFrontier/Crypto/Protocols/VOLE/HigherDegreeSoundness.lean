@@ -16,9 +16,9 @@ public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.Eval.Defs
 
 /-!
@@ -182,8 +182,7 @@ private theorem faestAdjustedTags_eq_wire_mul_add_mask {F : Type} [CommRing F] [
     rw [hcorr, Pi.add_apply, Bool.add_eq_xor, BitString.bitVal_xor_of_char_two, hmul]
     ring
   rw [hcol_sum, hbit_u]
-  simp only [add_mul, Finset.sum_mul]
-  ring
+  sum_ring [add_mul]
 
 /-- Honest QuickSilver lower-degree coefficient matrix `PreMsg : Fin t → Fin d_zk → F` computed
 from expanded prover rows and correction vector `dCorr`. -/
@@ -241,10 +240,7 @@ private theorem qsPolySum_linearComb {F : Type} [CommRing F] {t d_zk : ℕ}
     (weights : Fin t → F) (preMsg : Fin t → Fin d_zk → F) (deltaF : F) :
     qsPolySum d_zk (fun k => ∑ j : Fin t, weights j * preMsg j k) deltaF =
       ∑ j : Fin t, weights j * qsPolySum d_zk (preMsg j) deltaF := by
-  simp only [qsPolySum, Finset.sum_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun k _ => ?_
-  ring
+  sum_ring [qsPolySum]
 
 /-- Honest QuickSilver completeness for `qsScalarBatchCheckRel`: when every constraint in
 `constraints stmt` vanishes on the lifted witness vector, `honestQSPreMsg` passes on every

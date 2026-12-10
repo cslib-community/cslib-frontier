@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.PolynomialAgreement
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The GKR protocol
@@ -567,10 +568,8 @@ theorem outputError_add_sum_descendError :
       PerChallenge.sum _ (C.descendError (F := F) C.depth) =
         ((C.width C.depth + ∑ i ∈ Finset.range C.depth, 5 * C.width i : ℕ) : ℝ≥0∞) /
           Fintype.card F := by
-  rw [C.sum_descendError]
-  simp only [sumcheckVars, Nat.cast_add, Nat.cast_sum, Nat.cast_mul, Nat.cast_ofNat,
-    div_eq_mul_inv, add_mul, Finset.sum_mul]
-  exact congrArg (_ + ·) (Finset.sum_congr rfl fun _ _ => by ring)
+  sum_ring [C.sum_descendError, sumcheckVars, Nat.cast_add, Nat.cast_sum, Nat.cast_mul,
+    Nat.cast_ofNat, div_eq_mul_inv]
 
 /-- **Soundness of GKR** [Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015],
 [Thaler, §4.6][Thaler2022]: any prover convinces the verifier of a wrong output with probability

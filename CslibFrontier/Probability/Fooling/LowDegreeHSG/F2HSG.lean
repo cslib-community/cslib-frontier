@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Probability.Fooling.CohenPolyPRG.FourierCancellation
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -925,9 +926,7 @@ theorem linearCombGen_density_ge {σ : Type*} [Fintype σ] [Nonempty σ] {n d k 
         (#{s : σ | (fun x => Q (x + g s) - Q x) ≠ 0 ∧
             totalDegree (fun x => Q (x + g s) - Q x) = totalDegree Q - 1} : ℝ) /
           Fintype.card σ := by
-      rw [Probability.PMF.sum_map_mul]
-      simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-      rw [← mul_sum, sum_boole, inv_mul_eq_div]
+      rw [Probability.PMF.sum_map_mul, PMF.sum_uniformOfFintype_toReal_mul_eq_div, sum_boole]
     rw [hmap_sum] at hsb
     refine hsb.trans (div_le_div_of_nonneg_right ?_ hσ_pos.le)
     exact_mod_cast card_le_card fun s hs => by

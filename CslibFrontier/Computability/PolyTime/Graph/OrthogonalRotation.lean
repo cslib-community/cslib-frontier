@@ -95,33 +95,20 @@ Coordinate magnitudes and vertex names do not determine any iteration count. -/
 theorem computableInPolyTime_clockwiseCandidates :
     ComputableInPolyTime (fun p : (Graph × OrthogonalDrawing) × ℕ =>
       clockwiseCandidates p.1.1 p.1.2 p.2) encDrawingDart (encList encUnary) := by
-  unfold clockwiseCandidates
-  apply ComputableInPolyTime.flatMapWithInput (encA := encUnary) (by polytime)
-  apply ComputableInPolyTime.filterWithInput (encA := encUnary)
-    (ComputableInPolyTime.range.comp (dartCount_polyTime.comp (by polytime [encDrawingDart])))
-  simpa only [Bool.decide_and] using
-    (by polytime [encDrawingDart, encDrawingInput] : ComputableInPolyTime
-      (fun p : (((Graph × OrthogonalDrawing) × ℕ) × ℕ) × ℕ =>
-        decide (endpoint p.1.1.1.1 p.2 = endpoint p.1.1.1.1 p.1.1.2) &&
-          decide (dartRank p.1.1.1.1 p.1.1.1.2 p.2 =
-            (dartRank p.1.1.1.1 p.1.1.1.2 p.1.1.2 + p.1.2 + 1) % 4))
-      (encProd (encProd encDrawingDart encUnary) encUnary) encBool)
+  have _ := dartCount_polyTime
+  simp only [clockwiseCandidates, Bool.decide_and]
+  polytime [encDrawingDart, encDrawingInput]
 
 /-- The literal clockwise successor table is native polynomial time under the existing
 binary certificate encoding, with no valid-input or drawing-provider hypothesis. -/
 theorem computableInPolyTime_rotationCertificate :
     ComputableInPolyTime (fun p : Graph × OrthogonalDrawing => rotationCertificate p.1 p.2)
       encDrawingInput encRotationCertificate := by
-  have hs : ComputableInPolyTime (fun p : (Graph × OrthogonalDrawing) × ℕ =>
-      clockwiseSuccessor p.1.1 p.1.2 p.2) encDrawingDart encUnary := by
+  have _ : ComputableInPolyTime (fun p : (Graph × OrthogonalDrawing) × ℕ =>
+      clockwiseSuccessor p.1.1 p.1.2 p.2) encDrawingDart encNat := by
     have _ := computableInPolyTime_clockwiseCandidates
-    simp only [clockwiseSuccessor, List.headD_eq_head?_getD]
-    polytime [encDrawingDart]
+    polytime [clockwiseSuccessor, encDrawingDart]
   have _ := dartCount_polyTime
-  refine encRotationCertificate_mk_polyTime ?_
-  simpa only [Function.comp_def, List.map_id'] using
-    ComputableInPolyTime.mapWithInput (f := fun _ n => n) (encB := encNat)
-      (ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) hs)
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+  polytime [rotationCertificate, encDrawingInput]
 
 end Cslib.Complexity.Graph.OrthogonalDrawing

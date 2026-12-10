@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
 
@@ -113,6 +114,7 @@ namespace Cslib.DataStructure.HashFamily.WordRAM.DoubleTabulation
 
 open Cslib.WordRAM Cslib.Probability
 open Cslib.DataStructure Cslib.DataStructure.WordRAM.Randomized
+open Cslib.DataStructure.SeedCoupled (LatentState)
 open Cslib.WordRAM.ExactLog
 open scoped ENNReal BigOperators
 
@@ -769,15 +771,12 @@ private theorem innerLoop_exec {w base c d b U r2 r4 r5 : ℕ} {x_init : Data 12
         _ ≤ base + (d * c) * 2 ^ b := Nat.add_le_add_left (Nat.mul_le_mul_right _ h1) base
         _ ≤ base + (c + 1) * d * 2 ^ b :=
           Nat.add_le_add_left (Nat.mul_le_mul_right _ hdc_le) base
-    have hfit_rem : Fits w rem :=
-      hfit_space.of_le (by
-        have hd_pos : 1 ≤ d := by have := j.isLt; omega
-        have hb_pos : 1 ≤ 2 ^ b := Nat.one_le_two_pow
-        have hc_le : c ≤ (c + 1) * d * 2 ^ b :=
-          calc c ≤ c + 1 := Nat.le_succ c
-            _ ≤ (c + 1) * d := Nat.le_mul_of_pos_right _ hd_pos
-            _ ≤ (c + 1) * d * 2 ^ b := Nat.le_mul_of_pos_right _ hb_pos
-        wram_omega)
+    have hfit_rem : Fits w rem := by
+      have hc_le : c ≤ (c + 1) * d * 2 ^ b :=
+        ((Nat.le_succ c).trans (Nat.le_mul_of_pos_right _ (by have := j.isLt; omega))).trans
+          (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)
+      dsimp only [space] at hfit_space
+      fits
     refine WP.Exact.exists_exec (WP.Exact.loop_iter hc ?_)
     wram_exec [innerBody, h3, h6, h7, h8, h10, hch_eq, hmem_at, hxor_eq, hshift_eq,
       show base + (j.val * c + i) * 2 ^ b + ch.val = topAddr base c b ⟨i, hi_lt⟩ j ch from rfl]
@@ -828,15 +827,12 @@ private theorem outerLoop_exec {w base c d b U M : ℕ} {x_init : Data 12}
     have hpow_pos : 0 < 2 ^ b := Nat.two_pow_pos b
     have hlt_mul : j * 2 ^ b < d * 2 ^ b := Nat.mul_lt_mul_of_pos_right hj_lt hpow_pos
     have hc : (Cond.lt 4 5).Holds x := by simp [Cond.Holds, h4, h5, hlt_mul]
-    have hfit_c : Fits w c :=
-      hfit_space.of_le (by
-        have hd_pos : 1 ≤ d := by omega
-        have hb_pos : 1 ≤ 2 ^ b := Nat.one_le_two_pow
-        have hc_le : c ≤ (c + 1) * d * 2 ^ b :=
-          calc c ≤ c + 1 := Nat.le_succ c
-            _ ≤ (c + 1) * d := Nat.le_mul_of_pos_right _ hd_pos
-            _ ≤ (c + 1) * d * 2 ^ b := Nat.le_mul_of_pos_right _ hb_pos
-        wram_omega)
+    have hfit_c : Fits w c := by
+      have hc_le : c ≤ (c + 1) * d * 2 ^ b :=
+        ((Nat.le_succ c).trans (Nat.le_mul_of_pos_right _ (by omega))).trans
+          (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)
+      dsimp only [space] at hfit_space
+      fits
     obtain ⟨yj, hyj⟩ : ∃ v, simpleTabTuple T₁ (charDigits c b u) ⟨j, hj_lt⟩ = v := ⟨_, rfl⟩
     have hmem_bot : x_init.mem (botAddr base c d b ⟨j, hj_lt⟩ yj) = (T₂ ⟨j, hj_lt⟩ yj).val :=
       hbot ⟨j, hj_lt⟩ yj
@@ -1085,22 +1081,15 @@ attribute [local wram_arith] provableC provableD provableB
 theorem one_le_provableC (c_exp : ℕ) : 1 ≤ provableC c_exp := by wram_omega
 
 theorem one_le_provableB (n_max : ℕ) : 1 ≤ provableB n_max := by
-  have h2 : 2 = Nat.clog 2 4 := by decide
-  have hclog : 2 ≤ Nat.clog 2 (max n_max 4) := by
-    rw [h2]
-    exact Nat.clog_mono_right 2 (le_max_right n_max 4)
+  have hclog : 2 ≤ Nat.clog 2 (max n_max 4) := by nat_log
   wram_omega
 
 /-- `2 ^ provableB n_max ≤ 4 * max n_max 4` for every `n_max : ℕ`. -/
 theorem two_pow_provableB_le (n_max : ℕ) : 2 ^ provableB n_max ≤ 4 * max n_max 4 := by
   have hb_le : provableB n_max ≤ Nat.log 2 (max n_max 4) + 2 := by
-    have hclog : Nat.clog 2 (max n_max 4) ≤ Nat.log 2 (max n_max 4) + 1 :=
-      Nat.clog_le_of_le_pow (le_of_lt (Nat.lt_pow_succ_log_self (by decide) _))
+    have : Nat.clog 2 (max n_max 4) ≤ Nat.log 2 (max n_max 4) + 1 := by nat_log
     wram_omega
-  calc 2 ^ provableB n_max
-      ≤ 2 ^ (Nat.log 2 (max n_max 4) + 2) := Nat.pow_le_pow_right (by decide) hb_le
-    _ = 4 * 2 ^ Nat.log 2 (max n_max 4) := by ring
-    _ ≤ 4 * max n_max 4 := Nat.mul_le_mul_left 4 (Nat.pow_log_le_self 2 (by omega))
+  nat_log
 
 /-- The `2 ^ provableB n_max` cells of one character table fit in the whole Double Tabulation
 footprint `space (provableC c_exp) (provableD c_exp) (provableB n_max)`. -/
@@ -1118,18 +1107,14 @@ theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp) :
     U ≤ 2 ^ (provableC c_exp * provableB n_max) := by
   have hclog_le : Nat.clog 2 (max n_max 4) ≤ 2 * provableB n_max := by wram_omega
-  have hn_le : max n_max 4 ≤ 2 ^ (2 * provableB n_max) :=
-    (Nat.le_pow_clog (by decide) (max n_max 4)).trans (Nat.pow_le_pow_right (by decide) hclog_le)
-  calc U ≤ max n_max 4 ^ c_exp := hU
-    _ ≤ max n_max 4 ^ max c_exp 1 :=
-      Nat.pow_le_pow_right (by omega) (le_max_left c_exp 1)
-    _ ≤ (2 ^ (2 * provableB n_max)) ^ max c_exp 1 :=
-      Nat.pow_le_pow_left hn_le (max c_exp 1)
-    _ = 2 ^ (provableC c_exp * provableB n_max) := by
-      rw [← Nat.pow_mul]
-      congr 1
-      dsimp only [provableC]
-      ring
+  have hU' : U ≤ max n_max 4 ^ max c_exp 1 := hU.trans (by nat_log)
+  have hmul : max c_exp 1 * Nat.clog 2 (max n_max 4) ≤ max c_exp 1 * (2 * provableB n_max) :=
+    Nat.mul_le_mul_left _ hclog_le
+  have heq : provableC c_exp * provableB n_max = max c_exp 1 * (2 * provableB n_max) := by
+    dsimp only [provableC]
+    ring
+  rw [heq]
+  nat_log
 
 /-- Package `KWise` (`CslibFrontier/DataStructure/HashFamily/WordRAM/KWise.lean`) into an `Impl` on
 `Data 18` with `3` initialization parameters `![n_max, U, M]`. -/
@@ -1151,8 +1136,8 @@ theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
   key_ne_base := by decide
   params_ne_base j := by fin_cases j <;> decide
   fits_space := hfit_space
-  fits_tag := hfit_U.of_le (by omega)
-  fits_key u := hfit_U.of_le (by have := u.isLt; omega)
+  fits_tag := by fits
+  fits_key u := by fits [u.isLt]
   addReg := Op.exactBin .add
   addReg_eval _ _ _ hfit := Data.put_of_fits hfit
   initTableCode := KWise.initTableCode k
@@ -1173,10 +1158,9 @@ theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
   resample_exec {x} _ hbase htab := by
     have hfit_q := KWise.fits_two_pow_trinomialDeg hw
     have hpow : 0 < 2 ^ (2 * KWise.chunkBits n_max) := by positivity
-    have hfit_end : Fits w (base + 8 + k) :=
-      hfit_space.of_le (by
-        change base + 8 + k ≤ base + (8 + k + 2 ^ (2 * KWise.chunkBits n_max))
-        omega)
+    have hfit_end : Fits w (base + 8 + k) := by
+      dsimp only [KWise.space, KWise.spaceFromB] at hfit_space
+      fits
     refine Impl.resample_exec_of_execRand
       (fun m => KWise.extractSeeds base U M k m)
       (KWise.resampleCode_execRand htab hbase hfit_end hfit_q)
@@ -1205,7 +1189,7 @@ private theorem impl18_resample_exec {w base c d b M : ℕ}
     (hfit_space : Fits w (base + space c d b))
     (hfit_pow_b : Fits w (2 ^ b)) (hfit_pow_M : Fits w (2 ^ M))
     {x : Data 18} (hbase : x.regs 0 = base) :
-    ∃ ν : PMF (LatentState (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) 18),
+    ∃ ν : PMF (LatentState (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) (Data 18)),
       ExecCodeDist w ((resampleCode c d b M).rename cast12To18) x
         (ν.map LatentState.data) (resampleSteps c d b : ℝ≥0∞) ∧
       ν.map LatentState.latent =
@@ -1357,8 +1341,7 @@ with `c = provableC c_exp`, `d = provableD c_exp`, `b = provableB n_max` for
     have hpow_M : Fits w (2 ^ M) :=
       (KWise.fits_two_pow_trinomialDeg hw).of_le
         (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M))
-    have hkeys : ∀ u : Fin U, Fits w u.val :=
-      fun u => hfit_U.of_le (by have := u.isLt; omega)
+    have hkeys : ∀ u : Fin U, Fits w u.val := fun u => by fits [u.isLt]
     impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys
 
 /-- Standard-basis lifting of `provableImpl`. -/
@@ -1436,8 +1419,7 @@ whenever `U ≤ max n_max 4 ^ c_exp`. -/
     have hpow_M : Fits w (2 ^ M) :=
       (KWise.fits_two_pow_trinomialDeg hw).of_le
         (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M))
-    have hkeys : ∀ u : Fin U, Fits w u.val :=
-      fun u => hfit_U.of_le (by have := u.isLt; omega)
+    have hkeys : ∀ u : Fin U, Fits w u.val := fun u => by fits [u.isLt]
     cast (by simp only [provableImpl, provableFailureProb, doubleTabFailureProb,
         h, ↓reduceDIte, ↓reduceIte]) <|
       (impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys).toWhpKWiseObliviousSequenceImpl
@@ -1478,16 +1460,12 @@ theorem provableSpace_le (c_exp k n_max : ℕ) :
   split_ifs
   · dsimp only [KWise.space, KWise.spaceFromB]
     have hpow : 2 ^ (2 * KWise.chunkBits n_max) ≤ 4 * (n_max + 1) := by
-      have hlog_ge : 1 ≤ Nat.log 2 (max n_max 2) :=
-        Nat.le_log_of_pow_le (by decide) (by omega)
       have hle : 2 * KWise.chunkBits n_max ≤ Nat.log 2 (max n_max 2) + 1 := by
         dsimp only [KWise.chunkBits]
+        have : 1 ≤ Nat.log 2 (max n_max 2) := by nat_log
         omega
-      calc 2 ^ (2 * KWise.chunkBits n_max)
-          ≤ 2 ^ (Nat.log 2 (max n_max 2) + 1) := Nat.pow_le_pow_right (by decide) hle
-        _ = 2 * 2 ^ Nat.log 2 (max n_max 2) := by ring
-        _ ≤ 2 * max n_max 2 := Nat.mul_le_mul_left 2 (Nat.pow_log_le_self 2 (by omega))
-        _ ≤ 4 * (n_max + 1) := by omega
+      have : 2 ^ (2 * KWise.chunkBits n_max) ≤ 2 * max n_max 2 := by nat_log
+      omega
     have hk : k ≤ k * (n_max + 1) := Nat.le_mul_of_pos_right k (by omega)
     calc 8 + k + 2 ^ (2 * KWise.chunkBits n_max)
         ≤ 8 * (n_max + 1) + k * (n_max + 1) + 4 * (n_max + 1) := by omega
@@ -1511,21 +1489,11 @@ theorem limbCount_le_provableLimbBound {c_exp n_max U M : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp)
     (hM : M ≤ max c_exp 1 * Nat.clog 2 (max n_max 4) + 5) :
     KWise.limbCount n_max U M ≤ provableLimbBound c_exp := by
-  have hmaxU : max U 2 ≤ (2 ^ Nat.clog 2 (max n_max 4)) ^ max c_exp 1 := by
-    have h2 : 2 ≤ max n_max 4 ^ max c_exp 1 :=
-      calc 2 ≤ 4 ^ 1 := by decide
-        _ ≤ max n_max 4 ^ 1 := by
-          rw [Nat.pow_one, Nat.pow_one]
-          exact le_max_right n_max 4
-        _ ≤ max n_max 4 ^ max c_exp 1 :=
-          Nat.pow_le_pow_right (by omega) (le_max_right c_exp 1)
-    have hU' : U ≤ max n_max 4 ^ max c_exp 1 :=
-      hU.trans (Nat.pow_le_pow_right (by omega) (le_max_left c_exp 1))
-    exact (max_le hU' h2).trans
-      (Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) _) _)
   have hclogU : Nat.clog 2 (max U 2) ≤ max c_exp 1 * Nat.clog 2 (max n_max 4) := by
-    rw [← Nat.pow_mul, Nat.mul_comm] at hmaxU
-    exact Nat.clog_le_of_le_pow hmaxU
+    have hmaxU : max U 2 ≤ max n_max 4 ^ max c_exp 1 :=
+      max_le (hU.trans (by nat_log))
+        ((by omega : 2 ≤ max n_max 4).trans (Nat.le_self_pow (by omega) _))
+    nat_log
   have htb : trinomialTargetBits U M ≤ max c_exp 1 * Nat.clog 2 (max n_max 4) + 5 := by
     dsimp only [trinomialTargetBits]
     omega
@@ -1533,13 +1501,9 @@ theorem limbCount_le_provableLimbBound {c_exp n_max U M : ℕ}
     have h3 := trinomialDeg_le_three_mul U M
     omega
   have hclog_chunk : Nat.clog 2 (max n_max 4) ≤ 7 * KWise.chunkBits n_max := by
-    have hn4 : max n_max 4 ≤ 2 ^ (Nat.log 2 (max n_max 2) + 2) := by
-      have hlt := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (max n_max 2)
-      have h2 : max n_max 4 ≤ 2 * max n_max 2 := by omega
-      have hpow : 2 ^ (Nat.log 2 (max n_max 2) + 2) = 2 * 2 ^ (Nat.log 2 (max n_max 2) + 1) := by
-        ring
-      omega
-    have hclog_le := Nat.clog_le_of_le_pow hn4
+    have hclog_le : Nat.clog 2 (max n_max 4) ≤ Nat.log 2 (max n_max 2) + 2 := by
+      have : max n_max 4 ≤ 2 * max n_max 2 := by omega
+      nat_log
     dsimp only [KWise.chunkBits]
     omega
   have hdeg_chunk : trinomialDeg U M ≤
