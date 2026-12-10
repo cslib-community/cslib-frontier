@@ -45,6 +45,15 @@ noncomputable def eulerCycleId : QuadraticDepth4Id ℚ 3 3 where
 theorem eulerCycleId_isMinimal : eulerCycleId.IsMinimal :=
   isMinimal_of_k3 eulerCycleId
 
+theorem eulerCycleId_rank_le : eulerCycleId.factorRank ≤ 3 :=
+  homog_linear_k3_rank_le_len_succ eulerCycleId (fun idx F hF => by
+    fin_cases idx <;>
+      simp only [eulerCycleId, List.mem_cons, List.not_mem_nil, or_false] at hF <;>
+      rcases hF with rfl | rfl
+    all_goals first
+      | exact isHomogeneous_X ℚ _
+      | exact (isHomogeneous_X ℚ _).sub (isHomogeneous_X ℚ _)) 0
+
 theorem cycle4_simple_rank :
     (cycleQuadId ℚ 4 (by decide)).IsSimpleMinimal ∧
       (cycleQuadId ℚ 4 (by decide)).factorRank = 3 := by
@@ -54,7 +63,13 @@ theorem bilinear_det_example :
     Irreducible ((X 0 * X 3 + C (2 : ℚ) * (X 1 * X 2)) : MvPolynomial (Fin 4) ℚ) ∧
       ((X 0 * X 3 + C (2 : ℚ) * (X 1 * X 2)) : MvPolynomial (Fin 4) ℚ).totalDegree = 2 :=
   bilinear_det_irreducible (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by norm_num)
+    (by norm_num)
+
+theorem bilinear_det_repeated_bc_example :
+    Irreducible ((X 0 * X 2 + C (-1 : ℚ) * (X 1 * X 1)) : MvPolynomial (Fin 3) ℚ) ∧
+      ((X 0 * X 2 + C (-1 : ℚ) * (X 1 * X 1)) : MvPolynomial (Fin 3) ℚ).totalDegree = 2 :=
+  bilinear_det_irreducible (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by norm_num)
 
 theorem no_k1_over_rat : IsEmpty (QuadraticDepth4Id ℚ 3 1) :=
   no_depth4_id_k1 ℚ 3

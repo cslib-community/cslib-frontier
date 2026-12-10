@@ -248,26 +248,17 @@ theorem single_add_single_eq_iff {n : Nat} (u v i j : Fin n) :
       (u = i ∧ v = j) ∨ (u = j ∧ v = i) := by
   rw [← Multiset.toFinsupp.symm.injective.eq_iff]
   simp only [Multiset.toFinsupp_symm_apply, Finsupp.toMultiset_add, Finsupp.toMultiset_single,
-    one_smul, Multiset.singleton_add, Multiset.cons_eq_cons, Multiset.singleton_inj]
-  constructor
-  · rintro (⟨rfl, rfl⟩ | ⟨_, t, ht1, ht2⟩)
-    · exact Or.inl ⟨rfl, rfl⟩
-    · have ht0 : t = 0 := Multiset.card_eq_zero.mp (by simpa using congrArg Multiset.card ht1)
-      subst ht0
-      exact Or.inr ⟨(Multiset.singleton_inj.mp ht2).symm, Multiset.singleton_inj.mp ht1⟩
-  · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
-    · exact Or.inl ⟨rfl, rfl⟩
-    · by_cases huv : u = v
-      · subst huv; exact Or.inl ⟨rfl, rfl⟩
-      · exact Or.inr ⟨huv, 0, rfl, rfl⟩
+    one_smul, Multiset.singleton_add, Multiset.cons_eq_cons, Multiset.singleton_inj,
+    Multiset.singleton_eq_cons_iff, exists_eq_right_right, and_true]
+  grind
 
 /-- **Universal Irreducibility of `2×2` Bilinear Determinants Over Every Field `K`:**
-For any field `K`, any four pairwise distinct variable indices `a, b, c, d : Fin n`,
-and any nonzero scalar `s : K`, the quadratic polynomial
+For any field `K`, any variable indices `a, b, c, d : Fin n` with `a ≠ d` and `{a, d}` disjoint
+from `{b, c}` (admitting `b = c`), and any nonzero scalar `s : K`, the quadratic polynomial
 `X a * X d + C s * (X b * X c)` is irreducible of total degree `2`. -/
 theorem bilinear_det_irreducible {K : Type*} [Field K] {n : Nat}
     {a b c d : Fin n} (hab : a ≠ b) (hac : a ≠ c) (had : a ≠ d)
-    (_hbc : b ≠ c) (hbd : b ≠ d) (hcd : c ≠ d)
+    (hbd : b ≠ d) (hcd : c ≠ d)
     {s : K} (hs : s ≠ 0) :
     Irreducible ((X a * X d + C s * (X b * X c)) : MvPolynomial (Fin n) K) ∧
       ((X a * X d + C s * (X b * X c)) : MvPolynomial (Fin n) K).totalDegree = 2 := by
@@ -406,6 +397,13 @@ theorem QuadraticDepth4Id.coe_allFactorsFinset {K : Type*} [Field K] {n k : Nat}
   ext P
   simp [allFactorsFinset, factorSet]
 
+/-- `I.factorSpan` is finite-dimensional over `K`. -/
+private instance QuadraticDepth4Id.finite_factorSpan {K : Type*} [Field K] {n k : Nat}
+    (I : QuadraticDepth4Id K n k) : Module.Finite K I.factorSpan := by
+  unfold QuadraticDepth4Id.factorSpan
+  rw [← I.coe_allFactorsFinset]
+  exact Module.Finite.span_of_finite K (Finset.finite_toSet _)
+
 /-- `I.factorSpan` is finite-dimensional over `K`, with `I.factorRank ≤ I.allFactorsFinset.card`. -/
 theorem QuadraticDepth4Id.factorRank_le_card {K : Type*} [Field K] {n k : Nat}
     (I : QuadraticDepth4Id K n k) :
@@ -424,6 +422,18 @@ private theorem factorRank_le_card_of_span_le {K : Type*} [Field K] {n k : Nat}
   exact (Submodule.finrank_mono (Submodule.span_le.mpr hsub)).trans
     (by simpa using finrank_span_le_card (R := K) (S : Set (MvPolynomial (Fin n) K)))
 
+/-- An irreducible polynomial dividing `T.evalTerm` is a nonzero scalar multiple of some factor
+`Q ∈ T.factors`. -/
+private theorem exists_mem_associated_of_dvd_evalTerm {K : Type*} [Field K] {n : Nat}
+    {T : QuadProductTerm K n} {P : MvPolynomial (Fin n) K}
+    (hP : Irreducible P) (hdvd : P ∣ T.evalTerm) :
+    ∃ Q ∈ T.factors, ∃ α : K, α ≠ 0 ∧ Q = C α * P := by
+  obtain ⟨Q, hQ, hPQ⟩ := exists_mem_dvd_of_prime_dvd_map_prod
+    (UniqueFactorizationMonoid.irreducible_iff_prime.mp hP) (AlgHom.id K _)
+    (dvd_map_factors_prod_of_dvd_map_evalTerm (AlgHom.id K _) hdvd)
+  exact ⟨Q, hQ, associated_iff_exists_C_ne_zero.mp
+    (hP.associated_of_dvd (T.factors_quad Q hQ).1 hPQ)⟩
+
 /-- **UFD Well-Definedness of Factor-Span:**
 Over any field `K`, if two `QuadraticDepth4Id K n k` representations `I, J` have identical term
 polynomials `(I.terms i).evalTerm = (J.terms i).evalTerm` for every `i : Fin k`, then
@@ -438,16 +448,10 @@ private theorem factorSpan_eq_of_evalTerm_eq {K : Type*} [Field K] {n k : Nat}
     intro A B hAB
     rw [QuadraticDepth4Id.factorSpan, Submodule.span_le]
     rintro P ⟨i, hPi⟩
-    have hP_irred : Irreducible P := ((A.terms i).factors_quad P hPi).1
-    have hP_dvd : P ∣ (B.terms i).evalTerm := hAB i ▸ (A.terms i).dvd_evalTerm hPi
-    have hP_dvd_prod :=
-      dvd_map_factors_prod_of_dvd_map_evalTerm (AlgHom.id K _) hP_dvd
-    obtain ⟨Q, hQi, hPQ⟩ := exists_mem_dvd_of_prime_dvd_map_prod
-      (UniqueFactorizationMonoid.irreducible_iff_prime.mp hP_irred) (AlgHom.id K _) hP_dvd_prod
-    have hassoc := (hP_irred.associated_of_dvd ((B.terms i).factors_quad Q hQi).1 hPQ).symm
-    obtain ⟨c, _, hPQ_eq⟩ := associated_iff_exists_C_ne_zero.mp hassoc
-    rw [hPQ_eq, MvPolynomial.C_mul']
-    exact Submodule.smul_mem _ c (Submodule.subset_span ⟨i, hQi⟩)
+    obtain ⟨Q, hQi, c, hc, hQP⟩ := exists_mem_associated_of_dvd_evalTerm
+      ((A.terms i).factors_quad P hPi).1 (hAB i ▸ (A.terms i).dvd_evalTerm hPi)
+    have hPQ : P = c⁻¹ • Q := by rw [hQP, MvPolynomial.C_mul', inv_smul_smul₀ hc]
+    exact hPQ ▸ Submodule.smul_mem _ c⁻¹ (Submodule.subset_span ⟨i, hQi⟩)
   exact le_antisymm (hsub I J heq) (hsub J I fun i => (heq i).symm)
 
 /-- **UFD Well-Definedness of Factor-Rank:**
@@ -752,62 +756,74 @@ theorem homog_linear_k3_sylvester_gallai {K : Type*} [Field K] {n : Nat}
   exact ⟨R, hR_mem, γ⁻¹, β, inv_ne_zero hγ_ne0, by linear_combination hβ⟩
 
 /-- **Sharp `ΣΠΣ(3)` Rank Bound (`factorRank ≤ |T_r| + 1`):**
-In every simple homogeneous linear `k = 3` identity over any field `K` (with nonempty
-factor lists), the factor-span rank is at most `(I.terms r).factors.length + 1` for
-every `r : Fin 3` (tightly achieved by `x(y - z) + y(z - x) + z(x - y) = 0`, where
-`|T_r| = 2` and `factorRank = 3`). -/
+In every homogeneous linear `k = 3` identity over any field `K`, the factor-span rank is at most
+`(I.terms r).factors.length + 1` for every `r : Fin 3` (tightly achieved by
+`x(y - z) + y(z - x) + z(x - y) = 0`, where `|T_r| = 2` and `factorRank = 3`). -/
 theorem homog_linear_k3_rank_le_len_succ {K : Type*} [Field K] {n : Nat}
-    (I : QuadraticDepth4Id K n 3) (hS : I.IsSimple)
+    (I : QuadraticDepth4Id K n 3)
     (hhom : ∀ idx : Fin 3, ∀ F ∈ (I.terms idx).factors, F.IsHomogeneous 1)
-    (r : Fin 3)
-    (hne : ∀ idx : Fin 3, (I.terms idx).factors ≠ []) :
+    (r : Fin 3) :
     I.factorRank ≤ (I.terms r).factors.length + 1 := by
   classical
-  let i : Fin 3 := r + 1
-  let j : Fin 3 := r + 2
-  have hij : i ≠ j := fun h => absurd (add_left_cancel h) (by decide)
-  have hir : i ≠ r := fun h => absurd (add_left_cancel (h.trans (add_zero r).symm)) (by decide)
-  have hjr : j ≠ r := fun h => absurd (add_left_cancel (h.trans (add_zero r).symm)) (by decide)
-  let P0 := (I.terms i).factors.head (hne i)
-  let Q0 := (I.terms j).factors.head (hne j)
-  let S : Finset (MvPolynomial (Fin n) K) := insert P0 (I.terms r).factors.toFinset
-  have hcomb : ∀ {F R G : MvPolynomial (Fin n) K} {α β : K},
-      R ∈ (I.terms r).factors → G ∈ Submodule.span K (S : Set (MvPolynomial (Fin n) K)) →
-      F = C α * R + C β * G → F ∈ Submodule.span K (S : Set (MvPolynomial (Fin n) K)) := by
-    intro F R G α β hR hG hEq
-    rw [hEq, MvPolynomial.C_mul', MvPolynomial.C_mul']
-    exact Submodule.add_mem _
-      (Submodule.smul_mem _ α
-        (Submodule.subset_span (Finset.mem_insert_of_mem (List.mem_toFinset.mpr hR))))
-      (Submodule.smul_mem _ β hG)
-  have hQ_in : ∀ Q ∈ (I.terms j).factors,
-      Q ∈ Submodule.span K (S : Set (MvPolynomial (Fin n) K)) := fun Q hQ => by
-    obtain ⟨R, hR, α, β, _, hEq⟩ :=
-      homog_linear_k3_sylvester_gallai I hS hhom hij hir hjr (List.head_mem (hne i)) hQ
-    exact hcomb hR (Submodule.subset_span (Finset.mem_insert_self _ _)) hEq
-  have hP_in : ∀ P ∈ (I.terms i).factors,
-      P ∈ Submodule.span K (S : Set (MvPolynomial (Fin n) K)) := fun P hP => by
-    obtain ⟨R, hR, α, β, _, hEq⟩ :=
-      homog_linear_k3_sylvester_gallai I hS hhom hij.symm hjr hir (List.head_mem (hne j)) hP
-    exact hcomb hR (hQ_in Q0 (List.head_mem (hne j))) hEq
-  refine (factorRank_le_card_of_span_le (S := S) ?_).trans
-    ((Finset.card_insert_le _ _).trans (Nat.add_le_add_right (List.toFinset_card_le _) 1))
-  rintro F ⟨idx, hF⟩
-  have hsub : idx - r = 0 ∨ idx - r = 1 ∨ idx - r = 2 := by
-    match idx - r with
-    | ⟨0, _⟩ => exact Or.inl rfl
-    | ⟨1, _⟩ => exact Or.inr (Or.inl rfl)
-    | ⟨2, _⟩ => exact Or.inr (Or.inr rfl)
-  rcases hsub with h | h | h
-  · have h1 : idx = r := by simpa [sub_eq_zero] using h
-    subst h1
-    exact Submodule.subset_span (Finset.mem_insert_of_mem (List.mem_toFinset.mpr hF))
-  · have h2 : idx = i := by rw [← sub_add_cancel idx r, h, add_comm]
-    subst h2
-    exact hP_in F hF
-  · have h3 : idx = j := by rw [← sub_add_cancel idx r, h, add_comm]
-    subst h3
-    exact hQ_in F hF
+  induction hm : (I.terms r).factors.length using Nat.strong_induction_on generalizing I with
+  | ind m ih =>
+    by_cases hS : I.IsSimple
+    · by_cases hne : ∀ idx : Fin 3, (I.terms idx).factors ≠ []
+      · have ⟨hij, hir, hjr, htri⟩ : r + 1 ≠ r + 2 ∧ r + 1 ≠ r ∧ r + 2 ≠ r ∧
+            ∀ idx, idx = r ∨ idx = r + 1 ∨ idx = r + 2 := by fin_cases r <;> decide
+        let S := insert ((I.terms (r + 1)).factors.head (hne _)) (I.terms r).factors.toFinset
+        have hmem {a b} (hab : a ≠ b) (har : a ≠ r) (hbr : b ≠ r) {G F}
+            (hG : G ∈ (I.terms a).factors) (hGS : G ∈ Submodule.span K (S : Set _))
+            (hF : F ∈ (I.terms b).factors) : F ∈ Submodule.span K (S : Set _) :=
+          let ⟨R, hR, α, β, _, h⟩ := homog_linear_k3_sylvester_gallai I hS hhom hab har hbr hG hF
+          by simpa only [h, MvPolynomial.C_mul'] using Submodule.add_mem _ (Submodule.smul_mem _ α
+              (Submodule.subset_span (Finset.mem_insert_of_mem (List.mem_toFinset.mpr hR))))
+              (Submodule.smul_mem _ β hGS)
+        have hQ_in {F} := hmem hij hir hjr (List.head_mem (hne _))
+          (Submodule.subset_span (Finset.mem_insert_self _ _)) (F := F)
+        refine (factorRank_le_card_of_span_le (S := S) fun F ⟨idx, hF⟩ => ?_).trans <|
+          (Finset.card_insert_le _ _).trans (hm ▸ Nat.add_le_add_right (List.toFinset_card_le _) 1)
+        rcases htri idx with rfl | rfl | rfl
+        · exact Submodule.subset_span (Finset.mem_insert_of_mem (List.mem_toFinset.mpr hF))
+        · exact hmem hij.symm hjr hir (List.head_mem (hne _)) (hQ_in (List.head_mem (hne _))) hF
+        · exact hQ_in hF
+      · obtain ⟨t, ht⟩ := (not_forall.mp hne).imp fun _ => of_not_not
+        refine (factorRank_le_card_of_span_le (S := ∅) fun F ⟨idx, hF⟩ => ?_).trans (Nat.zero_le _)
+        have hit : t ≠ idx := fun h => List.not_mem_nil (ht ▸ h ▸ hF)
+        obtain ⟨u, htu, hiu⟩ : ∃ u : Fin 3, t ≠ u ∧ idx ≠ u :=
+          ⟨-t - idx, (by decide : ∀ a b : Fin 3, a ≠ b → a ≠ -a - b ∧ b ≠ -a - b) t idx hit⟩
+        have hev0 {s G} (hG : G ∈ (I.terms s).factors) : constantCoeff (I.terms s).evalTerm = 0 :=
+          zero_dvd_iff.mp (((constantCoeff_eq G).trans ((hhom s G hG).coeff_eq_zero (by simp))) ▸
+            map_dvd constantCoeff ((I.terms s).dvd_evalTerm hG))
+        have h3 := sum3_perm (fun s => (I.terms s).evalTerm) I.sum_eq_zero htu hit hiu.symm
+        have h0 : constantCoeff (I.terms t).evalTerm + constantCoeff (I.terms u).evalTerm = 0 := by
+          simpa only [map_add, map_zero, hev0 hF, add_zero] using congrArg constantCoeff h3
+        have hu : (I.terms u).factors = [] := List.eq_nil_iff_forall_not_mem.mpr fun G hG => by
+          rw [hev0 hG, add_zero, QuadProductTerm.evalTerm, ht, List.prod_nil, mul_one] at h0
+          exact (I.terms t).coeff_ne_zero (by simpa only [constantCoeff_C] using h0)
+        rw [QuadProductTerm.evalTerm, ht, QuadProductTerm.evalTerm, hu] at h3 h0
+        simp only [List.prod_nil, mul_one, constantCoeff_C] at h0
+        simp only [List.prod_nil, mul_one, ← map_add, h0, map_zero, zero_add] at h3
+        exact False.elim ((I.terms idx).evalTerm_ne_zero h3)
+    · obtain ⟨P, hP, hAll⟩ := (not_forall.mp hS).imp fun _ h => (not_imp.mp h).imp_right of_not_not
+      choose Q hQ α hα hQP using fun idx => exists_mem_associated_of_dvd_evalTerm hP (hAll idx)
+      let J' : QuadraticDepth4Id K n 3 := ⟨fun idx => ⟨(I.terms idx).coeff * α idx,
+        mul_ne_zero (I.terms idx).coeff_ne_zero (hα idx), (I.terms idx).factors.erase (Q idx),
+        fun F hF => (I.terms idx).factors_quad F (List.mem_of_mem_erase hF)⟩,
+        (mul_eq_zero.mp ((Finset.sum_mul ..).trans ((Finset.sum_congr rfl fun idx _ => by
+          simp only [QuadProductTerm.evalTerm, map_mul, ← List.prod_erase (hQ idx), hQP idx]
+          ring).trans I.sum_eq_zero))).resolve_right hP.ne_zero⟩
+      have hpos : 0 < m := hm ▸ List.length_pos_of_mem (hQ r)
+      have hih := ih _ (Nat.sub_lt hpos Nat.one_pos) J' (fun idx F hF =>
+        hhom idx F (List.mem_of_mem_erase hF)) (hm ▸ List.length_erase_of_mem (hQ r))
+      have hle : I.factorSpan ≤ J'.factorSpan ⊔ (K ∙ P) := Submodule.span_le.mpr fun F ⟨idx, hF⟩ =>
+        if hFQ : F = Q idx then Submodule.mem_sup_right (Submodule.mem_span_singleton.mpr
+          ⟨α idx, by rw [← MvPolynomial.C_mul', ← hQP idx, hFQ]⟩)
+        else Submodule.mem_sup_left (Submodule.subset_span ⟨idx, (List.mem_erase_of_ne hFQ).mpr hF⟩)
+      have hfin : I.factorRank ≤ J'.factorRank + 1 := (Submodule.finrank_mono hle).trans
+        ((Nat.le_add_right _ _).trans_eq ((Submodule.finrank_sup_add_finrank_inf_eq
+          J'.factorSpan (K ∙ P)).trans (congrArg _ (finrank_span_singleton hP.ne_zero))))
+      omega
 
 /-- If `P, Q, R : MvPolynomial (Fin n) K` are homogeneous of degree `d` and
 `R ∈ Ideal.span {P, Q}`, then `R = C α * P + C β * Q`. -/
@@ -1033,7 +1049,7 @@ private theorem cycleQuadPoly_isQuadraticFactor (K : Type*) [Field K] (k : Nat) 
     refine bilinear_det_irreducible (K := K) (n := 2 * k)
       (a := ⟨2 * i.val, by omega⟩) (b := ⟨2 * (finRotate k i).val, by omega⟩)
       (c := ⟨2 * (finRotate k i).val + 1, by omega⟩) (d := ⟨2 * i.val + 1, by omega⟩)
-      ?_ ?_ ?_ ?_ ?_ ?_ (neg_ne_zero.mpr one_ne_zero)
+      ?_ ?_ ?_ ?_ ?_ (neg_ne_zero.mpr one_ne_zero)
     all_goals exact Fin.ne_of_val_ne (by dsimp; omega)
   exact ⟨hbd.1, by omega, by omega⟩
 
@@ -1147,10 +1163,6 @@ theorem cycle_quadratic_rank_k_sub_one (K : Type*) [Field K] (k : Nat) (hk : 3 �
     exact fun j => hind j.val j.isLt
   have hle := single_factor_rank_le_k_sub_one (by omega) (cycleQuadId K k hk) (fun _ => rfl)
   have hge : k - 1 ≤ (cycleQuadId K k hk).factorRank := by
-    have : Module.Finite K (cycleQuadId K k hk).factorSpan := by
-      unfold QuadraticDepth4Id.factorSpan
-      rw [← (cycleQuadId K k hk).coe_allFactorsFinset]
-      exact Module.Finite.span_of_finite K (Finset.finite_toSet _)
     have hsub : Submodule.span K (Set.range v) ≤ (cycleQuadId K k hk).factorSpan :=
       Submodule.span_le.mpr fun _ ⟨j, hj⟩ =>
         hj ▸ Submodule.subset_span ⟨⟨j.val, by omega⟩, List.mem_singleton_self _⟩
