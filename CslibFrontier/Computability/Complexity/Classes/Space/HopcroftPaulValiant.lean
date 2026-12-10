@@ -28,12 +28,12 @@ import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierTotal
 import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialChunkCorrect
-import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeDecode
 import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSearchSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import
@@ -124,12 +124,6 @@ open scoped ScheduleSearch ScheduleRead QueryReplay.Assignments QueryReplay.Supp
 
 attribute [local fun_prop] Descending.budget_diffIndex Descending.budget_getD_diffIndex
   Descending.budget_lookup Descending.budget_erase
-
-@[local fun_prop]
-private theorem budget_wordLength {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {w : α → List Bool} (hw : ComputableInSpace w encIn encBits Bs) :
-    ComputableInSpace (fun x => (w x).length) encIn encNat Bs :=
-  budget_comp_linear Encoding.NativeDecode.wordLength_inSpace hw
 
 @[local fun_prop]
 private theorem budget_bitsCons {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
@@ -244,12 +238,6 @@ private theorem diffIndex_le_length (u v : List Bool) :
   | none => exact le_rfl
   | some j => exact (List.mem_range.mp (List.mem_of_find?_eq_some hf)).le
 
-private theorem iterate_pair_fst {α β : Type} (f : α → α) (g : α → β → β) (s : α × β) (k : ℕ) :
-    ((fun (a, b) => (f a, g a b))^[k] s).1 = f^[k] s.1 := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ← ih]
-
 private theorem lookup_eq_of_joint_walk {d : ℕ} (edge : List Bool → List Bool → Bool)
     (child : ℕ → Fin d → ℕ) (gates : ℕ → (Fin d → List Bool) → List Bool)
     (source : List Bool) (pebbles N : ℕ)
@@ -272,10 +260,7 @@ private theorem lookup_eq_of_joint_walk {d : ℕ} (edge : List Bool → List Boo
   let ws : ℕ → List Bool := fun j => ((Walk.step edge N)^[j] initS.1).1
   let ts : ℕ → List (ℕ × List Bool) := fun j => (stepFn^[j] initS).2
   have hfst (j : ℕ) : (stepFn^[j] initS).1 = (Walk.step edge N)^[j] initS.1 :=
-    iterate_pair_fst (Walk.step edge N)
-      (fun st tbl =>
-        Descending.tableStep child gates source pebbles st.1 (Walk.step edge N st).1 tbl)
-      initS j
+    Function.Semiconj.iterate_right (f := Prod.fst) (fun _ => rfl) j initS
   refine Descending.lookup_eq_of_tableStep (s := pebbles) child gates source hchild hzero hsucc
     ws ts (2 ^ (N + 1) - 1)
     (fun j _ => (Walk.width_iterate edge (w := N) (s := initS.1)
@@ -315,10 +300,7 @@ private theorem holds_joint_walk {d : ℕ} (edge : List Bool → List Bool → B
     ((stepFn^[j] initS).2).length ≤ pebbles := by
   intro initS stepFn
   have hfst (k : ℕ) : (stepFn^[k] initS).1 = (Walk.step edge N)^[k] initS.1 :=
-    iterate_pair_fst (Walk.step edge N)
-      (fun st tbl =>
-        Descending.tableStep child gates source pebbles st.1 (Walk.step edge N st).1 tbl)
-      initS k
+    Function.Semiconj.iterate_right (f := Prod.fst) (fun _ => rfl) k initS
   induction j with
   | zero =>
     exact ⟨by simpa [initS, ← Cslib.BitString.indicatorList_empty] using Descending.holds_nil,
@@ -562,7 +544,7 @@ private theorem dagUpdate_inSpace {α : Type} {encP : α ↪ List Bool} {d : ℕ
         (f := fun y : DagY α =>
           (y.prev.param.input, Descending.diffIndex y.prev.walk.1 y.nextWalk.1))
         (by space) ⟨4, fun y => by
-          have := hp_len_le y; have := hi_len_le y; simp only [Sy, length_encProd]; omega⟩)
+          have := hp_len_le y; have := hi_len_le y; enc_len [Sy]⟩)
   have hgates_y : ComputableInSpace
       (fun y : DagY α => gates y.prev.param.input (Descending.diffIndex y.prev.walk.1 y.nextWalk.1)
         fun a => (y.prev.table.lookup (child y.prev.param.input
@@ -1933,9 +1915,7 @@ private theorem hpv_walk_step_bounds {k s : ℕ} {Q : Type} (M : MultiTapeTM k B
   have hhw := Walk.width_iterate edge (w := dagN) (s := initS.1) hinitW j
   have hhd := Walk.levelsLE_iterate edge dagN (s := initS.1) (Walk.levelsLE_singleton dagN _) j
   have hfst : cur.1 = (Walk.step edge dagN)^[j] initS.1 :=
-    iterate_pair_fst (Walk.step edge dagN)
-      (fun ws tbl => Descending.tableStep (dagChild k σ q) (dagEvalGate M e w w.length b σ)
-        fullSrc pebbles ws.1 (Walk.step edge dagN ws).1 tbl) initS j
+    Function.Semiconj.iterate_right (f := Prod.fst) (fun _ => rfl) j initS
   have hholds := holds_joint_walk edge (dagChild k σ q) (dagEvalGate M e w w.length b σ)
     fullSrc pebbles dagN value (dagChild_lt k σ q) hvalue0 hvalueSucc rfl hreach j
   rw [hfst]
