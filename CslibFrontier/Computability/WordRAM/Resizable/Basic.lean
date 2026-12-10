@@ -45,7 +45,8 @@ A machine configuration `RData r` holds `r` registers (`regs : Fin r → ℕ`), 
   relation and bounds-checked data instruction evaluation.
 * `Cslib.WordRAM.Resizable.RInstr`, `Cslib.WordRAM.Resizable.RProgram`,
   `Cslib.WordRAM.Resizable.RState`, `Cslib.WordRAM.Resizable.RCfg`,
-  `Cslib.WordRAM.Resizable.RCode`: flat and structured Resizable Word RAM programs and states.
+  `Cslib.WordRAM.Resizable.RCode`, `Cslib.WordRAM.Resizable.RCode.IsRandFree`: flat and structured
+  Resizable Word RAM programs, states, and syntactic `rand`-freedom predicate.
 * `Cslib.WordRAM.Resizable.RDemonicExec`: big-step demonic execution tracking steps `T` and peak
   hardware word frontier `L_peak`.
 * `Cslib.WordRAM.Resizable.growDirtyCode`, `Cslib.WordRAM.Resizable.growZeroCode`,
@@ -416,6 +417,23 @@ def ReadsWidth : RCode B r → Prop
 
 @[simp] theorem readsWidth_ofCode (c : Code B r) : (ofCode c).ReadsWidth ↔ c.ReadsWidth := by
   induction c <;> simp_all [ofCode, ReadsWidth, Code.ReadsWidth]
+
+/-- Whether a structured `RCode` contains no `rand` instruction. -/
+def IsRandFree : RCode B r → Prop
+  | .rand _ _ => False
+  | .seq c₁ c₂ | .branch _ c₁ c₂ => c₁.IsRandFree ∧ c₂.IsRandFree
+  | .loop _ body | .loopUntil _ body => body.IsRandFree
+  | .skip | .op _ | .grow _ | .shrink => True
+
+/-- Decidability of `RCode.IsRandFree`. -/
+instance (c : RCode B r) : Decidable c.IsRandFree :=
+  go c
+where
+  go : (x : RCode B r) → Decidable x.IsRandFree
+    | .rand _ _ => isFalse id
+    | .seq c₁ c₂ | .branch _ c₁ c₂ => @instDecidableAnd _ _ (go c₁) (go c₂)
+    | .loop _ body | .loopUntil _ body => go body
+    | .skip | .op _ | .grow _ | .shrink => isTrue trivial
 
 /-- Map a basis simulation across `RCode B r`. -/
 def mapSimulates (φ : B.Simulates B') : RCode B r → RCode B' r

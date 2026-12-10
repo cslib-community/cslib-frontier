@@ -167,7 +167,7 @@ theorem ordered_queryLanguage_mem_NP :
   classical
   let ℓ : Layout Φ := Classical.choice inferInstance
   obtain ⟨V, hV, hverifies, _⟩ := ℓ.exists_orderedVerifier v
-  exact ⟨ℓ.polynomial, V, hV, hverifies⟩
+  exact mem_NP.2 ⟨ℓ.polynomial, V, hV, hverifies⟩
 
 end ESO.Sentence
 

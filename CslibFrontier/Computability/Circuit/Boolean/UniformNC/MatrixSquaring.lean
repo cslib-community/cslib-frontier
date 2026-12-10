@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 import CslibFrontier.Computability.Circuit.Boolean.DepthTime
 import CslibFrontier.Computability.Circuit.Boolean.RevHeap
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
+import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
@@ -976,56 +977,6 @@ theorem gateCode_inSpace {n V i : α → ℕ} {baseGate : ℕ → ℕ → ℕ �
 
 /-! ### Reusable logspace `Circuit.encCircuit` emitters -/
 
-/-- Uniform `WriterSpec` emitting `Circuit.encCircuit encOp' 1 ⟨n, C n⟩` chunk by chunk from
-polynomially many chunks `chunkFn n 0, …, chunkFn n (numC n - 1)` and single output wire `outW n`.
--/
-private def chunkCircuitWriterSpec (numC : ℕ → ℕ) (chunkFn : ℕ → ℕ → List Bool)
-    (outW : ℕ → ℕ) : WriterSpec where
-  countUnit := [true, true]
-  countEnd := [false]
-  numChunks := numC
-  chunk := chunkFn
-  trailer n := [false] ++ Cslib.Encoding.delimit (encNat (outW n))
-  copyBit _ := []
-
-private theorem encCircuit_eq_writerSpec_output_of_chunks {σ' : Signature}
-    (encOp' : σ'.Op ↪ List Bool) {C : ∀ n, Circuit σ' n 1}
-    {gs : ℕ → List (σ'.Op × List ℕ)} {numC : ℕ → ℕ} {chunkFn : ℕ → ℕ → List Bool} {outW : ℕ → ℕ}
-    (hcode : ∀ n, (C n).code = (gs n, [outW n]))
-    (hchunks : ∀ n, ((List.range (numC n)).map (chunkFn n)).flatten =
-      ((gs n).map fun g => doubled (Cslib.Encoding.delimit (Circuit.encGate encOp' g))).flatten)
-    (w : List Bool) :
-    Circuit.encCircuit encOp' 1 (⟨w.length, C w.length⟩ : Σ n, Circuit σ' n 1) =
-      (chunkCircuitWriterSpec numC chunkFn outW).output w := by
-  have hl : ∀ L : List (σ'.Op × List ℕ),
-      encList (Circuit.encGate encOp') L =
-        (L.map fun g => Cslib.Encoding.delimit (Circuit.encGate encOp' g)).flatten := by
-    intro L
-    induction L with
-    | nil => rfl
-    | cons _ _ ih => simp only [List.map_cons, encList_cons, List.flatten_cons, ih]
-  have hflat : ∀ l : List Bool, l.flatMap (fun _ => ([] : List Bool)) = [] := fun l => by
-    induction l with
-    | nil => rfl
-    | cons _ _ ih => simp only [List.flatMap_cons, List.nil_append, ih]
-  have hrep : doubled (List.replicate w.length true) =
-      (List.replicate w.length [true, true]).flatten := by
-    induction w.length with
-    | zero => rfl
-    | succ _ ih =>
-      simp only [List.replicate_succ, doubled_cons, List.flatten_cons, ih, List.cons_append,
-        List.nil_append]
-  rw [Circuit.encCircuit_apply, hcode w.length, WriterSpec.output]
-  change encProd encUnary (Circuit.encCode encOp') _ =
-    (List.replicate w.length [true, true]).flatten ++ [false] ++
-      ((List.range (numC w.length)).map (chunkFn w.length)).flatten ++
-      ([false] ++ Cslib.Encoding.delimit (encNat (outW w.length))) ++
-      w.flatMap fun _ => []
-  rw [hchunks w.length, hflat w, List.append_nil]
-  simp only [Circuit.encCode, encProd_apply, encUnary_apply, encList_cons, encList_nil,
-    List.append_nil, hl, delimit_eq_doubled, doubled_flatten, List.map_map, Function.comp_def,
-    List.append_assoc, hrep]
-
 /-- Extracting `(n, i)` from a `WriterSpec.encStepIn` input within the writer's space budget
 `wBudget p.1`. -/
 theorem encStepIn_pair_inSpace :
@@ -1056,21 +1007,25 @@ theorem computableInLogSpace_encCircuit_of_chunks {σ' : Signature}
       WriterSpec.encStepIn encNat fun p => wBudget p.1) :
     ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit σ' n 1))
       encUnary (Circuit.encCircuit encOp' 1) := by
-  have htrailer : ComputableInSpace
-      (fun p : (ℕ × ℕ × ℕ) × Bool => (chunkCircuitWriterSpec numC chunkFn outW).trailer p.1.2.1)
-      WriterSpec.encStepIn encBits fun p => wBudget p.1 := by
-    have _ := budget_comp_linear (ComputableInSpace.delimit encNat) houtW
-    dsimp only [chunkCircuitWriterSpec]
-    space
-  have hwriter : ComputableInLogSpace
-      (fun w : List Bool => (⟨w.length, C w.length⟩ : Σ n, Circuit σ' n 1))
-      (encDelimited encBits) (Circuit.encCircuit encOp' 1) :=
-    (chunkCircuitWriterSpec numC chunkFn outW).computableInLogSpace
-      (encCircuit_eq_writerSpec_output_of_chunks encOp' hcode hchunks) hnumC hchunk htrailer hpoly
-  refine (hwriter.comp (computableInLogSpace_delimit encUnary)).congr fun n => ?_
-  have hlen : n = (encUnary n).length := by simp only [encUnary_apply, List.length_replicate]
-  have hsig : ∀ m, n = m → (⟨n, C n⟩ : Σ k, Circuit σ' k 1) = ⟨m, C m⟩ := fun _ h => h ▸ rfl
-  exact congrArg (Circuit.encCircuit encOp' 1) (hsig _ hlen)
+  have hweaken : ∀ {β : Type} {encB : β ↪ List Bool} {f : (ℕ × ℕ × ℕ) × Bool → β},
+      ComputableInSpace f WriterSpec.encStepIn encB (fun p => wBudget p.1) →
+      ComputableInSpace f WriterSpec.encStepIn encB fun p => (WriterSpec.encStepIn p).length :=
+    fun hf => hf.weaken (.of_le fun p => by enc_len [wBudget, WriterSpec.encStepIn])
+  have hnumC' := budget_comp_linear (hweaken hnumC) (by space : ComputableInSpace
+    (fun n : ℕ => ((0, n, 0), false)) encNat WriterSpec.encStepIn fun n => (encNat n).length)
+  have hchunk' := budget_comp_linear (hweaken hchunk) (by space : ComputableInSpace
+    (fun p : ℕ × ℕ => ((0, p.1, p.2), false)) (encProd encNat encNat) WriterSpec.encStepIn
+    fun p => (encProd encNat encNat p).length)
+  have houtW' := budget_comp_linear (hweaken houtW) (by space : ComputableInSpace
+    (fun n : ℕ => ((0, n, 0), false)) encNat WriterSpec.encStepIn fun n => (encNat n).length)
+  have hchunks' (n : ℕ) : ((List.range (numC n)).map (chunkFn n)).flatten ++ [false] =
+      Cslib.Encoding.delimit (encList (Circuit.encGate encOp') (gs n)) := by
+    rw [hchunks n, delimit_eq_doubled, show encList (Circuit.encGate encOp') (gs n) =
+      ((gs n).map fun g => Cslib.Encoding.delimit (Circuit.encGate encOp' g)).flatten from
+      List.flatMap_def .., doubled_flatten, List.map_map]
+    rfl
+  exact Circuit.computableInLogSpace_encCircuit_of_chunks encOp' C gs numC chunkFn outW
+    hcode hchunks' hpoly hnumC' hchunk' houtW'
 
 /-- **Logspace uniformity from linear-workspace gate specifications**: if a family of single-output
 De Morgan circuits `C n` has polynomially many gates `numG n` whose serialized gate `gCode n i` and

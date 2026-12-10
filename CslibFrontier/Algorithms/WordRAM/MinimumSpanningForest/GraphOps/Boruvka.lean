@@ -201,40 +201,26 @@ private theorem fits_edges_succ {w s_fr eb m k : ℕ} (h16 : Fits w 16) (hin : e
 
 /-! ## Minimum Incident Edge Selection (`boruvkaMinProg`) -/
 
-private structure UpdateEndArgs where
-  edgeBase : ℕ
-  minIdxBase : ℕ
-  numEdges : ℕ
-  edgeIdx : ℕ
-  weight : ℕ
-  vert : ℕ
+private abbrev UpdateEndArgs := (ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ)
 
-private word_enc_structure encUpdateEndArgs : UpdateEndArgs where
-  edgeBase : wordWords,
-  minIdxBase : wordWords,
-  numEdges : wordWords,
-  edgeIdx : wordWords,
-  weight : wordWords,
-  vert : wordWords
+private def boruvkaUpdateEnd : UpdateEndArgs → Memory.Prog Unit
+  | ((edgeBase, minIdxBase, numEdges), (edgeIdx, weight, vert)) => do
+    let cur ← Memory.read (minIdxBase + vert)
+    if cur = numEdges then
+      Memory.write (minIdxBase + vert) edgeIdx
+    else do
+      let curW ← Memory.read (edgeBase + 4 * cur + 2)
+      if weight < curW then
+        Memory.write (minIdxBase + vert) edgeIdx
+      else
+        pure ()
 
-private instance : WordEncoding UpdateEndArgs := ⟨6, encUpdateEndArgs⟩
-
-private def boruvkaUpdateEnd (a : UpdateEndArgs) : Memory.Prog Unit := do
-  let cur ← Memory.read (a.minIdxBase + a.vert)
-  if cur = a.numEdges then
-    Memory.write (a.minIdxBase + a.vert) a.edgeIdx
-  else do
-    let curW ← Memory.read (a.edgeBase + 4 * cur + 2)
-    if a.weight < curW then
-      Memory.write (a.minIdxBase + a.vert) a.edgeIdx
-    else
-      pure ()
-
-private def boruvkaUpdateEndSafe (w : ℕ) (a : UpdateEndArgs) (s : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w a.numEdges ∧ Fits w a.edgeIdx ∧ Fits w a.weight ∧
-  a.minIdxBase + a.vert < s.frontier ∧
-  (s.mem (a.minIdxBase + a.vert) ≠ a.numEdges →
-    a.edgeBase + 4 * s.mem (a.minIdxBase + a.vert) + 2 < s.frontier)
+private def boruvkaUpdateEndSafe (w : ℕ) : UpdateEndArgs → Memory.State → Prop
+  | ((edgeBase, minIdxBase, numEdges), (edgeIdx, weight, vert)), s =>
+    Fits w 16 ∧ Fits w numEdges ∧ Fits w edgeIdx ∧ Fits w weight ∧
+    minIdxBase + vert < s.frontier ∧
+    (s.mem (minIdxBase + vert) ≠ numEdges →
+      edgeBase + 4 * s.mem (minIdxBase + vert) + 2 < s.frontier)
 
 private theorem realizes_boruvkaUpdateEnd : Realizes .exact
     boruvkaUpdateEnd WordEncoding.encode WordEncoding.encode
@@ -242,9 +228,11 @@ private theorem realizes_boruvkaUpdateEnd : Realizes .exact
   unfold boruvkaUpdateEnd
   realize
   all_goals
+    rcases d with ⟨⟨edgeBase, minIdxBase, numEdges⟩, ⟨edgeIdx, weight, vert⟩⟩
+    dsimp only [boruvkaUpdateEndSafe] at *
     obtain ⟨h16, hm, hk, hwt, hx, hcur⟩ := h
     first
-    | (have hcw := hmem.mem_fits (d.edgeBase + 4 * s.mem (d.minIdxBase + d.vert) + 2)
+    | (have hcw := hmem.mem_fits (edgeBase + 4 * s.mem (minIdxBase + vert) + 2)
        have hc' := hcur hc
        fits)
     | fits
@@ -253,8 +241,8 @@ private theorem boruvkaUpdateEnd_ft {w edgeBase minIdxBase m k wt x : ℕ} {s : 
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
     (hm : Fits w m) (hk : Fits w k) (hwt : Fits w wt) (hx_lt : minIdxBase + x < s.frontier)
     (hcur : s.mem (minIdxBase + x) ≠ m → edgeBase + 4 * s.mem (minIdxBase + x) + 2 < s.frontier) :
-    boruvkaUpdateEndSafe w ⟨edgeBase, minIdxBase, m, k, wt, x⟩ s ∧
-    Memory.FramedTriple w s (boruvkaUpdateEnd ⟨edgeBase, minIdxBase, m, k, wt, x⟩) 3
+    boruvkaUpdateEndSafe w ((edgeBase, minIdxBase, m), (k, wt, x)) s ∧
+    Memory.FramedTriple w s (boruvkaUpdateEnd ((edgeBase, minIdxBase, m), (k, wt, x))) 3
       (Set.Ico (minIdxBase + x) (minIdxBase + x + 1)) fun _ s' =>
         (s'.frontier = s.frontier ∧
         (s.mem (minIdxBase + x) = m → s'.mem (minIdxBase + x) = k) ∧
@@ -271,43 +259,31 @@ private theorem boruvkaUpdateEnd_ft {w edgeBase minIdxBase m k wt x : ℕ} {s : 
   · exact ⟨rfl, fun hm' => absurd hm' ‹_›,
       fun _ => ⟨fun _ => Function.update_self _ _ _, fun hn => absurd ‹_› hn⟩⟩
 
-private structure MinCfg where
-  edgeBase : ℕ
-  minIdxBase : ℕ
-  numEdges : ℕ
+private abbrev MinCfg := ℕ × ℕ × ℕ
 
-private word_enc_structure encMinCfg : MinCfg where
-  edgeBase : wordWords,
-  minIdxBase : wordWords,
-  numEdges : wordWords
+private def boruvkaMinStep : MinCfg × ℕ → Memory.Prog ℕ
+  | ((edgeBase, minIdxBase, numEdges), k) => do
+    let u ← Memory.read (edgeBase + 4 * k)
+    let v ← Memory.read (edgeBase + 4 * k + 1)
+    if u = v then
+      pure (k + 1)
+    else do
+      let wt ← Memory.read (edgeBase + 4 * k + 2)
+      boruvkaUpdateEnd ((edgeBase, minIdxBase, numEdges), (k, wt, u))
+      boruvkaUpdateEnd ((edgeBase, minIdxBase, numEdges), (k, wt, v))
+      pure (k + 1)
 
-private instance : WordEncoding MinCfg := ⟨3, encMinCfg⟩
-
-private def boruvkaMinStep (d : MinCfg × ℕ) : Memory.Prog ℕ := do
-  let cfg := d.1
-  let k := d.2
-  let u ← Memory.read (cfg.edgeBase + 4 * k)
-  let v ← Memory.read (cfg.edgeBase + 4 * k + 1)
-  if u = v then
-    pure (k + 1)
-  else do
-    let wt ← Memory.read (cfg.edgeBase + 4 * k + 2)
-    boruvkaUpdateEnd ⟨cfg.edgeBase, cfg.minIdxBase, cfg.numEdges, k, wt, u⟩
-    boruvkaUpdateEnd ⟨cfg.edgeBase, cfg.minIdxBase, cfg.numEdges, k, wt, v⟩
-    pure (k + 1)
-
-private def boruvkaMinStepSafe (w : ℕ) (d : MinCfg × ℕ) (s : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w d.1.numEdges ∧ Fits w (d.2 + 1) ∧
-  d.1.edgeBase + 4 * d.2 + 2 < s.frontier ∧
-  (s.mem (d.1.edgeBase + 4 * d.2) ≠ s.mem (d.1.edgeBase + 4 * d.2 + 1) →
-    d.1.minIdxBase + s.mem (d.1.edgeBase + 4 * d.2) < s.frontier ∧
-    d.1.minIdxBase + s.mem (d.1.edgeBase + 4 * d.2 + 1) < s.frontier ∧
-    (s.mem (d.1.minIdxBase + s.mem (d.1.edgeBase + 4 * d.2)) ≠ d.1.numEdges →
-      d.1.edgeBase + 4 * s.mem (d.1.minIdxBase + s.mem (d.1.edgeBase + 4 * d.2)) + 2 <
-        s.frontier) ∧
-    (s.mem (d.1.minIdxBase + s.mem (d.1.edgeBase + 4 * d.2 + 1)) ≠ d.1.numEdges →
-      d.1.edgeBase + 4 * s.mem (d.1.minIdxBase + s.mem (d.1.edgeBase + 4 * d.2 + 1)) + 2 <
-        s.frontier))
+private def boruvkaMinStepSafe (w : ℕ) : MinCfg × ℕ → Memory.State → Prop
+  | ((edgeBase, minIdxBase, numEdges), k), s =>
+    Fits w 16 ∧ Fits w numEdges ∧ Fits w (k + 1) ∧
+    edgeBase + 4 * k + 2 < s.frontier ∧
+    (s.mem (edgeBase + 4 * k) ≠ s.mem (edgeBase + 4 * k + 1) →
+      minIdxBase + s.mem (edgeBase + 4 * k) < s.frontier ∧
+      minIdxBase + s.mem (edgeBase + 4 * k + 1) < s.frontier ∧
+      (s.mem (minIdxBase + s.mem (edgeBase + 4 * k)) ≠ numEdges →
+        edgeBase + 4 * s.mem (minIdxBase + s.mem (edgeBase + 4 * k)) + 2 < s.frontier) ∧
+      (s.mem (minIdxBase + s.mem (edgeBase + 4 * k + 1)) ≠ numEdges →
+        edgeBase + 4 * s.mem (minIdxBase + s.mem (edgeBase + 4 * k + 1)) + 2 < s.frontier))
 
 private theorem realizes_boruvkaMinStep : Realizes .exact
     boruvkaMinStep WordEncoding.encode WordEncoding.encode
@@ -315,26 +291,30 @@ private theorem realizes_boruvkaMinStep : Realizes .exact
   unfold boruvkaMinStep
   realize [realizes_boruvkaUpdateEnd]
   all_goals
+    rcases d with ⟨⟨edgeBase, minIdxBase, numEdges⟩, k⟩
+    dsimp only [boruvkaMinStepSafe] at *
     obtain ⟨h16, hm, hk1, hbound, hne⟩ := h
     first
     | fits
     | (dsimp only [boruvkaUpdateEndSafe]
-       exact ⟨h16, hm, by fits, hmem.mem_fits (d.1.edgeBase + 4 * d.2 + 2),
+       exact ⟨h16, hm, by fits, hmem.mem_fits (edgeBase + 4 * k + 2),
          (hne hc).1, (hne hc).2.2.1⟩)
     | (obtain ⟨_, _, -, hst, -, hu_mod, ⟨hu_fr, _⟩, _⟩ :=
-         (boruvkaUpdateEnd_ft (m := d.1.numEdges) (k := d.2) h16 hmem hm (by fits)
-           (hmem.mem_fits (d.1.edgeBase + 4 * d.2 + 2)) (hne hc).1 (hne hc).2.2.1).2.exists_eq
+         (boruvkaUpdateEnd_ft (m := numEdges) (k := k) h16 hmem hm (by fits)
+           (hmem.mem_fits (edgeBase + 4 * k + 2)) (hne hc).1 (hne hc).2.2.1).2.exists_eq
        have hmem_v : ((Memory.spec 0).clientState s
-           (boruvkaUpdateEnd ⟨d.1.edgeBase, d.1.minIdxBase, d.1.numEdges, d.2,
-             s.mem (d.1.edgeBase + 4 * d.2 + 2), s.mem (d.1.edgeBase + 4 * d.2)⟩)).mem
-             (d.1.minIdxBase + s.mem (d.1.edgeBase + 4 * d.2 + 1)) =
-           s.mem (d.1.minIdxBase + s.mem (d.1.edgeBase + 4 * d.2 + 1)) :=
+           (boruvkaUpdateEnd ((edgeBase, minIdxBase, numEdges),
+             (k, s.mem (edgeBase + 4 * k + 2), s.mem (edgeBase + 4 * k))))).mem
+             (minIdxBase + s.mem (edgeBase + 4 * k + 1)) =
+           s.mem (minIdxBase + s.mem (edgeBase + 4 * k + 1)) :=
          hst ▸ hu_mod.mem_eq_of_not_mem (hne hc).2.1
            (by simp only [Set.mem_Ico]; intro h; exact hc (by omega))
        dsimp only [boruvkaUpdateEndSafe]
-       refine ⟨h16, hm, by fits, hmem.mem_fits (d.1.edgeBase + 4 * d.2 + 2),
+       refine ⟨h16, hm, by fits, hmem.mem_fits (edgeBase + 4 * k + 2),
          by rw [hst, hu_fr]; exact (hne hc).2.1, fun hne2 => ?_⟩
-       rw [hmem_v] at hne2 ⊢; rw [hst, hu_fr]; exact (hne hc).2.2.2 hne2)
+       rw [hmem_v] at hne2 ⊢
+       rw [hst, hu_fr]
+       exact (hne hc).2.2.2 hne2)
 
 private def vertOpt {n : ℕ} (minIdxBase k : ℕ) (es : List (IndexedEdge n))
     (mem : ℕ → ℕ) (x : Fin n) : Prop :=
@@ -410,9 +390,9 @@ private theorem boruvkaMin_iter_spec {w n edgeBase minIdxBase : ℕ}
     (hfit_m1 : Fits w (es.length + 1))
     (hinit : ∀ x : Fin n, s.mem (minIdxBase + x.val) = es.length) :
     let S := Set.Ico minIdxBase (minIdxBase + n)
-    iterationSafe boruvkaMinStep boruvkaMinStepSafe w ⟨edgeBase, minIdxBase, es.length⟩
+    iterationSafe boruvkaMinStep boruvkaMinStepSafe w (edgeBase, minIdxBase, es.length)
       es.length 0 s ∧
-    Memory.FramedTriple w s (iterate boruvkaMinStep ⟨edgeBase, minIdxBase, es.length⟩ es.length 0)
+    Memory.FramedTriple w s (iterate boruvkaMinStep (edgeBase, minIdxBase, es.length) es.length 0)
       (9 * es.length) S fun _ s' =>
         s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
         ∀ x : Fin n, vertOpt minIdxBase es.length es s'.mem x := by
@@ -432,13 +412,13 @@ private theorem boruvkaMin_iter_spec {w n edgeBase minIdxBase : ℕ}
     rcases hopt x with ⟨heq, _⟩ | ⟨i, _, _, heq, _⟩
     · exact absurd heq hne
     · rw [heq, htfr]; omega
-  have hsafe : boruvkaMinStepSafe w (⟨edgeBase, minIdxBase, es.length⟩, k) t := by
+  have hsafe : boruvkaMinStepSafe w ((edgeBase, minIdxBase, es.length), k) t := by
     dsimp only [boruvkaMinStepSafe]
     refine ⟨h16, by fits, by fits,
       by rw [htfr]; omega, fun _ => ?_⟩
     rw [hu, hv]
     exact ⟨by rw [htfr]; omega, by rw [htfr]; omega, hcur_bound ek.u, hcur_bound ek.v⟩
-  have hft : Memory.FramedTriple w t (boruvkaMinStep (⟨edgeBase, minIdxBase, es.length⟩, k))
+  have hft : Memory.FramedTriple w t (boruvkaMinStep ((edgeBase, minIdxBase, es.length), k))
       9 S fun r t' => r = k + 1 ∧ t'.frontier = t.frontier ∧ Memory.WellFormed w t' ∧
         HoldsIndexedEdges edgeBase es t'.mem ∧
         ∀ x : Fin n, vertOpt minIdxBase (k + 1) es t'.mem x := by
@@ -512,7 +492,7 @@ incident non-loop edge (tie-broken by smallest index), or `g.numEdges` if none e
 def boruvkaMinProg (g : GraphSlice) : Memory.Prog ℕ := do
   let minIdxBlk ← Memory.allocBlockDirty g.numVertices
   let _ ← fillConstProg minIdxBlk.base g.numEdges g.numVertices
-  let _ ← iterate boruvkaMinStep ⟨g.edgeBase, minIdxBlk.base, g.numEdges⟩ g.numEdges 0
+  let _ ← iterate boruvkaMinStep (g.edgeBase, minIdxBlk.base, g.numEdges) g.numEdges 0
   pure minIdxBlk.base
 
 private theorem boruvkaMinProg_aux {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
@@ -524,7 +504,7 @@ private theorem boruvkaMinProg_aux {w n edgeBase : ℕ} {es : List (IndexedEdge 
     let minIdxBase := s.frontier
     let s₁ : Memory.State := ⟨s.mem, minIdxBase + n⟩
     let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg minIdxBase es.length n)
-    iterationSafe boruvkaMinStep boruvkaMinStepSafe w ⟨edgeBase, minIdxBase, es.length⟩
+    iterationSafe boruvkaMinStep boruvkaMinStepSafe w (edgeBase, minIdxBase, es.length)
       es.length 0 s₂ ∧
     Memory.FramedTriple w s (boruvkaMinProg ⟨n, es.length, edgeBase⟩) (9 * es.length + n + 1) ∅
       fun minIdxBase s' => minIdxBase = s.frontier ∧ s'.frontier = s.frontier + n ∧
@@ -562,7 +542,7 @@ theorem realizes_boruvkaMinProg : Realizes .exact
         let s₁ : Memory.State := ⟨s.mem, minIdxBase + g.numVertices⟩
         let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg minIdxBase g.numEdges g.numVertices)
         iterationSafe boruvkaMinStep boruvkaMinStepSafe w
-          ⟨g.edgeBase, minIdxBase, g.numEdges⟩ g.numEdges 0 s₂)
+          (g.edgeBase, minIdxBase, g.numEdges) g.numEdges 0 s₂)
       (fun _ _ => 0) := by
     unfold boruvkaMinProg
     realize [realizes_allocBlockDirty, realizes_fillConstProg, realizes_boruvkaMinStep]
@@ -607,56 +587,33 @@ theorem boruvkaMinProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
 
 /-! ## Deduplicated Selection Materialization (`boruvkaSelectProg`) -/
 
-private structure CollectCfg where
-  edgeBase : ℕ
-  minIdxBase : ℕ
-  usedBase : ℕ
-  selBase : ℕ
-  numEdges : ℕ
+private abbrev CollectCfg := ℕ × ℕ × ℕ × ℕ × ℕ
 
-private word_enc_structure encCollectCfg : CollectCfg where
-  edgeBase : wordWords,
-  minIdxBase : wordWords,
-  usedBase : wordWords,
-  selBase : wordWords,
-  numEdges : wordWords
+private abbrev CollectState := ℕ × ℕ
 
-private instance : WordEncoding CollectCfg := ⟨5, encCollectCfg⟩
-
-private structure CollectState where
-  vertIdx : ℕ
-  selLen : ℕ
-
-private word_enc_structure encCollectState : CollectState where
-  vertIdx : wordWords,
-  selLen : wordWords
-
-private instance : WordEncoding CollectState := ⟨2, encCollectState⟩
-
-private def boruvkaCollectStep (d : CollectCfg × CollectState) : Memory.Prog CollectState := do
-  let cfg := d.1
-  let st := d.2
-  let idx ← Memory.read (cfg.minIdxBase + st.vertIdx)
-  if idx < cfg.numEdges then do
-    let flag ← Memory.read (cfg.usedBase + idx)
-    if flag = 0 then do
-      Memory.write (cfg.usedBase + idx) 1
-      Memory.copy (cfg.edgeBase + 4 * idx) (cfg.selBase + 4 * st.selLen) 4
-      pure ⟨st.vertIdx + 1, st.selLen + 1⟩
+private def boruvkaCollectStep : CollectCfg × CollectState → Memory.Prog CollectState
+  | ((edgeBase, minIdxBase, usedBase, selBase, numEdges), (vertIdx, selLen)) => do
+    let idx ← Memory.read (minIdxBase + vertIdx)
+    if idx < numEdges then do
+      let flag ← Memory.read (usedBase + idx)
+      if flag = 0 then do
+        Memory.write (usedBase + idx) 1
+        Memory.copy (edgeBase + 4 * idx) (selBase + 4 * selLen) 4
+        pure (vertIdx + 1, selLen + 1)
+      else
+        pure (vertIdx + 1, selLen)
     else
-      pure ⟨st.vertIdx + 1, st.selLen⟩
-  else
-    pure ⟨st.vertIdx + 1, st.selLen⟩
+      pure (vertIdx + 1, selLen)
 
-private def boruvkaCollectStepSafe (w : ℕ) (d : CollectCfg × CollectState)
-    (s : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w d.1.numEdges ∧ Fits w (d.2.vertIdx + 1) ∧ Fits w (d.2.selLen + 1) ∧
-  d.1.minIdxBase + d.2.vertIdx < s.frontier ∧
-  (s.mem (d.1.minIdxBase + d.2.vertIdx) < d.1.numEdges →
-    d.1.usedBase + s.mem (d.1.minIdxBase + d.2.vertIdx) < s.frontier ∧
-    (s.mem (d.1.usedBase + s.mem (d.1.minIdxBase + d.2.vertIdx)) = 0 →
-      d.1.edgeBase + 4 * s.mem (d.1.minIdxBase + d.2.vertIdx) + 3 < s.frontier ∧
-      d.1.selBase + 4 * d.2.selLen + 3 < s.frontier))
+private def boruvkaCollectStepSafe (w : ℕ) : CollectCfg × CollectState → Memory.State → Prop
+  | ((edgeBase, minIdxBase, usedBase, selBase, numEdges), (vertIdx, selLen)), s =>
+    Fits w 16 ∧ Fits w numEdges ∧ Fits w (vertIdx + 1) ∧ Fits w (selLen + 1) ∧
+    minIdxBase + vertIdx < s.frontier ∧
+    (s.mem (minIdxBase + vertIdx) < numEdges →
+      usedBase + s.mem (minIdxBase + vertIdx) < s.frontier ∧
+      (s.mem (usedBase + s.mem (minIdxBase + vertIdx)) = 0 →
+        edgeBase + 4 * s.mem (minIdxBase + vertIdx) + 3 < s.frontier ∧
+        selBase + 4 * selLen + 3 < s.frontier))
 
 private theorem realizes_boruvkaCollectStep : Realizes .exact
     boruvkaCollectStep WordEncoding.encode WordEncoding.encode
@@ -664,6 +621,8 @@ private theorem realizes_boruvkaCollectStep : Realizes .exact
   unfold boruvkaCollectStep
   realize [realizes_copy]
   all_goals
+    rcases d with ⟨⟨edgeBase, minIdxBase, usedBase, selBase, numEdges⟩, vertIdx, selLen⟩
+    dsimp only [boruvkaCollectStepSafe] at *
     obtain ⟨h16, hm, hu1, hsl1, hmin_lt, hguard⟩ := h
     first
     | (have hg := hguard (by assumption)
@@ -687,12 +646,12 @@ private theorem boruvkaCollect_iter_word_spec {w n m edgeBase minIdxBase usedBas
     (hfit_n1 : Fits w (n + 1)) (hfit_m1 : Fits w (m + 1)) :
     let cfg : CollectCfg := ⟨edgeBase, minIdxBase, usedBase, selBase, m⟩
     let S := Set.Ico usedBase (usedBase + m) ∪ Set.Ico selBase (selBase + 4 * n)
-    iterationSafe boruvkaCollectStep boruvkaCollectStepSafe w cfg n ⟨0, 0⟩ s ∧
-    Memory.FramedTriple w s (iterate boruvkaCollectStep cfg n ⟨0, 0⟩) (11 * n) S fun res s' =>
-      res.vertIdx = n ∧ res.selLen ≤ n ∧
+    iterationSafe boruvkaCollectStep boruvkaCollectStepSafe w cfg n (0, 0) s ∧
+    Memory.FramedTriple w s (iterate boruvkaCollectStep cfg n (0, 0)) (11 * n) S fun res s' =>
+      res.1 = n ∧ res.2 ≤ n ∧
       s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
       ∃ selIdxs : List (Fin m),
-        selIdxs.length = res.selLen ∧
+        selIdxs.length = res.2 ∧
         selIdxs.Nodup ∧
         (∀ i (hi : i < selIdxs.length), ∀ q < 4,
           s'.mem (selBase + 4 * i + q) = s.mem (edgeBase + 4 * selIdxs[i].val + q)) ∧
@@ -702,10 +661,10 @@ private theorem boruvkaCollect_iter_word_spec {w n m edgeBase minIdxBase usedBas
   let cfg : CollectCfg := ⟨edgeBase, minIdxBase, usedBase, selBase, m⟩
   let S := Set.Ico usedBase (usedBase + m) ∪ Set.Ico selBase (selBase + 4 * n)
   let inv (k : ℕ) (st : CollectState) (t : Memory.State) : Prop :=
-    st.vertIdx = k ∧ st.selLen ≤ k ∧ k ≤ n ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
+    st.1 = k ∧ st.2 ≤ k ∧ k ≤ n ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
     (∀ j < m, t.mem (usedBase + j) = 0 ∨ t.mem (usedBase + j) = 1) ∧
     (∀ a < usedBase, t.mem a = s.mem a) ∧
-    ∃ selIdxs : List (Fin m), selIdxs.length = st.selLen ∧ selIdxs.Nodup ∧
+    ∃ selIdxs : List (Fin m), selIdxs.length = st.2 ∧ selIdxs.Nodup ∧
       (∀ i (hi : i < selIdxs.length), ∀ q < 4,
         t.mem (selBase + 4 * i + q) = s.mem (edgeBase + 4 * selIdxs[i].val + q)) ∧
       (∀ idx : Fin m, idx ∈ selIdxs ↔ t.mem (usedBase + idx.val) = 1) ∧
@@ -818,8 +777,8 @@ def boruvkaSelectProg (a : BoruvkaSelectArgs) : Memory.Prog BoruvkaSelectResult 
   let usedBlk ← Memory.allocBlock a.numEdges
   let selBlk ← Memory.allocBlockDirty (4 * a.numVertices)
   let res ← iterate boruvkaCollectStep
-    ⟨a.edgeBase, a.minIdxBase, usedBlk.base, selBlk.base, a.numEdges⟩ a.numVertices ⟨0, 0⟩
-  pure ⟨selBlk.base, res.selLen⟩
+    ⟨a.edgeBase, a.minIdxBase, usedBlk.base, selBlk.base, a.numEdges⟩ a.numVertices (0, 0)
+  pure ⟨selBlk.base, res.2⟩
 
 private theorem boruvkaSelectProg_word_spec {w n m edgeBase minIdxBase : ℕ} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
@@ -1012,6 +971,22 @@ private theorem boruvka_selected_extends_msf {n : ℕ} {es : List (IndexedEdge n
         hnd.map fun _ _ h => Fin.ext (congrArg (Fin.val : Fin esW.length → ℕ) h)) hsub_W)
   exact exists_extend_isMinSpanningForest_of_subperm_msfEdges esW _ hm
 
+private theorem isSimple_indexed_ne {n : ℕ} {es : List (IndexedEdge n)}
+    (hs : IsSimple (edgeEnds (es.map IndexedEdge.toWeighted))) {j : ℕ} (hj : j < es.length) :
+    (es[j]'hj).u ≠ (es[j]'hj).v := by
+  have hno := ((isSimple_iff _).mp hs).1 ⟨j, by rw [List.length_map]; exact hj⟩
+  simpa only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, Sym2.mk_isDiag_iff] using hno
+
+private theorem compFn_eq_of_mem_sel {n nComp : ℕ} {es : List (IndexedEdge n)}
+    {selIdxs : List (Fin es.length)} {compFn : Fin n → Fin nComp}
+    (hcomp_rel : ∀ x y : Fin n, compFn x = compFn y ↔
+      (edgePartition ((selIdxs.map fun i => es[i.val]).map IndexedEdge.toWeighted)).rel x y = true)
+    {idx : Fin es.length} (hmem : idx ∈ selIdxs) :
+    compFn (es[idx.val]).u = compFn (es[idx.val]).v :=
+  (hcomp_rel _ _).mpr ((rel_edgePartition_iff_eqvGen _ _ _).mpr (.rel _ _
+    ⟨(es[idx.val]).toWeighted, List.mem_map.mpr ⟨es[idx.val],
+      List.mem_map.mpr ⟨idx, hmem, rfl⟩, rfl⟩, rfl, rfl⟩))
+
 /-- Lifts any MSF `L_out` of the compacted deduplicated graph produced by `boruvkaStepProg` back
 to original edges `L_orig` so `selEs ++ L_orig` is an MSF of `es`. -/
 theorem boruvkaStepProg_lift_msf {n nComp nOut : ℕ}
@@ -1053,9 +1028,8 @@ theorem boruvkaStepProg_lift_msf {n nComp nOut : ℕ}
   have hdisj : List.Disjoint selEs L_orig := List.disjoint_left.mpr fun e he_sel he_L => by
     obtain ⟨i, hi, hi_eq⟩ := List.mem_iff_getElem.mp (hL_dedup_sub.subset
       (hL_orig_map ▸ List.mem_map.mpr ⟨e, he_L, rfl⟩))
-    have hno := ((isSimple_iff _).mp hdedup_simp).1 ⟨i, by simp only [List.length_map]; exact hi⟩
-    simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted] at hno
-    rw [hi_eq, Sym2.mk_isDiag_iff] at hno
+    have hno := isSimple_indexed_ne hdedup_simp hi
+    rw [hi_eq] at hno
     exact hno ((hcomp_rel e.u e.v).mpr ((rel_edgePartition_iff_eqvGen _ _ _).mpr
       (.rel _ _ ⟨e.toWeighted, List.mem_map.mpr ⟨e, he_sel, rfl⟩, rfl, rfl⟩)))
   have hL_con_msf : IsMinSpanningForest (contractEdgeList compFn (es.map IndexedEdge.toWeighted))
@@ -1132,13 +1106,15 @@ theorem boruvkaPartitionProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n
       hin (Set.empty_disjoint _) hin_lt).exists_eq
   obtain ⟨sel, s₂, -, -, hsel_eq, -, hsel_b, hsel_cn, hsel_cm, hfr₂, hwf₂, selIdxs, hsl_len, hnd,
     hsel_holds, hsrc, hcov⟩ := (boruvkaSelectProg_spec (minIdxBase := minIdxBase) h16 hwf₁ hin₁
-    (by rw [hfr₁]; omega) (by rw [hmin_res, hfr₁]) (by rw [hfr₁]; fits)).exists_eq
+    (by omega) (by rw [hmin_res, hfr₁]) (by rw [hfr₁]; fits)).exists_eq
   let selEs := selIdxs.map fun i => es[i.val]
   have hsel_len_eq : selEs.length = sel.selCount := by simp only [selEs, List.length_map, hsl_len]
   have hcc := holdsIndexedEdges_frame_mem (@connectedComponentsProg_spec w n sel.selBase selEs s₂
-    h16 hwf₂ hsel_holds (by rw [hsel_len_eq, hsel_b, hfr₂]; omega)
+    h16 hwf₂ hsel_holds (by omega)
     (by rw [hsel_len_eq, hfr₂, hfr₁]; fits)) hsel_holds (Set.empty_disjoint _)
-    (by rw [hsel_len_eq, hsel_b, hfr₂]; have := hsel_cn; omega)
+    (by
+      rw [List.length_map]
+      omega)
   rw [hsel_len_eq] at hcc
   obtain ⟨cc, s₃, -, -, hcc_eq, -, ⟨hcc_b, hcc_le, hfr₃, hwf₃, hcc_lt, hcc_surj, hcc_rel, _⟩,
     hsel_holds3⟩ := hcc.exists_eq
@@ -1163,19 +1139,26 @@ theorem boruvkaPartitionProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n
     · have hlt : s₁.mem (minIdxBase + x.val) < es.length := heq ▸ idx.isLt
       exact ⟨idx, (show (⟨s₁.mem (minIdxBase + x.val), hlt⟩ : Fin es.length) = idx from
         Fin.ext heq) ▸ hcov x hlt, hne_idx, hinc_idx, hbest⟩
-  have hcov_nonloop : ∀ x : Fin n, (∃ e ∈ es, e.u ≠ e.v ∧ (e.u = x ∨ e.v = x)) →
-      ∃ idx ∈ selIdxs, (es[idx.val]).u ≠ (es[idx.val]).v ∧
-        ((es[idx.val]).u = x ∨ (es[idx.val]).v = x) :=
-    fun x hx => let ⟨idx, hmem, hne, hinc, _⟩ := hcov_min x hx; ⟨idx, hmem, hne, hinc⟩
   unfold boruvkaPartitionProg
-  framed_triple
-  exact ⟨by rw [hfr₃, hfr₂, hfr₁]; omega,
-    by dsimp only; rw [hsel_b, hfr₁]; omega, by dsimp only; rw [hfr₃, hfr₂, hsel_b]; omega,
-    by dsimp only; rw [hcc_b, hfr₂, hfr₁]; omega, by dsimp only; rw [hfr₃, hcc_b]; omega,
-    hsel_cn, hsel_cm, hcc_le, hwf₃, selIdxs, fun u => ⟨s₃.mem (cc.compBase + u.val), hcc_lt u⟩,
-    hsl_len, hnd, hsel_sub, hsel_msf, hsel_holds3, hcov_nonloop, fun _ => rfl,
-    fun c => let ⟨u, hu⟩ := hcc_surj c; ⟨u, Fin.ext hu⟩, fun x y => Fin.ext_iff.trans (hcc_rel x y),
-    hsel_sound, hcov_min⟩
+  refine (Memory.FramedTriple.call_eq hmin_eq Set.Subset.rfl
+    (Memory.FramedTriple.call_eq hsel_eq Set.Subset.rfl
+      (Memory.FramedTriple.call_eq (c₂ := 0)
+        (k := fun cc => pure (BoruvkaPartitionResult.mk sel.selBase sel.selCount cc.compBase
+          cc.numComps))
+        hcc_eq Set.Subset.rfl (Memory.FramedTriple.pure ?_)))).mono ?_ fun _ _ h => h
+  · exact ⟨by omega,
+      show s.frontier ≤ sel.selBase by omega,
+      show sel.selBase + 4 * sel.selCount ≤ s₃.frontier by omega,
+      show s.frontier ≤ cc.compBase by omega,
+      show cc.compBase + n ≤ s₃.frontier by omega,
+      hsel_cn, hsel_cm, hcc_le, hwf₃, selIdxs, fun u => ⟨s₃.mem (cc.compBase + u.val), hcc_lt u⟩,
+      hsl_len, hnd, hsel_sub, hsel_msf, hsel_holds3,
+      fun x hx => let ⟨idx, hmem, hm⟩ := hcov_min x hx; ⟨idx, hmem, hm.1, hm.2.1⟩,
+      fun _ => rfl,
+      fun c => let ⟨u, hu⟩ := hcc_surj c; ⟨u, Fin.ext hu⟩,
+      fun x y => Fin.ext_iff.trans (hcc_rel x y),
+      hsel_sound, hcov_min⟩
+  · omega
 
 private theorem boruvkaPartition_word_posts {w : ℕ} {d : GraphSlice} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (h16 : Fits w 16)
@@ -1214,7 +1197,8 @@ private theorem boruvkaPartition_word_posts {w : ℕ} {d : GraphSlice} {s : Memo
     ⟨by rw [hfr₂, hsb]; omega, by rw [hfr₂, hfr₁, hlen]; fits, fun j hj => by
       obtain ⟨hu, hv, _⟩ := hsel_holds j (by rw [List.length_map, hsl_len]; exact hj)
       simp only [List.getElem_map] at hu hv
-      exact ⟨hu ▸ es[selIdxs[j].val].u.isLt, hv ▸ es[selIdxs[j].val].v.isLt⟩⟩⟩
+      exact ⟨lt_of_eq_of_lt hu es[selIdxs[j].val].u.isLt,
+        lt_of_eq_of_lt hv es[selIdxs[j].val].v.isLt⟩⟩⟩
 
 /-- Uniform `Realizes .exact` certificate for `boruvkaPartitionProg` with `work = 0`. -/
 theorem realizes_boruvkaPartitionProg : Realizes .exact
@@ -1226,13 +1210,16 @@ theorem realizes_boruvkaPartitionProg : Realizes .exact
     (fun _ _ => 0) := by
   unfold boruvkaPartitionProg
   realize [realizes_boruvkaMinProg, realizes_boruvkaSelectProg, realizes_connectedComponentsProg]
-  all_goals
-    obtain ⟨h16, hin_lt, hfit, hedges⟩ := h
-    first
-    | exact h16 | exact hin_lt | fits | exact hedges
-    | (obtain ⟨⟨a1, b1, c1⟩, ⟨a2, b2, c2⟩⟩ :=
-         boruvkaPartition_word_posts hmem h16 hin_lt hfit hedges
-       first | exact a1 | exact b1 | exact c1 | exact a2 | exact b2 | exact c2)
+  · exact h.1
+  · exact h.2.1
+  · fits [h.2.2.1]
+  · exact h.2.2.2
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).1.1
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).1.2.1
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).1.2.2
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).2.1
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).2.2.1
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).2.2.2
 
 /-- Phase 2 of Borůvka contraction: remaps edge endpoints along component labels, removes
 self-loops and duplicate parallel edges, and compacts isolated vertices in `O(m + nComp)` time. -/
@@ -1294,17 +1281,23 @@ theorem boruvkaShrinkProg_spec {w n nComp edgeBase compBase : ℕ}
   obtain ⟨comp, s₃, -, -, hcmp_eq, -, _, hcmp_eb, hcmp_nv, hfr₃, hwf₃, lift, esOut, hlift_inj,
     hlen_out, hout_holds, _, hout_cover, hes_compact⟩ := hcmp.exists_eq
   unfold boruvkaShrinkProg
-  framed_triple
-  exact ⟨by rw [hfr₃, hlen_ded]; omega,
-    by dsimp only; rw [hcmp_eb]; omega,
-    by dsimp only; rw [hfr₃, hcmp_eb, hlen_ded], hcmp_nv, hded_le, hwf₃, esCon, esDedup, lift,
-    esOut, List.ext_getElem (by simp only [List.length_map, hlen_con]) fun i hi₁ hi₂ => by
-      obtain ⟨hu, hv, hw, hid⟩ := hel_con i (by simpa only [List.length_map] using hi₁) hi₂
-      simp only [List.getElem_map]
-      exact congr (congr (congr (congrArg IndexedEdge.mk (Fin.ext hu.symm)) (Fin.ext hv.symm))
-        hw.symm) hid.symm,
-    hded_sub, hded_eq, hded_simp, hlift_inj, hlen_out.trans hlen_ded, hout_holds,
-    hout_cover, hes_compact⟩
+  refine (Memory.FramedTriple.call_eq hcon_eq Set.Subset.rfl
+    (Memory.FramedTriple.call_eq hded_eq_ft Set.Subset.rfl
+      (Memory.FramedTriple.call_eq (c₂ := 0)
+        (k := fun comp => pure (GraphSlice.mk comp.numVertices dedup.numEdges comp.edgeBase))
+        hcmp_eq Set.Subset.rfl (Memory.FramedTriple.pure ?_)))).mono ?_ fun _ _ h => h
+  · exact ⟨by rw [hfr₃, hlen_ded]; omega,
+      by dsimp only; rw [hcmp_eb]; omega,
+      by dsimp only; rw [hfr₃, hcmp_eb, hlen_ded], hcmp_nv, hded_le, hwf₃, esCon, esDedup, lift,
+      esOut, List.ext_getElem (by simp only [List.length_map, hlen_con]) fun i hi₁ hi₂ => by
+        obtain ⟨hu, hv, hw, hid⟩ := hel_con i (by simpa only [List.length_map] using hi₁) hi₂
+        simp only [List.getElem_map]
+        exact congr (congr (congr (congrArg IndexedEdge.mk (Fin.ext hu.symm)) (Fin.ext hv.symm))
+          hw.symm) hid.symm,
+      hded_sub, hded_eq, hded_simp, hlift_inj, hlen_out.trans hlen_ded, hout_holds,
+      hout_cover, hes_compact⟩
+  · rw [hlen_con, hlen_ded]
+    omega
 
 private theorem boruvkaShrink_word_posts {w : ℕ} {d : BoruvkaShrinkArgs} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
@@ -1346,11 +1339,11 @@ private theorem boruvkaShrink_word_posts {w : ℕ} {d : BoruvkaShrinkArgs} {s : 
   have hded_le : esDedup.length ≤ m := hded_sub.length_le.trans (hlen_con.trans hlen).le
   refine ⟨⟨by rw [hout, hfr₁]; omega, by rw [hfr₁]; fits, fun j hj => by
       obtain ⟨hu, hv, _⟩ := hcon_holds j ((hlen_con.trans hlen) ▸ hj)
-      exact ⟨hu ▸ esCon[j].u.isLt, hv ▸ esCon[j].v.isLt⟩⟩,
+      exact ⟨lt_of_eq_of_lt hu esCon[j].u.isLt, lt_of_eq_of_lt hv esCon[j].v.isLt⟩⟩,
     ⟨hded_bound, by rw [hlen_con, hlen, hfr₁] at hfr₂_le; rw [← hlen_ded]; fits,
       fun j hj => by
         obtain ⟨hu, hv, _⟩ := hded_holds j (hlen_ded.symm ▸ hj)
-        exact ⟨hu ▸ esDedup[j].u.isLt, hv ▸ esDedup[j].v.isLt⟩⟩⟩
+        exact ⟨lt_of_eq_of_lt hu esDedup[j].u.isLt, lt_of_eq_of_lt hv esDedup[j].v.isLt⟩⟩⟩
 
 /-- Uniform `Realizes .exact` certificate for `boruvkaShrinkProg` with `work = 0`. -/
 theorem realizes_boruvkaShrinkProg : Realizes .exact
@@ -1364,15 +1357,19 @@ theorem realizes_boruvkaShrinkProg : Realizes .exact
     (fun _ _ => 0) := by
   unfold boruvkaShrinkProg
   realize [realizes_contractEdgesProg, realizes_dedupSimpleEdgesProg, realizes_compactVerticesProg]
-  all_goals
-    obtain ⟨h16, hin_lt, hcomp_disj, hfit, hedges, hcomp⟩ := h
-    first
-    | exact h16 | fits
-    | (intro j hj; exact ⟨by omega, by have := (hedges j hj).1; omega,
-         by have := (hedges j hj).2; omega⟩)
-    | (obtain ⟨⟨a1, b1, c1⟩, ⟨a2, b2, c2⟩⟩ :=
-         boruvkaShrink_word_posts h16 hmem hin_lt hcomp_disj hfit hedges hcomp
-       first | exact a1 | exact b1 | exact c1 | exact a2 | exact b2 | exact c2)
+  · exact h.1
+  · fits [h.2.2.2.1]
+  · intro j hj
+    have h1 := h.2.1
+    have h2 := h.2.2.1
+    have h3 := h.2.2.2.2.1 j hj
+    exact ⟨by omega, by omega, by omega⟩
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).1.1
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).1.2.1
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).1.2.2
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).2.1
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).2.2.1
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).2.2.2
 
 /-- Executes one complete Borůvka contraction round on `g`: runs `boruvkaPartitionProg` and
 `boruvkaShrinkProg` in `O(m + n)` time. -/
@@ -1408,8 +1405,7 @@ private theorem boruvkaStep_two_mul_le {n nComp nOut : ℕ}
   have hcard_ge2 : ∀ y : Fin nOut, 2 ≤ (F y).card := fun y => by
     obtain ⟨eOut, heOut, heOut_inc⟩ := hout_cover y
     obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp heOut
-    have hno := ((isSimple_iff _).mp hes_out_simp).1 ⟨j, by simpa only [List.length_map] using hj⟩
-    simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, Sym2.mk_isDiag_iff] at hno
+    have hno := isSimple_indexed_ne hes_out_simp hj
     obtain ⟨e, he_es, he_rem⟩ := List.mem_map.mp (hes_con ▸ hded_sub.subset
       (hes_compact ▸ List.mem_map.mpr ⟨esOut[j]'hj, List.getElem_mem hj, rfl⟩))
     obtain ⟨x₀, hx₀, hinc0⟩ : ∃ x₀ : Fin n, compFn x₀ = lift y ∧ (e.u = x₀ ∨ e.v = x₀) :=
@@ -1418,10 +1414,7 @@ private theorem boruvkaStep_two_mul_le {n nComp nOut : ℕ}
     obtain ⟨idx, hmem_sel, hne_idx, hinc_idx⟩ := hcov_nonloop x₀ ⟨e, he_es, fun huv => hno
       (hlift_inj ((congrArg IndexedEdge.u he_rem).symm.trans ((congrArg compFn huv).trans
         (congrArg IndexedEdge.v he_rem)))), hinc0⟩
-    have hcomp_idx : compFn (es[idx.val]).u = compFn (es[idx.val]).v :=
-      (hcomp_rel _ _).mpr ((rel_edgePartition_iff_eqvGen _ _ _).mpr (.rel _ _
-        ⟨(es[idx.val]).toWeighted, List.mem_map.mpr ⟨es[idx.val], List.mem_map.mpr
-          ⟨idx, hmem_sel, rfl⟩, rfl⟩, rfl, rfl⟩))
+    have hcomp_idx := compFn_eq_of_mem_sel hcomp_rel hmem_sel
     let x₁ : Fin n := if (es[idx.val]).u = x₀ then (es[idx.val]).v else (es[idx.val]).u
     have hx₁_ne : x₁ ≠ x₀ := by
       dsimp only [x₁]; split_ifs with h <;> [exact fun h1 => hne_idx (h.trans h1.symm); exact h]
@@ -1475,12 +1468,15 @@ theorem realizes_boruvkaStepProg : Realizes .exact
     (fun _ _ => 0) := by
   unfold boruvkaStepProg
   realize [realizes_boruvkaPartitionProg, realizes_boruvkaShrinkProg]
-  all_goals
-    obtain ⟨h16, hin_lt, hfit, hedges⟩ := h
-    first
-    | exact h16 | exact hin_lt | fits | exact hedges
-    | (obtain ⟨a, b, c, e, f⟩ := boruvkaStep_word_post h16 hmem hin_lt hfit hedges
-       first | exact a | exact b | exact c | exact e | exact f)
+  · exact h.1
+  · exact h.2.1
+  · fits [h.2.2.1]
+  · exact h.2.2.2
+  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).1
+  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.1
+  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.2.1
+  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.2.2.1
+  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.2.2.2
 
 /-- Framed specification for `boruvkaStepProg`: executes one Borůvka contraction round
 ([PettieRamachandran2002], Section 2.1, p. 18) in at most `76 * es.length + 61 * n + 34` memory
@@ -1526,8 +1522,8 @@ theorem boruvkaStepProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
           (∀ idx ∈ selIdxs, ∃ x : Fin n, IsVertexMinEdge es x idx) ∧
           ∀ x : Fin n, (∃ e ∈ es, e.u ≠ e.v ∧ (e.u = x ∨ e.v = x)) →
             ∃ idx ∈ selIdxs, IsVertexMinEdge es x idx := by
-  obtain ⟨p, s₁, -, -, hpart_eq, hmod₁, ⟨hfr₁, hsel_ge, hsel_fr1, _, hcc_fr1, hsel_cn, hsel_cm, _,
-    hwf₁, selIdxs, compFn, hsl_len, hnd_sel, hsel_sub, hsel_msf, hsel_holds, hcov_nonloop,
+  obtain ⟨p, s₁, -, -, hpart_eq, hmod₁, ⟨hfr₁, hsel_ge, hsel_fr1, _, hcc_fr1, hsel_cn, hsel_cm,
+    hp_nc, hwf₁, selIdxs, compFn, hsl_len, hnd_sel, hsel_sub, hsel_msf, hsel_holds, hcov_nonloop,
     hcomp_mem, hcomp_surj, hcomp_rel, hsel_sound, hcov_min⟩, hin₁⟩ :=
     (holdsIndexedEdges_frame_mem (boruvkaPartitionProg_spec h16 hwf hin hin_lt (by fits))
       hin (Set.empty_disjoint _) hin_lt).exists_eq
@@ -1550,31 +1546,32 @@ theorem boruvkaStepProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
   have hout_len : outIdxs.length = out.numEdges := by
     have h1 := congrArg List.length hmap_eq; simp only [List.length_map] at h1; rw [← h1, hlen_out]
   have hdisj_idx : ∀ i ∈ selIdxs, i ∉ outIdxs := fun i hi_sel hi_out => by
-    have hcomp_eq : compFn es[i.val].u = compFn es[i.val].v :=
-      (hcomp_rel _ _).mpr ((rel_edgePartition_iff_eqvGen _ _ _).mpr (.rel _ _ ⟨es[i.val].toWeighted,
-        List.mem_map.mpr ⟨es[i.val], List.mem_map.mpr ⟨i, hi_sel, rfl⟩, rfl⟩, rfl, rfl⟩))
+    have hcomp_eq := compFn_eq_of_mem_sel hcomp_rel hi_sel
     obtain ⟨eOut, heOut, he_eq⟩ := List.mem_map.mp
       (hmap_eq ▸ List.mem_map.mpr ⟨i, hi_out, rfl⟩)
     obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp heOut
-    have hno := ((isSimple_iff _).mp hes_out_simp).1 ⟨j, by simpa only [List.length_map] using hj⟩
-    simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, Sym2.mk_isDiag_iff] at hno
-    exact hno (hlift_inj ((congrArg IndexedEdge.u he_eq).trans
+    exact isSimple_indexed_ne hes_out_simp hj (hlift_inj ((congrArg IndexedEdge.u he_eq).trans
       (hcomp_eq.trans (congrArg IndexedEdge.v he_eq).symm)))
   unfold boruvkaStepProg
-  framed_triple
-  exact ⟨by omega, hsel_ge, Nat.le_trans hsel_fr1 hmod₂.1,
-    Nat.le_trans hmod₁.1 hout_ge, hout_fr2,
-    boruvkaStep_two_mul_le hes_con hded_sub hlift_inj hout_cover hes_compact hes_out_simp
-      hcov_nonloop hcomp_rel,
-    hne_le, hsel_cn, hsel_cm, hwf₂, selIdxs, outIdxs, esOut, hsl_len, hnd_sel, hout_len,
-    hout_sub_range.nodup (List.nodup_finRange _), hlen_out, hdisj_idx, hsel_holds2,
-    hout_holds, hes_out_simp,
-    by simpa only [List.map_map, Function.comp_def, remapper] using
-      congrArg (List.map IndexedEdge.weight) hmap_eq,
-    by simpa only [List.map_map, Function.comp_def, remapper] using
-      congrArg (List.map IndexedEdge.id) hmap_eq,
-    fun L_out hL_sub hL_msf => boruvkaStepProg_lift_msf hsel_sub hsel_msf hcomp_surj hcomp_rel
-      hes_con hded_sub hded_eq hded_simp hlift_inj hes_compact hL_sub hL_msf,
-    hsel_sound, hcov_min⟩
+  refine (Memory.FramedTriple.call_eq hpart_eq Set.Subset.rfl
+    (Memory.FramedTriple.call_eq (c₂ := 0)
+      (k := fun out => pure (BoruvkaStepResult.mk p.selBase p.selCount out.numVertices
+        out.numEdges out.edgeBase))
+      hshr_eq Set.Subset.rfl (Memory.FramedTriple.pure ?_))).mono ?_ fun _ _ h => h
+  · exact ⟨by omega, hsel_ge, Nat.le_trans hsel_fr1 hmod₂.1,
+      Nat.le_trans hmod₁.1 hout_ge, hout_fr2,
+      boruvkaStep_two_mul_le hes_con hded_sub hlift_inj hout_cover hes_compact hes_out_simp
+        hcov_nonloop hcomp_rel,
+      hne_le, hsel_cn, hsel_cm, hwf₂, selIdxs, outIdxs, esOut, hsl_len, hnd_sel, hout_len,
+      hout_sub_range.nodup (List.nodup_finRange _), hlen_out, hdisj_idx, hsel_holds2,
+      hout_holds, hes_out_simp,
+      by simpa only [List.map_map, Function.comp_def, remapper] using
+        congrArg (List.map IndexedEdge.weight) hmap_eq,
+      by simpa only [List.map_map, Function.comp_def, remapper] using
+        congrArg (List.map IndexedEdge.id) hmap_eq,
+      fun L_out hL_sub hL_msf => boruvkaStepProg_lift_msf hsel_sub hsel_msf hcomp_surj hcomp_rel
+        hes_con hded_sub hded_eq hded_simp hlift_inj hes_compact hL_sub hL_msf,
+      hsel_sound, hcov_min⟩
+  · omega
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

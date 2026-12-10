@@ -96,6 +96,10 @@ filters that agree on represented caches.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.isPPTOn_challengeWords`,
   `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.mem_support_challengeWords`: the challenge words
   are sampled in polynomial time and contain every honest challenge.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.represents_ccaWordOracle_notBot`: the oracles of
+  the `FO-notbot` word game are the typed lazy oracles, query by query.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.eval_run_withRO_encaps`: native encapsulation
+  against fresh random oracles draws uniform `(m, r, k)` and leaves the typed challenge caches.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.IsEfficient.exists_typedAdversary`: the word games
   are the typed games, and the native reductions' IND-CPA advantages are the typed reductions'.
 
@@ -199,7 +203,7 @@ parameter `n`. -/
 
 /-- The `H` request of the typed interface at parameter `n` named by a word: the triple
 `(false, m, c)` that the word encodes, when it is in the `H` domain (`isHQuery`). -/
-def typedHQuery (n : ℕ) (w : List Bool) :
+@[expose] def typedHQuery (n : ℕ) (w : List Bool) :
     Option (Bool × BitString (P.msgLen n) × P.Ciphertext n) :=
   match hQueryDecoder.decode w with
   | (b, m, c) =>
@@ -211,7 +215,7 @@ interface of `finiteScheme n`, with the typed answer returned as a word: `G` on 
 `ctLen n`, whose answer is encoded with `encSilentOption encBits`. Every other request is answered
 with the empty word and makes no query. These are the answers of the word game `romIndCcaGameWord`
 and of the native simulator `simFilterWordHandler`. -/
-noncomputable def typedQuery (n : ℕ) : CCAOp → List Bool →
+@[expose] noncomputable def typedQuery (n : ℕ) : CCAOp → List Bool →
     OracleComp (ROResp (M := BitString (P.msgLen n)) (CT := P.Ciphertext n)
       (BitString (P.coinLen n)) (BitString (keyLen n))) (List Bool)
   | .G, w =>
@@ -625,6 +629,43 @@ private theorem represents_ccaWordOracle {n : ℕ}
   exact represents_typedQuery_dispatch (hDec := fun w => P.withRO keyLen n (decaps w))
     (represents_roHashG n) (represents_roHashH n) hdecaps op w
 
+/-- Typed `FO-notbot` decapsulation, run against the typed random oracles, represents native
+`decapsNotBot` against the word random oracles on every ciphertext of the ciphertext space, for a
+key whose ciphertexts fit. -/
+private theorem represents_notBotDecaps {n : ℕ}
+    (dk : ImplicitSK (List Bool) (List Bool) (BitString (P.msgLen n)))
+    (hfit : ∀ m r, m.length = P.msgLen n → r.length = P.coinLen n →
+      (P.encDet n dk.pk m r).length ≤ P.ctLen n)
+    (c : P.Ciphertext n) :
+    Represents (cacheRep P keyLen n) (Option.map List.ofFn)
+      (OracleComp.interpret (OracleComp.sumHandler
+        (roHashG (CT := P.Ciphertext n) (K := BitString (keyLen n))
+          (ProbComp.uniform (BitString (P.coinLen n))))
+        (roHashH (M := BitString (P.msgLen n)) (R := BitString (P.coinLen n))
+          (ProbComp.uniform (BitString (keyLen n)))))
+        ((P.finiteScheme keyLen n).notBotDecaps dk c))
+      (P.withRO keyLen n (P.decapsNotBot keyLen n (skRep P n dk) c.val)) := by
+  simp only [Scheme.notBotDecaps, OracleComp.interpret_map, Scheme.interpret_decapsNotBotM,
+    OracleComp.interpret_query, decapsNotBot, c.property, ↓reduceIte, withRO]
+  exact Represents.map_left (((represents_decapsNotBotM dk hfit c).map_right
+    (g := some)).congr_fun fun _ => rfl)
+
+/-- **The `FO-notbot` word oracles, typed.** For a key whose ciphertexts fit, the typed query of
+every request, answered by the lazy handler of the typed `FO-notbot` game, represents the oracle
+`ccaWordOracle` of the word game on represented caches. -/
+theorem represents_ccaWordOracle_notBot {n : ℕ}
+    (dk : ImplicitSK (List Bool) (List Bool) (BitString (P.msgLen n)))
+    (hfit : ∀ m r, m.length = P.msgLen n → r.length = P.coinLen n →
+      (P.encDet n dk.pk m r).length ≤ P.ctLen n)
+    (cStar : P.Ciphertext n) (op : CCAOp) (w : List Bool) :
+    Represents (cacheRep P keyLen n) id
+      (OracleComp.interpret ((P.finiteScheme keyLen n).romHandler
+        ((P.finiteScheme keyLen n).notBotDecaps dk) cStar) (P.typedQuery keyLen n op w))
+      (P.ccaWordOracle keyLen n (P.decapsNotBot keyLen n ⟨dk.sk, dk.pk, List.ofFn dk.fallback⟩)
+        cStar.val (op, w)) :=
+  represents_ccaWordOracle _ _ (represents_notBotDecaps dk hfit)
+    (fun w hw => by simp [decapsNotBot, hw]) cStar op w
+
 /-! ### The native simulator, typed -/
 
 /-- The typed state of the keyless simulator at parameter `n` as a word state. -/
@@ -949,7 +990,7 @@ private theorem eval_roHashH_nil {M R CT K : Type} [DecidableEq M] [DecidableEq 
 
 /-- **Native encapsulation against fresh random oracles** draws a uniform message, coins and
 key, and leaves the caches of the typed challenge, at a key whose ciphertexts fit. -/
-private theorem eval_run_withRO_encaps {n : ℕ} {pk : List Bool}
+theorem eval_run_withRO_encaps {n : ℕ} {pk : List Bool}
     (hfit : ∀ m r, m.length = P.msgLen n → r.length = P.coinLen n →
       (P.encDet n pk m r).length ≤ P.ctLen n) :
     ProbComp.eval ((P.withRO keyLen n (P.encaps keyLen n pk)).run {}) =
@@ -1076,14 +1117,7 @@ private theorem eval_romIndCcaGameWord_eq {n : ℕ} (hfit : P.CiphertextFits)
     (fun pk dk hx => ⟨dk.sk, (mem_support_finiteKeyGenNotBot hx).2⟩)
     (fun pk dk hx c => by
       obtain ⟨hpk, hkeys⟩ := mem_support_finiteKeyGenNotBot hx
-      have hfitdk : ∀ m r, m.length = P.msgLen n → r.length = P.coinLen n →
-          (P.encDet n dk.pk m r).length ≤ P.ctLen n := by
-        rw [hpk]
-        exact hfit n pk dk.sk hkeys
-      simp only [Scheme.notBotDecaps, OracleComp.interpret_map, Scheme.interpret_decapsNotBotM,
-        OracleComp.interpret_query, decapsNotBot, c.property, ↓reduceIte, withRO]
-      exact Represents.map_left (((represents_decapsNotBotM dk hfitdk c).map_right
-        (g := some)).congr_fun fun _ => rfl))
+      exact represents_notBotDecaps dk (hpk ▸ hfit n pk dk.sk hkeys) c)
     (fun pk dk w hw => by simp [decapsNotBot, hw]) machine c d keyC keyD hreplay b
   simpa only [romIndCcaGameWord, Scheme.romIndCcaExperiment_notBot] using h
 
