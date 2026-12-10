@@ -88,6 +88,7 @@ open Cslib.Complexity.CatalyticStep
 
 open _root_.Turing _root_.Turing.CounterProgram _root_.Turing.CounterProgram.Expr
 open Cslib.Catalytic
+open CatalyticCounterProgram (Reaches)
 
 /-! ### Section 1: Normalized symmetric-circuit value instances and flat binary encoding -/
 
@@ -1653,26 +1654,27 @@ private abbrev L_codeLen : ℕ := 254
 `symCircuitValueLang c`. -/
 private def symCvpProgram (c : ℕ) : CatalyticCounterProgram where
   registers := 30
-  code :=
-    hdrBlock L_hdr L_rej ++
-    (setupBlock c L_setup L_rej ++
-    (valDepthBlock L_valDepth L_rej ++
-    (valLeafBlock L_valLeaf L_rej ++
-    (valCABlock L_valCA L_rej ++
-    (kSetupBlock L_kSetup ++
-    (driverBlock L_driver L_dispatch L_acc L_rej ++
-    (dispatchBlock L_dispatch L_driverRet L_apply L_addCh ++
-    (applyLeavesBlock L_apply L_popRest L_bump ++
-    (bumpTblBlock L_bump L_afterMid ++
-    (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-    (accumLookupBlock L_accum L_addCh ++
-    [ .halt true, .halt false ])))))))))))
+  code := List.flatten
+    [ hdrBlock L_hdr L_rej,
+      setupBlock c L_setup L_rej,
+      valDepthBlock L_valDepth L_rej,
+      valLeafBlock L_valLeaf L_rej,
+      valCABlock L_valCA L_rej,
+      kSetupBlock L_kSetup,
+      driverBlock L_driver L_dispatch L_acc L_rej,
+      dispatchBlock L_dispatch L_driverRet L_apply L_addCh,
+      applyLeavesBlock L_apply L_popRest L_bump,
+      bumpTblBlock L_bump L_afterMid,
+      addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum,
+      accumLookupBlock L_accum L_addCh,
+      [ .halt true, .halt false ] ]
 
 private theorem symCvpProgram_code_length (c : ℕ) : (symCvpProgram c).code.length = L_codeLen := by
-  simp only [symCvpProgram, List.length_append, List.length_cons, List.length_nil, hdrBlock,
-    setupBlock, valDepthBlock, valLeafBlock, valCABlock, kSetupBlock, driverBlock, dispatchBlock,
-    applyLeavesBlock, bumpTblBlock, addChildSumsBlock, accumLookupBlock, symRippleBlock,
-    readCellBlock, addCellBlock, L_codeLen]
+  dsimp only [symCvpProgram]
+  rw [List.length_flatten]
+  simp [hdrBlock, setupBlock, valDepthBlock, valLeafBlock, valCABlock, kSetupBlock,
+    driverBlock, dispatchBlock, applyLeavesBlock, bumpTblBlock, addChildSumsBlock,
+    accumLookupBlock, readCellBlock, addCellBlock, symRippleBlock]
 
 /-- Catalytic tape length polynomial `(N + 1) * N * (2 * N + 4) * (N + 1)`. -/
 private noncomputable def symCatPoly : Polynomial ℕ :=
@@ -1683,313 +1685,78 @@ private theorem symCatPoly_eval (N : ℕ) :
     symCatPoly.eval N = (N + 1) * N * (2 * N + 4) * (N + 1) := by
   simp [symCatPoly]
 
-/-! ### Section 4: Generic `CatalyticCounterProgram` stepping and block lemmas -/
-
-private theorem codeAt_self (P : CatalyticCounterProgram) : P.CodeAt 0 P.code := fun i hi => by
-  simp [CatalyticCounterProgram.instr, List.getD_eq_getElem?_getD, hi]
-
-private theorem codeAt_append_left {P : CatalyticCounterProgram} {base : ℕ}
-    {a b : List CatInstr} (h : P.CodeAt base (a ++ b)) : P.CodeAt base a := fun i hi => by
-  have := h i (by simp; omega)
-  simpa [List.getElem_append_left hi] using this
-
-private theorem codeAt_append_right {P : CatalyticCounterProgram} {base : ℕ}
-    {a b : List CatInstr} (h : P.CodeAt base (a ++ b)) : P.CodeAt (base + a.length) b :=
-  fun i hi => by
-    have := h (a.length + i) (by simp; omega)
-    rw [show base + (a.length + i) = base + a.length + i by omega,
-      List.getElem_append_right (Nat.le_add_right _ _)] at this
-    simpa [Nat.add_sub_cancel_left] using this
-
-private theorem codeAt_append_right' {P : CatalyticCounterProgram} {base base' : ℕ}
-    {a b : List CatInstr} (h : P.CodeAt base (a ++ b)) (heq : base + a.length = base') :
-    P.CodeAt base' b := heq ▸ codeAt_append_right h
+/-! ### Section 4: Block placement, register-step helpers, and catalytic bank operations -/
 
 private theorem codeAt_sym_hdr (c : ℕ) :
     (symCvpProgram c).CodeAt L_hdr (hdrBlock L_hdr L_rej) :=
-  codeAt_append_left (codeAt_self (symCvpProgram c))
-
-private theorem codeAt_sym_tail1 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_setup
-      (setupBlock c L_setup L_rej ++
-      (valDepthBlock L_valDepth L_rej ++
-      (valLeafBlock L_valLeaf L_rej ++
-      (valCABlock L_valCA L_rej ++
-      (kSetupBlock L_kSetup ++
-      (driverBlock L_driver L_dispatch L_acc L_rej ++
-      (dispatchBlock L_dispatch L_driverRet L_apply L_addCh ++
-      (applyLeavesBlock L_apply L_popRest L_bump ++
-      (bumpTblBlock L_bump L_afterMid ++
-      (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-      (accumLookupBlock L_accum L_addCh ++
-      [.halt true, .halt false]))))))))))) :=
-  codeAt_append_right' (codeAt_self (symCvpProgram c)) (by simp [hdrBlock, L_hdr, L_setup])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_setup (c : ℕ) :
     (symCvpProgram c).CodeAt L_setup (setupBlock c L_setup L_rej) :=
-  codeAt_append_left (codeAt_sym_tail1 c)
-
-private theorem codeAt_sym_tail2 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_valDepth
-      (valDepthBlock L_valDepth L_rej ++
-      (valLeafBlock L_valLeaf L_rej ++
-      (valCABlock L_valCA L_rej ++
-      (kSetupBlock L_kSetup ++
-      (driverBlock L_driver L_dispatch L_acc L_rej ++
-      (dispatchBlock L_dispatch L_driverRet L_apply L_addCh ++
-      (applyLeavesBlock L_apply L_popRest L_bump ++
-      (bumpTblBlock L_bump L_afterMid ++
-      (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-      (accumLookupBlock L_accum L_addCh ++
-      [.halt true, .halt false])))))))))) :=
-  codeAt_append_right' (codeAt_sym_tail1 c) (by simp [setupBlock, L_setup, L_valDepth])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_valDepth (c : ℕ) :
     (symCvpProgram c).CodeAt L_valDepth (valDepthBlock L_valDepth L_rej) :=
-  codeAt_append_left (codeAt_sym_tail2 c)
-
-private theorem codeAt_sym_tail3 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_valLeaf
-      (valLeafBlock L_valLeaf L_rej ++
-      (valCABlock L_valCA L_rej ++
-      (kSetupBlock L_kSetup ++
-      (driverBlock L_driver L_dispatch L_acc L_rej ++
-      (dispatchBlock L_dispatch L_driverRet L_apply L_addCh ++
-      (applyLeavesBlock L_apply L_popRest L_bump ++
-      (bumpTblBlock L_bump L_afterMid ++
-      (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-      (accumLookupBlock L_accum L_addCh ++
-      [.halt true, .halt false]))))))))) :=
-  codeAt_append_right' (codeAt_sym_tail2 c) (by simp [valDepthBlock, L_valDepth, L_valLeaf])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_valLeaf (c : ℕ) :
     (symCvpProgram c).CodeAt L_valLeaf (valLeafBlock L_valLeaf L_rej) :=
-  codeAt_append_left (codeAt_sym_tail3 c)
-
-private theorem codeAt_sym_tail4 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_valCA
-      (valCABlock L_valCA L_rej ++
-      (kSetupBlock L_kSetup ++
-      (driverBlock L_driver L_dispatch L_acc L_rej ++
-      (dispatchBlock L_dispatch L_driverRet L_apply L_addCh ++
-      (applyLeavesBlock L_apply L_popRest L_bump ++
-      (bumpTblBlock L_bump L_afterMid ++
-      (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-      (accumLookupBlock L_accum L_addCh ++
-      [.halt true, .halt false])))))))) :=
-  codeAt_append_right' (codeAt_sym_tail3 c) (by simp [valLeafBlock, L_valLeaf, L_valCA])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_valCA (c : ℕ) :
     (symCvpProgram c).CodeAt L_valCA (valCABlock L_valCA L_rej) :=
-  codeAt_append_left (codeAt_sym_tail4 c)
-
-private theorem codeAt_sym_tail5 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_kSetup
-      (kSetupBlock L_kSetup ++
-      (driverBlock L_driver L_dispatch L_acc L_rej ++
-      (dispatchBlock L_dispatch L_driverRet L_apply L_addCh ++
-      (applyLeavesBlock L_apply L_popRest L_bump ++
-      (bumpTblBlock L_bump L_afterMid ++
-      (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-      (accumLookupBlock L_accum L_addCh ++
-      [.halt true, .halt false]))))))) :=
-  codeAt_append_right' (codeAt_sym_tail4 c) (by simp [valCABlock, L_valCA, L_kSetup])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_kSetup (c : ℕ) :
     (symCvpProgram c).CodeAt L_kSetup (kSetupBlock L_kSetup) :=
-  codeAt_append_left (codeAt_sym_tail5 c)
-
-private theorem codeAt_sym_tail6 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_driver
-      (driverBlock L_driver L_dispatch L_acc L_rej ++
-      (dispatchBlock L_dispatch L_driverRet L_apply L_addCh ++
-      (applyLeavesBlock L_apply L_popRest L_bump ++
-      (bumpTblBlock L_bump L_afterMid ++
-      (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-      (accumLookupBlock L_accum L_addCh ++
-      [.halt true, .halt false])))))) :=
-  codeAt_append_right' (codeAt_sym_tail5 c) (by simp [kSetupBlock, L_kSetup, L_driver])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_driver (c : ℕ) :
     (symCvpProgram c).CodeAt L_driver (driverBlock L_driver L_dispatch L_acc L_rej) :=
-  codeAt_append_left (codeAt_sym_tail6 c)
-
-private theorem codeAt_sym_tail7 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_dispatch
-      (dispatchBlock L_dispatch L_driverRet L_apply L_addCh ++
-      (applyLeavesBlock L_apply L_popRest L_bump ++
-      (bumpTblBlock L_bump L_afterMid ++
-      (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-      (accumLookupBlock L_accum L_addCh ++
-      [.halt true, .halt false]))))) :=
-  codeAt_append_right' (codeAt_sym_tail6 c)
-    (by simp [driverBlock, readCellBlock, L_driver, L_dispatch])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_dispatch (c : ℕ) :
     (symCvpProgram c).CodeAt L_dispatch (dispatchBlock L_dispatch L_driverRet L_apply L_addCh) :=
-  codeAt_append_left (codeAt_sym_tail7 c)
-
-private theorem codeAt_sym_tail8 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_apply
-      (applyLeavesBlock L_apply L_popRest L_bump ++
-      (bumpTblBlock L_bump L_afterMid ++
-      (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-      (accumLookupBlock L_accum L_addCh ++
-      [.halt true, .halt false])))) :=
-  codeAt_append_right' (codeAt_sym_tail7 c) (by simp [dispatchBlock, L_dispatch, L_apply])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_apply (c : ℕ) :
     (symCvpProgram c).CodeAt L_apply (applyLeavesBlock L_apply L_popRest L_bump) :=
-  codeAt_append_left (codeAt_sym_tail8 c)
-
-private theorem codeAt_sym_tail9 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_bump
-      (bumpTblBlock L_bump L_afterMid ++
-      (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-      (accumLookupBlock L_accum L_addCh ++
-      [.halt true, .halt false]))) :=
-  codeAt_append_right' (codeAt_sym_tail8 c)
-    (by simp [applyLeavesBlock, symRippleBlock, L_apply, L_bump])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_bump (c : ℕ) :
     (symCvpProgram c).CodeAt L_bump (bumpTblBlock L_bump L_afterMid) :=
-  codeAt_append_left (codeAt_sym_tail9 c)
-
-private theorem codeAt_sym_tail10 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_addCh
-      (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum ++
-      (accumLookupBlock L_accum L_addCh ++
-      [.halt true, .halt false])) :=
-  codeAt_append_right' (codeAt_sym_tail9 c)
-    (by simp [bumpTblBlock, readCellBlock, symRippleBlock, L_bump, L_addCh])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_addCh (c : ℕ) :
     (symCvpProgram c).CodeAt L_addCh
       (addChildSumsBlock L_addCh L_pushNext L_popRest L_bump L_accum) :=
-  codeAt_append_left (codeAt_sym_tail10 c)
-
-private theorem codeAt_sym_tail11 (c : ℕ) :
-    (symCvpProgram c).CodeAt L_accum
-      (accumLookupBlock L_accum L_addCh ++ [.halt true, .halt false]) :=
-  codeAt_append_right' (codeAt_sym_tail10 c)
-    (by simp [addChildSumsBlock, addCellBlock, symRippleBlock, L_addCh, L_accum])
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
 private theorem codeAt_sym_accum (c : ℕ) :
     (symCvpProgram c).CodeAt L_accum (accumLookupBlock L_accum L_addCh) :=
-  codeAt_append_left (codeAt_sym_tail11 c)
+  CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
 
-private theorem codeAt_sym_halt (c : ℕ) :
-    (symCvpProgram c).CodeAt L_acc [.halt true, .halt false] :=
-  codeAt_append_right' (codeAt_sym_tail11 c)
-    (by simp [accumLookupBlock, readCellBlock, addCellBlock, symRippleBlock, L_accum, L_acc])
+private theorem sym_instr_acc (c : ℕ) : (symCvpProgram c).instr L_acc = .halt true := rfl
 
-private theorem sym_instr_acc (c : ℕ) : (symCvpProgram c).instr L_acc = .halt true :=
-  codeAt_sym_halt c 0 (by decide)
+private theorem sym_instr_rej (c : ℕ) : (symCvpProgram c).instr L_rej = .halt false := rfl
 
-private theorem sym_instr_rej (c : ℕ) : (symCvpProgram c).instr L_rej = .halt false :=
-  codeAt_sym_halt c 1 (by decide)
-
-/-! #### Generic single-instruction and loop reachability combinators -/
-
-private theorem pstep_assign {P : CatalyticCounterProgram} {w : List Bool} {B lbl dst next : ℕ}
-    {rhs : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
-    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers) (hlbl : lbl ≤ P.code.length)
-    (hi : P.instr lbl = .assign dst rhs next) :
-    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ ⟨next, regs.set dst (rhs.eval regs), cat⟩ := by
-  have h := CatalyticCounterProgram.Reaches.step (P := P) (w := w) (Inv := P.Running B)
-    (c := ⟨lbl, regs, cat⟩) ⟨hB, hlen, hlbl, fun b hb => by rw [hi] at hb; cases hb⟩ (.refl _)
-  simpa [CatalyticCounterProgram.exec, hi] using h
-
-private theorem pstep_lt {P : CatalyticCounterProgram} {w : List Bool} {B lbl onT onF : ℕ}
-    {a b : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
-    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers) (hlbl : lbl ≤ P.code.length)
-    (hi : P.instr lbl = .lt a b onT onF) :
-    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
-      ⟨if a.eval regs < b.eval regs then onT else onF, regs, cat⟩ := by
-  have h := CatalyticCounterProgram.Reaches.step (P := P) (w := w) (Inv := P.Running B)
-    (c := ⟨lbl, regs, cat⟩) ⟨hB, hlen, hlbl, fun b hb => by rw [hi] at hb; cases hb⟩ (.refl _)
-  simpa [CatalyticCounterProgram.exec, hi] using h
-
-private theorem pstep_inRead {P : CatalyticCounterProgram} {w : List Bool} {B lbl onT onF onN : ℕ}
-    {addr : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
-    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers) (hlbl : lbl ≤ P.code.length)
-    (hi : P.instr lbl = .inRead addr onT onF onN) :
-    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
-      ⟨match w[addr.eval regs]? with | some true => onT | some false => onF | none => onN,
-        regs, cat⟩ := by
-  have h := CatalyticCounterProgram.Reaches.step (P := P) (w := w) (Inv := P.Running B)
-    (c := ⟨lbl, regs, cat⟩) ⟨hB, hlen, hlbl, fun b hb => by rw [hi] at hb; cases hb⟩ (.refl _)
-  rw [CatalyticCounterProgram.exec, hi] at h
-  exact h
-
-private theorem pstep_catRead {P : CatalyticCounterProgram} {w : List Bool} {B lbl onT onF onN : ℕ}
-    {addr : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
-    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers) (hlbl : lbl ≤ P.code.length)
-    (hi : P.instr lbl = .catRead addr onT onF onN) :
-    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
-      ⟨match cat[addr.eval regs]? with | some true => onT | some false => onF | none => onN,
-        regs, cat⟩ := by
-  have h := CatalyticCounterProgram.Reaches.step (P := P) (w := w) (Inv := P.Running B)
-    (c := ⟨lbl, regs, cat⟩) ⟨hB, hlen, hlbl, fun b hb => by rw [hi] at hb; cases hb⟩ (.refl _)
-  rw [CatalyticCounterProgram.exec, hi] at h
-  exact h
-
-private theorem pstep_catFlip {P : CatalyticCounterProgram} {w : List Bool} {B lbl next : ℕ}
-    {addr : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
-    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers) (hlbl : lbl ≤ P.code.length)
-    (hi : P.instr lbl = .catFlip addr next) :
-    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ ⟨next, regs, flipBitList cat (addr.eval regs)⟩ := by
-  have h := CatalyticCounterProgram.Reaches.step (P := P) (w := w) (Inv := P.Running B)
-    (c := ⟨lbl, regs, cat⟩) ⟨hB, hlen, hlbl, fun b hb => by rw [hi] at hb; cases hb⟩ (.refl _)
-  simpa [CatalyticCounterProgram.exec, hi] using h
-
-private theorem mem_set_le {l : List ℕ} {B i v : ℕ} (hl : ∀ x ∈ l, x ≤ B) (hv : v ≤ B) :
-    ∀ x ∈ l.set i v, x ≤ B := fun _ hx =>
-  (List.mem_or_eq_of_mem_set hx).elim (hl _) (· ▸ hv)
-
-private theorem pstep_assign_bound {P : CatalyticCounterProgram} {w : List Bool}
-    {B lbl r next v : ℕ} {e : Expr} {regs : List ℕ} {cat : List Bool}
-    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers) (hlbl : lbl ≤ P.code.length)
-    (hi : P.instr lbl = .assign r e next) (he : e.eval regs = v) (hv : v ≤ B) :
-    let rg' := regs.set r v
-    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ ⟨next, rg', cat⟩ ∧
-    (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧
-    (∀ i, i ≠ r → rg'.getD i 0 = regs.getD i 0) ∧
-    (r < P.registers → rg'.getD r 0 = v) :=
-  ⟨by simpa only [he] using pstep_assign hB hlen hlbl hi,
-   mem_set_le hB hv, by simp [hlen],
-   fun _ hne => List.getD_set_ne hne.symm,
-   fun hr => List.getD_set_self (by omega)⟩
-
-private theorem symCvp_assign_step (c : ℕ) {w : List Bool} {B lbl r next v : ℕ} {e : Expr}
-    {regs : List ℕ} {cat : List Bool}
-    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = 30) (hlbl : lbl ≤ L_codeLen)
-    (hi : (symCvpProgram c).instr lbl = .assign r e next) (he : e.eval regs = v) (hv : v ≤ B) :
-    let rg' := regs.set r v
-    (symCvpProgram c).Reaches w ((symCvpProgram c).Running B) ⟨lbl, regs, cat⟩ ⟨next, rg', cat⟩ ∧
-    (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
-    (∀ i, i ≠ r → rg'.getD i 0 = regs.getD i 0) ∧
-    (r < 30 → rg'.getD r 0 = v) :=
-  pstep_assign_bound hB hlen ((symCvpProgram_code_length c).symm ▸ hlbl) hi he hv
-
-private theorem symCvp_assign_pair (c : ℕ) {w : List Bool} {B l₁ l₂ l₃ r₁ r₂ v₁ v₂ : ℕ}
-    {e₁ e₂ : Expr} {regs : List ℕ} {cat : List Bool}
+private theorem symCvp_assign_pair {P : CatalyticCounterProgram} {w : List Bool}
+    {B l₁ l₂ l₃ r₁ r₂ v₁ v₂ : ℕ} {e₁ e₂ : Expr} {regs : List ℕ} {cat : List Bool}
     (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = 30)
-    (hl₁ : l₁ ≤ L_codeLen) (hl₂ : l₂ ≤ L_codeLen)
-    (hi₁ : (symCvpProgram c).instr l₁ = .assign r₁ e₁ l₂)
-    (hi₂ : (symCvpProgram c).instr l₂ = .assign r₂ e₂ l₃)
+    (hi₁ : P.instr l₁ = .assign r₁ e₁ l₂) (hi₂ : P.instr l₂ = .assign r₂ e₂ l₃)
     (he₁ : e₁.eval regs = v₁) (hv₁ : v₁ ≤ B)
-    (he₂ : e₂.eval (regs.set r₁ v₁) = v₂) (hv₂ : v₂ ≤ B) :
+    (he₂ : e₂.eval (regs.set r₁ v₁) = v₂) (hv₂ : v₂ ≤ B)
+    (hreg : P.registers = 30 := by rfl) :
     let rg' := (regs.set r₁ v₁).set r₂ v₂
-    (symCvpProgram c).Reaches w ((symCvpProgram c).Running B) ⟨l₁, regs, cat⟩ ⟨l₃, rg', cat⟩ ∧
+    P.Reaches w (P.Running B) ⟨l₁, regs, cat⟩ ⟨l₃, rg', cat⟩ ∧
     (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
     (∀ i, i ≠ r₁ → i ≠ r₂ → rg'.getD i 0 = regs.getD i 0) ∧
     (r₁ ≠ r₂ → r₁ < 30 → rg'.getD r₁ 0 = v₁) ∧
     (r₂ < 30 → rg'.getD r₂ 0 = v₂) := by
-  obtain ⟨hs1, hB1, hlen1, hne1, hself1⟩ := symCvp_assign_step c hB hlen hl₁ hi₁ he₁ hv₁
-  obtain ⟨hs2, hB2, hlen2, hne2, hself2⟩ := symCvp_assign_step c hB1 hlen1 hl₂ hi₂ he₂ hv₂
-  exact ⟨hs1.trans hs2, hB2, hlen2, fun i h1 h2 => (hne2 i h2).trans (hne1 i h1),
-    fun h12 hr1 => (hne2 r₁ h12).trans (hself1 hr1), hself2⟩
+  obtain ⟨hs1, hB1, hlen1, hne1, hself1⟩ := Reaches.assign_bound hB (hreg.symm ▸ hlen) hi₁ he₁ hv₁
+  obtain ⟨hs2, hB2, hlen2, hne2, hself2⟩ := Reaches.assign_bound hB1 hlen1 hi₂ he₂ hv₂
+  exact ⟨hs1.trans hs2, hB2, hreg ▸ hlen2, fun i h1 h2 => (hne2 i h2).trans (hne1 i h1),
+    fun h12 hr1 => (hne2 r₁ h12).trans (hself1 (by omega)), fun hr2 => hself2 (by omega)⟩
 
 private theorem rej_halt_cfg (c : ℕ) {w : List Bool} {B : ℕ} {regs : List ℕ} {cat : List Bool}
     (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = 30) :
@@ -1998,105 +1765,36 @@ private theorem rej_halt_cfg (c : ℕ) {w : List Bool} {B : ℕ} {regs : List �
       cEnd.cat = cat ∧ (symCvpProgram c).instr cEnd.label = .halt false :=
   ⟨⟨L_rej, regs, cat⟩, .refl _, hB, hlen, Nat.le_succ _, rfl, sym_instr_rej c⟩
 
-/-- Generic counting loop for `P : CatalyticCounterProgram` with expression upper bound `boundE`
-preserving registers `< idxReg`. -/
-private theorem preaches_forLoop {P : CatalyticCounterProgram} {w : List Bool}
-    {B lHead lBody lInc lExit idxReg bound : ℕ} {boundE : Expr}
-    (hlHead : lHead ≤ P.code.length) (hlInc : lInc ≤ P.code.length)
-    (hHead : P.instr lHead = .lt (reg idxReg) boundE lBody lExit)
-    (hInc : P.instr lInc = .assign idxReg (add (reg idxReg) (const 1)) lHead)
-    (hidx : idxReg < P.registers) (hboundB : bound ≤ B)
-    (RegInv : List ℕ → Prop)
-    (hRegInv : ∀ rg rg', (∀ i < idxReg, rg'.getD i 0 = rg.getD i 0) → RegInv rg → RegInv rg')
-    (hBoundEval : ∀ rg, RegInv rg → boundE.eval rg = bound)
-    (CatInv : List Bool → Prop)
-    (Rel : ℕ → List Bool → List Bool → Prop)
-    (hRel_done : ∀ ct, CatInv ct → Rel bound ct ct)
-    (hbody : ∀ k < bound, ∀ rg ct,
-      (∀ x ∈ rg, x ≤ B) → rg.length = P.registers → rg.getD idxReg 0 = k →
-      RegInv rg → CatInv ct →
-      ∃ rg1 ct1,
-        P.Reaches w (P.Running B) ⟨lBody, rg, ct⟩ ⟨lInc, rg1, ct1⟩ ∧
-        (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers ∧
-        (∀ i ≤ idxReg, rg1.getD i 0 = rg.getD i 0) ∧
-        CatInv ct1 ∧ (∀ ct', Rel (k + 1) ct1 ct' → Rel k ct ct')) :
-    ∀ (rem k : ℕ) (rg : List ℕ) (ct : List Bool),
-      k + rem = bound → (∀ x ∈ rg, x ≤ B) → rg.length = P.registers →
-      rg.getD idxReg 0 = k → RegInv rg → CatInv ct →
-      ∃ rg' ct',
-        P.Reaches w (P.Running B) ⟨lHead, rg, ct⟩ ⟨lExit, rg', ct'⟩ ∧
-        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧
-        (∀ i < idxReg, rg'.getD i 0 = rg.getD i 0) ∧
-        CatInv ct' ∧ Rel k ct ct' := by
-  intro rem
-  induction rem with
-  | zero =>
-    intro k rg ct hk hB hlen hix hRI hCI
-    obtain rfl : k = bound := by omega
-    have hs := pstep_lt (w := w) (cat := ct) hB hlen hlHead hHead
-    simp only [eval_reg, hix, hBoundEval rg hRI, Nat.lt_irrefl, ↓reduceIte] at hs
-    exact ⟨rg, ct, hs, hB, hlen, fun _ _ => rfl, hCI, hRel_done ct hCI⟩
-  | succ rem ih =>
-    intro k rg ct hk hB hlen hix hRI hCI
-    have hlt : k < bound := by omega
-    have hsH := pstep_lt (w := w) (cat := ct) hB hlen hlHead hHead
-    simp only [eval_reg, hix, hBoundEval rg hRI, hlt, ↓reduceIte] at hsH
-    obtain ⟨rg1, ct1, hrunB, hB1, hlen1, hreg1, hCI1, hstepRel⟩ :=
-      hbody k hlt rg ct hB hlen hix hRI hCI
-    obtain ⟨hsI, hB2, hlen2, hne2, hself2⟩ := pstep_assign_bound (cat := ct1) (v := k + 1) hB1
-      hlen1 hlInc hInc (by simp only [eval_add, eval_reg, eval_const, hreg1 idxReg le_rfl, hix])
-      (by omega)
-    have hrg2_lt : ∀ i < idxReg, (rg1.set idxReg (k + 1)).getD i 0 = rg.getD i 0 := fun i hi =>
-      (hne2 i (by omega)).trans (hreg1 i (by omega))
-    obtain ⟨rg', ct', htail, hB', hlen', hreg', hCI', hRel'⟩ :=
-      ih (k + 1) (rg1.set idxReg (k + 1)) ct1 (by omega) hB2 hlen2
-        (hself2 hidx) (hRegInv rg _ hrg2_lt hRI) hCI1
-    exact ⟨rg', ct', ((hsH.trans hrunB).trans hsI).trans htail, hB', hlen',
-      fun i hi => by rw [hreg' i hi, hrg2_lt i hi], hCI', hstepRel ct' hRel'⟩
-
-/-- Generic counting loop with `idxReg := 0` entry at `lInit`. -/
-private theorem preaches_forLoop_init {P : CatalyticCounterProgram} {w : List Bool}
-    {B lInit lHead lBody lInc lExit idxReg bound : ℕ} {boundE : Expr}
-    (hlInit : lInit ≤ P.code.length) (hlHead : lHead ≤ P.code.length)
-    (hlInc : lInc ≤ P.code.length)
-    (hInit : P.instr lInit = .assign idxReg (const 0) lHead)
-    (hHead : P.instr lHead = .lt (reg idxReg) boundE lBody lExit)
-    (hInc : P.instr lInc = .assign idxReg (add (reg idxReg) (const 1)) lHead)
-    (hidx : idxReg < P.registers) (hboundB : bound ≤ B)
-    (RegInv : List ℕ → Prop)
-    (hRegInv : ∀ rg rg', (∀ i < idxReg, rg'.getD i 0 = rg.getD i 0) → RegInv rg → RegInv rg')
-    (hBoundEval : ∀ rg, RegInv rg → boundE.eval rg = bound)
-    (CatInv : List Bool → Prop)
-    (Rel : ℕ → List Bool → List Bool → Prop)
-    (hRel_done : ∀ ct, CatInv ct → Rel bound ct ct)
-    (hbody : ∀ k < bound, ∀ rg ct,
-      (∀ x ∈ rg, x ≤ B) → rg.length = P.registers → rg.getD idxReg 0 = k →
-      RegInv rg → CatInv ct →
-      ∃ rg1 ct1,
-        P.Reaches w (P.Running B) ⟨lBody, rg, ct⟩ ⟨lInc, rg1, ct1⟩ ∧
-        (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers ∧
-        (∀ i ≤ idxReg, rg1.getD i 0 = rg.getD i 0) ∧
-        CatInv ct1 ∧ (∀ ct', Rel (k + 1) ct1 ct' → Rel k ct ct'))
-    (rg : List ℕ) (ct : List Bool)
-    (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = P.registers)
-    (hRI : RegInv rg) (hCI : CatInv ct) :
-    ∃ rg' ct',
-      P.Reaches w (P.Running B) ⟨lInit, rg, ct⟩ ⟨lExit, rg', ct'⟩ ∧
-      (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧
-      (∀ i < idxReg, rg'.getD i 0 = rg.getD i 0) ∧
-      CatInv ct' ∧ Rel 0 ct ct' := by
-  have hs0 := pstep_assign (w := w) (cat := ct) hB hlen hlInit hInit
-  let rg0 := rg.set idxReg 0
-  have hrg0_lt : ∀ i < idxReg, rg0.getD i 0 = rg.getD i 0 := fun i hi => by
-    simp [rg0, List.getD_eq_getElem?_getD, List.getElem?_set_ne (show idxReg ≠ i by omega)]
-  have hrg0_idx : rg0.getD idxReg 0 = 0 := by
-    simp [rg0, List.getD_eq_getElem?_getD, hlen, hidx]
-  obtain ⟨rg', ct', hloop, hB', hlen', hreg', hCI', hRel'⟩ :=
-    preaches_forLoop hlHead hlInc hHead hInc hidx hboundB RegInv hRegInv hBoundEval CatInv Rel
-      hRel_done hbody bound 0 rg0 ct (Nat.zero_add bound) (mem_set_le hB (Nat.zero_le _))
-      (by simp [rg0, hlen]) hrg0_idx (hRegInv rg rg0 hrg0_lt hRI) hCI
-  exact ⟨rg', ct', hs0.trans hloop, hB', hlen', fun i hi => by rw [hreg' i hi, hrg0_lt i hi],
-    hCI', hRel'⟩
+private theorem length_filter_range_le_one_iff {n : ℕ} {p : ℕ → Bool} :
+    ((List.range n).filter p).length ≤ 1 ↔
+      ∀ a < n, ∀ b < n, p a = true → p b = true → a = b := by
+  constructor
+  · intro hle a ha b hb hpa hpb
+    have hmemA : a ∈ (List.range n).filter p :=
+      List.mem_filter.mpr ⟨List.mem_range.mpr ha, hpa⟩
+    have hmemB : b ∈ (List.range n).filter p :=
+      List.mem_filter.mpr ⟨List.mem_range.mpr hb, hpb⟩
+    cases hfl : (List.range n).filter p with
+    | nil => rw [hfl] at hmemA; cases hmemA
+    | cons x rest =>
+      cases rest with
+      | nil =>
+        rw [hfl, List.mem_singleton] at hmemA hmemB
+        exact hmemA.trans hmemB.symm
+      | cons y rest' =>
+        rw [hfl] at hle; simp at hle
+  · intro huniq
+    cases hfl : (List.range n).filter p with
+    | nil => simp
+    | cons a rest =>
+      cases rest with
+      | nil => simp
+      | cons b rest' =>
+        have ha := List.mem_filter.mp (show a ∈ (List.range n).filter p by rw [hfl]; simp)
+        have hb := List.mem_filter.mp (show b ∈ (List.range n).filter p by rw [hfl]; simp)
+        have hab : a = b := huniq a (List.mem_range.mp ha.1) b (List.mem_range.mp hb.1) ha.2 hb.2
+        have hnd : (a :: b :: rest').Nodup := hfl ▸ List.nodup_range.filter _
+        subst hab; simp at hnd
 
 /-! #### Bank-cell bit access, `symRippleBlock`, `readCellBlock`, and `addCellBlock` -/
 
@@ -2107,12 +1805,51 @@ private def cellBits (s k : ℕ) (cat : List Bool) (ℓ g slot : ℕ) : Fin k �
 private theorem decodeBanks_out_eq (d s k : ℕ) (cat : List Bool) (ℓ : Fin (d + 1)) (g : Fin s) :
     (decodeBanks d s k cat).out ℓ g = ofBits (cellBits s k cat ℓ.val g.val 0) := rfl
 
-private theorem decodeBanks_sum_eq (d s k : ℕ) (cat : List Bool) (ℓ : Fin (d + 1)) (g : Fin s) :
-    (decodeBanks d s k cat).sum ℓ g = ofBits (cellBits s k cat ℓ.val g.val 1) := rfl
-
 private theorem decodeBanks_tbl_eq (d s k : ℕ) (cat : List Bool) (ℓ : Fin (d + 1)) (g : Fin s)
     (y : ZMod (2 ^ k)) :
     (decodeBanks d s k cat).tbl ℓ g y = ofBits (cellBits s k cat ℓ.val g.val (2 + y.val)) := rfl
+
+/-- Updating only the `k` bits of cell `(ℓ, g, slot)` by `+ δ` over `ZMod (2 ^ k)` updates the
+matching entry of `decodeBanks`, leaves all other entries unchanged, and preserves all tail bits
+`idx ≥ flatBitCount d s k`. -/
+private theorem decodeBanks_update_cell {d s k ℓ g slot : ℕ} {ct ct' : List Bool}
+    {δ : ZMod (2 ^ k)} (hℓ : ℓ < d + 1) (hg : g < s) (hslot : slot < 2 ^ k + 2)
+    (hof : ofBits (cellBits s k ct' ℓ g slot) = ofBits (cellBits s k ct ℓ g slot) + δ)
+    (hoth : ∀ idx, (∀ b < k, idx ≠ bankBitAddr s k ℓ g slot b) →
+      ct'.getD idx false = ct.getD idx false) :
+    (∀ (ℓ' : Fin (d + 1)) (g' : Fin s),
+      (decodeBanks d s k ct').out ℓ' g' =
+        (decodeBanks d s k ct).out ℓ' g' + if ℓ'.val = ℓ ∧ g'.val = g ∧ slot = 0 then δ else 0) ∧
+    (∀ (ℓ' : Fin (d + 1)) (g' : Fin s),
+      (decodeBanks d s k ct').sum ℓ' g' =
+        (decodeBanks d s k ct).sum ℓ' g' + if ℓ'.val = ℓ ∧ g'.val = g ∧ slot = 1 then δ else 0) ∧
+    (∀ (ℓ' : Fin (d + 1)) (g' : Fin s) (y : ZMod (2 ^ k)),
+      (decodeBanks d s k ct').tbl ℓ' g' y =
+        (decodeBanks d s k ct).tbl ℓ' g' y +
+          if ℓ'.val = ℓ ∧ g'.val = g ∧ slot = 2 + y.val then δ else 0) ∧
+    (∀ idx, flatBitCount d s k ≤ idx → ct'.getD idx false = ct.getD idx false) := by
+  have hcell : ∀ (ℓ' : Fin (d + 1)) (g' : Fin s) (slot' : ℕ), slot' < 2 ^ k + 2 →
+      ofBits (cellBits s k ct' ℓ'.val g'.val slot') =
+        ofBits (cellBits s k ct ℓ'.val g'.val slot') +
+          if ℓ'.val = ℓ ∧ g'.val = g ∧ slot = slot' then δ else 0 := by
+    intro ℓ' g' slot' hslot'
+    by_cases h : ℓ'.val = ℓ ∧ g'.val = g ∧ slot = slot'
+    · rcases h with ⟨h1, h2, h3⟩
+      simp only [h1, h2, ← h3, and_self, ↓reduceIte, hof]
+    · simp only [h, ↓reduceIte, add_zero]
+      congr 1
+      funext b
+      exact hoth _ fun b' hb' heq => by
+        obtain ⟨h1, h2, h3, _⟩ := bankBitAddr_inj g'.isLt hslot' b.isLt hg hslot hb' heq
+        exact h ⟨h1, h2, h3.symm⟩
+  refine ⟨fun ℓ' g' => hcell ℓ' g' 0 (Nat.zero_lt_succ _),
+    fun ℓ' g' => hcell ℓ' g' 1 (Nat.succ_lt_succ (Nat.zero_lt_succ _)),
+    fun ℓ' g' y => by
+      have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
+      have hy : y.val < 2 ^ k := ZMod.val_lt y
+      exact hcell ℓ' g' (2 + y.val) (by omega),
+    fun idx hidx => hoth idx fun b hb heq =>
+      absurd (heq ▸ bankBitAddr_lt (d := d) hℓ hg hslot hb) (not_lt_of_ge hidx)⟩
 
 /-- Exact bit-for-bit restoration from bank equality + tail agreement via `ofBits_injective`. -/
 private theorem cat_eq_of_decodeBanks_eq {d s k : ℕ} {cat₁ cat₂ : List Bool}
@@ -2193,30 +1930,25 @@ and registers `0..28` unchanged. -/
 private theorem reaches_symRippleBlock {P : CatalyticCounterProgram} {w : List Bool}
     {B base ret d s k ℓ g slot : ℕ} {ℓE gE slotE : Expr}
     (hcode : P.CodeAt base (symRippleBlock base ret ℓE gE slotE))
-    (hbase : base + 6 ≤ P.code.length) (hregLen : P.registers = 30)
+    (hregLen : P.registers = 30)
     (hℓ : ℓ < d + 1) (hg : g < s) (hslot : slot < 2 ^ k + 2) (hkB : k ≤ B) (sgn : Bool)
-    (hℓE : ∀ rg : List ℕ, (∀ i < 29, rg.getD i 0 = rg.getD i 0) →
-      rg.getD 1 0 = s → rg.getD 11 0 = k → rg.getD 12 0 = 2 ^ k →
-      True) :
-    ∀ (RegCtx : List ℕ → Prop),
-      (∀ rg rg', (∀ i < 29, rg'.getD i 0 = rg.getD i 0) → RegCtx rg → RegCtx rg') →
-      (∀ rg, RegCtx rg → ℓE.eval rg = ℓ ∧ gE.eval rg = g ∧ slotE.eval rg = slot) →
-      ∀ (rem p : ℕ) (regs : List ℕ) (cat : List Bool),
-        p + rem = k → (∀ x ∈ regs, x ≤ B) → regs.length = 30 →
-        regs.getD 1 0 = s → regs.getD 11 0 = k → regs.getD 12 0 = 2 ^ k →
-        regs.getD 20 0 = (if sgn then 1 else 0) → regs.getD 29 0 = p →
-        RegCtx regs → flatBitCount d s k ≤ cat.length →
-        ∃ regs' cat',
-          P.Reaches w (P.Running B) ⟨base, regs, cat⟩ ⟨ret, regs', cat'⟩ ∧
-          (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 30 ∧
-          (∀ i < 29, regs'.getD i 0 = regs.getD i 0) ∧
-          cat'.length = cat.length ∧
-          cellBits s k cat' ℓ g slot =
-            (if sgn then rippleAddBit k p else rippleSubBit k p) (cellBits s k cat ℓ g slot) ∧
-          (∀ idx, (∀ b < k, idx ≠ bankBitAddr s k ℓ g slot b) →
-            cat'.getD idx false = cat.getD idx false) := by
-  have _ := hℓE
-  intro RegCtx hCtxPres hEval
+    (RegCtx : List ℕ → Prop)
+    (hCtxPres : ∀ rg rg', (∀ i < 29, rg'.getD i 0 = rg.getD i 0) → RegCtx rg → RegCtx rg')
+    (hEval : ∀ rg, RegCtx rg → ℓE.eval rg = ℓ ∧ gE.eval rg = g ∧ slotE.eval rg = slot) :
+    ∀ (rem p : ℕ) (regs : List ℕ) (cat : List Bool),
+      p + rem = k → (∀ x ∈ regs, x ≤ B) → regs.length = 30 →
+      regs.getD 1 0 = s → regs.getD 11 0 = k → regs.getD 12 0 = 2 ^ k →
+      regs.getD 20 0 = (if sgn then 1 else 0) → regs.getD 29 0 = p →
+      RegCtx regs → flatBitCount d s k ≤ cat.length →
+      ∃ regs' cat',
+        P.Reaches w (P.Running B) ⟨base, regs, cat⟩ ⟨ret, regs', cat'⟩ ∧
+        (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 30 ∧
+        (∀ i < 29, regs'.getD i 0 = regs.getD i 0) ∧
+        cat'.length = cat.length ∧
+        cellBits s k cat' ℓ g slot =
+          (if sgn then rippleAddBit k p else rippleSubBit k p) (cellBits s k cat ℓ g slot) ∧
+        (∀ idx, (∀ b < k, idx ≠ bankBitAddr s k ℓ g slot b) →
+          cat'.getD idx false = cat.getD idx false) := by
   have hi0 : P.instr base = .lt (reg 29) (reg 11) (base + 1) ret :=
     hcode 0 (by simp [symRippleBlock])
   have hi1 : P.instr (base + 1) =
@@ -2240,7 +1972,7 @@ private theorem reaches_symRippleBlock {P : CatalyticCounterProgram} {w : List B
     intro p regs cat hp hB hlen _ h11 _ _ h29 _ _
     have hpk : p = k := by omega
     subst hpk
-    have hs0 := pstep_lt (w := w) (cat := cat) hB (hregLen ▸ hlen) (by omega) hi0
+    have hs0 := Reaches.lt (w := w) (cat := cat) hB (hregLen ▸ hlen) hi0
     simp only [eval_reg, h29, h11, Nat.lt_irrefl, ↓reduceIte] at hs0
     refine ⟨regs, cat, hs0, hB, hlen, fun _ _ => rfl, rfl, ?_, fun _ _ => rfl⟩
     cases sgn
@@ -2255,7 +1987,7 @@ private theorem reaches_symRippleBlock {P : CatalyticCounterProgram} {w : List B
     have ha_eval : (bankAddrExpr ℓE gE slotE (reg 29)).eval regs = bankBitAddr s k ℓ g slot p := by
       simp only [bankAddrExpr, bankBitAddr, eval_add, eval_mul, eval_reg, eval_const,
         heL, heG, heS, h1, h11, h12, h29]
-    have hs0 := pstep_lt (w := w) (cat := cat) hB (hregLen ▸ hlen) (by omega) hi0
+    have hs0 := Reaches.lt (w := w) (cat := cat) hB (hregLen ▸ hlen) hi0
     simp only [eval_reg, h29, h11, hpk, ↓reduceIte] at hs0
     let oldBit := cat.getD (bankBitAddr s k ℓ g slot p) false
     have hcat_get : cat[bankBitAddr s k ℓ g slot p]? = some oldBit := by
@@ -2264,84 +1996,71 @@ private theorem reaches_symRippleBlock {P : CatalyticCounterProgram} {w : List B
     have hcat1_len : cat1.length = cat.length := length_flipBitList _ _
     have hcat1_other : ∀ idx, (∀ b < k, idx ≠ bankBitAddr s k ℓ g slot b) →
         cat1.getD idx false = cat.getD idx false := fun idx hidx => by
-      have hne := hidx p hpk
       simp only [cat1, flipBitList, List.getElem?_eq_getElem haddr_lt, List.getD_eq_getElem?_getD,
-        List.getElem?_set_ne hne.symm]
+        List.getElem?_set_ne (hidx p hpk).symm]
     have hcat1_cell : cellBits s k cat1 ℓ g slot =
         Function.update (cellBits s k cat ℓ g slot) ⟨p, hpk⟩ (!oldBit) :=
       cellBits_flip_self hpk haddr_lt
-    have hcont : P.Reaches w (P.Running B) ⟨base, regs, cat⟩ ⟨base + 6, regs, cat1⟩ →
-        oldBit = sgn →
-        ∃ regs' cat',
-          P.Reaches w (P.Running B) ⟨base, regs, cat⟩ ⟨ret, regs', cat'⟩ ∧
-          (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 30 ∧
-          (∀ i < 29, regs'.getD i 0 = regs.getD i 0) ∧
-          cat'.length = cat.length ∧
-          cellBits s k cat' ℓ g slot =
-            (if sgn then rippleAddBit k p else rippleSubBit k p) (cellBits s k cat ℓ g slot) ∧
-          (∀ idx, (∀ b < k, idx ≠ bankBitAddr s k ℓ g slot b) →
-            cat'.getD idx false = cat.getD idx false) := by
-      intro hto6 heq_s
-      have hs6 := pstep_assign (w := w) (cat := cat1) hB (hregLen ▸ hlen) (by omega) hi6
-      simp only [eval_add, eval_reg, eval_const, h29] at hs6
-      let regs1 := regs.set 29 (p + 1)
-      have hlt29 : ∀ i < 29, regs1.getD i 0 = regs.getD i 0 := fun i hi => by
-        simp [regs1, List.getD_eq_getElem?_getD, List.getElem?_set_ne (show 29 ≠ i by omega)]
-      obtain ⟨regs', cat', hrest, hB', hlen', hreg', hclen', hcell', hoth'⟩ :=
-        ih (p + 1) regs1 cat1 (by omega) (mem_set_le hB (by omega)) (by simp [regs1, hlen])
-          (by rw [hlt29 1 (by omega), h1]) (by rw [hlt29 11 (by omega), h11])
-          (by rw [hlt29 12 (by omega), h12]) (by rw [hlt29 20 (by omega), h20])
-          (by simp [regs1, List.getD_eq_getElem?_getD, hlen])
-          (hCtxPres regs regs1 hlt29 hCtx) (by omega)
-      refine ⟨regs', cat', hto6.trans (hs6.trans hrest), hB', hlen',
-        fun i hi => by rw [hreg' i hi, hlt29 i hi], hclen'.trans hcat1_len, ?_,
-        fun idx hidx => (hoth' idx hidx).trans (hcat1_other idx hidx)⟩
-      have hob : cellBits s k cat ℓ g slot ⟨p, hpk⟩ = sgn := heq_s
-      cases sgn
-      · simp only [Bool.false_eq_true, ↓reduceIte] at hcell' hob heq_s ⊢
-        rw [hcell', hcat1_cell, heq_s]; conv_rhs => rw [rippleSubBit.eq_1]
-        simp only [hpk, ↓reduceDIte, hob, Bool.false_eq_true, ↓reduceIte]
-      · simp only [↓reduceIte] at hcell' hob heq_s ⊢
-        rw [hcell', hcat1_cell, heq_s]; conv_rhs => rw [rippleAddBit.eq_1]
-        simp only [hpk, ↓reduceDIte, hob, ↓reduceIte]
-    have hs1 := pstep_catRead (w := w) (cat := cat) hB (hregLen ▸ hlen) (by omega) hi1
+    have hs1 := Reaches.catRead (w := w) (cat := cat) hB (hregLen ▸ hlen) hi1
     rw [ha_eval, hcat_get] at hs1
-    cases hold : oldBit
-    · simp only [hold] at hs1
-      have hs4 := pstep_catFlip (w := w) (cat := cat) hB (hregLen ▸ hlen) (by omega) hi4
-      rw [ha_eval] at hs4
-      have hs5 := pstep_lt (w := w) (cat := cat1) hB (hregLen ▸ hlen) (by omega) hi5
+    have hstep : P.Reaches w (P.Running B) ⟨base, regs, cat⟩
+        ⟨if oldBit = sgn then base + 6 else ret, regs, cat1⟩ := by
+      cases hold : oldBit
+      · simp only [hold] at hs1
+        have hs4 := Reaches.catFlip (w := w) (cat := cat) hB (hregLen ▸ hlen) hi4
+        rw [ha_eval] at hs4
+        have hs5 := Reaches.lt (w := w) (cat := cat1) hB (hregLen ▸ hlen) hi5
+        cases sgn <;>
+          simpa only [eval_const, eval_reg, h20, Bool.false_eq_true, ↓reduceIte,
+            Nat.lt_irrefl, Nat.zero_lt_one] using ((hs0.trans hs1).trans hs4).trans hs5
+      · simp only [hold] at hs1
+        have hs2 := Reaches.catFlip (w := w) (cat := cat) hB (hregLen ▸ hlen) hi2
+        rw [ha_eval] at hs2
+        have hs3 := Reaches.lt (w := w) (cat := cat1) hB (hregLen ▸ hlen) hi3
+        cases sgn <;>
+          simpa only [eval_const, eval_reg, h20, Bool.false_eq_true, Bool.true_eq_false,
+            ↓reduceIte, Nat.lt_irrefl, Nat.zero_lt_one] using ((hs0.trans hs1).trans hs2).trans hs3
+    by_cases hcont : oldBit = sgn
+    · simp only [hcont, ↓reduceIte] at hstep
+      obtain ⟨hs6, hB1, hlen1, hne1, hself1⟩ := Reaches.assign_bound (w := w) (cat := cat1)
+        (v := p + 1) hB (hregLen ▸ hlen) hi6
+        (by simp only [eval_add, eval_reg, eval_const, h29]) (by omega)
+      have hlt29 : ∀ i < 29, (regs.set 29 (p + 1)).getD i 0 = regs.getD i 0 :=
+        fun i hi => hne1 i (by omega)
+      obtain ⟨regs', cat', hrest, hB', hlen', hreg', hclen', hcell', hoth'⟩ :=
+        ih (p + 1) (regs.set 29 (p + 1)) cat1 (by omega) hB1 (hregLen ▸ hlen1)
+          ((hlt29 1 (by omega)).trans h1) ((hlt29 11 (by omega)).trans h11)
+          ((hlt29 12 (by omega)).trans h12) ((hlt29 20 (by omega)).trans h20)
+          (hself1 (by omega)) (hCtxPres regs _ hlt29 hCtx) (by omega)
+      refine ⟨regs', cat', (hstep.trans hs6).trans hrest, hB', hlen',
+        fun i hi => (hreg' i hi).trans (hlt29 i hi), hclen'.trans hcat1_len, ?_,
+        fun idx hidx => (hoth' idx hidx).trans (hcat1_other idx hidx)⟩
+      have hob : cellBits s k cat ℓ g slot ⟨p, hpk⟩ = sgn := hcont
       cases sgn
-      · simp only [eval_const, eval_reg, h20, Bool.false_eq_true, ↓reduceIte, Nat.lt_irrefl] at hs5
-        exact hcont (((hs0.trans hs1).trans hs4).trans hs5) hold
-      · simp only [eval_const, eval_reg, h20, ↓reduceIte, Nat.zero_lt_one] at hs5
-        refine ⟨regs, cat1, ((hs0.trans hs1).trans hs4).trans hs5,
-          hB, hlen, fun _ _ => rfl, hcat1_len, ?_, hcat1_other⟩
-        simp only [↓reduceIte]
-        rw [hcat1_cell]; conv_rhs => rw [rippleAddBit.eq_1]
-        have hob : cellBits s k cat ℓ g slot ⟨p, hpk⟩ = false := hold
-        simp [hpk, hob, hold]
-    · simp only [hold] at hs1
-      have hs2 := pstep_catFlip (w := w) (cat := cat) hB (hregLen ▸ hlen) (by omega) hi2
-      rw [ha_eval] at hs2
-      have hs3 := pstep_lt (w := w) (cat := cat1) hB (hregLen ▸ hlen) (by omega) hi3
+      · simp only [Bool.false_eq_true, ↓reduceIte] at hcell' hob hcont ⊢
+        rw [hcell', hcat1_cell, hcont]; conv_rhs => rw [rippleSubBit.eq_1]
+        simp only [hpk, ↓reduceDIte, hob, Bool.false_eq_true, ↓reduceIte]
+      · simp only [↓reduceIte] at hcell' hob hcont ⊢
+        rw [hcell', hcat1_cell, hcont]; conv_rhs => rw [rippleAddBit.eq_1]
+        simp only [hpk, ↓reduceDIte, hob, ↓reduceIte]
+    · simp only [hcont, ↓reduceIte] at hstep
+      refine ⟨regs, cat1, hstep, hB, hlen, fun _ _ => rfl, hcat1_len, ?_, hcat1_other⟩
+      have hob : cellBits s k cat ℓ g slot ⟨p, hpk⟩ = !sgn := by
+        cases h : oldBit <;> cases sgn <;> simp_all [oldBit, cellBits]
       cases sgn
-      · simp only [eval_const, eval_reg, h20, Bool.false_eq_true, ↓reduceIte, Nat.lt_irrefl] at hs3
-        refine ⟨regs, cat1, ((hs0.trans hs1).trans hs2).trans hs3,
-          hB, hlen, fun _ _ => rfl, hcat1_len, ?_, hcat1_other⟩
-        simp only [Bool.false_eq_true, ↓reduceIte]
+      · simp only [Bool.false_eq_true, ↓reduceIte]
         rw [hcat1_cell]; conv_rhs => rw [rippleSubBit.eq_1]
-        have hob : cellBits s k cat ℓ g slot ⟨p, hpk⟩ = true := hold
-        simp [hpk, hob, hold]
-      · simp only [eval_const, eval_reg, h20, ↓reduceIte, Nat.zero_lt_one] at hs3
-        exact hcont (((hs0.trans hs1).trans hs2).trans hs3) hold
+        simp [hpk, hob, show oldBit = true from hob]
+      · simp only [↓reduceIte]
+        rw [hcat1_cell]; conv_rhs => rw [rippleAddBit.eq_1]
+        simp [hpk, hob, show oldBit = false from hob]
 
 /-- Specification of `readCellBlock base ret ℓE gE slotE`: reads `(ofBits (cellBits ...)).val`
 into `r25`, leaving `r0..r24` and `cat` untouched. -/
 private theorem reaches_readCellBlock {P : CatalyticCounterProgram} {w : List Bool}
     {B base ret d s k ℓ g slot : ℕ} {ℓE gE slotE : Expr}
     (hcode : P.CodeAt base (readCellBlock base ret ℓE gE slotE))
-    (hbase : base + 7 ≤ P.code.length) (hregLen : P.registers = 30)
+    (hregLen : P.registers = 30)
     (hℓ : ℓ < d + 1) (hg : g < s) (hslot : slot < 2 ^ k + 2)
     (hkB : k ≤ B) (h2kB : 2 ^ k ≤ B)
     (RegCtx : List ℕ → Prop)
@@ -2381,146 +2100,95 @@ private theorem reaches_readCellBlock {P : CatalyticCounterProgram} {w : List Bo
     | zero => simp [pfxSum]
     | succ b ih =>
       have h1' : pfxSum b < 2 ^ b := ih (by omega)
-      have h2' : pfxSum (b + 1) = pfxSum b +
-          if h : b < k then (if bits ⟨b, h⟩ then 2 ^ b else 0) else 0 := by
-        simp only [pfxSum, Finset.sum_range_succ]
-      rw [h2', pow_succ]
+      simp only [pfxSum] at h1' ⊢
+      rw [Finset.sum_range_succ, pow_succ]
       split_ifs <;> omega
   have hpfx_k : pfxSum k = (ofBits bits).val := by
     have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
-    have hlt : pfxSum k < 2 ^ k := hpfx_lt k le_rfl
     have hcast : ((pfxSum k : ℕ) : ZMod (2 ^ k)) = ofBits bits := by
       simp only [pfxSum, ofBits, Nat.cast_sum]
       rw [← Fin.sum_univ_eq_sum_range]
       refine Finset.sum_congr rfl fun i _ => ?_
       simp only [i.isLt, ↓reduceDIte]
       cases bits i <;> simp
-    rw [← hcast, ZMod.val_natCast_of_lt hlt]
-  have hloop : ∀ (rem b : ℕ) (rg : List ℕ),
-      b + rem = k → (∀ x ∈ rg, x ≤ B) → rg.length = 30 →
-      (∀ i < 25, rg.getD i 0 = regs.getD i 0) →
-      rg.getD 25 0 = pfxSum b → rg.getD 26 0 = 2 ^ b → rg.getD 27 0 = b →
-      ∃ rg', P.Reaches w (P.Running B) ⟨base + 3, rg, cat⟩ ⟨ret, rg', cat⟩ ∧
-        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
-        (∀ i < 25, rg'.getD i 0 = regs.getD i 0) ∧
-        rg'.getD 25 0 = pfxSum k := by
-    intro rem
-    induction rem with
-    | zero =>
-      intro b rg hb hBg hlg hlt25 h25 _ h27
-      have hbk : b = k := by omega
-      rw [hbk] at h25 h27
-      have hs3 := pstep_lt (w := w) (cat := cat) hBg (hregLen ▸ hlg) (by omega) hi3
-      have h11g : rg.getD 11 0 = k := by rw [hlt25 11 (by omega), h11]
-      simp only [eval_reg, h27, h11g, Nat.lt_irrefl, ↓reduceIte] at hs3
-      exact ⟨rg, hs3, hBg, hlg, hlt25, h25⟩
-    | succ rem ih =>
-      intro b rg hb hBg hlg hlt25 h25 h26 h27
-      have hbk : b < k := by omega
-      have h1g : rg.getD 1 0 = s := by rw [hlt25 1 (by omega), h1]
-      have h11g : rg.getD 11 0 = k := by rw [hlt25 11 (by omega), h11]
-      have h12g : rg.getD 12 0 = 2 ^ k := by rw [hlt25 12 (by omega), h12]
-      have hCtxg : RegCtx rg := hCtxPres regs rg hlt25 hCtx
-      obtain ⟨heL, heG, heS⟩ := hEval rg hCtxg
-      have ha_eval : (bankAddrExpr ℓE gE slotE (reg 27)).eval rg = bankBitAddr s k ℓ g slot b := by
-        simp only [bankAddrExpr, bankBitAddr, eval_add, eval_mul, eval_reg, eval_const,
-          heL, heG, heS, h1g, h11g, h12g, h27]
-      have haddr_lt : bankBitAddr s k ℓ g slot b < cat.length :=
-        (bankBitAddr_lt hℓ hg hslot hbk).trans_le hclen
-      have hs3 := pstep_lt (w := w) (cat := cat) hBg (hregLen ▸ hlg) (by omega) hi3
-      simp only [eval_reg, h27, h11g, hbk, ↓reduceIte] at hs3
-      have hs4 := pstep_catRead (w := w) (cat := cat) hBg (hregLen ▸ hlg) (by omega) hi4
-      have hget : cat[bankBitAddr s k ℓ g slot b]? = some (bits ⟨b, hbk⟩) := by
-        simp [bits, cellBits, List.getD_eq_getElem?_getD, haddr_lt]
-      rw [ha_eval, hget] at hs4
-      let vNext := pfxSum (b + 1)
-      have hvNext : vNext = pfxSum b + if bits ⟨b, hbk⟩ then 2 ^ b else 0 := by
-        simp [vNext, pfxSum, Finset.sum_range_succ, hbk]
-      have hvNext_B : vNext ≤ B :=
-        ((hpfx_lt (b + 1) (by omega)).le.trans (Nat.pow_le_pow_right (by decide) (by omega))).trans
-          h2kB
-      let rg6 := if bits ⟨b, hbk⟩ then rg.set 25 vNext else rg
-      have hto6 : P.Reaches w (P.Running B) ⟨base + 4, rg, cat⟩ ⟨base + 6, rg6, cat⟩ := by
-        cases hbb : bits ⟨b, hbk⟩
-        · simp only [hbb] at hs4; simp only [rg6, hbb, Bool.false_eq_true, ↓reduceIte]; exact hs4
-        · simp only [hbb] at hs4
-          have hs5 := pstep_assign (w := w) (cat := cat) hBg (hregLen ▸ hlg) (by omega) hi5
-          simp only [eval_add, eval_reg, h25, h26] at hs5
-          have hveq : pfxSum b + 2 ^ b = vNext := by simp [hvNext, hbb]
-          rw [hveq] at hs5
-          simpa only [rg6, hbb, ↓reduceIte] using hs4.trans hs5
-      have hB6 : ∀ x ∈ rg6, x ≤ B := by
-        dsimp only [rg6]; split_ifs
-        · exact mem_set_le hBg hvNext_B
-        · exact hBg
-      have hlen6 : rg6.length = 30 := by dsimp only [rg6]; split_ifs <;> simp [hlg]
-      have h6_lt25 : ∀ i < 25, rg6.getD i 0 = regs.getD i 0 := fun i hi => by
-        dsimp only [rg6]; split_ifs
-        · rw [List.getD_set_ne (by omega),
-            hlt25 i hi]
-        · exact hlt25 i hi
-      have h6_25 : rg6.getD 25 0 = vNext := by
-        cases hbb : bits ⟨b, hbk⟩
-        · simp only [rg6, hbb, Bool.false_eq_true, ↓reduceIte, h25, hvNext, add_zero]
-        · simp only [rg6, hbb, ↓reduceIte, List.getD_set_self (show 25 < rg.length by omega)]
-      have h6_26 : rg6.getD 26 0 = 2 ^ b := by
-        dsimp only [rg6]; split_ifs
-        · rw [List.getD_set_ne (by decide),
-            h26]
-        · exact h26
-      have h6_27 : rg6.getD 27 0 = b := by
-        dsimp only [rg6]; split_ifs
-        · rw [List.getD_set_ne (by decide),
-            h27]
-        · exact h27
-      have hs6 := pstep_assign (w := w) (cat := cat) hB6 (hregLen ▸ hlen6) (by omega) hi6
-      simp only [eval_mul, eval_const, eval_reg, h6_26, ← pow_succ'] at hs6
-      let rg7 := rg6.set 26 (2 ^ (b + 1))
-      have h2b1_B : 2 ^ (b + 1) ≤ B :=
-        (Nat.pow_le_pow_right (by decide) (by omega)).trans h2kB
-      have hB7 : ∀ x ∈ rg7, x ≤ B := mem_set_le hB6 h2b1_B
-      have hlen7 : rg7.length = 30 := by simp [rg7, hlen6]
-      have hs7 := pstep_assign (w := w) (cat := cat) hB7 (hregLen ▸ hlen7) (by omega) hi7
-      have h7_27 : rg7.getD 27 0 = b := by
-        simp [-List.getD_eq_getElem?_getD, rg7, List.getD_set_ne (show 26 ≠ 27 by decide),
-          h6_27]
-      simp only [eval_add, eval_reg, eval_const, h7_27] at hs7
-      let rgN := rg7.set 27 (b + 1)
-      obtain ⟨rg', htail, hB', hlen', hlt25', h25'⟩ :=
-        ih (b + 1) rgN (by omega) (mem_set_le hB7 (by omega)) (by simp [rgN, hlen7])
-          (fun i hi => by
-            simp only [rgN, rg7, List.getD_set_ne (show 27 ≠ i by omega),
-              List.getD_set_ne (show 26 ≠ i by omega), h6_lt25 i hi])
-          (by
-            rw [show rgN.getD 25 0 = rg7.getD 25 0 from List.getD_set_ne (show 27 ≠ 25 by decide),
-              show rg7.getD 25 0 = rg6.getD 25 0 from List.getD_set_ne (show 26 ≠ 25 by decide),
-              h6_25])
-          (by
-            simp only [rgN, rg7, List.getD_eq_getElem?_getD,
-              List.getElem?_set_ne (show 27 ≠ 26 by decide), List.getElem?_set_self, hlen6,
-              show 26 < 30 by decide, Option.getD_some])
-          (by simp [rgN, List.getD_eq_getElem?_getD, hlen7])
-      exact ⟨rg', (((hs3.trans hto6).trans hs6).trans hs7).trans htail, hB', hlen', hlt25', h25'⟩
-  have hs0 := pstep_assign (w := w) (cat := cat) hB (hregLen ▸ hlen) (by omega) hi0
-  let r1 := regs.set 25 0
-  have hB1 : ∀ x ∈ r1, x ≤ B := mem_set_le hB (Nat.zero_le _)
-  have hlen1 : r1.length = 30 := by simp [r1, hlen]
-  have hs1 := pstep_assign (w := w) (cat := cat) hB1 (hregLen ▸ hlen1) (by omega) hi1
-  let r2 := r1.set 26 1
-  have h1B : 1 ≤ B := (Nat.one_le_two_pow).trans h2kB
-  have hB2 : ∀ x ∈ r2, x ≤ B := mem_set_le hB1 h1B
-  have hlen2 : r2.length = 30 := by simp [r2, hlen1]
-  have hs2 := pstep_assign (w := w) (cat := cat) hB2 (hregLen ▸ hlen2) (by omega) hi2
-  let r3 := r2.set 27 0
-  obtain ⟨rg', hrun, hB', hlen', hlt25', h25'⟩ :=
-    hloop k 0 r3 (Nat.zero_add k) (mem_set_le hB2 (Nat.zero_le _)) (by simp [r3, hlen2])
-      (fun i hi => by
-        simp [r3, r2, r1, List.getD_eq_getElem?_getD, List.getElem?_set_ne (show 27 ≠ i by omega),
-          List.getElem?_set_ne (show 26 ≠ i by omega), List.getElem?_set_ne (show 25 ≠ i by omega)])
-      (by simp [r3, r2, r1, List.getD_eq_getElem?_getD, hlen, pfxSum])
-      (by simp [r3, r2, List.getD_eq_getElem?_getD, hlen1])
-      (by simp [r3, List.getD_eq_getElem?_getD, hlen2])
-  exact ⟨rg', ((hs0.trans hs1).trans hs2).trans hrun, hB', hlen', hlt25', h25'.trans hpfx_k⟩
+    rw [← hcast, ZMod.val_natCast_of_lt (hpfx_lt k le_rfl)]
+  obtain ⟨hs01, hB2, hlen2, h2_ne, h2_25, h2_26⟩ := symCvp_assign_pair (w := w) (cat := cat)
+    (v₁ := 0) (v₂ := 1) hB hlen hi0 hi1 rfl (Nat.zero_le _) rfl
+    (Nat.one_le_two_pow.trans h2kB) (hreg := hregLen)
+  let Inv (b : ℕ) (rg : List ℕ) (ct : List Bool) : Prop :=
+    (∀ i < 25, rg.getD i 0 = regs.getD i 0) ∧
+      rg.getD 25 0 = pfxSum b ∧ rg.getD 26 0 = 2 ^ b ∧ ct = cat
+  obtain ⟨rg', ct', hloop, hB', hlen', hlt25', h25', _, hct'⟩ :=
+    Reaches.forLoop_init (P := P) (w := w) (B := B) (lInit := base + 2) (lHead := base + 3)
+      (lBody := base + 4) (lInc := base + 7) (lExit := ret) (idxReg := 27) (bound := k)
+      (boundE := reg 11) hi2 hi3 hi7 (by omega) hkB Inv
+      (fun _ _ rg ct ⟨hlt, h25, h26, hct⟩ =>
+        ⟨fun i hi => (List.getD_set_ne (by omega)).trans (hlt i hi),
+         (List.getD_set_ne (by decide)).trans h25,
+         (List.getD_set_ne (by decide)).trans h26, hct⟩)
+      (fun _ _ rg _ hI => (hI.1 11 (by omega)).trans h11)
+      (fun b hbk rg ct hBg hlg h27 ⟨hlt25, h25, h26, hct⟩ => by
+        subst ct
+        obtain ⟨heL, heG, heS⟩ := hEval rg (hCtxPres regs rg hlt25 hCtx)
+        have haddr_lt : bankBitAddr s k ℓ g slot b < cat.length :=
+          (bankBitAddr_lt hℓ hg hslot hbk).trans_le hclen
+        have hs4 := Reaches.catRead (w := w) (cat := cat) hBg hlg hi4
+        have ha_eval : (bankAddrExpr ℓE gE slotE (reg 27)).eval rg =
+            bankBitAddr s k ℓ g slot b := by
+          simp only [bankAddrExpr, bankBitAddr, eval_add, eval_mul, eval_reg, eval_const,
+            heL, heG, heS, (hlt25 1 (by omega)).trans h1, (hlt25 11 (by omega)).trans h11,
+            (hlt25 12 (by omega)).trans h12, h27]
+        have hget : cat[bankBitAddr s k ℓ g slot b]? = some (bits ⟨b, hbk⟩) := by
+          simp [bits, cellBits, List.getD_eq_getElem?_getD, haddr_lt]
+        rw [ha_eval, hget] at hs4
+        have hvNext : pfxSum (b + 1) = pfxSum b + if bits ⟨b, hbk⟩ then 2 ^ b else 0 := by
+          simp [pfxSum, Finset.sum_range_succ, hbk]
+        have h2b1_B : 2 ^ (b + 1) ≤ B :=
+          (Nat.pow_le_pow_right (by decide) (by omega)).trans h2kB
+        have hvNext_B : pfxSum (b + 1) ≤ B := (hpfx_lt (b + 1) (by omega)).le.trans h2b1_B
+        let rg6 := if bits ⟨b, hbk⟩ then rg.set 25 (pfxSum (b + 1)) else rg
+        have hto6 : P.Reaches w (P.Running B) ⟨base + 4, rg, cat⟩ ⟨base + 6, rg6, cat⟩ := by
+          cases hbb : bits ⟨b, hbk⟩
+          · simp only [hbb, rg6, Bool.false_eq_true, ↓reduceIte] at hs4 ⊢; exact hs4
+          · simp only [hbb] at hs4
+            have hs5 := Reaches.assign (w := w) (cat := cat) hBg hlg hi5
+            simp only [eval_add, eval_reg, h25, h26,
+              show pfxSum b + 2 ^ b = pfxSum (b + 1) by simp [hvNext, hbb]] at hs5
+            simpa only [rg6, hbb, ↓reduceIte] using hs4.trans hs5
+        have hB6 : ∀ x ∈ rg6, x ≤ B := by
+          dsimp only [rg6]; split_ifs
+          · exact List.forall_mem_set_of_forall_mem hBg hvNext_B
+          · exact hBg
+        have hlen6 : rg6.length = P.registers := by dsimp only [rg6]; split_ifs <;> simp [hlg]
+        have h6_lt25 : ∀ i < 25, rg6.getD i 0 = regs.getD i 0 := fun i hi => by
+          dsimp only [rg6]; split_ifs
+          · exact (List.getD_set_ne (by omega)).trans (hlt25 i hi)
+          · exact hlt25 i hi
+        have h6_25 : rg6.getD 25 0 = pfxSum (b + 1) := by
+          cases hbb : bits ⟨b, hbk⟩
+          · simp only [rg6, hbb, Bool.false_eq_true, ↓reduceIte, hvNext, add_zero, h25]
+          · simp only [rg6, hbb, ↓reduceIte, List.getD_set_self (show 25 < rg.length by omega)]
+        have h6_26 : rg6.getD 26 0 = 2 ^ b := by
+          dsimp only [rg6]; split_ifs
+          · exact (List.getD_set_ne (by decide)).trans h26
+          · exact h26
+        have h6_27 : rg6.getD 27 0 = b := by
+          dsimp only [rg6]; split_ifs
+          · exact (List.getD_set_ne (by decide)).trans h27
+          · exact h27
+        obtain ⟨hs6, hB7, hlen7, h7_ne, h7_26⟩ := Reaches.assign_bound (w := w) (cat := cat)
+          (v := 2 ^ (b + 1)) hB6 hlen6 hi6
+          (by simp only [eval_mul, eval_const, eval_reg, h6_26, ← pow_succ']) h2b1_B
+        exact ⟨rg6.set 26 (2 ^ (b + 1)), cat, hto6.trans hs6, hB7, hlen7,
+          (h7_ne 27 (by decide)).trans h6_27,
+          fun i hi => (h7_ne i (by omega)).trans (h6_lt25 i hi),
+          (h7_ne 25 (by decide)).trans h6_25, h7_26 (by omega), rfl⟩)
+      ((regs.set 25 0).set 26 1) cat hB2 (hregLen.symm ▸ hlen2)
+      ⟨fun i hi => h2_ne i (by omega) (by omega),
+       by simpa [pfxSum] using h2_25 (by decide) (by decide),
+       by simpa using h2_26 (by decide), rfl⟩
+  subst ct'
+  exact ⟨rg', hs01.trans hloop, hB', hregLen ▸ hlen', hlt25', h25'.trans hpfx_k⟩
 
 /-- Specification of `addCellBlock base ret sL sG sSlot dL dG dSlot`: adds
 `signedOne sgn * ofBits (cellBits s k cat sℓ sg ss)` to disjoint cell `(dℓ, dg, ds)` over
@@ -2528,7 +2196,7 @@ private theorem reaches_readCellBlock {P : CatalyticCounterProgram} {w : List Bo
 private theorem reaches_addCellBlock {P : CatalyticCounterProgram} {w : List Bool}
     {B base ret d s k sℓ sg ss dℓ dg ds : ℕ} {sL sG sSlot dL dG dSlot : Expr}
     (hcode : P.CodeAt base (addCellBlock base ret sL sG sSlot dL dG dSlot))
-    (hbase : base + 11 ≤ P.code.length) (hregLen : P.registers = 30)
+    (hregLen : P.registers = 30)
     (hsℓ : sℓ < d + 1) (hsg : sg < s) (hss : ss < 2 ^ k + 2)
     (hdℓ : dℓ < d + 1) (hdg : dg < s) (hds : ds < 2 ^ k + 2)
     (hdisj : (sℓ, sg, ss) ≠ (dℓ, dg, ds)) (hkB : k ≤ B) (sgn : Bool)
@@ -2563,94 +2231,63 @@ private theorem reaches_addCellBlock {P : CatalyticCounterProgram} {w : List Boo
   have hi4 : P.instr (base + 4) = .assign 28 (add (reg 28) (const 1)) (base + 1) :=
     hcode 4 (by simp [addCellBlock, symRippleBlock])
   have hrip : P.CodeAt (base + 5) (symRippleBlock (base + 5) (base + 4) dL dG dSlot) :=
-    codeAt_append_right' (by unfold addCellBlock at hcode; exact hcode) (by simp)
+    (CatalyticCounterProgram.codeAt_append.mp hcode).2
   let srcBits := cellBits s k cat sℓ sg ss
   have hsrc_ne_dst : ∀ b < k, ∀ b' < k,
       bankBitAddr s k sℓ sg ss b ≠ bankBitAddr s k dℓ dg ds b' := fun b hb b' hb' heq => by
     obtain ⟨h1', h2', h3', _⟩ := bankBitAddr_inj hsg hss hb hdg hds hb' heq
     exact hdisj (by simp [h1', h2', h3'])
-  let LoopInv (rg : List ℕ) : Prop :=
-    rg.getD 1 0 = s ∧ rg.getD 11 0 = k ∧ rg.getD 12 0 = 2 ^ k ∧
-      rg.getD 20 0 = (if sgn then 1 else 0) ∧ RegCtx rg
-  let CatInv (ct : List Bool) : Prop :=
-    ct.length = cat.length ∧
-      ∀ (b : ℕ) (hb : b < k), ct.getD (bankBitAddr s k sℓ sg ss b) false = srcBits ⟨b, hb⟩
-  let Rel (b : ℕ) (ct ct' : List Bool) : Prop :=
-    ct'.length = ct.length ∧
-      (ofBits (cellBits s k ct' dℓ dg ds) =
-        ofBits (cellBits s k ct dℓ dg ds) +
-          ∑ j : Fin k, if b ≤ j.val ∧ srcBits j then
-            signedOne sgn * (2 ^ j.val : ZMod (2 ^ k)) else 0) ∧
+  let Inv (b : ℕ) (rg : List ℕ) (ct : List Bool) : Prop :=
+    (∀ i < 28, rg.getD i 0 = regs.getD i 0) ∧ ct.length = cat.length ∧
+      ofBits (cellBits s k ct dℓ dg ds) =
+        ofBits (cellBits s k cat dℓ dg ds) +
+          (∑ j ∈ Finset.range b, if hj : j < k then
+            (if srcBits ⟨j, hj⟩ then signedOne sgn * (2 ^ j : ZMod (2 ^ k)) else 0)
+          else 0) ∧
       (∀ idx, (∀ b' < k, idx ≠ bankBitAddr s k dℓ dg ds b') →
-        ct'.getD idx false = ct.getD idx false)
-  have hRel_sum : ∀ (b : ℕ) (hb : b < k),
-      (if srcBits ⟨b, hb⟩ then signedOne sgn * (2 ^ b : ZMod (2 ^ k)) else 0) +
-        (∑ j : Fin k, if b + 1 ≤ j.val ∧ srcBits j then
-          signedOne sgn * (2 ^ j.val : ZMod (2 ^ k)) else 0) =
-        ∑ j : Fin k, if b ≤ j.val ∧ srcBits j then
-          signedOne sgn * (2 ^ j.val : ZMod (2 ^ k)) else 0 := by
-    intro b hb
-    let j0 : Fin k := ⟨b, hb⟩
-    conv_rhs => rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ j0)]
-    conv_lhs => arg 2; rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ j0)]
-    have hj0 : ¬ (b + 1 ≤ j0.val ∧ srcBits j0) := by simp [j0]
-    simp only [hj0, ↓reduceIte, zero_add, show b ≤ j0.val by simp [j0], true_and]
-    congr 1
-    refine Finset.sum_congr rfl fun j hj => ?_
-    have hne : j.val ≠ b := fun h => Finset.ne_of_mem_erase hj (Fin.ext h)
-    by_cases h1' : b + 1 ≤ j.val
-    · have h2' : b ≤ j.val := by omega
-      simp [h1', h2']
-    · have h2' : ¬ b ≤ j.val := by omega
-      simp [h1', h2']
-  obtain ⟨regs', cat', hrun, hB', hlen', hreg', _, hcl', hof', hoth'⟩ :=
-    preaches_forLoop_init (P := P) (w := w) (B := B) (lInit := base) (lHead := base + 1)
+        ct.getD idx false = cat.getD idx false)
+  obtain ⟨regs', cat', hrun, hB', hlen', hreg', hcl', hof', hoth'⟩ :=
+    Reaches.forLoop_init (P := P) (w := w) (B := B) (lInit := base) (lHead := base + 1)
       (lBody := base + 2) (lInc := base + 4) (lExit := ret) (idxReg := 28) (bound := k)
-      (boundE := reg 11) (by omega) (by omega) (by omega) hi0 hi1 hi4 (by omega) hkB
-      LoopInv
-      (fun rg rg' heq ⟨h1_, h11_, h12_, h20_, hC_⟩ =>
-        ⟨by rw [heq 1 (by omega), h1_], by rw [heq 11 (by omega), h11_],
-         by rw [heq 12 (by omega), h12_], by rw [heq 20 (by omega), h20_],
-         hCtxPres rg rg' heq hC_⟩)
-      (fun rg hLI => hLI.2.1)
-      CatInv Rel
-      (fun ct _ => ⟨rfl, by simp [show ∀ j : Fin k, ¬ (k ≤ j.val) by omega], fun _ _ => rfl⟩)
-      (fun b hbk rg ct hBg hlg h28 ⟨h1_, h11_, h12_, h20_, hC_⟩ ⟨hcl_, hsrc_⟩ => by
-        obtain ⟨hsL, hsG, hsS, hdL, hdG, hdS⟩ := hEval rg hC_
-        have hs2 := pstep_catRead (w := w) (cat := ct) hBg hlg (by omega) hi2
+      (boundE := reg 11) hi0 hi1 hi4 (by omega) hkB Inv
+      (fun _ _ rg ct ⟨hreg, hcl, hof, hoth⟩ =>
+        ⟨fun i hi => (List.getD_set_ne (by omega)).trans (hreg i hi), hcl, hof, hoth⟩)
+      (fun _ _ rg _ hI => (hI.1 11 (by omega)).trans h11)
+      (fun b hbk rg ct hBg hlg h28 ⟨hreg, hcl, hof, hoth⟩ => by
+        obtain ⟨hsL, hsG, hsS, hdL, hdG, hdS⟩ := hEval rg (hCtxPres regs rg hreg hCtx)
+        have h1_ : rg.getD 1 0 = s := (hreg 1 (by omega)).trans h1
+        have h11_ : rg.getD 11 0 = k := (hreg 11 (by omega)).trans h11
+        have h12_ : rg.getD 12 0 = 2 ^ k := (hreg 12 (by omega)).trans h12
+        have h20_ : rg.getD 20 0 = if sgn then 1 else 0 := (hreg 20 (by omega)).trans h20
+        have hs2 := Reaches.catRead (w := w) (cat := ct) hBg hlg hi2
         have hsa : (bankAddrExpr sL sG sSlot (reg 28)).eval rg = bankBitAddr s k sℓ sg ss b := by
           simp only [bankAddrExpr, bankBitAddr, eval_add, eval_mul, eval_reg, eval_const,
             hsL, hsG, hsS, h1_, h11_, h12_, h28]
         have hslt : bankBitAddr s k sℓ sg ss b < ct.length :=
-          (bankBitAddr_lt hsℓ hsg hss hbk).trans_le (hcl_.symm ▸ hclen)
+          (bankBitAddr_lt hsℓ hsg hss hbk).trans_le (hcl.symm ▸ hclen)
         have hget : ct[bankBitAddr s k sℓ sg ss b]? = some (srcBits ⟨b, hbk⟩) := by
-          have := hsrc_ b hbk
-          simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hslt,
-            Option.getD_some] using congrArg some this
+          have hsrc := hoth _ (hsrc_ne_dst b hbk)
+          simpa only [srcBits, cellBits, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hslt,
+            Option.getD_some] using congrArg some hsrc
         rw [hsa, hget] at hs2
         cases hsb : srcBits ⟨b, hbk⟩
         · simp only [hsb] at hs2
-          refine ⟨rg, ct, hs2, hBg, hlg, fun _ _ => rfl, ⟨hcl_, hsrc_⟩,
-            fun ct' ⟨hcl', hof', hoth'⟩ => ⟨hcl', ?_, hoth'⟩⟩
-          rw [hof', ← hRel_sum b hbk]
-          simp [hsb]
+          refine ⟨rg, ct, hs2, hBg, hlg, h28, hreg, hcl, ?_, hoth⟩
+          rw [hof, Finset.sum_range_succ]; simp [hbk, hsb]
         · simp only [hsb] at hs2
-          have hs3 := pstep_assign (w := w) (cat := ct) hBg hlg (by omega) hi3
-          simp only [eval_reg, h28] at hs3
-          let rg3 := rg.set 29 b
-          have h3_lt29 : ∀ i < 29, rg3.getD i 0 = rg.getD i 0 := fun i hi => by
-            simp [rg3, List.getD_eq_getElem?_getD, List.getElem?_set_ne (show 29 ≠ i by omega)]
+          obtain ⟨hs3, hB3, hlen3, h3_ne, h3_29⟩ := Reaches.assign_bound (w := w) (cat := ct)
+            (v := b) hBg hlg hi3 (by simp only [eval_reg, h28]) (by omega)
+          have h3_lt29 : ∀ i < 29, (rg.set 29 b).getD i 0 = rg.getD i 0 :=
+            fun i hi => h3_ne i (by omega)
           obtain ⟨rg1, ct1, hripRun, hB1, hlen1, hreg1, hcl1, hcell1, hoth1⟩ :=
-            reaches_symRippleBlock hrip (by omega) hregLen hdℓ hdg hds hkB sgn
-              (fun _ _ _ _ _ => trivial) RegCtx
+            reaches_symRippleBlock hrip hregLen hdℓ hdg hds hkB sgn RegCtx
               (fun a b heq h => hCtxPres a b (fun i hi => heq i (by omega)) h)
               (fun a h => ⟨(hEval a h).2.2.2.1, (hEval a h).2.2.2.2.1, (hEval a h).2.2.2.2.2⟩)
-              (k - b) b rg3 ct (by omega) (mem_set_le hBg (by omega))
-              (by simp [rg3, hregLen ▸ hlg])
-              (by rw [h3_lt29 1 (by omega), h1_]) (by rw [h3_lt29 11 (by omega), h11_])
-              (by rw [h3_lt29 12 (by omega), h12_]) (by rw [h3_lt29 20 (by omega), h20_])
-              (by simp [rg3, List.getD_eq_getElem?_getD, hregLen ▸ hlg])
-              (hCtxPres rg rg3 (fun i hi => h3_lt29 i (by omega)) hC_) (hcl_.symm ▸ hclen)
+              (k - b) b (rg.set 29 b) ct (by omega) hB3 (hregLen ▸ hlen3)
+              ((h3_lt29 1 (by omega)).trans h1_) ((h3_lt29 11 (by omega)).trans h11_)
+              ((h3_lt29 12 (by omega)).trans h12_) ((h3_lt29 20 (by omega)).trans h20_)
+              (h3_29 (by omega)) (hCtxPres regs _ (fun i hi => (h3_lt29 i (by omega)).trans
+                (hreg i hi)) hCtx) (hcl.symm ▸ hclen)
           have hof1 : ofBits (cellBits s k ct1 dℓ dg ds) =
               ofBits (cellBits s k ct dℓ dg ds) + signedOne sgn * (2 ^ b : ZMod (2 ^ k)) := by
             rw [hcell1]
@@ -2658,168 +2295,80 @@ private theorem reaches_addCellBlock {P : CatalyticCounterProgram} {w : List Boo
             · simp [ofBits_rippleSubBit, sub_eq_add_neg]
             · simp [ofBits_rippleAddBit]
           refine ⟨rg1, ct1, (hs2.trans hs3).trans hripRun, hB1, hregLen.symm ▸ hlen1,
-            fun i hi => by rw [hreg1 i (by omega), h3_lt29 i (by omega)],
-            ⟨hcl1.trans hcl_, fun b' hb' => by
-              rw [hoth1 _ (fun b'' hb'' => hsrc_ne_dst b' hb' b'' hb''), hsrc_ b' hb']⟩,
-            fun ct' ⟨hcl', hof', hoth'⟩ =>
-              ⟨hcl'.trans hcl1, ?_, fun idx hidx => (hoth' idx hidx).trans (hoth1 idx hidx)⟩⟩
-          rw [hof', hof1, add_assoc, ← hRel_sum b hbk]
-          simp [hsb])
-      regs cat hB (hregLen ▸ hlen) ⟨h1, h11, h12, h20, hCtx⟩ ⟨rfl, fun _ _ => rfl⟩
+            (hreg1 28 (by omega)).trans ((h3_lt29 28 (by omega)).trans h28),
+            fun i hi => (hreg1 i (by omega)).trans ((h3_lt29 i (by omega)).trans (hreg i hi)),
+            hcl1.trans hcl, ?_, fun idx hidx => (hoth1 idx hidx).trans (hoth idx hidx)⟩
+          rw [hof1, hof, Finset.sum_range_succ, add_assoc]
+          simp [hbk, hsb])
+      regs cat hB (hregLen ▸ hlen) ⟨fun _ _ => rfl, rfl, by simp, fun _ _ => rfl⟩
   refine ⟨regs', cat', hrun, hB', hregLen ▸ hlen', hreg', hcl', ?_, hoth'⟩
   rw [hof']
   congr 1
-  simp only [Nat.zero_le, true_and, ofBits, Finset.mul_sum]
+  rw [← Fin.sum_univ_eq_sum_range, ofBits, Finset.mul_sum]
   refine Finset.sum_congr rfl fun j _ => ?_
-  by_cases hb : cellBits s k cat sℓ sg ss j = true <;> simp [srcBits, hb]
+  simp only [j.isLt, ↓reduceDIte]
+  cases hb : srcBits j <;> simp [srcBits, hb]
+
+/-- Shared 3-instruction power-of-two doubling loop (`lHead`: `rTarget < rPow → lExit / lInc1`,
+`lInc1`: `rCnt := rCnt + 1 → lInc2`, `lInc2`: `rPow := 2 * rPow → lHead`) used by both
+`setupBlock` (`Nat.log2 L`) and `kSetupBlock` (`Nat.log 2 m + 1`). -/
+private theorem reaches_pow2_loop (c : ℕ) {w : List Bool}
+    {B lHead lInc1 lInc2 lExit targetReg cntReg powReg val baseCnt steps : ℕ}
+    (hiH : (symCvpProgram c).instr lHead = .lt (reg targetReg) (reg powReg) lExit lInc1)
+    (hi1 : (symCvpProgram c).instr lInc1 = .assign cntReg (add (reg cntReg) (const 1)) lInc2)
+    (hi2 : (symCvpProgram c).instr lInc2 = .assign powReg (mul (const 2) (reg powReg)) lHead)
+    (hcnt_lt : cntReg < 30) (hpow_lt : powReg < 30)
+    (hne_tc : targetReg ≠ cntReg) (hne_tp : targetReg ≠ powReg) (hne_cp : cntReg ≠ powReg)
+    (hstep_le : ∀ j < steps, 2 ^ (j + 1) ≤ val) (hstep_lt : val < 2 ^ (steps + 1))
+    (hcntB : baseCnt + steps ≤ B) (hpowB : 2 ^ (steps + 1) ≤ B)
+    (rg : List ℕ) (cat : List Bool)
+    (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = 30)
+    (htgt : rg.getD targetReg 0 = val)
+    (hcnt : rg.getD cntReg 0 = baseCnt) (hpow : rg.getD powReg 0 = 2) :
+    ∃ rg', (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
+        ⟨lHead, rg, cat⟩ ⟨lExit, rg', cat⟩ ∧
+      (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
+      (∀ i, i ≠ cntReg → i ≠ powReg → rg'.getD i 0 = rg.getD i 0) ∧
+      rg'.getD cntReg 0 = baseCnt + steps ∧ rg'.getD powReg 0 = 2 ^ (steps + 1) := by
+  have hloop : ∀ (rem j : ℕ) (rgJ : List ℕ),
+      j + rem = steps → (∀ x ∈ rgJ, x ≤ B) → rgJ.length = 30 →
+      (∀ i, i ≠ cntReg → i ≠ powReg → rgJ.getD i 0 = rg.getD i 0) →
+      rgJ.getD cntReg 0 = baseCnt + j → rgJ.getD powReg 0 = 2 ^ (j + 1) →
+      ∃ rg', (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
+          ⟨lHead, rgJ, cat⟩ ⟨lExit, rg', cat⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
+        (∀ i, i ≠ cntReg → i ≠ powReg → rg'.getD i 0 = rg.getD i 0) ∧
+        rg'.getD cntReg 0 = baseCnt + steps ∧ rg'.getD powReg 0 = 2 ^ (steps + 1) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro j rgJ hj hBJ hlenJ hpres hc hp
+      have hjs : j = steps := by omega
+      rw [hjs] at hc hp
+      have hsH := Reaches.lt (w := w) (cat := cat) hBJ hlenJ hiH
+      simp only [eval_reg, (hpres targetReg hne_tc hne_tp).trans htgt, hp, hstep_lt,
+        ↓reduceIte] at hsH
+      exact ⟨rgJ, hsH, hBJ, hlenJ, hpres, hc, hp⟩
+    | succ rem ih =>
+      intro j rgJ hj hBJ hlenJ hpres hc hp
+      have hnlt : ¬ val < 2 ^ (j + 1) := not_lt_of_ge (hstep_le j (by omega))
+      have hsH := Reaches.lt (w := w) (cat := cat) hBJ hlenJ hiH
+      simp only [eval_reg, (hpres targetReg hne_tc hne_tp).trans htgt, hp, hnlt, ↓reduceIte] at hsH
+      have h2j2B : 2 ^ (j + 2) ≤ B :=
+        (Nat.pow_le_pow_right (by decide) (by omega : j + 2 ≤ steps + 1)).trans hpowB
+      obtain ⟨hs12, hB2, hlen2, h2_ne, h2_c, h2_p⟩ := symCvp_assign_pair (w := w) (cat := cat)
+        (v₁ := baseCnt + (j + 1)) (v₂ := 2 ^ (j + 2)) hBJ hlenJ hi1 hi2
+        (by simp only [eval_add, eval_reg, eval_const, hc]; omega) (by omega)
+        (by simp only [eval_mul, eval_const, eval_reg, List.getD_set_ne hne_cp, hp, ← pow_succ'])
+        h2j2B
+      obtain ⟨rg', htail, hB', hlen', hpres', hc', hp'⟩ :=
+        ih (j + 1) _ (by omega) hB2 hlen2
+          (fun i h1 h2 => (h2_ne i h1 h2).trans (hpres i h1 h2))
+          (h2_c hne_cp hcnt_lt) (h2_p hpow_lt)
+      exact ⟨rg', (hsH.trans hs12).trans htail, hB', hlen', hpres', hc', hp'⟩
+  exact hloop steps 0 rg (Nat.zero_add steps) hB hlen (fun _ _ _ => rfl) (by simpa using hcnt) hpow
 
 /-! ### Section 5: Header parsing, setup, and full validation correctness -/
-
-/-- Unary counter loop: starting at `lRead` with `regs[dstReg] = 0`, reads consecutive `true` bits
-at `off + regs[dstReg]` until either `false` (exits to `lNext` with `regs[dstReg] = u`) or `none`
-(exits to `lRej`). -/
-private theorem reaches_unaryRead {P : CatalyticCounterProgram} {w : List Bool}
-    {B lRead lInc lNext lRej dstReg off : ℕ} {addrE : Expr}
-    (hlRead : lRead ≤ P.code.length) (hlInc : lInc ≤ P.code.length)
-    (hRead : P.instr lRead = .inRead addrE lInc lNext lRej)
-    (hInc : P.instr lInc = .assign dstReg (add (reg dstReg) (const 1)) lRead)
-    (hdst : dstReg < P.registers) (hLB : w.length ≤ B)
-    (RegInv : List ℕ → Prop)
-    (hRegInv : ∀ rg v, RegInv rg → RegInv (rg.set dstReg v))
-    (hAddr : ∀ rg, RegInv rg → addrE.eval rg = off + rg.getD dstReg 0) :
-    ∀ (rem j : ℕ) (rg : List ℕ) (cat : List Bool),
-      off + j + rem = w.length →
-      (∀ x ∈ rg, x ≤ B) → rg.length = P.registers → rg.getD dstReg 0 = j → RegInv rg →
-      (∀ t < j, w[off + t]? = some true) →
-      (∃ u, off + u < w.length ∧ (∀ t < u, w[off + t]? = some true) ∧
-          w[off + u]? = some false ∧
-          P.Reaches w (P.Running B) ⟨lRead, rg, cat⟩ ⟨lNext, rg.set dstReg u, cat⟩ ∧
-          (∀ x ∈ rg.set dstReg u, x ≤ B)) ∨
-      ((∀ t, off + t < w.length → w[off + t]? = some true) ∧
-        P.Reaches w (P.Running B) ⟨lRead, rg, cat⟩ ⟨lRej, rg.set dstReg (w.length - off), cat⟩ ∧
-        (∀ x ∈ rg.set dstReg (w.length - off), x ≤ B)) := by
-  intro rem
-  induction rem with
-  | zero =>
-    intro j rg cat hj hB hlen hjd hRI hprev
-    have hge : w.length ≤ off + j := by omega
-    have hs := pstep_inRead (w := w) (cat := cat) hB hlen hlRead hRead
-    rw [hAddr rg hRI, hjd, List.getElem?_eq_none hge] at hs
-    have hj_eq : j = w.length - off := by omega
-    have hset : rg.set dstReg (w.length - off) = rg := by
-      rw [← hj_eq, ← hjd]
-      refine List.ext_getElem (by simp) fun i h1 h2 => ?_
-      by_cases hi : i = dstReg
-      · subst hi; simp [List.getD_eq_getElem?_getD, h2]
-      · rw [List.getElem_set_ne (Ne.symm hi)]
-    refine Or.inr ⟨fun t ht => hprev t (by omega), by rw [hset]; exact hs, by rw [hset]; exact hB⟩
-  | succ rem ih =>
-    intro j rg cat hj hB hlen hjd hRI hprev
-    have hlt : off + j < w.length := by omega
-    have hs := pstep_inRead (w := w) (cat := cat) hB hlen hlRead hRead
-    rw [hAddr rg hRI, hjd, List.getElem?_eq_getElem hlt] at hs
-    cases hb : w[off + j] with
-    | false =>
-      have hset : rg.set dstReg j = rg := by
-        rw [← hjd]
-        refine List.ext_getElem (by simp) fun i h1 h2 => ?_
-        by_cases hi : i = dstReg
-        · subst hi; simp [List.getD_eq_getElem?_getD, h2]
-        · rw [List.getElem_set_ne (Ne.symm hi)]
-      simp only [hb] at hs
-      refine Or.inl ⟨j, hlt, hprev, by rw [List.getElem?_eq_getElem hlt, hb],
-        by rw [hset]; exact hs, by rw [hset]; exact hB⟩
-    | true =>
-      simp only [hb] at hs
-      have hsI := pstep_assign (w := w) (cat := cat) hB hlen hlInc hInc
-      simp only [eval_add, eval_reg, eval_const, hjd] at hsI
-      let rg1 := rg.set dstReg (j + 1)
-      have hB1 : ∀ x ∈ rg1, x ≤ B := mem_set_le hB (by omega)
-      have hlen1 : rg1.length = P.registers := by simp [rg1, hlen]
-      have h1d : rg1.getD dstReg 0 = j + 1 := by simp [rg1, List.getD_eq_getElem?_getD, hlen, hdst]
-      have hprev1 : ∀ t < j + 1, w[off + t]? = some true := fun t ht => by
-        rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp ht) with h | rfl
-        · exact hprev t h
-        · rw [List.getElem?_eq_getElem hlt, hb]
-      rcases ih (j + 1) rg1 cat (by omega) hB1 hlen1 h1d (hRegInv rg (j + 1) hRI) hprev1 with
-        ⟨u, hu, hpt, hpf, hrun, hBu⟩ | ⟨hall, hrun, hBu⟩
-      · have hss : rg1.set dstReg u = rg.set dstReg u := List.set_set ..
-        exact Or.inl ⟨u, hu, hpt, hpf, (hs.trans hsI).trans (hss ▸ hrun), hss ▸ hBu⟩
-      · have hss : rg1.set dstReg (w.length - off) = rg.set dstReg (w.length - off) :=
-          List.set_set ..
-        exact Or.inr ⟨hall, (hs.trans hsI).trans (hss ▸ hrun), hss ▸ hBu⟩
-
-/-- Compute `Nat.log2 L` in `r22` via the 3-instruction loop at `L_setup + 11` (`r10 = L ≥ 1`). -/
-private theorem reaches_log2_loop (c : ℕ) {w : List Bool} {B L : ℕ}
-    (hLpos : 1 ≤ L) (h2LB : 2 * L ≤ B) (regs : List ℕ) (cat : List Bool)
-    (_hB : ∀ x ∈ regs, x ≤ B) (_hlen : regs.length = 30) (h10 : regs.getD 10 0 = L) :
-    ∀ (rem lg : ℕ) (rg : List ℕ),
-      lg + rem = Nat.log2 L → (∀ x ∈ rg, x ≤ B) → rg.length = 30 →
-      (∀ i < 22, rg.getD i 0 = regs.getD i 0) →
-      rg.getD 22 0 = lg → rg.getD 23 0 = 2 ^ (lg + 1) →
-      ∃ rg', (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-          ⟨L_setup + 11, rg, cat⟩ ⟨L_setup + 14, rg', cat⟩ ∧
-        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
-        (∀ i < 22, rg'.getD i 0 = regs.getD i 0) ∧
-        rg'.getD 22 0 = Nat.log2 L := by
-  have hi11 : (symCvpProgram c).instr (L_setup + 11) =
-      .lt (reg 10) (reg 23) (L_setup + 14) (L_setup + 12) :=
-    codeAt_sym_setup c 11 (by simp [setupBlock])
-  have hi12 : (symCvpProgram c).instr (L_setup + 12) =
-      .assign 22 (add (reg 22) (const 1)) (L_setup + 13) :=
-    codeAt_sym_setup c 12 (by simp [setupBlock])
-  have hi13 : (symCvpProgram c).instr (L_setup + 13) =
-      .assign 23 (mul (const 2) (reg 23)) (L_setup + 11) :=
-    codeAt_sym_setup c 13 (by simp [setupBlock])
-  intro rem
-  induction rem with
-  | zero =>
-    intro lg rg hlg hBg hlg_len hlt22 h22 h23
-    obtain rfl : lg = Nat.log2 L := by omega
-    have hs11 := pstep_lt (w := w) (cat := cat) hBg hlg_len
-      (by rw [symCvpProgram_code_length]; decide) hi11
-    have h10g : rg.getD 10 0 = L := by rw [hlt22 10 (by omega), h10]
-    have hlt : L < 2 ^ (Nat.log2 L + 1) := Nat.lt_log2_self
-    simp only [eval_reg, h10g, h23, hlt, ↓reduceIte] at hs11
-    exact ⟨rg, hs11, hBg, hlg_len, hlt22, h22⟩
-  | succ rem ih =>
-    intro lg rg hlg hBg hlg_len hlt22 h22 h23
-    have h10g : rg.getD 10 0 = L := by rw [hlt22 10 (by omega), h10]
-    have hle : 2 ^ (lg + 1) ≤ L :=
-      (Nat.pow_le_pow_right (by decide) (by omega : lg + 1 ≤ Nat.log2 L)).trans
-        (Nat.log2_self_le (by omega))
-    have hnlt : ¬ L < 2 ^ (lg + 1) := by omega
-    have hs11 := pstep_lt (w := w) (cat := cat) hBg hlg_len
-      (by rw [symCvpProgram_code_length]; decide) hi11
-    simp only [eval_reg, h10g, h23, hnlt, ↓reduceIte] at hs11
-    have hs12 := pstep_assign (w := w) (cat := cat) hBg hlg_len
-      (by rw [symCvpProgram_code_length]; decide) hi12
-    simp only [eval_add, eval_reg, eval_const, h22] at hs12
-    let rg1 := rg.set 22 (lg + 1)
-    have hlg1_B : lg + 1 ≤ B :=
-      (Nat.lt_two_pow_self.le.trans hle).trans (by omega)
-    have hB1 : ∀ x ∈ rg1, x ≤ B := mem_set_le hBg hlg1_B
-    have hlen1 : rg1.length = 30 := by simp [rg1, hlg_len]
-    have hs13 := pstep_assign (w := w) (cat := cat) hB1 hlen1
-      (by rw [symCvpProgram_code_length]; decide) hi13
-    have h1_23 : rg1.getD 23 0 = 2 ^ (lg + 1) := by
-      simp [-List.getD_eq_getElem?_getD, rg1, List.getD_set_ne (show 22 ≠ 23 by decide),
-        h23]
-    simp only [eval_mul, eval_const, eval_reg, h1_23, ← pow_succ'] at hs13
-    let rg2 := rg1.set 23 (2 ^ (lg + 2))
-    have h2lg2_B : 2 ^ (lg + 2) ≤ B := by
-      rw [pow_succ']
-      exact (Nat.mul_le_mul_left 2 hle).trans h2LB
-    obtain ⟨rg', htail, hB', hlen', hlt22', h22'⟩ :=
-      ih (lg + 1) rg2 (by omega) (mem_set_le hB1 h2lg2_B) (by simp [rg2, hlen1])
-        (fun i hi => by
-          simp [-List.getD_eq_getElem?_getD, rg2, rg1, List.getD_set_ne (show 23 ≠ i by omega),
-            List.getD_set_ne (show 22 ≠ i by omega), hlt22 i hi])
-        (by
-          simp [rg2, rg1, List.getD_eq_getElem?_getD,
-            hlg_len])
-        (by simp [rg2, List.getD_eq_getElem?_getD, hlen1])
-    exact ⟨rg', ((hs11.trans hs12).trans hs13).trans htail, hB', hlen', hlt22', h22'⟩
 
 private lemma encodedLength_le_pow4 {d s m n out L : ℕ}
     (hhdr : d + s + m + n + out + 5 ≤ L) :
@@ -2867,71 +2416,78 @@ private theorem reaches_setup_after_hdr (c : ℕ) {w τ : List Bool} {d s m n ou
         (∀ x ∈ cEnd.regs, x ≤ B) ∧ cEnd.regs.length = 30 ∧ cEnd.label ≤ L_codeLen ∧
         cEnd.cat = τ ∧ (symCvpProgram c).instr cEnd.label = .halt false) := by
   intro B
-  have hlen_code : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   let hdr := d + s + m + n + out + 5
-  have hs0 := pstep_lt (w := w) (cat := τ) hBout' hlenH'
-    (by rw [hlen_code]; decide) (codeAt_sym_setup c 0 (by simp [setupBlock]))
+  have hrej : ∀ {rgR : List ℕ}, (∀ x ∈ rgR, x ≤ B) → rgR.length = 30 →
+      (symCvpProgram c).Reaches w ((symCvpProgram c).Running B) ⟨L_setup, rH', τ⟩ ⟨L_rej, rgR, τ⟩ →
+      (ValidWord c w d s m n out → False) →
+      (¬ ∃ d' s' m' n' out', ValidWord c w d' s' m' n' out') ∧
+        ∃ cEnd, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
+            ⟨L_setup, rH', τ⟩ cEnd ∧
+          (∀ x ∈ cEnd.regs, x ≤ B) ∧ cEnd.regs.length = 30 ∧ cEnd.label ≤ L_codeLen ∧
+          cEnd.cat = τ ∧ (symCvpProgram c).instr cEnd.label = .halt false := by
+    intro rgR hBR hlenR htoRej hnot
+    obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBR hlenR
+    refine ⟨?_, cEnd, htoRej.trans hEnd, hrest⟩
+    rintro ⟨d', s', m', n', out', hv⟩
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq_hdr d' s' m' n' out' hv
+    exact hnot hv
+  have hs0 := Reaches.lt (w := w) (cat := τ) hBout' hlenH'
+    (codeAt_sym_setup c 0 (by simp [setupBlock]))
   simp only [eval_reg, hH4', hH1'] at hs0
   by_cases hout_s : out < s
   · simp only [hout_s, ↓reduceIte] at hs0
-    have hB4 : (w.length + 1) ^ 4 ≤ B :=
-      Nat.pow_le_pow_right (by omega) (by omega)
+    have hB4 : (w.length + 1) ^ 4 ≤ B := Nat.pow_le_pow_right (by omega) (by omega)
     let offL := hdr + s * d
     let offC := offL + s * (n + 2)
     let offA := offC + s * m * s
     let offI := offA + s * (m + 1)
     let tot := offI + n
-    have htot_B : tot ≤ B :=
-      (encodedLength_le_pow4 hhdr_le).trans hB4
-    have hLB : w.length ≤ B :=
-      (Nat.le_succ _).trans ((Nat.le_self_pow (by omega) _).trans hB4)
+    have htot_B : tot ≤ B := (encodedLength_le_pow4 hhdr_le).trans hB4
     have h2LB : 2 * w.length ≤ B := by
       have h1 : 2 * (w.length + 1) ≤ (w.length + 1) * (w.length + 1) :=
         Nat.mul_le_mul_right _ (by omega)
       have h2 : (w.length + 1) ^ 2 ≤ B :=
         (Nat.pow_le_pow_right (by omega) (by decide)).trans hB4
       rw [sq] at h2; omega
-    obtain ⟨hs12, hB6, hlen6, hne6, h6_5, h6_6⟩ := symCvp_assign_pair c (cat := τ) (v₁ := hdr)
-      (v₂ := offL) hBout' hlenH' (by decide) (by decide)
-      (codeAt_sym_setup c 1 (by simp [setupBlock])) (codeAt_sym_setup c 2 (by simp [setupBlock]))
+    obtain ⟨hs12, hB6, hlen6, hne6, h6_5, h6_6⟩ := symCvp_assign_pair (w := w) (cat := τ)
+      (v₁ := hdr) (v₂ := offL) hBout' hlenH' (codeAt_sym_setup c 1 (by simp [setupBlock]))
+      (codeAt_sym_setup c 2 (by simp [setupBlock]))
       (by simp only [eval_add, eval_reg, eval_const, hH0', hH1', hH2', hH3', hH4', hdr]) (by omega)
       (by simp only [eval_add, eval_mul, eval_reg, List.getD_set_ne (show 5 ≠ 0 by decide),
             List.getD_set_ne (show 5 ≠ 1 by decide),
             List.getD_set_self (show 5 < rH'.length by omega), hH0', hH1', offL])
       (by dsimp only [tot, offI, offA, offC] at htot_B; omega)
-    let r6 := (rH'.set 5 hdr).set 6 offL
-    obtain ⟨hs34, hB8, hlen8, hne8, h8_7, h8_8⟩ := symCvp_assign_pair c (cat := τ) (v₁ := offC)
-      (v₂ := offA) hB6 hlen6 (by decide) (by decide)
-      (codeAt_sym_setup c 3 (by simp [setupBlock])) (codeAt_sym_setup c 4 (by simp [setupBlock]))
+    set r6 := (rH'.set 5 hdr).set 6 offL
+    obtain ⟨hs34, hB8, hlen8, hne8, h8_7, h8_8⟩ := symCvp_assign_pair (w := w) (cat := τ)
+      (v₁ := offC) (v₂ := offA) hB6 hlen6 (codeAt_sym_setup c 3 (by simp [setupBlock]))
+      (codeAt_sym_setup c 4 (by simp [setupBlock]))
       (by simp only [eval_add, eval_mul, eval_reg, eval_const, h6_6 (by decide),
             (hne6 1 (by decide) (by decide)).trans hH1',
             (hne6 3 (by decide) (by decide)).trans hH3', offC])
       (by dsimp only [tot, offI, offA] at htot_B; omega)
       (by simp only [eval_add, eval_mul, eval_reg, List.getD_set_ne (show 7 ≠ 1 by decide),
             List.getD_set_ne (show 7 ≠ 2 by decide),
-            List.getD_set_self (show 7 < ((rH'.set 5 hdr).set 6 offL).length by omega),
+            List.getD_set_self (show 7 < r6.length by rw [hlen6]; decide),
             (hne6 1 (by decide) (by decide)).trans hH1',
             (hne6 2 (by decide) (by decide)).trans hH2', offA])
       (by dsimp only [tot, offI] at htot_B; omega)
-    let r8 := (r6.set 7 offC).set 8 offA
-    obtain ⟨hs56, hB10, hlen10, hne10, h10_9, h10_10'⟩ := symCvp_assign_pair c (cat := τ)
-      (v₁ := offI) (v₂ := tot) hB8 hlen8 (by decide) (by decide)
-      (codeAt_sym_setup c 5 (by simp [setupBlock])) (codeAt_sym_setup c 6 (by simp [setupBlock]))
+    set r8 := (r6.set 7 offC).set 8 offA
+    obtain ⟨hs56, hB10, hlen10, hne10, h10_9, h10_10'⟩ := symCvp_assign_pair (w := w) (cat := τ)
+      (v₁ := offI) (v₂ := tot) hB8 hlen8 (codeAt_sym_setup c 5 (by simp [setupBlock]))
+      (codeAt_sym_setup c 6 (by simp [setupBlock]))
       (by simp only [eval_add, eval_mul, eval_reg, eval_const, h8_8 (by decide),
             (hne8 1 (by decide) (by decide)).trans ((hne6 1 (by decide) (by decide)).trans hH1'),
             (hne8 2 (by decide) (by decide)).trans ((hne6 2 (by decide) (by decide)).trans hH2'),
             offI])
       (by dsimp only [tot] at htot_B; omega)
       (by simp only [eval_add, eval_reg, List.getD_set_ne (show 9 ≠ 3 by decide),
-            List.getD_set_self
-              (show 9 < ((((rH'.set 5 hdr).set 6 offL).set 7 offC).set 8 offA).length by
-                rw [hlen8]; decide),
+            List.getD_set_self (show 9 < r8.length by rw [hlen8]; decide),
             (hne8 3 (by decide) (by decide)).trans ((hne6 3 (by decide) (by decide)).trans hH3'),
             tot]) htot_B
-    let r10 := (r8.set 9 offI).set 10 tot
+    set r10 := (r8.set 9 offI).set 10 tot
     have h10_10 := h10_10' (by decide)
     have hrun_off := ((hs0.trans hs12).trans hs34).trans hs56
-    have hs7 := pstep_inRead (w := w) (cat := τ) hB10 hlen10 (by rw [hlen_code]; decide)
+    have hs7 := Reaches.inRead (w := w) (cat := τ) hB10 hlen10
       (codeAt_sym_setup c 7 (by simp [setupBlock]))
     simp only [eval_sub, eval_reg, eval_const, h10_10] at hs7
     have htot_pos : 1 ≤ tot := by dsimp only [tot, offI, offA, offC, offL, hdr]; omega
@@ -2941,7 +2497,7 @@ private theorem reaches_setup_after_hdr (c : ℕ) {w τ : List Bool} {d s m n ou
       have hs7' : (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
           ⟨L_setup + 7, r10, τ⟩ ⟨L_setup + 8, r10, τ⟩ := by
         cases hb : w[tot - 1]'hlt1 <;> (simp only [hb] at hs7; exact hs7)
-      have hs8 := pstep_inRead (w := w) (cat := τ) hB10 hlen10 (by rw [hlen_code]; decide)
+      have hs8 := Reaches.inRead (w := w) (cat := τ) hB10 hlen10
         (codeAt_sym_setup c 8 (by simp [setupBlock]))
       simp only [eval_reg, h10_10] at hs8
       by_cases hlen_eq : w.length = tot
@@ -2950,25 +2506,38 @@ private theorem reaches_setup_after_hdr (c : ℕ) {w τ : List Bool} {d s m n ou
           (hne10 i (by omega) (by omega)).trans
             ((hne8 i (by omega) (by omega)).trans (hne6 i (by omega) (by omega)))
         have h10_0 : r10.getD 0 0 = d := (h10_lt5 0 (by decide)).trans hH0'
-        obtain ⟨hs910, hBB, hlenB, hneB, hB22, hB23⟩ := symCvp_assign_pair c (cat := τ) (v₁ := 0)
-          (v₂ := 2) hB10 hlen10 (by decide) (by decide)
-          (codeAt_sym_setup c 9 (by simp [setupBlock]))
+        obtain ⟨hs910, hBB, hlenB, hneB, hB22, hB23⟩ := symCvp_assign_pair (w := w) (cat := τ)
+          (v₁ := 0) (v₂ := 2) hB10 hlen10 (codeAt_sym_setup c 9 (by simp [setupBlock]))
           (codeAt_sym_setup c 10 (by simp [setupBlock])) rfl (Nat.zero_le _) rfl (by omega)
-        obtain ⟨rLg, hlgRun, hBLg, hlenLg, hLg_lt22, hLg22⟩ :=
-          reaches_log2_loop c (L := w.length) (by omega) h2LB r10 τ hB10 hlen10
-            (by rw [h10_10, hlen_eq]) (Nat.log2 w.length) 0 ((r10.set 22 0).set 23 2)
-            (Nat.zero_add _) hBB hlenB (fun i hi => hneB i (by omega) (by omega))
-            (hB22 (by decide) (by decide)) (hB23 (by decide))
+        have hpow_le : ∀ j < Nat.log2 w.length, 2 ^ (j + 1) ≤ w.length := fun j hj =>
+          (Nat.pow_le_pow_right (by decide) (by omega)).trans (Nat.log2_self_le (by omega))
+        have hpowB : 2 ^ (Nat.log2 w.length + 1) ≤ B := by
+          rw [pow_succ']
+          exact (Nat.mul_le_mul_left 2 (Nat.log2_self_le (by omega))).trans h2LB
+        obtain ⟨rLg, hlgRun, hBLg, hlenLg, hLg_ne, hLg22, _⟩ := reaches_pow2_loop c
+          (targetReg := 10) (cntReg := 22) (powReg := 23) (val := w.length) (baseCnt := 0)
+          (steps := Nat.log2 w.length) (codeAt_sym_setup c 11 (by simp [setupBlock]))
+          (codeAt_sym_setup c 12 (by simp [setupBlock]))
+          (codeAt_sym_setup c 13 (by simp [setupBlock])) (by decide) (by decide) (by decide)
+          (by decide) (by decide) hpow_le Nat.lt_log2_self
+          (by
+            have hlog_le : Nat.log2 w.length ≤ w.length :=
+              (Nat.lt_two_pow_self (n := Nat.log2 w.length)).le.trans (Nat.log2_self_le (by omega))
+            omega) hpowB
+          ((r10.set 22 0).set 23 2) τ hBB hlenB
+          ((hneB 10 (by decide) (by decide)).trans (h10_10.trans hlen_eq.symm))
+          (hB22 (by decide) (by decide)) (hB23 (by decide))
+        have hLg_lt22 : ∀ i < 22, rLg.getD i 0 = r10.getD i 0 := fun i hi =>
+          (hLg_ne i (by omega) (by omega)).trans (hneB i (by omega) (by omega))
+        simp only [Nat.zero_add] at hLg22
         have hpre14 := (((hrun_off.trans hs7').trans hs8).trans hs910).trans hlgRun
-        have hs14 := pstep_lt (w := w) (cat := τ) hBLg hlenLg (by rw [hlen_code]; decide)
+        have hs14 := Reaches.lt (w := w) (cat := τ) hBLg hlenLg
           (codeAt_sym_setup c 14 (by simp [setupBlock]))
-        have hLg0 : rLg.getD 0 0 = d := by rw [hLg_lt22 0 (by omega), h10_0]
+        have hLg0 : rLg.getD 0 0 = d := (hLg_lt22 0 (by omega)).trans h10_0
         simp only [eval_mul, eval_const, eval_add, eval_reg, hLg22, hLg0] at hs14
         by_cases hdcap : d ≤ c * (Nat.log2 w.length + 1)
-        · have hnlt : ¬ c * (Nat.log2 w.length + 1) < d := by omega
-          simp only [hnlt, ↓reduceIte] at hs14
-          refine Or.inl ⟨rLg, hpre14.trans hs14, hBLg, hlenLg,
-            hout_s, hlen_eq, hhdr_eq, hdcap, hLg0,
+        · simp only [show ¬ c * (Nat.log2 w.length + 1) < d by omega, ↓reduceIte] at hs14
+          exact Or.inl ⟨rLg, hpre14.trans hs14, hBLg, hlenLg, hout_s, hlen_eq, hhdr_eq, hdcap, hLg0,
             (hLg_lt22 1 (by omega)).trans ((h10_lt5 1 (by decide)).trans hH1'),
             (hLg_lt22 2 (by omega)).trans ((h10_lt5 2 (by decide)).trans hH2'),
             (hLg_lt22 3 (by omega)).trans ((h10_lt5 3 (by decide)).trans hH3'),
@@ -2983,35 +2552,19 @@ private theorem reaches_setup_after_hdr (c : ℕ) {w τ : List Bool} {d s m n ou
               (h8_8 (by decide))),
             (hLg_lt22 9 (by omega)).trans (h10_9 (by decide) (by decide)),
             (hLg_lt22 10 (by omega)).trans h10_10⟩
-        · have hlt : c * (Nat.log2 w.length + 1) < d := by omega
-          simp only [hlt, ↓reduceIte] at hs14
-          obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBLg hlenLg
-          refine Or.inr ⟨?_, cEnd, (hpre14.trans hs14).trans hEnd, hrest⟩
-          rintro ⟨d', s', m', n', out', hv⟩
-          obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq_hdr d' s' m' n' out' hv
-          exact hdcap hv.depth_cap
+        · simp only [show c * (Nat.log2 w.length + 1) < d by omega, ↓reduceIte] at hs14
+          exact Or.inr (hrej hBLg hlenLg (hpre14.trans hs14) fun hv => hdcap hv.depth_cap)
       · have hlt2 : tot < w.length := by omega
         rw [List.getElem?_eq_getElem hlt2] at hs8
         have hs8' : (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
             ⟨L_setup + 8, r10, τ⟩ ⟨L_rej, r10, τ⟩ := by
           cases hb : w[tot]'hlt2 <;> (simp only [hb] at hs8; exact hs8)
-        obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hB10 hlen10
-        refine Or.inr ⟨?_, cEnd, ((hrun_off.trans hs7').trans hs8').trans hEnd, hrest⟩
-        rintro ⟨d', s', m', n', out', hv⟩
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq_hdr d' s' m' n' out' hv
-        exact hlen_eq hv.len_eq
+        exact Or.inr (hrej hB10 hlen10 ((hrun_off.trans hs7').trans hs8') fun hv =>
+          hlen_eq hv.len_eq)
     · rw [List.getElem?_eq_none (by omega)] at hs7
-      obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hB10 hlen10
-      refine Or.inr ⟨?_, cEnd, (hrun_off.trans hs7).trans hEnd, hrest⟩
-      rintro ⟨d', s', m', n', out', hv⟩
-      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq_hdr d' s' m' n' out' hv
-      exact hlen_le hv.len_eq.symm.le
+      exact Or.inr (hrej hB10 hlen10 (hrun_off.trans hs7) fun hv => hlen_le hv.len_eq.symm.le)
   · simp only [hout_s, ↓reduceIte] at hs0
-    obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBout' hlenH'
-    refine Or.inr ⟨?_, cEnd, hs0.trans hEnd, hrest⟩
-    rintro ⟨d', s', m', n', out', hv⟩
-    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq_hdr d' s' m' n' out' hv
-    exact hout_s hv.out_lt
+    exact Or.inr (hrej hBout' hlenH' hs0 fun hv => hout_s hv.out_lt)
 
 /-- Combined header + setup reachability (`0 → L_valDepth` or `0 → L_rej`): either `w` fails header,
 `out < s`, exact length, or logarithmic depth cap and halts `false` with `cat = τ`; or we reach
@@ -3044,7 +2597,6 @@ private theorem reaches_hdr_setup (c : ℕ) (w τ : List Bool) :
     have h1 : w.length + 1 ≤ (w.length + 1) ^ (10 * c + 6) :=
       Nat.le_self_pow (by omega) (w.length + 1)
     omega
-  have hlen_code : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   let r0 : List ℕ := List.replicate 30 0
   have hB0 : ∀ x ∈ r0, x ≤ B := fun x hx => by
     rw [List.mem_replicate] at hx; rw [hx.2]; exact Nat.zero_le _
@@ -3072,26 +2624,6 @@ private theorem reaches_hdr_setup (c : ℕ) (w τ : List Bool) :
       rw [← List.take_append_drop (d + s + m + n + out + 5) w, List.count_append, hhdr5]
       omega
     omega
-  have hcount_seg : ∀ (off u : ℕ), off + u < w.length →
-      (∀ t < u, w[off + t]? = some true) → w[off + u]? = some false →
-      (w.take (off + u + 1)).count false = (w.take off).count false + 1 := by
-    intro off u hu hpt hpf
-    have h1 : w.take (off + (u + 1)) = w.take off ++ (w.drop off).take (u + 1) :=
-      List.take_add
-    have hseg : (w.drop off).take (u + 1) = List.replicate u true ++ [false] := by
-      refine List.ext_getElem (by simp; omega) fun i h1' h2' => ?_
-      simp only [List.length_take, List.length_drop] at h1'
-      rw [List.getElem_take, List.getElem_drop]
-      by_cases hiu : i < u
-      · rw [List.getElem_append_left (by simp; omega), List.getElem_replicate]
-        have := hpt i hiu; rw [List.getElem?_eq_getElem (by omega)] at this
-        exact Option.some.inj this
-      · obtain rfl : i = u := by simp at h2'; omega
-        rw [List.getElem_append_right (by simp)]
-        have := hpf; rw [List.getElem?_eq_getElem (by omega)] at this
-        simpa using Option.some.inj this
-    rw [show off + u + 1 = off + (u + 1) by omega, h1, List.count_append, hseg]
-    simp [List.count_append, List.count_replicate]
   have htake_seg : ∀ (off u : ℕ), off + u < w.length →
       (∀ t < u, w[off + t]? = some true) → w[off + u]? = some false →
       (w.drop off).take (u + 1) = List.replicate u true ++ [false] := by
@@ -3101,144 +2633,103 @@ private theorem reaches_hdr_setup (c : ℕ) (w τ : List Bool) :
     rw [List.getElem_take, List.getElem_drop]
     by_cases hiu : i < u
     · rw [List.getElem_append_left (by simp; omega), List.getElem_replicate]
-      have := hpt i hiu
-      rw [List.getElem?_eq_getElem (by omega)] at this
+      have := hpt i hiu; rw [List.getElem?_eq_getElem (by omega)] at this
       exact Option.some.inj this
     · obtain rfl : i = u := by simp at h2; omega
       rw [List.getElem_append_right (by simp)]
-      have := hpf
-      rw [List.getElem?_eq_getElem (by omega)] at this
+      have := hpf; rw [List.getElem?_eq_getElem (by omega)] at this
       simpa using Option.some.inj this
-  -- Parse d (r0)
-  rcases reaches_unaryRead (P := symCvpProgram c) (w := w) (B := B) (lRead := 0) (lInc := 1)
-      (lNext := 2) (lRej := L_rej) (dstReg := 0) (off := 0)
-      (by rw [hlen_code]; decide) (by rw [hlen_code]; decide)
-      (codeAt_sym_hdr c 0 (by decide)) (codeAt_sym_hdr c 1 (by decide))
-      (by simp [symCvpProgram]) hLB (fun _ => True) (fun _ _ _ => trivial) (fun _ _ => by simp)
-      w.length 0 r0 τ (by omega) hB0 hlen0 (by simp [r0]) trivial (fun _ h => absurd h (by omega))
-    with ⟨d, hdlt, hdT, hdF, hrun_d, hBd⟩ | ⟨hall, hrun_d, hBd⟩
-  · -- Parse s (r1)
-    let r_d := r0.set 0 d
-    have hlen_d : r_d.length = 30 := by simp [r_d, hlen0]
-    have hrd0 : r_d.getD 0 0 = d := by simp [r_d, List.getD_eq_getElem?_getD, hlen0]
-    rcases reaches_unaryRead (P := symCvpProgram c) (w := w) (B := B) (lRead := 2) (lInc := 3)
-        (lNext := 4) (lRej := L_rej) (dstReg := 1) (off := d + 1)
-        (by rw [hlen_code]; decide) (by rw [hlen_code]; decide)
-        (codeAt_sym_hdr c 2 (by decide)) (codeAt_sym_hdr c 3 (by decide))
-        (by simp [symCvpProgram]) hLB (fun rg => rg.getD 0 0 = d)
-        (fun rg _ h => by
-          simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 1 ≠ 0 by decide),
-          h])
-        (fun rg h => by simp only [eval_add, eval_reg, eval_const, h])
-        (w.length - (d + 1)) 0 r_d τ (by omega) hBd hlen_d (by simp [r_d, r0]) hrd0
-        (fun _ h => absurd h (by omega))
-      with ⟨s, hslt, hsT, hsF, hrun_s, hBs⟩ | ⟨hall, hrun_s, hBs⟩
-    · -- Parse m (r2)
-      let r_ds := r_d.set 1 s
-      have hlen_ds : r_ds.length = 30 := by simp [r_ds, hlen_d]
-      have hrds0 : r_ds.getD 0 0 = d := by
-        simp [-List.getD_eq_getElem?_getD, r_ds, List.getD_set_ne (show 1 ≠ 0 by decide),
-          hrd0]
-      have hrds1 : r_ds.getD 1 0 = s := by simp [r_ds, List.getD_eq_getElem?_getD, hlen_d]
-      rcases reaches_unaryRead (P := symCvpProgram c) (w := w) (B := B) (lRead := 4) (lInc := 5)
-          (lNext := 6) (lRej := L_rej) (dstReg := 2) (off := d + s + 2)
-          (by rw [hlen_code]; decide) (by rw [hlen_code]; decide)
-          (codeAt_sym_hdr c 4 (by decide)) (codeAt_sym_hdr c 5 (by decide))
-          (by simp [symCvpProgram]) hLB (fun rg => rg.getD 0 0 = d ∧ rg.getD 1 0 = s)
-          (fun rg _ ⟨h0, h1⟩ => ⟨by
-              simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 2 ≠ 0 by decide),
-                h0], by
-              simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 2 ≠ 1 by decide),
-                h1]⟩)
-          (fun rg ⟨h0, h1⟩ => by simp only [eval_add, eval_reg, eval_const, h0, h1])
-          (w.length - (d + s + 2)) 0 r_ds τ (by omega) hBs hlen_ds (by simp [r_ds, r_d, r0])
-          ⟨hrds0, hrds1⟩ (fun _ h => absurd h (by omega))
-        with ⟨m, hmlt, hmT, hmF, hrun_m, hBm⟩ | ⟨hall, hrun_m, hBm⟩
-      · -- Parse n (r3)
-        let r_dsm := r_ds.set 2 m
-        have hlen_dsm : r_dsm.length = 30 := by simp [r_dsm, hlen_ds]
-        have hrdsm0 : r_dsm.getD 0 0 = d := by
-          simp [-List.getD_eq_getElem?_getD, r_dsm, List.getD_set_ne (show 2 ≠ 0 by decide),
-            hrds0]
-        have hrdsm1 : r_dsm.getD 1 0 = s := by
-          simp [-List.getD_eq_getElem?_getD, r_dsm, List.getD_set_ne (show 2 ≠ 1 by decide),
-            hrds1]
-        have hrdsm2 : r_dsm.getD 2 0 = m := by simp [r_dsm, List.getD_eq_getElem?_getD, hlen_ds]
-        rcases reaches_unaryRead (P := symCvpProgram c) (w := w) (B := B) (lRead := 6) (lInc := 7)
-            (lNext := 8) (lRej := L_rej) (dstReg := 3) (off := d + s + m + 3)
-            (by rw [hlen_code]; decide) (by rw [hlen_code]; decide)
-            (codeAt_sym_hdr c 6 (by decide)) (codeAt_sym_hdr c 7 (by decide))
-            (by simp [symCvpProgram]) hLB
-            (fun rg => rg.getD 0 0 = d ∧ rg.getD 1 0 = s ∧ rg.getD 2 0 = m)
-            (fun rg _ ⟨h0, h1, h2⟩ => ⟨by
-                simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 3 ≠ 0 by decide),
-                  h0], by
-                simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 3 ≠ 1 by decide),
-                  h1], by
-                simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 3 ≠ 2 by decide),
-                  h2]⟩)
-            (fun rg ⟨h0, h1, h2⟩ => by simp only [eval_add, eval_reg, eval_const, h0, h1, h2])
-            (w.length - (d + s + m + 3)) 0 r_dsm τ (by omega) hBm hlen_dsm
-            (by simp [r_dsm, r_ds, r_d, r0]) ⟨hrdsm0, hrdsm1, hrdsm2⟩
-            (fun _ h => absurd h (by omega))
-          with ⟨n, hnlt, hnT, hnF, hrun_n, hBn⟩ | ⟨hall, hrun_n, hBn⟩
-        · -- Parse out (r4)
-          let r_dsmn := r_dsm.set 3 n
-          have hlen_dsmn : r_dsmn.length = 30 := by simp [r_dsmn, hlen_dsm]
-          have h40 : r_dsmn.getD 0 0 = d := by
-            simp [-List.getD_eq_getElem?_getD, r_dsmn, List.getD_set_ne (show 3 ≠ 0 by decide),
-              hrdsm0]
-          have h41 : r_dsmn.getD 1 0 = s := by
-            simp [-List.getD_eq_getElem?_getD, r_dsmn, List.getD_set_ne (show 3 ≠ 1 by decide),
-              hrdsm1]
-          have h42 : r_dsmn.getD 2 0 = m := by
-            simp [-List.getD_eq_getElem?_getD, r_dsmn, List.getD_set_ne (show 3 ≠ 2 by decide),
-              hrdsm2]
-          have h43 : r_dsmn.getD 3 0 = n := by simp [r_dsmn, List.getD_eq_getElem?_getD, hlen_dsm]
-          rcases reaches_unaryRead (P := symCvpProgram c) (w := w) (B := B) (lRead := 8) (lInc := 9)
-              (lNext := L_setup) (lRej := L_rej) (dstReg := 4) (off := d + s + m + n + 4)
-              (by rw [hlen_code]; decide) (by rw [hlen_code]; decide)
-              (codeAt_sym_hdr c 8 (by decide)) (codeAt_sym_hdr c 9 (by decide))
-              (by simp [symCvpProgram]) hLB
-              (fun rg => rg.getD 0 0 = d ∧ rg.getD 1 0 = s ∧ rg.getD 2 0 = m ∧ rg.getD 3 0 = n)
-              (fun rg _ ⟨h0, h1, h2, h3⟩ => ⟨by
-                  simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 4 ≠ 0 by decide),
-                    h0], by
-                  simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 4 ≠ 1 by decide),
-                    h1], by
-                  simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 4 ≠ 2 by decide),
-                    h2], by
-                  simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 4 ≠ 3 by decide),
-                    h3]⟩)
-              (fun rg ⟨h0, h1, h2, h3⟩ => by
-                simp only [eval_add, eval_reg, eval_const, h0, h1, h2, h3])
-              (w.length - (d + s + m + n + 4)) 0 r_dsmn τ (by omega) hBn hlen_dsmn
-              (by simp [r_dsmn, r_dsm, r_ds, r_d, r0]) ⟨h40, h41, h42, h43⟩
-              (fun _ h => absurd h (by omega))
-            with ⟨out, houtlt, houtT, houtF, hrun_out, hBout⟩ | ⟨hall, hrun_out, hBout⟩
-          · -- All 5 header integers parsed! Reconstruct header prefix equality.
-            let hdr := d + s + m + n + out + 5
-            have hhdr_le : hdr ≤ w.length := by omega
+  have hparse : ∀ {dst lRead lInc lNext off : ℕ} {addrE : Expr} {rg : List ℕ},
+      (symCvpProgram c).instr lRead = .inRead addrE lInc lNext L_rej →
+      (symCvpProgram c).instr lInc = .assign dst (add (reg dst) (const 1)) lRead →
+      dst < 5 → (w.take off).count false = dst →
+      (∀ x ∈ rg, x ≤ B) → rg.length = 30 → rg.getD dst 0 = 0 →
+      (∀ rg', (∀ j < dst, rg'.getD j 0 = rg.getD j 0) → addrE.eval rg' = off + rg'.getD dst 0) →
+      (∃ u, off + u < w.length ∧
+          (w.drop off).take (u + 1) = List.replicate u true ++ [false] ∧
+          (w.take (off + u + 1)).count false = dst + 1 ∧
+          (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
+            ⟨lRead, rg, τ⟩ ⟨lNext, rg.set dst u, τ⟩ ∧
+          (∀ x ∈ rg.set dst u, x ≤ B) ∧ (rg.set dst u).length = 30 ∧
+          (∀ j, j ≠ dst → (rg.set dst u).getD j 0 = rg.getD j 0) ∧
+          (rg.set dst u).getD dst 0 = u) ∨
+      ((¬ ∃ d s m n out, ValidWord c w d s m n out) ∧
+        ∃ cEnd, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B) ⟨lRead, rg, τ⟩ cEnd ∧
+          (∀ x ∈ cEnd.regs, x ≤ B) ∧ cEnd.regs.length = 30 ∧ cEnd.label ≤ L_codeLen ∧
+          cEnd.cat = τ ∧ (symCvpProgram c).instr cEnd.label = .halt false) := by
+    intro dst lRead lInc lNext off addrE rg hRead hInc hdst hcnt hBg hlenG h0 hAddr
+    rcases Reaches.unaryRead (P := symCvpProgram c) (w := w) (B := B) hRead hInc
+        (by simp [symCvpProgram]; omega) (by omega)
+        (fun rg' => ∀ j < dst, rg'.getD j 0 = rg.getD j 0)
+        (fun rg' _ h j hj => (List.getD_set_ne (by omega)).trans (h j hj)) hAddr rg τ hBg hlenG h0
+        (fun _ _ => rfl) with ⟨u, hu, hpt, hpf, hrun, hBu⟩ | ⟨hall, hrun, hBu⟩
+    · have hseg := htake_seg off u hu hpt hpf
+      have hcnt' : (w.take (off + u + 1)).count false = dst + 1 := by
+        rw [show off + u + 1 = off + (u + 1) by omega, List.take_add, List.count_append, hseg, hcnt]
+        simp [List.count_append, List.count_replicate]
+      exact Or.inl ⟨u, hu, hseg, hcnt', hrun, hBu, by simp [hlenG],
+        fun j hj => List.getD_set_ne hj.symm, List.getD_set_self (by omega)⟩
+    · obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBu (by simp [hlenG])
+      exact Or.inr ⟨fun ⟨d', s', m', n', out', hv⟩ =>
+        hfail_hdr (by omega) hall d' s' m' n' out' hv, cEnd, hrun.trans hEnd, hrest⟩
+  -- Parse d, s, m, n, out sequentially
+  rcases hparse (dst := 0) (off := 0) (codeAt_sym_hdr c 0 (by decide))
+      (codeAt_sym_hdr c 1 (by decide)) (by decide) (by simp) hB0 hlen0 (by simp [r0])
+      (fun _ _ => by simp) with
+    ⟨d, hdlt, t0, hc1, hrun_d, hBd, hlen_d, hd_ne, hrd0⟩ | ⟨hnv, cEnd, hrun, hrest⟩
+  · rcases hparse (dst := 1) (off := d + 1) (codeAt_sym_hdr c 2 (by decide))
+        (codeAt_sym_hdr c 3 (by decide)) (by decide) (by simpa using hc1) hBd hlen_d
+        ((hd_ne 1 (by decide)).trans (by simp [r0]))
+        (fun rg h => by simp only [eval_add, eval_reg, eval_const, h 0 (by decide), hrd0]) with
+      ⟨s, hslt, t1, hc2, hrun_s, hBs, hlen_s, hs_ne, hrds1⟩ | ⟨hnv, cEnd, hrun, hrest⟩
+    · have hrds0 : ((r0.set 0 d).set 1 s).getD 0 0 = d := (hs_ne 0 (by decide)).trans hrd0
+      rcases hparse (dst := 2) (off := d + s + 2) (codeAt_sym_hdr c 4 (by decide))
+          (codeAt_sym_hdr c 5 (by decide)) (by decide)
+          (by rwa [show d + s + 2 = d + 1 + s + 1 by omega]) hBs
+          hlen_s ((hs_ne 2 (by decide)).trans ((hd_ne 2 (by decide)).trans (by simp [r0])))
+          (fun rg h => by
+            simp only [eval_add, eval_reg, eval_const, h 0 (by decide), h 1 (by decide),
+              hrds0, hrds1]) with
+        ⟨m, hmlt, t2, hc3, hrun_m, hBm, hlen_m, hm_ne, hrdsm2⟩ | ⟨hnv, cEnd, hrun, hrest⟩
+      · have hrdsm0 : (((r0.set 0 d).set 1 s).set 2 m).getD 0 0 = d :=
+          (hm_ne 0 (by decide)).trans hrds0
+        have hrdsm1 : (((r0.set 0 d).set 1 s).set 2 m).getD 1 0 = s :=
+          (hm_ne 1 (by decide)).trans hrds1
+        rcases hparse (dst := 3) (off := d + s + m + 3) (codeAt_sym_hdr c 6 (by decide))
+            (codeAt_sym_hdr c 7 (by decide)) (by decide)
+            (by rwa [show d + s + m + 3 = d + s + 2 + m + 1 by omega]) hBm
+            hlen_m ((hm_ne 3 (by decide)).trans ((hs_ne 3 (by decide)).trans
+              ((hd_ne 3 (by decide)).trans (by simp [r0]))))
+            (fun rg h => by
+              simp only [eval_add, eval_reg, eval_const, h 0 (by decide), h 1 (by decide),
+                h 2 (by decide), hrdsm0, hrdsm1, hrdsm2]) with
+          ⟨n, hnlt, t3, hc4, hrun_n, hBn, hlen_n, hn_ne, h43⟩ | ⟨hnv, cEnd, hrun, hrest⟩
+        · have h40 : ((((r0.set 0 d).set 1 s).set 2 m).set 3 n).getD 0 0 = d :=
+            (hn_ne 0 (by decide)).trans hrdsm0
+          have h41 : ((((r0.set 0 d).set 1 s).set 2 m).set 3 n).getD 1 0 = s :=
+            (hn_ne 1 (by decide)).trans hrdsm1
+          have h42 : ((((r0.set 0 d).set 1 s).set 2 m).set 3 n).getD 2 0 = m :=
+            (hn_ne 2 (by decide)).trans hrdsm2
+          rcases hparse (dst := 4) (off := d + s + m + n + 4) (codeAt_sym_hdr c 8 (by decide))
+              (codeAt_sym_hdr c 9 (by decide)) (by decide)
+              (by rwa [show d + s + m + n + 4 = d + s + m + 3 + n + 1 by omega]) hBn
+              hlen_n ((hn_ne 4 (by decide)).trans ((hm_ne 4 (by decide)).trans
+                ((hs_ne 4 (by decide)).trans ((hd_ne 4 (by decide)).trans (by simp [r0])))))
+              (fun rg h => by
+                simp only [eval_add, eval_reg, eval_const, h 0 (by decide), h 1 (by decide),
+                  h 2 (by decide), h 3 (by decide), h40, h41, h42, h43]) with
+            ⟨out, houtlt, t4, _, hrun_out, hBout, hlenH, hout_ne, hH4⟩ | ⟨hnv, cEnd, hrun, hrest⟩
+          · let hdr := d + s + m + n + out + 5
             have hhdr_eq : w.take hdr = SymCircuitValueInstance.headerBits d s m n out := by
-              have t0 := htake_seg 0 d hdlt hdT hdF
-              have t1 := htake_seg (d + 1) s hslt hsT hsF
-              have t2 := htake_seg (d + s + 2) m hmlt hmT hmF
-              have t3 := htake_seg (d + s + m + 3) n hnlt hnT hnF
-              have t4 := htake_seg (d + s + m + n + 4) out houtlt houtT houtF
-              have hcat : ∀ (a b : ℕ), w.take (a + b) = w.take a ++ (w.drop a).take b :=
-                fun a b => by
-                rw [List.take_add]
               simp only [List.drop_zero] at t0
-              have heq1 : hdr = ((((d + 1) + (s + 1)) + (m + 1)) + (n + 1)) + (out + 1) := by omega
-              rw [heq1, hcat, hcat, hcat, hcat]
-              have s1 : d + 1 + (s + 1) = d + s + 2 := by omega
-              have s2 : d + s + 2 + (m + 1) = d + s + m + 3 := by omega
-              have s3 : d + s + m + 3 + (n + 1) = d + s + m + n + 4 := by omega
-              rw [s1, s2, s3, t0, t1, t2, t3, t4]
+              rw [show hdr = ((((d + 1) + (s + 1)) + (m + 1)) + (n + 1)) + (out + 1) by omega,
+                List.take_add, List.take_add, List.take_add, List.take_add,
+                show d + 1 + (s + 1) = d + s + 2 by omega,
+                show d + s + 2 + (m + 1) = d + s + m + 3 by omega,
+                show d + s + m + 3 + (n + 1) = d + s + m + n + 4 by omega, t0, t1, t2, t3, t4]
               simp [SymCircuitValueInstance.headerBits, List.append_assoc]
             have huniq_hdr : ∀ d' s' m' n' out', ValidWord c w d' s' m' n' out' →
-                d' = d ∧ s' = s ∧ m' = m ∧ n' = n ∧ out' = out := by
-              intro d' s' m' n' out' hv
+                d' = d ∧ s' = s ∧ m' = m ∧ n' = n ∧ out' = out := fun d' s' m' n' out' hv => by
               have h1 : w = SymCircuitValueInstance.headerBits d s m n out ++ w.drop hdr := by
                 rw [← hhdr_eq, List.take_append_drop]
               have h2 : w = SymCircuitValueInstance.headerBits d' s' m' n' out' ++
@@ -3247,166 +2738,19 @@ private theorem reaches_hdr_setup (c : ℕ) (w τ : List Bool) :
               obtain ⟨a, b, c', d_, e, _⟩ :=
                 SymCircuitValueInstance.headerBits_prefix_inj (h2.symm.trans h1)
               exact ⟨a, b, c', d_, e⟩
-            let rH := r_dsmn.set 4 out
             have hrun_hdr := (((hrun_d.trans hrun_s).trans hrun_m).trans hrun_n).trans hrun_out
-            have hlenH : rH.length = 30 := by simp [rH, hlen_dsmn]
-            have hH0 : rH.getD 0 0 = d := by
-              simp [-List.getD_eq_getElem?_getD, rH, List.getD_set_ne (show 4 ≠ 0 by decide),
-                h40]
-            have hH1 : rH.getD 1 0 = s := by
-              simp [-List.getD_eq_getElem?_getD, rH, List.getD_set_ne (show 4 ≠ 1 by decide),
-                h41]
-            have hH2 : rH.getD 2 0 = m := by
-              simp [-List.getD_eq_getElem?_getD, rH, List.getD_set_ne (show 4 ≠ 2 by decide),
-                h42]
-            have hH3 : rH.getD 3 0 = n := by
-              simp [-List.getD_eq_getElem?_getD, rH, List.getD_set_ne (show 4 ≠ 3 by decide),
-                h43]
-            have hH4 : rH.getD 4 0 = out := by simp [rH, List.getD_eq_getElem?_getD, hlen_dsmn]
-            obtain ⟨rH', hrH'⟩ : ∃ x : List ℕ, x = r_dsmn.set 4 out := ⟨_, rfl⟩
-            have hrun_hdr' : (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-                ⟨0, r0, τ⟩ ⟨L_setup, rH', τ⟩ := hrH'.symm ▸ hrun_hdr
-            have hBout' : ∀ x ∈ rH', x ≤ B := hrH'.symm ▸ hBout
-            have hlenH' : rH'.length = 30 := hrH'.symm ▸ hlenH
-            have hH0' : rH'.getD 0 0 = d := hrH'.symm ▸ hH0
-            have hH1' : rH'.getD 1 0 = s := hrH'.symm ▸ hH1
-            have hH2' : rH'.getD 2 0 = m := hrH'.symm ▸ hH2
-            have hH3' : rH'.getD 3 0 = n := hrH'.symm ▸ hH3
-            have hH4' : rH'.getD 4 0 = out := hrH'.symm ▸ hH4
-            -- Delegate setup checks (out < s, exact length, depth cap) to `reaches_setup_after_hdr`
-            rcases reaches_setup_after_hdr c hhdr_le hhdr_eq huniq_hdr rH' hBout' hlenH'
-                hH0' hH1' hH2' hH3' hH4' with
+            rcases reaches_setup_after_hdr c (by omega) hhdr_eq huniq_hdr _ hBout hlenH
+                ((hout_ne 0 (by decide)).trans h40) ((hout_ne 1 (by decide)).trans h41)
+                ((hout_ne 2 (by decide)).trans h42) ((hout_ne 3 (by decide)).trans h43) hH4 with
               ⟨rLg, hsetup, hrest⟩ | ⟨hnv, cEnd, hsetup, hrest⟩
-            · exact Or.inl ⟨rLg, d, s, m, n, out, hrun_hdr'.trans hsetup, hrest⟩
-            · exact Or.inr ⟨hnv, cEnd, hrun_hdr'.trans hsetup, hrest⟩
-          · obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBout
-              (by simp [hlen_dsmn])
-            have hc4 : (w.take (d + s + m + n + 4)).count false = 4 := by
-              rw [show d + s + m + n + 4 = (d + s + m + 3) + n + 1 by omega,
-                hcount_seg _ n hnlt hnT hnF,
-                show d + s + m + 3 = (d + s + 2) + m + 1 by omega,
-                hcount_seg _ m hmlt hmT hmF,
-                show d + s + 2 = (d + 1) + s + 1 by omega,
-                hcount_seg _ s hslt hsT hsF,
-                show d + 1 = 0 + d + 1 by omega, hcount_seg 0 d hdlt hdT hdF]; simp
-            exact Or.inr ⟨fun ⟨d', s', m', n', out', hv⟩ =>
-                hfail_hdr (by omega) hall d' s' m' n' out' hv,
-              cEnd, ((((hrun_d.trans hrun_s).trans hrun_m).trans hrun_n).trans hrun_out).trans hEnd,
-              hrest⟩
-        · obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBn (by simp [hlen_dsm])
-          have hc3 : (w.take (d + s + m + 3)).count false = 3 := by
-            rw [show d + s + m + 3 = (d + s + 2) + m + 1 by omega,
-              hcount_seg _ m hmlt hmT hmF,
-              show d + s + 2 = (d + 1) + s + 1 by omega,
-              hcount_seg _ s hslt hsT hsF,
-              show d + 1 = 0 + d + 1 by omega, hcount_seg 0 d hdlt hdT hdF]; simp
-          exact Or.inr ⟨fun ⟨d', s', m', n', out', hv⟩ =>
-              hfail_hdr (by omega) hall d' s' m' n' out' hv,
-            cEnd, (((hrun_d.trans hrun_s).trans hrun_m).trans hrun_n).trans hEnd, hrest⟩
-      · obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBm (by simp [hlen_ds])
-        have hc2 : (w.take (d + s + 2)).count false = 2 := by
-          rw [show d + s + 2 = (d + 1) + s + 1 by omega, hcount_seg _ s hslt hsT hsF,
-            show d + 1 = 0 + d + 1 by omega, hcount_seg 0 d hdlt hdT hdF]; simp
-        exact Or.inr ⟨fun ⟨d', s', m', n', out', hv⟩ =>
-            hfail_hdr (by omega) hall d' s' m' n' out' hv,
-          cEnd, ((hrun_d.trans hrun_s).trans hrun_m).trans hEnd, hrest⟩
-    · obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBs (by simp [hlen_d])
-      have hc1 : (w.take (d + 1)).count false = 1 := by
-        rw [show d + 1 = 0 + d + 1 by omega, hcount_seg 0 d hdlt hdT hdF]; simp
-      exact Or.inr ⟨fun ⟨d', s', m', n', out', hv⟩ =>
-          hfail_hdr (by omega) hall d' s' m' n' out' hv,
-        cEnd, (hrun_d.trans hrun_s).trans hEnd, hrest⟩
-  · obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBd (by simp [hlen0])
-    exact Or.inr ⟨fun ⟨d', s', m', n', out', hv⟩ =>
-        hfail_hdr (by simp) hall d' s' m' n' out' hv,
-      cEnd, hrun_d.trans hEnd, hrest⟩
-
-/-- Counting loop with early rejection to `lRej`: if each iteration `k < bound` either advances to
-`lInc` witnessing `StepProp k` or exits to `lRej` refuting `StepProp k` (without touching `cat`),
-then the loop from `lInit` either exits to `lExit` proving `∀ k < bound, StepProp k` or rejects to
-`lRej` refuting `∀ k < bound, StepProp k`. -/
-private theorem preaches_forLoop_or_rej {P : CatalyticCounterProgram} {w : List Bool}
-    {B lInit lHead lBody lInc lExit lRej idxReg bound : ℕ} {boundE : Expr}
-    (hlInit : lInit ≤ P.code.length) (hlHead : lHead ≤ P.code.length)
-    (hlInc : lInc ≤ P.code.length)
-    (hInit : P.instr lInit = .assign idxReg (const 0) lHead)
-    (hHead : P.instr lHead = .lt (reg idxReg) boundE lBody lExit)
-    (hInc : P.instr lInc = .assign idxReg (add (reg idxReg) (const 1)) lHead)
-    (hidx : idxReg < P.registers) (hboundB : bound ≤ B)
-    (RegInv : List ℕ → Prop)
-    (hRegInv : ∀ rg rg', (∀ i < idxReg, rg'.getD i 0 = rg.getD i 0) → RegInv rg → RegInv rg')
-    (hBoundEval : ∀ rg, RegInv rg → boundE.eval rg = bound)
-    (StepProp : ℕ → Prop)
-    (hbody : ∀ k < bound, ∀ rg cat,
-      (∀ x ∈ rg, x ≤ B) → rg.length = P.registers → rg.getD idxReg 0 = k → RegInv rg →
-      (StepProp k ∧ ∃ rg1,
-          P.Reaches w (P.Running B) ⟨lBody, rg, cat⟩ ⟨lInc, rg1, cat⟩ ∧
-          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers ∧
-          (∀ i ≤ idxReg, rg1.getD i 0 = rg.getD i 0)) ∨
-      (¬ StepProp k ∧ ∃ rg1,
-          P.Reaches w (P.Running B) ⟨lBody, rg, cat⟩ ⟨lRej, rg1, cat⟩ ∧
-          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers))
-    (rg : List ℕ) (cat : List Bool)
-    (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = P.registers) (hRI : RegInv rg) :
-    ((∀ k < bound, StepProp k) ∧ ∃ rg',
-        P.Reaches w (P.Running B) ⟨lInit, rg, cat⟩ ⟨lExit, rg', cat⟩ ∧
-        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧
-        (∀ i < idxReg, rg'.getD i 0 = rg.getD i 0)) ∨
-    ((¬ ∀ k < bound, StepProp k) ∧ ∃ rg',
-        P.Reaches w (P.Running B) ⟨lInit, rg, cat⟩ ⟨lRej, rg', cat⟩ ∧
-        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers) := by
-  have hloop : ∀ (rem k : ℕ) (rg0 : List ℕ),
-      k + rem = bound → (∀ x ∈ rg0, x ≤ B) → rg0.length = P.registers →
-      rg0.getD idxReg 0 = k → RegInv rg0 →
-      ((∀ j, k ≤ j → j < bound → StepProp j) ∧ ∃ rg',
-          P.Reaches w (P.Running B) ⟨lHead, rg0, cat⟩ ⟨lExit, rg', cat⟩ ∧
-          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧
-          (∀ i < idxReg, rg'.getD i 0 = rg0.getD i 0)) ∨
-      ((¬ ∀ j, k ≤ j → j < bound → StepProp j) ∧ ∃ rg',
-          P.Reaches w (P.Running B) ⟨lHead, rg0, cat⟩ ⟨lRej, rg', cat⟩ ∧
-          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers) := by
-    intro rem
-    induction rem with
-    | zero =>
-      intro k rg0 hk hB0 hlen0 hix0 hRI0
-      obtain rfl : k = bound := by omega
-      have hs := pstep_lt (w := w) (cat := cat) hB0 hlen0 hlHead hHead
-      simp only [eval_reg, hix0, hBoundEval rg0 hRI0, Nat.lt_irrefl, ↓reduceIte] at hs
-      exact Or.inl ⟨fun j h1 h2 => absurd h1 (not_le_of_gt h2), rg0, hs, hB0, hlen0, fun _ _ => rfl⟩
-    | succ rem ih =>
-      intro k rg0 hk hB0 hlen0 hix0 hRI0
-      have hlt : k < bound := by omega
-      have hsH := pstep_lt (w := w) (cat := cat) hB0 hlen0 hlHead hHead
-      simp only [eval_reg, hix0, hBoundEval rg0 hRI0, hlt, ↓reduceIte] at hsH
-      rcases hbody k hlt rg0 cat hB0 hlen0 hix0 hRI0 with
-        ⟨hPk, rg1, hrunB, hB1, hlen1, hreg1⟩ | ⟨hnPk, rg1, hrunB, hB1, hlen1⟩
-      · obtain ⟨hsI, hB2, hlen2, hne2, hself2⟩ := pstep_assign_bound (cat := cat) (v := k + 1) hB1
-          hlen1 hlInc hInc
-          (by simp only [eval_add, eval_reg, eval_const, hreg1 idxReg le_rfl, hix0]) (by omega)
-        have hrg2_lt : ∀ i < idxReg, (rg1.set idxReg (k + 1)).getD i 0 = rg0.getD i 0 :=
-          fun i hi => (hne2 i (by omega)).trans (hreg1 i (by omega))
-        rcases ih (k + 1) (rg1.set idxReg (k + 1)) (by omega) hB2 hlen2
-            (hself2 hidx) (hRegInv rg0 _ hrg2_lt hRI0) with
-          ⟨hAll, rg', htail, hB', hlen', hreg'⟩ | ⟨hnAll, rg', htail, hB', hlen'⟩
-        · refine Or.inl ⟨fun j hkj hj => ?_, rg', ((hsH.trans hrunB).trans hsI).trans htail,
-            hB', hlen', fun i hi => by rw [hreg' i hi, hrg2_lt i hi]⟩
-          rcases eq_or_lt_of_le hkj with rfl | hgt
-          · exact hPk
-          · exact hAll j (by omega) hj
-        · exact Or.inr ⟨fun h => hnAll fun j h1 h2 => h j (by omega) h2, rg',
-            ((hsH.trans hrunB).trans hsI).trans htail, hB', hlen'⟩
-      · exact Or.inr ⟨fun h => hnPk (h k le_rfl hlt), rg1, hsH.trans hrunB, hB1, hlen1⟩
-  have hs0 := pstep_assign (w := w) (cat := cat) hB hlen hlInit hInit
-  let rg0 := rg.set idxReg 0
-  have hrg0_lt : ∀ i < idxReg, rg0.getD i 0 = rg.getD i 0 := fun i hi => by
-    simp [rg0, List.getD_eq_getElem?_getD, List.getElem?_set_ne (show idxReg ≠ i by omega)]
-  have hrg0_ix : rg0.getD idxReg 0 = 0 := by simp [rg0, List.getD_eq_getElem?_getD, hlen, hidx]
-  rcases hloop bound 0 rg0 (Nat.zero_add bound) (mem_set_le hB (Nat.zero_le _))
-      (by simp [rg0, hlen]) hrg0_ix (hRegInv rg rg0 hrg0_lt hRI) with
-    ⟨hAll, rg', hrun, hB', hlen', hreg'⟩ | ⟨hnAll, rg', hrun, hB', hlen'⟩
-  · exact Or.inl ⟨fun k hk => hAll k (Nat.zero_le _) hk, rg', hs0.trans hrun, hB', hlen',
-      fun i hi => by rw [hreg' i hi, hrg0_lt i hi]⟩
-  · exact Or.inr ⟨fun h => hnAll fun j _ hj => h j hj, rg', hs0.trans hrun, hB', hlen'⟩
+            · exact Or.inl ⟨rLg, d, s, m, n, out, hrun_hdr.trans hsetup, hrest⟩
+            · exact Or.inr ⟨hnv, cEnd, hrun_hdr.trans hsetup, hrest⟩
+          · exact Or.inr ⟨hnv, cEnd,
+              (((hrun_d.trans hrun_s).trans hrun_m).trans hrun_n).trans hrun, hrest⟩
+        · exact Or.inr ⟨hnv, cEnd, ((hrun_d.trans hrun_s).trans hrun_m).trans hrun, hrest⟩
+      · exact Or.inr ⟨hnv, cEnd, (hrun_d.trans hrun_s).trans hrun, hrest⟩
+    · exact Or.inr ⟨hnv, cEnd, hrun_d.trans hrun, hrest⟩
+  · exact Or.inr ⟨hnv, cEnd, hrun, hrest⟩
 
 /-- Shared immutable register bundle `r0..r10` after header and setup. -/
 private structure SetupRegs (d s m n out : ℕ) (rg : List ℕ) : Prop where
@@ -3437,15 +2781,13 @@ private theorem SetupRegs.of_eq {d s m n out k : ℕ} {rg rg' : List ℕ} (hk : 
   r9 := (heq 9 (by omega)).trans h.r9
   r10 := (heq 10 (by omega)).trans h.r10
 
-private theorem SetupRegs.of_le22 {d s m n out : ℕ} {rg rg' : List ℕ}
-    (heq : ∀ i ≤ 22, rg'.getD i 0 = rg.getD i 0) (h : SetupRegs d s m n out rg) :
-    SetupRegs d s m n out rg' :=
-  h.of_eq (k := 23) (by omega) fun i hi => heq i (by omega)
+private theorem SetupRegs.of_set {d s m n out r v : ℕ} {rg : List ℕ} (hr : 11 ≤ r)
+    (h : SetupRegs d s m n out rg) : SetupRegs d s m n out (rg.set r v) :=
+  h.of_eq hr fun _ hi => List.getD_set_ne (by omega)
 
 private theorem symCvp_branch_isLeaf (c : ℕ) {w : List Bool}
     {B d s m n out g lLt lRd lLeaf lInt lOob : ℕ}
     (hlenW : w.length = SymCircuitValueInstance.encodedLength d s m n out) (hg : g < s)
-    (hlLt : lLt ≤ L_codeLen) (hlRd : lRd ≤ L_codeLen)
     (hiLt : (symCvpProgram c).instr lLt = .lt (const 0) (reg 0) lRd lLeaf)
     (hiRd : (symCvpProgram c).instr lRd =
       .inRead (add (reg 5) (mul (reg 22) (reg 0))) lInt lLeaf lOob)
@@ -3457,8 +2799,7 @@ private theorem symCvp_branch_isLeaf (c : ℕ) {w : List Bool}
     (¬ isLeaf ∧
       (symCvpProgram c).Reaches w ((symCvpProgram c).Running B) ⟨lLt, rg, ct⟩ ⟨lInt, rg, ct⟩) := by
   intro isLeaf
-  have hcodeLen := symCvpProgram_code_length c
-  have hs0 := pstep_lt (w := w) (cat := ct) hB hlen (hcodeLen.symm ▸ hlLt) hiLt
+  have hs0 := Reaches.lt (w := w) (cat := ct) hB hlen hiLt
   simp only [eval_const, eval_reg, hS.r0] at hs0
   rcases eq_or_ne d 0 with rfl | hdpos
   · simp only [Nat.lt_irrefl, ↓reduceIte] at hs0
@@ -3469,7 +2810,7 @@ private theorem symCvp_branch_isLeaf (c : ℕ) {w : List Bool}
       rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength]
       have : g * d < s * d := by nlinarith
       omega
-    have hs1 := pstep_inRead (w := w) (cat := ct) hB hlen (hcodeLen.symm ▸ hlRd) hiRd
+    have hs1 := Reaches.inRead (w := w) (cat := ct) hB hlen hiRd
     have hev :
         (add (reg 5) (mul (reg 22) (reg 0))).eval rg = (d + s + m + n + out + 5) + g * d := by
       simp only [eval_add, eval_mul, eval_reg, hS.r5, h22, hS.r0]
@@ -3498,143 +2839,71 @@ private theorem reaches_valDepth (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
           ⟨L_valDepth, rg, cat⟩ ⟨L_rej, rg', cat⟩ ∧
         (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30) := by
   intro P
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   let offD := d + s + m + n + out + 5
-  have hinner : ∀ g < s, ∀ (rgG : List ℕ) (ct : List Bool),
-      (∀ x ∈ rgG, x ≤ B) → rgG.length = 30 → rgG.getD 22 0 = g → SetupRegs d s m n out rgG →
-      ((∀ j, j + 1 < d → w.getD (offD + g * d + (j + 1)) false = true →
-          w.getD (offD + g * d + j) false = true) ∧
-        ∃ rg1, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-          ⟨L_valDepth + 2, rgG, ct⟩ ⟨L_valDepth + 7, rg1, ct⟩ ∧
-          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧ (∀ i ≤ 22, rg1.getD i 0 = rgG.getD i 0)) ∨
-      ((¬ ∀ j, j + 1 < d → w.getD (offD + g * d + (j + 1)) false = true →
-          w.getD (offD + g * d + j) false = true) ∧
-        ∃ rg1, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-          ⟨L_valDepth + 2, rgG, ct⟩ ⟨L_rej, rg1, ct⟩ ∧
-          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30) := by
-    intro g hg rgG ct hBG hlenG h22G hSG
-    obtain ⟨hs2, hB0, hlen0, h0_ne, h0_23⟩ := symCvp_assign_step c (cat := ct) hBG hlenG
-      (by decide) (codeAt_sym_valDepth c 2 (by decide)) rfl (Nat.zero_le _)
-    let rg0 := rgG.set 23 0
-    have h0_lt23 : ∀ i < 23, rg0.getD i 0 = rgG.getD i 0 := fun i hi => h0_ne i (by omega)
-    have hloop : ∀ (rem j : ℕ) (rgJ : List ℕ),
-        j + rem = d - 1 → (∀ x ∈ rgJ, x ≤ B) → rgJ.length = 30 →
-        (∀ i ≤ 22, rgJ.getD i 0 = rgG.getD i 0) → rgJ.getD 23 0 = j →
-        ((∀ j', j ≤ j' → j' + 1 < d → w.getD (offD + g * d + (j' + 1)) false = true →
-            w.getD (offD + g * d + j') false = true) ∧
-          ∃ rg1, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valDepth + 3, rgJ, ct⟩ ⟨L_valDepth + 7, rg1, ct⟩ ∧
-            (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧ (∀ i ≤ 22, rg1.getD i 0 = rgG.getD i 0)) ∨
-        ((¬ ∀ j', j ≤ j' → j' + 1 < d → w.getD (offD + g * d + (j' + 1)) false = true →
-            w.getD (offD + g * d + j') false = true) ∧
-          ∃ rg1, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valDepth + 3, rgJ, ct⟩ ⟨L_rej, rg1, ct⟩ ∧
-            (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30) := by
-      intro rem
-      induction rem with
-      | zero =>
-        intro j rgJ hj hBJ hlenJ hle22 h23J
-        have hS' : SetupRegs d s m n out rgJ :=
-          hSG.of_eq (k := 23) (by omega) (fun i hi => hle22 i (by omega))
-        have hs3 := pstep_lt (w := w) (cat := ct) hBJ hlenJ (by rw [hcodeLen]; decide)
-          (codeAt_sym_valDepth c 3 (by decide))
-        have hnlt : ¬ j + 1 < d := by omega
-        simp only [eval_add, eval_reg, eval_const, h23J, hS'.r0, hnlt, ↓reduceIte] at hs3
-        exact Or.inl ⟨fun j' h1 h2 => by omega, rgJ, hs3, hBJ, hlenJ, hle22⟩
-      | succ rem ih =>
-        intro j rgJ hj hBJ hlenJ hle22 h23J
-        have hlt : j + 1 < d := by omega
-        have hS' := hSG.of_le22 hle22
-        have h22' : rgJ.getD 22 0 = g := (hle22 22 le_rfl).trans h22G
-        have hs3 := pstep_lt (w := w) (cat := ct) hBJ hlenJ (by rw [hcodeLen]; decide)
-          (codeAt_sym_valDepth c 3 (by decide))
-        simp only [eval_add, eval_reg, eval_const, h23J, hS'.r0, hlt, ↓reduceIte] at hs3
-        have hltW1 : offD + g * d + (j + 1) < w.length := by
-          rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offD]
-          have : g * d + (j + 1) < s * d := by nlinarith
-          omega
-        have hltW0 : offD + g * d + j < w.length := by omega
-        have hs4 := pstep_inRead (w := w) (cat := ct) hBJ hlenJ (by rw [hcodeLen]; decide)
-          (codeAt_sym_valDepth c 4 (by decide))
-        have heval4 : (add (add (reg 5) (mul (reg 22) (reg 0))) (add (reg 23) (const 1))).eval rgJ =
-            offD + g * d + (j + 1) := by
-          simp only [eval_add, eval_mul, eval_reg, eval_const, hS'.r5, h22', hS'.r0, h23J, offD]
-        rw [heval4, List.getElem?_eq_getElem hltW1] at hs4
-        have hnext : (w.getD (offD + g * d + (j + 1)) false = true →
-            w.getD (offD + g * d + j) false = true) →
-            (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-              ⟨L_valDepth + 3, rgJ, ct⟩ ⟨L_valDepth + 6, rgJ, ct⟩ →
-            ((∀ j', j ≤ j' → j' + 1 < d → w.getD (offD + g * d + (j' + 1)) false = true →
-                w.getD (offD + g * d + j') false = true) ∧
-              ∃ rg1, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-                ⟨L_valDepth + 3, rgJ, ct⟩ ⟨L_valDepth + 7, rg1, ct⟩ ∧
-                (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧
-                (∀ i ≤ 22, rg1.getD i 0 = rgG.getD i 0)) ∨
-            ((¬ ∀ j', j ≤ j' → j' + 1 < d → w.getD (offD + g * d + (j' + 1)) false = true →
-                w.getD (offD + g * d + j') false = true) ∧
-              ∃ rg1, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-                ⟨L_valDepth + 3, rgJ, ct⟩ ⟨L_rej, rg1, ct⟩ ∧
-                (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30) := fun hok hto6 => by
-          have hs6 := pstep_assign (w := w) (cat := ct) hBJ hlenJ (by rw [hcodeLen]; decide)
-            (codeAt_sym_valDepth c 6 (by decide))
-          simp only [eval_add, eval_reg, eval_const, h23J] at hs6
-          let rgN := rgJ.set 23 (j + 1)
-          have hN_le22 : ∀ i ≤ 22, rgN.getD i 0 = rgG.getD i 0 := fun i hi => by
-            simp only [rgN, List.getD_set_ne (show 23 ≠ i by omega)]
-            exact hle22 i hi
-          rcases ih (j + 1) rgN (by omega) (mem_set_le hBJ (by omega)) (by simp [rgN, hlenJ])
-              hN_le22 (by simp [rgN, List.getD_eq_getElem?_getD, hlenJ]) with
-            ⟨hAll, rg1, htail, hB1, hlen1, hreg1⟩ | ⟨hnAll, rg1, htail, hB1, hlen1⟩
-          · refine Or.inl ⟨fun j' hjj hjd => ?_, rg1, (hto6.trans hs6).trans htail, hB1, hlen1,
-              hreg1⟩
-            rcases eq_or_lt_of_le hjj with rfl | hgt
-            · exact hok
-            · exact hAll j' (by omega) hjd
-          · exact Or.inr ⟨fun h => hnAll fun j' h1 h2 => h j' (by omega) h2, rg1,
-              (hto6.trans hs6).trans htail, hB1, hlen1⟩
-        cases hb1 : w[offD + g * d + (j + 1)]'hltW1 with
-        | false =>
-          simp only [hb1] at hs4
-          exact hnext (by simp [List.getD_eq_getElem?_getD, hltW1, hb1]) (hs3.trans hs4)
-        | true =>
-          simp only [hb1] at hs4
-          have hs5 := pstep_inRead (w := w) (cat := ct) hBJ hlenJ (by rw [hcodeLen]; decide)
-            (codeAt_sym_valDepth c 5 (by decide))
-          have heval5 : (add (add (reg 5) (mul (reg 22) (reg 0))) (reg 23)).eval rgJ =
-              offD + g * d + j := by
-            simp only [eval_add, eval_mul, eval_reg, hS'.r5, h22', hS'.r0, h23J, offD]
-          rw [heval5, List.getElem?_eq_getElem hltW0] at hs5
-          cases hb0 : w[offD + g * d + j]'hltW0 with
-          | true =>
-            simp only [hb0] at hs5
-            exact hnext (fun _ => by simp [List.getD_eq_getElem?_getD, hltW0, hb0])
-              ((hs3.trans hs4).trans hs5)
-          | false =>
-            simp only [hb0] at hs5
-            refine Or.inr ⟨fun hall => ?_, rgJ, (hs3.trans hs4).trans hs5, hBJ, hlenJ⟩
-            have hcontra := hall j le_rfl hlt (by simp [List.getD_eq_getElem?_getD, hltW1, hb1])
-            simp [List.getD_eq_getElem?_getD, hltW0, hb0] at hcontra
-    rcases hloop (d - 1) 0 rg0 (Nat.zero_add _) (mem_set_le hBG (Nat.zero_le _))
-        (by simp [rg0, hlenG]) (fun i hi => h0_lt23 i (by omega))
-        (by simp [rg0, List.getD_eq_getElem?_getD, hlenG]) with
-      ⟨hAll, rg1, htail, hB1, hlen1, hreg1⟩ | ⟨hnAll, rg1, htail, hB1, hlen1⟩
-    · exact Or.inl ⟨fun j hj => hAll j (Nat.zero_le _) hj, rg1, hs2.trans htail, hB1, hlen1, hreg1⟩
-    · exact Or.inr ⟨fun h => hnAll fun j _ hj => h j hj, rg1, hs2.trans htail, hB1, hlen1⟩
-  rcases preaches_forLoop_or_rej (P := symCvpProgram c) (w := w) (B := B)
-      (lInit := L_valDepth) (lHead := L_valDepth + 1) (lBody := L_valDepth + 2)
-      (lInc := L_valDepth + 7) (lExit := L_valLeaf) (lRej := L_rej) (idxReg := 22) (bound := s)
-      (boundE := reg 1) (by rw [hcodeLen]; decide) (by rw [hcodeLen]; decide)
-      (by rw [hcodeLen]; decide) (codeAt_sym_valDepth c 0 (by decide))
-      (codeAt_sym_valDepth c 1 (by decide)) (codeAt_sym_valDepth c 7 (by decide))
-      (by simp [symCvpProgram]) hsB (SetupRegs d s m n out)
-      (fun _ _ heq h => h.of_eq (by omega) heq) (fun _ h => h.r1)
-      (fun g => ∀ j, j + 1 < d → w.getD (offD + g * d + (j + 1)) false = true →
-        w.getD (offD + g * d + j) false = true)
-      hinner
-      rg cat hB hlen hS with
-    ⟨hAll, rg', hrun, hB', hlen', hreg'⟩ | ⟨hnAll, rg', hrun, hB', hlen'⟩
-  · exact Or.inl ⟨hAll, rg', hrun, hB', hlen', hS.of_eq (by omega) hreg'⟩
-  · exact Or.inr ⟨hnAll, rg', hrun, hB', hlen'⟩
+  exact Reaches.forLoop_or_rej_init (P := symCvpProgram c) (w := w) (B := B)
+    (lInit := L_valDepth) (lHead := L_valDepth + 1) (lBody := L_valDepth + 2)
+    (lInc := L_valDepth + 7) (lExit := L_valLeaf) (lRej := L_rej) (idxReg := 22) (bound := s)
+    (lhsE := reg 22) (rhsE := reg 1) (codeAt_sym_valDepth c 0 (by decide))
+    (codeAt_sym_valDepth c 1 (by decide)) (codeAt_sym_valDepth c 7 (by decide))
+    (by simp [symCvpProgram]) hsB
+    (fun _ => SetupRegs d s m n out) (fun _ _ _ h => h.of_set (by decide))
+    (fun _ _ _ h22 hS' => by simp only [eval_reg, h22, hS'.r1])
+    (fun g => ∀ j, j + 1 < d → w.getD (offD + g * d + (j + 1)) false = true →
+      w.getD (offD + g * d + j) false = true) cat
+    (fun g hg rgG hBG hlenG h22G hSG => by
+      rcases Reaches.forLoop_or_rej_init (P := symCvpProgram c) (w := w) (B := B)
+          (lInit := L_valDepth + 2) (lHead := L_valDepth + 3) (lBody := L_valDepth + 4)
+          (lInc := L_valDepth + 6) (lExit := L_valDepth + 7) (lRej := L_rej)
+          (idxReg := 23) (bound := d - 1) (lhsE := add (reg 23) (const 1)) (rhsE := reg 0)
+          (codeAt_sym_valDepth c 2 (by decide)) (codeAt_sym_valDepth c 3 (by decide))
+          (codeAt_sym_valDepth c 6 (by decide)) (by simp [symCvpProgram]) (by omega)
+          (fun _ rg' => SetupRegs d s m n out rg' ∧ rg'.getD 22 0 = g)
+          (fun _ _ _ ⟨h1, h2⟩ => ⟨h1.of_set (by decide), (List.getD_set_ne (by decide)).trans h2⟩)
+          (fun _ _ _ h23 ⟨h1, _⟩ => by
+            simp only [eval_add, eval_reg, eval_const, h23, h1.r0]; omega)
+          (fun j => w.getD (offD + g * d + (j + 1)) false = true →
+            w.getD (offD + g * d + j) false = true) cat
+          (fun j hj rgJ hBJ hlenJ h23J ⟨hSJ, h22J⟩ => by
+            have hltW1 : offD + g * d + (j + 1) < w.length := by
+              rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offD]
+              have : g * d + (j + 1) < s * d := symCvp_mul_add_lt hg (by omega)
+              omega
+            have hltW0 : offD + g * d + j < w.length := by omega
+            have hs4 := Reaches.inRead (w := w) (cat := cat) hBJ hlenJ
+              (codeAt_sym_valDepth c 4 (by decide))
+            have heval4 :
+                (add (add (reg 5) (mul (reg 22) (reg 0))) (add (reg 23) (const 1))).eval rgJ =
+                offD + g * d + (j + 1) := by
+              simp only [eval_add, eval_mul, eval_reg, eval_const, hSJ.r5, h22J, hSJ.r0, h23J, offD]
+            rw [heval4, List.getElem?_eq_getElem hltW1] at hs4
+            cases hb1 : w[offD + g * d + (j + 1)]'hltW1 with
+            | false =>
+              simp only [hb1] at hs4
+              exact Or.inl ⟨by simp [List.getD_eq_getElem?_getD, hltW1, hb1], rgJ, hs4, hBJ, hlenJ,
+                h23J, hSJ, h22J⟩
+            | true =>
+              simp only [hb1] at hs4
+              have hs5 := Reaches.inRead (w := w) (cat := cat) hBJ hlenJ
+                (codeAt_sym_valDepth c 5 (by decide))
+              have heval5 : (add (add (reg 5) (mul (reg 22) (reg 0))) (reg 23)).eval rgJ =
+                  offD + g * d + j := by
+                simp only [eval_add, eval_mul, eval_reg, hSJ.r5, h22J, hSJ.r0, h23J, offD]
+              rw [heval5, List.getElem?_eq_getElem hltW0] at hs5
+              cases hb0 : w[offD + g * d + j]'hltW0 with
+              | true =>
+                simp only [hb0] at hs5
+                exact Or.inl ⟨fun _ => by simp [List.getD_eq_getElem?_getD, hltW0, hb0],
+                  rgJ, hs4.trans hs5, hBJ, hlenJ, h23J, hSJ, h22J⟩
+              | false =>
+                simp only [hb0] at hs5
+                refine Or.inr ⟨fun h => ?_, rgJ, hs4.trans hs5, hBJ, hlenJ⟩
+                have := h (by simp [List.getD_eq_getElem?_getD, hltW1, hb1])
+                simp [List.getD_eq_getElem?_getD, hltW0, hb0] at this)
+          rgG hBG hlenG ⟨hSG, h22G⟩ with
+        ⟨hAll, rg1, hrun1, hB1, hlen1, hS1, h221⟩ | ⟨hnAll, rg1, hrun1, hB1, hlen1⟩
+      · exact Or.inl ⟨fun j hj => hAll j (by omega), rg1, hrun1, hB1, hlen1, h221, hS1⟩
+      · exact Or.inr ⟨fun h => hnAll fun j hj => h j (by omega), rg1, hrun1, hB1, hlen1⟩)
+    rg hB hlen hS
 
 private theorem reaches_valLeaf (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
     (hlenW : w.length = SymCircuitValueInstance.encodedLength d s m n out)
@@ -3654,184 +2923,107 @@ private theorem reaches_valLeaf (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
           ⟨L_valLeaf, rg, cat⟩ ⟨L_rej, rg', cat⟩ ∧
         (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30) := by
   intro offD offL P
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
-  have hbody : ∀ g < s, ∀ rgG ct,
-      (∀ x ∈ rgG, x ≤ B) → rgG.length = 30 → rgG.getD 22 0 = g → SetupRegs d s m n out rgG →
-      let cnt := ((List.range (n + 2)).filter fun t => w.getD (offL + g * (n + 2) + t) false).length
-      let isLeaf := d = 0 ∨ w.getD (offD + g * d) false = false
-      (cnt = (if isLeaf then 1 else 0) ∧ ∃ rg1,
-          (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valLeaf + 2, rgG, ct⟩ ⟨L_valLeaf + 13, rg1, ct⟩ ∧
-          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧ (∀ i ≤ 22, rg1.getD i 0 = rgG.getD i 0)) ∨
-      (cnt ≠ (if isLeaf then 1 else 0) ∧ ∃ rg1,
-          (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valLeaf + 2, rgG, ct⟩ ⟨L_rej, rg1, ct⟩ ∧
-          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30) := by
-    intro g hg rgG ct hBG hlenG h22G hSG cnt isLeaf
-    obtain ⟨hs23, hB4, hlen4, h4_ne, h4_23, h4_24⟩ := symCvp_assign_pair c (cat := ct) (v₁ := 0)
-      (v₂ := 0) hBG hlenG (by decide) (by decide) (codeAt_sym_valLeaf c 2 (by decide))
-      (codeAt_sym_valLeaf c 3 (by decide)) rfl (Nat.zero_le _) rfl (Nat.zero_le _)
-    let r4 := (rgG.set 23 0).set 24 0
-    let pfxCnt (t : ℕ) : ℕ :=
-      ((List.range t).filter fun t' => w.getD (offL + g * (n + 2) + t') false).length
-    have hpfx_le : ∀ t, pfxCnt t ≤ t := fun t =>
-      (List.length_filter_le ..).trans (by simp)
-    have hcount : ∀ (rem t : ℕ) (rgT : List ℕ),
-        t + rem = n + 2 → (∀ x ∈ rgT, x ≤ B) → rgT.length = 30 →
-        (∀ i ≤ 22, rgT.getD i 0 = rgG.getD i 0) →
-        rgT.getD 23 0 = pfxCnt t → rgT.getD 24 0 = t →
-        ∃ rg8, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valLeaf + 4, rgT, ct⟩ ⟨L_valLeaf + 8, rg8, ct⟩ ∧
-          (∀ x ∈ rg8, x ≤ B) ∧ rg8.length = 30 ∧
-          (∀ i ≤ 22, rg8.getD i 0 = rgG.getD i 0) ∧ rg8.getD 23 0 = cnt := by
-      intro rem
-      induction rem with
-      | zero =>
-        intro t rgT ht hBT hlenT hle22 h23T h24T
-        obtain rfl : t = n + 2 := by omega
-        have hST : SetupRegs d s m n out rgT :=
-          hSG.of_eq (k := 23) (by omega) (fun i hi => hle22 i (by omega))
-        have hs4 := pstep_lt (w := w) (cat := ct) hBT hlenT (by rw [hcodeLen]; decide)
-          (codeAt_sym_valLeaf c 4 (by decide))
-        simp only [eval_reg, eval_add, eval_const, h24T, hST.r3, Nat.lt_irrefl, ↓reduceIte] at hs4
-        exact ⟨rgT, hs4, hBT, hlenT, hle22, h23T⟩
-      | succ rem ih =>
-        intro t rgT ht hBT hlenT hle22 h23T h24T
-        have hlt : t < n + 2 := by omega
-        have hST := hSG.of_le22 hle22
-        have h22' : rgT.getD 22 0 = g := (hle22 22 le_rfl).trans h22G
-        have hs4 := pstep_lt (w := w) (cat := ct) hBT hlenT (by rw [hcodeLen]; decide)
-          (codeAt_sym_valLeaf c 4 (by decide))
-        simp only [eval_reg, eval_add, eval_const, h24T, hST.r3, hlt, ↓reduceIte] at hs4
-        have hltW : offL + g * (n + 2) + t < w.length := by
-          rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offL, offD]
-          have : g * (n + 2) + t < s * (n + 2) := by nlinarith
-          omega
-        have hs5 := pstep_inRead (w := w) (cat := ct) hBT hlenT (by rw [hcodeLen]; decide)
-          (codeAt_sym_valLeaf c 5 (by decide))
-        have heval5 : (add (add (reg 6) (mul (reg 22) (add (reg 3) (const 2)))) (reg 24)).eval rgT =
-            offL + g * (n + 2) + t := by
-          simp only [eval_add, eval_mul, eval_reg, eval_const, hST.r6, h22', hST.r3, h24T, offL,
-            offD]
-        rw [heval5, List.getElem?_eq_getElem hltW] at hs5
-        have hnext_c : pfxCnt (t + 1) =
-            pfxCnt t + if w[offL + g * (n + 2) + t]'hltW then 1 else 0 := by
-          simp only [pfxCnt, List.range_succ, List.filter_append, List.length_append,
-            List.filter_cons, List.filter_nil, List.getD_eq_getElem?_getD,
-            List.getElem?_eq_getElem hltW, Option.getD_some]
-          cases w[offL + g * (n + 2) + t]'hltW <;> simp
-        let rg7 := if w[offL + g * (n + 2) + t]'hltW then rgT.set 23 (pfxCnt (t + 1)) else rgT
-        have hto7 : (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valLeaf + 5, rgT, ct⟩ ⟨L_valLeaf + 7, rg7, ct⟩ := by
-          cases hb : w[offL + g * (n + 2) + t]'hltW
-          · simp only [hb] at hs5; simp only [rg7, hb, Bool.false_eq_true, ↓reduceIte]; exact hs5
-          · simp only [hb] at hs5
-            have hs6 := pstep_assign (w := w) (cat := ct) hBT hlenT (by rw [hcodeLen]; decide)
-              (codeAt_sym_valLeaf c 6 (by decide))
-            simp only [eval_add, eval_reg, eval_const, h23T] at hs6
-            have hce : pfxCnt t + 1 = pfxCnt (t + 1) := by simp [hnext_c, hb]
-            rw [hce] at hs6
-            simpa only [rg7, hb, ↓reduceIte] using hs5.trans hs6
-        have hB7 : ∀ x ∈ rg7, x ≤ B := by
-          dsimp only [rg7]; split_ifs
-          · exact mem_set_le hBT ((hpfx_le (t + 1)).trans (by omega))
-          · exact hBT
-        have hlen7 : rg7.length = 30 := by dsimp only [rg7]; split_ifs <;> simp [hlenT]
-        have h7_le22 : ∀ i ≤ 22, rg7.getD i 0 = rgG.getD i 0 := fun i hi => by
-          dsimp only [rg7]; split_ifs
-          · simp only [List.getD_set_ne (show 23 ≠ i by omega),
-              hle22 i hi]
-          · exact hle22 i hi
-        have h7_23 : rg7.getD 23 0 = pfxCnt (t + 1) := by
-          cases hb : w[offL + g * (n + 2) + t]'hltW
-          · simp only [rg7, hb, Bool.false_eq_true, ↓reduceIte, hnext_c, add_zero, h23T]
-          · simp only [rg7, hb, ↓reduceIte, List.getD_set_self (show 23 < rgT.length by omega)]
-        have h7_24 : rg7.getD 24 0 = t := by
-          dsimp only [rg7]; split_ifs
-          · simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 23 ≠ 24 by decide),
-              h24T]
-          · exact h24T
-        have hs7 := pstep_assign (w := w) (cat := ct) hB7 hlen7 (by rw [hcodeLen]; decide)
-          (codeAt_sym_valLeaf c 7 (by decide))
-        simp only [eval_add, eval_reg, eval_const, h7_24] at hs7
-        let rgN := rg7.set 24 (t + 1)
-        obtain ⟨rg8, htail, hB8, hlen8, h8_le22, h8_23⟩ :=
-          ih (t + 1) rgN (by omega) (mem_set_le hB7 (by omega)) (by simp [rgN, hlen7])
-            (fun i hi => by
-              simp [-List.getD_eq_getElem?_getD, rgN, List.getD_set_ne (show 24 ≠ i by omega),
-                h7_le22 i hi])
-            (by
-              simp [-List.getD_eq_getElem?_getD, rgN, List.getD_set_ne (show 24 ≠ 23 by decide),
-                h7_23])
-            (by simp [rgN, List.getD_eq_getElem?_getD, hlen7])
-        exact ⟨rg8, ((hs4.trans hto7).trans hs7).trans htail, hB8, hlen8, h8_le22, h8_23⟩
-    obtain ⟨rg8, hcntRun, hB8, hlen8, h8_le22, h8_23⟩ :=
-      hcount (n + 2) 0 r4 (Nat.zero_add _) hB4 hlen4
-        (fun i hi => h4_ne i (by omega) (by omega))
-        (by simpa only [pfxCnt, List.range_zero, List.filter_nil, List.length_nil] using
-          h4_23 (by decide) (by decide))
-        (h4_24 (by decide))
-    have hpre8 := hs23.trans hcntRun
-    have hS8 := hSG.of_le22 h8_le22
-    have h8_22 : rg8.getD 22 0 = g := (h8_le22 22 le_rfl).trans h22G
-    have hcheckLeaf : (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-        ⟨L_valLeaf + 8, rg8, ct⟩ ⟨L_valLeaf + 10, rg8, ct⟩ → isLeaf →
-        (cnt = (if isLeaf then 1 else 0) ∧ ∃ rg1,
-            (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-              ⟨L_valLeaf + 2, rgG, ct⟩ ⟨L_valLeaf + 13, rg1, ct⟩ ∧
-            (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧ (∀ i ≤ 22, rg1.getD i 0 = rgG.getD i 0)) ∨
-        (cnt ≠ (if isLeaf then 1 else 0) ∧ ∃ rg1,
-            (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-              ⟨L_valLeaf + 2, rgG, ct⟩ ⟨L_rej, rg1, ct⟩ ∧
-            (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30) := fun hto10 his => by
-      have hs10 := pstep_lt (w := w) (cat := ct) hB8 hlen8 (by rw [hcodeLen]; decide)
-        (codeAt_sym_valLeaf c 10 (by decide))
-      simp only [eval_const, eval_reg, h8_23] at hs10
-      by_cases hc1 : cnt = 1
-      · simp only [show 0 < cnt by omega, ↓reduceIte] at hs10
-        have hs11 := pstep_lt (w := w) (cat := ct) hB8 hlen8 (by rw [hcodeLen]; decide)
-          (codeAt_sym_valLeaf c 11 (by decide))
-        simp only [eval_reg, eval_const, h8_23, show cnt < 2 by omega, ↓reduceIte] at hs11
-        exact Or.inl ⟨by simp [his, hc1], rg8, ((hpre8.trans hto10).trans hs10).trans hs11,
-          hB8, hlen8, h8_le22⟩
-      · by_cases hpos : 0 < cnt
-        · simp only [hpos, ↓reduceIte] at hs10
-          have hs11 := pstep_lt (w := w) (cat := ct) hB8 hlen8 (by rw [hcodeLen]; decide)
+  exact Reaches.forLoop_or_rej_init (P := symCvpProgram c) (w := w) (B := B)
+    (lInit := L_valLeaf) (lHead := L_valLeaf + 1) (lBody := L_valLeaf + 2)
+    (lInc := L_valLeaf + 13) (lExit := L_valCA) (lRej := L_rej) (idxReg := 22) (bound := s)
+    (lhsE := reg 22) (rhsE := reg 1) (codeAt_sym_valLeaf c 0 (by decide))
+    (codeAt_sym_valLeaf c 1 (by decide)) (codeAt_sym_valLeaf c 13 (by decide))
+    (by simp [symCvpProgram]) hsB
+    (fun _ => SetupRegs d s m n out) (fun _ _ _ h => h.of_set (by decide))
+    (fun _ _ _ h22 hS' => by simp only [eval_reg, h22, hS'.r1])
+    (fun g => ((List.range (n + 2)).filter fun t => w.getD (offL + g * (n + 2) + t) false).length =
+      if (d = 0 ∨ w.getD (offD + g * d) false = false) then 1 else 0) cat
+    (fun g hg rgG hBG hlenG h22G hSG => by
+      let pfxCnt (t : ℕ) : ℕ :=
+        ((List.range t).filter fun t' => w.getD (offL + g * (n + 2) + t') false).length
+      have hpfx_le : ∀ t, pfxCnt t ≤ t := fun t => (List.length_filter_le ..).trans (by simp)
+      obtain ⟨hs2, hB3, hlen3, h3_ne, h3_23⟩ := Reaches.assign_bound (w := w) (cat := cat) (v := 0)
+        hBG hlenG (codeAt_sym_valLeaf c 2 (by decide)) rfl (Nat.zero_le _)
+      let Inv (t : ℕ) (rgT : List ℕ) (ctT : List Bool) : Prop :=
+        SetupRegs d s m n out rgT ∧ rgT.getD 22 0 = g ∧ rgT.getD 23 0 = pfxCnt t ∧ ctT = cat
+      obtain ⟨rg8, ct8, hcntRun, hB8, hlen8, hS8, h8_22, h8_23, hct8⟩ :=
+        Reaches.forLoop_init (P := symCvpProgram c) (w := w) (B := B)
+          (lInit := L_valLeaf + 3) (lHead := L_valLeaf + 4) (lBody := L_valLeaf + 5)
+          (lInc := L_valLeaf + 7) (lExit := L_valLeaf + 8) (idxReg := 24) (bound := n + 2)
+          (boundE := add (reg 3) (const 2)) (codeAt_sym_valLeaf c 3 (by decide))
+          (codeAt_sym_valLeaf c 4 (by decide)) (codeAt_sym_valLeaf c 7 (by decide))
+          (by simp [symCvpProgram]) hn2B Inv
+          (fun _ _ _ _ ⟨h1, h2, h3, h4⟩ =>
+            ⟨h1.of_set (by decide), (List.getD_set_ne (by decide)).trans h2,
+             (List.getD_set_ne (by decide)).trans h3, h4⟩)
+          (fun _ _ _ _ hI => by simp only [eval_add, eval_reg, eval_const, hI.1.r3])
+          (fun t ht rgT ctT hBT hlenT h24T ⟨hST, h22T, h23T, hctT⟩ => by
+            subst ctT
+            have hltW : offL + g * (n + 2) + t < w.length := by
+              rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offL, offD]
+              have : g * (n + 2) + t < s * (n + 2) := by nlinarith
+              omega
+            have hs5 := Reaches.inRead (w := w) (cat := cat) hBT hlenT
+              (codeAt_sym_valLeaf c 5 (by decide))
+            have heval5 :
+                (add (add (reg 6) (mul (reg 22) (add (reg 3) (const 2)))) (reg 24)).eval rgT =
+                offL + g * (n + 2) + t := by
+              simp only [eval_add, eval_mul, eval_reg, eval_const, hST.r6, h22T, hST.r3, h24T,
+                offL, offD]
+            rw [heval5, List.getElem?_eq_getElem hltW] at hs5
+            have hnext : pfxCnt (t + 1) =
+                pfxCnt t + if w[offL + g * (n + 2) + t]'hltW then 1 else 0 := by
+              simp only [pfxCnt, List.range_succ, List.filter_append, List.length_append,
+                List.filter_cons, List.filter_nil, List.getD_eq_getElem?_getD,
+                List.getElem?_eq_getElem hltW, Option.getD_some]
+              cases w[offL + g * (n + 2) + t]'hltW <;> simp
+            cases hb : w[offL + g * (n + 2) + t]'hltW
+            · simp only [hb] at hs5
+              exact ⟨rgT, cat, hs5, hBT, hlenT, h24T, hST, h22T,
+                by simpa only [hnext, hb, Bool.false_eq_true, ↓reduceIte, add_zero] using h23T, rfl⟩
+            · simp only [hb] at hs5
+              obtain ⟨hs6, hB6, hlen6, h6_ne, h6_23⟩ := Reaches.assign_bound (w := w) (cat := cat)
+                (v := pfxCnt (t + 1)) hBT hlenT (codeAt_sym_valLeaf c 6 (by decide))
+                (by simp only [eval_add, eval_reg, eval_const, h23T, hnext, hb, ↓reduceIte])
+                ((hpfx_le (t + 1)).trans (by omega))
+              exact ⟨rgT.set 23 (pfxCnt (t + 1)), cat, hs5.trans hs6, hB6, hlen6,
+                (h6_ne 24 (by decide)).trans h24T, hST.of_set (by decide),
+                (h6_ne 22 (by decide)).trans h22T, h6_23 (by simp [symCvpProgram]), rfl⟩)
+          (rgG.set 23 0) cat hB3 hlen3
+          ⟨hSG.of_set (by decide), (h3_ne 22 (by decide)).trans h22G,
+           by simpa [pfxCnt] using h3_23 (by simp [symCvpProgram]), rfl⟩
+      subst ct8
+      have hpre8 := hs2.trans hcntRun
+      set cnt := pfxCnt (n + 2)
+      rcases symCvp_branch_isLeaf c hlenW hg (codeAt_sym_valLeaf c 8 (by decide))
+          (codeAt_sym_valLeaf c 9 (by decide)) rg8 cat hB8 hlen8 hS8 h8_22 with
+        ⟨his, hto10⟩ | ⟨hnis, hto12⟩
+      · have hs10 := Reaches.lt (w := w) (cat := cat) hB8 hlen8
+          (codeAt_sym_valLeaf c 10 (by decide))
+        simp only [eval_const, eval_reg, h8_23] at hs10
+        by_cases hc1 : cnt = 1
+        · simp only [show 0 < cnt by omega, ↓reduceIte] at hs10
+          have hs11 := Reaches.lt (w := w) (cat := cat) hB8 hlen8
             (codeAt_sym_valLeaf c 11 (by decide))
-          simp only [eval_reg, eval_const, h8_23, show ¬ cnt < 2 by omega, ↓reduceIte] at hs11
-          exact Or.inr ⟨by simp [his, hc1], rg8, ((hpre8.trans hto10).trans hs10).trans hs11,
-            hB8, hlen8⟩
-        · simp only [hpos, ↓reduceIte] at hs10
-          exact Or.inr ⟨by simp [his, hc1], rg8, (hpre8.trans hto10).trans hs10, hB8, hlen8⟩
-    rcases symCvp_branch_isLeaf c hlenW hg (by decide) (by decide)
-        (codeAt_sym_valLeaf c 8 (by decide)) (codeAt_sym_valLeaf c 9 (by decide))
-        rg8 ct hB8 hlen8 hS8 h8_22 with ⟨his, hto10⟩ | ⟨hnis, hto12⟩
-    · exact hcheckLeaf hto10 his
-    · have hs12 := pstep_lt (w := w) (cat := ct) hB8 hlen8 (by rw [hcodeLen]; decide)
-        (codeAt_sym_valLeaf c 12 (by decide))
-      simp only [eval_const, eval_reg, h8_23] at hs12
-      by_cases hc0 : cnt = 0
-      · simp only [show ¬ 0 < cnt by omega, ↓reduceIte] at hs12
-        exact Or.inl ⟨by simp [isLeaf, offD, hnis, hc0], rg8, (hpre8.trans hto12).trans hs12,
-          hB8, hlen8, h8_le22⟩
-      · simp only [show 0 < cnt by omega, ↓reduceIte] at hs12
-        exact Or.inr ⟨by simp [isLeaf, offD, hnis, hc0], rg8, (hpre8.trans hto12).trans hs12,
-          hB8, hlen8⟩
-  rcases preaches_forLoop_or_rej (P := symCvpProgram c) (w := w) (B := B)
-      (lInit := L_valLeaf) (lHead := L_valLeaf + 1) (lBody := L_valLeaf + 2)
-      (lInc := L_valLeaf + 13) (lExit := L_valCA) (lRej := L_rej) (idxReg := 22) (bound := s)
-      (boundE := reg 1) (by rw [hcodeLen]; decide) (by rw [hcodeLen]; decide)
-      (by rw [hcodeLen]; decide) (codeAt_sym_valLeaf c 0 (by decide))
-      (codeAt_sym_valLeaf c 1 (by decide)) (codeAt_sym_valLeaf c 13 (by decide))
-      (by simp [symCvpProgram]) hsB (SetupRegs d s m n out)
-      (fun _ _ heq h => h.of_eq (by omega) heq) (fun _ h => h.r1)
-      (fun g => ((List.range (n + 2)).filter fun t =>
-          w.getD (offL + g * (n + 2) + t) false).length =
-        if (d = 0 ∨ w.getD (offD + g * d) false = false) then 1 else 0)
-      hbody rg cat hB hlen hS with
-    ⟨hAll, rg', hrun, hB', hlen', hreg'⟩ | ⟨hnAll, rg', hrun, hB', hlen'⟩
-  · exact Or.inl ⟨hAll, rg', hrun, hB', hlen', hS.of_eq (by omega) hreg'⟩
-  · exact Or.inr ⟨hnAll, rg', hrun, hB', hlen'⟩
+          simp only [eval_reg, eval_const, h8_23, show cnt < 2 by omega, ↓reduceIte] at hs11
+          exact Or.inl ⟨by dsimp only [offD]; rw [ite_eq_left his]; exact hc1, rg8,
+            ((hpre8.trans hto10).trans hs10).trans hs11, hB8, hlen8, h8_22, hS8⟩
+        · by_cases hpos : 0 < cnt
+          · simp only [hpos, ↓reduceIte] at hs10
+            have hs11 := Reaches.lt (w := w) (cat := cat) hB8 hlen8
+              (codeAt_sym_valLeaf c 11 (by decide))
+            simp only [eval_reg, eval_const, h8_23, show ¬ cnt < 2 by omega, ↓reduceIte] at hs11
+            exact Or.inr ⟨by dsimp only [offD]; rw [ite_eq_left his]; exact hc1, rg8,
+              ((hpre8.trans hto10).trans hs10).trans hs11, hB8, hlen8⟩
+          · simp only [hpos, ↓reduceIte] at hs10
+            exact Or.inr ⟨by dsimp only [offD]; rw [ite_eq_left his]; exact hc1, rg8,
+              (hpre8.trans hto10).trans hs10, hB8, hlen8⟩
+      · have hs12 := Reaches.lt (w := w) (cat := cat) hB8 hlen8
+          (codeAt_sym_valLeaf c 12 (by decide))
+        simp only [eval_const, eval_reg, h8_23] at hs12
+        by_cases hc0 : cnt = 0
+        · simp only [show ¬ 0 < cnt by omega, ↓reduceIte] at hs12
+          exact Or.inl ⟨by dsimp only [offD]; rw [ite_eq_right hnis]; exact hc0, rg8,
+            (hpre8.trans hto12).trans hs12, hB8, hlen8, h8_22, hS8⟩
+        · simp only [show 0 < cnt by omega, ↓reduceIte] at hs12
+          exact Or.inr ⟨by dsimp only [offD]; rw [ite_eq_right hnis]; exact hc0, rg8,
+            (hpre8.trans hto12).trans hs12, hB8, hlen8⟩)
+    rg hB hlen hS
 
 /-- Gate-level validity predicate checked by `valCABlock` for gate `g < s`. -/
 private def ValidCAAt (w : List Bool) (d s m n out g : ℕ) : Prop :=
@@ -3864,23 +3056,15 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
     (ValidCAAt w d s m n out g ∧ ∃ rg1,
         (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
           ⟨L_valCA + 12, rgG, ct⟩ ⟨L_valCA + 38, rg1, ct⟩ ∧
-        (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧ (∀ i ≤ 22, rg1.getD i 0 = rgG.getD i 0)) ∨
+        (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧ rg1.getD 22 0 = g ∧ SetupRegs d s m n out rg1) ∨
     (¬ ValidCAAt w d s m n out g ∧ ∃ rg1,
         (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
           ⟨L_valCA + 12, rgG, ct⟩ ⟨L_rej, rg1, ct⟩ ∧
         (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30) := by
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   let offD := d + s + m + n + out + 5
   let offL := offD + s * d
   let offC := offL + s * (n + 2)
   let offA := offC + s * m * s
-  obtain ⟨hs123, hB14, hlen14, h14_ne, h14_23, h14_24⟩ := symCvp_assign_pair c (cat := ct)
-    (v₁ := 0) (v₂ := 0) hBG hlenG (by decide) (by decide) (codeAt_sym_valCA c 12 (by decide))
-    (codeAt_sym_valCA c 13 (by decide)) rfl (Nat.zero_le _) rfl (Nat.zero_le _)
-  let r14 := (rgG.set 23 0).set 24 0
-  obtain ⟨hs14, hB15, hlen15, h15_ne, h15_25⟩ := symCvp_assign_step c (cat := ct) (v := 0) hB14
-    hlen14 (by decide) (codeAt_sym_valCA c 14 (by decide)) rfl (Nat.zero_le _)
-  let r15 := r14.set 25 0
   let slotAny (p : ℕ) : Bool :=
     (List.range s).any fun h => w.getD (offC + (g * m + p) * s + h) false
   let pfxDeg (p : ℕ) : ℕ := ((List.range p).filter slotAny).length
@@ -3889,573 +3073,310 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
     (∀ h < s, w.getD (offC + (g * m + p) * s + h) false = true →
       ∀ j < d, w.getD (offD + h * d + j) false = true →
         j + 1 < d ∧ w.getD (offD + g * d + (j + 1)) false = true)
-  -- Inner `p` loop from L_valCA + 15 to L_valCA + 34 (or L_rej)
-  have hploop : ∀ (rem p : ℕ) (rgP : List ℕ),
-      p + rem = m → (∀ x ∈ rgP, x ≤ B) → rgP.length = 30 →
-      (∀ i ≤ 22, rgP.getD i 0 = rgG.getD i 0) →
-      rgP.getD 23 0 = (if ∃ q < p, slotAny q = false then 1 else 0) →
-      rgP.getD 24 0 = pfxDeg p → rgP.getD 25 0 = p →
-      ((∀ q, p ≤ q → q < m → SlotOk q ∧
-          ((∃ r < q, slotAny r = false) → slotAny q = false)) ∧
-        ∃ rg34, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-          ⟨L_valCA + 15, rgP, ct⟩ ⟨L_valCA + 34, rg34, ct⟩ ∧
-          (∀ x ∈ rg34, x ≤ B) ∧ rg34.length = 30 ∧
-          (∀ i ≤ 22, rg34.getD i 0 = rgG.getD i 0) ∧
-          rg34.getD 24 0 = pfxDeg m) ∨
-      ((¬ ∀ q, p ≤ q → q < m → SlotOk q ∧
-          ((∃ r < q, slotAny r = false) → slotAny q = false)) ∧
-        ∃ rgR, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-          ⟨L_valCA + 15, rgP, ct⟩ ⟨L_rej, rgR, ct⟩ ∧
-          (∀ x ∈ rgR, x ≤ B) ∧ rgR.length = 30) := by
-    intro rem
-    induction rem with
-    | zero =>
-      intro p rgP hp hBP hlenP hle22 _ h24P h25P
-      have hpm : p = m := by omega
-      rw [hpm] at h24P h25P
-      have hSP : SetupRegs d s m n out rgP :=
-        hSG.of_eq (k := 23) (by omega) (fun i hi => hle22 i (by omega))
-      have hs15 := pstep_lt (w := w) (cat := ct) hBP hlenP (by rw [hcodeLen]; decide)
-        (codeAt_sym_valCA c 15 (by decide))
-      simp only [eval_reg, h25P, hSP.r2, Nat.lt_irrefl, ↓reduceIte] at hs15
-      exact Or.inl ⟨fun q h1 h2 => by omega, rgP, hs15, hBP, hlenP, hle22, h24P⟩
-    | succ rem ih =>
-      intro p rgP hp hBP hlenP hle22 h23P h24P h25P
-      have hpm : p < m := by omega
-      have hSP : SetupRegs d s m n out rgP :=
-        hSG.of_eq (k := 23) (by omega) (fun i hi => hle22 i (by omega))
-      have hs15 := pstep_lt (w := w) (cat := ct) hBP hlenP (by rw [hcodeLen]; decide)
-        (codeAt_sym_valCA c 15 (by decide))
-      simp only [eval_reg, h25P, hSP.r2, hpm, ↓reduceIte] at hs15
-      obtain ⟨hs167, hB18, hlen18, h18_ne, h18_26, h18_27⟩ := symCvp_assign_pair c (cat := ct)
-        (v₁ := 0) (v₂ := 0) hBP hlenP (by decide) (by decide) (codeAt_sym_valCA c 16 (by decide))
-        (codeAt_sym_valCA c 17 (by decide)) rfl (Nat.zero_le _) rfl (Nat.zero_le _)
-      let r18 := (rgP.set 26 0).set 27 0
-      let pfxHas (h : ℕ) : Bool :=
-        (List.range h).any fun h' => w.getD (offC + (g * m + p) * s + h') false
-      have hhloop : ∀ (remH h : ℕ) (rgH : List ℕ),
-          h + remH = s → (∀ x ∈ rgH, x ≤ B) → rgH.length = 30 →
-          (∀ i ≤ 25, rgH.getD i 0 = rgP.getD i 0) →
-          rgH.getD 26 0 = (if pfxHas h then 1 else 0) → rgH.getD 27 0 = h →
-          (((List.range h).filter fun h' => w.getD (offC + (g * m + p) * s + h') false).length
-              ≤ 1) →
-          ((∀ h', h ≤ h' → h' < s →
-              w.getD (offC + (g * m + p) * s + h') false = true →
-              (¬ ∃ r < p, slotAny r = false) ∧
-              (∀ h'' < h', w.getD (offC + (g * m + p) * s + h'') false = false) ∧
-              (∀ j < d, w.getD (offD + h' * d + j) false = true →
-                j + 1 < d ∧ w.getD (offD + g * d + (j + 1)) false = true)) ∧
-            ∃ rg30, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-              ⟨L_valCA + 18, rgH, ct⟩ ⟨L_valCA + 30, rg30, ct⟩ ∧
-              (∀ x ∈ rg30, x ≤ B) ∧ rg30.length = 30 ∧
-              (∀ i ≤ 25, rg30.getD i 0 = rgP.getD i 0) ∧
-              rg30.getD 26 0 = (if slotAny p then 1 else 0)) ∨
-          ((∃ h', h ≤ h' ∧ h' < s ∧
-              w.getD (offC + (g * m + p) * s + h') false = true ∧
-              ((∃ r < p, slotAny r = false) ∨
-                (∃ h'' < h', w.getD (offC + (g * m + p) * s + h'') false = true) ∨
-                ¬ ∀ j < d, w.getD (offD + h' * d + j) false = true →
-                  j + 1 < d ∧ w.getD (offD + g * d + (j + 1)) false = true)) ∧
-            ∃ rgR, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-              ⟨L_valCA + 18, rgH, ct⟩ ⟨L_rej, rgR, ct⟩ ∧
-              (∀ x ∈ rgR, x ≤ B) ∧ rgR.length = 30) := by
-        intro remH
-        induction remH with
-        | zero =>
-          intro h rgH hh hBH hlenH hle25 h26H h27H _
-          have hhs : h = s := by omega
-          rw [hhs] at h26H h27H
-          have hSH : SetupRegs d s m n out rgH :=
-            hSP.of_eq (k := 26) (by omega) (fun i hi => hle25 i (by omega))
-          have hs18 := pstep_lt (w := w) (cat := ct) hBH hlenH (by rw [hcodeLen]; decide)
-            (codeAt_sym_valCA c 18 (by decide))
-          simp only [eval_reg, h27H, hSH.r1, Nat.lt_irrefl, ↓reduceIte] at hs18
-          exact Or.inl ⟨fun _ h1 h2 => by omega, rgH, hs18, hBH, hlenH, hle25, h26H⟩
-        | succ remH ihH =>
-          intro h rgH hh hBH hlenH hle25 h26H h27H hflt1
-          have hhs : h < s := by omega
-          have hSH : SetupRegs d s m n out rgH :=
-            hSP.of_eq (k := 26) (by omega) (fun i hi => hle25 i (by omega))
-          have h22H : rgH.getD 22 0 = g :=
-            ((hle25 22 (by omega)).trans (hle22 22 le_rfl)).trans h22G
-          have h23H : rgH.getD 23 0 = (if ∃ q < p, slotAny q = false then 1 else 0) :=
-            (hle25 23 (by omega)).trans h23P
-          have h25H : rgH.getD 25 0 = p := (hle25 25 le_rfl).trans h25P
-          have hs18 := pstep_lt (w := w) (cat := ct) hBH hlenH (by rw [hcodeLen]; decide)
-            (codeAt_sym_valCA c 18 (by decide))
-          simp only [eval_reg, h27H, hSH.r1, hhs, ↓reduceIte] at hs18
-          have hltC : offC + (g * m + p) * s + h < w.length := by
-            rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offC, offL, offD]
-            have h1 : g * m + p < s * m := by
-              calc g * m + p < g * m + m := Nat.add_lt_add_left hpm _
-                _ = (g + 1) * m := by rw [Nat.succ_mul]
-                _ ≤ s * m := Nat.mul_le_mul_right m hg
-            have h2 : (g * m + p) * s + h < s * m * s := by
-              calc (g * m + p) * s + h < (g * m + p) * s + s := Nat.add_lt_add_left hhs _
-                _ = (g * m + p + 1) * s := by rw [Nat.succ_mul]
-                _ ≤ s * m * s := Nat.mul_le_mul_right s h1
-            omega
-          have hs19 := pstep_inRead (w := w) (cat := ct) hBH hlenH (by rw [hcodeLen]; decide)
-            (codeAt_sym_valCA c 19 (by decide))
-          have heval19 :
-              (add (add (reg 7) (mul (add (mul (reg 22) (reg 2)) (reg 25)) (reg 1)))
-                (reg 27)).eval rgH = offC + (g * m + p) * s + h := by
-            simp only [eval_add, eval_mul, eval_reg, hSH.r7, h22H, hSH.r2, h25H, hSH.r1,
-              h27H, offC, offL, offD]
-          rw [heval19, List.getElem?_eq_getElem hltC] at hs19
-          cases hcb : w[offC + (g * m + p) * s + h]'hltC with
-          | false =>
-            simp only [hcb] at hs19
-            have hs29 := pstep_assign (w := w) (cat := ct) hBH hlenH (by rw [hcodeLen]; decide)
-              (codeAt_sym_valCA c 29 (by decide))
-            simp only [eval_add, eval_reg, eval_const, h27H] at hs29
-            let rgN := rgH.set 27 (h + 1)
-            have hpfxN : pfxHas (h + 1) = pfxHas h := by
-              simp [pfxHas, List.range_succ, List.getD_eq_getElem?_getD, hltC, hcb]
-            have hfltN : ((List.range (h + 1)).filter fun h' =>
-                w.getD (offC + (g * m + p) * s + h') false).length ≤ 1 := by
-              simpa [List.range_succ, List.filter_append, List.getD_eq_getElem?_getD,
-                hltC, hcb] using hflt1
-            rcases ihH (h + 1) rgN (by omega) (mem_set_le hBH (by omega)) (by simp [rgN, hlenH])
-                (fun i hi => by
-                  simp [-List.getD_eq_getElem?_getD, rgN,
-                    List.getD_set_ne (show 27 ≠ i by omega), hle25 i hi])
-                (by
-                  simp [-List.getD_eq_getElem?_getD, rgN,
-                    List.getD_set_ne (show 27 ≠ 26 by decide), h26H, hpfxN])
-                (by simp [rgN, List.getD_eq_getElem?_getD, hlenH]) hfltN with
-              ⟨hAll, rg30, htail, hB30, hlen30, h30_le, h30_26⟩ | ⟨hEx, rgR, htail, hBR, hlenR⟩
-            · refine Or.inl ⟨fun h' hh' h's htr => ?_, rg30,
-                ((hs18.trans hs19).trans hs29).trans htail, hB30, hlen30, h30_le, h30_26⟩
-              rcases eq_or_lt_of_le hh' with rfl | hgt
-              · simp [List.getD_eq_getElem?_getD, hltC, hcb] at htr
-              · exact hAll h' (by omega) h's htr
-            · rcases hEx with ⟨h', hh', h's, htr, hbad⟩
-              exact Or.inr ⟨⟨h', by omega, h's, htr, hbad⟩, rgR,
-                ((hs18.trans hs19).trans hs29).trans htail, hBR, hlenR⟩
-          | true =>
-            simp only [hcb] at hs19
-            have hcbD : w.getD (offC + (g * m + p) * s + h) false = true := by
-              simp [List.getD_eq_getElem?_getD, hltC, hcb]
-            have hs20 := pstep_lt (w := w) (cat := ct) hBH hlenH (by rw [hcodeLen]; decide)
-              (codeAt_sym_valCA c 20 (by decide))
-            simp only [eval_const, eval_reg, h23H] at hs20
-            by_cases hseen : ∃ q < p, slotAny q = false
-            · simp only [hseen, ↓reduceIte, Nat.zero_lt_one] at hs20
-              exact Or.inr ⟨⟨h, le_rfl, hhs, hcbD, Or.inl hseen⟩, rgH,
-                (hs18.trans hs19).trans hs20, hBH, hlenH⟩
-            · simp only [hseen, ↓reduceIte, Nat.lt_irrefl] at hs20
-              have hs21 := pstep_lt (w := w) (cat := ct) hBH hlenH (by rw [hcodeLen]; decide)
-                (codeAt_sym_valCA c 21 (by decide))
-              simp only [eval_const, eval_reg, h26H] at hs21
-              cases hprev : pfxHas h with
-              | true =>
-                simp only [hprev, ↓reduceIte, Nat.zero_lt_one] at hs21
-                obtain ⟨h'', hh''m, hh''t⟩ := List.any_eq_true.mp hprev
-                exact Or.inr ⟨⟨h, le_rfl, hhs, hcbD,
-                    Or.inr (Or.inl ⟨h'', List.mem_range.mp hh''m, hh''t⟩)⟩,
-                  rgH, ((hs18.trans hs19).trans hs20).trans hs21, hBH, hlenH⟩
+  obtain ⟨hs123, hB14, hlen14, h14_ne, h14_23, h14_24⟩ := symCvp_assign_pair (w := w) (cat := ct)
+    (v₁ := 0) (v₂ := 0) hBG hlenG (codeAt_sym_valCA c 12 (by decide))
+    (codeAt_sym_valCA c 13 (by decide)) rfl (Nat.zero_le _) rfl (Nat.zero_le _)
+  let PInv (p : ℕ) (rgP : List ℕ) : Prop :=
+    SetupRegs d s m n out rgP ∧ rgP.getD 22 0 = g ∧
+      rgP.getD 23 0 = (if ∃ q < p, slotAny q = false then 1 else 0) ∧ rgP.getD 24 0 = pfxDeg p
+  rcases Reaches.forLoop_or_rej_init (P := symCvpProgram c) (w := w) (B := B)
+      (lInit := L_valCA + 14) (lHead := L_valCA + 15) (lBody := L_valCA + 16)
+      (lInc := L_valCA + 33) (lExit := L_valCA + 34) (lRej := L_rej) (idxReg := 25) (bound := m)
+      (lhsE := reg 25) (rhsE := reg 2) (codeAt_sym_valCA c 14 (by decide))
+      (codeAt_sym_valCA c 15 (by decide)) (codeAt_sym_valCA c 33 (by decide))
+      (by simp [symCvpProgram])
+      (by omega) PInv
+      (fun _ _ _ ⟨h1, h2, h3, h4⟩ =>
+        ⟨h1.of_set (by decide), (List.getD_set_ne (by decide)).trans h2,
+         (List.getD_set_ne (by decide)).trans h3, (List.getD_set_ne (by decide)).trans h4⟩)
+      (fun _ _ _ h25 ⟨h1, _⟩ => by simp only [eval_reg, h25, h1.r2])
+      (fun p => SlotOk p ∧ ((∃ r < p, slotAny r = false) → slotAny p = false)) ct
+      (fun p hpm rgP hBP hlenP h25P hPI => by
+        obtain ⟨hs16, hB17, hlen17, h17_ne, h17_26⟩ := Reaches.assign_bound (w := w) (cat := ct)
+          (v := 0) hBP hlenP (codeAt_sym_valCA c 16 (by decide)) rfl (Nat.zero_le _)
+        let pfxHas (h : ℕ) : Bool :=
+          (List.range h).any fun h' => w.getD (offC + (g * m + p) * s + h') false
+        let HBase (rgH : List ℕ) : Prop := PInv p rgH ∧ rgH.getD 25 0 = p
+        have hBase_set : ∀ {r v : ℕ} {rgH : List ℕ}, 26 ≤ r → HBase rgH → HBase (rgH.set r v) :=
+          fun {r _ _} hr ⟨⟨h1, h2, h3, h4⟩, h5⟩ =>
+            ⟨⟨h1.of_set (by omega), (List.getD_set_ne (by omega)).trans h2,
+              (List.getD_set_ne (by omega)).trans h3, (List.getD_set_ne (by omega)).trans h4⟩,
+             (List.getD_set_ne (by omega)).trans h5⟩
+        let HInv (h : ℕ) (rgH : List ℕ) : Prop :=
+          HBase rgH ∧ rgH.getD 26 0 = if pfxHas h then 1 else 0
+        let HStep (h : ℕ) : Prop :=
+          w.getD (offC + (g * m + p) * s + h) false = true →
+            (¬ ∃ r < p, slotAny r = false) ∧
+            (∀ h'' < h, w.getD (offC + (g * m + p) * s + h'') false = false) ∧
+            (∀ j < d, w.getD (offD + h * d + j) false = true →
+              j + 1 < d ∧ w.getD (offD + g * d + (j + 1)) false = true)
+        rcases Reaches.forLoop_or_rej_init (P := symCvpProgram c) (w := w) (B := B)
+            (lInit := L_valCA + 17) (lHead := L_valCA + 18) (lBody := L_valCA + 19)
+            (lInc := L_valCA + 29) (lExit := L_valCA + 30) (lRej := L_rej) (idxReg := 27)
+            (bound := s) (lhsE := reg 27) (rhsE := reg 1) (codeAt_sym_valCA c 17 (by decide))
+            (codeAt_sym_valCA c 18 (by decide)) (codeAt_sym_valCA c 29 (by decide))
+            (by simp [symCvpProgram])
+            hsB HInv
+            (fun _ _ _ ⟨hb, h26⟩ => ⟨hBase_set (by decide) hb,
+              (List.getD_set_ne (by decide)).trans h26⟩)
+            (fun _ _ _ h27 ⟨⟨⟨hS, _⟩, _⟩, _⟩ => by simp only [eval_reg, h27, hS.r1]) HStep ct
+            (fun h hhs rgH hBH hlenH h27H ⟨hBHbase, h26H⟩ => by
+              have ⟨⟨hSH, h22H, h23H, _⟩, h25H⟩ := hBHbase
+              have hltC : offC + (g * m + p) * s + h < w.length := by
+                rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offC, offL, offD]
+                have h1 := symCvp_mul_add_lt hg hpm
+                have h2 := symCvp_mul_add_lt h1 hhs
+                omega
+              have hs19 := Reaches.inRead (w := w) (cat := ct) hBH hlenH
+                (codeAt_sym_valCA c 19 (by decide))
+              have heval19 :
+                  (add (add (reg 7) (mul (add (mul (reg 22) (reg 2)) (reg 25)) (reg 1)))
+                    (reg 27)).eval rgH = offC + (g * m + p) * s + h := by
+                simp only [eval_add, eval_mul, eval_reg, hSH.r7, h22H, hSH.r2, h25H, hSH.r1,
+                  h27H, offC, offL, offD]
+              rw [heval19, List.getElem?_eq_getElem hltC] at hs19
+              cases hcb : w[offC + (g * m + p) * s + h]'hltC with
               | false =>
-                simp only [hprev, Bool.false_eq_true, ↓reduceIte, Nat.lt_irrefl] at hs21
-                have hprev0 : ∀ h'' < h, w.getD (offC + (g * m + p) * s + h'') false = false := by
-                  intro h'' hh''
-                  cases hb'' : w.getD (offC + (g * m + p) * s + h'') false with
-                  | false => rfl
+                simp only [hcb] at hs19
+                have hpfxN : pfxHas (h + 1) = pfxHas h := by
+                  simp [pfxHas, List.range_succ, List.getD_eq_getElem?_getD, hltC, hcb]
+                exact Or.inl ⟨fun ht => by simp [List.getD_eq_getElem?_getD, hltC, hcb] at ht,
+                  rgH, hs19, hBH, hlenH, h27H, hBHbase, by rw [hpfxN]; exact h26H⟩
+              | true =>
+                simp only [hcb] at hs19
+                have hcbD : w.getD (offC + (g * m + p) * s + h) false = true := by
+                  simp [List.getD_eq_getElem?_getD, hltC, hcb]
+                have hs20 := Reaches.lt (w := w) (cat := ct) hBH hlenH
+                  (codeAt_sym_valCA c 20 (by decide))
+                simp only [eval_const, eval_reg, h23H] at hs20
+                by_cases hseen : ∃ q < p, slotAny q = false
+                · simp only [hseen, ↓reduceIte, Nat.zero_lt_one] at hs20
+                  exact Or.inr ⟨fun hst => (hst hcbD).1 hseen, rgH, hs19.trans hs20, hBH, hlenH⟩
+                · simp only [hseen, ↓reduceIte, Nat.lt_irrefl] at hs20
+                  have hs21 := Reaches.lt (w := w) (cat := ct) hBH hlenH
+                    (codeAt_sym_valCA c 21 (by decide))
+                  simp only [eval_const, eval_reg, h26H] at hs21
+                  cases hprev : pfxHas h with
                   | true =>
-                    have : pfxHas h = true := List.any_eq_true.mpr
-                      ⟨h'', List.mem_range.mpr hh'', hb''⟩
-                    rw [hprev] at this; cases this
-                have hs22 := pstep_assign (w := w) (cat := ct) hBH hlenH
-                  (by rw [hcodeLen]; decide) (codeAt_sym_valCA c 22 (by decide))
-                let r23 := rgH.set 26 1
-                have h1B : 1 ≤ B := by omega
-                have hB23 : ∀ x ∈ r23, x ≤ B := mem_set_le hBH h1B
-                have hlen23 : r23.length = 30 := by simp [r23, hlenH]
-                rcases preaches_forLoop_or_rej (P := symCvpProgram c) (w := w) (B := B)
-                    (lInit := L_valCA + 23) (lHead := L_valCA + 24) (lBody := L_valCA + 25)
-                    (lInc := L_valCA + 28) (lExit := L_valCA + 29) (lRej := L_rej)
-                    (idxReg := 28) (bound := d) (boundE := reg 0)
-                    (by rw [hcodeLen]; decide) (by rw [hcodeLen]; decide)
-                    (by rw [hcodeLen]; decide) (codeAt_sym_valCA c 23 (by decide))
-                    (codeAt_sym_valCA c 24 (by decide)) (codeAt_sym_valCA c 28 (by decide))
-                    (by simp [symCvpProgram]) hdB
-                    (fun rg => SetupRegs d s m n out rg ∧ rg.getD 22 0 = g ∧ rg.getD 27 0 = h)
-                    (fun _ _ heq ⟨h1, h2, h3⟩ =>
-                      ⟨h1.of_eq (by omega) heq, (heq 22 (by omega)).trans h2,
-                       (heq 27 (by omega)).trans h3⟩)
-                    (fun _ ⟨h1, _, _⟩ => h1.r0)
-                    (fun j => w.getD (offD + h * d + j) false = true →
-                      j + 1 < d ∧ w.getD (offD + g * d + (j + 1)) false = true)
-                    (fun j hj rgJ ctJ hBJ hlenJ h28J ⟨hSJ, h22J, h27J⟩ => by
-                      have hltJh : offD + h * d + j < w.length := by
-                        rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offD]
-                        have : h * d + j < s * d := by
-                          calc h * d + j < h * d + d := Nat.add_lt_add_left hj _
-                            _ = (h + 1) * d := by rw [Nat.succ_mul]
-                            _ ≤ s * d := Nat.mul_le_mul_right d hhs
-                        omega
-                      have hs25 := pstep_inRead (w := w) (cat := ctJ) hBJ hlenJ
-                        (by rw [hcodeLen]; decide) (codeAt_sym_valCA c 25 (by decide))
-                      have heval25 : (add (add (reg 5) (mul (reg 27) (reg 0))) (reg 28)).eval rgJ =
-                          offD + h * d + j := by
-                        simp only [eval_add, eval_mul, eval_reg, hSJ.r5, h27J, hSJ.r0, h28J, offD]
-                      rw [heval25, List.getElem?_eq_getElem hltJh] at hs25
-                      cases hbj : w[offD + h * d + j]'hltJh with
-                      | false =>
-                        simp only [hbj] at hs25
-                        exact Or.inl ⟨fun ht => by
-                          simp [List.getD_eq_getElem?_getD, hltJh, hbj] at ht,
-                          rgJ, hs25, hBJ, hlenJ, fun _ _ => rfl⟩
-                      | true =>
-                        simp only [hbj] at hs25
-                        have hs26 := pstep_lt (w := w) (cat := ctJ) hBJ hlenJ
-                          (by rw [hcodeLen]; decide) (codeAt_sym_valCA c 26 (by decide))
-                        simp only [eval_add, eval_reg, eval_const, h28J, hSJ.r0] at hs26
-                        by_cases hj1 : j + 1 < d
-                        · simp only [hj1, ↓reduceIte] at hs26
-                          have hltJg : offD + g * d + (j + 1) < w.length := by
+                    simp only [hprev, ↓reduceIte, Nat.zero_lt_one] at hs21
+                    obtain ⟨h'', hh''m, hh''t⟩ := List.any_eq_true.mp hprev
+                    refine Or.inr ⟨fun hst => ?_, rgH, (hs19.trans hs20).trans hs21, hBH, hlenH⟩
+                    have := (hst hcbD).2.1 h'' (List.mem_range.mp hh''m)
+                    rw [hh''t] at this; cases this
+                  | false =>
+                    simp only [hprev, Bool.false_eq_true, ↓reduceIte, Nat.lt_irrefl] at hs21
+                    have hprev0 : ∀ h'' < h, w.getD (offC + (g * m + p) * s + h'') false = false :=
+                      fun h'' hh'' => by
+                        cases hb'' : w.getD (offC + (g * m + p) * s + h'') false
+                        · rfl
+                        · have : pfxHas h = true :=
+                            List.any_eq_true.mpr ⟨h'', List.mem_range.mpr hh'', hb''⟩
+                          rw [hprev] at this; cases this
+                    obtain ⟨hs22, hB23, hlen23, h23_ne, h23_26⟩ := Reaches.assign_bound (w := w)
+                      (cat := ct) (v := 1) hBH hlenH (codeAt_sym_valCA c 22 (by decide)) rfl
+                      (by omega)
+                    let JInv (_ : ℕ) (rgJ : List ℕ) : Prop :=
+                      HBase rgJ ∧ rgJ.getD 26 0 = 1 ∧ rgJ.getD 27 0 = h
+                    rcases Reaches.forLoop_or_rej_init (P := symCvpProgram c) (w := w) (B := B)
+                        (lInit := L_valCA + 23) (lHead := L_valCA + 24) (lBody := L_valCA + 25)
+                        (lInc := L_valCA + 28) (lExit := L_valCA + 29) (lRej := L_rej)
+                        (idxReg := 28) (bound := d) (lhsE := reg 28) (rhsE := reg 0)
+                        (codeAt_sym_valCA c 23 (by decide)) (codeAt_sym_valCA c 24 (by decide))
+                        (codeAt_sym_valCA c 28 (by decide)) (by simp [symCvpProgram]) hdB JInv
+                        (fun _ _ _ ⟨hb, h26, h27⟩ =>
+                          ⟨hBase_set (by decide) hb, (List.getD_set_ne (by decide)).trans h26,
+                           (List.getD_set_ne (by decide)).trans h27⟩)
+                        (fun _ _ _ h28 ⟨⟨⟨hS, _⟩, _⟩, _⟩ => by simp only [eval_reg, h28, hS.r0])
+                        (fun j => w.getD (offD + h * d + j) false = true →
+                          j + 1 < d ∧ w.getD (offD + g * d + (j + 1)) false = true) ct
+                        (fun j hj rgJ hBJ hlenJ h28J ⟨⟨⟨hSJ, h22J, _⟩, _⟩, h26J, h27J⟩ => by
+                          have hltJh : offD + h * d + j < w.length := by
                             rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offD]
-                            have : g * d + (j + 1) < s * d := by
-                              calc g * d + (j + 1) < g * d + d := Nat.add_lt_add_left hj1 _
-                                _ = (g + 1) * d := by rw [Nat.succ_mul]
-                                _ ≤ s * d := Nat.mul_le_mul_right d hg
-                            omega
-                          have hs27 := pstep_inRead (w := w) (cat := ctJ) hBJ hlenJ
-                            (by rw [hcodeLen]; decide) (codeAt_sym_valCA c 27 (by decide))
-                          have heval27 : (add (add (reg 5) (mul (reg 22) (reg 0)))
-                              (add (reg 28) (const 1))).eval rgJ = offD + g * d + (j + 1) := by
-                            simp only [eval_add, eval_mul, eval_reg, eval_const, hSJ.r5, h22J,
-                              hSJ.r0, h28J, offD]
-                          rw [heval27, List.getElem?_eq_getElem hltJg] at hs27
-                          cases hbg : w[offD + g * d + (j + 1)]'hltJg with
-                          | true =>
-                            simp only [hbg] at hs27
-                            exact Or.inl ⟨fun _ => ⟨hj1, by
-                                simp [List.getD_eq_getElem?_getD, hltJg, hbg]⟩,
-                              rgJ, (hs25.trans hs26).trans hs27, hBJ, hlenJ, fun _ _ => rfl⟩
+                            have := symCvp_mul_add_lt hhs hj; omega
+                          have hs25 := Reaches.inRead (w := w) (cat := ct) hBJ hlenJ
+                            (codeAt_sym_valCA c 25 (by decide))
+                          have heval25 :
+                              (add (add (reg 5) (mul (reg 27) (reg 0))) (reg 28)).eval rgJ =
+                              offD + h * d + j := by
+                            simp only [eval_add, eval_mul, eval_reg, hSJ.r5, h27J, hSJ.r0, h28J,
+                              offD]
+                          rw [heval25, List.getElem?_eq_getElem hltJh] at hs25
+                          cases hbj : w[offD + h * d + j]'hltJh with
                           | false =>
-                            simp only [hbg] at hs27
-                            refine Or.inr ⟨fun hok => ?_, rgJ, (hs25.trans hs26).trans hs27,
-                              hBJ, hlenJ⟩
-                            have h2 := (hok (by
-                              simp [List.getD_eq_getElem?_getD, hltJh, hbj])).2
-                            simp [List.getD_eq_getElem?_getD, hltJg, hbg] at h2
-                        · simp only [hj1, ↓reduceIte] at hs26
-                          refine Or.inr ⟨fun hok => hj1 (hok (by
-                              simp [List.getD_eq_getElem?_getD, hltJh, hbj])).1,
-                            rgJ, hs25.trans hs26, hBJ, hlenJ⟩)
-                    r23 ct hB23 hlen23
-                    ⟨hSH.of_eq (k := 26) (by omega) (fun i hi => by
-                        simp [r23, List.getD_eq_getElem?_getD,
-                          List.getElem?_set_ne (show 26 ≠ i by omega)]),
-                     by simp [-List.getD_eq_getElem?_getD, r23,
-                          List.getD_set_ne (show 26 ≠ 22 by decide), h22H],
-                     by simp [-List.getD_eq_getElem?_getD, r23,
-                          List.getD_set_ne (show 26 ≠ 27 by decide), h27H]⟩ with
-                  ⟨hDep, rg29, hrun29, hB29, hlen29, hreg29⟩ | ⟨hnDep, rgR, hrunR, hBR, hlenR⟩
-                · have h29_27 : rg29.getD 27 0 = h := by
-                    rw [hreg29 27 (by omega)]
-                    simp [-List.getD_eq_getElem?_getD, r23,
-                      List.getD_set_ne (show 26 ≠ 27 by decide), h27H]
-                  have hs29 := pstep_assign (w := w) (cat := ct) hB29 hlen29
-                    (by rw [hcodeLen]; decide) (codeAt_sym_valCA c 29 (by decide))
-                  simp only [eval_add, eval_reg, eval_const, h29_27] at hs29
-                  let rgN := rg29.set 27 (h + 1)
-                  have hpfxN : pfxHas (h + 1) = true := by
-                    simp [-List.getD_eq_getElem?_getD, pfxHas, List.range_succ, hcbD]
-                  have hfltN : ((List.range (h + 1)).filter fun h' =>
-                      w.getD (offC + (g * m + p) * s + h') false).length ≤ 1 := by
-                    have hnil : ((List.range h).filter fun h' =>
-                        w.getD (offC + (g * m + p) * s + h') false) = [] := by
-                      rw [List.filter_eq_nil_iff]
-                      intro h'' hh''
-                      simp only [hprev0 h'' (List.mem_range.mp hh''), Bool.false_eq_true,
-                        not_false_eq_true]
-                    simp [-List.getD_eq_getElem?_getD, List.range_succ, List.filter_append, hnil,
-                      hcbD]
-                  rcases ihH (h + 1) rgN (by omega) (mem_set_le hB29 (by omega))
-                      (by simp [rgN, hlen29, symCvpProgram])
-                      (fun i hi => by
-                        rw [show rgN.getD i 0 = rg29.getD i 0 from
-                            List.getD_set_ne (show 27 ≠ i by omega),
-                          hreg29 i (by omega),
-                          show r23.getD i 0 = rgH.getD i 0 from
-                            List.getD_set_ne (show 26 ≠ i by omega), hle25 i hi])
-                      (by
-                        rw [show rgN.getD 26 0 = rg29.getD 26 0 from
-                            List.getD_set_ne (show 27 ≠ 26 by decide),
-                          hreg29 26 (by omega),
-                          show r23.getD 26 0 = 1 from List.getD_set_self (by omega), hpfxN]
-                        rfl)
-                      (by simp [rgN, List.getD_eq_getElem?_getD, hlen29, symCvpProgram]) hfltN with
-                    ⟨hAll, rg30, htail, hB30, hlen30, h30_le, h30_26⟩ |
-                    ⟨hEx, rgR, htail, hBR, hlenR⟩
-                  · refine Or.inl ⟨fun h' hh' h's htr => ?_, rg30,
-                      ((((((hs18.trans hs19).trans hs20).trans hs21).trans hs22).trans
-                        hrun29).trans hs29).trans htail, hB30, hlen30, h30_le, h30_26⟩
-                    rcases eq_or_lt_of_le hh' with rfl | hgt
-                    · exact ⟨hseen, hprev0, hDep⟩
-                    · exact hAll h' (by omega) h's htr
-                  · rcases hEx with ⟨h', hh', h's, htr, hbad⟩
-                    exact Or.inr ⟨⟨h', by omega, h's, htr, hbad⟩, rgR,
-                      ((((((hs18.trans hs19).trans hs20).trans hs21).trans hs22).trans
-                        hrun29).trans hs29).trans htail, hBR, hlenR⟩
-                · exact Or.inr ⟨⟨h, le_rfl, hhs, hcbD, Or.inr (Or.inr hnDep)⟩, rgR,
-                    (((((hs18.trans hs19).trans hs20).trans hs21).trans hs22).trans hrunR),
-                    hBR, hlenR⟩
-      rcases hhloop s 0 r18 (Nat.zero_add s) hB18 hlen18
-          (fun i hi => h18_ne i (by omega) (by omega))
-          (by simpa only [pfxHas, List.range_zero, List.any_nil, Bool.false_eq_true, ↓reduceIte]
-            using h18_26 (by decide) (by decide))
-          (h18_27 (by decide)) (by simp) with
-        ⟨hAllH, rg30, hrun30, hB30, hlen30, h30_le25, h30_26⟩ |
-        ⟨hExBad, rgR, hrunR, hBR, hlenR⟩
-      · have hSlotOk_p : SlotOk p ∧ ((∃ r < p, slotAny r = false) → slotAny p = false) := by
-          refine ⟨⟨?_, fun h hh htr => (hAllH h (Nat.zero_le _) hh htr).2.2⟩, fun hex => ?_⟩
-          · cases hfl : (List.range s).filter fun h' =>
-                w.getD (offC + (g * m + p) * s + h') false with
-            | nil => simp
-            | cons a rest =>
-              cases rest with
-              | nil => simp
-              | cons b rest' =>
-                have ha : a ∈ (List.range s).filter fun h' =>
-                    w.getD (offC + (g * m + p) * s + h') false := by rw [hfl]; simp
-                have hb : b ∈ (List.range s).filter fun h' =>
-                    w.getD (offC + (g * m + p) * s + h') false := by rw [hfl]; simp
-                have ha' := List.mem_filter.mp ha
-                have hb' := List.mem_filter.mp hb
-                have hnd : (a :: b :: rest').Nodup := hfl ▸ List.nodup_range.filter _
-                have hab : a ≠ b := by
-                  simp only [List.nodup_cons, List.mem_cons, not_or] at hnd
-                  exact hnd.1.1
-                rcases lt_or_gt_of_ne hab with hlt | hgt
-                · have := (hAllH b (Nat.zero_le _) (List.mem_range.mp hb'.1) hb'.2).2.1 a hlt
-                  rw [ha'.2] at this; cases this
-                · have := (hAllH a (Nat.zero_le _) (List.mem_range.mp ha'.1) ha'.2).2.1 b hgt
-                  rw [hb'.2] at this; cases this
-          · cases hsa : slotAny p with
-            | false => rfl
-            | true =>
-              obtain ⟨h, hh, htr⟩ := List.any_eq_true.mp hsa
-              exact absurd hex (hAllH h (Nat.zero_le _) (List.mem_range.mp hh) htr).1
-        have hs30 := pstep_lt (w := w) (cat := ct) hB30 hlen30 (by rw [hcodeLen]; decide)
-          (codeAt_sym_valCA c 30 (by decide))
-        simp only [eval_const, eval_reg, h30_26] at hs30
-        have h1B : 1 ≤ B := by omega
-        have hpfxN : pfxDeg (p + 1) = pfxDeg p + if slotAny p then 1 else 0 := by
-          simp only [pfxDeg, List.range_succ, List.filter_append, List.length_append]
-          cases h : slotAny p <;> simp [h]
-        have hpfx_le : pfxDeg (p + 1) ≤ m := by
-          have h1 : pfxDeg (p + 1) ≤ (List.range (p + 1)).length := List.length_filter_le ..
-          rw [List.length_range] at h1; omega
-        have hseenN : (∃ q < p + 1, slotAny q = false) ↔
-            ((∃ q < p, slotAny q = false) ∨ slotAny p = false) := by
-          constructor
-          · rintro ⟨q, hq, hqf⟩
-            rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hq) with h | rfl
-            · exact Or.inl ⟨q, h, hqf⟩
-            · exact Or.inr hqf
-          · rintro (⟨q, hq, hqf⟩ | hpf)
-            · exact ⟨q, by omega, hqf⟩
-            · exact ⟨p, Nat.lt_succ_self p, hpf⟩
-        let rg33 := if slotAny p then rg30.set 24 (pfxDeg (p + 1)) else rg30.set 23 1
-        have hto33 : (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valCA + 30, rg30, ct⟩ ⟨L_valCA + 33, rg33, ct⟩ := by
+                            simp only [hbj] at hs25
+                            exact Or.inl ⟨fun ht => by
+                              simp [List.getD_eq_getElem?_getD, hltJh, hbj] at ht,
+                              rgJ, hs25, hBJ, hlenJ, h28J, ⟨⟨hSJ, h22J, ‹_›⟩, ‹_›⟩, h26J, h27J⟩
+                          | true =>
+                            simp only [hbj] at hs25
+                            have hs26 := Reaches.lt (w := w) (cat := ct) hBJ hlenJ
+                              (codeAt_sym_valCA c 26 (by decide))
+                            simp only [eval_add, eval_reg, eval_const, h28J, hSJ.r0] at hs26
+                            by_cases hj1 : j + 1 < d
+                            · simp only [hj1, ↓reduceIte] at hs26
+                              have hltJg : offD + g * d + (j + 1) < w.length := by
+                                rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offD]
+                                have := symCvp_mul_add_lt hg hj1; omega
+                              have hs27 := Reaches.inRead (w := w) (cat := ct) hBJ hlenJ
+                                (codeAt_sym_valCA c 27 (by decide))
+                              have heval27 :
+                                  (add (add (reg 5) (mul (reg 22) (reg 0)))
+                                    (add (reg 28) (const 1))).eval rgJ =
+                                  offD + g * d + (j + 1) := by
+                                simp only [eval_add, eval_mul, eval_reg, eval_const, hSJ.r5, h22J,
+                                  hSJ.r0, h28J, offD]
+                              rw [heval27, List.getElem?_eq_getElem hltJg] at hs27
+                              cases hbg : w[offD + g * d + (j + 1)]'hltJg with
+                              | true =>
+                                simp only [hbg] at hs27
+                                exact Or.inl ⟨fun _ => ⟨hj1, by
+                                  simp [List.getD_eq_getElem?_getD, hltJg, hbg]⟩,
+                                  rgJ, (hs25.trans hs26).trans hs27, hBJ, hlenJ, h28J,
+                                  ⟨⟨hSJ, h22J, ‹_›⟩, ‹_›⟩, h26J, h27J⟩
+                              | false =>
+                                simp only [hbg] at hs27
+                                refine Or.inr ⟨fun hok => ?_, rgJ, (hs25.trans hs26).trans hs27,
+                                  hBJ, hlenJ⟩
+                                have h2 := (hok (by
+                                  simp [List.getD_eq_getElem?_getD, hltJh, hbj])).2
+                                simp [List.getD_eq_getElem?_getD, hltJg, hbg] at h2
+                            · simp only [hj1, ↓reduceIte] at hs26
+                              exact Or.inr ⟨fun hok => hj1 (hok (by
+                                simp [List.getD_eq_getElem?_getD, hltJh, hbj])).1,
+                                rgJ, hs25.trans hs26, hBJ, hlenJ⟩)
+                        (rgH.set 26 1) hB23 hlen23
+                        ⟨hBase_set (by decide) hBHbase, h23_26 (by simp [symCvpProgram]),
+                         (h23_ne 27 (by decide)).trans h27H⟩ with
+                      ⟨hDep, rg29, hrun29, hB29, hlen29, hBase29, h29_26, h29_27⟩ |
+                      ⟨hnDep, rgR, hrunR, hBR, hlenR⟩
+                    · have hpfxN : pfxHas (h + 1) = true := by
+                        simp [-List.getD_eq_getElem?_getD, pfxHas, List.range_succ, hcbD]
+                      exact Or.inl ⟨fun _ => ⟨hseen, hprev0, hDep⟩, rg29,
+                        (((hs19.trans hs20).trans hs21).trans hs22).trans hrun29, hB29, hlen29,
+                        h29_27, hBase29, by rw [hpfxN]; exact h29_26⟩
+                    · exact Or.inr ⟨fun hst => hnDep (hst hcbD).2.2, rgR,
+                        (((hs19.trans hs20).trans hs21).trans hs22).trans hrunR, hBR, hlenR⟩)
+            (rgP.set 26 0) hB17 hlen17
+            ⟨hBase_set (by decide) ⟨hPI, h25P⟩,
+             by simpa only [pfxHas, List.range_zero, List.any_nil, Bool.false_eq_true, ↓reduceIte]
+               using h17_26 (by simp [symCvpProgram])⟩ with
+          ⟨hAllH, rg30, hrun30, hB30, hlen30, ⟨⟨hS30, h22_30, h23_30, h24_30⟩, h25_30⟩, h30_26⟩ |
+          ⟨hnAllH, rgR, hrunR, hBR, hlenR⟩
+        · have hSlotOk_p : SlotOk p ∧ ((∃ r < p, slotAny r = false) → slotAny p = false) := by
+            refine ⟨⟨length_filter_range_le_one_iff.mpr fun a ha b hb hta htb => ?_,
+                fun h hh htr => (hAllH h hh htr).2.2⟩, fun hex => ?_⟩
+            · rcases lt_trichotomy a b with hlt | rfl | hgt
+              · have := (hAllH b hb htb).2.1 a hlt; rw [hta] at this; cases this
+              · rfl
+              · have := (hAllH a ha hta).2.1 b hgt; rw [htb] at this; cases this
+            · cases hsa : slotAny p with
+              | false => rfl
+              | true =>
+                obtain ⟨h, hh, htr⟩ := List.any_eq_true.mp hsa
+                exact absurd hex (hAllH h (List.mem_range.mp hh) htr).1
+          have hs30 := Reaches.lt (w := w) (cat := ct) hB30 hlen30
+            (codeAt_sym_valCA c 30 (by decide))
+          change rg30.getD 26 0 = if slotAny p then 1 else 0 at h30_26
+          simp only [eval_const, eval_reg, h30_26] at hs30
+          have hpfxN : pfxDeg (p + 1) = pfxDeg p + if slotAny p then 1 else 0 := by
+            simp only [pfxDeg, List.range_succ, List.filter_append, List.length_append]
+            cases h : slotAny p <;> simp [h]
+          have hpfx_le : pfxDeg (p + 1) ≤ m := by
+            have h1 : pfxDeg (p + 1) ≤ (List.range (p + 1)).length := List.length_filter_le ..
+            rw [List.length_range] at h1; omega
+          have hseenN : (∃ q < p + 1, slotAny q = false) ↔
+              ((∃ q < p, slotAny q = false) ∨ slotAny p = false) :=
+            ⟨fun ⟨q, hq, hqf⟩ => (lt_or_eq_of_le (Nat.lt_succ_iff.mp hq)).elim
+              (fun h => Or.inl ⟨q, h, hqf⟩) (fun h => Or.inr (h ▸ hqf)),
+             fun h => h.elim (fun ⟨q, hq, hqf⟩ => ⟨q, by omega, hqf⟩)
+              (fun hpf => ⟨p, Nat.lt_succ_self p, hpf⟩)⟩
           cases hsa : slotAny p with
           | false =>
             simp only [hsa, Bool.false_eq_true, ↓reduceIte, Nat.lt_irrefl] at hs30
-            have hs31 := pstep_assign (w := w) (cat := ct) hB30 hlen30
-              (by rw [hcodeLen]; decide) (codeAt_sym_valCA c 31 (by decide))
-            simp only [eval_const] at hs31
-            simpa only [rg33, hsa, Bool.false_eq_true, ↓reduceIte] using hs30.trans hs31
+            obtain ⟨hs31, hB33, hlen33, h33_ne, h33_23⟩ := Reaches.assign_bound (w := w) (cat := ct)
+              (v := 1) hB30 hlen30 (codeAt_sym_valCA c 31 (by decide)) rfl (by omega)
+            have hex : ∃ q < p + 1, slotAny q = false := ⟨p, Nat.lt_succ_self p, hsa⟩
+            exact Or.inl ⟨hsa ▸ hSlotOk_p, rg30.set 23 1,
+              ((hs16.trans hrun30).trans hs30).trans hs31, hB33, hlen33,
+              (h33_ne 25 (by decide)).trans h25_30, hS30.of_set (by decide),
+              (h33_ne 22 (by decide)).trans h22_30,
+              by rw [h33_23 (by simp [symCvpProgram])]; simp only [hex, ↓reduceIte],
+              (h33_ne 24 (by decide)).trans (by rw [h24_30, hpfxN, hsa]; simp)⟩
           | true =>
             simp only [hsa, ↓reduceIte, Nat.zero_lt_one] at hs30
-            have hs32 := pstep_assign (w := w) (cat := ct) hB30 hlen30
-              (by rw [hcodeLen]; decide) (codeAt_sym_valCA c 32 (by decide))
-            have h30_24 : rg30.getD 24 0 = pfxDeg p := (h30_le25 24 (by omega)).trans h24P
-            simp only [eval_add, eval_reg, eval_const, h30_24] at hs32
-            have heq : pfxDeg p + 1 = pfxDeg (p + 1) := by simp [hpfxN, hsa]
-            rw [heq] at hs32
-            simpa only [rg33, hsa, ↓reduceIte] using hs30.trans hs32
-        have hB33 : ∀ x ∈ rg33, x ≤ B := by
-          dsimp only [rg33]; split_ifs
-          · exact mem_set_le hB30 (by omega)
-          · exact mem_set_le hB30 h1B
-        have hlen33 : rg33.length = 30 := by dsimp only [rg33]; split_ifs <;> simp [hlen30]
-        have h33_25 : rg33.getD 25 0 = p := by
-          dsimp only [rg33]; split_ifs
-          · simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 24 ≠ 25 by decide),
-              h30_le25 25 le_rfl, h25P]
-          · simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 23 ≠ 25 by decide),
-              h30_le25 25 le_rfl, h25P]
-        have hs33 := pstep_assign (w := w) (cat := ct) hB33 hlen33 (by rw [hcodeLen]; decide)
-          (codeAt_sym_valCA c 33 (by decide))
-        simp only [eval_add, eval_reg, eval_const, h33_25] at hs33
-        let rgN := rg33.set 25 (p + 1)
-        have hN_23 : rgN.getD 23 0 = (if ∃ q < p + 1, slotAny q = false then 1 else 0) := by
-          rw [show rgN.getD 23 0 = rg33.getD 23 0 by
-            simp [rgN, List.getD_eq_getElem?_getD]]
-          cases hsa : slotAny p with
-          | false =>
-            have hex : ∃ q < p + 1, slotAny q = false := ⟨p, Nat.lt_succ_self p, hsa⟩
-            rw [ite_eq_left_iff.mpr (fun h => absurd hex h)]
-            dsimp only [rg33]; simp only [hsa, Bool.false_eq_true, ↓reduceIte]
-            exact List.getD_set_self (by omega)
-          | true =>
+            obtain ⟨hs32, hB33, hlen33, h33_ne, h33_24⟩ := Reaches.assign_bound (w := w) (cat := ct)
+              (v := pfxDeg (p + 1)) hB30 hlen30 (codeAt_sym_valCA c 32 (by decide))
+              (by simp only [eval_add, eval_reg, eval_const, h24_30, hpfxN, hsa, ↓reduceIte])
+              (by omega)
             have hiff : (∃ q < p + 1, slotAny q = false) ↔ (∃ q < p, slotAny q = false) := by
               rw [hseenN]; simp [hsa]
-            rw [if_congr hiff rfl rfl]
-            dsimp only [rg33]; simp only [hsa, ↓reduceIte]
-            rw [List.getD_set_ne (show 24 ≠ 23 by decide), h30_le25 23 (by omega), h23P]
-        have hN_24 : rgN.getD 24 0 = pfxDeg (p + 1) := by
-          rw [show rgN.getD 24 0 = rg33.getD 24 0 by
-            simp [rgN, List.getD_eq_getElem?_getD]]
-          cases hsa : slotAny p with
-          | false =>
-            simp [-List.getD_eq_getElem?_getD, rg33, hsa, hpfxN,
-              List.getD_set_ne (show 23 ≠ 24 by decide), h30_le25 24 (by omega), h24P]
-          | true =>
-            simp [rg33, hsa, List.getD_eq_getElem?_getD, hlen30]
-        rcases ih (p + 1) rgN (by omega) (mem_set_le hB33 (by omega)) (by simp [rgN, hlen33])
-            (fun i hi => by
-              dsimp only [rgN, rg33]; split_ifs
-              · simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 25 ≠ i by omega),
-                  List.getD_set_ne (show 24 ≠ i by omega), h30_le25 i (by omega), hle22 i hi]
-              · simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 25 ≠ i by omega),
-                  List.getD_set_ne (show 23 ≠ i by omega), h30_le25 i (by omega), hle22 i hi])
-            hN_23 hN_24 (by simp [rgN, List.getD_eq_getElem?_getD, hlen33]) with
-          ⟨hAllP, rg34, htail, hB34, hlen34, h34_le, h34_24⟩ |
-          ⟨hnAllP, rgR, htail, hBR, hlenR⟩
-        · refine Or.inl ⟨fun q hpq hqm => ?_, rg34,
-            ((((hs15.trans hs167).trans hrun30).trans hto33).trans hs33).trans htail,
-            hB34, hlen34, h34_le, h34_24⟩
-          rcases eq_or_lt_of_le hpq with rfl | hgt
-          · exact hSlotOk_p
-          · exact hAllP q (by omega) hqm
-        · exact Or.inr ⟨fun h => hnAllP fun q h1 h2 => h q (by omega) h2, rgR,
-            ((((hs15.trans hs167).trans hrun30).trans hto33).trans hs33).trans htail, hBR, hlenR⟩
-      · refine Or.inr ⟨fun hall => ?_, rgR, (hs15.trans hs167).trans hrunR, hBR, hlenR⟩
-        obtain ⟨h', _, h's, htr, hbad⟩ := hExBad
-        have ⟨⟨huniq, hdep⟩, hpref⟩ := hall p le_rfl hpm
-        rcases hbad with hseen | ⟨h'', hh'', h''t⟩ | hndep
-        · have hsaf := hpref hseen
-          have hsat : slotAny p = true := List.any_eq_true.mpr ⟨h', List.mem_range.mpr h's, htr⟩
-          rw [hsaf] at hsat; cases hsat
-        · have hmem1 : h'' ∈ (List.range s).filter fun x =>
-              w.getD (offC + (g * m + p) * s + x) false :=
-            List.mem_filter.mpr ⟨List.mem_range.mpr (by omega), h''t⟩
-          have hmem2 : h' ∈ (List.range s).filter fun x =>
-              w.getD (offC + (g * m + p) * s + x) false :=
-            List.mem_filter.mpr ⟨List.mem_range.mpr h's, htr⟩
-          set fl := (List.range s).filter fun x => w.getD (offC + (g * m + p) * s + x) false
-          cases hfl_eq : fl with
-          | nil => rw [hfl_eq] at hmem1; cases hmem1
-          | cons a rest =>
-            cases rest with
-            | nil =>
-              rw [hfl_eq, List.mem_singleton] at hmem1 hmem2
-              omega
-            | cons b rest' =>
-              rw [hfl_eq] at huniq; simp at huniq
-        · exact hndep (hdep h' h's htr)
-  rcases hploop m 0 r15 (Nat.zero_add m) hB15 hlen15
-      (fun i hi => (h15_ne i (by omega)).trans (h14_ne i (by omega) (by omega)))
-      (by simpa only [Nat.not_lt_zero, false_and, exists_false, ↓reduceIte] using
-        (h15_ne 23 (by decide)).trans (h14_23 (by decide) (by decide)))
-      (by simpa only [pfxDeg, List.range_zero, List.filter_nil, List.length_nil] using
-        (h15_ne 24 (by decide)).trans (h14_24 (by decide)))
-      (h15_25 (by decide)) with
-    ⟨hAllSlots, rg34, hrun34, hB34, hlen34, h34_le22, h34_24⟩ |
+            exact Or.inl ⟨hsa ▸ hSlotOk_p, rg30.set 24 (pfxDeg (p + 1)),
+              ((hs16.trans hrun30).trans hs30).trans hs32, hB33, hlen33,
+              (h33_ne 25 (by decide)).trans h25_30, hS30.of_set (by decide),
+              (h33_ne 22 (by decide)).trans h22_30,
+              (h33_ne 23 (by decide)).trans (by rw [h23_30]; exact if_congr hiff.symm rfl rfl),
+              h33_24 (by simp [symCvpProgram])⟩
+        · refine Or.inr ⟨fun ⟨⟨huniq, hdep⟩, hpref⟩ => hnAllH fun h hh htr => ?_, rgR,
+            hs16.trans hrunR, hBR, hlenR⟩
+          refine ⟨fun hex => ?_, fun h'' hh'' => ?_, hdep h hh htr⟩
+          · have hsaf := hpref hex
+            have hsat : slotAny p = true := List.any_eq_true.mpr ⟨h, List.mem_range.mpr hh, htr⟩
+            rw [hsaf] at hsat; cases hsat
+          · cases hb'' : w.getD (offC + (g * m + p) * s + h'') false
+            · rfl
+            · have := length_filter_range_le_one_iff.mp huniq h'' (by omega) h hh hb'' htr
+              omega)
+      ((rgG.set 23 0).set 24 0) hB14 hlen14
+      ⟨hSG.of_eq (k := 23) (by decide) fun i hi => h14_ne i (by omega) (by omega),
+       (h14_ne 22 (by decide) (by decide)).trans h22G,
+       by simpa only [Nat.not_lt_zero, false_and, exists_false, ↓reduceIte] using
+         h14_23 (by decide) (by decide),
+       by simpa only [pfxDeg, List.range_zero, List.filter_nil, List.length_nil] using
+         h14_24 (by decide)⟩ with
+    ⟨hAllSlots, rg34, hrun34, hB34, hlen34, hS34, h34_22, _, h34_24⟩ |
     ⟨hnAllSlots, rgR, hrunR, hBR, hlenR⟩
-  · have hpre34 := (hs123.trans hs14).trans hrun34
-    have hdeg_le : pfxDeg m ≤ m := (List.length_filter_le ..).trans (by simp)
-    have hs34 := pstep_assign (w := w) (cat := ct) hB34 hlen34 (by rw [hcodeLen]; decide)
-      (codeAt_sym_valCA c 34 (by decide))
-    simp only [eval_add, eval_reg, eval_const, h34_24] at hs34
-    let r35 := rg34.set 25 (pfxDeg m + 1)
-    have haloop : ∀ (remA a : ℕ) (rgA : List ℕ),
-        a + remA = m + 1 → (∀ x ∈ rgA, x ≤ B) → rgA.length = 30 →
-        (∀ i ≤ 22, rgA.getD i 0 = rgG.getD i 0) → rgA.getD 25 0 = a →
-        ((∀ a', a ≤ a' → a' < m + 1 → w.getD (offA + g * (m + 1) + a') false = false) ∧
-          ∃ rg38, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valCA + 35, rgA, ct⟩ ⟨L_valCA + 38, rg38, ct⟩ ∧
-            (∀ x ∈ rg38, x ≤ B) ∧ rg38.length = 30 ∧
-            (∀ i ≤ 22, rg38.getD i 0 = rgG.getD i 0)) ∨
-        ((¬ ∀ a', a ≤ a' → a' < m + 1 → w.getD (offA + g * (m + 1) + a') false = false) ∧
-          ∃ rgR, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valCA + 35, rgA, ct⟩ ⟨L_rej, rgR, ct⟩ ∧
-            (∀ x ∈ rgR, x ≤ B) ∧ rgR.length = 30) := by
-      intro remA
-      induction remA with
-      | zero =>
-        intro a rgA ha hBA hlenA hle22 h25A
-        obtain rfl : a = m + 1 := by omega
-        have hSA : SetupRegs d s m n out rgA :=
-          hSG.of_eq (k := 23) (by omega) (fun i hi => hle22 i (by omega))
-        have hs35 := pstep_lt (w := w) (cat := ct) hBA hlenA (by rw [hcodeLen]; decide)
-          (codeAt_sym_valCA c 35 (by decide))
-        simp only [eval_reg, eval_add, eval_const, h25A, hSA.r2, Nat.lt_irrefl,
-          ↓reduceIte] at hs35
-        exact Or.inl ⟨fun a' h1 h2 => by omega, rgA, hs35, hBA, hlenA, hle22⟩
-      | succ remA ihA =>
-        intro a rgA ha hBA hlenA hle22 h25A
-        have halt : a < m + 1 := by omega
-        have hSA : SetupRegs d s m n out rgA :=
-          hSG.of_eq (k := 23) (by omega) (fun i hi => hle22 i (by omega))
-        have h22A : rgA.getD 22 0 = g := (hle22 22 le_rfl).trans h22G
-        have hs35 := pstep_lt (w := w) (cat := ct) hBA hlenA (by rw [hcodeLen]; decide)
-          (codeAt_sym_valCA c 35 (by decide))
-        simp only [eval_reg, eval_add, eval_const, h25A, hSA.r2, halt, ↓reduceIte] at hs35
-        have hltA : offA + g * (m + 1) + a < w.length := by
-          rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offA, offC, offL, offD]
-          have := symCvp_mul_add_lt hg halt; omega
-        have hs36 := pstep_inRead (w := w) (cat := ct) hBA hlenA (by rw [hcodeLen]; decide)
-          (codeAt_sym_valCA c 36 (by decide))
-        have heval36 :
-            (add (add (reg 8) (mul (reg 22) (add (reg 2) (const 1)))) (reg 25)).eval rgA =
-            offA + g * (m + 1) + a := by
-          simp only [eval_add, eval_mul, eval_reg, eval_const, hSA.r8, h22A, hSA.r2, h25A,
-            offA, offC, offL, offD]
-        rw [heval36, List.getElem?_eq_getElem hltA] at hs36
-        cases hab : w[offA + g * (m + 1) + a]'hltA with
-        | false =>
-          simp only [hab] at hs36
-          have hs37 := pstep_assign (w := w) (cat := ct) hBA hlenA (by rw [hcodeLen]; decide)
-            (codeAt_sym_valCA c 37 (by decide))
-          simp only [eval_add, eval_reg, eval_const, h25A] at hs37
-          let rgN := rgA.set 25 (a + 1)
-          rcases ihA (a + 1) rgN (by omega) (mem_set_le hBA (by omega))
-              (by simp [rgN, hlenA])
-              (fun i hi => by
-                simp [-List.getD_eq_getElem?_getD, rgN,
-                  List.getD_set_ne (show 25 ≠ i by omega), hle22 i hi])
-              (by simp [rgN, List.getD_eq_getElem?_getD, hlenA]) with
-            ⟨hAllA, rg38, htail, hB38, hlen38, h38_le⟩ | ⟨hnAllA, rgR, htail, hBR, hlenR⟩
-          · refine Or.inl ⟨fun a' haa' ha'm => ?_, rg38,
-              ((hs35.trans hs36).trans hs37).trans htail, hB38, hlen38, h38_le⟩
-            rcases eq_or_lt_of_le haa' with rfl | hgt
-            · simp [List.getD_eq_getElem?_getD, hltA, hab]
-            · exact hAllA a' (by omega) ha'm
-          · exact Or.inr ⟨fun h => hnAllA fun a' h1 h2 => h a' (by omega) h2, rgR,
-              ((hs35.trans hs36).trans hs37).trans htail, hBR, hlenR⟩
-        | true =>
-          simp only [hab] at hs36
-          refine Or.inr ⟨fun h => ?_, rgA, hs35.trans hs36, hBA, hlenA⟩
-          have := h a le_rfl halt
-          simp [List.getD_eq_getElem?_getD, hltA, hab] at this
-    rcases haloop (m - pfxDeg m) (pfxDeg m + 1) r35 (by omega)
-        (mem_set_le hB34 (by omega)) (by simp [r35, hlen34])
-        (fun i hi => by
-          simp [-List.getD_eq_getElem?_getD, r35, List.getD_set_ne (show 25 ≠ i by omega),
-            h34_le22 i hi])
-        (by simp [r35, List.getD_eq_getElem?_getD, hlen34]) with
-      ⟨hAcc, rg38, hrun38, hB38, hlen38, h38_le⟩ | ⟨hnAcc, rgR, hrunR, hBR, hlenR⟩
-    · refine Or.inl ⟨?_, rg38, (hpre34.trans hs34).trans hrun38, hB38, hlen38, h38_le⟩
+  · have hdeg_le : pfxDeg m ≤ m := (List.length_filter_le ..).trans (by simp)
+    obtain ⟨hs34, hB35, hlen35, h35_ne, h35_25⟩ := Reaches.assign_bound (w := w) (cat := ct)
+      (v := pfxDeg m + 1) hB34 hlen34 (codeAt_sym_valCA c 34 (by decide))
+      (by simp only [eval_add, eval_reg, eval_const, h34_24]) (by omega)
+    rcases Reaches.forLoop_or_rej (P := symCvpProgram c) (w := w) (B := B)
+        (lHead := L_valCA + 35) (lBody := L_valCA + 36) (lInc := L_valCA + 37)
+        (lExit := L_valCA + 38) (lRej := L_rej) (idxReg := 25) (bound := m + 1)
+        (k := pfxDeg m + 1) (lhsE := reg 25) (rhsE := add (reg 2) (const 1))
+        (codeAt_sym_valCA c 35 (by decide)) (codeAt_sym_valCA c 37 (by decide))
+        (by simp [symCvpProgram]) hm1B
+        (by omega) (fun _ rgA => SetupRegs d s m n out rgA ∧ rgA.getD 22 0 = g)
+        (fun _ _ _ _ ⟨h1, h2⟩ => ⟨h1.of_set (by decide), (List.getD_set_ne (by decide)).trans h2⟩)
+        (fun _ _ _ _ h25 ⟨h1, _⟩ => by simp only [eval_reg, eval_add, eval_const, h25, h1.r2])
+        (fun a => w.getD (offA + g * (m + 1) + a) false = false) ct
+        (fun a _ halt rgA hBA hlenA h25A ⟨hSA, h22A⟩ => by
+          have hltA : offA + g * (m + 1) + a < w.length := by
+            rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offA, offC, offL, offD]
+            have := symCvp_mul_add_lt hg halt; omega
+          have hs36 := Reaches.inRead (w := w) (cat := ct) hBA hlenA
+            (codeAt_sym_valCA c 36 (by decide))
+          have heval36 :
+              (add (add (reg 8) (mul (reg 22) (add (reg 2) (const 1)))) (reg 25)).eval rgA =
+              offA + g * (m + 1) + a := by
+            simp only [eval_add, eval_mul, eval_reg, eval_const, hSA.r8, h22A, hSA.r2, h25A,
+              offA, offC, offL, offD]
+          rw [heval36, List.getElem?_eq_getElem hltA] at hs36
+          cases hab : w[offA + g * (m + 1) + a]'hltA with
+          | false =>
+            simp only [hab] at hs36
+            exact Or.inl ⟨by simp [List.getD_eq_getElem?_getD, hltA, hab], rgA, hs36, hBA, hlenA,
+              h25A, hSA, h22A⟩
+          | true =>
+            simp only [hab] at hs36
+            exact Or.inr ⟨by simp [List.getD_eq_getElem?_getD, hltA, hab], rgA, hs36, hBA, hlenA⟩)
+        (rg34.set 25 (pfxDeg m + 1)) hB35 hlen35 (h35_25 (by simp [symCvpProgram]))
+        ⟨hS34.of_set (by decide), (h35_ne 22 (by decide)).trans h34_22⟩ with
+      ⟨hAcc, rg38, hrun38, hB38, hlen38, hS38, h38_22⟩ | ⟨hnAcc, rgR, hrunR, hBR, hlenR⟩
+    · refine Or.inl ⟨?_, rg38, ((hs123.trans hrun34).trans hs34).trans hrun38, hB38, hlen38,
+        h38_22, hS38⟩
       simp only [ValidCAAt, hnis, ↓reduceIte]
-      refine ⟨fun p hp => (hAllSlots p (Nat.zero_le _) hp).1.1,
-        fun p hp ⟨h, hh, htr⟩ => ?_,
-        fun p hp => (hAllSlots p (Nat.zero_le _) hp).1.2,
+      refine ⟨fun p hp => (hAllSlots p hp).1.1, fun p hp ⟨h, hh, htr⟩ => ?_,
+        fun p hp => (hAllSlots p hp).1.2,
         fun a ha hgt => hAcc a (by change pfxDeg m < a at hgt; omega) ha⟩
       by_contra hnone
       have hsaf : slotAny p = false := by
@@ -4464,16 +3385,14 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
         | true =>
           obtain ⟨h0, hh0, ht0⟩ := List.any_eq_true.mp hsa
           exact absurd ⟨h0, List.mem_range.mp hh0, ht0⟩ hnone
-      have hnextf := (hAllSlots (p + 1) (Nat.zero_le _) hp).2 ⟨p, Nat.lt_succ_self p, hsaf⟩
-      have hnextt : slotAny (p + 1) = true :=
-        List.any_eq_true.mpr ⟨h, List.mem_range.mpr hh, htr⟩
+      have hnextf := (hAllSlots (p + 1) hp).2 ⟨p, Nat.lt_succ_self p, hsaf⟩
+      have hnextt : slotAny (p + 1) = true := List.any_eq_true.mpr ⟨h, List.mem_range.mpr hh, htr⟩
       rw [hnextf] at hnextt; cases hnextt
     · refine Or.inr ⟨fun hV => hnAcc fun a h1 h2 => ?_, rgR,
-        (hpre34.trans hs34).trans hrunR, hBR, hlenR⟩
+        ((hs123.trans hrun34).trans hs34).trans hrunR, hBR, hlenR⟩
       simp only [ValidCAAt, hnis, ↓reduceIte] at hV
       exact hV.2.2.2 a h2 (by change pfxDeg m < a; omega)
-  · refine Or.inr ⟨fun hV => hnAllSlots fun q _ hqm => ?_, rgR,
-      (hs123.trans hs14).trans hrunR, hBR, hlenR⟩
+  · refine Or.inr ⟨fun hV => hnAllSlots fun q hqm => ?_, rgR, hs123.trans hrunR, hBR, hlenR⟩
     simp only [ValidCAAt, hnis, ↓reduceIte] at hV
     refine ⟨⟨hV.1 q hqm, hV.2.2.1 q hqm⟩, fun ⟨r, hrq, hrf⟩ => ?_⟩
     have hdown : ∀ k, r + k < m → slotAny (r + k) = false := by
@@ -4505,147 +3424,121 @@ private theorem reaches_valCA (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
         (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
           ⟨L_valCA, rg, cat⟩ ⟨L_rej, rg', cat⟩ ∧
         (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30) := by
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   let offD := d + s + m + n + out + 5
   let offL := offD + s * d
   let offC := offL + s * (n + 2)
   let offA := offC + s * m * s
-  have hbody : ∀ g < s, ∀ rgG ct,
-      (∀ x ∈ rgG, x ≤ B) → rgG.length = 30 → rgG.getD 22 0 = g → SetupRegs d s m n out rgG →
-      (ValidCAAt w d s m n out g ∧ ∃ rg1,
-          (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valCA + 2, rgG, ct⟩ ⟨L_valCA + 38, rg1, ct⟩ ∧
-          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧ (∀ i ≤ 22, rg1.getD i 0 = rgG.getD i 0)) ∨
-      (¬ ValidCAAt w d s m n out g ∧ ∃ rg1,
-          (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-            ⟨L_valCA + 2, rgG, ct⟩ ⟨L_rej, rg1, ct⟩ ∧
-          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30) := by
-    intro g hg rgG ct hBG hlenG h22G hSG
-    have hleafBranch : (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-        ⟨L_valCA + 2, rgG, ct⟩ ⟨L_valCA + 4, rgG, ct⟩ →
-        (d = 0 ∨ w.getD (offD + g * d) false = false) →
-        (ValidCAAt w d s m n out g ∧ ∃ rg1,
-            (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-              ⟨L_valCA + 2, rgG, ct⟩ ⟨L_valCA + 38, rg1, ct⟩ ∧
-            (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧ (∀ i ≤ 22, rg1.getD i 0 = rgG.getD i 0)) ∨
-        (¬ ValidCAAt w d s m n out g ∧ ∃ rg1,
-            (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-              ⟨L_valCA + 2, rgG, ct⟩ ⟨L_rej, rg1, ct⟩ ∧
-            (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30) := fun hto4 his => by
-      have hVeq : ValidCAAt w d s m n out g ↔
-          (∀ idx < m * s, w.getD (offC + g * m * s + idx) false = false) ∧
-          (∀ a < m + 1, w.getD (offA + g * (m + 1) + a) false = false) := by
-        dsimp only [ValidCAAt]
-        rw [ite_eq_left_iff.mpr (fun h => absurd his h)]
-        refine and_congr ?_ Iff.rfl
-        constructor
-        · intro h0 idx hidx
-          have hspos : 0 < s := by omega
-          have hmpos : 0 < m := by
-            by_contra h; have : m = 0 := by omega
-            simp [this] at hidx
-          have hp : idx / s < m := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact hidx)
-          have hh : idx % s < s := Nat.mod_lt _ hspos
-          have heq : offC + (g * m + idx / s) * s + idx % s = offC + g * m * s + idx := by
-            have := Nat.div_add_mod idx s; rw [Nat.mul_comm] at this; ring_nf; omega
-          rw [← heq]; exact h0 _ hp _ hh
-        · intro h0 p hp h hh
-          have hidx : p * s + h < m * s := by nlinarith
-          have heq : offC + (g * m + p) * s + h = offC + g * m * s + (p * s + h) := by ring
-          rw [heq]; exact h0 _ hidx
-      have hzeroLoop : ∀ {l0 lExit bnd base : ℕ} {bndE addrE : Expr},
-          l0 ≤ L_codeLen → l0 + 1 ≤ L_codeLen → l0 + 2 ≤ L_codeLen → l0 + 3 ≤ L_codeLen →
-          (symCvpProgram c).instr l0 = .assign 23 (const 0) (l0 + 1) →
-          (symCvpProgram c).instr (l0 + 1) = .lt (reg 23) bndE (l0 + 2) lExit →
-          (symCvpProgram c).instr (l0 + 2) = .inRead addrE L_rej (l0 + 3) L_rej →
-          (symCvpProgram c).instr (l0 + 3) = .assign 23 (add (reg 23) (const 1)) (l0 + 1) →
-          bnd ≤ B → (∀ i < bnd, base + i < w.length) →
-          (∀ rg, SetupRegs d s m n out rg → rg.getD 22 0 = g → bndE.eval rg = bnd) →
-          (∀ rg i, SetupRegs d s m n out rg → rg.getD 22 0 = g → rg.getD 23 0 = i →
-            addrE.eval rg = base + i) →
-          ∀ rg0, (∀ x ∈ rg0, x ≤ B) → rg0.length = 30 →
-            SetupRegs d s m n out rg0 → rg0.getD 22 0 = g →
-          ((∀ i < bnd, w.getD (base + i) false = false) ∧ ∃ rg1,
-              (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-                ⟨l0, rg0, ct⟩ ⟨lExit, rg1, ct⟩ ∧
-              (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧ (∀ i < 23, rg1.getD i 0 = rg0.getD i 0)) ∨
-          ((¬ ∀ i < bnd, w.getD (base + i) false = false) ∧ ∃ rgR,
-              (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-                ⟨l0, rg0, ct⟩ ⟨L_rej, rgR, ct⟩ ∧
-              (∀ x ∈ rgR, x ≤ B) ∧ rgR.length = 30) := by
-        intro l0 lExit bnd base bndE addrE hl0 hl1 hl2 hl3 hi0 hi1 hi2 hi3 hbB hltA hbEv haEv
-          rg0 hB0 hlen0 hS0 h220
-        exact preaches_forLoop_or_rej (P := symCvpProgram c) (w := w) (B := B)
-          (lInit := l0) (lHead := l0 + 1) (lBody := l0 + 2) (lInc := l0 + 3) (lExit := lExit)
-          (lRej := L_rej) (idxReg := 23) (bound := bnd) (boundE := bndE)
-          (hcodeLen.symm ▸ hl0) (hcodeLen.symm ▸ hl1) (hcodeLen.symm ▸ hl3) hi0 hi1 hi3
-          (by simp [symCvpProgram]) hbB (fun rg => SetupRegs d s m n out rg ∧ rg.getD 22 0 = g)
-          (fun _ _ heq ⟨h1, h2⟩ => ⟨h1.of_eq (by omega) heq, (heq 22 (by omega)).trans h2⟩)
-          (fun rg ⟨h1, h2⟩ => hbEv rg h1 h2) (fun i => w.getD (base + i) false = false)
-          (fun i hi rgI ctI hBI hlenI h23I ⟨hSI, h22I⟩ => by
-            have hltW := hltA i hi
-            have hs := pstep_inRead (w := w) (cat := ctI) hBI hlenI (hcodeLen.symm ▸ hl2) hi2
-            rw [haEv rgI i hSI h22I h23I, List.getElem?_eq_getElem hltW] at hs
-            cases hb : w[base + i]'hltW with
-            | false =>
-              simp only [hb] at hs
-              exact Or.inl ⟨by simp [List.getD_eq_getElem?_getD, hltW, hb], rgI, hs, hBI, hlenI,
-                fun _ _ => rfl⟩
-            | true =>
-              simp only [hb] at hs
-              exact Or.inr ⟨by simp [List.getD_eq_getElem?_getD, hltW, hb], rgI, hs, hBI, hlenI⟩)
-          rg0 ct hB0 hlen0 ⟨hS0, h220⟩
-      rcases hzeroLoop (l0 := L_valCA + 4) (lExit := L_valCA + 8) (bnd := m * s)
-          (base := offC + g * m * s) (by decide) (by decide) (by decide) (by decide)
-          (codeAt_sym_valCA c 4 (by decide)) (codeAt_sym_valCA c 5 (by decide))
-          (codeAt_sym_valCA c 6 (by decide)) (codeAt_sym_valCA c 7 (by decide)) hmsB
-          (fun idx hidx => by
-            rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offC, offL, offD]
-            have : g * (m * s) + idx < s * (m * s) := symCvp_mul_add_lt hg hidx; linarith)
-          (fun rg h1 _ => by simp only [eval_mul, eval_reg, h1.r2, h1.r1])
-          (fun rg i h1 h22 h23 => by
-            simp only [eval_add, eval_mul, eval_reg, h1.r7, h22, h1.r2, h1.r1, h23, offC, offL,
-              offD])
-          rgG hBG hlenG hSG h22G with
-        ⟨hCh0, rg8, hrun8, hB8, hlen8, hreg8⟩ | ⟨hnCh0, rgR, hrunR, hBR, hlenR⟩
-      · rcases hzeroLoop (l0 := L_valCA + 8) (lExit := L_valCA + 38) (bnd := m + 1)
-            (base := offA + g * (m + 1)) (by decide) (by decide) (by decide) (by decide)
-            (codeAt_sym_valCA c 8 (by decide)) (codeAt_sym_valCA c 9 (by decide))
-            (codeAt_sym_valCA c 10 (by decide)) (codeAt_sym_valCA c 11 (by decide)) hm1B
-            (fun a ha => by
-              rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offA, offC, offL, offD]
-              have := symCvp_mul_add_lt hg ha; omega)
-            (fun rg h1 _ => by simp only [eval_add, eval_reg, eval_const, h1.r2])
-            (fun rg a h1 h22 h23 => by
-              simp only [eval_add, eval_mul, eval_reg, eval_const, h1.r8, h22, h1.r2, h23, offA,
-                offC, offL, offD])
-            rg8 hB8 hlen8 (hSG.of_eq (by omega) hreg8) ((hreg8 22 (by omega)).trans h22G) with
-          ⟨hAcc0, rgE, hrunE, hBE, hlenE, hregE⟩ | ⟨hnAcc0, rgR, hrunR, hBR, hlenR⟩
-        · exact Or.inl ⟨hVeq.mpr ⟨hCh0, hAcc0⟩, rgE, (hto4.trans hrun8).trans hrunE, hBE, hlenE,
-            fun i hi => (hregE i (by omega)).trans (hreg8 i (by omega))⟩
-        · exact Or.inr ⟨fun h => hnAcc0 (hVeq.mp h).2, rgR, (hto4.trans hrun8).trans hrunR, hBR,
-            hlenR⟩
-      · exact Or.inr ⟨fun h => hnCh0 (hVeq.mp h).1, rgR, hto4.trans hrunR, hBR, hlenR⟩
-    rcases symCvp_branch_isLeaf c hlenW hg (by decide) (by decide)
-        (codeAt_sym_valCA c 2 (by decide)) (codeAt_sym_valCA c 3 (by decide))
-        rgG ct hBG hlenG hSG h22G with ⟨his, hto4⟩ | ⟨hnis, hpre12⟩
-    · exact hleafBranch hto4 his
-    · rcases reaches_valCA_internal c hlenW hdB hsB hm1B hg hnis rgG ct hBG hlenG h22G hSG with
-        ⟨hOk, rg38, hrun38, hB38, hlen38, hle38⟩ | ⟨hnOk, rgR, hrunR, hBR, hlenR⟩
-      · exact Or.inl ⟨hOk, rg38, hpre12.trans hrun38, hB38, hlen38, hle38⟩
-      · exact Or.inr ⟨hnOk, rgR, hpre12.trans hrunR, hBR, hlenR⟩
-  rcases preaches_forLoop_or_rej (P := symCvpProgram c) (w := w) (B := B)
-      (lInit := L_valCA) (lHead := L_valCA + 1) (lBody := L_valCA + 2)
-      (lInc := L_valCA + 38) (lExit := L_kSetup) (lRej := L_rej) (idxReg := 22) (bound := s)
-      (boundE := reg 1) (by rw [hcodeLen]; decide) (by rw [hcodeLen]; decide)
-      (by rw [hcodeLen]; decide) (codeAt_sym_valCA c 0 (by decide))
-      (codeAt_sym_valCA c 1 (by decide)) (codeAt_sym_valCA c 38 (by decide))
-      (by simp [symCvpProgram]) hsB (SetupRegs d s m n out)
-      (fun _ _ heq h => h.of_eq (by omega) heq) (fun _ h => h.r1)
-      (ValidCAAt w d s m n out) hbody rg cat hB hlen hS with
-    ⟨hAll, rg', hrun, hB', hlen', hreg'⟩ | ⟨hnAll, rg', hrun, hB', hlen'⟩
-  · exact Or.inl ⟨hAll, rg', hrun, hB', hlen', hS.of_eq (by omega) hreg'⟩
-  · exact Or.inr ⟨hnAll, rg', hrun, hB', hlen'⟩
+  exact Reaches.forLoop_or_rej_init (P := symCvpProgram c) (w := w) (B := B)
+    (lInit := L_valCA) (lHead := L_valCA + 1) (lBody := L_valCA + 2)
+    (lInc := L_valCA + 38) (lExit := L_kSetup) (lRej := L_rej) (idxReg := 22) (bound := s)
+    (lhsE := reg 22) (rhsE := reg 1) (codeAt_sym_valCA c 0 (by decide))
+    (codeAt_sym_valCA c 1 (by decide)) (codeAt_sym_valCA c 38 (by decide))
+    (by simp [symCvpProgram]) hsB
+    (fun _ => SetupRegs d s m n out) (fun _ _ _ h => h.of_set (by decide))
+    (fun _ _ _ h22 hS' => by simp only [eval_reg, h22, hS'.r1])
+    (ValidCAAt w d s m n out) cat
+    (fun g hg rgG hBG hlenG h22G hSG => by
+      rcases symCvp_branch_isLeaf c hlenW hg (codeAt_sym_valCA c 2 (by decide))
+          (codeAt_sym_valCA c 3 (by decide)) rgG cat hBG hlenG hSG h22G with
+        ⟨his, hto4⟩ | ⟨hnis, hpre12⟩
+      · have hVeq : ValidCAAt w d s m n out g ↔
+            (∀ idx < m * s, w.getD (offC + g * m * s + idx) false = false) ∧
+            (∀ a < m + 1, w.getD (offA + g * (m + 1) + a) false = false) := by
+          dsimp only [ValidCAAt]
+          rw [ite_eq_left_iff.mpr (fun h => absurd his h)]
+          refine and_congr ⟨fun h0 idx hidx => ?_, fun h0 p hp h hh => ?_⟩ Iff.rfl
+          · have hspos : 0 < s := by omega
+            have hmpos : 0 < m := by
+              by_contra h; have : m = 0 := by omega
+              simp [this] at hidx
+            have hp : idx / s < m := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact hidx)
+            have hh : idx % s < s := Nat.mod_lt _ hspos
+            have heq : offC + (g * m + idx / s) * s + idx % s = offC + g * m * s + idx := by
+              have := Nat.div_add_mod idx s; rw [Nat.mul_comm] at this; ring_nf; omega
+            rw [← heq]; exact h0 _ hp _ hh
+          · have hidx : p * s + h < m * s := by nlinarith
+            have heq : offC + (g * m + p) * s + h = offC + g * m * s + (p * s + h) := by ring
+            rw [heq]; exact h0 _ hidx
+        have hzeroLoop : ∀ {l0 lExit bnd base : ℕ} {bndE addrE : Expr},
+            (symCvpProgram c).instr l0 = .assign 23 (const 0) (l0 + 1) →
+            (symCvpProgram c).instr (l0 + 1) = .lt (reg 23) bndE (l0 + 2) lExit →
+            (symCvpProgram c).instr (l0 + 2) = .inRead addrE L_rej (l0 + 3) L_rej →
+            (symCvpProgram c).instr (l0 + 3) = .assign 23 (add (reg 23) (const 1)) (l0 + 1) →
+            bnd ≤ B → (∀ i < bnd, base + i < w.length) →
+            (∀ rg', SetupRegs d s m n out rg' → rg'.getD 22 0 = g → bndE.eval rg' = bnd) →
+            (∀ rg' i, SetupRegs d s m n out rg' → rg'.getD 22 0 = g → rg'.getD 23 0 = i →
+              addrE.eval rg' = base + i) →
+            ∀ rg0, (∀ x ∈ rg0, x ≤ B) → rg0.length = 30 →
+              SetupRegs d s m n out rg0 → rg0.getD 22 0 = g →
+            ((∀ i < bnd, w.getD (base + i) false = false) ∧ ∃ rg1,
+                (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
+                  ⟨l0, rg0, cat⟩ ⟨lExit, rg1, cat⟩ ∧
+                (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧
+                SetupRegs d s m n out rg1 ∧ rg1.getD 22 0 = g) ∨
+            ((¬ ∀ i < bnd, w.getD (base + i) false = false) ∧ ∃ rgR,
+                (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
+                  ⟨l0, rg0, cat⟩ ⟨L_rej, rgR, cat⟩ ∧
+                (∀ x ∈ rgR, x ≤ B) ∧ rgR.length = 30) := by
+          intro l0 lExit bnd base bndE addrE hi0 hi1 hi2 hi3 hbB hltA hbEv haEv rg0 hB0 hlen0
+            hS0 h220
+          exact Reaches.forLoop_or_rej_init (P := symCvpProgram c) (w := w) (B := B)
+            (lInit := l0) (lHead := l0 + 1) (lBody := l0 + 2) (lInc := l0 + 3) (lExit := lExit)
+            (lRej := L_rej) (idxReg := 23) (bound := bnd) (lhsE := reg 23) (rhsE := bndE)
+            hi0 hi1 hi3 (by simp [symCvpProgram]) hbB
+            (fun _ rg' => SetupRegs d s m n out rg' ∧ rg'.getD 22 0 = g)
+            (fun _ _ _ ⟨h1, h2⟩ => ⟨h1.of_set (by decide), (List.getD_set_ne (by decide)).trans h2⟩)
+            (fun _ _ rg' h23 ⟨h1, h2⟩ => by simp only [eval_reg, h23, hbEv rg' h1 h2])
+            (fun i => w.getD (base + i) false = false) cat
+            (fun i hi rgI hBI hlenI h23I ⟨hSI, h22I⟩ => by
+              have hltW := hltA i hi
+              have hs := Reaches.inRead (w := w) (cat := cat) hBI hlenI hi2
+              rw [haEv rgI i hSI h22I h23I, List.getElem?_eq_getElem hltW] at hs
+              cases hb : w[base + i]'hltW with
+              | false =>
+                simp only [hb] at hs
+                exact Or.inl ⟨by simp [List.getD_eq_getElem?_getD, hltW, hb], rgI, hs, hBI, hlenI,
+                  h23I, hSI, h22I⟩
+              | true =>
+                simp only [hb] at hs
+                exact Or.inr ⟨by simp [List.getD_eq_getElem?_getD, hltW, hb], rgI, hs, hBI, hlenI⟩)
+            rg0 hB0 hlen0 ⟨hS0, h220⟩
+        rcases hzeroLoop (l0 := L_valCA + 4) (lExit := L_valCA + 8) (bnd := m * s)
+            (base := offC + g * m * s) (codeAt_sym_valCA c 4 (by decide))
+            (codeAt_sym_valCA c 5 (by decide)) (codeAt_sym_valCA c 6 (by decide))
+            (codeAt_sym_valCA c 7 (by decide)) hmsB
+            (fun idx hidx => by
+              rw [hlenW]; simp only [SymCircuitValueInstance.encodedLength, offC, offL, offD]
+              have : g * (m * s) + idx < s * (m * s) := symCvp_mul_add_lt hg hidx; linarith)
+            (fun rg' h1 _ => by simp only [eval_mul, eval_reg, h1.r2, h1.r1])
+            (fun rg' i h1 h22 h23 => by
+              simp only [eval_add, eval_mul, eval_reg, h1.r7, h22, h1.r2, h1.r1, h23, offC, offL,
+                offD])
+            rgG hBG hlenG hSG h22G with
+          ⟨hCh0, rg8, hrun8, hB8, hlen8, hS8, h228⟩ | ⟨hnCh0, rgR, hrunR, hBR, hlenR⟩
+        · rcases hzeroLoop (l0 := L_valCA + 8) (lExit := L_valCA + 38) (bnd := m + 1)
+              (base := offA + g * (m + 1)) (codeAt_sym_valCA c 8 (by decide))
+              (codeAt_sym_valCA c 9 (by decide)) (codeAt_sym_valCA c 10 (by decide))
+              (codeAt_sym_valCA c 11 (by decide)) hm1B
+              (fun a ha => by
+                rw [hlenW]
+                simp only [SymCircuitValueInstance.encodedLength, offA, offC, offL, offD]
+                have := symCvp_mul_add_lt hg ha; omega)
+              (fun rg' h1 _ => by simp only [eval_add, eval_reg, eval_const, h1.r2])
+              (fun rg' a h1 h22 h23 => by
+                simp only [eval_add, eval_mul, eval_reg, eval_const, h1.r8, h22, h1.r2, h23, offA,
+                  offC, offL, offD])
+              rg8 hB8 hlen8 hS8 h228 with
+            ⟨hAcc0, rgE, hrunE, hBE, hlenE, hSE, h22E⟩ | ⟨hnAcc0, rgR, hrunR, hBR, hlenR⟩
+          · exact Or.inl ⟨hVeq.mpr ⟨hCh0, hAcc0⟩, rgE, (hto4.trans hrun8).trans hrunE, hBE, hlenE,
+              h22E, hSE⟩
+          · exact Or.inr ⟨fun h => hnAcc0 (hVeq.mp h).2, rgR, (hto4.trans hrun8).trans hrunR, hBR,
+              hlenR⟩
+        · exact Or.inr ⟨fun h => hnCh0 (hVeq.mp h).1, rgR, hto4.trans hrunR, hBR, hlenR⟩
+      · rcases reaches_valCA_internal c hlenW hdB hsB hm1B hg hnis rgG cat hBG hlenG h22G hSG with
+          ⟨hOk, rg38, hrun38, hB38, hlen38, h2238, hS38⟩ | ⟨hnOk, rgR, hrunR, hBR, hlenR⟩
+        · exact Or.inl ⟨hOk, rg38, hpre12.trans hrun38, hB38, hlen38, h2238, hS38⟩
+        · exact Or.inr ⟨hnOk, rgR, hpre12.trans hrunR, hBR, hlenR⟩)
+    rg hB hlen hS
 
 /-- `kSetupBlock`: computes `r11 = Nat.log 2 m + 1`, `r12 = 2 ^ (Nat.log 2 m + 1)`, preserving
 `r0..r10`. -/
@@ -4657,59 +3550,26 @@ private theorem reaches_kSetup (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
         ⟨L_kSetup, rg, cat⟩ ⟨L_driver, rg', cat⟩ ∧
       (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧ SetupRegs d s m n out rg' ∧
       rg'.getD 11 0 = Nat.log 2 m + 1 ∧ rg'.getD 12 0 = 2 ^ (Nat.log 2 m + 1) := by
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
-  have h1B : 1 ≤ B := by omega
   have h2B : 2 ≤ B :=
     (Nat.pow_le_pow_right (by decide) (Nat.succ_le_succ (Nat.zero_le _))).trans h2kB
-  obtain ⟨hs01, hB2, hlen2, h2_ne, h2_11, h2_12⟩ := symCvp_assign_pair c (cat := cat)
-    (v₁ := 1) (v₂ := 2) hB hlen (by decide) (by decide)
-    (codeAt_sym_kSetup c 0 (by decide)) (codeAt_sym_kSetup c 1 (by decide)) rfl h1B rfl h2B
-  let r2 := (rg.set 11 1).set 12 2
-  have hloop : ∀ (rem j : ℕ) (rgJ : List ℕ),
-      j + rem = Nat.log 2 m → (∀ x ∈ rgJ, x ≤ B) → rgJ.length = 30 →
-      SetupRegs d s m n out rgJ → rgJ.getD 11 0 = j + 1 → rgJ.getD 12 0 = 2 ^ (j + 1) →
-      ∃ rg', (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
-          ⟨L_kSetup + 2, rgJ, cat⟩ ⟨L_driver, rg', cat⟩ ∧
-        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧ SetupRegs d s m n out rg' ∧
-        rg'.getD 11 0 = Nat.log 2 m + 1 ∧ rg'.getD 12 0 = 2 ^ (Nat.log 2 m + 1) := by
-    intro rem
-    induction rem with
-    | zero =>
-      intro j rgJ hj hBJ hlenJ hSJ h11 h12
-      obtain rfl : j = Nat.log 2 m := by omega
-      have hs2 := pstep_lt (w := w) (cat := cat) hBJ hlenJ (by rw [hcodeLen]; decide)
-        (codeAt_sym_kSetup c 2 (by decide))
-      have hlt : m < 2 ^ (Nat.log 2 m + 1) := Nat.lt_pow_succ_log_self (by decide) m
-      simp only [eval_reg, hSJ.r2, h12, hlt, ↓reduceIte] at hs2
-      exact ⟨rgJ, hs2, hBJ, hlenJ, hSJ, h11, h12⟩
-    | succ rem ih =>
-      intro j rgJ hj hBJ hlenJ hSJ h11 h12
-      have hpos : 0 < Nat.log 2 m := by omega
-      have hmne : m ≠ 0 := by rintro rfl; simp at hpos
-      have hle : 2 ^ (j + 1) ≤ m := by nat_log
-      have hnlt : ¬ m < 2 ^ (j + 1) := by omega
-      have hs2 := pstep_lt (w := w) (cat := cat) hBJ hlenJ (by rw [hcodeLen]; decide)
-        (codeAt_sym_kSetup c 2 (by decide))
-      simp only [eval_reg, hSJ.r2, h12, hnlt, ↓reduceIte] at hs2
-      have h2j2B : 2 ^ (j + 2) ≤ B :=
-        (Nat.pow_le_pow_right (by decide) (by omega : j + 2 ≤ Nat.log 2 m + 1)).trans h2kB
-      obtain ⟨hs34, hB4, hlen4, h4_ne, h4_11, h4_12⟩ := symCvp_assign_pair c (cat := cat)
-        (v₁ := j + 2) (v₂ := 2 ^ (j + 2)) hBJ hlenJ (by decide) (by decide)
-        (codeAt_sym_kSetup c 3 (by decide)) (codeAt_sym_kSetup c 4 (by decide))
-        (by simp only [eval_add, eval_reg, eval_const, h11]) (by omega)
-        (by simp only [eval_mul, eval_const, eval_reg, List.getD_set_ne (show 11 ≠ 12 by decide),
-              h12, ← pow_succ']) h2j2B
-      let r4 := (rgJ.set 11 (j + 2)).set 12 (2 ^ (j + 2))
-      obtain ⟨rg', htail, hB', hlen', hS', h11', h12'⟩ :=
-        ih (j + 1) r4 (by omega) hB4 hlen4
-          (hSJ.of_eq (k := 11) le_rfl fun i hi => h4_ne i (by omega) (by omega))
-          (h4_11 (by decide) (by decide)) (h4_12 (by decide))
-      exact ⟨rg', (hs2.trans hs34).trans htail, hB', hlen', hS', h11', h12'⟩
-  obtain ⟨rg', htail, hB', hlen', hS', h11', h12'⟩ :=
-    hloop (Nat.log 2 m) 0 r2 (Nat.zero_add _) hB2 hlen2
-      (hS.of_eq (k := 11) le_rfl fun i hi => h2_ne i (by omega) (by omega))
-      (h2_11 (by decide) (by decide)) (h2_12 (by decide))
-  exact ⟨rg', hs01.trans htail, hB', hlen', hS', h11', h12'⟩
+  obtain ⟨hs01, hB2, hlen2, h2_ne, h2_11, h2_12⟩ := symCvp_assign_pair (w := w) (cat := cat)
+    (v₁ := 1) (v₂ := 2) hB hlen (codeAt_sym_kSetup c 0 (by decide))
+    (codeAt_sym_kSetup c 1 (by decide)) rfl (by omega) rfl h2B
+  obtain ⟨rg', htail, hB', hlen', hpres', h11', h12'⟩ := reaches_pow2_loop c
+    (targetReg := 2) (cntReg := 11) (powReg := 12) (val := m) (baseCnt := 1) (steps := Nat.log 2 m)
+    (codeAt_sym_kSetup c 2 (by decide)) (codeAt_sym_kSetup c 3 (by decide))
+    (codeAt_sym_kSetup c 4 (by decide)) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (fun j hj => by
+      have hmne : m ≠ 0 := by rintro rfl; simp at hj
+      nat_log)
+    (Nat.lt_pow_succ_log_self (by decide) m) (by omega) h2kB
+    ((rg.set 11 1).set 12 2) cat hB2 hlen2
+    ((h2_ne 2 (by decide) (by decide)).trans hS.r2) (h2_11 (by decide) (by decide))
+    (h2_12 (by decide))
+  exact ⟨rg', hs01.trans htail, hB', hlen',
+    hS.of_eq le_rfl fun i hi =>
+      (hpres' i (by omega) (by omega)).trans (h2_ne i (by omega) (by omega)),
+    by rw [Nat.add_comm] at h11'; exact h11', h12'⟩
 
 /-! ### Section 6: Atomic layer operations (`applyLeaves`, `bumpTbl`, `addChildSums`) -/
 
@@ -4732,54 +3592,66 @@ private def GateLoopInv (I : SymCircuitValueInstance) (L : ℕ) (sgn : Bool) (rg
 
 private theorem symCvp_gateForLoop (c : ℕ) (I : SymCircuitValueInstance)
     {B L lInit lInc lExit : ℕ} (hsB : I.circuit.numGates ≤ B) (sgn : Bool)
-    (hlInit : lInit ≤ L_codeLen) (hlHead : lInit + 1 ≤ L_codeLen) (hlInc : lInc ≤ L_codeLen)
     (hInit : (symCvpProgram c).instr lInit = .assign 22 (const 0) (lInit + 1))
     (hHead : (symCvpProgram c).instr (lInit + 1) = .lt (reg 22) (reg 1) (lInit + 2) lExit)
     (hInc : (symCvpProgram c).instr lInc = .assign 22 (add (reg 22) (const 1)) (lInit + 1))
-    (Rel : ℕ → List Bool → List Bool → Prop)
-    (hRel_done : ∀ ct, flatBitCount I.circuit.maxDepth I.circuit.numGates
-      (Nat.log 2 I.circuit.maxFanIn + 1) ≤ ct.length → Rel I.circuit.numGates ct ct)
+    (rg : List ℕ) (cat : List Bool)
+    (BankInv : ℕ → LayerBankState I.circuit.maxDepth I.circuit.numGates
+      (2 ^ (Nat.log 2 I.circuit.maxFanIn + 1)) → Prop)
+    (hBank0 : BankInv 0 (decodeBanks I.circuit.maxDepth I.circuit.numGates
+      (Nat.log 2 I.circuit.maxFanIn + 1) cat))
     (hbody : ∀ g < I.circuit.numGates, ∀ rgG ct,
       (∀ x ∈ rgG, x ≤ B) → rgG.length = 30 → rgG.getD 22 0 = g →
+      (∀ i < 22, rgG.getD i 0 = rg.getD i 0) →
       EvalRegs I rgG → rgG.getD 19 0 = L → rgG.getD 20 0 = (if sgn then 1 else 0) →
-      flatBitCount I.circuit.maxDepth I.circuit.numGates
-        (Nat.log 2 I.circuit.maxFanIn + 1) ≤ ct.length →
+      ct.length = cat.length →
+      BankInv g (decodeBanks I.circuit.maxDepth I.circuit.numGates
+        (Nat.log 2 I.circuit.maxFanIn + 1) ct) →
+      (∀ idx, flatBitCount I.circuit.maxDepth I.circuit.numGates
+        (Nat.log 2 I.circuit.maxFanIn + 1) ≤ idx → ct.getD idx false = cat.getD idx false) →
       ∃ rg1 ct1,
         (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
           ⟨lInit + 2, rgG, ct⟩ ⟨lInc, rg1, ct1⟩ ∧
         (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = 30 ∧
         (∀ i ≤ 22, rg1.getD i 0 = rgG.getD i 0) ∧
-        flatBitCount I.circuit.maxDepth I.circuit.numGates
-          (Nat.log 2 I.circuit.maxFanIn + 1) ≤ ct1.length ∧
-        (∀ ct', Rel (g + 1) ct1 ct' → Rel g ct ct'))
-    (rg : List ℕ) (cat : List Bool) (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = 30)
-    (hE : EvalRegs I rg) (h19 : rg.getD 19 0 = L) (h20 : rg.getD 20 0 = if sgn then 1 else 0)
-    (hclen : flatBitCount I.circuit.maxDepth I.circuit.numGates
-      (Nat.log 2 I.circuit.maxFanIn + 1) ≤ cat.length) :
+        ct1.length = cat.length ∧
+        BankInv (g + 1) (decodeBanks I.circuit.maxDepth I.circuit.numGates
+          (Nat.log 2 I.circuit.maxFanIn + 1) ct1) ∧
+        (∀ idx, flatBitCount I.circuit.maxDepth I.circuit.numGates
+          (Nat.log 2 I.circuit.maxFanIn + 1) ≤ idx → ct1.getD idx false = cat.getD idx false))
+    (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = 30)
+    (hE : EvalRegs I rg) (h19 : rg.getD 19 0 = L) (h20 : rg.getD 20 0 = if sgn then 1 else 0) :
     ∃ rg' cat',
       (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
         ⟨lInit, rg, cat⟩ ⟨lExit, rg', cat'⟩ ∧
       (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
       (∀ i < 22, rg'.getD i 0 = rg.getD i 0) ∧
-      flatBitCount I.circuit.maxDepth I.circuit.numGates
-        (Nat.log 2 I.circuit.maxFanIn + 1) ≤ cat'.length ∧
-      Rel 0 cat cat' := by
-  have hcodeLen := symCvpProgram_code_length c
-  exact preaches_forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
+      cat'.length = cat.length ∧
+      BankInv I.circuit.numGates (decodeBanks I.circuit.maxDepth I.circuit.numGates
+        (Nat.log 2 I.circuit.maxFanIn + 1) cat') ∧
+      (∀ idx, flatBitCount I.circuit.maxDepth I.circuit.numGates
+        (Nat.log 2 I.circuit.maxFanIn + 1) ≤ idx → cat'.getD idx false = cat.getD idx false) := by
+  let Inv (g : ℕ) (rgG : List ℕ) (ct : List Bool) : Prop :=
+    (∀ i < 22, rgG.getD i 0 = rg.getD i 0) ∧ ct.length = cat.length ∧
+      BankInv g (decodeBanks I.circuit.maxDepth I.circuit.numGates
+        (Nat.log 2 I.circuit.maxFanIn + 1) ct) ∧
+      (∀ idx, flatBitCount I.circuit.maxDepth I.circuit.numGates
+        (Nat.log 2 I.circuit.maxFanIn + 1) ≤ idx → ct.getD idx false = cat.getD idx false)
+  exact Reaches.forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
     (lInit := lInit) (lHead := lInit + 1) (lBody := lInit + 2) (lInc := lInc) (lExit := lExit)
-    (idxReg := 22) (bound := I.circuit.numGates) (boundE := reg 1)
-    (hcodeLen.symm ▸ hlInit) (hcodeLen.symm ▸ hlHead) (hcodeLen.symm ▸ hlInc)
-    hInit hHead hInc (by simp [symCvpProgram]) hsB
-    (GateLoopInv I L sgn)
-    (fun _ _ heq ⟨hE_, h19_, h20_⟩ =>
-      ⟨hE_.of_eq (by omega) heq, (heq 19 (by omega)).trans h19_, (heq 20 (by omega)).trans h20_⟩)
-    (fun _ ⟨hE_, _, _⟩ => hE_.setup.r1)
-    (fun ct => flatBitCount I.circuit.maxDepth I.circuit.numGates
-      (Nat.log 2 I.circuit.maxFanIn + 1) ≤ ct.length)
-    Rel hRel_done
-    (fun g hg rgG ct hBG hlenG h22G ⟨hEG, h19G, h20G⟩ hCG =>
-      hbody g hg rgG ct hBG hlenG h22G hEG h19G h20G hCG)
-    rg cat hB hlen ⟨hE, h19, h20⟩ hclen
+    (idxReg := 22) (bound := I.circuit.numGates) (boundE := reg 1) hInit hHead hInc
+    (by simp [symCvpProgram])
+    hsB Inv
+    (fun _ _ _ _ ⟨hlt, hcl, hbi, hoth⟩ =>
+      ⟨fun i hi => (List.getD_set_ne (by omega)).trans (hlt i hi), hcl, hbi, hoth⟩)
+    (fun _ _ _ _ hI => (hI.1 1 (by omega)).trans hE.setup.r1)
+    (fun g hg rgG ct hBG hlenG h22G ⟨hlt, hcl, hbi, hoth⟩ => by
+      obtain ⟨rg1, ct1, hrun, hB1, hlen1, hle22, hcl1, hbi1, hoth1⟩ :=
+        hbody g hg rgG ct hBG hlenG h22G hlt (hE.of_eq (by omega) hlt)
+          ((hlt 19 (by omega)).trans h19) ((hlt 20 (by omega)).trans h20) hcl hbi hoth
+      exact ⟨rg1, ct1, hrun, hB1, hlen1, (hle22 22 le_rfl).trans h22G,
+        fun i hi => (hle22 i (by omega)).trans (hlt i hi), hcl1, hbi1, hoth1⟩)
+    rg cat hB hlen ⟨fun _ _ => rfl, rfl, hBank0, fun _ _ => rfl⟩
 
 /-- Active internal-gate guard (`2..4`) shared by `bumpTbl`, `addChildSums`, and `accumLookup`:
 jumps to `base + 5` iff `1 ≤ gateDepth g ∧ gateDepth g ≤ L`, else jumps to `lSkip`. -/
@@ -4789,7 +3661,7 @@ private theorem reaches_activeGateGuard (c : ℕ) (I : SymCircuitValueInstance)
     (hcode1 : (symCvpProgram c).instr (base + 3) = .lt (reg 19) (reg 0) (base + 4) (base + 5))
     (hcode2 : (symCvpProgram c).instr (base + 4) =
       .inRead (add (add (reg 5) (mul (reg 22) (reg 0))) (reg 19)) lSkip (base + 5) lSkip)
-    (hbase : base + 4 ≤ L_codeLen) (hLpos : 1 ≤ L) (hLle : L ≤ I.circuit.maxDepth)
+    (hLpos : 1 ≤ L) (hLle : L ≤ I.circuit.maxDepth)
     (hg : g < I.circuit.numGates) (rg : List ℕ) (cat : List Bool)
     (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = 30) (hE : EvalRegs I rg)
     (h19 : rg.getD 19 0 = L) (h22 : rg.getD 22 0 = g) :
@@ -4797,34 +3669,30 @@ private theorem reaches_activeGateGuard (c : ℕ) (I : SymCircuitValueInstance)
       ⟨base + 2, rg, cat⟩
       ⟨if 1 ≤ I.circuit.gateDepth ⟨g, hg⟩ ∧ I.circuit.gateDepth ⟨g, hg⟩ ≤ L
         then base + 5 else lSkip, rg, cat⟩ := by
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
-  have hs2 := pstep_inRead (w := I.encode) (cat := cat) hB hlen (by rw [hcodeLen]; omega) hcode0
+  have hs2 := Reaches.inRead (w := I.encode) (cat := cat) hB hlen hcode0
   have hd0 := I.getElem?_encode_depth hg (show 0 < I.circuit.maxDepth by omega)
   simp only [Nat.add_zero] at hd0
   simp only [eval_add, eval_mul, eval_reg, hE.setup.r5, h22, hE.setup.r0, hd0] at hs2
   by_cases hg1 : 1 ≤ I.circuit.gateDepth ⟨g, hg⟩
   · have hpos : decide (0 < I.circuit.gateDepth ⟨g, hg⟩) = true := by simp; omega
     simp only [hpos] at hs2
-    have hs3 := pstep_lt (w := I.encode) (cat := cat) hB hlen (by rw [hcodeLen]; omega) hcode1
+    have hs3 := Reaches.lt (w := I.encode) (cat := cat) hB hlen hcode1
     simp only [eval_reg, h19, hE.setup.r0] at hs3
     by_cases hLd : L < I.circuit.maxDepth
     · simp only [hLd, ↓reduceIte] at hs3
-      have hs4 := pstep_inRead (w := I.encode) (cat := cat) hB hlen (by rw [hcodeLen]; omega) hcode2
+      have hs4 := Reaches.inRead (w := I.encode) (cat := cat) hB hlen hcode2
       have hdL := I.getElem?_encode_depth hg hLd
       simp only [eval_add, eval_mul, eval_reg, hE.setup.r5, h22, hE.setup.r0, h19, hdL] at hs4
       by_cases hgle : I.circuit.gateDepth ⟨g, hg⟩ ≤ L
-      · have hf : decide (L < I.circuit.gateDepth ⟨g, hg⟩) = false := by simp; omega
-        simp only [hf] at hs4
+      · simp only [show decide (L < I.circuit.gateDepth ⟨g, hg⟩) = false by simp; omega] at hs4
         simpa [hg1, hgle] using (hs2.trans hs3).trans hs4
-      · have ht : decide (L < I.circuit.gateDepth ⟨g, hg⟩) = true := by simp; omega
-        simp only [ht] at hs4
+      · simp only [show decide (L < I.circuit.gateDepth ⟨g, hg⟩) = true by simp; omega] at hs4
         simpa [hg1, hgle] using (hs2.trans hs3).trans hs4
     · obtain rfl : L = I.circuit.maxDepth := by omega
       have hgle : I.circuit.gateDepth ⟨g, hg⟩ ≤ I.circuit.maxDepth := I.circuit.gateDepth_le _
       simp only [Nat.lt_irrefl, ↓reduceIte] at hs3
       simpa [hg1, hgle] using hs2.trans hs3
-  · have hf : decide (0 < I.circuit.gateDepth ⟨g, hg⟩) = false := by simp; omega
-    simp only [hf] at hs2
+  · simp only [show decide (0 < I.circuit.gateDepth ⟨g, hg⟩) = false by simp; omega] at hs2
     simpa [hg1] using hs2
 
 /-- Exact specification of `applyLeavesBlock` (`L_apply → L_applyExit`). -/
@@ -4851,29 +3719,14 @@ private theorem reaches_applyLeaves (c : ℕ) (I : SymCircuitValueInstance) {B L
   intro k
   let d := I.circuit.maxDepth
   let s := I.circuit.numGates
-  let m := I.circuit.maxFanIn
   let n := I.circuit.numInputs
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
+  let st0 := decodeBanks d s k cat
   have hrip : (symCvpProgram c).CodeAt (L_apply + 12)
-      (symRippleBlock (L_apply + 12) (L_apply + 11) (reg 19) (reg 22) (const 0)) := by
-    have h1 := codeAt_append_left (codeAt_sym_apply c)
-    have h2 := codeAt_append_right h1
-    simpa only [applyLeavesBlock, List.length_cons, List.length_nil] using h2
-  let LoopInv := GateLoopInv I L sgn
-  let CatOk (ct : List Bool) : Prop := flatBitCount d s k ≤ ct.length
-  let GRel (g0 : ℕ) (ct ct' : List Bool) : Prop :=
-    ct'.length = ct.length ∧
-      (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
-        (decodeBanks d s k ct').out ℓ' g' =
-          (decodeBanks d s k ct).out ℓ' g' +
-            if ℓ'.val = L ∧ g0 ≤ g'.val ∧ I.circuit.gateDepth g' = 0 then
-              signedOne sgn * BitString.bitVal (ZMod (2 ^ k)) ((I.circuit.leafSpec g').eval I.input)
-            else 0) ∧
-      (decodeBanks d s k ct').sum = (decodeBanks d s k ct).sum ∧
-      (decodeBanks d s k ct').tbl = (decodeBanks d s k ct).tbl ∧
-      (∀ idx, flatBitCount d s k ≤ idx → ct'.getD idx false = ct.getD idx false)
+      (symRippleBlock (L_apply + 12) (L_apply + 11) (reg 19) (reg 22) (const 0)) :=
+    CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
   have hrip_once : ∀ (g : ℕ) (hg : g < s) (rgR : List ℕ) (ctR : List Bool),
-      (∀ x ∈ rgR, x ≤ B) → rgR.length = 30 → LoopInv rgR → rgR.getD 22 0 = g → CatOk ctR →
+      (∀ x ∈ rgR, x ≤ B) → rgR.length = 30 → GateLoopInv I L sgn rgR → rgR.getD 22 0 = g →
+      flatBitCount d s k ≤ ctR.length →
       ∃ rg1 ct1,
         (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
           ⟨L_apply + 6, rgR, ctR⟩ ⟨L_apply + 11, rg1, ct1⟩ ∧
@@ -4887,65 +3740,68 @@ private theorem reaches_applyLeaves (c : ℕ) (I : SymCircuitValueInstance) {B L
         (decodeBanks d s k ct1).tbl = (decodeBanks d s k ctR).tbl ∧
         (∀ idx, flatBitCount d s k ≤ idx → ct1.getD idx false = ctR.getD idx false) := by
     intro g hg rgR ctR hBR hlenR ⟨hER, h19R, h20R⟩ h22R hCR
-    obtain ⟨hs6, hB6, hlen6, h6_ne, h6_29⟩ := symCvp_assign_step c (cat := ctR) hBR hlenR
-      (by decide) (codeAt_sym_apply c 6 (by decide)) rfl (Nat.zero_le _)
-    let rg6 := rgR.set 29 0
-    have h6_lt29 : ∀ i < 29, rg6.getD i 0 = rgR.getD i 0 := fun i hi => h6_ne i (by omega)
+    obtain ⟨hs6, hB6, hlen6, h6_ne, h6_29⟩ := Reaches.assign_bound (w := I.encode) (cat := ctR)
+      (v := 0) hBR hlenR (codeAt_sym_apply c 6 (by decide)) rfl (Nat.zero_le _)
+    have h6_lt29 : ∀ i < 29, (rgR.set 29 0).getD i 0 = rgR.getD i 0 :=
+      fun i hi => h6_ne i (by omega)
     obtain ⟨rg1, ct1, hrunR, hB1, hlen1, hreg1, hcl1, hcell1, hoth1⟩ :=
-      reaches_symRippleBlock hrip (by rw [hcodeLen]; decide) rfl
-        (slot := 0) (Nat.lt_succ_of_le hL) hg (Nat.zero_lt_succ _) hkB sgn
-        (fun _ _ _ _ _ => trivial)
-        (fun a => a.getD 19 0 = L ∧ a.getD 22 0 = g)
+      reaches_symRippleBlock hrip rfl (slot := 0) (Nat.lt_succ_of_le hL) hg (Nat.zero_lt_succ _)
+        hkB sgn (fun a => a.getD 19 0 = L ∧ a.getD 22 0 = g)
         (fun _ _ heq ⟨h1, h2⟩ => ⟨(heq 19 (by omega)).trans h1, (heq 22 (by omega)).trans h2⟩)
-        (fun _ ⟨h1, h2⟩ => ⟨h1, h2, rfl⟩) k 0 rg6 ctR (Nat.zero_add k) hB6 hlen6
-        (by rw [h6_lt29 1 (by omega), hER.setup.r1]) (by rw [h6_lt29 11 (by omega), hER.r11])
-        (by rw [h6_lt29 12 (by omega), hER.r12]) (by rw [h6_lt29 20 (by omega), h20R])
-        (h6_29 (by decide))
-        ⟨by rw [h6_lt29 19 (by omega), h19R], by rw [h6_lt29 22 (by omega), h22R]⟩ hCR
-    have hcell_ne : ∀ (ℓ' : Fin (d + 1)) (g' : Fin s) (slot' : ℕ), slot' < 2 ^ k + 2 →
-        (ℓ'.val, g'.val, slot') ≠ (L, g, 0) →
-        cellBits s k ct1 ℓ'.val g'.val slot' = cellBits s k ctR ℓ'.val g'.val slot' := by
-      intro ℓ' g' slot' hslot' hne
-      funext b
-      exact hoth1 _ fun b' hb' heq => by
-        obtain ⟨h1, h2, h3, _⟩ := bankBitAddr_inj g'.isLt hslot' b.isLt hg
-          (Nat.zero_lt_succ _) hb' heq
-        exact hne (by simp [h1, h2, h3])
-    refine ⟨rg1, ct1, hs6.trans hrunR, hB1, hlen1,
-      fun i hi => (hreg1 i hi).trans (h6_lt29 i hi), hcl1, fun ℓ' g' => ?_, ?_, ?_, fun idx hidx =>
-        hoth1 idx fun b hb heq => by
-          have hlt := bankBitAddr_lt (d := d) (Nat.lt_succ_of_le hL) hg (Nat.zero_lt_succ _) hb
-          exact absurd (heq ▸ hlt) (not_lt_of_ge hidx)⟩
-    · by_cases hlg : ℓ'.val = L ∧ g'.val = g
-      · rcases hlg with ⟨hℓe, hge⟩
-        rw [decodeBanks_out_eq, decodeBanks_out_eq]
-        simp only [hℓe, hge, and_self, ↓reduceIte]
-        dsimp only [d, s, k]
-        rw [hcell1]
-        cases sgn
-        · simp only [Bool.false_eq_true, ↓reduceIte, ofBits_rippleSubBit, pow_zero, signedOne_false,
-            sub_eq_add_neg]; rfl
-        · simp only [↓reduceIte, ofBits_rippleAddBit, pow_zero, signedOne_true]; rfl
-      · simp only [decodeBanks_out_eq, hlg, ↓reduceIte, add_zero]
-        rw [hcell_ne ℓ' g' 0 (Nat.zero_lt_succ _)
-          (fun h => hlg ⟨by simpa using congrArg Prod.fst h,
-            by simpa using congrArg (fun p => p.2.1) h⟩)]
-    · funext ℓ' g'; simp only [decodeBanks_sum_eq]
-      rw [hcell_ne ℓ' g' 1 (Nat.succ_lt_succ (Nat.zero_lt_succ _)) (by intro h; simp at h)]
-    · funext ℓ' g' y; simp only [decodeBanks_tbl_eq]
-      have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
-      have hy : y.val < 2 ^ k := ZMod.val_lt y
-      rw [hcell_ne ℓ' g' (2 + y.val) (by omega) (by intro h; simp at h)]
-  obtain ⟨rg', cat', hrun, hB', hlen', hreg', _, hcl', hout', hsum', htbl', hoth'⟩ :=
+        (fun _ ⟨h1, h2⟩ => ⟨h1, h2, rfl⟩) k 0 (rgR.set 29 0) ctR (Nat.zero_add k) hB6 hlen6
+        ((h6_lt29 1 (by omega)).trans hER.setup.r1) ((h6_lt29 11 (by omega)).trans hER.r11)
+        ((h6_lt29 12 (by omega)).trans hER.r12) ((h6_lt29 20 (by omega)).trans h20R)
+        (h6_29 (by simp [symCvpProgram])) ⟨(h6_lt29 19 (by omega)).trans h19R,
+          (h6_lt29 22 (by omega)).trans h22R⟩ hCR
+    have hof1 : ofBits (cellBits s k ct1 L g 0) =
+        ofBits (cellBits s k ctR L g 0) + signedOne sgn := by
+      dsimp only [s, k] at hcell1 ⊢
+      rw [hcell1]
+      cases sgn
+      · simp [ofBits_rippleSubBit, signedOne_false, sub_eq_add_neg]
+      · simp [ofBits_rippleAddBit, signedOne_true]
+    obtain ⟨hout1, hsum1, htbl1, htail1⟩ := decodeBanks_update_cell (d := d)
+      (Nat.lt_succ_of_le hL) hg (Nat.zero_lt_succ _) hof1 hoth1
+    exact ⟨rg1, ct1, hs6.trans hrunR, hB1, hlen1, fun i hi => (hreg1 i hi).trans (h6_lt29 i hi),
+      hcl1, fun ℓ' g' => by simpa only [and_true] using hout1 ℓ' g',
+      (by funext ℓ' g'; rw [hsum1]; simp),
+      (by funext ℓ' g' y; rw [htbl1]; simp [show (0 : ℕ) ≠ 2 + y.val by omega]), htail1⟩
+  let BankInv (g0 : ℕ) (st : LayerBankState d s (2 ^ k)) : Prop :=
+    (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
+      st.out ℓ' g' = st0.out ℓ' g' +
+        if ℓ'.val = L ∧ g'.val < g0 ∧ I.circuit.gateDepth g' = 0 then
+          signedOne sgn * BitString.bitVal (ZMod (2 ^ k)) ((I.circuit.leafSpec g').eval I.input)
+        else 0) ∧
+    st.sum = st0.sum ∧ st.tbl = st0.tbl
+  have hstep_out : ∀ {g : ℕ} (hg : g < s) {st ct1 : List Bool},
+      (∀ ℓ' g', (decodeBanks d s k ct1).out ℓ' g' =
+        (decodeBanks d s k st).out ℓ' g' +
+          if ℓ'.val = L ∧ g'.val = g ∧ I.circuit.gateDepth ⟨g, hg⟩ = 0 then
+            signedOne sgn * BitString.bitVal (ZMod (2 ^ k))
+              ((I.circuit.leafSpec ⟨g, hg⟩).eval I.input)
+          else 0) →
+      (decodeBanks d s k ct1).sum = (decodeBanks d s k st).sum →
+      (decodeBanks d s k ct1).tbl = (decodeBanks d s k st).tbl →
+      BankInv g (decodeBanks d s k st) → BankInv (g + 1) (decodeBanks d s k ct1) :=
+    fun {g} hg {_ _} hout hsum htbl ⟨hbo, hbs, hbt⟩ =>
+      ⟨fun ℓ' g' => by
+        rw [hout, hbo, add_assoc]; congr 1
+        by_cases hgg : g'.val = g
+        · have hg' : g' = ⟨g, hg⟩ := Fin.ext hgg; subst hg'
+          simp
+        · have hne : ¬ (ℓ'.val = L ∧ g'.val = g ∧ I.circuit.gateDepth ⟨g, hg⟩ = 0) :=
+            fun h => hgg h.2.1
+          simp only [hne, ↓reduceIte, add_zero]
+          exact if_congr ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun h => ⟨h.1, by omega, h.2.2⟩⟩ rfl rfl,
+       hsum.trans hbs, htbl.trans hbt⟩
+  obtain ⟨rg', cat', hrun, hB', hlen', hreg', hcl', ⟨hout', hsum', htbl'⟩, hoth'⟩ :=
     symCvp_gateForLoop c I hsB sgn (lInit := L_apply) (lInc := L_apply + 19) (lExit := L_applyExit)
-      (by decide) (by decide) (by decide) (codeAt_sym_apply c 0 (by decide))
-      (codeAt_sym_apply c 1 (by decide)) (codeAt_sym_apply c 19 (by decide)) GRel
-      (fun ct _ =>
-        ⟨rfl, fun _ g' => by simp [show ¬ I.circuit.numGates ≤ g'.val from not_le.mpr g'.isLt],
-          rfl, rfl, fun _ _ => rfl⟩)
-      (fun g hg rgG ct hBG hlenG h22G hEG h19G h20G hCG => by
-        -- Guard 2..3: check `gateDepth g = 0`
-        have hs2 := pstep_lt (w := I.encode) (cat := ct) hBG hlenG (by rw [hcodeLen]; decide)
+      (codeAt_sym_apply c 0 (by decide)) (codeAt_sym_apply c 1 (by decide))
+      (codeAt_sym_apply c 19 (by decide)) rg cat BankInv
+      ⟨fun _ _ => by simp [st0, d, s, k], rfl, rfl⟩
+      (fun g hg rgG ct hBG hlenG h22G _ hEG h19G h20G hclG hbiG hothG => by
+        have hCG : flatBitCount d s k ≤ ct.length := hclG.symm ▸ hclen
+        have hs2 := Reaches.lt (w := I.encode) (cat := ct) hBG hlenG
           (codeAt_sym_apply c 2 (by decide))
         simp only [eval_const, eval_reg, hEG.setup.r0] at hs2
         have hstep_g0 : (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
@@ -4957,245 +3813,185 @@ private theorem reaches_applyLeaves (c : ℕ) (I : SymCircuitValueInstance) {B L
             simp only [d] at hd0; simpa [hd0, hg0] using hs2
           · have h0d : 0 < d := Nat.pos_of_ne_zero hdpos
             simp only [show 0 < I.circuit.maxDepth from h0d, ↓reduceIte] at hs2
-            have hs3 := pstep_inRead (w := I.encode) (cat := ct) hBG hlenG
-              (by rw [hcodeLen]; decide)
+            have hs3 := Reaches.inRead (w := I.encode) (cat := ct) hBG hlenG
               (codeAt_sym_apply c 3 (by decide))
             have hge := I.getElem?_encode_depth hg h0d
             simp only [Nat.add_zero] at hge
             simp only [eval_add, eval_mul, eval_reg, hEG.setup.r5, h22G, hEG.setup.r0, hge] at hs3
             by_cases hg0 : I.circuit.gateDepth ⟨g, hg⟩ = 0
             · simpa [hg0] using hs2.trans hs3
-            · have hp : decide (0 < I.circuit.gateDepth ⟨g, hg⟩) = true := by simp; omega
-              simpa [hg0, hp] using hs2.trans hs3
+            · simp only [show decide (0 < I.circuit.gateDepth ⟨g, hg⟩) = true by simp; omega] at hs3
+              simpa [hg0] using hs2.trans hs3
         by_cases hg0 : I.circuit.gateDepth ⟨g, hg⟩ = 0
         · simp only [hg0, ↓reduceIte] at hstep_g0
-          have hs4 := pstep_inRead (w := I.encode) (cat := ct) hBG hlenG (by rw [hcodeLen]; decide)
+          have hs4 := Reaches.inRead (w := I.encode) (cat := ct) hBG hlenG
             (codeAt_sym_apply c 4 (by decide))
           have hlf1 := I.getElem?_encode_leaf hg (show 1 < n + 2 by omega)
           simp only [eval_add, eval_mul, eval_reg, eval_const, hEG.setup.r6, h22G, hEG.setup.r3,
             hlf1, hg0, ↓reduceIte] at hs4
-          cases hls : I.circuit.leafSpec ⟨g, hg⟩ with
-          | const b =>
-            cases b with
-            | true =>
-              simp only [hls, SymCircuitValueInstance.leafCode, decide_true] at hs4
-              have hs5 := pstep_assign (w := I.encode) (cat := ct) hBG hlenG
-                (by rw [hcodeLen]; decide) (codeAt_sym_apply c 5 (by decide))
-              simp only [eval_reg, hEG.setup.r3] at hs5
-              let rg5 := rgG.set 23 n
-              have h5_lt23 : ∀ i < 23, rg5.getD i 0 = rgG.getD i 0 := fun i hi => by
-                simp [rg5, List.getD_eq_getElem?_getD,
-                  List.getElem?_set_ne (show 23 ≠ i by omega)]
-              obtain ⟨rg11, ct1, hrip1, hB11, hlen11, hreg11, hcl1, hout1, hsum1, htbl1, hoth1⟩ :=
-                hrip_once g hg rg5 ct (mem_set_le hBG (show n ≤ B by dsimp only [n]; omega))
-                  (by simp [rg5, hlenG])
-                  ⟨hEG.of_eq (k := 23) (by omega) (fun i hi => h5_lt23 i (by omega)),
-                   (h5_lt23 19 (by omega)).trans h19G, (h5_lt23 20 (by omega)).trans h20G⟩
-                  ((h5_lt23 22 (by omega)).trans h22G) hCG
-              have h11_23 : rg11.getD 23 0 = n := by
-                rw [hreg11 23 (by omega)]
-                exact List.getD_set_self (by omega)
-              have hs11 := pstep_assign (w := I.encode) (cat := ct1) hB11 hlen11
-                (by rw [hcodeLen]; decide) (codeAt_sym_apply c 11 (by decide))
-              simp only [eval_add, eval_reg, eval_const, h11_23] at hs11
-              let rg8 := rg11.set 23 (n + 1)
-              have hB8 : ∀ x ∈ rg8, x ≤ B := mem_set_le hB11 hn1B
-              have hlen8 : rg8.length = 30 := by simp [rg8, hlen11]
-              have hs8 := pstep_lt (w := I.encode) (cat := ct1) hB8 hlen8
-                (by rw [hcodeLen]; decide) (codeAt_sym_apply c 8 (by decide))
-              have h8_3 : rg8.getD 3 0 = n := by
-                rw [List.getD_set_ne (show 23 ≠ 3 by decide), hreg11 3 (by omega),
-                  h5_lt23 3 (by omega), hEG.setup.r3]
-              have h8_23 : rg8.getD 23 0 = n + 1 := by
-                simp [rg8, List.getD_eq_getElem?_getD, hlen11]
-              simp only [eval_reg, h8_23, h8_3, show ¬ n + 1 < n by omega, ↓reduceIte] at hs8
-              refine ⟨rg8, ct1,
-                ((((hstep_g0.trans hs4).trans hs5).trans hrip1).trans hs11).trans hs8,
-                hB8, hlen8, fun i hi => by
-                  rw [List.getD_set_ne (show 23 ≠ i by omega), hreg11 i (by omega),
-                    h5_lt23 i (by omega)],
-                show flatBitCount d s k ≤ ct1.length by rw [hcl1]; exact hCG,
-                fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-                  ⟨hcl'.trans hcl1, fun ℓ' g' => ?_, hsum'.trans hsum1, htbl'.trans htbl1,
-                    fun idx hidx => (hoth' idx hidx).trans (hoth1 idx hidx)⟩⟩
-              rw [hout', hout1, add_assoc]; congr 1
-              by_cases hlg : ℓ'.val = L ∧ g'.val = g
-              · rcases hlg with ⟨hℓe, hge⟩
-                have hg' : g' = ⟨g, hg⟩ := Fin.ext hge
-                subst hg'
-                simp [hℓe, hg0, hls, LeafSource.eval, show ¬ g + 1 ≤ g by omega]
-              · have hne : ¬ (ℓ'.val = L ∧ g'.val = g) := hlg
-                simp only [hne, ↓reduceIte, zero_add]
-                have hiff : (ℓ'.val = L ∧ g + 1 ≤ g'.val ∧ I.circuit.gateDepth g' = 0) ↔
-                    (ℓ'.val = L ∧ g ≤ g'.val ∧ I.circuit.gateDepth g' = 0) := by
-                  refine ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun h => ⟨h.1, ?_, h.2.2⟩⟩
-                  have : g'.val ≠ g := fun heq => hlg ⟨h.1, heq⟩; omega
-                exact if_congr hiff rfl rfl
-            | false =>
-              simp only [hls, SymCircuitValueInstance.leafCode,
-                show decide (0 = 1) = false by decide]
-                at hs4
-              -- Loop 7..11: every `leafBit(g, 2 + i) = false`, so no ripples occur
-              obtain ⟨rg19, ct1, hloopI, hB19, hlen19, hreg19, hCI1, hct_eq⟩ :=
-                preaches_forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
-                  (lInit := L_apply + 7) (lHead := L_apply + 8) (lBody := L_apply + 9)
-                  (lInc := L_apply + 11) (lExit := L_apply + 19) (idxReg := 23) (bound := n)
-                  (boundE := reg 3) (by rw [hcodeLen]; decide) (by rw [hcodeLen]; decide)
-                  (by rw [hcodeLen]; decide) (codeAt_sym_apply c 7 (by decide))
-                  (codeAt_sym_apply c 8 (by decide)) (codeAt_sym_apply c 11 (by decide))
-                  (by simp [symCvpProgram]) (by omega)
-                  (fun rg => LoopInv rg ∧ rg.getD 22 0 = g)
-                  (fun _ _ heq ⟨⟨hE_, h19_, h20_⟩, h22_⟩ =>
-                    ⟨⟨hE_.of_eq (by omega) heq, (heq 19 (by omega)).trans h19_,
-                      (heq 20 (by omega)).trans h20_⟩, (heq 22 (by omega)).trans h22_⟩)
-                  (fun _ ⟨⟨hE_, _, _⟩, _⟩ => hE_.setup.r3)
-                  (fun ct_ => ct_ = ct) (fun _ ct1 ct2 => ct2 = ct1) (fun _ _ => rfl)
-                  (fun i hi rgI ctI hBI hlenI h23I ⟨⟨hEI, _, _⟩, h22I⟩ hctI => by
-                    have hs9 := pstep_inRead (w := I.encode) (cat := ctI) hBI hlenI
-                      (by rw [hcodeLen]; decide) (codeAt_sym_apply c 9 (by decide))
-                    have hlf := I.getElem?_encode_leaf hg (show i + 2 < n + 2 by omega)
-                    have hcode0 : decide
-                        (SymCircuitValueInstance.leafCode (I.circuit.leafSpec ⟨g, hg⟩) =
-                        i + 2) = false := by
-                      rw [hls]; simp [SymCircuitValueInstance.leafCode]
-                    simp only [eval_add, eval_mul, eval_reg, eval_const, hEI.setup.r6, h22I,
-                      hEI.setup.r3, h23I, hlf, hg0, ↓reduceIte, hcode0] at hs9
-                    exact ⟨rgI, ctI, hs9, hBI, hlenI, fun _ _ => rfl, hctI, fun _ h => h⟩)
-                  rgG ct hBG hlenG ⟨⟨hEG, h19G, h20G⟩, h22G⟩ rfl
-              rw [hct_eq] at hloopI
-              refine ⟨rg19, ct, (hstep_g0.trans hs4).trans hloopI, hB19, hlen19,
-                fun i hi => hreg19 i (by omega), hCG,
-                fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-                  ⟨hcl', fun ℓ' g' => ?_, hsum', htbl', hoth'⟩⟩
-              rw [hout']; congr 1
-              by_cases hlg : ℓ'.val = L ∧ g'.val = g
-              · rcases hlg with ⟨hℓe, hge⟩
-                have hg' : g' = ⟨g, hg⟩ := Fin.ext hge
-                subst hg'
-                simp [hℓe, hg0, hls, LeafSource.eval, show ¬ g + 1 ≤ g by omega]
-              · have hiff : (ℓ'.val = L ∧ g + 1 ≤ g'.val ∧ I.circuit.gateDepth g' = 0) ↔
-                    (ℓ'.val = L ∧ g ≤ g'.val ∧ I.circuit.gateDepth g' = 0) := by
-                  refine ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun h => ⟨h.1, ?_, h.2.2⟩⟩
-                  have : g'.val ≠ g := fun heq => hlg ⟨h.1, heq⟩; omega
-                exact if_congr hiff rfl rfl
-          | input i0 =>
-            have hne1 : decide (SymCircuitValueInstance.leafCode (LeafSource.input i0) = 1) =
+          by_cases hctrue : I.circuit.leafSpec ⟨g, hg⟩ = .const true
+          · simp only [hctrue, SymCircuitValueInstance.leafCode, decide_true] at hs4
+            obtain ⟨hs5, hB5, hlen5, h5_ne, h5_23⟩ := Reaches.assign_bound (w := I.encode)
+              (cat := ct) (v := n) hBG hlenG (codeAt_sym_apply c 5 (by decide))
+              (by simp only [eval_reg, hEG.setup.r3, n]) (show n ≤ B by dsimp only [n]; omega)
+            have h5_lt23 : ∀ i < 23, (rgG.set 23 n).getD i 0 = rgG.getD i 0 :=
+              fun i hi => h5_ne i (by omega)
+            obtain ⟨rg11, ct1, hrip1, hB11, hlen11, hreg11, hcl1, hout1, hsum1, htbl1, hoth1⟩ :=
+              hrip_once g hg (rgG.set 23 n) ct hB5 hlen5
+                ⟨hEG.of_eq (by omega) h5_lt23, (h5_lt23 19 (by omega)).trans h19G,
+                 (h5_lt23 20 (by omega)).trans h20G⟩ ((h5_lt23 22 (by omega)).trans h22G) hCG
+            obtain ⟨hs11, hB8, hlen8, h8_ne, h8_23⟩ := Reaches.assign_bound (w := I.encode)
+              (cat := ct1) (v := n + 1) hB11 hlen11 (codeAt_sym_apply c 11 (by decide))
+              (by simp only [eval_add, eval_reg, eval_const, hreg11 23 (by omega),
+                h5_23 (by simp [symCvpProgram])])
+              hn1B
+            have hs8 := Reaches.lt (w := I.encode) (cat := ct1) hB8 hlen8
+              (codeAt_sym_apply c 8 (by decide))
+            have h8_3 : (rg11.set 23 (n + 1)).getD 3 0 = n :=
+              (h8_ne 3 (by decide)).trans ((hreg11 3 (by omega)).trans
+                ((h5_lt23 3 (by omega)).trans hEG.setup.r3))
+            simp only [eval_reg, h8_23 (by simp [symCvpProgram]), h8_3, show ¬ n + 1 < n by omega,
+              ↓reduceIte] at hs8
+            refine ⟨rg11.set 23 (n + 1), ct1,
+              ((((hstep_g0.trans hs4).trans hs5).trans hrip1).trans hs11).trans hs8, hB8, hlen8,
+              fun i hi => (h8_ne i (by omega)).trans ((hreg11 i (by omega)).trans
+                (h5_lt23 i (by omega))), hcl1.trans hclG,
+              hstep_out hg (fun ℓ' g' => by simpa [hg0, hctrue, LeafSource.eval] using hout1 ℓ' g')
+                hsum1 htbl1 hbiG, fun idx hidx => (hoth1 idx hidx).trans (hothG idx hidx)⟩
+          · -- Unified `i`-loop for both `const false` and `input i0` (`leafSpec ≠ .const true`)
+            have hne1 : decide (SymCircuitValueInstance.leafCode (I.circuit.leafSpec ⟨g, hg⟩) = 1) =
                 false := by
-              change decide (2 + i0.val = 1) = false
-              rw [decide_eq_false_iff_not]; omega
-            simp only [hls, hne1] at hs4
-            let IRel (i : ℕ) (ct1 ct2 : List Bool) : Prop :=
-              ct2.length = ct1.length ∧
-                (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
-                  (decodeBanks d s k ct2).out ℓ' g' =
-                    (decodeBanks d s k ct1).out ℓ' g' +
-                      if ℓ'.val = L ∧ g'.val = g ∧ i ≤ i0.val then
-                        signedOne sgn * BitString.bitVal (ZMod (2 ^ k)) (I.input i0)
-                      else 0) ∧
-                (decodeBanks d s k ct2).sum = (decodeBanks d s k ct1).sum ∧
-                (decodeBanks d s k ct2).tbl = (decodeBanks d s k ct1).tbl ∧
-                (∀ idx, flatBitCount d s k ≤ idx → ct2.getD idx false = ct1.getD idx false)
-            obtain ⟨rg19, ct1, hloopI, hB19, hlen19, hreg19, hCI1, hcl1, hout1, hsum1, htbl1,
-                hoth1⟩ :=
-              preaches_forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
+              cases hls : I.circuit.leafSpec ⟨g, hg⟩ with
+              | const b => cases b <;> simp_all [SymCircuitValueInstance.leafCode]
+              | input i0 =>
+                change decide (2 + i0.val = 1) = false
+                rw [decide_eq_false_iff_not]; omega
+            simp only [hne1] at hs4
+            let hitBefore (i : ℕ) : Prop :=
+              ∃ i0 : Fin n, I.circuit.leafSpec ⟨g, hg⟩ = .input i0 ∧ i0.val < i ∧ I.input i0 = true
+            let IInv (i : ℕ) (rgI : List ℕ) (ctI : List Bool) : Prop :=
+              (∀ j ≤ 22, rgI.getD j 0 = rgG.getD j 0) ∧ ctI.length = ct.length ∧
+              (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
+                (decodeBanks d s k ctI).out ℓ' g' =
+                  (decodeBanks d s k ct).out ℓ' g' +
+                    if ℓ'.val = L ∧ g'.val = g ∧ hitBefore i then signedOne sgn else 0) ∧
+              (decodeBanks d s k ctI).sum = (decodeBanks d s k ct).sum ∧
+              (decodeBanks d s k ctI).tbl = (decodeBanks d s k ct).tbl ∧
+              (∀ idx, flatBitCount d s k ≤ idx → ctI.getD idx false = ct.getD idx false)
+            obtain ⟨rg19, ct1, hloopI, hB19, hlen19, hle22, hcl1, hout1, hsum1, htbl1, hoth1⟩ :=
+              Reaches.forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
                 (lInit := L_apply + 7) (lHead := L_apply + 8) (lBody := L_apply + 9)
                 (lInc := L_apply + 11) (lExit := L_apply + 19) (idxReg := 23) (bound := n)
-                (boundE := reg 3) (by rw [hcodeLen]; decide) (by rw [hcodeLen]; decide)
-                (by rw [hcodeLen]; decide) (codeAt_sym_apply c 7 (by decide))
+                (boundE := reg 3) (codeAt_sym_apply c 7 (by decide))
                 (codeAt_sym_apply c 8 (by decide)) (codeAt_sym_apply c 11 (by decide))
-                (by simp [symCvpProgram]) (by omega)
-                (fun rg => LoopInv rg ∧ rg.getD 22 0 = g)
-                (fun _ _ heq ⟨⟨hE_, h19_, h20_⟩, h22_⟩ =>
-                  ⟨⟨hE_.of_eq (by omega) heq, (heq 19 (by omega)).trans h19_,
-                    (heq 20 (by omega)).trans h20_⟩, (heq 22 (by omega)).trans h22_⟩)
-                (fun _ ⟨⟨hE_, _, _⟩, _⟩ => hE_.setup.r3)
-                CatOk IRel
-                (fun ct_ _ => ⟨rfl, fun _ _ => by simp [show ¬ n ≤ i0.val by omega], rfl, rfl,
-                  fun _ _ => rfl⟩)
-                (fun i hi rgI ctI hBI hlenI h23I ⟨hLI, h22I⟩ hCI => by
-                  have hs9 := pstep_inRead (w := I.encode) (cat := ctI) hBI hlenI
-                    (by rw [hcodeLen]; decide) (codeAt_sym_apply c 9 (by decide))
+                (by simp [symCvpProgram]) (by omega) IInv
+                (fun _ _ _ _ ⟨h1, h2⟩ => ⟨fun j hj => (List.getD_set_ne (by omega)).trans (h1 j hj),
+                  h2⟩)
+                (fun _ _ _ _ hI => (hI.1 3 (by omega)).trans hEG.setup.r3)
+                (fun i hi rgI ctI hBI hlenI h23I ⟨hleI, hclI, houtI, hsumI, htblI, hothI⟩ => by
+                  have hEI := hEG.of_eq (k := 23) (by omega) fun j hj => hleI j (by omega)
+                  have h22I : rgI.getD 22 0 = g := (hleI 22 le_rfl).trans h22G
+                  have hs9 := Reaches.inRead (w := I.encode) (cat := ctI) hBI hlenI
+                    (codeAt_sym_apply c 9 (by decide))
                   have hlf := I.getElem?_encode_leaf hg (show i + 2 < n + 2 by omega)
-                  simp only [eval_add, eval_mul, eval_reg, eval_const, hLI.1.setup.r6, h22I,
-                    hLI.1.setup.r3, h23I, hlf, hg0, ↓reduceIte, hls,
-                    SymCircuitValueInstance.leafCode] at hs9
-                  by_cases hii0 : i = i0.val
-                  · subst hii0
-                    simp only [show decide (2 + i0.val = i0.val + 2) = true by
-                      simp [Nat.add_comm]] at hs9
-                    have hs10 := pstep_inRead (w := I.encode) (cat := ctI) hBI hlenI
-                      (by rw [hcodeLen]; decide) (codeAt_sym_apply c 10 (by decide))
-                    have hin := I.getElem?_encode_input i0.isLt
-                    simp only [eval_add, eval_reg, hLI.1.setup.r9, h23I, hin] at hs10
-                    cases hx : I.input i0 with
+                  simp only [eval_add, eval_mul, eval_reg, eval_const, hEI.setup.r6, h22I,
+                    hEI.setup.r3, h23I, hlf, hg0, ↓reduceIte] at hs9
+                  have hnohit : I.circuit.leafSpec ⟨g, hg⟩ ≠ .input ⟨i, hi⟩ →
+                      (hitBefore (i + 1) ↔ hitBefore i) := fun hne =>
+                    ⟨fun ⟨i0, hls, hlt, htr⟩ =>
+                      ⟨i0, hls, by
+                        rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hlt) with h | heq
+                        · exact h
+                        · exact absurd (hls.trans (congrArg LeafSource.input (Fin.ext heq))) hne,
+                        htr⟩,
+                     fun ⟨i0, hls, hlt, htr⟩ => ⟨i0, hls, by omega, htr⟩⟩
+                  by_cases hmatch : I.circuit.leafSpec ⟨g, hg⟩ = .input ⟨i, hi⟩
+                  · simp only [hmatch, SymCircuitValueInstance.leafCode,
+                      show decide (2 + i = i + 2) = true by simp [Nat.add_comm]] at hs9
+                    have hs10 := Reaches.inRead (w := I.encode) (cat := ctI) hBI hlenI
+                      (codeAt_sym_apply c 10 (by decide))
+                    have hin := I.getElem?_encode_input hi
+                    simp only [eval_add, eval_reg, hEI.setup.r9, h23I, hin] at hs10
+                    cases hx : I.input ⟨i, hi⟩ with
                     | false =>
                       simp only [hx] at hs10
-                      refine ⟨rgI, ctI, hs9.trans hs10, hBI, hlenI, fun _ _ => rfl, hCI,
-                        fun ct2 ⟨hcl2, hout2, hsum2, htbl2, hoth2⟩ =>
-                          ⟨hcl2, fun ℓ' g' => ?_, hsum2, htbl2, hoth2⟩⟩
-                      rw [hout2]; simp [hx, show ¬ i0.val + 1 ≤ i0.val by omega]
+                      have hiff : hitBefore (i + 1) ↔ hitBefore i :=
+                        ⟨fun ⟨i0, hls, _, htr⟩ => (by
+                          have heq : i0 = ⟨i, hi⟩ := LeafSource.input.inj (hls.symm.trans hmatch)
+                          subst heq; rw [hx] at htr; cases htr),
+                         fun ⟨i0, hls, hlt, htr⟩ => ⟨i0, hls, by omega, htr⟩⟩
+                      exact ⟨rgI, ctI, hs9.trans hs10, hBI, hlenI, h23I, hleI, hclI,
+                        fun ℓ' g' => by
+                          rw [houtI]; exact congrArg _ (if_congr (by simp [hiff]) rfl rfl),
+                        hsumI, htblI, hothI⟩
                     | true =>
                       simp only [hx] at hs10
                       obtain ⟨rg1, ct2, hrip2, hB2, hlen2, hreg2, hcl2, hout2, hsum2, htbl2,
-                          hoth2⟩ := hrip_once g hg rgI ctI hBI hlenI hLI h22I hCI
+                          hoth2⟩ := hrip_once g hg rgI ctI hBI hlenI
+                        ⟨hEI, (hleI 19 (by omega)).trans h19G, (hleI 20 (by omega)).trans h20G⟩
+                        h22I (hclI.symm ▸ hCG)
+                      have hnot_pre : ¬ hitBefore i := fun ⟨i0, hls, hlt, _⟩ => by
+                        have heq : i0 = ⟨i, hi⟩ := LeafSource.input.inj (hls.symm.trans hmatch)
+                        subst heq; exact Nat.lt_irrefl _ hlt
+                      have hhit_post : hitBefore (i + 1) :=
+                        ⟨⟨i, hi⟩, hmatch, Nat.lt_succ_self i, hx⟩
                       refine ⟨rg1, ct2, (hs9.trans hs10).trans hrip2, hB2, hlen2,
-                        fun j hj => hreg2 j (by omega),
-                        show flatBitCount d s k ≤ ct2.length by rw [hcl2]; exact hCI,
-                        fun ct3 ⟨hcl3, hout3, hsum3, htbl3, hoth3⟩ =>
-                          ⟨hcl3.trans hcl2, fun ℓ' g' => ?_, hsum3.trans hsum2, htbl3.trans htbl2,
-                            fun idx hidx => (hoth3 idx hidx).trans (hoth2 idx hidx)⟩⟩
-                      rw [hout3, hout2]; simp [hx, show ¬ i0.val + 1 ≤ i0.val by omega]
-                  · have hne : decide (2 + i0.val = i + 2) = false := by simp; omega
-                    simp only [hne] at hs9
-                    refine ⟨rgI, ctI, hs9, hBI, hlenI, fun _ _ => rfl, hCI,
-                      fun ct2 ⟨hcl2, hout2, hsum2, htbl2, hoth2⟩ =>
-                        ⟨hcl2, fun ℓ' g' => ?_, hsum2, htbl2, hoth2⟩⟩
-                    rw [hout2]; congr 1
-                    have hiff : (ℓ'.val = L ∧ g'.val = g ∧ i + 1 ≤ i0.val) ↔
-                        (ℓ'.val = L ∧ g'.val = g ∧ i ≤ i0.val) :=
-                      ⟨fun h => ⟨h.1, h.2.1, by omega⟩, fun h => ⟨h.1, h.2.1, by omega⟩⟩
-                    exact if_congr hiff rfl rfl)
-                rgG ct hBG hlenG ⟨⟨hEG, h19G, h20G⟩, h22G⟩ hCG
-            refine ⟨rg19, ct1, (hstep_g0.trans hs4).trans hloopI, hB19, hlen19,
-              fun i hi => hreg19 i (by omega), hCI1,
-              fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-                ⟨hcl'.trans hcl1, fun ℓ' g' => ?_, hsum'.trans hsum1, htbl'.trans htbl1,
-                  fun idx hidx => (hoth' idx hidx).trans (hoth1 idx hidx)⟩⟩
-            rw [hout', hout1, add_assoc]; congr 1
+                        (hreg2 23 (by omega)).trans h23I,
+                        fun j hj => (hreg2 j (by omega)).trans (hleI j hj), hcl2.trans hclI,
+                        fun ℓ' g' => ?_, hsum2.trans hsumI, htbl2.trans htblI,
+                        fun idx hidx => (hoth2 idx hidx).trans (hothI idx hidx)⟩
+                      rw [hout2, houtI]
+                      simp [hnot_pre, hhit_post]
+                  · have hcodeF : decide (SymCircuitValueInstance.leafCode
+                        (I.circuit.leafSpec ⟨g, hg⟩) = i + 2) = false := by
+                      cases hls : I.circuit.leafSpec ⟨g, hg⟩ with
+                      | const b => cases b <;> simp [SymCircuitValueInstance.leafCode]
+                      | input i0 =>
+                        rw [SymCircuitValueInstance.leafCode, decide_eq_false_iff_not]
+                        intro heq
+                        exact hmatch (hls.trans (congrArg LeafSource.input
+                          (Fin.ext (show i0.val = i by omega))))
+                    simp only [hcodeF] at hs9
+                    exact ⟨rgI, ctI, hs9, hBI, hlenI, h23I, hleI, hclI,
+                      fun ℓ' g' => by
+                        rw [houtI]
+                        exact congrArg _ (if_congr (by simp [hnohit hmatch]) rfl rfl),
+                      hsumI, htblI, hothI⟩)
+                rgG ct hBG hlenG ⟨fun _ _ => rfl, rfl,
+                  fun _ _ => by simp [hitBefore], rfl, rfl, fun _ _ => rfl⟩
+            have hhit_eq : (if hitBefore n then signedOne sgn else (0 : ZMod (2 ^ k))) =
+                signedOne sgn * BitString.bitVal (ZMod (2 ^ k))
+                  ((I.circuit.leafSpec ⟨g, hg⟩).eval I.input) := by
+              dsimp only [hitBefore]
+              cases hls : I.circuit.leafSpec ⟨g, hg⟩ with
+              | const b =>
+                cases b
+                · simp [LeafSource.eval]
+                · exact absurd hls hctrue
+              | input i0 =>
+                cases hx : I.input i0 <;> simp [hx, LeafSource.eval]
+            refine ⟨rg19, ct1, (hstep_g0.trans hs4).trans hloopI, hB19, hlen19, hle22,
+              hcl1.trans hclG, hstep_out hg (fun ℓ' g' => ?_) hsum1 htbl1 hbiG,
+              fun idx hidx => (hoth1 idx hidx).trans (hothG idx hidx)⟩
+            rw [hout1]
             by_cases hlg : ℓ'.val = L ∧ g'.val = g
-            · rcases hlg with ⟨hℓe, hge⟩
-              have hg' : g' = ⟨g, hg⟩ := Fin.ext hge
-              subst hg'
-              simp [hℓe, hg0, hls, LeafSource.eval, show ¬ g + 1 ≤ g by omega]
-            · simp only [show ¬ (ℓ'.val = L ∧ g'.val = g ∧ 0 ≤ i0.val) from
-                fun h => hlg ⟨h.1, h.2.1⟩, ↓reduceIte, zero_add]
-              have hiff : (ℓ'.val = L ∧ g + 1 ≤ g'.val ∧ I.circuit.gateDepth g' = 0) ↔
-                  (ℓ'.val = L ∧ g ≤ g'.val ∧ I.circuit.gateDepth g' = 0) := by
-                refine ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun h => ⟨h.1, ?_, h.2.2⟩⟩
-                have : g'.val ≠ g := fun heq => hlg ⟨h.1, heq⟩; omega
-              exact if_congr hiff rfl rfl
+            · simp [hlg, hg0, hhit_eq]
+            · simp [show ¬ (ℓ'.val = L ∧ g'.val = g ∧ hitBefore n) from fun h => hlg ⟨h.1, h.2.1⟩,
+                show ¬ (ℓ'.val = L ∧ g'.val = g ∧ I.circuit.gateDepth ⟨g, hg⟩ = 0) from
+                  fun h => hlg ⟨h.1, h.2.1⟩]
         · simp only [hg0, ↓reduceIte] at hstep_g0
-          refine ⟨rgG, ct, hstep_g0, hBG, hlenG, fun _ _ => rfl, hCG,
-            fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-              ⟨hcl', fun ℓ' g' => ?_, hsum', htbl', hoth'⟩⟩
-          rw [hout']; congr 1
-          have hiff : (ℓ'.val = L ∧ g + 1 ≤ g'.val ∧ I.circuit.gateDepth g' = 0) ↔
-              (ℓ'.val = L ∧ g ≤ g'.val ∧ I.circuit.gateDepth g' = 0) := by
-            refine ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun ⟨h1, h2, h3⟩ => ⟨h1, ?_, h3⟩⟩
-            by_contra hne
-            have hge : g' = ⟨g, hg⟩ := Fin.ext (show g'.val = g by omega)
-            subst hge; exact hg0 h3
-          exact if_congr hiff rfl rfl)
-      rg cat hB hlen hE h19 h20 hclen
+          exact ⟨rgG, ct, hstep_g0, hBG, hlenG, fun _ _ => rfl, hclG,
+            hstep_out hg (fun _ _ => by simp [hg0]) rfl rfl hbiG, hothG⟩)
+      hB hlen hE h19 h20
   refine ⟨rg', cat', hrun, hB', hlen', hreg', hcl', ?_, hoth'⟩
   refine LayerBankState.ext ?_ hsum' htbl'
   funext ℓ' g'
   rw [hout' ℓ' g']
-  simp only [applyLeaves, LayerBankState.addOut, Function.update_apply, Nat.zero_le, true_and]
+  simp only [applyLeaves, LayerBankState.addOut, Function.update_apply, g'.isLt, true_and]
   by_cases hℓ : ℓ' = ⟨L, Nat.lt_succ_of_le hL⟩
-  · subst hℓ; dsimp only [d, s, k]; simp
+  · subst hℓ; dsimp only [d, s, k, st0]; simp
   · have hne : ℓ'.val ≠ L := fun h => hℓ (Fin.ext h)
-    dsimp only [d, s, k]; simp [hℓ, hne]
+    dsimp only [d, s, k, st0]; simp [hℓ, hne]
 
 /-- Exact specification of `bumpTblBlock` (`L_bump → L_afterMid`). -/
 private theorem reaches_bumpTbl (c : ℕ) (I : SymCircuitValueInstance) {B L : ℕ}
@@ -5222,176 +4018,113 @@ private theorem reaches_bumpTbl (c : ℕ) (I : SymCircuitValueInstance) {B L : �
   intro k
   let d := I.circuit.maxDepth
   let s := I.circuit.numGates
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
+  let st0 := decodeBanks d s k cat
   have hreadCode : (symCvpProgram c).CodeAt (L_bump + 5)
-      (readCellBlock (L_bump + 5) (L_bump + 13) (reg 19) (reg 22) (const 1)) := by
-    have h1 := codeAt_sym_bump c
-    simp only [bumpTblBlock, List.append_assoc] at h1
-    have h2 := codeAt_append_right h1
-    exact codeAt_append_left (by simpa only [List.length_cons, List.length_nil] using h2)
+      (readCellBlock (L_bump + 5) (L_bump + 13) (reg 19) (reg 22) (const 1)) :=
+    CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
   have hripCode : (symCvpProgram c).CodeAt (L_bump + 14)
-      (symRippleBlock (L_bump + 14) (L_bump + 21) (reg 19) (reg 22) (add (const 2) (reg 25))) := by
-    have h1 := codeAt_sym_bump c
-    simp only [bumpTblBlock, List.append_assoc] at h1
-    have h2 := codeAt_append_right h1
-    have h3 := codeAt_append_right h2
-    have h4 := codeAt_append_right h3
-    exact codeAt_append_left
-      (by simpa only [readCellBlock, List.length_cons, List.length_nil] using h4)
-  let GRel (g0 : ℕ) (ct ct' : List Bool) : Prop :=
-    ct'.length = ct.length ∧
-      (decodeBanks d s k ct').out = (decodeBanks d s k ct).out ∧
-      (decodeBanks d s k ct').sum = (decodeBanks d s k ct).sum ∧
-      (∀ ℓ' : Fin (d + 1), ∀ (g' : Fin s) (y : ZMod (2 ^ k)),
-        (decodeBanks d s k ct').tbl ℓ' g' y =
-          (decodeBanks d s k ct).tbl ℓ' g' y +
-            if ℓ'.val = L ∧ g0 ≤ g'.val ∧
-                (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L) ∧
-                y = (decodeBanks d s k ct).sum ℓ' g' then
-              signedOne sgn
-            else 0) ∧
-      (∀ idx, flatBitCount d s k ≤ idx → ct'.getD idx false = ct.getD idx false)
-  obtain ⟨rg', cat', hrun, hB', hlen', hreg', _, hcl', hout', hsum', htbl', hoth'⟩ :=
+      (symRippleBlock (L_bump + 14) (L_bump + 21) (reg 19) (reg 22) (add (const 2) (reg 25))) :=
+    CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
+  let BankInv (g0 : ℕ) (st : LayerBankState d s (2 ^ k)) : Prop :=
+    st.out = st0.out ∧ st.sum = st0.sum ∧
+    (∀ ℓ' : Fin (d + 1), ∀ (g' : Fin s) (y : ZMod (2 ^ k)),
+      st.tbl ℓ' g' y = st0.tbl ℓ' g' y +
+        if ℓ'.val = L ∧ g'.val < g0 ∧
+            (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L) ∧ y = st0.sum ℓ' g' then
+          signedOne sgn
+        else 0)
+  obtain ⟨rg', cat', hrun, hB', hlen', hreg', hcl', ⟨hout', hsum', htbl'⟩, hoth'⟩ :=
     symCvp_gateForLoop c I hsB sgn (lInit := L_bump) (lInc := L_bump + 21) (lExit := L_afterMid)
-      (by decide) (by decide) (by decide) (codeAt_sym_bump c 0 (by decide))
-      (codeAt_sym_bump c 1 (by decide)) (codeAt_sym_bump c 21 (by decide)) GRel
-      (fun ct _ => ⟨rfl, rfl, rfl, fun _ g' _ => by
-        simp [show ¬ I.circuit.numGates ≤ g'.val from not_le.mpr g'.isLt], fun _ _ => rfl⟩)
-      (fun g hg rgG ct hBG hlenG h22G hEG h19G h20G hCG => by
-        have hg : g < s := hg
+      (codeAt_sym_bump c 0 (by decide)) (codeAt_sym_bump c 1 (by decide))
+      (codeAt_sym_bump c 21 (by decide)) rg cat BankInv
+      ⟨rfl, rfl, fun _ _ _ => by simp [st0, d, s, k]⟩
+      (fun g hg rgG ct hBG hlenG h22G _ hEG h19G h20G hclG ⟨hbo, hbs, hbt⟩ hothG => by
+        have hCG : flatBitCount d s k ≤ ct.length := hclG.symm ▸ hclen
         have hgrd := reaches_activeGateGuard c I (base := L_bump) (lSkip := L_bump + 21)
           (codeAt_sym_bump c 2 (by decide)) (codeAt_sym_bump c 3 (by decide))
-          (codeAt_sym_bump c 4 (by decide)) (by decide) hLpos hLle hg rgG ct hBG hlenG hEG h19G h22G
+          (codeAt_sym_bump c 4 (by decide)) hLpos hLle hg rgG ct hBG hlenG hEG h19G h22G
         by_cases hact : 1 ≤ I.circuit.gateDepth ⟨g, hg⟩ ∧ I.circuit.gateDepth ⟨g, hg⟩ ≤ L
         · simp only [hact, and_self, ↓reduceIte] at hgrd
           obtain ⟨rg13, hread, hB13, hlen13, h13_lt25, h13_25⟩ :=
-            reaches_readCellBlock hreadCode (by rw [hcodeLen]; decide) rfl
-              (slot := 1) (Nat.lt_succ_of_le hLle) hg (Nat.succ_lt_succ (Nat.zero_lt_succ _))
-              hkB h2kB
+            reaches_readCellBlock hreadCode rfl (slot := 1) (Nat.lt_succ_of_le hLle) hg
+              (Nat.succ_lt_succ (Nat.zero_lt_succ _)) hkB h2kB
               (fun a => a.getD 19 0 = L ∧ a.getD 22 0 = g)
               (fun _ _ heq ⟨h1, h2⟩ => ⟨(heq 19 (by omega)).trans h1, (heq 22 (by omega)).trans h2⟩)
               (fun _ ⟨h1, h2⟩ => ⟨h1, h2, rfl⟩)
               rgG ct hBG hlenG hEG.setup.r1 hEG.r11 hEG.r12 ⟨h19G, h22G⟩ hCG
-          let sval := (decodeBanks d s k ct).sum ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩
-          have hsval_eq : rg13.getD 25 0 = sval.val := h13_25
+          let sval := st0.sum ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩
+          have hsval_eq : rg13.getD 25 0 = sval.val := by
+            have : (decodeBanks d s k ct).sum ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩ = sval := by
+              rw [hbs]
+            exact h13_25.trans (congrArg ZMod.val this)
           have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
-          have hsval_lt : sval.val < 2 ^ k := ZMod.val_lt sval
-          have hsval_slot : 2 + sval.val < 2 ^ k + 2 := by omega
-          have hs13 := pstep_assign (w := I.encode) (cat := ct) hB13 hlen13
-            (by rw [hcodeLen]; decide) (codeAt_sym_bump c 13 (by decide))
-          let rg14 := rg13.set 29 0
-          have h14_lt29 : ∀ i < 29, rg14.getD i 0 = rg13.getD i 0 := fun i hi => by
-            simp [rg14, List.getD_eq_getElem?_getD, List.getElem?_set_ne (show 29 ≠ i by omega)]
+          have hsval_slot : 2 + sval.val < 2 ^ k + 2 := by have := ZMod.val_lt sval; omega
+          obtain ⟨hs13, hB14, hlen14, h14_ne, h14_29⟩ := Reaches.assign_bound (w := I.encode)
+            (cat := ct) (v := 0) hB13 hlen13 (codeAt_sym_bump c 13 (by decide)) rfl (Nat.zero_le _)
+          have h14_lt29 : ∀ i < 29, (rg13.set 29 0).getD i 0 = rg13.getD i 0 :=
+            fun i hi => h14_ne i (by omega)
           obtain ⟨rg1, ct1, hrip, hB1, hlen1, hreg1, hcl1, hcell1, hoth1⟩ :=
-            reaches_symRippleBlock hripCode (by rw [hcodeLen]; decide) rfl
-              (slot := 2 + sval.val) (Nat.lt_succ_of_le hLle) hg hsval_slot hkB sgn
-              (fun _ _ _ _ _ => trivial)
+            reaches_symRippleBlock hripCode rfl (slot := 2 + sval.val) (Nat.lt_succ_of_le hLle) hg
+              hsval_slot hkB sgn
               (fun a => a.getD 19 0 = L ∧ a.getD 22 0 = g ∧ a.getD 25 0 = sval.val)
               (fun _ _ heq ⟨h1, h2, h3⟩ =>
                 ⟨(heq 19 (by omega)).trans h1, (heq 22 (by omega)).trans h2,
                  (heq 25 (by omega)).trans h3⟩)
               (fun _ ⟨h1, h2, h3⟩ => ⟨h1, h2, by simp only [eval_add, eval_const, eval_reg, h3]⟩)
-              k 0 rg14 ct (Nat.zero_add k) (mem_set_le hB13 (Nat.zero_le _))
-              (by simp [rg14, hlen13])
-              (by rw [h14_lt29 1 (by omega), h13_lt25 1 (by omega), hEG.setup.r1])
-              (by rw [h14_lt29 11 (by omega), h13_lt25 11 (by omega), hEG.r11])
-              (by rw [h14_lt29 12 (by omega), h13_lt25 12 (by omega), hEG.r12])
-              (by rw [h14_lt29 20 (by omega), h13_lt25 20 (by omega), h20G])
-              (by simp [rg14, List.getD_eq_getElem?_getD, hlen13])
-              ⟨by rw [h14_lt29 19 (by omega), h13_lt25 19 (by omega), h19G],
-               by rw [h14_lt29 22 (by omega), h13_lt25 22 (by omega), h22G],
-               by rw [h14_lt29 25 (by omega), hsval_eq]⟩ hCG
-          have hcell_ne : ∀ (ℓ' : Fin (d + 1)) (g' : Fin s) (slot' : ℕ), slot' < 2 ^ k + 2 →
-              (ℓ'.val, g'.val, slot') ≠ (L, g, 2 + sval.val) →
-              cellBits s k ct1 ℓ'.val g'.val slot' = cellBits s k ct ℓ'.val g'.val slot' := by
-            intro ℓ' g' slot' hslot' hne
-            funext b
-            exact hoth1 _ fun b' hb' heq => by
-              obtain ⟨h1, h2, h3, _⟩ := bankBitAddr_inj g'.isLt hslot' b.isLt hg hsval_slot hb' heq
-              exact hne (by simp [h1, h2, h3])
-          have hout1 : (decodeBanks d s k ct1).out = (decodeBanks d s k ct).out := by
-            funext ℓ' g'; simp only [decodeBanks_out_eq]
-            rw [hcell_ne ℓ' g' 0 (Nat.zero_lt_succ _) (by intro h; simp at h; omega)]
-          have hsum1 : (decodeBanks d s k ct1).sum = (decodeBanks d s k ct).sum := by
-            funext ℓ' g'; simp only [decodeBanks_sum_eq]
-            rw [hcell_ne ℓ' g' 1 (Nat.succ_lt_succ (Nat.zero_lt_succ _))
-              (by intro h; simp at h; omega)]
+              k 0 (rg13.set 29 0) ct (Nat.zero_add k) hB14 hlen14
+              ((h14_lt29 1 (by omega)).trans ((h13_lt25 1 (by omega)).trans hEG.setup.r1))
+              ((h14_lt29 11 (by omega)).trans ((h13_lt25 11 (by omega)).trans hEG.r11))
+              ((h14_lt29 12 (by omega)).trans ((h13_lt25 12 (by omega)).trans hEG.r12))
+              ((h14_lt29 20 (by omega)).trans ((h13_lt25 20 (by omega)).trans h20G))
+              (h14_29 (by simp [symCvpProgram]))
+              ⟨(h14_lt29 19 (by omega)).trans ((h13_lt25 19 (by omega)).trans h19G),
+               (h14_lt29 22 (by omega)).trans ((h13_lt25 22 (by omega)).trans h22G),
+               (h14_lt29 25 (by omega)).trans hsval_eq⟩ hCG
+          have hof1 : ofBits (cellBits s k ct1 L g (2 + sval.val)) =
+              ofBits (cellBits s k ct L g (2 + sval.val)) + signedOne sgn := by
+            dsimp only [s, k] at hcell1 ⊢
+            rw [hcell1]
+            cases sgn
+            · simp [ofBits_rippleSubBit, signedOne_false, sub_eq_add_neg]
+            · simp [ofBits_rippleAddBit, signedOne_true]
+          obtain ⟨hout1, hsum1, htbl1, htail1⟩ := decodeBanks_update_cell (d := d)
+            (Nat.lt_succ_of_le hLle) hg hsval_slot hof1 hoth1
           refine ⟨rg1, ct1, ((hgrd.trans hread).trans hs13).trans hrip, hB1, hlen1,
-            fun i hi => by
-              rw [hreg1 i (by omega), h14_lt29 i (by omega), h13_lt25 i (by omega)],
-            show flatBitCount d s k ≤ ct1.length by rw [hcl1]; exact hCG,
-            fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-              ⟨hcl'.trans hcl1, hout'.trans hout1, hsum'.trans hsum1, fun ℓ' g' y => ?_,
-                fun idx hidx => (hoth' idx hidx).trans (hoth1 idx fun b hb heq => by
-                  have hlt := bankBitAddr_lt (d := d) (Nat.lt_succ_of_le hLle) hg hsval_slot hb
-                  exact absurd (heq ▸ hlt) (not_lt_of_ge hidx))⟩⟩
-          rw [htbl', hsum1]
+            fun i hi => (hreg1 i (by omega)).trans ((h14_lt29 i (by omega)).trans
+              (h13_lt25 i (by omega))), hcl1.trans hclG,
+            ⟨(by funext ℓ' g'; rw [hout1, hbo]; simp),
+             (by funext ℓ' g'; rw [hsum1, hbs]; simp [show 2 + sval.val ≠ 1 by omega]),
+             fun ℓ' g' y => ?_⟩, fun idx hidx => (htail1 idx hidx).trans (hothG idx hidx)⟩
+          rw [htbl1, hbt, add_assoc]; congr 1
           by_cases hlg : ℓ'.val = L ∧ g'.val = g
           · rcases hlg with ⟨hℓe, hge⟩
             have hℓf : ℓ' = ⟨L, Nat.lt_succ_of_le hLle⟩ := Fin.ext hℓe
             have hgf : g' = ⟨g, hg⟩ := Fin.ext hge
             subst hℓf hgf
-            simp only [show ¬ g + 1 ≤ g by omega, and_false, false_and, ↓reduceIte, add_zero,
-              le_refl, hact, and_self, true_and]
-            by_cases hy : y = sval
-            · rw [hy]
-              have hss :
-                  sval = (decodeBanks d s k ct).sum ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩ := rfl
-              rw [decodeBanks_tbl_eq, decodeBanks_tbl_eq]
-              simp only [hss, ↓reduceIte]
-              change ofBits (cellBits s k ct1 L g (2 + sval.val)) =
-                ofBits (cellBits s k ct L g (2 + sval.val)) + signedOne sgn
-              rw [hcell1]
-              cases sgn
-              · simp only [Bool.false_eq_true, ↓reduceIte, ofBits_rippleSubBit, pow_zero,
-                  signedOne_false, sub_eq_add_neg]
-              · simp only [↓reduceIte, ofBits_rippleAddBit, pow_zero, signedOne_true]
-            · have hne' : y ≠ (decodeBanks d s k ct).sum ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩ := hy
-              simp only [hne', ↓reduceIte, add_zero, decodeBanks_tbl_eq]
-              have hyne : y.val ≠ sval.val := fun h => hy (ZMod.val_injective _ h)
-              rw [hcell_ne ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩ (2 + y.val)
-                (by have := ZMod.val_lt y; omega) (by intro h; simp at h; omega)]
-          · have htbl_eq :
-                (decodeBanks d s k ct1).tbl ℓ' g' y = (decodeBanks d s k ct).tbl ℓ' g' y := by
-              simp only [decodeBanks_tbl_eq]
-              rw [hcell_ne ℓ' g' (2 + y.val) (by have := ZMod.val_lt y; omega)
-                (fun h => hlg ⟨by simpa using congrArg Prod.fst h,
-                  by simpa using congrArg (fun p => p.2.1) h⟩)]
-            rw [htbl_eq]; congr 1
-            have hiff : (ℓ'.val = L ∧ g + 1 ≤ g'.val ∧
-                (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L) ∧
-                y = (decodeBanks d s k ct).sum ℓ' g') ↔
-                (ℓ'.val = L ∧ g ≤ g'.val ∧
-                (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L) ∧
-                y = (decodeBanks d s k ct).sum ℓ' g') := by
-              refine ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun h => ⟨h.1, ?_, h.2.2⟩⟩
-              have : g'.val ≠ g := fun heq => hlg ⟨h.1, heq⟩; omega
-            exact if_congr hiff rfl rfl
+            have hyiff : sval.val = y.val ↔ y = sval :=
+              ⟨fun h => (ZMod.val_injective _ h).symm, fun h => by rw [h]⟩
+            simp [hact, hyiff, sval]
+          · simp only [show ¬ (ℓ'.val = L ∧ g'.val = g ∧ 2 + sval.val = 2 + y.val) from
+              fun h => hlg ⟨h.1, h.2.1⟩, ↓reduceIte, add_zero]
+            exact if_congr ⟨fun h => ⟨h.1, by omega, h.2.2⟩,
+              fun h => ⟨h.1, by have : g'.val ≠ g := fun he => hlg ⟨h.1, he⟩; omega, h.2.2⟩⟩ rfl rfl
         · simp only [hact, ↓reduceIte] at hgrd
-          refine ⟨rgG, ct, hgrd, hBG, hlenG, fun _ _ => rfl, hCG,
-            fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-              ⟨hcl', hout', hsum', fun ℓ' g' y => ?_, hoth'⟩⟩
-          rw [htbl']; congr 1
-          have hiff : (ℓ'.val = L ∧ g + 1 ≤ g'.val ∧
-              (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L) ∧
-              y = (decodeBanks d s k ct).sum ℓ' g') ↔
-              (ℓ'.val = L ∧ g ≤ g'.val ∧
-              (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L) ∧
-              y = (decodeBanks d s k ct).sum ℓ' g') := by
-            refine ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun ⟨h1, h2, h3, h4⟩ => ⟨h1, ?_, h3, h4⟩⟩
-            by_contra hne
-            have hgf : g' = ⟨g, hg⟩ := Fin.ext (show g'.val = g by omega)
-            subst hgf; exact hact h3
-          exact if_congr hiff rfl rfl)
-      rg cat hB hlen hE h19 h20 hclen
+          refine ⟨rgG, ct, hgrd, hBG, hlenG, fun _ _ => rfl, hclG, ⟨hbo, hbs, fun ℓ' g' y => ?_⟩,
+            hothG⟩
+          rw [hbt]; congr 1
+          refine if_congr ⟨fun h => ⟨h.1, by omega, h.2.2⟩,
+            fun ⟨h1, h2, h3, h4⟩ => ⟨h1, ?_, h3, h4⟩⟩ rfl rfl
+          by_contra hne
+          have hgf : g' = ⟨g, hg⟩ := Fin.ext (show g'.val = g by omega)
+          subst hgf; exact hact h3)
+      hB hlen hE h19 h20
   refine ⟨rg', cat', hrun, hB', hlen', hreg', hcl', ?_, hoth'⟩
   refine LayerBankState.ext hout' hsum' ?_
   funext ℓ' g' y
   rw [htbl' ℓ' g' y]
-  simp only [bumpTbl, Function.update_apply, Nat.zero_le, true_and]
+  simp only [bumpTbl, Function.update_apply, g'.isLt, true_and]
   by_cases hℓ : ℓ' = ⟨L, Nat.lt_succ_of_le hLle⟩
-  · subst hℓ
-    dsimp only [d, s, k]
+  · subst hℓ; dsimp only [d, s, k, st0]
     simp only [↓reduceIte, true_and]
     by_cases hact : 1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L
     · simp only [hact, and_self, ↓reduceIte, true_and, Function.update_apply]
@@ -5401,7 +4134,7 @@ private theorem reaches_bumpTbl (c : ℕ) (I : SymCircuitValueInstance) {B L : �
       · simp [hy]
     · simp [hact]
   · have hne : ℓ'.val ≠ L := fun h => hℓ (Fin.ext h)
-    dsimp only [d, s, k]; simp [hℓ, hne]
+    dsimp only [d, s, k, st0]; simp [hℓ, hne]
 
 /-- Exact specification of `addChildSumsBlock` (`L_addCh → L_addChExit`). -/
 private theorem reaches_addChildSums (c : ℕ) (I : SymCircuitValueInstance) {B L : ℕ}
@@ -5428,124 +4161,94 @@ private theorem reaches_addChildSums (c : ℕ) (I : SymCircuitValueInstance) {B 
   let d := I.circuit.maxDepth
   let s := I.circuit.numGates
   let m := I.circuit.maxFanIn
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
+  let st0 := decodeBanks d s k cat
   have haddCode : (symCvpProgram c).CodeAt (L_addCh + 10)
       (addCellBlock (L_addCh + 10) (L_addCh + 22) (sub (reg 19) (const 1)) (reg 24) (const 0)
-        (reg 19) (reg 22) (const 1)) := by
-    have h1 := codeAt_sym_addCh c
-    simp only [addChildSumsBlock, List.append_assoc] at h1
-    have h2 := codeAt_append_right h1
-    exact codeAt_append_left (by simpa only [List.length_cons, List.length_nil] using h2)
-  let LoopInv := GateLoopInv I L sgn
-  let CatOk (ct : List Bool) : Prop := flatBitCount d s k ≤ ct.length
-  let GRel (g0 : ℕ) (ct ct' : List Bool) : Prop :=
-    ct'.length = ct.length ∧
-      (decodeBanks d s k ct').out = (decodeBanks d s k ct).out ∧
-      (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
-        (decodeBanks d s k ct').sum ℓ' g' =
-          (decodeBanks d s k ct).sum ℓ' g' +
-            if ℓ'.val = L ∧ g0 ≤ g'.val ∧
-                (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L) then
-              signedOne sgn * ((I.circuit.children g').map
-                ((decodeBanks d s k ct).out ⟨L - 1, by omega⟩)).sum
-            else 0) ∧
-      (decodeBanks d s k ct').tbl = (decodeBanks d s k ct).tbl ∧
-      (∀ idx, flatBitCount d s k ≤ idx → ct'.getD idx false = ct.getD idx false)
-  obtain ⟨rg', cat', hrun, hB', hlen', hreg', _, hcl', hout', hsum', htbl', hoth'⟩ :=
+        (reg 19) (reg 22) (const 1)) :=
+    CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
+  let BankInv (g0 : ℕ) (st : LayerBankState d s (2 ^ k)) : Prop :=
+    st.out = st0.out ∧ st.tbl = st0.tbl ∧
+    (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
+      st.sum ℓ' g' = st0.sum ℓ' g' +
+        if ℓ'.val = L ∧ g'.val < g0 ∧
+            (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L) then
+          signedOne sgn * ((I.circuit.children g').map (st0.out ⟨L - 1, by omega⟩)).sum
+        else 0)
+  obtain ⟨rg', cat', hrun, hB', hlen', hreg', hcl', ⟨hout', htbl', hsum'⟩, hoth'⟩ :=
     symCvp_gateForLoop c I hsB sgn (lInit := L_addCh) (lInc := L_addCh + 24) (lExit := L_addChExit)
-      (by decide) (by decide) (by decide) (codeAt_sym_addCh c 0 (by decide))
-      (codeAt_sym_addCh c 1 (by decide)) (codeAt_sym_addCh c 24 (by decide)) GRel
-      (fun ct _ => ⟨rfl, rfl, fun _ g' => by
-        simp [show ¬ I.circuit.numGates ≤ g'.val from not_le.mpr g'.isLt], rfl, fun _ _ => rfl⟩)
-      (fun g hg rgG ct hBG hlenG h22G hEG h19G h20G hCG => by
+      (codeAt_sym_addCh c 0 (by decide)) (codeAt_sym_addCh c 1 (by decide))
+      (codeAt_sym_addCh c 24 (by decide)) rg cat BankInv
+      ⟨rfl, rfl, fun _ _ => by simp [st0, d, s, k]⟩
+      (fun g hg rgG ct hBG hlenG h22G _ hEG h19G h20G hclG ⟨hbo, hbt, hbs⟩ hothG => by
+        have hCG : flatBitCount d s k ≤ ct.length := hclG.symm ▸ hclen
         have hgrd := reaches_activeGateGuard c I (base := L_addCh) (lSkip := L_addCh + 24)
           (codeAt_sym_addCh c 2 (by decide)) (codeAt_sym_addCh c 3 (by decide))
-          (codeAt_sym_addCh c 4 (by decide)) (by decide) hLpos hLle hg rgG ct hBG hlenG
-          hEG h19G h22G
+          (codeAt_sym_addCh c 4 (by decide)) hLpos hLle hg rgG ct hBG hlenG hEG h19G h22G
         by_cases hact : 1 ≤ I.circuit.gateDepth ⟨g, hg⟩ ∧ I.circuit.gateDepth ⟨g, hg⟩ ≤ L
         · simp only [hact, and_self, ↓reduceIte] at hgrd
           let ch := I.circuit.children ⟨g, hg⟩
           have hch_le : ch.length ≤ m := I.circuit.children_length_le ⟨g, hg⟩ hact.1
-          let slotTerm (p : ℕ) (ct0 : List Bool) : ZMod (2 ^ k) :=
+          let slotTerm (p : ℕ) : ZMod (2 ^ k) :=
             match ch[p]? with
-            | some h => signedOne sgn * (decodeBanks d s k ct0).out ⟨L - 1, by omega⟩ h
+            | some h => signedOne sgn * st0.out ⟨L - 1, by omega⟩ h
             | none => 0
-          let PRel (p0 : ℕ) (ct1 ct2 : List Bool) : Prop :=
-            ct2.length = ct1.length ∧
-              (decodeBanks d s k ct2).out = (decodeBanks d s k ct1).out ∧
-              (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
-                (decodeBanks d s k ct2).sum ℓ' g' =
-                  (decodeBanks d s k ct1).sum ℓ' g' +
-                    if ℓ'.val = L ∧ g'.val = g then
-                      ∑ p : Fin m, if p0 ≤ p.val then slotTerm p.val ct1 else 0
-                    else 0) ∧
-              (decodeBanks d s k ct2).tbl = (decodeBanks d s k ct1).tbl ∧
-              (∀ idx, flatBitCount d s k ≤ idx → ct2.getD idx false = ct1.getD idx false)
-          obtain ⟨rg24, ct1, hloopP, hB24, hlen24, hreg24, hCI1,
-              hcl1, hout1, hsum1, htbl1, hoth1⟩ :=
-            preaches_forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
+          let PInv (p : ℕ) (rgP : List ℕ) (ctP : List Bool) : Prop :=
+            (∀ i ≤ 22, rgP.getD i 0 = rgG.getD i 0) ∧ ctP.length = ct.length ∧
+            (decodeBanks d s k ctP).out = st0.out ∧ (decodeBanks d s k ctP).tbl = st0.tbl ∧
+            (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
+              (decodeBanks d s k ctP).sum ℓ' g' = (decodeBanks d s k ct).sum ℓ' g' +
+                if ℓ'.val = L ∧ g'.val = g then ∑ q ∈ Finset.range p, slotTerm q else 0) ∧
+            (∀ idx, flatBitCount d s k ≤ idx → ctP.getD idx false = ct.getD idx false)
+          obtain ⟨rg24, ct1, hloopP, hB24, hlen24, hle22, hcl1, hout1, htbl1, hsum1, hoth1⟩ :=
+            Reaches.forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
               (lInit := L_addCh + 5) (lHead := L_addCh + 6) (lBody := L_addCh + 7)
               (lInc := L_addCh + 23) (lExit := L_addCh + 24) (idxReg := 23) (bound := m)
-              (boundE := reg 2) (by rw [hcodeLen]; decide) (by rw [hcodeLen]; decide)
-              (by rw [hcodeLen]; decide) (codeAt_sym_addCh c 5 (by decide))
+              (boundE := reg 2) (codeAt_sym_addCh c 5 (by decide))
               (codeAt_sym_addCh c 6 (by decide)) (codeAt_sym_addCh c 23 (by decide))
-              (by simp [symCvpProgram]) hmB
-              (fun rg => LoopInv rg ∧ rg.getD 22 0 = g)
-              (fun _ _ heq ⟨⟨hE_, h19_, h20_⟩, h22_⟩ =>
-                ⟨⟨hE_.of_eq (by omega) heq, (heq 19 (by omega)).trans h19_,
-                  (heq 20 (by omega)).trans h20_⟩, (heq 22 (by omega)).trans h22_⟩)
-              (fun _ ⟨⟨hE_, _, _⟩, _⟩ => hE_.setup.r2)
-              CatOk PRel
-              (fun ct_ _ => ⟨rfl, rfl, fun _ _ => by
-                simp [show ∀ p : Fin m, ¬ m ≤ p.val by omega], rfl, fun _ _ => rfl⟩)
-              (fun p hp rgP ctP hBP hlenP h23P ⟨hLP, h22P⟩ hCP => by
-                let HRel (h0 : ℕ) (ct1 ct2 : List Bool) : Prop :=
-                  ct2.length = ct1.length ∧
-                    (decodeBanks d s k ct2).out = (decodeBanks d s k ct1).out ∧
-                    (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
-                      (decodeBanks d s k ct2).sum ℓ' g' =
-                        (decodeBanks d s k ct1).sum ℓ' g' +
-                          if ℓ'.val = L ∧ g'.val = g then
-                            match ch[p]? with
-                            | some v => if h0 ≤ v.val then
-                                signedOne sgn * (decodeBanks d s k ct1).out ⟨L - 1, by omega⟩ v
-                              else 0
-                            | none => 0
-                          else 0) ∧
-                    (decodeBanks d s k ct2).tbl = (decodeBanks d s k ct1).tbl ∧
-                    (∀ idx, flatBitCount d s k ≤ idx → ct2.getD idx false = ct1.getD idx false)
-                obtain ⟨rg23, ct2, hloopH, hB23, hlen23, hreg23, hCI2, hcl2, hout2, hsum2, htbl2,
-                    hoth2⟩ :=
-                  preaches_forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
+              (by simp [symCvpProgram]) hmB PInv
+              (fun _ _ _ _ ⟨h1, h2⟩ => ⟨fun i hi => (List.getD_set_ne (by omega)).trans (h1 i hi),
+                h2⟩)
+              (fun _ _ _ _ hI => (hI.1 2 (by omega)).trans hEG.setup.r2)
+              (fun p hp rgP ctP hBP hlenP h23P ⟨hleP, hclP, houtP, htblP, hsumP, hothP⟩ => by
+                let HInv (h : ℕ) (rgH : List ℕ) (ctH : List Bool) : Prop :=
+                  (∀ i ≤ 23, rgH.getD i 0 = rgP.getD i 0) ∧ ctH.length = ctP.length ∧
+                  (decodeBanks d s k ctH).out = st0.out ∧ (decodeBanks d s k ctH).tbl = st0.tbl ∧
+                  (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
+                    (decodeBanks d s k ctH).sum ℓ' g' = (decodeBanks d s k ctP).sum ℓ' g' +
+                      if ℓ'.val = L ∧ g'.val = g then
+                        match ch[p]? with
+                        | some v => if v.val < h then signedOne sgn * st0.out ⟨L - 1, by omega⟩ v
+                          else 0
+                        | none => 0
+                      else 0) ∧
+                  (∀ idx, flatBitCount d s k ≤ idx → ctH.getD idx false = ctP.getD idx false)
+                obtain ⟨rg23, ct2, hloopH, hB23, hlen23, hle23, hcl2, hout2, htbl2, hsum2, hoth2⟩ :=
+                  Reaches.forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
                     (lInit := L_addCh + 7) (lHead := L_addCh + 8) (lBody := L_addCh + 9)
                     (lInc := L_addCh + 22) (lExit := L_addCh + 23) (idxReg := 24) (bound := s)
-                    (boundE := reg 1) (by rw [hcodeLen]; decide) (by rw [hcodeLen]; decide)
-                    (by rw [hcodeLen]; decide) (codeAt_sym_addCh c 7 (by decide))
+                    (boundE := reg 1) (codeAt_sym_addCh c 7 (by decide))
                     (codeAt_sym_addCh c 8 (by decide)) (codeAt_sym_addCh c 22 (by decide))
-                    (by simp [symCvpProgram]) hsB
-                    (fun rg => LoopInv rg ∧ rg.getD 22 0 = g ∧ rg.getD 23 0 = p)
-                    (fun _ _ heq ⟨⟨hE_, h19_, h20_⟩, h22_, h23_⟩ =>
-                      ⟨⟨hE_.of_eq (by omega) heq, (heq 19 (by omega)).trans h19_,
-                        (heq 20 (by omega)).trans h20_⟩, (heq 22 (by omega)).trans h22_,
-                       (heq 23 (by omega)).trans h23_⟩)
-                    (fun _ ⟨⟨hE_, _, _⟩, _, _⟩ => hE_.setup.r1)
-                    CatOk HRel
-                    (fun ct_ _ => ⟨rfl, rfl, fun _ _ => by
-                      cases ch[p]? with
-                      | none => simp
-                      | some v => simp [show ¬ s ≤ v.val by omega], rfl, fun _ _ => rfl⟩)
-                    (fun h hh rgH ctH hBH hlenH h24H ⟨hLH, h22H, h23H⟩ hCH => by
-                      have hs9 := pstep_inRead (w := I.encode) (cat := ctH) hBH hlenH
-                        (by rw [hcodeLen]; decide) (codeAt_sym_addCh c 9 (by decide))
+                    (by simp [symCvpProgram]) hsB HInv
+                    (fun _ _ _ _ ⟨h1, h2⟩ =>
+                      ⟨fun i hi => (List.getD_set_ne (by omega)).trans (h1 i hi), h2⟩)
+                    (fun _ _ _ _ hI => (hI.1 1 (by omega)).trans ((hleP 1 (by omega)).trans
+                      hEG.setup.r1))
+                    (fun h hh rgH ctH hBH hlenH h24H ⟨hleH, hclH, houtH, htblH, hsumH, hothH⟩ => by
+                      have hlt23 : ∀ i < 23, rgH.getD i 0 = rgG.getD i 0 :=
+                        fun i hi => (hleH i (by omega)).trans (hleP i (by omega))
+                      have hEH := hEG.of_eq (by omega) hlt23
+                      have h22H : rgH.getD 22 0 = g := (hlt23 22 (by omega)).trans h22G
+                      have h23H : rgH.getD 23 0 = p := (hleH 23 le_rfl).trans h23P
+                      have hs9 := Reaches.inRead (w := I.encode) (cat := ctH) hBH hlenH
+                        (codeAt_sym_addCh c 9 (by decide))
                       have hcb := I.getElem?_encode_child hg hp hh
-                      simp only [eval_add, eval_mul, eval_reg, hLH.1.setup.r7, h22H,
-                        hLH.1.setup.r2, h23H, hLH.1.setup.r1, h24H, hcb] at hs9
+                      simp only [eval_add, eval_mul, eval_reg, hEH.setup.r7, h22H,
+                        hEH.setup.r2, h23H, hEH.setup.r1, h24H, hcb] at hs9
                       by_cases hmatch : ch[p]? = some ⟨h, hh⟩
                       · simp only [ch] at hmatch
                         simp only [hmatch, decide_true] at hs9
                         obtain ⟨rg22, ct3, haddRun, hB22, hlen22, hreg22, hcl3, hof3, hoth3⟩ :=
-                          reaches_addCellBlock haddCode (by rw [hcodeLen]; decide) rfl
-                            (ss := 0) (ds := 1)
+                          reaches_addCellBlock haddCode rfl (ss := 0) (ds := 1)
                             (by omega : L - 1 < d + 1) hh (Nat.zero_lt_succ _)
                             (Nat.lt_succ_of_le hLle) hg (Nat.succ_lt_succ (Nat.zero_lt_succ _))
                             (by intro heq; simp at heq) hkB sgn
@@ -5556,57 +4259,33 @@ private theorem reaches_addChildSums (c : ℕ) (I : SymCircuitValueInstance) {B 
                             (fun _ ⟨h1, h2, h3⟩ =>
                               ⟨by simp only [eval_sub, eval_reg, eval_const, h1], h3, rfl, h1, h2,
                                 rfl⟩)
-                            rgH ctH hBH hlenH hLH.1.setup.r1 hLH.1.r11 hLH.1.r12 hLH.2.2
-                            ⟨hLH.2.1, h22H, h24H⟩ hCH
-                        have hcell_ne : ∀ (ℓ' : Fin (d + 1)) (g' : Fin s) (slot' : ℕ),
-                            slot' < 2 ^ k + 2 → (ℓ'.val, g'.val, slot') ≠ (L, g, 1) →
-                            cellBits s k ct3 ℓ'.val g'.val slot' =
-                              cellBits s k ctH ℓ'.val g'.val slot' := by
-                          intro ℓ' g' slot' hslot' hne
-                          funext b
-                          exact hoth3 _ fun b' hb' heq => by
-                            obtain ⟨h1, h2, h3, _⟩ :=
-                              bankBitAddr_inj g'.isLt hslot' b.isLt hg
-                                (Nat.succ_lt_succ (Nat.zero_lt_succ _)) hb' heq
-                            exact hne (by simp [h1, h2, h3])
-                        have hout3 : (decodeBanks d s k ct3).out = (decodeBanks d s k ctH).out := by
-                          funext ℓ' g'; simp only [decodeBanks_out_eq]
-                          rw [hcell_ne ℓ' g' 0 (Nat.zero_lt_succ _) (by intro h; simp at h)]
-                        have htbl3 : (decodeBanks d s k ct3).tbl = (decodeBanks d s k ctH).tbl := by
-                          funext ℓ' g' y; simp only [decodeBanks_tbl_eq]
-                          have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
-                          have hylt : 2 + y.val < 2 ^ k + 2 := by have := ZMod.val_lt y; omega
-                          rw [hcell_ne ℓ' g' (2 + y.val) hylt (by intro heq; simp at heq; omega)]
+                            rgH ctH hBH hlenH hEH.setup.r1 hEH.r11 hEH.r12
+                            ((hlt23 20 (by omega)).trans h20G)
+                            ⟨(hlt23 19 (by omega)).trans h19G, h22H, h24H⟩
+                            (hclH.symm ▸ hclP.symm ▸ hCG)
+                        obtain ⟨hout3, hsum3, htbl3, htail3⟩ := decodeBanks_update_cell (d := d)
+                          (Nat.lt_succ_of_le hLle) hg (Nat.succ_lt_succ (Nat.zero_lt_succ _))
+                          hof3 hoth3
+                        have hsrc_eq : ofBits (cellBits s k ctH (L - 1) h 0) =
+                            st0.out ⟨L - 1, by omega⟩ ⟨h, hh⟩ := by
+                          simpa only [decodeBanks_out_eq] using
+                            congrFun (congrFun houtH ⟨L - 1, by omega⟩) ⟨h, hh⟩
                         refine ⟨rg22, ct3, hs9.trans haddRun, hB22, hlen22,
-                          fun j hj => hreg22 j (by omega),
-                          show flatBitCount d s k ≤ ct3.length by rw [hcl3]; exact hCH,
-                          fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-                            ⟨hcl'.trans hcl3, hout'.trans hout3, fun ℓ' g' => ?_,
-                              htbl'.trans htbl3,
-                              fun idx hidx => (hoth' idx hidx).trans (hoth3 idx fun b hb heq => by
-                                have hlt := bankBitAddr_lt (d := d) (Nat.lt_succ_of_le hLle) hg
-                                  (Nat.succ_lt_succ (Nat.zero_lt_succ _)) hb
-                                exact absurd (heq ▸ hlt) (not_lt_of_ge hidx))⟩⟩
-                        rw [hsum', hout3]
+                          (hreg22 24 (by omega)).trans h24H,
+                          fun i hi => (hreg22 i (by omega)).trans (hleH i hi), hcl3.trans hclH,
+                          (by funext ℓ' g'; rw [hout3, houtH]; simp),
+                          (by funext ℓ' g' y; rw [htbl3, htblH]
+                              simp [show (1 : ℕ) ≠ 2 + y.val by omega]),
+                          fun ℓ' g' => ?_, fun idx hidx => (htail3 idx hidx).trans (hothH idx hidx)⟩
+                        rw [hsum3, hsumH, hsrc_eq]
                         by_cases hlg : ℓ'.val = L ∧ g'.val = g
-                        · rcases hlg with ⟨hℓe, hge⟩
-                          simp only [hℓe, hge, and_self, ↓reduceIte, ch, hmatch,
-                            show ¬ h + 1 ≤ h by omega, add_zero, le_refl, decodeBanks_sum_eq,
-                            decodeBanks_out_eq]
-                          exact hof3
-                        · have hsum_eq : (decodeBanks d s k ct3).sum ℓ' g' =
-                              (decodeBanks d s k ctH).sum ℓ' g' := by
-                            simp only [decodeBanks_sum_eq]
-                            rw [hcell_ne ℓ' g' 1 (Nat.succ_lt_succ (Nat.zero_lt_succ _))
-                              (fun heq => hlg ⟨by simpa using congrArg Prod.fst heq,
-                                by simpa using congrArg (fun p => p.2.1) heq⟩)]
-                          simp [hlg, hsum_eq]
+                        · simp [hlg, ch, hmatch]
+                        · simp [hlg]
                       · simp only [ch] at hmatch
                         simp only [hmatch, decide_false] at hs9
-                        refine ⟨rgH, ctH, hs9, hBH, hlenH, fun _ _ => rfl, hCH,
-                          fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-                            ⟨hcl', hout', fun ℓ' g' => ?_, htbl', hoth'⟩⟩
-                        rw [hsum']; congr 1
+                        refine ⟨rgH, ctH, hs9, hBH, hlenH, h24H, hleH, hclH, houtH, htblH,
+                          fun ℓ' g' => ?_, hothH⟩
+                        rw [hsumH]; congr 1
                         by_cases hlg : ℓ'.val = L ∧ g'.val = g
                         · simp only [hlg, and_self, ↓reduceIte]
                           cases hchp : ch[p]? with
@@ -5615,100 +4294,66 @@ private theorem reaches_addChildSums (c : ℕ) (I : SymCircuitValueInstance) {B 
                             have hvne : v.val ≠ h := fun heq =>
                               hmatch (by
                                 simpa only [ch] using hchp.trans (congrArg some (Fin.ext heq)))
-                            have hiff : (h + 1 ≤ v.val) ↔ (h ≤ v.val) := by omega
-                            exact if_congr hiff rfl rfl
+                            exact if_congr (by omega) rfl rfl
                         · simp [hlg])
-                    rgP ctP hBP hlenP ⟨hLP, h22P, h23P⟩ hCP
-                refine ⟨rg23, ct2, hloopH, hB23, hlen23, fun i hi => hreg23 i (by omega), hCI2,
-                  fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-                    ⟨hcl'.trans hcl2, hout'.trans hout2, fun ℓ' g' => ?_, htbl'.trans htbl2,
-                      fun idx hidx => (hoth' idx hidx).trans (hoth2 idx hidx)⟩⟩
-                have hslot_eq : ∀ q, slotTerm q ct2 = slotTerm q ctP := fun q => by
-                  simp only [slotTerm, hout2]
-                rw [hsum', hsum2]; simp only [hslot_eq]; rw [add_assoc]; congr 1
+                    rgP ctP hBP hlenP ⟨fun _ _ => rfl, rfl, houtP, htblP,
+                      fun _ _ => by cases ch[p]? <;> simp, fun _ _ => rfl⟩
+                refine ⟨rg23, ct2, hloopH, hB23, hlen23, (hle23 23 le_rfl).trans h23P,
+                  fun i hi => (hle23 i (by omega)).trans (hleP i hi), hcl2.trans hclP, hout2, htbl2,
+                  fun ℓ' g' => ?_, fun idx hidx => (hoth2 idx hidx).trans (hothP idx hidx)⟩
+                rw [hsum2, hsumP, add_assoc]; congr 1
                 by_cases hlg : ℓ'.val = L ∧ g'.val = g
-                · simp only [hlg, and_self, ↓reduceIte]
-                  let pFin : Fin m := ⟨p, hp⟩
-                  conv_rhs => rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ pFin)]
-                  conv_lhs =>
-                    arg 2; rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ pFin)]
-                  have hp1 : ¬ p + 1 ≤ pFin.val := by simp [pFin]
-                  simp only [hp1, ↓reduceIte, zero_add, show p ≤ pFin.val by simp [pFin]]
-                  have hterm : (match ch[p]? with
-                      | some v => if 0 ≤ v.val then signedOne sgn *
-                          (decodeBanks d s k ctP).out ⟨L - 1, by omega⟩ v else 0
-                      | none => 0) = slotTerm pFin.val ctP := by
-                    cases hchp : ch[p]? <;> simp [slotTerm, pFin, ch, hchp]
-                  rw [hterm]; congr 1
-                  refine Finset.sum_congr rfl fun q hq => ?_
-                  have hne : q.val ≠ p := fun h => Finset.ne_of_mem_erase hq (Fin.ext h)
-                  have hiff : (p + 1 ≤ q.val) ↔ (p ≤ q.val) := by omega
-                  exact if_congr hiff rfl rfl
+                · simp only [hlg, and_self, ↓reduceIte, Finset.sum_range_succ, add_comm]
+                  congr 1
+                  cases hchp : ch[p]? with
+                  | none => simp [slotTerm, hchp]
+                  | some v => simp [slotTerm, hchp, show v.val < s from v.isLt]
                 · simp [hlg])
-              rgG ct hBG hlenG ⟨⟨hEG, h19G, h20G⟩, h22G⟩ hCG
-          have hsum_ch : (∑ p : Fin m, if 0 ≤ p.val then slotTerm p.val ct else 0) =
-              signedOne sgn * (ch.map ((decodeBanks d s k ct).out ⟨L - 1, by omega⟩)).sum := by
-            simp only [Nat.zero_le, ↓reduceIte]
-            have h1 : (ch.map ((decodeBanks d s k ct).out ⟨L - 1, by omega⟩)).sum =
-                ∑ i : Fin ch.length, (decodeBanks d s k ct).out ⟨L - 1, by omega⟩ ch[i.val] := by
-              rw [Fin.sum_univ_def]
-              congr 1
-              refine List.ext_getElem (by simp) fun i h1 h2 => by simp
-            rw [h1, Finset.mul_sum]
-            have h2 : ∑ p : Fin m, slotTerm p.val ct =
-                ∑ p ∈ Finset.range m, slotTerm p ct :=
-              Fin.sum_univ_eq_sum_range (fun p => slotTerm p ct) m
-            rw [h2, ← Finset.sum_range_add_sum_Ico _ hch_le]
-            have htail0 : ∑ p ∈ Finset.Ico ch.length m, slotTerm p ct = 0 :=
-              Finset.sum_eq_zero fun p hp => by
-                simp only [slotTerm, List.getElem?_eq_none (Finset.mem_Ico.mp hp).1]
+              rgG ct hBG hlenG ⟨fun _ _ => rfl, rfl, hbo, hbt, fun _ _ => by simp, fun _ _ => rfl⟩
+          have hsum_ch : (∑ q ∈ Finset.range m, slotTerm q) =
+              signedOne sgn * (ch.map (st0.out ⟨L - 1, by omega⟩)).sum := by
+            have h1 : (ch.map (st0.out ⟨L - 1, by omega⟩)).sum =
+                ∑ i : Fin ch.length, st0.out ⟨L - 1, by omega⟩ ch[i.val] := by
+              rw [Fin.sum_univ_def]; congr 1
+              exact List.ext_getElem (by simp) fun i _ _ => by simp
+            rw [h1, Finset.mul_sum, ← Finset.sum_range_add_sum_Ico _ hch_le]
+            have htail0 : ∑ q ∈ Finset.Ico ch.length m, slotTerm q = 0 :=
+              Finset.sum_eq_zero fun q hq => by
+                simp only [slotTerm, List.getElem?_eq_none (Finset.mem_Ico.mp hq).1]
             rw [htail0, add_zero, ← Fin.sum_univ_eq_sum_range]
-            refine Finset.sum_congr rfl fun i _ => ?_
-            simp [slotTerm]
-          refine ⟨rg24, ct1, hgrd.trans hloopP, hB24, hlen24, fun i hi => hreg24 i (by omega), hCI1,
-            fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-              ⟨hcl'.trans hcl1, hout'.trans hout1, fun ℓ' g' => ?_, htbl'.trans htbl1,
-                fun idx hidx => (hoth' idx hidx).trans (hoth1 idx hidx)⟩⟩
-          rw [hsum', hsum1, hout1, add_assoc]; congr 1
+            exact Finset.sum_congr rfl fun i _ => by simp [slotTerm]
+          refine ⟨rg24, ct1, hgrd.trans hloopP, hB24, hlen24, hle22, hcl1.trans hclG,
+            ⟨hout1, htbl1, fun ℓ' g' => ?_⟩,
+            fun idx hidx => (hoth1 idx hidx).trans (hothG idx hidx)⟩
+          rw [hsum1, hbs, add_assoc]; congr 1
           by_cases hlg : ℓ'.val = L ∧ g'.val = g
           · rcases hlg with ⟨hℓe, hge⟩
-            have hgf : g' = ⟨g, hg⟩ := Fin.ext hge
-            subst hgf
-            simp only [hℓe, show ¬ g + 1 ≤ g by omega, and_false, false_and, ↓reduceIte, add_zero,
-              le_refl, hact, and_self]
+            have hgf : g' = ⟨g, hg⟩ := Fin.ext hge; subst hgf
+            simp only [hℓe, Nat.lt_irrefl, hact, and_self, and_false, false_and, ↓reduceIte,
+              zero_add, Nat.lt_succ_self]
             exact hsum_ch
-          · simp only [hlg, ↓reduceIte, zero_add]
-            have hiff : (ℓ'.val = L ∧ g + 1 ≤ g'.val ∧
-                (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L)) ↔
-                (ℓ'.val = L ∧ g ≤ g'.val ∧
-                (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L)) := by
-              refine ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun h => ⟨h.1, ?_, h.2.2⟩⟩
-              have : g'.val ≠ g := fun heq => hlg ⟨h.1, heq⟩; omega
-            exact if_congr hiff rfl rfl
+          · simp only [hlg, ↓reduceIte, add_zero]
+            exact if_congr ⟨fun h => ⟨h.1, by omega, h.2.2⟩,
+              fun h => ⟨h.1, by have : g'.val ≠ g := fun he => hlg ⟨h.1, he⟩; omega, h.2.2⟩⟩ rfl rfl
         · simp only [hact, ↓reduceIte] at hgrd
-          refine ⟨rgG, ct, hgrd, hBG, hlenG, fun _ _ => rfl, hCG,
-            fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-              ⟨hcl', hout', fun ℓ' g' => ?_, htbl', hoth'⟩⟩
-          rw [hsum']; congr 1
-          have hiff : (ℓ'.val = L ∧ g + 1 ≤ g'.val ∧
-              (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L)) ↔
-              (ℓ'.val = L ∧ g ≤ g'.val ∧
-              (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L)) := by
-            refine ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun ⟨h1, h2, h3⟩ => ⟨h1, ?_, h3⟩⟩
-            by_contra hne
-            have hgf : g' = ⟨g, hg⟩ := Fin.ext (show g'.val = g by omega)
-            subst hgf; exact hact h3
-          exact if_congr hiff rfl rfl)
-      rg cat hB hlen hE h19 h20 hclen
+          refine ⟨rgG, ct, hgrd, hBG, hlenG, fun _ _ => rfl, hclG, ⟨hbo, hbt, fun ℓ' g' => ?_⟩,
+            hothG⟩
+          rw [hbs]; congr 1
+          refine if_congr ⟨fun h => ⟨h.1, by omega, h.2.2⟩,
+            fun ⟨h1, h2, h3⟩ => ⟨h1, ?_, h3⟩⟩ rfl rfl
+          by_contra hne
+          have hgf : g' = ⟨g, hg⟩ := Fin.ext (show g'.val = g by omega)
+          subst hgf; exact hact h3)
+      hB hlen hE h19 h20
   refine ⟨rg', cat', hrun, hB', hlen', hreg', hcl', ?_, hoth'⟩
   refine LayerBankState.ext hout' ?_ htbl'
   funext ℓ' g'
   rw [hsum' ℓ' g']
-  simp only [addChildSums, Function.update_apply, Nat.zero_le, true_and]
+  simp only [addChildSums, Function.update_apply, g'.isLt, true_and]
   by_cases hℓ : ℓ' = ⟨L, Nat.lt_succ_of_le hLle⟩
-  · subst hℓ; dsimp only [d, s, k]; simp only [↓reduceIte, true_and]; split_ifs <;> simp
+  · subst hℓ; dsimp only [d, s, k, st0]; simp only [↓reduceIte, true_and]; split_ifs <;> simp
   · have hne : ℓ'.val ≠ L := fun h => hℓ (Fin.ext h)
-    dsimp only [d, s, k]; simp [hℓ, hne]
+    dsimp only [d, s, k, st0]; simp [hℓ, hne]
 
 /-- Exact specification of `accumLookupBlock` (`L_accum → L_afterMid`). -/
 private theorem reaches_accumLookup (c : ℕ) (I : SymCircuitValueInstance) {B L : ℕ}
@@ -5736,136 +4381,108 @@ private theorem reaches_accumLookup (c : ℕ) (I : SymCircuitValueInstance) {B L
   let d := I.circuit.maxDepth
   let s := I.circuit.numGates
   let m := I.circuit.maxFanIn
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
+  let st0 := decodeBanks d s k cat
   have hreadCode : (symCvpProgram c).CodeAt (L_accum + 5)
-      (readCellBlock (L_accum + 5) (L_accum + 13) (reg 19) (reg 22) (const 1)) := by
-    have h1 := codeAt_sym_accum c
-    simp only [accumLookupBlock, List.append_assoc] at h1
-    have h2 := codeAt_append_right h1
-    exact codeAt_append_left (by simpa only [List.length_cons, List.length_nil] using h2)
+      (readCellBlock (L_accum + 5) (L_accum + 13) (reg 19) (reg 22) (const 1)) :=
+    CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
   have haddCode : (symCvpProgram c).CodeAt (L_accum + 17)
       (addCellBlock (L_accum + 17) (L_accum + 29) (reg 19) (reg 22) (reg 27)
-        (reg 19) (reg 22) (const 0)) := by
-    have h1 := codeAt_sym_accum c
-    simp only [accumLookupBlock, List.append_assoc] at h1
-    have h2 := codeAt_append_right h1
-    have h3 := codeAt_append_right h2
-    have h4 := codeAt_append_right h3
-    exact codeAt_append_left
-      (by simpa only [readCellBlock, List.length_cons, List.length_nil] using h4)
-  let LoopInv := GateLoopInv I L sgn
-  let CatOk (ct : List Bool) : Prop := flatBitCount d s k ≤ ct.length
-  let GRel (g0 : ℕ) (ct ct' : List Bool) : Prop :=
-    ct'.length = ct.length ∧
-      (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
-        (decodeBanks d s k ct').out ℓ' g' =
-          (decodeBanks d s k ct).out ℓ' g' +
-            if ℓ'.val = L ∧ g0 ≤ g'.val ∧
-                (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L) then
-              signedOne sgn * ∑ a ∈ I.circuit.acceptSet g',
-                (decodeBanks d s k ct).tbl ℓ' g'
-                  ((decodeBanks d s k ct).sum ℓ' g' - (a : ZMod (2 ^ k)))
-            else 0) ∧
-      (decodeBanks d s k ct').sum = (decodeBanks d s k ct).sum ∧
-      (decodeBanks d s k ct').tbl = (decodeBanks d s k ct).tbl ∧
-      (∀ idx, flatBitCount d s k ≤ idx → ct'.getD idx false = ct.getD idx false)
-  obtain ⟨rg', cat', hrun, hB', hlen', hreg', _, hcl', hout', hsum', htbl', hoth'⟩ :=
+        (reg 19) (reg 22) (const 0)) :=
+    CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
+  let BankInv (g0 : ℕ) (st : LayerBankState d s (2 ^ k)) : Prop :=
+    st.sum = st0.sum ∧ st.tbl = st0.tbl ∧
+    (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
+      st.out ℓ' g' = st0.out ℓ' g' +
+        if ℓ'.val = L ∧ g'.val < g0 ∧
+            (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L) then
+          signedOne sgn * ∑ a ∈ I.circuit.acceptSet g',
+            st0.tbl ℓ' g' (st0.sum ℓ' g' - (a : ZMod (2 ^ k)))
+        else 0)
+  obtain ⟨rg', cat', hrun, hB', hlen', hreg', hcl', ⟨hsum', htbl', hout'⟩, hoth'⟩ :=
     symCvp_gateForLoop c I hsB sgn (lInit := L_accum) (lInc := L_accum + 30) (lExit := L_afterMid)
-      (by decide) (by decide) (by decide) (codeAt_sym_accum c 0 (by decide))
-      (codeAt_sym_accum c 1 (by decide)) (codeAt_sym_accum c 30 (by decide)) GRel
-      (fun ct _ => ⟨rfl, fun _ g' => by
-        simp [show ¬ I.circuit.numGates ≤ g'.val from not_le.mpr g'.isLt], rfl, rfl,
-        fun _ _ => rfl⟩)
-      (fun g hg rgG ct hBG hlenG h22G hEG h19G h20G hCG => by
-        have hg : g < s := hg
+      (codeAt_sym_accum c 0 (by decide)) (codeAt_sym_accum c 1 (by decide))
+      (codeAt_sym_accum c 30 (by decide)) rg cat BankInv
+      ⟨rfl, rfl, fun _ _ => by simp [st0, d, s, k]⟩
+      (fun g hg rgG ct hBG hlenG h22G _ hEG h19G h20G hclG ⟨hbs, hbt, hbo⟩ hothG => by
+        have hCG : flatBitCount d s k ≤ ct.length := hclG.symm ▸ hclen
         have hgrd := reaches_activeGateGuard c I (base := L_accum) (lSkip := L_accum + 30)
           (codeAt_sym_accum c 2 (by decide)) (codeAt_sym_accum c 3 (by decide))
-          (codeAt_sym_accum c 4 (by decide)) (by decide) hLpos hLle hg rgG ct hBG hlenG
-          hEG h19G h22G
+          (codeAt_sym_accum c 4 (by decide)) hLpos hLle hg rgG ct hBG hlenG hEG h19G h22G
         by_cases hact : 1 ≤ I.circuit.gateDepth ⟨g, hg⟩ ∧ I.circuit.gateDepth ⟨g, hg⟩ ≤ L
         · simp only [hact, and_self, ↓reduceIte] at hgrd
           obtain ⟨rg13, hread, hB13, hlen13, h13_lt25, h13_25⟩ :=
-            reaches_readCellBlock hreadCode (by rw [hcodeLen]; decide) rfl
-              (slot := 1) (Nat.lt_succ_of_le hLle) hg (Nat.succ_lt_succ (Nat.zero_lt_succ _))
-              hkB (by omega)
+            reaches_readCellBlock hreadCode rfl (slot := 1) (Nat.lt_succ_of_le hLle) hg
+              (Nat.succ_lt_succ (Nat.zero_lt_succ _)) hkB (by omega)
               (fun a => a.getD 19 0 = L ∧ a.getD 22 0 = g)
               (fun _ _ heq ⟨h1, h2⟩ => ⟨(heq 19 (by omega)).trans h1, (heq 22 (by omega)).trans h2⟩)
               (fun _ ⟨h1, h2⟩ => ⟨h1, h2, rfl⟩)
               rgG ct hBG hlenG hEG.setup.r1 hEG.r11 hEG.r12 ⟨h19G, h22G⟩ hCG
-          let sval := (decodeBanks d s k ct).sum ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩
-          have hsval_eq : rg13.getD 25 0 = sval.val := h13_25
+          let sval := st0.sum ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩
+          have hsval_eq : rg13.getD 25 0 = sval.val := by
+            have : (decodeBanks d s k ct).sum ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩ = sval := by
+              rw [hbs]
+            exact h13_25.trans (congrArg ZMod.val this)
           have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
-          let ARel (a0 : ℕ) (ct1 ct2 : List Bool) : Prop :=
-            ct2.length = ct1.length ∧
-              (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
-                (decodeBanks d s k ct2).out ℓ' g' =
-                  (decodeBanks d s k ct1).out ℓ' g' +
-                    if ℓ'.val = L ∧ g'.val = g then
-                      ∑ a : Fin (m + 1), if a0 ≤ a.val ∧ a.val ∈ I.circuit.acceptSet ⟨g, hg⟩ then
-                        signedOne sgn *
-                          (decodeBanks d s k ct1).tbl ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩
-                            (sval - (a.val : ZMod (2 ^ k)))
-                      else 0
-                    else 0) ∧
-              (decodeBanks d s k ct2).sum = (decodeBanks d s k ct1).sum ∧
-              (decodeBanks d s k ct2).tbl = (decodeBanks d s k ct1).tbl ∧
-              (∀ idx, flatBitCount d s k ≤ idx → ct2.getD idx false = ct1.getD idx false)
-          obtain ⟨rg30, ct1, hloopA, hB30, hlen30, hreg30, hCI1,
-              hcl1, hout1, hsum1, htbl1, hoth1⟩ :=
-            preaches_forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
+          let accTerm (a : ℕ) : ZMod (2 ^ k) :=
+            if a ∈ I.circuit.acceptSet ⟨g, hg⟩ then
+              signedOne sgn * st0.tbl ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩
+                (sval - (a : ZMod (2 ^ k)))
+            else 0
+          let AInv (a : ℕ) (rgA : List ℕ) (ctA : List Bool) : Prop :=
+            (∀ i < 26, rgA.getD i 0 = rg13.getD i 0) ∧ ctA.length = ct.length ∧
+            (decodeBanks d s k ctA).sum = st0.sum ∧ (decodeBanks d s k ctA).tbl = st0.tbl ∧
+            (∀ ℓ' : Fin (d + 1), ∀ g' : Fin s,
+              (decodeBanks d s k ctA).out ℓ' g' = (decodeBanks d s k ct).out ℓ' g' +
+                if ℓ'.val = L ∧ g'.val = g then ∑ b ∈ Finset.range a, accTerm b else 0) ∧
+            (∀ idx, flatBitCount d s k ≤ idx → ctA.getD idx false = ct.getD idx false)
+          obtain ⟨rg30, ct1, hloopA, hB30, hlen30, hlt26, hcl1, hsum1, htbl1, hout1, hoth1⟩ :=
+            Reaches.forLoop_init (P := symCvpProgram c) (w := I.encode) (B := B)
               (lInit := L_accum + 13) (lHead := L_accum + 14) (lBody := L_accum + 15)
               (lInc := L_accum + 29) (lExit := L_accum + 30) (idxReg := 26) (bound := m + 1)
-              (boundE := add (reg 2) (const 1)) (by rw [hcodeLen]; decide)
-              (by rw [hcodeLen]; decide) (by rw [hcodeLen]; decide)
-              (codeAt_sym_accum c 13 (by decide)) (codeAt_sym_accum c 14 (by decide))
-              (codeAt_sym_accum c 29 (by decide)) (by simp [symCvpProgram]) hm1B
-              (fun rg => LoopInv rg ∧ rg.getD 22 0 = g ∧ rg.getD 25 0 = sval.val)
-              (fun _ _ heq ⟨⟨hE_, h19_, h20_⟩, h22_, h25_⟩ =>
-                ⟨⟨hE_.of_eq (by omega) heq, (heq 19 (by omega)).trans h19_,
-                  (heq 20 (by omega)).trans h20_⟩, (heq 22 (by omega)).trans h22_,
-                 (heq 25 (by omega)).trans h25_⟩)
-              (fun _ ⟨⟨hE_, _, _⟩, _, _⟩ => by
-                simp only [eval_add, eval_reg, eval_const, hE_.setup.r2]; rfl)
-              CatOk ARel
-              (fun ct_ _ => ⟨rfl, fun _ _ => by
-                simp [show ∀ a : Fin (m + 1), ¬ m + 1 ≤ a.val by omega], rfl, rfl,
-                fun _ _ => rfl⟩)
-              (fun a ha rgA ctA hBA hlenA h26A ⟨hLA, h22A, h25A⟩ hCA => by
-                have hs15 := pstep_inRead (w := I.encode) (cat := ctA) hBA hlenA
-                  (by rw [hcodeLen]; decide) (codeAt_sym_accum c 15 (by decide))
+              (boundE := add (reg 2) (const 1)) (codeAt_sym_accum c 13 (by decide))
+              (codeAt_sym_accum c 14 (by decide)) (codeAt_sym_accum c 29 (by decide))
+              (by simp [symCvpProgram]) hm1B AInv
+              (fun _ _ _ _ ⟨h1, h2⟩ => ⟨fun i hi => (List.getD_set_ne (by omega)).trans (h1 i hi),
+                h2⟩)
+              (fun _ _ _ _ hI => by
+                simp only [eval_add, eval_reg, eval_const, (hI.1 2 (by omega)).trans
+                  ((h13_lt25 2 (by omega)).trans hEG.setup.r2), m])
+              (fun a ha rgA ctA hBA hlenA h26A ⟨hltA, hclA, hsumA, htblA, houtA, hothA⟩ => by
+                have hlt25 : ∀ i < 25, rgA.getD i 0 = rgG.getD i 0 :=
+                  fun i hi => (hltA i (by omega)).trans (h13_lt25 i hi)
+                have hEA := hEG.of_eq (by omega) hlt25
+                have h22A : rgA.getD 22 0 = g := (hlt25 22 (by omega)).trans h22G
+                have h25A : rgA.getD 25 0 = sval.val := (hltA 25 (by omega)).trans hsval_eq
+                have hs15 := Reaches.inRead (w := I.encode) (cat := ctA) hBA hlenA
+                  (codeAt_sym_accum c 15 (by decide))
                 have hab := I.getElem?_encode_accept hg ha
-                simp only [eval_add, eval_mul, eval_reg, eval_const, hLA.1.setup.r8, h22A,
-                  hLA.1.setup.r2, h26A, hab] at hs15
+                simp only [eval_add, eval_mul, eval_reg, eval_const, hEA.setup.r8, h22A,
+                  hEA.setup.r2, h26A, hab] at hs15
                 by_cases hmem : a ∈ I.circuit.acceptSet ⟨g, hg⟩
                 · simp only [hmem, decide_true] at hs15
                   have ha_lt_2k : a < 2 ^ k := by
                     have hlt : m < 2 ^ k := Nat.lt_pow_succ_log_self (b := 2) (by decide) m
                     omega
-                  have hsub_val : (sval.val + 2 ^ k - a) % 2 ^ k =
-                      (sval - (a : ZMod (2 ^ k))).val := by
+                  let diffVal := (sval - (a : ZMod (2 ^ k))).val
+                  have hsub_val : (sval.val + 2 ^ k - a) % 2 ^ k = diffVal := by
                     have hcast : (((sval.val + 2 ^ k - a) % 2 ^ k : ℕ) : ZMod (2 ^ k)) =
                         sval - (a : ZMod (2 ^ k)) := by
                       rw [ZMod.natCast_mod, Nat.cast_sub (by omega), Nat.cast_add,
                         ZMod.natCast_self, add_zero, ZMod.natCast_zmod_val]
+                    dsimp only [diffVal]
                     rw [← hcast, ZMod.val_natCast_of_lt (Nat.mod_lt _ (Nat.two_pow_pos k))]
-                  let diffVal := (sval - (a : ZMod (2 ^ k))).val
                   have hdiff_lt : diffVal < 2 ^ k := ZMod.val_lt _
                   have hdiff_slot : 2 + diffVal < 2 ^ k + 2 := by omega
-                  have hdiff_B : 2 + diffVal ≤ B := by
-                    dsimp only [k, m] at hdiff_lt; omega
-                  have hs16 := pstep_assign (w := I.encode) (cat := ctA) hBA hlenA
-                    (by rw [hcodeLen]; decide) (codeAt_sym_accum c 16 (by decide))
-                  have hsub_val' : (sval.val + 2 ^ (Nat.log 2 I.circuit.maxFanIn + 1) - a) %
-                      2 ^ (Nat.log 2 I.circuit.maxFanIn + 1) = diffVal := hsub_val
-                  simp only [eval_add, eval_const, eval_mod, eval_sub, eval_reg, h25A, hLA.1.r12,
-                    h26A, hsub_val'] at hs16
-                  let rg17 := rgA.set 27 (2 + diffVal)
-                  have h17_lt27 : ∀ i < 27, rg17.getD i 0 = rgA.getD i 0 := fun i hi => by
-                    simp [rg17, List.getD_eq_getElem?_getD,
-                      List.getElem?_set_ne (show 27 ≠ i by omega)]
+                  obtain ⟨hs16, hB17, hlen17, h17_ne, h17_27⟩ :=
+                    Reaches.assign_bound (w := I.encode)
+                    (cat := ctA) (v := 2 + diffVal) hBA hlenA (codeAt_sym_accum c 16 (by decide))
+                    (by simp only [eval_add, eval_const, eval_mod, eval_sub, eval_reg, h25A,
+                          hEA.r12, h26A]; exact congrArg (2 + ·) hsub_val)
+                    (by dsimp only [k, m] at hdiff_lt; omega)
+                  have h17_lt27 : ∀ i < 27, (rgA.set 27 (2 + diffVal)).getD i 0 = rgA.getD i 0 :=
+                    fun i hi => h17_ne i (by omega)
                   obtain ⟨rg29, ct2, haddRun, hB29, hlen29, hreg29, hcl2, hof2, hoth2⟩ :=
-                    reaches_addCellBlock haddCode (by rw [hcodeLen]; decide) rfl
-                      (ss := 2 + diffVal) (ds := 0)
+                    reaches_addCellBlock haddCode rfl (ss := 2 + diffVal) (ds := 0)
                       (Nat.lt_succ_of_le hLle) hg hdiff_slot
                       (Nat.lt_succ_of_le hLle) hg (Nat.zero_lt_succ _)
                       (by intro heq; simp at heq) hkB sgn
@@ -5874,96 +4491,46 @@ private theorem reaches_accumLookup (c : ℕ) (I : SymCircuitValueInstance) {B L
                         ⟨(heq 19 (by omega)).trans h1, (heq 22 (by omega)).trans h2,
                          (heq 27 (by omega)).trans h3⟩)
                       (fun _ ⟨h1, h2, h3⟩ => ⟨h1, h2, h3, h1, h2, rfl⟩)
-                      rg17 ctA (mem_set_le hBA hdiff_B) (by simp [rg17, hlenA, symCvpProgram])
-                      (by rw [h17_lt27 1 (by omega), hLA.1.setup.r1])
-                      (by rw [h17_lt27 11 (by omega), hLA.1.r11])
-                      (by rw [h17_lt27 12 (by omega), hLA.1.r12])
-                      (by rw [h17_lt27 20 (by omega), hLA.2.2])
-                      ⟨by rw [h17_lt27 19 (by omega), hLA.2.1],
-                       by rw [h17_lt27 22 (by omega), h22A],
-                       List.getD_set_self (show 27 < rgA.length by simp [hlenA, symCvpProgram])⟩ hCA
-                  have hcell_ne : ∀ (ℓ' : Fin (d + 1)) (g' : Fin s) (slot' : ℕ),
-                      slot' < 2 ^ k + 2 → (ℓ'.val, g'.val, slot') ≠ (L, g, 0) →
-                      cellBits s k ct2 ℓ'.val g'.val slot' =
-                        cellBits s k ctA ℓ'.val g'.val slot' := by
-                    intro ℓ' g' slot' hslot' hne
-                    funext b
-                    exact hoth2 _ fun b' hb' heq => by
-                      obtain ⟨h1, h2, h3, _⟩ :=
-                        bankBitAddr_inj g'.isLt hslot' b.isLt hg (Nat.zero_lt_succ _) hb' heq
-                      exact hne (by simp [h1, h2, h3])
-                  have hsum2 : (decodeBanks d s k ct2).sum = (decodeBanks d s k ctA).sum := by
-                    funext ℓ' g'; simp only [decodeBanks_sum_eq]
-                    rw [hcell_ne ℓ' g' 1 (Nat.succ_lt_succ (Nat.zero_lt_succ _))
-                      (by intro h; simp at h)]
-                  have htbl2 : (decodeBanks d s k ct2).tbl = (decodeBanks d s k ctA).tbl := by
-                    funext ℓ' g' y; simp only [decodeBanks_tbl_eq]
-                    have hylt : 2 + y.val < 2 ^ k + 2 := by have := ZMod.val_lt y; omega
-                    rw [hcell_ne ℓ' g' (2 + y.val) hylt (by intro heq; simp at heq)]
+                      (rgA.set 27 (2 + diffVal)) ctA hB17 hlen17
+                      ((h17_lt27 1 (by omega)).trans hEA.setup.r1)
+                      ((h17_lt27 11 (by omega)).trans hEA.r11)
+                      ((h17_lt27 12 (by omega)).trans hEA.r12)
+                      ((h17_lt27 20 (by omega)).trans ((hlt25 20 (by omega)).trans h20G))
+                      ⟨(h17_lt27 19 (by omega)).trans ((hlt25 19 (by omega)).trans h19G),
+                       (h17_lt27 22 (by omega)).trans h22A, h17_27 (by simp [symCvpProgram])⟩
+                      (hclA.symm ▸ hCG)
+                  obtain ⟨hout2, hsum2, htbl2, htail2⟩ := decodeBanks_update_cell (d := d)
+                    (Nat.lt_succ_of_le hLle) hg (Nat.zero_lt_succ _) hof2 hoth2
+                  have hsrc_eq : ofBits (cellBits s k ctA L g (2 + diffVal)) =
+                      st0.tbl ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩ (sval - (a : ZMod (2 ^ k))) := by
+                    simpa only [decodeBanks_tbl_eq, diffVal] using
+                      congrFun (congrFun (congrFun htblA ⟨L, Nat.lt_succ_of_le hLle⟩) ⟨g, hg⟩)
+                        (sval - (a : ZMod (2 ^ k)))
                   refine ⟨rg29, ct2, (hs15.trans hs16).trans haddRun, hB29, hlen29,
-                    fun i hi => by rw [hreg29 i (by omega), h17_lt27 i (by omega)],
-                    show flatBitCount d s k ≤ ct2.length by rw [hcl2]; exact hCA,
-                    fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-                      ⟨hcl'.trans hcl2, fun ℓ' g' => ?_, hsum'.trans hsum2, htbl'.trans htbl2,
-                        fun idx hidx => (hoth' idx hidx).trans (hoth2 idx fun b hb heq => by
-                          have hlt := bankBitAddr_lt (d := d) (Nat.lt_succ_of_le hLle) hg
-                            (Nat.zero_lt_succ _) hb
-                          exact absurd (heq ▸ hlt) (not_lt_of_ge hidx))⟩⟩
-                  rw [hout', htbl2]
+                    (hreg29 26 (by omega)).trans ((h17_lt27 26 (by omega)).trans h26A),
+                    fun i hi => (hreg29 i (by omega)).trans
+                      ((h17_lt27 i (by omega)).trans (hltA i hi)),
+                    hcl2.trans hclA, (by funext ℓ' g'; rw [hsum2, hsumA]; simp),
+                    (by funext ℓ' g' y; rw [htbl2, htblA]
+                        simp [show (0 : ℕ) ≠ 2 + y.val by omega]),
+                    fun ℓ' g' => ?_, fun idx hidx => (htail2 idx hidx).trans (hothA idx hidx)⟩
+                  rw [hout2, houtA, hsrc_eq, add_assoc]; congr 1
                   by_cases hlg : ℓ'.val = L ∧ g'.val = g
-                  · rcases hlg with ⟨hℓe, hge⟩
-                    simp only [hℓe, hge, and_self, ↓reduceIte, decodeBanks_out_eq, hof2, add_assoc]
-                    congr 1
-                    let aFin : Fin (m + 1) := ⟨a, ha⟩
-                    conv_rhs => rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ aFin)]
-                    conv_lhs =>
-                      arg 2; rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ aFin)]
-                    simp only [Nat.not_succ_le_self, false_and, ↓reduceIte, zero_add,
-                      show a ≤ aFin.val by simp [aFin], hmem, and_self, decodeBanks_tbl_eq,
-                      diffVal, aFin]
-                    refine congrArg₂ (· + ·) rfl (Finset.sum_congr rfl fun b hb => ?_)
-                    have hne : b.val ≠ a := fun h => Finset.ne_of_mem_erase hb (Fin.ext h)
-                    have hiff : (a + 1 ≤ b.val ∧ b.val ∈ I.circuit.acceptSet ⟨g, hg⟩) ↔
-                        (a ≤ b.val ∧ b.val ∈ I.circuit.acceptSet ⟨g, hg⟩) :=
-                      ⟨fun h => ⟨by omega, h.2⟩, fun h => ⟨by omega, h.2⟩⟩
-                    exact if_congr hiff rfl rfl
-                  · have hout_eq : (decodeBanks d s k ct2).out ℓ' g' =
-                        (decodeBanks d s k ctA).out ℓ' g' := by
-                      simp only [decodeBanks_out_eq]
-                      rw [hcell_ne ℓ' g' 0 (Nat.zero_lt_succ _)
-                        (fun heq => hlg ⟨by simpa using congrArg Prod.fst heq,
-                          by simpa using congrArg (fun p => p.2.1) heq⟩)]
-                    simp [hlg, hout_eq]
+                  · rw [Finset.sum_range_succ]; simp [hlg, accTerm, hmem]
+                  · simp [hlg]
                 · simp only [hmem, decide_false] at hs15
-                  refine ⟨rgA, ctA, hs15, hBA, hlenA, fun _ _ => rfl, hCA,
-                    fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-                      ⟨hcl', fun ℓ' g' => ?_, hsum', htbl', hoth'⟩⟩
-                  rw [hout']; congr 1
+                  refine ⟨rgA, ctA, hs15, hBA, hlenA, h26A, hltA, hclA, hsumA, htblA,
+                    fun ℓ' g' => ?_, hothA⟩
+                  rw [houtA]; congr 1
                   by_cases hlg : ℓ'.val = L ∧ g'.val = g
-                  · simp only [hlg, and_self, ↓reduceIte]
-                    refine Finset.sum_congr rfl fun b _ => ?_
-                    by_cases hba : b.val = a
-                    · simp [hba, hmem]
-                    · have hiff : (a + 1 ≤ b.val ∧ b.val ∈ I.circuit.acceptSet ⟨g, hg⟩) ↔
-                          (a ≤ b.val ∧ b.val ∈ I.circuit.acceptSet ⟨g, hg⟩) :=
-                        ⟨fun h => ⟨by omega, h.2⟩, fun h => ⟨by omega, h.2⟩⟩
-                      exact if_congr hiff rfl rfl
+                  · rw [Finset.sum_range_succ]; simp [hlg, accTerm, hmem]
                   · simp [hlg])
               rg13 ct hB13 hlen13
-              ⟨⟨hEG.of_eq (by omega) h13_lt25, (h13_lt25 19 (by omega)).trans h19G,
-                (h13_lt25 20 (by omega)).trans h20G⟩, (h13_lt25 22 (by omega)).trans h22G, hsval_eq⟩
-              hCG
-          have hsum_acc :
-              (∑ a : Fin (m + 1), if 0 ≤ a.val ∧ a.val ∈ I.circuit.acceptSet ⟨g, hg⟩ then
-                signedOne sgn * (decodeBanks d s k ct).tbl ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩
-                  (sval - (a.val : ZMod (2 ^ k))) else 0) =
+              ⟨fun _ _ => rfl, rfl, hbs, hbt, fun _ _ => by simp, fun _ _ => rfl⟩
+          have hsum_acc : (∑ b ∈ Finset.range (m + 1), accTerm b) =
               signedOne sgn * ∑ a ∈ I.circuit.acceptSet ⟨g, hg⟩,
-                (decodeBanks d s k ct).tbl ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩
-                  (sval - (a : ZMod (2 ^ k))) := by
-            simp only [Nat.zero_le, true_and]
-            rw [Fin.sum_univ_eq_sum_range (fun a => if a ∈ I.circuit.acceptSet ⟨g, hg⟩ then
-              signedOne sgn * (decodeBanks d s k ct).tbl ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩
-                (sval - (a : ZMod (2 ^ k))) else 0) (m + 1), ← Finset.sum_filter, Finset.mul_sum]
+                st0.tbl ⟨L, Nat.lt_succ_of_le hLle⟩ ⟨g, hg⟩ (sval - (a : ZMod (2 ^ k))) := by
+            simp only [accTerm, ← Finset.sum_filter, Finset.mul_sum]
             have hsub : (Finset.range (m + 1)).filter (· ∈ I.circuit.acceptSet ⟨g, hg⟩) =
                 I.circuit.acceptSet ⟨g, hg⟩ := by
               ext a
@@ -5974,51 +4541,40 @@ private theorem reaches_accumLookup (c : ℕ) (I : SymCircuitValueInstance) {B L
               omega
             rw [hsub]
           refine ⟨rg30, ct1, (hgrd.trans hread).trans hloopA, hB30, hlen30,
-            fun i hi => by rw [hreg30 i (by omega), h13_lt25 i (by omega)], hCI1,
-            fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-              ⟨hcl'.trans hcl1, fun ℓ' g' => ?_, hsum'.trans hsum1, htbl'.trans htbl1,
-                fun idx hidx => (hoth' idx hidx).trans (hoth1 idx hidx)⟩⟩
-          rw [hout', hout1, hsum1, htbl1, add_assoc]; congr 1
+            fun i hi => (hlt26 i (by omega)).trans (h13_lt25 i (by omega)), hcl1.trans hclG,
+            ⟨hsum1, htbl1, fun ℓ' g' => ?_⟩,
+            fun idx hidx => (hoth1 idx hidx).trans (hothG idx hidx)⟩
+          rw [hout1, hbo, add_assoc]; congr 1
           by_cases hlg : ℓ'.val = L ∧ g'.val = g
           · rcases hlg with ⟨hℓe, hge⟩
             have hℓf : ℓ' = ⟨L, Nat.lt_succ_of_le hLle⟩ := Fin.ext hℓe
             have hgf : g' = ⟨g, hg⟩ := Fin.ext hge
             subst hℓf hgf
-            simp only [show ¬ g + 1 ≤ g by omega, and_false, false_and, ↓reduceIte, add_zero,
-              le_refl, hact, and_self]
+            simp only [Nat.lt_irrefl, hact, and_self, and_false, false_and, ↓reduceIte,
+              zero_add, Nat.lt_succ_self]
             exact hsum_acc
-          · simp only [hlg, ↓reduceIte, zero_add]
-            have hiff : (ℓ'.val = L ∧ g + 1 ≤ g'.val ∧
-                (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L)) ↔
-                (ℓ'.val = L ∧ g ≤ g'.val ∧
-                (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L)) := by
-              refine ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun h => ⟨h.1, ?_, h.2.2⟩⟩
-              have : g'.val ≠ g := fun heq => hlg ⟨h.1, heq⟩; omega
-            exact if_congr hiff rfl rfl
+          · simp only [hlg, ↓reduceIte, add_zero]
+            exact if_congr ⟨fun h => ⟨h.1, by omega, h.2.2⟩,
+              fun h => ⟨h.1, by have : g'.val ≠ g := fun he => hlg ⟨h.1, he⟩; omega, h.2.2⟩⟩ rfl rfl
         · simp only [hact, ↓reduceIte] at hgrd
-          refine ⟨rgG, ct, hgrd, hBG, hlenG, fun _ _ => rfl, hCG,
-            fun ct' ⟨hcl', hout', hsum', htbl', hoth'⟩ =>
-              ⟨hcl', fun ℓ' g' => ?_, hsum', htbl', hoth'⟩⟩
-          rw [hout']; congr 1
-          have hiff : (ℓ'.val = L ∧ g + 1 ≤ g'.val ∧
-              (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L)) ↔
-              (ℓ'.val = L ∧ g ≤ g'.val ∧
-              (1 ≤ I.circuit.gateDepth g' ∧ I.circuit.gateDepth g' ≤ L)) := by
-            refine ⟨fun h => ⟨h.1, by omega, h.2.2⟩, fun ⟨h1, h2, h3⟩ => ⟨h1, ?_, h3⟩⟩
-            by_contra hne
-            have hgf : g' = ⟨g, hg⟩ := Fin.ext (show g'.val = g by omega)
-            subst hgf; exact hact h3
-          exact if_congr hiff rfl rfl)
-      rg cat hB hlen hE h19 h20 hclen
+          refine ⟨rgG, ct, hgrd, hBG, hlenG, fun _ _ => rfl, hclG, ⟨hbs, hbt, fun ℓ' g' => ?_⟩,
+            hothG⟩
+          rw [hbo]; congr 1
+          refine if_congr ⟨fun h => ⟨h.1, by omega, h.2.2⟩,
+            fun ⟨h1, h2, h3⟩ => ⟨h1, ?_, h3⟩⟩ rfl rfl
+          by_contra hne
+          have hgf : g' = ⟨g, hg⟩ := Fin.ext (show g'.val = g by omega)
+          subst hgf; exact hact h3)
+      hB hlen hE h19 h20
   refine ⟨rg', cat', hrun, hB', hlen', hreg', hcl', ?_, hoth'⟩
   refine LayerBankState.ext ?_ hsum' htbl'
   funext ℓ' g'
   rw [hout' ℓ' g']
-  simp only [accumLookup, LayerBankState.addOut, Function.update_apply, Nat.zero_le, true_and]
+  simp only [accumLookup, LayerBankState.addOut, Function.update_apply, g'.isLt, true_and]
   by_cases hℓ : ℓ' = ⟨L, Nat.lt_succ_of_le hLle⟩
-  · subst hℓ; dsimp only [d, s, k]; simp
+  · subst hℓ; dsimp only [d, s, k, st0]; simp
   · have hne : ℓ'.val ≠ L := fun h => hℓ (Fin.ext h)
-    dsimp only [d, s, k]; simp [hℓ, hne]
+    dsimp only [d, s, k, st0]; simp [hℓ, hne]
 
 /-! ### Section 7: Iterative stack machine, top-level driver, and `symCircuitValueLang ∈ CL` -/
 
@@ -6045,7 +4601,6 @@ private theorem symCvp_addChildSums_call (c : ℕ) (I : SymCircuitValueInstance)
     {B k' l₁ l₂ tag : ℕ} {e₁ e₂ : Expr} (hLle : k' + 1 ≤ I.circuit.maxDepth)
     (hsB : I.circuit.numGates ≤ B) (hm1B : I.circuit.maxFanIn + 1 ≤ B)
     (hkB : Nat.log 2 I.circuit.maxFanIn + 1 ≤ B) (sgn : Bool)
-    (hl₁ : l₁ ≤ L_codeLen) (hl₂ : l₂ ≤ L_codeLen)
     (hi₁ : (symCvpProgram c).instr l₁ = .assign 20 e₁ l₂)
     (hi₂ : (symCvpProgram c).instr l₂ = .assign 21 e₂ L_addCh)
     (rg : List ℕ) (ct : List Bool) (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = 30)
@@ -6067,8 +4622,8 @@ private theorem symCvp_addChildSums_call (c : ℕ) (I : SymCircuitValueInstance)
         addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ sgn
           (decodeBanks d s k ct) ∧
       (∀ idx, flatBitCount d s k ≤ idx → ct1.getD idx false = ct.getD idx false) := by
-  obtain ⟨hs12, hBC, hlenC, hC_ne, hC_20, hC_21⟩ := symCvp_assign_pair c (cat := ct)
-    (v₁ := if sgn then 1 else 0) (v₂ := tag) hB hlen hl₁ hl₂ hi₁ hi₂ he₁ hsgnB he₂ htagB
+  obtain ⟨hs12, hBC, hlenC, hC_ne, hC_20, hC_21⟩ := symCvp_assign_pair (w := I.encode) (cat := ct)
+    (v₁ := if sgn then 1 else 0) (v₂ := tag) hB hlen hi₁ hi₂ he₁ hsgnB he₂ htagB
   have hC_lt20 : ∀ i < 20, ((rg.set 20 (if sgn then 1 else 0)).set 21 tag).getD i 0 = rg.getD i 0 :=
     fun i hi => hC_ne i (by omega) (by omega)
   obtain ⟨rgX, ct1, hadd, hBX, hlenX, hregX, hcl1, hdec1, hoth1⟩ :=
@@ -6110,39 +4665,36 @@ private theorem reaches_symIter_mid (c : ℕ) (I : SymCircuitValueInstance) {B k
           (decodeBanks d s k cat)) ∧
       (∀ idx, flatBitCount d s k ≤ idx → ct2.getD idx false = cat.getD idx false) := by
   intro d s k midOp
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   have hLpos : 1 ≤ k' + 1 := by omega
   have hdir_div := encodeSymFrame_div9 dir hph
   have hph_mod := encodeSymFrame_mod9 dir hph
-  have hs7 := pstep_lt (w := I.encode) (cat := cat) hB4 hlen4 (by rw [hcodeLen]; decide)
+  have hs7 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
     (codeAt_sym_dispatch c 7 (by decide))
   simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod, hph8, ↓reduceIte] at hs7
-  have hs10 := pstep_lt (w := I.encode) (cat := cat) hB4 hlen4 (by rw [hcodeLen]; decide)
+  have hs10 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
     (codeAt_sym_dispatch c 10 (by decide))
-  simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, heven,
-    Nat.lt_irrefl, ↓reduceIte] at hs10
-  have hs11 := pstep_lt (w := I.encode) (cat := cat) hB4 hlen4 (by rw [hcodeLen]; decide)
+  simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, heven, Nat.lt_irrefl,
+    ↓reduceIte] at hs10
+  have hs11 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
     (codeAt_sym_dispatch c 11 (by decide))
   simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, hphpos, ↓reduceIte] at hs11
   obtain ⟨rgX, ct1, hadd1, hBX, hlenX, hX_lt20, hX21, hcl1, hdec1', hoth1⟩ :=
-    symCvp_addChildSums_call c I (tag := ph / 2) hLle hsB hm1B hkB true (by decide) (by decide)
+    symCvp_addChildSums_call c I (tag := ph / 2) hLle hsB hm1B hkB true
       (codeAt_sym_dispatch c 14 (by decide)) (codeAt_sym_dispatch c 15 (by decide)) r4 cat hB4
       hlen4 hE4 h4_19 rfl (by simp only [↓reduceIte]; omega)
       (by simp only [eval_div, eval_mod, eval_reg, eval_const,
             List.getD_set_ne (show 20 ≠ 18 by decide), h4_18, hph_mod])
       (by omega) hclen
   have hpreX := ((hs7.trans hs10).trans hs11).trans hadd1
-  have hs25 := pstep_lt (w := I.encode) (cat := ct1) hBX hlenX (by rw [hcodeLen]; decide)
-    (codeAt_sym_addCh c 25 (by decide))
+  have hs25 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 25 (by decide))
   simp only [eval_const, eval_reg, hX21, show 0 < ph / 2 by omega, ↓reduceIte] at hs25
-  have hs26 := pstep_lt (w := I.encode) (cat := ct1) hBX hlenX (by rw [hcodeLen]; decide)
-    (codeAt_sym_addCh c 26 (by decide))
+  have hs26 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 26 (by decide))
   simp only [eval_reg, eval_const, hX21] at hs26
   have hdiv3 : ph / 2 = 1 ∨ ph / 2 = 2 ∨ ph / 2 = 3 := by omega
   rcases hdiv3 with h1 | h2 | h3
   · simp only [h1, show 1 < 2 by decide, ↓reduceIte] at hs26
-    obtain ⟨hs29, hBM0, hlenM0, hM_ne, hM_20⟩ := symCvp_assign_step c (cat := ct1)
-      (v := if dir then 1 else 0) hBX hlenX (by decide) (codeAt_sym_addCh c 29 (by decide))
+    obtain ⟨hs29, hBM0, hlenM0, hM_ne, hM_20⟩ := Reaches.assign_bound (w := I.encode) (cat := ct1)
+      (v := if dir then 1 else 0) hBX hlenX (codeAt_sym_addCh c 29 (by decide))
       (by simp only [eval_div, eval_reg, eval_const, hX_lt20 18 (by omega), h4_18, hdir_div])
       (by split_ifs <;> omega)
     have hM_lt20 : ∀ i < 20, (rgX.set 20 (if dir then 1 else 0)).getD i 0 = r4.getD i 0 :=
@@ -6150,38 +4702,38 @@ private theorem reaches_symIter_mid (c : ℕ) (I : SymCircuitValueInstance) {B k
     obtain ⟨rgM, ct2, hmid, hBM, hlenM, hregM, hcl2, hdec2, hoth2⟩ :=
       reaches_accumLookup c I hLpos hLle hsB hm1B hkB h2k2B dir _ ct1 hBM0 hlenM0
         (hE4.of_eq (k := 13) le_rfl fun i hi => hM_lt20 i (by omega))
-        ((hM_lt20 19 (by omega)).trans h4_19) (hM_20 (by decide)) (hcl1.symm ▸ hclen)
+        ((hM_lt20 19 (by omega)).trans h4_19) (hM_20 (by simp [symCvpProgram])) (hcl1.symm ▸ hclen)
     refine ⟨rgM, ct2, (((hpreX.trans hs25).trans hs26).trans hs29).trans hmid, hBM, hlenM,
       fun i hi => (hregM i (by omega)).trans (hM_lt20 i hi), hcl2.trans hcl1, ?_,
       fun idx hidx => (hoth2 idx hidx).trans (hoth1 idx hidx)⟩
     rw [hdec2, hdec1']; dsimp only [midOp]; simp only [h1, ↓reduceIte]; rfl
   · simp only [h2, show ¬ 2 < 2 by decide, ↓reduceIte] at hs26
-    have hs27 := pstep_lt (w := I.encode) (cat := ct1) hBX hlenX (by rw [hcodeLen]; decide)
+    have hs27 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX
       (codeAt_sym_addCh c 27 (by decide))
     simp only [eval_reg, eval_const, hX21, h2, show 2 < 3 by decide, ↓reduceIte] at hs27
-    obtain ⟨hs30, hBM0, hlenM0, hM_ne, hM_20⟩ := symCvp_assign_step c (cat := ct1) (v := 0) hBX
-      hlenX (by decide) (codeAt_sym_addCh c 30 (by decide)) rfl (Nat.zero_le _)
+    obtain ⟨hs30, hBM0, hlenM0, hM_ne, hM_20⟩ := Reaches.assign_bound (w := I.encode) (cat := ct1)
+      (v := 0) hBX hlenX (codeAt_sym_addCh c 30 (by decide)) rfl (Nat.zero_le _)
     have hM_lt20 : ∀ i < 20, (rgX.set 20 0).getD i 0 = r4.getD i 0 :=
       fun i hi => (hM_ne i (by omega)).trans (hX_lt20 i hi)
     obtain ⟨rgM, ct2, hmid, hBM, hlenM, hregM, hcl2, hdec2, hoth2⟩ :=
       reaches_bumpTbl c I hLpos hLle hsB hkB (by omega) false _ ct1 hBM0 hlenM0
         (hE4.of_eq (k := 13) le_rfl fun i hi => hM_lt20 i (by omega))
-        ((hM_lt20 19 (by omega)).trans h4_19) (hM_20 (by decide)) (hcl1.symm ▸ hclen)
+        ((hM_lt20 19 (by omega)).trans h4_19) (hM_20 (by simp [symCvpProgram])) (hcl1.symm ▸ hclen)
     refine ⟨rgM, ct2, ((((hpreX.trans hs25).trans hs26).trans hs27).trans hs30).trans hmid, hBM,
       hlenM, fun i hi => (hregM i (by omega)).trans (hM_lt20 i hi), hcl2.trans hcl1, ?_,
       fun idx hidx => (hoth2 idx hidx).trans (hoth1 idx hidx)⟩
     rw [hdec2, hdec1']; dsimp only [midOp]
     simp only [h2, show ¬ (2 = 1) by decide, ↓reduceIte]; rfl
   · simp only [h3, show ¬ 3 < 2 by decide, ↓reduceIte] at hs26
-    have hs27 := pstep_lt (w := I.encode) (cat := ct1) hBX hlenX (by rw [hcodeLen]; decide)
+    have hs27 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX
       (codeAt_sym_addCh c 27 (by decide))
     simp only [eval_reg, eval_const, hX21, h3, show ¬ 3 < 3 by decide, ↓reduceIte] at hs27
-    have hs28 := pstep_lt (w := I.encode) (cat := ct1) hBX hlenX (by rw [hcodeLen]; decide)
+    have hs28 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX
       (codeAt_sym_addCh c 28 (by decide))
     simp only [eval_reg, eval_const, hX21, h3, show 3 < 4 by decide, ↓reduceIte] at hs28
     have hnotd : 1 - (if dir then 1 else 0) = if !dir then 1 else 0 := by cases dir <;> rfl
-    obtain ⟨hs31, hBM0, hlenM0, hM_ne, hM_20⟩ := symCvp_assign_step c (cat := ct1)
-      (v := if !dir then 1 else 0) hBX hlenX (by decide) (codeAt_sym_addCh c 31 (by decide))
+    obtain ⟨hs31, hBM0, hlenM0, hM_ne, hM_20⟩ := Reaches.assign_bound (w := I.encode) (cat := ct1)
+      (v := if !dir then 1 else 0) hBX hlenX (codeAt_sym_addCh c 31 (by decide))
       (by simp only [eval_sub, eval_const, eval_div, eval_reg, hX_lt20 18 (by omega), h4_18,
             hdir_div, hnotd])
       (by split_ifs <;> omega)
@@ -6190,7 +4742,7 @@ private theorem reaches_symIter_mid (c : ℕ) (I : SymCircuitValueInstance) {B k
     obtain ⟨rgM, ct2, hmid, hBM, hlenM, hregM, hcl2, hdec2, hoth2⟩ :=
       reaches_accumLookup c I hLpos hLle hsB hm1B hkB h2k2B (!dir) _ ct1 hBM0 hlenM0
         (hE4.of_eq (k := 13) le_rfl fun i hi => hM_lt20 i (by omega))
-        ((hM_lt20 19 (by omega)).trans h4_19) (hM_20 (by decide)) (hcl1.symm ▸ hclen)
+        ((hM_lt20 19 (by omega)).trans h4_19) (hM_20 (by simp [symCvpProgram])) (hcl1.symm ▸ hclen)
     refine ⟨rgM, ct2,
       (((((hpreX.trans hs25).trans hs26).trans hs27).trans hs28).trans hs31).trans hmid, hBM, hlenM,
       fun i hi => (hregM i (by omega)).trans (hM_lt20 i hi), hcl2.trans hcl1, ?_,
@@ -6222,24 +4774,23 @@ private theorem reaches_symIter_phase0 (c : ℕ) (I : SymCircuitValueInstance) {
         bumpTbl I.circuit L true (applyLeaves I.circuit I.input L dir (decodeBanks d s k cat)) ∧
       (∀ idx, flatBitCount d s k ≤ idx → ct2.getD idx false = cat.getD idx false) := by
   intro d s k L
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   have hLpos : 1 ≤ k' + 1 := by omega
   have hdir_div := encodeSymFrame_div9 dir (by decide : 0 < 9)
   have hph_mod := encodeSymFrame_mod9 dir (by decide : 0 < 9)
-  have hs7 := pstep_lt (w := I.encode) (cat := cat) hB4 hlen4 (by rw [hcodeLen]; decide)
+  have hs7 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
     (codeAt_sym_dispatch c 7 (by decide))
-  simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod,
-    show 0 < 8 by decide, ↓reduceIte] at hs7
-  have hs10 := pstep_lt (w := I.encode) (cat := cat) hB4 hlen4 (by rw [hcodeLen]; decide)
+  simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod, show 0 < 8 by decide,
+    ↓reduceIte] at hs7
+  have hs10 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
     (codeAt_sym_dispatch c 10 (by decide))
   simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, show ¬ 0 < 0 % 2 by decide,
     ↓reduceIte] at hs10
-  have hs11 := pstep_lt (w := I.encode) (cat := cat) hB4 hlen4 (by rw [hcodeLen]; decide)
+  have hs11 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
     (codeAt_sym_dispatch c 11 (by decide))
   simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, Nat.lt_irrefl, ↓reduceIte] at hs11
-  obtain ⟨hs123, hBA, hlenA, hA_ne, hA_20, hA_21⟩ := symCvp_assign_pair c (cat := cat)
-    (v₁ := if dir then 1 else 0) (v₂ := 1) hB4 hlen4 (by decide) (by decide)
-    (codeAt_sym_dispatch c 12 (by decide)) (codeAt_sym_dispatch c 13 (by decide))
+  obtain ⟨hs123, hBA, hlenA, hA_ne, hA_20, hA_21⟩ := symCvp_assign_pair (w := I.encode) (cat := cat)
+    (v₁ := if dir then 1 else 0) (v₂ := 1) hB4 hlen4 (codeAt_sym_dispatch c 12 (by decide))
+    (codeAt_sym_dispatch c 13 (by decide))
     (by simp only [eval_div, eval_reg, eval_const, h4_18, hdir_div])
     (by split_ifs <;> omega) rfl (by omega)
   have hA_lt20 : ∀ i < 20, ((r4.set 20 (if dir then 1 else 0)).set 21 1).getD i 0 = r4.getD i 0 :=
@@ -6249,17 +4800,17 @@ private theorem reaches_symIter_phase0 (c : ℕ) (I : SymCircuitValueInstance) {
       (hE4.of_eq (k := 13) le_rfl fun i hi => hA_lt20 i (by omega))
       ((hA_lt20 19 (by omega)).trans h4_19) (hA_20 (by decide) (by decide)) hclen
   have hE21 : rgE.getD 21 0 = 1 := (hregE 21 (by omega)).trans (hA_21 (by decide))
-  have hsE20 := pstep_lt (w := I.encode) (cat := ct1) hBE hlenE (by rw [hcodeLen]; decide)
+  have hsE20 := Reaches.lt (w := I.encode) (cat := ct1) hBE hlenE
     (codeAt_sym_apply c 20 (by decide))
   simp only [eval_const, eval_reg, hE21, Nat.zero_lt_one, ↓reduceIte] at hsE20
-  obtain ⟨hsE21, hBB, hlenB, hB_ne, hB_20⟩ := symCvp_assign_step c (cat := ct1) (v := 1) hBE
-    hlenE (by decide) (codeAt_sym_apply c 21 (by decide)) rfl (by omega)
+  obtain ⟨hsE21, hBB, hlenB, hB_ne, hB_20⟩ := Reaches.assign_bound (w := I.encode) (cat := ct1)
+    (v := 1) hBE hlenE (codeAt_sym_apply c 21 (by decide)) rfl (by omega)
   have hB_lt20 : ∀ i < 20, (rgE.set 20 1).getD i 0 = r4.getD i 0 :=
     fun i hi => (hB_ne i (by omega)).trans ((hregE i (by omega)).trans (hA_lt20 i hi))
   obtain ⟨rgM, ct2, hbmp, hBM, hlenM, hregM, hcl2, hdec2, hoth2⟩ :=
     reaches_bumpTbl c I hLpos hLle hsB hkB (by omega) true _ ct1 hBB hlenB
       (hE4.of_eq (k := 13) le_rfl fun i hi => hB_lt20 i (by omega))
-      ((hB_lt20 19 (by omega)).trans h4_19) (hB_20 (by decide)) (hcl1.symm ▸ hclen)
+      ((hB_lt20 19 (by omega)).trans h4_19) (hB_20 (by simp [symCvpProgram])) (hcl1.symm ▸ hclen)
   exact ⟨rgM, ct2,
     ((((((hs7.trans hs10).trans hs11).trans hs123).trans happ).trans hsE20).trans hsE21).trans hbmp,
     hBM, hlenM, fun i hi => (hregM i (by omega)).trans (hB_lt20 i hi), hcl2.trans hcl1,
@@ -6282,7 +4833,6 @@ private theorem reaches_symIter_odd (c : ℕ) (I : SymCircuitValueInstance) {B p
         encodeSymStack (⟨cd, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
       rg'.getD 17 0 = rest.length + 1 := by
   intro cd
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   have hph_mod := encodeSymFrame_mod9 dir hph
   obtain ⟨hnext_enc, hpush1_B⟩ := encodeSymStack_push_next h19B dir hph hph8 rest hrest_lt
   have hpush2_B :
@@ -6293,53 +4843,54 @@ private theorem reaches_symIter_odd (c : ℕ) (I : SymCircuitValueInstance) {B p
     have h1 : rest.length + 1 ≤ 19 ^ (I.circuit.maxDepth + 1) := by
       have := Nat.lt_pow_self (a := 19) (by decide) (n := I.circuit.maxDepth + 1); omega
     exact h1.trans h19B
-  have hs7 := pstep_lt (w := I.encode) (cat := cat) hB4 hlen4 (by rw [hcodeLen]; decide)
+  have hs7 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
     (codeAt_sym_dispatch c 7 (by decide))
   simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod, hph8, ↓reduceIte] at hs7
-  have hs10 := pstep_lt (w := I.encode) (cat := cat) hB4 hlen4 (by rw [hcodeLen]; decide)
+  have hs10 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
     (codeAt_sym_dispatch c 10 (by decide))
   simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, hodd, Nat.zero_lt_one,
     ↓reduceIte] at hs10
   let s1 := encodeSymStack (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest)
-  obtain ⟨hs16, hB17, hlen17, h17_ne, h17_16'⟩ := symCvp_assign_step c (cat := cat) (v := s1) hB4
-    hlen4 (by decide) (codeAt_sym_dispatch c 16 (by decide))
+  obtain ⟨hs16, hB17, hlen17, h17_ne, h17_16'⟩ := Reaches.assign_bound (w := I.encode) (cat := cat)
+    (v := s1) hB4 hlen4 (codeAt_sym_dispatch c 16 (by decide))
     (by simp only [eval_add, eval_mul, eval_reg, eval_const, h4_16, h4_18, hnext_enc, s1]) hpush1_B
   have h17_18 : (r4.set 16 s1).getD 18 0 = encodeSymFrame ⟨dir, ⟨ph, hph⟩⟩ :=
     (h17_ne 18 (by decide)).trans h4_18
-  have h17_16 : (r4.set 16 s1).getD 16 0 = s1 := h17_16' (by decide)
-  have hs17 := pstep_lt (w := I.encode) (cat := cat) hB17 hlen17 (by rw [hcodeLen]; decide)
+  have h17_16 : (r4.set 16 s1).getD 16 0 = s1 := h17_16' (by simp [symCvpProgram])
+  have hs17 := Reaches.lt (w := I.encode) (cat := cat) hB17 hlen17
     (codeAt_sym_dispatch c 17 (by decide))
   simp only [eval_const, eval_mod, eval_div, eval_reg, h17_18, hph_mod] at hs17
   let s2 := encodeSymStack (⟨cd, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest)
   let r20 := (r4.set 16 s1).set 16 s2
   have hto20 : (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
       ⟨L_dispatch + 17, r4.set 16 s1, cat⟩ ⟨L_dispatch + 20, r20, cat⟩ := by
-    have hpush_step : ∀ {l δ : ℕ}, l ≤ L_codeLen →
+    have hpush_step : ∀ {l δ : ℕ},
         (symCvpProgram c).instr l = .assign 16 (add (mul (reg 16) (const 19)) (const δ))
           (L_dispatch + 20) →
         s1 * 19 + δ = s2 →
         (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-          ⟨l, r4.set 16 s1, cat⟩ ⟨L_dispatch + 20, r20, cat⟩ := fun hl hi hδ =>
-      (symCvp_assign_step c (cat := cat) (v := s2) hB17 hlen17 hl hi
+          ⟨l, r4.set 16 s1, cat⟩ ⟨L_dispatch + 20, r20, cat⟩ := fun hi hδ =>
+      (Reaches.assign_bound (w := I.encode) (cat := cat) (v := s2) hB17 hlen17 hi
         (by simp only [eval_add, eval_mul, eval_reg, eval_const, h17_16, hδ]) hpush2_B).1
     by_cases hdiv0 : ph / 2 % 2 = 0
     · simp only [hdiv0, Nat.lt_irrefl, ↓reduceIte] at hs17
-      exact hs17.trans (hpush_step (by decide) (codeAt_sym_dispatch c 18 (by decide))
+      exact hs17.trans (hpush_step (codeAt_sym_dispatch c 18 (by decide))
         (by simp [s2, s1, cd, hdiv0, encodeStackBase, encodeSymFrame]))
     · simp only [show 0 < ph / 2 % 2 by omega, ↓reduceIte] at hs17
-      exact hs17.trans (hpush_step (by decide) (codeAt_sym_dispatch c 19 (by decide))
+      exact hs17.trans (hpush_step (codeAt_sym_dispatch c 19 (by decide))
         (by simp [s2, s1, cd, hdiv0, encodeStackBase, encodeSymFrame]))
-  have hB20 : ∀ x ∈ r20, x ≤ B := mem_set_le hB17 hpush2_B
-  have hlen20 : r20.length = 30 := by simpa [r20] using hlen17
-  obtain ⟨hs20, hB', hlen', h20_ne, h20_17'⟩ := symCvp_assign_step c (cat := cat)
-    (v := rest.length + 1) hB20 hlen20 (by decide) (codeAt_sym_dispatch c 20 (by decide))
+  have hB20 : ∀ x ∈ r20, x ≤ B := List.forall_mem_set_of_forall_mem hB17 hpush2_B
+  have hlen20 : r20.length = 30 := by simpa [r20, symCvpProgram] using hlen17
+  obtain ⟨hs20, hB', hlen', h20_ne, h20_17'⟩ := Reaches.assign_bound (w := I.encode) (cat := cat)
+    (v := rest.length + 1) hB20 hlen20 (codeAt_sym_dispatch c 20 (by decide))
     (by simp only [eval_add, eval_reg, eval_const, r20, List.getD_set_ne (show 16 ≠ 17 by decide),
           h4_17]) hlen_B
   exact ⟨r20.set 17 (rest.length + 1), (((hs7.trans hs10).trans hs16).trans hto20).trans hs20,
     hB', hlen', fun i hi => (h20_ne i (by omega)).trans
       ((List.getD_set_ne (show 16 ≠ i by omega)).trans (h17_ne i (by omega))),
-    (h20_ne 16 (by decide)).trans (List.getD_set_self (show 16 < (r4.set 16 s1).length by omega)),
-    h20_17' (by decide)⟩
+    (h20_ne 16 (by decide)).trans
+      (List.getD_set_self (show 16 < (r4.set 16 s1).length by simp [hlen4])),
+    h20_17' (by simp [symCvpProgram])⟩
 
 private theorem reaches_symIter_phase8 (c : ℕ) (I : SymCircuitValueInstance) {B k' : ℕ}
     (hLle : k' + 1 ≤ I.circuit.maxDepth) (hsB : I.circuit.numGates ≤ B)
@@ -6365,26 +4916,21 @@ private theorem reaches_symIter_phase8 (c : ℕ) (I : SymCircuitValueInstance) {
           (decodeBanks d s k cat) ∧
       (∀ idx, flatBitCount d s k ≤ idx → ct1.getD idx false = cat.getD idx false) := by
   intro d s k
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   have hph_mod := encodeSymFrame_mod9 dir (by decide : 8 < 9)
-  have hs7 := pstep_lt (w := I.encode) (cat := cat) hB4 hlen4 (by rw [hcodeLen]; decide)
+  have hs7 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
     (codeAt_sym_dispatch c 7 (by decide))
   simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod, Nat.lt_irrefl, ↓reduceIte] at hs7
   obtain ⟨rgX, ct1, hadd, hBX, hlenX, hX_lt20, hX21, hcl1, hdec1, hoth1⟩ :=
-    symCvp_addChildSums_call c I (tag := 4) hLle hsB hm1B hkB true (by decide) (by decide)
+    symCvp_addChildSums_call c I (tag := 4) hLle hsB hm1B hkB true
       (codeAt_sym_dispatch c 8 (by decide)) (codeAt_sym_dispatch c 9 (by decide)) r4 cat hB4 hlen4
       hE4 h4_19 rfl (by simp only [↓reduceIte]; omega) rfl (by omega) hclen
-  have hs25 := pstep_lt (w := I.encode) (cat := ct1) hBX hlenX (by rw [hcodeLen]; decide)
-    (codeAt_sym_addCh c 25 (by decide))
+  have hs25 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 25 (by decide))
   simp only [eval_const, eval_reg, hX21, show 0 < 4 by decide, ↓reduceIte] at hs25
-  have hs26 := pstep_lt (w := I.encode) (cat := ct1) hBX hlenX (by rw [hcodeLen]; decide)
-    (codeAt_sym_addCh c 26 (by decide))
+  have hs26 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 26 (by decide))
   simp only [eval_reg, eval_const, hX21, show ¬ 4 < 2 by decide, ↓reduceIte] at hs26
-  have hs27 := pstep_lt (w := I.encode) (cat := ct1) hBX hlenX (by rw [hcodeLen]; decide)
-    (codeAt_sym_addCh c 27 (by decide))
+  have hs27 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 27 (by decide))
   simp only [eval_reg, eval_const, hX21, show ¬ 4 < 3 by decide, ↓reduceIte] at hs27
-  have hs28 := pstep_lt (w := I.encode) (cat := ct1) hBX hlenX (by rw [hcodeLen]; decide)
-    (codeAt_sym_addCh c 28 (by decide))
+  have hs28 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 28 (by decide))
   simp only [eval_reg, eval_const, hX21, Nat.lt_irrefl, ↓reduceIte] at hs28
   exact ⟨rgX, ct1, ((((hs7.trans hadd).trans hs25).trans hs26).trans hs27).trans hs28,
     hBX, hlenX, hX_lt20, hcl1, hdec1, hoth1⟩
@@ -6417,21 +4963,20 @@ private theorem reaches_symIter_finishEven (c : ℕ) (I : SymCircuitValueInstanc
           (decodeBanks d s k ctM) ∧
       (∀ idx, flatBitCount d s k ≤ idx → ct'.getD idx false = ctM.getD idx false) := by
   intro d s k
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   obtain ⟨hnext_enc, hpush1_B⟩ := encodeSymStack_push_next h19B dir hph hph8 rest hrest_lt
   obtain ⟨rgX, ct', hadd, hBX, hlenX, hX_lt20, hX21, hcl', hdec', hoth'⟩ :=
-    symCvp_addChildSums_call c I hLle hsB hm1B hkB false (by decide) (by decide)
+    symCvp_addChildSums_call c I hLle hsB hm1B hkB false
       (codeAt_sym_accum c 31 (by decide)) (codeAt_sym_accum c 32 (by decide)) rgM ctM hBM hlenM
       hEM hM19 rfl (Nat.zero_le _) rfl (Nat.zero_le _) hCM
-  have hsX := pstep_lt (w := I.encode) (cat := ct') hBX hlenX (by rw [hcodeLen]; decide)
-    (codeAt_sym_addCh c 25 (by decide))
+  have hsX := Reaches.lt (w := I.encode) (cat := ct') hBX hlenX (codeAt_sym_addCh c 25 (by decide))
   simp only [eval_const, eval_reg, hX21, Nat.lt_irrefl, ↓reduceIte] at hsX
-  obtain ⟨hsP, hB', hlen', hne', hself'⟩ := symCvp_assign_step c (cat := ct') hBX hlenX
-    (by decide) (codeAt_sym_dispatch c 21 (by decide))
+  obtain ⟨hsP, hB', hlen', hne', hself'⟩ := Reaches.assign_bound (w := I.encode) (cat := ct') hBX
+    hlenX (codeAt_sym_dispatch c 21 (by decide))
     (by simp only [eval_add, eval_mul, eval_reg, eval_const, (hX_lt20 16 (by omega)).trans hM16,
           (hX_lt20 18 (by omega)).trans hM18, hnext_enc]) hpush1_B
   exact ⟨_, ct', (hadd.trans hsX).trans hsP, hB', hlen',
-    fun i hi => (hne' i (by omega)).trans (hX_lt20 i (by omega)), hself' (by decide),
+    fun i hi => (hne' i (by omega)).trans (hX_lt20 i (by omega)),
+    hself' (by simp [symCvpProgram]),
     (hne' 17 (by decide)).trans ((hX_lt20 17 (by omega)).trans hM17), hcl', hdec', hoth'⟩
 
 /-- One step of `symLayerIterStep` simulated at `L_dispatch → L_dispatch` for a non-empty stack
@@ -6464,89 +5009,56 @@ private theorem reaches_symIter_oneStep (c : ℕ) (I : SymCircuitValueInstance) 
       decodeBanks d s k cat' = res.2 ∧
       (∀ idx, flatBitCount d s k ≤ idx → cat'.getD idx false = cat.getD idx false) := by
   intro d s k res
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   have hpos : 0 < encodeSymStack (f :: rest) := encodeStackBase_cons_pos 19 encodeSymFrame f rest
   have hflt : encodeSymFrame f < 18 := encodeSymFrame_lt f
   have h19_ge : 19 ≤ B := (by nat_log : 19 ≤ 19 ^ (d + 1)).trans h19B
-  have hfB : encodeSymFrame f ≤ B := by omega
   have hrest_B : encodeSymStack rest ≤ B :=
     ((encodeSymStack_lt_pow rest).le.trans (by nat_log)).trans h19B
   -- Steps 0..3: decode `f` into r18, pop stack into r16, compute curL = d - restLen into r19
-  have hs0 := pstep_lt (w := I.encode) (cat := cat) hB hlen (by rw [hcodeLen]; decide)
-    (codeAt_sym_dispatch c 0 (by decide))
+  have hs0 := Reaches.lt (w := I.encode) (cat := cat) hB hlen (codeAt_sym_dispatch c 0 (by decide))
   simp only [eval_const, eval_reg, h16, hpos, ↓reduceIte] at hs0
-  have hs1 := pstep_assign (w := I.encode) (cat := cat) hB hlen (by rw [hcodeLen]; decide)
-    (codeAt_sym_dispatch c 1 (by decide))
-  have hmod : encodeSymStack (f :: rest) % 19 - 1 = encodeSymFrame f :=
-    encodeStackBase_cons_mod (by omega) rest
-  simp only [eval_sub, eval_mod, eval_reg, eval_const, h16, hmod] at hs1
-  let r2 := regs.set 18 (encodeSymFrame f)
-  have hB2 : ∀ x ∈ r2, x ≤ B := mem_set_le hB hfB
-  have hlen2 : r2.length = 30 := by simp [r2, hlen]
-  have hs2 := pstep_assign (w := I.encode) (cat := cat) hB2 hlen2 (by rw [hcodeLen]; decide)
-    (codeAt_sym_dispatch c 2 (by decide))
-  have hdiv : encodeSymStack (f :: rest) / 19 = encodeSymStack rest :=
-    encodeStackBase_cons_div (by omega) rest
-  have h2_16 : r2.getD 16 0 = encodeSymStack (f :: rest) := by
-    simp [-List.getD_eq_getElem?_getD, r2, List.getD_set_ne (show 18 ≠ 16 by decide),
-      h16]
-  simp only [eval_div, eval_reg, eval_const, h2_16, hdiv] at hs2
-  let r3 := r2.set 16 (encodeSymStack rest)
-  have hB3 : ∀ x ∈ r3, x ≤ B := mem_set_le hB2 hrest_B
-  have hlen3 : r3.length = 30 := by simp [r3, hlen2]
-  have hs3 := pstep_assign (w := I.encode) (cat := cat) hB3 hlen3 (by rw [hcodeLen]; decide)
-    (codeAt_sym_dispatch c 3 (by decide))
-  have h3_lt16 : ∀ i < 16, r3.getD i 0 = regs.getD i 0 := fun i hi => by
-    simp [r3, r2, List.getD_eq_getElem?_getD, List.getElem?_set_ne (show 16 ≠ i by omega),
-      List.getElem?_set_ne (show 18 ≠ i by omega)]
-  have h3_0 : r3.getD 0 0 = d := (h3_lt16 0 (by omega)).trans hE.setup.r0
-  have h3_17 : r3.getD 17 0 = rest.length := by
-    simp [-List.getD_eq_getElem?_getD, r3, r2, List.getD_set_ne (show 16 ≠ 17 by decide),
-      List.getD_set_ne (show 18 ≠ 17 by decide), h17]
-  simp only [eval_sub, eval_reg, h3_0, h3_17] at hs3
-  let r4 := r3.set 19 (d - rest.length)
-  have hB4 : ∀ x ∈ r4, x ≤ B := mem_set_le hB3 (by omega)
-  have hlen4 : r4.length = 30 := by simp [r4, hlen3]
-  have h4_lt16 : ∀ i < 16, r4.getD i 0 = regs.getD i 0 := fun i hi => by
-    simp [-List.getD_eq_getElem?_getD, r4, List.getD_set_ne (show 19 ≠ i by omega),
-      h3_lt16 i hi]
-  have h4_16 : r4.getD 16 0 = encodeSymStack rest := by
-    simp [r4, r3, List.getD_eq_getElem?_getD, hlen2]
-  have h4_17 : r4.getD 17 0 = rest.length := by
-    simp [-List.getD_eq_getElem?_getD, r4, List.getD_set_ne (show 19 ≠ 17 by decide),
-      h3_17]
-  have h4_18 : r4.getD 18 0 = encodeSymFrame f := by
-    simp [r4, r3, r2, List.getD_eq_getElem?_getD, hlen]
-  have h4_19 : r4.getD 19 0 = d - rest.length := by simp [r4, List.getD_eq_getElem?_getD, hlen3]
-  have hpre4 := ((hs0.trans hs1).trans hs2).trans hs3
-  have hdir_div : encodeSymFrame f / 9 = if f.dir then 1 else 0 := by
-    have := f.phase.isLt; unfold encodeSymFrame; cases f.dir <;> simp
-  have hph_mod : encodeSymFrame f % 9 = f.phase.val := by
-    have := f.phase.isLt; unfold encodeSymFrame; cases f.dir <;> simp
-  have hs4 := pstep_lt (w := I.encode) (cat := cat) hB4 hlen4 (by rw [hcodeLen]; decide)
+  obtain ⟨hs12, hB3, hlen3, h3_ne, h3_18, h3_16⟩ := symCvp_assign_pair (w := I.encode) (cat := cat)
+    (v₁ := encodeSymFrame f) (v₂ := encodeSymStack rest) hB hlen
+    (codeAt_sym_dispatch c 1 (by decide)) (codeAt_sym_dispatch c 2 (by decide))
+    (by simp only [eval_sub, eval_mod, eval_reg, eval_const, h16, encodeSymStack,
+          encodeStackBase_cons_mod (B := 19) (enc := encodeSymFrame) (f := f) (by omega) rest])
+    (by omega)
+    (by simp only [eval_div, eval_reg, eval_const, List.getD_set_ne (show 18 ≠ 16 by decide), h16,
+          encodeSymStack,
+          encodeStackBase_cons_div (B := 19) (enc := encodeSymFrame) (f := f) (by omega) rest])
+    hrest_B
+  obtain ⟨hs3, hB4, hlen4, h4_ne, h4_19'⟩ := Reaches.assign_bound (w := I.encode) (cat := cat)
+    (v := d - rest.length) hB3 hlen3 (codeAt_sym_dispatch c 3 (by decide))
+    (by simp only [eval_sub, eval_reg, h3_ne 0 (by decide) (by decide), hE.setup.r0,
+          h3_ne 17 (by decide) (by decide), h17, d]) (by omega)
+  set r4 := ((regs.set 18 (encodeSymFrame f)).set 16 (encodeSymStack rest)).set 19 (d - rest.length)
+  have h4_lt16 : ∀ i < 16, r4.getD i 0 = regs.getD i 0 :=
+    fun i hi => (h4_ne i (by omega)).trans (h3_ne i (by omega) (by omega))
+  have h4_16 : r4.getD 16 0 = encodeSymStack rest :=
+    (h4_ne 16 (by decide)).trans (h3_16 (by decide))
+  have h4_17 : r4.getD 17 0 = rest.length :=
+    (h4_ne 17 (by decide)).trans ((h3_ne 17 (by decide) (by decide)).trans h17)
+  have h4_18 : r4.getD 18 0 = encodeSymFrame f :=
+    (h4_ne 18 (by decide)).trans (h3_18 (by decide) (by decide))
+  have h4_19 : r4.getD 19 0 = d - rest.length := h4_19' (by simp [symCvpProgram])
+  have hpre4 := (hs0.trans hs12).trans hs3
+  have hs4 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
     (codeAt_sym_dispatch c 4 (by decide))
   simp only [eval_const, eval_reg, h4_19] at hs4
-  -- Shared epilogue helpers: L_popRest → L_dispatch and L_pushNext → L_dispatch
   have hdoPop : ∀ (rgP : List ℕ) (ctP : List Bool),
       (∀ x ∈ rgP, x ≤ B) → rgP.length = 30 → (∀ i < 16, rgP.getD i 0 = regs.getD i 0) →
       rgP.getD 16 0 = encodeSymStack rest → rgP.getD 17 0 = rest.length →
       ∃ rg', (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
           ⟨L_popRest, rgP, ctP⟩ ⟨L_dispatch, rg', ctP⟩ ∧
-        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
-        (∀ i < 16, rg'.getD i 0 = regs.getD i 0) ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧ (∀ i < 16, rg'.getD i 0 = regs.getD i 0) ∧
         rg'.getD 16 0 = encodeSymStack rest ∧ (rest ≠ [] → rg'.getD 17 0 = rest.length - 1) := by
     intro rgP ctP hBP hlenP hPlt hP16 hP17
-    have hsP := pstep_assign (w := I.encode) (cat := ctP) hBP hlenP (by rw [hcodeLen]; decide)
-      (codeAt_sym_dispatch c 22 (by decide))
-    simp only [eval_sub, eval_reg, eval_const, hP17] at hsP
-    let rg' := rgP.set 17 (rest.length - 1)
-    exact ⟨rg', hsP, mem_set_le hBP (by omega), by simp [rg', hlenP],
-      fun i hi => by
-        simp [-List.getD_eq_getElem?_getD, rg', List.getD_set_ne (show 17 ≠ i by omega),
-          hPlt i hi],
-      by simp [-List.getD_eq_getElem?_getD, rg', List.getD_set_ne (show 17 ≠ 16 by decide),
-        hP16],
-      fun _ => by simp [rg', List.getD_eq_getElem?_getD, hlenP]⟩
+    obtain ⟨hsP, hB', hlen', hne', h17'⟩ := Reaches.assign_bound (w := I.encode) (cat := ctP)
+      (v := rest.length - 1) hBP hlenP (codeAt_sym_dispatch c 22 (by decide))
+      (by simp only [eval_sub, eval_reg, eval_const, hP17]) (by omega)
+    exact ⟨rgP.set 17 (rest.length - 1), hsP, hB', hlen',
+      fun i hi => (hne' i (by omega)).trans (hPlt i hi), (hne' 16 (by decide)).trans hP16,
+      fun _ => h17' (by simp [symCvpProgram])⟩
   cases hk : d - rest.length with
   | zero =>
     have hres_eq : res = (rest, applyLeaves I.circuit I.input ⟨0, Nat.zero_lt_succ _⟩ f.dir
@@ -6555,10 +5067,11 @@ private theorem reaches_symIter_oneStep (c : ℕ) (I : SymCircuitValueInstance) 
       · rfl
       · omega
     simp only [hk, Nat.lt_irrefl, ↓reduceIte] at hs4
-    obtain ⟨hs56, hBA, hlenA, hA_ne, hA_20, hA_21⟩ := symCvp_assign_pair c (cat := cat)
-      (v₁ := if f.dir then 1 else 0) (v₂ := 0) hB4 hlen4 (by decide) (by decide)
-      (codeAt_sym_dispatch c 5 (by decide)) (codeAt_sym_dispatch c 6 (by decide))
-      (by simp only [eval_div, eval_reg, eval_const, h4_18, hdir_div])
+    obtain ⟨hs56, hBA, hlenA, hA_ne, hA_20, hA_21⟩ :=
+      symCvp_assign_pair (w := I.encode) (cat := cat)
+      (v₁ := if f.dir then 1 else 0) (v₂ := 0) hB4 hlen4 (codeAt_sym_dispatch c 5 (by decide))
+      (codeAt_sym_dispatch c 6 (by decide))
+      (by simp only [eval_div, eval_reg, eval_const, h4_18, encodeSymFrame_div9 f.dir f.phase.isLt])
       (by split_ifs <;> omega) rfl (Nat.zero_le _)
     have hA_lt20 : ∀ i < 20,
         ((r4.set 20 (if f.dir then 1 else 0)).set 21 0).getD i 0 = r4.getD i 0 :=
@@ -6568,14 +5081,14 @@ private theorem reaches_symIter_oneStep (c : ℕ) (I : SymCircuitValueInstance) 
         (hE.of_eq (k := 13) le_rfl fun i hi => (hA_lt20 i (by omega)).trans (h4_lt16 i (by omega)))
         (by rw [hA_lt20 19 (by omega), h4_19, hk]) (hA_20 (by decide) (by decide)) hclen
     have hE21 : rgE.getD 21 0 = 0 := (hregE 21 (by omega)).trans (hA_21 (by decide))
-    have hsE := pstep_lt (w := I.encode) (cat := cat1) hBE hlenE (by rw [hcodeLen]; decide)
+    have hsE := Reaches.lt (w := I.encode) (cat := cat1) hBE hlenE
       (codeAt_sym_apply c 20 (by decide))
     simp only [eval_const, eval_reg, hE21, Nat.lt_irrefl, ↓reduceIte] at hsE
     obtain ⟨rg', hpop, hB', hlen', hlt16', h16', h17'⟩ :=
       hdoPop rgE cat1 hBE hlenE
-        (fun i hi => by rw [hregE i (by omega), hA_lt20 i (by omega), h4_lt16 i hi])
-        (by rw [hregE 16 (by omega), hA_lt20 16 (by omega), h4_16])
-        (by rw [hregE 17 (by omega), hA_lt20 17 (by omega), h4_17])
+        (fun i hi => (hregE i (by omega)).trans ((hA_lt20 i (by omega)).trans (h4_lt16 i hi)))
+        ((hregE 16 (by omega)).trans ((hA_lt20 16 (by omega)).trans h4_16))
+        ((hregE 17 (by omega)).trans ((hA_lt20 17 (by omega)).trans h4_17))
     rw [hres_eq]
     exact ⟨rg', cat1, ((((hpre4.trans hs4).trans hs56).trans happ).trans hsE).trans hpop,
       hB', hlen', hlt16', h16', h17', hcl1, hdec1, hoth1⟩
@@ -6584,76 +5097,8 @@ private theorem reaches_symIter_oneStep (c : ℕ) (I : SymCircuitValueInstance) 
     simp only [hk, Nat.zero_lt_succ, ↓reduceIte] at hs4
     have hpre7 := hpre4.trans hs4
     rcases f with ⟨dir, ⟨ph, hph⟩⟩
-    have hE4 : EvalRegs I r4 := hE.of_eq (k := 13) le_rfl (fun i hi => h4_lt16 i (by omega))
-    have h4_19' : r4.getD 19 0 = k' + 1 := h4_19.trans hk
-    -- Helper: L_afterMid → L_dispatch via `reaches_symIter_finishEven`
-    have hfinishEven : ∀ (hph8 : ph < 8) (rgM : List ℕ) (ctM : List Bool),
-        (∀ x ∈ rgM, x ≤ B) → rgM.length = 30 → (∀ i < 20, rgM.getD i 0 = r4.getD i 0) →
-        flatBitCount d s k ≤ ctM.length →
-        ∃ rg' ct',
-          (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-            ⟨L_afterMid, rgM, ctM⟩ ⟨L_dispatch, rg', ct'⟩ ∧
-          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
-          (∀ i < 16, rg'.getD i 0 = regs.getD i 0) ∧
-          rg'.getD 16 0 = encodeSymStack (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
-          rg'.getD 17 0 = rest.length ∧
-          ct'.length = ctM.length ∧
-          decodeBanks d s k ct' =
-            addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ false
-              (decodeBanks d s k ctM) ∧
-          (∀ idx, flatBitCount d s k ≤ idx → ct'.getD idx false = ctM.getD idx false) := by
-      intro hph8 rgM ctM hBM hlenM hMlt hCM
-      obtain ⟨rg', ct', hrun, hB', hlen', hlt16', h16', h17', hcl', hdec', hoth'⟩ :=
-        reaches_symIter_finishEven c I hLle hsB hm1B hkB h19B dir hph hph8 rest (by omega)
-          rgM ctM hBM hlenM (hE4.of_eq (k := 13) le_rfl (fun i hi => hMlt i (by omega)))
-          ((hMlt 16 (by omega)).trans h4_16) ((hMlt 17 (by omega)).trans h4_17)
-          ((hMlt 18 (by omega)).trans h4_18) ((hMlt 19 (by omega)).trans h4_19') hCM
-      exact ⟨rg', ct', hrun, hB', hlen',
-        fun i hi => (hlt16' i hi).trans ((hMlt i (by omega)).trans (h4_lt16 i hi)),
-        h16', h17', hcl', hdec', hoth'⟩
-    -- Helper for odd phases `1, 3, 5, 7`
-    have hdoOdd : ∀ (hph8 : ph < 8) (hodd : ph % 2 = 1),
-        let cd : Bool := decide (ph / 2 % 2 = 0)
-        ∃ rg', (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-            ⟨L_dispatch + 7, r4, cat⟩ ⟨L_dispatch, rg', cat⟩ ∧
-          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
-          (∀ i < 16, rg'.getD i 0 = regs.getD i 0) ∧
-          rg'.getD 16 0 =
-            encodeSymStack (⟨cd, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
-          rg'.getD 17 0 = rest.length + 1 := by
-      intro hph8 hodd cd
-      obtain ⟨rg', hrun, hB', hlen', hlt, h16', h17'⟩ :=
-        reaches_symIter_odd c I h19B dir hph hph8 hodd rest (by omega) r4 cat hB4 hlen4
-          h4_16 h4_17 h4_18
-      exact ⟨rg', hrun, hB', hlen', fun i hi => (hlt i hi).trans (h4_lt16 i hi), h16', h17'⟩
-    -- Helper for phases `2, 4, 6`: delegate `L_dispatch + 7 → L_afterMid` to `reaches_symIter_mid`
-    have hdoMid : ∀ (hph8 : ph < 8) (heven : ph % 2 = 0) (hphpos : 0 < ph),
-        let midOp :=
-          if ph / 2 = 1 then accumLookup I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ dir
-          else if ph / 2 = 2 then bumpTbl I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ false
-          else accumLookup I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ (!dir)
-        ∃ rg' ct',
-          (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-            ⟨L_dispatch + 7, r4, cat⟩ ⟨L_dispatch, rg', ct'⟩ ∧
-          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
-          (∀ i < 16, rg'.getD i 0 = regs.getD i 0) ∧
-          rg'.getD 16 0 = encodeSymStack (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
-          rg'.getD 17 0 = rest.length ∧
-          ct'.length = cat.length ∧
-          decodeBanks d s k ct' =
-            addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ false
-              (midOp (addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ true
-                (decodeBanks d s k cat))) ∧
-          (∀ idx, flatBitCount d s k ≤ idx → ct'.getD idx false = cat.getD idx false) := by
-      intro hph8 heven hphpos midOp
-      obtain ⟨rgM, ct2, hmid, hBM, hlenM, hM_lt20, hcl2, hdec2, hoth2⟩ :=
-        reaches_symIter_mid c I hLle hsB hm1B hkB h2k2B h19_ge dir hph hph8 heven hphpos r4 cat
-          hB4 hlen4 hE4 h4_18 h4_19' hclen
-      obtain ⟨rg', ct', hfin, hB', hlen', hlt16', h16', h17', hcl', hdec', hoth'⟩ :=
-        hfinishEven hph8 rgM ct2 hBM hlenM hM_lt20 (by rw [hcl2]; exact hclen)
-      exact ⟨rg', ct', hmid.trans hfin, hB', hlen', hlt16', h16', h17', hcl'.trans hcl2,
-        by rw [hdec', hdec2], fun idx hidx => (hoth' idx hidx).trans (hoth2 idx hidx)⟩
-    -- Unfold `res` on `k' + 1` and dispatch the 9 phases
+    have hE4 : EvalRegs I r4 := hE.of_eq (k := 13) le_rfl fun i hi => h4_lt16 i (by omega)
+    have h4_19s : r4.getD 19 0 = k' + 1 := h4_19.trans hk
     have hres_succ : res =
         let L : Fin (d + 1) := ⟨k' + 1, Nat.lt_succ_of_le hLle⟩
         let Lprev : Fin (d + 1) := ⟨k', by omega⟩
@@ -6681,50 +5126,78 @@ private theorem reaches_symIter_oneStep (c : ℕ) (I : SymCircuitValueInstance) 
         | ⟨7, _⟩ =>
             (⟨false, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨8, by decide⟩⟩ :: rest, decodeBanks d s k cat)
         | ⟨8, _⟩ => (rest, addChildSums I.circuit L Lprev true (decodeBanks d s k cat)) := by
-      dsimp only [res, symLayerIterStep]
-      split
+      dsimp only [res, symLayerIterStep]; split
       · omega
-      · rename_i k'' hk''
-        have heq : k'' = k' := by omega
-        subst heq; rfl
-    clear hs0 hs1 hs2 hs3 hs4 hpre4 hmod hdiv hdir_div hph_mod
-      hpos hflt hfB hrest_B
+      · rename_i k'' _
+        have hk'' : k'' = k' := by omega
+        subst hk''
+        rfl
+    have hfinishEven : ∀ (hph8 : ph < 8) (rgM : List ℕ) (ctM : List Bool),
+        (∀ x ∈ rgM, x ≤ B) → rgM.length = 30 → (∀ i < 20, rgM.getD i 0 = r4.getD i 0) →
+        ctM.length = cat.length →
+        (∀ idx, flatBitCount d s k ≤ idx → ctM.getD idx false = cat.getD idx false) →
+        (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
+          ⟨L_dispatch + 7, r4, cat⟩ ⟨L_afterMid, rgM, ctM⟩ →
+        ∃ rg' ct',
+          (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
+            ⟨L_dispatch, regs, cat⟩ ⟨L_dispatch, rg', ct'⟩ ∧
+          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧ (∀ i < 16, rg'.getD i 0 = regs.getD i 0) ∧
+          rg'.getD 16 0 = encodeSymStack (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
+          (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest ≠ [] → rg'.getD 17 0 = rest.length) ∧
+          ct'.length = cat.length ∧
+          decodeBanks d s k ct' =
+            addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ false
+              (decodeBanks d s k ctM) ∧
+          (∀ idx, flatBitCount d s k ≤ idx → ct'.getD idx false = cat.getD idx false) := by
+      intro hph8 rgM ctM hBM hlenM hMlt hclM hothM htoM
+      obtain ⟨rg', ct', hfin, hB', hlen', hlt16', h16', h17', hcl', hdec', hoth'⟩ :=
+        reaches_symIter_finishEven c I hLle hsB hm1B hkB h19B dir hph hph8 rest (by omega)
+          rgM ctM hBM hlenM (hE4.of_eq (k := 13) le_rfl fun i hi => hMlt i (by omega))
+          ((hMlt 16 (by omega)).trans h4_16) ((hMlt 17 (by omega)).trans h4_17)
+          ((hMlt 18 (by omega)).trans h4_18) ((hMlt 19 (by omega)).trans h4_19s)
+          (hclM.symm ▸ hclen)
+      exact ⟨rg', ct', (hpre7.trans htoM).trans hfin, hB', hlen',
+        fun i hi => (hlt16' i hi).trans ((hMlt i (by omega)).trans (h4_lt16 i hi)),
+        h16', fun _ => h17', hcl'.trans hclM, hdec',
+        fun idx hidx => (hoth' idx hidx).trans (hothM idx hidx)⟩
+    clear hs0 hs12 hs3 hs4 hpre4 hpos hflt hrest_B
     rcases (by omega : ph = 0 ∨ (ph = 1 ∨ ph = 3 ∨ ph = 5 ∨ ph = 7) ∨
         (ph = 2 ∨ ph = 4 ∨ ph = 6) ∨ ph = 8) with h0 | hodd | hmid | h8
     · subst h0
       obtain ⟨rgM, ct2, hp0, hBM, hlenM, hM_lt20, hcl2, hdec2, hoth2⟩ :=
         reaches_symIter_phase0 c I hLle hsB hn1B hkB h2k2B h19_ge dir r4 cat hB4 hlen4
-          hE4 h4_18 h4_19' hclen
-      obtain ⟨rg', ct', hfin, hB', hlen', hlt16', h16', h17', hcl', hdec', hoth'⟩ :=
-        hfinishEven (by decide) rgM ct2 hBM hlenM hM_lt20 (by rw [hcl2]; exact hclen)
+          hE4 h4_18 h4_19s hclen
+      obtain ⟨rg', ct', hr, hB', hlen', hlt, h16', h17', hcl', hdec', hoth'⟩ :=
+        hfinishEven (by decide) rgM ct2 hBM hlenM hM_lt20 hcl2 hoth2 hp0
       rw [hres_succ]; dsimp only
-      exact ⟨rg', ct', (hpre7.trans hp0).trans hfin,
-        hB', hlen', hlt16', h16', fun _ => h17', hcl'.trans hcl2,
-        by rw [hdec', hdec2], fun idx hidx => (hoth' idx hidx).trans (hoth2 idx hidx)⟩
+      exact ⟨rg', ct', hr, hB', hlen', hlt, h16', h17', hcl', hdec'.trans (congrArg _ hdec2),
+        hoth'⟩
     · rcases hodd with rfl | rfl | rfl | rfl <;>
-      · obtain ⟨rg', hrun, hB', hlen', hlt16', h16', h17'⟩ := hdoOdd (by decide) rfl
+      · obtain ⟨rg', hrun, hB', hlen', hlt, h16', h17'⟩ :=
+          reaches_symIter_odd c I h19B dir (by decide) (by decide) rfl rest (by omega) r4 cat hB4
+            hlen4 h4_16 h4_17 h4_18
         rw [hres_succ]; dsimp only
-        exact ⟨rg', cat, hpre7.trans hrun, hB', hlen', hlt16', h16',
-          fun _ => h17', rfl, rfl, fun _ _ => rfl⟩
+        exact ⟨rg', cat, hpre7.trans hrun, hB', hlen', fun i hi => (hlt i hi).trans (h4_lt16 i hi),
+          h16', fun _ => h17', rfl, rfl, fun _ _ => rfl⟩
     · rcases hmid with rfl | rfl | rfl <;>
-      · obtain ⟨rg', ct', hrun, hB', hlen', hlt16', h16', h17', hcl', hdec', hoth'⟩ :=
-          hdoMid (by decide) rfl (by decide)
+      · obtain ⟨rgM, ct2, hmidR, hBM, hlenM, hM_lt20, hcl2, hdec2, hoth2⟩ :=
+          reaches_symIter_mid c I hLle hsB hm1B hkB h2k2B h19_ge dir (by decide) (by decide) rfl
+            (by decide) r4 cat hB4 hlen4 hE4 h4_18 h4_19s hclen
+        obtain ⟨rg', ct', hr, hB', hlen', hlt, h16', h17', hcl', hdec', hoth'⟩ :=
+          hfinishEven (by decide) rgM ct2 hBM hlenM hM_lt20 hcl2 hoth2 hmidR
         rw [hres_succ]; dsimp only
-        exact ⟨rg', ct', hpre7.trans hrun, hB', hlen', hlt16', h16',
-          fun _ => h17', hcl', by simpa using hdec', hoth'⟩
+        exact ⟨rg', ct', hr, hB', hlen', hlt, h16', h17', hcl', hdec'.trans (congrArg _ hdec2),
+          hoth'⟩
     · subst h8
-      -- phase 8: addChildSums true → L_popRest → L_dispatch
       obtain ⟨rgX, ct1, hp8, hBX, hlenX, hX_lt20, hcl1, hdec1, hoth1⟩ :=
         reaches_symIter_phase8 c I hLle hsB hm1B hkB h19_ge dir r4 cat hB4 hlen4
-          hE4 h4_18 h4_19' hclen
+          hE4 h4_18 h4_19s hclen
       obtain ⟨rg', hpop, hB', hlen', hlt16', h16', h17'⟩ :=
-        hdoPop rgX ct1 hBX hlenX
-          (fun i hi => (hX_lt20 i (by omega)).trans (h4_lt16 i hi))
-          ((hX_lt20 16 (by omega)).trans h4_16)
-          ((hX_lt20 17 (by omega)).trans h4_17)
+        hdoPop rgX ct1 hBX hlenX (fun i hi => (hX_lt20 i (by omega)).trans (h4_lt16 i hi))
+          ((hX_lt20 16 (by omega)).trans h4_16) ((hX_lt20 17 (by omega)).trans h4_17)
       rw [hres_succ]; dsimp only
-      exact ⟨rg', ct1, (hpre7.trans hp8).trans hpop,
-        hB', hlen', hlt16', h16', h17', hcl1, hdec1, hoth1⟩
+      exact ⟨rg', ct1, (hpre7.trans hp8).trans hpop, hB', hlen', hlt16', h16', h17', hcl1, hdec1,
+        hoth1⟩
 
 /-- Full iterative pass `L_dispatch → L_driverRet`: simulates `matPowIterSteps d` steps of
 `symLayerIterStep`, updating `decodeBanks` by `layerExec` and preserving `r0..r15`. -/
@@ -6753,7 +5226,6 @@ private theorem reaches_symPass (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ
         layerExec I.circuit I.input d le_rfl dir (decodeBanks d s k cat) ∧
       (∀ idx, flatBitCount d s k ≤ idx → cat'.getD idx false = cat.getD idx false) := by
   intro d s k
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   have hsteps : ∀ (t : ℕ) (stk : List SymLayerFrame) (rg : List ℕ) (ct : List Bool),
       stk.length ≤ d + 1 →
       (∀ x ∈ rg, x ≤ B) → rg.length = 30 → EvalRegs I rg →
@@ -6815,7 +5287,7 @@ private theorem reaches_symPass (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ
   have hspec := symLayerIterStep_run_level (N := 2 ^ k) I.circuit I.input d le_rfl []
     (Nat.zero_le _) (Nat.sub_zero _) dir (decodeBanks d s k cat)
   rw [hspec] at h16_1 hdec1
-  have hs0 := pstep_lt (w := I.encode) (cat := ct1) hB1 hlen1 (by rw [hcodeLen]; decide)
+  have hs0 := Reaches.lt (w := I.encode) (cat := ct1) hB1 hlen1
     (codeAt_sym_dispatch c 0 (by decide))
   simp only [eval_const, eval_reg, h16_1, encodeStackBase, Nat.lt_irrefl, ↓reduceIte] at hs0
   exact ⟨rg1, ct1, hrun.trans hs0, hB1, hlen1, hlt1, hcl1, hdec1, hoth1⟩
@@ -6840,52 +5312,37 @@ private theorem reaches_driver (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ}
   let s := I.circuit.numGates
   let m := I.circuit.maxFanIn
   let k := (Nat.log 2 m + 1)
-  have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   have hread0Code : (symCvpProgram c).CodeAt L_driver
-      (readCellBlock L_driver (L_driver + 8) (reg 0) (reg 4) (const 0)) := by
-    have h1 := codeAt_sym_driver c
-    simp only [driverBlock, List.append_assoc] at h1
-    exact codeAt_append_left h1
+      (readCellBlock L_driver (L_driver + 8) (reg 0) (reg 4) (const 0)) :=
+    CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
   have hread1Code : (symCvpProgram c).CodeAt (L_driver + 14)
-      (readCellBlock (L_driver + 14) (L_driver + 22) (reg 0) (reg 4) (const 0)) := by
-    have h1 := codeAt_sym_driver c
-    simp only [driverBlock, List.append_assoc] at h1
-    have h2 : (symCvpProgram c).CodeAt (L_driver + 8) _ :=
-      codeAt_append_right' h1 (by simp [readCellBlock])
-    have h3 : (symCvpProgram c).CodeAt (L_driver + 14) _ :=
-      codeAt_append_right' h2 (by simp)
-    exact codeAt_append_left h3
+      (readCellBlock (L_driver + 14) (L_driver + 22) (reg 0) (reg 4) (const 0)) :=
+    CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
   have h19_ge : 19 ≤ B := (by nat_log : 19 ≤ 19 ^ (d + 1)).trans h19B
   have hreadOut : ∀ {l₀ lExit : ℕ} (rg0 : List ℕ) (ct0 : List Bool),
       (symCvpProgram c).CodeAt l₀ (readCellBlock l₀ lExit (reg 0) (reg 4) (const 0)) →
-      l₀ + 7 ≤ L_codeLen → (∀ x ∈ rg0, x ≤ B) → rg0.length = 30 → EvalRegs I rg0 →
+      (∀ x ∈ rg0, x ≤ B) → rg0.length = 30 → EvalRegs I rg0 →
       flatBitCount d s k ≤ ct0.length →
       ∃ rg', (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
           ⟨l₀, rg0, ct0⟩ ⟨lExit, rg', ct0⟩ ∧
         (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧ (∀ i < 25, rg'.getD i 0 = rg0.getD i 0) ∧
         rg'.getD 25 0 = ((decodeBanks d s k ct0).out ⟨d, Nat.lt_succ_self d⟩ I.outGate).val :=
-    fun rg0 ct0 hcode hl hB0 hlen0 hE0 hcl0 =>
-      reaches_readCellBlock hcode (hcodeLen.symm ▸ hl) rfl (slot := 0) (Nat.lt_succ_self d)
-        I.outGate.isLt (Nat.zero_lt_succ _) hkB (by omega)
+    fun rg0 ct0 hcode hB0 hlen0 hE0 hcl0 =>
+      reaches_readCellBlock hcode rfl (slot := 0) (Nat.lt_succ_self d) I.outGate.isLt
+        (Nat.zero_lt_succ _) hkB (by omega)
         (fun a => a.getD 0 0 = d ∧ a.getD 4 0 = I.outGate.val)
         (fun _ _ heq ⟨h1, h2⟩ => ⟨(heq 0 (by omega)).trans h1, (heq 4 (by omega)).trans h2⟩)
         (fun _ ⟨h1, h2⟩ => ⟨h1, h2, rfl⟩)
         rg0 ct0 hB0 hlen0 hE0.setup.r1 hE0.r11 hE0.r12 ⟨hE0.setup.r0, hE0.setup.r4⟩ hcl0
   -- Step 1: Read initial `rho = (out d outGate).val`
-  obtain ⟨rg8, hread0, hB8, hlen8, h8_lt25, h8_25⟩ :=
-    hreadOut regs τ hread0Code (by decide) hB hlen hE hclen
+  obtain ⟨rg8, hread0, hB8, hlen8, h8_lt25, h8_25⟩ := hreadOut regs τ hread0Code hB hlen hE hclen
   let st0 := decodeBanks d s k τ
   let top : Fin (d + 1) := ⟨d, Nat.lt_succ_self d⟩
   let rho := st0.out top I.outGate
   have hrho_eq : rg8.getD 25 0 = rho.val := h8_25
   have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
-  have hrho_B : rho.val ≤ B := by
-    have hlt := ZMod.val_lt rho
-    dsimp only [k, m] at hlt
-    omega
-  -- Helper for 3 constant assignments `(r15 := p, r16 := stk, r17 := 0)` before `symPass`
+  have hrho_B : rho.val ≤ B := by have hlt := ZMod.val_lt rho; dsimp only [k, m] at hlt; omega
   have hsetPass : ∀ {l₀ pVal stkVal : ℕ} (rg0 : List ℕ) (ct0 : List Bool),
-      l₀ ≤ L_codeLen → l₀ + 1 ≤ L_codeLen → l₀ + 2 ≤ L_codeLen →
       (symCvpProgram c).instr l₀ = .assign 15 (const pVal) (l₀ + 1) →
       (symCvpProgram c).instr (l₀ + 1) = .assign 16 (const stkVal) (l₀ + 2) →
       (symCvpProgram c).instr (l₀ + 2) = .assign 17 (const 0) L_dispatch →
@@ -6896,23 +5353,23 @@ private theorem reaches_driver (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ}
       (∀ x ∈ rg3, x ≤ B) ∧ rg3.length = 30 ∧
       (∀ i < 15, rg3.getD i 0 = rg0.getD i 0) ∧
       rg3.getD 15 0 = pVal ∧ rg3.getD 16 0 = stkVal ∧ rg3.getD 17 0 = 0 := by
-    intro l₀ pVal stkVal rg0 ct0 hl0 hl1 hl2 hi0 hi1 hi2 hB0 hlen0 hpB hsB'
-    obtain ⟨h01, hB2, hlen2, h2_ne, h2_15, h2_16⟩ := symCvp_assign_pair c (cat := ct0)
-      (v₁ := pVal) (v₂ := stkVal) hB0 hlen0 hl0 hl1 hi0 hi1 rfl hpB rfl hsB'
+    intro l₀ pVal stkVal rg0 ct0 hi0 hi1 hi2 hB0 hlen0 hpB hsB'
+    obtain ⟨h01, hB2, hlen2, h2_ne, h2_15, h2_16⟩ := symCvp_assign_pair (w := I.encode) (cat := ct0)
+      (v₁ := pVal) (v₂ := stkVal) hB0 hlen0 hi0 hi1 rfl hpB rfl hsB'
     obtain ⟨h2, hB3, hlen3, h3_ne, h3_17⟩ :=
-      symCvp_assign_step c (cat := ct0) (v := 0) hB2 hlen2 hl2 hi2 rfl (Nat.zero_le _)
+      Reaches.assign_bound (w := I.encode) (cat := ct0) (v := 0) hB2 hlen2 hi2 rfl (Nat.zero_le _)
     exact ⟨h01.trans h2, hB3, hlen3,
       fun i hi => (h3_ne i (by omega)).trans (h2_ne i (by omega) (by omega)),
       (h3_ne 15 (by decide)).trans (h2_15 (by decide) (by decide)),
-      (h3_ne 16 (by decide)).trans (h2_16 (by decide)), h3_17 (by decide)⟩
+      (h3_ne 16 (by decide)).trans (h2_16 (by decide)), h3_17 (by simp [symCvpProgram])⟩
   -- Steps 8..12: set rho, ans := 0, pass := 0, stk := 10, restLen := 0 → L_dispatch
-  obtain ⟨hs89, hB10, hlen10, h10_ne, h10_13, h10_14⟩ := symCvp_assign_pair c (cat := τ)
-    (v₁ := rho.val) (v₂ := 0) hB8 hlen8 (by decide) (by decide)
-    (codeAt_sym_driver c 8 (by decide)) (codeAt_sym_driver c 9 (by decide))
-    (by simp only [eval_reg, hrho_eq]) hrho_B rfl (Nat.zero_le _)
+  obtain ⟨hs89, hB10, hlen10, h10_ne, h10_13, h10_14⟩ := symCvp_assign_pair (w := I.encode)
+    (cat := τ) (v₁ := rho.val) (v₂ := 0) hB8 hlen8 (codeAt_sym_driver c 8 (by decide))
+    (codeAt_sym_driver c 9 (by decide)) (by simp only [eval_reg, hrho_eq]) hrho_B rfl
+    (Nat.zero_le _)
   obtain ⟨hs1012, hBF0, hlenF0, hF0_lt15, hF0_15, hF0_16, hF0_17⟩ :=
-    hsetPass ((rg8.set 13 rho.val).set 14 0) τ (l₀ := L_driver + 10) (by decide) (by decide)
-      (by decide) (codeAt_sym_driver c 10 (by decide)) (codeAt_sym_driver c 11 (by decide))
+    hsetPass ((rg8.set 13 rho.val).set 14 0) τ (l₀ := L_driver + 10)
+      (codeAt_sym_driver c 10 (by decide)) (codeAt_sym_driver c 11 (by decide))
       (codeAt_sym_driver c 12 (by decide)) hB10 hlen10 (Nat.zero_le _) (by omega)
   have hF_lt13 : ∀ i < 13,
       (((((rg8.set 13 rho.val).set 14 0).set 15 0).set 16 10).set 17 0).getD i 0 =
@@ -6930,13 +5387,13 @@ private theorem reaches_driver (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ}
     (hFlt16 14 (by omega)).trans ((hF0_lt15 14 (by omega)).trans (h10_14 (by decide)))
   have hF15 : rgF.getD 15 0 = 0 := (hFlt16 15 (by omega)).trans hF0_15
   -- Step 3: Check pass = 0 → read rho', compare with rho, set ans := I.eval
-  have hs13 := pstep_lt (w := I.encode) (cat := catPlus) hBF hlenF (by rw [hcodeLen]; decide)
+  have hs13 := Reaches.lt (w := I.encode) (cat := catPlus) hBF hlenF
     (codeAt_sym_driver c 13 (by decide))
   simp only [eval_const, eval_reg, hF15, Nat.lt_irrefl, ↓reduceIte] at hs13
   have hEF : EvalRegs I rgF :=
-    hE.of_eq le_rfl (fun i hi => (hFlt16 i (by omega)).trans (hF_lt13 i hi))
+    hE.of_eq le_rfl fun i hi => (hFlt16 i (by omega)).trans (hF_lt13 i hi)
   obtain ⟨rg22, hread1, hB22, hlen22, h22_lt25, h22_25⟩ :=
-    hreadOut rgF catPlus hread1Code (by decide) hBF hlenF hEF (hclPlus.symm ▸ hclen)
+    hreadOut rgF catPlus hread1Code hBF hlenF hEF (hclPlus.symm ▸ hclen)
   let rho' := (decodeBanks d s k catPlus).out top I.outGate
   have hrho'_eq : rg22.getD 25 0 = rho'.val := h22_25
   have h22_13 : rg22.getD 13 0 = rho.val := (h22_lt25 13 (by omega)).trans hF13
@@ -6946,9 +5403,8 @@ private theorem reaches_driver (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ}
     have hm : I.circuit.maxFanIn < 2 ^ k := Nat.lt_pow_succ_log_self (b := 2) (by decide) m
     have htop :=
       congrArg Prod.fst (evalTopBank_eq (N := 2 ^ k) I.circuit h2 hm I.input I.outGate st0)
-    simp only [evalTopBank] at htop
-    have hne_iff : rho'.val ≠ rho.val ↔ rho' ≠ rho := not_congr ⟨fun h => ZMod.val_injective _ h,
-      fun h => congrArg ZMod.val h⟩
+    have hne_iff : rho'.val ≠ rho.val ↔ rho' ≠ rho :=
+      not_congr ⟨fun h => ZMod.val_injective _ h, fun h => congrArg ZMod.val h⟩
     have hrp : rho' = (layerExec I.circuit I.input d le_rfl true st0).out top I.outGate := by
       dsimp only [rho', st0]; rw [hdecPlus]
     have htop' : decide ((layerExec I.circuit I.input d le_rfl true st0).out top I.outGate ≠ rho) =
@@ -6958,60 +5414,51 @@ private theorem reaches_driver (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ}
   let rg25 := if rho'.val ≠ rho.val then rg22.set 14 1 else rg22
   have hto25 : (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
       ⟨L_driver + 22, rg22, catPlus⟩ ⟨L_driver + 25, rg25, catPlus⟩ := by
-    have hs22 := pstep_lt (w := I.encode) (cat := catPlus) hB22 hlen22 (by rw [hcodeLen]; decide)
+    have hs22 := Reaches.lt (w := I.encode) (cat := catPlus) hB22 hlen22
       (codeAt_sym_driver c 22 (by decide))
+    have hs24 := (Reaches.assign_bound (w := I.encode) (cat := catPlus) (v := 1) hB22 hlen22
+      (codeAt_sym_driver c 24 (by decide)) rfl (by omega)).1
     simp only [eval_reg, hrho'_eq, h22_13] at hs22
     by_cases hlt1 : rho'.val < rho.val
-    · have hne : rho'.val ≠ rho.val := by omega
-      simp only [hlt1, ↓reduceIte] at hs22
-      have hs24 := pstep_assign (w := I.encode) (cat := catPlus) hB22 hlen22
-        (by rw [hcodeLen]; decide)
-        (codeAt_sym_driver c 24 (by decide))
-      simp only [eval_const] at hs24
-      dsimp only [rg25]; rw [ite_eq_left_iff.mpr (fun h => absurd hne h)]
+    · simp only [hlt1, ↓reduceIte] at hs22
+      dsimp only [rg25]; rw [ite_eq_left (by omega)]
       exact hs22.trans hs24
     · simp only [hlt1, ↓reduceIte] at hs22
-      have hs23 := pstep_lt (w := I.encode) (cat := catPlus) hB22 hlen22 (by rw [hcodeLen]; decide)
+      have hs23 := Reaches.lt (w := I.encode) (cat := catPlus) hB22 hlen22
         (codeAt_sym_driver c 23 (by decide))
       simp only [eval_reg, h22_13, hrho'_eq] at hs23
       by_cases hlt2 : rho.val < rho'.val
-      · have hne : rho'.val ≠ rho.val := by omega
-        simp only [hlt2, ↓reduceIte] at hs23
-        have hs24 := pstep_assign (w := I.encode) (cat := catPlus) hB22 hlen22
-          (by rw [hcodeLen]; decide) (codeAt_sym_driver c 24 (by decide))
-        simp only [eval_const] at hs24
-        dsimp only [rg25]; rw [ite_eq_left_iff.mpr (fun h => absurd hne h)]
+      · simp only [hlt2, ↓reduceIte] at hs23
+        dsimp only [rg25]; rw [ite_eq_left (by omega)]
         exact (hs22.trans hs23).trans hs24
-      · have heq : ¬ rho'.val ≠ rho.val := by omega
-        simp only [hlt2, ↓reduceIte] at hs23
-        dsimp only [rg25]; rw [ite_eq_right_iff.mpr (fun h => absurd h heq)]
+      · simp only [hlt2, ↓reduceIte] at hs23
+        dsimp only [rg25]; rw [ite_eq_right (by omega)]
         exact hs22.trans hs23
   have hB25 : ∀ x ∈ rg25, x ≤ B := by
     dsimp only [rg25]; split_ifs
-    · exact mem_set_le hB22 (by omega)
+    · exact List.forall_mem_set_of_forall_mem hB22 (by omega)
     · exact hB22
   have hlen25 : rg25.length = 30 := by dsimp only [rg25]; split_ifs <;> simp [hlen22]
   have h25_lt13 : ∀ i < 13, rg25.getD i 0 = regs.getD i 0 := fun i hi => by
     dsimp only [rg25]; split_ifs
-    · simp [-List.getD_eq_getElem?_getD, List.getD_set_ne (show 14 ≠ i by omega),
-        h22_lt25 i (by omega), hFlt16 i (by omega), hF_lt13 i hi]
+    · exact (List.getD_set_ne (by omega)).trans ((h22_lt25 i (by omega)).trans
+        ((hFlt16 i (by omega)).trans (hF_lt13 i hi)))
     · exact (h22_lt25 i (by omega)).trans ((hFlt16 i (by omega)).trans (hF_lt13 i hi))
   have h25_14 : rg25.getD 14 0 = if I.eval then 1 else 0 := by
     cases hev : I.eval with
     | true =>
-      have hne : rho'.val ≠ rho.val := hdiff_iff.mpr hev
-      dsimp only [rg25]; rw [ite_eq_left_iff.mpr (fun h => absurd hne h)]
-      exact List.getD_set_self (by omega)
+      dsimp only [rg25]; rw [ite_eq_left (hdiff_iff.mpr hev)]; simp only [↓reduceIte]
+      exact List.getD_set_self (show 14 < rg22.length by omega)
     | false =>
       have hne : ¬ rho'.val ≠ rho.val := fun h => by
         have := hdiff_iff.mp h; rw [hev] at this; cases this
-      dsimp only [rg25]; rw [ite_eq_right_iff.mpr (fun h => absurd h hne)]
+      dsimp only [rg25]; rw [ite_eq_right hne]; simp only [Bool.false_eq_true, ↓reduceIte]
       exact h22_14
   -- Step 4: Backward pass (`pass := 1`, `stk := 1`, `restLen := 0`) restoring `τ` bit-for-bit
   obtain ⟨hs2527, hBB0, hlenB0, hB0_lt15, hB0_15, hB0_16, hB0_17⟩ :=
-    hsetPass rg25 catPlus (l₀ := L_driver + 25) (by decide) (by decide) (by decide)
-      (codeAt_sym_driver c 25 (by decide)) (codeAt_sym_driver c 26 (by decide))
-      (codeAt_sym_driver c 27 (by decide)) hB25 hlen25 (by omega) (by omega)
+    hsetPass rg25 catPlus (l₀ := L_driver + 25) (codeAt_sym_driver c 25 (by decide))
+      (codeAt_sym_driver c 26 (by decide)) (codeAt_sym_driver c 27 (by decide)) hB25 hlen25
+      (by omega) (by omega)
   obtain ⟨rgB, catRest, hpassB, hBB, hlenB, hBlt16, hclRest, hdecRest, hothRest⟩ :=
     reaches_symPass c I hsB hm1B hn1B hdB hkB h2k2B h19B false _ catPlus hBB0 hlenB0
       (hE.of_eq le_rfl fun i hi => (hB0_lt15 i (by omega)).trans (h25_lt13 i hi))
@@ -7028,10 +5475,10 @@ private theorem reaches_driver (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ}
   have hB14 : rgB.getD 14 0 = if I.eval then 1 else 0 :=
     (hBlt16 14 (by omega)).trans ((hB0_lt15 14 (by omega)).trans h25_14)
   have hB15 : rgB.getD 15 0 = 1 := (hBlt16 15 (by omega)).trans hB0_15
-  have hs13b := pstep_lt (w := I.encode) (cat := catRest) hBB hlenB (by rw [hcodeLen]; decide)
+  have hs13b := Reaches.lt (w := I.encode) (cat := catRest) hBB hlenB
     (codeAt_sym_driver c 13 (by decide))
   simp only [eval_const, eval_reg, hB15, Nat.zero_lt_one, ↓reduceIte] at hs13b
-  have hs28 := pstep_lt (w := I.encode) (cat := catRest) hBB hlenB (by rw [hcodeLen]; decide)
+  have hs28 := Reaches.lt (w := I.encode) (cat := catRest) hBB hlenB
     (codeAt_sym_driver c 28 (by decide))
   simp only [eval_const, eval_reg, hB14] at hs28
   have hpre28 :=
@@ -7167,8 +5614,7 @@ theorem symCircuitValueLang_mem_CL (c : ℕ) :
     have hn2B : n + 2 ≤ B := by omega
     have hmsB : m * s ≤ B := (Nat.mul_le_mul (by omega) (by omega)).trans hL2
     have huniq : ∀ d' s' m' n' out', ValidWord c w d' s' m' n' out' →
-        d' = d ∧ s' = s ∧ m' = m ∧ n' = n ∧ out' = out := by
-      intro d' s' m' n' out' hv
+        d' = d ∧ s' = s ∧ m' = m ∧ n' = n ∧ out' = out := fun d' s' m' n' out' hv => by
       have h1 : w = SymCircuitValueInstance.headerBits d s m n out ++
           w.drop (d + s + m + n + out + 5) := by rw [← hhdrW, List.take_append_drop]
       have h2 : w = SymCircuitValueInstance.headerBits d' s' m' n' out' ++
@@ -7176,17 +5622,31 @@ theorem symCircuitValueLang_mem_CL (c : ℕ) :
       obtain ⟨a, b, c', d_, e, _⟩ :=
         SymCircuitValueInstance.headerBits_prefix_inj (h2.symm.trans h1)
       exact ⟨a, b, c', d_, e⟩
-    -- Validate depthBits
+    have hrej_at : ∀ {rgR : List ℕ},
+        (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
+          ((symCvpProgram c).initCfg τ) ⟨L_rej, rgR, τ⟩ →
+        (∀ x ∈ rgR, x ≤ B) → rgR.length = 30 → (ValidWord c w d s m n out → False) →
+        ∃ cEnd, (symCvpProgram c).Reaches w ((symCvpProgram c).Running B)
+            ((symCvpProgram c).initCfg τ) cEnd ∧
+          (∀ x ∈ cEnd.regs, x ≤ B) ∧ cEnd.regs.length = 30 ∧
+          cEnd.label ≤ (symCvpProgram c).code.length ∧ cEnd.cat = τ ∧
+          (symCvpProgram c).instr cEnd.label =
+            .halt (open scoped Classical in decide (w ∈ symCircuitValueLang c)) := by
+      intro rgR htoRej hBR hlenR hnot
+      obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBR hlenR
+      have hnv : ¬ ∃ d' s' m' n' out', ValidWord c w d' s' m' n' out' := by
+        rintro ⟨d', s', m', n', out', hv⟩
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq d' s' m' n' out' hv
+        exact hnot hv
+      exact ⟨cEnd, htoRej.trans hEnd, hrest.1, hrest.2.1, hcodeLen.symm ▸ hrest.2.2.1,
+        hrest.2.2.2.1, by rw [hrej_of_notValid hnv]; exact hrest.2.2.2.2⟩
     rcases reaches_valDepth c hlenW hsB hdB rgV τ hBV hlenV hS with
       ⟨hDMono, rgL, hrunD, hBL, hlenL, hSL⟩ | ⟨hnD, rgR, hrunD, hBR, hlenR⟩
-    · -- Validate leafBits
-      rcases reaches_valLeaf c hlenW hsB hn2B rgL τ hBL hlenL hSL with
+    · rcases reaches_valLeaf c hlenW hsB hn2B rgL τ hBL hlenL hSL with
         ⟨hLeafCnt, rgCA, hrunL, hBCA, hlenCA, hSCA⟩ | ⟨hnL, rgR, hrunL, hBR, hlenR⟩
-      · -- Validate childBits and acceptBits
-        rcases reaches_valCA c hlenW hdB hsB hm1B hmsB rgCA τ hBCA hlenCA hSCA with
+      · rcases reaches_valCA c hlenW hdB hsB hm1B hmsB rgCA τ hBCA hlenCA hSCA with
           ⟨hCAOk, rgK, hrunCA, hBK, hlenK, hSK⟩ | ⟨hnCA, rgR, hrunCA, hBR, hlenR⟩
-        · -- Assemble ValidWord and reconstruct unique I : SymCircuitValueInstance
-          have hCA_pos : ∀ {g}, g < s →
+        · have hCA_pos : ∀ {g}, g < s →
               (0 < d ∧ w.getD ((d + s + m + n + out + 5) + g * d) false = true) →
               (∀ p < m, ((List.range s).filter fun h =>
                   w.getD ((d + s + m + n + out + 5) + s * d + s * (n + 2) +
@@ -7206,11 +5666,10 @@ theorem symCircuitValueLang_mem_CL (c : ℕ) :
                     (g * m + p) * s + h) false).length < a →
                 w.getD ((d + s + m + n + out + 5) + s * d + s * (n + 2) + s * m * s +
                   g * (m + 1) + a) false = false) := fun {g} hg hpos => by
-            have h := hCAOk g hg
             have hni : ¬ (d = 0 ∨ w.getD ((d + s + m + n + out + 5) + g * d) false = false) := by
               simp only [show d ≠ 0 by omega, hpos.2, false_or, Bool.true_eq_false,
                 not_false_eq_true]
-            simpa only [ValidCAAt, hni, ↓reduceIte] using h
+            simpa only [ValidCAAt, hni, ↓reduceIte] using hCAOk g hg
           have hVW : ValidWord c w d s m n out :=
             { out_lt := hout_s, len_eq := hlenW, hdr_eq := hhdrW, depth_cap := hdcap,
               depth_mono := hDMono, leaf_count := hLeafCnt,
@@ -7225,43 +5684,22 @@ theorem symCircuitValueLang_mem_CL (c : ℕ) :
           obtain ⟨cEnd, htail, hBEnd, hlenEnd, hlblEnd, hcatEnd, hhaltEnd⟩ :=
             symCircuitValue_valid_run c hτ hVW huniq rgK hBK hlenK hSK
           exact ⟨cEnd, ((((hrunH.trans hrunD).trans hrunL).trans hrunCA).trans htail),
-            hBEnd, hlenEnd, by rw [hcodeLen]; exact hlblEnd, hcatEnd, hhaltEnd⟩
-        · obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBR hlenR
-          have hnv : ¬ ∃ d' s' m' n' out', ValidWord c w d' s' m' n' out' := by
-            rintro ⟨d', s', m', n', out', hv⟩
-            obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq d' s' m' n' out' hv
-            apply hnCA; intro g hg
-            dsimp only [ValidCAAt]; split_ifs with h0
-            · exact ⟨hv.child_zero g hg h0, hv.acc_zero g hg h0⟩
-            · have hpos :
-                  0 < d' ∧ w.getD ((d' + s' + m' + n' + out' + 5) + g * d') false = true := by
-                push Not at h0
-                refine ⟨Nat.pos_of_ne_zero h0.1, ?_⟩
-                cases hb : w.getD ((d' + s' + m' + n' + out' + 5) + g * d') false
-                · exact absurd hb h0.2
-                · rfl
-              exact ⟨hv.child_pos_unique g hg hpos, hv.child_pos_prefix g hg hpos,
-                hv.child_pos_depth g hg hpos, hv.acc_pos_le g hg hpos⟩
-          exact ⟨cEnd, (((hrunH.trans hrunD).trans hrunL).trans hrunCA).trans hEnd, hrest.1,
-            hrest.2.1, by rw [hcodeLen]; exact hrest.2.2.1, hrest.2.2.2.1,
-            by rw [hrej_of_notValid hnv]; exact hrest.2.2.2.2⟩
-      · obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBR hlenR
-        have hnv : ¬ ∃ d' s' m' n' out', ValidWord c w d' s' m' n' out' :=
-          fun ⟨d', s', m', n', out', hv⟩ => by
-            obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq d' s' m' n' out' hv
-            exact hnL hv.leaf_count
-        exact ⟨cEnd, ((hrunH.trans hrunD).trans hrunL).trans hEnd, hrest.1, hrest.2.1,
-          by rw [hcodeLen]; exact hrest.2.2.1, hrest.2.2.2.1,
-          by rw [hrej_of_notValid hnv]; exact hrest.2.2.2.2⟩
-    · obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBR hlenR
-      have hnv : ¬ ∃ d' s' m' n' out', ValidWord c w d' s' m' n' out' :=
-        fun ⟨d', s', m', n', out', hv⟩ => by
-          obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq d' s' m' n' out' hv
-          exact hnD hv.depth_mono
-      exact ⟨cEnd, (hrunH.trans hrunD).trans hEnd, hrest.1, hrest.2.1,
-        by rw [hcodeLen]; exact hrest.2.2.1, hrest.2.2.2.1,
-        by rw [hrej_of_notValid hnv]; exact hrest.2.2.2.2⟩
-  · refine ⟨cEnd, hrunR, hBR, hlenR, by rw [hcodeLen]; exact hlblR, hcatR, ?_⟩
-    rw [hrej_of_notValid hnv]; exact hhaltR
+            hBEnd, hlenEnd, hcodeLen.symm ▸ hlblEnd, hcatEnd, hhaltEnd⟩
+        · refine hrej_at (((hrunH.trans hrunD).trans hrunL).trans hrunCA) hBR hlenR fun hv =>
+            hnCA fun g hg => ?_
+          dsimp only [ValidCAAt]; split_ifs with h0
+          · exact ⟨hv.child_zero g hg h0, hv.acc_zero g hg h0⟩
+          · have hpos : 0 < d ∧ w.getD ((d + s + m + n + out + 5) + g * d) false = true := by
+              push Not at h0
+              refine ⟨Nat.pos_of_ne_zero h0.1, ?_⟩
+              cases hb : w.getD ((d + s + m + n + out + 5) + g * d) false
+              · exact absurd hb h0.2
+              · rfl
+            exact ⟨hv.child_pos_unique g hg hpos, hv.child_pos_prefix g hg hpos,
+              hv.child_pos_depth g hg hpos, hv.acc_pos_le g hg hpos⟩
+      · exact hrej_at ((hrunH.trans hrunD).trans hrunL) hBR hlenR fun hv => hnL hv.leaf_count
+    · exact hrej_at (hrunH.trans hrunD) hBR hlenR fun hv => hnD hv.depth_mono
+  · exact ⟨cEnd, hrunR, hBR, hlenR, hcodeLen.symm ▸ hlblR, hcatR,
+      by rw [hrej_of_notValid hnv]; exact hhaltR⟩
 
 end Cslib.Complexity
