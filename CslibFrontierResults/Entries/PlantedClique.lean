@@ -23,6 +23,10 @@ register_result "planted-clique-recovery-every-sqrt-constant" where
         its exposure argument, §2.3, printed pp. 7–8" }
   ]
   theorems := [Cslib.Algorithms.PlantedClique.exists_commonNeighborRecover_ppt_tendsto_failure]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check (agent review, codex-coord-20261111-1634) at \
+    c4b69bc953ba (merged on main at commit 876a036c83c9): \
+    https://github.com/cslib-community/cslib-frontier/pull/6193#pullrequestreview-5945776197"
   scope := "For every fixed real c > 0 there is a seed size s such that the deterministic \
     program commonNeighborRecover recoverInput s is realized by one multi-tape machine with a \
     strict polynomial clock (IsPPTOn, on the input record of unary n, unary k and row-major \
@@ -42,10 +46,8 @@ register_result "planted-clique-recovery-every-sqrt-constant" where
     (51 / 7) √n (< 10 √n) recovery bound for n ≥ 2 ^ 64 and 4096 k ≤ n \
     (searchProblem_recoverApproximateEigenvectorInput_failure_le_sharp in \
     EigenvectorSharp.lean), and the hybrid PPT solver covering all k ≥ (51 / 7) √n for \
-    n ≥ 2 ^ 64 without an upper-size restriction \
-    (searchProblem_hybridEigenvector_hasPPTSolver in EigenvectorHybrid.lean). The finite \
-    recovery bound for the exact second-eigenvector specification \
-    (searchProblem_recoverEigenvector_failure_le in EigenvectorFinal.lean) carries no \
-    running-time claim and is also not registered here. Outside-fleet source check (agent \
-    review, codex-coord-20261111-1634) at c4b69bc953ba: \
-    https://github.com/cslib-community/cslib-frontier/pull/6193#pullrequestreview-5945776197"
+    n ≥ 2 ^ 64 without an upper-size restriction by falling back to the integer matrix-power \
+    solver on the large-clique branch (searchProblem_hybridEigenvector_hasPPTSolver in \
+    EigenvectorHybrid.lean). The finite recovery bound for the exact second-eigenvector \
+    specification (searchProblem_recoverEigenvector_failure_le in EigenvectorFinal.lean) carries \
+    no running-time claim and is also not registered here."
