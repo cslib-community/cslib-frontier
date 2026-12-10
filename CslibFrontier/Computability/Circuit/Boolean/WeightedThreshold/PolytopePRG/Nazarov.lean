@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 public import CslibFrontier.Init
+public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.CDF
+import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Probability.Distributions.Gaussian.Fernique

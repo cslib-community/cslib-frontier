@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
-public import CslibFrontier.Foundations.Combinatorics.Hoeffding
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Combinatorics.TailSum
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.LinarithCast
