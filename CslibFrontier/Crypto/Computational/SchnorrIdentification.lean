@@ -284,6 +284,20 @@ noncomputable def SchnorrImpersonator.rewind (k : ℕ → ℕ) (A : F.SchnorrImp
 
 /-! ### The exact bound -/
 
+/-- At a fixed group `d`, the generic one-way game for the rewound fixed-group impersonator equals
+the discrete-logarithm experiment for the word rewinding adversary `A.rewind k`. -/
+private theorem oneWayGame_eq (d : F.Desc) (k : ℕ → ℕ) (A : F.SchnorrImpersonator) (n : ℕ) :
+    SigmaProtocol.oneWayGame (SigmaProtocol.schnorrKeyGen (F.generator d))
+        (fun α u => α • F.generator d = u)
+        ((A.toImpersonator n d (k n)).rewind (F.schnorrWordExtract d)) =
+      ProbComp.eval (dlExperiment (F.order d) (F.generator d)
+        (F.discreteLogAdversary (A.rewind k) n d)) := by
+  simp only [SigmaProtocol.oneWayGame, SigmaProtocol.schnorrKeyGen, dlExperiment,
+    discreteLogAdversary, SigmaProtocol.Impersonator.rewind, SchnorrImpersonator.rewind,
+    SchnorrImpersonator.toImpersonator, schnorrWordExtract, BitString.eval_sampleList,
+    BitString.uniformList, ProbComp.eval_uniform, ofBits_bits,
+    (F.smul_generator_injective d).eq_iff, pmf_norm]
+
 /-- Ideal-sampling step toward [BonehShoup2023], Theorem 19.1, not the cited result: in the
 ideal-key game `schnorrDirectGame`, at each security parameter where every possible group has at
 least `2 ^ k n` elements, an impersonator's success probability is at most `1 / 2 ^ k n + √ε'`,
@@ -306,17 +320,9 @@ theorem succProbability_schnorrDirectGame_le_ideal (setup : ℕ → PMF F.Desc) 
       ((F.schnorrWordSigma_specialSoundness d (hkq d hd)).specialSoundOn
         (SigmaProtocol.schnorrKeyGen (F.generator d)))
       (A.toImpersonator n d (k n))
-    have how : SigmaProtocol.oneWayGame (SigmaProtocol.schnorrKeyGen (F.generator d))
-        (fun α u => α • F.generator d = u)
-        ((A.toImpersonator n d (k n)).rewind (F.schnorrWordExtract d)) = dl d := by
-      simp only [dl, SigmaProtocol.oneWayGame, SigmaProtocol.schnorrKeyGen, dlExperiment,
-        discreteLogAdversary, SigmaProtocol.Impersonator.rewind, SchnorrImpersonator.rewind,
-        SchnorrImpersonator.toImpersonator, schnorrWordExtract, BitString.eval_sampleList,
-        BitString.uniformList, ProbComp.eval_uniform, ofBits_bits,
-        (F.smul_generator_injective d).eq_iff, pmf_norm]
-    rw [how] at h
-    simpa only [g, Game.coe_succProbability, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Nat.cast_pow, Nat.cast_ofNat, one_mul] using h
+    rw [oneWayGame_eq] at h
+    simpa only [g, dl, Game.coe_succProbability, Fintype.card_fun, Fintype.card_bool,
+      Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, one_mul] using h
   have hsum {f : F.Desc → ℝ} (h0 : ∀ d, 0 ≤ f d) (h1 : ∀ d, f d ≤ 1) :
       Summable fun d => ((setup n) d).toReal * f d :=
     (Probability.PMF.summable_toReal (setup n)).of_nonneg_of_le
