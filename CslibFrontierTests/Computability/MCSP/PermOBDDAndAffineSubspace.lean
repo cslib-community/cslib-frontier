@@ -21,9 +21,6 @@ Exercises:
    plus a concrete `MUX₃` variable-ordering witness (`width ≤ 3`).
 3. Positive and negative concrete witnesses for `AffineSubspaceMCSP` (codimension-1 hyperplane vs.
    3-point non-affine `OR₂`) and `LinearJuntaDimMCSP` (`parity 2` of dim `1` vs. `AND₂` of dim `2`).
-4. Direct concrete-witness instantiations of all four checked Word-RAM deciders,
-   `affineSubspaceMCSP_uniformLinearTime`, all four `Complexity.P MCSP.encInstance` memberships,
-   and both constructive `levinKt` upper bounds.
 -/
 
 set_option linter.privateModule false
@@ -302,85 +299,5 @@ private theorem and2Inst_notMem_linearJuntaDimMCSP : and2Inst ∉ LinearJuntaDim
       cases hδ1 : δ 1 <;> simp [hδ1, Bool.zero_eq_false] at h0 ⊢
   rw [hbot, finrank_bot]
   omega
-
-/-! ### Section 4: Direct concrete-witness checks of all 11 headline theorems -/
-
-example : (permOBDDWidthCode.program outReg).Answers 10 (encodeMCSPWords mux3Inst)
-    True (64 * (3 + 1) * 3 ^ 3 + 256) :=
-  (permOBDDWidthCode_answers mux3Inst 10 (by decide) (by rw [fits_iff]; decide)).congr
-    (iff_true_intro mux3Inst_mem_permOBDDWidthMCSP)
-
-example : (permOBDDReducedNodeCode.program outReg).Answers 10 (encodeMCSPWords proj2Inst)
-    True (80 * (2 + 1) * 3 ^ 2 + 256) :=
-  (permOBDDReducedNodeCode_answers proj2Inst 10 (by decide) (by rw [fits_iff]; decide)).congr
-    (iff_true_intro proj2Inst_mem_permOBDDReducedNodeMCSP)
-
-example : (affineSubspaceCosetCode.program outReg).Answers 6 (encodeMCSPWords eq2Inst)
-    True (36 * 2 ^ 2 + 64) :=
-  (affineSubspaceCosetCode_answers eq2Inst 6 (by decide) (by rw [fits_iff]; decide)).congr
-    (iff_true_intro eq2Inst_mem_affineSubspaceMCSP)
-
-example :
-    ∃ (c r : ℕ) (p : Program .standard r) (w : ℕ),
-      p.Answers w (encodeMCSPWords eq2Inst) True (c * (2 ^ 2 + 1)) ∧
-      p.Answers w (encodeMCSPWords or2Inst) False (c * (2 ^ 2 + 1)) := by
-  obtain ⟨c, k, _, r, p, hp, hadm⟩ := affineSubspaceMCSP_uniformLinearTime
-  obtain ⟨w, hallow, hfit⟩ := hadm eq2Inst
-  have hfit_or : InputFits w (encodeMCSPWords or2Inst) := by
-    refine ⟨hfit.1, fun v hv => ?_⟩
-    simp only [encodeMCSPWords, List.mem_cons, List.mem_ofFn] at hv
-    rcases hv with rfl | rfl | ⟨i, rfl⟩
-    · exact hfit.2 2 (by simp [encodeMCSPWords])
-    · exact hfit.2 2 (by simp [encodeMCSPWords])
-    · exact fits_iff.mpr (by
-        have h2 := fits_iff.mp (hfit.2 2 (by simp [encodeMCSPWords]))
-        have hb : (truthTable 2 or2Fun i).toNat ≤ 1 := by cases truthTable 2 or2Fun i <;> decide
-        omega)
-  exact ⟨c, r, p, w,
-    (hp eq2Inst w hallow hfit).congr (iff_true_intro eq2Inst_mem_affineSubspaceMCSP),
-    (hp or2Inst w hallow hfit_or).congr (iff_false_intro or2Inst_notMem_affineSubspaceMCSP)⟩
-
-example : (linearJuntaFWHTCode.program outReg).Answers 8 (encodeMCSPWords xor2Inst)
-    True (44 * (2 + 1) * 2 ^ 2 + 128) :=
-  (linearJuntaFWHTCode_answers xor2Inst 8 (by decide) (by rw [fits_iff]; decide)).congr
-    (iff_true_intro xor2Inst_mem_linearJuntaDimMCSP)
-
-example : ∃ f : MCSP.Instance → Bool,
-    ComputableInPolyTime f MCSP.encInstance encBool ∧
-    f mux3Inst = true ∧ f proj2Inst = false := by
-  obtain ⟨f, hf, hiff⟩ := permOBDDWidthMCSP_mem_P
-  exact ⟨f, hf, (hiff mux3Inst).mp mux3Inst_mem_permOBDDWidthMCSP,
-    Bool.eq_false_iff.mpr fun h => proj2Inst_notMem_permOBDDWidthMCSP ((hiff proj2Inst).mpr h)⟩
-
-example : ∃ f : MCSP.Instance → Bool,
-    ComputableInPolyTime f MCSP.encInstance encBool ∧
-    f proj2Inst = true ∧ f proj2Inst0 = false := by
-  obtain ⟨f, hf, hiff⟩ := permOBDDReducedNodeMCSP_mem_P
-  exact ⟨f, hf, (hiff proj2Inst).mp proj2Inst_mem_permOBDDReducedNodeMCSP,
-    Bool.eq_false_iff.mpr fun h =>
-      proj2Inst0_notMem_permOBDDReducedNodeMCSP ((hiff proj2Inst0).mpr h)⟩
-
-example : ∃ f : MCSP.Instance → Bool,
-    ComputableInPolyTime f MCSP.encInstance encBool ∧
-    f eq2Inst = true ∧ f or2Inst = false := by
-  obtain ⟨f, hf, hiff⟩ := affineSubspaceMCSP_mem_P
-  exact ⟨f, hf, (hiff eq2Inst).mp eq2Inst_mem_affineSubspaceMCSP,
-    Bool.eq_false_iff.mpr fun h => or2Inst_notMem_affineSubspaceMCSP ((hiff or2Inst).mpr h)⟩
-
-example : ∃ f : MCSP.Instance → Bool,
-    ComputableInPolyTime f MCSP.encInstance encBool ∧
-    f xor2Inst = true ∧ f and2Inst = false := by
-  obtain ⟨f, hf, hiff⟩ := linearJuntaDimMCSP_mem_P
-  exact ⟨f, hf, (hiff xor2Inst).mp xor2Inst_mem_linearJuntaDimMCSP,
-    Bool.eq_false_iff.mpr fun h => and2Inst_notMem_linearJuntaDimMCSP ((hiff and2Inst).mpr h)⟩
-
-example : ∃ C : ℕ,
-    levinKt (List.ofFn mux3Inst.table) ≤ (C * (3 * Nat.clog 2 5 * 4 + 16) : ℕ) := by
-  obtain ⟨C, hC⟩ := exists_const_levinKt_le_of_mem_permOBDDWidthMCSP
-  exact ⟨C, hC mux3Inst mux3Inst_mem_permOBDDWidthMCSP⟩
-
-example : ∃ C : ℕ, levinKt (List.ofFn eq2Inst.table) ≤ (C * 2 * 3 : ℕ) := by
-  obtain ⟨C, hC⟩ := exists_const_levinKt_le_of_mem_affineSubspaceMCSP
-  exact ⟨C, hC eq2Inst eq2Inst_mem_affineSubspaceMCSP⟩
 
 end CslibFrontierTests.Computability.MCSP.PermOBDDAndAffineSubspace

@@ -94,20 +94,6 @@ private def stitchGraph (N M s t : ℕ) (hs : s < N) (ht : t < N) (g : ℕ → �
   s := ⟨s, Nat.lt_of_lt_of_le hs (Nat.le_add_right N _)⟩
   t := ⟨t, Nat.lt_of_lt_of_le ht (Nat.le_add_right N _)⟩
 
-private theorem stitchGraph_matrix_eq (N M s t : ℕ) (hs : s < N) (ht : t < N)
-    (g : ℕ → ℕ → STCONInstance) :
-    (stitchGraph N M s t hs ht g).matrix =
-      (List.range ((N + N * N * M) * (N + N * N * M))).map fun k =>
-        stitchEdge N M g (k / (N + N * N * M)) (k % (N + N * N * M)) := by
-  refine List.ext_getElem (by simp [stitchGraph]) fun k hk₁ _ => ?_
-  have hpos : 0 < N + N * N * M := by omega
-  have hk : k < (N + N * N * M) * (N + N * N * M) := by simpa [stitchGraph] using hk₁
-  have hdiv : k / (N + N * N * M) < N + N * N * M := Nat.div_lt_of_lt_mul hk
-  have hmod : k % (N + N * N * M) < N + N * N * M := Nat.mod_lt k hpos
-  rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ false hk₁]
-  have hget := (stitchGraph N M s t hs ht g).getD_matrix ⟨_, hdiv⟩ ⟨_, hmod⟩
-  simpa only [stitchGraph, Nat.div_add_mod'] using hget
-
 private theorem reflTransGen_of_stitchGraph_mem_STCON {N M s t : ℕ} {hs : s < N} {ht : t < N}
     {g : ℕ → ℕ → STCONInstance} (h : stitchGraph N M s t hs ht g ∈ STCON) :
     Relation.ReflTransGen (fun u v => u < N ∧ v < N ∧ g u v ∈ STCON) s t := by
@@ -247,7 +233,8 @@ private theorem computableInLogSpace_stitchOrNo {α : Type} {encA : α ↪ List 
       List.append_assoc, List.cons_append, List.nil_append, total]
     exact congrArg (fun m => List.replicate (N a + N a * N a * M a) true ++
       false :: (List.replicate (s a) true ++ false :: (List.replicate (t a) true ++ false :: m)))
-      (stitchGraph_matrix_eq (N a) (M a) (s a) (t a) hst.1 hst.2 fun u v => g (a, u, v))
+      ((stitchGraph (N a) (M a) (s a) (t a) hst.1 hst.2 fun u v => g (a, u, v)).matrix_eq_map_range
+        (stitchEdge (N a) (M a) fun u v => g (a, u, v)) fun _ _ => rfl)
   · have hfalse : (decide (s a < N a) && decide (t a < N a)) = false := by
       rw [Bool.and_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not]
       tauto

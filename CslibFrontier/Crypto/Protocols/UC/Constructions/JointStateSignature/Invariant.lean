@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Defs
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # The simulation relation of the joint-state signature construction
@@ -367,8 +368,7 @@ private theorem SideRel.update {C : Finset (Fin 2)} {i : Fin 2} {V : JucSide m} 
     by_cases hj : j' = j
     · rw [hj, Function.update_self, Function.update_self]
       exact hs
-    · rw [Function.update_of_ne hj, Function.update_of_ne hj]
-      exact h.slots j'
+    · update_simp using h.slots j'
   · have hb := h.busy a hC ha
     have hu' : (Function.update V.slots j v a).unanswered i = (V.slots a).unanswered i := by
       by_cases hj : a = j
@@ -422,14 +422,12 @@ theorem JucRel.party {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
     by_cases hj : j' = j
     · rw [hj, Function.update_self]
       exact (h.copy j).onInput i x
-    · rw [Function.update_of_ne hj]
-      exact h.copy j'
+    · update_simp using h.copy j'
   · rw [hcopy]
     by_cases hj : j' = j
     · rw [hj, Function.update_self]
       exact hk
-    · rw [Function.update_of_ne hj]
-      exact h.keys j'
+    · update_simp using h.keys j'
   · rw [hcopy]
     by_cases hi : i' = i
     · rw [hi, hview]
@@ -578,8 +576,7 @@ private theorem JucRel.registerKey {C : Finset (Fin 2)} {s : JucState m} {e : Si
       exact ⟨hc' ▸ (h.copy j).inv.onBackdoor (.deliverKeyGen pk), (h.copy j).corrupt,
         fun pk' hk' => (Option.some.inj hk') ▸ hvk, (h.copy j).signed, (h.copy j).tagged,
         (h.copy j).settled⟩
-    · rw [Function.update_of_ne hj]
-      exact h.copy j'
+    · update_simp using h.copy j'
   · rw [hcopy]
     by_cases hj : j' = j
     · rw [hj, Function.update_self]
@@ -587,8 +584,7 @@ private theorem JucRel.registerKey {C : Finset (Fin 2)} {s : JucState m} {e : Si
       rw [Function.update_self]
     · rw [Function.update_of_ne hj]
       change _ = Function.update s.keys j (some pk) j'
-      rw [Function.update_of_ne hj]
-      exact h.keys j'
+      update_simp using h.keys j'
   · rw [hcopy]
     by_cases hi : i' = 0
     · rw [hi, hview]

@@ -42,16 +42,19 @@ register_result "circuit-imbalance-duality-and-tardos-rounding" where
     Dadush–Huiberts–Natura–Végh (2024)."
 
 register_result "gram-bareiss-kernel-projection-wordram" where
-  title := "Exact unweighted Gram–Bareiss kernel projection in O((m + n)³) word-RAM instructions"
+  title := "Exact unweighted Gram–Bareiss kernel projection in O((m + n)³) instructions on \
+    Θ((m + n)(L + log(m + n)))-bit words"
   topic := "combinatorial optimization"
   sources := [
     { paper := Tardos1986, theorem := unverified, locator := unverified },
     { paper := Schrijver1986, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Algorithms.WordRAM.LinearProgramming.bareissKernelProjectCode_not_readsWidth,
-    Cslib.Algorithms.WordRAM.LinearProgramming.bareissKernelProjectCode_isRandFree,
     Cslib.Algorithms.WordRAM.LinearProgramming.bareissKernelProjectCode_execWithin
+  ]
+  corollaries := [
+    Cslib.Algorithms.WordRAM.LinearProgramming.bareissKernelProjectCode_not_readsWidth,
+    Cslib.Algorithms.WordRAM.LinearProgramming.bareissKernelProjectCode_isRandFree
   ]
   review := .recorded
   scope := "Width-blind deterministic Basis.standard Word-RAM subroutine computing an exact \

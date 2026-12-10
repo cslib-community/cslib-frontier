@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.Complex.ExponentialBounds
+import CslibFrontier.Tactic.RealLog
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Defs
@@ -56,12 +56,7 @@ namespace Cslib.Circuits.Monotone.RealWPluck
 private theorem nat_le_real_logb2_of_pow_le {n m : ℕ} (h : 2 ^ n ≤ m) :
     (n : ℝ) ≤ Real.logb 2 (m : ℝ) := by
   have hpow : (2 : ℝ) ^ n ≤ (m : ℝ) := by exact_mod_cast h
-  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
-  unfold Real.logb
-  rw [le_div_iff₀ hlog2]
-  have hlog := Real.log_le_log (by positivity) hpow
-  rw [Real.log_pow] at hlog
-  linarith
+  real_log [Real.logb, hpow]
 
 private theorem eventually_hrL_hrB_le_logb2 (k : ℕ) (A α : ℝ) (hα : 0 < α) :
     ∃ M₀ : ℕ, ∀ m ≥ M₀,
@@ -190,21 +185,14 @@ private theorem sqrt_hrK_eq {k : ℕ} (hk : 2 ≤ k) :
       · exact ⟨m * (m + m - 1), by ring⟩
       · exact ⟨(2 * m + 1) * m, by rw [Nat.add_sub_cancel]; ring⟩
     exact Nat.mul_div_cancel' h2
-  have hpow_sq : ((2 : ℝ) ^ ((k * (k - 1) : ℝ) / 4)) ^ 2 = (2 : ℝ) ^ (k * (k - 1) / 2) := by
-    rw [← Real.rpow_natCast ((2 : ℝ) ^ _), ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2),
-      ← Real.rpow_natCast (2 : ℝ) (k * (k - 1) / 2)]
-    congr 1
-    have hnat : ((2 * (k * (k - 1) / 2) : ℕ) : ℝ) = ((k * (k - 1) : ℕ) : ℝ) := by
-      exact_mod_cast heven
-    rw [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ k),
-      Nat.cast_one] at hnat
-    linarith only [hnat]
-  rw [Real.sqrt_eq_iff_eq_sq (by positivity) (by positivity)]
-  calc 48 * (k : ℝ) * (2 : ℝ) ^ (k * (k - 1) / 2)
-      = 16 * (3 * (k : ℝ)) * ((2 : ℝ) ^ ((k * (k - 1) : ℝ) / 4)) ^ 2 := by rw [hpow_sq]; ring
-    _ = 16 * (Real.sqrt (3 * (k : ℝ))) ^ 2 * ((2 : ℝ) ^ ((k * (k - 1) : ℝ) / 4)) ^ 2 := by
-        rw [Real.sq_sqrt (by positivity)]
-    _ = (4 * Real.sqrt (3 * (k : ℝ)) * (2 : ℝ) ^ ((k * (k - 1) : ℝ) / 4)) ^ 2 := by ring
+  have hnat : ((2 * (k * (k - 1) / 2) : ℕ) : ℝ) = ((k * (k - 1) : ℕ) : ℝ) := by
+    exact_mod_cast heven
+  rw [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ k),
+    Nat.cast_one] at hnat
+  have hk_pos : (0 : ℝ) < k := by positivity
+  have hdiv : ((k * (k - 1) / 2 : ℕ) : ℝ) = (k : ℝ) * ((k : ℝ) - 1) / 2 := by linarith
+  rw [← Real.rpow_natCast, hdiv]
+  real_log
 
 /-- From the asymptotic upper bound on `hrN k (ℓ + 1)`, derive the linear lower bound
 `(C_k / (1 + α)) · (√N / log_2 N) ≤ 2 ℓ + 2`. -/
@@ -222,11 +210,7 @@ private theorem harnikRaz_two_ell_lower_bound {k N : ℕ} (hk : 2 ≤ k) (hN2 : 
     exact_mod_cast le_trans (hrN_ge_sq_succ hk (by omega)) hN_ℓ_le
   have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
   have hlog_cmp : 2 * Real.logb 2 ((ℓ + 1 : ℕ) : ℝ) ≤ Real.logb 2 (N : ℝ) := by
-    unfold Real.logb
-    have h1 := Real.log_le_log (by positivity) hsq_le_N
-    rw [Real.log_pow, Nat.cast_ofNat] at h1
-    rw [← mul_div_assoc]
-    exact div_le_div_of_nonneg_right h1 (le_of_lt hlog2)
+    real_log [Real.logb, hsq_le_N]
   have hlog_ell_nonneg : 0 ≤ Real.logb 2 ((ℓ + 1 : ℕ) : ℝ) :=
     div_nonneg (Real.log_nonneg (by exact_mod_cast (by omega : 1 ≤ ℓ + 1))) (le_of_lt hlog2)
   have hlog_sq :
@@ -249,18 +233,10 @@ private theorem harnikRaz_two_ell_lower_bound {k N : ℕ} (hk : 2 ≤ k) (hN2 : 
           ring
   have hlogN_pos : 0 < Real.logb 2 (N : ℝ) :=
     div_pos (Real.log_pos (by exact_mod_cast (by omega : 1 < N))) hlog2
+  have hN_pos : (0 : ℝ) < N := by positivity
   have hsqrtN :
       Real.sqrt (N : ℝ) ≤ Real.sqrt K * (1 + α) * ((ℓ + 1 : ℕ) : ℝ) * Real.logb 2 (N : ℝ) := by
-    calc Real.sqrt (N : ℝ)
-        ≤ Real.sqrt ((Real.sqrt K * (1 + α) * ((ℓ + 1 : ℕ) : ℝ) * Real.logb 2 (N : ℝ)) ^ 2) := by
-          apply Real.sqrt_le_sqrt
-          have hsqK : (Real.sqrt K) ^ 2 = K := Real.sq_sqrt (le_of_lt hK_pos)
-          calc (N : ℝ) ≤ K * (1 + α) ^ 2 * ((ℓ + 1 : ℕ) : ℝ) ^ 2 * (Real.logb 2 (N : ℝ)) ^ 2 :=
-                hN_ub
-            _ = (Real.sqrt K * (1 + α) * ((ℓ + 1 : ℕ) : ℝ) * Real.logb 2 (N : ℝ)) ^ 2 := by
-                rw [mul_pow, mul_pow, mul_pow, hsqK]
-      _ = Real.sqrt K * (1 + α) * ((ℓ + 1 : ℕ) : ℝ) * Real.logb 2 (N : ℝ) :=
-          Real.sqrt_sq (by positivity)
+    real_log [hN_ub]
   have h2_div_sqrtK : 2 / Real.sqrt K = C_k := by
     rw [sqrt_hrK_eq hk]
     dsimp only [C_k]
@@ -322,10 +298,7 @@ theorem harnikRaz_asymptotic_logb2_lb {k : ℕ} (hk : 2 ≤ k) {δ ε : ℝ} (h�
       field_simp [show ε / 2 ≠ 0 by linarith only [hε]]
     linarith only [h1, h2]
   have hlogb_val : Real.logb 2 (δ * (4 : ℝ) ^ ℓ) = Real.logb 2 δ + 2 * (ℓ : ℝ) := by
-    unfold Real.logb
-    rw [Real.log_mul (ne_of_gt hδ) (by positivity), Real.log_pow, add_div, Real.log_four_eq]
-    congr 1
-    field_simp [ne_of_gt hlog2]
+    real_log [Real.logb]
   have habs_δ : -Real.logb 2 δ ≤ |Real.logb 2 δ| := neg_le_abs _
   have hlogN_pos : 0 < Real.logb 2 (N : ℝ) :=
     div_pos (Real.log_pos (by exact_mod_cast (by omega : 1 < N))) hlog2
@@ -393,19 +366,7 @@ theorem harnikRaz_asymptotic_kary_lb :
   refine ⟨fun _ hk _ _ hδ hε => harnikRaz_asymptotic_kary_pair hk hδ hε, fun δ ε hδ hε => ?_⟩
   have hconst2 :
       2 * Real.sqrt (3 * ((2 : ℕ) : ℝ)) * (2 : ℝ) ^ ((((2 : ℕ) : ℝ) * (((2 : ℕ) : ℝ) - 1)) / 4) =
-        4 * Real.sqrt 3 := by
-    rw [show ((((2 : ℕ) : ℝ) * (((2 : ℕ) : ℝ) - 1)) / 4) = (1 : ℝ) / 2 by norm_num,
-      ← Real.sqrt_eq_rpow]
-    have h2 : Real.sqrt (3 * ((2 : ℕ) : ℝ)) = Real.sqrt 3 * Real.sqrt 2 := by
-      rw [← Real.sqrt_mul (by norm_num)]
-      norm_num
-    rw [h2]
-    have hsq : Real.sqrt 2 * Real.sqrt 2 = 2 := Real.mul_self_sqrt (by norm_num)
-    calc 2 * (Real.sqrt 3 * Real.sqrt 2) * Real.sqrt 2
-        = 2 * Real.sqrt 3 * (Real.sqrt 2 * Real.sqrt 2) := by ring
-      _ = 4 * Real.sqrt 3 := by
-          rw [hsq]
-          ring
+        4 * Real.sqrt 3 := by real_log
   have h2a := harnikRaz_asymptotic_kary_pair (k := 2) le_rfl hδ hε
   have h2b := harnikRaz_asymptotic_kary_pair (k := 2) le_rfl (δ := 1) (ε := 2 * ε)
     (by norm_num) (by linarith)
@@ -413,10 +374,7 @@ theorem harnikRaz_asymptotic_kary_lb :
   rw [hconst2] at hNa hNb
   refine ⟨hNa.left, hNa.right, ?_⟩
   have hlog_half : Real.logb 2 ((2 : ℝ) ^ hrEll 2 N) =
-      (1 / 2 : ℝ) * Real.logb 2 (1 * (4 : ℝ) ^ hrEll 2 N) := by
-    unfold Real.logb
-    rw [one_mul, Real.log_pow, Real.log_pow, Real.log_four_eq]
-    ring
+      (1 / 2 : ℝ) * Real.logb 2 (1 * (4 : ℝ) ^ hrEll 2 N) := by real_log [Real.logb]
   rw [hlog_half]
   have hmul := mul_le_mul_of_nonneg_left hNb.left (by norm_num : (0 : ℝ) ≤ 1 / 2)
   have hlhs :

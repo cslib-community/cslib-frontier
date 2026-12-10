@@ -2474,7 +2474,10 @@ register_result "magnification" where
     2^n-bit truth tables in standard binary order has De Morgan circuits of size \
     2^n·c·(n + s(n) + 1)^c, counting all operation gates. Hence if for some k and every c > 0 \
     some 2^n-bit slice of MCSP[n^k] needs more than 2^n·c·(n + 1)^c gates, then NP ⊄ P/poly \
-    and P ≠ NP. Size-only lower-bound hypothesis."
+    and P ≠ NP. Relative to McKay–Murray–Williams Theorem 1.4 (third bullet), this assumes a \
+    stronger lower-bound hypothesis: decision MCSP[s] (with no oracle, A = ∅) rather than \
+    search-MCSP^A[s], and a size-only lower bound rather than a simultaneous size-and-depth \
+    lower bound."
 
 register_result "gap-mcsp-magnification" where
   title := "Oliveira–Pich–Santhanam: N^(1+ε) lower bounds for Gap-MCSP imply NP ⊄ P/poly"
@@ -2551,9 +2554,10 @@ register_result "depth-five-imm-upper" where
   scope := "Over every commutative semiring and for every n ≥ 2, some syntactically \
     homogeneous ΣΠΣΠΣ circuit computes IMM_{n,n} as a formal polynomial with at most \
     n^(√n + 4) lower product, middle sum and upper product gates; for n ≤ r·t the exact count \
-    is r·n^(t+1) + r·n² + n^(r+1). Normalized model Cslib.Circuits.DepthFive.Circuit: leaves \
-    and bottom sums are not counted, and there are n^(r+1) upper products where the source \
-    has n^(r-1). With depth-five-imm the size is n^Θ(√n) over characteristic zero."
+    is r·n^(t+1) + r·n² + n^(r+1). Normalized model Cslib.Circuits.DepthFive.Circuit: leaves, \
+    bottom sums, and the output gate are not counted, and there are n^(r+1) upper products \
+    where the source has n^(r-1). With depth-five-imm the size is n^Θ(√n) over \
+    characteristic zero."
 
 register_result "hitting-set-derivative-closed" where
   title := "Polynomial hitting sets for small partial-derivative spaces"
@@ -5420,8 +5424,8 @@ register_result "unique-games-perfect-completeness" where
     under Graph.encoding (encPi (encFinEnum (Fin L))), the encoding of UniqueGamesConjecture. \
     For 0 < L, label propagation over List.finRange L is certified by reading the final \
     table directly without constructing ℕ → Fin L closures at runtime. For L = 0, Fin 0 is \
-    empty so every unique game vacuously has unsatVal = 0 and GapUniqueGames (Fin 0) 1 s \
-    has no no-instances, while no graph is satisfiable. This fixes L rather than taking it \
+    empty so every graph has unsatVal = 1 (satisfaction value 0), GapUniqueGames (Fin 0) 1 s \
+    has no yes-instances, and no graph is satisfiable. This fixes L rather than taking it \
     as part of the input."
 
 register_result "gap-two-csp-boolean-promise-p" where
@@ -7981,9 +7985,7 @@ register_result "leftover-hash-secure-kdf" where
     lower bound qMin with 1/qMin negligible has such a KDF. linearHashKDF is polynomial time \
     whenever ℓ and b are (computableInPolyTime_linearHashKDF). DDH.withSeed, in the same \
     module, transfers DDH to the seeded family when the seed length is polynomial time; it has \
-    no counterpart in the book and is not listed. The hashed ElGamal corollary \
-    DDH.negligible_hashedElGamalCPAGame_ideal_linearHashKDF draws its exponents exactly and is \
-    a step, not part of this entry."
+    no counterpart in the book and is not listed."
 
 register_result "cramer-shoup-ddh-cca" where
   title := "Multiplicative Cramer–Shoup is CCA secure under DDH and a collision-resistant hash"
@@ -7996,8 +7998,7 @@ register_result "cramer-shoup-ddh-cca" where
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2ADOn_cramerShoup_bitStringAD,
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2MultiOn_cramerShoup
+    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup
   ]
   scope := "The scheme E_MCS of the exercise (v = β·g, w = β·u, e = β·h + m, \
     ρ = H'(v, w, e, ad), z' = β·(h₁ + ρ·h₂), in additive notation) over a decodable prime-order \
@@ -8028,7 +8029,7 @@ register_result "cramer-shoup-ddh-cca" where
     form without associated data (Definition 12.2, p. 468, ad = []); \
     indcca2InterleavedOn_cramerShoup is CCA security with adaptively interleaved challenge and \
     decryption queries (Attack Game 12.1 and Definition 12.1, pp. 467–468), without associated \
-    data; indcca2MultiOn_cramerShoup is its restriction to one batch of challenges. A decryption \
+    data. A decryption \
     query on a challenge ciphertext (with its associated data) is answered as a rejection, \
     where the source forbids it. The proof follows Theorem 12.9 for the hybrid scheme E_CS of \
     Section 12.5.3, which is not formalized. Asymptotic; no concrete bound is stated."
@@ -13066,7 +13067,7 @@ register_result "azuma-hoeffding-seq-process" where
     c k : ℝ), the library's one-step centered Hoeffding bound supplies Azuma's conditional [G] \
     factor with parameter c k / 2, and nonpositive supermartingale drift yields the s ≥ 0 moment \
     bound (with submartingale and martingale fixed-time tails derived from it). Covers all ε ≥ 0 \
-    (including ∑ k < n, c k ^ 2 = 0, where division by zero in ℝ gives exp 0 = 1); general \
+    with positive total squared step width 0 < ∑ k ∈ Finset.range n, c k ^ 2; general \
     measure-theoretic filtrations and predictable random step widths without a deterministic \
     envelope c k are not covered. Source check: outside-fleet agent scan check \
     (reviewer-codex-edemaine) of Azuma (1967) J-STAGE scan and Hoeffding (1963) JSTOR PDF \

@@ -400,7 +400,8 @@ theorem EXPWithOracle_subset_NEXPWithOracle (A : Set (List Bool)) (enc : α ↪ 
 to exponential length. -/
 theorem NPWithOracle_subset_NEXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     NPWithOracle A enc ⊆ NEXPWithOracle A enc := by
-  rintro L ⟨p, V, hV, hVer⟩
+  intro L hL
+  obtain ⟨p, V, hV, hVer⟩ := mem_NPWithOracle.1 hL
   let trim (aw : α × List Bool) : α × List Bool :=
     (aw.1, aw.2.take (p.eval (enc aw.1).length))
   have htrim : ComputableInPolyTime trim (encProd enc encBits) (encProd enc encBits) := by

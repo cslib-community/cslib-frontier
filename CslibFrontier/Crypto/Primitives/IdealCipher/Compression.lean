@@ -406,31 +406,6 @@ private theorem toOuterMeasure_bad_forgetfulAnswer_step {Key Block : Type}
       rw [Cslib.RandomPermutation.forgetfulAnswer_inverse_of_none hlook, PMF.map_comp]
       exact hle_sum (fun x => y + x) (fun x => (x, y)) (add_right_injective y) (fun _ => rfl)
 
-private theorem forgetfulAnswer_size_grow {Key Block : Type}
-    [DecidableEq Key] [Fintype Key] [DecidableEq Block] [Fintype Block] [Nonempty Block]
-    (q : Query Key Block) (st : Key → Cslib.RandomPermutation.Cache Block)
-    (x : Block × (Key → Cslib.RandomPermutation.Cache Block))
-    (hmem : x ∈ (forgetfulAnswer q st).support) :
-    ∑ k : Key, (x.2 k).length ≤ (∑ k : Key, (st k).length) + 1 := by
-  rcases x with ⟨a, st'⟩
-  supp_cases hmem [forgetfulAnswer] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
-  have hc_len : c.length ≤ (st q.1).length + 1 := by
-    rcases Cslib.RandomPermutation.mem_support_forgetfulAnswer hbc with ⟨-, hc⟩ | ⟨-, hc⟩ <;>
-      dsimp only at hc <;> simp [hc]
-  have hsum1 : ∑ k : Key, (Function.update st q.1 c k).length =
-      c.length + ∑ k ∈ Finset.univ.erase q.1, (st k).length := by
-    rw [← Finset.add_sum_erase Finset.univ
-      (fun k => (Function.update st q.1 c k).length) (Finset.mem_univ q.1)]
-    simp only [Function.update_self]
-    congr 1
-    refine Finset.sum_congr rfl fun k hk => ?_
-    simp [Function.update_of_ne (Finset.mem_erase.mp hk).1]
-  have hsum2 : ∑ k : Key, (st k).length =
-      (st q.1).length + ∑ k ∈ Finset.univ.erase q.1, (st k).length :=
-    (Finset.add_sum_erase Finset.univ (fun k => (st k).length) (Finset.mem_univ q.1)).symm
-  dsimp only
-  omega
-
 private theorem forgetful_daviesMeyer_collision_le {Key Block : Type}
     [DecidableEq Key] [Finite Key] [DecidableEq Block] [Fintype Block] [Nonempty Block]
     [AddGroup Block] {A : OracleComp (Spec Key Block) ((Key × Block) × (Key × Block))} {Q : ℕ}
@@ -446,7 +421,7 @@ private theorem forgetful_daviesMeyer_collision_le {Key Block : Type}
     (fun st : Key → Cslib.RandomPermutation.Cache Block => ∑ k : Key, (st k).length)
     (Fintype.card Block : ℝ≥0∞)⁻¹
     (fun q st hst => toOuterMeasure_bad_forgetfulAnswer_step q st hst)
-    (fun q st _ x hmem _ => forgetfulAnswer_size_grow q st x hmem)
+    (fun q st _ x hmem _ => sum_length_le_of_mem_support_forgetfulAnswer q st x hmem)
     hQ_prog not_hasDMCollision_nil
   have h_len0 : ∑ _k : Key, ([] : Cslib.RandomPermutation.Cache Block).length = 0 := by simp
   rw [h_len0, mul_zero, zero_add] at hbad

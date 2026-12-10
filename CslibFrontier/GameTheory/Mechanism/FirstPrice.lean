@@ -38,11 +38,12 @@ standard generalization of that example. We derive it with Hartline's method of 
 equivalence (§2.8) and do not quote it from a source.
 
 The proof of the equilibrium goes through the characterization `Mechanism.isBayesNash_iff` of
-`CslibFrontier.GameTheory.Mechanism.Bayesian`. Under `β` a bid `z` wins with probability
-`min(z / c, 1)^(n − 1)` where `c = (n − 1) / n` (`FirstPrice.interimAllocation_uniformBid`), so the
-interim allocation of the type `v` is `v^(n − 1)`: monotone, and its payment `β(v) v^(n − 1)` is the
-payment identity's `v^n − ∫₀^v z^(n − 1) dz`. Bids above `c` are dominated by the bid `c`, which
-also wins for sure (Example 2.8.1 (v)(b) for `n = 2`).
+`CslibFrontier.GameTheory.Mechanism.Bayesian`. Under `β` (for `n ≥ 2`) a bid `z` wins with
+probability `min(z / c, 1)^(n − 1)` where `c = (n − 1) / n`
+(`FirstPrice.interimAllocation_uniformBid`), so the interim allocation of the type `v` is
+`v^(n − 1)`: monotone, and its payment `β(v) v^(n − 1)` is the payment identity's
+`v^n − ∫₀^v z^(n − 1) dz`. Bids above `c` are dominated by the bid `c`, which also wins for sure
+(Example 2.8.1 (v)(b) for `n = 2`).
 
 ## Main definitions
 
@@ -66,8 +67,8 @@ also wins for sure (Example 2.8.1 (v)(b) for `n = 2`).
   first-price equilibrium** ([Hartline2021], §2.9): with `n ≥ 2` i.i.d. bidders, any symmetric
   Bayes–Nash equilibrium that is strictly increasing on `[0, h]` agrees with `equilibriumBid μ n`
   on all of `[0, h]` (no continuity or zero-boundary hypothesis is needed).
-* `SingleParameter.FirstPrice.equilibriumBid_uniform`: on `[0, 1]` for the uniform distribution,
-  `equilibriumBid` specializes to `uniformBid n`.
+* `SingleParameter.FirstPrice.equilibriumBid_uniform`: for `n ≥ 1` bidders on `[0, 1]` under the
+  uniform distribution, `equilibriumBid` specializes to `uniformBid n`.
 * `SingleParameter.FirstPrice.isBayesNash_uniformBid`: for `n` bidders with values uniform on
   `[0, 1]`, all bidding `uniformBid n` is a Bayes–Nash equilibrium.
 * `SingleParameter.FirstPrice.not_isBayesNash_id`: with at least two bidders, truthful bidding is
@@ -129,18 +130,15 @@ private theorem unif_Iio {a : ℝ} (ha : 0 ≤ a) :
 private theorem coeff_pos {n : ℕ} (hn : 2 ≤ n) : 0 < ((n : ℝ) - 1) / n := by
   exact div_pos (by cast_linarith [hn]) (by cast_linarith)
 
-private theorem coeff_nonneg (n : ℕ) : 0 ≤ ((n : ℝ) - 1) / n := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · exact div_nonneg (by cast_linarith [hn]) (Nat.cast_nonneg n)
+private theorem coeff_nonneg {n : ℕ} (hn : 1 ≤ n) : 0 ≤ ((n : ℝ) - 1) / n :=
+  div_nonneg (by cast_linarith [hn]) (Nat.cast_nonneg n)
 
-private theorem coeff_le_one (n : ℕ) : ((n : ℝ) - 1) / n ≤ 1 := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · rw [div_le_one (by exact_mod_cast hn)]; linarith
+private theorem coeff_le_one {n : ℕ} (hn : 1 ≤ n) : ((n : ℝ) - 1) / n ≤ 1 := by
+  rw [div_le_one (by exact_mod_cast hn)]; linarith
 
-theorem uniformBid_nonneg (n : ℕ) {v : ℝ} (hv : 0 ≤ v) : 0 ≤ uniformBid n v :=
-  mul_nonneg (coeff_nonneg n) hv
+/-- For `n ≥ 1` bidders and `v ≥ 0`, `uniformBid n v ≥ 0`. -/
+theorem uniformBid_nonneg {n : ℕ} (hn : 1 ≤ n) {v : ℝ} (hv : 0 ≤ v) : 0 ≤ uniformBid n v :=
+  mul_nonneg (coeff_nonneg hn) hv
 
 variable [Fintype ι]
 
@@ -155,10 +153,18 @@ theorem interimPayment_eq (μ : ι → Measure ℝ) (β : ι → ℝ → ℝ) (i
     Function.update_self]
   exact integral_const_mul z _
 
+/-- With a single bidder, every bid wins with probability `1`. -/
+private theorem interimAllocation_of_subsingleton [Subsingleton ι] (μ : ι → Measure ℝ)
+    [∀ j, IsProbabilityMeasure (μ j)] (β : ι → ℝ → ℝ) (i : ι) (z : ℝ) :
+    mechanism.interimAllocation μ β i z = 1 := by
+  simp only [Mechanism.interimAllocation, mechanism_allocation]
+  have h1 : (fun v : ι → ℝ => allocation (Function.update (fun j => β j (v j)) i z) i) =
+      fun _ => 1 := funext fun _ => allocation_eq_one_iff.2 (wins_of_subsingleton _ i)
+  rw [h1, integral_const, probReal_univ, one_smul]
+
 /-- Interim allocation of the first-price auction when the other bidders, with values uniform on
-`[0, 1]`, bid the linear strategy `v ↦ c v`. -/
-private theorem interimAllocation_mul (c : ℝ) (hc : 1 < Fintype.card ι → 0 < c) (i : ι) {z : ℝ}
-    (hz : 0 ≤ z) :
+`[0, 1]`, bid the strictly positive linear strategy `v ↦ c v` (`0 < c`). -/
+private theorem interimAllocation_mul {c : ℝ} (hc : 0 < c) (i : ι) {z : ℝ} (hz : 0 ≤ z) :
     mechanism.interimAllocation (fun _ => volume.restrict (Icc (0 : ℝ) 1)) (fun _ v => c * v) i z =
       min (z / c) 1 ^ (Fintype.card ι - 1) := by
   have := unif_isProb
@@ -187,13 +193,12 @@ private theorem interimAllocation_mul (c : ℝ) (hc : 1 < Fintype.card ι → 0 
     exacts [.univ, measurableSet_lt hmc measurable_const, measurableSet_le hmc measurable_const]
   have hsj : ∀ j ≠ i, (volume.restrict (Icc (0 : ℝ) 1)).real (s j) = min (z / c) 1 := by
     intro j hj
-    have hcpos : 0 < c := hc (Fintype.one_lt_card_iff.2 ⟨j, i, hj⟩)
-    have hzc : 0 ≤ z / c := div_nonneg hz hcpos.le
+    have hzc : 0 ≤ z / c := div_nonneg hz hc.le
     have hlo : Iio (z / c) ⊆ s j := fun t ht => by
-      simp only [hs, ite_eq_right hj, mem_Iio, lt_div_iff₀ hcpos] at ht ⊢
+      simp only [hs, ite_eq_right hj, mem_Iio, lt_div_iff₀ hc] at ht ⊢
       split_ifs <;> simp only [mem_ofPred_eq] <;> linarith
     have hhi : s j ⊆ Iic (z / c) := fun t ht => by
-      simp only [hs, ite_eq_right hj, mem_Iic, le_div_iff₀ hcpos] at ht ⊢
+      simp only [hs, ite_eq_right hj, mem_Iic, le_div_iff₀ hc] at ht ⊢
       split_ifs at ht <;> simp only [mem_ofPred_eq] at ht <;> linarith
     exact le_antisymm ((measureReal_mono hhi).trans_eq (unif_Iic hzc))
       ((unif_Iio hzc).symm.trans_le (measureReal_mono hlo))
@@ -205,14 +210,14 @@ private theorem interimAllocation_mul (c : ℝ) (hc : 1 < Fintype.card ι → 0 
       (hsj j (Finset.ne_of_mem_erase hj)), Finset.prod_const,
     Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ]
 
-/-- **Interim allocation** of the first-price auction under `uniformBid`: against `n − 1` bidders
-with values uniform on `[0, 1]` bidding `c v`, `c = (n − 1) / n`, a bid `z ≥ 0` wins with
+/-- **Interim allocation** of the first-price auction under `uniformBid`: for `n ≥ 2` bidders with
+values uniform on `[0, 1]` bidding `c v`, `c = (n − 1) / n > 0`, a bid `z ≥ 0` wins with
 probability `min(z / c, 1)^(n − 1)`. -/
-theorem interimAllocation_uniformBid (i : ι) {z : ℝ} (hz : 0 ≤ z) :
+theorem interimAllocation_uniformBid (hn : 2 ≤ Fintype.card ι) (i : ι) {z : ℝ} (hz : 0 ≤ z) :
     mechanism.interimAllocation (fun _ => volume.restrict (Icc (0 : ℝ) 1))
         (fun _ => uniformBid (Fintype.card ι)) i z =
       min (z / ((Fintype.card ι - 1) / Fintype.card ι)) 1 ^ (Fintype.card ι - 1) :=
-  interimAllocation_mul (((Fintype.card ι : ℝ) - 1) / Fintype.card ι) (fun h => coeff_pos h) i hz
+  interimAllocation_mul (coeff_pos hn) i hz
 
 /-- At a valuation `v ∈ [0, 1]`, the interim allocation under `uniformBid` is `v^(n−1)`, the
 probability that `v` is the highest of `n` uniform values. -/
@@ -220,22 +225,26 @@ theorem interimAllocation_uniformBid_uniformBid (i : ι) {v : ℝ} (hv : v ∈ I
     mechanism.interimAllocation (fun _ => volume.restrict (Icc (0 : ℝ) 1))
         (fun _ => uniformBid (Fintype.card ι)) i (uniformBid (Fintype.card ι) v) =
       v ^ (Fintype.card ι - 1) := by
-  have hn : 0 < Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
-  rw [interimAllocation_uniformBid i (uniformBid_nonneg _ hv.1)]
-  rcases eq_or_lt_of_le (Nat.succ_le_of_lt hn) with h1 | h2
-  · rw [← h1, Nat.sub_self, pow_zero, pow_zero]
-  · rw [uniformBid, mul_div_cancel_left₀ _ (coeff_pos h2).ne', min_eq_left hv.2]
+  have hn : 1 ≤ Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
+  rcases eq_or_lt_of_le hn with h1 | h2
+  · have := unif_isProb
+    have : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.1 h1.symm.le
+    rw [interimAllocation_of_subsingleton, ← h1, Nat.sub_self, pow_zero]
+  · rw [interimAllocation_uniformBid h2 i (uniformBid_nonneg hn hv.1),
+      uniformBid, mul_div_cancel_left₀ _ (coeff_pos h2).ne', min_eq_left hv.2]
 
 /-- A bid of at least `(n − 1) / n` wins for sure against `uniformBid`. -/
 theorem interimAllocation_uniformBid_of_le (i : ι) {z : ℝ}
     (hz : ((Fintype.card ι : ℝ) - 1) / Fintype.card ι ≤ z) :
     mechanism.interimAllocation (fun _ => volume.restrict (Icc (0 : ℝ) 1))
         (fun _ => uniformBid (Fintype.card ι)) i z = 1 := by
-  have hn : 0 < Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
-  rw [interimAllocation_uniformBid i ((coeff_nonneg _).trans hz)]
-  rcases eq_or_lt_of_le (Nat.succ_le_of_lt hn) with h1 | h2
-  · rw [← h1, Nat.sub_self, pow_zero]
-  · rw [min_eq_right ((one_le_div (coeff_pos h2)).2 hz), one_pow]
+  have hn : 1 ≤ Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
+  rcases eq_or_lt_of_le hn with h1 | h2
+  · have := unif_isProb
+    have : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.1 h1.symm.le
+    exact interimAllocation_of_subsingleton _ _ i z
+  · rw [interimAllocation_uniformBid h2 i ((coeff_nonneg hn).trans hz),
+      min_eq_right ((one_le_div (coeff_pos h2)).2 hz), one_pow]
 
 /-- **The first-price equilibrium for uniform values** ([Hartline2021], §2.3 and Example 2.8.1 for
 two bidders). With `n` bidders whose values are independent and uniform on `[0, 1]`, every bidder
@@ -247,7 +256,7 @@ theorem isBayesNash_uniformBid :
   intro i
   have hn : 0 < Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
   have hX := fun v (hv : v ∈ Icc (0 : ℝ) 1) => interimAllocation_uniformBid_uniformBid i hv
-  refine ⟨fun v hv => uniformBid_nonneg _ hv.1, ?_, ?_, ?_⟩
+  refine ⟨fun v hv => uniformBid_nonneg hn hv.1, ?_, ?_, ?_⟩
   · intro w hw v hv hwv
     simp only [hX v hv, hX w hw]
     exact pow_le_pow_left₀ hw.1 hwv _
@@ -282,7 +291,7 @@ theorem not_isBayesNash_id (hn : 1 < Fintype.card ι) :
   obtain ⟨i⟩ : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
   have hX : ∀ z, 0 ≤ z → mechanism.interimAllocation (fun _ => volume.restrict (Icc (0 : ℝ) 1))
       (fun _ v => v) i z = min z 1 ^ (Fintype.card ι - 1) := fun z hz => by
-    simpa only [one_mul, div_one] using interimAllocation_mul (ι := ι) 1 (fun _ => one_pos) i hz
+    simpa only [one_mul, div_one] using interimAllocation_mul (ι := ι) one_pos i hz
   have h := (hM i 1 ⟨zero_le_one, le_rfl⟩).2 (1 / 2) (by norm_num)
   rw [interimPayment_eq, interimPayment_eq, hX _ (by norm_num), hX _ zero_le_one,
     min_eq_left (by norm_num), min_self, one_pow] at h
@@ -298,11 +307,12 @@ theorem integrable_payment_uniformBid (i : ι) :
       (measurable_pi_iff.2 fun j => (measurable_uniformBid _).comp (measurable_pi_apply j))
   refine Integrable.of_bound
     (((measurable_uniformBid _).comp (measurable_pi_apply i)).mul hm).aestronglyMeasurable 1 ?_
+  have hn : 1 ≤ Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
   filter_upwards [ae_mem_box fun _ : ι => hasValueDensity_uniform] with v hv
   have h1 : uniformBid (Fintype.card ι) (v i) ≤ 1 :=
-    (mul_le_of_le_one_left (hv i).1 (coeff_le_one _)).trans (hv i).2
+    (mul_le_of_le_one_left (hv i).1 (coeff_le_one hn)).trans (hv i).2
   rcases allocation_binary (fun j => uniformBid (Fintype.card ι) (v j)) i with h | h <;>
-    simp [mechanism, h, abs_of_nonneg (uniformBid_nonneg _ (hv i).1), h1]
+    simp [mechanism, h, abs_of_nonneg (uniformBid_nonneg hn (hv i).1), h1]
 
 /-- **Expected revenue of the first-price auction** for `n` uniform bidders in the equilibrium
 `uniformBid n`: `(n − 1) / (n + 1)`. Each bidder pays
@@ -856,13 +866,7 @@ theorem isBayesNash_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] 
           (equilibriumBid μ (Fintype.card ι) v) = μ.real (Iic v) ^ (Fintype.card ι - 1) := by
         rcases eq_or_lt_of_le (Nat.succ_le_of_lt (Fintype.card_pos_iff.2 ⟨i⟩)) with h1 | h2
         · have : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.1 h1.symm.le
-          have h1' : Fintype.card ι = 1 := h1.symm
-          rw [h1', Nat.sub_self, pow_zero]
-          simp only [Mechanism.interimAllocation, mechanism_allocation]
-          rw [show (fun w : ι → ℝ => allocation (Function.update
-              (fun j => equilibriumBid μ 1 (w j)) i _) i) = fun _ => 1 from
-            funext fun _ => allocation_eq_one_iff.2 (wins_of_subsingleton _ i),
-            integral_const, probReal_univ, one_smul]
+          rw [interimAllocation_of_subsingleton, ← h1, Nat.sub_self, pow_zero]
         · exact integral_allocation_update_of_strictMonoOn hμ
             (strictMonoOn_equilibriumBid hμ h2) i hv
       rw [hX]
@@ -1051,14 +1055,13 @@ theorem integral_sum_payment_equilibriumBid_eq_vickrey {μ : Measure ℝ} [IsPro
       rw [interimPayment_eq, equilibriumBid_zero, zero_mul]
 
 omit [LinearOrder ι] [Fintype ι] in
-/-- **Uniform specialization**: for the uniform distribution on `[0, 1]`, the general equilibrium
-bid `equilibriumBid` reduces to `uniformBid n v = (n − 1) v / n` on `[0, 1]`. -/
-theorem equilibriumBid_uniform (n : ℕ) {v : ℝ} (hv : v ∈ Icc (0 : ℝ) 1) :
+/-- **Uniform specialization**: for `n ≥ 1` bidders and the uniform distribution on `[0, 1]`, the
+general equilibrium bid `equilibriumBid` reduces to `uniformBid n v = (n − 1) v / n` on `[0, 1]`. -/
+theorem equilibriumBid_uniform {n : ℕ} (hn : 1 ≤ n) {v : ℝ} (hv : v ∈ Icc (0 : ℝ) 1) :
     equilibriumBid (volume.restrict (Icc (0 : ℝ) 1)) n v = uniformBid n v := by
   rcases hv.1.eq_or_lt with rfl | hvpos
   · simp [uniformBid]
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp [equilibriumBid, uniformBid]
+  have hn_pos : 0 < n := hn
   have hIic : ∀ z ∈ Icc (0 : ℝ) 1, (volume.restrict (Icc (0 : ℝ) 1)).real (Iic z) = z := fun z hz =>
     by rw [unif_Iic hz.1, min_eq_left hz.2]
   have hcongr : ∫ z in (0 : ℝ)..v, (volume.restrict (Icc (0 : ℝ) 1)).real (Iic z) ^ (n - 1) =
@@ -1069,11 +1072,11 @@ theorem equilibriumBid_uniform (n : ℕ) {v : ℝ} (hv : v ∈ Icc (0 : ℝ) 1) 
   have hint : ∫ z in (0 : ℝ)..v, (volume.restrict (Icc (0 : ℝ) 1)).real (Iic z) ^ (n - 1) =
       v ^ n / n := by
     rw [hcongr, integral_pow, Nat.sub_add_cancel hn, Nat.cast_sub hn, Nat.cast_one,
-      sub_add_cancel, zero_pow hn.ne', sub_zero]
+      sub_add_cancel, zero_pow hn_pos.ne', sub_zero]
   rw [equilibriumBid, hint, hIic v hv, uniformBid]
   have hvpow : v ^ n = v * v ^ (n - 1) := by rw [← pow_succ', Nat.sub_add_cancel hn]
   have hvp : v ^ (n - 1) ≠ 0 := (pow_pos hvpos _).ne'
-  have hn0 : (n : ℝ) ≠ 0 := by exact_mod_cast hn.ne'
+  have hn0 : (n : ℝ) ≠ 0 := by exact_mod_cast hn_pos.ne'
   rw [hvpow]
   field_simp
 

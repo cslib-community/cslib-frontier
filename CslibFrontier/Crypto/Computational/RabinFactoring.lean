@@ -86,7 +86,8 @@ charging the full binary-encoded inputs and sampled/callback outputs uniformly b
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
   Section 9.2.3, Definition 9.45 (The Factoring Assumption), Section 15.4 (Quadratic Residuosity),
   and Sections 15.5.1–15.5.2, Lemma 15.35, Theorem 15.36, Proposition 15.37, and Theorem 15.38
-  (Computing Modular Square Roots; A Trapdoor Permutation Based on Factoring).
+  (Computing Modular Square Roots; A Trapdoor Permutation Based on Factoring; locator not
+  verified).
   This is the source of the definitions.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], context
   only: Exercise 16.9(a), p. 709 (a square-root oracle factors `n`), and Appendix A.2.3, p. 1097
@@ -196,8 +197,9 @@ noncomputable def factoringGame (gen : BlumGen) (A : ℕ → ℕ → ProbComp (�
   let ab ← ProbComp.eval (A n desc.modulus)
   return decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = desc.modulus)
 
-/-- The integer factoring assumption for `gen` ([KatzLindell2020], Section 9.2.3, Definition 9.45):
-every uniform PPT factoring algorithm succeeds with negligible probability. -/
+/-- The integer factoring assumption for `gen` ([KatzLindell2020], Section 9.2.3,
+Definition 9.45; locator not verified): every uniform PPT factoring algorithm succeeds with
+negligible probability. -/
 @[expose]
 def FactoringHard (gen : BlumGen) : Prop :=
   ∀ A : ℕ → ℕ → ProbComp (ℕ × ℕ),

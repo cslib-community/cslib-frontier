@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.CoNP
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -113,7 +114,8 @@ theorem AMWithOracle_empty (enc : α ↪ List Bool) :
 /-- **`NP^A ⊆ AM^A`**: an `NP^A` verifier is an Arthur–Merlin verifier that flips zero coins. -/
 theorem NPWithOracle_subset_AMWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     NPWithOracle A enc ⊆ AMWithOracle A enc := by
-  rintro L ⟨q, V, hV, hL⟩
+  intro L hL
+  obtain ⟨q, V, hV, hL⟩ := mem_NPWithOracle.1 hL
   refine ⟨0, q, V, hV, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
   · obtain ⟨w, hwl, hVw⟩ := (hL a).mp ha
     have hg : ∀ r : Fin ((0 : Polynomial ℕ).eval (enc a).length) → Bool,

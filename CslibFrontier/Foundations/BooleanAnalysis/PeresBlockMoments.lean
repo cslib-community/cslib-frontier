@@ -441,7 +441,7 @@ theorem noiseSensitivity_inv_eq_abel_sum {f : (ι → Bool) → Bool} {a : ι �
         ∑ ℓ ∈ Finset.Icc 1 ((m - 1) / 2),
           (binomWeight m (ℓ + 1) - binomWeight m ℓ) * chainCrossingProb a θ m ℓ := by
   have : NeZero m := ⟨by omega⟩
-  rw [noiseSensitivity_inv_eq_expect_totalInfluence, mul_expect]
+  rw [noiseSensitivity_inv_eq_expect_totalInfluence _ _ (by omega), mul_expect]
   let s : (ι → Bool) → (ι → Fin m) → (Fin m → Bool) := fun z π r => decide (blockSum a z π r < 0)
   let h : (ι → Bool) → (ι → Fin m) → (Fin m → Bool) → Bool :=
     fun z π w => f (z + fun i => (w + s z π) (π i))

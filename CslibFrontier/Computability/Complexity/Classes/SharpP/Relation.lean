@@ -57,7 +57,7 @@ theorem searchCount_eq_acceptCount {R : α → List Bool → Prop} {V : α × Li
 
 /-- The witnesses of an `NPRelation` are in the existing balanced search class. -/
 theorem NPRelation.isWitness_mem_FNP (R : NPRelation enc) : R.IsWitness ∈ FNP enc :=
-  ⟨⟨R.certLength, fun _ _ hw => hw.1.le⟩,
+  mem_FNP.2 ⟨⟨R.certLength, fun _ _ hw => hw.1.le⟩,
     fun q => decide (q.2.length = R.certLength.eval (enc q.1).length) && R.verifier q,
     bool_and' (decide_eq' (length_bits.comp (snd _ _)) (by polytime))
       R.computableInPolyTime_verifier,
@@ -81,7 +81,7 @@ Framing and unique false padding reconcile arbitrary solution lengths with exact
 verifier certificates, preserving the count rather than just the domain. -/
 theorem searchCount_mem_SharpP {R : α → List Bool → Prop} (hR : R ∈ FNP enc) :
     searchCount R ∈ SharpP enc := by
-  obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := hR
+  obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := mem_FNP.1 hR
   let q : Polynomial ℕ := 2 * p + 1
   let V' : α × List Bool → Bool := fun x =>
     decide (paddedSolution (q.eval (enc x.1).length) (undelimit x.2) = x.2) &&

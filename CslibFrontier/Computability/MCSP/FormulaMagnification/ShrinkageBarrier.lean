@@ -9,13 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Khrapchenko
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.Locality
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Random-restriction shrinkage locality barrier for oracle formulas
@@ -613,47 +610,29 @@ private theorem sublinear_tail_sum_le {N ℓ ε δ η : ℝ} {c : ℕ}
   have hp_pos : 0 < p := Real.rpow_pos_of_pos hNpos _
   have hBpos : 0 < B := by positivity
   have hℓp : ℓ * p ≤ N ^ (-γ) := by
-    calc ℓ * p
-        ≤ N ^ ε * N ^ (-(1 / 2 : ℝ) + δ) := mul_le_mul_of_nonneg_right hℓ hp_pos.le
-      _ = N ^ (-γ) := by
-        rw [← Real.rpow_add hNpos]
-        congr 1
-        dsimp only [γ]
-        ring
+    rcases hℓ0.eq_or_lt with h0 | hℓ_pos
+    · rw [← h0, zero_mul]
+      positivity
+    · real_log [hℓ, γ, p]
   have hterm1 : N * (ℓ * p) ^ c ≤ η / 2 := by
-    have hexp : 1 + (c : ℝ) * (-γ) ≤ -γ := by
-      have hcg : 1 + γ ≤ (c : ℝ) * γ := by
+    rcases hℓ0.eq_or_lt with h0 | hℓ_pos
+    · have hc0 : c ≠ 0 := by
+        intro hc'
+        rw [hc', Nat.cast_zero] at hc
+        linarith [div_pos one_pos hγ]
+      rw [← h0, zero_mul, zero_pow hc0, mul_zero]
+      positivity
+    · have hcg : 1 + γ ≤ (c : ℝ) * γ := by
         have := mul_le_mul_of_nonneg_right hc hγ.le
-        have hdiv : (1 / γ + 1) * γ = 1 + γ := by field_simp
+        have : (1 / γ + 1) * γ = 1 + γ := by field_simp
         linarith
-      linarith
-    calc N * (ℓ * p) ^ c
-        ≤ N * (N ^ (-γ)) ^ c :=
-          mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hℓp c) hNpos.le
-      _ = N ^ ((1 : ℝ) + (c : ℝ) * (-γ)) := by
-          rw [← Real.rpow_natCast (N ^ (-γ)) c, ← Real.rpow_mul hNpos.le,
-            ← Real.rpow_one_add' hNpos.le (by linarith)]
-          congr 1
-          ring
-      _ ≤ N ^ (-γ) := Real.rpow_le_rpow_of_exponent_le hN1 hexp
-      _ ≤ η / 2 := h1
+      have : 0 ≤ Real.log N := Real.log_nonneg hN1
+      real_log [hℓp, h1]
   have hterm2 : (((2 ^ c - 2 : ℕ) : ℝ) * N * ℓ * p) / B ≤ η / 2 := by
-    have hnum : ((2 ^ c - 2 : ℕ) : ℝ) * N * ℓ * p ≤
-        ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ) := by
-      calc ((2 ^ c - 2 : ℕ) : ℝ) * N * ℓ * p
-          = ((2 ^ c - 2 : ℕ) : ℝ) * (N * (ℓ * p)) := by ring
-        _ ≤ ((2 ^ c - 2 : ℕ) : ℝ) * (N * N ^ (-γ)) :=
-            mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hℓp hNpos.le) hpow_pos.le
-        _ = ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ) := by
-            rw [mul_comm N (N ^ (-γ)), ← Real.rpow_add_one hNpos.ne']
-            congr 2
-            dsimp only [γ]
-            ring
-    have hBeq : ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ) = (η / 2) * B := by
-      dsimp only [B]
-      field_simp
-    rw [div_le_iff₀ hBpos]
-    linarith
+    rcases hℓ0.eq_or_lt with h0 | hℓ_pos
+    · simp only [← h0, mul_zero, zero_mul, zero_div]
+      positivity
+    · real_log [hℓp, γ, B]
   linarith
 
 /-- **Asymptotic `O_c(N^{1/2 + ε + δ}) = o(N)` random-restriction collapse of `ApproxMCSP`**

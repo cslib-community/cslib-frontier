@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 OpenAI, Aviv Bar Natan, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Aviv Bar Natan
+Authors: Aviv Bar Natan, OpenAI, Samuel Schlesinger
 -/
 
 module
@@ -10,10 +10,14 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Data.Matrix.Basic
+public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
+public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Logic.Equiv.Fin.Basic
+public import Mathlib.RingTheory.Finiteness.Defs
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.LinearAlgebra.Dual.Lemmas
 
 /-!
 # Finite tensors, restrictions and rank
@@ -73,11 +77,18 @@ Matrix multiplication of `p × q` by `q × r` matrices is the tensor `Tensor.mm 
   matrix multiplication.
 * `Cslib.Tensor.Rank.add`, `Cslib.Tensor.Rank.tprod`, `Cslib.Tensor.Rank.dsum`,
   `Cslib.Tensor.rank_mm`: rank bounds.
+* `Cslib.Tensor.Rank.restrictScalars`: descending a tensor rank decomposition over a finite
+  extension of degree `d` costs at most `d²` ([OpenAI2026MatrixExponentNineFourths], §2.4).
+* `Cslib.Tensor.Rank.rank_flattening_submatrix_le`, `Cslib.Tensor.mm_output_minor`,
+  `Cslib.Tensor.mul_le_of_rank_mm`, `Cslib.Tensor.mul_self_le_of_rank_mm`: flattening lower
+  bounds for matrix multiplication.
 
 ## References
 
 * [P. Bürgisser, M. Clausen, M. A. Shokrollahi, *Algebraic Complexity
   Theory*][BurgisserClausenShokrollahi1997], Chapter 14
+* [OpenAI, *The matrix multiplication exponent is nine
+  fourths*][OpenAI2026MatrixExponentNineFourths], §2.4
 * [R. Pass, *Matrix Multiplication from Polynomial Packings*][Pass2026], §2
 -/
 
@@ -1018,6 +1029,94 @@ theorem slSum_const (n : ℕ) (T : Tensor R X Y Z) :
   simp [mul_ite]
 
 end Semiring
+
+section RestrictScalars
+
+/-- Descending a rank witness costs at most the square of the extension degree, for any tensor
+defined over the base field. -/
+theorem Rank.restrictScalars {K L X Y Z : Type*} [Field K] [Field L] [Algebra K L]
+    [Module.Finite K L] {T : Tensor K X Y Z} {r : ℕ} (h : Rank r (T.map (algebraMap K L))) :
+    Rank (r * Module.finrank K L ^ 2) T := by
+  classical
+  obtain ⟨a, b, c, habc⟩ := h
+  obtain ⟨π, hπ⟩ := Module.Projective.exists_dual_eq_one K (one_ne_zero : (1 : L) ≠ 0)
+  let d := Module.finrank K L
+  let B := Module.finBasis K L
+  have expand (u v w : L) :
+      ∑ i : Fin d, ∑ j : Fin d, B.repr u i * B.repr v j * π (B i * B j * w) =
+        π (u * v * w) := by
+    conv_rhs => rw [← B.sum_repr u, Finset.sum_mul, Finset.sum_mul, map_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    conv_rhs => rw [← B.sum_repr v, Finset.mul_sum, Finset.sum_mul, map_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [smul_mul_assoc, mul_smul_comm, smul_mul_assoc, smul_mul_assoc, map_smul, map_smul,
+      smul_eq_mul, smul_eq_mul, mul_assoc]
+  rw [pow_two]
+  let e : Fin r × Fin d × Fin d ≃ Fin (r * (d * d)) :=
+    ((Equiv.refl (Fin r)).prodCongr finProdFinEquiv).trans finProdFinEquiv
+  refine ⟨Matrix.of (fun k x => B.repr (a (e.symm k).1 x) (e.symm k).2.1),
+    Matrix.of (fun k y => B.repr (b (e.symm k).1 y) (e.symm k).2.2),
+    Matrix.of (fun z k => π (B (e.symm k).2.1 * B (e.symm k).2.2 * c z (e.symm k).1)), ?_⟩
+  funext x y z
+  have hxyz := congrFun (congrFun (congrFun habc x) y) z
+  rw [restrict_unit, Tensor.map_apply] at hxyz
+  rw [restrict_unit, ← e.sum_comp]
+  simp only [Matrix.of_apply, Equiv.symm_apply_apply, Fintype.sum_prod_type, expand, ← map_sum,
+    hxyz, Algebra.algebraMap_eq_smul_one, map_smul, hπ, smul_eq_mul, mul_one]
+
+end RestrictScalars
+
+section Flattening
+
+variable {K : Type*} [CommRing K] [Nontrivial K]
+
+/-- Every output flattening submatrix of a rank-`s` tensor has matrix rank at most `s`.
+The row and column selectors may repeat. -/
+theorem Rank.rank_flattening_submatrix_le {X Y Z I J : Type*} [Finite J] {s : ℕ}
+    {T : Tensor K X Y Z} (h : Rank s T) (rows : I → Z) (left : J → X) (right : J → Y) :
+    (Matrix.of fun i j => T (left j) (right j) (rows i)).rank ≤ s := by
+  classical
+  obtain ⟨α, β, γ, heq⟩ := h
+  let A : Matrix I (Fin s) K := Matrix.of fun i k => γ (rows i) k
+  let B : Matrix (Fin s) J K := Matrix.of fun k j => α k (left j) * β k (right j)
+  have hfac : (Matrix.of fun i j => T (left j) (right j) (rows i)) = A * B := by
+    ext i j
+    rw [← heq, Matrix.of_apply, restrict_unit, Matrix.mul_apply]
+    exact Finset.sum_congr rfl fun k _ => by simp only [A, B, Matrix.of_apply]; ring
+  rw [hfac]
+  exact (Matrix.rank_mul_le_left A B).trans (by simpa using Matrix.rank_le_card_width A)
+
+section
+
+variable {R : Type*} [Zero R] [One R]
+
+/-- Fixing the shared inner index gives an identity minor on the output coordinates. -/
+theorem mm_output_minor (p q r : ℕ) (j : Fin q) :
+    (Matrix.of fun (z z' : Fin p × Fin r) => (mm p q r : Tensor R _ _ _)
+      (z'.1, j) (j, z'.2) z) = 1 := by
+  ext x y
+  simp only [Matrix.of_apply, mm_apply, Matrix.one_apply]
+  grind [Prod.ext_iff]
+
+end
+
+/-- **The flattening bound.** A rank decomposition of `⟨p, q, r⟩` with `q ≥ 1` has at least `p r`
+terms. -/
+theorem mul_le_of_rank_mm {p q r s : ℕ} (hq : 0 < q) (h : Rank s (mm p q r : Tensor K _ _ _)) :
+    p * r ≤ s := by
+  let j : Fin q := ⟨0, hq⟩
+  have hle := h.rank_flattening_submatrix_le (id : Fin p × Fin r → _)
+    (fun z : Fin p × Fin r => (z.1, j)) (fun z => (j, z.2))
+  simpa only [id_eq, mm_output_minor, Matrix.rank_one, Fintype.card_prod, Fintype.card_fin]
+    using hle
+
+/-- A rank decomposition of `⟨v, v, v⟩` has at least `v ^ 2` terms. -/
+theorem mul_self_le_of_rank_mm {v s : ℕ} (h : Rank s (mm v v v : Tensor K _ _ _)) : v * v ≤ s := by
+  rcases Nat.eq_zero_or_pos v with rfl | hv
+  · simp
+  · exact mul_le_of_rank_mm hv h
+
+end Flattening
 
 end Tensor
 
