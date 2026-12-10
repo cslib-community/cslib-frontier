@@ -34,16 +34,16 @@ register_result "zimin-unavoidable-patterns" where
     { paper := Sapir2014, theorem := "Theorem 2.5.14", locator := "Section 2.5" }
   ]
   theorems := [
-    Cslib.Word.isUnavoidable_iff_exists_reflects_ziminWord,
+    Cslib.Word.isUnavoidable_iff_reflects_ziminWord,
     Cslib.Word.isUnavoidable_iff_isFreeSetReducible
   ]
-  scope := "Establishes that a finite pattern `w : List A` is unavoidable across all finite \
-    alphabets iff some canonical Zimin word `ziminWord k` reflects `w`, iff `w` reduces to `[]` \
-    by iteratively deleting free sets. States the existential-index form `∃ k` rather than fixing \
-    `k` to the number of distinct letters in `w` (as in Sapir2014, Theorem 2.5.14), terminates \
-    free-set reduction at `[]` rather than a 1-letter word (equivalent on nonempty words), and \
-    defines reflection via non-erasing substitutions on occurring letters and contiguous factor \
-    containment."
+  scope := "Establishes that a finite pattern `w : List A` (with `[DecidableEq A]`) is unavoidable \
+    across all finite alphabets iff the canonical Zimin word `ziminWord w.toFinset.card` (indexed \
+    by the number of distinct letters occurring in `w`) reflects `w`, iff `w` reduces to `[]` by \
+    iteratively deleting free sets. Terminates free-set reduction at `[]` (including the empty \
+    pattern, where `w.toFinset.card = 0` and `ziminWord 0 = []`) rather than a 1-letter word \
+    (equivalent on nonempty words), and defines reflection via non-erasing substitutions on \
+    occurring letters and contiguous factor containment."
 
 register_result "bean-ehrenfeucht-mcnulty-unavoidable-patterns" where
   title := "Bean–Ehrenfeucht–McNulty characterization of unavoidable word patterns"

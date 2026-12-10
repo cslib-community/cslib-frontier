@@ -25,9 +25,10 @@ Exercises the public module interface of `SquareFree`, `Avoidability`, and `Zimi
   in the same word), and positive/negative `IsFreeSet` instances.
 * Positive and negative instances of `IsFreeSetReducible` and `IsBEMReducible` (including a
   square-free avoidable word `[0, 1, 2, 0, 2, 1]` with no free letter) and the main `Zimin.lean`
-  endpoints (`exists_reflects_ziminWord`, `isUnavoidable_iff_exists_reflects_ziminWord`,
-  `isUnavoidable_iff_isFreeSetReducible`, `isUnavoidable_iff_isBEMReducible`,
-  `IsUnavoidable.exists_isFreeLetter`, and `IsUnavoidable.length_le_two_pow_fintypeCard_sub_one`).
+  endpoints (`isUnavoidable_iff_reflects_ziminWord`, `isUnavoidable_iff_isFreeSetReducible`,
+  `isUnavoidable_iff_isBEMReducible`, `IsUnavoidable.exists_isFreeLetter`, and
+  `IsUnavoidable.length_le_two_pow_fintypeCard_sub_one`), including sharp fixed-index `k =
+  w.toFinset.card` witnesses on `[]`, `[0]`, `[0, 1, 0]`, `[2, 0, 1, 2, 1]`, and `[0, 1, 2]`.
 -/
 
 set_option linter.privateModule false
@@ -264,18 +265,43 @@ private theorem isBEMReducible_20121 : IsBEMReducible ([2, 0, 1, 2, 1] : List �
   rw [deleteLetter_cons_eq, deleteLetter_nil]
   exact IsBEMReducible.nil
 
-/-- Exercising the four-way equivalence on `[2, 0, 1, 2, 1]` and `[0, 1, 2]`. -/
-example : IsUnavoidable ([2, 0, 1, 2, 1] : List ℕ) :=
-  isUnavoidable_iff_isBEMReducible.mpr isBEMReducible_20121
+/-- Exercising the four-way equivalence and sharp fixed-index bound `k = w.toFinset.card` on
+`[]`, `[0]`, `[0, 1, 0]`, `[2, 0, 1, 2, 1]`, and `[0, 1, 2]`. -/
+example : Reflects (ziminWord 0) ([] : List ℕ) ∧ Reflects (ziminWord 1) ([0] : List ℕ) ∧
+    Reflects (ziminWord 2) ([0, 1, 0] : List ℕ) ∧
+    ¬ Reflects (ziminWord 1) ([0, 1, 0] : List ℕ) := by
+  have h0 : ([] : List ℕ).toFinset.card = 0 := by decide
+  have h1 : ([0] : List ℕ).toFinset.card = 1 := by decide
+  have h2 : ([0, 1, 0] : List ℕ).toFinset.card = 2 := by decide
+  have h010 : IsUnavoidable ([0, 1, 0] : List ℕ) := by
+    have hz : ziminWord 2 = [0, 1, 0] := by
+      rw [ziminWord_succ, ziminWord_succ, ziminWord_zero]
+      rfl
+    simpa only [hz] using isUnavoidable_ziminWord 2
+  refine ⟨h0 ▸ isUnavoidable_iff_reflects_ziminWord.mp isUnavoidable_nil,
+    h1 ▸ isUnavoidable_iff_reflects_ziminWord.mp (isUnavoidable_singleton 0),
+    h2 ▸ isUnavoidable_iff_reflects_ziminWord.mp h010, fun h ↦ ?_⟩
+  have hlen := h.length_le
+  simp only [length_ziminWord, List.length_cons, List.length_nil] at hlen
+  omega
 
-example : ∃ k : ℕ, Reflects (ziminWord k) ([2, 0, 1, 2, 1] : List ℕ) :=
-  (isUnavoidable_iff_isBEMReducible.mpr isBEMReducible_20121).exists_reflects_ziminWord
+example : IsUnavoidable ([2, 0, 1, 2, 1] : List ℕ) ∧
+    Reflects (ziminWord 3) ([2, 0, 1, 2, 1] : List ℕ) ∧
+    ¬ Reflects (ziminWord 2) ([2, 0, 1, 2, 1] : List ℕ) := by
+  have hu : IsUnavoidable ([2, 0, 1, 2, 1] : List ℕ) :=
+    isUnavoidable_iff_isBEMReducible.mpr isBEMReducible_20121
+  have hcard : ([2, 0, 1, 2, 1] : List ℕ).toFinset.card = 3 := by decide
+  refine ⟨hu, hcard ▸ isUnavoidable_iff_reflects_ziminWord.mp hu, fun h ↦ ?_⟩
+  have hlen := h.length_le
+  simp only [length_ziminWord, List.length_cons, List.length_nil] at hlen
+  omega
 
 example : IsUnavoidable ([0, 1, 2] : List ℕ) ∧ IsBEMReducible ([0, 1, 2] : List ℕ) ∧
-    ∃ k : ℕ, Reflects (ziminWord k) ([0, 1, 2] : List ℕ) :=
-  let hu := isUnavoidable_iff_isFreeSetReducible.mpr isFreeSetReducible_012
-  ⟨hu, isUnavoidable_iff_isBEMReducible.mp hu,
-    isUnavoidable_iff_exists_reflects_ziminWord.mp hu⟩
+    Reflects (ziminWord 3) ([0, 1, 2] : List ℕ) := by
+  have hu := isUnavoidable_iff_isFreeSetReducible.mpr isFreeSetReducible_012
+  have hcard : ([0, 1, 2] : List ℕ).toFinset.card = 3 := by decide
+  exact ⟨hu, isUnavoidable_iff_isBEMReducible.mp hu,
+    hcard ▸ isUnavoidable_iff_reflects_ziminWord.mp hu⟩
 
 /-- Negative `IsFreeSetReducible` / `IsBEMReducible` / `IsUnavoidable` instance without any
 adjacent repeated letter: in the square-free word `w = [0, 1, 2, 0, 2, 1] : List (Fin 3)`, every
@@ -303,10 +329,13 @@ private theorem not_isUnavoidable_012021 :
 
 example : IsAvoidable ([0, 1, 2, 0, 2, 1] : List (Fin 3)) ∧
     ¬ IsFreeSetReducible ([0, 1, 2, 0, 2, 1] : List (Fin 3)) ∧
-    ¬ IsBEMReducible ([0, 1, 2, 0, 2, 1] : List (Fin 3)) :=
-  ⟨isAvoidable_iff.mpr not_isUnavoidable_012021,
+    ¬ IsBEMReducible ([0, 1, 2, 0, 2, 1] : List (Fin 3)) ∧
+    ¬ Reflects (ziminWord 3) ([0, 1, 2, 0, 2, 1] : List (Fin 3)) := by
+  have hcard : ([0, 1, 2, 0, 2, 1] : List (Fin 3)).toFinset.card = 3 := by decide
+  exact ⟨isAvoidable_iff.mpr not_isUnavoidable_012021,
     fun h ↦ not_isUnavoidable_012021 (isUnavoidable_iff_isFreeSetReducible.mpr h),
-    fun h ↦ not_isUnavoidable_012021 (isUnavoidable_iff_isBEMReducible.mpr h)⟩
+    fun h ↦ not_isUnavoidable_012021 (isUnavoidable_iff_isBEMReducible.mpr h),
+    fun h ↦ not_isUnavoidable_012021 (isUnavoidable_iff_reflects_ziminWord.mpr (hcard.symm ▸ h))⟩
 
 /-- Length-bound endpoint: any ternary pattern of length `8` exceeds `2 ^ 3 - 1 = 7` and is
 therefore avoidable. -/
