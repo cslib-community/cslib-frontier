@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -170,11 +171,9 @@ theorem eval_beaverTripleFunctionality_eq_bind_sharedMul (p m : ℕ) [NeZero p] 
       (PMF.uniformOfFintype (Fin m → ZMod p × ZMod p)).bind fun ab =>
         (ProbComp.eval (sharedMulFunctionality m ab)).map fun c i =>
           ⟨(ab i).1, (ab i).2, c i⟩ := by
-  simp only [beaverTripleFunctionality, sharedMulFunctionality, bind_pure_comp, pmf_norm,
-    ProbComp.eval_uniform]
-  rw [← PMF.uniformOfFintype_bind_bind_equiv
-    (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => ZMod p) (fun _ => ZMod p)).symm]
-  rfl
+  simp only [beaverTripleFunctionality, sharedMulFunctionality, pmf_norm, ProbComp.eval_uniform]
+  relabel_uniform
+    (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => ZMod p) (fun _ => ZMod p)).symm
 
 /-- Support characterization for `beaverTripleFunctionality`: an `m`-tuple of triple shares lies in
 the support if and only if `∑ i, (t i).c = (∑ i, (t i).a) * (∑ i, (t i).b)`. -/
@@ -439,9 +438,8 @@ theorem perfectSemiHonestPrivateProper_beaverMul (p m : ℕ) [NeZero p] :
       simpa only [baseTerm, beaverMulShare, localMaskedOpening, Prod.sub_def] using
         sum_beaverMulShare_eq_mul xy (fun i => ⟨(ab i).1, (ab i).2, c i⟩) hc))
   congr 1 with z : 1
-  rw [← PMF.uniformOfFintype_bind_bind_equiv
-    (Equiv.arrowProdEquivProdArrow I (fun _ => ZMod p) (fun _ => ZMod p)).symm]
-  rfl
+  relabel_uniform
+    (Equiv.arrowProdEquivProdArrow I (fun _ => ZMod p) (fun _ => ZMod p)).symm
 
 /-! ### Additive-error tampered-opening attack illustration on unauthenticated 2-party Beaver
 multiplication -/
@@ -519,10 +517,7 @@ theorem one_le_add_advantage_tamperedOpening {p : ℕ} [NeZero p] (hp : 2 ≤ p)
     simp [tamperedOpeningTestOne, bind_pure_comp, h01]
   have hreal1 : tamperedOpeningTestOne p (tamperedOpeningReal p 1) = PMF.pure true := by
     simp [tamperedOpeningTestOne, bind_pure_comp]
-  have h1 : Game.advantage (PMF.pure false) (PMF.pure true) = 1 := by
-    rw [Game.advantage_pure_false_left]
-    simp [Game.succProbability]
-  rw [← h1, ← hreal0, ← hreal1]
+  rw [← Game.advantage_pure_of_ne Bool.false_ne_true, ← hreal0, ← hreal1]
   game_trans [tamperedOpeningTestOne p blindGuess] using [le_rfl, le_rfl]
 
 /-- Standalone hidden-bit game for `tamperedOpeningReal`: samples a uniform secret bit `b` for

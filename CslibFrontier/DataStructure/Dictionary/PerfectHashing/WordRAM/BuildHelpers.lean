@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Lookup
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
@@ -152,14 +153,6 @@ private theorem take_succ_filter_eq {α : Type*} (L : List α) (p : α → Bool)
       (L.take i).filter p ++ if p L[i] then [L[i]] else [] := by
   rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some, List.filter_append]
   cases hp : p L[i] <;> simp [hp]
-
-private theorem nodup_length_filter_eq_card {α : Type*} [DecidableEq α] {L : List α}
-    (hnd : L.Nodup) (p : α → Bool) :
-    (L.filter p).length = (L.toFinset.filter (fun x => p x = true)).card := by
-  rw [← List.toFinset_card_of_nodup (hnd.filter p)]
-  congr 1
-  ext x
-  simp
 
 /-! ### Embedded 5-instruction multiply-shift hash (`mulShiftBuild`) -/
 
@@ -369,7 +362,7 @@ private theorem countBucketsCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
       by_cases hjeq : multiplyShift w₀ M₀ seed x = j
       · simp [x, hjeq]
       · update_simp
-        simp [x, hjeq, Data.havoc_mem]
+        simp [x, hjeq]
     · wram_simp [show a ≠ workBase + multiplyShift w₀ M₀ seed x by omega, hframe a ha]
   · intro v m _ hI
     wram_simp [I, Data.havoc_mem] at hI ⊢
@@ -533,9 +526,7 @@ theorem countAndCheckCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
         ∑ j ∈ Finset.range (2 ^ M₀),
           (keys.toFinset.filter fun x => multiplyShift w₀ M₀ seed x = j).card ^ 2 := by
       refine Finset.sum_congr rfl fun j _ => congrArg (· ^ 2) ?_
-      dsimp only [cnt]
-      rw [nodup_length_filter_eq_card hnd]
-      simp only [decide_eq_true_eq]
+      exact (hnd.filter _).length_eq_card_of_mem_iff fun x => by simp
     exact ⟨by omega, fun j hj => hymem ▸ hucnt j hj, fun a ha => hymem ▸ huframe a ha,
       hsum ▸ hyok, hybit⟩
   exact ⟨y, hy.mono ht, fun r h1' h2' h3' h4' h5' h6' h7' =>
@@ -775,10 +766,8 @@ theorem scatterKeysCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
       · wram_simp [show workBase + 2 * 2 ^ M₀ + j ≠ workBase + 2 * 2 ^ M₀ + jx by omega,
           hcurs j hj]
         simp [x, jx, hjeq, starts, pref]
-    · wram_simp [Data.write_mem, Data.set_mem]
-      exact scatterKeys_update_slots hM₀ seed keys hi hscat j hj k hk
-    · wram_simp [show a ≠ workBase + 3 * 2 ^ M₀ + (starts jx + pref i jx) by omega,
-        show a ≠ workBase + 2 * 2 ^ M₀ + jx by omega, hframe a ha]
+    · update_simp using scatterKeys_update_slots hM₀ seed keys hi hscat j hj k hk
+    · update_simp using hframe a ha
   exact ⟨y, hy.mono ht, fun r h1' h2' h3' h4' h5' h6' h7' =>
     hy.regs_eq (by simp [scatterKeysCode, mulShiftBuild_preserves h6', Code.Preserves, Op.dest,
       Op.exactBin, h1'.symm, h2'.symm, h3'.symm, h4'.symm, h5'.symm, h6'.symm, h7'.symm]),
@@ -928,10 +917,8 @@ theorem secTryInsertCode_execWithin {w w₀ M outBase relOff sliceBase : ℕ}
              fun h => h.1⟩,
         fun hok1 s hs => by
           wram_simp at hok1
-          wram_simp [Data.write_mem, Data.set_mem]
-          exact secTryInsert_update_slots seed hi hs_lt ‹_› (hslots hok1) s hs,
-        fun a ha => by
-          wram_simp [show a ≠ outBase + relOff + multiplyShift w₀ M seed x by omega, hframe a ha]⟩
+          update_simp using secTryInsert_update_slots seed hi hs_lt ‹_› (hslots hok1) s hs,
+        fun a ha => by update_simp using hframe a ha⟩
     · have hne0 : m (outBase + relOff + multiplyShift w₀ M seed x) ≠ 0 := ‹_›
       refine ⟨by wram_simp, Or.inl (by wram_simp),
         by wram_simp [hinj_succ, ← hok_iff]

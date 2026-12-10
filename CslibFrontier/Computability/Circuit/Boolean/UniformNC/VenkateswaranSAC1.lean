@@ -11,14 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Basic
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
-import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.MultiPass
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
@@ -51,7 +50,7 @@ H. Venkateswaran ([Venkateswaran1991]) characterized `LogCFL` (defined in
 `CslibFrontier.Computability.Complexity.Classes.LogCFL` via Sudborough's `AuxPDA(O(log n), poly)`
 characterization [Sudborough1978], cf. [Vollmer1999]) as the class of languages decided
 by `L`-uniform polynomial-size, `O(log n)`-depth semi-unbounded fan-in negation-normal Boolean
-circuits (`LogspaceUniformSAC 1`), refining the non-uniform `LogCFL ⊆ AC¹` and `L`-uniform
+circuits (`LogspaceUniformSAC 1`), refining the `L`-uniform `LogCFL ⊆ LogspaceUniformAC 1` and
 `LogCFL ⊆ LogspaceUniformNC 2` inclusions of
 `CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL` into the exact chain
 `NL ⊆ LogCFL = LogspaceUniformSAC 1 ⊆ LogspaceUniformAC 1 ⊆ LogspaceUniformNC 2`
@@ -95,7 +94,7 @@ BOTH:
 
 namespace Cslib.Circuits.Boolean
 
-open Cslib.Circuits Cslib.Complexity Cslib.Complexity.CircuitValue
+open Cslib.Circuits Cslib.Complexity
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
 
 /-! ### 1. Semi-unbounded negation-normal circuits and `L`-uniform `SACⁱ` -/
@@ -130,210 +129,7 @@ public theorem LogspaceUniformSAC_subset_LogspaceUniformAC (i : ℕ) :
   rintro L ⟨C, hgen, c, hC⟩
   exact ⟨C, hgen, c, fun n => ⟨(hC n).2.1, (hC n).2.2⟩⟩
 
-/-! ### 2. Logspace `WriterSpec` emitter for `Unbounded.encCircuit 1` and `LogCFL ⊆ SAC¹` -/
-
-section LogspaceUnboundedEmitter
-
-private theorem flatten_map_range_mul {α : Type*} (N M : ℕ) (f : ℕ → List α) :
-    ((List.range (N * M)).map f).flatten =
-      ((List.range N).map fun i =>
-        ((List.range M).map fun s => f (i * M + s)).flatten).flatten := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [Nat.succ_mul, List.range_add, List.map_append, List.flatten_append, ih,
-      List.range_succ, List.map_append, List.flatten_append, List.map_singleton,
-      List.flatten_singleton]
-    simp only [List.map_map, Function.comp_def]
-
-private theorem flatten_map_range_add {α : Type*} (a b : ℕ) (f : ℕ → List α) :
-    ((List.range (a + b)).map f).flatten =
-      ((List.range a).map f).flatten ++ ((List.range b).map fun j => f (a + j)).flatten := by
-  rw [List.range_add, List.map_append, List.flatten_append, List.map_map]
-  rfl
-
-private def unbSlotChunk (opTag ar : ℕ) (wireAt : ℕ → ℕ) (slot : ℕ) : List Bool :=
-  let oN := if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2
-  if slot < oN then doubled (doubled [true, true])
-  else if slot = oN then doubled (doubled [false])
-  else if slot < oN + 1 + ar then
-    doubled (doubled (Cslib.Encoding.delimit (encNat (wireAt (slot - (oN + 1))))))
-  else if slot = oN + 1 + ar then doubled [false]
-  else []
-
-private theorem flatten_unbSlotChunk (opTag ar maxSlot : ℕ) (wireAt : ℕ → ℕ)
-    (hslot : (if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2) + ar + 2 ≤
-      maxSlot) :
-    ((List.range maxSlot).map (unbSlotChunk opTag ar wireAt)).flatten =
-      doubled (Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp
-        (if opTag = 0 then .not else if opTag = 1 then .and ar else .or ar,
-          (List.range ar).map wireAt))) := by
-  set oN := if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2
-  have hoN_eq : (if opTag = 0 then Unbounded.Op.not
-      else if opTag = 1 then Unbounded.Op.and ar else Unbounded.Op.or ar).toNat = oN := by
-    dsimp only [oN]
-    split_ifs <;> rfl
-  have hmax : maxSlot = oN + 1 + ar + 1 + (maxSlot - (oN + ar + 2)) := by omega
-  rw [hmax, flatten_map_range_add, flatten_map_range_add, flatten_map_range_add,
-    flatten_map_range_add]
-  have h1 : ((List.range oN).map (unbSlotChunk opTag ar wireAt)).flatten =
-      doubled (doubled (doubled (List.replicate oN true))) := by
-    have hcongr : (List.range oN).map (unbSlotChunk opTag ar wireAt) =
-        List.replicate oN (doubled (doubled [true, true])) := by
-      refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
-      simp only [List.length_map, List.length_range] at hj₁
-      simp only [List.getElem_map, List.getElem_range, List.getElem_replicate, unbSlotChunk]
-      exact ite_eq_left hj₁
-    rw [hcongr]
-    have hrep : ∀ k, (List.replicate k (doubled (doubled [true, true]))).flatten =
-        doubled (doubled (doubled (List.replicate k true))) := fun k => by
-      induction k with
-      | zero => rfl
-      | succ k ih =>
-        rw [List.replicate_succ, List.flatten_cons, ih]
-        simp only [List.replicate_succ, doubled_cons, doubled_nil, List.cons_append,
-          List.nil_append]
-    exact hrep oN
-  have h2 : ((List.range 1).map fun j => unbSlotChunk opTag ar wireAt (oN + j)).flatten =
-      doubled (doubled [false]) := by
-    simp only [List.range_one, List.map_singleton, List.flatten_singleton, Nat.add_zero,
-      unbSlotChunk]
-    rw [ite_eq_right (Nat.lt_irrefl oN), ite_eq_left rfl]
-  have h3 : ((List.range ar).map fun j => unbSlotChunk opTag ar wireAt (oN + 1 + j)).flatten =
-      doubled (doubled (encList encNat ((List.range ar).map wireAt))) := by
-    have hl : ∀ L : List ℕ, encList encNat L =
-        (L.map fun w => Cslib.Encoding.delimit (encNat w)).flatten := fun L => by
-      induction L with
-      | nil => rfl
-      | cons _ _ ih => simp only [List.map_cons, encList_cons, List.flatten_cons, ih]
-    rw [hl, doubled_flatten, doubled_flatten, List.map_map, List.map_map, List.map_map]
-    congr 1
-    refine List.map_congr_left fun j hj => ?_
-    have hj_lt : j < ar := List.mem_range.mp hj
-    dsimp only [Function.comp_def, unbSlotChunk]
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
-      Nat.add_sub_cancel_left]
-  have h4 : ((List.range 1).map fun j => unbSlotChunk opTag ar wireAt (oN + 1 + ar + j)).flatten =
-      doubled [false] := by
-    simp only [List.range_one, List.map_singleton, List.flatten_singleton, Nat.add_zero,
-      unbSlotChunk]
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-      ite_eq_left rfl]
-  have h5 : ((List.range (maxSlot - (oN + ar + 2))).map fun j =>
-      unbSlotChunk opTag ar wireAt (oN + 1 + ar + 1 + j)).flatten = [] := by
-    have hnil : ((List.range (maxSlot - (oN + ar + 2))).map fun j =>
-        unbSlotChunk opTag ar wireAt (oN + 1 + ar + 1 + j)) =
-        List.replicate (maxSlot - (oN + ar + 2)) [] := by
-      refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
-      simp only [List.getElem_map, List.getElem_range, List.getElem_replicate, unbSlotChunk]
-      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-        ite_eq_right (by omega)]
-    rw [hnil, List.flatten_replicate_nil]
-  rw [h1, h2, h3, h4, h5, List.append_nil]
-  simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
-    encUnary_apply, hoN_eq, delimit_eq_doubled, doubled_append, List.append_assoc]
-
-private theorem flatten_unbSlotChunks {numG maxSlot : ℕ → ℕ}
-    {opTag arity : ℕ → ℕ → ℕ} {wireAt : ℕ → ℕ → ℕ → ℕ}
-    (hms : ∀ n, 1 ≤ maxSlot n)
-    (hslot : ∀ n, ∀ i < numG n,
-      (if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-        else 2 * arity n i + 2) + arity n i + 2 ≤ maxSlot n) (n : ℕ) :
-    ((List.range (numG n * maxSlot n)).map fun idx =>
-        unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
-          (wireAt n (idx / maxSlot n)) (idx % maxSlot n)).flatten =
-      (((List.range (numG n)).map fun i =>
-          (if opTag n i = 0 then Unbounded.Op.not else if opTag n i = 1 then .and (arity n i)
-            else .or (arity n i),
-          (List.range (arity n i)).map (wireAt n i))).map fun g =>
-        doubled (Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp g))).flatten := by
-  rw [flatten_map_range_mul, List.map_map]
-  congr 1
-  refine List.map_congr_left fun i hi => ?_
-  have hi_lt : i < numG n := List.mem_range.mp hi
-  have hms_pos : 0 < maxSlot n := hms n
-  have hinner : ((List.range (maxSlot n)).map fun s =>
-      unbSlotChunk (opTag n ((i * maxSlot n + s) / maxSlot n))
-        (arity n ((i * maxSlot n + s) / maxSlot n))
-        (wireAt n ((i * maxSlot n + s) / maxSlot n))
-        ((i * maxSlot n + s) % maxSlot n)) =
-      (List.range (maxSlot n)).map (unbSlotChunk (opTag n i) (arity n i) (wireAt n i)) := by
-    refine List.map_congr_left fun s hs => ?_
-    have hs_lt : s < maxSlot n := List.mem_range.mp hs
-    have hdiv : (i * maxSlot n + s) / maxSlot n = i := by
-      rw [Nat.add_comm, Nat.add_mul_div_right _ _ hms_pos, Nat.div_eq_of_lt hs_lt, Nat.zero_add]
-    have hmod : (i * maxSlot n + s) % maxSlot n = s := by
-      rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hs_lt]
-    rw [hdiv, hmod]
-  rw [hinner]
-  exact flatten_unbSlotChunk _ _ _ _ (hslot n i hi_lt)
-
-/-- **Logspace uniformity for unbounded fan-in circuits** from slot-level linear-workspace
-accessors via `MatrixSquaring.computableInLogSpace_encCircuit_of_chunks`. -/
-private theorem computableInLogSpace_unboundedEncCircuit
-    (C : ∀ n, Circuit Unbounded.signature n 1)
-    (numG maxSlot outW : ℕ → ℕ) (opTag arity : ℕ → ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ → ℕ)
-    (hpolyG : PolynomiallyBounded numG) (hpolyS : PolynomiallyBounded maxSlot)
-    (hms : ∀ n, 1 ≤ maxSlot n)
-    (hcode : ∀ n, (C n).code = ((List.range (numG n)).map fun i =>
-      (if opTag n i = 0 then .not else if opTag n i = 1 then .and (arity n i)
-        else .or (arity n i),
-      (List.range (arity n i)).map (wireAt n i)), [outW n]))
-    (hslot : ∀ n, ∀ i < numG n,
-      (if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-        else 2 * arity n i + 2) + arity n i + 2 ≤ maxSlot n)
-    (hnumG : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => numG p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hmaxSlot : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => maxSlot p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (houtW : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hopTag : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        opTag p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (harity : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        arity p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hwireAt : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        let n := p.1.2.1
-        let ms := maxSlot n
-        let i := p.1.2.2 / ms
-        let slot := p.1.2.2 % ms
-        let oN := if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-          else 2 * arity n i + 2
-        wireAt n i (slot - (oN + 1)))
-      WriterSpec.encStepIn encNat fun p => wBudget p.1) :
-    ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.signature n 1))
-      encUnary (Unbounded.encCircuit 1) := by
-  have := MatrixSquaring.encStepIn_pair_inSpace
-  have hwireBits : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-      doubled (doubled (Cslib.Encoding.delimit (encNat (
-        let n := p.1.2.1
-        let ms := maxSlot n
-        let i := p.1.2.2 / ms
-        let slot := p.1.2.2 % ms
-        let oN := if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-          else 2 * arity n i + 2
-        wireAt n i (slot - (oN + 1)))))))
-      WriterSpec.encStepIn encBits fun p => wBudget p.1 :=
-    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-      (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-        (budget_comp_linear (ComputableInSpace.delimit encNat) hwireAt))).of_enc_eq fun _ => rfl
-  have hchunk : ComputableInSpace
-      (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        unbSlotChunk (opTag p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
-          (arity p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
-          (wireAt p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
-          (p.1.2.2 % maxSlot p.1.2.1))
-      WriterSpec.encStepIn encBits fun p => wBudget p.1 := by
-    space [unbSlotChunk]
-  exact MatrixSquaring.computableInLogSpace_encCircuit_of_chunks (σ' := Unbounded.signature)
-    Unbounded.encOp C _
-    (fun n => numG n * maxSlot n)
-    (fun n idx => unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
-      (wireAt n (idx / maxSlot n)) (idx % maxSlot n))
-    outW hcode (flatten_unbSlotChunks hms hslot) (hpolyG.mul hpolyS)
-    (by space) hchunk houtW
+/-! ### 2. Upper bound `LogCFL ⊆ L`-uniform `SAC¹` -/
 
 /-- **Venkateswaran (1991), upper bound (`LogCFL ⊆ L`-uniform `SAC¹`)**
 ([Venkateswaran1991], [Vollmer1999]): every language decided by
@@ -341,21 +137,13 @@ a logarithmic-space, polynomial-time `AuxPDA` is decided by an `L`-uniform famil
 polynomial-size, `O(log n)`-depth semi-unbounded negation-normal circuits. -/
 private theorem LogCFL_subset_LogspaceUniformSAC_one : LogCFL encBits ⊆ LogspaceUniformSAC 1 := by
   intro L hL
-  obtain ⟨C, c, numG, maxSlot, outW, opTag, arity, wireAt, hpolyG, hpolyS, hspec,
-    hnumG, hmaxSlot, houtW, hopTag, harity, hwireAt⟩ :=
-    BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL hL
-  have hgen : Circuit.IsLogspaceUniform Unbounded.encOp C :=
-    computableInLogSpace_unboundedEncCircuit C numG maxSlot outW opTag arity wireAt
-      hpolyG hpolyS (fun n => (hspec n).1) (fun n => (hspec n).2.2.2.2.1)
-      (fun n => (hspec n).2.2.2.2.2) hnumG hmaxSlot houtW hopTag harity hwireAt
+  obtain ⟨C, hgen, c, hC⟩ := BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL hL
   exact ⟨C, hgen, c, fun n =>
-    ⟨(hspec n).2.2.2.1, (hspec n).2.1, by simpa only [pow_one] using (hspec n).2.2.1⟩⟩
+    ⟨(hC n).1, (hC n).2.1, by simpa only [pow_one] using (hC n).2.2⟩⟩
 
 /-- **`NL ⊆ L`-uniform `SAC¹`**: composing `NL ⊆ LogCFL` with `LogCFL ⊆ LogspaceUniformSAC 1`. -/
 public theorem NL_subset_LogspaceUniformSAC_one : NL encBits ⊆ LogspaceUniformSAC 1 :=
   NL_subset_LogCFL.trans LogCFL_subset_LogspaceUniformSAC_one
-
-end LogspaceUnboundedEmitter
 
 /-! ### 3. Compiling logarithmic-space pushdown query machines to native `AuxPDA` -/
 
@@ -520,6 +308,19 @@ private theorem reachable_step {input : List Bool} {start s : σ} {st : List Eva
   obtain ⟨cs, hcs⟩ := hr
   exact ⟨cs ++ [b], by rw [M.replay_append, hcs]; rfl⟩
 
+private theorem step_of_live {input : List Bool} {s : σ} {st : List EvalStackSym} {b : Bool}
+    (hlive : M.halted s = false) :
+    M.step input s st b =
+      (M.next (s, input[M.query s]?, st.head?, b),
+        pdaApplyStack (M.pdaNext (M.next (s, input[M.query s]?, st.head?, b))) st) := by
+  simp only [PushdownQueryMachine.step, hlive, Bool.false_eq_true, ↓reduceIte]
+
+private theorem reachable_next {input : List Bool} {start s : σ} {st : List EvalStackSym}
+    (hr : M.Reachable input start s st) (hlive : M.halted s = false) (b : Bool) :
+    M.Reachable input start (M.next (s, input[M.query s]?, st.head?, b))
+      (pdaApplyStack (M.pdaNext (M.next (s, input[M.query s]?, st.head?, b))) st) := by
+  simpa only [M.step_of_live hlive] using M.reachable_step hr b
+
 end PushdownQueryMachine
 
 /-! #### Native `AuxPDA` control loop with 2-cell flag dispatch -/
@@ -545,7 +346,15 @@ private instance {SI SF : Type} {SP : Option EvalStackSym → Bool → Type}
       | .check0 => .inr (.inr (.inr (.inl ())))
       | .check1 b0 => .inr (.inr (.inr (.inr (.inl b0))))
       | .finish q => .inr (.inr (.inr (.inr (.inr q)))))
-    (by intro q q' h; cases q <;> cases q' <;> simp_all)
+    (fun q q' h => by
+      cases q <;> cases q' <;>
+        simp only [Sum.inl.injEq, Sum.inr.injEq, Sigma.mk.inj_iff, Prod.mk.injEq,
+          reduceCtorEq] at h <;> try rfl
+      · exact congrArg PdaState.init h
+      · rcases h with ⟨⟨rfl, rfl⟩, hq⟩
+        exact congrArg (PdaState.pass _ _) (eq_of_heq hq)
+      · exact congrArg PdaState.check1 h
+      · exact congrArg PdaState.finish h)
 
 section NativePda
 
@@ -689,8 +498,7 @@ private theorem pdaMoveTape_apply_workPos {input : List Bool} {ws : Fin k → Li
     (by simp [Turing.Action.apply, pdaMoveTape, wordsCfg])
   · simp only [Turing.Action.apply, pdaMoveTape, wordsCfg]
     by_cases hj : j = C <;> simp [hj]
-  · have hj := hpos j
-    by_cases h : j = C <;> simp_all [Turing.Action.apply, pdaMoveTape, wordsCfg]
+  · by_cases h : j = C <;> simpa [Turing.Action.apply, pdaMoveTape, wordsCfg, h] using hpos j
 
 private theorem pdaStep_check0_cons_iff {input : List Bool} {ws : Fin k → List Bool}
     (out : List Bool) (st : List EvalStackSym) {b0 : Bool} {rest : List Bool}
@@ -1227,10 +1035,8 @@ private theorem choose_inWindow (a : α) (hvp : M.ValidPop (enc a) (start a)) :
       have hp₂head : p₂.head = ⟨wordsCfg (enc a) (some .check0)
           (R.boundary s' (pdaFlagWord (M.pdaNext s'))) out, st⟩ := by
         simpa [p₂, hws', he] using hcfg
-      have hstep_eq : M.step (enc a) s st b = (s', pdaApplyStack (M.pdaNext s') st) := by
-        simp only [PushdownQueryMachine.step, hlive, Bool.false_eq_true, ↓reduceIte, s']
-      have hr' : M.Reachable (enc a) (start a) s' (pdaApplyStack (M.pdaNext s') st) := by
-        simpa [hstep_eq] using M.reachable_step hr b
+      have hr' : M.Reachable (enc a) (start a) s' (pdaApplyStack (M.pdaNext s') st) :=
+        M.reachable_next hr hlive b
       by_cases hhalt' : M.pdaNext s' = .halt
       · by_cases hz2 : p₂.length = 0
         · exact R.zero_inWindow p₂ hz2 hp₂head
@@ -1421,10 +1227,10 @@ private theorem choose_halts (a : α) (hvp : M.ValidPop (enc a) (start a)) :
       simp only [p₂, RelSeries.drop_length]
       omega
     have hp₂step0 := pda_step_zero R.I R.P R.F R.C hp₂head (by omega)
-    have hstep_eq : M.step (enc a) s st b = (s', pdaApplyStack (M.pdaNext s') st) := by
-      simp only [PushdownQueryMachine.step, hlive, Bool.false_eq_true, ↓reduceIte, s']
-    have hr' : M.Reachable (enc a) (start a) s' (pdaApplyStack (M.pdaNext s') st) := by
-      simpa [hstep_eq] using M.reachable_step hr b
+    have hstep_eq : M.step (enc a) s st b = (s', pdaApplyStack (M.pdaNext s') st) :=
+      M.step_of_live hlive
+    have hr' : M.Reachable (enc a) (start a) s' (pdaApplyStack (M.pdaNext s') st) :=
+      M.reachable_next hr hlive b
     by_cases hhalt' : M.pdaNext s' = .halt
     · have hst1 := (pdaStep_check0_nil_iff R.I R.P R.F R.C out st
         (by rw [R.boundary_flag, hhalt']; rfl) _).mp hp₂step0
@@ -1575,10 +1381,10 @@ private theorem choose_sound (a : α) (hvp : M.ValidPop (enc a) (start a)) :
     have hp₂halt : p₂.last.Halted := by simpa [p₂] using hhalt
     have hp₂pos := R.pos_of_some p₂ hp₂head hp₂halt
     have hp₂step0 := pda_step_zero R.I R.P R.F R.C hp₂head hp₂pos
-    have hstep_eq : M.step (enc a) s st b = (s', pdaApplyStack (M.pdaNext s') st) := by
-      simp only [PushdownQueryMachine.step, hlive, Bool.false_eq_true, ↓reduceIte, s']
-    have hr' : M.Reachable (enc a) (start a) s' (pdaApplyStack (M.pdaNext s') st) := by
-      simpa [hstep_eq] using M.reachable_step hr b
+    have hstep_eq : M.step (enc a) s st b = (s', pdaApplyStack (M.pdaNext s') st) :=
+      M.step_of_live hlive
+    have hr' : M.Reachable (enc a) (start a) s' (pdaApplyStack (M.pdaNext s') st) :=
+      M.reachable_next hr hlive b
     by_cases hhalt' : M.pdaNext s' = .halt
     · have hst1 := (pdaStep_check0_nil_iff R.I R.P R.F R.C out st
         (by rw [R.boundary_flag, hhalt']; rfl) _).mp hp₂step0
@@ -1647,10 +1453,10 @@ private theorem choose_complete (a : α) (hvp : M.ValidPop (enc a) (start a)) :
         (R.boundary s' (pdaFlagWord (M.pdaNext s'))) [], st⟩ := by
       rw [RelSeries.last_smash, hpPlast, hlast', hqlast]
       simp [pdaPassMap, hws', he, s']
-    have hstep_eq : M.step (enc a) s st b = (s', pdaApplyStack (M.pdaNext s') st) := by
-      simp only [PushdownQueryMachine.step, hlive, Bool.false_eq_true, ↓reduceIte, s']
-    have hr' : M.Reachable (enc a) (start a) s' (pdaApplyStack (M.pdaNext s') st) := by
-      simpa [hstep_eq] using M.reachable_step hr b
+    have hstep_eq : M.step (enc a) s st b = (s', pdaApplyStack (M.pdaNext s') st) :=
+      M.step_of_live hlive
+    have hr' : M.Reachable (enc a) (start a) s' (pdaApplyStack (M.pdaNext s') st) :=
+      M.reachable_next hr hlive b
     by_cases hhalt' : M.pdaNext s' = .halt
     · have hchk : R.machine.Step pStep.last ⟨wordsCfg (enc a) (some (.finish R.F.q₀))
           (R.boundary s' (pdaFlagWord (M.pdaNext s'))) [], st⟩ := by
@@ -2285,10 +2091,7 @@ private theorem pdaRoutines_of_tidy {α σ : Type} {enc : α ↪ List Bool} {enc
       (hsmallU a) (hG a (r := 50) (by omega)) (htmI a) (htmC (start a, 0, none))
   · intro a s st hr hlive b fl hfl
     let s' := M.next (s, (enc a)[M.query s]?, st.head?, b)
-    have hr' : M.Reachable (enc a) (start a) s' (pdaApplyStack (M.pdaNext s') st) := by
-      have hstep_eq : M.step (enc a) s st b = (s', pdaApplyStack (M.pdaNext s') st) := by
-        simp only [PushdownQueryMachine.step, hlive, Bool.false_eq_true, ↓reduceIte, s']
-      simpa [hstep_eq] using M.reachable_step hr b
+    have hr' := M.reachable_next hr hlive b
     have hcPN_sum := hcPNMax (st.head?, b)
     have hkPN_le := hkPNMax (st.head?, b)
     exact pdaPass_step_transforms hVN hVW hNW hVC heE heN heN' hePE (hePN _) (hePN' _) heC heC'
@@ -3093,9 +2896,10 @@ private def SacBounded (B : ℕ) (s : SacEvalState) : Prop :=
 
 private theorem sacBounded_mk {B ph n pos base cnt acc pow2 cw rd pw pd : ℕ}
     {pend : PdaNext} {af : Bool}
-    (h1 : ph ≤ B) (h2 : n ≤ B) (h3 : pos ≤ B) (h4 : base ≤ B) (h5 : cnt ≤ B)
-    (h6 : acc ≤ B) (h7 : pow2 ≤ B) (h8 : cw ≤ B) (h9 : rd ≤ B) (h10 : pw ≤ B)
-    (h11 : pd ≤ B) :
+    (h1 : ph ≤ B := by omega) (h2 : n ≤ B := by omega) (h3 : pos ≤ B := by omega)
+    (h4 : base ≤ B := by omega) (h5 : cnt ≤ B := by omega) (h6 : acc ≤ B := by omega)
+    (h7 : pow2 ≤ B := by omega) (h8 : cw ≤ B := by omega) (h9 : rd ≤ B := by omega)
+    (h10 : pw ≤ B := by omega) (h11 : pd ≤ B := by omega) :
     SacBounded B ⟨ph, n, pos, base, cnt, acc, pow2, cw, rd, pw, pd, pend, af⟩ :=
   ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩
 
@@ -3611,6 +3415,70 @@ private theorem sacEvalQuery_of_lt {s : SacEvalState} (hph : s.phase < 11) :
     rw [List.getD_eq_getElem?_getD, List.getElem?_range hph]; rfl
   simp only [sacEvalQuery, hget]
 
+private theorem sacReplay_zero {y : List Bool} {B : ℕ} {s0 : SacEvalState}
+    {st0 : List EvalStackSym} (hbd0 : SacBounded B s0) :
+    (∀ cs', cs'.length = 0 → sacEvalMachine.replay y cs' s0 st0 = (s0, st0)) ∧
+    (∀ cs', cs'.length ≤ 0 → SacBounded B (sacEvalMachine.replay y cs' s0 st0).1) :=
+  ⟨fun cs' h => by rw [List.eq_nil_of_length_eq_zero h, PushdownQueryMachine.replay_nil],
+   fun cs' h => by
+    rw [List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero h), PushdownQueryMachine.replay_nil]
+    exact hbd0⟩
+
+private theorem sacReplay_append {y : List Bool} {B L₁ L₂ : ℕ}
+    {s0 s1 s2 : SacEvalState} {st0 st1 st2 : List EvalStackSym}
+    (h1_eq : ∀ cs', cs'.length = L₁ → sacEvalMachine.replay y cs' s0 st0 = (s1, st1))
+    (h1_bd : ∀ cs', cs'.length ≤ L₁ → SacBounded B (sacEvalMachine.replay y cs' s0 st0).1)
+    (h2_eq : ∀ cs', cs'.length = L₂ → sacEvalMachine.replay y cs' s1 st1 = (s2, st2))
+    (h2_bd : ∀ cs', cs'.length ≤ L₂ → SacBounded B (sacEvalMachine.replay y cs' s1 st1).1) :
+    (∀ cs', cs'.length = L₁ + L₂ → sacEvalMachine.replay y cs' s0 st0 = (s2, st2)) ∧
+    (∀ cs', cs'.length ≤ L₁ + L₂ → SacBounded B (sacEvalMachine.replay y cs' s0 st0).1) := by
+  refine ⟨fun cs' hcs' => ?_, fun cs' hcs' => ?_⟩
+  · rw [← List.take_append_drop L₁ cs', sacEvalMachine.replay_append,
+      h1_eq _ (List.length_take_of_le (by omega)),
+      h2_eq _ (by simp only [List.length_drop]; omega)]
+  · by_cases h1 : cs'.length ≤ L₁
+    · exact h1_bd cs' h1
+    · rw [← List.take_append_drop L₁ cs', sacEvalMachine.replay_append,
+        h1_eq _ (List.length_take_of_le (by omega))]
+      exact h2_bd _ (by simp only [List.length_drop]; omega)
+
+private theorem sacReplay_snoc_step {y : List Bool} {B L : ℕ} {s0 sMid sEnd : SacEvalState}
+    {st0 stMid stEnd : List EvalStackSym}
+    (hpre_eq : ∀ cs', cs'.length = L → sacEvalMachine.replay y cs' s0 st0 = (sMid, stMid))
+    (hpre_bd : ∀ cs', cs'.length ≤ L → SacBounded B (sacEvalMachine.replay y cs' s0 st0).1)
+    (hstep : ∀ b, sacEvalMachine.step y sMid stMid b = (sEnd, stEnd))
+    (hbdEnd : SacBounded B sEnd) :
+    (∀ cs', cs'.length = L + 1 → sacEvalMachine.replay y cs' s0 st0 = (sEnd, stEnd)) ∧
+    (∀ cs', cs'.length ≤ L + 1 → SacBounded B (sacEvalMachine.replay y cs' s0 st0).1) := by
+  have heq : ∀ cs', cs'.length = L + 1 → sacEvalMachine.replay y cs' s0 st0 = (sEnd, stEnd) := by
+    intro cs' hcs'
+    rw [← List.take_append_drop L cs', sacEvalMachine.replay_append,
+      hpre_eq _ (List.length_take_of_le (by omega))]
+    rcases List.length_eq_one_iff.mp (show (cs'.drop L).length = 1 by
+      simp only [List.length_drop]; omega) with ⟨b, hb⟩
+    rw [hb, PushdownQueryMachine.replay_cons, PushdownQueryMachine.replay_nil, hstep b]
+  refine ⟨heq, fun cs' hcs' => ?_⟩
+  by_cases h1 : cs'.length ≤ L
+  · exact hpre_bd cs' h1
+  · rw [heq cs' (by omega)]
+    exact hbdEnd
+
+private theorem sacReplay_pre_step_read_step {y : List Bool} {B Lpre Lr : ℕ}
+    {s0 s5 s6 s6' sEnd : SacEvalState} {st : List EvalStackSym}
+    (hpre_eq : ∀ cs', cs'.length = Lpre → sacEvalMachine.replay y cs' s0 st = (s5, st))
+    (hpre_bd : ∀ cs', cs'.length ≤ Lpre → SacBounded B (sacEvalMachine.replay y cs' s0 st).1)
+    (hstep56 : ∀ b, sacEvalMachine.step y s5 st b = (s6, st))
+    (hread_eq : ∀ cs', cs'.length = Lr → sacEvalMachine.replay y cs' s6 st = (s6', st))
+    (hread_bd : ∀ cs', cs'.length ≤ Lr → SacBounded B (sacEvalMachine.replay y cs' s6 st).1)
+    (hstep_end : ∀ b, sacEvalMachine.step y s6' st b = (sEnd, st))
+    (hbdEnd : SacBounded B sEnd) :
+    (∀ cs', cs'.length = Lpre + 1 + Lr + 1 → sacEvalMachine.replay y cs' s0 st = (sEnd, st)) ∧
+    (∀ cs', cs'.length ≤ Lpre + 1 + Lr + 1 →
+      SacBounded B (sacEvalMachine.replay y cs' s0 st).1) := by
+  obtain ⟨h1_eq, h1_bd⟩ := sacReplay_snoc_step hpre_eq hpre_bd hstep56 (hread_bd [] (Nat.zero_le _))
+  obtain ⟨h2_eq, h2_bd⟩ := sacReplay_append h1_eq h1_bd hread_eq hread_bd
+  exact sacReplay_snoc_step h2_eq h2_bd hstep_end hbdEnd
+
 private theorem replay_scanGatesLen {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {rd B : ℕ} (hB : 4 * (sacInput x C).length + rd + 20 ≤ B) :
     let y := sacInput x C
@@ -3643,9 +3511,8 @@ private theorem replay_scanGatesLen {x : List Bool} {C : Circuit Unbounded.signa
       simp only [sacPhaseQuery, hend, sacPhaseStep, Option.some.injEq, Bool.false_eq_true,
         ↓reduceIte, pdaApplyStack, hgt, s1]
   refine replay_of_steps_spec hstep (by simp [f, s0]) (by simp [f]) fun i hi => ?_
-  dsimp only [f, s1]; split_ifs <;>
-    exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega) (by omega)
+  dsimp only [f, s1]
+  split_ifs <;> exact sacBounded_mk
 
 private theorem replay_readOut {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {rd B : ℕ} (hB : 4 * (sacInput x C).length + rd + 20 ≤ B) :
@@ -3721,12 +3588,10 @@ private theorem replay_readOut {x : List Bool} {C : Circuit Unbounded.signature 
   by_cases h1 : i ≤ 2 * bs.length
   · obtain ⟨hacc, hpow⟩ := sacReadBits_bounds w (i / 2) (by dsimp only [bs] at *; omega)
     dsimp only [bs] at *
-    simp only [h1, ↓reduceIte]; split_ifs <;>
-      exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-        (by omega) (by omega) (by omega) (by omega) (by omega)
+    simp only [h1, ↓reduceIte]
+    split_ifs <;> exact sacBounded_mk
   · simp only [h1, ↓reduceIte]
-    exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega) (by omega)
+    exact sacBounded_mk
 
 private theorem replay_seekGate {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {k rd B : ℕ} (hk : k < C.size) (hB : 4 * (sacInput x C).length + rd + 20 ≤ B)
@@ -3751,13 +3616,9 @@ private theorem replay_seekGate {x : List Bool} {C : Circuit Unbounded.signature
     intro j hj
     induction j with
     | zero =>
-      refine ⟨0, Nat.zero_le _,
-        fun cs hcs => by cases cs <;> simp_all [s4, gateOff_zero, PushdownQueryMachine.replay_nil],
-        fun cs hcs => by
-          have : cs = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hcs)
-          subst this; rw [PushdownQueryMachine.replay_nil]
-          exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-            (by omega) (by omega) (by omega) (by omega) (by omega)⟩
+      refine ⟨0, Nat.zero_le _, ?_⟩
+      simpa only [gateOff_zero] using sacReplay_zero (y := y) (st0 := st)
+        (s0 := s4) (B := B) sacBounded_mk
     | succ j ih =>
       obtain ⟨L₁, hL₁, hrep₁, hbd₁⟩ := ih (by omega)
       have hj_lt : j < C.size := by omega
@@ -3789,50 +3650,23 @@ private theorem replay_seekGate {x : List Bool} {C : Circuit Unbounded.signature
           simp only [sacPhaseQuery, hend, sacPhaseStep, hne, Option.some.injEq, Bool.false_eq_true,
             ↓reduceIte, pdaApplyStack, hgt]
           congr 2; omega
-      have hrep₂ := replay_of_steps hstep
       have hsucc : gateOff C (j + 1) = gateOff C j + (2 * eLen + 1) := gateOff_succ C hj_lt
       have hgo_le : gateOff C (j + 1) ≤ (gatesBits C).length := gateOff_le C (by omega)
-      refine ⟨L₁ + (eLen + 1), by omega, fun cs hcs => ?_, fun cs hcs => ?_⟩
-      · rw [← List.take_append_drop L₁ cs, sacEvalMachine.replay_append,
-          hrep₁ _ (List.length_take_of_le (by omega))]
-        have hdrop : (cs.drop L₁).length = eLen + 1 := by simp only [List.length_drop]; omega
-        simpa only [f, Nat.zero_le, Nat.mul_zero, Nat.add_zero, hdrop, Nat.not_succ_le_self,
-          ↓reduceIte] using hrep₂ (cs.drop L₁) hdrop.le
-      · by_cases hle : cs.length ≤ L₁
-        · exact hbd₁ cs hle
-        · rw [← List.take_append_drop L₁ cs, sacEvalMachine.replay_append,
-            hrep₁ _ (List.length_take_of_le (by omega))]
-          have hdrop : (cs.drop L₁).length ≤ eLen + 1 := by simp only [List.length_drop]; omega
-          have hfx := hrep₂ (cs.drop L₁) hdrop
-          simp only [f, Nat.zero_le, Nat.mul_zero, Nat.add_zero, ↓reduceIte] at hfx
-          rw [hfx]
-          split_ifs with h
-          · exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-              (by omega) (by omega) (by omega) (by omega) (by omega)
-          · exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-              (by omega) (by omega) (by omega) (by omega) (by omega)
+      obtain ⟨h2_eq, h2_bd⟩ := replay_of_steps_spec (B := B) hstep
+        (s0 := ⟨4, x.length, gateOff C j, 0, j, 0, 1, x.length + k, rd, 0, 0, .stay, false⟩)
+        (st0 := st)
+        (sEnd := ⟨4, x.length, gateOff C (j + 1), 0, j + 1, 0, 1, x.length + k, rd, 0, 0,
+          .stay, false⟩) (stEnd := st)
+        (by simp [f]) (by simp [f]) fun i hi => by
+          dsimp only [f]
+          split_ifs <;> exact sacBounded_mk
+      exact ⟨L₁ + (eLen + 1), by omega, sacReplay_append hrep₁ hbd₁ h2_eq h2_bd⟩
   obtain ⟨L₁, hL₁, hrep₁, hbd₁⟩ := hskip k le_rfl
   have hgo_le : gateOff C k ≤ (gatesBits C).length := gateOff_le C hk.le
-  refine ⟨L₁ + 1, by omega, fun cs hcs => ?_, fun cs hcs => ?_⟩
-  · rw [← List.take_append_drop L₁ cs, sacEvalMachine.replay_append,
-      hrep₁ _ (List.length_take_of_le (by omega))]
-    rcases List.length_eq_one_iff.mp (show (cs.drop L₁).length = 1 by
-      simp only [List.length_drop]; omega) with ⟨b, hb⟩
-    rw [hb, PushdownQueryMachine.replay_cons, PushdownQueryMachine.replay_nil,
-      sacEval_step_of_lt (by simp) (by simp)]
-    simp only [sacPhaseStep, Nat.add_sub_cancel_left, ↓reduceIte, pdaApplyStack, s5]
-  · by_cases hle : cs.length ≤ L₁
-    · exact hbd₁ cs hle
-    · have heq : cs.length = L₁ + 1 := by omega
-      rw [← List.take_append_drop L₁ cs, sacEvalMachine.replay_append,
-        hrep₁ _ (List.length_take_of_le (by omega))]
-      rcases List.length_eq_one_iff.mp (show (cs.drop L₁).length = 1 by
-        simp only [List.length_drop]; omega) with ⟨b, hb⟩
-      rw [hb, PushdownQueryMachine.replay_cons, PushdownQueryMachine.replay_nil,
-        sacEval_step_of_lt (by simp) (by simp)]
-      simp only [sacPhaseStep, Nat.add_sub_cancel_left, ↓reduceIte]
-      exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-        (by omega) (by omega) (by omega) (by omega) (by omega)
+  refine ⟨L₁ + 1, by omega, sacReplay_snoc_step hrep₁ hbd₁ (sEnd := s5) (fun _ => by
+    rw [sacEval_step_of_lt (by simp) (by simp)]
+    simp only [sacPhaseStep, Nat.add_sub_cancel_left, ↓reduceIte, pdaApplyStack, s5])
+    sacBounded_mk⟩
 
 private theorem replay_readOp {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {k rd B : ℕ} (hk : k < C.size) (hB : 4 * (sacInput x C).length + rd + 20 ≤ B)
@@ -3865,8 +3699,7 @@ private theorem replay_readOp {x : List Bool} {C : Circuit Unbounded.signature x
     congr 2
   refine replay_of_steps_spec hstep rfl rfl fun i hi => ?_
   dsimp only [f, y, g] at *
-  exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-    (by omega) (by omega) (by omega) (by omega) (by omega)
+  exact sacBounded_mk
 
 private theorem replay_readGateWire {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {k r mode cw rd B : ℕ} (hk : k < C.size)
@@ -3949,9 +3782,7 @@ private theorem replay_readGateWire {x : List Bool} {C : Circuit Unbounded.signa
   refine replay_of_steps_spec hstep (by simp [f, sStart, natValBits]) hfEnd fun i hi => ?_
   obtain ⟨hacc, hpow⟩ := sacReadBits_bounds w (i / 2) (by dsimp only [bs] at *; omega)
   dsimp only [f, y, g, bs] at *
-  split_ifs <;>
-    exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega) (by omega)
+  split_ifs <;> exact sacBounded_mk
 
 private theorem replay_orSkipWire {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {k r rem cw rd B : ℕ} (hk : k < C.size)
@@ -4007,9 +3838,8 @@ private theorem replay_orSkipWire {x : List Bool} {C : Circuit Unbounded.signatu
         ↓reduceIte, pdaApplyStack, hgt, s9]
       congr 2; omega
   refine replay_of_steps_spec hstep (by simp [f, s10]) (by simp [f]) fun i hi => ?_
-  dsimp only [f, s9, y, g] at *; split_ifs <;>
-    exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega) (by omega)
+  dsimp only [f, s9, y, g] at *
+  split_ifs <;> exact sacBounded_mk
 
 private theorem replay_pushBits_gen (input : List Bool) (B : ℕ)
     (mkState : ℕ → PdaNext → SacEvalState) (sEnd : SacEvalState) (endPfx : List EvalStackSym)
@@ -4081,10 +3911,7 @@ private theorem replay_pushDepth (input : List Bool) (n cw rd pw B : ℕ)
   replay_pushBits_gen input B
     (fun m pend => ⟨11, n, 0, 0, 0, 0, 1, cw, rd, pw, m, pend, false⟩)
     ⟨12, n, 0, 0, 0, 0, 1, cw, rd, pw, 0, .push .mid, false⟩ [.mid]
-    (sacBounded_mk (by omega) hB.2.1 (by omega) (by omega) (by omega) (by omega) (by omega)
-      hB.2.2.1 hB.2.2.2.1 hB.2.2.2.2 (by omega))
-    (fun m _ hm => sacBounded_mk (by omega) hB.2.1 (by omega) (by omega) (by omega) (by omega)
-      (by omega) hB.2.2.1 hB.2.2.2.1 hB.2.2.2.2 hm)
+    sacBounded_mk (fun _ _ _ => sacBounded_mk)
     (fun _ _ hp _ => by
       rw [sacEval_step_of_lt hp (by simp)]
       simp [sacPhaseStep, pdaApplyStack])
@@ -4105,10 +3932,7 @@ private theorem replay_pushWire (input : List Bool) (n cw rd B : ℕ)
   replay_pushBits_gen input B
     (fun m pend => ⟨12, n, 0, 0, 0, 0, 1, cw, rd, m, 0, pend, false⟩)
     ⟨3, n, 0, 0, 0, 0, 1, cw, rd, 0, 0, .stay, false⟩ []
-    (sacBounded_mk (by omega) hB.2.1 (by omega) (by omega) (by omega) (by omega) (by omega)
-      hB.2.2.1 hB.2.2.2 (by omega) (by omega))
-    (fun m _ hm => sacBounded_mk (by omega) hB.2.1 (by omega) (by omega) (by omega) (by omega)
-      (by omega) hB.2.2.1 hB.2.2.2 hm (by omega))
+    sacBounded_mk (fun _ _ _ => sacBounded_mk)
     (fun _ _ hp _ => by
       rw [sacEval_step_of_lt hp (by simp)]
       simp [sacPhaseStep, pdaApplyStack])
@@ -4275,10 +4099,7 @@ private theorem replay_popBits_wire (input : List Bool) (n B : ℕ) (hB : 14 ≤
   replay_popBits_gen input B .mid
     (fun acc pend => ⟨13, n, 0, 0, 0, 0, 1, acc, 0, 0, 0, pend, false⟩)
     (fun acc => ⟨14, n, 0, 0, 0, 0, 1, acc, 0, 0, 0, .pop, false⟩)
-    (fun acc _ hacc => sacBounded_mk (by omega) hB.2 (by omega) (by omega) (by omega) (by omega)
-      (by omega) hacc (by omega) (by omega) (by omega))
-    (fun acc hacc => sacBounded_mk (by omega) hB.2 (by omega) (by omega) (by omega) (by omega)
-      (by omega) hacc (by omega) (by omega) (by omega))
+    (fun _ _ _ => sacBounded_mk) (fun _ _ => sacBounded_mk)
     (fun _ _ => by simp) (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) l rest hl
 
@@ -4295,10 +4116,7 @@ private theorem replay_popBits_depth (input : List Bool) (n cw B : ℕ)
   replay_popBits_gen input B .sep
     (fun acc pend => ⟨14, n, 0, 0, 0, 0, 1, cw, acc, 0, 0, pend, false⟩)
     (fun acc => ⟨3, n, 0, 0, 0, 0, 1, cw, acc, 0, 0, .pop, false⟩)
-    (fun acc _ hacc => sacBounded_mk (by omega) hB.2.1 (by omega) (by omega) (by omega) (by omega)
-      (by omega) hB.2.2 hacc (by omega) (by omega))
-    (fun acc hacc => sacBounded_mk (by omega) hB.2.1 (by omega) (by omega) (by omega) (by omega)
-      (by omega) hB.2.2 hacc (by omega) (by omega))
+    (fun _ _ _ => sacBounded_mk) (fun _ _ => sacBounded_mk)
     (fun _ _ => by simp) (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) l rest hl
 
@@ -4324,16 +4142,10 @@ private theorem replay_popFrame (input : List Bool) (n w d B : ℕ)
     (natStackBits d) rest (natStackBits_isBitSym d) 0 .pop (by decide) (by omega)
   rw [hw_eq] at h1_eq
   rw [hd_eq] at h2_eq
-  refine ⟨fun cs hcs => ?_, fun cs hcs => ?_⟩
-  · rw [hst1, ← List.take_append_drop (Nat.size w + 1) cs, sacEvalMachine.replay_append,
-      h1_eq _ (by rw [List.length_take_of_le (by omega), hlw])]
-    exact h2_eq _ (by simp only [List.length_drop, hld]; omega)
-  · rw [hst1]
-    by_cases hle : cs.length ≤ Nat.size w + 1
-    · exact h1_bd cs (by omega)
-    · rw [← List.take_append_drop (Nat.size w + 1) cs, sacEvalMachine.replay_append,
-        h1_eq _ (by rw [List.length_take_of_le (by omega), hlw])]
-      exact h2_bd _ (by simp only [List.length_drop, hld]; omega)
+  rw [hlw] at h1_eq h1_bd
+  rw [hld] at h2_eq h2_bd
+  rw [hst1, show Nat.size w + Nat.size d + 2 = (Nat.size w + 1) + (Nat.size d + 1) by omega]
+  exact sacReplay_append h1_eq h1_bd h2_eq h2_bd
 
 /-! #### 4.4. Circuit semantics, `orChoose`, macro-step transition, and potential induction -/
 
@@ -4360,6 +4172,12 @@ private theorem sacCode_getElem {n : ℕ} (C : Circuit Unbounded.signature n 1) 
       (C.program.lines ⟨k, hk⟩).code := by
     simp [h]
   exact hget
+
+private theorem sacGate_length_snd {n : ℕ} (C : Circuit Unbounded.signature n 1) {k : ℕ}
+    (hk : k < C.size) :
+    (C.code.1[k]'(C.length_code_fst ▸ hk)).2.length =
+      Unbounded.signature.Arity (C.code.1[k]'(C.length_code_fst ▸ hk)).1 := by
+  simp [sacCode_getElem C hk]
 
 private theorem sacWireDepth_output_le {n : ℕ} (C : Circuit Unbounded.signature n 1) :
     sacWireDepth C (C.outputs 0).toNat ≤ C.depth := by
@@ -4458,6 +4276,88 @@ private theorem sacWireVal_gate_or {x : List Bool} {C : Circuit Unbounded.signat
   simp only [Unbounded.interpretation_or, decide_eq_true_eq]
   exact ⟨fun ⟨a, ha⟩ => ⟨a.val, a.isLt, ha⟩, fun ⟨r, hr, h⟩ => ⟨⟨r, hr⟩, h⟩⟩
 
+private theorem sacEval_step_phase6_core {x : List Bool}
+    {C : Circuit Unbounded.signature x.length 1} {k r mode cw rd : ℕ} (hk : k < C.size)
+    (hr : r < (C.code.1[k]'(C.length_code_fst ▸ hk)).2.length)
+    (st : List EvalStackSym) (b : Bool) :
+    let g := C.code.1[k]'(C.length_code_fst ▸ hk)
+    let w := g.2[r]'hr
+    let s6 : SacEvalState :=
+      ⟨6, x.length, wireOff g r + 2 * (encNat w).length, gateOff C k, mode, w,
+        2 ^ (encNat w).length, cw, rd, 0, 0, .stay, false⟩
+    sacEvalMachine.step (sacInput x C) s6 st b =
+      let s' := sacPhaseStep 6 s6 (some false) st.head? b
+      (s', pdaApplyStack s'.pending st) := by
+  intro g w s6
+  rw [sacEval_step_of_lt (by simp [s6]) (by simp [s6]), sacEvalQuery_of_lt (by simp [s6])]
+  simp only [s6, sacPhaseQuery, g, w, sacInput_wireEnd (x := x) hk hr]
+
+private theorem sacEval_step_phase6_mode0 {x : List Bool}
+    {C : Circuit Unbounded.signature x.length 1} {k r cw rd : ℕ} (hk : k < C.size)
+    (hr : r < (C.code.1[k]'(C.length_code_fst ▸ hk)).2.length)
+    (st : List EvalStackSym) (b : Bool) :
+    sacEvalMachine.step (sacInput x C)
+      ⟨6, x.length,
+        wireOff (C.code.1[k]'(C.length_code_fst ▸ hk)) r +
+          2 * (encNat ((C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr)).length,
+        gateOff C k, 0, (C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr,
+        2 ^ (encNat ((C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr)).length,
+        cw, rd, 0, 0, .stay, false⟩ st b =
+      (⟨8, x.length, 0, 0, 0, 0, 1, (C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr, rd, 0, 0,
+        .stay, false⟩, st) := by
+  rw [sacEval_step_phase6_core (mode := 0) hk hr st b]
+  rfl
+
+private theorem sacEval_step_phase6_mode1 {x : List Bool}
+    {C : Circuit Unbounded.signature x.length 1} {k r cw rd : ℕ} (hk : k < C.size)
+    (hr : r < (C.code.1[k]'(C.length_code_fst ▸ hk)).2.length)
+    (st : List EvalStackSym) (b : Bool) :
+    sacEvalMachine.step (sacInput x C)
+      ⟨6, x.length,
+        wireOff (C.code.1[k]'(C.length_code_fst ▸ hk)) r +
+          2 * (encNat ((C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr)).length,
+        gateOff C k, 1, (C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr,
+        2 ^ (encNat ((C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr)).length,
+        cw, rd, 0, 0, .stay, false⟩ st b =
+      (sacEvalState x.length ((C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr) (rd - 1) .stay,
+        st) := by
+  rw [sacEval_step_phase6_core (mode := 1) hk hr st b]
+  rfl
+
+private theorem sacEval_step_phase6_mode2 {x : List Bool}
+    {C : Circuit Unbounded.signature x.length 1} {k r cw rd : ℕ} (hk : k < C.size)
+    (hr : r < (C.code.1[k]'(C.length_code_fst ▸ hk)).2.length)
+    (st : List EvalStackSym) (b : Bool) :
+    sacEvalMachine.step (sacInput x C)
+      ⟨6, x.length,
+        wireOff (C.code.1[k]'(C.length_code_fst ▸ hk)) r +
+          2 * (encNat ((C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr)).length,
+        gateOff C k, 2, (C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr,
+        2 ^ (encNat ((C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr)).length,
+        cw, rd, 0, 0, .stay, false⟩ st b =
+      (⟨6, x.length, wireOff (C.code.1[k]'(C.length_code_fst ▸ hk)) (r + 1), gateOff C k, 3, 0, 1,
+        (C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr, rd, 0, 0, .stay, false⟩, st) := by
+  rw [sacEval_step_phase6_core (mode := 2) hk hr st b]
+  simp only [sacPhaseStep, Option.some.injEq, Bool.false_eq_true, ↓reduceIte, pdaApplyStack,
+    wireOff_succ _ hr, Nat.add_assoc]
+  rfl
+
+private theorem sacEval_step_phase6_mode3 {x : List Bool}
+    {C : Circuit Unbounded.signature x.length 1} {k r cw rd : ℕ} (hk : k < C.size)
+    (hr : r < (C.code.1[k]'(C.length_code_fst ▸ hk)).2.length)
+    (st : List EvalStackSym) (b : Bool) :
+    sacEvalMachine.step (sacInput x C)
+      ⟨6, x.length,
+        wireOff (C.code.1[k]'(C.length_code_fst ▸ hk)) r +
+          2 * (encNat ((C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr)).length,
+        gateOff C k, 3, (C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr,
+        2 ^ (encNat ((C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr)).length,
+        cw, rd, 0, 0, .stay, false⟩ st b =
+      (⟨11, x.length, 0, 0, 0, 0, 1, cw, rd - 1, (C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr,
+        rd - 1, .push .sep, false⟩, .sep :: st) := by
+  rw [sacEval_step_phase6_core (mode := 3) hk hr st b]
+  rfl
+
 private theorem replay_orChoose_pick {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {k m rd B r : ℕ} (hk : k < C.size)
     (hop : (C.code.1[k]'(C.length_code_fst ▸ hk)).1 = .or m) (hr : r < m)
@@ -4467,10 +4367,7 @@ private theorem replay_orChoose_pick {x : List Bool} {C : Circuit Unbounded.sign
     let g := C.code.1[k]'(C.length_code_fst ▸ hk)
     let s9 : SacEvalState :=
       ⟨9, x.length, wireOff g r, gateOff C k, m - r, 0, 1, x.length + k, rd, 0, 0, .stay, false⟩
-    have hlen_g2 : g.2.length = m := by
-      have hline := sacCode_getElem C hk
-      have hop' : (C.program.lines ⟨k, hk⟩).op = .or m := by simpa [g, hline] using hop
-      simp only [g, hline, Line.length_code_snd, hop']
+    have hlen_g2 : g.2.length = m := by rw [sacGate_length_snd C hk, hop]
     (SacBounded B (sacEvalMachine.replay y (b :: cs') s9 st).1 ∧
         (b :: cs').length < 2 * (wireOff g m - wireOff g r) + 4) ∨
     ∃ (len : ℕ),
@@ -4492,8 +4389,7 @@ private theorem replay_orChoose_pick {x : List Bool} {C : Circuit Unbounded.sign
   have hcw_le := sacInput_wire_le (x := x) hk
   have hbd9 : SacBounded B s9 := by
     dsimp only [s9, y, g] at *
-    exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega) (by omega)
+    exact sacBounded_mk
   have hne0 : m - r ≠ 0 := by omega
   have hstep0 : sacEvalMachine.step y s9 st b =
       (⟨6, x.length, wireOff g r, gateOff C k, 1, 0, 1, x.length + k, rd, 0, 0, .stay,
@@ -4507,9 +4403,6 @@ private theorem replay_orChoose_pick {x : List Bool} {C : Circuit Unbounded.sign
     (mode := 1) (by decide) (cw := x.length + k) (sacInput_wire_le hk) hB st
   set w := g.2[r]'(hlen_g2 ▸ hr)
   set Lr := 2 * (encNat w).length
-  have hend_y : (sacInput x C)[sacGateBit x.length (gateOff C k)
-      (wireOff (C.code.1[k]'(C.length_code_fst ▸ hk)) r + Lr)]? = some false :=
-    sacInput_wireEnd hk hr_c
   by_cases hshort : cs'.length ≤ Lr
   · refine Or.inl ⟨?_, by simp only [List.length_cons]; omega⟩
     rw [PushdownQueryMachine.replay_cons, hstep0]
@@ -4521,10 +4414,8 @@ private theorem replay_orChoose_pick {x : List Bool} {C : Circuit Unbounded.sign
       rw [PushdownQueryMachine.replay_cons, hstep0, htk]
       dsimp only [y]
       rw [sacEvalMachine.replay_append, hread_eq _ (List.length_take_of_le (by omega)),
-        PushdownQueryMachine.replay_cons, PushdownQueryMachine.replay_nil,
-        sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
-      simp only [sacPhaseQuery, hend_y, sacPhaseStep, Option.some.injEq,
-        Bool.false_eq_true, Nat.one_ne_zero, ↓reduceIte, pdaApplyStack, sacEvalState, w, g]
+        PushdownQueryMachine.replay_cons, PushdownQueryMachine.replay_nil]
+      rw [sacEval_step_phase6_mode1 hk hr_c st _]
     refine Or.inr ⟨Lr + 2, by simp only [List.length_cons]; omega, by omega, ?_, by
       simpa only [show Lr + 2 = (Lr + 1) + 1 by omega, List.take_succ_cons] using hpick_end⟩
     intro j hj
@@ -4538,8 +4429,7 @@ private theorem replay_orChoose_pick {x : List Bool} {C : Circuit Unbounded.sign
         rw [List.take_succ_cons, hpick_end]
         have hw_lt := (sacWireDepth_child_lt C hk hr_c).1
         dsimp only [sacEvalState, w, g] at *
-        exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega) (by omega) (by omega)
+        exact sacBounded_mk
 
 private theorem replay_orChoose_all {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {k m rd B : ℕ} (hk : k < C.size)
@@ -4557,19 +4447,14 @@ private theorem replay_orChoose_all {x : List Bool} {C : Circuit Unbounded.signa
         (∀ j ≤ len, SacBounded B (sacEvalMachine.replay y (cs.take j) s9 st).1) ∧
         sacEvalMachine.replay y (cs.take len) s9 st =
           (sacEvalState x.length (g.2[r']'(by
-            have hline := sacCode_getElem C hk
-            simp only [g, hline, Line.length_code_snd]
-            have : (C.program.lines ⟨k, hk⟩).op = .or m := by simpa [g, hline] using hop
-            rw [this]; exact _hr')) (rd - 1) .stay, st) := by
+            rw [sacGate_length_snd C hk, hop]
+            exact _hr')) (rd - 1) .stay, st) := by
   intro y g
   have hB' : 4 * y.length + rd + 20 ≤ B := hB
   have hlenY := sacInput_gates_length_le x C
   have hsize_le : C.size ≤ y.length := sacInput_size_le
   have hgo_le := gateOff_encGate_le C hk
-  have hlen_g2 : g.2.length = m := by
-    have hline := sacCode_getElem C hk
-    have hop' : (C.program.lines ⟨k, hk⟩).op = .or m := by simpa [g, hline] using hop
-    simp only [g, hline, Line.length_code_snd, hop']
+  have hlen_g2 : g.2.length = m := by rw [sacGate_length_snd C hk, hop]
   have hm_le : m ≤ (Circuit.encGate Unbounded.encOp g).length := by
     have h1 := SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2
     enc_len [Circuit.encGate]
@@ -4594,8 +4479,7 @@ private theorem replay_orChoose_all {x : List Bool} {C : Circuit Unbounded.signa
       have hcw_le := sacInput_wire_le (x := x) hk
       have hbd9 : SacBounded B s9 := by
         dsimp only [s9, y, g] at *
-        exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega) (by omega) (by omega)
+        exact sacBounded_mk
       cases cs with
       | nil =>
         refine Or.inl ⟨by simpa [PushdownQueryMachine.replay_nil] using hbd9,
@@ -4668,16 +4552,11 @@ private theorem replay_orChoose_exists {x : List Bool} {C : Circuit Unbounded.si
       ∃ cs : List Bool,
         sacEvalMachine.replay y cs s9 st =
           (sacEvalState x.length (g.2[r']'(by
-            have hline := sacCode_getElem C hk
-            simp only [g, hline, Line.length_code_snd]
-            have : (C.program.lines ⟨k, hk⟩).op = .or m := by simpa [g, hline] using hop
-            rw [this]; exact _hr')) (rd - 1) .stay, st) := by
+            rw [sacGate_length_snd C hk, hop]
+            exact _hr')) (rd - 1) .stay, st) := by
   intro y g r r' hle hr'
   have hcw_le : x.length + k ≤ 2 * (sacInput x C).length := sacInput_wire_le hk
-  have hlen_g2 : g.2.length = m := by
-    have hline := sacCode_getElem C hk
-    have hop' : (C.program.lines ⟨k, hk⟩).op = .or m := by simpa [g, hline] using hop
-    simp only [g, hline, Line.length_code_snd, hop']
+  have hlen_g2 : g.2.length = m := by rw [sacGate_length_snd C hk, hop]
   induction hdiff : r' - r generalizing r with
   | zero =>
     obtain rfl : r = r' := by omega
@@ -4697,18 +4576,11 @@ private theorem replay_orChoose_exists {x : List Bool} {C : Circuit Unbounded.si
       rw [sacEval_step_of_lt (by simp) (by simp)]
       have hne0 : m - r ≠ 0 := by omega
       simp [sacPhaseStep, hne0, pdaApplyStack]
-    have hend_y :
-        (sacInput x C)[sacGateBit x.length (gateOff C k)
-          (wireOff (C.code.1[k]'(C.length_code_fst ▸ hk)) r +
-            2 * (encNat ((C.code.1[k]'(C.length_code_fst ▸ hk)).2[r]'hr_c)).length)]? =
-        some false := sacInput_wireEnd hk hr_c
     rw [hstep0, List.replicate_succ', sacEvalMachine.replay_append]
     dsimp only [y]
     rw [hread_eq _ (List.length_replicate), PushdownQueryMachine.replay_cons,
-      PushdownQueryMachine.replay_nil, sacEval_step_of_lt (by simp) (by simp),
-      sacEvalQuery_of_lt (by simp)]
-    simp only [sacPhaseQuery, hend_y, sacPhaseStep, Option.some.injEq, Bool.false_eq_true,
-      Nat.one_ne_zero, ↓reduceIte, pdaApplyStack, sacEvalState, w, g]
+      PushdownQueryMachine.replay_nil]
+    rw [sacEval_step_phase6_mode1 hk hr_c st _]
   | succ d ih =>
     have hne0 : m - r ≠ 0 := by omega
     have hne1 : m - r ≠ 1 := by omega
@@ -4755,18 +4627,63 @@ private def SacMacroResult {x : List Bool} (C : Circuit Unbounded.signature x.le
     sacEvalMachine.replay y (cs.take len) s0 st =
       (sacEvalState x.length w' d' pend', frameStack obs'))
 
-private theorem sacMacro_handlePop {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
-    {D₀ w d : ℕ} {obs : List (ℕ × ℕ)} {pend : PdaNext} {cs : List Bool}
-    (hobs : ∀ o ∈ obs, o.1 < x.length + C.size ∧ o.2 ≤ D₀)
-    (hval : sacWireVal C x w = true) (pre : ℕ)
-    (hpre : pre + 2 * (sacInput x C).length + D₀ + 10 ≤ 4 * (sacInput x C).length + 2 * D₀ + 20)
-    (hpre_eq : ∀ cs', cs'.length = pre →
+private structure SacGatePre {x : List Bool} (C : Circuit Unbounded.signature x.length 1)
+    (D₀ w d k Lseek : ℕ) (obs : List (ℕ × ℕ)) (pend : PdaNext) (hk : k < C.size) : Prop where
+  hwk : w = x.length + k
+  hd : d ≤ D₀
+  hobs : ∀ o ∈ obs, o.1 < x.length + C.size ∧ o.2 ≤ D₀
+  hLseek : Lseek ≤ (gatesBits C).length + 1
+  hpre_eq : ∀ cs', cs'.length = 1 + Lseek + (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat →
+    sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend) (frameStack obs) =
+      (⟨5, x.length, 2 * (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat, gateOff C k,
+        (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat, 0, 1, x.length + k, d, 0, 0, .stay,
+        false⟩, frameStack obs)
+  hpre_bd : ∀ cs', cs'.length ≤ 1 + Lseek + (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat →
+    SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20)
+      (sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend)
+        (frameStack obs)).1
+
+private theorem sacMacro_handleNext {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
+    {D₀ w d len w' d' : ℕ} {obs obs' : List (ℕ × ℕ)} {pend pend' : PdaNext} {cs : List Bool}
+    (hlen_B : len ≤ 4 * (sacInput x C).length + 2 * D₀ + 20)
+    (hw' : w' < x.length + C.size) (hd' : d' ≤ D₀)
+    (hobs' : ∀ o ∈ obs', o.1 < x.length + C.size ∧ o.2 ≤ D₀)
+    (hpot : evalPot d' obs' < evalPot d obs)
+    (himp : (sacWireVal C x w' = true ∧ ∀ o ∈ obs', sacWireVal C x o.1 = true) →
+      sacWireVal C x w = true ∧ ∀ o ∈ obs, sacWireVal C x o.1 = true)
+    (hrun_eq : ∀ cs', cs'.length = len →
       sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend) (frameStack obs) =
-        (⟨13, x.length, 0, 0, 0, 0, 1, 0, 0, 0, 0, .stay, false⟩, frameStack obs))
-    (hpre_bd : ∀ cs', cs'.length ≤ pre →
+        (sacEvalState x.length w' d' pend', frameStack obs'))
+    (hrun_bd : ∀ cs', cs'.length ≤ len →
       SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20)
         (sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend)
-          (frameStack obs)).1) :
+          (frameStack obs)).1)
+    (hpend' : pend' ≠ .halt := by decide) :
+    SacMacroResult C D₀ w d obs pend cs := by
+  dsimp only [SacMacroResult]
+  by_cases hshort : cs.length < len
+  · exact Or.inl ⟨hrun_bd cs hshort.le, by omega⟩
+  · exact Or.inr (Or.inr (Or.inr ⟨len, w', d', obs', pend', by omega, hlen_B, hpend',
+      hw', hd', hobs', hpot, himp,
+      fun j hj => hrun_bd (cs.take j) (by simp only [List.length_take]; omega),
+      hrun_eq _ (List.length_take_of_le (by omega))⟩))
+
+private theorem sacMacro_snoc_pop {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
+    {D₀ w d L : ℕ} {obs : List (ℕ × ℕ)} {pend : PdaNext} {cs : List Bool} {sMid : SacEvalState}
+    (hobs : ∀ o ∈ obs, o.1 < x.length + C.size ∧ o.2 ≤ D₀)
+    (hval : sacWireVal C x w = true)
+    (hL : L + 1 + 2 * (sacInput x C).length + D₀ + 10 ≤ 4 * (sacInput x C).length + 2 * D₀ + 20)
+    (hpre_eq : ∀ cs', cs'.length = L →
+      sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend) (frameStack obs) =
+        (sMid, frameStack obs))
+    (hpre_bd : ∀ cs', cs'.length ≤ L →
+      SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20)
+        (sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend)
+          (frameStack obs)).1)
+    (hstep : ∀ b, sacEvalMachine.step (sacInput x C) sMid (frameStack obs) b =
+      (sacPop sMid, frameStack obs))
+    (hbdMid : SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20) sMid)
+    (hn : sMid.n = x.length := by rfl) :
     SacMacroResult C D₀ w d obs pend cs := by
   dsimp only [SacMacroResult]
   set y := sacInput x C
@@ -4776,166 +4693,75 @@ private theorem sacMacro_handlePop {x : List Bool} {C : Circuit Unbounded.signat
   have hlenY : 4 * x.length + 2 + 2 * (gatesBits C).length + 1 ≤ y.length :=
     sacInput_gates_length_le x C
   have hsize_le : C.size ≤ y.length := sacInput_size_le
-  by_cases hshort : cs.length ≤ pre
-  · exact Or.inl ⟨hpre_bd cs hshort, by omega⟩
+  have hpopEq : sacPop sMid = ⟨13, x.length, 0, 0, 0, 0, 1, 0, 0, 0, 0, .stay, false⟩ := by
+    simp only [sacPop, hn]
+  obtain ⟨hpop_eq, hpop_bd⟩ := sacReplay_snoc_step hpre_eq hpre_bd hstep
+    (sacBounded_mk (h2 := hbdMid.2.1))
+  rw [hpopEq] at hpop_eq
+  by_cases hshort : cs.length ≤ L + 1
+  · exact Or.inl ⟨hpop_bd cs hshort, by omega⟩
   · cases obs with
     | nil =>
       have hres : sacEvalMachine.replay y cs s0 st =
           (sacHalt ⟨13, x.length, 0, 0, 0, 0, 1, 0, 0, 0, 0, .stay, false⟩ true, []) := by
-        rw [show cs = cs.take pre ++ cs[pre]'(by omega) :: cs.drop (pre + 1) by
+        rw [show cs = cs.take (L + 1) ++ cs[L + 1]'(by omega) :: cs.drop (L + 1 + 1) by
           rw [← List.drop_eq_getElem_cons (by omega), List.take_append_drop]]
-        rw [sacEvalMachine.replay_append, hpre_eq _ (List.length_take_of_le (by omega)),
+        rw [sacEvalMachine.replay_append, hpop_eq _ (List.length_take_of_le (by omega)),
           PushdownQueryMachine.replay_cons, sacEval_step_of_lt (by simp) (by simp)]
         simp only [st, frameStack, List.head?_nil, sacPhaseStep, sacHalt, pdaApplyStack]
         exact sacEvalMachine.replay_of_halted y
           (by simp [PushdownQueryMachine.halted, sacEvalMachine]) _ _
       refine Or.inr (Or.inr (Or.inl ⟨?_, ?_, ?_, hval, rfl⟩))
       · rw [hres]
-        exact sacBounded_sacHalt (sacBounded_mk (by omega) (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega))
-      · rw [hres]; rfl
-      · rw [hres]; rfl
+        exact sacBounded_sacHalt sacBounded_mk
+      · rw [hres]
+        rfl
+      · rw [hres]
+        rfl
     | cons o obs' =>
       rcases o with ⟨w', d'⟩
       have ho := hobs (w', d') (by simp)
       have hobs' : ∀ o ∈ obs', o.1 < x.length + C.size ∧ o.2 ≤ D₀ :=
         fun o ho' => hobs o (by simp [ho'])
-      have hsz_w' : Nat.size w' ≤ w' := Nat.size_le_self w'
-      have hsz_d' : Nat.size d' ≤ d' := Nat.size_le_self d'
-      obtain ⟨hpop_eq, hpop_bd⟩ := replay_popFrame y x.length w' d' B
+      have hsz_w' := Nat.size_le_self w'
+      have hsz_d' := Nat.size_le_self d'
+      obtain ⟨hf_eq, hf_bd⟩ := replay_popFrame y x.length w' d' B
         ⟨by omega, by omega, by omega, by omega⟩ (frameStack obs')
-      set Lp := Nat.size w' + Nat.size d' + 2
-      by_cases hshort2 : cs.length < pre + Lp
-      · refine Or.inl ⟨?_, by omega⟩
-        rw [← List.take_append_drop pre cs, sacEvalMachine.replay_append,
-          hpre_eq _ (List.length_take_of_le (by omega))]
-        exact hpop_bd _ (by simp only [List.length_drop]; omega)
-      · refine Or.inr (Or.inr (Or.inr ⟨pre + Lp, w', d', obs', .pop, by omega, by omega,
-          by decide, ho.1, ho.2, hobs', ?_, ?_, ?_, ?_⟩))
-        · exact evalPot_pop_lt d w' d' obs'
-        · rintro ⟨hw', hall⟩
-          exact ⟨hval, fun o ho' => by
-            simp only [List.mem_cons] at ho'
-            rcases ho' with rfl | hm
-            · exact hw'
-            · exact hall o hm⟩
-        · intro j hj
-          by_cases hj' : j ≤ pre
-          · exact hpre_bd (cs.take j) (by simp only [List.length_take]; omega)
-          · rw [list_take_split_add cs (by omega : pre ≤ j), sacEvalMachine.replay_append,
-              hpre_eq _ (List.length_take_of_le (by omega))]
-            exact hpop_bd _ (by simp only [List.length_take, List.length_drop]; omega)
-        · rw [list_take_split_add cs (by omega : pre ≤ pre + Lp), Nat.add_sub_cancel_left,
-            sacEvalMachine.replay_append, hpre_eq _ (List.length_take_of_le (by omega))]
-          exact hpop_eq _ (by simp only [List.length_take, List.length_drop]; omega)
+      obtain ⟨hrun_eq, hrun_bd⟩ := sacReplay_append hpop_eq hpop_bd hf_eq hf_bd
+      exact sacMacro_handleNext (by
+          dsimp only [B, y] at *
+          omega) ho.1 ho.2 hobs'
+        (evalPot_pop_lt d w' d' obs')
+        (fun ⟨hw', hall⟩ => ⟨hval, fun o ho' => by
+          rcases List.mem_cons.mp ho' with rfl | hm
+          · exact hw'
+          · exact hall o hm⟩)
+        hrun_eq hrun_bd
 
-private theorem sacMacro_handleReject {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
-    {D₀ w d : ℕ} {obs : List (ℕ × ℕ)} {pend : PdaNext} {cs : List Bool} (pre : ℕ)
-    (hpre : pre + 2 ≤ 4 * (sacInput x C).length + 2 * D₀ + 20)
-    (hpre_eq : ∀ cs', cs'.length = pre →
-      ∃ sH, SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20) sH ∧
-        sacEvalMachine.halted sH = true ∧ sacEvalMachine.accept sH = false ∧
-        sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend)
-          (frameStack obs) = (sH, frameStack obs))
-    (hpre_bd : ∀ cs', cs'.length ≤ pre →
+private theorem sacMacro_snoc_reject {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
+    {D₀ w d L : ℕ} {obs : List (ℕ × ℕ)} {pend : PdaNext} {cs : List Bool} {sMid : SacEvalState}
+    (hL : L + 3 ≤ 4 * (sacInput x C).length + 2 * D₀ + 20)
+    (hpre_eq : ∀ cs', cs'.length = L →
+      sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend) (frameStack obs) =
+        (sMid, frameStack obs))
+    (hpre_bd : ∀ cs', cs'.length ≤ L →
       SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20)
         (sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend)
-          (frameStack obs)).1) :
+          (frameStack obs)).1)
+    (hstep : ∀ b, sacEvalMachine.step (sacInput x C) sMid (frameStack obs) b =
+      (sacHalt sMid false, frameStack obs))
+    (hbdMid : SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20) sMid) :
     SacMacroResult C D₀ w d obs pend cs := by
+  have hbdH := sacBounded_sacHalt (af := false) hbdMid
+  obtain ⟨hhalt_eq, hhalt_bd⟩ := sacReplay_snoc_step hpre_eq hpre_bd hstep hbdH
   dsimp only [SacMacroResult]
-  set y := sacInput x C
-  set B := 4 * y.length + 2 * D₀ + 20
-  set s0 := sacEvalState x.length w d pend
-  set st := frameStack obs
-  by_cases hshort : cs.length < pre
-  · exact Or.inl ⟨hpre_bd cs hshort.le, by omega⟩
-  · obtain ⟨sH, hbdH, hhH, haH, heqH⟩ := hpre_eq (cs.take pre) (List.length_take_of_le (by omega))
-    have hres : sacEvalMachine.replay y cs s0 st = (sH, st) := by
-      rw [← List.take_append_drop pre cs, sacEvalMachine.replay_append, heqH,
-        sacEvalMachine.replay_of_halted y hhH]
-    exact Or.inr (Or.inl ⟨hres ▸ hbdH, hres ▸ hhH, hres ▸ haH⟩)
-
-private theorem sacReplay_append {y : List Bool} {B L₁ L₂ : ℕ}
-    {s0 s1 s2 : SacEvalState} {st0 st1 st2 : List EvalStackSym}
-    (h1_eq : ∀ cs', cs'.length = L₁ → sacEvalMachine.replay y cs' s0 st0 = (s1, st1))
-    (h1_bd : ∀ cs', cs'.length ≤ L₁ → SacBounded B (sacEvalMachine.replay y cs' s0 st0).1)
-    (h2_eq : ∀ cs', cs'.length = L₂ → sacEvalMachine.replay y cs' s1 st1 = (s2, st2))
-    (h2_bd : ∀ cs', cs'.length ≤ L₂ → SacBounded B (sacEvalMachine.replay y cs' s1 st1).1) :
-    (∀ cs', cs'.length = L₁ + L₂ → sacEvalMachine.replay y cs' s0 st0 = (s2, st2)) ∧
-    (∀ cs', cs'.length ≤ L₁ + L₂ → SacBounded B (sacEvalMachine.replay y cs' s0 st0).1) := by
-  refine ⟨fun cs' hcs' => ?_, fun cs' hcs' => ?_⟩
-  · rw [← List.take_append_drop L₁ cs', sacEvalMachine.replay_append,
-      h1_eq _ (List.length_take_of_le (by omega)),
-      h2_eq _ (by simp only [List.length_drop]; omega)]
-  · by_cases h1 : cs'.length ≤ L₁
-    · exact h1_bd cs' h1
-    · rw [← List.take_append_drop L₁ cs', sacEvalMachine.replay_append,
-        h1_eq _ (List.length_take_of_le (by omega))]
-      exact h2_bd _ (by simp only [List.length_drop]; omega)
-
-private theorem sacReplay_snoc_step {y : List Bool} {B L : ℕ} {s0 sMid sEnd : SacEvalState}
-    {st0 stMid stEnd : List EvalStackSym}
-    (hpre_eq : ∀ cs', cs'.length = L → sacEvalMachine.replay y cs' s0 st0 = (sMid, stMid))
-    (hpre_bd : ∀ cs', cs'.length ≤ L → SacBounded B (sacEvalMachine.replay y cs' s0 st0).1)
-    (hstep : ∀ b, sacEvalMachine.step y sMid stMid b = (sEnd, stEnd))
-    (hbdEnd : SacBounded B sEnd) :
-    (∀ cs', cs'.length = L + 1 → sacEvalMachine.replay y cs' s0 st0 = (sEnd, stEnd)) ∧
-    (∀ cs', cs'.length ≤ L + 1 → SacBounded B (sacEvalMachine.replay y cs' s0 st0).1) := by
-  have heq : ∀ cs', cs'.length = L + 1 → sacEvalMachine.replay y cs' s0 st0 = (sEnd, stEnd) := by
-    intro cs' hcs'
-    rw [← List.take_append_drop L cs', sacEvalMachine.replay_append,
-      hpre_eq _ (List.length_take_of_le (by omega))]
-    rcases List.length_eq_one_iff.mp (show (cs'.drop L).length = 1 by
-      simp only [List.length_drop]; omega) with ⟨b, hb⟩
-    rw [hb, PushdownQueryMachine.replay_cons, PushdownQueryMachine.replay_nil, hstep b]
-  refine ⟨heq, fun cs' hcs' => ?_⟩
-  by_cases h1 : cs'.length ≤ L
-  · exact hpre_bd cs' h1
-  · rw [heq cs' (by omega)]; exact hbdEnd
-
-private theorem sacReplay_pre_step_read_step {y : List Bool} {B Lpre Lr : ℕ}
-    {s0 s5 s6 s6' sEnd : SacEvalState} {st : List EvalStackSym}
-    (hpre_eq : ∀ cs', cs'.length = Lpre → sacEvalMachine.replay y cs' s0 st = (s5, st))
-    (hpre_bd : ∀ cs', cs'.length ≤ Lpre → SacBounded B (sacEvalMachine.replay y cs' s0 st).1)
-    (hstep56 : ∀ b, sacEvalMachine.step y s5 st b = (s6, st))
-    (hread_eq : ∀ cs', cs'.length = Lr → sacEvalMachine.replay y cs' s6 st = (s6', st))
-    (hread_bd : ∀ cs', cs'.length ≤ Lr → SacBounded B (sacEvalMachine.replay y cs' s6 st).1)
-    (hstep_end : ∀ b, sacEvalMachine.step y s6' st b = (sEnd, st))
-    (hbdEnd : SacBounded B sEnd) :
-    (∀ cs', cs'.length = Lpre + 1 + Lr + 1 → sacEvalMachine.replay y cs' s0 st = (sEnd, st)) ∧
-    (∀ cs', cs'.length ≤ Lpre + 1 + Lr + 1 →
-      SacBounded B (sacEvalMachine.replay y cs' s0 st).1) := by
-  have hmid_eq : ∀ cs', cs'.length = Lpre + 1 + Lr →
-      sacEvalMachine.replay y cs' s0 st = (s6', st) := fun cs' hcs' => by
-    rw [show cs' = cs'.take Lpre ++ cs'[Lpre]'(by omega) :: cs'.drop (Lpre + 1) by
-        rw [← List.drop_eq_getElem_cons (by omega), List.take_append_drop],
-      sacEvalMachine.replay_append, hpre_eq _ (List.length_take_of_le (by omega)),
-      PushdownQueryMachine.replay_cons, hstep56 _,
-      hread_eq _ (by simp only [List.length_drop]; omega)]
-  have hmid_bd : ∀ cs', cs'.length ≤ Lpre + 1 + Lr →
-      SacBounded B (sacEvalMachine.replay y cs' s0 st).1 := fun cs' hcs' => by
-    by_cases h1 : cs'.length ≤ Lpre
-    · exact hpre_bd cs' h1
-    · rw [show cs' = cs'.take Lpre ++ cs'[Lpre]'(by omega) :: cs'.drop (Lpre + 1) by
-          rw [← List.drop_eq_getElem_cons (by omega), List.take_append_drop],
-        sacEvalMachine.replay_append, hpre_eq _ (List.length_take_of_le (by omega)),
-        PushdownQueryMachine.replay_cons, hstep56 _]
-      exact hread_bd _ (by simp only [List.length_drop]; omega)
-  exact sacReplay_snoc_step hmid_eq hmid_bd hstep_end hbdEnd
-
-private theorem sacReplay_one_step {y : List Bool} {B : ℕ} {s0 sEnd : SacEvalState}
-    {st0 stEnd : List EvalStackSym} (hbd0 : SacBounded B s0)
-    (hstep : ∀ b, sacEvalMachine.step y s0 st0 b = (sEnd, stEnd))
-    (hbdEnd : SacBounded B sEnd) :
-    (∀ cs', cs'.length = 1 → sacEvalMachine.replay y cs' s0 st0 = (sEnd, stEnd)) ∧
-    (∀ cs', cs'.length ≤ 1 → SacBounded B (sacEvalMachine.replay y cs' s0 st0).1) :=
-  sacReplay_snoc_step (L := 0)
-    (fun cs' h => by rw [List.eq_nil_of_length_eq_zero h, PushdownQueryMachine.replay_nil])
-    (fun cs' h => by
-      rw [List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero h),
-        PushdownQueryMachine.replay_nil]
-      exact hbd0)
-    hstep hbdEnd
+  by_cases hshort : cs.length < L + 1
+  · exact Or.inl ⟨hhalt_bd cs hshort.le, by omega⟩
+  · have hres : sacEvalMachine.replay (sacInput x C) cs (sacEvalState x.length w d pend)
+        (frameStack obs) = (sacHalt sMid false, frameStack obs) := by
+      rw [← List.take_append_drop (L + 1) cs, sacEvalMachine.replay_append,
+        hhalt_eq _ (List.length_take_of_le (by omega)), sacEvalMachine.replay_of_halted _ rfl]
+    exact Or.inr (Or.inl ⟨hres ▸ hbdH, hres ▸ rfl, hres ▸ rfl⟩)
 
 private theorem isSemiUnboundedNNF_not_child_lt {n : ℕ} {C : Circuit Unbounded.signature n 1}
     (hnnf : C.IsSemiUnboundedNNF) {k : ℕ} (hk : k < C.size)
@@ -5005,9 +4831,8 @@ private theorem sacEval_step_phase5_or {x : List Bool}
   have htoNat : g.1.toNat = 2 * m + 2 := by simp [g, hop, Unbounded.Op.toNat]
   rw [sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
   have hcond : (!(2 * m + 2 < 4) && (2 * m + 2) % 2 = 0) = true := by
-    have : ¬(2 * m + 2 < 4) := by omega
-    have : (2 * m + 2) % 2 = 0 := by omega
-    simp_all
+    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq]
+    omega
   have hdiv : (2 * m + 2 - 2) / 2 = m - 0 := by omega
   have hne0 : 2 * m + 2 ≠ 0 := by omega
   have hne1 : 2 * m + 2 ≠ 1 := by omega
@@ -5019,96 +4844,51 @@ private theorem sacEval_step_phase5_or {x : List Bool}
 
 private theorem sacMacroStep_not {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     (hnnf : C.IsSemiUnboundedNNF) {D₀ w d k Lseek : ℕ} {obs : List (ℕ × ℕ)} {pend : PdaNext}
-    {cs : List Bool} (hk : k < C.size) (hwk : w = x.length + k) (hd : d ≤ D₀)
-    (hobs : ∀ o ∈ obs, o.1 < x.length + C.size ∧ o.2 ≤ D₀)
-    (hop : (C.code.1[k]'(C.length_code_fst ▸ hk)).1 = .not)
-    (hLseek : Lseek ≤ (gatesBits C).length + 1)
-    (hpre_eq : ∀ cs', cs'.length = 1 + Lseek + (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat →
-      sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend) (frameStack obs) =
-        (⟨5, x.length, 2 * (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat, gateOff C k,
-          (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat, 0, 1, x.length + k, d, 0, 0, .stay,
-          false⟩, frameStack obs))
-    (hpre_bd : ∀ cs', cs'.length ≤ 1 + Lseek + (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat →
-      SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20)
-        (sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend)
-          (frameStack obs)).1) :
+    {cs : List Bool} (hk : k < C.size) (hpre : SacGatePre C D₀ w d k Lseek obs pend hk)
+    (hop : (C.code.1[k]'(C.length_code_fst ▸ hk)).1 = .not) :
     SacMacroResult C D₀ w d obs pend cs := by
+  obtain ⟨hwk, hd, hobs, hLseek, hpre_eq, hpre_bd⟩ := hpre
   set B := 4 * (sacInput x C).length + 2 * D₀ + 20
   set st := frameStack obs
   set g := C.code.1[k]'(C.length_code_fst ▸ hk)
   set Lpre := 1 + Lseek + g.1.toNat
   have hlenY := sacInput_gates_length_le x C
-  have hgo_le : gateOff C k + 2 * (Circuit.encGate Unbounded.encOp g).length + 1 ≤
-      (gatesBits C).length := gateOff_encGate_le C hk
+  have hgo_le := gateOff_encGate_le C hk
   have htoNat : g.1.toNat = 0 := by simp [hop, Unbounded.Op.toNat]
-  obtain ⟨hlen1, hr0_c, hwi_lt⟩ := isSemiUnboundedNNF_not_child_lt hnnf hk hop
+  obtain ⟨_, hr0_c, hwi_lt⟩ := isSemiUnboundedNNF_not_child_lt hnnf hk hop
   set wi := g.2[0]'hr0_c
   have hval_not : sacWireVal C x w = !x[wi] := by
     rw [hwk, sacWireVal_gate_not hk hop (List.getElem?_eq_getElem hr0_c),
       sacWireVal_input hwi_lt]
-  have hstep56 (b : Bool) := sacEval_step_phase5_read (x := x) (d := d) (mode := 0) hk st b
-    (Or.inl ⟨hop, rfl⟩)
   obtain ⟨hread_eq, hread_bd⟩ := replay_readGateWire (C := C) hk hr0_c (mode := 0) (by decide)
     (cw := x.length + k) (rd := d) (B := B) (sacInput_wire_le hk) (by dsimp only [B]; omega) st
   set Lr := 2 * (encNat wi).length
-  have hLr_le : Lr + 1 ≤ (Circuit.encGate Unbounded.encOp g).length :=
-    two_mul_encNat_child_le_encGate g hr0_c
-  have hend_y :
-      (sacInput x C)[sacGateBit x.length (gateOff C k) (wireOff g 0 + Lr)]? = some false :=
-    sacInput_wireEnd hk hr0_c
-  obtain ⟨hpre8_eq, hpre8_bd⟩ := sacReplay_pre_step_read_step (y := sacInput x C)
-    hpre_eq hpre_bd hstep56 hread_eq hread_bd
-    (sEnd := ⟨8, x.length, 0, 0, 0, 0, 1, wi, d, 0, 0, .stay, false⟩)
-    (fun _ => by
-      rw [sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
-      simp only [sacPhaseQuery, hend_y, sacPhaseStep, Option.some.injEq, Bool.false_eq_true,
-        ↓reduceIte, pdaApplyStack, wi, g])
-    (sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega) (by omega))
+  have hLr_le := two_mul_encNat_child_le_encGate g hr0_c
+  dsimp only [g] at hLr_le
+  have hbd8 : SacBounded B ⟨8, x.length, 0, 0, 0, 0, 1, wi, d, 0, 0, .stay, false⟩ := sacBounded_mk
+  obtain ⟨hpre8_eq, hpre8_bd⟩ := sacReplay_pre_step_read_step (y := sacInput x C) hpre_eq hpre_bd
+    (sacEval_step_phase5_read (x := x) (d := d) (mode := 0) hk st · (Or.inl ⟨hop, rfl⟩))
+    hread_eq hread_bd (sacEval_step_phase6_mode0 hk hr0_c st) hbd8
   have hwi_y : (sacInput x C)[2 * wi + 1]? = some x[wi] := sacInput_inputBit hwi_lt
   cases hbx : x[wi]
   · rw [hbx] at hwi_y
-    have hvalT : sacWireVal C x w = true := by rw [hval_not, hbx]; rfl
-    obtain ⟨hpop_eq, hpop_bd⟩ := sacReplay_snoc_step (y := sacInput x C) hpre8_eq hpre8_bd
-      (sEnd := sacPop ⟨8, x.length, 0, 0, 0, 0, 1, wi, d, 0, 0, .stay, false⟩) (stEnd := st)
-      (fun _ => by
+    exact sacMacro_snoc_pop hobs (by rw [hval_not, hbx]; rfl)
+      (by dsimp only [Lpre, Lr, wi, g] at *; omega)
+      hpre8_eq hpre8_bd (fun _ => by
         rw [sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
-        simp [sacPhaseQuery, hwi_y, sacPhaseStep, hwi_lt, sacPop, pdaApplyStack])
-      (by dsimp only [sacPop]
-          exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-            (by omega) (by omega) (by omega) (by omega) (by omega))
-    exact sacMacro_handlePop hobs hvalT (Lpre + 1 + Lr + 2) (by dsimp only [Lpre] at *; omega)
-      hpop_eq hpop_bd
+        simp [sacPhaseQuery, hwi_y, sacPhaseStep, hwi_lt, sacPop, pdaApplyStack, wi, g]) hbd8
   · rw [hbx] at hwi_y
-    have hbdH : SacBounded B
-        (sacHalt ⟨8, x.length, 0, 0, 0, 0, 1, wi, d, 0, 0, .stay, false⟩ false) :=
-      sacBounded_sacHalt (sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega)
-        (by omega) (by omega) (by omega) (by omega) (by omega) (by omega))
-    obtain ⟨hhalt_eq, hhalt_bd⟩ := sacReplay_snoc_step (y := sacInput x C) hpre8_eq hpre8_bd
-      (sEnd := sacHalt ⟨8, x.length, 0, 0, 0, 0, 1, wi, d, 0, 0, .stay, false⟩ false) (stEnd := st)
+    exact sacMacro_snoc_reject (by dsimp only [Lpre, Lr, wi, g] at *; omega) hpre8_eq hpre8_bd
       (fun _ => by
         rw [sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
-        simp [sacPhaseQuery, hwi_y, sacPhaseStep, hwi_lt, sacHalt, pdaApplyStack])
-      hbdH
-    exact sacMacro_handleReject (Lpre + 1 + Lr + 2) (by dsimp only [Lpre] at *; omega)
-      (fun cs' hcs' => ⟨_, hbdH, rfl, rfl, hhalt_eq cs' hcs'⟩) hhalt_bd
+        simp [sacPhaseQuery, hwi_y, sacPhaseStep, hwi_lt, sacHalt, pdaApplyStack, wi, g]) hbd8
 
 private theorem sacMacroStep_and2 {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {D₀ w d k Lseek : ℕ} {obs : List (ℕ × ℕ)} {pend : PdaNext} {cs : List Bool}
-    (hk : k < C.size) (hwk : w = x.length + k) (hd : d ≤ D₀) (hd0 : d ≠ 0)
-    (hobs : ∀ o ∈ obs, o.1 < x.length + C.size ∧ o.2 ≤ D₀)
-    (hop : (C.code.1[k]'(C.length_code_fst ▸ hk)).1 = .and 2)
-    (hLseek : Lseek ≤ (gatesBits C).length + 1)
-    (hpre_eq : ∀ cs', cs'.length = 1 + Lseek + (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat →
-      sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend) (frameStack obs) =
-        (⟨5, x.length, 2 * (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat, gateOff C k,
-          (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat, 0, 1, x.length + k, d, 0, 0, .stay,
-          false⟩, frameStack obs))
-    (hpre_bd : ∀ cs', cs'.length ≤ 1 + Lseek + (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat →
-      SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20)
-        (sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend)
-          (frameStack obs)).1) :
+    (hk : k < C.size) (hd0 : d ≠ 0) (hpre : SacGatePre C D₀ w d k Lseek obs pend hk)
+    (hop : (C.code.1[k]'(C.length_code_fst ▸ hk)).1 = .and 2) :
     SacMacroResult C D₀ w d obs pend cs := by
+  obtain ⟨hwk, hd, hobs, hLseek, hpre_eq, hpre_bd⟩ := hpre
   set B := 4 * (sacInput x C).length + 2 * D₀ + 20
   set st := frameStack obs
   set g := C.code.1[k]'(C.length_code_fst ▸ hk)
@@ -5117,10 +4897,7 @@ private theorem sacMacroStep_and2 {x : List Bool} {C : Circuit Unbounded.signatu
   have hsize_le : C.size ≤ (sacInput x C).length := sacInput_size_le
   have hB_rd : 4 * (sacInput x C).length + d + 20 ≤ B := by dsimp only [B]; omega
   have hgo_le := gateOff_encGate_le C hk
-  have hlen2 : g.2.length = 2 := by
-    have hline := sacCode_getElem C hk
-    have hop_line : (C.program.lines ⟨k, hk⟩).op = .and 2 := by simpa [g, hline] using hop
-    simp [g, hline, hop_line]
+  have hlen2 : g.2.length = 2 := by rw [sacGate_length_snd C hk, hop]
   have htoNat : g.1.toNat = 5 := by simp [hop, Unbounded.Op.toNat]
   have hr0_c : 0 < g.2.length := by omega
   have hr1_c : 1 < g.2.length := by omega
@@ -5128,11 +4905,10 @@ private theorem sacMacroStep_and2 {x : List Bool} {C : Circuit Unbounded.signatu
   set w1 := g.2[1]'hr1_c
   have hw0_lt : w0 < x.length + C.size := (sacWireDepth_child_lt C hk hr0_c).1
   have hw1_lt : w1 < x.length + C.size := (sacWireDepth_child_lt C hk hr1_c).1
-  have hw0_le : w0 ≤ 2 * (sacInput x C).length := by omega
   obtain ⟨hr0_eq, hr0_bd⟩ := replay_readGateWire (C := C) hk hr0_c
     (mode := 2) (by decide) (cw := x.length + k) (sacInput_wire_le hk) hB_rd st
   obtain ⟨hr1_eq, hr1_bd⟩ := replay_readGateWire (C := C) hk hr1_c
-    (mode := 3) (by decide) (cw := w0) hw0_le hB_rd st
+    (mode := 3) (by decide) (cw := w0) (by omega) hB_rd st
   obtain ⟨hpd_eq, hpd_bd⟩ := replay_pushDepth (sacInput x C) x.length w0 (d - 1) w1 B
     ⟨by omega, by omega, by omega, by omega, by omega⟩
     (d - 1) (.sep :: st) (by omega) (.push .sep) (by decide)
@@ -5144,83 +4920,50 @@ private theorem sacMacroStep_and2 {x : List Bool} {C : Circuit Unbounded.signatu
   have hwo1 : wireOff g 1 = wireOff g 0 + (Lr0 + 1) := wireOff_succ g hr0_c
   have hwo2 : wireOff g 2 = wireOff g 1 + (Lr1 + 1) := wireOff_succ g hr1_c
   have hwo_le := wireOff_le g (by omega : 2 ≤ g.2.length)
-  dsimp only [g] at hwo1 hwo2 hwo_le
+  dsimp only [g, Lr0, Lr1, w0, w1] at hwo1 hwo2 hwo_le
   have hsz_w1 := Nat.size_le_self w1
   have hsz_d1 := Nat.size_le_self (d - 1)
-  have hend0_y := sacInput_wireEnd (x := x) hk hr0_c
-  have hend1_y := sacInput_wireEnd (x := x) hk hr1_c
-  set sA : SacEvalState :=
-    ⟨6, x.length, wireOff g 1, gateOff C k, 3, 0, 1, w0, d, 0, 0, .stay, false⟩
   obtain ⟨hA_eq, hA_bd⟩ := sacReplay_pre_step_read_step (y := sacInput x C) hpre_eq hpre_bd
     (sacEval_step_phase5_read (x := x) (d := d) (mode := 2) hk st · (Or.inr (Or.inr ⟨hop, rfl⟩)))
-    hr0_eq hr0_bd (sEnd := sA) (fun _ => by
-      rw [sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
-      have h20 : (2 : ℕ) ≠ 0 := by decide
-      have h21 : (2 : ℕ) ≠ 1 := by decide
-      simp only [sacPhaseQuery, hend0_y, sacPhaseStep, Option.some.injEq, Bool.false_eq_true,
-        h20, h21, ↓reduceIte, pdaApplyStack, sA, w0, hwo1, Lr0, g, Nat.add_assoc])
-    (by dsimp only [sA, g]
-        exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega) (by omega) (by omega))
+    hr0_eq hr0_bd (sacEval_step_phase6_mode2 hk hr0_c st) (by
+      dsimp only [w0, g] at *
+      rw [Nat.zero_add]
+      exact sacBounded_mk)
   obtain ⟨hA1_eq, hA1_bd⟩ := sacReplay_append hA_eq hA_bd hr1_eq hr1_bd
-  set sB : SacEvalState :=
-    ⟨11, x.length, 0, 0, 0, 0, 1, w0, d - 1, w1, d - 1, .push .sep, false⟩
-  obtain ⟨hB_eq, hB_bd⟩ := sacReplay_snoc_step hA1_eq hA1_bd (sEnd := sB) (stEnd := .sep :: st)
-    (fun _ => by
-      rw [sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
-      have h30 : (3 : ℕ) ≠ 0 := by decide
-      have h31 : (3 : ℕ) ≠ 1 := by decide
-      have h32 : (3 : ℕ) ≠ 2 := by decide
-      simp only [sacPhaseQuery, hend1_y, sacPhaseStep, Option.some.injEq, Bool.false_eq_true,
-        h30, h31, h32, ↓reduceIte, pdaApplyStack, sB, w1, Lr1, g])
-    (by dsimp only [sB]
-        exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega) (by omega) (by omega))
+  obtain ⟨hB_eq, hB_bd⟩ := sacReplay_snoc_step hA1_eq hA1_bd
+    (sacEval_step_phase6_mode3 hk hr1_c st) (by
+      dsimp only [w0, w1, g] at *
+      exact sacBounded_mk)
   obtain ⟨hPd_eq, hPd_bd⟩ := sacReplay_append hB_eq hB_bd hpd_eq hpd_bd
   obtain ⟨hC_eq, hC_bd⟩ := sacReplay_append hPd_eq hPd_bd hpw_eq hpw_bd
-  set LC := Lpre + 1 + Lr0 + 1 + Lr1 + 1 + (Nat.size (d - 1) + 1) + (Nat.size w1 + 1)
-  have hC_eq' (cs' : List Bool) (hcs' : cs'.length = LC) :
-      sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend) st =
-        (sacEvalState x.length w0 (d - 1) .stay, frameStack ((w1, d - 1) :: obs)) := by
-    simpa only [sacEvalState, frameStack, st, List.append_assoc, List.cons_append,
-      List.nil_append] using hC_eq cs' hcs'
-  dsimp only [SacMacroResult]
-  by_cases hshort : cs.length < LC
-  · exact Or.inl ⟨hC_bd cs hshort.le, by dsimp only [LC, Lpre] at *; omega⟩
-  · refine Or.inr (Or.inr (Or.inr ⟨LC, w0, d - 1, (w1, d - 1) :: obs, .stay, by omega,
-      by dsimp only [LC, Lpre] at *; omega, by decide, hw0_lt, by omega,
-      fun o ho => by
-        rcases List.mem_cons.mp ho with rfl | hm
-        · exact ⟨hw1_lt, by omega⟩
-        · exact hobs o hm,
-      evalPot_split_lt hd0 w1 obs, ?_,
-      fun j hj => hC_bd (cs.take j) (by simp only [List.length_take]; omega),
-      hC_eq' _ (List.length_take_of_le (by omega))⟩))
-    rintro ⟨hw0, hall⟩
-    refine ⟨?_, fun o ho => hall o (by simp [ho])⟩
-    rw [hwk, sacWireVal_gate_and hk hop]
-    intro r hr
-    rcases (by omega : r = 0 ∨ r = 1) with rfl | rfl
-    · simpa only [g, List.getElem?_eq_getElem hr0_c, Option.elim_some] using hw0
-    · simpa only [g, List.getElem?_eq_getElem hr1_c, Option.elim_some] using
-        hall (w1, d - 1) (by simp)
+  refine sacMacro_handleNext (by
+      dsimp only [Lpre, Lr0, Lr1, w0, w1, g] at *
+      omega) hw0_lt (by omega)
+    (fun o ho => by
+      rcases List.mem_cons.mp ho with rfl | hm
+      · exact ⟨hw1_lt, by omega⟩
+      · exact hobs o hm)
+    (evalPot_split_lt hd0 w1 obs) ?_
+    (fun cs' hcs' => by
+      simpa only [sacEvalState, frameStack, st, List.append_assoc, List.cons_append,
+        List.nil_append] using hC_eq cs' hcs')
+    hC_bd
+  rintro ⟨hw0, hall⟩
+  refine ⟨?_, fun o ho => hall o (by simp [ho])⟩
+  rw [hwk, sacWireVal_gate_and hk hop]
+  intro r hr
+  rcases (by omega : r = 0 ∨ r = 1) with rfl | rfl
+  · simpa only [g, List.getElem?_eq_getElem hr0_c, Option.elim_some] using hw0
+  · simpa only [g, List.getElem?_eq_getElem hr1_c, Option.elim_some] using
+      hall (w1, d - 1) (by simp)
 
 private theorem sacMacroStep_and {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     (hnnf : C.IsSemiUnboundedNNF) {D₀ w d k m Lseek : ℕ} {obs : List (ℕ × ℕ)} {pend : PdaNext}
-    {cs : List Bool} (hk : k < C.size) (hwk : w = x.length + k) (hd : d ≤ D₀) (hd0 : d ≠ 0)
-    (hobs : ∀ o ∈ obs, o.1 < x.length + C.size ∧ o.2 ≤ D₀)
-    (hop : (C.code.1[k]'(C.length_code_fst ▸ hk)).1 = .and m)
-    (hLseek : Lseek ≤ (gatesBits C).length + 1)
-    (hpre_eq : ∀ cs', cs'.length = 1 + Lseek + (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat →
-      sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend) (frameStack obs) =
-        (⟨5, x.length, 2 * (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat, gateOff C k,
-          (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat, 0, 1, x.length + k, d, 0, 0, .stay,
-          false⟩, frameStack obs))
-    (hpre_bd : ∀ cs', cs'.length ≤ 1 + Lseek + (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat →
-      SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20)
-        (sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend)
-          (frameStack obs)).1) :
+    {cs : List Bool} (hk : k < C.size) (hd0 : d ≠ 0)
+    (hpre : SacGatePre C D₀ w d k Lseek obs pend hk)
+    (hop : (C.code.1[k]'(C.length_code_fst ▸ hk)).1 = .and m) :
     SacMacroResult C D₀ w d obs pend cs := by
+  obtain ⟨hwk, hd, hobs, hLseek, hpre_eq, hpre_bd⟩ := hpre
   set B := 4 * (sacInput x C).length + 2 * D₀ + 20
   set st := frameStack obs
   set g := C.code.1[k]'(C.length_code_fst ▸ hk)
@@ -5231,30 +4974,18 @@ private theorem sacMacroStep_and {x : List Bool} {C : Circuit Unbounded.signatur
   have hgo_le := gateOff_encGate_le C hk
   have hof_y := sacInput_opFalse (x := x) hk
   have hm_le2 := isSemiUnboundedNNF_and_le_two hnnf hk hop
-  have hlen_m : g.2.length = m := by
-    have hline := sacCode_getElem C hk
-    have hop_line : (C.program.lines ⟨k, hk⟩).op = .and m := by simpa [g, hline] using hop
-    simp [g, hline, hop_line]
+  have hlen_m : g.2.length = m := by rw [sacGate_length_snd C hk, hop]
   have htoNat : g.1.toNat = 2 * m + 1 := by simp [hop, Unbounded.Op.toNat]
   match m, hm_le2, hlen_m, htoNat, hop with
   | 0, _, _, htoNat, hop =>
-    have hvalT : sacWireVal C x w = true := by
-      rw [hwk, sacWireVal_gate_and hk hop]
-      intro r hr
-      omega
-    obtain ⟨hpop_eq, hpop_bd⟩ := sacReplay_snoc_step (y := sacInput x C) hpre_eq hpre_bd
-      (sEnd := sacPop ⟨5, x.length, 2 * g.1.toNat, gateOff C k, g.1.toNat, 0, 1,
-        x.length + k, d, 0, 0, .stay, false⟩) (stEnd := st)
-      (fun _ => by
+    exact sacMacro_snoc_pop hobs
+      (by rw [hwk, sacWireVal_gate_and hk hop]; intro r hr; omega)
+      (by dsimp only [Lpre] at *; omega) hpre_eq hpre_bd (fun _ => by
         rw [sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
         dsimp only [g] at htoNat ⊢
         simp only [sacPhaseQuery, hof_y]
         simp [sacPhaseStep, htoNat, sacPop, pdaApplyStack])
-      (by dsimp only [sacPop]
-          exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-            (by omega) (by omega) (by omega) (by omega) (by omega))
-    exact sacMacro_handlePop hobs hvalT (Lpre + 1) (by dsimp only [Lpre] at *; omega)
-      hpop_eq hpop_bd
+      sacBounded_mk
   | 1, _, hlen1, _, hop =>
     have hr0_c : 0 < g.2.length := by omega
     set w0 := g.2[0]'hr0_c
@@ -5264,104 +4995,66 @@ private theorem sacMacroStep_and {x : List Bool} {C : Circuit Unbounded.signatur
     set Lr := 2 * (encNat w0).length
     have hLr_le := two_mul_encNat_child_le_encGate g hr0_c
     dsimp only [g] at hLr_le
-    have hend_y := sacInput_wireEnd (x := x) hk hr0_c
-    have hval_imp : sacWireVal C x w0 = true → sacWireVal C x w = true := by
-      intro hw0
-      rw [hwk, sacWireVal_gate_and hk hop]
-      intro r hr
-      obtain rfl : r = 0 := by omega
-      simpa only [g, List.getElem?_eq_getElem hr0_c, Option.elim_some] using hw0
     obtain ⟨hrun_end, hrun_bd⟩ := sacReplay_pre_step_read_step (y := sacInput x C) hpre_eq hpre_bd
       (sacEval_step_phase5_read (x := x) (d := d) (mode := 1) hk st · (Or.inr (Or.inl ⟨hop, rfl⟩)))
-      hread_eq hread_bd (sEnd := sacEvalState x.length w0 (d - 1) .stay)
-      (fun _ => by
-        rw [sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
-        simp only [sacPhaseQuery, hend_y, sacPhaseStep, Option.some.injEq, Bool.false_eq_true,
-          Nat.one_ne_zero, ↓reduceIte, pdaApplyStack, sacEvalState, w0, Lr, g])
-      (by dsimp only [sacEvalState, w0, g] at *
-          exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-            (by omega) (by omega) (by omega) (by omega) (by omega))
-    dsimp only [SacMacroResult]
-    by_cases hshort : cs.length < Lpre + 1 + Lr + 1
-    · exact Or.inl ⟨hrun_bd cs hshort.le, by dsimp only [Lpre, Lr, w0, g] at *; omega⟩
-    · exact Or.inr (Or.inr (Or.inr ⟨Lpre + 1 + Lr + 1, w0, d - 1, obs, .stay, by omega,
-        by dsimp only [Lpre, Lr, w0, g] at *; omega, by decide, hw0_lt, by omega, hobs,
-        evalPot_dec_lt hd0 obs, fun ⟨hw0, ho⟩ => ⟨hval_imp hw0, ho⟩,
-        fun j hj => hrun_bd (cs.take j) (by simp only [List.length_take]; omega),
-        hrun_end _ (List.length_take_of_le (by omega))⟩))
+      hread_eq hread_bd (sacEval_step_phase6_mode1 hk hr0_c st)
+      (by dsimp only [sacEvalState, w0, g] at *; exact sacBounded_mk)
+    refine sacMacro_handleNext (by dsimp only [Lpre, Lr, w0, g] at *; omega) hw0_lt (by omega)
+      hobs (evalPot_dec_lt hd0 obs) ?_ hrun_end hrun_bd
+    rintro ⟨hw0, ho⟩
+    refine ⟨?_, ho⟩
+    rw [hwk, sacWireVal_gate_and hk hop]
+    intro r hr
+    obtain rfl : r = 0 := by omega
+    simpa only [g, List.getElem?_eq_getElem hr0_c, Option.elim_some] using hw0
   | 2, _, _, _, hop =>
-    exact sacMacroStep_and2 hk hwk hd hd0 hobs hop hLseek hpre_eq hpre_bd
+    exact sacMacroStep_and2 hk hd0 ⟨hwk, hd, hobs, hLseek, hpre_eq, hpre_bd⟩ hop
 
 private theorem sacMacroStep_or {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     {D₀ w d k m Lseek : ℕ} {obs : List (ℕ × ℕ)} {pend : PdaNext} {cs : List Bool}
-    (hk : k < C.size) (hwk : w = x.length + k) (hd : d ≤ D₀) (hd0 : d ≠ 0)
-    (hobs : ∀ o ∈ obs, o.1 < x.length + C.size ∧ o.2 ≤ D₀)
-    (hop : (C.code.1[k]'(C.length_code_fst ▸ hk)).1 = .or m)
-    (hLseek : Lseek ≤ (gatesBits C).length + 1)
-    (hpre_eq : ∀ cs', cs'.length = 1 + Lseek + (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat →
-      sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend) (frameStack obs) =
-        (⟨5, x.length, 2 * (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat, gateOff C k,
-          (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat, 0, 1, x.length + k, d, 0, 0, .stay,
-          false⟩, frameStack obs))
-    (hpre_bd : ∀ cs', cs'.length ≤ 1 + Lseek + (C.code.1[k]'(C.length_code_fst ▸ hk)).1.toNat →
-      SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20)
-        (sacEvalMachine.replay (sacInput x C) cs' (sacEvalState x.length w d pend)
-          (frameStack obs)).1) :
+    (hk : k < C.size) (hd0 : d ≠ 0) (hpre : SacGatePre C D₀ w d k Lseek obs pend hk)
+    (hop : (C.code.1[k]'(C.length_code_fst ▸ hk)).1 = .or m) :
     SacMacroResult C D₀ w d obs pend cs := by
+  obtain ⟨hwk, hd, hobs, hLseek, hpre_eq, hpre_bd⟩ := hpre
   set g := C.code.1[k]'(C.length_code_fst ▸ hk)
   set Lpre := 1 + Lseek + g.1.toNat
   have hlenY := sacInput_gates_length_le x C
   have hsize_le : C.size ≤ (sacInput x C).length := sacInput_size_le
-  have hgo_le : gateOff C k + 2 * (Circuit.encGate Unbounded.encOp g).length + 1 ≤
-      (gatesBits C).length := gateOff_encGate_le C hk
+  have hgo_le := gateOff_encGate_le C hk
   have hop_le := encOp_length_le_encGate g
-  have hof_y : (sacInput x C)[sacGateBit x.length (gateOff C k) (2 * g.1.toNat)]? = some false :=
-    sacInput_opFalse hk
-  have hlen_m : g.2.length = m := by
-    have hline := sacCode_getElem C hk
-    have hop_line : (C.program.lines ⟨k, hk⟩).op = .or m := by simpa [g, hline] using hop
-    simp [g, hline, hop_line]
+  have hof_y := sacInput_opFalse (x := x) hk
+  have hlen_m : g.2.length = m := by rw [sacGate_length_snd C hk, hop]
   have htoNat : g.1.toNat = 2 * m + 2 := by simp [hop, Unbounded.Op.toNat]
   cases m with
   | zero =>
-    have hbdH : SacBounded (4 * (sacInput x C).length + 2 * D₀ + 20)
-        (sacHalt ⟨5, x.length, 2 * g.1.toNat, gateOff C k, g.1.toNat, 0, 1,
-          x.length + k, d, 0, 0, .stay, false⟩ false) :=
-      sacBounded_sacHalt (sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega)
-        (by omega) (by omega) (by omega) (by omega) (by omega) (by omega))
-    obtain ⟨hhalt_eq, hhalt_bd⟩ := sacReplay_snoc_step (y := sacInput x C) hpre_eq hpre_bd
-      (sEnd := sacHalt ⟨5, x.length, 2 * g.1.toNat, gateOff C k, g.1.toNat, 0, 1,
-        x.length + k, d, 0, 0, .stay, false⟩ false) (stEnd := frameStack obs)
-      (fun _ => by
-        rw [sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
-        simp only [sacPhaseQuery, hof_y]
-        simp [sacPhaseStep, htoNat, sacHalt, pdaApplyStack])
-      hbdH
-    exact sacMacro_handleReject (Lpre + 1) (by dsimp only [Lpre] at *; omega)
-      (fun cs' hcs' => ⟨_, hbdH, rfl, rfl, hhalt_eq cs' hcs'⟩) hhalt_bd
+    exact sacMacro_snoc_reject (by dsimp only [Lpre, g] at *; omega) hpre_eq hpre_bd (fun _ => by
+      rw [sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
+      dsimp only [g] at htoNat ⊢
+      simp only [sacPhaseQuery, hof_y]
+      simp [sacPhaseStep, htoNat, sacHalt, pdaApplyStack]) sacBounded_mk
   | succ m' =>
     set m := m' + 1
     have hstep59 (b : Bool) := sacEval_step_phase5_or (x := x) (d := d) hk hop (Nat.succ_pos m')
       (frameStack obs) b
     dsimp only [SacMacroResult]
     by_cases hshort : cs.length ≤ Lpre
-    · exact Or.inl ⟨hpre_bd cs hshort, by dsimp only [Lpre] at *; omega⟩
+    · exact Or.inl ⟨hpre_bd cs hshort, by dsimp only [Lpre, g] at *; omega⟩
     · have hor := replay_orChoose_all (C := C) hk hop
         (rd := d) (B := 4 * (sacInput x C).length + 2 * D₀ + 20) (by omega) (frameStack obs)
         0 (Nat.succ_pos m') (cs.drop (Lpre + 1))
-      have hwo_m : wireOff g m ≤ (Circuit.encGate Unbounded.encOp g).length :=
-        wireOff_le g (by omega)
+      have hwo_m := wireOff_le g (by omega : m ≤ g.2.length)
       rcases hor with ⟨hbd_or, hlen_or⟩ |
         ⟨r', hr', _, len', hlen'_le, hlen'_bd, hbd_or, heq_or⟩
       · refine Or.inl ⟨?_, by
-          simp only [List.length_drop] at hlen_or; dsimp only [Lpre, g] at *; omega⟩
+          simp only [List.length_drop] at hlen_or
+          dsimp only [Lpre, g] at *
+          omega⟩
         rw [show cs = cs.take Lpre ++ cs[Lpre]'(by omega) :: cs.drop (Lpre + 1) by
           rw [← List.drop_eq_getElem_cons (by omega), List.take_append_drop],
           sacEvalMachine.replay_append, hpre_eq _ (List.length_take_of_le (by omega)),
           PushdownQueryMachine.replay_cons, hstep59 _]
         exact hbd_or
-      · have hwo_r' : wireOff g (r' + 1) ≤ (Circuit.encGate Unbounded.encOp g).length :=
-          wireOff_le g (by omega)
+      · have hwo_r' := wireOff_le g (by omega : r' + 1 ≤ g.2.length)
         have hr'_c : r' < (C.code.1[k]'(C.length_code_fst ▸ hk)).2.length := by
           simpa [g] using (by omega : r' < g.2.length)
         have hwr'_lt := (sacWireDepth_child_lt C hk hr'_c).1
@@ -5374,8 +5067,7 @@ private theorem sacMacroStep_or {x : List Bool} {C : Circuit Unbounded.signature
         refine Or.inr (Or.inr (Or.inr ⟨Lpre + 1 + len', g.2[r']'(by omega), d - 1, obs, .stay,
           by simp only [List.length_drop] at hlen'_le; omega,
           by dsimp only [Lpre, g] at *; omega, by decide, hwr'_lt,
-          by omega, hobs, ?_, fun ⟨hw', ho⟩ => ⟨hval_imp hw', ho⟩, ?_, ?_⟩))
-        · exact evalPot_dec_lt hd0 obs
+          by omega, hobs, evalPot_dec_lt hd0 obs, fun ⟨hw', ho⟩ => ⟨hval_imp hw', ho⟩, ?_, ?_⟩))
         · intro j hj
           by_cases h1 : j ≤ Lpre
           · exact hpre_bd (cs.take j) (by simp only [List.length_take]; omega)
@@ -5407,42 +5099,28 @@ private theorem sacMacroStep_all {x : List Bool} {C : Circuit Unbounded.signatur
   have hB_rd : 4 * (sacInput x C).length + d + 20 ≤ B := by dsimp only [B, y]; omega
   have hbd0 : SacBounded B s0 := by
     dsimp only [s0, sacEvalState, B, y] at *
-    exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega) (by omega)
+    exact sacBounded_mk
+  obtain ⟨h0_eq, h0_bd⟩ := sacReplay_zero (y := y) (st0 := st) hbd0
   by_cases hwin : w < x.length
   · have hbit_y : (sacInput x C)[2 * w + 1]? = some x[w] := sacInput_inputBit hwin
     cases hbit : x[w]
     · rw [hbit] at hbit_y
-      obtain ⟨h1_eq, h1_bd⟩ := sacReplay_one_step (y := y) hbd0 (sEnd := sacHalt s0 false)
-        (st0 := st) (stEnd := st) (fun _ => by
-          rw [sacEval_step_of_lt hpend (by simp [s0, sacEvalState]),
-            sacEvalQuery_of_lt (by simp [s0, sacEvalState])]
-          simp [s0, sacEvalState, sacPhaseQuery, hbit_y, sacPhaseStep, hwin, sacHalt,
-            pdaApplyStack, y]) (sacBounded_sacHalt hbd0)
-      exact sacMacro_handleReject 1 (by omega)
-        (fun cs' hcs' => ⟨sacHalt s0 false, sacBounded_sacHalt hbd0, rfl, rfl, h1_eq cs' hcs'⟩)
-        h1_bd
+      exact sacMacro_snoc_reject (by omega) h0_eq h0_bd (fun _ => by
+        rw [sacEval_step_of_lt hpend (by simp [s0, sacEvalState]),
+          sacEvalQuery_of_lt (by simp [s0, sacEvalState])]
+        simp [s0, sacEvalState, sacPhaseQuery, hbit_y, sacPhaseStep, hwin, sacHalt,
+          pdaApplyStack]) hbd0
     · rw [hbit] at hbit_y
-      have hval : sacWireVal C x w = true := by rw [sacWireVal_input hwin, hbit]
-      obtain ⟨h1_eq, h1_bd⟩ := sacReplay_one_step (y := y) hbd0 (sEnd := sacPop s0)
-        (st0 := st) (stEnd := st) (fun _ => by
+      exact sacMacro_snoc_pop hobs (by rw [sacWireVal_input hwin, hbit]) (by omega)
+        h0_eq h0_bd (fun _ => by
           rw [sacEval_step_of_lt hpend (by simp [s0, sacEvalState]),
             sacEvalQuery_of_lt (by simp [s0, sacEvalState])]
           simp [s0, sacEvalState, sacPhaseQuery, hbit_y, sacPhaseStep, hwin, sacPop,
-            pdaApplyStack, y])
-        (by dsimp only [sacPop, s0, sacEvalState, B, y] at *
-            exact sacBounded_mk (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-              (by omega) (by omega) (by omega) (by omega) (by omega))
-      exact sacMacro_handlePop hobs hval 1 (by omega) h1_eq h1_bd
+            pdaApplyStack]) hbd0
   · by_cases hd0 : d = 0
-    · obtain ⟨h1_eq, h1_bd⟩ := sacReplay_one_step (y := y) hbd0 (sEnd := sacHalt s0 false)
-        (st0 := st) (stEnd := st) (fun _ => by
-          rw [sacEval_step_of_lt hpend (by simp [s0, sacEvalState])]
-          simp [s0, sacEvalState, sacPhaseStep, hwin, hd0, sacHalt, pdaApplyStack])
-        (sacBounded_sacHalt hbd0)
-      exact sacMacro_handleReject 1 (by omega)
-        (fun cs' hcs' => ⟨sacHalt s0 false, sacBounded_sacHalt hbd0, rfl, rfl, h1_eq cs' hcs'⟩)
-        h1_bd
+    · exact sacMacro_snoc_reject (by omega) h0_eq h0_bd (fun _ => by
+        rw [sacEval_step_of_lt hpend (by simp [s0, sacEvalState])]
+        simp [s0, sacEvalState, sacPhaseStep, hwin, hd0, sacHalt, pdaApplyStack]) hbd0
     · set k := w - x.length
       have hk : k < C.size := by omega
       have hwk : w = x.length + k := by omega
@@ -5453,34 +5131,16 @@ private theorem sacMacroStep_all {x : List Bool} {C : Circuit Unbounded.signatur
         simp [sacEvalState, sacPhaseStep, hd0, hwk, pdaApplyStack, s0]
       obtain ⟨Lseek, hLseek_le, hseek_eq, hseek_bd⟩ := replay_seekGate (C := C) hk hB_rd st
       obtain ⟨hop_eq, hop_bd⟩ := replay_readOp (C := C) hk hB_rd st
-      have hpre_eq (cs' : List Bool) (hcs' : cs'.length = 1 + Lseek + g.1.toNat) :
-          sacEvalMachine.replay y cs' s0 st =
-            (⟨5, x.length, 2 * g.1.toNat, gateOff C k, g.1.toNat, 0, 1, x.length + k, d, 0, 0,
-              .stay, false⟩, st) := by
-        cases cs' with
-        | nil => simp only [List.length_nil] at hcs'; omega
-        | cons b cs₁ =>
-          rw [PushdownQueryMachine.replay_cons, hstep34 b,
-            ← List.take_append_drop Lseek cs₁, sacEvalMachine.replay_append,
-            hseek_eq _ (List.length_take_of_le (by simp only [List.length_cons] at hcs'; omega))]
-          exact hop_eq _ (by
-            simp only [List.length_drop, List.length_cons] at hcs' ⊢; dsimp only [g] at *; omega)
-      have hpre_bd (cs' : List Bool) (hcs' : cs'.length ≤ 1 + Lseek + g.1.toNat) :
-          SacBounded B (sacEvalMachine.replay y cs' s0 st).1 := by
-        cases cs' with
-        | nil => simpa [PushdownQueryMachine.replay_nil] using hbd0
-        | cons b cs₁ =>
-          rw [PushdownQueryMachine.replay_cons, hstep34 b]
-          by_cases h1 : cs₁.length ≤ Lseek
-          · exact hseek_bd cs₁ h1
-          · rw [← List.take_append_drop Lseek cs₁, sacEvalMachine.replay_append,
-              hseek_eq _ (List.length_take_of_le (by omega))]
-            exact hop_bd _ (by
-              simp only [List.length_drop, List.length_cons] at hcs' ⊢; dsimp only [g] at *; omega)
+      obtain ⟨h34_eq, h34_bd⟩ :=
+        sacReplay_snoc_step h0_eq h0_bd hstep34 (hseek_bd [] (Nat.zero_le _))
+      obtain ⟨hseek'_eq, hseek'_bd⟩ := sacReplay_append h34_eq h34_bd hseek_eq hseek_bd
+      obtain ⟨hpre_eq, hpre_bd⟩ := sacReplay_append hseek'_eq hseek'_bd hop_eq hop_bd
+      have hpre : SacGatePre C D₀ w d k Lseek obs pend hk :=
+        ⟨hwk, hd, hobs, hLseek_le, hpre_eq, hpre_bd⟩
       cases hop : g.1 with
-      | not => exact sacMacroStep_not hnnf hk hwk hd hobs hop hLseek_le hpre_eq hpre_bd
-      | and m => exact sacMacroStep_and hnnf hk hwk hd hd0 hobs hop hLseek_le hpre_eq hpre_bd
-      | or m => exact sacMacroStep_or hk hwk hd hd0 hobs hop hLseek_le hpre_eq hpre_bd
+      | not => exact sacMacroStep_not hnnf hk hpre hop
+      | and m => exact sacMacroStep_and hnnf hk hd0 hpre hop
+      | or m => exact sacMacroStep_or hk hd0 hpre hop
 
 private theorem sacEval_all_branches {x : List Bool} {C : Circuit Unbounded.signature x.length 1}
     (hnnf : C.IsSemiUnboundedNNF) {D₀ : ℕ} :
@@ -5577,21 +5237,16 @@ private theorem sacEval_complete_not_step {x : List Bool}
   have hwi_y : (sacInput x C)[2 * wi + 1]? = some false := by
     rw [← hbx]
     exact sacInput_inputBit hwi_lt
-  have hend_y := sacInput_wireEnd (x := x) hk hr0_c
   obtain ⟨hread_eq, -⟩ := replay_readGateWire (C := C) hk hr0_c
     (mode := 0) (by decide) (cw := x.length + k) (sacInput_wire_le hk) le_rfl st
   refine ⟨false :: (List.replicate (2 * (encNat wi).length) false ++ [false, false]), ?_⟩
   rw [PushdownQueryMachine.replay_cons,
     sacEval_step_phase5_read (x := x) (d := d) (mode := 0) hk st false (Or.inl ⟨hop, rfl⟩),
     sacEvalMachine.replay_append, hread_eq _ List.length_replicate,
-    PushdownQueryMachine.replay_cons, sacEval_step_of_lt (by simp) (by simp),
-    sacEvalQuery_of_lt (by simp)]
-  simp only [sacPhaseQuery, hend_y, sacPhaseStep, Option.some.injEq, Bool.false_eq_true,
-    ↓reduceIte, pdaApplyStack]
-  rw [show (C.code.1[k]'(C.length_code_fst ▸ hk)).2[0]'hr0_c = wi from rfl,
+    PushdownQueryMachine.replay_cons, sacEval_step_phase6_mode0 hk hr0_c st false,
     PushdownQueryMachine.replay_cons, PushdownQueryMachine.replay_nil,
     sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
-  simp [sacPhaseQuery, hwi_y, sacPhaseStep, hwi_lt, sacPop, pdaApplyStack]
+  simp [sacPhaseQuery, hwi_y, sacPhaseStep, hwi_lt, sacPop, pdaApplyStack, wi, g]
 
 private theorem sacEval_complete_and1_step {x : List Bool}
     {C : Circuit Unbounded.signature x.length 1} {k d : ℕ} (hk : k < C.size)
@@ -5607,16 +5262,13 @@ private theorem sacEval_complete_and1_step {x : List Bool}
   set w0 := g.2[0]'hr0_c
   obtain ⟨hread_eq, -⟩ := replay_readGateWire (C := C) hk hr0_c
     (mode := 1) (by decide) (cw := x.length + k) (sacInput_wire_le hk) le_rfl st
-  have hend_y := sacInput_wireEnd (x := x) hk hr0_c
   refine ⟨false :: (List.replicate (2 * (encNat w0).length) false ++ [false]), ?_⟩
   rw [PushdownQueryMachine.replay_cons,
     sacEval_step_phase5_read (x := x) (d := d) (mode := 1) hk st false
       (Or.inr (Or.inl ⟨hop, rfl⟩)),
     sacEvalMachine.replay_append, hread_eq _ List.length_replicate,
-    PushdownQueryMachine.replay_cons, PushdownQueryMachine.replay_nil,
-    sacEval_step_of_lt (by simp) (by simp), sacEvalQuery_of_lt (by simp)]
-  simp only [sacPhaseQuery, hend_y, sacPhaseStep, Option.some.injEq, Bool.false_eq_true,
-    Nat.one_ne_zero, ↓reduceIte, pdaApplyStack, sacEvalState, w0, g]
+    PushdownQueryMachine.replay_cons, PushdownQueryMachine.replay_nil]
+  rw [sacEval_step_phase6_mode1 hk hr0_c st false]
 
 private theorem sacEval_complete_and2_step {x : List Bool}
     {C : Circuit Unbounded.signature x.length 1} {k d : ℕ} (hk : k < C.size)
@@ -5649,9 +5301,6 @@ private theorem sacEval_complete_and2_step {x : List Bool}
   obtain ⟨hpw_eq, -⟩ := replay_pushWire (sacInput x C) x.length w0 (d - 1) B
     ⟨by omega, by omega, by omega, by omega⟩ w1
     (.mid :: natStackBits (d - 1) ++ .sep :: frameStack obs) (by omega) (.push .mid) (by decide)
-  have hend0_y := sacInput_wireEnd (x := x) hk hr0_c
-  have hend1_y := sacInput_wireEnd (x := x) hk hr1_c
-  have hwo1 := wireOff_succ (C.code.1[k]'(C.length_code_fst ▸ hk)) hr0_c
   refine ⟨false :: (List.replicate (2 * (encNat w0).length) false ++
     false :: (List.replicate (2 * (encNat w1).length) false ++
     false :: (List.replicate (Nat.size (d - 1) + 1) false ++
@@ -5660,22 +5309,9 @@ private theorem sacEval_complete_and2_step {x : List Bool}
     sacEval_step_phase5_read (x := x) (d := d) (mode := 2) hk (frameStack obs) false
       (Or.inr (Or.inr ⟨hop, rfl⟩)),
     sacEvalMachine.replay_append, hr0_eq _ List.length_replicate,
-    PushdownQueryMachine.replay_cons, sacEval_step_of_lt (by simp) (by simp),
-    sacEvalQuery_of_lt (by simp)]
-  have h20 : (2 : ℕ) ≠ 0 := by decide
-  have h21 : (2 : ℕ) ≠ 1 := by decide
-  simp only [sacPhaseQuery, hend0_y, sacPhaseStep, Option.some.injEq, Bool.false_eq_true,
-    h20, h21, ↓reduceIte, pdaApplyStack, Nat.add_assoc, ← hwo1]
-  rw [show (C.code.1[k]'(C.length_code_fst ▸ hk)).2[0]'hr0_c = w0 from rfl,
+    PushdownQueryMachine.replay_cons, sacEval_step_phase6_mode2 hk hr0_c _ false,
     sacEvalMachine.replay_append, hr1_eq _ List.length_replicate,
-    PushdownQueryMachine.replay_cons, sacEval_step_of_lt (by simp) (by simp),
-    sacEvalQuery_of_lt (by simp)]
-  have h30 : (3 : ℕ) ≠ 0 := by decide
-  have h31 : (3 : ℕ) ≠ 1 := by decide
-  have h32 : (3 : ℕ) ≠ 2 := by decide
-  simp only [sacPhaseQuery, hend1_y, sacPhaseStep, Option.some.injEq, Bool.false_eq_true,
-    h30, h31, h32, ↓reduceIte, pdaApplyStack]
-  rw [show (C.code.1[k]'(C.length_code_fst ▸ hk)).2[1]'hr1_c = w1 from rfl,
+    PushdownQueryMachine.replay_cons, sacEval_step_phase6_mode3 hk hr1_c _ false,
     sacEvalMachine.replay_append, hpd_eq _ List.length_replicate,
     hpw_eq _ List.length_replicate]
   simp only [sacEvalState, frameStack, List.append_assoc, List.cons_append, List.nil_append]
@@ -5810,7 +5446,7 @@ private theorem sacEval_complete {x : List Bool} {C : Circuit Unbounded.signatur
       set g := C.code.1[k]'(C.length_code_fst ▸ hk)
       obtain ⟨csPre, hpre⟩ := sacEval_complete_gate_pre (x := x) (C := C) (d := d) hk hpend hd0
         (frameStack obs)
-      have hg2_len : g.2.length = Unbounded.signature.Arity g.1 := by simp [g, sacCode_getElem C hk]
+      have hg2_len : g.2.length = Unbounded.signature.Arity g.1 := sacGate_length_snd C hk
       cases hop_eq' : g.1 with
       | not =>
         obtain ⟨csMid, hmid⟩ :=

@@ -119,20 +119,14 @@ theorem searchCode_exec (inp : Input) (w : ℕ)
   obtain ⟨x₂, he₂, hL₂, hM₂⟩ := exec_buildTrie inp w hvalid hw x₁ hL₁ hM₁
   obtain ⟨x₃, he₃, hL₃, hM₃⟩ := exec_bfsBuild inp w hvalid hw x₂ hL₂ hM₂
   obtain ⟨y, he₄, hLy, hout⟩ := exec_scanCode inp w hvalid hw x₃ hL₃ hM₃
-  have hcost :
-      (8 * inp.maxS * inp.alphabetSize + 24 * inp.maxS + 31) +
-        ((19 * inp.maxS + 11 * inp.patterns.length + 5) +
-          ((52 * inp.maxS * inp.alphabetSize + 10 * inp.maxS + 7) +
-            (38 * inp.text.length + 10 * (occurrences inp.patterns inp.text).length + 8))) ≤
-      searchTime inp - 1 := by
-    have hmaxS := (layout_order inp).1
+  refine ⟨y, (he₁.seq (he₂.seq (he₃.seq he₄))).mono ?_, hout, ?_⟩
+  · have hmaxS := (layout_order inp).1
     dsimp only [searchTime]
     rw [hmaxS]
     simp only [Nat.mul_assoc]
     omega
-  refine ⟨y, (he₁.seq (he₂.seq (he₃.seq he₄))).mono hcost, hout, ?_⟩
-  rw [hLy.h_out, length_encodeOccurrences]
-  exact hw.of_le (by rw [wordBound_eq_outBase]; omega)
+  · rw [hLy.h_out, length_encodeOccurrences]
+    fits [wordBound_eq_outBase inp]
 
 /-- `searchProgram` computes `encodeOccurrences (occurrences inp.patterns inp.text)` within
 `searchTime inp = O((‖P‖ + 1) · σ + |P| + |t| + occ)` instructions at any fitting width with

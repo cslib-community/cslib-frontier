@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.ForgerBridge
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Crypto.Game.Forgery
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Probability.PMF.Bind
@@ -20,6 +20,8 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
@@ -182,12 +184,13 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `Cslib.Crypto.PseudorandomFunction.oneTimeEUFCMA_prfMAC`: any secure uniform
   `PseudorandomFunction` yields a `SUFCMA`-, `OneTimeSUFCMA`-, `EUFCMA`-, and
   `OneTimeEUFCMA`-secure `MACScheme`.
-* `Cslib.Crypto.NonceMACScheme.isPPTOn_run_signingPairOracle`,
+* `Cslib.Crypto.NonceMACScheme.exists_sign_length_bound`,
+  `Cslib.Crypto.NonceMACScheme.isPPTOn_run_signingPairOracle`,
   `Cslib.Crypto.NonceMACScheme.isPPTOn_sufCmaGame`, `isPPT_sufCmaGame`, `isPPTOn_eufCmaGame`,
   `isPPT_eufCmaGame`, `succProbability_eufCmaGame_le_sufCmaGame`, `SUFCMA.eufCma`,
-  `eval_sufCmaGame_eq_freshPair_of_unique_tag`: strict PPT certificates, quantitative /
-  asymptotic implication from `SUFCMA` to `EUFCMA`, and unique-tag pair-freshness characterization
-  for nonce-based MACs.
+  `eval_sufCmaGame_eq_freshPair_of_unique_tag`: polynomial tag-length bound, strict PPT
+  certificates, quantitative / asymptotic implication from `SUFCMA` to `EUFCMA`, and unique-tag
+  pair-freshness characterization for nonce-based MACs.
 
 ## References
 
@@ -313,14 +316,13 @@ private theorem isPPTOn_run_signingPairOracleOn (M : MACScheme)
             (M.signingPairOracleOn (admit caller.1) caller.2))
           (adversary caller.1 [])).run []) := by
   obtain ⟨c, d, hlen⟩ := M.sign_ppt.length_le
-  apply hadversary.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
+  apply hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
     (initial := fun _ => ([] : List (List Bool × List Bool)))
-    (resources := fun caller query =>
-      2 * (c * (2 * caller.2.length + query.length + 2) ^ d) + 4 * query.length + 6)
-    (by realize_ppt) (by realize_ppt [signingPairOracleOn]) (by realize_ppt)
-    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
-  intro caller request queriedPairs _ result hresult
+    (entryBound := fun caller query =>
+      2 * query.length + c * (2 * caller.2.length + 1 + query.length + 1) ^ d + 1)
+    (by realize_ppt) (by realize_ppt [signingPairOracleOn]) (by realize_ppt) (by growth_poly)
+  intro caller request queriedPairs result hresult
   unfold signingPairOracleOn at hresult
   split_ifs at hresult with hpol
   · simp only [ProbComp.eval_bind, ProbComp.eval_pure,
@@ -328,12 +330,9 @@ private theorem isPPTOn_run_signingPairOracleOn (M : MACScheme)
     obtain ⟨tag, htag, rfl⟩ := hresult
     have htagLen := hlen (caller.2, request.2) tag htag
     simp only [encBits_apply, length_encProd] at htagLen
-    refine ⟨trivial, by lia, ?_⟩
-    simp only [encList_cons, List.length_append, length_delimit, length_encProd, encBits_apply]
-    lia
+    exact Or.inr ⟨(request.2, tag), rfl, by enc_len⟩
   · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-    subst result
-    exact ⟨trivial, by simp, by lia⟩
+    exact Or.inl (congrArg Prod.snd hresult)
 
 /-! ### Full adaptive chosen-message security (`EUFCMA`) -/
 
@@ -1319,15 +1318,13 @@ theorem isOraclePPTOn_run_macChannelLogHandlerOn {K L α : Type} [DecidableEq K]
   have hopMax (k : K) : (encK k).length ≤ opMax :=
     Finset.le_sup (f := fun k : K => (encK k).length) (Finset.mem_univ k)
   obtain ⟨c, d, hrec⟩ := hrecord.polyBounded_length.exists_le
-  refine hprogram.run_interpret_preprocess_open
-    (operationEncoding := encK) (stateEncoding := encList encL)
+  refine hprogram.run_interpret_preprocess_open_of_cons_le
+    (operationEncoding := encK) (entryEncoding := encL)
     (handler := fun caller => macChannelLogHandlerOn valid outLen record caller.1)
     (prepare := fun caller : ℕ × List Bool => (caller.1, aux caller.2)) (initial := fun _ => [])
-    (resources := fun caller query =>
-      outLen caller.1 + 2 * (c * (2 * opMax + query.length + 2 + 1) ^ d) + 2)
-    (by realize_ppt) (by realize_ppt [macChannelLogHandlerOn]) (by realize_ppt)
-    (fun _ _ => True) (fun _ => trivial) (by realize_ppt) ?_
-  intro caller request queried _ result hresult
+    (entryBound := fun _ query => c * (2 * opMax + query.length + 2 + 1) ^ d)
+    (by realize_ppt) (by realize_ppt [macChannelLogHandlerOn]) (by realize_ppt) (by growth_poly) ?_
+  intro caller request queried result hresult
   unfold macChannelLogHandlerOn at hresult
   split_ifs at hresult
   · obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
@@ -1336,16 +1333,9 @@ theorem isOraclePPTOn_run_macChannelLogHandlerOn {K L α : Type} [DecidableEq K]
     have hop := hopMax request.1
     have hpow : ((encProd encK encBits request).length + 1) ^ d ≤
         (2 * opMax + request.2.length + 2 + 1) ^ d := by
-      gcongr
-      enc_len
-    have hentry : (encL (record request)).length ≤ c * (2 * opMax + request.2.length + 2 + 1) ^ d :=
-      hrecLen.trans (Nat.mul_le_mul_left c hpow)
-    refine ⟨trivial, (List.length_take_le _ _).trans (by lia), ?_⟩
-    simp only [Turing.MultiTapeTM.encList_cons, List.length_append,
-      Turing.MultiTapeTM.length_delimit]
-    lia
-  · rw [OracleComp.eq_of_mem_supportWith_pure hresult]
-    exact ⟨trivial, by simp, by simp⟩
+      gcongr; enc_len
+    exact Or.inr ⟨record request, rfl, hrecLen.trans (Nat.mul_le_mul_left c hpow)⟩
+  · exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hresult))
 
 /-- Running an oracle-PPT forger against `macLogHandlerOn valid` is uniformly strict oracle-PPT in
 the unary security parameter and auxiliary input whenever `valid` is computable in polynomial time
@@ -2062,6 +2052,25 @@ theorem computableInPolyTime_verify_comp (M : NonceMACScheme)
       (fun a => M.verify (sk a) (msg a) (nonce a) (tag a)) encIn encBool :=
   M.verify_polyTime.comp (hsk.prod (hmsg.prod (hnonce.prod htag)))
 
+/-- Tags have polynomially bounded length: some plain polynomial-time `bound n ℓ` bounds every tag
+on an `ℓ`-bit message under a `M.nonceLen n`-bit nonce and a key sampled at parameter `n`. -/
+theorem exists_sign_length_bound (M : NonceMACScheme) :
+    ∃ bound : ℕ → ℕ → ℕ,
+      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encProd encUnary encUnary) encUnary ∧
+      ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, ∀ msg nonce,
+        nonce.length = M.nonceLen n → ∀ tag ∈ (ProbComp.eval (M.sign sk msg nonce)).support,
+          tag.length ≤ bound n msg.length := by
+  obtain ⟨ck, dk, hlenk⟩ := M.keyGen_ppt.length_le
+  obtain ⟨cs, ds, hlens⟩ := M.sign_ppt.length_le
+  have := M.nonceLen_polyTime
+  refine ⟨fun n ℓ => cs * (2 * (ck * (n + 1) ^ dk) + 2 * ℓ + M.nonceLen n + 4) ^ ds,
+    by fun_prop, fun n sk hsk msg nonce hnonceLen tag htag => ?_⟩
+  have hkeyLen := hlenk n sk hsk
+  have htagLen := hlens (sk, msg, nonce) tag htag
+  simp only [encUnary_apply, List.length_replicate, length_encProd,
+    encBits_apply] at hkeyLen htagLen
+  exact htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
+
 /-- Stateful nonce-based MAC tagging oracle at parameter `n` that decodes `(msg, nonce)` from the
 framed query word `request.2`, tags `(msg, nonce)` under `sk` when `msg` has `M.msgLen n` bits and
 `nonce` has `M.nonceLen n` bits, and prepends the returned `((msg, nonce), tag)` triple to the
@@ -2127,14 +2136,13 @@ theorem isPPTOn_run_signingPairOracle (M : NonceMACScheme) {adversary : NonceMAC
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (M.signingPairOracle caller.1 caller.2)) (adversary caller.1 [])).run []) := by
   obtain ⟨c, d, hlen⟩ := M.sign_ppt.length_le
-  apply hadversary.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
+  apply hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
     (initial := fun _ => ([] : List ((List Bool × List Bool) × List Bool)))
-    (resources := fun caller query =>
-      2 * (c * (2 * caller.2.length + query.length + 3) ^ d) + 4 * query.length + 8)
-    (by realize_ppt) (by realize_ppt [signingPairOracle]) (by realize_ppt)
-    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
-  intro caller request queriedTriples _ result hresult
+    (entryBound := fun caller query =>
+      4 * query.length + c * (2 * caller.2.length + query.length + 3) ^ d + 3)
+    (by realize_ppt) (by realize_ppt [signingPairOracle]) (by realize_ppt) (by growth_poly)
+  intro caller request queriedTriples result hresult
   dsimp only [signingPairOracle] at hresult
   split_ifs at hresult
   · simp only [ProbComp.eval_bind, ProbComp.eval_pure,
@@ -2145,10 +2153,8 @@ theorem isPPTOn_run_signingPairOracle (M : NonceMACScheme) {adversary : NonceMAC
     have hframe := length_undelimit_add_dropDelimited_le request.2
     have htag_le : tag.length ≤ c * (2 * caller.2.length + request.2.length + 3) ^ d :=
       htagLen.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
-    refine ⟨trivial, by dsimp only; omega, ?_⟩
-    enc_len
-  · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hresult
-    exact ⟨trivial, by simp, by lia⟩
+    exact Or.inr ⟨_, rfl, by enc_len⟩
+  · exact Or.inl (congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hresult))
 
 /-- Run the complete nonce-based MAC SUF-CMA experiment on its unary security parameter for any
 oracle-PPT forger. -/
@@ -2249,12 +2255,11 @@ theorem succProbability_eufCmaGame_le_sufCmaGame (M : NonceMACScheme)
     (adversary : NonceMACForger) (n : ℕ) :
     Game.succProbability (ProbComp.eval (M.eufCmaGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (M.sufCmaGame adversary n)) := by
-  apply Game.succProbability_mono
   simp only [eufCmaGame, sufCmaGame, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_apply_mono_on_support _ _ fun sk _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩ _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun sk _ =>
+    Game.succProbability_bind_mono_on_support _ fun ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩ _ => ?_
   cases h : tr.contains ((msg, nonce), tag)
-  · cases (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg <;> simp
+  · cases (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg <;> simp [Game.succProbability]
   · have hmsg : (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg = true :=
       List.contains_iff_mem.mpr (List.mem_map_of_mem (List.contains_iff_mem.mp h))
     rw [hmsg]

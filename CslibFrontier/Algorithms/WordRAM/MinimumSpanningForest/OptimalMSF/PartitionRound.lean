@@ -267,7 +267,7 @@ private theorem pr02MergeNextProg_spec {w n_orig n' nConglom fcBase hlBase mcBas
   set L_merged := F_C ++ H_lift ++ M_C
   have hmg_len : L_merged.length = F_C.length + H_lift.length + M_C.length := by
     simp [L_merged, Nat.add_assoc]
-  have hmg_base : merged.base = s.frontier := by rw [hmerged_eq]
+  have hmg_base : merged.base = s.frontier := congrArg Block.base hmerged_eq
   -- Stage 2: duplicate edges are removed.
   obtain ⟨dd, s₂, h_dd, h_s2, h2, hmod2, hdd_n, hdd_end, hs2_fr, hwf2, es_dd, hdd_len, hdd_sub,
     hholds2, hdedup_rep, hsimp2, -⟩ :=
@@ -282,10 +282,12 @@ private theorem pr02MergeNextProg_spec {w n_orig n' nConglom fcBase hlBase mcBas
     hnext_len, hholds3, -, hnoiso, hlift_eq⟩ :=
     (compactVerticesProg_spec h16 hwf2 hholds2 (by omega) (by fits)).exists_eq
   rw [hdd_eq] at h3
-  refine ⟨⟨h16, ⟨h16, by dsimp only; fits, hfc_lt, hhl_lt, hmc_lt⟩, ?_⟩, ?_⟩
-  · dsimp only
+  refine ⟨?_, ?_⟩
+  · unfold pr02MergeNextProgSafe concatThreeProgSafe
+    dsimp only
     rw [h_mg, h_s1]
-    refine ⟨by omega, by fits, fun j hj => hholds1.endpoints_lt j (by omega), ?_⟩
+    refine ⟨h16, ⟨h16, by fits, hfc_lt, hhl_lt, hmc_lt⟩, by omega, by fits,
+      fun j hj => hholds1.endpoints_lt j (by omega), ?_⟩
     rw [h_dd, h_s2, hdd_n, ← hdd_len]
     exact ⟨by omega, by fits, hholds2.endpoints_lt⟩
   dsimp only [pr02MergeNextProg]
@@ -293,55 +295,40 @@ private theorem pr02MergeNextProg_spec {w n_orig n' nConglom fcBase hlBase mcBas
   have hinv_next : MSFLiftInv es accIds esNext := by
     have hFC_sub : F_C.Subperm (rounds.flatMap PartitionRoundWitness.compGlobal) := by
       rw [List.flatMap_def]
-      refine List.Subperm.flatten_of_forall₂ (List.forall₂_iff_get.mpr ⟨by simp [hF_len],
+      exact List.Subperm.flatten_of_forall₂ (List.forall₂_iff_get.mpr ⟨by simp [hF_len],
         fun i hi1 hi2 => by simpa using hF_sub ⟨i, by omega⟩⟩)
-    have hmerged_sub : L_merged.Subperm es' := by
-      have h1_sub : (F_C ++ H_lift).Subperm
-          ((rounds.flatMap PartitionRoundWitness.compGlobal) ++ H_rem) :=
-        hFC_sub.append hHL_sub
-      exact (h1_sub.append (List.Subperm.refl M_C)).trans hperm.subperm
+    have hmerged_sub : L_merged.Subperm es' :=
+      ((hFC_sub.append hHL_sub).append (List.Subperm.refl M_C)).trans hperm.subperm
     have hnext_id_sub : (esNext.map IndexedEdge.id).Subperm (es'.map IndexedEdge.id) := by
-      have heq_id : esNext.map IndexedEdge.id = es_dd.map IndexedEdge.id := by
-        rw [← hlift_eq, List.map_map]; rfl
-      rw [heq_id]
-      exact List.subperm_map IndexedEdge.id (hdd_sub.trans hmerged_sub)
-    refine ⟨hinv.1, hnext_id_sub.nodup hinv.2.1, fun e he => ?_, fun i hi e he => ?_,
+      simpa only [← hlift_eq, List.map_map, Function.comp_def] using
+        List.subperm_map IndexedEdge.id (hdd_sub.trans hmerged_sub)
+    have hmem_id {e} (he : e ∈ esNext) : ∃ e' ∈ es', e'.id = e.id :=
+      List.mem_map.mp (hnext_id_sub.subset (List.mem_map.mpr ⟨e, he, rfl⟩))
+    refine ⟨hinv.1, hnext_id_sub.nodup hinv.2.1,
+      fun e he => (hmem_id he).elim fun e' ⟨he', heq⟩ => heq ▸ hinv.2.2.1 e' he',
+      fun i hi e he => (hmem_id he).elim fun e' ⟨he', heq⟩ => heq ▸ hinv.2.2.2.1 i hi e' he',
       fun L_next hL_sub hL_msf => ?_⟩
-    · have hid := hnext_id_sub.subset (List.mem_map.mpr ⟨e, he, rfl⟩)
-      obtain ⟨e', he', heq⟩ := List.mem_map.mp hid
-      exact heq ▸ hinv.2.2.1 e' he'
-    · have hid := hnext_id_sub.subset (List.mem_map.mpr ⟨e, he, rfl⟩)
-      obtain ⟨e', he', heq⟩ := List.mem_map.mp hid
-      exact heq ▸ hinv.2.2.2.1 i hi e' he'
-    · let L_dd : List (IndexedEdge n') :=
-        L_next.map fun e => ⟨lift_next e.u, lift_next e.v, e.weight, e.id⟩
-      have hLdd_sub_dd : L_dd.Subperm es_dd := by
-        rw [← hlift_eq]; exact List.subperm_map _ hL_sub
-      have hLdd_sub_es' : L_dd.Subperm es' := (hLdd_sub_dd.trans hdd_sub).trans hmerged_sub
-      have hm1 : L_dd.map IndexedEdge.toWeighted =
-          contractEdgeList lift_next (L_next.map IndexedEdge.toWeighted) := by
-        simp [L_dd, contractEdgeList, List.map_map, Function.comp, contractEdge,
-          IndexedEdge.toWeighted]
-      have hLdd_msf_dd : IsMinSpanningForest (es_dd.map IndexedEdge.toWeighted)
-          (L_dd.map IndexedEdge.toWeighted) := by
-        rw [hm1]; exact compactVertices_isMinSpanningForest hlift_inj hlift_eq hL_msf
-      have hLdd_msf_merged : IsMinSpanningForest (L_merged.map IndexedEdge.toWeighted)
-          (L_dd.map IndexedEdge.toWeighted) :=
-        isMinSpanningForest_of_dedupSimpleEdges _ _ (hdedup_rep ▸ hLdd_msf_dd)
-      have hperm_w : (((rounds.flatMap PartitionRoundWitness.compGlobal) ++ H_rem ++ M_C).map
-          IndexedEdge.toWeighted).Perm (es'.map IndexedEdge.toWeighted) := hperm.map _
-      have hLdd_msf_es' : IsMinSpanningForest (es'.map IndexedEdge.toWeighted)
-          (L_dd.map IndexedEdge.toWeighted) := by
-        have hm_eq : L_merged.map IndexedEdge.toWeighted =
-            (F_comps.map (List.map IndexedEdge.toWeighted)).flatten ++
-              H_lift.map IndexedEdge.toWeighted ++ M_C.map IndexedEdge.toWeighted := by
-          simp [L_merged, F_C, List.map_append, List.map_flatten]
-        rw [hm_eq] at hLdd_msf_merged
-        exact partition_isMinSpanningForest hperm_w hcov hconglom_rel hrounds_part huncorr_rem
-          huncorr_tree (by simp [hF_len]) (fun i => by simpa using hF_msf i)
-          (List.subperm_map _ hHL_sub) hHL_msf hLdd_msf_merged
-      obtain ⟨remIds, hrem_val, hrem_msf⟩ := hinv.2.2.2.2 L_dd hLdd_sub_es' hLdd_msf_es'
-      exact ⟨remIds, hrem_val.trans (by simp [L_dd, List.map_map, Function.comp]), hrem_msf⟩
+    let L_dd : List (IndexedEdge n') :=
+      L_next.map fun e => ⟨lift_next e.u, lift_next e.v, e.weight, e.id⟩
+    have hLdd_sub_es' : L_dd.Subperm es' :=
+      ((hlift_eq ▸ List.subperm_map _ hL_sub).trans hdd_sub).trans hmerged_sub
+    have hm1 : L_dd.map IndexedEdge.toWeighted =
+        contractEdgeList lift_next (L_next.map IndexedEdge.toWeighted) := by
+      simp [L_dd, contractEdgeList, List.map_map, Function.comp, contractEdge,
+        IndexedEdge.toWeighted]
+    have hLdd_msf_merged : IsMinSpanningForest (L_merged.map IndexedEdge.toWeighted)
+        (L_dd.map IndexedEdge.toWeighted) :=
+      isMinSpanningForest_of_dedupSimpleEdges _ _
+        (hdedup_rep ▸ hm1.symm ▸ compactVertices_isMinSpanningForest hlift_inj hlift_eq hL_msf)
+    have hm_eq : L_merged.map IndexedEdge.toWeighted =
+        (F_comps.map (List.map IndexedEdge.toWeighted)).flatten ++
+          H_lift.map IndexedEdge.toWeighted ++ M_C.map IndexedEdge.toWeighted := by
+      simp [L_merged, F_C, List.map_append, List.map_flatten]
+    have hLdd_msf_es' := partition_isMinSpanningForest (hperm.map _) hcov hconglom_rel hrounds_part
+      huncorr_rem huncorr_tree (by simp [hF_len]) (fun i => by simpa using hF_msf i)
+      (List.subperm_map _ hHL_sub) hHL_msf (hm_eq ▸ hLdd_msf_merged)
+    obtain ⟨remIds, hrem_val, hrem_msf⟩ := hinv.2.2.2.2 L_dd hLdd_sub_es' hLdd_msf_es'
+    exact ⟨remIds, hrem_val.trans (by simp [L_dd, List.map_map, Function.comp]), hrem_msf⟩
   have hc := card_le_two_mul_of_noIsolated hnoiso
   dsimp only
   exact ⟨by omega, hcp_n, by omega, by omega, by omega, by omega, hwt3, esNext,
@@ -393,10 +380,10 @@ private theorem realizes_pr02LoopAfterBoruvka : Realizes .exact
   realize [realizes_partitionProg, realizes_pr02EvalDTLoop, realizes_pr02SolveHRemProg,
     realizes_pr02MergeNextProg]
   all_goals
+    rcases h with ⟨h16, hp, hf, hev, hrem, hmg⟩
     have hfront := hmem.frontier_fits
     first
-    | exact h.2.1 | exact h.2.2.2.1 | exact h.2.2.2.2.1 | exact h.2.2.2.2.2
-    | (have h16 := h.1; have hf := h.2.2.1; fits)
+    | exact hp | exact hev | exact hrem | exact hmg | fits
 
 private theorem pr02LoopAfterBoruvka_spec {w n_orig n₀ r0 tableFrontier n_prev m_prev : ℕ}
     {es : List (WeightedEdge n_orig ℕ)} {env : PR02LoopEnv} {b3 : BoruvkaStageResult}
@@ -436,24 +423,27 @@ private theorem pr02LoopAfterBoruvka_spec {w n_orig n₀ r0 tableFrontier n_prev
           HoldsIndexedEdges st'.edgeBase esNext s'.mem ∧
           IsSimple (edgeEnds (esNext.map IndexedEdge.toWeighted)) ∧
           MSFLiftInv es accIds esNext := by
+  rcases env with ⟨r0', tableBase, selBuf⟩
+  dsimp only at hr0_env htab htib ⊢
+  subst r0'
   have hmul_b3 : b3.numEdges * r0 ≤ m_prev * r0 := Nat.mul_le_mul_right r0 hm_le_prev
   -- Stage 1: `partitionProg` splits the graph into rounds, the remainder `H_rem` and the
   -- corrupted edges; its specification is stated through the interpreter, so name its run.
-  have hp := partitionProg_spec (es := es') (maxsize := env.r0) h16 hwf (by omega) hholds_es'
-    (by omega) (hfit.of_le (by omega)) hsimp_es'
+  have hp := partitionProg_spec (es := es') (maxsize := r0) h16 hwf (by omega) hholds_es'
+    (by omega) (by wram_omega) hsimp_es'
   dsimp only at hp
   rw [hes'_len] at hp
   generalize h_part : (Memory.spec 0).clientResult s
-    (partitionProg ⟨b3.numVertices, b3.numEdges, b3.edgeBase, env.r0⟩) = part at hp
+    (partitionProg ⟨b3.numVertices, b3.numEdges, b3.edgeBase, r0⟩) = part at hp
   generalize h_s2 : (Memory.spec 0).clientState s
-    (partitionProg ⟨b3.numVertices, b3.numEdges, b3.edgeBase, env.r0⟩) = s₂ at hp
+    (partitionProg ⟨b3.numVertices, b3.numEdges, b3.edgeBase, r0⟩) = s₂ at hp
   obtain ⟨hsafe_p, hv_p, hwf₂, hmod₂, hs2_ge, hs2_fr, hcost_p, hnumComps, hmcLen, hhRemLen,
     hnConglom, hcm_end, hlm_end, hmc_end, hhr_end, hcg_end, hne_bases, rounds, H_rem, conglomFn,
     hrounds_len, hhRem_len, -, hperm, hMC_len, hMC_holds, hHR_holds, hcg_mem, -, hcg_rel, hcov,
     hrounds_meta, hrounds_bounds, hstop, huncorr_rem, hshared_last, huncorr_tree⟩ := hp
   obtain ⟨-, -, hmc_ge, hhr_ge, hcg_ge⟩ := hne_bases (by omega)
   have hp_ft : Memory.FramedTriple w s
-      (partitionProg ⟨b3.numVertices, b3.numEdges, b3.edgeBase, env.r0⟩)
+      (partitionProg ⟨b3.numVertices, b3.numEdges, b3.edgeBase, r0⟩)
       (6000 * (b3.numEdges + b3.numVertices)) ∅ fun r t => r = part ∧ t = s₂ :=
     framedTriple_iff_realization.mpr
       ⟨hv_p, hcost_p, h_s2 ▸ ⟨hs2_ge, fun a ha _ => hmod₂ a ha⟩, h_part, h_s2⟩
@@ -464,19 +454,17 @@ private theorem pr02LoopAfterBoruvka_spec {w n_orig n₀ r0 tableFrontier n_prev
     (fcBase := s₂.frontier) (s := ⟨s₂.mem, s₂.frontier + 4 * b3.numVertices⟩) h16
     ⟨hfit_s3, hwf₂.mem_fits⟩ hsimp_es' hperm hes'_len.le (hrounds_len ▸ hnumComps)
     (htab.congr htib hmem₂) (htib.mono le_rfl hmem₂) (htf.trans hs2_ge) (by omega) (by omega)
-    le_rfl (hr0_env ▸ hrounds_meta) (fun i => ⟨(hrounds_bounds i).1, (hrounds_bounds i).2.1⟩)
-    (by dsimp only; fits)
+    le_rfl hrounds_meta (fun i => ⟨(hrounds_bounds i).1, (hrounds_bounds i).2.1⟩) (by fits)
   obtain ⟨fcLen, s₄, h_fcl, h_s4, hev, hmod_ev, hfcl_le, hs4_ge, hs4_fr, hwf₄, F_comps, hF_len,
     hF_flat, hF_holds, hF_msf⟩ := hev.exists_eq
   dsimp only at hs4_ge hs4_fr
   rw [hrounds_len] at hsafe_ev hev h_fcl h_s4
   have hmem₄ : ∀ a < s₂.frontier, s₄.mem a = s₂.mem a := fun a ha =>
-    hmod_ev.2 a (by dsimp only; omega) (by simp only [Set.mem_Ico]; omega)
+    hmod_ev.2 a (by region_omega) (by region_omega)
   -- Stage 3: the remainder `H_rem` is solved on the conglomerates.
   obtain ⟨hsafe_hr, hrem⟩ := pr02SolveHRemProg_spec (n₀ := n₀) (r0 := r0) (rounds := rounds) h16
     hwf₄ hn_le_n0 hnConglom hr0_log (hHR_holds.congr fun a _ _ => hmem₄ a (by omega)) (by omega)
-    (fun u => (hmem₄ _ (by omega)).trans (hcg_mem u)) (by omega) hcov hcg_rel
-    (fun i => hr0_env ▸ hstop i) (by fits)
+    (fun u => (hmem₄ _ (by omega)).trans (hcg_mem u)) (by omega) hcov hcg_rel hstop (by fits)
   rw [hhRem_len] at hsafe_hr hrem
   obtain ⟨hl, s₅, h_hl, h_s5, hrem, hmod_hr, hhl_end, hhl_mul, hhl_le_rem, hs5_ge, hs5_fr, hwf₅,
     H_lift, hHl_len, hHl_holds, hHl_sub, hHl_msf⟩ := hrem.exists_eq
@@ -497,17 +485,13 @@ private theorem pr02LoopAfterBoruvka_spec {w n_orig n₀ r0 tableFrontier n_prev
     (optDepthMN_mono_m hm_le_prev).trans (optDepthMN_mono_n (by omega))
   have hnxt_2m_prev : 2 * nxt.numEdges ≤ m_prev := by omega
   have hnxt_8n_prev : 8 * nxt.numVertices ≤ n_prev := by omega
-  refine ⟨⟨h16, hsafe_p, ?_⟩, ?_⟩
-  · rw [h_part, h_s2]
-    refine ⟨hfit_s3, hsafe_ev, ?_⟩
-    rw [h_fcl, h_s4]
-    refine ⟨hsafe_hr, ?_⟩
-    rw [h_hl, h_s5]
-    exact hsafe_mg
+  refine ⟨⟨h16, hsafe_p, h_part ▸ h_s2 ▸
+    ⟨hfit_s3, hsafe_ev, h_fcl ▸ h_s4 ▸ ⟨hsafe_hr, h_hl ▸ h_s5 ▸ hsafe_mg⟩⟩⟩, ?_⟩
   unfold pr02LoopAfterBoruvka
   apply Memory.FramedTriple.drop_fresh
   framed_triple
-  exact ⟨rfl, rfl, hnxt_8n_prev, hnxt_2m_prev, hnxt_2m, by dsimp only; omega, by omega, hnxt_end,
+  dsimp only
+  exact ⟨rfl, rfl, hnxt_8n_prev, hnxt_2m_prev, hnxt_2m, by omega, by omega, hnxt_end,
     hwf₆, optDepthMN_halves_potential hnxt_2m_prev hnxt_8n_prev, esNext, hnext_len,
     hnext_holds, hnext_simp, hinv_next⟩
 
@@ -548,14 +532,12 @@ theorem realizes_pr02LoopBodyProg : Realizes .exact
   unfold pr02LoopBodyProg
   realize [realizes_boruvkaThreeStageProg, realizes_pr02LoopAfterBoruvka]
   all_goals
+    rcases h with ⟨h16, h64, hb3, hmul, haf⟩
     have hfront := hmem.frontier_fits
     first
-    | exact h.2.2.1
-    | exact h.2.2.2.2 ⟨by assumption, by assumption, by assumption⟩
-    | (have h16 := h.1; have h64 := h.2.1
-       try (have hmul := h.2.2.2.1 (by assumption) (by assumption)
-            have h1 := hmul.1; have h2 := hmul.2)
-       fits)
+    | exact hb3
+    | exact haf ⟨by assumption, by assumption, by assumption⟩
+    | fits
 
 /-- Framed specification of one outer Borůvka–partition iteration `pr02LoopBodyProg`: runs
 `boruvkaThreeStageProg`, preserves `MSFLiftInv`, `tableFrontier`, and previously accumulated IDs
@@ -611,78 +593,75 @@ theorem pr02LoopBodyProg_spec {w n_orig n₀ r0 tableFrontier nCur : ℕ}
         accIds'.length = st'.selLen ∧
         (∀ j (hj : j < accIds'.length), s'.mem (env.selBuf + j) = accIds'[j].val) ∧
         MSFLiftInv es accIds' esNext := by
+  subst r0
   have hsum_le : accIds.length + esCur.length ≤ es.length := hinv.sum_le
   obtain ⟨cont, nV, mE, eb, sl⟩ := st
   dsimp only at hn_eq hm_eq hacc_len hholds hedges_fr ⊢
   subst nV mE sl
-  have hS0_sub : Set.Ico (env.selBuf + accIds.length) (env.selBuf + accIds.length + esCur.length) ⊆
-      Set.Ico (env.selBuf + accIds.length) (env.selBuf + es.length) := fun x hx => by
-    simp only [Set.mem_Ico] at hx ⊢; omega
   have hsafe_b3 :
-      boruvkaThreeStageProgSafe w ⟨nCur, esCur.length, eb, env.selBuf, accIds.length⟩ s :=
-    ⟨h16, hedges_fr, by dsimp only; omega, by dsimp only; fits, hholds.endpoints_lt⟩
+      boruvkaThreeStageProgSafe w ⟨nCur, esCur.length, eb, env.selBuf, accIds.length⟩ s := by
+    dsimp only [boruvkaThreeStageProgSafe]
+    exact ⟨h16, hedges_fr, by omega, by fits, hholds.endpoints_lt⟩
   -- Three Borůvka stages contract the graph and append the selected identifiers.
   obtain ⟨b3, s₁, h_b3, h_s1, hb3, hmod_b3, hn'_8, hoff_ge, hsum_b3, -, heb'_fr, hs1_fr, hwf₁, acc1,
     es', hes'_len, hholds_es', hsimp_es', hacc1_len, hacc1_mem, hinv1⟩ :=
     (boruvkaThreeStageProg_spec (es := es) h16 hwf hholds hedges_fr hacc_mem (by omega) hinv
       (by fits)).exists_eq
   have hmod_tf_s1 : ∀ a < tableFrontier, s₁.mem a = s.mem a := fun a ha =>
-    hmod_b3.2 a (ha.trans_le htf) (by simp only [Set.mem_Ico]; omega)
+    hmod_b3.2 a (ha.trans_le htf) (by region_omega)
   have hs1_ge := hmod_b3.1
   have hm'_le_m : b3.numEdges ≤ esCur.length := by omega
-  have h2mul : 2 * esCur.length * r0 = 2 * (esCur.length * r0) := Nat.mul_assoc _ _ _
+  have h2mul : 2 * esCur.length * env.r0 = 2 * (esCur.length * env.r0) := Nat.mul_assoc _ _ _
   have hfit_mul : 0 < b3.numEdges → 64 < b3.numVertices →
-      Fits w (2 * b3.numEdges) ∧ Fits w (b3.numVertices * env.r0) := fun _ _ => by
-    have hmul_n_r0 : b3.numVertices * r0 ≤ esCur.length * r0 :=
-      Nat.mul_le_mul_right r0 (by omega)
-    rw [hr0_env]
-    exact ⟨by fits, by fits⟩
+      Fits w (2 * b3.numEdges) ∧ Fits w (b3.numVertices * env.r0) := fun _ _ =>
+    ⟨by fits, by fits [Nat.mul_le_mul_right env.r0 (by omega : b3.numVertices ≤ esCur.length)]⟩
   set prog := pr02LoopBodyProg (env, ⟨cont, nCur, esCur.length, eb, accIds.length⟩)
   unfold pr02LoopBodyProgSafe
   dsimp only
   rw [h_b3, h_s1]
   by_cases hcont : 0 < b3.numEdges ∧ 64 < b3.numVertices ∧ 2 * b3.numEdges < b3.numVertices * env.r0
   · -- The graph stays large and sparse: a partition round follows.
-    have hm_pos : 1 ≤ esCur.length := by omega
     have hn_gt512 : 512 < nCur := by omega
     obtain ⟨hsafe_af, hafter⟩ := pr02LoopAfterBoruvka_spec (n₀ := n₀) (n_prev := nCur)
-      (m_prev := esCur.length) h16 hwf₁ hr0_env hr0_ge hr0_log hn'_8 (by omega) (by omega)
+      (m_prev := esCur.length) h16 hwf₁ rfl hr0_ge hr0_log hn'_8 (by omega) (by omega)
       hm'_le_m hcont.2.1 (htab.congr htib hmod_tf_s1) (htib.mono le_rfl hmod_tf_s1)
       (htf.trans hs1_ge) hes'_len hholds_es' heb'_fr hsimp_es' hinv1 (by fits)
     obtain ⟨nxt, s₂, -, -, hafter, hmod_af, hnxt_cont, hnxt_sel, hnxt_8n, hnxt_2m_prev, hnxt_2m,
       hnxt_n0, hs2_fr, hnxt_eb, hwf₂, hopt_halve, esNext, hnext_len, hnext_holds, hnext_simp,
       hinv_next⟩ := hafter.exists_eq
-    have hT : Memory.FramedTriple w s prog _ _ fun r t => r = nxt ∧ t = s₂ :=
-      Memory.FramedTriple.call_eq hb3 hS0_sub (by
-        dsimp only; rw [ite_eq_left hcont]; exact hafter.frame_mono (Set.empty_subset _))
-    have hcost := (framedTriple_iff_realization.mp hT).2.1
+    have hT : Memory.FramedTriple w s prog
+        (9981 * esCur.length + 3090 * nCur + 15 * optDepthMN esCur.length nCur + 128)
+        (Set.Ico (env.selBuf + accIds.length) (env.selBuf + es.length))
+        fun r t => r = nxt ∧ t = s₂ := by
+      dsimp only [prog, pr02LoopBodyProg]
+      framed_triple [ite_eq_left hcont]
+    have hcost := memoryCost_eq_totalCost w prog s ▸ hT.cost_le
     have hmem₂ : ∀ a < s₁.frontier, s₂.mem a = s₁.mem a := fun a ha => hmod_af.2 a ha (by simp)
-    have hmul_nxt_r0 : 2 * nxt.numEdges * r0 ≤ esCur.length * r0 :=
-      Nat.mul_le_mul_right r0 hnxt_2m_prev
+    have hmul_nxt_r0 := Nat.mul_le_mul_right env.r0 hnxt_2m_prev
     refine ⟨⟨h16, by fits, hsafe_b3, hfit_mul, fun _ => hsafe_af⟩,
       hT.mono (by omega) fun r t ⟨hr, ht⟩ => ?_⟩
     subst r t
     simp only [ite_eq_left hnxt_cont]
+    have hinv1_sum := hinv1.sum_le
     refine ⟨hs1_ge.trans hmod_af.1, by omega, Or.inr hnxt_cont, fun h => by omega,
-      fun _ => ⟨hm_pos, hnxt_8n, hnxt_2m_prev, hnxt_2m, hnxt_n0⟩,
+      fun _ => ⟨by omega, hnxt_8n, hnxt_2m_prev, hnxt_2m, hnxt_n0⟩,
       hnxt_n0, by omega, hnxt_eb, hwf₂, fun a ha => (hmem₂ a (by omega)).trans (hmod_tf_s1 a ha),
       by omega, acc1, esNext, hnext_len, hnext_holds, hnext_simp, hacc1_len.trans hnxt_sel.symm,
-      fun j hj => (hmem₂ _ (by have := hinv1.sum_le; omega)).trans (hacc1_mem j hj), hinv_next⟩
+      fun j hj => (hmem₂ _ (by omega)).trans (hacc1_mem j hj), hinv_next⟩
   · -- The graph is small or dense: the loop stops after the Borůvka stages.
     have hT : Memory.FramedTriple w s prog
         (20000 * esCur.length + 5000 * nCur + 30 * optDepthMN esCur.length nCur + 110)
         (Set.Ico (env.selBuf + accIds.length) (env.selBuf + es.length)) fun r t =>
-          r = ⟨0, b3.numVertices, b3.numEdges, b3.edgeBase, b3.selOff⟩ ∧ t = s₁ := by
+        r = ⟨0, b3.numVertices, b3.numEdges, b3.edgeBase, b3.selOff⟩ ∧ t = s₁ := by
       dsimp only [prog, pr02LoopBodyProg]
       framed_triple [hcont]
-    have hcost := (framedTriple_iff_realization.mp hT).2.1
+    have hcost := memoryCost_eq_totalCost w prog s ▸ hT.cost_le
     refine ⟨⟨h16, by fits, hsafe_b3, hfit_mul, fun hc => absurd hc hcont⟩,
       hT.mono le_rfl fun r t ⟨hr, ht⟩ => ?_⟩
     subst r t
     simp only [Nat.zero_ne_one, ↓reduceIte, add_zero]
-    refine ⟨hs1_ge, by omega, Or.inl trivial, fun _ => ?_, fun h => by simp at h, by omega,
+    refine ⟨hs1_ge, by omega, Or.inl trivial, fun _ => by omega, fun h => by simp at h, by omega,
       hm'_le_m, heb'_fr, hwf₁, hmod_tf_s1, hcost, acc1, es', hes'_len, hholds_es', hsimp_es',
       hacc1_len, hacc1_mem, hinv1⟩
-    rw [← hr0_env]; omega
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

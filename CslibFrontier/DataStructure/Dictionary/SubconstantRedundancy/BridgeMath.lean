@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -474,22 +475,14 @@ private theorem clog_log_univ_le_div_eight :
   set L := Nat.log 2 n
   set m := L / 8
   have hL_ge : 2560000 ≤ L := log_n_ge_2560000 h
-  have hm_ge : 320000 ≤ m := by
-    dsimp only [m]
-    omega
+  have hsq : (m - 10) ^ 2 ≤ 2 ^ (m - 10) := Nat.sq_le_two_pow (by omega)
   have hL2_pow : L ^ 2 ≤ 2 ^ m := by
-    have hm_split : m = 10 + (m - 10) := by omega
-    have hsq : (m - 10) ^ 2 ≤ 2 ^ (m - 10) := Nat.sq_le_two_pow (by omega)
-    have hL_le32 : L ≤ 32 * (m - 10) := by
-      dsimp only [m]
-      omega
-    calc L ^ 2 ≤ (32 * (m - 10)) ^ 2 := Nat.pow_le_pow_left hL_le32 2
-      _ = 1024 * (m - 10) ^ 2 := by ring
-      _ ≤ 1024 * 2 ^ (m - 10) := Nat.mul_le_mul_left 1024 hsq
-      _ = 2 ^ 10 * 2 ^ (m - 10) := by norm_num
-      _ = 2 ^ m := by rw [← Nat.pow_add, ← hm_split]
+    have h1 : L ^ 2 ≤ 1024 * (m - 10) ^ 2 := by
+      have : L ≤ 32 * (m - 10) := by omega
+      exact (Nat.pow_le_pow_left this 2).trans_eq (by ring)
+    nat_log
   refine Nat.clog_le_of_le_pow (max_le (h.log_univ_le_sq_log.trans hL2_pow) ?_)
-  exact (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right Nat.two_pos (by omega)
+  nat_log
 
 private theorem log_univ_ge_2560000 : 2560000 ≤ Nat.log 2 U :=
   (log_n_ge_2560000 h).trans h.log_univ_bounds.1
@@ -557,11 +550,10 @@ theorem canonical_bridgeStepBits_lt_log : bridgeStepBits (cP) < Nat.log 2 n := b
   omega
 
 /-- The bridge round count `2 ^ bridgeStepBits (cP)` is strictly less than `n`. -/
-theorem canonical_two_pow_bridgeStepBits_lt_n : 2 ^ bridgeStepBits (cP) < n :=
-  (Nat.pow_lt_pow_right Nat.one_lt_two (canonical_bridgeStepBits_lt_log h)).trans_le
-    (Nat.pow_log_le_self 2 (by
-      have := h.two_le_n
-      omega))
+theorem canonical_two_pow_bridgeStepBits_lt_n : 2 ^ bridgeStepBits (cP) < n := by
+  have := canonical_bridgeStepBits_lt_log h
+  have := h.two_le_n
+  nat_log
 
 /-- The bridge round count `2 ^ bridgeStepBits (cP)` is at most `(canonicalSchedule h).delta 1`. -/
 theorem canonical_two_pow_bridgeStepBits_le_delta_one :
@@ -943,10 +935,8 @@ private theorem bridgeSeed_union_prod_le :
             (cP).nFloor_step_le 0 (Nat.zero_lt_of_lt (cP).two_le_depth)
         _ = (cP).cap := (cP).nFloor_zero
     rw [canonicalSchedule_cap h] at hle
-    have hn_lt := Nat.lt_pow_succ_log_self Nat.one_lt_two n
-    rw [Nat.pow_succ'] at hn_lt
-    exact hle.trans hn_lt.le
-  have hT_le : T ≤ 2 ^ L := (Nat.pow_lt_pow_right Nat.one_lt_two hbsb_lt_L).le
+    nat_log
+  have hT_le : T ≤ 2 ^ L := by nat_log
   have hm0_bounds : 3 * L + 4 ≤ m0 ∧ m0 ≤ 2 ^ L := by
     have hm_hi := canonicalSchedule_childRouterHalfInd_nHigh_zero_le h
     have hnh0 : (cP).nHigh 0 = n := by
@@ -955,24 +945,14 @@ private theorem bridgeSeed_union_prod_le :
     have hm_eq : m0 = 3 * Nat.clog 2 (max n 2) + 4 := by
       dsimp only [m0]
       rw [hnh0, FeistelPerm.childRouterHalfInd_eq]
-    have hL_cl : L ≤ Nat.clog 2 (max n 2) :=
-      (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
-        ((Nat.pow_log_le_self 2 (by
-          have := h.two_le_n
-          omega)).trans ((le_max_left n 2).trans (Nat.le_pow_clog Nat.one_lt_two _)))
+    have hL_cl : L ≤ Nat.clog 2 (max n 2) := by
+      have : n ≤ max n 2 := le_max_left n 2
+      nat_log
     have h4L_pow : 4 * L ≤ 2 ^ L :=
       (show 4 * L ≤ L ^ 2 by nlinarith).trans (Nat.sq_le_two_pow (by omega))
     exact ⟨by omega, by omega⟩
-  have hprod_nat : 4 * (cP).numNodes 1 * T * m0 ≤ 2 ^ m0 := by
-    calc 4 * (cP).numNodes 1 * T * m0
-        ≤ 4 * (2 * 2 ^ L) * 2 ^ L * 2 ^ L :=
-          Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 4 hN1_le) hT_le) hm0_bounds.2
-      _ = 2 ^ 3 * 2 ^ L * 2 ^ L * 2 ^ L := by ring
-      _ = 2 ^ (3 * L + 3) := by
-          simp only [← Nat.pow_add]
-          congr 1
-          omega
-      _ ≤ 2 ^ m0 := Nat.pow_le_pow_right Nat.two_pos (by omega)
+  obtain ⟨hm0_lo, hm0_hi⟩ := hm0_bounds
+  have hprod_nat : 4 * (cP).numNodes 1 * T * m0 ≤ 2 ^ m0 := by nat_log
   have h2pos : (0 : ℝ) < (2 : ℝ) ^ m0 := by positivity
   have heq : ((cP).numNodes 1 : ℝ) * (2 * (T : ℝ) * (m0 : ℝ) * ((1 : ℝ) / 2) ^ m0) =
       (2 * ((cP).numNodes 1 : ℝ) * (T : ℝ) * (m0 : ℝ)) / (2 : ℝ) ^ m0 := by

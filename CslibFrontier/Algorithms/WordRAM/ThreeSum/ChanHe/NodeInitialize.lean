@@ -40,26 +40,22 @@ theorem exec_initialize {w : ℕ} (x : Data 64) (hfit : Fits w (layout x).budget
     exec_constants L a hfit (har magnitude (by decide)) (har groups (by decide))
       hak hah hap ha1 ha4 ha3
   have hargs : Parameters x b := fun i hi => (hbr i hi).trans (har i hi)
-  have hf4 : Fits w 4 := hfit.of_le (by have := L.bounds.2.2; omega)
   have hpend : Fits w ((b.comap paddingRegisters).regs Padding.dst +
       4 * (b.comap paddingRegisters).regs Padding.len) := by
     change Fits w (b.regs pdst + 4 * b.regs plen)
-    rw [hbd, hbn]
-    exact (hfit.of_le L.bounds.1).of_le (by
-      dsimp only [Layout.endpoint, Layout.hist, Layout.scratch]
-      omega)
+    have hb1 := L.bounds.1
+    dsimp only [Layout.endpoint, Layout.hist, Layout.scratch] at hb1
+    fits [hbd, hbn, hb1]
   obtain ⟨y, hy, ⟨hcm, _⟩, hregs⟩ := ExecWithin.rename_post (f := paddingRegisters)
     (fun _ _ he => Fin.ext (congrArg (fun k : Fin 64 => k.val) he))
-    (Padding.exec (b.comap paddingRegisters) hf4 hpend)
+    (Padding.exec (b.comap paddingRegisters) (by fits [L.bounds.2.2]) hpend)
   have hframe : Frame b y := fun i _ _ => hregs i fun j he => by
     have := congrArg Fin.val he
     dsimp only [paddingRegisters] at this
     omega
-  have hsteps : 12 + (16 + (12 * (b.comap paddingRegisters).regs Padding.len + 5)) ≤
-      12 * L.N + 33 := by
-    rw [show (b.comap paddingRegisters).regs Padding.len = L.N from hbn]
-    omega
-  refine ⟨y, (ha.seq (hb.seq hy)).mono hsteps, hargs.of_frame hframe, hready.of_frame hframe, ?_⟩
+  refine ⟨y, (ha.seq (hb.seq hy)).mono (by
+    change 12 + (16 + (12 * b.regs plen + 5)) ≤ _
+    omega), hargs.of_frame hframe, hready.of_frame hframe, ?_⟩
   simp only [Data.comap_mem, hbm, ham] at hcm
   rw [hcm]
   change Padding.memory x.mem (b.regs pdst) (b.regs pad0) (b.regs pad1) (b.regs pad2)

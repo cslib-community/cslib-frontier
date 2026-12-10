@@ -11,9 +11,9 @@ public import CslibFrontier.Algorithms.Lean.Simplex.Bland
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.LinearAlgebra.Matrix.Notation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # The simplex method for linear programs in matrix form
@@ -386,9 +386,7 @@ theorem slackDual_spec_of_equivalent {D : Dictionary (Fin (n + m)) K}
       D.objConst - y ⬝ᵥ b + (fun k => g (Fin.castAdd m k)) ⬝ᵥ x + (y ᵥ* A) ⬝ᵥ x := by
     rw [← value_withSlack A b c, hequiv.value_eq _ (isSolution_withSlack A b c x), hvalue,
       Fin.sum_univ_add, ← dotProduct_mulVec, hy]
-    simp only [withSlack_castAdd, withSlack_natAdd, dotProduct, mul_sub,
-      Finset.sum_sub_distrib, neg_mul, Finset.sum_neg_distrib]
-    ring
+    sum_ring [withSlack_castAdd, withSlack_natAdd, dotProduct, Finset.sum_neg_distrib]
   have hv : y ⬝ᵥ b = D.objConst := by
     have h0 := key 0
     simp only [dotProduct_zero, add_zero] at h0

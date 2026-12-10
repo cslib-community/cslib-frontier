@@ -518,8 +518,8 @@ private theorem computableInO_lastRowHead :
         (listMax (fun r => (encRow r).length) L + 1) ^ d) := by
   let lMax : Row × List Row → ℕ :=
     fun p => max (encRow p.1).length (listMax (fun r => (encRow r).length) p.2)
-  have hfin : ComputableInPolyTime (fun r : Row => (r.headD none).getD 0) encRow encNat :=
-    optionGetDWithInput (listHeadDWithInput id' (const none)) (const 0)
+  have hfin : ComputableInPolyTime (fun r : Row => (r.headD none).getD 0) encRow encNat := by
+    polytime [encRow]
   obtain ⟨d, hsf⟩ := ComputableInO.streamFold_pair_final (encA := encRow) (encS := encRow)
     (encOut := encNat) (next := Prod.snd) (finish := fun r : Row => (r.headD none).getD 0)
     (by fun_prop) hfin (lMax := lMax)
@@ -1175,10 +1175,8 @@ private theorem hkIterBound (x : TSPInstance) {k : ℕ}
       @Nat.one_le_two_pow n]
 
 private theorem computableInPolyTime_citiesSubOne :
-    ComputableInPolyTime (fun x : TSPInstance => x.dist.length - 1) encTSP encNat :=
-  unary_to_binary.comp (ComputableInDegree.unary_pred.computableInPolyTime.comp
-    ((length_list _).comp (by fun_prop :
-      ComputableInPolyTime TSPInstance.dist encTSP (encList (encList encNat)))))
+    ComputableInPolyTime (fun x : TSPInstance => x.dist.length - 1) encTSP encNat := by
+  polytime
 
 private theorem computableInO_hkInit :
     ∃ d, ComputableInO hkInit encTSP encHKState (expPoly d) (expPoly d) := by
@@ -1186,16 +1184,10 @@ private theorem computableInO_hkInit :
     fun_prop
   have hrow0 : ComputableInPolyTime (fun x : TSPInstance => [row0 x.dist])
       encTSP (encList encRow) := by
-    have hr : ComputableInPolyTime row0 (encList (encList encNat)) encRow := by
-      unfold row0 dist
-      exact mapWithInput (range.comp (length_list _)) ((optionSome _).comp (by fun_prop))
-    exact (hr.comp hdist).cons' (const [])
+    polytime [row0, dist, encRow]
   have hnone : ComputableInPolyTime (fun x : TSPInstance => [noneRow x.dist.length])
       encTSP (encList encRow) := by
-    have hnr : ComputableInPolyTime noneRow encUnary encRow := by
-      unfold noneRow
-      fun_prop
-    exact (hnr.comp ((length_list _).comp hdist)).cons' (const [])
+    polytime [noneRow, encRow]
   obtain ⟨di, hi⟩ := (hrow0.prod hnone).exists_computableInO_pow
   obtain ⟨dn, hn⟩ := computableInPolyTime_citiesSubOne.exists_computableInO_pow
   obtain ⟨dd, hd_inO⟩ := hdist.exists_computableInO_pow

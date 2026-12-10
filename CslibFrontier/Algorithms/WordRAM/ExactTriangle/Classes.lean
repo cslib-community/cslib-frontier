@@ -114,7 +114,6 @@ theorem exec {w : ℕ} (x : Data 20) (R : ℕ → ℕ) (h1 : Fits w 1)
   have hquery' : Fits w (d + s * p) := hquery
   have hsz : ∀ h, x.regs (Fin.castLE h QueryScan.size) = n := fun _ => rfl
   have hsr : ∀ h, x.regs (Fin.castLE h QueryScan.src) = x.regs src := fun _ => rfl
-  refine WP.exists_execWithin ?_
   wram_exec [program, hs_eq]
   wram_fold (fun rest y =>
       y.regs cursor + rest.length = p ∧

@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -253,16 +254,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 independent distributions equals the product of their biases. -/
 theorem bias_sumset (A B : PMF (ι → Bool)) (S : Finset ι) :
     bias (A.bind fun a => B.map fun b => a + b) S = bias A S * bias B S := by
-  rw [bias, sum_bind_mul]
-  simp only [sum_map_mul, chi_add]
-  calc ∑ a, (A a).toReal * ∑ b, (B b).toReal * (chi ℝ S a * chi ℝ S b)
-      = ∑ a, (A a).toReal * (chi ℝ S a * ∑ b, (B b).toReal * chi ℝ S b) :=
-        Finset.sum_congr rfl fun a _ => congrArg ((A a).toReal * ·) (by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun b _ => by ring)
-    _ = (∑ a, (A a).toReal * chi ℝ S a) * ∑ b, (B b).toReal * chi ℝ S b := by
-        rw [Finset.sum_mul]
-        exact Finset.sum_congr rfl fun a _ => by ring
+  sum_ring [bias, sum_bind_mul, sum_map_mul, chi_add]
 
 /-- **Fourier-spectrum bound for sumset extraction**: if every Fourier coefficient of
 `fun x => signVal (f x)` has magnitude at most `β`, then for independent sources `A, B` of
@@ -282,9 +274,7 @@ theorem dist_map_sumset_bool_le_of_fourierCoeff_le (f : (ι → Bool) → Bool) 
         = ∑ x, (P x).toReal * ∑ S, fourierCoeff (fun y => signVal (f y)) S * chi ℝ S x :=
           Finset.sum_congr rfl fun x _ => by rw [sum_fourierCoeff_mul_chi]
       _ = ∑ S, fourierCoeff (fun y => signVal (f y)) S * ∑ x, (P x).toReal * chi ℝ S x := by
-          simp_rw [Finset.mul_sum]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun S _ => Finset.sum_congr rfl fun x _ => by ring
+          sum_ring
       _ = ∑ S, fourierCoeff (fun y => signVal (f y)) S * (bias A S * bias B S) :=
           Finset.sum_congr rfl fun S _ => by rw [← bias, bias_sumset]
   rw [hexp]
@@ -500,12 +490,8 @@ theorem abs_fourierCoeff_splitDotProduct_le (n : ℕ) (S : Finset (Fin n)) :
         signVal (p.1 ⬝ᵥ p.2) * (chi ℝ S₁ p.1 * chi ℝ S₂ p.2)) *
       (∑ c : BitString (n % 2),
         signVal (if h : n % 2 = 1 then c ⟨0, by omega⟩ else false) * chi ℝ S₃ c) := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun p _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    rw [splitDotProduct_splitBitEquiv_symm, hchi, Bool.add_eq_xor, signVal_xor]
-    ring
+    simp only [Fintype.sum_prod_type]
+    sum_ring [splitDotProduct_splitBitEquiv_symm, hchi, Bool.add_eq_xor, signVal_xor]
   rw [hfactor, abs_div, abs_mul, abs_sum_signVal_dotProduct_mul_chi,
     abs_of_nonneg (by positivity : (0 : ℝ) ≤ 2 ^ n)]
   have htail : |∑ c : BitString (n % 2),

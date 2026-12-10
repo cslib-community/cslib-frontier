@@ -82,7 +82,6 @@ theorem exec_packBody {w L M R C : ℕ} (x : Data 16) (hx : PackProgress L M R C
   have hdm : ((x.regs row % 3) * 3 + x.regs col % 3) * x.regs power ≤ 9 * 10 ^ L :=
     Nat.mul_le_mul (by omega) hp
   have hrest : L - x.regs level = L - (x.regs level + 1) + 1 := by omega
-  refine WP.exists_execWithin ?_
   wram_exec [packBody, hx.fixed.one, hx.fixed.two, hx.fixed.three, hx.fixed.nine, hx.fixed.ten]
   · have hb : x.regs mask % 2 = 0 := Nat.lt_one_iff.mp hc
     have hv := hx.value
@@ -110,7 +109,6 @@ theorem exec_pack {w : ℕ} (L M R C : ℕ) (x : Data 16)
       ∃ u, ExecWithin w packBody z u 13 ∧ I u ∧ L - u.regs level < L - z.regs level := by
     obtain ⟨u, he, hu, hm, ht⟩ := exec_packBody z hz.1 hc hfit
     exact ⟨u, he, ⟨hu, hm.trans hz.2⟩, ht⟩
-  refine WP.exists_execWithin ?_
   wram_exec [packCode, packHead]
   wram_call (ExecWithin.loop_invariant I (fun z => L - z.regs level) hb
     ⟨⟨by constructor <;> wram_simp [hL], by wram_simp; omega, by wram_simp [hM]; exact le_rfl,

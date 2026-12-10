@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Simulator
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -75,7 +77,7 @@ public section
 
 namespace Cslib.Crypto.Garbling.HalfGates
 
-open Cslib.Circuits Probability
+open Cslib.Circuits Probability GateGadget
 
 /-! ### The reduction -/
 
@@ -218,11 +220,9 @@ private theorem isCostBounded_reductionStep (k n : ℕ) (gates : List (ℕ × �
   unfold reductionStep
   dsimp only
   split
-  · refine (((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.isCostBounded_query _ _)).bind fun _ =>
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.isCostBounded_query _ _)).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono ?_
+  · refine (ProbOracleComp.isCostBounded_query_map_bind (cost := CCR.tweakCost k t) fun _ =>
+      ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.isCostBounded_query (CCR.tweakCost k t) _)).bind_pure).mono ?_
     have h₁ := tweakCost_request_le k t (st.labels.getD (leftArg ⟨k, n, gates, ws⟩ st.labels) [])
       (st.labels.length - n) false
       (colourWord k (st.labels.getD (rightArg ⟨k, n, gates, ws⟩ st.labels) []) ^^
@@ -300,13 +300,12 @@ theorem isTweakUnique_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary X
   intro t
   refine (CCR.codec k).isCostBounded_adapt (wordCost := CCR.tweakCost k t)
     (CCR.tweakCost_encodeQuery k t) ?_
-  refine ((ProbOracleComp.isCostBounded_sample _ _).bind (m := 1) fun ⟨query, state⟩ => ?_).mono
-    (by omega)
+  refine ProbOracleComp.isCostBounded_sample_bind fun ⟨query, state⟩ => ?_
   dsimp only
   split_ifs with hguard
-  · refine ((ProbOracleComp.isCostBounded_sample _ _).bind fun coins =>
-      ((isCostBounded_iterate_reductionStep hash k _ _ _ t _ (by simp) _ hguard.2).1.bind
-        fun st => ProbOracleComp.isCostBounded_sample _ _)).mono ?_
+  · refine ProbOracleComp.isCostBounded_sample_bind fun coins => ?_
+    refine ((isCostBounded_iterate_reductionStep hash k _ _ _ t _ (by simp) _ hguard.2).1
+      |>.bind_zero_right fun st => ProbOracleComp.isCostBounded_sample _ _).mono ?_
     split_ifs <;> omega
   · exact (ProbOracleComp.isCostBounded_sample _ _).mono (by omega)
 
@@ -391,7 +390,7 @@ private theorem run_reductionStep {x : List Bool} (hx : x.length = f.circuit.n)
     omega
   have hlabel (w : Wire f.circuit.n (toCircuit f).size) (hw : w.toNat < f.circuit.n + s) :
       (labelsUpTo k f E s).getD w.toNat [] = labelBits (E w) := by
-    rw [labelsUpTo, getD_take_labels E hw (by omega), Wire.ofNat_toNat]
+    rw [labelsUpTo, PointPermute.getD_take_labels E hw (by omega), Wire.ofNat_toNat]
   have hv (w : Wire f.circuit.n (toCircuit f).size) :
       (f.circuit.wires x f.circuit.q).getD w.toNat false =
         (toCircuit f).program.trace interpretation (BitString.ofList f.circuit.n x) w := by
@@ -563,7 +562,7 @@ private theorem reductionView_eq {x : List Bool} (hx : x.length = f.circuit.n)
     have hlabel : (labelsUpTo k f E f.circuit.q).getD
         (f.circuit.n + f.circuit.q - f.circuit.m + o) [] =
           labelBits (E ((toCircuit f).outputs o)) := by
-      rw [labelsUpTo, getD_take_labels E (by omega) (by omega), hout]
+      rw [labelsUpTo, PointPermute.getD_take_labels E (by omega) (by omega), hout]
     have hval : (f.circuit.wires x f.circuit.q).getD (f.circuit.n + f.circuit.q - f.circuit.m + o)
         false = (toCircuit f).eval interpretation (BitString.ofList f.circuit.n x) o := by
       rw [← toNat_outputs_toCircuit, Circuit.eval, Function.comp_apply, trace_toCircuit,
@@ -921,6 +920,26 @@ variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary Xor
     (encSilentOption encPrvView)
     encBool encσ B)
 
+/-- Private input record `(k, query, state, coins)` for `isOraclePPTOn_prvSimGuess`, eliminating
+depth-4 `.1.1.2.1` tuple projection chains across the gate-loop certificate. -/
+private structure PrvSimGuessIn (σ : Type) where
+  /-- Security parameter (unary-encoded). -/
+  secParam : ℕ
+  /-- Circuit and input query chosen by the adversary. -/
+  query : Query XorAndCircuit
+  /-- Adversary state carried from the choose stage. -/
+  state : σ
+  /-- Randomness sampled for input labels. -/
+  coins : List Bool
+
+/-- Private right-nested encoding of `PrvSimGuessIn σ` (`secParam` unary, `query`, `state`,
+`coins`). -/
+private enc_structure encPrvSimGuessIn (σ : Type) (encσ : σ ↪ List Bool) : PrvSimGuessIn σ where
+  secParam : encUnary,
+  query : (encQuery XorAndCircuit encXorAndCircuit),
+  state : encσ,
+  coins : encBits
+
 include hf hB in
 /-- The querying branch of the reduction after the input labels are drawn: run the gate loop and
 `B`'s guess on the view. -/
@@ -934,33 +953,43 @@ private theorem isOraclePPTOn_prvSimGuess :
         ProbOracleComp.sample ((B p.1.1.1).guess p.1.2.2 (some (reductionView p.1.1.1
           p.1.2.1.fn.circuit (p.1.2.1.fn.circuit.wires p.1.2.1.input p.1.2.1.fn.circuit.q) p.2
           st)))) := by
-  let E := encProd (encPrvChosen encXorAndCircuit encσ) encBits
+  let E := encPrvSimGuessIn σ encσ
   have _ := XorAndCircuit.val_polyTime
   have _ := wires_polyTime
-  have hq : ComputableInPolyTime (fun p : ((ℕ × List Bool) × (Query XorAndCircuit × σ)) ×
-      List Bool => p.1.2.1.fn.circuit.q) E encUnary := by
+  have hq : ComputableInPolyTime (fun p : PrvSimGuessIn σ => p.query.fn.circuit.q) E encUnary := by
     simp only [← ConventionalCircuit.length_gateList]
     realize_ppt
-  let d (p : ((ℕ × List Bool) × (Query XorAndCircuit × σ)) × List Bool) : GateLoopData :=
-    ⟨p.1.1.1, p.1.2.1.fn.circuit.n, p.1.2.1.fn.circuit.gateList,
-      p.1.2.1.fn.circuit.wires p.1.2.1.input p.1.2.1.fn.circuit.q⟩
+  let d (p : PrvSimGuessIn σ) : GateLoopData :=
+    ⟨p.secParam, p.query.fn.circuit.n, p.query.fn.circuit.gateList,
+      p.query.fn.circuit.wires p.query.input p.query.fn.circuit.q⟩
   have _ := isOraclePPTOn_reductionStep hf
   have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth
     (step := fun p => reductionStep hash (d p))
-    (initial := fun p => (⟨BitString.listRows p.1.2.1.fn.circuit.n (p.1.1.1 + 2) p.2, []⟩ :
+    (initial := fun p => (⟨BitString.listRows p.query.fn.circuit.n (p.secParam + 2) p.coins, []⟩ :
       GateLoopState))
-    (growth := fun p : ((ℕ × List Bool) × (Query XorAndCircuit × σ)) × List Bool =>
-      8 * (p.1.1.1 + 2) + 8) hq
+    (growth := fun p : PrvSimGuessIn σ => 8 * (p.secParam + 2) + 8) hq
     (by realize_ppt [BitString.listRows, BitString.listRow])
     (by realize_ppt [d])
     (by growth_poly)
     (fun _ _ _ hnext => length_encGateLoopState_le_of_mem_support hnext)
   have _ := reductionView_polyTime (encIn := encProd E encGateLoopState)
-    (k := fun p => p.1.1.1.1) (f := fun p => p.1.1.2.1.fn.circuit)
-    (ws := fun p => p.1.1.2.1.fn.circuit.wires p.1.1.2.1.input p.1.1.2.1.fn.circuit.q)
-    (coins := fun p => p.1.2) (st := fun p => p.2)
+    (k := fun p => p.1.secParam) (f := fun p => p.1.query.fn.circuit)
+    (ws := fun p => p.1.query.fn.circuit.wires p.1.query.input p.1.query.fn.circuit.q)
+    (coins := fun p => p.1.coins) (st := fun p => p.2)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  realize_ppt
+  have hstruct : IsOraclePPTOn E encBool
+      (fun p : PrvSimGuessIn σ => do
+        let st ← OracleComp.iterate p.query.fn.circuit.q
+          (reductionStep hash ⟨p.secParam, p.query.fn.circuit.n, p.query.fn.circuit.gateList,
+            p.query.fn.circuit.wires p.query.input p.query.fn.circuit.q⟩)
+          ⟨BitString.listRows p.query.fn.circuit.n (p.secParam + 2) p.coins, []⟩
+        ProbOracleComp.sample ((B p.secParam).guess p.state (some (reductionView p.secParam
+          p.query.fn.circuit (p.query.fn.circuit.wires p.query.input p.query.fn.circuit.q) p.coins
+          st)))) := by
+    realize_ppt
+  exact hstruct.preprocess (by realize_ppt [encPrvChosen] : ComputableInPolyTime
+    (fun (((k, _), (q, st)), coins) => PrvSimGuessIn.mk k q st coins)
+    (encProd (encPrvChosen encXorAndCircuit encσ) encBits) E)
 
 include hf hB in
 /-- **Efficiency of the reduction.** For every hash family computed in polynomial time and every

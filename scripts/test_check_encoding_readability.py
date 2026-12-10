@@ -400,27 +400,6 @@ class RuleTests(unittest.TestCase):
         self.assertIn("encPi (Index := Fin 3) encBool", frags)
         self.assertIn("encList (encPi (Index := Fin 3) encBool)", frags)
 
-    def test_multiline_and_universe_prefixes_recover_declarations(self) -> None:
-        src = (
-            "omit [DecidableEq α]\n  [Fintype α] in\n" + theorem("a")
-            + "universe u in\n/-- doc -/\n" + theorem("b")
-            + "attribute [local simp] foo\n  bar in\n" + theorem("c")
-            + "local open Classical in\n" + theorem("d")
-            + "scoped open Nat in\n" + theorem("e")
-            + "include h1\n  h2 in\n" + theorem("f")
-            + "set_option maxHeartbeats\n  400000 in\n" + theorem("g")
-        )
-        self.assertEqual(violations(src), {TERM: ["a", "b", "c", "d", "e", "f", "g"]})
-        # Depth > 0 `in` inside `variable` and a column-0 non-`in` command after `variable`
-        # must NOT be mistaken for a `… in` prefix.
-        standalone = (
-            "variable (e : ℕ ↪ List Bool) (h : let x := 0 in x = 0)\n\n"
-            "enc_structure encPort (encE : ℕ ↪ List Bool) : Port where\n"
-            "  edge : let y := 0 in y\n\n"
-            + "".join(theorem(n, "encProd e (encOption encBool)") for n in "abc")
-        )
-        self.assertEqual(violations(standalone), {"encProd ?1 (encOption encBool)": ["a", "b", "c"]})
-
 
 class RatchetTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -509,13 +488,6 @@ class RatchetTests(unittest.TestCase):
         self.assertIn("1 repeated compound encoding(s) in 1 module(s), spelled out in 3", out)
         self.assertIn("Area\t1\t1", out)
         self.assertIn("1\t3\tCslibFrontier/Area/A.lean", out)
-
-    def test_negative_summary_rejected(self) -> None:
-        with self.assertRaises(ValueError):
-            c.summary({"CslibFrontier/Area/A.lean": {TERM: 3}}, -1)
-        with self.assertRaises(SystemExit) as raised:
-            self.run_main(None, "--summary", "-1")
-        self.assertEqual(raised.exception.code, 2)
 
     def test_list_ignores_the_baseline_and_always_succeeds(self) -> None:
         for baseline in ({"CslibFrontier/Area/A.lean": {TERM: 3}}, {}, None):

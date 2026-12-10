@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.SavedGroups
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Actual reconstruction in original request order
@@ -51,7 +50,7 @@ public theorem exec_reconstruct {w L m N : ℕ}
         y.mem a = x.mem a) := by
   let key := Wanted.tileKey L m N ∘ Wanted.inputPairs qs
   let pos := CountingSort.position key qs.length
-  let P (k : ℕ) (z : Data 160) : Prop := Parameters L m N qs.length z ∧
+  let P (k : ℕ) (z : Data 160) : Prop :=
     (∀ i : Fin qs.length, pos i.val < k →
       z.mem (outputBase L m N qs.length + i.val) =
         Signed.encode ((X * Y) (qs.get i).1 (qs.get i).2)) ∧
@@ -63,34 +62,29 @@ public theorem exec_reconstruct {w L m N : ℕ}
     unfold memoryEnd stampBase
     have h10 := Nat.zero_le (10 ^ L)
     omega
-  have hbody (z : Data 160) (hz : P (z.regs Reg.index) z) (hi : z.regs Reg.index < qs.length) :
-      ∃ u, ExecWithin w reconstructStep z u 7 ∧
-        P (z.regs Reg.index + 1) u ∧ u.regs Reg.index = z.regs Reg.index + 1 := by
-    obtain ⟨hzp, hzj, hza⟩ := hz
-    obtain ⟨i, hip⟩ :=
-      (CountingSort.position_bijective key qs.length).surjective ⟨z.regs Reg.index, hi⟩
+  wram_exec [reconstruct]
+  wram_loop_count P limit qs.length cost 7 [hp.queryCount]
+  · intro k hi v m' hk ⟨hzj, hza⟩
+    obtain ⟨i, hip⟩ := (CountingSort.position_bijective key qs.length).surjective ⟨k, hi⟩
     have hpos := congrArg (fun j : Fin qs.length => j.val) hip
-    change pos i.val = z.regs Reg.index at hpos
-    have hreadIndex : z.mem (originalBase L m N qs.length + z.regs Reg.index) = i.val := by
+    change pos i.val = k at hpos
+    have hreadIndex : m' (originalBase L m N qs.length + k) = i.val := by
       rw [hza _ (Or.inl (by omega)), hg.originals _ hi, ← hpos]
       exact horiginals i
-    have hreadValue : z.mem (groupedBase L m N qs.length + z.regs Reg.index) =
+    have hreadValue : m' (groupedBase L m N qs.length + k) =
         Signed.encode ((X * Y) (qs.get i).1 (qs.get i).2) := by
       rw [hza _ (Or.inl (by omega)), ← hpos]
       exact hanswers i
-    have fo : Fits w (originalBase L m N qs.length + z.regs Reg.index) :=
-      allocated_fits hfit (by omega)
-    have fg : Fits w (groupedBase L m N qs.length + z.regs Reg.index) :=
-      allocated_fits hfit (by omega)
+    have fo : Fits w (originalBase L m N qs.length + k) := allocated_fits hfit (by omega)
+    have fg : Fits w (groupedBase L m N qs.length + k) := allocated_fits hfit (by omega)
     have fy : Fits w (outputBase L m N qs.length + i.val) := allocated_fits hfit (by
       have h := i.isLt
       omega)
-    have fn : Fits w (z.regs Reg.index + 1) := allocated_fits hfit (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec * [reconstructStep, hreadIndex, hreadValue, fo, fg, fy, fn]
-    refine ⟨⟨by regs_frame, ?_, ?_⟩, by wram_simp⟩
-    · intro j hj
-      by_cases hij : j = i
+    have fn : Fits w (k + 1) := allocated_fits hfit (by omega)
+    wram_exec * [reconstructStep, hp.originals, hp.grouped, hp.output, hp.one, hk,
+      hreadIndex, hreadValue, fo, fg, fy, fn]
+    refine ⟨by wram_simp [hk], fun j hj => ?_, fun a ha => ?_⟩
+    · by_cases hij : j = i
       · subst hij
         wram_simp
       · have hne : j.val ≠ i.val := fun heq => hij (Fin.ext heq)
@@ -98,17 +92,12 @@ public theorem exec_reconstruct {w L m N : ℕ}
         have hpne : pos j.val ≠ pos i.val := fun heq => hij
           (CountingSort.position_injective key qs.length heq)
         exact hzj j (by omega)
-    · intro a ha
-      have hne : a ≠ outputBase L m N qs.length + i.val := by
+    · have hne : a ≠ outputBase L m N qs.length + i.val := by
         have h := i.isLt
         rcases ha with ha | ha <;> omega
       wram_simp [hne]
       exact hza a ha
-  refine WP.exists_execWithin ?_
-  wram_exec [reconstruct]
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.1.queryCount) hbody
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by regs_frame, by wram_simp; simp, fun _ _ => rfl⟩) with y ⟨⟨hyp, hyj, hya⟩, _⟩
-  exact ⟨by wram_simp; omega, hyp, fun i => hyj i (CountingSort.position_lt key i.isLt), hya⟩
+  · rintro v m' - ⟨hyj, hya⟩
+    exact ⟨by omega, by regs_frame, fun i => hyj i (CountingSort.position_lt key i.isLt), hya⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.QueriedProduct

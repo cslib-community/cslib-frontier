@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
@@ -800,8 +802,7 @@ theorem toProtocol_polyBounded [DecidableEq Msg] {scheme : PlainSenderOT Msg}
     · by_cases h0 : (0 : Fin 2) ∈ C <;> [skip; cases x <;> rcases s with ⟨_ | c, rCh, rOut⟩] <;>
         simp only [toProtocol, StateT.run, h00, h0, ↓reduceIte] <;>
         first
-        | exact ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.send κ _ _)).bind
-            fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        | exact (Machine.isQueryBounded_sample (h.send κ _ _)).bind_pure.mono (by omega)
         | exact OracleComp.IsCostBounded.pure _ _
     · by_cases h1 : (1 : Fin 2) ∈ C <;> [skip; cases x] <;>
         simp only [toProtocol, StateT.run, h10, h1, ↓reduceIte] <;>
@@ -813,8 +814,7 @@ theorem toProtocol_polyBounded [DecidableEq Msg] {scheme : PlainSenderOT Msg}
         simp only [toProtocol, StateT.run] <;>
         (try split_ifs) <;>
         first
-        | exact ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.recv κ c b)).bind
-            fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        | exact (Machine.isQueryBounded_sample (h.recv κ c b)).bind_pure.mono (by omega)
         | exact OracleComp.IsCostBounded.pure _ _
 
 end PlainSenderOT
@@ -855,9 +855,7 @@ theorem corruptOTReceiverEnv_polyBounded {Msg : Type} {scheme : PlainSenderOT Ms
     (OracleComp.IsCostBounded.query _).bind fun netR => ?_
   rcases netR with _ | ⟨(_ | c) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
   refine (Machine.isQueryBounded_sample (hR κ c false)).bind fun _ => ?_
-  simp only [bind_pure_comp]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (Machine.isQueryBounded_sample (hR κ c true))
+  exact (Machine.isQueryBounded_sample (hR κ c true)).bind_pure
 
 /-- In the real execution with `C = {1}` and `dummyAdversary`, `corruptOTReceiverEnv scheme`
 recovers both `m₀` and `m₁` with probability at least `acceptProb false + acceptProb true - 1`. -/
@@ -1153,17 +1151,13 @@ private theorem acceptProb_sub_three_halves_le_advantage_corruptOTReceiverEnv {M
     (scheme.acceptProb κ false : ℝ) + scheme.acceptProb κ true - 3 / 2 ≤
       advantage scheme.toProtocol (fot Bool).toProtocol (dummyAdversary 2 _ _) S {1}
         (corruptOTReceiverEnv scheme) κ z := by
-  have hreal_lb := acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv scheme κ z
-  have hideal_ub := NNReal.coe_le_coe.mpr
-    (succProbability_exec_fot_corruptOTReceiverEnv_le_half scheme S κ z)
-  rw [show ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 by norm_num] at hideal_ub
-  rw [advantage, Game.coe_advantage]
-  have habs := le_abs_self
-    ((Game.succProbability (exec scheme.toProtocol (dummyAdversary 2 _ _) {1}
-        (corruptOTReceiverEnv scheme) κ z).eval : ℝ) -
-      Game.succProbability (exec (fot Bool).toProtocol S {1}
-        (corruptOTReceiverEnv scheme) κ z).eval)
-  linarith
+  have hideal_ub : (Game.succProbability (exec (fot Bool).toProtocol S {1}
+      (corruptOTReceiverEnv scheme) κ z).eval : ℝ) ≤ 1 / 2 := by
+    simpa using NNReal.coe_le_coe.mpr
+      (succProbability_exec_fot_corruptOTReceiverEnv_le_half scheme S κ z)
+  rw [advantage]
+  linarith [Game.sub_le_coe_advantage_of_le
+    (acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv scheme κ z) hideal_ub]
 
 /-- **Concrete Impossibility of One-Message Plain-Model OT:** if `scheme.recv` has polynomial call
 budget `pR` and at security parameter `κ` the error bound `ε` satisfies

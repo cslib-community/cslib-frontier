@@ -256,7 +256,6 @@ private theorem extLoop_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (xs.length +
     st.regs go ≤ 1 ∧ st.mem = x.mem
   let Φ (st : Data 16) : ℕ :=
     11 * extend xs.toArray (st.regs regl) (st.regs regr) + 10 * st.regs go
-  refine WP.exists_execWithin ?_
   wram_exec * [extLoop]
   wram_loop_potential I potential Φ [hz]
   · exact ⟨by wram_simp [l₀], by wram_simp [l₀, r₀, e]⟩
@@ -348,14 +347,12 @@ private theorem manacherBody_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs
     · rw [hzmem]
       ram_keep hx.input_holds
     · rw [hzmem]
-      update_simp
-      exact hx.hdr_eq
+      update_simp using hx.hdr_eq
     · rw [hzmem]
       by_cases hjc : j = x.regs regc
       · subst hjc
         simp
-      · update_simp
-        exact hx.rad_holds j (by omega)
+      · update_simp using hx.rad_holds j (by omega)
   wram_exec * [manacherBody, readAt, writeAt, hmirror_idx, hrad_m]
   · have hrad_c : radius xs (x.regs regc) = radius xs (2 * x.regs regC - x.regs regc) := by omega
     refine ⟨hinv (by wram_simp) (by wram_simp [Nat.le_of_lt hCc]) (by wram_simp [hx.R_eq])
@@ -392,7 +389,6 @@ private theorem radiiCode_inv_exec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * x
       ∀ j < 2 * xs.length + 1, y.mem (xs.length + 2 + j) = radius xs j := by
   have hs_init : Block.HoldsList 1 xs (Data.init xs : Data 16).mem :=
     (outputList_eq_iff.mp (outputList_init xs)).2
-  refine WP.exists_execWithin ?_
   wram_exec * [radiiCode, radiiSetup, Data.init_regs, Data.init_mem_zero]
   wram_loop_potential (RadiiInv xs) potential (radiiPotential xs.length)
   · refine ⟨by wram_simp, by wram_simp, ?_, ?_, ?_, ?_⟩
@@ -469,7 +465,6 @@ private theorem extractLongestCode_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (
   let f : ℕ → ℕ := fun i => 2 * radius xs i + i % 2
   let P (j : ℕ) (s : Data 16) : Prop :=
     s.mem = y₁.mem ∧ (List.range j).argmax f = some (s.regs go) ∧ s.regs ext = f (s.regs go)
-  refine WP.exists_execWithin ?_
   wram_exec * [extractLongestCode]
   wram_loop_count P limit (2 * xs.length + 1) cost 9 [hlim]
   · refine ⟨by wram_simp [List.range_one, List.argmax_singleton], ?_⟩

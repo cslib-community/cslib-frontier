@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Program
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Digits
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Execution of the box-geometry digit scan
@@ -104,25 +103,19 @@ theorem exec_inspect {w L s : ℕ} (x : Data registers)
     exact ⟨y, hy, hs', hc', hp', hsp', hm',
       fun i hi => hy.regs_eq (by unfold InspectLocal DigitLocal at hi; decide +revert)⟩
   let P (j : ℕ) (y : Data registers) : Prop :=
-    y.regs Reg.levels = L ∧ y.regs Reg.one = 1 ∧ y.regs Reg.ten = 10 ∧ y.regs Reg.nine = 9 ∧
-      y.regs Reg.stars = e ∧ y.regs Reg.completion = c ∧
-      y.regs Reg.suffix = c / 10 ^ j ∧ y.regs Reg.population = population c j ∧
+    y.regs Reg.suffix = c / 10 ^ j ∧ y.regs Reg.population = population c j ∧
       y.regs Reg.power = 10 ^ j ∧ y.regs Reg.starPower = starStride c e j ∧ y.mem = x.mem
-  have hb (y : Data registers) (hy : P (y.regs Reg.level) y) (hk : y.regs Reg.level < L) :
-      ∃ z, ExecWithin w countDigit y z 9 ∧ P (y.regs Reg.level + 1) z ∧
-        z.regs Reg.level = y.regs Reg.level + 1 := by
-    obtain ⟨yL, y1, y10, y9, ystars, ycomp, hq, hp, hpow, hstar, hm⟩ := hy
-    obtain ⟨z, hz, hzl, hzq, hzp, hzpow, hzs, hzm, hzf⟩ :=
-      exec_countDigit y hk y10 y9 y1 ystars rfl hq hp hpow hstar (hfit.of_le (by omega))
-    refine ⟨z, hz, ⟨(hzf _ (by decide)).trans yL, (hzf _ (by decide)).trans y1,
-      (hzf _ (by decide)).trans y10, (hzf _ (by decide)).trans y9,
-      (hzf _ (by decide)).trans ystars, (hzf _ (by decide)).trans ycomp,
-      hzq, hzp, hzpow, hzs, hzm.trans hm⟩, hzl⟩
-  refine WP.exists_execWithin ?_
   wram_exec [inspect, inspectSetup, *]
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.1) hb (by wram_simp; exact Nat.zero_le _)
-    (by wram_simp [P, population_zero, starStride, pow_zero, Nat.div_one, e, c, *]))
-    with y ⟨⟨_, _, _, _, ystars, ycomp, _, hpop, _, hstar, hm⟩, _⟩
-  exact ⟨by wram_simp; omega, ystars, ycomp, hpop, hstar, by simpa only [Data.set_mem] using hm⟩
+  wram_loop_count P limit L cost 9 [hL]
+  · simp [population_zero, starStride, c]
+  · intro k hk v m hkl ⟨hq, hp, hpow, hstar, hm⟩
+    refine WP.of_spec (exec_countDigit (c := c) (e := e) _ hk (by wram_simp [h10])
+      (by wram_simp [h9]) (by wram_simp [h1]) (by wram_simp [e]) (by wram_simp [hkl])
+      (by wram_simp [hq]) (by wram_simp [hp]) (by wram_simp [hpow]) (by wram_simp [hstar])
+      (by fits)) ?_
+    rintro z ⟨hzl, hzq, hzp, hzpow, hzs, hzm, -⟩
+    exact ⟨le_rfl, hzl, hzq, hzp, hzpow, hzs, hzm.trans (by wram_simp [hm])⟩
+  · rintro v m - ⟨-, hpop, -, hstar, hm⟩
+    exact ⟨by omega, by wram_simp [e], by wram_simp [c], hpop, hstar, hm⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable

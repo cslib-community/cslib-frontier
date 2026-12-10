@@ -394,20 +394,12 @@ private def MACScheme.multiKeyVqWordHandler (M : MACScheme) (caller : MultiKeyVq
 private theorem MACScheme.isOraclePPTOn_multiKeyVqWordHandler (M : MACScheme) :
     IsOraclePPTOn encMultiKeyVqHandlerInput (encProd encBits encMultiKeyVqState)
       (fun x : MultiKeyVqHandlerInput => M.multiKeyVqWordHandler x.caller x.request x.state) := by
-  have hcontains : ComputableInPolyTime
-      (fun x : IndexedWordInput => x.state.log.contains
-        ((x.request.1.1, undelimit x.request.2), dropDelimited x.request.2))
-      encIndexedWordInput encBool := by
-    simp only [List.contains_eq_mem]
-    fun_prop
   have hindexed : IsOraclePPTOn encIndexedWordInput (encProd encBits encMultiKeyVqState)
       (fun x : IndexedWordInput => indexedWordHandler M x.caller x.request x.state) := by
-    ppt [indexedWordHandler, wordSigningReply, wordVerificationReply, MultiKeyVqCaller.keyAt]
+    realize_ppt [indexedWordHandler, wordSigningReply, wordVerificationReply,
+      MultiKeyVqCaller.keyAt]
   exact hindexed.preprocess (prepare := fun x : MultiKeyVqHandlerInput =>
-    ⟨x.caller, decodeIndexedVqWord x.request, x.state⟩)
-    (by
-      unfold decodeIndexedVqWord
-      fun_prop)
+    ⟨x.caller, decodeIndexedVqWord x.request, x.state⟩) (by realize_ppt [decodeIndexedVqWord])
 
 private theorem wordSigningReply_length_le (M : MACScheme) (caller : MultiKeyVqCaller)
     (slot : ℕ) (msg tag : List Bool)
@@ -531,10 +523,7 @@ private theorem MACScheme.isOraclePPTOn_runMultiKeyVqWordForger (M : MACScheme) 
     M.isOraclePPTOn_multiKeyVqWordHandler.preprocess
       (prepare := fun p : MultiKeyVqCaller ×
           ((Bool × List Bool) × VqOracleState (ℕ × List Bool) (List Bool)) =>
-        ⟨p.1, p.2.1, p.2.2⟩)
-      (by
-        unfold encHandlerCall
-        fun_prop)
+        ⟨p.1, p.2.1, p.2.2⟩) (by realize_ppt [encHandlerCall])
   unfold MACScheme.runMultiKeyVqWordForger
   apply hadversary.run_interpret_preprocess_open
     (operationEncoding := encBool) (stateEncoding := encMultiKeyVqState)

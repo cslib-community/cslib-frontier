@@ -105,61 +105,8 @@ delivered its opening. -/
 @[expose] noncomputable def realNormStep [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
     [DecidableEq Z] (κ : ℕ) (C : Finset (Fin 2)) (q : ExecQ W X T E Z)
     (s : RealNormState W X T E Z) : PMF (ExecSpec W X T E Z q × RealNormState W X T E Z) :=
-  let ((p, v), fc) := s
-  match q with
-  | .inl (i, inp) =>
-    if i ∈ C then PMF.pure (none, s)
-    else if i = 0 then
-      match inp, p with
-      | .prove x w, .idle =>
-        if cfg.rel w x then PMF.pure (none, ((.ready x w, v), fc)) else PMF.pure (none, s)
-      | _, _ => PMF.pure (none, s)
-    else
-      match inp, v with
-      | .query, .done (some x) => PMF.pure (some (.verified x), s)
-      | _, _ => PMF.pure (none, s)
-  | .inr (.inl (_, _)) => PMF.pure (.inl none, s)
-  | .inr (.inr (.inl .initChallenge)) =>
-    if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), s)
-    else match v with
-      | .idle => (cfg.sampleChallenge κ).eval.map fun e =>
-          (.inr (.inl .ack), ((p, .committed e), (ValComState.stepInput 1 1 (.commit e) fc).2))
-      | _ => PMF.pure (.inr (.inl .ack), s)
-  | .inr (.inr (.inl .readCommit)) =>
-    if (0 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.commitMsg none)), s)
-    else (ensureProverCommitNormPMF cfg κ p fc).map fun mp =>
-      (.inr (.inl (.commitMsg mp.1)), ((mp.2, v), fc))
-  | .inr (.inr (.inl (.deliverCommit x t))) =>
-    if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), s)
-    else match v with
-      | .committed e =>
-        if (0 : Fin 2) ∈ C then
-          PMF.pure (.inr (.inl .ack), ((p, .opened e x t), ValComState.applyOpen fc))
-        else (ensureProverCommitNormPMF cfg κ p fc).map fun mp =>
-          if mp.1 = some (x, t) then
-            (.inr (.inl .ack), ((mp.2, .opened e x t), ValComState.applyOpen fc))
-          else (.inr (.inl .ack), ((mp.2, .committed e), fc))
-      | _ => PMF.pure (.inr (.inl .ack), s)
-  | .inr (.inr (.inl .readResp)) =>
-    if (0 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.respMsg none)), s)
-    else let mp := ensureProverRespNormVal p fc
-      PMF.pure (.inr (.inl (.respMsg mp.1)), ((mp.2, v), fc))
-  | .inr (.inr (.inl (.deliverResp z))) =>
-    if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), s)
-    else match v with
-      | .opened e x t =>
-        if (0 : Fin 2) ∈ C then
-          let out := if (cfg.proto κ).verify x t e z then some x else none
-          PMF.pure (.inr (.inl .ack), ((p, .done out), fc))
-        else let mp := ensureProverRespNormVal p fc
-          if mp.1 = some z then
-            let out := if (cfg.proto κ).verify x t e z then some x else none
-            PMF.pure (.inr (.inl .ack), ((mp.2, .done out), fc))
-          else PMF.pure (.inr (.inl .ack), ((mp.2, .opened e x t), fc))
-      | _ => PMF.pure (.inr (.inl .ack), s)
-  | .inr (.inr (.inr rq)) =>
-    let res := ValComState.stepRouted 1 C rq fc
-    PMF.pure (.inr (.inr res.1), ((p, v), res.2))
+  realStepOf cfg (fun | .idle => true | _ => false) .ready
+    (ensureProverCommitNormPMF cfg κ) ensureProverRespNormVal κ C q s
 
 end
 
@@ -362,7 +309,7 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
     intro q ⟨⟨p, v⟩, fc⟩ hinv
     rcases hinv with ⟨hfc, hp⟩
     rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
-    · dsimp only [realStep, realNormStep, normRealState]
+    · dsimp only [realStep, realNormStep, realStepOf, normRealState]
       by_cases hi : i ∈ C
       · simp only [hi, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
       · by_cases hi0 : i = 0
@@ -380,10 +327,11 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
           | query => cases v with
             | idle | committed _ | opened _ _ _ => exact simPureStep ⟨hfc, hp⟩ rfl
             | done ox => cases ox <;> exact simPureStep ⟨hfc, hp⟩ rfl
-    · dsimp only [realStep, realNormStep, normRealState]; exact simPureStep ⟨hfc, hp⟩ rfl
+    · dsimp only [realStep, realNormStep, realStepOf, normRealState]
+      exact simPureStep ⟨hfc, hp⟩ rfl
     · cases oq with
       | initChallenge =>
-        dsimp only [realStep, realNormStep, normRealState]
+        dsimp only [realStep, realNormStep, realStepOf, normRealState]
         by_cases h1 : (1 : Fin 2) ∈ C
         · simp only [h1, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
         · simp only [h1, ↓reduceIte]
@@ -400,7 +348,7 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
                 (fcomStepPres_stepInput e₀ 1 1 (.commit e) fc) (.committed e) hfc hp).2
               simp only [Function.comp_apply, normRealState, hn]
       | readCommit =>
-        dsimp only [realStep, realNormStep, normRealState]
+        dsimp only [realStep, realNormStep, realStepOf, normRealState]
         by_cases h0 : (0 : Fin 2) ∈ C
         · simp only [h0, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
         · simp only [h0, ↓reduceIte]
@@ -410,7 +358,7 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
           · rw [← ensureProverCommitPMF_norm cfg κ e₀ hcom p hfc]
             simp only [normRealState, PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]; rfl
       | deliverCommit x t =>
-        dsimp only [realStep, realNormStep, normRealState]
+        dsimp only [realStep, realNormStep, realStepOf, normRealState]
         by_cases h1 : (1 : Fin 2) ∈ C
         · simp only [h1, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
         · simp only [h1, ↓reduceIte]
@@ -438,7 +386,7 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
                 dsimp only [Function.comp_def, Prod.map_apply, id_eq]
                 split_ifs <;> simp [normRealState, hn]
       | readResp =>
-        dsimp only [realStep, realNormStep, normRealState]
+        dsimp only [realStep, realNormStep, realStepOf, normRealState]
         by_cases h0 : (0 : Fin 2) ∈ C
         · simp only [h0, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
         · simp only [h0, ↓reduceIte]
@@ -446,7 +394,7 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
           rw [h1']
           exact simPureStep ⟨hfc, ensureProverRespVal_inv cfg κ hp⟩ (by simp [normRealState, h2'])
       | deliverResp z =>
-        dsimp only [realStep, realNormStep, normRealState]
+        dsimp only [realStep, realNormStep, realStepOf, normRealState]
         by_cases h1 : (1 : Fin 2) ∈ C
         · simp only [h1, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
         · simp only [h1, ↓reduceIte]
@@ -461,7 +409,7 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
                 simp only [hz, ← h1', ↓reduceIte] <;>
                 exact simPureStep ⟨hfc, ensureProverRespVal_inv cfg κ hp⟩
                   (by simp [normRealState, h2'])
-    · dsimp only [realStep, realNormStep, normRealState]
+    · dsimp only [realStep, realNormStep, realStepOf, normRealState]
       have ⟨hi', hn⟩ := fcomStepPres_inv_and_norm cfg κ e₀
         (fcomStepPres_stepRouted e₀ 1 C rq fc) v hfc hp
       exact simPureStep hi' (by simp [normRealState, hn])

@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Reflection
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.SubGaussian
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
@@ -109,10 +111,9 @@ private theorem sum_exp_rademacherSum {n : ℕ} (a : (Fin n → Bool) → ℝ) (
       Real.exp (t * rademacherSum a f) =
         ∏ x : Fin n → Bool,
           Real.exp ((t * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ * a x) * (if f x then (-1 : ℝ) else 1)) := by
-    rw [← Real.exp_sum, rademacherSum, ← mul_assoc, Finset.mul_sum]
+    rw [← Real.exp_sum]
     congr 1
-    refine Finset.sum_congr rfl fun x _ => ?_
-    ring
+    sum_ring [rademacherSum]
   simp_rw [hrew]
   have hps := (Fintype.prod_sum (fun (x : Fin n → Bool) (b : Bool) =>
     Real.exp ((t * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ * a x) * (if b then (-1 : ℝ) else 1)))).symm
@@ -249,8 +250,7 @@ private theorem exp_moment_norm_inner_phaseState_le {n : ℕ} {u : Qubits n} (hu
           ((2 : ℝ) ^ (2 ^ n))⁻¹ *
             ∑ f : (Fin n → Bool) → Bool,
               Real.exp (((2 : ℝ) ^ n / 4) * rademacherSum b f ^ 2)) / 2 := by
-        rw [← Finset.sum_div, Finset.sum_add_distrib]
-        ring
+        sum_ring
     _ ≤ (Real.sqrt 2 + Real.sqrt 2) / 2 := by linarith
     _ = Real.sqrt 2 := by ring
 
@@ -310,10 +310,7 @@ private theorem exp_moment_queryWeight_le {n m : ℕ} (A : Fin n ↪ Fin m) {φ 
           w r * (((2 : ℝ) ^ (2 ^ n))⁻¹ *
             ∑ f : (Fin n → Bool) → Bool,
               Real.exp (((2 : ℝ) ^ n / 8) * ‖inner ℂ (phaseState f) (u r)‖ ^ 2)) := by
-        rw [Finset.sum_comm, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun r _ => ?_
-        rw [← Finset.mul_sum]
-        ring
+        sum_ring
     _ ≤ ∑ r : {j // ¬∃ i, A i = j} → Bool, w r * Real.sqrt 2 :=
         Finset.sum_le_sum fun r _ =>
           mul_le_mul_of_nonneg_left (exp_moment_norm_inner_phaseState_le (hu_norm r)) (sq_nonneg _)
@@ -344,9 +341,7 @@ private theorem exp_moment_sum_queryWeight_le {n m T : ℕ} (hT : 0 < T)
     have hrew : ((2 : ℝ) ^ n / (8 * (T : ℝ))) *
           ∑ t : Fin T, queryWeight (A t) (phaseState f) (φ t) =
         ∑ t : Fin T, (T : ℝ)⁻¹ * (((2 : ℝ) ^ n / 8) * queryWeight (A t) (phaseState f) (φ t)) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun t _ => ?_
-      ring
+      sum_ring [div_eq_mul_inv, mul_inv]
     rw [hrew]
     simpa only [smul_eq_mul] using ConvexOn.map_sum_le convexOn_exp hw_nonneg hw_sum
       (fun _ _ => Set.mem_univ _)
@@ -364,10 +359,7 @@ private theorem exp_moment_sum_queryWeight_le {n m T : ℕ} (hT : 0 < T)
           (T : ℝ)⁻¹ * (((2 : ℝ) ^ (2 ^ n))⁻¹ *
             ∑ f : (Fin n → Bool) → Bool,
               Real.exp (((2 : ℝ) ^ n / 8) * queryWeight (A t) (phaseState f) (φ t))) := by
-        rw [Finset.sum_comm, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun t _ => ?_
-        rw [← Finset.mul_sum]
-        ring
+        sum_ring
     _ ≤ ∑ _t : Fin T, (T : ℝ)⁻¹ * Real.sqrt 2 :=
         Finset.sum_le_sum fun t _ =>
           mul_le_mul_of_nonneg_left (exp_moment_queryWeight_le (A t) (hφ t)) (by positivity)
@@ -466,15 +458,9 @@ theorem exists_phaseState_forall_lt_of_sq_le_queryWeight {W n M T : ℕ} {ι : T
       _ ≤ (2 : ℝ) ^ M * (2 * (2 : ℝ) ^ (2 ^ n)) :=
           mul_le_mul_of_nonneg_right hcard_real (by positivity)
       _ = (2 : ℝ) ^ (M + 1) * (2 : ℝ) ^ (2 ^ n) := by ring
-  have h2exp : (2 : ℝ) ^ (M + 1) < E := by
-    have h2le : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-    have hpow : (2 : ℝ) ^ (M + 1) ≤ Real.exp ((M + 1 : ℕ) : ℝ) := by
-      have h1 : (Real.exp 1) ^ (M + 1) = Real.exp ((M + 1 : ℕ) : ℝ) := by
-        rw [← Real.exp_natCast_mul, mul_one]
-      rw [← h1]
-      exact pow_le_pow_left₀ (by norm_num) h2le (M + 1)
-    refine hpow.trans_lt (Real.exp_lt_exp.mpr ?_)
-    exact (lt_div_iff₀ (by positivity)).mpr (by cast_linarith)
+  have h2exp : (2 : ℝ) ^ (M + 1) < E :=
+    (Real.two_pow_le_exp (M + 1)).trans_lt <| Real.exp_lt_exp.mpr <|
+      (lt_div_iff₀ (by positivity)).mpr (by cast_linarith)
   have hlt_real : (badUnion.card : ℝ) < (2 : ℝ) ^ (2 ^ n) := by
     have hlt_mul : (badUnion.card : ℝ) * E < (2 : ℝ) ^ (2 ^ n) * E :=
       hcard_union.trans_lt (by

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.SuppCases
 
@@ -223,17 +224,14 @@ private theorem real_handle_ro_corrupt (F : DecodablePrimeOrderGroupFamily)
       else PMF.pure (.inr (.inr (.inl none)), (p, ro)) := by
   rw [real_handle_ro_step]
   by_cases hi : i ∈ C
-  · erw [corruptRouter_handle_inr_inl_of_mem C _ hi, StateT.run_map]
-    rw [Machine.closeEval_map]; erw [PMF.map_comp]
-    change (Machine.closeEval (ProbOracleComp.sample
-      ((evalRandomOracle (oprfROSample F outBits) roQ).run ro >>= fun r =>
-        pure (some r.1, r.2)))).map _ = _
-    rw [Machine.closeEval_sample, ProbComp.eval_bind]; erw [PMF.map_bind]
-    simp only [ProbComp.eval_pure, hi, ↓reduceIte]
-    rw [← PMF.bind_pure_comp]; congr 1; funext a; erw [PMF.pure_map]; rfl
-  · erw [corruptRouter_handle_inr_inl_of_notMem C _ hi, StateT.run_pure]
-    rw [Machine.closeEval_pure, PMF.pure_map]
-    simp only [hi, ↓reduceIte]
+  · erw [corruptRouter_handle_inr_inl_of_mem C _ hi]
+    uc_norm [hi, ↓reduceIte]
+    dsimp only [oprfRO, fro, IdealFunctionality.toProtocol]
+    uc_norm
+    dsimp only [StateT.run]
+    uc_norm
+  · erw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
+    uc_norm [hi, ↓reduceIte]
 
 private theorem real_handle_ro_backdoor (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -243,10 +241,10 @@ private theorem real_handle_ro_backdoor (F : DecodablePrimeOrderGroupFamily)
       ((evalRandomOracle (oprfROSample F outBits) roQ).run ro).eval.map
         fun r => (.inr (.inr (.inr r.1)), (p, r.2)) := by
   rw [real_handle_ro_step]
-  erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map, PMF.map_comp]
-  change (Machine.closeEval (ProbOracleComp.sample
-    ((evalRandomOracle (oprfROSample F outBits) roQ).run ro))).map _ = _
-  rw [Machine.closeEval_sample]; rfl
+  erw [corruptRouter_handle_inr_inr]
+  uc_norm
+  dsimp only [oprfRO, fro, IdealFunctionality.toProtocol, StateT.run]
+  uc_norm
 
 private theorem real_handle_inl (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : OPRFInput)
@@ -309,13 +307,9 @@ private theorem real_handle_net (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
   have hch := corruptRouter_handle_inr_inr C (oprfReal F gen outBits κ C) (.inl netQ)
   change Machine.closeEval (((corruptRouter C (oprfReal F gen outBits κ C)).handle
     (.inr (.inr (.inl netQ)))).run (p, ro)) = _
-  erw [hch, StateT.run_map]; rw [Machine.closeEval_map]
-  change (Machine.closeEval ((((hybridWrap (oprfHybrid F gen κ C)).comp
-    (corruptRouter C ((oprfRO F outBits).toProtocol κ C))).handle
-      (.inr (.inl netQ))).run (p, ro))).map _ = _
-  erw [Machine.closeEval_comp_handle, hybridWrap_handle_inr_inl, Machine.runFrom_map,
-    Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
-  rfl
+  erw [hch, StateT.run_map, Machine.closeEval_map, Machine.closeEval_comp_handle,
+    hybridWrap_handle_inr_inl]
+  uc_norm
 
 private theorem real_handle_secParam (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -390,8 +384,7 @@ theorem eval_exec_oprfReal_eq_realFn (F : DecodablePrimeOrderGroupFamily)
     (fun s : OPRFProtoState F × RandomOracleState (OPRFROQuery F) OPRFROValue =>
       (ProbOracleComp.runWith (oprfRealHandler F gen outBits κ C)
         (absorbAdversary C A Z κ z) s).map Prod.fst) = _
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.bind_bind, PMF.pure_bind]
+  uc_norm [ProbComp.eval_uniform]
   congr 1; funext d; congr 1; funext k
   exact ProbOracleComp.runWith_map_fst_of_invariant (oprfRealHandler F gen outBits κ C)
     (realFnHandler F outBits κ C)

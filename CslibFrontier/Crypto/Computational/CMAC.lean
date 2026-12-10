@@ -19,8 +19,8 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.PadBlocks
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.List.ModifyLast
 
 /-!
@@ -125,10 +125,9 @@ private theorem eval_sampleList_cmac_masks (n : ℕ) :
     ProbComp.eval (BitString.sampleList (n + n)) =
       (PMF.uniformOfFintype (BitString n × BitString n)).map
         (fun k => List.ofFn k.1 ++ List.ofFn k.2) := by
-  rw [BitString.eval_sampleList, BitString.uniformList,
-    ← PMF.uniformOfFintype_map_equiv (Fin.appendEquiv (α := Bool) n n), PMF.map_comp]
-  congr 1 with k : 1
-  exact List.ofFn_fin_append k.1 k.2
+  rw [BitString.eval_sampleList, BitString.uniformList]
+  relabel_uniform (Fin.appendEquiv (α := Bool) n n) with k
+  exact (List.ofFn_fin_append k.1 k.2).symm
 
 /-- Encodings of `boundedBitWordValid id ℓ` messages under `cmacRpfWord` lie in the padded block
 domain `nonemptyBlockWordValid id (fun i => ℓ i + 1)`. -/

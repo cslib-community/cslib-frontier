@@ -66,10 +66,10 @@ LINT_READ_PATHS = frozenset({
 })
 
 # Default thresholds for `--lint-only`: each scoped target runs its own `runLinter` process, so
-# wide/high-fan-out plans fall back to a single whole-library `lake lint` when scoped linting would
-# launch too many processes or cover too many modules.
-DEFAULT_LINT_MAX_TARGETS = 8
-DEFAULT_LINT_MAX_MODULES = 200
+# higher defaults keep wide refactoring PRs (and deletion/cleanup waves) on scoped per-target lints
+# instead of falling back to a single whole-library `lake lint` that can OOM 16 GB runners (#13312).
+DEFAULT_LINT_MAX_TARGETS = 256
+DEFAULT_LINT_MAX_MODULES = 1000
 
 # Exit status for `--no-full-fallback` when the change needs the full check; argparse uses 2.
 NO_FALLBACK_STATUS = 3
@@ -104,16 +104,25 @@ def git(root: Path, *args: str) -> str:
 AGGREGATE_IMPORT = re.compile(r"(?:public )?import ([A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*)")
 
 
-def only_adds_imports(old: str, new: str, added: set[str]) -> bool:
-    """Whether `new` is `old` with import lines for some of the `added` modules inserted."""
-    rest, imported = [], set()
+def only_updates_imports(old: str, new: str, added: set[str],
+                         removed: set[str] | None = None) -> bool:
+    """Whether `new` equals `old` up to inserting `added` and removing `removed` imports."""
+    removed_set = removed or set()
+    old_rest, removed_seen = [], set()
+    for line in old.split("\n"):
+        match = AGGREGATE_IMPORT.fullmatch(line)
+        if match and match[1] in removed_set and match[1] not in removed_seen:
+            removed_seen.add(match[1])
+        else:
+            old_rest.append(line)
+    new_rest, added_seen = [], set()
     for line in new.split("\n"):
         match = AGGREGATE_IMPORT.fullmatch(line)
-        if match and match[1] in added and match[1] not in imported:
-            imported.add(match[1])
+        if match and match[1] in added and match[1] not in added_seen:
+            added_seen.add(match[1])
         else:
-            rest.append(line)
-    return bool(imported) and rest == old.split("\n")
+            new_rest.append(line)
+    return bool(added_seen or removed_seen) and new_rest == old_rest
 
 
 def imports_from_lean(root: Path, paths: list[str]) -> dict[str, list[str]]:
@@ -447,8 +456,12 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     lint_ignored = ({path for _, path in changes
                      if lint_unaffected_path(path) and path not in needed_inputs}
                     if lint_only else set())
+    deleted_lean: list[str] = []
     for status, path in changes:
         if status == "D" and path in lint_ignored:
+            continue
+        if lint_only and status == "D" and path.endswith(".lean"):
+            deleted_lean.append(path)
             continue
         if status not in {"A", "M"}:
             raise FullCheck(f"deleted, renamed or unusual change: {path}")
@@ -474,7 +487,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     changes = [(status, path) for status, path in changes
                if path not in DATA_CHECKS and path not in prose
                and path not in lint_ignored and path not in changed_inputs]
-    hygiene = sorted(path for _, path in changes if path.startswith(HYGIENE_ROOTS))
+    hygiene = sorted(path for status, path in changes
+                     if status != "D" and path.startswith(HYGIENE_ROOTS))
     metadata = any(p in {"references.bib", "ROADMAP.md"} or p.startswith("roadmap/") for p in prose)
     if hygiene or metadata:
         label = "source hygiene and bibliography/roadmap checks" if metadata else "source hygiene (changed files)"
@@ -497,6 +511,15 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
             if ratchet not in checks:
                 checks.append(ratchet)
     modules, aggregates, roots = source_modules(root)
+    deleted_modules: set[str] = set()
+    for path in deleted_lean:
+        parts = Path(path).with_suffix("").parts
+        if not parts or any(not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", part) for part in parts):
+            raise FullCheck(f"deleted, renamed or unusual change: {path}")
+        mod = ".".join(parts)
+        if mod in aggregates or not any(mod.startswith(r + ".") for r in roots):
+            raise FullCheck(f"deleted, renamed or unusual change: {path}")
+        deleted_modules.add(mod)
     visible = set(git(root, "ls-files", "-z").split("\0")) | {p for _, p in changes}
     by_path = {path: module for module, path in modules.items()}
     if set(by_path) - visible:
@@ -504,7 +527,9 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     if set(needed_inputs) - visible:
         raise FullCheck("ignored input file has no reliable Git change record")
     changed: set[str] = set()
-    for _, path in changes:
+    for status, path in changes:
+        if status == "D":
+            continue
         if path not in by_path:
             raise FullCheck(f"changed Lean source outside known libraries: {path}")
         # runLinter's `--only-modules` is unsound when a linter itself changes.
@@ -513,12 +538,16 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         changed.add(by_path[path])
     added = {by_path[path] for status, path in changes if status == "A"}
     for aggregate in sorted(changed & aggregates):
-        # `lake exe mk_all` adds an import line for each new module. The aggregate stays in
-        # `changed`, so its importing clients are built; any other edit falls back.
-        if not only_adds_imports(git(root, "show", f"{base}:{modules[aggregate]}"),
-                                 (root / modules[aggregate]).read_text(), added - aggregates):
+        # `lake exe mk_all` adds an import line for each new module (and in `--lint-only`, drops
+        # imports of deleted modules). The aggregate stays in `changed`, so its importing clients
+        # are built; any other edit falls back.
+        if not only_updates_imports(git(root, "show", f"{base}:{modules[aggregate]}"),
+                                    (root / modules[aggregate]).read_text(),
+                                    added - aggregates,
+                                    deleted_modules if lint_only else set()):
             raise FullCheck(f"library import aggregate {aggregate} changed beyond imports of "
-                            "modules this change adds")
+                            "modules this change adds"
+                            + (" or deletes" if lint_only and deleted_modules else ""))
     # The modules to rebuild: the changed ones and every module of a library needing a changed
     # input file. Only `changed` holds edited sources, for the aggregate and linter checks above.
     rebuilt = changed | {module for path in changed_inputs for library in needed_inputs[path]

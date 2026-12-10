@@ -31,9 +31,10 @@ register_result "logcfl-in-ac1-and-logspace-uniform-nc2" where
   scope := "LogCFL encBits is defined via Sudborough's AuxPDA(O(log n), poly) machine \
     characterization; equivalence with logspace reducibility to context-free grammars is outside \
     the scope of this formalization. Balanced tree contraction compiles every language in \
-    LogCFL encBits into non-uniform polynomial-size O(log n)-depth unbounded fan-in circuits \
-    (AC 1) and separately into L-uniform polynomial-size O((log n)²)-depth fan-in-2 De Morgan \
-    circuits (LogspaceUniformNC 2), yielding LogCFL ⊆ P ∩ PolyL and strict inclusions \
+    LogCFL encBits into L-uniform polynomial-size O(log n)-depth semi-unbounded/unbounded \
+    fan-in circuits (LogspaceUniformAC 1), deriving both non-uniform AC 1 (via \
+    LogspaceUniformDepthClass.subset_depthClass) and L-uniform NC 2 (LogspaceUniformNC 2, via \
+    logspaceUniformAC_subset_NC_succ 1), yielding LogCFL ⊆ P ∩ PolyL and strict inclusions \
     LogCFL ⊂ PolyL, LogCFL ⊂ DSPACE(n), and LogCFL ⊂ PSPACE."
 
 register_result "venkateswaran-logcfl-eq-logspace-uniform-sac1" where

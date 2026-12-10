@@ -199,15 +199,14 @@ theorem exec_genLowSubsets {w d coordsPtr domPtr k : ℕ} (coords : List (Fin d)
     omega
   refine WP.exists_execWithin_preserves genLowSubsets_preserves ?_
   wram_exec * [genLowSubsets]
-  refine WP.loop_count (N := coords.length) (T := 20 * Lmax + 10)
+  wram_loop_count
     (fun idx s =>
       s.regs rDomLen = (prefixesUpTo k (coords.take idx)).length ∧
       HoldsDom s.mem domPtr (prefixesUpTo k (coords.take idx)) ∧
       ∀ a, a < domPtr ∨ domPtr + 2 * (prefixesUpTo k (coords.take idx)).length ≤ a →
         s.mem a = x.mem a)
-    (by decide) (by wram_simp [hclen]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
-  · wram_simp
-    have h0 : prefixesUpTo k (coords.take 0) = [∅] := rfl
+    limit coords.length cost (20 * Lmax + 10) [hclen]
+  · have h0 : prefixesUpTo k (coords.take 0) = [∅] := rfl
     rw [h0]
     refine ⟨rfl, fun p hp => ?_, fun a ha => ?_⟩
     · obtain rfl : p = 0 := by simpa using hp
@@ -216,7 +215,6 @@ theorem exec_genLowSubsets {w d coordsPtr domPtr k : ℕ} (coords : List (Fin d)
     · rw [List.length_singleton] at ha
       wram_simp
   · intro idx hlt v m hidx ⟨hsdlen, hsdom, hsframe⟩
-    wram_simp at hidx hsdlen hsdom hsframe
     set prev := prefixesUpTo k (coords.take idx)
     let c := coords[idx]
     have hnd_take : (coords.take idx).Nodup := hnd.sublist (List.take_sublist _ _)
@@ -241,20 +239,15 @@ theorem exec_genLowSubsets {w d coordsPtr domPtr k : ℕ} (coords : List (Fin d)
       exact Nat.add_le_add_left ((List.take_sublist p prev).filter _).length_le _
     have hc_read : m (coordsPtr + idx) = c.val := by
       rw [hsframe _ (Or.inl (by omega)), hcoords_mem idx hlt]
-    have hbit_fit : Fits w (1 <<< c.val) := by
-      rw [Nat.shiftLeft_eq, one_mul]
-      exact hfit_mask.of_le (Nat.pow_le_pow_right Nat.two_pos c.isLt.le)
     wram_exec * [genOuterStep, hidx, hsdlen, hc_read]
-    refine WP.loop_count (N := prev.length) (T := 18)
+    wram_loop_count
       (fun p q => q.regs rDomLen = (accAt p).length ∧ HoldsDom q.mem domPtr (accAt p) ∧
         ∀ a, a < domPtr ∨ domPtr + 2 * (accAt p).length ≤ a → q.mem a = x.mem a)
-      (by decide) (by wram_simp) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
-    · wram_simp
-      have hacc0 : accAt 0 = prev := by simp [accAt]
+      limit prev.length cost 18
+    · have hacc0 : accAt 0 = prev := by simp [accAt]
       rw [hacc0]
       exact ⟨hsdlen, hsdom, hsframe⟩
     · intro p hp v' m' hp_eq ⟨hqdl, hqdom, hqframe⟩
-      wram_simp at hp_eq hqdl hqdom hqframe
       have hp_lt : p < (accAt p).length := (hacc_len p).1.trans_lt' hp
       have hacc_p : (accAt p)[p] = prev[p] := List.getElem_append_left hp
       obtain ⟨hmask_p, hsize_p⟩ := hqdom p hp_lt
@@ -296,7 +289,6 @@ theorem exec_genLowSubsets {w d coordsPtr domPtr k : ℕ} (coords : List (Fin d)
         wram_simp
         exact ⟨hqdom, hqframe⟩
     · intro v' m' _ ⟨hu₁dl, hu₁dom, hu₁frame⟩
-      wram_simp at hu₁dl hu₁dom hu₁frame
       have hacc_end : accAt prev.length = prefixesUpTo k (coords.take (idx + 1)) := by
         simp only [accAt, List.take_length]
         exact hnext_eq.symm
@@ -306,7 +298,6 @@ theorem exec_genLowSubsets {w d coordsPtr domPtr k : ℕ} (coords : List (Fin d)
       wram_simp
       exact ⟨hu₁dl, hu₁dom, hu₁frame⟩
   · intro v m _ ⟨hydl, hydom, hyframe⟩
-    wram_simp at hydl hydom hyframe ⊢
     rw [List.take_length] at hydl hydom hyframe
     refine ⟨?_, fun hf => ⟨hydl, hydom, hyframe, hf⟩⟩
     ring_nf
@@ -350,15 +341,13 @@ theorem exec_extractCoords {w d coordsPtr : ℕ} (C : Finset (Fin d)) (x : Data 
   let curAt (b : ℕ) := ((List.finRange d).take b).filter (· ∈ C)
   refine WP.exists_execWithin_preserves extractCoords_preserves ?_
   wram_exec * [extractCoords]
-  refine WP.loop_count (N := d) (T := 9)
+  wram_loop_count
     (fun b s => s.regs rCoordsLen = (curAt b).length ∧ s.regs rTrieRem = setMask C / 2 ^ b ∧
       (∀ j (hj : j < (curAt b).length), s.mem (coordsPtr + j) = (curAt b)[j].val) ∧
       ∀ a, a < coordsPtr ∨ coordsPtr + (curAt b).length ≤ a → s.mem a = x.mem a)
-    (by decide) (by wram_simp [hd]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
-  · wram_simp
-    simp [curAt]
+    limit d cost 9 [hd]
+  · simp [curAt]
   · intro b hb v m hb_eq ⟨hscl, hsrem, hsmem, hsframe⟩
-    wram_simp at hb_eq hscl hsrem hsmem hsframe
     set cur := curAt b
     have hcur_len_le : cur.length ≤ b := by
       calc cur.length ≤ ((List.finRange d).take b).length := List.length_filter_le _ _
@@ -367,10 +356,6 @@ theorem exec_extractCoords {w d coordsPtr : ℕ} (C : Finset (Fin d)) (x : Data 
     have htake1 : (List.finRange d).take (b + 1) = (List.finRange d).take b ++ [ib] := by
       rw [List.take_succ_eq_append_getElem (by simp [hb])]
       simp [ib]
-    have hrem_le : setMask C / 2 ^ b ≤ 2 ^ d := (Nat.div_le_self _ _).trans (setMask_lt C).le
-    have hand_le : (setMask C / 2 ^ b) &&& 1 ≤ 1 := by
-      rw [Nat.and_one_is_mod]
-      omega
     have hshr_eq : (setMask C / 2 ^ b) >>> 1 = setMask C / 2 ^ (b + 1) := by
       rw [Nat.shiftRight_eq_div_pow, pow_one, Nat.div_div_eq_div_mul, pow_succ]
     have hshr_le : setMask C / 2 ^ (b + 1) ≤ 2 ^ d := (Nat.div_le_self _ _).trans (setMask_lt C).le
@@ -398,7 +383,6 @@ theorem exec_extractCoords {w d coordsPtr : ℕ} (C : Finset (Fin d)) (x : Data 
       wram_simp
       exact ⟨hsmem, hsframe⟩
   · intro v m _ ⟨hycl, _, hymem, hyframe⟩
-    wram_simp at hycl hymem hyframe ⊢
     have hcur_d : curAt d = cList := congrArg (List.filter _) (List.take_of_length_le (by simp))
     rw [hcur_d] at hycl hymem hyframe
     have hcList_le : cList.length ≤ d := by
@@ -440,7 +424,7 @@ theorem exec_flipHighDom {w d domPtr : ℕ} (C : Finset (Fin d))
       ∀ i : Fin numRegs, i ≠ rTrieTmp ∧ i ≠ rGenPos ∧ i ≠ rGenTmp → y.regs i = x.regs i := by
   refine WP.exists_execWithin_preserves flipHighDom_preserves ?_
   wram_exec * [flipHighDom]
-  refine WP.loop_count (N := ys.length) (T := 10)
+  wram_loop_count
     (fun p s =>
       (∀ j (hj : j < ys.length), j < p →
         s.mem (domPtr + 2 * j) = setMask (C \ ys[j]) ∧
@@ -448,11 +432,9 @@ theorem exec_flipHighDom {w d domPtr : ℕ} (C : Finset (Fin d))
       (∀ j (hj : j < ys.length), p ≤ j →
         s.mem (domPtr + 2 * j) = setMask ys[j] ∧ s.mem (domPtr + 2 * j + 1) = #ys[j]) ∧
       ∀ a, a < domPtr ∨ domPtr + 2 * ys.length ≤ a → s.mem a = x.mem a)
-    (by decide) (by wram_simp [hdlen]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
-  · wram_simp
-    exact ⟨nofun, fun j hj _ => hdom j hj, fun _ _ => trivial⟩
+    limit ys.length cost 10 [hdlen]
+  · exact fun j hj _ => hdom j hj
   · intro p hp v m hp_eq ⟨hdone, htodo, hsframe⟩
-    wram_simp at hp_eq hdone htodo hsframe
     obtain ⟨hmk_p, hsz_p⟩ := htodo p hp le_rfl
     have hsub_p : ys[p] ⊆ C := hys_sub ys[p] (List.getElem_mem hp)
     have hf_xor : Fits w (setMask C ^^^ setMask ys[p]) := by
@@ -471,7 +453,6 @@ theorem exec_flipHighDom {w d domPtr : ℕ} (C : Finset (Fin d))
     · wram_simp
       exact hsframe a ha
   · intro v m _ ⟨hydone, _, hyframe⟩
-    wram_simp at hydone hyframe ⊢
     refine ⟨by omega, fun hf => ⟨fun j hj => ?_, hyframe, hf⟩⟩
     have hj' : j < ys.length := by simpa using hj
     simpa only [List.getElem_map] using hydone j hj' hj'
@@ -500,14 +481,11 @@ theorem exec_initIdentityCoords {w d coordsPtr : ℕ} (x : Data numRegs)
       ∀ i : Fin numRegs, i ≠ rGenIdx ∧ i ≠ rGenTmp → y.regs i = x.regs i := by
   refine WP.exists_execWithin_preserves initIdentityCoords_preserves ?_
   wram_exec * [initIdentityCoords]
-  refine WP.loop_count (N := d) (T := 3)
+  wram_loop_count
     (fun b s => (∀ j < b, s.mem (coordsPtr + j) = j) ∧
       ∀ a, a < coordsPtr ∨ coordsPtr + b ≤ a → s.mem a = x.mem a)
-    (by decide) (by wram_simp [hd]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
-  · wram_simp
-    exact ⟨nofun, fun _ _ => trivial⟩
+    limit d cost 3 [hd]
   · intro b hb v m hb_eq ⟨hdone, hsframe⟩
-    wram_simp at hb_eq hdone hsframe
     wram_exec * [initCoordsStep, hb_eq]
     refine ⟨by wram_simp, fun j hj => ?_, fun a ha => ?_⟩
     · obtain hj | rfl := Nat.lt_succ_iff_lt_or_eq.mp hj
@@ -517,7 +495,6 @@ theorem exec_initIdentityCoords {w d coordsPtr : ℕ} (x : Data numRegs)
     · wram_simp
       exact hsframe a (by omega)
   · intro v m _ ⟨hydone, hyframe⟩
-    wram_simp at hydone hyframe ⊢
     exact ⟨by omega, fun hf =>
       ⟨fun j hj => by simpa using hydone j (by simpa using hj), hyframe, hf⟩⟩
 

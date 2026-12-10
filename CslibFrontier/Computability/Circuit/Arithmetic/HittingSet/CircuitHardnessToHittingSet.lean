@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NWDesign
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NWGenerator
 public import CslibFrontier.Computability.Circuit.Arithmetic.RootCircuit
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import Mathlib.Algebra.CharZero.Infinite
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -338,16 +339,10 @@ private theorem grid_exp_le {ε : ℝ} (hε : 0 < ε) {s : ℕ} (hs2 : 2 ≤ s)
 private theorem eventually_grid_le {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ s : ℕ in atTop,
       ((s * kiSeed ε s + 1 : ℕ) : ℝ) ^ (4 * (kiSeed ε s + 1) ^ 4) ≤ 2 ^ ((s : ℝ) ^ ε) := by
-  have hδ : 0 < min ε 1 / 5 := kiDelta_pos hε
-  have hc : (0 : ℝ) < Real.log 2 / 1000 := by positivity
-  have hlo := (isLittleO_log_rpow_atTop hδ).bound hc
-  filter_upwards [tendsto_natCast_atTop_atTop.eventually hlo, eventually_ge_atTop 2]
-    with s hlog hs2
-  have hx1 : (1 : ℝ) ≤ (s : ℝ) := by exact_mod_cast (by omega : 1 ≤ s)
-  have hu1 : 1 ≤ (s : ℝ) ^ (min ε 1 / 5) := Real.one_le_rpow hx1 hδ.le
-  have hlogx : Real.log (s : ℝ) ≤ Real.log 2 / 1000 * (s : ℝ) ^ (min ε 1 / 5) := by
-    simpa [Real.norm_eq_abs, abs_of_nonneg (Real.log_nonneg hx1),
-      abs_of_nonneg (zero_le_one.trans hu1)] using hlog
+  filter_upwards [tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_log_le_mul_rpow (kiDelta_pos hε)
+        (by have := Real.log_pos one_lt_two; positivity : (0 : ℝ) < Real.log 2 / 1000)),
+    eventually_ge_atTop 2] with s hlogx hs2
   calc ((s * kiSeed ε s + 1 : ℕ) : ℝ) ^ (4 * (kiSeed ε s + 1) ^ 4)
       = Real.exp (((4 * (kiSeed ε s + 1) ^ 4 : ℕ) : ℝ) *
           Real.log ((s * kiSeed ε s + 1 : ℕ) : ℝ)) := by

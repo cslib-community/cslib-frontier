@@ -364,9 +364,6 @@ private theorem eval_simulatorWords (t : ℕ → ℕ) (A : WordReuseAdversary) (
 
 section PolyTime
 
-attribute [local fun_prop] ComputableInPolyTime.binary_mul' ComputableInPolyTime.unary_le'
-  ComputableInPolyTime.listGetDWithInput
-
 /-- `replyWordOf` is computed in polynomial time from polynomial-time inputs. -/
 theorem computableInPolyTime_replyWordOf {α : Type} {input : α ↪ List Bool}
     {m n w t : α → ℕ} {helper request : α → List Bool} {coins : α → List ℕ}
@@ -378,9 +375,7 @@ theorem computableInPolyTime_replyWordOf {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => replyWordOf (m a) (n a) (w a) (t a) (helper a) (coins a) (request a))
       input encBits := by
-  unfold replyWordOf
-  apply ComputableInPolyTime.flatMapToBitsWithInput (by realize_ppt)
-  realize_ppt [lightShift]
+  realize_ppt [replyWordOf, lightShift]
 
 end PolyTime
 

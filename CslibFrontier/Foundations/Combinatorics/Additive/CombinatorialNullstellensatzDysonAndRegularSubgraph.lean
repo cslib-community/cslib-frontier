@@ -18,6 +18,7 @@ import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.FieldTheory.ChevalleyWarning
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.RingTheory.MvPolynomial.Groebner
@@ -1018,14 +1019,7 @@ private theorem prod_sub_expand {R : Type u} [CommRing R] {ι : Type*} [Decidabl
 
 private theorem sum_update_pred {n : ℕ} (a : Fin n → ℕ) {k : Fin n} (hk : 1 ≤ a k) :
     ∑ i : Fin n, Function.update a k (a k - 1) i = (∑ i : Fin n, a i) - 1 := by
-  have h1 := (Finset.add_sum_erase Finset.univ (Function.update a k (a k - 1))
-    (Finset.mem_univ k)).symm
-  have h2 := (Finset.add_sum_erase Finset.univ a (Finset.mem_univ k)).symm
-  have hrest :
-      ∑ i ∈ Finset.univ.erase k, Function.update a k (a k - 1) i =
-        ∑ i ∈ Finset.univ.erase k, a i :=
-    Finset.sum_congr rfl fun i hi => Function.update_of_ne (Finset.ne_of_mem_erase hi) _ a
-  rw [h1, h2, hrest, Function.update_self]
+  have := Finset.sum_apply_update_add_of_mem (Finset.mem_univ k) (fun _ x => x) a (a k - 1)
   omega
 
 private theorem dysonTargetExp_eq_update_add {n : ℕ} (a : Fin n → ℕ)

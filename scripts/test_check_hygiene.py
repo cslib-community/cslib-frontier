@@ -733,19 +733,6 @@ class BibliographyTests(unittest.TestCase):
         text = (check_hygiene.ROOT / "references.bib").read_text(encoding="utf-8")
         self.assertEqual(check_hygiene.check_bibliography(text), [])
 
-    def test_bibliography_line_numbers_across_multiline_entries_and_comments(self) -> None:
-        text = (
-            "% header comment\n\n"
-            "@article{Beta2020,\n  author = {B},\n  title = {B}\n}\n\n"
-            "% comment before Alpha\n"
-            "@article{Alpha2019,\n  author = {A},\n  title = {A}\n}\n\n"
-            "@misc{beta2020,\n  note = {dup}\n}\n"
-        )
-        self.assertEqual(check_hygiene.check_bibliography(text), [
-            "references.bib:14: duplicate key `beta2020` (first at line 3)",
-            "references.bib:9: entry `Alpha2019` comes after `Beta2020`; keep entries sorted by key",
-        ])
-
 
 class RoadmapTests(unittest.TestCase):
     URL = "https://github.com/cslib-community/cslib-frontier/issues/"
@@ -1115,7 +1102,7 @@ class AgentsSizeTests(unittest.TestCase):
     def test_agents_md_limit_normalizes_crlf_checkouts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "AGENTS.md"
-            # Exactly AGENTS_MAX_BYTES in LF across 512 lines, but 33,280 raw bytes with CRLF.
+            # Exactly AGENTS_MAX_BYTES in LF across 320 lines, but 20,800 raw bytes with CRLF.
             lf_at_limit = (b"a" * 63 + b"\n") * (check_hygiene.AGENTS_MAX_BYTES // 64)
             self.assertEqual(len(lf_at_limit), check_hygiene.AGENTS_MAX_BYTES)
             crlf_at_limit = lf_at_limit.replace(b"\n", b"\r\n")

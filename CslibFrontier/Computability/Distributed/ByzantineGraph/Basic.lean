@@ -290,7 +290,7 @@ private theorem toProtocol_state_eq_state (π : GraphProtocol (⊤ : SimpleGraph
   | r + 1 => by
     have ih := toProtocol_state_eq_state π F adv x r
     funext i
-    dsimp only [Byzantine.Protocol.state, state]
+    dsimp only [Byzantine.SyncProtocol.state, state]
     refine congrArg₂ (π.update r i) (congrFun ih i) (funext fun j => funext fun hji => ?_)
     have hne : j ≠ i := hji
     by_cases hj : j ∈ F
@@ -308,7 +308,7 @@ private theorem state_eq_toProtocol_state (π : GraphProtocol (⊤ : SimpleGraph
   | r + 1 => by
     have ih := state_eq_toProtocol_state π F advG x r
     funext i
-    dsimp only [Byzantine.Protocol.state, state]
+    dsimp only [Byzantine.SyncProtocol.state, state]
     refine congrArg₂ (π.update r i) (congrFun ih i) (funext fun j => funext fun hji => ?_)
     have hne : j ≠ i := hji
     by_cases hj : j ∈ F
@@ -331,10 +331,10 @@ theorem solvesByzantineAgreement_toProtocol_iff (π : GraphProtocol (⊤ : Simpl
       exact h.validity F hF _ x v hv i hi⟩,
    fun h =>
     ⟨fun F hF adv x i hi j hj => by
-      simp only [Byzantine.Protocol.decision, toProtocol_state_eq_state π F adv x R]
+      simp only [Byzantine.SyncProtocol.decision, toProtocol_state_eq_state π F adv x R]
       exact h.agreement F hF _ x i hi j hj,
      fun F hF adv x v hv i hi => by
-      simp only [Byzantine.Protocol.decision, toProtocol_state_eq_state π F adv x R]
+      simp only [Byzantine.SyncProtocol.decision, toProtocol_state_eq_state π F adv x R]
       exact h.validity F hF _ x v hv i hi⟩⟩
 
 /-- Restrict a complete-network `Cslib.Distributed.Byzantine.Protocol` to `GraphProtocol ⊤`,
@@ -353,7 +353,7 @@ private theorem ofProtocol_state_eq_state (π : Byzantine.Protocol P S M) (F : F
       (ofProtocol π).state F (fun r j i _ => adv r j i) x r i = π.state F adv x r i
   | 0, _, _ => rfl
   | r + 1, i, hi => by
-    dsimp only [state, Byzantine.Protocol.state]
+    dsimp only [state, Byzantine.SyncProtocol.state]
     refine congrArg₂ (π.update r i) (ofProtocol_state_eq_state π F adv x r i hi)
       (funext fun j => ?_)
     by_cases hji : j = i
@@ -386,11 +386,11 @@ theorem solvesByzantineAgreement_ofProtocol_iff (π : Byzantine.Protocol P S M) 
     (ofProtocol π).SolvesByzantineAgreement t R ↔ π.SolvesByzantineAgreement t R :=
   ⟨fun h =>
     ⟨fun F hF adv x i hi j hj => by
-      simp only [Byzantine.Protocol.decision, ← ofProtocol_state_eq_state π F adv x R i hi,
+      simp only [Byzantine.SyncProtocol.decision, ← ofProtocol_state_eq_state π F adv x R i hi,
         ← ofProtocol_state_eq_state π F adv x R j hj]
       exact h.agreement F hF _ x i hi j hj,
      fun F hF adv x v hv i hi => by
-      simp only [Byzantine.Protocol.decision, ← ofProtocol_state_eq_state π F adv x R i hi]
+      simp only [Byzantine.SyncProtocol.decision, ← ofProtocol_state_eq_state π F adv x R i hi]
       exact h.validity F hF _ x v hv i hi⟩,
    fun h =>
     ⟨fun F hF advG x i hi j hj => by
@@ -406,7 +406,7 @@ theorem solvesByzantineAgreement_ofProtocol_iff (π : Byzantine.Protocol P S M) 
 communication graph `G` over `n` processes with `2 ≤ n ≤ 3t`, no protocol solves synchronous
 fixed-round Boolean Byzantine agreement against `t` faults in any round count `R`. Obtained
 immediately by simulating `π` on `⊤` (`toSupergraph le_top`) and applying the complete-graph node
-bound `Cslib.Distributed.Byzantine.Protocol.not_solvesByzantineAgreement`. -/
+bound `Cslib.Distributed.Byzantine.SyncProtocol.not_solvesByzantineAgreement`. -/
 theorem not_solvesByzantineAgreement [Fintype P] {t R : ℕ} (h2 : 2 ≤ Fintype.card P)
     (h3 : Fintype.card P ≤ 3 * t) : ¬ π.SolvesByzantineAgreement t R := fun h => by
   classical

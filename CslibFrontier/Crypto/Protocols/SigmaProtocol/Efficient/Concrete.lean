@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Guessing
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -571,40 +572,23 @@ theorem wordAcceptanceGame_wordGuessingProver_eq_inv_card
         (wordAcceptanceGame P enc i y (wordGuessingProver enc sampleChallenge wordSim) n) =
       (Fintype.card (C i) : ℝ≥0)⁻¹ := by
   classical
-  have hprob : (wordAcceptanceGame P enc i y
-      (wordGuessingProver enc sampleChallenge wordSim) n) true = (Fintype.card (C i) : ℝ≥0∞)⁻¹ := by
-    rw [wordAcceptanceGame_wordGuessingProver_eq P enc sampleChallenge wordSim i y]
-    have hbound : ∀ c₀ ∈ (ProbComp.eval (sampleChallenge i)).support,
-        ((ProbComp.eval (wordSim (i, enc.statement i y, enc.challenge i c₀))).bind fun w =>
-          (PMF.uniformOfFintype (C i)).bind fun c =>
-            PMF.pure (decide (AcceptsWord P enc i y w.1 c w.2))) true =
-          (Fintype.card (C i) : ℝ≥0∞)⁻¹ := by
-      intro c₀ hc₀
-      rw [hexact c₀ hc₀]
-      have hinner : ∀ w ∈ ((simulate i y c₀).map
-          (Prod.map (enc.commitment i) (enc.response i))).support,
-          ((PMF.uniformOfFintype (C i)).bind fun c =>
-            PMF.pure (decide (AcceptsWord P enc i y w.1 c w.2))) true =
-            (Fintype.card (C i) : ℝ≥0∞)⁻¹ := by
-        intro w hw
-        obtain ⟨⟨t, z⟩, htz, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hw
-        have hiff : ∀ c, AcceptsWord P enc i y (enc.commitment i t) c (enc.response i z) ↔
-            c₀ = c := fun c => by
-          constructor
-          · rintro ⟨t', z', ht', hz', hacc'⟩
-            rw [(enc.commitment i).injective ht', (enc.response i).injective hz'] at hacc'
-            exact ((huniq c₀ hc₀ (t, z) htz c).mp hacc').symm
-          · rintro rfl
-            exact ⟨t, z, rfl, rfl, (huniq c₀ hc₀ (t, z) htz c₀).mpr rfl⟩
-        simpa only [Prod.map, decide_eq_true_iff, hiff] using
-          Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true c₀
-      exact le_antisymm
-        (Probability.PMF.bind_apply_le_on_support _ fun w hw => (hinner w hw).le)
-        (Probability.PMF.le_bind_apply_on_support _ fun w hw => (hinner w hw).ge)
-    exact le_antisymm
-      (Probability.PMF.bind_apply_le_on_support _ fun c₀ hc₀ => (hbound c₀ hc₀).le)
-      (Probability.PMF.le_bind_apply_on_support _ fun c₀ hc₀ => (hbound c₀ hc₀).ge)
-  ennreal_to_nnreal [Game.succProbability] using hprob
+  rw [wordAcceptanceGame_wordGuessingProver_eq P enc sampleChallenge wordSim i y]
+  refine Game.succProbability_bind_eq_of_support _ fun c₀ hc₀ => ?_
+  rw [hexact c₀ hc₀]
+  refine Game.succProbability_bind_eq_of_support _ fun w hw => ?_
+  obtain ⟨⟨t, z⟩, htz, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hw
+  have hiff : ∀ c, AcceptsWord P enc i y (enc.commitment i t) c (enc.response i z) ↔
+      c₀ = c := fun c => by
+    constructor
+    · rintro ⟨t', z', ht', hz', hacc'⟩
+      rw [(enc.commitment i).injective ht', (enc.response i).injective hz'] at hacc'
+      exact ((huniq c₀ hc₀ (t, z) htz c).mp hacc').symm
+    · rintro rfl
+      exact ⟨t, z, rfl, rfl, (huniq c₀ hc₀ (t, z) htz c₀).mpr rfl⟩
+  rw [Game.succProbability_eq_iff_apply_true_eq,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
+  simpa only [Prod.map, decide_eq_true_iff, hiff] using
+    Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true c₀
 
 end Guessing
 
@@ -639,13 +623,10 @@ theorem not_wordTranscript_indistinguishableWithin_of_eq {Resource : Type*}
     have hne : encProd encBits encBits w ≠ target :=
       (encProd encBits encBits).injective.ne fun heq => hsim (heq ▸ hw)
     exact congrArg PMF.pure (decide_eq_false hne)
-  have hadv : Game.advantage
-      (wordTranscriptRealGame P enc i x y c D κ)
-      (wordTranscriptSimGame program enc i y c D κ) = 1 := by
-    rw [h1, h0]
-    simp [Game.succProbability]
   intro h
-  exact not_lt_of_ge (hadv ▸ h κ r D hD) hlt
+  exact not_lt_of_ge ((by rw [h1, h0, Game.advantage_pure_of_ne Bool.false_ne_true.symm] :
+    Game.advantage (wordTranscriptRealGame P enc i x y c D κ)
+      (wordTranscriptSimGame program enc i y c D κ) = 1) ▸ h κ r D hD) hlt
 
 /-- Certified Attack Game 20.4 adversary submitting `(x₀, y₀)` and running a polynomial-time
 word predicate `predWord` on `(i, enc.commitment i t, enc.challenge i c, enc.response i z)`. -/
@@ -727,8 +708,8 @@ theorem advantage_chvzk_conversationPred_eq_one
     Game.advantage
       (chvzkRealGame P R setup (conversationPredAdversary enc predWord x₀ y₀) n)
       (chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n) = 1 := by
-  rw [eval_chvzkReal_conversationPred hxy₀ h0, eval_chvzkSim_conversationPred hxy₀ hs]
-  simp [Game.succProbability]
+  rw [eval_chvzkReal_conversationPred hxy₀ h0, eval_chvzkSim_conversationPred hxy₀ hs,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- Single-adversary `= 1` conversation-predicate separation: separates real Attack Game 20.4
 from `sim` over arbitrary `{Within}` admitting `conversationPredAdversary` whenever `predWord`
@@ -817,9 +798,7 @@ theorem advantage_chvzk_witnessLeak_sum_ge_one
       conversationPredAdversary]
     peel_binds i
     simp only [hxy₀ i i_mem, hxy₁ i i_mem, ↓reduceIte]
-  have hpure : Game.advantage (PMF.pure true) (PMF.pure false) = 1 := by
-    simp [Game.succProbability]
-  rw [hr₀, hr₁, hsim, ← hpure]
+  rw [hr₀, hr₁, hsim, ← Game.advantage_pure_of_ne Bool.false_ne_true.symm]
   game_trans [chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n]
     using [le_rfl, le_rfl]
 

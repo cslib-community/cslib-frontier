@@ -33,6 +33,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Complex.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.MeanInequalities
@@ -286,9 +287,7 @@ theorem mixedDiscriminant_transpose_mul_mul {R : Type*} [CommRing R] {n : ℕ}
     refine Finset.sum_congr rfl fun j _ => ?_
     rw [Matrix.map_mul, Matrix.map_mul]
     refine Matrix.ext fun i k => ?_
-    simp only [Matrix.smul_apply, Matrix.mul_apply, smul_eq_mul, Finset.mul_sum, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-    ring
+    sum_ring [Matrix.smul_apply, Matrix.mul_apply, smul_eq_mul]
   have hP_det : (P.map C_hom).det = C_hom P.det := by
     rw [← RingHom.mapMatrix_apply, ← RingHom.map_det]
   have hPt_det : (P.transpose.map C_hom).det = C_hom P.det := by
@@ -453,13 +452,9 @@ private theorem factorial_mul_detLinearForm_eq_sum_sq {m n : ℕ}
   have hLR : L * R =
       ∑ j : Fin m, (MvPolynomial.X j : MvPolynomial (Fin m) ℝ) • (Q j).map C_hom := by
     refine Matrix.ext fun i k => ?_
-    simp only [L, R, Matrix.mul_apply, Matrix.of_apply, Fintype.sum_prod_type, Matrix.sum_apply,
-      Matrix.smul_apply, Matrix.map_apply, smul_eq_mul]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [← psdFactor_sum_mul (hQ j) i k, map_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [map_mul]
-    ring
+    sum_ring [L, R, Matrix.mul_apply, Matrix.of_apply, Fintype.sum_prod_type, Matrix.sum_apply,
+      Matrix.smul_apply, Matrix.map_apply, smul_eq_mul, ← psdFactor_sum_mul (hQ _), map_sum,
+      map_mul]
   have hcb := factorial_mul_det_mul_eq_sum L R
   rw [hLR] at hcb
   change (n.factorial : MvPolynomial (Fin m) ℝ) * detLinearForm Q = _ at hcb
@@ -804,10 +799,7 @@ theorem prod_rpow_trace_le_det_sum_smul {m n : ℕ} {Q : Fin m → Matrix (Fin n
       exact Finset.sum_congr rfl fun j _ => mul_comm _ _
     have hw_tr : ∀ j : Fin m, ∑ k : Fin (n + 1), w k j = (Q j).trace := fun j => by
       have hdiag : ∀ k : Fin (n + 1), w k j = (U.transpose * Q j * U) k k := fun k => by
-        simp only [w, e, dotProduct, Matrix.mulVec, Matrix.mul_apply, Matrix.transpose_apply,
-          Finset.mul_sum, Finset.sum_mul]
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+        sum_ring [w, e, dotProduct, Matrix.mulVec, Matrix.mul_apply, Matrix.transpose_apply]
       calc ∑ k : Fin (n + 1), w k j
           = (U.transpose * Q j * U).trace := by simp only [Matrix.trace, Matrix.diag_apply, hdiag]
         _ = (Q j * (U * U.transpose)).trace := by

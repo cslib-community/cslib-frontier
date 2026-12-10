@@ -17,6 +17,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Bitwise
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -357,18 +358,14 @@ private theorem exists_alive_fiber_card_ge {n : ℕ} (hn : 0 < n)
     rw [← Nat.cast_sum, Finset.sum_card_fiberwise_eq_card_filter]
     linarith [show ((A.filter fun a ↦ a p₀ ∈ F').card : ℝ) +
       (A.filter fun a ↦ a p₀ ∈ F'ᶜ).card = A.card by exact_mod_cast hsplit]
-  by_contra! hno
   have hne : F'ᶜ.Nonempty := Finset.nonempty_of_ne_empty fun he ↦ by simp [he] at hout; linarith
-  have hlt : ∑ i ∈ F'ᶜ, ((A.filter fun a ↦ a p₀ = i).card : ℝ) < (A.card : ℝ) / 2 :=
-    calc ∑ i ∈ F'ᶜ, ((A.filter fun a ↦ a p₀ = i).card : ℝ)
-        < ∑ _ ∈ F'ᶜ, (A.card : ℝ) / (2 * n) :=
-          Finset.sum_lt_sum_of_nonempty hne fun i hi ↦ hno i (Finset.mem_compl.mp hi)
-      _ = (F'ᶜ.card : ℝ) * ((A.card : ℝ) / (2 * n)) := by simp
-      _ ≤ (n : ℝ) * ((A.card : ℝ) / (2 * n)) := mul_le_mul_of_nonneg_right
-          (by exact_mod_cast (Finset.card_le_univ F'ᶜ).trans_eq (Fintype.card_fin n))
-          (by positivity)
-      _ = (A.card : ℝ) / 2 := by field_simp
-  linarith
+  have hle : (F'ᶜ.card : ℝ) * ((A.card : ℝ) / (2 * n)) ≤ (A.card : ℝ) / 2 :=
+    (mul_le_mul_of_nonneg_right
+      (show (F'ᶜ.card : ℝ) ≤ n by
+        exact_mod_cast (Finset.card_le_univ F'ᶜ).trans_eq (Fintype.card_fin n))
+      (by positivity)).trans_eq (by field_simp)
+  obtain ⟨i, hi, hge⟩ := Finset.exists_le_of_card_mul_le_sum hne (hle.trans hout)
+  exact ⟨i, Finset.mem_compl.mp hi, hge⟩
 
 /-- Base-case union bound [Viola2025, p. 1]: if `A[p₀]` is alive (`Pr[a[p₀] = v] < 2 / n`) and `f`
 is balanced (`|{v | f v = c}| ≤ n / 2`), then no constant Boolean guess `c` agrees with `f (a p₀)`

@@ -13,9 +13,8 @@ import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching.
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Foundations.Data.Fin.Prod
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Searching for bipartite perfect matchings
@@ -75,10 +74,9 @@ private def matchingWord (A : List (List Bool)) : List Bool :=
 
 private theorem matchingWord_polyTime :
     ComputableInPolyTime matchingWord encBoolTable encBits := by
-  have hM := computableInPolyTime_maximumMatching.comp
-    (tableWord_polyTime.prod (length_list (encList encBool)))
-  unfold matchingWord
-  exact mapToBitsWithInput (by fun_prop) (anyWithInput (hM.comp (fst _ _)) (by fun_prop))
+  have _ := computableInPolyTime_maximumMatching
+  have _ := tableWord_polyTime
+  polytime [matchingWord]
 
 private theorem matchingWord_spec (A : List (List Bool)) :
     ZeroOnePermanent.verifier (A, matchingWord A) = true ↔ ∃ w, searchRel A w := by

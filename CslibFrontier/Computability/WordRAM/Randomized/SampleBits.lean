@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -161,15 +161,14 @@ private theorem sampleBitsLoop_law {w base n : ℕ}
     generalize hj : x.regs cnt = j at hd hbits ⊢
     have hjn : j < n := by omega
     have hc : (Cond.lt cnt nReg).Holds x := by simp [Cond.holds_lt, hn, hj]; omega
-    have : Fits w (base + j) := hw_end.of_le (by omega)
-    have : Fits w (j + 1) := hw_end.of_le (by omega)
     let Y (b : ℕ) : Data r :=
       (((x.set val b).set addr (base + j)).write (base + j) b).set cnt (j + 1)
     have hrest : ∀ b : Fin (x.regs one + 1),
         ExecWithin w (ram[addr ← baseReg + cnt; *addr ← val; cnt ← cnt + one])
           (x.set val b.val) (Y b.val) 3 := fun b =>
       WP.execWithin (c := ram[addr ← baseReg + cnt; *addr ← val; cnt ← cnt + one]) (by
-        wram_exec [hb_v, hc_v, hv_a, hc_a, hone_a, hone_v, hbReg, hj, ho]; rfl)
+        wram_exec * [hb_v, hc_v, hv_a, hc_a, hone_a, hone_v]
+        rfl)
     have hbody := ExecRandLaw.rand_seq (w := w) (f := fun y => bitsAt y.mem base n)
       (P := fun y => ∃ b ≤ 1, y = Y b) (y := fun b => Y b.val)
       (by rw [ho]; exact hw1) hrest

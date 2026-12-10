@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -81,10 +82,6 @@ theorem IsProof.append_of_forall {ls es : List (Clause V)} (h : φ.IsProof ls)
     rcases hes e List.mem_cons_self with he | ⟨c₁, h₁, c₂, h₂, u, hu₁, hu₂, rfl⟩
     · exact ih.mem he
     · exact ih.resolvent u (List.mem_append_right _ h₁) (List.mem_append_right _ h₂) hu₁ hu₂
-
-/-- Clauses of a formula, listed in any order, form a proof from it. -/
-theorem IsProof.of_forall_mem {es : List (Clause V)} (hes : ∀ e ∈ es, e ∈ φ) : φ.IsProof es := by
-  simpa using IsProof.nil.append_of_forall (φ := φ) fun e he => Or.inl (hes e he)
 
 /-- Fixing a variable does not widen clauses. -/
 theorem width_le_of_mem_restrict {v : V} {b : Bool} {k : ℕ} (hk : ∀ c ∈ φ, c.width ≤ k)
@@ -170,10 +167,7 @@ private theorem exists_lt_countP_mem (U : Finset (Literal V)) (d : ℕ) (F : Lis
   have hle : (F.map Clause.width).sum * U.card ≤ U.card * (d * F.length) := by
     rw [← hsum, Finset.sum_mul]
     exact (Finset.sum_le_sum h).trans (by simp)
-  have hge : F.length * (d + 1) ≤ (F.map Clause.width).sum := by
-    have := List.sum_le_sum (l := F) (f := fun _ => d + 1) (g := Clause.width)
-      fun c hc => hwide c hc
-    simpa using this
+  have hge : F.length * (d + 1) ≤ (F.map Clause.width).sum := List.length_mul_le_sum_map hwide
   obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil F hne
   have hU : 0 < U.card := by
     obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c fun hnil => by

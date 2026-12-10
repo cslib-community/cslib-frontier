@@ -1,0 +1,350 @@
+/-
+Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Abdulrahman Diaa
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Computational.RLWE.Automorphism
+
+import CslibFrontier.Foundations.Data.Nat.Radix
+
+/-!
+# Base-`2^b` Gadget Decomposition and RLWE Key-Switching
+
+Formalizes base-`2^b` gadget decomposition and RLWE key-switching (including Galois automorphism
+key-switching) over `Negacyclic (ZMod q) d` for arbitrary `[NeZero q]`:
+
+1. **Base-`2^b` polynomial gadget decomposition** (`polyDecomp`, `abs_polyDecomp_le`,
+   `polyDecomp_recompose`): least-significant-first digit decomposition of
+   `a : Negacyclic (ZMod q) d` into `ℓ` integer negacyclic polynomials with every coefficient in
+   `[0, 2^b - 1]` and exact modular recomposition whenever `q ≤ 2 ^ (ℓ * b)`.
+2. **RLWE ciphertexts and phase** (`Ciphertext`, `Ciphertext.phase`, `Ciphertext.mulConst`,
+   `Ciphertext.mapAut`): structured RLWE ciphertexts `(mask, body)` over `Negacyclic (ZMod q) d`
+   with decryption phase `body - mask * s` and linearity/automorphism identities.
+3. **Key-switching and automorphism key-switching** (`KeySwitchKey`, `keySwitch`,
+   `automorphKeySwitch`, `abs_dotProduct_le`, `phase_keySwitch`, `phase_keySwitch_noise_le`,
+   `phase_automorphKeySwitch`, `phase_automorphKeySwitch_noise_le`): exact modular phase identities
+   for arbitrary KSK error polynomials (supporting both standard and `t`-scaled BGV key-switching
+   keys) and the explicit `ℓ_∞` noise bound `‖u ⬝ᵥ e‖_∞ ≤ ℓ * d * (2^b - 1) * B_ksk`.
+
+## Scope
+
+This module provides deterministic algebraic phase identities and `ℓ_∞` noise bounds for RLWE
+key-switching and automorphism key-switching; no primary-source theorem/section locators or
+`register_result` entries are claimed. Key generation sampling, RLWE/Module-LWE IND-CPA security,
+and circular/KDM assumptions for key-switching keys belong to scheme modules stacked on this API.
+
+## Main definitions
+
+* `Cslib.Crypto.RLWE.polyDecomp`: base-`2^b` digit decomposition of a negacyclic polynomial.
+* `Cslib.Crypto.RLWE.Ciphertext`, `Cslib.Crypto.RLWE.Ciphertext.phase`,
+  `Cslib.Crypto.RLWE.Ciphertext.mulConst`, `Cslib.Crypto.RLWE.Ciphertext.mapAut`: RLWE ciphertext
+  record, decryption phase, plaintext-polynomial scaling, and Galois automorphism action.
+* `Cslib.Crypto.RLWE.KeySwitchKey`, `Cslib.Crypto.RLWE.keySwitch`,
+  `Cslib.Crypto.RLWE.automorphKeySwitch`: base-`2^b` key-switching key, key-switching, and
+  automorphism key-switching.
+
+## Main results
+
+* `Cslib.Crypto.RLWE.abs_polyDecomp_le`, `Cslib.Crypto.RLWE.polyDecomp_recompose`: sharp
+  `≤ 2^b - 1` digit bound and exact recomposition under `q ≤ 2 ^ (ℓ * b)`.
+* `Cslib.Crypto.RLWE.Ciphertext.phase_add`, `Cslib.Crypto.RLWE.Ciphertext.phase_sub`,
+  `Cslib.Crypto.RLWE.Ciphertext.phase_neg`, `Cslib.Crypto.RLWE.Ciphertext.phase_smul`,
+  `Cslib.Crypto.RLWE.Ciphertext.phase_mulConst`, `Cslib.Crypto.RLWE.Ciphertext.phase_mapAut`:
+  linearity, plaintext scaling, and Galois automorphism compatibility of `Ciphertext.phase`.
+* `Cslib.Crypto.RLWE.abs_dotProduct_le`: `ℓ_∞` bound `‖u ⬝ᵥ e‖_∞ ≤ ℓ * d * B_u * B_e` for integer
+  negacyclic polynomial dot products.
+* `Cslib.Crypto.RLWE.phase_keySwitch`, `Cslib.Crypto.RLWE.phase_keySwitch_noise_le`: modular
+  key-switching phase identity (supporting arbitrary KSK error polynomials) and integer-lifted
+  noise bound `≤ ℓ * d * (2^b - 1) * B_ksk`.
+* `Cslib.Crypto.RLWE.phase_automorphKeySwitch`,
+  `Cslib.Crypto.RLWE.phase_automorphKeySwitch_noise_le`: automorphism key-switching phase identity
+  and explicit `ℓ_∞` noise bound.
+
+## References
+
+Background references for gadget decomposition and RLWE/automorphism key-switching (primary PDFs
+were not locally inspected for internal theorem/section locators):
+
+* [Z. Brakerski, C. Gentry, and V. Vaikuntanathan, *(Leveled) Fully Homomorphic Encryption without
+  Bootstrapping*][BrakerskiGentryVaikuntanathan2014], ITCS 2012 / ACM TOCT 2014.
+* [C. Gentry, S. Halevi, and N. P. Smart, *Fully Homomorphic Encryption with Polylog
+  Overhead*][GentryHaleviSmart2012], EUROCRYPT 2012.
+* [C. Gentry, S. Halevi, and N. P. Smart, *Homomorphic Evaluation of the AES
+  Circuit*][GentryHaleviSmart2012b], CRYPTO 2012.
+-/
+
+public section
+
+namespace Cslib.Crypto.RLWE
+
+open Cslib
+open scoped Matrix
+
+/-! ### Base-`2^b` Polynomial Gadget Decomposition -/
+
+/-- Least-significant-first base-`2^b` digit decomposition of `a : Negacyclic (ZMod q) d` into `ℓ`
+integer negacyclic polynomials. Recomposition is exact whenever `q ≤ 2 ^ (ℓ * b)`. -/
+@[expose] def polyDecomp {d q : ℕ} (b ℓ : ℕ) (a : Negacyclic (ZMod q) d) :
+    Fin ℓ → Negacyclic ℤ d :=
+  fun j => Negacyclic.ofCoeffs fun i => ↑(((a.coeffs i).val / 2 ^ (j.val * b)) % 2 ^ b)
+
+@[simp] theorem coeffs_polyDecomp {d q : ℕ} (b ℓ : ℕ) (a : Negacyclic (ZMod q) d)
+    (j : Fin ℓ) (i : Fin d) :
+    (polyDecomp b ℓ a j).coeffs i = ↑(((a.coeffs i).val / 2 ^ (j.val * b)) % 2 ^ b) := rfl
+
+/-- Every coefficient of every base-`2^b` digit polynomial has absolute value at most
+`2 ^ b - 1`. -/
+theorem abs_polyDecomp_le {d q : ℕ} (b ℓ : ℕ) (a : Negacyclic (ZMod q) d)
+    (j : Fin ℓ) (i : Fin d) :
+    |(polyDecomp b ℓ a j).coeffs i| ≤ (2 ^ b - 1 : ℕ) := by
+  rw [coeffs_polyDecomp, abs_of_nonneg (Int.natCast_nonneg _)]
+  have hlt : ((a.coeffs i).val / 2 ^ (j.val * b)) % 2 ^ b < 2 ^ b :=
+    Nat.mod_lt _ (Nat.two_pow_pos b)
+  exact Int.ofNat_le.mpr (Nat.le_sub_one_of_lt hlt)
+
+/-- Exact base-`2^b` recomposition: for arbitrary `[NeZero q]` with `q ≤ 2 ^ (ℓ * b)`, weighting
+`polyDecomp b ℓ a` by powers `2 ^ (j * b)` recovers `a`. -/
+theorem polyDecomp_recompose {d q : ℕ} [NeZero q] (b ℓ : ℕ) (hq : q ≤ 2 ^ (ℓ * b))
+    (a : Negacyclic (ZMod q) d) :
+    (∑ j : Fin ℓ, (2 ^ (j.val * b) : ZMod q) • castPoly (polyDecomp b ℓ a j)) = a := by
+  ext i
+  simp only [Negacyclic.coeffs_sum, Finset.sum_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
+    coeffs_mapPoly, Int.coe_castRingHom, coeffs_polyDecomp, smul_eq_mul, Int.cast_natCast]
+  have hlt : (a.coeffs i).val < (2 ^ b) ^ ℓ := by
+    rw [← pow_mul, mul_comm b ℓ]
+    exact lt_of_lt_of_le (ZMod.val_lt (a.coeffs i)) hq
+  obtain ⟨x, hx, hval⟩ := Nat.exists_ofDigits_ofFn hlt
+  have hnat : (∑ j : Fin ℓ, ((a.coeffs i).val / (2 ^ b) ^ j.val % 2 ^ b) * (2 ^ b) ^ j.val) =
+      (a.coeffs i).val := by
+    rw [← hval]
+    conv_rhs => rw [Nat.ofDigits_ofFn_eq_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [Nat.ofDigits_ofFn_div_mod x hx j]
+  have hcast := congrArg (fun n : ℕ => (n : ZMod q)) hnat
+  simp only [Nat.cast_sum, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+    ZMod.natCast_zmod_val, ← pow_mul] at hcast
+  conv_rhs => rw [← hcast]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [mul_comm b j.val, mul_comm]
+
+/-! ### RLWE Ciphertexts, Phase, Key-Switching, and Automorphism Key-Switching -/
+
+/-- An RLWE ciphertext `(mask, body)` over `Negacyclic (ZMod q) d` encrypting `m` under secret `s`
+when `body - mask * s = m + e`. -/
+@[ext]
+structure Ciphertext (d q : ℕ) where
+  /-- The public mask polynomial `a ∈ Negacyclic (ZMod q) d`. -/
+  mask : Negacyclic (ZMod q) d
+  /-- The ciphertext body `b = a * s + m + e ∈ Negacyclic (ZMod q) d`. -/
+  body : Negacyclic (ZMod q) d
+
+namespace Ciphertext
+
+instance {d q : ℕ} : Zero (Ciphertext d q) := ⟨⟨0, 0⟩⟩
+instance {d q : ℕ} : Add (Ciphertext d q) :=
+  ⟨fun c₁ c₂ => ⟨c₁.mask + c₂.mask, c₁.body + c₂.body⟩⟩
+instance {d q : ℕ} : Neg (Ciphertext d q) := ⟨fun c => ⟨-c.mask, -c.body⟩⟩
+instance {d q : ℕ} : Sub (Ciphertext d q) :=
+  ⟨fun c₁ c₂ => ⟨c₁.mask - c₂.mask, c₁.body - c₂.body⟩⟩
+instance {d q : ℕ} : SMul (ZMod q) (Ciphertext d q) :=
+  ⟨fun r c => ⟨r • c.mask, r • c.body⟩⟩
+
+@[simp] theorem mask_zero {d q : ℕ} : (0 : Ciphertext d q).mask = 0 := rfl
+@[simp] theorem body_zero {d q : ℕ} : (0 : Ciphertext d q).body = 0 := rfl
+@[simp] theorem mask_add {d q : ℕ} (c₁ c₂ : Ciphertext d q) :
+    (c₁ + c₂).mask = c₁.mask + c₂.mask := rfl
+@[simp] theorem body_add {d q : ℕ} (c₁ c₂ : Ciphertext d q) :
+    (c₁ + c₂).body = c₁.body + c₂.body := rfl
+@[simp] theorem mask_sub {d q : ℕ} (c₁ c₂ : Ciphertext d q) :
+    (c₁ - c₂).mask = c₁.mask - c₂.mask := rfl
+@[simp] theorem body_sub {d q : ℕ} (c₁ c₂ : Ciphertext d q) :
+    (c₁ - c₂).body = c₁.body - c₂.body := rfl
+@[simp] theorem mask_neg {d q : ℕ} (c : Ciphertext d q) : (-c).mask = -c.mask := rfl
+@[simp] theorem body_neg {d q : ℕ} (c : Ciphertext d q) : (-c).body = -c.body := rfl
+@[simp] theorem mask_smul {d q : ℕ} (r : ZMod q) (c : Ciphertext d q) :
+    (r • c).mask = r • c.mask := rfl
+@[simp] theorem body_smul {d q : ℕ} (r : ZMod q) (c : Ciphertext d q) :
+    (r • c).body = r • c.body := rfl
+
+/-- Scale an RLWE ciphertext componentwise by a plaintext ring polynomial `c`. -/
+@[expose] def mulConst {d q : ℕ} (c : Negacyclic (ZMod q) d) (ct : Ciphertext d q) :
+    Ciphertext d q where
+  mask := c * ct.mask
+  body := c * ct.body
+
+/-- Apply the Galois automorphism `τ_k` componentwise to an RLWE ciphertext. -/
+@[expose] def mapAut {d q : ℕ} (k : ℕ) (hk : Odd k) (ct : Ciphertext d q) :
+    Ciphertext d q where
+  mask := galoisAutomorph k hk ct.mask
+  body := galoisAutomorph k hk ct.body
+
+/-- The decryption phase `ct.body - ct.mask * s` of an RLWE ciphertext `ct` under secret `s`. -/
+@[expose] def phase {d q : ℕ} (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q) :
+    Negacyclic (ZMod q) d :=
+  ct.body - ct.mask * s
+
+@[simp] theorem phase_zero {d q : ℕ} (s : Negacyclic (ZMod q) d) :
+    phase s (0 : Ciphertext d q) = 0 := by
+  simp [phase]
+
+theorem phase_add {d q : ℕ} (s : Negacyclic (ZMod q) d) (ct₁ ct₂ : Ciphertext d q) :
+    phase s (ct₁ + ct₂) = phase s ct₁ + phase s ct₂ := by
+  simp only [phase, mask_add, body_add]
+  ring
+
+theorem phase_sub {d q : ℕ} (s : Negacyclic (ZMod q) d) (ct₁ ct₂ : Ciphertext d q) :
+    phase s (ct₁ - ct₂) = phase s ct₁ - phase s ct₂ := by
+  simp only [phase, mask_sub, body_sub]
+  ring
+
+theorem phase_neg {d q : ℕ} (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q) :
+    phase s (-ct) = -phase s ct := by
+  simp only [phase, mask_neg, body_neg]
+  ring
+
+theorem phase_smul {d q : ℕ} (s : Negacyclic (ZMod q) d) (c : ZMod q) (ct : Ciphertext d q) :
+    phase s (c • ct) = c • phase s ct := by
+  simp only [phase, mask_smul, body_smul, smul_sub, smul_mul_assoc]
+
+theorem phase_mulConst {d q : ℕ} (s c : Negacyclic (ZMod q) d) (ct : Ciphertext d q) :
+    phase s (mulConst c ct) = c * phase s ct := by
+  simp only [phase, mulConst]
+  ring
+
+theorem phase_mapAut {d q : ℕ} (k : ℕ) (hk : Odd k)
+    (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q) :
+    phase (galoisAutomorph k hk s) (mapAut k hk ct) = galoisAutomorph k hk (phase s ct) := by
+  simp only [phase, mapAut, map_sub, map_mul]
+
+end Ciphertext
+
+/-- A base-`2^b` RLWE key-switching key of length `ℓ`, storing `ℓ` RLWE ciphertexts encrypting
+`2^(j * b) • s_in` under the target secret `s`. -/
+structure KeySwitchKey (d q ℓ : ℕ) where
+  /-- The `ℓ` key-switching ciphertexts, indexed by gadget digit position `j : Fin ℓ`. -/
+  entries : Fin ℓ → Ciphertext d q
+
+/-- Base-`2^b` RLWE key-switching of `ct` using key-switching key `ksk`. -/
+@[expose] def keySwitch {d q : ℕ} (b ℓ : ℕ) (ksk : KeySwitchKey d q ℓ)
+    (ct : Ciphertext d q) : Ciphertext d q :=
+  let u := polyDecomp b ℓ ct.mask
+  { mask := -∑ j : Fin ℓ, castPoly (u j) * (ksk.entries j).mask
+    body := ct.body - ∑ j : Fin ℓ, castPoly (u j) * (ksk.entries j).body }
+
+/-- Apply Galois automorphism `τ_k` componentwise to an RLWE ciphertext and key-switch from
+`τ_k(s)` back to `s` via `ksk`. -/
+@[expose] def automorphKeySwitch {d q : ℕ} (b ℓ : ℕ)
+    (k : ℕ) (hk : Odd k) (ksk : KeySwitchKey d q ℓ) (ct : Ciphertext d q) : Ciphertext d q :=
+  keySwitch b ℓ ksk (ct.mapAut k hk)
+
+/-- `ℓ_∞` bound for the dot product `u ⬝ᵥ e` of integer negacyclic polynomial vectors:
+if `‖u j‖_∞ ≤ B_u` and `‖e j‖_∞ ≤ B_e`, then `‖u ⬝ᵥ e‖_∞ ≤ ℓ * d * B_u * B_e`. -/
+theorem abs_dotProduct_le {d ℓ B_u B_e : ℕ} {u e : Fin ℓ → Negacyclic ℤ d}
+    (hu : ∀ j i, |(u j).coeffs i| ≤ B_u) (he : ∀ j i, |(e j).coeffs i| ≤ B_e) (i : Fin d) :
+    |(u ⬝ᵥ e).coeffs i| ≤ ℓ * d * B_u * B_e := by
+  have hcoeff : (u ⬝ᵥ e).coeffs i =
+      innerPoly (fun j => (u j).coeffs) (fun j => (e j).coeffs) i := by
+    have h := congrArg (fun p => p.coeffs i)
+      (Negacyclic.ofCoeffs_innerPoly (fun j => (u j).coeffs) (fun j => (e j).coeffs))
+    simpa only [Negacyclic.coeffs_ofCoeffs, Function.comp_def, Negacyclic.ofCoeffs_coeffs]
+      using h.symm
+  rw [hcoeff]
+  exact abs_innerPoly_le hu he i
+
+/-- Exact RLWE key-switching phase identity over arbitrary `[NeZero q]` with `q ≤ 2 ^ (ℓ * b)`:
+holds for arbitrary modular KSK error polynomials `e j` (supporting both standard and `t`-scaled
+BGV key-switching keys). -/
+theorem phase_keySwitch {d q : ℕ} [NeZero q] (b ℓ : ℕ) (hq : q ≤ 2 ^ (ℓ * b))
+    (s s_in : Negacyclic (ZMod q) d) (ksk : KeySwitchKey d q ℓ)
+    (e : Fin ℓ → Negacyclic (ZMod q) d)
+    (hksk : ∀ j : Fin ℓ,
+      (ksk.entries j).phase s = (2 ^ (j.val * b) : ZMod q) • s_in + e j)
+    (ct : Ciphertext d q) :
+    (keySwitch b ℓ ksk ct).phase s =
+      ct.phase s_in - ∑ j : Fin ℓ, castPoly (polyDecomp b ℓ ct.mask j) * e j := by
+  let u := polyDecomp b ℓ ct.mask
+  have hsum :
+      (∑ j : Fin ℓ, castPoly (q := q) (u j) * (ksk.entries j).body) -
+        (∑ j : Fin ℓ, castPoly (q := q) (u j) * (ksk.entries j).mask) * s =
+      ct.mask * s_in + ∑ j : Fin ℓ, castPoly (q := q) (u j) * e j := by
+    rw [Finset.sum_mul, ← Finset.sum_sub_distrib]
+    calc (∑ j : Fin ℓ, (castPoly (q := q) (u j) * (ksk.entries j).body -
+            castPoly (q := q) (u j) * (ksk.entries j).mask * s))
+        = ∑ j : Fin ℓ, castPoly (q := q) (u j) * (ksk.entries j).phase s := by
+          refine Finset.sum_congr rfl fun j _ => ?_
+          simp only [Ciphertext.phase]
+          ring
+      _ = ∑ j : Fin ℓ,
+            (castPoly (q := q) (u j) * ((2 ^ (j.val * b) : ZMod q) • s_in) +
+              castPoly (q := q) (u j) * e j) := by
+          refine Finset.sum_congr rfl fun j _ => ?_
+          rw [hksk j, mul_add]
+      _ = (∑ j : Fin ℓ, (2 ^ (j.val * b) : ZMod q) • castPoly (q := q) (u j)) * s_in +
+            ∑ j : Fin ℓ, castPoly (q := q) (u j) * e j := by
+          rw [Finset.sum_add_distrib, Finset.sum_mul]
+          congr 1
+          refine Finset.sum_congr rfl fun j _ => ?_
+          rw [mul_smul_comm, smul_mul_assoc]
+      _ = ct.mask * s_in + ∑ j : Fin ℓ, castPoly (q := q) (u j) * e j := by
+          rw [polyDecomp_recompose b ℓ hq ct.mask]
+  simp only [Ciphertext.phase, keySwitch, neg_mul, sub_neg_eq_add]
+  linear_combination -hsum
+
+/-- Integer-lifted RLWE key-switching phase identity and sharp `ℓ_∞` noise bound
+`‖e_ks‖_∞ ≤ ℓ * d * (2 ^ b - 1) * B_ksk`. -/
+theorem phase_keySwitch_noise_le {d q : ℕ} [NeZero q] (b ℓ B_ksk : ℕ)
+    (hq : q ≤ 2 ^ (ℓ * b))
+    (s s_in : Negacyclic (ZMod q) d) (ksk : KeySwitchKey d q ℓ)
+    (e_int : Fin ℓ → Negacyclic ℤ d)
+    (hksk : ∀ j : Fin ℓ,
+      (ksk.entries j).phase s = (2 ^ (j.val * b) : ZMod q) • s_in + castPoly (e_int j))
+    (he : ∀ j i, |(e_int j).coeffs i| ≤ B_ksk) (ct : Ciphertext d q) :
+    let e_ks := polyDecomp b ℓ ct.mask ⬝ᵥ e_int
+    (keySwitch b ℓ ksk ct).phase s = ct.phase s_in - castPoly e_ks ∧
+      ∀ i : Fin d, |e_ks.coeffs i| ≤ ℓ * d * (2 ^ b - 1 : ℕ) * B_ksk := by
+  refine ⟨?_, fun i => abs_dotProduct_le (abs_polyDecomp_le b ℓ ct.mask) he i⟩
+  rw [phase_keySwitch b ℓ hq s s_in ksk (fun j => castPoly (e_int j)) hksk ct]
+  simp only [dotProduct, map_sum, map_mul]
+
+/-- Modular phase identity for `automorphKeySwitch` with arbitrary KSK errors `e j`. -/
+theorem phase_automorphKeySwitch {d q : ℕ} [NeZero q] (b ℓ : ℕ)
+    (hq : q ≤ 2 ^ (ℓ * b)) (k : ℕ) (hk : Odd k)
+    (s : Negacyclic (ZMod q) d) (ksk : KeySwitchKey d q ℓ)
+    (e : Fin ℓ → Negacyclic (ZMod q) d)
+    (hksk : ∀ j : Fin ℓ,
+      (ksk.entries j).phase s =
+        (2 ^ (j.val * b) : ZMod q) • galoisAutomorph k hk s + e j)
+    (ct : Ciphertext d q) :
+    (automorphKeySwitch b ℓ k hk ksk ct).phase s =
+      galoisAutomorph k hk (ct.phase s) -
+        ∑ j : Fin ℓ, castPoly (polyDecomp b ℓ (galoisAutomorph k hk ct.mask) j) * e j := by
+  rw [automorphKeySwitch, phase_keySwitch b ℓ hq s (galoisAutomorph k hk s) ksk e hksk,
+    Ciphertext.phase_mapAut]
+  rfl
+
+/-- RLWE automorphism key-switching phase identity and sharp `ℓ_∞` noise bound:
+applying `automorphKeySwitch` yields phase `τ_k (ct.phase s) - castPoly e_ks` with
+`‖e_ks‖_∞ ≤ ℓ * d * (2 ^ b - 1) * B_ksk`. -/
+theorem phase_automorphKeySwitch_noise_le {d q : ℕ} [NeZero q] (b ℓ B_ksk : ℕ)
+    (hq : q ≤ 2 ^ (ℓ * b)) (k : ℕ) (hk : Odd k)
+    (s : Negacyclic (ZMod q) d) (ksk : KeySwitchKey d q ℓ)
+    (e_int : Fin ℓ → Negacyclic ℤ d)
+    (hksk : ∀ j : Fin ℓ,
+      (ksk.entries j).phase s =
+        (2 ^ (j.val * b) : ZMod q) • galoisAutomorph k hk s + castPoly (e_int j))
+    (he : ∀ j i, |(e_int j).coeffs i| ≤ B_ksk) (ct : Ciphertext d q) :
+    let e_ks := polyDecomp b ℓ (galoisAutomorph k hk ct.mask) ⬝ᵥ e_int
+    (automorphKeySwitch b ℓ k hk ksk ct).phase s =
+      galoisAutomorph k hk (ct.phase s) - castPoly e_ks ∧
+      ∀ i : Fin d, |e_ks.coeffs i| ≤ ℓ * d * (2 ^ b - 1 : ℕ) * B_ksk := by
+  refine ⟨?_,
+    fun i => abs_dotProduct_le (abs_polyDecomp_le b ℓ (galoisAutomorph k hk ct.mask)) he i⟩
+  rw [phase_automorphKeySwitch b ℓ hq k hk s ksk (fun j => castPoly (e_int j)) hksk ct]
+  simp only [dotProduct, map_sum, map_mul]
+
+end Cslib.Crypto.RLWE

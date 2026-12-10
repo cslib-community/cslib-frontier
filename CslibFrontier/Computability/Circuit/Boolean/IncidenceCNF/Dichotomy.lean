@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditional
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.CharP.Algebra
@@ -97,16 +97,6 @@ ports: for some `ε > 0`, every arithmetic circuit computing `HC_m` over `K` has
 
 /-! ### Asymptotics -/
 
-/-- `C n ^ β + D ≤ n ^ γ` for every large `n`, when `0 < β < γ`: the constant `D` is at most
-`|D| n ^ β`, and `(C + |D|) n ^ β ≤ n ^ γ` by `Cslib.eventually_mul_rpow_le_rpow`. -/
-private theorem eventually_const_mul_rpow_add_le {β γ : ℝ} (hβ : 0 < β) (hβγ : β < γ) (C D : ℝ) :
-    ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ β + D ≤ (n : ℝ) ^ γ := by
-  filter_upwards [eventually_mul_rpow_le_rpow hβγ (C + |D|), eventually_ge_atTop 1] with n hn hn1
-  have h1 : (1 : ℝ) ≤ n := by exact_mod_cast hn1
-  have hx1 : 1 ≤ (n : ℝ) ^ β := one_le_rpow h1 hβ.le
-  have := mul_le_mul_of_nonneg_left hx1 (abs_nonneg D)
-  nlinarith [le_abs_self D]
-
 /-- For `m = ⌊√n / 8⌋`, every large `n` has `m₀ ≤ m`, `2 ≤ m`, `64 m² ≤ n` and `√n / 16 ≤ m`. -/
 theorem eventually_floor_sqrt (m₀ : ℕ) :
     ∀ᶠ n : ℕ in atTop, m₀ ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ∧ 2 ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ∧
@@ -127,20 +117,17 @@ theorem eventually_floor_sqrt (m₀ : ℕ) :
 private theorem eventually_log_rpow_mul_lt {c : ℝ} (hc : 0 < c) :
     ∀ᶠ d : ℕ in atTop,
       log (2 * d) ^ (5 / 4 : ℝ) * ((d : ℝ) ^ (1 / 3 : ℝ) * log 2) < c * √(d : ℝ) := by
-  have h := ((isLittleO_log_rpow_rpow_atTop (5 / 4 : ℝ)
-      (by norm_num : (0 : ℝ) < 1 / 6)).comp_tendsto
-    ((tendsto_natCast_atTop_atTop (R := ℝ)).const_mul_atTop two_pos)).bound
-      (by positivity : 0 < c / (2 * (2 : ℝ) ^ (1 / 6 : ℝ)))
-  filter_upwards [h, eventually_ge_atTop 1] with d hd hd1
+  filter_upwards [((tendsto_natCast_atTop_atTop (R := ℝ)).const_mul_atTop two_pos).eventually
+      (Real.eventually_mul_log_rpow_le_rpow (2 * (2 : ℝ) ^ (1 / 6 : ℝ) / c) (5 / 4)
+        (by norm_num : (0 : ℝ) < 1 / 6)),
+    eventually_ge_atTop 1] with d hd hd1
   have hpos : (0 : ℝ) < d := by positivity
-  have hl : 0 ≤ log (2 * d) ^ (5 / 4 : ℝ) :=
-    rpow_nonneg (log_nonneg (by cast_linarith [hd1])) _
-  dsimp only [Function.comp_apply] at hd
-  rw [Real.norm_of_nonneg hl,
-    Real.norm_of_nonneg (rpow_nonneg (by positivity : (0 : ℝ) ≤ 2 * d) _),
-    mul_rpow (by norm_num : (0 : ℝ) ≤ 2) hpos.le] at hd
+  have hl : 0 ≤ log (2 * d) ^ (5 / 4 : ℝ) := rpow_nonneg (log_nonneg (by cast_linarith [hd1])) _
   have hbd : log (2 * d) ^ (5 / 4 : ℝ) ≤ c / 2 * (d : ℝ) ^ (1 / 6 : ℝ) := by
-    refine hd.trans_eq ?_; field_simp
+    rw [mul_rpow zero_le_two hpos.le, div_mul_eq_mul_div, div_le_iff₀ hc] at hd
+    have h2 : (0 : ℝ) < 2 * (2 : ℝ) ^ (1 / 6 : ℝ) := by positivity
+    nlinarith [show 2 * (2 : ℝ) ^ (1 / 6 : ℝ) * (c / 2 * (d : ℝ) ^ (1 / 6 : ℝ)) =
+      (2 : ℝ) ^ (1 / 6 : ℝ) * (d : ℝ) ^ (1 / 6 : ℝ) * c by ring]
   have hlog2 : log 2 < 1 := by
     linarith [log_lt_sub_one_of_pos two_pos (by norm_num : (2 : ℝ) ≠ 1)]
   calc log (2 * d) ^ (5 / 4 : ℝ) * ((d : ℝ) ^ (1 / 3 : ℝ) * log 2)
@@ -149,16 +136,6 @@ private theorem eventually_log_rpow_mul_lt {c : ℝ} (hc : 0 < c) :
     _ ≤ c / 2 * (d : ℝ) ^ (1 / 6 : ℝ) * (d : ℝ) ^ (1 / 3 : ℝ) := by gcongr
     _ = c / 2 * √(d : ℝ) := by rw [mul_assoc, ← rpow_add hpos, sqrt_eq_rpow]; norm_num
     _ < c * √(d : ℝ) := by nlinarith [sqrt_pos.mpr hpos]
-
-/-- `2 log n ≤ n ^ r` for every large `n`. -/
-private theorem eventually_two_mul_log_le {r : ℝ} (hr : 0 < r) :
-    ∀ᶠ n : ℕ in atTop, 2 * log n ≤ (n : ℝ) ^ r := by
-  filter_upwards [(tendsto_natCast_atTop_atTop (R := ℝ)).eventually
-    ((isLittleO_log_rpow_atTop hr).bound (by norm_num : (0 : ℝ) < 1 / 2)),
-    eventually_ge_atTop 1] with n hn hn1
-  rw [Real.norm_of_nonneg (log_nonneg (by exact_mod_cast hn1)),
-    Real.norm_of_nonneg (by positivity)] at hn
-  linarith
 
 /-- The inputs of the 2-CNF are at most `n²`. -/
 theorem add_choose_two_le_sq (n : ℕ) : n + n.choose 2 ≤ n ^ 2 := by
@@ -180,9 +157,11 @@ theorem eventually_rpow_le_of_log {κ γ δ : ℝ} (hκ : 0 < κ) (hδ : 0 < δ)
     ∀ᶠ n : ℕ in atTop, ∀ s : ℕ, κ * (n : ℝ) ^ γ * log 2 ≤ log (27 * (n : ℝ) ^ 2 * (s + 1)) →
       (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ s := by
   have hl : 0 < log 2 := log_pos (by norm_num)
-  filter_upwards [eventually_const_mul_rpow_add_le (by positivity : 0 < 2 * δ) hδγ
-      ((log 2 + 1) / (κ * log 2)) (log 54 / (κ * log 2)),
-      eventually_two_mul_log_le (by positivity : 0 < 2 * δ), eventually_ge_atTop 1]
+  filter_upwards [tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_rpow_add_le_rpow hδγ (by linarith) ((log 2 + 1) / (κ * log 2)) 0),
+    tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_log_add_le_rpow 2 (log 2 + log 27) (by positivity : 0 < 2 * δ)),
+    eventually_ge_atTop 1]
     with n hC hlog hn1 s hs
   have hN : ((n + n.choose 2 : ℕ) : ℝ) ^ δ ≤ (n : ℝ) ^ (2 * δ) :=
     (rpow_le_rpow (Nat.cast_nonneg _)
@@ -191,10 +170,7 @@ theorem eventually_rpow_le_of_log {κ γ δ : ℝ} (hκ : 0 < κ) (hδ : 0 < δ)
       rw [← rpow_natCast, ← rpow_mul (Nat.cast_nonneg n)]; norm_num
   rw [log_mul (by positivity) (by positivity), log_mul (by norm_num) (by positivity), log_pow] at hs
   push_cast at hs
-  have h54 : log 54 = log 2 + log 27 := by rw [← log_mul (by norm_num) (by norm_num)]; norm_num
-  have hκl : 0 < κ * log 2 := mul_pos hκ hl
-  have hC' := mul_le_mul_of_nonneg_left hC hκl.le
-  rw [mul_add, ← mul_assoc, mul_div_cancel₀ _ hκl.ne', mul_div_cancel₀ _ hκl.ne'] at hC'
+  rw [add_zero, div_mul_eq_mul_div, div_le_iff₀ (mul_pos hκ hl)] at hC
   set X := ((n + n.choose 2 : ℕ) : ℝ) ^ δ
   have hX : (1 : ℝ) ≤ (2 : ℝ) ^ X := one_le_rpow (by norm_num) (by positivity)
   have h2 : (2 : ℝ) ^ (X + 1) ≤ s + 1 :=

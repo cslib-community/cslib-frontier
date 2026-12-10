@@ -11,10 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
 public import Mathlib.FieldTheory.Finite.GaloisField
 public import Mathlib.RingTheory.Norm.Defs
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Equiv
@@ -187,14 +189,7 @@ private theorem exists_span_mod_sup_mul {F R : Type*} [CommRing F] [CommRing R] 
       algebraMap F R (Fin.append c₁ c₂ k) * Fin.append f (fun k => v * e k) k =
       (∑ k : Fin q, algebraMap F R (c₁ k) * f k) +
         v * ∑ k : Fin p, algebraMap F R (c₂ k) * e k := by
-    rw [Fin.sum_univ_add]
-    congr 1
-    · refine sum_congr rfl fun k _ => ?_
-      simp [Fin.append_left]
-    · rw [Finset.mul_sum]
-      refine sum_congr rfl fun k _ => ?_
-      simp only [Fin.append_right]
-      ring
+    sum_ring [Fin.sum_univ_add, Fin.append_left, Fin.append_right]
   have hsub : r - ∑ k : Fin (q + p),
       algebraMap F R (Fin.append c₁ c₂ k) * Fin.append f (fun k => v * e k) k =
       (j₁ + v * j₂) + (u * v) * w := by
@@ -1189,16 +1184,11 @@ theorem card_prod_linear_system_le_factorial {F : Type*} [Field F] {s : ℕ}
   obtain ⟨μ, hμ_monic, hμ_deg, hμ_eval⟩ := exists_monic_annihilator_le_factorial a' ha' θ
   let Q : Polynomial F' := μ.map (MvPolynomial.eval b')
   have hQ_monic : Q.Monic := hμ_monic.map (MvPolynomial.eval b')
-  have hroots : S'.image val ⊆ Q.roots.toFinset := by
-    intro w hw
-    obtain ⟨z, hz, rfl⟩ := mem_image.mp hw
-    rw [Multiset.mem_toFinset, Polynomial.mem_roots hQ_monic.ne_zero, Polynomial.IsRoot, ← hθ z hz]
-    exact eval_map_annihilator_eq_zero hμ_eval (hS' z hz)
   calc #S = #S' := (card_map emb).symm
-    _ = #(S'.image val) := (card_image_of_injOn hval_inj).symm
-    _ ≤ #Q.roots.toFinset := card_le_card hroots
-    _ ≤ Q.roots.card := Multiset.toFinset_card_le _
-    _ ≤ Q.natDegree := Polynomial.card_roots' Q
+    _ ≤ Q.natDegree := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hQ_monic.ne_zero
+        hval_inj fun z hz => by
+          rw [← hθ z hz]
+          exact eval_map_annihilator_eq_zero hμ_eval (hS' z hz)
     _ ≤ s.factorial := by rwa [hμ_monic.natDegree_map]
 
 end KollarRonyaiSzaboAlgebra

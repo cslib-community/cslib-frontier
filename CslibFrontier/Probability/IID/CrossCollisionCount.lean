@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.IID.CollisionCount
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Cross-collision counts of two independent samples
@@ -91,13 +92,7 @@ private theorem sum_sum_mul_sum {ι : Type*} [Fintype ι] (f : ι → (Fin k →
     (g : ι → (Fin l → α) → ℝ) :
     ∑ x, ∑ y, (iid p k x).toReal * (iid q l y).toReal * ∑ i, f i x * g i y =
       ∑ i, (∑ x, (iid p k x).toReal * f i x) * ∑ y, (iid q l y).toReal * g i y := by
-  simp only [sum_mul_sum]
-  simp only [mul_sum]
-  symm
-  rw [Finset.sum_comm]
-  refine sum_congr rfl fun x _ => ?_
-  rw [Finset.sum_comm]
-  exact sum_congr rfl fun y _ => sum_congr rfl fun i _ => by ring
+  sum_ring
 
 /-- **Mean of the cross-collision count**: for `k` draws from `p` and `l` independent draws from
 `q`, the expected number of colliding pairs across the samples is `k l ∑ a, p(a) q(a)`. -/
@@ -105,10 +100,8 @@ theorem sum_sum_iid_mul_crossCollisionCount :
     ∑ x, ∑ y, (iid p k x).toReal * (iid q l y).toReal * crossCollisionCount x y =
       k * l * ∑ a, (p a).toReal * (q a).toReal := by
   simp only [crossCollisionCount_eq_sum]
-  rw [sum_sum_mul_sum, mul_sum]
-  refine sum_congr rfl fun a _ => ?_
-  rw [sum_iid_mul_occurrenceCount, sum_iid_mul_occurrenceCount]
-  ring
+  rw [sum_sum_mul_sum]
+  sum_ring [sum_iid_mul_occurrenceCount]
 
 /-- **Second moment of the cross-collision count**: with `t = ∑ a, p(a) q(a)`,
 `u = ∑ a, p(a) q(a)²` and `v = ∑ a, p(a)² q(a)`, it is
@@ -122,8 +115,8 @@ theorem sum_sum_iid_mul_crossCollisionCount_sq :
   have hsq (x : Fin k → α) (y : Fin l → α) : (crossCollisionCount x y : ℝ) ^ 2 =
       ∑ ab : α × α, ((occurrenceCount x ab.1 : ℝ) * occurrenceCount x ab.2) *
         ((occurrenceCount y ab.1 : ℝ) * occurrenceCount y ab.2) := by
-    rw [crossCollisionCount_eq_sum, sq, sum_mul_sum, ← Finset.univ_product_univ, sum_product]
-    exact sum_congr rfl fun a _ => sum_congr rfl fun b _ => by ring
+    rw [← Finset.univ_product_univ, sum_product]
+    sum_ring [crossCollisionCount_eq_sum]
   simp only [hsq]
   rw [sum_sum_mul_sum, Fintype.sum_prod_type]
   simp only [sum_iid_mul_occurrenceCount_mul_occurrenceCount]
@@ -162,13 +155,10 @@ theorem sum_sum_iid_mul_collisionCount_mul_crossCollisionCount :
         k * (k - 1) * l * ∑ a, (p a).toReal ^ 2 * (q a).toReal := by
   have h (x : Fin k → α) (y : Fin l → α) : (collisionCount x : ℝ) * crossCollisionCount x y =
       ∑ a, ((collisionCount x : ℝ) * occurrenceCount x a) * occurrenceCount y a := by
-    rw [crossCollisionCount_eq_sum, mul_sum]
-    exact sum_congr rfl fun a _ => by ring
+    sum_ring [crossCollisionCount_eq_sum]
   simp only [h]
   rw [sum_sum_mul_sum]
-  simp only [sum_iid_mul_collisionCount_mul_occurrenceCount, sum_iid_mul_occurrenceCount]
-  rw [mul_sum, mul_sum, ← sum_add_distrib]
-  exact sum_congr rfl fun a _ => by ring
+  sum_ring [sum_iid_mul_collisionCount_mul_occurrenceCount, sum_iid_mul_occurrenceCount]
 
 /-- **Joint moment of the cross-collision count and the collision count of `y`**: with
 `t = ∑ a, p(a) q(a)` and `u = ∑ a, p(a) q(a)²`, it is
@@ -179,17 +169,13 @@ theorem sum_sum_iid_mul_crossCollisionCount_mul_collisionCount :
       k * (l * (l - 1) * (l - 2) / 2) * collisionProbability q *
           ∑ a, (p a).toReal * (q a).toReal +
         k * (l * (l - 1)) * ∑ a, (p a).toReal * (q a).toReal ^ 2 := by
-  rw [Finset.sum_comm]
-  calc _ = ∑ y, ∑ x, (iid q l y).toReal * (iid p k x).toReal *
-          ((collisionCount y : ℝ) * crossCollisionCount y x) :=
-        sum_congr rfl fun y _ => sum_congr rfl fun x _ => by
-          rw [show (crossCollisionCount x y : ℝ) = crossCollisionCount y x by
-            simp only [crossCollisionCount_eq_sum, mul_comm]]
-          ring
-    _ = _ := by
-        rw [sum_sum_iid_mul_collisionCount_mul_crossCollisionCount q p l k]
-        simp only [mul_comm (q _).toReal, mul_comm ((q _).toReal ^ 2)]
-        ring
+  rw [show ∑ x, ∑ y, (iid p k x).toReal * (iid q l y).toReal *
+        ((crossCollisionCount x y : ℝ) * collisionCount y) =
+      ∑ y, ∑ x, (iid q l y).toReal * (iid p k x).toReal *
+        ((collisionCount y : ℝ) * crossCollisionCount y x) by
+    sum_ring [crossCollisionCount_eq_sum],
+    sum_sum_iid_mul_collisionCount_mul_crossCollisionCount q p l k]
+  sum_ring
 
 end Moments
 

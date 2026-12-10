@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Activations of the `(fke, fauth)`-hybrid one-time-pad execution machines
@@ -288,16 +289,16 @@ theorem padRealMachine_handle_sender (h0 : (0 : Fin 2) ∉ C) (x : SmtInput) (p 
   simp only [padRealSender]
   split_ifs with hw
   · dsimp only [liftHetMultiParty]
-    erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-      Machine.runFrom_query, hetRouter_poll_ke P κ C h0, pure_bind]
+    erw [OracleComp.interpret_bind, OracleComp.interpret_query,
+      Machine.runFrom_query_bind_of_pure _ (hetRouter_poll_ke P κ C h0 ..)]
     cases hk : (KeState.input 0 e).1 with
     | none => rfl
     | some k =>
       cases hm : ((p.clean P κ).record P κ x).pending with
       | none => rfl
       | some m =>
-        erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-          Machine.runFrom_query, hetRouter_poll_auth P κ C h0, pure_bind]
+        erw [OracleComp.interpret_bind, OracleComp.interpret_query,
+          Machine.runFrom_query_bind_of_pure _ (hetRouter_poll_auth P κ C h0 ..)]
         rfl
   · rfl
 
@@ -310,10 +311,10 @@ theorem padRealMachine_handle_receiver (h1 : (1 : Fin 2) ∉ C) (x : SmtInput) (
   dsimp only [padRealPack]
   erw [padRealMachine_handle_inl_of_notMem P κ C h1, padProtocol_handle_receiver P κ C h1]
   dsimp only [liftHetMultiParty]
-  erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-    Machine.runFrom_query, hetRouter_poll_ke P κ C h1, pure_bind]
-  erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-    Machine.runFrom_query, hetRouter_poll_auth P κ C h1, pure_bind]
+  erw [OracleComp.interpret_bind, OracleComp.interpret_query,
+    Machine.runFrom_query_bind_of_pure _ (hetRouter_poll_ke P κ C h1 ..),
+    OracleComp.interpret_bind, OracleComp.interpret_query,
+    Machine.runFrom_query_bind_of_pure _ (hetRouter_poll_auth P κ C h1 ..)]
   rfl
 
 /-- An input that the adversary routes to a party of the protocol returns `none`. -/
@@ -382,9 +383,7 @@ theorem padRealMachine_handle_net (j : Fin 2) (q : RoutedNetQ 2 (padSubIn j) (pa
             (fun i => RoutedNetQ 2 (padSubIn i) (padSubBackQ i))
             (fun i => RoutedNetR (padSubOut i) (padSubBackR i))) ⟨(0 : Fin 2), Sum.inr q⟩)).run p)
           (padSubPack P κ C e a)) = _
-    erw [StateT.run_lift, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query,
-      hetRouter_net_ke P κ C]
-    rfl
+    uc_norm [hetRouter_net_ke P κ C]
   · change _ <$> (Equiv.prodAssoc _ _ _ <$>
       (hetSessionRouter C fun j => padSubProtocols P j κ C).runFrom
         ((StateT.lift ((fun r => (Sum.inr ⟨(1 : Fin 2), r⟩ : PadHetNetR)) <$>
@@ -392,9 +391,7 @@ theorem padRealMachine_handle_net (j : Fin 2) (q : RoutedNetQ 2 (padSubIn j) (pa
             (fun i => RoutedNetQ 2 (padSubIn i) (padSubBackQ i))
             (fun i => RoutedNetR (padSubOut i) (padSubBackR i))) ⟨(1 : Fin 2), Sum.inr q⟩)).run p)
           (padSubPack P κ C e a)) = _
-    erw [StateT.run_lift, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query,
-      hetRouter_net_auth P κ C]
-    rfl
+    uc_norm [hetRouter_net_auth P κ C]
 
 end Real
 
@@ -442,18 +439,15 @@ theorem padIdealMachine_handle_outer (s : PadSimState) (f : SmtState) :
 private theorem runFrom_fsmt_queryNet (q : RoutedNetQ 2 SmtInput SmtBackdoor) (f : SmtState) :
     (corruptRouter C ((fsmt P.msgDom).toProtocol κ C)).runFrom (liftNet (queryNet q)) f =
       pure (smtRouted P.msgDom C q f) := by
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_query, Machine.runFrom_query,
-    IdealFunctionality.routedStep_eq_corruptRouter, fsmt_routedStep_run]
+  uc_norm
+  erw [IdealFunctionality.routedStep_eq_corruptRouter, fsmt_routedStep_run]
   rfl
 
 private theorem runFrom_padStatus (f : SmtState) :
     (corruptRouter C ((fsmt P.msgDom).toProtocol κ C)).runFrom
         (liftNet (padStatus <$> queryNet (.inr .status))) f =
       pure ((SmtState.backdoor .status f).1, f) := by
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_map, Machine.runFrom_map, runFrom_fsmt_queryNet]
-  rfl
+  uc_norm [runFrom_fsmt_queryNet]
 
 private theorem runFrom_padFetch (b : Bool) (f : SmtState) :
     (corruptRouter C ((fsmt P.msgDom).toProtocol κ C)).runFrom (liftNet (padFetch b)) f =
@@ -517,11 +511,8 @@ private theorem runFrom_padSimWith_handle_net (j : Fin 2)
   rw [padSimWith_handle_net]
   refine (runFrom_liftNet_bind_of_pure _ _ (runFrom_padStatus P κ C f)).trans ?_
   refine (runFrom_liftNet_bind_of_pure _ _ (runFrom_padFetch P κ C _ f)).trans ?_
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.liftRightProgram_sample,
-    Machine.runFrom_sample, bind_map_left]
-  refine bind_congr fun c => ?_
-  exact (runFrom_padSim_tail P κ C _ j a _).trans rfl
+  erw [Machine.runFrom_liftRightProgram_sample_bind]
+  exact bind_congr fun c => (runFrom_padSim_tail P κ C _ j a _).trans rfl
 
 /-- A subroutine network activation of the simulator machine: draws a ciphertext from `gen` when
 `padDraws` holds, and the reply and next state are `padIdealNet` of the ciphertext. -/
@@ -533,9 +524,7 @@ theorem padIdealMachine_handle_net (j : Fin 2) (a : RoutedNetQ 2 (padSubIn j) (p
           (padIdealNet P κ C c j a (s, f)).2) := by
   refine (congrArg Machine.closeEval (execMachine_handle_inr (fsmt P.msgDom).toProtocol
     (padSimWith P gen) κ C (.inr (.sub j a)) (s, f))).trans ?_
-  erw [Machine.closeEval_map, runFrom_padSimWith_handle_net, Machine.closeEval_bind,
-    Machine.closeEval_sample, PMF.map_bind]
-  exact congrArg (PMF.bind _) (funext fun c => PMF.pure_map _ _)
+  uc_norm [runFrom_padSimWith_handle_net]
 
 end Ideal
 

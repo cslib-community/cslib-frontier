@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.FiniteConfiguration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time runs of a fixed deterministic machine
@@ -184,18 +182,15 @@ theorem computableInPolyTime_trackedStep (tm : MultiTapeTM k Bool State) :
   rw [heq]
   refine ComputableInPolyTime.finite_cases
     (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
-    ((ComputableInPolyTime.finiteCfg_state.prod
-      (ComputableInPolyTime.finiteCfg_inputSymbol.prod
-        ComputableInPolyTime.finiteCfg_workTapeSymbols)).comp (.fst _ _))
-    fun ⟨q, symbol, work⟩ => ?_
+    (by polytime) fun ⟨q, symbol, work⟩ => ?_
   cases q with
   | none => exact ComputableInPolyTime.id'
   | some q =>
     refine ((ComputableInPolyTime.finiteCfg_step _).comp (.fst _ _)).prod
       (ComputableInPolyTime.pi fun i => ?_)
-    simpa only [SignType.coe_neg, sub_neg_eq_add, Function.comp_def] using
-      (ComputableInPolyTime.int_sub_sign (-((tm.tr q symbol work).workTapes i).2)).comp
-        ((ComputableInPolyTime.pi_apply encIntUnary i).comp (.snd _ _))
+    simpa only [SignType.coe_neg, sub_neg_eq_add] using (by polytime : ComputableInPolyTime
+      (fun c : FiniteCfg k Bool State × (Fin k → ℤ) =>
+        c.2 i - (-((tm.tr q symbol work).workTapes i).2 : ℤ)) encTrackedCfg encIntUnary)
 
 /-- Storage bounds along a tracked run of `steps` steps on an input of length at most
 `inputSize`. -/

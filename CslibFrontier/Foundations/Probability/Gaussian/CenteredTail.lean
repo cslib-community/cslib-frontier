@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 public import CslibFrontier.Foundations.Probability.Gaussian.DiscreteTail
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -77,15 +78,11 @@ private theorem two_pow_mul_exp_lt_quarter_pow (n : ℕ) (hn : 0 < n) :
   have hpi : 4 * Real.log 2 < Real.pi := by
     linarith [Real.log_two_lt_d9, Real.pi_gt_three]
   have he : (2 : ℝ) * Real.exp (-3 * Real.pi / 4) < 1 / 4 := by
-    have h : Real.log 2 - 3 * Real.pi / 4 < -2 * Real.log 2 := by linarith
-    have hh := Real.exp_lt_exp.mpr h
-    rw [Real.exp_sub, Real.exp_log (by norm_num : (0 : ℝ) < 2)] at hh
-    have hr : Real.exp (-2 * Real.log 2) = (1 / 4 : ℝ) := by
-      rw [show -2 * Real.log 2 = -((2 : ℕ) * Real.log 2) by ring, Real.exp_neg,
-        Real.exp_natCast_mul, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
-      norm_num
-    rw [hr] at hh
-    simpa only [neg_mul, neg_div, Real.exp_neg, div_eq_mul_inv] using hh
+    have hh := Real.exp_lt_exp.mpr (show Real.log 2 - 3 * Real.pi / 4 < -((2 : ℕ) * Real.log 2) by
+      rw [Nat.cast_ofNat]; linarith)
+    rw [Real.exp_sub, Real.exp_log two_pos, Real.exp_neg_natCast_mul_log 2 two_pos] at hh
+    simpa only [neg_mul, neg_div, Real.exp_neg, div_eq_mul_inv,
+      show ((2 : ℝ) ^ 2)⁻¹ = 1 / 4 by norm_num] using hh
   have hp := pow_lt_pow_left₀ he (by positivity : (0 : ℝ) ≤ 2 * Real.exp (-3 * Real.pi / 4)) hn.ne'
   rw [mul_pow, ← Real.exp_natCast_mul] at hp
   convert hp using 1

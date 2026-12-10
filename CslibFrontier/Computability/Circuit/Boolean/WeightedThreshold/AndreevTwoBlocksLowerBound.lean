@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSignCoherent
 public import CslibFrontier.Foundations.Combinatorics.CornerCutting
+import CslibFrontier.Foundations.Data.Finset.CardCover
 
 /-!
 # Sign-coherent depth-two circuits for Andreev's function with two address blocks
@@ -172,20 +173,17 @@ theorem sub_one_le_card_outputBottomGates_andreev_two (c : Circuit signature (2 
     (hcoh : ∀ k ∈ outputBottomGates c 0,
       IsSignCoherent (andreevBlockVar 2 m) (inputWeight c.program k)) :
     m - 1 ≤ #(outputBottomGates c 0) := by
-  classical
-  have hcover : gridBorder m ⊆ (outputBottomGates c 0).biUnion fun k =>
-      (gridBorder m).filter fun p => CutsCorner (andreevGateGrid c k andreevXorTable) p.1 p.2 :=
-    fun p hp => by
-      obtain ⟨hp1, hp2, -⟩ := mem_gridBorder.mp hp
-      obtain ⟨k, hk, hcut⟩ := exists_cutsCorner_andreevGateGrid c hd hcomp hp1 hp2
-      exact mem_biUnion.mpr ⟨k, hk, mem_filter.mpr ⟨hp, hcut⟩⟩
-  have hring : ∑ k ∈ outputBottomGates c 0,
-      #((gridBorder m).filter fun p => CutsCorner (andreevGateGrid c k andreevXorTable) p.1 p.2) ≤
-        #(outputBottomGates c 0) * 4 := by
-    simpa using sum_le_sum (g := fun _ => 4) fun k hk =>
-      have ⟨h₁, h₂⟩ := andreevGateGrid_orientation (hcoh k hk) andreevXorTable
-      card_filter_cutsCorner_gridBorder_le h₁ h₂ m
-  have := (card_le_card hcover).trans (card_biUnion_le.trans hring)
+  have hcard : #(gridBorder m) ≤ #(outputBottomGates c 0) * 4 :=
+    card_le_card_mul_of_forall_exists
+      (fun k => (gridBorder m).filter fun p =>
+        CutsCorner (andreevGateGrid c k andreevXorTable) p.1 p.2)
+      (fun p hp => by
+        obtain ⟨hp1, hp2, -⟩ := mem_gridBorder.mp hp
+        obtain ⟨k, hk, hcut⟩ := exists_cutsCorner_andreevGateGrid c hd hcomp hp1 hp2
+        exact ⟨k, hk, mem_filter.mpr ⟨hp, hcut⟩⟩)
+      fun k hk => by
+        have ⟨h₁, h₂⟩ := andreevGateGrid_orientation (hcoh k hk) andreevXorTable
+        convert card_filter_cutsCorner_gridBorder_le h₁ h₂ m
   have := le_card_gridBorder m
   omega
 

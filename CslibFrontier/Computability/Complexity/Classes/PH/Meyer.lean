@@ -17,9 +17,8 @@ import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Meyer's theorem
@@ -75,16 +74,15 @@ private theorem smallWitnessLanguage_mem_SigmaP_two {α : Type} {enc : α ↪ Li
     (hD : ComputableInPolyTime (fun a => (D a).code) enc encCode) :
     smallWitnessLanguage D s ∈ SigmaP 2 enc := by
   have hℓ : ComputableInPolyTime (fun a => certLength (r a) (s a)) enc encUnary := by
-    unfold certLength
-    fun_prop
+    polytime [certLength]
   obtain ⟨c, d, hbound⟩ := hℓ.polyBounded_length.exists_le
   -- a guessed word of polynomial length, whose first `certLength` bits are the certificate
   let query : α × List Bool → Σ n, Circuit signature n 1 :=
     fun x => certificateQuery D s (x.1, x.2.take (certLength (r x.1) (s x.1)))
-  have hquery : ComputableInPolyTime query (encProd enc encBits) (encCircuit 1) :=
-    (computableInPolyTime_certificateQuery hq hr hs hD).comp
-      ((ComputableInPolyTime.fst enc encBits).prod
-        (ComputableInPolyTime.bitsTakeWithInput (.snd enc encBits) (hℓ.comp (.fst enc encBits))))
+  have hquery : ComputableInPolyTime query (encProd enc encBits) (encCircuit 1) := by
+    have _ : ComputableInPolyTime (fun x : α × List Bool => certLength (r x.1) (s x.1))
+        (encProd enc encBits) encUnary := by polytime
+    exact (computableInPolyTime_certificateQuery hq hr hs hD).comp (by polytime)
   have hB : {x | query x ∉ CircuitSAT} ∈ PiP 1 (encProd enc encBits) := by
     rw [PiP_one_eq_coNP]
     exact PolyTimeReducible.mem_NP ⟨query, hquery, fun _ => not_not⟩ CircuitSAT.mem_NP

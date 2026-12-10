@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Polymatrix.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Geometry.Convex.ConvexSpace.Module
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Correlation transfers and local equilibrium certificates
@@ -190,16 +190,8 @@ theorem correlationTransfer_antisymm (P : PolymatrixGame ι S)
   by_cases hij : i = j
   · subst j
     simp
-  rw [correlationTransfer_def, correlationTransfer_def, ite_eq_right hij,
-    ite_eq_right (ne_comm.mp hij)]
-  simp only [hzero j i (ne_comm.mp hij), mul_neg, sum_neg_distrib, Finsupp.sum]
-  have hprod : (∑ a, ∑ b, (σ.map (fun s => s i)).weights a *
-      ((σ.map (fun s => s j)).weights b * P.edgeCost i j a b)) =
-      ∑ b, ∑ a, (σ.map (fun s => s j)).weights b *
-        ((σ.map (fun s => s i)).weights a * P.edgeCost i j a b) := by
-    rw [sum_comm]
-    exact sum_congr rfl fun b _ => sum_congr rfl fun a _ => by ring
-  linarith
+  sum_ring [correlationTransfer_def, ite_eq_right hij, ite_eq_right (ne_comm.mp hij),
+    hzero j i (ne_comm.mp hij), Finsupp.sum, neg_sub]
 
 private theorem sum_correlationTransfer_cut (P : PolymatrixGame ι S)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i))
@@ -210,12 +202,10 @@ private theorem sum_correlationTransfer_cut (P : PolymatrixGame ι S)
   have hinternal : (∑ i ∈ T, ∑ j ∈ T, P.correlationTransfer σ i j) = 0 := by
     have hneg : (∑ i ∈ T, ∑ j ∈ T, P.correlationTransfer σ i j) =
         -(∑ i ∈ T, ∑ j ∈ T, P.correlationTransfer σ i j) := by
-      calc
-        _ = ∑ j ∈ T, ∑ i ∈ T, P.correlationTransfer σ i j := sum_comm
-        _ = ∑ j ∈ T, ∑ i ∈ T, -P.correlationTransfer σ j i :=
-          sum_congr rfl fun j _ => sum_congr rfl fun i _ =>
-            P.correlationTransfer_antisymm σ hzero i j
-        _ = _ := by simp only [sum_neg_distrib]
+      calc _ = ∑ i ∈ T, ∑ j ∈ T, -P.correlationTransfer σ j i :=
+            sum_congr rfl fun i _ => sum_congr rfl fun j _ =>
+              P.correlationTransfer_antisymm σ hzero i j
+        _ = _ := by sum_ring
     linarith
   calc
     _ = ∑ i ∈ T, ((∑ j ∈ univ \ T, P.correlationTransfer σ i j) +

@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Knuth–Morris–Pratt String Matching in Linear Time on the Word RAM
@@ -280,7 +281,6 @@ private theorem advanceCode_spec {w : ℕ} (pat : List ℕ) (pi : Array ℕ)
       y.regs regk = advance pat.toArray pi (x.regs regk) (x.regs regch) ∧
       y.regs regk ≤ x.regs regk + 1 ∧
       y.mem = x.mem := by
-  refine WP.exists_execWithin ?_
   wram_exec * [advanceCode]
   wram_call (while_fallback_spec pat pi hdec (x.regs regk)) with y₁ T₁ ⟨hpot₁, hk₁_lt, hadv₁, hmem₁⟩
   wram_simp at hadv₁ hmem₁
@@ -317,14 +317,11 @@ private theorem buildPrefixNonempty_spec {w : ℕ} (pat : List ℕ) (hpos : 0 < 
       s.regs regk = borderLen pat (s.regs regidx) ∧
       (∀ j < s.regs regidx, s.mem (pib + j) = borderLen pat (j + 1)) ∧
       (∀ a, (a < pib ∨ pib + pat.length ≤ a) → s.mem a = x.mem a)
-  refine WP.exists_execWithin ?_
   wram_exec * [buildPrefixNonempty]
   wram_loop_potential I potential (prefixPotential pat.length) [hlen]
-  · wram_simp [Data.set_mem, Data.write_mem]
-    refine ⟨hpos, (borderLen_one pat).symm, fun j hj => ?_, fun a ha =>
-      Function.update_of_ne (by omega) _ _⟩
+  · refine ⟨hpos, (borderLen_one pat).symm, fun j hj => ?_, fun a ha => by update_simp⟩
     obtain rfl : j = 0 := by omega
-    simp only [pib, Nat.add_zero, Function.update_self, Nat.zero_add, borderLen_one]
+    update_simp [pib] using (borderLen_one pat).symm
   · intro v m ⟨hq_pos, _, sk, spi_holds, smem_fr⟩ hc
     set q := v regidx
     have hk_lt_q : v regk < q := sk ▸ borderLen_lt (by omega) (List.ne_nil_of_length_pos hpos)
@@ -348,16 +345,12 @@ private theorem buildPrefixNonempty_spec {w : ℕ} (pat : List ℕ) (hpos : 0 < 
     rw [hread_q, hk'_eq] at hadv_k
     rw [hadv_k] at hadv_le
     wram_exec *
-    wram_simp [I, prefixPotential, pib, Data.set_mem, Data.write_mem, hread_q, hadv_k, hadv_mem,
-      hk'_eq]
-    refine ⟨⟨by omega, fun j hj => ?_, fun a ha => ?_⟩, by omega⟩
-    · by_cases hjq : j = q
-      · subst hjq
-        exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]
-        exact spi_holds j (by omega)
-    · rw [Function.update_of_ne (by omega)]
-      exact smem_fr a ha
+    wram_simp [I, prefixPotential, pib, hread_q, hadv_k, hadv_mem, hk'_eq]
+    refine ⟨⟨by omega, fun j hj => ?_, fun a ha => by update_simp using smem_fr a ha⟩, by omega⟩
+    by_cases hjq : j = q
+    · subst hjq
+      update_simp
+    · update_simp using spi_holds j (by omega)
   · intro v m ⟨_, hq_le, _, hy_pi_holds, hy_mem_fr⟩ hstop
     have hpot₀ : prefixPotential pat.length
         (((x.write pib 0).set regidx 1).set regk 0) = 31 * (pat.length - 1) := by
@@ -387,18 +380,16 @@ theorem prefixCode_exec {w : ℕ} (p : List ℕ) (hw : Fits w (2 * p.length + 1)
     (outputList_eq_iff.mp (outputList_init p)).2
   have hcp_len : (computePrefix p.toArray).toList.length = p.length := by
     rw [Array.length_toList, computePrefix_size, List.size_toArray]
-  refine WP.exists_execWithin ?_
   wram_exec * [prefixCode, Data.init_regs, Data.init_mem_zero]
   · wram_call (buildPrefixNonempty_spec p hc _ ..) framed with v m ⟨hy_pi, hy_mem_fr⟩
     · wram_simp [outputList_eq_iff, hcp_len, Data.havoc_mem]
       have hpat₁ : Block.HoldsList 1 p
           (Function.update (Data.init p : Data 15).mem (p.length + 1) p.length) := by
         ram_keep hpat_init
-      refine ⟨by omega, ⟨?_, by simpa only [Nat.add_assoc] using hy_pi⟩,
+      refine ⟨by omega,
+        ⟨(hy_mem_fr (p.length + 1) (Or.inl (by omega))).trans (by update_simp),
+          by simpa only [Nat.add_assoc] using hy_pi⟩,
         hw.of_le (by omega), by ram_keep hpat₁ using hy_mem_fr⟩
-      rw [hy_mem_fr (p.length + 1) (Or.inl (by omega))]
-      wram_simp [Data.set_mem, Data.write_mem]
-      exact Function.update_self _ _ _
     · ram_keep hpat_init
   · obtain rfl : p = [] := List.eq_nil_of_length_eq_zero (by omega)
     have hcp_nil : (computePrefix ([] : List ℕ).toArray).toList = [] :=
@@ -431,19 +422,17 @@ private theorem emptyPatCode_spec {w : ℕ} (txt : List ℕ) (hw : Fits w (2 * t
     s.mem (3 + txt.length) = txt.length + 1 ∧
       (∀ i < j, s.mem (4 + txt.length + i) = i) ∧
       Block.HoldsList 3 txt s.mem
-  refine WP.exists_execWithin ?_
   wram_exec * [emptyPatCode]
   wram_loop_count P limit (txt.length + 1) cost 4
   · ram_keep htxt
   · intro j hj v m hidx ⟨shdr, svals, stxt⟩
     wram_exec * [emptyPatBody, hidx]
-    wram_simp [P, Data.set_mem, Data.write_mem]
-    refine ⟨by rw [Function.update_of_ne (by omega)]; exact shdr, fun i hi => ?_, by ram_keep stxt⟩
+    wram_simp [P]
+    refine ⟨by update_simp using shdr, fun i hi => ?_, by ram_keep stxt⟩
     by_cases hij : i = j
     · subst hij
-      rw [show 3 + txt.length + 1 + i = 4 + txt.length + i by omega, Function.update_self]
-    · rw [Function.update_of_ne (by omega)]
-      exact svals i (by omega)
+      update_simp
+    · update_simp using svals i (by omega)
   · intro v m _ ⟨hy_hdr, hy_vals, hy_txt⟩
     have hmatches_nil : kmpMatchesList ([] : List ℕ) txt = List.range (txt.length + 1) := by
       refine (pairwise_lt_kmpMatchesList [] txt).eq_of_mem_iff List.pairwise_lt_range fun s => ?_
@@ -658,7 +647,6 @@ theorem searchCode_exec {w : ℕ} (I : PatternTextInput)
   rcases I with ⟨pat, txt⟩
   obtain ⟨hm1, hm2, -, hpat, htxt⟩ := PatternTextInput.init_blocks ⟨pat, txt⟩ (r := 15)
   dsimp only at hw hpat htxt ⊢
-  refine WP.exists_execWithin ?_
   wram_exec * [searchCode, searchSetup, Data.init_regs, hm1, hm2]
   · wram_call (nonemptyPatCode_spec ⟨pat, txt⟩ hc hw _ ..) framed [hpat, htxt] with v m
       ⟨hout_list, hlen_le, hpat', htxt'⟩

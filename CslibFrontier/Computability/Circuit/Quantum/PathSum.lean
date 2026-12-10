@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Amplitudes of Hadamard–Toffoli circuits as path sums
@@ -314,11 +315,8 @@ private theorem sum_onesAt_pathGap_mul (S : List ℕ) (gs : List GateCode) (x x'
     (hx : x.length = m) :
     ∑ y ∈ onesAt m S, pathGap gs x (List.ofFn y) * pathGap gs x' (List.ofFn y) =
       onesPairGap S gs x x' := by
-  simp only [pathGap, Finset.sum_mul_sum, onesPairGap]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun π _ => ?_
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun π' _ => sum_onesAt_pathTerm_mul S gs x x' _ _ hx
+  have hterm π π' := sum_onesAt_pathTerm_mul S gs x x' π π' hx
+  sum_ring [pathGap, onesPairGap, ← hterm]
 
 /-- The squared amplitude gaps of the outcomes in which every qubit of `S` reads `1` sum to the
 projected gap of `S`. -/
@@ -367,10 +365,9 @@ theorem sum_onesAt_star_run_mul_run (gs : List GateCode) (hgs : ∀ g ∈ gs, g.
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ hadamardCount gs = 1 / 2 ^ hadamardCount gs := by
     rw [← mul_pow, ← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (by norm_num)]
     simp
-  simp only [run_ofCodes_apply gs hgs, star_mul', star_pow, Complex.star_def, Complex.conj_ofReal,
-    map_intCast]
-  rw [← sum_onesAt_pathGap_mul S gs _ _ (List.length_ofFn), Int.cast_sum, Finset.sum_div]
-  refine Finset.sum_congr rfl fun y _ => by rw [Int.cast_mul, div_eq_mul_one_div, ← hr]; ring
+  rw [div_eq_mul_one_div, ← hr]
+  sum_ring [run_ofCodes_apply gs hgs, star_mul', star_pow, Complex.star_def, Complex.conj_ofReal,
+    map_intCast, ← sum_onesAt_pathGap_mul S gs _ _ (List.length_ofFn), Int.cast_sum, Int.cast_mul]
 
 /-- **A projected gap is a count between `0` and `2 ^ h`** for well-formed codes on the register
 `X`, since it is `2 ^ h` times a probability. -/

@@ -533,56 +533,38 @@ private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Lis
     have hoff_r0 : x.mem (offAddr + r.val) = csrOffset adj r.val := hcsr.1 r.val (by omega)
     have hoff_r1 : x.mem (offAddr + r.val + 1) = csrOffset adj (r.val + 1) := by
       simpa [Nat.add_assoc] using hcsr.1 (r.val + 1) (by omega)
-    obtain ⟨x₁, hx₁_ex, hx₁_r, hx₁_csr, hx₁_vis, hx₁_p, hx₁_fc, hx₁_s0, hx₁_s1, hx₁_s2,
-      hx₁_out, hx₁_fr⟩ : ∃ x₁, ExecWithin w dfsPushRoot
-        ((x.set addr (visAddr + r.val)).set jReg 0) x₁ 11 ∧
-        DfsRegs offAddr edgeAddr visAddr finAddr stkAddr x₁ ∧
-        CSRAt adj offAddr edgeAddr x₁.mem ∧
-        VisAt vis₁ visAddr x₁.mem ∧
-        x₁.regs pReg = 1 ∧
-        x₁.regs finCnt = F₀ ∧
-        x₁.mem (stkAddr + 3 * 0) = r.val ∧
-        x₁.mem (stkAddr + 3 * 0 + 1) = csrOffset adj r.val + 0 ∧
-        x₁.mem (stkAddr + 3 * 0 + 2) = csrOffset adj (r.val + 1) ∧
-        (∀ a, ¬ (a = visAddr + r.val ∨ (stkAddr ≤ a ∧ a < stkAddr + 3 * N)) →
-          x₁.mem a = x.mem a) ∧
-        (∀ reg : Fin 28, (reg.val < 19 ∨ reg = compIdxReg ∨ reg = oldFinReg) →
-          x₁.regs reg = x.regs reg) := by
-      wram_exec * [dfsPushRoot, hregs.cone, hregs.hoff, hregs.hstk, hu, hoff_r0, hoff_r1]
-      refine ⟨dfsRegs_of_frame hregs fun reg hreg => by wram_simp, ?_, fun w_v => ?_, by wram_simp,
-        by wram_simp [hfc], by wram_simp, by wram_simp, by wram_simp, fun a ha => by wram_simp,
-        fun reg hreg => by rcases hreg with hreg | rfl | rfl <;> wram_simp⟩
-      · exact hcsr.of_eqOn (fun _ _ => by update_simp) (fun _ _ => by update_simp)
-      · update_simp
-        exact visAt_insert hvis r w_v
+    wram_exec * [visitRootCode, dfsPushRoot, hregs.czero, hregs.cone, hregs.hoff, hregs.hvis,
+      hregs.hstk, hu, hvis_0, hoff_r0, hoff_r1]
+    refine WP.name fun x₁ hx₁ => ?_
     have hs_eq : visit adj N r ⟨vis, []⟩ =
         ⟨(foldEmpty adj k' (adj r) vis₁).visited,
           r :: (foldEmpty adj k' (adj r) vis₁).finished⟩ :=
       (congrArg (fun fuel => visit adj fuel r ⟨vis, []⟩) hkN).trans (visit_eq_foldEmpty hmem)
     obtain ⟨z, run, hr, hc, hv, hp, hf, hfin, hm, hreg⟩ := dfsLoop_prefix adj offAddr
       edgeAddr visAddr finAddr stkAddr Mc hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit k' r (adj r)
-      0 0 F₀ vis₁ x₁ (by simp) (by simp) hk' hcons_root hx₁_r hx₁_csr hx₁_vis hx₁_p hx₁_fc
-      hx₁_s0 hx₁_s1 hx₁_s2
+      0 0 F₀ vis₁ x₁ (by simp) (by simp) hk' hcons_root
+      (dfsRegs_of_frame hregs fun reg hreg => by wram_simp [hx₁])
+      (hcsr.of_eqOn (fun _ _ => by update_simp [hx₁]) (fun _ _ => by update_simp [hx₁]))
+      (fun w_v => by
+        update_simp [hx₁]
+        exact visAt_insert hvis r w_v) (by wram_simp [hx₁])
+      (by wram_simp [hx₁, hfc]) (by wram_simp [hx₁]) (by wram_simp [hx₁])
+      (by wram_simp [hx₁])
     obtain ⟨t_loop, ht_loop, he_loop⟩ := run.finish (by
       change ¬ z.regs cZero < z.regs pReg
       rw [hr.czero, hp]
       exact Nat.lt_irrefl _)
-    have hRz : RootPost z := by
-      dsimp only [RootPost]
-      rw [hs_eq]
-      refine ⟨hr, hc, hv, by rw [List.length_cons, hf]; lia, ?_, fun a ha => ?_,
-        fun reg h => (hreg reg h).trans (hx₁_fr reg h)⟩
-      · simpa only [List.reverse_cons, FinAt] using hfin
-      · simp only [List.length_cons] at ha
-        exact (hm a (by lia)).trans (hx₁_out a (by lia))
-    have hbound : 2 + 1 + 11 + t_loop ≤
-        16 + 60 * (visit adj N r ⟨vis, []⟩).finished.length +
-          36 * outDegreeSum adj (visit adj N r ⟨vis, []⟩).finished := by
-      rw [hs_eq]
+    refine WP.of_execWithin ⟨t_loop, le_rfl, he_loop⟩ ⟨?_, ?_⟩
+    · rw [hs_eq]
       simp only [dfsFrameTime, List.length_cons, outDegreeSum, List.map_cons,
         List.sum_cons] at ht_loop ⊢
       omega
-    wram_exec * [visitRootCode, hregs.czero, hregs.hvis, hu, hvis_0]
-    exact WP.of_execWithin hx₁_ex (WP.of_execWithin ⟨t_loop, le_rfl, he_loop⟩ ⟨by omega, hRz⟩)
+    · dsimp only [RootPost]
+      rw [hs_eq]
+      refine ⟨hr, hc, hv, by rw [List.length_cons, hf]; lia,
+        by simpa only [List.reverse_cons, FinAt] using hfin, fun a ha => ?_,
+        fun reg h => (hreg reg h).trans (by rcases h with h | rfl | rfl <;> wram_simp [hx₁])⟩
+      simp only [List.length_cons] at ha
+      exact (hm a (by lia)).trans (by wram_simp [hx₁])
 
 end Cslib.Algorithms.WordRAM.DFS

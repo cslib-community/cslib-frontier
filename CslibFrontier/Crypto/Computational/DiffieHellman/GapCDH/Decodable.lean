@@ -21,6 +21,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Asymptotic ROM IND-CCA security of the Diffie–Hellman KEM under Gap-CDH
@@ -401,11 +402,8 @@ private theorem replay_runWith_eq (keyLen : ℕ → ℕ)
   have hclock := F.clock_le_dhKEMCoinBudget keyLen c deg n d
     (F.length_encDHKEMChallenge_le keyLen n d h cStar key)
   have hdecode (μ : PMF (Bool × σ)) :
-      (μ.map (Prod.map encBool id)).map (Prod.map Decoder.bool.decode id) = μ := by
-    rw [PMF.map_comp]
-    convert PMF.map_id μ
-    funext p
-    exact Prod.ext (Decoder.bool.decode_enc _) rfl
+      (μ.map (Prod.map encBool id)).map (Prod.map Decoder.bool.decode id) = μ :=
+    PMF.map_map_eq_self μ fun _ => Prod.ext (Decoder.bool.decode_enc _) rfl
   rw [← hdecode (ProbOracleComp.runWith handler (adversary n w) (rep s)),
     ← ProbOracleComp.runWith_map, hrun (n, w) σ handler (rep s),
     ← BitString.uniformList_take hclock, PMF.bind_map, PMF.map_bind]

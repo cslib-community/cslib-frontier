@@ -13,7 +13,9 @@ import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Finset.Average
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -238,23 +240,10 @@ private theorem card_evalBasis_fiber {m : ℕ} (V : Submodule Bool (BitString m)
     have hy : y ∈ Finset.univ.filter (fun y => y ∈ LinearMap.range (evalBasis V)) := by
       rw [hUniv]; exact Finset.mem_univ y
     exact (Finset.mem_filter.mp hy).2
-  obtain ⟨c0, hc0⟩ := hSurj t
-  have hKerCard : (Finset.univ.filter fun k : BitString m => k ∈ LinearMap.ker (evalBasis V)).card =
-      2 ^ (m - Module.finrank Bool V) := by
-    rw [show (Finset.univ.filter fun k : BitString m => k ∈ LinearMap.ker (evalBasis V)).card =
-        Fintype.card (LinearMap.ker (evalBasis V)) from (Fintype.card_subtype _).symm,
-      ← Nat.card_eq_fintype_card, Cslib.BitString.natCard_submodule_bool, ker_evalBasis]
-    congr 1; omega
-  rw [← hKerCard]
-  refine Finset.card_bij (fun c _ => c + c0) ?_ ?_ ?_
-  · intro c hc
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-    rw [LinearMap.mem_ker, map_add, (Finset.mem_filter.mp hc).2, hc0, BitString.add_self]
-  · intro c1 _ c2 _ hEq
-    exact add_right_cancel hEq
-  · intro k hk
-    refine ⟨k + c0, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, BitString.add_cancel_right k c0⟩
-    rw [map_add, LinearMap.mem_ker.mp (Finset.mem_filter.mp hk).2, zero_add, hc0]
+  rw [LinearMap.card_filter_eq_card_ker (evalBasis V) (hSurj t),
+    ← Nat.card_eq_fintype_card, Cslib.BitString.natCard_submodule_bool, ker_evalBasis]
+  congr 1
+  omega
 
 open scoped Classical in
 private theorem card_constAffines_false {m : ℕ} (U : Finset (BitString m)) (x0 : BitString m)
@@ -355,9 +344,7 @@ private theorem card_det_zero_pair {m : ℕ} (u1 u2 : BitString m)
       ((cd.1 ⬝ᵥ u1 && cd.2 ⬝ᵥ u2) ^^ (cd.1 ⬝ᵥ u2 && cd.2 ⬝ᵥ u1)) = false).card =
       5 * 2 ^ (2 * m) := by
     rw [hSplit, show 8 * ∑ c : BitString m, (fiber c).card =
-        4 * ∑ c : BitString m, 2 * (fiber c).card by
-      rw [Finset.mul_sum, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun c _ => by ring]
+        4 * ∑ c : BitString m, 2 * (fiber c).card by sum_ring]
     simp_rw [hFibCard, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, BitString.card,
       smul_eq_mul, ← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
     rw [show 2 ^ (2 * m) = 2 ^ m * 2 ^ m by rw [two_mul, pow_add]]
@@ -746,8 +733,7 @@ private theorem exists_quad_probe_avg {n m s : ℕ} (e : Fin n ↪ BitString m)
     rw [Finset.card_image_of_injective (I r) e.injective] at hCard
     calc (∑ q, 4 * if q ∈ constQuad ((I r).image e) target then (I r).card - 1 else 0)
         = 4 * ((I r).card - 1) * (constQuad ((I r).image e) target).card := by
-          rw [← Finset.mul_sum, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
-            Finset.univ_inter, Finset.sum_const, smul_eq_mul]; ring
+          sum_ring [← Finset.mul_sum, Finset.sum_ite_mem, Finset.univ_inter]
       _ ≤ 2 ^ (3 * m + 1) := hCard
   have hUnivCard :
       (Finset.univ : Finset ((BitString m × Bool) × (BitString m × BitString m))).card =
