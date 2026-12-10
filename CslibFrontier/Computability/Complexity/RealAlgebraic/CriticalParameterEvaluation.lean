@@ -10,7 +10,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoefficientEvaluation
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalIntegerSpecialization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Modular evaluation at the chosen critical parameter
@@ -36,9 +35,6 @@ open MvPolynomial.PurePower (multiplicationMatrixCharpolyCoeffNormExponent)
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-attribute [local fun_prop] binary_max'
-
-@[local fun_prop]
 private theorem binarySize_polyTime {f : α → ℕ} (hf : ComputableInPolyTime f enc encNat) :
     ComputableInPolyTime (fun w => (f w).size) enc encNat :=
   unary_to_binary.comp (binary_size.comp hf)
@@ -49,7 +45,12 @@ theorem criticalSystemCoeffNormExponent_polyTime {n ell b : α → ℕ}
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => criticalSystemCoeffNormExponent (n w) (ell w) (b w))
       enc encNat := by
-  polytime [criticalSystemCoeffNormExponent]
+  have h1 := binarySize_polyTime (binary_add' (binary_mul' (.const 3) hn) (.const 1))
+  have hell1 := binary_add' hell (.const 1)
+  have h4 := binarySize_polyTime (binary_mul' (.const 4) hell)
+  exact binary_add' h1
+    (binary_add' (binarySize_polyTime hell1)
+      (binary_max' (binary_mul' hell1 (binary_mul' hn h4)) hb))
 
 /-- The quotient characteristic-polynomial norm budget is computable in binary when
 the arity is given in unary. -/
@@ -61,12 +62,16 @@ theorem multiplicationMatrixCharpolyCoeffNormExponent_polyTime
     (hrelations : ComputableInPolyTime relations enc encNat) :
     ComputableInPolyTime (fun w => multiplicationMatrixCharpolyCoeffNormExponent
       (n w) (ell w) (degree w) (multiplier w) (relations w)) enc encNat := by
-  have hn' : ComputableInPolyTime n enc encNat := by polytime
-  have hD : ComputableInPolyTime (fun w => ell w ^ n w) enc encNat := by polytime
-  clear hn
-  unfold multiplicationMatrixCharpolyCoeffNormExponent
-  dsimp only
-  fun_prop
+  have hn' : ComputableInPolyTime n enc encNat := unary_to_binary.comp hn
+  have hD : ComputableInPolyTime (fun w => ell w ^ n w) enc encNat := binary_pow' hell hn
+  have hB := binary_add' (binary_mul' hD hdegree) (binary_mul' hn' (binary_sub' hell (.const 1)))
+  have ht1 := binary_mul' (binarySize_polyTime (binary_add' hB (.const 1))) hn'
+  have ht2 := binary_mul'
+    (binary_add' (binary_add' (binarySize_polyTime hn') (binarySize_polyTime hell))
+      (binary_add' hrelations (.const 1))) hn'
+  have ht3 := binary_mul' hrelations hB
+  exact binary_add' (binarySize_polyTime (binary_add' hD (.const 1)))
+    (binary_mul' (binary_add' (binary_add' (binary_add' ht1 ht2) ht3) hmultiplier) hD)
 
 /-- The symbolic norm exponent is polynomial-time computable with unary arity. -/
 @[fun_prop] theorem parametricValueCoeffNormExponent_polyTime {n ell b : α → ℕ}
@@ -74,8 +79,9 @@ theorem multiplicationMatrixCharpolyCoeffNormExponent_polyTime
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => parametricValueCoeffNormExponent (n w) (ell w) (b w))
       enc encNat := by
-  have hnorm := criticalSystemCoeffNormExponent_polyTime (n := n) (by polytime) hell hb
-  exact multiplicationMatrixCharpolyCoeffNormExponent_polyTime hn hell (by polytime) hnorm hnorm
+  have hnorm := criticalSystemCoeffNormExponent_polyTime (unary_to_binary.comp hn) hell hb
+  exact multiplicationMatrixCharpolyCoeffNormExponent_polyTime hn hell
+    (binary_add' hell (.const 1)) hnorm hnorm
 
 /-- The exponent that avoids the value-section and derivative-resultant roots is
 polynomial-time computable from binary degree and norm bounds. -/
@@ -83,15 +89,20 @@ polynomial-time computable from binary degree and norm bounds. -/
     (hD : ComputableInPolyTime D enc encNat) (hH : ComputableInPolyTime H enc encNat) :
     ComputableInPolyTime (fun w => Polynomial.parameterExclusionExponent (D w) (H w))
       enc encNat := by
-  polytime [Polynomial.parameterExclusionExponent]
+  have h2D := binary_mul' (.const 2) hD
+  have hleft := binary_add' (binary_mul' (binarySize_polyTime h2D) h2D)
+    (binary_mul' (binary_add' (binarySize_polyTime hD) hH) h2D)
+  have hright := binary_add' hH (binary_mul' (binary_add' hH (.const 1)) hD)
+  exact binary_add' (binary_max' hleft hright) (.const 1)
 
 /-- The chosen parameter's exponent is polynomial-time computable from the source bounds. -/
 @[fun_prop] theorem criticalParameterExponent_polyTime {n ell b : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary) (hell : ComputableInPolyTime ell enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => criticalParameterExponent (n w) (ell w) (b w))
-      enc encNat := by
-  polytime [criticalParameterExponent]
+      enc encNat :=
+  parameterExclusionExponent_polyTime (binary_pow' hell hn)
+    (parametricValueCoeffNormExponent_polyTime hn hell hb)
 
 /-- Compute the chosen parameter as a residue without expanding the integer power of two. -/
 @[expose] def criticalParameterResidue (p n ell b : ℕ) : ℕ :=
