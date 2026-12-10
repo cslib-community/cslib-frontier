@@ -114,7 +114,8 @@ theorem mem_MAZero : A ∈ MAZero enc ↔ ∃ (q p : Polynomial ℕ) (V : α × 
 `NP` verifier when the proof and random string are read together as one certificate of length
 `q + p`. -/
 theorem IsMerlinArthurZeroVerifier.isVerifier {q p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (h : IsMerlinArthurZeroVerifier enc q p V A) : IsVerifier enc (q + p) V A := fun a => by
+    (h : IsMerlinArthurZeroVerifier enc q p V A) : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = (q + p).eval (enc a).length ∧ V (a, w) = true := fun a => by
   refine ⟨fun ha => ?_, fun ⟨w, hw, hVw⟩ => by_contra fun ha => ?_⟩
   · obtain ⟨y, hy⟩ := (h a).1 ha
     obtain ⟨r, hr⟩ := card_pos.1 (Nat.pos_of_mul_pos_left ((Nat.two_pow_pos _).trans_le hy))
@@ -128,8 +129,9 @@ theorem IsMerlinArthurZeroVerifier.isVerifier {q p : Polynomial ℕ} {V : α × 
 
 /-- A deterministic `NP` verifier is a Merlin–Arthur verifier with completeness `1 / 2` and
 perfect soundness that flips no coins. -/
-theorem IsVerifier.isMerlinArthurZeroVerifier {q : Polynomial ℕ} {V : α × List Bool → Bool}
-    (h : IsVerifier enc q V A) : IsMerlinArthurZeroVerifier enc q 0 V A := fun a => by
+theorem IsMerlinArthurZeroVerifier.of_verifier {q : Polynomial ℕ} {V : α × List Bool → Bool}
+    (h : ∀ a, a ∈ A ↔ ∃ w : List Bool, w.length = q.eval (enc a).length ∧
+      V (a, w) = true) : IsMerlinArthurZeroVerifier enc q 0 V A := fun a => by
   refine ⟨fun ha => ?_, fun ha y r => ?_⟩
   · obtain ⟨w, hw, hVw⟩ := (h a).1 ha
     exact ⟨BitString.ofList _ w, by simp [BitString.ofFn_ofList hw, hVw]⟩
@@ -144,7 +146,7 @@ theorem MAZero_subset_NP : MAZero enc ⊆ NP enc :=
 theorem NP_subset_MAZero : NP enc ⊆ MAZero enc :=
   fun _ hA =>
     let ⟨q, V, hV, h⟩ := mem_NP.1 hA
-    ⟨q, 0, V, hV, h.isMerlinArthurZeroVerifier⟩
+    ⟨q, 0, V, hV, .of_verifier h⟩
 
 /-- **`MA^{(1)} = NP`** [Goldreich, Exercise 6.12(1)][Goldreich2007Draft]: Merlin–Arthur proof
 systems with completeness `1 / 2` and perfect soundness (`0`) characterize `NP`. -/

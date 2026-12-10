@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Computability.WordRAM.Realization.Wire
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -93,50 +92,83 @@ private def ReadHealSlotQuotPre (w : ℕ)
     d.1.2.2 = quotBitsWhp U n_max ∧
     d.2.1 < numBucketsWhp n_max
 
+private abbrev readHeal {ε : Type} [WordEncoding ε] {rt : ε → HealRt} {o k i : ε → ℕ}
+    (wRt : Wire rt) (wo : Wire o) (wk : Wire k) (wi : Wire i) :=
+  (((wRt.projFst.projFst.projFst.projFst.prod wo).prod
+    (wk.prod wRt.projFst.projFst.projFst.projSnd)).prod wi).realizes realizes_readPackedGen
+private abbrev mulAddReadHeal {ε : Type} [WordEncoding ε] {rt : ε → HealRt}
+    {a b c o k : ε → ℕ} (wRt : Wire rt) (wa : Wire a) (wb : Wire b) (wc : Wire c)
+    (wo : Wire o) (wk : Wire k) :=
+  (Wire.pureMulAdd wa wb wc).bind₀
+    (readHeal wRt.liftFst wo.liftFst wk.liftFst Wire.snd)
+
 private theorem realizes_readHealSlotQuot :
     Realizes .exact readHealSlotQuotProg
       (WordEncoding.encode (α := (HealRt × (ℕ × ℕ)) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ))
-      ReadHealSlotQuotPre
-      (fun _ _ => 0) := by
-  unfold readHealSlotQuotProg
-  have hrp := realizes_readPackedGen
-  have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize
-  all_goals (
-    rcases d with ⟨⟨rt, offQ, qBits⟩, b, loc⟩
-    dsimp only [ReadHealSlotQuotPre] at h
-    obtain ⟨c, U, V, w₀, n_max, henv, heq_rt, rfl, rfl, hb_lt⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    generalize hlBase rt = base at henv heq_rt
-    subst heq_rt
-    obtain ⟨_, _, hMcb, _, _, _, _, hgk⟩ := hl_bounds henv
-    have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-    have hMcf_le : numBucketsWhp n_max * capFrontWhp n_max ≤ n_max :=
-      (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)
-    have hMcf_ps : numBucketsWhp n_max * capFrontWhp n_max + poolSizeWhp n_max ≤ n_max := by
-      wram_omega
-    have hqk : quotBitsWhp U n_max ≤ w :=
-      (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
-    dsimp only [mkHealRt, hlBase, hlW, hlM, hlCF, hlCB, hlPoolSize, hlGBits, hlOffBp] at *
-    simp only [hcs] at *
-    first
-    | omega
-    | exact henv.fits_of_le_n_max (by omega)
-    | (refine henv.fits_of_le_n_max ?_
-       exact (mul_add_lt_mul_bound hb_lt (by assumption)).le.trans hMcf_le)
-    | (refine henv.fits_of_le_n_max ?_
-       exact (mul_add_lt_mul_bound hb_lt (by assumption)).le.trans hMcb)
-    | (refine to_true_exists (henv.packed_safe_of_le hqk ?_ hseg.1)
-       exact (mul_add_lt_mul_bound hb_lt (by assumption)).trans_le hMcf_le)
-    | (refine to_true_exists (henv.packed_safe_of_le hgk ?_ hseg.2.2.2.2.2.2.1)
-       exact mul_add_lt_mul_bound hb_lt (by assumption))
-    | exact to_true_exists (henv.packed_safe_of_le hqk (by omega) hseg.1)
-  )
+      (WordEncoding.encode (α := ℕ)) ReadHealSlotQuotPre (fun _ _ => 0) := by
+  let D := (HealRt × (ℕ × ℕ)) × (ℕ × ℕ)
+  let wD : Wire (fun e : D => e) := Wire.id
+  let wD1 : Wire (Prod.fst : D × ℕ → D) := Wire.fst
+  let wD2 := wD1.liftFst (β := ℕ)
+  let hAll := (Wire.branchLt wD.projSnd.projSnd wD.projFst.projFst.projFst.projSnd.projFst.projFst
+    (mulAddReadHeal wD.projFst.projFst wD.projSnd.projFst
+      wD.projFst.projFst.projFst.projSnd.projFst.projFst wD.projSnd.projSnd
+      wD.projFst.projSnd.projFst wD.projFst.projSnd.projSnd)
+    ((Wire.pureSub wD.projSnd.projSnd wD.projFst.projFst.projFst.projSnd.projFst.projFst).bind₀
+      (Wire.branchLt Wire.snd wD1.projFst.projFst.projFst.projSnd.projFst.projSnd
+        ((mulAddReadHeal wD1.projFst.projFst wD1.projSnd.projFst
+            wD1.projFst.projFst.projFst.projSnd.projFst.projSnd Wire.snd
+            wD1.projFst.projFst.projSnd.projSnd.projSnd.projFst.projFst
+            wD1.projFst.projFst.projSnd.projFst.projFst).bind₀
+          (Wire.branchLt Wire.snd wD2.projFst.projFst.projFst.projSnd.projSnd.projSnd
+            (mulAddReadHeal wD2.projFst.projFst wD2.projFst.projFst.projFst.projFst.projSnd.projSnd
+              wD2.projFst.projFst.projFst.projSnd.projFst.projFst Wire.snd
+              wD2.projFst.projSnd.projFst wD2.projFst.projSnd.projSnd)
+            (Wire.pureConst 0)))
+        (Wire.pureConst 0)))).congr (p' := readHealSlotQuotProg)
+      fun ⟨⟨_, _, _⟩, _, _⟩ => (readHealSlotQuotProg.eq_1 _ _ _ _ _).symm
+  refine hAll.consequence (fun w ⟨⟨rt, offQ, qBits⟩, b, loc⟩ s hfit _ h => ?_) (fun _ _ => le_rfl)
+  have hfit_loc : Fits w loc :=
+    (congrArg (Fits w) (wD.projSnd.projSnd.encode_eq ((rt, offQ, qBits), b, loc) 0).symm).mp
+      (hfit _)
+  obtain ⟨c, U, V, w₀, n_max, henv, heq_rt, rfl, rfl, hb_lt⟩ := h
+  obtain rfl := henv.2.2.1
+  generalize hlBase rt = base at henv heq_rt
+  subst heq_rt
+  obtain ⟨_, _, hMcb, _, _, _, _, hgk⟩ := hl_bounds henv
+  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
+  have hMcf_le : numBucketsWhp n_max * capFrontWhp n_max ≤ n_max :=
+    (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)
+  have hMcf_ps : numBucketsWhp n_max * capFrontWhp n_max + poolSizeWhp n_max ≤ n_max := by
+    wram_omega
+  have hqk : quotBitsWhp U n_max ≤ w := (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
+  dsimp only [D, hAll, mkHealRt, hlBase, hlW, hlM, hlCF, hlCB, hlPoolSize, hlGBits, hlOffBp] at *
+  simp only [clientResult_pure_whp]
+  split
+  · rename_i h1
+    exact ⟨⟨henv.fits_of_le_n_max (by omega),
+      henv.fits_of_le_n_max ((Nat.sub_le _ _).trans (Nat.div_le_self _ _)),
+      henv.fits_of_le_n_max ((mul_add_lt_mul_bound hb_lt h1).le.trans hMcf_le)⟩,
+      to_true_exists
+        (henv.packed_safe_of_le hqk ((mul_add_lt_mul_bound hb_lt h1).trans_le hMcf_le) hseg.1)⟩
+  · refine ⟨⟨by omega, hfit_loc⟩, ?_⟩
+    split
+    · rename_i h2
+      refine ⟨⟨⟨henv.fits_of_le_n_max (by omega),
+          henv.fits_of_le_n_max ((Nat.le_mul_of_pos_left _ (by omega)).trans hMcb),
+          henv.fits_of_le_n_max ((mul_add_lt_mul_bound hb_lt h2).le.trans hMcb)⟩,
+        to_true_exists
+          (henv.packed_safe_of_le hgk (mul_add_lt_mul_bound hb_lt h2) hseg.2.2.2.2.2.2.1)⟩, ?_⟩
+      split
+      · exact ⟨⟨henv.fits_of_le_n_max (by omega),
+          henv.fits_of_le_n_max ((Nat.sub_le _ _).trans (Nat.div_le_self _ _)),
+          henv.fits_of_le_n_max (by omega)⟩,
+          to_true_exists (henv.packed_safe_of_le hqk (by omega) hseg.1)⟩
+      · exact henv.fits_const (by decide)
+    · exact henv.fits_const (by decide)
 
 private theorem readHealSlotQuotProg_spec {c U V w n_max base b loc : ℕ} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hb : b < numBucketsWhp n_max) :
+    (henv : WhpLargeEnv c U V w n_max w base) (hb : b < numBucketsWhp n_max) :
     let rt := mkHealRt c U V w n_max base
     let prog := readHealSlotQuotProg ((rt, (offQuotWhp c w n_max, quotBitsWhp U n_max)), (b, loc))
     (Memory.spec 0).clientState s prog = s ∧
@@ -145,7 +177,6 @@ private theorem readHealSlotQuotProg_spec {c U V w n_max base b loc : ℕ} {s : 
   have hw := henv.2.1
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
   have hq_b := seg_add_le (base := base) hseg.1
-  have hbp_b := seg_add_le (base := base) hseg.2.2.2.2.2.2.1
   have hMcf_le : numBucketsWhp n_max * capFrontWhp n_max ≤ n_max :=
     (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)
   dsimp only
@@ -154,36 +185,32 @@ private theorem readHealSlotQuotProg_spec {c U V w n_max base b loc : ℕ} {s : 
   simp only [pure_bind]
   by_cases hcf : loc < capFrontWhp n_max
   · simp only [hcf, ↓reduceIte]
-    have hp_lt : b * capFrontWhp n_max + loc < n_max :=
-      (mul_add_lt_mul_bound hb hcf).trans_le hMcf_le
-    have hst := StepSpec.readPackedGen (s := s) hw hp_lt hq_b
+    have hst := StepSpec.readPackedGen (s := s) hw
+      ((mul_add_lt_mul_bound hb hcf).trans_le hMcf_le) hq_b
     exact ⟨hst.state_eq, hst.result_eq.symm ▸ readPacked_lt _ _ _ _ _, hst.valid⟩
   · simp only [hcf, ↓reduceIte]
     by_cases hk : loc - capFrontWhp n_max < capBackWhp n_max
     · simp only [hk, ↓reduceIte]
-      have hidx_bp := mul_add_lt_mul_bound hb hk
+      have hbp_step : StepSpec w (base + largeSpaceWhp c U V w n_max) s _ s _ :=
+        StepSpec.readPackedGen hw (mul_add_lt_mul_bound hb hk) (seg_add_le hseg.2.2.2.2.2.2.1)
+      let g : ℕ → Memory.Prog ℕ := fun v =>
+        if v < poolSizeWhp n_max then readPackedGenProg
+          (((base, offQuotWhp c w n_max), (quotBitsWhp U n_max, w)),
+            numBucketsWhp n_max * capFrontWhp n_max + v) else pure 0
       let bpVal := readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w s.mem
         (b * capBackWhp n_max + (loc - capFrontWhp n_max))
-      have hbp_step : StepSpec w (base + largeSpaceWhp c U V w n_max) s _ s bpVal :=
-        StepSpec.readPackedGen hw hidx_bp hbp_b
       by_cases hbp : bpVal < poolSizeWhp n_max
       · have hp_lt : numBucketsWhp n_max * capFrontWhp n_max + bpVal < n_max := by wram_omega
-        have hcomb := hbp_step.bind (g := fun v =>
-            if v < poolSizeWhp n_max then
-              readPackedGenProg
-                (((base, offQuotWhp c w n_max), (quotBitsWhp U n_max, w)),
-                 numBucketsWhp n_max * capFrontWhp n_max + v)
-            else pure 0)
-          (by simp only [hbp, ↓reduceIte]; exact StepSpec.readPackedGen hw hp_lt hq_b)
-        exact ⟨hcomb.state_eq, hcomb.result_eq.symm ▸ readPacked_lt _ _ _ _ _, hcomb.valid⟩
-      · have hcomb := hbp_step.bind (g := fun v =>
-            if v < poolSizeWhp n_max then
-              readPackedGenProg
-                (((base, offQuotWhp c w n_max), (quotBitsWhp U n_max, w)),
-                 numBucketsWhp n_max * capFrontWhp n_max + v)
-            else pure 0)
-          (by simp only [hbp, ↓reduceIte]; exact StepSpec.pure _ _)
-        exact ⟨hcomb.state_eq, hcomb.result_eq.symm ▸ Nat.two_pow_pos _, hcomb.valid⟩
+        have hc := hbp_step.bind (g := g) (by
+          dsimp only [g]
+          rw [ite_eq_left hbp]
+          exact StepSpec.readPackedGen hw hp_lt hq_b)
+        exact ⟨hc.state_eq, hc.result_eq.symm ▸ readPacked_lt _ _ _ _ _, hc.valid⟩
+      · have hc := hbp_step.bind (g := g) (by
+          dsimp only [g]
+          rw [ite_eq_right hbp]
+          exact StepSpec.pure _ _)
+        exact ⟨hc.state_eq, hc.result_eq.symm ▸ Nat.two_pow_pos _, hc.valid⟩
     · simp only [hk, ↓reduceIte]
       exact ⟨rfl, Nat.two_pow_pos _, validProg_pure _⟩
 
@@ -267,46 +294,65 @@ private theorem memoryCost_buildBktSliceStep_pos
 private theorem realizes_buildBktSliceStep :
     Realizes .exact buildBktSliceStepProg
       (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × (HealRt × HashRt)) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      BuildBktSliceStepPre
-      (fun _ _ => 0) := by
-  unfold buildBktSliceStepProg
-  have hrq := realizes_readHealSlotQuot
-  have hfp := realizes_fpOfQuotRt
-  have hbi := realizes_btreeInsertGen
-  have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl
-  realize
-  all_goals (
+      (WordEncoding.encode (α := ℕ)) BuildBktSliceStepPre (fun _ _ => 0) := by
+  let D := (((WhpCoreParams × ℕ) × (HealRt × HashRt)) × (ℕ × ℕ)) × ℕ
+  let wD : Wire (fun e : D => e) := Wire.id
+  let wD1 : Wire (Prod.fst : D × ℕ → D) := Wire.fst
+  let wD2 := wD1.liftFst (β := ℕ)
+  let wD3 := wD2.liftFst (β := ℕ)
+  let wD4 := wD3.liftFst (β := ℕ)
+  let wD5 := wD4.liftFst (β := Unit)
+  let hAll := (((Realizes.read (B := .exact) (WordEncoding.encode (α := D))
+      (wD.projFst.projFst.projFst.projSnd.ix 0)).congr (p' := fun d : D => Memory.read d.1.1.1.2)
+      fun d => congrArg Memory.read (wD.projFst.projFst.projFst.projSnd.encode_eq d 0).symm).bind₀
+    ((((wD1.projFst.projFst.projSnd.projFst.prod
+        ((wD1.projFst.projFst.projFst.projFst.wordAt ⟨49, by decide⟩).prod
+          (wD1.projFst.projFst.projFst.projFst.wordAt ⟨13, by decide⟩))).prod
+      (wD1.projFst.projSnd.projFst.prod wD1.projSnd)).realizes realizes_readHealSlotQuot).bind₀
+    (((((wD2.projFst.projFst.projSnd.projSnd.prod wD2.projFst.projSnd.projSnd).prod
+        wD2.projFst.projSnd.projFst).prod Wire.snd).realizes realizes_fpOfQuotRt).bind₀
+    ((Wire.pureConstMulAddConst 3 0 (by decide) wD3.projFst.projSnd.projFst).bind₀
+    (((((wD4.projFst.projFst.projFst.prod Wire.snd).prod Wire.snd.liftFst).prod
+        wD4.projSnd).realizes realizes_btreeInsertGen).bind₀
+    (wD5.projSnd.addConst 1)))))).congr
+      (p' := buildBktSliceStepProg) fun d => by
     rcases d with ⟨⟨⟨⟨cp, base⟩, rt, hrt⟩, b, salt⟩, loc⟩
-    dsimp only [BuildBktSliceStepPre] at h
-    obtain ⟨c, U, V, w₀, n_max, θ, sl, mapFn, henv, rfl, rfl, rfl, hseed, hb_lt, hloc_lt,
-      hrep, hv⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have h16M := sixteen_mul_numBuckets_le_n_max hth
-    have htot_n := (large_bounds_lt_n_max hth).2.2.1
-    have htot3 := @totalLocalCoordsWhp_le_three_mul n_max
-    obtain ⟨hrq_st, hrq_lt, _⟩ := readHealSlotQuotProg_spec (b := b) (loc := loc) henv hb_lt
-      (s := s)
-    let qVal := (Memory.spec 0).clientResult s
-      (readHealSlotQuotProg
-        ((mkHealRt c U V w n_max base, (offQuotWhp c w n_max, quotBitsWhp U n_max)), (b, loc)))
-    obtain ⟨hfp_st, hfp_res, _, _⟩ := fpOfQuotRtProg_spec (salt := salt) (b := b) (q := qVal)
-      henv hseed (s := s)
-    have hfp_lt : (Memory.spec 0).clientResult s
-        (fpOfQuotRtProg (((mkHashRt c U w n_max base, salt), b), qVal)) < 2 ^ fpBitsWhp n_max :=
-      hfp_res.symm ▸ fpOfSaltOpt_lt c U n_max salt _ θ.2
-    have hloc_val : loc < 2 ^ valLaneBitsWhp n_max := by rw [two_pow_valLaneBitsWhp]; omega
-    dsimp only [qVal] at hfp_st hfp_lt
-    simp only [hcs_r, wp_large_offQuot hth, wp_large_quotBits hth, hrq_st, hfp_st] at *
-    first
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact ⟨c, U, V, w, n_max, henv, rfl, rfl, rfl, hb_lt⟩
-    | exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed, hrq_lt⟩
-    | exact ⟨c, U, V, w, n_max, loc, sl, mapFn, henv, rfl, by omega, by omega, hrep, hv,
-        hfp_lt, hloc_val⟩
-  )
+    rw [buildBktSliceStepProg.eq_1]
+    change (Memory.read base >>= fun _ =>
+      readHealSlotQuotProg ((rt, wpOffQuot cp, wpQuotBits cp), b, loc) >>= fun q =>
+      fpOfQuotRtProg (((hrt, salt), b), q) >>= fun fp =>
+      pure (3 * b + 0) >>= fun sIdx =>
+      btreeInsertGenProg ((((cp, base), sIdx), fp), loc) >>= fun _ => pure (loc + 1)) = _
+    rw [Nat.add_zero]
+    rfl
+  refine hAll.consequence (fun w d s _ _ h => ?_) (fun _ _ => le_rfl)
+  rcases d with ⟨⟨⟨⟨cp, base⟩, rt, hrt⟩, b, salt⟩, loc⟩
+  obtain ⟨c, U, V, w₀, n_max, θ, sl, mapFn, henv, rfl, rfl, rfl, hseed, hb_lt, hloc_lt,
+    hrep, hv⟩ := h
+  obtain rfl := henv.2.2.1
+  have hth := henv.2.2.2.1
+  have h16M := sixteen_mul_numBuckets_le_n_max hth
+  have htot_n := (large_bounds_lt_n_max hth).2.2.1
+  have htot3 := @totalLocalCoordsWhp_le_three_mul n_max
+  obtain ⟨hrq_st, hrq_lt, _⟩ := readHealSlotQuotProg_spec (b := b) (loc := loc) henv hb_lt (s := s)
+  obtain ⟨hfp_st, hfp_res, _, _⟩ := fpOfQuotRtProg_spec (salt := salt) (b := b)
+    (q := (Memory.spec 0).clientResult s (readHealSlotQuotProg
+      ((mkHealRt c U V w n_max base, (offQuotWhp c w n_max, quotBitsWhp U n_max)), (b, loc))))
+    henv hseed (s := s)
+  have hq_eq : WordEncoding.encode (mkWhpCoreParams c U V w n_max) ⟨49, by decide⟩ =
+      offQuotWhp c w n_max := wp_large_offQuot (U := U) (V := V) hth
+  have hqb_eq : WordEncoding.encode (mkWhpCoreParams c U V w n_max) ⟨13, by decide⟩ =
+      quotBitsWhp U n_max := wp_large_quotBits (V := V) (w := w) hth
+  have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl
+  dsimp only [D, hAll] at *
+  refine ⟨trivial, ⟨c, U, V, w, n_max, henv, rfl, hq_eq, hqb_eq, hb_lt⟩, ?_,
+    henv.fits_of_le_n_max (by omega), ?_, henv.fits_of_le_n_max (by omega)⟩
+  · simp only [hcs_r, hq_eq, hqb_eq, hrq_st]
+    exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed, hrq_lt⟩
+  · simp only [hcs_r, clientResult_pure_whp, hq_eq, hqb_eq, hrq_st, hfp_st]
+    exact ⟨c, U, V, w, n_max, loc, sl, mapFn, henv, rfl, by omega, by omega, hrep, hv,
+      hfp_res.symm ▸ fpOfSaltOpt_lt c U n_max salt _ θ.2,
+      (two_pow_valLaneBitsWhp n_max).symm ▸ by omega⟩
 
 /-- Inner loop inserting local coordinates into live slice `3 * b`. -/
 @[irreducible] def buildBktSliceLoopProg :
@@ -324,73 +370,11 @@ private theorem realizes_buildBktSliceLoop :
   unfold buildBktSliceLoopProg
   exact Realizes.iterate₀
     (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × (HealRt × HashRt)) × (ℕ × ℕ)))
-    (WordEncoding.encode (α := ℕ))
-    realizes_buildBktSliceStep
-    memoryCost_buildBktSliceStep_pos
-
-private theorem buildBktSliceStep_transition {c U V w n_max base b salt l : ℕ}
-    {θ : SeedWhp c U n_max} {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hb : b < numBucketsWhp n_max)
-    (hl : l < totalLocalCoordsWhp n_max)
-    (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
-    (hrep : BTreeSliceMemRep base c U V w n_max (3 * b) sl s.mem)
-    (hv : ValidWhpSlice n_max l sl mapFn) :
-    let cp := mkWhpCoreParams c U V w n_max
-    let rt := mkHealRt c U V w n_max base
-    let hrt := mkHashRt c U w n_max base
-    let p1 := buildBktSliceStepProg ((((cp, base), (rt, hrt)), (b, salt)), l)
-    let s' := (Memory.spec 0).clientState s p1
-    (Memory.spec 0).clientResult s p1 = l + 1 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s p1 ∧
-    SeedWhpMemRep base c U w n_max θ s'.mem ∧
-    (∃ sl' mapFn',
-      BTreeSliceMemRep base c U V w n_max (3 * b) sl' s'.mem ∧
-      ValidWhpSlice n_max (l + 1) sl' mapFn') ∧
-    (∀ sIdx < 3 * numBucketsWhp n_max, sIdx ≠ 3 * b → ∀ sl₂,
-      BTreeSliceMemRep base c U V w n_max sIdx sl₂ s.mem →
-      BTreeSliceMemRep base c U V w n_max sIdx sl₂ s'.mem) := by
-  have hw := henv.2.1
-  have hth := henv.2.2.2.1
-  have htot3 := @totalLocalCoordsWhp_le_three_mul n_max
-  have hq_bm : offQuotWhp c w n_max ≤ offBktMeta c U V w n_max := by wram_omega
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
-  obtain ⟨hrq_st, _, hrq_vp⟩ := readHealSlotQuotProg_spec (b := b) (loc := l) henv hb (s := s)
-  let qv := (Memory.spec 0).clientResult s
-    (readHealSlotQuotProg
-      ((mkHealRt c U V w n_max base, (offQuotWhp c w n_max, quotBitsWhp U n_max)), (b, l)))
-  obtain ⟨hfp_st, hfp_res, _, hfp_vp⟩ := fpOfQuotRtProg_spec (salt := salt) (b := b) (q := qv)
-    henv hseed (s := s)
-  let fpv := (Memory.spec 0).clientResult s
-    (fpOfQuotRtProg (((mkHashRt c U w n_max base, salt), b), qv))
-  have hfp_lt : fpv < 2 ^ fpBitsWhp n_max := by
-    dsimp only [fpv]; rw [hfp_res]; exact fpOfSaltOpt_lt c U n_max salt _ θ.2
-  have hl_val : l < 2 ^ valLaneBitsWhp n_max := by rw [two_pow_valLaneBitsWhp]; omega
-  obtain ⟨_, _, hbi_vp, hr', hv', hoth', _, hout'⟩ := btreeInsertGenProg_spec (sIdx := 3 * b)
-    (insCount := l) (q := fpv) (val := l) henv (by omega) (by omega) hrep hv hfp_lt hl_val
-  set s1 := (Memory.spec 0).clientState s
-    (btreeInsertGenProg ((((mkWhpCoreParams c U V w n_max, base), 3 * b), fpv), l))
-  have hstep : StepSpec w (base + largeSpaceWhp c U V w n_max) s
-      (buildBktSliceStepProg
-        ((((mkWhpCoreParams c U V w n_max, base),
-           (mkHealRt c U V w n_max base, mkHashRt c U w n_max base)), (b, salt)), l))
-      s1 (l + 1) := by
-    unfold buildBktSliceStepProg
-    simp only [pure_bind, wp_large_offQuot hth, wp_large_quotBits hth]
-    refine (StepSpec.read hbase_lt).bind ?_
-    refine StepSpec.bind ⟨hrq_st, rfl, hrq_vp⟩ ?_
-    refine StepSpec.bind ⟨hfp_st, rfl, hfp_vp⟩ ?_
-    exact StepSpec.bind ⟨rfl, rfl, hbi_vp⟩ (StepSpec.pure _ _)
-  dsimp only
-  rw [hstep.state_eq, hstep.result_eq]
-  exact ⟨rfl, hstep.valid,
-    SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hout' a (Or.inl (by omega))).symm) hseed,
-    ⟨_, _, hr', hv'⟩, hoth'⟩
+    (WordEncoding.encode (α := ℕ)) realizes_buildBktSliceStep memoryCost_buildBktSliceStep_pos
 
 private theorem buildBktSliceLoop_safe_and_frame {c U V w n_max base b salt : ℕ}
     {θ : SeedWhp c U n_max}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hb : b < numBucketsWhp n_max) :
+    (henv : WhpLargeEnv c U V w n_max w base) (hb : b < numBucketsWhp n_max) :
     let cp := mkWhpCoreParams c U V w n_max
     let rt := mkHealRt c U V w n_max base
     let hrt := mkHashRt c U w n_max base
@@ -407,6 +391,11 @@ private theorem buildBktSliceLoop_safe_and_frame {c U V w n_max base b salt : �
         BTreeSliceMemRep base c U V w n_max sIdx sl₂ s.mem →
         BTreeSliceMemRep base c U V w n_max sIdx sl₂ s'.mem) := by
   intro cp rt hrt rem s hle hseed hrep
+  have hw := henv.2.1
+  have hth := henv.2.2.2.1
+  have htot3 := @totalLocalCoordsWhp_le_three_mul n_max
+  have hq_bm : offQuotWhp c w n_max ≤ offBktMeta c U V w n_max := by wram_omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   unfold buildBktSliceLoopProg
   obtain ⟨hsafe, -, -, hseed', -, hoth'⟩ := validProg_iterate_of_inv (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (body := buildBktSliceStepProg)
@@ -420,13 +409,35 @@ private theorem buildBktSliceLoop_safe_and_frame {c U V w n_max base b salt : �
         BTreeSliceMemRep base c U V w n_max sIdx sl₂ t.mem)
     (fun k hk l t ⟨hl, hseed, ⟨sl, mf, hrep, hv⟩, hoth⟩ => by
       have hl_lt : l < totalLocalCoordsWhp n_max := by omega
-      obtain ⟨hres1, hvp1, hseed1, hrep1, hoth1⟩ :=
-        buildBktSliceStep_transition (salt := salt) henv hb hl_lt hseed hrep hv
+      obtain ⟨hrq_st, _, hrq_vp⟩ := readHealSlotQuotProg_spec (b := b) (loc := l) henv hb (s := t)
+      let qv := (Memory.spec 0).clientResult t
+        (readHealSlotQuotProg ((rt, (offQuotWhp c w n_max, quotBitsWhp U n_max)), (b, l)))
+      obtain ⟨hfp_st, hfp_res, _, hfp_vp⟩ := fpOfQuotRtProg_spec (salt := salt) (b := b) (q := qv)
+        henv hseed (s := t)
+      let fpv := (Memory.spec 0).clientResult t (fpOfQuotRtProg (((hrt, salt), b), qv))
+      obtain ⟨_, _, hbi_vp, hr', hv', hoth', _, hout'⟩ := btreeInsertGenProg_spec (sIdx := 3 * b)
+        (insCount := l) (q := fpv) (val := l) henv (by omega) (by omega) hrep hv
+        (by
+          dsimp only [fpv]
+          rw [hfp_res]
+          exact fpOfSaltOpt_lt c U n_max salt _ θ.2)
+        ((two_pow_valLaneBitsWhp n_max).symm ▸ by omega)
+      have hstep : StepSpec w (base + largeSpaceWhp c U V w n_max) t
+          (buildBktSliceStepProg ((((cp, base), (rt, hrt)), (b, salt)), l))
+          ((Memory.spec 0).clientState t (btreeInsertGenProg ((((cp, base), 3 * b), fpv), l)))
+          (l + 1) := by
+        unfold buildBktSliceStepProg
+        simp only [pure_bind, cp, wp_large_offQuot hth, wp_large_quotBits hth]
+        exact (StepSpec.read hbase_lt).bind (StepSpec.bind ⟨hrq_st, rfl, hrq_vp⟩
+          (StepSpec.bind ⟨hfp_st, rfl, hfp_vp⟩
+            (StepSpec.bind ⟨rfl, rfl, hbi_vp⟩ (StepSpec.pure _ _))))
       refine ⟨⟨c, U, V, w, n_max, θ, sl, mf, henv, rfl, rfl, rfl, hseed, hb, hl_lt, hrep, hv⟩,
-        hvp1, ?_⟩
-      rw [hres1]
-      exact ⟨by omega, hseed1, hrep1, fun sIdx hsIdx hne sl₂ hr₂ =>
-        hoth1 sIdx hsIdx hne sl₂ (hoth sIdx hsIdx hne sl₂ hr₂)⟩)
+        hstep.valid, ?_⟩
+      rw [hstep.state_eq, hstep.result_eq]
+      exact ⟨by omega,
+        SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hout' a (Or.inl (by omega))).symm) hseed,
+        ⟨_, _, hr', hv'⟩, fun sIdx hsIdx hne sl₂ hr₂ =>
+          hoth' sIdx hsIdx hne sl₂ (hoth sIdx hsIdx hne sl₂ hr₂)⟩)
     ⟨rfl, hseed, ⟨_, _, hrep, validWhpSlice_zero _ 0 _⟩, fun _ _ _ _ hr => hr⟩
   exact ⟨hsafe, hseed', hoth'⟩
 
@@ -610,34 +621,66 @@ private theorem memoryCost_buildAllBucketsOuterStep_pos
 private theorem realizes_buildAllBucketsOuterStep :
     Realizes .exact buildAllBucketsOuterStepProg
       (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × (HealRt × HashRt)) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      BuildAllBucketsOuterPre
-      (fun _ _ => 0) := by
-  unfold buildAllBucketsOuterStepProg
-  have hrp := realizes_readPackedGen
-  have hbs := realizes_buildBktSliceLoop
+      (WordEncoding.encode (α := ℕ)) BuildAllBucketsOuterPre (fun _ _ => 0) := by
+  let D := ((WhpCoreParams × ℕ) × (HealRt × HashRt)) × ℕ
+  let wD1 : Wire (Prod.fst : D × ℕ → D) := Wire.fst
+  let wD2 := wD1.liftFst (β := ℕ)
+  let wD3 := wD2.liftFst (β := ℕ)
+  let wD4 := wD3.liftFst (β := ℕ)
+  let wD6 := (wD4.liftFst (β := ℕ)).liftFst (β := ℕ)
+  let E5 := ((((D × ℕ) × ℕ) × ℕ) × ℕ) × ℕ
+  let wE5 : Wire (fun e : E5 => e) := Wire.id
+  let wE6 : Wire (Prod.fst : E5 × ℕ → E5) := Wire.fst
+  let wE7 := wE6.liftFst (β := ℕ)
+  let hAll := (((Wire.snd (α := (WhpCoreParams × ℕ) × (HealRt × HashRt)) (β := ℕ)).addConst 1).bind₀
+    ((readHeal wD1.projFst.projSnd.projFst
+      wD1.projFst.projSnd.projFst.projSnd.projSnd.projFst.projSnd
+      wD1.projFst.projSnd.projFst.projSnd.projFst.projFst wD1.projSnd).bind₀
+    ((readHeal wD2.projFst.projSnd.projFst
+      wD2.projFst.projSnd.projFst.projSnd.projSnd.projFst.projSnd
+      wD2.projFst.projSnd.projFst.projSnd.projFst.projFst Wire.snd.liftFst).bind₀
+    ((Wire.pureConstMulAddConst 16 1 (by decide) wD3.projSnd).bind₀
+    ((readHeal wD4.projFst.projSnd.projFst
+      wD4.projFst.projSnd.projFst.projSnd.projSnd.projFst.projFst
+      wD4.projFst.projSnd.projFst.projSnd.projFst.projFst Wire.snd).bind₀
+    (Wire.branchLe wE5.projFst.projFst.projFst.projSnd wE5.projFst.projFst.projSnd
+      ((Wire.pureSub wE5.projFst.projFst.projSnd wE5.projFst.projFst.projFst.projSnd).bind₀
+        (Wire.branchLe Wire.snd wD6.projFst.projSnd.projFst.projFst.projSnd.projSnd.projFst
+          (Wire.bindConst 0
+            ((((((wE7.projFst.projFst.projFst.projFst.projFst.projFst.prod
+              (wE7.projFst.projFst.projFst.projFst.projFst.projSnd.prod wE7.projSnd)).prod
+              Wire.snd).prod Wire.snd.liftFst).realizes realizes_buildBktSliceLoop).bind₀
+              (Wire.snd.liftFst.liftFst.liftFst.liftFst.liftFst.liftFst.liftFst.pureWire))))
+          wE6.projFst.projFst.projFst.projFst.projSnd.pureWire))
+      wE5.projFst.projFst.projFst.projFst.projSnd.pureWire)))))).congr
+      (p' := buildAllBucketsOuterStepProg) fun ⟨⟨⟨_, _⟩, _, _⟩, _⟩ => by
+    rw [buildAllBucketsOuterStepProg.eq_1]
+    rfl
+  refine hAll.consequence (fun w ⟨⟨⟨cp, base⟩, rt, hrt⟩, b⟩ s _ _ h => ?_) (fun _ _ => le_rfl)
+  obtain ⟨c, U, V, w₀, n_max, θ, henv, rfl, rfl, rfl, hseed, hb_lt, hz_rem⟩ := h
+  obtain rfl := henv.2.2.1
+  obtain ⟨hM_lt, h16M, _, _, _, _, _, hgk⟩ := hl_bounds henv
+  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize
-  all_goals (
-    rcases d with ⟨⟨⟨cp, base⟩, rt, hrt⟩, b⟩
-    dsimp only [BuildAllBucketsOuterPre] at h
-    obtain ⟨c, U, V, w₀, n_max, θ, henv, rfl, rfl, rfl, hseed, hb_lt, hz_rem⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    obtain ⟨hM_lt, h16M, _, _, _, _, _, hgk⟩ := hl_bounds henv
-    have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-    have hrep3b : BTreeSliceMemRep base c U V w n_max (3 * b) zeroBTreeSlice s.mem :=
-      hz_rem (3 * b) (by omega) (by omega)
-    dsimp only [mkHealRt, hlBase, hlW, hlM, hlTotalLoc, hlGBits, hlOffBm, hlOffFb] at *
-    simp only [hcs] at *
-    first
-    | exact henv.fits_const (by decide)
-    | omega
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact to_true_exists (henv.packed_safe_of_le hgk (idx := b) (by omega) hseg.2.2.2.2.2.1)
-    | exact to_true_exists (henv.packed_safe_of_le hgk (idx := b + 1) (by omega) hseg.2.2.2.2.2.1)
-    | exact to_true_exists (henv.bktMeta_safe (idx := 16 * b + 1) (by omega))
-    | exact (buildBktSliceLoop_safe_and_frame henv hb_lt _ s (by omega) hseed hrep3b).1
-  )
+  have hst_p : ∀ (x : ℕ) s', (Memory.spec 0).clientState s' (pure x) = s' := fun _ _ => rfl
+  dsimp only [D, E5, hAll, mkHealRt, hlBase, hlW, hlM, hlTotalLoc, hlGBits, hlOffBm, hlOffFb] at *
+  simp only [hcs, hst_p, clientResult_pure_whp]
+  refine ⟨henv.fits_of_le_n_max (by omega),
+    to_true_exists (henv.packed_safe_of_le hgk (idx := b) (by omega) hseg.2.2.2.2.2.1),
+    to_true_exists (henv.packed_safe_of_le hgk (idx := b + 1) (by omega) hseg.2.2.2.2.2.1),
+    henv.fits_of_le_n_max (by omega),
+    to_true_exists (henv.bktMeta_safe (idx := 16 * b + 1) (by omega)), ?_⟩
+  split
+  · rename_i hle
+    refine ⟨⟨hle, Nat.lt_of_lt_of_le (readPacked_lt _ _ _ _ _)
+      (Nat.pow_le_pow_right (by decide) hgk)⟩, ?_⟩
+    split
+    · rename_i hcnt
+      exact ⟨henv.fits_const (by decide),
+        (buildBktSliceLoop_safe_and_frame henv hb_lt _ s hcnt hseed
+          (hz_rem (3 * b) (by omega) (by omega))).1, trivial⟩
+    · trivial
+  · trivial
 
 /-- Outer bucket loop rebuilding all `M` live SWAR B+-tree slices `3 * b`. -/
 @[irreducible] def buildAllBucketsOuterLoopProg :
@@ -655,14 +698,12 @@ theorem realizes_buildAllBucketsOuterLoop :
   unfold buildAllBucketsOuterLoopProg
   exact Realizes.iterate₀
     (WordEncoding.encode (α := (WhpCoreParams × ℕ) × (HealRt × HashRt)))
-    (WordEncoding.encode (α := ℕ))
-    realizes_buildAllBucketsOuterStep
+    (WordEncoding.encode (α := ℕ)) realizes_buildAllBucketsOuterStep
     memoryCost_buildAllBucketsOuterStep_pos
 
 /-- Loop-safety invariant for `buildAllBucketsOuterLoopProg`. -/
 theorem buildAllBucketsOuterLoop_safe {c U V w n_max base : ℕ}
-    {θ : SeedWhp c U n_max}
-    (henv : WhpLargeEnv c U V w n_max w base) :
+    {θ : SeedWhp c U n_max} (henv : WhpLargeEnv c U V w n_max w base) :
     let cp := mkWhpCoreParams c U V w n_max
     let rt := mkHealRt c U V w n_max base
     let hrt := mkHashRt c U w n_max base
@@ -678,54 +719,46 @@ theorem buildAllBucketsOuterLoop_safe {c U V w n_max base : ℕ}
     (fun j b t => b + j ≤ numBucketsWhp n_max ∧ SeedWhpMemRep base c U w n_max θ t.mem ∧
       ∀ sIdx < 3 * numBucketsWhp n_max, b ≤ sIdx / 3 →
         BTreeSliceMemRep base c U V w n_max sIdx zeroBTreeSlice t.mem)
-    (fun j b t h => ?_) ⟨hle, hseed, hz_rem⟩
-  obtain ⟨hle, hseed, hz_rem⟩ := h
+    (fun j b t ⟨hle, hseed, hz_rem⟩ => ?_) ⟨hle, hseed, hz_rem⟩
   have hb_lt : b < numBucketsWhp n_max := by omega
   refine ⟨⟨c, U, V, w, n_max, θ, henv, rfl, rfl, rfl, hseed, hb_lt, hz_rem⟩, ?_⟩
   set p1 := buildAllBucketsOuterStepProg (((cp, base), (rt, hrt)), b)
   set lo := readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem b
   set hi := readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem (b + 1)
-  set salt := readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w t.mem
-    (16 * b + 1)
+  set salt :=
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w t.mem (16 * b + 1)
   have hr1 : (Memory.spec 0).clientResult t p1 = b + 1 := by
     dsimp only [p1]; unfold buildAllBucketsOuterStepProg; dsimp only [readPackedGenProg]
     simp only [pure_bind]
-    rw [clientResult_bind, clientState_readPackedProg,
-      clientResult_bind, clientState_readPackedProg,
-      clientResult_bind, clientState_readPackedProg]
-    split_ifs
-    · rw [clientResult_bind]; rfl
-    · rfl
-    · rfl
-  rw [hr1]
-  by_cases hcond : lo ≤ hi ∧ hi - lo ≤ totalLocalCoordsWhp n_max
-  · have hs1_eq : (Memory.spec 0).clientState t p1 =
-        (Memory.spec 0).clientState t
-          (buildBktSliceLoopProg (((((cp, base), (rt, hrt)), (b, salt)), 0), hi - lo)) := by
-      dsimp only [p1]; unfold buildAllBucketsOuterStepProg
-      simp only [rt, mkHealRt, hlBase, hlW, hlTotalLoc, hlGBits, hlOffBm, hlOffFb,
-        readPackedGenProg, pure_bind]
-      rw [clientState_bind, clientState_readPackedProg, clientResult_readPackedProg,
-        clientState_bind, clientState_readPackedProg, clientResult_readPackedProg,
-        clientState_bind, clientState_readPackedProg, clientResult_readPackedProg,
-        ite_eq_left hcond.1, ite_eq_left hcond.2, clientState_bind]
-      rfl
-    rw [hs1_eq]
-    obtain ⟨_, hseed_f, hoth_f⟩ := buildBktSliceLoop_safe_and_frame (salt := salt) henv hb_lt
-      (hi - lo) t hcond.2 hseed (hz_rem (3 * b) (by omega) (by omega))
-    exact ⟨by omega, hseed_f, fun sIdx hsIdx hge =>
-      hoth_f sIdx hsIdx (by omega) zeroBTreeSlice (hz_rem sIdx hsIdx (by omega))⟩
-  · have hs1_eq : (Memory.spec 0).clientState t p1 = t := by
-      dsimp only [p1]; unfold buildAllBucketsOuterStepProg
-      simp only [rt, mkHealRt, hlBase, hlW, hlTotalLoc, hlGBits, hlOffBm, hlOffFb,
-        readPackedGenProg, pure_bind]
-      rw [clientState_bind, clientState_readPackedProg, clientResult_readPackedProg,
-        clientState_bind, clientState_readPackedProg, clientResult_readPackedProg,
-        clientState_bind, clientState_readPackedProg, clientResult_readPackedProg]
-      by_cases h1 : lo ≤ hi
-      · rw [ite_eq_left h1, ite_eq_right (fun h2 => hcond ⟨h1, h2⟩)]; rfl
-      · rw [ite_eq_right h1]; rfl
-    rw [hs1_eq]
+    rw [clientResult_bind, clientState_readPackedProg, clientResult_bind,
+      clientState_readPackedProg, clientResult_bind, clientState_readPackedProg]
+    split_ifs <;> (try rw [clientResult_bind]) <;> rfl
+  have hs1_base : (Memory.spec 0).clientState t p1 =
+      (Memory.spec 0).clientState t
+        (if lo ≤ hi then
+          if hi - lo ≤ totalLocalCoordsWhp n_max then
+            buildBktSliceLoopProg (((((cp, base), (rt, hrt)), (b, salt)), 0), hi - lo) >>= fun _ =>
+              pure (b + 1)
+          else pure (b + 1)
+        else pure (b + 1)) := by
+    dsimp only [p1]; unfold buildAllBucketsOuterStepProg
+    simp only [rt, mkHealRt, hlBase, hlW, hlTotalLoc, hlGBits, hlOffBm, hlOffFb,
+      readPackedGenProg, pure_bind]
+    rw [clientState_bind, clientState_readPackedProg, clientResult_readPackedProg,
+      clientState_bind, clientState_readPackedProg, clientResult_readPackedProg,
+      clientState_bind, clientState_readPackedProg, clientResult_readPackedProg]
+  rw [hr1, hs1_base]
+  by_cases h1 : lo ≤ hi
+  · rw [ite_eq_left h1]
+    by_cases h2 : hi - lo ≤ totalLocalCoordsWhp n_max
+    · rw [ite_eq_left h2, clientState_bind]
+      obtain ⟨_, hseed_f, hoth_f⟩ := buildBktSliceLoop_safe_and_frame (salt := salt) henv hb_lt
+        (hi - lo) t h2 hseed (hz_rem (3 * b) (by omega) (by omega))
+      exact ⟨by omega, hseed_f, fun sIdx hsIdx hge =>
+        hoth_f sIdx hsIdx (by omega) zeroBTreeSlice (hz_rem sIdx hsIdx (by omega))⟩
+    · rw [ite_eq_right h2]
+      exact ⟨by omega, hseed, fun sIdx hsIdx hge => hz_rem sIdx hsIdx (by omega)⟩
+  · rw [ite_eq_right h1]
     exact ⟨by omega, hseed, fun sIdx hsIdx hge => hz_rem sIdx hsIdx (by omega)⟩
 
 /-- Exact memory specification of `buildAllBucketsOuterLoopProg`. -/
@@ -847,28 +880,19 @@ theorem buildAllBucketsOuterLoop_spec {c U V w n_max base : ℕ}
         hin_out, hin_fr.trans hfr⟩
       by_cases heq3 : sIdx = 3 * j
       · subst heq3
-        have hlt1 : (3 * j) / 3 < j + 1 := by omega
-        rw [ite_eq_left hlt1]
+        rw [ite_eq_left (show (3 * j) / 3 < j + 1 by omega)]
         dsimp only [targetSlice]
-        have hd : (3 * j) / 3 = j := by omega
-        have hm : (3 * j) % 3 = 0 := by omega
-        rw [hd, hm, ite_eq_left ⟨hb_lt, rfl⟩]
+        rw [show (3 * j) / 3 = j by omega, show (3 * j) % 3 = 0 by omega,
+          ite_eq_left ⟨hb_lt, rfl⟩]
         exact hin_rep
       · have hp := hin_oth sIdx hsIdx heq3 _ (hprev sIdx hsIdx)
         by_cases hlt0 : sIdx / 3 < j
-        · have hlt1 : sIdx / 3 < j + 1 := by omega
-          rw [ite_eq_left hlt0] at hp; rw [ite_eq_left hlt1]; exact hp
-        · by_cases hlt1 : sIdx / 3 < j + 1
-          · have hdb : sIdx / 3 = j := by omega
-            have hmr : sIdx % 3 ≠ 0 := by omega
-            rw [ite_eq_right hlt0] at hp
-            rw [ite_eq_left hlt1]
-            dsimp only [targetSlice]
-            rw [hdb, ite_eq_right (fun h => hmr h.2)]
-            exact hp
-          · rw [ite_eq_right hlt0] at hp
-            rw [ite_eq_right hlt1]
-            exact hp)
+        · rw [ite_eq_left hlt0] at hp; rwa [ite_eq_left (by omega)]
+        · rw [ite_eq_right hlt0] at hp
+          by_cases hlt1 : sIdx / 3 < j + 1
+          · rw [ite_eq_left hlt1]; dsimp only [targetSlice]
+            rwa [show sIdx / 3 = j by omega, ite_eq_right (fun h => by omega)]
+          · rwa [ite_eq_right hlt1])
     ⟨rfl, hprev, hsalt, hout, rfl⟩
   rw [hj_eq] at hrep'
   exact ⟨hfr', hvp, hrep', hsalt', hout'⟩

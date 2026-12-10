@@ -14,8 +14,8 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Classes.Counting.Space
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
 # `BQP ⊆ AWPP ⊆ PP`
@@ -65,84 +65,52 @@ namespace Cslib.Quantum
 
 open Turing.MultiTapeTM
 
-/-- Quantum path-simulation state `(reg, path, phase)`. -/
-private structure PathState where
-  /-- Current qubit register bitstring. -/
-  reg : List Bool
-  /-- Remaining unread Hadamard path bits. -/
-  path : List Bool
-  /-- Accumulated sign bit (`true` for `-1`). -/
-  phase : Bool
-
-/-- Encoding of `PathState` matching `encProd encBits (encProd encBits encBool)`. -/
-private enc_structure encPathState : PathState where
-  reg : encBits, path : encBits, phase : encBool
-
-/-- Unpacked Hadamard/Toffoli gate code `(isHadamard, target, controls)`. -/
-private structure GateFields where
-  /-- Whether this gate is a Hadamard (`true`) or Toffoli (`false`) gate. -/
-  isHadamard : Bool
-  /-- Target wire index (unary). -/
-  target : ℕ
-  /-- Control wire indices (unary list). -/
-  controls : List ℕ
-
-/-- Encoding of `GateFields` matching `encGateCode`. -/
-private enc_structure encGateFields : GateFields where
-  isHadamard : encBool, target : encUnary, controls : (encList encUnary)
-
-/-- Input `(state, gate)` to one path simulation step. -/
-private structure PathStepIn where
-  /-- Current simulation state. -/
-  state : PathState
-  /-- Next gate to apply. -/
-  gate : GateFields
-
-/-- Encoding of `PathStepIn` matching
-`encProd (encProd encBits (encProd encBits encBool)) encGateCode`. -/
-private enc_structure encPathStepIn : PathStepIn where
-  state : encPathState, gate : encGateFields
-
-/-- One simulation step on `PathState` and `GateFields`, written with polynomial-time list
-operations. -/
-private def pathStepStruct (st : PathState) (g : GateFields) : PathState :=
-  if g.isHadamard then
-    ⟨if g.target < st.reg.length then
-        st.reg.take g.target ++ st.path.headD false :: st.reg.drop (g.target + 1) else st.reg,
-      st.path.tail, st.phase ^^ (st.reg.getD g.target false && st.path.headD false)⟩
-  else
-    ⟨if g.target < st.reg.length then
-        st.reg.take g.target ++
-          (st.reg.getD g.target false ^^ g.controls.all fun c => st.reg.getD c false) ::
-            st.reg.drop (g.target + 1) else st.reg,
-      st.path, st.phase⟩
-
-private theorem pathStep_eq_struct (st : List Bool × List Bool × Bool) (g : GateCode) :
-    let r := pathStepStruct ⟨st.1, st.2.1, st.2.2⟩ ⟨g.1, g.2.1, g.2.2⟩
-    pathStep st g = (r.reg, r.path, r.phase) := by
-  obtain ⟨s, π, σ⟩ := st
-  obtain ⟨_ | _, t, cs⟩ := g <;>
-    simp only [pathStep, pathStepStruct, List.set_eq_take_append_cons_drop] <;> rfl
-
-private theorem computableInPolyTime_pathStep_struct :
-    ComputableInPolyTime (fun p : PathStepIn => pathStepStruct p.state p.gate)
-      encPathStepIn encPathState := by
-  polytime [pathStepStruct]
-
 /-- **The path simulation step runs in polynomial time**, with the register and the unread path
 as raw bit strings. -/
 theorem computableInPolyTime_pathStep :
     ComputableInPolyTime (fun p : (List Bool × List Bool × Bool) × GateCode => pathStep p.1 p.2)
       (encProd (encProd encBits (encProd encBits encBool)) encGateCode)
       (encProd encBits (encProd encBits encBool)) := by
-  have h := computableInPolyTime_pathStep_struct.comp
-    (by fun_prop : ComputableInPolyTime
-      (fun p : (List Bool × List Bool × Bool) × GateCode =>
-        (⟨⟨p.1.1, p.1.2.1, p.1.2.2⟩, ⟨p.2.1, p.2.2.1, p.2.2.2⟩⟩ : PathStepIn))
-      (encProd (encProd encBits (encProd encBits encBool)) encGateCode) encPathStepIn)
-  exact h.of_enc_eq fun p => by
-    rw [pathStep_eq_struct]
-    rfl
+  let encIn := encProd (encProd encBits (encProd encBits encBool)) encGateCode
+  let hst : ComputableInPolyTime (fun p : (List Bool × List Bool × Bool) × GateCode => p.1)
+      encIn (encProd encBits (encProd encBits encBool)) := .fst _ _
+  let hgate : ComputableInPolyTime (fun p : (List Bool × List Bool × Bool) × GateCode => p.2)
+      encIn encGateCode := .snd _ _
+  let hreg := hst.fst'
+  let hpath := hst.snd'.fst'
+  let hphase := hst.snd'.snd'
+  let hisH := hgate.fst'
+  let htgt := hgate.snd'.fst'
+  let hctrls := hgate.snd'.snd'
+  let hlt := ComputableInPolyTime.unary_lt' htgt (ComputableInPolyTime.length_bits_comp hreg)
+  let htake := ComputableInPolyTime.bitsTakeWithInput hreg htgt
+  let hdrop := ComputableInPolyTime.bitsDropWithInput hreg
+    (ComputableInPolyTime.unary_add' htgt (.const 1))
+  let hhead : ComputableInPolyTime
+      (fun p : (List Bool × List Bool × Bool) × GateCode => p.1.2.1.headD false) encIn encBool :=
+    (ComputableInPolyTime.bitsGetDWithInput hpath (.const 0) false).of_enc_eq fun p => by
+      cases p.1.2.1 <;> rfl
+  let htail : ComputableInPolyTime
+      (fun p : (List Bool × List Bool × Bool) × GateCode => p.1.2.1.tail) encIn encBits :=
+    (ComputableInPolyTime.bitsDropWithInput hpath (.const 1)).of_enc_eq fun p => by
+      cases p.1.2.1 <;> rfl
+  let hregTgt := ComputableInPolyTime.bitsGetDWithInput hreg htgt false
+  let hxor : ComputableInPolyTime (fun q : Bool × Bool => q.1 ^^ q.2)
+      (encProd encBool encBool) encBool := .of_finite _
+  let hand : ComputableInPolyTime (fun q : Bool × Bool => q.1 && q.2)
+      (encProd encBool encBool) encBool := .of_finite _
+  let hregH := ComputableInPolyTime.ite_decide hlt
+    (ComputableInPolyTime.bitsAppend htake (ComputableInPolyTime.bitsCons hhead hdrop)) hreg
+  let hphaseH := hxor.comp (hphase.prod (hand.comp (hregTgt.prod hhead)))
+  let hallCtrls := ComputableInPolyTime.allWith
+    (ComputableInPolyTime.bitsGetDWithInput (.fst _ _) (.snd _ _) false) hreg hctrls
+  let hregT := ComputableInPolyTime.ite_decide hlt
+    (ComputableInPolyTime.bitsAppend htake
+      (ComputableInPolyTime.bitsCons (hxor.comp (hregTgt.prod hallCtrls)) hdrop)) hreg
+  refine (ComputableInPolyTime.ite hisH (hregH.prod (htail.prod hphaseH))
+    (hregT.prod (hpath.prod hphase))).of_enc_eq fun p => ?_
+  rcases p with ⟨⟨s, π, σ⟩, ⟨_ | _, t, cs⟩⟩ <;>
+    simp only [pathStep, List.set_eq_take_append_cons_drop] <;> rfl
 
 /-- A simulation step never lengthens the encoded state. -/
 private theorem length_encProd_pathStep (st : List Bool × List Bool × Bool) (g : GateCode) :
@@ -178,25 +146,48 @@ theorem onesPairGap_mem_GapP (S : List ℕ) {gs : α → List GateCode} {X X' : 
     (fun a => onesPairGap S (gs a) (X a) (X' a)) ∈ GapP enc := by
   let h : α → ℕ := fun a => hadamardCount (gs a)
   have hh : ComputableInPolyTime h enc encUnary := by
-    simp only [h, hadamardCount_eq_countP]; fun_prop
+    simp only [h, hadamardCount_eq_countP]
+    exact ComputableInPolyTime.countPWithInput hgs (ComputableInPolyTime.fst' (.snd _ _))
   -- the simulations along the two paths of a pair
+  let encPair := encProd (encProd enc encBits) encBits
+  let hp1 : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.1) encPair enc :=
+    .fst' (.fst _ _)
+  let hgs' := hgs.comp hp1
   let run₁ : (α × List Bool) × List Bool → List Bool × List Bool × Bool := fun p =>
     (gs p.1.1).foldl pathStep (X p.1.1, p.1.2, false)
   let run₂ : (α × List Bool) × List Bool → List Bool × List Bool × Bool := fun p =>
     (gs p.1.1).foldl pathStep (X' p.1.1, p.2, false)
-  have hrun₁ : ComputableInPolyTime run₁ (encProd (encProd enc encBits) encBits)
-      (encProd encBits (encProd encBits encBool)) :=
-    computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)
-  have hrun₂ : ComputableInPolyTime run₂ (encProd (encProd enc encBits) encBits)
-      (encProd encBits (encProd encBits encBool)) :=
-    computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)
+  have hrun₁ : ComputableInPolyTime run₁ encPair (encProd encBits (encProd encBits encBool)) :=
+    computableInPolyTime_foldl_pathStep hgs'
+      ((hX.comp hp1).prod ((ComputableInPolyTime.snd' (.fst _ _)).prod (.const false)))
+  have hrun₂ : ComputableInPolyTime run₂ encPair (encProd encBits (encProd encBits encBool)) :=
+    computableInPolyTime_foldl_pathStep hgs'
+      ((hX'.comp hp1).prod ((ComputableInPolyTime.snd _ _).prod (.const false)))
   let T : (α × List Bool) × List Bool → ℤ := fun p =>
     if (run₁ p).1 = (run₂ p).1 ∧ (S.all fun i => (run₁ p).1.getD i false) = true then
       (if (run₁ p).2.2 ^^ (run₂ p).2.2 then -1 else 1) else 0
-  have hT : T ∈ GapP (encProd (encProd enc encBits) encBits) :=
-    mem_GapP_of_polyTime (by polytime [T])
+  have hcond : ComputableInPolyTime
+      (fun p => decide ((run₁ p).1 = (run₂ p).1 ∧ (S.all fun i => (run₁ p).1.getD i false) = true))
+      encPair encBool := by
+    have heq := ComputableInPolyTime.decide_eq' hrun₁.fst' hrun₂.fst'
+    have hall : ComputableInPolyTime (fun p => S.all fun i => (run₁ p).1.getD i false)
+        encPair encBool :=
+      .allConst S fun i _ => .bitsGetDWithInput hrun₁.fst' (.const i) false
+    have hboth : ComputableInPolyTime
+        (fun p => decide ((run₁ p).1 = (run₂ p).1) && S.all fun i => (run₁ p).1.getD i false)
+        encPair encBool :=
+      (ComputableInPolyTime.of_finite fun q : Bool × Bool => q.1 && q.2).comp (heq.prod hall)
+    exact hboth.of_enc_eq fun p => congrArg encBool <| by
+      by_cases h1 : (run₁ p).1 = (run₂ p).1 <;>
+        cases h2 : S.all (fun i => (run₁ p).1.getD i false) <;> simp [h1]
+  have hsign : ComputableInPolyTime
+      (fun p => if (run₁ p).2.2 ^^ (run₂ p).2.2 then (-1 : ℤ) else 1) encPair encIntBin :=
+    (ComputableInPolyTime.of_finite fun q : Bool × Bool => if q.1 ^^ q.2 then (-1 : ℤ) else 1).comp
+      (hrun₁.snd'.snd'.prod hrun₂.snd'.snd')
+  have hT : T ∈ GapP encPair :=
+    mem_GapP_of_polyTime (.ite_decide hcond hsign (.const 0))
   convert GapP.sum_bits_mem (GapP.sum_bits_mem hT (r := fun p : α × List Bool => h p.1)
-    (by fun_prop)) hh using 2 with a
+    (hh.comp (.fst _ _))) hh using 2 with a
   rw [onesPairGap]
   rfl
 
@@ -204,13 +195,16 @@ theorem onesPairGap_mem_GapP (S : List ℕ) {gs : α → List GateCode} {X X' : 
 theorem onesGap_mem_GapP (F : UniformCircuitFamily) (S : List ℕ) :
     (fun a => onesGap S (F.gates (enc a).length)
       (List.ofFn (inputState (F.width (enc a).length) (enc a)))) ∈ GapP enc := by
-  have := F.computableInPolyTime_gates
-  have := F.computableInPolyTime_width
+  have hlen : ComputableInPolyTime (fun a => (enc a).length) enc encUnary :=
+    .encoding_length enc
   let X : α → List Bool := fun a =>
     enc a ++ List.replicate (F.width (enc a).length - (enc a).length) false
-  have hX : ComputableInPolyTime X enc encBits := by dsimp only [X]; fun_prop
-  convert onesPairGap_mem_GapP S (gs := fun a => F.gates (enc a).length) (by fun_prop) hX hX
-    using 2 with a
+  have hX : ComputableInPolyTime X enc encBits :=
+    .bitsAppend (.of_eq fun _ => rfl)
+      ((ComputableInPolyTime.bitsReplicate false).comp
+        (.unary_sub' (F.computableInPolyTime_width.comp hlen) hlen))
+  convert onesPairGap_mem_GapP S (gs := fun a => F.gates (enc a).length)
+    (F.computableInPolyTime_gates.comp hlen) hX hX using 2 with a
   rw [ofFn_inputState (F.le_width _), onesGap_eq_onesPairGap]
 
 /-- **The acceptance gap of a uniform family is a `GapP` function** of the instance. -/
@@ -226,8 +220,10 @@ theorem BQP_subset_AWPP : BQP enc ⊆ AWPP enc := by
   refine mem_AWPP_of_polyTime_exponent (acceptGap_mem_GapP F)
     (r := fun a => hadamardCount (F.gates (enc a).length))
     (by
-      have := F.computableInPolyTime_gates
-      simp only [hadamardCount_eq_countP]; fun_prop)
+      simp only [hadamardCount_eq_countP]
+      exact ComputableInPolyTime.countPWithInput
+        (F.computableInPolyTime_gates.comp (.encoding_length enc))
+        (ComputableInPolyTime.fst' (.snd _ _)))
     fun a => ?_
   have hp : F.acceptProb (enc a) = _ :=
     acceptProb_eq_acceptGap _ (F.wellFormed (enc a).length) (enc a)
