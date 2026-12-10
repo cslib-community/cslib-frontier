@@ -107,12 +107,17 @@ end Coins
 
 section Machines
 
-/-- Deterministic `1`-bit ideal functionality returning `some b` on every input and backdoor. -/
-private def constIdealFunc (b : Bool) : IdealFunctionality 2 Unit Bool Unit Bool where
+/-- `2`-party functionality drawing `honestCoin` only on honest party `1`, and `0` coins on party
+`0` and backdoors (used to test `i ∈ C` scoping in `isQueryBounded_routedStep`). -/
+private def party1CoinFunc (honestCoin : ProbComp Bool) :
+    IdealFunctionality 2 Unit Bool Unit Bool where
   State := Unit
   init _ _ := pure ()
-  onInput _ _ := pure (some b)
-  onBackdoor _ := pure b
+  onInput i _ := fun s =>
+    if i = 0 then pure (some true, s) else do
+      let b ← honestCoin
+      pure (some b, s)
+  onBackdoor _ := pure true
 
 /-- Biased-coin `2`-party ideal functionality drawing `inCoin` on inputs and `backCoin` on
 backdoors. -/
@@ -223,16 +228,10 @@ private theorem coinHalf_isQueryBounded : OracleComp.IsQueryBounded coinHalf 1 :
   refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) 7).bind fun _ =>
     OracleComp.IsCostBounded.pure _ 0
 
-private theorem sample_coinHalf_isQueryBounded {ιE : Type} {spec : OracleSpec ιE} :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := spec) coinHalf) 1 := by
-  rw [ProbOracleComp.sample_eq_liftLeft, OracleComp.liftLeft, OracleComp.substitute_eq_interpret]
-  exact coinHalf_isQueryBounded.interpret fun q =>
-    OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inl q)
-
-/-- Multi-step coin-plus-batching `liftNet` budget separation:
+/-- Multi-step coin-plus-batching `liftRightProgram` / `liftNet` budget separation:
 `liftNet (sample coinHalf >>= fun _ => queryNetAll [(), ()])` takes `3` total calls
-(`1` coin draw + `2` network queries via `isQueryBounded_liftNet`) but only `2` external queries
-(`0 + 2` via `isExtQueryBounded_liftNet` and `isExtQueryBounded_queryNetAll`). -/
+(`1` coin draw + `2` network queries via `Machine.isQueryBounded_liftRightProgram`) but only `2`
+external queries (`0 + 2` via `Machine.isExtQueryBounded_liftRightProgram`). -/
 example :
     OracleComp.IsQueryBounded
       (liftNet (n := 2) (In := Unit) (Out := Bool)
@@ -240,11 +239,13 @@ example :
     ProbOracleComp.IsQueryBounded
       (liftNet (n := 2) (In := Unit) (Out := Bool)
         (ProbOracleComp.sample coinHalf >>= fun _ => queryNetAll (R := Bool) [(), ()])) 2 := by
-  refine ⟨isQueryBounded_liftNet ?_, isExtQueryBounded_liftNet ?_⟩
-  · simpa using (sample_coinHalf_isQueryBounded (spec := netSpec Unit Bool)).bind fun _ =>
-      isQueryBounded_queryNetAll (R := Bool) [(), ()]
+  refine ⟨Machine.isQueryBounded_liftRightProgram (partySpec 2 Unit Bool) ?_,
+    Machine.isExtQueryBounded_liftRightProgram (partySpec 2 Unit Bool) ?_⟩
+  · simpa using ((Machine.isQueryBounded_sample (I := netSpec Unit Bool)
+      coinHalf_isQueryBounded).bind fun _ => isQueryBounded_queryNetAll (R := Bool) [(), ()])
   · simpa using (ProbOracleComp.IsQueryBounded.sample (spec := netSpec Unit Bool) coinHalf).bind
-      fun _ => isExtQueryBounded_queryNetAll (R := Bool) [(), ()]
+      fun _ => (isQueryBounded_queryNetAll (R := Bool) [(), ()]).of_le fun q => by
+        cases q <;> simp
 
 private theorem isQueryBounded_twoCallRelayHybrid (κ : ℕ) :
     (twoCallRelayHybrid κ).IsBounded 2 := by
@@ -267,11 +268,12 @@ private theorem isQueryBounded_twoCallSim (κ : ℕ) (C : Finset (Fin 2)) :
     (OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr _)).bind fun _ =>
       OracleComp.IsCostBounded.pure _ 0
 
-/-- Concrete machine budgets for `IdealFunctionality.routedStep`, `toProtocol`, routed hybrid
-composition, and `execMachine`: `(2 + 1) * (1 + 1) + 1 = 7`. -/
+/-- Concrete machine budgets for `IdealFunctionality.routedStep` (ignoring honest party `1 ∉ {0}`
+that draws `coinHalf`), `toProtocol`, routed hybrid composition, and `execMachine`:
+`(2 + 1) * (1 + 1) + 1 = 7`. -/
 example (κ : ℕ) (C : Finset (Fin 2)) :
-    (((constIdealFunc true).routedStep ({0} : Finset (Fin 2)) (.inl (1, ()))).run ()).IsQueryBounded
-      0 ∧
+    ((((party1CoinFunc coinHalf).routedStep ({0} : Finset (Fin 2)) (.inl (1, ()))).run
+        ()).IsQueryBounded 0) ∧
     (∀ q, (((coinIdealFunc coinHalf coinHalf).routedStep C q).run ()).IsQueryBounded 1) ∧
     ((coinIdealFunc coinHalf coinHalf).toProtocol κ C).IsBounded 1 ∧
     (corruptRouter C ((hybridWrap (twoCallRelayHybrid κ)).comp (coinSubProto coinHalf κ))).IsBounded
@@ -281,9 +283,11 @@ example (κ : ℕ) (C : Finset (Fin 2)) :
     refine ⟨OracleComp.IsCostBounded.pure _ _, fun q _ => ?_⟩
     rcases q with ⟨_, _⟩ | _
     · dsimp only [coinSubProto, StateT.run]
-      exact sample_coinHalf_isQueryBounded.bind fun _ => OracleComp.IsCostBounded.pure _ 0
+      exact (Machine.isQueryBounded_sample coinHalf_isQueryBounded).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0
     · dsimp only [coinSubProto, StateT.run]
-      exact sample_coinHalf_isQueryBounded.bind fun _ => OracleComp.IsCostBounded.pure _ 0
+      exact (Machine.isQueryBounded_sample coinHalf_isQueryBounded).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0
   have hM := isQueryBounded_twoCallRelayHybrid κ
   have hToProto : ((coinIdealFunc coinHalf coinHalf).toProtocol κ C).IsBounded 1 :=
     isBounded_toProtocol (coinIdealFunc coinHalf coinHalf) κ C (OracleComp.IsCostBounded.pure _ _)
@@ -295,8 +299,13 @@ example (κ : ℕ) (C : Finset (Fin 2)) :
         exact coinHalf_isQueryBounded.bind fun _ => OracleComp.IsCostBounded.pure _ 0)
   have hS := isQueryBounded_twoCallSim κ C
   refine ⟨?_, fun q => ?_, hToProto, ?_, ?_⟩
-  · have hnot : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-    simpa using isQueryBounded_routedStep_inl_of_notMem (constIdealFunc true) {0} hnot () ()
+  · exact isQueryBounded_routedStep (party1CoinFunc coinHalf) {0}
+      (fun {i} hi _ _ => by
+        have h0 : i = 0 := by fin_cases i <;> simp_all
+        subst h0
+        simp only [party1CoinFunc, StateT.run, ↓reduceIte]
+        exact OracleComp.IsCostBounded.pure _ 0)
+      (fun _ _ => OracleComp.IsCostBounded.pure _ 0) (.inl (1, ())) ()
   · exact isQueryBounded_routedStep (coinIdealFunc coinHalf coinHalf) C
       (fun _ _ s => by
         dsimp only [coinIdealFunc, StateT.run]
@@ -369,8 +378,7 @@ example :
           (corruptSplitProto false (pure true) κ)).run (D κ)).eval)
       (fun D κ => ((corruptRouter ({0} : Finset (Fin 2))
         (corruptSplitProto true (pure true) κ)).run (D κ)).eval)
-      (fun κ (_ : Unit) D => OracleComp.QueriesSatisfy
-        (Sum.elim (fun _ => True) avoidCorrupt0) (D κ)) (fun _ _ => 0) ∧
+      (fun κ (_ : Unit) D => ProbOracleComp.QueriesSatisfy avoidCorrupt0 (D κ)) (fun _ _ => 0) ∧
     Game.IndistinguishableWithin
       (fun (D : ℕ → ProbOracleComp (netSpec (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Bool))
         Bool) κ => ((corruptRouter ({0} : Finset (Fin 2))
@@ -389,7 +397,7 @@ example :
       (corruptSplitProto false (pure true)) (corruptSplitProto true (pure true))
       (fun _ => _root_.id) (fun _ => PMF.pure_map _ _) (fun _ {i} hi _ s => ?_) (fun _ q s => ?_)
       (fun _ _ _ h => h.mono fun q => by
-        rcases q with _ | (⟨_, _⟩ | ⟨⟨_, _⟩ | _⟩) <;> simp [avoidCorrupt0]),
+        rcases q with ⟨_, _⟩ | ⟨⟨_, _⟩ | _⟩ <;> simp [avoidCorrupt0]),
     corruptRouter_net_exact_indistinguishableWithin ({0} : Finset (Fin 2))
       (honestSplitProto false (pure true)) (honestSplitProto true (pure true))
       (fun _ => _root_.id) (fun _ => PMF.pure_map _ _) (fun _ {i} hi _ s => ?_) hNetEq _⟩
@@ -417,8 +425,7 @@ example :
       (fun D κ => ((corruptRouter ({0} : Finset (Fin 2))
         (corruptSplitProto true coinFiveEighths κ)).run (D κ)).eval)
       (fun κ (_ : Unit) D => ProbOracleComp.IsQueryBounded (D κ) 2 ∧
-        OracleComp.QueriesSatisfy
-          (Sum.elim (fun _ => True) avoidCorrupt0) (D κ)) (fun _ _ => 1 / 4) ∧
+        ProbOracleComp.QueriesSatisfy avoidCorrupt0 (D κ)) (fun _ _ => 1 / 4) ∧
     Game.IndistinguishableWithin
       (fun (D : ℕ → ProbOracleComp (netSpec (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Bool))
         Bool) κ => ((corruptRouter ({0} : Finset (Fin 2))
@@ -436,11 +443,11 @@ example :
       (corruptSplitProto false coinHalf) (corruptSplitProto true coinFiveEighths)
       (fun _ => _root_.id) (δ := fun _ => 0) (ε := fun _ => 1 / 8)
       (Within := fun κ (_ : Unit) D => ProbOracleComp.IsQueryBounded (D κ) 2 ∧
-        OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) avoidCorrupt0) (D κ))
+        ProbOracleComp.QueriesSatisfy avoidCorrupt0 (D κ))
       (fun _ => by erw [PMF.pure_map]; exact CloseTo.refl _)
       (fun _ {i} hi _ s => ?_) (fun _ _ s => ?_) (fun _ _ => 2)
       (fun _ _ _ h => ⟨h.1, h.2.mono fun q => by
-        rcases q with _ | (⟨_, _⟩ | ⟨⟨_, _⟩ | _⟩) <;> simp [avoidCorrupt0]⟩)
+        rcases q with ⟨_, _⟩ | ⟨⟨_, _⟩ | _⟩ <;> simp [avoidCorrupt0]⟩)
     · have h1 : i = 1 := by
         fin_cases i <;> simp_all
       subst h1
@@ -626,25 +633,27 @@ example :
       ((honestSplitProto false coinFiveEighths 0).run
         (liftNet (queryNetAll (R := Bool) [(), ()] >>= fun _ => queryNet (NetR := Bool) ()))).eval
       (3 / 8 : ℝ≥0∞) := by
-  have h38 : (0 : ℝ≥0∞) + ((2 : ℕ) + (1 : ℕ)) * (1 / 8 : ℝ≥0∞) = 3 / 8 := by
-    have h3 : (0 : ℝ≥0∞) + ((2 : ℕ) + (1 : ℕ)) * (1 / 8 : ℝ≥0∞) =
+  have hprog : ProbOracleComp.IsQueryBounded
+      (queryNetAll (R := Bool) [(), ()] >>= fun _ => queryNet (NetR := Bool) ()) 3 := by
+    have hq2 : ProbOracleComp.IsQueryBounded (queryNetAll (R := Bool) [(), ()]) 2 :=
+      (isQueryBounded_queryNetAll (R := Bool) [(), ()]).of_le fun q => by cases q <;> simp
+    exact hq2.bind fun _ =>
+      (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) fun _ => 1) (Sum.inr ()) :
+        ProbOracleComp.IsQueryBounded (queryNet (NetR := Bool) ()) 1)
+  have hrun := closeTo_eval_run_liftNet
+    (honestSplitProto false coinHalf 0) (honestSplitProto false coinFiveEighths 0) _root_.id
+    (by erw [PMF.pure_map]; exact CloseTo.refl _)
+    (fun _ s => by cases s; exact closeTo_sample_pure_map _root_.id) hprog
+  have h38 : (0 : ℝ≥0∞) + (3 : ℕ) * (1 / 8 : ℝ≥0∞) = 3 / 8 := by
+    have h3 : (0 : ℝ≥0∞) + (3 : ℕ) * (1 / 8 : ℝ≥0∞) =
         (((3 : ℝ≥0) * (1 / 8 : ℝ≥0)) : ℝ≥0∞) := by
-      have hnum : ((2 : ℕ) : ℝ≥0∞) + (1 : ℕ) = ((3 : ℝ≥0) : ℝ≥0∞) := by norm_num
+      have hnum : ((3 : ℕ) : ℝ≥0∞) = ((3 : ℝ≥0) : ℝ≥0∞) := by norm_num
       rw [zero_add, hnum, ← ennreal_coe_one_eighth, ← ENNReal.coe_mul]
     have h38rhs : (3 / 8 : ℝ≥0∞) = ((3 / 8 : ℝ≥0) : ℝ≥0∞) := by
       rw [div_eq_mul_inv, div_eq_mul_inv, ENNReal.coe_mul, ENNReal.coe_inv (by norm_num),
         ENNReal.coe_ofNat, ENNReal.coe_ofNat]
     rw [h3, h38rhs]
     exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by norm_num)
-  have hrun := closeTo_eval_run_liftNet_queryNetAll (m := 1)
-    (honestSplitProto false coinHalf 0) (honestSplitProto false coinFiveEighths 0) _root_.id
-    (by erw [PMF.pure_map]; exact CloseTo.refl _)
-    (fun _ s => by cases s; exact closeTo_sample_pure_map _root_.id)
-    [(), ()] (fun _ => queryNet (NetR := Bool) ()) (by
-      dsimp only [queryNet, ProbOracleComp.query]
-      exact (OracleComp.IsCostBounded.query (Sum.inr ())).mono (by simp))
-  have hlen2 : ([(), ()] : List Unit).length = 2 := rfl
-  rw [hlen2] at hrun
   exact hrun.mono (le_of_eq h38)
 
 end ClosenessChecks
@@ -660,7 +669,6 @@ example (C : Finset (Fin 1)) :
         ((zeroNetProto κ C).run (D κ)).eval)
       (fun D κ => ((thresholdNetProto 3 κ C).run (D κ)).eval)
       (fun κ (_ : Unit) D => ProbOracleComp.IsQueryBounded (D κ) 2) (fun _ _ => 0) ∧
-    ((thresholdNetProto 3 0 C).run (batchQueryDist [(), (), ()])).eval = PMF.pure true ∧
     Game.advantage ((zeroNetProto 0 C).run (batchQueryDist [(), (), ()])).eval
       ((thresholdNetProto 3 0 C).run (batchQueryDist [(), (), ()])).eval = 1 ∧
     ¬ Game.IndistinguishableWithin
@@ -674,8 +682,7 @@ example (C : Finset (Fin 1)) :
   have hAdv : Game.advantage ((zeroNetProto 0 C).run (batchQueryDist [(), (), ()])).eval
       ((thresholdNetProto 3 0 C).run (batchQueryDist [(), (), ()])).eval = 1 :=
     advantage_batchQueryDist_eq_one hne 0 C
-  refine ⟨indistinguishableWithin_zero_thresholdNet 3 2 (by decide) C,
-    eval_thresholdNetProto_batchQueryDist hne 0 C, hAdv, ?_⟩
+  refine ⟨indistinguishableWithin_zero_thresholdNet 3 2 (by decide) C, hAdv, ?_⟩
   exact Game.IndistinguishableWithin.not_of_lt (Resource := Unit) 0 ()
     (fun _ => batchQueryDist [(), (), ()]) hExt (by rw [hAdv]; norm_num)
 
@@ -718,7 +725,7 @@ example :
       (Sum.inr (Sum.inl ((0 : Fin 2), ())))).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by simp)
   refine ⟨?_, ?_⟩
-  · have hAdv := advantage_idealNetOracle_corrupt_eq_one h0 0
+  · have hAdv := advantage_party0_mem_eq_one h0 0
     refine Game.IndistinguishableWithin.not_of_lt (Resource := Unit) 0 () (fun _ => dNet) hNetQ ?_
     change ((1 / 2 : ℝ≥0) : ℝ) < _
     rw [show Game.advantage ((corruptRouter ({0} : Finset (Fin 2))
