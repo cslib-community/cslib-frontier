@@ -315,20 +315,36 @@ example :
       rw [advInterp.length_encStructure_encodedMap vocabulary graphVocabulary
         (by decide) (by decide)]
       decide,
-    by rw [← h12]; exact (table_advInterp_input3P 3 1).mpr ⟨rfl, rfl⟩,
+    by
+      rw [← h12]
+      exact (table_advInterp_input3P 3 1).mpr ⟨rfl, rfl⟩,
     by
       rw [← h28, Bool.eq_false_iff]
-      intro h; have := (table_advInterp_input3P 1 3).mp h; revert this; decide,
-    by rw [← h21]; exact (table_nonCancelling_input3P 3 2).mpr ⟨rfl, rfl⟩,
+      intro h
+      have := (table_advInterp_input3P 1 3).mp h
+      revert this
+      decide,
+    by
+      rw [← h21]
+      exact (table_nonCancelling_input3P 3 2).mpr ⟨rfl, rfl⟩,
     by
       rw [← h29, Bool.eq_false_iff]
-      intro h; have := (table_nonCancelling_input3P 2 3).mp h; revert this; decide,
+      intro h
+      have := (table_nonCancelling_input3P 2 3).mp h
+      revert this
+      decide,
     by
       rw [← h55, Bool.eq_false_iff]
-      intro h; have := (table_nonCancelling_input3P 1 6).mp h; revert this; decide,
+      intro h
+      have := (table_nonCancelling_input3P 1 6).mp h
+      revert this
+      decide,
     by
       rw [← h15, Bool.eq_false_iff]
-      intro h; have := (table_nonCancelling_input3P 6 1).mp h; revert this; decide,
+      intro h
+      have := (table_nonCancelling_input3P 6 1).mp h
+      revert this
+      decide,
     ?_, ?_⟩
   · rw [← advInterp.mem_queryLanguage_encodedMap_iff vocabulary
       graphVocabulary (by decide) targetSent]
@@ -346,14 +362,16 @@ example :
     · have hrel : (graphVocabulary.table
           (advInterp.encodedMap vocabulary graphVocabulary input3P) ⟨2, adj⟩).getD 12 false =
           true := by
-        rw [← h12]; exact (table_advInterp_input3P 3 1).mpr ⟨rfl, rfl⟩
+        rw [← h12]
+        exact (table_advInterp_input3P 3 1).mpr ⟨rfl, rfl⟩
       change (graphVocabulary.table
           (advInterp.encodedMap vocabulary graphVocabulary input3P)
           ⟨2, adj⟩).getD (3 + (advInterp.encodedMap vocabulary graphVocabulary input3P).1 *
           (1 + (advInterp.encodedMap vocabulary graphVocabulary input3P).1 * 0)) false = true
       simpa [hcard] using hrel
     · change ((advInterp.encodedMap vocabulary graphVocabulary input3P).1 - 1).testBit 3 = true
-      rw [hcard]; decide
+      rw [hcard]
+      decide
   · rintro ⟨_, _, hsat⟩
     let _ : Fact (2 ≤ input3Empty.1) := ⟨by decide⟩
     let _ := vocabulary.decode input3Empty

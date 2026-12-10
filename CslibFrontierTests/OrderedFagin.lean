@@ -157,7 +157,8 @@ example :
       (![(0 : Fin 2)] ∈ R 0 ↔ ¬![(0 : Fin 2)] ∈ R 0) at he
     exact ((he (by decide)).mp hz) hz
   · refine ⟨colorCertificate, ?_, ?_⟩
-    · rw [ESO.Sentence.Layout.eval_polynomial]; decide +kernel
+    · rw [ESO.Sentence.Layout.eval_polynomial]
+      decide +kernel
     · apply (colorLayout.mem_queryLanguage_witnessInput (Equiv.refl _) graphVocabulary _ _).mpr
       refine ⟨by decide, by decide, ?_⟩
       let _ : Fact (2 ≤ 2) := ⟨by decide⟩
@@ -168,18 +169,23 @@ example :
       simp only [coloring, Sentence.Realize, Formula.Realize, BoundedFormula.realize_inf,
         BoundedFormula.realize_not, BoundedFormula.realize_all, BoundedFormula.realize_imp,
         BoundedFormula.realize_iff]
-      refine ⟨rfl, by change ¬false = true; decide, fun x y => ?_⟩
+      refine ⟨rfl, by
+          change ¬false = true
+          decide, fun x y => ?_⟩
       fin_cases x <;> fin_cases y <;>
         change (_ = true → (_ = true ↔ ¬_ = true)) <;> decide +kernel
-  · rw [strictVerifier_eq_true_iff, ESO.Sentence.Layout.eval_polynomial]; decide +kernel
+  · rw [strictVerifier_eq_true_iff, ESO.Sentence.Layout.eval_polynomial]
+    decide +kernel
   · intro h
     have hlen := length_eq_of_strictVerifier_eq_true h
     rw [ESO.Sentence.Layout.eval_polynomial] at hlen
-    change 13 = 14 at hlen; omega
+    change 13 = 14 at hlen
+    omega
   · intro h
     have hlen := length_eq_of_strictVerifier_eq_true h
     rw [ESO.Sentence.Layout.eval_polynomial] at hlen
-    change 15 = 14 at hlen; omega
+    change 15 = 14 at hlen
+    omega
 
 private def emptyVocabulary : Vocabulary Language.empty where
   count := 0

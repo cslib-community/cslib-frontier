@@ -151,24 +151,30 @@ example (R1 : Routines firstBit (fun _ => 0) encBits (fun a => Nat.log2 a.length
     (Native.countingMachine R2.I R2.P R2.F R2.C).acceptCount fuel
       (R2.machine.initCfg input) = 4 := by
   refine ⟨(R2.existsUnique_replay_iff input [b, c]).mpr ⟨rfl, fun n hn => by
-      have hn' : n < 2 := hn; interval_cases n <;> rfl⟩,
+      have hn' : n < 2 := hn
+      interval_cases n <;> rfl⟩,
     fun hhalt => Bool.noConfusion ((R1.replay_correct [true] hr hhalt).1.2 1 (by decide)),
     ?_, ?_⟩
   · have hhalt : (ownBit.withInit true).HaltsWithin (encBool true) 0 := fun choices hlength => by
-      obtain rfl := List.length_eq_zero_iff.mp hlength; rfl
+      obtain rfl := List.length_eq_zero_iff.mp hlength
+      rfl
     obtain ⟨f0, hc0⟩ := R0.exists_runsInTime true hhalt
     refine ⟨f0, (R0.acceptCount_eq_one_iff true hc0).mpr ?_⟩
     have hnil := fun bits => ownBit.firstHalting_iff_nil_of_halted (encBool true) bits true rfl
     exact ⟨[], ⟨(hnil []).mpr rfl, rfl⟩, fun bits h => (hnil bits).mp h.1⟩
   · have hatTwo (bits : List Bool) (h : bits.length = 2) : twoPass.replay input bits 0 = 2 := by
-      obtain ⟨x, y, rfl⟩ := List.length_eq_two.mp h; rfl
+      obtain ⟨x, y, rfl⟩ := List.length_eq_two.mp h
+      rfl
     have hlive (bits : List Bool) (h : bits.length < 2) :
         twoPass.halted (twoPass.replay input bits 0) = false := by
       cases bits with
       | nil => rfl
       | cons _ tail =>
-        have hlen : tail.length = 0 := by simp only [List.length_cons] at h; omega
-        obtain rfl := List.length_eq_zero_iff.mp hlen; rfl
+        have hlen : tail.length = 0 := by
+          simp only [List.length_cons] at h
+          omega
+        obtain rfl := List.length_eq_zero_iff.mp hlen
+        rfl
     have hset :
         {bits : List Bool | twoPass.FirstHalting input bits 0 ∧
           twoPass.accept (twoPass.replay input bits 0) = true} =
@@ -177,15 +183,21 @@ example (R1 : Routines firstBit (fun _ => 0) encBits (fun a => Nat.log2 a.length
       simp only [Set.mem_ofPred_eq, FirstHalting]
       constructor
       · rintro ⟨⟨hh, hp⟩, _⟩
-        have hlo : 2 ≤ bits.length := by by_contra! h; rw [hlive bits h] at hh; cases hh
+        have hlo : 2 ≤ bits.length := by
+          by_contra! h
+          rw [hlive bits h] at hh
+          cases hh
         have hhi : bits.length ≤ 2 := by
-          by_contra! h; have hs := hp 2 h; rw [hatTwo _ (List.length_take_of_le hlo)] at hs
+          by_contra! h
+          have hs := hp 2 h
+          rw [hatTwo _ (List.length_take_of_le hlo)] at hs
           cases hs
         exact le_antisymm hhi hlo
       · intro h
         rw [hatTwo bits h]
         refine ⟨⟨rfl, fun n hn => hlive _ ?_⟩, rfl⟩
-        rw [List.length_take_of_le hn.le, ← h]; exact hn
+        rw [List.length_take_of_le hn.le, ← h]
+        exact hn
     have hcount := R2.acceptCount_eq_encard_firstHalting input hclock
     rw [encBits_apply, hset, Cslib.BitString.encard_setOf_length_eq] at hcount
     exact_mod_cast hcount

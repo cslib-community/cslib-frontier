@@ -289,27 +289,37 @@ example :
     threeTriangle ∈ Ordered.SimpleThreeColorable ∧
     fourClique ∉ Ordered.ThreeColorable := by
   refine ⟨⟨id, fun x y hxy heq => ?_⟩, fun ⟨hsimple, _⟩ => ?_,
-    fun ⟨f, hf⟩ => hf (0 : Fin 2) (0 : Fin 2) (by change _ = true; decide) rfl,
+    fun ⟨f, hf⟩ => hf (0 : Fin 2) (0 : Fin 2) (by
+        change _ = true
+        decide) rfl,
     ?_, fun ⟨f, hf⟩ => ?_⟩
   · subst heq
     have hfalse : ((x == 0 && x == 1) : Bool) = true := hxy
-    change Fin 3 at x; revert hfalse; fin_cases x <;> decide
+    change Fin 3 at x
+    revert hfalse
+    fin_cases x <;> decide
   · rw [Theory.simpleGraph_model_iff] at hsimple
     obtain ⟨_, ⟨hsymm⟩⟩ := hsimple
     have h10 : RelMap (M := threeDirectedArc) Language.adj ![(1 : Fin 3), (0 : Fin 3)] :=
-      hsymm (0 : Fin 3) (1 : Fin 3) (by change _ = true; decide)
+      hsymm (0 : Fin 3) (1 : Fin 3) (by
+        change _ = true
+        decide)
     change ((1 : Fin 3) == 0 && (0 : Fin 3) == 1) = true at h10
     exact absurd h10 (by decide)
   · refine ⟨?_, ⟨id, fun x y hxy heq => ?_⟩⟩
     · rw [Theory.simpleGraph_model_iff]
       refine ⟨⟨fun x : Fin 3 => ?_⟩, ⟨fun (x y : Fin 3) hxy => ?_⟩⟩
-      · change ¬((x : Fin 3) != x) = true; fin_cases x <;> decide
+      · change ¬((x : Fin 3) != x) = true
+        fin_cases x <;> decide
       · change ((x : Fin 3) != y) = true at hxy
         change ((y : Fin 3) != x) = true
-        revert hxy; fin_cases x <;> fin_cases y <;> decide
-    · subst heq; change Fin 3 at x
+        revert hxy
+        fin_cases x <;> fin_cases y <;> decide
+    · subst heq
+      change Fin 3 at x
       have hfalse : ((x : Fin 3) != x) = true := hxy
-      revert hfalse; fin_cases x <;> decide
+      revert hfalse
+      fin_cases x <;> decide
   · have hinj : Function.Injective f := fun (x : Fin 4) (y : Fin 4) hxy => by
       by_contra hne
       exact hf x y (bne_iff_ne.mpr hne) hxy
@@ -355,36 +365,50 @@ example :
     complementEdgesInterpretation.toDomainInterpretation.map hI loopOnlyFullSize ∉
       Ordered.IndependentSet := by
   have hempty : {x : k2EmptySize | RelMap FO.sizedGraph.size ![x]} = ∅ := by
-    ext x; simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
+    ext x
+    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
     exact Bool.false_ne_true
   have hfull : {x : k2FullSize | RelMap FO.sizedGraph.size ![x]} = Set.univ := by
-    ext x; simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]; rfl
+    ext x
+    simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]
+    rfl
   have hloopFull : {x : loopOnlyFullSize | RelMap FO.sizedGraph.size ![x]} = Set.univ := by
-    ext x; simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]; rfl
+    ext x
+    simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]
+    rfl
   have hind : loopOnlyFullSize ∈ Ordered.IndependentSet := by
     refine ⟨Set.univ, by rw [hloopFull], fun (x : Fin 2) _ (y : Fin 2) _ hne hloop => ?_⟩
     have hx0 : x = (0 : Fin 2) ∧ y = (0 : Fin 2) := by
       change ((x : Fin 2) == 0 && (y : Fin 2) == 0) = true at hloop
-      revert hloop; fin_cases x <;> fin_cases y <;> decide
-    rcases hx0 with ⟨rfl, rfl⟩; exact hne rfl
+      revert hloop
+      fin_cases x <;> fin_cases y <;> decide
+    rcases hx0 with ⟨rfl, rfl⟩
+    exact hne rfl
   refine ⟨⟨∅, by rw [hempty], Set.pairwise_empty _⟩,
     ⟨∅, by rw [hempty], Set.pairwise_empty _⟩, ?_, ?_,
     ⟨Set.univ, by rw [hfull], fun (x : Fin 2) _ (y : Fin 2) _ hne => bne_iff_ne.mpr hne⟩,
     ⟨Set.univ, by rw [hfull], fun x _ _ _ => .inl (Set.mem_univ x)⟩,
     hind, (mem_Clique_complementEdgesInterpretation loopOnlyFullSize).mpr hind, ?_⟩
   · rintro ⟨s, hs, hcov⟩
-    rw [hempty, Set.ncard_empty, Set.ncard_eq_zero] at hs; subst hs
+    rw [hempty, Set.ncard_empty, Set.ncard_eq_zero] at hs
+    subst hs
     rcases hcov (0 : Fin 2) (1 : Fin 2) (by decide : (0 : Fin 2) ≠ (1 : Fin 2))
-      (by change _ = true; decide) with h | h <;> exact h
+      (by
+        change _ = true
+        decide) with h | h <;> exact h
   · rintro ⟨s, hs, hind'⟩
     have hcard : s.ncard = 2 := by
-      rw [hs, hfull, Set.ncard_univ, Nat.card_eq_fintype_card]; decide
+      rw [hs, hfull, Set.ncard_univ, Nat.card_eq_fintype_card]
+      decide
     obtain ⟨h0, h1⟩ := mem_zero_and_one_of_ncard_two hcard
-    exact hind' h0 h1 (by decide : (0 : Fin 2) ≠ (1 : Fin 2)) (by change _ = true; decide)
+    exact hind' h0 h1 (by decide : (0 : Fin 2) ≠ (1 : Fin 2)) (by
+      change _ = true
+      decide)
   · rw [mem_IndependentSet_complementEdgesInterpretation]
     rintro ⟨s, hs, hclq⟩
     have hcard : s.ncard = 2 := by
-      rw [hs, hloopFull, Set.ncard_univ, Nat.card_eq_fintype_card]; decide
+      rw [hs, hloopFull, Set.ncard_univ, Nat.card_eq_fintype_card]
+      decide
     obtain ⟨h0, h1⟩ := mem_zero_and_one_of_ncard_two hcard
     have h01 : RelMap (M := loopOnlyFullSize) FO.sizedGraph.adj ![(0 : Fin 2), (1 : Fin 2)] :=
       hclq h0 h1 (by decide : (0 : Fin 2) ≠ (1 : Fin 2))

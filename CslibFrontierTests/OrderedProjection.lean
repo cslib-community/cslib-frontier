@@ -445,43 +445,59 @@ example (y : Fin 2 → Fin 3) :
     (BoundedFormula.IsAtomic.equal _ _).isQF
   let : Fact (2 ≤ 3 ^ 2) := ⟨by decide⟩
   refine ⟨by
-      simp only [realize_toNumeric_formula, QFNumeric.realize_succ, Term.realize_var]; decide,
-    by simp only [realize_toNumeric_formula, QFNumeric.realize_succ, Term.realize_var]; decide,
+      simp only [realize_toNumeric_formula, QFNumeric.realize_succ, Term.realize_var]
+      decide,
+    by
+      simp only [realize_toNumeric_formula, QFNumeric.realize_succ, Term.realize_var]
+      decide,
     QFNumeric.isQF_onFullTuple hqf, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [QFNumeric.realize_onFullTuple hqf _ two_pos, QFNumeric.realize_succ]
     simp only [Term.realize_var, Matrix.cons_val_zero, Matrix.cons_val_one]
     change lexRank (![0, 2] : Fin 2 → Fin 3) + 1 = lexRank (![1, 0] : Fin 2 → Fin 3)
-    rw [lexRank_pair3, lexRank_pair3]; decide
+    rw [lexRank_pair3, lexRank_pair3]
+    decide
   · rw [QFNumeric.realize_onFullTuple hqf _ two_pos, QFNumeric.realize_succ]
     simp only [Term.realize_var, Matrix.cons_val_zero, Matrix.cons_val_one]
     change ¬(lexRank (![0, 1] : Fin 2 → Fin 3) + 1 = lexRank (![1, 0] : Fin 2 → Fin 3))
-    rw [lexRank_pair3, lexRank_pair3]; decide
+    rw [lexRank_pair3, lexRank_pair3]
+    decide
   · rw [QFNumeric.realize_onFullTuple hqf _ two_pos, QFNumeric.realize_succ]
     simp only [Term.realize_var, Matrix.cons_val_zero, Matrix.cons_val_one]
     change ¬(lexRank (![2, 2] : Fin 2 → Fin 3) + 1 = lexRank y)
     rw [lexRank_pair3]
     have hy := lexRank_lt y
-    dsimp only [Fin.val_two]; lia
+    dsimp only [Fin.val_two]
+    lia
   · rw [QFNumeric.realize_onFullTuple hle _ two_pos, QFNumeric.realize_le]
     simp only [Term.realize_var, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.le_def]
     change lexRank (![0, 2] : Fin 2 → Fin 3) ≤ lexRank (![1, 0] : Fin 2 → Fin 3)
-    rw [lexRank_pair3, lexRank_pair3]; decide
+    rw [lexRank_pair3, lexRank_pair3]
+    decide
   · rw [QFNumeric.realize_onFullTuple hle _ two_pos, QFNumeric.realize_le]
     simp only [Term.realize_var, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.le_def]
     change ¬(lexRank (![1, 0] : Fin 2 → Fin 3) ≤ lexRank (![0, 2] : Fin 2 → Fin 3))
-    rw [lexRank_pair3, lexRank_pair3]; decide
+    rw [lexRank_pair3, lexRank_pair3]
+    decide
   · rw [QFNumeric.realize_onFullTuple hzero (fun _ => (![0, 0] : Fin 2 → Fin 3)) two_pos,
       Formula.realize_equal, Fin.ext_iff, QFNumeric.realize_zero_val]
-    change lexRank (![0, 0] : Fin 2 → Fin 3) = 0; rw [lexRank_pair3]; decide
+    change lexRank (![0, 0] : Fin 2 → Fin 3) = 0
+    rw [lexRank_pair3]
+    decide
   · rw [QFNumeric.realize_onFullTuple hzero (fun _ => (![0, 1] : Fin 2 → Fin 3)) two_pos,
       Formula.realize_equal, Fin.ext_iff, QFNumeric.realize_zero_val]
-    change ¬(lexRank (![0, 1] : Fin 2 → Fin 3) = 0); rw [lexRank_pair3]; decide
+    change ¬(lexRank (![0, 1] : Fin 2 → Fin 3) = 0)
+    rw [lexRank_pair3]
+    decide
   · rw [QFNumeric.realize_onFullTuple hmax (fun _ => (![2, 2] : Fin 2 → Fin 3)) two_pos,
       Formula.realize_equal, Fin.ext_iff, QFNumeric.realize_max_val]
-    change lexRank (![2, 2] : Fin 2 → Fin 3) = 3 ^ 2 - 1; rw [lexRank_pair3]; decide
+    change lexRank (![2, 2] : Fin 2 → Fin 3) = 3 ^ 2 - 1
+    rw [lexRank_pair3]
+    decide
   · rw [QFNumeric.realize_onFullTuple hmax (fun _ => (![2, 1] : Fin 2 → Fin 3)) two_pos,
       Formula.realize_equal, Fin.ext_iff, QFNumeric.realize_max_val]
-    change ¬(lexRank (![2, 1] : Fin 2 → Fin 3) = 3 ^ 2 - 1); rw [lexRank_pair3]; decide
+    change ¬(lexRank (![2, 1] : Fin 2 → Fin 3) = 3 ^ 2 - 1)
+    rw [lexRank_pair3]
+    decide
 
 private noncomputable def copyQF : FullTupleInterpretation Language.graph unary 2 :=
   FullTupleInterpretation.ofQFProjection (L' := unary) fun
@@ -632,14 +648,17 @@ example :
       let := graphStructure n E
       let v : Fin 2 → Fin 1 → Fin 1 → Fin n := fun i _ _ => (![a, b] : Fin 2 → Fin n) i
       have hv : (fun p : Fin 2 × Fin (1 * 1) => (![a, b] : Fin 2 → Fin n) p.1) =
-          fun p => flattenTuple (v p.1) p.2 := by funext ⟨i, _⟩; rfl
+          fun p => flattenTuple (v p.1) p.2 := by
+        funext ⟨i, _⟩
+        rfl
       rw [hKrel, hv, complement.realize_comp_rel complement one_pos Language.adj v]
       let := complement.inputStructure (n := n)
       let : Fact (2 ≤ n ^ 1) := ⟨FullTupleInterpretation.two_le_pow (n := n) one_pos⟩
       rw [realize_complement]
       have hlex (i : Fin 2) :
           lexEquiv (v i 0) = Fin.cast (pow_one n).symm ((![a, b] : Fin 2 → Fin n) i) := by
-        apply Fin.ext; change lexRank (v i 0) = ((![a, b] : Fin 2 → Fin n) i).val
+        apply Fin.ext
+        change lexRank (v i 0) = ((![a, b] : Fin 2 → Fin n) i).val
         rw [lexRank_apply, Fin.sum_univ_one]
         simp only [v, Fin.rev, Fin.val_zero, zero_add, tsub_self, pow_zero, mul_one]
       have hneq : (lexEquiv (v 0 0) ≠ lexEquiv (v 1 0)) ↔ a ≠ b := by
@@ -649,7 +668,8 @@ example :
         change (complement.rel Language.adj).Realize
           (fun p : Fin 2 × Fin 1 => lexEquiv.symm (lexEquiv (v p.1 0)) p.2) ↔ _
         simp only [Equiv.symm_apply_apply]
-        rw [realize_complement, relMap_graphStructure]; rfl
+        rw [realize_complement, relMap_graphStructure]
+        rfl
       rw [hneq, hadj]
       by_cases hab : a = b
       · simp only [hab, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true]
@@ -660,9 +680,13 @@ example :
     have h21 := hspec E 2 1
     have h11 := hspec E 1 1
     have hdiag : (fun _ : Fin 2 × Fin 1 => (1 : Fin 3)) =
-        (fun p => (![1, 1] : Fin 2 → Fin 3) p.1) := by funext ⟨i, _⟩; fin_cases i <;> rfl
+        (fun p => (![1, 1] : Fin 2 → Fin 3) p.1) := by
+      funext ⟨i, _⟩
+      fin_cases i <;> rfl
     let := graphStructure 3 E
-    exact ⟨h12.mpr (by decide), mt h21.mp (by decide), by rw [hdiag]; exact mt h11.mp (by decide)⟩
+    exact ⟨h12.mpr (by decide), mt h21.mp (by decide), by
+      rw [hdiag]
+      exact mt h11.mp (by decide)⟩
   · dsimp only [Function.comp_apply]
     refine ⟨?_, ?_, ?_, ?_⟩
     · change lexRank ![Fin.cast (size_complementMap edge12).symm ⟨1, by decide⟩,
@@ -671,11 +695,14 @@ example :
       simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Fin.val_cast, size_complementMap,
         Fin.rev, Fin.val_zero, Fin.val_one]
       decide
-    · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]; dsimp only [edge12, graphOn]
+    · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]
+      dsimp only [edge12, graphOn]
       decide
-    · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]; dsimp only [noEdges, graphOn]
+    · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]
+      dsimp only [noEdges, graphOn]
       decide
-    · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]; dsimp only [noEdges, graphOn]
+    · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]
+      dsimp only [noEdges, graphOn]
       decide
 
 private def hasEdge01 : Query Language.graph :=
@@ -713,7 +740,9 @@ example :
       Fin.ext rfl
     rw [hz, ho, relMap_complementMap]
     have hne : zeroElt M ≠ oneElt M := fun h => by
-      have hval := congrArg Fin.val h; simp only [zeroElt, oneElt] at hval; lia
+      have hval := congrArg Fin.val h
+      simp only [zeroElt, oneElt] at hval
+      lia
     exact ⟨fun h => ⟨hne, h⟩, And.right⟩
   have h₂ : QFProjectionReduces hasEdge01 hasPair01 := by
     refine QFProjectionReduces.of_qfProjection isQFProjection_copyQF two_pos fun M => ?_
@@ -728,7 +757,8 @@ example :
     change RelMap Language.adj
       (fun i => lexEquiv.symm (Fin.cast hc (![oneElt (copyQFMap M)] 0)) i) ↔ _
     have hpair : lexEquiv ![zeroElt M, oneElt M] = Fin.cast hc (oneElt (copyQFMap M)) := by
-      apply Fin.ext; change lexRank ![zeroElt M, oneElt M] = 1
+      apply Fin.ext
+      change lexRank ![zeroElt M, oneElt M] = 1
       rw [lexRank_apply, Fin.sum_univ_two]
       simp only [Matrix.cons_val_zero, Matrix.cons_val_one, zeroElt, oneElt, zero_mul, zero_add,
         Fin.rev, Fin.val_one, tsub_self, pow_zero, mul_one]
@@ -746,25 +776,33 @@ example :
         (![zeroElt (succFilterMap M), oneElt (succFilterMap M)] p.1)) p.2) ↔ _
     rw [realize_succFilter]
     have hz : lexEquiv.symm (Fin.cast hc (zeroElt (succFilterMap M))) 0 = zeroElt M := by
-      apply Fin.ext; rw [lexEquiv_symm_apply_val]
+      apply Fin.ext
+      rw [lexEquiv_symm_apply_val]
       simp only [Fin.rev, Fin.val_zero, zero_add, tsub_self, pow_zero, Nat.div_one, Fin.val_cast,
         zeroElt]
       exact Nat.zero_mod _
     have ho : lexEquiv.symm (Fin.cast hc (oneElt (succFilterMap M))) 0 = oneElt M := by
-      apply Fin.ext; rw [lexEquiv_symm_apply_val]
+      apply Fin.ext
+      rw [lexEquiv_symm_apply_val]
       simp only [Fin.rev, Fin.val_zero, zero_add, tsub_self, pow_zero, Nat.div_one, Fin.val_cast,
         oneElt]
       exact Nat.mod_eq_of_lt M.size_ge_two
     simp only [Matrix.cons_val_zero, Matrix.cons_val_one, hz, ho]
     refine ⟨fun ⟨_, hu⟩ => ?_, fun hu => ⟨rfl, ?_⟩⟩
     · refine (iff_of_eq (congrArg (RelMap uRel) (funext fun i => ?_))).mp hu
-      fin_cases i; rfl
+      fin_cases i
+      rfl
     · refine (iff_of_eq (congrArg (RelMap uRel) (funext fun i => ?_))).mpr hu
-      fin_cases i; rfl
+      fin_cases i
+      rfl
   refine ⟨?_, ?_, h₁, h₁.trans h₂, h₃⟩
   · change RelMap Language.adj ![zeroElt edge01, oneElt edge01]
-    rw [relMap_graphOn]; dsimp only [edge01, graphOn, zeroElt, oneElt]; decide
+    rw [relMap_graphOn]
+    dsimp only [edge01, graphOn, zeroElt, oneElt]
+    decide
   · change ¬RelMap Language.adj ![zeroElt edge12, oneElt edge12]
-    rw [relMap_graphOn]; dsimp only [edge12, graphOn, zeroElt, oneElt]; decide
+    rw [relMap_graphOn]
+    dsimp only [edge12, graphOn, zeroElt, oneElt]
+    decide
 
 end CslibFrontierTests.OrderedProjection
