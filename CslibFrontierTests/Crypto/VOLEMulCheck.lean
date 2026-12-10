@@ -6,11 +6,8 @@ Authors: Samuel Schlesinger
 
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
-import CslibFrontier.Crypto.Protocols.VOLE.BatchMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.MaskedMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.MulCheck
-import CslibFrontier.Crypto.Protocols.VOLE.ScalarMulCheck
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!

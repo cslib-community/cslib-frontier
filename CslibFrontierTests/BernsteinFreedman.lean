@@ -95,7 +95,8 @@ theorem adaptive_freedman_maximal_checked :
     norm_num
   refine ⟨hpv, hmass, ?_⟩
   have hfreedman := seqProcess_bernstein_maximal_ge_le fairCoinStep adaptiveMartingale
-    adaptivePredVar (b := 6) (v := 1) (ε := 3) (by norm_num) (by norm_num) (by norm_num) 2
+    adaptivePredVar (b := 6) (v := 1) (ε := 3) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) 2
     (fun k hk h _ => by
       interval_cases k
       · rw [tsum_fintype, Fintype.sum_bool]
@@ -146,7 +147,7 @@ theorem freedman_infinite_and_boundaries_checked :
     let V : ∀ k : ℕ, (Fin k → ℕ) → ℝ := fun _ _ => 0
     ((seqProcess stepNat 3).toOuterMeasure
       {h : Fin 3 → ℕ | ∃ (k : ℕ) (hk : k ≤ 3),
-        X 0 Fin.elim0 + 0 ≤ X k (Fin.take k hk h) ∧ seqPredVar V k (Fin.take k hk h) ≤ 0}).toReal ≤
+        X 0 Fin.elim0 + 0 ≤ X k (Fin.take k hk h) ∧ seqPredVar V k (Fin.take k hk h) ≤ 1}).toReal ≤
         1 ∧
     ((seqProcess stepNat 3).toOuterMeasure
       {h : Fin 3 → ℕ | ∃ (k : ℕ) (hk : k ≤ 3),
@@ -166,17 +167,17 @@ theorem freedman_infinite_and_boundaries_checked :
     simp [X]
   refine ⟨?_, ?_, ?_⟩
   · simpa using seqProcess_exists_prefix_ge_and_var_le stepNat X V
-      (b := 1) (v := 0) (ε := 0) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
+      (b := 1) (v := 1) (ε := 0) (by norm_num) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
       (fun _ _ _ _ => by simp [X]) (fun _ _ _ _ _ _ => by simp [X])
       (fun _ _ _ _ => by simp [X, V])
   · have h := seqProcess_exists_prefix_ge_and_var_le stepNat X V
-      (b := 0) (v := 1) (ε := 1) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
+      (b := 0) (v := 1) (ε := 1) (by norm_num) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
       (fun _ _ _ _ => by simp [X]) (fun _ _ _ _ _ _ => by simp [X])
       (fun _ _ _ _ => by simp [X, V])
     refine h.trans_eq (congrArg Real.exp ?_)
     norm_num
   · have h := seqProcess_exists_prefix_ge_and_var_le stepNat X V
-      (b := 2) (v := 0) (ε := 3) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
+      (b := 2) (v := 0) (ε := 3) (by norm_num) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
       (fun _ _ _ _ => by simp [X]) (fun _ _ _ _ _ _ => by simp [X])
       (fun _ _ _ _ => by simp [X, V])
     refine h.trans_eq (congrArg Real.exp ?_)

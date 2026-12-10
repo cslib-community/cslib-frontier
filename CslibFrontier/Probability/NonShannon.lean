@@ -59,8 +59,9 @@ variable, this file proves:
   coincides with Zhang–Yeung (`dfzRule2Expr_one_eq_zhangYeung`); at `s = 2` it matches eq. (40)
   (Section V, p. 8) of [DoughertyFreilingZeger2011].
 * **Strict separation `closure (Γ*_n) ≠ Γ_n` for all `n ≥ 4`** (`vamos4Vec`,
-  `vamos4Vec_isPolymatroid`, `zhangYeungExpr_vamos4Vec`, `matusSecondExpr_vamos4Vec`,
-  `vamos4Vec_not_mem_almostEntropic`, and `almostEntropicCone_ne_polymatroids`): Theorem 4,
+  `vamos4Vec_isPolymatroid`, `zhangYeungExpr_vamos4Vec`, `matusFirstExpr_vamos4Vec`,
+  `matusSecondExpr_vamos4Vec`, `vamos4Vec_not_mem_almostEntropic`, and
+  `almostEntropicCone_ne_polymatroids`): Theorem 4,
   eq. (26) (p. 1443) of [ZhangYeung1998], using the 4-variable witness with scale `a = 1` and
   `(X, Y, Z, U) = (0, 1, 2, 3)`, lifted to `n ≥ 4`.
 
@@ -1401,14 +1402,16 @@ the other five pairs `↦ 3`, and subsets of size `≥ 3 ↦ 4`. -/
   else if S.card = 2 then 3
   else 4
 
-private def vamos4Nat (S : Finset (Fin 4)) : ℕ :=
+/-- Natural-number form of `vamos4Vec`, for decidable evaluation on `Finset (Fin 4)`. -/
+@[expose] def vamos4Nat (S : Finset (Fin 4)) : ℕ :=
   if S = ∅ then 0
   else if S.card = 1 then 2
   else if S = ({0, 1} : Finset (Fin 4)) then 4
   else if S.card = 2 then 3
   else 4
 
-private theorem vamos4Vec_eq_nat (S : Finset (Fin 4)) : vamos4Vec S = (vamos4Nat S : ℝ) := by
+/-- `vamos4Vec` is the real cast of `vamos4Nat`. -/
+theorem vamos4Vec_eq_nat (S : Finset (Fin 4)) : vamos4Vec S = (vamos4Nat S : ℝ) := by
   unfold vamos4Vec vamos4Nat
   split_ifs <;> norm_num
 
@@ -1428,36 +1431,6 @@ theorem vamos4Vec_isPolymatroid : IsPolymatroid vamos4Vec where
     simp only [vamos4Vec_eq_nat]
     exact_mod_cast vamos4Nat_mono_submod_decide.2 S T
 
-/-- The 4-variable Zhang–Yeung witness violates `zhangYeungExpr` by `-1`. -/
-theorem zhangYeungExpr_vamos4Vec : zhangYeungExpr vamos4Vec {0} {1} {2} {3} = -1 := by
-  have hint :
-      ((vamos4Nat {0, 2} : ℤ) + vamos4Nat {0, 3} - vamos4Nat {0} - vamos4Nat {0, 2, 3} +
-        (vamos4Nat {1, 2} + vamos4Nat {1, 3} - vamos4Nat {1} - vamos4Nat {1, 2, 3}) +
-        (vamos4Nat {0} + vamos4Nat {1} - vamos4Nat {0, 1}) -
-        (vamos4Nat {2} + vamos4Nat {3} - vamos4Nat {2, 3})) +
-      ((vamos4Nat {0, 2} : ℤ) + vamos4Nat {0, 3} - vamos4Nat {0} - vamos4Nat {0, 2, 3}) +
-      ((vamos4Nat {0, 3} : ℤ) + vamos4Nat {2, 3} - vamos4Nat {3} - vamos4Nat {0, 2, 3}) +
-      ((vamos4Nat {0, 2} : ℤ) + vamos4Nat {2, 3} - vamos4Nat {2} - vamos4Nat {0, 2, 3}) = -1 := by
-    decide
-  have hcast := congrArg (Int.cast (R := ℝ)) hint
-  have e1 : ({2} : Finset (Fin 4)) ∪ {0} = {0, 2} := by decide
-  have e2 : ({3} : Finset (Fin 4)) ∪ {0} = {0, 3} := by decide
-  have e3 : ({2} : Finset (Fin 4)) ∪ {3} ∪ {0} = {0, 2, 3} := by decide
-  have e4 : ({2} : Finset (Fin 4)) ∪ {1} = {1, 2} := by decide
-  have e5 : ({3} : Finset (Fin 4)) ∪ {1} = {1, 3} := by decide
-  have e6 : ({2} : Finset (Fin 4)) ∪ {3} ∪ {1} = {1, 2, 3} := by decide
-  have e7 : ({0} : Finset (Fin 4)) ∪ {1} = {0, 1} := by decide
-  have e8 : ({2} : Finset (Fin 4)) ∪ {3} = {2, 3} := by decide
-  have e9 : ({0} : Finset (Fin 4)) ∪ {3} = {0, 3} := by decide
-  have e10 : ({0} : Finset (Fin 4)) ∪ {2} ∪ {3} = {0, 2, 3} := by decide
-  have e11 : ({0} : Finset (Fin 4)) ∪ {2} = {0, 2} := by decide
-  have e12 : ({3} : Finset (Fin 4)) ∪ {2} = {2, 3} := by decide
-  have e13 : ({0} : Finset (Fin 4)) ∪ {3} ∪ {2} = {0, 2, 3} := by decide
-  unfold zhangYeungExpr ingletonExpr vecCondMutualInfo vecMutualInfo
-  rw [e3, e6, e10, e13, e1, e2, e4, e5, e7, e8, e9, e11, e12]
-  simp only [vamos4Vec_eq_nat]
-  cast_linarith [hcast]
-
 private theorem vamos4Vec_cmi_zero {X Y Z : Finset (Fin 4)}
     (h : (vamos4Nat (X ∪ Z) : ℤ) + vamos4Nat (Y ∪ Z) - vamos4Nat Z - vamos4Nat (X ∪ Y ∪ Z) = 0) :
     vecCondMutualInfo vamos4Vec X Y Z = 0 := by
@@ -1466,28 +1439,49 @@ private theorem vamos4Vec_cmi_zero {X Y Z : Finset (Fin 4)}
   simp only [vamos4Vec_eq_nat]
   cast_linarith [hcast]
 
-/-- Every member of Matúš's second infinite family evaluates to `-s` on `vamos4Vec`, so every
-`s ≥ 1` member separates `vamos4Vec` from `AlmostEntropicCone 4`. -/
-theorem matusSecondExpr_vamos4Vec (s : ℕ) :
-    matusSecondExpr s vamos4Vec {0} {1} {2} {3} = -(s : ℝ) := by
-  have hc1 : vecCondMutualInfo vamos4Vec {2} {3} {0} = 0 := vamos4Vec_cmi_zero (by decide)
-  have hc2 : vecCondMutualInfo vamos4Vec {2} {0} {3} = 0 := vamos4Vec_cmi_zero (by decide)
-  have hc3 : vecCondMutualInfo vamos4Vec {2} {3} {1} = 0 := vamos4Vec_cmi_zero (by decide)
-  have hc4 : vecCondMutualInfo vamos4Vec {2} {1} {3} = 0 := vamos4Vec_cmi_zero (by decide)
-  have hc5 : vecCondMutualInfo vamos4Vec {3} {1} {2} = 0 := vamos4Vec_cmi_zero (by decide)
+private theorem ingletonExpr_vamos4Vec : ingletonExpr vamos4Vec {2} {3} {0} {1} = -1 := by
   have hmi :
       ((vamos4Nat {0} : ℤ) + vamos4Nat {1} - vamos4Nat ({0} ∪ {1}) -
         (vamos4Nat {2} + vamos4Nat {3} - vamos4Nat ({2} ∪ {3})) = -1) := by
     decide
   have hmiCast := congrArg (Int.cast (R := ℝ)) hmi
-  have hing : ingletonExpr vamos4Vec {2} {3} {0} {1} = -1 := by
-    unfold ingletonExpr
-    rw [hc1, hc3]
-    unfold vecMutualInfo
-    simp only [vamos4Vec_eq_nat]
-    cast_linarith [hmiCast]
+  unfold ingletonExpr
+  rw [vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {0}) (by decide),
+    vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {1}) (by decide)]
+  unfold vecMutualInfo
+  simp only [vamos4Vec_eq_nat]
+  cast_linarith [hmiCast]
+
+/-- The 4-variable Zhang–Yeung witness violates `zhangYeungExpr` by `-1`. -/
+theorem zhangYeungExpr_vamos4Vec : zhangYeungExpr vamos4Vec {0} {1} {2} {3} = -1 := by
+  unfold zhangYeungExpr
+  rw [ingletonExpr_vamos4Vec,
+    vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {0}) (by decide),
+    vamos4Vec_cmi_zero (X := {0}) (Y := {2}) (Z := {3}) (by decide),
+    vamos4Vec_cmi_zero (X := {0}) (Y := {3}) (Z := {2}) (by decide)]
+  ring
+
+/-- Every member of Matúš's first infinite family evaluates to `-s` on `vamos4Vec`. -/
+theorem matusFirstExpr_vamos4Vec (s : ℕ) :
+    matusFirstExpr s vamos4Vec {0} {1} {2} {3} = -(s : ℝ) := by
+  unfold matusFirstExpr
+  rw [ingletonExpr_vamos4Vec,
+    vamos4Vec_cmi_zero (X := {0}) (Y := {3}) (Z := {2}) (by decide),
+    vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {0}) (by decide),
+    vamos4Vec_cmi_zero (X := {0}) (Y := {2}) (Z := {3}) (by decide)]
+  ring
+
+/-- Every member of Matúš's second infinite family evaluates to `-s` on `vamos4Vec`, so every
+`s ≥ 1` member separates `vamos4Vec` from `AlmostEntropicCone 4`. -/
+theorem matusSecondExpr_vamos4Vec (s : ℕ) :
+    matusSecondExpr s vamos4Vec {0} {1} {2} {3} = -(s : ℝ) := by
   unfold matusSecondExpr
-  rw [hing, hc1, hc2, hc3, hc4, hc5]
+  rw [ingletonExpr_vamos4Vec,
+    vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {0}) (by decide),
+    vamos4Vec_cmi_zero (X := {2}) (Y := {0}) (Z := {3}) (by decide),
+    vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {1}) (by decide),
+    vamos4Vec_cmi_zero (X := {2}) (Y := {1}) (Z := {3}) (by decide),
+    vamos4Vec_cmi_zero (X := {3}) (Y := {1}) (Z := {2}) (by decide)]
   ring
 
 /-- Strict separation `closure (Γ*_4) ⊊ Γ_4` ([ZhangYeung1998], Section II, Theorem 4, p. 1443):
