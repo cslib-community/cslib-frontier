@@ -4569,8 +4569,9 @@ The independent source comparison and accepted scope differences are recorded in
 
 Allan Grønlund and Seth Pettie.
 "Threesomes, Degenerates, and Love Triangles."
-*Journal of the ACM* 65(4), Article 22, 22:1–22:25, 2018 (bibliography key `GronlundPettie2018`). https://doi.org/10.1145/3185378 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited in [LinearDecisionTree.lean](../CslibFrontier/Algorithms/Lean/Query/ThreeSum/LinearDecisionTree.lean) for deterministic 4-linear decision trees solving Real/Integer 3SUM and Convolution-3SUM in `O(n^(3/2) √(log₂ (n + 2)))` queries (`realThreeSetSum4Linear`, `realThreeSum4Linear`, `realThreeArrayConv3Sum4Linear`, `realConv3Sum4Linear`), plus the `k`-SUM extensions (`realEvenKSum`, `realOddKSum`).
+*Journal of the ACM* 65(4), Article 22, 22:1–22:25, 2018 (bibliography key `GronlundPettie2018`). https://doi.org/10.1145/3185378 ; preprint `arXiv:1404.0799v3` (24 pp., June 2, 2014) at https://arxiv.org/pdf/1404.0799.pdf (SHA-256 `ff52ba97124b2502670287372bbe4c1bc9e89251d8ead1d1a5f1e3bec54333a3`).
+Checked firsthand against `arXiv:1404.0799v3` on 2026-12-10 UTC: Section 1.2 (p. 3, even `k ≥ 4` `k`-linear `O(n^(k/2))` trees), Theorem 1.1 (p. 5) and Section 4 (pp. 8–9, 4-linear `O(n^(3/2) √(log n))` decision tree for 3SUM), Theorem 1.2 (p. 5) and Section 6 (p. 15, `(2k - 2)`-linear `O(n^(k/2) √(log n))` decision tree for odd `k`-LDT), Theorem 1.5 (p. 5) and Section 7 (p. 20, deterministic `O(n^(3/2) √(log n))` decision tree for Convolution-3SUM), and Section 2 Lemmas 2.1–2.4 (pp. 6–7, Fredman sorting, Buck's hyperplane-arrangement bound, Cartesian-sum sorting, and lexicographic tie-breaking); the paywalled JACM 2018 pagination was not consulted.
+Cited in [LinearDecisionTree.lean](../CslibFrontier/Algorithms/Lean/Query/ThreeSum/LinearDecisionTree.lean) (registered in [LinearDecisionTreeThreeSum.lean](../CslibFrontierResults/Entries/LinearDecisionTreeThreeSum.lean)) for deterministic 4-linear decision trees solving Real/Integer 3SUM and Convolution-3SUM in `O(n^(3/2) √(log₂ (n + 2)))` queries (`realThreeSetSum4Linear`, `realThreeSum4Linear`, `realThreeArrayConv3Sum4Linear`, `realConv3Sum4Linear`), plus the `k`-SUM extensions (`realEvenKSum`, `realOddKSum`).
 
 <a id="grs12"></a>
 ## grs12
@@ -6337,8 +6338,8 @@ Cited as background for `CslibFrontier/GameTheory/Mechanism/PaymentRepair.lean`,
 
 Michael M. Kostreva.
 "Block pivot methods for solving the complementarity problem."
-*Linear Algebra and its Applications* 21(3), 207–215, 1978 (bibliography key `Kostreva1978`). https://doi.org/10.1016/0024-3795(78)90045-9 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the block principal pivoting rule (`upperKostrevaBlockRun`), which solves Murty's upper-triangular P-matrix LCP family in exactly `n` iterations (`kostrevaBlockRun_exact`).
+*Linear Algebra and its Applications* 21(3), 207–215, 1978 (bibliography key `Kostreva1978`). https://doi.org/10.1016/0024-3795(78)90083-6 . Bibliographic metadata verified against Crossref on 2026-12-10 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) (registered in [MurtyLemkeTrap.lean](../CslibFrontierResults/Entries/MurtyLemkeTrap.lean)) for the block principal pivoting rule (`upperKostrevaBlockRun`), which solves Murty's upper-triangular P-matrix LCP family in exactly `n` iterations (`kostrevaBlockRun_exact`).
 
 <a id="kosugexagawa2022"></a>
 ## kosugexagawa2022
@@ -6692,8 +6693,9 @@ Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Inci
 
 Carlton E. Lemke.
 "Bimatrix Equilibrium Points and Mathematical Programming."
-*Management Science* 11(7), 681–689, 1965 (bibliography key `Lemke1965`). https://doi.org/10.1287/mnsc.11.7.681 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for Lemke's complementary pivot algorithm with covering vector `d = 1` (`lemkeRun`, `lemkeRun_murty_exact`).
+*Management Science* 11(7), 681–689, 1965 (bibliography key `Lemke1965`). https://doi.org/10.1287/mnsc.11.7.681 ; HAL copy `hal-01885823v1` at https://hal.science/hal-01885823/document (10 pp. including cover, SHA-256 `31088d1f5c3f40d0c7032be5512b5eed524676c5d4e417be9bb04bfb3664eb62`).
+Checked firsthand against the HAL copy on 2026-12-10 UTC: Section B eqs. (9)–(11) (covering-ray augmentation `M z + z_0 e - w = q`, pp. 685–686 / PDF pp. 6–7), Lemma 2 (p. 686 / PDF p. 7), Lemma 3 and Theorem 4 (adjacent extreme-point complementary pivot path terminating at `z_0 = 0`, pp. 687–688 / PDF pp. 8–9).
+Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) (registered in [MurtyLemkeTrap.lean](../CslibFrontierResults/Entries/MurtyLemkeTrap.lean)) for Lemke's complementary pivot algorithm with covering vector `d = 1` (`lemkeRun`, `lemkeRun_murty_exact`).
 
 <a id="lemkehowson64"></a>
 ## lemkehowson64
