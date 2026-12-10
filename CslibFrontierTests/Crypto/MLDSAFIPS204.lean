@@ -93,7 +93,34 @@ private def keyGenVectorCheck : Option Bool := do
 
 #guard keyGenVectorCheck == some true
 #guard (sign .mlDSA44 [] [] [] (fun _ => 0)).isNone
-#guard (sign .mlDSA44 [] [] (List.replicate 256 0) (fun _ => 0)).isNone
+
+-- Fast synthetic XOF witnessing positive-path byte-level Algorithm 2/3 signing and verification
+-- (exact 255-byte context acceptance vs 256-byte rejection on the same valid secret key,
+-- valid-signature `some true`, mismatched-context `some false`, and 256-byte verify `none`).
+private def constantStream (value : List Bool → Byte) : ExtendableOutput where
+  read x n := List.replicate n (value x)
+  length_read _ _ := List.length_replicate
+  take_read _ _ _ h := by simp [Nat.min_eq_left h]
+
+private def syntheticSigningXofs : Xofs where
+  h128 := constantStream (fun _ => 0)
+  h256 := constantStream fun x =>
+    if x.length == 528 then 0x22
+    else
+      let h := x.foldl (fun acc b => (acc * 3 + if b then 1 else 0) % 31) 0
+      Fin.ofNat 256 (0x20 + h)
+
+private def syntheticSignVerifyCheck : Option Bool := do
+  let keys ← syntheticSigningXofs.keyGen .mlDSA44 (fun _ => 0)
+  let msg := [true, false, true]
+  let ctx := List.replicate 255 11
+  let σ ← syntheticSigningXofs.sign .mlDSA44 keys.secretKey msg ctx (fun _ => 0)
+  return (syntheticSigningXofs.sign .mlDSA44 keys.secretKey msg (11 :: ctx) (fun _ => 0)).isNone &&
+    syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg ctx σ == some true &&
+    syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg [11] σ == some false &&
+    (syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg (11 :: ctx) σ).isNone
+
+#guard syntheticSignVerifyCheck == some true
 
 -- Independent SHAKE256(0^256) expansion followed by the FIPS 204 Algorithm 29 shuffle.
 private def zeroDigestCheck : Option Bool := do
@@ -128,11 +155,6 @@ private def digest44 : List Byte := (List.finRange 32).map (fun i => Fin.ofNat 2
     match i.val with
     | 0 => 4096 | 1 => 4097 | 2 => -1 | 3 => 16384 | _ => 0).drop 32).take 5 ==
   [0, 4, 240, 191, 0]
-
-private def constantStream (value : List Bool → Byte) : ExtendableOutput where
-  read x n := List.replicate n (value x)
-  length_read _ _ := List.length_replicate
-  take_read _ _ _ h := by simp [Nat.min_eq_left h]
 
 -- Algorithm 32 appends the column before the row. Adjacent addresses, bit-length variants
 -- and longer reads exercise the same XOF that the verifier and an outside caller receive.
