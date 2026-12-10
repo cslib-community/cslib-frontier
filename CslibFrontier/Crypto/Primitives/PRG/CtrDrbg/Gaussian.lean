@@ -157,7 +157,7 @@ private theorem pairwiseClose_map {S Ω Ω' : Type*} [MeasurableSpace Ω] [Measu
   fun s s' A hA => by simpa only [Measure.map_apply hf hA] using h s s' _ (hf hA)
 
 /-- The mean records of two values of the key of state `j` differ by at most `keySignal a j`. -/
-private theorem sum_sq_traceMean_setKey_le (c : Counter Block) {T : ℕ}
+theorem sum_sq_traceMean_setKey_le (c : Counter Block) {T : ℕ}
     {μ : Fin T → Fin 4 → Call Block → Fin d → ℝ} {a : Fin T → Fin 4 → ℝ}
     (hμ : ∀ j i x x', ∑ k, (μ j i x k - μ j i x' k) ^ 2 ≤ a j i ^ 2) (r : Run T Block)
     (j : Fin (T + 1)) (K K' : Block × Block) :

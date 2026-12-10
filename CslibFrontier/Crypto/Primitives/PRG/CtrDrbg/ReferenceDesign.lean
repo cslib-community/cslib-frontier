@@ -63,7 +63,7 @@ theorem referenceDesign_bound_le {Ns : ℝ} (hNs : Ns ≤ 4) :
     _ ≤ 2⁻¹ ^ 44 := by norm_num [Nat.choose_two_right]
 
 /-- The `ℝ≥0∞` form of `referenceDesign_bound_le`, with the per-key exponents bounded. -/
-private theorem referenceDesign_bound_le_ennreal {Ns : ℝ} (hNs : Ns ≤ 4)
+theorem referenceDesign_bound_le_ennreal {Ns : ℝ} (hNs : Ns ≤ 4)
     {ε : Fin (2 ^ 40 + 1) → ℝ} (hε : ∀ j, ε j ≤ Ns + log (1 / 2⁻¹ ^ 85)) :
     ∑ j, (((2 ^ 80 : ℕ) : ℝ≥0∞) * ENNReal.ofReal (exp (ε j)) / ((2 ^ 128 : ℕ) : ℝ≥0∞) ^ 2 +
         ENNReal.ofReal (2⁻¹ ^ 85)) +

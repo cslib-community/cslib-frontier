@@ -11351,6 +11351,7 @@ public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.FredmanMinPlus
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Tile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BoundedSearch
 public import CslibFrontier.Computability.Machines.ReadMachine.StepMachine
+public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.SampledNoise
 public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.ConsensusEstimation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Window
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.HypergraphExcess

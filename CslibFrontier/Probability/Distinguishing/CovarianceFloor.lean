@@ -52,7 +52,7 @@ open scoped ENNReal NNReal
 /-- **A product of convolutions is the convolution of the products.** For laws `μ i`, `ν i` on
 an additive monoid `M`, adding independent `X_i ~ μ i` and `Y_i ~ ν i` coordinatewise gives the
 same law on `ι → M` as adding `X ~ Measure.pi μ` and `Y ~ Measure.pi ν`. -/
-private theorem pi_conv {ι M : Type*} [Fintype ι] [AddMonoid M] [MeasurableSpace M]
+theorem pi_conv {ι M : Type*} [Fintype ι] [AddMonoid M] [MeasurableSpace M]
     [MeasurableAdd₂ M] (μ ν : ι → Measure M) [∀ i, SigmaFinite (μ i)] [∀ i, SigmaFinite (ν i)]
     [∀ i, SigmaFinite (μ i ∗ ν i)] :
     Measure.pi (fun i => μ i ∗ ν i) = Measure.pi μ ∗ Measure.pi ν := by
