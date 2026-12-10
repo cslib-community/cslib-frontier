@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.CMAC
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Cascade composed with the CMAC encoding
@@ -47,7 +47,7 @@ theorem PseudorandomFunction.cascade_cmacRpfWord_indistinguishable
       (fun A n => ProbComp.eval (prfIdealGameOn (boundedBitWordValid id ℓ) id A n))
       (IsOraclePPT (Operation := Unit) encBool) := by
   have hcap := hℓ.unary_add' (ComputableInPolyTime.const 1)
-  have hid : ComputableInPolyTime id encUnary encUnary := by fun_prop
+  have hid : ComputableInPolyTime id encUnary encUnary := ComputableInPolyTime.id'
   exact (hF.prefixFree_cascade (computableInPolyTime_nonemptyBlockWordValid hid hcap)
     hid hcap (Filter.eventually_gt_atTop 0)
     (fun _ _ h => (nonemptyBlockWordValid_spec.mp h).2.1)
