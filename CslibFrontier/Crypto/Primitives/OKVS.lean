@@ -392,7 +392,8 @@ theorem sparseFailProb_le_of_hasLeftPerfectMatching [Fintype F]
     rw [sparseFailProb, ← hproj, PMF.toOuterMeasure_map_apply]
     exact (PMF.uniformOfFintype (Fin n → Fin m → F)).toOuterMeasure.mono hsub
   have hsz := ENNReal.coe_le_coe.mpr <| (NNRat.cast_le (K := NNReal)).mpr
-    (Cslib.Algorithms.Matching.card_det_edmondsEval_eq_zero_div_le (R := F) hG Finset.univ)
+    (Cslib.Algorithms.Matching.card_det_edmondsEval_eq_zero_div_le (R := F) hG Finset.univ
+      Finset.univ_nonempty)
   rw [PMF.toOuterMeasure_uniformOfFintype] at hmono
   simp only [Set.mem_ofPred_eq, Fintype.card_fun, Nat.cast_pow, ← div_eq_mul_inv] at hmono
   simp only [Fintype.piFinset_univ, Finset.card_univ, Fintype.card_fin, NNRat.cast_div,

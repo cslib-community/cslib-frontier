@@ -32,8 +32,8 @@ The randomized test substitutes values `r : V × V → R` for the indeterminates
 (`Cslib.Algorithms.Matching.edmondsEval G r`) and checks whether the determinant is nonzero. Its
 error is one-sided. Without a perfect matching the determinant is always `0`
 (`Cslib.Algorithms.Matching.det_edmondsEval_eq_zero`). With one, over an integral domain and with
-the values drawn independently and uniformly from a finite set `S`, the determinant vanishes with
-probability at most `|V| / |S|`
+the values drawn independently and uniformly from a nonempty finite set `S`, the determinant
+vanishes with probability at most `|V| / |S|`
 (`Cslib.Algorithms.Matching.card_det_edmondsEval_eq_zero_div_le`), by the Schwartz–Zippel lemma,
 since the determinant has total degree at most `|V|`.
 
@@ -152,16 +152,16 @@ theorem totalDegree_det_edmondsMatrix_le (G : V × V → Bool) :
   simpa using totalDegree_det_le _ 1 (totalDegree_edmondsMatrix_le (R := R) G)
 
 /-- **The randomized perfect-matching test**: for a bipartite graph with a perfect matching, over
-an integral domain, the Edmonds matrix at values drawn independently and uniformly from a finite
-set `S` is singular with probability at most `|V| / |S|`. -/
+an integral domain, the Edmonds matrix at values drawn independently and uniformly from a nonempty
+finite set `S` is singular with probability at most `|V| / |S|`. -/
 theorem card_det_edmondsEval_eq_zero_div_le [IsDomain R] [DecidableEq R] {G : V × V → Bool}
-    (hG : HasPerfectMatching G) (S : Finset R) :
+    (hG : HasPerfectMatching G) (S : Finset R) (hS : S.Nonempty) :
     #{r ∈ Fintype.piFinset fun _ : V × V => S | (edmondsEval G r).det = 0} /
         (#S ^ Fintype.card (V × V) : ℚ≥0) ≤ Fintype.card V / #S := by
   simp_rw [det_edmondsEval]
   refine (schwartz_zippel_totalDegree_fintype (det_edmondsMatrix_ne_zero hG) S).trans ?_
-  gcongr
-  exact_mod_cast totalDegree_det_edmondsMatrix_le G
+  exact (div_le_div_iff_of_pos_right (Nat.cast_pos.mpr hS.card_pos)).mpr
+    (Nat.cast_le.mpr (totalDegree_det_edmondsMatrix_le G))
 
 /-- Values from any set of more than `|V|` elements of an integral domain detect a perfect
 matching: some choice of them makes the Edmonds matrix nonsingular. -/
