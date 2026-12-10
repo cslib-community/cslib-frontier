@@ -224,17 +224,19 @@ private theorem exec_setupCode {w : ℕ} (hw : 2 ≤ w) (x : Data (r + 4)) :
   wram_simp
 
 /-- Zero a list of registers with no workspace writes. -/
-private def clearCode : List (Fin (r + 4)) → Code .exact (r + 4)
+def clearCode {n : ℕ} : List (Fin n) → Code .exact n
   | [] => .skip
   | d :: ds => .seq (.op (.const d 0)) (clearCode ds)
 
-private theorem isRegOnly_clearCode (ds : List (Fin (r + 4))) : IsRegOnlyCode (clearCode ds) := by
+/-- `clearCode` uses only register instructions. -/
+theorem isRegOnly_clearCode {n : ℕ} (ds : List (Fin n)) : IsRegOnlyCode (clearCode ds) := by
   induction ds with
   | nil => trivial
   | cons _ _ ih => exact ⟨trivial, ih⟩
 
-private theorem exec_clearCode {w : ℕ} (ds : List (Fin (r + 4))) (hnd : ds.Nodup)
-    (x : Data (r + 4)) :
+/-- Executing `clearCode ds` on distinct registers zeroes every register in `ds` within `ds.length`
+steps while preserving memory and all other registers. -/
+theorem exec_clearCode {n w : ℕ} (ds : List (Fin n)) (hnd : ds.Nodup) (x : Data n) :
     ∃ y, ExecWithin w (clearCode ds) x y ds.length ∧
       (∀ d ∈ ds, y.regs d = 0) ∧ y.mem = x.mem ∧ ∀ i ∉ ds, y.regs i = x.regs i := by
   induction ds generalizing x with
@@ -253,13 +255,12 @@ private theorem exec_clearCode {w : ℕ} (ds : List (Fin (r + 4))) (hnd : ds.Nod
       simp [List.ne_of_not_mem_cons hi]
 
 /-- Copy equal-length disjoint register lists with no workspace writes. -/
-private def copyCode :
-    List (Fin (r + 4)) → List (Fin (r + 4)) → Code .exact (r + 4)
+def copyCode {n : ℕ} : List (Fin n) → List (Fin n) → Code .exact n
   | a :: as, d :: ds => .seq (.op (.copy d a)) (copyCode as ds)
   | _, _ => .skip
 
-private theorem isRegOnly_copyCode (as ds : List (Fin (r + 4))) :
-    IsRegOnlyCode (copyCode as ds) := by
+/-- `copyCode` uses only register instructions. -/
+theorem isRegOnly_copyCode {n : ℕ} (as ds : List (Fin n)) : IsRegOnlyCode (copyCode as ds) := by
   induction as generalizing ds with
   | nil => trivial
   | cons _ _ ih =>
@@ -267,9 +268,11 @@ private theorem isRegOnly_copyCode (as ds : List (Fin (r + 4))) :
     | nil => trivial
     | cons _ ds => exact ⟨trivial, ih ds⟩
 
-private theorem exec_copyCode {w : ℕ} (as ds : List (Fin (r + 4)))
-    (hlen : as.length = ds.length) (hnd : ds.Nodup) (hdis : List.Disjoint ds as)
-    (x : Data (r + 4)) :
+/-- Executing `copyCode as ds` on equal-length lists with `ds` duplicate-free and disjoint from `as`
+copies the register values of `as` into `ds` within `ds.length` steps while preserving memory and
+all registers outside `ds`. -/
+theorem exec_copyCode {n w : ℕ} (as ds : List (Fin n))
+    (hlen : as.length = ds.length) (hnd : ds.Nodup) (hdis : List.Disjoint ds as) (x : Data n) :
     ∃ y, ExecWithin w (copyCode as ds) x y ds.length ∧
       ds.map y.regs = as.map x.regs ∧ y.mem = x.mem ∧ ∀ i ∉ ds, y.regs i = x.regs i := by
   induction as generalizing ds x with

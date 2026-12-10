@@ -12113,6 +12113,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.TreeJu
 public import CslibFrontier.Probability.Freivalds.SmallBias
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.DomainInterpretation
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Encoding
+public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Basic
 public import CslibFrontier.Foundations.Logic.ChurchRosserLambdaCalculusSKICombinatorsAndTaitSTLC
 public import CslibFrontier.Computability.WordRAM.Tape.Call
