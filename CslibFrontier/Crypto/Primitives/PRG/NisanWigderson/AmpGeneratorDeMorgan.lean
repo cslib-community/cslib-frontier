@@ -27,7 +27,7 @@ The proof reads the De Morgan circuit for `f` as a circuit over the unbounded fa
 `MOD₂` gates, builds the generator circuit there, and converts back with the polynomial-size
 simulation of `MOD₂` gates by De Morgan circuits
 (`Cslib.Circuits.Boolean.Unbounded.exists_deMorgan_simulation_modGate`). The constants are this
-library's and are not tight. Depth is not certified.
+library's and are not tight. Depth is not certified (tracked under #4635).
 
 ## Main results
 

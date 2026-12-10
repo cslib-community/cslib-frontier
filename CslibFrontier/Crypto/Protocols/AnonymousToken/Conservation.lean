@@ -40,8 +40,9 @@ rejects a nullifier it has already recorded (Protocol Specification / Spending a
 Here the commitment is any function `com : Nullifier → Context → ℕ → Opening → Commitment`, the
 tag is any `tag : Commitment → ℕ → Target`, and the certifier is any
 `S : Signature.Scheme PK SK Target Sig`. Targets use the two-stage encoder `Credit.target com tag`,
-and semantic notes reuse `Credit.Note`. The KP800 and MQ instantiations are the intended uses and
-are not formalized here. The game is a permissive modeling choice. It omits the range checks (V4,
+and semantic notes reuse `Credit.Note`. The concrete KP800 and MQ instantiations live alongside
+this module in `KP800Layout.lean`, `ACTMQ.lean`, and `ACTMQPolyTime.lean` (tracked under #7068).
+The game is a permissive modeling choice. It omits the range checks (V4,
 and `T ≥ 1` at issuance), and every amount `T`, debit `d` and refund `x'` comes from the
 adversary's request. In the draft, `T` is agreed out of band and is the issuer's own input, and the
 issuer chooses `x'`. The bounds below hold for this game as stated. `IssuerBridge`
@@ -53,9 +54,9 @@ In the extracted model, every request carries the witness that a knowledge extra
 VOLEitH proof would output, next to its public statement, and the issuer checks the relation on
 that witness directly. The knowledge-extraction error of the VOLEitH proof system, zero-knowledge,
 random-oracle or ideal-permutation arguments for `Tag` and `Com`, Keccak, the UOV instantiation,
-multi-issuer selection and runtime bounds are all outside this module. The results are therefore
-a reduction step toward credit conservation, not a credit-conservation theorem for the
-unextracted protocol.
+multi-issuer selection and runtime bounds are all outside this module (remaining unextracted
+VOLE-ACT obligations are tracked under #7068). The results are therefore a reduction step toward
+credit conservation, not a credit-conservation theorem for the unextracted protocol.
 
 Part I (`spentDebit_le_of_certified`) is the deterministic accounting core. Take any list of
 requests, in any order, in which every spend satisfies the balance equation `t + x = t' + d` (V3),

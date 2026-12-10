@@ -35,8 +35,9 @@ the message.
 
 **Chou–Orlandi.** For this protocol the module gives the algebraic and exact-`PMF` core: key
 agreement, correctness, the algebra of the sender's keys, and receiver privacy; the computational
-privacy of the sender's messages is not proved. The sender picks `a` and sends `A = a • g`. The
-receiver with choice `c` and secret `k` sends `B = c • A + k • g` (`coReceiverMsg`). For each index
+privacy of the sender's messages is not proved (tracked under #5293). The sender picks `a` and
+sends `A = a • g`. The receiver with choice `c` and secret `k` sends `B = c • A + k • g`
+(`coReceiverMsg`). For each index
 `j` the sender derives a key from `a • (B - j • A)` (`coSenderKey`), and the receiver derives its
 key from `k • A`. The choice is a scalar, so this is one-out-of-`n` transfer for `n ≤ q`, with
 `c ∈ {0, 1}` the one-out-of-two case.
