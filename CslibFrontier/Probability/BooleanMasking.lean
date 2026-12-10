@@ -238,14 +238,9 @@ theorem one_sub_integral_sqrt_xorMaskDensity_le (hf0 : ∀ b, 0 ≤ f b) (hg0 : 
 
 variable {d N : ℕ}
 
-/-- `∫ gaussProd c v = 1` for `v ≠ 0`. -/
-private theorem integral_gaussProd (c : Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
-    ∫ x, gaussProd c v x = 1 := by
-  simp only [gaussProd, integral_fintype_prod_volume_eq_prod,
-    integral_gaussianPDFReal_eq_one _ hv, Finset.prod_const_one]
-
-/-- The sum of two independent Gaussian vectors with independent coordinates. -/
-private theorem map_add_prod_pi_gaussianReal (m₁ m₂ : Fin d → ℝ) (v₁ v₂ : ℝ≥0) :
+/-- The sum of two independent Gaussian vectors with independent coordinates is Gaussian, with the
+means and the variances added. -/
+theorem map_add_prod_pi_gaussianReal (m₁ m₂ : Fin d → ℝ) (v₁ v₂ : ℝ≥0) :
     ((Measure.pi fun k => gaussianReal (m₁ k) v₁).prod
         (Measure.pi fun k => gaussianReal (m₂ k) v₂)).map (fun z => z.1 + z.2) =
       Measure.pi fun k => gaussianReal (m₁ k + m₂ k) (v₁ + v₂) := by

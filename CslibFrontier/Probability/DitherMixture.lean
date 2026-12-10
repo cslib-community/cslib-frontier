@@ -135,6 +135,12 @@ theorem integrable_gaussProd (c : Fin d → ℝ) (v : ℝ≥0) : Integrable (gau
   exact Integrable.fintype_prod (f := fun k => gaussianPDFReal (c k) v)
     fun _ => integrable_gaussianPDFReal _ _
 
+/-- The density `gaussProd` integrates to `1` when `v ≠ 0`. -/
+theorem integral_gaussProd (c : Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+    ∫ x, gaussProd c v x = 1 := by
+  simp only [gaussProd, integral_fintype_prod_volume_eq_prod,
+    integral_gaussianPDFReal_eq_one _ hv, Finset.prod_const_one]
+
 /-- The density of `gaussianMixture μ c v` with respect to Lebesgue measure. -/
 private noncomputable def mixtureDensity (μ : Measure T) (c : T → Fin d → ℝ) (v : ℝ≥0)
     (x : Fin d → ℝ) : ℝ :=
