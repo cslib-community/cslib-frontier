@@ -11,14 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fin.Basic
-public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Finset.Card
+import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.Sort
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
@@ -29,11 +27,11 @@ import Mathlib.Tactic.Ring
 # Surplus-NOT edge rigidity and the 4-level separation at `(6, 5)`
 
 This module establishes the 1-D ancestor-upset recurrence `eval1D`, the exact surplus-`NOT`
-edge-rigidity law `tStar` and its inverse `mMax`, exact `Δ = 1` zero-edge-savings DAG rigidity for
-all `t₀ ≥ 3`, unconditional `Δ = 2` zero-edge-savings rigidity at `t₀ = 4` (`Φ(C) ≤ 14` for all
-circuits with `6` negation gates and `≤ 5` direct edges), the exact 4-level strict separation
-`14 < 16 < 17 < 38` at `(t, E) = (6, 5)` with kernel-checked witnesses, and the maximum
-direct in-degree trade-off bound.
+edge-rigidity law `tStar` and its binary-search inverse `mMax`, exact `Δ = 1` zero-edge-savings
+DAG rigidity for all `t₀ ≥ 3`, unconditional `Δ = 2` zero-edge-savings rigidity at `t₀ = 4`
+(`Φ(C) ≤ 14` for all circuits with at most `6` negation gates and `≤ 5` direct edges), the exact
+4-level strict separation `14 < 16 < 17 < 38` at `(t, E) = (6, 5)` with kernel-checked witnesses,
+and the maximum direct in-degree trade-off bound.
 
 The Lean formalization, `eval1D`/`tStar`/`mMax` law, `Δ = 1, 2` rigidity theorems, and `(6, 5)`
 four-level separation are original; background on negation-limited Boolean circuit complexity
@@ -46,20 +44,19 @@ appears in [Markov1958], [Fischer1975], and [BealsNishinoTanaka1998].
 * `Cslib.Circuits.Boolean.KtTournament.phi1DStar`: exact DP maximum of `eval1D` over valid degree
   sequences.
 * `Cslib.Circuits.Boolean.KtTournament.tStar`: exact surplus-`NOT` threshold `T*(M)`.
-* `Cslib.Circuits.Boolean.KtTournament.mMax`: exact inverse `M_max(Δ) = max {M | T*(M) ≤ Δ}`.
-* `Cslib.Circuits.Boolean.KtTournament.TopoDAG.restrictPrefix`: restriction of a topological DAG
-  to its first `k` vertices.
+* `Cslib.Circuits.Boolean.KtTournament.mMax`: computable binary-search inverse
+  `M_max(Δ) = max {M | T*(M) ≤ Δ}` of `tStar`.
 * `Cslib.Circuits.Boolean.KtTournament.witnessSixFive`: concrete `13`-input, `6`-NOT, `5`-edge
   circuit achieving `1 + trChain = 14`.
 * `Cslib.Circuits.Boolean.KtTournament.grayCodeDAG`: concrete `6`-vertex, `5`-edge topological
   DAG with `phiCap = 16`.
-* `Cslib.Circuits.Boolean.KtTournament.grayCodeSeq`: balanced 3-bit Gray-code sequence
-  illustrating the joint-monotonicity violation `100 ≤ 101`.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.KtTournament.TopoDAG.phiCap_le_phi1DStar`:
   `phiCap G ≤ phi1DStar t G.edgeCount`.
+* `Cslib.Circuits.Boolean.KtTournament.exists_degSeq_phi1DStar`: exact attainment of `phi1DStar`
+  for every `0 ≤ E ≤ choose t 2`.
 * `Cslib.Circuits.Boolean.KtTournament.phi1DStar_le_phiDegStar`: `phi1DStar t E ≤ phiDegStar t E`.
 * `Cslib.Circuits.Boolean.KtTournament.step1D_swap_le`: adjacent inversion swap never decreases
   `eval1D`.
@@ -72,17 +69,15 @@ appears in [Markov1958], [Fischer1975], and [BealsNishinoTanaka1998].
 * `Cslib.Circuits.Boolean.KtTournament.phiCap_lt_pow_of_delta_one`: `Δ = 1` saves `0` direct
   edges in `phiCap` for every `t₀ ≥ 3`.
 * `Cslib.Circuits.Boolean.KtTournament.edgeCount_ge_choose_of_delta_one`: `Δ = 1` saves `0`
-  direct edges for every circuit with `t₀ ≥ 3`.
+  direct edges for every circuit with `t₀ ≥ 3` and at most `t₀ + 1` negation gates.
 * `Cslib.Circuits.Boolean.KtTournament.one_add_trChain_le_fourteen_of_six_five`: unconditional
-  `Φ(C) ≤ 14` for all circuits with `6` negation gates and `≤ 5` direct edges.
+  `Φ(C) ≤ 14` for all circuits with at most `6` negation gates and `≤ 5` direct edges.
 * `Cslib.Circuits.Boolean.KtTournament.edgeCount_ge_choose_of_t0_four_delta_two`: `Δ = 2` saves
-  `0` direct edges at `t₀ = 4`.
+  `0` direct edges at `t₀ = 4` (for all circuits with at most `6` negation gates).
 * `Cslib.Circuits.Boolean.KtTournament.four_level_separation_six_five`: exact 4-level separation
   `14 < 16 < 17 < 38` at `(6, 5)` with kernel-checked witnesses.
 * `Cslib.Circuits.Boolean.KtTournament.one_add_trChain_le_of_maxInDeg`: sharp maximum direct
   in-degree upper bound `(t - k + 1) * 2 ^ k`.
-* `Cslib.Circuits.Boolean.KtTournament.circuit_tStar_le`: surplus-`NOT` edge-rigidity corollary
-  stated directly on canonical `Cslib.Circuits.Circuit Boolean.signature`.
 
 ## References
 
@@ -279,6 +274,13 @@ private theorem phi1DStar_step_ge {t e d : ℕ} (hd : d ≤ t) (hpos : 0 < phi1D
   simp only [hpos, ↓reduceIte]
   rfl
 
+private theorem eval1D_pos (s : ℕ) (xs : List ℕ) (hs : 0 < s) : 0 < eval1D s xs := by
+  induction xs generalizing s with
+  | nil => exact hs
+  | cons x xs ih =>
+    exact ih (step1D s x)
+      (by unfold step1D; exact Nat.lt_of_lt_of_le hs (Nat.le_add_right _ _))
+
 theorem eval1D_le_phi1DStar {t : ℕ} (d : Fin t → ℕ) (hd : ∀ i : Fin t, d i ≤ i.val) :
     eval1D 1 ((List.finRange t).map d) ≤ phi1DStar t (∑ i : Fin t, d i) := by
   induction t with
@@ -292,15 +294,8 @@ theorem eval1D_le_phi1DStar {t : ℕ} (d : Fin t → ℕ) (hd : ∀ i : Fin t, d
     dsimp only [Function.comp_def, eval1D]
     let d' : Fin t → ℕ := fun i => d i.castSucc
     have hprev := ih d' (fun i => hd i.castSucc)
-    have hpos_eval : ∀ (s : ℕ) (xs : List ℕ), 0 < s → 0 < eval1D s xs := by
-      intro s xs hs
-      induction xs generalizing s with
-      | nil => exact hs
-      | cons x xs ihx =>
-          exact ihx (step1D s x)
-            (by unfold step1D; exact Nat.lt_of_lt_of_le hs (Nat.le_add_right _ _))
     have hpos : 0 < phi1DStar t (∑ i : Fin t, d' i) :=
-      lt_of_lt_of_le (hpos_eval 1 _ Nat.zero_lt_one) hprev
+      lt_of_lt_of_le (eval1D_pos 1 _ Nat.zero_lt_one) hprev
     calc step1D (eval1D 1 ((List.finRange t).map d')) (d (Fin.last t))
         ≤ step1D (phi1DStar t (∑ i : Fin t, d' i)) (d (Fin.last t)) :=
           step1D_mono_left hprev _
@@ -328,30 +323,18 @@ private theorem foldl_max_eq_init_or_mem (xs : List ℕ) (init : ℕ) :
         exact Or.inl rfl
     · exact Or.inr (List.mem_cons_of_mem x h)
 
-/-- `phi1DStar t E ≤ phiDegStar t E` for all `t, E`. -/
-theorem phi1DStar_le_phiDegStar (t E : ℕ) : phi1DStar t E ≤ phiDegStar t E := by
-  suffices h : ∀ t E, 0 < phi1DStar t E →
-      ∃ d : Fin t → ℕ, (∀ i : Fin t, d i ≤ i.val) ∧ (∑ i : Fin t, d i = E) ∧
-        phi1DStar t E ≤ 1 + ∑ i : Fin t, 2 ^ d i by
-    by_cases hpos : 0 < phi1DStar t E
-    · obtain ⟨d, hd_bd, hd_sum, hd_pow⟩ := h t E hpos
-      exact hd_pow.trans (hd_sum ▸ sum_two_pow_le_phiDegStar d hd_bd)
-    · have h0 : phi1DStar t E = 0 := by omega
-      rw [h0]
-      exact Nat.zero_le _
-  intro t
-  induction t with
+private theorem exists_degSeq_phi1DStar_of_pos {t E : ℕ} (hpos : 0 < phi1DStar t E) :
+    ∃ d : Fin t → ℕ, (∀ i : Fin t, d i ≤ i.val) ∧ (∑ i : Fin t, d i = E) ∧
+      eval1D 1 ((List.finRange t).map d) = phi1DStar t E := by
+  induction t generalizing E with
   | zero =>
-    intro E hpos
     cases E with
     | zero =>
       exact ⟨fun i => i.elim0, fun i => i.elim0,
-        by simp only [Finset.univ_eq_empty, Finset.sum_empty],
-        by simp only [Finset.univ_eq_empty, Finset.sum_empty, add_zero]; decide⟩
+        by simp only [Finset.univ_eq_empty, Finset.sum_empty], by decide⟩
     | succ k =>
       simp only [phi1DStar, phi1DDP, List.getD_cons_succ, List.getD_nil, lt_self_iff_false] at hpos
   | succ t ih =>
-    intro E hpos
     have hlt : E < (phi1DDP t).length - 1 + t + 1 := by
       by_contra hge
       have hge' : (phi1DDP (t + 1)).length ≤ E := by
@@ -397,17 +380,39 @@ theorem phi1DStar_le_phiDegStar (t E : ℕ) : phi1DStar t E ≤ phiDegStar t E :
         have hprev_eq : phi1DStar t (E - d') = s := by
           unfold phi1DStar
           rw [List.getD_eq_getElem?_getD, hsome, Option.getD_some]
-        obtain ⟨d0, hd0_bd, hd0_sum, hd0_pow⟩ := ih (E - d') (hprev_eq ▸ hs_pos)
+        obtain ⟨d0, hd0_bd, hd0_sum, hd0_eval⟩ := ih (hprev_eq ▸ hs_pos)
         refine ⟨Fin.snoc d0 d', fun i => Fin.lastCases (by simp [hd'_le_t])
           (fun j => by simp [hd0_bd j]) i, ?_, ?_⟩
         · rw [Fin.sum_univ_castSucc]
           simp only [Fin.snoc_castSucc, Fin.snoc_last, hd0_sum]
           omega
-        · rw [Fin.sum_univ_castSucc]
-          simp only [Fin.snoc_castSucc, Fin.snoc_last]
-          rw [← hd'_eq, ← hprev_eq]
-          have := step1D_le_add_pow (phi1DStar t (E - d')) d'
-          omega
+        · rw [List.finRange_succ_last, List.map_append, List.map_singleton, eval1D_append,
+            List.map_map]
+          simp only [Function.comp_def, eval1D, Fin.snoc_castSucc, Fin.snoc_last, hd0_eval,
+            hprev_eq, hd'_eq]
+
+/-- Exact attainment of `phi1DStar t E` for every `0 ≤ E ≤ Nat.choose t 2`. -/
+theorem exists_degSeq_phi1DStar {t E : ℕ} (hE : E ≤ Nat.choose t 2) :
+    ∃ d : Fin t → ℕ, (∀ i : Fin t, d i ≤ i.val) ∧ (∑ i : Fin t, d i = E) ∧
+      eval1D 1 ((List.finRange t).map d) = phi1DStar t E := by
+  obtain ⟨d0, hd0_bd, hd0_sum, _⟩ := exists_degSeq_phiDegStar hE
+  have hpos : 0 < phi1DStar t E :=
+    lt_of_lt_of_le (eval1D_pos 1 _ Nat.zero_lt_one)
+      (hd0_sum ▸ eval1D_le_phi1DStar d0 hd0_bd)
+  exact exists_degSeq_phi1DStar_of_pos hpos
+
+/-- `phi1DStar t E ≤ phiDegStar t E` for all `t, E`. -/
+theorem phi1DStar_le_phiDegStar (t E : ℕ) : phi1DStar t E ≤ phiDegStar t E := by
+  by_cases hpos : 0 < phi1DStar t E
+  · obtain ⟨d, hd_bd, hd_sum, hd_eq⟩ := exists_degSeq_phi1DStar_of_pos hpos
+    rw [← hd_eq]
+    refine (eval1D_le_add_sum_pow 1 _).trans ?_
+    rw [List.map_map]
+    simpa only [Function.comp_def, ← Fin.sum_univ_def, hd_sum] using
+      sum_two_pow_le_phiDegStar d hd_bd
+  · have h0 : phi1DStar t E = 0 := by omega
+    rw [h0]
+    exact Nat.zero_le _
 
 /-! ### Sorting swap lemma for `eval1D` -/
 
@@ -463,13 +468,12 @@ private theorem eval1D_le_insertionSort (s : ℕ) (xs : List ℕ) :
 /-! ### Exact surplus-`NOT` threshold `tStar` and inverse `mMax` -/
 
 /-- Exact 1-D surplus-`NOT` threshold `T*(M)`: `0` at `M = 0`, and for `M = choose k 2 - r`
-(`k ≥ 2`, `0 ≤ r ≤ k - 2`), `2 ^ k - k - 1` if `r = 0` and `2 ^ k - 2 ^ r - k` if `1 ≤ r`. -/
+(`k ≥ 2`, `0 ≤ r ≤ k - 2`), `2 ^ k - 2 ^ r - k`. -/
 @[expose] def tStar (M : ℕ) : ℕ :=
   if M = 0 then 0
   else
     let k := triCeil M
-    let r := Nat.choose k 2 - M
-    if r = 0 then 2 ^ k - k - 1 else 2 ^ k - 2 ^ r - k
+    2 ^ k - 2 ^ (Nat.choose k 2 - M) - k
 
 @[simp]
 theorem tStar_zero : tStar 0 = 0 := rfl
@@ -497,94 +501,54 @@ private theorem two_mul_le_two_pow {k : ℕ} (hk : 4 ≤ k) : 2 * k ≤ 2 ^ k :=
     · subst hm; decide
     · have := ih (by omega); rw [pow_succ]; omega
 
+private theorem choose_two_succ (k : ℕ) : Nat.choose (k + 1) 2 = Nat.choose k 2 + k := by
+  simp only [Nat.choose_succ_succ, Nat.choose_one_right]
+  exact Nat.add_comm _ _
+
 private theorem choose_two_eq_pred {k : ℕ} (hk : 1 ≤ k) :
     Nat.choose k 2 = Nat.choose (k - 1) 2 + (k - 1) := by
   cases k with
   | zero => omega
-  | succ s =>
-    simp only [Nat.add_sub_cancel, Nat.choose_succ_succ, Nat.choose_one_right]
-    exact Nat.add_comm _ _
+  | succ s => exact choose_two_succ s
 
-private theorem two_pow_eq_two_mul_pred {k : ℕ} (hk : 1 ≤ k) : 2 ^ k = 2 * 2 ^ (k - 1) := by
-  cases k with
-  | zero => omega
-  | succ s =>
-    simp only [Nat.add_sub_cancel, pow_succ]
-    ring
+private theorem two_pow_eq_mul_sub {k j : ℕ} (h : j ≤ k) : 2 ^ k = 2 ^ j * 2 ^ (k - j) := by
+  rw [← pow_add, Nat.add_sub_of_le h]
 
-private theorem two_pow_eq_four_mul_sub_two {k : ℕ} (hk : 2 ≤ k) : 2 ^ k = 4 * 2 ^ (k - 2) := by
-  rcases k with _ | _ | s
-  · omega
-  · omega
-  · rw [show s + 1 + 1 - 2 = s by omega, pow_succ, pow_succ]
-    ring
-
-private theorem two_pow_eq_eight_mul_sub_three {k : ℕ} (hk : 3 ≤ k) : 2 ^ k = 8 * 2 ^ (k - 3) := by
-  rcases k with _ | _ | _ | s
-  · omega
-  · omega
-  · omega
-  · rw [show s + 1 + 1 + 1 - 3 = s by omega, pow_succ, pow_succ, pow_succ]
-    ring
-
-private theorem le_two_pow_sub_one (s : ℕ) : s ≤ 2 ^ s - 1 := by
-  induction s with
-  | zero => decide
-  | succ m ihm =>
-    have hpos : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-    rw [pow_succ]
-    omega
-
-private theorem sum_eq_zero_of_all_zero (l : List ℕ) (h : ∀ x ∈ l, x = 0) : l.sum = 0 := by
-  induction l with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.sum_cons, h x (List.mem_cons_self ..), zero_add]
-    exact ih fun y hy => h y (List.mem_cons_of_mem x hy)
-
-private theorem sum_pow_of_sum_eq_zero (xs : List ℕ) (h : xs.sum = 0) :
-    (xs.map (fun d => 2 ^ d)).sum = xs.length := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.sum_cons] at h
-    have hx0 : x = 0 := by omega
-    subst hx0
-    simp only [List.map_cons, List.sum_cons, pow_zero, List.length_cons, ih (by omega)]
-    omega
-
-theorem tStar_choose_two (k : ℕ) : tStar (Nat.choose k 2) = 2 ^ k - k - 1 := by
-  rcases k with _ | _ | k
-  · decide
-  · decide
-  · have hpos : 0 < Nat.choose (k + 2) 2 := by
-      have := Nat.choose_le_choose 2 (show 2 ≤ k + 2 by omega)
-      have h2 : Nat.choose 2 2 = 1 := by decide
-      omega
-    have htri : triCeil (Nat.choose (k + 2) 2) = k + 2 := by
-      refine triCeil_eq_of_bounds (by omega) le_rfl fun p _ hp => ?_
-      have hstep := choose_two_eq_pred (by omega : 1 ≤ k + 2)
-      rw [show k + 2 - 1 = k + 1 by omega] at hstep
-      have hmono := Nat.choose_le_choose 2 (show p ≤ k + 1 by omega)
+theorem tStar_choose_sub {k r : ℕ} (hr : r ≤ k - 1) :
+    tStar (Nat.choose k 2 - r) = 2 ^ k - 2 ^ r - k := by
+  have hlt_sub : ∀ {m s : ℕ}, 2 ≤ m → s ≤ m - 2 →
+      tStar (Nat.choose m 2 - s) = 2 ^ m - 2 ^ s - m := by
+    intro m s hm hs
+    have hstep := choose_two_eq_pred (by omega : 1 ≤ m)
+    have hpos : 0 < Nat.choose m 2 - s := by omega
+    have htri : triCeil (Nat.choose m 2 - s) = m := by
+      refine triCeil_eq_of_bounds (by omega) (Nat.sub_le _ _) fun p _ hp => ?_
+      have hmono := Nat.choose_le_choose 2 (show p ≤ m - 1 by omega)
       omega
     unfold tStar
-    have hne : Nat.choose (k + 2) 2 ≠ 0 := by omega
-    simp only [hne, ↓reduceIte, htri, Nat.sub_self]
+    have hne : Nat.choose m 2 - s ≠ 0 := by omega
+    have hs_eq : Nat.choose m 2 - (Nat.choose m 2 - s) = s := by omega
+    simp only [hne, ↓reduceIte, htri, hs_eq]
+  by_cases hk2 : k ≤ 2
+  · interval_cases k <;> interval_cases r
+    · simp only [Nat.choose, Nat.sub_zero, tStar_zero]; decide
+    · simp only [Nat.choose, Nat.sub_zero]; decide
+    · simp only [show Nat.choose 2 2 = 1 by decide, Nat.sub_zero, tStar_one]; decide
+    · simp only [show Nat.choose 2 2 = 1 by decide, Nat.sub_self, tStar_zero]; decide
+  · by_cases hr2 : r ≤ k - 2
+    · exact hlt_sub (by omega) hr2
+    · have hr_eq : r = k - 1 := by omega
+      have hstep := choose_two_eq_pred (by omega : 1 ≤ k)
+      have hsub : Nat.choose k 2 - r = Nat.choose (k - 1) 2 - 0 := by omega
+      rw [hsub, hlt_sub (by omega) (Nat.zero_le _), pow_zero, hr_eq]
+      have hpow := two_pow_eq_mul_sub (k := k) (j := 1) (by omega)
+      rw [pow_one] at hpow
+      omega
 
-theorem tStar_choose_sub {k r : ℕ} (hr1 : 1 ≤ r) (hr2 : r ≤ k - 2) :
-    tStar (Nat.choose k 2 - r) = 2 ^ k - 2 ^ r - k := by
-  have hk : 2 ≤ k := by omega
-  have hstep := choose_two_eq_pred (by omega : 1 ≤ k)
-  have hpos : 0 < Nat.choose k 2 - r := by omega
-  have htri : triCeil (Nat.choose k 2 - r) = k := by
-    refine triCeil_eq_of_bounds (by omega) (Nat.sub_le _ _) fun p _ hp => ?_
-    have hmono := Nat.choose_le_choose 2 (show p ≤ k - 1 by omega)
-    omega
-  unfold tStar
-  have hne : Nat.choose k 2 - r ≠ 0 := by omega
-  have hr_eq : Nat.choose k 2 - (Nat.choose k 2 - r) = r := by omega
-  have hr_ne : r ≠ 0 := by omega
-  simp only [hne, ↓reduceIte, htri, hr_eq, hr_ne]
+theorem tStar_choose_two (k : ℕ) : tStar (Nat.choose k 2) = 2 ^ k - k - 1 := by
+  have h := tStar_choose_sub (k := k) (r := 0) (Nat.zero_le _)
+  simp only [Nat.sub_zero, pow_zero] at h
+  omega
 
 /-- `tStar` is strictly increasing on `ℕ`. -/
 theorem tStar_strictMono : StrictMono tStar := by
@@ -605,42 +569,36 @@ theorem tStar_strictMono : StrictMono tStar := by
     have hprev := hk3 (k - 1) (by omega) (by omega)
     set r := Nat.choose k 2 - m
     have hr_le : r ≤ k - 2 := by omega
+    have hm_eq : m = Nat.choose k 2 - r := by omega
+    rw [hm_eq, tStar_choose_sub (by omega)]
     by_cases hr0 : r = 0
-    · have hm_eq : m = Nat.choose k 2 := by omega
-      rw [hm_eq, tStar_choose_two k]
+    · rw [hr0]
       have hstep_succ : Nat.choose (k + 1) 2 = Nat.choose k 2 + k := by
         simpa only [Nat.add_sub_cancel] using choose_two_eq_pred (k := k + 1) (by omega)
-      have hm1_eq : Nat.choose k 2 + 1 = Nat.choose (k + 1) 2 - (k - 1) := by omega
-      rw [hm1_eq, tStar_choose_sub (by omega) (by omega)]
+      have hm1_eq : Nat.choose k 2 - 0 + 1 = Nat.choose (k + 1) 2 - (k - 1) := by omega
+      rw [hm1_eq, tStar_choose_sub (by omega), pow_zero]
       have hp1 : 2 ^ (k + 1) = 4 * 2 ^ (k - 1) := by
-        have h1 := two_pow_eq_two_mul_pred (k := k + 1) (by omega)
-        have h2 := two_pow_eq_two_mul_pred (k := k) (by omega)
-        simp only [Nat.add_sub_cancel] at h1
-        omega
-      have hp2 := two_pow_eq_two_mul_pred (k := k) (by omega)
+        have h1 := two_pow_eq_mul_sub (k := k + 1) (j := 2) (by omega)
+        rw [show k + 1 - 2 = k - 1 by omega] at h1
+        exact h1
+      have hp2 := two_pow_eq_mul_sub (k := k) (j := 1) (by omega)
       have hge := two_pow_ge_add_two hk_ge2
       have hp3 : 2 ≤ 2 ^ (k - 1) := by
-        have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show 1 ≤ k - 1 by omega)
-        simpa only [pow_one] using this
+        simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show 1 ≤ k - 1 by omega)
       omega
-    · have hm_eq : m = Nat.choose k 2 - r := by omega
-      rw [hm_eq, tStar_choose_sub (by omega) hr_le]
-      by_cases hr1 : r = 1
-      · rw [hr1]
-        have hm1 : Nat.choose k 2 - 1 + 1 = Nat.choose k 2 := by omega
-        rw [hm1, tStar_choose_two k]
-        have hge := two_pow_ge_add_two hk_ge2
-        have h21 : (2 : ℕ) ^ 1 = 2 := by decide
-        omega
-      · have hm1 : Nat.choose k 2 - r + 1 = Nat.choose k 2 - (r - 1) := by omega
-        rw [hm1, tStar_choose_sub (by omega) (by omega)]
-        have hp_r := two_pow_eq_two_mul_pred (k := r) (by omega)
-        have hp_k : 4 * 2 ^ r ≤ 2 ^ k := by
-          have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show r + 2 ≤ k by omega)
-          rw [pow_add] at this
-          linarith
-        have hpos_r : 1 ≤ 2 ^ (r - 1) := Nat.one_le_two_pow
-        have hk4 : 2 * k ≤ 2 ^ k := two_mul_le_two_pow (by omega)
+    · have hm1 : Nat.choose k 2 - r + 1 = Nat.choose k 2 - (r - 1) := by omega
+      rw [hm1, tStar_choose_sub (by omega)]
+      have hp_r := two_pow_eq_mul_sub (k := r) (j := 1) (by omega)
+      have hp_k : 4 * 2 ^ r ≤ 2 ^ k := by
+        have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show r + 2 ≤ k by omega)
+        rw [pow_add] at this
+        linarith
+      have hpos_r : 1 ≤ 2 ^ (r - 1) := Nat.one_le_two_pow
+      by_cases hk3' : k = 3
+      · have hr1 : r = 1 := by omega
+        rw [hk3', hr1]
+        decide
+      · have hk4 : 2 * k ≤ 2 ^ k := two_mul_le_two_pow (by omega)
         omega
 
 /-- Helper inequality `∑ (2 ^ d - 1) + 1 ≤ 2 ^ (∑ d)`. -/
@@ -680,31 +638,22 @@ private theorem subcase_two_c {t₀ M : ℕ} (ht₀ : 2 ≤ t₀) (ds : List ℕ
     by_contra hlt
     have hpow : 2 ^ ds.length < 2 ^ t₀ := Nat.pow_lt_pow_right (by omega) (by omega)
     omega
-  have hM_le : M ≤ Nat.choose t₀ 2 - ds.sum := by omega
-  have htstar_le : tStar M ≤ tStar (Nat.choose t₀ 2 - ds.sum) := tStar_strictMono.monotone hM_le
+  have htstar_le : tStar M ≤ tStar (Nat.choose t₀ 2 - ds.sum) :=
+    tStar_strictMono.monotone (by omega)
+  rw [tStar_choose_sub (by omega)] at htstar_le
   have hpow_sum := le_trans heval (eval1D_le_add_sum_pow 1 ds)
   have hsum_bd := sum_pow_le_add_pow_sum ds
   have hposE : 1 ≤ 2 ^ ds.sum := Nat.one_le_two_pow
-  by_cases hE0 : ds.sum = 0
-  · have hall0 := sum_pow_of_sum_eq_zero ds hE0
-    have ht_ge : 2 ^ t₀ ≤ 1 + ds.length := by omega
-    rw [hE0, Nat.sub_zero, tStar_choose_two t₀] at htstar_le
-    refine ⟨hlen_ge, by omega, fun ht4 => ?_⟩
-    have h2k := two_mul_le_two_pow ht4
-    omega
-  · have hE1 : 1 ≤ ds.sum := by omega
-    rw [tStar_choose_sub hE1 hE_small] at htstar_le
-    have hΔ : 2 ^ t₀ - 2 ^ ds.sum - t₀ ≤ ds.length - t₀ := by omega
-    refine ⟨hlen_ge, le_trans htstar_le hΔ, fun ht4 => ?_⟩
-    have hpow4 : 4 * 2 ^ ds.sum ≤ 2 ^ t₀ := by
-      have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show ds.sum + 2 ≤ t₀ by omega)
-      rw [pow_add] at this
-      linarith
-    have h2 : 2 ≤ 2 ^ ds.sum := by
-      have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) hE1
-      simpa only [pow_one] using this
-    have h2k := two_mul_le_two_pow ht4
-    omega
+  refine ⟨hlen_ge, by omega, fun ht4 => ?_⟩
+  have hpow4 : 4 * 2 ^ ds.sum ≤ 2 ^ t₀ := by
+    have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show ds.sum + 2 ≤ t₀ by omega)
+    rw [pow_add] at this
+    linarith
+  have h16 : 16 ≤ 2 ^ t₀ := by
+    simpa only [show (2 : ℕ) ^ 4 = 16 by decide] using
+      Nat.pow_le_pow_right (by omega : 1 ≤ 2) ht4
+  have h2k := two_mul_le_two_pow ht4
+  omega
 
 private theorem length_le_sum_of_one_le : ∀ (l : List ℕ), (∀ x ∈ l, 1 ≤ x) → l.length ≤ l.sum
   | [], _ => le_rfl
@@ -815,13 +764,13 @@ private theorem sorted_split_or_small_sum {t₀ : ℕ} (ht₀ : 2 ≤ t₀) (ds 
       have hs_sum : suff.sum = suff.dropLast.sum + dt := by
         conv_lhs => rw [hsd]
         simp only [List.sum_append, List.sum_singleton]
-      have hpow_ge : s ≤ a - 1 := le_two_pow_sub_one s
+      have hpow_ge : s ≤ a - 1 := Nat.le_sub_one_of_lt Nat.lt_two_pow_self
       omega
-    have hpref_sum0 : pref.sum = 0 := sum_eq_zero_of_all_zero pref hhead0
+    have hpref_sum0 : pref.sum = 0 := List.sum_eq_zero_iff.mpr hhead0
     omega
 
 /-- **Sorted 1-D surplus-`NOT` edge-rigidity law.** -/
-theorem tStar_le_of_eval1D_sorted {t₀ M : ℕ} (ds : List ℕ)
+private theorem tStar_le_of_eval1D_sorted {t₀ M : ℕ} (ds : List ℕ)
     (hsort : ds.Pairwise (· ≤ ·)) (heval : 2 ^ t₀ ≤ eval1D 1 ds)
     (hM_bd : M ≤ Nat.choose t₀ 2) (hsum_le : ds.sum ≤ Nat.choose t₀ 2 - M) :
     t₀ ≤ ds.length ∧ tStar M ≤ ds.length - t₀ := by
@@ -948,20 +897,7 @@ theorem tStar_le_of_circuit {n size m t₀ M : ℕ} (C : NotCircuit n size)
   have h := tStar_le_of_eval1D ds heval hM_bd (hsum ▸ hE)
   rwa [hlen] at h
 
-/-- **Canonical-circuit surplus-`NOT` edge-rigidity.** Any canonical
-`Cslib.Circuits.Circuit Boolean.signature n out` achieving
-`1 + (NotCircuit.ofCircuit c).trChain X ≥ 2 ^ t₀` with
-`|(NotCircuit.ofCircuit c).directNotDAG.edgeCount| ≤ choose t₀ 2 - M` has at least `t₀ + tStar M`
-negation gates. -/
-theorem circuit_tStar_le {n out m t₀ M : ℕ}
-    (c : Circuit Boolean.signature n out) (X : MonoChain n m)
-    (hphi : 2 ^ t₀ ≤ 1 + (NotCircuit.ofCircuit c).trChain X) (hM_bd : M ≤ Nat.choose t₀ 2)
-    (hE : (NotCircuit.ofCircuit c).directNotDAG.edgeCount ≤ Nat.choose t₀ 2 - M) :
-    t₀ ≤ c.notCount ∧ tStar M ≤ c.notCount - t₀ := by
-  simpa only [NotCircuit.ofCircuit_notCount] using
-    tStar_le_of_circuit (NotCircuit.ofCircuit c) X hphi hM_bd hE
-
-/-! ### Fast computable inverse `mMax` (`O(log log Δ)`) -/
+/-! ### Computable binary-search inverse `mMax` -/
 
 /-- Upper-bound binary search helper for `mMax`. -/
 private def mMaxBinSearch (delta lo hi : ℕ) : ℕ → ℕ
@@ -973,7 +909,7 @@ private def mMaxBinSearch (delta lo hi : ℕ) : ℕ → ℕ
       if tStar mid ≤ delta then mMaxBinSearch delta mid hi fuel
       else mMaxBinSearch delta lo (mid - 1) fuel
 
-/-- Exact inverse `M_max(Δ) = max {M | T*(M) ≤ Δ}`, running in `O(log log Δ)` steps. -/
+/-- Computable binary-search inverse `M_max(Δ) = max {M | T*(M) ≤ Δ}` of `tStar`. -/
 def mMax (delta : ℕ) : ℕ :=
   if delta = 0 then 0
   else
@@ -1045,18 +981,18 @@ theorem mMax_eq_of_bounds {delta m : ℕ} (hle : tStar m ≤ delta) (hlt : delta
   · have := tStar_strictMono.monotone (show m + 1 ≤ mMax delta by omega)
     omega
 
+private theorem TopoDAG.phiCap_le_two_pow {t : ℕ} (G : TopoDAG t) : G.phiCap ≤ 2 ^ t :=
+  (TopoDAG.phiCap_mono fun _ _ h => decide_eq_true (G.edge_lt _ _ h)).trans_eq
+    (TopoDAG.phiCap_completeDAG t)
+
 /-- Edge lower bound form of surplus-`NOT` rigidity:
 `|E_dir(C)| ≥ choose t₀ 2 - mMax (C.notCount - t₀)`. -/
 theorem edgeCount_ge_of_circuit {n size m t₀ : ℕ} (C : NotCircuit n size)
     (X : MonoChain n m) (hphi : 2 ^ t₀ ≤ 1 + C.trChain X) :
     t₀ ≤ C.notCount ∧ Nat.choose t₀ 2 - mMax (C.notCount - t₀) ≤ C.directNotDAG.edgeCount := by
   have ht₀_le : t₀ ≤ C.notCount := by
-    have hcap_le : C.directNotDAG.phiCap ≤ 2 ^ C.notCount := by
-      calc C.directNotDAG.phiCap
-          ≤ (completeDAG C.notCount).phiCap :=
-            TopoDAG.phiCap_mono fun _ _ h => decide_eq_true (C.directNotDAG.edge_lt _ _ h)
-        _ = 2 ^ C.notCount := TopoDAG.phiCap_completeDAG C.notCount
-    have hpow := le_trans hphi (le_trans (C.one_add_trChain_le_phiCap X) hcap_le)
+    have hpow := le_trans hphi (le_trans (C.one_add_trChain_le_phiCap X)
+      C.directNotDAG.phiCap_le_two_pow)
     by_contra hlt
     have := Nat.pow_lt_pow_right (by omega : 1 < 2) (Nat.lt_of_not_ge hlt)
     omega
@@ -1073,46 +1009,33 @@ theorem edgeCount_ge_of_circuit {n size m t₀ : ℕ} (C : NotCircuit n size)
 theorem exists_seq_eval1D_eq_pow {t₀ M : ℕ} (hM : M ≤ Nat.choose t₀ 2) :
     ∃ ds : List ℕ, ds.length = t₀ + tStar M ∧ ds.sum = Nat.choose t₀ 2 - M ∧
       eval1D 1 ds = 2 ^ t₀ := by
-  have htail_eval : ∀ (k len : ℕ),
-      eval1D (2 ^ k) ((List.range len).map (fun j => k + j)) = 2 ^ (k + len) := by
-    intro k len
-    induction len generalizing k with
+  have htail_eval (k len : ℕ) :
+      eval1D (2 ^ k) ((List.range len).map (k + ·)) = 2 ^ (k + len) := by
+    induction len with
     | zero => simp only [List.range_zero, List.map_nil, eval1D_nil, add_zero]
     | succ len ih =>
-      rw [List.range_succ_eq_map, List.map_cons, List.map_map, eval1D_cons]
-      have hstep : step1D (2 ^ k) (k + 0) = 2 ^ (k + 1) := by
-        unfold step1D
-        rw [add_zero, min_self, pow_succ]
-        ring
-      rw [hstep]
-      have hmap : ((List.range len).map ((fun j => k + j) ∘ Nat.succ)) =
-          (List.range len).map (fun j => (k + 1) + j) :=
-        List.map_congr_left fun j _ => by
-          dsimp only [Function.comp_def]
-          omega
-      rw [hmap, ih (k + 1)]
-      congr 1
-      omega
-  have htail_sum : ∀ (k len : ℕ),
-      ((List.range len).map (fun j => k + j)).sum + Nat.choose k 2 = Nat.choose (k + len) 2 := by
-    intro k len
+      rw [List.range_succ, List.map_append, List.map_singleton, eval1D_append, ih]
+      simp only [eval1D, step1D, min_self, ← Nat.add_assoc, pow_succ]
+      ring
+  have htail_sum (k len : ℕ) :
+      ((List.range len).map (k + ·)).sum + Nat.choose k 2 = Nat.choose (k + len) 2 := by
     induction len with
     | zero => simp only [List.range_zero, List.map_nil, List.sum_nil, zero_add, add_zero]
     | succ len ih =>
       rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
         List.sum_singleton]
       have hch : Nat.choose (k + (len + 1)) 2 = Nat.choose (k + len) 2 + (k + len) := by
-        rw [show k + (len + 1) = (k + len) + 1 by omega]
-        simpa only [Nat.add_sub_cancel] using choose_two_eq_pred (k := k + len + 1) (by omega)
+        simpa only [show k + (len + 1) - 1 = k + len by omega] using
+          choose_two_eq_pred (k := k + (len + 1)) (by omega)
       omega
   by_cases hM0 : M = 0
   · subst hM0
-    refine ⟨(List.range t₀).map (fun j => 0 + j), ?_, ?_, ?_⟩
-    · simp only [List.length_map, List.length_range, tStar_zero, add_zero]
-    · have hs := htail_sum 0 t₀
-      rw [Nat.choose_zero_succ, add_zero, zero_add] at hs
-      simpa only [Nat.sub_zero] using hs
-    · simpa only [pow_zero, zero_add] using htail_eval 0 t₀
+    refine ⟨(List.range t₀).map (0 + ·),
+      by simp only [List.length_map, List.length_range, tStar_zero, add_zero], ?_,
+      by simpa only [pow_zero, zero_add] using htail_eval 0 t₀⟩
+    have hs := htail_sum 0 t₀
+    rw [Nat.choose_zero_succ, add_zero, zero_add] at hs
+    simpa only [Nat.sub_zero] using hs
   · have ht₀ : 1 ≤ t₀ := by
       by_contra h
       have h0 : t₀ = 0 := by omega
@@ -1134,60 +1057,39 @@ theorem exists_seq_eval1D_eq_pow {t₀ M : ℕ} (hM : M ≤ Nat.choose t₀ 2) :
     have hprev := hk3 (k - 1) (by omega) (by omega)
     set r := Nat.choose k 2 - M
     have hr_le : r ≤ k - 2 := by omega
-    have htail_k : ((List.range (t₀ - k)).map (fun j => k + j)).sum + Nat.choose k 2 =
-        Nat.choose t₀ 2 := by
-      simpa only [show k + (t₀ - k) = t₀ by omega] using htail_sum k (t₀ - k)
-    have heval_k : eval1D (2 ^ k) ((List.range (t₀ - k)).map (fun j => k + j)) = 2 ^ t₀ := by
-      simpa only [show k + (t₀ - k) = t₀ by omega] using htail_eval k (t₀ - k)
-    by_cases hr0 : r = 0
-    · have hM_eq : M = Nat.choose k 2 := by omega
-      let ds := List.replicate (2 ^ k - 1) 0 ++ (List.range (t₀ - k)).map (fun j => k + j)
-      refine ⟨ds, ?_, ?_, ?_⟩
-      · simp only [ds, List.length_append, List.length_replicate, List.length_map,
-          List.length_range, hM_eq, tStar_choose_two k]
-        have := two_pow_ge_add_two hk_ge2
+    have hM_eq : M = Nat.choose k 2 - r := by omega
+    have hpow_kr : 4 * 2 ^ r ≤ 2 ^ k := by
+      have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show r + 2 ≤ k by omega)
+      rw [pow_add] at this
+      linarith
+    have hpr : 1 ≤ 2 ^ r := Nat.one_le_two_pow
+    have hkr_le : 2 ^ r + k ≤ 2 ^ k := by
+      by_cases hk3' : k ≤ 3
+      · interval_cases k <;> interval_cases r <;> decide
+      · have := two_mul_le_two_pow (by omega : 4 ≤ k)
         omega
-      · simp only [ds, List.sum_append, List.sum_replicate, smul_eq_mul, mul_zero, zero_add]
+    let ds := List.replicate (2 ^ k - 2 ^ r - 1) 0 ++ [r] ++ (List.range (t₀ - k)).map (k + ·)
+    refine ⟨ds, ?_, ?_, ?_⟩
+    · rw [hM_eq, tStar_choose_sub (by omega)]
+      simp only [ds, List.length_append, List.length_replicate, List.length_singleton,
+        List.length_map, List.length_range]
+      omega
+    · have htail_k := htail_sum k (t₀ - k)
+      rw [show k + (t₀ - k) = t₀ by omega] at htail_k
+      simp only [ds, List.sum_append, List.sum_replicate, smul_eq_mul, mul_zero, zero_add,
+        List.sum_singleton]
+      omega
+    · simp only [ds, eval1D_append, eval1D_replicate_zero 1 _ le_rfl]
+      have hmid : eval1D (1 + (2 ^ k - 2 ^ r - 1)) [r] = 2 ^ k := by
+        dsimp only [eval1D, step1D]
+        rw [min_eq_left (by omega : 2 ^ r ≤ 1 + (2 ^ k - 2 ^ r - 1))]
         omega
-      · simp only [ds, eval1D_append, eval1D_replicate_zero 1 _ le_rfl]
-        have hp : 1 + (2 ^ k - 1) = 2 ^ k := by
-          have := two_pow_ge_add_two hk_ge2
-          omega
-        rw [hp, heval_k]
-    · have hM_eq : M = Nat.choose k 2 - r := by omega
-      have hpow_kr : 4 * 2 ^ r ≤ 2 ^ k := by
-        have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show r + 2 ≤ k by omega)
-        rw [pow_add] at this
-        linarith
-      let ds := List.replicate (2 ^ k - 2 ^ r - 1) 0 ++ [r] ++
-        (List.range (t₀ - k)).map (fun j => k + j)
-      refine ⟨ds, ?_, ?_, ?_⟩
-      · simp only [ds, List.length_append, List.length_replicate, List.length_singleton,
-          List.length_map, List.length_range, hM_eq, tStar_choose_sub (by omega) hr_le]
-        have hpr : 1 ≤ 2 ^ r := Nat.one_le_two_pow
-        have hkr_le : 2 ^ r + k ≤ 2 ^ k := by
-          by_cases hk3 : k = 3
-          · have hr1 : r = 1 := by omega
-            rw [hk3, hr1]
-            decide
-          · have := two_mul_le_two_pow (by omega : 4 ≤ k)
-            omega
-        omega
-      · simp only [ds, List.sum_append, List.sum_replicate, smul_eq_mul, mul_zero, zero_add,
-          List.sum_singleton]
-        omega
-      · simp only [ds, eval1D_append, eval1D_replicate_zero 1 _ le_rfl]
-        have hpr : 1 ≤ 2 ^ r := Nat.one_le_two_pow
-        have hmid : eval1D (1 + (2 ^ k - 2 ^ r - 1)) [r] = 2 ^ k := by
-          dsimp only [eval1D, step1D]
-          rw [min_eq_left (by omega : 2 ^ r ≤ 1 + (2 ^ k - 2 ^ r - 1))]
-          omega
-        rw [hmid, heval_k]
+      rw [hmid, htail_eval k (t₀ - k), show k + (t₀ - k) = t₀ by omega]
 
 /-! ### Prefix restriction and `Δ = 1` zero-edge-savings rigidity (`t₀ ≥ 3`) -/
 
 /-- Restrict a topological DAG `G : TopoDAG t` to its first `k` vertices (`k ≤ t`). -/
-@[expose] def TopoDAG.restrictPrefix {t : ℕ} (G : TopoDAG t) (k : ℕ) (hk : k ≤ t) : TopoDAG k where
+private def TopoDAG.restrictPrefix {t : ℕ} (G : TopoDAG t) (k : ℕ) (hk : k ≤ t) : TopoDAG k where
   edge j i := G.edge ⟨j.val, Nat.lt_of_lt_of_le j.isLt hk⟩ ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩
   edge_lt _ _ h := G.edge_lt _ _ h
 
@@ -1338,20 +1240,30 @@ private theorem phiCap_lt_eight_of_four_two (G : TopoDAG 4) (hE : G.edgeCount �
     rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_one, Finset.card_fin] at hsum
     omega
 
-private theorem TopoDAG.edgeCount_restrictPrefix_congr {t k₁ k₂ : ℕ} (G : TopoDAG t)
-    (hk₁ : k₁ ≤ t) (hk₂ : k₂ ≤ t) (h : k₁ = k₂) :
-    (G.restrictPrefix k₁ hk₁).edgeCount = (G.restrictPrefix k₂ hk₂).edgeCount := by
-  subst h; rfl
-
-private theorem TopoDAG.phiCap_restrictPrefix_congr {t k₁ k₂ : ℕ} (G : TopoDAG t)
-    (hk₁ : k₁ ≤ t) (hk₂ : k₂ ≤ t) (h : k₁ = k₂) :
-    (G.restrictPrefix k₁ hk₁).phiCap = (G.restrictPrefix k₂ hk₂).phiCap := by
-  subst h; rfl
-
 private theorem TopoDAG.cast_phiCap_edgeCount {t₁ t₂ : ℕ} (h : t₁ = t₂) (G : TopoDAG t₁) :
     (h ▸ G : TopoDAG t₂).phiCap = G.phiCap ∧
       (h ▸ G : TopoDAG t₂).edgeCount = G.edgeCount := by
   subst h; exact ⟨rfl, rfl⟩
+
+private theorem TopoDAG.phiCap_le_three_mul_pow_of_edgeCount_lt {m : ℕ} (hm : 2 ≤ m)
+    (G : TopoDAG m) (hE : G.edgeCount < Nat.choose m 2) :
+    G.phiCap ≤ 3 * 2 ^ (m - 2) := by
+  by_contra hgt
+  have hcomp := TopoDAG.eq_completeDAG_of_phiCap_gt hm G (by omega)
+  rw [hcomp, TopoDAG.edgeCount_completeDAG] at hE
+  omega
+
+private theorem TopoDAG.prefixSum_succ_le_two_mul {t k : ℕ} (G : TopoDAG t) (hk : k < t) :
+    G.prefixSum (k + 1) ≤ 2 * G.prefixSum k := by
+  have h1 := G.prefixSum_succ_le hk
+  have h2 := Nat.min_le_right (2 ^ G.inDeg ⟨k, hk⟩) (G.prefixSum k)
+  omega
+
+private theorem TopoDAG.prefixSum_succ_le_add_pow {t k : ℕ} (G : TopoDAG t) (hk : k < t) :
+    G.prefixSum (k + 1) ≤ G.prefixSum k + 2 ^ G.inDeg ⟨k, hk⟩ := by
+  have h1 := G.prefixSum_succ_le hk
+  have h2 := Nat.min_le_left (2 ^ G.inDeg ⟨k, hk⟩) (G.prefixSum k)
+  omega
 
 /-- **`Δ = 1` zero-edge-savings DAG rigidity.** For every `t₀ ≥ 3` and every
 topological DAG `G` on `t₀ + 1` vertices with strictly fewer than `Nat.choose t₀ 2` edges,
@@ -1364,156 +1276,118 @@ theorem phiCap_lt_pow_of_delta_one {t₀ : ℕ} (ht₀ : 3 ≤ t₀) (G : TopoDA
     · subst ht3
       have hc : Nat.choose 3 2 = 3 := by decide
       exact phiCap_lt_eight_of_four_two G (by omega)
-    · have ht4 : 4 ≤ t₀ := by omega
-      let last : Fin (t₀ + 1) := ⟨t₀, by omega⟩
-      let prev : Fin (t₀ + 1) := ⟨t₀ - 1, by omega⟩
-      have hstep_t₀ := choose_two_eq_pred (by omega : 1 ≤ t₀)
-      have hE_split1 : G.edgeCount = (G.restrictPrefix t₀ (by omega)).edgeCount + G.inDeg last := by
+    · obtain ⟨m, rfl⟩ : ∃ m, t₀ = m + 4 := ⟨t₀ - 4, by omega⟩
+      let last : Fin (m + 5) := ⟨m + 4, by omega⟩
+      let prev : Fin (m + 5) := ⟨m + 3, by omega⟩
+      have hch4 : Nat.choose (m + 4) 2 = Nat.choose (m + 3) 2 + (m + 3) := choose_two_succ (m + 3)
+      have hE_split1 : G.edgeCount = (G.restrictPrefix (m + 4) (by omega)).edgeCount +
+          G.inDeg last := by
         simpa only [TopoDAG.edgeCount_restrictPrefix_self] using
-          G.edgeCount_restrictPrefix_succ (k := t₀) (by omega)
-      by_cases hlast_hi : t₀ - 1 ≤ G.inDeg last
-      · have hE' : (G.restrictPrefix ((t₀ - 1) + 1) (by omega)).edgeCount <
-            Nat.choose (t₀ - 1) 2 := by
-          rw [G.edgeCount_restrictPrefix_congr _ (by omega : t₀ ≤ t₀ + 1) (by omega)]
-          omega
-        have hih := ih (t₀ - 1) (by omega) (by omega)
-          (G.restrictPrefix ((t₀ - 1) + 1) (by omega)) hE'
-        have hpref_lt : G.prefixSum t₀ < 2 ^ (t₀ - 1) := by
-          rw [← G.phiCap_restrictPrefix (by omega),
-            G.phiCap_restrictPrefix_congr _ (by omega : (t₀ - 1) + 1 ≤ t₀ + 1) (by omega)]
-          exact hih
-        have htop := G.prefixSum_succ_le (k := t₀) (by omega)
-        rw [G.prefixSum_self] at htop
-        have hmin : min (2 ^ G.inDeg ⟨t₀, by omega⟩) (G.prefixSum t₀) ≤ G.prefixSum t₀ :=
-          Nat.min_le_right _ _
-        have hpow := two_pow_eq_two_mul_pred (by omega : 1 ≤ t₀)
+          G.edgeCount_restrictPrefix_succ (k := m + 4) (by omega)
+      have htop_two : G.phiCap ≤ 2 * G.prefixSum (m + 4) := by
+        simpa only [G.prefixSum_self] using G.prefixSum_succ_le_two_mul (k := m + 4) (by omega)
+      have htop_pow : G.phiCap ≤ G.prefixSum (m + 4) + 2 ^ G.inDeg last := by
+        simpa only [G.prefixSum_self] using G.prefixSum_succ_le_add_pow (k := m + 4) (by omega)
+      by_cases hlast_hi : m + 3 ≤ G.inDeg last
+      · have hih := ih (m + 3) (by omega) (by omega) (G.restrictPrefix (m + 4) (by omega))
+          (by omega)
+        rw [G.phiCap_restrictPrefix] at hih
+        change G.prefixSum (m + 4) < 2 ^ (m + 3) at hih
+        rw [pow_succ]
         omega
-      · have hlast_le : G.inDeg last ≤ t₀ - 2 := by omega
-        by_cases hprev_le : G.inDeg prev ≤ t₀ - 2
+      · by_cases hprev_le : G.inDeg prev ≤ m + 2
         · by_contra hge
           push Not at hge
-          let ds := (List.finRange (t₀ + 1)).map G.inDeg
+          let ds := (List.finRange (m + 5)).map G.inDeg
           have hperm := List.perm_insertionSort (· ≤ ·) ds
-          have hall : ∀ d ∈ ds.insertionSort (· ≤ ·), d ≤ t₀ - 2 := by
-            intro d hd
+          have hall : ∀ d ∈ ds.insertionSort (· ≤ ·), d ≤ (m + 4) - 2 := fun d hd => by
             obtain ⟨i, _, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp hd)
-            by_cases hi1 : i.val = t₀
-            · have : i = last := Fin.ext hi1
-              rw [this]
-              exact hlast_le
-            · by_cases hi2 : i.val = t₀ - 1
-              · have : i = prev := Fin.ext hi2
-                rw [this]
-                exact hprev_le
-              · exact le_trans (G.inDeg_le i) (by omega)
-          have h2 := two_le_surplus_of_max_le ht4 (ds.insertionSort (· ≤ ·))
+            rcases eq_or_ne i last with rfl | h1
+            · omega
+            · rcases eq_or_ne i prev with rfl | h2
+              · omega
+              · have : i.val ≠ m + 4 := Fin.val_ne_of_ne h1
+                have : i.val ≠ m + 3 := Fin.val_ne_of_ne h2
+                have := i.isLt
+                exact le_trans (G.inDeg_le i) (by omega)
+          have h2 := two_le_surplus_of_max_le (t₀ := m + 4) (by omega) (ds.insertionSort (· ≤ ·))
             (List.pairwise_insertionSort (· ≤ ·) ds) hall
             (le_trans hge (le_trans G.phiCap_le_eval1D_inDegs (eval1D_le_insertionSort 1 ds)))
             (by rw [hperm.sum_eq]; exact Nat.le_sub_one_of_lt hE)
           rw [hperm.length_eq] at h2
-          have hlen : ds.length = t₀ + 1 := by simp only [ds, List.length_map, List.length_finRange]
+          have hlen : ds.length = m + 5 := by simp only [ds, List.length_map, List.length_finRange]
           omega
-        · have hprev_eq : G.inDeg prev = t₀ - 1 := by
-            have := G.inDeg_le prev
-            change G.inDeg prev ≤ t₀ - 1 at this
-            omega
+        · have hprev_eq : G.inDeg prev = m + 3 := le_antisymm (G.inDeg_le prev) (by omega)
+          have hpow2 : 2 ^ (m + 4) = 4 * 2 ^ (m + 2) := by
+            simpa only [show (2 : ℕ) ^ 2 = 4 by decide, show m + 4 - 2 = m + 2 by omega] using
+              two_pow_eq_mul_sub (k := m + 4) (j := 2) (by omega)
           by_cases hlast0 : G.inDeg last = 0
-          · have hE' : (G.restrictPrefix t₀ (by omega)).edgeCount < Nat.choose t₀ 2 := by omega
-            have hne_comp : G.restrictPrefix t₀ (by omega) ≠ completeDAG t₀ := by
-              intro h
-              rw [h, TopoDAG.edgeCount_completeDAG] at hE'
-              omega
-            have hcap' : (G.restrictPrefix t₀ (by omega)).phiCap ≤ 3 * 2 ^ (t₀ - 2) := by
-              by_contra hgt
-              exact hne_comp (TopoDAG.eq_completeDAG_of_phiCap_gt (by omega) _ (by omega))
-            rw [G.phiCap_restrictPrefix] at hcap'
-            have htop := G.prefixSum_succ_le (k := t₀) (by omega)
-            rw [G.prefixSum_self] at htop
-            have hmin : min (2 ^ G.inDeg ⟨t₀, by omega⟩) (G.prefixSum t₀) ≤ 1 := by
-              change min (2 ^ G.inDeg last) (G.prefixSum t₀) ≤ 1
-              rw [hlast0, pow_zero]
-              exact Nat.min_le_left _ _
-            have hpow := two_pow_eq_four_mul_sub_two (by omega : 2 ≤ t₀)
-            have hpos : 2 ≤ 2 ^ (t₀ - 2) := by
-              have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show 1 ≤ t₀ - 2 by omega)
-              simpa only [pow_one] using this
+          · have hcap' :=
+              (G.restrictPrefix (m + 4) (by omega)).phiCap_le_three_mul_pow_of_edgeCount_lt
+                (by omega) (by omega)
+            rw [G.phiCap_restrictPrefix, show m + 4 - 2 = m + 2 by omega] at hcap'
+            rw [hlast0, pow_zero] at htop_pow
+            have hpos : 2 ^ 1 ≤ 2 ^ (m + 2) := Nat.pow_le_pow_right (by omega) (by omega)
             omega
-          · have hE_split2 : (G.restrictPrefix t₀ (by omega)).edgeCount =
-                (G.restrictPrefix (t₀ - 1) (by omega)).edgeCount + G.inDeg prev := by
-              rw [G.edgeCount_restrictPrefix_congr _ (by omega : (t₀ - 1) + 1 ≤ t₀ + 1) (by omega)]
-              exact G.edgeCount_restrictPrefix_succ (k := t₀ - 1) (by omega)
-            have hS_prev : G.prefixSum t₀ ≤ 2 * G.prefixSum (t₀ - 1) := by
-              have heq : (t₀ - 1) + 1 = t₀ := by omega
-              have h := G.prefixSum_succ_le (k := t₀ - 1) (by omega)
-              rw [heq] at h
-              have := Nat.min_le_right (2 ^ G.inDeg ⟨t₀ - 1, by omega⟩) (G.prefixSum (t₀ - 1))
-              omega
-            have hS_last : G.phiCap ≤ G.prefixSum t₀ + 2 ^ G.inDeg last := by
-              have h := G.prefixSum_succ_le (k := t₀) (by omega)
-              rw [G.prefixSum_self] at h
-              have := Nat.min_le_left (2 ^ G.inDeg ⟨t₀, by omega⟩) (G.prefixSum t₀)
-              change G.phiCap ≤ G.prefixSum t₀ + min (2 ^ G.inDeg last) (G.prefixSum t₀) at h
-              change min (2 ^ G.inDeg last) (G.prefixSum t₀) ≤ 2 ^ G.inDeg last at this
-              omega
-            by_cases hlast_mid : G.inDeg last ≤ t₀ - 3
-            · have hE'' : (G.restrictPrefix (t₀ - 1) (by omega)).edgeCount <
-                  Nat.choose (t₀ - 1) 2 := by omega
-              have hne_comp : G.restrictPrefix (t₀ - 1) (by omega) ≠ completeDAG (t₀ - 1) := by
-                intro h
-                rw [h, TopoDAG.edgeCount_completeDAG] at hE''
-                omega
-              have hcap'' : (G.restrictPrefix (t₀ - 1) (by omega)).phiCap ≤ 3 * 2 ^ (t₀ - 3) := by
-                by_contra hgt
-                have hgt' : 3 * 2 ^ (t₀ - 1 - 2) <
-                    (G.restrictPrefix (t₀ - 1) (by omega)).phiCap := by
-                  rw [show t₀ - 1 - 2 = t₀ - 3 by omega]
-                  omega
-                exact hne_comp (TopoDAG.eq_completeDAG_of_phiCap_gt (by omega) _ hgt')
-              rw [G.phiCap_restrictPrefix] at hcap''
-              have hpow_l : 2 ^ G.inDeg last ≤ 2 ^ (t₀ - 3) :=
+          · have hE_split2 : (G.restrictPrefix (m + 4) (by omega)).edgeCount =
+                (G.restrictPrefix (m + 3) (by omega)).edgeCount + G.inDeg prev :=
+              G.edgeCount_restrictPrefix_succ (k := m + 3) (by omega)
+            have hS_prev : G.prefixSum (m + 4) ≤ 2 * G.prefixSum (m + 3) :=
+              G.prefixSum_succ_le_two_mul (k := m + 3) (by omega)
+            by_cases hlast_mid : G.inDeg last ≤ m + 1
+            · have hcap'' :=
+                (G.restrictPrefix (m + 3) (by omega)).phiCap_le_three_mul_pow_of_edgeCount_lt
+                  (by omega) (by omega)
+              rw [G.phiCap_restrictPrefix, show m + 3 - 2 = m + 1 by omega] at hcap''
+              have hpow_l : 2 ^ G.inDeg last ≤ 2 ^ (m + 1) :=
                 Nat.pow_le_pow_right (by omega) hlast_mid
-              have hpow := two_pow_eq_eight_mul_sub_three (by omega : 3 ≤ t₀)
-              have hpos : 1 ≤ 2 ^ (t₀ - 3) := Nat.one_le_two_pow
+              have hpow3 : 2 ^ (m + 4) = 8 * 2 ^ (m + 1) := by
+                simpa only [show (2 : ℕ) ^ 3 = 8 by decide, show m + 4 - 3 = m + 1 by omega] using
+                  two_pow_eq_mul_sub (k := m + 4) (j := 3) (by omega)
+              have hpos : 1 ≤ 2 ^ (m + 1) := Nat.one_le_two_pow
               omega
-            · have hlast_eq : G.inDeg last = t₀ - 2 := by omega
-              have hstep_prev : Nat.choose (t₀ - 1) 2 = Nat.choose (t₀ - 2) 2 + (t₀ - 2) := by
-                simpa only [show t₀ - 1 - 1 = t₀ - 2 by omega] using
-                  choose_two_eq_pred (k := t₀ - 1) (by omega)
-              have hE'' : (G.restrictPrefix (t₀ - 1) (by omega)).edgeCount <
-                  Nat.choose (t₀ - 2) 2 := by omega
-              by_cases ht4_eq : t₀ = 4
-              · subst ht4_eq
-                have hE0 : (G.restrictPrefix (4 - 1) (by omega)).edgeCount = 0 := by
-                  have hc : Nat.choose (4 - 2) 2 = 1 := by decide
+            · have hlast_eq : G.inDeg last = m + 2 := by omega
+              have hch3 : Nat.choose (m + 3) 2 = Nat.choose (m + 2) 2 + (m + 2) :=
+                choose_two_succ (m + 2)
+              rw [hlast_eq] at htop_pow
+              by_cases hm0 : m = 0
+              · subst hm0
+                have hE0 : (G.restrictPrefix (0 + 3) (by omega)).edgeCount = 0 := by
+                  have hc : Nat.choose (0 + 2) 2 = 1 := by decide
                   omega
-                have hcap'' : (G.restrictPrefix (4 - 1) (by omega)).phiCap ≤ 4 := by
-                  have h1 := (G.restrictPrefix (4 - 1) (by omega)).phiCap_le_phi1DStar
-                  rw [hE0] at h1
-                  exact h1.trans (by decide : phi1DStar (4 - 1) 0 ≤ 4)
+                have hcap'' : (G.restrictPrefix (0 + 3) (by omega)).phiCap ≤ 4 :=
+                  (hE0 ▸ (G.restrictPrefix (0 + 3) (by omega)).phiCap_le_phi1DStar).trans
+                    (by decide : phi1DStar 3 0 ≤ 4)
                 rw [G.phiCap_restrictPrefix] at hcap''
-                rw [hlast_eq] at hS_last
                 omega
-              · have hih := ih (t₀ - 2) (by omega) (by omega)
-                  (G.restrictPrefix ((t₀ - 2) + 1) (by omega)) (by
-                    rwa [G.edgeCount_restrictPrefix_congr _
-                      (by omega : t₀ - 1 ≤ t₀ + 1) (by omega)])
-                have hpref_lt : G.prefixSum (t₀ - 1) < 2 ^ (t₀ - 2) := by
-                  rw [← G.phiCap_restrictPrefix (by omega),
-                    G.phiCap_restrictPrefix_congr _ (by omega : (t₀ - 2) + 1 ≤ t₀ + 1) (by omega)]
-                  exact hih
-                have hpow := two_pow_eq_four_mul_sub_two (by omega : 2 ≤ t₀)
-                rw [hlast_eq] at hS_last
+              · have hih := ih (m + 2) (by omega) (by omega)
+                  (G.restrictPrefix (m + 3) (by omega)) (by omega)
+                rw [G.phiCap_restrictPrefix] at hih
+                change G.prefixSum (m + 3) < 2 ^ (m + 2) at hih
                 omega
 
-/-- Circuit corollary of `Δ = 1` rigidity: for all `t₀ ≥ 3`, `Δ = 1` saves `0` direct edges. -/
+/-- Circuit corollary of `Δ = 1` rigidity: for all `t₀ ≥ 3`, any circuit with at most `t₀ + 1`
+negation gates and `2 ^ t₀ ≤ 1 + trChain C X` needs at least `Nat.choose t₀ 2` direct edges. -/
 theorem edgeCount_ge_choose_of_delta_one {n size m t₀ : ℕ} (ht₀ : 3 ≤ t₀)
-    (C : NotCircuit n size) (hnot : C.notCount = t₀ + 1) (X : MonoChain n m)
+    (C : NotCircuit n size) (hnot : C.notCount ≤ t₀ + 1) (X : MonoChain n m)
     (hphi : 2 ^ t₀ ≤ 1 + C.trChain X) : Nat.choose t₀ 2 ≤ C.directNotDAG.edgeCount := by
   by_contra hlt
   have h1 := C.one_add_trChain_le_phiCap X
-  rcases TopoDAG.cast_phiCap_edgeCount hnot C.directNotDAG with ⟨hcap_eq, hedge_eq⟩
-  have h2 := phiCap_lt_pow_of_delta_one ht₀ (hnot ▸ C.directNotDAG) (by omega)
-  omega
+  by_cases hlt_t₀ : C.notCount < t₀
+  · have h2 := C.directNotDAG.phiCap_le_two_pow
+    have hpow := Nat.pow_lt_pow_right (by omega : 1 < 2) hlt_t₀
+    omega
+  · by_cases heq_t₀ : C.notCount = t₀
+    · rcases TopoDAG.cast_phiCap_edgeCount heq_t₀ C.directNotDAG with ⟨hcap_eq, hedge_eq⟩
+      have h2 := (heq_t₀ ▸ C.directNotDAG).phiCap_le_three_mul_pow_of_edgeCount_lt
+        (by omega) (by omega)
+      have hpow := two_pow_eq_mul_sub (k := t₀) (j := 2) (by omega)
+      have hpos : 1 ≤ 2 ^ (t₀ - 2) := Nat.one_le_two_pow
+      omega
+    · have heq_succ : C.notCount = t₀ + 1 := by omega
+      rcases TopoDAG.cast_phiCap_edgeCount heq_succ C.directNotDAG with ⟨hcap_eq, hedge_eq⟩
+      have h2 := phiCap_lt_pow_of_delta_one ht₀ (heq_succ ▸ C.directNotDAG) (by omega)
+      omega
 
 /-! ### `(6, 5)` joint-monotonicity ceiling & 4-level separation: `14 < 16 < 17 < 38` -/
 
@@ -1543,12 +1417,13 @@ private theorem phiCap_le_fourteen_of_erase_sum_le_one (G : TopoDAG 6) (v : Fin 
 /-- Every `6`-vertex topological DAG with `≤ 5` edges either has `phiCap ≤ 14` directly or has a
 unique vertex `v` of in-degree `3` with the remaining five vertices having in-degree sum `2` and
 `capAt` sum `≤ 7`. -/
-private theorem phiCap_le_fourteen_or_deg_three (G : TopoDAG 6) (hE : G.edgeCount ≤ 5) :
+private theorem phiCap_le_fourteen_or_deg_three {t : ℕ} (ht : t = 6) (G : TopoDAG t)
+    (hE : G.edgeCount ≤ 5) :
     G.phiCap ≤ 14 ∨
-      ∃ v : Fin 6, G.inDeg v = 3 ∧
+      ∃ v : Fin t, G.inDeg v = 3 ∧
         (∑ u ∈ Finset.univ.erase v, G.inDeg u = 2) ∧
-        (∀ w ∈ Finset.univ.erase v, G.inDeg w = 2 → v ∉ G.ancFinset w) ∧
         (∑ u ∈ Finset.univ.erase v, G.capAt u ≤ 7) := by
+  subst ht
   rw [TopoDAG.edgeCount_eq_sum_inDeg] at hE
   by_cases hex4 : ∃ v : Fin 6, 4 ≤ G.inDeg v
   · obtain ⟨v, hv4⟩ := hex4
@@ -1560,71 +1435,59 @@ private theorem phiCap_le_fourteen_or_deg_three (G : TopoDAG 6) (hE : G.edgeCoun
       rw [← Finset.add_sum_erase _ (G.inDeg) (Finset.mem_univ v)] at hE
       have hsum2 : ∑ u ∈ Finset.univ.erase v, G.inDeg u ≤ 2 := by omega
       by_cases hsum_eq2 : ∑ u ∈ Finset.univ.erase v, G.inDeg u = 2
-      · by_cases hvw : ∃ w ∈ Finset.univ.erase v, G.inDeg w = 2 ∧ v ∈ G.ancFinset w
-        · left
-          obtain ⟨w, hw_mem, hw2, hv_anc⟩ := hvw
+      · by_cases hex2 : ∃ w ∈ Finset.univ.erase v, G.inDeg w = 2
+        · obtain ⟨w, hw_mem, hw2⟩ := hex2
           have hother : ∀ u ∈ (Finset.univ.erase v).erase w, G.inDeg u = 0 := by
             intro u hu
             rw [← Finset.add_sum_erase _ (G.inDeg) hw_mem] at hsum_eq2
             have := Finset.single_le_sum (f := G.inDeg) (fun _ _ => Nat.zero_le _) hu
             omega
-          have hanc_v_sub : G.ancFinset v ⊆ (Finset.univ.erase v).erase w := fun u hu => by
-            have huv : u.val < v.val := TopoDAG.anc_lt (TopoDAG.mem_ancFinset.mp hu)
-            have hvw_lt : v.val < w.val := TopoDAG.anc_lt (TopoDAG.mem_ancFinset.mp hv_anc)
-            exact Finset.mem_erase.mpr ⟨fun h => by subst h; omega,
-              Finset.mem_erase.mpr ⟨fun h => by subst h; omega, Finset.mem_univ u⟩⟩
           have hrest4 : ∑ u ∈ (Finset.univ.erase v).erase w, G.capAt u ≤ 4 := by
             have h1 := Finset.sum_le_card_nsmul _ G.capAt 1 fun u hu => by
               have h := G.capAt_le_two_pow_inDeg u
               rwa [hother u hu, pow_zero] at h
             simpa only [smul_eq_mul, mul_one, Finset.card_erase_of_mem hw_mem,
               Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin] using h1
-          have hcap_v : G.capAt v ≤ 5 :=
-            le_trans (G.capAt_le_one_add_sum_anc v)
-              (Nat.add_le_add_left (le_trans (Finset.sum_le_sum_of_subset hanc_v_sub) hrest4) 1)
-          have hcap_w : G.capAt w ≤ 4 := by
-            have := G.capAt_le_two_pow_inDeg w
-            rwa [hw2] at this
-          rw [TopoDAG.phiCap_eq_one_add_sum,
-            ← Finset.add_sum_erase _ (G.capAt) (Finset.mem_univ v),
-            ← Finset.add_sum_erase _ (G.capAt) hw_mem]
-          omega
-        · right
-          push Not at hvw
-          refine ⟨v, hv3, hsum_eq2, hvw, ?_⟩
-          by_cases hex2 : ∃ w ∈ Finset.univ.erase v, G.inDeg w = 2
-          · obtain ⟨w, hw_mem, hw2⟩ := hex2
-            have hv_not : v ∉ G.ancFinset w := hvw w hw_mem hw2
-            have hother : ∀ u ∈ (Finset.univ.erase v).erase w, G.inDeg u = 0 := by
-              intro u hu
-              rw [← Finset.add_sum_erase _ (G.inDeg) hw_mem] at hsum_eq2
-              have := Finset.single_le_sum (f := G.inDeg) (fun _ _ => Nat.zero_le _) hu
-              omega
+          by_cases hv_anc : v ∈ G.ancFinset w
+          · left
+            have hanc_v_sub : G.ancFinset v ⊆ (Finset.univ.erase v).erase w := fun u hu => by
+              have huv : u.val < v.val := TopoDAG.anc_lt (TopoDAG.mem_ancFinset.mp hu)
+              have hvw_lt : v.val < w.val := TopoDAG.anc_lt (TopoDAG.mem_ancFinset.mp hv_anc)
+              exact Finset.mem_erase.mpr ⟨fun h => by subst h; omega,
+                Finset.mem_erase.mpr ⟨fun h => by subst h; omega, Finset.mem_univ u⟩⟩
+            have hcap_v : G.capAt v ≤ 5 :=
+              le_trans (G.capAt_le_one_add_sum_anc v)
+                (Nat.add_le_add_left (le_trans (Finset.sum_le_sum_of_subset hanc_v_sub) hrest4) 1)
+            have hcap_w : G.capAt w ≤ 4 := by
+              have := G.capAt_le_two_pow_inDeg w
+              rwa [hw2] at this
+            rw [TopoDAG.phiCap_eq_one_add_sum,
+              ← Finset.add_sum_erase _ (G.capAt) (Finset.mem_univ v),
+              ← Finset.add_sum_erase _ (G.capAt) hw_mem]
+            omega
+          · right
+            refine ⟨v, hv3, hsum_eq2, ?_⟩
             have hcap_w : G.capAt w ≤ 3 := G.capAt_le_three_of_inDeg_two w hw2 fun u hu =>
               hother u (Finset.mem_erase.mpr
                 ⟨fun h => lt_irrefl _ (h ▸ TopoDAG.anc_lt (TopoDAG.mem_ancFinset.mp hu)),
-                  Finset.mem_erase.mpr ⟨fun h => hv_not (h ▸ hu), Finset.mem_univ u⟩⟩)
-            have hrest : ∑ u ∈ (Finset.univ.erase v).erase w, G.capAt u ≤ 4 := by
-              have h1 := Finset.sum_le_card_nsmul _ G.capAt 1 fun u hu => by
-                have h := G.capAt_le_two_pow_inDeg u
-                rwa [hother u hu, pow_zero] at h
-              simpa only [smul_eq_mul, mul_one, Finset.card_erase_of_mem hw_mem,
-                Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin] using h1
+                  Finset.mem_erase.mpr ⟨fun h => hv_anc (h ▸ hu), Finset.mem_univ u⟩⟩)
             rw [← Finset.add_sum_erase _ (G.capAt) hw_mem]
             omega
-          · push Not at hex2
-            have hstep : ∀ u ∈ Finset.univ.erase v, G.capAt u ≤ 1 + G.inDeg u := by
-              intro u hu
-              have h1 := G.capAt_le_two_pow_inDeg u
-              have h2 := le_trans (Finset.single_le_sum (f := G.inDeg)
-                (fun _ _ => Nat.zero_le _) hu) hsum2
-              have hne := hex2 u hu
-              have hle1 : G.inDeg u ≤ 1 := by omega
-              interval_cases (G.inDeg u) <;> simp_all only [pow_zero, pow_one, add_zero, le_rfl]
-            have htot := Finset.sum_le_sum hstep
-            rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_one,
-              Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin] at htot
-            omega
+        · right
+          push Not at hex2
+          refine ⟨v, hv3, hsum_eq2, ?_⟩
+          have hstep : ∀ u ∈ Finset.univ.erase v, G.capAt u ≤ 1 + G.inDeg u := by
+            intro u hu
+            have h1 := G.capAt_le_two_pow_inDeg u
+            have h2 := le_trans (Finset.single_le_sum (f := G.inDeg)
+              (fun _ _ => Nat.zero_le _) hu) hsum2
+            have hne := hex2 u hu
+            have hle1 : G.inDeg u ≤ 1 := by omega
+            interval_cases (G.inDeg u) <;> simp_all only [pow_zero, pow_one, add_zero, le_rfl]
+          have htot := Finset.sum_le_sum hstep
+          rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_one,
+            Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin] at htot
+          omega
       · exact Or.inl (phiCap_le_fourteen_of_erase_sum_le_one G v (by omega))
     · left
       push Not at hex3
@@ -1644,7 +1507,7 @@ private theorem phiCap_le_fourteen_or_deg_three (G : TopoDAG 6) (hE : G.edgeCoun
 
 /-- Exact upper bound `phiCap G ≤ 16` for every `6`-vertex topological DAG with `≤ 5` edges. -/
 theorem phiCap_le_sixteen_of_six_five (G : TopoDAG 6) (hE : G.edgeCount ≤ 5) : G.phiCap ≤ 16 := by
-  rcases phiCap_le_fourteen_or_deg_three G hE with h14 | ⟨v, hv3, _, _, hrest⟩
+  rcases phiCap_le_fourteen_or_deg_three rfl G hE with h14 | ⟨v, hv3, _, hrest⟩
   · omega
   · rw [TopoDAG.phiCap_eq_one_add_sum,
       ← Finset.add_sum_erase _ (G.capAt) (Finset.mem_univ v)]
@@ -1652,6 +1515,61 @@ theorem phiCap_le_sixteen_of_six_five (G : TopoDAG 6) (hE : G.edgeCount ≤ 5) :
       have := G.capAt_le_two_pow_inDeg v
       rwa [hv3] at this
     omega
+
+/-- Every topological DAG on at most `5` vertices with at most `5` edges has `phiCap ≤ 14`. -/
+private theorem phiCap_le_fourteen_of_le_five {t : ℕ} (ht : t ≤ 5) (G : TopoDAG t)
+    (hE : G.edgeCount ≤ 5) : G.phiCap ≤ 14 := by
+  by_cases ht3 : t ≤ 3
+  · exact G.phiCap_le_two_pow.trans ((Nat.pow_le_pow_right (by omega) ht3).trans (by decide))
+  · by_cases ht4 : t = 4
+    · subst ht4
+      have hc : Nat.choose 4 2 = 6 := by decide
+      exact (G.phiCap_le_three_mul_pow_of_edgeCount_lt (by omega) (by omega)).trans (by decide)
+    · have ht5 : t = 5 := by omega
+      subst ht5
+      let G' : TopoDAG 6 := {
+        edge j i := if h : j.val < 5 ∧ i.val < 5 then G.edge ⟨j.val, h.1⟩ ⟨i.val, h.2⟩ else false
+        edge_lt j i h := by split_ifs at h with hlt; exact G.edge_lt _ _ h
+      }
+      have hres : G'.restrictPrefix 5 (by omega) = G := by
+        ext j i
+        simp only [TopoDAG.restrictPrefix, G', j.isLt, i.isLt, and_self, ↓reduceDIte]
+      have hinDeg5 : G'.inDeg 5 = 0 := by
+        rw [TopoDAG.inDeg_eq_card_inNbrs, Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
+        intro j hj
+        have h := TopoDAG.mem_inNbrs.mp hj
+        dsimp only [G'] at h
+        split_ifs at h with hlt
+        omega
+      have hcap5 : G'.capAt 5 = 1 := by
+        rw [TopoDAG.capAt_eq, hinDeg5, pow_zero, min_eq_left (Nat.le_add_right 1 _)]
+      have hE' : G'.edgeCount ≤ 5 := by
+        have h := G'.edgeCount_restrictPrefix_succ (k := 5) (by omega)
+        rw [TopoDAG.edgeCount_restrictPrefix_self, hres] at h
+        change G'.edgeCount = G.edgeCount + G'.inDeg 5 at h
+        omega
+      have hphi_eq : G'.phiCap = G.phiCap + 1 := by
+        rw [TopoDAG.phiCap_eq_one_add_sum, Fin.sum_univ_castSucc, TopoDAG.phiCap_eq_one_add_sum,
+          Finset.sum_congr (f := fun i : Fin 5 => G'.capAt i.castSucc) rfl fun i _ =>
+            (G'.capAt_restrictPrefix (by omega) i).symm.trans (congrArg (fun H => H.capAt i) hres),
+          show Fin.last 5 = (5 : Fin 6) by decide, hcap5]
+        exact (Nat.add_assoc ..).symm
+      rcases phiCap_le_fourteen_or_deg_three rfl G' hE' with h14 | ⟨v, hv3, _, hrest⟩
+      · omega
+      · have hv_ne5 : v ≠ 5 := fun h => by subst h; omega
+        have h1 := Finset.sum_le_sum_of_subset (f := G'.capAt)
+          (show G'.ancFinset v ⊆ (Finset.univ.erase v).erase 5 from fun u hu => by
+            have := TopoDAG.anc_lt (TopoDAG.mem_ancFinset.mp hu)
+            have := v.isLt
+            have := Fin.val_ne_of_ne hv_ne5
+            exact Finset.mem_erase.mpr ⟨Fin.ne_of_val_ne (by omega),
+              Finset.mem_erase.mpr ⟨Fin.ne_of_val_ne (by omega), Finset.mem_univ u⟩⟩)
+        have hv_cap := G'.capAt_le_one_add_sum_anc v
+        have hsum5 := Finset.add_sum_erase _ G'.capAt
+          (Finset.mem_erase.mpr ⟨hv_ne5.symm, Finset.mem_univ (5 : Fin 6)⟩)
+        have hphi' := TopoDAG.phiCap_eq_one_add_sum G'
+        have hsumv := Finset.add_sum_erase Finset.univ G'.capAt (Finset.mem_univ v)
+        omega
 
 /-- Key 3-case pigeonhole lemma: if `v` has direct predecessors `{b, c, w}` where `c` has unique
 direct predecessor `b` and `w` has `inDeg = 0`, then `|minFlipSteps X v| ≤ 6`. -/
@@ -1714,7 +1632,7 @@ private theorem card_minFlipSteps_le_six_of_chain {n size m : ℕ} (C : NotCircu
   by_cases hff : (false, false) ∈ (fiber true).image bc
   · obtain ⟨r₀, hr₀, hbc₀⟩ := Finset.mem_image.mp hff
     have ⟨hbr₀, hcr₀⟩ := Prod.mk.inj hbc₀
-    have hSf_le2 := hfiber_le2 false false fun r hr => Bool.eq_false_iff.mpr fun h =>
+    have := hfiber_le2 false false fun r hr => Bool.eq_false_iff.mpr fun h =>
       Bool.noConfusion ((hcr₀ ▸ hc_anti (Nat.le_of_lt (hlt_tf r₀ hr₀ r hr))
         (hbr₀ ▸ Bool.false_le _)) h)
     have := hle4 true
@@ -1722,7 +1640,7 @@ private theorem card_minFlipSteps_le_six_of_chain {n size m : ℕ} (C : NotCircu
   · by_cases htt : (true, true) ∈ (fiber false).image bc
     · obtain ⟨r₀, hr₀, hbc₀⟩ := Finset.mem_image.mp htt
       have ⟨hbr₀, hcr₀⟩ := Prod.mk.inj hbc₀
-      have hSt_le2 := hfiber_le2 true true fun r hr =>
+      have := hfiber_le2 true true fun r hr =>
         (hcr₀ ▸ hc_anti (Nat.le_of_lt (hlt_tf r hr r₀ hr₀)) (hbr₀ ▸ Bool.le_true _)) rfl
       have := hle4 false
       omega
@@ -1735,151 +1653,109 @@ private theorem card_minFlipSteps_le_six_of_chain {n size m : ℕ} (C : NotCircu
       have := hle3 false (true, true) htt
       omega
 
-private theorem phiCap_le_fourteen_or_deg_three_of_eq {t : ℕ} (ht : t = 6) (G : TopoDAG t)
-    (hE : G.edgeCount ≤ 5) :
-    G.phiCap ≤ 14 ∨
-      ∃ v : Fin t, G.inDeg v = 3 ∧
-        (∑ u ∈ Finset.univ.erase v, G.inDeg u = 2) ∧
-        (∑ u ∈ Finset.univ.erase v, G.capAt u ≤ 7) := by
-  subst ht
-  rcases phiCap_le_fourteen_or_deg_three G hE with h14 | ⟨v, hv3, hsum2, _, hrest⟩
-  · exact Or.inl h14
-  · exact Or.inr ⟨v, hv3, hsum2, hrest⟩
-
 /-- **Unconditional `(6, 5)` joint-monotonicity ceiling.** Every circuit `C` (on
-any number of inputs and of arbitrary size) with `6` negation gates and at most `5` direct edges
-satisfies `1 + trChain C X ≤ 14` on every monotone chain `X`. -/
+any number of inputs and of arbitrary size) with at most `6` negation gates and at most `5` direct
+edges satisfies `1 + trChain C X ≤ 14` on every monotone chain `X`. -/
 theorem one_add_trChain_le_fourteen_of_six_five {n size m : ℕ} (C : NotCircuit n size)
-    (hnot : C.notCount = 6) (hE : C.directNotDAG.edgeCount ≤ 5) (X : MonoChain n m) :
+    (hnot : C.notCount ≤ 6) (hE : C.directNotDAG.edgeCount ≤ 5) (X : MonoChain n m) :
     1 + C.trChain X ≤ 14 := by
-  let G := C.directNotDAG
-  let drop (u : Fin C.notCount) := (C.dropSteps X u).card
-  have hdrop_rec (u : Fin C.notCount) : drop u ≤ 1 + ∑ p ∈ G.inNbrs u, drop p :=
-    C.card_dropSteps_le_inNbrs X u
-  rcases phiCap_le_fourteen_or_deg_three_of_eq hnot G hE with h14 | ⟨v, hv3, hsum2, hrest_cap⟩
-  · exact le_trans (C.one_add_trChain_le_phiCap X) h14
-  · have hrest_flip : ∑ u ∈ Finset.univ.erase v, (C.minFlipSteps X u).card ≤ 7 :=
-      le_trans (Finset.sum_le_sum fun u _ => C.card_minFlipSteps_le_capAt X u) hrest_cap
-    suffices hv_flip : (C.minFlipSteps X v).card ≤ 6 by
-      have htr := C.trChain_le_sum_minFlipSteps X
-      rw [← Finset.add_sum_erase _ (fun i => (C.minFlipSteps X i).card) (Finset.mem_univ v)] at htr
-      omega
-    by_cases hdrop5 : ∑ u ∈ G.inNbrs v, drop u ≤ 5
-    · exact (C.card_minFlipSteps_le_dropSteps X v).trans ((hdrop_rec v).trans (by omega))
-    · have hdrop6 : 6 ≤ ∑ u ∈ G.inNbrs v, drop u := by omega
-      have hdrop0 (u : Fin C.notCount) (hu0 : G.inDeg u = 0) : drop u ≤ 1 := by
-        rw [TopoDAG.inDeg_eq_card_inNbrs, Finset.card_eq_zero] at hu0
-        simpa only [hu0, Finset.sum_empty, add_zero] using hdrop_rec u
-      have hsum_zero (T : Finset (Fin C.notCount)) (h0 : ∀ z ∈ T, G.inDeg z = 0) :
-          ∑ z ∈ T, drop z ≤ T.card :=
-        (Finset.sum_le_card_nsmul T drop 1 fun z hz => hdrop0 z (h0 z hz)).trans_eq
-          (by rw [smul_eq_mul, mul_one])
-      have hNv_sub : G.inNbrs v ⊆ Finset.univ.erase v := fun u hu => Finset.mem_erase.mpr
-        ⟨fun h => lt_irrefl _ (h ▸ G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hu)), Finset.mem_univ u⟩
-      have hNv_card : (G.inNbrs v).card = 3 := by rw [← TopoDAG.inDeg_eq_card_inNbrs, hv3]
-      have hdrop_pred0 (u : Fin C.notCount) (hp0 : ∀ p ∈ G.inNbrs u, G.inDeg p = 0) :
-          drop u ≤ 1 + G.inDeg u :=
-        (hdrop_rec u).trans (Nat.add_le_add_left
-          (TopoDAG.inDeg_eq_card_inNbrs G u ▸ hsum_zero (G.inNbrs u) hp0) 1)
-      have hno2 (u : Fin C.notCount) (hu : u ∈ Finset.univ.erase v) : G.inDeg u ≤ 1 := by
-        have hle2 := (Finset.single_le_sum (fun _ _ => Nat.zero_le _) hu).trans_eq hsum2
-        by_contra hgt
-        have hother0 (z : Fin C.notCount) (hzv : z ≠ v) (hzu : z ≠ u) : G.inDeg z = 0 := by
-          rw [← Finset.add_sum_erase _ G.inDeg hu] at hsum2
-          have := Finset.single_le_sum (f := G.inDeg) (fun _ _ => Nat.zero_le _)
-            (Finset.mem_erase.mpr ⟨hzu, Finset.mem_erase.mpr ⟨hzv, Finset.mem_univ z⟩⟩)
-          omega
-        by_cases hu_mem : u ∈ G.inNbrs v
-        · have huv := G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hu_mem)
-          have hdu3 : drop u ≤ 3 := (hdrop_pred0 u fun z hz => by
-            have hzu := G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hz)
-            exact hother0 z (Fin.ne_of_val_ne (by omega)) (Fin.ne_of_val_ne (by omega))).trans
-            (by omega)
-          rw [← Finset.add_sum_erase _ drop hu_mem] at hdrop6
-          have hrem := hsum_zero ((G.inNbrs v).erase u) fun z hz =>
-            hother0 z (Finset.mem_erase.mp (hNv_sub (Finset.mem_erase.mp hz).2)).1
-              (Finset.mem_erase.mp hz).1
-          rw [Finset.card_erase_of_mem hu_mem, hNv_card] at hrem
-          omega
-        · have hrem := (hsum_zero (G.inNbrs v) fun z hz =>
-            hother0 z (Finset.mem_erase.mp (hNv_sub hz)).1 fun h => hu_mem (h ▸ hz)).trans_eq
-            hNv_card
-          omega
-      have hex_c : ∃ c ∈ G.inNbrs v, 3 ≤ drop c := by
-        by_contra hall
-        push Not at hall
-        have hex_zero : ∃ w ∈ G.inNbrs v, G.inDeg w = 0 := by
-          by_contra hall1
-          push Not at hall1
-          have hge3 : 3 ≤ ∑ u ∈ G.inNbrs v, G.inDeg u := by
-            simpa only [hNv_card, smul_eq_mul, mul_one] using
-              Finset.card_nsmul_le_sum (G.inNbrs v) G.inDeg 1 fun u hu =>
-                Nat.pos_of_ne_zero (hall1 u hu)
-          have hsub := (Finset.sum_le_sum_of_subset (f := G.inDeg) hNv_sub).trans_eq hsum2
-          omega
-        obtain ⟨w, hw_mem, hw0⟩ := hex_zero
-        rw [← Finset.add_sum_erase _ drop hw_mem] at hdrop6
-        have h1 := hdrop0 w hw0
-        have h2 : ∑ u ∈ (G.inNbrs v).erase w, drop u ≤ 4 := by
-          simpa only [smul_eq_mul, Finset.card_erase_of_mem hw_mem, hNv_card] using
-            Finset.sum_le_card_nsmul ((G.inNbrs v).erase w) drop 2 fun u hu =>
-              Nat.le_of_lt_succ (hall u (Finset.mem_erase.mp hu).2)
+  by_cases hnot6 : C.notCount = 6
+  · let G := C.directNotDAG
+    let drop (u : Fin C.notCount) := (C.dropSteps X u).card
+    have hdrop_rec (u : Fin C.notCount) : drop u ≤ 1 + ∑ p ∈ G.inNbrs u, drop p :=
+      C.card_dropSteps_le_inNbrs X u
+    rcases phiCap_le_fourteen_or_deg_three hnot6 G hE with h14 | ⟨v, hv3, hsum2, hrest_cap⟩
+    · exact le_trans (C.one_add_trChain_le_phiCap X) h14
+    · have hrest_flip : ∑ u ∈ Finset.univ.erase v, (C.minFlipSteps X u).card ≤ 7 :=
+        le_trans (Finset.sum_le_sum fun u _ => C.card_minFlipSteps_le_capAt X u) hrest_cap
+      suffices hv_flip : (C.minFlipSteps X v).card ≤ 6 by
+        have htr := C.trChain_le_sum_minFlipSteps X
+        have hsumv := Finset.add_sum_erase Finset.univ (fun i => (C.minFlipSteps X i).card)
+          (Finset.mem_univ v)
         omega
-      obtain ⟨c, hc_mem, hc3⟩ := hex_c
-      have hc1 : G.inDeg c = 1 :=
-        Nat.le_antisymm (hno2 c (hNv_sub hc_mem))
-          (Nat.pos_of_ne_zero fun h0 => absurd (hdrop0 c h0) (by omega))
-      obtain ⟨b, hb_eq⟩ := Finset.card_eq_one.mp (by rw [← TopoDAG.inDeg_eq_card_inNbrs, hc1])
-      have hbc_lt : b.val < c.val :=
-        G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp (hb_eq ▸ Finset.mem_singleton_self b))
-      have hcv_lt : c.val < v.val := G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hc_mem)
-      have hb_erase : b ∈ Finset.univ.erase v :=
-        Finset.mem_erase.mpr ⟨Fin.ne_of_val_ne (by omega), Finset.mem_univ b⟩
-      have hb1 : G.inDeg b = 1 :=
-        Nat.le_antisymm (hno2 b hb_erase) (Nat.pos_of_ne_zero fun h0 => absurd
-          (hdrop_pred0 c fun p hp =>
-            (Finset.mem_singleton.mp (show p ∈ ({b} : Finset _) from hb_eq ▸ hp)) ▸ h0)
-          (by omega))
-      have hother0 (u : Fin C.notCount) (huv : u ≠ v) (huc : u ≠ c) (hub : u ≠ b) :
-          G.inDeg u = 0 := by
-        have hb_mem2 : b ∈ (Finset.univ.erase v).erase c :=
-          Finset.mem_erase.mpr ⟨Fin.ne_of_val_ne (ne_of_lt hbc_lt), hb_erase⟩
+      by_cases hdrop5 : ∑ u ∈ G.inNbrs v, drop u ≤ 5
+      · exact (C.card_minFlipSteps_le_dropSteps X v).trans ((hdrop_rec v).trans (by omega))
+      · have hdrop0 (u : Fin C.notCount) (hu0 : G.inDeg u = 0) : drop u ≤ 1 := by
+          rw [TopoDAG.inDeg_eq_card_inNbrs, Finset.card_eq_zero] at hu0
+          simpa only [hu0, Finset.sum_empty, add_zero] using hdrop_rec u
+        have hsum_zero (T : Finset (Fin C.notCount)) (h0 : ∀ z ∈ T, G.inDeg z = 0) :
+            ∑ z ∈ T, drop z ≤ T.card :=
+          (Finset.sum_le_card_nsmul T drop 1 fun z hz => hdrop0 z (h0 z hz)).trans_eq
+            (by rw [smul_eq_mul, mul_one])
+        have hNv_sub : G.inNbrs v ⊆ Finset.univ.erase v := fun u hu => Finset.mem_erase.mpr
+          ⟨fun h => lt_irrefl _ (h ▸ G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hu)), Finset.mem_univ u⟩
+        have hNv_card : (G.inNbrs v).card = 3 := by rw [← TopoDAG.inDeg_eq_card_inNbrs, hv3]
+        have hex_cb : ∃ c ∈ G.inNbrs v, ∃ b ∈ G.inNbrs c, 2 ≤ drop b := by
+          have h3 : 3 ≤ ∑ u ∈ G.inNbrs v, ∑ p ∈ G.inNbrs u, drop p := by
+            have h := Finset.sum_le_sum fun u (_ : u ∈ G.inNbrs v) => hdrop_rec u
+            rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_one, hNv_card] at h
+            omega
+          have h2 : ∑ u ∈ G.inNbrs v, ∑ _p ∈ G.inNbrs u, (1 : ℕ) ≤ 2 := by
+            simpa only [Finset.sum_const, smul_eq_mul, mul_one, ← TopoDAG.inDeg_eq_card_inNbrs]
+              using (Finset.sum_le_sum_of_subset (f := G.inDeg) hNv_sub).trans_eq hsum2
+          by_contra hall
+          push Not at hall
+          have := Finset.sum_le_sum fun u hu =>
+            Finset.sum_le_sum fun p hp => Nat.le_of_lt_succ (hall u hu p hp)
+          omega
+        obtain ⟨c, hc_mem, b, hb_mem, hb_drop2⟩ := hex_cb
+        have hbc_lt := G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hb_mem)
+        have hcv_lt := G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hc_mem)
+        have hc_pos : 1 ≤ G.inDeg c :=
+          TopoDAG.inDeg_eq_card_inNbrs G c ▸ Finset.card_pos.mpr ⟨b, hb_mem⟩
+        have hb_pos : 1 ≤ G.inDeg b :=
+          Nat.pos_of_ne_zero fun h0 => absurd (hdrop0 b h0) (by omega)
         rw [← Finset.add_sum_erase _ G.inDeg (hNv_sub hc_mem),
-          ← Finset.add_sum_erase _ G.inDeg hb_mem2] at hsum2
-        have := Finset.single_le_sum (f := G.inDeg) (fun _ _ => Nat.zero_le _) (Finset.mem_erase.mpr
-          ⟨hub, Finset.mem_erase.mpr ⟨huc, Finset.mem_erase.mpr ⟨huv, Finset.mem_univ u⟩⟩⟩)
-        omega
-      have hdb_le2 : drop b ≤ 2 := (hdrop_pred0 b fun p hp => by
-        have hpb := G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hp)
-        exact hother0 p (Fin.ne_of_val_ne (by omega)) (Fin.ne_of_val_ne (by omega))
-          (Fin.ne_of_val_ne (by omega))).trans (by omega)
-      have hdc_le3 : drop c ≤ 3 := by
-        have h := hdrop_rec c
-        rw [hb_eq, Finset.sum_singleton] at h
-        omega
-      have hb_mem_Nv : b ∈ G.inNbrs v := by
-        by_contra hnot_b
-        rw [← Finset.add_sum_erase _ drop hc_mem] at hdrop6
-        have hrem := hsum_zero ((G.inNbrs v).erase c) fun u hu =>
-          hother0 u (Finset.mem_erase.mp (hNv_sub (Finset.mem_erase.mp hu).2)).1
-            (Finset.mem_erase.mp hu).1 fun h => hnot_b (h ▸ (Finset.mem_erase.mp hu).2)
-        rw [Finset.card_erase_of_mem hc_mem, hNv_card] at hrem
-        omega
-      have hbc_mem : b ∈ (G.inNbrs v).erase c :=
-        Finset.mem_erase.mpr ⟨Fin.ne_of_val_ne (ne_of_lt hbc_lt), hb_mem_Nv⟩
-      obtain ⟨w, hw_eq⟩ := Finset.card_eq_one.mp (by
-        rw [Finset.card_erase_of_mem hbc_mem, Finset.card_erase_of_mem hc_mem, hNv_card])
-      obtain ⟨hw_nb, hw_nc, hw_Nv⟩ : w ≠ b ∧ w ≠ c ∧ w ∈ G.inNbrs v := by
-        simpa only [Finset.mem_erase] using
-          (hw_eq ▸ Finset.mem_singleton_self w : w ∈ ((G.inNbrs v).erase c).erase b)
-      have hNv_eq : G.inNbrs v = {b, c, w} := by
-        rw [Finset.insert_comm, ← hw_eq, Finset.insert_erase hbc_mem, Finset.insert_erase hc_mem]
-      exact card_minFlipSteps_le_six_of_chain C X hNv_eq hb_eq
-        (hother0 w (Finset.mem_erase.mp (hNv_sub hw_Nv)).1 hw_nc hw_nb)
+          ← Finset.add_sum_erase _ G.inDeg
+            (Finset.mem_erase.mpr ⟨Fin.ne_of_val_ne (ne_of_lt hbc_lt),
+              Finset.mem_erase.mpr ⟨Fin.ne_of_val_ne (by omega), Finset.mem_univ b⟩⟩)] at hsum2
+        have hother0 (u : Fin C.notCount) (huv : u ≠ v) (huc : u ≠ c) (hub : u ≠ b) :
+            G.inDeg u = 0 := by
+          have := Finset.single_le_sum (f := G.inDeg) (fun _ _ => Nat.zero_le _)
+            (Finset.mem_erase.mpr
+              ⟨hub, Finset.mem_erase.mpr ⟨huc, Finset.mem_erase.mpr ⟨huv, Finset.mem_univ u⟩⟩⟩)
+          omega
+        have hb_eq : G.inNbrs c = {b} := by
+          have hc1 : G.inDeg c = 1 := by omega
+          obtain ⟨x, hx⟩ := Finset.card_eq_one.mp (by rw [← TopoDAG.inDeg_eq_card_inNbrs, hc1])
+          rw [hx] at hb_mem ⊢
+          rw [Finset.mem_singleton.mp hb_mem]
+        have hdc_le3 : drop c ≤ 3 := by
+          have hb1 : G.inDeg b = 1 := by omega
+          have hdb_le2 : drop b ≤ 2 :=
+            (hdrop_rec b).trans (Nat.add_le_add_left ((hsum_zero (G.inNbrs b) fun p hp => by
+              have hpb := G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hp)
+              exact hother0 p (Fin.ne_of_val_ne (by omega)) (Fin.ne_of_val_ne (by omega))
+                (Fin.ne_of_val_ne (by omega))).trans
+              (by rw [← TopoDAG.inDeg_eq_card_inNbrs, hb1])) 1)
+          have h := hdrop_rec c
+          rw [hb_eq, Finset.sum_singleton] at h
+          omega
+        have hb_mem_Nv : b ∈ G.inNbrs v := by
+          by_contra hnot_b
+          have hsplit := Finset.add_sum_erase _ drop hc_mem
+          have hrem := hsum_zero ((G.inNbrs v).erase c) fun u hu =>
+            hother0 u (Finset.mem_erase.mp (hNv_sub (Finset.mem_erase.mp hu).2)).1
+              (Finset.mem_erase.mp hu).1 fun h => hnot_b (h ▸ (Finset.mem_erase.mp hu).2)
+          rw [Finset.card_erase_of_mem hc_mem, hNv_card] at hrem
+          omega
+        have hbc_mem : b ∈ (G.inNbrs v).erase c :=
+          Finset.mem_erase.mpr ⟨Fin.ne_of_val_ne (ne_of_lt hbc_lt), hb_mem_Nv⟩
+        obtain ⟨w, hw_eq⟩ := Finset.card_eq_one.mp (by
+          rw [Finset.card_erase_of_mem hbc_mem, Finset.card_erase_of_mem hc_mem, hNv_card])
+        obtain ⟨hw_nb, hw_nc, hw_Nv⟩ : w ≠ b ∧ w ≠ c ∧ w ∈ G.inNbrs v := by
+          simpa only [Finset.mem_erase] using
+            (hw_eq ▸ Finset.mem_singleton_self w : w ∈ ((G.inNbrs v).erase c).erase b)
+        exact card_minFlipSteps_le_six_of_chain C X
+          (by rw [Finset.insert_comm, ← hw_eq, Finset.insert_erase hbc_mem,
+            Finset.insert_erase hc_mem]) hb_eq
+          (hother0 w (Finset.mem_erase.mp (hNv_sub hw_Nv)).1 hw_nc hw_nb)
+  · exact (C.one_add_trChain_le_phiCap X).trans
+      (phiCap_le_fourteen_of_le_five (by omega) C.directNotDAG hE)
 
 /-- Corollary: `Δ = 2` saves `0` direct edges at `t₀ = 4` (`2 ^ 4 = 16`). -/
 theorem edgeCount_ge_choose_of_t0_four_delta_two {n size m : ℕ} (C : NotCircuit n size)
-    (hnot : C.notCount = 6) (X : MonoChain n m) (hphi : 16 ≤ 1 + C.trChain X) :
+    (hnot : C.notCount ≤ 6) (X : MonoChain n m) (hphi : 16 ≤ 1 + C.trChain X) :
     Nat.choose 4 2 ≤ C.directNotDAG.edgeCount := by
   by_contra hlt
   have hc : Nat.choose 4 2 = 6 := by decide
@@ -2159,23 +2035,6 @@ theorem grayCodeDAG_phiCap : grayCodeDAG.phiCap = 16 := by
     decide
   rw [TopoDAG.phiCap_eq_one_add_sum, Fin.sum_univ_six, hc0, hc1, hc2, hc3, hc4, hc5]
   rfl
-
-/-- Balanced 3-bit Gray-code sequence showing why `grayCodeDAG` fails joint `(x, b)` monotonicity:
-`grayCodeSeq 2 = (true, false, false) ≤ (true, false, true) = grayCodeSeq 3`. -/
-@[expose] def grayCodeSeq : Fin 8 → Fin 3 → Bool
-  | ⟨0, _⟩, j => match j.val with | 0 => true | 1 => true | _ => true
-  | ⟨1, _⟩, j => match j.val with | 0 => true | 1 => true | _ => false
-  | ⟨2, _⟩, j => match j.val with | 0 => true | 1 => false | _ => false
-  | ⟨3, _⟩, j => match j.val with | 0 => true | 1 => false | _ => true
-  | ⟨4, _⟩, j => match j.val with | 0 => false | 1 => false | _ => true
-  | ⟨5, _⟩, j => match j.val with | 0 => false | 1 => true | _ => true
-  | ⟨6, _⟩, j => match j.val with | 0 => false | 1 => true | _ => false
-  | ⟨7, _⟩, j => match j.val with | 0 => false | 1 => false | _ => false
-
-theorem grayCodeSeq_monotone_violation :
-    (∀ j : Fin 3, grayCodeSeq ⟨2, by decide⟩ j ≤ grayCodeSeq ⟨3, by decide⟩ j) ∧
-    (∀ j : Fin 3, grayCodeSeq ⟨4, by decide⟩ j ≤ grayCodeSeq ⟨5, by decide⟩ j) := by
-  decide
 
 private theorem phi1DStar_six_five : phi1DStar 6 5 = 17 := by decide
 private theorem phiDegStar_six_five : phiDegStar 6 5 = 38 := by
