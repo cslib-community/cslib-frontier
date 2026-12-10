@@ -72,8 +72,6 @@ STEPS = (
          ('python3 -B scripts/check_encoding_readability.py --base "$BASE"',)),
     Step("Projection chain ratchet (changed modules)",
          ('python3 -B scripts/check_projection_chains.py --base "$BASE"',)),
-    Step("Dead code (changed files)",
-         ('python3 -B scripts/check_dead_code.py --base "$BASE"',)),
     Step("Hardness assumptions locator ratchet",
          ('python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
@@ -118,6 +116,8 @@ STEPS = (
     Step("Result registry references", ("python3 -B scripts/results_registry.py --compiled",)),
     Step("Changed-file lints",
          ('python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check',)),
+    Step("Dead code (changed files)",
+         ('python3 -B scripts/frontier_lint.py dead-code --base "$BASE"',)),
     Step("lake exe mk_all --check", ("lake exe mk_all --check",)),
     Step("Test import generation with custom source directories",
          ("test -x .lake/build/bin/mk_all",
@@ -225,8 +225,8 @@ CI_ONLY = {
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_pr_names.py --pr N`",
     "Quality pass notice (advisory)":
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_quality_pass.py --pr N`",
-    "Unused pure-lemma imports (advisory)":
-        "advisory; never fails the job. Run `scripts/check_dead_code.py --pure-imports --base REF` to see it",
+    "Unused private and pure-lemma imports (advisory)":
+        "advisory; never fails the job. Run `scripts/frontier_lint.py dead-code --pure-imports --base REF` to see it",
     "Stage merge-group build outputs":
         "merge groups only; build handoff to main and to later merge groups",
     "Upload merge-group build outputs":

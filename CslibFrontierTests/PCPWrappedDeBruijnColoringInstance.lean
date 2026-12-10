@@ -231,4 +231,29 @@ private theorem compiled_affine_nonzero_color_witness :
   rw [hcard] at hdegree
   exact hdegree
 
+-- Eight root words give address degree at most seven. A singleton alphabet bounds every answer
+-- degree by one, including answers outside the three local slots.
+private theorem compiled_affine_typed_constraint_degrees :
+    let input := wrappedDeBruijnCompiledAffineInput [true] 0 1 [[true]]
+      (fun _ _ _ => true) 8 9
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
+      [true] 0 1 [[true]] (fun _ _ _ => true) 8 9⟩
+    ∃ constraint : MvPolynomial (Fin (input.slots.length + 1)) (AdjoinRoot q),
+      BinaryField.polynomialOfTerms (BinaryField.modulusBasis input.modulusTail) input.terms =
+        MvPolynomial.rename Fin.val constraint ∧
+      constraint.degreeOf (Fin.last input.slots.length) ≤ 7 ∧
+      ∀ i : Fin input.slots.length, constraint.degreeOf i.castSucc ≤ 1 := by
+  intro input q hq
+  obtain ⟨constraint, hrename, haddress, hanswer⟩ :=
+    exists_wrappedDeBruijnCompiledAffineInput_constraint [true] 0 1 [[true]]
+      (fun _ _ _ => true) 8 9
+  have hroots : input.roots.length = 8 := by
+    simp only [input, wrappedDeBruijnCompiledAffineInput_eq_affineInput,
+      wrappedDeBruijnAffineInput, BitString.length_enumList]
+    decide
+  change constraint.degreeOf (Fin.last input.slots.length) ≤ input.roots.length - 1 at haddress
+  rw [hroots] at haddress
+  exact ⟨constraint, hrename, haddress, hanswer⟩
+
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance

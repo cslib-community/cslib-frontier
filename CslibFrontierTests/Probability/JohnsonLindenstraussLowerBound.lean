@@ -40,7 +40,7 @@ example {n : ℕ} {ε : ℝ} (hε1 : ε ≤ 1 / 24)
   have hn_pos : (0 : ℝ) < n := lt_of_lt_of_le (Real.exp_pos 72) hn
   have hε0 : 0 < ε := lt_of_lt_of_le (Real.rpow_pos_of_pos hn_pos _) hεn
   obtain ⟨p, hlb⟩ := exists_points_le_dim_log_of_forall_norm_sq_mem_Icc hε1 hεn hn
-  have hub := exists_linearMap_forall_norm_sq_mem_Icc p hε0 (by linarith)
+  have hub := exists_linearMap_forall_norm_sq_mem_Icc (Nat.cast_pos.1 hn_pos) p hε0 (by linarith)
     (Nat.le_ceil (24 / ε ^ 2 * Real.log n))
   exact ⟨p, hub, hlb⟩
 
