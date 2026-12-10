@@ -9926,7 +9926,6 @@ public import CslibFrontier.Logics.Propositional.CNF.SparseParityCounter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
 public import CslibFrontier.DataStructure.FusionTree.Multiplier
 public import CslibFrontier.Crypto.Computational.Paillier.Finite
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.PadOrTake
 public import CslibFrontier.Foundations.Data.BitString.InitialTests
 public import CslibFrontier.Logics.RealArithmetic.FormulaTokenDecoding
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Labeling
