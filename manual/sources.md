@@ -1974,7 +1974,7 @@ Cited (`Budish2011`) for the `EF1` (envy-free up to one good) fairness notion (`
 Harry Buhrman, Richard Cleve, Michal Koucký, Bruno Loff and Florian Speelman.
 "Computing with a Full Memory: Catalytic Space."
 *Proceedings of the 46th Annual ACM Symposium on Theory of Computing (STOC '14)*, 857–866, ACM, 2014 (bibliography key `BuhrmanCleveKouckyLoffSpeelman2014`). https://doi.org/10.1145/2591796.2591874 . Bibliographic metadata and main results (catalytic logspace `CL`, transparent register-program matrix powering, and inclusions `NL ⊆ CL`, `coNL ⊆ CL`, `PL ⊆ CL`, `BPL ⊆ CL`, `RL ⊆ CL`, `C=L ⊆ CL`, `coC=L ⊆ CL`) checked via DOI and secondary author summaries on 2026-12-07 UTC; the published proceedings PDF was not inspected firsthand on disk, so no internal theorem or page locators are asserted.
-Cited by [MatrixPowering.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/MatrixPowering.lean), [NL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/NL.lean), and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean).
+Cited by [MatrixPowering.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/MatrixPowering.lean), [Closure.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/Closure.lean), and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean).
 
 <a id="bulowklemperer96"></a>
 ## bulowklemperer96

@@ -10,15 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
-public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
-import CslibFrontier.Computability.Catalytic.TransparentProgram
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
-import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
-import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Output
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
@@ -26,7 +21,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
-# Logspace-reduction closure of `CL`, `NL ⊆ CL`, and `coNL ⊆ CL`
+# Logspace-reduction closure of `CL`
 
 This module proves that deterministic catalytic logarithmic space
 (`Cslib.Complexity.CatalyticStep.CL`) is closed under logspace many-one reductions
@@ -39,13 +34,9 @@ This module proves that deterministic catalytic logarithmic space
    the stripped machine `stripCatTM tmB`, recomputing each symbol of `encB (f a)` on demand via
    `Universal.emitScan` while gating physical catalytic reads and flips strictly inside `[0, cY)`.
 
-Combining `LogSpaceReducible.mem_CL` with `CatalyticStep.MatPowThreshold_mem_CL`, a logspace
-reduction from `STCON` to `MatPowThreshold`, `STCON.logSpaceReducible_of_mem_NL`, and
-`compl_mem_CL_iff` yields unconditional inclusions into `Cslib.Complexity.CatalyticStep.CL`:
+## Main results
 
 * `Cslib.Complexity.LogSpaceReducible.mem_CL`: logspace-reduction closure of `CatalyticStep.CL`.
-* `Cslib.Complexity.CatalyticStep.NL_subset_CL`: **`NL ⊆ CL`**.
-* `Cslib.Complexity.CatalyticStep.coNL_subset_CL`: **`coNL ⊆ CL`**.
 
 ## References
 
@@ -615,10 +606,10 @@ private theorem matchCfgB_zero {kB : ℕ} {StateB : Type} [Fintype StateB]
   inPos := by simp [init]
   state := by simp [init, desc, stripCatTM, catalyticInit]
   head j := by simp [init, desc, Tape.blank, catalyticInit]
-  covered j := ⟨fun k hk => by simp [init, Tape.blank] at hk,
-    fun k hk => by simp [init, Tape.blank] at hk⟩
+  covered j := ⟨fun k hk => by simp [init, desc, Tape.blank] at hk,
+    fun k hk => by simp [init, desc, Tape.blank] at hk⟩
   cell j z := by
-    simp [init, Tape.blank, Tape.cellAt, catalyticInit, Fin.castSucc_ne_last]
+    simp [init, desc, Tape.blank, Tape.cellAt, catalyticInit, Fin.castSucc_ne_last]
 
 /-- Lookup in the description table of `stripCatTM tmB` hits the exact renamed transition entry. -/
 private theorem stripCatTM_desc_find {kB : ℕ} {StateB : Type} [Fintype StateB]
@@ -2086,301 +2077,5 @@ theorem LogSpaceReducible.mem_CL {α β : Type} {encA : α ↪ List Bool} {encB 
     (hsb_gen st_f hyL_f.le (by dsimp only [yB]; omega) hcY_f.le (by dsimp only [cY, yB]; omega)
       (reduceSim_cfgB_bound eSB tmB h1L hsB_le hm_f hsB_all) (hcfgF_f ▸ hF_bound 0)
       hio_f (by omega) (by dsimp only [yB]; omega))
-
-/-! ### Logspace reduction from `STCON` to `MatPowThreshold` -/
-
-private def stconToMatPow (I : STCONInstance) : MatPowThresholdInstance where
-  n := I.n
-  entry u v := if u = v ∨ I.adj u v = true then ⟨2, by decide⟩ else ⟨0, by decide⟩
-  s := I.s
-  t := I.t
-  steps := I.n
-  stepsPos := I.n_pos
-  thr := 0
-
-private theorem stconToMatPow_mem_iff (I : STCONInstance) :
-    stconToMatPow I ∈ MatPowThreshold ↔ I ∈ STCON := by
-  rw [mem_MatPowThreshold, mem_STCON]
-  let L := 2 ^ Nat.clog 2 I.n
-  let m := Cslib.Catalytic.reachBitWidth I.n
-  let M : Matrix (Fin I.n) (Fin I.n) ℕ := (stconToMatPow I).toMatrix ℕ
-  have hmat : M = 2 • Cslib.Catalytic.reflAdjMat (R := ℕ) I.adj := by
-    ext u v
-    change ((if u = v ∨ I.adj u v = true then (⟨2, by decide⟩ : Fin 3) else ⟨0, by decide⟩).val) =
-      2 * (if u = v ∨ I.adj u v = true then 1 else 0)
-    split_ifs <;> decide
-  have hpow : (M ^ L) I.s I.t =
-      2 ^ L * (Cslib.Catalytic.reflAdjMat (R := ℕ) I.adj ^ L) I.s I.t := by
-    have hpowM : ∀ k, M ^ k = 2 ^ k • (Cslib.Catalytic.reflAdjMat (R := ℕ) I.adj ^ k) := fun k => by
-      induction k with
-      | zero => simp only [pow_zero, one_smul]
-      | succ k ih =>
-        rw [pow_succ, pow_succ, ih, hmat, Matrix.smul_mul, Matrix.mul_smul, smul_smul, pow_succ]
-    simpa only [Matrix.smul_apply, smul_eq_mul] using congrFun (congrFun (hpowM L) I.s) I.t
-  have hL2 : 2 ≤ 2 ^ L :=
-    (show 2 ≤ 2 ^ 1 by decide).trans (Nat.pow_le_pow_right (by decide) (Nat.two_pow_pos _))
-  have hmap : ((Cslib.Catalytic.reflAdjMat (R := ℕ) I.adj ^ L) I.s I.t : ZMod (2 ^ m)) =
-      (Cslib.Catalytic.reflAdjMat (R := ZMod (2 ^ m)) I.adj ^ L) I.s I.t := by
-    have hM : (Nat.castRingHom (ZMod (2 ^ m))).mapMatrix
-        (Cslib.Catalytic.reflAdjMat (R := ℕ) I.adj) =
-        Cslib.Catalytic.reflAdjMat (R := ZMod (2 ^ m)) I.adj := by
-      ext u v
-      simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Cslib.Catalytic.reflAdjMat,
-        Matrix.of_apply]
-      split_ifs <;> simp
-    have h1 := map_pow ((Nat.castRingHom (ZMod (2 ^ m))).mapMatrix)
-      (Cslib.Catalytic.reflAdjMat (R := ℕ) I.adj) L
-    simpa only [RingHom.mapMatrix_apply, Matrix.map_apply, Nat.coe_castRingHom, hM] using
-      congrFun (congrFun h1 I.s) I.t
-  have hlt := Cslib.Catalytic.reflAdjMat_pow_two_clog_lt I.n_pos I.adj I.s I.t
-  have hnz : 0 < (Cslib.Catalytic.reflAdjMat (R := ℕ) I.adj ^ L) I.s I.t ↔
-      (Cslib.Catalytic.reflAdjMat (R := ZMod (2 ^ m)) I.adj ^ L) I.s I.t ≠ 0 := by
-    rw [← hmap, Ne, ZMod.natCast_eq_zero_iff]
-    exact ⟨fun hpos hdvd => absurd (Nat.le_of_dvd hpos hdvd) (not_le_of_gt hlt),
-      fun hnd => Nat.pos_of_ne_zero fun h0 => hnd (h0 ▸ dvd_zero _)⟩
-  have hmul : 1 < 2 ^ L * (Cslib.Catalytic.reflAdjMat (R := ℕ) I.adj ^ L) I.s I.t ↔
-      0 < (Cslib.Catalytic.reflAdjMat (R := ℕ) I.adj ^ L) I.s I.t :=
-    ⟨fun h => by nlinarith, fun h => by nlinarith⟩
-  change 1 < (M ^ L) I.s I.t ↔ _
-  rw [hpow, hmul, hnz]
-  exact Cslib.Catalytic.reflAdjMat_zmod_pow_ne_zero_iff I.n_pos I.adj I.s I.t
-
-section STCONToMatPow
-
-open CounterProgram Instr Expr
-
-private def stconToMatPowWriter : CounterProgram where
-  registers := 6
-  code := List.flatten [
-    -- 0..1: read unary n into reg 0
-    [read (reg 0) 1 2 2,
-     assign 0 (add (reg 0) (const 1)) 0],
-    -- 2..3: read unary s into reg 1
-    [read (add (add (reg 0) (const 1)) (reg 1)) 3 4 4,
-     assign 1 (add (reg 1) (const 1)) 2],
-    -- 4..5: read unary t into reg 2
-    [read (add (add (add (add (reg 0) (const 1)) (reg 1)) (const 1)) (reg 2)) 5 6 6,
-     assign 2 (add (reg 2) (const 1)) 4],
-    -- 6: compute header length hdr = n + s + t + 3 into reg 3
-    [assign 3 (add (add (add (reg 0) (reg 1)) (reg 2)) (const 3)) 7],
-    -- 7..11: emit unary 1^n 0
-    forCode 7 4 (reg 0) 10 11, [emit true 9, emit false 12],
-    -- 12..16: emit unary 1^s 0
-    forCode 12 4 (reg 1) 15 16, [emit true 14, emit false 17],
-    -- 17..21: emit unary 1^t 0
-    forCode 17 4 (reg 2) 20 21, [emit true 19, emit false 22],
-    -- 22..26: emit unary 1^n 0 (steps = n)
-    forCode 22 4 (reg 0) 25 26, [emit true 24, emit false 27],
-    -- 27: emit unary 0 = [false] (thr = 0)
-    [emit false 28],
-    -- 28..33: nested row/col loops over u = reg 4, v = reg 5 ∈ 0 .. n - 1
-    forCode 28 4 (reg 0) 31 41,
-    forCode 31 5 (reg 0) 34 30,
-    -- 34..40: emit [true, true] if u = v ∨ adj u v, else [false, false]
-    [lt (reg 4) (reg 5) 36 35,
-     lt (reg 5) (reg 4) 36 37,
-     read (add (reg 3) (add (mul (reg 4) (reg 0)) (reg 5))) 37 39 39,
-     emit true 38,
-     emit true 33,
-     emit false 40,
-     emit false 33,
-     -- 41: halt
-     halt []]]
-
-private theorem bounded_regs6 {B a b c d e f : ℕ} (ha : a ≤ B) (hb : b ≤ B) (hc : c ≤ B)
-    (hd : d ≤ B) (he : e ≤ B) (hf : f ≤ B) : ∀ r ∈ [a, b, c, d, e, f], r ≤ B := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false]
-  omega
-
-private theorem reachesOut_stconOnes {B b body exit Nval : ℕ} {bound : Expr} (I : STCONInstance)
-    (hcode : stconToMatPowWriter.CodeAt b (forCode b 4 bound body exit))
-    (hbody : stconToMatPowWriter.instr body = emit true (b + 2))
-    (hbound : ∀ i, bound.eval [I.n, I.s, I.t, I.n + I.s + I.t + 3, i, 0] = Nval)
-    (hN : Nval ≤ B) (hhdr : I.n + I.s + I.t + 3 ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
-    stconToMatPowWriter.ReachesOut I.encode (stconToMatPowWriter.Active B)
-      (b, [I.n, I.s, I.t, I.n + I.s + I.t + 3, i₀, 0])
-      (exit, [I.n, I.s, I.t, I.n + I.s + I.t + 3, Nval, 0]) (List.replicate Nval true) := by
-  obtain ⟨regs', hreach, hinv⟩ := reachesOut_forCode (w := I.encode) (o := fun _ => [true])
-    (N := Nval) hcode
-    (fun j regs => regs = [I.n, I.s, I.t, I.n + I.s + I.t + 3, j, 0] ∧ j ≤ Nval) hN
-    (by
-      rintro j regs ⟨rfl, hj⟩
-      exact ⟨rfl, hbound j, by simp,
-        bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (Nat.zero_le _)⟩)
-    (by
-      rintro j hj regs ⟨rfl, -⟩
-      have hB : ∀ r ∈ [I.n, I.s, I.t, I.n + I.s + I.t + 3, j, 0], r ≤ B :=
-        bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (Nat.zero_le _)
-      exact ⟨[I.n, I.s, I.t, I.n + I.s + I.t + 3, j, 0],
-        ReachesOut.emit hbody hB (ReachesOut.refl _), rfl, hB, by simp, by omega⟩)
-    [I.n, I.s, I.t, I.n + I.s + I.t + 3, i₀, 0]
-    (bounded_regs6 (by omega) (by omega) (by omega) hhdr hi₀ (Nat.zero_le _))
-    (by simp)
-  obtain ⟨rfl, -⟩ := hinv
-  rwa [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] at hreach
-
-private theorem reachesOut_stconEntry {B : ℕ} (I : STCONInstance)
-    (hhdr : I.n + I.s + I.t + 3 ≤ B) {u v : ℕ} (hu : u < I.n) (hv : v < I.n) :
-    stconToMatPowWriter.ReachesOut I.encode (stconToMatPowWriter.Active B)
-      (34, [I.n, I.s, I.t, I.n + I.s + I.t + 3, u, v])
-      (33, [I.n, I.s, I.t, I.n + I.s + I.t + 3, u, v])
-      [decide (0 < (stconToMatPow I).entryNat u v),
-       decide (1 < (stconToMatPow I).entryNat u v)] := by
-  let P := stconToMatPowWriter
-  let regs := [I.n, I.s, I.t, I.n + I.s + I.t + 3, u, v]
-  have hB : ∀ r ∈ regs, r ≤ B :=
-    bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (by omega)
-  have hTT : P.ReachesOut I.encode (P.Active B) (37, regs) (33, regs) [true, true] :=
-    ReachesOut.emit (show P.instr 37 = _ from rfl) hB
-      (ReachesOut.emit (show P.instr 38 = _ from rfl) hB (ReachesOut.refl _))
-  have hFF : P.ReachesOut I.encode (P.Active B) (39, regs) (33, regs) [false, false] :=
-    ReachesOut.emit (show P.instr 39 = _ from rfl) hB
-      (ReachesOut.emit (show P.instr 40 = _ from rfl) hB (ReachesOut.refl _))
-  have h36 : u ≠ v → P.ReachesOut I.encode (P.Active B) (36, regs) (33, regs)
-      [decide (0 < (stconToMatPow I).entryNat u v),
-       decide (1 < (stconToMatPow I).entryNat u v)] := by
-    intro hne
-    refine ReachesOut.read (show P.instr 36 = _ from rfl) hB ?_
-    have heval : (add (reg 3) (add (mul (reg 4) (reg 0)) (reg 5))).eval regs =
-        I.n + I.s + I.t + 3 + (u * I.n + v) := by
-      simp [regs]
-    rw [heval, I.getElem?_encode_matrix hu hv]
-    have hneFin : (⟨u, hu⟩ : Fin I.n) ≠ ⟨v, hv⟩ := fun h => hne (congrArg Fin.val h)
-    cases hadj : I.adj ⟨u, hu⟩ ⟨v, hv⟩
-    · simpa [readLabel, MatPowThresholdInstance.entryNat, stconToMatPow, hu, hv, hneFin,
-        hadj] using hFF
-    · simpa [readLabel, MatPowThresholdInstance.entryNat, stconToMatPow, hu, hv, hadj] using hTT
-  refine ReachesOut.lt (show P.instr 34 = _ from rfl) hB ?_
-  simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ]
-  by_cases hlt1 : u < v
-  · simp only [hlt1, ↓reduceIte]
-    exact h36 (by omega)
-  · simp only [hlt1, ↓reduceIte]
-    refine ReachesOut.lt (show P.instr 35 = _ from rfl) hB ?_
-    simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ]
-    by_cases hlt2 : v < u
-    · simp only [hlt2, ↓reduceIte]
-      exact h36 (by omega)
-    · have huv : u = v := by omega
-      have heqFin : (⟨u, hu⟩ : Fin I.n) = ⟨v, hv⟩ := Fin.ext huv
-      simp only [hlt2, ↓reduceIte]
-      simpa [MatPowThresholdInstance.entryNat, stconToMatPow, hu, hv, heqFin] using hTT
-
-private theorem reachesOut_stconMatrix {B : ℕ} (I : STCONInstance)
-    (hhdr : I.n + I.s + I.t + 3 ≤ B) :
-    ∃ regs, stconToMatPowWriter.ReachesOut I.encode (stconToMatPowWriter.Active B)
-      (28, [I.n, I.s, I.t, I.n + I.s + I.t + 3, I.n, 0]) (41, regs)
-      (stconToMatPow I).matrixBits ∧ ∀ r ∈ regs, r ≤ B := by
-  obtain ⟨regs', hreach, hregs⟩ := reachesOut_nestedForCode (r₀ := I.n)
-    (fun u v => [I.n, I.s, I.t, I.n + I.s + I.t + 3, u, v])
-    (fun u v => [decide (0 < (stconToMatPow I).entryNat u v),
-      decide (1 < (stconToMatPow I).entryNat u v)])
-    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
-    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
-    (fun _ _ => by simp)
-    (fun hu hv => bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (by omega))
-    (fun u hu v hv => reachesOut_stconEntry I hhdr hu hv)
-    (bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (Nat.zero_le _))
-  exact ⟨regs', hreach.of_eq (List.twoBitTable_eq_flatMap _ _).symm, hregs⟩
-
-private theorem computableInLogSpace_stconToMatPow :
-    ComputableInLogSpace stconToMatPow encSTCON encMatPowThreshold := by
-  refine stconToMatPowWriter.computableInLogSpace_of_reachesOut 1 fun I => ?_
-  simp only [encSTCON_apply, pow_one]
-  set B := I.encode.length + 1
-  have hhdr : I.n + I.s + I.t + 3 ≤ B := by
-    have := I.length_encode; dsimp only [B]; omega
-  have hreg (i : ℕ) (hi : i ≤ B) : ∀ r ∈ [I.n, I.s, I.t, I.n + I.s + I.t + 3, i, 0], r ≤ B :=
-    bounded_regs6 (by omega) (by omega) (by omega) hhdr hi (Nat.zero_le _)
-  -- 0 → 2: read n
-  have hn := reachesOut_count (P := stconToMatPowWriter) (B := B) (n := I.n)
-    (fun j => [j, 0, 0, 0, 0, 0])
-    (u := 0) (show stconToMatPowWriter.instr 0 = _ from rfl)
-    (show stconToMatPowWriter.instr 1 = _ from rfl)
-    (fun _ _ => by simp)
-    (fun j hj => bounded_regs6 (by omega) (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _)
-      (Nat.zero_le _) (Nat.zero_le _))
-    (fun j hj => by simpa [hj] using I.getElem?_encode_n hj.le)
-    (by simp [I.getElem?_encode_n le_rfl]) 0 (Nat.zero_le _)
-  -- 2 → 4: read s
-  have hs := reachesOut_count (P := stconToMatPowWriter) (B := B) (n := I.s)
-    (fun j => [I.n, j, 0, 0, 0, 0])
-    (u := 1) (show stconToMatPowWriter.instr 2 = _ from rfl)
-    (show stconToMatPowWriter.instr 3 = _ from rfl)
-    (fun _ _ => by simp)
-    (fun j hj => bounded_regs6 (by omega) (by omega) (Nat.zero_le _) (Nat.zero_le _)
-      (Nat.zero_le _) (Nat.zero_le _))
-    (fun j hj => by simpa [hj] using I.getElem?_encode_s hj.le)
-    (by simp [I.getElem?_encode_s le_rfl]) 0 (Nat.zero_le _)
-  -- 4 → 6: read t
-  have ht := reachesOut_count (P := stconToMatPowWriter) (B := B) (n := I.t)
-    (fun j => [I.n, I.s, j, 0, 0, 0])
-    (u := 2) (show stconToMatPowWriter.instr 4 = _ from rfl)
-    (show stconToMatPowWriter.instr 5 = _ from rfl)
-    (fun _ _ => by simp)
-    (fun j hj => bounded_regs6 (by omega) (by omega) (by omega) (Nat.zero_le _)
-      (Nat.zero_le _) (Nat.zero_le _))
-    (fun j hj => by simpa [hj] using I.getElem?_encode_t hj.le)
-    (by simp [I.getElem?_encode_t le_rfl]) 0 (Nat.zero_le _)
-  -- 6 → 7: set reg 3 := n + s + t + 3
-  have h6 : stconToMatPowWriter.ReachesOut I.encode (stconToMatPowWriter.Active B)
-      (6, [I.n, I.s, I.t, 0, 0, 0]) (7, [I.n, I.s, I.t, I.n + I.s + I.t + 3, 0, 0]) [] :=
-    ReachesOut.assign (show stconToMatPowWriter.instr 6 = _ from rfl)
-      (bounded_regs6 (by omega) (by omega) (by omega) (Nat.zero_le _) (Nat.zero_le _)
-        (Nat.zero_le _))
-      (by simpa using ReachesOut.refl _)
-  -- 7 → 28: emit unary header `1^n 0 1^s 0 1^t 0 1^n 0 0`
-  have hones₁ := reachesOut_stconOnes I (codeAt_of_prefix ⟨_, rfl⟩)
-    (show stconToMatPowWriter.instr 10 = _ from rfl) (Nval := I.n) (fun _ => by simp)
-    (by omega) hhdr (i₀ := 0) (Nat.zero_le _)
-  have hones₂ := reachesOut_stconOnes I (codeAt_of_prefix ⟨_, rfl⟩)
-    (show stconToMatPowWriter.instr 15 = _ from rfl) (Nval := I.s) (fun _ => by simp)
-    (by omega) hhdr (i₀ := I.n) (by omega)
-  have hones₃ := reachesOut_stconOnes I (codeAt_of_prefix ⟨_, rfl⟩)
-    (show stconToMatPowWriter.instr 20 = _ from rfl) (Nval := I.t) (fun _ => by simp)
-    (by omega) hhdr (i₀ := I.s) (by omega)
-  have hones₄ := reachesOut_stconOnes I (codeAt_of_prefix ⟨_, rfl⟩)
-    (show stconToMatPowWriter.instr 25 = _ from rfl) (Nval := I.n) (fun _ => by simp)
-    (by omega) hhdr (i₀ := I.t) (by omega)
-  -- 28 → 41: emit two-bit matrix body
-  obtain ⟨regs, hmat, hregs⟩ := reachesOut_stconMatrix I hhdr
-  have hchain := hn.trans (hs.trans (ht.trans (h6.trans
-    (hones₁.trans (ReachesOut.emit (show stconToMatPowWriter.instr 11 = _ from rfl)
-      (hreg _ (by omega))
-      (hones₂.trans (ReachesOut.emit (show stconToMatPowWriter.instr 16 = _ from rfl)
-        (hreg _ (by omega))
-        (hones₃.trans (ReachesOut.emit (show stconToMatPowWriter.instr 21 = _ from rfl)
-          (hreg _ (by omega))
-          (hones₄.trans (ReachesOut.emit (show stconToMatPowWriter.instr 26 = _ from rfl)
-            (hreg _ (by omega))
-            (ReachesOut.emit (show stconToMatPowWriter.instr 27 = _ from rfl)
-              (hreg _ (by omega)) hmat))))))))))))
-  refine ⟨(41, regs), _, [], hchain, rfl, ?_, hregs⟩
-  rw [encMatPowThreshold_apply, MatPowThresholdInstance.encode]
-  simp [stconToMatPow, List.unaryCode]
-
-end STCONToMatPow
-
-private theorem stcon_logSpaceReducible_matPowThreshold :
-    LogSpaceReducible encSTCON encMatPowThreshold STCON MatPowThreshold :=
-  ⟨stconToMatPow, computableInLogSpace_stconToMatPow, fun I => (stconToMatPow_mem_iff I).symm⟩
-
-namespace CatalyticStep
-
-/-- **`NL ⊆ CL`**: every nondeterministic logarithmic-space language is decided in deterministic
-catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
-[BuhrmanCleveKouckyLoffSpeelman2014]. -/
-theorem NL_subset_CL {α : Type} {enc : α ↪ List Bool} : NL enc ⊆ CL enc :=
-  fun _ hA => (STCON.logSpaceReducible_of_mem_NL hA).mem_CL
-    (stcon_logSpaceReducible_matPowThreshold.mem_CL MatPowThreshold_mem_CL)
-
-/-- **`coNL ⊆ CL`**: every complementary nondeterministic logarithmic-space language is decided in
-deterministic catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
-[BuhrmanCleveKouckyLoffSpeelman2014]. -/
-theorem coNL_subset_CL {α : Type} {enc : α ↪ List Bool} : coNL enc ⊆ CL enc :=
-  fun _ hA => compl_mem_CL_iff.mp (NL_subset_CL hA)
-
-end CatalyticStep
 
 end Cslib.Complexity
