@@ -32,8 +32,8 @@ logarithmic space with the adjacency-matrix connectivity problem `Cslib.Complexi
 (`encSTCON`).
 
 * **Native `NL` membership** (`reach_encodedLanguage_mem_NL`, `stReach_encodedLanguage_mem_NL`):
-  reuses the compiled FO(TC) model checker (`PosTCDefinable.encodedLanguage_mem_NL`) on
-  `posTCDefinable_Reach` without a separate reachability program.
+  reuses FO(TC) model checking (`PosTCDefinable.encodedLanguage_mem_NL`) on `posTCDefinable_Reach`
+  without a separate reachability program.
 * **Unconditional ordered first-order `NL`-completeness** ([Immerman1999, Theorem 3.16],
   `exists_fullTupleInterpretation_Reach_of_encodedLanguage_mem_NL`,
   `reduces_Reach_of_encodedLanguage_mem_NL`, `reduces_Reach_iff_encodedLanguage_mem_NL`): for any

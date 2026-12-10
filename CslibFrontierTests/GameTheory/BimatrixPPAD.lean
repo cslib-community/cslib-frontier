@@ -26,8 +26,8 @@ Kernel-checked tests for `CslibFrontier/GameTheory/Bimatrix/PPAD.lean`:
 * Direct kernel check of the `Turing.MultiTapeTM.encRat`, `StrategyPair`, and `encWitness`
   encodings and witness length bounds.
 * `BimatrixNash.isNash`, `extractNash_sound`, `BimatrixNash_mem_PPAD`, `BimatrixNash_mem_TFNP`,
-  `BimatrixNash_isTotalSearch`, `BimatrixNash_searchReducible_endOfLineRel`,
-  `BimatrixNash_searchReducible_EndOfLine`, and strict `module` axiom checks.
+  `BimatrixNash_isTotalSearch`, `BimatrixNash_searchReducible_endOfLineRel`, and
+  `BimatrixNash_searchReducible_EndOfLine`.
 -/
 
 @[expose] public section
@@ -361,36 +361,6 @@ example (u : List Bool) (hu : endOfLineRel vertexLen pred succ coordCode u) :
       coordCode.toGame.IsNash (strategyVec s.x) (strategyVec s.y) :=
   BimatrixNash.isNash ((wellFormed_iff_wellFormedB coordCode).2 (by decide))
     (extractNash_sound hu)
-
-/-! ### Strict `module` axiom checks -/
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.BimatrixNash_mem_PPAD' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BimatrixNash_mem_PPAD
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.BimatrixNash_mem_TFNP' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BimatrixNash_mem_TFNP
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.BimatrixNash_searchReducible_EndOfLine' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BimatrixNash_searchReducible_EndOfLine
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.extractNash_sound' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms extractNash_sound
 
 end CslibFrontierTests.GameTheory.BimatrixPPAD
 

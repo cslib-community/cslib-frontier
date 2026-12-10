@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import Mathlib.Analysis.Complex.Exponential
@@ -781,18 +782,10 @@ private theorem pow_le_mul_two_rpow_half_rpow (p D : ℕ) (hp : 0 < p) :
     have hr0 : 0 ≤ r := by linarith
     set x : ℝ := c * r ^ ((p : ℝ)⁻¹)
     have hx : 0 ≤ x := mul_nonneg hc.le (Real.rpow_nonneg hr0 _)
-    have hexp : Real.exp x = (2 : ℝ) ^ ((1 / 2 : ℝ) * r ^ ((p : ℝ)⁻¹)) := by
-      rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
-      congr 1
-      dsimp only [x, c]
-      ring
+    have hexp : Real.exp x = (2 : ℝ) ^ ((1 / 2 : ℝ) * r ^ ((p : ℝ)⁻¹)) := by real_log [x, c]
     have hfac := Real.pow_div_factorial_le_exp x hx (p * D)
     rw [hexp] at hfac
-    have hxpow : x ^ (p * D) = c ^ (p * D) * r ^ D := by
-      dsimp only [x]
-      rw [mul_pow]
-      congr 1
-      rw [pow_mul, Real.rpow_inv_natCast_pow hr0 hp.ne']
+    have hxpow : x ^ (p * D) = c ^ (p * D) * r ^ D := by real_log [x]
     rw [hxpow] at hfac
     have hfac_pos : (0 : ℝ) < ((p * D).factorial : ℝ) := by positivity
     have hrD : r ^ D ≤ (((p * D).factorial : ℝ) / c ^ (p * D)) *
@@ -869,10 +862,8 @@ private theorem acc0Guard_of_rpow {d q : ℕ} (hq : q ≠ 0)
   rw [acc0Guard_eq_true_iff]
   refine ⟨hd, ?_⟩
   have hlt := Real.rpow_lt_natCast_nthRoot_add_one q c.1 hq
-  have hpow : (2 : ℝ) ^ ((c.1 : ℝ) ^ ((q : ℝ)⁻¹)) ≤
-      ((2 ^ (Nat.nthRoot q c.1 + 1) : ℕ) : ℝ) := by
-    rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) (by cast_linarith)
+  have hpow : (2 : ℝ) ^ ((c.1 : ℝ) ^ ((q : ℝ)⁻¹)) ≤ ((2 ^ (Nat.nthRoot q c.1 + 1) : ℕ) : ℝ) := by
+    real_log [hlt]
   exact_mod_cast hsize.trans hpow
 
 section GuardPolyTime
@@ -1228,15 +1219,8 @@ private theorem acc0_guarded_real_combine (K p_root C_sat E_sum E_all C_raw P_co
       have hmul := mul_le_mul_of_nonneg_left hcomb hE0
       dsimp only [A_real, B_real]
       nlinarith only [hmul, hroot_half, hn_half]
-    calc ((2 ^ (E_all * (ℓ + 1) ^ K) : ℕ) : ℝ) *
-          (2 : ℝ) ^ ((1 / 2 : ℝ) * (n : ℝ) ^ ((p_root : ℝ)⁻¹))
-        = (2 : ℝ) ^ (((E_all * (ℓ + 1) ^ K : ℕ) : ℝ) +
-            (1 / 2 : ℝ) * (n : ℝ) ^ ((p_root : ℝ)⁻¹)) := by
-          rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast,
-            ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-      _ ≤ (2 : ℝ) ^ (A_real * (n : ℝ) ^ (1 / 2 : ℝ) + B_real) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hexp_bound
-      _ ≤ M_sub * target := hM_sub n
+    exact (by real_log [hexp_bound] : _ ≤ (2 : ℝ) ^ (A_real * (n : ℝ) ^ (1 / 2 : ℝ) + B_real)).trans
+      (hM_sub n)
   have hpow2_ell_alone : ((2 ^ (E_all * (ℓ + 1) ^ K) : ℕ) : ℝ) ≤ M_sub * target := by
     have hge1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((1 / 2 : ℝ) * (n : ℝ) ^ ((p_root : ℝ)⁻¹)) :=
       Real.one_le_rpow (by norm_num) (by positivity)
@@ -1255,12 +1239,7 @@ private theorem acc0_guarded_real_combine (K p_root C_sat E_sum E_all C_raw P_co
     have hsub : ((n - ℓ : ℕ) : ℝ) ≤ (n : ℝ) - (n : ℝ) ^ ((p_root : ℝ)⁻¹) + 1 := by
       rw [Nat.cast_sub hℓ_le_n]
       linarith
-    calc ((2 ^ (n - ℓ) : ℕ) : ℝ) = (2 : ℝ) ^ ((n - ℓ : ℕ) : ℝ) := by
-          rw [Nat.cast_pow, Nat.cast_ofNat, Real.rpow_natCast]
-      _ ≤ (2 : ℝ) ^ ((n : ℝ) - (n : ℝ) ^ ((p_root : ℝ)⁻¹) + 1) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hsub
-      _ = 2 * (2 : ℝ) ^ ((n : ℝ) - (n : ℝ) ^ ((p_root : ℝ)⁻¹)) := by
-          rw [Real.rpow_add (by norm_num : (0 : ℝ) < 2), Real.rpow_one, mul_comm]
+    real_log [hsub]
   have hE_sat : C_sat * (E_sum * (ℓ + 1) ^ K) ≤ E_all * (ℓ + 1) ^ K := by
     rw [← Nat.mul_assoc]
     exact Nat.mul_le_mul_right _ hE_sat_le
@@ -1293,15 +1272,7 @@ private theorem acc0_guarded_real_combine (K p_root C_sat E_sum E_all C_raw P_co
           ((P_const : ℝ) ^ C_sat * (((n + 1) ^ (K * C_sat) : ℕ) : ℝ)) := by
       exact_mod_cast hnat
     have hpart1 : ((2 ^ (n - ℓ) : ℕ) : ℝ) * (((n + 1) ^ (K * C_sat) : ℕ) : ℝ) ≤
-        2 * M_poly * target := by
-      have hadd : (2 : ℝ) ^ ((n : ℝ) - (n : ℝ) ^ ((p_root : ℝ)⁻¹)) *
-          (2 : ℝ) ^ ((1 / 2 : ℝ) * (n : ℝ) ^ ((p_root : ℝ)⁻¹)) = target := by
-        rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-        congr 1; ring
-      calc _ ≤ (2 * (2 : ℝ) ^ ((n : ℝ) - (n : ℝ) ^ ((p_root : ℝ)⁻¹))) *
-            (M_poly * (2 : ℝ) ^ ((1 / 2 : ℝ) * (n : ℝ) ^ ((p_root : ℝ)⁻¹))) :=
-          mul_le_mul h2sub_real hpoly_real (by positivity) (by positivity)
-        _ = 2 * M_poly * target := by rw [← hadd]; ring
+        2 * M_poly * target := by real_log [target, h2sub_real, hpoly_real]
     have hpart2 : ((2 ^ (E_all * (ℓ + 1) ^ K) : ℕ) : ℝ) * (((n + 1) ^ (K * C_sat) : ℕ) : ℝ) ≤
         M_poly * M_sub * target :=
       (mul_le_mul_of_nonneg_left hpoly_real
