@@ -527,21 +527,6 @@ theorem ptr_bounds {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
   exact ⟨by omega, hM_le.trans (h8M.trans ht), h6K.trans ht, h8M.trans ht, ht,
     hval.hmaxSlabsCap, hval.hmaxBlksCap, hval.hptrBits, hval.hwEq ▸ hval.fits_K⟩
 
-/-- Writes confined to `(b, j)` (`j < 5`) inside `bktMeta` preserve `BktMetaOtherFrame`. -/
-theorem bktMetaOtherFrame_of_bktMeta_slot {L : BlockPoolLayout} {m₁ m₂ : ℕ → ℕ}
-    {b j : ℕ} (_hb : b < L.M) (hj : j < 5)
-    (hbm_ne : ∀ idx < L.bktStride * L.M, idx ≠ L.bktStride * b + j →
-      L.rdBktMeta m₂ idx = L.rdBktMeta m₁ idx) :
-    L.BktMetaOtherFrame m₁ m₂ := by
-  intro b' hb' s hs1 hs2
-  have hlt : L.bktStride * b' + s < L.bktStride * L.M := by
-    have : (b' + 1) * L.bktStride ≤ L.M * L.bktStride := Nat.mul_le_mul_right _ hb'
-    nlinarith
-  refine hbm_ne _ hlt fun heq => ?_
-  have h := Nat.mul_add_inj_right hs2 ((hj.trans_le hs1).trans hs2)
-    (by simpa only [Nat.mul_comm L.bktStride] using heq)
-  omega
-
 /-- Any single bucket's count is bounded by `bp.nSide` under `CoreValid`. -/
 theorem BlockPoolRep.bktCount_le_nSide {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m : ℕ → ℕ} (hrep : BlockPoolRep L bp m) (hcv : bp.CoreValid) (hb : b < L.M) :
@@ -868,7 +853,6 @@ theorem BlockPoolRep.of_absRep_bounds {w : ℕ} {L : BlockPoolLayout} {bp : Bloc
     {t : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w t)
     (hM : bp.M = L.M) (hK : bp.K = L.K) (hms : bp.maxSlabs = L.maxSlabs)
     (hns_lt : bp.nSide < L.maxBlks * L.K) (hns_fit : Fits L.w bp.nSide)
-    (hBf : bp.bFull < L.maxBlks)
     (hq : ∀ b < L.M, bp.q b ≤ L.maxSlabs)
     (hu : bp.unresLen ≤ L.maxBlks)
     (hft : bp.freeTbTop ≤ 8 * L.M)
@@ -876,6 +860,8 @@ theorem BlockPoolRep.of_absRep_bounds {w : ℕ} {L : BlockPoolLayout} {bp : Bloc
     (hlive : ∀ u, bp.LiveTail u → u < 8 * L.M * L.K)
     (a : BlockPoolAbsRep L bp ((L.packedLayout hval).abs t.mem)) :
     BlockPoolRep L bp t.mem :=
+  let hBf : bp.bFull < L.maxBlks :=
+    (Nat.div_lt_iff_lt_mul (hK.symm ▸ hval.K_pos)).mpr (hK.symm ▸ hns_lt)
   let B := absBridges_of_bounds (m := t.mem) hval hq hft htb hlive
   let hd j hj := (L.abs_hdr hval hj (hval.hwEq ▸ hwf.mem_fits _)).symm.trans (a.hdr j hj)
   let bm b hb j hj h4 := (B.bkt b hb j hj).symm.trans (a.bktMeta b hb j hj h4)
@@ -911,10 +897,9 @@ theorem BlockPoolRep.of_absRep {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolSt
     (hns_lt : bp.nSide < L.maxBlks * L.K) (hns_fit : Fits L.w bp.nSide)
     (a : BlockPoolAbsRep L bp ((L.packedLayout hval).abs t.mem)) :
     BlockPoolRep L bp t.mem :=
-  let hBf := hcv.bFull_lt_maxBlks (hK ▸ hns_lt)
-  BlockPoolRep.of_absRep_bounds hval hwf hM hK hms hns_lt hns_fit hBf
+  BlockPoolRep.of_absRep_bounds hval hwf hM hK hms hns_lt hns_fit
     (fun b hb => hms ▸ (hcv.bkt_bounds b (hM.symm ▸ hb)).1)
-    (hcv.unresLen_le_bFull.trans hBf.le)
+    (hcv.unresLen_le_bFull.trans (hcv.bFull_lt_maxBlks (hK ▸ hns_lt)).le)
     (hM ▸ hcv.freeTbTop_le_max)
     (fun P hP ht => hM ▸ (hcv.tbAlloc.tb_fwd P hP ht).1.trans_le hcv.tbAlloc.tbHighWater_le_max)
     (fun _ hu => (hcv.liveTail_lt hu).trans_eq (by rw [hM, hK])) a
@@ -1398,21 +1383,6 @@ theorem ft_wrBlk {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
           readPacked L.blkBase L.ptrBits L.w s₀.mem idx' :=
   ft_wrSlot hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.2.2.2.1 hidx hv
 
-/-- Framed triple for writing one word in `hdrReg`. -/
-theorem ft_wrHdr {w j v : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
-    (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
-    (hj : j < 8) (hv : Fits w v) :
-    Memory.FramedTriple w s₀ (Memory.write (L.hdrBase + j) v) 1 L.hdrReg
-      fun r t => r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
-        t.mem (L.hdrBase + j) = v ∧ ∀ a ≠ L.hdrBase + j, t.mem a = s₀.mem a := by
-  have hlt := (BlockPoolLayout.inFrontier_bounds hfr).1
-  refine (Memory.FramedTriple.write (S := L.hdrReg)
-    (Q := fun r t => r = () ∧ t = ⟨Function.update s₀.mem (L.hdrBase + j) v, s₀.frontier⟩)
-    (by omega) hv (Set.mem_Ico.mpr ⟨Nat.le_add_right _ _, by omega⟩) ⟨rfl, rfl⟩).wellFormed
-    hwf |>.mono le_rfl fun r t ⟨⟨hr, ht⟩, hwt⟩ => ?_
-  subst ht
-  exact ⟨hr, rfl, hwt, Function.update_self .., fun _ hne => Function.update_of_ne hne ..⟩
-
 /-- Reading from a packed region disjoint from `S` is preserved across `Modifies S`. -/
 theorem rdPacked_eq_of_modifies_disj {w base N idx : ℕ} {S : Set ℕ}
     {L : BlockPoolLayout} {s t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s.frontier)
@@ -1482,13 +1452,13 @@ theorem ft_abs_wr {c₁ c₂ v : ℕ} {S₁ S₂ S : Set ℕ} {p₁ p₂ : Memor
 theorem ft_wrHdr_abs {j v : ℕ} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
     (hfr : L.inFrontier s₀.frontier) (hj : j < 8) (hv : Fits w v) :
     Memory.FramedTriple w s₀ (Memory.write (L.hdrBase + j) v) 1 L.hdrReg
-      (WriteAbsPost L hval s₀ (.hdr j) v) :=
-  (ft_wrHdr hwf hfr hj hv).mono le_rfl fun _ t ⟨hr, ft, hwt, hself, hne⟩ =>
-    ⟨hr, ft, hwt, by
-      have hm : t.mem = Function.update s₀.mem (L.hdrBase + j) v :=
-        funext fun a => by by_cases h : a = L.hdrBase + j <;> simp [h, hself, hne]
-      rw [hm]
-      exact (L.packedLayout hval).abs_writeWord (i := .hdr j) hj rfl rfl (hval.hwEq ▸ hv)⟩
+      (WriteAbsPost L hval s₀ (.hdr j) v) := by
+  have hlt := (BlockPoolLayout.inFrontier_bounds hfr).1
+  exact (Memory.FramedTriple.write (S := L.hdrReg)
+    (Q := fun r t => r = () ∧ t = ⟨Function.update s₀.mem (L.hdrBase + j) v, s₀.frontier⟩)
+    (by omega) hv (Set.mem_Ico.mpr ⟨Nat.le_add_right _ _, by omega⟩) ⟨rfl, rfl⟩).wellFormed
+    hwf |>.mono le_rfl fun _ _ ⟨⟨hr, ht⟩, hwt⟩ => ht ▸ ⟨hr, rfl, ht ▸ hwt,
+      (L.packedLayout hval).abs_writeWord (i := .hdr j) hj rfl rfl (hval.hwEq ▸ hv)⟩
 
 private theorem ft_wrPacked_abs {base N : ℕ} {c : BlockPoolCell} (hval : L.Valid w)
     (hwf : Memory.WellFormed w s₀) (hfr : L.endOf base N ≤ s₀.frontier) (hidx : idx < N)

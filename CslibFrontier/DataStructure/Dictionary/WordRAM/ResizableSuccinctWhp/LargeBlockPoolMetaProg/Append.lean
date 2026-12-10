@@ -206,7 +206,9 @@ private theorem allocTb_tail_abs {w P tb j v : ℕ} {L : BlockPoolLayout} {s₀ 
       ft_wr_on (ft_wrTailRing_abs hval hw₂ (f₂ ▸ f₁ ▸ hfr) (BlockPoolLayout.tb_idx_lt htb).2
         (hP.trans_le hpb.2.2.2.2.2.2.1)) g₂
 
-private theorem allocTbForProg_framedTriple_abs {w P : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
+/-- `AbsPost` framed triple (`cost ≤ 12`, `L.hdrReg ∪ L.blkReg ∪ L.tailRingReg`) for
+`allocTbForProg`. -/
+theorem allocTbForProg_framedTriple_abs {w P : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
     (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
     (hP : P < L.maxBlks) (hft : s₀.mem (L.hdrBase + 3) ≤ 8 * L.M)
     (hpop : 0 < s₀.mem (L.hdrBase + 3) →
@@ -238,93 +240,6 @@ private theorem allocTbForProg_framedTriple_abs {w P : ℕ} {L : BlockPoolLayout
     simpa only [ite_eq_right hpos] using (allocTb_tail_abs (j := 2)
       (v := s₀.mem (L.hdrBase + 2) + 1) hval hwf hfr hP (hnew (by omega)) (by decide)
       (allocTb_fit_8M hval _ (by omega))).mono (by decide) fun _ _ h => h
-
-/-- `FramedTriple` specification for `allocTbForProg` (`cost ≤ 12`). -/
-theorem allocTbForProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
-    (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
-    (hP : P < L.maxBlks) (hft : s₀.mem (L.hdrBase + 3) ≤ 8 * L.M)
-    (hpop : 0 < s₀.mem (L.hdrBase + 3) →
-      L.rdFreeTbStack s₀.mem (s₀.mem (L.hdrBase + 3) - 1) < 8 * L.M)
-    (hnew : s₀.mem (L.hdrBase + 3) = 0 → s₀.mem (L.hdrBase + 2) < 8 * L.M) :
-    let ft := s₀.mem (L.hdrBase + 3)
-    let thw := s₀.mem (L.hdrBase + 2)
-    let tb := if 0 < ft then L.rdFreeTbStack s₀.mem (ft - 1) else thw
-    Memory.FramedTriple w s₀ (allocTbForProg (L, P)) 12
-      (L.hdrReg ∪ L.blkReg ∪ L.tailRingReg) fun r t =>
-      r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
-      t.mem (L.hdrBase + 2) = (if 0 < ft then thw else thw + 1) ∧
-      t.mem (L.hdrBase + 3) = (if 0 < ft then ft - 1 else ft) ∧
-      (∀ j < 8, j ≠ 2 → j ≠ 3 → t.mem (L.hdrBase + j) = s₀.mem (L.hdrBase + j)) ∧
-      L.rdBlkMeta2 t.mem P = tb ∧
-      (∀ Q < L.maxBlks, Q ≠ P → L.rdBlkMeta2 t.mem Q = L.rdBlkMeta2 s₀.mem Q) ∧
-      (∀ Q < L.maxBlks, L.rdBlkTag t.mem Q = L.rdBlkTag s₀.mem Q ∧
-        L.rdBlkMeta1 t.mem Q = L.rdBlkMeta1 s₀.mem Q ∧
-        L.rdUnresStack t.mem Q = L.rdUnresStack s₀.mem Q) ∧
-      L.rdTbPhysBlk t.mem tb = P ∧
-      (∀ tb' < 8 * L.M, tb' ≠ tb → L.rdTbPhysBlk t.mem tb' = L.rdTbPhysBlk s₀.mem tb') ∧
-      (∀ i < 8 * L.M, L.rdFreeTbStack t.mem i = L.rdFreeTbStack s₀.mem i) ∧
-      (∀ b < L.M, ∀ rk < 6 * L.K, L.rdTailRing t.mem b rk = L.rdTailRing s₀.mem b rk) :=
-  (allocTbForProg_framedTriple_abs hval hwf hfr hP hft hpop hnew).mono le_rfl
-    fun _ t ⟨hr, fr, hwt, habs⟩ => by
-      let tb := if 0 < s₀.mem (L.hdrBase + 3) then
-        L.rdFreeTbStack s₀.mem (s₀.mem (L.hdrBase + 3) - 1) else s₀.mem (L.hdrBase + 2)
-      have htb_lt : tb < 8 * L.M := by
-        dsimp only [tb]
-        split_ifs with hp
-        · exact hpop hp
-        · exact hnew (by omega)
-      have hbk : ∀ {ix}, ix < 4 * L.maxBlks → ix ≠ 4 * P + 2 →
-          readPacked L.blkBase L.ptrBits L.w t.mem ix =
-            readPacked L.blkBase L.ptrBits L.w s₀.mem ix := fun hix _ => by
-        rw [← L.abs_blk hval hix, habs]
-        simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_apply,
-          ite_self,
-          Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.blk.inj)]
-        update_simp using L.abs_blk hval hix
-      have htr : ∀ {ix}, ix < L.tailRingCap → ix ≠ 6 * L.M * L.K + 2 * tb + 1 →
-          readPacked L.tailRingBase L.ptrBits L.w t.mem ix =
-            readPacked L.tailRingBase L.ptrBits L.w s₀.mem ix := fun hix _ => by
-        rw [← L.abs_tailRing hval hix, habs]
-        simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_apply,
-          ite_self,
-          Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj)]
-        update_simp using L.abs_tailRing hval hix
-      have hhh : ∀ j < 8, (L.packedLayout hval).abs s₀.mem (.hdr j) = s₀.mem (L.hdrBase + j) :=
-        fun j hj => L.abs_hdr hval hj (hval.hwEq ▸ hwf.mem_fits _)
-      have hhdr : ∀ {j}, j < 8 → t.mem (L.hdrBase + j) =
-          (if 0 < s₀.mem (L.hdrBase + 3) then
-            Function.update (fun i => (L.packedLayout hval).abs s₀.mem (.hdr i)) 3
-              (s₀.mem (L.hdrBase + 3) - 1) j
-          else Function.update (fun i => (L.packedLayout hval).abs s₀.mem (.hdr i)) 2
-              (s₀.mem (L.hdrBase + 2) + 1) j) := fun hj =>
-        L.hdr_eq_of_abs hval hwt hj (by
-          rw [habs]
-          simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_apply,
-            Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)])
-      refine ⟨hr, fr, hwt,
-        by
-          rw [hhdr (by decide)]
-          split_ifs <;> first | update_simp using hhh 2 (by decide) | update_simp,
-        by
-          rw [hhdr (by decide)]
-          split_ifs <;> first | update_simp using hhh 3 (by decide) | update_simp,
-        fun j hj _ _ => by
-          rw [hhdr hj]
-          split_ifs <;> update_simp using hhh j hj,
-        by
-          rw [BlockPoolLayout.rdBlkMeta2, ← L.abs_blk hval (by omega), habs]
-          simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
-            Function.update_self],
-        fun Q hQ hQP => hbk (by omega) (by omega),
-        fun Q hQ =>
-          ⟨hbk (by omega) (by omega), hbk (by omega) (by omega), hbk (by omega) (by omega)⟩,
-        by
-          rw [BlockPoolLayout.rdTbPhysBlk,
-            ← L.abs_tailRing hval (BlockPoolLayout.tb_idx_lt htb_lt).2, habs, Function.update_self],
-        fun tb' htb' hne => htr (BlockPoolLayout.tb_idx_lt htb').2 (by omega),
-        fun i hi => htr (BlockPoolLayout.tb_idx_lt hi).1 (by omega),
-        fun b hb rk hrk => htr (BlockPoolLayout.tailRing_idx_lt hb hrk)
-          (Nat.add_assoc .. ▸ (BlockPoolLayout.tailRing_slot_ne_tb hb hrk).symm)⟩
 
 attribute [local wram_arith] BlockPoolLayout.tailRingCap
 

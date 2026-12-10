@@ -441,7 +441,7 @@ def unresRemoveAtProg : BlockPoolLayout × ℕ → Memory.Prog Unit
 /-- `AbsPost` framed triple (`cost ≤ 14`, `L.hdrReg ∪ L.blkReg`) for `unresRemoveAtProg`. -/
 theorem unresRemoveAtProg_framedTriple_abs {w idx : ℕ} {L : BlockPoolLayout}
     {s₀ : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
-    (hfr : L.inFrontier s₀.frontier) (hu_pos : 0 < s₀.mem (L.hdrBase + 1))
+    (hfr : L.inFrontier s₀.frontier)
     (hu_le : s₀.mem (L.hdrBase + 1) ≤ L.maxBlks) (hidx : idx < s₀.mem (L.hdrBase + 1))
     (hPl : L.rdUnresStack s₀.mem (s₀.mem (L.hdrBase + 1) - 1) < L.maxBlks) :
     let lastIdx := s₀.mem (L.hdrBase + 1) - 1
@@ -1218,7 +1218,6 @@ private theorem commitPop_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Blo
   refine ⟨BlockPoolRep.of_absRep_bounds hval hwt hstatic.1 hstatic.2.1 hstatic.2.2.1
       (hstatic.2.2.2.1 ▸ (Nat.sub_le _ _).trans_lt hrep.nSide_lt)
       (hstatic.2.2.2.1 ▸ (Nat.sub_le _ _).trans_lt hrep.nSide_fits)
-      (hbf_le.trans_lt hbf_lt)
       (fun b' hb' => hstatic.2.2.2.2.1 ▸ hrep.maxSlabs_eq ▸
         (hbal.core.bkt_bounds b' (hrep.M_eq ▸ hb')).1)
       (hstatic.2.2.2.2.2.1.trans (hbal.core.unresLen_le_bFull.trans hbf_lt.le))
@@ -1306,7 +1305,7 @@ private theorem commitPop_else_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Block
         bp.blkMeta1 (bp.bFull - 1) from hs1_b1) ▸
       ft_rdBlk hval hfr₁ (by omega : 4 * (bp.bFull - 1) + 1 < 4 * L.maxBlks))
     (Set.empty_subset _) ?_
-  refine ft_abs_seq (c₂ := 5) (unresRemoveAtProg_framedTriple_abs hval hw₁ hfr₁ (hs1_u ▸ hu_pos)
+  refine ft_abs_seq (c₂ := 5) (unresRemoveAtProg_framedTriple_abs hval hw₁ hfr₁
       (hs1_u ▸ hu_le) (hs1_u ▸ hpos) (hs1_u ▸ hs1_us ▸ hPl))
       (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.2.2.2.1)
       (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.1) fun s₂ f₂ hw₂ g₂ =>
@@ -1373,7 +1372,7 @@ private theorem commitPop_else_realize_aux {w b : ℕ} {L : BlockPoolLayout} {bp
   obtain ⟨h_u1, hs1_b1, hs1_ust⟩ :=
     commitPop_after_freeTb hval hwf hw1 hrep hbal.core hBf hu_pos g1
   obtain ⟨_, f2, _, _⟩ := (framedTriple_iff_realization.mp (unresRemoveAtProg_framedTriple_abs hval
-    hw1 hfr1 (idx := bp.blkMeta1 (bp.bFull - 1)) (h_u1 ▸ hu_pos) (h_u1 ▸ hu_le) (h_u1 ▸ hpos)
+    hw1 hfr1 (idx := bp.blkMeta1 (bp.bFull - 1)) (h_u1 ▸ hu_le) (h_u1 ▸ hpos)
     (h_u1 ▸ hs1_ust ▸ hPl))).2.2.2
   exact ⟨hfr1, h_u1, hs1_b1, hs1_ust, (f2.trans f1) ▸ hfr, f2.trans f1⟩
 
