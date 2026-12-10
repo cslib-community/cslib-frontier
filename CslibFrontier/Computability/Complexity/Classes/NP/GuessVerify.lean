@@ -34,7 +34,7 @@ never stuck, so every branch actually halts within the bound.
 
 ## Main results
 
-* `Cslib.Complexity.IsVerifier.exists_decidesInTime`: a verifier gives a fair-coin machine whose
+* `Cslib.Complexity.exists_decidesInTime_of_verifier`: a verifier gives a fair-coin machine whose
   nondeterministic machine decides the problem within an explicit polynomial and is never stuck.
 * `Cslib.Complexity.decidableInPolyTime_of_mem_NP`: `NP` problems are decidable in nondeterministic
   polynomial time.
@@ -58,8 +58,9 @@ variable {α : Type} {enc : α ↪ List Bool} {p : Polynomial ℕ} {V : α × Li
 machine whose nondeterministic machine decides the problem within the explicit polynomial
 `c * ((enc a).length + 1) ^ d`. That machine is never stuck, so its branches
 actually halt within the bound. -/
-theorem IsVerifier.exists_decidesInTime
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hA : IsVerifier enc p V A) :
+theorem exists_decidesInTime_of_verifier
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hA : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State) (c d : ℕ),
       machine.toNTM.DecidesInTime enc A (fun a => c * ((enc a).length + 1) ^ d) ∧
       ∀ input (cfg : Cfg k Bool State input), ∃ cfg', machine.toNTM.Step cfg cfg' := by
@@ -81,7 +82,7 @@ alphabet and finitely many states. -/
 theorem decidableInPolyTime_of_mem_NP (h : A ∈ NP enc) :
     MultiTapeNTM.DecidableInPolyTime A enc := by
   obtain ⟨p, V, hV, hA⟩ := mem_NP.1 h
-  obtain ⟨k, State, hfinite, machine, c, d, hdecides, -⟩ := hA.exists_decidesInTime hV
+  obtain ⟨k, State, hfinite, machine, c, d, hdecides, -⟩ := exists_decidesInTime_of_verifier hV hA
   exact ⟨_, .of_forall_le c d fun _ => le_rfl, k, State, hfinite, machine.toNTM, hdecides⟩
 
 end Cslib.Complexity

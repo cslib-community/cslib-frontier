@@ -174,7 +174,7 @@ The original source's formula-size measure is not automatically encoded bit leng
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
-| 2.1, Definition 2.1 (the class NP) | Definition | 40 / 56 | **Covered.** `Cslib.Complexity.IsVerifier` and `Cslib.Complexity.NP` in [NP.lean](../CslibFrontier/Computability/Complexity/Classes/NP.lean) define polynomial-time certificate verifiers and `NP`. |
+| 2.1, Definition 2.1 (the class NP) | Definition | 40 / 56 | **Covered.** `Cslib.Complexity.NP` and `Cslib.Complexity.mem_NP` in [NP.lean](../CslibFrontier/Computability/Complexity/Classes/NP.lean) define polynomial-time certificate verifiers and `NP`. |
 | 2.5, Definition 2.5 (NTIME) | Definition | 42 / 58 | **Covered.** `Cslib.Complexity.NTIME` in [Time.lean](../CslibFrontier/Computability/Complexity/Classes/Time.lean) defines nondeterministic time-bounded classes on native `Turing.MultiTapeNTM`. |
 | 2.7, Definition 2.7 (reductions, NP-hardness and NP-completeness) | Definition | 43 / 59 | **Covered.** `Cslib.Complexity.PolyTimeReducible`, `Cslib.Complexity.NPHard`, and `Cslib.Complexity.NPComplete` in [Reduction.lean](../CslibFrontier/Computability/Complexity/Reduction.lean). |
 | 2.21, Definition 2.21 (coNP) | Definition | 56 / 72 | **Covered (source corrected).** The draft prints $\mathrm{coNP}=\{L : \bar L\in\mathbf{P}\}$, a typo for $\bar L\in\mathrm{NP}$ (see exercise row 2 §20). `Cslib.Complexity.coNP` in [NP.lean](../CslibFrontier/Computability/Complexity/Classes/NP.lean) defines the corrected complement class $\{A \mid A^c \in \mathrm{NP}\}$. |

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
 import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 
 /-!
@@ -45,6 +46,8 @@ length `n + 1`; the padding is self-delimiting, so the witness is the part befor
 * `Cslib.Complexity.padWitness`, `Cslib.Complexity.unpadWitness`: self-delimiting padding.
 * `Cslib.Complexity.padWitnesses`: the witnesses of length at most `p (enc a).length`, padded to
   length `p (enc a).length + 1`.
+* `Cslib.Complexity.HasUniformWitnessLength`: all witnesses of an instance have the same
+  polynomially bounded length.
 
 ## Main results
 
@@ -208,5 +211,30 @@ theorem PolyBalanced.exists_exact_length {C : Set (Set (α × List Bool))} (hW :
   have h := bijOn_padWitness hp a
   simp only [Set.mem_image, Prod.exists, exists_and_right, exists_eq_right]
   exact ⟨fun ⟨v, hv⟩ => (h.surjOn hv).imp fun _ h => h.1, fun ⟨w, hw⟩ => ⟨_, h.mapsTo hw⟩⟩
+
+/-! ### Uniform witness length -/
+
+variable (enc W) in
+/-- All witnesses of an instance have the same length, a polynomially bounded function of the
+length of the encoded instance. Every polynomially balanced witness set has such a counterpart in
+the same class, with a polynomial length (`PolyBalanced.exists_exact_length`). -/
+def HasUniformWitnessLength : Prop :=
+  ∃ ℓ : ℕ → ℕ, PolynomiallyBounded ℓ ∧ ∀ x ∈ W, x.2.length = ℓ (enc x.1).length
+
+theorem HasUniformWitnessLength.polyBalanced (hW : HasUniformWitnessLength enc W) :
+    PolyBalanced enc W :=
+  let ⟨ℓ, hℓ, hlen⟩ := hW
+  ⟨ℓ, hℓ, fun x hx => (hlen x hx).le⟩
+
+/-- Witnesses of length exactly `p (enc a).length` have uniform length. -/
+theorem hasUniformWitnessLength_of_length_eq
+    (hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length) : HasUniformWitnessLength enc W :=
+  ⟨_, .polynomial_eval p, hlen⟩
+
+/-- When the witnesses of `W` have length exactly `p (enc a).length`, an instance is in the
+projection of `W` exactly when it has a witness of that length. -/
+theorem mem_image_fst_iff_of_length_eq (hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length)
+    (a : α) : a ∈ Prod.fst '' W ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ W :=
+  ⟨by rintro ⟨⟨_, w⟩, hx, rfl⟩; exact ⟨w, hlen _ hx, hx⟩, fun ⟨w, _, hw⟩ => ⟨(a, w), hw, rfl⟩⟩
 
 end Cslib.Complexity

@@ -111,8 +111,10 @@ private theorem le_length_encPreimagePrefix (p : ℕ × List Bool × List Bool) 
 /-- The verifier accepts some certificate of the length of the encoded instance exactly for the
 members. -/
 theorem isVerifier_preimagePrefixVerifier (f : List Bool → List Bool) :
-    IsVerifier encPreimagePrefix Polynomial.X (preimagePrefixVerifier f) (preimagePrefix f) := by
-  refine IsVerifier.of_padding (fun ⟨n, y, u⟩ w hw h => ?_) fun ⟨n, y, u⟩ hmem => ?_
+    ∀ a, a ∈ preimagePrefix f ↔
+      ∃ w : List Bool, w.length = Polynomial.X.eval (encPreimagePrefix a).length ∧
+      (preimagePrefixVerifier f) (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun ⟨n, y, u⟩ w hw h => ?_) fun ⟨n, y, u⟩ hmem => ?_
   · rw [Polynomial.eval_X] at hw
     have hn := le_length_encPreimagePrefix (n, y, u)
     simp only [preimagePrefixVerifier, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
