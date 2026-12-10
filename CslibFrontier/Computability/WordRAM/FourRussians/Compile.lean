@@ -20,21 +20,13 @@ import CslibFrontier.Computability.WordRAM.Width
 /-!
 # Extended Word RAM, Certified Table Banks, and Relocated Lowering
 
-Provides user-facing extensions of `Basis` via `CustomOpSpec`, computable
-(`LookupEmitter.wordAligned`) and existential (`StorageBackend.exists_lookupEmitter`) emitter
-witnesses, and unshifted and relocated lowering (`compileCode`, `compileCodeReloc`,
-`compileRCodeReloc`).
-
-Unlike `extendBitOps` (which adjoins uniform-cap, fixed-arity-`2`, width-independent `BitOp`s),
-`CustomOpSpec` supports per-operation arities, width-sensitivity predicates, and general
-evaluation specs, while `CustomOpSpec.ofBitOps` specializes `CustomOpSpec` to arity-`2` `BitOp`s
-with per-operation width caps (`caps? : Fin q → Option ℕ`) matching `TableBank.caps`.
+Provides computable (`LookupEmitter.wordAligned`) and existential
+(`StorageBackend.exists_lookupEmitter`) lookup-emitter witnesses for `extendBitOps`-extended bases
+(`CslibFrontier/Computability/WordRAM/FourRussians/Defs.lean`), together with unshifted and
+relocated lowering (`compileCode`, `compileCodeReloc`, `compileRCodeReloc`).
 
 ## Main definitions
 
-* `Cslib.WordRAM.FourRussians.CustomOpSpec`, `Cslib.WordRAM.FourRussians.CustomOpSpec.toBasis`,
-  `Cslib.WordRAM.FourRussians.CustomOpSpec.ofBitOps`: custom basis extension with per-operation
-  arities (`CustomOpSpec`) and per-operation width caps on arity-`2` `BitOp`s (`ofBitOps`).
 * `Cslib.WordRAM.FourRussians.prefixIndex`: `2 ^ k + x` prefix-sentinel encoding into
   `[1, 2 ^ (k + 1))`.
 * `Cslib.WordRAM.FourRussians.TableBank`, `Cslib.WordRAM.FourRussians.TableBank.Ok`,
@@ -74,62 +66,7 @@ open Cslib.DataStructure
 open Cslib.Probability
 open scoped ENNReal
 
-/-! ## §1. `CustomOpSpec` & `prefixIndex` -/
-
-/-- Fixed finite family of pure fixed-arity word operations extending a `Basis`.
-Unlike `extendBitOps` (uniform cap and arity `2`), `CustomOpSpec` supports per-operation arities
-and width-sensitivity predicates, while `CustomOpSpec.ofBitOps` accepts optional per-operation
-width caps `caps? : Fin q → Option ℕ` paired downstream with `TableBank.caps`. -/
-structure CustomOpSpec where
-  /-- Number of custom operations. -/
-  q : ℕ
-  /-- Arity of each custom operation. -/
-  arity : Fin q → ℕ
-  /-- Operations exempt from word-size monotonicity. -/
-  readsWidth : Fin q → Prop
-  [decReadsWidth : DecidablePred readsWidth]
-  /-- Evaluation function `(w, i, args) ↦ Option ℕ`. -/
-  eval : ℕ → (i : Fin q) → (Fin (arity i) → ℕ) → Option ℕ
-  /-- Monotonicity across word widths for operations not reading width. -/
-  mono : ∀ i, ¬readsWidth i → ∀ {w w' args v}, w ≤ w' →
-    eval w i args = some v → v < 2 ^ w → eval w' i args = some v
-
-attribute [instance] CustomOpSpec.decReadsWidth
-
-/-- Adjoin `spec` to a base `Basis` (`B` on the left, `Fin spec.q` on the right). -/
-@[expose] def CustomOpSpec.toBasis (spec : CustomOpSpec) (B : Basis := .standard) : Basis where
-  Op := B.Op ⊕ Fin spec.q
-  Arity
-    | .inl f => B.Arity f
-    | .inr i => spec.arity i
-  decEq := inferInstance
-  ReadsWidth
-    | .inl f => B.ReadsWidth f
-    | .inr i => spec.readsWidth i
-  decReadsWidth x := match x with
-    | .inl f => B.decReadsWidth f
-    | .inr i => spec.decReadsWidth i
-  interp w
-    | .inl f, args => B.interp w f args
-    | .inr i, args => spec.eval w i args
-  interp_mono_of_not_readsWidth f hf {_ _} hw {_ _} h hv := by
-    cases f with
-    | inl f => exact B.interp_mono_of_not_readsWidth f hf hw h hv
-    | inr i => exact spec.mono i hf hw h hv
-
-/-- Arity-`2` `BitOp` family with optional per-operation width caps (`readsWidth := False`),
-generalizing `extendBitOps` from a uniform cap to per-operation `caps? : Fin q → Option ℕ` inside
-`CustomOpSpec`. -/
-@[expose] def CustomOpSpec.ofBitOps {q : ℕ} (ops : Fin q → BitOp)
-    (caps? : Fin q → Option ℕ := fun _ => none) : CustomOpSpec where
-  q := q
-  arity _ := 2
-  readsWidth _ := False
-  eval _ i args :=
-    if h : (caps? i).all (fun x => decide (args 0 ≤ x)) = true ∧ args 1 < 2 ^ args 0 then
-      some (ops i (args 0) ⟨args 1, h.2⟩)
-    else none
-  mono _ _ {_ _ _ _} _ h _ := h
+/-! ## §1. `prefixIndex` -/
 
 /-- Prefix-sentinel index `2 ^ k + x` mapping `(k, x)` for `x < 2 ^ k` into `[1, 2 ^ (k + 1))`. -/
 @[expose] def prefixIndex (k x : ℕ) : ℕ := 2 ^ k + x
@@ -463,12 +400,6 @@ def LookupEmitter.wordAligned : LookupEmitter StorageBackend.wordAligned where
   unfold LookupEmitter.wordAligned
   rfl
 
-private theorem memoryCost_le_of_framedTriple {w c : ℕ} {S : Set ℕ} {α : Type}
-    {s : Memory.State} {p : Memory.Prog α} {Q : α → Memory.State → Prop}
-    (h : Memory.FramedTriple w s p c S Q) : memoryCost p s ≤ c := by
-  rw [memoryCost_eq_totalCost w]
-  exact (Memory.triple_iff.mp h).2.1
-
 private theorem castAdd_ne_natAdd {a b : ℕ} (i : Fin a) (j : Fin b) :
     Fin.castAdd b i ≠ Fin.natAdd a j :=
   Fin.ne_of_val_ne (Nat.ne_of_lt (i.isLt.trans_le (Nat.le_add_right a j.val)))
@@ -478,75 +409,54 @@ private theorem natAdd_castAdd_ne_natAdd {a b c : ℕ} (i : Fin b) (j : Fin c) :
   Fin.ne_of_val_ne
     (Nat.ne_of_lt (Nat.add_lt_add_left (i.isLt.trans_le (Nat.le_add_right b j.val)) a))
 
+private theorem emitter_cases_inj {n r : ℕ} {fr : Fin r} {scr : Fin n → Fin r}
+    (hscr : Function.Injective scr) (hfr : ∀ j, scr j ≠ fr) :
+    Function.Injective (Fin.cases fr scr) :=
+  Fin.cases (Fin.cases (fun _ => rfl) fun j h => absurd h.symm (hfr j))
+    (fun i => Fin.cases (fun h => absurd h (hfr i)) fun _ h => congrArg Fin.succ (hscr h))
+
 private theorem emitter_append_src {r n : ℕ} {fr : Fin r} {scr : Fin (5 + (1 + n + 1)) → Fin r}
     {lay : Fin 4 → Fin r} {d d₁ d₂ : Data r} {L : TableLayout} {k : ℕ} {x : Fin (2 ^ k)}
     (hscr : Function.Injective scr) (hlay : d.regs ∘ lay = tableLayoutWords L)
     (h1_lay : ∀ u : Fin 4, d₁.regs (scr ⟨u.val, by omega⟩) = d.regs (lay u))
     (hd₂ : d₂ = d₁.set (scr 4) (prefixIndex k x.val)) :
-    let map : Fin (1 + 5 + (1 + n + 1)) → Fin r := fun k =>
-      if _hk : k.val = 0 then fr else scr ⟨k.val - 1, by omega⟩
-    let src₀ : Fin 5 → Fin (1 + 5 + (1 + n + 1)) := fun k => ⟨1 + k.val, by omega⟩
-    (d₂.comap map).regs ∘ src₀ =
+    (d₂.comap (Fin.cases fr scr)).regs ∘ (fun m : Fin 5 => (Fin.castAdd (1 + n + 1) m).succ) =
       appendWords tableLayoutWords WordEncoding.encode (L, prefixIndex k x.val) := by
-  intro map src₀
   have h4 : (4 : Fin (5 + (1 + n + 1))).val = 4 :=
     Nat.mod_eq_of_lt (by omega : 4 < 5 + (1 + n + 1))
   refine funext (Fin.addCases (m := 4) (n := 1) (fun u => ?_) (fun u => ?_))
-  · have hmap : map (src₀ (Fin.castAdd 1 u)) = scr ⟨u.val, by omega⟩ := by
-      dsimp only [map, src₀]
-      rw [dite_eq_right (fun h => by omega)]
-      exact congrArg scr (Fin.ext (Nat.add_sub_cancel_left 1 u.val))
-    have hne : scr ⟨u.val, by omega⟩ ≠ scr 4 :=
+  · have hne : scr ⟨u.val, by omega⟩ ≠ scr 4 :=
       hscr.ne (Fin.ne_of_val_ne (h4.symm ▸ u.isLt.ne))
-    simp only [Function.comp_def, Data.comap, hmap, hd₂, Data.set_regs, Function.update_of_ne hne,
-      h1_lay u, appendWords, Function.Embedding.trans_apply, Function.Embedding.prodMap,
-      Function.Embedding.coeFn_mk, Fin.appendEquiv, Equiv.coe_fn_mk, Prod.map_apply,
-      WordEncoding.width, Fin.append_left]
+    simp only [Function.comp_def, Data.comap, Fin.cases_succ, hd₂, Data.set_regs,
+      show Fin.castAdd (1 + n + 1) (Fin.castAdd 1 u) = ⟨u.val, by omega⟩ from rfl,
+      Function.update_of_ne hne, h1_lay u, appendWords, Function.Embedding.trans_apply,
+      Function.Embedding.prodMap, Function.Embedding.coeFn_mk, Fin.appendEquiv, Equiv.coe_fn_mk,
+      Prod.map_apply, WordEncoding.width, Fin.append_left]
     exact congrFun hlay u
   · fin_cases u
-    have hmap : map (src₀ (Fin.natAdd 4 ⟨0, Nat.zero_lt_one⟩)) = scr 4 := by
-      dsimp only [map, src₀]
-      exact (dite_eq_right (fun h => by omega)).trans (congrArg scr (Fin.ext h4.symm))
-    simp only [Function.comp_def, Data.comap, hd₂, Data.set_regs, hmap, Function.update_self,
-      appendWords, Function.Embedding.trans_apply, Function.Embedding.prodMap,
-      Function.Embedding.coeFn_mk, Fin.appendEquiv, Equiv.coe_fn_mk, Prod.map_apply,
-      Equiv.funUnique_symm_apply, WordEncoding.encode, Fin.append_right]
+    have h4' : Fin.castAdd (1 + n + 1) (Fin.natAdd 4 (0 : Fin 1)) = (4 : Fin (5 + (1 + n + 1))) :=
+      Fin.ext h4.symm
+    simp only [Function.comp_def, Data.comap, Fin.cases_succ, hd₂, Data.set_regs, appendWords,
+      Function.Embedding.trans_apply, Function.Embedding.prodMap, Function.Embedding.coeFn_mk,
+      Fin.appendEquiv, Equiv.coe_fn_mk, Prod.map_apply, Equiv.funUnique_symm_apply,
+      WordEncoding.encode, Fin.append_right]
+    rw [show (Fin.natAdd 4 (⟨0, Nat.zero_lt_one⟩ : Fin 1)) = Fin.natAdd 4 (0 : Fin 1) from rfl,
+      h4', Function.update_self]
     rfl
 
-private theorem emitter_map_inj {r n : ℕ} {fr : Fin r} {scr : Fin (5 + (1 + n + 1)) → Fin r}
-    (hscr : Function.Injective scr) (hfr : ∀ j, scr j ≠ fr) :
-    Function.Injective (fun k : Fin (1 + 5 + (1 + n + 1)) =>
-      if _ : k.val = 0 then fr else scr ⟨k.val - 1, by omega⟩) := by
-  intro a b h
-  refine Fin.ext ?_
-  by_cases ha : a.val = 0 <;> by_cases hb : b.val = 0
-  · omega
-  · simp only [ha, hb, ↓reduceDIte] at h
-    exact absurd h.symm (hfr ⟨b.val - 1, by omega⟩)
-  · simp only [ha, hb, ↓reduceDIte] at h
-    exact absurd h (hfr ⟨a.val - 1, by omega⟩)
-  · simp only [ha, hb, ↓reduceDIte] at h
-    have hv := congrArg Fin.val (hscr h)
-    simp only at hv
-    omega
-
 private theorem emitter_post_step {r n val : ℕ} {fr dst : Fin r}
-    {scr : Fin (5 + (1 + n + 1)) → Fin r} {d d₂ : Data r} {y₃ : Data (1 + 5 + (1 + n + 1))}
-    (hmap_inj : Function.Injective (fun k : Fin (1 + 5 + (1 + n + 1)) =>
-      if _ : k.val = 0 then fr else scr ⟨k.val - 1, by omega⟩))
+    {scr : Fin (5 + (1 + n + 1)) → Fin r} {d d₂ : Data r} {y₃ : Data ((5 + (1 + n + 1)) + 1)}
+    (hmap_inj : Function.Injective (Fin.cases fr scr))
     (hpres₂ : ∀ reg, (∀ u : Fin 4, scr ⟨u.val, by omega⟩ ≠ reg) → scr 4 ≠ reg →
       d₂.regs reg = d.regs reg)
-    (hy₃_fr : y₃.regs ⟨0, by omega⟩ = d.regs fr)
-    (hscr5_val : y₃.regs ⟨6, by omega⟩ = val) :
-    let map : Fin (1 + 5 + (1 + n + 1)) → Fin r := fun k =>
-      if _ : k.val = 0 then fr else scr ⟨k.val - 1, by omega⟩
-    let y := (y₃.extend map d₂).set dst ((y₃.extend map d₂).regs (scr 5))
+    (hy₃_fr : y₃.regs 0 = d.regs fr) (hscr5_val : y₃.regs ⟨6, by omega⟩ = val) :
+    let y := (y₃.extend (Fin.cases fr scr) d₂).set dst
+      ((y₃.extend (Fin.cases fr scr) d₂).regs (scr 5))
     y.regs dst = val ∧
       ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg := by
-  intro map y
-  have hscr5 : map ⟨6, by omega⟩ = scr 5 :=
-    (dite_eq_right (Nat.succ_ne_zero 5)).trans
-      (congrArg scr (Fin.ext (Nat.mod_eq_of_lt (by omega : 5 < 5 + (1 + n + 1))).symm))
+  intro y
+  have hscr5 : Fin.cases fr scr ⟨6, by omega⟩ = scr 5 :=
+    congrArg scr (Fin.ext (Nat.mod_eq_of_lt (by omega : 5 < 5 + (1 + n + 1))).symm)
   refine ⟨?_, fun reg hdst hscr_ne => ?_⟩
   · rw [Data.set_regs, Function.update_self, ← hscr5,
       Data.extend_regs_of_eq hmap_inj _ _ _ _ rfl, hscr5_val]
@@ -554,28 +464,21 @@ private theorem emitter_post_step {r n val : ℕ} {fr dst : Fin r}
     rw [Function.update_of_ne hdst]
     by_cases hrf : reg = fr
     · subst hrf
-      have hfr : map ⟨0, by omega⟩ = reg := dite_eq_left rfl
-      rw [← hfr, Data.extend_regs_of_eq hmap_inj _ _ _ _ rfl, hy₃_fr, hfr]
-    · rw [Data.extend_regs_of_notMem _ _ fun ⟨k', hk'⟩ => by
-          by_cases hk0 : k'.val = 0
-          · exact hrf ((dite_eq_left hk0).symm.trans hk').symm
-          · exact hscr_ne _ ((dite_eq_right hk0).symm.trans hk')]
+      exact (Data.extend_regs_of_eq hmap_inj y₃ d₂ 0 reg rfl).trans hy₃_fr
+    · rw [Data.extend_regs_of_notMem _ _ fun ⟨k', hk'⟩ =>
+          Fin.cases (motive := fun k' => Fin.cases fr scr k' = reg → False)
+            (fun h => hrf h.symm) (fun j h => hscr_ne j (by simpa using h)) k' hk']
       exact hpres₂ reg (fun u => hscr_ne _) (hscr_ne 4)
 
 private theorem emitter_emitR_disj (n : ℕ) :
-    let fr₀ : Fin (1 + 5 + (1 + n + 1)) := ⟨0, by omega⟩
-    let src₀ : Fin 5 → Fin (1 + 5 + (1 + n + 1)) := fun k => ⟨1 + k.val, by omega⟩
-    let tmp₀ : Fin (1 + n + 1) → Fin (1 + 5 + (1 + n + 1)) := fun j => ⟨6 + j.val, by omega⟩
+    let fr₀ : Fin ((5 + (1 + n + 1)) + 1) := 0
+    let src₀ : Fin 5 → Fin ((5 + (1 + n + 1)) + 1) := fun k => (Fin.castAdd (1 + n + 1) k).succ
+    let tmp₀ : Fin (1 + n + 1) → Fin ((5 + (1 + n + 1)) + 1) := fun j => (Fin.natAdd 5 j).succ
     Function.Injective tmp₀ ∧ (∀ i j, src₀ i ≠ tmp₀ j) ∧
-      (∀ j, tmp₀ j ≠ fr₀) ∧ (∀ i, src₀ i ≠ fr₀) := by
-  intro fr₀ src₀ tmp₀
-  refine ⟨fun _ _ h => Fin.ext (by simpa [tmp₀] using congrArg Fin.val h),
-    fun _ _ h => by
-      have hv := congrArg Fin.val h
-      simp only [src₀, tmp₀] at hv
-      omega,
-    fun j h => by simpa [tmp₀, fr₀] using congrArg Fin.val h,
-    fun i h => by simpa [src₀, fr₀] using congrArg Fin.val h⟩
+      (∀ j, tmp₀ j ≠ fr₀) ∧ (∀ i, src₀ i ≠ fr₀) :=
+  ⟨fun _ _ h => Fin.natAdd_injective _ _ (Fin.succ_inj.mp h),
+   fun i j h => castAdd_ne_natAdd i j (Fin.succ_inj.mp h),
+   fun _ => Fin.succ_ne_zero _, fun _ => Fin.succ_ne_zero _⟩
 
 private theorem exists_lookupEmitter_exec {S : StorageBackend} {n C : ℕ}
     (emitR : ∀ {r : ℕ}, Fin r → (Fin 5 → Fin r) → (Fin (1 + n + 1) → Fin r) →
@@ -593,20 +496,18 @@ private theorem exists_lookupEmitter_exec {S : StorageBackend} {n C : ℕ}
     (hok : L.Ok S.toStorageOps (d.regs fr)) (hnum : L.numEntries = 2 ^ (kMax + 1))
     (hcap : kMax + 1 < w) (hk : k ≤ kMax) (hrk : d.regs rk = k) (hrx : d.regs rx = x.val) :
     let lay' : Fin 4 → Fin r := fun u => scr ⟨u.val, by omega⟩
-    let fr₀ : Fin (1 + 5 + (1 + n + 1)) := ⟨0, by omega⟩
-    let src₀ : Fin 5 → Fin (1 + 5 + (1 + n + 1)) := fun k => ⟨1 + k.val, by omega⟩
-    let tmp₀ : Fin (1 + n + 1) → Fin (1 + 5 + (1 + n + 1)) := fun j => ⟨6 + j.val, by omega⟩
-    let map : Fin (1 + 5 + (1 + n + 1)) → Fin r := fun k =>
-      if _ : k.val = 0 then fr else scr ⟨k.val - 1, by omega⟩
+    let fr₀ : Fin ((5 + (1 + n + 1)) + 1) := 0
+    let src₀ : Fin 5 → Fin ((5 + (1 + n + 1)) + 1) := fun k => (Fin.castAdd (1 + n + 1) k).succ
+    let tmp₀ : Fin (1 + n + 1) → Fin ((5 + (1 + n + 1)) + 1) := fun j => (Fin.natAdd 5 j).succ
     ∃ y, ExecBounded w (d.regs fr) (.seq (copyBank lay lay' (scr 0))
         (.seq (prefixIndexCode rx rk (scr 4))
-          (.seq ((emitR fr₀ src₀ tmp₀).rename map) (.op (.copy dst (scr 5))))))
+          (.seq ((emitR fr₀ src₀ tmp₀).rename (Fin.cases fr scr)) (.op (.copy dst (scr 5))))))
         d y (9 + C * (S.lookupCost + 1)) ∧
       y.mem = d.mem ∧ y.regs dst = S.read L d.mem (prefixIndex k x.val) ∧
       ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg := by
-  intro lay' fr₀ src₀ tmp₀ map
+  intro lay' fr₀ src₀ tmp₀
   obtain ⟨hd1, hd2, hd3, hd4⟩ := emitter_emitR_disj n
-  have hmap_inj := emitter_map_inj hscr fun j => (hdis j).1
+  have hmap_inj := emitter_cases_inj hscr fun j => (hdis j).1
   obtain ⟨d₁, hcpW, hm1, h1_lay, h1_pres⟩ := copyBank_exec lay lay' (scr 0)
     (fun _ _ h => Fin.ext (by simpa using congrArg Fin.val (hscr h)))
     (fun a b => ((hdis ⟨b.val, by omega⟩).2.2.2.2 a).symm) w d
@@ -622,45 +523,44 @@ private theorem exists_lookupEmitter_exec {S : StorageBackend} {n C : ℕ}
   have hfr₂ : d₂.regs fr = d.regs fr :=
     hpres₂ fr (fun u => (hdis ⟨u.val, by omega⟩).1) (hdis 4).1
   have hpfx_num := (prefixIndex_lt hk x.isLt).trans_eq hnum.symm
-  have hms : memoryState fr₀ (d₂.comap map) = memoryState fr d₂ := by
-    simp [memoryState, Data.comap, map, fr₀, hfr₂]
-  have htr := hw ▸ S.triple_lookup (s := memoryState fr₀ (d₂.comap map))
-    (by rwa [hms, memoryState, hfr₂]) hpfx_num
+  have hms : memoryState fr₀ (d₂.comap (Fin.cases fr scr)) = memoryState fr d₂ := rfl
+  have hfr_comap : (d₂.comap (Fin.cases fr scr)).regs fr₀ = d.regs fr := hfr₂
+  have htr := hw ▸ S.triple_lookup (s := memoryState fr₀ (d₂.comap (Fin.cases fr scr)))
+    (by simpa only [memoryState, hfr_comap] using hok) hpfx_num
   obtain ⟨hvh, _, hcs⟩ := Memory.triple_iff.mp htr
   obtain ⟨y₃, hy₃, hst₃, hout₃, _⟩ := (hrun₀ fr₀ src₀ tmp₀ hd1 hd2 hd3 hd4).2
-    w (L, prefixIndex k x.val) (d₂.comap map) (((hcp.seq hpi).bounded hd).comap map)
-    (emitter_append_src (fr := fr) hscr hlay h1_lay rfl)
-    ⟨hw, by simpa [memoryState, Data.comap, map, fr₀, hfr₂] using hok, hpfx_num⟩ hvh
-  have hy₃_fr : y₃.regs fr₀ = d.regs fr := by
-    simpa [memoryState, Data.comap, map, fr₀, hfr₂] using
-      congrArg Memory.State.frontier (hst₃.trans hcs.2.2)
+    w (L, prefixIndex k x.val) (d₂.comap (Fin.cases fr scr))
+    (((hcp.seq hpi).bounded hd).comap (Fin.cases fr scr))
+    (emitter_append_src hscr hlay h1_lay rfl)
+    ⟨hw, by simpa only [memoryState, hfr_comap] using hok, hpfx_num⟩ hvh
+  have hy₃_fr : y₃.regs fr₀ = d.regs fr :=
+    (congrArg Memory.State.frontier (hst₃.trans hcs.2.2)).trans hfr_comap
   have hout0 : y₃.regs ⟨6, by omega⟩ = S.read L d.mem (prefixIndex k x.val) := by
     have ho := hout₃ 0
     rw [hcs.2.1] at ho
-    simpa [WordEncoding.encode, memoryState, Data.comap, d₂, Data.set, hm1, tmp₀] using ho
+    rw [show (tmp₀ (Fin.castAdd (n + 1) 0) : Fin ((5 + (1 + n + 1)) + 1)) = ⟨6, by omega⟩ from
+      Fin.ext (by simp [tmp₀])] at ho
+    simpa [WordEncoding.encode, hms, memoryState, d₂, Data.set, hm1] using ho
   obtain ⟨hy_dst, hy_pres⟩ := emitter_post_step (dst := dst) hmap_inj hpres₂ hy₃_fr hout0
-  exact ⟨(y₃.extend map d₂).set dst ((y₃.extend map d₂).regs (scr 5)),
+  exact ⟨(y₃.extend (Fin.cases fr scr) d₂).set dst ((y₃.extend (Fin.cases fr scr) d₂).regs (scr 5)),
     (hcp.seq (hpi.seq ((hy₃_fr ▸ ExecBounded.rename hmap_inj hy₃).seq ExecBounded.copy))).mono
-      (by nlinarith only [memoryCost_le_of_framedTriple htr]),
+      (by nlinarith only [memoryCost_eq_totalCost w _ _ ▸ htr.cost_le]),
     by simpa [hms, memoryState, Data.extend, d₂, Data.set, hm1] using
-      congrArg Memory.State.mem (hst₃.trans hcs.2.2),
-    hy_dst, hy_pres⟩
+      congrArg Memory.State.mem (hst₃.trans hcs.2.2), hy_dst, hy_pres⟩
 
 /-- Every `StorageBackend` admits a `LookupEmitter` (derived from `S.realizes_lookup`). -/
 theorem StorageBackend.exists_lookupEmitter (S : StorageBackend) :
     Nonempty (LookupEmitter S) := by
   obtain ⟨n, C, emitR, hrun₀⟩ := S.realizes_lookup.mapSimulates .exactStandard
-  let fr₀ : Fin (1 + 5 + (1 + n + 1)) := ⟨0, by omega⟩
-  let src₀ : Fin 5 → Fin (1 + 5 + (1 + n + 1)) := fun k => ⟨1 + k.val, by omega⟩
-  let tmp₀ : Fin (1 + n + 1) → Fin (1 + 5 + (1 + n + 1)) := fun j => ⟨6 + j.val, by omega⟩
+  let fr₀ : Fin ((5 + (1 + n + 1)) + 1) := 0
+  let src₀ : Fin 5 → Fin ((5 + (1 + n + 1)) + 1) := fun k => (Fin.castAdd (1 + n + 1) k).succ
+  let tmp₀ : Fin (1 + n + 1) → Fin ((5 + (1 + n + 1)) + 1) := fun j => (Fin.natAdd 5 j).succ
   obtain ⟨hd1, hd2, hd3, hd4⟩ := emitter_emitR_disj n
   have hnw₀ : ¬(emitR fr₀ src₀ tmp₀).ReadsWidth := (hrun₀ fr₀ src₀ tmp₀ hd1 hd2 hd3 hd4).1
   refine ⟨⟨5 + (1 + n + 1), 9 + C * (S.lookupCost + 1), fun lay fr rk rx dst scr =>
     .seq (copyBank lay (fun u => scr ⟨u.val, by omega⟩) (scr 0))
       (.seq (prefixIndexCode rx rk (scr 4))
-        (.seq ((emitR fr₀ src₀ tmp₀).rename fun k =>
-            if _ : k.val = 0 then fr else scr ⟨k.val - 1, by omega⟩)
-          (.op (.copy dst (scr 5))))),
+        (.seq ((emitR fr₀ src₀ tmp₀).rename (Fin.cases fr scr)) (.op (.copy dst (scr 5))))),
     fun lay fr rk rx dst scr => not_or.mpr ⟨copyBank_not_readsWidth _ _ _,
       not_or.mpr ⟨prefixIndexCode_not_readsWidth rx rk (scr 4),
         not_or.mpr ⟨mt (Code.readsWidth_rename _ _).mp hnw₀, id⟩⟩⟩,
@@ -668,11 +568,10 @@ theorem StorageBackend.exists_lookupEmitter (S : StorageBackend) :
 
 /-! ## §3. Unshifted Lowering (`compileCode`) -/
 
-/-- Single-instruction unshifted compilation for `CustomOpSpec.ofBitOps`. -/
+/-- Single-instruction unshifted compilation for `extendBitOps`. -/
 private def compileCustomOp {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : ℕ}
     {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ} :
-    Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r →
-      Code .standard (r + (4 * q + 1 + E.nScr))
+    Op (extendBitOps .standard ops caps?) r → Code .standard (r + (4 * q + 1 + E.nScr))
   | .const d v => .op (.const (Fin.castAdd _ d) v)
   | .copy d s => .op (.copy (Fin.castAdd _ d) (Fin.castAdd _ s))
   | .load d a => .op (.load (Fin.castAdd _ d) (Fin.castAdd _ a))
@@ -689,81 +588,39 @@ private def compileCustomOp {S : StorageBackend} (E : LookupEmitter S) (q : ℕ)
       Fin.natAdd r (Fin.castAdd E.nScr (Fin.natAdd (4 * q) 0))
     let scr (j : Fin E.nScr) : Fin (r + (4 * q + 1 + E.nScr)) :=
       Fin.natAdd r (Fin.natAdd (4 * q + 1) j)
-    let a0 := args ⟨0, by simp [CustomOpSpec.toBasis, CustomOpSpec.ofBitOps]⟩
-    let a1 := args ⟨1, by simp [CustomOpSpec.toBasis, CustomOpSpec.ofBitOps]⟩
+    let a0 := args ⟨0, by simp [extendBitOps]⟩
+    let a1 := args ⟨1, by simp [extendBitOps]⟩
     .seq (E.emit lay fr (lift a0) (lift a1) (lift d) scr)
       (clearScratchCode r (4 * q + 1) E.nScr)
 
-/-- Compile a `CustomOpSpec.ofBitOps`-extended `Code` into `Code .standard` using an unshifted
+/-- Compile an `extendBitOps`-extended `Code` into `Code .standard` using an unshifted
 `TableBank` (requires memory accesses / probes to avoid `bank.region`). -/
 def compileCode {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : ℕ}
     {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (c : Code ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) :
+    (c : Code (extendBitOps .standard ops caps?) r) :
     Code .standard (r + (4 * q + 1 + E.nScr)) :=
   expandCode (compileCustomOp E q) (Fin.castAdd (4 * q + 1 + E.nScr)) c
 
 private theorem compileCustomOp_not_readsWidth {S : StorageBackend} (E : LookupEmitter S)
     (q : ℕ) {r : ℕ} {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (o : Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) (ho : ¬o.ReadsWidth) :
+    (o : Op (extendBitOps .standard ops caps?) r) (ho : ¬o.ReadsWidth) :
     ¬(compileCustomOp E q o).ReadsWidth := by
   cases o with
   | const | copy | load | store => exact id
   | alu f _ _ =>
     cases f with
     | inl g =>
-      dsimp only [compileCustomOp, Code.ReadsWidth, Op.ReadsWidth, CustomOpSpec.toBasis,
+      dsimp only [compileCustomOp, Code.ReadsWidth, Op.ReadsWidth, extendBitOps,
         Basis.ReadsWidth] at ho ⊢
       exact ho
     | inr i =>
       exact not_or.mpr ⟨E.not_readsWidth _ _ _ _ _ _, clearScratchCode_not_readsWidth _ _ _⟩
 
-private theorem expandCode_not_readsWidth {B B' : Basis} {r r' : ℕ}
-    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} {c : Code B r}
-    (hOp : ∀ o, ¬o.ReadsWidth → ¬(compileOp o).ReadsWidth) (hc : ¬c.ReadsWidth) :
-    ¬(expandCode compileOp liftReg c).ReadsWidth := by
-  induction c with
-  | skip | rand _ _ => exact id
-  | op o => exact hOp o hc
-  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
-    exact not_or.mpr ⟨ih₁ (mt Or.inl hc), ih₂ (mt Or.inr hc)⟩
-  | loop _ _ ih | loopUntil _ _ ih => exact ih hc
-
-private theorem expandRCodeWithGrow_not_readsWidth {B B' : Basis} {r r' : ℕ}
-    {compileOp : Op B r → RCode B' r'} {compileGrow : Fin r → RCode B' r'}
-    {liftReg : Fin r → Fin r'} {c : RCode B r}
-    (hOp : ∀ o, ¬o.ReadsWidth → ¬(compileOp o).ReadsWidth)
-    (hGrow : ∀ dst, ¬(compileGrow dst).ReadsWidth) (hc : ¬c.ReadsWidth) :
-    ¬(expandRCodeWithGrow compileOp compileGrow liftReg c).ReadsWidth := by
-  induction c with
-  | skip | shrink | rand _ _ => exact id
-  | grow dst => exact hGrow dst
-  | op o => exact hOp o hc
-  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
-    exact not_or.mpr ⟨ih₁ (mt Or.inl hc), ih₂ (mt Or.inr hc)⟩
-  | loop _ _ ih | loopUntil _ _ ih => exact ih hc
-
 theorem compileCode_not_readsWidth {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : ℕ}
     {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (c : Code ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) (hc : ¬c.ReadsWidth) :
+    (c : Code (extendBitOps .standard ops caps?) r) (hc : ¬c.ReadsWidth) :
     ¬(compileCode E q c).ReadsWidth :=
   expandCode_not_readsWidth (compileCustomOp_not_readsWidth E q) hc
-
-private theorem lift_alu_eval_core {α β : Type*} {r r' m : ℕ} (w : ℕ)
-    (lift : Fin r → Fin r') (emb : α → β) (regs : α → Fin r → ℕ) (regs' : β → Fin r' → ℕ)
-    (setA : α → Fin r → ℕ → α) (setB : β → Fin r' → ℕ → β)
-    (evalFn : (Fin m → ℕ) → Option ℕ) (args : Fin m → Fin r) (d : Fin r) (x y : α)
-    (hreg : ∀ a, regs' (emb x) (lift a) = regs x a)
-    (hset : ∀ v, setB (emb x) (lift d) v = emb (setA x d v))
-    (ho : (evalFn (regs x ∘ args)).bind (fun v => if Fits w v then some (setA x d v) else none) =
-      some y) :
-    (evalFn (regs' (emb x) ∘ (lift ∘ args))).bind
-      (fun v => if Fits w v then some (setB (emb x) (lift d) v) else none) = some (emb y) := by
-  rcases Option.bind_eq_some_iff.mp ho with ⟨val, hv, hp⟩
-  split_ifs at hp with hfit
-  obtain rfl := Option.some.inj hp
-  have hval : regs' (emb x) ∘ (lift ∘ args) = regs x ∘ args := funext fun j => hreg (args j)
-  rw [hval, hv]
-  simpa [hfit] using congrArg some (hset val)
 
 /-- Generic ALU evaluation lifts through a register-update-commuting data embedding
 (used here and by downstream `Lowering`). -/
@@ -772,24 +629,18 @@ theorem lift_stdAlu_eval {B : Basis} {r r' w : ℕ} (lift : Fin r → Fin r') (e
     (hset : ∀ (i : Fin r) v, (emb x).set (lift i) v = emb (x.set i v))
     (ho : (Op.alu g d args : Op B r).eval w x = some y) :
     (Op.alu g (lift d) (lift ∘ args) : Op B r').eval w (emb x) = some (emb y) := by
-  refine lift_alu_eval_core w lift emb Data.regs Data.regs Data.set Data.set
-    (B.interp w g) args d x y (fun a => ?_) (hset d) ho
-  have h := congrArg (fun z => z.regs (lift a)) (hset a (x.regs a)).symm
-  have hself : x.set a (x.regs a) = x := Data.ext (Function.update_eq_self a x.regs) rfl
-  simpa [hself] using h
-
-private theorem lift_stdAlu_evalR {B : Basis} {r r' w : ℕ} (lift : Fin r → Fin r')
-    (emb : RData r → RData r')
-    {g : B.Op} {d : Fin r} {args : Fin (B.Arity g) → Fin r} {z y : RData r}
-    (hset : ∀ (i : Fin r) v, (emb z).set (lift i) v = emb (z.set i v))
-    (ho : evalResizable w (Op.alu g d args : Op B r) z = some y) :
-    evalResizable w (Op.alu g (lift d) (lift ∘ args) : Op B r') (emb z) =
-      some (emb y) := by
-  refine lift_alu_eval_core w lift emb RData.regs RData.regs RData.set RData.set
-    (B.interp w g) args d z y (fun a => ?_) (hset d) ho
-  have h := congrArg (fun u => u.regs (lift a)) (hset a (z.regs a)).symm
-  have hself : z.set a (z.regs a) = z := RData.ext (Function.update_eq_self a z.regs) rfl rfl
-  simpa [hself] using h
+  rcases Option.bind_eq_some_iff.mp ho with ⟨val, hv, hp⟩
+  dsimp only [Data.put] at hp
+  split_ifs at hp with hfit
+  obtain rfl := Option.some.inj hp
+  have hval : (emb x).regs ∘ (lift ∘ args) = x.regs ∘ args := funext fun a => by
+    have h := congrArg (fun z => z.regs (lift (args a))) (hset (args a) (x.regs (args a))).symm
+    have hself : x.set (args a) (x.regs (args a)) = x :=
+      Data.ext (Function.update_eq_self (args a) x.regs) rfl
+    simpa [hself] using h
+  dsimp only [Op.eval, Bind.bind, Option.bind, Data.put]
+  rw [hval, hv]
+  simpa [hfit] using congrArg some (hset d val)
 
 private theorem compileAluLookup_post_eq {r nPre nExtra nScr : ℕ}
     (env : Fin nPre → ℕ) (scr : Fin nScr → Fin (r + (nPre + nExtra)))
@@ -842,19 +693,19 @@ private theorem compileAluLookup_execBounded {S : StorageBackend} (E : LookupEmi
     (henv_fr : env ⟨4 * q, by omega⟩ = bank.tableEnd)
     (hscr_le : E.nScr ≤ nExtra)
     {i : Fin q} {d : Fin r}
-    {args : Fin ((CustomOpSpec.ofBitOps ops caps?).toBasis.Arity (Sum.inr i)) → Fin r}
+    {args : Fin ((extendBitOps .standard ops caps?).Arity (Sum.inr i)) → Fin r}
     {x y : Data r} {tabMem : ℕ → ℕ}
     (hrep : bank.Rep tabMem) (htab_bd : ∀ a, Fits w (tabMem a)) (hx : x.Bounded w)
     (he : Op.eval w (Op.alu (.inr i) d args :
-      Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) x = some y) :
+      Op (extendBitOps .standard ops caps?) r) x = some y) :
     let lift : Fin r → Fin (r + (nPre + nExtra)) := Fin.castAdd (nPre + nExtra)
     let lay (u : Fin 4) : Fin (r + (nPre + nExtra)) :=
       Fin.natAdd r (Fin.castAdd nExtra ⟨4 * i.val + u.val, by linarith [i.isLt, u.isLt]⟩)
     let fr : Fin (r + (nPre + nExtra)) := Fin.natAdd r (Fin.castAdd nExtra ⟨4 * q, by omega⟩)
     let scr (j : Fin E.nScr) : Fin (r + (nPre + nExtra)) :=
       Fin.natAdd r (Fin.natAdd nPre ⟨j.val, lt_of_lt_of_le j.isLt hscr_le⟩)
-    let a0 := args ⟨0, by simp [CustomOpSpec.toBasis, CustomOpSpec.ofBitOps]⟩
-    let a1 := args ⟨1, by simp [CustomOpSpec.toBasis, CustomOpSpec.ofBitOps]⟩
+    let a0 := args ⟨0, by simp [extendBitOps]⟩
+    let a1 := args ⟨1, by simp [extendBitOps]⟩
     let x' : Data (r + (nPre + nExtra)) :=
       { embedData (Fin.append env (fun _ : Fin nExtra => 0)) x with mem := tabMem }
     let y' : Data (r + (nPre + nExtra)) :=
@@ -862,8 +713,7 @@ private theorem compileAluLookup_execBounded {S : StorageBackend} (E : LookupEmi
     ExecBounded w bank.tableEnd (.seq (E.emit lay fr (lift a0) (lift a1) (lift d) scr)
       (clearScratchCode r nPre nExtra)) x' y' (E.cost + nExtra) := by
   intro lift lay fr scr a0 a1 x' y'
-  dsimp only [Op.eval, CustomOpSpec.toBasis, CustomOpSpec.ofBitOps, Basis.interp, Bind.bind,
-    Option.bind] at he
+  dsimp only [Op.eval, extendBitOps, Basis.interp, Bind.bind, Option.bind] at he
   split_ifs at he with hcond
   dsimp only [Data.put] at he
   split_ifs at he
@@ -924,12 +774,10 @@ private theorem compileAluLookup_execBounded {S : StorageBackend} (E : LookupEmi
 
 private theorem customOp_eval_mem_eq {q r w : ℕ} {ops : Fin q → BitOp}
     {caps? : Fin q → Option ℕ} {i : Fin q} {d : Fin r}
-    {args : Fin ((CustomOpSpec.ofBitOps ops caps?).toBasis.Arity (.inr i)) → Fin r}
-    {x y : Data r}
-    (ho : (Op.alu (.inr i) d args : Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r).eval w x =
-      some y) : y.mem = x.mem := by
-  dsimp only [Op.eval, CustomOpSpec.toBasis, CustomOpSpec.ofBitOps, Basis.interp, Bind.bind,
-    Option.bind] at ho
+    {args : Fin ((extendBitOps .standard ops caps?).Arity (.inr i)) → Fin r} {x y : Data r}
+    (ho : (Op.alu (.inr i) d args : Op (extendBitOps .standard ops caps?) r).eval w x = some y) :
+    y.mem = x.mem := by
+  dsimp only [Op.eval, extendBitOps, Basis.interp, Bind.bind, Option.bind] at ho
   split_ifs at ho
   dsimp only [Data.put] at ho
   split_ifs at ho
@@ -938,7 +786,7 @@ private theorem customOp_eval_mem_eq {q r w : ℕ} {ops : Fin q → BitOp}
 private theorem compileCustomOp_execBounded {S : StorageBackend} (E : LookupEmitter S)
     {q r w : ℕ} (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
     (hops : bank.ops = ops) (hcaps : ∀ i, ∃ cap, caps? i = some cap ∧ cap ≤ bank.caps i)
-    (hok : bank.Ok w) {o : Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r} {x y : Data r}
+    (hok : bank.Ok w) {o : Op (extendBitOps .standard ops caps?) r} {x y : Data r}
     (hrep : bank.Rep x.mem) (hx : x.Bounded w) (hro : IsRegOnlyOp o)
     (ho : o.eval w x = some y) :
     ∃ y', ExecBounded w bank.tableEnd (compileCustomOp E q o)
@@ -974,7 +822,7 @@ private theorem compileCustomOp_execBounded {S : StorageBackend} (E : LookupEmit
 theorem compileCode_traceExec {S : StorageBackend} (E : LookupEmitter S) {q r w : ℕ}
     (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
     (hops : bank.ops = ops) (hcaps : ∀ i, ∃ cap, caps? i = some cap ∧ cap ≤ bank.caps i)
-    (hok : bank.Ok w) {c : Code ((CustomOpSpec.ofBitOps ops caps?).toBasis) r}
+    (hok : bank.Ok w) {c : Code (extendBitOps .standard ops caps?) r}
     {x y : Data r} {n : ℕ} {ts : List Probe}
     (hrep : bank.Rep x.mem) (hx : x.Bounded w) (ht : TraceExec w c x y n ts)
     (hdisj : ∀ a ∈ Probe.writes ts, a ∉ bank.region) :
@@ -1072,11 +920,10 @@ private theorem shiftAddrCode_execBounded {r w L : ℕ} (aReg rBase rLen dst : F
         (by simpa [BinOp.eval, hl, shiftAddr_ge (Nat.not_lt.mp ha)] using hfit)
     exact (ExecBounded.branch_neg hcond hadd).mono (by omega)
 
-/-- Single-instruction relocated compilation for `CustomOpSpec.ofBitOps`. -/
+/-- Single-instruction relocated compilation for `extendBitOps`. -/
 private def compileCustomOpReloc {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : ℕ}
     {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ} :
-    Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r →
-      Code .standard (r + (4 * q + 3 + max 1 E.nScr))
+    Op (extendBitOps .standard ops caps?) r → Code .standard (r + (4 * q + 3 + max 1 E.nScr))
   | .const d v => .op (.const (Fin.castAdd _ d) v)
   | .copy d s => .op (.copy (Fin.castAdd _ d) (Fin.castAdd _ s))
   | .load d a =>
@@ -1111,23 +958,23 @@ private def compileCustomOpReloc {S : StorageBackend} (E : LookupEmitter S) (q :
       Fin.natAdd r (Fin.castAdd (max 1 E.nScr) ⟨4 * q, by omega⟩)
     let scr (j : Fin E.nScr) : Fin (r + (4 * q + 3 + max 1 E.nScr)) :=
       Fin.natAdd r (Fin.natAdd (4 * q + 3) ⟨j.val, lt_of_lt_of_le j.isLt (le_max_right _ _)⟩)
-    let a0 := args ⟨0, by simp [CustomOpSpec.toBasis, CustomOpSpec.ofBitOps]⟩
-    let a1 := args ⟨1, by simp [CustomOpSpec.toBasis, CustomOpSpec.ofBitOps]⟩
+    let a0 := args ⟨0, by simp [extendBitOps]⟩
+    let a1 := args ⟨1, by simp [extendBitOps]⟩
     .seq (E.emit lay fr (lift a0) (lift a1) (lift d) scr)
       (clearScratchCode r (4 * q + 3) (max 1 E.nScr))
 
-/-- Compile a `CustomOpSpec.ofBitOps`-extended `Code` with address relocation around
+/-- Compile an `extendBitOps`-extended `Code` with address relocation around
 `[base, base + len)`, removing table write-avoidance obligations. -/
 def compileCodeReloc {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : ℕ}
     {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (c : Code ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) :
+    (c : Code (extendBitOps .standard ops caps?) r) :
     Code .standard (r + (4 * q + 3 + max 1 E.nScr)) :=
   expandCode (compileCustomOpReloc E q) (Fin.castAdd (4 * q + 3 + max 1 E.nScr)) c
 
 /-- Resizable counterpart to `compileCodeReloc`, adjusting `grow` outputs back by `- len`. -/
 def compileRCodeReloc {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : ℕ}
     {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (c : RCode ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) :
+    (c : RCode (extendBitOps .standard ops caps?) r) :
     RCode .standard (r + (4 * q + 3 + max 1 E.nScr)) :=
   let lift := Fin.castAdd (4 * q + 3 + max 1 E.nScr)
   let rLen : Fin (r + (4 * q + 3 + max 1 E.nScr)) :=
@@ -1137,7 +984,7 @@ def compileRCodeReloc {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : 
 
 private theorem compileCustomOpReloc_not_readsWidth {S : StorageBackend} (E : LookupEmitter S)
     (q : ℕ) {r : ℕ} {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (o : Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) (ho : ¬o.ReadsWidth) :
+    (o : Op (extendBitOps .standard ops caps?) r) (ho : ¬o.ReadsWidth) :
     ¬(compileCustomOpReloc E q o).ReadsWidth := by
   cases o with
   | const | copy => exact id
@@ -1150,7 +997,7 @@ private theorem compileCustomOpReloc_not_readsWidth {S : StorageBackend} (E : Lo
   | alu f _ _ =>
     cases f with
     | inl g =>
-      dsimp only [compileCustomOpReloc, Code.ReadsWidth, Op.ReadsWidth, CustomOpSpec.toBasis,
+      dsimp only [compileCustomOpReloc, Code.ReadsWidth, Op.ReadsWidth, extendBitOps,
         Basis.ReadsWidth] at ho ⊢
       exact ho
     | inr i =>
@@ -1158,13 +1005,13 @@ private theorem compileCustomOpReloc_not_readsWidth {S : StorageBackend} (E : Lo
 
 theorem compileCodeReloc_not_readsWidth {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : ℕ}
     {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (c : Code ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) (hc : ¬c.ReadsWidth) :
+    (c : Code (extendBitOps .standard ops caps?) r) (hc : ¬c.ReadsWidth) :
     ¬(compileCodeReloc E q c).ReadsWidth :=
   expandCode_not_readsWidth (compileCustomOpReloc_not_readsWidth E q) hc
 
 theorem compileRCodeReloc_not_readsWidth {S : StorageBackend} (E : LookupEmitter S) (q : ℕ) {r : ℕ}
     {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (c : RCode ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) (hc : ¬c.ReadsWidth) :
+    (c : RCode (extendBitOps .standard ops caps?) r) (hc : ¬c.ReadsWidth) :
     ¬(compileRCodeReloc E q c).ReadsWidth :=
   expandRCodeWithGrow_not_readsWidth
     (fun o ho => (RCode.readsWidth_ofCode _).not.mpr (compileCustomOpReloc_not_readsWidth E q o ho))
@@ -1250,6 +1097,27 @@ private theorem relocEmb_rLen {S : StorageBackend} (E : LookupEmitter S) {q r : 
       len := by
   simp [relocEmb, TableBank.relocEnv]
 
+private theorem reloc_s0_clear_regs {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
+    (bank : TableBank S q) (base len : ℕ) (regs₁ : Fin (r + (4 * q + 3 + max 1 E.nScr)) → ℕ)
+    (postRegs : Fin r → ℕ)
+    (h1 : ∀ i, regs₁ (Fin.castAdd (4 * q + 3 + max 1 E.nScr) i) = postRegs i)
+    (h2 : ∀ k, regs₁ (Fin.natAdd r (Fin.castAdd (max 1 E.nScr) k)) = bank.relocEnv base len k)
+    (h3 : ∀ j : Fin (max 1 E.nScr), j.val ≠ 0 →
+      regs₁ (Fin.natAdd r (Fin.natAdd (4 * q + 3) j)) = 0) :
+    let s0 : Fin (r + (4 * q + 3 + max 1 E.nScr)) := Fin.natAdd r (Fin.natAdd (4 * q + 3)
+      ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left _ _)⟩)
+    Function.update regs₁ s0 0 =
+      (embedData (Fin.append (bank.relocEnv base len) (fun _ => 0))
+        ⟨postRegs, fun _ => 0⟩).regs := by
+  intro s0
+  refine funext (Fin.addCases (fun i => ?_) (fun u => ?_))
+  · dsimp only [s0]
+    rw [Function.update_of_ne (castAdd_ne_natAdd i _), h1 i]
+    simp [embedData, Fin.append_left]
+  · simpa [embedData, Fin.append_right] using reloc_s0_zero_tail
+      (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left _ _)) (bank.relocEnv base len) regs₁ s0
+      rfl h2 h3 u
+
 private theorem reloc_load_step {S : StorageBackend} (E : LookupEmitter S) {q r w L' : ℕ}
     (bank : TableBank S q) (base len : ℕ) (tabMem : ℕ → ℕ) (x : Data r) (aReg d : Fin r)
     (ha_lt : shiftAddr base len (x.regs aReg) < L')
@@ -1268,8 +1136,7 @@ private theorem reloc_load_step {S : StorageBackend} (E : LookupEmitter S) {q r 
       (relocEmb E bank base len tabMem (x.set d (x.mem (x.regs aReg)))) 5 := by
   intro nExtra lift rBase rLen s0
   let x' := relocEmb E bank base len tabMem x
-  have hxa : x'.regs (lift aReg) = x.regs aReg := by
-    simp [x', relocEmb, lift, nExtra]
+  have hxa : x'.regs (lift aReg) = x.regs aReg := by simp [x', relocEmb, lift, nExtra]
   have hs := shiftAddrCode_execBounded (L := L') (lift aReg) rBase rLen s0 x' base len
     (relocEmb_rBase E bank base len tabMem x) (relocEmb_rLen E bank base len tabMem x)
     (by simpa [hxa] using hfit)
@@ -1278,41 +1145,29 @@ private theorem reloc_load_step {S : StorageBackend} (E : LookupEmitter S) {q r 
   have hl : ExecBounded (B := .standard) w L' (.op (.load (lift d) s0)) x1 x2 1 := by
     simpa [x1, x2, x', relocEmb, embedData, lift, Data.set, memInsert_shiftAddr] using
       ExecBounded.load (B := .standard) (w := w) (L := L') (d := lift d) (a := s0) (x := x1)
-        (by
-          rw [Data.set_regs, Function.update_self]
-          exact ha_lt)
+        (by simpa only [x1, Data.set_regs, Function.update_self] using ha_lt)
   have hc := ExecBounded.const (B := .standard) (w := w) (L := L') (d := s0) (fits_zero w) (x := x2)
-  have heq : (x2.set s0 0) = relocEmb E bank base len tabMem (x.set d (x.mem (x.regs aReg))) := by
-    refine Data.ext (funext (Fin.addCases (fun i => ?_) (fun u => ?_))) rfl
-    · have hne : lift i ≠ s0 := castAdd_ne_natAdd i _
-      dsimp only [x2, x1, Data.set_regs, x', relocEmb, embedData]
-      rw [Function.update_of_ne hne]
-      by_cases hi : i = d
-      · subst hi
-        dsimp only [lift, nExtra]
-        rw [Function.update_self, Fin.append_left, Function.update_self]
-      · have hne2 : lift i ≠ lift d :=
-          fun h => hi (Fin.ext (by simpa [lift] using congrArg Fin.val h))
-        rw [Function.update_of_ne hne2, Function.update_of_ne hne]
-        dsimp only [lift, nExtra]
-        rw [Fin.append_left, Fin.append_left, Function.update_of_ne hi]
-    · simpa [Data.set_regs, Function.update_of_ne (castAdd_ne_natAdd d u).symm, relocEmb,
-        embedData, Fin.append_right] using reloc_s0_zero_tail
-          (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left _ _)) (bank.relocEnv base len) x2.regs s0
-          rfl (fun k => by
-            simp only [x2, x1, Data.set_regs]
-            rw [Function.update_of_ne (castAdd_ne_natAdd d (Fin.castAdd nExtra k)).symm,
-              Function.update_of_ne (natAdd_castAdd_ne_natAdd k _)]
-            simp [x', relocEmb])
-          (fun j hj0 => by
-            simp only [x2, x1, Data.set_regs]
-            rw [Function.update_of_ne (castAdd_ne_natAdd d (Fin.natAdd (4 * q + 3) j)).symm,
-              Function.update_of_ne (Fin.ne_of_val_ne (by simp [s0, hj0]))]
-            simp [x', relocEmb])
-          u
-  have hs' : ExecBounded w L' (shiftAddrCode (lift aReg) rBase rLen s0) x' x1 3 := by
-    simpa [x1, hxa] using hs
-  exact heq ▸ hs'.seq (hl.seq hc)
+  have heq : (x2.set s0 0) = relocEmb E bank base len tabMem (x.set d (x.mem (x.regs aReg))) :=
+    Data.ext (reloc_s0_clear_regs E bank base len x2.regs _
+      (fun i => by
+        dsimp only [x2, x1, Data.set_regs, Data.set, lift, nExtra]
+        by_cases hi : i = d
+        · subst hi
+          simp [Function.update_self]
+        · rw [Function.update_of_ne ((Fin.castAdd_injective _ _).ne hi),
+            Function.update_of_ne (castAdd_ne_natAdd i _), Function.update_of_ne hi]
+          simp [x', relocEmb])
+      (fun k => by
+        simp only [x2, x1, Data.set_regs]
+        rw [Function.update_of_ne (castAdd_ne_natAdd d (Fin.castAdd nExtra k)).symm,
+          Function.update_of_ne (natAdd_castAdd_ne_natAdd k _)]
+        simp [x', relocEmb])
+      (fun j hj0 => by
+        simp only [x2, x1, Data.set_regs]
+        rw [Function.update_of_ne (castAdd_ne_natAdd d (Fin.natAdd (4 * q + 3) j)).symm,
+          Function.update_of_ne (Fin.ne_of_val_ne (by simp [s0, hj0]))]
+        simp [x', relocEmb])) rfl
+  exact heq ▸ (hxa ▸ hs).seq (hl.seq hc)
 
 private theorem reloc_store_step {S : StorageBackend} (E : LookupEmitter S) {q r w L' : ℕ}
     (bank : TableBank S q) (base len : ℕ) (tabMem : ℕ → ℕ) (x : Data r) (aReg s : Fin r)
@@ -1332,10 +1187,8 @@ private theorem reloc_store_step {S : StorageBackend} (E : LookupEmitter S) {q r
       (relocEmb E bank base len tabMem (x.write (x.regs aReg) (x.regs s))) 5 := by
   intro nExtra lift rBase rLen s0
   let x' := relocEmb E bank base len tabMem x
-  have hxa : x'.regs (lift aReg) = x.regs aReg := by
-    simp [x', relocEmb, lift, nExtra]
-  have hxs : x'.regs (lift s) = x.regs s := by
-    simp [x', relocEmb, lift, nExtra]
+  have hxa : x'.regs (lift aReg) = x.regs aReg := by simp [x', relocEmb, lift, nExtra]
+  have hxs : x'.regs (lift s) = x.regs s := by simp [x', relocEmb, lift, nExtra]
   have hs := shiftAddrCode_execBounded (L := L') (lift aReg) rBase rLen s0 x' base len
     (relocEmb_rBase E bank base len tabMem x) (relocEmb_rLen E bank base len tabMem x)
     (by simpa [hxa] using hfit)
@@ -1346,27 +1199,22 @@ private theorem reloc_store_step {S : StorageBackend} (E : LookupEmitter S) {q r
   have hc := ExecBounded.const (B := .standard) (w := w) (L := L') (d := s0) (fits_zero w) (x := x2)
   have heq : (x2.set s0 0) =
       relocEmb E bank base len tabMem (x.write (x.regs aReg) (x.regs s)) := by
-    refine Data.ext (funext ?_) ?_
-    · refine Fin.addCases (fun i => ?_) (fun u => ?_)
-      · dsimp only [Data.set_regs, Data.write_regs, x2, x1]
-        rw [Function.update_of_ne (castAdd_ne_natAdd i _),
-          Function.update_of_ne (castAdd_ne_natAdd i _)]
-        simp [x', relocEmb]
-      · simpa [relocEmb, embedData, Fin.append_right] using reloc_s0_zero_tail
-          (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left _ _)) (bank.relocEnv base len) x2.regs
-          s0 rfl
-          (fun k => by
-            dsimp only [x2, x1, Data.write_regs, Data.set_regs]
-            rw [Function.update_of_ne (natAdd_castAdd_ne_natAdd k _)]
-            simp [x', relocEmb])
-          (fun j hj0 => by
-            dsimp only [x2, x1, Data.write_regs, Data.set_regs]
-            rw [Function.update_of_ne (Fin.ne_of_val_ne (by simp [s0, hj0]))]
-            simp [x', relocEmb])
-          u
-    · dsimp only [x2, x1, Data.set_mem, Data.write_mem, Data.set_regs]
-      rw [hxa, Function.update_of_ne (castAdd_ne_natAdd s _), hxs, Function.update_self]
-      exact memInsert_update_shiftAddr base len tabMem x.mem (x.regs aReg) (x.regs s)
+    refine Data.ext (reloc_s0_clear_regs E bank base len x2.regs x.regs
+      (fun i => by
+        simp only [x2, x1, Data.write_regs, Data.set_regs]
+        rw [Function.update_of_ne (castAdd_ne_natAdd i _)]
+        simp [x', relocEmb])
+      (fun k => by
+        simp only [x2, x1, Data.write_regs, Data.set_regs]
+        rw [Function.update_of_ne (natAdd_castAdd_ne_natAdd k _)]
+        simp [x', relocEmb])
+      (fun j hj0 => by
+        simp only [x2, x1, Data.write_regs, Data.set_regs]
+        rw [Function.update_of_ne (Fin.ne_of_val_ne (by simp [s0, hj0]))]
+        simp [x', relocEmb])) ?_
+    dsimp only [x2, x1, Data.set_mem, Data.write_mem, Data.set_regs]
+    rw [hxa, Function.update_of_ne (castAdd_ne_natAdd s _), hxs, Function.update_self]
+    exact memInsert_update_shiftAddr base len tabMem x.mem (x.regs aReg) (x.regs s)
   exact heq ▸ hs.seq (hst.seq hc)
 
 private theorem reloc_shiftAddr_bounds {w L L' base len : ℕ} {x_a : ℕ}
@@ -1426,10 +1274,10 @@ private theorem reloc_aluInr_execBounded {S : StorageBackend} (E : LookupEmitter
     (hle : bank.tableEnd ≤ L') (hreg : ∀ a ∈ bank.region, base ≤ a ∧ a < base + len)
     (hfb : Fits w base) (hfl : Fits w len)
     {i : Fin q} {d : Fin r}
-    {args : Fin ((CustomOpSpec.ofBitOps ops caps?).toBasis.Arity (Sum.inr i)) → Fin r}
+    {args : Fin ((extendBitOps .standard ops caps?).Arity (Sum.inr i)) → Fin r}
     {x y : Data r} (hx : x.Bounded w)
-    (ho : Op.eval w (Op.alu (.inr i) d args :
-      Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) x = some y) :
+    (ho : Op.eval w (Op.alu (.inr i) d args : Op (extendBitOps .standard ops caps?) r) x =
+      some y) :
     ExecBounded w L' (compileCustomOpReloc E q (Op.alu (.inr i) d args))
       (relocEmb E bank base len tabMem x) (relocEmb E bank base len tabMem y)
       (max 5 (E.cost + max 1 E.nScr)) := by
@@ -1451,7 +1299,7 @@ private theorem reloc_op_execBounded {S : StorageBackend} (E : LookupEmitter S) 
     (htab_bd : ∀ a, base ≤ a → a < base + len → Fits w (tabMem a))
     (hle : bank.tableEnd ≤ L') (hreg : ∀ a ∈ bank.region, base ≤ a ∧ a < base + len)
     (hfb : Fits w base) (hfl : Fits w len) (hL_le : L + len ≤ L') (hL_fit : Fits w (L + len))
-    {o : Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r} {x y : Data r}
+    {o : Op (extendBitOps .standard ops caps?) r} {x y : Data r}
     (hx : x.Bounded w) (hb : o.BoundedAccess L x) (ho : o.eval w x = some y) :
     y.Bounded w ∧ ExecBounded w L' (compileCustomOpReloc E q o)
       (relocEmb E bank base len tabMem x) (relocEmb E bank base len tabMem y)
@@ -1500,10 +1348,6 @@ private theorem reloc_cost_cast {S : StorageBackend} (E : LookupEmitter S) :
   · have h' : (E.cost : ℝ≥0∞) + ((max 1 E.nScr : ℕ) : ℝ≥0∞) ≤ 5 := by exact_mod_cast h
     simp [h, h']
 
-private theorem reloc_allOps_true {B : Basis} {r : ℕ} (c : Code B r) :
-    Code.AllOps (fun _ => True) c := by
-  induction c <;> simp_all [Code.AllOps]
-
 theorem compileCodeReloc_execBounded {S : StorageBackend} (E : LookupEmitter S) {q r w L L' : ℕ}
     (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
     (hops : bank.ops = ops) (hcaps : ∀ i, ∃ cap, caps? i = some cap ∧ cap ≤ bank.caps i)
@@ -1511,11 +1355,10 @@ theorem compileCodeReloc_execBounded {S : StorageBackend} (E : LookupEmitter S) 
     (htab_bd : ∀ a, base ≤ a → a < base + len → Fits w (tabMem a))
     (hle : bank.tableEnd ≤ L') (hreg : ∀ a ∈ bank.region, base ≤ a ∧ a < base + len)
     (hfb : Fits w base) (hL_le : L + len ≤ L') (hL_fit : Fits w (L + len))
-    {c : Code ((CustomOpSpec.ofBitOps ops caps?).toBasis) r} {x y : Data r} {T : ℕ}
+    {c : Code (extendBitOps .standard ops caps?) r} {x y : Data r} {T : ℕ}
     (hx : x.Bounded w) (h : ExecBounded w L c x y T) :
     ExecBounded w L' (compileCodeReloc E q c) (relocEmb E bank base len tabMem x)
       (relocEmb E bank base len tabMem y) (max 5 (E.cost + max 1 E.nScr) * T) := by
-  have hc_all : Code.AllOps (fun _ => True) c := reloc_allOps_true c
   have hfl : Fits w len := (Nat.le_add_left len L).trans_lt hL_fit
   exact (expandCode_execBounded_inv (relocEmb E bank base len tabMem)
     (fun z => z.Bounded w) (fun _ => True) (Nat.le_trans (by decide) (le_max_left 5 _))
@@ -1524,7 +1367,7 @@ theorem compileCodeReloc_execBounded {S : StorageBackend} (E : LookupEmitter S) 
       let ⟨hu, hstep⟩ := reloc_op_execBounded E bank hops hcaps hok tabMem hrep htab_bd hle hreg
         hfb hfl hL_le hL_fit hz hb ho
       ⟨hstep, hu⟩)
-    hc_all hx h).1
+    (Code.allOps_true c) hx h).1
 
 theorem compileCodeReloc_execRandBounded {S : StorageBackend} (E : LookupEmitter S) {q r w L L' : ℕ}
     (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
@@ -1533,14 +1376,13 @@ theorem compileCodeReloc_execRandBounded {S : StorageBackend} (E : LookupEmitter
     (htab_bd : ∀ a, base ≤ a → a < base + len → Fits w (tabMem a))
     (hle : bank.tableEnd ≤ L') (hreg : ∀ a ∈ bank.region, base ≤ a ∧ a < base + len)
     (hfb : Fits w base) (hL_le : L + len ≤ L') (hL_fit : Fits w (L + len))
-    {c : Code ((CustomOpSpec.ofBitOps ops caps?).toBasis) r} {x : Data r}
+    {c : Code (extendBitOps .standard ops caps?) r} {x : Data r}
     {m : ProbComp (Data r × ℕ)} (hx : x.Bounded w) (h : ExecRandBounded w L c x m) :
     ∃ m', ExecRandBounded w L' (compileCodeReloc E q c) (relocEmb E bank base len tabMem x) m' ∧
       (Prod.fst <$> m').eval = (Prod.fst <$> m).eval.map (relocEmb E bank base len tabMem) ∧
       (ProbComp.expect m' fun z => (z.2 : ℝ≥0∞)) ≤
         (max 5 (E.cost + max 1 E.nScr) : ℝ≥0∞) *
           (ProbComp.expect m fun z => (z.2 : ℝ≥0∞)) := by
-  have hc_all : Code.AllOps (fun _ => True) c := reloc_allOps_true c
   have hfl : Fits w len := (Nat.le_add_left len L).trans_lt hL_fit
   obtain ⟨m', hm', hev, hexp, _⟩ := expandCode_execRandBounded_inv (relocEmb E bank base len tabMem)
     (fun z => z.Bounded w) (fun _ => True)
@@ -1551,7 +1393,7 @@ theorem compileCodeReloc_execRandBounded {S : StorageBackend} (E : LookupEmitter
       let ⟨hu, hstep⟩ := reloc_op_execBounded E bank hops hcaps hok tabMem hrep htab_bd hle hreg
         hfb hfl hL_le hL_fit hz hb ho
       ⟨hstep, hu⟩)
-    hc_all hx h
+    (Code.allOps_true c) hx h
   exact ⟨m', hm', hev, (reloc_cost_cast E).symm ▸ hexp⟩
 
 theorem compileCodeReloc_execCodeDist {S : StorageBackend} (E : LookupEmitter S) {q r w L_bound : ℕ}
@@ -1563,14 +1405,13 @@ theorem compileCodeReloc_execCodeDist {S : StorageBackend} (E : LookupEmitter S)
     (hL_fit : Fits w (L_bound + len)) (Inv : Data r → Prop)
     (hInv_bnd : ∀ z, Inv z → z.Bounded w)
     (hInv_set : ∀ z (dst src : Fin r) v, Inv z → v ≤ z.regs src → Inv (z.set dst v))
-    (hInv_op : ∀ (o : Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) z u,
+    (hInv_op : ∀ (o : Op (extendBitOps .standard ops caps?) r) z u,
       Inv z → o.eval w z = some u → o.BoundedAccess L_bound z ∧ Inv u)
-    {c : Code ((CustomOpSpec.ofBitOps ops caps?).toBasis) r} {x : Data r}
+    {c : Code (extendBitOps .standard ops caps?) r} {x : Data r}
     {μ : PMF (Data r)} {T : ℝ≥0∞} (hx : Inv x) (h : ExecCodeDist w c x μ T) :
     ExecCodeDist w (compileCodeReloc E q c) (relocEmb E bank base len tabMem x)
       (μ.map (relocEmb E bank base len tabMem))
       ((max 5 (E.cost + max 1 E.nScr) : ℝ≥0∞) * T) := by
-  have hc_all : Code.AllOps (fun _ => True) c := reloc_allOps_true c
   have hfl : Fits w len := (Nat.le_add_left len L_bound).trans_lt hL_fit
   rw [← reloc_cost_cast E]
   exact (expandCode_execCodeDist_inv (relocEmb E bank base len tabMem)
@@ -1583,10 +1424,10 @@ theorem compileCodeReloc_execCodeDist {S : StorageBackend} (E : LookupEmitter S)
       obtain ⟨_, hstep⟩ := reloc_op_execBounded E bank hops hcaps hok tabMem hrep htab_bd hok.1.le
         hreg hfb hfl hL_fit.le hL_fit (hInv_bnd z hiz) hb ho
       exact ⟨hstep.toExecWithin, hiu⟩)
-    hc_all hx h).1
+    (Code.allOps_true c) hx h).1
 
 /-- Relocated resizable machine-state embedding inserting read-only table memory at `[0, len)`
-and shifting virtual frontier `z.frontier` via `shiftAddr 0 len`. -/
+and shifting virtual frontier `z.frontier` to `z.frontier + len`. -/
 def relocEmbR {S : StorageBackend} {q r : ℕ} (E : LookupEmitter S)
     (bank : TableBank S q) (len : ℕ) (tabMem : ℕ → ℕ) (z : RData r) :
     RData (r + (4 * q + 3 + max 1 E.nScr)) :=
@@ -1607,11 +1448,11 @@ def relocEmbR {S : StorageBackend} {q r : ℕ} (E : LookupEmitter S)
     (relocEmbR E bank len tabMem z).mem = memInsert 0 len tabMem z.mem := by
   simp [relocEmbR]
 
-/-- `relocEmbR` shifts the virtual frontier via `shiftAddr 0 len`. -/
+/-- `relocEmbR` shifts the virtual frontier to `z.frontier + len`. -/
 @[simp] theorem relocEmbR_frontier {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
     (bank : TableBank S q) (len : ℕ) (tabMem : ℕ → ℕ) (z : RData r) :
-    (relocEmbR E bank len tabMem z).frontier = shiftAddr 0 len z.frontier := by
-  simp [relocEmbR]
+    (relocEmbR E bank len tabMem z).frontier = z.frontier + len := by
+  simp [relocEmbR, shiftAddr_ge]
 
 private theorem relocEmbR_set {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
     (bank : TableBank S q) (len : ℕ) (tabMem : ℕ → ℕ) (z : RData r) (d : Fin r) (v : ℕ) :
@@ -1625,82 +1466,31 @@ private theorem tableBank_region_lt {S : StorageBackend} {q w len : ℕ}
   obtain ⟨i, hi⟩ := Set.mem_iUnion.mp ha
   exact lt_of_lt_of_le hi.2 ((hok.2 i).2.1.2.2.trans hle)
 
-private theorem reloc_aluInr_rdemonic {S : StorageBackend} (E : LookupEmitter S) {q r w L_peak : ℕ}
-    (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (hops : bank.ops = ops) (hcaps : ∀ i, ∃ cap, caps? i = some cap ∧ cap ≤ bank.caps i)
-    (hok : bank.Ok w) {len : ℕ} (tabMem : ℕ → ℕ) (hrep : bank.Rep tabMem)
-    (htab_bd : ∀ a < len, Fits w (tabMem a)) (hle : bank.tableEnd ≤ len)
-    (hfit_end : Fits w len) {i : Fin q} {d : Fin r}
-    {args : Fin ((CustomOpSpec.ofBitOps ops caps?).toBasis.Arity (Sum.inr i)) → Fin r}
-    {z y : RData r} (hz : z.Bounded w)
-    (hfr_peak : (relocEmbR E bank len tabMem z).frontier ≤ L_peak + len)
-    (ho : evalResizable w (Op.alu (.inr i) d args :
-      Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r) z = some y) :
-    RDemonicExec w (L_peak + len)
-      (RCode.ofCode (compileCustomOpReloc E q (.alu (.inr i) d args)))
-      (relocEmbR E bank len tabMem z) (max 5 (E.cost + max 1 E.nScr))
-      (· = relocEmbR E bank len tabMem y) := by
-  dsimp only [evalResizable, CustomOpSpec.toBasis, CustomOpSpec.ofBitOps, Basis.interp, Bind.bind,
-    Option.bind] at ho
-  split_ifs at ho with hcond
-  dsimp only [RData.put] at ho
-  split_ifs at ho with hfit
-  obtain rfl := Option.some.inj ho
-  let i0 : Fin ((CustomOpSpec.ofBitOps ops caps?).toBasis.Arity (Sum.inr i)) :=
-    ⟨0, by simp [CustomOpSpec.toBasis, CustomOpSpec.ofBitOps]⟩
-  let i1 : Fin ((CustomOpSpec.ofBitOps ops caps?).toBasis.Arity (Sum.inr i)) :=
-    ⟨1, by simp [CustomOpSpec.toBasis, CustomOpSpec.ofBitOps]⟩
-  let val := ops i (z.regs (args i0)) ⟨z.regs (args i1), hcond.2⟩
-  have ho_op : (Op.alu (Sum.inr i) d args :
-      Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r).eval w z.toData =
-        some (z.set d val).toData := by
-    dsimp only [Op.eval, CustomOpSpec.toBasis, CustomOpSpec.ofBitOps, Basis.interp, Bind.bind,
-      Option.bind, RData.toData]
-    split_ifs
-    dsimp only [Data.put]
-    simp only [hfit, ↓reduceIte]
-    rfl
-  have halu : ExecBounded w (relocEmbR E bank len tabMem z).frontier
-      (compileCustomOpReloc E q (Op.alu (Sum.inr i) d args))
-      (relocEmbR E bank len tabMem z).toData (relocEmb E bank 0 len tabMem (z.set d val).toData)
-      (max 5 (E.cost + max 1 E.nScr)) := by
-    have h0 := reloc_aluInr_execBounded E bank hops hcaps hok tabMem hrep
-      (fun a _ ha => htab_bd a (by simpa using ha)) hle
-      (fun a ha => ⟨Nat.zero_le a, by simpa using tableBank_region_lt hok hle a ha⟩)
-      (fits_zero w) hfit_end hz.1 ho_op
-    exact h0.mono_bound (by simp [relocEmbR, shiftAddr_ge (Nat.zero_le _)])
-  have heq : RData.mk (relocEmb E bank 0 len tabMem (z.set d val).toData).regs
-      (relocEmb E bank 0 len tabMem (z.set d val).toData).mem
-      (relocEmbR E bank len tabMem z).frontier = relocEmbR E bank len tabMem (z.set d val) :=
-    RData.ext rfl rfl (by simp [relocEmbR, RData.set])
-  exact heq ▸ (RDemonicExec.of_execBounded hfr_peak le_rfl halu)
-
-private theorem reloc_shiftAddr_bounds_r {r w L_peak len : ℕ} {z : RData r} (a : Fin r)
-    (hz_fr : z.frontier ≤ L_peak) (hfit_peak : Fits w (L_peak + len)) (ha : z.regs a < z.frontier) :
-    shiftAddr 0 len (z.regs a) < z.frontier + len ∧ Fits w (shiftAddr 0 len (z.regs a)) := by
-  have hsh : shiftAddr 0 len (z.regs a) < z.frontier + len := by
-    rw [shiftAddr_ge (Nat.zero_le _)]
-    omega
-  exact ⟨hsh, hsh.trans ((Nat.add_le_add_right hz_fr len).trans_lt hfit_peak)⟩
-
-private theorem reloc_mem_rdemonic {S : StorageBackend} (E : LookupEmitter S) {q r w L_peak len : ℕ}
-    (bank : TableBank S q) (tabMem : ℕ → ℕ) {z y : RData r} (a : Fin r) {yData : Data r}
-    (hz_fr : z.frontier ≤ L_peak) (hfit_peak : Fits w (L_peak + len))
-    (hfr_peak : (relocEmbR E bank len tabMem z).frontier ≤ L_peak + len)
-    {c : Code .standard (r + (4 * q + 3 + max 1 E.nScr))}
-    (ho : (if z.regs a < z.frontier then some (RData.mk yData.regs yData.mem z.frontier)
-      else none) = some y)
-    (hstep : shiftAddr 0 len (z.regs a) < z.frontier + len →
-      Fits w (shiftAddr 0 len (z.regs a)) →
-      ExecBounded w (z.frontier + len) c (relocEmb E bank 0 len tabMem z.toData)
-        (relocEmb E bank 0 len tabMem yData) 5) :
-    RDemonicExec w (L_peak + len) (RCode.ofCode c) (relocEmbR E bank len tabMem z)
-      (max 5 (E.cost + max 1 E.nScr)) (· = relocEmbR E bank len tabMem y) := by
-  split_ifs at ho with ha
-  obtain rfl := Option.some.inj ho
-  obtain ⟨hsh_lt, hfit_a⟩ := reloc_shiftAddr_bounds_r a hz_fr hfit_peak ha
-  exact (RDemonicExec.of_execBounded hfr_peak (by simp [relocEmbR, shiftAddr_ge])
-    (hstep hsh_lt hfit_a)).mono (by omega) fun _ h => h
+private theorem evalResizable_eq_some {B : Basis} {r w : ℕ} {o : Op B r} {z y : RData r}
+    (he : evalResizable w o z = some y) :
+    o.BoundedAccess z.frontier z.toData ∧ o.eval w z.toData = some y.toData ∧
+      y.frontier = z.frontier := by
+  cases o with
+  | const d v =>
+    simp only [evalResizable, RData.put] at he
+    split_ifs at he with hv
+    obtain rfl := Option.some.inj he
+    exact ⟨trivial, by simp [Op.eval, Data.put, hv, RData.toData, RData.set, Data.set], rfl⟩
+  | copy d s =>
+    cases he
+    exact ⟨trivial, rfl, rfl⟩
+  | alu f d args =>
+    rcases Option.bind_eq_some_iff.mp he with ⟨v, hv, hp⟩
+    simp only [RData.put] at hp
+    split_ifs at hp with hfit
+    obtain rfl := Option.some.inj hp
+    exact ⟨trivial,
+      by simp [Op.eval, bind, hv, Data.put, hfit, RData.toData, RData.set, Data.set], rfl⟩
+  | load d a | store a s =>
+    simp only [evalResizable] at he
+    split_ifs at he with ha
+    obtain rfl := Option.some.inj he
+    exact ⟨ha, by simp [Op.eval, RData.toData, RData.set, RData.write, Data.set, Data.write], rfl⟩
 
 private theorem reloc_op_rdemonic {S : StorageBackend} (E : LookupEmitter S) {q r w L_peak : ℕ}
     (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
@@ -1708,53 +1498,26 @@ private theorem reloc_op_rdemonic {S : StorageBackend} (E : LookupEmitter S) {q 
     (hok : bank.Ok w) {len : ℕ} (tabMem : ℕ → ℕ) (hrep : bank.Rep tabMem)
     (htab_bd : ∀ a < len, Fits w (tabMem a)) (hle : bank.tableEnd ≤ len)
     (hfit_end : Fits w len) (hfit_peak : Fits w (L_peak + len))
-    {o : Op ((CustomOpSpec.ofBitOps ops caps?).toBasis) r} {z y : RData r}
+    {o : Op (extendBitOps .standard ops caps?) r} {z y : RData r}
     (hz_fr : z.frontier ≤ L_peak) (hz : z.Bounded w) (ho : evalResizable w o z = some y) :
     y.Bounded w ∧ RDemonicExec w (L_peak + len)
       (RCode.ofCode (compileCustomOpReloc E q o)) (relocEmbR E bank len tabMem z)
       (max 5 (E.cost + max 1 E.nScr)) (· = relocEmbR E bank len tabMem y) := by
-  have hfr_peak : (relocEmbR E bank len tabMem z).frontier ≤ L_peak + len := by
-    simp [relocEmbR, shiftAddr_ge (Nat.zero_le _)]
-    omega
-  refine ⟨hz.evalResizable ho, ?_⟩
-  cases o with
-  | const d v =>
-    simp only [evalResizable, RData.put] at ho
-    split_ifs at ho with hv
-    obtain rfl := Option.some.inj ho
-    exact ((relocEmbR_set E bank len tabMem z d v ▸ (.op hfr_peak
-      (by simp [evalResizable, RData.put, hv]) rfl :
-      RDemonicExec (B := .standard) w (L_peak + len) _ (relocEmbR E bank len tabMem z) 1
-        (· = (relocEmbR E bank len tabMem z).set (Fin.castAdd _ d) v)))).mono (by omega)
-      fun _ h => h
-  | copy d s =>
-    obtain rfl := Option.some.inj ho
-    have hs : (relocEmbR E bank len tabMem z).regs (Fin.castAdd _ s) = z.regs s := by
-      simp [relocEmbR, relocEmb]
-    exact ((relocEmbR_set E bank len tabMem z d (z.regs s) ▸ (.op hfr_peak
-      (by simp [evalResizable, hs]) rfl :
-      RDemonicExec (B := .standard) w (L_peak + len) _ (relocEmbR E bank len tabMem z) 1
-        (· = (relocEmbR E bank len tabMem z).set (Fin.castAdd _ d) (z.regs s))))).mono
-      (by omega) fun _ h => h
-  | load d a =>
-    simp only [evalResizable] at ho
-    exact reloc_mem_rdemonic E bank tabMem a hz_fr hfit_peak hfr_peak ho
-      (reloc_load_step E bank 0 len tabMem z.toData a d)
-  | store a s =>
-    simp only [evalResizable] at ho
-    exact reloc_mem_rdemonic E bank tabMem a hz_fr hfit_peak hfr_peak ho
-      (reloc_store_step E bank 0 len tabMem z.toData a s)
-  | alu f d args =>
-    cases f with
-    | inl g =>
-      have ho' := lift_stdAlu_evalR (B := .standard) (Fin.castAdd (4 * q + 3 + max 1 E.nScr))
-        (relocEmbR E bank len tabMem) (relocEmbR_set E bank len tabMem z)
-        (show evalResizable w (Op.alu g d args : Op .standard r) z = some y from ho)
-      exact (.op hfr_peak ho' rfl : RDemonicExec w (L_peak + len) _ _ 1 _).mono
-        (Nat.le_trans (by decide) (le_max_left 5 _)) fun _ h => h.symm
-    | inr i =>
-      exact reloc_aluInr_rdemonic E bank hops hcaps hok tabMem hrep htab_bd hle hfit_end
-        hz hfr_peak ho
+  obtain ⟨hb, he_op, hy_fr⟩ := evalResizable_eq_some ho
+  have hfr_z : (relocEmbR E bank len tabMem z).frontier = z.frontier + len :=
+    relocEmbR_frontier E bank len tabMem z
+  have hfr_peak : (relocEmbR E bank len tabMem z).frontier ≤ L_peak + len := by omega
+  have hstep := (reloc_op_execBounded (L := z.frontier) (L' := z.frontier + len)
+    E bank hops hcaps hok tabMem hrep
+    (fun a _ ha => htab_bd a (by simpa only [zero_add] using ha)) (hle.trans (Nat.le_add_left _ _))
+    (fun a ha => ⟨Nat.zero_le a, by simpa only [zero_add] using tableBank_region_lt hok hle a ha⟩)
+    (fits_zero w) hfit_end le_rfl
+    ((Nat.add_le_add_right hz_fr len).trans_lt hfit_peak) hz.1 hb he_op).2
+  have heq : RData.mk (relocEmb E bank 0 len tabMem y.toData).regs
+      (relocEmb E bank 0 len tabMem y.toData).mem (relocEmbR E bank len tabMem z).frontier =
+      relocEmbR E bank len tabMem y :=
+    RData.ext rfl rfl (by simp only [relocEmbR_frontier, hy_fr])
+  exact ⟨hz.evalResizable ho, heq ▸ RDemonicExec.of_execBounded hfr_peak le_rfl (hfr_z ▸ hstep)⟩
 
 private theorem reloc_grow_rdemonic {S : StorageBackend} (E : LookupEmitter S) {q r w L_peak : ℕ}
     (bank : TableBank S q) {len : ℕ} (tabMem : ℕ → ℕ)
@@ -1772,7 +1535,7 @@ private theorem reloc_grow_rdemonic {S : StorageBackend} (E : LookupEmitter S) {
           (⟨Function.update z.regs dst z.frontier, mem₀, z.frontier + 1⟩ : RData r).Bounded w := by
   intro lift rLen
   have hfr' : (relocEmbR E bank len tabMem z).frontier + 1 ≤ L_peak + len := by
-    simp [relocEmbR, shiftAddr_ge (Nat.zero_le _)]
+    simp only [relocEmbR_frontier]
     omega
   have hfit' : Fits w ((relocEmbR E bank len tabMem z).frontier + 1) :=
     lt_of_le_of_lt hfr' hfit_peak
@@ -1794,23 +1557,21 @@ private theorem reloc_grow_rdemonic {S : StorageBackend} (E : LookupEmitter S) {
       exact ⟨mem₀, hm₀, RData.ext rfl heq.symm rfl, hz.grow hfit hm₀⟩
     · rcases hs' with ⟨mem₀, hm₀, rfl, hbd⟩
       have hrlen : Function.update (relocEmbR E bank len tabMem z).regs (lift dst)
-          (shiftAddr 0 len z.frontier) rLen = len := by
+          (z.frontier + len) rLen = len := by
         dsimp only [relocEmbR, relocEmb, embedData, rLen]
         rw [Function.update_of_ne (castAdd_ne_natAdd _ _).symm, Fin.append_right,
           Fin.append_left]
         simp [TableBank.relocEnv, Fin.append_right]
-      have hsub : shiftAddr 0 len z.frontier - len = z.frontier := by
-        simp [shiftAddr_ge (Nat.zero_le _)]
       have hzf : Fits w z.frontier := lt_of_lt_of_le (Nat.lt_succ_self _) hfit.le
       refine .op (by
-          simp only [relocEmbR, shiftAddr_ge (Nat.zero_le _)]
+          simp only [relocEmbR_frontier]
           omega)
         (by
           simp [evalResizable, Op.bin, StandardOp.eval, BinOp.eval, Bind.bind, Option.bind,
-            Function.update_self, hrlen, hsub, RData.put, hzf]
+            Function.update_self, hrlen, RData.put, hzf]
           rfl) ?_
       refine ⟨mem₀, hm₀, RData.ext (funext (Fin.addCases (fun i => ?_) (fun u => ?_))) rfl (by
-          simp [shiftAddr_ge]
+          simp only [RData.set_frontier, relocEmbR_frontier]
           omega), hbd⟩
       · by_cases hi : i = dst
         · subst hi
@@ -1835,19 +1596,15 @@ private theorem reloc_shrink_step {S : StorageBackend} (E : LookupEmitter S) {q 
           (RData.mk z.regs (clear z.mem (z.frontier - 1) 1) (z.frontier - 1)) ∧
       (RData.mk z.regs (clear z.mem (z.frontier - 1) 1) (z.frontier - 1)).Bounded w :=
   ⟨by
-      simp only [relocEmbR, shiftAddr_ge (Nat.zero_le _)]
+      simp only [relocEmbR_frontier]
       omega,
     RData.ext rfl (by
         dsimp only [relocEmbR, relocEmb, shiftAddr_ge]
         exact memInsert_clear_top tabMem z.mem h1)
       (by
-        simp only [relocEmbR, shiftAddr_ge (Nat.zero_le _)]
+        simp only [relocEmbR_frontier]
         omega),
     hz.shrink h1⟩
-
-private theorem reloc_rAllOps_true {B : Basis} {r : ℕ} (c : RCode B r) :
-    RCode.AllOps (fun _ => True) c := by
-  induction c <;> simp [RCode.AllOps, *]
 
 theorem compileRCodeReloc_demonicExec {S : StorageBackend} (E : LookupEmitter S) {q r w L_peak : ℕ}
     (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
@@ -1855,7 +1612,7 @@ theorem compileRCodeReloc_demonicExec {S : StorageBackend} (E : LookupEmitter S)
     (hok : bank.Ok w) {len : ℕ} (tabMem : ℕ → ℕ) (hrep : bank.Rep tabMem)
     (htab_bd : ∀ a < len, Fits w (tabMem a))
     (hle : bank.tableEnd ≤ len) (hfit_peak : Fits w (L_peak + len))
-    {c : RCode ((CustomOpSpec.ofBitOps ops caps?).toBasis) r} {x : RData r} {T : ℕ}
+    {c : RCode (extendBitOps .standard ops caps?) r} {x : RData r} {T : ℕ}
     {P : RData r → Prop} (hx : x.Bounded w) (hd : RDemonicExec w L_peak c x T P) :
     RDemonicExec w (L_peak + len) (compileRCodeReloc E q c) (relocEmbR E bank len tabMem x)
       (max 5 (E.cost + max 1 E.nScr) * T)
@@ -1865,7 +1622,7 @@ theorem compileRCodeReloc_demonicExec {S : StorageBackend} (E : LookupEmitter S)
     (fun z => z.Bounded w) (fun _ => True) True
     (Nat.le_trans (by decide) (le_max_left 5 _))
     (fun z hz => by
-      simp only [relocEmbR, shiftAddr_ge (Nat.zero_le _)]
+      simp only [relocEmbR_frontier]
       omega)
     (fun z i v => (relocEmbR_set E bank len tabMem z i v).symm)
     (fun z dst src v hz hv => hz.set (lt_of_le_of_lt hv (hz.regs_fits src)))
@@ -1874,7 +1631,7 @@ theorem compileRCodeReloc_demonicExec {S : StorageBackend} (E : LookupEmitter S)
     (fun dst z hz_fr hfit hz =>
       reloc_grow_rdemonic E bank tabMem hfit_peak dst z hz_fr hfit hz)
     (fun _ z _ h1 hz => reloc_shrink_step E bank tabMem z h1 hz)
-    (reloc_rAllOps_true c) (Or.inl trivial) hd hx
+    (RCode.allOps_true c) (Or.inl trivial) hd hx
 
 theorem compileRCodeReloc_execRCodeDist {S : StorageBackend} (E : LookupEmitter S)
     {q r w L_peak : ℕ}
@@ -1883,7 +1640,7 @@ theorem compileRCodeReloc_execRCodeDist {S : StorageBackend} (E : LookupEmitter 
     (hok : bank.Ok w) {len : ℕ} (tabMem : ℕ → ℕ) (hrep : bank.Rep tabMem)
     (htab_bd : ∀ a < len, Fits w (tabMem a))
     (hle : bank.tableEnd ≤ len) (hfit_peak : Fits w (L_peak + len))
-    {c : RCode ((CustomOpSpec.ofBitOps ops caps?).toBasis) r} {x : RData r}
+    {c : RCode (extendBitOps .standard ops caps?) r} {x : RData r}
     {μ : PMF (RData r)} {T : ℝ≥0∞} (hx : x.Bounded w)
     (h : ExecRCodeDist w c x μ T L_peak) :
     ExecRCodeDist w (compileRCodeReloc E q c) (relocEmbR E bank len tabMem x)
@@ -1901,7 +1658,7 @@ theorem compileRCodeReloc_execRCodeDist {S : StorageBackend} (E : LookupEmitter 
     hinj (fun z => z.Bounded w) (fun _ => True) True
     (Nat.le_trans (by decide) (le_max_left 5 _))
     (fun z hz => by
-      simp only [relocEmbR, shiftAddr_ge (Nat.zero_le _)]
+      simp only [relocEmbR_frontier]
       omega)
     (fun z i v => (relocEmbR_set E bank len tabMem z i v).symm)
     (fun z dst src v hz hv => hz.set (lt_of_le_of_lt hv (hz.regs_fits src)))
@@ -1910,6 +1667,6 @@ theorem compileRCodeReloc_execRCodeDist {S : StorageBackend} (E : LookupEmitter 
     (fun dst z hz_fr hfit hz =>
       reloc_grow_rdemonic E bank tabMem hfit_peak dst z hz_fr hfit hz)
     (fun _ z _ h1 hz => reloc_shrink_step E bank tabMem z h1 hz)
-    (reloc_rAllOps_true c) (Or.inl trivial) h hx).1
+    (RCode.allOps_true c) (Or.inl trivial) h hx).1
 
 end Cslib.WordRAM.FourRussians

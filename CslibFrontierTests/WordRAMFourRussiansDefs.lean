@@ -27,17 +27,17 @@ private def sampleBitOp : BitOp := fun k x => k + x.val % 2
 
 /-! ## Runtime `capBitOps` fault semantics and concrete `BitOp` checks -/
 
-example : (extendBitOps .standard ![sampleBitOp] (some 2)).interp 16 (.inr 0) ![3, 5] = none :=
-  rfl
+example : (extendBitOps .standard ![sampleBitOp] (fun _ => some 2)).interp 16 (.inr 0) ![3, 5] =
+    none := rfl
 
-example : (extendBitOps .standard ![sampleBitOp] (some 2)).interp 16 (.inr 0) ![2, 4] = none :=
-  rfl
+example : (extendBitOps .standard ![sampleBitOp] (fun _ => some 2)).interp 16 (.inr 0) ![2, 4] =
+    none := rfl
 
-example : (extendBitOps .standard ![sampleBitOp] (some 2)).interp 16 (.inr 0) ![2, 3] = some 3 :=
-  rfl
+example : (extendBitOps .standard ![sampleBitOp] (fun _ => some 2)).interp 16 (.inr 0) ![2, 3] =
+    some 3 := rfl
 
 example : (capBitOps 1 (.op (.alu (.inr 0) 0 ![1, 2])) :
-    Code (extendBitOps .standard ![sampleBitOp] (some 1)) 3).eval 16 1
+    Code (extendBitOps .standard ![sampleBitOp] (fun _ => some 1)) 3).eval 16 1
       ((Data.init []).set 1 2 |>.set 2 3) = none := by
   decide
 

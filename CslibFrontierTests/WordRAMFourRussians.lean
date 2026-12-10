@@ -14,7 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 /-!
 # Four-Russians Compilation and Word-Aligned Backend Regression Tests
 
-Covers `CustomOpSpec.ofBitOps`, `prefixIndex`, `StorageBackend.wordAligned` equations +
+Covers `extendBitOps` per-op caps, `prefixIndex`, `StorageBackend.wordAligned` equations +
 `Tabulatable.ofStep` initialization triples, `LookupEmitter.wordAligned`, and non-vacuous execution
 checks for `compileCode`, `compileCodeReloc`, and `compileRCodeReloc`.
 -/
@@ -28,7 +28,7 @@ open Cslib.WordRAM Cslib.WordRAM.Resizable Cslib.WordRAM.Realization
 open Cslib.WordRAM.FourRussians Cslib.Probability
 open Cslib.DataStructure Cslib.DataStructure.Memory
 
-/-! ## Concrete `CustomOpSpec` and `prefixIndex` -/
+/-! ## Concrete `extendBitOps` and `prefixIndex` -/
 
 private def oneOps : Fin 1 → BitOp := ![popcountBitOp]
 private def oneCaps? : Fin 1 → Option ℕ := fun _ => some 1
@@ -36,8 +36,8 @@ private def oneCaps? : Fin 1 → Option ℕ := fun _ => some 1
 example : prefixIndex 0 0 = 1 := rfl
 example : prefixIndex 2 3 = 7 := rfl
 example : prefixIndex 2 3 ≠ prefixIndex 3 3 := by decide
-example : ¬(CustomOpSpec.ofBitOps oneOps oneCaps?).readsWidth (0 : Fin 1) := by
-  simp [CustomOpSpec.ofBitOps]
+example : ¬(extendBitOps .standard oneOps oneCaps?).ReadsWidth (.inr (0 : Fin 1)) := by
+  simp [extendBitOps]
 
 /-! ## `StorageBackend.wordAligned` equations and `Tabulatable.ofStep` -/
 
@@ -151,7 +151,7 @@ private theorem oneBank_hcaps (i : Fin 1) :
   exact ⟨1, rfl, le_rfl⟩
 
 example :
-    let c : Code ((CustomOpSpec.ofBitOps oneOps oneCaps?).toBasis) 3 :=
+    let c : Code (extendBitOps .standard oneOps oneCaps?) 3 :=
       .op (.alu (.inr (0 : Fin 1)) 0 ![1, 2])
     let x : Data 3 := ⟨![0, 1, 1], oneTabMem⟩
     let y := x.set 0 1
@@ -166,9 +166,8 @@ example :
   have hp : popcountBitOp 1 1 = 1 := by decide
   have hf : Fits 8 1 := by decide
   have hev : Op.eval 8 (.alu (.inr (0 : Fin 1)) 0 ![1, 2] :
-      Op ((CustomOpSpec.ofBitOps oneOps oneCaps?).toBasis) 3) x = some y := by
-    simp only [Op.eval, CustomOpSpec.toBasis, CustomOpSpec.ofBitOps,
-      oneOps, oneCaps?, Data.put, x]
+      Op (extendBitOps .standard oneOps oneCaps?) 3) x = some y := by
+    simp only [Op.eval, extendBitOps, oneOps, oneCaps?, Data.put, x]
     norm_num [Option.bind]
     exact ⟨by simpa [hp] using hf, by simp [hp, y, x]⟩
   have ht : TraceExec 8 c x y 1 [] := by
@@ -183,7 +182,7 @@ example :
 
 example :
     let E := LookupEmitter.wordAligned
-    let c : Code ((CustomOpSpec.ofBitOps oneOps oneCaps?).toBasis) 2 := .op (.load 0 1)
+    let c : Code (extendBitOps .standard oneOps oneCaps?) 2 := .op (.load 0 1)
     let x : Data 2 := ⟨![0, 0], fun a => if a = 0 then 42 else 0⟩
     let y := x.set 0 42
     ExecBounded 8 10 (compileCodeReloc E 1 c) (relocEmb E oneBank 0 4 oneTabMem x)
@@ -196,7 +195,7 @@ example :
       dsimp only [x]
       split_ifs <;> decide⟩
   have he : ExecBounded 8 1 c x y 1 := by
-    simpa [y, x] using ExecBounded.load (B := (CustomOpSpec.ofBitOps oneOps oneCaps?).toBasis)
+    simpa [y, x] using ExecBounded.load (B := extendBitOps .standard oneOps oneCaps?)
       (w := 8) (L := 1) (d := 0) (a := 1) (x := x) (by decide)
   have hr := compileCodeReloc_execBounded (L' := 10) (base := 0) (len := 4) E oneBank rfl
     oneBank_hcaps oneBank_ok oneTabMem (oneBank_rep _ fun _ _ => rfl)
@@ -208,7 +207,7 @@ example :
 
 example :
     let E := LookupEmitter.wordAligned
-    let c : RCode ((CustomOpSpec.ofBitOps oneOps oneCaps?).toBasis) 1 := .grow 0
+    let c : RCode (extendBitOps .standard oneOps oneCaps?) 1 := .grow 0
     let z : RData 1 := ⟨![0], fun _ => 0, 1⟩
     ¬(compileRCodeReloc E 1 c).ReadsWidth ∧
       RDemonicExec 8 6 (compileRCodeReloc E 1 c) (relocEmbR E oneBank 4 oneTabMem z)
@@ -228,6 +227,6 @@ example :
     oneBank_ok oneTabMem (oneBank_rep _ fun _ _ => rfl)
     (fun a _ => oneTabMem_bounded a) (by decide) (by decide) hz hd
   refine ⟨compileRCodeReloc_not_readsWidth _ _ _ id, hr, ?_⟩
-  simp [shiftAddr_ge (Nat.zero_le 2)]
+  simp
 
 end CslibFrontierTests.WordRAMFourRussians
