@@ -143,7 +143,7 @@ private theorem xorHide_involutive (n : ℕ) (s x : BitString n) :
   change xor (xor (s i) (x i)) (x i) = s i
   cases s i <;> cases x i <;> rfl
 
-private theorem xorBiasedFamily_hasHiding (n : ℕ) :
+theorem xorBiasedFamily_hasHiding (n : ℕ) :
     HasHiding (xorBiasedFamily n) (xorHide n) 0 where
   prob_eq s x := by
     rw [xorBiasedFamily_sample_apply, xorBiasedFamily_sample_apply]
@@ -212,7 +212,7 @@ private theorem card_bitString_fst_false {n : ℕ} (hn : 0 < n) :
   rw [hnot, ← hbij, Finset.card_univ, Cslib.BitString.card] at htot
   omega
 
-private theorem xorBiasedFamily_antiConcentrates {n : ℕ} (hn : 0 < n) :
+theorem xorBiasedFamily_antiConcentrates {n : ℕ} (hn : 0 < n) :
     AntiConcentrates (xorBiasedFamily n) (3 / 2) (1 / 2) := by
   rw [AntiConcentrates, PMF.toOuterMeasure_apply_toReal]
   have hchar : ∀ s : BitString n,
