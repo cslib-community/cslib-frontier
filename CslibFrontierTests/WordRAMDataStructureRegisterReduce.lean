@@ -330,10 +330,12 @@ theorem phys_io_interface_check :
         in_src_nodup := by simp
         in_dst_nodup := by simp
         in_ne_base := fun p h => by rw [List.mem_singleton] at h; rw [h]; decide }
-    encodePhys L (fun (_ : PUnit) i => i.val + 10) .unit 1 = 12 ∧
-      encodePhys L (fun (_ : PUnit) i => i.val + 10) .unit 0 = 0 ∧
-      argMatchPhys L (fun (_ : PUnit) rv => rv 2 = 12) .unit (fun q => if q = 1 then 12 else 0) ∧
-      decodeOutPhys L (fun (_ : PUnit) rv => some (rv 5)) .unit (fun q => if q = 0 then 7 else 0) =
+    encodePhys L.inPairs (fun (_ : PUnit) i => i.val + 10) .unit 1 = 12 ∧
+      encodePhys L.inPairs (fun (_ : PUnit) i => i.val + 10) .unit 0 = 0 ∧
+      argMatchPhys L.inPairs (fun (_ : PUnit) rv => rv 2 = 12) .unit
+        (fun q => if q = 1 then 12 else 0) ∧
+      decodeOutPhys L.outPairs (fun (_ : PUnit) rv => some (rv 5)) .unit
+        (fun q => if q = 0 then 7 else 0) =
         some 7 :=
   ⟨rfl, rfl, fun _ h => h (1, 2) List.mem_cons_self, rfl⟩
 

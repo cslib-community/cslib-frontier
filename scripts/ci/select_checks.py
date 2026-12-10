@@ -42,7 +42,7 @@ def manual_markdown_path(path: str) -> bool:
 
 
 # A Lean source of the library or of a test or results library.
-LEAN_SOURCE = re.compile(r"CslibFrontier(?:Tests|KiCadTests|Results)?(?:/[^/]+)*\.lean")
+LEAN_SOURCE = re.compile(r"CslibFrontier(?:Tests|Results)?(?:/[^/]+)*\.lean")
 
 
 def web_only_path(path: str) -> bool:

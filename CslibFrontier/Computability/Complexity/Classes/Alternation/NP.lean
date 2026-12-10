@@ -43,7 +43,8 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- **`NP ⊆ AP`**: the machine guessing and verifying a certificate, with every state labelled
 existential, decides the problem within the same polynomial time bound. -/
 theorem NP_subset_AP : NP enc ⊆ AP enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   obtain ⟨k, State, hfinite, machine, c, d, hdecides, -⟩ := hA.exists_decidesInTime hV
   refine ⟨_, .of_forall_le c d fun _ => le_rfl, k, State, hfinite, ⟨machine, fun _ => false⟩,
     fun a => ⟨(hdecides a).1, ?_⟩⟩

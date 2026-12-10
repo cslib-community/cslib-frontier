@@ -147,7 +147,7 @@ theorem computableInPolyTime_verifier :
 
 /-- **k-Path belongs to `NP`.** -/
 theorem mem_NP : LongPath ∈ NP encLongPath :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end LongPath
 

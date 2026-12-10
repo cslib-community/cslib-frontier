@@ -16,6 +16,7 @@ import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Replicable bounded-mean and coin bias estimation
@@ -184,11 +185,7 @@ theorem exists_replicableMeanProg (f : X → ℝ) {a b ε ρ β : ℝ}
     have harg : Real.log (2 / errTarget) < 2 * (m : ℝ) * δ ^ 2 / width ^ 2 := by
       rw [lt_div_iff₀ (by positivity)]
       linarith [(div_lt_iff₀ (by positivity : (0 : ℝ) < 2 * δ ^ 2)).1 hmt]
-    have := Real.exp_le_exp.2 (show -2 * (m : ℝ) * δ ^ 2 / width ^ 2 ≤ Real.log (errTarget / 2) by
-      rw [neg_mul, neg_mul, neg_div, ← inv_div 2 errTarget, Real.log_inv, neg_le_neg_iff]
-      exact harg.le)
-    rw [Real.exp_log (by positivity)] at this
-    linarith
+    real_log [harg]
   refine ⟨ε, N, m, hN_inst, hm_inst, hε, ?_, ?_⟩
   · refine (isReplicable_replicableMeanProg f hf hε hδ.le N m).mono ?_
     have hle : δ ≤ ρ / 8 * ε := min_le_right _ _

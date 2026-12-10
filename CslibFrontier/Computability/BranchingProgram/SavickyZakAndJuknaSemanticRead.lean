@@ -7,12 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.ReadK
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
-public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Foundations.Combinatorics.Bregman
@@ -713,17 +712,11 @@ theorem card_pow_add_two_le_size_of_isSemanticReadOne {m t : ℕ} {α : Type*} [
   obtain ⟨⟨xT, hxT⟩, ⟨xF, hxF⟩⟩ := hnonconst
   let sT := P.iterStep xT (P.evalTime xT) P.start
   let sF := P.iterStep xF (P.evalTime xF) P.start
-  have hsT : P.stepOf sT = .sink true := by
-    have h1 := P.stepOf_iterStep_eq_sink_of_evalTime_le xT (P.evalTime xT) P.start le_rfl
-    have hxT' : P.nodes.eval xT P.start = true := hxT
-    rwa [hxT'] at h1
-  have hsF : P.stepOf sF = .sink false := by
-    have h1 := P.stepOf_iterStep_eq_sink_of_evalTime_le xF (P.evalTime xF) P.start le_rfl
-    have hxF' : P.nodes.eval xF P.start = false := hxF
-    rwa [hxF'] at h1
-  have hsT_ne_sF : sT ≠ sF := fun h => by
-    have := hsT.symm.trans (h ▸ hsF)
-    cases this
+  have hsT : P.stepOf sT = .sink true :=
+    hxT ▸ P.stepOf_iterStep_eq_sink_of_evalTime_le xT (P.evalTime xT) P.start le_rfl
+  have hsF : P.stepOf sF = .sink false :=
+    hxF ▸ P.stepOf_iterStep_eq_sink_of_evalTime_le xF (P.evalTime xF) P.start le_rfl
+  have hsT_ne_sF : sT ≠ sF := fun h => by cases hsT.symm.trans (h ▸ hsF)
   have hsNotV : ∀ {s : Fin P.size} {b : Bool}, P.stepOf s = .sink b → s ∉ V := fun hst hmem => by
     obtain ⟨x, _, hx_eq⟩ := mem_image.mp hmem
     exact stepOf_iterStep_not_sink_of_lt_evalTime P x (ht_lt x) _ (hx_eq ▸ hst)
@@ -771,7 +764,6 @@ private inductive SZNode (p : ℕ) where
   | scan (l : Fin (p - 2)) (r : Fin p)
   | finalRead (j : Fin (p - 1))
   | sinkNode (b : Bool)
-  deriving DecidableEq
 
 private def szNodeEquiv (p : ℕ) :
     SZNode p ≃ (Unit ⊕ (Fin (p - 2) × Fin p)) ⊕ (Fin (p - 1) ⊕ Bool) where
@@ -843,7 +835,7 @@ private theorem szGraph_scan_ico_cons {p : ℕ} (hp : 3 ≤ p) (l : Fin (p - 2))
         (⟨k, (List.Ico.mem.mp hk).2⟩ : Fin (p - 1))) := by
   have hl_lt : l.val < p - 2 := l.isLt
   apply List.ext_getElem
-  · simp
+  · simp only [List.length_map, List.length_attach, List.length_cons, List.Ico.length]
     omega
   · intro k hk1 hk2
     ext
@@ -1044,7 +1036,7 @@ private theorem norm_one_add_zmodChar_sq (p : ℕ) (r : ZMod p) :
   have him : ((1 : ℂ) + (Complex.cos θ + Complex.sin θ * Complex.I)).im = Real.sin θ := by
     simp [Complex.cos_ofReal_im, Complex.sin_ofReal_re]
   rw [hre, him]
-  nlinarith [Real.cos_sq_add_sin_sq θ]
+  linear_combination Real.cos_sq_add_sin_sq θ
 
 private theorem norm_one_add_zmodChar_sq_le_four (p : ℕ) (r : ZMod p) :
     ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 ≤ 4 := by
@@ -1061,11 +1053,11 @@ private theorem norm_one_add_zmodChar_sq_le_three {p : ℕ} (hp : 0 < p) {r : ZM
   have hθ_lo : Real.pi / 3 ≤ θ := by
     dsimp only [θ]
     rw [div_le_div_iff₀ (by norm_num) hp_r]
-    cast_nlinarith [hlo, hpi]
+    cast_nlinarith only [hlo, hpi]
   have hθ_hi : θ ≤ 5 * Real.pi / 3 := by
     dsimp only [θ]
     rw [div_le_div_iff₀ hp_r (by norm_num)]
-    cast_nlinarith [hhi, hpi]
+    cast_nlinarith only [hhi, hpi]
   have hcos : Real.cos θ ≤ 1 / 2 := by
     by_cases hle : θ ≤ Real.pi
     · rw [← Real.cos_pi_div_three]
@@ -1083,7 +1075,7 @@ private theorem six_q_sq_mul_three_fourths_pow_lt_one :
     have hm0 : (0 : ℝ) ≤ m := Nat.cast_nonneg m
     have hstep : ((6 * (m + 43) + 4 : ℕ) : ℝ) ^ 2 * (3 / 4 : ℝ) ≤
         ((6 * (m + 42) + 4 : ℕ) : ℝ) ^ 2 := by
-      cast_nlinarith [hm0]
+      cast_nlinarith only [hm0]
     calc ((6 * (m + 43) + 4 : ℕ) : ℝ) ^ 2 * (3 / 4 : ℝ) ^ (m + 43)
         = (((6 * (m + 43) + 4 : ℕ) : ℝ) ^ 2 * (3 / 4 : ℝ)) * (3 / 4 : ℝ) ^ (m + 42) := by
             rw [show m + 43 = (m + 42) + 1 by omega, pow_succ]
@@ -1193,15 +1185,9 @@ private theorem subset_sum_zmod_char_term_lt {p : ℕ} [Fact p.Prime] (hp : 251 
   have hprod_bound : M ^ 2 ≤ (4 : ℝ) ^ S.card * (3 / 4 : ℝ) ^ ((p + 1) / 6) := by
     rw [hM_sq, hsplit_T, prod_union (disjoint_sdiff_inter T Bad)]
     have hp1 : ∏ r ∈ T \ Bad, ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 ≤ (3 : ℝ) ^ (T \ Bad).card := by
-      calc ∏ r ∈ T \ Bad, ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2
-          ≤ ∏ _r ∈ T \ Bad, (3 : ℝ) := by gcongr with r hr; exact hgood_r r hr
-        _ = (3 : ℝ) ^ (T \ Bad).card := by simp
+      rw [← prod_const]; gcongr with r hr; exact hgood_r r hr
     have hp2 : ∏ r ∈ T ∩ Bad, ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 ≤ (4 : ℝ) ^ (T ∩ Bad).card := by
-      calc ∏ r ∈ T ∩ Bad, ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2
-          ≤ ∏ _r ∈ T ∩ Bad, (4 : ℝ) := by
-            gcongr with r _
-            exact norm_one_add_zmodChar_sq_le_four p r
-        _ = (4 : ℝ) ^ (T ∩ Bad).card := by simp
+      rw [← prod_const]; gcongr with r _; exact norm_one_add_zmodChar_sq_le_four p r
     have hcards : (T \ Bad).card + (T ∩ Bad).card = S.card := by
       rw [← card_union_of_disjoint (disjoint_sdiff_inter T Bad), ← hsplit_T, hT_card]
     have hk_ge : (p + 1) / 6 ≤ (T \ Bad).card := by
@@ -1237,9 +1223,7 @@ private theorem subset_sum_zmod_char_term_lt {p : ℕ} [Fact p.Prime] (hp : 251 
           linarith [mul_le_mul_of_nonneg_right hprod_bound (sq_nonneg ((p - 1 : ℕ) : ℝ))]
       _ < (4 : ℝ) ^ S.card * 1 := mul_lt_mul_of_pos_left htail (by positivity)
       _ = (4 : ℝ) ^ S.card := mul_one _
-  have hM_nonneg : 0 ≤ M := prod_nonneg fun _ _ => norm_nonneg _
-  have htarget_pos : 0 < (2 : ℝ) ^ S.card / ((p - 1 : ℕ) : ℝ) := by positivity
-  nlinarith [sq_nonneg (M - (2 : ℝ) ^ S.card / ((p - 1 : ℕ) : ℝ))]
+  exact lt_of_pow_lt_pow_left₀ 2 (by positivity) hM_sq_lt
 
 /-- Subset-sum surjectivity on `ZMod p` for prime `p ≥ 251`: every `S ⊆ ZMod p \ {0}` of size
 `#S ≥ (p + 1) / 2` represents every element `c : ZMod p` as a subset sum. -/
@@ -1597,7 +1581,6 @@ private inductive JuknaNode (n : ℕ) where
   | scanRow (step : Fin (n - 1)) (cur : Fin (n - 1)) (col : Fin n) (found : Option (Fin n))
   | scanLast (col : Fin n)
   | sinkNode (b : Bool)
-  deriving DecidableEq
 
 private def juknaNodeEquiv (n : ℕ) :
     JuknaNode n ≃ ((Fin (n - 1) × Fin (n - 1) × Fin n × Option (Fin n)) ⊕ Fin n) ⊕ Bool where
@@ -1625,7 +1608,7 @@ private theorem card_juknaNode_le {n : ℕ} (hn : 2 ≤ n) :
   have hn1_eq : n - 1 = m + 1 := by omega
   rw [hn1_eq, hn_eq]
   have hm2 : 0 ≤ m ^ 2 := Nat.zero_le _
-  nlinarith [hm2, Nat.zero_le m]
+  nlinarith only [hm2, Nat.zero_le m]
 
 private def juknaRank {n : ℕ} : JuknaNode n → ℕ
   | .sinkNode _ => 0
@@ -3438,7 +3421,7 @@ private theorem cert_stirling_ub_of_base {k m ePow kPow : ℕ} {c : ℝ}
   have hbase : Real.log (k.factorial : ℝ) - ((k : ℝ) + 1 / 2) * Real.log k + k < c := by
     have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
     rw [← heq, ← hpowEq] at hlog
-    nlinarith
+    nlinarith only [hlog, hm_pos]
   linarith
 
 private theorem cert_stirling_ub_10 {d : ℕ} (hd : 10 ≤ d) :
@@ -3464,18 +3447,16 @@ private theorem log_factorial_sub_two_lb {n : ℕ} (hn : 36 ≤ n) :
   have hcast_n2 : ((n - 2 : ℕ) : ℝ) = (n : ℝ) - 2 := by
     rw [Nat.cast_sub (by omega)]
     norm_num
-  have hl1 : Real.log ((n : ℝ) / ((n : ℝ) - 1)) ≤ 1 / ((n : ℝ) - 1) := by
-    refine (Real.log_le_sub_one_of_pos (div_pos hn_pos hn1_pos_sub)).trans_eq ?_
-    field_simp [hn1_pos_sub.ne']
-    ring
-  have hl2 : Real.log (((n : ℝ) - 1) / ((n : ℝ) - 2)) ≤ 1 / ((n : ℝ) - 2) := by
-    refine (Real.log_le_sub_one_of_pos (div_pos hn1_pos_sub hn2_pos_sub)).trans_eq ?_
-    field_simp [hn2_pos_sub.ne']
-    ring
+  have hlog_step : ∀ {a : ℝ}, 0 < a → 0 < a - 1 → Real.log (a / (a - 1)) ≤ 1 / (a - 1) :=
+    fun ha ha1 => (Real.log_le_sub_one_of_pos (div_pos ha ha1)).trans_eq (by
+      field_simp [ha1.ne']; ring)
   have hlog_diff : Real.log n - Real.log ((n - 2 : ℕ) : ℝ) ≤
       1 / ((n : ℝ) - 1) + 1 / ((n : ℝ) - 2) := by
     rw [hcast_n2]
-    real_log [hl1, hl2]
+    real_log [hlog_step hn_pos hn1_pos_sub,
+      show Real.log (((n : ℝ) - 1) / ((n : ℝ) - 2)) ≤ 1 / ((n : ℝ) - 2) by
+        simpa only [sub_sub, show (1 : ℝ) + 1 = 2 by norm_num] using
+          hlog_step hn1_pos_sub (by linarith only [hn2_pos_sub])]
   have hrem_prod : ((n : ℝ) - 3 / 2) * (1 / ((n : ℝ) - 1) + 1 / ((n : ℝ) - 2)) ≤
       2 + 1 / 2380 := by
     have hid : ((n : ℝ) - 3 / 2) * (1 / ((n : ℝ) - 1) + 1 / ((n : ℝ) - 2)) =
@@ -3483,7 +3464,7 @@ private theorem log_factorial_sub_two_lb {n : ℕ} (hn : 36 ≤ n) :
       field_simp [hn1_pos_sub.ne', hn2_pos_sub.ne']
       ring
     rw [hid]
-    have hden : (2380 : ℝ) ≤ 2 * ((n : ℝ) - 1) * ((n : ℝ) - 2) := by cast_nlinarith [hn]
+    have hden : (2380 : ℝ) ≤ 2 * ((n : ℝ) - 1) * ((n : ℝ) - 2) := by cast_nlinarith only [hn]
     linarith [one_div_le_one_div_of_le (by norm_num : (0 : ℝ) < 2380) hden]
   have hmul_le : ((n : ℝ) - 3 / 2) * (Real.log n - Real.log ((n - 2 : ℕ) : ℝ)) ≤
       2 + 1 / 2380 :=
@@ -3501,12 +3482,12 @@ private theorem sqrt_half_plus_inv_sq_bounds {n : ℕ} (hn : 36 ≤ n) :
     refine (Real.sqrt_le_iff).mpr ⟨by norm_num, ?_⟩
     dsimp only [rn]
     rw [div_le_iff₀ (by positivity)]
-    cast_nlinarith [hn]
+    cast_nlinarith only [hn]
   have hsqrt_gt_half : 1 / 2 < Real.sqrt rn := by
     refine (Real.lt_sqrt (by norm_num)).mpr ?_
     dsimp only [rn]
     rw [lt_div_iff₀ (by positivity)]
-    cast_nlinarith [hn]
+    cast_nlinarith only [hn]
   exact ⟨hsqrt_gt_half, hsqrt_le, by linarith, by linarith⟩
 
 private theorem permRect_subcase_2a {n k rcard : ℕ} (hn : 36 ≤ n) (hk2 : 2 * k ≤ n)
@@ -3540,13 +3521,14 @@ private theorem permRect_subcase_2a {n k rcard : ℕ} (hn : 36 ≤ n) (hk2 : 2 *
     have h2 : 2 * (n - 9) ^ 2 ≤ n ^ 2 + 1 := h1.trans hsub2a
     zify [show 9 ≤ n by omega] at h2
     have hn_z : (36 : ℤ) ≤ n := by omega
-    nlinarith
+    nlinarith only [h2, hn_z]
   have hα_ge_αn : αn ≤ α := by
     have hsq : (1 - α) ^ 2 ≤ rn := by
       rw [h1_sub_α, div_pow]
       dsimp only [rn]
       rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      cast_nlinarith [hsub2a]
+      have hsub2a' : 2 * m ^ 2 ≤ n ^ 2 + 1 := hsub2a
+      cast_nlinarith only [hsub2a']
     have hle_sqrt : 1 - α ≤ Real.sqrt rn := Real.le_sqrt_of_sq_le hsq
     dsimp only [αn]
     linarith
@@ -3556,7 +3538,7 @@ private theorem permRect_subcase_2a {n k rcard : ℕ} (hn : 36 ≤ n) (hk2 : 2 *
   have hk_ub := cert_stirling_ub_10 hk_ge_10
   have hm_ub := cert_stirling_ub_10 (by omega : 10 ≤ m)
   have hkm_prod : (k : ℝ) * m ≤ (n : ℝ) ^ 2 / 4 := by
-    nlinarith [sq_nonneg ((k : ℝ) - m)]
+    nlinarith only [hsum_km, sq_nonneg ((k : ℝ) - m)]
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
   have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr (by omega)
   have hhalf_logs : 1 / 2 * Real.log k + 1 / 2 * Real.log m ≤ Real.log (n / 2 : ℝ) := by
@@ -3651,7 +3633,8 @@ private theorem permRect_subcase_2b_k_fac_ub {n k : ℕ} (hn : 36 ≤ n) (hk2 : 
     by_contra hgt
     have hm_lt : (m : ℝ) < (7 / 10 : ℝ) * n := by linarith
     have hm_nn : (0 : ℝ) ≤ m := Nat.cast_nonneg m
-    cast_nlinarith [hsub2b, hm_lt, hm_nn]
+    have hsub2b' : n ^ 2 + 1 < 2 * m ^ 2 := hsub2b
+    cast_nlinarith only [hsub2b', hm_lt, hm_nn]
   have hkErr_ge : (39 / 20 : ℝ) < 1 / 2 * Real.log n - 3 / 5 + 19 / 20 := by
     real_log [cert_log_two_bounds.1, show (2 : ℝ) ^ 5 ≤ n by norm_num; cast_linarith [hn]]
   rcases k with _ | _ | _ | k'
@@ -3748,7 +3731,8 @@ private theorem permRect_subcase_2b {n k rcard : ℕ} (hn : 36 ≤ n) (hk2 : 2 *
       rw [h1_sub_α, div_pow]
       dsimp only [rn]
       rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      cast_nlinarith [hsub2b]
+      have hsub2b' : n ^ 2 + 1 < 2 * m ^ 2 := hsub2b
+      cast_nlinarith only [hsub2b']
     have hsqrt_le_1α : Real.sqrt rn ≤ 1 - α :=
       (Real.sqrt_le_iff).mpr ⟨by rw [h1_sub_α]; positivity, hsq⟩
     dsimp only [αn]
@@ -3761,7 +3745,8 @@ private theorem permRect_subcase_2b {n k rcard : ℕ} (hn : 36 ≤ n) (hk2 : 2 *
       dsimp only [X]
       rw [div_pow, div_le_div_iff₀ (by positivity) (by norm_num)]
       have hc_pos : (0 : ℝ) < (n ^ 2 + 1 : ℕ) := by positivity
-      cast_nlinarith [hsub2b, hc_pos]
+      have hsub2b' : n ^ 2 + 1 < 2 * m ^ 2 := hsub2b
+      cast_nlinarith only [hsub2b', hc_pos]
     have h1 : Real.sqrt (((n ^ 2 + 1 : ℕ) : ℝ) / 2) = Real.sqrt rn * n := by
       have hid : ((n ^ 2 + 1 : ℕ) : ℝ) / 2 = rn * (n : ℝ) ^ 2 := by
         dsimp only [rn]
@@ -3779,7 +3764,8 @@ private theorem permRect_subcase_2b {n k rcard : ℕ} (hn : 36 ≤ n) (hk2 : 2 *
     rw [h1_sub_α, div_pow, div_div_eq_mul_div,
       show (2 : ℝ) * ((m : ℝ) ^ 2 / (n : ℝ) ^ 2) = (2 * (m : ℝ) ^ 2) / (n : ℝ) ^ 2 by ring,
       div_le_div_iff₀ (by positivity) (by positivity)]
-    cast_nlinarith [sq_nonneg (m : ℝ)]
+    push_cast
+    nlinarith only [sq_nonneg (m : ℝ)]
   have hpsi_err : (m : ℝ) * ((1 / 2 * Real.log X + 1) / X) ≤ bErr * (1 - α) ^ 2 := by
     have hnum_le : 1 / 2 * Real.log X + 1 ≤ 1 / 2 * bErr := by
       dsimp only [bErr]
@@ -3901,7 +3887,7 @@ private theorem two_pow_half_gap_gt {n : ℕ} (hn : 36 ≤ n) (A : Finset (Fin (
   have hαn_ge : (19 / 65 : ℝ) ≤ αn := by
     have hsq : ((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2) ≤ (46 / 65 : ℝ) ^ 2 := by
       rw [div_le_iff₀ (by positivity)]
-      cast_nlinarith [hn]
+      cast_nlinarith only [hn]
     have hle_s : Real.sqrt (((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2)) ≤ 46 / 65 :=
       (Real.sqrt_le_iff).mpr ⟨by norm_num, hsq⟩
     dsimp only [αn]
@@ -3920,36 +3906,31 @@ private theorem two_pow_half_gap_gt {n : ℕ} (hn : 36 ≤ n) (A : Finset (Fin (
     Real.log_div hn_pos.ne' two_ne_zero
   have hrn_le_36 : ((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2) ≤ 1297 / 2592 := by
     rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-    cast_nlinarith [hn]
+    cast_nlinarith only [hn]
   have hlog_rn_le : Real.log (((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2)) ≤
       -11 / 16 + 1 / 1296 := by
     have h1 := log_half_plus_inv_sq_le (by omega : 1 ≤ n)
     have h2 : 1 / (n : ℝ) ^ 2 ≤ 1 / 1296 :=
-      one_div_le_one_div_of_le (by norm_num) (by cast_nlinarith [hn])
+      one_div_le_one_div_of_le (by norm_num) (by cast_nlinarith only [hn])
     linarith [cert_log_two_bounds.1]
   have hbErr_nonneg : 0 ≤ Real.log n - 11 / 32 + 2 := by
     have h2 : Real.log 2 ≤ Real.log n := Real.log_le_log (by norm_num) (by cast_linarith [hn])
     linarith [cert_log_two_bounds.1]
   set logHi : ℝ := 83 / 32 + (n : ℝ) / 36
   have hn_H : (157 / 260 : ℝ) * n < (n : ℝ) * Real.binEntropy αn := by
-    have := mul_lt_mul_of_pos_left hH_gt hn_pos
-    linarith
+    linarith [mul_lt_mul_of_pos_left hH_gt hn_pos]
   have hub2a_lin : -(n : ℝ) * Real.binEntropy αn + Real.log (n / 2 : ℝ) + 15 / 8 <
       -(157 / 260) * n + logHi - 11 / 16 + 15 / 8 := by
-    rw [hlog_n2]
-    linarith [cert_log_two_bounds.1]
+    rw [hlog_n2]; linarith [cert_log_two_bounds.1]
   have hF0_lin : (n : ℝ) * Real.log (((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2)) +
       (Real.log n - 11 / 32 + 2) <
       (-11 / 16 + 1 / 1296) * n + (logHi + 53 / 32) := by
-    have := mul_le_mul_of_nonneg_left hlog_rn_le hn_pos.le
-    linarith
+    linarith [mul_le_mul_of_nonneg_left hlog_rn_le hn_pos.le]
   have hFan_lin : -(n : ℝ) * Real.binEntropy αn +
       (((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2)) * (Real.log n - 11 / 32 + 2) <
       -(157 / 260) * n + (1297 / 2592) * (logHi + 53 / 32) := by
-    have hp1 : (((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2)) * (Real.log n - 11 / 32 + 2) ≤
-        (1297 / 2592) * (logHi + 53 / 32) :=
-      mul_le_mul hrn_le_36 (by linarith) hbErr_nonneg (by norm_num)
-    linarith
+    linarith [mul_le_mul hrn_le_36 (by linarith : Real.log n - 11 / 32 + 2 ≤ logHi + 53 / 32)
+      hbErr_nonneg (by norm_num)]
   have hmax_lt : max (-(n : ℝ) * Real.binEntropy αn + Real.log (n / 2 : ℝ) + 15 / 8)
       (max ((n : ℝ) * Real.log (((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2)) +
           (Real.log n - 11 / 32 + 2))
@@ -3958,27 +3939,20 @@ private theorem two_pow_half_gap_gt {n : ℕ} (hn : 36 ≤ n) (A : Finset (Fin (
         (1 / 2 * Real.log n - 3 / 5 + 19 / 20)) <
       -3 / 2 * logHi + (11 / 12 - 1 / 2380) - ((n : ℝ) / 2) * (52 / 75) := by
     apply max_lt
-    · refine hub2a_lin.trans_le ?_
-      dsimp only [logHi]
-      cast_linarith [hn]
+    · refine hub2a_lin.trans_le ?_; dsimp only [logHi]; cast_linarith only [hn]
     · have hm2 : max ((n : ℝ) * Real.log (((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2)) +
             (Real.log n - 11 / 32 + 2))
           (-(n : ℝ) * Real.binEntropy αn +
             (((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2)) * (Real.log n - 11 / 32 + 2)) <
-          -(157 / 260) * n + (1297 / 2592) * (logHi + 53 / 32) := by
-        apply max_lt _ hFan_lin
-        refine hF0_lin.trans_le ?_
-        dsimp only [logHi]
-        cast_linarith [hn]
+          -(157 / 260) * n + (1297 / 2592) * (logHi + 53 / 32) :=
+        max_lt (hF0_lin.trans_le (by dsimp only [logHi]; cast_linarith only [hn])) hFan_lin
       have hk_hi : 1 / 2 * Real.log n - 3 / 5 + 19 / 20 < 1 / 2 * logHi + 7 / 20 := by
-        linarith
+        linarith only [hlog_n_lt]
       dsimp only [logHi] at hm2 hk_hi ⊢
-      cast_linarith [hn, hm2, hk_hi]
-  have hfloor_le : ((n / 2 : ℕ) : ℝ) ≤ (n : ℝ) / 2 := by
-    have h2 : 2 * (n / 2) ≤ n := Nat.mul_div_le n 2
-    cast_linarith [h2]
+      cast_linarith only [hn, hm2, hk_hi]
   have hprod_le : ((n / 2 : ℕ) : ℝ) * Real.log 2 ≤ ((n : ℝ) / 2) * (52 / 75) :=
-    mul_le_mul hfloor_le cert_log_two_bounds.2.le (Real.log_nonneg (by norm_num)) (by positivity)
+    mul_le_mul (by cast_linarith only [Nat.mul_div_le n 2]) cert_log_two_bounds.2.le
+      (Real.log_nonneg (by norm_num)) (by positivity)
   linarith [cert_half_log_two_pi]
 
 private theorem exists_permMatrix_rect_cover_of_outDegOneHam {n s : ℕ} (hn : 2 ≤ n)
@@ -3992,7 +3966,7 @@ private theorem exists_permMatrix_rect_cover_of_outDegOneHam {n s : ℕ} (hn : 2
       {x | outDegOneHamMatrix n x = true}.ncard ≤ ∑ r : Fin t, (R' r).ncard := by
   have hrej := exists_not_accepts_of_outDegOneHam hn hcomp
   obtain ⟨t, A, R, ht_le, hA_card, hrect, hsub_P, hcover⟩ :=
-    exists_exactHalf_rect_cover_of_isReadOne (by nlinarith : 2 ≤ n * n) P hread hrej
+    exists_exactHalf_rect_cover_of_isReadOne (le_trans hn (Nat.le_mul_self n)) P hread hrej
   have hW_eq : {x | P.Accepts x} = {x | outDegOneHamMatrix n x = true} := Set.ext hcomp
   rw [hW_eq] at hsub_P hcover
   refine ⟨t, A, fun r => flipLastZero hn '' R r, ht_le, hA_card,
@@ -4054,20 +4028,11 @@ private theorem bregman_asymp_dist_alpha {n : ℕ} (hn : 1 ≤ n) :
     exact sub_nonneg.mpr (Real.sqrt_le_sqrt (by linarith))
   rw [abs_sub_comm, abs_of_nonneg hnonneg, hdiff_eq]
   have hsq : 1 / 2 + 1 / (2 * (n : ℝ) ^ 2) ≤ (Real.sqrt (1 / 2) + 1 / (n : ℝ)) ^ 2 := by
-    have hs2 : (Real.sqrt (1 / 2)) ^ 2 = 1 / 2 := Real.sq_sqrt (by norm_num)
+    rw [add_sq, Real.sq_sqrt (by norm_num), one_div_pow]
     have hpos_s : 0 ≤ 2 * Real.sqrt (1 / 2) * (1 / (n : ℝ)) := by positivity
-    have hexpand : (Real.sqrt (1 / 2) + 1 / (n : ℝ)) ^ 2 =
-        (Real.sqrt (1 / 2)) ^ 2 + 2 * Real.sqrt (1 / 2) * (1 / (n : ℝ)) +
-          1 / (n : ℝ) ^ 2 := by ring
-    have hhalf_le : 1 / (2 * (n : ℝ) ^ 2) ≤ 1 / (n : ℝ) ^ 2 := by
-      have : (0 : ℝ) ≤ 1 / (2 * (n : ℝ) ^ 2) := by positivity
-      have hid2 : 1 / (n : ℝ) ^ 2 = 2 * (1 / (2 * (n : ℝ) ^ 2)) := by ring
-      linarith
-    rw [hexpand, hs2]
-    linarith
-  have h1 : Real.sqrt (1 / 2 + 1 / (2 * (n : ℝ) ^ 2)) ≤ Real.sqrt (1 / 2) + 1 / (n : ℝ) :=
-    (Real.sqrt_le_iff).mpr ⟨by positivity, hsq⟩
-  linarith
+    have hpos_t : (0 : ℝ) ≤ 1 / (2 * (n : ℝ) ^ 2) := by positivity
+    linarith [show 1 / (n : ℝ) ^ 2 = 2 * (1 / (2 * (n : ℝ) ^ 2)) by ring]
+  linarith [(Real.sqrt_le_iff).mpr ⟨by positivity, hsq⟩]
 
 private theorem bregman_asymp_gap_ge {n : ℕ} {η : ℝ} (hn : 36 ≤ n) (hη_pos : 0 < η)
     (hη_ub : η ≤ (Real.log 2 - Real.binEntropy (1 - 1 / Real.sqrt 2)) / 2)
@@ -4095,14 +4060,14 @@ private theorem bregman_asymp_gap_ge {n : ℕ} {η : ℝ} (hn : 36 ≤ n) (hη_p
   have hlog_rn_ub := log_half_plus_inv_sq_le (by omega : 1 ≤ n)
   have hrn_le_1 : ((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2) ≤ 1 := by
     rw [div_le_one (by positivity)]
-    cast_nlinarith [hn]
-  have hlog_n_nonneg : 0 ≤ Real.log n := Real.log_nonneg (by cast_linarith [hn])
-  have hbErr_pos : 0 ≤ Real.log n - 11 / 32 + 2 := by linarith
+    cast_nlinarith only [hn]
+  have hlog_n_nonneg : 0 ≤ Real.log n := Real.log_nonneg (by cast_linarith only [hn])
+  have hbErr_pos : 0 ≤ Real.log n - 11 / 32 + 2 := by linarith only [hlog_n_nonneg]
   have hlog_n2 : Real.log (n / 2 : ℝ) = Real.log n - Real.log 2 :=
     Real.log_div hn_pos.ne' two_ne_zero
   have h1n_le : (n : ℝ) * (1 / (n : ℝ) ^ 2) ≤ 1 := by
     rw [mul_one_div, div_le_one (by positivity)]
-    cast_nlinarith [hn]
+    cast_nlinarith only [hn]
   have hn_Hclose : (n : ℝ) * (Real.binEntropy αs - η) < (n : ℝ) * Real.binEntropy αn :=
     mul_lt_mul_of_pos_left hH_close hn_pos
   have hn_logrn : (n : ℝ) * Real.log (((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2)) ≤
@@ -4143,19 +4108,11 @@ private theorem exists_bregman_asymp_threshold {ε : ℝ} (hε : 0 < ε) :
           Real.binEntropy (1 - Real.sqrt (((n ^ 2 + 1 : ℕ) : ℝ) / (2 * (n : ℝ) ^ 2))) ∧
         60 * Real.sqrt n < η * n := by
   set αs : ℝ := 1 - 1 / Real.sqrt 2
-  have hαs_ne_half : αs ≠ 2⁻¹ := by
-    intro h
-    have h1 : 1 / Real.sqrt 2 = (1 / 2 : ℝ) := by
-      dsimp only [αs] at h
-      linarith
-    have h2 : Real.sqrt 2 = 2 := by
-      field_simp at h1
-      linarith
-    have h3 : (Real.sqrt 2) ^ 2 = 4 := by
-      rw [h2]
-      norm_num
-    rw [Real.sq_sqrt (by norm_num)] at h3
-    norm_num at h3
+  have hαs_ne_half : αs ≠ 2⁻¹ := fun h => by
+    have h1 : 1 / Real.sqrt 2 = (1 / 2 : ℝ) := by dsimp only [αs] at h; linarith
+    have h2 : Real.sqrt 2 = 2 := by field_simp at h1; linarith
+    have h3 := congrArg (· ^ 2) h2
+    rw [Real.sq_sqrt (by norm_num)] at h3; norm_num at h3
   have hH_lt_log2 : Real.binEntropy αs < Real.log 2 :=
     Real.binEntropy_lt_log_two.mpr hαs_ne_half
   have hlog2_pos : 0 < Real.log 2 := Real.log_pos one_lt_two
@@ -4231,9 +4188,21 @@ private theorem eventually_bregman_wireCount_outDegOneHam {ε : ℝ} (hε : 0 < 
   have hfac_le : ((n - 2).factorial : ℝ) ≤ (P.wireCount : ℝ) * ((R' r_max).ncard : ℝ) := by
     exact_mod_cast (factorial_sub_two_le_ncard_outDegOneHam (by omega)).trans
       (hW_le_mul.trans (Nat.mul_le_mul_right _ ht_le))
-  have := Nat.factorial_pos (n - 2)
-  have : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-  real_log [hfac_le, hgap_asymp]
+  have h1 : Real.log ((n - 2).factorial : ℝ) ≤
+      Real.log (P.wireCount : ℝ) + Real.log ((R' r_max).ncard : ℝ) := by
+    rw [← Real.log_mul hpw_pos.ne' (Nat.cast_pos.mpr hrmax_pos).ne']
+    exact Real.log_le_log (Nat.cast_pos.mpr (Nat.factorial_pos (n - 2))) hfac_le
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  have hmul : (Real.binEntropy (1 - 1 / Real.sqrt 2) / Real.log 2 - ε) * n * Real.log 2 ≤
+      Real.log (P.wireCount : ℝ) := by
+    have hsub_le : (Real.binEntropy (1 - 1 / Real.sqrt 2) - ε * Real.log 2) * n ≤
+        (Real.binEntropy (1 - 1 / Real.sqrt 2) - 2 * η) * n :=
+      mul_le_mul_of_nonneg_right (by linarith only [hη_eps]) (Nat.cast_nonneg n)
+    calc _ = (Real.binEntropy (1 - 1 / Real.sqrt 2) - ε * Real.log 2) * n := by
+          field_simp [hlog2.ne']
+      _ ≤ _ := hsub_le.trans (by linarith only [h1, hgap_asymp])
+  rw [Real.rpow_def_of_pos two_pos]
+  exact (Real.exp_le_exp.mpr (by linarith only [hmul])).trans_eq (Real.exp_log hpw_pos)
 
 end BregmanMincSeparation
 
