@@ -55,24 +55,29 @@ embed with constant weight `1` (`WeightedPRG.ofGenerator`).
    (`Matrix.richardsonRight_layered_zero_last_eq_sum`), and a `d`-level Boolean-cube Cayley
    expander tower `CayleyTower n₀ m d` (`cubeCayley`) transforms any base
    `WeightedPRG (BitString s₀) Bool L` with error `δ₀` satisfying `4 * L * δ₀ ≤ (2 * (L + 1))⁻¹`
-   and weight bound `W_∞ ≥ 1` into a concrete `WeightedPRG.richardsonINW` fooling all width-`w`
-   length-`L` read-once branching programs within `2 ^ (-t)` (in full row-`ℓ₁` norm and acceptance
-   probability), with `L₁` weight at most `(2 * (L + 1)) ^ k * W_∞ ^ k` (`poly(L, 2 ^ t)` for
-   `W_∞ = 1`) and additive seed overhead `O((t + log(L w) + log(s₀ + 1)) * log(k + 1))` where
-   `k = ⌈(t + 1) / log₂(2(L + 1))⌉`.
-3. **Unconditional Nisan + Richardson–INW WPRG (`nisanBaseWPRG`, `exists_nisanRichardson_wprg`):**
-   Instantiating the base generator with `nisanBaseWPRG` (truncated
-   `Cslib.Crypto.PRG.Nisan.bitGenerator`) and a small-bias `CayleyTower` yields an unconditional
+   and pointwise weight bound `W_∞ = 2 ^ bW` into a concrete `WeightedPRG.richardsonINW` fooling
+   all width-`w` length-`L` read-once branching programs within `2 ^ (-t)` (in full row-`ℓ₁` norm
+   and acceptance probability), with `L₁` weight at most `(2 * (L + 1)) ^ k * W_∞ ^ k`
+   (`poly(L, 2 ^ t)` for `bW = 0`) and additive seed overhead
+   `O((t + k * bW + log(L w) + log(s₀ + 1)) * log(k + 1))` where
+   `k = (t + 1) / Nat.log2 (2 * (L + 1)) + 1` (reducing to
+   `O((t + log(L w) + log(s₀ + 1)) * log(k + 1))` when `bW = 0`).
+3. **Algebraic/non-uniform Nisan + Richardson–INW WPRG core (`nisanBaseWPRG`,
+   `exists_nisanRichardson_wprg`):**
+   This module formalizes only the algebraic/non-uniform finite-function core (not the full
+   logspace-uniform `MultiTapeTM` evaluation theorems of `[CohenDoronRenardSberloTaShma2021]`
+   Theorem 2 / Corollaries 15–16; deterministic space-bounded evaluation of the AGHP expander tower
+   and WPRG weights is tracked in `#13351`). Instantiating the base generator with `nisanBaseWPRG`
+   (truncated `Cslib.Crypto.PRG.Nisan.bitGenerator`) and a small-bias `CayleyTower` yields a
    concrete `WeightedPRG.richardsonINW` for all length-`L` width-`w` Boolean ROBPs with error
    `2 ^ (-t)`, `L₁` weight at most `(2 * (L + 1)) ^ k` (`poly(L, 2 ^ t)`, polynomial in `L` when
    `t = O(log L)`), and seed length
-   `O(log L * log(L w) + (t + log(L w)) * log(k + 1))`, breaking Nisan's multiplicative
-   `log L * t` error term in the small-error regime. This formalizes the Richardson-iteration
-   WPRG error-reduction paradigm of [BravermanCohenGarg2020], [ChattopadhyayLiao2020],
-   [CohenDoronRenardSberloTaShma2021], [PyneVadhan2021], [Hoza2021], and [Hoza2022]
-   with AGHP small-bias Cayley expanders ([AlonGoldreichHastadPeralta1992]; deterministic
-   space-bounded `MultiTapeTM` evaluation of the expander tower and WPRG weights is not formalized
-   here).
+   `O(log L * log(L w) + (t + log(L w)) * log(k + 1))`, asymptotically improving on Nisan's
+   multiplicative `log L * t` error term in the regime `log L ≪ t` with `log t = o(log L)`
+   (e.g., `t = (log L) ^ c` for `c > 1`). The algebraic construction follows the
+   Richardson-iteration WPRG error-reduction paradigm of [BravermanCohenGarg2020],
+   [ChattopadhyayLiao2020], [CohenDoronRenardSberloTaShma2021], [PyneVadhan2021], [Hoza2021], and
+   [Hoza2022] with AGHP small-bias Cayley expanders ([AlonGoldreichHastadPeralta1992]).
 
 ## Main definitions
 
@@ -88,10 +93,12 @@ embed with constant weight `1` (`WeightedPRG.ofGenerator`).
   of all subinterval transition matrices.
 * `Cslib.Crypto.PRG.WeightedPRG.sum_abs_intervalMatrix_richardsonINW_sub_le`: exact combined
   Richardson-truncation + INW-mixing error bound and `L₁`-weight bound.
-* `Cslib.Crypto.PRG.exists_richardsonINW_error_reduction`: black-box Richardson–INW WPRG error
-  reduction with explicit seed-length and `L₁`-weight bounds.
-* `Cslib.Crypto.PRG.exists_nisanRichardson_wprg`: unconditional WPRG beating Nisan's error
-  dependence via `Nisan.bitGenerator` + Richardson–INW.
+* `Cslib.Crypto.PRG.exists_richardsonINW_error_reduction`: algebraic/non-uniform black-box
+  Richardson–INW WPRG error-reduction step with explicit seed-length and `L₁`-weight bounds
+  (logspace-uniform evaluation tracked in `#13351`).
+* `Cslib.Crypto.PRG.exists_nisanRichardson_wprg`: algebraic/non-uniform Nisan + Richardson–INW
+  WPRG core with explicit seed-length and `L₁`-weight bounds (logspace-uniform evaluation tracked
+  in `#13351`).
 
 ## References
 
@@ -1834,7 +1841,7 @@ theorem WeightedPRG.l1Weight_richardsonINW_le {s₀ L k m d : ℕ}
 
 end RichardsonWPRG
 
-/-! ### Black-box error reduction and unconditional Nisan–Richardson WPRG -/
+/-! ### Black-box error reduction and algebraic Nisan–Richardson WPRG -/
 
 section Headlines
 
@@ -1969,7 +1976,10 @@ private theorem cayley_tower_error_le {s₀ L w t bW k d : ℕ} {S : Type} [Fint
           inv_mul_cancel₀ (by positivity), one_mul]
     _ ≤ ((2 : ℝ) ^ (t + 1))⁻¹ * (2 : ℝ) ^ M := mul_le_mul_of_nonneg_left hle_M (by positivity)
 
-/-- **Black-box Richardson–INW WPRG error reduction**:
+/-- Algebraic / non-uniform finite-function step for black-box Richardson–INW WPRG error reduction
+(this does not formalize logspace-uniform `MultiTapeTM` evaluation as in
+`[CohenDoronRenardSberloTaShma2021]` Theorem 2 / Lemma 13; uniform evaluation is tracked in
+`#13351`):
 given any base `WeightedPRG (BitString s₀) Bool L` (`L ≥ 1`) with pointwise weight bound
 `Winf = 2 ^ bW` (`bW : ℕ`) that fools all width-`w` length-`L` Boolean ROBPs with error `δ₀`
 satisfying `4 * L * δ₀ ≤ (2 * (L + 1))⁻¹`, for every target error exponent `t ≥ 1`, choosing
@@ -1981,10 +1991,10 @@ there exists a small-bias `CayleyTower` `τ` such that the concrete Richardson�
 2. has `L₁` weight norm at most `(2 * (L + 1)) ^ k * (2 ^ bW) ^ k` (`poly(L, 2 ^ t)` for `bW = 0`);
 3. has seed-space cardinality at most `2 ^ (s₀ + k * Nat.clog 2 (L + 1) + 2 + 2 * m * d)` with
    explicitly bounded `m = 2 * (t + k * (Nat.clog 2 (L + 1) + bW + 1) + d + Nat.clog 2 (w + 1) +
-   Nat.clog 2 (s₀ + 4) + 6)` — additive in `t` up to the `log(k + 1)` factor.
+   Nat.clog 2 (s₀ + 4) + 6)` — additive in `t` up to the `log(k + 1)` factor when `bW = 0`.
 
-Existence of `τ` uses AGHP powering fields; deterministic space-bounded
-`MultiTapeTM` evaluation of `τ` and `W` is not formalized here. -/
+Existence of `τ` uses AGHP powering fields; deterministic space-bounded `MultiTapeTM` evaluation
+of `τ` and `W` is tracked in `#13351`. -/
 theorem exists_richardsonINW_error_reduction {s₀ L w t bW : ℕ}
     (hL : 1 ≤ L) (ht : 1 ≤ t)
     (base : WeightedPRG (BitString s₀) Bool L) {δ₀ : ℝ}
@@ -2152,7 +2162,9 @@ def nisanBaseWPRG (L w : ℕ) :
               (Equiv.refl Bool)).trans (bitSplitEquiv (n₀ + n₀ - 1) n₀)
   (WeightedPRG.ofGenerator fun z i => Nisan.bitGenerator n₀ r z (Fin.castLE hLL' i)).reindex eSeed
 
-/-- **Unconditional Nisan + Richardson–INW WPRG for Boolean ROBPs**:
+/-- Algebraic / non-uniform finite-function core of the Nisan + Richardson–INW WPRG for Boolean
+ROBPs (this does not formalize logspace-uniform `MultiTapeTM` evaluation as in
+`[CohenDoronRenardSberloTaShma2021]` Corollaries 15–16; uniform evaluation is tracked in `#13351`):
 for every length `L ≥ 1`, width `w`, and error exponent `t ≥ 1`, instantiating
 `exists_richardsonINW_error_reduction` with `nisanBaseWPRG L w` yields a small-bias
 `CayleyTower` `τ` such that the concrete Richardson–INW generator
@@ -2166,10 +2178,14 @@ probability and full `[0, L)` row-`ℓ₁` transition-matrix norm), with:
 * total seed-space size `≤ 2 ^ (s₀ + k * Nat.clog 2 (L + 1) + 2 + 2 * m * d)`, where
   `d = Nat.clog 2 k` and `m = O(t + log(L w) + log(s₀ + 1))`.
 
-In the intermediate regime `log L ≪ t ≪ L / log L` (or fixed error `t` with growing `L`),
-this strictly beats Nisan's multiplicative `log L * t`
-seed-length term. Existence of `τ` uses AGHP powering fields; deterministic space-bounded
-`MultiTapeTM` evaluation of `τ` and `W` is not formalized here. -/
+When `log L ≪ t` and `log t = o(log L)` (for example `t = (log L) ^ c` with `c > 1`, so
+`d = ⌈log₂ k⌉ = o(log L)`), the resulting seed length
+`O(log L * log(L w) + (t + log(L w)) * log(k + 1))` asymptotically improves on Nisan's
+multiplicative `O(log L * t)` error term. (When `t = L ^ Ω(1)`, `d = Ω(log L)` and
+`2 * m * d = Ω(t * log L)`; for fixed `t` with growing `L`, the base Nisan seed
+`s₀ = Θ(log L * log(L w)) = Ω((log L)²)` already dominates `log L * t`.) Existence of `τ` uses
+AGHP powering fields; deterministic space-bounded `MultiTapeTM` evaluation of `τ` and `W` is
+tracked in `#13351`. -/
 theorem exists_nisanRichardson_wprg {L w t : ℕ} (hL : 1 ≤ L) (ht : 1 ≤ t) :
     let r := Nat.clog 2 L
     let a := Nat.clog 2 w

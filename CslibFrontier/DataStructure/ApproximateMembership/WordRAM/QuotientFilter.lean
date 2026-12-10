@@ -88,6 +88,7 @@ public section
 namespace Cslib.DataStructure.ApproximateMembership.QuotientFilter
 
 open Cslib.WordRAM Cslib.DataStructure.WordRAM.Randomized Cslib.Probability
+open Cslib.DataStructure.SeedCoupled (LatentState StepOutcome SeqOutcome)
 open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.DataStructure.Dictionary.WordRAM.LinearProbing
 open scoped ENNReal BigOperators Finset
@@ -336,7 +337,7 @@ theorem initSetup_exec {U base w w₀ n k : ℕ}
     (hx₁ : x₁.Bounded w) (hb : x₁.regs (qfReg 0) = base)
     (hfr : x₁.regs (qfReg 240) = base + space w w₀ n k)
     (hzero : ∀ a ∈ (Block.mk base (space w w₀ n k)).footprint, x₁.mem a = 0) :
-    ∃ ν₀ : PMF (LatentState (FilterSeed w₀ n) rQF),
+    ∃ ν₀ : PMF (LatentState (FilterSeed w₀ n) (Data rQF)),
       ExecCodeDist w (initSetup w w₀ n) x₁ (ν₀.map LatentState.data) (setupSteps w₀ n) ∧
       (ν₀.map LatentState.latent = filterSeedLaw w₀ n ∧
         ∀ t ∈ ν₀.support, Rep U w base w₀ n k t.latent ∅ t.data) ∧
@@ -400,7 +401,7 @@ theorem initSetup_exec {U base w w₀ n k : ℕ}
         (hmem_out a (Or.inr hle)).trans
           (hzero a (Block.mem_footprint.mpr ⟨by wram_omega [hle], hlt⟩))]
       exact filterInv_empty n _ _
-  let ν₀ : PMF (LatentState (FilterSeed w₀ n) rQF) :=
+  let ν₀ : PMF (LatentState (FilterSeed w₀ n) (Data rQF)) :=
     (sampleSeedsComp base w w₀ n x₂).eval.map fun z => ⟨extractFilterSeed base w w₀ n z.1.mem, z.1⟩
   refine ⟨ν₀, ?_, ⟨by rw [PMF.map_comp]; exact map_extractFilterSeed_eval_sampleSeedsComp ..,
       fun t ht => ?_⟩, fun t ht => ?_⟩
@@ -629,14 +630,14 @@ private theorem steps_exec_aux {U base w w₀ n k : ℕ}
     (hfit_space : Fits w (base + space w w₀ n k))
     {ε : ℝ≥0∞}
     (prefOps remOps : List (Op U))
-    (ν : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) rQF))
+    (ν : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)))
     (hS : #(activeSet prefOps) ≤ n)
     (hv : ValidOpSeqFrom n (activeSet prefOps) remOps)
     (hseed : ν.map SeqOutcome.latent = filterSeedLaw w₀ n)
     (hsupp : ∀ t ∈ ν.support,
       t.transcript = simTranscript U w₀ n k t.latent ∅ prefOps ∧
       Rep U w base w₀ n k t.latent (activeSet prefOps) t.data) :
-    ∃ (ν_final : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) rQF)) (T_ops : ℝ≥0∞),
+    ∃ (ν_final : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF))) (T_ops : ℝ≥0∞),
       ExecSteps (subroutineCode w w₀ n k) (spec U n ε)
         (FilterSeed w₀ n) w base (space w w₀ n k) encode decode remOps ν ν_final T_ops ∧
       ν_final.map SeqOutcome.latent = filterSeedLaw w₀ n ∧
@@ -652,15 +653,15 @@ private theorem steps_exec_aux {U base w w₀ n k : ℕ}
     classical
     set S := activeSet prefOps
     obtain ⟨ho_valid, hos_valid⟩ := hv
-    have hstep (t : SeqOutcome (FilterSeed w₀ n) (@Result U) rQF) (ht : t ∈ ν.support) :=
+    have hstep (t : SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)) (ht : t ∈ ν.support) :=
       let ⟨hrep_p, h1_p, h247_p, _⟩ := prepare_rep hw₀_pos hw hU o (hsupp t ht).2
       opCode_execWithin hw₀_pos hw hU hfit_space hS ho_valid hrep_p h1_p h247_p
-    let nextData (t : SeqOutcome (FilterSeed w₀ n) (@Result U) rQF) : Data rQF :=
+    let nextData (t : SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)) : Data rQF :=
       if ht : t ∈ ν.support then Classical.choose (hstep t ht) else t.data
-    let μ_step (t : SeqOutcome (FilterSeed w₀ n) (@Result U) rQF) :
-        PMF (StepOutcome (FilterSeed w₀ n) (Result o) rQF) :=
+    let μ_step (t : SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)) :
+        PMF (StepOutcome (FilterSeed w₀ n) (Result o) (Data rQF)) :=
       PMF.pure ⟨t.latent, nextData t, simResult U w₀ n k t.latent S o⟩
-    let T_step (t : SeqOutcome (FilterSeed w₀ n) (@Result U) rQF) : ℝ≥0∞ :=
+    let T_step (t : SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)) : ℝ≥0∞ :=
       (opStepBound (seedClusterBound U w₀ n S (opKey o) t.latent.1) : ℝ≥0∞)
     let ν₁ := ν.bind fun t => (μ_step t).map (t.appendStep o)
     have hact : activeSet (prefOps ++ [o]) = stepSet S o := by
@@ -734,7 +735,7 @@ private theorem steps_exec_aux {U base w w₀ n k : ℕ}
   setup_exec hx₁ hb hfr _ hz :=
     initSetup_exec hw₀_pos hw hfit_space hx₁ hb hfr hz
   steps_exec ops ν₀ hv hinv := by
-    let ν_seq : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) rQF) :=
+    let ν_seq : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)) :=
       ν₀.map SeqOutcome.ofLatentState
     have hseed_seq : ν_seq.map SeqOutcome.latent = filterSeedLaw w₀ n := by
       dsimp only [ν_seq]

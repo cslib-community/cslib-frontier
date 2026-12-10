@@ -17,6 +17,7 @@ open Cslib Cslib.WordRAM Cslib.WordRAM.Resizable Cslib.Probability
 open Cslib.DataStructure
 open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.WordRAM.Resizable.Randomized
+open Cslib.DataStructure.SeedCoupled (LatentState SeqOutcome)
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
@@ -161,12 +162,12 @@ space, `O(1)` amortized instruction bound, and exact query outputs (`some (2 ^ 6
 theorem test_seq_expected_amortized_lifecycle :
     let C := obliviousImpl (U := 64) (V := 2 ^ 64) (w := 64) (base := 100)
       (by decide) (by decide) (by decide) (by decide) le_rfl
-    ∃ (ν₀ : PMF (LatentRState (LatentSeed 64) rResize))
-      (ν_final : PMF (SeqROutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) rResize))
+    ∃ (ν₀ : PMF (LatentState (LatentSeed 64) (RData rResize)))
+      (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) (RData rResize)))
       (T_ops : ℝ≥0∞),
       ExecRCodeDist 64 (initCode 64 (2 ^ 64) 64) testInitState
-        (ν₀.map LatentRState.data) initSteps 108 ∧
-      C.Steps lifecycleOps (ν₀.map SeqROutcome.ofLatentRState) ν_final T_ops ∧
+        (ν₀.map LatentState.data) initSteps 108 ∧
+      C.Steps lifecycleOps (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
       (∀ t ∈ ν_final.support,
         t.data.Bounded 64 ∧
         t.data.frontier ≤ 100 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64 0 ∧
@@ -216,15 +217,15 @@ instantiation check on `lifecycleOps`. -/
 theorem test_standard_and_program_lifecycle :
     let C_std := obliviousImplStandard (U := 64) (V := 2 ^ 64) (w := 64) (base := 100)
       (by decide) (by decide) (by decide) (by decide) le_rfl
-    (∃ (ν₀ : PMF (LatentRState (LatentSeed 64) rResize))
-       (ν_final : PMF (SeqROutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) rResize))
+    (∃ (ν₀ : PMF (LatentState (LatentSeed 64) (RData rResize)))
+       (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) (RData rResize)))
        (T_ops : ℝ≥0∞),
-       C_std.Steps lifecycleOps (ν₀.map SeqROutcome.ofLatentRState) ν_final T_ops) ∧
-    (∃ (ν₀ : PMF (LatentRState (LatentSeed 64) rResize))
-       (ν_final : PMF (SeqROutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) rResize))
+       C_std.Steps lifecycleOps (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops) ∧
+    (∃ (ν₀ : PMF (LatentState (LatentSeed 64) (RData rResize)))
+       (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) (RData rResize)))
        (T_prog : ℝ≥0∞),
        C_std.ProgramSteps ((subroutineCodeStandard 64 (2 ^ 64) 64).opProg mOutTag) mOutTag
-         lifecycleOps (ν₀.map SeqROutcome.ofLatentRState) ν_final T_prog) := by
+         lifecycleOps (ν₀.map SeqOutcome.ofLatentState) ν_final T_prog) := by
   intro C_std
   have hv_seq :
       ((Dynamic.spec 64 (2 ^ 64) 64).toObliviousSequenceSpec (Dictionary.empty 64)).ValidOpSeq
@@ -253,13 +254,13 @@ for `[.query k0]` on any distribution `ν_final` satisfying `Contract` after `[.
 because `prepare` sets `mOutTag := 0` (`resizableDecode` decodes `none`) whereas `Contract`
 requires `some 42`. -/
 theorem test_halt_stub_rejected
-    (ν : PMF (SeqROutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) rResize))
-    (ν_final : PMF (SeqROutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) rResize))
+    (ν : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) (RData rResize)))
+    (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64)) (RData rResize)))
     (T_prog : ℝ≥0∞)
     (ht_tr : ∀ t ∈ ν.support, t.transcript = [⟨.insert k0 42, ()⟩])
     (hcontract :
       ((Dynamic.spec 64 (2 ^ 64) 64).toObliviousSequenceSpec (Dictionary.empty 64)).Contract
-        [.insert k0 42, .query k0] (ν_final.map SeqROutcome.transcript)) :
+        [.insert k0 42, .query k0] (ν_final.map SeqOutcome.transcript)) :
     ¬ExecProgramSteps (subroutineCode 64 (2 ^ 64) 64)
       ((Dynamic.spec 64 (2 ^ 64) 64).toObliviousSequenceSpec (Dictionary.empty 64))
       (LatentSeed 64) 64 100 (epochSpaceBound 64 (2 ^ 64) 64) (epochPeakSpaceBound 64 (2 ^ 64) 64)

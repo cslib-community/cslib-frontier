@@ -9,9 +9,12 @@ module
 
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Converse
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.ReachabilityClosure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Tactic.LogSpace
 
 /-! Concrete `FO(TC) = NL` clients: reachability, non-reachability, positive-closure normalization,
-and halted-register step-formula boundaries. -/
+halted-register step-formula boundaries, and direct `reflTransGen_mem_NL` boundary checks. -/
 
 set_option linter.privateModule false
 
@@ -53,7 +56,8 @@ private theorem realize_reach (M : Ordered.Structure G) :
     M ∈ Reach ↔ reach.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim := by
   have hedge : ∀ us vs : Fin 1 → Fin M.size,
       edgeBody.Realize TC.interpretation ScopedEnv.empty (Sum.elim Empty.elim (TC.pair us vs)) ↔
-        Structure.RelMap (L := G) Rel.edge ![us 0, vs 0] := fun us vs => by
+        Structure.RelMap (L := G) Rel.edge ![us 0, vs 0] := by
+    intro us vs
     simp only [edgeBody, Operator.Formula.realize_ofFO, Formula.realize_rel₂, LHom.map_onRelation]
     rfl
   rw [reach, TC.realize_tc_pair]
@@ -97,5 +101,37 @@ example {k : ℕ} {State : Type} [Fintype State]
   rintro (⟨_, h⟩ | ⟨q, _, _, _, _, hc, _⟩)
   · exact hxy (funext fun i => Fin.ext (congrFun h i).symm)
   · exact Option.some_ne_none q (stateCode_injective (hc.symm.trans hx))
+
+/-! ### Direct `reflTransGen_mem_NL` boundary and client checks -/
+
+/-- `reflTransGen_mem_NL` directly closes `NL` under polynomial-domain reachability; checking the
+successor-step relation on `{0, …, n - 1}` yields `0`-to-`n - 1` reachability in `NL`. -/
+example :
+    {n : ℕ | 0 < n ∧ n - 1 < n ∧
+      Relation.ReflTransGen
+        (fun u v => u < n ∧ v < n ∧ (n, u, v) ∈ {p : ℕ × ℕ × ℕ | p.2.1 + 1 = p.2.2})
+        0 (n - 1)} ∈ NL Turing.MultiTapeTM.encUnary :=
+  reflTransGen_mem_NL .id (.const 0) (by logspace)
+    (L_subset_NL ⟨fun p => decide (p.2.1 + 1 = p.2.2), by logspace, fun _ => by simp⟩)
+
+/-- Boundary checks on `reflTransGen_mem_NL`'s target predicate: empty domain `n = 0` fails,
+singleton `n = 1` holds by reflexivity (`s = t = 0`), and `n = 3` holds via `0 → 1 → 2`. -/
+example :
+    0 ∉ {n : ℕ | 0 < n ∧ n - 1 < n ∧
+      Relation.ReflTransGen
+        (fun u v => u < n ∧ v < n ∧ (n, u, v) ∈ {p : ℕ × ℕ × ℕ | p.2.1 + 1 = p.2.2})
+        0 (n - 1)} ∧
+    1 ∈ {n : ℕ | 0 < n ∧ n - 1 < n ∧
+      Relation.ReflTransGen
+        (fun u v => u < n ∧ v < n ∧ (n, u, v) ∈ {p : ℕ × ℕ × ℕ | p.2.1 + 1 = p.2.2})
+        0 (n - 1)} ∧
+    3 ∈ {n : ℕ | 0 < n ∧ n - 1 < n ∧
+      Relation.ReflTransGen
+        (fun u v => u < n ∧ v < n ∧ (n, u, v) ∈ {p : ℕ × ℕ × ℕ | p.2.1 + 1 = p.2.2})
+        0 (n - 1)} :=
+  ⟨fun h => Nat.not_lt_zero 0 h.1, ⟨Nat.zero_lt_one, Nat.zero_lt_one, .refl⟩,
+    ⟨by decide, by decide,
+      (Relation.ReflTransGen.single ⟨by decide, by decide, rfl⟩).tail
+        ⟨by decide, by decide, rfl⟩⟩⟩
 
 end CslibFrontierTests.TransitiveClosureNL

@@ -11,7 +11,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
@@ -237,15 +237,11 @@ theorem twoSidedGeometric_apply_le (h0 : 0 < α) (h1 : α < 1) {Δ : ℝ} (z d :
       ENNReal.ofReal (Real.exp (Δ * Real.log α⁻¹)) * twoSidedGeometric α h0.le h1 (z + d) := by
   rw [twoSidedGeometric_apply, twoSidedGeometric_apply, ← ENNReal.ofReal_mul (Real.exp_pos _).le]
   refine ENNReal.ofReal_le_ofReal ?_
-  have hC : 0 ≤ (1 - α) / (1 + α) := div_nonneg (by linarith) (by linarith)
-  have hpow (n : ℕ) : α ^ n = Real.exp (n * Real.log α) := by
-    rw [Real.exp_natCast_mul, Real.exp_log h0]
-  rw [hpow, hpow, mul_left_comm, ← Real.exp_add]
-  refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) hC
-  rw [Real.log_inv]
-  have hlog : Real.log α < 0 := Real.log_neg h0 h1
+  have h1a : 0 < 1 - α := by linarith
   have hdR : (d.natAbs : ℝ) ≤ Δ := by rwa [Nat.cast_natAbs, Int.cast_abs]
-  cast_nlinarith [Int.natAbs_add_le z d]
+  have htri : ((z + d).natAbs : ℝ) ≤ (z.natAbs : ℝ) + d.natAbs := by
+    exact_mod_cast Int.natAbs_add_le z d
+  real_log [h1]
 
 /-- The `α`-geometric mechanism [GhoshRoughgardenSundararajan2012, Example 2.1]: adding
 two-sided geometric noise with ratio `α ∈ (0, 1)` to an integer-valued query of sensitivity `Δ`
@@ -334,12 +330,9 @@ theorem discreteLaplace_toOuterMeasure_lt_abs_le (t : ℝ) (ht : 0 < t) {a : ℝ
       Nat.lt_iff_add_one_le]
   rw [hset, discreteLaplace_toOuterMeasure_le_natAbs t ht (Nat.succ_ne_zero _)]
   refine ENNReal.ofReal_le_ofReal ?_
-  have hm : a ≤ ((⌊a⌋₊ + 1 : ℕ) : ℝ) := by exact_mod_cast (Nat.lt_floor_add_one a).le
-  calc 2 * Real.exp (-((⌊a⌋₊ + 1 : ℕ) : ℝ) / t) / (1 + Real.exp (-1 / t))
-      ≤ 2 * Real.exp (-((⌊a⌋₊ + 1 : ℕ) : ℝ) / t) :=
-        div_le_self (by positivity) (by linarith [Real.exp_pos (-1 / t)])
-    _ ≤ 2 * Real.exp (-a / t) := by
-        gcongr
+  have hm : a ≤ (⌊a⌋₊ : ℝ) + 1 := (Nat.lt_floor_add_one a).le
+  push_cast
+  real_log [show (1 : ℝ) ≤ 1 + Real.exp (-1 / t) by linarith [Real.exp_pos (-1 / t)]]
 
 /-- Shifting the discrete Laplace distribution with scale `t` by at most `Δ` changes each mass by
 a factor of at most `exp (Δ / t)`. -/
