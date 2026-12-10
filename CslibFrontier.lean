@@ -294,6 +294,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.ValueQuery
 public import CslibFrontier.Computability.Complexity.Problems.Knapsack
 public import CslibFrontier.Computability.LocallyDecodable.AdaptiveRelaxed.HeavyBlockOverlap
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctLayout
+public import CslibFrontier.Foundations.BooleanAnalysis.EldanGross
 public import CslibFrontier.Crypto.Protocols.VOLE.NativePPT
 public import CslibFrontier.Languages.Electrical.NonlinearCircuit
 public import CslibFrontier.Computability.WangTile.Robinson.Recognizability
