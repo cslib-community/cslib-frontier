@@ -7647,6 +7647,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Spe
 public import CslibFrontier.Computability.PropertyTesting.Boolean.MonotonicityTwoSidedLowerBound
 public import CslibFrontier.Computability.Circuit.Monotone.Synthesis
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+public import CslibFrontier.Probability.Distinguishing.HealthTest
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Laws.Existence
 public import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography.Membership
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson
