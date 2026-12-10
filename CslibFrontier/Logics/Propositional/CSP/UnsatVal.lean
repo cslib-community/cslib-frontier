@@ -70,7 +70,7 @@ private theorem bddBelow_range_countUnsat_div :
 
 /-- When no assignment `V → D` exists, the unsatisfiability value is `1`. -/
 @[simp]
-theorem unsatVal_of_isEmpty [IsEmpty (V → D)] : F.unsatVal sem = 1 := by
+theorem unsatVal_eq_one_of_isEmpty [IsEmpty (V → D)] : F.unsatVal sem = 1 := by
   simp [unsatVal, not_nonempty_iff.2 ‹IsEmpty (V → D)›]
 
 private theorem unsatVal_of_nonempty [Nonempty (V → D)] :
@@ -91,7 +91,7 @@ theorem unsatVal_nonneg : 0 ≤ F.unsatVal sem := by
   · rw [unsatVal_of_nonempty]
     exact Real.iInf_nonneg fun _ => by positivity
   · have : IsEmpty (V → D) := not_nonempty_iff.1 h
-    rw [unsatVal_of_isEmpty]
+    rw [unsatVal_eq_one_of_isEmpty]
     exact zero_le_one
 
 /-- The value is at most one. -/
@@ -103,7 +103,7 @@ theorem unsatVal_le_one : F.unsatVal sem ≤ 1 := by
     · simp [h0]
     · exact (div_le_one (by exact_mod_cast hpos)).2 (by exact_mod_cast List.countP_le_length)
   · have : IsEmpty (V → D) := not_nonempty_iff.1 h
-    rw [unsatVal_of_isEmpty]
+    rw [unsatVal_eq_one_of_isEmpty]
 
 /-- A lower bound on the value bounds the proportion falsified by every assignment. -/
 theorem le_unsatVal_iff [Nonempty (V → D)] {c : ℝ} :
@@ -138,7 +138,7 @@ theorem unsatVal_eq_zero_iff : F.unsatVal sem = 0 ↔ F.Satisfiable sem := by
         List.countP_eq_zero.2 fun c hc => by simp [List.all_eq_true.1 hσ c hc]
       simpa [h0] using unsatVal_le sem F σ
   · have : IsEmpty (V → D) := not_nonempty_iff.1 hne
-    simp only [unsatVal_of_isEmpty, one_ne_zero, false_iff]
+    simp only [unsatVal_eq_one_of_isEmpty, one_ne_zero, false_iff]
     rintro ⟨σ, _⟩
     exact IsEmpty.false σ
 

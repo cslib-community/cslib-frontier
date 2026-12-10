@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Logics.Propositional.CSP.UnsatVal
-import Mathlib.Tactic.NormNum
 
 /-!
 # Checked boundary witnesses for `CSP.unsatVal`
@@ -49,13 +48,15 @@ example : CSP.unsatVal unaryEqSem ([⟨true, [0]⟩, ⟨false, [0]⟩] : CSP Boo
   · simpa [hcount, F] using CSP.unsatVal_le unaryEqSem F (fun _ => false)
   · simp [hcount σ, F]
 
-/-- Over empty variable type `Empty` and nonempty domain `Bool`, an always-false nullary constraint
-is unsatisfiable and has `unsatVal = 1`. -/
-example : CSP.unsatVal (fun (_ : Unit) (_ : List Bool) => false)
-    ([⟨(), []⟩] : CSP Unit Empty) = 1 := by
+/-- Over empty variable type `Empty` and nonempty domain `Bool`, `[]` has `unsatVal = 0` and an
+always-false nullary constraint is unsatisfiable and has `unsatVal = 1`. -/
+example : CSP.unsatVal (fun (_ : Unit) (_ : List Bool) => false) ([] : CSP Unit Empty) = 0 ∧
+    CSP.unsatVal (fun (_ : Unit) (_ : List Bool) => false)
+      ([⟨(), []⟩] : CSP Unit Empty) = 1 := by
   let sem : Unit → List Bool → Bool := fun _ _ => false
   let F : CSP Unit Empty := [⟨(), []⟩]
-  refine le_antisymm (CSP.unsatVal_le_one sem F) ((CSP.le_unsatVal_iff sem F).2 fun σ => ?_)
+  refine ⟨CSP.unsatVal_nil sem,
+    le_antisymm (CSP.unsatVal_le_one sem F) ((CSP.le_unsatVal_iff sem F).2 fun σ => ?_)⟩
   simp [F, sem, Constraint.eval]
 
 /-- Over an empty domain `Empty` with nonempty variable type `ℕ`, no assignment `ℕ → Empty` exists:
@@ -66,7 +67,7 @@ example : CSP.unsatVal (fun (_ : Unit) (_ : List Empty) => true)
     ¬ CSP.Satisfiable (fun (_ : Unit) (_ : List Empty) => true)
       ([⟨(), [0]⟩] : CSP Unit ℕ) := by
   have : IsEmpty (ℕ → Empty) := ⟨fun σ => (σ 0).elim⟩
-  refine ⟨CSP.unsatVal_of_isEmpty _ _, CSP.unsatVal_of_isEmpty _ _, ?_⟩
+  refine ⟨CSP.unsatVal_eq_one_of_isEmpty _ _, CSP.unsatVal_eq_one_of_isEmpty _ _, ?_⟩
   rintro ⟨σ, _⟩
   exact (σ 0).elim
 

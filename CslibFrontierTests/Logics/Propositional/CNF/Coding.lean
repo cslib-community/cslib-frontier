@@ -36,14 +36,24 @@ private def twoClausePhi : CNF (Fin 2) :=
 private def singleBinaryPhi : CNF (Fin 2) :=
   [[((0 : Fin 2), true), ((1 : Fin 2), false)]]
 
-/-- On `twoClausePhi` at `(true, true)`, both clauses are critical for direction `0`, so
-`critWidth` takes the minimum width `1`. -/
-example : twoClausePhi.critWidth allTrue 0 = 1 := by
-  refine le_antisymm ?_ ?_
-  · have hmem : [((0 : Fin 2), true)] ∈ twoClausePhi := by decide
-    have hcrit : CNF.Critical allTrue [((0 : Fin 2), true)] 0 := by decide
-    exact (CNF.critWidth_le_card hmem hcrit).trans_eq (by decide)
-  · exact Order.one_le_iff_pos.2 (twoClausePhi.critWidth_pos allTrue 0)
+/-- On `twoClausePhi` at `(true, true)`, both clauses are critical for direction `0` (so `critWidth`
+takes the minimum width `1`), direction `1` has no critical clause, and the filtered weight sum
+equals `1`. -/
+example : twoClausePhi.critWidth allTrue 0 = 1 ∧
+    (∑ i ∈ univ.filter fun i => ∃ c ∈ twoClausePhi, CNF.Critical allTrue c i,
+      1 / ((twoClausePhi.critWidth allTrue i).toNat : ℝ)) = 1 := by
+  have h0 : twoClausePhi.critWidth allTrue 0 = 1 := by
+    refine le_antisymm ?_ ?_
+    · have hmem : [((0 : Fin 2), true)] ∈ twoClausePhi := by decide
+      have hcrit : CNF.Critical allTrue [((0 : Fin 2), true)] 0 := by decide
+      exact (CNF.critWidth_le_card hmem hcrit).trans_eq (by decide)
+    · exact Order.one_le_iff_pos.2 (twoClausePhi.critWidth_pos allTrue 0)
+  have hfilt : (univ.filter fun i : Fin 2 =>
+      ∃ c ∈ twoClausePhi, CNF.Critical allTrue c i) = {0} := by
+    decide
+  refine ⟨h0, ?_⟩
+  rw [hfilt, sum_singleton, h0]
+  norm_num
 
 /-- Direction `1` has no critical clause in `twoClausePhi` at `(true, true)`, so
 `critWidth = ⊤` (never `0`) and `0 < critWidth`. -/
