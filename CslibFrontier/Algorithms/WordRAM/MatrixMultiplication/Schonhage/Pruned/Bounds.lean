@@ -7,11 +7,11 @@ Authors: Anthropic, PBC, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Magnitude
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Codes
-public import CslibFrontier.Computability.GenericRAM.Signed.Fits
+public import CslibFrontier.Computability.GenericRAM.Signed.Fits -- shake: keep
 public import CslibFrontier.Computability.WordRAM.Power
 public import CslibFrontier.Computability.WordRAM.Signed.Arithmetic
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Magnitude
 import CslibFrontier.Tactic.SumRing
 
 /-!
