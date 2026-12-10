@@ -11,16 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Basic
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.MultiPass
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
@@ -28,15 +25,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.HaltingTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Recompute
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PushdownPassCompiler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import CslibFrontier.Foundations.Data.Fin.Embedding
 import CslibFrontier.Foundations.Data.List.Countdown
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Doubling
@@ -1581,531 +1577,8 @@ end PdaRoutines
 
 end NativePda
 
-/-- Single pass-step tape transformation for `exists_pdaRoutines`, split out to keep elaboration
-heartbeats small. -/
-private theorem pdaPass_transforms {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
-    {M : PushdownQueryMachine σ} {m kE kN kPE kPN kC : ℕ}
-    {SE SN SPE SPN SC : Type}
-    {tmE : MultiTapeTM kE Bool SE} {tmN : MultiTapeTM kN Bool SN}
-    {tmPE : MultiTapeTM kPE Bool SPE} {tmPN : MultiTapeTM kPN Bool SPN}
-    {tmC : MultiTapeTM kC Bool SC}
-    {V N W C : Fin (m + 4)} (hVN : V ≠ N) (hVW : V ≠ W) (hNW : N ≠ W) (hVC : V ≠ C)
-    {eE : Fin (kE + 2) ↪ Fin (m + 4)} {eN : Fin (kN + 3) ↪ Fin (m + 4)}
-    {ePE : Fin (kPE + 2) ↪ Fin (m + 4)} {ePN : Fin (kPN + 3) ↪ Fin (m + 4)}
-    {eC : Fin (kC + 3) ↪ Fin (m + 4)}
-    {tE sE tN sN : PassState σ × Bool → ℕ} {tPE sPE tPN sPN tC sC : PassState σ → ℕ}
-    {L U G Sa : ℕ} {top : Option EvalStackSym} {b : Bool} {a : α} {s : σ} {fl : List Bool}
-    (hL1 : 1 ≤ L) (hsmall : 100 * (L + 1) + m ≤ U)
-    (hG : 1000 * (m + 5) * U ≤ G * Sa)
-    (hE₀ : ∀ p : PassState σ × Bool,
-      ((tmE.inputFromWord true).extendTapes eE).TransformsTapes
-        (fun _ ws => ws = Function.update (fun _ => []) V (encProd (encPass encS) encBool p))
-        (fun _ ws ws' e => ws' = ws ∧ e = []) (tE p) (sE p))
-    (hN₀ : ∀ p : PassState σ × Bool,
-      ((tmN.onWords true).extendTapes eN).TransformsTapes
-        (fun _ ws => ws = Function.update (fun _ => []) V (encProd (encPass encS) encBool p))
-        (fun _ ws ws' e =>
-          ws' = Function.update ws N (delimit (encPass encS (passNext (M.toQM none false) p))) ∧
-            e = []) (tN p) (sN p))
-    (hPE₀ : ∀ p : PassState σ,
-      ((tmPE.inputFromWord true).extendTapes ePE).TransformsTapes
-        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encPass encS p)))
-        (fun _ ws ws' e => ws' = ws ∧ e = []) (tPE p) (sPE p))
-    (hPN₀ : ∀ p : PassState σ,
-      ((tmPN.onWords true).extendTapes ePN).TransformsTapes
-        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encPass encS p)))
-        (fun _ ws ws' e =>
-          ws' = Function.update ws N (delimit (encPass encS (passEnd (M.toQM top b) p))) ∧ e = [])
-        (tPN p) (sPN p))
-    (hC₀ : ∀ p : PassState σ,
-      ((tmC.onWords true).extendTapes eC).TransformsTapes
-        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encPass encS p)))
-        (fun _ ws ws' e => ws' = Function.update ws C (pdaFlagWord (M.pdaNext p.1)) ∧ e = [])
-        (tC p) (sC p))
-    (hlive : M.halted s = false) (hfl : fl.length ≤ 2)
-    (hq : ∀ j ≤ (enc a).length,
-      (encPass encS (streamState ((s, 0, none) : PassState σ)
-        (passNext (M.toQM none false)) (enc a) j)).length ≤ L)
-    (hq' : (encPass encS ((M.next (s, (enc a)[M.query s]?, top, b), 0, none) :
-        PassState σ)).length ≤ L)
-    (hsE_le : ∀ j (hj : j < (enc a).length),
-      sE (streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none false)) (enc a) j,
-        (enc a)[j]) ≤ 3 * U + 4 * L + 2 * (m + 4) + 12)
-    (hsN_le : ∀ j (hj : j < (enc a).length),
-      sN (streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none false)) (enc a) j,
-        (enc a)[j]) ≤ 10 * U + 12 * L + 5 * (m + 4) + 28)
-    (hsPE_le : sPE (streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none false)) (enc a)
-        (enc a).length) ≤ 10 * U + 4 * L + 3 * (m + 4) + 12)
-    (hsPN_le : sPN (streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none false)) (enc a)
-        (enc a).length) ≤ 30 * U + 4 * (m + 4) + 20)
-    (hsC_le : sC ((M.next (s, (enc a)[M.query s]?, top, b), 0, none) : PassState σ) ≤
-        30 * U + 4 * (m + 4) + 20) :
-    ∃ t, TransformsTapes
-      (passTM (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
-        ((tmE.inputFromWord true).extendTapes eE) ((tmN.onWords true).extendTapes eN)
-        ((tmPE.inputFromWord true).extendTapes ePE) ((tmPN.onWords true).extendTapes ePN)
-        ((tmC.onWords true).extendTapes eC) V N W C hVN hVW hNW)
-      (fun inp ws => inp = enc a ∧
-        ws = passTapes V C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl)
-      (fun _ _ ws' e =>
-        let s' := M.next (s, (enc a)[M.query s]?, top, b)
-        ws' = passTapes V C (delimit (encPass encS ((s', 0, none) : PassState σ)))
-          (pdaFlagWord (M.pdaNext s')) ∧ e = [])
-      t (G * Sa) := by
-  let q (j : ℕ) := streamState ((s, 0, none) : PassState σ)
-    (passNext (M.toQM none false)) (enc a) j
-  let s' := M.next (s, (enc a)[M.query s]?, top, b)
-  let q' : PassState σ := (s', 0, none)
-  have hend : passEnd (M.toQM top b) (q (enc a).length) = q' := by
-    have hst := QueryMachine.Simulation.streamState_passNext_length (M.toQM none false) (enc a) s
-    dsimp only [q]
-    rw [hst]
-    simp [passEnd, QueryMachine.read, PushdownQueryMachine.toQM, hlive, s', q']
-  have hqn := hq (enc a).length le_rfl
-  obtain ⟨T, hT_eq⟩ : ∃ T, T = ∑ j ∈ Finset.range (enc a).length,
-      (tE (q j, (enc a).getD j false) + tN (q j, (enc a).getD j false)) := ⟨_, rfl⟩
-  have hT (j : ℕ) (hj : j < (enc a).length) :
-      tE (q j, (enc a)[j]) + tN (q j, (enc a)[j]) ≤ T := by
-    rw [hT_eq, ← List.getD_eq_getElem _ false hj]
-    exact Finset.single_le_sum
-      (f := fun j => tE (q j, (enc a).getD j false) + tN (q j, (enc a).getD j false))
-      (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr hj)
-  clear hT_eq
-  have hloop := transformsTapesAt_streamLoop_encoded
-    (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
-    (fun bit => [bit]) (fun _ => List.cons_ne_nil _ _)
-    (fun bit rest => by simp [InputReader.read]) hVN hVW hNW
-    ((s, 0, none) : PassState σ) (enc a) (passNext (M.toQM none false))
-    (fun _ => ([] : List Bool)) hE₀ hN₀
-    (roundCost := fun _ => T + 4 * U)
-    (sMax := 13 * U + 16 * L + 7 * (m + 4) + 40) (lMax := L)
-    (fun j hj => by
-      have ht := hT j hj
-      have h₀ := hq j hj.le
-      have h₁ := hq (j + 1) hj
-      dsimp only [q] at ht h₀ h₁
-      simp only [encBool_apply, List.length_singleton]
-      linarith only [ht, h₀, h₁, hsmall])
-    (fun j hj => by
-      have h1 := hsE_le j hj
-      have h2 := hsN_le j hj
-      linarith only [h1, h2])
-    hq (fun _ _ => by
-      simp only [encBool_apply, List.length_singleton]
-      exact hL1)
-  simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, List.flatMap_singleton'] at hloop
-  have hloop' := hloop.imp (fun _ _ _ h => h) (fun _ _ _ _ _ _ _ h => h) le_rfl
-    (Nat.add_le_add_right
-      (Nat.mul_le_mul_left (2 * (m + 4)) (by linarith only [hsmall] : _ ≤ 100 * U)) _)
-  have hEe := (hPE₀ (q (enc a).length)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl hsPE_le
-  have hNe := (hPN₀ (q (enc a).length)).imp (fun _ _ h => h)
-    (fun _ _ _ _ _ h => by simpa only [hend] using h) le_rfl hsPN_le
-  have hCm := (hC₀ q').imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl hsC_le
-  have h := transformsTapes_passTM hVN hVW hNW hVC (enc a)
-    (delimit (encPass encS ((s, 0, none) : PassState σ)))
-    (delimit (encPass encS (q (enc a).length))) [] []
-    (delimit (encPass encS q')) fl (pdaFlagWord (M.pdaNext s'))
-    (by simpa only [streamEmit_const_nil] using hloop') hEe hNe hCm
-  refine ⟨_, h.imp (fun _ _ h => h) (fun _ _ _ _ _ h => by simpa only [List.nil_append] using h)
-    le_rfl (le_trans ?_ hG)⟩
-  have hMU : 2 * (m + 4) * (100 * U) + 200 * U ≤ 1000 * (m + 5) * U := by
-    have heq : 2 * (m + 4) * (100 * U) + 200 * U = (200 * m + 1000) * U := by ring
-    exact heq ▸ Nat.mul_le_mul_right _ (by omega)
-  have h0 := hq 0 (Nat.zero_le _)
-  have hfl' := pdaFlagWord_length_le (M.pdaNext s')
-  simp only [length_delimit]
-  linarith only [hMU, hsmall, h0, hqn, hq', hfl, hfl']
-
-/-- Arithmetic-discharged wrapper around `pdaPass_transforms` from a common constant `D` and
-workspace unit `U = D * (L + 1)`. -/
-private theorem pdaPass_step_transforms {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
-    {M : PushdownQueryMachine σ} {m kE kN kPE kPN kC : ℕ}
-    {SE SN SPE SPN SC : Type}
-    {tmE : MultiTapeTM kE Bool SE} {tmN : MultiTapeTM kN Bool SN}
-    {tmPE : MultiTapeTM kPE Bool SPE} {tmPN : MultiTapeTM kPN Bool SPN}
-    {tmC : MultiTapeTM kC Bool SC}
-    {V N W C : Fin (m + 4)} (hVN : V ≠ N) (hVW : V ≠ W) (hNW : N ≠ W) (hVC : V ≠ C)
-    {eE : Fin (kE + 2) ↪ Fin (m + 4)} {eN : Fin (kN + 3) ↪ Fin (m + 4)}
-    {ePE : Fin (kPE + 2) ↪ Fin (m + 4)} {ePN : Fin (kPN + 3) ↪ Fin (m + 4)}
-    {eC : Fin (kC + 3) ↪ Fin (m + 4)}
-    (heE : eE (Fin.natAdd kE (0 : Fin 2)) = V)
-    (heN : eN (Fin.natAdd (kN + 1) (0 : Fin 2)) = V) (heN' : eN ((Fin.last kN).castAdd 2) = N)
-    (hePE : ePE (Fin.natAdd kPE (0 : Fin 2)) = V)
-    (hePN : ePN (Fin.natAdd (kPN + 1) (0 : Fin 2)) = V) (hePN' : ePN ((Fin.last kPN).castAdd 2) = N)
-    (heC : eC (Fin.natAdd (kC + 1) (0 : Fin 2)) = V) (heC' : eC ((Fin.last kC).castAdd 2) = C)
-    {tE tN : PassState σ × Bool → ℕ} {tPE tPN tC : PassState σ → ℕ}
-    {cfr cuf cN cN' cPE' cPN cPN₁ cPN' cC cC' D L G Sa : ℕ}
-    {top : Option EvalStackSym} {b : Bool} {a : α} {s : σ} {fl : List Bool}
-    (hkE : kE ≤ m) (hkN : kN ≤ m) (hkPE : kPE ≤ m) (hkPN : kPN ≤ m) (hkC : kC ≤ m)
-    (hcfr : cfr ≤ D) (hcuf : cuf ≤ D) (hcN : cN ≤ D) (hcN' : cN' ≤ D)
-    (hcPE' : cPE' ≤ D) (hcPN : cPN ≤ D) (hcPN1 : cPN₁ ≤ D) (hcPN' : cPN' ≤ D)
-    (hcC : cC ≤ D) (hcC' : cC' ≤ D)
-    (hL1 : 1 ≤ L) (hsmall : 100 * (L + 1) + m ≤ D * (L + 1))
-    (hG : 1000 * (m + 5) * (D * (L + 1)) ≤ G * Sa)
-    (htmE : ∀ p : PassState σ × Bool,
-      tmE.ComputesTidilyInTimeAndSpace (encProd (encPass encS) encBool p) [] (tE p) 0)
-    (htmN : ∀ p : PassState σ × Bool,
-      tmN.ComputesTidilyInTimeAndSpace (encProd (encPass encS) encBool p)
-        (delimit (encPass encS (passNext (M.toQM none false) p))) (tN p)
-        (cN * ((encProd (encPass encS) encBool p).length + 1) +
-          cfr * ((encPass encS (passNext (M.toQM none false) p)).length + 1) +
-          cN' * ((encPass encS (passNext (M.toQM none false) p)).length + 1)))
-    (htmPE : ∀ p : PassState σ,
-      tmPE.ComputesTidilyInTimeAndSpace (delimit (encPass encS p)) [] (tPE p)
-        (cuf * ((delimit (encPass encS p)).length + 1) + 0 + cPE' * ((encPass encS p).length + 1)))
-    (htmPN : ∀ p : PassState σ,
-      tmPN.ComputesTidilyInTimeAndSpace (delimit (encPass encS p))
-        (delimit (encPass encS (passEnd (M.toQM top b) p))) (tPN p)
-        (cuf * ((delimit (encPass encS p)).length + 1) + cPN * ((encPass encS p).length + 1) +
-          cPN₁ * ((encPass encS p).length + 1) +
-          cfr * ((encPass encS (passEnd (M.toQM top b) p)).length + 1) +
-          cPN' * ((encPass encS (passEnd (M.toQM top b) p)).length + 1)))
-    (htmC : ∀ p : PassState σ,
-      tmC.ComputesTidilyInTimeAndSpace (delimit (encPass encS p)) (pdaFlagWord (M.pdaNext p.1))
-        (tC p)
-        (cuf * ((delimit (encPass encS p)).length + 1) + cC * ((encPass encS p).length + 1) +
-          cC' * ((encPass encS p).length + 1)))
-    (hlive : M.halted s = false) (hfl : fl.length ≤ 2)
-    (hq : ∀ j ≤ (enc a).length,
-      (encPass encS (streamState ((s, 0, none) : PassState σ)
-        (passNext (M.toQM none false)) (enc a) j)).length ≤ L)
-    (hq' : (encPass encS ((M.next (s, (enc a)[M.query s]?, top, b), 0, none) :
-        PassState σ)).length ≤ L) :
-    ∃ t, TransformsTapes
-      (passTM (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
-        ((tmE.inputFromWord true).extendTapes eE) ((tmN.onWords true).extendTapes eN)
-        ((tmPE.inputFromWord true).extendTapes ePE) ((tmPN.onWords true).extendTapes ePN)
-        ((tmC.onWords true).extendTapes eC) V N W C hVN hVW hNW)
-      (fun inp ws => inp = enc a ∧
-        ws = passTapes V C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl)
-      (fun _ _ ws' e =>
-        let s' := M.next (s, (enc a)[M.query s]?, top, b)
-        ws' = passTapes V C (delimit (encPass encS ((s', 0, none) : PassState σ)))
-          (pdaFlagWord (M.pdaNext s')) ∧ e = [])
-      t (G * Sa) := by
-  set U := D * (L + 1)
-  have hmulU (c : ℕ) (hc : c ≤ D) (x : ℕ) (hx : x ≤ L) : c * (x + 1) ≤ U :=
-    Nat.mul_le_mul hc (Nat.add_le_add_right hx 1)
-  have hmulU2 (c : ℕ) (hc : c ≤ D) (x : ℕ) (hx : x ≤ L) : c * (2 * x + 1 + 1) ≤ 2 * U := by
-    calc c * (2 * x + 1 + 1) ≤ D * (2 * (L + 1)) := Nat.mul_le_mul hc (by omega)
-      _ = 2 * U := by dsimp only [U]; ring
-  have hmulU4 (c : ℕ) (hc : c ≤ D) (x : ℕ) (hx : x ≤ 4 * (L + 1)) : c * x ≤ 4 * U := by
-    calc c * x ≤ D * (4 * (L + 1)) := Nat.mul_le_mul hc hx
-      _ = 4 * U := by dsimp only [U]; ring
-  let s' := M.next (s, (enc a)[M.query s]?, top, b)
-  have hqn := hq (enc a).length le_rfl
-  have hend : passEnd (M.toQM top b)
-      (streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none false)) (enc a)
-        (enc a).length) = (s', 0, none) := by
-    rw [QueryMachine.Simulation.streamState_passNext_length]
-    simp [passEnd, QueryMachine.read, PushdownQueryMachine.toQM, hlive, s']
-  refine pdaPass_transforms hVN hVW hNW hVC hL1 hsmall hG
-    (fun p => (htmE p).inputFromWord_extendTapes true heE)
-    (fun p => (htmN p).onWords_extendTapes true heN heN')
-    (fun p => (htmPE p).inputFromWord_extendTapes true hePE)
-    (fun p => (htmPN p).onWords_extendTapes true hePN hePN')
-    (fun p => (htmC p).onWords_extendTapes true heC heC')
-    hlive hfl hq hq' ?_ ?_ ?_ ?_ ?_
-  · intro j hj
-    have h₀ := hq j hj.le
-    have hsub : m + 4 - (kE + 2) ≤ m + 4 := Nat.sub_le _ _
-    rw [length_encProd (encPass encS) encBool]
-    simp only [encBool_apply, List.length_singleton]
-    linarith only [h₀, hsmall, hsub, hkE]
-  · intro j hj
-    have h₀ := hq j hj.le
-    have h₁ := hq (j + 1) hj
-    have hu1 := hmulU cN' hcN' _ h₁
-    have hu2 := hmulU cfr hcfr _ h₁
-    have hu3 := hmulU4 cN hcN
-      (2 * (encPass encS (streamState ((s, 0, none) : PassState σ)
-        (passNext (M.toQM none false)) (enc a) j)).length + 1 + 1 + 1) (by linarith only [h₀])
-    have hsub : m + 4 - (kN + 1 + 2) ≤ m + 4 := Nat.sub_le _ _
-    simp only [length_delimit, ← streamState_succ ((s, 0, none) : PassState σ) _ _ hj]
-    rw [length_encProd (encPass encS) encBool]
-    simp only [encBool_apply, List.length_singleton]
-    linarith only [h₀, h₁, hu1, hu2, hu3, hsmall, hsub, hkN]
-  · have h1 := hmulU cPE' hcPE' _ hqn
-    have h2 := hmulU2 cuf hcuf _ hqn
-    have hsub : m + 4 - (kPE + 2) ≤ m + 4 := Nat.sub_le _ _
-    simp only [length_delimit]
-    linarith only [h1, h2, hsmall, hsub, hqn, hkPE]
-  · have h1 := hmulU cPN hcPN _ hqn
-    have h2 := hmulU cPN₁ hcPN1 _ hqn
-    have h3 := hmulU2 cuf hcuf _ hqn
-    have h4 := hmulU cfr hcfr _ hq'
-    have h5 := hmulU cPN' hcPN' _ hq'
-    have hsub : m + 4 - (kPN + 1 + 2) ≤ m + 4 := Nat.sub_le _ _
-    simp only [length_delimit, hend]
-    linarith only [h1, h2, h3, h4, h5, hsmall, hsub, hqn, hq', hkPN]
-  · have h1 := hmulU cC' hcC' _ hq'
-    have h2 := hmulU2 cuf hcuf _ hq'
-    have h3 := hmulU cC hcC _ hq'
-    have h4 : (pdaFlagWord (M.pdaNext s')).length ≤ 2 := pdaFlagWord_length_le _
-    have hsub : m + 4 - (kC + 1 + 2) ≤ m + 4 := Nat.sub_le _ _
-    simp only [length_delimit]
-    linarith only [h1, h2, h3, h4, hsmall, hsub, hq', hkC]
-
-private theorem pdaInit_transforms {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
-    {M : PushdownQueryMachine σ} {m kI kC : ℕ} {SI SC : Type}
-    {tmI : MultiTapeTM kI Bool SI} {tmC : MultiTapeTM kC Bool SC}
-    {V C : Fin (m + 4)} {eI : Fin (kI + 1) ↪ Fin (m + 4)} {eC : Fin (kC + 3) ↪ Fin (m + 4)}
-    {tI : ℕ} {tC : ℕ} {cfr cuf cI cC cI' cC' D L G Sa : ℕ} {a : α} {s0 : σ}
-    (heI : eI (Fin.last kI) = V) (heC : eC (Fin.natAdd (kC + 1) (0 : Fin 2)) = V)
-    (heC' : eC ((Fin.last kC).castAdd 2) = C)
-    (hkI : kI ≤ m) (hkC : kC ≤ m)
-    (hcfr : cfr ≤ D) (hcuf : cuf ≤ D) (hcI : cI ≤ D) (hcI' : cI' ≤ D)
-    (hcC : cC ≤ D) (hcC' : cC' ≤ D)
-    (hSL : Sa ≤ L) (hlen : (encPass encS ((s0, 0, none) : PassState σ)).length ≤ L)
-    (hsmall : 100 * (L + 1) + m ≤ D * (L + 1)) (hG50 : 50 * (D * (L + 1)) ≤ G * Sa)
-    (htmI : tmI.ComputesTidilyInTimeAndSpace (enc a)
-      (delimit (encPass encS ((s0, 0, none) : PassState σ))) tI
-      (cI * (Sa + 1) + cfr * ((encPass encS ((s0, 0, none) : PassState σ)).length + 1) +
-        cI' * ((encPass encS ((s0, 0, none) : PassState σ)).length + 1)))
-    (htmC : tmC.ComputesTidilyInTimeAndSpace
-      (delimit (encPass encS ((s0, 0, none) : PassState σ))) (pdaFlagWord (M.pdaNext s0)) tC
-      (cuf * ((delimit (encPass encS ((s0, 0, none) : PassState σ))).length + 1) +
-        cC * ((encPass encS ((s0, 0, none) : PassState σ)).length + 1) +
-        cC' * ((encPass encS ((s0, 0, none) : PassState σ)).length + 1))) :
-    ∃ t, TransformsTapes ((tmI.outputToWord.extendTapes eI).seq ((tmC.onWords true).extendTapes eC))
-      (fun inp ws => inp = enc a ∧ ws = fun _ => [])
-      (fun _ _ ws' e =>
-        ws' = passTapes V C (delimit (encPass encS ((s0, 0, none) : PassState σ)))
-          (pdaFlagWord (M.pdaNext s0)) ∧ e = [])
-      t (G * Sa) := by
-  set U := D * (L + 1)
-  have hcont := (htmC.onWords_extendTapes true heC heC').imp
-    (Q' := fun _ _ ws' e =>
-      ws' = passTapes V C (delimit (encPass encS ((s0, 0, none) : PassState σ)))
-        (pdaFlagWord (M.pdaNext s0)) ∧ e = [])
-    (fun _ _ h => h) (fun _ _ _ _ hw ⟨hw', he⟩ => ⟨by rw [hw', hw]; rfl, he⟩) le_rfl le_rfl
-  refine ⟨_, ((htmI.outputToWord_onTape heI).seq_eq hcont).imp (fun _ _ h => h)
-    (fun _ _ _ _ _ h => by simpa [passTapes] using h) le_rfl (le_trans ?_ hG50)⟩
-  have hfl := pdaFlagWord_length_le (M.pdaNext s0)
-  have hmul (c : ℕ) (hc : c ≤ D) (x : ℕ) (hx : x ≤ L) : c * (x + 1) ≤ U :=
-    Nat.mul_le_mul hc (Nat.add_le_add_right hx 1)
-  have h1 := hmul cI hcI Sa hSL
-  have h2 := hmul cI' hcI' _ hlen
-  have h3 := hmul cfr hcfr _ hlen
-  have h4 := hmul cC' hcC' _ hlen
-  have h5 := hmul cC hcC _ hlen
-  have h6 : cuf * (2 * (encPass encS ((s0, 0, none) : PassState σ)).length + 1 + 1) ≤ 2 * U := by
-    calc cuf * _ ≤ D * (2 * (L + 1)) := Nat.mul_le_mul hcuf (by omega)
-      _ = 2 * U := by dsimp only [U]; ring
-  simp only [length_delimit]
-  have hsub1 : m + 4 - (kI + 1) ≤ m + 4 := Nat.sub_le _ _
-  have hsub2 : m + 4 - (kC + 1 + 2) ≤ m + 4 := Nat.sub_le _ _
-  linarith only [hlen, hfl, h1, h2, h3, h4, h5, h6, hsmall, hsub1, hsub2, hkI, hkC]
-
-private theorem pdaFinal_transforms {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
-    {M : PushdownQueryMachine σ} {m kF : ℕ} {SF : Type} {tmF : MultiTapeTM kF Bool SF}
-    {V C : Fin (m + 4)} (hVC : V ≠ C) {eF : Fin (kF + 2) ↪ Fin (m + 4)}
-    (heF : eF (Fin.natAdd kF (0 : Fin 2)) = V)
-    {tF cuf cF cF' D L G Sa : ℕ} {a : α} {s : σ} {fl : List Bool}
-    (hkF : kF ≤ m) (hcuf : cuf ≤ D) (hcF : cF ≤ D) (hcF' : cF' ≤ D)
-    (hfl : fl.length ≤ 2) (hlen : (encPass encS ((s, 0, none) : PassState σ)).length ≤ L)
-    (hsmall : 100 * (L + 1) + m ≤ D * (L + 1)) (hG20 : 20 * (D * (L + 1)) ≤ G * Sa)
-    (htmF : tmF.ComputesTidilyInTimeAndSpace
-      (delimit (encPass encS ((s, 0, none) : PassState σ))) [M.accept s] tF
-      (cuf * ((delimit (encPass encS ((s, 0, none) : PassState σ))).length + 1) +
-        cF * ((encPass encS ((s, 0, none) : PassState σ)).length + 1) +
-        cF' * ((encPass encS ((s, 0, none) : PassState σ)).length + 1))) :
-    ∃ t, TransformsTapes
-      (((clearWork Bool).extendTapes (tapeEmb C)).seq ((tmF.inputFromWord true).extendTapes eF))
-      (fun inp ws => inp = enc a ∧
-        ws = passTapes V C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl)
-      (fun _ _ _ e => e = [M.accept s]) t (G * Sa) := by
-  set U := D * (L + 1)
-  let v := delimit (encPass encS ((s, 0, none) : PassState σ))
-  have hclear := (transformsTapes_clearWork_tapeEmb C fl).imp
-    (P' := fun inp ws => inp = enc a ∧ ws = passTapes V C v fl)
-    (Q' := fun _ _ ws' e => ws' = Function.update (fun _ => []) V v ∧ e = [])
-    (fun _ _ ⟨_, h⟩ => by simp [h, passTapes])
-    (fun _ _ _ _ ⟨_, hw⟩ ⟨hw', he⟩ =>
-      ⟨by simpa only [hw', hw, passTapes, Function.update_idem, v] using passTapes_nil hVC v, he⟩)
-    le_rfl le_rfl
-  have hfinish := (htmF.inputFromWord_extendTapes true heF).imp
-    (Q' := fun _ _ ws' e => ws' = Function.update (fun _ => []) V v ∧ e = [M.accept s])
-    (fun _ _ h => h) (fun _ _ _ _ hw ⟨hw', he⟩ => ⟨hw'.trans hw, he⟩) le_rfl le_rfl
-  refine ⟨_, (hclear.seq_eq hfinish).imp (fun _ _ h => h)
-    (fun _ _ _ _ _ h => by simpa using h.2) le_rfl (le_trans ?_ hG20)⟩
-  have h1 : cF' * ((encPass encS (s, 0, none)).length + 1) ≤ U :=
-    Nat.mul_le_mul hcF' (Nat.add_le_add_right hlen 1)
-  have h2 : cuf * (2 * (encPass encS (s, 0, none)).length + 1 + 1) ≤ 2 * U := by
-    calc cuf * _ ≤ D * (2 * (L + 1)) := Nat.mul_le_mul hcuf (by omega)
-      _ = 2 * U := by dsimp only [U]; ring
-  have h3 : cF * ((encPass encS (s, 0, none)).length + 1) ≤ U :=
-    Nat.mul_le_mul hcF (Nat.add_le_add_right hlen 1)
-  have hsub : m + 4 - (kF + 2) ≤ m + 4 := Nat.sub_le _ _
-  simp only [length_delimit]
-  linarith only [hlen, hfl, h1, h2, h3, hsmall, hsub, hkF]
-
-private theorem pdaScan_length_le {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
-    {M : PushdownQueryMachine σ} {start : α → σ} {S : α → ℕ} {cS : ℕ}
-    (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hS : ∀ a s st, M.Reachable (enc a) (start a) s st → (encS s).length ≤ cS * S a)
-    (a : α) (s : σ) (st : List EvalStackSym) (hr : M.Reachable (enc a) (start a) s st)
-    (j : ℕ) (hj : j ≤ (enc a).length) :
-    (encPass encS (streamState ((s, 0, none) : PassState σ)
-      (passNext (M.toQM none false)) (enc a) j)).length ≤ (2 * cS + 7) * S a := by
-  rw [QueryMachine.Simulation.streamState_passNext _ _ _ hj]
-  have hS1 : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
-  have hst_len := hS a s st hr
-  have hcnt := (length_encNat_le_log2 hj).trans (hlog a)
-  refine (QueryMachine.Simulation.length_encPass_le encS _).trans ?_
-  nlinarith
-
-private theorem passTapes_length_le {k : ℕ} (V C : Fin k) (v fl : List Bool) (j : Fin k) :
-    (passTapes V C v fl j).length ≤ max v.length fl.length := by
-  dsimp only [passTapes]
-  by_cases hjC : j = C
-  · subst hjC
-    simpa only [Function.update_self] using le_max_right _ _
-  · by_cases hjV : j = V
-    · subst hjV
-      simpa only [Function.update_of_ne hjC, Function.update_self] using le_max_left _ _
-    · simp only [Function.update_of_ne hjC, Function.update_of_ne hjV, List.length_nil]
-      exact Nat.zero_le _
-
-/-- Assemble concrete `PdaRoutines` on a shared `(m + 4)`-tape bank from the seven compiled
-tidy multi-tape Turing machines. -/
-private theorem pdaRoutines_of_tidy {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
-    (M : PushdownQueryMachine σ) (start : α → σ) (S : α → ℕ)
-    (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    {cS : ℕ} (hS : ∀ a s st, M.Reachable (enc a) (start a) s st → (encS s).length ≤ cS * S a)
-    {kI kE kN kF kPE kC : ℕ} {kPN : Option EvalStackSym × Bool → ℕ}
-    {SI SE SN SF SPE SC : Type} {SPN : Option EvalStackSym × Bool → Type}
-    [Finite SI] [Finite SE] [Finite SN] [Finite SF] [Finite SPE] [Finite SC]
-    [∀ p, Finite (SPN p)]
-    {cfr cuf cI cN cF cC cI' cN' cF' cPE' cC' : ℕ}
-    {cPN cPN₁ cPN' : Option EvalStackSym × Bool → ℕ}
-    {tI : α → ℕ} {tE tN : PassState σ × Bool → ℕ} {tF tPE tC : PassState σ → ℕ}
-    {tPN : Option EvalStackSym × Bool → PassState σ → ℕ}
-    (tmI : MultiTapeTM kI Bool SI) (tmE : MultiTapeTM kE Bool SE)
-    (tmN : MultiTapeTM kN Bool SN) (tmF : MultiTapeTM kF Bool SF)
-    (tmPE : MultiTapeTM kPE Bool SPE) (tmPN : ∀ p, MultiTapeTM (kPN p) Bool (SPN p))
-    (tmC : MultiTapeTM kC Bool SC)
-    (htmI : ∀ a, tmI.ComputesTidilyInTimeAndSpace (enc a)
-      (delimit (encPass encS ((start a, 0, none) : PassState σ))) (tI a)
-      (cI * (S a + 1) + cfr * ((encPass encS ((start a, 0, none) : PassState σ)).length + 1) +
-        cI' * ((encPass encS ((start a, 0, none) : PassState σ)).length + 1)))
-    (htmE : ∀ p : PassState σ × Bool,
-      tmE.ComputesTidilyInTimeAndSpace (encProd (encPass encS) encBool p) [] (tE p) 0)
-    (htmN : ∀ p : PassState σ × Bool,
-      tmN.ComputesTidilyInTimeAndSpace (encProd (encPass encS) encBool p)
-        (delimit (encPass encS (passNext (M.toQM none false) p))) (tN p)
-        (cN * ((encProd (encPass encS) encBool p).length + 1) +
-          cfr * ((encPass encS (passNext (M.toQM none false) p)).length + 1) +
-          cN' * ((encPass encS (passNext (M.toQM none false) p)).length + 1)))
-    (htmF : ∀ p : PassState σ,
-      tmF.ComputesTidilyInTimeAndSpace (delimit (encPass encS p)) [M.accept p.1] (tF p)
-        (cuf * ((delimit (encPass encS p)).length + 1) + cF * ((encPass encS p).length + 1) +
-          cF' * ((encPass encS p).length + 1)))
-    (htmPE : ∀ p : PassState σ,
-      tmPE.ComputesTidilyInTimeAndSpace (delimit (encPass encS p)) [] (tPE p)
-        (cuf * ((delimit (encPass encS p)).length + 1) + 0 + cPE' * ((encPass encS p).length + 1)))
-    (htmPN : ∀ (p : Option EvalStackSym × Bool) (q : PassState σ),
-      (tmPN p).ComputesTidilyInTimeAndSpace (delimit (encPass encS q))
-        (delimit (encPass encS (passEnd (M.toQM p.1 p.2) q))) (tPN p q)
-        (cuf * ((delimit (encPass encS q)).length + 1) + cPN p * ((encPass encS q).length + 1) +
-          cPN₁ p * ((encPass encS q).length + 1) +
-          cfr * ((encPass encS (passEnd (M.toQM p.1 p.2) q)).length + 1) +
-          cPN' p * ((encPass encS (passEnd (M.toQM p.1 p.2) q)).length + 1)))
-    (htmC : ∀ p : PassState σ,
-      tmC.ComputesTidilyInTimeAndSpace (delimit (encPass encS p)) (pdaFlagWord (M.pdaNext p.1))
-        (tC p)
-        (cuf * ((delimit (encPass encS p)).length + 1) + cC * ((encPass encS p).length + 1) +
-          cC' * ((encPass encS p).length + 1))) :
-    Nonempty (PdaRoutines M start enc S) := by
-  classical
-  have hS1 (a : α) : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
-  obtain ⟨kPNMax, hkPNMax⟩ : ∃ N, ∀ p, kPN p ≤ N :=
-    ⟨Finset.univ.sup kPN, fun p => Finset.le_sup (Finset.mem_univ p)⟩
-  let m := kI + kE + kN + kF + kPE + kPNMax + kC + 8
-  let V : Fin (m + 4) := ⟨m, by omega⟩
-  let N : Fin (m + 4) := ⟨m + 1, by omega⟩
-  let W : Fin (m + 4) := ⟨m + 2, by omega⟩
-  let C : Fin (m + 4) := ⟨m + 3, by omega⟩
-  have ⟨hVN, hVW, hNW, hVC⟩ : V ≠ N ∧ V ≠ W ∧ N ≠ W ∧ V ≠ C := by simp [V, N, W, C, Fin.ext_iff]
-  obtain ⟨eI, heI⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega) (Fin.last kI) V
-  obtain ⟨eE, heE⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega) (Fin.natAdd kE (0 : Fin 2)) V
-  obtain ⟨eN, heN, heN'⟩ := Fin.exists_embedding_eq₂ (K := m + 4) (by omega)
-    (i := Fin.natAdd (kN + 1) (0 : Fin 2)) (o := (Fin.last kN).castAdd 2)
-    (by simp [Fin.ext_iff]) hVN
-  obtain ⟨eF, heF⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega) (Fin.natAdd kF (0 : Fin 2)) V
-  obtain ⟨ePE, hePE⟩ :=
-    Fin.exists_embedding_eq (K := m + 4) (by omega) (Fin.natAdd kPE (0 : Fin 2)) V
-  choose ePN hePN hePN' using fun p : Option EvalStackSym × Bool =>
-    Fin.exists_embedding_eq₂ (K := m + 4) (by have := hkPNMax p; omega)
-      (i := Fin.natAdd (kPN p + 1) (0 : Fin 2)) (o := (Fin.last (kPN p)).castAdd 2)
-      (by simp [Fin.ext_iff]) hVN
-  obtain ⟨eC, heC, heC'⟩ := Fin.exists_embedding_eq₂ (K := m + 4) (by omega)
-    (i := Fin.natAdd (kC + 1) (0 : Fin 2)) (o := (Fin.last kC).castAdd 2)
-    (by simp [Fin.ext_iff]) hVC
-  obtain ⟨cPNMax, hcPNMax⟩ : ∃ N, ∀ p, cPN p + cPN₁ p + cPN' p ≤ N :=
-    ⟨Finset.univ.sup fun p => cPN p + cPN₁ p + cPN' p,
-      fun p => Finset.le_sup (f := fun p => cPN p + cPN₁ p + cPN' p) (Finset.mem_univ p)⟩
-  let D := cfr + cuf + cI + cN + cF + cC + cI' + cN' + cF' + cPE' + cPNMax + cC' + m + 100
-  let L (a : α) : ℕ := (2 * cS + 7) * S a
-  let U (a : α) : ℕ := D * (L a + 1)
-  have hsmallU (a : α) : 100 * (L a + 1) + m ≤ U a := by
-    have h1 : 1 ≤ L a := Nat.mul_pos (by omega) (hS1 a)
-    exact (by nlinarith : 100 * (L a + 1) + m ≤ (m + 100) * (L a + 1)).trans
-      (Nat.mul_le_mul_right _ (by dsimp only [D]; omega))
-  let G := 1000 * (m + 5) * D * (2 * cS + 8)
-  have hG (a : α) {r : ℕ} (hr : r ≤ 1000 * (m + 5)) : r * U a ≤ G * S a := by
-    have hLin : L a + 1 ≤ (2 * cS + 8) * S a := by dsimp only [L]; linarith [hS1 a]
-    exact (Nat.mul_le_mul hr (Nat.mul_le_mul_left D hLin)).trans_eq (by dsimp only [G]; ring)
-  have hscan := pdaScan_length_le hlog hS
-  let B (s : σ) (fl : List Bool) :=
-    passTapes V C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl
-  refine ⟨{
-    k := m + 4, SI := _, SP := fun t b => _, SF := _,
-    finiteI := inferInstance,
-    -- Nested `Sum`/`Option` state type of the multi-pass `passTM` exceeds the default `maxSize`.
-    finiteP := fun t b => by set_option synthInstance.maxSize 1024 in infer_instance,
-    finiteF := inferInstance,
-    I := (tmI.outputToWord.extendTapes eI).seq ((tmC.onWords true).extendTapes eC),
-    P := fun t b => passTM (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
-      ((tmE.inputFromWord true).extendTapes eE) ((tmN.onWords true).extendTapes eN)
-      ((tmPE.inputFromWord true).extendTapes ePE)
-      (((tmPN (t, b)).onWords true).extendTapes (ePN (t, b)))
-      ((tmC.onWords true).extendTapes eC) V N W C hVN hVW hNW,
-    F := ((clearWork Bool).extendTapes (tapeEmb C)).seq ((tmF.inputFromWord true).extendTapes eF),
-    C := C, boundary := B, boundary_flag := fun s fl => by simp [B, passTapes], c := G,
-    wordBound := ?_, initial_spec := ?_, pass_spec := ?_, final_spec := ?_ }⟩
-  · intro a s st fl hr hfl j
-    have h0 : (encPass encS ((s, 0, none) : PassState σ)).length ≤ L a :=
-      hscan a s st hr 0 (Nat.zero_le _)
-    have hUG : U a ≤ G * S a := by simpa only [one_mul] using hG a (r := 1) (by omega)
-    have hU1 := hsmallU a
-    refine (passTapes_length_le V C _ fl j).trans (max_le ?_ ?_)
-    · rw [length_delimit]
-      linarith only [h0, hU1, hUG]
-    · linarith only [hfl, hU1, hUG]
-  · intro a
-    exact pdaInit_transforms (M := M) heI heC heC' (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (Nat.le_mul_of_pos_left _ (by omega))
-      (hscan a (start a) [] (M.reachable_init _ _) 0 (Nat.zero_le _))
-      (hsmallU a) (hG a (r := 50) (by omega)) (htmI a) (htmC (start a, 0, none))
-  · intro a s st hr hlive b fl hfl
-    let s' := M.next (s, (enc a)[M.query s]?, st.head?, b)
-    have hr' := M.reachable_next hr hlive b
-    have hcPN_sum := hcPNMax (st.head?, b)
-    have hkPN_le := hkPNMax (st.head?, b)
-    exact pdaPass_step_transforms hVN hVW hNW hVC heE heN heN' hePE (hePN _) (hePN' _) heC heC'
-      (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      (Nat.mul_pos (by omega) (hS1 a)) (hsmallU a) (hG a le_rfl) htmE htmN htmPE
-      (htmPN (st.head?, b)) htmC hlive hfl (hscan a s st hr) (hscan a s' _ hr' 0 (Nat.zero_le _))
-  · intro a s st hr fl hfl
-    exact pdaFinal_transforms (M := M) hVC heF (by omega) (by omega) (by omega) (by omega)
-      hfl (hscan a s st hr 0 (Nat.zero_le _)) (hsmallU a) (hG a (r := 20) (by omega))
-      (htmF (s, 0, none))
-
 /-- Compile a `PushdownQueryMachine` with linear-space callbacks and a logspace start state into
-concrete native `PdaRoutines` via `passTM`. -/
+concrete native `PdaRoutines` via `PushdownPassCompiler`. -/
 private theorem exists_pdaRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : PushdownQueryMachine σ)
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
@@ -2126,52 +1599,48 @@ private theorem exists_pdaRoutines {α σ : Type} {enc : α ↪ List Bool} {encS
   have hflag : ComputableInSpace (fun p : PassState σ => pdaFlagWord (M.pdaNext p.1))
       (encPass encS) encBits fun p => (encPass encS p).length := by
     space
-  have hstart' : ComputableInSpace (fun a => ((start a, 0, none) : PassState σ)) enc
-      (encPass encS) S := by space
-  obtain ⟨TI, cI, hI, -⟩ := Internal.NormalForm.space hstart'
-  obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
-  obtain ⟨cPE, hPE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPass encS) (encOut := encBits) ([] : List Bool)
-  obtain ⟨TN, cN, hN, -⟩ := Internal.NormalForm.space
-    (QueryMachine.Simulation.passNext_inSpace (M' := M.toQM none false) hquery)
-  choose TPN cPN hPN _ using fun (p : Option EvalStackSym × Bool) =>
-    Internal.NormalForm.space
-      (QueryMachine.Simulation.passEnd_inSpace (M' := M.toQM p.1 p.2) (hnext p.1 p.2) hhalted)
-  obtain ⟨TC, cC, hC, -⟩ := Internal.NormalForm.space hflag
-  obtain ⟨TF, cF, hF, -⟩ := Internal.NormalForm.space
-    (QueryMachine.Simulation.passFinish_inSpace (M' := M.toQM none false)
-      (haccept.of_enc_eq fun _ => rfl))
-  obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_delimit (f := id)
-    (encIn := encPass encS) (encMid := encDelimited (encPass encS)) fun _ => rfl
-  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_undelimit (f := id)
-    (encIn := encDelimited (encPass encS)) (encMid := encPass encS) fun s => by simp
-  obtain ⟨cI', hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hI
-  obtain ⟨cN', hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hN
-  obtain ⟨cF', hF'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hF huf
-  obtain ⟨cPE', hPE'⟩ := ComputableTidilyInTimeAndSpace.comp_linear
-    (ComputableInTimeAndSpace.computableTidilyInTimeAndSpace hPE) huf
-  choose cPN₁ hPN₁ using fun p => ComputableTidilyInTimeAndSpace.comp_linear (hPN p) huf
-  choose cPN' hPN' using fun p => ComputableTidilyInTimeAndSpace.comp_linear hfr (hPN₁ p)
-  obtain ⟨cC', hC'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hC huf
-  obtain ⟨kI, SI, _, tmI, htmI⟩ := hI'
-  obtain ⟨kE, SE, _, tmE, htmE⟩ := (ComputableInTimeAndSpace.computableTidilyInTimeAndSpace hE)
-  obtain ⟨kN, SN, _, tmN, htmN⟩ := hN'
-  obtain ⟨kF, SF, _, tmF, htmF⟩ := hF'
-  obtain ⟨kPE, SPE, _, tmPE, htmPE⟩ := hPE'
-  choose kPN SPN finitePN tmPN htmPN using hPN'
-  let : ∀ p, Finite (SPN p) := finitePN
-  obtain ⟨kC, SC, _, tmC, htmC⟩ := hC'
-  exact pdaRoutines_of_tidy M start S hlog hS tmI tmE tmN tmF tmPE tmPN tmC
-    (fun a => by simpa [encDelimited_apply] using htmI a)
-    (fun p => by simpa [encBits_apply] using htmE p)
-    (fun p => by simpa [encDelimited_apply] using htmN p)
-    (fun p => by
-      simpa [encDelimited_apply, encBits_apply, passFinish, PushdownQueryMachine.toQM,
-        encBool_apply] using htmF p)
-    (fun p => by simpa [encDelimited_apply, encBits_apply] using htmPE p)
-    (fun p q => by simpa [encDelimited_apply] using htmPN p q)
-    (fun p => by simpa [encDelimited_apply, encBits_apply] using htmC p)
+  let spec : Turing.QueryMachine.PassMachineSpec (Option EvalStackSym × Bool) enc encS start S := {
+    qm₀ := M.toQM none false
+    qm := fun p => M.toQM p.1 p.2
+    nextState := fun a s p => M.next (s, (enc a)[M.query s]?, p.1, p.2)
+    flagWord := fun s => pdaFlagWord (M.pdaNext s)
+    acc := M.accept
+    flagBound := 2
+    hflagBound := by decide
+    hflag_len := fun s => pdaFlagWord_length_le (M.pdaNext s)
+    hqm₀_finish := fun _ => rfl
+    hend := fun a s p hlive => by
+      have hlive' : M.halted s = false := by simpa [PushdownQueryMachine.toQM] using hlive
+      rw [QueryMachine.Simulation.streamState_passNext_length]
+      simp [QueryMachine.Simulation.passEnd, QueryMachine.read, PushdownQueryMachine.toQM, hlive']
+    hpassNext := QueryMachine.Simulation.passNext_inSpace (M' := M.toQM none false) hquery
+    hpassEnd := fun p =>
+      QueryMachine.Simulation.passEnd_inSpace (M' := M.toQM p.1 p.2) (hnext p.1 p.2) hhalted
+    hflag
+    hpassFinish := QueryMachine.Simulation.passFinish_inSpace (M' := M.toQM none false)
+      (haccept.of_enc_eq fun _ => rfl)
+    hstart }
+  obtain ⟨C⟩ := Turing.QueryMachine.compile_pushdownPassTMs spec hlog cS
+  let : Finite C.SI := C.finiteI
+  let : ∀ p, Finite (C.SP p) := C.finiteP
+  let : Finite C.SF := C.finiteF
+  let B (s : σ) (fl : List Bool) :=
+    passTapes C.V C.C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl
+  exact ⟨{
+    k := C.k, SI := C.SI, SP := fun t b => C.SP (t, b), SF := C.SF
+    finiteI := inferInstance
+    finiteP := fun t b => inferInstance
+    finiteF := inferInstance
+    I := C.I, P := fun t b => C.P (t, b), F := C.F, C := C.C
+    boundary := B
+    boundary_flag := fun s fl => by simp [B, passTapes]
+    c := C.c
+    wordBound := fun a s st fl hr hfl j => C.wordBound (hS a s st hr) fl hfl j
+    initial_spec := fun a => C.initial_spec a (hS a (start a) [] (M.reachable_init _ _))
+    pass_spec := fun a s st hr hlive b fl hfl =>
+      C.pass_spec a s (st.head?, b) (hS a s st hr) (hS a _ _ (M.reachable_next hr hlive b))
+        hlive fl hfl
+    final_spec := fun a s st hr fl hfl => C.final_spec a s (hS a s st hr) fl hfl }⟩
 
 /-! #### Recomputing a logspace-produced input for a `PushdownQueryMachine` -/
 

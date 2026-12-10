@@ -15,6 +15,7 @@ public import Mathlib.LinearAlgebra.Matrix.Hadamard
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
 import CslibFrontier.Foundations.Quantum.Measurement.Restrict
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -1240,12 +1241,8 @@ private theorem wsMatrix_maxDiffNorm_le (S : WeightScheme ι α) {vA vB : ℝ}
     maxDiffNorm (wsMatrix S) ≤ √(vA * vB) := by
   set c := √vB / √vA
   have hc : 0 < c := div_pos (Real.sqrt_pos.2 hvB) (Real.sqrt_pos.2 hvA)
-  have hc_eq : c * vA = √(vA * vB) := by
-    rw [div_mul_eq_mul_div, div_eq_iff (Real.sqrt_ne_zero'.2 hvA), Real.sqrt_mul hvA.le,
-      mul_comm √vA, mul_assoc, Real.mul_self_sqrt hvA.le]
-  have hc_eq' : vB / c = √(vA * vB) := by
-    rw [div_div_eq_mul_div, div_eq_iff (Real.sqrt_ne_zero'.2 hvB), Real.sqrt_mul hvA.le,
-      mul_assoc, Real.mul_self_sqrt hvB.le, mul_comm]
+  have hc_eq : c * vA = √(vA * vB) := by real_log [c]
+  have hc_eq' : vB / c = √(vA * vB) := by real_log [c]
   refine (maxDiffNorm_le_iff (Real.sqrt_nonneg _)).2 fun i =>
     Matrix.opNorm_toEuclideanCLM_le_of_inner _ (Real.sqrt_nonneg _) fun a b ha hb => ?_
   rw [Matrix.inner_toEuclideanCLM]

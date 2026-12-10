@@ -697,17 +697,44 @@ theorem IsProof.eq_none_of_restrictBy {ρ : V → Option Bool} (h : (φ.restrict
   obtain ⟨d, hd, b, hb⟩ := mem_vars.1 (h.fst_mem_vars hc hl)
   exact eq_none_of_mem_restrictBy (l := (l.1, b)) hd hb
 
+/-- Sublist-preserving variant of `Clause.subset_resolvent_left`. -/
+private theorem sublist_resolvent_left {c c₁ c₂ : Clause V} {v : V} (h : c.Sublist c₁)
+    (hv : (v, true) ∉ c) : c.Sublist (c₁.resolvent c₂ v) := by
+  have hf : c.filter (· ≠ (v, true)) = c :=
+    List.filter_eq_self.2 fun l hl => decide_eq_true fun he => hv (he ▸ hl)
+  exact (hf ▸ h.filter _).trans (List.sublist_append_left _ _)
+
+/-- Sublist-preserving variant of `Clause.subset_resolvent_right`. -/
+private theorem sublist_resolvent_right {c c₁ c₂ : Clause V} {v : V} (h : c.Sublist c₂)
+    (hv : (v, false) ∉ c) : c.Sublist (c₁.resolvent c₂ v) := by
+  have hf : c.filter (· ≠ (v, false)) = c :=
+    List.filter_eq_self.2 fun l hl => decide_eq_true fun he => hv (he ▸ hl)
+  exact (hf ▸ h.filter _).trans (List.sublist_append_right _ _)
+
+/-- Helper: sublist-preserving variant of `exists_subset_resolvent`. -/
+private theorem exists_sublist_resolvent {ls' : List (Clause V)} {c₁ c₂ c₁' c₂' : Clause V}
+    {u : V} (hc₁' : c₁' ∈ ls') (hc₂' : c₂' ∈ ls') (hsub₁ : c₁'.Sublist c₁)
+    (hsub₂ : c₂'.Sublist c₂) :
+    ∃ c', (c' ∈ ls' ∨ ∃ c₁' c₂', c₁' ∈ ls' ∧ c₂' ∈ ls' ∧ (u, true) ∈ c₁' ∧
+      (u, false) ∈ c₂' ∧ c' = c₁'.resolvent c₂' u) ∧ c'.Sublist (c₁.resolvent c₂ u) := by
+  by_cases hu₁' : (u, true) ∈ c₁'
+  · by_cases hu₂' : (u, false) ∈ c₂'
+    · exact ⟨_, Or.inr ⟨c₁', c₂', hc₁', hc₂', hu₁', hu₂', rfl⟩,
+        (hsub₁.filter _).append (hsub₂.filter _)⟩
+    · exact ⟨c₂', Or.inl hc₂', sublist_resolvent_right hsub₂ hu₂'⟩
+  · exact ⟨c₁', Or.inl hc₁', sublist_resolvent_left hsub₁ hu₁'⟩
+
 /-- **Restricting a proof by a partial assignment.** A proof from `φ` becomes a proof from `φ`
 restricted by `ρ`. Every line of the original proof that `ρ` does not satisfy is replaced by a line
-of the new proof with a subset of its literals, and the lines of the new proof have, in order,
-subsets of the literals of distinct lines of the original proof that `ρ` does not satisfy. In
-particular the new proof has at most as many lines with any property inherited by clauses with
-more literals as the original proof has unsatisfied lines with that property. -/
+of the new proof that is a sublist of it, and the lines of the new proof are, in order, sublists of
+distinct lines of the original proof that `ρ` does not satisfy. In particular the new proof has at
+most as many lines with any property inherited by superlists (including width and encoded length)
+as the original proof has unsatisfied lines with that property. -/
 theorem IsProof.restrictBy (h : φ.IsProof ls) (ρ : V → Option Bool) :
     ∃ ls', (φ.restrictBy ρ).IsProof ls' ∧
-      (∀ c ∈ ls, (∀ l ∈ c, ρ l.1 ≠ some l.2) → ∃ c' ∈ ls', ∀ l ∈ c', l ∈ c) ∧
+      (∀ c ∈ ls, (∀ l ∈ c, ρ l.1 ≠ some l.2) → ∃ c' ∈ ls', c'.Sublist c) ∧
       ∃ ks, ks.Sublist ls ∧ (∀ c ∈ ks, ∀ l ∈ c, ρ l.1 ≠ some l.2) ∧
-        List.Forall₂ (fun c' c => ∀ l ∈ c', l ∈ c) ls' ks := by
+        List.Forall₂ (fun c' c : Clause V => c'.Sublist c) ls' ks := by
   induction h with
   | nil => exact ⟨[], .nil, by simp, [], .slnil, by simp, .nil⟩
   | @mem ls c _ hc ih =>
@@ -715,10 +742,10 @@ theorem IsProof.restrictBy (h : φ.IsProof ls) (ρ : V → Option Bool) :
     by_cases hsat : ∀ l ∈ c, ρ l.1 ≠ some l.2
     · exact ⟨c.filter (fun l => decide (ρ l.1 = none)) :: ls',
         h'.mem (mem_restrictBy.2 ⟨c, hc, hsat, rfl⟩), List.forall_mem_cons.2
-          ⟨fun _ => ⟨_, List.mem_cons_self, fun l hl => (List.mem_filter.1 hl).1⟩,
+          ⟨fun _ => ⟨_, List.mem_cons_self, List.filter_sublist⟩,
             fun e he hfe => List.exists_mem_cons_of_exists (hsub e he hfe)⟩,
         c :: ks, hks.cons_cons c, List.forall_mem_cons.2 ⟨hsat, hfree⟩,
-        .cons (fun l hl => (List.mem_filter.1 hl).1) hF⟩
+        .cons List.filter_sublist hF⟩
     · exact ⟨ls', h', List.forall_mem_cons.2 ⟨fun hfe => absurd hfe hsat, hsub⟩, ks, hks.cons c,
         hfree, hF⟩
   | @resolvent ls c₁ c₂ u _ h₁ h₂ hu₁ hu₂ ih =>
@@ -729,9 +756,9 @@ theorem IsProof.restrictBy (h : φ.IsProof ls) (ρ : V → Option Bool) :
         hfree, hF⟩
     have hne (c' : Clause V) (hc' : c' ∈ ls') (l : Literal V) (hl : l ∈ c') : ρ l.1 = none :=
       h'.eq_none_of_restrictBy hc' hl
-    -- the new line to add, if any: a subclause of the resolvent derivable from `ls'`
+    -- the new line to add, if any: a sublist of the resolvent derivable from `ls'`
     have key : ∃ c', (c' ∈ ls' ∨ ∃ c₁' c₂', c₁' ∈ ls' ∧ c₂' ∈ ls' ∧ (u, true) ∈ c₁' ∧
-        (u, false) ∈ c₂' ∧ c' = c₁'.resolvent c₂' u) ∧ ∀ l ∈ c', l ∈ c₁.resolvent c₂ u := by
+        (u, false) ∈ c₂' ∧ c' = c₁'.resolvent c₂' u) ∧ c'.Sublist (c₁.resolvent c₂ u) := by
       by_cases hv₁ : ∀ l ∈ c₁, ρ l.1 ≠ some l.2
       swap
       · -- `ρ` satisfies the first premise only through `u = true`, so not the second premise
@@ -743,7 +770,7 @@ theorem IsProof.restrictBy (h : φ.IsProof ls) (ρ : V → Option Bool) :
           · subst hl'
             exact absurd (hρl.symm.trans hρ) (by simp)
           · exact hsat l (Clause.mem_resolvent.2 (Or.inr ⟨hl, hl'⟩)) hρ
-        refine ⟨c₂', Or.inl hc₂', Clause.subset_resolvent_right hsub₂ fun hu => ?_⟩
+        refine ⟨c₂', Or.inl hc₂', sublist_resolvent_right hsub₂ fun hu => ?_⟩
         exact absurd (hρl.symm.trans (hne _ hc₂' (u, false) hu)) (by simp)
       by_cases hv₂ : ∀ l ∈ c₂, ρ l.1 ≠ some l.2
       swap
@@ -752,11 +779,11 @@ theorem IsProof.restrictBy (h : φ.IsProof ls) (ρ : V → Option Bool) :
         obtain ⟨l, hl, hρl⟩ := hv₂
         obtain rfl := Clause.eq_of_mem_of_notMem_resolvent_right hl fun h => hsat _ h hρl
         obtain ⟨c₁', hc₁', hsub₁⟩ := hsub c₁ h₁ hv₁
-        refine ⟨c₁', Or.inl hc₁', Clause.subset_resolvent_left hsub₁ fun hu => ?_⟩
+        refine ⟨c₁', Or.inl hc₁', sublist_resolvent_left hsub₁ fun hu => ?_⟩
         exact absurd (hρl.symm.trans (hne _ hc₁' (u, true) hu)) (by simp)
       obtain ⟨c₁', hc₁', hsub₁⟩ := hsub c₁ h₁ hv₁
       obtain ⟨c₂', hc₂', hsub₂⟩ := hsub c₂ h₂ hv₂
-      exact exists_subset_resolvent hc₁' hc₂' hsub₁ hsub₂
+      exact exists_sublist_resolvent hc₁' hc₂' hsub₁ hsub₂
     obtain ⟨c', hc' | ⟨c₁', c₂', hc₁', hc₂', hu₁', hu₂', rfl⟩, hsub'⟩ := key
     · exact ⟨ls', h', List.forall_mem_cons.2 ⟨fun _ => ⟨c', hc', hsub'⟩, hsub⟩, ks, hks.cons _,
         hfree, hF⟩
@@ -810,11 +837,15 @@ theorem IsProof.restrict (h : φ.IsProof ls) (v : V) (b : Bool) :
     · simp [ρ, hu]
   obtain ⟨ls', h', hsub, ks, hks, hfreeks, hF⟩ := h.restrictBy ρ
   refine ⟨ls', h'.mono hformula, hF.length_eq.le.trans hks.length_le,
-    fun c hc hvc => hsub c hc (hfree.mpr hvc), fun w => ?_⟩
+    fun c hc hvc =>
+      let ⟨c', hc', hsl⟩ := hsub c hc (hfree.mpr hvc)
+      ⟨c', hc', fun _ h => hsl.subset h⟩,
+    fun w => ?_⟩
   calc
     ls'.countP (fun c => w < c.width) ≤ ks.countP (fun c => w < c.width) := by
       refine countP_le_of_forall₂ hF fun hsub hw => ?_
-      exact decide_eq_true ((of_decide_eq_true hw).trans_le (Clause.width_le_width hsub))
+      exact decide_eq_true ((of_decide_eq_true hw).trans_le
+        (Clause.width_le_width fun _ h => hsub.subset h))
     _ ≤ ks.countP (fun c => (v, b) ∉ c ∧ w < c.width) :=
       List.countP_mono_left fun c hc hw =>
         decide_eq_true ⟨hfree.mp (hfreeks c hc), of_decide_eq_true hw⟩

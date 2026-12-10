@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.Protocol
--- Needed for kernel `decide` to unfold derived `DecidableEq` instances on OT, SFE, and `SimState`.
-import all CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
-import all CslibFrontier.Crypto.Protocols.UC.SFE
-import all CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.Protocol
 
 /-!
 # Perfect simulation of receiver-output AND
@@ -51,25 +47,41 @@ private abbrev realMachine (C : Finset (Fin 2)) :=
 private abbrev idealMachine (C : Finset (Fin 2)) :=
   execMachine functionality.toProtocol simulator 0 C
 
--- Computational equality is used only in the kernel-checked transition certificate.
-deriving instance DecidableEq for OTBackdoorReply
-private instance : DecidableEq (SFEState 2 Bool) := fun s t =>
-  decidable_of_iff ((s.inputs 0, s.inputs 1, s.delivered 0, s.delivered 1, s.aborted) =
-    (t.inputs 0, t.inputs 1, t.delivered 0, t.delivered 1, t.aborted)) (by
-      constructor
-      · rcases s with ⟨si, sd, sa⟩
-        rcases t with ⟨ti, td, ta⟩
-        simp only [Prod.mk.injEq]
-        rintro ⟨hi0, hi1, hd0, hd1, rfl⟩
-        have hi : si = ti := by funext i; fin_cases i <;> assumption
-        have hd : sd = td := by funext i; fin_cases i <;> assumption
-        subst ti td
-        rfl
-      · rintro rfl
-        rfl)
+-- Injective projections into core types for kernel-checked transition certificates, avoiding
+-- `import all` on unexposed derived `DecidableEq` instances from OT, SFE, and `Protocol`.
+private def replyKey : (q : Query) → Reply q → Nat × Bool × Bool × Bool × Bool
+  | .inl _, none | .inr _, .inl none => (0, false, false, false, false)
+  | .inl _, some (.output b) | .inr _, .inl (some (.output b)) => (1, b, false, false, false)
+  | .inl _, some .aborted | .inr _, .inl (some .aborted) => (2, false, false, false, false)
+  | .inr _, .inr (.inl ()) => (3, false, false, false, false)
+  | .inr _, .inr (.inr (.inl none)) => (4, false, false, false, false)
+  | .inr _, .inr (.inr (.inl (some (.delivered b)))) => (5, b, false, false, false)
+  | .inr _, .inr (.inr (.inl (some .aborted))) => (6, false, false, false, false)
+  | .inr _, .inr (.inr (.inr .ack)) => (7, false, false, false, false)
+  | .inr _, .inr (.inr (.inr (.status s))) =>
+    (8, s.senderReady, s.receiverReady, s.delivered, s.aborted)
 
-private instance (q : Query) : DecidableEq (Reply q) := by
-  rcases q with ⟨i, q⟩ | q <;> dsimp [Reply, execSpec, partySpec, netSpec] <;> infer_instance
+private theorem replyKey_inj {q : Query} {r t : Reply q} (h : replyKey q r = replyKey q t) :
+    r = t := by
+  rcases q with ⟨_, _⟩ | _
+  · rcases r with _ | (_ | _) <;> rcases t with _ | (_ | _) <;> simp_all [replyKey]
+  · rcases r with (_ | (_ | _)) | ⟨⟩ | (_ | (_ | _)) | (⟨_, _, _, _⟩ | _) <;>
+      rcases t with (_ | (_ | _)) | ⟨⟩ | (_ | (_ | _)) | (⟨_, _, _, _⟩ | _) <;>
+      simp_all [replyKey]
+
+private def idealKey (v : IdealState) :=
+  (v.1.firstEntry, v.1.choice, v.2.inputs 0, v.2.inputs 1,
+    v.2.delivered 0, v.2.delivered 1, v.2.aborted)
+
+private theorem idealKey_inj {v w : IdealState} (h : idealKey v = idealKey w) : v = w := by
+  rcases v with ⟨⟨_, _⟩, ⟨vi, vd, _⟩⟩
+  rcases w with ⟨⟨_, _⟩, ⟨wi, wd, _⟩⟩
+  simp only [idealKey, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, hi0, hi1, hd0, hd1, rfl⟩ := h
+  have hi : vi = wi := funext fun i => by fin_cases i <;> assumption
+  have hd : vd = wd := funext fun i => by fin_cases i <;> assumption
+  subst wi wd
+  rfl
 
 /-- One deterministic activation of each actual linked UC machine. -/
 private def agrees (C : Finset (Fin 2)) (q : Query)
@@ -77,7 +89,8 @@ private def agrees (C : Finset (Fin 2)) (q : Query)
     (ideal : ProbOracleComp OracleSpec.empty (Reply q × IdealState)) : Bool :=
   match real, ideal with
   | .pure (r, u), .pure (t, v) =>
-    decide (r = t) && valid C u && decide (v = projection C u)
+    decide (replyKey q r = replyKey q t) && valid C u &&
+      decide (idealKey v = idealKey (projection C u))
   | _, _ => false
 
 private def checkStep (C : Finset (Fin 2)) (q : Query) (s : RealState) : Bool :=
@@ -166,9 +179,9 @@ private theorem bind_agrees {C : Finset (Fin 2)} {q : Query} {β : Type}
       obtain ⟨r, s⟩ := u
       obtain ⟨t, v⟩ := v
       simp only [agrees, Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨rfl, hs⟩, hv⟩ := h
-      rw [hv]
-      exact hcont r s hs
+      obtain ⟨⟨hr, hs⟩, hv⟩ := h
+      rw [replyKey_inj hr, idealKey_inj hv]
+      exact hcont t s hs
 
 /-- Every interactive environment, including one that directly activates the corrupted raw OT
 ports, has exactly the same execution for the hybrid and the ideal receiver-output AND. -/

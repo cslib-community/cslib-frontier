@@ -15,9 +15,8 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.Card
 import CslibFrontier.Foundations.Data.Nat.IntermediateValue
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Order.Prod.Lex.Basic
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.LRATTauto
 
 /-!
@@ -929,14 +928,12 @@ private theorem state_count_le_rpow {B_sup : ℝ}
       change _ - (1 - lam) * _ ≤ B_sup
       rw [show 1 - lam = 2 - Real.logb 2 3 by dsimp [lam]; ring]
       exact hsup s) t
-  rw [show 1 + lam = Real.logb 2 3 by dsimp [lam]; ring] at heff
-  have h3eq : ((3 : ℝ) ^ (D.actPairs t).ncard) =
-      (2 : ℝ) ^ (Real.logb 2 3 * (D.actPairs t).ncard) := by
-    rw [Real.rpow_mul (by norm_num), Real.rpow_logb (by norm_num) (by norm_num) (by norm_num),
-      Real.rpow_natCast]
+  rw [show 1 + lam = Real.logb 2 3 by dsimp [lam]; ring, Real.logb] at heff
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  have heff' := mul_le_mul_of_nonneg_right heff hlog2.le
+  field_simp [hlog2.ne'] at heff'
   push_cast
-  rw [h3eq, ← Real.rpow_natCast (2 : ℝ), ← Real.rpow_add (by norm_num)]
-  exact Real.rpow_le_rpow_of_exponent_le (by norm_num) heff
+  real_log
 
 section NetworkProps
 
@@ -1476,30 +1473,11 @@ theorem mul_size_branchingProgram_le_rpow [Finite ι]
         ≤ (K : ℝ) ^ 2 * (24577 * K * V * (2 : ℝ) ^ (B' + 6 * Nat.log 2 V)) := by gcongr
       _ = 24577 * (K : ℝ) ^ 3 * V * (2 : ℝ) ^ (B' + 6 * Nat.log 2 V) := by ring
   have h15 : (24577 : ℝ) ≤ (2 : ℝ) ^ (15 : ℝ) := by norm_num
-  have hK_rpow : (K : ℝ) ^ 3 = (2 : ℝ) ^ (3 * Real.logb 2 K) := by
-    have hKr : (K : ℝ) = (2 : ℝ) ^ Real.logb 2 K :=
-      (Real.rpow_logb (by norm_num) (by norm_num) (by positivity)).symm
-    conv_lhs => rw [hKr, ← Real.rpow_natCast]
-    rw [← Real.rpow_mul (by norm_num)]
-    ring_nf
-  have hV_rpow : (V : ℝ) = (2 : ℝ) ^ Real.logb 2 V :=
-    (Real.rpow_logb (by norm_num) (by norm_num) (by positivity)).symm
-  have hnatlog : (Nat.log 2 V : ℝ) ≤ Real.logb 2 V := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) (by positivity), Real.rpow_natCast]
-    exact_mod_cast Nat.pow_log_le_self 2 (by omega)
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  have hV_pow : (2 : ℝ) ^ Nat.log 2 V ≤ V := by exact_mod_cast Nat.pow_log_le_self 2 (by omega)
   refine hprod.trans ?_
-  calc 24577 * (K : ℝ) ^ 3 * V * (2 : ℝ) ^ (B' + 6 * Nat.log 2 V)
-      ≤ (2 : ℝ) ^ (15 : ℝ) * (2 : ℝ) ^ (3 * Real.logb 2 K) * (2 : ℝ) ^ Real.logb 2 V *
-          (2 : ℝ) ^ (B' + 6 * Nat.log 2 V) := by
-        rw [hK_rpow]
-        conv_lhs => rw [show 24577 * (2 : ℝ) ^ (3 * Real.logb 2 K) * (V : ℝ) =
-          24577 * (2 : ℝ) ^ (3 * Real.logb 2 K) * (2 : ℝ) ^ Real.logb 2 V by rw [← hV_rpow]]
-        gcongr
-    _ = (2 : ℝ) ^ (15 + 3 * Real.logb 2 K + Real.logb 2 V + (B' + 6 * Nat.log 2 V)) := by
-        rw [← Real.rpow_add (by norm_num), ← Real.rpow_add (by norm_num),
-          ← Real.rpow_add (by norm_num)]
-    _ ≤ (2 : ℝ) ^ (B' + 15 + 3 * Real.logb 2 K + 7 * Real.logb 2 V) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+  rw [Real.logb, Real.logb]
+  real_log [h15, hV_pow]
 
 end NetworkProps
 

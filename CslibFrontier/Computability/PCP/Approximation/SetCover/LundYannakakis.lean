@@ -15,8 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Pairing
@@ -1436,8 +1436,7 @@ private theorem log_gap_ratio_bounds {c : ℝ} (hc0 : 0 < c) {t m len p A₀ : �
     1 < c * Real.log len ∧ c * Real.log len ≤ (t : ℝ) / 4 := by
   have hlow_real : (2 : ℝ) ^ t ≤ len := by exact_mod_cast hlow_len
   have hlen_pos : (0 : ℝ) < len := lt_of_lt_of_le (by positivity) hlow_real
-  have hlog_ge : t * Real.log 2 ≤ Real.log len :=
-    (Real.log_pow 2 t).symm ▸ Real.log_le_log (by positivity) hlow_real
+  have hlog_ge : t * Real.log 2 ≤ Real.log len := by real_log [hlow_real]
   have hup_nat : len ≤ m ^ p * (2 ^ t * ((t + 1) * (A₀ + 1))) :=
     hup_len.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
       (by rw [add_mul, mul_add, one_mul, mul_one]; omega)))
@@ -1446,12 +1445,7 @@ private theorem log_gap_ratio_bounds {c : ℝ} (hc0 : 0 < c) {t m len p A₀ : �
   have hm_pos : (0 : ℝ) < m := by exact_mod_cast hm
   have hA_pos : (0 : ℝ) < ((A₀ + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos A₀
   have hlog_le : Real.log len ≤ ((p : ℝ) * Real.log m + Real.log ((A₀ + 1 : ℕ) : ℝ)) +
-      Real.log ((t : ℝ) + 1) + t * Real.log 2 := by
-    have h := Real.log_le_log hlen_pos hup_real
-    rw [Real.log_mul (by positivity) (by positivity),
-      Real.log_mul (by positivity) (by positivity),
-      Real.log_mul (by positivity) hA_pos.ne', Real.log_pow, Real.log_pow] at h
-    linarith
+      Real.log ((t : ℝ) + 1) + t * Real.log 2 := by real_log [hup_real]
   exact ⟨hlog_low.trans_le (mul_le_mul_of_nonneg_left hlog_ge hc0.le),
     (mul_le_mul_of_nonneg_left hlog_le hc0.le).trans (by simpa only [add_assoc] using hlog_high)⟩
 
