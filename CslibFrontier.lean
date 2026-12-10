@@ -6524,6 +6524,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Certi
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.TransitiveClosure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Tree
 public import CslibFrontier.Computability.Complexity.Classes.S2P.RangeAvoidance
+public import CslibFrontier.Probability.MaskingGadgets
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.PrefixMessage
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Space
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SharedBottom
