@@ -12,11 +12,9 @@ public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.TailQuantile
-import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
