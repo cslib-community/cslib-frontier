@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Geometry.CommonSuppliers
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Geometry.LampGraph
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -234,20 +235,7 @@ private theorem kraft_labels {d N : ℕ} {S : ℝ} (hdR : (2 : ℝ) ≤ d) (hN1 
   have hX : 0 < X := by positivity
   have h8 : 8 ≤ X := by nlinarith
   have hcard : (N : ℝ) * d + 1 ≤ X := by nlinarith
-  have h1 : (2 : ℝ) ^ (-S) ≤ (2 : ℝ) ^ (-(2 * logb 2 X)) :=
-    Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg hS)
-  have h2 : (2 : ℝ) ^ (-(2 * logb 2 X)) = (X ^ 2)⁻¹ := by
-    rw [Real.rpow_neg (by norm_num), mul_comm, Real.rpow_mul (by norm_num),
-      Real.rpow_logb two_pos (by norm_num) hX]
-    norm_cast
-  calc ((N : ℝ) * d + 1) * (2 : ℝ) ^ (-S) ≤ X * (X ^ 2)⁻¹ := by
-        rw [← h2]
-        gcongr
-    _ = X⁻¹ := by field_simp
-    _ ≤ 1 / 4 := by
-        rw [inv_eq_one_div]
-        gcongr
-        linarith
+  real_log [X, Real.logb, hcard, hS, show (4 : ℝ) ≤ X by linarith]
 
 /-- `4 S ≤ 48 log (2 d N)` when `S ≤ 3 log₂ (2 d² N)`. -/
 private theorem four_mul_le_log {d N : ℕ} {S : ℝ} (hdR : (2 : ℝ) ≤ d) (hN1 : (1 : ℝ) ≤ N)
@@ -365,23 +353,14 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     linarith [Real.logb_nonneg one_lt_two (by nlinarith : 1 ≤ 2 * ((B * r : ℕ) : ℝ) * t)]
   -- `b ≤ c' m`.
   have hbm : b ≤ c' * m := by
-    have hlogt : logb 2 (t : ℝ) ≤ α * m :=
-      (Real.logb_le_logb_of_le one_lt_two (by linarith) ht).trans_eq
-        (Real.logb_rpow_eq_mul_logb_of_pos (by linarith))
+    have hlogt : logb 2 (t : ℝ) ≤ α * m := by real_log [m, Real.logb, ht]
     have hQle : Q ≤ (1 + max Cη 1) * (d : ℝ) ^ η := by
       have hQexp : Q = 1 + 2 * m + logb 2 (N : ℝ) := by
-        rw [show Q = logb 2 (2 * (d : ℝ) ^ 2 * N) from rfl,
-          Real.logb_mul (by positivity) (by positivity),
-          Real.logb_mul two_ne_zero (by positivity),
-          Real.logb_self_eq_one one_lt_two, Real.logb_pow]
-        norm_num [m]
+        real_log [Q, m, Real.logb, Real.log_pos one_lt_two]
       have hCη : Cη * (d : ℝ) ^ η ≤ max Cη 1 * (d : ℝ) ^ η :=
         mul_le_mul_of_nonneg_right (le_max_left Cη 1) (by positivity)
       nlinarith
-    have hlogQ : logb 2 Q ≤ logb 2 (1 + max Cη 1) + η * m :=
-      (Real.logb_le_logb_of_le one_lt_two (by linarith) hQle).trans_eq <| by
-        rw [Real.logb_mul (by positivity) (by positivity),
-          Real.logb_rpow_eq_mul_logb_of_pos (by linarith)]
+    have hlogQ : logb 2 Q ≤ logb 2 (1 + max Cη 1) + η * m := by real_log [m, Real.logb, hQle]
     have hlogJ : logb 2 ((B * r : ℕ) : ℝ) ≤ logb 2 (3 * (B : ℝ)) + logb 2 Q := by
       rw [← Real.logb_mul (by positivity) (by linarith)]
       refine Real.logb_le_logb_of_le one_lt_two (by linarith) ?_

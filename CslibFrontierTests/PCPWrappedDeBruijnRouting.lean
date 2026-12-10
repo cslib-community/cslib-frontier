@@ -58,4 +58,143 @@ example (color : V → Bool)
     decide
   rw [← h0, ← h1, hmeet]
 
+/-- One-bit words and two layers. The zero successor of `(![0], 0)` is `(![0], 1)` and the one
+successor is `(![1], 1)`. Coloring those three vertices `true`, `true` and `false` makes OR true
+and keeps the color along the zero wire. The same colors reject AND, and they reject a wire
+along the one edge. An absent gate (`none`) still accepts the zero wire. An absent wire accepts
+the asymmetric gate `a && !b`, which reads the zero successor first, and rejects the swapped
+gate `b && !a`. -/
+example :
+    let v : WrappedDeBruijnVertex 0 1 := (![0], 0)
+    let color : WrappedDeBruijnVertex 0 1 → Bool :=
+      fun u => decide (u = (![0], 0) ∨ u = (![0], 1))
+    let orGate : WrappedDeBruijnVertex 0 1 → Option (Bool → Bool → Bool) :=
+      fun u => if u = v then some (fun a b => a || b) else none
+    let andGate : WrappedDeBruijnVertex 0 1 → Option (Bool → Bool → Bool) :=
+      fun u => if u = v then some (fun a b => a && b) else none
+    let wire0 : WrappedDeBruijnVertex 0 1 → Option (ZMod 2) :=
+      fun u => if u = v then some 0 else none
+    let wire1 : WrappedDeBruijnVertex 0 1 → Option (ZMod 2) :=
+      fun u => if u = v then some 1 else none
+    let noGate : WrappedDeBruijnVertex 0 1 → Option (Bool → Bool → Bool) := fun _ => none
+    let noWire : WrappedDeBruijnVertex 0 1 → Option (ZMod 2) := fun _ => none
+    let asym : WrappedDeBruijnVertex 0 1 → Option (Bool → Bool → Bool) :=
+      fun u => if u = v then some (fun a b => a && !b) else none
+    let asymSwap : WrappedDeBruijnVertex 0 1 → Option (Bool → Bool → Bool) :=
+      fun u => if u = v then some (fun a b => b && !a) else none
+    (wrappedDeBruijnWireGateInstance 0 1 wire0 orGate).Valid color v ∧
+      ¬ (wrappedDeBruijnWireGateInstance 0 1 wire0 andGate).Valid color v ∧
+      ¬ (wrappedDeBruijnWireGateInstance 0 1 wire1 orGate).Valid color v ∧
+      (wrappedDeBruijnWireGateInstance 0 1 wire0 noGate).Valid color v ∧
+      (wrappedDeBruijnWireGateInstance 0 1 noWire asym).Valid color v ∧
+      ¬ (wrappedDeBruijnWireGateInstance 0 1 noWire asymSwap).Valid color v := by
+  intro v color orGate andGate wire0 wire1 noGate noWire asym asymSwap
+  have hsucc0 : wrappedDeBruijnSuccessor 0 v = (![0], 1) := by decide
+  have hsucc1 : wrappedDeBruijnSuccessor 1 v = (![1], 1) := by decide
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance
+    refine ⟨?_, ?_⟩
+    · intro d hd
+      simp only [wire0, v, ↓reduceIte, Option.some.injEq] at hd
+      subst hd
+      rw [hsucc0]
+      decide
+    · intro f hf
+      simp only [orGate, v, ↓reduceIte, Option.some.injEq] at hf
+      subst hf
+      rw [hsucc0, hsucc1]
+      decide
+  · intro h
+    unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance at h
+    have hf := h.2 (fun a b => a && b) (by simp only [andGate, v, ↓reduceIte])
+    rw [hsucc0, hsucc1] at hf
+    exact absurd hf (by decide)
+  · intro h
+    unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance at h
+    have hwire := (valid_wrappedDeBruijnWireInstance_iff.mp h.1) 1
+      (by simp only [wire1, v, ↓reduceIte])
+    rw [hsucc1] at hwire
+    exact absurd hwire (by decide)
+  · unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance
+    refine ⟨?_, ?_⟩
+    · intro d hd
+      simp only [wire0, v, ↓reduceIte, Option.some.injEq] at hd
+      subst hd
+      rw [hsucc0]
+      decide
+    · intro _ hf
+      nomatch hf
+  · unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance
+    refine ⟨?_, ?_⟩
+    · intro _ hd
+      nomatch hd
+    · intro f hf
+      simp only [asym, v, ↓reduceIte, Option.some.injEq] at hf
+      subst hf
+      rw [hsucc0, hsucc1]
+      decide
+  · intro h
+    unfold WrappedDeBruijnColoringInstance.Valid wrappedDeBruijnWireGateInstance at h
+    have hf := h.2 (fun a b => b && !a) (by simp only [asymSwap, v, ↓reduceIte])
+    rw [hsucc0, hsucc1] at hf
+    exact absurd hf (by decide)
+
+/-- With the zero wires on the two layer-zero routes and no gates, the route-constant assignment
+that paints each route with its source bit is a valid coloring of the combined instance. -/
+example : ∃ color : V → Bool, color (src false) = false ∧ color (src true) = true ∧
+    ∀ v, (wrappedDeBruijnWireGateInstance 0 1
+      (fun v => if v.2 = 0 then some 0 else none) (fun _ => none)).Valid color v := by
+  let wire : V → Option (ZMod 2) := fun v => if v.2 = 0 then some 0 else none
+  let gate : V → Option (Bool → Bool → Bool) := fun _ => none
+  have hon : ∀ a, ∀ s < 1,
+      wire (wrappedDeBruijnRoute zeroDir (src a) s) =
+        some (zeroDir (wrappedDeBruijnRoute zeroDir (src a) s)) := by
+    decide
+  have hoff : ∀ u, wire u ≠ none →
+      ∃ a, ∃ s < 1, wrappedDeBruijnRoute zeroDir (src a) s = u := by
+    decide
+  let assign : V → Bool := fun u => decide (u.1 0 = 1)
+  have hcarry : ∀ a, ∀ s ≤ 1,
+      assign (wrappedDeBruijnRoute zeroDir (src a) s) = a := by
+    intro a s hs
+    cases s with
+    | zero => cases a <;> decide
+    | succ s =>
+      have : s = 0 := by omega
+      subst this
+      cases a <;> decide
+  obtain ⟨color, hsrc, hvalid⟩ :=
+    (exists_color_wrappedDeBruijnWireGateInstance_iff (wire := wire) (gate := gate) (t := 1)
+      hon hoff (fun b => b)).mpr
+      ⟨assign, hcarry, fun _ _ hf => by
+        unfold gate at hf
+        cases hf⟩
+  exact ⟨color, hsrc false, hsrc true, hvalid⟩
+
+/-- A gate that ignores its inputs and returns `false` rejects a source fixed at `true` when
+there are no wires. `exists_color_wrappedDeBruijnWireGateInstance_iff` sends the source color
+along the empty route and the gate equation then requires `true = false`. -/
+example : ¬ ∃ color : V → Bool, color (src true) = true ∧
+    ∀ v, (wrappedDeBruijnWireGateInstance 0 1 (fun _ => none)
+      (fun u => if u = src true then some (fun _ _ => false) else none)).Valid color v := by
+  intro ⟨color, hsrc, hvalid⟩
+  let src1 : Unit → V := fun _ => src true
+  let wire : V → Option (ZMod 2) := fun _ => none
+  let gate : V → Option (Bool → Bool → Bool) :=
+    fun u => if u = src true then some (fun _ _ => false) else none
+  have hon : ∀ a : Unit, ∀ s < 0,
+      wire (wrappedDeBruijnRoute zeroDir (src1 a) s) =
+        some (zeroDir (wrappedDeBruijnRoute zeroDir (src1 a) s)) :=
+    fun _ s hs => (Nat.not_lt_zero s hs).elim
+  have hoff : ∀ u, wire u ≠ none →
+      ∃ a, ∃ s < 0, wrappedDeBruijnRoute zeroDir (src1 a) s = u :=
+    fun _ hu => (hu rfl).elim
+  obtain ⟨assign, hcarry, hgate⟩ :=
+    (exists_color_wrappedDeBruijnWireGateInstance_iff (src := src1) (t := 0) hon hoff
+      (fun _ => true)).mp ⟨color, fun _ => hsrc, hvalid⟩
+  have htrue : assign (src true) = true := hcarry () 0 (Nat.zero_le _)
+  have hfalse : assign (src true) = false :=
+    hgate (src true) (fun _ _ => false) (by simp)
+  exact absurd (htrue.symm.trans hfalse) (by decide)
+
 end CslibFrontierTests.PCPWrappedDeBruijnRouting

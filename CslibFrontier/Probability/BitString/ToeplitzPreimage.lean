@@ -13,11 +13,11 @@ public import CslibFrontier.Probability.BitString.ToeplitzHash
 public import CslibFrontier.Probability.UniversalHash
 public import CslibFrontier.Probability.PairwiseIndependentHash.Universal
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Toeplitz 2-universality, Paley–Zygmund coverage, and preimage-hash bounds
@@ -81,24 +81,18 @@ private lemma sum_card_filter_eq_mul [DecidableEq Y] (h : Seed → X → Y) (S :
 private lemma sum_card_filter_sq_eq [DecidableEq Y] (h : Seed → X → Y) (S : Finset X) :
     ∑ p : Seed × Y, (#{w ∈ S | h p.1 w = p.2} : ℝ) ^ 2 =
       ∑ s : Seed, ∑ w ∈ S, ∑ w' ∈ S, if h s w = h s w' then (1 : ℝ) else 0 := by
-  rw [Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  have hsq (u : Y) : (#{w ∈ S | h s w = u} : ℝ) ^ 2 =
-      ∑ w ∈ S, ∑ w' ∈ S, if h s w = u ∧ h s w' = u then (1 : ℝ) else 0 := by
-    simp only [sq, Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero,
-      Finset.sum_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun w _ => Finset.sum_congr rfl fun w' _ => ?_
-    split_ifs <;> simp_all
-  simp only [hsq]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun w _ => ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun w' _ => ?_
-  by_cases heq : h s w = h s w'
-  · simp only [heq, ↓reduceIte, and_self, Finset.sum_ite_eq, Finset.mem_univ]
-  · simp only [heq, ↓reduceIte]
-    refine Finset.sum_eq_zero fun u _ => ?_
-    split_ifs with h1 <;> [exact absurd (h1.1.trans h1.2.symm) heq; rfl]
+  have hterm (s : Seed) (w w' : X) :
+      (∑ u : Y, (if h s w = u then (1 : ℝ) else 0) * (if h s w' = u then (1 : ℝ) else 0)) =
+        if h s w = h s w' then 1 else 0 := by
+    simp only [ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+      eq_comm (a := h s w)]
+  have hrhs : (∑ s : Seed, ∑ w ∈ S, ∑ w' ∈ S, if h s w = h s w' then (1 : ℝ) else 0) =
+      ∑ s : Seed, ∑ w ∈ S, ∑ w' ∈ S, ∑ u : Y,
+        (if h s w = u then (1 : ℝ) else 0) * (if h s w' = u then (1 : ℝ) else 0) := by
+    simp_rw [hterm]
+  rw [hrhs]
+  sum_ring [Fintype.sum_prod_type, Finset.card_filter, Nat.cast_sum, Nat.cast_ite,
+    Nat.cast_one, Nat.cast_zero]
 
 private lemma sum_card_filter_sq_le [DecidableEq Y] [Nonempty Seed] {h : Seed → X → Y}
     (hh : IsTwoUniversal (PMF.uniformOfFintype Seed) h) (S : Finset X) :
@@ -230,22 +224,13 @@ theorem IsTwoUniversal.preimage_sq_le [Nonempty Seed] [Nonempty Y]
   let q : Seed × Y → ℝ := fun p => (#{w ∈ S | h p.1 w = p.2} : ℝ) * Fintype.card Y / #S
   have hqsum : ∑ p : Seed × Y, q p * g p =
       ((Fintype.card Y : ℝ) / (#S : ℝ)) * ∑ s : Seed, ∑ w ∈ S, g (s, h s w) := by
-    rw [Fintype.sum_prod_type]
-    have hrow (s : Seed) :
-        ∑ u : Y, q (s, u) * g (s, u) =
-          ((Fintype.card Y : ℝ) / (#S : ℝ)) * ∑ w ∈ S, g (s, h s w) := by
-      have hterm (u : Y) : q (s, u) * g (s, u) =
-          ((Fintype.card Y : ℝ) / (#S : ℝ)) *
-            ∑ w ∈ S, (if h s w = u then g (s, u) else 0) := by
-        simp only [q, Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero,
-          Finset.sum_div, Finset.sum_mul, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun w _ => ?_
-        split_ifs <;> ring
-      simp_rw [hterm, ← Finset.mul_sum]
-      congr 1
-      rw [Finset.sum_comm]
-      simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-    simp_rw [hrow, ← Finset.mul_sum]
+    have hrhs : ((Fintype.card Y : ℝ) / (#S : ℝ)) * ∑ s : Seed, ∑ w ∈ S, g (s, h s w) =
+        ((Fintype.card Y : ℝ) / (#S : ℝ)) *
+          ∑ s : Seed, ∑ w ∈ S, ∑ u : Y, (if h s w = u then (1 : ℝ) else 0) * g (s, u) := by
+      simp only [ite_mul, one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+    rw [hrhs]
+    sum_ring [Fintype.sum_prod_type, q, Finset.card_filter, Nat.cast_sum, Nat.cast_ite,
+      Nat.cast_one, Nat.cast_zero]
   have hcs := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset (Seed × Y)) q g
   have hg2 : ∑ p : Seed × Y, g p ^ 2 ≤ ∑ p : Seed × Y, g p :=
     Finset.sum_le_sum fun p _ => by nlinarith [hg0 p, hg1 p]

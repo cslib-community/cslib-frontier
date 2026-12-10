@@ -562,63 +562,19 @@ private theorem isPPTOn_runBadH5WordWithChallenge (setup : WordG85Setup)
     IsPPTOn encWordBadH5Args encWordBadH5Result (runBadH5WordWithChallenge setup adv) := by
   have _ := setup.Com.openSample_ppt
   have _ := setup.ivGen_ppt
-  have hrOthers : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
-      (List.range (setup.qTok a.n)).mapM fun j =>
-        if j = a.jStar then pure (List.replicate (setup.lam a.n) false)
-        else setup.Com.openSample a.n) :=
-    IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)
-  have hds : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
+  have _ : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
       (List.range (setup.qTok a.n)).mapM fun _ => BitString.sampleList (setup.lam a.n)) :=
     IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)
-  have hivs : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
+  have _ : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
       (List.range (setup.qTok a.n)).mapM fun j => setup.ivGen a.n a.ck j) :=
     IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)
-  have hcmults : IsPPTOn encWordBadH5Args (encList encWordGateTable) (fun a =>
+  have _ : IsPPTOn encWordBadH5Args (encList encWordGateTable) (fun a =>
       (List.range (setup.qTok a.n)).mapM fun _ =>
         (List.range (setup.nMult a.n)).mapM fun _ => BitString.sampleList (setup.nMask a.n)) :=
     IsPPTOn.mapMWith (element := encUnary)
       (IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)) (by realize_ppt)
-  unfold runBadH5WordWithChallenge
-  dsimp only
-  have hprep : ComputableInPolyTime
-      (fun x : ((((WordBadH5Args × List (List Bool)) × List (List Bool)) ×
-          List (List Bool)) × List (List (List Bool))) =>
-        let ((((a, rOthers), ds), ivs), cmults) := x
-        (a.n, (⟨a.ck, (List.range (setup.qTok a.n)).map fun j =>
-          ⟨if j = a.jStar then a.cStar
-           else setup.Com.eval a.n a.ck (encCommitMsg (setup.msgs a.n a.ck j))
-             (rOthers.getD j []),
-           ivs.getD j [], ds.getD j [], cmults.getD j []⟩⟩ : WordCRTInput)))
-      (encProd (encProd (encProd (encProd encWordBadH5Args (encList encBits))
-        (encList encBits)) (encList encBits)) (encList encWordGateTable))
-      (encProd encUnary encWordCRTInput) := by
-    have hTokStep : ComputableInPolyTime
-        (fun p : (((((WordBadH5Args × List (List Bool)) × List (List Bool)) ×
-            List (List Bool)) × List (List (List Bool))) × ℕ) =>
-          let (((((a, rOthers), ds), ivs), cmults), j) := p
-          (⟨if j = a.jStar then a.cStar
-            else setup.Com.eval a.n a.ck (encCommitMsg (setup.msgs a.n a.ck j))
-              (rOthers.getD j []),
-            ivs.getD j [], ds.getD j [], cmults.getD j []⟩ : WordCRTToken))
-        (encProd (encProd (encProd (encProd (encProd encWordBadH5Args (encList encBits))
-          (encList encBits)) (encList encBits)) (encList encWordGateTable)) encUnary)
-        encWordCRTToken := by
-      have _ := setup.Com.eval_polyTime
-      realize_ppt
-    have _ := ComputableInPolyTime.mapWith (encA := encUnary) hTokStep .id'
-      (by realize_ppt : ComputableInPolyTime
-        (fun x =>
-          let ((((a, _), _), _), _) := x
-          List.range (setup.qTok a.n))
-        _ (encList encUnary))
-    realize_ppt
-  exact hrOthers.bind_with <| (hds.preprocess (ComputableInPolyTime.fst _ _)).bind_with <|
-    (hivs.preprocess ((ComputableInPolyTime.fst _ _).comp
-      (ComputableInPolyTime.fst _ _))).bind_with <|
-      (hcmults.preprocess ((ComputableInPolyTime.fst _ _).comp
-        ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)))).bind_with <|
-        ((isPPTOn_runLazyH5 setup adv hadv).preprocess hprep).bind_with
-          (show ComputableInPolyTime _ _ _ by realize_ppt).isPPTOn
+  have _ := isPPTOn_runLazyH5 setup adv hadv
+  realize_ppt [runBadH5WordWithChallenge]
 
 private theorem computableInPolyTime_badH5WordPred (setup : WordG85Setup)
     {γ : Type} {encIn : γ ↪ List Bool}
@@ -921,36 +877,16 @@ private theorem eval_runBadH5WordWithChallenge_any_eq (setup : WordG85Setup)
     (ProbComp.eval (runBadH5WordWithChallenge setup adv ⟨n, ck, jStar.val, cStar⟩)).map
         (fun res => res.cache.any fun e => badH5WordPred setup n ck jStar.val res.ivStar
           res.dStar (setup.msgs n ck jStar.val) cStar e.1) =
-      (PMF.uniformOfFintype
-        (H5Query (BitString (setup.ivLen n)) (setup.nMult n) (setup.lam n) →
-          Fin (setup.nMask n) → ZMod 2)).bind fun h5 =>
-      (ProbComp.eval (samplePi (setup.qTok n) fun j =>
-        if j = jStar then pure 0
-        else (openingCommitmentZMod setup.Com setup.lam n).openSample)).bind fun rOthers =>
-      (PMF.uniformOfFintype (Fin (setup.qTok n) → Fin (setup.lam n) → ZMod 2)).bind fun d =>
-      (ProbComp.eval (samplePi (setup.qTok n)
-        (fun j => BitString.ofList (setup.ivLen n) <$> setup.ivGen n ck j.val))).bind fun iv =>
-      (PMF.uniformOfFintype
-        (Fin (setup.qTok n) → Fin (setup.nMult n) → Fin (setup.nMask n) → ZMod 2)).bind
-          fun cmult =>
-        let tok : Fin (setup.qTok n) →
-            CRTProofToken (List Bool) (BitString (setup.ivLen n)) (setup.nMult n)
-              (setup.lam n) (setup.nMask n) := fun j =>
-          ⟨if j = jStar then cStar
-            else setup.Com.eval n ck (encCommitMsg (setup.msgs n ck j.val))
-              (zmodToBits (rOthers j)),
-            iv j, d j, cmult j⟩
-        (ProbOracleComp.runWith (fun q qs => PMF.pure (h5 q, q :: qs))
-          (adv.toTyped (setup.ivLen n) (setup.nMult n) (setup.lam n) (setup.nMask n)
-            (setup.qTok n) n ck tok) []).map fun res =>
-          res.2.any fun q =>
-            decide (q.iv = iv jStar) &&
-              decide (setup.Com.eval n ck (encCommitMsg (setup.msgs n ck jStar.val))
-                (zmodToBits (q.label +
-                  bitsToZMod (setup.lam n) (setup.baseLabel n ck jStar.val q.gate.val) +
-                  d jStar)) = cStar) := by
-  simp only [runBadH5WordWithChallenge, openingCommitmentZMod, samplePi_eq_pi, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+      (ProbComp.eval (runBadH5WithChallenge (setup.toTyped adv n) ck jStar cStar)).map
+        (fun ⟨ivStar, dStar, qs⟩ => qs.any fun q =>
+          decide (q.iv = ivStar) &&
+            decide (setup.Com.eval n ck (encCommitMsg (setup.msgs n ck jStar.val))
+              (zmodToBits (q.label +
+                bitsToZMod (setup.lam n) (setup.baseLabel n ck jStar.val q.gate.val) +
+                dStar)) = cStar)) := by
+  simp only [runBadH5WordWithChallenge, runBadH5WithChallenge, WordG85Setup.toTyped,
+    openingCommitmentZMod, samplePi_eq_pi, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, ProbOracleComp.eval_runState]
   rw [eval_mapM_range_eq_pi_map, eval_sample_d, eval_mapM_range_eq_pi_map,
     eval_sample_cmult, PMF.bind_comm (PMF.uniformOfFintype (H5Query _ _ _ → _)),
     eval_sample_rOthers]
@@ -1012,15 +948,19 @@ private theorem eval_typed_hiding_eq_uniform (setup : WordG85Setup) (adv : WordC
         (badH5HidingReduction (setup.toTyped adv n)) bHide) =
       (PMF.uniformOfFintype (Fin (setup.qTok n))).bind fun j =>
         badH5HideSlotGame setup adv n bHide j.val := by
-  change ProbComp.eval ((setup.toTyped adv n).Com.toScheme.hidingExperiment _ _) = _
-  rw [eval_hidingExperiment_badH5HidingReduction]
-  simp only [WordG85Setup.toTyped, openingCommitmentZMod, badH5HideSlotGame, pmf_norm]
+  simp only [Commitment.Scheme.hidingExperiment, lrExperiment, badH5HidingReduction_choose,
+    badH5HidingReduction_guess,
+    OpeningCommitment.toScheme, Commitment.Scheme.commitment, WordG85Setup.toTyped,
+    openingCommitmentZMod, ProbComp.eval_uniform, ↓reduceIte, badH5HideSlotGame, pmf_norm]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun j _ =>
     Probability.PMF.bind_congr_on_support _ _ _ fun ck _ =>
     Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-  simpa only [openingCommitmentZMod, zmodToBits_bitsToZMod (setup.openSample_len n r hr)] using
-    (eval_runBadH5WordWithChallenge_any_eq setup adv n ck j _).symm
+  have hsel : (MessagePair.mk (setup.msgs n ck j.val) (setup.msgs n ck j.val).bumpBal).select
+      bHide = if bHide then (setup.msgs n ck j.val).bumpBal else setup.msgs n ck j.val := by
+    cases bHide <;> rfl
+  rw [hsel, zmodToBits_bitsToZMod (setup.openSample_len n r hr)]
+  exact (eval_runBadH5WordWithChallenge_any_eq setup adv n ck j _).symm
 
 private theorem eval_word_hiding_eq_uniform (setup : WordG85Setup) (adv : WordCRTAdversary)
     (n : ℕ) (bHide : Bool) :
@@ -1083,15 +1023,37 @@ private theorem eval_typed_binding_eq_uniform (setup : WordG85Setup) (adv : Word
         (badH5BindingReduction (setup.toTyped adv n))) =
       (PMF.uniformOfFintype (Fin (setup.qTok n))).bind fun j =>
         badH5HideSlotGame setup adv n true j.val := by
-  change ProbComp.eval ((setup.toTyped adv n).Com.toScheme.bindingExperiment _) = _
-  rw [eval_bindingExperiment_badH5BindingReduction]
-  simp only [WordG85Setup.toTyped, openingCommitmentZMod, badH5HideSlotGame, pmf_norm, ↓reduceIte]
+  simp only [Commitment.Scheme.bindingExperiment, badH5BindingReduction,
+    OpeningCommitment.toScheme, WordG85Setup.toTyped, openingCommitmentZMod,
+    ProbComp.eval_uniform, badH5HideSlotGame, ↓reduceIte, pmf_norm]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun j _ =>
     Probability.PMF.bind_congr_on_support _ _ _ fun ck _ =>
-    Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-  simpa only [openingCommitmentZMod, zmodToBits_bitsToZMod (setup.openSample_len n r hr)] using
-    (eval_runBadH5WordWithChallenge_any_eq setup adv n ck j _).symm
+    Probability.PMF.bind_congr_on_support _ _ _ fun rDummy hrD => ?_
+  have hrEq := zmodToBits_bitsToZMod (setup.openSample_len n rDummy hrD)
+  rw [eval_runBadH5WordWithChallenge_any_eq setup adv n ck j _, PMF.map]
+  simp only [hrEq]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨ivStar, dStar, qs⟩ _ => ?_
+  let P (q : H5Query (BitString (setup.ivLen n)) (setup.nMult n) (setup.lam n)) : Bool :=
+    decide (q.iv = ivStar) &&
+      decide (setup.Com.eval n ck (encCommitMsg (setup.msgs n ck j.val))
+        (zmodToBits (q.label +
+          bitsToZMod (setup.lam n) (setup.baseLabel n ck j.val q.gate.val) + dStar)) =
+        setup.Com.eval n ck (encCommitMsg (setup.msgs n ck j.val).bumpBal) rDummy)
+  dsimp only [Function.comp_def]
+  cases hq : qs.find? P with
+  | none =>
+    have hnone : qs.any P = false := List.any_eq_false.mpr (List.find?_eq_none.mp hq)
+    simp only [P] at hq hnone
+    simp only [hnone, ProbComp.eval_pure, PMF.pure_bind, Commitment.Scheme.isBindingCollision,
+      ne_eq, not_true_eq_false, decide_false, Bool.false_and]
+  | some q =>
+    have hqp := List.find?_some hq
+    have hqev := of_decide_eq_true (Bool.and_eq_true_iff.mp hqp).2
+    have hany : qs.any P = true := List.any_eq_true.mpr ⟨q, List.mem_of_find?_eq_some hq, hqp⟩
+    simp only [P] at hq hany
+    simp only [hany, hrEq, ProbComp.eval_pure, PMF.pure_bind, Commitment.Scheme.isBindingCollision,
+      ne_eq, (CommitMsg.bumpBal_ne _).symm, not_false_eq_true, decide_true, hqev, Bool.and_self]
 
 private theorem eval_word_binding_eq_uniform (setup : WordG85Setup) (adv : WordCRTAdversary)
     (n : ℕ) :
@@ -1184,7 +1146,7 @@ theorem succProbability_bindingGame_badH5BindingReductionWord_eq (setup : WordG8
 theorem g85IvCollisionProb_toTyped_eq (setup : WordG85Setup) (adv : WordCRTAdversary) (n : ℕ) :
     g85IvCollisionProb (setup.toTyped adv n) =
       (Game.succProbability (ivCollisionWordGame setup n) : ℝ) := by
-  rw [g85IvCollisionProb_eq, Game.coe_succProbability]
+  rw [g85IvCollisionProb, Game.coe_succProbability]
   congr 1
   suffices h : ((ProbComp.eval (g85FullRun (setup.toTyped adv n))).map
       fun (_, _, ivColl) => ivColl) = ivCollisionWordGame setup n by rw [h]

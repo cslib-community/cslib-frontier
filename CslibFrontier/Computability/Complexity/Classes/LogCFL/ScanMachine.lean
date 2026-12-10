@@ -11,13 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.WeightGenerator
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.BalancedEncoding
 public import CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -552,32 +551,31 @@ section InSpace
 
 open scoped Cslib.Complexity.LogCFL.UniformScan
 
+attribute [local fun_prop] bOffOutput_inSpace gateLayer_inSpace gateKindTag_inSpace
+  gateChild1_inSpace gateChild2_inSpace orChildQuery1_inSpace orChildQuery2_inSpace
+  orChildBool_inSpace
+
+@[local fun_prop]
 private theorem evalGateWeight_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {cfg : α → ScanConfig} {seed g : α → ℕ}
     (hcfg : ComputableInSpace cfg encIn encScanConfig Bs)
     (hseed : ComputableInSpace seed encIn encNat Bs)
     (hg : ComputableInSpace g encIn encNat Bs) :
     ComputableInSpace (fun x => evalGateWeight (cfg x) (seed x) (g x)) encIn encNat Bs := by
-  have hS := encScanConfig_surfCount_budget hcfg
-  have hR := encScanConfig_rounds_budget hcfg
-  have hF := encScanConfig_field_budget hcfg
-  have hSL := encScanConfig_seedLen_budget hcfg
-  have hBP := encScanConfig_budgetPow_budget hcfg
-  have hlay := gateLayer_inSpace hS hR hg
-  have hisAnd : ComputableInSpace (fun x => decide (gateLayer (cfg x).surfCount (cfg x).rounds
-      (g x) % 2 = 1)) encIn encBool Bs := by fun_prop
-  have hlim : ComputableInSpace (fun x => Nat.size (cfg x).budgetPow) encIn encNat Bs :=
-    budget_comp_linear natSize hBP
-  have hwidth : ComputableInSpace (fun x => min (cfg x).seedLen (Nat.size (cfg x).budgetPow))
-      encIn encNat Bs := budget_natMin hSL hlim
-  have handLev : ComputableInSpace
-      (fun x => min (gateLayer (cfg x).surfCount (cfg x).rounds (g x) / 2)
-        (Nat.size (cfg x).budgetPow)) encIn encNat Bs :=
-    budget_natMin (by fun_prop) hlim
+  have _ := natSize
   have hseedReq := SeedRank.encRequest_mk_budget (encProd encFieldContext encNat)
-    (budget_prod hF hg) hseed hwidth
+    (by space : ComputableInSpace (fun x => ((cfg x).field, g x)) encIn
+      (encProd encFieldContext encNat) Bs)
+    hseed
+    (by space : ComputableInSpace (fun x => min (cfg x).seedLen (Nat.size (cfg x).budgetPow))
+      encIn encNat Bs)
   have hreq := WeightGenerator.encGateRequest_mk_budget (encProd encFieldContext encNat)
-    hseedReq handLev hisAnd
+    hseedReq
+    (by space : ComputableInSpace (fun x =>
+      min (gateLayer (cfg x).surfCount (cfg x).rounds (g x) / 2) (Nat.size (cfg x).budgetPow))
+      encIn encNat Bs)
+    (by space : ComputableInSpace (fun x =>
+      decide (gateLayer (cfg x).surfCount (cfg x).rounds (g x) % 2 = 1)) encIn encBool Bs)
   have hlimLe : (fun x => Nat.size (cfg x).budgetPow) ≼ Bs :=
     (BigOLe.of_le fun x =>
       (length_encNat_eq_size _ ▸ encScanConfig_budgetPow_length_le (cfg x))).trans hcfg.length_le
@@ -647,13 +645,11 @@ private theorem scanStart_len_inSpace {α : Type} (enc : α ↪ List Bool) :
 private theorem scanStart_rounds_inSpace {α : Type} (enc : α ↪ List Bool) (At Dt : ℕ) :
     ComputableInSpace (fun a => roundsForSize (4 * (At * ((enc a).length + 1) ^ Dt) + 3))
       enc encNat (fun a => Nat.log2 (enc a).length + 1) := by
-  have hn := scanStart_len_inSpace enc
-  have hpolyT : ComputableInSpace (fun a => 4 * (At * ((enc a).length + 1) ^ Dt) + 3)
-      enc encNat (fun a => Nat.log2 (enc a).length + 1) :=
-    budget_natAdd (budget_natMul (budget_const 4)
-      (budget_natMul (budget_const At) (budget_natPow (budget_natSucc hn) Dt))) (budget_const 3)
-  exact (budget_natMul (budget_const 6) (log2_add_one_inSpace hpolyT)).of_enc_eq fun _ =>
-    congrArg encNat rfl
+  have _ := scanStart_len_inSpace enc
+  have _ := log2_add_one_inSpace (by space : ComputableInSpace
+    (fun a => 4 * (At * ((enc a).length + 1) ^ Dt) + 3) enc encNat
+    (fun a => Nat.log2 (enc a).length + 1))
+  space [roundsForSize]
 
 private theorem scanStart_gateCount_inSpace {α : Type} {k : ℕ} {StackSym State : Type}
     [Fintype StackSym] [Fintype State]
@@ -675,32 +671,26 @@ private theorem scanStartConfig_inSpace {α : Type} {k : ℕ} {StackSym State : 
     ComputableInSpace (fun a => scanStartConfig M cSpace At Dt (enc a).length) enc encScanConfig
       (fun a => Nat.log2 (enc a).length + 1) := by
   have hn := scanStart_len_inSpace enc
-  have hS := surfBound_inSpace k (Fintype.card (Option State)) (Fintype.card StackSym) cSpace hn
+  have _ := surfBound_inSpace k (Fintype.card (Option State)) (Fintype.card StackSym) cSpace hn
   have hR := scanStart_rounds_inSpace enc At Dt
   have hN := scanStart_gateCount_inSpace (k := k) (StackSym := StackSym) (State := State)
     enc cSpace At Dt
-  have hbits := budget_comp_linear natSize hN
-  have hst := startSurfID_inSpace M.withEmptyStackHalt cSpace hn
-  have hℓ := budget_comp_linear codeLength_inSpace (budget_prod hN (budget_const 0))
-  have hfield := budget_comp_linear fieldContext_inSpace (budget_prod hN (budget_const 0))
-  have hexpBound := scanStart_expBound (k := k) (StackSym := StackSym) (State := State)
-    enc cSpace At Dt
-  have hpow := budget_twoPow (budget_natAdd (budget_natAdd hℓ hR) (budget_const 2)) hexpBound
-  exact (encScanConfig_mk_budget hn hS hR hN hbits hst hℓ hpow hfield).of_enc_eq fun _ =>
-    congrArg encScanConfig rfl
+  have _ := natSize
+  have _ := startSurfID_inSpace M.withEmptyStackHalt cSpace hn
+  have _ := codeLength_inSpace
+  have _ := fieldContext_inSpace
+  have _ := budget_twoPow (by space)
+    (scanStart_expBound (k := k) (StackSym := StackSym) (State := State) enc cSpace At Dt)
+  space [scanStartConfig]
 
 /-- `scanStart` runs in logarithmic workspace `O(log n)`. -/
 theorem scanStart_inSpace {α : Type} {k : ℕ} {StackSym State : Type}
     [Fintype StackSym] [Fintype State]
     (enc : α ↪ List Bool) (M : AuxPDA k Bool StackSym State) (cSpace At Dt : ℕ) :
     ComputableInSpace (scanStart enc M cSpace At Dt) enc encScanState
-      (fun a => Nat.log2 (enc a).length + 1) :=
-  (encScanState_mk_budget (scanStartConfig_inSpace enc M cSpace At Dt)
-    (budget_const .initSeed) (budget_const false)
-    (budget_const ⟨0, 0, 0, 0, 0, 0, 0, 0, 0⟩)
-    (budget_const ⟨0, 0, 0, 0, 0, false, 0, false⟩)
-    (budget_const ⟨0, 0, 0, false, 0, 0, 0, false⟩)).of_enc_eq fun _ =>
-      congrArg encScanState rfl
+      (fun a => Nat.log2 (enc a).length + 1) := by
+  have _ := scanStartConfig_inSpace enc M cSpace At Dt
+  space [scanStart]
 
 section Callbacks
 
@@ -709,545 +699,150 @@ variable {k : ℕ} {StackSym State : Type} [Fintype StackSym] [Fintype State]
 theorem scanQuery_inSpace (cSpace : ℕ) :
     ComputableInSpace (scanQuery (k := k) (StackSym := StackSym) (State := State) cSpace)
       encScanState encNat fun st => (encScanState st).length := by
-  have hid := budget_id (enc := encScanState) (.refl _)
-  have hcfg := encScanState_cfg_budget hid
-  have hph := encScanState_phase_budget hid
-  have hsc := encScanState_scan_budget hid
-  have hd := encScanState_dfs_budget hid
-  have hS := encScanConfig_surfCount_budget hcfg
-  have hR := encScanConfig_rounds_budget hcfg
-  have hn := encScanConfig_inputLen_budget hcfg
-  have hdCur := encDfsState_dfsCur_budget hd
-  have hTgt := encScanAcc_targetOr_budget hsc
-  exact (budget_ite (budget_decideEq hph (budget_const .dfsOrQ1))
-    (orChildQuery1_inSpace (k := k) (StackSym := StackSym) (State' := Option State)
-      cSpace hS hR hn hdCur)
-    (budget_ite (budget_decideEq hph (budget_const .dfsOrQ2))
-      (orChildQuery2_inSpace (k := k) (StackSym := StackSym) (State' := Option State)
-        cSpace hS hR hn hdCur)
-    (budget_ite (budget_decideEq hph (budget_const .orCheck1))
-      (orChildQuery1_inSpace (k := k) (StackSym := StackSym) (State' := Option State)
-        cSpace hS hR hn hTgt)
-    (budget_ite (budget_decideEq hph (budget_const .orCheck2))
-      (orChildQuery2_inSpace (k := k) (StackSym := StackSym) (State' := Option State)
-        cSpace hS hR hn hTgt)
-      (budget_const 0))))).of_enc_eq fun st => by
-        unfold scanQuery; simp only [decide_eq_true_eq]
+  space [scanQuery]
 
 theorem scanHalted_inSpace :
     ComputableInSpace scanHalted encScanState encBool fun st => (encScanState st).length := by
-  have hid := budget_id (enc := encScanState) (.refl _)
-  have hph := encScanState_phase_budget hid
-  exact (budget_finite (encC := encBool) (fun ph =>
-    decide (ph = .haltReject) || decide (ph = .haltDone)) hph).of_enc_eq fun _ => rfl
+  space [scanHalted]
 
 theorem scanAccept_inSpace :
     ComputableInSpace scanAccept encScanState encBool fun st => (encScanState st).length := by
-  have hid := budget_id (enc := encScanState) (.refl _)
-  have hph := encScanState_phase_budget hid
-  have hres := encScanState_resultAccept_budget hid
-  exact (budget_boolAnd (budget_decideEq hph (budget_const .haltDone)) hres).of_enc_eq fun _ => rfl
+  space [scanAccept]
 
 theorem scanBranches_inSpace :
     ComputableInSpace scanBranches encScanState encBool fun st => (encScanState st).length := by
-  have hid := budget_id (enc := encScanState) (.refl _)
-  have hph := encScanState_phase_budget hid
-  have hrem := encDfsState_guessRem_budget (encScanState_dfs_budget hid)
-  exact (budget_boolOr (budget_decideEq hph (budget_const .scanBranch))
-    (budget_boolAnd (budget_decideEq hph (budget_const .dfsGuessOr))
-      (budget_natLt (budget_const 0) hrem))).of_enc_eq fun _ => rfl
+  space [scanBranches]
 
 theorem scanStackOp_inSpace :
     ComputableInSpace scanStackOp encScanState encStackOp fun st => (encScanState st).length := by
-  have hid := budget_id (enc := encScanState) (.refl _)
-  have hph := encScanState_phase_budget hid
-  have hpb := encDfsState_pushBit_budget (encScanState_dfs_budget hid)
+  have hp : ComputableInSpace (fun st : ScanState => (st.phase, st.dfs.pushBit))
+      encScanState (encProd encScanPhase encBool) fun st => (encScanState st).length := by space
   exact (budget_finite (encC := encStackOp) (fun p : ScanPhase × Bool =>
     if p.1 = .dfsPushDelim then .push none
     else if p.1 = .dfsPushBit then .push (some p.2)
     else if p.1 = .dfsPopBit ∨ p.1 = .dfsPopDone then .pop
-    else .stay) (budget_prod hph hpb)).of_enc_eq fun _ => rfl
+    else .stay) hp).of_enc_eq fun _ => rfl
 
 /-! ### Per-phase linear-space certificates for `scanNextPhase` -/
-
-private def stepInpBit : StepEnv → Bool | (inp, _, _) => inp.getD false
-private def stepTopSym : StepEnv → Option BitStackSym | (_, top, _) => top
-private def stepBranch : StepEnv → Bool | (_, _, br) => br
 
 private abbrev encNextIn := encProd encScanState encStepEnv
 private abbrev nextBs (p : ScanState × StepEnv) : ℕ := (encNextIn p).length
 
-private lemma next_st : ComputableInSpace Prod.fst encNextIn encScanState nextBs :=
-  fst encScanState encStepEnv
-private lemma next_env : ComputableInSpace Prod.snd encNextIn encStepEnv nextBs :=
-  snd encScanState encStepEnv
-private lemma next_inpBit :
-    ComputableInSpace (fun p : ScanState × StepEnv => stepInpBit p.2) encNextIn encBool nextBs :=
-  budget_finite (encC := encBool) stepInpBit next_env
-private lemma next_top :
-    ComputableInSpace (fun p : ScanState × StepEnv => stepTopSym p.2) encNextIn
-      (encOption (encOption encBool)) nextBs :=
-  budget_finite (encC := encOption (encOption encBool)) stepTopSym next_env
-private lemma next_br :
-    ComputableInSpace (fun p : ScanState × StepEnv => stepBranch p.2) encNextIn encBool nextBs :=
-  budget_finite (encC := encBool) stepBranch next_env
+@[local fun_prop]
+private theorem budget_boolBEq {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+    {f g : α → Bool} (hf : ComputableInSpace f encIn encBool Bs)
+    (hg : ComputableInSpace g encIn encBool Bs) :
+    ComputableInSpace (fun x => f x == g x) encIn encBool Bs :=
+  (budget_decideEq hf hg).of_enc_eq fun _ => by simp only [Bool.beq_eq_decide_eq]
 
-private abbrev next_cfg := encScanState_cfg_budget next_st
-private abbrev next_ph := encScanState_phase_budget next_st
-private abbrev next_res := encScanState_resultAccept_budget next_st
-private abbrev next_o := encScanState_outer_budget next_st
-private abbrev next_sc := encScanState_scan_budget next_st
-private abbrev next_d := encScanState_dfs_budget next_st
+private theorem next_inpBit :
+    ComputableInSpace (fun p : ScanState × StepEnv => p.2.1.getD false)
+      encNextIn encBool nextBs :=
+  budget_finite (encC := encBool) (fun e : StepEnv => e.1.getD false) (by space)
 
-private abbrev next_inLen := encScanConfig_inputLen_budget next_cfg
-private abbrev next_S := encScanConfig_surfCount_budget next_cfg
-private abbrev next_R := encScanConfig_rounds_budget next_cfg
-private abbrev next_N := encScanConfig_gateCount_budget next_cfg
-private abbrev next_bits := encScanConfig_gateBits_budget next_cfg
-private abbrev next_start := encScanConfig_startSurf_budget next_cfg
-private abbrev next_sLen := encScanConfig_seedLen_budget next_cfg
+private theorem next_br :
+    ComputableInSpace (fun p : ScanState × StepEnv => p.2.2.2)
+      encNextIn encBool nextBs :=
+  budget_finite (encC := encBool) (fun e : StepEnv => e.2.2) (by space)
 
-private abbrev next_seed := encOuterState_seed_budget next_o
-private abbrev next_M := encOuterState_layerM_budget next_o
-private abbrev next_CC := encOuterState_curCount_budget next_o
-private abbrev next_CS := encOuterState_curSum_budget next_o
-private abbrev next_mode := encOuterState_outerMode_budget next_o
-private abbrev next_OG := encOuterState_outerGate_budget next_o
-private abbrev next_NC := encOuterState_nextCount_budget next_o
-private abbrev next_NS := encOuterState_nextSum_budget next_o
-private abbrev next_LW := encOuterState_andLeftW_budget next_o
+private theorem next_topIsNone :
+    ComputableInSpace (fun p : ScanState × StepEnv => p.2.2.1.isNone)
+      encNextIn encBool nextBs :=
+  budget_finite (encC := encBool) (fun e : StepEnv => e.2.1.isNone) (by space)
 
-private abbrev next_tgt := encScanAcc_targetOr_budget next_sc
-private abbrev next_slot := encScanAcc_scanSlot_budget next_sc
-private abbrev next_U := encScanAcc_candU_budget next_sc
-private abbrev next_SC := encScanAcc_seenCount_budget next_sc
-private abbrev next_SS := encScanAcc_seenSum_budget next_sc
-private abbrev next_F := encScanAcc_gFound_budget next_sc
-private abbrev next_MW := encScanAcc_gMinW_budget next_sc
-private abbrev next_T := encScanAcc_gTie_budget next_sc
+private theorem next_topIsDelim :
+    ComputableInSpace (fun p : ScanState × StepEnv => decide (p.2.2.1 = some none))
+      encNextIn encBool nextBs :=
+  budget_finite (encC := encBool) (fun e : StepEnv => decide (e.2.1 = some none)) (by space)
 
-private abbrev next_dCur := encDfsState_dfsCur_budget next_d
-private abbrev next_dW := encDfsState_dfsW_budget next_d
-private abbrev next_PV := encDfsState_pushVal_budget next_d
-private abbrev next_PB := encDfsState_pushBit_budget next_d
-private abbrev next_PA := encDfsState_popAcc_budget next_d
-private abbrev next_GR := encDfsState_guessRem_budget next_d
-private abbrev next_GV := encDfsState_guessVal_budget next_d
-private abbrev next_Q1 := encDfsState_qBit1_budget next_d
+private theorem next_topIsBit :
+    ComputableInSpace (fun p : ScanState × StepEnv =>
+      match p.2.2.1 with | some (some _) => true | _ => false) encNextIn encBool nextBs :=
+  budget_finite (encC := encBool) (fun e : StepEnv =>
+    match e.2.1 with | some (some _) => true | _ => false) (by space)
 
-/-- Bundled `ComputableInSpace` function over `ScanState × StepEnv`, enabling default-field
-frame builders (`mkState_inSpace`, `mkOuter_inSpace`, `mkScan_inSpace`, `mkDfs_inSpace`). -/
-private structure NextFn (β : Type) (encB : β ↪ List Bool) where
-  fn : ScanState × StepEnv → β
-  inSpace : ComputableInSpace fn encNextIn encB nextBs
-
-/-- Space-bounded `ScanState` frame builder with unchanged fields as defaults. -/
-private lemma mkState_inSpace
-    (phase : NextFn ScanPhase encScanPhase := ⟨_, next_ph⟩)
-    (res : NextFn Bool encBool := ⟨_, next_res⟩)
-    (outer : NextFn OuterState encOuterState := ⟨_, next_o⟩)
-    (scan : NextFn ScanAcc encScanAcc := ⟨_, next_sc⟩)
-    (dfs : NextFn DfsState encDfsState := ⟨_, next_d⟩) :
-    ComputableInSpace
-      (fun p => ScanState.mk p.1.cfg (phase.fn p) (res.fn p) (outer.fn p) (scan.fn p) (dfs.fn p))
-      encNextIn encScanState nextBs :=
-  encScanState_mk_budget next_cfg phase.inSpace res.inSpace outer.inSpace scan.inSpace dfs.inSpace
-
-private lemma mkOuter_inSpace
-    (seed : NextFn ℕ encNat := ⟨_, next_seed⟩)
-    (layerM : NextFn ℕ encNat := ⟨_, next_M⟩)
-    (curCount : NextFn ℕ encNat := ⟨_, next_CC⟩)
-    (curSum : NextFn ℕ encNat := ⟨_, next_CS⟩)
-    (outerMode : NextFn ℕ encNat := ⟨_, next_mode⟩)
-    (outerGate : NextFn ℕ encNat := ⟨_, next_OG⟩)
-    (nextCount : NextFn ℕ encNat := ⟨_, next_NC⟩)
-    (nextSum : NextFn ℕ encNat := ⟨_, next_NS⟩)
-    (andLeftW : NextFn ℕ encNat := ⟨_, next_LW⟩) :
-    ComputableInSpace (fun p => OuterState.mk (seed.fn p) (layerM.fn p) (curCount.fn p)
-        (curSum.fn p) (outerMode.fn p) (outerGate.fn p) (nextCount.fn p) (nextSum.fn p)
-        (andLeftW.fn p))
-      encNextIn encOuterState nextBs :=
-  encOuterState_mk_budget seed.inSpace layerM.inSpace curCount.inSpace curSum.inSpace
-    outerMode.inSpace outerGate.inSpace nextCount.inSpace nextSum.inSpace andLeftW.inSpace
-
-private lemma mkScan_inSpace
-    (targetOr : NextFn ℕ encNat := ⟨_, next_tgt⟩)
-    (scanSlot : NextFn ℕ encNat := ⟨_, next_slot⟩)
-    (candU : NextFn ℕ encNat := ⟨_, next_U⟩)
-    (seenCount : NextFn ℕ encNat := ⟨_, next_SC⟩)
-    (seenSum : NextFn ℕ encNat := ⟨_, next_SS⟩)
-    (gFound : NextFn Bool encBool := ⟨_, next_F⟩)
-    (gMinW : NextFn ℕ encNat := ⟨_, next_MW⟩)
-    (gTie : NextFn Bool encBool := ⟨_, next_T⟩) :
-    ComputableInSpace (fun p => ScanAcc.mk (targetOr.fn p) (scanSlot.fn p) (candU.fn p)
-        (seenCount.fn p) (seenSum.fn p) (gFound.fn p) (gMinW.fn p) (gTie.fn p))
-      encNextIn encScanAcc nextBs :=
-  encScanAcc_mk_budget targetOr.inSpace scanSlot.inSpace candU.inSpace seenCount.inSpace
-    seenSum.inSpace gFound.inSpace gMinW.inSpace gTie.inSpace
-
-private lemma mkDfs_inSpace
-    (dfsCur : NextFn ℕ encNat := ⟨_, next_dCur⟩)
-    (dfsW : NextFn ℕ encNat := ⟨_, next_dW⟩)
-    (pushVal : NextFn ℕ encNat := ⟨_, next_PV⟩)
-    (pushBit : NextFn Bool encBool := ⟨_, next_PB⟩)
-    (popAcc : NextFn ℕ encNat := ⟨_, next_PA⟩)
-    (guessRem : NextFn ℕ encNat := ⟨_, next_GR⟩)
-    (guessVal : NextFn ℕ encNat := ⟨_, next_GV⟩)
-    (qBit1 : NextFn Bool encBool := ⟨_, next_Q1⟩) :
-    ComputableInSpace (fun p => DfsState.mk (dfsCur.fn p) (dfsW.fn p) (pushVal.fn p) (pushBit.fn p)
-        (popAcc.fn p) (guessRem.fn p) (guessVal.fn p) (qBit1.fn p))
-      encNextIn encDfsState nextBs :=
-  encDfsState_mk_budget dfsCur.inSpace dfsW.inSpace pushVal.inSpace pushBit.inSpace
-    popAcc.inSpace guessRem.inSpace guessVal.inSpace qBit1.inSpace
-
-private abbrev mkFreshScan_inSpace {tgt : ScanState × StepEnv → ℕ}
-    (hTgt : ComputableInSpace tgt encNextIn encNat nextBs) (slot : ℕ) :=
-  mkScan_inSpace (targetOr := ⟨_, hTgt⟩) (scanSlot := ⟨_, budget_const slot⟩)
-    (candU := ⟨_, budget_const 0⟩) (seenCount := ⟨_, budget_const 0⟩)
-    (seenSum := ⟨_, budget_const 0⟩) (gFound := ⟨_, budget_const false⟩)
-    (gMinW := ⟨_, budget_const 0⟩) (gTie := ⟨_, budget_const false⟩)
-
-private abbrev next_reject := mkState_inSpace (phase := ⟨_, budget_const .haltReject⟩)
-
-private theorem nextPhase_initSeed_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .initSeed)
-      encNextIn encScanState nextBs :=
-  (mkState_inSpace (phase := ⟨_, budget_const .outerLoop⟩)
-    (outer := ⟨_, mkOuter_inSpace (layerM := ⟨_, budget_const 0⟩) (curCount := ⟨_, budget_const 1⟩)
-      (curSum := ⟨_, evalGateWeight_inSpace next_cfg next_seed (budget_const 1)⟩)
-      (outerMode := ⟨_, budget_const 0⟩) (outerGate := ⟨_, budget_const 0⟩)
-      (nextCount := ⟨_, budget_const 0⟩) (nextSum := ⟨_, budget_const 0⟩)
-      (andLeftW := ⟨_, budget_const 0⟩)⟩)).of_enc_eq
-    fun ⟨_, _, _, _⟩ => congrArg encScanState rfl
-
-private theorem nextPhase_outerLoop_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .outerLoop)
-      encNextIn encScanState nextBs := by
-  have hM := next_M
-  have hR := next_R
-  have hlay := gateLayer_inSpace next_S next_R next_OG
-  have htag := gateKindTag_inSpace next_S next_R next_OG
-  have hc1 := gateChild1_inSpace next_S next_R next_start next_OG
-  have hAdvanceOG :=
-    mkState_inSpace (outer := ⟨_, mkOuter_inSpace (outerGate := ⟨_, budget_natSucc next_OG⟩)⟩)
-  have hMode0 : ComputableInSpace (fun p =>
-      let st := p.1; let cfg := st.cfg; let o := st.outer
-      if o.outerGate < cfg.gateCount then
-        if gateLayer cfg.surfCount cfg.rounds o.outerGate = 2 * o.layerM + 2 then
-          { st with phase := .scanGate, scan := ⟨o.outerGate, 0, 0, 0, 0, false, 0, false⟩ }
-        else
-          { st with outer := { o with outerGate := o.outerGate + 1 } }
-      else if o.layerM < cfg.rounds + 1 then
-        { st with outer := { o with
-            outerMode := 1, outerGate := 0, nextCount := 0, nextSum := 0, andLeftW := 0 } }
-      else
-        { st with phase := .haltReject }) encNextIn encScanState nextBs := by
-    have h2m2 : ComputableInSpace (fun p : ScanState × StepEnv => 2 * p.1.outer.layerM + 2)
-        encNextIn encNat nextBs := by fun_prop
-    have hR1 : ComputableInSpace (fun p : ScanState × StepEnv => p.1.cfg.rounds + 1)
-        encNextIn encNat nextBs := by fun_prop
-    exact (budget_ite (budget_natLt next_OG next_N)
-      (budget_ite (budget_natEq hlay h2m2)
-        (mkState_inSpace (phase := ⟨_, budget_const .scanGate⟩)
-          (scan := ⟨_, mkFreshScan_inSpace next_OG 0⟩))
-        hAdvanceOG)
-      (budget_ite (budget_natLt next_M hR1)
-        (mkState_inSpace (outer := ⟨_, mkOuter_inSpace (outerMode := ⟨_, budget_const 1⟩)
-          (outerGate := ⟨_, budget_const 0⟩) (nextCount := ⟨_, budget_const 0⟩)
-          (nextSum := ⟨_, budget_const 0⟩) (andLeftW := ⟨_, budget_const 0⟩)⟩))
-        next_reject)).of_enc_eq fun p => by congr 1; simp only [decide_eq_true_eq]
-  have hMode1 : ComputableInSpace (fun p =>
-      let st := p.1; let cfg := st.cfg; let o := st.outer
-      if o.outerGate < cfg.gateCount then
-        if gateLayer cfg.surfCount cfg.rounds o.outerGate = 2 * o.layerM + 3 then
-          let tag := gateKindTag cfg.surfCount cfg.rounds o.outerGate
-          let c1 := gateChild1 cfg.surfCount cfg.rounds cfg.startSurf o.outerGate
-          if tag = 1 then
-            { st with phase := .scanGate, scan := ⟨c1, 1, 0, 0, 0, false, 0, false⟩ }
-          else if tag = 2 then
-            { st with phase := .scanGate, scan := ⟨c1, 2, 0, 0, 0, false, 0, false⟩ }
-          else
-            { st with phase := .haltReject }
-        else
-          { st with outer := { o with outerGate := o.outerGate + 1 } }
-      else
-        { st with outer := { o with
-            layerM := o.layerM + 1, curCount := o.nextCount, curSum := o.nextSum,
-            outerMode := 0, outerGate := 0, nextCount := 0, nextSum := 0, andLeftW := 0 } })
-      encNextIn encScanState nextBs := by
-    have h2m3 : ComputableInSpace (fun p : ScanState × StepEnv => 2 * p.1.outer.layerM + 3)
-        encNextIn encNat nextBs := by fun_prop
-    exact (budget_ite (budget_natLt next_OG next_N)
-      (budget_ite (budget_natEq hlay h2m3)
-        (budget_ite (budget_natEq htag (budget_const 1))
-          (mkState_inSpace (phase := ⟨_, budget_const .scanGate⟩)
-            (scan := ⟨_, mkFreshScan_inSpace hc1 1⟩))
-          (budget_ite (budget_natEq htag (budget_const 2))
-            (mkState_inSpace (phase := ⟨_, budget_const .scanGate⟩)
-              (scan := ⟨_, mkFreshScan_inSpace hc1 2⟩))
-            next_reject))
-        hAdvanceOG)
-      (mkState_inSpace (outer := ⟨_, mkOuter_inSpace (layerM := ⟨_, budget_natSucc next_M⟩)
-        (curCount := ⟨_, next_NC⟩) (curSum := ⟨_, next_NS⟩) (outerMode := ⟨_, budget_const 0⟩)
-        (outerGate := ⟨_, budget_const 0⟩) (nextCount := ⟨_, budget_const 0⟩)
-        (nextSum := ⟨_, budget_const 0⟩) (andLeftW := ⟨_, budget_const 0⟩)⟩))).of_enc_eq
-      fun p => by congr 1; simp only [decide_eq_true_eq]
-  exact (budget_ite (budget_natEq next_mode (budget_const 0)) hMode0 hMode1).of_enc_eq
-    fun ⟨_, _, _, _⟩ => by congr 1; unfold scanNextPhase; simp only [decide_eq_true_eq]
-
-private theorem nextPhase_scanGate_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .scanGate)
-      encNextIn encScanState nextBs := by
-  have hM := next_M
-  have hlay := gateLayer_inSpace next_S next_R next_U
-  have h2m1 : ComputableInSpace (fun p : ScanState × StepEnv => 2 * p.1.outer.layerM + 1)
-      encNextIn encNat nextBs := by fun_prop
-  exact (budget_ite (budget_natLt next_U next_N)
-    (budget_ite (budget_natEq hlay h2m1)
-      (mkState_inSpace (phase := ⟨_, budget_const .scanBranch⟩))
-      (mkState_inSpace (scan := ⟨_, mkScan_inSpace (candU := ⟨_, budget_natSucc next_U⟩)⟩)))
-    (budget_ite (budget_boolAnd (budget_natEq next_SC next_CC) (budget_natEq next_SS next_CS))
-      (mkState_inSpace (phase := ⟨_, budget_const .scanReturn⟩)) next_reject)).of_enc_eq
-    fun ⟨_, _, _, _⟩ => by
-      congr 1; unfold scanNextPhase; simp only [decide_eq_true_eq, Bool.and_eq_true]
-
-private theorem nextPhase_scanBranch_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .scanBranch)
-      encNextIn encScanState nextBs :=
-  (budget_ite next_br
-    (mkState_inSpace (phase := ⟨_, budget_const .dfsStep⟩)
-      (dfs := ⟨_, mkDfs_inSpace (dfsCur := ⟨_, next_U⟩) (dfsW := ⟨_, budget_const 0⟩)⟩))
-    (mkState_inSpace (phase := ⟨_, budget_const .scanGate⟩)
-      (scan := ⟨_, mkScan_inSpace (candU := ⟨_, budget_natSucc next_U⟩)⟩))).of_enc_eq
-    fun ⟨_, _, _, _⟩ => congrArg encScanState rfl
+private theorem next_topBitNat :
+    ComputableInSpace (fun p : ScanState × StepEnv =>
+      match p.2.2.1 with | some (some b) => b.toNat | _ => 0) encNextIn encNat nextBs :=
+  budget_finite (encC := encNat) (fun e : StepEnv =>
+    match e.2.1 with | some (some b) => b.toNat | _ => 0) (by space)
 
 private theorem nextPhase_dfsStep_inSpace (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) :
     ComputableInSpace (scanNextPhase M cSpace targetAccept .dfsStep)
       encNextIn encScanState nextBs := by
-  have htag := gateKindTag_inSpace next_S next_R next_dCur
-  have hc1 := gateChild1_inSpace next_S next_R next_start next_dCur
-  have hc2 := gateChild2_inSpace next_S next_R next_dCur
-  have hw := evalGateWeight_inSpace next_cfg next_seed next_dCur
-  have hBitNat := budget_finite (encC := encNat) (fun t : Option BitStackSym =>
-    match t with | some (some b) => b.toNat | _ => 0) next_top
-  have hTopIsNone := budget_finite (encC := encBool)
-    (fun t : Option BitStackSym => t.isNone) next_top
-  have hTopIsDelim := budget_finite (encC := encBool)
-    (fun t : Option BitStackSym => decide (t = some none)) next_top
-  have hLeaf := budget_ite hTopIsNone
-    (mkState_inSpace (phase := ⟨_, budget_const .orCheck1⟩)
-      (scan := ⟨_, mkScan_inSpace (seenCount := ⟨_, budget_natSucc next_SC⟩)
-        (seenSum := ⟨_, budget_natAdd next_SS next_dW⟩)⟩))
-    (budget_ite hTopIsDelim
-      (mkState_inSpace (phase := ⟨_, budget_const .dfsPopDone⟩)
-        (dfs := ⟨_, mkDfs_inSpace (dfsCur := ⟨_, budget_const 0⟩)⟩))
-      (mkState_inSpace (phase := ⟨_, budget_const .dfsPopBit⟩)
-        (dfs := ⟨_, mkDfs_inSpace (popAcc := ⟨_, hBitNat⟩)⟩)))
-  refine (budget_ite (budget_natEq htag (budget_const 0)) hLeaf
-    (budget_ite (budget_natEq htag (budget_const 1))
-      (mkState_inSpace (dfs := ⟨_, mkDfs_inSpace (dfsCur := ⟨_, hc1⟩)
-        (dfsW := ⟨_, budget_natAdd next_dW hw⟩)⟩))
-    (budget_ite (budget_natEq htag (budget_const 2))
-      (mkState_inSpace (phase := ⟨_, budget_const .dfsPushDelim⟩)
-        (dfs := ⟨_, mkDfs_inSpace (dfsCur := ⟨_, hc1⟩)
-          (dfsW := ⟨_, budget_natAdd next_dW hw⟩) (pushVal := ⟨_, hc2⟩)⟩))
-    (budget_ite (budget_natEq htag (budget_const 3))
-      (mkState_inSpace (phase := ⟨_, budget_const .dfsGuessOr⟩)
-        (dfs := ⟨_, mkDfs_inSpace (guessRem := ⟨_, next_bits⟩)
-          (guessVal := ⟨_, budget_const 0⟩)⟩))
-      next_reject)))).of_enc_eq fun ⟨_, _, top, _⟩ => ?_
-  congr 1; unfold scanNextPhase stepTopSym
-  cases top with
-  | none => simp only [Option.isNone_none, ↓reduceIte, decide_eq_true_eq]
-  | some s =>
-    cases s with
-    | none => simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
-    | some b =>
-      simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq,
-        Option.some.injEq, reduceCtorEq]
-
-private theorem nextPhase_dfsPush_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) (isDelim : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept
-      (if isDelim then .dfsPushDelim else .dfsPushBit))
-      encNextIn encScanState nextBs := by
-  have hPV := next_PV
-  have hBit : ComputableInSpace (fun p : ScanState × StepEnv => decide (p.1.dfs.pushVal % 2 = 1))
-      encNextIn encBool nextBs := by fun_prop
-  have hHalf : ComputableInSpace (fun p : ScanState × StepEnv => p.1.dfs.pushVal / 2)
-      encNextIn encNat nextBs := by fun_prop
-  refine (budget_ite (budget_natEq hPV (budget_const 0))
-    (mkState_inSpace (phase := ⟨_, budget_const .dfsStep⟩))
-    (mkState_inSpace (phase := ⟨_, budget_const .dfsPushBit⟩)
-      (dfs := ⟨_, mkDfs_inSpace (pushVal := ⟨_, hHalf⟩) (pushBit := ⟨_, hBit⟩)⟩))).of_enc_eq
-    fun ⟨_, _, _, _⟩ => ?_
-  congr 1
-  cases isDelim <;> simp only [scanNextPhase, decide_eq_true_eq, ↓reduceIte, Bool.false_eq_true]
+  have _ := next_topIsNone
+  have _ := next_topIsDelim
+  have _ := next_topBitNat
+  refine (show ComputableInSpace (fun p : ScanState × StepEnv =>
+      let st := p.1
+      let cfg := st.cfg
+      let o := st.outer
+      let sc := st.scan
+      let d := st.dfs
+      let tag := gateKindTag cfg.surfCount cfg.rounds d.dfsCur
+      if tag = 0 then
+        if p.2.2.1.isNone then
+          { st with
+            phase := .orCheck1
+            scan := { sc with seenCount := sc.seenCount + 1, seenSum := sc.seenSum + d.dfsW } }
+        else if decide (p.2.2.1 = some none) then
+          { st with phase := .dfsPopDone, dfs := { d with dfsCur := 0 } }
+        else
+          { st with
+            phase := .dfsPopBit
+            dfs := { d with popAcc := match p.2.2.1 with | some (some b) => b.toNat | _ => 0 } }
+      else if tag = 1 then
+        let c1 := gateChild1 cfg.surfCount cfg.rounds cfg.startSurf d.dfsCur
+        let w := evalGateWeight cfg o.seed d.dfsCur
+        { st with dfs := { d with dfsCur := c1, dfsW := d.dfsW + w } }
+      else if tag = 2 then
+        let c1 := gateChild1 cfg.surfCount cfg.rounds cfg.startSurf d.dfsCur
+        let c2 := gateChild2 cfg.surfCount cfg.rounds d.dfsCur
+        let w := evalGateWeight cfg o.seed d.dfsCur
+        { st with
+          phase := .dfsPushDelim
+          dfs := { d with dfsCur := c1, dfsW := d.dfsW + w, pushVal := c2 } }
+      else if tag = 3 then
+        { st with phase := .dfsGuessOr, dfs := { d with guessRem := cfg.gateBits, guessVal := 0 } }
+      else { st with phase := .haltReject }) encNextIn encScanState nextBs by space).of_enc_eq
+    fun ⟨_, _, top, _⟩ => by
+      congr 1
+      dsimp only [scanNextPhase]
+      rcases top with _ | _ | b <;> simp
 
 private theorem nextPhase_dfsPopBit_inSpace (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) :
     ComputableInSpace (scanNextPhase M cSpace targetAccept .dfsPopBit)
       encNextIn encScanState nextBs := by
-  have hPA := next_PA
-  have hBitNat := budget_finite (encC := encNat) (fun t : Option BitStackSym =>
-    match t with | some (some b) => b.toNat | _ => 0) next_top
-  have hNewPA : ComputableInSpace (fun p : ScanState × StepEnv =>
-      2 * p.1.dfs.popAcc + match stepTopSym p.2 with | some (some b) => b.toNat | _ => 0)
-      encNextIn encNat nextBs := by fun_prop
-  have hIsBit := budget_finite (encC := encBool) (fun t : Option BitStackSym =>
-    match t with | some (some _) => true | _ => false) next_top
-  have hIsDelim := budget_finite (encC := encBool)
-    (fun t : Option BitStackSym => decide (t = some none)) next_top
-  refine (budget_ite hIsBit
-    (mkState_inSpace (phase := ⟨_, budget_const .dfsPopBit⟩)
-      (dfs := ⟨_, mkDfs_inSpace (popAcc := ⟨_, hNewPA⟩)⟩))
-    (budget_ite hIsDelim
-      (mkState_inSpace (phase := ⟨_, budget_const .dfsPopDone⟩)
-        (dfs := ⟨_, mkDfs_inSpace (dfsCur := ⟨_, hPA⟩)⟩))
-      next_reject)).of_enc_eq fun ⟨_, _, top, _⟩ => ?_
-  congr 1; unfold scanNextPhase stepTopSym
-  cases top with
-  | none => simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq, decide_false]
-  | some s =>
-    cases s <;> simp only [↓reduceIte, Bool.false_eq_true, decide_true]
-
-private theorem nextPhase_dfsPopDone_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .dfsPopDone)
-      encNextIn encScanState nextBs :=
-  (mkState_inSpace (phase := ⟨_, budget_const .dfsStep⟩)).of_enc_eq
-    fun ⟨_, _, _, _⟩ => congrArg encScanState rfl
-
-private theorem nextPhase_dfsGuessOr_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .dfsGuessOr)
-      encNextIn encScanState nextBs := by
-  have hGV := next_GV
-  have hBrNat := budget_finite (encC := encNat) Bool.toNat next_br
-  have hNewGV : ComputableInSpace (fun p : ScanState × StepEnv =>
-      2 * p.1.dfs.guessVal + (stepBranch p.2).toNat) encNextIn encNat nextBs := by fun_prop
-  exact (budget_ite (budget_natLt (budget_const 0) next_GR)
-    (mkState_inSpace (dfs := ⟨_, mkDfs_inSpace (guessRem := ⟨_, budget_natPred next_GR⟩)
-      (guessVal := ⟨_, hNewGV⟩)⟩))
-    (budget_ite (budget_natLt next_GV next_N)
-      (mkState_inSpace (phase := ⟨_, budget_const .dfsOrQ1⟩)) next_reject)).of_enc_eq
-    fun ⟨_, _, _, _⟩ => by congr 1; unfold scanNextPhase stepBranch; simp only [decide_eq_true_eq]
-
-private theorem nextPhase_dfsOrQ1_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .dfsOrQ1)
-      encNextIn encScanState nextBs :=
-  (mkState_inSpace (phase := ⟨_, budget_const .dfsOrQ2⟩)
-    (dfs := ⟨_, mkDfs_inSpace (qBit1 := ⟨_, next_inpBit⟩)⟩)).of_enc_eq
-    fun ⟨_, _, _, _⟩ => congrArg encScanState rfl
-
-private theorem nextPhase_dfsOrQ2_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .dfsOrQ2)
-      encNextIn encScanState nextBs :=
-  (budget_ite
-    (orChildBool_inSpace M.withEmptyStackHalt cSpace next_S next_R next_inLen
-      next_dCur next_GV next_Q1 next_inpBit)
-    (mkState_inSpace (phase := ⟨_, budget_const .dfsStep⟩)
-      (dfs := ⟨_, mkDfs_inSpace (dfsCur := ⟨_, next_GV⟩)⟩))
-    next_reject).of_enc_eq fun ⟨_, _, _, _⟩ => congrArg encScanState rfl
-
-private theorem nextPhase_orCheck1_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .orCheck1)
-      encNextIn encScanState nextBs :=
-  (mkState_inSpace (phase := ⟨_, budget_const .orCheck2⟩)
-    (dfs := ⟨_, mkDfs_inSpace (qBit1 := ⟨_, next_inpBit⟩)⟩)).of_enc_eq
-    fun ⟨_, _, _, _⟩ => congrArg encScanState rfl
+  have _ := next_topIsBit
+  have _ := next_topIsDelim
+  have _ := next_topBitNat
+  refine (show ComputableInSpace (fun p : ScanState × StepEnv =>
+      let st := p.1
+      let d := st.dfs
+      if (match p.2.2.1 with | some (some _) => true | _ => false) then
+        { st with
+          phase := .dfsPopBit
+          dfs := { d with popAcc := 2 * d.popAcc +
+            match p.2.2.1 with | some (some b) => b.toNat | _ => 0 } }
+      else if decide (p.2.2.1 = some none) then
+        { st with phase := .dfsPopDone, dfs := { d with dfsCur := d.popAcc } }
+      else { st with phase := .haltReject }) encNextIn encScanState nextBs by space).of_enc_eq
+    fun ⟨_, _, top, _⟩ => by
+      congr 1
+      dsimp only [scanNextPhase]
+      rcases top with _ | _ | b <;> simp
 
 private theorem nextPhase_orCheck2_inSpace (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) :
     ComputableInSpace (scanNextPhase M cSpace targetAccept .orCheck2)
       encNextIn encScanState nextBs := by
-  have hok := orChildBool_inSpace M.withEmptyStackHalt cSpace next_S next_R next_inLen
-    next_tgt next_U next_Q1 next_inpBit
-  have hUSucc := budget_natSucc next_U
-  have hSkip := mkState_inSpace (phase := ⟨_, budget_const .scanGate⟩)
-    (scan := ⟨_, mkScan_inSpace (candU := ⟨_, hUSucc⟩)⟩)
-  have hUpdFirst := mkState_inSpace (phase := ⟨_, budget_const .scanGate⟩)
-    (scan := ⟨_, mkScan_inSpace (candU := ⟨_, hUSucc⟩) (gFound := ⟨_, budget_const true⟩)
-      (gMinW := ⟨_, next_dW⟩) (gTie := ⟨_, budget_const false⟩)⟩)
-  have hUpdTie := mkState_inSpace (phase := ⟨_, budget_const .scanGate⟩)
-    (scan := ⟨_, mkScan_inSpace (candU := ⟨_, hUSucc⟩) (gFound := ⟨_, budget_const true⟩)
-      (gTie := ⟨_, budget_const true⟩)⟩)
-  have hUpd := budget_ite (budget_boolNot next_F) hUpdFirst
-    (budget_ite (budget_natLt next_dW next_MW) hUpdFirst
-      (budget_ite (budget_natEq next_dW next_MW) hUpdTie hSkip))
-  refine (budget_ite hok hUpd hSkip).of_enc_eq fun ⟨st, inpOpt, _, _⟩ => ?_
-  congr 1; unfold scanNextPhase ScanOrResult.update stepInpBit
-  by_cases h1 : orChildBool M.withEmptyStackHalt st.cfg.surfCount st.cfg.rounds st.cfg.inputLen
-      (cSpace * (Nat.log2 st.cfg.inputLen + 1)) st.scan.targetOr st.scan.candU
-      st.dfs.qBit1 (inpOpt.getD false) = true
-  · simp only [h1, ↓reduceIte]
-    cases st.scan.gFound <;> simp only [Bool.not_false, Bool.not_true, ↓reduceIte,
-      Bool.false_eq_true]
-    by_cases hlt : st.dfs.dfsW < st.scan.gMinW
-    · simp only [hlt, ↓reduceIte, decide_true]
-    · by_cases heq : st.dfs.dfsW = st.scan.gMinW <;>
-        simp only [hlt, heq, lt_irrefl, ↓reduceIte, decide_false, decide_true, Bool.false_eq_true,
-          beq_iff_eq]
-  · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-
-private theorem nextPhase_scanReturn_inSpace (M : AuxPDA k Bool StackSym State)
-    (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .scanReturn)
-      encNextIn encScanState nextBs := by
-  have hOGSucc := budget_natSucc next_OG
-  have hNextOG := mkState_inSpace (phase := ⟨_, budget_const .outerLoop⟩)
-    (outer := ⟨_, mkOuter_inSpace (outerGate := ⟨_, hOGSucc⟩)⟩)
-  have hSeedOk : ComputableInSpace
-      (fun p : ScanState × StepEnv => decide (Nat.size (p.1.outer.seed + 1) ≤ p.1.cfg.seedLen))
-      encNextIn encBool nextBs :=
-    (budget_boolNot (budget_natLt next_sLen
-      (budget_comp_linear natSize (budget_natSucc next_seed)))).of_enc_eq fun p => by
-      congr 1; by_cases h : Nat.size (p.1.outer.seed + 1) ≤ p.1.cfg.seedLen
-      · simp only [h, decide_true, Nat.not_lt_of_le, decide_false, Bool.not_false]
-      · simp only [h, decide_false, show p.1.cfg.seedLen < Nat.size (p.1.outer.seed + 1) by omega,
-          decide_true, Bool.not_true]
-  have hSlot0 := budget_ite next_T
-    (budget_ite hSeedOk
-      (mkState_inSpace (phase := ⟨_, budget_const .initSeed⟩)
-        (outer := ⟨_, mkOuter_inSpace (seed := ⟨_, budget_natSucc next_seed⟩)⟩))
-      next_reject)
-    (budget_ite
-      (budget_boolAnd (budget_natEq next_M (budget_natSucc next_R))
-        (budget_natEq next_OG (bOffOutput_inSpace next_S next_R)))
-      (mkState_inSpace (phase := ⟨_, budget_const .haltDone⟩)
-        (res := ⟨_, budget_finite (encC := encBool) (fun b : Bool => b == targetAccept) next_F⟩))
-      hNextOG)
-  have hw := evalGateWeight_inSpace next_cfg next_seed next_OG
-  have hSlot1 := budget_ite next_F
-    (mkState_inSpace (phase := ⟨_, budget_const .outerLoop⟩)
-      (outer := ⟨_, mkOuter_inSpace (outerGate := ⟨_, hOGSucc⟩)
-        (nextCount := ⟨_, budget_natSucc next_NC⟩)
-        (nextSum := ⟨_, budget_natAdd next_NS (budget_natAdd hw next_MW)⟩)⟩)) hNextOG
-  have hSlot2 := budget_ite next_F
-    (mkState_inSpace (phase := ⟨_, budget_const .scanGate⟩)
-      (outer := ⟨_, mkOuter_inSpace (andLeftW := ⟨_, next_MW⟩)⟩)
-      (scan := ⟨_, mkFreshScan_inSpace (gateChild2_inSpace next_S next_R next_OG) 3⟩)) hNextOG
-  have hSlot3 := budget_ite next_F
-    (mkState_inSpace (phase := ⟨_, budget_const .outerLoop⟩)
-      (outer := ⟨_, mkOuter_inSpace (outerGate := ⟨_, hOGSucc⟩)
-        (nextCount := ⟨_, budget_natSucc next_NC⟩)
-        (nextSum := ⟨_, budget_natAdd next_NS
-          (budget_natAdd (budget_natAdd hw next_LW) next_MW)⟩)⟩))
-    hNextOG
-  exact (budget_ite (budget_natEq next_slot (budget_const 0)) hSlot0
-    (budget_ite (budget_natEq next_slot (budget_const 1)) hSlot1
-    (budget_ite (budget_natEq next_slot (budget_const 2)) hSlot2
-    (budget_ite (budget_natEq next_slot (budget_const 3)) hSlot3 next_reject)))).of_enc_eq
-    fun ⟨_, _, _, _⟩ => by
-      congr 1; unfold scanNextPhase; simp only [decide_eq_true_eq, Bool.and_eq_true]
+  have _ := next_inpBit
+  change ComputableInSpace (fun p => scanNextPhase M cSpace targetAccept .orCheck2 p) _ _ _
+  simp only [scanNextPhase, ScanOrResult.update, Bool.beq_eq_decide_eq,
+    apply_ite ScanOrResult.found, apply_ite ScanOrResult.minW, apply_ite ScanOrResult.tie]
+  space
 
 theorem scanNext_inSpace (M : AuxPDA k Bool StackSym State) (cSpace : ℕ) (targetAccept : Bool) :
     ComputableInSpace (scanMachine M cSpace targetAccept).next
@@ -1255,27 +850,18 @@ theorem scanNext_inSpace (M : AuxPDA k Bool StackSym State) (cSpace : ℕ) (targ
       fun p => (encProd encScanState encStepEnv p).length := by
   have hphCode : ComputableInSpace (fun p : ScanState × StepEnv => phaseCode p.1.phase)
       encNextIn encNat nextBs :=
-    (encScanState_phase_budget next_st).of_enc_eq fun _ => rfl
+    (encScanState_phase_budget (fst encScanState encStepEnv)).of_enc_eq fun _ => rfl
+  have _ := natSize
+  have _ := next_inpBit
+  have _ := next_br
+  have _ := budget_finite (encC := encNat) Bool.toNat next_br
   have hdisp := ComputableInSpace.dispatch phaseList .haltReject
     (fun ph p => scanNextPhase M cSpace targetAccept ph p) (fun ph => by
       cases ph with
-      | initSeed => exact nextPhase_initSeed_inSpace M cSpace targetAccept
-      | outerLoop => exact nextPhase_outerLoop_inSpace M cSpace targetAccept
-      | scanGate => exact nextPhase_scanGate_inSpace M cSpace targetAccept
-      | scanBranch => exact nextPhase_scanBranch_inSpace M cSpace targetAccept
       | dfsStep => exact nextPhase_dfsStep_inSpace M cSpace targetAccept
-      | dfsPushDelim => exact nextPhase_dfsPush_inSpace M cSpace targetAccept true
-      | dfsPushBit => exact nextPhase_dfsPush_inSpace M cSpace targetAccept false
       | dfsPopBit => exact nextPhase_dfsPopBit_inSpace M cSpace targetAccept
-      | dfsPopDone => exact nextPhase_dfsPopDone_inSpace M cSpace targetAccept
-      | dfsGuessOr => exact nextPhase_dfsGuessOr_inSpace M cSpace targetAccept
-      | dfsOrQ1 => exact nextPhase_dfsOrQ1_inSpace M cSpace targetAccept
-      | dfsOrQ2 => exact nextPhase_dfsOrQ2_inSpace M cSpace targetAccept
-      | orCheck1 => exact nextPhase_orCheck1_inSpace M cSpace targetAccept
       | orCheck2 => exact nextPhase_orCheck2_inSpace M cSpace targetAccept
-      | scanReturn => exact nextPhase_scanReturn_inSpace M cSpace targetAccept
-      | haltReject => exact next_st.of_enc_eq fun ⟨_, _, _, _⟩ => congrArg encScanState rfl
-      | haltDone => exact next_st.of_enc_eq fun ⟨_, _, _, _⟩ => congrArg encScanState rfl) hphCode
+      | _ => space [scanNextPhase]) hphCode
   exact hdisp.of_enc_eq fun p => congrArg encScanState (by
     rw [phaseList_getD_phaseCode]; rfl)
 
