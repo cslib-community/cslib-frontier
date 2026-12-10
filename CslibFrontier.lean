@@ -7108,7 +7108,6 @@ public import CslibFrontier.Crypto.Computational.Quantum.Mixture
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Contraction
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.BucketProd
 public import CslibFrontier.Crypto.Protocols.UC.SFEConcrete
-public import CslibFrontier.Computability.Complexity.Classes.PP.Preimage
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialChunk
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Program
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.PolyTime
@@ -12512,7 +12511,6 @@ public import CslibFrontier.Crypto.Protocols.FRI.Soundness.SymbolEncoding
 public import CslibFrontier.Crypto.Primitives.Garbling.WRK17.AuthBit
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Round
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.ScatterWrite
-public import CslibFrontier.Computability.Complexity.Classes.PP.KannanCore
 public import CslibFrontier.Foundations.Probability.Gaussian.Borell
 public import CslibFrontier.Foundations.Analysis.ODE.ImpulseBounds
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
