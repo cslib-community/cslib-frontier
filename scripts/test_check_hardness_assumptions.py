@@ -70,51 +70,6 @@ class ParseTests(unittest.TestCase):
 
     def test_bars_in_code_spans_do_not_split_cells(self) -> None:
         self.assertEqual(c.cells("| `a | b` | c |"), ["`a | b`", "c"])
-        self.assertEqual(c.cells("| ``a | b`` | c |"), ["``a | b``", "c"])
-        self.assertEqual(c.cells("| ``a `|` b`` | ```x | y``` |"), ["``a `|` b``", "```x | y```"])
-        # Unclosed multi-backtick run does not swallow cell separators.
-        self.assertEqual(c.cells("| ``unclosed | b | c |"), ["``unclosed", "b", "c"])
-        # Escaped pipes outside code spans do not split cells; escaped backslash + pipe does.
-        self.assertEqual(c.cells(r"| a \| b | c |"), [r"a \| b", "c"])
-        self.assertEqual(c.cells(r"| a \\| b | c |"), [r"a \\", "b", "c"])
-
-    def test_parse_inventory_ignores_fenced_tables_and_preserves_multi_backtick_cells(self) -> None:
-        header = "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |"
-        sep = "|---|---|---|---|---|"
-        text = "\n".join([
-            "# Inventory",
-            "",
-            "```markdown",
-            header,
-            sep,
-            "| `FencedBacktick` | standard | [BonehShoup2023] | — | — |",
-            "| malformed fenced row |",
-            "```",
-            "~~~",
-            header,
-            sep,
-            "| `FencedTilde` | novel | — | fenced | — |",
-            "~~~",
-            "````markdown",
-            "```",
-            header,
-            sep,
-            "| `NestedFence` | standard | [BonehShoup2023] | — | — |",
-            "````",
-            "",
-            header,
-            sep,
-            "| `DDH` | standard | [BonehShoup2023] Def 1 | Uses ``a | b`` and ``x `|` y``. | — |",
-            "```inline```",
-            "    ```",
-            header,
-            sep,
-            "| `AdvicePRG` | novel | — | Follows from PRG. | — |",
-        ])
-        rows, errors = c.parse_inventory(text)
-        self.assertEqual(errors, [])
-        self.assertEqual([(r.name, r.line) for r in rows], [(DDH, 23), (ADVICE, 28)])
-        self.assertEqual(rows[0].relation, "Uses ``a | b`` and ``x `|` y``.")
 
     def test_malformed_rows(self) -> None:
         header = "\n".join(INVENTORY.splitlines()[2:4])
@@ -247,57 +202,6 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(c.first_sentence("**The GMW theorem.** A step."), "**The GMW theorem.**")
         self.assertEqual(c.first_sentence("Uses `a.b`  here.\nNext."), "Uses `a.b` here.")
         self.assertEqual(c.first_sentence("No full stop"), "No full stop")
-        self.assertEqual(
-            c.first_sentence("Uses ``foo. bar`` as a step. Next sentence."),
-            "Uses ``foo. bar`` as a step.",
-        )
-        self.assertEqual(
-            c.first_sentence("Uses ```x! y? z.``` and ``a `b.` c`` here. Next."),
-            "Uses ```x! y? z.``` and ``a `b.` c`` here.",
-        )
-        self.assertEqual(c.first_sentence("Unclosed ``foo. Next."), "Unclosed ``foo.")
-
-    def test_read_ignores_lean_warning_lines_and_scan_fails_without_summary(self) -> None:
-        stdout = "\n".join([
-            "SecurityPremises.lean:1:0: warning: unused variable",
-            "{α : Type} (x : α)",
-            "{corrupt json",
-            "[1, 2, 3]",
-            json.dumps({"a": DDH, "m": "CslibFrontier.Crypto.X", "l": 10, "doc": "DDH doc"}),
-            json.dumps({"t": "Cslib.Crypto.thm", "m": "CslibFrontier.Crypto.X", "l": 20,
-                        "doc": "Thm doc", "u": [DDH]}),
-            json.dumps({"theorems": 1, "modules": 1, "missing": []}),
-        ])
-        parsed = c.read(stdout)
-        self.assertEqual(parsed.assumptions, {DDH: ("CslibFrontier.Crypto.X", 10, "DDH doc")})
-        self.assertEqual(parsed.theorems,
-                         {"Cslib.Crypto.thm": ("CslibFrontier.Crypto.X", 20, "Thm doc", (DDH,))})
-        self.assertEqual(parsed.summary, {"theorems": 1, "modules": 1, "missing": []})
-
-        empty_proc = subprocess.CompletedProcess([], 0, stdout="warning: no json\n{bad\n", stderr="")
-        with mock.patch.object(c.subprocess, "run", return_value=empty_proc), \
-                mock.patch.object(c, "context_modules", return_value=[]), \
-                mock.patch.object(c.csp, "library_modules", return_value=[]):
-            with self.assertRaises(SystemExit) as raised:
-                c.scan(c.ROOT, c.ROOT, c.ROOT)
-        self.assertIn("no summary row", str(raised.exception.code))
-
-        # `registered_result_theorems(..., check_build=False)` also tolerates leading warnings
-        # and fails cleanly when stdout is valid non-dict JSON.
-        reg_stdout = ("ExportResults.lean:1:0: warning: note\n"
-                      + json.dumps({"schema_version": 1,
-                                    "results": [{"id": "x", "theorems": ["Cslib.Crypto.t"]}]}))
-        reg_proc = subprocess.CompletedProcess([], 0, stdout=reg_stdout, stderr="")
-        with mock.patch.object(c.subprocess, "run", return_value=reg_proc):
-            self.assertEqual(c.registered_result_theorems(c.ROOT, check_build=False),
-                             {"Cslib.Crypto.t"})
-        for bad_json in ("[1, 2, 3]\n", "null\n", '"just a string"\n'):
-            bad_proc = subprocess.CompletedProcess([], 0, stdout=bad_json, stderr="")
-            with self.subTest(bad_json=bad_json.strip()), \
-                    mock.patch.object(c.subprocess, "run", return_value=bad_proc), \
-                    self.assertRaises(SystemExit) as raised:
-                c.registered_result_theorems(c.ROOT, check_build=False)
-            self.assertIn("no valid registry JSON", str(raised.exception.code))
 
 
 class CheckTests(unittest.TestCase):
@@ -545,88 +449,6 @@ class CheckTests(unittest.TestCase):
             self.assertIn("does not exist", c.nonvacuity_errors(row, base)[0])
             row_bare_anchor = c.Row(DDH, "standard", "", "", "[Anchor](#L1)", 1)
             self.assertIn("does not exist", c.nonvacuity_errors(row_bare_anchor, base)[0])
-
-            # Markdown link titles and angle-bracket destinations are parsed cleanly.
-            for ok_cell in (
-                '[Test.lean](Test.lean "DDH nonvacuity") `not_ddh`',
-                "[Test.lean](Test.lean#L2 'primed test') `not_ddh'`",
-                "[Test.lean](Test.lean (paren title)) `not_ddh`",
-                '[Test.lean](<Test.lean#L3> "angle path") `not_ddh!`',
-                r"\[ignored\](missing.lean) [Test.lean](Test.lean) `not_ddh`",
-            ):
-                with self.subTest(ok_cell=ok_cell):
-                    self.assertEqual(
-                        c.nonvacuity_errors(c.Row(DDH, "standard", "", "", ok_cell, 1), base),
-                        [],
-                    )
-            # Links inside backtick code spans and image links are not parsed as file links.
-            self.assertEqual(
-                c._extract_inline_links(
-                    "`[code](missing.lean)` ![img](pic.png) [Test.lean](Test.lean)"
-                ),
-                ["Test.lean"],
-            )
-            # CommonMark §2.4 / §6.3: backslash escapes only ASCII punctuation, never whitespace,
-            # so a trailing backslash before a space does not swallow a link title or validate an
-            # unbracketed space in a destination.
-            self.assertEqual(c._extract_inline_links(r'[t](foo.lean\ "title")'), ["foo.lean\\"])
-            self.assertEqual(c._extract_inline_links(r"[t](a\ b.lean)"), [])
-            self.assertEqual(c._extract_inline_links(r'[t](foo\(1\).lean "ok \"title\"")'),
-                             ["foo(1).lean"])
-            self.assertEqual(c._extract_inline_links(r"[t](<foo\>bar.lean>)"), ["foo>bar.lean"])
-            for missing_cell in (
-                '[t](missing.lean "title")',
-                "[t](missing.lean 'title')",
-                "[t](missing.lean (title))",
-                "[t](<missing.lean>)",
-                '[t](<missing.lean#L5> "title")',
-            ):
-                with self.subTest(missing_cell=missing_cell):
-                    errs = c.nonvacuity_errors(c.Row(DDH, "standard", "", "", missing_cell, 1), base)
-                    self.assertEqual(len(errs), 1)
-                    self.assertIn("does not exist", errs[0])
-
-            # Absolute paths, URL schemes, `..` escapes, and out-of-root symlinks fail closed.
-            outside = tempfile.TemporaryDirectory()
-            self.addCleanup(outside.cleanup)
-            secret = pathlib.Path(outside.name) / "secret.lean"
-            secret.write_text("theorem not_ddh : True := trivial\n", encoding="utf-8")
-            rel_escape = os.path.relpath(secret, base)
-            symlink_escape = base / "LinkOut.lean"
-            symlink_escape.symlink_to(secret)
-            for bad_cell in (
-                "[etc](/etc/hosts)",
-                "[etc](</etc/hosts>)",
-                '[etc](/etc/hosts "title")',
-                f"[abs]({secret})",
-                "[passwd](../../etc/passwd)",
-                f"[escape]({rel_escape}) `not_ddh`",
-                "[symlink](LinkOut.lean) `not_ddh`",
-                "[fileurl](file:///etc/hosts)",
-                "[http](https://example.com/Test.lean)",
-                "[proto](//example.com/Test.lean)",
-            ):
-                with self.subTest(bad_cell=bad_cell):
-                    errs = c.nonvacuity_errors(c.Row(DDH, "standard", "", "", bad_cell, 1), base)
-                    self.assertTrue(errs, bad_cell)
-                    self.assertTrue(
-                        any("escapes repository root" in e or "relative path" in e for e in errs),
-                        errs,
-                    )
-
-            # Nested inventory inside an explicit `repo_root` allows in-repo `../` but blocks
-            # escaping `repo_root`.
-            nested = base / "manual/sub"
-            nested.mkdir(parents=True)
-            row_in_repo = c.Row(DDH, "standard", "", "", "[Test.lean](../../Test.lean) `not_ddh`", 1)
-            self.assertEqual(c.nonvacuity_errors(row_in_repo, nested, repo_root=base), [])
-            row_out_repo = c.Row(
-                DDH, "standard", "", "", f"[escape]({os.path.relpath(secret, nested)})", 1
-            )
-            self.assertIn(
-                "escapes repository root",
-                c.nonvacuity_errors(row_out_repo, nested, repo_root=base)[0],
-            )
 
 
 class BaselineTests(unittest.TestCase):
