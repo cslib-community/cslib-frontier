@@ -129,7 +129,7 @@ private theorem append_oneItemMem_post :
     (by
       rw [hti]
       decide)
-    false (fun h => absurd (hph ▸ h) (by decide)) (by
+    false (by
       rw [hph]
       decide)
     (q := 42) (v := 7) (by decide) (by decide)

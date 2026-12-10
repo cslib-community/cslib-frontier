@@ -105,6 +105,7 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
   `WellBalanced`.
 * `PagePairState.swapTailSlots_spec`, `PagePairState.maybeStartJob_toPhys`,
   `PagePairState.maybeStartJob_wellBalanced`, `PagePairState.tick_driftInv`,
+  `PagePairState.iterTicks_driftInv`,
   `PagePairState.rawAppend_valid_spec`, `PagePairState.Valid.rawAppend_toPhysWith`,
   `PagePairState.rawAppend_driftInv`, `PagePairState.rawPopBack_valid_spec`,
   `PagePairState.rawPopBack_driftInv`:
@@ -2310,7 +2311,9 @@ theorem tick_driftInv {st : PagePairState} {slack : ℕ} (hd : DriftInv st slack
       obtain ⟨hv1, hphi1, hvl1, hti1, htp1⟩ := tickOne_demoteBuild_commit hd hj hcur
       exact tick_commit_to_driftInv hd.slack_le hd.pageSize_ge rfl rfl hv1 hphi1 hvl1 hti1 htp1
 
-private theorem iterTicks_driftInv (k : ℕ) {st : PagePairState} {slack : ℕ}
+/-- Bounded-drift invariant preservation, swap bound (`≤ k`), and virtual-array preservation
+across `k` iterated `tick` steps. -/
+theorem iterTicks_driftInv (k : ℕ) {st : PagePairState} {slack : ℕ}
     (hd : DriftInv st slack) :
     let res := iterSwaps tick k st
     let st' := res.1
