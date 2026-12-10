@@ -2745,6 +2745,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 public import CslibFrontier.Foundations.Probability.Gaussian.Projection
 public import CslibFrontier.Computability.Distributed.LocalGraph.LubyMIS
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingUnits
+public import CslibFrontier.Foundations.RingTheory.PowerSeries.FurstenbergDiagonal
 public import CslibFrontier.Foundations.Order.Changes
 public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronousReduction
 public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
@@ -11265,6 +11266,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Spli
 public import CslibFrontier.Computability.PropertyTesting.Majority
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
+public import CslibFrontier.Foundations.RingTheory.PowerSeries.ImplicitRootSeries
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABPMonomials
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
