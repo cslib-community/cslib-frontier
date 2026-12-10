@@ -19,8 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatDegree

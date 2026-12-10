@@ -7,10 +7,9 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Words
 public import CslibFrontier.Computability.PolyTime.FieldOps
+public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.List.GetD
 

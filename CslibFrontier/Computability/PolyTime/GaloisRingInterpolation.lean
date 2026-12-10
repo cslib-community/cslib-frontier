@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.FieldOps
 public import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
-public import Mathlib.Algebra.Polynomial.BigOperators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.List.GetD
@@ -20,12 +19,10 @@ import Mathlib.Data.List.GetD
 
 Polynomials in `z` over the coefficient ring `A_p = (ℤ / 2 ^ p)[U] / (f)` of
 `CslibFrontier/Computability/PolyTime/GaloisRingArithmetic.lean` are lists of coefficients,
-constant first, each a coefficient list of `A_p` (`GaloisRingArith.pval`). All polynomial
-operations and coefficient-list Lagrange interpolation instantiate the shared `Cslib.FieldOps`
-interface (`GaloisRingArith.galoisOps`):
+constant first, each a coefficient list of `A_p` (`GaloisRingArith.pval`). Polynomial evaluation
+and coefficient-list Lagrange interpolation instantiate the shared `Cslib.FieldOps` interface
+(`GaloisRingArith.galoisOps`):
 
-* **Addition** (`GaloisRingArith.padd`), **scaling** (`GaloisRingArith.psmul`) and
-  **multiplication by `z - v`** (`GaloisRingArith.pmulLinear`).
 * **Evaluation** (`GaloisRingArith.peval`) by Horner's rule.
 * **Lagrange interpolation** (`GaloisRingArith.interp`) at nodes `v₀, …, v_{n-1}`: the sum of
   `y_i (∏_{j ≠ i} (v_i - v_j))⁻¹ ∏_{j ≠ i} (z - v_j)`, with the inverses of
@@ -35,7 +32,8 @@ interface (`GaloisRingArith.galoisOps`):
   (`GaloisRingArith.length_interp`) and the represented polynomial has degree below `n`.
 
 Every operation is polynomial-time, with the precision in unary
-(`GaloisRingArith.computableInPolyTime_interp` and the rules before it).
+(`GaloisRingArith.computableInPolyTime_peval`, `GaloisRingArith.computableInPolyTime_basisNum`,
+and `GaloisRingArith.computableInPolyTime_interp`).
 
 This is the interpolation step of the contraction algorithm of [OpenAI2026ETH]
 (Appendix D.4.4, p. 61), which recovers `F (t + α z)` modulo `2 ^ p_t` from its values at
@@ -45,21 +43,21 @@ This is the interpolation step of the contraction algorithm of [OpenAI2026ETH]
 
 * `Cslib.GaloisRingArith.galoisOps`: the `Cslib.FieldOps` instance for `A_p`.
 * `Cslib.GaloisRingArith.pval`: the polynomial of a list of coefficient lists.
-* `Cslib.GaloisRingArith.padd`, `Cslib.GaloisRingArith.psmul`, `Cslib.GaloisRingArith.pmulLinear`,
-  `Cslib.GaloisRingArith.peval`: polynomial arithmetic.
-* `Cslib.GaloisRingArith.interp`: Lagrange interpolation.
+* `Cslib.GaloisRingArith.peval`: polynomial evaluation by Horner's rule.
+* `Cslib.GaloisRingArith.basisNum`, `Cslib.GaloisRingArith.basisDen`,
+  `Cslib.GaloisRingArith.interp`: Lagrange basis polynomials and interpolation.
 * `Cslib.GaloisRingArith.encPoly`, `Cslib.GaloisRingArith.encElems`: the encodings of polynomials
   and of lists of elements of `A_p`, as lists of coefficient lists with entries in binary.
 
 ## Main results
 
-* `Cslib.GaloisRingArith.pval_padd`, `Cslib.GaloisRingArith.pval_psmul`,
-  `Cslib.GaloisRingArith.pval_pmulLinear`, `Cslib.GaloisRingArith.peval_eq`: correctness.
+* `Cslib.GaloisRingArith.peval_eq`: evaluation correctness.
 * `Cslib.GaloisRingArith.eval_pval_interp`: interpolation takes the given values.
 * `Cslib.GaloisRingArith.coeff_pval`: read a decoded coefficient from the list.
 * `Cslib.GaloisRingArith.isUnit_val_basisDen`: unit differences give unit denominators.
 * `Cslib.GaloisRingArith.length_interp` and `Cslib.GaloisRingArith.degree_pval_interp_lt`:
   exact coefficient count and strict degree bound.
+* `Cslib.GaloisRingArith.computableInPolyTime_interp`: polynomial-time interpolation.
 
 ## References
 
@@ -110,18 +108,6 @@ theorem coeff_pval (P : List (List ℕ)) (l : ℕ) :
     (pval p fl P).coeff l = val p fl (P.getD l []) := by
   rw [pval, coeff_ofCoeffList, ← val_nil, List.getD_map]
 
-/-- Coefficientwise sum, of length the longer length. -/
-def padd (p : ℕ) (fl : List ℕ) (P Q : List (List ℕ)) : List (List ℕ) :=
-  (galoisOps p fl).padd P Q
-
-/-- Scaling by an element of `A_p`. -/
-def psmul (p : ℕ) (fl c : List ℕ) (P : List (List ℕ)) : List (List ℕ) :=
-  (galoisOps p fl).psmul c P
-
-/-- Multiplication by `z - v`. -/
-def pmulLinear (p : ℕ) (fl v : List ℕ) (P : List (List ℕ)) : List (List ℕ) :=
-  (galoisOps p fl).pmulLinear v P
-
 /-- Evaluation at `z` by Horner's rule. -/
 def peval (p : ℕ) (fl : List ℕ) (P : List (List ℕ)) (z : List ℕ) : List ℕ :=
   (galoisOps p fl).peval P z
@@ -137,21 +123,6 @@ def basisDen (p : ℕ) (fl : List ℕ) (v : List (List ℕ)) (i : ℕ) : List �
 /-- **Lagrange interpolation** of the values `y` at the nodes `v`. -/
 def interp (p : ℕ) (fl : List ℕ) (v : List (List ℕ)) (y : List (List ℕ)) : List (List ℕ) :=
   (galoisOps p fl).interp v y
-
-/-- **Addition is correct.** -/
-theorem pval_padd (P Q : List (List ℕ)) :
-    pval p fl (padd p fl P Q) = pval p fl P + pval p fl Q :=
-  (galoisOps_ringLawful p fl).ofCoeffList_padd P Q
-
-/-- **Scaling is correct.** -/
-theorem pval_psmul (c : List ℕ) (P : List (List ℕ)) :
-    pval p fl (psmul p fl c P) = C (val p fl c) * pval p fl P :=
-  (galoisOps_ringLawful p fl).ofCoeffList_psmul c P
-
-/-- **Multiplication by `z - v` is correct.** -/
-theorem pval_pmulLinear (v : List ℕ) (P : List (List ℕ)) :
-    pval p fl (pmulLinear p fl v P) = (X - C (val p fl v)) * pval p fl P :=
-  (galoisOps_ringLawful p fl).ofCoeffList_pmulLinear v P
 
 /-- **Evaluation is correct.** -/
 theorem peval_eq (P : List (List ℕ)) (z : List ℕ) :
