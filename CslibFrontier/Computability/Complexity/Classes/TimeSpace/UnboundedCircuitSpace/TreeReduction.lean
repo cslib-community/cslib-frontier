@@ -11,11 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.TreeEval.Ary.Basic
-public import CslibFrontier.Computability.TreeEval.Ary.Packed.Executable
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
-import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Ring
 
 /-!
 # Binary Tree-Evaluation reduction for unbounded-fan-in `{NOT, AND, OR, XOR}` circuits
@@ -40,9 +37,7 @@ any `g`-gate circuit on `n` inputs with block width `b ≥ 1` to a height-`≤ g
   gate count and output bit (`embedDeMorganInstance_eval`).
 * **Binary Tree Evaluation reduction**: `circuitSubtree`, `evalBlockStep`, and `nodeCoords`
   realize the `b`-gate block-partition reduction to height-`≤ g / b` binary `TreeEval.Ary.Tree`
-  without any fan-in or wire-count bound (`eval_circuitSubtree_output`, `nodeAt_circuitSubtree`),
-  together with the packed `QueryGate` counter-assignment unpacking bridge
-  (`unpackBits_counterAssignment_eq_testBit`).
+  without any fan-in or wire-count bound (`eval_circuitSubtree_output`, `nodeAt_circuitSubtree`).
 * **Scope**: the explicit 4-operation streaming interface (`opKindOfNat`,
   `opInit`, `opStep`) and binary-tree indexing are formalization choices supporting the reduction.
 
@@ -82,8 +77,6 @@ output (`eval_circuitSubtree_output`), regardless of gate fan-ins or wire count.
   with `Circuit.eval (Unbounded.extInterpretation (modGate 2))`.
 * `Cslib.Complexity.UnboundedCircuitSpace.nodeAt_circuitSubtree`: exact correspondence between
   `Tree.nodeAt` along a binary path and `nodeCoords`.
-* `Cslib.Complexity.UnboundedCircuitSpace.unpackBits_counterAssignment_eq_testBit`: packed
-  base-`2 ^ m` grid digits unpack directly via `Nat.testBit`.
 
 ## References
 
@@ -98,7 +91,7 @@ public section
 namespace Cslib.Complexity.UnboundedCircuitSpace
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.BitString
-open Cslib.TreeEval.Ary Cslib.TreeEval.Ary.Packed
+open Cslib.TreeEval.Ary
 open Turing.MultiTapeTM
 
 /-! ### 1. Canonical `{NOT, AND, OR, XOR}` Circuit Value Problem -/
@@ -349,6 +342,10 @@ private theorem evalGateRegion_all_eq_interpretation (op : Unbounded.ExtOp) (ws 
       (fun _ => true) val =
       Unbounded.extInterpretation (modGate 2) op
         (fun a => ws[a.val]?.elim false val) := by
+  have hget {m : ℕ} (hm : ws.length = m) (a : Fin m) :
+      ws[a.val]?.elim false val = val (ws[a.val]'(hm ▸ a.isLt)) := by
+    rw [List.getElem?_eq_getElem (hm ▸ a.isLt)]
+    rfl
   cases op with
   | ac op' =>
     cases op' with
@@ -358,39 +355,28 @@ private theorem evalGateRegion_all_eq_interpretation (op : Unbounded.ExtOp) (ws 
       · simp [evalGateRegion, opInit, opStep]
       · simp at har
     | and m =>
+      change ws.length = m at har
       have hbody : evalGateRegion (opKindOfNat (Unbounded.ExtOp.ac (.and m)).toNat) ws
           (opInit (opKindOfNat (Unbounded.ExtOp.ac (.and m)).toNat)) (fun _ => true) val =
           ws.foldl (fun acc w => acc && val w) true := by
         simp [evalGateRegion, opInit, opStep]
       rw [hbody, foldl_and_eq_decide, Unbounded.extInterpretation_ac, Unbounded.interpretation_and,
         Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-      constructor
-      · intro h a
-        have ha : a.val < ws.length := lt_of_lt_of_eq a.isLt har.symm
-        rw [List.getElem?_eq_getElem ha]
-        exact h ws[a.val] (List.getElem_mem ha)
-      · intro h w hw
-        obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.1 hw
-        have ha := h ⟨idx, lt_of_lt_of_eq hidx har⟩
-        rw [List.getElem?_eq_getElem hidx] at ha
-        exact ha
+      refine ⟨fun h a => by rw [hget har]; exact h _ (List.getElem_mem _), fun h w hw => ?_⟩
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hw
+      exact (hget har ⟨i, har ▸ hi⟩).symm.trans (h ⟨i, har ▸ hi⟩)
     | or m =>
+      change ws.length = m at har
       have hbody : evalGateRegion (opKindOfNat (Unbounded.ExtOp.ac (.or m)).toNat) ws
           (opInit (opKindOfNat (Unbounded.ExtOp.ac (.or m)).toNat)) (fun _ => true) val =
           ws.foldl (fun acc w => acc || val w) false := by
         simp [evalGateRegion, opInit, opStep]
       rw [hbody, foldl_or_eq_decide, Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
         Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-      constructor
-      · rintro ⟨w, hw, hvw⟩
-        obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.1 hw
-        refine ⟨⟨idx, lt_of_lt_of_eq hidx har⟩, ?_⟩
-        rw [List.getElem?_eq_getElem hidx]
-        exact hvw
-      · rintro ⟨a, ha⟩
-        have hlt : a.val < ws.length := lt_of_lt_of_eq a.isLt har.symm
-        rw [List.getElem?_eq_getElem hlt] at ha
-        exact ⟨ws[a.val], List.getElem_mem hlt, ha⟩
+      refine ⟨fun ⟨w, hw, hvw⟩ => ?_, fun ⟨a, ha⟩ =>
+        ⟨ws[a.val]'(har ▸ a.isLt), List.getElem_mem _, (hget har a).symm.trans ha⟩⟩
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hw
+      exact ⟨⟨i, har ▸ hi⟩, (hget har ⟨i, har ▸ hi⟩).trans hvw⟩
   | gate m =>
     have hbody : evalGateRegion (opKindOfNat (Unbounded.ExtOp.gate m).toNat) ws
         (opInit (opKindOfNat (Unbounded.ExtOp.gate m).toNat)) (fun _ => true) val =
@@ -842,46 +828,5 @@ theorem eval_circuitSubtree_output {n : ℕ} (c : Circuit Unbounded.extSignature
   have hev := eval_circuitSubtree hwf (g_out / b) (g_out / b) le_rfl ⟨g_out % b, Nat.mod_lt _ hb⟩
   simp only [hlen_x, hdiv_mod, hg_lt, ↓reduceDIte, lt_self_iff_false, ↓reduceIte] at hev
   rw [hev, Circuit.eval_eq_getD, hout]
-
-/-! ### 5. Bit-packed counter assignment lemma for `QueryGate` -/
-
-/-- Unpacking child `c ∈ Fin 2` from the packed `QueryGate` counter assignment `k` reads bit
-`c * r * m + t` of `k` directly, with no intermediate list materialization. -/
-theorem unpackBits_counterAssignment_eq_testBit {b r m : ℕ}
-    (hb : b ≤ r * m) (k : ℕ) (c : Fin 2) (t : Fin b) :
-    unpackBits hb (blocksEquiv (fun q : Fin (2 * r) =>
-        (⟨gridDigit (2 ^ m) k q, Nat.mod_lt _ (Nat.two_pow_pos m)⟩ : Fin (2 ^ m))) c) t =
-      k.testBit (c.val * r * m + t.val) := by
-  have ht_lt : t.val < r * m := t.isLt.trans_le hb
-  have hm : 0 < m := Nat.pos_of_ne_zero fun h0 => by simp [h0] at ht_lt
-  have hdiv_lt : t.val / m < r := (Nat.div_lt_iff_lt_mul hm).mpr ht_lt
-  have hmod_lt : t.val % m < m := Nat.mod_lt _ hm
-  have hsymm : finProdFinEquiv.symm (Fin.castLE hb t) =
-      (⟨t.val / m, hdiv_lt⟩, ⟨t.val % m, hmod_lt⟩) := by
-    apply finProdFinEquiv.injective
-    rw [Equiv.apply_symm_apply]
-    apply Fin.ext
-    simp only [Fin.val_castLE, finProdFinEquiv, Equiv.coe_fn_mk]
-    have hdm := Nat.div_add_mod t.val m
-    omega
-  change (BitString.equivFin m).symm
-    (blocksEquiv (fun q : Fin (2 * r) =>
-      (⟨gridDigit (2 ^ m) k q, Nat.mod_lt _ (Nat.two_pow_pos m)⟩ : Fin (2 ^ m))) c
-      (finProdFinEquiv.symm (Fin.castLE hb t)).1)
-    (finProdFinEquiv.symm (Fin.castLE hb t)).2 = _
-  rw [hsymm, blocksEquiv_apply, block_apply, BitString.equivFin_symm_apply]
-  dsimp only [gridDigit]
-  have hfin : (finProdFinEquiv (c, ⟨t.val / m, hdiv_lt⟩) : Fin (2 * r)).val =
-      c.val * r + t.val / m := by
-    simp only [finProdFinEquiv, Equiv.coe_fn_mk]
-    ring
-  rw [hfin, ← pow_mul, Nat.testBit_mod_two_pow, decide_eq_true hmod_lt, Bool.true_and,
-    Nat.testBit_div_two_pow]
-  congr 1
-  have hdm : t.val / m * m + t.val % m = t.val := by
-    rw [Nat.mul_comm]; exact Nat.div_add_mod t.val m
-  have hexp : t.val % m + m * (c.val * r + t.val / m) =
-      c.val * r * m + (t.val / m * m + t.val % m) := by ring
-  rw [hexp, hdm]
 
 end Cslib.Complexity.UnboundedCircuitSpace

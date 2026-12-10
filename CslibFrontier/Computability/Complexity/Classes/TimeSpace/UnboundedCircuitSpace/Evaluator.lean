@@ -13,10 +13,10 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Unbounded
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.BlockScanner
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Williams
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.BalancedParameters
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NormalizePoint
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RawControllerNeed
+import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabelsCorrect
 import CslibFrontier.Computability.TreeEval.Ary.Packed.Executable
 import CslibFrontier.Computability.TreeEval.Ary.Packed.ParametersSpace
 import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateSpace
@@ -429,7 +430,7 @@ private def chunkCalleeQM : QueryMachine ChunkCalleeState where
   finish _ := []
 
 private def chunkCalleeAnswer (q : ChunkCalleeState) : ℕ :=
-  maskChunk q.1.1 q.2.outMask q.1.2
+  gridDigit q.1.1 q.2.outMask q.1.2
 
 private def chunkStart (q : QueryGate.State InterpCtx) : ChunkCalleeState :=
   let c := q.params.context
@@ -464,7 +465,7 @@ private theorem chunkCalleeQM_runFrom (w : List Bool) (ac : ℕ × ℕ) (st : Bl
     change (if blockEvalQM.halted _ then _ else _) = _
     split_ifs <;> rfl
 
-attribute [local fun_prop] maskChunk_inSpace
+attribute [local fun_prop] gridDigit_inSpace
 
 private theorem chunkCalleeQM_query_inSpace :
     ComputableInSpace chunkCalleeQM.query encChunkCallee encNat
@@ -491,7 +492,7 @@ attribute [local fun_prop]
 private theorem chunkCalleeAnswer_inSpace :
     ComputableInSpace chunkCalleeAnswer encChunkCallee encNat
       fun s => (encChunkCallee s).length := by
-  exact (budget_comp_linear maskChunk_inSpace (f := fun s : (ℕ × ℕ) × BlockEvalState =>
+  exact (budget_comp_linear gridDigit_inSpace (f := fun s : (ℕ × ℕ) × BlockEvalState =>
     ((s.1.1, s.2.outMask), s.1.2)) (by space)).of_enc_eq fun _ => rfl
 
 private theorem chunkStart_inSpace :
@@ -581,7 +582,7 @@ private theorem interpQM_runs_bounded {n p r m b j i : ℕ} [Fact p.Prime]
     · rw [hstart_eq, chunkCalleeQM_runFrom]; exact hpre t ht
     · rw [hstart_eq, chunkCalleeQM_runFrom, hrun]; exact hhalt
     · rw [hstart_eq, chunkCalleeQM_runFrom, hrun]
-      change maskChunk (2 ^ m) stEnd.outMask chunk.val = tbl k
+      change gridDigit (2 ^ m) stEnd.outMask chunk.val = tbl k
       have hgate_eq : f (fun c' => unpackBits hb (blocksEquiv (fun a : Fin (2 * r) =>
           (⟨gridDigit (2 ^ m) k a, Nat.mod_lt _ (Nat.two_pow_pos m)⟩ : Fin (2 ^ m))) c')) =
           evalBlockStep n c.code.1 (List.ofFn x) b j i
@@ -589,12 +590,18 @@ private theorem interpQM_runs_bounded {n p r m b j i : ℕ} [Fact p.Prime]
         dsimp only [f, circuitGate]
         refine evalBlockStep_congr_fns n c.code.1 (List.ofFn x) b j i _ _ _ _ ?_ ?_
         · intro u hu
-          simp only [hu, ↓reduceDIte, unpackBits_counterAssignment_eq_testBit hb k 0 ⟨u, hu⟩,
+          have hm_pos : 0 < m := Nat.pos_of_ne_zero fun h0 => by
+            have := hu.trans_le hb; simp [h0] at this
+          simp only [hu, ↓reduceDIte,
+            AssignmentLabels.unpackBits_gridDigit hb hm_pos k 0 ⟨u, hu⟩,
             Fin.val_zero, Nat.zero_mul, Nat.zero_add]
         · intro u hu
-          simp only [hu, ↓reduceDIte, unpackBits_counterAssignment_eq_testBit hb k 1 ⟨u, hu⟩,
+          have hm_pos : 0 < m := Nat.pos_of_ne_zero fun h0 => by
+            have := hu.trans_le hb; simp [h0] at this
+          simp only [hu, ↓reduceDIte,
+            AssignmentLabels.unpackBits_gridDigit hb hm_pos k 1 ⟨u, hu⟩,
             Fin.val_one, Nat.one_mul]
-      rw [maskChunk_eq_packBits hb hmask_lt hmask_tb chunk]
+      rw [gridDigit_eq_packBits hb hmask_lt hmask_tb chunk]
       dsimp only [tbl, QueryGate.gateTable]
       rw [hgate_eq]
     · rw [hstart_eq, chunkCalleeQM_runFrom]
@@ -954,42 +961,12 @@ private theorem supplierStart_inSpace :
     ComputableInSpace supplierStart (RawController.Query.encRequestArgs encEvalContext)
       encSupplierState fun a => (RawController.Query.encRequestArgs encEvalContext a).length := by
   let encA := RawController.Query.encRequestArgs encEvalContext
-  have hctx := fst encEvalContext (encProd RawController.encParams RawController.encNeed)
-  have hr := snd encEvalContext (encProd RawController.encParams RawController.encNeed)
-  have hpar := hr.fst'
-  have hneed := hr.snd'
-  have hpath := hneed.snd'.fst'
-  have hpoint := hneed.snd'.snd'.fst'
-  have hp := hpar.fst'
-  have hd := hpar.snd'.fst'
-  have hrc := hpar.snd'.snd'
-  have hji := budget_comp_linear nodeCoords_inSpace
-    (budget_prod (encEvalContext_jOut_budget hctx) hpath)
-  have hinr1 := of_inO (ComputableInO.inr RawController.encReply
-    (encSum encLeafState encGateVecState))
-  have hinl2 := of_inO (ComputableInO.inl encLeafState encGateVecState)
-  have hinr2 := of_inO (ComputableInO.inr encLeafState encGateVecState)
-  have hleafP : ComputableInSpace
+  have hnorm : ComputableInSpace
       (fun a : RawController.Query.RequestArgs EvalContext =>
-        let ctx := a.1; let r := a.2.1.2.2; let ji := nodeCoords ctx.jOut a.2.2.2.1
-        BlockEvalParams.mk ctx.n ctx.g ctx.circLen ctx.b ctx.m r ji.1 0 0)
-      encA encBlockEvalParams fun a => (encA a).length :=
-    encBlockEvalParams_mk_budget (encEvalContext_n_budget hctx) (encEvalContext_g_budget hctx)
-      (encEvalContext_circLen_budget hctx) (encEvalContext_b_budget hctx)
-      (encEvalContext_m_budget hctx) hrc hji.fst' (budget_const 0) (budget_const 0)
-  have hleaf := budget_comp_linear hinr1 (budget_comp_linear hinl2
-    (budget_comp_linear leafInit_inSpace
-      (budget_prod hleafP (budget_prod (encEvalContext_alphabet_budget hctx) hrc))))
-  have hictx : ComputableInSpace
-      (fun a : RawController.Query.RequestArgs EvalContext =>
-        let ctx := a.1; let r := a.2.1.2.2; let ji := nodeCoords ctx.jOut a.2.2.2.1
-        InterpCtx.mk ctx.n ctx.g ctx.circLen ctx.b ctx.m r ji.1 ji.2 0)
-      encA encInterpCtx fun a => (encA a).length :=
-    encInterpCtx_mk_budget (encEvalContext_n_budget hctx) (encEvalContext_g_budget hctx)
-      (encEvalContext_circLen_budget hctx) (encEvalContext_b_budget hctx)
-      (encEvalContext_m_budget hctx) hrc hji.fst' hji.snd' (budget_const 0)
-  have hnorm := budget_comp_linear NormalizePoint.normalize_inSpace
-    (NormalizePoint.encArgs_mk_budget hp hpoint)
+        NormalizePoint.normalize a.2.1.1 a.2.2.2.2.1)
+      encA (encList encNat) fun a => (encA a).length :=
+    budget_comp_linear NormalizePoint.normalize_inSpace
+      (NormalizePoint.encArgs_mk_budget (by space) (by space))
   have hq : ComputableInSpace
       (fun a : RawController.Query.RequestArgs EvalContext =>
         let ctx := a.1; let p := a.2.1.1; let d := a.2.1.2.1; let r := a.2.1.2.2
@@ -998,40 +975,11 @@ private theorem supplierStart_inSpace :
           ⟨p, ctx.alphabet, d * r⟩ (NormalizePoint.normalize p a.2.2.2.2.1) ctx.limit, r))
       encA encGateVecParams fun a => (encA a).length :=
     budget_prod
-      (QueryGate.encParams_mk_budget encInterpCtx hictx
-        (QueryGate.encGridParams_mk_budget hp (encEvalContext_alphabet_budget hctx)
-          (budget_natMul hd hrc))
-        hnorm (encEvalContext_limit_budget hctx))
-      hrc
-  have hgate := budget_comp_linear hinr1 (budget_comp_linear hinr2
-    (budget_comp_linear gateVecInitial_inSpace hq))
-  have htwo := budget_const (Bs := fun a => (encA a).length) (encIn := encA)
-    (encB := encSupplierState) (.inl (2, []))
-  have hzero := budget_const (Bs := fun a => (encA a).length) (encIn := encA)
-    (encB := encSupplierState) (.inl (0, []))
-  have hlt : ComputableInSpace
-      (fun a : RawController.Query.RequestArgs EvalContext =>
-        decide (a.2.2.2.1.length < a.1.jOut))
-      encA encBool fun a => (encA a).length := by space
-  refine (budget_ite
-    (by space : ComputableInSpace
-      (fun a : RawController.Query.RequestArgs EvalContext => decide (a.2.2.1 = 0))
-      encA encBool fun a => (encA a).length)
-    (budget_ite hlt htwo
-      (budget_ite
-        (by space : ComputableInSpace
-          (fun a : RawController.Query.RequestArgs EvalContext =>
-            decide (a.2.2.2.1.length = a.1.jOut))
-          encA encBool fun a => (encA a).length)
-        hleaf hzero))
-    (budget_ite
-      (by space : ComputableInSpace
-        (fun a : RawController.Query.RequestArgs EvalContext => decide (a.2.2.1 = 1))
-        encA encBool fun a => (encA a).length)
-      (budget_ite hlt hgate hzero)
-      hzero)).of_enc_eq ?_
-  rintro ⟨ctx, ⟨p, d, r⟩, ⟨tag, path, point, ch⟩⟩
-  simp only [supplierStart, decide_eq_true_eq]
+      (QueryGate.encParams_mk_budget encInterpCtx (by space)
+        (QueryGate.encGridParams_mk_budget (by space) (by space) (by space))
+        hnorm (by space))
+      (by space)
+  space [supplierStart]
 
 private theorem supplierQM_query_inSpace :
     ComputableInSpace supplierQM.query encSupplierState encNat
@@ -1154,38 +1102,6 @@ private def startStateOfHeader (h : HeaderInfo) : TopState :=
     let bank := List.replicate (3 * r) p
     .inr (.inl (ctx, (p, 2, r), (bank, [], some (1, 0))))
 
-private theorem replicate_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => List.replicate q.1 q.2)
-      (encProd encNat encNat) (encList encNat)
-      fun q => q.1 * (2 * (encNat q.2).length + 1) + (encProd encNat encNat q).length := by
-  let encIn := encProd encNat encNat
-  let B := fun q : ℕ × ℕ => q.1 * (2 * (encNat q.2).length + 1) + (encIn q).length
-  have hstep : ComputableInSpace (fun q : ℕ × List ℕ => (q.1, q.2 ++ [q.1]))
-      (encProd encNat (encList encNat)) (encProd encNat (encList encNat))
-      fun q => (encProd encNat (encList encNat) q).length := by space
-  have hiter_eq : ∀ (x n : ℕ),
-      (fun q : ℕ × List ℕ => (q.1, q.2 ++ [q.1]))^[n] (x, []) = (x, List.replicate n x) := by
-    intro x n
-    induction n with
-    | zero => rfl
-    | succ n ih =>
-      rw [Function.iterate_succ_apply', ih, List.replicate_succ']
-  have hstate (q : ℕ × ℕ) (i : ℕ) (hi : i ≤ q.1) :
-      (encProd encNat (encList encNat)
-        ((fun p : ℕ × List ℕ => (p.1, p.2 ++ [p.1]))^[i] (q.2, []))).length ≤ 4 * B q + 4 := by
-    rw [hiter_eq]
-    have hl := length_encList_le encNat (List.replicate i q.2) (b := (encNat q.2).length)
-      fun z hz => by rw [List.eq_of_mem_replicate hz]
-    rw [List.length_replicate] at hl
-    have hmul := Nat.mul_le_mul_right (2 * (encNat q.2).length + 1) hi
-    dsimp only [B, encIn]
-    enc_len
-  have hin : (fun q => (encIn q).length) ≼ B := .of_le fun q => by dsimp only [B]; omega
-  have hloop := budget_iterate ((fst encNat encNat).weaken hin)
-    (budget_prod ((snd encNat encNat).weaken hin) (budget_const []))
-    hstep hstate (.of_le_linear 4 4 fun _ => le_rfl)
-  exact (snd' hloop).of_enc_eq fun q => by rw [hiter_eq]
-
 private theorem startStateOfHeader_inSpace :
     ComputableInSpace startStateOfHeader encHeaderInfo encTopState
       fun h => BalancedParameters.blockWidth h.numGates + (encHeaderInfo h).length + 1 := by
@@ -1234,19 +1150,24 @@ private theorem startStateOfHeader_inSpace :
         List.replicate (3 * chunkCount 2 (BalancedParameters.blockWidth h.numGates))
           (fieldModulus 2 (BalancedParameters.blockWidth h.numGates)))
       encHeaderInfo (encList encNat) B := by
-    refine budget_comp replicate_inSpace (budget_prod (budget_natMul (budget_const 3) hr) hp)
-      (.of_le_linear 128 128 fun h => ?_)
+    refine budget_comp ComputableInSpace.replicate
+      (budget_prod (budget_natMul (budget_const 3) hr) hp)
+      (.of_le_linear 4096 4096 fun h => ?_)
     set b := BalancedParameters.blockWidth h.numGates
     have hbpos : 0 < b := BalancedParameters.blockWidth_pos h.numGates
     have hmle := Packed.chunkWidth_le 2 b
     have h2size : (2 : ℕ).size = 2 := by decide
-    have hfr := Packed.chunkCount_mul_framed_fieldModulus_size_le (d := 2) (by decide) hbpos 2
+    have hrm := Packed.chunkCount_mul_lt (d := 2) (by decide) hbpos
     have hp_sz := Packed.fieldModulus_size_le (d := 2) (by decide) hbpos
     have hrle := Packed.chunkCount_le (d := 2) (by decide) hbpos
-    have h3r_len : (encNat (3 * chunkCount 2 b)).length ≤ 3 * b :=
-      (length_encNat_le_self _).trans (by omega)
+    have h3r_len : (encNat (3 * chunkCount 2 b)).length ≤ chunkWidth 2 b + 1 := by
+      rw [length_encNat_eq_size]
+      exact Nat.size_le.mpr (by
+        have h2b : 2 * b < 2 ^ chunkWidth 2 b := Nat.lt_size_self (2 * b)
+        rw [pow_succ']
+        omega)
     dsimp only [B, Packed.parameters]
-    rw [length_encProd, length_encNat_eq_size, length_encNat_eq_size] at *
+    simp only [length_encProd, length_encNat_eq_size] at *
     nlinarith
   have hctx : ComputableInSpace
       (fun h : HeaderInfo =>
@@ -1527,8 +1448,7 @@ private theorem supplierQM_call_correct {n jOut outBitIdx : ℕ}
         simp only [path, heq_p, lt_irrefl, ↓reduceIte]
         refine ⟨trivial, fun ch => ?_⟩
         rw [hchunks, List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left ch.isLt,
-          Option.getD_some, ← maskChunk_eq_gridDigit,
-          maskChunk_eq_packBits hb_rm hmask_lt hmask_tb ch]
+          Option.getD_some, gridDigit_eq_packBits hb_rm hmask_lt hmask_tb ch]
       · rw [hst, supplierQM_runFrom_leaf]
         have hloc := hUbd t ht
         obtain ⟨hr_le_b, hm_le, hrm_lt, halph_len, _, h1, h2, h3⟩ :=
@@ -1883,7 +1803,7 @@ private theorem blockWidth_le_sqrt_log2 (g : ℕ) :
       simpa only [length_encNat_eq_size] using length_encNat_le_log2 (j := g) le_rfl
     have h1 : BalancedParameters.blockWidth g ^ 2 ≤ 4 * (g * (Nat.log2 g + 1) + 1) := by
       nlinarith [Nat.mul_le_mul_left g hsize]
-    exact le_affine_sqrt_of_sq_le h1
+    exact Nat.le_affine_sqrt_of_sq_le h1
 
 /-- **Unbounded-fan-in `{NOT, AND, OR, XOR}` circuit evaluation in `O(√(g log g) + log |enc|)`
 space** (following [SibgatullinWilliams2026] and [Shalunov2025]): every single-output `g`-gate
@@ -2291,16 +2211,14 @@ theorem computableInSpace_eval_circuitValue :
   set L := (encCircuitValue x).length
   set M := (encUnboundedXorCircuitValue (embedDeMorganInstance x)).length
   have hlogM : Nat.log2 M ≤ Nat.log2 L + 6 := by
-    have h0 : Nat.log2 M ≤ Nat.log2 (2 * (2 * (2 * (2 * (2 * (L + 1)))))) :=
-      Nat.log2_mono_le (by omega)
-    have h1 := Nat.log2_two_mul_le (2 * (2 * (2 * (2 * (L + 1)))))
-    have h2 := Nat.log2_two_mul_le (2 * (2 * (2 * (L + 1))))
-    have h3 := Nat.log2_two_mul_le (2 * (2 * (L + 1)))
-    have h4 := Nat.log2_two_mul_le (2 * (L + 1))
-    have h5 := Nat.log2_two_mul_le (L + 1)
-    have h6 := Nat.log2_add_le_sum L 1
-    have hlog1 : Nat.log2 1 = 0 := by decide
-    omega
+    have hL : L < 2 ^ (Nat.log2 L + 1) := Nat.lt_log2_self
+    have hMlt : M < 2 ^ (Nat.log2 L + 7) := by
+      have hpow : 2 ^ (Nat.log2 L + 7) = 2 ^ (Nat.log2 L + 1) * 2 ^ 6 := by
+        rw [← pow_add]
+      omega
+    rcases Nat.eq_zero_or_pos M with hM | hM
+    · simp [hM]
+    · exact Nat.le_of_lt_succ ((Nat.log2_lt hM.ne').mpr hMlt)
   have hencL : (encNat (L + 1)).length ≤ Nat.log2 L + 2 :=
     length_encNat_le_log2_add_two le_rfl
   have hencM : (encNat (M + 1)).length ≤ Nat.log2 L + 8 :=
