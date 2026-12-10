@@ -71,7 +71,7 @@ bounds and separations.
      Positivstellensatz coincides with static `SOS.Psatz.RefutableInDegree` at every degree and
      inherits the unconditional `Ω(n)` degree lower bound on expander Tseitin systems.
    - `DynamicPsatz.exists_dynamicPsatz_two_and_not_static_two`: fixed-degree separation
-     `DynamicPsatz (deg 2) ⊊ StaticPsatz (deg 2)`.
+     `StaticPsatz (deg 2) ⊊ DynamicPsatz (deg 2)`.
 
 3. **Unconditional rank, degree, and size lower bounds and separations:**
    - `halfCubeCornerSysPolys`, `halfCubeCornerSysPolys_rank_exact_n`,
@@ -1867,7 +1867,7 @@ private theorem sepI_not_static_two [IsStrictOrderedRing R] :
 
 end DynamicVsStaticSep
 
-/-- **Fixed-degree separation (`DynamicPsatz deg 2 ⊊ StaticPsatz deg 2`)** over every strictly
+/-- **Fixed-degree separation (`StaticPsatz (deg 2) ⊊ DynamicPsatz (deg 2)`)** over every strictly
 ordered commutative ring `R`: cancelling quadratic terms dynamically (`(X₀² + X₀) + (-X₀²) = X₀`)
 lets degree-`2` dynamic Positivstellensatz refute `{X₀² + X₀, -X₀², X₁ - 1, -(X₀ X₁) - 1}` via
 `X₀ (X₁ - 1) + X₀ + (-(X₀ X₁) - 1) = -1`, whereas static degree-`2` Positivstellensatz cannot
