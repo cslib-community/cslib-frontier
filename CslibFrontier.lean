@@ -9561,6 +9561,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS
 public import CslibFrontier.Computability.Communication.Protocol.Alternating
 public import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC.BatchVerify
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.StepPolyTime
+public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.SwitchGadget
 public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Algorithms.WordRAM.KargerStein
 public import CslibFrontier.Languages.Probabilistic.Memoize
