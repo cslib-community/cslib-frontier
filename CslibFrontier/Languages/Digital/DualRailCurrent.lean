@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Languages.Digital.Cone
 public import CslibFrontier.Languages.Digital.DualRailLeakage
-public import Mathlib.Topology.Algebra.Monoid
 public import Mathlib.Topology.Algebra.Ring.Real
 import Mathlib.Algebra.Order.Floor.Semiring
+import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
