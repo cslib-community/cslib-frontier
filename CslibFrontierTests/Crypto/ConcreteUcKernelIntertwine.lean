@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.NormNum
 
@@ -64,7 +65,7 @@ private noncomputable def eagerCoinRight (κ : ℕ) :
   init := pure false
   handle _ b := do
     let r ← ProbOracleComp.sample (ProbComp.uniform (Fin (2 ^ (κ + 1))))
-    return (b || decide (r.val = 0), false)
+    return (b || decide (r = 0), false)
 
 private def invOptBool : Option Bool → Prop
   | some false => True
@@ -119,7 +120,7 @@ private theorem closeTo_lazyInv_step (κ : ℕ) (q : Unit) (s₁ : Option Bool) 
       have hR :
           ((optBoolKernel (some false)).bind fun s₂ =>
             Machine.closeEval (((eagerCoinRight κ).handle q).run s₂)) =
-            ((PMF.uniformOfFintype (Fin (2 ^ (κ + 1)))).map fun r => decide (r.val = 0)).map
+            ((PMF.uniformOfFintype (Fin (2 ^ (κ + 1)))).map fun r => decide (r = 0)).map
               (·, false) := by
         dsimp only [optBoolKernel, eagerCoinRight]
         simp only [PMF.pure_bind, StateT.run, Machine.closeEval_sample, ProbComp.eval_uniform,
@@ -127,28 +128,20 @@ private theorem closeTo_lazyInv_step (κ : ℕ) (q : Unit) (s₁ : Option Bool) 
         rw [PMF.map_comp]
         rfl
       erw [hL, hR]
-      have hbad :
-          ((PMF.uniformOfFintype (Fin (2 ^ (κ + 1)))).map fun r : Fin (2 ^ (κ + 1)) =>
-              decide (r.val = 0)) true =
-            ((1 : ℝ≥0) / (2 : ℝ≥0) ^ (κ + 1) : ℝ≥0) := by
-        rw [PMF.map_apply]
-        trans ∑' r : Fin (2 ^ (κ + 1)), if r = 0 then ((2 : ℝ≥0∞) ^ (κ + 1))⁻¹ else 0
-        · refine tsum_congr fun r => ?_
-          by_cases hr : r = 0
-          · subst hr; simp [PMF.uniformOfFintype_apply]
-          · have hne : r.val ≠ 0 := Fin.val_ne_of_ne hr
-            simp [hr, hne]
-        · rw [tsum_ite_eq, one_div, ENNReal.coe_inv (pow_ne_zero (κ + 1) (by norm_num)),
-            ENNReal.coe_pow, ENNReal.coe_ofNat]
       have hclose :
           CloseTo
             ((PMF.uniformOfFintype (Fin (2 ^ (κ + 1)))).map fun r : Fin (2 ^ (κ + 1)) =>
-              decide (r.val = 0))
+              decide (r = 0))
             (PMF.pure false)
             (((1 : ℝ≥0) / (2 : ℝ≥0) ^ (κ + 1) : ℝ≥0) : ℝ≥0∞) := by
         refine closeTo_pure_iff.mpr ?_
         have hcompl : ({false}ᶜ : Set Bool) = {true} := by ext x; cases x <;> simp
-        rw [hcompl, PMF.toOuterMeasure_apply_singleton, hbad]
+        rw [hcompl, PMF.toOuterMeasure_apply_singleton, PMF.map_decide_eq_apply_true,
+          PMF.uniformOfFintype_apply, Fintype.card_fin, one_div,
+          ENNReal.coe_inv (pow_ne_zero (κ + 1) (by norm_num)), ENNReal.coe_pow,
+          ENNReal.coe_ofNat]
+        push_cast
+        rfl
       simpa only [PMF.pure_map] using CloseTo.symm (hclose.map (·, false))
     · exact False.elim hs
 
@@ -163,7 +156,9 @@ example (κ q : ℕ) (prog : ProbOracleComp (fun _ : Unit => Bool) Bool)
       CloseTo (lazyInvLeft.run prog).eval ((eagerCoinRight κ).run prog).eval
         (0 + q * (((1 : ℝ≥0) / (2 : ℝ≥0) ^ (κ + 1) : ℝ≥0) : ℝ≥0∞)) ∧
       Game.IndistinguishableWithin
-        (kernelMachineGame fun _ => lazyInvLeft) (kernelMachineGame eagerCoinRight)
+        (fun (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) κ' =>
+          (lazyInvLeft.run (D κ')).eval)
+        (fun D κ' => ((eagerCoinRight κ').run (D κ')).eval)
         (fun κ' n (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) =>
           (D κ').IsQueryBounded n)
         (fun κ' n => 0 + n * ((1 : ℝ≥0) / (2 : ℝ≥0) ^ (κ' + 1))) :=
@@ -197,37 +192,39 @@ private noncomputable def exactCoinKernel : Unit → PMF Bool :=
   fun _ => PMF.uniformOfFintype Bool
 
 private theorem exactCoin_init :
-    exactEagerCoin.init.eval = exactLazyCoin.init.eval.bind exactCoinKernel := by
+    exactLazyCoin.init.eval.bind exactCoinKernel = exactEagerCoin.init.eval := by
   simp [exactEagerCoin, exactLazyCoin, exactCoinKernel]
 
 private theorem exactCoin_step (q : Unit) (s₁ : Unit) (_ : True) :
-    (exactCoinKernel s₁).bind (fun s₂ => Machine.closeEval ((exactEagerCoin.handle q).run s₂)) =
-      (Machine.closeEval ((exactLazyCoin.handle q).run s₁)).bind
-        fun y => (exactCoinKernel y.2).map (y.1, ·) := by
+    (Machine.closeEval ((exactLazyCoin.handle q).run s₁)).bind
+        (fun y => (exactCoinKernel y.2).map (y.1, ·)) =
+      (exactCoinKernel s₁).bind fun s₂ => Machine.closeEval ((exactEagerCoin.handle q).run s₂) := by
   dsimp only [exactCoinKernel, exactEagerCoin, exactLazyCoin]
-  have hL : ∀ s₂ : Bool,
-      Machine.closeEval (StateT.run (fun b => do
-        let next ← ProbOracleComp.sample (ProbComp.uniform Bool)
-        pure (b, next)) s₂) =
-        (PMF.uniformOfFintype Bool).map (s₂, ·) := fun s₂ => by
-    simp only [StateT.run, Machine.closeEval_sample, ProbComp.eval_uniform, bind_pure_comp,
-      Machine.closeEval_map]
-  have hR :
+  have hL :
       Machine.closeEval (StateT.run (fun s => do
         let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
         pure (b, s)) s₁) =
         (PMF.uniformOfFintype Bool).map (·, s₁) := by
     simp only [StateT.run, Machine.closeEval_sample, ProbComp.eval_uniform, bind_pure_comp,
       Machine.closeEval_map]
-  erw [Probability.PMF.bind_congr_on_support _ _ _ fun s₂ _ => hL s₂, hR]
+  have hR : ∀ s₂ : Bool,
+      Machine.closeEval (StateT.run (fun b => do
+        let next ← ProbOracleComp.sample (ProbComp.uniform Bool)
+        pure (b, next)) s₂) =
+        (PMF.uniformOfFintype Bool).map (s₂, ·) := fun s₂ => by
+    simp only [StateT.run, Machine.closeEval_sample, ProbComp.eval_uniform, bind_pure_comp,
+      Machine.closeEval_map]
+  erw [hL, Probability.PMF.bind_congr_on_support _ _ _ fun s₂ _ => hR s₂]
   simp only [PMF.bind_map]
   pmf_swap
 
 example {Resource : Type*}
     (Within : ℕ → Resource → (ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) → Prop) :
     Game.IndistinguishableWithin
-      (kernelMachineGame fun _ => exactLazyCoin)
-      (kernelMachineGame fun _ => exactEagerCoin)
+      (fun (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) κ =>
+        (exactLazyCoin.run (D κ)).eval)
+      (fun (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) κ =>
+        (exactEagerCoin.run (D κ)).eval)
       Within (fun _ _ => 0) :=
   kernel_exact_indistinguishableWithin (fun _ => exactLazyCoin) (fun _ => exactEagerCoin)
     (fun _ _ => True) (fun _ => exactCoinKernel) (fun _ => exactCoin_init)
@@ -250,48 +247,47 @@ private noncomputable abbrev exactCoinProto
   }
 
 private theorem exactCoinProto_step (q : (Fin 2 × Unit) ⊕ Unit) (s₁ : Unit) (_ : True) :
-    (exactCoinKernel s₁).bind (fun s₂ =>
-        Machine.closeEval (((exactCoinProto exactEagerCoin 0 ∅).handle q).run s₂)) =
-      (Machine.closeEval (((exactCoinProto exactLazyCoin 0 ∅).handle q).run s₁)).bind
-        fun y => (exactCoinKernel y.2).map (y.1, ·) := by
+    (Machine.closeEval (((exactCoinProto exactLazyCoin 0 ∅).handle q).run s₁)).bind
+        (fun y => (exactCoinKernel y.2).map (y.1, ·)) =
+      (exactCoinKernel s₁).bind fun s₂ =>
+        Machine.closeEval (((exactCoinProto exactEagerCoin 0 ∅).handle q).run s₂) := by
   rcases q with ⟨i, x⟩ | _
   · by_cases hi : i = 0
     · subst hi
       simp only [exactCoinProto, ↓reduceIte]
-      have hL : ∀ s₂ : Bool,
-          Machine.closeEval (StateT.run (fun s => do
-            let r ← exactEagerCoin.handle () s
-            pure (some r.1, r.2)) s₂) =
-            (Machine.closeEval ((exactEagerCoin.handle ()).run s₂)).map
-              fun p => (some p.1, p.2) := fun s₂ => by
-        simp only [StateT.run, bind_pure_comp, Machine.closeEval_map]
-      have hR :
+      have hL :
           Machine.closeEval (StateT.run (fun s => do
             let r ← exactLazyCoin.handle () s
             pure (some r.1, r.2)) s₁) =
             (Machine.closeEval ((exactLazyCoin.handle ()).run s₁)).map
               fun p => (some p.1, p.2) := by
         simp only [StateT.run, bind_pure_comp, Machine.closeEval_map]
-      erw [Probability.PMF.bind_congr_on_support _ _ _ fun s₂ _ => hL s₂, hR, PMF.bind_map]
+      have hR : ∀ s₂ : Bool,
+          Machine.closeEval (StateT.run (fun s => do
+            let r ← exactEagerCoin.handle () s
+            pure (some r.1, r.2)) s₂) =
+            (Machine.closeEval ((exactEagerCoin.handle ()).run s₂)).map
+              fun p => (some p.1, p.2) := fun s₂ => by
+        simp only [StateT.run, bind_pure_comp, Machine.closeEval_map]
+      erw [hL, Probability.PMF.bind_congr_on_support _ _ _ fun s₂ _ => hR s₂, PMF.bind_map]
       have h := congrArg (PMF.map fun p => (some p.1, p.2)) (exactCoin_step () s₁ trivial)
       dsimp only [exactEagerCoin, exactLazyCoin] at h ⊢
       rw [PMF.map_bind, PMF.map_bind] at h
       simpa only [PMF.map_comp, Function.comp_def] using h
     · simp only [exactCoinProto, hi, ↓reduceIte]
-      change ((exactCoinKernel s₁).bind fun s₂ => Machine.closeEval (pure (none, s₂))) =
-        (Machine.closeEval (pure (none, s₁))).bind fun y =>
-          (exactCoinKernel y.2).map (y.1, ·)
+      change (Machine.closeEval (pure (none, s₁))).bind
+          (fun y => (exactCoinKernel y.2).map (y.1, ·)) =
+        (exactCoinKernel s₁).bind fun s₂ => Machine.closeEval (pure (none, s₂))
       simp only [Machine.closeEval_pure, PMF.pure_bind]
       rfl
-  · change ((exactCoinKernel s₁).bind fun s₂ => Machine.closeEval (pure ((), s₂))) =
-      (Machine.closeEval (pure ((), s₁))).bind fun y =>
-        (exactCoinKernel y.2).map (y.1, ·)
+  · change (Machine.closeEval (pure ((), s₁))).bind (fun y => (exactCoinKernel y.2).map (y.1, ·)) =
+      (exactCoinKernel s₁).bind fun s₂ => Machine.closeEval (pure ((), s₂))
     simp only [Machine.closeEval_pure, PMF.pure_bind]
     rfl
 
 private theorem exactCoinProto_init (κ : ℕ) (C : Finset (Fin 2)) :
-    (exactCoinProto exactEagerCoin κ C).init.eval =
-      (exactCoinProto exactLazyCoin κ C).init.eval.bind exactCoinKernel :=
+    (exactCoinProto exactLazyCoin κ C).init.eval.bind exactCoinKernel =
+      (exactCoinProto exactEagerCoin κ C).init.eval :=
   exactCoin_init
 
 example {Resource : Type*}
@@ -471,15 +467,7 @@ example :
   have hval : (1 : ℝ≥0) - (1 - (1 : ℝ≥0) / (2 : ℝ≥0) ^ 1) ^ 1 = 1 / 2 := by
     rw [pow_one, show (1 : ℝ≥0) - 1 / (2 : ℝ≥0) ^ 1 = 1 / 2 from tsub_eq_of_eq_add (by norm_num),
       show (1 : ℝ≥0) - 1 / 2 = 1 / 2 from tsub_eq_of_eq_add (by norm_num)]
-  simpa only [kernelMachineGame, hval] using advantage_kernelAmp_eq 1 1
-
-example :
-    (kernelAmpLeft.run (kernelAmpDist 2)).eval = PMF.pure false ∧
-      ((kernelAmpRight 1).run (kernelAmpDist 2)).eval false = ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
-  refine ⟨eval_kernelAmpLeft_eq_pure_false 2, ?_⟩
-  rw [eval_kernelAmpRight_apply_false 1 2,
-    show (1 : ℝ≥0) - 1 / (2 : ℝ≥0) ^ 1 = 1 / 2 from tsub_eq_of_eq_add (by norm_num)]
-  norm_num
+  simpa only [hval] using advantage_kernelAmp_eq 1 1
 
 /-! ### 4. Sharpness separations via `Game.IndistinguishableWithin.not_of_lt` -/
 
@@ -488,8 +476,9 @@ example :
 example (L q : ℕ) {ε : ℕ → ℕ → ℝ≥0}
     (hε : ε L q < 1 - (1 - (1 : ℝ≥0) / (2 : ℝ≥0) ^ L) ^ q) :
     ¬ Game.IndistinguishableWithin
-      (kernelMachineGame fun _ => kernelAmpLeft)
-      (kernelMachineGame kernelAmpRight)
+      (fun (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) κ =>
+        (kernelAmpLeft.run (D κ)).eval)
+      (fun D κ => ((kernelAmpRight κ).run (D κ)).eval)
       (fun κ n (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) => (D κ).IsQueryBounded n)
       ε :=
   Game.IndistinguishableWithin.not_of_lt L q (fun _ => kernelAmpDist q)
@@ -500,8 +489,9 @@ example (L q : ℕ) {ε : ℕ → ℕ → ℝ≥0}
 `3 / 4 > 1 / 2`, refuting `1 * δ` (no `q`-amplification). -/
 example :
     ¬ Game.IndistinguishableWithin
-      (kernelMachineGame fun _ => kernelAmpLeft)
-      (kernelMachineGame kernelAmpRight)
+      (fun (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) κ =>
+        (kernelAmpLeft.run (D κ)).eval)
+      (fun D κ => ((kernelAmpRight κ).run (D κ)).eval)
       (fun κ n (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) => (D κ).IsQueryBounded n)
       (fun κ _ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ κ) :=
   Game.IndistinguishableWithin.not_of_lt 1 2 (fun _ => kernelAmpDist 2)
@@ -515,8 +505,9 @@ example :
 advantage `37 / 64 > 1 / 2 = 2 * δ`. -/
 example :
     ¬ Game.IndistinguishableWithin
-      (kernelMachineGame fun _ => kernelAmpLeft)
-      (kernelMachineGame kernelAmpRight)
+      (fun (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) κ =>
+        (kernelAmpLeft.run (D κ)).eval)
+      (fun D κ => ((kernelAmpRight κ).run (D κ)).eval)
       (fun κ n (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) => (D κ).IsQueryBounded n)
       (fun _ _ => (1 / 2 : ℝ≥0)) :=
   Game.IndistinguishableWithin.not_of_lt 2 3 (fun _ => kernelAmpDist 3)
@@ -526,41 +517,38 @@ example :
         show (1 : ℝ≥0) - (3 / 4 : ℝ≥0) ^ 3 = 37 / 64 from tsub_eq_of_eq_add (by norm_num)]
       norm_num) (advantage_kernelAmp_eq 2 3).symm)
 
-/-- Consistency check: at `(L, q) = (1, 2)`, the upper bound `2 * (1 / 2) = 1` strictly covers
-the exact achieved advantage `3 / 4`. -/
-example :
-    Game.advantage (kernelMachineGame (fun _ => kernelAmpLeft) (fun _ => kernelAmpDist 2) 1)
-        (kernelMachineGame kernelAmpRight (fun _ => kernelAmpDist 2) 1) ≤
-      (2 : ℝ≥0) * ((1 : ℝ≥0) / (2 : ℝ≥0) ^ 1) := by
-  rw [advantage_kernelAmp_eq 1 2]
-  norm_num
-
-/-- `1`-query step-mismatch sharpness: `kernelMismatch_init_eq` gives `0` initial error, yet
-`kernelAmpDist 1` refutes any bound below `1` (`eval_kernelMismatchRight_eq_pure_true`). -/
+/-- `1`-query step-mismatch sharpness: `kernelMismatchRight` agrees with `kernelAmpLeft` on `init`
+with `0` error, yet `kernelAmpDist 1` refutes any bound below `1`. -/
 example (κ : ℕ) {ε : ℕ → ℕ → ℝ≥0} (hε : ε κ 1 < 1) :
-    ¬ Game.IndistinguishableWithin
-      (kernelMachineGame fun _ => kernelAmpLeft)
-      (kernelMachineGame fun _ => kernelMismatchRight)
-      (fun κ' n (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) => (D κ').IsQueryBounded n)
-      ε := by
-  have _ := kernelMismatch_init_eq
-  have _ := eval_kernelMismatchRight_eq_pure_true
-  exact Game.IndistinguishableWithin.not_of_lt κ 1 (fun _ => kernelAmpDist 1)
-    (kernelAmpDist_isQueryBounded 1)
-    (lt_of_lt_of_eq hε (advantage_kernelMismatch_eq_one κ).symm)
+    kernelAmpLeft.init.eval.bind (fun _ => PMF.pure false) = kernelMismatchRight.init.eval ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) κ' =>
+          (kernelAmpLeft.run (D κ')).eval)
+        (fun D κ' => (kernelMismatchRight.run (D κ')).eval)
+        (fun κ' n (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) => (D κ').IsQueryBounded n)
+        ε :=
+  ⟨by simp [kernelAmpLeft, kernelMismatchRight],
+    Game.IndistinguishableWithin.not_of_lt κ 1 (fun _ => kernelAmpDist 1)
+      (kernelAmpDist_isQueryBounded 1)
+      (lt_of_lt_of_eq hε advantage_kernelMismatch_eq_one.symm)⟩
 
 /-- `1`-query init-mismatch sharpness: `kernelInitMismatch_step_eq` gives `0` step error, yet
-`kernelAmpDist 1` refutes any bound below `1` (`eval_kernelInitMismatchRight_eq_pure_true`). -/
+`kernelAmpDist 1` refutes any bound below `1`. -/
 example (κ : ℕ) {ε : ℕ → ℕ → ℝ≥0} (hε : ε κ 1 < 1) :
-    ¬ Game.IndistinguishableWithin
-      (kernelMachineGame fun _ => kernelAmpLeft)
-      (kernelMachineGame fun _ => kernelInitMismatchRight)
-      (fun κ' n (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) => (D κ').IsQueryBounded n)
-      ε := by
-  have _ := kernelInitMismatch_step_eq ()
-  have _ := eval_kernelInitMismatchRight_eq_pure_true
-  exact Game.IndistinguishableWithin.not_of_lt κ 1 (fun _ => kernelAmpDist 1)
-    (kernelAmpDist_isQueryBounded 1)
-    (lt_of_lt_of_eq hε (advantage_kernelInitMismatch_eq_one κ).symm)
+    (∀ s₁ : Unit,
+        ((Machine.closeEval ((kernelAmpLeft.handle ()).run s₁)).bind
+            fun y => (PMF.pure false).map (y.1, ·)) =
+          (PMF.pure false).bind fun s₂ =>
+            Machine.closeEval ((kernelInitMismatchRight.handle ()).run s₂)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) κ' =>
+          (kernelAmpLeft.run (D κ')).eval)
+        (fun D κ' => (kernelInitMismatchRight.run (D κ')).eval)
+        (fun κ' n (D : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool) => (D κ').IsQueryBounded n)
+        ε :=
+  ⟨kernelInitMismatch_step_eq,
+    Game.IndistinguishableWithin.not_of_lt κ 1 (fun _ => kernelAmpDist 1)
+      (kernelAmpDist_isQueryBounded 1)
+      (lt_of_lt_of_eq hε advantage_kernelInitMismatch_eq_one.symm)⟩
 
 end CslibFrontierTests.Crypto.ConcreteUcKernelIntertwine
