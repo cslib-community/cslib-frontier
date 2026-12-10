@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.DataStructure.WordRAM.WordSize
+import CslibFrontier.DataStructure.WordRAM.WordSizeRegisterReduce
 import CslibFrontier.DataStructure.WordRAM.WordSizeRand
 
 set_option linter.privateModule false
@@ -395,7 +396,7 @@ private abbrev mkAdjDet (isExact : Bool) (w₁ w₂ C : ℕ) (hw₁ : 2 ≤ w₁
   adjustStateTransition (C := C) (base := 1) (w₂ := w₂)
     (sixRegDetCert isExact w₁ hw₁) [] [5] hw₂ hC hw₁_fit
     (show Fits w₁ (2 + 0) from fits_of_lt_four hw₁ (by decide)) hfit
-    (fun j => j.elim0) ⟨fun j₁ => j₁.elim0, fun j => j.elim0, fun j => j.elim0⟩
+    (fun j => j.elim0) (fun j => j.elim0) (fun j => j.elim0)
     (fun _ h => by simp [sixRegDetSub] at h) (fun _ h => nomatch h)
     (fun _ _ _ h => by simp [sixRegDetSub] at h)
     (fun _ _ _ h => by simp [h 5 (by simp)])
@@ -570,8 +571,8 @@ example :
       (by decide) (by decide) (by decide)
       (show Fits 5 (1 + 1) by decide) (show Fits 3 (1 + packedWords (1 + 1) 5 3) by decide)
       (fun _ => show Fits 5 1 by decide)
-      ⟨fun _ _ _ => rfl, fun _ h => by dsimp [sevenRegDetSub] at h; omega,
-        fun _ h => by dsimp [sevenRegDetSub] at h; omega⟩
+      (fun _ h => by dsimp [sevenRegDetSub] at h; omega)
+      (fun _ h => by dsimp [sevenRegDetSub] at h; omega)
       (fun i h => by fin_cases i <;> simp [sevenRegDetSub] at h ⊢)
       (fun i h => by simp only [List.mem_singleton] at h; subst h; rfl)
       (fun _ _ _ _ => show Fits 3 1 by decide)
@@ -771,7 +772,7 @@ private noncomputable abbrev mkAdjRand (isExact : Bool) (w₁ w₂ C a : ℕ) (h
     (fun _ h => by simp [sixRegRandSub, sixRegDetSub] at h) (fun _ h => nomatch h)
     (fun _ _ _ h => by simp [sixRegRandSub, sixRegDetSub] at h)
     (fun _ _ _ h => by simp [h 5 (by simp)])
-    ⟨trivial, trivial⟩ ⟨⟨trivial, trivial⟩, trivial⟩
+    (fun _ => ⟨trivial, trivial⟩) (fun _ => ⟨⟨trivial, trivial⟩, trivial⟩)
     (sixReg_rand_hsetup_rb isExact hw₁) (sixReg_rand_hstep_rb isExact hw₁ hw₂)
 
 /-- Fixed-memory randomized `StateTransitionImpl` adjustment across both bases for growing
@@ -793,7 +794,7 @@ private noncomputable abbrev mkAdjRedRand (isExact : Bool) (w₁ w₂ C a : ℕ)
     (fun _ h => by simp [sixRegRandSub, sixRegDetSub] at h) (fun _ h => nomatch h)
     (fun _ _ _ h => by simp [sixRegRandSub, sixRegDetSub] at h)
     (fun _ _ _ h => by simp [h (5, 0) (by simp [layout6to5])])
-    ⟨trivial, trivial⟩ ⟨⟨trivial, trivial⟩, trivial⟩
+    (fun _ => ⟨trivial, trivial⟩) (fun _ => ⟨⟨trivial, trivial⟩, trivial⟩)
     (sixReg_rand_hsetup_rb isExact hw₁) (sixReg_rand_hstep_rb isExact hw₁ hw₂)
 
 /-- Combined growing (`w₁ = 8`, `w₂ = 10`, `C = 1`, `a = 0`) and shrinking (`w₁ = 14`, `w₂ = 9`,
@@ -905,7 +906,7 @@ example :
       (fun i h => by fin_cases i <;> simp [sevenRegRandSub, sevenRegDetSub] at h ⊢)
       (fun i h => by simp only [List.mem_singleton] at h; subst h; rfl)
       (fun _ _ _ _ => show Fits 3 2 by decide)
-      (fun _ _ _ h => by simp [h 5 (by simp)]) trivial trivial
+      (fun _ _ _ h => by simp [h 5 (by simp)]) (fun _ => trivial) (fun _ => trivial)
       (fun {x₁} hx hb _ hpar _ => ⟨PMF.pure (.unit, x₁.write 1 1),
         by simpa using sevenRegRand_setup_rb hb hpar,
         fun _ => by simp, fun p hp => by
@@ -1075,7 +1076,7 @@ private noncomputable abbrev mkAdjObliv (isExact : Bool) (w₁ w₂ C a : ℕ) (
     (fun j => j.elim0) ⟨fun j₁ => j₁.elim0, fun j => j.elim0, fun j => j.elim0⟩
     (fun _ h => by simp [sixRegRandSub, sixRegDetSub] at h) (fun _ h => nomatch h)
     (fun _ _ _ _ h => by simp [sixRegRandSub, sixRegDetSub] at h)
-    ⟨trivial, trivial⟩ ⟨⟨trivial, trivial⟩, trivial⟩
+    (fun _ => ⟨trivial, trivial⟩) (fun _ => ⟨⟨trivial, trivial⟩, trivial⟩)
     (sixReg_obliv_hsetup_rb isExact hw₁) (sixReg_obliv_hsteps_rb isExact hw₁ hw₂)
 
 private noncomputable abbrev mkAdjRedObliv (isExact : Bool) (w₁ w₂ C a : ℕ) (hw₁ : 2 ≤ w₁)
@@ -1087,7 +1088,7 @@ private noncomputable abbrev mkAdjRedObliv (isExact : Bool) (w₁ w₂ C a : ℕ
     ⟨fun j₁ => j₁.elim0, fun j => j.elim0, fun j => j.elim0⟩
     (fun _ h => by simp [sixRegRandSub, sixRegDetSub] at h) (fun _ h => nomatch h)
     (fun _ _ _ _ h => by simp [sixRegRandSub, sixRegDetSub] at h)
-    ⟨trivial, trivial⟩ ⟨⟨trivial, trivial⟩, trivial⟩
+    (fun _ => ⟨trivial, trivial⟩) (fun _ => ⟨⟨trivial, trivial⟩, trivial⟩)
     (sixReg_obliv_hsetup_rb isExact hw₁) (sixReg_obliv_hsteps_rb isExact hw₁ hw₂)
 
 /-- Fixed-memory `ObliviousSequenceImpl` adjustment (growing `2 → 4`, shrinking `5 → 3`) and
@@ -1109,5 +1110,28 @@ example (isExact : Bool) :
         packedWords 2 14 9 + (randBidirRegs 6 2 0 + 1) :=
   ⟨by cases isExact <;> rfl, by cases isExact <;> rfl, ⟨(mkAdjObliv isExact 5 3 2 1 (by decide)
     (by decide) (by decide) (by decide) (by decide)).toStandard⟩, rfl, rfl⟩
+
+/-- Growing-width (`w₁ = 2 ≤ w₂ = 4`) randomized lifting via `compileCodeRand_execCodeDistBounded`
+and `wrapRandBidirBody_execCodeDistBounded` requires no `IsLoopUntilFree` proof, witnessed directly
+on `Code.loopUntil (.eq 0 0) .skip`. -/
+example :
+    let c : Code (wordBasis false) 1 := .loopUntil (.eq 0 0) .skip
+    let src : Data 1 := ⟨fun _ => 0, fun _ => 0⟩
+    let tgt := initBidirData 1 (3 * oversampleCap 1 0) 0 1 2 4 src
+    ¬IsLoopUntilFree c ∧ ∃ μ,
+      ExecCodeDistBounded 4 (0 + packedWords 1 2 4) (wrapRandBidirBody false 1 0 [] [] c) tgt μ
+        ((randStepFactor 1 0 2 4 (maxConstBits c) : ℝ≥0∞) * 1 +
+          ((randBodyOverhead 1 1 0 2 4 + ioOverhead (3 * oversampleCap 1 0) 0 0 : ℕ) : ℝ≥0∞)) := by
+  intro c src tgt
+  have hinit := initBidirData_multiRel (r := 1) (d := 3 * oversampleCap 1 0) (base := 0) (S := 1)
+    (w₁ := 2) (w₂ := 4) (x₀ := src) (bgMem := fun _ => 0)
+    (by decide) (by decide) (by decide) (by decide)
+    ⟨fun _ => fits_zero 2, fun _ => fits_zero 2⟩ (fun _ => fits_zero 4)
+  have hrb : HasExecRandBounded 2 1 c src (PMF.pure src) 1 :=
+    ⟨pure (src, 1), ExecRandBounded.loopUntil_exit rfl, by simp, by simp⟩
+  obtain ⟨μ, hcd, _, _⟩ := wrapRandBidirBody_execCodeDistBounded (isExact := false) (C := 1)
+    (a := 0) (base := 0) (S := 1) (w₁ := 2) (w₂ := 4) (by decide) (by decide) (by decide) [] []
+    (fun h => absurd h (by decide)) hinit.1 (fun _ _ => rfl) hinit.2.1 (fun _ h => nomatch h) hrb
+  exact ⟨by simp [c, IsLoopUntilFree], μ, hcd⟩
 
 end CslibFrontierTests.WordRAMWordSizeDataStructure

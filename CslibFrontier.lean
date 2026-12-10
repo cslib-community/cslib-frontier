@@ -2936,6 +2936,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Choose
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.ClockedTable
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.RecoveryInvariants
 public import CslibFrontier.Probability.SaksZhou.Walk
+public import CslibFrontier.DataStructure.WordRAM.WordSizeRegisterReduce
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.SharedInterval
 public import CslibFrontier.DataStructure.BTree.Comparisons.BinarySearch

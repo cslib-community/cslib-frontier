@@ -188,6 +188,21 @@ theorem decode_bool_eq_none {bank : ℕ → ℕ} {start : ℕ}
     ResultType.bool.decode bank start = none := by
   simp only [decode, h0, h1, ↓reduceIte]
 
+/-- Decoding a `ResultType` depends only on the `f.words` bank entries starting at `start`. -/
+theorem decode_congr {f : ResultType} {b₁ b₂ : ℕ → ℕ} {start : ℕ}
+    (h : ∀ t, start ≤ t → t < start + f.words → b₁ t = b₂ t) :
+    f.decode b₁ start = f.decode b₂ start := by
+  induction f generalizing start with
+  | nat | bool | fin _ => simp only [decode, h start le_rfl (by simp [words])]
+  | unit => rfl
+  | option a ih =>
+    simp only [decode, h start le_rfl (by simp [words]),
+      ih (start := start + 1) fun t h1 h2 => h t (by omega) (by simp only [words]; omega)]
+  | prod a b iha ihb =>
+    simp only [decode,
+      iha (start := start) fun t h1 h2 => h t h1 (by simp only [words]; omega),
+      ihb (start := start + a.words) fun t h1 h2 => h t (by omega) (by simp only [words]; omega)]
+
 /-- An out-of-range bounded index is rejected, rather than reduced modulo its bound. -/
 theorem decode_fin_eq_none {bank : ℕ → ℕ} {start n : ℕ} (h : ¬bank start < n) :
     (ResultType.fin n).decode bank start = none := by
