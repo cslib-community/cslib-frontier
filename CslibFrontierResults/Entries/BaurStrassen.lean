@@ -15,9 +15,9 @@ register_result "baur-strassen-single-polynomial-lower-bounds" where
   topic := "algebraic complexity"
   sources := [
     { paper := BaurStrassen1983,
-      theorem := "Theorem 1, Theorem 2, and Corollary 1",
+      theorem := "Theorem 1, Theorem 2 (L₂ multiplication bound), and Corollary 1",
       locator := "TCS 22(3), 1983, Sec. 2, p. 318 (Thm. 1); Sec. 3, p. 322 (Cor. 1); \
-        Sec. 4, p. 329 (Thm. 2)" }
+        Sec. 4, p. 329 (Thm. 2, L₂ bound)" }
   ]
   theorems := [
     Cslib.Circuits.Circuit.exists_gradient_nonscalarMulCost,
@@ -30,22 +30,25 @@ register_result "baur-strassen-single-polynomial-lower-bounds" where
   ]
   scope := "Division-free arithmetic circuits over arithSignature K computing formal \
     polynomials. Over any commutative semiring K, exists_gradient_nonscalarMulCost constructs \
-    a circuit computing output j and all n formal partial derivatives with size ≤ 5 * c.size \
-    + 2 (Thm. 2), nonscalarMulCost ≤ 3 * c.nonscalarMulCost (Thm. 1), and mulCost ≤ 3 * \
-    c.program.cost ArithOp.mulCost. Combined with Strassen's degree bound proved as an \
-    intermediate step in the same module (standalone Strassen1973 and \
+    a circuit computing output j and all n formal partial derivatives with \
+    nonscalarMulCost ≤ 3 * c.nonscalarMulCost (Thm. 1), mulCost ≤ 3 * c.program.cost \
+    ArithOp.mulCost (Thm. 2, L₂ multiplication bound), and size ≤ 5 * c.size + 2 (weaker than \
+    Thm. 2's L₁ ≤ 4 L₁(f) / (2A + M, 2S, 3M) total-operation bound). Combined with Strassen's \
+    degree bound proved as an intermediate step in the same module (standalone Strassen1973 and \
     BurgisserClausenShokrollahi1997 locators remain unverified because those sources are \
     paywalled), any circuit over an integral domain K computing the power sum \
     ∑ i, X i ^ (d + 1) when d + 1 is invertible in K satisfies d ^ n ≤ 2 ^ (3 * \
     nonscalarMulCost) and n * Nat.log 2 d ≤ 3 * nonscalarMulCost (Cor. 1; with corollaries \
     for total multiplication count ArithOp.mulCost). Division gates, upper-bound \
     constructions, discriminant or resultant corollaries, and Corollary 2's \
-    Ω(n log min(k, n - k)) elementary symmetric lower bound are not covered (the same module \
-    also proves an unregistered intermediate Ω(m log m) specialization step for m = \
-    min k (n - k), which is weaker when m ≪ n and yields only Ω(1) for fixed k)."
+    Ω(n log min(k, n - k)) elementary symmetric lower bound are out of scope (the same module \
+    also includes unregistered standalone division-free Ω(m log m) bounds for m = \
+    min k (n - k), which yield only a constant bound for fixed k—trivial 1 ≤ 2 ^ (3 * cost) \
+    at k = 1, and 0 for m ≤ 3 in the log form, e.g. at k = 3 where BaurStrassen1983 eq. (16) \
+    gives (n - 2) / 3)."
   review := .agentReviewed
   reviewNote := "Independent agent source check by up-srccheck-batch-c against \
-    BaurStrassen1983 (TCS 22(3), SHA-256 828e8c9e) covers Theorem 1, Theorem 2, and \
-    Corollary 1; Corollary 2 and the intermediate Ω(m log m) elementary symmetric bounds \
-    were removed from this entry because they do not prove Corollary 2's Ω(n log m) bound; \
-    not human review."
+    BaurStrassen1983 (TCS 22(3), SHA-256 828e8c9e) covers Theorem 1, Theorem 2 (L₂ \
+    multiplication bound), and Corollary 1; Corollary 2 and the standalone Ω(m log m) \
+    elementary symmetric bounds were removed from this entry because they do not prove \
+    Corollary 2's Ω(n log m) bound; not human review."
