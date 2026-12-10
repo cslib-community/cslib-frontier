@@ -3232,6 +3232,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.BitComposition
 public import CslibFrontier.Crypto.Computational.GGM.Concrete
 public import CslibFrontier.Computability.Probabilistic.CoinTape.Bounds
 public import CslibFrontier.Foundations.Data.Rat.Approximation
+public import CslibFrontier.Computability.WordRAM.FourRussians.TableBuildPrefix
 public import CslibFrontier.Foundations.BooleanAnalysis.LinearityRejection
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Logics.Propositional.CSP.AffineTemplate
