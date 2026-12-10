@@ -13,12 +13,12 @@ public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
 
 import CslibFrontier.Computability.Circuit.Boolean.Formula.ConstantFree
 import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Reichardt's `O(√L · log(1 / ε))` approximate degree for De Morgan formulas
@@ -226,15 +226,11 @@ private theorem netOutflow_not_mem_range {k m₁ m₂ : ℕ} (src dst : Fin k �
 
 private theorem sum_flowEnergy_scale {n : ℕ} (G : SPGraph n) (f : Fin G.numE → ℝ) (c : ℝ) :
     ∑ e : Fin G.numE, f e ^ 2 / (c * G.weight e) = G.flowEnergy f / c := by
-  unfold SPGraph.flowEnergy
-  rw [Finset.sum_div]
-  refine Finset.sum_congr rfl fun e _ => by ring
+  sum_ring [SPGraph.flowEnergy]
 
 private theorem sum_potEnergy_scale {n : ℕ} (G : SPGraph n) (φ : Fin G.numV → ℝ) (c : ℝ) :
     ∑ e : Fin G.numE, c * G.weight e * (φ (G.src e) - φ (G.dst e)) ^ 2 = c * G.potEnergy φ := by
-  unfold SPGraph.potEnergy
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun e _ => by ring
+  sum_ring [SPGraph.potEnergy]
 
 /-- Single-edge literal switch network. -/
 private abbrev SPGraph.lit {n : ℕ} (i : Fin n) (pos : Bool) : SPGraph n where
@@ -1596,28 +1592,12 @@ private theorem smallEigVec_props {n : ℕ} (G : SPGraph n) (w₀ δ : ℝ) (x :
   have hcoeff_u (j : Fin (G.numE + 1)) :
       dotProduct (⇑(hM.eigenvectorBasis j)) u =
         if j ∈ Ssmall then dotProduct (⇑(hM.eigenvectorBasis j)) u₀ else 0 := by
-    rw [dotProduct]
-    simp_rw [u, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    have hterm (k : Fin (G.numE + 1)) :
-        ∑ a, ⇑(hM.eigenvectorBasis j) a *
-            (dotProduct (⇑(hM.eigenvectorBasis k)) u₀ * ⇑(hM.eigenvectorBasis k) a) =
-          dotProduct (⇑(hM.eigenvectorBasis k)) u₀ * (if j = k then 1 else 0) := by
-      rw [← eigenvectorBasis_dotProduct_eq hM j k]
-      have hdp : dotProduct (⇑(hM.eigenvectorBasis j)) (⇑(hM.eigenvectorBasis k)) =
-          ∑ a, ⇑(hM.eigenvectorBasis j) a * ⇑(hM.eigenvectorBasis k) a := rfl
-      rw [hdp, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun a _ => by ring
-    simp_rw [hterm]
-    by_cases hj : j ∈ Ssmall
-    · rw [Finset.sum_eq_single j]
-      · simp [hj]
-      · intro k _ hkj
-        simp [Ne.symm hkj]
-      · intro h
-        exact absurd hj h
-    · simp only [hj, ↓reduceIte]
-      exact Finset.sum_eq_zero fun k hk => by simp [show j ≠ k from fun h => hj (h ▸ hk)]
+    have hrew : dotProduct (⇑(hM.eigenvectorBasis j)) u =
+        ∑ k ∈ Ssmall, dotProduct (⇑(hM.eigenvectorBasis k)) u₀ *
+          dotProduct (⇑(hM.eigenvectorBasis j)) (⇑(hM.eigenvectorBasis k)) := by
+      sum_ring [dotProduct, u]
+    rw [hrew]
+    simp only [eigenvectorBasis_dotProduct_eq hM j, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq]
   have hu_norm : dotProduct u u = ∑ j ∈ Ssmall, (dotProduct (⇑(hM.eigenvectorBasis j)) u₀) ^ 2 := by
     have h1 := real_isHermitian_aeval_quad hM 1 u
     simp only [map_one, one_mulVec, eval_one, one_mul] at h1
@@ -1822,11 +1802,7 @@ private theorem exists_lowDegree_sep_of_isNNF_isConstFree {n : ℕ}
   · have hp_eq : p = fun x =>
         ∑ a, ∑ b, (u₀ a * u₀ b) * (Polynomial.aeval (specMat G w₀ x) Q) a b := by
       funext x
-      dsimp only [p]
-      rw [dotProduct]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      rw [mulVec, dotProduct, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun b _ => by ring
+      sum_ring [p, dotProduct, mulVec]
     rw [hp_eq]
     exact lowDegree_mono hQ_deg (sum_apply_mem_lowDegree univ _ fun a _ =>
       sum_apply_mem_lowDegree univ _ fun b _ =>

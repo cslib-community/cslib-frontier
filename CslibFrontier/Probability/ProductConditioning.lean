@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -179,19 +180,11 @@ theorem toOuterMeasure_toReal_le_two_rpow (p : ∀ i, PMF (β i)) (W : Set (∀ 
       (2 : ℝ) ^ (-∑ j, dist (((pi p).filter W hW).map fun u => u j) (p j) ^ 2) := by
   set w := ((pi p).toOuterMeasure W).toReal
   have hw0 : 0 < w := (toOuterMeasure_toReal_pos_iff _ W).mpr hW
-  have hw1 : w ≤ 1 := toOuterMeasure_toReal_le_one (pi p) W
-  have hlog : 0 ≤ Real.log (1 / w) := Real.log_nonneg (by rw [le_div_iff₀ hw0]; linarith)
-  have hln2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-  -- `ln (1 / w) / 2 ≤ log₂ (1 / w)` because `ln 2 < 2`.
-  have hle : Real.log (1 / w) / 2 ≤ Real.logb 2 (1 / w) := by
-    rw [Real.logb, div_le_div_iff₀ two_pos hln2]
-    exact mul_le_mul_of_nonneg_left
-      ((Real.log_le_sub_one_of_pos two_pos).trans (by norm_num)) hlog
-  have hsum := (sum_sq_dist_map_filter_pi_le p W hW).trans hle
-  calc w = (2 : ℝ) ^ (-Real.logb 2 (1 / w)) := by
-        rw [Real.rpow_neg zero_le_two, Real.rpow_logb two_pos (by norm_num) (by positivity),
-          one_div, inv_inv]
-    _ ≤ _ := Real.rpow_le_rpow_of_exponent_le one_le_two (neg_le_neg hsum)
+  have hS : 0 ≤ ∑ j, dist (((pi p).filter W hW).map fun u => u j) (p j) ^ 2 :=
+    sum_nonneg fun _ _ => sq_nonneg _
+  have h2 : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
+  have hsum := sum_sq_dist_map_filter_pi_le p W hW
+  real_log [hsum]
 
 /-- **Raz's conditioning lemma**, summed over any `k` of the independent coordinates by
 Cauchy–Schwarz: `(∑_{j ∈ s} ‖P_{Uⱼ | W} - P_{Uⱼ}‖)² ≤ k · ln (1 / Pr[W]) / 2` with `k = #s`. -/

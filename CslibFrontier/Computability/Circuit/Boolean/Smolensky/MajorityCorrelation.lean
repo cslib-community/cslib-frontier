@@ -16,11 +16,8 @@ import CslibFrontier.Computability.Circuit.Boolean.ACC0.PrimePower
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePhase
 import CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelation
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Razborov–Smolensky correlation and exponential size bounds for Majority across all primes
@@ -436,26 +433,19 @@ theorem exp_size_lb_approx_majority_ac0Mod {p n d δ : ℕ} [Fact p.Prime] (hd :
           ≤ ((p : ℝ) - 1) * x := mul_le_mul_of_nonneg_left (Nat.floor_le (by linarith)) hp1_pos.le
         _ = (n + 1 : ℝ) ^ (1 / (2 * (d : ℝ))) / 20 := by dsimp only [x]; field_simp [hp1_pos.ne']
     have hpow_real : ((((p - 1) * ℓ) ^ d : ℕ) : ℝ) ≤ (n + 1 : ℝ) ^ (1 / (2 : ℝ)) / 20 := by
+      have hbase_pos : (0 : ℝ) < ((p - 1) * ℓ : ℕ) := by exact_mod_cast hbase
+      have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast hd
+      have hpow := pow_le_pow_left₀ hbase_pos.le hprod_le d
+      rw [div_pow, show ((n + 1 : ℝ) ^ (1 / (2 * (d : ℝ)))) ^ d =
+          (n + 1 : ℝ) ^ (1 / (2 : ℝ)) by real_log] at hpow
       rw [Nat.cast_pow]
-      have hd_ne : (d : ℝ) ≠ 0 := by exact_mod_cast (by omega : d ≠ 0)
-      have hrpow : ((n + 1 : ℝ) ^ (1 / (2 * (d : ℝ)))) ^ d = (n + 1 : ℝ) ^ (1 / (2 : ℝ)) := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]; congr 1; field_simp [hd_ne]
-      have h20 : (20 : ℝ) ≤ (20 : ℝ) ^ d := by
-        simpa only [pow_one] using pow_le_pow_right₀ (a := (20 : ℝ)) (by norm_num) hd
-      refine (pow_le_pow_left₀ (by positivity) hprod_le d).trans ?_
-      rw [div_pow, hrpow]
-      exact div_le_div_of_nonneg_left (by positivity) (by positivity) h20
+      generalize (((p - 1) * ℓ : ℕ) : ℝ) = b at hbase_pos hpow ⊢
+      real_log [hpow, hd1]
     linarith
   have hdeg : 100 * (((p - 1) * ℓ) ^ C.depth + 1) ^ 2 ≤ n + 1 := by
-    have h1 := pow_le_pow_left₀ (by positivity) hdeg_real 2
-    have hrpow2 : ((n + 1 : ℝ) ^ (1 / (2 : ℝ))) ^ 2 = (n : ℝ) + 1 := by
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]; norm_num
-    rw [div_pow, hrpow2] at h1
     exact_mod_cast (show 100 * ((((p - 1) * ℓ) ^ C.depth + 1 : ℕ) : ℝ) ^ 2 ≤ (n : ℝ) + 1 by
-      linarith)
-  have hpow_le : (2 : ℝ) ^ (x - 1) ≤ (2 ^ ℓ : ℕ) := by
-    push_cast; rw [← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (Nat.sub_one_lt_floor x).le
+      real_log [hdeg_real])
+  have hpow_le : (2 : ℝ) ^ (x - 1) ≤ (2 ^ ℓ : ℕ) := by real_log [Nat.sub_one_lt_floor x]
   calc (δ : ℝ) * (2 : ℝ) ^ (x - 1)
       ≤ (δ : ℝ) * (2 ^ ℓ : ℕ) := mul_le_mul_of_nonneg_left hpow_le (Nat.cast_nonneg δ)
     _ ≤ 10 * (C.size : ℝ) := by

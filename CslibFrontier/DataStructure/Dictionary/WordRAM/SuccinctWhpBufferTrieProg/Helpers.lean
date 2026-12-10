@@ -212,6 +212,33 @@ theorem rt_items_slot_safe {w idx : ℕ} {rt : BufRt} (hv : rt.Valid w) (hidx : 
 
 end RtSafety
 
+/-- General `RealizesBounded` wrapper lifting any `BufRt × ℕ` realization over `mkBufRtGenProg`. -/
+theorem realizesBounded_bufBindMkRt_of {α : Type} {l : ℕ}
+    {encOut : α ↪ (Fin l → ℕ)} {rtProg : BufRt × ℕ → Memory.Prog α}
+    {rtPre : ℕ → BufRt × ℕ → Memory.State → Prop}
+    {genPre : ℕ → ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.State → Prop}
+    (h_rt : RealizesBounded .exact rtProg
+      (WordEncoding.encode (α := BufRt × ℕ)) encOut rtPre (fun _ _ => 0))
+    (hpre : ∀ w cp base ep a s, genPre w (((cp, base), ep), a) s →
+      ∃ c U V n_max, WhpLargeEnv c U V w n_max w base ∧ cp = mkWhpCoreParams c U V w n_max ∧
+        rtPre w (mkBufRt c U V w n_max base ep, a) s) :
+    RealizesBounded .exact
+      (fun (d : ((WhpCoreParams × ℕ) × ℕ) × ℕ) => do
+        let rt ← mkBufRtGenProg d.1
+        rtProg (rt, d.2))
+      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
+      encOut genPre (fun _ _ => 0) := by
+  have hmrt := realizesBounded_mkBufRtGen
+  realize
+  all_goals
+    rcases d with ⟨⟨⟨cp, base⟩, ep⟩, a⟩
+    obtain ⟨c, U, V, n_max, henv, rfl, hrt⟩ := hpre w cp base ep a s h
+    obtain ⟨hrt_st, hrt_res, _, _⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
+      (w := w) (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s
+    first
+    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
+    | (rw [hrt_st, hrt_res]; exact hrt)
+
 /-- Shared `RealizesBounded` wrapper lifting any `BufRt × ℕ` read-only/delete realization over
 `mkBufRtGenProg`. -/
 theorem realizesBounded_bufBindMkRt {α : Type} {l : ℕ} {encOut : α ↪ (Fin l → ℕ)}
@@ -223,20 +250,12 @@ theorem realizesBounded_bufBindMkRt {α : Type} {l : ℕ} {encOut : α ↪ (Fin 
         let rt ← mkBufRtGenProg d.1
         rtProg (rt, d.2))
       (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-      encOut BufReadGenPre (fun _ _ => 0) := by
-  have hmrt := realizesBounded_mkBufRtGen
-  realize
-  all_goals
-    rcases d with ⟨⟨⟨cp, base⟩, ep⟩, rKey⟩
-    obtain ⟨c, U, V, w₀, n_max, tr, mapFn, henv, rfl, hep, hrep, hv⟩ := h
-    obtain ⟨hrt_st, hrt_res, _, _⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
-      (w := w₀) (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    first
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | (rw [hrt_st, hrt_res]
-       exact ⟨mkBufRt_valid henv hep, tr, mapFn, mkBufRt_memRep_iff.mp hrep, hv⟩)
+      encOut BufReadGenPre (fun _ _ => 0) :=
+  realizesBounded_bufBindMkRt_of h_rt fun _ _ _ _ _ _
+      ⟨c, U, V, _, n_max, tr, mapFn, henv, hcp, hep, hrep, hv⟩ => by
+    have hw_eq := henv.2.2.1; subst hw_eq
+    exact ⟨c, U, V, n_max, henv, hcp, mkBufRt_valid henv hep, tr, mapFn,
+      mkBufRt_memRep_iff.mp hrep, hv⟩
 
 /-- `BufRt` active-item reader for `bufLookup` and `bufCheckSlot`: given `(rt, id)` (`id < rt.qEp`),
 reads `(1, (b, loc))`. -/
@@ -315,7 +334,7 @@ theorem bufBindMkRt_spec {α : Type} {c U V w n_max base ep cost : ℕ}
       rw [hrt_st, hrt_res]
       exact fun hm => hvp ⟨hm.1, (mkBufRt_endAddr_le hep).trans hm.2⟩)
 
-theorem bufBindMkRt_rwConfined {α : Type} {c U V w n_max base ep : ℕ}
+private theorem bufBindMkRt_rwConfined {α : Type} {c U V w n_max base ep : ℕ}
     {R W : Set ℕ} {s : Memory.State} {rtProg : BufRt → Memory.Prog α}
     (henv : WhpLargeEnv c U V w n_max w base)
     (hrw : Memory.RWConfined R W s (rtProg (mkBufRt c U V w n_max base ep))) :
@@ -329,6 +348,34 @@ theorem bufBindMkRt_rwConfined {α : Type} {c U V w n_max base ep : ℕ}
     (by
       rw [hrt_st, hrt_res]
       exact hrw)
+
+/-- Lift a mutating `BufRt`-parameterized program specification (`frontier`, `memoryCost`,
+`ValidProg`, `MemRep`, `RWConfined`, and `ItemsTailFrame`) across `mkBufRtGenProg`. -/
+theorem bufBindMkRt_mut_spec {c U V w n_max base ep cost : ℕ}
+    {tr' : BufTrie} {R W : Set ℕ} {s : Memory.State} {rtProg : BufRt → Memory.Prog Unit}
+    (henv : WhpLargeEnv c U V w n_max w base) (hep : ep = 0 ∨ ep = 1)
+    (hW : W ⊆ (mkBufRt c U V w n_max base ep).ownedSet)
+    (hfr : ((Memory.spec 0).clientState s (rtProg (mkBufRt c U V w n_max base ep))).frontier =
+      s.frontier)
+    (hmc : memoryCost (rtProg (mkBufRt c U V w n_max base ep)) s ≤ cost)
+    (hvp : ValidProg w (mkBufRt c U V w n_max base ep).endAddr s
+      (rtProg (mkBufRt c U V w n_max base ep)))
+    (hrep' : (mkBufRt c U V w n_max base ep).MemRep tr'
+      ((Memory.spec 0).clientState s (rtProg (mkBufRt c U V w n_max base ep))).mem)
+    (hrw : Memory.RWConfined R W s (rtProg (mkBufRt c U V w n_max base ep)))
+    (htail : (mkBufRt c U V w n_max base ep).ItemsTailFrame s.mem
+      ((Memory.spec 0).clientState s (rtProg (mkBufRt c U V w n_max base ep))).mem) :
+    let prog := mkBufRtGenProg ((mkWhpCoreParams c U V w n_max, base), ep) >>= rtProg
+    let s' := (Memory.spec 0).clientState s prog
+    s'.frontier = s.frontier ∧ memoryCost prog s ≤ cost ∧
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
+    BufTrieMemRep base c U V w n_max ep tr' s'.mem ∧
+    BufEpFrame base c U V w n_max ep s.mem s'.mem := by
+  have hrw_gen := bufBindMkRt_rwConfined henv hrw
+  obtain ⟨hst_g, -, hmc_g, hvp_g⟩ :=
+    bufBindMkRt_spec (rtProg := rtProg) henv hep rfl rfl hmc hvp
+  exact ⟨hst_g ▸ hfr, hmc_g, hvp_g, hst_g ▸ mkBufRt_memRep_iff.mpr hrep',
+    bufEpFrame_of_rwConfined henv.2.1 hep hrw_gen hW (hst_g ▸ htail)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

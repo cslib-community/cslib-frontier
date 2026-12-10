@@ -26,10 +26,11 @@ Lemma 3.7], [arXiv:2310.20536v1](https://arxiv.org/abs/2310.20536v1)), compiling
 Stage 4b (`BaseSubtables` single-round matching and commit loops) over `MinimapBaseSubEnv`:
 matching a subset's active balls in round `roundIdx` into `subTab[subIdx]` and scratch buffer
 `bufTab` (`matchRoundLoopProg`), and committing matched balls and bins out of the active bitmask
-(`commitRoundLoopProg`). The multi-round loop (`runRoundLoopProg`), outer `subTab` initialization
-loop (`initBaseSubtablesGenProg`), transition/relocation stages, and full dynamic dictionary tree
-remain open under `#5349`. The `WordEncoding` wrapper, validity bundle, and Word-RAM realizations
-here are original formalization infrastructure.
+(`commitRoundLoopProg`). The multi-round loop (`runRoundLoopProg`) and outer `subTab`
+initialization loop (`initBaseSubtablesGenProg`) are realized in `MinimapInit.BaseSubtablesBuild`;
+transition/relocation stages and the full dynamic dictionary tree remain open under `#5349`. The
+`WordEncoding` wrapper, validity bundle, and Word-RAM realizations here are original formalization
+infrastructure.
 
 ## Main definitions
 
@@ -49,11 +50,18 @@ here are original formalization infrastructure.
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_matchRoundLoop`,
-  `matchRoundLoopProg_ft`, `frontier_matchRoundStep`: `Realizes .exact`, `Memory.FramedTriple`,
-  and frontier invariance for single-round matching (`matchRoundLoopProg`).
+  `matchRoundLoopProg_ft`, `frontier_matchRoundStep`, `memoryCost_matchRoundStep_pos`,
+  `clientResult_matchRoundStep`, `clientState_matchRoundStep_wf_elem`: `Realizes .exact`,
+  `Memory.FramedTriple`, frontier/element-table invariance, cost positivity, and return-value
+  specs for single-round matching (`matchRoundStepProg` / `matchRoundLoopProg`).
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_commitRoundLoop`,
-  `commitRoundLoopProg_ft`, `frontier_commitRoundStep`: `Realizes .exact`, `Memory.FramedTriple`,
-  and frontier invariance for committing a round (`commitRoundLoopProg`).
+  `commitRoundLoopProg_ft`, `frontier_commitRoundStep`, `clientResult_commitRoundStep`,
+  `clientState_commitRoundStep_wf_elem`: `Realizes .exact`, `Memory.FramedTriple`, and
+  frontier/element-table/return-value invariance for committing a round (`commitRoundStepProg` /
+  `commitRoundLoopProg`).
+* `MinimapBaseSubEnv.Valid.mmTabBitOff_le_subTabOff`,
+  `MinimapBaseSubEnv.Valid.subTab_entry_in_tables`:
+  shared layout containment bounds for `subTab` entries.
 
 ## References
 
@@ -191,6 +199,27 @@ private theorem strided_entry_lt {base n₁ n₂ w bnd i₁ i₂ : ℕ} (hi₁ :
   have := StrideOmega.mul_add_le_of_lt (s := n₂) hi₁
   have := StrideOmega.mul_add_le_of_lt (s := w) (by omega : i₁ * n₂ + i₂ < n₁ * n₂)
   omega
+
+/-- Lower offset bound from `mmTabBitOff` to `subTabOff` for a valid base-subtables layout. -/
+theorem MinimapBaseSubEnv.Valid.mmTabBitOff_le_subTabOff {env : MinimapBaseSubEnv} {X fr : ℕ}
+    (hv : env.Valid X fr) : env.mm.mmTabBitOff ≤ env.mm.subTabOff := by
+  rw [hv.subTabOff_eq]
+  exact Nat.le_add_right _ _
+
+/-- Bit-range containment of `subTab[subIdx, a]` inside `[mmTabBitOff, mmTablesEndOff)`. -/
+theorem MinimapBaseSubEnv.Valid.subTab_entry_in_tables {env : MinimapBaseSubEnv}
+    {X fr subIdx a : ℕ} (hv : env.Valid X fr) (hsub : subIdx < env.chooseUn)
+    (ha : a < env.mm.uLeaf) :
+    env.mm.mmTabBitOff ≤ env.mm.subTabOff + (subIdx * env.mm.uLeaf + a) * env.mm.subEntryBits ∧
+    env.mm.subTabOff + (subIdx * env.mm.uLeaf + a) * env.mm.subEntryBits +
+      env.mm.subEntryBits ≤ mmTablesEndOff env.mm env.rep := by
+  have ⟨_, hhi⟩ := hv.toScanValid.subTab_hi_le_tables hsub
+  have hm := StrideOmega.mul_add_le_of_lt (s := env.mm.subEntryBits) ha
+  have hlo_tab := hv.mmTabBitOff_le_subTabOff
+  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hm hhi hlo_tab ⊢
+  rw [Nat.add_mul]
+  rw [Nat.add_mul, Nat.one_mul, Nat.add_mul] at hhi
+  exact ⟨by omega, by omega⟩
 
 private theorem MinimapBaseSubEnv.Valid.subTab_entry_lt {env : MinimapBaseSubEnv}
     {X fr subIdx u : ℕ} (hv : env.Valid X fr) (hsub : subIdx < env.chooseUn)
@@ -670,15 +699,19 @@ private theorem realizes_matchRoundStep :
 @[expose] def matchRoundLoopProg : ((MinimapBaseSubEnv × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ
   | ((esr, r₀), fuel) => iterate matchRoundStepProg esr fuel r₀
 
+/-- `matchRoundStepProg` executes at least one memory step. -/
+theorem memoryCost_matchRoundStep_pos (d : MinimapBaseSubEnv × (ℕ × ℕ)) (r : ℕ)
+    (s : Memory.State) : 1 ≤ memoryCost (matchRoundStepProg (d, r)) s := by
+  prog_cost [matchRoundStepProg, matchRoundHeadBase, matchRoundHeadProg,
+    memoryCost_readBitsAtGenProg]
+
 /-- Uniform `Realizes .exact` certificate for `matchRoundLoopProg`. -/
 theorem realizes_matchRoundLoop :
     Realizes .exact matchRoundLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((esr, r₀), fuel) s =>
         iterationSafe matchRoundStepProg MatchRoundStepPre w esr fuel r₀ s) (fun _ _ => 0) :=
   Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_matchRoundStep
-    fun ⟨⟨_, _, _⟩, _⟩ _ => by
-      prog_cost [matchRoundStepProg, matchRoundHeadBase, matchRoundHeadProg,
-        memoryCost_readBitsAtGenProg]
+    fun _ _ => memoryCost_matchRoundStep_pos _ _ _
 
 /-- `matchRoundStepProg` preserves the memory frontier. -/
 theorem frontier_matchRoundStep {d a t} :
@@ -694,6 +727,22 @@ theorem frontier_matchRoundStep {d a t} :
     all_goals rw [StateTransitionSpec.clientState_pure]
   · rw [StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg,
       StateTransitionSpec.clientState_pure]
+
+/-- `matchRoundStepProg` always returns `k + 1`. -/
+theorem clientResult_matchRoundStep (d : MinimapBaseSubEnv × (ℕ × ℕ)) (k : ℕ)
+    (t : Memory.State) :
+    (Memory.spec 0).clientResult t (matchRoundStepProg (d, k)) = k + 1 := by
+  rcases d with ⟨env, subIdx, roundIdx⟩
+  dsimp only [matchRoundStepProg, matchRoundHeadBase, scanCircleNextBase,
+    matchRoundFinishBase, matchRoundFinishProg, matchRoundZeroBufBase, matchRoundZeroBufProg]
+  rw [StateTransitionSpec.clientResult_bind]
+  split_ifs
+  · rw [StateTransitionSpec.clientResult_bind]
+    split_ifs
+    · rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
+        StateTransitionSpec.clientResult_pure]
+    · rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+  · rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
 
 private abbrev MatchStepPost (env : MinimapBaseSubEnv) (subIdx r : ℕ) (a : Fin env.mm.uLeaf)
     (rm : Option (Fin env.mm.nLeaf)) (s : Memory.State) (res : ℕ) (s' : Memory.State) : Prop :=
@@ -981,6 +1030,60 @@ private theorem preserve_elem_of_disj {X fr : ℕ} {env : MinimapBaseSubEnv} {s 
     exact si.isLt
   obtain ⟨_, hhi, hend⟩ := env.scan.elem.elemEntry_bounds hsi r.isLt
   exact (hdisj _ _ (Nat.le_add_right _ _) (hhi.trans hend)).trans (helem si r)
+
+/-- One step of `matchRoundStepProg` preserves `Memory.WellFormed` and `ElemTabRep`. -/
+theorem clientState_matchRoundStep_wf_elem {X subIdx roundIdx r : ℕ}
+    {env : MinimapBaseSubEnv} {s : Memory.State} (hv : env.Valid X s.frontier)
+    (hwf : Memory.WellFormed env.mm.w s) (hsub : subIdx < env.chooseUn)
+    (hr : r < env.mm.nLeaf) (helem : ElemTabRep env.scan.elem s.mem) :
+    let t := (Memory.spec 0).clientState s (matchRoundStepProg ((env, subIdx, roundIdx), r))
+    Memory.WellFormed env.mm.w t ∧ ElemTabRep env.scan.elem t.mem := by
+  dsimp only [matchRoundStepProg, matchRoundHeadBase, scanCircleNextBase,
+    matchRoundFinishBase, matchRoundFinishProg, matchRoundZeroBufBase, matchRoundZeroBufProg]
+  rw [StateTransitionSpec.clientState_bind, clientState_matchRoundHeadProg]
+  have ha_lt : ((Memory.spec 0).clientResult s (matchRoundHeadProg
+      ((env.toRoundStepEnv, subIdx, roundIdx), r))).2.1 < env.mm.uLeaf := by
+    change ((Memory.spec 0).clientResult s
+      (matchRoundHeadBase ((env, subIdx, roundIdx), r))).2.1 < env.mm.uLeaf
+    rw [matchRoundHead_result]
+    dsimp only
+    split_ifs
+    all_goals exact hv.uLeaf_eq ▸ readBitsAt_lt _ _ _ _ _
+  have hm_buf := StrideOmega.mul_add_le_of_lt (s := env.rep.slotBits) hr
+  have hbuf_hi : env.bufOff + r * env.rep.slotBits + env.rep.slotBits ≤ env.bufEndBit := by
+    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hm_buf ⊢
+    wram_omega
+  have hw_elem : ∀ (m0 : ℕ → ℕ), ElemTabRep env.scan.elem m0 →
+      ∀ {lo hi off width val : ℕ},
+      BitPackedArray.DisjointIntervals lo hi env.elemOff env.scan.elem.elemEndBit →
+      lo ≤ off → off + width ≤ hi →
+      ElemTabRep env.scan.elem (writeBitsAt env.mm.streamBase off width env.mm.w m0 val) :=
+    fun m0 he {_ _ _ _ _} hd hlo hhi =>
+      preserve_elem_of_disj (s := ⟨m0, 0⟩)
+        (t := ⟨writeBitsAt env.mm.streamBase _ _ env.mm.w m0 _, 0⟩) hv he fun _ _ _ _ =>
+        readBitsAt_writeBitsAt_of_disjoint hv.w_pos (by
+          dsimp only [BitPackedArray.DisjointIntervals] at hd
+          omega) _ _
+  have hwf_zb : ∀ s0, Memory.WellFormed env.mm.w s0 → ElemTabRep env.scan.elem s0.mem →
+      let t := (Memory.spec 0).clientState s0 (matchRoundZeroBufProg (env.toRoundStepEnv, r))
+      Memory.WellFormed env.mm.w t ∧ ElemTabRep env.scan.elem t.mem := fun s0 hs0 he0 => by
+    dsimp only [matchRoundZeroBufProg]
+    rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure,
+      clientState_writeBitsAtGenProg]
+    exact ⟨hs0.writeBitsAt hv.slotBits_le_w _, hw_elem s0.mem he0
+      (Or.symm hv.elem_buf_disjoint) (Nat.le_add_right _ _) hbuf_hi⟩
+  split_ifs
+  · rw [StateTransitionSpec.clientState_bind, clientState_scanCircleNextProg]
+    split_ifs
+    · rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
+        StateTransitionSpec.clientState_pure, clientState_writeBitsAtGenProg,
+        clientState_writeBitsAtGenProg]
+      have htab := hv.subTab_entry_in_tables hsub ha_lt
+      exact ⟨(hwf.writeBitsAt hv.subEntryBits_le_w _).writeBitsAt hv.slotBits_le_w _,
+        hw_elem _ (hw_elem s.mem helem hv.tables_elem_disjoint htab.1 htab.2)
+          (Or.symm hv.elem_buf_disjoint) (Nat.le_add_right _ _) hbuf_hi⟩
+    · exact hwf_zb s hwf helem
+  · exact hwf_zb s hwf helem
 
 private theorem matchRound_preserve_ctx {X subIdx : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf} {s t : Memory.State}
@@ -1412,6 +1515,46 @@ theorem frontier_commitRoundStep {d a t} :
       StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg,
       StateTransitionSpec.clientState_pure]
   · rw [StateTransitionSpec.clientState_pure]
+
+/-- `commitRoundStepProg` always returns `k + 1`. -/
+theorem clientResult_commitRoundStep (d : MinimapBaseSubEnv × ℕ) (k : ℕ)
+    (t : Memory.State) :
+    (Memory.spec 0).clientResult t (commitRoundStepProg (d, k)) = k + 1 := by
+  rcases d with ⟨env, subIdx⟩
+  dsimp only [commitRoundStepProg, commitRoundCoreProg]
+  rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind]
+  split_ifs
+  · rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
+      StateTransitionSpec.clientResult_pure]
+  · exact StateTransitionSpec.clientResult_pure _ _
+
+/-- One step of `commitRoundStepProg` preserves `Memory.WellFormed` and `ElemTabRep`. -/
+theorem clientState_commitRoundStep_wf_elem {X subIdx r : ℕ}
+    {env : MinimapBaseSubEnv} {s : Memory.State} (hv : env.Valid X s.frontier)
+    (hwf : Memory.WellFormed env.mm.w s) (helem : ElemTabRep env.scan.elem s.mem) :
+    let t := (Memory.spec 0).clientState s (commitRoundStepProg ((env, subIdx), r))
+    Memory.WellFormed env.mm.w t ∧ ElemTabRep env.scan.elem t.mem := by
+  dsimp only [commitRoundStepProg, commitRoundCoreProg, MinimapBaseSubEnv.toRoundStepEnv]
+  rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg,
+    clientResult_readBitsAtGenProg, StateTransitionSpec.clientState_bind,
+    clientState_readBitsAtGenProg]
+  split_ifs
+  · rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
+      StateTransitionSpec.clientState_pure, clientState_writeBitsAtGenProg,
+      clientState_writeBitsAtGenProg]
+    have h1w : 1 ≤ env.mm.w := Nat.le_trans (by decide) hv.six_le_w
+    have ha_lt : readBitsAt env.mm.streamBase
+        (env.elemOff + (subIdx * env.mm.nLeaf + r) * env.idBits) env.idBits env.mm.w s.mem <
+        env.mm.uLeaf :=
+      hv.uLeaf_eq ▸ readBitsAt_lt _ _ _ _ _
+    refine ⟨(hwf.writeBitsAt h1w _).writeBitsAt h1w _, preserve_elem_of_disj hv helem
+      fun o w _ _ => ?_⟩
+    have := hv.elem_act_disjoint
+    dsimp only [MinimapBaseSubEnv.mm] at *
+    rw [readBitsAt_writeBitsAt_of_disjoint hv.w_pos (by wram_omega),
+      readBitsAt_writeBitsAt_of_disjoint hv.w_pos (by wram_omega)]
+  · rw [StateTransitionSpec.clientState_pure]
+    exact ⟨hwf, helem⟩
 
 private abbrev CommitStepPost (env : MinimapBaseSubEnv) (r : ℕ) (a : Fin env.mm.uLeaf)
     (rm : Option (Fin env.mm.nLeaf)) (s : Memory.State) (res : ℕ) (s' : Memory.State) : Prop :=
