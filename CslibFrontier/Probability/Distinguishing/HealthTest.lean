@@ -46,8 +46,9 @@ Streaming release, where traces leave the device while the window that tests the
 recorded (the continuous health tests of NIST SP 800-90B, §4.2, need not inhibit output), gives no
 bound for the traces released before the alarm, and is not modelled here.
 
-The `√N` composition across blocks, `√(n N a² / (4 σ²)) + n β`, is not proved here: on the event
-that only blocks with `K ⪰ σ² I` pass, it would need the floor bound for the passing blocks alone.
+The `√N` composition across blocks, `√(n N a² / (4 σ²)) + n β`, is not proved here (tracked in
+#10769, milestone 4b): on the event that only blocks with `K ⪰ σ² I` pass, it would need the floor
+bound for the passing blocks alone.
 
 ## Main definitions
 
@@ -108,7 +109,7 @@ private theorem abs_measureReal_sub_le_of_measurableSet {Ω : Type*} [Measurable
 and of the block `r ~ μ_b`. If every event `B` of the pair restricted to passing windows,
 `B ∩ Acc ×ˢ univ`, has advantage at most `c`, then every event of the device output
 `gate Acc (t, r)` has advantage at most `c`. -/
-theorem abs_measureReal_map_gate_sub_le (τ : Measure T) [IsProbabilityMeasure τ]
+theorem abs_measureReal_map_gate_sub_le (τ : Measure T) [IsFiniteMeasure τ]
     (μ₀ μ₁ : Measure R) [IsProbabilityMeasure μ₀] [IsProbabilityMeasure μ₁] {Acc : Set T}
     (hAcc : MeasurableSet Acc) {c : ℝ}
     (h : ∀ B, MeasurableSet B →
