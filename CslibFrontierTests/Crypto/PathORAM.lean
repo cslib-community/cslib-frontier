@@ -13,11 +13,11 @@ import CslibFrontier.Crypto.Protocols.ORAM.PathORAM
 # Concrete Non-Vacuity Witnesses for Path ORAM Stash-Overflow Bound
 
 Exercises `Cslib.Crypto.Protocols.ORAM.PathORAM` end-to-end on concrete parameters
-`L = 2, Z = 6, N = 4`:
+`L = 2, Z = 5, N = 4`:
 
-1. **End-to-end non-trivial regime witness (`L = 2, Z = 6, N = 4`):** verifies concrete 3-step
+1. **End-to-end non-trivial regime witness (`L = 2, Z = 5, N = 4`):** verifies concrete 3-step
    read/write outputs (`![0, 42, 1]`) together with a strictly non-trivial stash-overflow
-   probability bound (`Pr[stash.length > 4] ≤ 5 * (2 / 3)^4 = 80 / 81 < 1`).
+   probability bound (`Pr[stash.length > 8] ≤ 42 * (3 / 5)^8 = 275562 / 390625 < 1`).
 2. **Outer-boundary geometry check (`L = 2`, singleton root subtree):** evaluates
    `(subtreeLeaves T).card = 0` and `(outerBoundary T).card = 2`, matching `outerBoundary_card_le`
    with equality (`0 + 2 = 1 + 1`).
@@ -35,20 +35,20 @@ private def sampleOps : Fin 3 → ORAMOp 4 ℕ :=
 private def sampleMem : Fin 4 → ℕ :=
   fun a => a.val
 
-/-- Concrete 3-step witness on `L = 2, Z = 6, N = 4` verifying concrete read/write outputs
-and a non-trivial stash-overflow tail bound (`5 * (2 / 3 : ℝ) ^ 4 < 1`). -/
+/-- Concrete 3-step witness on `L = 2, Z = 5, N = 4` verifying concrete read/write outputs
+and a non-trivial stash-overflow tail bound (`42 * (3 / 5 : ℝ) ^ 8 < 1`). -/
 example :
-    (oramRun (some 6) (initPathORAMState (L := 2) 6 (fun a : Fin 4 => a) sampleMem)
+    (oramRun (some 5) (initPathORAMState (L := 2) 5 (fun a : Fin 4 => a) sampleMem)
       sampleOps ![2, 1, 3]).outputs = ![0, 42, 1] ∧
-    ((pathORAMRunDist (L := 2) (N := 4) 6 sampleMem sampleOps).toOuterMeasure
-      {st | st.stash.length > 4}).toReal < 1 := by
+    ((pathORAMRunDist (L := 2) (N := 4) 5 sampleMem sampleOps).toOuterMeasure
+      {st | st.stash.length > 8}).toReal < 1 := by
   refine ⟨?_, ?_⟩
-  · have hcor := pathORAM_correct (initPathORAMState_invariant (L := 2) 6
+  · have hcor := pathORAM_correct (initPathORAMState_invariant (L := 2) 5
       (fun a : Fin 4 => (a : Fin (2 ^ 2))) sampleMem) sampleOps ![2, 1, 3]
     rw [hcor.1]
     decide
-  · exact (pathORAM_stash_overflow_bound (L := 2) (N := 4) (Z := 6) (by norm_num) (by norm_num)
-      sampleMem sampleOps 4).trans_lt (by norm_num)
+  · exact (pathORAM_stash_overflow_bound (L := 2) (N := 4) (Z := 5) (by norm_num) (by norm_num)
+      sampleMem sampleOps 8).trans_lt (by norm_num)
 
 private def rootOnlySubtree (L : ℕ) : RootSubtree L where
   nodes := {rootNode L}
