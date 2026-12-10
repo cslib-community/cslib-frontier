@@ -29,6 +29,7 @@ register_result "expansion-operator-rank" where
     Cslib.Logic.PL.PC.ClusteredAxioms.expansionOperator_monomial_eq_self_of_isBoundaryAvoiding,
     Cslib.Logic.PL.PC.ClusteredAxioms.card_mul_pow_le_finrank,
     Cslib.Logic.PL.PC.ClusteredAxioms.card_le_of_forall_not_isBoundaryAvoiding,
+    Cslib.Logic.PL.PC.ClusteredAxioms.exists_connected_of_not_isBoundaryAvoiding,
     SimpleGraph.card_le_of_forall_connected_induce_mem,
     SimpleGraph.card_le_of_forall_connected_induce,
     SimpleGraph.exists_adj_of_connected_induce,

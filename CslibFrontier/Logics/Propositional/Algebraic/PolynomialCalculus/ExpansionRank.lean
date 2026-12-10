@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ExpansionReduction
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.ConnectedSetCount
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
@@ -140,6 +141,54 @@ theorem support_eq_empty_iff {s : ℝ} {A : Finset R} :
   by_contra hne
   exact h J (nonempty_iff_ne_empty.2 hne) hs hA
 
+omit [Fintype L] [DecidableEq L] [Fintype R] in
+open Classical in
+/-- Choosing one variable in each cluster of a set `A` of right vertices, each of at least `D`
+variables, gives at least `D ^ |A|` sets of variables with one variable in each cluster of `A`. -/
+private theorem pow_le_card_filter_image_eq [Fintype V] {D : ℕ} (hD : ∀ v, D ≤ #(C.vars v))
+    (A : Finset R) :
+    D ^ #A ≤ #({S : Finset V | S.image C.cluster = A ∧ Set.InjOn C.cluster S} :
+      Finset (Finset V)) := by
+  classical
+  have hcl {f : (v : R) → v ∈ A → V} (hf : f ∈ A.pi C.vars) (v : R) (hv : v ∈ A) :
+      C.cluster (f v hv) = v :=
+    mem_vars.1 (mem_pi.1 hf v hv)
+  have himage {f : (v : R) → v ∈ A → V} (hf : f ∈ A.pi C.vars) :
+      (A.attach.image fun v => f v.val v.property).image C.cluster = A := by
+    ext v
+    constructor
+    · intro hv
+      obtain ⟨i, hi, rfl⟩ := mem_image.1 hv
+      obtain ⟨⟨w, hw⟩, -, rfl⟩ := mem_image.1 hi
+      rw [hcl hf w hw]
+      exact hw
+    · intro hv
+      exact mem_image.2 ⟨f v hv, mem_image.2 ⟨⟨v, hv⟩, mem_attach _ _, rfl⟩, hcl hf v hv⟩
+  calc D ^ #A ≤ ∏ v ∈ A, #(C.vars v) := pow_card_le_prod _ _ _ fun v _ => hD v
+    _ = #(A.pi C.vars) := (card_pi _ _).symm
+    _ ≤ _ := by
+      refine card_le_card_of_injOn (fun f => A.attach.image fun v => f v.val v.property)
+        (fun f hf => ?_) fun f hf f' hf' h => ?_
+      · have hinj : Set.InjOn C.cluster (A.attach.image fun v => f v.val v.property : Set V) := by
+          intro i hi i' hi' h
+          obtain ⟨⟨w, hw⟩, -, rfl⟩ := mem_image.1 (mem_coe.1 hi)
+          obtain ⟨⟨w', hw'⟩, -, rfl⟩ := mem_image.1 (mem_coe.1 hi')
+          rw [hcl (mem_coe.1 hf) w hw, hcl (mem_coe.1 hf) w' hw'] at h
+          subst h
+          rfl
+        exact mem_coe.2 (mem_filter.2 ⟨mem_univ _, himage (mem_coe.1 hf), hinj⟩)
+      · funext v hv
+        have h' : (A.attach.image fun v => f v.val v.property) =
+            A.attach.image fun v => f' v.val v.property := h
+        have hmem : f v hv ∈ A.attach.image fun v => f' v.val v.property := by
+          rw [← h']
+          exact mem_image.2 ⟨⟨v, hv⟩, mem_attach _ _, rfl⟩
+        obtain ⟨⟨w, hw⟩, -, hw'⟩ := mem_image.1 hmem
+        have hwv : w = v := by
+          rw [← hcl (mem_coe.1 hf') w hw, ← hcl (mem_coe.1 hf) v hv, ← hw']
+        subst hwv
+        exact hw'.symm
+
 variable [Field 𝕜] [Fintype V] [DecidableEq V] (o : AdmissibleOrder V)
 
 /-- **Equation (13) for boundary-avoiding sets**: a standard monomial whose clusters lie in a
@@ -166,48 +215,10 @@ theorem card_mul_pow_le_finrank {s : ℝ} {K k D : ℕ} (hkK : k ≤ K) (hD : �
   -- the monomials with one variable in each cluster of a set of `𝒜`
   let 𝒮 : Finset (Finset V) := {S | S.image C.cluster ∈ 𝒜 ∧ Set.InjOn C.cluster S}
   have hfib (A : Finset R) (hA : A ∈ 𝒜) : D ^ k ≤ #{S ∈ 𝒮 | S.image C.cluster = A} := by
-    have hcl {f : (v : R) → v ∈ A → V} (hf : f ∈ A.pi C.vars) (v : R) (hv : v ∈ A) :
-        C.cluster (f v hv) = v :=
-      mem_vars.1 (mem_pi.1 hf v hv)
-    have himage {f : (v : R) → v ∈ A → V} (hf : f ∈ A.pi C.vars) :
-        (A.attach.image fun v => f v.val v.property).image C.cluster = A := by
-      ext v
-      constructor
-      · intro hv
-        obtain ⟨i, hi, rfl⟩ := mem_image.1 hv
-        obtain ⟨⟨w, hw⟩, -, rfl⟩ := mem_image.1 hi
-        rw [hcl hf w hw]
-        exact hw
-      · intro hv
-        exact mem_image.2 ⟨f v hv, mem_image.2 ⟨⟨v, hv⟩, mem_attach _ _, rfl⟩, hcl hf v hv⟩
-    calc D ^ k = D ^ #A := by rw [(h𝒜 A hA).1]
-      _ ≤ ∏ v ∈ A, #(C.vars v) := pow_card_le_prod _ _ _ fun v _ => hD v
-      _ = #(A.pi C.vars) := (card_pi _ _).symm
-      _ ≤ _ := by
-        refine card_le_card_of_injOn (fun f => A.attach.image fun v => f v.val v.property)
-          (fun f hf => ?_) fun f hf f' hf' h => ?_
-        · have hinj : Set.InjOn C.cluster (A.attach.image fun v => f v.val v.property : Set V) := by
-            intro i hi i' hi' h
-            obtain ⟨⟨w, hw⟩, -, rfl⟩ := mem_image.1 (mem_coe.1 hi)
-            obtain ⟨⟨w', hw'⟩, -, rfl⟩ := mem_image.1 (mem_coe.1 hi')
-            rw [hcl (mem_coe.1 hf) w hw, hcl (mem_coe.1 hf) w' hw'] at h
-            subst h
-            rfl
-          refine mem_coe.2 (mem_filter.2
-            ⟨mem_filter.2 ⟨mem_univ _, ?_, hinj⟩, himage (mem_coe.1 hf)⟩)
-          rw [himage (mem_coe.1 hf)]
-          exact hA
-        · funext v hv
-          have h' : (A.attach.image fun v => f v.val v.property) =
-              A.attach.image fun v => f' v.val v.property := h
-          have hmem : f v hv ∈ A.attach.image fun v => f' v.val v.property := by
-            rw [← h']
-            exact mem_image.2 ⟨⟨v, hv⟩, mem_attach _ _, rfl⟩
-          obtain ⟨⟨w, hw⟩, -, hw'⟩ := mem_image.1 hmem
-          have hwv : w = v := by
-            rw [← hcl (mem_coe.1 hf') w hw, ← hcl (mem_coe.1 hf) v hv, ← hw']
-          subst hwv
-          exact hw'.symm
+    rw [← (h𝒜 A hA).1]
+    refine (C.pow_le_card_filter_image_eq hD A).trans (card_le_card fun S hS => ?_)
+    obtain ⟨-, himage, hinj⟩ := mem_filter.1 hS
+    exact mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, himage ▸ hA, hinj⟩, himage⟩
   have hcard : #𝒜 * D ^ k ≤ #𝒮 := by
     rw [card_eq_sum_card_fiberwise (f := fun S => S.image C.cluster) (s := 𝒮) (t := 𝒜)
       fun S hS => (mem_filter.1 (mem_coe.1 hS)).2.1, ← smul_eq_mul, ← sum_const]
@@ -262,6 +273,66 @@ section Union
 
 variable [Fintype L] [DecidableEq L] [Fintype R] [DecidableEq R]
 
+omit [Fintype L] [DecidableEq L] in
+/-- **Connected witnesses** (proof of Theorem 5.4): a set that is not boundary-avoiding contains
+the boundary of a nonempty set of at most `s` left vertices that is connected in the left graph.
+A smallest such set is connected: a part with no neighbours in the rest has a smaller boundary,
+inside the boundary of the whole. -/
+theorem exists_connected_of_not_isBoundaryAvoiding [Finite L] {s : ℝ} {A : Finset R}
+    (hA : ¬C.IsBoundaryAvoiding s A) :
+    ∃ J : Finset L, J.Nonempty ∧ (#J : ℝ) ≤ s ∧ (C.leftGraph.induce (J : Set L)).Connected ∧
+      C.boundary J ⊆ A := by
+  classical
+  have := Fintype.ofFinite L
+  let 𝒲 : Finset (Finset L) := {J | J.Nonempty ∧ (#J : ℝ) ≤ s ∧ C.boundary J ⊆ A}
+  have h𝒲 : 𝒲.Nonempty := by
+    simp only [IsBoundaryAvoiding, not_forall, not_not] at hA
+    obtain ⟨J, hJ, hJs, hJA⟩ := hA
+    exact ⟨J, mem_filter.2 ⟨mem_univ _, hJ, hJs, hJA⟩⟩
+  obtain ⟨J, hJ, hmin⟩ := 𝒲.exists_min_image card h𝒲
+  obtain ⟨-, hJne, hJs, hJA⟩ := mem_filter.1 hJ
+  refine ⟨J, hJne, hJs, ?_, hJA⟩
+  refine C.leftGraph.connected_induce_of_forall_exists_adj hJne fun P hPJ hP hPne => ?_
+  by_contra! hno
+  have hsub : C.boundary P ⊆ C.boundary J := by
+    intro v hv
+    obtain ⟨w, hwP, hwv, huniq⟩ := mem_boundary.1 hv
+    refine mem_boundary.2 ⟨w, hPJ hwP, hwv, fun w' hw' hw'v => ?_⟩
+    by_cases hw'P : w' ∈ P
+    · exact huniq w' hw'P hw'v
+    · exact absurd ((C.leftGraph_adj).2 ⟨fun h : w = w' => hw'P (h ▸ hwP), v, adj_iff.1 hwv,
+        adj_iff.1 hw'v⟩) (hno w hwP w' hw' hw'P)
+  have hlt : #P < #J := card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨hPJ, hPne⟩)
+  have hPs : (#P : ℝ) ≤ s := le_trans (by exact_mod_cast card_le_card hPJ) hJs
+  have := hmin P (mem_filter.2 ⟨mem_univ _, hP, hPs, hsub.trans hJA⟩)
+  omega
+
+omit [Fintype L] [DecidableEq L] in
+/-- On an `(s, c)`-boundary expander, the boundary of a set `J` of at most `s` left vertices lies in
+at most `C(n, k) ((k / n) ^ c) ^ |J|` of the `k`-sets of right vertices. -/
+private theorem card_filter_boundary_subset_le {s c : ℝ} (hexp : C.IsBoundaryExpander s c)
+    {k : ℕ} (hk : 1 ≤ k) (hkn : k ≤ Fintype.card R) {J : Finset L} (hJs : (#J : ℝ) ≤ s) :
+    (#({A ∈ powersetCard k univ | C.boundary J ⊆ A} : Finset (Finset R)) : ℝ) ≤
+      (Fintype.card R).choose k * (((k : ℝ) / Fintype.card R) ^ c) ^ #J := by
+  have hn : 0 < Fintype.card R := by omega
+  have hp0 : (0 : ℝ) < k / Fintype.card R := by
+    have : (0 : ℝ) < k := by exact_mod_cast hk
+    positivity
+  have hp1 : (k : ℝ) / Fintype.card R ≤ 1 :=
+    div_le_one_of_le₀ (by exact_mod_cast hkn) (by positivity)
+  have hcb : c * #J ≤ #(C.boundary J) := hexp J hJs
+  by_cases hb : #(C.boundary J) ≤ k
+  · have hpow : ((k : ℝ) / Fintype.card R) ^ #(C.boundary J) ≤
+        (((k : ℝ) / Fintype.card R) ^ c) ^ #J := by
+      rw [← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_mul hp0.le]
+      exact Real.rpow_le_rpow_of_exponent_ge hp0 hp1 hcb
+    rw [card_powersetCard_filter_subset (subset_univ _) hb, card_univ]
+    exact (choose_sub_le hb hkn hn).trans
+      (mul_le_mul_of_nonneg_left hpow (Nat.cast_nonneg _))
+  · rw [filter_eq_empty_iff.2 fun A hA hsub =>
+        hb ((card_le_card hsub).trans (mem_powersetCard.1 hA).2.le), card_empty, Nat.cast_zero]
+    exact mul_nonneg (Nat.cast_nonneg _) (pow_nonneg (Real.rpow_nonneg hp0.le c) _)
+
 /-- **The union bound** (proof of Theorem 5.4). Let `κ` bound the degrees of the left graph, let
 `1 ≤ k ≤ n` and `p = k / n`, and suppose `4 κ p ^ c < 1`. Then at most
 `m p ^ c / (1 - 4 κ p ^ c) C(n, k)` of the `k`-sets of right vertices are not boundary-avoiding. -/
@@ -276,62 +347,26 @@ theorem card_le_of_forall_not_isBoundaryAvoiding {s c : ℝ} (hexp : C.IsBoundar
   have hp0 : (0 : ℝ) < k / Fintype.card R := by
     have : (0 : ℝ) < k := by exact_mod_cast hk
     positivity
-  have hp1 : (k : ℝ) / Fintype.card R ≤ 1 :=
-    div_le_one_of_le₀ (by exact_mod_cast hkn) (by positivity)
   set n := Fintype.card R
   set m := Fintype.card L
   set p : ℝ := k / n with hp_def
   set q : ℝ := p ^ c with hq_def
   have hq0 : 0 ≤ q := Real.rpow_nonneg hp0.le c
-  clear_value p q
   -- the nonempty sets of at most `s` left vertices that are connected in the left graph
   let 𝒥 : Finset (Finset L) :=
     {J | J.Nonempty ∧ (#J : ℝ) ≤ s ∧ (C.leftGraph.induce (J : Set L)).Connected}
   -- every set of `𝒜` contains the boundary of a set of `𝒥`
   have hcover : 𝒜 ⊆ 𝒥.biUnion fun J => {A ∈ powersetCard k univ | C.boundary J ⊆ A} := by
     intro A hA
-    obtain ⟨hAk, hbad⟩ := h𝒜 A hA
-    let 𝒲 : Finset (Finset L) := {J | J.Nonempty ∧ (#J : ℝ) ≤ s ∧ C.boundary J ⊆ A}
-    have h𝒲 : 𝒲.Nonempty := by
-      simp only [IsBoundaryAvoiding, not_forall, not_not] at hbad
-      obtain ⟨J, hJ, hJs, hJA⟩ := hbad
-      exact ⟨J, mem_filter.2 ⟨mem_univ _, hJ, hJs, hJA⟩⟩
-    obtain ⟨J, hJ, hmin⟩ := 𝒲.exists_min_image card h𝒲
-    obtain ⟨-, hJne, hJs, hJA⟩ := mem_filter.1 hJ
-    refine mem_biUnion.2 ⟨J, mem_filter.2 ⟨mem_univ _, hJne, hJs, ?_⟩,
-      mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, hAk⟩, hJA⟩⟩
-    -- a smallest such set is connected: a part without neighbours in the rest has a smaller
-    -- boundary inside `A`
-    refine C.leftGraph.connected_induce_of_forall_exists_adj hJne fun P hPJ hP hPne => ?_
-    by_contra! hno
-    have hsub : C.boundary P ⊆ C.boundary J := by
-      intro v hv
-      obtain ⟨w, hwP, hwv, huniq⟩ := mem_boundary.1 hv
-      refine mem_boundary.2 ⟨w, hPJ hwP, hwv, fun w' hw' hw'v => ?_⟩
-      by_cases hw'P : w' ∈ P
-      · exact huniq w' hw'P hw'v
-      · exact absurd ((C.leftGraph_adj).2 ⟨fun h : w = w' => hw'P (h ▸ hwP), v, adj_iff.1 hwv,
-          adj_iff.1 hw'v⟩) (hno w hwP w' hw' hw'P)
-    have hlt : #P < #J := card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨hPJ, hPne⟩)
-    have hPs : (#P : ℝ) ≤ s := le_trans (by exact_mod_cast card_le_card hPJ) hJs
-    have := hmin P (mem_filter.2 ⟨mem_univ _, hP, hPs, hsub.trans hJA⟩)
-    omega
+    obtain ⟨J, hJne, hJs, hJc, hJA⟩ := C.exists_connected_of_not_isBoundaryAvoiding (h𝒜 A hA).2
+    exact mem_biUnion.2 ⟨J, mem_filter.2 ⟨mem_univ _, hJne, hJs, hJc⟩,
+      mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, (h𝒜 A hA).1⟩, hJA⟩⟩
   -- the `k`-sets that contain the boundary of a set `J` of `𝒥`
   have hterm (J : Finset L) (hJ : J ∈ 𝒥) :
       (#({A ∈ powersetCard k univ | C.boundary J ⊆ A} : Finset (Finset R)) : ℝ) ≤
         n.choose k * q ^ #J := by
-    have hcb : c * #J ≤ #(C.boundary J) := hexp J (mem_filter.1 hJ).2.2.1
-    by_cases hb : #(C.boundary J) ≤ k
-    · have hpow : p ^ #(C.boundary J) ≤ q ^ #J := by
-        rw [← Real.rpow_natCast, hq_def, ← Real.rpow_natCast, ← Real.rpow_mul hp0.le]
-        exact Real.rpow_le_rpow_of_exponent_ge hp0 hp1 hcb
-      rw [card_powersetCard_filter_subset (subset_univ _) hb, card_univ]
-      calc ((n - #(C.boundary J)).choose (k - #(C.boundary J)) : ℝ)
-          ≤ n.choose k * p ^ #(C.boundary J) := by rw [hp_def]; exact choose_sub_le hb hkn hn
-        _ ≤ n.choose k * q ^ #J := mul_le_mul_of_nonneg_left hpow (Nat.cast_nonneg _)
-    · rw [filter_eq_empty_iff.2 fun A hA hsub =>
-          hb ((card_le_card hsub).trans (mem_powersetCard.1 hA).2.le), card_empty, Nat.cast_zero]
-      exact mul_nonneg (Nat.cast_nonneg _) (pow_nonneg hq0 _)
+    rw [hq_def, hp_def]
+    exact C.card_filter_boundary_subset_le hexp hk hkn (mem_filter.1 hJ).2.2.1
   -- the connected sets of each size
   have hfib (i : ℕ) : (#({J ∈ 𝒥 | #J = i + 1} : Finset (Finset L)) : ℝ) ≤ m * (4 * κ) ^ i := by
     have h := C.leftGraph.card_le_of_forall_connected_induce hκ (Nat.le_add_left 1 i)
