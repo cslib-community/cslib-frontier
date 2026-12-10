@@ -256,13 +256,18 @@ private theorem compiled_affine_typed_constraint_degrees :
   rw [hroots] at haddress
   exact ⟨constraint, hrename, haddress, hanswer⟩
 
+-- The slopes still have nonzero residues modulo the reducible polynomial X².
+example (i : Fin 18) :
+    AdjoinRoot.mk (polyOfBits [false, false, true])
+      (polyOfBits (wrappedDeBruijnAffineSlot [true] 0 i).scale) ≠ 0 :=
+  mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero [true] [false, false] 0 i (by decide)
+
 open Cslib.Probability in
 open scoped ENNReal in
 -- On a two-layer graph with a nonzero alphabet symbol, the constant predicate can either give
 -- an accepting oracle or force positive rejection probability against every oracle.
 private theorem compiled_affine_verifier_constant_predicate (accept : Bool) :
     let clockTail := [true]
-    let _ : Fact (Irreducible (polyOfBits (clockTail ++ [true]))) := ⟨clockIrreducible⟩
     let g : (AdjoinRoot (polyOfBits (clockTail ++ [true])))ˣ := 1
     let alphabet := [[true]]
     let input := wrappedDeBruijnCompiledAffineInput clockTail 0 (orderOf g) alphabet
@@ -274,7 +279,7 @@ private theorem compiled_affine_verifier_constant_predicate (accept : Bool) :
       ProbComp.eval (verifier.run (fun x => pure (reply x))) = PMF.pure true) ∧
     (accept = false → ∀ reply : Reply,
       0 < (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
-  intro clockTail clockIrred g alphabet input verifier Reply
+  intro clockTail g alphabet input verifier Reply
   have hclock : orderOf g + 1 = 2 ^ clockTail.length := by
     rw [show orderOf g = 1 from orderOf_one]
     decide

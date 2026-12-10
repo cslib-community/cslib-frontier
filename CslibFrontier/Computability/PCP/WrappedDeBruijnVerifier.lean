@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 import CslibFrontier.Computability.PCP.AffineConstraintComposition
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
+import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomial
 import Mathlib.Data.List.GetD
 
 /-!
@@ -78,9 +79,9 @@ private theorem eval_rootWords_iff_affineConstraintEval (p : BinaryAffineVerifie
 verifier accepts with probability one. If the coloring instance is unsatisfiable, every
 oracle is rejected with the paired Reed–Solomon lower bound. This uses the supplied
 full-order clock, the decoded distinct alphabet, and the eighteen affine slots of the
-compiler. -/
+compiler. Full order makes the two tagged vertex copies fill the packed root domain,
+so completeness uses the coloring interpolation on the vertex set. -/
 theorem wrappedDeBruijnCompiledAffineVerifier_correct {clockTail : List Bool}
-    [Fact (Irreducible (polyOfBits (clockTail ++ [true])))]
     (g : (AdjoinRoot (polyOfBits (clockTail ++ [true])))ˣ)
     (hg : (g : AdjoinRoot (polyOfBits (clockTail ++ [true]))) =
       AdjoinRoot.root (polyOfBits (clockTail ++ [true])))
@@ -106,6 +107,19 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {clockTail : List Bool}
         bound ≤ (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
   classical
   intro input q symbol I verifier Reply bound hdistinct
+  let _ : Fact (Irreducible (polyOfBits (clockTail ++ [true]))) := ⟨by
+    have : Finite (AdjoinRoot (polyOfBits (clockTail ++ [true]))) :=
+      Nat.finite_of_card_ne_zero (by
+        rw [natCard_adjoinRoot_append_true]
+        positivity)
+    have hpos := orderOf_pos g
+    apply irreducible_of_orderOf_root
+    · rw [natDegree_polyOfBits_append_true]
+      refine Nat.pos_of_ne_zero fun hzero => ?_
+      simp only [hzero, pow_zero] at horder
+      omega
+    · rw [← hg, orderOf_units, ZMod.card, natDegree_polyOfBits_append_true]
+      omega⟩
   let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
     clockTail k (orderOf g) alphabet accepts 0 0⟩
   let base := wrappedDeBruijnAffineInput clockTail k alphabet.length [] 0 0
@@ -172,10 +186,9 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {clockTail : List Bool}
       hlast' hanswer (hcard.symm ▸ hlabel) (hcard.symm ▸ hquotient)
       ((eval_rootWords_iff_affineConstraintEval input constraint hrename p.eval).mp hzero)
   · intro hs reply
-    have hw : 2 ≤ input.modulusTail.length := by omega
     refine binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge
-      (fun _ : Unit => input) (fun _ => alphabet.length) () hw hmod constraint hrename hnodup
-      reply hscale hlast' hanswer (hcard.symm ▸ hfield) ?_
+      (fun _ : Unit => input) (fun _ => alphabet.length) () (by omega) hmod constraint hrename
+      hnodup reply hscale hlast' hanswer (hcard.symm ▸ hfield) ?_
     intro p _
     by_contra! hzero
     obtain ⟨color, hcolor⟩ := (hstrong p.eval).mp
