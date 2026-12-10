@@ -7,12 +7,12 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Exec
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.NumericBounds
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Producer
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Program
 import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Readback
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Producer
 import CslibFrontier.Computability.WordRAM.Admission
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Foundations.Data.List.GetD

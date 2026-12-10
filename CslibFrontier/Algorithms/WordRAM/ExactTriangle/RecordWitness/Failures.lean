@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ExactTriangle.Witnesses
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Producer
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
 public import Mathlib.Data.Nat.Count
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Detection
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Exec
