@@ -97,11 +97,8 @@ theorem disjointBlockRobust_symmHardForm (n : ℕ) :
 
 universe v
 
-private theorem zmod_two_mul_self (z : ZMod 2) : z * z = z := by
-  decide +revert
-
-private theorem zmod_two_add_self (z : ZMod 2) : z + z = 0 := by
-  decide +revert
+private theorem zmod_two_mul_self (z : ZMod 2) : z * z = z := by decide +revert
+private theorem zmod_two_add_self (z : ZMod 2) : z + z = 0 := by decide +revert
 
 private def sliceEquiv {n : ℕ} (O : Set (Fin n)) [DecidablePred (· ∈ O)] :
     (Fin n → Bool) ≃ (O → Bool) × (↥Oᶜ → Bool) where
@@ -214,8 +211,8 @@ private theorem correlation_mul_card_slice {n : ℕ} (S T : Set (Fin n → Bool)
           Fintype.card (↥Oᶜ → Bool) :=
     (correlation_mul_card_eq_sum {y | e.symm (a, y) ∈ S} {y | e.symm (a, y) ∈ T}).symm
   simp_rw [hslice] at htot
-  rw [← Finset.sum_mul, hcard] at htot
-  nlinarith
+  rw [← Finset.sum_mul, hcard, ← mul_assoc] at htot
+  exact mul_right_cancel₀ hY.ne' htot
 
 /-- **Correlation across a circuit node cut.** For any node cut `A ⊆ Compiler.Node c`, let `L` and
 `R'` be the reachable inputs whose consumer supports lie wholly in `A` and wholly in `Aᶜ`, and let
@@ -481,13 +478,12 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
     have hhalf_lb : (n : ℝ) / 2 - 1 / 2 ≤ ((n / 2 : ℕ) : ℝ) := by
       cast_linarith only [show n ≤ 2 * (n / 2) + 1 by omega]
     have hm_lb : θ * n - 1 / 2 ≤ (m_un : ℝ) := by
-      have hθn : θ * n ≤ (n : ℝ) / 2 := by
-        have := mul_le_mul_of_nonneg_right hθ_half hn0
-        linarith
-      dsimp only [m_un]
-      rcases min_choice d_un (n / 2) with hmin | hmin <;> rw [hmin] <;> linarith
-    have hμ_le_θ : μ ≤ θ := min_le_left _ _
-    nlinarith
+      have hθn : θ * n ≤ (n : ℝ) / 2 := by linarith only [mul_le_mul_of_nonneg_right hθ_half hn0]
+      rcases min_choice d_un (n / 2) with hmin | hmin <;> rw [show m_un = _ from hmin]
+      · linarith only [hd]
+      · linarith only [hθn, hhalf_lb]
+    have hμn_le : μ * n ≤ θ * n := mul_le_mul_of_nonneg_right (min_le_left _ _) hn0
+    linarith only [hm_lb, htn', hconst_n, hμn_le]
   · -- Case 2: few unreachable inputs; apply the two-coloring margin on `Node c`.
     push Not at hd
     obtain ⟨A, hLA, hRA, hGA⟩ := Compiler.exists_node_cut_margin c hfan
@@ -519,15 +515,13 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
       rw [← (Compiler.ActiveSignal.equiv c).symm.sum_comp (fun w => (Compiler.support c w).ncard),
         Fintype.sum_sum_type] at hnat
       exact_mod_cast hnat
-    have hcard_Rin : (Fintype.card {i : Fin n // Compiler.Reach c (.input i)} : ℝ) =
-        R_in.ncard := by
-      rw [← Nat.card_eq_fintype_card]
-      exact_mod_cast (Nat.card_coe_set_eq R_in)
-    have hcard_G : (Fintype.card (Compiler.InnerGate c) : ℝ) =
-        Nat.card (Compiler.InnerGate c) := by
+    have hcard_Rin :
+        (Fintype.card {i : Fin n // Compiler.Reach c (.input i)} : ℝ) = R_in.ncard := by
+      rw [← Nat.card_eq_fintype_card]; exact_mod_cast Nat.card_coe_set_eq R_in
+    have hcard_G : (Fintype.card (Compiler.InnerGate c) : ℝ) = Nat.card (Compiler.InnerGate c) := by
       rw [Nat.card_eq_fintype_card]
-    have hG_le_s : (Nat.card (Compiler.InnerGate c) : ℝ) ≤ c.innerSize := by
-      exact_mod_cast Compiler.card_innerGate_le (c := c)
+    have hG_le_s : (Nat.card (Compiler.InnerGate c) : ℝ) ≤ c.innerSize :=
+      Nat.cast_le.mpr (Compiler.card_innerGate_le (c := c))
     have hpos2 : (0 : ℝ) < (2 : ℝ) ^ k₀ := by positivity
     have hexp_diff :
         ((k₀ + 1 : ℝ) * R_in.ncard - D_r * Nat.card (Compiler.InnerGate c) - 1) / (2 : ℝ) ^ k₀ ≤
@@ -552,7 +546,7 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
       rw [hsum_in]
       field_simp
       dsimp only [D_r]
-      linarith [htot_supp]
+      linarith only [htot_supp]
     -- Bound the numerator using `d_un < θ * n` and `s ≤ (Q_c - ε) * n`.
     have hnum_lb : μ₀ * n - 1 / (2 : ℝ) ^ k₀ ≤
         ((k₀ + 1 : ℝ) * R_in.ncard - D_r * Nat.card (Compiler.InnerGate c) - 1) / (2 : ℝ) ^ k₀ := by
@@ -563,7 +557,7 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
         have h2 := mul_le_mul_of_nonneg_left h1 (by positivity : (0 : ℝ) ≤ k₀ + 1)
         have hcancel : (k₀ + 1 : ℝ) * (D_r * ε / (2 * (k₀ + 1 : ℝ)) * n) = (D_r * ε / 2) * n := by
           field_simp
-        linarith
+        linarith only [h2, hcancel]
       have hs_prod : D_r * Nat.card (Compiler.InnerGate c) ≤ (k₀ + 1 : ℝ) * n - D_r * ε * n := by
         have h2 := mul_le_mul_of_nonneg_left (hG_le_s.trans hsize) hDr_pos.le
         rwa [show D_r * ((Q_c - ε) * n) = D_r * Q_c * n - D_r * ε * n by ring, hDr_Qc] at h2
@@ -573,11 +567,11 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
       rw [hdiv_eq]
       refine div_le_div_of_nonneg_right ?_ hpos2.le
       have hRin_eq : (k₀ + 1 : ℝ) * R_in.ncard = (k₀ + 1 : ℝ) * n - (k₀ + 1 : ℝ) * d_un := by
-        linarith [congrArg ((k₀ + 1 : ℝ) * ·) hcompl_in]
-      linarith
+        linarith only [congrArg ((k₀ + 1 : ℝ) * ·) hcompl_in]
+      linarith only [hRin_eq, hd_prod, hs_prod]
     -- Bound the `O(√n)` deviation term.
     have herr_ub : 2 * ((r + 1 : ℝ) * √(3 * (Nat.card (Compiler.Node c) : ℝ))) ≤ (μ / 8) * n := by
-      have hs_qc : (c.innerSize : ℝ) ≤ Q_c * n := by linarith [mul_nonneg hε.le hn0]
+      have hs_qc : (c.innerSize : ℝ) ≤ Q_c * n := by linarith only [hsize, mul_nonneg hε.le hn0]
       have hnode_le : (Nat.card (Compiler.Node c) : ℝ) ≤ (Q_c + 1) * n := by
         cast_linarith only [Compiler.card_node_le c, hs_qc, hn1]
       calc 2 * ((r + 1 : ℝ) * √(3 * (Nat.card (Compiler.Node c) : ℝ)))
@@ -589,8 +583,8 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
         μ₀ * n - 1 / (2 : ℝ) ^ k₀ - (μ / 8) * n ≤
           (min L.ncard R'.ncard : ℝ) - G_cut.ncard := by
       rcases min_choice (L.ncard : ℝ) (R'.ncard : ℝ) with hm | hm <;> rw [hm]
-      · linarith [hLA, hGA, hexp_diff, hnum_lb, herr_ub]
-      · linarith [hRA, hGA, hexp_diff, hnum_lb, herr_ub]
+      · linarith only [hLA, hGA, hexp_diff, hnum_lb, herr_ub]
+      · linarith only [hRA, hGA, hexp_diff, hnum_lb, herr_ub]
     have hrank_lb : min L.ncard R'.ncard ≤ (Q n + (Q n)ᵀ).blockRank L R' + t n :=
       hQn.min_le hLR_disj
     have hcorr_cut := sq_correlation_quadForm_mul_le_of_node_cut I Acc c (Q n) A
@@ -601,7 +595,7 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
       (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2)) (by positivity)
     have hμn_le : μ * n ≤ μ₀ * n := mul_le_mul_of_nonneg_right (min_le_right _ _) hn0
     dsimp only [L, R', G_cut] at hmin_LR
-    linarith
+    linarith only [hmin_LR, hpow2_le, hμn_le, htn', hconst_n]
 
 /-- The deficiency `2 ⌊√n⌋ + 1` of `symmHardForm` is `o(n)`. -/
 theorem isLittleO_sqrt_deficiency :
@@ -641,29 +635,18 @@ theorem exists_mul_two_pow_le_and_logb_sub_logb_le {r : ℕ} (hr : 4 ≤ r) :
     omega
   set k₀ := Nat.log 2 (r / ℓ)
   have hk₀1 : 1 ≤ k₀ := Nat.le_log_of_pow_le one_lt_two hdiv_ge2
-  have hk₀_le_r : 2 ^ k₀ * ℓ ≤ r := by
-    have h := Nat.pow_log_le_self 2 (show r / ℓ ≠ 0 by omega)
-    exact (Nat.mul_le_mul_right ℓ h).trans (Nat.div_mul_le_self r ℓ)
-  have hr_lt_succ : r < 2 ^ (k₀ + 1) * ℓ := by
-    have h : r / ℓ < 2 ^ (k₀ + 1) := by
-      simpa [k₀, Nat.succ_eq_add_one] using Nat.lt_pow_succ_log_self (b := 2) (by decide) (r / ℓ)
-    have hdiv := Nat.div_add_mod r ℓ
-    have hmod : r % ℓ < ℓ := Nat.mod_lt r (by omega)
-    nlinarith
-  have hk₀_le_ℓ : k₀ ≤ ℓ := by
-    by_contra hgt
-    push Not at hgt
-    have : r < 2 ^ k₀ * ℓ := by
-      have h : r < 2 ^ (ℓ + 1) := by
-        simpa [ℓ, Nat.succ_eq_add_one] using Nat.lt_pow_succ_log_self (b := 2) (by decide) r
-      have h2 : 2 ^ (ℓ + 1) ≤ 2 ^ k₀ := Nat.pow_le_pow_right (by decide) hgt
-      nlinarith
-    omega
+  have hk₀_le_r : 2 ^ k₀ * ℓ ≤ r :=
+    (Nat.mul_le_mul_right ℓ (Nat.pow_log_le_self 2 (by omega))).trans (Nat.div_mul_le_self r ℓ)
+  have hr_lt_succ : r < 2 ^ (k₀ + 1) * ℓ :=
+    (mul_comm ℓ _ ▸ Nat.lt_mul_div_succ r (by omega : 0 < ℓ)).trans_le
+      (Nat.mul_le_mul_right ℓ (by
+        simpa [k₀, Nat.succ_eq_add_one] using
+          Nat.lt_pow_succ_log_self (b := 2) (by decide) (r / ℓ)))
+  have hk₀_le_ℓ : k₀ ≤ ℓ := Nat.log_mono_right (Nat.div_le_self r ℓ)
   have hk₀_pow : k₀ * 2 ^ k₀ ≤ r :=
     (Nat.mul_le_mul_right _ hk₀_le_ℓ).trans ((mul_comm _ _).trans_le hk₀_le_r)
-  have hℓ_le_log : (ℓ : ℝ) ≤ Real.logb 2 r := by
-    rw [← Real.logb_two_pow ℓ]
-    exact Real.logb_le_logb_of_le (by norm_num) (by positivity) (by exact_mod_cast hpow_ℓ)
+  have hℓ_le_log : (ℓ : ℝ) ≤ Real.logb 2 r := Real.logb_two_pow ℓ ▸
+    Real.logb_le_logb_of_le (by norm_num) (by positivity) (by exact_mod_cast hpow_ℓ)
   have hlog_r_le : Real.logb 2 r ≤ (k₀ : ℝ) + 1 + Real.logb 2 ℓ := by
     have hr_le_real : (r : ℝ) ≤ (2 : ℝ) ^ (k₀ + 1) * ℓ := by exact_mod_cast hr_lt_succ.le
     calc Real.logb 2 r

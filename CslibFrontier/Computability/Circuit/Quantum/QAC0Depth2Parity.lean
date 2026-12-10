@@ -2288,7 +2288,8 @@ private lemma lhsV0_inner_lhsV1 {n a : ℕ} (C : Depth2QAC (n + 1 + a)) (y : Fin
     fun q _ => gate1_unit_vec (C.w1 q) _, Complex.ofReal_one,
     Complex.ofReal_sub, Complex.ofReal_one, Complex.ofReal_mul, Complex.ofReal_ofNat,
     sub_eq_add_neg]
-  congr 1; unfold lhsDelta
+  refine congrArg ((1 : ℂ) + ·) ?_
+  unfold lhsDelta
   by_cases hS1 : S₁ ∈ C.l1.blocks
   · rw [ite_eq_left hS1]; simp only [hS1, true_and]
     rw [sum_ite_all_true]; dsimp only
@@ -2649,16 +2650,11 @@ private lemma fanout_case1_contradiction {n a : ℕ} (hn : 3 ≤ n) (C : Depth2Q
       have hrest : (∏ q ∈ (S₁'.erase (inWire (a := a) i₁)).erase (inWire (a := a) i₂),
           ‖gate1Entry (C.w1 q) true (parityInput n a yStar false q)‖ ^ 2) ≤ 1 :=
         Finset.prod_le_one₀ (fun _ _ => sq_nonneg _) fun q _ => gate1_norm_sq_le_one _ _ _
-      have hrest0 : 0 ≤ ∏ q ∈ (S₁'.erase (inWire (a := a) i₁)).erase (inWire (a := a) i₂),
-          ‖gate1Entry (C.w1 q) true (parityInput n a yStar false q)‖ ^ 2 :=
-        Finset.prod_nonneg fun _ _ => sq_nonneg _
       have h12 : ‖gate1Entry (C.w1 (inWire (a := a) i₁)) true (yStar i₁)‖ ^ 2 *
-          ‖gate1Entry (C.w1 (inWire (a := a) i₂)) true (yStar i₂)‖ ^ 2 ≤ (4 : ℝ)⁻¹ := by
-        nlinarith [hp_le i₁, hp_le i₂,
-          sq_nonneg ‖gate1Entry (C.w1 (inWire (a := a) i₁)) true (yStar i₁)‖,
-          sq_nonneg ‖gate1Entry (C.w1 (inWire (a := a) i₂)) true (yStar i₂)‖]
-      nlinarith [mul_nonneg (sq_nonneg ‖gate1Entry (C.w1 (inWire (a := a) i₁)) true (yStar i₁)‖)
-        (sq_nonneg ‖gate1Entry (C.w1 (inWire (a := a) i₂)) true (yStar i₂)‖)]
+          ‖gate1Entry (C.w1 (inWire (a := a) i₂)) true (yStar i₂)‖ ^ 2 ≤ (4 : ℝ)⁻¹ :=
+        (mul_le_mul (hp_le i₁) (hp_le i₂) (sq_nonneg _) (by norm_num)).trans (by norm_num)
+      rw [← mul_assoc]
+      exact (mul_le_of_le_one_right (mul_nonneg (sq_nonneg _) (sq_nonneg _)) hrest).trans h12
     · norm_num
   obtain ⟨zOut, hzOut⟩ := phiOut_exists_ne_zero C yStar
   have hpos := case1_lhs_pos C yStar hdelta_le zOut hzOut
@@ -2867,7 +2863,7 @@ private lemma case2_diff_le_abs_PS1 {n a : ℕ} (C : Depth2QAC (n + 1 + a))
       ‖gate1Entry (C.w1 (ctrlWire n a)) true (!bStar)‖ ^ 2| ≤ 1 := by
     rw [abs_le]
     constructor <;>
-      nlinarith [sq_nonneg ‖gate1Entry (C.w1 (ctrlWire n a)) false bStar‖,
+      linarith only [h1, h2, sq_nonneg ‖gate1Entry (C.w1 (ctrlWire n a)) false bStar‖,
         sq_nonneg ‖gate1Entry (C.w1 (ctrlWire n a)) true bStar‖,
         sq_nonneg ‖gate1Entry (C.w1 (ctrlWire n a)) false (!bStar)‖,
         sq_nonneg ‖gate1Entry (C.w1 (ctrlWire n a)) true (!bStar)‖]

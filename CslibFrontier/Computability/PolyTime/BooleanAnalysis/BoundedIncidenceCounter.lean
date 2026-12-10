@@ -104,18 +104,24 @@ private theorem chooseBeta_le_succ_of_le_mul_clog_pow {n' b w β C_inc : ℕ}
   obtain ⟨h1, _, _, hmin⟩ := ParameterCheck.chooseBeta_spec (b := b) (w := w) hlam2
   exact ⟨h1, by_contra fun hgt => hmin (β + 1) (Nat.succ_pos β) (Nat.lt_of_not_ge hgt) ⟨hb', hw'⟩⟩
 
-private theorem step_prefactor_le {rQ Q r S M G L : ℕ} (hrQ : rQ ≤ L) (hQ : Q ≤ L) (hr2 : 2 ≤ r)
+private theorem step_prefactor_le {rQ Q r S M G L : ℕ} (hrQ : rQ ≤ L) (hQ : Q ≤ L)
     (hrL : r ≤ L) (hS : 1 ≤ S) (hM : 1 ≤ M) (hG : 1 ≤ G) :
     (rQ + 1) + (Q + 1) * (S + 1) * (M + 1) * (r * (G + 1) + 1) ≤
       64 * (L + 1) ^ 3 * (S * M * G) := by
-  have hGp1 : r * (G + 1) + 1 ≤ 4 * (L + 1) * G := by nlinarith
-  have hprod4 : (Q + 1) * (S + 1) * (M + 1) * (r * (G + 1) + 1) ≤
-      16 * (L + 1) ^ 2 * (S * M * G) :=
-    (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul (by omega : Q + 1 ≤ L + 1)
-      (by omega : S + 1 ≤ 2 * S)) (by omega : M + 1 ≤ 2 * M)) hGp1).trans_eq (by ring)
-  nlinarith [Nat.mul_pos (Nat.mul_pos hS hM) hG,
-    Nat.le_self_pow (by norm_num : 3 ≠ 0) (L + 1),
-    Nat.pow_le_pow_right (Nat.succ_pos L) (by omega : 2 ≤ 3)]
+  have hGp1 : r * (G + 1) + 1 ≤ 4 * (L + 1) * G :=
+    (Nat.add_le_add (Nat.mul_le_mul (by omega : r ≤ L + 1) (by omega : G + 1 ≤ 2 * G))
+      (Nat.mul_pos (Nat.mul_pos two_pos (by omega : 0 < L + 1)) hG)).trans_eq (by ring)
+  have hprod : (Q + 1) * (S + 1) * (M + 1) * (r * (G + 1) + 1) ≤
+      16 * (L + 1) ^ 3 * (S * M * G) :=
+    ((Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul (by omega : Q + 1 ≤ L + 1)
+      (by omega : S + 1 ≤ 2 * S)) (by omega : M + 1 ≤ 2 * M)) hGp1).trans_eq (by ring)).trans
+      (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 16
+        (Nat.pow_le_pow_right (by omega : 0 < L + 1) (by decide : 2 ≤ 3))))
+  have h1 : rQ + 1 ≤ (L + 1) ^ 3 * (S * M * G) :=
+    ((by omega : rQ + 1 ≤ L + 1).trans (Nat.le_self_pow (by decide) _)).trans
+      (Nat.le_mul_of_pos_right _ (Nat.mul_pos (Nat.mul_pos hS hM) hG))
+  exact ((Nat.add_le_add h1 hprod).trans_eq (by ring : _ = 17 * ((L + 1) ^ 3 * (S * M * G)))).trans
+    ((Nat.mul_le_mul_right _ (by decide : 17 ≤ 64)).trans_eq (by ring))
 
 private theorem nat_pow_le_exp_of_le {b e : ℕ} {r u : ℝ}
     (hb : 1 ≤ (b : ℝ)) (he : (e : ℝ) ≤ r) (hu : Real.log b * r ≤ u) :
@@ -146,17 +152,22 @@ private theorem threeTerm_product_le_two_pow {β β' n' b w a q c_meas d_max c_d
   have hM : (((2 * D + 1) ^ c_meas : ℕ) : ℝ) ≤ Real.exp
       (((c_deg : ℝ) + 4) * (n' : ℝ) * (ReplacementParams.tau n' * Real.log (2 * D + 1))) := by
     refine nat_pow_le_exp_of_le (by cast_linarith) hc_meas ?_
-    cast_nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) n')
-      (mul_nonneg hF.tau_pos.le
-        (Real.log_nonneg (le_add_of_nonneg_left (mul_nonneg zero_le_two (Nat.cast_nonneg D)))))]
+    have hfac : 0 ≤ (n' : ℝ) * (ReplacementParams.tau n' * Real.log (2 * (D : ℝ) + 1)) :=
+      mul_nonneg (Nat.cast_nonneg _) (mul_nonneg hF.tau_pos.le
+        (Real.log_nonneg (le_add_of_nonneg_left (mul_nonneg zero_le_two (Nat.cast_nonneg D)))))
+    have hle := mul_le_mul_of_nonneg_right
+      (by linarith only [Nat.cast_nonneg (α := ℝ) c_deg] : (2 : ℝ) ≤ (c_deg : ℝ) + 4) hfac
+    simpa [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, mul_assoc, mul_left_comm, mul_comm] using hle
   have hG : ((2 ^ d_max : ℕ) : ℝ) ≤
       Real.exp (((c_deg : ℝ) + 4) * (n' : ℝ) * (1 / (r : ℝ))) := by
     have hd : (d_max : ℝ) ≤ 2 * (n' : ℝ) / r :=
       ((Nat.cast_le.mpr hd_max).trans (Nat.cast_div_le (α := ℝ))).trans_eq (by push_cast; ring)
     refine nat_pow_le_exp_of_le (by norm_num) hd ?_
-    rw [one_div, ← div_eq_mul_inv, mul_div_assoc 2, mul_div_assoc]
-    nlinarith [Real.log_le_sub_one_of_pos zero_lt_two,
-      Nat.cast_nonneg (α := ℝ) c_deg, div_nonneg (Nat.cast_nonneg (α := ℝ) n') (Nat.cast_nonneg r)]
+    have hle := mul_le_mul_of_nonneg_right
+      (by linarith only [Real.log_le_sub_one_of_pos zero_lt_two,
+        Nat.cast_nonneg (α := ℝ) c_deg] : Real.log 2 * 2 ≤ (c_deg : ℝ) + 4)
+      (div_nonneg (Nat.cast_nonneg (α := ℝ) n') (Nat.cast_nonneg r))
+    simpa [Nat.cast_ofNat, div_eq_mul_inv, mul_assoc, mul_left_comm, mul_comm] using hle
   have hE : ((Cslib.subsetPairCount n' q * (2 * D + 1) ^ c_meas * 2 ^ d_max : ℕ) : ℝ) ≤
       Real.exp (((c_deg : ℝ) + 4) * (n' : ℝ) * ReplacementParams.rowCost β' n') := by
     rw [Nat.cast_mul, Nat.cast_mul, ← ReplacementParams.threeTermExponent_eq_rowCost β' n']
@@ -222,8 +233,12 @@ private theorem parametric_branch_step_bound {N₀_branch k_deg β C_inc C_p d_p
   obtain ⟨c_meas, d_max, hc_meas, hd_max, hT_le⟩ := hT n' sys' hfeas hn16384
   have hr2 : 2 ≤ r := hF.two_le_numGroups; have hR32 : 32 ≤ R := hF.thirtyTwo_le_rowBound
   have hRQ6 : 6 * R ≤ Q := hF.six_mul_rowBound_le_numNodes; have hQ_pos : 1 ≤ Q := by omega
-  have hQ_le_n : Q ≤ n' := by nlinarith [hF.var_balance, Nat.one_le_pow 2 r (Nat.zero_lt_of_lt hr2)]
-  have hr_le_n : r ≤ n' := by nlinarith [hF.var_balance]
+  have hQ_le_n : Q ≤ n' :=
+    (Nat.le_mul_of_pos_left Q (by omega : 0 < 2)).trans
+      ((Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega : 0 < r))).trans hF.var_balance)
+  have hr_le_n : r ≤ n' :=
+    (Nat.le_self_pow (by omega : 2 ≠ 0) r).trans
+      ((Nat.le_mul_of_pos_left _ (by omega : 0 < 2 * Q)).trans hF.var_balance)
   have hn_le_enc : n' ≤ (encProd encUnary encSparseSystem (n', sys')).length := by enc_len
   generalize (encProd encUnary encSparseSystem (n', sys')).length = L at hn_le_enc hT_le ⊢
   set S_sp := Cslib.subsetPairCount n' q; set D := ReplacementParams.auxDim n'
@@ -234,7 +249,7 @@ private theorem parametric_branch_step_bound {N₀_branch k_deg β C_inc C_p d_p
       64 * (L + 1) ^ 3 * E_nat := by
     rw [hS_eq, (rfl : r ^ (2 * Q) = D)]
     exact step_prefactor_le ((numGroups_pow_numNodes_le_self (by omega) (by omega)).trans hn_le_enc)
-      (hQ_le_n.trans hn_le_enc) hr2 (hr_le_n.trans hn_le_enc)
+      (hQ_le_n.trans hn_le_enc) (hr_le_n.trans hn_le_enc)
       (hS_eq ▸ SubsetPairFold.subsetPairCount_pos n' q) (Nat.one_le_pow _ _ (by omega))
       Nat.one_le_two_pow
   have hq_real : (q : ℝ) ≤ (c_deg : ℝ) * (n' : ℝ) * ((R : ℝ) / Q) := by
@@ -804,24 +819,25 @@ private theorem computableInPolyTime_branchClamped :
     PolyT branchD_cap encBranchEvalInput encUnary ∧
     PolyT branchTruncQ encBranchEvalInput encUnary ∧
     PolyT branchAugScopes encBranchEvalInput (encList (encList encNat)) := by
-  have hn' : PolyT (fun inp : BranchEvalInput => inp.numVars) encBranchEvalInput encUnary := by
-    fun_prop
-  have hQu : PolyT branchQ_u encBranchEvalInput encUnary := by unfold branchQ_u; fun_prop
-  have hRu : PolyT branchR_u encBranchEvalInput encUnary := by unfold branchR_u; fun_prop
-  have hru : PolyT branchr_u encBranchEvalInput encUnary := by unfold branchr_u; fun_prop
-  have hA₀u : PolyT branchA₀_u encBranchEvalInput encUnary := by unfold branchA₀_u; fun_prop
-  have hDcap : PolyT branchD_cap encBranchEvalInput encUnary := by
-    unfold branchD_cap branchr_u branchQ_u; fun_prop
-  have hnum : PolyT (fun inp : BranchEvalInput =>
-      (inp.maxDegree * (branchR_u inp - 1)) * (inp.equations.length + 2 * inp.numVars))
-      encBranchEvalInput encUnary := by unfold branchR_u; fun_prop
-  have hdiv : PolyT branchTruncQ encBranchEvalInput encNat := by
-    unfold branchTruncQ branchR_u branchQ_u; fun_prop
-  have hq : PolyT branchTruncQ encBranchEvalInput encUnary :=
-    (binary_min_unary' hnum hdiv).of_enc_eq fun _ =>
-      congrArg encUnary (Nat.min_eq_right (Nat.div_le_self _ _)).symm
-  exact ⟨hn', by fun_prop, by fun_prop, hQu, hRu, hru, hA₀u, hDcap, hq,
-    by polytime [branchAugScopes]⟩
+  have hdims := encBranchEvalInput_toBranchEvalDims_polyTime (id' (encIn := encBranchEvalInput))
+  have hn' := encBranchEvalDims_numVars_polyTime hdims
+  have hk' := encBranchEvalDims_maxDegree_polyTime hdims
+  have heqs := encBranchEvalInput_equations_polyTime (id' (encIn := encBranchEvalInput))
+  have hdes := encBranchEvalInput_toBranchEvalDesign_polyTime (id' (encIn := encBranchEvalInput))
+  have hQu := binary_min_unary' hn' (encBranchEvalDesign_numNodes_polyTime hdes)
+  have hRu := binary_min_unary' hn' (encBranchEvalDesign_rowBound_polyTime hdes)
+  have hru := binary_min_unary' hn' (encBranchEvalDesign_numGroups_polyTime hdes)
+  have hA₀u : PolyT branchA₀_u _ _ :=
+    binary_min_unary' (unary_add' hn' (const 1)) (encBranchEvalDesign_intervalStart_polyTime hdes)
+  have hDcap : PolyT branchD_cap _ _ :=
+    binary_min_unary' hn' (binary_pow' (unary_to_binary.comp hru) (unary_mul' (const 2) hQu))
+  have hnum := unary_mul' (unary_mul' hk' (unary_sub' hRu (const 1)))
+    (unary_add' ((length_list (encList (encList encNat))).comp heqs) (unary_mul' (const 2) hn'))
+  have hdiv : PolyT branchTruncQ _ _ := binary_div' (unary_to_binary.comp hnum)
+    (unary_to_binary.comp (unary_max.comp ((const 1).prod hQu)))
+  have hq : PolyT branchTruncQ _ _ := (binary_min_unary' hnum hdiv).of_enc_eq fun _ =>
+    congrArg encUnary (Nat.min_eq_right (Nat.div_le_self _ _)).symm
+  exact ⟨hn', hk', heqs, hQu, hRu, hru, hA₀u, hDcap, hq, by polytime [branchAugScopes]⟩
 
 private def prepScheduleParams (inp : BranchEvalInput) : BalancedSchedules.ScheduleParams :=
   let aug := branchAugScopes inp
