@@ -26,9 +26,9 @@ verifier interacting with the honest prover can be sampled, up to computational
 indistinguishability, by an efficient simulator that never meets the prover. The honest prover
 family is fixed before the deviating verifier is chosen. A deviating verifier reads the instance
 and an auxiliary word, interacts with that prover, and outputs a word; this includes the verifier
-that outputs its coins and the messages it received. For each such verifier and each polynomial
-bound on the auxiliary word, one strict polynomial-time simulator reads only the instance and the
-auxiliary word.
+that outputs its coins and the messages it received. For each such verifier, one strict
+polynomial-time simulator reads only the instance and the auxiliary word, uniformly across all
+polynomially bounded auxiliary word lengths.
 
 The real and simulated outputs must be nonuniformly indistinguishable on the yes-instances. An
 ensemble chooses at most one yes-instance and auxiliary word at each instance length, and lengths
@@ -36,10 +36,11 @@ without a chosen instance carry the same fixed output in both experiments. Quant
 such choices bounds the distinguishing gap uniformly over the yes-instances of each length, also
 for promise problems with no yes-instance at some lengths.
 
-This is the auxiliary-input presentation of [Vadhan2006, Definitions 2.12 and 2.18], with the
-source's nonuniform distinguishers stated as the library's uniform strict PPT tests reading
-polynomially bounded advice (`Cslib.Crypto.NonuniformlyIndistinguishable`), and with completeness
-`2 / 3` and soundness error `1 / 3` against unbounded provers as for `Cslib.Complexity.IP`.
+This is the auxiliary-input presentation of [Vadhan2006, Definitions 2.12 and 2.18 (locator not
+verified)], with the source's nonuniform distinguishers stated as the library's uniform strict PPT
+tests reading polynomially bounded advice (`Cslib.Crypto.NonuniformlyIndistinguishable`), and with
+completeness `2 / 3` and soundness error `1 / 3` against unbounded provers as for
+`Cslib.Complexity.IP`.
 
 The zero-knowledge predicates of `CslibFrontier.Crypto.Computational.ZeroKnowledge` concern an
 efficient prover that reads a witness of a polynomial-time relation at a security parameter given
@@ -87,26 +88,28 @@ the empty word, so two ensembles built from the same `select` agree there. -/
 
 /-- The prover family `P` is **auxiliary-input computational zero knowledge** on the instances
 `yes`: for every strict oracle PPT verifier `V` reading the instance and an auxiliary word,
-encoded as the pair `encProd enc encBits`, and every polynomial `p`, a strict PPT simulator `S`
-on the same input samples an output that is nonuniformly indistinguishable from the output of `V`
-after interacting with `P` (`Cslib.Crypto.zkRealView`), over the instances in `yes` with auxiliary
-words of length `p` of the encoded instance length. The simulator is chosen after `V` and `p` and
-before the instances, auxiliary words and distinguisher.
+encoded as the pair `encProd enc encBits`, a single strict PPT simulator `S` on the same input
+samples an output that is nonuniformly indistinguishable from the output of `V` after interacting
+with `P` (`Cslib.Crypto.zkRealView`), over every polynomial bound `p` on the auxiliary word length
+(`z.length ≤ p.eval n`) and every selection of instances in `yes`. The simulator is chosen after
+`V` and before the polynomial bound `p`, the instances, the auxiliary words, and the distinguisher.
 
-This is the zero-knowledge condition of [Vadhan2006, Definition 2.18] with the computational
-indistinguishability of [Vadhan2006, Definition 2.12]. The source bounds the gap of each
-nonuniform distinguisher, which also reads the instance and the auxiliary word, by one negligible
-function of the instance length over all yes-instances. Here each `select` chooses at most one
-instance and auxiliary word per length, and the test reads polynomially bounded advice, which can
-hold that choice; ranging over all `select` gives the source's uniform bound. -/
+This follows the auxiliary-input zero-knowledge condition of [Vadhan2006, Definition 2.18 (locator
+not verified)] with the computational indistinguishability of [Vadhan2006, Definition 2.12 (locator
+not verified)] (matching standard auxiliary-input ZK with a single simulator `∃ S` before `∀ p` and
+`z.length ≤ p.eval n`). The source bounds the gap of each nonuniform distinguisher, which also reads
+the instance and the auxiliary word, by one negligible function of the instance length over all
+yes-instances. Here each `select` chooses at most one instance and auxiliary word per length, and
+the test reads polynomially bounded advice, which can hold that choice; ranging over all `select`
+gives the source's uniform bound. -/
 @[expose] def HasSimulation {α : Type} (enc : α ↪ List Bool) (yes : Set α)
     (P : α → Prover Unit) : Prop :=
   ∀ V : α × List Bool → WordOracleComp Unit (List Bool),
     IsOraclePPTOn (encProd enc encBits) encBits V →
-    ∀ p : Polynomial ℕ, ∃ S : α × List Bool → ProbComp (List Bool),
+    ∃ S : α × List Bool → ProbComp (List Bool),
       IsPPTOn (encProd enc encBits) encBits S ∧
-      ∀ select : ℕ → Option (α × List Bool),
-        (∀ n a z, select n = some (a, z) → a ∈ yes ∧ (enc a).length = n ∧ z.length = p.eval n) →
+      ∀ (p : Polynomial ℕ) (select : ℕ → Option (α × List Bool)),
+        (∀ n a z, select n = some (a, z) → a ∈ yes ∧ (enc a).length = n ∧ z.length ≤ p.eval n) →
         Crypto.NonuniformlyIndistinguishable
           (selectLaw select fun x => Crypto.zkRealView (P x.1) (V x))
           (selectLaw select fun x => ProbComp.eval (S x))
@@ -116,8 +119,9 @@ instances. The simulator runs the verifier itself and answers each of its messag
 word, so its output has exactly the law of the verifier's output. -/
 theorem hasSimulation_const {α : Type} (enc : α ↪ List Bool) (yes : Set α) (reply : List Bool) :
     HasSimulation enc yes fun _ => Prover.const reply := by
-  intro V hV p
-  refine ⟨fun x => Prod.fst <$> ((V x).runState fun _ => pure reply).run (), ?_, fun select _ => ?_⟩
+  intro V hV
+  refine ⟨fun x => Prod.fst <$> ((V x).runState fun _ => pure reply).run (), ?_,
+    fun _ select _ => ?_⟩
   · refine (hV.isPPTOn_runState (operationEncoding := encFinEnum Unit)
       (stateEncoding := encFinEnum Unit) (oracle := fun _ _ => pure reply)
       (prepare := id) (initial := fun _ => ()) (resources := fun _ _ => reply.length) .id'
