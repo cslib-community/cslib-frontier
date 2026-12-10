@@ -46,30 +46,16 @@ instance : DecidableRel k3TreeB.Adj := by
   unfold k3TreeB
   infer_instance
 
-theorem k3_connected : (⊤ : SimpleGraph (Fin 3)).Connected := by
-  refine ⟨fun u v => ?_⟩
-  by_cases huv : u = v
-  · exact huv ▸ ⟨Walk.nil⟩
-  · exact ⟨Walk.cons huv Walk.nil⟩
-
 theorem k3_injOn : Set.InjOn k3Weight (⊤ : SimpleGraph (Fin 3)).edgeSet := by
   intro e₁ he₁ e₂ he₂ heq
   rw [← mem_edgeFinset] at he₁ he₂
   revert e₁ e₂
   decide
 
-theorem k3_card_edgeSet_eq (H : SimpleGraph (Fin 3)) [DecidableRel H.Adj] :
-    Fintype.card H.edgeSet = H.edgeFinset.card := by
-  rw [← Fintype.card_coe H.edgeFinset]
-  exact Fintype.card_congr
-    ⟨fun x => ⟨x.val, Finset.mem_coe.mpr (mem_edgeFinset.mpr x.property)⟩,
-     fun x => ⟨x.val, mem_edgeFinset.mp (Finset.mem_coe.mp x.property)⟩,
-     fun _ => rfl, fun _ => rfl⟩
-
 theorem k3TreeA_isSpanningTree : IsSpanningTree (⊤ : SimpleGraph (Fin 3)) k3TreeA := by
   refine ⟨le_top, ?_⟩
   rw [isTree_iff_connected_and_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
-    k3_card_edgeSet_eq k3TreeA]
+    ← edgeFinset_card]
   refine ⟨⟨fun u v => ?_⟩, by decide⟩
   fin_cases u <;> fin_cases v
   · exact ⟨Walk.nil⟩
@@ -87,7 +73,7 @@ theorem k3TreeA_isSpanningTree : IsSpanningTree (⊤ : SimpleGraph (Fin 3)) k3Tr
 theorem k3TreeB_isSpanningTree : IsSpanningTree (⊤ : SimpleGraph (Fin 3)) k3TreeB := by
   refine ⟨le_top, ?_⟩
   rw [isTree_iff_connected_and_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
-    k3_card_edgeSet_eq k3TreeB]
+    ← edgeFinset_card]
   refine ⟨⟨fun u v => ?_⟩, by decide⟩
   fin_cases u <;> fin_cases v
   · exact ⟨Walk.nil⟩
@@ -127,7 +113,7 @@ theorem k3_distinct_weight_unique_mst_and_blue_rule :
     revert u v
     decide
   have hMST : IsMST (⊤ : SimpleGraph (Fin 3)) k3Weight k3TreeA := by
-    refine isMST_of_forall_isMOE_of_connected_of_injOn k3_connected k3_injOn
+    refine isMST_of_forall_isMOE_of_connected_of_injOn SimpleGraph.connected_top k3_injOn
       k3TreeA_isSpanningTree.2.connected ?_
     intro e he
     have heF : e ∈ k3TreeA.edgeFinset := mem_edgeFinset.mpr he
@@ -142,7 +128,7 @@ theorem k3_distinct_weight_unique_mst_and_blue_rule :
         Cslib.Algorithms.Lean.Kruskal.toSimpleGraph
           (Cslib.Algorithms.Lean.Kruskal.kruskalGraph (⊤ : SimpleGraph (Fin 3)) k3Weight) :=
     (Cslib.Algorithms.Lean.Kruskal.isMST_iff_eq_toSimpleGraph_kruskalGraph_of_injOn
-      k3_connected k3Weight k3_injOn).mp hMST
+      SimpleGraph.connected_top k3Weight k3_injOn).mp hMST
   have hsum : edgeWeightSum k3TreeA k3Weight = 30 := by
     rw [edgeWeightSum_eq_sum_edgeFinset]
     decide
@@ -152,7 +138,8 @@ theorem k3_distinct_weight_unique_mst_and_blue_rule :
     intro h
     have hF : s(0, 2) ∈ k3TreeA.edgeFinset := mem_edgeFinset.mpr h
     exact absurd hF (by decide)
-  exact ⟨existsUnique_isMST_of_injOn k3_connected k3_injOn, hMST, hkruskal, hsum, hmem01, hnot02⟩
+  exact ⟨existsUnique_isMST_of_injOn SimpleGraph.connected_top k3_injOn, hMST, hkruskal, hsum,
+    hmem01, hnot02⟩
 
 /-- Equal-weight `K₃` witness (`w _ = 1`, dropping `Set.InjOn w G.edgeSet`): exhibits two distinct
 MSTs `k3TreeA ≠ k3TreeB` and instantiates `IsMST.exists_sup_edge_of_isMOE` (Property 1 without
