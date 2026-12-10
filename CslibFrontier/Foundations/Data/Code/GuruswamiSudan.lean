@@ -48,9 +48,10 @@ whenever `∑ i, mult i * (mult i + 1) / 2 < #(Sudan.monomials d D)`
 `Cslib.Code.GuruswamiSudan.exists_isInterpolant`), which exist whenever `1 ≤ d` and
 `n * d * m * (m + 1) < (D + 1) * (D + 2)` (`Cslib.Code.GuruswamiSudan.exists_isInterpolant_of_lt`).
 Instantiating `Cslib.Code.Sudan.minDegPoly` with shifted-coefficient rows
-(`Cslib.Code.GuruswamiSudan.shiftEntry`) yields explicit least-`Y`-degree elimination interpolants
-(`Cslib.Code.GuruswamiSudan.weightedInterpolant`, `Cslib.Code.GuruswamiSudan.interpolant`)
-satisfying `Cslib.Code.GuruswamiSudan.isWeightedInterpolant_weightedInterpolant` and
+(`Cslib.Code.GuruswamiSudan.shiftEntry`) yields `noncomputable` least-`Y`-degree interpolant
+specifications (`Cslib.Code.GuruswamiSudan.weightedInterpolant`,
+`Cslib.Code.GuruswamiSudan.interpolant`) satisfying
+`Cslib.Code.GuruswamiSudan.isWeightedInterpolant_weightedInterpolant` and
 `Cslib.Code.GuruswamiSudan.natDegree_weightedInterpolant_le`; minimizing `Y`-degree also caps every
 polynomial root's multiplicity
 (`Cslib.Code.GuruswamiSudan.IsWeightedInterpolant.rootMultiplicity_le_of_min`).
@@ -59,12 +60,14 @@ If `P` has `natDegree ≤ d` and `D < ∑ i ∈ {i | P.eval (α i) = w i}, mult 
 (`Cslib.Code.GuruswamiSudan.IsWeightedInterpolant.eval_eq_zero`,
 `Cslib.Code.GuruswamiSudan.IsInterpolant.X_sub_C_dvd`).
 
-For Reed–Solomon codes of dimension `k ≥ 2`, `Cslib.Code.guruswamiSudan` achieves list decoding up
-to the full Johnson radius `n * (k - 1) < (n - e) ^ 2`
-(`Cslib.Code.mem_guruswamiSudan_johnson_iff`), and asymptotically up to `δ = 1 - √ρ - ε` for every
-`ε > 0` with multiplicity depending only on `ε` (`Cslib.Code.exists_guruswamiSudan_of_eps`). As in
-`Cslib.Code.sudan`, roots in `F[X][Y]` are taken noncomputably via `Polynomial.roots` and no
-running time is formalized here.
+For Reed–Solomon codes of dimension `k ≥ 2`, the `noncomputable` decoder specification
+`Cslib.Code.guruswamiSudan` achieves algebraic list decoding up to the full Johnson radius
+`n * (k - 1) < (n - e) ^ 2` (`Cslib.Code.mem_guruswamiSudan_johnson_iff`), and asymptotically up to
+`δ = 1 - √ρ - ε` for every `ε > 0` with multiplicity depending only on `ε`
+(`Cslib.Code.exists_guruswamiSudan_of_eps`). As in `Cslib.Code.sudan`, both the interpolant
+(`Cslib.Code.Sudan.minDegPoly`) and root extraction in `F[X][Y]` (`Polynomial.roots`) are
+`noncomputable` mathematical specifications; neither an executable interpolation or root-finding
+algorithm nor a running-time bound is formalized here.
 
 ## Main definitions
 
@@ -75,8 +78,11 @@ running time is formalized here.
   `IsWeightedInterpolant` to `fun _ => m`.
 * `Cslib.Code.GuruswamiSudan.shiftEntry`: shifted-coefficient matrix entries for linear elimination.
 * `Cslib.Code.GuruswamiSudan.weightedInterpolant`, `Cslib.Code.GuruswamiSudan.interpolant`:
-  explicit least-`Y`-degree weighted and uniform interpolants via `Sudan.minDegPoly`.
-* `Cslib.Code.guruswamiSudan`: the Guruswami–Sudan list decoder for Reed–Solomon codes.
+  `noncomputable` least-`Y`-degree weighted and uniform interpolant specifications via
+  `Sudan.minDegPoly` (no executable algorithm or running-time bound).
+* `Cslib.Code.guruswamiSudan`: `noncomputable` mathematical specification of the Guruswami–Sudan
+  list decoder for Reed–Solomon codes, via `GuruswamiSudan.interpolant` and `Polynomial.roots` (no
+  executable root-finding algorithm or running-time bound).
 
 ## Main results
 
@@ -102,7 +108,7 @@ running time is formalized here.
 * `Cslib.Code.GuruswamiSudan.isWeightedInterpolant_weightedInterpolant`,
   `Cslib.Code.GuruswamiSudan.isInterpolant_interpolant`,
   `Cslib.Code.GuruswamiSudan.natDegree_weightedInterpolant_le`: correctness and least-`Y`-degree
-  minimality of the explicit elimination interpolant.
+  minimality of the `noncomputable` interpolant specification.
 * `Cslib.Code.mem_guruswamiSudan_iff`, `Cslib.Code.mem_guruswamiSudan_iff_of_lt`,
   `Cslib.Code.card_guruswamiSudan_mul_le`, `Cslib.Code.card_guruswamiSudan_le`: completeness,
   soundness, and list-size bounds of `guruswamiSudan`.
@@ -378,15 +384,16 @@ theorem IsInterpolant.mem_roots (hα : Function.Injective α) (hQ : IsInterpolan
     P ∈ Q.roots :=
   (Polynomial.mem_roots hQ.ne_zero).2 (hQ.eval_eq_zero hα hP hagree)
 
-/-! ### Explicit least-`Y`-degree multiplicity interpolant -/
+/-! ### Noncomputable least-`Y`-degree multiplicity interpolant specification -/
 
-/-- **An explicit weighted-multiplicity interpolant of least `Y`-degree**, computed by Gaussian
-elimination via `Sudan.minDegPoly`. -/
+/-- **`noncomputable` weighted-multiplicity interpolant specification of least `Y`-degree**,
+defined via `Sudan.minDegPoly` (no executable algorithm or running-time bound). -/
 noncomputable def weightedInterpolant (α w : ι → F) (mult : ι → ℕ) (d D : ℕ) : F[X][Y] :=
   Sudan.minDegPoly (shiftEntry α w mult) d D
 
-/-- **An explicit uniform multiplicity-`m` interpolant of least `Y`-degree**, specializing
-`weightedInterpolant` to the constant multiplicity profile `fun _ => m`. -/
+/-- **`noncomputable` uniform multiplicity-`m` interpolant specification of least `Y`-degree**,
+specializing `weightedInterpolant` to the constant multiplicity profile `fun _ => m` (no executable
+algorithm or running-time bound). -/
 noncomputable abbrev interpolant (α w : ι → F) (m d D : ℕ) : F[X][Y] :=
   weightedInterpolant α w (fun _ => m) d D
 
@@ -452,12 +459,14 @@ open Finset Polynomial
 
 variable {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F]
 
-/-- **Guruswami–Sudan list decoder** [GuruswamiSudan1999], [GuruswamiRudraSudan2019,
-Algorithm 12.2.3 (p. 256)] for Reed–Solomon codes of dimension `k`, multiplicity `m`, and
-`(1, k - 1)`-weighted degree bound `D`: the roots `P` in `F[X]` of the least-`Y`-degree
-multiplicity-`m` interpolant `GuruswamiSudan.interpolant α w m (k - 1) D` that have degree less
-than `k` and satisfy `D < m * #{i | P.eval (α i) = w i}`. Roots in `F[X][Y]` are taken
-noncomputably via `Polynomial.roots`. -/
+/-- **`noncomputable` mathematical specification of the Guruswami–Sudan list decoder** (after
+[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Algorithm 12.2.3 (p. 256)]) for Reed–Solomon codes
+of dimension `k`, multiplicity `m`, and `(1, k - 1)`-weighted degree bound `D`: the roots `P` in
+`F[X]` (via `Polynomial.roots`) of the `noncomputable` least-`Y`-degree multiplicity-`m` interpolant
+specification `GuruswamiSudan.interpolant α w m (k - 1) D` (defined via `Sudan.minDegPoly`) that
+have degree less than `k` and satisfy `D < m * #{i | P.eval (α i) = w i}`. This is a mathematical
+specification only, with no executable interpolation or root-finding algorithm and no running-time
+bound. -/
 noncomputable def guruswamiSudan (α w : ι → F) (m k D : ℕ) : Finset F[X] :=
   {P ∈ (GuruswamiSudan.interpolant α w m (k - 1) D).roots.toFinset |
     P.degree < k ∧ D < m * #{i | P.eval (α i) = w i}}
@@ -545,12 +554,13 @@ theorem guruswamiSudan_johnson_ineq {n d t : ℕ} (ht : n * d < t ^ 2) :
   have hmul := Nat.mul_lt_mul_of_pos_left hstep hm_pos
   linarith
 
-/-- **Guruswami–Sudan list decoding up to the exact integer Johnson radius** [GuruswamiSudan1999],
-[GuruswamiRudraSudan2019, Theorem 12.2.12 (pp. 257–259)]. With distinct points `α`, `k ≥ 2`, and
+/-- **Algebraic list decoding up to the exact integer Johnson radius** (algebraic step of
+[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Theorem 12.2.12 (pp. 257–259)]; no executable
+root-finding algorithm or running-time bound). With distinct points `α`, `k ≥ 2`, and
 `n * (k - 1) < (n - e) ^ 2` (equivalently `e < n - √(n * (k - 1))`), choosing
-`m = n * (k - 1) / ((n - e) ^ 2 - n * (k - 1)) + 1` and `D = m * (n - e) - 1`,
-`guruswamiSudan α w m k D` lists exactly the polynomials of degree less than `k` whose codeword is
-within Hamming distance `e` of `w`. -/
+`m = n * (k - 1) / ((n - e) ^ 2 - n * (k - 1)) + 1` and `D = m * (n - e) - 1`, the `noncomputable`
+specification `guruswamiSudan α w m k D` lists exactly the polynomials of degree less than `k` whose
+codeword is within Hamming distance `e` of `w`. -/
 theorem mem_guruswamiSudan_johnson_iff (hα : Function.Injective α) (hk : 2 ≤ k) {e : ℕ}
     (he : Fintype.card ι * (k - 1) < (Fintype.card ι - e) ^ 2) :
     let n := Fintype.card ι
@@ -577,13 +587,14 @@ theorem mem_guruswamiSudan_johnson_iff (hα : Function.Injective α) (hk : 2 ≤
     have hmt := Nat.mul_le_mul_left m (show n - e ≤ #{i | P.eval (α i) = w i} by omega)
     omega
 
-/-- **Asymptotic / real Johnson-bound corollary** [GuruswamiSudan1999], [GuruswamiRudraSudan2019,
-Theorem 12.2.12 (pp. 257–259)]. For any nonempty set of `n` distinct evaluation points `α`,
-dimension `2 ≤ k ≤ n`, and any `ε > 0`, there exist multiplicity `m` (bounded by
+/-- **Asymptotic / real Johnson-bound algebraic corollary** (algebraic step of
+[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Theorem 12.2.12 (pp. 257–259)]; no executable
+root-finding algorithm or running-time bound). For any nonempty set of `n` distinct evaluation
+points `α`, dimension `2 ≤ k ≤ n`, and any `ε > 0`, there exist multiplicity `m` (bounded by
 `⌊1 / (2 * ε)⌋₊ + 1`, independent of `n` and `k`) and weighted degree `D < m * n` such that for
-every received word `w`, `guruswamiSudan α w m k D` recovers every polynomial `P` of degree less
-than `k` within relative Hamming distance `1 - √(k / n) - ε`, with list size bounded by
-`D / (k - 1)` (in particular
+every received word `w`, the `noncomputable` specification `guruswamiSudan α w m k D` recovers every
+polynomial `P` of degree less than `k` within relative Hamming distance `1 - √(k / n) - ε`, with
+list size bounded by `D / (k - 1)` (in particular
 `#(guruswamiSudan α w m k D) ≤ (1 / (2 * ε) + 1) / ((k - 1) / n)`). -/
 theorem exists_guruswamiSudan_of_eps [Nonempty ι] (hα : Function.Injective α)
     (hk : 2 ≤ k) (hkn : k ≤ Fintype.card ι) {ε : ℝ} (hε : 0 < ε) :
