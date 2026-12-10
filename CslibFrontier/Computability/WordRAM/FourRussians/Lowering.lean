@@ -15,7 +15,7 @@ import CslibFrontier.Tactic.UpdateSimp
 /-!
 # Mixed Op Families, Friendly Compatibility, and Mixed-Op Lowering
 
-Defines `MixedOpFamily` (`MixedOpFamily.toBasis`) and proves
+Defines `MixedOpFamily` (`MixedOpFamily.toBasis`) and `MixedLowering`, and proves
 `LookupTableFriendly.toLookupTableCompatible` and `MixedOpFamily.exists_lowering` (plus its
 width-1 specialization `MixedOpFamily.exists_lowering_widthOne` using `FullWordFriendly`),
 compiling mixed compatible and friendly bit operations into bounded lookup tables over a
@@ -25,7 +25,8 @@ compiling mixed compatible and friendly bit operations into bounded lookup table
 
 * `Cslib.WordRAM.FourRussians.MixedOpFamily`,
   `Cslib.WordRAM.FourRussians.MixedOpFamily.toBasis`: mixed compatible/friendly `BitOp` families.
-* `Cslib.WordRAM.FourRussians.FullWordFriendly`: width-1 friendly witness permitting `L = w`.
+* `Cslib.WordRAM.FourRussians.MixedLowering`: bundled table specification and emitter output of
+  mixed-op lowering.
 
 ## Main results
 
@@ -786,6 +787,51 @@ private theorem regPatchEmb_bounded {r N w : ℕ} {regMap : Fin r → Fin N} {d_
     split_ifs
     exacts [hz.1 _, hd.1 reg], hd.2⟩
 
+private theorem traceExec_eq_nil_of_isRegOnly {q r w n : ℕ} {ops : Fin q → BitOp}
+    {caps? : Fin q → Option ℕ} {c : Code (extendBitOps .standard ops caps?) r}
+    {x y : Data r} {ts : List Probe}
+    (hc : IsRegOnlyCode c) (h : TraceExec w c x y n ts) : ts = [] := by
+  induction h with
+  | skip | loop_exit | loopUntil_exit => rfl
+  | @op o _ _ _ => cases o <;> simp_all [IsRegOnlyCode, IsRegOnlyOp, Op.probes]
+  | seq _ _ ih₁ ih₂ => simp [ih₁ hc.1, ih₂ hc.2]
+  | branch_pos _ _ ih => exact ih hc.1
+  | branch_neg _ _ ih => exact ih hc.2
+  | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ => simp [ih₁ hc, ih₂ hc]
+
+private theorem expandCode_stdOp_execBounded {q r N w lim K : ℕ} {ops : Fin q → BitOp}
+    {caps? : Fin q → Option ℕ} (regMap : Fin r → Fin N) (emb : Data r → Data N)
+    (compileOp : Op (extendBitOps .standard ops caps?) r → Code .standard N)
+    (hK : 1 ≤ K) (hconst : ∀ d v, compileOp (.const d v) = .op (.const (regMap d) v))
+    (hcopy : ∀ d s, compileOp (.copy d s) = .op (.copy (regMap d) (regMap s)))
+    (halu_std : ∀ g d args,
+      compileOp (.alu (Sum.inl g) d args) = .op (.alu g (regMap d) (regMap ∘ args)))
+    (hreg : ∀ z a, (emb z).regs (regMap a) = z.regs a)
+    (hset : ∀ z a v, emb (z.set a v) = (emb z).set (regMap a) v)
+    (o : Op (extendBitOps .standard ops caps?) r) (z u : Data r)
+    (ho : IsRegOnlyOp o) (hno : ∀ i d args, o ≠ .alu (Sum.inr i) d args)
+    (heo : o.eval w z = some u) :
+    ExecBounded w lim (compileOp o) (emb z) (emb u) K := by
+  cases o with
+  | const d v =>
+    simp only [Op.eval_const, Data.put] at heo
+    split_ifs at heo with hv
+    obtain rfl := Option.some.inj heo
+    exact hconst d v ▸ (hset z d v).symm ▸ (ExecBounded.const hv).mono hK
+  | copy d s =>
+    obtain rfl := Option.some.inj (by simpa [Op.eval] using heo)
+    rw [hcopy d s, hset, ← hreg z s]
+    exact ExecBounded.copy.mono hK
+  | load _ _ | store _ _ => exact ho.elim
+  | alu f d args =>
+    cases f with
+    | inl g =>
+      have heo' := lift_stdAlu_eval (B := .standard) regMap emb (fun a v => (hset z a v).symm)
+        (show (Op.alu g d args : Op .standard r).eval w z = some u from heo)
+      exact halu_std g d args ▸ (ExecBounded.op (B := .standard)
+        (Op.BoundedAccess.of_isRegOnly (by simp [IsRegOnlyOp])) heo').mono hK
+    | inr i => exact (hno i d args rfl).elim
+
 private theorem expandCode_extendBitOps_execBounded {q r N w lim K : ℕ} {ops : Fin q → BitOp}
     {caps? : Fin q → Option ℕ} (regMap : Fin r → Fin N) (emb : Data r → Data N)
     (Inv : Data r → Prop)
@@ -814,27 +860,17 @@ private theorem expandCode_extendBitOps_execBounded {q r N w lim K : ℕ} {ops :
     (fun o z u ho _ hz heo => by
       have hiu : Inv u := hinv o z u ho hz heo
       cases o with
-      | const d v =>
-        simp only [Op.eval_const, Data.put] at heo
-        split_ifs at heo with hv
-        obtain rfl := Option.some.inj heo
-        exact ⟨hconst d v ▸ (hset z d v).symm ▸ (ExecBounded.const hv).mono hK, hiu⟩
-      | copy d s =>
-        obtain rfl := Option.some.inj (by simpa [Op.eval] using heo)
-        refine ⟨?_, hiu⟩
-        rw [hcopy d s, hset, ← hreg z s]
-        exact ExecBounded.copy.mono hK
-      | load _ _ | store _ _ => exact ho.elim
       | alu f d args =>
         cases f with
         | inl g =>
-          have heo' := lift_stdAlu_eval (B := .standard) regMap emb (fun a v => (hset z a v).symm)
-            (show (Op.alu g d args : Op .standard r).eval w z = some u from heo)
-          exact ⟨halu_std g d args ▸ (ExecBounded.op (B := .standard)
-            (Op.BoundedAccess.of_isRegOnly (by simp [IsRegOnlyOp])) heo').mono hK, hiu⟩
+          exact ⟨expandCode_stdOp_execBounded regMap emb compileOp hK hconst hcopy halu_std
+            hreg hset _ z u ho (fun _ _ _ h => by cases h) heo, hiu⟩
         | inr i =>
           obtain ⟨_, hstep, rfl, hiu'⟩ := hinr i d args z u hz heo
-          exact ⟨hstep, hiu'⟩)
+          exact ⟨hstep, hiu'⟩
+      | const _ _ | copy _ _ | load _ _ | store _ _ =>
+        exact ⟨expandCode_stdOp_execBounded regMap emb compileOp hK hconst hcopy halu_std
+          hreg hset _ z u ho (fun _ _ _ h => by cases h) heo, hiu⟩)
     hc hx hex
   exact ⟨_, hex', rfl, hy⟩
 
@@ -854,49 +890,28 @@ private theorem expandCode_extendBitOps_execWithin {q r N w K : ℕ} {ops : Fin 
     (hc : IsRegOnlyCode c) (hex : ExecWithin w c x y T) :
     ∃ y', ExecWithin w (expandCode compileOp regMap c) (emb x) y' (K * T) ∧ y' = emb y := by
   rcases hex with ⟨n, hn, hex⟩
+  obtain ⟨ts, hts⟩ := hex.exists_trace
   have hcond : ∀ (t : Cond r) z, (t.rename regMap).Holds (emb z) ↔ t.Holds z := fun t z => by
     simp only [Cond.holds_rename]
     cases t <;> simp [Cond.Holds, Data.comap, hreg]
-  have hmain : ExecWithin w (expandCode compileOp regMap c) (emb x) (emb y) (K * n) := by
-    clear hn
-    induction hex with
-    | skip => exact Cslib.Program.ExecWithin.skip
-    | @op o x₀ y₀ ho =>
-      cases o with
-      | const d v =>
-        simp only [Op.eval_const, Data.put] at ho
-        split_ifs at ho with hv
-        obtain rfl := Option.some.inj ho
-        simpa [expandCode, hconst d v, hset, Nat.mul_one] using
-          (ExecWithin.const hv (d := regMap d) (x := emb x₀)).mono hK
-      | copy d s =>
-        obtain rfl := Option.some.inj (by simpa [Op.eval] using ho)
-        simpa [expandCode, hcopy d s, hset, ← hreg x₀ s, Nat.mul_one] using
-          (ExecWithin.copy (d := regMap d) (s := regMap s) (x := emb x₀)).mono hK
-      | load _ _ | store _ _ => exact hc.elim
-      | alu f d args =>
-        cases f with
-        | inl g =>
-          have ho' := lift_stdAlu_eval (B := .standard) regMap emb (fun a v => (hset x₀ a v).symm)
-            (show (Op.alu g d args : Op .standard r).eval w x₀ = some y₀ from ho)
-          simpa [expandCode, halu_std g d args, Nat.mul_one] using (ExecWithin.op ho').mono hK
-        | inr i =>
-          obtain ⟨y', hy', rfl⟩ := hinr i d args x₀ y₀ ho
-          simpa only [expandCode, Nat.mul_one] using hy'
-    | seq _ _ ih1 ih2 => simpa only [expandCode, Nat.mul_add] using (ih1 hc.1).seq (ih2 hc.2)
-    | branch_pos ht _ ih =>
-      exact (ExecWithin.branch_pos ((hcond _ _).mpr ht) (ih hc.1)).mono (by nlinarith)
-    | branch_neg ht _ ih =>
-      exact (ExecWithin.branch_neg (mt (hcond _ _).mp ht) (ih hc.2)).mono (by nlinarith)
-    | loop_exit ht => exact (ExecWithin.loop_exit (mt (hcond _ _).mp ht)).mono (by nlinarith)
-    | loop_iter ht _ _ hb hl =>
-      exact (ExecWithin.loop_iter ((hcond _ _).mpr ht) (hb hc) (hl hc)).mono (by nlinarith)
-    | loopUntil_exit ht =>
-      exact (Cslib.Program.ExecWithin.loopUntil_exit ((hcond _ _).mpr ht)).mono (by nlinarith)
-    | loopUntil_iter ht _ _ hb hl =>
-      exact (Cslib.Program.ExecWithin.loopUntil_iter (mt (hcond _ _).mp ht)
-        (hb hc) (hl hc)).mono (by nlinarith)
-  exact ⟨emb y, ExecWithin.mono hmain (Nat.mul_le_mul_left K hn), rfl⟩
+  refine ⟨emb y, (expandCode_traceExec emb (fun ts _ => ts = []) hK hcond
+    (fun o x₀ y₀ us ho hnil => ?_) hts
+    (traceExec_eq_nil_of_isRegOnly hc hts)).mono (Nat.mul_le_mul_left K hn), rfl⟩
+  have hpr : o.probes x₀ = [] := (List.append_eq_nil_iff.mp hnil).1
+  have hus : us = [] := (List.append_eq_nil_iff.mp hnil).2
+  have hro : IsRegOnlyOp o := by cases o <;> simp_all [IsRegOnlyOp, Op.probes]
+  cases o with
+  | alu f d args =>
+    cases f with
+    | inl g =>
+      exact ⟨(expandCode_stdOp_execBounded (lim := 0) regMap emb compileOp hK hconst hcopy
+        halu_std hreg hset _ x₀ y₀ hro (fun _ _ _ h => by cases h) ho).toExecWithin, hus⟩
+    | inr i =>
+      obtain ⟨y', hy', rfl⟩ := hinr i d args x₀ y₀ ho
+      exact ⟨hy', hus⟩
+  | const _ _ | copy _ _ | load _ _ | store _ _ =>
+    exact ⟨(expandCode_stdOp_execBounded (lim := 0) regMap emb compileOp hK hconst hcopy
+      halu_std hreg hset _ x₀ y₀ hro (fun _ _ _ h => by cases h) ho).toExecWithin, hus⟩
 
 private def friendlyCompileOp {q nReg nWork : ℕ} {ops : Fin q → BitOp}
     (rSub : Fin q → ℕ) (pSub : ∀ i, Program .standard (rSub i))
@@ -1097,7 +1112,7 @@ private theorem friendly_init_emb {nReg nWork L : ℕ} (srcL srcX : Fin nReg)
 /-- Every `LookupTableFriendly` bit operation is `LookupTableCompatible`. -/
 theorem LookupTableFriendly.toLookupTableCompatible {g : BitOp} :
     LookupTableFriendly g → LookupTableCompatible g := by
-  rintro ⟨a, q, ops, _, hops, hrun⟩
+  rintro ⟨a, _, q, ops, hops, hrun⟩
   obtain ⟨s, T, w₀, nReg, srcL, srcX, dst, code, hne, hreg, hnw, hrun1⟩ := hrun 1 le_rfl
   let cOp := max 2 (Finset.sup Finset.univ fun i => Classical.choose (hops i))
   have hcOp : ∀ i, CompatibleAt cOp (ops i) := fun i => (Classical.choose_spec (hops i)).mono
@@ -1562,6 +1577,74 @@ abbrev MixedOpFamily.toBasis (F : MixedOpFamily) (B : Basis := .standard)
   extendBitOps B (Fin.addCases F.compat F.friendly)
     (Fin.addCases (fun _ => capC?) (fun _ => capF?))
 
+/-- Bundled lowering output for a `MixedOpFamily` over a `StorageBackend S` with target friendly
+exponent growth rate `ε`, containing sub-table parameters and an inline width-independent
+emitter. -/
+structure MixedLowering (F : MixedOpFamily) (S : StorageBackend) (ε : ℝ) where
+  /-- Uniform word-width multiplier (`max (aMax * Lf) w₀ ≤ w`). -/
+  aMax : ℕ
+  /-- Number of lookup sub-tables in the lowered table bank. -/
+  qTab : ℕ
+  /-- Uniform compatibility exponent (`2 ≤ cMax`) covering every sub-table operation. -/
+  cMax : ℕ
+  /-- Number of scratch registers required by `emitOp`. -/
+  nScr : ℕ
+  /-- Upper bound on instructions executed per lowered op. -/
+  K : ℕ
+  /-- Additive word-width floor (`rSplit < w₀` and `slack t < w₀`). -/
+  w₀ : ℕ
+  /-- Divisor splitting friendly input widths `Lf` into `Lf / rSplit + slack t`. -/
+  rSplit : ℕ
+  /-- Bit operation implemented by each sub-table. -/
+  subOps : Fin qTab → BitOp
+  /-- Whether sub-table `t` corresponds to an original `F.compat` op (`true`) or a friendly
+  sub-op (`false`). -/
+  isCompat : Fin qTab → Bool
+  /-- Per-table additive slack `< w₀` added to `Lf / rSplit` on friendly sub-tables. -/
+  slack : Fin qTab → ℕ
+  /-- Sub-table input-width cap as a function of compatible cap `Lc` and friendly cap `Lf`. -/
+  subCap : ℕ → ℕ → Fin qTab → ℕ
+  /-- Width-independent emitter compiling any op in `F` to standard Word-RAM code. -/
+  emitOp : ∀ {r : ℕ}, (env : Fin (4 * qTab + 1) → Fin r) → Fin (F.qCompat + F.qFriendly) →
+    Fin r → Fin r → Fin r → (Fin nScr → Fin r) → Code .standard r
+  /-- Lower bound `1 ≤ aMax`. -/
+  one_le_aMax : 1 ≤ aMax
+  /-- Lower bound `2 ≤ cMax`. -/
+  two_le_cMax : 2 ≤ cMax
+  /-- Lower bound `1 ≤ K`. -/
+  one_le_K : 1 ≤ K
+  /-- Lower bound `1 ≤ rSplit`. -/
+  one_le_rSplit : 1 ≤ rSplit
+  /-- Split divisor stays strictly below the word-width floor `w₀`. -/
+  rSplit_lt_w₀ : rSplit < w₀
+  /-- Every friendly sub-table additive slack stays strictly below `w₀`. -/
+  slack_lt_w₀ : ∀ t, slack t < w₀
+  /-- Closed form of `subCap Lc Lf t` via `isCompat t`, `rSplit`, and `slack t`. -/
+  subCap_eq : ∀ Lc Lf t, subCap Lc Lf t = if isCompat t then Lc else Lf / rSplit + slack t
+  /-- Width sufficiency: `cMax * (subCap Lc Lf t + 1) < w` whenever `max (aMax * Lf) w₀ ≤ w` and
+  `cMax * (Lc + 1) < w`. -/
+  cMax_subCap_lt : ∀ Lc Lf w t, max (aMax * Lf) w₀ ≤ w → cMax * (Lc + 1) < w →
+    cMax * (subCap Lc Lf t + 1) < w
+  /-- Every sub-table operation is compatible at exponent `cMax`. -/
+  subOps_compatible : ∀ t, CompatibleAt cMax (subOps t)
+  /-- Combined table-size bound `C * (2 ^ ((cMax + 1) * Lc) + 2 ^ (ε * Lf))` over all sub-tables. -/
+  size_bound : ∃ C : ℕ, ∀ Lc Lf,
+    ((∑ t : Fin qTab, 2 ^ (subCap Lc Lf t + 1) * 2 ^ (cMax * (subCap Lc Lf t + 1)) : ℕ) : ℝ) ≤
+      (C : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf))
+  /-- Emitted code never reads the machine word width `w`. -/
+  not_readsWidth : ∀ {r} env i rk rx dst scr, ¬(emitOp (r := r) env i rk rx dst scr).ReadsWidth
+  /-- Frontier-bounded execution contract for `emitOp` against any admissible `TableBank`. -/
+  execBounded : ∀ {r w Lc Lf} (bank : TableBank S qTab) (env : Fin (4 * qTab + 1) → Fin r)
+    (i : Fin (F.qCompat + F.qFriendly)) (rk rx dst : Fin r) (scr : Fin nScr → Fin r)
+    (d : Data r) (v : ℕ), bank.ops = subOps → bank.caps = subCap Lc Lf → bank.Ok w →
+    bank.Rep d.mem → max (aMax * Lf) w₀ ≤ w → Function.Injective scr →
+    (∀ j, scr j ≠ rk ∧ scr j ≠ rx ∧ scr j ≠ dst ∧ ∀ u, scr j ≠ env u) → d.Bounded w →
+    d.regs ∘ env = bank.env →
+    (F.toBasis .standard (some Lc) (some Lf)).interp w (.inr i) ![d.regs rk, d.regs rx] =
+      some v →
+    ∃ y, ExecBounded w bank.tableEnd (emitOp env i rk rx dst scr) d y K ∧ y.mem = d.mem ∧
+      y.regs dst = v ∧ ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg
+
 private structure MixedPlan (F : MixedOpFamily) where
   qF : Fin F.qFriendly → ℕ
   opsF : ∀ j, Fin (qF j) → BitOp
@@ -1672,12 +1755,12 @@ private theorem mixed_toBasis_friendly {F : MixedOpFamily} {w r' Lc Lf v : ℕ}
   exact hfn _ _
 
 private theorem mixed_emit_compat {S : StorageBackend} (E : LookupEmitter S) {F : MixedOpFamily}
-    (P : MixedPlan F) {r cMax r' w Lc Lf : ℕ} (hc2 : 2 ≤ cMax) (bank : TableBank S P.qTab)
+    (P : MixedPlan F) {r r' w Lc Lf : ℕ} (bank : TableBank S P.qTab)
     (env : Fin (4 * P.qTab + 1) → Fin r') (i : Fin (F.qCompat + F.qFriendly))
     (hi : i.val < F.qCompat) (rk rx dst : Fin r') (scr : Fin (P.rMax + E.nScr) → Fin r')
     (d : Data r') (v : ℕ) (hops : bank.ops = mixedSubOps P)
     (hcaps : bank.caps = mixedSubCap P r Lc Lf) (hok : bank.Ok w) (hrep : bank.Rep d.mem)
-    (hcw : cMax * (Lc + 1) < w) (hscr : Function.Injective scr)
+    (hscr : Function.Injective scr)
     (hdis : ∀ j, scr j ≠ rk ∧ scr j ≠ rx ∧ scr j ≠ dst ∧ ∀ u, scr j ≠ env u)
     (hd : d.Bounded w) (henv : d.regs ∘ env = bank.env)
     (he : (F.toBasis .standard (some Lc) (some Lf)).interp w (.inr i) ![d.regs rk, d.regs rx] =
@@ -1701,9 +1784,7 @@ private theorem mixed_emit_compat {S : StorageBackend} (E : LookupEmitter S) {F 
     (fun _ _ h => Fin.ext (congrArg (Fin.val : Fin (P.rMax + E.nScr) → ℕ) (hscr h)))
     (fun s => ⟨(hdis _).2.2.2 _, (hdis _).1, (hdis _).2.1, (hdis _).2.2.1,
       fun _ => (hdis _).2.2.2 _⟩) hd hlay_e (hok.2 t).1 hfr_ok (hok.2 t).2.2.1
-    (by simpa [hcaps, mixedSubCap, t] using
-      ((Nat.le_mul_of_pos_left (Lc + 1) (by omega : 0 < cMax)).trans_lt hcw))
-    (by simpa [hcaps, mixedSubCap, t] using hkc) rfl rfl
+    (hok.2 t).2.2.2 (by simpa [hcaps, mixedSubCap, t] using hkc) rfl rfl
   have hread := hrep t (d.regs rk) ⟨d.regs rx, hrx2⟩ (by simpa [hcaps, mixedSubCap, t] using hkc)
   refine ⟨y, ?_, hym, (by simpa [hyd, hops, mixedSubOps, t, hv_eq] using hread),
     fun reg hdst hns => hyp reg hdst fun s => hns ⟨s.val, by omega⟩⟩
@@ -1805,29 +1886,8 @@ private theorem MixedOpFamily.exists_lowering_aux (F : MixedOpFamily) (S : Stora
         ∀ L w (x : Fin (2 ^ L)) (d : Data nReg), max (aF j * L) w₀ ≤ w → d.Bounded w →
           d.regs srcL = L → d.regs srcX = x.val →
           ∃ y, ExecWithin w (capBitOps (L / r + s) code) d y T ∧ y.regs dst = F.friendly j L x) :
-    let aMax := max 1 (Finset.univ.sup aF)
-    ∃ (qTab cMax nScr K w₀ rSplit : ℕ) (subOps : Fin qTab → BitOp) (isCompat : Fin qTab → Bool)
-      (slack : Fin qTab → ℕ) (subCap : ℕ → ℕ → Fin qTab → ℕ)
-      (emitOp : ∀ {r : ℕ}, (env : Fin (4 * qTab + 1) → Fin r) → Fin (F.qCompat + F.qFriendly) →
-        Fin r → Fin r → Fin r → (Fin nScr → Fin r) → Code .standard r),
-      2 ≤ cMax ∧ 1 ≤ K ∧ 1 ≤ rSplit ∧ rSplit < w₀ ∧ (∀ t, slack t < w₀) ∧
-      (∀ Lc Lf t, subCap Lc Lf t = if isCompat t then Lc else Lf / rSplit + slack t) ∧
-      (∀ Lc Lf w t, max (aMax * Lf) w₀ ≤ w → cMax * (Lc + 1) < w →
-        cMax * (subCap Lc Lf t + 1) < w) ∧ (∀ t, CompatibleAt cMax (subOps t)) ∧ (∃ C : ℕ, ∀ Lc Lf,
-        ((∑ t : Fin qTab, 2 ^ (subCap Lc Lf t + 1) * 2 ^ (cMax * (subCap Lc Lf t + 1)) : ℕ) : ℝ) ≤
-        (C : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf))) ∧
-      (∀ {r} env i rk rx dst scr, ¬(emitOp (r := r) env i rk rx dst scr).ReadsWidth) ∧
-      (∀ {r w Lc Lf} (bank : TableBank S qTab) (env : Fin (4 * qTab + 1) → Fin r)
-        (i : Fin (F.qCompat + F.qFriendly)) (rk rx dst : Fin r) (scr : Fin nScr → Fin r)
-        (d : Data r) (v : ℕ), bank.ops = subOps → bank.caps = subCap Lc Lf → bank.Ok w →
-        bank.Rep d.mem → max (aMax * Lf) w₀ ≤ w → cMax * (Lc + 1) < w → Function.Injective scr →
-        (∀ j, scr j ≠ rk ∧ scr j ≠ rx ∧ scr j ≠ dst ∧ ∀ u, scr j ≠ env u) → d.Bounded w →
-        d.regs ∘ env = bank.env →
-        (F.toBasis .standard (some Lc) (some Lf)).interp w (.inr i) ![d.regs rk, d.regs rx] =
-          some v →
-        ∃ y, ExecBounded w bank.tableEnd (emitOp env i rk rx dst scr) d y K ∧ y.mem = d.mem ∧
-          y.regs dst = v ∧ ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg) := by
-  intro aMax
+    ∃ L : MixedLowering F S ε, L.aMax = max 1 (Finset.univ.sup aF) := by
+  let aMax := max 1 (Finset.univ.sup aF)
   choose cC hcC using F.compat_ok
   choose cFOp hcFOp using hopsF
   let cMax := max 2 (max (Finset.univ.sup cC) (Finset.univ.sup fun j => Finset.univ.sup (cFOp j)))
@@ -1843,8 +1903,8 @@ private theorem MixedOpFamily.exists_lowering_aux (F : MixedOpFamily) (S : Stora
   let w₀ := max (r + 1) (max (Finset.univ.sup w0F) (2 * cMax * (Finset.univ.sup sF + 1) + 2))
   let isCompat : Fin qTab → Bool := fun t => (equiv.symm t).isLeft
   let slack : Fin qTab → ℕ := fun t => Sum.elim (fun _ => 0) (fun p => sF p.1) (equiv.symm t)
-  refine ⟨qTab, cMax, rMax + E.nScr, K, w₀, r, mixedSubOps P, isCompat, slack, mixedSubCap P r,
-    mixedEmitOp E P, le_max_left _ _, le_max_left _ _, hr1,
+  refine ⟨⟨aMax, qTab, cMax, rMax + E.nScr, K, w₀, r, mixedSubOps P, isCompat, slack,
+    mixedSubCap P r, mixedEmitOp E P, le_max_left _ _, le_max_left _ _, le_max_left _ _, hr1,
     lt_of_lt_of_le (Nat.lt_succ_self r) (le_max_left _ _),
     mixed_slack_lt sF qF equiv (le_max_left _ _) w₀ ((le_max_right _ _).trans (le_max_right _ _)),
     fun _ _ t => by
@@ -1857,11 +1917,11 @@ private theorem MixedOpFamily.exists_lowering_aux (F : MixedOpFamily) (S : Stora
     friendly_exp_sum_bound sF qF equiv (mixedSubCap P r) (fun _ _ _ => by simp [mixedSubCap, P])
       (fun _ _ _ _ => by simp [mixedSubCap, P]) hLr,
     fun env i rk rx dst scr => mixedEmitOp_not_readsWidth E P env i rk rx dst scr hnwF,
-    fun {r' w Lc Lf} bank env i rk rx dst scr d v hops hcaps hok hrep haw hcw hscr hdis hd
-        henv he => ?_⟩
+    fun {r' w Lc Lf} bank env i rk rx dst scr d v hops hcaps hok hrep haw hscr hdis hd henv
+        he => ?_⟩, rfl⟩
   by_cases hi : i.val < F.qCompat
-  · obtain ⟨y, hy, hym, hyd, hyp⟩ := mixed_emit_compat E P (le_max_left _ _) bank env i hi rk rx dst
-      scr d v hops hcaps hok hrep hcw hscr hdis hd henv he
+  · obtain ⟨y, hy, hym, hyd, hyp⟩ := mixed_emit_compat E P bank env i hi rk rx dst
+      scr d v hops hcaps hok hrep hscr hdis hd henv he
     exact ⟨y, hy.mono ((le_max_left _ _).trans (le_max_right _ _)), hym, hyd, hyp⟩
   · obtain ⟨y, hy, hym, hyd, hyp⟩ := mixed_emit_friendly E P aF TF w0F hsrcF hregF hrunF
       (le_max_left _ _) h2c (fun j => (Finset.le_sup (Finset.mem_univ j)).trans (le_max_right _ _))
@@ -1872,83 +1932,24 @@ private theorem MixedOpFamily.exists_lowering_aux (F : MixedOpFamily) (S : Stora
 
 /-- Lowers a `MixedOpFamily` into bounded lookup tables (`subOps`, `subCap`) over `S` and a
 width-independent emitter `emitOp` with table-size bound
-`C * (2 ^ ((cMax + 1) * Lc) + 2 ^ (ε * Lf))`, exposing `rSplit`, `isCompat`, and additive
-slack. -/
+`C * (2 ^ ((cMax + 1) * Lc) + 2 ^ (ε * Lf))`, bundled in `MixedLowering`. -/
 theorem MixedOpFamily.exists_lowering (F : MixedOpFamily) (S : StorageBackend) {ε : ℝ}
-    (hε : 0 < ε) :
-    ∃ (aMax qTab cMax nScr K w₀ rSplit : ℕ) (subOps : Fin qTab → BitOp) (isCompat : Fin qTab → Bool)
-      (slack : Fin qTab → ℕ) (subCap : ℕ → ℕ → Fin qTab → ℕ)
-      (emitOp : ∀ {r : ℕ}, (env : Fin (4 * qTab + 1) → Fin r) →
-        Fin (F.qCompat + F.qFriendly) → Fin r → Fin r → Fin r →
-        (Fin nScr → Fin r) → Code .standard r),
-      1 ≤ aMax ∧ 2 ≤ cMax ∧ 1 ≤ K ∧ 1 ≤ rSplit ∧ rSplit < w₀ ∧ (∀ t, slack t < w₀) ∧
-      (∀ Lc Lf t, subCap Lc Lf t = if isCompat t then Lc else Lf / rSplit + slack t) ∧
-      (∀ Lc Lf w t, max (aMax * Lf) w₀ ≤ w → cMax * (Lc + 1) < w →
-        cMax * (subCap Lc Lf t + 1) < w) ∧ (∀ t, CompatibleAt cMax (subOps t)) ∧
-      (∃ C : ℕ, ∀ Lc Lf, ((∑ t : Fin qTab,
-        2 ^ (subCap Lc Lf t + 1) * 2 ^ (cMax * (subCap Lc Lf t + 1)) : ℕ) : ℝ) ≤
-        (C : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf))) ∧
-      (∀ {r} env i rk rx dst scr, ¬(emitOp (r := r) env i rk rx dst scr).ReadsWidth) ∧
-      (∀ {r w Lc Lf} (bank : TableBank S qTab) (env : Fin (4 * qTab + 1) → Fin r)
-        (i : Fin (F.qCompat + F.qFriendly)) (rk rx dst : Fin r) (scr : Fin nScr → Fin r)
-        (d : Data r) (v : ℕ), bank.ops = subOps → bank.caps = subCap Lc Lf → bank.Ok w →
-        bank.Rep d.mem → max (aMax * Lf) w₀ ≤ w → cMax * (Lc + 1) < w → Function.Injective scr →
-        (∀ j, scr j ≠ rk ∧ scr j ≠ rx ∧ scr j ≠ dst ∧ ∀ u, scr j ≠ env u) → d.Bounded w →
-        d.regs ∘ env = bank.env →
-        (F.toBasis .standard (some Lc) (some Lf)).interp w (.inr i) ![d.regs rk, d.regs rx] =
-          some v →
-        ∃ y, ExecBounded w bank.tableEnd (emitOp env i rk rx dst scr) d y K ∧ y.mem = d.mem ∧
-          y.regs dst = v ∧
-          ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg) := by
-  choose aF qF opsF _ hopsF hstepF using F.friendly_ok
-  obtain ⟨qTab, cMax, nScr, K, w₀, rSplit, subOps, isCompat, slack, subCap, emitOp, rest⟩ :=
-    F.exists_lowering_aux S hε aF qF opsF hopsF hstepF
-  exact ⟨max 1 (Finset.univ.sup aF), qTab, cMax, nScr, K, w₀, rSplit, subOps, isCompat, slack,
-    subCap, emitOp, le_max_left _ _, rest⟩
+    (hε : 0 < ε) : Nonempty (MixedLowering F S ε) := by
+  choose aF _ qF opsF hopsF hstepF using F.friendly_ok
+  obtain ⟨L, _⟩ := F.exists_lowering_aux S hε aF qF opsF hopsF hstepF
+  exact ⟨L⟩
 
-/-- Width-1 friendly witness (`a = 1` in `LookupTableFriendly`), enabling exact `L = w`. -/
-@[expose] def FullWordFriendly (g : BitOp) : Prop :=
-  ∃ (q : ℕ) (ops : Fin q → BitOp), (∀ i, LookupTableCompatible (ops i)) ∧ ∀ r, 1 ≤ r →
-    ∃ (s T w₀ nReg : ℕ) (srcL srcX dst : Fin nReg)
-      (code : Code (extendBitOps .standard ops (fun _ => none)) nReg),
-      srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
-      ∀ L w (x : Fin (2 ^ L)) (d : Data nReg), max L w₀ ≤ w → d.Bounded w →
-        d.regs srcL = L → d.regs srcX = x.val →
-        ∃ y, ExecWithin w (capBitOps (L / r + s) code) d y T ∧ y.regs dst = g L x
-
-/-- Companion to `MixedOpFamily.exists_lowering` returning `aMax = 1` when every friendly op
+/-- Companion to `MixedOpFamily.exists_lowering` returning `L.aMax = 1` when every friendly op
 satisfies `FullWordFriendly`, allowing exact `L = w`. -/
 theorem MixedOpFamily.exists_lowering_widthOne (F : MixedOpFamily) (S : StorageBackend)
     (hfull : ∀ j, FullWordFriendly (F.friendly j)) {ε : ℝ} (hε : 0 < ε) :
-    ∃ (qTab cMax nScr K w₀ rSplit : ℕ) (subOps : Fin qTab → BitOp) (isCompat : Fin qTab → Bool)
-      (slack : Fin qTab → ℕ) (subCap : ℕ → ℕ → Fin qTab → ℕ)
-      (emitOp : ∀ {r : ℕ}, (env : Fin (4 * qTab + 1) → Fin r) →
-        Fin (F.qCompat + F.qFriendly) → Fin r → Fin r → Fin r →
-        (Fin nScr → Fin r) → Code .standard r),
-      2 ≤ cMax ∧ 1 ≤ K ∧ 1 ≤ rSplit ∧ rSplit < w₀ ∧ (∀ t, slack t < w₀) ∧
-      (∀ Lc Lf t, subCap Lc Lf t = if isCompat t then Lc else Lf / rSplit + slack t) ∧
-      (∀ Lc Lf w t, max Lf w₀ ≤ w → cMax * (Lc + 1) < w → cMax * (subCap Lc Lf t + 1) < w) ∧
-      (∀ t, CompatibleAt cMax (subOps t)) ∧ (∃ C : ℕ, ∀ Lc Lf, ((∑ t : Fin qTab,
-        2 ^ (subCap Lc Lf t + 1) * 2 ^ (cMax * (subCap Lc Lf t + 1)) : ℕ) : ℝ) ≤
-        (C : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf))) ∧
-      (∀ {r} env i rk rx dst scr, ¬(emitOp (r := r) env i rk rx dst scr).ReadsWidth) ∧
-      (∀ {r w Lc Lf} (bank : TableBank S qTab) (env : Fin (4 * qTab + 1) → Fin r)
-        (i : Fin (F.qCompat + F.qFriendly)) (rk rx dst : Fin r) (scr : Fin nScr → Fin r)
-        (d : Data r) (v : ℕ), bank.ops = subOps → bank.caps = subCap Lc Lf → bank.Ok w →
-        bank.Rep d.mem → max Lf w₀ ≤ w → cMax * (Lc + 1) < w → Function.Injective scr →
-        (∀ j, scr j ≠ rk ∧ scr j ≠ rx ∧ scr j ≠ dst ∧ ∀ u, scr j ≠ env u) → d.Bounded w →
-        d.regs ∘ env = bank.env →
-        (F.toBasis .standard (some Lc) (some Lf)).interp w (.inr i) ![d.regs rk, d.regs rx] =
-          some v →
-        ∃ y, ExecBounded w bank.tableEnd (emitOp env i rk rx dst scr) d y K ∧ y.mem = d.mem ∧
-          y.regs dst = v ∧
-          ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg) := by
+    ∃ L : MixedLowering F S ε, L.aMax = 1 := by
   choose qF opsF hopsF hstepF using hfull
   have haOne : max 1 (Finset.univ.sup (fun _ : Fin F.qFriendly => 1)) = 1 :=
     Nat.le_antisymm (max_le le_rfl (Finset.sup_le fun _ _ => le_rfl)) (le_max_left _ _)
-  have hraw := F.exists_lowering_aux S hε (fun _ => 1) qF opsF hopsF
+  obtain ⟨L, ha⟩ := F.exists_lowering_aux S hε (fun _ => 1) qF opsF hopsF
     (fun j r hr => by simpa [Nat.one_mul] using hstepF j r hr)
-  simpa only [haOne, Nat.one_mul] using hraw
+  exact ⟨L, ha.trans haOne⟩
 
 end Cslib.WordRAM.FourRussians
 
