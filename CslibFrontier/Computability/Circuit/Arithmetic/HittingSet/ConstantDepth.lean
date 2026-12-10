@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NWGenera
 public import CslibFrontier.Computability.Circuit.Arithmetic.RootFormula
 public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearLowerBound
-public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
+import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 import Mathlib.NumberTheory.Bertrand
 
 /-!
