@@ -524,6 +524,6 @@ theorem computableInPolyTime_verifier :
 /-- **MCSP is in `NP`**, for instances encoded by their truth table and the threshold in
 binary. -/
 theorem mem_NP : MCSP ∈ NP encInstance :=
-  ⟨certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Complexity.mem_NP.2 ⟨certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end Cslib.MCSP

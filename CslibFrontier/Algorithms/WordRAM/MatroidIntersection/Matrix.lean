@@ -325,8 +325,7 @@ private theorem prepare_exec {w n b : ℕ} {T : ExchTables (Fin n)} {d : Data 12
   rw [hclock] at hrun
   refine ⟨_, hrun, ⟨?_, ?_, ?_⟩⟩
   · intro j _ hj hc
-    update_simp
-    exact hf j hj hc
+    update_simp using hf j hj hc
   · simpa [cur, row] using hf cur (by decide) (by decide)
   · funext j
     simp [hr, hc, hm, paint]

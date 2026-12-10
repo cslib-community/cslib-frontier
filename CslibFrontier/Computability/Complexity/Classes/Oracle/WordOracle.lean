@@ -86,22 +86,19 @@ theorem PWithWordOracle_subset_PWithOracle {α : Type} {A : Set (List Bool)}
   rintro L ⟨program, hprogram, hL⟩
   exact ⟨_, .of_wordOracle hV hprogram, hL⟩
 
-/-- The problems with verifiers decidable in polynomial time when each request is answered by the
-word that the function `V` assigns to the requested word, and polynomially long certificates:
+/-- The projections of polynomially balanced witness sets decidable in polynomial time when each
+request is answered by the word that the function `V` assigns to the requested word:
 `Cslib.Complexity.NPWithOracle` with replies that are words rather than single bits. -/
 @[expose]
 def NPWithWordOracle {α : Type} (V : List Bool → List Bool) (enc : α ↪ List Bool) : Set (Set α) :=
-  {L | ∃ (p : Polynomial ℕ) (v : α × List Bool → Bool),
-    {x | v x = true} ∈ PWithWordOracle V (encProd enc encBits) ∧ IsVerifier enc p v L}
+  {L | ∃ W : Set (α × List Bool), PolyBalanced enc W ∧
+    W ∈ PWithWordOracle V (encProd enc encBits) ∧ Prod.fst '' W = L}
 
 /-- A word oracle that is computable in polynomial time relative to the oracle language `A` gives
 nothing beyond nondeterministic polynomial time relative to `A`. -/
 theorem NPWithWordOracle_subset_NPWithOracle {α : Type} {A : Set (List Bool)}
     {V : List Bool → List Bool} (hV : ComputableInPolyTimeWithOracle A V encBits encBits)
-    (enc : α ↪ List Bool) : NPWithWordOracle V enc ⊆ NPWithOracle A enc := by
-  rintro L ⟨p, v, hv, hL⟩
-  obtain ⟨f, hf, h⟩ := PWithWordOracle_subset_PWithOracle hV _ hv
-  have e : f = v := funext fun x => Bool.eq_iff_iff.mpr (h x).symm
-  exact ⟨p, v, e ▸ hf, hL⟩
+    (enc : α ↪ List Bool) : NPWithWordOracle V enc ⊆ NPWithOracle A enc :=
+  fun _ ⟨W, hW, hWP, hL⟩ => ⟨W, hW, PWithWordOracle_subset_PWithOracle hV _ hWP, hL⟩
 
 end Cslib.Complexity

@@ -21,11 +21,14 @@ Kernel-decidable rational bounds for `exp` and `log`.
   rounds up to the grid `1 / D` after each squaring (`Real.exp_le_expUpper`).
 * `Real.logLowerOk D r x ℓ` checks `0 < D`, `0 ≤ ℓ < 2 ^ r` and `expUpper D r ℓ ≤ x`, hence
   `ℓ ≤ log x` (`Real.le_log_of_logLowerOk`).
+* `Real.expLower N x = ∑_{k < N} x ^ k / k!` bounds `exp x` from below for `x ≥ 0`
+  (`Real.expLower_le_exp`), and `Real.expTaylorUpper N m y` bounds `exp (m y)` from above for
+  `0 ≤ y ≤ 1` and `N > 0` (`Real.exp_le_expTaylorUpper`, from Mathlib's `Real.exp_bound'`).
 
 ## Implementation notes
 
 After each squaring in `expUpper`, rounding gives a reduced denominator dividing `D`. This keeps
-successive denominators bounded. The Taylor estimator `Cslib.LinearAlgebra.expUpper` uses
+successive denominators bounded. The Taylor estimator `Real.expTaylorUpper` uses
 exact powering, which raises the reduced denominator of its base to the full exponent.
 Later squarings can amplify the error from earlier roundings, so the grid scale affects
 whether `logLowerOk` accepts a candidate lower bound.
@@ -84,5 +87,44 @@ theorem nonneg_of_logLowerOk {D r : ℕ} {x ℓ : ℚ} (h : logLowerOk D r x ℓ
     (0 : ℝ) ≤ ℓ := by
   simp only [logLowerOk, Bool.and_eq_true, decide_eq_true_eq] at h
   exact_mod_cast h.1.1.2
+
+/-! ### Taylor bounds -/
+
+/-- The Taylor partial sum `∑_{k < N} x ^ k / k!`, which the kernel evaluates exactly. For `x ≥ 0`
+it is a lower bound for `exp x` (`Real.expLower_le_exp`), so a check `a ≤ b * expLower N x`
+certifies `a exp (-x) ≤ b` without trusting floating-point arithmetic. -/
+@[expose] def expLower (N : ℕ) (x : ℚ) : ℚ := ∑ k ∈ Finset.range N, x ^ k / k.factorial
+
+/-- The Taylor partial sum bounds `exp x` from below for `x ≥ 0`. -/
+theorem expLower_le_exp (N : ℕ) {x : ℚ} (hx : 0 ≤ x) : (expLower N x : ℝ) ≤ exp x := by
+  simpa [expLower] using sum_le_exp_of_nonneg (x := (x : ℝ)) (by exact_mod_cast hx) N
+
+/-- Powers of the Taylor lower bound: `expLower N y ^ m ≤ exp (m y)` for `y ≥ 0`, so a large
+exponent `x ≥ m y` is bounded below through a small argument `y`. -/
+theorem expLower_pow_le_exp (N m : ℕ) {y : ℚ} (hy : 0 ≤ y) :
+    ((expLower N y ^ m : ℚ) : ℝ) ≤ exp (m * y) := by
+  rw [exp_natCast_mul, Rat.cast_pow]
+  have h0 : (0 : ℝ) ≤ (expLower N y : ℝ) := by
+    exact_mod_cast Finset.sum_nonneg fun k _ => by positivity
+  exact pow_le_pow_left₀ h0 (expLower_le_exp N hy) m
+
+/-- **A Taylor upper bound for the exponential**: `(expLower N y + y ^ N (N + 1) / (N! N)) ^ m`
+bounds `exp (m y)` from above for `0 ≤ y ≤ 1` and `N > 0` (`Real.exp_le_expTaylorUpper`, from
+Mathlib's `Real.exp_bound'`), and the kernel evaluates it exactly. Unlike `Real.expUpper` it does
+not round, so its denominators grow with `m`. -/
+@[expose] def expTaylorUpper (N m : ℕ) (y : ℚ) : ℚ :=
+  (expLower N y + y ^ N * (N + 1) / (N.factorial * N)) ^ m
+
+/-- The Taylor upper bound bounds `exp (m y)` from above for `0 ≤ y ≤ 1` and `N > 0`. -/
+theorem exp_le_expTaylorUpper {N : ℕ} (hN : 0 < N) (m : ℕ) {y : ℚ} (h0 : 0 ≤ y) (h1 : y ≤ 1) :
+    exp (m * y) ≤ expTaylorUpper N m y := by
+  rw [exp_natCast_mul]
+  have hb := exp_bound' (x := (y : ℝ)) (by exact_mod_cast h0) (by exact_mod_cast h1) hN
+  have hc : (((expLower N y + y ^ N * (N + 1) / (N.factorial * N) : ℚ)) : ℝ) =
+      (∑ k ∈ Finset.range N, (y : ℝ) ^ k / k.factorial) +
+        (y : ℝ) ^ N * (N + 1) / (N.factorial * N) := by
+    simp [expLower]
+  rw [expTaylorUpper, Rat.cast_pow, hc]
+  exact pow_le_pow_left₀ (exp_pos _).le hb m
 
 end Real

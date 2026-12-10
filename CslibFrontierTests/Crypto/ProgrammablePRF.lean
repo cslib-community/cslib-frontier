@@ -139,6 +139,18 @@ private theorem pointBit_generalPrivate : pointBit.GeneralFunctionalProgPrivate 
   intro Index encIndex F δ' _ _ hrtr
   simpa only [zero_add] using pointBit_functionalProgPrivate encIndex F δ' hrtr
 
+/-- The XOR family meets every condition that general privacy puts on a family (it is PPT, preserves
+length and is `0`-random-to-random), so general privacy implies XOR privacy with the same error when
+the output length is computable in polynomial time. -/
+example {MasterKey ProgKey : Type} (P : ProgrammablePRF MasterKey ProgKey)
+    {encProgKey : ProgKey ↪ List Bool} {δ : ℕ → ℝ≥0}
+    (houtLen : ComputableInPolyTime P.outLen encUnary encUnary)
+    (h : P.GeneralFunctionalProgPrivate encProgKey δ) :
+    P.XorFunctionalProgPrivate encProgKey δ := by
+  rw [← add_zero δ]
+  exact h encBits _ 0 (xorFamily_isPPT houtLen) (xorFamily_preservesLength _)
+    (xorFamily_randomToRandom _)
+
 /-- Both keys of `pointBit` have one bit. -/
 private theorem pointBit_keySizeBounded :
     pointBit.KeySizeBounded encBits encBits (fun _ => 1) (fun _ => 1) where

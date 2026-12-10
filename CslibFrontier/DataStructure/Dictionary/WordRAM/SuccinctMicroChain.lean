@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Per-Micro-Bucket Doubly-Linked Chains and Phase 1 Search in `Memory.Prog`
@@ -889,8 +890,7 @@ theorem isDLChain_prepend {n_max head j_new : ℕ} {prev next : ℕ → ℕ} {L 
           rw [ite_eq_left hpos, hsub, Function.update_of_ne hx_ne_0,
             Function.update_of_ne hx_ne_new]
         · have hx_ne_new : x ≠ j_new := fun heq => hj_not (List.mem_cons_of_mem j₀ (heq ▸ hx))
-          dsimp only [next']
-          rw [Function.update_of_ne hx_ne_new]
+          update_simp [next']
 
 /-- Unlinking the head element of `j_del :: rest` establishes `IsDLChainAux` on `rest`. -/
 private theorem isDLChainAux_erase_head {n_max prev_ptr j_del : ℕ} {prev next : ℕ → ℕ}
@@ -1140,8 +1140,7 @@ private theorem lmField_eq_ite_update {n_max b j val b' j' : ℕ} {f f' : ℕ �
     · subst hj_eq
       rw [Function.update_self]
       exact heq
-    · rw [Function.update_of_ne hj_eq]
-      exact hne _ hb' j' hj' (Or.inr hj_eq)
+    · update_simp using hne _ hb' j' hj' (Or.inr hj_eq)
   · rw [ite_eq_right hb_eq]
     exact hne b' hb' j' hj' (Or.inl hb_eq)
 
