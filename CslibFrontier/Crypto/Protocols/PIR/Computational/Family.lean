@@ -66,6 +66,8 @@ size `N(n)` as `n → ∞` while privacy holds against uniform strict-PPT advers
   matches `pkCiphertextQuery` on a polynomial-time encoder.
 * `Cslib.Crypto.Protocols.PIR.Computational.computableInPolyTime_oneHotNat`: polynomial-time
   one-hot encoding.
+* `Cslib.Crypto.Protocols.PIR.Computational.ofFn_flatToMatrixDb_row`: row-slice identity for
+  row-major square-matrix views.
 
 ## Scope and modeling boundaries
 
@@ -488,5 +490,22 @@ theorem val_flatToMatrixIdx_fst (s : ℕ) (i : Fin (s ^ 2)) :
 theorem val_flatToMatrixIdx_snd (s : ℕ) (i : Fin (s ^ 2)) :
     (flatToMatrixIdx s i).2.val = i.val % s := by
   simp [flatToMatrixIdx, finProdFinEquiv_symm_apply, Fin.modNat]
+
+/-- Row `a` of `flatToMatrixDb s x` is the length-`s` slice of `List.ofFn x` at offset `a * s`. -/
+theorem ofFn_flatToMatrixDb_row {α : Type} (s : ℕ) (x : Fin (s ^ 2) → α) (a : Fin s) :
+    List.ofFn (fun j : Fin s => flatToMatrixDb s x (a, j)) =
+      ((List.ofFn x).drop (a.val * s)).take s := by
+  apply List.ext_getElem
+  · have ha := a.isLt
+    have : a.val * s + s ≤ s ^ 2 := by rw [sq]; nlinarith
+    simp only [List.length_ofFn, List.length_take, List.length_drop]
+    omega
+  · intro j h₁ h₂
+    have hj : j < s := by simpa only [List.length_ofFn] using h₁
+    simp only [List.getElem_ofFn, List.getElem_take, List.getElem_drop, flatToMatrixDb]
+    congr 1
+    ext
+    simp [finProdFinEquiv_apply_val]
+    ring
 
 end Cslib.Crypto.Protocols.PIR.Computational

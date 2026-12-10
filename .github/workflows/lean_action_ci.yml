@@ -31,7 +31,7 @@ env:
 
 jobs:
   select-checks:
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       actions: read
@@ -67,7 +67,7 @@ jobs:
     needs: select-checks
     if: needs.select-checks.outputs.origin == 'true'
     name: HTTP cache origin
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -101,7 +101,7 @@ jobs:
         run: python3 -B -m unittest discover -s scripts -p 'test_cache_origin_nginx.py'
 
   source-checks:
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     steps:
@@ -273,13 +273,15 @@ jobs:
   lean-checks:
     needs: [select-checks, cold-cache-gate]
     if: ${{ !cancelled() && needs.select-checks.result == 'success' && needs.select-checks.outputs.lean == 'true' }}
-    # Pushes to `main` run on the runner named by MAIN_BUILD_RUNNER when set, merge groups on
-    # MERGE_GROUP_RUNNER when set, and pull requests from branches of this repository on
-    # PR_BUILD_RUNNER when set; larger runners are billed even in public repositories. Pull
-    # requests from forks (GitHub passes them no repository variables), manual runs, and events
-    # whose variable is unset always use the standard runner. Delete a variable to return to
-    # `ubuntu-24.04` without a commit (scripts/cache/README.md).
-    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || 'ubuntu-24.04' }}
+    # Pushes to `main` run on MAIN_BUILD_RUNNER, merge groups on MERGE_GROUP_RUNNER, pull requests
+    # from branches of this repository on PR_BUILD_RUNNER, and `workflow_dispatch` runs on
+    # `refs/heads/bump/next` on BUMP_BUILD_RUNNER when set; larger runners are billed even in
+    # public repositories. Pull requests from forks (GitHub passes them no repository variables),
+    # other manual runs, and events whose variable is unset always use the standard runner.
+    # BUMP_BUILD_RUNNER must NOT share `main`'s `cslib-frontier-lake` cache volume because
+    # `bump/next` builds on newer pins. Delete a variable to return to `ubuntu-24.04` without a
+    # commit (scripts/cache/README.md).
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_BUILD_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
       # The staged outputs of a run on `bump/next`, for `publish-bump-cache` alone.
@@ -939,7 +941,7 @@ jobs:
   ci-checks:
     needs: [select-checks, source-checks, lean-checks]
     if: always()
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' || github.event_name == 'merge_group' || github.event_name == 'pull_request') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     permissions: {}
     outputs:
       publication: ${{ needs.lean-checks.outputs.publication }}
@@ -1009,7 +1011,7 @@ jobs:
           github.ref == 'refs/heads/bump/next' && vars.BUMP_CACHE_BUCKET != '' &&
           needs.ci-checks.result == 'success' &&
           needs.ci-checks.outputs.bump-publication != '' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
