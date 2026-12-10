@@ -296,20 +296,26 @@ theorem vcReduction_K3_no {R : List (VCVertex (⊤ : SimpleGraph (Fin 3)))}
 theorem graphSteinerOpt_vcReduction_K3 {R : List (VCVertex (⊤ : SimpleGraph (Fin 3)))}
     (hR : IsVCTerminalList (⊤ : SimpleGraph (Fin 3)) R) :
     graphSteinerOpt (fun _ => 1) (vcReductionGraph (⊤ : SimpleGraph (Fin 3))) R = 5 := by
-  have hle : graphSteinerOpt (fun _ => 1) (vcReductionGraph (⊤ : SimpleGraph (Fin 3))) R ≤ 5 := by
-    obtain ⟨E, hE, hcard⟩ := vcReduction_K3_yes hR
+  refine le_antisymm ?_ (le_graphSteinerOpt_iff.mpr fun E hE => ?_)
+  · obtain ⟨E, hE, hcard⟩ := vcReduction_K3_yes hR
     have h1 := graphSteinerOpt_le (w := fun _ => 1) hE
     rw [Finset.sum_const, smul_eq_mul, mul_one] at h1
-    exact h1.trans hcard
-  have hgt : ¬ graphSteinerOpt (fun _ => 1) (vcReductionGraph (⊤ : SimpleGraph (Fin 3))) R ≤ 4 := by
-    intro h4
-    obtain ⟨E, hE, hsum⟩ :=
-      exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := fun _ => 1)
-        (fun u v => (vcReductionGraph_preconnected (⊤ : SimpleGraph (Fin 3)) u v).some) R
-    have hcard : E.card ≤ 4 := by
-      have : E.card = ∑ _e ∈ E, 1 := by simp
-      omega
-    exact vcReduction_K3_no hR ⟨E, hE, hcard⟩
-  omega
+    exact h1.trans (by exact_mod_cast hcard)
+  · have hge : 5 ≤ E.card := by
+      by_contra hlt
+      exact vcReduction_K3_no hR ⟨E, hE, by omega⟩
+    have hsum : E.sum (fun _ => 1) = E.card := by simp
+    rw [hsum]
+    exact_mod_cast hge
+
+/-- Via `vertexCoverNum_le_iff_graphSteinerOpt_le`, `K₃` satisfies `τ(K₃) ≤ 2` and `¬ τ(K₃) ≤ 1`. -/
+example {R : List (VCVertex (⊤ : SimpleGraph (Fin 3)))}
+    (hR : IsVCTerminalList (⊤ : SimpleGraph (Fin 3)) R) :
+    (⊤ : SimpleGraph (Fin 3)).vertexCoverNum ≤ 2 ∧
+      ¬ (⊤ : SimpleGraph (Fin 3)).vertexCoverNum ≤ 1 := by
+  rw [vertexCoverNum_le_iff_graphSteinerOpt_le hR,
+    vertexCoverNum_le_iff_graphSteinerOpt_le hR,
+    graphSteinerOpt_vcReduction_K3 hR, card_edgeFinset_K3]
+  decide
 
 end CslibFrontierTests.SteinerTreeZelikovsky

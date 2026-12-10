@@ -35,6 +35,11 @@ These kernel-checked examples (using no `native_decide`) exercise
    returns exactly the star. On a triangle whose edge `0 - 1` weighs `10` and whose other edges
    weigh `1`, the heuristic never uses the heavy edge to join `0` and `1`, whatever shortest walks
    it is given.
+6. **Disconnected graphs and `⊤` boundaries.** On `⊥ : SimpleGraph (Fin 2)`, `metricCompletion`
+   between `0` and `1` and `graphSteinerOpt` for `[0, 1]` both equal `⊤` (not `0`). On `Fin 3` with
+   a single edge `0 ~ 2` of weight `10` and isolated vertex `1`, `metricCompletion` evaluates to
+   `10` on `(0, 2)` and `⊤` on `(0, 1)` and `(1, 2)`, so `metricCompletion_triangle` holds
+   unconditionally (`10 ≤ ⊤ + ⊤`).
 
 `List.mergeSort` does not reduce in the kernel, so the sorted edge lists are pinned with
 `simp [sortEdges_cons_cons]` first, as in `CslibFrontierTests/TSPChristofides.lean`.
@@ -220,12 +225,13 @@ theorem starEdges_subset {F : Finset (Sym2 (Fin 4))}
   · exact mem_of_isSteinerSubgraph_star hF (j := 1) (by decide) (by decide) (by decide)
 
 theorem graphSteinerOpt_star : graphSteinerOpt unitWeight starGraph [1, 2, 3] = 3 := by
-  refine le_antisymm ((graphSteinerOpt_le isSteinerSubgraph_star).trans_eq (by decide)) ?_
-  obtain ⟨F, hF, hc⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := unitWeight)
-    (fun u v => (starGraph_preconnected u v).some) [1, 2, 3]
-  rw [← hc]
-  calc 3 = starEdges.sum unitWeight := by decide
-    _ ≤ F.sum unitWeight := Finset.sum_le_sum_of_subset (starEdges_subset hF)
+  refine le_antisymm
+    ((graphSteinerOpt_le isSteinerSubgraph_star).trans_eq (congrArg Nat.cast (by decide)))
+    (le_graphSteinerOpt_iff.mpr fun F hF => ?_)
+  have hle : 3 ≤ F.sum unitWeight :=
+    (by decide : 3 = starEdges.sum unitWeight).trans_le
+      (Finset.sum_le_sum_of_subset (starEdges_subset hF))
+  exact_mod_cast hle
 
 /-- On the star the heuristic returns exactly the star, for any choice of walks. -/
 theorem kmbEdges_star (P : ∀ u v : Fin 4, starGraph.Walk u v) :
@@ -239,8 +245,9 @@ theorem kmbEdges_star (P : ∀ u v : Fin 4, starGraph.Walk u v) :
 example (P : ∀ u v : Fin 4, starGraph.Walk u v)
     (hP : IsShortestWalkOracle unitWeight starGraph P) :
     (kmbEdges unitWeight P [1, 2, 3]).sum unitWeight ≤ 2 * 3 := by
-  have := sum_kmbEdges_le_two_mul_graphSteinerOpt hP [1, 2, 3]
-  rwa [graphSteinerOpt_star] at this
+  have h := sum_kmbEdges_le_two_mul_graphSteinerOpt hP [1, 2, 3]
+  rw [graphSteinerOpt_star] at h
+  exact_mod_cast h
 
 /-- Repeated terminals on a graph: with `R = [1, 1, 2, 3]`, the bound holds without `Nodup`. -/
 example (P : ∀ u v : Fin 4, starGraph.Walk u v)
@@ -257,7 +264,7 @@ example (P : ∀ u v : Fin 4, starGraph.Walk u v)
 /-- A single repeated terminal on a graph gives zero cost: `kmbEdges` pays nothing. -/
 example (P : ∀ u v : Fin 4, starGraph.Walk u v)
     (hP : IsShortestWalkOracle unitWeight starGraph P) :
-    (kmbEdges unitWeight P [1, 1]).sum unitWeight ≤
+    (↑((kmbEdges unitWeight P [1, 1]).sum unitWeight) : ℕ∞) ≤
       2 * graphSteinerOpt unitWeight starGraph [1, 1] :=
   sum_kmbEdges_le_two_mul_graphSteinerOpt hP [1, 1]
 
@@ -286,7 +293,7 @@ theorem isSteinerSubgraph_tri :
     · exact .refl _
 
 example : graphSteinerOpt triWeight (⊤ : SimpleGraph (Fin 3)) [0, 1] ≤ 2 :=
-  (graphSteinerOpt_le isSteinerSubgraph_tri).trans_eq (by decide)
+  (graphSteinerOpt_le isSteinerSubgraph_tri).trans_eq (congrArg Nat.cast (by decide))
 
 /-- Whatever shortest walks it is given, the heuristic does not use the heavy edge: its cost is at
 most `2 · 2 = 4 < 10`. -/
@@ -299,5 +306,81 @@ example (P : ∀ u v : Fin 3, (⊤ : SimpleGraph (Fin 3)).Walk u v)
   have h10 : triWeight s(0, 1) = 10 := by decide
   have h2 : ({s(0, 2), s(2, 1)} : Finset (Sym2 (Fin 3))).sum triWeight = 2 := by decide
   omega
+
+/-! ### 6. Disconnected graphs and `⊤` boundaries -/
+
+/-- Disconnected vertices have `metricCompletion = ⊤` (not `0`). -/
+example : metricCompletion (fun _ => 1) (⊥ : SimpleGraph (Fin 2)) 0 1 = ⊤ :=
+  metricCompletion_eq_top_iff.mpr (by simp)
+
+/-- Infeasible Steiner instances have `graphSteinerOpt = ⊤` (not `0`). -/
+example : graphSteinerOpt (fun _ => 1) (⊥ : SimpleGraph (Fin 2)) [0, 1] = ⊤ := by
+  rw [graphSteinerOpt_eq_top_iff]
+  rintro ⟨F, hF⟩
+  have hFemp : F = ∅ := by
+    ext e
+    simp only [Finset.notMem_empty, iff_false]
+    intro he
+    have := hF.1 he
+    simp at this
+  have h01 := hF.2 0 (by simp) 1 (by simp)
+  rw [hFemp, Finset.coe_empty, fromEdgeSet_empty, reachable_bot] at h01
+  exact absurd h01 (by decide)
+
+/-- The graph on `Fin 3` with a single edge `0 ~ 2` and isolated vertex `1`. -/
+def edge02Graph : SimpleGraph (Fin 3) := fromEdgeSet {s((0 : Fin 3), 2)}
+
+/-- Constant weight `10` on edges of `Fin 3`. -/
+def weightTen (_ : Sym2 (Fin 3)) : ℕ := 10
+
+private theorem not_adj_edge02Graph_one (v : Fin 3) : ¬ edge02Graph.Adj 1 v := by
+  rw [edge02Graph, fromEdgeSet_adj]
+  rintro ⟨h, _⟩
+  revert v h
+  decide
+
+private theorem not_reachable_edge02Graph_of_one {v : Fin 3} (hv : v ≠ 1) :
+    ¬ edge02Graph.Reachable 1 v := by
+  rintro ⟨p⟩
+  cases p with
+  | nil => exact hv rfl
+  | cons h _ => exact not_adj_edge02Graph_one _ h
+
+theorem metricCompletion_edge02Graph_02 :
+    metricCompletion weightTen edge02Graph 0 2 = 10 := by
+  have h02 : edge02Graph.Adj 0 2 := by
+    rw [edge02Graph, fromEdgeSet_adj]
+    decide
+  refine le_antisymm
+    ((metricCompletion_le (Walk.cons h02 Walk.nil)).trans_eq
+      (by simp [walkWeight_cons_nil, weightTen]))
+    (le_metricCompletion_iff.mpr fun p => ?_)
+  cases p with
+  | cons h q =>
+    have hge : 10 ≤ walkWeight weightTen (Walk.cons h q) := by
+      simp [walkWeight, weightTen]
+    exact_mod_cast hge
+
+theorem metricCompletion_edge02Graph_01 :
+    metricCompletion weightTen edge02Graph 0 1 = ⊤ :=
+  metricCompletion_eq_top_iff.mpr fun h =>
+    not_reachable_edge02Graph_of_one (by decide) h.symm
+
+theorem metricCompletion_edge02Graph_12 :
+    metricCompletion weightTen edge02Graph 1 2 = ⊤ :=
+  metricCompletion_eq_top_iff.mpr (not_reachable_edge02Graph_of_one (by decide))
+
+/-- On the `Fin 3` disconnected counterexample (edge `0 ~ 2` weight `10`, isolated `1`), the
+triangle inequality holds unconditionally (`10 ≤ ⊤ + ⊤`). -/
+example :
+    metricCompletion weightTen edge02Graph 0 2 ≤
+      metricCompletion weightTen edge02Graph 0 1 +
+        metricCompletion weightTen edge02Graph 1 2 :=
+  metricCompletion_triangle 0 1 2
+
+example : (10 : ℕ∞) ≤ (⊤ : ℕ∞) + ⊤ := by
+  have htri := metricCompletion_triangle (w := weightTen) (G := edge02Graph) 0 1 2
+  rwa [metricCompletion_edge02Graph_02, metricCompletion_edge02Graph_01,
+    metricCompletion_edge02Graph_12] at htri
 
 end CslibFrontierTests.SteinerTree
