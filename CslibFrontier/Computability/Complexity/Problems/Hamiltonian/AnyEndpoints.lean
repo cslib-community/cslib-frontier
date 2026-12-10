@@ -155,7 +155,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `DirHamPathAny` belongs to `NP`. -/
 theorem mem_NP : DirHamPathAny ∈ NP encGraph :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end DirHamPathAny
 
@@ -421,7 +421,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `HamPathAny` belongs to `NP`. -/
 theorem mem_NP : HamPathAny ∈ NP encGraph :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end HamPathAny
 

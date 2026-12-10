@@ -25,8 +25,11 @@ first client's answer is discarded.
 ## Main results
 
 * `WordEncoding.Map.realizes`: pull a `Realizes` certificate back along a `WordEncoding.Map`.
+* `WordEncoding.Map.pure`: zero-work realization of returning a wired value via `pure`.
 * `Realizes.seq₀`: sequence two clients sharing an input environment while discarding the first
   answer, with control work absorbed.
+* `Realizes.pureConst`, `Realizes.bindConst`, `Realizes.branchEq`: constant-word and
+  word-equality branching helpers for symbolic `WordEncoding.Map` realization proofs.
 -/
 
 public section
@@ -77,6 +80,19 @@ theorem WordEncoding.Map.realizes {B : Basis} {α β γ : Type} [WordEncoding α
       (fun width a s => safe width (f a) s) (fun a s => work (f a) s) :=
   h.reindex f WordEncoding.encode w.ix w.hw
 
+/-- Zero-work realization of returning a `WordEncoding.Map`-wired value via `pure`. -/
+theorem WordEncoding.Map.pure {B : Basis} {α β : Type} [WordEncoding α] [WordEncoding β]
+    {f : α → β} (w : WordEncoding.Map f) :
+    Realizes B (fun a => (pure (f a) : Memory.Prog β))
+      WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) :=
+  (Realizes.pure₀ WordEncoding.encode WordEncoding.encode f
+    (fun i v => v (w.ix i)) (P := fun _ => True) (bound := fun v => Finset.univ.sup v)
+    (fun _ _ => True) w.hw
+    (fun i => GlueComputable.proj (w.ix i) (fun _ _ => Finset.le_sup (Finset.mem_univ (w.ix i))))
+    (fun width _ hwords _ _ =>
+      (Finset.sup_lt_iff (Nat.two_pow_pos width)).mpr fun j _ => hwords j)).consequence
+    (fun _ _ _ _ _ _ => ⟨trivial, trivial⟩) (fun _ _ => le_rfl)
+
 namespace Realizes
 
 /-- Sequencing two clients that share an input environment, discarding the first answer, with
@@ -93,6 +109,53 @@ theorem seq₀ {B : Basis} {δ α β : Type} {k l m : ℕ}
   hP.bind₀ (hQ.reindex Prod.fst _ (Fin.castAdd l) fun ⟨d, _⟩ i => by
     change input d i = Fin.append (input d) _ (Fin.castAdd l i)
     exact (Fin.append_left _ _ i).symm)
+
+/-- Zero-work realization of returning a constant `ℕ` word `c`. -/
+theorem pureConst {B : Basis} {δ : Type} [WordEncoding δ] (c : ℕ) :
+    Realizes B (fun _ : δ => (pure c : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w c) (fun _ _ => 0) :=
+  (pure₀ WordEncoding.encode WordEncoding.encode (fun _ => c)
+    (fun _ _ => c) (P := fun _ => True) (bound := fun _ => c)
+    (fun w _ => Fits w c) (fun _ _ => rfl)
+    (fun _ => GlueComputable.const c (fun _ _ => le_rfl))
+    (fun _ _ _ _ hc => hc)).consequence
+    (fun _ _ _ _ _ h => ⟨trivial, h⟩) (fun _ _ => le_rfl)
+
+/-- Bind a constant `ℕ` word into a continuation, eliminating `clientResult`/`clientState` on
+`pure c` from the continuation's precondition. -/
+theorem bindConst {B : Basis} {ε α : Type} [WordEncoding ε] [WordEncoding α]
+    (c : ℕ) {q : ε × ℕ → Memory.Prog α} {safeQ : ℕ → ε × ℕ → Memory.State → Prop}
+    (hQ : Realizes B q WordEncoding.encode WordEncoding.encode safeQ (fun _ _ => 0)) :
+    Realizes B (fun d => (pure c : Memory.Prog ℕ).bind (fun a => q (d, a)))
+      WordEncoding.encode WordEncoding.encode
+      (fun w d s => Fits w c ∧ safeQ w (d, c) s) (fun _ _ => 0) :=
+  (pureConst (δ := ε) c).bind₀_of_run hQ (fun _ _ => c) (fun _ s => s)
+    (fun _ _ => rfl) (fun _ _ => rfl)
+
+/-- Branch on equality of two wired `ℕ` words with absorbed control work. -/
+theorem branchEq {B : Basis} {ε α : Type} [WordEncoding ε] [WordEncoding α]
+    {f₁ f₂ : ε → ℕ} {pos neg : ε → Memory.Prog α}
+    {safePos safeNeg : ℕ → ε → Memory.State → Prop}
+    (w₁ : WordEncoding.Map f₁) (w₂ : WordEncoding.Map f₂)
+    (hp : Realizes B pos WordEncoding.encode WordEncoding.encode safePos (fun _ _ => 0))
+    (hn : Realizes B neg WordEncoding.encode WordEncoding.encode safeNeg (fun _ _ => 0)) :
+    Realizes B (fun e => if f₁ e = f₂ e then pos e else neg e)
+      WordEncoding.encode WordEncoding.encode
+      (fun w e s => (f₁ e = f₂ e → safePos w e s) ∧ (f₁ e ≠ f₂ e → safeNeg w e s))
+      (fun _ _ => 0) := by
+  have heq (e : ε) : test (Cond.eq (w₁.ix 0) (w₂.ix 0)) (WordEncoding.encode e) ↔
+      f₁ e = f₂ e := by
+    change WordEncoding.encode e (w₁.ix 0) = WordEncoding.encode e (w₂.ix 0) ↔ _
+    rw [← w₁.hw e 0, ← w₂.hw e 0]
+    rfl
+  refine ((branch₀ (Cond.eq (w₁.ix 0) (w₂.ix 0)) hp hn).congr fun e => ?_).consequence
+    (fun w e s _ _ h => ?_) (fun _ _ => le_rfl)
+  · exact if_congr (heq e) rfl rfl
+  · by_cases hcond : f₁ e = f₂ e
+    · rw [ite_eq_left ((heq e).mpr hcond)]
+      exact h.1 hcond
+    · rw [ite_eq_right (mt (heq e).mp hcond)]
+      exact h.2 hcond
 
 end Realizes
 
