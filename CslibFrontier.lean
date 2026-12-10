@@ -7974,6 +7974,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.R
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Factorization
 public import CslibFrontier.Crypto.Computational.RSAAttacks
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.StageBounds
+public import CslibFrontier.Crypto.Computational.SNOVA.VerificationFrontend
 public import CslibFrontier.Crypto.Computational.DiffieHellman.CyclicGroupFamily
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.WhiteChains
