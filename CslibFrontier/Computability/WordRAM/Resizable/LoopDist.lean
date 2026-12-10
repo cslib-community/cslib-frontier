@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Resizable.Clocked
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
@@ -36,8 +37,10 @@ the dynamic word frontier `frontier`).
   each active step exits with probability bounded below by `p_exit > 0`.
 * `Cslib.WordRAM.Resizable.loopExitRPMF_of_holds`,
   `Cslib.WordRAM.Resizable.loopExitRPMF_of_not_holds`,
-  `Cslib.WordRAM.Resizable.mem_support_loopExitRPMF`: fixed-point unfolding and support invariant
-  for `loopExitRPMF`.
+  `Cslib.WordRAM.Resizable.mem_support_loopExitRPMF`,
+  `Cslib.WordRAM.Resizable.loopIterRPMF_map`,
+  `Cslib.WordRAM.Resizable.loopExitRPMF_map`: fixed-point unfolding, support invariant, and
+  pushforward along guard-preserving state maps for `loopIterRPMF` / `loopExitRPMF`.
 
 ## References
 
@@ -281,5 +284,58 @@ theorem mem_support_loopExitRPMF {cond : Cond r} {I Q : RData r → Prop}
   rcases loopIterRPMF_support_inv hinv K hx y hK.2 with ⟨hcy, _⟩ | ⟨_, hQy⟩
   · exact absurd hcy hK.1
   · exact ⟨⟨hK.1, hQy⟩, K, hK.2⟩
+
+/-- Pushing `loopIterRPMF` forward along a state map `g` that preserves the loop guard and commutes
+with the body transition kernel. -/
+theorem loopIterRPMF_map {r' : ℕ} {cond : Cond r} {cond' : Cond r'} {g : RData r → RData r'}
+    (hcond : ∀ u, cond'.Holds (g u).toData ↔ cond.Holds u.toData)
+    (μ_body : RData r → PMF (RData r)) (μ_body' : RData r' → PMF (RData r'))
+    (hμ : ∀ u, μ_body' (g u) = (μ_body u).map g) (K : ℕ) (u : RData r) :
+    loopIterRPMF cond' μ_body' K (g u) = (loopIterRPMF cond μ_body K u).map g := by
+  induction K generalizing u with
+  | zero => simp [loopIterRPMF, PMF.pure_map]
+  | succ K ih =>
+    by_cases hc : cond.Holds u.toData
+    · rw [loopIterRPMF_succ, loopStepRPMF_of_holds ((hcond u).mpr hc), hμ u,
+        loopIterRPMF_succ, loopStepRPMF_of_holds hc, PMF.bind_map, PMF.map_bind]
+      exact congrArg ((μ_body u).bind ·) (funext ih)
+    · rw [loopIterRPMF_succ, loopStepRPMF_of_not_holds (mt (hcond u).mp hc),
+        loopIterRPMF_succ, loopStepRPMF_of_not_holds hc, PMF.pure_bind, PMF.pure_bind, ih]
+
+/-- Pushing `loopExitRPMF` forward along an injective state map `g` preserving the loop guard. -/
+theorem loopExitRPMF_map {r' : ℕ} {cond : Cond r} {cond' : Cond r'} {g : RData r → RData r'}
+    (hg : g.Injective) (hcond : ∀ u, cond'.Holds (g u).toData ↔ cond.Holds u.toData)
+    {I Q : RData r → Prop} {I' Q' : RData r' → Prop}
+    {μ_body : RData r → PMF (RData r)} {μ_body' : RData r' → PMF (RData r')}
+    (hμ : ∀ u, μ_body' (g u) = (μ_body u).map g) {p_exit : ℝ≥0∞}
+    (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    (hinv : ∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, RLoopStateInv cond I Q y)
+    (hp_exit : ∀ z, I z → cond.Holds z.toData →
+      p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y.toData})
+    {a : RData r} (ha : RLoopStateInv cond I Q a)
+    (hinv' : ∀ z, I' z → cond'.Holds z.toData →
+      ∀ y ∈ (μ_body' z).support, RLoopStateInv cond' I' Q' y)
+    (hp_exit' : ∀ z, I' z → cond'.Holds z.toData →
+      p_exit ≤ (μ_body' z).toOuterMeasure {y | ¬cond'.Holds y.toData})
+    (ha' : RLoopStateInv cond' I' Q' (g a)) :
+    loopExitRPMF cond' μ_body' (g a) = (loopExitRPMF cond μ_body a).map g := by
+  ext y'
+  rw [loopExitRPMF_apply_of_hasSum (hasSum_loopExitRDensity hp_pos hp_top hinv' hp_exit' ha')]
+  have hiter (K : ℕ) := loopIterRPMF_map hcond μ_body μ_body' hμ K a
+  by_cases hy' : y' ∈ Set.range g
+  · obtain ⟨y, rfl⟩ := hy'
+    rw [Cslib.Probability.PMF.map_apply_of_injective _ hg,
+      loopExitRPMF_apply_of_hasSum (hasSum_loopExitRDensity hp_pos hp_top hinv hp_exit ha)]
+    refine iSup_congr fun K => ?_
+    rw [hiter K, Set.indicator_apply, Set.indicator_apply]
+    simp only [Set.mem_ofPred_eq, hcond y, Cslib.Probability.PMF.map_apply_of_injective _ hg]
+  · have hz (p : PMF (RData r)) : (p.map g) y' = 0 :=
+      (PMF.apply_eq_zero_iff ..).mpr fun h => by
+        obtain ⟨y, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp h
+        exact hy' ⟨y, rfl⟩
+    rw [hz, ← nonpos_iff_eq_zero, iSup_le_iff]
+    intro K
+    rw [hiter K, Set.indicator_apply]
+    split_ifs <;> simp [hz]
 
 end Cslib.WordRAM.Resizable

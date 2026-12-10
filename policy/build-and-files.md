@@ -58,7 +58,7 @@ variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_r
 `scripts/check_dead_code.py --base REF` to catch newly introduced or refactor-orphaned unattributed
 `private` declarations under `CslibFrontier/` (exempting `import all` targets and `## Main ...`
 module-docstring entries) and orphaned `private def`/`abbrev` helpers under `CslibFrontierTests/`
-and `CslibFrontierKiCadTests/` (never `private theorem`/`lemma`; additionally exempting `: Unit` /
+(never `private theorem`/`lemma`; additionally exempting `: Unit` /
 `: PUnit` tactic-check `def`s, documented parameterless `where` structure witnesses, and
 `-- shake: keep`), unused plain private imports of tracked single-tactic `Mathlib.Tactic.*` and
 leaf pure-tactic `CslibFrontier.Tactic.*` modules (`TACTIC_IMPORTS`, excluding `public`, `meta`,
@@ -117,17 +117,14 @@ checks need not invoke quick mode.
 
 `lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in
 `CslibFrontierTests/`; the test library is built from a Lake glob, so there is no aggregator to update.
-Newly added test files under `CslibFrontierTests/` and `CslibFrontierKiCadTests/` must use
+Newly added test files under `CslibFrontierTests/` must use
 `module` (unless opting out with `-- module: exempt (<reason>)` for intentional internal,
 metaprogramming or axiom tests per `CONTRIBUTING.md`) and `-- upstream: local-only (<reason>)`
 (such as `-- upstream: local-only (tests)`), checked by `scripts/check_changed_files.py`.
-A test that reads a committed file with `include_str` goes in a dedicated small test library
-instead (as `CslibFrontierKiCadTests/` does for KiCad exports), with the file declared as an
-`[[input_file]]` (not a `.lean` file) in that library's `needs` in `lakefile.toml`, since Lake
-does not track `include_str` itself. Editing such a file then rebuilds only that library. A
-module of `CslibFrontierTests` (for KiCad, `CslibFrontierTests/KiCad.lean`) imports each of its
-modules so that `lake test` checks them, and the dedicated library does not import
-`CslibFrontierTests`.
+Any test that reads a committed file with `include_str` records the committed file's SHA-256
+hash in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`), rather than adding
+library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test
+module's cache trace), so regenerating a fixture updates and rebuilds the test module.
 
 ## File rules
 
@@ -136,7 +133,7 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    namespace `Turing`, everything else `Cslib.*` as upstream does.
 2. **File template:** use the Apache header below, `module`, an `-- upstream:` marker,
    `public import` for API dependencies and plain `import` for proof-only dependencies (newly added
-   test files under `CslibFrontierTests/` and `CslibFrontierKiCadTests/` likewise use `module` —
+   test files under `CslibFrontierTests/` likewise use `module` —
    unless opting out with `-- module: exempt (<reason>)` for intentional internal, metaprogramming
    or axiom tests per `CONTRIBUTING.md` — and `-- upstream: local-only (<reason>)`, checked by
    `scripts/check_changed_files.py`). After edits,

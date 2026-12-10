@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-public import CslibFrontier.Computability.Probabilistic.Traverse
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -18,23 +17,17 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Chosen-ciphertext security for public-key encryption (1CCA and batch multi-challenge CCA)
+# Chosen-ciphertext security for public-key encryption (1CCA)
 
-This module defines the single-challenge (**1CCA**, Definition 12.2) and two-phase batch-challenge
-multi-challenge (**CCA**, Attack Game 12.1 and Definition 12.1 specialized to a single batch of
-challenge queries between Phase 1 and Phase 2 decryption queries) adaptive chosen-ciphertext
-security experiments for public-key encryption over an arbitrary message type `Msg` and decryption
+This module defines the single-challenge (**1CCA**, Definition 12.2) adaptive chosen-ciphertext
+security experiment for public-key encryption over an arbitrary message type `Msg` and decryption
 output type `Out` ([Boneh and Shoup, Section 12.1, Attack Game 12.1 and Definitions 12.1–12.2,
 printed pp. 467–469][BonehShoup2023]), together with closed strict PPT experiment compilation,
-admissibility restriction, the 1CCA → IND-CPA implication, and the Definition 12.2 embedding of
-single-challenge adversaries into batch multi-challenge adversaries.
+admissibility restriction, and the 1CCA → IND-CPA implication.
 
-The hybrid reduction from 1CCA to batch multi-challenge CCA (`INDCCA2On.indcca2MultiOn`,
-`indcca2MultiOn_iff_indcca2On`) lives in
-`CslibFrontier/Crypto/Computational/Encryption/CCA/Multi.lean`, and the fully adaptive
-interleaved-query multi-challenge CCA game of Attack Game 12.1 along with Boneh–Shoup Theorem 12.1
-(`INDCCA2On.indcca2InterleavedOn`, `indcca2InterleavedOn_iff_indcca2On`) lives in
-`CslibFrontier/Crypto/Computational/Encryption/CCA/Interleaved.lean`.
+The fully adaptive interleaved-query multi-challenge CCA game of Attack Game 12.1 along with
+Boneh–Shoup Theorem 12.1 (`INDCCA2On.indcca2InterleavedOn`, `indcca2InterleavedOn_iff_indcca2On`)
+lives in `CslibFrontier/Crypto/Computational/Encryption/CCA/Interleaved.lean`.
 
 ## Source Statements ([BonehShoup2023], Section 12.1, printed pp. 467–469)
 
@@ -108,43 +101,31 @@ And the two-phase decomposition of the 1CCA experiment (printed pp. 468–469):
 
 ## Scope and Specializations
 
-* **Single-challenge 1CCA (`Definition 12.2`) and batch-challenge multi-challenge CCA
-  (non-adaptive-challenge restriction of `Attack Game 12.1` / `Definition 12.1`) vs. symmetric
+* **Single-challenge 1CCA (`Definition 12.2`) vs. full interleaved multi-challenge CCA and symmetric
   `SymmetricCipher.INDCCA` (`Definition 9.5`)**:
   `CCA2AdversaryOf Msg`, `cca2GameOn`, and `INDCCA2On` formalize the single-challenge public-key
-  1CCA experiment (Definition 12.2, printed p. 468), while `MultiCCA2AdversaryOf Msg`,
-  `cca2MultiGameOn`, and `INDCCA2MultiOn` formalize the **two-phase batch-challenge
-  (non-adaptive-challenge) restriction** of the multi-challenge public-key CCA experiment
-  (Attack Game 12.1 and Definition 12.1, printed pp. 467–468), in which all encryption queries are
-  submitted in one block `challenges : List (Msg × Msg)` between Phase 1 and Phase 2 decryption
-  queries (rather than adaptively interleaving individual encryption and decryption queries).
-  Single-challenge 1CCA adversaries embed into 1-challenge batch adversaries via
-  `CCA2AdversaryOf.toMulti` ([BonehShoup2023], Definition 12.2, printed p. 468); the converse batch
-  hybrid reduction (`INDCCA2On.indcca2MultiOn`) is proved in
-  `CslibFrontier/Crypto/Computational/Encryption/CCA/Multi.lean`, and full adaptive equivalence with
-  Attack Game 12.1 is proved in
+  1CCA experiment (Definition 12.2, printed p. 468). Full adaptive multi-challenge CCA security
+  (Attack Game 12.1 and Definition 12.1, printed pp. 467–468) and its equivalence with 1CCA
+  (Theorem 12.1) are proved in
   `CslibFrontier/Crypto/Computational/Encryption/CCA/Interleaved.lean`.
 * **Phase 2 challenge-rejection convention**: in Phase 2, querying the challenge ciphertext
-  (`request.2 == ct` in `cca2Phase2Oracle`, or `decide (request.2 ∈ cts)` in
-  `cca2MultiPhase2Oracle`) returns `[] = encSilentOption encOut none` (the encoding of decryption
-  rejection `none`) rather than syntactically restricting the oracle domain to `ĉ ≠ c` (or
-  `ĉ ∉ cts`). Because the adversary is given `ct` (or `cts`) as input to `guess` and could simulate
-  the constant `[]` reply itself, this convention is equivalent to forbidding challenge queries and
+  (`request.2 == ct` in `cca2Phase2Oracle`) returns `[] = encSilentOption encOut none` (the
+  encoding of decryption rejection `none`) rather than syntactically restricting the oracle domain
+  to `ĉ ≠ c`. Because the adversary is given `ct` as input to `guess` and could simulate the
+  constant `[]` reply itself, this convention is equivalent to forbidding challenge queries and
   matches `SymmetricCipher.ccaOracle` in
   `CslibFrontier/Crypto/Computational/Encryption/Authenticated.lean`.
 * **No associated data ($\mathcal{D} = \mathrm{Unit}$)**: encryption and decryption queries carry no
   separate associated-data argument (corresponding to $\mathcal{D} = \mathrm{Unit}$ in schemes with
   associated data such as Exercise 12.27).
 * **Generic message and output types with challenge-pair admissibility**:
-  `CCA2AdversaryOf (Msg : Type)` and `MultiCCA2AdversaryOf (Msg : Type)` are generic in the
-  challenge message type `Msg` (`CCA2Adversary` and `MultiCCA2Adversary` specialize to `Bool`, and
-  `WordCCA2Adversary` and `WordMultiCCA2Adversary` to `List Bool`). `cca2GameOn`, `INDCCA2On`,
-  `cca2MultiGameOn`, and `INDCCA2MultiOn` parameterize the experiment by a challenge-pair
-  admissibility predicate `valid : ℕ → List Bool → Msg → Msg → Bool` (returning `false` in both
-  experiments when any chosen pair fails `valid`), while `cca2Game`, `INDCCA2Of`, `cca2MultiGame`,
-  and `INDCCA2MultiOf` specialize to `fun _ _ _ _ => true` for fixed-length message spaces (such as
-  `Bool`) and `WordINDCCA2` / `WordINDCCA2Multi` specialize to Attack Game 12.1's equal-length rule
-  `fun _ _ m₀ m₁ => m₀.length == m₁.length`.
+  `CCA2AdversaryOf (Msg : Type)` is generic in the challenge message type `Msg` (`CCA2Adversary`
+  specializes to `Bool`, and `WordCCA2Adversary` to `List Bool`). `cca2GameOn` and `INDCCA2On`
+  parameterize the experiment by a challenge-pair admissibility predicate
+  `valid : ℕ → List Bool → Msg → Msg → Bool` (returning `false` in both experiments when the chosen
+  pair fails `valid`), while `cca2Game` and `INDCCA2Of` specialize to `fun _ _ _ _ => true` for
+  fixed-length message spaces (such as `Bool`) and `WordINDCCA2` specializes to Attack Game 12.1's
+  equal-length rule `fun _ _ m₀ m₁ => m₀.length == m₁.length`.
 
 ## Main definitions
 
@@ -166,50 +147,23 @@ And the two-phase decomposition of the 1CCA experiment (printed pp. 468–469):
 * `Cslib.Crypto.Encryption.CCA2AdversaryOf.ofCPA`,
   `Cslib.Crypto.Encryption.CCA2Adversary.ofCPA`: embedding of a chosen-plaintext `AdversaryOf Msg`
   as a 0-query `CCA2AdversaryOf Msg`.
-* `Cslib.Crypto.Encryption.MultiCCA2AdversaryOf`, `Cslib.Crypto.Encryption.MultiCCA2Adversary`,
-  `Cslib.Crypto.Encryption.WordMultiCCA2Adversary`,
-  `Cslib.Crypto.Encryption.MultiCCA2AdversaryOf.IsPPT`,
-  `Cslib.Crypto.Encryption.MultiCCA2AdversaryOf.IsQueryBounded`: two-phase batch-challenge
-  multi-challenge CCA adversaries, strict oracle PPT admissibility, and per-stage decryption-query
-  bounds.
-* `Cslib.Crypto.Encryption.cca2MultiPhase2Oracle`, `Cslib.Crypto.Encryption.cca2MultiGameOn`,
-  `Cslib.Crypto.Encryption.cca2MultiGame`, `Cslib.Crypto.Encryption.INDCCA2MultiOn`,
-  `Cslib.Crypto.Encryption.INDCCA2MultiOf`, `Cslib.Crypto.Encryption.INDCCA2Multi`,
-  `Cslib.Crypto.Encryption.WordINDCCA2Multi`: Phase 2 multi-challenge decryption oracle,
-  batch-challenge multi-challenge CCA experiments, and security predicates (batch-challenge
-  restriction of Attack Game 12.1 / Definition 12.1).
-* `Cslib.Crypto.Encryption.CCA2AdversaryOf.toMulti`,
-  `Cslib.Crypto.Encryption.CCA2Adversary.toMulti`: single-to-multi embedding (Definition 12.2).
 
 ## Main results
 
-* `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsQueryBounded.mono`,
-  `Cslib.Crypto.Encryption.MultiCCA2AdversaryOf.IsQueryBounded.mono`: monotonicity of per-stage
-  decryption-query bounds for 1CCA and batch-challenge multi-challenge CCA adversaries.
-* `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsPPT.query_bounds`,
-  `Cslib.Crypto.Encryption.MultiCCA2AdversaryOf.IsPPT.query_bounds`: polynomial query,
-  challenge-list, and saved-state length bounds for strict oracle PPT 1CCA and batch-challenge
-  multi-challenge CCA adversaries.
+* `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsQueryBounded.mono`: monotonicity of per-stage
+  decryption-query bounds for 1CCA adversaries.
+* `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsPPT.query_bounds`: polynomial query and saved-state
+  length bounds for strict oracle PPT 1CCA adversaries.
 * `Cslib.Crypto.Encryption.isPPTOn_run_cca2Phase1Oracle`,
   `Cslib.Crypto.Encryption.isPPTOn_run_cca2Phase2Oracle`,
   `Cslib.Crypto.Encryption.isPPTOn_cca2GameOn`,
-  `Cslib.Crypto.Encryption.isPPTOn_cca2Game`,
-  `Cslib.Crypto.Encryption.isPPTOn_run_cca2MultiPhase1Oracle`,
-  `Cslib.Crypto.Encryption.isPPTOn_run_cca2MultiPhase2Oracle`,
-  `Cslib.Crypto.Encryption.isPPTOn_cca2MultiGameOn`,
-  `Cslib.Crypto.Encryption.isPPTOn_cca2MultiGame`: closed strict PPT compilation of Phase 1,
-  Phase 2, and the complete 1CCA and batch-challenge multi-challenge CCA experiments via
-  `IsOraclePPTOn.run_interpret_preprocess`.
+  `Cslib.Crypto.Encryption.isPPTOn_cca2Game`: closed strict PPT compilation of Phase 1, Phase 2,
+  and the complete 1CCA experiment via `IsOraclePPTOn.run_interpret_preprocess`.
 * `Cslib.Crypto.Encryption.eval_cca2Game_restrict`,
   `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsPPT.restrict`,
   `Cslib.Crypto.Encryption.INDCCA2Of.indcca2On`,
-  `Cslib.Crypto.Encryption.INDCCA2Of.wordINDCCA2`,
-  `Cslib.Crypto.Encryption.eval_cca2MultiGame_restrict`,
-  `Cslib.Crypto.Encryption.MultiCCA2AdversaryOf.IsPPT.restrict`,
-  `Cslib.Crypto.Encryption.INDCCA2MultiOf.indcca2MultiOn`,
-  `Cslib.Crypto.Encryption.INDCCA2MultiOf.wordINDCCA2Multi`: unrestricted 1CCA / batch-challenge
-  multi-challenge CCA security implies admissibility-restricted 1CCA / batch-challenge
-  multi-challenge CCA security.
+  `Cslib.Crypto.Encryption.INDCCA2Of.wordINDCCA2`: unrestricted 1CCA security implies
+  admissibility-restricted 1CCA security.
 * `Cslib.Crypto.Encryption.CCA2AdversaryOf.isPPT_ofCPA`,
   `Cslib.Crypto.Encryption.CCA2AdversaryOf.isQueryBounded_ofCPA`,
   `Cslib.Crypto.Encryption.eval_cca2GameOn_ofCPA`,
@@ -220,15 +174,6 @@ And the two-phase decomposition of the 1CCA experiment (printed pp. 468–469):
   `Cslib.Crypto.Encryption.INDCCA2.indcpa`,
   `Cslib.Crypto.Encryption.WordINDCCA2.wordINDCPA`: 1CCA security implies IND-CPA security under
   any challenge-pair admissibility predicate.
-* `Cslib.Crypto.Encryption.CCA2AdversaryOf.isPPT_toMulti`,
-  `Cslib.Crypto.Encryption.CCA2AdversaryOf.isQueryBounded_toMulti`,
-  `Cslib.Crypto.Encryption.eval_cca2MultiGameOn_toMulti`,
-  `Cslib.Crypto.Encryption.INDCCA2MultiOn.indcca2On`,
-  `Cslib.Crypto.Encryption.INDCCA2MultiOf.indcca2Of`,
-  `Cslib.Crypto.Encryption.INDCCA2Multi.indcca2`,
-  `Cslib.Crypto.Encryption.WordINDCCA2Multi.wordINDCCA2`: batch-challenge multi-challenge CCA
-  implies single-challenge 1CCA ([BonehShoup2023], Definition 12.2, since a 1CCA adversary is a CCA
-  adversary making a single encryption query).
 
 ## References
 
@@ -443,32 +388,6 @@ abbrev WordINDCCA2 (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (decrypt : ℕ → List Bool → List Bool → Option (List Bool)) : Prop :=
   INDCCA2On (fun _ _ m₀ m₁ => m₀.length == m₁.length) encBits encBits keyGen encrypt decrypt
 
-private theorem isPPTOn_run_cca2Phase1Oracle_of_choose {Choice Out : Type}
-    {encChoice : Choice ↪ List Bool} {encOut : Out ↪ List Bool}
-    {decrypt : ℕ → List Bool → List Bool → Option Out}
-    {choose : ℕ → List Bool → WordOracleComp Unit Choice}
-    (hdec : ComputableInPolyTime
-      (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encSilentOption encOut))
-    (hchoose : IsOraclePPT encChoice choose) :
-    IsPPTOn encKeyPairInput (encProd encChoice (encFinEnum Unit))
-      (fun ⟨n, pk, sk⟩ =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-            (cca2Phase1Oracle encOut decrypt n sk))
-          (choose n pk)).run ()) :=
-  hchoose.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
-    (prepare := fun caller : ℕ × List Bool × List Bool => (caller.1, caller.2.1))
-    (initial := fun _ => ())
-    (resources := fun caller req =>
-      (encSilentOption encOut (decrypt caller.1 caller.2.2 req)).length)
-    (by fun_prop) (by dsimp only [cca2Phase1Oracle]; fun_prop) (by fun_prop)
-    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-    (fun _ _ _ _ _ hresult => by
-      dsimp only [cca2Phase1Oracle] at hresult
-      supp_cases hresult
-      exact ⟨trivial, le_rfl, Nat.le_add_right _ _⟩)
-
 /-- Running Phase 1 (`adversary.choose`) against `cca2Phase1Oracle` is uniformly strict PPT in
 `(n, pk, sk)` whenever `decrypt` is computable in polynomial time. -/
 @[program_certificate]
@@ -485,43 +404,17 @@ theorem isPPTOn_run_cca2Phase1Oracle {Msg Out : Type} {encMsg : Msg ↪ List Boo
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
             (cca2Phase1Oracle encOut decrypt n sk))
           (adversary.choose n pk)).run ()) :=
-  isPPTOn_run_cca2Phase1Oracle_of_choose hdec hA.choose
-
-/-- The shared Phase 2 certificate permits any encoded challenge container and polynomial-time
-blocking test. Rejected queries return the same empty word, and accepted queries use the same
-encoded decryption-reply length budget as the concrete single- and multi-challenge games. -/
-private theorem isPPTOn_run_cca2Phase2Oracle_of_guess {Challenge Out : Type}
-    {encChallenge : Challenge ↪ List Bool} {encOut : Out ↪ List Bool}
-    {decrypt : ℕ → List Bool → List Bool → Option Out}
-    {guess : ℕ → List Bool → Challenge → WordOracleComp Unit Bool}
-    {blocked : List Bool → Challenge → Bool}
-    (hdec : ComputableInPolyTime
-      (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encSilentOption encOut))
-    (hguess : IsOraclePPTOn (Operation := Unit)
-      (encProd encUnary (encProd encBits encChallenge)) encBool
-      (fun ⟨n, state, challenge⟩ => guess n state challenge))
-    (hblocked : ComputableInPolyTime
-      (fun pair : List Bool × Challenge => blocked pair.1 pair.2)
-      (encProd encBits encChallenge) encBool) :
-    IsPPTOn (encProd encUnary (encProd encBits (encProd encBits encChallenge)))
-      (encProd encBool (encFinEnum Unit))
-      (fun ⟨n, sk, state, challenge⟩ =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-            (fun request s => if blocked request.2 challenge then pure ([], s)
-              else pure (encSilentOption encOut (decrypt n sk request.2), s)))
-          (guess n state challenge)).run ()) := by
-  exact hguess.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
-    (prepare := fun caller : ℕ × List Bool × List Bool × Challenge =>
-      (caller.1, caller.2.2.1, caller.2.2.2))
+  hA.choose.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
+    (prepare := fun caller : ℕ × List Bool × List Bool => (caller.1, caller.2.1))
     (initial := fun _ => ())
     (resources := fun caller req =>
-      (encSilentOption encOut (decrypt caller.1 caller.2.1 req)).length)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (fun _ _ => True) (fun _ => trivial)
-    (by realize_ppt) (fun _ _ _ _ _ hresult => by
-      split_ifs at hresult <;> supp_cases hresult <;>
-        exact ⟨trivial, by simp, Nat.le_add_right _ _⟩)
+      (encSilentOption encOut (decrypt caller.1 caller.2.2 req)).length)
+    (by fun_prop) (by realize_ppt [cca2Phase1Oracle]) (by fun_prop)
+    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
+    (fun _ _ _ _ _ hresult => by
+      dsimp only [cca2Phase1Oracle] at hresult
+      supp_cases hresult
+      exact ⟨trivial, le_rfl, Nat.le_add_right _ _⟩)
 
 /-- Running Phase 2 (`adversary.guess`) against `cca2Phase2Oracle` is uniformly strict PPT in
 `(n, sk, state, ct)` whenever `decrypt` is computable in polynomial time. -/
@@ -539,9 +432,19 @@ theorem isPPTOn_run_cca2Phase2Oracle {Msg Out : Type} {encMsg : Msg ↪ List Boo
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
             (cca2Phase2Oracle encOut decrypt n sk ct))
-          (adversary.guess n state ct)).run ()) := by
-  exact isPPTOn_run_cca2Phase2Oracle_of_guess
-    (blocked := fun req ct => req == ct) hdec hA.guess (by fun_prop)
+          (adversary.guess n state ct)).run ()) :=
+  hA.guess.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
+    (prepare := fun caller : ℕ × List Bool × List Bool × List Bool =>
+      (caller.1, caller.2.2.1, caller.2.2.2))
+    (initial := fun _ => ())
+    (resources := fun caller req =>
+      (encSilentOption encOut (decrypt caller.1 caller.2.1 req)).length)
+    (by realize_ppt) (by realize_ppt [cca2Phase2Oracle]) (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
+    (fun _ _ _ _ _ hresult => by
+      dsimp only [cca2Phase2Oracle] at hresult
+      split_ifs at hresult <;> supp_cases hresult <;>
+        exact ⟨trivial, by simp, Nat.le_add_right _ _⟩)
 
 /-- The complete `cca2GameOn` experiment is uniformly strict PPT on the unary security parameter
 whenever `valid`, `keyGen`, `encrypt`, `decrypt`, and `adversary` are admissible. -/
@@ -655,11 +558,6 @@ theorem INDCCA2Of.indcca2On {Msg Out : Type} {encMsg : Msg ↪ List Bool}
   simpa only [eval_cca2Game_restrict] using
     h (adversary.restrict valid) (hadversary.restrict hvalid)
 
-private theorem computableInPolyTime_wordValid :
-    ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool => p.2.2.1.length == p.2.2.2.length)
-      (encChallengePairInput encBits) encBool := by fun_prop
-
 /-- Unrestricted bit-word 1CCA security implies `WordINDCCA2`. -/
 theorem INDCCA2Of.wordINDCCA2
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
@@ -667,7 +565,7 @@ theorem INDCCA2Of.wordINDCCA2
     {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
     (h : INDCCA2Of encBits encBits keyGen encrypt decrypt) :
     WordINDCCA2 keyGen encrypt decrypt :=
-  h.indcca2On computableInPolyTime_wordValid
+  h.indcca2On (by fun_prop)
 
 /-! ### 1CCA implies IND-CPA -/
 
@@ -780,496 +678,5 @@ theorem WordINDCCA2.wordINDCPA {keyGen : ℕ → ProbComp (List Bool × List Boo
     (h : WordINDCCA2 keyGen encrypt decrypt) :
     WordINDCPA keyGen encrypt :=
   INDCCA2On.indcpaOn h
-
-/-! ### Batch-challenge multi-challenge CCA security (Definition 12.1) -/
-
-/-- A two-phase batch-challenge multi-challenge adaptive chosen-ciphertext adversary over message
-space `Msg`, modeling the non-adaptive-challenge restriction of [BonehShoup2023], Section 12.1,
-Attack Game 12.1 and Definition 12.1 (printed pp. 467–468) in which all encryption queries are
-submitted in one block between Phase 1 and Phase 2 decryption queries. Both stages have access to
-the single-channel decryption oracle (`Operation = Unit`). -/
-structure MultiCCA2AdversaryOf (Msg : Type) where
-  /-- Phase 1: given the unary security parameter `n` and encoded public key `pk`, make decryption
-  queries, choose a list of challenge message pairs `challenges : List (Msg × Msg)`, and save a
-  state word. -/
-  choose : ℕ → List Bool → WordOracleComp Unit (List (Msg × Msg) × List Bool)
-  /-- Phase 2: given `n`, the saved state word, and the list of challenge ciphertexts `cts`, make
-  decryption queries (where querying any `ct ∈ cts` is rejected) and output a guess bit. -/
-  guess : ℕ → List Bool → List (List Bool) → WordOracleComp Unit Bool
-
-/-- Uniform strict oracle PPT admissibility of both stages of a `MultiCCA2AdversaryOf Msg` with
-respect to message encoding `encMsg`. -/
-structure MultiCCA2AdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
-    (adversary : MultiCCA2AdversaryOf Msg) : Prop where
-  /-- Phase 1 challenge-list selection is uniform strict oracle PPT on `(n, pk)`. -/
-  choose : IsOraclePPT (Operation := Unit) (encProd (encList (encProd encMsg encMsg)) encBits)
-    adversary.choose
-  /-- Phase 2 guessing is uniform strict oracle PPT on `(n, state, cts)`. -/
-  guess : IsOraclePPTOn (Operation := Unit)
-    (encProd encUnary (encProd encBits (encList encBits))) encBool
-    (fun p => adversary.guess p.1 p.2.1 p.2.2)
-
-/-- Per-stage decryption-query bound `(Q₁ n, Q₂ n)` for a `MultiCCA2AdversaryOf Msg`. -/
-@[expose] def MultiCCA2AdversaryOf.IsQueryBounded {Msg : Type}
-    (adversary : MultiCCA2AdversaryOf Msg) (Q₁ Q₂ : ℕ → ℕ) : Prop :=
-  (∀ n pk, (adversary.choose n pk).IsQueryBounded (Q₁ n)) ∧
-  (∀ n state cts, (adversary.guess n state cts).IsQueryBounded (Q₂ n))
-
-/-- Enlarging per-stage decryption query budgets preserves
-`MultiCCA2AdversaryOf.IsQueryBounded`. -/
-theorem MultiCCA2AdversaryOf.IsQueryBounded.mono {Msg : Type}
-    {adversary : MultiCCA2AdversaryOf Msg} {Q₁ Q₂ Q₁' Q₂' : ℕ → ℕ}
-    (hQ : adversary.IsQueryBounded Q₁ Q₂) (h₁ : ∀ n, Q₁ n ≤ Q₁' n) (h₂ : ∀ n, Q₂ n ≤ Q₂' n) :
-    adversary.IsQueryBounded Q₁' Q₂' :=
-  ⟨fun n pk => (hQ.1 n pk).mono (h₁ n), fun n st cts => (hQ.2 n st cts).mono (h₂ n)⟩
-
-/-- Every strict oracle PPT `MultiCCA2AdversaryOf Msg` has polynomial bounds on its Phase 1 queries,
-challenge-list length, and saved-state length in terms of `(n, pk.length)`, and on its Phase 2
-queries in terms of `(n, state.length, (encList encBits cts).length)` for every input state word
-`state`. -/
-theorem MultiCCA2AdversaryOf.IsPPT.query_bounds {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {adversary : MultiCCA2AdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
-    ∃ c₁ d₁ c₂ d₂ cs ds : ℕ,
-      (∀ n pk, (adversary.choose n pk).IsQueryBounded (c₁ * (n + pk.length + 2) ^ d₁)) ∧
-      (∀ n state cts,
-        (adversary.guess n state cts).IsQueryBounded
-          (c₂ * (n + state.length + (encList encBits cts).length + 2) ^ d₂)) ∧
-      (∀ n pk (State : Type)
-        (oracle : Unit × List Bool → StateT State PMF (List Bool)) s s' choice,
-        (choice, s') ∈ ((OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) oracle)
-            (adversary.choose n pk)).run s).support →
-        choice.1.length ≤ cs * (n + pk.length + 2) ^ ds ∧
-          choice.2.length ≤ cs * (n + pk.length + 2) ^ ds) := by
-  obtain ⟨c₁, d₁, hchoose⟩ := hA.choose.query_bounds
-  obtain ⟨c₂, d₂, hguess⟩ := hA.guess.query_bounds
-  obtain ⟨cs, ds, hlen⟩ := hA.choose.on.length_le
-  refine ⟨c₁, d₁, c₂ * 4 ^ d₂, d₂, cs * 2 ^ ds, ds, fun n pk => (hchoose n pk).1,
-    fun n state cts => (hguess (n, state, cts)).1.mono (mul_pow_le_of_le (by enc_len)),
-    fun n pk State oracle s s' choice hmem => ?_⟩
-  rw [← ProbOracleComp.runWith_eq_run_interpret] at hmem
-  have hbound := (hlen (n, pk) State oracle s s' choice hmem).trans
-    (mul_pow_le_of_le (k := 2) (b := n + pk.length + 2) (by enc_len))
-  have hchallenges :
-      choice.1.length ≤ (encProd (encList (encProd encMsg encMsg)) encBits choice).length := by
-    have := length_le_length_encList (encProd encMsg encMsg) choice.1
-    enc_len
-  have hstate :
-      choice.2.length ≤ (encProd (encList (encProd encMsg encMsg)) encBits choice).length := by
-    enc_len
-  exact ⟨hchallenges.trans hbound, hstate.trans hbound⟩
-
-/-- Single-bit multi-challenge CCA adversary (`Msg = Bool`). -/
-abbrev MultiCCA2Adversary : Type := MultiCCA2AdversaryOf Bool
-
-/-- Native uniform strict oracle PPT admissibility for a bit multi-challenge CCA adversary. -/
-abbrev MultiCCA2Adversary.IsPPT (adversary : MultiCCA2Adversary) : Prop :=
-  MultiCCA2AdversaryOf.IsPPT encBool adversary
-
-/-- Bit-string multi-challenge CCA adversary (`Msg = List Bool`). -/
-abbrev WordMultiCCA2Adversary : Type := MultiCCA2AdversaryOf (List Bool)
-
-/-- Native uniform strict oracle PPT admissibility for a bit-string multi-challenge CCA
-adversary. -/
-abbrev WordMultiCCA2Adversary.IsPPT (adversary : WordMultiCCA2Adversary) : Prop :=
-  MultiCCA2AdversaryOf.IsPPT encBits adversary
-
-/-- Multi-challenge Phase 2 decryption oracle ([BonehShoup2023], Section 12.1, Attack Game 12.1 and
-Definition 12.1, printed pp. 467–468): reject any decryption query matching one of the challenge
-ciphertexts (`decide (request.2 ∈ cts)`) with `[]` (`encSilentOption encOut none`), and answer all
-other queries `request.2 ∉ cts` with `encSilentOption encOut (decrypt n sk request.2)`. -/
-@[expose] def cca2MultiPhase2Oracle {Out : Type} (encOut : Out ↪ List Bool)
-    (decrypt : ℕ → List Bool → List Bool → Option Out)
-    (n : ℕ) (sk : List Bool) (cts : List (List Bool)) (request : Unit × List Bool) :
-    StateT Unit ProbComp (List Bool) :=
-  fun s =>
-    if decide (request.2 ∈ cts) then
-      pure ([], s)
-    else
-      pure (encSilentOption encOut (decrypt n sk request.2), s)
-
-/-- On a singleton challenge list `[ct]`, `cca2MultiPhase2Oracle` coincides with
-`cca2Phase2Oracle`. -/
-@[simp] theorem cca2MultiPhase2Oracle_singleton {Out : Type} (encOut : Out ↪ List Bool)
-    (decrypt : ℕ → List Bool → List Bool → Option Out)
-    (n : ℕ) (sk ct : List Bool) :
-    cca2MultiPhase2Oracle encOut decrypt n sk [ct] =
-      cca2Phase2Oracle encOut decrypt n sk ct := by
-  funext request s
-  simp [cca2MultiPhase2Oracle, cca2Phase2Oracle]
-
-/-- Two-phase batch-challenge multi-challenge CCA experiment (non-adaptive-challenge restriction of
-[BonehShoup2023], Section 12.1, Attack Game 12.1 and Definition 12.1, printed pp. 467–468) with
-challenge-pair admissibility predicate `valid : ℕ → List Bool → Msg → Msg → Bool`: sample
-`(pk, sk) ← keyGen n`, run Phase 1 (`choose`) against `cca2Phase1Oracle`, check
-`challenges.all (fun (m₀, m₁) => valid n pk m₀ m₁)` (returning `false` in both experiments when any
-chosen pair is invalid), encrypt each pair via
-`challenges.mapM (fun (m₀, m₁) => encrypt n pk (if bit then m₁ else m₀))` to obtain the challenge
-ciphertext list `cts`, and run Phase 2 (`guess`) against `cca2MultiPhase2Oracle` rejecting any
-query in `cts`. -/
-@[expose] noncomputable def cca2MultiGameOn {Msg Out : Type}
-    (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (encOut : Out ↪ List Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option Out)
-    (adversary : MultiCCA2AdversaryOf Msg) (bit : Bool) (n : ℕ) : ProbComp Bool := do
-  let (pk, sk) ← keyGen n
-  let ((challenges, state), _) ← (OracleComp.interpret
-    (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (cca2Phase1Oracle encOut decrypt n sk))
-    (adversary.choose n pk)).run ()
-  if challenges.all (fun (m₀, m₁) => valid n pk m₀ m₁) then
-    let cts ← challenges.mapM (fun (m₀, m₁) => encrypt n pk (if bit then m₁ else m₀))
-    let (guess, _) ← (OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        (cca2MultiPhase2Oracle encOut decrypt n sk cts))
-      (adversary.guess n state cts)).run ()
-    return guess
-  else
-    return false
-
-/-- Unconditional batch-challenge multi-challenge CCA experiment (`valid := fun _ _ _ _ => true`),
-for fixed-length message spaces `Msg` where every pair `(m₀, m₁) : Msg × Msg` is admissible. -/
-noncomputable abbrev cca2MultiGame {Msg Out : Type} (encOut : Out ↪ List Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option Out)
-    (adversary : MultiCCA2AdversaryOf Msg) (bit : Bool) (n : ℕ) : ProbComp Bool :=
-  cca2MultiGameOn (fun _ _ _ _ => true) encOut keyGen encrypt decrypt adversary bit n
-
-/-- Two-phase batch-challenge multi-challenge CCA security (non-adaptive-challenge restriction of
-[BonehShoup2023], Section 12.1, Definition 12.1, printed p. 468, in which all encryption queries
-are submitted in one batch between Phase 1 and Phase 2 decryption queries) with respect to
-challenge-pair admissibility predicate `valid`, message encoding `encMsg`, and decryption output
-encoding `encOut`. -/
-@[expose] def INDCCA2MultiOn {Msg Out : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (encMsg : Msg ↪ List Bool) (encOut : Out ↪ List Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option Out) : Prop :=
-  Game.Indistinguishable
-    (fun adversary n =>
-      ProbComp.eval (cca2MultiGameOn valid encOut keyGen encrypt decrypt adversary false n))
-    (fun adversary n =>
-      ProbComp.eval (cca2MultiGameOn valid encOut keyGen encrypt decrypt adversary true n))
-    (MultiCCA2AdversaryOf.IsPPT encMsg)
-
-/-- Batch-challenge multi-challenge CCA security (non-adaptive-challenge restriction of
-[BonehShoup2023], Section 12.1, Definition 12.1, printed p. 468) over a fixed-length message space
-`Msg` (`valid := fun _ _ _ _ => true`). -/
-abbrev INDCCA2MultiOf {Msg Out : Type} (encMsg : Msg ↪ List Bool) (encOut : Out ↪ List Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option Out) : Prop :=
-  INDCCA2MultiOn (fun _ _ _ _ => true) encMsg encOut keyGen encrypt decrypt
-
-/-- Batch-challenge multi-challenge CCA security for bit encryption (`Msg = Bool`, `Out = Bool`).
-It restricts the adversaries of [BonehShoup2023], Attack Game 12.1 and Definition 12.1
-(pp. 467–468): all encryption queries come in one batch between the two phases of decryption
-queries, instead of being interleaved with them. For efficient algorithms it is equivalent to
-`INDCCA2` (`indcca2Multi_iff_indcca2`), as CCA security is to 1CCA security by Theorem 12.1
-(p. 468). -/
-abbrev INDCCA2Multi (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option Bool) : Prop :=
-  INDCCA2MultiOf encBool encBool keyGen encrypt decrypt
-
-/-- Batch-challenge multi-challenge CCA security for bit-string encryption (`Msg = List Bool`,
-`Out = List Bool`) under Attack Game 12.1's equal-length challenge rule
-`m₀.length == m₁.length`. It restricts the adversaries of [BonehShoup2023], Attack Game 12.1 and
-Definition 12.1 (pp. 467–468): all encryption queries come in one batch between the two phases of
-decryption queries, instead of being interleaved with them. -/
-abbrev WordINDCCA2Multi (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option (List Bool)) : Prop :=
-  INDCCA2MultiOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) encBits encBits keyGen encrypt decrypt
-
-/-- Running Phase 1 (`adversary.choose`) of a `MultiCCA2AdversaryOf Msg` against `cca2Phase1Oracle`
-is uniformly strict PPT in `(n, pk, sk)` whenever `decrypt` is computable in polynomial time. -/
-@[program_certificate]
-theorem isPPTOn_run_cca2MultiPhase1Oracle {Msg Out : Type} {encMsg : Msg ↪ List Bool}
-    {encOut : Out ↪ List Bool} {decrypt : ℕ → List Bool → List Bool → Option Out}
-    {adversary : MultiCCA2AdversaryOf Msg}
-    (hdec : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => decrypt p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) (encSilentOption encOut))
-    (hA : adversary.IsPPT encMsg) :
-    IsPPTOn encKeyPairInput
-      (encProd (encProd (encList (encProd encMsg encMsg)) encBits) (encFinEnum Unit))
-      (fun caller : ℕ × List Bool × List Bool =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-            (cca2Phase1Oracle encOut decrypt caller.1 caller.2.2))
-          (adversary.choose caller.1 caller.2.1)).run ()) :=
-  isPPTOn_run_cca2Phase1Oracle_of_choose hdec hA.choose
-
-/-- Running Phase 2 (`adversary.guess`) against `cca2MultiPhase2Oracle` is uniformly strict PPT in
-`(n, sk, state, cts)` whenever `decrypt` is computable in polynomial time. -/
-@[program_certificate]
-theorem isPPTOn_run_cca2MultiPhase2Oracle {Msg Out : Type} {encMsg : Msg ↪ List Bool}
-    {encOut : Out ↪ List Bool} {decrypt : ℕ → List Bool → List Bool → Option Out}
-    {adversary : MultiCCA2AdversaryOf Msg}
-    (hdec : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => decrypt p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) (encSilentOption encOut))
-    (hA : adversary.IsPPT encMsg) :
-    IsPPTOn (encProd encUnary (encProd encBits (encProd encBits (encList encBits))))
-      (encProd encBool (encFinEnum Unit))
-      (fun caller : ℕ × List Bool × List Bool × List (List Bool) =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-            (cca2MultiPhase2Oracle encOut decrypt caller.1 caller.2.1 caller.2.2.2))
-          (adversary.guess caller.1 caller.2.2.1 caller.2.2.2)).run ()) := by
-  exact isPPTOn_run_cca2Phase2Oracle_of_guess
-    (blocked := fun req cts => decide (req ∈ cts)) hdec hA.guess (by fun_prop)
-
-/-- The complete `cca2MultiGameOn` experiment is uniformly strict PPT on the unary security
-parameter whenever `valid`, `keyGen`, `encrypt`, `decrypt`, and `adversary` are admissible. -/
-@[program_certificate]
-theorem isPPTOn_cca2MultiGameOn {Msg Out : Type} {encMsg : Msg ↪ List Bool}
-    {encOut : Out ↪ List Bool}
-    {valid : ℕ → List Bool → Msg → Msg → Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option Out}
-    {adversary : MultiCCA2AdversaryOf Msg}
-    (hvalid : ComputableInPolyTime
-      (fun p : ℕ × List Bool × Msg × Msg =>
-        valid p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encChallengePairInput encMsg) encBool)
-    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
-      (fun p => encrypt p.1 p.2.1 p.2.2))
-    (hdecrypt : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => decrypt p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) (encSilentOption encOut))
-    (hA : adversary.IsPPT encMsg) (bit : Bool) :
-    IsPPTOn encUnary encBool
-      (cca2MultiGameOn valid encOut keyGen encrypt decrypt adversary bit) := by
-  have _ := isPPTOn_run_cca2MultiPhase1Oracle hdecrypt hA
-  have _ := isPPTOn_run_cca2MultiPhase2Oracle hdecrypt hA
-  have _ : IsPPTOn
-      (encProd (encProd encUnary encBits) (encList (encProd encMsg encMsg)))
-      (encList encBits)
-      (fun p : (ℕ × List Bool) × List (Msg × Msg) =>
-        p.2.mapM fun (m₀, m₁) => encrypt p.1.1 p.1.2 (if bit then m₁ else m₀)) :=
-    IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by cases bit <;> realize_ppt)
-      (by realize_ppt)
-  realize_ppt [cca2MultiGameOn]
-
-/-- The complete `cca2MultiGame` experiment is uniformly strict PPT on the unary security parameter
-whenever `keyGen`, `encrypt`, `decrypt`, and `adversary` are admissible. -/
-@[program_certificate]
-theorem isPPTOn_cca2MultiGame {Msg Out : Type} {encMsg : Msg ↪ List Bool}
-    {encOut : Out ↪ List Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option Out}
-    {adversary : MultiCCA2AdversaryOf Msg}
-    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
-      (fun p => encrypt p.1 p.2.1 p.2.2))
-    (hdecrypt : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => decrypt p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) (encSilentOption encOut))
-    (hA : adversary.IsPPT encMsg) (bit : Bool) :
-    IsPPTOn encUnary encBool (cca2MultiGame encOut keyGen encrypt decrypt adversary bit) :=
-  isPPTOn_cca2MultiGameOn (ComputableInPolyTime.const true)
-    hkeyGen hencrypt hdecrypt hA bit
-
-/-! ### Playing a restricted multi-challenge CCA game inside the unrestricted one -/
-
-/-- The adversary that plays `cca2MultiGameOn valid` inside the unrestricted `cca2MultiGame`. Its
-`choose` runs `adversary.choose n pk` and prepends the bit
-`choice.1.all (fun p => valid n pk p.1 p.2)` to the saved state; its `guess` returns `false` when
-that bit is `false` and otherwise runs `adversary.guess` on the rest of the state. -/
-def MultiCCA2AdversaryOf.restrict {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (adversary : MultiCCA2AdversaryOf Msg) : MultiCCA2AdversaryOf Msg where
-  choose n pk := do
-    let choice ← adversary.choose n pk
-    return (choice.1, choice.1.all (fun p => valid n pk p.1 p.2) :: choice.2)
-  guess n state cts :=
-    if state.headD false then adversary.guess n state.tail cts else pure false
-
-/-- Running the unrestricted `cca2MultiGame` on `adversary.restrict valid` has the same output
-distribution as running `cca2MultiGameOn valid` on `adversary`. -/
-theorem eval_cca2MultiGame_restrict {Msg Out : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (encOut : Out ↪ List Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option Out)
-    (adversary : MultiCCA2AdversaryOf Msg) (bit : Bool) (n : ℕ) :
-    ProbComp.eval
-      (cca2MultiGame encOut keyGen encrypt decrypt (adversary.restrict valid) bit n) =
-      ProbComp.eval (cca2MultiGameOn valid encOut keyGen encrypt decrypt adversary bit n) := by
-  have hall (l : List (Msg × Msg)) : (l.all fun _ => true) = true :=
-    List.all_eq_true.mpr fun _ _ => rfl
-  simp only [cca2MultiGame, cca2MultiGameOn, MultiCCA2AdversaryOf.restrict, hall, ↓reduceIte,
-    OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
-    apply_ite ProbComp.eval, pmf_norm]
-  congr 1 with keys : 1
-  congr 1 with choiceOut : 1
-  cases choiceOut.1.1.all (fun p => valid n keys.1 p.1 p.2) <;>
-    simp [OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure, PMF.bind_const]
-
-/-- Restricting a uniform strict oracle PPT multi-challenge CCA adversary by a polynomial-time
-admissibility predicate keeps it uniform strict oracle PPT. -/
-theorem MultiCCA2AdversaryOf.IsPPT.restrict {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {valid : ℕ → List Bool → Msg → Msg → Bool}
-    (hvalid : ComputableInPolyTime
-      (fun p : ℕ × List Bool × Msg × Msg =>
-        valid p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encChallengePairInput encMsg) encBool)
-    {adversary : MultiCCA2AdversaryOf Msg}
-    (hadversary : MultiCCA2AdversaryOf.IsPPT encMsg adversary) :
-    MultiCCA2AdversaryOf.IsPPT encMsg (adversary.restrict valid) where
-  choose := by realize_ppt [MultiCCA2AdversaryOf.restrict]
-  guess := by realize_ppt [MultiCCA2AdversaryOf.restrict]
-
-/-- Unrestricted batch-challenge multi-challenge CCA security implies batch-challenge
-multi-challenge CCA security under every polynomial-time admissibility predicate. -/
-theorem INDCCA2MultiOf.indcca2MultiOn {Msg Out : Type} {encMsg : Msg ↪ List Bool}
-    {encOut : Out ↪ List Bool}
-    {valid : ℕ → List Bool → Msg → Msg → Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option Out}
-    (h : INDCCA2MultiOf encMsg encOut keyGen encrypt decrypt)
-    (hvalid : ComputableInPolyTime
-      (fun p : ℕ × List Bool × Msg × Msg =>
-        valid p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encChallengePairInput encMsg) encBool) :
-    INDCCA2MultiOn valid encMsg encOut keyGen encrypt decrypt := by
-  intro adversary hadversary
-  simpa only [eval_cca2MultiGame_restrict] using
-    h (adversary.restrict valid) (hadversary.restrict hvalid)
-
-/-- Unrestricted bit-word batch-challenge multi-challenge CCA security implies
-`WordINDCCA2Multi`. -/
-theorem INDCCA2MultiOf.wordINDCCA2Multi
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
-    (h : INDCCA2MultiOf encBits encBits keyGen encrypt decrypt) :
-    WordINDCCA2Multi keyGen encrypt decrypt :=
-  h.indcca2MultiOn computableInPolyTime_wordValid
-
-/-! ### Batch-challenge multi-challenge CCA implies single-challenge 1CCA (Definition 12.2) -/
-
-/-- Embed a single-challenge `CCA2AdversaryOf Msg` into a `MultiCCA2AdversaryOf Msg` by returning
-a singleton challenge list `[choice.1]` in Phase 1 and reading `cts.headD []` in Phase 2
-([BonehShoup2023], Section 12.1, Definition 12.2, printed p. 468: a 1CCA adversary is a CCA
-adversary restricted to a single encryption query). -/
-def CCA2AdversaryOf.toMulti {Msg : Type} (adversary : CCA2AdversaryOf Msg) :
-    MultiCCA2AdversaryOf Msg where
-  choose n pk := (fun choice => ([choice.1], choice.2)) <$> adversary.choose n pk
-  guess n state cts := adversary.guess n state (cts.headD [])
-
-/-- Embed a single-challenge bit `CCA2Adversary` into a `MultiCCA2Adversary`. -/
-abbrev CCA2Adversary.toMulti (adversary : CCA2Adversary) : MultiCCA2Adversary :=
-  CCA2AdversaryOf.toMulti adversary
-
-/-- Embedding a strict oracle PPT `CCA2AdversaryOf Msg` yields a strict oracle PPT
-`MultiCCA2AdversaryOf Msg`. -/
-theorem CCA2AdversaryOf.isPPT_toMulti {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {adversary : CCA2AdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
-    (adversary.toMulti).IsPPT encMsg where
-  choose := by realize_ppt [CCA2AdversaryOf.toMulti]
-  guess := by realize_ppt [CCA2AdversaryOf.toMulti]
-
-/-- Embedding a strict oracle PPT bit `CCA2Adversary` yields a strict oracle PPT
-`MultiCCA2Adversary`. -/
-theorem CCA2Adversary.isPPT_toMulti {adversary : CCA2Adversary} (hA : adversary.IsPPT) :
-    (adversary.toMulti).IsPPT :=
-  CCA2AdversaryOf.isPPT_toMulti hA
-
-/-- Embedding a `CCA2AdversaryOf Msg` into `MultiCCA2AdversaryOf Msg` preserves its per-stage
-decryption query bounds `(Q₁ n, Q₂ n)`. -/
-theorem CCA2AdversaryOf.isQueryBounded_toMulti {Msg : Type} {adversary : CCA2AdversaryOf Msg}
-    {Q₁ Q₂ : ℕ → ℕ} (hQ : adversary.IsQueryBounded Q₁ Q₂) :
-    (adversary.toMulti).IsQueryBounded Q₁ Q₂ :=
-  ⟨fun n pk => (OracleComp.isCostBounded_map_iff _ _ _).mpr (hQ.1 n pk),
-    fun n state cts => hQ.2 n state (cts.headD [])⟩
-
-/-- Running an embedded single-challenge adversary `adversary.toMulti` in `cca2MultiGameOn` has
-the exact same output distribution as running `adversary` in `cca2GameOn`. -/
-theorem eval_cca2MultiGameOn_toMulti {Msg Out : Type}
-    (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (encOut : Out ↪ List Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option Out)
-    (adversary : CCA2AdversaryOf Msg) (bit : Bool) (n : ℕ) :
-    ProbComp.eval
-      (cca2MultiGameOn valid encOut keyGen encrypt decrypt adversary.toMulti bit n) =
-      ProbComp.eval (cca2GameOn valid encOut keyGen encrypt decrypt adversary bit n) := by
-  simp only [cca2MultiGameOn, cca2GameOn, CCA2AdversaryOf.toMulti, OracleComp.interpret_map,
-    StateT.run_map, List.all_cons, List.all_nil, Bool.and_true, pmf_norm]
-  congr 1 with keys : 1
-  congr 1 with choiceOut : 1
-  by_cases h : valid n keys.1 choiceOut.1.1.1 choiceOut.1.1.2 = true
-  · simp [h, cca2MultiPhase2Oracle_singleton]
-  · simp [h]
-
-/-- Running an embedded single-challenge adversary `adversary.toMulti` in `cca2MultiGame` has the
-exact same output distribution as running `adversary` in `cca2Game`. -/
-theorem eval_cca2MultiGame_toMulti {Msg Out : Type}
-    (encOut : Out ↪ List Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option Out)
-    (adversary : CCA2AdversaryOf Msg) (bit : Bool) (n : ℕ) :
-    ProbComp.eval
-      (cca2MultiGame encOut keyGen encrypt decrypt adversary.toMulti bit n) =
-      ProbComp.eval (cca2Game encOut keyGen encrypt decrypt adversary bit n) :=
-  eval_cca2MultiGameOn_toMulti (fun _ _ _ _ => true) encOut keyGen encrypt decrypt adversary bit n
-
-/-- **Batch-challenge multi-challenge CCA security implies single-challenge 1CCA security**
-([BonehShoup2023], Section 12.1, Definition 12.2, printed p. 468, since a 1CCA adversary is a CCA
-adversary restricted to a single encryption query) under any challenge-pair admissibility predicate
-`valid`. -/
-theorem INDCCA2MultiOn.indcca2On {Msg Out : Type}
-    {valid : ℕ → List Bool → Msg → Msg → Bool}
-    {encMsg : Msg ↪ List Bool} {encOut : Out ↪ List Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option Out}
-    (h : INDCCA2MultiOn valid encMsg encOut keyGen encrypt decrypt) :
-    INDCCA2On valid encMsg encOut keyGen encrypt decrypt := by
-  intro adversary hA
-  simpa only [eval_cca2MultiGameOn_toMulti] using
-    h adversary.toMulti (CCA2AdversaryOf.isPPT_toMulti hA)
-
-/-- **Unrestricted batch-challenge multi-challenge CCA security implies unrestricted 1CCA
-security** ([BonehShoup2023], Definition 12.2). -/
-theorem INDCCA2MultiOf.indcca2Of {Msg Out : Type}
-    {encMsg : Msg ↪ List Bool} {encOut : Out ↪ List Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option Out}
-    (h : INDCCA2MultiOf encMsg encOut keyGen encrypt decrypt) :
-    INDCCA2Of encMsg encOut keyGen encrypt decrypt :=
-  INDCCA2MultiOn.indcca2On h
-
-/-- **Bit batch-challenge multi-challenge CCA security implies bit 1CCA security**
-([BonehShoup2023], Definition 12.2). -/
-theorem INDCCA2Multi.indcca2
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option Bool}
-    (h : INDCCA2Multi keyGen encrypt decrypt) :
-    INDCCA2 keyGen encrypt decrypt :=
-  INDCCA2MultiOn.indcca2On h
-
-/-- **Word batch-challenge multi-challenge CCA security implies word 1CCA security**
-([BonehShoup2023], Definition 12.2). -/
-theorem WordINDCCA2Multi.wordINDCCA2
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
-    (h : WordINDCCA2Multi keyGen encrypt decrypt) :
-    WordINDCCA2 keyGen encrypt decrypt :=
-  INDCCA2MultiOn.indcca2On h
 
 end Cslib.Crypto.Encryption

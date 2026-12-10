@@ -7,7 +7,7 @@ Authors: Erik Demaine, Samuel Schlesinger
 -- module: exempt (executable #guard interpreter checks)
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.ScanMemory
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Scan
 import CslibFrontier.Computability.WordRAM.Admission
 import CslibFrontier.Computability.WordRAM.ArrayNormalize
 import CslibFrontier.Computability.WordRAM.FlatEndpoint

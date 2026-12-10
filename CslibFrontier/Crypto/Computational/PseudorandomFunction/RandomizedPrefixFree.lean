@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.Negligible
@@ -299,6 +300,23 @@ private noncomputable def guardedReduction (seed : ℕ → ProbComp (List Bool))
     (outLen : ℕ → ℕ) (A : OracleDistinguisher) : OracleDistinguisher :=
   guardedReductionWith seed valid encode outLen A (fun _ _ => Prod.fst)
 
+/-- Private caller context for `guardedReductionWith`: security parameter, auxiliary input, and
+sampled encoding key. -/
+private structure GuardedCaller where
+  /-- Security parameter `n` (unary `encUnary`). -/
+  secParam : ℕ
+  /-- Distinguisher auxiliary input word (`encBits`). -/
+  aux : List Bool
+  /-- Sampled randomized-encoding key (`encBits`). -/
+  key : List Bool
+
+/-- Private flat encoding of `GuardedCaller`: framed unary `secParam`, framed `encBits` `aux`,
+then `encBits` `key`. -/
+private enc_structure encGuardedCaller : GuardedCaller where
+  secParam : encUnary,
+  aux : encBits,
+  key : encBits
+
 /-- The entire guarded reduction is strict oracle PPT, including the encoding key sampler and the
 state carried across adaptive queries. -/
 private theorem isOraclePPT_guardedReductionWith {seed : ℕ → ProbComp (List Bool)}
@@ -310,32 +328,41 @@ private theorem isOraclePPT_guardedReductionWith {seed : ℕ → ProbComp (List 
     (hencode : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) encBits)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
-    (hfinish : ComputableInPolyTime (fun p => finish p.1.1.1 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary encBits) encBits)
-        (encProd encBool (encMemoCache encBits encBits))) encBool)
+    (hfinish : ComputableInPolyTime (fun p : GuardedCaller × (Bool × ReplyCache) =>
+      finish p.1.secParam p.1.key p.2)
+      (encProd encGuardedCaller (encProd encBool (encMemoCache encBits encBits))) encBool)
     (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (guardedReductionWith seed valid encode outLen A finish) := by
-  let input := encProd encUnary encBits
-  let callerEncoding := encProd input encBits
   let cacheEncoding := encMemoCache encBits encBits
-  let callEncoding := encHandlerCall callerEncoding (encFinEnum Unit) cacheEncoding
+  let callEncoding := encHandlerCall encGuardedCaller (encFinEnum Unit) cacheEncoding
   have hStep : IsOraclePPTOn callEncoding (encProd encBits cacheEncoding)
-      (fun p => guardedOracleStep (valid p.1.1.1) (encode p.1.1.1 p.1.2) (outLen p.1.1.1)
-        p.2.1.2 p.2.2) :=
+      (fun p : GuardedCaller × (Unit × List Bool) × ReplyCache =>
+        guardedOracleStep (valid p.1.secParam) (encode p.1.secParam p.1.key)
+          (outLen p.1.secParam) p.2.1.2 p.2.2) :=
     isOraclePPTOn_guardedOracleStep (input := callEncoding)
-      (valid := fun p => valid p.1.1.1) (encode := fun p => encode p.1.1.1 p.1.2)
+      (valid := fun p => valid p.1.secParam) (encode := fun p => encode p.1.secParam p.1.key)
       (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
-  have hRun : IsOraclePPTOn callerEncoding (encProd encBool cacheEncoding)
-      (fun p => (guardedOracleRun (valid p.1.1) (encode p.1.1 p.2) (outLen p.1.1)
-        (A p.1.1 p.1.2)).run []) := by
+  have hRun : IsOraclePPTOn encGuardedCaller (encProd encBool cacheEncoding)
+      (fun p : GuardedCaller =>
+        (guardedOracleRun (valid p.secParam) (encode p.secParam p.key) (outLen p.secParam)
+          (A p.secParam p.aux)).run []) := by
     unfold guardedOracleRun
     refine hA.run_interpret_preprocess_open (operationEncoding := encFinEnum Unit)
-      (prepare := Prod.fst) (resources := fun p query => 4 * query.length + 2 * outLen p.1.1 + 3)
+      (prepare := fun p : GuardedCaller => (p.secParam, p.aux))
+      (resources := fun p query => 4 * query.length + 2 * outLen p.secParam + 3)
       (by polytime) hStep (.const [])
-      (fun p cache => ∀ entry ∈ cache, entry.2.length ≤ outLen p.1.1) (by simp) (by polytime) ?_
+      (fun p cache => ∀ entry ∈ cache, entry.2.length ≤ outLen p.secParam)
+      (by simp) (by polytime) ?_
     intro p request cache hc result hresult
     obtain ⟨hentries, hreply, hsize⟩ := guardedOracleStep_size_le hc hresult
     exact ⟨hentries, by omega, hsize⟩
+  have hRes : IsOraclePPTOn encGuardedCaller encBool
+      (fun p : GuardedCaller => finish p.secParam p.key <$>
+        (guardedOracleRun (valid p.secParam) (encode p.secParam p.key) (outLen p.secParam)
+          (A p.secParam p.aux)).run []) := by
+    realize_ppt
+  have _ := hRes.preprocess (input := encProd (encProd encUnary encBits) encBits)
+    (prepare := fun ((n, aux), key) => (⟨n, aux, key⟩ : GuardedCaller)) (by realize_ppt)
   exact IsOraclePPTOn.isOraclePPT (by realize_ppt [guardedReductionWith])
 
 /-- The randomized reduction is admissible against a prefix-free secure PRF. The initial
@@ -349,9 +376,9 @@ private theorem isPrefixFreeOraclePPT_guardedReductionWith {seed : ℕ → ProbC
     (hencode : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) encBits)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
-    (hfinish : ComputableInPolyTime (fun p => finish p.1.1.1 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary encBits) encBits)
-        (encProd encBool (encMemoCache encBits encBits))) encBool)
+    (hfinish : ComputableInPolyTime (fun p : GuardedCaller × (Bool × ReplyCache) =>
+      finish p.1.secParam p.1.key p.2)
+      (encProd encGuardedCaller (encProd encBool (encMemoCache encBits encBits))) encBool)
     (hA : IsOraclePPT encBool A)
     (targetValid : ℕ → List Bool → Bool) (targetOutLen : ℕ → ℕ) :
     IsPrefixFreeOraclePPT targetValid targetOutLen
@@ -482,9 +509,8 @@ private theorem isPrefixFreeOraclePPT_guardedConflictDistinguisher
   refine isPrefixFreeOraclePPT_guardedReductionWith hseed hvalid hencode houtLen ?_ hA
     targetValid targetOutLen
   exact computableInPolyTime_hasPrefixConflict
-    (input := encProd (encProd (encProd encUnary encBits) encBits)
-      (encProd encBool (encMemoCache encBits encBits)))
-    (encode := fun p => encode p.1.1.1 p.1.2) (by polytime) (by polytime)
+    (input := encProd encGuardedCaller (encProd encBool (encMemoCache encBits encBits)))
+    (encode := fun p => encode p.1.secParam p.1.key) (by polytime) (by polytime)
 
 private theorem GuardedBad.mono {encode : List Bool → List Bool} {cache next : ReplyCache}
     (h : GuardedBad encode cache) (hsub : cache ⊆ next) : GuardedBad encode next := by
