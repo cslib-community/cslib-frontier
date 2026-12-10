@@ -8,20 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
-public import CslibFrontier.Languages.Probabilistic.Vector
+public import CslibFrontier.Languages.Probabilistic.Repeat
 public import Mathlib.Analysis.SpecialFunctions.Exp
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.Chernoff
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Resample
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -33,50 +29,58 @@ import Mathlib.Tactic.Ring
 This module proves the probabilistic correctness failure-rate bounds for the ideal-random-set Piano
 client-preprocessing PIR scheme `pianoIdealScheme`
 (`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano`), after
-[Zhou, Park, Zheng and Shi, Theorem 3.3 & Lemma C.2][ZhouParkZhengShi2024].
+[Zhou, Park, Zheng and Shi, Theorem 3.3, Lemma C.2 & Theorem C.3][ZhouParkZhengShi2024].
 
-* **Marginal primary-table uniformity** (`eval_primarySets_runOnlineSteps_uniform`): starting from
-  `(pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db` and executing any deterministic query list
-  `xs` with per-chunk query counts at most `M₂`, the primary hint table
-  `(t.runOnlineSteps db xs).1.primarySets` stays uniformly distributed on `Fin M₁ → Chunk → Offset`.
-* **Single-step miss probability** (`toOuterMeasure_noHint_uniform_toReal`,
-  `toOuterMeasure_noHint_uniform_toReal_le_exp`): a uniformly drawn primary table of `M₁` chunked
-  sets misses query `x : Chunk × Offset` with probability
-  `((|Offset| - 1) / |Offset|) ^ M₁ ≤ Real.exp (-M₁ / |Offset|)`.
-* **Deterministic chunk-capped multi-query failure** (`toOuterMeasure_not_canAnswerSeq_le`,
-  `toOuterMeasure_runQueries_ne_le`): for any fixed query list `xs` hitting each chunk at most `M₂`
-  times, `HintTable.CanAnswerSeq` fails—and `(pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs`
-  differs from `xs.map db`—with probability at most `xs.length * ((|Offset| - 1) / |Offset|) ^ M₁`.
+* **Marginal primary-table uniformity** (`eval_primarySets_runOnlineSteps_pianoIdealScheme`):
+  starting from `(pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db` and executing any
+  deterministic query list `xs`, the primary hint table `(t.runOnlineSteps db xs).1.primarySets`
+  remains uniformly distributed on `Fin M₁ → Chunk → Offset`.
+* **Single-step miss probability** (`toOuterMeasure_noHint_uniform_toReal`): a uniformly drawn
+  primary table of `M₁` chunked sets misses query `x : Chunk × Offset` with probability
+  `((|Offset| - 1) / |Offset|) ^ M₁`.
+* **Deterministic chunk-capped multi-query failure**
+  (`toOuterMeasure_not_canAnswerSeq_pianoIdealScheme_le`,
+  `toOuterMeasure_runQueries_pianoIdealScheme_ne_le`): for any fixed query list `xs` hitting each
+  chunk at most `M₂` times, `HintTable.CanAnswerSeq` fails—and
+  `(pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs` differs from `xs.map db`—with
+  probability at most `xs.length * ((|Offset| - 1) / |Offset|) ^ M₁`.
 * **Joint `(M₁, M₂)` bound over i.i.d. uniform queries**
-  (`toOuterMeasure_runQueries_replicate_ne_le`, `toOuterMeasure_runQueries_replicate_ne_le_exp`):
-  over `Q` i.i.d. uniform queries drawn via `OracleComp.replicate` and independent ideal
-  preprocessing, combining a multiplicative Chernoff bound
-  (`Cslib.Probability.PMF.pi_sum_ge_one_add_mul`) per chunk with a union bound over `Chunk` yields
-  the joint failure bound over `(M₁, M₂)`, together with an explicit exponential parameter
-  instantiation giving failure probability ≤ `Real.exp (-κ)`.
+  (`toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le`,
+  `toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp`): over `Q` i.i.d. uniform
+  queries drawn via `OracleComp.replicate` and independent ideal preprocessing, combining a
+  multiplicative Chernoff bound (`Cslib.Probability.PMF.pi_sum_ge_one_add_mul`) per chunk with a
+  union bound over `Chunk` yields the joint failure bound over `(M₁, M₂)`, together with an
+  explicit exponential parameter instantiation giving failure probability `≤ Real.exp (-κ)`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.eval_primarySets_runOnlineSteps_uniform`
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.toOuterMeasure_noHint_uniform_toReal`
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.toOuterMeasure_noHint_uniform_toReal_le_exp`
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.toOuterMeasure_not_canAnswerSeq_le`
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.toOuterMeasure_runQueries_ne_le`
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.toOuterMeasure_runQueries_replicate_ne_le`
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.toOuterMeasure_runQueries_replicate_ne_le_exp`
+In namespace `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano`:
+
+* `eval_primarySets_runOnlineSteps_pianoIdealScheme`
+* `toOuterMeasure_noHint_uniform_toReal`
+* `toOuterMeasure_not_canAnswerSeq_pianoIdealScheme_le`
+* `toOuterMeasure_runQueries_pianoIdealScheme_ne_le`
+* `toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le`
+* `toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp`
 
 ## What is not proved
 
-* These bounds hold for `pianoIdealScheme` (truly uniform primary, replacement, and backup sets);
-  PRF-generated sets and the computational PRF security reduction of Theorems 3.2 and C.1,
-  PRF-instantiated Theorem 3.3, pipelining, the Appendix A server algorithm, and Theorem 3.4 storage
-  and runtime bounds remain open (#6041).
+* These bounds hold in the ideal-random-set model (`pianoIdealScheme`, truly uniform primary,
+  replacement, and backup sets) for fixed queries or `Q` independent uniform queries with
+  replacement. By contrast, Lemma C.2 establishes primary-table uniformity *adaptively conditional
+  on seen server messages*, and Theorem C.3 proves the joint bound for *distinct* indices sampled
+  *without replacement* after a random-permutation hybrid and PRF/PRP instantiation.
+* The adaptive primary-table uniformity step, without-replacement distinct-index analysis,
+  PRF-instantiated Theorem 3.3, computational PRF/PRP security reductions of Theorems 3.2 and C.1,
+  pipelining, the Appendix A server algorithm, and Theorem 3.4 storage and runtime bounds remain
+  open (#6041).
 
 ## References
 
 * [M. Zhou, A. Park, W. Zheng, E. Shi, *Piano: Extremely Simple, Single-Server PIR with Sublinear
   Server Computation*][ZhouParkZhengShi2024], Section 3.1–3.2 (Figure 1, p. 6; Theorem 3.3,
-  pp. 8–9) and Appendix C (Lemma C.2, pp. 24–26) of the full ePrint version (`2023/452`).
+  pp. 8–9) and Appendix C (Lemma C.2, pp. 24–26; Theorem C.3, pp. 26–27) of the full ePrint
+  version (`2023/452`).
 -/
 
 public section
@@ -262,8 +266,7 @@ private theorem uniform_bind_pianoStepSets_fst [Fintype Chunk] [DecidableEq Chun
 
 private theorem runTableSets_uniform [Fintype Chunk] [DecidableEq Chunk]
     [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
-    (u : Chunk → ℕ) (xs : List (Chunk × Offset))
-    (hcap : ∀ j : Chunk, u j + xs.countP (fun y => decide (y.1 = j)) ≤ M₂) :
+    (u : Chunk → ℕ) (xs : List (Chunk × Offset)) :
     ((PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).bind fun T =>
       (PMF.uniformOfFintype (Chunk → Fin M₂ → Chunk → Offset)).map fun bak =>
         (runTableSets T bak u xs).1) =
@@ -273,29 +276,32 @@ private theorem runTableSets_uniform [Fintype Chunk] [DecidableEq Chunk]
     simp only [runTableSets, PMF.map]
     exact (congrArg _ (funext fun _ => PMF.bind_const _ _)).trans (PMF.bind_pure _)
   | cons x xs ih =>
-    obtain ⟨hk, hcap'⟩ := countP_step_le hcap
-    set idx : Fin M₂ := ⟨u x.1, hk⟩
-    set u' : Chunk → ℕ := Function.update u x.1 (u x.1 + 1)
-    have hstep := uniform_bind_pianoStepSets_fst (M₁ := M₁) x x.1 idx
-      (fun T bak => PMF.pure (runTableSets T bak u' xs).1) (fun T bak a => by
-        congr 2
-        exact runTableSets_congr T u' xs (bak_agree_after_step bak u x.1 hk a))
-    simp only [runTableSets, hk, ↓reduceDIte, PMF.map, Function.comp_def]
-    rw [hstep]
-    exact ih u' hcap'
+    by_cases hk : u x.1 < M₂
+    · set idx : Fin M₂ := ⟨u x.1, hk⟩
+      set u' : Chunk → ℕ := Function.update u x.1 (u x.1 + 1)
+      have hstep := uniform_bind_pianoStepSets_fst (M₁ := M₁) x x.1 idx
+        (fun T bak => PMF.pure (runTableSets T bak u' xs).1) (fun T bak a => by
+          congr 2
+          exact runTableSets_congr T u' xs (bak_agree_after_step bak u x.1 hk a))
+      simp only [runTableSets, hk, ↓reduceDIte, PMF.map, Function.comp_def]
+      rw [hstep]
+      exact ih u'
+    · simp only [runTableSets, hk, ↓reduceDIte]
+      exact ih u
 
-/-! ### Marginal primary-table uniformity across chunk-capped steps -/
+/-! ### Marginal primary-table uniformity across online steps -/
 
-/-- Ideal-random-set marginal primary-table uniformity step for `pianoIdealScheme` (after
-[Zhou, Park, Zheng and Shi, Theorem 3.3 & Lemma C.2][ZhouParkZhengShi2024]; not PRF-generated sets,
+/-- Marginal primary-table uniformity for `pianoIdealScheme` (marginal step after
+[Zhou, Park, Zheng and Shi, Theorem 3.3 & Lemma C.2][ZhouParkZhengShi2024]; unlike Lemma C.2, this
+establishes marginal uniformity for a fixed query sequence `xs` rather than adaptive uniformity
+conditional on seen server messages, and uses ideal random sets rather than PRF-generated sets,
 #6041): starting from `(pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db` and executing any
-deterministic query sequence `xs` hitting each chunk at most `M₂` times, the resulting primary hint
-table `(t.runOnlineSteps db xs).1.primarySets` is uniformly distributed on
+deterministic query sequence `xs`, the resulting primary hint table
+`(t.runOnlineSteps db xs).1.primarySets` is uniformly distributed on
 `Fin M₁ → Chunk → Offset`. -/
-theorem eval_primarySets_runOnlineSteps_uniform [Fintype Chunk] [DecidableEq Chunk]
+theorem eval_primarySets_runOnlineSteps_pianoIdealScheme [Fintype Chunk] [DecidableEq Chunk]
     [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
-    (db : Chunk × Offset → Bool) (xs : List (Chunk × Offset))
-    (hcap : ∀ j : Chunk, xs.countP (fun x => decide (x.1 = j)) ≤ M₂) :
+    (db : Chunk × Offset → Bool) (xs : List (Chunk × Offset)) :
     ProbComp.eval (do
       let t ← (pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db
       pure (t.runOnlineSteps db xs).1.primarySets) =
@@ -308,27 +314,33 @@ theorem eval_primarySets_runOnlineSteps_uniform [Fintype Chunk] [DecidableEq Chu
         (runTableSets T bak (fun _ => 0) xs).1 := fun T repl bak =>
     runOnlineSteps_primarySets_eq db _ xs
   simp only [hproj, PMF.bind_const]
-  exact runTableSets_uniform (fun _ => 0) xs (fun j => by simpa using hcap j)
+  exact runTableSets_uniform (fun _ => 0) xs
 
 /-! ### Single-step miss probability -/
 
 /-- Exact single-step primary-hint miss probability: for a uniformly sampled table of `M₁` chunked
 sets and any query `x : Chunk × Offset`, no primary hint contains `x` with probability
 `((|Offset| - 1) / |Offset|) ^ M₁`. -/
-theorem toOuterMeasure_noHint_uniform_toReal [Fintype Chunk] [DecidableEq Chunk]
+theorem toOuterMeasure_noHint_uniform_toReal [Finite Chunk] [Fintype (Chunk → Offset)]
     [Fintype Offset] [Nonempty Offset] (M₁ : ℕ) (x : Chunk × Offset) :
     ((PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).toOuterMeasure
       {T | ¬ ∃ i : Fin M₁, T i x.1 = x.2}).toReal =
       (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ := by
   classical
+  have : Fintype Chunk := Fintype.ofFinite Chunk
   have hmap :
       (PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).map (fun T i => T i x.1) =
         PMF.uniformOfFintype (Fin M₁ → Offset) := by
     rw [← Probability.PMF.pi_uniformOfFintype (α := fun _ : Fin M₁ => Chunk → Offset)]
     refine (Probability.PMF.pi_map (fun _ : Fin M₁ => PMF.uniformOfFintype (Chunk → Offset))
       (fun _ S => S x.1)).symm.trans ?_
-    simp only [← Probability.PMF.pi_uniformOfFintype (α := fun _ : Chunk => Offset),
-      Probability.PMF.pi_map_eval]
+    have hfun : (PMF.uniformOfFintype (Chunk → Offset)).map (fun S : Chunk → Offset => S x.1) =
+        PMF.uniformOfFintype Offset := by
+      rw [congrArg (fun inst => @PMF.uniformOfFintype (Chunk → Offset) inst)
+          (Subsingleton.elim _ Pi.instFintype),
+        ← Probability.PMF.pi_uniformOfFintype (α := fun _ : Chunk => Offset)]
+      exact Probability.PMF.pi_map_eval (fun _ : Chunk => PMF.uniformOfFintype Offset) x.1
+    simp only [hfun]
     exact Probability.PMF.pi_uniformOfFintype
   have hev :
       ((PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).toOuterMeasure
@@ -351,48 +363,7 @@ theorem toOuterMeasure_noHint_uniform_toReal [Fintype Chunk] [DecidableEq Chunk]
   push_cast [Nat.cast_sub hpos]
   rw [div_pow]
 
-/-- Exponential upper bound on the single-step primary-hint miss probability:
-`((b - 1) / b) ^ M₁ ≤ Real.exp (-M₁ / b)` for `1 ≤ b`. -/
-private theorem one_sub_inv_pow_le_exp {b : ℝ} (hb : 1 ≤ b) (M₁ : ℕ) :
-    ((b - 1) / b) ^ M₁ ≤ Real.exp (-(M₁ : ℝ) / b) := by
-  have hb0 : b ≠ 0 := (zero_lt_one.trans_le hb).ne'
-  have hdiv : (b - 1) / b = 1 - 1 / b := by field_simp
-  have hnn : 0 ≤ 1 - 1 / b := sub_nonneg.mpr (div_le_one_of_le₀ hb (by positivity))
-  calc
-    ((b - 1) / b) ^ M₁ = (1 - 1 / b) ^ M₁ := by rw [hdiv]
-    _ ≤ (Real.exp (-(1 / b))) ^ M₁ := pow_le_pow_left₀ hnn (Real.one_sub_le_exp_neg _) M₁
-    _ = Real.exp (-(M₁ : ℝ) / b) := by
-        rw [← Real.exp_natCast_mul]
-        congr 1
-        ring
-
-/-- Exponential upper bound on the single-step primary-hint miss probability: a uniformly drawn
-primary table of `M₁` chunked sets misses `x : Chunk × Offset` with probability at most
-`Real.exp (-M₁ / |Offset|)`. -/
-theorem toOuterMeasure_noHint_uniform_toReal_le_exp [Fintype Chunk] [DecidableEq Chunk]
-    [Fintype Offset] [Nonempty Offset] (M₁ : ℕ) (x : Chunk × Offset) :
-    ((PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).toOuterMeasure
-      {T | ¬ ∃ i : Fin M₁, T i x.1 = x.2}).toReal ≤
-      Real.exp (-(M₁ : ℝ) / Fintype.card Offset) := by
-  rw [toOuterMeasure_noHint_uniform_toReal]
-  exact one_sub_inv_pow_le_exp (by exact_mod_cast Fintype.card_pos (α := Offset)) M₁
-
 /-! ### Multi-query union bound over deterministic chunk-capped queries -/
-
-private theorem toOuterMeasure_prod_uniform_eq_bind {α β : Type*} [Fintype α] [Nonempty α]
-    [Fintype β] [Nonempty β] (g : α → β → PMF Bool) (d : α → β → Bool)
-    (hg : ∀ a b, g a b = PMF.pure (d a b)) :
-    (PMF.uniformOfFintype (α × β)).toOuterMeasure {p | d p.1 p.2 = true} =
-      ((PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype β).bind fun b => g a b)
-        true := by
-  rw [PMF.toOuterMeasure_apply, tsum_fintype, Fintype.sum_prod_type, PMF.bind_apply, tsum_fintype]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [PMF.bind_apply, tsum_fintype, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  simp only [Set.indicator_apply, Set.mem_ofPred_eq, hg, PMF.pure_apply,
-    PMF.uniformOfFintype_apply, Fintype.card_prod, Nat.cast_mul,
-    ENNReal.mul_inv (Or.inr (ENNReal.natCast_ne_top _)) (Or.inl (ENNReal.natCast_ne_top _))]
-  cases d a b <;> simp
 
 private theorem toOuterMeasure_not_canAnswerSeqProj_le [Fintype Chunk] [DecidableEq Chunk]
     [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
@@ -404,8 +375,7 @@ private theorem toOuterMeasure_not_canAnswerSeqProj_le [Fintype Chunk] [Decidabl
       xs.length * (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ := by
   classical
   induction xs generalizing u with
-  | nil =>
-    simp [CanAnswerSeqProj]
+  | nil => simp [CanAnswerSeqProj]
   | cons x xs ih =>
     obtain ⟨hk, hcap'⟩ := countP_step_le hcap
     set idx : Fin M₂ := ⟨u x.1, hk⟩
@@ -416,7 +386,7 @@ private theorem toOuterMeasure_not_canAnswerSeqProj_le [Fintype Chunk] [Decidabl
         ¬ CanAnswerSeqProj p.1 p.2 u (x :: xs) →
           (¬ ∃ i : Fin M₁, p.1 i x.1 = x.2) ∨
             ¬ CanAnswerSeqProj (pianoStepSets x (p.1, p.2 x.1 idx)).1 p.2 u' xs := by
-      intro ⟨T, bak⟩ hnot
+      rintro ⟨T, bak⟩ hnot
       by_cases hex : ∃ i : Fin M₁, T i x.1 = x.2
       · exact Or.inr fun htail => hnot ⟨hex, hk, htail⟩
       · exact Or.inl hex
@@ -427,51 +397,49 @@ private theorem toOuterMeasure_not_canAnswerSeqProj_le [Fintype Chunk] [Decidabl
           μ.toOuterMeasure {p | ¬ ∃ i : Fin M₁, p.1 i x.1 = x.2} =
             (PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).toOuterMeasure
               {T | ¬ ∃ i : Fin M₁, T i x.1 = x.2} := by
-        dsimp only [μ]
         rw [← Probability.PMF.uniformOfFintype_prod_map_fst (α := Fin M₁ → Chunk → Offset)
           (β := Chunk → Fin M₂ → Chunk → Offset), PMF.toOuterMeasure_map_apply]
         rfl
       rw [hfst, toOuterMeasure_noHint_uniform_toReal]
-    have htail :
-        (μ.toOuterMeasure
-          {p | ¬ CanAnswerSeqProj (pianoStepSets x (p.1, p.2 x.1 idx)).1 p.2 u' xs}).toReal ≤
-          xs.length * (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ := by
-      let K : (Fin M₁ → Chunk → Offset) → (Chunk → Fin M₂ → Chunk → Offset) → PMF Bool :=
-        fun T bak => PMF.pure (decide (¬ CanAnswerSeqProj T bak u' xs))
-      have hinv := uniform_bind_pianoStepSets_fst (M₁ := M₁) x x.1 idx K (fun T bak a => by
-        simp only [K]
-        congr 2
-        exact propext (not_congr (canAnswerSeqProj_congr T u' xs
-          (bak_agree_after_step bak u x.1 hk a))))
-      have hev1 := toOuterMeasure_prod_uniform_eq_bind
-        (fun T bak => K (pianoStepSets x (T, bak x.1 idx)).1 bak)
-        (fun T bak => decide (¬ CanAnswerSeqProj (pianoStepSets x (T, bak x.1 idx)).1 bak u' xs))
-        (fun _ _ => rfl)
-      have hev2 := toOuterMeasure_prod_uniform_eq_bind K
-        (fun T bak => decide (¬ CanAnswerSeqProj T bak u' xs))
-        (fun _ _ => rfl)
-      simp only [decide_eq_true_eq] at hev1 hev2
-      rw [show μ = PMF.uniformOfFintype _ from rfl, hev1, hinv, ← hev2]
-      exact ih u' hcap'
-    calc
-      (μ.toOuterMeasure {p | ¬ CanAnswerSeqProj p.1 p.2 u (x :: xs)}).toReal
-          ≤ (μ.toOuterMeasure {p | ¬ ∃ i : Fin M₁, p.1 i x.1 = x.2}).toReal +
-              (μ.toOuterMeasure
-                {p | ¬ CanAnswerSeqProj (pianoStepSets x (p.1, p.2 x.1 idx)).1 p.2 u' xs}).toReal :=
-            Probability.PMF.toOuterMeasure_toReal_le_add μ hsplit
-      _ ≤ (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ +
-            xs.length * (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ := by
-          linarith [hhead, htail]
-      _ = (x :: xs).length * (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ := by
-          simp only [List.length_cons, Nat.cast_add_one]
-          ring
+    have hmeq :
+        μ.toOuterMeasure
+            {p | ¬ CanAnswerSeqProj (pianoStepSets x (p.1, p.2 x.1 idx)).1 p.2 u' xs} =
+          μ.toOuterMeasure {p | ¬ CanAnswerSeqProj p.1 p.2 u' xs} := by
+      let d : (Fin M₁ → Chunk → Offset) → (Chunk → Fin M₂ → Chunk → Offset) → Bool :=
+        fun T bak => decide (¬ CanAnswerSeqProj T bak u' xs)
+      have hinv := uniform_bind_pianoStepSets_fst (M₁ := M₁) x x.1 idx
+        (fun T bak => PMF.pure (d T bak)) (fun T bak a => by
+          simp only [d, idx, decide_not,
+            canAnswerSeqProj_congr T u' xs (bak_agree_after_step bak u x.1 hk a)])
+      have hmap : μ.map (fun p => d (pianoStepSets x (p.1, p.2 x.1 idx)).1 p.2) =
+          μ.map (fun p => d p.1 p.2) := by
+        dsimp only [μ]
+        rw [(Probability.PMF.uniformOfFintype_bind_map
+              (fun T bak => d (pianoStepSets x (T, bak x.1 idx)).1 bak)).symm,
+            (Probability.PMF.uniformOfFintype_bind_map d).symm]
+        simpa only [PMF.map, Function.comp_def] using hinv
+      have h1 := PMF.toOuterMeasure_map_apply
+        (fun p => d (pianoStepSets x (p.1, p.2 x.1 idx)).1 p.2) μ {true}
+      have h2 := PMF.toOuterMeasure_map_apply (fun p => d p.1 p.2) μ {true}
+      have he := h1.symm.trans ((congrArg (·.toOuterMeasure {true}) hmap).trans h2)
+      convert he <;> simp [d]
+    have hsum :
+        (μ.toOuterMeasure {p | ¬ CanAnswerSeqProj p.1 p.2 u (x :: xs)}).toReal ≤
+          (μ.toOuterMeasure {p | ¬ ∃ i : Fin M₁, p.1 i x.1 = x.2}).toReal +
+            (μ.toOuterMeasure
+              {p | ¬ CanAnswerSeqProj (pianoStepSets x (p.1, p.2 x.1 idx)).1 p.2 u' xs}).toReal :=
+      Probability.PMF.toOuterMeasure_toReal_le_add μ hsplit
+    rw [hhead, hmeq] at hsum
+    simp only [List.length_cons, Nat.cast_add_one]
+    linarith [ih u' hcap']
 
 /-- Ideal-random-set multi-query availability failure bound for `pianoIdealScheme` on deterministic
-chunk-capped queries (step after [Zhou, Park, Zheng and Shi, Theorem 3.3][ZhouParkZhengShi2024];
-this is **not** Theorem 3.3 for PRF-generated sets, #6041): for any query list `xs` hitting each
-chunk at most `M₂` times, `HintTable.CanAnswerSeq` fails over random preprocessing with
+chunk-capped queries (ideal-random-set step after
+[Zhou, Park, Zheng and Shi, Theorem 3.3 & Theorem C.3][ZhouParkZhengShi2024]; this is **not**
+Theorem 3.3 for PRF-generated sets or adaptive queries, #6041): for any query list `xs` hitting
+each chunk at most `M₂` times, `HintTable.CanAnswerSeq` fails over random preprocessing with
 probability at most `xs.length * ((|Offset| - 1) / |Offset|) ^ M₁`. -/
-theorem toOuterMeasure_not_canAnswerSeq_le [Fintype Chunk] [DecidableEq Chunk]
+theorem toOuterMeasure_not_canAnswerSeq_pianoIdealScheme_le [Fintype Chunk] [DecidableEq Chunk]
     [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
     (db : Chunk × Offset → Bool) (xs : List (Chunk × Offset))
     (hcap : ∀ j : Chunk, xs.countP (fun x => decide (x.1 = j)) ≤ M₂) :
@@ -529,11 +497,12 @@ theorem toOuterMeasure_not_canAnswerSeq_le [Fintype Chunk] [DecidableEq Chunk]
   exact toOuterMeasure_not_canAnswerSeqProj_le (fun _ => 0) xs (fun j => by simpa using hcap j)
 
 /-- Ideal-random-set multi-query correctness failure bound for `pianoIdealScheme` on deterministic
-chunk-capped queries (step after [Zhou, Park, Zheng and Shi, Theorem 3.3][ZhouParkZhengShi2024];
-this is **not** Theorem 3.3 for PRF-generated sets, #6041): for any query list `xs` hitting each
-chunk at most `M₂` times, `(pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs` fails to output
-`xs.map db` with probability at most `xs.length * ((|Offset| - 1) / |Offset|) ^ M₁`. -/
-theorem toOuterMeasure_runQueries_ne_le [Fintype Chunk] [DecidableEq Chunk]
+chunk-capped queries (ideal-random-set step after
+[Zhou, Park, Zheng and Shi, Theorem 3.3 & Theorem C.3][ZhouParkZhengShi2024]; this is **not**
+Theorem 3.3 for PRF-generated sets or adaptive queries, #6041): for any query list `xs` hitting
+each chunk at most `M₂` times, `(pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs` fails to
+output `xs.map db` with probability at most `xs.length * ((|Offset| - 1) / |Offset|) ^ M₁`. -/
+theorem toOuterMeasure_runQueries_pianoIdealScheme_ne_le [Fintype Chunk] [DecidableEq Chunk]
     [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
     (db : Chunk × Offset → Bool) (xs : List (Chunk × Offset))
     (hcap : ∀ j : Chunk, xs.countP (fun x => decide (x.1 = j)) ≤ M₂) :
@@ -560,7 +529,7 @@ theorem toOuterMeasure_runQueries_ne_le [Fintype Chunk] [DecidableEq Chunk]
       rw [Scheme.IsCorrectFrom] at hcorr
       simp [hcorr])
   simp only [Set.compl_ofPred, add_zero] at hfail
-  exact hfail.trans (toOuterMeasure_not_canAnswerSeq_le db xs hcap)
+  exact hfail.trans (toOuterMeasure_not_canAnswerSeq_pianoIdealScheme_le db xs hcap)
 
 end DeterministicFailure
 
@@ -571,13 +540,17 @@ variable {Chunk Offset : Type} [Fintype Chunk] [DecidableEq Chunk] [Nonempty Chu
 
 /-! ### Joint `(M₁, M₂)` bound over `Q` i.i.d. uniform queries -/
 
-private theorem countP_ofFn_eq_sum {α : Type*} (Q : ℕ) (f : Fin Q → α) (p : α → Bool) :
-    ((List.ofFn f).countP p : ℝ) = ∑ i : Fin Q, if p (f i) then (1 : ℝ) else 0 := by
-  induction Q with
-  | zero => simp
-  | succ Q ih =>
-    rw [List.ofFn_succ, List.countP_cons, Fin.sum_univ_succ, Nat.cast_add, ih (fun i => f i.succ)]
-    cases p (f 0) <;> simp [add_comm]
+private theorem sum_uniform_indicator_fst (j : Chunk) :
+    ∑ x : Chunk × Offset,
+      (PMF.uniformOfFintype (Chunk × Offset) x).toReal * (if x.1 = j then (1 : ℝ) else 0) =
+      1 / Fintype.card Chunk := by
+  rw [Fintype.sum_prod_type]
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_prod, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, mul_ite, mul_one, mul_zero, Finset.sum_const, Finset.card_univ,
+    nsmul_eq_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  have hc : (Fintype.card Chunk : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have ho : (Fintype.card Offset : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  push_cast; field_simp
 
 private theorem toOuterMeasure_replicate_countP_gt_le (Q M₂ : ℕ) (j : Chunk)
     (hM₂ : (Q : ℝ) / Fintype.card Chunk ≤ (M₂ : ℝ) + 1) :
@@ -600,47 +573,28 @@ private theorem toOuterMeasure_replicate_countP_gt_le (Q M₂ : ℕ) (j : Chunk)
   have hscore : ∀ i (x : Chunk × Offset),
       x ∈ (PMF.uniformOfFintype (Chunk × Offset)).support → score i x ∈ Set.Icc 0 1 := by
     intro i x _; dsimp only [score]; split_ifs <;> norm_num
-  have hmean_one :
-      ∑ x : Chunk × Offset,
-        (PMF.uniformOfFintype (Chunk × Offset) x).toReal * (if x.1 = j then (1 : ℝ) else 0) =
-        1 / Fintype.card Chunk := by
-    rw [Fintype.sum_prod_type]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_prod, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, mul_ite, mul_one, mul_zero]
-    simp_rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    simp only [mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    have hc : (Fintype.card Chunk : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    have ho : (Fintype.card Offset : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    push_cast
-    field_simp
   have hmean :
       (∑ i : Fin Q, ∑ x : Chunk × Offset,
         (PMF.uniformOfFintype (Chunk × Offset) x).toReal * score i x) =
         (Q : ℝ) / Fintype.card Chunk := by
-    simp only [score, hmean_one, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul, mul_one_div]
+    simp only [score, sum_uniform_indicator_fst, Finset.sum_const, Finset.card_univ,
+      Fintype.card_fin, nsmul_eq_mul, mul_one_div]
   let μ : ℝ := (Q : ℝ) / Fintype.card Chunk
   let Δ : ℝ := (M₂ : ℝ) + 1 - μ
   let δ : ℝ := Δ / μ
   have hμ_pos : 0 < μ :=
     div_pos (by exact_mod_cast hQ) (by exact_mod_cast Fintype.card_pos (α := Chunk))
-  have hΔ_nn : 0 ≤ Δ := sub_nonneg.mpr hM₂
-  have hδ_nn : 0 ≤ δ := div_nonneg hΔ_nn hμ_pos.le
-  have hmul : (1 + δ) * μ = (M₂ : ℝ) + 1 := by
-    dsimp only [δ, Δ]
-    have hμ_ne : μ ≠ 0 := hμ_pos.ne'
-    field_simp
-    ring
+  have hμ_ne : μ ≠ 0 := hμ_pos.ne'
+  have hδ_nn : 0 ≤ δ := div_nonneg (sub_nonneg.mpr hM₂) hμ_pos.le
+  have hmul : (1 + δ) * μ = (M₂ : ℝ) + 1 := by dsimp only [δ, Δ]; field_simp; ring
   have hev :
       List.ofFn ⁻¹' {xs : List (Chunk × Offset) | M₂ < xs.countP (fun x => decide (x.1 = j))} =
         {qVec : Fin Q → Chunk × Offset | (1 + δ) * μ ≤ ∑ i : Fin Q, score i (qVec i)} := by
     ext qVec
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, hmul]
     have hcnt : ((List.ofFn qVec).countP (fun x => decide (x.1 = j)) : ℝ) =
         ∑ i : Fin Q, score i (qVec i) := by
-      simpa only [score, decide_eq_true_eq] using
-        countP_ofFn_eq_sum Q qVec (fun x => decide (x.1 = j))
-    rw [← hcnt]
+      simp [score, List.countP_ofFn, Finset.sum_boole]
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, hmul, ← hcnt]
     exact ⟨fun h => by exact_mod_cast (Nat.succ_le_of_lt h), fun h => by
       have h' : M₂ + 1 ≤ (List.ofFn qVec).countP (fun x => decide (x.1 = j)) := by exact_mod_cast h
       omega⟩
@@ -648,22 +602,21 @@ private theorem toOuterMeasure_replicate_countP_gt_le (Q M₂ : ℕ) (j : Chunk)
   have hch := Probability.PMF.pi_sum_ge_one_add_mul
     (fun _ : Fin Q => PMF.uniformOfFintype (Chunk × Offset)) score hscore hmean.le hδ_nn
   refine hch.trans_eq (congrArg (fun x => Real.exp (-x)) ?_)
-  have hμ_ne : μ ≠ 0 := hμ_pos.ne'
   have h2δ_ne : 2 + Δ / μ ≠ 0 := by change 2 + δ ≠ 0; linarith
   have hsum_eq : (M₂ : ℝ) + 1 + μ = 2 * μ + Δ := by dsimp only [Δ]; ring
   have hden_ne : 2 * μ + Δ ≠ 0 := by linarith
   change δ ^ 2 * μ / (2 + δ) = Δ ^ 2 / ((M₂ : ℝ) + 1 + μ)
-  rw [hsum_eq]
-  dsimp only [δ]
-  field_simp
+  rw [hsum_eq]; dsimp only [δ]; field_simp
 
 /-- Ideal-random-set joint `(M₁, M₂)` correctness failure bound over `Q` i.i.d. uniform queries
-for `pianoIdealScheme` (step after [Zhou, Park, Zheng and Shi, Theorem 3.3][ZhouParkZhengShi2024];
-this is **not** Theorem 3.3 for PRF-generated sets, #6041): when `Q / |Chunk| ≤ M₂ + 1`, executing
-`Q` i.i.d. uniform queries on `pianoIdealScheme M₁ M₂ Chunk Offset` produces an incorrect bit
-sequence with probability at most `Q * ((|Offset| - 1) / |Offset|) ^ M₁ +`
+for `pianoIdealScheme` (ideal-random-set with-replacement step after
+[Zhou, Park, Zheng and Shi, Theorem 3.3 & Theorem C.3][ZhouParkZhengShi2024]; unlike Theorem C.3,
+this covers independent uniform queries with replacement and truly random hint tables rather than
+distinct without-replacement queries and PRF/PRP sets, #6041): when `Q / |Chunk| ≤ M₂ + 1`,
+executing `Q` i.i.d. uniform queries on `pianoIdealScheme M₁ M₂ Chunk Offset` produces an incorrect
+bit sequence with probability at most `Q * ((|Offset| - 1) / |Offset|) ^ M₁ +`
 `|Chunk| * exp (-((M₂ + 1 - Q / |Chunk|) ^ 2 / (M₂ + 1 + Q / |Chunk|)))`. -/
-theorem toOuterMeasure_runQueries_replicate_ne_le [DecidableEq Offset]
+theorem toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le [DecidableEq Offset]
     (db : Chunk × Offset → Bool) (Q M₁ M₂ : ℕ)
     (hM₂ : (Q : ℝ) / Fintype.card Chunk ≤ (M₂ : ℝ) + 1) :
     ((ProbComp.eval (do
@@ -700,7 +653,8 @@ theorem toOuterMeasure_runQueries_replicate_ne_le [DecidableEq Offset]
       rcases hsupp with ⟨qVec, -, rfl⟩
       exact List.length_ofFn
     rw [PMF.toOuterMeasure_map_apply]
-    simpa only [Set.preimage_ofPred_eq, hlen] using toOuterMeasure_runQueries_ne_le db xs hpre
+    simpa only [Set.preimage_ofPred_eq, hlen] using
+      toOuterMeasure_runQueries_pianoIdealScheme_ne_le db xs hpre
   have hbound := Probability.PMF.toOuterMeasure_bind_failure_toReal_le p
     (fun xs => (ProbComp.eval ((pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs)).map (xs, ·))
     pre {q | q.2 ≠ q.1.map db}
@@ -724,15 +678,17 @@ theorem toOuterMeasure_runQueries_replicate_ne_le [DecidableEq Offset]
   rw [heval]
   linarith [hbound, hcompl]
 
-/-- Explicit exponential parameter instantiation of `toOuterMeasure_runQueries_replicate_ne_le`
-(ideal-random-set step after [Zhou, Park, Zheng and Shi, Theorem 3.3][ZhouParkZhengShi2024]; not
-Theorem 3.3 for PRF-generated sets, #6041): for any `κ ≥ 0`, whenever
+/-- Explicit exponential parameter instantiation of
+`toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le` (ideal-random-set with-replacement
+step after [Zhou, Park, Zheng and Shi, Theorem 3.3 & Theorem C.3][ZhouParkZhengShi2024]; unlike
+Theorem C.3, this covers independent uniform queries with replacement and truly random hint tables
+rather than distinct without-replacement queries and PRF/PRP sets, #6041): for any `κ ≥ 0`, whenever
 `M₁ ≥ |Offset| * (κ + log (Q + |Chunk|))` and
 `M₂ + 1 ≥ Q / |Chunk| + κ + log (Q + |Chunk|) +`
 `√(2 * (Q / |Chunk|) * (κ + log (Q + |Chunk|)))`,
 the joint correctness failure probability over `Q` i.i.d. uniform queries is at most
 `Real.exp (-κ)`. -/
-theorem toOuterMeasure_runQueries_replicate_ne_le_exp [DecidableEq Offset]
+theorem toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp [DecidableEq Offset]
     (db : Chunk × Offset → Bool) {Q M₁ M₂ : ℕ} {κ : ℝ} (hκ : 0 ≤ κ)
     (hM₁ : Fintype.card Offset * (κ + Real.log (Q + Fintype.card Chunk)) ≤ M₁)
     (hM₂ : (Q : ℝ) / Fintype.card Chunk + (κ + Real.log (Q + Fintype.card Chunk)) +
@@ -743,36 +699,25 @@ theorem toOuterMeasure_runQueries_replicate_ne_le_exp [DecidableEq Offset]
       let βs ← (pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs
       pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map db}).toReal ≤
       Real.exp (-κ) := by
-  rcases Nat.eq_zero_or_pos Q with rfl | hQ
-  · have hzero :
-        ProbComp.eval (do
-          let xs ← OracleComp.replicate 0 (ProbComp.uniform (Chunk × Offset))
-          let βs ← (pianoIdealScheme M₁ M₂ Chunk Offset).runQueries db xs
-          pure (xs, βs)) = PMF.pure ([], []) := by
-      simp only [OracleComp.replicate_zero, Scheme.runQueries, Scheme.runQueriesFrom,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
-    rw [hzero]
-    simp only [PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, List.map_nil, ne_eq,
-      not_true_eq_false, ↓reduceIte, ENNReal.toReal_zero]
-    exact (Real.exp_pos _).le
   have hc1 : (1 : ℝ) ≤ Fintype.card Chunk := by exact_mod_cast Fintype.card_pos (α := Chunk)
   have ho_pos : (0 : ℝ) < Fintype.card Offset := by exact_mod_cast Fintype.card_pos (α := Offset)
-  have hQ_pos : (0 : ℝ) < Q := by exact_mod_cast hQ
+  have ho_ge1 : (1 : ℝ) ≤ Fintype.card Offset := by exact_mod_cast Fintype.card_pos (α := Offset)
+  have ho0 : (Fintype.card Offset : ℝ) ≠ 0 := ho_pos.ne'
   have hsum_ge1 : (1 : ℝ) ≤ Q + Fintype.card Chunk := by linarith
   have hsum_pos : (0 : ℝ) < Q + Fintype.card Chunk := by linarith
   set μ : ℝ := (Q : ℝ) / Fintype.card Chunk
   set t : ℝ := κ + Real.log (Q + Fintype.card Chunk)
-  have hμ_pos : 0 < μ := div_pos hQ_pos (by linarith)
+  have hμ_nn : 0 ≤ μ := by positivity
   have ht_nn : 0 ≤ t := add_nonneg hκ (Real.log_nonneg hsum_ge1)
   set r : ℝ := Real.sqrt (2 * μ * t)
   have hr_nn : 0 ≤ r := Real.sqrt_nonneg _
   have hM₂_base : μ ≤ (M₂ : ℝ) + 1 := by linarith
   have hterm1 :
       (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ ≤ Real.exp (-t) := by
-    refine (one_sub_inv_pow_le_exp (by exact_mod_cast Fintype.card_pos (α := Offset)) M₁).trans ?_
-    refine Real.exp_le_exp.mpr ?_
-    rw [neg_div, neg_le_neg_iff, le_div_iff₀ ho_pos]
-    simpa only [mul_comm] using hM₁
+    rw [show ((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset =
+        1 - 1 / Fintype.card Offset by field_simp]
+    exact Real.one_sub_pow_le_exp (div_le_one_of_le₀ ho_ge1 ho_pos.le)
+      (by rw [mul_one_div, le_div_iff₀ ho_pos]; simpa only [mul_comm] using hM₁)
   have hterm2 :
       Real.exp (-(((M₂ : ℝ) + 1 - μ) ^ 2 / ((M₂ : ℝ) + 1 + μ))) ≤ Real.exp (-t) := by
     refine Real.exp_le_exp.mpr ?_
@@ -791,10 +736,9 @@ theorem toOuterMeasure_runQueries_replicate_ne_le_exp [DecidableEq Offset]
         show Δ ^ 2 - t * (2 * μ + Δ) = ((Δ - (t + r)) * (Δ + r) + t * r) + (r ^ 2 - 2 * μ * t) by
           ring]
     linarith [(le_div_iff₀ hden_pos).mpr hmul]
-  have hmain := toOuterMeasure_runQueries_replicate_ne_le db Q M₁ M₂ hM₂_base
+  have hmain := toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le db Q M₁ M₂ hM₂_base
   have hexp_eq : (Q + Fintype.card Chunk : ℝ) * Real.exp (-t) = Real.exp (-κ) := by
-    simp only [t, neg_add, Real.exp_add, Real.exp_neg, Real.exp_log hsum_pos]
-    field_simp
+    simp only [t, neg_add, Real.exp_add, Real.exp_neg, Real.exp_log hsum_pos]; field_simp
   calc
     ((ProbComp.eval (do
       let xs ← OracleComp.replicate Q (ProbComp.uniform (Chunk × Offset))

@@ -656,10 +656,12 @@ that `used` depends only on the queried chunks. -/
     (t, false)
 
 /-- Deterministic single-query availability-conditioned correctness step after
-[Zhou, Park, Zheng and Shi, Theorem 3.3][ZhouParkZhengShi2024]; this is **not** Theorem 3.3, whose
-probabilistic failure-rate bound over `M₁` and `M₂` is open (#6041). If `t.Valid db` and
-`t.CanAnswer x` (a primary hint contains `x` and chunk `x.1`'s backup group is not exhausted), then
-`t.onlineStep db x` reconstructs `db x` and preserves `Valid db`. -/
+[Zhou, Park, Zheng and Shi, Theorem 3.3][ZhouParkZhengShi2024]; this is **not** Theorem 3.3.
+The ideal-random-set failure-rate bound over `M₁` and `M₂` for `pianoIdealScheme` is proved in
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`, while PRF-instantiated
+Theorem 3.3 remains open (#6041). If `t.Valid db` and `t.CanAnswer x` (a primary hint contains
+`x` and chunk `x.1`'s backup group is not exhausted), then `t.onlineStep db x` reconstructs
+`db x` and preserves `Valid db`. -/
 theorem onlineStep_correct_of_canAnswer [Fintype Chunk] [DecidableEq Chunk] [DecidableEq Offset]
     {db : Chunk × Offset → Bool} {t : HintTable M₁ M₂ Chunk Offset} {x : Chunk × Offset}
     (hvalid : t.Valid db) (hcan : t.CanAnswer x) :
@@ -713,10 +715,12 @@ the current `HintTable` satisfies `CanAnswer` for the next query. -/
   | t, x :: xs => t.CanAnswer x ∧ CanAnswerSeq db (t.onlineStep db x).1 xs
 
 /-- Deterministic multi-query availability-conditioned correctness step after
-[Zhou, Park, Zheng and Shi, Theorem 3.3][ZhouParkZhengShi2024]; this is **not** Theorem 3.3, whose
-probabilistic failure-rate bound over `M₁` and `M₂` is open (#6041). Over any query sequence
-`xs : List (Chunk × Offset)` for which `t.CanAnswerSeq db xs` holds, `t.runOnlineSteps db xs`
-outputs `xs.map db` and preserves `Valid db`. -/
+[Zhou, Park, Zheng and Shi, Theorem 3.3][ZhouParkZhengShi2024]; this is **not** Theorem 3.3.
+The ideal-random-set failure-rate bound over `M₁` and `M₂` for `pianoIdealScheme` is proved in
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`, while PRF-instantiated
+Theorem 3.3 remains open (#6041). Over any query sequence `xs : List (Chunk × Offset)` for which
+`t.CanAnswerSeq db xs` holds, `t.runOnlineSteps db xs` outputs `xs.map db` and preserves
+`Valid db`. -/
 theorem runOnlineSteps_correct_of_canAnswerSeq [Fintype Chunk] [DecidableEq Chunk]
     [DecidableEq Offset] {db : Chunk × Offset → Bool} {t : HintTable M₁ M₂ Chunk Offset}
     {xs : List (Chunk × Offset)} (hvalid : t.Valid db) (hcan : t.CanAnswerSeq db xs) :
@@ -738,9 +742,10 @@ the ideal-random-set model (truly uniform primary, replacement, and backup sets 
 PRF-generated sets, with a fresh uniform dummy query once a chunk's `M₂` pre-sampled entries are
 exhausted). Both availability-conditioned multi-query correctness
 (`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq`) and adaptive multi-query perfect
-privacy (`isPerfectlyPrivateWith_pianoIdealScheme`) are proved for this same `Scheme`; the
-Theorem 3.3 failure-probability bound and the PRF computational privacy reduction of Theorems 3.2
-and C.1 remain open (#6041). -/
+privacy (`isPerfectlyPrivateWith_pianoIdealScheme`) are proved for this same `Scheme`, and its
+ideal-random-set failure-probability bound over `M₁` and `M₂` is proved in
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`; PRF-instantiated Theorem 3.3 and
+the computational PRF privacy reduction of Theorems 3.2 and C.1 remain open (#6041). -/
 
 /-- Retained per-query client state for `pianoIdealScheme` between `query`, `reconstruct`, and
 `refresh`. -/
@@ -778,9 +783,10 @@ outputs `false`.
 
 Both availability-conditioned multi-query correctness
 (`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq`) and adaptive multi-query perfect
-privacy (`isPerfectlyPrivateWith_pianoIdealScheme`) hold for this single scheme. The Theorem 3.3
-failure-probability bound and the PRF privacy reduction of Theorems 3.2 and C.1 remain open
-(#6041). -/
+privacy (`isPerfectlyPrivateWith_pianoIdealScheme`) hold for this single scheme, and its
+ideal-random-set failure-probability bound over `M₁` and `M₂` is proved in
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`. PRF-instantiated Theorem 3.3 and
+the PRF privacy reduction of Theorems 3.2 and C.1 remain open (#6041). -/
 @[expose] noncomputable def pianoIdealScheme (M₁ M₂ : ℕ) (Chunk Offset : Type) [Fintype Chunk]
     [DecidableEq Chunk] [Fintype Offset] [DecidableEq Offset] [Nonempty Offset] :
     Scheme (Chunk × Offset) (HintTable M₁ M₂ Chunk Offset)
@@ -865,10 +871,12 @@ theorem eval_runQueriesFrom_pianoIdealScheme (db : Chunk × Offset → Bool)
       eval_step_pianoIdealScheme, PMF.pure_bind, ih]
 
 /-- Availability-conditioned multi-query correctness step for `pianoIdealScheme` after
-[Zhou, Park, Zheng and Shi, Theorem 3.3][ZhouParkZhengShi2024]; this is **not** Theorem 3.3, whose
-probabilistic failure-rate bound over `M₁` and `M₂` is open (#6041). If `t.Valid db` and
-`t.CanAnswerSeq db xs` hold, then `(pianoIdealScheme M₁ M₂ Chunk Offset).IsCorrectFrom db t xs`
-holds and every hint table in the support after `xs` remains `Valid db`. -/
+[Zhou, Park, Zheng and Shi, Theorem 3.3][ZhouParkZhengShi2024]; this is **not** Theorem 3.3.
+The ideal-random-set failure-rate bound over `M₁` and `M₂` for `pianoIdealScheme` is proved in
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`, while PRF-instantiated
+Theorem 3.3 remains open (#6041). If `t.Valid db` and `t.CanAnswerSeq db xs` hold, then
+`(pianoIdealScheme M₁ M₂ Chunk Offset).IsCorrectFrom db t xs` holds and every hint table in the
+support after `xs` remains `Valid db`. -/
 theorem isCorrectFrom_pianoIdealScheme_of_canAnswerSeq {db : Chunk × Offset → Bool}
     {t : HintTable M₁ M₂ Chunk Offset} {xs : List (Chunk × Offset)}
     (hvalid : t.Valid db) (hcan : t.CanAnswerSeq db xs) :
