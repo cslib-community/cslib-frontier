@@ -154,33 +154,24 @@ theorem LogSpaceReducible.mem_DSPACE_log2_pow {α β : Type} {encA : α ↪ List
   obtain ⟨g, hg, hgB⟩ := decidableInTimeAndSpace_iff.mp hdec
   obtain ⟨c, hcomp⟩ := htf.comp_space hg
   set K := Nat.size (C + 1) + 2 * d + 1
-  set M := cf + c₁ * (2 * K) ^ k + 2 + K
-  set M₀ := cf + c₁ * (2 * K) ^ k + c₂ + 2 + K + 1
+  set M := cf + c₁ * K ^ k * 2 ^ k + 2 + K
+  set M₀ := cf + c₁ * K ^ k + c₂ + 2 + K + 1
   refine mem_DSPACE_iff.mpr ⟨c * M, c * M₀, _, decidableInTimeAndSpace_iff.mpr
     ⟨g ∘ f, hcomp.mono (fun _ => le_rfl) fun a => ?_, fun a => (hred a).trans (hgB (f a))⟩⟩
   set L := Nat.log2 (encA a).length
   have hL_pow : L ≤ L ^ k := Nat.le_self_pow (by omega) L
   have hmid_enc : (encNat ((encB (f a)).length + 1)).length ≤ K * (L + 1) :=
     length_encNat_succ_le_mul_log2 (hlen a)
-  have hL1 : (L + 1) ^ k ≤ 2 ^ k * (L ^ k + 1) := by
-    rcases Nat.eq_zero_or_pos L with h0 | hpos
-    · simpa only [h0, zero_add, one_pow] using
-        (Nat.one_le_two_pow (n := k)).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
-    · exact ((Nat.pow_le_pow_left (show L + 1 ≤ 2 * L by omega) k).trans_eq (mul_pow 2 L k)).trans
-        (Nat.mul_le_mul_left _ (Nat.le_succ _))
-  have hmid_pow : Nat.log2 (encB (f a)).length ^ k ≤ (2 * K) ^ k * (L ^ k + 1) :=
-    ((Nat.pow_le_pow_left
-        ((Nat.le_succ _).trans ((log2_succ_le_length_encNat _).trans hmid_enc)) k).trans_eq
-      (mul_pow K (L + 1) k)).trans
-      ((Nat.mul_le_mul_left _ hL1).trans_eq <| by
-        rw [← Nat.mul_assoc, ← mul_pow, Nat.mul_comm K 2])
+  have hc1 : c₁ * Nat.log2 (encB (f a)).length ^ k ≤ c₁ * K ^ k * 2 ^ k * L ^ k + c₁ * K ^ k :=
+    ((Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left
+      ((Nat.le_succ _).trans ((log2_succ_le_length_encNat _).trans hmid_enc)) k)).trans_eq
+        (by rw [mul_pow, ← Nat.mul_assoc])).trans
+      (Nat.mul_add_one_pow_le_two_pow (c₁ * K ^ k) k L)
   have hin_enc : (encNat ((encA a).length + 1)).length ≤ L + 2 :=
     length_encNat_le_log2_add_two le_rfl
   have hinner : cf * (L + 1) + (c₁ * Nat.log2 (encB (f a)).length ^ k + c₂) +
       (encNat ((encA a).length + 1)).length + (encNat ((encB (f a)).length + 1)).length + 1 ≤
       M * L ^ k + M₀ := by
-    have hc1 := (Nat.mul_le_mul_left c₁ hmid_pow).trans_eq
-      (by rw [← Nat.mul_assoc, Nat.mul_add, mul_one])
     have hcf := Nat.mul_le_mul_left cf hL_pow
     have hKL := Nat.mul_le_mul_left K hL_pow
     have hcf1 : cf * (L + 1) = cf * L + cf := Nat.mul_succ cf L
@@ -738,14 +729,6 @@ private def padQueryMachine (d : ℕ) : QueryMachine PadState where
   halted s := decide (s.phase = 2) && decide (s.acc = 0)
   finish _ := []
 
-@[local fun_prop]
-private theorem budget_bitsCons {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {b : α → Bool} {w : α → List Bool}
-    (hb : ComputableInSpace b encIn encBool Bs)
-    (hw : ComputableInSpace w encIn encBits Bs) :
-    ComputableInSpace (fun x => b x :: w x) encIn encBits Bs :=
-  ComputableInSpace.budget_bitsAppend (hb.of_enc_eq fun _ => rfl) hw
-
 private theorem padQueryMachine_run_phase0 (d : ℕ) (x : List Bool) (j : ℕ) (hj : j ≤ x.length) :
     (padQueryMachine d).run x j = ⟨0, j, 0⟩ := by
   induction j with
@@ -1139,11 +1122,17 @@ private theorem length_encRewriteInput (p : RewriteInput) :
 
 /-- Register invariant of `rewriteQueryMachine` on input `p` with buffer bound `bufB` and mode
 bound `modeB`. -/
-private def RewriteState.Bounded (p : RewriteInput) (bufB modeB : ℕ) (s : RewriteState) : Prop :=
-  s.n = p.val.numInputs ∧ s.rLen = p.val.prefixBits.length ∧ s.offN = 2 * p.val.numInputs + 1 ∧
-  s.pos ≤ (encRewriteInput p).length ∧ s.gateBuf.length ≤ bufB ∧ s.mode ≤ modeB ∧
-  s.opNat ≤ 4 ∧ s.w0 ≤ 4 * (encRewriteInput p).length + 4 ∧
-  s.w1 ≤ 4 * (encRewriteInput p).length + 4
+private structure RewriteState.Bounded (p : RewriteInput) (bufB modeB : ℕ)
+    (s : RewriteState) : Prop where
+  n_eq : s.n = p.val.numInputs
+  rLen_eq : s.rLen = p.val.prefixBits.length
+  offN_eq : s.offN = 2 * p.val.numInputs + 1
+  pos_le : s.pos ≤ (encRewriteInput p).length
+  gateBuf_le : s.gateBuf.length ≤ bufB
+  mode_le : s.mode ≤ modeB
+  opNat_le : s.opNat ≤ 4
+  w0_le : s.w0 ≤ 4 * (encRewriteInput p).length + 4
+  w1_le : s.w1 ≤ 4 * (encRewriteInput p).length + 4
 
 private theorem decode_encGate_of_valid {r : List Bool} {n : ℕ} {g : Op × List ℕ}
     (hg : g.2.length = signature.Arity g.1) :
@@ -1411,8 +1400,7 @@ private theorem rewriteQueryMachine_scan_gate (p : RewriteInput) {pre suf : List
     simp only [rewriteQueryMachine, QueryMachine.read, OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one,
       ↓reduceIte, hpw_read, ← hopEq, w0Raw, w1Raw, hmkEq]
     rfl
-  · dsimp only [RewriteState.Bounded]
-    by_cases hlt : t ≤ 2 * L
+  · by_cases hlt : t ≤ 2 * L
     · rcases Nat.even_or_odd' t with ⟨j, rfl | rfl⟩
       · rw [(hscan j (by omega)).1]
         exact ⟨rfl, rfl, rfl, (by omega : pos0 + 2 * j ≤ pos0 + 2 * L + 1).trans hpos_end,
@@ -1512,8 +1500,7 @@ private theorem rewriteQueryMachine_prefix_spec (p : RewriteInput) (pre suf : Li
     · rw [hgs_eq, QueryMachine.runFrom_add, hpre_st, hg_st]
       have hbd_end := hg_bd (2 * L + 3) le_rfl
       rw [hg_st] at hbd_end
-      exact ⟨_, _, _, by rw [hpos_eq], hbd_end.2.2.2.2.2.2.1, hbd_end.2.2.2.2.2.2.2.1,
-        hbd_end.2.2.2.2.2.2.2.2⟩
+      exact ⟨_, _, _, by rw [hpos_eq], hbd_end.opNat_le, hbd_end.w0_le, hbd_end.w1_le⟩
     · rw [hgs_eq, List.range_add, List.map_append, List.flatten_append, hpre_em,
         List.map_append, List.flatten_append, List.map_singleton, List.flatten_singleton, ← hg_em,
         List.map_map]
@@ -1525,13 +1512,12 @@ private theorem rewriteQueryMachine_prefix_spec (p : RewriteInput) (pre suf : Li
       · exact hpre_bd t hlt
       · rw [show t = rewriteGateSteps pre + (t - rewriteGateSteps pre) by omega,
           QueryMachine.runFrom_add, hpre_st]
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hg_bd (t - rewriteGateSteps pre) (by omega)
-        exact ⟨h1, h2, h3, h4, h5.trans hL_bd, h6, h7, h8, h9⟩
+        have hbd := hg_bd (t - rewriteGateSteps pre) (by omega)
+        exact { hbd with gateBuf_le := hbd.gateBuf_le.trans hL_bd }
 
 private theorem length_encRewriteState_le (p : RewriteInput) (s : RewriteState)
     (hs : s.Bounded p (19 + 4 * Nat.log2 (encRewriteInput p).length) 3) :
     (encRewriteState s).length ≤ 120 * (Nat.log2 (encRewriteInput p).length + 1) := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hs
   set w := encRewriteInput p
   have hplen : w.length = 2 * p.val.numInputs + 1 +
       (2 * p.val.prefixBits.length + 1 + (encList encGate p.val.gates).length) :=
@@ -1544,12 +1530,13 @@ private theorem length_encRewriteState_le (p : RewriteInput) (s : RewriteState)
   have e1 := length_encNat_le_log2 (by omega : p.val.numInputs ≤ w.length)
   have e2 := length_encNat_le_log2 (by omega : p.val.prefixBits.length ≤ w.length)
   have e3 := length_encNat_le_log2 (by omega : 2 * p.val.numInputs + 1 ≤ w.length)
-  have e4 := length_encNat_le_log2 h4
-  have e6 : (encNat s.mode).length ≤ 2 := (length_encNat_mono h6).trans (by decide)
-  have e7 : (encNat s.opNat).length ≤ 3 := (length_encNat_mono h7).trans (by decide)
-  have e8 := (length_encNat_mono h8).trans h4w
-  have e9 := (length_encNat_mono h9).trans h4w
-  enc_len [encRewriteState_apply, encRewriteStateFields, h1, h2, h3]
+  have e4 : (encNat s.pos).length ≤ Nat.log2 w.length + 1 := length_encNat_le_log2 hs.pos_le
+  have e5 := hs.gateBuf_le
+  have e6 : (encNat s.mode).length ≤ 2 := (length_encNat_mono hs.mode_le).trans (by decide)
+  have e7 : (encNat s.opNat).length ≤ 3 := (length_encNat_mono hs.opNat_le).trans (by decide)
+  have e8 := (length_encNat_mono hs.w0_le).trans h4w
+  have e9 := (length_encNat_mono hs.w1_le).trans h4w
+  enc_len [encRewriteState_apply, encRewriteStateFields, hs.n_eq, hs.rLen_eq, hs.offN_eq]
 
 /-- The gate-rewriting body `(⟨n, r, gates⟩ ↦ (gates.map ...).flatten)` is computable in
 logarithmic space on `RewriteInput`. -/
@@ -1575,7 +1562,7 @@ private theorem computableInLogSpace_rewriteGatesBody :
       QueryMachine.step]
     simp only [rewriteQueryMachine, QueryMachine.read, hpos_len, List.getElem?_eq_none le_rfl,
       OfNat.zero_ne_ofNat, decide_false, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨rfl, rfl, rfl, rfl, le_rfl, Nat.zero_le _, le_rfl, hopN, hw0, hw1⟩
+    exact ⟨rfl, ⟨rfl, rfl, rfl, le_rfl, Nat.zero_le _, le_rfl, hopN, hw0, hw1⟩⟩
   have hpre (p : RewriteInput) (t : ℕ) (ht : t < time p) :
       rewriteQueryMachine.halted
         (rewriteQueryMachine.runFrom (encRewriteInput p) (rewriteStart p) t) = false := by
@@ -1617,8 +1604,8 @@ private theorem computableInLogSpace_rewriteGatesBody :
     (fun _ => le_rfl)
     ⟨120, fun p t ht => by
       by_cases hlt : t ≤ rewriteGateSteps p.val.gates
-      · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := (hspec p).2.2.2 t hlt
-        exact length_encRewriteState_le p _ ⟨h1, h2, h3, h4, h5, Nat.le_succ_of_le h6, h7, h8, h9⟩
+      · have hbd := (hspec p).2.2.2 t hlt
+        exact length_encRewriteState_le p _ { hbd with mode_le := Nat.le_succ_of_le hbd.mode_le }
       · exact length_encRewriteState_le p _
           (Nat.le_antisymm ht (Nat.succ_le_of_lt (Nat.lt_of_not_ge hlt)) ▸ (hfinal p).2)⟩
 
