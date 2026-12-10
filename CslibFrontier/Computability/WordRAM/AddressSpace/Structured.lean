@@ -423,7 +423,7 @@ theorem CodeExecPeak.assemble_sound [DecidableEq ι] {w pc bound contBound : ℕ
     rw [Nat.add_assoc]
     exact ih₁ hp.append_left fun y peak₁ hy =>
       ih₂ y peak₁ hy (contains_after_assemble hp rfl) fun z peak₂ hz => by
-        simpa only [Cslib.Program.Code.size, Nat.add_assoc, peak_max_assoc] using hcont z _ hz
+        simpa only [Cslib.Program.Code.size, Nat.add_assoc, ← Nat.max_assoc] using hcont z _ hz
   | @branch_pos _ pos neg _ _ _ hcond _ ih =>
     have hpos :=
       (contains_after_assemble hp.cons_tail (k := pc + neg.size + 1) (by omega)).cons_tail
@@ -448,7 +448,7 @@ theorem CodeExecPeak.assemble_sound [DecidableEq ι] {w pc bound contBound : ℕ
     have hback := (contains_after_assemble htl (k := pc + 2 + body.size) rfl).head
     exact assemble_sound_iter hp.head (by simp [hcond]) hback (ihb htl.append_left)
       fun y peak₁ hy => ihl y peak₁ hy hp fun z peak₂ hz => by
-        simpa only [peak_max_assoc] using hcont z _ hz
+        simpa only [← Nat.max_assoc] using hcont z _ hz
   | loopUntil_exit hcond h =>
     have hskip : DemonicHaltsPeak w p ⟨pc + _ + 2, _⟩ post contBound :=
       DemonicHaltsPeak.max_init_frontier_iff.mp
@@ -458,7 +458,7 @@ theorem CodeExecPeak.assemble_sound [DecidableEq ι] {w pc bound contBound : ℕ
     have hback := (contains_after_assemble hp.cons_tail rfl).head
     exact assemble_sound_iter hp.head (by simp [hcond]) hback (ihb hp.cons_tail.append_left)
       fun y peak₁ hy => ihl y peak₁ hy hp fun z peak₂ hz => by
-        simpa only [peak_max_assoc] using hcont z _ hz
+        simpa only [← Nat.max_assoc] using hcont z _ hz
   | mono _ hpost hb ih =>
     exact (ih hp fun y peak hy => hcont y peak (hpost y peak hy)).mono
       (fun _ _ h => h) (Nat.add_le_add_right hb contBound)

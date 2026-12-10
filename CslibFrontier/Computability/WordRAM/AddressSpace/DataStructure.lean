@@ -318,14 +318,7 @@ theorem UniformDataStructureSolves.weakenState [DecidableEq ι_s] [DecidableEq �
   match h with
   | ⟨inv, hinit, hunif⟩ => ⟨inv, hinit, hunif.weaken (dsSig_le_of_state ι_i σ_o hσ)⟩
 
-end Poly
-
 /-! ## Randomized implementations -/
-
-section Rand
-
-variable {ι_s ι_i ι_o : Type*} {σ_s σ_s₁ σ_s₂ : AddressSpaceSig ι_s} {σ_o : ι_o → ResizeMode}
-variable {B : Basis} {r w : ℕ}
 
 /-- Randomized fixed-width implementation of `spec`, reusing `Program.SolvesRandAt` directly for
 expected running time, almost-sure halting, and support-wide invariant and postcondition
@@ -368,7 +361,7 @@ invariant, and cast numerical time bound. -/
   opTime := impl.opTime
   op_sound := impl.op_sound.weaken (dsSig_le_of_state ι_i σ_o hσ)
 
-end Rand
+end Poly
 
 /-! ## Three-address-space wrapper -/
 

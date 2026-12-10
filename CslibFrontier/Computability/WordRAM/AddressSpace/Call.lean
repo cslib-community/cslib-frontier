@@ -553,11 +553,6 @@ private theorem lift_read {slotPc nextPc stepBound dilation bound contBound : �
       funext fun t => Nat.max_eq_right (hzt ▸ (h₂.bounds t).1)]
     exact callPeak_of_eq hzt hveq (fun _ => le_max_right _ _) h₂
 
-private theorem canWrite_of_resize :
-    ∀ {m : AddressSpaceMode}, m.canGrow = true ∨ m.canShrink = true → m.canWrite = true
-  | .readWrite _, _ => rfl
-  | .readOnly, h => by simp [AddressSpaceMode.canGrow, AddressSpaceMode.canShrink] at h
-
 private theorem lift_mut [DecidableEq ι_c] {slotPc nextPc dilation bound contBound : ℕ}
     {caller : Program σ_p B r_p} {x : Data ι_p r_p} {s : Data ι_c r_c}
     {code : Code σ_p B r_p} {i : ι_c} {dst : Option (Fin r_c × ℕ)}
@@ -719,7 +714,7 @@ private theorem compileOp_sound [DecidableEq ι_c] {slotPc nextPc dilation bound
     obtain ⟨hpos, htp⟩ := AddressSpace.pop?_eq_some.mp hp
     have hvf : t'.frontier + 1 = ((adapters i).view x).frontier :=
       hti i ▸ htp ▸ Nat.sub_add_cancel hpos
-    exact lift_mut (dst := none) (stepRel := (· = t')) (canWrite_of_resize (.inr ht))
+    exact lift_mut (dst := none) (stepRel := (· = t')) (canWrite_of_canShrink ht)
       (fun _ _ h => h ▸ htp ▸ Nat.sub_le _ 1) (fun hns => absurd ht (by simp [hns]))
       (hsteps i) hnextPc hregs hstore hv hinv hc
       (((adapters i).shrink_spec (hinv i) (hti i ▸ hhr i) (hti i ▸ hp)).mono
@@ -776,7 +771,7 @@ private theorem transport_cont {exitPc contBound : ℕ} {caller : Program σ_p B
     (hfz : CallFrame adapters regMap y z) (hpk₂ : CallPeak adapters y z cp₂ pk₂) :
     DemonicHaltsPeak w caller ⟨exitPc, z⟩
       (fun fin cp' => callerPost fin (fun t => max (pk₁ t) (max (pk₂ t) (cp' t)))) contBound := by
-  simpa only [peak_max_assoc] using hcont z _ _ hz.1 (fun _ => le_max_left _ _) hiz
+  simpa only [← Nat.max_assoc] using hcont z _ _ hz.1 (fun _ => le_max_left _ _) hiz
     (callFrame_trans hv hfy hfz) (hstep z cp₂ pk₂ hle₂ hpk₂)
 
 private theorem compileBody_sound [DecidableEq ι_c]
@@ -843,7 +838,7 @@ private theorem compileBody_sound [DecidableEq ι_c]
     have hti := congrFun hstore i
     refine lift_mut (dst := some (d, (s.data.addressSpaces i).frontier))
       (stepRel := fun t' => ∃ v, (s.data.addressSpaces i).push? v = some t')
-      (canWrite_of_resize (.inl ht)) (fun hng => absurd ht (by simp [hng]))
+      (canWrite_of_canGrow ht) (fun hng => absurd ht (by simp [hng]))
       (fun _ _ ⟨_, hp⟩ => (AddressSpace.push?_eq_some.mp hp).2 ▸ Nat.le_succ _) (hsteps i)
       (nextPc := bodyPc + offsetAt widths (s.pc + 1))
       (by simp only [widths, offsetAt_succ _ hpc, compiledInstrWidth, Nat.add_assoc]) hregs hstore

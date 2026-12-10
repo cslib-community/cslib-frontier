@@ -783,7 +783,7 @@ private theorem codeExecPeak_to_rDemonicExec_aux {w L_peak n : ℕ} {c₀ : Code
       rw [← ofRData_toRData hwy] at hp
       exact .shrink (hpeak _ _ hp) hpos
         ⟨⟨_, by simpa [toRData, Data.setAddressSpace, ← ht', clear_succ, clear_zero] using hp⟩,
-          by simpa [toRData, Data.setAddressSpace, ← ht', clear_succ, clear_zero] using hzy⟩
+          by simpa [toRData, ← ht', clear_succ, clear_zero] using hzy⟩
   | grow hfit hp =>
     cases c <;> cases hc
     exact codeExecPeak_grow_inv hw hz hpeak hfit hp

@@ -228,13 +228,15 @@ variable {ι : Type*} {σ σ₁ σ₂ : AddressSpaceSig ι} {B B' : Basis} {r : 
   | .addressSpaceLen d t, x => x.put w d (x.addressSpaces t).frontier
   | .addressSpaceWidth d t, x => x.put w d (x.addressSpaces t).width
 
-private theorem canWrite_of_canGrow {m : AddressSpaceMode} (h : m.canGrow = true) :
+/-- Any address space mode permitting growth also permits writing. -/
+theorem canWrite_of_canGrow {m : AddressSpaceMode} (h : m.canGrow = true) :
     m.canWrite = true := by
   cases m with
   | readOnly => cases h
   | readWrite _ => rfl
 
-private theorem canWrite_of_canShrink {m : AddressSpaceMode} (h : m.canShrink = true) :
+/-- Any address space mode permitting shrinking also permits writing. -/
+theorem canWrite_of_canShrink {m : AddressSpaceMode} (h : m.canShrink = true) :
     m.canWrite = true := by
   cases m with
   | readOnly => cases h
@@ -679,11 +681,6 @@ theorem DemonicHaltsPeak.le_peak [DecidableEq ι] {w : ℕ} {p : Program σ B r}
     (fun _ _ => ⟨le_rfl, le_rfl⟩)
     (fun _ ih t => ⟨Nat.le_max_left _ _, (ih t).2.trans (Nat.le_max_right _ _)⟩)
     (fun _ _ _ ih i => ⟨Nat.le_max_left _ _, (ih i).2.trans (Nat.le_max_right _ _)⟩)
-
-/-- Pointwise associativity of per-address-space peak-frontier maxima. -/
-theorem peak_max_assoc {ι : Type*} (p₁ p₂ p₃ : ι → ℕ) :
-    (fun t => max (p₁ t) (max (p₂ t) (p₃ t))) = fun t => max (max (p₁ t) (p₂ t)) (p₃ t) :=
-  funext fun _ => (Nat.max_assoc _ _ _).symm
 
 /-- Taking pointwise maxima of recorded peak frontiers with the initial state's frontiers does not
 change `DemonicHaltsPeak`. -/
