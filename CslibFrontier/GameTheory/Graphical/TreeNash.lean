@@ -116,11 +116,6 @@ theorem UpstreamNeighbors.adj {ι : Type*} {G : SimpleGraph ι} {hT : G.IsTree} 
     (c : UpstreamNeighbors hT r v) : G.Adj c.val v :=
   ((hT.adj_iff_parent r).mpr (Or.inr c.property)).symm
 
-/-- In a tree rooted at `w`, any neighbor `v` of `w` has `w` as its parent. -/
-theorem parent_eq_of_adj {ι : Type*} {G : SimpleGraph ι} (hT : G.IsTree) {v w : ι}
-    (hadj : G.Adj v w) : hT.parent w v = w :=
-  ((hT.adj_iff_parent w).mp hadj).resolve_right (fun h => h.1 rfl) |>.2
-
 /-- A non-root vertex's neighbors other than its downstream parent `hT.parent r v` are precisely its
 upstream neighbors in `UpstreamNeighbors hT r v`. -/
 theorem upstream_neighbor_iff {ι : Type*} {G : SimpleGraph ι} (hT : G.IsTree) (r : ι) {v c : ι}

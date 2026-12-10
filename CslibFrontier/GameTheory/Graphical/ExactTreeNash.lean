@@ -1046,10 +1046,10 @@ theorem mem_exactTreeNashTable_iff_exists_subtreeEquilibrium (M : GraphicalGame 
   exact ⟨fun ⟨_, hbr⟩ => hbr, fun hbr => ⟨fun z hz => (hbr z hz).1, hbr⟩⟩
 
 /-- Step underlying [Kearns2007], §7.3.2 and Theorem 7.6 (p. 168) (noncomputable table semantics,
-not the executable theorem; #7789): on any edge `hadj : M.graph.Adj v w` of the tree, a pair
-`(pw, pv)` belongs to both directed rectangular tables `exactTreeNashTable M hT w v` and
-`exactTreeNashTable M hT v w` if and only if `(boolMixed pw, boolMixed pv)` extends to a global
-mixed Nash equilibrium of `M.toCostGame`. -/
+not the executable theorem; #7789): on any edge `hadj : M.graph.Adj v w` of the tree, `(pw, pv)`
+belongs to `exactTreeNashTable M hT w v` and `(pv, pw)` belongs to `exactTreeNashTable M hT v w`
+if and only if `(boolMixed pw, boolMixed pv)` extends to a global mixed Nash equilibrium of
+`M.toCostGame`. -/
 theorem mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) {v w : ι} (hadj : M.graph.Adj v w) (pw pv : ℝ) :
     (∃ R₁ ∈ exactTreeNashTable M hT w v, R₁.mem pw pv) ∧
@@ -1058,7 +1058,7 @@ theorem mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash (M : GraphicalGam
         p w = boolMixed pw ∧ p v = boolMixed pv := by
   rw [mem_exactTreeNashTable_iff_exists_subtreeEquilibrium M hT w hadj.ne,
     mem_exactTreeNashTable_iff_exists_subtreeEquilibrium M hT v hadj.ne',
-    parent_eq_of_adj hT hadj, parent_eq_of_adj hT hadj.symm]
+    hT.parent_eq_of_adj hadj, hT.parent_eq_of_adj hadj.symm]
   constructor
   · rintro ⟨⟨_, qv, hqv_w, hqv_v, hqv_br⟩, ⟨_, qw, hqw_v, hqw_w, hqw_br⟩⟩
     obtain ⟨p, hpw, hpv, _, hp_approx⟩ :=

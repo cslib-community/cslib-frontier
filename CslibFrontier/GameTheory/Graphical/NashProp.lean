@@ -528,7 +528,7 @@ private theorem exists_subtreeEquilibrium_of_nashProp {M : GraphicalGame ι S} (
     subst hpeq
     have htab := nashPropFixpoint_imp_treePassTable hT w hne xp xv hmem
     exact ((treePassTable_iff_exists_subtreeEquilibrium hne).mp htab).2
-  exact hhelper w hadj xw (parent_eq_of_adj hT hadj) hvw
+  exact hhelper w hadj xw (hT.parent_eq_of_adj hadj) hvw
 
 /-- **Bidirectional exactness of `NashProp` on trees**: when `M.graph` is a tree, a pair `(xw, xv)`
 on an edge `hadj : M.graph.Adj v w` survives in `nashPropFixpoint` in *both* directions

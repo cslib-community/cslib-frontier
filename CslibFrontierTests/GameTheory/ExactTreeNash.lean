@@ -219,7 +219,7 @@ theorem asymMPGame_edgeTable_witnesses :
       tree2_adj_10 (1 / 3) (2 / 3)).mpr
       ⟨asymMPGame.exactTreeNash tree2_isTree 0, asymMPGame_exactTreeNash_isMixedNash,
         asymMPGame_exactTreeNash_coords.1, asymMPGame_exactTreeNash_coords.2⟩
-  have hpar01 : tree2_isTree.parent 0 1 = 0 := parent_eq_of_adj tree2_isTree tree2_adj_10
+  have hpar01 : tree2_isTree.parent 0 1 = 0 := tree2_isTree.parent_eq_of_adj tree2_adj_10
   have h01 : ∃ R₁ ∈ asymMPGame.exactTreeNashTable tree2_isTree 0 1, R₁.mem 0 1 := by
     rw [asymMPGame.mem_exactTreeNashTable_iff_exists_subtreeEquilibrium tree2_isTree 0 (by decide)]
     let q : Fin 2 → Bool → ℝ := fun i => match i with | 0 => boolMixed 0 | 1 => boolMixed 1
@@ -541,7 +541,7 @@ theorem path3CoordGame_tables_mem_not_isMixedNash :
         R.mem (p (path3_isTree.parent 0 v) false) (p v false)) ∧
     ¬ path3CoordGame.toCostGame.IsMixedNash p := by
   intro p
-  have hpar01 : path3_isTree.parent 0 1 = 0 := parent_eq_of_adj path3_isTree path3_adj_10
+  have hpar01 : path3_isTree.parent 0 1 = 0 := path3_isTree.parent_eq_of_adj path3_adj_10
   have hpar02 : path3_isTree.parent 0 2 = 1 := by
     rcases (path3_isTree.adj_iff_parent 0).mp path3_adj_21 with ⟨_, h21⟩ | ⟨_, h12⟩
     · exact h21

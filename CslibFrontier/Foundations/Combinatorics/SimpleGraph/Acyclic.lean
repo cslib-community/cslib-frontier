@@ -110,6 +110,10 @@ theorem adj_iff_parent {x y : ι} :
     · exact hT.adj_parent r hx
     · exact (hT.adj_parent r hy).symm
 
+/-- In a tree rooted at `w`, any neighbor `v` of `w` has `w` as its parent. -/
+theorem parent_eq_of_adj {v w : ι} (hadj : T.Adj v w) : hT.parent w v = w :=
+  ((hT.adj_iff_parent w).mp hadj).resolve_right (fun h => h.1 rfl) |>.2
+
 end IsTree
 
 /-! ### Parent arrays -/
