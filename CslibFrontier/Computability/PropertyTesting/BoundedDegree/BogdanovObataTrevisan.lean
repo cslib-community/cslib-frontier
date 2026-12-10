@@ -7,13 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Data.PFunctor.Basic
 public import CslibFrontier.Computability.DecisionTree.Basic
-public import CslibFrontier.Computability.DecisionTree.QueryDecisionTree
+public import CslibFrontier.Foundations.Data.PFunctor.Free.Eval
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import CslibFrontier.Logics.Propositional.CNF.XorCNF
 public import Mathlib.Algebra.Order.Ring.Defs
-public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Basic
@@ -23,44 +22,52 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
+import CslibFrontier.Computability.DecisionTree.FreeM
+import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
+import CslibFrontier.Foundations.Data.Code.HammingBound
+import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.FlatMapPositions
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Strictly Zero-`Real` Bogdanov–Obata–Trevisan `Ω(n)` `3-LIN₂` and `3-CNF` Testing Lower Bounds
+# Bounded-Degree `3-LIN₂` and `3-CNF` Lower-Bound Stages (after Bogdanov–Obata–Trevisan)
 
-Strictly zero-`Real` and zero-`Complex` (`assert_not_exists Real`, `assert_not_exists Complex`)
-bounded-degree CSP property-testing lower bounds following
-[Bogdanov, Obata, and Trevisan][BogdanovObataTrevisan2002]:
+Intermediate bounded-degree CSP property-testing lower-bound stages after
+[Bogdanov, Obata, and Trevisan][BogdanovObataTrevisan2002] (unregistered pending primary-source
+inspection and the final graph `3-Colorability` gadget reduction, tracked in `#13442`). The
+module's public API is strictly free of `Real` and `Complex` (polymorphic over any strictly ordered
+commutative ring `K`, verified by `assert_not_exists Real` / `assert_not_exists Complex` in its
+`module` test client):
 
-1. **Expansion-to-`r`-wise independence & `K₄` `> 3 / 2` sharpness**
-   (`Cslib.PropertyTesting.BoundedDegree.linearIndependent_and_solutions_of_leftExpander`,
-   `Cslib.PropertyTesting.BoundedDegree.k4Incidence_sharpness`) plus exact zero-TV adaptive
-   polarity-gauge indistinguishability on both equation-RHS queries and degree-`Δ` incidence
-   queries (`Cslib.PropertyTesting.BoundedDegree.decisionTree_gauge_indistinguishable`,
-   `Cslib.PropertyTesting.BoundedDegree.incidence_gauge_indistinguishable`).
-2. **Pure-`ℕ` configuration-model existence of `12`-bounded-degree `(n / 2 ^ 40, 7 / 4)` expanders**
+1. **Expansion-to-`r`-wise independence**
+   (`Cslib.PropertyTesting.BoundedDegree.linearIndependent_and_solutions_of_leftExpander`) plus
+   exact zero-TV adaptive polarity-gauge indistinguishability on equation-RHS queries
+   (`Cslib.PropertyTesting.BoundedDegree.decisionTree_gauge_indistinguishable`) and degree-`Δ`
+   port-incidence queries (`Cslib.PropertyTesting.BoundedDegree.incidence_gauge_indistinguishable`,
+   building on upstream `(PFunctor.monomial Q A).FreeM` and `PFunctor.FreeM.eval` /
+   `PFunctor.FreeM.countQueries`).
+2. **Configuration-model existence of `12`-bounded-degree `(n / 2 ^ 40, 7 / 4)` expanders**
    (`Cslib.PropertyTesting.BoundedDegree.exists_boundedDegree_expander_unsat`) and unconditional
-   `Ω(n)` adaptive two-sided lower bounds for `3-LIN₂`
+   `Ω(n)` adaptive two-sided lower-bound stages for `3-LIN₂`
    (`Cslib.PropertyTesting.BoundedDegree.bot_threeLin_adaptive_lower`) and `48`-bounded-degree
    exact `3-CNF` satisfiability (`Cslib.PropertyTesting.BoundedDegree.bot_threeCNF_adaptive_lower`,
    with non-vacuous length `12 * n ≤ φ_far.length ≤ 16 * n`) over every strictly ordered
    commutative ring `K`.
 
-Reuses canonical `Cslib.Complexity.QueryDecisionTree`
-(`CslibFrontier.Computability.DecisionTree.QueryDecisionTree`) and canonical
-`Cslib.Logic.PL.xorCNF` (`CslibFrontier.Logics.Propositional.CNF.XorCNF`).
+Reuses upstream `PFunctor.FreeM` (`CslibFrontier.Foundations.Data.PFunctor.Free.Eval`,
+`CslibFrontier.Computability.DecisionTree.FreeM`) and canonical `Cslib.Logic.PL.xorCNF`
+(`CslibFrontier.Logics.Propositional.CNF.XorCNF`).
 
 ## Main definitions
 
@@ -68,13 +75,10 @@ Reuses canonical `Cslib.Complexity.QueryDecisionTree`
   expansion of a `k`-uniform hypergraph.
 * `Cslib.PropertyTesting.BoundedDegree.IsSevenFourthsExpander`: `Δ`-bounded-degree `(r, 7 / 4)`
   `3`-uniform incidence expander.
-* `Cslib.PropertyTesting.BoundedDegree.k4Incidence`: `K₄` `3`-uniform incidence hypergraph
-  witnessing sharpness of strict `> 3 / 2` expansion.
 
 ## Main results
 
 * `Cslib.PropertyTesting.BoundedDegree.linearIndependent_and_solutions_of_leftExpander`
-* `Cslib.PropertyTesting.BoundedDegree.k4Incidence_sharpness`
 * `Cslib.PropertyTesting.BoundedDegree.decisionTree_gauge_indistinguishable`
 * `Cslib.PropertyTesting.BoundedDegree.incidence_gauge_indistinguishable`
 * `Cslib.PropertyTesting.BoundedDegree.exists_boundedDegree_expander_unsat`
@@ -83,19 +87,20 @@ Reuses canonical `Cslib.Complexity.QueryDecisionTree`
 
 ## Scope and model-boundary mapping
 
-This module formalizes the bounded-degree `3-LIN₂` (`E3LIN₂`) and `3-CNF` (`3-SAT`) adaptive
-two-sided lower-bound engines of [BogdanovObataTrevisan2002] using strictly integer and
-ordered-ring arithmetic (`assert_not_exists Real`, `assert_not_exists Complex`). It does **not**
-formalize the final gadget reduction to graph `3-Colorability` ([BogdanovObataTrevisan2002]).
+This module is an intermediate formalization step (not the full cited `3-Colorability` theorem of
+[BogdanovObataTrevisan2002], whose proceedings full text has not yet been checked firsthand). It
+establishes the bounded-degree `3-LIN₂` (`E3LIN₂`) and `3-CNF` (`3-SAT`) adaptive two-sided
+lower-bound engines; the remaining local gadget reduction to bounded-degree graph `3-Colorability`
+and primary-source locator verification / registration are tracked in `#13442`.
 
 * **`3-LIN₂` query model (`bot_threeLin_adaptive_lower`):** `DecisionTree (Fin m) Bool` queries the
   RHS bit `c e` of a *fixed* constraint hypergraph `H` (giving the tester strictly *more* access
   than unknown-`H` equation queries, so the lower bound implies the unknown-`H` bound). Variable-
   incidence queries against a port map `inc : Fin n → Fin Δ → Option (Fin m)` are proved
   indistinguishable by `incidence_gauge_indistinguishable`.
-* **`3-CNF` query model (`bot_threeCNF_adaptive_lower`):** `QueryDecisionTree (Fin φ_far.length)
-  (Fin 3 → Logic.PL.Literal (Fin n)) Bool` queries *clause indices* `i` returning the 3 literals
-  of clause `i` (rather than variable-incidence ports `(j, p)` as in the Goldreich–Ron
+* **`3-CNF` query model (`bot_threeCNF_adaptive_lower`):** `(PFunctor.monomial (Fin φ_far.length)
+  (Fin 3 → Logic.PL.Literal (Fin n))).FreeM Bool` queries *clause indices* `i` returning the 3
+  literals of clause `i` (rather than variable-incidence ports `(j, p)` as in the Goldreich–Ron
   bounded-degree adjacency-list model; for fixed `H`, each port query reveals at most `Δ` incident
   equations and is bounded identically by `incidence_gauge_indistinguishable`).
 * **Distance convention:** Soundness quantifies over formulas whose unsatisfiability fraction is
@@ -104,7 +109,7 @@ formalize the final gadget reduction to graph `3-Colorability` ([BogdanovObataTr
   stronger once the explicit linear size guarantee `12 * n ≤ φ_far.length ≤ 16 * n` is attached).
 * **Weights note:** Both lower-bound theorems hold for arbitrary weights `w : S → K` separating
   completeness `2 ≤ 3 * ∑ ...` from soundness `3 * ∑ ... ≤ 1` (in particular any probability
-  distribution over trees).
+  distribution over adaptive query programs).
 
 ## References
 
@@ -112,14 +117,11 @@ formalize the final gadget reduction to graph `3-Colorability` ([BogdanovObataTr
   Bounded-Degree Graphs*][BogdanovObataTrevisan2002]
 -/
 
-assert_not_exists Real
-assert_not_exists Complex
-
 public section
 
 namespace Cslib.PropertyTesting.BoundedDegree
 
-open Finset Cslib.Complexity
+open Finset
 open scoped BigOperators
 
 /-! ### 1. Hypergraph expansion predicates -/
@@ -134,52 +136,29 @@ open scoped BigOperators
   (∀ e : Fin m, #(H e) = 3) ∧ (∀ j : Fin n, #{e : Fin m | j ∈ H e} ≤ Δ) ∧
     ∀ S : Finset (Fin m), S.Nonempty → #S ≤ r → 7 * #S ≤ 4 * #(S.biUnion H)
 
-/-- The `K₄` `3`-uniform incidence hypergraph witnessing sharpness of strict `> 3 / 2` expansion. -/
-@[expose] def k4Incidence : Fin 4 → Finset (Fin 6) :=
-  ![{0, 1, 2}, {0, 3, 4}, {1, 3, 5}, {2, 4, 5}]
-
 /-! ### 2. Unique neighbors, `𝔽₂`-linear independence, and `r`-wise solution counts -/
 
 private lemma two_mul_biUnion_le_add_uniqueNeighbors {m n k : ℕ}
     {H : Fin m → Finset (Fin n)} (hk : ∀ e : Fin m, #(H e) = k) (S : Finset (Fin m)) :
     2 * #(S.biUnion H) ≤
       k * #S + #((S.biUnion H).filter fun j => #{e ∈ S | j ∈ H e} = 1) := by
-  let U := (S.biUnion H).filter fun j => #{e ∈ S | j ∈ H e} = 1
-  let W := (S.biUnion H).filter fun j => #{e ∈ S | j ∈ H e} ≠ 1
-  have hsum_eq : ∑ j ∈ S.biUnion H, #{e ∈ S | j ∈ H e} = k * #S := by
-    calc ∑ j ∈ S.biUnion H, #{e ∈ S | j ∈ H e}
-        = ∑ j ∈ S.biUnion H, ∑ e ∈ S, if j ∈ H e then 1 else 0 := by
-            simp only [card_filter]
-      _ = ∑ e ∈ S, ∑ j ∈ S.biUnion H, if j ∈ H e then 1 else 0 := sum_comm
-      _ = ∑ e ∈ S, #(H e) := by
-            refine sum_congr rfl fun e he => ?_
-            rw [← card_filter]
-            congr 1
-            ext j
-            simp only [mem_filter, mem_biUnion, and_iff_right_iff_imp]
-            exact fun hj => ⟨e, he, hj⟩
-      _ = k * #S := by simp only [hk, sum_const, smul_eq_mul, mul_comm]
-  have hsplit := sum_filter_add_sum_filter_not (S.biUnion H)
-    (fun j => #{e ∈ S | j ∈ H e} = 1) (fun j => #{e ∈ S | j ∈ H e})
-  have hcard_split := card_filter_add_card_filter_not (s := S.biUnion H)
-    (p := fun j => #{e ∈ S | j ∈ H e} = 1)
-  have hU_sum : ∑ j ∈ U, #{e ∈ S | j ∈ H e} = #U := by
-    calc ∑ j ∈ U, #{e ∈ S | j ∈ H e}
-        = ∑ _ ∈ U, 1 := sum_congr rfl fun j hj => (mem_filter.1 hj).2
-      _ = #U := by simp only [sum_const, smul_eq_mul, mul_one]
-  have hW_sum : 2 * #W ≤ ∑ j ∈ W, #{e ∈ S | j ∈ H e} := by
-    calc 2 * #W = ∑ _ ∈ W, 2 := by simp only [sum_const, smul_eq_mul, mul_comm]
-      _ ≤ ∑ j ∈ W, #{e ∈ S | j ∈ H e} := by
-          refine sum_le_sum fun j hj => ?_
-          obtain ⟨hjU, hne1⟩ := mem_filter.1 hj
-          obtain ⟨e, heS, hje⟩ := mem_biUnion.1 hjU
-          have hpos : 0 < #{e ∈ S | j ∈ H e} := card_pos.2 ⟨e, mem_filter.2 ⟨heS, hje⟩⟩
-          omega
-  have h1 : #U + ∑ j ∈ W, #{e ∈ S | j ∈ H e} = k * #S := by
-    rw [← hU_sum, ← hsum_eq]
-    exact hsplit
-  have h2 : #U + #W = #(S.biUnion H) := hcard_split
-  change 2 * #(S.biUnion H) ≤ k * #S + #U
+  let G : Fin m → Fin n → Prop := fun e j => j ∈ H e
+  have hG : Cslib.Bipartite.IsLeftBounded G k := fun e => by
+    have : univ.bipartiteAbove G e = H e := by ext j; simp [G, Finset.mem_bipartiteAbove]
+    rw [this, hk e]
+  have hN : Cslib.Bipartite.neighbors G S = S.biUnion H := by
+    ext j; simp [Cslib.Bipartite.neighbors, G, mem_biUnion]
+  have hU : Cslib.Bipartite.uniqueNeighbors G S =
+      (S.biUnion H).filter fun j => #{e ∈ S | j ∈ H e} = 1 := by
+    ext j
+    simp only [Cslib.Bipartite.mem_uniqueNeighbors, Finset.bipartiteBelow, G, mem_filter,
+      mem_biUnion]
+    exact ⟨fun h => ⟨by
+        obtain ⟨e, he⟩ := card_eq_one.1 h
+        have hm : e ∈ S.filter (fun e => j ∈ H e) := he ▸ mem_singleton_self e
+        exact ⟨e, (mem_filter.1 hm).1, (mem_filter.1 hm).2⟩, h⟩, fun h => h.2⟩
+  have hle := Cslib.Bipartite.two_mul_card_neighbors_le hG S
+  rw [hN, hU] at hle
   omega
 
 private lemma exists_uniqueNeighbor_of_strictHalfExpander {m n k r : ℕ}
@@ -331,64 +310,30 @@ theorem linearIndependent_and_solutions_of_leftExpander {m n k r : ℕ}
   ⟨linearIndependent_of_strictHalfExpander hH S hSr,
     card_solutions_eq_of_strictHalfExpander hH S hSr⟩
 
-/-- **`K₄` sharpness of strict `> 3 / 2` left expansion**: `k4Incidence` is `3`-uniform and
-achieves weak expansion `3 * #S ≤ 2 * #(S.biUnion k4Incidence)` for all nonempty `S`, yet admits
-an unsatisfiable right-hand side `b`. -/
-theorem k4Incidence_sharpness :
-    (∀ e : Fin 4, #(k4Incidence e) = 3) ∧
-    (∀ S : Finset (Fin 4), S.Nonempty → 3 * #S ≤ 2 * #(S.biUnion k4Incidence)) ∧
-    ∃ b : Fin 4 → Bool, ∀ x : Fin 6 → Bool, ∃ e : Fin 4, parityOn (k4Incidence e) x ≠ b e := by
-  refine ⟨by decide, by decide, ![true, false, false, false], fun x => ?_⟩
-  by_contra h
-  push Not at h
-  have htriple (a b c : Fin 6) (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
-      parityOn ({a, b, c} : Finset (Fin 6)) x = (x a ^^ x b ^^ x c) := by
-    rw [parityOn_eq_sum]
-    simp [hab, hac, hbc, Bool.add_eq_xor]
-  have h0 : (x 0 ^^ x 1 ^^ x 2) = true := by
-    have he := h 0
-    simp only [k4Incidence, Matrix.cons_val_zero] at he
-    rwa [htriple 0 1 2 (by decide) (by decide) (by decide)] at he
-  have h1 : (x 0 ^^ x 3 ^^ x 4) = false := by
-    have he := h 1
-    simp only [k4Incidence, Matrix.cons_val_one, Matrix.cons_val_zero] at he
-    rwa [htriple 0 3 4 (by decide) (by decide) (by decide)] at he
-  have h2 : (x 1 ^^ x 3 ^^ x 5) = false := by
-    have he := h 2
-    simp only [k4Incidence, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons] at he
-    rwa [htriple 1 3 5 (by decide) (by decide) (by decide)] at he
-  have h3 : (x 2 ^^ x 4 ^^ x 5) = false := by
-    have he := h 3
-    simp only [k4Incidence, Matrix.cons_val_three, Matrix.head_cons, Matrix.tail_cons] at he
-    rwa [htriple 2 4 5 (by decide) (by decide) (by decide)] at he
-  have hxor : ((x 0 ^^ x 1 ^^ x 2) ^^ (x 0 ^^ x 3 ^^ x 4) ^^
-      (x 1 ^^ x 3 ^^ x 5) ^^ (x 2 ^^ x 4 ^^ x 5)) = false := by
-    cases x 0 <;> cases x 1 <;> cases x 2 <;> cases x 3 <;> cases x 4 <;> cases x 5 <;> rfl
-  rw [h0, h1, h2, h3] at hxor
-  exact Bool.noConfusion hxor
-
 /-! ### 3. Zero-TV adaptive polarity-gauge indistinguishability -/
 
-private lemma queryTree_gauge_indistinguishable_aux {m n k r w : ℕ}
+private lemma freeM_gauge_indistinguishable_aux {m n k r w : ℕ}
     {H : Fin m → Finset (Fin n)} (hH : IsStrictHalfExpander H k r) (b : Fin m → Bool)
-    {Q A : Type*} [Fintype A] (supp : Q → Finset (Fin m)) (hw : ∀ q, #(supp q) ≤ w)
+    {Q A : Type*} (supp : Q → Finset (Fin m)) (hw : ∀ q, #(supp q) ≤ w)
     (resp : Q → (Fin m → Bool) → A)
     (hresp : ∀ q f g, (∀ e ∈ supp q, f e = g e) → resp q f = resp q g) :
-    ∀ (T : QueryDecisionTree Q A Bool) (S : Finset (Fin m)) (val : Fin m → Bool),
-      #S + w * T.depth ≤ r →
+    ∀ (T : (PFunctor.monomial Q A).FreeM Bool) (d : ℕ) (S : Finset (Fin m)) (val : Fin m → Bool),
+      #S + w * d ≤ r →
+      (∀ z : Fin n → Bool, (∀ e ∈ S, (b e ^^ parityOn (H e) z) = val e) →
+        T.countQueries (fun q => resp q (fun e => b e ^^ parityOn (H e) z)) ≤ d) →
+      (∀ z : Fin n → Bool, (∀ e ∈ S, parityOn (H e) z = val e) →
+        T.countQueries (fun q => resp q (fun e => parityOn (H e) z)) ≤ d) →
       #{z : Fin n → Bool | (∀ e ∈ S, (b e ^^ parityOn (H e) z) = val e) ∧
           T.eval (fun q => resp q (fun e => b e ^^ parityOn (H e) z)) = true} =
         #{z : Fin n → Bool | (∀ e ∈ S, parityOn (H e) z = val e) ∧
           T.eval (fun q => resp q (fun e => parityOn (H e) z)) = true}
-  | .leaf out, S, val, hSr => by
+  | .pure out, d, S, val, hSr, _, _ => by
     cases out with
     | false =>
-      simp only [QueryDecisionTree.eval_leaf, Bool.false_eq_true, and_false, filter_false,
-        card_empty]
+      simp only [PFunctor.FreeM.eval, Bool.false_eq_true, and_false, filter_false, card_empty]
     | true =>
-      simp only [QueryDecisionTree.eval_leaf, and_true]
-      have h1 := linearIndependent_and_solutions_of_leftExpander hH S (by
-        simp only [QueryDecisionTree.depth_leaf, mul_zero, add_zero] at hSr; exact hSr)
+      simp only [PFunctor.FreeM.eval, and_true]
+      have h1 := card_solutions_eq_of_strictHalfExpander hH S (by omega)
       have hL : #{z : Fin n → Bool | ∀ e ∈ S, (b e ^^ parityOn (H e) z) = val e} =
           #{z : Fin n → Bool | ∀ e ∈ S, parityOn (H e) z = (b e ^^ val e)} := by
         congr 1
@@ -396,14 +341,21 @@ private lemma queryTree_gauge_indistinguishable_aux {m n k r w : ℕ}
         simp only [mem_filter, mem_univ, true_and]
         refine forall₂_congr fun e _ => ?_
         cases b e <;> cases parityOn (H e) z <;> cases val e <;> decide
-      rw [hL, h1.2 (fun e => b e ^^ val e), h1.2 val]
-  | .branch q next, S, val, hSr => by
+      rw [hL, h1 (fun e => b e ^^ val e), h1 val]
+  | .liftBind q next, d, S, val, hSr, hd1, hd2 => by
+    have hne : (univ.filter fun z : Fin n → Bool => ∀ e ∈ S, parityOn (H e) z = val e).Nonempty :=
+      card_pos.1 (by rw [card_solutions_eq_of_strictHalfExpander hH S (by omega) val]; positivity)
+    obtain ⟨z₀, hz₀⟩ := hne
+    have hd_pos : 1 ≤ d := by
+      have hq0 := hd2 z₀ (mem_filter.1 hz₀).2
+      simp only [PFunctor.FreeM.countQueries_liftBind] at hq0
+      omega
     let S' := S ∪ supp q
     let D := S' \ S
     have hS'card : #S' ≤ #S + w := (card_union_le S (supp q)).trans (Nat.add_le_add_left (hw q) _)
     have hpart (shift : Fin m → Bool) :
         #{z : Fin n → Bool | (∀ e ∈ S, (shift e ^^ parityOn (H e) z) = val e) ∧
-            (QueryDecisionTree.branch q next).eval
+            (PFunctor.FreeM.liftBind (P := PFunctor.monomial Q A) q next).eval
               (fun q' => resp q' (fun e => shift e ^^ parityOn (H e) z)) = true} =
           ∑ u : D → Bool,
             let val' : Fin m → Bool := fun e => if h : e ∈ D then u ⟨e, h⟩ else val e
@@ -412,7 +364,7 @@ private lemma queryTree_gauge_indistinguishable_aux {m n k r w : ℕ}
                 (fun q' => resp q' (fun e => shift e ^^ parityOn (H e) z)) = true} := by
       let F : Finset (Fin n → Bool) := univ.filter fun z =>
         (∀ e ∈ S, (shift e ^^ parityOn (H e) z) = val e) ∧
-        (QueryDecisionTree.branch q next).eval
+        (PFunctor.FreeM.liftBind (P := PFunctor.monomial Q A) q next).eval
           (fun q' => resp q' (fun e => shift e ^^ parityOn (H e) z)) = true
       have hfib_sum := Finset.sum_card_fiberwise_eq_card_filter F univ
         (fun z (e : D) => shift e.val ^^ parityOn (H e.val) z)
@@ -423,100 +375,110 @@ private lemma queryTree_gauge_indistinguishable_aux {m n k r w : ℕ}
       congr 1
       ext z
       rw [mem_filter, mem_filter, mem_filter]
-      simp only [mem_univ, true_and, QueryDecisionTree.eval_branch]
-      constructor
-      · rintro ⟨⟨hS_z, hT_z⟩, hu⟩
-        have hS'_z : ∀ e ∈ S', (shift e ^^ parityOn (H e) z) =
-            (if h : e ∈ D then u ⟨e, h⟩ else val e) := by
-          intro e heS'
+      simp only [mem_univ, true_and, PFunctor.FreeM.eval_liftBind]
+      have hiff : (∀ e ∈ S', (shift e ^^ parityOn (H e) z) =
+            (if h : e ∈ D then u ⟨e, h⟩ else val e)) ↔
+          (∀ e ∈ S, (shift e ^^ parityOn (H e) z) = val e) ∧
+            (fun e : D => shift e.val ^^ parityOn (H e.val) z) = u := by
+        constructor
+        · intro hS'
+          refine ⟨fun e heS => ?_, funext fun ⟨e, heD⟩ => ?_⟩
+          · have heD : e ∉ D := fun h => (mem_sdiff.1 h).2 heS
+            simpa only [heD, ↓reduceDIte] using hS' e (mem_union_left _ heS)
+          · simpa only [heD, ↓reduceDIte] using hS' e (mem_sdiff.1 heD).1
+        · rintro ⟨hS, rfl⟩ e heS'
           by_cases heD : e ∈ D
           · simp only [heD, ↓reduceDIte]
-            exact congrFun hu ⟨e, heD⟩
           · have heS : e ∈ S := by
               simp only [D, mem_sdiff, not_and, not_not] at heD
               exact heD heS'
-            simp only [heD, ↓reduceDIte, hS_z e heS]
-        have hreq : resp q (fun e => shift e ^^ parityOn (H e) z) =
-            resp q (fun e => if h : e ∈ D then u ⟨e, h⟩ else val e) :=
-          hresp q _ _ fun e he => hS'_z e (mem_union_right S he)
+            simp only [heD, ↓reduceDIte, hS e heS]
+      constructor
+      · rintro ⟨⟨hS_z, hT_z⟩, hu⟩
+        have hS'_z := hiff.2 ⟨hS_z, hu⟩
+        have hreq := hresp q _ _ fun e he => hS'_z e (mem_union_right S he)
         exact ⟨hS'_z, hreq ▸ hT_z⟩
       · rintro ⟨hS'_z, hT_z⟩
-        have hreq : resp q (fun e => shift e ^^ parityOn (H e) z) =
-            resp q (fun e => if h : e ∈ D then u ⟨e, h⟩ else val e) :=
-          hresp q _ _ fun e he => hS'_z e (mem_union_right S he)
-        refine ⟨⟨fun e heS => ?_, hreq.symm ▸ hT_z⟩, funext fun ⟨e, heD⟩ => ?_⟩
-        · have heD : e ∉ D := fun h => (mem_sdiff.1 h).2 heS
-          simpa only [heD, ↓reduceDIte] using hS'_z e (mem_union_left _ heS)
-        · simpa only [heD, ↓reduceDIte] using hS'_z e (mem_sdiff.1 heD).1
+        have hreq := hresp q _ _ fun e he => hS'_z e (mem_union_right S he)
+        obtain ⟨hS_z, hu⟩ := hiff.1 hS'_z
+        exact ⟨⟨hS_z, hreq.symm ▸ hT_z⟩, hu⟩
     have hL := hpart b
     have hR := hpart (fun _ => false)
     simp only [Bool.false_xor] at hR
     rw [hL, hR]
     refine sum_congr rfl fun u _ => ?_
     let val' : Fin m → Bool := fun e => if h : e ∈ D then u ⟨e, h⟩ else val e
-    have hnext_dep : (next (resp q val')).depth + 1 ≤
-        (QueryDecisionTree.branch q next).depth :=
-      QueryDecisionTree.depth_next_lt q next (resp q val')
-    have hbound : #S' + w * (next (resp q val')).depth ≤ r := by
-      have hmul : w * (next (resp q val')).depth + w ≤
-          w * (QueryDecisionTree.branch q next).depth := by
-        calc w * (next (resp q val')).depth + w = w * ((next (resp q val')).depth + 1) := by ring
-          _ ≤ w * (QueryDecisionTree.branch q next).depth := Nat.mul_le_mul_left w hnext_dep
+    have hbound : #S' + w * (d - 1) ≤ r := by
+      have hmul : w * (d - 1) + w = w * d := by
+        conv_rhs => rw [show d = (d - 1) + 1 by omega]
+        ring
       omega
-    exact queryTree_gauge_indistinguishable_aux hH b supp hw resp hresp
-      (next (resp q val')) S' val' hbound
+    have hSsub (e : Fin m) (heS : e ∈ S) : val' e = val e := by
+      have heD : e ∉ D := fun h => (mem_sdiff.1 h).2 heS
+      simp only [val', heD, ↓reduceDIte]
+    have hq_sub (shift : Fin m → Bool)
+        (hd : ∀ z : Fin n → Bool, (∀ e ∈ S, (shift e ^^ parityOn (H e) z) = val e) →
+          (PFunctor.FreeM.liftBind (P := PFunctor.monomial Q A) q next).countQueries
+            (fun q' => resp q' (fun e => shift e ^^ parityOn (H e) z)) ≤ d)
+        (z : Fin n → Bool) (hz : ∀ e ∈ S', (shift e ^^ parityOn (H e) z) = val' e) :
+        (next (resp q val')).countQueries
+          (fun q' => resp q' (fun e => shift e ^^ parityOn (H e) z)) ≤ d - 1 := by
+      have hreq := hresp q _ _ fun e he => hz e (mem_union_right S he)
+      have hq := hd z fun e he => (hz e (mem_union_left _ he)).trans (hSsub e he)
+      rw [PFunctor.FreeM.countQueries_liftBind, hreq] at hq
+      omega
+    exact freeM_gauge_indistinguishable_aux hH b supp hw resp hresp
+      (next (resp q val')) (d - 1) S' val' hbound (hq_sub b hd1)
+      (by simpa only [Bool.false_xor] using
+        hq_sub (fun _ => false) (by simpa only [Bool.false_xor] using hd2))
 
-private def decisionTreeToQueryTree {Q β : Type*} :
-    DecisionTree Q β → QueryDecisionTree Q Bool β
-  | .leaf b => .leaf b
-  | .node q t₀ t₁ =>
-    .branch q fun a => cond a (decisionTreeToQueryTree t₁) (decisionTreeToQueryTree t₀)
-
-private lemma decisionTreeToQueryTree_eval {Q β : Type*} (t : DecisionTree Q β) (O : Q → Bool) :
-    (decisionTreeToQueryTree t).eval O = t.eval O := by
+private lemma freeM_eval_toFreeM {Q β : Type*} (t : DecisionTree Q β) (O : Q → Bool) :
+    t.toFreeM.eval O = t.eval O := by
   induction t with
   | leaf b => rfl
   | node q t₀ t₁ ih₀ ih₁ =>
-    simp only [decisionTreeToQueryTree, QueryDecisionTree.eval_branch, DecisionTree.eval_node]
-    cases O q <;> simp only [Bool.cond_false, Bool.cond_true, ih₀, ih₁]
+    change PFunctor.FreeM.eval O (cond (O q) t₁.toFreeM t₀.toFreeM) =
+      cond (O q) (t₁.eval O) (t₀.eval O)
+    cases O q <;> [exact ih₀; exact ih₁]
 
-private lemma decisionTreeToQueryTree_depth {Q β : Type*} (t : DecisionTree Q β) :
-    (decisionTreeToQueryTree t).depth = t.depth := by
+private lemma freeM_countQueries_toFreeM_le {Q β : Type*} (t : DecisionTree Q β) (O : Q → Bool) :
+    t.toFreeM.countQueries O ≤ t.depth := by
   induction t with
-  | leaf b => rfl
+  | leaf _ => exact Nat.zero_le _
   | node q t₀ t₁ ih₀ ih₁ =>
-    simp only [decisionTreeToQueryTree, QueryDecisionTree.depth, DecisionTree.depth_node]
-    have hsup : (univ.sup fun a : Bool =>
-        (cond a (decisionTreeToQueryTree t₁) (decisionTreeToQueryTree t₀)).depth) =
-        max t₀.depth t₁.depth := by
-      rw [show (univ : Finset Bool) = {false, true} by decide, sup_insert, sup_singleton]
-      simp only [Bool.cond_false, Bool.cond_true, ih₀, ih₁]
-    rw [hsup, Nat.add_comm]
+    change 1 + PFunctor.FreeM.countQueries O (cond (O q) t₁.toFreeM t₀.toFreeM) ≤
+      max t₀.depth t₁.depth + 1
+    cases O q <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega
 
 /-- **Exact zero-TV adaptive polarity-gauge indistinguishability for RHS queries**
-[BogdanovObataTrevisan2002]: any `DecisionTree` of depth `≤ r` querying equation right-hand
-sides `c e` has the same acceptance count under the planted gauge `parityOn (H e) z` and the
-shifted gauge `b e ^^ parityOn (H e) z`. -/
+(step after [BogdanovObataTrevisan2002]): any `DecisionTree` of depth `≤ r` querying equation
+right-hand sides `c e` has the same acceptance count under the planted gauge `parityOn (H e) z`
+and the shifted gauge `b e ^^ parityOn (H e) z`. -/
 theorem decisionTree_gauge_indistinguishable {m n k r : ℕ}
     {H : Fin m → Finset (Fin n)} (hH : IsStrictHalfExpander H k r) (b : Fin m → Bool)
     (t : DecisionTree (Fin m) Bool) (ht : t.depth ≤ r) :
     #{z : Fin n → Bool | t.eval (fun e => b e ^^ parityOn (H e) z) = true} =
       #{z : Fin n → Bool | t.eval (fun e => parityOn (H e) z) = true} := by
-  have haux := queryTree_gauge_indistinguishable_aux hH b (w := 1)
+  have haux := freeM_gauge_indistinguishable_aux hH b (w := 1)
     (fun e => {e}) (fun _ => by simp only [card_singleton, le_refl])
     (fun e f => f e) (fun e f g hfg => hfg e (mem_singleton_self e))
-    (decisionTreeToQueryTree t) ∅ (fun _ => false)
-    (by simp only [card_empty, zero_add, one_mul, decisionTreeToQueryTree_depth]; exact ht)
-  simpa only [notMem_empty, false_implies, implies_true, true_and,
-    decisionTreeToQueryTree_eval] using haux
+    t.toFreeM t.depth ∅ (fun _ => false)
+    (by simp only [card_empty, zero_add, one_mul]; exact ht)
+    (fun _ _ => freeM_countQueries_toFreeM_le t _)
+    (fun _ _ => freeM_countQueries_toFreeM_le t _)
+  simpa only [notMem_empty, false_implies, implies_true, true_and, freeM_eval_toFreeM] using haux
 
 /-- **Exact zero-TV adaptive polarity-gauge indistinguishability for bounded-arity port queries**
-[BogdanovObataTrevisan2002]: for any map `inc : Fin n → Fin Δ → Option (Fin m)` assigning
-at most `Δ` equation slots per query vertex, any `QueryDecisionTree` of depth `d` with
-`Δ * d ≤ r` has identical acceptance counts under the planted and shifted gauges. -/
-theorem incidence_gauge_indistinguishable {m n k r Δ : ℕ}
+(step after [BogdanovObataTrevisan2002], preparing the bounded-degree incidence-list model for the
+remaining `3-Colorability` gadget reduction tracked in `#13442`): for any map
+`inc : Fin n → Fin Δ → Option (Fin m)` assigning at most `Δ` equation slots per query vertex, any
+adaptive `(PFunctor.monomial (Fin n) (Fin Δ → Option (Fin m × Bool))).FreeM Bool` program making
+at most `d` queries with `Δ * d ≤ r` has identical acceptance counts under the planted and shifted
+gauges. -/
+theorem incidence_gauge_indistinguishable {m n k r Δ d : ℕ}
     {H : Fin m → Finset (Fin n)} (hH : IsStrictHalfExpander H k r) (b : Fin m → Bool)
-    (T : QueryDecisionTree (Fin n) (Fin Δ → Option (Fin m × Bool)) Bool) (hTd : Δ * T.depth ≤ r)
+    (T : (PFunctor.monomial (Fin n) (Fin Δ → Option (Fin m × Bool))).FreeM Bool)
+    (hTd : ∀ O, T.countQueries O ≤ d) (hdr : Δ * d ≤ r)
     (inc : Fin n → Fin Δ → Option (Fin m)) :
     #{z : Fin n → Bool | T.eval (fun j p =>
         (inc j p).map fun e => (e, b e ^^ parityOn (H e) z)) = true} =
@@ -527,7 +489,7 @@ theorem incidence_gauge_indistinguishable {m n k r Δ : ℕ}
     calc #(supp j) ≤ ∑ p : Fin Δ, #((inc j p).toFinset) := card_biUnion_le
       _ ≤ ∑ _ : Fin Δ, 1 := sum_le_sum fun p _ => by cases inc j p <;> simp
       _ = Δ := by simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-  have haux := queryTree_gauge_indistinguishable_aux hH b (w := Δ) supp hsupp
+  have haux := freeM_gauge_indistinguishable_aux hH b (w := Δ) supp hsupp
     (fun j f p => (inc j p).map fun e => (e, f e))
     (fun j f g hfg => funext fun p => by
       cases hp : inc j p with
@@ -535,7 +497,8 @@ theorem incidence_gauge_indistinguishable {m n k r Δ : ℕ}
       | some e =>
         simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq, true_and]
         exact hfg e (mem_biUnion.2 ⟨p, mem_univ p, by simp [hp]⟩))
-    T ∅ (fun _ => false) (by simp only [card_empty, zero_add]; exact hTd)
+    T d ∅ (fun _ => false) (by simp only [card_empty, zero_add]; exact hdr)
+    (fun _ _ => hTd _) (fun _ _ => hTd _)
   simpa only [notMem_empty, false_implies, implies_true, true_and] using haux
 
 /-! ### 4. Canonical `3`-CNF encoding (`Logic.PL.xorCNF`) and configuration-model expanders -/
@@ -601,167 +564,6 @@ private lemma xorCNF_props {m n Δ : ℕ} {H : Fin m → Finset (Fin n)}
     · exact Nat.zero_le _
   exact ⟨hlen, hc3, hocc, hunsat⟩
 
-/-- Pure-`ℕ` Stirling-style upper bound `k ^ k ≤ 3 ^ k * k!` (proved directly in `ℕ` rather than
-importing `CslibFrontier.Foundations.Data.Nat.Factorial`, which transitively imports `ℝ`/`ℂ` via
-`Cslib.Foundations.Data.Nat.Factorial`). -/
-private lemma pow_self_le_three_pow_mul_factorial (k : ℕ) : k ^ k ≤ 3 ^ k * k.factorial := by
-  have htwo_le_fact : ∀ j : ℕ, 1 ≤ j → 2 ^ (j - 1) ≤ j.factorial := by
-    intro j hj
-    induction j with
-    | zero => omega
-    | succ j ih =>
-      rcases j with _ | j
-      · decide
-      · have ih' := ih (by omega)
-        simp only [Nat.add_sub_cancel, Nat.factorial_succ, pow_succ] at ih' ⊢
-        calc 2 ^ j * 2 ≤ (j + 1).factorial * 2 := Nat.mul_le_mul_right 2 ih'
-          _ ≤ (j + 2) * (j + 1).factorial := by
-              rw [mul_comm (j + 1).factorial 2]; exact Nat.mul_le_mul_right _ (by omega)
-  have hstep : ∀ n : ℕ, (n + 1) ^ n ≤ 3 * n ^ n := by
-    intro n
-    rcases n with _ | n
-    · decide
-    · set m := n + 1
-      have h2m : 0 < 2 ^ m := Nat.two_pow_pos m
-      suffices h : 2 ^ m * (m + 1) ^ m ≤ 2 ^ m * (3 * m ^ m) from Nat.le_of_mul_le_mul_left h h2m
-      rw [add_comm m 1, add_pow, Finset.mul_sum]
-      have hterm : ∀ j ∈ range (m + 1),
-          2 ^ m * (1 ^ j * m ^ (m - j) * m.choose j) ≤
-            (if j = 0 then 2 ^ m else 2 ^ (m + 1 - j)) * m ^ m := by
-        intro j hj
-        have hjm : j ≤ m := Nat.lt_succ_iff.1 (mem_range.1 hj)
-        simp only [one_pow, one_mul]
-        rcases j with _ | j
-        · simp only [Nat.sub_zero, Nat.choose_zero_right, mul_one, ↓reduceIte, le_refl]
-        · simp only [Nat.succ_ne_zero, ↓reduceIte]
-          have hf := htwo_le_fact (j + 1) (by omega)
-          have hdesc : m.choose (j + 1) * (j + 1).factorial ≤ m ^ (j + 1) := by
-            rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose]
-            exact Nat.descFactorial_le_pow m (j + 1)
-          have hpow_split : 2 ^ m = 2 ^ (m + 1 - (j + 1)) * 2 ^ j := by
-            rw [← pow_add]; congr 1; omega
-          have hm_split : m ^ (m - (j + 1)) * m ^ (j + 1) = m ^ m := by
-            rw [← pow_add]; congr 1; omega
-          calc 2 ^ m * (m ^ (m - (j + 1)) * m.choose (j + 1))
-              = 2 ^ (m + 1 - (j + 1)) * (m ^ (m - (j + 1)) * (m.choose (j + 1) * 2 ^ j)) := by
-                rw [hpow_split]; ring
-            _ ≤ 2 ^ (m + 1 - (j + 1)) *
-                  (m ^ (m - (j + 1)) * (m.choose (j + 1) * (j + 1).factorial)) := by
-                gcongr; simpa only [Nat.add_sub_cancel] using hf
-            _ ≤ 2 ^ (m + 1 - (j + 1)) * (m ^ (m - (j + 1)) * m ^ (j + 1)) := by gcongr
-            _ = 2 ^ (m + 1 - (j + 1)) * m ^ m := by rw [hm_split]
-      calc ∑ j ∈ range (m + 1), 2 ^ m * (1 ^ j * m ^ (m - j) * m.choose j)
-          ≤ ∑ j ∈ range (m + 1), (if j = 0 then 2 ^ m else 2 ^ (m + 1 - j)) * m ^ m :=
-            sum_le_sum hterm
-        _ = (∑ j ∈ range (m + 1), if j = 0 then 2 ^ m else 2 ^ (m + 1 - j)) * m ^ m := by
-            rw [← sum_mul]
-        _ ≤ (3 * 2 ^ m) * m ^ m := by
-            gcongr
-            rw [Finset.sum_range_succ']
-            simp only [↓reduceIte, Nat.succ_ne_zero]
-            have hgeom : ∑ i ∈ range m, 2 ^ (m + 1 - (i + 1)) ≤ 2 * 2 ^ m := by
-              have hre : ∀ t : ℕ, ∑ i ∈ range t, 2 ^ (t - i) ≤ 2 * 2 ^ t := by
-                intro t
-                induction t with
-                | zero => simp
-                | succ t iht =>
-                  rw [Finset.sum_range_succ']
-                  simp only [Nat.sub_zero, Nat.succ_sub_succ_eq_sub, pow_succ] at iht ⊢
-                  omega
-              simpa only [Nat.succ_sub_succ_eq_sub] using hre m
-            omega
-        _ = 2 ^ m * (3 * m ^ m) := by ring
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [pow_succ, pow_succ, Nat.factorial_succ]
-    calc (k + 1) ^ k * (k + 1) ≤ (3 * k ^ k) * (k + 1) := Nat.mul_le_mul_right _ (hstep k)
-      _ ≤ (3 * (3 ^ k * k.factorial)) * (k + 1) := by gcongr
-      _ = 3 ^ k * 3 * ((k + 1) * k.factorial) := by ring
-
-/-- Exact count of permutations of a finite type `α` sending `A` into `B`:
-`(#B).descFactorial (#A) * (Fintype.card α - #A)!`. -/
-private lemma card_perm_mapsTo {α : Type*} [Fintype α] [DecidableEq α] (A B : Finset α) :
-    #{π : Equiv.Perm α | ∀ x ∈ A, π x ∈ B} =
-      (#B).descFactorial (#A) * (Fintype.card α - #A).factorial := by
-  classical
-  let P := {π : Equiv.Perm α // ∀ x ∈ A, π x ∈ B}
-  let restrict : P → (A ↪ B) := fun π =>
-    ⟨fun x => ⟨π.val x.val, π.property x.val x.property⟩, fun x y h =>
-      Subtype.ext (π.val.injective (congrArg Subtype.val h))⟩
-  have hfib : ∀ f : A ↪ B, Fintype.card {π : P // restrict π = f} =
-      (Fintype.card α - #A).factorial := by
-    intro f
-    have hcard := Equiv.Perm.card_filter_forall_embedding_eq
-      (Function.Embedding.subtype (· ∈ A)) (f.trans (Function.Embedding.subtype (· ∈ B)))
-    rw [Fintype.card_coe] at hcard
-    rw [← hcard, ← Fintype.card_subtype]
-    exact Fintype.card_congr
-      { toFun := fun ⟨⟨π, _⟩, hres⟩ =>
-          ⟨π, fun x => congrArg (fun g : A ↪ B => (g x).val) hres⟩
-        invFun := fun ⟨π, hπ⟩ =>
-          ⟨⟨π, fun x hx =>
-            have hfx : π x = (f ⟨x, hx⟩).val := hπ ⟨x, hx⟩
-            hfx.symm ▸ (f ⟨x, hx⟩).property⟩,
-            by ext x; exact hπ x⟩
-        left_inv := fun ⟨⟨_, _⟩, _⟩ => rfl
-        right_inv := fun ⟨_, _⟩ => rfl }
-  have htot : Fintype.card P = ∑ f : A ↪ B, Fintype.card {π : P // restrict π = f} := by
-    rw [← Fintype.card_sigma]
-    exact Fintype.card_congr
-      { toFun := fun π => ⟨restrict π, ⟨π, rfl⟩⟩
-        invFun := fun p => p.2.val
-        left_inv := fun _ => rfl
-        right_inv := fun ⟨f, ⟨π, h⟩⟩ => by subst h; rfl }
-  rw [(Fintype.card_subtype (fun π : Equiv.Perm α => ∀ x ∈ A, π x ∈ B)).symm, htot]
-  simp only [hfib, sum_const, card_univ, Fintype.card_embedding_eq, Fintype.card_coe, smul_eq_mul]
-
-/-- Exact cardinality of the Boolean Hamming ball of radius `k₀` in `{0, 1}^m`. -/
-private lemma card_hammingBall_bool {m : ℕ} (k₀ : ℕ) (c : Fin m → Bool) :
-    #{b : Fin m → Bool | #{e : Fin m | b e ≠ c e} ≤ k₀} =
-      ∑ j ∈ range (k₀ + 1), m.choose j := by
-  have hpart := Finset.sum_card_fiberwise_eq_card_filter
-    (univ.filter fun b : Fin m → Bool => #{e : Fin m | b e ≠ c e} ≤ k₀) (range (k₀ + 1))
-    (fun b => #{e : Fin m | b e ≠ c e})
-  have hfilt : (univ.filter fun b : Fin m → Bool => #{e : Fin m | b e ≠ c e} ≤ k₀).filter
-      (fun b => #{e : Fin m | b e ≠ c e} ∈ range (k₀ + 1)) =
-      univ.filter fun b : Fin m → Bool => #{e : Fin m | b e ≠ c e} ≤ k₀ := by
-    ext b; simp only [mem_filter, mem_univ, true_and, mem_range, and_iff_left_iff_imp]; omega
-  rw [hfilt] at hpart
-  rw [← hpart]
-  refine sum_congr rfl fun j hj => ?_
-  have hjk : j ≤ k₀ := Nat.lt_succ_iff.1 (mem_range.1 hj)
-  have hbij : #{b ∈ univ.filter (fun b : Fin m → Bool => #{e : Fin m | b e ≠ c e} ≤ k₀) |
-      #{e : Fin m | b e ≠ c e} = j} = #(powersetCard j (univ : Finset (Fin m))) := by
-    refine Finset.card_bij (fun b _ => univ.filter fun e : Fin m => b e ≠ c e)
-      (fun b hb => mem_powersetCard.2 ⟨subset_univ _, (mem_filter.1 hb).2⟩)
-      (fun b₁ _ b₂ _ heq => funext fun e => by
-        have hm := Finset.ext_iff.1 heq e
-        simp only [mem_filter, mem_univ, true_and] at hm
-        cases h1 : b₁ e <;> cases h2 : b₂ e <;> cases h3 : c e <;> simp_all)
-      (fun S hS => by
-        have hset : (univ.filter fun e : Fin m => (if e ∈ S then !c e else c e) ≠ c e) = S := by
-          ext e; by_cases he : e ∈ S <;> simp [he]
-        exact ⟨fun e => if e ∈ S then !c e else c e,
-          by simp only [mem_filter, mem_univ, hset, (mem_powersetCard.1 hS).2, hjk, and_self],
-          hset⟩)
-  rw [hbij, card_powersetCard, card_univ, Fintype.card_fin]
-
-/-- Pure-`ℕ` binomial tail bound for `H₂(1 / 10)` via `(1 + 9)^m = 10^m`. -/
-private lemma sum_choose_mul_nine_pow_le {m k₀ : ℕ} (hk : k₀ ≤ m) :
-    (∑ j ∈ range (k₀ + 1), m.choose j) * 9 ^ (m - k₀) ≤ 10 ^ m := by
-  rw [Finset.sum_mul]
-  calc ∑ j ∈ range (k₀ + 1), m.choose j * 9 ^ (m - k₀)
-      ≤ ∑ j ∈ range (k₀ + 1), 1 ^ j * 9 ^ (m - j) * m.choose j := by
-        refine sum_le_sum fun j hj => ?_
-        have hjk : j ≤ k₀ := Nat.lt_succ_iff.1 (mem_range.1 hj)
-        rw [one_pow, one_mul, mul_comm (9 ^ (m - j))]
-        exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (by omega))
-    _ ≤ ∑ j ∈ range (m + 1), 1 ^ j * 9 ^ (m - j) * m.choose j :=
-        sum_le_sum_of_subset (range_mono (by omega))
-    _ = (1 + 9) ^ m := (add_pow 1 9 m).symm
-    _ = 10 ^ m := by norm_num
-
 /-- Pure-`ℕ` strict inequality `2 ^ n * 10 ^ m < 2 ^ m * 9 ^ (m - k₀)` when `3 * n ≤ m` and
 `10 * k₀ ≤ m`. -/
 private lemma two_pow_mul_ten_pow_lt {m n k₀ : ℕ} (hm0 : 0 < m) (hmn : 3 * n ≤ m)
@@ -783,26 +585,43 @@ private lemma two_pow_mul_ten_pow_lt {m n k₀ : ℕ} (hm0 : 0 < m) (hmn : 3 * n
     _ = 2 ^ m * 9 ^ (m - k₀) := by
         rw [← mul_assoc, ← pow_add, Nat.add_sub_of_le (by omega)]
 
-/-- Pure-`ℕ` existence of a `(1 / 10)`-far right-hand side `b : Fin m → Bool` when `3 * n ≤ m`. -/
+/-- Existence of a `(1 / 10)`-far right-hand side `b : Fin m → Bool` when `3 * n ≤ m`. -/
 private lemma exists_far_rhs {m n : ℕ} (hm0 : 0 < m) (hmn : 3 * n ≤ m)
     (H : Fin m → Finset (Fin n)) :
     ∃ b : Fin m → Bool, ∀ x : Fin n → Bool, m ≤ 10 * #{e : Fin m | b e ≠ parityOn (H e) x} := by
   let k₀ := (m - 1) / 10
   let Bad : Finset (Fin m → Bool) := univ.filter fun b =>
     ∃ x : Fin n → Bool, #{e : Fin m | b e ≠ parityOn (H e) x} ≤ k₀
+  have hball (c : Fin m → Bool) :
+      #{b : Fin m → Bool | #{e : Fin m | b e ≠ c e} ≤ k₀} =
+        ∑ j ∈ range (k₀ + 1), m.choose j := by
+    have heq : (univ.filter fun b : Fin m → Bool => #{e : Fin m | b e ≠ c e} ≤ k₀) =
+        univ.filter fun b : Fin m → Bool => hammingDist c b ≤ k₀ := by
+      ext b
+      simp only [mem_filter, mem_univ, true_and, hammingDist, ne_comm]
+    rw [heq, Cslib.Code.card_filter_hammingDist_le_eq_sum]
+    refine sum_congr rfl fun j _ => ?_
+    simpa [Fintype.card_fin] using
+      Cslib.Code.card_filter_hammingDist_eq_choose_mul_pow (q := 2) (fun _ => Fintype.card_bool) c j
   have hBad_le : #Bad ≤ ∑ x : Fin n → Bool,
       #{b : Fin m → Bool | #{e : Fin m | b e ≠ parityOn (H e) x} ≤ k₀} :=
     (card_le_card fun b hb => by
       obtain ⟨x, hx⟩ := (mem_filter.1 hb).2
       exact mem_biUnion.2 ⟨x, mem_univ x, mem_filter.2 ⟨mem_univ b, hx⟩⟩).trans card_biUnion_le
+  have hsum9 : (∑ j ∈ range (k₀ + 1), m.choose j) * 9 ^ (m - k₀) ≤ 10 ^ m := by
+    refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < 9 ^ k₀)
+    calc 9 ^ k₀ * ((∑ j ∈ range (k₀ + 1), m.choose j) * 9 ^ (m - k₀))
+        = (∑ j ∈ range (k₀ + 1), m.choose j) * 9 ^ m := by
+            rw [mul_left_comm, ← pow_add, Nat.add_sub_of_le (by omega)]
+      _ ≤ 9 ^ k₀ * 10 ^ m := by simpa using Cslib.sum_range_choose_mul_pow_le 9 m k₀
   have hmul : #Bad * 9 ^ (m - k₀) < 2 ^ m * 9 ^ (m - k₀) := by
     calc #Bad * 9 ^ (m - k₀)
         ≤ (2 ^ n * ∑ j ∈ range (k₀ + 1), m.choose j) * 9 ^ (m - k₀) := by
           refine Nat.mul_le_mul_right _ (hBad_le.trans ?_)
-          simp only [card_hammingBall_bool, sum_const, card_univ, Fintype.card_fun,
+          simp only [hball, sum_const, card_univ, Fintype.card_fun,
             Fintype.card_fin, Fintype.card_bool, smul_eq_mul, le_refl]
       _ = 2 ^ n * ((∑ j ∈ range (k₀ + 1), m.choose j) * 9 ^ (m - k₀)) := by ring
-      _ ≤ 2 ^ n * 10 ^ m := Nat.mul_le_mul_left _ (sum_choose_mul_nine_pow_le (by omega))
+      _ ≤ 2 ^ n * 10 ^ m := Nat.mul_le_mul_left _ hsum9
       _ < 2 ^ m * 9 ^ (m - k₀) := two_pow_mul_ten_pow_lt hm0 hmn (by omega)
   have hBad_lt : #Bad < Fintype.card (Fin m → Bool) := by
     simpa only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] using
@@ -873,7 +692,8 @@ private lemma card_config_pair_collision {n : ℕ} (u₁ u₂ : Fin (12 * n)) (h
   have hj_card : ∀ j : Fin n,
       #{π : Equiv.Perm (Fin (12 * n)) | π u₁ ∈ configBucket j ∧ π u₂ ∈ configBucket j} =
         132 * (12 * n - 2).factorial := fun j => by
-    have hperm := card_perm_mapsTo ({u₁, u₂} : Finset (Fin (12 * n))) (configBucket j)
+    have hperm := Equiv.Perm.card_filter_forall_mem_eq
+      ({u₁, u₂} : Finset (Fin (12 * n))) (configBucket j)
     rw [card_configBucket j, card_pair hne, Fintype.card_fin] at hperm
     change _ = (12).descFactorial 2 * (12 * n - 2).factorial
     convert hperm using 2
@@ -892,37 +712,28 @@ private lemma card_badDegen_bound {n : ℕ} (hn : 2 ^ 41 ≤ n) :
     have h3 : #{q : Fin 3 × Fin 3 | q.1 < q.2} = 3 := by decide
     have heq : pairs = (univ : Finset (Fin (4 * n))) ×ˢ
         (univ.filter fun q : Fin 3 × Fin 3 => q.1 < q.2) := by
-      ext ⟨e, q⟩; simp [pairs]
-    rw [heq, card_product, card_univ, Fintype.card_fin, h3]; ring
-  have hdeg_le : ∀ π : Equiv.Perm (Fin (12 * n)),
+      ext ⟨e, q⟩
+      simp [pairs]
+    rw [heq, card_product, card_univ, Fintype.card_fin, h3]
+    ring
+  have hdeg_le (π : Equiv.Perm (Fin (12 * n))) :
       #{e : Fin (4 * n) | #(configRawH π e) < 3} ≤
         #{p ∈ pairs | configVert (π (configSlot p.1 p.2.1)) =
           configVert (π (configSlot p.1 p.2.2))} := by
-    intro π
-    have hlt3 : ∀ e ∈ univ.filter (fun e : Fin (4 * n) => #(configRawH π e) < 3),
-        ∃ q : Fin 3 × Fin 3, q.1 < q.2 ∧
-          configVert (π (configSlot e q.1)) = configVert (π (configSlot e q.2)) := by
-      intro e he
-      have hcard := (mem_filter.1 he).2
-      by_contra hno; push Not at hno
-      have hinj : Function.Injective fun t : Fin 3 => configVert (π (configSlot e t)) := by
-        intro t₁ t₂ ht; by_contra hne
-        rcases lt_or_gt_of_ne hne with h1 | h1
-        · exact hno (t₁, t₂) h1 ht
-        · exact hno (t₂, t₁) h1 ht.symm
-      have hc3 : #(configRawH π e) = 3 := by
-        rw [configRawH, card_image_of_injective _ hinj, card_univ, Fintype.card_fin]
-      omega
-    choose q hq using hlt3
-    refine card_le_card_of_injOn (fun e => if h : e ∈ univ.filter
-        (fun e : Fin (4 * n) => #(configRawH π e) < 3) then (e, q e h) else (e, (0, 0)))
-      (fun e he => by
-        have he' : e ∈ univ.filter (fun e : Fin (4 * n) => #(configRawH π e) < 3) := mem_coe.1 he
-        simp [he', pairs, hq e he'])
-      (fun e₁ h1 e₂ h2 heq => by
-        have h1' : e₁ ∈ univ.filter (fun e : Fin (4 * n) => #(configRawH π e) < 3) := mem_coe.1 h1
-        have h2' : e₂ ∈ univ.filter (fun e : Fin (4 * n) => #(configRawH π e) < 3) := mem_coe.1 h2
-        simp only [h1', h2', ↓reduceDIte, Prod.mk.injEq] at heq; exact heq.1)
+    refine (card_le_card fun e he => ?_).trans (card_image_le (f := Prod.fst))
+    rw [mem_image]
+    have hcard := (mem_filter.1 he).2
+    by_contra hno
+    push Not at hno
+    have hinj : Function.Injective fun t : Fin 3 => configVert (π (configSlot e t)) := by
+      intro t₁ t₂ ht
+      by_contra hne
+      rcases lt_or_gt_of_ne hne with h1 | h1
+      · exact hno (e, (t₁, t₂)) (mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, h1⟩, ht⟩) rfl
+      · exact hno (e, (t₂, t₁)) (mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, h1⟩, ht.symm⟩) rfl
+    have hc3 : #(configRawH π e) = 3 := by
+      rw [configRawH, card_image_of_injective _ hinj, card_univ, Fintype.card_fin]
+    omega
   have h48 : 48 * #BadDegen ≤ 12 * n * (132 * n * (12 * n - 2).factorial) := by
     calc 48 * #BadDegen = ∑ _ ∈ BadDegen, 48 := by simp [mul_comm]
       _ ≤ ∑ π ∈ BadDegen, #{e : Fin (4 * n) | #(configRawH π e) < 3} :=
@@ -935,17 +746,18 @@ private lemma card_badDegen_bound {n : ℕ} (hn : 2 ^ 41 ≤ n) :
           sum_le_sum fun π _ => by simpa only [card_filter] using hdeg_le π
       _ = ∑ p ∈ pairs, #{π : Equiv.Perm (Fin (12 * n)) |
             configVert (π (configSlot p.1 p.2.1)) = configVert (π (configSlot p.1 p.2.2))} := by
-          rw [sum_comm]; simp only [card_filter]
+          rw [sum_comm]
+          simp only [card_filter]
       _ = 12 * n * (132 * n * (12 * n - 2).factorial) := by
           rw [sum_congr rfl fun p hp => card_config_pair_collision _ _ fun h =>
             (mem_filter.1 hp).2.ne (Prod.mk.inj (configSlot_injective n
               (a₁ := (p.1, p.2.1)) (a₂ := (p.1, p.2.2)) h)).2,
             sum_const, hpairs_card, smul_eq_mul]
   have hfact2 : (12 * n).factorial = 12 * n * (12 * n - 1) * (12 * n - 2).factorial := by
-    have h1 : 12 * n = (12 * n - 1) + 1 := by omega
-    have h2 : 12 * n - 1 = (12 * n - 2) + 1 := by omega
-    conv_lhs => rw [h1, Nat.factorial_succ, h2, Nat.factorial_succ]
-    rw [← h2, ← h1]; ring
+    have := Nat.factorial_mul_descFactorial (n := 12 * n) (k := 2) (by omega)
+    simp only [Nat.descFactorial_succ, Nat.descFactorial_zero, Nat.sub_zero, mul_one] at this
+    rw [← this]
+    ring
   refine Nat.lt_of_mul_lt_mul_left (a := 12 * (12 * n - 1)) ?_
   calc 12 * (12 * n - 1) * (4 * #BadDegen) = (12 * n - 1) * (48 * #BadDegen) := by ring
     _ ≤ (12 * n - 1) * (12 * n * (132 * n * (12 * n - 2).factorial)) :=
@@ -1003,7 +815,7 @@ private lemma card_badExp_cover_bound {n s t : ℕ} (htn : t ≤ n) (ht_ge : 4 *
           rw [Finset.card_biUnion fun j₁ _ j₂ _ hne => Finset.disjoint_left.2 fun u h1 h2 =>
             hne ((mem_filter.1 h1).2.symm.trans (mem_filter.1 h2).2)]
           simp only [card_configBucket, sum_const, (mem_powersetCard.1 hT).2, smul_eq_mul, mul_comm]
-        have hperm := card_perm_mapsTo
+        have hperm := Equiv.Perm.card_filter_forall_mem_eq
           ((S ×ˢ (univ : Finset (Fin 3))).image (Function.uncurry configSlot))
           (T.biUnion configBucket)
         rw [hAcard, hBcard, Fintype.card_fin] at hperm
@@ -1016,22 +828,19 @@ private lemma card_badExp_cover_bound {n s t : ℕ} (htn : t ≤ n) (ht_ge : 4 *
 /-- Lower bound `(11 * n) ^ (3 * s) * (12 * n - 3 * s)! ≤ (12 * n)!` when `3 * s ≤ n`. -/
 private lemma eleven_pow_mul_factorial_le {n s : ℕ} (h3s : 3 * s ≤ n) :
     (11 * n) ^ (3 * s) * (12 * n - 3 * s).factorial ≤ (12 * n).factorial := by
-  have hle_desc : ∀ a b c : ℕ, b ≤ a → c ≤ b → (a - b) ^ c ≤ a.descFactorial c := by
-    intro a b c hba
+  have hle_desc : ∀ c : ℕ, c ≤ n → (11 * n) ^ c ≤ (12 * n).descFactorial c := by
+    intro c
     induction c with
     | zero => intro _; simp
     | succ c ih =>
-      intro hcb
-      rw [pow_succ, Nat.descFactorial_succ, mul_comm (a - c)]
+      intro hc
+      rw [pow_succ, Nat.descFactorial_succ, mul_comm (12 * n - c)]
       exact Nat.mul_le_mul (ih (by omega)) (by omega)
   calc (11 * n) ^ (3 * s) * (12 * n - 3 * s).factorial
       ≤ (12 * n).descFactorial (3 * s) * (12 * n - 3 * s).factorial :=
-        Nat.mul_le_mul_right _ (by
-          simpa only [show 12 * n - n = 11 * n by omega] using
-            hle_desc (12 * n) n (3 * s) (by omega) h3s)
+        Nat.mul_le_mul_right _ (hle_desc (3 * s) h3s)
     _ = (12 * n).factorial := by
-        rw [Nat.descFactorial_eq_factorial_mul_choose, mul_comm (3 * s).factorial,
-          Nat.choose_mul_factorial_mul_factorial (by omega)]
+        rw [mul_comm, Nat.factorial_mul_descFactorial (by omega)]
 
 /-- Numeric fourth-power inequality eliminating the configuration-model exponential constants. -/
 private lemma badExp_const_ineq {s t : ℕ} (hs1 : 1 ≤ s) (hst : s ≤ t) (h4t : 4 * t ≤ 7 * s - 1) :
@@ -1103,8 +912,8 @@ private lemma card_badExp_bound {n s : ℕ} (hs1 : 1 ≤ s) (hsr : s ≤ n / 2 ^
     calc m * s ^ s * t ^ t * (11 * n) ^ (3 * s)
         ≤ m * (3 ^ s * s.factorial) * (3 ^ t * t.factorial) * (11 * n) ^ (3 * s) := by
           gcongr
-          · exact pow_self_le_three_pow_mul_factorial s
-          · exact pow_self_le_three_pow_mul_factorial t
+          · exact Nat.pow_self_le_three_pow_mul_factorial s
+          · exact Nat.pow_self_le_three_pow_mul_factorial t
       _ ≤ 3 ^ (s + t) * (((4 * n).choose s * s.factorial) * (n.choose t * t.factorial) *
             (12 * t).descFactorial (3 * s) *
             ((11 * n) ^ (3 * s) * (12 * n - 3 * s).factorial)) := by
@@ -1226,34 +1035,23 @@ private lemma exists_good_config_perm {n : ℕ} (hn : 2 ^ 41 ≤ n) :
 
 /-- Each vertex in the configuration-model hypergraph `configRawH π` has degree at most `12` in
 any injective sub-family of hyperedges. -/
-private lemma card_config_degree_le {n m : ℕ} (_hn : 0 < n) (π : Equiv.Perm (Fin (12 * n)))
+private lemma card_config_degree_le {n m : ℕ} (π : Equiv.Perm (Fin (12 * n)))
     (emb : Fin m → Fin (4 * n)) (hemb_inj : Function.Injective emb) (j : Fin n) :
     #{i : Fin m | j ∈ configRawH π (emb i)} ≤ 12 := by
-  classical
-  have hhit : ∀ i ∈ univ.filter (fun i : Fin m => j ∈ configRawH π (emb i)),
-      ∃ u ∈ configBucket (n := n) j, (π.symm u).val / 3 = (emb i).val := by
-    intro i hi
-    obtain ⟨t, _, ht⟩ := mem_image.1 (mem_filter.1 hi).2
-    refine ⟨π (configSlot (emb i) t), mem_filter.2 ⟨mem_univ _, ht⟩, ?_⟩
-    rw [Equiv.symm_apply_apply]
-    simp only [configSlot]
-    omega
-  choose u hu using hhit
-  rw [← card_configBucket (n := n) j]
-  refine Finset.card_le_card_of_injOn
-    (fun i => if h : i ∈ univ.filter (fun i : Fin m => j ∈ configRawH π (emb i)) then u i h
-      else ⟨0, by omega⟩) ?_ ?_
-  · intro i hi
-    have hi' : i ∈ univ.filter (fun i : Fin m => j ∈ configRawH π (emb i)) := mem_coe.1 hi
-    simp only [hi', ↓reduceDIte, mem_coe]
-    exact (hu i hi').1
-  · intro i₁ h1 i₂ h2 heq
-    have h1' : i₁ ∈ univ.filter (fun i : Fin m => j ∈ configRawH π (emb i)) := mem_coe.1 h1
-    have h2' : i₂ ∈ univ.filter (fun i : Fin m => j ∈ configRawH π (emb i)) := mem_coe.1 h2
-    simp only [h1', h2', ↓reduceDIte] at heq
-    have he1 := (hu i₁ h1').2
-    rw [heq] at he1
-    exact hemb_inj (Fin.ext (he1.symm.trans (hu i₂ h2').2))
+  let slotEdge : Fin (12 * n) → Fin (4 * n) := fun u =>
+    ⟨(π.symm u).val / 3, Nat.div_lt_of_lt_mul (by have := (π.symm u).isLt; omega)⟩
+  calc #{i : Fin m | j ∈ configRawH π (emb i)}
+      = #((univ.filter fun i : Fin m => j ∈ configRawH π (emb i)).image emb) :=
+        (card_image_of_injective _ hemb_inj).symm
+    _ ≤ #((configBucket (n := n) j).image slotEdge) := by
+        refine card_le_card fun e he => ?_
+        obtain ⟨i, hi, rfl⟩ := mem_image.1 he
+        obtain ⟨t, _, ht⟩ := mem_image.1 (mem_filter.1 hi).2
+        refine mem_image.2 ⟨π (configSlot (emb i) t), mem_filter.2 ⟨mem_univ _, ht⟩, Fin.ext ?_⟩
+        simp only [slotEdge, Equiv.symm_apply_apply, configSlot]
+        omega
+    _ ≤ #(configBucket (n := n) j) := card_image_le
+    _ = 12 := card_configBucket j
 
 /-- **Pure-`ℕ` existence of `12`-bounded-degree `(n / 2 ^ 40, 7 / 4)` expanders and `(1 / 10)`-far
 unsatisfiable `3-LIN₂` / `(1 / 40)`-far exact `3-CNF`** (`n ≥ 2 ^ 41`). -/
@@ -1291,7 +1089,7 @@ theorem exists_boundedDegree_expander_unsat {n : ℕ} (hn : 2 ^ 41 ≤ n) :
   let H : Fin m → Finset (Fin n) := fun i => configRawH π (emb i)
   have hH3 : ∀ i : Fin m, #(H i) = 3 := fun i => (mem_filter.1 (equiv i).property).2
   have hHdeg : ∀ j : Fin n, #{i : Fin m | j ∈ H i} ≤ 12 :=
-    fun j => card_config_degree_le (by omega) π emb hemb_inj j
+    fun j => card_config_degree_le π emb hemb_inj j
   have hHexp : IsSevenFourthsExpander H (n / 2 ^ 40) 12 := by
     refine ⟨hH3, hHdeg, fun S hSne hSr => ?_⟩
     have himg_card : #(S.image emb) = #S := card_image_of_injective S hemb_inj
@@ -1317,52 +1115,7 @@ theorem exists_boundedDegree_expander_unsat {n : ℕ} (hn : 2 ^ 41 ≤ n) :
   have h2 := hunsat x
   omega
 
-/-! ### 5. Unconditional `Ω(n)` adaptive two-sided lower bounds for `3-LIN₂` and `3-CNF` -/
-
-private lemma getElem_flatMap_of_length_eq {α β : Type*} (l : List α) (f : α → List β) (k : ℕ)
-    (hk : 0 < k) (hlen : ∀ a ∈ l, (f a).length = k) :
-    ∀ (i : ℕ) (hi : i < (l.flatMap f).length),
-      (l.flatMap f)[i] =
-        (f (l[i / k]'(by
-          have hl : (l.flatMap f).length = l.length * k := by
-            rw [List.length_flatMap]
-            have hm : l.map (fun a => (f a).length) = List.replicate l.length k := by
-              refine List.ext_getElem (by simp) fun j hj _ => ?_
-              simp only [List.getElem_map, List.getElem_replicate]
-              exact hlen _ (List.getElem_mem _)
-            rw [hm, List.sum_replicate, smul_eq_mul]
-          rw [hl, mul_comm] at hi
-          exact Nat.div_lt_of_lt_mul hi)))[i % k]'(by
-            rw [hlen _ (List.getElem_mem _)]
-            exact Nat.mod_lt i hk) := by
-  induction l with
-  | nil => intro i hi; simp at hi
-  | cons a rest ih =>
-    intro i hi
-    have ha : (f a).length = k := hlen a List.mem_cons_self
-    have hrest : ∀ x ∈ rest, (f x).length = k := fun x hx => hlen x (List.mem_cons_of_mem _ hx)
-    simp only [List.flatMap_cons]
-    by_cases hilt : i < k
-    · rw [List.getElem_append_left (by omega)]
-      have hd : i / k = 0 := Nat.div_eq_of_lt hilt
-      have hm : i % k = i := Nat.mod_eq_of_lt hilt
-      simp only [hd, hm, List.getElem_cons_zero]
-    · rw [List.getElem_append_right (by omega)]
-      have hi' : i - k < (rest.flatMap f).length := by
-        simp only [List.flatMap_cons, List.length_append, ha] at hi
-        omega
-      have hd : i / k = (i - k) / k + 1 := by
-        have := Nat.div_add_mod i k
-        have hsub : i = (i - k) + k := by omega
-        conv_lhs => rw [hsub]
-        exact Nat.add_div_right (i - k) hk
-      have hm : (i - k) % k = i % k := by
-        have hsub : i = (i - k) + k := by omega
-        conv_rhs => rw [hsub]
-        exact (Nat.add_mod_right (i - k) k).symm
-      have hih := ih hrest (i - k) hi'
-      simp only [ha, hd, List.getElem_cons_succ, ← hm]
-      exact hih
+/-! ### 5. Unconditional `Ω(n)` adaptive two-sided lower-bound stages for `3-LIN₂` and `3-CNF` -/
 
 private lemma far_shift {m n : ℕ} {H : Fin m → Finset (Fin n)} {b : Fin m → Bool}
     (hb : ∀ x : Fin n → Bool, m ≤ 10 * #{e : Fin m | b e ≠ parityOn (H e) x})
@@ -1417,45 +1170,54 @@ private lemma xorCNF_getElem_eq_of_eq {m n : ℕ} {H : Fin m → Finset (Fin n)}
     (hi1 : i < (Logic.PL.xorCNF H c₁).length) (hi2 : i < (Logic.PL.xorCNF H c₂).length)
     (hi4 : i < 4 * m) (heq : c₁ ⟨i / 4, by omega⟩ = c₂ ⟨i / 4, by omega⟩) :
     (Logic.PL.xorCNF H c₁)[i] = (Logic.PL.xorCNF H c₂)[i] := by
-  have hlen (c : Fin m → Bool) :
-      ∀ e ∈ List.finRange m, (Logic.PL.CNF.parityOnEq (H e) (c e)).length = 4 :=
-    fun e _ => length_parityOnEq_three (hH3 e) (c e)
-  have hg1 := getElem_flatMap_of_length_eq (List.finRange m)
-    (fun e => Logic.PL.CNF.parityOnEq (H e) (c₁ e)) 4 (by decide) (hlen c₁) i hi1
-  have hg2 := getElem_flatMap_of_length_eq (List.finRange m)
-    (fun e => Logic.PL.CNF.parityOnEq (H e) (c₂ e)) 4 (by decide) (hlen c₂) i hi2
-  simp only [List.getElem_finRange] at hg1 hg2
-  change (Logic.PL.xorCNF H c₁)[i] = _
-  rw [show (Logic.PL.xorCNF H c₁)[i] =
-      (Logic.PL.CNF.parityOnEq (H ⟨i / 4, by omega⟩) (c₁ ⟨i / 4, by omega⟩))[i % 4]'(by
-        rw [length_parityOnEq_three (hH3 _)]
-        exact Nat.mod_lt _ (by decide)) from hg1]
-  rw [show (Logic.PL.xorCNF H c₂)[i] =
-      (Logic.PL.CNF.parityOnEq (H ⟨i / 4, by omega⟩) (c₂ ⟨i / 4, by omega⟩))[i % 4]'(by
-        rw [length_parityOnEq_three (hH3 _)]
-        exact Nat.mod_lt _ (by decide)) from hg2]
+  have hget (c : Fin m → Bool) (hi : i < (Logic.PL.xorCNF H c).length) :
+      (Logic.PL.xorCNF H c)[i] =
+        (Logic.PL.CNF.parityOnEq (H ⟨i / 4, by omega⟩) (c ⟨i / 4, by omega⟩))[i % 4]'(by
+          rw [length_parityOnEq_three (hH3 _)]; exact Nat.mod_lt _ (by decide)) := by
+    have hq : i / 4 < (List.finRange m).length := by simp; omega
+    have hpref : (((List.finRange m).take (i / 4)).flatMap
+        (fun e => Logic.PL.CNF.parityOnEq (H e) (c e))).length = 4 * (i / 4) := by
+      rw [List.length_flatMap_of_forall_length_eq (k := 4)
+        (fun e _ => length_parityOnEq_three (hH3 e) (c e)), List.length_take_of_le (by simp; omega)]
+      ring
+    have hidx : (((List.finRange m).take (i / 4)).flatMap
+        (fun e => Logic.PL.CNF.parityOnEq (H e) (c e))).length + i % 4 = i := by omega
+    have hg := List.getElem_flatMap_prefix_add (List.finRange m)
+      (fun e => Logic.PL.CNF.parityOnEq (H e) (c e)) hq
+      (j := i % 4) (by rw [length_parityOnEq_three (hH3 _)]; exact Nat.mod_lt _ (by decide))
+    simp only [List.getElem_finRange, Fin.cast_mk] at hg
+    simpa only [Logic.PL.xorCNF, hidx] using hg
+  rw [hget c₁ hi1, hget c₂ hi2]
   simp only [heq]
 
-/-- **Unconditional `Ω(n)` adaptive two-sided lower bound for bounded-degree `3-LIN₂` (`E3LIN₂`)**
-[BogdanovObataTrevisan2002]: polymorphic over any strictly ordered commutative ring `K`.
-Given any `12`-bounded-degree `(n / 2 ^ 40, 7 / 4)` expander `H` with a `(1 / 10)`-far RHS `b`,
-every weighted family of `DecisionTree (Fin m) Bool` queries of depth `≤ d` achieving
-two-sided error `≤ 1 / 3` (`≥ 2 / 3` completeness, `≤ 1 / 3` soundness) on `H` satisfies
-`n < 2 ^ 40 * (d + 1)`. -/
+/-- **Unconditional `Ω(n)` adaptive two-sided lower-bound stage for bounded-degree `3-LIN₂`
+(`E3LIN₂`)** (intermediate step after [BogdanovObataTrevisan2002], unregistered pending
+primary-source verification and the `3-Colorability` gadget reduction in `#13442`): polymorphic
+over any strictly ordered commutative ring `K`. For every `n ≥ 2 ^ 41`, there exists a
+`12`-bounded-degree `(n / 2 ^ 40, 7 / 4)` expander `H` with `3 * n ≤ m ≤ 4 * n` equations and a
+`(1 / 10)`-far RHS `b` such that every weighted family of `DecisionTree (Fin m) Bool` testers of
+depth `≤ d` achieving two-sided error `≤ 1 / 3` (`≥ 2 / 3` completeness, `≤ 1 / 3` soundness) on
+`H` satisfies the sharp lower bound `n < 2 ^ 40 * d` (equivalently `n / 2 ^ 40 < d`). -/
 theorem bot_threeLin_adaptive_lower {K : Type*} [CommRing K] [LinearOrder K]
-    [IsStrictOrderedRing K] {n d m : ℕ} (H : Fin m → Finset (Fin n)) (b : Fin m → Bool)
-    (hH : IsSevenFourthsExpander H (n / 2 ^ 40) 12)
-    (hb : ∀ x : Fin n → Bool, m ≤ 10 * #{e : Fin m | b e ≠ parityOn (H e) x})
-    {S : Type*} (supp : Finset S) (w : S → K) (t : S → DecisionTree (Fin m) Bool)
-    (hd : ∀ s ∈ supp, (t s).depth ≤ d)
-    (hcomp : ∀ c : Fin m → Bool, (∃ x, ∀ e, parityOn (H e) x = c e) →
-      (2 : K) ≤ 3 * ∑ s ∈ supp, if (t s).eval c = true then w s else 0)
-    (hsound : ∀ c : Fin m → Bool, (∀ x, m ≤ 10 * #{e : Fin m | c e ≠ parityOn (H e) x}) →
-      3 * (∑ s ∈ supp, if (t s).eval c = true then w s else 0) ≤ 1) :
-    n < 2 ^ 40 * (d + 1) := by
+    [IsStrictOrderedRing K] {n : ℕ} (hn : 2 ^ 41 ≤ n) :
+    ∃ (m : ℕ) (H : Fin m → Finset (Fin n)) (b : Fin m → Bool),
+      3 * n ≤ m ∧ m ≤ 4 * n ∧
+      IsSevenFourthsExpander H (n / 2 ^ 40) 12 ∧
+      (∀ x : Fin n → Bool, m ≤ 10 * #{e : Fin m | b e ≠ parityOn (H e) x}) ∧
+      ∀ (d : ℕ) {S : Type*} (supp : Finset S) (w : S → K) (t : S → DecisionTree (Fin m) Bool),
+        (∀ s ∈ supp, (t s).depth ≤ d) →
+        (∀ c : Fin m → Bool, (∃ x, ∀ e, parityOn (H e) x = c e) →
+          (2 : K) ≤ 3 * ∑ s ∈ supp, if (t s).eval c = true then w s else 0) →
+        (∀ c : Fin m → Bool, (∀ x, m ≤ 10 * #{e : Fin m | c e ≠ parityOn (H e) x}) →
+          3 * (∑ s ∈ supp, if (t s).eval c = true then w s else 0) ≤ 1) →
+        n < 2 ^ 40 * d := by
+  obtain ⟨m, H, b, hm_lo, hm_hi, hH, _, hb, _, _, _, _⟩ :=
+    exists_boundedDegree_expander_unsat hn
+  refine ⟨m, H, b, hm_lo, hm_hi, hH, hb, fun d S supp w t hd hcomp hsound => ?_⟩
   by_contra hge
   push Not at hge
-  have hdr : d ≤ n / 2 ^ 40 := by omega
+  have hdr : d ≤ n / 2 ^ 40 :=
+    (Nat.le_div_iff_mul_le (by positivity)).2 (by rw [mul_comm]; exact hge)
   have hhalf := isStrictHalfExpander_of_sevenFourths hH
   exact orderedRing_two_thirds_contradiction supp w
     (fun s z => (t s).eval (fun e => parityOn (H e) z))
@@ -1465,14 +1227,17 @@ theorem bot_threeLin_adaptive_lower {K : Type*} [CommRing K] [LinearOrder K]
     (fun z => hcomp _ ⟨z, fun _ => rfl⟩)
     (fun z => hsound _ (far_shift hb z))
 
-/-- **Unconditional `Ω(n)` adaptive two-sided lower bound for bounded-degree exact `3-CNF`**
-[BogdanovObataTrevisan2002]: polymorphic over any strictly ordered commutative ring `K`.
-For every `n ≥ 2 ^ 41`, there exists an explicit `48`-bounded-degree exact `3-CNF` formula
-`φ_far : Logic.PL.CNF (Fin n)` with **`12 * n ≤ φ_far.length ∧ φ_far.length ≤ 16 * n`**
-(ensuring `φ_far` is non-empty and YES/NO classes are strictly disjoint) that is `(1 / 40)`-far
-from satisfiable, such that no weighted family of `QueryDecisionTree` testers making at most
-`d_q ≤ n / 2 ^ 40` adaptive clause queries distinguishes satisfiable `3-CNF` formulas of the same
-clause count from `(1 / 40)`-far ones with two-sided error `≤ 1 / 3`. -/
+/-- **Unconditional `Ω(n)` adaptive two-sided lower-bound stage for bounded-degree exact `3-CNF`**
+(intermediate step after [BogdanovObataTrevisan2002], unregistered pending primary-source
+verification and the `3-Colorability` gadget reduction in `#13442`): polymorphic over any strictly
+ordered commutative ring `K`. For every `n ≥ 2 ^ 41`, there exists an explicit `48`-bounded-degree
+exact `3-CNF` formula `φ_far : Logic.PL.CNF (Fin n)` with
+**`12 * n ≤ φ_far.length ∧ φ_far.length ≤ 16 * n`** (ensuring `φ_far` is non-empty and YES/NO
+classes are strictly disjoint) that is `(1 / 40)`-far from satisfiable, such that no weighted
+family of `(PFunctor.monomial (Fin φ_far.length) (Fin 3 → Logic.PL.Literal (Fin n))).FreeM Bool`
+testers making at most `d_q ≤ n / 2 ^ 40` adaptive clause queries distinguishes satisfiable
+`3-CNF` formulas of the same clause count from `(1 / 40)`-far ones with two-sided error
+`≤ 1 / 3`. -/
 theorem bot_threeCNF_adaptive_lower {K : Type*} [CommRing K] [LinearOrder K]
     [IsStrictOrderedRing K] {n : ℕ} (hn : 2 ^ 41 ≤ n) :
     ∃ (φ_far : Logic.PL.CNF (Fin n)),
@@ -1481,11 +1246,12 @@ theorem bot_threeCNF_adaptive_lower {K : Type*} [CommRing K] [LinearOrder K]
       (∀ x : Fin n → Bool, φ_far.length ≤ 40 * φ_far.countUnsat x) ∧
       ∀ (d_q : ℕ), d_q ≤ n / 2 ^ 40 →
       ∀ {S : Type*} (supp : Finset S) (w : S → K)
-        (t : S → QueryDecisionTree (Fin φ_far.length) (Fin 3 → Logic.PL.Literal (Fin n)) Bool),
-        (∀ s ∈ supp, (t s).depth ≤ d_q) →
+        (t : S → (PFunctor.monomial (Fin φ_far.length)
+          (Fin 3 → Logic.PL.Literal (Fin n))).FreeM Bool),
+        (∀ s ∈ supp, ∀ O, (t s).countQueries O ≤ d_q) →
         ¬ ((∀ (ψ : Logic.PL.CNF (Fin n)) (hψlen : ψ.length = φ_far.length), ψ.Satisfiable →
               ∀ (hψ3 : ∀ c ∈ ψ, c.length = 3), (∀ j, ψ.occurrences j ≤ 48) →
-              (2 : K) ≤ 3 * ∑ s ∈ supp, if (t s).eval (fun i j =>
+              (2 : K) ≤ 3 * ∑ s ∈ supp, if (t s).eval (fun (i : Fin φ_far.length) (j : Fin 3) =>
                 (ψ[i.val]'(i.isLt.trans_eq hψlen.symm))[j.val]'(j.isLt.trans_eq
                   (hψ3 (ψ[i.val]'(i.isLt.trans_eq hψlen.symm))
                     (List.getElem_mem (i.isLt.trans_eq hψlen.symm))).symm))
@@ -1493,7 +1259,7 @@ theorem bot_threeCNF_adaptive_lower {K : Type*} [CommRing K] [LinearOrder K]
             (∀ (ψ : Logic.PL.CNF (Fin n)) (hψlen : ψ.length = φ_far.length)
               (hψ3 : ∀ c ∈ ψ, c.length = 3), (∀ j, ψ.occurrences j ≤ 48) →
               (∀ x, ψ.length ≤ 40 * ψ.countUnsat x) →
-              3 * (∑ s ∈ supp, if (t s).eval (fun i j =>
+              3 * (∑ s ∈ supp, if (t s).eval (fun (i : Fin φ_far.length) (j : Fin 3) =>
                 (ψ[i.val]'(i.isLt.trans_eq hψlen.symm))[j.val]'(j.isLt.trans_eq
                   (hψ3 (ψ[i.val]'(i.isLt.trans_eq hψlen.symm))
                     (List.getElem_mem (i.isLt.trans_eq hψlen.symm))).symm))
@@ -1532,16 +1298,15 @@ theorem bot_threeCNF_adaptive_lower {K : Type*} [CommRing K] [LinearOrder K]
   have hind (s : S) (hs : s ∈ supp) :
       #{z : Fin n → Bool | (t s).eval (oracle (fun e => parityOn (H e) z)) = true} =
       #{z : Fin n → Bool | (t s).eval (oracle (fun e => b e ^^ parityOn (H e) z)) = true} := by
-    have haux := queryTree_gauge_indistinguishable_aux hhalf b (w := 1)
+    have haux := freeM_gauge_indistinguishable_aux hhalf b (w := 1)
       (fun i : Fin (Logic.PL.xorCNF H b).length =>
         {⟨i.val / 4, by have := i.isLt.trans_eq hlen; omega⟩})
       (fun _ => by simp only [card_singleton, le_refl])
       (fun i c => oracle c i)
       (fun i c₁ c₂ h12 => horacle_local i c₁ c₂ (h12 _ (mem_singleton_self _)))
-      (t s) ∅ (fun _ => false)
-      (by
-        simp only [card_empty, zero_add, one_mul]
-        exact (hd s hs).trans hdq)
+      (t s) d_q ∅ (fun _ => false)
+      (by simp only [card_empty, zero_add, one_mul]; exact hdq)
+      (fun _ _ => hd s hs _) (fun _ _ => hd s hs _)
     simpa only [notMem_empty, false_implies, implies_true, true_and] using haux.symm
   exact orderedRing_two_thirds_contradiction supp w
     (fun s z => (t s).eval (oracle (fun e => parityOn (H e) z)))
