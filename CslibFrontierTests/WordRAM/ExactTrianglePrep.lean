@@ -17,7 +17,6 @@ import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Parameters
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationBounds
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationInput
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Readback
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.NumericBounds
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ResidueClasses
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WriteMatrices
 import CslibFrontier.Computability.WordRAM.Compile

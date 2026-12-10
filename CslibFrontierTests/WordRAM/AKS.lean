@@ -7,16 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Algorithms.WordRAM.AKS
 import CslibFrontier.Algorithms.WordRAM.AKS.Congruence
-import CslibFrontier.Algorithms.WordRAM.AKS.CongruenceLoop
-import CslibFrontier.Algorithms.WordRAM.AKS.GcdTotient
-import CslibFrontier.Algorithms.WordRAM.AKS.OrderSearch
-import CslibFrontier.Algorithms.WordRAM.AKS.PerfectPower
 import CslibFrontier.Algorithms.WordRAM.AKS.PolyArray
 import CslibFrontier.Algorithms.WordRAM.AKS.PolyMul
 import CslibFrontier.Algorithms.WordRAM.NatGcd
-import CslibFrontier.Computability.Complexity.Problems.Primes
-import CslibFrontier.Foundations.NumberTheory.AKS.IntegerVariant
 
 set_option linter.privateModule false
 /-! ## WordRAMAKS -/
