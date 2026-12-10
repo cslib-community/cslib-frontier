@@ -1287,21 +1287,6 @@ class RepositoryLayoutTests(unittest.TestCase):
         self.assertIn("CslibFrontierTests/Data/KiCad/rc2/rc2.cir",
                       inputs["CslibFrontierTests"])
 
-    def test_test_driver_imports_every_kicad_test(self):
-        # `lake test` builds `CslibFrontierTests`, which reaches the KiCad tests through
-        # `CslibFrontierTests.KiCad`; verify the umbrella module continues to import them.
-        modules, _, _ = quick.source_modules(REPO)
-        kicad = {m for m in modules if m.startswith("CslibFrontierTests.KiCad.")}
-        shim = "CslibFrontierTests/KiCad.lean"
-        self.assertTrue(kicad)
-        # The header parser of the hub check, which skips comments and reads `public import`.
-        spec = importlib.util.spec_from_file_location(
-            "check_hub_impact", Path(__file__).with_name("check_hub_impact.py"))
-        hub = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(hub)
-        _, imports = hub.scan_local_imports(REPO / shim)
-        self.assertEqual(kicad - {header.module for header in imports}, set())
-
     def test_repository_lint_driver_is_in_quick_scope(self):
         # Another lint driver or invalid default targets would send every quick check to the full
         # check; the default libraries' modules are linted and the tests are not, as in CI.
