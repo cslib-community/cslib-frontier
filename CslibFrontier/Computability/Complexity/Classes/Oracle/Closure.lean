@@ -185,7 +185,7 @@ theorem mem_NPWithOracle {L : Set α} :
   · rintro ⟨p, V, hV, hL⟩
     let W : Set (α × List Bool) := {x | x.2.length = p.eval (enc x.1).length ∧ V x = true}
     have hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length := fun _ hx => hx.1
-    refine ⟨W, (hasUniformWitnessLength_of_length_eq hlen).polyBalanced,
+    refine ⟨W, polyBalanced_of_length_eq hlen,
       ⟨_, hV.map_with (g := fun x b => decide (x.2.length = p.eval (enc x.1).length) && b)
         (by fun_prop), fun x => by simp [W]⟩, Set.ext fun a => ?_⟩
     rw [mem_image_fst_iff_of_length_eq hlen, hL]

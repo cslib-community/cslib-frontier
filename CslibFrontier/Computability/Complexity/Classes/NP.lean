@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
 # The class NP
@@ -27,8 +26,7 @@ instance–witness pairs whose witnesses are at most polynomially long in the en
 
 The witnesses can be taken to have length exactly `p (enc a).length` for a polynomial `p`
 (`Cslib.Complexity.mem_NP_iff_exists_length_eq`, by the self-delimiting padding of
-`Cslib.Complexity.PolyBalanced.exists_exact_length`; without the polynomial,
-`Cslib.Complexity.mem_NP_iff_hasUniformWitnessLength`). This normal form matters for reductions and
+`Cslib.Complexity.PolyBalanced.exists_exact_length`). This normal form matters for reductions and
 enumerations: the length of a witness is a function of the instance alone, and a reduction can
 compute where it ends. Equivalently (`Cslib.Complexity.mem_NP`), `A` has a polynomial-time verifier
 [Arora and Barak, Definition 2.1][AroraBarak09]: a polynomial `p` and a function
@@ -56,9 +54,8 @@ the certificate (`Cslib.Complexity.mem_NP_iff_exists_computableInTimeAndSpaceOfL
 
 ## Main results
 
-* `Cslib.Complexity.mem_NP_iff_exists_length_eq`,
-  `Cslib.Complexity.mem_NP_iff_hasUniformWitnessLength`: `NP` by witness sets in `P` whose
-  witnesses have exactly polynomial, or uniform polynomially bounded, length.
+* `Cslib.Complexity.mem_NP_iff_exists_length_eq`: `NP` by witness sets in `P` whose witnesses have
+  exactly polynomial length.
 * `Cslib.Complexity.mem_NP`: `NP` by verifiers with certificates of exactly polynomial length.
 * `Cslib.Complexity.mem_NP_iff_exists_computableInTimeAndSpaceOfLength`: `NP` with verifiers
   computed in the sense of upstream `Turing.MultiTapeTM.ComputableInTimeAndSpaceOfLength`.
@@ -109,17 +106,7 @@ theorem mem_NP_iff_exists_length_eq {enc : α ↪ List Bool} {A : Set α} :
     obtain ⟨p, W', hW'P, hlen, hW', -⟩ := hW.exists_exact_length (padWitnesses_mem_P hWP)
     exact ⟨p, W', hW'P, hlen, hW'⟩
   · rintro ⟨p, W, hWP, hlen, rfl⟩
-    exact ⟨W, (hasUniformWitnessLength_of_length_eq hlen).polyBalanced, hWP, rfl⟩
-
-/-- **`NP` by witness sets of uniform length**: `A ∈ NP enc` exactly when `A` is the projection of
-a witness set in `P` whose witnesses of an instance all have the same polynomially bounded
-length. -/
-theorem mem_NP_iff_hasUniformWitnessLength {enc : α ↪ List Bool} {A : Set α} :
-    A ∈ NP enc ↔ ∃ W : Set (α × List Bool), HasUniformWitnessLength enc W ∧
-      W ∈ P (encProd enc encBits) ∧ Prod.fst '' W = A :=
-  ⟨fun h => let ⟨_, W, hWP, hlen, hA⟩ := mem_NP_iff_exists_length_eq.1 h
-    ⟨W, hasUniformWitnessLength_of_length_eq hlen, hWP, hA⟩,
-    fun ⟨W, hW, hWP, hA⟩ => ⟨W, hW.polyBalanced, hWP, hA⟩⟩
+    exact ⟨W, polyBalanced_of_length_eq hlen, hWP, rfl⟩
 
 /-- **`NP` by verifiers** [Arora and Barak, Definition 2.1][AroraBarak09]: `A ∈ NP enc` exactly
 when, for a polynomial `p` and a polynomial-time verifier `V`, an instance `a` is in `A` exactly

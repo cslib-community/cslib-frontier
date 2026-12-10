@@ -31,10 +31,11 @@ For any bit-string disjoint `NP` pair `X = (X.yes, X.no)`:
 
 1. `X.no ∈ NP encBits` reduces in polynomial time via Cook–Levin (`CookLevin.SAT_npHard`) to `SAT`
    by a map `f_B : List Bool → CNF ℕ`, so `x ∈ X.no ↔ f_B x ∈ SAT`.
-2. `X.yes ∈ NP encBits` has a polynomial-time verifier `V_A` with polynomial certificate-length
-   bound `p_A`. An auxiliary proof system `Q : ProofSystem encCNF UNSAT` simulates `P` on
-   `false`-tagged proofs (ensuring `UNSAT ⊆ Set.range Q`), and on `true`-tagged words encoding
-   `(x, w)` outputs `f_B x` whenever `V_A` accepts `(x, w)` with `|w| = p_A(|x|)`—which is sound
+2. `X.yes ∈ NP encBits` is the projection of a witness set `W_A ∈ P` whose witnesses have length
+   exactly `p_A(|x|)` for a polynomial `p_A`. An auxiliary proof system
+   `Q : ProofSystem encCNF UNSAT` simulates `P` on `false`-tagged proofs (ensuring
+   `UNSAT ⊆ Set.range Q`), and on `true`-tagged words encoding `(x, w)` outputs `f_B x` whenever
+   `(x, w) ∈ W_A`—which is sound
    because `x ∈ X.yes` implies `x ∉ X.no` by `X.disjoint`, hence `f_B x ∈ UNSAT`.
 3. Since `P` is optimal, `P` simulates `Q` with some polynomial overhead `q`. Mapping `x` to
    `⟨f_B x, (q.comp (2 * X + 2 + p_A)).eval |x|⟩` reduces `X` to `P.canonicalPair` in polynomial
