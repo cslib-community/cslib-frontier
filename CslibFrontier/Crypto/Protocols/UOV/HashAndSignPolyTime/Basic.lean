@@ -46,7 +46,7 @@ public section
 
 namespace Cslib.Crypto.UOV.HashAndSign
 
-open Probability OracleComp Protocols Turing.MultiTapeTM Cslib.Crypto.AnonymousToken
+open Probability OracleComp Protocols Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
 /-! ### Word-level encodings, decoders, and strict target/salt/preimage parsing -/
@@ -842,14 +842,6 @@ theorem clipPreimageWord_map_val_eq (bound : ℕ) {xOpt : Option (List Bool)}
   | none => rfl
   | some s => simp [clipPreimageWord, hx s rfl]
 
-/-- Clipping an already-bounded optional word preimage after projecting `Subtype.val` recovers it.
--/
-theorem clipPreimageWord_map_val_self (bound : ℕ) (xOpt : Option (BoundedWord bound)) :
-    clipPreimageWord bound (xOpt.map Subtype.val) = xOpt := by
-  cases xOpt with
-  | none => rfl
-  | some x => simp [clipPreimageWord, x.property]
-
 /-- Target verification under `toBoundedTyped` agrees with `sys.wordCheck`. -/
 theorem toBoundedTyped_check_eq (sys : WordTrapdoorPreimageSystem) (n bound : ℕ)
     (pk : List Bool) (y : BitString (sys.targetLen n)) (xOpt : Option (BoundedWord bound)) :
@@ -1096,6 +1088,19 @@ theorem eval_wordPsGame_eq_of_typed (sys : WordTrapdoorPreimageSystem)
             wordSampleSimPair_eq_map sys n bound (fun s hs => hboundSample (pk, sk) hkeys s hs),
             PMF.map_comp]; rfl)
 
+/-- Evaluating `ProbComp.sampleDyadicIndex budget` agrees with casting a uniform draw on
+`Fin ((dyadicSize budget - 1) + 1)` to `ℕ`. -/
+theorem eval_sampleDyadicIndex_eq_map_val (budget : ℕ) :
+    ProbComp.eval (ProbComp.sampleDyadicIndex budget) =
+      (PMF.uniformOfFintype (Fin ((dyadicSize budget - 1) + 1))).map Fin.val := by
+  rw [ProbComp.eval_sampleDyadicIndex]
+  have : NeZero (dyadicSize budget) := ⟨Nat.ne_of_gt (dyadicSize_pos budget)⟩
+  have hcast : ∀ {a b : ℕ} [NeZero a] [NeZero b], a = b →
+      (PMF.uniformOfFintype (Fin a)).map Fin.val =
+        (PMF.uniformOfFintype (Fin b)).map Fin.val := by
+    rintro a b _ _ rfl; rfl
+  exact hcast (Nat.sub_add_cancel (dyadicSize_pos budget)).symm
+
 /-- Reduce `wordTargetGame` of a dyadic-guessing word inverter against `Signature.targetExperiment`
 of a uniform-guessing typed inverter on `toBoundedTyped` to matching their inner
 `(pk, yStar, jStar)` distributions. -/
@@ -1121,79 +1126,14 @@ theorem eval_wordTargetGame_eq_toBoundedTyped_of_dyadic
     ProbComp.eval (wordTargetGame sys I_w n) =
       ProbComp.eval (Signature.targetExperiment (toBoundedTyped sys n bound).toRawScheme
         (fun _ => ProbComp.uniform (BitString (sys.targetLen n))) I_t) := by
-  have hpos : dyadicSize budget = (dyadicSize budget - 1) + 1 :=
-    (Nat.sub_add_cancel (dyadicSize_pos budget)).symm
-  have hdyad : (ProbComp.eval (ProbComp.sampleDyadicIndex budget)) =
-      (PMF.uniformOfFintype (Fin ((dyadicSize budget - 1) + 1))).map Fin.val := by
-    rw [ProbComp.eval_sampleDyadicIndex]
-    have : NeZero (dyadicSize budget) := ⟨Nat.ne_of_gt (dyadicSize_pos budget)⟩
-    have : ∀ {a b : ℕ} [NeZero a] [NeZero b], a = b →
-        (PMF.uniformOfFintype (Fin a)).map Fin.val =
-          (PMF.uniformOfFintype (Fin b)).map Fin.val := by
-      rintro a b _ _ rfl; rfl
-    exact this hpos
   simp only [wordTargetGame, Signature.targetExperiment, TrapdoorPreimageSystem.toRawScheme,
     toBoundedTyped, hI_w, hI_t, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    ProbComp.eval_unifFin, BitString.eval_sampleList, BitString.uniformList, pmf_norm, hdyad]
+    ProbComp.eval_unifFin, BitString.eval_sampleList, BitString.uniformList, pmf_norm,
+    eval_sampleDyadicIndex_eq_map_val]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys =>
     PMF.bind_congr_on_support _ _ _ fun yStar _ =>
       PMF.bind_congr_on_support _ _ _ fun jStar _ =>
         hmatch pk sk hkeys yStar jStar
-
-/-- Combined signing-log + random-oracle step used when unfolding `ROMSignature.worldRealize` with
-`ROMSignature.runLoggedForger`. -/
-@[expose] noncomputable def loggedForgerStep {PK SK M Sig Query Digest : Type}
-    [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
-    (scheme : ROMSignature.Scheme PK SK M Sig Query Digest) (sk : SK) :
-    (q : M ⊕ Query) →
-      StateT (List (M × Sig) × List (Query × Digest)) PMF
-        (ROMSignature.ForgerSpec M Query Sig Digest q) :=
-  fun q s =>
-    (ProbOracleComp.runWith (ROMSignature.forgerWorldImpl scheme sk)
-      ((ROMSignature.logSigning q).run s.1) s.2).map fun ((a, b), c) => (a, b, c)
-
-/-- Unfold `ROMSignature.worldRealize` with `eufCmaAccept` into `ProbOracleComp.runWith` over
-`loggedForgerStep`. -/
-theorem eval_world_worldRealize_logged {PK SK M Sig Query Digest : Type}
-    [DecidableEq M] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
-    (scheme : ROMSignature.Scheme PK SK M Sig Query Digest) (pk : PK) (sk : SK)
-    (forger : ProbOracleComp (ROMSignature.ForgerSpec M Query Sig Digest) (M × Sig)) :
-    (ROMSignature.world scheme sk).eval (ROMSignature.worldRealize scheme pk forger eufCmaAccept) =
-      (ProbOracleComp.runWith (loggedForgerStep scheme sk) forger ([], [])).bind
-        fun ⟨msig, pairs, cache⟩ =>
-          ((OracleComp.interpret (ROMSignature.oracle Digest)
-            (scheme.verify pk msig.1 msig.2)).run cache).bind fun res =>
-              PMF.pure (res.1 && !(pairs.map Prod.fst).contains msig.1) := by
-  simp only [ROMSignature.eval_world_worldRealize, ROMSignature.runLoggedForger, eufCmaAccept,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [ProbOracleComp.runWith_run_interpret, PMF.bind_map]
-  rfl
-
-/-- Unfold `ROMSignature.worldRealize` of a lifted oracle forger into `OracleComp.runWith` over
-`loggedForgerStep`. -/
-theorem eval_world_worldRealize_liftForger {PK SK M Sig Query Digest : Type}
-    [DecidableEq M] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
-    (scheme : ROMSignature.Scheme PK SK M Sig Query Digest) (pk : PK) (sk : SK)
-    (A : ROMSignature.Forger PK M Sig Query Digest) (coinSampler : ProbComp A.Coins) :
-    (ROMSignature.world scheme sk).eval
-        (ROMSignature.worldRealize scheme pk (liftForger A coinSampler pk) eufCmaAccept) =
-      (ProbComp.eval coinSampler).bind fun coins =>
-        (OracleComp.runWith (loggedForgerStep scheme sk) (A.forge pk coins) ([], [])).bind
-          fun ⟨msig, pairs, cache⟩ =>
-            ((OracleComp.interpret (ROMSignature.oracle Digest)
-              (scheme.verify pk msig.1 msig.2)).run cache).bind fun res =>
-                PMF.pure (res.1 && !(pairs.map Prod.fst).contains msig.1) := by
-  rw [eval_world_worldRealize_logged, liftForger, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, PMF.bind_map, PMF.bind_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
-  have hlift : ProbOracleComp.runWith (loggedForgerStep scheme sk)
-      (ROMSignature.liftOracleForger (A.forge pk coins)) ([], []) =
-      OracleComp.runWith (loggedForgerStep scheme sk) (A.forge pk coins) ([], []) := by
-    rw [ROMSignature.liftOracleForger, ProbOracleComp.runWith_interpret]
-    congr 1 with q st : 2
-    rw [ProbOracleComp.runWith_query]
-  dsimp only [Function.comp_def]
-  rw [hlift]
 
 /-- Combined per-parameter length bound covering `sysInvBound`, `sys.samplePreimage`, and
 extracted preimages from replayed `savedWordReplay` / `savedCoinForger` outputs. -/
