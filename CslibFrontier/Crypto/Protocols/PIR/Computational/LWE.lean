@@ -12,10 +12,7 @@ public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import CslibFrontier.Crypto.Computational.LWE.KeyGen
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.Negligible
@@ -480,6 +477,7 @@ theorem eval_serverQuery_lweBlockMatrixCPIR (n w η : ℕ → ℕ) (r c B κ : �
   simp only [pmf_norm, Function.comp_def]
   rfl
 
+
 /-- `addScaleToCol0` is computable in polynomial time for unary `n, c, w, B`, binary `j`, and raw
 binary word `matWord`. -/
 @[fun_prop]
@@ -493,22 +491,11 @@ theorem computableInPolyTime_addScaleToCol0 {α : Type} {input : α ↪ List Boo
     (hmat : ComputableInPolyTime matWord input encBits) :
     ComputableInPolyTime
       (fun a => addScaleToCol0 (n a) (c a) (w a) (B a) (j a) (matWord a)) input encBits := by
-  unfold addScaleToCol0
-  apply ComputableInPolyTime.flatMapToBitsWithInput (by realize_ppt)
-  apply ComputableInPolyTime.flatMapToBitsWithInput (by realize_ppt)
-  let E2 := encProd (encProd input encUnary) encUnary
-  have hentry : ComputableInPolyTime
-      (fun ((a, k), col) => Cslib.Matrix.binaryEntry (n a + 1) (w a) (matWord a) k col)
-      E2 encNat :=
-    ComputableInPolyTime.matrixBinaryEntry (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt)
-  have hcond : ComputableInPolyTime
-      (fun ((a, k), col) => decide (k = j a ∧ col = 0)) E2 encBool :=
-    ComputableInPolyTime.decide_and
-      (ComputableInPolyTime.decide_eq'
-        (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)) (by realize_ppt))
-      (by realize_ppt)
-  exact ComputableInPolyTime.bitsLow (by realize_ppt) (by realize_ppt)
+  have _ : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => decide (p.1.2 = j p.1.1))
+      (encProd (encProd input encUnary) encUnary) encBool :=
+    ComputableInPolyTime.decide_eq'
+      (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)) (by realize_ppt)
+  realize_ppt [addScaleToCol0]
 
 /-- **Generic two-hop `DecisionLWE` privacy reduction**: if a `SingleServerCPIR` scheme's server
 query equals `LWE.realEnsemble n m w noise κ` shifted in column `0` at a polynomial-time row
