@@ -2459,6 +2459,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg
 public import CslibFrontier.Probability.SmallBias.Degree
 public import CslibFrontier.Computability.Communication.NOF.Cube
 public import CslibFrontier.Foundations.NumberTheory.Padics.RatValuation
+public import CslibFrontier.Crypto.Computational.Falcon.BaseSampler
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Pass
 public import CslibFrontier.Computability.Streaming.AMS
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.BPP

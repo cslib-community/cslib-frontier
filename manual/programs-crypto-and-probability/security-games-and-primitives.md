@@ -924,6 +924,18 @@ malformed encodings, salt/message layout, rejection sampling, boundary acceptanc
 decoder/hash fixtures derived from the first official Falcon-512 NIST KAT. The SHAKE client above
 now checks the concrete 20-byte prefix used by that fixture.
 
+[`Falcon/BaseSampler.lean`](../../CslibFrontier/Crypto/Computational/Falcon/BaseSampler.lean)
+formalizes Algorithm 12's exact nonnegative sampler. `Falcon.baseSampler` consumes 72 fair bits
+and performs the fixed full scan of Table 3.1's 18 reverse-cumulative thresholds;
+`Falcon.eval_baseSampler` proves mass `pdt[z] / 2^72` for every `z : Fin 19`, and
+`Falcon.support_baseSampler` proves full support. The source-level inventory is 72 random bits,
+18 comparisons, 18 conditional increments, no oracle or handler, and 1296 unframed threshold
+payload bits. The [ordinary-import client](../../CslibFrontierTests/Crypto/FalconBaseSampler.lean)
+checks endpoints, strict-equality boundaries, concrete mode/tail masses, and the fixed source-level
+component counts. It does not assign a native program encoding, installed-table framing,
+step/workspace bound or constant-time certificate, and it does not prove Falcon's Rényi
+discrepancy or the later sign-bit and `BerExp` rejection loop.
+
 [`Falcon/BerExp.lean`](../../CslibFrontier/Crypto/Computational/Falcon/BerExp.lean) isolates
 Algorithm 14's exact distributional threshold step after its floating-point approximation has
 already produced `z : Fin (2^64)`. `Falcon.berExpThresholdCoin` applies the public deterministic
