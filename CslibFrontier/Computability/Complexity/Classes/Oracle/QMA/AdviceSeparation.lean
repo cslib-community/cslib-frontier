@@ -448,68 +448,32 @@ private theorem rightHalf_splitEquiv_symm {n W : ℕ} (A : Fin (2 * n) ↪ Fin W
   funext i
   exact splitEquiv_symm_apply_wire (targetHalfEmb A) z r i
 
-private theorem index_lt_half_of_not_targetHalf {n W : ℕ} (A : Fin (2 * n) ↪ Fin W)
-    {j : {j // ¬∃ i, targetHalfEmb A i = j}} {k : Fin (2 * n)} (hk : A k = j.val) : k.val < n := by
-  by_contra hge
-  apply j.property
-  refine ⟨⟨k.val - n, by omega⟩, ?_⟩
-  have hkeq : (⟨n + (k.val - n), by omega⟩ : Fin (2 * n)) = k := Fin.ext (by dsimp only; omega)
-  change A ⟨n + (k.val - n), by omega⟩ = j.val
-  rw [hkeq]
-  exact hk
-
 private theorem norm_place_blockReflectGate_sub_sq_le {n W : ℕ} (A : Fin (2 * n) ↪ Fin W)
     (g : (Fin n → Bool) → Bool) (ψ : Qubits n) (hψ : ‖ψ‖ = 1) (φ : Qubits W) :
     ‖unitaryEquiv (place A (blockReflectGate g ψ hψ)) φ - φ‖ ^ 2 ≤
       4 * queryWeight (targetHalfEmb A) ψ φ := by
   set At := targetHalfEmb A
   refine norm_sq_sub_le_of_slice_reflect At (place A (blockReflectGate g ψ hψ))
-    (fun r => g (inputOfSlice A r) = true) ψ hψ φ (fun z z' r r' hrr' => ?_) (fun z z' r => ?_)
-  · set u := (splitEquiv At).symm (z, r)
-    set v := (splitEquiv At).symm (z', r')
-    have ⟨j, hj⟩ : ∃ j : {j // ¬∃ i, At i = j}, r j ≠ r' j := by
-      by_contra hall
-      push Not at hall
-      exact hrr' (funext hall)
-    by_cases hjA : ∃ k : Fin (2 * n), A k = j.val
-    · obtain ⟨k, hk⟩ := hjA
-      have hklt := index_lt_half_of_not_targetHalf A hk
-      have hne_l : leftHalf (u ∘ A) ≠ leftHalf (v ∘ A) := fun heq => by
-        have h1 := congrFun heq ⟨k.val, hklt⟩
-        simp only [leftHalf, Function.comp_apply,
-          show (⟨k.val, by omega⟩ : Fin (2 * n)) = k from Fin.ext rfl, hk, u, v,
-          splitEquiv_symm_apply_of_not At z r j.val j.property,
-          splitEquiv_symm_apply_of_not At z' r' j.val j.property] at h1
-        exact hj h1
-      rw [place_apply]
-      split_ifs
-      · rw [blockReflectGate_apply, ite_eq_left hne_l]
-      · rfl
-    · have hne_off : ¬∀ q, (¬∃ k, A k = q) → u q = v q := fun hall => by
-        have h1 := hall j.val hjA
-        simp only [u, v, splitEquiv_symm_apply_of_not At z r j.val j.property,
-          splitEquiv_symm_apply_of_not At z' r' j.val j.property] at h1
-        exact hj h1
-      rw [place_apply, ite_eq_right hne_off]
-  · set u := (splitEquiv At).symm (z, r)
-    set v := (splitEquiv At).symm (z', r)
-    have hoff : ∀ q, (¬∃ k, A k = q) → u q = v q := fun q hq => by
-      have hqt : ¬∃ i, At i = q := fun ⟨i, hi⟩ => hq ⟨⟨n + i.val, by omega⟩, hi⟩
-      simp only [u, v, splitEquiv_symm_apply_of_not At z r q hqt,
-        splitEquiv_symm_apply_of_not At z' r q hqt]
-    rw [place_apply, ite_eq_left hoff, blockReflectGate_apply,
-      leftHalf_splitEquiv_symm A z r, leftHalf_splitEquiv_symm A z' r,
-      rightHalf_splitEquiv_symm A z r, rightHalf_splitEquiv_symm A z' r,
-      ite_eq_right (not_not.mpr rfl)]
-    cases g (inputOfSlice A r)
-    · simp only [↓reduceIte, Bool.false_eq_true]
-      by_cases hzz : z = z'
-      · subst hzz
-        simp [u, v]
-      · have huv : u ∘ A ≠ v ∘ A := fun h =>
-          hzz (by rw [← rightHalf_splitEquiv_symm A z r, ← rightHalf_splitEquiv_symm A z' r, h])
-        simp [hzz, huv]
-    · simp only [Bool.true_eq_false, ↓reduceIte]
+    (fun r => g (inputOfSlice A r) = true) ψ hψ φ fun z z' r => ?_
+  set u := (splitEquiv At).symm (z, r)
+  set v := (splitEquiv At).symm (z', r)
+  have hoff : ∀ q, (¬∃ k, A k = q) → u q = v q := fun q hq => by
+    have hqt : ¬∃ i, At i = q := fun ⟨i, hi⟩ => hq ⟨⟨n + i.val, by omega⟩, hi⟩
+    simp only [u, v, splitEquiv_symm_apply_of_not At z r q hqt,
+      splitEquiv_symm_apply_of_not At z' r q hqt]
+  rw [place_apply, ite_eq_left hoff, blockReflectGate_apply,
+    leftHalf_splitEquiv_symm A z r, leftHalf_splitEquiv_symm A z' r,
+    rightHalf_splitEquiv_symm A z r, rightHalf_splitEquiv_symm A z' r,
+    ite_eq_right (not_not.mpr rfl)]
+  cases g (inputOfSlice A r)
+  · simp only [↓reduceIte, Bool.false_eq_true]
+    by_cases hzz : z = z'
+    · subst hzz
+      simp [u, v]
+    · have huv : u ∘ A ≠ v ∘ A := fun h =>
+        hzz (by rw [← rightHalf_splitEquiv_symm A z r, ← rightHalf_splitEquiv_symm A z' r, h])
+      simp [hzz, huv]
+  · simp only [Bool.true_eq_false, ↓reduceIte]
 
 /-- **Squared acceptance-probability BBBV hybrid bound for block reflections**: for any well-formed
 unitary-oracle circuit on `W` qubits making `T = codes.queryCountAt (2 * n)` queries at arity
