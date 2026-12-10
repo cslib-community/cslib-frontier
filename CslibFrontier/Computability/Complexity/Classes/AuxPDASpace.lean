@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Tableau.LocalValueGame
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.Space
 import CslibFrontier.Computability.Machines.AuxPDA.SurfaceRadix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.MultiPass
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
@@ -24,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PushdownPassCompiler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -398,57 +400,6 @@ attribute [local fun_prop] encCookGameState_mk_budget encCookGameState_n_budget
   encCookGameState_r_budget encCookGameState_u_budget encCookGameState_v_budget
   encCookGameState_acc1_budget encCookGameState_acc2_budget encCookGameState_bitsLeft_budget
   encCookGameState_phase_budget encCookGameState_savedBit_budget
-
-private def foldBits (acc : ℕ) : List Bool → ℕ
-  | [] => acc
-  | b :: bs => foldBits (2 * acc + b.toNat) bs
-
-private theorem foldBits_append (acc : ℕ) (bs₁ bs₂ : List Bool) :
-    foldBits acc (bs₁ ++ bs₂) = foldBits (foldBits acc bs₁) bs₂ := by
-  induction bs₁ generalizing acc with
-  | nil => rfl
-  | cons b bs₁ ih => exact ih _
-
-private theorem exists_foldBits_eq (k : ℕ) :
-    ∀ x < 2 ^ k, ∃ bs : List Bool, bs.length = k ∧ foldBits 0 bs = x := by
-  induction k with
-  | zero =>
-    intro x hx
-    exact ⟨[], rfl, by simp only [pow_zero] at hx; simp only [foldBits]; omega⟩
-  | succ k ih =>
-    intro x hx
-    have hdiv : x / 2 < 2 ^ k := by rw [pow_succ'] at hx; omega
-    obtain ⟨bs, hlen, hval⟩ := ih (x / 2) hdiv
-    refine ⟨bs ++ [decide (x % 2 = 1)], by simp [hlen], ?_⟩
-    rw [foldBits_append, hval]
-    simp only [foldBits]
-    have hmod : (decide (x % 2 = 1)).toNat = x % 2 := by
-      have : x % 2 = 0 ∨ x % 2 = 1 := by omega
-      rcases this with h | h <;> simp [h]
-    rw [hmod]
-    omega
-
-/-- Dispatch on a finite tag `tag : α → τ` given a space certificate for each branch `br t`. -/
-private theorem budget_cases_finite {α β τ : Type} [Finite τ]
-    {encIn : α ↪ List Bool} {encB : β ↪ List Bool} {Bs : α → ℕ}
-    (t₀ : τ) (tag : α → τ) (htag : ComputableInSpace tag encIn (encFinite τ) Bs)
-    (br : τ → α → β) (hbr : ∀ t, ComputableInSpace (br t) encIn encB Bs) :
-    ComputableInSpace (fun a => br (tag a) a) encIn encB Bs := by
-  classical
-  have := Fintype.ofFinite τ
-  have go : ∀ l : List τ, ∀ d : α → β, ComputableInSpace d encIn encB Bs →
-      ComputableInSpace (fun a => if tag a ∈ l then br (tag a) a else d a) encIn encB Bs := by
-    intro l
-    induction l with
-    | nil => exact fun _ hd => hd.of_enc_eq fun _ => by simp
-    | cons t ts ih =>
-      intro d hd
-      have := hbr t
-      have := ih d hd
-      refine (by space : ComputableInSpace
-        (fun a => if tag a = t then br t a else if tag a ∈ ts then br (tag a) a else d a)
-        encIn encB Bs).of_enc_eq fun a => by by_cases h : tag a = t <;> simp [h]
-  exact (go (Finset.univ : Finset τ).toList (br t₀) (hbr t₀)).of_enc_eq fun a => by simp
 
 section CookGame
 
@@ -884,7 +835,7 @@ private theorem acceptsFrom_guessLoop {w : List Bool}
     ∀ bl acc,
       (cookMachine M c).AcceptsFrom w (mk acc bl) ↔
         ∃ bs : List Bool, bs.length = bl ∧
-          (cookMachine M c).AcceptsFrom w (mk (foldBits acc bs) 0) := by
+          (cookMachine M c).AcceptsFrom w (mk (bs.foldl (fun v b => 2 * v + b.toNat) acc) 0) := by
   intro bl
   induction bl with
   | zero =>
@@ -943,7 +894,7 @@ private theorem acceptsFrom_cookMachine_pushPop {w : List Bool} {r : ℕ}
       (cookMachine M c).AcceptsFrom w ⟨w.length, r, u.val, v.val, a1, 0, 0, .guessU', b1⟩ ↔
         ∃ bs2 : List Bool, bs2.length = Nat.size S ∧
           (cookMachine M c).AcceptsFrom w
-            ⟨w.length, r, u.val, v.val, a1, foldBits 0 bs2, 0, .guessV', b1⟩ := by
+            ⟨w.length, r, u.val, v.val, a1, Cslib.BitString.binaryValue bs2, 0, .guessV', b1⟩ := by
     rw [AlternatingQueryMachine.acceptsFrom_iff]
     simp only [cookMachine_halted, cookMachine_universal, cookHalted, cookUniversal,
       Bool.false_eq_true, ↓reduceIte, NondeterministicQueryMachine.step, cookMachine_next,
@@ -995,12 +946,19 @@ private theorem acceptsFrom_cookMachine_pushPop {w : List Bool} {r : ℕ}
   · rintro ⟨bs1, -, h1⟩
     obtain ⟨bs2, -, h2⟩ := (hgv _).1 h1
     obtain ⟨hu', hv', hpp', hsub⟩ := (hchk _ _).1 h2
-    exact ⟨⟨foldBits 0 bs1, hu'⟩, ⟨foldBits 0 bs2, hv'⟩, hpp', hsub⟩
+    exact ⟨⟨Cslib.BitString.binaryValue bs1, hu'⟩, ⟨Cslib.BitString.binaryValue bs2, hv'⟩,
+      hpp', hsub⟩
   · rintro ⟨u', v', hpp', hsub⟩
-    obtain ⟨bs1, hl1, hf1⟩ := exists_foldBits_eq (Nat.size S) u'.val
-      (lt_trans u'.isLt (Nat.lt_size_self S))
-    obtain ⟨bs2, hl2, hf2⟩ := exists_foldBits_eq (Nat.size S) v'.val
-      (lt_trans v'.isLt (Nat.lt_size_self S))
+    obtain ⟨bs1, hl1, hf1⟩ : ∃ bs : List Bool, bs.length = Nat.size S ∧
+        bs.foldl (fun v b => 2 * v + b.toNat) 0 = u'.val :=
+      ⟨Cslib.BitString.binaryWord (Nat.size S) u'.val,
+        Cslib.BitString.length_binaryWord (lt_trans u'.isLt (Nat.lt_size_self S)),
+        Cslib.BitString.binaryValue_binaryWord _ _⟩
+    obtain ⟨bs2, hl2, hf2⟩ : ∃ bs : List Bool, bs.length = Nat.size S ∧
+        Cslib.BitString.binaryValue bs = v'.val :=
+      ⟨Cslib.BitString.binaryWord (Nat.size S) v'.val,
+        Cslib.BitString.length_binaryWord (lt_trans v'.isLt (Nat.lt_size_self S)),
+        Cslib.BitString.binaryValue_binaryWord _ _⟩
     refine ⟨bs1, hl1, (hgv _).2 ⟨bs2, hl2, (hchk _ _).2 ?_⟩⟩
     exact ⟨hf1 ▸ u'.isLt, hf2 ▸ v'.isLt, by simpa only [hf1, hf2] using hpp',
       by simpa only [hf1, hf2] using hsub⟩
@@ -1046,10 +1004,13 @@ private theorem acceptsFrom_cookMachine_trans {w : List Bool} {r : ℕ}
   constructor
   · rintro ⟨bs, -, h1⟩
     obtain ⟨hm, hl, hr'⟩ := (hsp _).1 h1
-    exact ⟨⟨foldBits 0 bs, hm⟩, hl, hr'⟩
+    exact ⟨⟨Cslib.BitString.binaryValue bs, hm⟩, hl, hr'⟩
   · rintro ⟨m, hl, hr'⟩
-    obtain ⟨bs, hlen, hfb⟩ := exists_foldBits_eq (Nat.size S) m.val
-      (lt_trans m.isLt (Nat.lt_size_self S))
+    obtain ⟨bs, hlen, hfb⟩ : ∃ bs : List Bool, bs.length = Nat.size S ∧
+        bs.foldl (fun v b => 2 * v + b.toNat) 0 = m.val :=
+      ⟨Cslib.BitString.binaryWord (Nat.size S) m.val,
+        Cslib.BitString.length_binaryWord (lt_trans m.isLt (Nat.lt_size_self S)),
+        Cslib.BitString.binaryValue_binaryWord _ _⟩
     exact ⟨bs, hlen, (hsp _).2 ⟨hfb ▸ m.isLt, by simpa only [hfb] using hl,
       by simpa only [hfb] using hr'⟩⟩
 
@@ -1205,13 +1166,16 @@ private theorem acceptsFrom_cookMachine_iff {w : List Bool}
   rw [hga]
   constructor
   · rintro ⟨v, hacc, hT⟩
-    obtain ⟨bs, hlen, hfb⟩ := exists_foldBits_eq (Nat.size S) v.val
-      (lt_trans v.isLt (Nat.lt_size_self S))
+    obtain ⟨bs, hlen, hfb⟩ : ∃ bs : List Bool, bs.length = Nat.size S ∧
+        bs.foldl (fun v b => 2 * v + b.toNat) 0 = v.val :=
+      ⟨Cslib.BitString.binaryWord (Nat.size S) v.val,
+        Cslib.BitString.length_binaryWord (lt_trans v.isLt (Nat.lt_size_self S)),
+        Cslib.BitString.binaryValue_binaryWord _ _⟩
     refine ⟨bs, hlen, (hchk _).2 ⟨hfb ▸ v.isLt, by simpa only [hfb] using hacc, ?_⟩⟩
     simpa only [hfb] using hT
   · rintro ⟨bs, -, h1⟩
     obtain ⟨hv, hacc, hT⟩ := (hchk _).1 h1
-    exact ⟨⟨foldBits 0 bs, hv⟩, hacc, hT⟩
+    exact ⟨⟨Cslib.BitString.binaryValue bs, hv⟩, hacc, hT⟩
 
 private theorem cookQuery_inSpace :
     ComputableInSpace (cookMachine M c).query encCookGameState encNat
@@ -1223,9 +1187,9 @@ private theorem cookQuery_inSpace :
   have := surfQueryIdx_inSpace (k := k) (StackSym := StackSym) (State' := Option State) c hn
     (encCookGameState_acc2_budget hid)
   clear hid hn
-  refine (budget_cases_finite (encIn := encCookGameState) .guessAcc
-    (fun st : CookGameState => st.phase) (by space)
-    (fun ph st => cookQuery (k := k) (StackSym := StackSym) (State := State) c
+  refine (ComputableInSpace.finite_cases (input := encCookGameState)
+    (tag := fun st : CookGameState => st.phase) (by space)
+    (branch := fun ph st => cookQuery (k := k) (StackSym := StackSym) (State := State) c
       { st with phase := ph }) fun ph => ?_).of_enc_eq fun _ => rfl
   cases ph <;> dsimp only [cookQuery] <;> space
 
@@ -1284,9 +1248,10 @@ private theorem cookNext_inSpace :
         (pushPopSurfBool_inSpace M.withEmptyStackHalt c false false hn hu ha1 ha2 hv))).of_enc_eq
       fun ⟨st, r, _⟩ => by cases st.savedBit <;> cases r.getD false <;> rfl
   clear hst hn hu hv ha1 ha2 hbIn
-  refine (budget_cases_finite (encIn := E) .guessAcc
-    (fun p : CookGameState × Option Bool × Bool => p.1.phase) (by space)
-    (fun ph p => cookNext M c ({ p.1 with phase := ph }, p.2)) fun ph => ?_).of_enc_eq fun _ => rfl
+  refine (ComputableInSpace.finite_cases (input := E)
+    (tag := fun p : CookGameState × Option Bool × Bool => p.1.phase) (by space)
+    (branch := fun ph p => cookNext M c ({ p.1 with phase := ph }, p.2))
+    fun ph => ?_).of_enc_eq fun _ => rfl
   cases ph <;> dsimp only [cookNext, cookS] <;> space
 
 private theorem cookStart_inSpace (enc : α ↪ List Bool) :
@@ -2852,9 +2817,9 @@ private theorem dfs_eval_correct {x : List Bool} {T : ℕ} :
 private theorem dfsQuery_inSpace :
     ComputableInSpace (dfsMachine tm).query encDfsState encNat
       fun st => (encDfsState st).length := by
-  refine (budget_cases_finite (encIn := encDfsState) .descend
-    (fun st : DfsState => st.mode) (by space)
-    (fun m st => dfsQuery { st with mode := m }) fun m => ?_).of_enc_eq fun _ => rfl
+  refine (ComputableInSpace.finite_cases (input := encDfsState)
+    (tag := fun st : DfsState => st.mode) (by space)
+    (branch := fun m st => dfsQuery { st with mode := m }) fun m => ?_).of_enc_eq fun _ => rfl
   cases m <;> dsimp only [dfsQuery] <;> space
 
 private theorem dfsOp_inSpace :
@@ -2893,9 +2858,10 @@ private theorem dfsNext_inSpace (top : Option (Option Bool)) :
   have := budget_comp_linear (localUniversal_inSpace (tm := tm) (lc₀ := ⟨0, 0, 0, false⟩))
     (by space : ComputableInSpace (fun p : DfsState × Option Bool =>
       (⟨p.1.n, p.1.T, p.1.w, p.1.v⟩, none)) E encLocalState fun p => (E p).length)
-  refine (budget_cases_finite (encIn := E) .descend
-    (fun p : DfsState × Option Bool => p.1.mode) (by space)
-    (fun m p => dfsNext tm ({ p.1 with mode := m }, p.2, top)) fun m => ?_).of_enc_eq fun _ => rfl
+  refine (ComputableInSpace.finite_cases (input := E)
+    (tag := fun p : DfsState × Option Bool => p.1.mode) (by space)
+    (branch := fun m p => dfsNext tm ({ p.1 with mode := m }, p.2, top))
+    fun m => ?_).of_enc_eq fun _ => rfl
   cases m with
   | descend =>
     dsimp only [dfsNext]
