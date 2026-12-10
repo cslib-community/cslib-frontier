@@ -174,7 +174,7 @@ end CslibFrontierTests.Crypto.VOLE
 /-!
 ## Tests for IT-MACs and the masked multiplication check over `ZMod n`
 
-The bounds of `RingMAC.lean` and `RingMulCheck.lean` are instantiated at the Damgård–Jurik
+The bounds of `RingMAC.lean` are instantiated at the Damgård–Jurik
 modulus `n = (3 * 5) ^ 2 = 225`, whose smallest prime factor is `3`. The binding bound `75` and the
 quadratic bound `150` are attained, so the premises are satisfiable and the bounds are not
 vacuous. Small cases over `ZMod 15` are checked by evaluation, and the masked multiplication check

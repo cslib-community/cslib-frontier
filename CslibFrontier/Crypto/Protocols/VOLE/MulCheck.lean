@@ -36,9 +36,11 @@ This module develops information-theoretic multiplication checks over authentica
    `chi` weights gate `i : Fin t` by `chi ^ (i.val + 1)` (matching `[t] = {1, ..., t}`) with
    source-order replies `(U, V)` (constant then linear) and verification equation
    `W = U + V * delta`, together with single-coordinate VOLE masking
-   (`Bstar = A0star + A1star * delta`). QuickSilver types wires over a base field `F_p` and
-   masks/tags/key over `F_{p^r}`; this API places all elements in one field `F` (formalizing the
-   membership). Scalar cancellation occurs with probability at most `t / |F|`, giving the
+   (`Bstar = A0star + A1star * delta`). QuickSilver types wire values over a base field `F_p` and
+   MAC masks, tags, and the global key over an extension field `F_{p^r}`; this API places all
+   elements in one field `F`, formalizing the source equation after embedding wire values into the
+   extension field without formalizing that embedding, its image, or subfield-membership
+   conditions. Scalar cancellation occurs with probability at most `t / |F|`, giving the
    sequential `(t + 2) / |F|` soundness bound from [YangSarkarWengWang2021], Section 3.1
    (pp. 6–7), Section 4.2 / Figure 5 (pp. 12–13), and the soundness argument on p. 14; see also
    [BaumEtAl2023FAEST], Section 2.3.2 (pp. 12–13). Concrete FAEST v2/v3 universal-hash checks
