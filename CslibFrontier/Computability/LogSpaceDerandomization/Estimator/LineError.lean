@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -59,13 +60,9 @@ theorem gridMass_pos (k : ℕ) : 0 < gridMass P k := by
   positivity
 
 theorem rate_div_eq (a k : ℕ) : rate k / rate a = (2 : ℝ) ^ ((lineOffset a k : ℤ) : ℝ) := by
-  have h (k : ℕ) : rate k = (2 : ℝ) ^ (-(4 * (k : ℝ))) := by
-    rw [← logb_rate, Real.rpow_logb (by norm_num) (by norm_num) (rate_pos k)]
-  rw [h, h, ← Real.rpow_sub (by norm_num)]
-  congr 1
-  simp only [lineOffset]
-  push_cast
-  ring
+  have := rate_pos k
+  have := rate_pos a
+  real_log [lineOffset, Real.logb, logb_rate k, logb_rate a]
 
 theorem lineScale_nonneg (a k : ℕ) : 0 ≤ lineScale P a k := by
   have := gridMass_pos (P := P) a
@@ -356,20 +353,10 @@ theorem Pays.mean_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays
     rw [habs]
     have : (0 : ℝ) ≤ d := Nat.cast_nonneg _
     linarith
-  calc δ * (2 : ℝ) ^ (((M : ℝ) - lastBudget M d 2 h) / 16 - |(h : ℝ)| / 4)
-      ≤ δ * (2 : ℝ) ^ (1 + (d : ℝ) / 2 + -(h.natAbs : ℝ) / 8) := by
-        refine mul_le_mul_of_nonneg_left
-          (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp) hδ
-    _ = 2 * δ * ((2 : ℝ) ^ ((1 : ℝ) / 2)) ^ d * scaleMajorant h := by
-        rw [Real.rpow_add (by norm_num), Real.rpow_add (by norm_num), Real.rpow_one,
-          scaleMajorant, ← Real.rpow_natCast ((2 : ℝ) ^ ((1 : ℝ) / 2)) d,
-          ← Real.rpow_mul (by norm_num), show (1 : ℝ) / 2 * d = d / 2 by ring]
-        ring
-    _ ≤ _ := by
-        refine mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
-          (pow_le_pow_left₀ (by positivity) ?_ d) (by linarith)) (scaleMajorant_nonneg h)
-        rw [← Real.sqrt_eq_rpow, Real.sqrt_le_left (by norm_num)]
-        norm_num
+  rcases hδ.eq_or_lt with rfl | hδp
+  · simp
+  · real_log [scaleMajorant, hexp, show (2 : ℝ) ≤ (3 / 2) ^ 2 by norm_num,
+      Nat.cast_nonneg (α := ℝ) d]
 
 /-- The differences of a line, at the budgets that its scale admits, grow by at most `2` per unit of
 slack. -/

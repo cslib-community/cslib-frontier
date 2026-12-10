@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.Balanced
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.DoubleCounting
 public import CslibFrontier.Computability.Machines.AuxPDA.SurfaceRadix
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Ring
 
 /-!
@@ -999,138 +999,86 @@ section InSpace
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
-private theorem budget_inRange {lo hi v : α → ℕ}
-    (hlo : ComputableInSpace lo encIn encNat Bs)
-    (hhi : ComputableInSpace hi encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) :
-    ComputableInSpace (fun x => decide (lo x ≤ v x ∧ v x < hi x)) encIn encBool Bs :=
-  (budget_boolAnd (budget_natLe hlo hv) (budget_natLt hv hhi)).of_enc_eq fun x => by
-    simp [Bool.decide_and]
-
+@[local fun_prop]
 private theorem bS2_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
     ComputableInSpace (fun x => bS2 (S x)) encIn encNat Bs := by
-  unfold bS2; fun_prop
+  space [bS2]
 
+@[local fun_prop]
 private theorem bS4_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
     ComputableInSpace (fun x => bS4 (S x)) encIn encNat Bs := by
-  have := bS2_inSpace hS; unfold bS4; fun_prop
+  space [bS4]
 
+@[local fun_prop]
 private theorem bS5_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
     ComputableInSpace (fun x => bS5 (S x)) encIn encNat Bs := by
-  have := bS4_inSpace hS; unfold bS5; fun_prop
+  space [bS5]
 
+@[local fun_prop]
 private theorem bS6_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
     ComputableInSpace (fun x => bS6 (S x)) encIn encNat Bs := by
-  have := bS2_inSpace hS; have := bS4_inSpace hS; unfold bS6; fun_prop
+  space [bS6]
 
+@[local fun_prop]
 theorem bOffOrQ_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
     ComputableInSpace (fun x => bOffOrQ (S x) (R x)) encIn encNat Bs := by
-  have := bS2_inSpace hS; unfold bOffOrQ; fun_prop
+  space [bOffOrQ]
 
+@[local fun_prop]
 theorem bOffAndPPlug_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
     ComputableInSpace (fun x => bOffAndPPlug (S x) (R x)) encIn encNat Bs := by
-  have := bOffOrQ_inSpace hS hR; have := bS4_inSpace hS; unfold bOffAndPPlug; fun_prop
+  space [bOffAndPPlug]
 
+@[local fun_prop]
 theorem bOffAndQComp_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
     ComputableInSpace (fun x => bOffAndQComp (S x) (R x)) encIn encNat Bs := by
-  have := bOffAndPPlug_inSpace hS hR; have := bS4_inSpace hS; unfold bOffAndQComp; fun_prop
+  space [bOffAndQComp]
 
+@[local fun_prop]
 theorem bOffAndQLeft_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
     ComputableInSpace (fun x => bOffAndQLeft (S x) (R x)) encIn encNat Bs := by
-  have := bOffAndQComp_inSpace hS hR; have := bS6_inSpace hS; unfold bOffAndQLeft; fun_prop
+  space [bOffAndQLeft]
 
+@[local fun_prop]
 theorem bOffAndQRight_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
     ComputableInSpace (fun x => bOffAndQRight (S x) (R x)) encIn encNat Bs := by
-  have := bOffAndQLeft_inSpace hS hR; have := bS5_inSpace hS; unfold bOffAndQRight; fun_prop
+  space [bOffAndQRight]
 
+@[local fun_prop]
 theorem bOffAndAccept_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
     ComputableInSpace (fun x => bOffAndAccept (S x) (R x)) encIn encNat Bs := by
-  have := bOffAndQRight_inSpace hS hR; have := bS5_inSpace hS; unfold bOffAndAccept; fun_prop
+  space [bOffAndAccept]
 
+@[local fun_prop]
 theorem bOffOutput_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
     ComputableInSpace (fun x => bOffOutput (S x) (R x)) encIn encNat Bs := by
-  have := bOffAndAccept_inSpace hS hR; unfold bOffOutput; fun_prop
+  space [bOffOutput]
 
 theorem balancedGateCount_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
     ComputableInSpace (fun x => balancedGateCount (S x) (R x)) encIn encNat Bs :=
   (budget_natSucc (bOffOutput_inSpace hS hR)).of_enc_eq fun _ => rfl
 
-/-- Bundled `ComputableInSpace` certificates for all `S`-powers and block offsets. -/
-private structure BalancedOffsetsInSpace (encIn : α ↪ List Bool) (Bs : α → ℕ)
-    (S R : α → ℕ) : Prop where
-  hS2 : ComputableInSpace (fun x => bS2 (S x)) encIn encNat Bs
-  hS4 : ComputableInSpace (fun x => bS4 (S x)) encIn encNat Bs
-  hS5 : ComputableInSpace (fun x => bS5 (S x)) encIn encNat Bs
-  hS6 : ComputableInSpace (fun x => bS6 (S x)) encIn encNat Bs
-  hQ : ComputableInSpace (fun x => bOffOrQ (S x) (R x)) encIn encNat Bs
-  hP : ComputableInSpace (fun x => bOffAndPPlug (S x) (R x)) encIn encNat Bs
-  hC : ComputableInSpace (fun x => bOffAndQComp (S x) (R x)) encIn encNat Bs
-  hL : ComputableInSpace (fun x => bOffAndQLeft (S x) (R x)) encIn encNat Bs
-  hRi : ComputableInSpace (fun x => bOffAndQRight (S x) (R x)) encIn encNat Bs
-  hA : ComputableInSpace (fun x => bOffAndAccept (S x) (R x)) encIn encNat Bs
-  hO : ComputableInSpace (fun x => bOffOutput (S x) (R x)) encIn encNat Bs
-
-private theorem mkBalancedOffsetsInSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    BalancedOffsetsInSpace encIn Bs S R :=
-  ⟨bS2_inSpace hS, bS4_inSpace hS, bS5_inSpace hS, bS6_inSpace hS, bOffOrQ_inSpace hS hR,
-   bOffAndPPlug_inSpace hS hR, bOffAndQComp_inSpace hS hR, bOffAndQLeft_inSpace hS hR,
-   bOffAndQRight_inSpace hS hR, bOffAndAccept_inSpace hS hR, bOffOutput_inSpace hS hR⟩
-
 theorem gateLayer_inSpace {S R g : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs)
     (hR : ComputableInSpace R encIn encNat Bs)
     (hg : ComputableInSpace g encIn encNat Bs) :
     ComputableInSpace (fun x => gateLayer (S x) (R x) (g x)) encIn encNat Bs := by
-  obtain ⟨hS2, hS4, hS5, hS6, hQ, hP, hC, hL, hRi, hA, hO⟩ := mkBalancedOffsetsInSpace hS hR
-  have hf1 : ComputableInSpace (fun x => 2 * ((g x - 2) / bS2 (S x)) + 2) encIn encNat Bs := by
-    fun_prop
-  have hf2 : ComputableInSpace (fun x => 2 * ((g x - bOffOrQ (S x) (R x)) / bS4 (S x)) + 2)
-      encIn encNat Bs := by fun_prop
-  have hf3 : ComputableInSpace (fun x => 2 * ((g x - bOffAndPPlug (S x) (R x)) / bS4 (S x)) + 3)
-      encIn encNat Bs := by fun_prop
-  have hf4 : ComputableInSpace (fun x => 2 * ((g x - bOffAndQComp (S x) (R x)) / bS6 (S x)) + 3)
-      encIn encNat Bs := by fun_prop
-  have hf5 : ComputableInSpace (fun x => 2 * ((g x - bOffAndQLeft (S x) (R x)) / bS5 (S x)) + 3)
-      encIn encNat Bs := by fun_prop
-  have hf6 : ComputableInSpace (fun x => 2 * ((g x - bOffAndQRight (S x) (R x)) / bS5 (S x)) + 3)
-      encIn encNat Bs := by fun_prop
-  have hf7 : ComputableInSpace (fun x => 2 * R x + 3) encIn encNat Bs := by fun_prop
-  have hf8 : ComputableInSpace (fun x => 2 * R x + 4) encIn encNat Bs := by fun_prop
-  refine (budget_ite (budget_natEq hg (budget_const 0)) (budget_const 0)
-    (budget_ite (budget_natEq hg (budget_const 1)) (budget_const 1)
-    (budget_ite (budget_natLt hg hQ) hf1
-    (budget_ite (budget_natLt hg hP) hf2
-    (budget_ite (budget_natLt hg hC) hf3
-    (budget_ite (budget_natLt hg hL) hf4
-    (budget_ite (budget_natLt hg hRi) hf5
-    (budget_ite (budget_natLt hg hA) hf6
-    (budget_ite (budget_natLt hg hO) hf7 hf8))))))))).of_enc_eq fun x => ?_
-  unfold gateLayer bOffOrP
-  simp only [decide_eq_true_eq]
+  space [gateLayer, bOffOrP]
 
 theorem gateKindTag_inSpace {S R g : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs)
     (hR : ComputableInSpace R encIn encNat Bs)
     (hg : ComputableInSpace g encIn encNat Bs) :
     ComputableInSpace (fun x => gateKindTag (S x) (R x) (g x)) encIn encNat Bs := by
-  have o := mkBalancedOffsetsInSpace hS hR
-  refine (budget_ite (budget_natEq hg (budget_const 0)) (budget_const (encB := encNat) 0)
-    (budget_ite (budget_natEq hg (budget_const 1)) (budget_const (encB := encNat) 1)
-    (budget_ite (budget_natLt hg o.hP) (budget_const (encB := encNat) 3)
-    (budget_ite (budget_natLt hg o.hA) (budget_const (encB := encNat) 2)
-    (budget_ite (budget_natLt hg o.hO) (budget_const (encB := encNat) 1)
-      (budget_const (encB := encNat) 3)))))).of_enc_eq fun x => ?_
-  unfold gateKindTag
-  simp only [decide_eq_true_eq]
+  space [gateKindTag]
 
 theorem gateChild1_inSpace {S R st g : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs)
@@ -1138,75 +1086,16 @@ theorem gateChild1_inSpace {S R st g : α → ℕ}
     (hst : ComputableInSpace st encIn encNat Bs)
     (hg : ComputableInSpace g encIn encNat Bs) :
     ComputableInSpace (fun x => gateChild1 (S x) (R x) (st x) (g x)) encIn encNat Bs := by
-  obtain ⟨hS2, hS4, hS5, hS6, hQ, hP, hC, hL, hRi, hA, hO⟩ := mkBalancedOffsetsInSpace hS hR
-  have hb1 : ComputableInSpace (fun x =>
-      let d := g x - bOffAndPPlug (S x) (R x)
-      bOffOrQ (S x) (R x) + bS4 (S x) * (d / bS4 (S x)) + d % bS4 (S x)) encIn encNat Bs := by
-    dsimp only; fun_prop
-  have hb2 : ComputableInSpace (fun x =>
-      let d := g x - bOffAndQComp (S x) (R x)
-      bOffOrQ (S x) (R x) + bS4 (S x) * (d / bS6 (S x)) + (d % bS6 (S x)) / bS2 (S x))
-      encIn encNat Bs := by dsimp only; fun_prop
-  have hb3 : ComputableInSpace (fun x =>
-      let d := g x - bOffAndQLeft (S x) (R x)
-      2 + bS2 (S x) * (d / bS5 (S x)) + ((d % bS5 (S x)) / S x) / bS2 (S x))
-      encIn encNat Bs := by dsimp only; fun_prop
-  have hb4 : ComputableInSpace (fun x =>
-      let d := g x - bOffAndQRight (S x) (R x)
-      let p := d % bS5 (S x)
-      let uwvx := p / S x
-      bOffOrQ (S x) (R x) + bS4 (S x) * (d / bS5 (S x)) +
-        (bS2 (S x) * (uwvx / bS2 (S x)) + (S x * ((uwvx % bS2 (S x)) % S x) + p % S x)))
-      encIn encNat Bs := by dsimp only; fun_prop
-  have hb5 : ComputableInSpace (fun x =>
-      2 + bS2 (S x) * R x + (S x * st x + (g x - bOffAndAccept (S x) (R x))))
-      encIn encNat Bs := by fun_prop
-  refine (budget_ite (budget_natEq hg (budget_const 1)) (budget_const 0)
-    (budget_ite (budget_inRange hP hC hg) hb1
-    (budget_ite (budget_inRange hC hL hg) hb2
-    (budget_ite (budget_inRange hL hRi hg) hb3
-    (budget_ite (budget_inRange hRi hA hg) hb4
-    (budget_ite (budget_inRange hA hO hg) hb5 (budget_const 0))))))).of_enc_eq fun x => ?_
-  unfold gateChild1 encOrP bOffOrP pack2
-  simp only [decide_eq_true_eq]
+  space [gateChild1, encOrP, bOffOrP, pack2]
 
 theorem gateChild2_inSpace {S R g : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs)
     (hR : ComputableInSpace R encIn encNat Bs)
     (hg : ComputableInSpace g encIn encNat Bs) :
     ComputableInSpace (fun x => gateChild2 (S x) (R x) (g x)) encIn encNat Bs := by
-  obtain ⟨hS2, hS4, hS5, hS6, hQ, hP, hC, hL, hRi, hA, _⟩ := mkBalancedOffsetsInSpace hS hR
-  have hb1 : ComputableInSpace (fun x =>
-      let d := g x - bOffAndPPlug (S x) (R x)
-      2 + bS2 (S x) * (d / bS4 (S x)) + (d % bS4 (S x)) % bS2 (S x)) encIn encNat Bs := by
-    dsimp only; fun_prop
-  have hb2 : ComputableInSpace (fun x =>
-      let d := g x - bOffAndQComp (S x) (R x)
-      let p := d % bS6 (S x)
-      bOffOrQ (S x) (R x) + bS4 (S x) * (d / bS6 (S x)) +
-        (bS2 (S x) * ((p / bS2 (S x)) % bS2 (S x)) + p % bS2 (S x))) encIn encNat Bs := by
-    dsimp only; fun_prop
-  have hb3 : ComputableInSpace (fun x =>
-      let d := g x - bOffAndQLeft (S x) (R x)
-      let p := d % bS5 (S x)
-      let uwvx := p / S x
-      let uw := uwvx / bS2 (S x)
-      let vx := uwvx % bS2 (S x)
-      bOffOrQ (S x) (R x) + bS4 (S x) * (d / bS5 (S x)) +
-        (bS2 (S x) * (S x * (uw % S x) + vx / S x) + (S x * (vx % S x) + p % S x)))
-      encIn encNat Bs := by dsimp only; fun_prop
-  have hb4 : ComputableInSpace (fun x =>
-      let d := g x - bOffAndQRight (S x) (R x)
-      let uwvx := (d % bS5 (S x)) / S x
-      2 + bS2 (S x) * (d / bS5 (S x)) +
-        (S x * ((uwvx / bS2 (S x)) % S x) + (uwvx % bS2 (S x)) / S x)) encIn encNat Bs := by
-    dsimp only; fun_prop
-  refine (budget_ite (budget_inRange hP hC hg) hb1
-    (budget_ite (budget_inRange hC hL hg) hb2
-    (budget_ite (budget_inRange hL hRi hg) hb3
-    (budget_ite (budget_inRange hRi hA hg) hb4 (budget_const 0))))).of_enc_eq fun x => ?_
-  unfold gateChild2 bOffOrP
-  simp only [decide_eq_true_eq]
+  space [gateChild2, bOffOrP]
+
+attribute [local fun_prop] surfQueryIdx_inSpace acceptSurfBool_inSpace
 
 theorem orChildQuery1_inSpace {k : ℕ} {StackSym State' : Type}
     [Fintype StackSym] [Fintype State'] (cSpace : ℕ) {S R n g : α → ℕ}
@@ -1217,19 +1106,7 @@ theorem orChildQuery1_inSpace {k : ℕ} {StackSym State' : Type}
     ComputableInSpace (fun x =>
       orChildQuery1 (k := k) (StackSym := StackSym) (State' := State')
         (S x) (R x) (n x) (cSpace * (Nat.log2 (n x) + 1)) (g x)) encIn encNat Bs := by
-  obtain ⟨hS2, hS4, _, _, hQ, hP, _, _, _, _, _⟩ := mkBalancedOffsetsInSpace hS hR
-  have hu1 : ComputableInSpace (fun x => ((g x - 2) % bS2 (S x)) / S x) encIn encNat Bs := by
-    fun_prop
-  have hu2 : ComputableInSpace (fun x =>
-      (((g x - bOffOrQ (S x) (R x)) % bS4 (S x)) / bS2 (S x)) / S x) encIn encNat Bs := by
-    fun_prop
-  refine (budget_ite (budget_inRange (budget_const 2) hQ hg)
-    (surfQueryIdx_inSpace (k := k) (StackSym := StackSym) (State' := State') cSpace hn hu1)
-    (budget_ite (budget_inRange hQ hP hg)
-      (surfQueryIdx_inSpace (k := k) (StackSym := StackSym) (State' := State') cSpace hn hu2)
-      (budget_const 0))).of_enc_eq fun x => ?_
-  unfold orChildQuery1 bOffOrP
-  simp only [decide_eq_true_eq]
+  space [orChildQuery1, bOffOrP]
 
 theorem orChildQuery2_inSpace {k : ℕ} {StackSym State' : Type}
     [Fintype StackSym] [Fintype State'] (cSpace : ℕ) {S R n g : α → ℕ}
@@ -1240,16 +1117,9 @@ theorem orChildQuery2_inSpace {k : ℕ} {StackSym State' : Type}
     ComputableInSpace (fun x =>
       orChildQuery2 (k := k) (StackSym := StackSym) (State' := State')
         (S x) (R x) (n x) (cSpace * (Nat.log2 (n x) + 1)) (g x)) encIn encNat Bs := by
-  obtain ⟨hS2, hS4, _, _, hQ, hP, _, _, _, _, _⟩ := mkBalancedOffsetsInSpace hS hR
-  have hy : ComputableInSpace (fun x =>
-      (((g x - bOffOrQ (S x) (R x)) % bS4 (S x)) % bS2 (S x)) % S x) encIn encNat Bs := by
-    fun_prop
-  refine (budget_ite (budget_inRange hQ hP hg)
-    (surfQueryIdx_inSpace (k := k) (StackSym := StackSym) (State' := State') cSpace hn hy)
-    (budget_const 0)).of_enc_eq fun x => ?_
-  unfold orChildQuery2
-  simp only [decide_eq_true_eq]
+  space [orChildQuery2]
 
+@[local fun_prop]
 private theorem staySurfBool_dyn_inSpace {k : ℕ} {StackSym State' : Type}
     [Fintype StackSym] [Fintype State']
     (M' : AuxPDA k Bool StackSym State') (cSpace : ℕ) {n u v : α → ℕ} {b1 : α → Bool}
@@ -1265,6 +1135,7 @@ private theorem staySurfBool_dyn_inSpace {k : ℕ} {StackSym State' : Type}
     (staySurfBool_inSpace M' cSpace false hn hu hv)).of_enc_eq fun x => by
       cases b1 x <;> rfl
 
+@[local fun_prop]
 private theorem pushPopSurfBool_dyn_inSpace {k : ℕ} {StackSym State' : Type}
     [Fintype StackSym] [Fintype State']
     (M' : AuxPDA k Bool StackSym State') (cSpace : ℕ) {n u x' y v : α → ℕ} {b1 b2 : α → Bool}
@@ -1302,161 +1173,7 @@ theorem orChildBool_inSpace {k : ℕ} {StackSym State' : Type}
       orChildBool M' (S x) (R x) (n x) (cSpace * (Nat.log2 (n x) + 1))
         (g x) (c x) (b1 x) (b2 x))
       encIn encBool Bs := by
-  obtain ⟨hS2, hS4, hS5, hS6, hQ, hP, hC, hL, hRi, hA, hO⟩ := mkBalancedOffsetsInSpace hS hR
-  -- Branch 1: `g` in `orP`
-  have hOrP : ComputableInSpace (fun a =>
-      let d := g a - 2
-      let r := d / bS2 (S a)
-      let uv := d % bS2 (S a)
-      let u := uv / S a
-      let v := uv % S a
-      if r = 0 then
-        decide (c a = 1) && (decide (u = v) ||
-          staySurfBool M' (n a) (cSpace * (Nat.log2 (n a) + 1)) u v (b1 a))
-      else
-        decide (bOffAndPPlug (S a) (R a) ≤ c a ∧ c a < bOffAndQComp (S a) (R a)) &&
-          let dc := c a - bOffAndPPlug (S a) (R a)
-          decide (dc / bS4 (S a) + 1 = r ∧ (dc % bS4 (S a)) / bS2 (S a) = uv))
-      encIn encBool Bs := by
-    have hr : ComputableInSpace (fun a => (g a - 2) / bS2 (S a)) encIn encNat Bs := by fun_prop
-    have huv : ComputableInSpace (fun a => (g a - 2) % bS2 (S a)) encIn encNat Bs := by fun_prop
-    have hu : ComputableInSpace (fun a => ((g a - 2) % bS2 (S a)) / S a) encIn encNat Bs := by
-      fun_prop
-    have hv : ComputableInSpace (fun a => ((g a - 2) % bS2 (S a)) % S a) encIn encNat Bs := by
-      fun_prop
-    have h0 := budget_boolAnd (budget_natEq hc (budget_const 1))
-      (budget_boolOr (budget_natEq hu hv) (staySurfBool_dyn_inSpace M' cSpace hn hu hv hb1))
-    have hrc : ComputableInSpace (fun a => (c a - bOffAndPPlug (S a) (R a)) / bS4 (S a) + 1)
-        encIn encNat Bs := by fun_prop
-    have huvc : ComputableInSpace (fun a =>
-        ((c a - bOffAndPPlug (S a) (R a)) % bS4 (S a)) / bS2 (S a)) encIn encNat Bs := by fun_prop
-    have h1 := budget_boolAnd (budget_inRange hP hC hc)
-      (budget_boolAnd (budget_natEq hrc hr) (budget_natEq huvc huv))
-    exact (budget_ite (budget_natEq hr (budget_const 0)) h0 h1).of_enc_eq fun a => by
-      congr 1; simp only [decide_eq_true_eq, Bool.decide_and]
-  -- Branch 2: `g` in `orQ`
-  have hOrQ : ComputableInSpace (fun a =>
-      let d := g a - bOffOrQ (S a) (R a)
-      let r := d / bS4 (S a)
-      let p := d % bS4 (S a)
-      let uv := p / bS2 (S a)
-      let xy := p % bS2 (S a)
-      let u := uv / S a
-      let v := uv % S a
-      let x := xy / S a
-      let y := xy % S a
-      if r = 0 then
-        decide (c a = 1) && ((decide (u = x) && decide (v = y)) ||
-          pushPopSurfBool M' (n a) (cSpace * (Nat.log2 (n a) + 1)) u x y v (b1 a) (b2 a))
-      else if bOffAndQComp (S a) (R a) ≤ c a ∧ c a < bOffAndQLeft (S a) (R a) then
-        let dc := c a - bOffAndQComp (S a) (R a)
-        let pc := dc % bS6 (S a)
-        decide (dc / bS6 (S a) + 1 = r ∧ (pc / bS2 (S a)) / bS2 (S a) = uv ∧ pc % bS2 (S a) = xy)
-      else if bOffAndQLeft (S a) (R a) ≤ c a ∧ c a < bOffAndQRight (S a) (R a) then
-        let dc := c a - bOffAndQLeft (S a) (R a)
-        let pc := dc % bS5 (S a)
-        let uwvx := pc / S a
-        let vxc := uwvx % bS2 (S a)
-        decide (dc / bS5 (S a) + 1 = r ∧ (uwvx / bS2 (S a)) / S a = u ∧ vxc / S a = v ∧
-          vxc % S a = x ∧ pc % S a = y)
-      else if bOffAndQRight (S a) (R a) ≤ c a ∧ c a < bOffAndAccept (S a) (R a) then
-        let dc := c a - bOffAndQRight (S a) (R a)
-        let pc := dc % bS5 (S a)
-        let uwvx := pc / S a
-        let vxc := uwvx % bS2 (S a)
-        decide (dc / bS5 (S a) + 1 = r ∧ (uwvx / bS2 (S a)) / S a = u ∧ vxc / S a = v ∧
-          vxc % S a = x ∧ pc % S a = y)
-      else false) encIn encBool Bs := by
-    have hr : ComputableInSpace (fun a => (g a - bOffOrQ (S a) (R a)) / bS4 (S a))
-        encIn encNat Bs := by fun_prop
-    have huv : ComputableInSpace (fun a =>
-        ((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) / bS2 (S a)) encIn encNat Bs := by fun_prop
-    have hxy : ComputableInSpace (fun a =>
-        ((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) % bS2 (S a)) encIn encNat Bs := by fun_prop
-    have hu : ComputableInSpace (fun a =>
-        (((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) / bS2 (S a)) / S a) encIn encNat Bs := by
-      fun_prop
-    have hv : ComputableInSpace (fun a =>
-        (((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) / bS2 (S a)) % S a) encIn encNat Bs := by
-      fun_prop
-    have hx : ComputableInSpace (fun a =>
-        (((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) % bS2 (S a)) / S a) encIn encNat Bs := by
-      fun_prop
-    have hy : ComputableInSpace (fun a =>
-        (((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) % bS2 (S a)) % S a) encIn encNat Bs := by
-      fun_prop
-    have h0 := budget_boolAnd (budget_natEq hc (budget_const 1))
-      (budget_boolOr (budget_boolAnd (budget_natEq hu hx) (budget_natEq hv hy))
-        (pushPopSurfBool_dyn_inSpace M' cSpace hn hu hx hy hv hb1 hb2))
-    have hComp : ComputableInSpace (fun a =>
-        let dc := c a - bOffAndQComp (S a) (R a)
-        let pc := dc % bS6 (S a)
-        decide (dc / bS6 (S a) + 1 = (g a - bOffOrQ (S a) (R a)) / bS4 (S a)) &&
-          (decide ((pc / bS2 (S a)) / bS2 (S a) =
-            ((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) / bS2 (S a)) &&
-          decide (pc % bS2 (S a) = ((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) % bS2 (S a))))
-        encIn encBool Bs := by
-      have h1 : ComputableInSpace (fun a => (c a - bOffAndQComp (S a) (R a)) / bS6 (S a) + 1)
-          encIn encNat Bs := by fun_prop
-      have h2 : ComputableInSpace (fun a =>
-          (((c a - bOffAndQComp (S a) (R a)) % bS6 (S a)) / bS2 (S a)) / bS2 (S a))
-          encIn encNat Bs := by fun_prop
-      have h3 : ComputableInSpace (fun a =>
-          ((c a - bOffAndQComp (S a) (R a)) % bS6 (S a)) % bS2 (S a)) encIn encNat Bs := by
-        fun_prop
-      exact budget_boolAnd (budget_natEq h1 hr)
-        (budget_boolAnd (budget_natEq h2 huv) (budget_natEq h3 hxy))
-    have hLeftRight (off : α → ℕ) (hoff : ComputableInSpace off encIn encNat Bs) :
-        ComputableInSpace (fun a =>
-          let dc := c a - off a
-          let pc := dc % bS5 (S a)
-          let uwvx := pc / S a
-          let vxc := uwvx % bS2 (S a)
-          decide (dc / bS5 (S a) + 1 = (g a - bOffOrQ (S a) (R a)) / bS4 (S a)) &&
-            (decide ((uwvx / bS2 (S a)) / S a =
-              (((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) / bS2 (S a)) / S a) &&
-            (decide (vxc / S a =
-              (((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) / bS2 (S a)) % S a) &&
-            (decide (vxc % S a =
-              (((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) % bS2 (S a)) / S a) &&
-            decide (pc % S a =
-              (((g a - bOffOrQ (S a) (R a)) % bS4 (S a)) % bS2 (S a)) % S a)))))
-          encIn encBool Bs := by
-      have h1 : ComputableInSpace (fun a => (c a - off a) / bS5 (S a) + 1)
-          encIn encNat Bs := by fun_prop
-      have h2 : ComputableInSpace (fun a =>
-          ((((c a - off a) % bS5 (S a)) / S a) / bS2 (S a)) / S a) encIn encNat Bs := by fun_prop
-      have h3 : ComputableInSpace (fun a =>
-          ((((c a - off a) % bS5 (S a)) / S a) % bS2 (S a)) / S a) encIn encNat Bs := by fun_prop
-      have h4 : ComputableInSpace (fun a =>
-          ((((c a - off a) % bS5 (S a)) / S a) % bS2 (S a)) % S a) encIn encNat Bs := by fun_prop
-      have h5 : ComputableInSpace (fun a => ((c a - off a) % bS5 (S a)) % S a)
-          encIn encNat Bs := by fun_prop
-      exact budget_boolAnd (budget_natEq h1 hr)
-        (budget_boolAnd (budget_natEq h2 hu)
-          (budget_boolAnd (budget_natEq h3 hv)
-            (budget_boolAnd (budget_natEq h4 hx) (budget_natEq h5 hy))))
-    refine (budget_ite (budget_natEq hr (budget_const 0)) h0
-      (budget_ite (budget_inRange hC hL hc) hComp
-      (budget_ite (budget_inRange hL hRi hc) (hLeftRight _ hL)
-      (budget_ite (budget_inRange hRi hA hc) (hLeftRight _ hRi)
-        (budget_const false))))).of_enc_eq fun a => ?_
-    congr 1
-    simp only [decide_eq_true_eq, Bool.and_eq_true, Bool.decide_and]
-  -- Branch 3: `g = bOffOutput`
-  have hOut : ComputableInSpace (fun a =>
-      decide (bOffAndAccept (S a) (R a) ≤ c a ∧ c a < bOffOutput (S a) (R a)) &&
-        acceptSurfBool (k := k) (StackSym := StackSym) (State' := State')
-          (n a) (cSpace * (Nat.log2 (n a) + 1)) (c a - bOffAndAccept (S a) (R a)))
-      encIn encBool Bs :=
-    budget_boolAnd (budget_inRange hA hO hc)
-      (acceptSurfBool_inSpace (k := k) (StackSym := StackSym) (State' := State')
-        cSpace hn (budget_natSub hc hA))
-  refine (budget_ite (budget_inRange (budget_const 2) hQ hg) hOrP
-    (budget_ite (budget_inRange hQ hP hg) hOrQ
-    (budget_ite (budget_natEq hg hO) hOut (budget_const false)))).of_enc_eq fun a => ?_
-  unfold orChildBool bOffOrP
-  simp only [decide_eq_true_eq]
+  space [orChildBool, bOffOrP]
 
 end InSpace
 
