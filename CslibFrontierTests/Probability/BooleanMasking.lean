@@ -25,6 +25,8 @@ The masked instance below lets the two shares leak in the same sample, a single-
 `r + (x ⊕ r) + noise` in which the leakage of each share is its value.
 -/
 
+set_option linter.privateModule false
+
 namespace Cslib.Probability.BooleanMaskingTests
 
 open MeasureTheory ProbabilityTheory
@@ -42,11 +44,12 @@ theorem maskLaw_real (r : Bool) : maskLaw.real {r} = 1 / 2 := by
   cases r <;> simp [maskLaw, measureReal_def]
 
 /-- The leakage of a share in a one-sample trace: its value, `0` or `1`. -/
-def shareLeak (_ : Fin N) (b : Bool) : Fin 1 → ℝ := fun _ => if b then 1 else 0
+def shareLeak {N : ℕ} (_ : Fin N) (b : Bool) : Fin 1 → ℝ := fun _ => if b then 1 else 0
 
 /-- Flipping a share changes its leakage by `1`. -/
-theorem shareLeak_diff (j : Fin N) : ∑ k, (shareLeak j false k - shareLeak j true k) ^ 2 ≤ 1 ^ 2 :=
-  by simp [shareLeak]
+theorem shareLeak_diff {N : ℕ} (j : Fin N) :
+    ∑ k, (shareLeak j false k - shareLeak j true k) ^ 2 ≤ 1 ^ 2 := by
+  simp [shareLeak]
 
 /-- **Masked: at least `5000` traces for advantage `1/2`.** -/
 theorem masked_le_traces {N : ℕ} {v : ℝ≥0} (hv : (100 : ℝ) ≤ v) {A : Set (Fin N → Fin 1 → ℝ)}
