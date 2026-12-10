@@ -142,4 +142,36 @@ example : ∃ A : Fin 1500 → Fin 60 → Bool, ∀ (M : (Fin 60 → Bool) → P
   norm_num at h
   linarith
 
+/-! ### Domain-guard boundary checks -/
+
+/-- Division-free `ReconstructionFails` at `η = 0`: no database pair satisfies
+`(⌊α⌋₊ + 1) ^ 2 ≤ 0 ^ 2 * hammingDist c d`, without invoking division by `0`. -/
+example (A : Unit → Bool → Bool) (α : ℝ) : ¬ ReconstructionFails A α 0 := by
+  rw [reconstructionFails_iff]
+  rintro ⟨_, _, _, _, _, h⟩
+  have h1 : (1 : ℝ) ≤ (⌊α⌋₊ + 1 : ℝ) := by linarith [Nat.cast_nonneg (α := ℝ) ⌊α⌋₊]
+  nlinarith
+
+/-- Concrete `η = 1 / 2 > 0` witness exercising `hammingDist_reconstructSigned_lt` and
+`DifferentiallyPrivate.mul_card_sub_mul_le_of_answersWithin` on `2` rows (`((0 + 1) / (1/2))^2 = 4`
+exceeds the maximum Hamming distance `2`). -/
+example (A : Fin 1 → Fin 2 → Bool) (d : Fin 2 → Bool) :
+    (hammingDist (reconstructSigned A 0 (1 / 2) (fun j => signDot (A j) d)) d : ℝ) <
+        ((⌊(0 : ℝ)⌋₊ + 1 : ℝ) / (1 / 2)) ^ 2 ∧
+      (1 + Real.exp 0) * ((Fintype.card (Fin 2) : ℝ) - ((⌊(0 : ℝ)⌋₊ + 1 : ℝ) / (1 / 2)) ^ 2) * 0 ≤
+        Fintype.card (Fin 2) * (Real.exp 0 + (0 : ℝ≥0∞).toReal) := by
+  have hA : ¬ ReconstructionFails A 0 (1 / 2) := by
+    rw [reconstructionFails_iff]
+    rintro ⟨_, c, c', _, _, h⟩
+    have hle : (hammingDist c c' : ℝ) ≤ 2 := by
+      exact_mod_cast (Finset.card_le_univ _).trans_eq (Fintype.card_fin 2)
+    norm_num at h
+    linarith
+  have hdp : DifferentiallyPrivate HammingAdjacent (fun _ : Fin 2 → Bool => PMF.pure ()) 0 0 :=
+    DifferentiallyPrivate.of_apply_le fun _ _ _ _ => by simp
+  refine ⟨hammingDist_reconstructSigned_lt (by norm_num) hA
+      (answersWithin_signDot A d le_rfl le_rfl),
+    hdp.mul_card_sub_mul_le_of_answersWithin ENNReal.zero_ne_top (by norm_num) hA
+      (fun _ _ => 0) le_rfl (fun _ => by simp)⟩
+
 end CslibFrontierTests.Privacy.RandomReconstruction

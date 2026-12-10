@@ -16,7 +16,7 @@ import CslibFrontier.Probability.PMF.Pointwise
 # Advanced composition
 
 `k` adaptively chosen `(ε, δ)`-differentially private mechanisms are together
-`(√(2k ln (1/δ')) ε + k ε (e^ε - 1), k δ + δ')`-private for every `δ' > 0`
+`(√(2k ln (1/δ')) ε + k ε (e^ε - 1), k δ + δ')`-private for every `δ' ∈ (0, 1]`
 (`DifferentiallyPrivate.advancedComposition`) [DworkRoth2014, Theorem 3.20]. For small `ε` the
 privacy loss grows like `√k ε` instead of the `k ε` of basic composition
 (`DifferentiallyPrivate.adaptiveComposition`).
@@ -39,8 +39,10 @@ which chooses in every round two adjacent inputs and a private mechanism from it
 previous outputs, is covered by `DifferentiallyPrivate.advancedComposition_experiment`; the view
 consists of the adversary's coins and all outputs, as in the source.
 
-The source states the theorem for all `δ' ≥ 0`, reading `ln (1/0) = ∞`. Lean's `Real.log` has
-`Real.log (1 / 0) = 0`, so the statements here assume `δ' > 0`.
+The source states the theorem for all `δ' ≥ 0` (implicitly `δ' ≤ 1`, reading `ln (1/0) = ∞`).
+Lean's `Real.log` has `Real.log (1 / 0) = 0` and `Real.sqrt` returns `0` on negative arguments
+(`ln (1 / δ') < 0` when `δ' > 1`), so the statements here assume `0 < δ' ≤ 1` (and `0 < δ' < 1`,
+`0 < k` in `advancedComposition_of_target`, where `√(2k ln (1/δ'))` appears in the denominator).
 
 ## Main definitions
 
@@ -234,13 +236,13 @@ variable {R : Type u} {D : Type v}
 
 /-- The core of advanced composition, for sub-probability kernels whose likelihood ratio lies in
 `[e^{-ε}, e^ε]` in every round and whose first kernel has at most the mass of the second: for every
-`a ≥ 0`, the truncated excess of `transcriptWeight K k` over
+`k > 0` and `a ≥ 0`, the truncated excess of `transcriptWeight K k` over
 `exp (k ε tanh (ε / 2) + a ε) · transcriptWeight L k` is at most `exp (-a² / (2k))`. -/
 theorem tsum_tsub_transcriptWeight_le {K L : List R → R → ℝ≥0∞} {ε : ℝ} (hε : 0 ≤ ε)
     (hKL : ∀ h r, K h r ≤ ENNReal.ofReal (Real.exp ε) * L h r)
     (hLK : ∀ h r, L h r ≤ ENNReal.ofReal (Real.exp ε) * K h r)
     (hsum : ∀ h, ∑' r, K h r ≤ ∑' r, L h r) (hL1 : ∀ h, ∑' r, L h r ≤ 1)
-    (k : ℕ) {a : ℝ} (ha : 0 ≤ a) :
+    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) :
     ∑' l, (transcriptWeight K k l -
         ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)) *
           transcriptWeight L k l) ≤
@@ -254,9 +256,6 @@ theorem tsum_tsub_transcriptWeight_le {K L : List R → R → ℝ≥0∞} {ε : 
     rw [hKL']
     simp only [mul_zero, zero_mul, add_zero, Real.exp_zero, ENNReal.ofReal_one, one_mul,
       tsub_self, tsum_zero, zero_le]
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · rw [Nat.cast_zero, mul_zero, div_zero, neg_zero, Real.exp_zero, ENNReal.ofReal_one]
-    exact (tsum_le_tsum fun _ => tsub_le_self).trans (tsum_transcriptWeight_zero K).le
   have hLfin : ∀ h r, L h r ≠ ⊤ := fun h r =>
     ne_top_of_le_ne_top ENNReal.one_ne_top ((le_tsum (L h) r).trans (hL1 h))
   have hk' : (0 : ℝ) < k := Nat.cast_pos.mpr hk
@@ -281,14 +280,14 @@ theorem tsum_tsub_transcriptWeight_le {K L : List R → R → ℝ≥0∞} {ε : 
   ring
 
 /-- Hockey-stick form of advanced composition for one pair of inputs: if in every round `M h x`
-and `M h y` have hockey-stick divergence at most `δ` at factor `e^ε` in both directions, then the
-`k`-round transcripts have hockey-stick divergence at most `exp (-a² / (2k)) + k δ` at factor
-`exp (k ε tanh (ε / 2) + a ε)`. -/
+and `M h y` have hockey-stick divergence at most `δ` at factor `e^ε` in both directions, then for
+`k > 0` and `a ≥ 0` the `k`-round transcripts have hockey-stick divergence at most
+`exp (-a² / (2k)) + k δ` at factor `exp (k ε tanh (ε / 2) + a ε)`. -/
 theorem hockeyStick_adaptiveComposition_le {M : List R → D → PMF R} {x y : D} {ε : ℝ}
     {δ : ℝ≥0∞} (hε : 0 ≤ ε)
     (hxy : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h x) (M h y) ≤ δ)
     (hyx : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h y) (M h x) ≤ δ)
-    (k : ℕ) {a : ℝ} (ha : 0 ≤ a) :
+    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) :
     Probability.PMF.hockeyStick
       (ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)))
       (adaptiveComposition M k x) (adaptiveComposition M k y) ≤
@@ -331,56 +330,52 @@ theorem hockeyStick_adaptiveComposition_le {M : List R → D → PMF R} {x y : D
     _ = ∑' l, (transcriptWeight K k l - E * transcriptWeight L k l) +
           ∑' l, (adaptiveComposition M k x l - transcriptWeight K k l) := tsum_add
     _ ≤ ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + k * δ :=
-        add_le_add (tsum_tsub_transcriptWeight_le hε hKL hLK hsum hL1 k ha) hdef
+        add_le_add (tsum_tsub_transcriptWeight_le hε hKL hLK hsum hL1 k hk ha) hdef
 
 /-- Advanced composition for one pair of inputs. If, after every history, the round
 distributions on `x` and on `y` have hockey-stick divergence at most `δ` at factor `e^ε` in both
-directions, then for every `a ≥ 0` the transcripts of `k` rounds satisfy
+directions, then for every `k > 0` and `a ≥ 0` the transcripts of `k` rounds satisfy
 `Pr_x[S] ≤ exp (k ε tanh (ε / 2) + a ε) · Pr_y[S] + exp (-a² / (2k)) + k δ`. -/
 theorem adaptiveComposition_toOuterMeasure_le {M : List R → D → PMF R} {x y : D} {ε : ℝ}
     {δ : ℝ≥0∞} (hε : 0 ≤ ε)
     (hxy : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h x) (M h y) ≤ δ)
     (hyx : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h y) (M h x) ≤ δ)
-    (k : ℕ) {a : ℝ} (ha : 0 ≤ a) (S : Set (List R)) :
+    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) (S : Set (List R)) :
     (adaptiveComposition M k x).toOuterMeasure S ≤
       ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)) *
         (adaptiveComposition M k y).toOuterMeasure S +
       (ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + k * δ) :=
   (Probability.PMF.toOuterMeasure_le_mul_add_hockeyStick _ _ _ S).trans
-    (add_le_add le_rfl (hockeyStick_adaptiveComposition_le hε hxy hyx k ha))
+    (add_le_add le_rfl (hockeyStick_adaptiveComposition_le hε hxy hyx k hk ha))
 
 /-- Advanced composition with the slack parameter `a`: if every round is `(ε, δ)`-private for a
-symmetric adjacency relation, `k` adaptive rounds are
+symmetric adjacency relation, then for `k > 0` and `a ≥ 0`, `k` adaptive rounds are
 `(k ε tanh (ε / 2) + a ε, exp (-a² / (2k)) + k δ)`-private. -/
 theorem DifferentiallyPrivate.advancedComposition_tanh {Adj : D → D → Prop}
     (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x) {M : List R → D → PMF R} {ε : ℝ} {δ : ℝ≥0∞}
-    (hε : 0 ≤ ε) (h : ∀ history, DifferentiallyPrivate Adj (M history) ε δ) (k : ℕ) {a : ℝ}
-    (ha : 0 ≤ a) :
+    (hε : 0 ≤ ε) (h : ∀ history, DifferentiallyPrivate Adj (M history) ε δ) (k : ℕ) (hk : 0 < k)
+    {a : ℝ} (ha : 0 ≤ a) :
     DifferentiallyPrivate Adj (Privacy.adaptiveComposition M k)
       (k * ε * Real.tanh (ε / 2) + a * ε)
       (ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + k * δ) :=
   DifferentiallyPrivate.iff_hockeyStick_le.mpr fun _ _ hxy =>
     hockeyStick_adaptiveComposition_le hε
       (fun hist => DifferentiallyPrivate.iff_hockeyStick_le.mp (h hist) hxy)
-      (fun hist => DifferentiallyPrivate.iff_hockeyStick_le.mp (h hist) (hAdj hxy)) k ha
+      (fun hist => DifferentiallyPrivate.iff_hockeyStick_le.mp (h hist) (hAdj hxy)) k hk ha
 
 /-- Advanced composition with `tanh`: `k` adaptive rounds of `(ε, δ)`-private mechanisms are
-`(√(2k ln (1/δ')) ε + k ε tanh (ε / 2), k δ + δ')`-private for every `δ' > 0`. This is the third
-bound of [KairouzOhViswanath2017, Theorem 3.4], whose linear term is
+`(√(2k ln (1/δ')) ε + k ε tanh (ε / 2), k δ + δ')`-private for every `0 < δ' ≤ 1`. This is the
+third bound of [KairouzOhViswanath2017, Theorem 3.4], whose linear term is
 `k ε (e^ε - 1) / (e^ε + 1) = k ε tanh (ε / 2)`, with the failure probability
 `1 - (1 - δ)^k (1 - δ')` weakened to `k δ + δ'`. Since `tanh (ε / 2) ≤ e^ε - 1`, it sharpens
 [DworkRoth2014, Theorem 3.20]. -/
 theorem DifferentiallyPrivate.advancedComposition_sqrt {Adj : D → D → Prop}
     (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x) {M : List R → D → PMF R} {ε : ℝ} {δ : ℝ≥0∞}
     (hε : 0 ≤ ε) (h : ∀ history, DifferentiallyPrivate Adj (M history) ε δ) (k : ℕ) {δ' : ℝ}
-    (hδ' : 0 < δ') :
+    (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
     DifferentiallyPrivate Adj (Privacy.adaptiveComposition M k)
       (Real.sqrt (2 * k * Real.log (1 / δ')) * ε + k * ε * Real.tanh (ε / 2))
       (k * δ + ENNReal.ofReal δ') := by
-  rcases le_or_gt 1 δ' with hδ1 | hδ1
-  · intro x y _ S
-    exact (Probability.PMF.toOuterMeasure_le_one _ _).trans
-      (le_add_left (le_add_left (ENNReal.one_le_ofReal.mpr hδ1)))
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · intro x y _ S
     rw [show Privacy.adaptiveComposition M 0 x = Privacy.adaptiveComposition M 0 y by
@@ -390,7 +385,7 @@ theorem DifferentiallyPrivate.advancedComposition_sqrt {Adj : D → D → Prop}
     exact le_self_add
   have hk' : (0 : ℝ) < k := Nat.cast_pos.mpr hk
   have hlog : 0 ≤ Real.log (1 / δ') := Real.log_nonneg (by rw [le_div_iff₀ hδ']; linarith)
-  have := DifferentiallyPrivate.advancedComposition_tanh hAdj hε h k
+  have := DifferentiallyPrivate.advancedComposition_tanh hAdj hε h k hk
     (Real.sqrt_nonneg (2 * k * Real.log (1 / δ')))
   rw [Real.sq_sqrt (by positivity)] at this
   have hδ : Real.exp (-(2 * k * Real.log (1 / δ') / (2 * k))) = δ' := by
@@ -401,15 +396,15 @@ theorem DifferentiallyPrivate.advancedComposition_sqrt {Adj : D → D → Prop}
 
 /-- **Advanced composition** [DworkRoth2014, Theorem 3.20]: if every round is
 `(ε, δ)`-private for a symmetric adjacency relation, then `k` adaptive rounds are
-`(√(2k ln (1/δ')) ε + k ε (e^ε - 1), k δ + δ')`-private for every `δ' > 0`. -/
+`(√(2k ln (1/δ')) ε + k ε (e^ε - 1), k δ + δ')`-private for every `0 < δ' ≤ 1`. -/
 theorem DifferentiallyPrivate.advancedComposition {Adj : D → D → Prop}
     (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x) {M : List R → D → PMF R} {ε : ℝ} {δ : ℝ≥0∞}
     (hε : 0 ≤ ε) (h : ∀ history, DifferentiallyPrivate Adj (M history) ε δ) (k : ℕ) {δ' : ℝ}
-    (hδ' : 0 < δ') :
+    (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
     DifferentiallyPrivate Adj (Privacy.adaptiveComposition M k)
       (Real.sqrt (2 * k * Real.log (1 / δ')) * ε + k * ε * (Real.exp ε - 1))
       (k * δ + ENNReal.ofReal δ') := by
-  refine (DifferentiallyPrivate.advancedComposition_sqrt hAdj hε h k hδ').mono ?_ le_rfl
+  refine (DifferentiallyPrivate.advancedComposition_sqrt hAdj hε h k hδ' hδ'1).mono ?_ le_rfl
   gcongr
   exact Real.tanh_half_le_exp_sub_one hε
 
@@ -417,15 +412,16 @@ theorem DifferentiallyPrivate.advancedComposition {Adj : D → D → Prop}
 Theorem 3.20]. In round `i` the adversary, knowing its coins `ω` and the outputs `history` of
 the previous rounds, chooses two adjacent inputs `data ω history false`, `data ω history true`
 and an `(ε, δ)`-private mechanism `mech ω history`; experiment `b` releases the output of that
-mechanism on input `data ω history b`. The adversary's view, its coins and all `k` outputs, is
-`(ε', k δ + δ')`-private as a function of `b` (adjacency `True` on `Bool`) with
+mechanism on input `data ω history b`. For `0 < δ' ≤ 1`, the adversary's view, its coins and all
+`k` outputs, is `(ε', k δ + δ')`-private as a function of `b` (adjacency `True` on `Bool`) with
 `ε' = √(2k ln (1/δ')) ε + k ε (e^ε - 1)`. -/
 theorem DifferentiallyPrivate.advancedComposition_experiment {D' : Type*} {Ω R : Type u}
     {Adj : D' → D' → Prop} (coins : PMF Ω) (data : Ω → List R → Bool → D')
     (mech : Ω → List R → D' → PMF R) {ε : ℝ} {δ : ℝ≥0∞} (hε : 0 ≤ ε)
     (hmech : ∀ ω history, DifferentiallyPrivate Adj (mech ω history) ε δ)
     (hdata : ∀ ω history, Adj (data ω history false) (data ω history true) ∧
-      Adj (data ω history true) (data ω history false)) (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') :
+      Adj (data ω history true) (data ω history false)) (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ')
+    (hδ'1 : δ' ≤ 1) :
     DifferentiallyPrivate (fun _ _ => True)
       (fun b : Bool => do
         let ω ← coins
@@ -454,7 +450,7 @@ theorem DifferentiallyPrivate.advancedComposition_experiment {D' : Type*} {Ω R 
         · exact hmech ω history (hdata ω history).1 S
         · exact hmech ω history (hdata ω history).2 S
         · exact absurd rfl hbb')
-      k hδ'
+      k hδ' hδ'1
     intro b b' _ S
     by_cases hbb' : b = b'
     · subst hbb'
@@ -462,8 +458,9 @@ theorem DifferentiallyPrivate.advancedComposition_experiment {D' : Type*} {Ω R 
     · exact hne hbb' S
   simpa only [zero_add] using DifferentiallyPrivate.bind_pair hcoins hview
 
-/-- The per-round privacy parameter of [DworkRoth2014, Corollary 3.21]: if every round is
-`(ε₀ / (2 √(2k ln (1/δ'))), δ)`-private, `k` adaptive rounds are `(ε₀, k δ + δ')`-private.
+/-- The per-round privacy parameter of [DworkRoth2014, Corollary 3.21]: for `k > 0` and
+`0 < δ' < 1`, if every round is `(ε₀ / (2 √(2k ln (1/δ'))), δ)`-private, `k` adaptive rounds are
+`(ε₀, k δ + δ')`-private.
 The source assumes only `0 < ε₀ < 1`. Its proof writes the linear term `k ε (e^ε - 1)` as
 `k ε²`, an approximation for small `ε`, and the step `k ε² ≤ ε₀ / 2` needs `ε₀ ≤ 4 ln (1/δ')`.
 Without such a condition the corollary fails: for `k = 1`, `ε₀ = 0.9`, `δ' = 0.999` the
@@ -473,25 +470,21 @@ linear term is `k ε tanh (ε / 2) ≤ k ε² / 2` (`DifferentiallyPrivate.advan
 and the hypothesis is `ε₀ ≤ 8 ln (1/δ')`, which holds whenever `ε₀ ≤ 1` and `δ' ≤ e^{-1/8}`. -/
 theorem DifferentiallyPrivate.advancedComposition_of_target {Adj : D → D → Prop}
     (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x) {M : List R → D → PMF R} {ε₀ : ℝ} {δ : ℝ≥0∞} (k : ℕ)
-    {δ' : ℝ} (hε₀ : 0 ≤ ε₀) (hδ' : 0 < δ') (hε₀δ' : ε₀ ≤ 8 * Real.log (1 / δ'))
+    (hk : 0 < k) {δ' : ℝ} (hε₀ : 0 ≤ ε₀) (hδ' : 0 < δ') (hδ'1 : δ' < 1)
+    (hε₀δ' : ε₀ ≤ 8 * Real.log (1 / δ'))
     (h : ∀ history, DifferentiallyPrivate Adj (M history)
       (ε₀ / (2 * Real.sqrt (2 * k * Real.log (1 / δ')))) δ) :
     DifferentiallyPrivate Adj (Privacy.adaptiveComposition M k) ε₀ (k * δ + ENNReal.ofReal δ') := by
-  have hL : 0 ≤ Real.log (1 / δ') := by linarith
+  have hk' : (0 : ℝ) < k := Nat.cast_pos.mpr hk
+  have hL0 : 0 < Real.log (1 / δ') := Real.log_pos ((one_lt_div hδ').2 hδ'1)
+  have hs : 0 < Real.sqrt (2 * k * Real.log (1 / δ')) := Real.sqrt_pos.2 (by positivity)
   have hsq : Real.sqrt (2 * k * Real.log (1 / δ')) ^ 2 = 2 * k * Real.log (1 / δ') :=
     Real.sq_sqrt (by positivity)
-  have hs0 : 0 ≤ Real.sqrt (2 * k * Real.log (1 / δ')) := Real.sqrt_nonneg _
   have hε : 0 ≤ ε₀ / (2 * Real.sqrt (2 * k * Real.log (1 / δ'))) := by positivity
-  have hcomp := DifferentiallyPrivate.advancedComposition_sqrt hAdj hε h k hδ'
+  have hcomp := DifferentiallyPrivate.advancedComposition_sqrt hAdj hε h k hδ' hδ'1.le
   refine hcomp.mono ?_ le_rfl
-  generalize Real.sqrt (2 * k * Real.log (1 / δ')) = s at hsq hs0 hε ⊢
-  generalize hLdef : Real.log (1 / δ') = L at hsq hL hε₀δ'
-  rcases hs0.eq_or_lt with rfl | hs
-  · simp only [mul_zero, div_zero, zero_mul, add_zero, hε₀]
-  have hk : (0 : ℝ) < k :=
-    (Nat.cast_nonneg (α := ℝ) k).lt_of_ne fun h0 => by rw [← h0] at hsq; nlinarith
-  have hL0 : 0 < L := hL.lt_of_ne fun h0 => by rw [← h0] at hsq; nlinarith
-  have he : 0 ≤ ε₀ / (2 * s) := by positivity
+  generalize Real.sqrt (2 * k * Real.log (1 / δ')) = s at hsq hs hε ⊢
+  generalize hLdef : Real.log (1 / δ') = L at hsq hL0 hε₀δ'
   have h1 : s * (ε₀ / (2 * s)) = ε₀ / 2 := by field_simp
   have h2 : k * (ε₀ / (2 * s)) * (ε₀ / (2 * s) / 2) = ε₀ ^ 2 / (16 * L) := by
     rw [show k * (ε₀ / (2 * s)) * (ε₀ / (2 * s) / 2) = k * ε₀ ^ 2 / (8 * s ^ 2) by ring, hsq]
