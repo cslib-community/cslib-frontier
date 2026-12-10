@@ -14,6 +14,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Data.ENat.Lattice
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
+import CslibFrontier.Foundations.Data.ENat.IInf
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Combinatorics.SimpleGraph.Subgraph
 import Mathlib.Data.Fintype.Sort
@@ -496,7 +497,7 @@ For finite `V` and positive height bound `1 ≤ Δ`, the infimum is finite and a
 `boundedTreewidth G Δ + 1 = boundedBagWidth G Δ` (`boundedTreewidth_add_one`), and for empty `V` it
 is `0` (`boundedBagWidth_of_isEmpty`). -/
 noncomputable def boundedBagWidth (G : SimpleGraph V) (Δ : ℕ) : ℕ∞ :=
-  ⨅ (w : ℕ) (_ : HasBoundedBagWidth G Δ w), (w : ℕ∞)
+  ⨅ w : {w : ℕ // HasBoundedBagWidth G Δ w}, (w.val : ℕ∞)
 
 /-- The `Δ`-treewidth `tw_Δ(G)` of `G` in `ℕ∞`
 ([BhargavChenCurticapeanDwivedi2025, Section 3.1, Definition 13]): the minimum width
@@ -518,7 +519,7 @@ For finite `V` and positive length bound `1 ≤ Δ`, the infimum is finite and a
 `boundedPathwidth G Δ + 1 = boundedPathBagWidth G Δ` (`boundedPathwidth_add_one`), and for empty
 `V` it is `0`. -/
 noncomputable def boundedPathBagWidth (G : SimpleGraph V) (Δ : ℕ) : ℕ∞ :=
-  ⨅ (w : ℕ) (_ : HasBoundedPathBagWidth G Δ w), (w : ℕ∞)
+  ⨅ w : {w : ℕ // HasBoundedPathBagWidth G Δ w}, (w.val : ℕ∞)
 
 /-- The `Δ`-pathwidth `pw_Δ(G)` of `G` in `ℕ∞`
 ([BhargavChenCurticapeanDwivedi2025, Section 3.1, Definition 15]): the minimum width
@@ -531,78 +532,85 @@ For nonempty `V`, it satisfies `boundedPathwidth G Δ + 1 = boundedPathBagWidth 
 noncomputable def boundedPathwidth (G : SimpleGraph V) (Δ : ℕ) : ℕ∞ :=
   boundedPathBagWidth G Δ - 1
 
-@[simp]
-theorem boundedBagWidth_zero (G : SimpleGraph V) : boundedBagWidth G 0 = ⊤ :=
-  iInf₂_eq_top.2 fun w hw => absurd hw (not_hasBoundedBagWidth_zero G w)
-
-@[simp]
-theorem boundedTreewidth_zero (G : SimpleGraph V) : boundedTreewidth G 0 = ⊤ := by
-  simp only [boundedTreewidth, boundedBagWidth_zero, ENat.top_sub_one]
-
-@[simp]
-theorem boundedPathBagWidth_zero (G : SimpleGraph V) : boundedPathBagWidth G 0 = ⊤ :=
-  iInf₂_eq_top.2 fun w hw => absurd hw (not_hasBoundedPathBagWidth_zero G w)
-
-@[simp]
-theorem boundedPathwidth_zero (G : SimpleGraph V) : boundedPathwidth G 0 = ⊤ := by
-  simp only [boundedPathwidth, boundedPathBagWidth_zero, ENat.top_sub_one]
-
 private theorem HasBoundedBagWidth.finite {G : SimpleGraph V} {Δ w : ℕ}
     (h : HasBoundedBagWidth G Δ w) : Finite V :=
   let ⟨_, R, _, _⟩ := h; R.toTreeDecomposition.finite
 
-private theorem exists_of_iInf_nat_ne_top {P : ℕ → Prop}
-    (h : (⨅ (w : ℕ) (_ : P w), (w : ℕ∞)) ≠ ⊤) :
-    ∃ w : ℕ, P w ∧ (w : ℕ∞) = ⨅ (w : ℕ) (_ : P w), (w : ℕ∞) := by
-  have hne : {w : ℕ | P w}.Nonempty := by
-    by_contra hempty
-    rw [Set.not_nonempty_iff_eq_empty] at hempty
-    exact h <| iInf₂_eq_top.2 fun w hw => (hempty ▸ hw : w ∈ (∅ : Set ℕ)).elim
-  exact ⟨sInf {w : ℕ | P w}, Nat.sInf_mem hne,
-    le_antisymm (le_iInf₂ fun w hw => ENat.natCast_le_natCast.2 (Nat.sInf_le hw))
-      (iInf₂_le _ (Nat.sInf_mem hne))⟩
+theorem boundedBagWidth_le_boundedPathBagWidth (G : SimpleGraph V) (Δ : ℕ) :
+    boundedBagWidth G Δ ≤ boundedPathBagWidth G Δ :=
+  ENat.iInf_subtype_natCast_mono (d := id) fun _ hw => hw.hasBoundedBagWidth
 
-private theorem sub_one_eq_top_iff (x : ℕ∞) : x - 1 = ⊤ ↔ x = ⊤ := by
-  cases x with
-  | top => simp
-  | coe w => simp
+theorem boundedTreewidth_le_boundedPathwidth (G : SimpleGraph V) (Δ : ℕ) :
+    boundedTreewidth G Δ ≤ boundedPathwidth G Δ :=
+  tsub_le_tsub_right (boundedBagWidth_le_boundedPathBagWidth G Δ) 1
+
+private theorem zero_or_infinite_of_boundedPathBagWidth_eq_top {G : SimpleGraph V} {Δ : ℕ}
+    (h : boundedPathBagWidth G Δ = ⊤) : Δ = 0 ∨ Infinite V := by
+  by_contra hne
+  push Not at hne
+  have : Finite V := hne.2
+  have := Fintype.ofFinite V
+  exact (ENat.iInf_subtype_natCast_ne_top_iff (d := id)).2
+    ⟨Fintype.card V, hasBoundedPathBagWidth_of_singleBag G (Nat.pos_of_ne_zero hne.1)⟩ h
 
 theorem boundedBagWidth_eq_top_iff {G : SimpleGraph V} {Δ : ℕ} :
     boundedBagWidth G Δ = ⊤ ↔ Δ = 0 ∨ Infinite V := by
-  refine ⟨fun h => ?_, fun h => ?_⟩
-  · by_contra hne
-    push Not at hne
-    have : Finite V := hne.2
-    have := Fintype.ofFinite V
-    exact ne_top_of_le_ne_top (ENat.natCast_ne_top (Fintype.card V))
-      (iInf₂_le (Fintype.card V) (hasBoundedBagWidth_of_singleBag G (Nat.pos_of_ne_zero hne.1))) h
-  · refine iInf₂_eq_top.2 fun w hw => ?_
-    rcases h with rfl | hinf
-    · exact absurd hw (not_hasBoundedBagWidth_zero G w)
-    · exact absurd hw.finite (not_finite_iff_infinite.2 hinf)
+  refine ⟨fun h => zero_or_infinite_of_boundedPathBagWidth_eq_top
+    (top_le_iff.1 (h ▸ boundedBagWidth_le_boundedPathBagWidth G Δ)), fun h => ?_⟩
+  by_contra hne
+  obtain ⟨w, hw⟩ := (ENat.iInf_subtype_natCast_ne_top_iff (d := id)).1 hne
+  rcases h with rfl | hinf
+  · exact not_hasBoundedBagWidth_zero G w hw
+  · exact not_finite_iff_infinite.2 hinf hw.finite
 
 theorem boundedTreewidth_eq_top_iff {G : SimpleGraph V} {Δ : ℕ} :
     boundedTreewidth G Δ = ⊤ ↔ Δ = 0 ∨ Infinite V := by
-  rw [boundedTreewidth, sub_one_eq_top_iff, boundedBagWidth_eq_top_iff]
+  rw [boundedTreewidth, ENat.sub_eq_top_iff, and_iff_left ENat.one_ne_top,
+    boundedBagWidth_eq_top_iff]
+
+theorem boundedPathBagWidth_eq_top_iff {G : SimpleGraph V} {Δ : ℕ} :
+    boundedPathBagWidth G Δ = ⊤ ↔ Δ = 0 ∨ Infinite V :=
+  ⟨zero_or_infinite_of_boundedPathBagWidth_eq_top, fun h =>
+    top_le_iff.1 (boundedBagWidth_eq_top_iff.2 h ▸ boundedBagWidth_le_boundedPathBagWidth G Δ)⟩
+
+theorem boundedPathwidth_eq_top_iff {G : SimpleGraph V} {Δ : ℕ} :
+    boundedPathwidth G Δ = ⊤ ↔ Δ = 0 ∨ Infinite V := by
+  rw [boundedPathwidth, ENat.sub_eq_top_iff, and_iff_left ENat.one_ne_top,
+    boundedPathBagWidth_eq_top_iff]
+
+@[simp]
+theorem boundedBagWidth_zero (G : SimpleGraph V) : boundedBagWidth G 0 = ⊤ :=
+  boundedBagWidth_eq_top_iff.2 (Or.inl rfl)
+
+@[simp]
+theorem boundedTreewidth_zero (G : SimpleGraph V) : boundedTreewidth G 0 = ⊤ :=
+  boundedTreewidth_eq_top_iff.2 (Or.inl rfl)
+
+@[simp]
+theorem boundedPathBagWidth_zero (G : SimpleGraph V) : boundedPathBagWidth G 0 = ⊤ :=
+  boundedPathBagWidth_eq_top_iff.2 (Or.inl rfl)
+
+@[simp]
+theorem boundedPathwidth_zero (G : SimpleGraph V) : boundedPathwidth G 0 = ⊤ :=
+  boundedPathwidth_eq_top_iff.2 (Or.inl rfl)
 
 theorem exists_hasBoundedBagWidth_eq {G : SimpleGraph V} {Δ : ℕ}
     (h : boundedBagWidth G Δ ≠ ⊤) :
     ∃ w : ℕ, HasBoundedBagWidth G Δ w ∧ (w : ℕ∞) = boundedBagWidth G Δ :=
-  exists_of_iInf_nat_ne_top h
+  ENat.exists_eq_iInf_subtype_natCast (d := id)
+    ((ENat.iInf_subtype_natCast_ne_top_iff (d := id)).1 h)
 
 theorem boundedBagWidth_le_iff {G : SimpleGraph V} {Δ w : ℕ} :
-    boundedBagWidth G Δ ≤ w ↔ HasBoundedBagWidth G Δ w := by
-  refine ⟨fun h => ?_, fun h => iInf₂_le w h⟩
-  obtain ⟨w₀, hw₀, heq⟩ :=
-    exists_hasBoundedBagWidth_eq (ne_top_of_le_ne_top (ENat.natCast_ne_top w) h)
-  rw [← heq, ENat.natCast_le_natCast] at h
-  exact hw₀.mono_width h
+    boundedBagWidth G Δ ≤ w ↔ HasBoundedBagWidth G Δ w :=
+  (ENat.iInf_subtype_natCast_le_natCast_iff (d := id)).trans
+    ⟨fun ⟨_, hw, hle⟩ => hw.mono_width hle, fun hw => ⟨w, hw, le_rfl⟩⟩
 
 theorem le_boundedBagWidth_iff {G : SimpleGraph V} {Δ : ℕ} {k : ℕ∞} :
     k ≤ boundedBagWidth G Δ ↔
-      ∀ (n : ℕ) (R : G.RootedTreeDecomposition n), treeHeight R ≤ Δ → k ≤ maxBagSize R := by
-  refine ⟨fun h n R hH => h.trans (boundedBagWidth_le_iff.2 ⟨n, R, hH, le_rfl⟩), fun h => ?_⟩
-  exact le_iInf₂ fun w ⟨n, R, hH, hW⟩ => (h n R hH).trans (ENat.natCast_le_natCast.2 hW)
+      ∀ (n : ℕ) (R : G.RootedTreeDecomposition n), treeHeight R ≤ Δ → k ≤ maxBagSize R :=
+  (ENat.le_iInf_subtype_natCast_iff (d := id)).trans
+    ⟨fun h n R hH => h (maxBagSize R) ⟨n, R, hH, le_rfl⟩,
+     fun h _ ⟨n, R, hH, hW⟩ => (h n R hH).trans (ENat.natCast_le_natCast.2 hW)⟩
 
 theorem boundedBagWidth_le_card [Fintype V] (G : SimpleGraph V) {Δ : ℕ} (hΔ : 1 ≤ Δ) :
     boundedBagWidth G Δ ≤ Fintype.card V :=
@@ -618,13 +626,7 @@ theorem boundedTreewidth_add_one [Nonempty V] (G : SimpleGraph V) (Δ : ℕ) :
 
 theorem boundedTreewidth_le_iff {G : SimpleGraph V} {Δ k : ℕ} :
     boundedTreewidth G Δ ≤ k ↔ HasBoundedBagWidth G Δ (k + 1) := by
-  rw [← boundedBagWidth_le_iff, boundedTreewidth]
-  cases boundedBagWidth G Δ with
-  | top => simp
-  | coe w =>
-    change ((w : ℕ∞) - (1 : ℕ)) ≤ (k : ℕ∞) ↔ (w : ℕ∞) ≤ ((k + 1 : ℕ) : ℕ∞)
-    rw [← ENat.natCast_sub, ENat.natCast_le_natCast, ENat.natCast_le_natCast]
-    omega
+  rw [boundedTreewidth, tsub_le_iff_right, ← Nat.cast_add_one, boundedBagWidth_le_iff]
 
 theorem le_boundedTreewidth_iff {G : SimpleGraph V} {Δ : ℕ} {k : ℕ∞} :
     k ≤ boundedTreewidth G Δ ↔
@@ -653,7 +655,7 @@ theorem boundedBagWidth_of_isEmpty [IsEmpty V] (G : SimpleGraph V) {Δ : ℕ}
 theorem boundedBagWidth_le_of_hom {G : SimpleGraph V} {H : SimpleGraph W}
     {Δ : ℕ} (f : H →g G) (hf : Function.Injective f) :
     boundedBagWidth H Δ ≤ boundedBagWidth G Δ :=
-  le_iInf₂ fun w hw => iInf₂_le w (hw.comap f hf)
+  ENat.iInf_subtype_natCast_mono (d := id) fun _ hw => hw.comap f hf
 
 theorem boundedTreewidth_le_of_hom {G : SimpleGraph V} {H : SimpleGraph W}
     {Δ : ℕ} (f : H →g G) (hf : Function.Injective f) :
@@ -662,7 +664,7 @@ theorem boundedTreewidth_le_of_hom {G : SimpleGraph V} {H : SimpleGraph W}
 
 theorem boundedBagWidth_anti {G : SimpleGraph V} {Δ₁ Δ₂ : ℕ} (hΔ : Δ₁ ≤ Δ₂) :
     boundedBagWidth G Δ₂ ≤ boundedBagWidth G Δ₁ :=
-  le_iInf₂ fun w hw => iInf₂_le w (hw.mono_height hΔ)
+  ENat.iInf_subtype_natCast_mono (d := id) fun _ hw => hw.mono_height hΔ
 
 theorem boundedTreewidth_anti {G : SimpleGraph V} {Δ₁ Δ₂ : ℕ} (hΔ : Δ₁ ≤ Δ₂) :
     boundedTreewidth G Δ₂ ≤ boundedTreewidth G Δ₁ :=
@@ -677,43 +679,23 @@ theorem boundedTreewidth_eq_of_iso {G : SimpleGraph V} {H : SimpleGraph W}
     (e : G ≃g H) {Δ : ℕ} : boundedTreewidth G Δ = boundedTreewidth H Δ := by
   simp only [boundedTreewidth, boundedBagWidth_eq_of_iso e]
 
-theorem boundedPathBagWidth_eq_top_iff {G : SimpleGraph V} {Δ : ℕ} :
-    boundedPathBagWidth G Δ = ⊤ ↔ Δ = 0 ∨ Infinite V := by
-  refine ⟨fun h => ?_, fun h => ?_⟩
-  · by_contra hne
-    push Not at hne
-    have : Finite V := hne.2
-    have := Fintype.ofFinite V
-    exact ne_top_of_le_ne_top (ENat.natCast_ne_top (Fintype.card V))
-      (iInf₂_le (Fintype.card V)
-        (hasBoundedPathBagWidth_of_singleBag G (Nat.pos_of_ne_zero hne.1))) h
-  · refine iInf₂_eq_top.2 fun w hw => ?_
-    rcases h with rfl | hinf
-    · exact absurd hw (not_hasBoundedPathBagWidth_zero G w)
-    · exact absurd hw.hasBoundedBagWidth.finite (not_finite_iff_infinite.2 hinf)
-
-theorem boundedPathwidth_eq_top_iff {G : SimpleGraph V} {Δ : ℕ} :
-    boundedPathwidth G Δ = ⊤ ↔ Δ = 0 ∨ Infinite V := by
-  rw [boundedPathwidth, sub_one_eq_top_iff, boundedPathBagWidth_eq_top_iff]
-
 theorem exists_hasBoundedPathBagWidth_eq {G : SimpleGraph V} {Δ : ℕ}
     (h : boundedPathBagWidth G Δ ≠ ⊤) :
     ∃ w : ℕ, HasBoundedPathBagWidth G Δ w ∧ (w : ℕ∞) = boundedPathBagWidth G Δ :=
-  exists_of_iInf_nat_ne_top h
+  ENat.exists_eq_iInf_subtype_natCast (d := id)
+    ((ENat.iInf_subtype_natCast_ne_top_iff (d := id)).1 h)
 
 theorem boundedPathBagWidth_le_iff {G : SimpleGraph V} {Δ w : ℕ} :
-    boundedPathBagWidth G Δ ≤ w ↔ HasBoundedPathBagWidth G Δ w := by
-  refine ⟨fun h => ?_, fun h => iInf₂_le w h⟩
-  obtain ⟨w₀, hw₀, heq⟩ :=
-    exists_hasBoundedPathBagWidth_eq (ne_top_of_le_ne_top (ENat.natCast_ne_top w) h)
-  rw [← heq, ENat.natCast_le_natCast] at h
-  exact hw₀.mono_width h
+    boundedPathBagWidth G Δ ≤ w ↔ HasBoundedPathBagWidth G Δ w :=
+  (ENat.iInf_subtype_natCast_le_natCast_iff (d := id)).trans
+    ⟨fun ⟨_, hw, hle⟩ => hw.mono_width hle, fun hw => ⟨w, hw, le_rfl⟩⟩
 
 theorem le_boundedPathBagWidth_iff {G : SimpleGraph V} {Δ : ℕ} {k : ℕ∞} :
     k ≤ boundedPathBagWidth G Δ ↔
-      ∀ (m : ℕ) (P : PathDecomposition G m), m + 1 ≤ Δ → k ≤ P.maxBagSize := by
-  refine ⟨fun h m P hm => h.trans (boundedPathBagWidth_le_iff.2 ⟨m, P, hm, le_rfl⟩), fun h => ?_⟩
-  exact le_iInf₂ fun w ⟨m, P, hm, hW⟩ => (h m P hm).trans (ENat.natCast_le_natCast.2 hW)
+      ∀ (m : ℕ) (P : PathDecomposition G m), m + 1 ≤ Δ → k ≤ P.maxBagSize :=
+  (ENat.le_iInf_subtype_natCast_iff (d := id)).trans
+    ⟨fun h m P hm => h P.maxBagSize ⟨m, P, hm, le_rfl⟩,
+     fun h _ ⟨m, P, hm, hW⟩ => (h m P hm).trans (ENat.natCast_le_natCast.2 hW)⟩
 
 theorem one_le_boundedPathBagWidth [Nonempty V] (G : SimpleGraph V) (Δ : ℕ) :
     1 ≤ boundedPathBagWidth G Δ :=
@@ -722,14 +704,6 @@ theorem one_le_boundedPathBagWidth [Nonempty V] (G : SimpleGraph V) (Δ : ℕ) :
 theorem boundedPathwidth_add_one [Nonempty V] (G : SimpleGraph V) (Δ : ℕ) :
     boundedPathwidth G Δ + 1 = boundedPathBagWidth G Δ :=
   tsub_add_cancel_of_le (one_le_boundedPathBagWidth G Δ)
-
-theorem boundedBagWidth_le_boundedPathBagWidth (G : SimpleGraph V) (Δ : ℕ) :
-    boundedBagWidth G Δ ≤ boundedPathBagWidth G Δ :=
-  le_iInf₂ fun w hw => iInf₂_le w hw.hasBoundedBagWidth
-
-theorem boundedTreewidth_le_boundedPathwidth (G : SimpleGraph V) (Δ : ℕ) :
-    boundedTreewidth G Δ ≤ boundedPathwidth G Δ :=
-  tsub_le_tsub_right (boundedBagWidth_le_boundedPathBagWidth G Δ) 1
 
 /-- The height-`1` maximum bag size of a finite graph `G` is `|V(G)|`, because a height-`1` tree
 decomposition has a single bag containing all vertices. -/
