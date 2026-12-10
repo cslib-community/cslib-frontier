@@ -33,12 +33,11 @@ caller and the machine is placed in a finite register (`Wires`), the machine's w
 
 ## Main definitions
 
-* `QMachine`, `QFunctionality`: quantum machines, and those without a register.
+* `QMachine`: an interactive machine with a private register and ports that lend wires.
 * `wireMap`, `resolve`: renaming wires, and placing an activation's wires below a caller.
 * `QMachine.host`, `QMachine.comp`, `QMachine.ofMachine`, `QMachine.IsBounded`.
 * `liftC`: a classical call, lending no wires.
 * `Wires`, `closedHandler`, `QMachine.run`: closing the device.
-* `relabelState`: a state of the closed register with its wires moved along a bijection.
 * `compWires`, `outerWires`, `innerWires`, `QMachine.below`: the wires of an activation in a
   composition, and the inner machine as one activation of the outer machine sees it.
 
@@ -50,18 +49,12 @@ caller and the machine is placed in a finite register (`Wires`), the machine's w
   hosts, up to the order of the wires.
 * `QMachine.comp_handle_run_below`, `QMachine.host_comp_handle_inr`: one activation of a
   composition, hosted or not, is the outer activation run against the inner machine below it.
-* `closedHandler_unitary`, `closedHandler_measure`: the closed device, call by call.
 * `QMachine.run_eq_bind`, `QMachine.run_of_init_pure`, `QMachine.run_of_init_map`: running against a
   closed machine, from its initial state.
 * `QMachine.ofMachine_host_runFrom`, `QMachine.ofMachine_host_link`: a hosted classical machine
   answers classical calls as the machine does.
-* `closedHandler_relabelState`, `runWith_closedHandler_wireMap`, `relabelState_zeroExtend`: moving
-  the wires of the closed register commutes with running a program on it.
 * `QMachine.run_wires_irrel`: the placement `Wires O` of a machine's register does not change what
   runs against it.
-* `runWith_closedHandler_wireMap_fst`, `relabelState_sumAssoc_zeroExtend`: the closed device does
-  not see a bijection of its wires, and appending fresh wires in two steps is appending them at
-  once.
 * `QMachine.host_link_comp`, `QMachine.run_comp`: linking against and running against a
   composition, as `Machine.link_comp` and `Machine.run_comp`.
 * `QMachine.run_comp_assoc`: composition is associative when run.
@@ -92,13 +85,6 @@ structure QMachine (O : Type) {ιI ιE : Type} (LI : ιI → Type) (I : ιI → 
   init : ProbComp State
   /-- The activation answering `q`, over the device of `O ⊕ LE q` and the imports. -/
   handle : (q : ιE) → StateT State (ProbOracleComp (QPorts (O ⊕ LE q) LI I)) (E q)
-
-/-- A functionality: a quantum machine with no register. Its ports may lend wires, on which it
-acts during the call, but it keeps no quantum state between activations. Functionalities with
-quantum state would be `QMachine O` for a nonempty `O`; nothing else changes. -/
-abbrev QFunctionality {ιI ιE : Type} (LI : ιI → Type) (I : ιI → Type) (LE : ιE → Type)
-    (E : ιE → Type) : Type 1 :=
-  QMachine Empty LI I LE E
 
 variable {O OA OP : Type} {ιI ιJ ιE : Type} {LI : ιI → Type} {I : ιI → Type}
   {LJ : ιJ → Type} {J : ιJ → Type} {LE : ιE → Type} {E : ιE → Type} {α : Type}
@@ -420,19 +406,12 @@ scoped instance isEmpty_sumElim {β γ : Type} {f : β → Type} {g : γ → Typ
   | .inl b => inferInstanceAs (IsEmpty (f b))
   | .inr c => inferInstanceAs (IsEmpty (g c))
 
-/-- A port composed from two families of finite lending types lends finitely many wires. -/
-instance finite_sumElim {β γ : Type} {f : β → Type} {g : γ → Type} [∀ b, Finite (f b)]
-    [∀ c, Finite (g c)] (x : β ⊕ γ) : Finite (Sum.elim f g x) :=
-  match x with
-  | .inl b => inferInstanceAs (Finite (f b))
-  | .inr c => inferInstanceAs (Finite (g c))
-
 /-- A classical call: the query, lending no wires. -/
 abbrev liftC {ι V : Type} {L Q : ι → Type} [∀ i, IsEmpty (L i)] (i : ι) :
     ProbOracleComp (QPorts V L Q) (Q i) :=
   ProbOracleComp.query (spec := QPorts V L Q) (.inr ⟨i, Function.Embedding.ofIsEmpty⟩)
 
-/-- A classical machine is a quantum machine with no register (a `QFunctionality`) whose imports
+/-- A classical machine is a quantum machine with no register whose imports
 lend nothing; it ignores the wires its callers lend. Its calls are made by `liftC`. -/
 abbrev QMachine.ofMachine (LI : ιI → Type) (LE : ιE → Type)
     [∀ i, IsEmpty (LI i)] (M : Machine I E) : QMachine Empty LI I LE E where
@@ -739,7 +718,7 @@ private theorem bitsEquiv_apply {c c' : ℕ} (p : Fin c ≃ Fin c') {Ref : Type}
 /-- A state of the register `V` as a state of the register `V'`, along `f : V ≃ V'`: the wire at
 position `Wires.equiv v` moves to position `Wires.equiv (f v)`. The reference and the service state
 are unchanged. -/
-noncomputable def relabelState {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') {Ref : Type}
+private noncomputable def relabelState {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') {Ref : Type}
     [Fintype Ref] (s : DeviceState (Wires.card V) Ref σ) : DeviceState (Wires.card V') Ref σ where
   density := s.density.submatrix (bitsEquiv (posEquiv f) Ref) (bitsEquiv (posEquiv f) Ref)
   isDensityMatrix :=
@@ -778,7 +757,7 @@ variable {V V' : Type} [Wires V] [Wires V'] {Ref : Type} [Fintype Ref] [Decidabl
 
 /-- **Moving the wires, call by call**: an operation of the closed device on `V`, followed by
 moving the wires along `f`, is the renamed operation on the moved state. -/
-theorem closedHandler_relabelState (f : V ≃ V') (op : QOp V)
+private theorem closedHandler_relabelState (f : V ≃ V') (op : QOp V)
     (s : DeviceState (Wires.card V) Ref Unit) :
     (closedHandler V (.inl op) s).map (fun x => (x.1, relabelState f x.2)) =
       closedHandler V' (.inl (op.map f.toEmbedding)) (relabelState f s) := by
@@ -811,7 +790,7 @@ theorem closedHandler_relabelState (f : V ≃ V') (op : QOp V)
 
 /-- **Moving the wires of the closed register**: running a program on the register `V` and then
 moving the wires along `f : V ≃ V'` is running the renamed program on the moved state. -/
-theorem runWith_closedHandler_wireMap {α : Type} (f : V ≃ V')
+private theorem runWith_closedHandler_wireMap {α : Type} (f : V ≃ V')
     (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
     (s : DeviceState (Wires.card V) Ref Unit) :
     (ProbOracleComp.runWith (closedHandler V) p s).map (fun x => (x.1, relabelState f x.2)) =
@@ -836,7 +815,7 @@ theorem simulate_wireMap_refl {ι W β : Type} {L Q : ι → Type}
 
 /-- **Moving fresh wires**: moving the wires of `WZ ⊕ O` along a bijection that fixes `WZ` keeps
 `ρ` on `WZ` and the fresh wires in `|0⟩`. -/
-theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
+private theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
     (F : WZ ⊕ O ≃ WZ ⊕ O') (hF : ∀ w, F (.inl w) = .inl w)
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     relabelState F (zeroExtend ρ (Wires.card O)) = zeroExtend ρ (Wires.card O') := by
@@ -914,7 +893,7 @@ variable {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 
 /-- **The closed device does not see a bijection of its wires**: running a program renamed along
 `f : V ≃ V'` from the moved state has the output law of running the program. -/
-theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α : Type}
+private theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α : Type}
     (f : V ≃ V') (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
     (s : DeviceState (Wires.card V) Ref Unit) :
     (ProbOracleComp.runWith (closedHandler V')
@@ -924,7 +903,7 @@ theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α
   rfl
 
 /-- The `0/1` matrices of maps compose as the maps do. -/
-theorem embedMatrix_mul {X Y Y' : Type} [Fintype Y] [DecidableEq Y] [DecidableEq Y']
+private theorem embedMatrix_mul {X Y Y' : Type} [Fintype Y] [DecidableEq Y] [DecidableEq Y']
     (g : Y → Y') (f : X → Y) : embedMatrix g * embedMatrix f = embedMatrix (g ∘ f) := by
   ext z x
   simp only [embedMatrix, Matrix.mul_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
@@ -934,7 +913,7 @@ theorem embedMatrix_mul {X Y Y' : Type} [Fintype Y] [DecidableEq Y] [DecidableEq
 appending the fresh wires of `O₁ ⊕ O₂` at once, once the wires are moved along `Equiv.sumAssoc`.
 This is `zeroExtend (zeroExtend ρ a) b = zeroExtend ρ (a + b)` across `Nat.add_assoc`, in the form
 `runWith_closedHandler_wireMap_fst` consumes. -/
-theorem relabelState_sumAssoc_zeroExtend {WZ O₁ O₂ : Type} [Wires WZ] [Wires O₁] [Wires O₂]
+private theorem relabelState_sumAssoc_zeroExtend {WZ O₁ O₂ : Type} [Wires WZ] [Wires O₁] [Wires O₂]
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     relabelState (Equiv.sumAssoc WZ O₁ O₂)
         (zeroExtend (zeroExtend ρ (Wires.card O₁)) (Wires.card O₂)) =
@@ -1041,14 +1020,6 @@ as a call against a classical machine does (`QMachine.isQueryBounded_host_runFro
 
 section Budgets
 
-/-- Embedded sampling makes as many calls as the closed program, as `Machine.isQueryBounded_sample`.
--/
-private theorem isQueryBounded_sample_of {ι β : Type} {spec : ι → Type} {X : ProbComp β} {m : ℕ}
-    (hX : OracleComp.IsQueryBounded X m) :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := spec) X) m := by
-  rw [ProbOracleComp.sample, OracleComp.substitute_eq_interpret]
-  exact OracleComp.IsCostBounded.interpret (fun _ => OracleComp.IsCostBounded.query _) hX
-
 /-- Renaming wires makes one call per call. -/
 private theorem isQueryBounded_wireMap_call {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
     (q : QOp V ⊕ (Σ g : ι, L g ↪ V)) :
@@ -1066,7 +1037,7 @@ theorem isQueryBounded_simulate_withSamples {ι ι' β : Type} {spec : ι → Ty
   rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
   refine OracleComp.IsCostBounded.interpret (fun q => ?_) hp
   rcases q with k | q
-  · exact isQueryBounded_sample_of (OracleComp.IsCostBounded.query (spec := unifSpec) k)
+  · exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query (spec := unifSpec) k)
   · exact hh q
 
 /-- A classical program, its calls made by `liftC`, makes as many calls as the program, private
@@ -1098,7 +1069,8 @@ private theorem isQueryBounded_runFrom_of_handle {ιI ιE β : Type} {I : ιI �
       ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s) _
     rw [StateT.run_lift, bind_pure_comp]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((isQueryBounded_sample_of (OracleComp.IsCostBounded.query (spec := unifSpec) k)).mono ht)
+      ((Machine.isQueryBounded_sample
+        (OracleComp.IsCostBounded.query (spec := unifSpec) k)).mono ht)
   | inr q => exact hM q s
 
 namespace QMachine
@@ -1118,13 +1090,6 @@ theorem IsBounded.host {M : QMachine O LI I LE E} {t : ℕ} (hM : M.IsBounded t)
     exact (isQueryBounded_simulate_withSamples (isQueryBounded_wireMap_call _) (hM.2 q s)).mono
       (Nat.le_succ t)
 
-/-- Every activation of a hosted machine with budget `t` makes at most `t + 1` calls: the
-activations of `IsBounded.host`. -/
-theorem isQueryBounded_host_handle {M : QMachine O LI I LE E} {t : ℕ} (hM : M.IsBounded t)
-    (WC : Type) (q : QOp WC ⊕ (Σ i : ιE, LE i ↪ WC)) (s : M.State) :
-    OracleComp.IsQueryBounded (((M.host WC).handle q).run s) (t + 1) :=
-  (hM.host WC).2 q s
-
 /-- A program with at most `m` calls, run against a hosted machine with budget `t`, makes at most
 `m * (t + 1)` calls, as `Machine.isQueryBounded_runFrom`. -/
 theorem isQueryBounded_host_runFrom {M : QMachine O LI I LE E} {t m : ℕ} (hM : M.IsBounded t)
@@ -1137,7 +1102,7 @@ most `t + m * (t + 1)` calls, as `Machine.isQueryBounded_link`. -/
 theorem isQueryBounded_host_link {M : QMachine O LI I LE E} {t m : ℕ} (hM : M.IsBounded t)
     {WC β : Type} {Y : ProbOracleComp (QPorts WC LE E) β} (hY : OracleComp.IsQueryBounded Y m) :
     OracleComp.IsQueryBounded ((M.host WC).link Y) (t + m * (t + 1)) :=
-  (isQueryBounded_sample_of hM.1).bind fun s =>
+  (Machine.isQueryBounded_sample hM.1).bind fun s =>
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_host_runFrom hM hY s)
 
 /-- The inner machine placed below an outer activation (`below`), with budget `t`, is a `Machine`
@@ -1152,14 +1117,6 @@ theorem IsBounded.below {P : QMachine OP LI I LJ J} {t : ℕ} (hP : P.IsBounded 
   · rw [below_handle_inr]
     exact (isQueryBounded_simulate_withSamples (isQueryBounded_wireMap_call _) (hP.2 j s)).mono
       (Nat.le_succ t)
-
-/-- Every activation of the inner machine placed below an outer activation (`below`) makes at most
-`t + 1` calls, when the inner machine's budget is `t`: the activations of `IsBounded.below`. -/
-theorem isQueryBounded_below_handle {P : QMachine OP LI I LJ J} {t : ℕ} (hP : P.IsBounded t)
-    (OA : Type) {L V : Type} (ρ : (OA ⊕ OP) ⊕ L ↪ V)
-    (q : QOp (OA ⊕ L) ⊕ (Σ j : ιJ, LJ j ↪ OA ⊕ L)) (s : P.State) :
-    OracleComp.IsQueryBounded (((P.below OA ρ).handle q).run s) (t + 1) :=
-  (hP.below OA ρ).2 q s
 
 /-- **The budget of a composition**, as `Machine.IsBounded.comp`: a machine with at most `u` calls
 per activation on top of a machine with at most `t` makes at most `u * (t + 1) + t` calls per

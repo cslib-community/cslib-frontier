@@ -22,7 +22,6 @@ intertwining from activations to runs and links.
 
 ## Main results
 
-* `Cslib.ProbOracleComp.simulate_query_self`: substituting every call by itself changes nothing.
 * `Cslib.Crypto.Protocols.UC.Machine.runFrom_simulate`,
   `Cslib.Crypto.Protocols.UC.Machine.runFrom_simulate_left`,
   `Cslib.Crypto.Protocols.UC.Machine.runFrom_simulate_self`: from activations to runs.
@@ -34,20 +33,6 @@ intertwining from activations to runs and links.
 -/
 
 public section
-
-namespace Cslib.ProbOracleComp
-
-variable {ιE : Type} {E : ιE → Type} {α : Type}
-
-/-- Substituting every call by itself changes nothing. -/
-theorem simulate_query_self (p : ProbOracleComp E α) :
-    simulate (fun q => query (spec := E) q) p = p := by
-  induction p using ProbOracleComp.induction with
-  | pure a => rfl
-  | sample_bind n cont ih => simp only [simulate_bind, simulate_sample, ih]
-  | query_bind q cont ih => simp only [simulate_bind, simulate_query, ih]
-
-end Cslib.ProbOracleComp
 
 namespace Cslib.Crypto.Protocols.UC.Machine
 

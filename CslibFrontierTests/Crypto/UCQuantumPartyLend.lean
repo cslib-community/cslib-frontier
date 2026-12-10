@@ -7,8 +7,8 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Execution
-public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
+import CslibFrontier.Crypto.Protocols.UC.Quantum.Execution
+import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 
 /-!
 # A party port that lends a wire
@@ -25,7 +25,7 @@ hops below the environment, cancels the environment's own, so the readout is `0`
 one. Without the party call the readout would be uniform.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.UCQuantumPartyLend
 

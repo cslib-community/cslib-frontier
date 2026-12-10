@@ -393,14 +393,6 @@ variable (π : QProtocol n In Out NetQ NetR O LP LN)
   (A : QExecAdversary n In Out NetQ NetR AdvQ AdvR LP LN LAdv) (κ : ℕ) (C : Finset (Fin n))
   {WZ : Type}
 
-/-- The initial state of the closed system: the protocol's, then the adversary's. -/
-theorem qExecMachine_init :
-    (qExecMachine π A κ C).init = do
-      let sP ← (π κ C).init
-      let sA ← (A κ C).init
-      return (sA, sP) :=
-  rfl
-
 /-- **An honest party's activation**: the protocol answers on its own wires and the wires the
 environment lends, `innerWires (resolve e) inr`; the adversary's state is unchanged. -/
 theorem qExecMachine_host_party_of_notMem {i : Fin n} (hi : i ∉ C) (x : In)
