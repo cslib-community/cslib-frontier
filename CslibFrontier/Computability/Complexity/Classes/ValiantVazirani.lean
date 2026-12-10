@@ -8,15 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Reduction
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The Valiant–Vazirani theorem
@@ -131,84 +130,33 @@ theorem RPWithPromiseOracle_subset_RPWithOracle {Q : PromiseProblem β} {encQ : 
 
 /-! ### Asking every word of a list -/
 
-/-- One step of `queryAny`: ask the first remaining word, and record whether its reply begins with
-`true`. -/
-def queryAnyStep (s : List (List Bool) × Bool) : WordQueryComp Unit (List (List Bool) × Bool) :=
-  if s.1.isEmpty then pure s else
-    (fun reply => (s.1.tail, s.2 || reply == [true])) <$>
-      (List.take 1 <$> OracleComp.query ((), s.1.headD []))
-
 /-- Ask the oracle every word of the list, in order, and accept when some reply begins with
 `true`. -/
 def queryAny (words : List (List Bool)) : WordQueryComp Unit Bool :=
-  Prod.snd <$> OracleComp.iterate words.length queryAnyStep (words, false)
-
-private theorem interpret_queryAnyStep (s : List (List Bool) × Bool) :
-    OracleComp.interpret ProbOracleComp.query (queryAnyStep s) =
-      if s.1.isEmpty then pure s else
-        (fun reply => (s.1.tail, s.2 || reply == [true])) <$>
-          (List.take 1 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), s.1.headD [])) := by
-  unfold queryAnyStep
-  split <;> simp [OracleComp.interpret_map, OracleComp.interpret_query]
+  (·.any id) <$> readBitsProgram (fun ws i => ws.getD i []) List.length words
 
 /-- **Asking every word is strict oracle PPT**: each step copies one word onto the query buffer
-and reads one reply bit, and the list shrinks. -/
+and reads one reply bit. -/
 private theorem isOraclePPTOn_queryAny :
     IsOraclePPTOn (encList encBits) encBool
       (fun words => OracleComp.interpret ProbOracleComp.query (queryAny words)) := by
-  simp only [queryAny, OracleComp.interpret_map, OracleComp.interpret_iterate]
-  refine IsOraclePPTOn.map (IsOraclePPTOn.iterate_of_bounded_growth
-    (stateEncoding := encProd (encList encBits) encBool) (by fun_prop) (by fun_prop) ?_
-    (growth := 0) ?_) (by fun_prop)
-  · simp only [interpret_queryAnyStep]
-    realize_ppt
-  · rintro ⟨words, acc⟩ next hnext
-    rw [interpret_queryAnyStep] at hnext
-    cases words with
-    | nil =>
-      rw [OracleComp.eq_of_mem_supportWith_pure hnext]
-      simp
-    | cons word words =>
-      obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      enc_len [List.length_singleton, List.tail_cons, length_encList, List.map_cons, List.sum_cons]
-
-open Classical in
-private theorem interpret_id_queryAnyStep (A : Set (List Bool)) (word : List Bool)
-    (words : List (List Bool)) (acc : Bool) :
-    OracleComp.interpret (m := Id) (languageOracle A) (queryAnyStep (word :: words, acc)) =
-      (words, acc || decide (word ∈ A)) := by
-  simp only [queryAnyStep, List.isEmpty_cons, Bool.false_eq_true, ite_false]
-  change (fun reply : List Bool => (words, acc || reply == [true]))
-    (List.take 1 (languageOracle A ((), word))) = _
-  rw [languageOracle_apply]
-  cases decide (word ∈ A) <;> rfl
+  simp only [queryAny, OracleComp.interpret_map]
+  exact (isOraclePPTOn_readBitsProgram (encA := encList encBits)
+    (req := fun ws i => ws.getD i []) (count := List.length)
+    (by fun_prop) (by fun_prop)).map (by fun_prop)
 
 open Classical in
 /-- Against a language oracle, `queryAny` accepts exactly when some word is in the language. -/
 theorem interpret_queryAny (A : Set (List Bool)) (words : List (List Bool)) :
     OracleComp.interpret (m := Id) (languageOracle A) (queryAny words) =
       words.any fun word => decide (word ∈ A) := by
-  have key (words : List (List Bool)) (acc : Bool) :
-      OracleComp.interpret (m := Id) (languageOracle A)
-        (OracleComp.iterate words.length queryAnyStep (words, acc)) =
-        ([], acc || words.any fun word => decide (word ∈ A)) := by
-    induction words generalizing acc with
-    | nil =>
-      simp only [List.length_nil, List.any_nil, Bool.or_false]
-      rfl
-    | cons word words ih =>
-      rw [List.length_cons, OracleComp.iterate_succ_bind, OracleComp.interpret_bind]
-      change OracleComp.interpret (m := Id) (languageOracle A)
-        (OracleComp.iterate words.length queryAnyStep
-          (OracleComp.interpret (m := Id) (languageOracle A)
-            (queryAnyStep (word :: words, acc)))) = _
-      rw [interpret_id_queryAnyStep, ih]
-      simp [Bool.or_assoc]
-  unfold queryAny
-  rw [OracleComp.interpret_map, key]
-  simp only [Bool.false_or]
-  rfl
+  have h : (List.ofFn fun i : Fin words.length => decide (words.getD i [] ∈ A)) =
+      words.map fun word => decide (word ∈ A) := by
+    apply List.ext_getElem (by simp)
+    intro i _ _
+    simp [List.getD]
+  rw [queryAny, OracleComp.interpret_map, interpret_readBitsProgram, h]
+  exact List.any_map
 
 open Classical in
 /-- Whether some word of a list is in `A` is computable in polynomial time relative to `A`. -/
