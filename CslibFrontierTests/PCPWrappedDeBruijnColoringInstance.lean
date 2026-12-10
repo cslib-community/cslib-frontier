@@ -160,4 +160,37 @@ private theorem compiled_affine_rejecting_vertex :
       simp)
     simpa only [List.map_const', evaluate, packed, terms, Bool.false_eq_true, ite_false] using heval
 
+-- With a legal zero label at every vertex, simultaneous vanishing follows the predicate.
+private theorem compiled_affine_vanishing_iff_constant_predicate (accept : Bool) :
+    let clockTail := [true]
+    let _ : Fact (Irreducible (polyOfBits (clockTail ++ [true]))) := ⟨clockIrreducible⟩
+    let g : (AdjoinRoot (polyOfBits (clockTail ++ [true])))ˣ := 1
+    let input := wrappedDeBruijnCompiledAffineInput clockTail 0 (orderOf g) [[]]
+      (fun _ _ _ => accept) 8 9
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
+      clockTail 0 (orderOf g) [[]] (fun _ _ _ => accept) 8 9⟩
+    let terms := BinaryField.polynomialOfTerms (BinaryField.modulusBasis input.modulusTail)
+      input.terms
+    (∀ word ∈ input.roots,
+      MvPolynomial.eval (fun j => (List.replicate input.slots.length 0 ++
+        [AdjoinRoot.mk q (polyOfBits word)]).getD j 0) terms = 0) ↔ accept = true := by
+  intro clockTail clockIrred g input q hq terms
+  have horder : orderOf g + 1 = 2 ^ clockTail.length := by
+    rw [show g = 1 from rfl, orderOf_one]
+    decide
+  have hinj : Function.Injective (fun j : Fin ([[]] : List (List Bool)).length =>
+      BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail)
+        (([[]] : List (List Bool)).getD j [])) := by
+    intro a b _
+    exact @Subsingleton.elim (Fin 1) _ a b
+  have h := eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff g
+    clockRoot_eq_one.symm horder (k := 0) [[]] (fun _ _ _ => accept) 8 9 hinj (fun _ => 0)
+  simp only [List.map_const'] at h
+  refine h.trans ⟨?_, ?_⟩
+  · rintro ⟨color, hcolor⟩
+    exact (hcolor (fun _ => 0, 0)).2
+  · intro haccept
+    exact ⟨fun _ => 0, fun _ => ⟨by simp, haccept⟩⟩
+
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance

@@ -39,13 +39,28 @@ example : pigouRatio (fun x => x) 1 (1 / 2) = ENNReal.ofReal (4 / 3) := by
   norm_num [pigouRatio]
 
 /-- Constant latencies (`d = 0`) have Pigou bound `1`: selfish routing is optimal. -/
-example : pigouBound (polynomialLatencies 0) = 1 := by
-  rw [pigouBound_polynomialLatencies]
-  norm_num
+example : pigouBound (polynomialLatencies 0) = 1 :=
+  pigouBound_polynomialLatencies_zero
 
 /-- Affine latencies (`d = 1`) have Pigou bound `4/3`. -/
 example : pigouBound (polynomialLatencies 1) = ENNReal.ofReal (4 / 3) :=
   pigouBound_polynomialLatencies_one
+
+/-- Boundary check at `d = 1`: the guarded polynomial theorems (`1 ≤ d`) apply directly at `1`. -/
+example :
+    0 < 1 - ((1 : ℕ) : ℝ) * (((1 : ℕ) : ℝ) + 1) ^ (-((((1 : ℕ) : ℝ) + 1) / ((1 : ℕ) : ℝ))) ∧
+      pigouBound (polynomialLatencies 1) =
+        ENNReal.ofReal
+          (1 - ((1 : ℕ) : ℝ) *
+            (((1 : ℕ) : ℝ) + 1) ^ (-((((1 : ℕ) : ℝ) + 1) / ((1 : ℕ) : ℝ))))⁻¹ ∧
+      ∃ (G : NonatomicCongestionGame Unit (Fin 2) (Fin 2)) (f g : Fin 2 → ℝ),
+        (∀ e, G.latency e ∈ polynomialLatencies 1) ∧ G.IsWardrop f ∧ G.IsFeasible g ∧
+          0 < G.cost g ∧
+          G.cost f =
+            (1 - ((1 : ℕ) : ℝ) *
+              (((1 : ℕ) : ℝ) + 1) ^ (-((((1 : ℕ) : ℝ) + 1) / ((1 : ℕ) : ℝ))))⁻¹ * G.cost g :=
+  ⟨one_sub_pigouConst_pos le_rfl, pigouBound_polynomialLatencies le_rfl,
+    exists_cost_eq_mul_of_mem_polynomialLatencies le_rfl⟩
 
 /-- Pigou's quadratic network: latency `x ^ 2` and `1`, one unit of traffic. -/
 noncomputable abbrev quadratic : NonatomicCongestionGame Unit (Fin 2) (Fin 2) :=
@@ -68,8 +83,8 @@ example (g : Fin 2 → ℝ) (hg : quadratic.IsFeasible g) :
     quadratic.cost ![1, 0] ≤
       (1 - ((2 : ℕ) : ℝ) * (((2 : ℕ) : ℝ) + 1) ^ (-((((2 : ℕ) : ℝ) + 1) / ((2 : ℕ) : ℝ))))⁻¹ *
         quadratic.cost g :=
-  (pigouNetwork_isWardrop _ zero_le_one).cost_le_of_mem_polynomialLatencies quadratic_latency_mem
-    hg
+  (pigouNetwork_isWardrop _ zero_le_one).cost_le_of_mem_polynomialLatencies (by decide)
+    quadratic_latency_mem hg
 
 /-- Polynomials of unbounded degree have infinite Pigou bound: with `x ^ n` for large `n` and
 `1 - 1/k` units on the first link, the ratio exceeds `k / 2`. -/

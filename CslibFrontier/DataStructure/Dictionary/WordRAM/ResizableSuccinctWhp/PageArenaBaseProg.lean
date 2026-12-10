@@ -1544,16 +1544,19 @@ theorem realizesBounded_pageTailPhys :
   all_goals (
     rcases d with ⟨L, sb, t⟩
     obtain ⟨hv, hfr⟩ := h
+    try repeat rw [clientState_pageReadScalarPairProg] at *
+    try exact hv
+    try exact hfr)
+  all_goals (
     proj_nf at *
+    try simp only [clientResult_pageReadScalarPairProg] at *
     have hweq := hv.hwEq
     have htail := hfr.2.2.1
     rw [← hweq] at htail
     have hw := hv.hw_pos
     have hpow := hv.pow_ptrB_le
     have hpg_w : 16 * L.pgB < 2 ^ w := lt_of_lt_of_le hv.hpgTail hpow
-    have hpg_pos : 0 < L.pgB := by
-      have := hv.hpgB
-      omega
+    have hpg_pos : 0 < L.pgB := lt_of_lt_of_le (by decide) hv.hpgB
     have := hv.hnCapFit
     have := hfr.1
     have hfr_w := hmem.frontier_fits
@@ -1564,63 +1567,45 @@ theorem realizesBounded_pageTailPhys :
     have := hmem.mem_fits (L.hdrBase + 7)
     have := hmem.mem_fits (L.hdrBase + 8)
     dsimp only [Fits] at *
-    try simp only [clientResult_pageReadScalarPairProg] at *
-    try repeat rw [clientState_pageReadScalarPairProg] at *)
-  all_goals try (
+    try omega)
+  all_goals (
     have h3 : s.mem (L.hdrBase + 3) ≤ L.nCap / L.pgB := by omega
-    obtain ⟨_, h1_le, _⟩ := pageToPhys_mul_bounds hpg_pos h3 (Nat.zero_le _))
-  all_goals try (
-    have h3 : s.mem (L.hdrBase + 3) ≤ L.nCap / L.pgB := by omega
+    obtain ⟨_, h1_le, _⟩ := pageToPhys_mul_bounds hpg_pos h3 (Nat.zero_le _)
+    try omega)
+  all_goals (
     have h4 : s.mem (L.hdrBase + 4) ≤ (L.nCap - s.mem (L.hdrBase + 3) * L.pgB) / L.pgB := by omega
     obtain ⟨hs, h1_le, h2_le⟩ := pageToPhys_mul_bounds hpg_pos h3 h4
     have hbase : (s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4)) * L.pgB ≤ L.nCap := by
       rw [Nat.add_mul]
       omega
     have hsum_le := (Nat.le_mul_of_pos_right
-      (s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4)) hpg_pos).trans hbase)
-  all_goals (
+      (s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4)) hpg_pos).trans hbase
     have hmod_base := Nat.mod_lt ((s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4)) * L.pgB)
       (by omega : 0 < 8 * L.pgB)
     omega)
 
-private def pageEffPageProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
+private def pageEffPageDemoteProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
   | (L, (pRaw, uOff)) => do
-    let ph ← Memory.read (L.hdrBase + 0)
-    let co ← pageReadScalarPairProg (L.hdrBase + 1, L.hdrBase + 12)
-    if ph = 2 ∧ 0 < co.2 then
-      if uOff < co.2 then do
-        let pCur ← pageReadPageOfProg (L, (1, co.1))
-        pure (if pRaw = pCur then co.1 else if pRaw = co.1 then pCur else pRaw)
-      else pure pRaw
-    else do
-      let jk ← Memory.read (L.hdrBase + 9)
-      let ja ← pageReadScalarPairProg (L.hdrBase + 10, L.hdrBase + 11)
-      let fp ← pageReadScalarPairProg (L.hdrBase + 3, L.hdrBase + 4)
-      let qj := if ja.1 = 0 then fp.1 else fp.2
-      if fp.1 ≤ L.nCap / L.pgB then
-        if fp.2 ≤ (L.nCap - fp.1 * L.pgB) / L.pgB then
-          if jk = 2 ∧ uOff < ja.2 ∧ 0 < qj then do
-            let pDem ← pageReadPageOfProg (L, (if ja.1 = 0 then 0 else 1, qj - 1))
-            let pLast := fp.1 + fp.2 - 1
-            pure (if pRaw = pDem then pLast else if pRaw = pLast then pDem else pRaw)
-          else pure pRaw
+    let jk ← Memory.read (L.hdrBase + 9)
+    let ja ← pageReadScalarPairProg (L.hdrBase + 10, L.hdrBase + 11)
+    let fp ← pageReadScalarPairProg (L.hdrBase + 3, L.hdrBase + 4)
+    let qj := if ja.1 = 0 then fp.1 else fp.2
+    if fp.1 ≤ L.nCap / L.pgB then
+      if fp.2 ≤ (L.nCap - fp.1 * L.pgB) / L.pgB then
+        if jk = 2 ∧ uOff < ja.2 ∧ 0 < qj then do
+          let pDem ← pageReadPageOfProg (L, (if ja.1 = 0 then 0 else 1, qj - 1))
+          let pLast := fp.1 + fp.2 - 1
+          pure (if pRaw = pDem then pLast else if pRaw = pLast then pDem else pRaw)
         else pure pRaw
       else pure pRaw
+    else pure pRaw
 
-private theorem rwConfined_pageEffPageProg {L : PageArenaLayout} {pRaw uOff : ℕ} {R : Set ℕ}
+private theorem rwConfined_pageEffPageDemoteProg {L : PageArenaLayout} {pRaw uOff : ℕ} {R : Set ℕ}
     {s : Memory.State} (hw : 0 < L.w) (hR : L.metaSet ⊆ R) :
-    Memory.RWConfined R ∅ s (pageEffPageProg (L, (pRaw, uOff))) := by
+    Memory.RWConfined R ∅ s (pageEffPageDemoteProg (L, (pRaw, uOff))) := by
   have hh := fun k hk => hdr_mem_of_meta_sub hR (k := k) hk
   have hd : L.dirSet ⊆ R := fun a ha => hR (Or.inl (Or.inr ha))
-  unfold pageEffPageProg
-  refine Memory.RWConfined.read_bind (hh 0 (by decide)) ?_
-  refine Memory.RWConfined.bind_same
-    (rwConfined_pageReadScalarPairProg _ _ (hh 1 (by decide)) (hh 12 (by decide))) ?_
-  rw [clientState_pageReadScalarPairProg]
-  refine Memory.RWConfined.ite (fun _ => Memory.RWConfined.ite (fun _ =>
-    Memory.RWConfined.bind_same (rwConfined_pageReadPageOfProg hw hd)
-      (Memory.RWConfined.pure _))
-    (fun _ => Memory.RWConfined.pure _)) fun _ => ?_
+  unfold pageEffPageDemoteProg
   refine Memory.RWConfined.read_bind (hh 9 (by decide)) ?_
   refine Memory.RWConfined.bind_same
     (rwConfined_pageReadScalarPairProg _ _ (hh 10 (by decide)) (hh 11 (by decide))) ?_
@@ -1635,6 +1620,75 @@ private theorem rwConfined_pageEffPageProg {L : PageArenaLayout} {pRaw uOff : �
     (fun _ => Memory.RWConfined.pure _))
     (fun _ => Memory.RWConfined.pure _)
 
+private theorem realizesBounded_pageEffPageDemote :
+    RealizesBounded .exact pageEffPageDemoteProg
+      (WordEncoding.encode (α := PageArenaLayout × (ℕ × ℕ)))
+      (WordEncoding.encode (α := ℕ))
+      (fun w (L, _) s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
+  have hrp := realizesBounded_pageReadScalarPair
+  have hrpo := realizesBounded_pageReadPageOf
+  realize
+  all_goals (
+    rcases d with ⟨L, pRaw, uOff⟩
+    obtain ⟨hv, hfr⟩ := h
+    try repeat rw [clientState_pageReadScalarPairProg] at *
+    try exact hv
+    try exact hfr)
+  all_goals (
+    proj_nf at *
+    try simp only [clientResult_pageReadScalarPairProg] at *
+    have hpg_pos : 0 < L.pgB := lt_of_lt_of_le (by decide) hv.hpgB
+    have := hv.hw_pos
+    have := hv.hwEq
+    have := hv.hnCapFit
+    have hhdr := hfr.1
+    have hfr_w := hmem.frontier_fits
+    have hpR : pRaw < 2 ^ w := hwords 12
+    have := hmem.mem_fits (L.hdrBase + 3)
+    have := hmem.mem_fits (L.hdrBase + 4)
+    have := hmem.mem_fits (L.hdrBase + 10)
+    dsimp only [Fits] at *
+    try omega)
+  all_goals (
+    have h3 : s.mem (L.hdrBase + 3) ≤ L.nCap / L.pgB := by omega
+    obtain ⟨_, h1_le, _⟩ := pageToPhys_mul_bounds hpg_pos h3 (Nat.zero_le _)
+    try omega)
+  all_goals (
+    have h4 : s.mem (L.hdrBase + 4) ≤ (L.nCap - s.mem (L.hdrBase + 3) * L.pgB) / L.pgB := by omega
+    obtain ⟨hs, h1_le, h2_le⟩ := pageToPhys_mul_bounds hpg_pos h3 h4
+    have hmul : (s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4)) * L.pgB ≤ L.nCap := by
+      rw [Nat.add_mul]; omega
+    have hsum_le := (Nat.le_mul_of_pos_right (s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4))
+      hpg_pos).trans hmul
+    split_ifs at *
+    all_goals omega)
+
+private def pageEffPageProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog ℕ
+  | (L, (pRaw, uOff)) => do
+    let ph ← Memory.read (L.hdrBase + 0)
+    let co ← pageReadScalarPairProg (L.hdrBase + 1, L.hdrBase + 12)
+    if ph = 2 ∧ 0 < co.2 then
+      if uOff < co.2 then do
+        let pCur ← pageReadPageOfProg (L, (1, co.1))
+        pure (if pRaw = pCur then co.1 else if pRaw = co.1 then pCur else pRaw)
+      else pure pRaw
+    else pageEffPageDemoteProg (L, (pRaw, uOff))
+
+private theorem rwConfined_pageEffPageProg {L : PageArenaLayout} {pRaw uOff : ℕ} {R : Set ℕ}
+    {s : Memory.State} (hw : 0 < L.w) (hR : L.metaSet ⊆ R) :
+    Memory.RWConfined R ∅ s (pageEffPageProg (L, (pRaw, uOff))) := by
+  have hh := fun k hk => hdr_mem_of_meta_sub hR (k := k) hk
+  have hd : L.dirSet ⊆ R := fun a ha => hR (Or.inl (Or.inr ha))
+  unfold pageEffPageProg
+  refine Memory.RWConfined.read_bind (hh 0 (by decide)) ?_
+  refine Memory.RWConfined.bind_same
+    (rwConfined_pageReadScalarPairProg _ _ (hh 1 (by decide)) (hh 12 (by decide))) ?_
+  rw [clientState_pageReadScalarPairProg]
+  exact Memory.RWConfined.ite (fun _ => Memory.RWConfined.ite (fun _ =>
+    Memory.RWConfined.bind_same (rwConfined_pageReadPageOfProg hw hd)
+      (Memory.RWConfined.pure _))
+    (fun _ => Memory.RWConfined.pure _)) fun _ => rwConfined_pageEffPageDemoteProg hw hR
+
 private theorem clientState_pageEffPageProg {L : PageArenaLayout} (hw : 0 < L.w)
     (pRaw uOff : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (pageEffPageProg (L, (pRaw, uOff))) = s :=
@@ -1648,50 +1702,23 @@ private theorem realizesBounded_pageEffPage :
       (fun w (L, _) s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
   have hrp := realizesBounded_pageReadScalarPair
   have hrpo := realizesBounded_pageReadPageOf
+  have hdem := realizesBounded_pageEffPageDemote
   realize
   all_goals (
     rcases d with ⟨L, pRaw, uOff⟩
     obtain ⟨hv, hfr⟩ := h
-    proj_nf at *
-    have hw := hv.hw_pos
-    have hpow := hv.pow_ptrB_le
-    have hpg_w : 16 * L.pgB < 2 ^ w := lt_of_lt_of_le hv.hpgTail hpow
-    have hpg_pos : 0 < L.pgB := by
-      have := hv.hpgB
-      omega
-    have := hv.hwEq
-    have := hv.hnCapFit
+    try repeat rw [clientState_pageReadScalarPairProg] at *
+    try exact hv
+    try exact hfr)
+  all_goals (
+    simp only [clientResult_pageReadScalarPairProg] at *
+    have := hv.hw_pos
     have hhdr := hfr.1
     have hfr_w := hmem.frontier_fits
+    have hpR : pRaw < 2 ^ w := hwords 12
     have := hmem.mem_fits (L.hdrBase + 1)
-    have := hmem.mem_fits (L.hdrBase + 3)
-    have := hmem.mem_fits (L.hdrBase + 4)
-    have := hmem.mem_fits (L.hdrBase + 10)
     dsimp only [Fits] at *
-    try simp only [clientResult_pageReadScalarPairProg] at *
-    try repeat rw [clientState_pageReadScalarPairProg] at *)
-  all_goals try exact hv
-  all_goals try exact hfr
-  all_goals try omega
-  all_goals try (
-    have hpR : pRaw < 2 ^ w := hwords 12
     omega)
-  all_goals try (
-    have h3 : s.mem (L.hdrBase + 3) ≤ L.nCap / L.pgB := by omega
-    obtain ⟨_, h1_le, _⟩ := pageToPhys_mul_bounds hpg_pos h3 (Nat.zero_le _)
-    omega)
-  all_goals (
-    have h3 : s.mem (L.hdrBase + 3) ≤ L.nCap / L.pgB := by omega
-    have h4 : s.mem (L.hdrBase + 4) ≤ (L.nCap - s.mem (L.hdrBase + 3) * L.pgB) / L.pgB := by omega
-    obtain ⟨hs, h1_le, h2_le⟩ := pageToPhys_mul_bounds hpg_pos h3 h4
-    have hmul : (s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4)) * L.pgB ≤ L.nCap := by
-      rw [Nat.add_mul]
-      omega
-    have hsum_le := (Nat.le_mul_of_pos_right (s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4))
-      hpg_pos).trans hmul
-    have hpR : pRaw < 2 ^ w := hwords 12
-    split_ifs at *
-    all_goals omega)
 
 /-- Translate virtual coordinate `(sb, idx)` to `(extractPageUnperm L s.mem).toPhys side idx`
 in `O(1)` (`RealizesBounded .exact`, `¬ReadsWidth`). -/
@@ -1741,8 +1768,13 @@ theorem realizesBounded_pageToPhys :
   all_goals (
     rcases d with ⟨L, sb, idx⟩
     obtain ⟨hv, hfr⟩ := h
+    try repeat rw [clientState_pageReadScalarPairProg] at *
+    try repeat rw [clientState_pageReadPageOfProg] at *
+    try exact hv
+    try exact hfr)
+  all_goals (
+    simp only [clientResult_pageReadScalarPairProg] at *
     have hw := hv.hw_pos
-    have hpow := hv.pow_ptrB_le
     have hpg_pos : 0 < L.pgB := lt_of_lt_of_le (by decide) hv.hpgB
     have hmod_pg := Nat.mod_lt idx hpg_pos
     have hdiv_le := Nat.div_le_self idx L.pgB
@@ -1754,26 +1786,18 @@ theorem realizesBounded_pageToPhys :
     have := hmem.mem_fits (L.hdrBase + 3)
     have := hmem.mem_fits (L.hdrBase + 4)
     dsimp only [Fits] at *
-    try simp only [clientResult_pageReadScalarPairProg] at *
-    try repeat rw [clientState_pageReadScalarPairProg] at *
-    try repeat rw [clientState_pageReadPageOfProg] at *)
-  all_goals try exact hv
-  all_goals try exact hfr
-  all_goals try omega
-  all_goals try (
-    have h3 : s.mem (L.hdrBase + 3) ≤ L.nCap / L.pgB := by omega
-    obtain ⟨_, h1_le, _⟩ := pageToPhys_mul_bounds hpg_pos h3 (Nat.zero_le _)
-    omega)
+    try omega)
   all_goals (
     have h3 : s.mem (L.hdrBase + 3) ≤ L.nCap / L.pgB := by omega
+    obtain ⟨_, h1_le, _⟩ := pageToPhys_mul_bounds hpg_pos h3 (Nat.zero_le _)
+    try omega)
+  all_goals (
     have h4 : s.mem (L.hdrBase + 4) ≤ (L.nCap - s.mem (L.hdrBase + 3) * L.pgB) / L.pgB := by omega
     obtain ⟨hs, h3_le, h4_le⟩ := pageToPhys_mul_bounds hpg_pos h3 h4
     have : idx - (if sb = 0 then s.mem (L.hdrBase + 3) else s.mem (L.hdrBase + 4)) * L.pgB ≤
-        idx := Nat.sub_le _ _)
-  all_goals try (
-    split_ifs at hc
-    all_goals omega)
-  all_goals try omega
+        idx := Nat.sub_le _ _
+    try omega)
+  all_goals try (split_ifs at hc; omega)
   · have hmul := Nat.mul_le_mul_right L.pgB
       (by assumption : (Memory.spec 0).clientResult s (pageEffPageProg _) <
         s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4))
@@ -1985,21 +2009,9 @@ private theorem pageEffPageProg_demote_hit_eq {L : PageArenaLayout} {s : Memory.
     (hjc : uOff < jcur ∧ 0 < (extractPagePair L s.mem).fullPages js)
     (hpRaw : pRaw < (extractPagePair L s.mem).totalPages) :
     let st := extractPagePair L s.mem
-    (Memory.spec 0).clientResult s (do
-      let jk ← Memory.read (L.hdrBase + 9)
-      let ja ← pageReadScalarPairProg (L.hdrBase + 10, L.hdrBase + 11)
-      let fp ← pageReadScalarPairProg (L.hdrBase + 3, L.hdrBase + 4)
-      let qj := if ja.1 = 0 then fp.1 else fp.2
-      if fp.1 ≤ L.nCap / L.pgB then
-        if fp.2 ≤ (L.nCap - fp.1 * L.pgB) / L.pgB then
-          if jk = 2 ∧ uOff < ja.2 ∧ 0 < qj then do
-            let pDem ← pageReadPageOfProg (L, (if ja.1 = 0 then 0 else 1, qj - 1))
-            let pLast := fp.1 + fp.2 - 1
-            pure (if pRaw = pDem then pLast else if pRaw = pLast then pDem else pRaw)
-          else pure pRaw
-        else pure pRaw
-      else pure pRaw) = st.effPage pRaw uOff ∧
-    st.effPage pRaw uOff < st.totalPages := by
+    (Memory.spec 0).clientResult s (pageEffPageDemoteProg (L, (pRaw, uOff))) =
+      st.effPage pRaw uOff ∧ st.effPage pRaw uOff < st.totalPages := by
+  unfold pageEffPageDemoteProg
   set st := extractPagePair L s.mem
   have hds : s.mem (L.hdrBase + 9) = 2 ∧
       (s.mem (L.hdrBase + 10) = 0 → js = false) ∧
@@ -2077,6 +2089,8 @@ private theorem pageEffPageProg_demote_eq {L : PageArenaLayout} {s : Memory.Stat
         rw [← hj_eq.2, ← hj_eq.1]
         refine ⟨hu, ?_⟩
         by_cases hz : s.mem (L.hdrBase + 10) = 0 <;> simpa [hz, st, extractPagePair] using hqp
+      unfold pageEffPageDemoteProg
+      dsimp only
       rw [demoteSwap_prefix_eq hq0 hq1 pRaw]
       dsimp only
       rw [ite_eq_right hnot, StateTransitionSpec.clientResult_pure]
@@ -2092,6 +2106,8 @@ private theorem pageEffPageProg_demote_eq {L : PageArenaLayout} {s : Memory.Stat
           (s.mem (L.hdrBase + 11)) = _ := hj
       unfold decodePageJob at hj_eq
       simp [h2] at hj_eq
+    unfold pageEffPageDemoteProg
+    dsimp only
     rw [demoteSwap_prefix_eq hq0 hq1 pRaw]
     dsimp only
     rw [ite_eq_right (fun h => hne2 h.1), StateTransitionSpec.clientResult_pure]
@@ -2218,7 +2234,8 @@ private theorem memoryCost_pageEffPageProg_le (x : PageArenaLayout × (ℕ × �
   · refine memoryCost_ite_le ?_ (by simp)
     refine (memoryCost_bind_le (k₁ := 2) (k₂ := 0) (memoryCost_pageReadPageOfProg_le _ _)
       fun _ _ => by simp).trans (by decide)
-  · refine memoryCost_read_bind_le fun _ _ => ?_
+  · unfold pageEffPageDemoteProg
+    refine memoryCost_read_bind_le fun _ _ => ?_
     refine (memoryCost_bind_le (k₁ := 2) (k₂ := 4) (by simp) fun _ _ => ?_).trans (by decide)
     refine (memoryCost_bind_le (k₁ := 2) (k₂ := 2) (by simp) fun _ _ => ?_).trans (by decide)
     refine memoryCost_ite_le (memoryCost_ite_le (memoryCost_ite_le ?_ (by simp)) (by simp))

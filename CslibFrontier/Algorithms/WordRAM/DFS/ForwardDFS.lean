@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
--- Reads private `visitRootCode`, `visitRootCode_spec`, `VisAt`, `foldEmpty`, `foldEmpty_cons`,
--- and `dfsRegs_of_frame` from `DFS.Visit`.
-import all CslibFrontier.Algorithms.WordRAM.DFS.Visit
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
@@ -52,14 +49,13 @@ def forwardDFSCode : Code .standard 28 :=
 
 /-- `forwardDFSCode` does not read the word width. -/
 theorem not_readsWidth_forwardDFSCode : ¬ forwardDFSCode.ReadsWidth := by
-  have hv : ¬ visitRootCode.ReadsWidth := by decide +kernel
   simp [forwardDFSCode, forwardDFSBody, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
-    not_readsWidth_zeroBlockCode, hv]
+    not_readsWidth_zeroBlockCode, not_readsWidth_visitRootCode]
 
 /-- `forwardDFSCode` is `rand`-free. -/
 theorem isRandFree_forwardDFSCode : forwardDFSCode.IsRandFree := by
-  have hv : visitRootCode.IsRandFree := by decide +kernel
-  simp [forwardDFSCode, forwardDFSBody, Code.IsRandFree, isRandFree_zeroBlockCode, hv]
+  simp [forwardDFSCode, forwardDFSBody, Code.IsRandFree, isRandFree_zeroBlockCode,
+    isRandFree_visitRootCode]
 
 private theorem forwardDFSLoop_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N))
     (wb Mc : ℕ) (hmc : csrOffset adj N ≤ Mc)
@@ -101,16 +97,15 @@ private theorem forwardDFSLoop_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Li
     simp only [List.length_cons] at hidx
     have hr_val : r.val = idx := by
       simpa [List.getElem_cons_zero] using hrs 0 (Nat.zero_lt_succ _)
-    have hcard_le : vis.card ≤ N := by simpa using Finset.card_le_univ vis
-    have hcons : F₀ + (N - vis.card) ≤ N := by omega
-    have hfit_stk : Fits w (kStkAddr wb N Mc + 3 * N + Mc + 4) := by
-      fits [show kStkAddr wb N Mc + 3 * N + Mc + 4 ≤ kTopAddr wb N Mc + Mc + 4 by wram_omega]
+    have hfit_stk : Fits w (kStkAddr wb N Mc + 3 * N + csrOffset adj N + 4) := by
+      fits [show kStkAddr wb N Mc + 3 * N + csrOffset adj N + 4 ≤ kTopAddr wb N Mc + Mc + 4 by
+        wram_omega]
     let st_u := x.set uReg idx
     obtain ⟨y₁, hy₁_ex, hy₁_r, hy₁_csr, hy₁_vis, hy₁_fc, hy₁_ord, hy₁_out, hy₁_fr⟩ :=
-      visitRootCode_spec hN adj (kOffAddr wb) (kEdgeAddr wb N) (kVisAddr wb N Mc)
-        (kOrdAddr wb N Mc) (kStkAddr wb N Mc) Mc
+      visitRootCode_spec adj (kOffAddr wb) (kEdgeAddr wb N) (kVisAddr wb N Mc)
+        (kOrdAddr wb N Mc) (kStkAddr wb N Mc)
         (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
-        hmc hfit_stk r F₀ vis hcons (x := st_u)
+        hfit_stk r F₀ vis hF₀.le (x := st_u)
         (dfsRegs_of_frame hregs fun reg hreg => by wram_simp [st_u])
         hcsr hvis (by wram_simp [st_u]; omega) (by wram_simp [st_u, hfc])
     set s₁ := visit adj N r ⟨vis, []⟩
