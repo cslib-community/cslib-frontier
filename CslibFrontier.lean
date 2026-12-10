@@ -12912,6 +12912,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.NeighborDeletion
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Algorithms.Lean.CDCL.Minimize
 public import CslibFrontier.Foundations.Combinatorics.DepthReduction
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.UniformLowerBound
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Controller
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.DeleteLast
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.Basic
