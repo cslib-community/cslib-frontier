@@ -12,11 +12,11 @@ public import CslibFrontier.DataStructure.WordRAM.RegisterReduce
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.ObliviousSequence
-import CslibFrontier.Computability.WordRAM.Resizable.Rename
+import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Register-Count Reductions for Resizable Word-RAM Data Structures
@@ -258,7 +258,7 @@ def decodeRPhys {r_phys : ℕ} (base r_ds : ℕ) (z : RData r_phys) : RData r_ds
 
 /-- Canonical physical exit state produced by `wrapRBody` for virtual post-state `y : RData r_ds`.
 -/
-def exitRData {r_ds r_phys : ℕ} (base : ℕ) (p0 p1 : Fin r_phys)
+private def exitRData {r_ds r_phys : ℕ} (base : ℕ) (p0 p1 : Fin r_phys)
     (outPairs : List (Fin r_ds × Fin r_phys)) (initRegs : Fin r_phys → ℕ) (y : RData r_ds) :
     RData r_phys where
   regs := (exitData base p0 p1 outPairs initRegs y.toData).regs
@@ -293,15 +293,6 @@ def resDecode {Op : Type v} {Result : Op → Type z} {r_ds r_phys : ℕ}
     | some p => regs p.2
     | none => 0
 
-private theorem pmf_bind_congr_s {α β : Type _} (p : PMF α) (f g : α → PMF β)
-    (h : ∀ a ∈ p.support, f a = g a) : p.bind f = p.bind g := by
-  ext b
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun a => ?_
-  by_cases ha : p a = 0
-  · simp [ha]
-  · rw [h a ((PMF.mem_support_iff ..).mpr ha)]
-
 private def initVirtRData {B : Basis} {r_ds k_init : ℕ} (P : SubroutineCode B r_ds k_init)
     (base : ℕ) (params : Fin k_init → ℕ) (mem : ℕ → ℕ) : RData r_ds where
   regs v := match (List.finRange k_init).find? (fun j => decide (P.initParams j = v)) with
@@ -319,21 +310,21 @@ private theorem initVirtRData_bounded {B : Basis} {r_ds k_init k_in k_out w base
   dsimp only [initVirtRData, RData.toData_regs]
   cases hf : (List.finRange k_init).find? (fun j => decide (P.initParams j = v)) with
   | none => exact fits_zero w
-  | some j => dsimp only; rw [← hpar j]; exact hx₀.regs_fits _
+  | some j =>
+    dsimp only
+    rw [← hpar j]
+    exact hx₀.regs_fits _
 
-private theorem find?_eq_some_decide {α : Type _} (p : α → Prop) [DecidablePred p] {l : List α}
-    {a : α} (h : l.find? (fun x => decide (p x)) = some a) : p a :=
-  of_decide_eq_true (List.find?_some (p := fun x => decide (p x)) h)
+private theorem find?_initParams {B : Basis} {r_ds k_init : ℕ}
+    (P : SubroutineCode B r_ds k_init) (j : Fin k_init) :
+    (List.finRange k_init).find? (fun i => decide (P.initParams i = P.initParams j)) = some j :=
+  List.find?_eq_some_of_nodup_map ((List.nodup_finRange k_init).map P.initParams.injective)
+    (List.mem_finRange j)
 
 private theorem initVirtRData_params {B : Basis} {r_ds k_init : ℕ}
     (P : SubroutineCode B r_ds k_init) (base : ℕ) (params : Fin k_init → ℕ) (mem : ℕ → ℕ)
     (j : Fin k_init) : (initVirtRData P base params mem).regs (P.initParams j) = params j := by
-  dsimp only [initVirtRData]
-  have hsome := List.find?_isSome (p := fun i => decide (P.initParams i = P.initParams j)).mpr
-    ⟨j, List.mem_finRange j, by simp⟩
-  obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp hsome
-  cases P.initParams.injective (find?_eq_some_decide (fun i => P.initParams i = P.initParams j) hi)
-  rw [hi]
+  simp only [initVirtRData, find?_initParams]
 
 private theorem liftInit_bounded {r_ds k_init k_in k_out w base : ℕ}
     {x₀ : RData (resPhysRegs k_init k_in k_out)} (hx₀ : x₀.Bounded w) {y : RData r_ds}
@@ -397,10 +388,8 @@ private theorem coreMap_rcomap_clear {r_ds r_phys base : ℕ} {p0 p1 pBase : Fin
     {initRegs : Fin r_phys → ℕ} (hb : initRegs pBase = base) (x : RData r_ds) :
     RData.comap (coreMap p0 p1 pBase)
       ⟨clearCoreRegs p0 p1 initRegs, embMem base 1 (r_ds + 1) 0 x.toData, x.frontier + (r_ds + 1)⟩ =
-      embR base 1 (r_ds + 1) 0 x := by
-  refine RData.ext (funext fun i => ?_) rfl rfl
-  fin_cases i <;>
-    simp [RData.comap, coreMap, clearCoreRegs, embR, embRWith, embWith, h01, h0b.symm, h1b.symm, hb]
+      embR base 1 (r_ds + 1) 0 x :=
+  RData.ext (congrArg Data.regs (coreMap_comap_clear h01 h0b h1b hb x.toData)) rfl rfl
 
 private theorem coreMap_rextend_clear {r_ds r_phys base : ℕ} {p0 p1 pBase : Fin r_phys}
     (h01 : p0 ≠ p1) (h0b : p0 ≠ pBase) (h1b : p1 ≠ pBase)
@@ -409,32 +398,8 @@ private theorem coreMap_rextend_clear {r_ds r_phys base : ℕ} {p0 p1 pBase : Fi
     (embR base 1 (r_ds + 1) 0 y).extend (coreMap p0 p1 pBase)
       ⟨clearCoreRegs p0 p1 initRegs, m, fr⟩ =
       ⟨clearCoreRegs p0 p1 initRegs, embMem base 1 (r_ds + 1) 0 y.toData,
-        y.frontier + (r_ds + 1)⟩ := by
-  have hinj := coreMap_injective h01 h0b h1b
-  refine RData.ext (funext fun q => ?_) rfl rfl
-  by_cases h0 : q = p0
-  · subst q
-    have he := Data.extend_regs_of_eq hinj (embR base 1 (r_ds + 1) 0 y).toData
-      ⟨clearCoreRegs p0 p1 initRegs, m⟩ 0 p0 rfl
-    change ((embR base 1 (r_ds + 1) 0 y).toData.extend (coreMap p0 p1 pBase)
-      ⟨clearCoreRegs p0 p1 initRegs, m⟩).regs p0 = _
-    rw [he]; simp [embR, embRWith, embWith, clearCoreRegs, h01]
-  · by_cases h1 : q = p1
-    · subst q
-      have he := Data.extend_regs_of_eq hinj (embR base 1 (r_ds + 1) 0 y).toData
-        ⟨clearCoreRegs p0 p1 initRegs, m⟩ 1 p1 rfl
-      change ((embR base 1 (r_ds + 1) 0 y).toData.extend (coreMap p0 p1 pBase)
-        ⟨clearCoreRegs p0 p1 initRegs, m⟩).regs p1 = _
-      rw [he]; simp [embR, embRWith, embWith, clearCoreRegs]
-    · by_cases hpb : q = pBase
-      · subst q
-        have he := Data.extend_regs_of_eq hinj (embR base 1 (r_ds + 1) 0 y).toData
-          ⟨clearCoreRegs p0 p1 initRegs, m⟩ 2 pBase rfl
-        change ((embR base 1 (r_ds + 1) 0 y).toData.extend (coreMap p0 p1 pBase)
-          ⟨clearCoreRegs p0 p1 initRegs, m⟩).regs pBase = _
-        rw [he]; simp [embR, embRWith, embWith, clearCoreRegs, h1b.symm, h0b.symm, hb]
-      · exact Data.extend_regs_of_forall_ne (embR base 1 (r_ds + 1) 0 y).toData
-          ⟨clearCoreRegs p0 p1 initRegs, m⟩ q fun i => by fin_cases i <;> tauto
+        y.frontier + (r_ds + 1)⟩ :=
+  RData.ext (congrArg Data.regs (coreMap_extend_clear h01 h0b h1b hb m y.toData)) rfl rfl
 
 private theorem growOnly_exec {B : Basis} {r_phys w L_peak : ℕ} (dst : Fin r_phys) :
     ∀ (n : ℕ) (x : RData r_phys), x.frontier + n ≤ L_peak → Fits w (x.frontier + n) →
@@ -476,119 +441,88 @@ private theorem initPrologue_exec {B : Basis} {r_ds k_init k_in k_out w L_peak b
   refine (h1.seq fun x₁ ⟨hr₁, hm₁, hf₁⟩ => ?_).mono
     (show 1 + (1 + (r_ds + (1 + (parkSteps k_init + parkSteps (resUninitSlots P).length)))) ≤
       resInitOverhead P by simp only [resInitOverhead, parkSteps]; omega) fun _ h => h
-  have hr1_0 : x₁.regs p0 = x₀.regs p0 := by rw [hr₁, Function.update_of_ne res0_ne_resBase]
-  have hr1_b : x₁.regs pb = base := by rw [hr₁, Function.update_self]
   let x₂ := x₁.write base (x₀.regs p0)
   have h2 : RDemonicExec (B := B) w L_peak (.op (.store pb p0)) x₁ 1 (· = x₂) :=
-    .op (by omega) (by simp [evalResizable, hr1_b, hr1_0, hf₁, x₂]) rfl
+    .op (by omega) (by simp [evalResizable, hr₁, p0, pb, res0_ne_resBase, hf₁, x₂]) rfl
   have hz₂ : ∀ a, x₂.frontier ≤ a → x₂.mem a = 0 := fun a ha => by
     simp only [x₂, RData.write_frontier, hf₁] at ha
-    simp only [x₂, RData.write_mem, Function.update_of_ne (by omega : a ≠ base)]
+    rw [show x₂.mem a = x₁.mem a from Function.update_of_ne (by omega : a ≠ base) _ _]
     exact hm₁.2.2 a (by omega)
   have h3 := growOnly_exec (B := B) (w := w) (L_peak := L_peak) p0 r_ds x₂
-    (by simp [x₂, hf₁]; omega) (by simpa [x₂, hf₁, Nat.add_assoc, Nat.add_comm 1] using hfit) hz₂
+    (by simp only [x₂, RData.write_frontier, hf₁]; omega)
+    (by simpa [x₂, hf₁, Nat.add_assoc, Nat.add_comm 1] using hfit) hz₂
   refine h2.seq_eq (h3.seq fun x₃ ⟨hr₃, hm₃, hf₃⟩ => ?_)
-  have hf3_eq : x₃.frontier = base + (r_ds + 1) := by
-    simp only [x₂, RData.write_frontier, hf₁] at hf₃; omega
-  have hr3_b : x₃.regs pb = base := (hr₃ pb res0_ne_resBase.symm).trans hr1_b
-  have hm3_door : x₃.mem base = x₀.regs p0 := by
-    have hlt : base < x₂.frontier := by simp [x₂, hf₁]
-    rw [hm₃.1 base hlt]; simp [x₂, RData.write]
+  have hf3_eq : x₃.frontier = base + (r_ds + 1) := hf₃.trans (hf₁ ▸ by ac_rfl)
   let x₄ := x₃.set p0 (x₀.regs p0)
-  have hr4_eq : x₄.regs = Function.update x₀.regs pb base := by
-    funext q
+  have hr4_eq : x₄.regs = Function.update x₀.regs pb base := funext fun q => by
     by_cases hq : q = p0
-    · subst hq; rw [RData.set_regs, Function.update_self, Function.update_of_ne res0_ne_resBase]
-    · rw [RData.set_regs, Function.update_of_ne hq, hr₃ q hq]; exact congrFun hr₁ q
+    · subst hq
+      simp [x₄, p0, pb, res0_ne_resBase]
+    · rw [RData.set_regs, Function.update_of_ne hq, hr₃ q hq]
+      exact congrFun hr₁ q
   have h4 : RDemonicExec (B := B) w L_peak (.op (.load p0 pb)) x₃ 1 (· = x₄) :=
-    .op (by omega) (by simp [evalResizable, hr3_b, hf3_eq, hm3_door, x₄]) rfl
+    .op (by omega) (by
+      have hrb : x₃.regs pb = base := (hr₃ pb res0_ne_resBase.symm).trans (by
+        rw [RData.write_regs, hr₁, Function.update_self])
+      simp [evalResizable, hrb, hf3_eq, hm₃.1 base (by simp [x₂, hf₁]), x₂, x₄]) rfl
   let ip := resInitPairs P k_in k_out
-  have hip_agree : ∀ q₁ ∈ ip, ∀ q₂ ∈ ip, q₁.2 = q₂.2 → x₄.regs q₁.1 = x₄.regs q₂.1 := by
-    intro q₁ hq₁ q₂ hq₂ heq
-    obtain ⟨j₁, _, rfl⟩ := List.mem_map.mp hq₁
-    obtain ⟨j₂, _, rfl⟩ := List.mem_map.mp hq₂
-    cases P.initParams.injective heq; rfl
+  have hip_nd : (ip.map Prod.snd).Nodup := by
+    simp only [ip, resInitPairs, List.map_map]
+    exact (List.nodup_finRange k_init).map P.initParams.injective
   have h5 := RDemonicExec.of_execBoundedExact (x := x₄) (L_peak := L_peak)
-    (by simp [x₄, hf3_eq]; omega) (by simp [x₄, hf3_eq])
+    (by simp [x₄, hf3_eq, hL]) (by simp [x₄, hf3_eq])
     (parkPairs_execBoundedExact φ res0_ne_res1 res0_ne_resBase res1_ne_resBase hfit le_rfl ip
-      x₄.toData (by rw [RData.toData_regs, hr4_eq, Function.update_self]) hip_agree)
+      x₄.toData (by simp [hr4_eq, pb]) fun q₁ hq₁ q₂ hq₂ heq =>
+        congrArg (fun p : Fin rp × Fin r_ds => x₄.regs p.1)
+          (List.inj_on_of_nodup_map hip_nd hq₁ hq₂ heq))
   let x₅ : RData rp := ⟨clearCoreRegs p0 p1 x₄.regs,
     embMem base 1 (r_ds + 1) 0 (updateVirtRegs ip x₄.regs (decodePhys base r_ds x₄.toData)),
     base + (r_ds + 1)⟩
+  let zp := (resUninitSlots P).map fun v => (p1, v)
+  have hzp_nd : (zp.map Prod.snd).Nodup := by
+    simpa [zp, resUninitSlots, Function.comp_def] using (List.nodup_finRange r_ds).filter _
+  have h6 := RDemonicExec.of_execBoundedExact (x := x₅) (L_peak := L_peak) (by simp [x₅, hL])
+    (by simp [x₅])
+    (parkPairs_execBoundedExact φ res0_ne_res1 res0_ne_resBase res1_ne_resBase hfit le_rfl zp
+      x₅.toData (by simp [x₅, clearCoreRegs, p0, p1, pb, res1_ne_resBase.symm,
+        res0_ne_resBase.symm, hr4_eq])
+      fun q₁ hq₁ q₂ hq₂ _ => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hq₁
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hq₂
+        rfl)
   have h5' : RDemonicExec w L_peak (RCode.ofCode (parkPairs φ p0 p1 pb ip)) x₄
       (parkSteps k_init) (· = x₅) := by
-    simpa [ip, resInitPairs, List.length_map, List.length_finRange, x₅, x₄, hf3_eq] using h5
-  let zp := (resUninitSlots P).map fun v => (p1, v)
-  have h6 := RDemonicExec.of_execBoundedExact (x := x₅) (L_peak := L_peak) (by simp [x₅]; omega)
-    (by simp [x₅]) (parkPairs_execBoundedExact φ res0_ne_res1 res0_ne_resBase res1_ne_resBase
-      hfit le_rfl zp x₅.toData
-      (by simp [x₅, clearCoreRegs, p0, p1, pb, res1_ne_resBase.symm, res0_ne_resBase.symm, hr4_eq])
-      (fun q₁ hq₁ q₂ hq₂ _ => by
-        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hq₁
-        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hq₂; rfl))
-  refine h4.seq_eq (h5'.seq_eq (h6.mono (by simp [zp]) fun z hz => ?_))
+    simpa [ip, resInitPairs, x₅, x₄, hf3_eq] using h5
+  refine h4.seq_eq (h5'.seq_eq (h6.mono (by simp [zp]) fun _ hz => ?_))
   subst hz
-  refine RData.ext ?_ ?_ rfl
-  · funext q
-    by_cases h1q : q = res1
-    · subst h1q; simp [x₅, clearCoreRegs, p1]
-    · by_cases h0q : q = res0
-      · subst h0q; simp [x₅, clearCoreRegs, p0, p1, h1q]
-      · simp [x₅, clearCoreRegs, p0, p1, pb, h1q, h0q, hr4_eq]
-  · apply congrArg (embMem base 1 (r_ds + 1) 0)
-    have hdec5 : decodePhys base r_ds x₅.toData =
-        updateVirtRegs ip x₄.regs (decodePhys base r_ds x₄.toData) :=
-      decodePhys_embMem base 0 (clearCoreRegs p0 p1 x₄.regs) _
-    rw [hdec5]
+  refine RData.ext (funext fun q => ?_) ?_ rfl
+  · by_cases h1q : q = res1 <;> by_cases h0q : q = res0 <;>
+      simp [x₅, clearCoreRegs, p0, p1, pb, h1q, h0q, hr4_eq, res0_ne_res1]
+  · refine congrArg (embMem base 1 (r_ds + 1) 0) ?_
+    rw [show decodePhys base r_ds x₅.toData = _ from
+      decodePhys_embMem base 0 (clearCoreRegs p0 p1 x₄.regs) _]
     ext v
-    · simp only [updateVirtRegs, initVirtRData]
+    · simp only [updateVirtRegs, initVirtRData, RData.toData]
       by_cases hex : ∃ j : Fin k_init, P.initParams j = v
       · obtain ⟨j, rfl⟩ := hex
         have hnone : zp.find? (fun p => decide (p.2 = P.initParams j)) = none :=
-          List.find?_eq_none.mpr fun p hp => by
+          List.find?_eq_none.mpr fun p hp h => by
             obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hp
-            have hne := of_decide_eq_true (List.mem_filter.mp hu).2 j
-            exact fun h => hne (of_decide_eq_true h).symm
-        have hfind1 : (List.finRange k_init).find? (fun i => decide (P.initParams i =
-            P.initParams j)) = some j := by
-          have hs := List.find?_isSome (p := fun i => decide (P.initParams i = P.initParams j)).mpr
-            ⟨j, List.mem_finRange j, by simp⟩
-          obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp hs
-          cases P.initParams.injective
-            (find?_eq_some_decide (fun i => P.initParams i = P.initParams j) hi)
-          exact hi
-        have hfind2 : ip.find? (fun p => decide (p.2 = P.initParams j)) =
-            some (resInitParam j, P.initParams j) := by
-          have hs := List.find?_isSome (p := fun p : Fin rp × Fin r_ds =>
-            decide (p.2 = P.initParams j)).mpr
-            ⟨(resInitParam j, P.initParams j),
-              (List.mem_map (f := fun j => (resInitParam (k_in := k_in) (k_out := k_out) j,
-                P.initParams j))).mpr ⟨j, List.mem_finRange j, rfl⟩,
-              by simp⟩
-          obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hs
-          obtain ⟨i, _, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hq)
-          cases P.initParams.injective
-            (find?_eq_some_decide (fun p : Fin rp × Fin r_ds => p.2 = P.initParams j) hq)
-          exact hq
-        dsimp only [RData.toData]
-        rw [hnone, hfind1, hfind2]
-        dsimp only
-        rw [hr4_eq, Function.update_of_ne (resInitParam_ne_resBase j), hpar j]
-      · have hmem : (p1, v) ∈ zp := List.mem_map.mpr ⟨v, List.mem_filter.mpr
-          ⟨List.mem_finRange v, decide_eq_true fun j h => hex ⟨j, h⟩⟩, rfl⟩
-        have hsome := List.find?_isSome (p := fun p => decide (p.2 = v)).mpr
-          ⟨(p1, v), hmem, by simp⟩
-        obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hsome
-        obtain ⟨u, _, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hq)
+            exact of_decide_eq_true (List.mem_filter.mp hu).2 j (of_decide_eq_true h).symm
+        have hfind2 := List.find?_eq_some_of_nodup_map hip_nd
+          (x := (resInitParam j, P.initParams j)) (List.mem_map.mpr ⟨j, List.mem_finRange j, rfl⟩)
+        rw [hnone, find?_initParams, hfind2]
+        simp [hr4_eq, pb, resInitParam_ne_resBase, hpar]
+      · have hfind := List.find?_eq_some_of_nodup_map hzp_nd (List.mem_map.mpr ⟨v,
+          List.mem_filter.mpr ⟨List.mem_finRange v, decide_eq_true fun j h => hex ⟨j, h⟩⟩, rfl⟩)
         have hnone : (List.finRange k_init).find? (fun i => decide (P.initParams i = v)) = none :=
-          List.find?_eq_none.mpr fun j _ => fun h => hex ⟨j, of_decide_eq_true h⟩
-        dsimp only [RData.toData]
-        rw [hq, hnone]
+          List.find?_eq_none.mpr fun j _ h => hex ⟨j, of_decide_eq_true h⟩
+        rw [hfind, hnone]
         simp [x₅, clearCoreRegs, p1]
     · simp only [updateVirtRegs, decodePhys, RData.toData_mem, x₄, RData.set_mem, initVirtRData]
       by_cases hlt : v < base
-      · rw [shiftAddr_lt hlt, hm₃.1 v (by simp [x₂, hf₁]; omega)]
-        simp only [x₂, RData.write_mem, Function.update_of_ne (by omega : v ≠ base)]
+      · rw [shiftAddr_lt hlt, hm₃.1 v (by simp [x₂, hf₁]; omega),
+          show x₂.mem v = x₁.mem v from Function.update_of_ne (by omega : v ≠ base) _ _]
         exact hm₁.1 v hlt
       · rw [shiftAddr_ge (by omega), hm₃.2.2 _ (by simp [x₂, hf₁]; omega),
           hx₀.zero_above (by omega)]
@@ -719,8 +653,9 @@ private theorem wrapRBody_dist {B : Basis} {r_ds r_phys w base L_peak : ℕ}
         (by simp [midOf, clearCoreRegs, h1b.symm, h0b.symm, hrep.2.1])))
   refine ⟨(h1.seq_pure (hmid.seq_const h3 (fun _ _ => le_rfl))).congr_dist ?_ ?_, hsup⟩
   · rw [PMF.bind_map, ← PMF.bind_pure_comp]
-    exact pmf_bind_congr_s _ _ _ fun y _ => by
-      dsimp only [Function.comp_def, μ3]; exact hmid_inj.extend_apply ..
+    exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun y _ => by
+      dsimp only [Function.comp_def, μ3]
+      exact hmid_inj.extend_apply ..
   · simp only [callOverhead, Nat.cast_add]; exact le_of_eq (by ring)
 
 private theorem resIndexedIn_agree {r_ds k_init k_out : ℕ} (inRegs : List (Fin r_ds))
@@ -744,6 +679,78 @@ private theorem resIndexedOut_ne_base {r_ds k_init k_in : ℕ} (outRegs : List (
   intro p hp; obtain ⟨i, _, rfl⟩ := List.mem_map.mp hp
   simp [resBase, Fin.ext_iff, resPhysRegs]; omega
 
+private theorem resIndexedIn_find?_fst {r_ds k_init k_out : ℕ} (inRegs : List (Fin r_ds))
+    (i : Fin inRegs.length) :
+    let p : Fin (resPhysRegs k_init inRegs.length k_out) × Fin r_ds :=
+      (⟨i.val, by simp [resPhysRegs]; omega⟩, inRegs.get i)
+    (resIndexedIn k_init k_out inRegs).find? (fun q => decide (q.1 = p.1)) = some p := by
+  have hnd : ((resIndexedIn k_init k_out inRegs).map Prod.fst).Nodup := by
+    rw [resIndexedIn, List.map_map]
+    exact (List.nodup_finRange _).map fun _ _ h => Fin.ext (by simpa using congrArg Fin.val h)
+  exact List.find?_eq_some_of_nodup_map hnd (List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩)
+
+private theorem resIndexedIn_find?_snd_none {B : Basis} {r_ds k_init k_out : ℕ}
+    (P : SubroutineCode B r_ds k_init) (inRegs : List (Fin r_ds))
+    (hin_only : ∀ v ∈ inRegs, P.input v = true) {i : Fin r_ds} (hi : P.input i = false) :
+    (resIndexedIn k_init k_out inRegs).find? (fun p => decide (p.2 = i)) = none :=
+  List.find?_eq_none.mpr fun p hp h => by
+    obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
+    have ht := hin_only _ (List.get_mem inRegs k)
+    have h' : inRegs.get k = i := of_decide_eq_true h
+    rw [h', hi] at ht
+    exact Bool.false_ne_true ht
+
+private def entryVirtRData {r_ds r_phys : ℕ} (base : ℕ) (inPairs : List (Fin r_phys × Fin r_ds))
+    (z : RData r_phys) : RData r_ds :=
+  let x := decodeRPhys base r_ds z
+  ⟨(updateVirtRegs inPairs z.regs x.toData).regs, x.mem, x.frontier⟩
+
+private theorem entryVirtRData_persistent {B : Basis} {r_ds k_init k_out : ℕ}
+    (P : SubroutineCode B r_ds k_init) (base : ℕ) (inRegs : List (Fin r_ds))
+    (hin_only : ∀ v ∈ inRegs, P.input v = true)
+    (z : RData (resPhysRegs k_init inRegs.length k_out)) :
+    ∀ i, P.input i = false →
+      (entryVirtRData base (resIndexedIn k_init k_out inRegs) z).regs i =
+        (decodeRPhys base r_ds z).regs i := fun i hi => by
+  simp only [entryVirtRData, updateVirtRegs, resIndexedIn_find?_snd_none P inRegs hin_only hi]
+  rfl
+
+private theorem entryVirtRData_bounded {r_ds r_phys w : ℕ} (base : ℕ)
+    (inPairs : List (Fin r_phys × Fin r_ds)) {z : RData r_phys}
+    (hz : z.Bounded w) (hx : (decodeRPhys base r_ds z).Bounded w) :
+    (entryVirtRData base inPairs z).Bounded w := by
+  refine ⟨⟨fun i => ?_, hx.1.2⟩, hx.2.1, hx.2.2⟩
+  dsimp only [entryVirtRData, updateVirtRegs, RData.toData_regs]
+  cases inPairs.find? (fun p => decide (p.2 = i)) with
+  | none => exact hx.regs_fits i
+  | some p => exact hz.regs_fits p.1
+
+private theorem resRep_frontier_le {r_ds r_phys w base bound : ℕ} {pBase : Fin r_phys}
+    {z : RData r_phys} (hr1 : resRep (r_ds := r_ds) base pBase w z)
+    (hfr : base ≤ (decodeRPhys base r_ds z).frontier ∧
+      (decodeRPhys base r_ds z).frontier ≤ base + bound) :
+    base ≤ z.frontier ∧ z.frontier ≤ base + (bound + (r_ds + 1)) ∧ z.regs pBase = base := by
+  have hge := hr1.2.2.2
+  simp only [decodeRPhys] at hfr
+  exact ⟨by omega, by omega, hr1.2.1⟩
+
+private theorem resRep_decoded_agree {r_ds r_phys w base : ℕ} {pBase : Fin r_phys}
+    {z z' : RData r_phys} (hr1 : resRep (r_ds := r_ds) base pBase w z)
+    (hlo : base ≤ (decodeRPhys base r_ds z).frontier) (hfr : z'.frontier = z.frontier)
+    (hmem : ∀ a, base ≤ a → a < z.frontier → z'.mem a = z.mem a) :
+    base + (r_ds + 1) ≤ z.frontier ∧
+      (∀ i : Fin r_ds, (decodeRPhys base r_ds z').regs i = (decodeRPhys base r_ds z).regs i) ∧
+      (decodeRPhys base r_ds z').frontier = (decodeRPhys base r_ds z).frontier ∧
+      (∀ a, base ≤ a → a < (decodeRPhys base r_ds z).frontier →
+        (decodeRPhys base r_ds z').mem a = (decodeRPhys base r_ds z).mem a) := by
+  have h1 := hr1.2.2.2
+  simp only [decodeRPhys] at hlo
+  refine ⟨by omega, fun i => hmem (base + 1 + i.val) (by omega) (by omega),
+    by simp [decodeRPhys, hfr], fun a ha1 ha2 => ?_⟩
+  simp only [decodeRPhys, decodePhys] at ha2 ⊢
+  rw [shiftAddr_ge ha1]
+  exact hmem (a + (r_ds + 1)) (by omega) (by omega)
+
 private theorem resEncode_matches {Op : Type v} {r_ds k_init k_out : ℕ}
     (inRegs : List (Fin r_ds)) (encode : Op → Fin r_ds → ℕ)
     (argMatch : Op → (Fin r_ds → ℕ) → Prop)
@@ -752,24 +759,19 @@ private theorem resEncode_matches {Op : Type v} {r_ds k_init k_out : ℕ}
     resArgMatch (resIndexedIn k_init k_out inRegs) argMatch o
       (fun q => if decide (q ≠ resBase) then resEncode (resIndexedIn k_init k_out inRegs)
         encode o q else regs q) := by
-  let ip := resIndexedIn k_init k_out inRegs
   intro rv hrv
-  apply hin_cov o rv
-  intro v hv
+  refine hin_cov o rv fun v hv => ?_
   obtain ⟨i, rfl⟩ := List.mem_iff_get.mp hv
   let p : Fin (resPhysRegs k_init inRegs.length k_out) × Fin r_ds :=
     (⟨i.val, by simp [resPhysRegs]; omega⟩, inRegs.get i)
-  have hpm : p ∈ ip := List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩
-  have hne : p.1 ≠ resBase := by simp only [p, resBase, ne_eq, Fin.ext_iff, resPhysRegs]; omega
-  rw [hrv p hpm]; dsimp only; rw [decide_eq_true hne]
-  dsimp only [↓reduceIte, resEncode]
-  have hsome := List.find?_isSome (p := fun q => decide (q.1 = p.1)).mpr ⟨p, hpm, by simp⟩
-  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hsome
-  have hqm := List.mem_of_find?_eq_some hq
-  have hqp : q.1 = p.1 := find?_eq_some_decide (fun q : _ × _ => q.1 = p.1) hq
-  obtain ⟨j, _, rfl⟩ := List.mem_map.mp hqm
-  have hij : j = i := Fin.ext (by simpa [p] using congrArg Fin.val hqp)
-  subst hij; rw [hq]; rfl
+  have hne : p.1 ≠ resBase := by
+    simp only [p, resBase, ne_eq, Fin.ext_iff, resPhysRegs]
+    omega
+  have hf := resIndexedIn_find?_fst (k_init := k_init) (k_out := k_out) inRegs i
+  dsimp only at hf
+  rw [hrv p (List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩)]
+  simp only [decide_eq_true hne, ↓reduceIte, resEncode]
+  rw [hf]
 
 private theorem resEncode_fits {Op : Type v} {r_ds k_init k_out w : ℕ}
     (inRegs : List (Fin r_ds)) (encode : Op → Fin r_ds → ℕ) (o : Op)
@@ -789,14 +791,11 @@ private theorem updateVirtRegs_matches {Op : Type v} {r_ds r_phys : ℕ}
     (harg : resArgMatch inPairs argMatch o phys)
     (hagree : ∀ q₁ ∈ inPairs, ∀ q₂ ∈ inPairs, q₁.2 = q₂.2 → phys q₁.1 = phys q₂.1) :
     argMatch o (updateVirtRegs inPairs phys x).regs := by
-  apply harg
-  intro p hp
-  simp only [updateVirtRegs]
-  have hsome := List.find?_isSome (p := fun q => decide (q.2 = p.2)).mpr ⟨p, hp, by simp⟩
-  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hsome
-  rw [hq]
-  exact hagree q (List.mem_of_find?_eq_some hq) p hp
-    (find?_eq_some_decide (fun q : _ × _ => q.2 = p.2) hq)
+  refine harg _ fun p hp => ?_
+  obtain ⟨q, hqm, hq, hqp⟩ := @List.find?_of_mem_map _ _ instBEqOfDecidableEq inferInstance
+    inPairs Prod.snd p.2 (List.mem_map.2 ⟨p, hp, rfl⟩)
+  change inPairs.find? (fun u => decide (u.2 = p.2)) = some q at hq
+  simpa only [updateVirtRegs, hq] using hagree q hqm p hp hqp
 
 private theorem resDecode_exit {Op : Type v} {Result : Op → Type z}
     {r_ds k_init k_in : ℕ} (outRegs : List (Fin r_ds))
@@ -809,17 +808,15 @@ private theorem resDecode_exit {Op : Type v} {Result : Op → Type z}
       (exitRData base res0 res1 (resIndexedOut k_init k_in outRegs) initRegs y).regs =
       decode o y.regs := by
   let op := resIndexedOut k_init k_in outRegs
-  apply hout_cov
-  intro v hv
+  refine hout_cov o _ _ fun v hv => ?_
   obtain ⟨i, rfl⟩ := List.mem_iff_get.mp hv
-  have hpm : (outRegs.get i, ⟨i.val, by simp [resPhysRegs]; omega⟩) ∈ op :=
-    List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩
-  have hsome := List.find?_isSome (p := fun q => decide (q.1 = outRegs.get i)).mpr ⟨_, hpm, by simp⟩
-  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hsome
+  obtain ⟨q, hqm, hq, hqv⟩ := @List.find?_of_mem_map _ _ instBEqOfDecidableEq inferInstance
+    op Prod.fst (outRegs.get i)
+    (List.mem_map.2 ⟨(outRegs.get i, ⟨i.val, by simp [resPhysRegs]; omega⟩),
+      List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩, rfl⟩)
+  change (resIndexedOut k_init k_in outRegs).find? (fun u => decide (u.1 = outRegs.get i)) =
+    some q at hq
   rw [hq]
-  have hqm := List.mem_of_find?_eq_some hq
-  have hqv : q.1 = outRegs.get i :=
-    find?_eq_some_decide (fun q : _ × _ => q.1 = outRegs.get i) hq
   exact (exitData_out base res0 res1 op (resIndexedOut_snd_nodup outRegs)
     initRegs y.toData hqm).trans (by rw [hqv]; rfl)
 
@@ -928,23 +925,9 @@ private theorem det_step_exec {B : Basis} {r_ds k_init w base : ℕ}
   obtain ⟨hlo, _, _⟩ := C.frontier_le hr.2
   have hge : base + (r_ds + 1) ≤ z.frontier := by
     have := hr.1.2.2.2; simp only [decodeRPhys] at hlo; omega
-  let xV : RData r_ds := ⟨(updateVirtRegs ip z.regs x.toData).regs, x.mem, z.frontier - (r_ds + 1)⟩
-  have hpers : ∀ i, P.input i = false → xV.regs i = x.regs i := fun i hi => by
-    simp only [xV, updateVirtRegs]
-    have hnone : ip.find? (fun p => decide (p.2 = i)) = none :=
-      List.find?_eq_none.mpr fun p hp => by
-        obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
-        have ht := hin_only _ (List.get_mem inRegs k)
-        exact fun h => by
-          have h' : inRegs.get k = i := of_decide_eq_true h
-          rw [h'] at ht; simp [hi] at ht
-    rw [hnone]; rfl
-  have hxV_bdd : xV.Bounded w := by
-    refine ⟨⟨fun i => ?_, (C.bounded hr.2).1.2⟩, (C.bounded hr.2).2.1, (C.bounded hr.2).2.2⟩
-    dsimp only [xV, updateVirtRegs, RData.toData_regs]
-    cases hf : ip.find? (fun p => decide (p.2 = i)) with
-    | none => exact (C.bounded hr.2).regs_fits i
-    | some p => exact hr.1.1.regs_fits p.1
+  let xV := entryVirtRData base ip z
+  have hpers := entryVirtRData_persistent P base inRegs hin_only z
+  have hxV_bdd := entryVirtRData_bounded base ip hr.1.1 (C.bounded hr.2)
   have hxV_rep : C.rep s xV := C.rep_supported hpers rfl (fun _ _ _ => rfl) hxV_bdd hr.2
   have hpot_eq : C.potential xV = C.potential x :=
     C.potential_supported hpers rfl (fun _ _ _ => rfl) hr.2
@@ -967,7 +950,8 @@ private theorem det_step_exec {B : Basis} {r_ds k_init w base : ℕ}
       (resIndexedOut_ne_base outRegs) hr.1.1.1.1 hr.1.2.1 (C.bounded hy_rep) hylo
       (hfit'.of_le (by omega)), by rwa [decodeRPhys_exitRData]⟩,
     fun addr hlt => (embMem_eq_of_lt _ _ _ _ _ hlt).trans (by
-      simpa [xV, x, decodeRPhys, decodePhys, shiftAddr_lt hlt] using hy_cal addr hlt), by
+      simpa [xV, entryVirtRData, x, decodeRPhys, decodePhys, shiftAddr_lt hlt] using
+        hy_cal addr hlt), by
       rw [decodeRPhys_exitRData, ← hpot_eq]
       have hmul := Nat.mul_le_mul_left dilation hpot
       simp only [Nat.mul_add] at hmul
@@ -1014,33 +998,15 @@ def reduceResizableStateTransition {B : Basis} {r_ds k_init w base : ℕ}
   decode := resDecode (resIndexedOut k_init inRegs.length outRegs) C.decode
   bounded := fun ⟨⟨hb, _⟩, _⟩ => hb
   frontier_le hr := by
-    obtain ⟨hlo, hhi, _⟩ := C.frontier_le hr.2
-    have hge := hr.1.2.2.2
-    simp only [decodeRPhys] at hlo hhi
-    exact ⟨by omega, by omega, hr.1.2.1⟩
+    exact let ⟨hlo, hhi, _⟩ := C.frontier_le hr.2; resRep_frontier_le hr.1 ⟨hlo, hhi⟩
   rep_supported {s z z'} hreg hfr hmem hb' hr := by
+    obtain ⟨hge, hrg, hdf, hdm⟩ := resRep_decoded_agree hr.1 (C.frontier_le hr.2).1 hfr hmem
     have hpb := (hreg resBase (by simp [reduceResizableSubroutineCode])).trans hr.1.2.1
-    obtain ⟨hlo, _, _⟩ := C.frontier_le hr.2
-    have hge : base + (r_ds + 1) ≤ z.frontier := by
-      have := hr.1.2.2.2; simp only [decodeRPhys] at hlo; omega
-    have hdoor := (hmem base le_rfl (by omega)).trans hr.1.2.2.1
-    refine ⟨⟨hb', hpb, hdoor, by omega⟩,
-      C.rep_supported (fun i _ => ?_) (by simp [decodeRPhys, hfr])
-      (fun a ha1 ha2 => ?_) (decodeRPhys_bounded hb' (by omega)) hr.2⟩
-    · exact hmem (base + 1 + i.val) (by omega) (by omega)
-    · simp only [decodeRPhys, decodePhys] at ha2 ⊢
-      rw [shiftAddr_ge ha1]
-      exact hmem (a + (r_ds + 1)) (by omega) (by omega)
+    exact ⟨⟨hb', hpb, (hmem base le_rfl (by omega)).trans hr.1.2.2.1, by omega⟩,
+      C.rep_supported (fun i _ => hrg i) hdf hdm (decodeRPhys_bounded hb' (by omega)) hr.2⟩
   potential_supported {s z z'} _ hfr hmem hr := by
-    obtain ⟨hlo, _, _⟩ := C.frontier_le hr.2
-    have hge : base + (r_ds + 1) ≤ z.frontier := by
-      have := hr.1.2.2.2; simp only [decodeRPhys] at hlo; omega
-    exact congrArg (dilation * ·) (C.potential_supported
-      (fun i _ => hmem (base + 1 + i.val) (by omega) (by omega))
-      (by simp [decodeRPhys, hfr]) (fun a ha1 ha2 => by
-        simp only [decodeRPhys, decodePhys] at ha2 ⊢
-        rw [shiftAddr_ge ha1]
-        exact hmem (a + (r_ds + 1)) (by omega) (by omega)) hr.2)
+    obtain ⟨_, hrg, hdf, hdm⟩ := resRep_decoded_agree hr.1 (C.frontier_le hr.2).1 hfr hmem
+    exact congrArg (dilation * ·) (C.potential_supported (fun i _ => hrg i) hdf hdm hr.2)
   arguments_fit o hv q _ := by
     exact resEncode_fits inRegs C.encode o (fun v hv' => C.arguments_fit o hv v (hin_only v hv')) q
   encode_matches o regs := by
@@ -1072,6 +1038,65 @@ abbrev reduceResizableStateTransitionBaseZero {B : Basis} {r_ds k_init w : ℕ}
 
 /-! ## §4. Randomized `Resizable.Randomized.StateTransitionImpl` reduction -/
 
+private def liftInitRData {r_ds k_init k_in k_out : ℕ} (base : ℕ)
+    (initRegs : Fin (resPhysRegs k_init k_in k_out) → ℕ) (y : RData r_ds) :
+    RData (resPhysRegs k_init k_in k_out) :=
+  ⟨clearCoreRegs res0 res1 (Function.update initRegs resBase base),
+    embMem base 1 (r_ds + 1) 0 y.toData, y.frontier + (r_ds + 1)⟩
+
+private theorem decodeRPhys_liftInit {r_ds k_init k_in k_out : ℕ} (base : ℕ)
+    (initRegs : Fin (resPhysRegs k_init k_in k_out) → ℕ) (y : RData r_ds) :
+    decodeRPhys base r_ds (liftInitRData base initRegs y) = y := by
+  have hd := decodePhys_embMem base 0
+    (clearCoreRegs res0 res1 (Function.update initRegs
+      (resBase (k_init := k_init) (k_in := k_in) (k_out := k_out)) base)) y.toData
+  exact RData.ext (congrArg Data.regs hd) (congrArg Data.mem hd) (Nat.add_sub_cancel _ _)
+
+private theorem init_dist_lift {B : Basis} {r_ds k_init w base bound : ℕ}
+    {P : SubroutineCode B r_ds k_init} {params : Fin k_init → ℕ} {α : Type*}
+    (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
+    (inRegs outRegs : List (Fin r_ds)) {T_init : ℝ≥0∞}
+    {x₀ : RData (resPhysRegs k_init inRegs.length outRegs.length)}
+    (hx₀ : x₀.Bounded w) (hfr₀ : x₀.frontier = base)
+    (hpar : ∀ j, x₀.regs (resInitParam j) = params j)
+    (hfit : Fits w (base + (bound + (r_ds + 1))))
+    (ν₀ : PMF α) (getData : α → RData r_ds)
+    (hnu_ex : ExecRCodeDistAbove w base P.initCode (initVirtRData P base params x₀.mem)
+      (ν₀.map getData) T_init (base + bound))
+    (hsupp : ∀ a ∈ ν₀.support, (getData a).Bounded w ∧ base ≤ (getData a).frontier ∧
+      (getData a).frontier ≤ base + bound) :
+    ExecRCodeDist w (reduceResizableSubroutineCode φ P inRegs outRegs).initCode x₀
+      (ν₀.map fun a => liftInitRData base x₀.regs (getData a))
+      ((resInitOverhead P : ℝ≥0∞) + (dilation : ℝ≥0∞) * T_init)
+      (base + (bound + (r_ds + 1))) ∧
+    ∀ a ∈ ν₀.support, resRep (r_ds := r_ds) base resBase w
+      (liftInitRData base x₀.regs (getData a)) := by
+  let rInit := Function.update x₀.regs (resBase (k_init := k_init) (k_in := inRegs.length)
+    (k_out := outRegs.length)) base
+  let xV := initVirtRData P base params x₀.mem
+  have hpre : ExecRCodeDist w (initPrologueRCode φ P inRegs.length outRegs.length) x₀
+      (PMF.pure (liftInitRData base x₀.regs xV)) (resInitOverhead P : ℝ≥0∞)
+      (base + (bound + (r_ds + 1))) :=
+    ExecRCodeDist.of_demonicExec (initPrologue_exec φ P params hx₀ hfr₀ hpar
+      (L_peak := base + (bound + (r_ds + 1))) (by omega) (hfit.of_le (by omega)))
+  have hfit' : Fits w (base + bound + (r_ds + 1)) := by
+    simpa only [Nat.add_assoc] using hfit
+  obtain ⟨hmid0, _⟩ := compileRCode_execRCodeDistAbove φ hArity (off := 1) (slots := r_ds + 1)
+    (door := 0) (by omega) hfit' hnu_ex le_rfl
+  rw [← coreMap_rcomap_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase
+    (by simp [rInit] : rInit resBase = base) xV] at hmid0
+  refine ⟨hpre.seq_pure ?_, fun a ha => ?_⟩
+  · rw [← Nat.add_assoc]
+    refine (execRCodeDist_rename (coreMap_injective res0_ne_res1 res0_ne_resBase res1_ne_resBase)
+      hmid0).congr_dist ?_ le_rfl
+    simp only [PMF.map_comp, Function.comp_def]
+    exact congrArg (ν₀.map ·) (funext fun a => coreMap_rextend_clear res0_ne_res1 res0_ne_resBase
+      res1_ne_resBase (by simp [rInit]) _ _ (getData a))
+  · obtain ⟨hb, hlo, hhi⟩ := hsupp a ha
+    exact ⟨liftInit_bounded hx₀ hb hlo (hfit.of_le (by omega)),
+      by simp [liftInitRData, clearCoreRegs, res1_ne_resBase.symm, res0_ne_resBase.symm],
+      embMem_door (by omega) (by omega) _, Nat.le_add_left _ _⟩
+
 private theorem rand_init_exec {B : Basis} {r_ds k_init w base : ℕ}
     {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
@@ -1100,51 +1125,19 @@ private theorem rand_init_exec {B : Basis} {r_ds k_init w base : ℕ}
         (resRep (r_ds := r_ds) base resBase w p.2 ∧ C.rep p.1 s₀ (decodeRPhys base r_ds p.2)) ∧
         dilation * C.potential p.1 (decodeRPhys base r_ds p.2) ≤ dilation * C.initPotential ∧
         (∀ addr < base, p.2.mem addr = x₀.mem addr) := by
-  let rp := resPhysRegs k_init inRegs.length outRegs.length
-  let xV := initVirtRData P base params x₀.mem
-  have hxV_bdd := initVirtRData_bounded P params hx₀ hfr₀ hpar
-  have hxV_par := initVirtRData_params P base params x₀.mem
-  obtain ⟨ν₀, hnu_ex, hseed, hsupp⟩ := hinit_above hxV_bdd rfl hxV_par (hfit.of_le (by omega))
-  let rInit := Function.update x₀.regs (resBase (k_init := k_init) (k_in := inRegs.length)
-    (k_out := outRegs.length)) base
-  let liftY (y : RData r_ds) : RData rp :=
-    ⟨clearCoreRegs res0 res1 rInit, embMem base 1 (r_ds + 1) 0 y.toData, y.frontier + (r_ds + 1)⟩
-  have hpre : ExecRCodeDist w (initPrologueRCode φ P inRegs.length outRegs.length) x₀
-      (PMF.pure (liftY xV)) (resInitOverhead P : ℝ≥0∞) (base + (C.spaceBound s₀ + (r_ds + 1))) :=
-    ExecRCodeDist.of_demonicExec (initPrologue_exec φ P params hx₀ hfr₀ hpar
-      (L_peak := base + (C.spaceBound s₀ + (r_ds + 1))) (by omega) (hfit.of_le (by omega)))
-  have hfit' : Fits w (base + C.spaceBound s₀ + (r_ds + 1)) := by
-    simpa only [Nat.add_assoc] using hfit
-  obtain ⟨hmid0, _⟩ := compileRCode_execRCodeDistAbove φ hArity (off := 1) (slots := r_ds + 1)
-    (door := 0) (by omega) hfit' hnu_ex le_rfl
-  rw [← coreMap_rcomap_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase
-    (by simp [rInit] : rInit resBase = base) xV] at hmid0
-  have hmid : ExecRCodeDist w
-      ((compileRCode φ 1 (r_ds + 1) P.initCode).rename (coreMap res0 res1 resBase))
-      (liftY xV) ((ν₀.map fun p => (p.1, liftY p.2)).map Prod.snd)
-      ((dilation : ℝ≥0∞) * C.initTime) (base + (C.spaceBound s₀ + (r_ds + 1))) := by
-    rw [← Nat.add_assoc]
-    refine (execRCodeDist_rename (coreMap_injective res0_ne_res1 res0_ne_resBase res1_ne_resBase)
-      hmid0).congr_dist ?_ le_rfl
-    simp only [PMF.map_comp, Function.comp_def]
-    exact congrArg (ν₀.map ·) (funext fun p => coreMap_rextend_clear res0_ne_res1 res0_ne_resBase
-      res1_ne_resBase (by simp [rInit]) _ _ p.2)
-  refine ⟨ν₀.map fun p => (p.1, liftY p.2), hpre.seq_pure hmid, by
+  obtain ⟨ν₀, hnu_ex, hseed, hsupp⟩ := hinit_above (initVirtRData_bounded P params hx₀ hfr₀ hpar)
+    rfl (initVirtRData_params P base params x₀.mem) (hfit.of_le (by omega))
+  obtain ⟨hex, hreps⟩ := init_dist_lift φ hArity inRegs outRegs hx₀ hfr₀ hpar hfit ν₀ Prod.snd
+    hnu_ex fun p hp =>
+      let ⟨hlo, hhi, _⟩ := C.frontier_le (hsupp p hp).1
+      ⟨C.bounded (hsupp p hp).1, hlo, hhi⟩
+  refine ⟨ν₀.map fun p => (p.1, liftInitRData base x₀.regs p.2), by
+    simpa only [PMF.map_comp, Function.comp_def] using hex, by
     simpa only [PMF.map_comp, Function.comp_def] using hseed, fun q hq => ?_⟩
-  obtain ⟨⟨θ, y⟩, hpy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq
+  supp_cases hq with ⟨⟨θ, y⟩, hpy, rfl⟩
   obtain ⟨hrep, hpot, hcal⟩ := hsupp (θ, y) hpy
-  dsimp only at hrep hpot hcal
-  obtain ⟨hylo, hyhi, _⟩ := C.frontier_le hrep
-  have hdec : decodeRPhys base r_ds (liftY y) = y :=
-    RData.ext
-      (congrArg Data.regs (decodePhys_embMem base 0 (clearCoreRegs res0 res1 rInit) y.toData))
-      (congrArg Data.mem (decodePhys_embMem base 0 (clearCoreRegs res0 res1 rInit) y.toData))
-      (Nat.add_sub_cancel _ _)
-  have hyb : (liftY y).Bounded w := liftInit_bounded hx₀ (C.bounded hrep) hylo
-    (hfit.of_le (by omega))
-  exact ⟨⟨⟨hyb, by simp [liftY, clearCoreRegs, res1_ne_resBase.symm, res0_ne_resBase.symm, rInit],
-    embMem_door (by omega) (by omega) _, Nat.le_add_left _ _⟩, by dsimp only; rwa [hdec]⟩,
-    by rw [hdec]; exact Nat.mul_le_mul_left _ hpot,
+  exact ⟨⟨hreps _ hpy, by simpa only [decodeRPhys_liftInit] using hrep⟩,
+    by simpa only [decodeRPhys_liftInit] using Nat.mul_le_mul_left dilation hpot,
     fun addr hlt => (embMem_eq_of_lt _ _ _ _ _ hlt).trans (hcal addr hlt)⟩
 
 private theorem rand_step_exec {B : Basis} {r_ds k_init w base : ℕ}
@@ -1215,129 +1208,97 @@ private theorem rand_step_exec {B : Basis} {r_ds k_init w base : ℕ}
   let op := resIndexedOut k_init inRegs.length outRegs
   let toV (t' : CoupledState C.Seed D.State (RData rp)) :
       CoupledState C.Seed D.State (RData r_ds) :=
-    let x := decodeRPhys base r_ds t'.data
-    ⟨t'.seed, t'.state, ⟨(updateVirtRegs ip t'.data.regs x.toData).regs, x.mem, x.frontier⟩⟩
+    ⟨t'.seed, t'.state, entryVirtRData base ip t'.data⟩
   let ν := ν'.map toV
-  have hpers : ∀ (t' : CoupledState C.Seed D.State (RData rp)) i,
-      P.input i = false → (toV t').data.regs i = (decodeRPhys base r_ds t'.data).regs i := by
-    intro t' i hi
-    simp only [toV, updateVirtRegs]
-    have hnone : ip.find? (fun p => decide (p.2 = i)) = none :=
-      List.find?_eq_none.mpr fun p hp => by
-        obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
-        have ht := hin_only _ (List.get_mem inRegs k)
-        exact fun h => by
-          have h' : inRegs.get k = i := of_decide_eq_true h
-          rw [h'] at ht; simp [hi] at ht
-    rw [hnone]; rfl
-  have hpot_toV : ∀ t' ∈ ν'.support,
-      C.potential t'.seed (toV t').data = C.potential t'.seed (decodeRPhys base r_ds t'.data) :=
-    fun t' ht' => C.potential_supported (hpers t') rfl (fun _ _ _ => rfl) (hsupp t' ht').2.1.2
+  have hpers (t' : CoupledState C.Seed D.State (RData rp)) :=
+    entryVirtRData_persistent P base inRegs hin_only t'.data
   have hν_supp : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.seed t.state t.data ∧
       C.argMatch o t.data.regs ∧ Fits w (base + C.peakSpaceBound t.state o) := by
     intro t ht
-    obtain ⟨t', ht', rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
+    supp_cases ht [ν] with ⟨t', ht', rfl⟩
     obtain ⟨hv, ⟨hr1, hr2⟩, harg, hfit⟩ := hsupp t' ht'
-    have hxb : (toV t').data.Bounded w := by
-      refine ⟨⟨fun i => ?_, (C.bounded hr2).1.2⟩, (C.bounded hr2).2.1, (C.bounded hr2).2.2⟩
-      dsimp only [toV, updateVirtRegs, RData.toData_regs]
-      cases hf : ip.find? (fun p => decide (p.2 = i)) with
-      | none => exact (C.bounded hr2).regs_fits i
-      | some p => exact hr1.1.regs_fits p.1
-    exact ⟨hv, C.rep_supported (hpers t') rfl (fun _ _ _ => rfl) hxb hr2,
+    exact ⟨hv, C.rep_supported (hpers t') rfl (fun _ _ _ => rfl)
+      (entryVirtRData_bounded base ip hr1.1 (C.bounded hr2)) hr2,
       updateVirtRegs_matches ip C.argMatch o t'.data.regs (decodeRPhys base r_ds t'.data).toData
         harg (resIndexedIn_agree inRegs hin_nd t'.data.regs),
       by dsimp only [toV]; exact hfit.of_le (by omega)⟩
   have hν_single : C.singleState → ∃ s, ∀ t ∈ ν.support, t.state = s := fun hs => by
     obtain ⟨s, hs'⟩ := hsingle hs
-    exact ⟨s, fun t ht => let ⟨t', ht', he⟩ := (PMF.mem_support_map_iff ..).mp ht; he ▸ hs' t' ht'⟩
+    exact ⟨s, fun t ht => by
+      supp_cases ht [ν] with ⟨t', ht', rfl⟩
+      exact hs' t' ht'⟩
   have hν_seed : ∀ s, (∀ t ∈ ν.support, t.state = s) →
       ∀ θ, (ν.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw s θ := fun s hs θ => by
-    have hs' : ∀ t' ∈ ν'.support, t'.state = s := fun t' ht' =>
-      hs (toV t') ((PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)
-    simpa only [ν, PMF.map_comp, Function.comp_def] using hseed s hs' θ
+    simpa only [ν, PMF.map_comp, Function.comp_def] using
+      hseed s (fun t' ht' => hs (toV t') ((PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)) θ
   obtain ⟨μ, T, hstep, hseed', hsingle', hamort⟩ := hstep_above o ν hν_single hν_seed hν_supp
+  let ov : ℝ≥0∞ := (callOverhead inRegs.length outRegs.length : ℝ≥0∞)
   let μ' (t' : CoupledState C.Seed D.State (RData rp)) :=
     (μ (toV t')).map fun q =>
       (⟨q.seed, q.state, exitRData base res0 res1 op t'.data.regs q.data⟩ :
         CoupledState C.Seed D.State (RData rp))
-  let T' (t' : CoupledState C.Seed D.State (RData rp)) : ℝ≥0∞ :=
-    (dilation : ℝ≥0∞) * T (toV t') + (callOverhead inRegs.length outRegs.length : ℝ≥0∞)
+  let T' (t' : CoupledState C.Seed D.State (RData rp)) : ℝ≥0∞ := (dilation : ℝ≥0∞) * T (toV t') + ov
   have hbind_seed : (ν'.bind μ').map CoupledState.seed = (ν.bind μ).map CoupledState.seed := by
-    simp only [ν, μ', PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]; rfl
-  have hstate_supp : ∀ {s'}, (∀ q' ∈ (ν'.bind μ').support, q'.state = s') →
-      ∀ q ∈ (ν.bind μ).support, q.state = s' := by
-    intro s' hs' q hq
-    obtain ⟨t, ht, htq⟩ := (PMF.mem_support_bind_iff ..).mp hq
-    obtain ⟨t', ht', rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
-    exact hs' ⟨q.seed, q.state, exitRData base res0 res1 op t'.data.regs q.data⟩
-      ((PMF.mem_support_bind_iff ..).mpr ⟨t', ht', (PMF.mem_support_map_iff ..).mpr ⟨q, htq, rfl⟩⟩)
-  refine ⟨μ', T', fun t' ht' => ?_, fun s' hs' θ' => hbind_seed ▸ hseed' s' (hstate_supp hs') θ',
-    fun hs => let ⟨s', hs'⟩ := hsingle' hs; ⟨s', fun q' hq' => by
-      obtain ⟨t', ht', htq⟩ := (PMF.mem_support_bind_iff ..).mp hq'
-      obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp htq
-      exact hs' q ((PMF.mem_support_bind_iff ..).mpr ⟨toV t',
-        (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩, hq⟩)⟩, ?_⟩
+    simp only [ν, μ', PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+    rfl
+  refine ⟨μ', T', fun t' ht' => ?_, fun s' hs' θ' => hbind_seed ▸ hseed' s' (fun q hq => by
+      supp_cases hq [ν] with ⟨_, ⟨t', ht', rfl⟩, htq⟩
+      exact hs' _ ((PMF.mem_support_bind_iff ..).mpr
+        ⟨t', ht', (PMF.mem_support_map_iff ..).mpr ⟨q, htq, rfl⟩⟩)) θ',
+    fun hs => by
+      obtain ⟨s', hs'⟩ := hsingle' hs
+      exact ⟨s', fun q' hq' => by
+        supp_cases hq' [μ'] with ⟨t', ht', q, hq, rfl⟩
+        exact hs' q ((PMF.mem_support_bind_iff ..).mpr
+          ⟨toV t', (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩, hq⟩)⟩, ?_⟩
   · obtain ⟨_, ⟨hr1, hr2⟩, _, hfit⟩ := hsupp t' ht'
     obtain ⟨hlo, _, _⟩ := C.frontier_le hr2
     have hge : base + (r_ds + 1) ≤ t'.data.frontier := by
-      have := hr1.2.2.2; simp only [decodeRPhys] at hlo; omega
+      have := hr1.2.2.2
+      simp only [decodeRPhys] at hlo
+      omega
     obtain ⟨hex, hqsupp⟩ := hstep (toV t') ((PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)
     have hfit' : Fits w (base + C.peakSpaceBound t'.state o + (r_ds + 1)) := by
       simpa only [Nat.add_assoc] using hfit
     obtain ⟨hw, hfr_supp⟩ := wrapRBody_dist φ hArity res0_ne_res1 res0_ne_resBase res1_ne_resBase
       ip op (resIndexedOut_ne_base outRegs) hr1 hge hfit'
       (resIndexedIn_agree inRegs hin_nd t'.data.regs) hex
-    refine ⟨?_, fun q' hq' => ?_⟩
-    · rw [← Nat.add_assoc]
-      simpa only [μ', T', ip, op, resIndexedIn, resIndexedOut, List.length_map,
-        List.length_finRange, PMF.map_comp, Function.comp_def] using hw
-    · obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq'
-      obtain ⟨a, hst, hdec, hqrep, hqcal⟩ := hqsupp q hq
-      obtain ⟨hylo, hyhi⟩ := hfr_supp q.data ((PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)
-      exact ⟨a, hst,
-        (resDecode_exit outRegs C.decode hout_cov base t'.data.regs o q.data).trans hdec,
-        ⟨exitRData_resRep res0_ne_resBase res1_ne_resBase (hfit.of_le (by omega)) op
-          (resIndexedOut_ne_base outRegs) hr1.1.1.1 hr1.2.1 (C.bounded hqrep) hylo
-          (hfit'.of_le (by omega)), by rwa [decodeRPhys_exitRData]⟩,
-        fun addr hlt => (embMem_eq_of_lt _ _ _ _ _ hlt).trans (by
-          simpa [toV, decodeRPhys, decodePhys, shiftAddr_lt hlt] using hqcal addr hlt)⟩
-  · let ov : ℝ≥0∞ := (callOverhead inRegs.length outRegs.length : ℝ≥0∞)
-    have h1 : (∑' t', ν' t' * (T' t' + ∑' q', μ' t' q' * ((dilation * C.potential q'.seed
+    refine ⟨by
+      rw [← Nat.add_assoc]
+      simpa only [μ', T', ov, ip, op, resIndexedIn, resIndexedOut, List.length_map,
+        List.length_finRange, PMF.map_comp, Function.comp_def] using hw, fun q' hq' => ?_⟩
+    supp_cases hq' [μ'] with ⟨q, hq, rfl⟩
+    obtain ⟨a, hst, hdec, hqrep, hqcal⟩ := hqsupp q hq
+    obtain ⟨hylo, hyhi⟩ := hfr_supp q.data ((PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)
+    exact ⟨a, hst, (resDecode_exit outRegs C.decode hout_cov base t'.data.regs o q.data).trans hdec,
+      ⟨exitRData_resRep res0_ne_resBase res1_ne_resBase (hfit.of_le (by omega)) op
+        (resIndexedOut_ne_base outRegs) hr1.1.1.1 hr1.2.1 (C.bounded hqrep) hylo
+        (hfit'.of_le (by omega)), by rwa [decodeRPhys_exitRData]⟩,
+      fun addr hlt => (embMem_eq_of_lt _ _ _ _ _ hlt).trans (by
+        simpa [toV, entryVirtRData, decodeRPhys, decodePhys, shiftAddr_lt hlt] using
+          hqcal addr hlt)⟩
+  · have hlhs : (∑' t', ν' t' * (T' t' + ∑' q', μ' t' q' * ((dilation * C.potential q'.seed
         (decodeRPhys base r_ds q'.data) : ℕ) : ℝ≥0∞))) =
-        ov + (dilation : ℝ≥0∞) * ∑' t, ν t * (T t + ∑' q, μ t q *
-          (C.potential q.seed q.data : ℝ≥0∞)) := by
-      dsimp only [ν]
-      rw [Cslib.Probability.PMF.tsum_map_mul, ← ENNReal.tsum_mul_left]
-      have hterm : ∀ t', ν' t' * (T' t' + ∑' q', μ' t' q' * ((dilation * C.potential q'.seed
-          (decodeRPhys base r_ds q'.data) : ℕ) : ℝ≥0∞)) =
-          ν' t' * ov + (dilation : ℝ≥0∞) * (ν' t' * (T (toV t') + ∑' q, μ (toV t') q *
-            (C.potential q.seed q.data : ℝ≥0∞))) := fun t' => by
-        dsimp only [μ', T']
-        rw [Cslib.Probability.PMF.tsum_map_mul]
-        simp_rw [decodeRPhys_exitRData, Nat.cast_mul]
-        have hpull : (∑' q, μ (toV t') q * ((dilation : ℝ≥0∞) *
-            (C.potential q.seed q.data : ℝ≥0∞))) =
-            (dilation : ℝ≥0∞) * ∑' q, μ (toV t') q * (C.potential q.seed q.data : ℝ≥0∞) := by
-          rw [← ENNReal.tsum_mul_left]; exact tsum_congr fun q => by ring
-        rw [hpull]; ring
-      simp_rw [hterm, tsum_add, ENNReal.tsum_mul_right, ν'.tsum_coe, one_mul]
-      rfl
-    have h2 : ov + (dilation : ℝ≥0∞) * ∑' t, ν t * ((C.charge t.state o : ℝ≥0∞) +
-        (C.potential t.seed t.data : ℝ≥0∞)) =
-        ∑' t', ν' t' * (((dilation * C.charge t'.state o + callOverhead inRegs.length outRegs.length
-          : ℕ) : ℝ≥0∞) + ((dilation * C.potential t'.seed (decodeRPhys base r_ds t'.data) : ℕ) :
-            ℝ≥0∞)) := by
-      dsimp only [ν]
-      rw [Cslib.Probability.PMF.tsum_map_mul, ← ENNReal.tsum_mul_left,
-        ← one_mul ov, ← ν'.tsum_coe, ← ENNReal.tsum_mul_right, ← tsum_add]
-      refine tsum_congr fun t' => ?_
-      by_cases ht' : ν' t' = 0
-      · simp [ht']
-      · rw [hpot_toV t' ((PMF.mem_support_iff ..).mpr ht')]
-        simp only [Nat.cast_add, Nat.cast_mul, ov]; ring
-    rw [h1, ← h2]
-    exact add_le_add le_rfl (mul_le_mul_right hamort _)
+        (dilation : ℝ≥0∞) * (∑' t, ν t * (T t + ∑' q, μ t q *
+          (C.potential q.seed q.data : ℝ≥0∞))) + ov := by
+      rw [Cslib.Probability.PMF.tsum_map_mul, ← Cslib.Probability.PMF.tsum_mul_affine ν']
+      refine Cslib.Probability.PMF.tsum_mul_congr_support ν' fun t' _ => ?_
+      have hin := Cslib.Probability.PMF.tsum_mul_affine (μ (toV t'))
+        (fun q => (C.potential q.seed q.data : ℝ≥0∞)) (dilation : ℝ≥0∞) 0
+      simp only [add_zero] at hin
+      dsimp only [μ', T']
+      rw [Cslib.Probability.PMF.tsum_map_mul]
+      simp_rw [decodeRPhys_exitRData, Nat.cast_mul, hin]
+      ring
+    rw [hlhs]
+    refine (add_le_add (mul_le_mul_right hamort _) le_rfl).trans_eq ?_
+    rw [Cslib.Probability.PMF.tsum_map_mul, ← Cslib.Probability.PMF.tsum_mul_affine ν']
+    refine Cslib.Probability.PMF.tsum_mul_congr_support ν' fun t' ht' => ?_
+    have hpot := C.potential_supported (hpers t') rfl (fun _ _ _ => rfl) (hsupp t' ht').2.1.2
+    dsimp only [toV]
+    rw [hpot]
+    simp only [Nat.cast_add, Nat.cast_mul, ov]
+    ring
 
 /-- Reduce any randomized `Resizable.Randomized.StateTransitionImpl` certificate down to
 `resPhysRegs k_init inRegs.length outRegs.length` registers (`1` persistent register `resBase`),
@@ -1402,32 +1363,17 @@ noncomputable def reduceResizableRandStateTransition {B : Basis} {r_ds k_init w 
   singleState := C.singleState
   bounded := fun ⟨⟨hb, _⟩, _⟩ => hb
   frontier_le hr := by
-    obtain ⟨hlo, hhi, _⟩ := C.frontier_le hr.2
-    have hge := hr.1.2.2.2
-    simp only [decodeRPhys] at hlo hhi
-    exact ⟨by omega, by omega, hr.1.2.1⟩
+    exact let ⟨hlo, hhi, _⟩ := C.frontier_le hr.2; resRep_frontier_le hr.1 ⟨hlo, hhi⟩
   rep_supported {θ s z z'} hreg hfr hmem hb' hr := by
+    obtain ⟨hge, hrg, hdf, hdm⟩ := resRep_decoded_agree hr.1 (C.frontier_le hr.2).1 hfr hmem
     have hpb := (hreg resBase (by simp [reduceResizableSubroutineCode])).trans hr.1.2.1
-    obtain ⟨hlo, _, _⟩ := C.frontier_le hr.2
-    have hge : base + (r_ds + 1) ≤ z.frontier := by
-      have := hr.1.2.2.2; simp only [decodeRPhys] at hlo; omega
-    refine ⟨⟨hb', hpb, (hmem base le_rfl (by omega)).trans hr.1.2.2.1, by omega⟩,
+    exact ⟨⟨hb', hpb, (hmem base le_rfl (by omega)).trans hr.1.2.2.1, by omega⟩,
       C.rep_supported (x := decodeRPhys base r_ds z) (x' := decodeRPhys base r_ds z')
-        (fun i _ => hmem (base + 1 + i.val) (by omega) (by omega))
-        (by simp [decodeRPhys, hfr]) (fun a ha1 ha2 => by
-          simp only [decodeRPhys, decodePhys] at ha2 ⊢
-          rw [shiftAddr_ge ha1]; exact hmem (a + (r_ds + 1)) (by omega) (by omega))
-        (decodeRPhys_bounded hb' (by omega)) hr.2⟩
+        (fun i _ => hrg i) hdf hdm (decodeRPhys_bounded hb' (by omega)) hr.2⟩
   potential_supported {θ s z z'} _ hfr hmem hr := by
-    obtain ⟨hlo, _, _⟩ := C.frontier_le hr.2
-    have hge : base + (r_ds + 1) ≤ z.frontier := by
-      have := hr.1.2.2.2; simp only [decodeRPhys] at hlo; omega
+    obtain ⟨_, hrg, hdf, hdm⟩ := resRep_decoded_agree hr.1 (C.frontier_le hr.2).1 hfr hmem
     exact congrArg (dilation * ·) (C.potential_supported (x := decodeRPhys base r_ds z)
-      (x' := decodeRPhys base r_ds z')
-      (fun i _ => hmem (base + 1 + i.val) (by omega) (by omega))
-      (by simp [decodeRPhys, hfr]) (fun a ha1 ha2 => by
-        simp only [decodeRPhys, decodePhys] at ha2 ⊢
-        rw [shiftAddr_ge ha1]; exact hmem (a + (r_ds + 1)) (by omega) (by omega)) hr.2)
+      (x' := decodeRPhys base r_ds z') (fun i _ => hrg i) hdf hdm hr.2)
   arguments_fit o hv q _ := by
     exact resEncode_fits inRegs C.encode o (fun v hv' => C.arguments_fit o hv v (hin_only v hv')) q
   encode_matches o regs := by
@@ -1536,37 +1482,25 @@ private theorem obliv_prepare_eq {B : Basis} {r_ds k_init : ℕ} {Op : Type v}
   simp only [SubroutineCode.prepare, updateVirtRegs, decodeRPhys, decodePhys]
   by_cases hi : P.input i = true
   · obtain ⟨k, rfl⟩ := List.mem_iff_get.mp (hin_cov i hi)
-    let p : Fin (resPhysRegs k_init inRegs.length outRegs_len) × Fin r_ds :=
-      (⟨k.val, by simp [resPhysRegs]; omega⟩, inRegs.get k)
-    have hpm : p ∈ ip := List.mem_map.mpr ⟨k, List.mem_finRange k, rfl⟩
-    have hsome := List.find?_isSome (p := fun q => decide (q.2 = inRegs.get k)).mpr
-      ⟨p, hpm, by dsimp only [p]; simp⟩
-    obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hsome
-    obtain ⟨j, _, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hq)
-    have hqeq : inRegs.get j = inRegs.get k :=
-      find?_eq_some_decide (fun q : _ × _ => q.2 = inRegs.get k) hq
+    obtain ⟨q, hqm, hq, hqeq⟩ := @List.find?_of_mem_map _ _ instBEqOfDecidableEq inferInstance
+      ip Prod.snd (inRegs.get k)
+      (List.mem_map.2 ⟨(⟨k.val, by simp [resPhysRegs]; omega⟩, inRegs.get k),
+        List.mem_map.mpr ⟨k, List.mem_finRange k, rfl⟩, rfl⟩)
+    change (resIndexedIn k_init outRegs_len inRegs).find? (fun u => decide (u.2 = inRegs.get k)) =
+      some q at hq
+    obtain ⟨j, _, rfl⟩ := List.mem_map.mp hqm
+    have hf := resIndexedIn_find?_fst (k_init := k_init) (k_out := outRegs_len) inRegs j
+    dsimp only at hf
     have hne : (⟨j.val, by simp [resPhysRegs]; omega⟩ :
         Fin (resPhysRegs k_init inRegs.length outRegs_len)) ≠ resBase := by
-      simp only [resBase, ne_eq, Fin.ext_iff, resPhysRegs]; omega
-    dsimp only [SubroutineCode.prepareRegs]
-    rw [hq, hi]; dsimp only; rw [decide_eq_true hne]
-    dsimp only [↓reduceIte, resEncode]
-    let pj : Fin (resPhysRegs k_init inRegs.length outRegs_len) :=
-      ⟨j.val, by simp [resPhysRegs]; omega⟩
-    have hsome2 := List.find?_isSome (xs := ip) (p := fun q => decide (q.1 = pj)).mpr
-      ⟨(pj, inRegs.get j), List.mem_map.mpr ⟨j, List.mem_finRange j, rfl⟩, by simp⟩
-    obtain ⟨q₂, hq₂⟩ := Option.isSome_iff_exists.mp hsome2
-    obtain ⟨j₂, _, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hq₂)
-    have hjj : j₂ = j := Fin.ext (by
-      simpa [pj] using congrArg Fin.val (find?_eq_some_decide (fun q : _ × _ => q.1 = pj) hq₂))
-    subst hjj; rw [show resIndexedIn k_init outRegs_len inRegs = ip from rfl, hq₂, hqeq]; rfl
-  · have hnone : ip.find? (fun p => decide (p.2 = i)) = none :=
-      List.find?_eq_none.mpr fun p hp h => by
-        obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
-        have ht := hin_only _ (List.get_mem inRegs k)
-        exact hi ((of_decide_eq_true h) ▸ ht)
-    rw [show resIndexedIn k_init outRegs_len inRegs = ip from rfl, hnone]
-    simp only [SubroutineCode.prepareRegs, Bool.eq_false_iff.mpr hi]; rfl
+      simp only [resBase, ne_eq, Fin.ext_iff, resPhysRegs]
+      omega
+    rw [hq]
+    simp only [SubroutineCode.prepareRegs, hi, decide_eq_true hne, ↓reduceIte, resEncode, hf]
+    exact congrArg (encode o) hqeq
+  · rw [resIndexedIn_find?_snd_none P inRegs hin_only (Bool.eq_false_iff.mpr hi)]
+    simp only [SubroutineCode.prepareRegs, Bool.eq_false_iff.mpr hi]
+    rfl
 
 private theorem lift_rexecSteps {B : Basis} {r_ds k_init w base : ℕ}
     {P : SubroutineCode B r_ds k_init} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
@@ -1609,7 +1543,8 @@ private theorem lift_rexecSteps {B : Basis} {r_ds k_init w base : ℕ}
   | nil p ν =>
     intro ν' hmap _ _
     refine ⟨ν', by simpa using Randomized.ExecSteps.nil p ν', ?_⟩
-    rw [← hmap, PMF.map_comp]; rfl
+    rw [← hmap, PMF.map_comp]
+    rfl
   | @cons p o rest ν ν_final μ_step T_step T_rest hstep _ ih =>
     intro ν' hmap hrep hpeak
     obtain ⟨hfit_o, hpeak_rest⟩ := hpeak
@@ -1624,91 +1559,171 @@ private theorem lift_rexecSteps {B : Basis} {r_ds k_init w base : ℕ}
     have hmap_next : ν'_next.map decSeq = ν.bind fun t => (μ_step t).map (t.appendStep o) := by
       rw [← hmap]
       simp only [ν'_next, μ', PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
-      exact pmf_bind_congr_s _ _ _ fun t' _ => congrArg ((μ_step (decSeq t')).map ·)
-        (funext fun q => by simp [decSeq, SeqOutcome.appendStep, decodeRPhys_exitRData])
+      exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun t' _ =>
+        congrArg ((μ_step (decSeq t')).map ·)
+          (funext fun q => by simp [decSeq, SeqOutcome.appendStep, decodeRPhys_exitRData])
     have hfit' : Fits w (base + peakSpaceBound p o + (r_ds + 1)) := by
       simpa only [Nat.add_assoc] using hfit_o
-    have hcons : ∀ t' ∈ ν'.support,
-        t'.data.Bounded w ∧
+    have hcons : ∀ t' ∈ ν'.support, t'.data.Bounded w ∧
         (∀ i, P'.input i = true → Fits w (resEncode ip encode o i)) ∧
         (P'.prepare (resEncode ip encode) o t'.data).Bounded w ∧
         ExecRCodeDist w P'.code (P'.prepare (resEncode ip encode) o t'.data)
           ((μ' t').map StepOutcome.data) (T' t') (base + (peakSpaceBound p o + (r_ds + 1))) ∧
-        ∀ q' ∈ (μ' t').support,
-          q'.data.Bounded w ∧
-          (base ≤ q'.data.frontier ∧
-            q'.data.frontier ≤ base + (spaceBound (p ++ [o]) + (r_ds + 1)) ∧
-            q'.data.regs P'.baseReg = base) ∧
+        ∀ q' ∈ (μ' t').support, q'.data.Bounded w ∧
+          (base ≤ q'.data.frontier ∧ q'.data.frontier ≤ base + (spaceBound (p ++ [o]) + (r_ds + 1))
+            ∧ q'.data.regs P'.baseReg = base) ∧
           resDecode op decode o q'.data.regs = some q'.result ∧
           (∀ addr < base, q'.data.mem addr = t'.data.mem addr) := by
       intro t' ht'
       obtain ⟨hr1, hge⟩ := hrep t' ht'
-      have ht : decSeq t' ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩
-      obtain ⟨_, hfit_enc, _, hex, hqsupp⟩ := hstep (decSeq t') ht
-      have harg_fits : ∀ i, P'.input i = true → Fits w (resEncode ip encode o i) := fun i _ =>
+      obtain ⟨_, hfit_enc, _, hex, hqsupp⟩ :=
+        hstep (decSeq t') (hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)
+      have harg_fits (i : Fin rp) (_ : P'.input i = true) :=
         resEncode_fits inRegs encode o (fun v hv => hfit_enc v (hin_only v hv)) i
       have hprep_rep : resRep (r_ds := r_ds) base resBase w
-          (P'.prepare (resEncode ip encode) o t'.data) := by
-        refine ⟨⟨⟨fun q => ?_, hr1.1.1.2⟩, hr1.1.2.1, hr1.1.2.2⟩, by
-          simp [P', SubroutineCode.prepare, SubroutineCode.prepareRegs,
+          (P'.prepare (resEncode ip encode) o t'.data) :=
+        ⟨⟨⟨fun q => by
+          dsimp only [P', SubroutineCode.prepare, SubroutineCode.prepareRegs,
+            reduceResizableSubroutineCode, RData.toData]
+          split_ifs with hq
+          · exact harg_fits q (by simpa [P', reduceResizableSubroutineCode] using hq)
+          · exact hr1.1.regs_fits q, hr1.1.1.2⟩, hr1.1.2.1, hr1.1.2.2⟩,
+          by simp [P', SubroutineCode.prepare, SubroutineCode.prepareRegs,
             reduceResizableSubroutineCode, hr1.2.1], hr1.2.2.1, hr1.2.2.2⟩
-        dsimp only [P', SubroutineCode.prepare, SubroutineCode.prepareRegs,
-          reduceResizableSubroutineCode, RData.toData]
-        split_ifs with hq
-        · exact harg_fits q (by simpa [P', reduceResizableSubroutineCode] using hq)
-        · exact hr1.1.regs_fits q
-      have hpeq := obliv_prepare_eq P inRegs (outRegs_len := outRegs.length) hin_cov hin_only
-        encode base o t'.data
-      rw [← hpeq] at hex
+      rw [← obliv_prepare_eq P inRegs (outRegs_len := outRegs.length) hin_cov hin_only
+        encode base o t'.data] at hex
       obtain ⟨hw, _⟩ := wrapRBody_dist φ hArity res0_ne_res1 res0_ne_resBase res1_ne_resBase
         ip op (resIndexedOut_ne_base outRegs) hprep_rep hge hfit'
         (resIndexedIn_agree inRegs hin_nd _) hex
-      refine ⟨hr1.1, harg_fits, hprep_rep.1, ?_, fun q' hq' => ?_⟩
-      · rw [← Nat.add_assoc]
+      refine ⟨hr1.1, harg_fits, hprep_rep.1, by
+        rw [← Nat.add_assoc]
         simpa only [μ', T', P', reduceResizableSubroutineCode, ip, op, resIndexedIn, resIndexedOut,
-          List.length_map, List.length_finRange, PMF.map_comp, Function.comp_def] using hw
-      · obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq'
-        obtain ⟨hqb, ⟨hqlo, hqhi, _⟩, hqdec, hqcal⟩ := hqsupp q hq
-        have hqrep := exitRData_resRep res0_ne_resBase res1_ne_resBase (hfit'.of_le (by omega))
-          op (resIndexedOut_ne_base outRegs) hprep_rep.1.1.1 hprep_rep.2.1 hqb hqlo
-          (hfit'.of_le (by
-            have := (hex.toExecRCodeDist).post_frontier_le q.data
-              ((PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)
-            omega))
-        exact ⟨hqrep.1, ⟨by dsimp only [exitRData]; omega, by dsimp only [exitRData]; omega,
-          hqrep.2.1⟩,
-          (resDecode_exit outRegs decode hout_cov base _ o q.data).trans hqdec,
-          fun addr hlt => (embMem_eq_of_lt _ _ _ _ _ hlt).trans (by
-            simpa [decSeq, decodeRPhys, decodePhys, shiftAddr_lt hlt] using hqcal addr hlt)⟩
+          List.length_map, List.length_finRange, PMF.map_comp, Function.comp_def] using hw,
+        fun q' hq' => ?_⟩
+      supp_cases hq' [μ'] with ⟨q, hq, rfl⟩
+      obtain ⟨hqb, ⟨hqlo, hqhi, _⟩, hqdec, hqcal⟩ := hqsupp q hq
+      have hqrep := exitRData_resRep res0_ne_resBase res1_ne_resBase (hfit'.of_le (by omega))
+        op (resIndexedOut_ne_base outRegs) hprep_rep.1.1.1 hprep_rep.2.1 hqb hqlo
+        (hfit'.of_le (Nat.add_le_add_right (hex.toExecRCodeDist.post_frontier_le q.data
+          ((PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)) _))
+      exact ⟨hqrep.1, ⟨by dsimp only [exitRData]; omega, by dsimp only [exitRData]; omega,
+        hqrep.2.1⟩, (resDecode_exit outRegs decode hout_cov base _ o q.data).trans hqdec,
+        fun addr hlt => (embMem_eq_of_lt _ _ _ _ _ hlt).trans (by
+          simpa [decSeq, decodeRPhys, decodePhys, shiftAddr_lt hlt] using hqcal addr hlt)⟩
     have hrep_next : ∀ u ∈ ν'_next.support,
         resRep (r_ds := r_ds) base resBase w u.data ∧ base + (r_ds + 1) ≤ u.data.frontier := by
       intro u hu
-      obtain ⟨t', ht', htu⟩ := (PMF.mem_support_bind_iff ..).mp hu
-      obtain ⟨q', hq', rfl⟩ := (PMF.mem_support_map_iff ..).mp htu
-      obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq'
-      have ⟨_, _, hpb, _, hqs⟩ := hcons t' ht'
-      obtain ⟨hqb, ⟨_, _, hqbase⟩, _, _⟩ := hqs _ ((PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)
-      have ht : decSeq t' ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩
-      have hqlo := ((hstep (decSeq t') ht).2.2.2.2 q hq).2.1.1
-      exact ⟨⟨hqb, hqbase,
-          exitData_door base res0 res1 op (P'.prepare (resEncode ip encode) o t'.data).regs
-            q.data.toData, Nat.le_add_left _ _⟩,
-        by simp [SeqOutcome.appendStep, exitRData]; omega⟩
+      supp_cases hu [ν'_next, μ'] with ⟨t', ht', _, ⟨q, hq, rfl⟩, rfl⟩
+      obtain ⟨hqb, ⟨_, _, hqbase⟩, _, _⟩ :=
+        (hcons t' ht').2.2.2.2 _ ((PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)
+      have h := ((hstep (decSeq t')
+        (hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)).2.2.2.2 q hq).2.1.1
+      exact ⟨⟨hqb, hqbase, exitData_door base res0 res1 op
+          (P'.prepare (resEncode ip encode) o t'.data).regs q.data.toData, Nat.le_add_left _ _⟩,
+        by simp only [SeqOutcome.appendStep, exitRData]; omega⟩
     obtain ⟨ν'_final, hrest, htr⟩ := ih ν'_next hmap_next hrep_next hpeak_rest
     have htime : (∑' t', ν' t' * T' t') +
         ((dilation : ℝ≥0∞) * T_rest +
           ((rest.length * callOverhead inRegs.length outRegs.length : ℕ) : ℝ≥0∞)) =
         (dilation : ℝ≥0∞) * ((∑' t, ν t * T_step t) + T_rest) +
           (((o :: rest).length * callOverhead inRegs.length outRegs.length : ℕ) : ℝ≥0∞) := by
-      rw [← hmap, Cslib.Probability.PMF.tsum_map_mul]
-      have hterm : ∀ t', ν' t' * T' t' =
-          (dilation : ℝ≥0∞) * (ν' t' * T_step (decSeq t')) +
-            ν' t' * (callOverhead inRegs.length outRegs.length : ℝ≥0∞) := fun t' => by
-        dsimp only [T']; ring
-      simp_rw [hterm, tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, ν'.tsum_coe,
-        one_mul, List.length_cons, Nat.succ_mul, Nat.cast_add]
+      rw [← hmap, Cslib.Probability.PMF.tsum_map_mul,
+        Cslib.Probability.PMF.tsum_mul_affine ν' (fun t' => T_step (decSeq t'))]
+      simp only [List.length_cons, Nat.succ_mul, Nat.cast_add]
       ring
     exact ⟨ν'_final, htime ▸ Randomized.ExecSteps.cons hcons hrest, htr⟩
+
+private theorem obliv_init_exec {B : Basis} {r_ds k_init w base : ℕ}
+    {P : SubroutineCode B r_ds k_init} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {params : Fin k_init → ℕ}
+    (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
+    (C : Randomized.ObliviousSequenceImpl.{u, v, z} P S w base params)
+    (inRegs outRegs : List (Fin r_ds))
+    (hinit_above : ∀ {x₀ : RData r_ds},
+      x₀.Bounded w → x₀.frontier = base → (∀ j, x₀.regs (P.initParams j) = params j) →
+      Fits w (base + C.spaceBound []) →
+      ∃ ν₀ : PMF (LatentState C.Latent (RData r_ds)),
+        ExecRCodeDistAbove w base P.initCode x₀ (ν₀.map LatentState.data) C.initTime
+          (base + C.spaceBound []) ∧
+        C.initInv ν₀ ∧ ∀ t ∈ ν₀.support, ∀ addr < base, t.data.mem addr = x₀.mem addr)
+    {x₀ : RData (resPhysRegs k_init inRegs.length outRegs.length)}
+    (hx₀ : x₀.Bounded w) (hfr₀ : x₀.frontier = base)
+    (hpar : ∀ j, x₀.regs (resInitParam j) = params j)
+    (hfit : Fits w (base + (C.spaceBound [] + (r_ds + 1)))) :
+    let rp := resPhysRegs k_init inRegs.length outRegs.length
+    ∃ ν₀' : PMF (LatentState C.Latent (RData rp)),
+      ExecRCodeDist w (reduceResizableSubroutineCode φ P inRegs outRegs).initCode x₀
+        (ν₀'.map LatentState.data) ((resInitOverhead P : ℝ≥0∞) + (dilation : ℝ≥0∞) * C.initTime)
+        (base + (C.spaceBound [] + (r_ds + 1))) ∧
+      ((∀ t' ∈ ν₀'.support, resRep (r_ds := r_ds) base resBase w t'.data) ∧
+        C.initInv (ν₀'.map fun t' => ⟨t'.latent, decodeRPhys base r_ds t'.data⟩)) ∧
+      ∀ t' ∈ ν₀'.support, ∀ addr < base, t'.data.mem addr = x₀.mem addr := by
+  obtain ⟨ν₀, hnu_ex, hinv, hcal⟩ := hinit_above (initVirtRData_bounded P params hx₀ hfr₀ hpar)
+    rfl (initVirtRData_params P base params x₀.mem) (hfit.of_le (by omega))
+  obtain ⟨hex, hreps⟩ := init_dist_lift φ hArity inRegs outRegs hx₀ hfr₀ hpar hfit ν₀
+    LatentState.data hnu_ex fun t ht =>
+      let ⟨hlo, hhi, _⟩ := C.frontier_le hinv t ht
+      ⟨C.bounded hinv t ht, hlo, hhi⟩
+  refine ⟨ν₀.map fun t => ⟨t.latent, liftInitRData base x₀.regs t.data⟩,
+    by simpa only [PMF.map_comp, Function.comp_def] using hex, ⟨fun t' ht' => ?_, ?_⟩,
+    fun t' ht' addr hlt => ?_⟩
+  · supp_cases ht' with ⟨t, ht, rfl⟩
+    exact hreps t ht
+  · simpa only [PMF.map_comp, Function.comp_def, decodeRPhys_liftInit,
+      show (fun t : LatentState C.Latent (RData r_ds) => t) = id from rfl, PMF.map_id] using hinv
+  · supp_cases ht' with ⟨t, ht, rfl⟩
+    exact (embMem_eq_of_lt _ _ _ _ _ hlt).trans (hcal t ht addr hlt)
+
+private theorem obliv_steps_exec {B : Basis} {r_ds k_init w base : ℕ}
+    {P : SubroutineCode B r_ds k_init} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {params : Fin k_init → ℕ}
+    (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
+    (C : Randomized.ObliviousSequenceImpl.{u, v, z} P S w base params)
+    (inRegs outRegs : List (Fin r_ds)) (hin_nd : inRegs.Nodup)
+    (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
+    (hin_only : ∀ v ∈ inRegs, P.input v = true)
+    (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ),
+      (∀ v ∈ outRegs, r₁ v = r₂ v) → C.decode o r₁ = C.decode o r₂)
+    (hsteps_above : ∀ (ops : List S.Op) (ν₀ : PMF (LatentState C.Latent (RData r_ds))),
+      S.ValidOpSeq ops → ObliviousPeakFits w base C.peakSpaceBound [] ops → C.initInv ν₀ →
+      ∃ (ν_final : PMF (SeqOutcome C.Latent S.Result (RData r_ds))) (T_ops : ℝ≥0∞),
+        ExecStepsAbove P S C.Latent w base C.spaceBound C.peakSpaceBound C.encode C.decode [] ops
+          (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
+        S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
+        T_ops ≤ (C.initPotential : ℝ≥0∞) + ((ops.map C.charge).sum : ℝ≥0∞))
+    (ops : List S.Op)
+    (ν₀' : PMF (LatentState C.Latent (RData (resPhysRegs k_init inRegs.length outRegs.length))))
+    (hv : S.ValidOpSeq ops)
+    (hpeak : ObliviousPeakFits w base (fun p o => C.peakSpaceBound p o + (r_ds + 1)) [] ops)
+    (hinv : (∀ t' ∈ ν₀'.support, resRep (r_ds := r_ds) base resBase w t'.data) ∧
+      C.initInv (ν₀'.map fun t' => ⟨t'.latent, decodeRPhys base r_ds t'.data⟩)) :
+    let rp := resPhysRegs k_init inRegs.length outRegs.length
+    ∃ (ν'_final : PMF (SeqOutcome C.Latent S.Result (RData rp))) (T_ops : ℝ≥0∞),
+      Randomized.ExecSteps (reduceResizableSubroutineCode φ P inRegs outRegs) S C.Latent w base
+        (fun p => C.spaceBound p + (r_ds + 1)) (fun p o => C.peakSpaceBound p o + (r_ds + 1))
+        (resEncode (resIndexedIn k_init outRegs.length inRegs) C.encode)
+        (resDecode (resIndexedOut k_init inRegs.length outRegs) C.decode) [] ops
+        (ν₀'.map SeqOutcome.ofLatentState) ν'_final T_ops ∧
+      S.Contract ops (ν'_final.map SeqOutcome.transcript) ∧
+      T_ops ≤ ((dilation * C.initPotential : ℕ) : ℝ≥0∞) +
+        ((ops.map fun o => dilation * C.charge o +
+          callOverhead inRegs.length outRegs.length).sum : ℝ≥0∞) := by
+  obtain ⟨ν_final, T_ops, hex, hcon, hT⟩ := hsteps_above ops _ hv (peakFits_down hpeak) hinv.2
+  obtain ⟨ν'_final, hex', htr⟩ := lift_rexecSteps φ hArity inRegs outRegs hin_nd hin_cov hin_only
+    hout_cov hex (ν₀'.map SeqOutcome.ofLatentState)
+    (by simp [PMF.map_comp, Function.comp_def, SeqOutcome.ofLatentState])
+    (fun t' ht' => by
+      supp_cases ht' with ⟨u, hu, rfl⟩
+      have hr1 := hinv.1 u hu
+      have hlo := (C.frontier_le hinv.2 _ ((PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩)).1
+      have h1 := hr1.2.2.2
+      simp only [decodeRPhys] at hlo
+      exact ⟨hr1, by simp only [SeqOutcome.ofLatentState]; omega⟩)
+    hpeak
+  refine ⟨ν'_final, _, hex', htr ▸ hcon, ?_⟩
+  rw [List.sum_map_add, List.sum_map_mul_left, List.map_const', List.sum_replicate, smul_eq_mul,
+    Nat.cast_add, Nat.cast_mul, Nat.cast_mul, ← add_assoc]
+  exact add_le_add ((mul_le_mul_right hT _).trans_eq (by rw [mul_add, Nat.cast_mul])) le_rfl
 
 /-- Reduce any randomized `Resizable.Randomized.ObliviousSequenceImpl` certificate down to
 `resPhysRegs k_init inRegs.length outRegs.length` registers (`1` persistent register `resBase`),
@@ -1755,78 +1770,12 @@ noncomputable def reduceResizableObliviousSequence {B : Basis} {r_ds k_init w ba
   frontier_le hinv t' ht' := by
     obtain ⟨hlo, hhi, _⟩ := C.frontier_le hinv.2 ⟨t'.latent, decodeRPhys base r_ds t'.data⟩
       ((PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)
-    have hge := (hinv.1 t' ht').2.2.2
-    simp only [decodeRPhys] at hlo hhi
-    exact ⟨by omega, by omega, (hinv.1 t' ht').2.1⟩
-  init_exec {x₀} hx₀ hfr₀ hpar hfit := by
-    let rp := resPhysRegs k_init inRegs.length outRegs.length
-    let xV := initVirtRData P base params x₀.mem
-    have hxV_bdd := initVirtRData_bounded P params hx₀ hfr₀ hpar
-    have hxV_par := initVirtRData_params P base params x₀.mem
-    obtain ⟨ν₀, hnu_ex, hinv, hcal⟩ := hinit_above hxV_bdd rfl hxV_par (hfit.of_le (by omega))
-    let rInit := Function.update x₀.regs (resBase (k_init := k_init) (k_in := inRegs.length)
-      (k_out := outRegs.length)) base
-    let liftY (y : RData r_ds) : RData rp :=
-      ⟨clearCoreRegs res0 res1 rInit, embMem base 1 (r_ds + 1) 0 y.toData, y.frontier + (r_ds + 1)⟩
-    have hpre := ExecRCodeDist.of_demonicExec (initPrologue_exec φ P params hx₀ hfr₀ hpar
-      (L_peak := base + (C.spaceBound [] + (r_ds + 1))) (by omega) (hfit.of_le (by omega)))
-    have hfit' : Fits w (base + C.spaceBound [] + (r_ds + 1)) := by
-      simpa only [Nat.add_assoc] using hfit
-    obtain ⟨hmid0, _⟩ := compileRCode_execRCodeDistAbove φ hArity (off := 1) (slots := r_ds + 1)
-      (door := 0) (by omega) hfit' hnu_ex le_rfl
-    rw [← coreMap_rcomap_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase
-      (by simp [rInit] : rInit resBase = base) xV] at hmid0
-    let ν₀' := ν₀.map fun t => (⟨t.latent, liftY t.data⟩ : LatentState C.Latent (RData rp))
-    have hmid : ExecRCodeDist w
-        ((compileRCode φ 1 (r_ds + 1) P.initCode).rename (coreMap res0 res1 resBase))
-        (liftY xV) (ν₀'.map LatentState.data)
-        ((dilation : ℝ≥0∞) * C.initTime) (base + (C.spaceBound [] + (r_ds + 1))) := by
-      rw [← Nat.add_assoc]
-      refine (execRCodeDist_rename (coreMap_injective res0_ne_res1 res0_ne_resBase res1_ne_resBase)
-        hmid0).congr_dist ?_ le_rfl
-      simp only [ν₀', PMF.map_comp, Function.comp_def]
-      exact congrArg (ν₀.map ·) (funext fun t => coreMap_rextend_clear res0_ne_res1 res0_ne_resBase
-        res1_ne_resBase (by simp [rInit]) _ _ t.data)
-    have hdec : ∀ y : RData r_ds, decodeRPhys base r_ds (liftY y) = y := fun y =>
-      RData.ext (congrArg Data.regs (decodePhys_embMem base 0 (clearCoreRegs res0 res1 rInit)
-        y.toData)) (congrArg Data.mem (decodePhys_embMem base 0 (clearCoreRegs res0 res1 rInit)
-          y.toData)) (Nat.add_sub_cancel _ _)
-    refine ⟨ν₀', hpre.seq_pure hmid, ⟨fun t' ht' => ?_, ?_⟩, fun t' ht' addr hlt => ?_⟩
-    · obtain ⟨t, ht, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht'
-      obtain ⟨hlo, hhi, _⟩ := C.frontier_le hinv t ht
-      exact ⟨liftInit_bounded hx₀ (C.bounded hinv t ht) hlo (hfit.of_le (by omega)),
-        by simp [liftY, clearCoreRegs, res1_ne_resBase.symm, res0_ne_resBase.symm, rInit],
-        embMem_door (by omega) (by omega) _, Nat.le_add_left _ _⟩
-    · simpa only [ν₀', PMF.map_comp, Function.comp_def, hdec,
-        show (fun t : LatentState C.Latent (RData r_ds) => t) = id from rfl, PMF.map_id] using hinv
-    · obtain ⟨t, ht, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht'
-      exact (embMem_eq_of_lt _ _ _ _ _ hlt).trans (hcal t ht addr hlt)
+    exact resRep_frontier_le (hinv.1 t' ht') ⟨hlo, hhi⟩
+  init_exec hx₀ hfr₀ hpar hfit := by
+    exact obliv_init_exec φ hArity C inRegs outRegs hinit_above hx₀ hfr₀ hpar hfit
   steps_exec ops ν₀' hv hpeak hinv := by
-    let ν₀ := ν₀'.map fun t' => (⟨t'.latent, decodeRPhys base r_ds t'.data⟩ :
-      LatentState C.Latent (RData r_ds))
-    obtain ⟨ν_final, T_ops, hex, hcon, hT⟩ := hsteps_above ops ν₀ hv (peakFits_down hpeak) hinv.2
-    obtain ⟨ν'_final, hex', htr⟩ := lift_rexecSteps φ hArity inRegs outRegs hin_nd hin_cov hin_only
-      hout_cov hex (ν₀'.map SeqOutcome.ofLatentState)
-      (by simp [ν₀, PMF.map_comp, Function.comp_def, SeqOutcome.ofLatentState])
-      (fun t' ht' => by
-        obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht'
-        have hr1 := hinv.1 u hu
-        have hlo := (C.frontier_le hinv.2 _ ((PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩)).1
-        exact ⟨hr1, by
-          have h1 := hr1.2.2.2
-          dsimp only [SeqOutcome.ofLatentState, decodeRPhys] at hlo ⊢
-          omega⟩)
-      hpeak
-    refine ⟨ν'_final, _, hex', htr ▸ hcon, ?_⟩
-    have hsum : (ops.map fun o => dilation * C.charge o +
-        callOverhead inRegs.length outRegs.length).sum =
-        dilation * (ops.map C.charge).sum +
-          ops.length * callOverhead inRegs.length outRegs.length := by
-      induction ops with
-      | nil => simp
-      | cons o rest ih => simp [List.map_cons, List.sum_cons, Nat.mul_add, Nat.succ_mul]; omega
-    rw [hsum, Nat.cast_add, Nat.cast_mul, Nat.cast_mul, ← add_assoc]
-    exact add_le_add ((mul_le_mul_right hT _).trans_eq (by rw [mul_add, Nat.cast_mul])) le_rfl
+    exact obliv_steps_exec φ hArity C inRegs outRegs hin_nd hin_cov hin_only hout_cov hsteps_above
+      ops ν₀' hv hpeak hinv
 
 /-- Zero-overhead `base = 0` specialization of `reduceResizableObliviousSequence` requiring no
 `ExecRCodeDistAbove` / `ExecStepsAbove` proofs. -/
