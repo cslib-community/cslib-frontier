@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -252,18 +253,13 @@ theorem nw_design_and_size_bounds {c m Tc τ : ℕ} (hc : 0 < c) (hτ3 : 3 ≤ �
     (m : ℝ) < 1 / 6 * ((2 ^ (4 * τ) : ℕ) : ℝ) := by
   set b := 2 ^ (8 * c + 1) with hb
   set P := 2 ^ τ with hP
-  have hP8 : 8 ≤ P := (Nat.pow_le_pow_right two_pos hτ3).trans_eq' rfl
-  have hc4 : c * 4 ≤ b + 1 := by
-    have h₁ : c < 2 ^ c := Nat.lt_two_pow_self
-    have h₂ : 2 ^ c * 4 ≤ b := by
-      rw [hb, show 2 ^ c * 4 = 2 ^ (c + 2) by rw [pow_add]; rfl]
-      exact Nat.pow_le_pow_right two_pos (by omega)
-    omega
+  have hP8 : 8 ≤ P := by nat_log
+  have hc4 : c * 4 ≤ b + 1 := by nat_log
   have hlen : m ≤ (greedyMasks ((b + 1) * τ) (c * (4 * τ)) (τ - 1)).length := by
     refine le_length_greedyMasks (by omega) (by nlinarith) (by nlinarith) ?_
-    calc 4 ^ (c * (4 * τ)) * m ≤ 4 ^ (c * (4 * τ)) * P := Nat.mul_le_mul_left _ (by omega)
-      _ = b ^ τ := by
-        rw [hb, hP, ← pow_mul, show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul, ← pow_add]; ring_nf
+    have : m ≤ 2 ^ τ := by omega
+    have : 2 * (c * (4 * τ)) + τ ≤ (8 * c + 1) * τ := by nlinarith
+    nat_log
   have hY : 2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1 ≤ P ^ 2 := by
     have hQ : 2 ^ (τ - 1) * 2 = P := by rw [hP, ← pow_succ, Nat.sub_add_cancel (by omega)]
     have := Nat.lt_two_pow_self (n := τ - 1); have := @Nat.one_le_two_pow (τ - 1)

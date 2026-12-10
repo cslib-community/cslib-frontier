@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Parameters of the CIKK learner
@@ -127,18 +127,15 @@ def cikkSamples (e g h : ℕ) : ℕ := 2 ^ (2 * e + 3) * (7 * g + 2 * cikkLogK e
 private theorem clog_bounds (e g : ℕ) :
     6 * g + 3 * e + 36 ≤ 2 ^ Nat.clog 2 (6 * g + 3 * e + 36) ∧
       2 * Nat.clog 2 (6 * g + 3 * e + 36) + 2 ≤ 2 ^ Nat.clog 2 (6 * g + 3 * e + 36) := by
-  have hX : 6 * g + 3 * e + 36 ≤ 2 ^ Nat.clog 2 (6 * g + 3 * e + 36) :=
-    Nat.le_pow_clog (by norm_num) _
+  have hX : 6 * g + 3 * e + 36 ≤ 2 ^ Nat.clog 2 (6 * g + 3 * e + 36) := by nat_log
   refine ⟨hX, ?_⟩
-  generalize Nat.clog 2 (6 * g + 3 * e + 36) = L at hX ⊢
-  rcases Nat.lt_or_ge L 3 with hL | hL
-  · have h4 : 2 ^ L ≤ 2 ^ 2 := Nat.pow_le_pow_right (by norm_num) (by omega)
-    norm_num at h4
-    omega
-  · obtain ⟨m, rfl⟩ : ∃ m, L = m + 3 := ⟨L - 3, by omega⟩
+  have hL : 6 ≤ Nat.clog 2 (6 * g + 3 * e + 36) := by nat_log
+  generalize Nat.clog 2 (6 * g + 3 * e + 36) = L at hL ⊢
+  obtain ⟨m, rfl⟩ : ∃ m, L = m + 3 := ⟨L - 3, by omega⟩
+  have : 2 * (m + 3) + 2 ≤ 8 * 2 ^ m := by
     have := Nat.lt_two_pow_self (n := m)
-    have h8 : 2 ^ (m + 3) = 8 * 2 ^ m := by ring
     omega
+  nat_log
 
 /-- The Goldreich–Levin mask count is positive. -/
 theorem cikkMasks_pos (e g : ℕ) : 0 < cikkMasks e g := by
@@ -253,22 +250,14 @@ theorem log_le_cikkSamples (e g h : ℕ) :
 
 /-- **`k` is linear in `g`**: `k ≤ 2 ^ (e + 10) (6g + 3e + 36)`. -/
 theorem cikkK_le (e g : ℕ) : cikkK e g ≤ 2 ^ (e + 10) * (6 * g + 3 * e + 36) := by
-  have hL : 0 < Nat.clog 2 (6 * g + 3 * e + 36) := Nat.clog_pos (by norm_num) (by omega)
-  have hlt := Nat.pow_pred_clog_lt_self 2 (x := 6 * g + 3 * e + 36)
-    (by omega)
   simp only [cikkK, cikkLogK]
-  generalize Nat.clog 2 (6 * g + 3 * e + 36) = L at hL hlt ⊢
-  obtain ⟨m, rfl⟩ : ∃ m, L = m + 1 := ⟨L - 1, by omega⟩
-  rw [Nat.pred_succ] at hlt
-  rw [show e + (m + 1) + 9 = e + 10 + m by omega, pow_add]
-  exact Nat.mul_le_mul_left _ hlt.le
+  nat_log
 
 /-- **Closed form of `log₂ k`**: `log₂ k ≤ 2e + g + 15`. -/
 theorem cikkLogK_le (e g : ℕ) : cikkLogK e g ≤ 2 * e + g + 15 := by
-  have hlt := Nat.lt_two_pow_self (n := e + g)
-  have h64 : 2 ^ (e + g + 6) = 64 * 2 ^ (e + g) := by ring
-  have hclog : Nat.clog 2 (6 * g + 3 * e + 36) ≤ e + g + 6 :=
-    Nat.clog_le_of_le_pow (by omega)
+  have := Nat.lt_two_pow_self (n := e + g)
+  have : 6 * g + 3 * e + 36 ≤ 64 * 2 ^ (e + g) := by omega
+  have : Nat.clog 2 (6 * g + 3 * e + 36) ≤ e + g + 6 := by nat_log
   unfold cikkLogK
   omega
 
@@ -312,46 +301,38 @@ theorem cikkTrials_le_two_pow (e g : ℕ) : cikkTrials e g ≤ 2 ^ (4 * g + 3 * 
 
 /-- **Power-of-two closed form of `cikkFixed + 1`**: `s + 1 ≤ 2 ^ (g + 2e + 13)`. -/
 theorem cikkFixed_succ_le_two_pow (e g : ℕ) : cikkFixed e g + 1 ≤ 2 ^ (g + 2 * e + 13) := by
-  have hge : g + e < 2 ^ (g + e) := Nat.lt_two_pow_self
-  have h7 : 1 ≤ 2 ^ (e + 7) := Nat.one_le_two_pow
-  calc cikkFixed e g + 1 ≤ 2 ^ (e + 7) * (8 * g + 5 * e + 50) + 2 ^ (e + 7) :=
-        Nat.add_le_add (cikkFixed_le e g) h7
-    _ = 2 ^ (e + 7) * (8 * g + 5 * e + 51) := by ring
-    _ ≤ 2 ^ (e + 7) * (64 * 2 ^ (g + e)) := by gcongr; omega
-    _ = 2 ^ (g + 2 * e + 13) := by ring
+  have := Nat.lt_two_pow_self (n := g + e)
+  have : 8 * g + 5 * e + 51 ≤ 64 * 2 ^ (g + e) := by omega
+  have : cikkFixed e g + 1 ≤ 2 ^ (e + 7) * (8 * g + 5 * e + 51) := by
+    nlinarith [cikkFixed_le e g, Nat.one_le_two_pow (n := e + 7)]
+  nat_log
 
 /-- **Power-of-two closed form of `cikkSamples`**: `t ≤ (h + 1) 2 ^ (9g + 6e + 49)`. -/
 theorem cikkSamples_le_two_pow (e g h : ℕ) :
     cikkSamples e g h ≤ (h + 1) * 2 ^ (9 * g + 6 * e + 49) := by
-  have hZ : 9 * g + 4 * e + 46 < 2 ^ (9 * g + 4 * e + 46) := Nat.lt_two_pow_self
-  have hZ2 : 2 ≤ 2 ^ (9 * g + 4 * e + 46) := by omega
   have hmul : 9 * g + 4 * e + 2 * h + 46 ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 46) := by
-    have := Nat.mul_le_mul_left h hZ2
-    rw [add_one_mul]
-    omega
-  calc cikkSamples e g h ≤ 2 ^ (2 * e + 3) * (9 * g + 4 * e + 2 * h + 46) := cikkSamples_le e g h
-    _ ≤ 2 ^ (2 * e + 3) * ((h + 1) * 2 ^ (9 * g + 4 * e + 46)) := by gcongr
-    _ = (h + 1) * 2 ^ (9 * g + 6 * e + 49) := by ring
+    have : 2 ≤ 2 ^ (9 * g + 4 * e + 46) := by nat_log
+    have : 9 * g + 4 * e + 46 ≤ 2 ^ (9 * g + 4 * e + 46) := by nat_log
+    nlinarith
+  have hpow : 2 ^ (2 * e + 3) * ((h + 1) * 2 ^ (9 * g + 4 * e + 46)) =
+      (h + 1) * 2 ^ (9 * g + 6 * e + 49) := by ring
+  exact (cikkSamples_le e g h).trans ((Nat.mul_le_mul_left _ hmul).trans_eq hpow)
 
 /-- **Power-of-two closed form of the CIKK query count**:
 `b * (2 ^ ℓ * 2 ^ (ℓ - 1) * k) + t ≤ (h + 1) * 2 ^ (2ℓ + 10g + 6e + 59)`. -/
 theorem cikkQueries_le_two_pow (ℓ e g h : ℕ) :
     cikkRuns e g h * (2 ^ ℓ * 2 ^ (ℓ - 1) * cikkK e g) + cikkSamples e g h ≤
       (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 59) := by
-  have hR := cikkRuns_le e g h
-  have hK := cikkK_le_two_pow e g
-  have hℓ : 2 ^ ℓ * 2 ^ (ℓ - 1) ≤ 2 ^ (2 * ℓ) := by
-    rw [← pow_add]
-    exact Nat.pow_le_pow_right (by norm_num) (by omega)
   have h1 : cikkRuns e g h * (2 ^ ℓ * 2 ^ (ℓ - 1) * cikkK e g) ≤
-      (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) :=
-    calc cikkRuns e g h * (2 ^ ℓ * 2 ^ (ℓ - 1) * cikkK e g)
-        ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 43) * (2 ^ (2 * ℓ) * 2 ^ (2 * e + g + 15)) := by
-          gcongr
-      _ = (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) := by ring
+      (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) := by
+    have : 2 ^ (9 * g + 4 * e + 43) * (2 ^ ℓ * 2 ^ (ℓ - 1) * cikkK e g) ≤
+        2 ^ (2 * ℓ + 10 * g + 6 * e + 58) := by
+      have := cikkK_le_two_pow e g
+      nat_log
+    exact (Nat.mul_le_mul_right _ (cikkRuns_le e g h)).trans
+      ((mul_assoc _ _ _).le.trans (Nat.mul_le_mul_left _ this))
   have h2 : cikkSamples e g h ≤ (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) :=
-    (cikkSamples_le_two_pow e g h).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (by omega)))
+    (cikkSamples_le_two_pow e g h).trans (Nat.mul_le_mul_left _ (by nat_log))
   exact (Nat.add_le_add h1 h2).trans_eq (by ring)
 
 instance (e g : ℕ) : NeZero (cikkK e g) :=

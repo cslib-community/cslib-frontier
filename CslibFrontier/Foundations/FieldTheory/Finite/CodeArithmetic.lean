@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Kernel arithmetic on binary polynomial codes
@@ -130,10 +131,9 @@ private theorem modCodeAux_lt {p : ℕ} (hp : p ≠ 0) (fuel : ℕ) :
     split_ifs with h
     · exact h
     · have ha0 : a ≠ 0 := by have := Nat.one_le_two_pow (n := p.log2); omega
-      refine ih _ (Nat.lt_of_lt_of_le (xor_shiftLeft_lt hp (by omega))
-        (Nat.pow_le_pow_right two_pos ?_))
-      have := (Nat.log2_lt ha0).2 ha
-      omega
+      have : a.log2 < fuel + 1 + p.log2 := by nat_log
+      have := xor_shiftLeft_lt hp (by omega : 2 ^ p.log2 ≤ a)
+      exact ih _ (by nat_log)
 
 private theorem dvd_modCodeAux (p fuel : ℕ) :
     ∀ a, polyOfCode p ∣ polyOfCode (modCodeAux fuel a p) - polyOfCode a := by
@@ -154,8 +154,7 @@ private theorem dvd_modCodeAux (p fuel : ℕ) :
 
 /-- The remainder is reduced: below `2 ^ p.log2`, so of degree below that of `p`. -/
 theorem modCode_lt {p : ℕ} (hp : p ≠ 0) (a : ℕ) : modCode a p < 2 ^ p.log2 :=
-  modCodeAux_lt hp _ a
-    (Nat.lt_of_lt_of_le Nat.lt_log2_self (Nat.pow_le_pow_right two_pos (by omega)))
+  modCodeAux_lt hp _ a (by nat_log)
 
 /-- The remainder differs from `a` by a multiple of `p`. -/
 theorem dvd_polyOfCode_modCode_sub (a p : ℕ) :

@@ -19,8 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.Nat.Size
 
 /-!
 # Uniform De Morgan circuits for exact integer matrix powering
@@ -488,8 +488,7 @@ private theorem entry_pow_lt_two_pow {V T : ℕ} {A : Matrix (Fin V) (Fin V) ℕ
   have h1 : (A ^ t) u v ≤ ∑ w : Fin V, (A ^ t) u w :=
     Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ v)
   have h2 := row_sum_pow_le hrow t u
-  have h3 : 2 ^ t < 2 ^ (T + 1) := Nat.pow_lt_pow_right one_lt_two (by omega)
-  omega
+  nat_log
 
 private theorem decodeNatMat_idMat {V W : ℕ} (hW : 1 ≤ W) :
     decodeNatMat V W (![false, true] ∘ Modular.idMatSel V W) = 1 :=
@@ -577,11 +576,7 @@ private theorem eval_powChain_eq {V T : ℕ} (hT : 1 ≤ T) {A : Matrix (Fin V) 
     | succ s ih =>
       intro hs
       obtain ⟨Q, P, heq, hQ, hP⟩ := ih (by omega)
-      have h2s_le : 2 ^ s ≤ T := by
-        have h1 : 1 ≤ Nat.size T := Nat.size_pos.mpr (by omega)
-        have hlt : 2 ^ (Nat.size T - 1) ≤ T := by
-          by_contra hgt; have := Nat.size_le.mpr (show T < 2 ^ (Nat.size T - 1) by omega); omega
-        exact (Nat.pow_le_pow_right two_pos (by omega)).trans hlt
+      have h2s_le : 2 ^ s ≤ T := by nat_log
       have hP_eq : decodeNatMat V W P = A ^ (2 ^ s) := hP h2s_le
       rw [eval_stepChain_succ, heq, Modular.eval_binPowStep]
       let Mbits : BitString (V * V * W) :=

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Invariance
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
 public import CslibFrontier.Foundations.Probability.Multilinear.InvarianceLipschitz
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -186,27 +187,16 @@ private theorem pow_mul_rpow_le_and_pow_le {ε δ : ℝ} (hε₀ : 0 < ε) (hε�
     (hδ : δ ≤ 1 / 20) :
     (2 : ℝ) ^ ⌊-log ε / 3⌋₊ * ε ^ (1 / 4 : ℝ) ≤ ε ^ (δ / 3) ∧
       (1 - δ) ^ ⌊-log ε / 3⌋₊ ≤ 3 * ε ^ (δ / 3) := by
-  set L := -log ε / 3
-  have hL : 0 ≤ L := by simp only [L]; linarith [log_nonpos hε₀.le hε₁]
-  set k := ⌊L⌋₊
-  have hkL : (k : ℝ) ≤ L := Nat.floor_le hL
-  have hLk : L < k + 1 := Nat.lt_floor_add_one L
-  rw [rpow_def_of_pos hε₀, rpow_def_of_pos hε₀]
+  have hL : 0 ≤ -log ε / 3 := by linarith [log_nonpos hε₀.le hε₁]
+  set k := ⌊-log ε / 3⌋₊
+  have hkL : (k : ℝ) ≤ -log ε / 3 := Nat.floor_le hL
+  have hLk : -log ε / 3 < k + 1 := Nat.lt_floor_add_one _
   constructor
-  · rw [← rpow_natCast, rpow_def_of_pos two_pos, mul_comm, ← exp_add]
-    refine exp_le_exp.2 ?_
-    have : (k : ℝ) * log 2 ≤ L * log 2 :=
-      mul_le_mul_of_nonneg_right hkL (log_pos one_lt_two).le
-    simp only [L] at this
-    nlinarith [log_two_lt_d9, log_pos one_lt_two, log_nonpos hε₀.le hε₁]
-  · calc (1 - δ) ^ k ≤ exp (δ + log ε * (δ / 3)) := by
-          rw [show δ + log ε * (δ / 3) = -(-δ - log ε * (δ / 3)) by ring]
-          exact Real.one_sub_pow_le_exp (by linarith) (by simp only [L] at hLk; nlinarith)
-      _ = exp δ * exp (log ε * (δ / 3)) := exp_add _ _
-      _ ≤ 3 * exp (log ε * (δ / 3)) := by
-          gcongr
-          calc exp δ ≤ exp 1 := exp_le_exp.2 (by linarith)
-            _ ≤ 3 := by linarith [exp_one_lt_d9]
+  · real_log [hkL, log_two_lt_d9, log_nonpos hε₀.le hε₁]
+  · have h1δ : 0 < 1 - δ := by linarith
+    have h1 : (1 - δ) ^ k ≤ exp (-(k * δ)) := Real.one_sub_pow_le_exp (by linarith) le_rfl
+    have he3 : exp 1 < 3 := by linarith [exp_one_lt_d9]
+    real_log [h1, hLk, he3]
 
 /-- **Corollary 11.69**, second statement [O'Donnell, Corollary 11.69][ODonnell2014]: if `h` on
 the cube has variance at most `1` and no `(ε, δ)`-notable coordinates, i.e.

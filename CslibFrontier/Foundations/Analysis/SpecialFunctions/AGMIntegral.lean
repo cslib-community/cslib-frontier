@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.ArithmeticGeometricMean
 public import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Arsinh
 import Mathlib.MeasureTheory.Function.JacobianOneDim
 
@@ -190,11 +191,7 @@ theorem agmIntegral_agm_step (ha : 0 < a) (hb : 0 < b) :
       rw [sq_sqrt hc.le]; field_simp; ring
     have hs : √((t ^ 2 + a ^ 2) * (t ^ 2 + b ^ 2) / (4 * t ^ 2) * ((t ^ 2 + c) / (2 * t)) ^ 2) =
         √((t ^ 2 + a ^ 2) * (t ^ 2 + b ^ 2)) * ((t ^ 2 + c) / (4 * t ^ 2)) := by
-      rw [sqrt_mul (by positivity), sqrt_sq (by positivity), sqrt_div hP,
-        sqrt_mul' _ (sq_nonneg _), sqrt_sq ht.le,
-        show √(4 : ℝ) = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, sqrt_sq (by norm_num)]]
-      field_simp
-      ring
+      real_log
     have hQ : 0 < √((t ^ 2 + a ^ 2) * (t ^ 2 + b ^ 2)) := sqrt_pos.mpr (by positivity)
     simp only [agmIntegrand, smul_eq_mul]
     rw [e, e', hs, abs_of_pos (by positivity)]
@@ -299,10 +296,8 @@ theorem log_one_div_sub_log_two_le {y : ℝ≥0} (hy0 : 0 < y) (hy1 : y < 1) :
   rw [hint] at hle
   simp only [zero_add, log_one, sub_zero] at hle
   have hX : 0 ≤ log (1 + y) - log 2 - log y := by
-    have : log 2 + log y ≤ log (1 + y) := by
-      rw [← log_mul two_ne_zero hy0'.ne']
-      exact log_le_log (by positivity) (by linarith)
-    linarith [log_nonneg (by linarith : (1 : ℝ) ≤ 1 + y)]
+    have h2y : 2 * (y : ℝ) ≤ 1 + y := by linarith
+    real_log [h2y]
   have hdiv : log (1 + y) - log 2 - log y ≤ (log (1 + y) - log 2 - log y) / (1 - y) :=
     le_div_self hX (by linarith) (by linarith)
   have hX' : (log (1 + y) - log (1 + 1)) / (1 - y) - log y / (1 - y) =
@@ -335,10 +330,10 @@ theorem pi_div_two_agm_le {y : ℝ≥0} (hy0 : 0 < y) (hy1 : y ≤ 1) :
       hgc.intervalIntegrable fun t _ => ?_).trans ?_
     · have hg : g t = (√(t ^ 2 + y ^ 2))⁻¹ := by
         have : √(1 + (t / y) ^ 2) * y = √(t ^ 2 + y ^ 2) := by
-          rw [← sqrt_sq hy0'.le, ← sqrt_mul (by positivity), sqrt_sq hy0'.le]
-          congr 1
-          field_simp
-          ring
+          have hsq : (1 + (t / y) ^ 2) * y ^ 2 = t ^ 2 + y ^ 2 := by
+            field_simp
+            ring
+          real_log [hsq]
         simp only [g, ← this]
         field_simp
       rw [hg, agmIntegrand]
@@ -347,12 +342,10 @@ theorem pi_div_two_agm_le {y : ℝ≥0} (hy0 : 0 < y) (hy1 : y ≤ 1) :
     · rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hF hgc.intervalIntegrable]
       rw [zero_div, arsinh_zero, sub_zero, arsinh]
       have hx : (1 : ℝ) ≤ 1 / y := by rw [le_div_iff₀ hy0']; linarith
-      rw [← log_mul (one_div_pos.mpr hy0').ne' (by norm_num)]
-      refine log_le_log (by positivity) ?_
-      have : √(1 + (1 / y) ^ 2) ≤ 2 * (1 / y) := by
-        rw [show 2 * (1 / (y : ℝ)) = √((2 * (1 / y)) ^ 2) from (sqrt_sq (by positivity)).symm]
-        exact sqrt_le_sqrt (by nlinarith)
-      linarith
+      have h2 : √(1 + (1 / y) ^ 2) ≤ 2 * (1 / y) :=
+        Real.sqrt_le_iff.mpr ⟨by positivity, by nlinarith⟩
+      have h3 : 1 / (y : ℝ) + √(1 + (1 / y) ^ 2) ≤ 3 * (1 / y) := by linarith
+      real_log [h3]
   have h2 : ∫ t in Ioi 1, agmIntegrand 1 y t ≤ 2 * π := by
     have hi : Integrable fun t : ℝ => 2 * (1 + t ^ 2)⁻¹ := integrable_inv_one_add_sq.const_mul 2
     calc ∫ t in Ioi 1, agmIntegrand 1 y t ≤ ∫ t in Ioi 1, 2 * (1 + t ^ 2)⁻¹ := by

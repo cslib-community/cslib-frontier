@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.Resolution.Regular
 import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
-public import CslibFrontier.Logics.Propositional.Resolution.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.SingleDefect
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
@@ -883,8 +882,7 @@ theorem refutableInSize_of_subgraph {ends : E → Sym2 V} (hG : (toSimpleGraph e
   obtain ⟨ls, hpf, hnil, hlen⟩ := h
   obtain ⟨ls', hpf', hsub_nil, ks, hks, -, hF2⟩ := hpf.restrictBy ρ
   obtain ⟨c0, hc0, hc0_sub⟩ := hsub_nil [] hnil (by simp)
-  have hc0_eq : c0 = [] :=
-    List.eq_nil_iff_forall_not_mem.2 fun l hl => List.not_mem_nil (hc0_sub l hl)
+  have hc0_eq : c0 = [] := List.sublist_nil.1 hc0_sub
   have hres_size : ((CNF.tseitinFormula ends χ).restrictBy ρ).RefutableInSize s :=
     ⟨ls', hpf', hc0_eq ▸ hc0, hF2.length_eq.le.trans (hks.length_le.trans hlen)⟩
   have hsubsumed : ∀ c ∈ (CNF.tseitinFormula ends χ).restrictBy ρ,
@@ -901,7 +899,8 @@ theorem refutableInSize_of_subgraph {ends : E → Sym2 V} (hG : (toSimpleGraph e
       intro e he heES
       have hne := hnsat (e, !y e) (Clause.mem_exclude.2 ⟨he, rfl⟩)
       simp only [ρ, heES, ↓reduceIte, ne_eq, Option.some.injEq] at hne
-      cases hy : y e <;> cases hα : αOut e <;> simp_all
+      revert hne
+      cases y e <;> cases αOut e <;> decide
     obtain ⟨hvS, A', hcl_mem, hval⟩ :=
       exists_subgraph_clause_of_agree hES hαES hαext hχS hAneq hagree_out
     refine ⟨Clause.relabel Subtype.val (Clause.exclude (incidence (subgraphEnds hES) ⟨v, hvS⟩)
@@ -1637,14 +1636,18 @@ private theorem count_step_bridge {ends : E → Sym2 V}
       have hCb_val : residualCharge ends χ Cb (Function.update α e bit) = side := by
         have hs := hsum_CaCb bit
         rw [hCab_eq, hUodd, hCa_val] at hs
-        cases side <;> cases hcb : residualCharge ends χ Cb (Function.update α e bit) <;> simp_all
+        revert hs
+        cases side <;> cases residualCharge ends χ Cb (Function.update α e bit) <;> decide
       refine hstep_branch bit Ckeep
-        (by cases side <;> simp [Ckeep, ← hCab_eq, ← hCa_union_Cb])
+        (by
+          cases side
+          · exact hCab_eq ▸ hCa_union_Cb ▸ Finset.subset_union_left
+          · exact hCab_eq ▸ hCa_union_Cb ▸ Finset.subset_union_right)
         (by cases side <;> exact Finset.mem_image_of_mem _ (Finset.mem_univ _))
-        hbig (by cases side <;> simp [Ckeep, hCa_val, hCb_val]) fun U hU hneK => ?_
+        hbig (by cases side <;> [exact hCa_val; exact hCb_val]) fun U hU hneK => ?_
       by_cases hneD : U = Cdrop
-      · subst hneD; cases side <;> simp [Cdrop, hCa_val, hCb_val]
-      · have hneAB : U ≠ Ca ∧ U ≠ Cb := by cases side <;> simp_all [Ckeep, Cdrop]
+      · subst hneD; cases side <;> [exact hCb_val; exact hCa_val]
+      · have hneAB : U ≠ Ca ∧ U ≠ Cb := by cases side <;> [exact ⟨hneK, hneD⟩; exact ⟨hneD, hneK⟩]
         obtain ⟨hUF, hneCab, heNotU⟩ :=
           bridge_other_component_eq heF hab hreach hU hneAB.1 hneAB.2
         rw [residualCharge_update_of_notMem_edgeCut bit heNotU]

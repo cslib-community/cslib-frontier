@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
 import CslibFrontier.Tactic.FirstOrder
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The native Bit Sum formula
@@ -160,13 +160,11 @@ private theorem count_eq_of_checks (m h k x : Fin n) (w : Fin 8 → ℕ)
     exact hz.unique (hleaf ⟨q, lt_trans hqk k.isLt⟩ hqk)
   | succ j ih =>
     have hj' : j < m.val := by lia
-    have hp : 2 ^ (m.val - (j + 1)) ≤ k.val :=
-      hk ▸ Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _)
+    have hp : 2 ^ (m.val - (j + 1)) ≤ k.val := by nat_log
     have hqk : q < k.val := lt_of_lt_of_le hq hp
-    have hp' : 2 ^ (m.val - j) ≤ k.val := hk ▸ Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _)
-    have he : m.val - j = m.val - (j + 1) + 1 := by lia
-    have hl : 2 * q < 2 ^ (m.val - j) := by rw [he, pow_succ]; lia
-    have hr : 2 * q + 1 < 2 ^ (m.val - j) := by rw [he, pow_succ]; lia
+    have hp' : 2 ^ (m.val - j) ≤ k.val := by nat_log
+    have hl : 2 * q < 2 ^ (m.val - j) := by nat_log
+    have hr : 2 * q + 1 < 2 ^ (m.val - j) := by nat_log
     let u : Fin 7 → Fin n := ![
       ⟨j, lt_trans hj' m.isLt⟩,
       ⟨q, lt_trans hqk k.isLt⟩,
@@ -195,18 +193,17 @@ private theorem exists_parameters {n : ℕ} (hn : 257 ≤ n) :
     ∃ h m : ℕ, 2 ^ h ≤ n - 1 ∧ n - 1 < 2 ^ (h + 1) ∧
       h < 2 ^ m ∧ 2 ^ m ≤ 2 * h ∧ 8 * h < n ∧ m < n := by
   let h := (n - 1).log2
-  have hn0 : n - 1 ≠ 0 := by lia
-  have hh8 : 8 ≤ h := (Nat.le_log2 hn0).mpr (by norm_num; lia)
-  have hp : 2 ^ h ≤ n - 1 := Nat.log2_self_le hn0
-  have hhi : n - 1 < 2 ^ (h + 1) := (Nat.log2_lt hn0).mp (by dsimp [h]; lia)
+  have hh8 : 8 ≤ h := by
+    dsimp only [h]
+    nat_log
+  have hp : 2 ^ h ≤ n - 1 := by
+    dsimp only [h]
+    nat_log
   have hspace : 8 * h < n := lt_of_le_of_lt (eight_mul_le_pow hh8) (by lia)
-  have hh0 : h ≠ 0 := by lia
-  have hk : h < 2 ^ (h.log2 + 1) := (Nat.log2_lt hh0).mp (by lia)
-  have hk' : 2 ^ (h.log2 + 1) ≤ 2 * h := by
-    rw [pow_succ, mul_comm]
-    exact Nat.mul_le_mul_left 2 (Nat.log2_self_le hh0)
-  have hm : h.log2 < h := (Nat.log2_lt hh0).mpr Nat.lt_two_pow_self
-  exact ⟨h, h.log2 + 1, hp, hhi, hk, hk', hspace, by lia⟩
+  have hk' : 2 ^ (h.log2 + 1) ≤ 2 * h := by nat_log
+  refine ⟨h, h.log2 + 1, hp, ?_, by nat_log, hk', hspace, by nat_log⟩
+  dsimp only [h]
+  nat_log
 
 private theorem packedFormula_sound (v : Fin 2 → Fin n)
     (hf : (packedFormula L).Realize v) : (v 1).val = (v 0).val.bitIndices.length := by

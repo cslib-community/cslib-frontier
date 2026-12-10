@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.De
 public import CslibFrontier.Foundations.Data.List.Append
 public import CslibFrontier.Foundations.Data.List.CourseOfValues
 import CslibFrontier.Foundations.Data.Nat.Bits
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The padded satisfiability problem of Ladner's theorem
@@ -108,7 +108,7 @@ theorem index_add_two_le (w : List Bool) : index w + 2 ≤ 2 ^ (w.length + 1) :=
 /-- **The word with index `j` has length at most `log₂ (j + 1)`.** -/
 theorem two_pow_length_word_le (j : ℕ) : 2 ^ (word j).length ≤ j + 1 := by
   rw [word, List.length_dropLast, Nat.size_eq_bits_len]
-  exact Nat.lt_size.mp (Nat.sub_lt (Nat.size_pos.mpr (Nat.succ_pos j)) Nat.one_pos)
+  nat_log
 
 /-- The word with index `j` is shorter than `j + 1`. -/
 theorem length_word_lt (j : ℕ) : (word j).length < j + 1 :=
@@ -233,8 +233,7 @@ theorem exists_index_ge (d : Desc) (B : ℕ) :
     rw [word_index, decodeDesc_undelimit_delimit_append]⟩
   have h₁ := two_pow_length_word_le (index (delimit (eDesc d) ++ List.replicate B false))
   rw [word_index, List.length_append, List.length_replicate] at h₁
-  have h₂ : B < 2 ^ ((delimit (eDesc d)).length + B) :=
-    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
+  have h₂ : B < 2 ^ ((delimit (eDesc d)).length + B) := by nat_log
   omega
 
 open Turing in
@@ -261,16 +260,13 @@ theorem one_le_clock (i l : ℕ) : 1 ≤ clock i l := Nat.one_le_pow _ _ (by ome
 /-- For `c + e ≤ i`, `clock i l` dominates `c * (l + 1) ^ e`. -/
 theorem le_clock {c e i : ℕ} (h : c + e ≤ i) (l : ℕ) : c * (l + 1) ^ e ≤ clock i l :=
   calc c * (l + 1) ^ e ≤ 2 ^ i * (l + 1) ^ i :=
-        Nat.mul_le_mul ((Nat.lt_two_pow_self (n := i)).le.trans' (by omega))
-          (Nat.pow_le_pow_right (by omega) (by omega))
+        Nat.mul_le_mul (by nat_log) (by nat_log)
     _ = clock i l := by rw [clock, ← mul_pow]; ring_nf
 
 /-- `clock i l` is at most `2 ^ ((l + 1) * i)`. -/
 theorem clock_le_two_pow (i l : ℕ) : clock i l ≤ 2 ^ ((l + 1) * i) := by
-  rw [clock, pow_mul]
-  refine Nat.pow_le_pow_left ?_ i
-  have := Nat.lt_two_pow_self (n := l)
-  rw [pow_succ]; omega
+  rw [clock, show 2 * l + 2 = 2 * (l + 1) by omega]
+  nat_log
 
 /-- The machine with index `i`, allowed `clock i l` steps on a word of length `l` but never more
 than `cap`, halts on the `j`-th word with output `[b]` where `b` decides membership in

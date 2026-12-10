@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Flat
 public import CslibFrontier.Computability.WordRAM.Width
-import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Computability.WordRAM.Admission
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Original-data bounds for every assembled-solver prefix
@@ -48,11 +48,8 @@ theorem executionWidth_le_admissionWidth (n F b ap bp cp P : ℕ) (values : List
 /-- Powers of the resource threshold stay within the original-data envelope. -/
 theorem pow_admissionWidth_le (n F b ap bp cp P : ℕ) (values : List ℤ) :
     2 ^ admissionWidth n F b ap bp cp P values ≤ wordBound n F b ap bp cp P values := by
-  let E := envelope n F b ap bp cp values + P + 1
-  have hp := Nat.pow_clog_le_mul Nat.one_lt_two (by omega : E ≠ 0)
-  change 2 ^ (Nat.clog 2 E + 3) ≤ 16 * E
-  rw [pow_add]
-  omega
+  unfold admissionWidth wordBound
+  nat_log
 
 /-- Raw caller data fit at the resource threshold, before any actual remainder instruction. -/
 theorem original_bounded {W n F b ap bp cp P : ℕ} (values : List ℤ) (x : Data 640)
@@ -99,9 +96,8 @@ theorem bounded_reachable_input {W n F k : ℕ} (values : List ℤ)
   have hE : E ≠ 0 := by
     dsimp only [E, envelope]
     omega
-  have hp := Nat.pow_clog_le_mul Nat.one_lt_two hE
+  have := Nat.pow_log_le_self 2 hE
   change 2 ^ (Nat.clog 2 E + 3) ≤ 16 * E
-  rw [pow_add]
-  omega
+  nat_log
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.ParameterSelecting

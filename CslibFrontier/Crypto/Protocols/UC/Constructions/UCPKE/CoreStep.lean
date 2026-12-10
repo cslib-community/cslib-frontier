@@ -314,73 +314,97 @@ private theorem computable_corePoll0 :
   have := ComputableInPolyTime.listLookup encBits encBits
   realize_ppt [corePoll0, pkePartyPort, WordPort.party]
 
+/-- Input bundle for the party-port transition `corePartyStep`. -/
+private structure CorePartyStepIn where
+  /-- Security parameter `κ` (unary `encUnary`). -/
+  secParam : ℕ
+  /-- Party index (`0` receiver, `1` sender; `encFinEnum (Fin 2)`). -/
+  party : Fin 2
+  /-- Party input query (`pkeInputPort.query`). -/
+  input : PKEInput
+  /-- Current `CorePKEState` (`encCorePKEState`). -/
+  state : CorePKEState
+
+/-- Purely private flat right-nested encoding of `CorePartyStepIn`: framed unary `secParam`, framed
+`encFinEnum (Fin 2)` `party`, framed `pkeInputPort.query` `input`, then `encCorePKEState` `state`.
+-/
+private enc_structure encCorePartyStepIn : CorePartyStepIn where
+  secParam : encUnary,
+  party : (encFinEnum (Fin 2)),
+  input : pkeInputPort.query,
+  state : encCorePKEState
+
 private theorem computable_corePartyStep {E : WordPKEScheme} (hLeak : E.LeakagePPT) :
     ComputableInPolyTime
-      (fun p : (ℕ × Fin 2 × PKEInput) × CorePKEState =>
-        corePartyStep (E.validMsg p.1.1) p.1.2.1 p.1.2.2 p.2)
-      (encProd (encProd encUnary pkePartyPort.query) encCorePKEState)
-      (encProd pkePartyPort.reply encCorePKEState) := by
-  let encA := encProd (encProd encUnary pkePartyPort.query) encCorePKEState
+      (fun p : CorePartyStepIn => corePartyStep (E.validMsg p.secParam) p.party p.input p.state)
+      encCorePartyStepIn (encProd pkePartyPort.reply encCorePKEState) := by
   let eOut := encProd pkePartyPort.reply encCorePKEState
-  have hParty0 : ComputableInPolyTime (fun p : (ℕ × Fin 2 × PKEInput) × CorePKEState =>
-      corePartyStep (E.validMsg p.1.1) 0 p.1.2.2 p.2) encA eOut := by
-    refine (computable_pkeInputCases (enc := encA) (encOut := eOut) (inp := fun p => p.1.2.2)
-      (fKG := fun p => (none, { p.2 with
-        pending0 := if !p.2.keyInstalled && !p.2.pending0.isSome
-          then some PKEPending0.keyGen else p.2.pending0 }))
-      (fEnc := fun p _ => (none, p.2))
-      (fDec := fun p c => (none, { p.2 with
-        pending0 := if p.2.keyInstalled && !p.2.pending0.isSome
-          then some (pkePending0Equiv.symm (.inr c)) else p.2.pending0 }))
-      (fPoll := fun p => (corePoll0 p.2, p.2))
-      (by realize_ppt [encA, pkePartyPort, WordPort.party]) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt)).of_enc_eq
-      fun ⟨⟨_, _, x⟩, s⟩ => by
+  have hParty0 : ComputableInPolyTime (fun p : CorePartyStepIn =>
+      corePartyStep (E.validMsg p.secParam) 0 p.input p.state) encCorePartyStepIn eOut := by
+    refine (computable_pkeInputCases (enc := encCorePartyStepIn) (encOut := eOut)
+      (inp := CorePartyStepIn.input)
+      (fKG := fun p => (none, { p.state with
+        pending0 := if !p.state.keyInstalled && !p.state.pending0.isSome
+          then some PKEPending0.keyGen else p.state.pending0 }))
+      (fEnc := fun p _ => (none, p.state))
+      (fDec := fun p c => (none, { p.state with
+        pending0 := if p.state.keyInstalled && !p.state.pending0.isSome
+          then some (pkePending0Equiv.symm (.inr c)) else p.state.pending0 }))
+      (fPoll := fun p => (corePoll0 p.state, p.state))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt)).of_enc_eq fun ⟨_, _, x, s⟩ => by
         cases x with
-        | keyGen | decrypt _ => rcases s with ⟨ki, p0, _, _, _, _, _⟩; cases ki <;> cases p0 <;> rfl
+        | keyGen | decrypt _ =>
+          rcases s with ⟨ki, p0, _, _, _, _, _⟩
+          cases ki <;> cases p0 <;> rfl
         | encrypt _ _ => simp only [corePartyStep, ↓reduceIte]
         | poll => rcases hr : s.ready0 with _ | (_ | _ | _) <;>
             simp [corePartyStep, corePoll0, hr, pkeReady0Equiv, pkeOutOfSum]
-  have hParty1 : ComputableInPolyTime (fun p : (ℕ × Fin 2 × PKEInput) × CorePKEState =>
-      corePartyStep (E.validMsg p.1.1) 1 p.1.2.2 p.2) encA eOut := by
+  have hParty1 : ComputableInPolyTime (fun p : CorePartyStepIn =>
+      corePartyStep (E.validMsg p.secParam) 1 p.input p.state) encCorePartyStepIn eOut := by
     have := hLeak.validMsg
-    refine (computable_pkeInputCases (enc := encA) (encOut := eOut) (inp := fun p => p.1.2.2)
-      (fKG := fun p => (none, p.2))
-      (fEnc := fun p pm => (none, { p.2 with
-        pending1 := if !p.2.pending1.isSome && E.validMsg p.1.1 pm.2
-          then some pm else p.2.pending1 }))
-      (fDec := fun p _ => (none, p.2))
-      (fPoll := fun p => (p.2.ready1, p.2))
-      (by realize_ppt [encA, pkePartyPort, WordPort.party]) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt)).of_enc_eq
-      fun ⟨⟨κ, _, x⟩, s⟩ => by
+    refine (computable_pkeInputCases (enc := encCorePartyStepIn) (encOut := eOut)
+      (inp := CorePartyStepIn.input)
+      (fKG := fun p => (none, p.state))
+      (fEnc := fun p pm => (none, { p.state with
+        pending1 := if !p.state.pending1.isSome && E.validMsg p.secParam pm.2
+          then some pm else p.state.pending1 }))
+      (fDec := fun p _ => (none, p.state))
+      (fPoll := fun p => (p.state.ready1, p.state))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt)).of_enc_eq fun ⟨κ, _, x, s⟩ => by
         cases x with
         | encrypt _ m =>
           rcases s with ⟨_, _, _, p1, _, _, _⟩
           cases p1 <;> cases hvm : E.validMsg κ m <;> simp [corePartyStep, hvm]
         | keyGen | decrypt _ | poll => simp only [corePartyStep, one_ne_zero, ↓reduceIte]
   exact ComputableInPolyTime.finite_cases (tagEncoding := encFinEnum (Fin 2))
-    (branch := fun j (p : (ℕ × Fin 2 × PKEInput) × CorePKEState) =>
-      corePartyStep (E.validMsg p.1.1) j p.1.2.2 p.2)
-    (by realize_ppt [pkePartyPort, WordPort.party]) fun j => by
-    fin_cases j
-    · exact hParty0
-    · exact hParty1
+    (tag := CorePartyStepIn.party)
+    (branch := fun j (p : CorePartyStepIn) =>
+      corePartyStep (E.validMsg p.secParam) j p.input p.state)
+    (by realize_ppt) fun j => by fin_cases j <;> assumption
 
 private theorem computable_corePartyWordStep {E : WordPKEScheme} (hLeak : E.LeakagePPT)
     (C : Finset (Fin 2)) :
     ComputableInPolyTime
-      (fun p : ℕ × (pkeExecWire.Channel × List Bool) × CorePKEState =>
-        corePartyWordStep E C p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encPKEReq encCorePKEState))
-      (encProd encBits encCorePKEState) := by
-  have := computable_corePartyStep hLeak
-  refine (ComputableInPolyTime.finite_cases (tagEncoding := encPKEChan)
-    (tag := fun p : ℕ × (pkeExecWire.Channel × List Bool) × CorePKEState => p.2.1.1)
-    (branch := fun ch p => corePartyWordStep E C p.1 (ch, p.2.1.2) p.2.2)
-    (by realize_ppt [encPKEReq]) fun ch => ?_).of_enc_eq fun _ => rfl
-  rcases pkeChan_eq ch with rfl | rfl <;>
-    realize_ppt [corePartyWordStep, encPKEReq, pkeRealNetPort, WordPort.sum]
+      (fun c : CoreStepCall => corePartyWordStep E C c.κ c.req c.state)
+      encCoreStepCall (encProd encBits encCorePKEState) := by
+  have _ : ComputableInPolyTime
+      (fun p : CoreStepCall × (Fin 2 × PKEInput) =>
+        corePartyStep (E.validMsg p.1.κ) p.2.1 p.2.2 p.1.state)
+      (encProd encCoreStepCall pkePartyPort.query)
+      (encProd pkePartyPort.reply encCorePKEState) :=
+    (computable_corePartyStep hLeak).comp'
+      (g := fun p : CoreStepCall × (Fin 2 × PKEInput) =>
+        (⟨p.1.κ, p.2.1, p.2.2, p.1.state⟩ : CorePartyStepIn))
+      (by realize_ppt [pkePartyPort, WordPort.party])
+  exact (ComputableInPolyTime.finite_cases (tagEncoding := encPKEChan)
+    (tag := fun c : CoreStepCall => c.req.1)
+    (branch := fun ch c => corePartyWordStep E C c.κ (ch, c.req.2) c.state)
+    (by realize_ppt) fun ch => by
+      rcases pkeChan_eq ch with rfl | rfl <;>
+        realize_ppt [corePartyWordStep, pkeRealNetPort, WordPort.sum]).of_enc_eq
+    fun _ => rfl
 
 private theorem isOraclePPTOn_coreDeliver0 {decBound : ℕ → List Bool → ℕ}
     (hdecB : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
