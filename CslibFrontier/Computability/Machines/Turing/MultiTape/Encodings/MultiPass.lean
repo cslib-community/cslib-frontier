@@ -337,26 +337,6 @@ private theorem foldBudget_le {a b u v K cost cost' : ℕ} (ha : a ≤ K) (hb : 
       simp only [Nat.mul_add, Nat.mul_one, Nat.mul_assoc]
       omega
 
-/-- Normalize a callback whose framed cost has a common multiplicative factor. -/
-private theorem exactBounds_framed {α β : Type*} {f : α → β}
-    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {t s l : α → ℕ} {c₀ : ℕ}
-    (h : ComputableInTimeAndSpace f encIn encOut
-      (fun a => c₀ * (t a + l a + 1)) (fun a => c₀ * (s a + l a + 1))) :
-    ∃ c, ComputableTidilyInTimeAndSpace f encIn encOut
-      (fun a => c * (t a + 1) + c * (l a + 1)) (fun a => c * (s a + 1) + c * (l a + 1)) := by
-  obtain ⟨c₁, _, h'⟩ := Internal.NormalForm.exactBounds h
-  have hbound (u v : ℕ) :
-      c₁ * (c₀ * (u + v + 1) + 1) ≤ c₁ * (c₀ + 1) * (u + 1) + c₁ * (c₀ + 1) * (v + 1) := by
-    have h0 : c₀ * (u + v + 1) + 1 ≤ (c₀ + 1) * (u + 1) + (c₀ + 1) * (v + 1) := by
-      simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul]
-      omega
-    calc
-      c₁ * (c₀ * (u + v + 1) + 1) ≤
-          c₁ * ((c₀ + 1) * (u + 1) + (c₀ + 1) * (v + 1)) := Nat.mul_le_mul_left c₁ h0
-      _ = c₁ * (c₀ + 1) * (u + 1) + c₁ * (c₀ + 1) * (v + 1) := by ring
-  exact ⟨c₁ * (c₀ + 1), ComputableTidilyInTimeAndSpace.mono h'
-    (fun a => hbound _ _) (fun a => hbound _ _)⟩
-
 include hinit hnext hemit hpassEmit hpassEnd hcont hfinish
   htok hread hL hpasses hg htMax hsMax htEnd hsEnd hS hSlast hA in
 /-- **Multi-pass folds are computable.** The input `x` is encoded by concatenating the
@@ -374,45 +354,39 @@ public theorem ComputableInTimeAndSpace.multiPassFold :
         (passes x + 1) * ((encIn x).length + ((elems x).length + 1) * (tMax x + lMax x + 1))))
       (fun x => c * (sI x + sF (passState (init x) next passEnd (elems x) (passes x + 1)) +
         sMax x + lMax x + 1)) := by
-  obtain ⟨_, hinitF⟩ := Internal.delimitOutput hinit
-  obtain ⟨aI, hinitClean⟩ := exactBounds_framed hinitF
-  obtain ⟨_, hnextF⟩ := Internal.delimitOutput hnext
-  obtain ⟨aN, hnextClean⟩ := exactBounds_framed hnextF
+  have hsplit {a u v : ℕ} : a * (u + v + 1) ≤ a * (u + 1) + a * (v + 1) := by
+    simp only [Nat.mul_add, Nat.mul_one]
+    omega
+  have hsplit3 {a u v w : ℕ} :
+      a * (u + v + w + 1) ≤ a * (u + 1) + a * (v + 1) + a * (w + 1) := by
+    simp only [Nat.mul_add, Nat.mul_one]
+    omega
+  obtain ⟨aI, hinitB⟩ := Internal.NormalForm.bigO (Internal.delimitOutput hinit)
+  obtain ⟨aN, hnextB⟩ := Internal.NormalForm.bigO (Internal.delimitOutput hnext)
   obtain ⟨aE, _, hemitClean⟩ := Internal.NormalForm.exactBounds hemit
-  obtain ⟨_, hpassEmitF⟩ := Internal.undelimitInput hpassEmit
-  obtain ⟨aPE, hpassEmitClean⟩ := exactBounds_framed hpassEmitF
+  obtain ⟨aPE, hpassEmitB⟩ := Internal.NormalForm.bigO (Internal.undelimitInput hpassEmit)
   obtain ⟨cPN₀, hPN₀⟩ := Internal.undelimitInput hpassEnd
   obtain ⟨cPN₁, hPN₁⟩ := Internal.delimitOutput hPN₀
   have hPNstep (u l₁ l₂ : ℕ) :
-      cPN₁ * (cPN₀ * (u + l₁ + 1) + l₂ + 1) ≤ (cPN₁ * (cPN₀ + 1)) * (u + (l₁ + l₂) + 1) := by
+      cPN₁ * (cPN₀ * (u + l₁ + 1) + l₂ + 1) ≤ (cPN₁ * (cPN₀ + 1)) * (u + l₁ + l₂ + 1) := by
     rw [Nat.mul_assoc]
     refine Nat.mul_le_mul_left cPN₁ ?_
     simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul]
     omega
-  obtain ⟨aPN, hPN₂⟩ := exactBounds_framed
-    (l := fun s => (encS s).length + (encS (passEnd s)).length)
-    (ComputableInTimeAndSpace.mono hPN₁ (fun s => hPNstep _ _ _) (fun s => hPNstep _ _ _))
-  have hpassEndClean : ComputableTidilyInTimeAndSpace passEnd (encDelimited encS)
-      (encDelimited encS)
-      (fun s => aPN * (tPN s + 1) + aPN * ((encS s).length + 1) +
-        aPN * ((encS (passEnd s)).length + 1))
-      (fun s => aPN * (sPN s + 1) + aPN * ((encS s).length + 1) +
-        aPN * ((encS (passEnd s)).length + 1)) :=
-    ComputableTidilyInTimeAndSpace.mono hPN₂
-      (fun s => by
-        simp only [Nat.mul_add, Nat.mul_one]
-        omega)
-      (fun s => by
-        simp only [Nat.mul_add, Nat.mul_one]
-        omega)
-  obtain ⟨_, hcontF⟩ := Internal.undelimitInput hcont
-  obtain ⟨aC, hcontClean⟩ := exactBounds_framed hcontF
-  obtain ⟨_, hfinishF⟩ := Internal.undelimitInput hfinish
-  obtain ⟨aF, hfinishClean⟩ := exactBounds_framed hfinishF
+  obtain ⟨aPN, hpassEndB⟩ := Internal.NormalForm.bigO
+    ⟨cPN₁ * (cPN₀ + 1), hPN₁.mono (fun _ => hPNstep _ _ _) (fun _ => hPNstep _ _ _)⟩
+  obtain ⟨aC, hcontB⟩ := Internal.NormalForm.bigO (Internal.undelimitInput hcont)
+  obtain ⟨aF, hfinishB⟩ := Internal.NormalForm.bigO (Internal.undelimitInput hfinish)
   let K := aI + aN + aE + aPE + aPN + aC + aF + 1
   have hK : 0 < K := by omega
   obtain ⟨c, h⟩ := multiPassFold_normalized r tok htok hread elems hL
-    hinitClean hnextClean hemitClean hpassEmitClean hpassEndClean hcontClean hfinishClean
+    (ComputableTidilyInTimeAndSpace.mono hinitB (fun _ => hsplit) (fun _ => hsplit))
+    (ComputableTidilyInTimeAndSpace.mono hnextB (fun _ => hsplit) (fun _ => hsplit))
+    hemitClean
+    (ComputableTidilyInTimeAndSpace.mono hpassEmitB (fun _ => hsplit) (fun _ => hsplit))
+    (ComputableTidilyInTimeAndSpace.mono hpassEndB (fun _ => hsplit3) (fun _ => hsplit3))
+    (ComputableTidilyInTimeAndSpace.mono hcontB (fun _ => hsplit) (fun _ => hsplit))
+    (ComputableTidilyInTimeAndSpace.mono hfinishB (fun _ => hsplit) (fun _ => hsplit))
     hpasses hg (tMax := fun x => K * (tMax x + 3)) (sMax := fun x => K * (sMax x + 3))
     (fun x i hi j hj => normalized_round_le (by omega) (by omega) (htMax x i hi j hj))
     (fun x i hi j hj => normalized_round_le (by omega) (by omega) (hsMax x i hi j hj))

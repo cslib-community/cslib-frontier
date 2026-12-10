@@ -342,16 +342,6 @@ public theorem transformsTapesAt_streamLoop_encoded {α : Type u} {σ : Type v}
   simpa using transformsTapesAt_streamLoop_encoded_after r tok htok hread hVN hVF hNF [] s l
     next emit hE hN hcost hspace hstate helem
 
-private theorem exactBounds_framed {α β : Type*} {f : α → β}
-    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {t s l : α → ℕ} {c₀ : ℕ}
-    (h : ComputableInTimeAndSpace f encIn encOut
-      (fun a => c₀ * (t a + l a + 1)) (fun a => c₀ * (s a + l a + 1))) :
-    ∃ c, ComputableTidilyInTimeAndSpace f encIn encOut
-      (fun a => c * (t a + 1) + c * (l a + 1)) (fun a => c * (s a + 1) + c * (l a + 1)) := by
-  obtain ⟨c₁, _, h'⟩ := Internal.NormalForm.exactBounds h
-  exact ⟨c₁ * (c₀ + 1), ComputableTidilyInTimeAndSpace.mono h'
-    (fun a => by nlinarith) (fun a => by nlinarith)⟩
-
 -- upstream: candidate
 /-- **Streaming folds after an initialization phase.** The input `encIn x` is a prefix `pre x`
 followed by the concatenated non-empty tokens `tok a` of the elements `elems x`, from each of which
@@ -406,13 +396,16 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
         (encIn x).length + (∑ j ∈ Finset.range (elems x).length, roundCost x j) + lMax x + 1))
       (fun x => c * (sI x + sF (streamState (init x) next (elems x) (elems x).length) + sMax x +
         lMax x + 1)) := by
-  obtain ⟨_, hnextF⟩ := Internal.delimitOutput hnext
-  obtain ⟨cn, kN, SN, _, tmN, htmN⟩ := exactBounds_framed hnextF
-  let cN := cn
+  have hsplit {a u v : ℕ} : a * (u + v + 1) ≤ a * (u + 1) + a * (v + 1) := by
+    simp only [Nat.mul_add, Nat.mul_one]
+    omega
+  obtain ⟨cn, kN, SN, _, tmN, htmN⟩ := Internal.NormalForm.bigO (Internal.delimitOutput hnext)
+  have htmN (a) := (htmN a).mono (t' := cn * (tN a + 1) + cn * ((encS (next a)).length + 1))
+    (s' := cn * (sN a + 1) + cn * ((encS (next a)).length + 1)) hsplit hsplit
   obtain ⟨ce, _, kE, SE, _, tmE, htmE⟩ := Internal.NormalForm.exactBounds hemit
-  obtain ⟨_, hfinishF⟩ := Internal.undelimitInput hfinish
-  obtain ⟨cf, kF, SF, _, tmF, htmF⟩ := exactBounds_framed hfinishF
-  let cF := cf
+  obtain ⟨cf, kF, SF, _, tmF, htmF⟩ := Internal.NormalForm.bigO (Internal.undelimitInput hfinish)
+  have htmF (a) := (htmF a).mono (t' := cf * (tF a + 1) + cf * ((encS a).length + 1))
+    (s' := cf * (sF a + 1) + cf * ((encS a).length + 1)) hsplit hsplit
   let C := cn + ce + cf + 1
   have htime (x j) (hj : j < (elems x).length) :
       let p := (streamState (init x) next (elems x) j, (elems x)[j])
@@ -464,8 +457,8 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
     (tmN.onWords true) (by simp [Fin.ext_iff]) (by omega) hVN fun a => (htmN a).onWords true
   obtain ⟨eF, hF⟩ := TransformsTapes.exists_extendTapes_self (K := M + 3)
     (tmF.inputFromWord true) (by omega) V fun a => (htmF a).inputFromWord true
-  let timeFactor := cN + cF + 80
-  let spaceFactor := 2 * (M + 3) * (cN + 14 * M + 95) + cF + 10 * M + 64
+  let timeFactor := cn + cf + 80
+  let spaceFactor := 2 * (M + 3) * (cn + 14 * M + 95) + cf + 10 * M + 64
   refine ⟨max timeFactor spaceFactor, _, _, inferInstance,
     streamTM r (I eI) ((tmE.inputFromWord true).extendTapes eE)
       ((tmN.onWords true).extendTapes eN) ((tmF.inputFromWord true).extendTapes eF)
@@ -479,8 +472,8 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
   rw [heI] at hI
   have hloop := transformsTapesAt_streamLoop_encoded_after r tok htok hread hVN hVF hNF (pre x)
     (init x) l next (fun p => encE (emit p)) hE hN
-    (roundCost := fun j => (cN + 60) * roundCost x j)
-    (sMax := sMax x + (cN + 10 * M + 40) * (L + 1)) (lMax := L) ?_ ?_ (hS x) (hA x)
+    (roundCost := fun j => (cn + 60) * roundCost x j)
+    (sMax := sMax x + (cn + 10 * M + 40) * (L + 1)) (lMax := L) ?_ ?_ (hS x) (hA x)
   · simp only [← Finset.mul_sum] at hloop
     rw [← hL x] at hloop
     have h := computesTidily_streamTM_after (r := r) hVN hVF hNF (encIn x) (pre x)
@@ -501,14 +494,14 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
       have hfixed : tI x + tF (st n) + (l.flatMap tok).length + (encIn x).length +
           6 * (encS (st n)).length + 13 ≤ 20 * T := by dsimp only [T]; omega
       dsimp only [tF] at hfixed
-      nlinarith only [Nat.mul_le_mul_left (cN + 60) hsum, Nat.mul_le_mul_left cF hword, hfixed]
+      nlinarith only [Nat.mul_le_mul_left (cn + 60) hsum, Nat.mul_le_mul_left cf hword, hfixed]
     · let S := sI x + sF (st n) + sMax x + L + 1
       have hword : (encS (st n)).length + 1 ≤ S := by dsimp only [S]; omega
       have hcap : L + 1 ≤ S := by dsimp only [S]; omega
       have htapes : M + 3 ≤ (M + 3) * S := Nat.le_mul_of_pos_right _ (by dsimp only [S]; omega)
-      have hloopSpace : sMax x + (cN + 10 * M + 40) * (L + 1) + 16 * L + 4 * (M + 3) + 26 ≤
-          (cN + 14 * M + 95) * S := by
-        nlinarith only [Nat.mul_le_mul_left (cN + 10 * M + 40) hcap, htapes, hcap,
+      have hloopSpace : sMax x + (cn + 10 * M + 40) * (L + 1) + 16 * L + 4 * (M + 3) + 26 ≤
+          (cn + 14 * M + 95) * S := by
+        nlinarith only [Nat.mul_le_mul_left (cn + 10 * M + 40) hcap, htapes, hcap,
           show sMax x ≤ S by dsimp only [S]; omega]
       apply le_trans _ (Nat.mul_le_mul_right S (le_max_right timeFactor spaceFactor))
       simp only [encDelimited_apply, length_delimit]
@@ -516,14 +509,14 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
       have hfixed : sI x + sF (st n) + 1 ≤ S := by dsimp only [S]; omega
       dsimp only [sF] at hfixed
       nlinarith only [Nat.mul_le_mul_left (2 * (M + 3)) hloopSpace,
-        Nat.mul_le_mul_left cF hword, htapes, hword, hcap,
+        Nat.mul_le_mul_left cf hword, htapes, hword, hcap,
         Nat.sub_le (M + 3) (kI + 1), Nat.sub_le (M + 3) (kF + 2),
         show kF ≤ M by omega, hfixed]
   · intro j hj
     have ht := htime x j hj
     have hnext : next (st j, l[j]) = st (j + 1) := (streamState_succ _ _ _ hj).symm
     have hsize : (encS (st (j + 1))).length + 1 ≤ roundCost x j := by lia
-    have hm := Nat.mul_le_mul_left cN hsize
+    have hm := Nat.mul_le_mul_left cn hsize
     dsimp only [st, l] at hnext hm ⊢
     simp only [encDelimited_apply, hnext, length_delimit]
     dsimp only at ht
@@ -538,7 +531,7 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
     have ha := hA x j hj
     have hs := hspace x j hj
     have hnext : next (st j, l[j]) = st (j + 1) := (streamState_succ _ _ _ hj).symm
-    have hm := Nat.mul_le_mul_left cN (Nat.add_le_add_right h₁ 1)
+    have hm := Nat.mul_le_mul_left cn (Nat.add_le_add_right h₁ 1)
     dsimp only [st, l] at hnext hm h₀ h₁ ⊢
     simp only [← hLdef] at ha
     simp only [encDelimited_apply, hnext, length_delimit,
@@ -596,10 +589,8 @@ public theorem ComputableInTimeAndSpace.streamFold_sum {α : Type u} {σ : Type 
         (encIn x).length + (∑ j ∈ Finset.range (elems x).length, roundCost x j) + lMax x + 1))
       (fun x => c * (sI x + sF (streamState (init x) next (elems x) (elems x).length) + sMax x +
         lMax x + 1)) := by
-  obtain ⟨_, hinitF⟩ := Internal.delimitOutput hinit
-  obtain ⟨ci, kI, SI, _, tmI, htmI⟩ := exactBounds_framed hinitF
-  let cI := ci
-  obtain ⟨C, hC⟩ : ∃ C, C = cI + 6 := ⟨_, rfl⟩
+  obtain ⟨ci, kI, SI, _, tmI, htmI⟩ := Internal.NormalForm.bigO (Internal.delimitOutput hinit)
+  obtain ⟨C, hC⟩ : ∃ C, C = ci + 6 := ⟨_, rfl⟩
   have hsum := streamFold_sum_after r tok htok hread (fun _ => []) elems hL
     (fun e => tmI.outputToWord.extendTapes e) (tI := fun x => ci * (tI x + 1) + C * (lMax x + 1))
     (sI := fun x => ci * (sI x + 1) + C * (lMax x + 1) + kI) (fun e x => ?_)
@@ -619,7 +610,7 @@ public theorem ComputableInTimeAndSpace.streamFold_sum {α : Type u} {σ : Type 
         Nat.mul_le_mul_left kI (show 1 ≤ a + b + s + L + 1 by omega)]
   · have h₀ : (encS (init x)).length + 1 ≤ lMax x + 1 :=
       Nat.succ_le_succ (hS x 0 (Nat.zero_le _))
-    have h₁ := Nat.mul_le_mul_left cI h₀
+    have h₁ := Nat.mul_le_mul_left ci h₀
     refine ((htmI x).outputToWord_onTape rfl).transformsTapesAt_eq.imp (fun _ _ _ h => h)
       (fun _ _ _ _ _ _ _ ⟨_, hp, hws, he⟩ => ⟨hp, by simpa using hws, he⟩) ?_ ?_ <;>
     · simp only [encDelimited_apply, length_delimit, hC]
