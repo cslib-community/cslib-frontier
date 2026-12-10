@@ -66,7 +66,8 @@ def d77 : BlumDesc where
 example : d21.modulus = 21 := rfl
 example : d77.modulus = 77 := rfl
 
-/-- Multi-bit Blum–Goldwasser stream encryption and decryption round-trip for `N = 21 = 3 * 7`. -/
+/-- Multi-bit Goldreich–Levin Blum–Goldwasser stream encryption and decryption round-trip for
+`N = 21 = 3 * 7`. -/
 example :
     let mask := [true, false, true, false, true]
     let m := [true, false, true, true]
@@ -81,7 +82,7 @@ example :
     decryptNat 3 7 mask res.1 res.2 = [] := by
   decide
 
-/-- Multi-bit Blum–Goldwasser stream round-trip for `N = 77 = 7 * 11`. -/
+/-- Multi-bit Goldreich–Levin Blum–Goldwasser stream round-trip for `N = 77 = 7 * 11`. -/
 example :
     let mask := [true, true, false, true, false, false, true]
     let m := [false, true, true]
