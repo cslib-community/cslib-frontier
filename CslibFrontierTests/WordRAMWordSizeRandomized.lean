@@ -7,7 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
+import CslibFrontier.Init
 import CslibFrontier.Computability.WordRAM.WordSize.Compile
 import CslibFrontier.Computability.WordRAM.WordSize.Oversample
 import CslibFrontier.Computability.WordRAM.WordSize.Randomized
@@ -471,8 +471,9 @@ example (out : Fin (randBidirRegs 2 2 1)) :
     (by omega) (by decide) (by decide)
   obtain ⟨μ, hμ, -⟩ := compileCodeRand_execRCodeDist (by omega) (by omega)
     (by decide) htb hrel h
-  have hprog := compileCodeRand_program (by omega) (by omega) (by decide) out htb hrel h
-  exact ⟨⟨μ, _, hμ⟩, hprog.2.1, hprog.2.2.2.1⟩
+  obtain ⟨-, hhalt, -, hfr, -, -, -⟩ :=
+    compileCodeRand_program (by omega) (by omega) (by decide) out htb hrel h
+  exact ⟨⟨μ, _, hμ⟩, hhalt, hfr⟩
 
 example (out : Fin (randBidirRegs 2 2 0)) (y : Data 2) :
     let c := constRandCode false 2
@@ -487,7 +488,9 @@ example (out : Fin (randBidirRegs 2 2 0)) (y : Data 2) :
     (by decide) (by decide)
   have hrel := zero_bidirRel (r := 2) (C := 2) (a := 0) (base := 1) (S := 2) (w₁ := 5) (w₂ := 3)
     (by omega) (by decide) (by decide)
-  exact (compileCodeRand_program (by omega) (by omega) (by decide) out htb hrel h).2.2.2.2.2.2 y
+  obtain ⟨-, -, -, -, -, -, hfib⟩ :=
+    compileCodeRand_program (by omega) (by omega) (by decide) out htb hrel h
+  exact hfib y
 
 example :
     let c := constRandCode true 2
@@ -649,9 +652,9 @@ example (out : Fin (rRandBidirRegs 1 2 2)) :
         (rBidirHaltedFiber 1 2 2 1 5 3 (fun _ => 0) y)) = μ y := by
   obtain ⟨htb, hrel⟩ := zero_rBidir (r := 1) (C := 2) (a := 2) (base := 1) (w₁ := 5) (w₂ := 3)
     (by omega) (by decide) (by decide)
-  have h := compileRCodeRand_program (hw₂ := by omega) (hC := by omega)
+  obtain ⟨hff, hpeak, hhalt, -, hfib⟩ := compileRCodeRand_program (hw₂ := by omega) (hC := by omega)
     (hfitEnd := by decide) out htb hrel (exec_growRandShrink false (by omega))
-  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2⟩
+  exact ⟨hff, hpeak, hhalt, hfib⟩
 
 example (out : Fin (rRandBidirRegs 1 1 1)) :
     let tgt := initRBidir 1 1 1 1 3
@@ -661,8 +664,8 @@ example (out : Fin (rRandBidirRegs 1 1 1)) :
       AlmostSurelyHaltsDemonic 4 p ⟨0, tgt⟩ := by
   obtain ⟨htb, hrel⟩ := zero_rBidir (r := 1) (C := 1) (a := 1) (base := 1) (w₁ := 3) (w₂ := 4)
     (by omega) (by decide) (by decide)
-  have h := compileRCodeRand_program (hw₂ := by omega) (hC := by omega)
+  obtain ⟨hff, hpeak, hhalt, -, -⟩ := compileRCodeRand_program (hw₂ := by omega) (hC := by omega)
     (hfitEnd := by decide) out htb hrel (exec_growRandShrink true le_rfl)
-  exact ⟨h.1, h.2.1, h.2.2.1⟩
+  exact ⟨hff, hpeak, hhalt⟩
 
 end CslibFrontierTests.WordRAMWordSizeRandomized

@@ -45,8 +45,9 @@ and startup/IO wrappers built on `CslibFrontier.Computability.WordRAM.WordSize.C
   `compileRCodeMulti`, `compileRCode`): lifts `RDemonicExec` with exact live frontier
   `base + packedWords src.frontier w₁ w₂` and peak frontier `base + packedWords S_peak w₁ w₂`,
   reusing `growWordCode`, `shrinkWordCode`, and `Cslib.WordRAM.Resizable.RCode.IsRandFree`. The
-  `WithRand` hooks, their constructor `@[simp]` equations, and `compileRCodeWithRand_def` remain
-  public for randomized clients that inject custom `RCode.rand` gadgets.
+  `WithRand` hooks, their constructor `@[simp]` equations, `compileRCodeWithRand_def`,
+  `rBidir_lift_regOnly`, and `rBidir_unpackAllRegs_exec` remain public for randomized clients that
+  inject custom `RCode.rand` gadgets.
 * **Startup and I/O wrappers**: fixed source width (`compileBakeWidthCode`, initializes `w₁`;
   caller still supplies `base`), custom width initializers (`compileWithWidthRule`, initializes `w₁`
   via `initW`; caller still supplies `base`), doubling (`compileDoubleCode`, sets `w₁ = 2 * w₂`;
@@ -1998,7 +1999,9 @@ def compileRCode (isExact : Bool) (C : ℕ) {r : ℕ} (c : RCode (wordBasis isEx
     (fun d s => .rand (Fin.castAdd 3 (singleReg r d)) (Fin.castAdd 3 (singleReg r s)))
     (fun _ _ => .rand (rMultiSizeReg r (3 * C)) (rMultiSizeReg r (3 * C))) c
 
-private theorem rBidir_lift_regOnly {r C w₂ Lp T : ℕ} {code : Code .exact (bidirRegs r C)}
+/-- Lift a register-only `ExecWithin` proof on the `bidirRegs r C` slice across `Fin.castAdd 3`
+into `rBidirRegs r C`, preserving word-boundedness and the frontier slot at `bidirRegs r C`. -/
+theorem rBidir_lift_regOnly {r C w₂ Lp T : ℕ} {code : Code .exact (bidirRegs r C)}
     (hreg : IsRegOnlyCode code) {s : RData (rBidirRegs r C)} {d : Data (bidirRegs r C)}
     (hsb : s.Bounded w₂) (hfr : s.frontier ≤ Lp)
     (hex : ExecWithin w₂ code (s.toData.comap (Fin.castAdd 3)) d T)
@@ -2013,6 +2016,34 @@ private theorem rBidir_lift_regOnly {r C w₂ Lp T : ℕ} {code : Code .exact (b
     rdata_bounded_extend_data (Fin.castAdd_injective _ _) hdb hsb fun a ha =>
       (congrFun hdm a).trans (hsb.zero_above ha),
     RData.extend_regs_of_forall_ne _ _ _ fun k hk => by fin_index⟩
+
+/-- Unpack multi-word source registers in `rBidirRegs r C` into the single-word layout via
+`unpackAllRegsCode` when `w₁ ≤ w₂`, returning a lifted `RDemonicExec` step preserving memory and
+word-boundedness and establishing `RSingleRel`. -/
+theorem rBidir_unpackAllRegs_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w₂) (hle : w₁ ≤ w₂)
+    {src : RData r} {t : RData (rBidirRegs r C)} (htb : t.Bounded w₂) (hfr : t.frontier ≤ Lp)
+    (hrel : RMultiRel r (3 * C) base w₁ w₂ src (t.comap (rBidirMultiMap r C))) :
+    ∃ u : RData (rBidirRegs r C),
+      RDemonicExec w₂ Lp ((RCode.ofCode (unpackAllRegsCode r (3 * C))).rename (Fin.castAdd 3)) t
+        (r * (10 * (3 * C) + 17)) (· = u) ∧
+      u.Bounded w₂ ∧ u.mem = t.mem ∧
+      RSingleRel r base w₁ w₂ src (u.comap (rBidirSingleMap r C)) := by
+  have hdm1 : (t.comap (rBidirMultiMap r C)).toData.comap (Fin.castAdd 1) =
+      (t.comap (Fin.castAdd 3)).toData.comap (Fin.castAdd r) :=
+    Data.ext (funext fun k => congrArg t.regs (Fin.ext (by simp [rBidirMultiMap, k.isLt]))) rfl
+  obtain ⟨up, hup, hupb, hupm, huprel⟩ :=
+    unpackAllRegsCode_exec hw₂ hle (htb.1.comap (Fin.castAdd 3)) (hdm1 ▸ hrel.data_rel)
+  obtain ⟨hrup, hub, husz⟩ := rBidir_lift_regOnly (unpackAllRegsCode_isRegOnlyCode r (3 * C)) htb
+    hfr hup hupb hupm
+  set u := RData.extend (Fin.castAdd 3) ⟨up.regs, up.mem, t.frontier⟩ t
+  have hsu_data : (u.comap (rBidirSingleMap r C)).toData.comap (Fin.castAdd 3) =
+      up.comap (bidirSingleMap r C) :=
+    Data.ext (funext fun k => (congrArg u.regs (Fin.ext (by simp [rBidirSingleMap, k.isLt]))).trans
+      (RData.extend_regs_apply (Fin.castAdd_injective (bidirRegs r C) 3) _ _ _)) rfl
+  exact ⟨u, hrup, hub, hupm, hrel.src_bounded, hub.comap _, hsu_data ▸ huprel, hrel.frontier_eq,
+    (congrArg u.regs (Fin.ext (by dsimp [rBidirSingleMap, rSingleSizeReg]; simp))).trans <|
+      husz.trans <| (congrArg t.regs (Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg]))).symm.trans
+        hrel.size_eq⟩
 
 /-- Bidirectional demonic frontier-bounded simulation of `compileRCodeWithRand` across both
 `w₁ ≤ w₂` and `w₂ < w₁ ≤ C * w₂`. -/
@@ -2072,23 +2103,7 @@ theorem compileRCodeWithRand_exec {isExact : Bool} {C r base S_peak w₁ w₂ T 
   rw [compileRCodeWithRand_def]
   by_cases hle : w₁ ≤ w₂
   · rw [ite_eq_left hle]
-    have hdm1 : (t1.comap (rBidirMultiMap r C)).toData.comap (Fin.castAdd 1) =
-        (t1.comap (Fin.castAdd 3)).toData.comap (Fin.castAdd r) :=
-      Data.ext (funext fun k => congrArg t1.regs (Fin.ext (by simp [rBidirMultiMap, k.isLt]))) rfl
-    obtain ⟨up, hup, hupb, hupm, huprel⟩ :=
-      unpackAllRegsCode_exec hw₂ hle (ht1b.1.comap (Fin.castAdd 3)) (hdm1 ▸ hrel1.data_rel)
-    obtain ⟨hrup, hub, husz⟩ := rBidir_lift_regOnly (unpackAllRegsCode_isRegOnlyCode r d) ht1b hfr0
-      hup hupb hupm
-    set u := RData.extend (Fin.castAdd 3) ⟨up.regs, up.mem, t1.frontier⟩ t1
-    have hsu_data : (u.comap (rBidirSingleMap r C)).toData.comap (Fin.castAdd 3) =
-        up.comap (bidirSingleMap r C) :=
-      Data.ext (funext fun k =>
-        (congrArg u.regs (Fin.ext (by simp [rBidirSingleMap, k.isLt]))).trans (hext_cast _ _ _)) rfl
-    have hsu_rel : RSingleRel r base w₁ w₂ src (u.comap (rBidirSingleMap r C)) :=
-      ⟨hrel.src_bounded, hub.comap _, hsu_data ▸ huprel, hrel.frontier_eq,
-        by change u.regs (rBidirSingleMap r C (rSingleSizeReg r)) = src.frontier
-           rw [hszIdx, husz, ← hszIdxM]
-           exact hrel1.size_eq⟩
+    obtain ⟨u, hrup, hub, hupm, hsu_rel⟩ := rBidir_unpackAllRegs_exec hw₂ hle ht1b hfr0 hrel1
     have hsim := (compileRCodeSingleWithRand_exec randSingle (by omega) hle hfitEnd (hrS hle)
       hsu_rel (rdemonic_post_frontier_le h)).rename (rBidirSingleMap_injective r C)
     refine (h1.seq_eq (RDemonicExec.branch_neg
