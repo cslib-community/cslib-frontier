@@ -163,20 +163,6 @@ jobs:
       - name: "Projection chain report"
         if: github.event_name != 'pull_request'
         run: python3 -B scripts/check_projection_chains.py --report
-      # Orphaned `private` declarations (under `CslibFrontier/`) and unused single-tactic imports
-      # (`import Mathlib.Tactic.*`) newly introduced or orphaned by a pull request's edits.
-      # Pre-existing dead code in touched files is noted without failing; merge groups and pushes
-      # skip the step so already-approved queued PRs are not ejected. Sources only: no Lean.
-      - name: "Dead code (changed files)"
-        if: github.event_name == 'pull_request'
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_dead_code.py --base "$BASE"
       # New named assumptions must verify their source locators before landing rather than adding
       # `"locator not verified"` debt to `scripts/hardness_assumptions_baseline.json` or
       # `manual/programs-crypto-and-probability/assumptions.md`. Sources only: no Lean.
@@ -682,6 +668,39 @@ jobs:
             record_incomplete "$(printf '\n**Incomplete advisory check:** `frontier_lint.py tactics` exited with status %s.\n' "$lint_status")"
             exit "$lint_status"
           fi
+      # Advisory only: Lean-native scan for unused plain private imports and unused or proof-only
+      # `public import`s of pure-lemma `CslibFrontier.*` modules on changed files, appended to
+      # `lean-advisory-notices` right before upload. See scripts/frontier_lint.py and
+      # scripts/FrontierLint.lean.
+      - name: "Unused private and pure-lemma imports (advisory)"
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          SUMMARY_COPY="$RUNNER_TEMP/lean-advisory-notices.md"
+          record_incomplete() {
+            printf '%s\n' "$1" >> "$SUMMARY_COPY"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            printf '%s\n' "$1"
+          }
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          fetch_status=0
+          git fetch --no-tags --depth=1 origin "$BASE" || fetch_status=$?
+          if [ "$fetch_status" -ne 0 ]; then
+            record_incomplete "$(printf '\n### Unused private and pure-lemma imports (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); unused-import scan did not run.\n' "$BASE" "$fetch_status")"
+            exit "$fetch_status"
+          fi
+          lint_status=0
+          python3 -B scripts/frontier_lint.py dead-code --pure-imports --base "$BASE" --github --summary-file "$SUMMARY_COPY" || lint_status=$?
+          if [ "$lint_status" -ne 0 ]; then
+            record_incomplete "$(printf '\n**Incomplete advisory check:** `frontier_lint.py dead-code --pure-imports` exited with status %s.\n' "$lint_status")"
+            exit "$lint_status"
+          fi
       - name: Upload early Lean advisory notices
         if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -795,6 +814,23 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check
+      # Orphaned `private` declarations (under `CslibFrontier/` and `private def`/`abbrev`
+      # helpers in tests), unused tracked plain-private tactic imports, and exact or same-phase
+      # subsumed duplicate imports newly introduced or orphaned by a pull request's edits
+      # (checked against compiled `.olean`/`.ilean` outputs in `scripts/FrontierLint.lean`).
+      # Pre-existing dead code in touched files (or `scripts/dead_code_baseline.json`, which may
+      # only shrink) is noted without failing; merge groups and pushes skip the step so
+      # already-approved queued PRs are not ejected.
+      - name: "Dead code (changed files)"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/frontier_lint.py dead-code --base "$BASE"
       - name: "lake exe mk_all --check"
         run: |
           set -e
@@ -1177,16 +1213,3 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
-      # Advisory only: plain private `import CslibFrontier.<M>` lines whose target is a strictly
-      # pure-lemma, zero-attribute leaf `module` with no referenced lemma names and covered public
-      # imports/namespaces. Source-only and always exits 0 (never blocks `ci-checks`).
-      - name: "Unused pure-lemma imports (advisory)"
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_dead_code.py --pure-imports --base "$BASE" --github

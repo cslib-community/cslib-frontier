@@ -6151,6 +6151,7 @@ register_result "cgks-pir-general-covering" where
         (pp. 9–10 of the April 21, 1998 journal version)" }
   ]
   theorems := [
+    Cslib.Crypto.Protocols.PIR.answer_cube_eq_sum_sliceCubeQuery,
     Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.isCorrect_indexedScheme,
     Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.isPrivate_indexedScheme,
     Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.indexedCommunication_indexedScheme_eq,
@@ -6161,7 +6162,6 @@ register_result "cgks-pir-general-covering" where
     Cslib.Crypto.Protocols.PIR.isPrivate_radiusCoverScheme,
     Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_le,
     Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_two,
-    Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_two_sq,
     Cslib.Crypto.Protocols.PIR.hasScheme_two_radius_two_of_le_pow_five
   ]
   scope := "Removes the balancedness hypothesis k * (m + 1) = 2^d from CGKS §3.3 Theorem 1 via \
@@ -6169,13 +6169,13 @@ register_result "cgks-pir-general-covering" where
     (0 < |D|, made explicit because d - 1 truncates at d = 0 in ℕ and duplicate codewords would \
     violate |S| ≤ 2^d) gives k + (2^d + (d - 1) * k) * ℓ bits for n ≤ ℓ^d, instantiated on the \
     unbalanced optimal 7-word cover of {0, 1}^5 (60 * ℓ + 7 bits, matching Figure 1's 60 n^(1/5) \
-    asymptotic term plus k). For general radius-r covers, radiusCoverScheme achieves \
-    k * (d * ℓ + ∑_{j ≤ r} C(d, j) * ℓ^j) bits in uniform PIR.Scheme, specializing at r = 2 to \
-    k * (2 d ℓ + C(d, 2) ℓ² + 1) (CGKS p. 10's displayed leading expression k d ℓ + k C(d, 2) ℓ² \
-    plus the k * (d ℓ + 1) distance-0/1 answer bits; the literal k d ℓ + k C(d, 2) ℓ² bound \
-    without lower-order answer terms is not proved) and the coarser polynomial upper bound \
-    k * d * ℓ + k * d² * ℓ² (when 2 ≤ d and 1 ≤ ℓ). Server and user runtime (Remark on p. 10) is \
-    not modeled."
+    asymptotic term plus k). For general radius-r covers with r ≤ |D|, slice decomposition \
+    (answer_cube_eq_sum_sliceCubeQuery) lets each server reply only with exact-size-r slice \
+    parities (RadiusSliceQuery), achieving k * (d * ℓ + C(d, r) * ℓ^r) bits in uniform PIR.Scheme \
+    without lower-order distance-(< r) answer bits; at r = 2 this yields CGKS p. 10's literal \
+    k * d * ℓ + k * C(d, 2) * ℓ² bound for every 0 < |D| (handling |D| = 1 via full-database \
+    download; sharp at |D| = 0) and 20 * ℓ² + 10 * ℓ bits on {00000, 11111}. Server and user \
+    runtime (Remark on p. 10) is not modeled."
 
 register_result "cgks-pir-interactive-lower-bound" where
   title := "Chor–Goldreich–Kushilevitz–Sudan: interactive single-server PIR and block lower bounds"
