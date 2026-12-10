@@ -177,21 +177,8 @@ private lemma muToVec_eq_sum_rayRank1 (μ : Finset (Fin 4) → ℝ) :
 private lemma muToVec_mem_of_nonneg {μ : Finset (Fin 4) → ℝ} (hnn : ∀ A, 0 ≤ μ A) :
     muToVec μ ∈ SubspaceRankCone 4 := by
   rw [muToVec_eq_sum_rayRank1]
-  have hsum : ∀ T : Finset (Finset (Fin 4)),
-      (fun S => ∑ A ∈ T, μ A * rayRank1 A S) ∈ SubspaceRankCone 4 := by
-    intro T
-    induction T using Finset.induction_on with
-    | empty =>
-        simp only [Finset.sum_empty]
-        exact IsSubspaceRankCone.zero
-    | insert a s ha ih =>
-        have heq : (fun S => ∑ A ∈ insert a s, μ A * rayRank1 A S) =
-            μ a • rayRank1 a + fun S => ∑ A ∈ s, μ A * rayRank1 A S := by
-          funext S
-          simp [Finset.sum_insert ha]
-        rw [heq]
-        exact IsSubspaceRankCone.add (IsSubspaceRankCone.smul (hnn a) (rayRank1_mem a)) ih
-  exact hsum Finset.univ
+  exact subspaceRankCone_sum_mem Finset.univ fun A _ =>
+    IsSubspaceRankCone.smul (hnn A) (rayRank1_mem A)
 
 private lemma finset_fin4_cases (A : Finset (Fin 4)) :
     A = ∅ ∨ A = {0} ∨ A = {1} ∨ A = {2} ∨ A = {3} ∨
