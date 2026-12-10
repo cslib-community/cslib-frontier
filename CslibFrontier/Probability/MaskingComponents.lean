@@ -96,7 +96,7 @@ law `P`; given them, component `i` leaks with density `f i (w i)`, independently
   ∑ u, π i u * f i u y
 
 /-- The subsets of at least two components. -/
-@[expose] def pairsUp (ι : Type*) [Fintype ι] [DecidableEq ι] : Finset (Finset ι) :=
+@[expose] def pairsUp (ι : Type*) [Fintype ι] : Finset (Finset ι) :=
   univ.powerset.filter fun T => 2 ≤ T.card
 
 variable {P P' : (∀ i, U i) → ℝ} {π : ∀ i, U i → ℝ}
