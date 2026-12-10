@@ -50,11 +50,14 @@ in inessential ways:
 * `Cslib.Communication.DagProtocol.Solves`: a dag-like protocol solves a relation.
 * `Cslib.Communication.DagProtocol.depth`: the communication complexity of a dag-like protocol.
 * `Cslib.Communication.DagProtocol.run`: the answer at the end of the walk from the source.
+* `Cslib.Communication.DagProtocol.swap`: the protocol with the players exchanged.
 
 ## Main results
 
 * `Cslib.Communication.DagProtocol.Solves.exists_run_eq`: a dag-like protocol solving `R` on
   `A × B` answers every pair of inputs from `A × B` with a related answer.
+* `Cslib.Communication.DagProtocol.Solves.swap`: exchanging the players of a protocol solving `R`
+  gives one solving `R` with its arguments exchanged.
 
 ## References
 
@@ -145,6 +148,21 @@ inconsistent inner node. -/
 def run (x : X) (y : Y) : Option O :=
   P.runFrom x y P.root
 
+/-- The dag-like protocol with the players exchanged: Alice's messages become Bob's and Bob's
+become Alice's at every inner node, so the protocol runs with the inputs in the other order. -/
+def swap : DagProtocol Y X O k where
+  step j := (P.step j).swap
+  root := P.root
+
+@[simp] theorem depth_swap : P.swap.depth = P.depth := by
+  simp [depth, swap]
+
+/-- A node is consistent with the inputs of the exchanged protocol exactly when it is consistent
+with the inputs of the original, for the relation with its arguments exchanged. -/
+private theorem consistent_swap (R : X → Y → O → Prop) (s : Fin k ⊕ O) (x : X) (y : Y) :
+    P.swap.Consistent (fun y x o => R x y o) s y x ↔ P.Consistent R s x y := by
+  cases s <;> simp [swap]
+
 variable {P} {R : X → Y → O → Prop} {A : Set X} {B : Set Y}
 
 /-- From a consistent node, the walk of a protocol solving `R` ends at a related answer. -/
@@ -168,6 +186,13 @@ theorem Solves.mono (hP : P.Solves R A B) {A' : Set X} {B' : Set Y} (hA : A' ⊆
     P.Solves R A' B' :=
   ⟨fun x hx y hy => hP.1 x (hA hx) y (hB hy),
     fun j x hx y hy => hP.2 j x (hA hx) y (hB hy)⟩
+
+/-- Exchanging the players of a protocol solving `R` on `A × B` gives a protocol solving the
+relation with its arguments exchanged on `B × A`. -/
+theorem Solves.swap (hP : P.Solves R A B) : P.swap.Solves (fun y x o => R x y o) B A :=
+  ⟨fun y hy x hx => (P.consistent_swap R P.root x y).2 (hP.1 x hx y hy),
+    fun j y hy x hx s hs => (P.consistent_swap R (node j s) x y).2
+      (hP.2 j x hx y hy s (by simpa [DagProtocol.swap] using hs))⟩
 
 end DagProtocol
 

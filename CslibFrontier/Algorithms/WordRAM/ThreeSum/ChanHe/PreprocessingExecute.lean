@@ -9,17 +9,15 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingEntries
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingWidth
-import all CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLoop
-import all CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingSetup
+import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLoop
+import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingSetup
+import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Frame
 
 /-!
 # Composing every computed native preprocessing root
 
 Starting from the complete frontend's actual output, the native program computes its shared
 prime table and reservations, then executes every actual descriptor and recursion tree.
-
-The stage contracts of `PreprocessingSetup` and the forest invariant of `PreprocessingLoop` are
-private to those proof-only companions; this module reads them through `import all`.
 
 ## Main results
 

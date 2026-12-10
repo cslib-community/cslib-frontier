@@ -14,13 +14,15 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledge
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.CorruptProver
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.HonestProver
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Steps
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Language-Membership UC Zero-Knowledge from Sigma Protocols
@@ -85,7 +87,9 @@ In the ideal world, `sigmaZKSim` emulates `fcomVal 1 E` internally:
   protocol with uniform challenges (advantage bound at most the uniform atom
   `(Fintype.card E : ℝ≥0)⁻¹`).
 * `Cslib.Crypto.Protocols.UC.listRepetition`,
+  `Cslib.Crypto.Protocols.UC.listRepetitionSim`,
   `Cslib.Crypto.Protocols.UC.listRepetitionParams`,
+  `Cslib.Crypto.Protocols.UC.sigmaZKSecurity_listRepetition`,
   `Cslib.Crypto.Protocols.UC.realizes_sigmaZK_listRepetition`, and
   `Cslib.Crypto.Protocols.UC.eval_exec_sigmaZKHonestEnv_listRepetition`: `(κ + 1)`-fold parallel
   repetition over fixed `List` carrier types amplifying any single Sigma protocol with
@@ -122,19 +126,10 @@ private theorem eval_replicate_apply_le {α : Type} {p : ProbComp α} {c : ℝ�
     | nil =>
       simp [ProbComp.eval_map, PMF.bind_apply, PMF.map_apply]
     | cons a₀ rest₀ =>
-      simp only [ProbComp.eval_map, PMF.bind_apply, PMF.map_apply]
-      rw [tsum_eq_single a₀]
-      · rw [tsum_eq_single rest₀]
-        · simp only [↓reduceIte, pow_succ']
-          exact mul_le_mul' (hc a₀) (eval_replicate_apply_le hc k rest₀)
-        · intro rest hne
-          have : a₀ :: rest₀ ≠ a₀ :: rest := by
-            intro h; injection h with _ h2; exact hne h2.symm
-          simp [this]
-      · intro a hne
-        have : ∀ rest, a₀ :: rest₀ ≠ a :: rest := by
-          intro rest h; injection h with h1 _; exact hne h1.symm
-        simp [this]
+      simp only [ProbComp.eval_map]
+      rw [Cslib.Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => List.cons.inj h,
+        pow_succ']
+      exact mul_le_mul' (hc a₀) (eval_replicate_apply_le hc k rest₀)
 
 private def extractZip {W X T E Z : Type} [DecidableEq E]
     (extract : X → T → E → Z → E → Z → W) (x : X) (w₀ : W) :
@@ -204,8 +199,7 @@ theorem realizes_sigmaZK [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
     (hSim : ∀ κ x e, (simComp κ x e).IsQueryBounded (pSim.eval κ))
     (hδ : Negligible δ) (hα : Negligible α) :
     Realizes (sigmaZKProtocol cfg) (fzkMembership cfg.rel) :=
-  (realizesWithin_sigmaZK cfg hsec hCh hSim).emulates fun _ _ =>
-    negligible_of_le (hδ.add hα) fun _κ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
+  (realizesWithin_sigmaZK cfg hsec hCh hSim).emulates fun _ _ => by negligible
 
 /-! ### Honest-Run Completeness -/
 
@@ -253,7 +247,7 @@ theorem eval_exec_sigmaZKHonestEnv [DecidableRel cfg.rel] [DecidableEq X] [Decid
       PMF.pure true := by
   rw [SigmaZKInternal.exec_real_eq_runWith]
   simp only [sigmaZKHonestEnv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, SigmaZKInternal.realStep,
+    ProbOracleComp.runWith_pure, SigmaZKInternal.realStep, SigmaZKInternal.realStepOf,
     SigmaZKInternal.ensureProverCommitPMF, SigmaZKInternal.ensureProverRespVal,
     ValComState.stepRouted, ValComState.stepInput, ValComState.stepBackdoor, ValComState.applyOpen,
     ValComState.applyDeliverCommit, ValComState.applyDeliverOpen, ValComState.receiverView,
@@ -286,6 +280,28 @@ uniform challenges over `[Fintype E] [Nonempty E]`. -/
   sampleCommit := fun _ => sampleCommit
   sampleChallenge := fun _ => ProbComp.uniform E
 
+/-- Packages `SigmaZKSecurity` for the fixed uniform-challenge `constParams R P sampleCommit`
+with zero simulation error and single-challenge atom `(Fintype.card E : ℝ≥0)⁻¹`. -/
+theorem sigmaZKSecurity_const {W X T E Z : Type} [Fintype E] [Nonempty E]
+    {R : W → X → Prop} (P : SigmaProtocol W X T E Z)
+    (sampleCommit : W → X → ProbComp (T × P.State))
+    (simComp : X → E → ProbComp (T × Z))
+    (hcom : P.CommitRealizedBy sampleCommit)
+    {extract : X → T → E → Z → E → Z → W} (hsound : P.SpecialSoundness R extract)
+    {simulate : X → E → PMF (T × Z)} (hhvzk : P.SpecialHVZK R simulate)
+    (hsim : ∀ x e, (simComp x e).eval = simulate x e) :
+    SigmaZKSecurity (constParams R P sampleCommit) (fun _ => simComp)
+      (fun _ => 0) (fun _ => (Fintype.card E : ℝ≥0)⁻¹) where
+  commit_realized := fun _ => hcom
+  sound := fun _ => ⟨extract, hsound⟩
+  hvzk := fun _ w x hR e => by
+    rw [constParams, hsim x e, hhvzk.transcript_eq w x hR e]
+    exact CloseTo.refl _
+  challenge_atom := fun _ e => by
+    rw [constParams, ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply]
+    have hne : (Fintype.card E : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    rw [ENNReal.coe_inv hne, ENNReal.coe_natCast]
+
 /-- Concrete UC realization of `fzkMembership R` for any fixed 2-special-sound,
 perfect-special-HVZK Sigma protocol `P` with uniform challenges over `E`: achieves `RealizesWithin`
 with distinguishing advantage at most the uniform challenge atom `(Fintype.card E : ℝ≥0)⁻¹`. -/
@@ -302,16 +318,7 @@ theorem realizesWithin_sigmaZK_const {W X T E Z : Type} [Fintype E] [Nonempty E]
     RealizesWithin (sigmaZKProtocol (constParams R P sampleCommit)) (fzkMembership R)
       (compSimPoly (1 + Polynomial.C bSim + 2))
       (fun _ _ _ => (Fintype.card E : ℝ≥0)⁻¹) := by
-  have hsec : SigmaZKSecurity (constParams R P sampleCommit) (fun _ => simComp)
-      (fun _ => 0) (fun _ => (Fintype.card E : ℝ≥0)⁻¹) := {
-    commit_realized := fun _ => hcom
-    sound := fun _ => ⟨extract, hsound⟩
-    hvzk := fun _ w x hR e => by
-      rw [constParams, hsim x e, hhvzk.transcript_eq w x hR e]; exact CloseTo.refl _
-    challenge_atom := fun _ e => by
-      rw [constParams, ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply]
-      have hne : (Fintype.card E : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-      rw [ENNReal.coe_inv hne, ENNReal.coe_natCast] }
+  have hsec := sigmaZKSecurity_const P sampleCommit simComp hcom hsound hhvzk hsim
   have h := realizesWithin_sigmaZK (constParams R P sampleCommit) hsec (pCh := 1)
     (pSim := Polynomial.C bSim)
     (fun _ => by simpa [constParams] using ProbComp.isQueryBounded_uniform E)
@@ -366,18 +373,14 @@ private def listRepetitionCommit {W X T E Z : Type} (P : SigmaProtocol W X T E Z
   let tss ← OracleComp.replicate k (sampleCommit w x)
   return (tss.map Prod.fst, tss.map Prod.snd)
 
-private def listRepetitionSimComp {X T E Z : Type} (e₀ : E)
-    (simComp : X → E → ProbComp (T × Z)) (x : X) :
-    ℕ → List E → ProbComp (List T × List Z)
-  | 0, _ => pure ([], [])
-  | k + 1, [] => do
-    let tz ← simComp x e₀
-    let rest ← listRepetitionSimComp e₀ simComp x k []
-    return (tz.1 :: rest.1, rest.2)
-  | k + 1, e :: es => do
-    let tz ← simComp x e
-    let rest ← listRepetitionSimComp e₀ simComp x k es
-    return (tz.1 :: rest.1, tz.2 :: rest.2)
+/-- `List.mapM`-based `(κ + 1)`-fold parallel-repetition HVZK simulator matching `listRepetition`:
+pads `es` with `e₀` to length `κ + 1`, runs `simComp x` on each entry, and trims responses to
+`es.length` to match `List.zipWith (P.respond w x) sts es`. -/
+@[expose] def listRepetitionSim {X T E Z : Type} (e₀ : E)
+    (simComp : X → E → ProbComp (T × Z)) (κ : ℕ) (x : X) (es : List E) :
+    ProbComp (List T × List Z) := do
+  let tzs ← ((es ++ List.replicate (κ + 1 - es.length) e₀).take (κ + 1)).mapM (simComp x)
+  return (tzs.map Prod.fst, (tzs.take es.length).map Prod.snd)
 
 private theorem listRepetition_commit_realized {W X T E Z : Type} (P : SigmaProtocol W X T E Z)
     {sampleCommit : W → X → ProbComp (T × P.State)} (hcom : P.CommitRealizedBy sampleCommit)
@@ -387,21 +390,17 @@ private theorem listRepetition_commit_realized {W X T E Z : Type} (P : SigmaProt
     ProbComp.eval_replicate_iid, hcom w x, listRepetition, PMF.map, PMF.bind_bind, PMF.pure_bind,
     Function.comp_def]
 
-private theorem listRepetitionSimComp_isQueryBounded {X T E Z : Type} (e₀ : E)
+private theorem listRepetitionSim_isQueryBounded {X T E Z : Type} (e₀ : E)
     {simComp : X → E → ProbComp (T × Z)} {bSim : ℕ}
-    (hsimB : ∀ x e, (simComp x e).IsQueryBounded bSim) (x : X) :
-    ∀ k es, (listRepetitionSimComp e₀ simComp x k es).IsQueryBounded (k * bSim)
-  | 0, _ => by simpa [listRepetitionSimComp] using OracleComp.IsCostBounded.pure ([], []) 0
-  | k + 1, [] => by
-    have ih := listRepetitionSimComp_isQueryBounded e₀ hsimB x k []
-    have hstep := (hsimB x e₀).bind fun tz => ih.bind fun rest =>
-      OracleComp.IsCostBounded.pure (tz.1 :: rest.1, rest.2) 0
-    simpa [listRepetitionSimComp, Nat.succ_mul, Nat.add_comm] using hstep
-  | k + 1, e :: es => by
-    have ih := listRepetitionSimComp_isQueryBounded e₀ hsimB x k es
-    have hstep := (hsimB x e).bind fun tz => ih.bind fun rest =>
-      OracleComp.IsCostBounded.pure (tz.1 :: rest.1, tz.2 :: rest.2) 0
-    simpa [listRepetitionSimComp, Nat.succ_mul, Nat.add_comm] using hstep
+    (hsimB : ∀ x e, (simComp x e).IsQueryBounded bSim) (κ : ℕ) (x : X) (es : List E) :
+    (listRepetitionSim e₀ simComp κ x es).IsQueryBounded ((κ + 1) * bSim) := by
+  have hlen : ((es ++ List.replicate (κ + 1 - es.length) e₀).take (κ + 1)).length = κ + 1 := by
+    simp; omega
+  have hm := OracleComp.IsCostBounded.mapM (fun e _ => hsimB x e)
+    (inputs := (es ++ List.replicate (κ + 1 - es.length) e₀).take (κ + 1))
+  rw [hlen] at hm
+  simpa [listRepetitionSim] using hm.bind fun tzs =>
+    OracleComp.IsCostBounded.pure (tzs.map Prod.fst, (tzs.take es.length).map Prod.snd) 0
 
 private theorem listRepetition_complete_of_length {W X T E Z : Type} {R : W → X → Prop}
     {P : SigmaProtocol W X T E Z} (hcomp : P.Complete R) {k : ℕ} {w : W} {x : X} (hR : R w x)
@@ -485,28 +484,34 @@ private theorem listRepetition_specialSoundness {W X T E Z : Type} [Nonempty W]
 private theorem listRepetition_hvzk {W X T E Z : Type} {R : W → X → Prop}
     {P : SigmaProtocol W X T E Z} (e₀ : E) {simComp : X → E → ProbComp (T × Z)}
     {simulate : X → E → PMF (T × Z)} (hhvzk : P.SpecialHVZK R simulate)
-    (hsim : ∀ x e, (simComp x e).eval = simulate x e)
-    {w : W} {x : X} (hR : R w x) :
+    (hsim : ∀ x e, (simComp x e).eval = simulate x e) {w : W} {x : X} (hR : R w x) :
     ∀ (k : ℕ) (es : List E),
-      (listRepetitionSimComp e₀ simComp x k es).eval = (listRepetition P k).transcript w x es
-  | 0, es => by
-    simp [listRepetitionSimComp, SigmaProtocol.transcript, listRepetition, Probability.PMF.iid]
+      ProbComp.eval (do
+        let tzs ← ((es ++ List.replicate (k - es.length) e₀).take k).mapM (simComp x)
+        return (tzs.map Prod.fst, (tzs.take es.length).map Prod.snd)) =
+      (listRepetition P k).transcript w x es
+  | 0, _ => by
+    simp [SigmaProtocol.transcript, listRepetition, Probability.PMF.iid]
   | k + 1, [] => by
     have ih := listRepetition_hvzk e₀ hhvzk hsim hR k []
-    simp only [listRepetitionSimComp, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [ih, hsim x e₀, hhvzk.transcript_eq w x hR e₀]
-    simp only [SigmaProtocol.transcript, listRepetition, Probability.PMF.iid,
-      PMF.monad_bind_eq_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def,
-      List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, List.map_cons, List.zipWith_nil_right]
-    rfl
+    simp only [List.nil_append, List.length_nil, Nat.sub_zero, List.replicate_succ,
+      List.take_succ_cons, List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_pure] at ih ⊢
+    rw [hsim x e₀, hhvzk.transcript_eq w x hR e₀]
+    simpa only [SigmaProtocol.transcript, listRepetition, Probability.PMF.iid, pmf_norm,
+      List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, List.map_cons, List.zipWith_nil_right,
+      List.take_zero, List.map_nil] using
+      congrArg (fun m => (P.commit w x).bind fun ts =>
+        m.map fun p => (ts.1 :: p.1, ([] : List Z))) ih
   | k + 1, e :: es => by
     have ih := listRepetition_hvzk e₀ hhvzk hsim hR k es
-    simp only [listRepetitionSimComp, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [ih, hsim x e, hhvzk.transcript_eq w x hR e]
-    simp only [SigmaProtocol.transcript, listRepetition, Probability.PMF.iid,
-      PMF.monad_bind_eq_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def,
-      List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, List.map_cons, List.zipWith_cons_cons]
-    rfl
+    simp only [List.cons_append, List.length_cons, Nat.succ_sub_succ_eq_sub,
+      List.take_succ_cons, List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_pure] at ih ⊢
+    rw [hsim x e, hhvzk.transcript_eq w x hR e]
+    simpa only [SigmaProtocol.transcript, listRepetition, Probability.PMF.iid, pmf_norm,
+      List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, List.map_cons, List.zipWith_cons_cons,
+      List.take_succ_cons] using
+      congrArg (fun m => (P.commit w x).bind fun ts =>
+        m.map fun p => (ts.1 :: p.1, P.respond w x ts.2 e :: p.2)) ih
 
 /-- `(κ + 1)`-fold parallel-repetition `SigmaZKParams` family turning any fixed Sigma protocol `P`
 with uniform challenges over `E` into a security-parameter-indexed family over fixed `List` carrier
@@ -521,6 +526,34 @@ types, reusing `OracleComp.replicate`. -/
     let tss ← OracleComp.replicate (κ + 1) (sampleCommit w x)
     return (tss.map Prod.fst, tss.map Prod.snd)
   sampleChallenge := fun κ => OracleComp.replicate (κ + 1) (ProbComp.uniform E)
+
+/-- `SigmaZKSecurity` certificate for `(κ + 1)`-fold parallel repetition
+`listRepetitionParams R P sampleCommit` using the `List.mapM`-based straight-line simulator
+`listRepetitionSim e₀ simComp`: exact `0` HVZK distance and challenge max-atom bound
+`(Fintype.card E : ℝ≥0)⁻¹ ^ (κ + 1)`. -/
+theorem sigmaZKSecurity_listRepetition {W X T E Z : Type} [Nonempty W] [Fintype E] [Nonempty E]
+    {R : W → X → Prop} (P : SigmaProtocol W X T E Z) (e₀ : E)
+    (sampleCommit : W → X → ProbComp (T × P.State))
+    (simComp : X → E → ProbComp (T × Z))
+    (hcom : P.CommitRealizedBy sampleCommit)
+    {extract : X → T → E → Z → E → Z → W} (hsound : P.SpecialSoundness R extract)
+    {simulate : X → E → PMF (T × Z)} (hhvzk : P.SpecialHVZK R simulate)
+    (hsim : ∀ x e, (simComp x e).eval = simulate x e) :
+    SigmaZKSecurity (listRepetitionParams R P sampleCommit) (listRepetitionSim e₀ simComp)
+      (fun _ => 0) (fun κ => (Fintype.card E : ℝ≥0)⁻¹ ^ (κ + 1)) where
+  commit_realized κ := listRepetition_commit_realized P hcom (κ + 1)
+  sound κ := listRepetition_specialSoundness hsound (κ + 1)
+  hvzk κ w x hR es := by
+    rw [listRepetitionParams, listRepetitionSim, listRepetition_hvzk e₀ hhvzk hsim hR (κ + 1) es]
+    exact CloseTo.refl _
+  challenge_atom κ es := by
+    have hne : (Fintype.card E : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    have hatom (e : E) :
+        (ProbComp.uniform E).eval e ≤ (((Fintype.card E : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+      rw [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply, ENNReal.coe_inv hne,
+        ENNReal.coe_natCast]
+    simpa only [listRepetitionParams, ENNReal.coe_pow] using
+      eval_replicate_apply_le hatom (κ + 1) es
 
 /-- Asymptotic UC realization (`Realizes`) of the language-membership functionality
 `fzkMembership R` via `(κ + 1)`-fold parallel repetition of any single fixed 2-special-sound,
@@ -538,45 +571,18 @@ theorem realizes_sigmaZK_listRepetition {W X T E Z : Type} [Nonempty W] [Fintype
     (hsim : ∀ x e, (simComp x e).eval = simulate x e) :
     Realizes (sigmaZKProtocol (listRepetitionParams R P sampleCommit)) (fzkMembership R) := by
   let e₀ : E := Classical.arbitrary E
-  let α : ℕ → ℝ≥0 := fun κ => (Fintype.card E : ℝ≥0)⁻¹ ^ (κ + 1)
-  have hsec : SigmaZKSecurity (listRepetitionParams R P sampleCommit)
-      (fun κ x es => listRepetitionSimComp e₀ simComp x (κ + 1) es) (fun _ => 0) α := {
-    commit_realized := fun κ => listRepetition_commit_realized P hcom (κ + 1)
-    sound := fun κ => listRepetition_specialSoundness hsound (κ + 1)
-    hvzk := fun κ w x hR es => by
-      rw [listRepetitionParams, listRepetition_hvzk e₀ hhvzk hsim hR (κ + 1) es]
-      exact CloseTo.refl _
-    challenge_atom := fun κ es => by
-      have hne : (Fintype.card E : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-      have hatom : ∀ e : E,
-          (ProbComp.uniform E).eval e ≤ (((Fintype.card E : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-        intro e
-        rw [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply, ENNReal.coe_inv hne,
-          ENNReal.coe_natCast]
-      have hrep := eval_replicate_apply_le hatom (κ + 1) es
-      change ProbComp.eval (OracleComp.replicate (κ + 1) (ProbComp.uniform E)) es ≤ (α κ : ℝ≥0∞)
-      simpa only [α, ENNReal.coe_pow] using hrep }
+  have hsec := sigmaZKSecurity_listRepetition P e₀ sampleCommit simComp hcom hsound hhvzk hsim
   have hCh : ∀ κ, ((listRepetitionParams R P sampleCommit).sampleChallenge κ).IsQueryBounded
       ((Polynomial.X + 1).eval κ) := fun κ => by
     simpa [listRepetitionParams, Polynomial.eval_add] using
       isCostBounded_replicate (ProbComp.isQueryBounded_uniform E) (κ + 1)
-  have hSim : ∀ κ x es, (listRepetitionSimComp e₀ simComp x (κ + 1) es).IsQueryBounded
+  have hSim : ∀ κ x es, (listRepetitionSim e₀ simComp κ x es).IsQueryBounded
       (((Polynomial.X + 1) * Polynomial.C bSim).eval κ) := fun κ x es => by
     simpa [Polynomial.eval_mul, Polynomial.eval_add] using
-      listRepetitionSimComp_isQueryBounded e₀ hsimB x (κ + 1) es
-  have hα : Negligible α := by
-    apply negligible_of_le negligible_one_div_two_pow
-    intro κ
-    have hcard_le : (2 : ℝ≥0) ≤ (Fintype.card E : ℝ≥0) := by exact_mod_cast hcard
-    have hinv_le : (Fintype.card E : ℝ≥0)⁻¹ ≤ (2 : ℝ≥0)⁻¹ :=
-      inv_anti₀ (by norm_num) hcard_le
-    have hpow_le : (Fintype.card E : ℝ≥0)⁻¹ ^ (κ + 1) ≤ (2 : ℝ≥0)⁻¹ ^ (κ + 1) :=
-      pow_le_pow_left₀ zero_le hinv_le _
-    have hstep : (2 : ℝ≥0)⁻¹ ^ (κ + 1) ≤ (1 : ℝ≥0) / 2 ^ κ := by
-      rw [pow_succ, one_div, inv_pow]
-      exact mul_le_of_le_one_right zero_le (by norm_num)
-    exact hpow_le.trans hstep
-  exact realizes_sigmaZK (listRepetitionParams R P sampleCommit) hsec hCh hSim negligible_zero hα
+      listRepetitionSim_isQueryBounded e₀ hsimB κ x es
+  exact realizes_sigmaZK (listRepetitionParams R P sampleCommit) hsec hCh hSim negligible_zero
+    ((negligible_geometric
+      (inv_lt_one_of_one_lt₀ (by exact_mod_cast (by omega : 1 < Fintype.card E)))).shift 1)
 
 /-- Honest-run completeness for `listRepetitionParams`, derived from `SigmaProtocol.SpecialHVZK`
 and the challenge length invariant of `OracleComp.replicate`. -/

@@ -6,6 +6,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_timem  # noqa: E402
@@ -58,6 +59,33 @@ class MaskedSyntaxTests(unittest.TestCase):
             check_timem.count_uses("import Cslib.Algorithms.Lean.Query.Basic\n"),
             0,
         )
+
+    def test_raw_string_adjacent_tokens(self) -> None:
+        self.assertEqual(check_timem.count_uses('def a := r#"x"#TimeM\n'), 1)
+        self.assertEqual(check_timem.count_uses('def b := r"x"TimeM\n'), 1)
+        self.assertEqual(check_timem.count_uses('def c := TimeMr"x"\n'), 0)
+
+    def test_prefilter_skips_masking_only_when_no_candidate_token(self) -> None:
+        for clean in (
+            "def f : ℕ := 1\n-- no forbidden token\n",
+            "def RunTimeMeasure := 0\n",
+        ):
+            with self.subTest(clean=clean.strip()):
+                with mock.patch.object(
+                    check_timem, "masks", side_effect=AssertionError("masks should be skipped")
+                ) as patched:
+                    self.assertEqual(check_timem.count_uses(clean), 0)
+                    patched.assert_not_called()
+
+        comment_only = "-- TimeM in comment\ndef f : ℕ := 1\n"
+        with mock.patch.object(check_timem, "masks", wraps=check_timem.masks) as wrapped:
+            self.assertEqual(check_timem.count_uses(comment_only), 0)
+            wrapped.assert_called_once_with(comment_only)
+
+        tick_char = "def c : Char := '✓'\n"
+        with mock.patch.object(check_timem, "masks", wraps=check_timem.masks) as wrapped:
+            self.assertEqual(check_timem.count_uses(tick_char), 0)
+            wrapped.assert_called_once_with(tick_char)
 
 
 class UnconditionalBanTests(unittest.TestCase):

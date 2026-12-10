@@ -42,7 +42,20 @@ signs matter: summing the subsets without signs would give `6 V` and `1 + 6 V`.
 
 namespace CslibFrontierTests.TensorNetworkIncidenceEntry
 
-open Cslib.Circuits.Frontier Cslib.Circuits.Frontier.IncidenceNetwork
+open Cslib.Circuits.Frontier Cslib.Circuits.Frontier.IncidenceNetwork Turing.MultiTapeTM
+
+-- Named descriptors retain the former field order and all framing exactly.
+example (r : RowDesc) : encRowDesc r =
+    encProd encUnary (encProd encUnary (encProd (encList (encList (encList encNat)))
+      (encList encBlock))) (r.P, r.ℓ, r.tests, r.blocks) := rfl
+
+example (c : ColDesc) : encColDesc c =
+    encProd encUnary (encProd (encList encNat) (encList encBlock))
+      (c.P, c.vars, c.blocks) := rfl
+
+example (ctx : RowCtx) : encRowCtx ctx =
+    encProd encUnary (encProd encUnary (encProd (encList (encList (encList encNat))) encIncidences))
+      (ctx.P, ctx.ℓ, ctx.tests, ctx.sel) := rfl
 
 /-- A block of two incidences of test `0`, one selected. -/
 abbrev b₁ : Block := ([(0, 0), (0, 1)], 1)
@@ -60,10 +73,10 @@ example : validIndices [b₁, b₂] [1, 2] = true := by decide
 example : validIndices [b₁, b₂] [1, 3] = false := by decide
 
 -- The column of the variables `0, 1, 2`: the index `1` selects variable `0`.
-example : colEntry (3, [0, 1, 2], [b₁]) [true] = [4] := by decide
+example : colEntry ⟨3, [0, 1, 2], [b₁]⟩ [true] = [4] := by decide
 
 -- An invalid index gives the row entry zero.
-example : rowEntry (2, 1, [[[0]]], [b₂]) [true, true] = [] :=
+example : rowEntry ⟨2, 1, [[[0]]], [b₂]⟩ [true, true] = [] :=
   rowEntry_of_not_valid (by decide)
 
 /-! ### A valid row -/
@@ -75,7 +88,7 @@ abbrev sys : List (List (List ℕ)) := [[[0], [1]], [[2], [2, 3]]]
 abbrev blk : Block := ([(0, 0), (0, 1), (1, 2), (1, 3)], 3)
 
 /-- Their row at precision `4` and truncation order `2`. -/
-abbrev row : RowDesc := (4, 2, sys, [blk])
+abbrev row : RowDesc := ⟨4, 2, sys, [blk]⟩
 
 -- It is the row vertex of the incidence network with one group, on the index wires `0, 1`.
 example : rowVertex 4 2 1 sys [3] 0 = ([0, 1], .inl row) := rfl

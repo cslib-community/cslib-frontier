@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.PPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Reduction
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -20,6 +21,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # UC Realization of Symmetric Authenticated Encryption (`faeFixedLen`)
@@ -55,7 +58,7 @@ encryption from [KatzLindell2020] (§5.2.1, Definition 5.4 and Theorem 5.5) and 
   `encryptThenMAC`, `prfEncryptThenMAC`) encrypts `κ`-bit plaintexts, so `aeProtocol E` targets
   `faeFixedLen`. In corrupted executions (`C.Nonempty`), `AEState.backdoor` filters injected
   `deliverRecv c m?` plaintexts through `m?.filter (fun m => m.length == s.secParam)`, matching
-  `decryptChecked E κ k c` in `aeProtocol E` and `aeSim E`.
+  `E.decryptChecked κ k c` in `aeProtocol E` and `aeSim E`.
 * **Exact corrupted-case equality under key compromise**: `aeProtocol E` models the post-key-
   exchange steady state where `init κ C` draws `k ← E.keyGen κ` and `AENetQ.getKey` exposes
   `some k` iff `C.Nonempty`. For every nonempty static corruption set (`{0}`, `{1}`, `{0, 1}`),
@@ -141,79 +144,15 @@ private theorem closeEval_real_handle (E : SymmetricCipher) (C : Finset (Fin 2))
       (fun s => ProbOracleComp.sample (RealAEState.netStep E κ C nq s)) s)).trans
       ((Machine.closeEval_map _ _).trans (by simp only [StateT.run, Machine.closeEval_sample]; rfl))
 
-private theorem closeEval_ideal_net (C : Finset (Fin 2)) (κ : ℕ)
-    (q : RoutedNetQ 2 AEInput AEBackQ) (s : AEState) :
-    Machine.closeEval ((corruptRouter C (faeFixedLen.toProtocol κ C)).handle (.inr q) s) =
-      match q with
-      | .inl (i, inp) =>
-        if i ∈ C then
-          let r := AEState.input (fun κ m => m.length == κ) i inp s
-          PMF.pure (.inl r.1, r.2)
-        else PMF.pure (.inl none, s)
-      | .inr bq =>
-        let r := AEState.backdoor (fun κ m => m.length == κ) bq s
-        PMF.pure (.inr r.1, r.2) := by
-  rcases q with ⟨i, inp⟩ | bq
-  · by_cases hiC : i ∈ C
-    · simp only [corruptRouter_handle_inr_inl_of_mem C _ hiC, hiC, ↓reduceIte,
-        IdealFunctionality.toProtocol, faeFixedLen, fae]
-      exact (Machine.closeEval_map (fun r => (Sum.inl r.1, r.2))
-        (ProbOracleComp.sample (pure (AEState.input (fun κ m => m.length == κ) i inp s)))).trans
-        (by simp only [Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]; rfl)
-    · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hiC, hiC, ↓reduceIte]; rfl
-  · simp only [corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, faeFixedLen, fae]
-    exact (Machine.closeEval_map (fun r => (Sum.inr r.1, r.2))
-      (ProbOracleComp.sample (pure (AEState.backdoor (fun κ m => m.length == κ) bq s)))).trans
-      (by simp only [Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]; rfl)
-
-private theorem closeEval_execIdeal_handle_inr (E : SymmetricCipher) (C : Finset (Fin 2)) (κ : ℕ)
-    (rq : RoutedNetQ 2 AEInput AENetQ) (ks : List Bool) (fs : AEState) :
-    Machine.closeEval (((execMachine faeFixedLen.toProtocol (aeSim E) κ C).handle
-        (.inr rq)).run (ks, fs)) =
-      (ProbOracleComp.runWith
-        (fun (q : RoutedNetQ 2 AEInput AEBackQ) (t : AEState) =>
-          match q with
-          | .inl (i, inp) =>
-            if i ∈ C then
-              let r := AEState.input (fun κ m => m.length == κ) i inp t
-              PMF.pure (.inl r.1, r.2)
-            else PMF.pure (.inl none, t)
-          | .inr bq =>
-            let r := AEState.backdoor (fun κ m => m.length == κ) bq t
-            PMF.pure (.inr r.1, r.2))
-        (((aeSim E κ C).handle rq).run ks) fs).map fun p => (p.1.1, p.1.2, p.2) := by
-  have h1 := execMachine_handle_inr faeFixedLen.toProtocol (aeSim E) κ C rq
-    ((ks, fs) : (execMachine faeFixedLen.toProtocol (aeSim E) κ C).State)
-  refine (congrArg Machine.closeEval h1).trans
-    ((Machine.closeEval_map _ _).trans (congrArg (PMF.map _)
-      ((closeEval_runFrom_liftNet (corruptRouter C (faeFixedLen.toProtocol κ C)) _ fs).trans ?_)))
-  congr 1; funext q t; exact closeEval_ideal_net C κ q t
-
 /-! ### Corrupted cases (`C.Nonempty`): exact `PMF` equality -/
 
 private def corruptInv (E : SymmetricCipher) (κ : ℕ) (s : RealAEState) : Prop :=
   s.key.length ≤ keyLenBound E κ ∧ ∀ m, s.pending0 = some m → m.length = κ
 private def corruptAEState (E : SymmetricCipher) (κ : ℕ) (s : RealAEState) : AEState :=
   { secParam := κ, anyCorrupt := true, pending0 := s.pending0,
-    ready1 := s.ready1.map fun c => .plaintext (decryptChecked E κ s.key c), table := [] }
+    ready1 := s.ready1.map fun c => .plaintext (E.decryptChecked κ s.key c), table := [] }
 private def corruptRep (E : SymmetricCipher) (C : Finset (Fin 2)) (κ : ℕ) (s : RealAEState) :
     (execMachine faeFixedLen.toProtocol (aeSim E) κ C).State := (s.key, corruptAEState E κ s)
-
-private theorem decryptChecked_filter_length (E : SymmetricCipher) (κ : ℕ) (k c : List Bool) :
-    (decryptChecked E κ k c).filter (fun m => m.length == κ) = decryptChecked E κ k c := by
-  unfold decryptChecked; cases E.decrypt κ k c with
-  | none => rfl
-  | some m => by_cases h : (m.length == κ) = true <;> simp [Option.filter, h]
-
-private theorem decryptChecked_length_eq (E : SymmetricCipher) (κ : ℕ) (k c m : List Bool)
-    (hm : decryptChecked E κ k c = some m) : m.length = κ := by
-  unfold decryptChecked at hm; cases hd : E.decrypt κ k c with
-  | none => simp only [hd, Option.filter_none, reduceCtorEq] at hm
-  | some m' =>
-    simp only [hd, Option.filter_some, beq_iff_eq] at hm
-    by_cases hlen : m'.length = κ
-    · simp only [hlen, ↓reduceIte, Option.some.injEq] at hm; exact hm ▸ hlen
-    · simp only [hlen, ↓reduceIte, reduceCtorEq] at hm
 
 private theorem corruptInv_partyStep (E : SymmetricCipher) (κ : ℕ) (i : Fin 2) (inp : AEInput)
     (s : RealAEState) (hs : corruptInv E κ s) :
@@ -257,36 +196,40 @@ private theorem corruptStep (E : SymmetricCipher) {C : Finset (Fin 2)} (hC : C.N
         fun y => (PMF.pure (corruptRep E C κ y.2)).map fun s₁ => (y.1, s₁) := by
   rw [PMF.pure_bind]; simp only [PMF.pure_map]; rw [closeEval_real_handle]
   rcases q with ⟨i, inp⟩ | q
-  · by_cases hiC : i ∈ C
-    · rw [execMachine_handle_inl_of_mem _ _ _ _ hiC]
-      simp only [hiC, ↓reduceIte, StateT.run_pure, Machine.closeEval_pure, PMF.pure_bind]
+  · erw [closeEval_execMachine_ideal_inl]
+    by_cases hiC : i ∈ C
+    · simp only [hiC, ↓reduceIte, PMF.pure_bind]
+      rfl
     · obtain ⟨hstep, hkey⟩ := partyStep_corruptRep E κ i inp s
-      simp only [hiC, ↓reduceIte]
-      rw [execMachine_handle_inl_of_notMem _ _ _ _ hiC]
-      simp only [corruptRep, IdealFunctionality.toProtocol, faeFixedLen, fae, StateT.run]
-      rw [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map,
-        hstep, ← hkey]
+      simp only [hiC, ↓reduceIte, corruptRep, faeFixedLen, fae, StateT.run, ProbComp.eval_pure,
+        PMF.pure_map, hstep, ← hkey]
       exact (PMF.pure_bind (RealAEState.partyStep E κ i inp s)
         (fun y => PMF.pure (y.1, corruptRep E C κ y.2))).symm
-  · refine (closeEval_execIdeal_handle_inr E C κ q s.key (corruptAEState E κ s)).trans ?_
+  · refine (closeEval_execMachine_ideal_inr faeFixedLen (aeSim E) κ C q s.key
+        (corruptAEState E κ s)).trans ?_
     rcases q with ⟨i, inp⟩ | (⟨⟩ | c | ⟨⟩)
     · by_cases hiC : i ∈ C
       · obtain ⟨hstep, hkey⟩ := partyStep_corruptRep E κ i inp s
-        simp only [aeSim, aeSimOf, StateT.run, runWith_norm, hiC, ↓reduceIte, hstep, pmf_norm]
+        simp only [aeSim, aeSimOf, StateT.run, runWith_norm, idealNetOracle_inl, faeFixedLen, fae,
+          ProbComp.eval_pure, hiC, ↓reduceIte, hstep, pmf_norm]
         rw [← hkey]; rfl
-      · simp only [aeSim, aeSimOf, StateT.run, runWith_norm, hiC, ↓reduceIte, pmf_norm]; rfl
+      · simp only [aeSim, aeSimOf, StateT.run, runWith_norm, idealNetOracle_inl, faeFixedLen, fae,
+          hiC, ↓reduceIte, pmf_norm]; rfl
     · cases hp : s.pending0 with
       | none =>
         simp only [aeSim, aeSimOf, RealAEState.netStep, AEState.backdoor, corruptAEState, hp,
-          StateT.run, Option.map_none, runWith_norm, pmf_norm, corruptRep]; rfl
+          StateT.run, idealNetOracle_inr, faeFixedLen, fae, ProbComp.eval_pure, Option.map_none,
+          runWith_norm, pmf_norm, corruptRep]; rfl
       | some m =>
         have hmlen : (m.length == κ) = true := beq_iff_eq.mpr (hs.2 m hp)
         simp only [aeSim, aeSimOf, RealAEState.netStep, AEState.backdoor, corruptAEState, hp,
-          hmlen, hs.1, StateT.run, ↓reduceIte, Option.map_some, runWith_norm, pmf_norm]; rfl
+          hmlen, hs.1, StateT.run, idealNetOracle_inr, faeFixedLen, fae, ProbComp.eval_pure,
+          ↓reduceIte, Option.map_some, runWith_norm, pmf_norm]; rfl
     · simp only [aeSim, aeSimOf, RealAEState.netStep, AEState.backdoor, corruptAEState, hC,
-        StateT.run, ↓reduceIte, decryptChecked_filter_length, runWith_norm, pmf_norm]; rfl
-    · simp only [aeSim, aeSimOf, RealAEState.netStep, hC, hs.1, StateT.run, ↓reduceIte,
-        decide_true, Bool.and_self, runWith_norm, pmf_norm]; rfl
+        StateT.run, idealNetOracle_inr, faeFixedLen, fae, ProbComp.eval_pure, ↓reduceIte,
+        SymmetricCipher.decryptChecked_filter_length, runWith_norm, pmf_norm]; rfl
+    · simp only [aeSim, aeSimOf, RealAEState.netStep, hC, hs.1, StateT.run, faeFixedLen, fae,
+        ↓reduceIte, decide_true, Bool.and_self, runWith_norm, pmf_norm]; rfl
 
 /-- Exact `PMF` equality (advantage `0`) whenever either party is statically corrupted
 (`C = {0}`, `C = {1}`, or `C = {0, 1}`). Requires no cryptographic assumption on `E` and no PPT
@@ -309,44 +252,39 @@ theorem eval_exec_aeProtocol_of_nonempty {Q R : Type} (E : SymmetricCipher)
           else PMF.pure (RealAEState.partyStep E κ i inp s)).support :=
         Eq.mp (congrArg (fun μ => (y1, y2) ∈ μ.support)
           (closeEval_real_handle E C κ (.inl (i, inp)) s)) hy
-      by_cases hiC : i ∈ C <;> simp only [hiC, ↓reduceIte] at hy'
-      · cases (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy')).2; exact hs
-      · cases (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy')).2
+      supp_cases hy' with ⟨_, _, rfl⟩ | ⟨_, hy'⟩
+      · exact hs
+      · supp_cases hy' [Prod.ext_iff]
         exact corruptInv_partyStep E κ i inp s hs
     · have hy' : (y1, y2) ∈ (if i ∈ C then PMF.pure (.inl (RealAEState.partyStep E κ i inp s).1,
             (RealAEState.partyStep E κ i inp s).2)
           else PMF.pure (.inl none, s)).support :=
         Eq.mp (congrArg (fun μ => (y1, y2) ∈ μ.support)
           (closeEval_real_handle E C κ (.inr (.inl (i, inp))) s)) hy
-      by_cases hiC : i ∈ C <;> simp only [hiC, ↓reduceIte] at hy'
-      · cases (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy')).2
-        exact corruptInv_partyStep E κ i inp s hs
-      · cases (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy')).2; exact hs
+      supp_cases hy' with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
+      · exact corruptInv_partyStep E κ i inp s hs
+      · exact hs
     · have hy' : (y1, y2) ∈
           ((RealAEState.netStep E κ C nq s).eval.map fun r => (.inr r.1, r.2)).support :=
         Eq.mp (congrArg (fun μ => (y1, y2) ∈ μ.support)
           (closeEval_real_handle E C κ (.inr (.inr nq)) s)) hy
-      obtain ⟨⟨_, s'⟩, hs', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hy'
-      cases (Prod.mk.inj heq).2
+      supp_cases hy' with ⟨⟨_, s'⟩, hs', -, rfl⟩
       cases nq with
       | deliverSend => cases hp : s.pending0 with
         | none =>
-          simp only [RealAEState.netStep, hp, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hs'
-          cases hs'; exact hs
+          supp_cases hs' [RealAEState.netStep, hp]
+          exact hs
         | some m =>
-          simp only [RealAEState.netStep, hp, ProbComp.eval_map] at hs'
-          obtain ⟨_, _, heq'⟩ := (PMF.mem_support_map_iff _ _ _).mp hs'
-          cases (Prod.mk.inj heq').2; exact ⟨hs.1, fun _ h => by simp at h⟩
+          supp_cases hs' [RealAEState.netStep, hp]
+          exact ⟨hs.1, fun _ h => by simp at h⟩
       | _ =>
-        simp only [RealAEState.netStep, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hs'
-        cases hs'; exact hs
+        supp_cases hs' [RealAEState.netStep]
+        exact hs
   · simp [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter, aeSim,
       aeSimOf, aeProtocol, IdealFunctionality.toProtocol, faeFixedLen, fae, corruptRep,
       corruptAEState, hC, pmf_norm]; rfl
   · intro s hs
-    simp only [corruptRouter, aeProtocol, ProbComp.eval_bind, ProbComp.eval_pure] at hs
-    obtain ⟨k, hk, heq⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp heq
+    supp_cases hs [corruptRouter, aeProtocol] with ⟨k, hk, rfl⟩
     exact ⟨keyLenBound_ge E κ k hk, fun _ h => by simp at h⟩
 
 /-! ### Honest case (`C = ∅`): reply-fit helpers and lowered-oracle simulation -/
@@ -367,15 +305,11 @@ private theorem fit_net_none (ctBound : ℕ → ℕ) (κ : ℕ)
     (r : RoutedNetR AEOutput AENetR) (hr : r = .inl none ∨ r = .inr none) :
     (aeRealNetPort.reply r).length ≤ aeReplyCap ctBound κ := by
   rcases hr with rfl | rfl <;>
-  · change (aeRealNetPort.reply _).length ≤ ctBound κ + κ + 4
-    simp only [aeRealNetPort, WordPort.sum, aePartyPort, WordPort.party, aeNetPort, encSum,
-      encSilentOption_none, Sum.elim_inl, Sum.elim_inr, Function.Embedding.coeFn_mk,
-      List.length_cons, List.length_nil]; omega
+    enc_len [aeRealNetPort, WordPort.sum, aePartyPort, WordPort.party, aeNetPort, aeReplyCap]
 
 private theorem fit_net_some (ctBound : ℕ → ℕ) (κ : ℕ) (c : List Bool) (hc : c.length ≤ ctBound κ) :
     (aeRealNetPort.reply (.inr (some c))).length ≤ aeReplyCap ctBound κ := by
-  change (encSum (encSilentOption encAEOutput) (encSilentOption encBits) (.inr (some c))).length ≤ _
-  simp [encSum, encSilentOption, aeReplyCap]; omega
+  enc_len [aeRealNetPort, WordPort.sum, aePartyPort, WordPort.party, aeNetPort, aeReplyCap]
 
 private theorem decode_take_port {Q R : Type} (P : WordPort Q R) {limit : ℕ}
     (r : R) (hfit : (P.reply r).length ≤ limit) :
@@ -416,34 +350,29 @@ private theorem aeRed_preserve_party {σ : Type}
   by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte] at hmem
   · cases inp with
     | poll =>
-      simp only [runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      cases hmem.2.1; cases hmem.2.2; exact ⟨hplen, rfl, rfl⟩
+      supp_cases hmem [runWith_norm, pmf_norm]
+      exact ⟨hplen, rfl, rfl⟩
     | send m =>
       by_cases hc : (st.pending0.isNone && (m.length == κ)) = true <;>
-        simp only [hc, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem <;>
-        (cases hmem.2.1; cases hmem.2.2)
+        supp_cases hmem [hc, Bool.false_eq_true, runWith_norm, pmf_norm]
       · simp only [Bool.and_eq_true, beq_iff_eq] at hc
         exact ⟨fun _ h => by cases h; exact hc.2, rfl, rfl⟩
       · exact ⟨hplen, rfl, rfl⟩
   · cases inp with
     | send _ =>
-      simp only [runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      cases hmem.2.1; cases hmem.2.2; exact ⟨hplen, rfl, rfl⟩
+      supp_cases hmem [runWith_norm, pmf_norm]
+      exact ⟨hplen, rfl, rfl⟩
     | poll => cases hr1 : st.ready1 with
       | none =>
-        simp only [hr1, runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        cases hmem.2.1; cases hmem.2.2; exact ⟨hplen, rfl, rfl⟩
+        supp_cases hmem [hr1, runWith_norm, pmf_norm]
+        exact ⟨hplen, rfl, rfl⟩
       | some c => cases hlu : st.table.lookup c with
         | some m =>
-          simp only [hr1, hlu, runWith_norm, pmf_norm, PMF.mem_support_pure_iff,
-            Prod.mk.injEq] at hmem
-          cases hmem.2.1; cases hmem.2.2; exact ⟨hplen, rfl, rfl⟩
+          supp_cases hmem [hr1, hlu, runWith_norm, pmf_norm]
+          exact ⟨hplen, rfl, rfl⟩
         | none =>
-          simp only [hr1, hlu, runWith_norm, pmf_norm, PMF.mem_support_bind_iff,
-            PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-          obtain ⟨⟨w₀, s₀⟩, hq, _, rfl, hs₀⟩ := hmem
-          exact ⟨hplen, rfl, hs₀.trans (hora c s w₀ s₀ hq)⟩
+          supp_cases hmem [hr1, hlu, runWith_norm, pmf_norm] with ⟨⟨w₀, s₀⟩, hq, -, rfl, rfl⟩
+          exact ⟨hplen, rfl, hora c s w₀ s' hq⟩
 
 /-! ### Honest case (`C = ∅`): real-world endpoint equality -/
 
@@ -455,7 +384,7 @@ private def realRedInv (E : SymmetricCipher) (κ : ℕ) (k : List Bool) :
   | (st, qs) =>
     (∀ m, st.pending0 = some m → m.length = κ) ∧
     (∀ c, qs.contains c = (st.table.lookup c).isSome) ∧
-    (∀ c m, st.table.lookup c = some m → m.length = κ ∧ decryptChecked E κ k c = some m)
+    (∀ c m, st.table.lookup c = some m → m.length = κ ∧ E.decryptChecked κ k c = some m)
 
 private noncomputable def realRedHw (E : SymmetricCipher) (ctBound : ℕ → ℕ) (κ : ℕ)
     (k : List Bool) : aeExecWire.Channel × List Bool →
@@ -475,34 +404,29 @@ private theorem realRed_preserve (E : SymmetricCipher) (ctBound : ℕ → ℕ) (
       (aeExecWire.lowerQuery (aeReplyCap ctBound κ) q) s).support) :
     realRedInv E κ k s' := by
   rcases s with ⟨st, qs⟩; rcases hs with ⟨hplen, hqs, htbl⟩
-  rw [runWith_lowerQuery] at hmem
-  obtain ⟨⟨w, st', qs'⟩, hmem', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-  cases (Prod.mk.inj heq).2
+  supp_cases hmem [runWith_lowerQuery] with ⟨⟨w, st', qs'⟩, hmem', -, rfl⟩
   rcases q with ⟨i, inp⟩ | rq
   · obtain ⟨hplen', htab, rfl⟩ := aeRed_preserve_party (fun o s => (E.aeRealOracle κ k o s).eval)
       (fun c qs w qs' h => by
-        simp only [SymmetricCipher.aeRealOracle] at h
-        split_ifs at h <;>
-          (simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h; exact h.2))
+        supp_cases h [SymmetricCipher.aeRealOracle, apply_ite ProbComp.eval]
+        · rfl
+        · rfl)
       ctBound κ i inp st qs hplen hmem'
     exact ⟨hplen', fun c => by rw [htab]; exact hqs c, fun c m h => htbl c m (htab ▸ h)⟩
   · simp only [realRedHw, aeExecWire, WordInterface.exec, WordInterface.sum, WordInterface.net,
       Sum.map_inr, Sum.elim_inr, StateT.run, aeReductionHandler, Decoder.decode_enc] at hmem'
     rcases rq with _ | (⟨⟩ | c | ⟨⟩)
-    · simp only [runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-      cases hmem'.2.1; cases hmem'.2.2; exact ⟨hplen, hqs, htbl⟩
+    · supp_cases hmem' [runWith_norm, pmf_norm]
+      exact ⟨hplen, hqs, htbl⟩
     · cases hp : st.pending0 with
       | none =>
-        simp only [hp, runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-        cases hmem'.2.1; cases hmem'.2.2; exact ⟨hplen, hqs, htbl⟩
+        supp_cases hmem' [hp, runWith_norm, pmf_norm]
+        exact ⟨hplen, hqs, htbl⟩
       | some m =>
         have hmlen : m.length = κ := hplen m hp
-        simp only [hp, hmlen, beq_self_eq_true, ↓reduceIte, SymmetricCipher.aeRealOracle,
-          Bool.false_eq_true, runWith_norm, pmf_norm, PMF.mem_support_bind_iff] at hmem'
-        obtain ⟨c, hc, hEq⟩ := hmem'
-        rw [List.take_of_length_le (hct k hk m hmlen c hc), PMF.mem_support_pure_iff,
-          Prod.mk.injEq] at hEq
-        cases hEq.2
+        supp_cases hmem' [hp, hmlen, beq_self_eq_true, SymmetricCipher.aeRealOracle,
+          Bool.false_eq_true, runWith_norm, pmf_norm] with ⟨c, hc, -, rfl, rfl⟩
+        rw [List.take_of_length_le (hct k hk m hmlen c hc)]
         refine ⟨fun _ h => by simp at h,
           fun c' => by simp only [List.contains_cons, isSome_lookup_insertTableIfAbsent, hqs c'],
           fun c' m' hlu' => ?_⟩
@@ -511,11 +435,12 @@ private theorem realRed_preserve (E : SymmetricCipher) (ctBound : ℕ → ℕ) (
         · simp only [List.lookup_cons] at hlu'; cases hcc : (c' == c) <;> simp only [hcc] at hlu'
           · exact htbl c' m' hlu'
           · cases hlu'; rw [beq_iff_eq.mp hcc]
-            exact ⟨hmlen, by simp [decryptChecked, E.decrypt_encrypt κ k hk m hmlen c hc, hmlen]⟩
-    · simp only [runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-      cases hmem'.2.1; cases hmem'.2.2; exact ⟨hplen, hqs, htbl⟩
-    · simp only [runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-      cases hmem'.2.1; cases hmem'.2.2; exact ⟨hplen, hqs, htbl⟩
+            exact ⟨hmlen, by
+              simp [SymmetricCipher.decryptChecked, E.decrypt_encrypt κ k hk m hmlen c hc, hmlen]⟩
+    · supp_cases hmem' [runWith_norm, pmf_norm]
+      exact ⟨hplen, hqs, htbl⟩
+    · supp_cases hmem' [runWith_norm, pmf_norm]
+      exact ⟨hplen, hqs, htbl⟩
 
 private theorem realRed_step_party (E : SymmetricCipher) (ctBound : ℕ → ℕ) (κ : ℕ)
     (k : List Bool) (i : Fin 2) (inp : AEInput) (st : AERedState) (qs : List (List Bool))
@@ -555,11 +480,11 @@ private theorem realRed_step_party (E : SymmetricCipher) (ctBound : ℕ → ℕ)
         | none =>
           have hnc : qs.contains c = false := by rw [hqs c, hlu]; rfl
           have hdec : (E.decrypt κ k c).filter (fun m => m.length == κ) =
-              decryptChecked E κ k c := rfl
+              E.decryptChecked κ k c := rfl
           simp only [hlu, hnc, SymmetricCipher.aeRealOracle, Bool.false_eq_true, ↓reduceIte,
             runWith_norm, pmf_norm, decodeFixedLenOpt_take_encOption, hdec,
-            decode_take_port aePartyPort (some (.received (decryptChecked E κ k c)))
-              (fit_party_received ctBound κ _ (decryptChecked_length_eq E κ k c))]
+            decode_take_port aePartyPort (some (.received (E.decryptChecked κ k c)))
+              (fit_party_received ctBound κ _ (SymmetricCipher.decryptChecked_length_eq E κ k c))]
 
 private theorem realRed_step (E : SymmetricCipher) (ctBound : ℕ → ℕ) (κ : ℕ)
     (hct : E.CiphertextLengthLE κ (ctBound κ)) (k : List Bool) (hk : k ∈ (E.keyGen κ).eval.support)
@@ -649,19 +574,6 @@ private noncomputable def idealRedHw (E : SymmetricCipher) (ctBound : ℕ → �
       ((aeReductionHandler κ (ctBound κ) q).run state.1) state.2).map
       (fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
 
-private theorem closeEval_ideal_handle_inl (E : SymmetricCipher) (κ : ℕ) (i : Fin 2) (inp : AEInput)
-    (ks : List Bool) (fs : AEState) :
-    Machine.closeEval (((execMachine faeFixedLen.toProtocol (aeSim E) κ ∅).handle
-        (.inl (i, inp))).run (ks, fs)) =
-      PMF.pure ((AEState.input (fun κ m => m.length == κ) i inp fs).1, ks,
-        (AEState.input (fun κ m => m.length == κ) i inp fs).2) := by
-  have h1 := execMachine_handle_inl_of_notMem faeFixedLen.toProtocol (aeSim E) κ ∅
-    (Finset.notMem_empty i) inp
-    ((ks, fs) : (execMachine faeFixedLen.toProtocol (aeSim E) κ ∅).State)
-  exact (congrArg Machine.closeEval h1).trans (by
-    simp only [IdealFunctionality.toProtocol, faeFixedLen, fae, StateT.run]
-    rw [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]; rfl)
-
 private theorem idealRed_preserve (E : SymmetricCipher) (ctBound : ℕ → ℕ) (κ : ℕ)
     (hct : E.CiphertextLengthLE κ (ctBound κ)) (k : List Bool) (hk : k ∈ (E.keyGen κ).eval.support)
     (q : Fin 2 × AEInput ⊕ RoutedNetQ 2 AEInput AENetQ) (s : AERedState × Unit)
@@ -672,9 +584,7 @@ private theorem idealRed_preserve (E : SymmetricCipher) (ctBound : ℕ → ℕ) 
       (aeExecWire.lowerQuery (aeReplyCap ctBound κ) q) s).support) :
     idealRedInv κ s' := by
   rcases s with ⟨st, ⟨⟩⟩; rcases hs with ⟨hplen, htbl⟩
-  rw [runWith_lowerQuery] at hmem
-  obtain ⟨⟨w, st', ⟨⟩⟩, hmem', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-  cases (Prod.mk.inj heq).2
+  supp_cases hmem [runWith_lowerQuery] with ⟨⟨w, st', ⟨⟩⟩, hmem', -, rfl⟩
   rcases q with ⟨i, inp⟩ | rq
   · obtain ⟨hplen', htab, _⟩ := aeRed_preserve_party (fun o s => (E.aeIdealOracle κ k o s).eval)
       (fun _ _ _ _ _ => rfl) ctBound κ i inp st () hplen hmem'
@@ -682,26 +592,23 @@ private theorem idealRed_preserve (E : SymmetricCipher) (ctBound : ℕ → ℕ) 
   · simp only [idealRedHw, aeExecWire, WordInterface.exec, WordInterface.sum, WordInterface.net,
       Sum.map_inr, Sum.elim_inr, StateT.run, aeReductionHandler, Decoder.decode_enc] at hmem'
     rcases rq with _ | (⟨⟩ | c | ⟨⟩)
-    · simp only [runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-      cases hmem'.2.1; exact ⟨hplen, htbl⟩
+    · supp_cases hmem' [runWith_norm, pmf_norm]
+      exact ⟨hplen, htbl⟩
     · cases hp : st.pending0 with
       | none =>
-        simp only [hp, runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-        cases hmem'.2.1; exact ⟨hplen, htbl⟩
+        supp_cases hmem' [hp, runWith_norm, pmf_norm]
+        exact ⟨hplen, htbl⟩
       | some m =>
         have hmlen : m.length = κ := hplen m hp
-        simp only [hp, hmlen, beq_self_eq_true, ↓reduceIte, SymmetricCipher.aeIdealOracle,
-          Bool.false_eq_true, runWith_norm, pmf_norm, PMF.mem_support_bind_iff] at hmem'
-        obtain ⟨c, hc, hEq⟩ := hmem'
-        rw [List.take_of_length_le (hct k hk (List.replicate κ false) List.length_replicate c hc),
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at hEq
-        cases hEq.2
+        supp_cases hmem' [hp, hmlen, beq_self_eq_true, SymmetricCipher.aeIdealOracle,
+          Bool.false_eq_true, runWith_norm, pmf_norm] with ⟨c, hc, -, rfl, -⟩
+        rw [List.take_of_length_le (hct k hk (List.replicate κ false) List.length_replicate c hc)]
         exact ⟨fun _ h => by simp at h,
           fun c' m' hlu => lookup_insertTableIfAbsent_len κ st.table c m c' m' hmlen htbl hlu⟩
-    · simp only [runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-      cases hmem'.2.1; exact ⟨hplen, htbl⟩
-    · simp only [runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-      cases hmem'.2.1; exact ⟨hplen, htbl⟩
+    · supp_cases hmem' [runWith_norm, pmf_norm]
+      exact ⟨hplen, htbl⟩
+    · supp_cases hmem' [runWith_norm, pmf_norm]
+      exact ⟨hplen, htbl⟩
 
 private theorem idealRed_step_party (E : SymmetricCipher) (ctBound : ℕ → ℕ) (κ : ℕ)
     (k : List Bool) (i : Fin 2) (inp : AEInput) (st : AERedState) (hs : idealRedInv κ (st, ())) :
@@ -711,7 +618,18 @@ private theorem idealRed_step_party (E : SymmetricCipher) (ctBound : ℕ → ℕ
       Machine.closeEval (((execMachine faeFixedLen.toProtocol (aeSim E) κ ∅).handle
         (.inl (i, inp))).run (idealRedRep E κ k (st, ()))) := by
   rcases hs with ⟨_, htbl⟩
-  refine Eq.trans ?_ (closeEval_ideal_handle_inl E κ i inp k _).symm
+  have hClose :
+      Machine.closeEval (((execMachine faeFixedLen.toProtocol (aeSim E) κ ∅).handle
+        (.inl (i, inp))).run (idealRedRep E κ k (st, ()))) =
+        PMF.pure ((AEState.input (fun κ m => m.length == κ) i inp
+          (idealRedRep E κ k (st, ())).2).1, k,
+          (AEState.input (fun κ m => m.length == κ) i inp
+            (idealRedRep E κ k (st, ())).2).2) := by
+    erw [closeEval_execMachine_ideal_inl]
+    simp only [Finset.notMem_empty, ↓reduceIte, faeFixedLen, fae, StateT.run, ProbComp.eval_pure,
+      PMF.pure_map]
+    rfl
+  refine Eq.trans ?_ hClose.symm
   rw [runWith_lowerQuery]
   simp only [idealRedHw, aeExecWire, WordInterface.exec, WordInterface.sum, WordInterface.net,
     Sum.map_inl, Sum.elim_inl, StateT.run, aeReductionHandler, Decoder.decode_enc, idealRedRep,
@@ -757,32 +675,36 @@ private theorem idealRed_step (E : SymmetricCipher) (ctBound : ℕ → ℕ) (κ 
   rcases q with ⟨i, inp⟩ | rq
   · exact idealRed_step_party E ctBound κ k i inp st hs
   · have hk_len : k.length ≤ keyLenBound E κ := keyLenBound_ge E κ k hk
-    refine Eq.trans ?_ (closeEval_execIdeal_handle_inr E ∅ κ rq k _).symm
+    refine Eq.trans ?_ (closeEval_execMachine_ideal_inr faeFixedLen (aeSim E) κ ∅ rq k _).symm
     rw [runWith_lowerQuery]
     simp only [idealRedHw, aeExecWire, WordInterface.exec, WordInterface.sum, WordInterface.net,
       Sum.map_inr, Sum.elim_inr, StateT.run, aeReductionHandler, Decoder.decode_enc, idealRedRep,
       pmf_norm]
     rcases rq with ⟨i, inp⟩ | (⟨⟩ | c | ⟨⟩)
-    · simp only [aeSim, aeSimOf, runWith_norm, Finset.notMem_empty, ↓reduceIte, pmf_norm,
-        decode_take_port aeRealNetPort (.inl none) (fit_net_none ctBound κ _ (Or.inl rfl))]; rfl
+    · simp only [aeSim, aeSimOf, idealNetOracle_inl, faeFixedLen, fae, Finset.notMem_empty,
+        ↓reduceIte, runWith_norm, pmf_norm, decode_take_port aeRealNetPort (.inl none)
+          (fit_net_none ctBound κ _ (Or.inl rfl))]; rfl
     · cases hp : st.pending0 with
-      | none => simp only [hp, aeSim, aeSimOf, AEState.backdoor, Option.map_none,
-                  runWith_norm, pmf_norm, decode_take_port aeRealNetPort (.inr none)
+      | none => simp only [hp, aeSim, aeSimOf, AEState.backdoor, Option.map_none, StateT.run,
+                  idealNetOracle_inr, faeFixedLen, fae, ProbComp.eval_pure, runWith_norm, pmf_norm,
+                  decode_take_port aeRealNetPort (.inr none)
                     (fit_net_none ctBound κ _ (Or.inr rfl))]; rfl
       | some m =>
         have hmlen : m.length = κ := hs.1 m hp
         simp only [hmlen, beq_self_eq_true, ↓reduceIte, SymmetricCipher.aeIdealOracle,
           Bool.false_eq_true, aeSim, aeSimOf, AEState.backdoor, Option.map_some, hk_len,
-          runWith_norm, pmf_norm]
+          StateT.run, idealNetOracle_inr, faeFixedLen, fae, ProbComp.eval_pure, runWith_norm,
+          pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun c hc => ?_
         have hclen := hct k hk (List.replicate κ false) List.length_replicate c hc
         simp only [List.take_of_length_le hclen,
           List.take_of_length_le (fit_net_some ctBound κ c hclen), Decoder.decode_enc]; rfl
     · simp only [aeSim, aeSimOf, AEState.backdoor, Bool.false_eq_true, ↓reduceIte, Option.map_some,
-        runWith_norm, pmf_norm,
-        decode_take_port aeRealNetPort (.inr none) (fit_net_none ctBound κ _ (Or.inr rfl))]; rfl
+        StateT.run, idealNetOracle_inr, faeFixedLen, fae, ProbComp.eval_pure, runWith_norm,
+        pmf_norm, decode_take_port aeRealNetPort (.inr none)
+          (fit_net_none ctBound κ _ (Or.inr rfl))]; rfl
     · simp only [aeSim, aeSimOf, Finset.not_nonempty_empty, decide_false, Bool.false_and,
-        Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm,
+        Bool.false_eq_true, ↓reduceIte, faeFixedLen, fae, runWith_norm, pmf_norm,
         decode_take_port aeRealNetPort (.inr none) (fit_net_none ctBound κ _ (Or.inr rfl))]; rfl
 
 /-- Ideal-world endpoint equality: `E.aeIdealGame (ucToAEAdversary ctBound A Z draw) κ` has the

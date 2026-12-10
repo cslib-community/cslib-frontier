@@ -8,6 +8,7 @@ import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Membership
 import CslibFrontier.Computability.Complexity.Parameterized
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree
 import CslibFrontier.Tactic.PolyTime
@@ -263,5 +264,17 @@ example {α : Type} {enc : α ↪ List Bool} {f : α → Logic.PL.QBF ℕ}
     ⟨dec, hdec, hA⟩,
     ⟨_, hcomp, fun a => hA (f a)⟩,
     ⟨g, hg, hSAT⟩⟩
+
+/-- `TQBF` frame and state encodings match the former right-nested tuple encodings. -/
+example (f : TQBF.Frame) :
+    TQBF.encFrame f =
+      encProd TQBF.encToken (encProd (encSilentOption encBool) (encList TQBF.encToken))
+        (f.token, f.first, f.rest) := rfl
+
+example (s : TQBF.State) :
+    TQBF.encState s =
+      encProd (encList TQBF.encToken)
+        (encProd (encList TQBF.encFrame) (encProd (encSilentOption encBool) encBool))
+        (s.input, s.stack, s.value, s.ok) := rfl
 
 end CslibFrontierTests.ResourceBoundsPlain

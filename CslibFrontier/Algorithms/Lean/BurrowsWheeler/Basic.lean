@@ -276,7 +276,8 @@ theorem bwtLast_perm (w : List α) : bwtLast w ~ w := by
 
 theorem pairwise_bwtFirst (w : List α) : (bwtFirst w).Pairwise (· ≤ ·) :=
   (pairwise_bwtMatrix w).filterMap _ fun _ _ huv _ ha _ hb =>
-    WithBot.coe_le_coe.mp (by simpa [headKey, ha, hb, WithBot.some_eq_coe] using headKey_mono huv)
+    WithBot.coe_le_coe.mp
+      (by simpa [headKey, ha, hb, WithBot.optionSome_eq_some] using headKey_mono huv)
 
 /-- The first column is the sorted last column ([BurrowsWheeler1994], Section 2, step D1). -/
 theorem bwtFirst_eq_mergeSort_bwtLast (w : List α) :
@@ -306,7 +307,7 @@ private theorem exists_lfMap (w : List α) {r : ℕ} (hr : r < (bwtMatrix w).len
     refine List.countP_congr fun u hu => ?_
     obtain ⟨a, u, rfl⟩ := List.exists_cons_of_ne_nil (by
       rwa [← List.length_pos_iff, length_of_mem_bwtMatrix hu, List.length_pos_iff])
-    simp only [headKey, List.head?_cons, WithBot.some_eq_coe, WithBot.coe_lt_coe]
+    simp only [headKey, List.head?_cons, WithBot.optionSome_eq_some, WithBot.coe_lt_coe]
     simp
   have hlf : lfMap (bwtLast w) r =
       M.countP (fun u => headKey u < c) + (M.take r).countP (·.getLast? = some c) := by

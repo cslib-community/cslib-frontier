@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatching
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Count
+import CslibFrontier.Foundations.Data.List.SumIndicator
 import CslibFrontier.Logics.Propositional.CSP.Edge.Size
 
 /-!
@@ -46,10 +47,9 @@ theorem count_vars_perfectMatchingInstance_eq_two (G : Graph) {x : ℕ}
       simp only [incident, Bool.or_eq_true, decide_eq_true_eq, not_or] at hv
       simp only [Ne.symm hv.1, Ne.symm hv.2, ↓reduceIte, Nat.add_zero]
   simp only [perfectMatchingInstance, CSP.vars, List.flatMap_map, List.count_flatMap,
-    Function.comp_def, hcount]
-  rw [← List.sum_toFinset _ G.nodup_distinctVertices, Finset.sum_add_distrib,
-    Finset.sum_ite_eq', Finset.sum_ite_eq']
-  simp only [List.mem_toFinset, mem_distinctVertices, ha, hb, ↓reduceIte]
+    Function.comp_def, hcount, List.sum_map_add,
+    List.sum_map_ite_eq_of_nodup G.nodup_distinctVertices, mem_distinctVertices, ha, hb,
+    ↓reduceIte]
 
 /-- The generated perfect-matching instance is an actual positional edge instance. -/
 theorem edgeInstance_perfectMatchingInstance (G : Graph) :

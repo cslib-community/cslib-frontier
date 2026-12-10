@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Graph
 public import Mathlib.Combinatorics.SimpleGraph.VertexCover
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import Mathlib.Combinatorics.SimpleGraph.Acyclic
 import Mathlib.Data.Fintype.Sum
 
@@ -278,20 +279,11 @@ theorem exists_isVertexCover_of_isSteinerSubgraph {G : SimpleGraph V} [Decidable
       Finset.mem_filter.mpr ⟨Finset.mem_univ _, .refl _⟩
     have : Nonempty W := ⟨⟨.root, hrootW⟩⟩
     refine ⟨fun a b => ?_⟩
-    have hwalk_lift : ∀ {x y : VCVertex G} (p : HF.Walk x y) (hx : x ∈ W),
-        HW.Reachable ⟨x, hx⟩ ⟨y, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-          (Finset.mem_filter.mp hx).2.trans p.reachable⟩⟩ := by
-      intro x y p
-      induction p with
-      | nil => intro hx; exact .refl _
-      | @cons u v w huv p ih =>
-        intro hu
-        have hv : v ∈ W := Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-          (Finset.mem_filter.mp hu).2.trans huv.reachable⟩
-        exact (Adj.reachable (show HW.Adj ⟨u, hu⟩ ⟨v, hv⟩ from huv)).trans (ih hv)
-    obtain ⟨pa⟩ := (Finset.mem_filter.mp a.property).2
-    obtain ⟨pb⟩ := (Finset.mem_filter.mp b.property).2
-    exact (hwalk_lift pa hrootW).symm.trans (hwalk_lift pb hrootW)
+    have hclosed : ∀ ⦃x y : VCVertex G⦄, HF.Adj x y → x ∈ (W : Set (VCVertex G)) →
+        y ∈ (W : Set (VCVertex G)) := fun _ _ hxy hx =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hx).2.trans hxy.reachable⟩
+    exact ((Finset.mem_filter.mp a.property).2.induce_of_closed hclosed hrootW a.property).symm
+      |>.trans ((Finset.mem_filter.mp b.property).2.induce_of_closed hclosed hrootW b.property)
   have hcard_le := hHW_conn.card_vert_le_card_edgeSet_add_one
   have hHW_edges_le : Nat.card HW.edgeSet ≤ F.card := by
     rw [Nat.card_eq_fintype_card, ← SimpleGraph.edgeFinset_card]
@@ -346,12 +338,16 @@ theorem vertexCoverNum_le_iff_graphSteinerOpt_le {G : SimpleGraph V} [DecidableR
       exact_mod_cast this
     obtain ⟨F, hF, hFcard⟩ :=
       (exists_isVertexCover_iff_exists_isSteinerSubgraph hR k).mp ⟨S, hS_coe.symm ▸ hs, hScard⟩
-    exact (graphSteinerOpt_le (w := fun _ => 1) hF).trans (by rw [hunit]; exact hFcard)
+    exact (graphSteinerOpt_le (w := fun _ => 1) hF).trans (by
+      rw [hunit]; exact_mod_cast hFcard)
   · intro hopt
     obtain ⟨F, hF, hFsum⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := fun _ => 1)
-      (fun u v => (vcReductionGraph_preconnected G u v).some) R
+      ⟨_, isSteinerSubgraph_kmbEdges (w := fun _ => 1)
+        (fun u v => (vcReductionGraph_preconnected G u v).some) R⟩
     have hFcard : F.card ≤ G.edgeFinset.card + k := by
-      rw [← hunit F, hFsum]; exact hopt
+      have hle : (F.card : ℕ∞) ≤ (G.edgeFinset.card + k : ℕ) := by
+        rw [← hunit F, hFsum]; exact_mod_cast hopt
+      exact_mod_cast hle
     obtain ⟨S, hS, hScard⟩ :=
       (exists_isVertexCover_iff_exists_isSteinerSubgraph hR k).mpr ⟨F, hF, hFcard⟩
     calc G.vertexCoverNum ≤ (↑S : Set V).encard := hS.vertexCoverNum_le

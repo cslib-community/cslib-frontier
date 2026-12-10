@@ -14,7 +14,8 @@ import Mathlib.Data.List.Nodup
 # Selecting a unique keyed block in a flat map
 
 Scanning a list for a unique key and returning that entry's block reads exactly the selected
-entry. Values and blocks may repeat; only keys must be distinct.
+entry. Values and blocks may repeat; only keys must be distinct. Also provides
+`List.zipIdx_filter_snd_beq` for selecting a single index from `List.zipIdx`.
 -/
 
 public section
@@ -48,5 +49,31 @@ theorem flatMap_ite_key_eq {α β ι : Type*} [DecidableEq ι]
   rw [flatMap_eq_if_mem_of_eq_nil (List.Nodup.of_map key hn) _ a]
   · simp [ha]
   · exact fun b hb hne => ite_eq_right fun he => hne (List.inj_on_of_nodup_map hn hb ha he)
+
+private theorem zipIdx_filter_snd_beq_from {α : Type*} (L : List α) (k i : ℕ) :
+    (L.zipIdx k).filter (fun p => p.2 == i) =
+      if h : k ≤ i ∧ i - k < L.length then [(L[i - k]'h.2, i)] else [] := by
+  induction L generalizing k with
+  | nil => simp
+  | cons a t ih =>
+    simp only [List.zipIdx_cons, List.filter_cons, ih (k + 1)]
+    by_cases hki : k = i
+    · subst hki
+      simp
+    · have hbeq : (k == i) = false := beq_false_of_ne hki
+      simp only [hbeq, Bool.false_eq_true, ↓reduceIte]
+      by_cases h : k + 1 ≤ i ∧ i - (k + 1) < t.length
+      · have h' : k ≤ i ∧ i - k < (a :: t).length := ⟨by omega, by simp; omega⟩
+        rw [dite_eq_left h, dite_eq_left h']
+        have hsub : i - k = (i - (k + 1)) + 1 := by omega
+        simp [hsub]
+      · have h' : ¬ (k ≤ i ∧ i - k < (a :: t).length) := by simp; omega
+        rw [dite_eq_right h, dite_eq_right h']
+
+/-- Filtering `L.zipIdx` for position `i` returns `[(L[i], i)]` when `i < L.length` and `[]`
+otherwise. -/
+theorem zipIdx_filter_snd_beq {α : Type*} (L : List α) (i : ℕ) :
+    L.zipIdx.filter (fun p => p.2 == i) = if h : i < L.length then [(L[i]'h, i)] else [] := by
+  simpa only [Nat.zero_le, Nat.sub_zero, true_and] using zipIdx_filter_snd_beq_from L 0 i
 
 end List

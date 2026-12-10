@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 public import CslibFrontier.Probability.BitString
 import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Ideal UC Key Encapsulation Mechanism Functionality (`fkem`)
@@ -99,7 +101,7 @@ conventions:
   `κ` into `onBackdoor`, `KEMState` latches `secParam`. Following `dyadicSample` / `froDyadic` in
   `CslibFrontier/Crypto/Protocols/UC/Functionality/RandomOracle.lean`,
   `BitString.uniformBits n` (`CslibFrontier/Languages/Probabilistic/BitString/UniformBits.lean`)
-  draws a uniform `n`-bit word in a single `ProbComp.uniform` call (matching
+  draws a uniform `n`-bit word in a single `ProbComp.unifFin` call (matching
   `BitString.uniformList n` exactly via `BitString.eval_uniformBits`), giving `fkemUniform keyLen`
   an unconditional `Protocol.PolyBounded 1` budget on every state (`fkemUniform_polyBounded`),
   compatible with `UC.compose_polyBounded`, `MultiSession`, `JointState`, and
@@ -135,13 +137,15 @@ conventions:
   `Cslib.Crypto.Protocols.UC.fkemUniform_polyBounded`: call budgets compatible with
   `UC.compose_polyBounded`.
 * `Cslib.Crypto.Protocols.UC.KEMState.inv_init`,
+  `Cslib.Crypto.Protocols.UC.KEMState.Inv.onInput`,
+  `Cslib.Crypto.Protocols.UC.KEMState.Inv.onBackdoor`,
   `Cslib.Crypto.Protocols.UC.fkem_inv_of_mem_support_runFrom`,
   `Cslib.Crypto.Protocols.UC.fkem_pk_preserved`,
   `Cslib.Crypto.Protocols.UC.fkem_table_preserved`,
   `Cslib.Crypto.Protocols.UC.KEMState.Inv.poll_decapTable_isSome`,
-  `Cslib.Crypto.Protocols.UC.fkemUniform_table_key_length`: reachable-state invariant preservation,
-  write-once public-key and table immutability, guaranteed deferred-slot resolution, and exact
-  uniform key lengths.
+  `Cslib.Crypto.Protocols.UC.fkemUniform_table_key_length`: initial and single-step/multi-step
+  invariant preservation, write-once public-key and table immutability, guaranteed deferred-slot
+  resolution, and exact uniform key lengths.
 * `Cslib.Crypto.Protocols.UC.fkem_deliverEncap_honest_eval`: exact marginal distribution of
   honest-receiver matching-key `deliverEncap` on a fresh handle.
 * `Cslib.Crypto.Protocols.UC.fkem_honest_encap_decap_agreement`: multi-step honest
@@ -352,7 +356,7 @@ open Cslib.Probability
 
 /-- Uniform `keyLen κ`-bit key specialization of `fkem` drawing each session key in one uniform
 call via `BitString.uniformBits`. -/
-noncomputable abbrev fkemUniform (keyLen : ℕ → ℕ) :
+abbrev fkemUniform (keyLen : ℕ → ℕ) :
     IdealFunctionality 2 KEMInput KEMOutput KEMBackQ KEMBackR :=
   fkem (fun κ => BitString.uniformBits (keyLen κ))
 
@@ -540,26 +544,21 @@ private theorem kemStepRel_onBackdoor_deliverEncap (sampleKey : ℕ → ProbComp
     (c kAdv : List Bool) (s : KEMState) {r : KEMBackR × KEMState}
     (hr : r ∈ (s.onBackdoor sampleKey (.deliverEncap c kAdv)).eval.support) :
     KEMStepRel sampleKey s r.2 := by
-  dsimp only [KEMState.onBackdoor] at hr
   cases hpend : s.pending1 with
   | none =>
-    rw [hpend] at hr
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    rcases hr with rfl
+    supp_cases hr [KEMState.onBackdoor, hpend]
     exact kemStepRel_refl sampleKey s
   | some pk' =>
-    rw [hpend] at hr; dsimp only at hr
+    dsimp only [KEMState.onBackdoor] at hr
+    rw [hpend] at hr
+    dsimp only at hr
     split_ifs at hr with hH hFresh
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-      rcases hr with rfl
+    · supp_cases hr
       exact kemStepRel_refl sampleKey s
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] at hr
-      obtain ⟨k, hk, rfl⟩ := hr
+    · supp_cases hr with ⟨k, hk, rfl⟩
       exact kemStepRel_deliverEncap_honest sampleKey s c pk' hH
         (Bool.eq_false_iff.mpr hFresh) hk
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-      rcases hr with rfl
+    · supp_cases hr
       exact ⟨rfl, rfl, fun _ hp => hp, fun _ _ ht => ht, fun κ C hinv => { hinv with }⟩
 
 private theorem kemStepRel_onBackdoor (sampleKey : ℕ → ProbComp (List Bool)) (q : KEMBackQ)
@@ -567,53 +566,57 @@ private theorem kemStepRel_onBackdoor (sampleKey : ℕ → ProbComp (List Bool))
     KEMStepRel sampleKey s r.2 := by
   cases q with
   | readPending0 =>
-    dsimp only [KEMState.onBackdoor] at hr
-    rcases hpend : s.pending0 with _ | (_ | c) <;> (rw [hpend] at hr; dsimp only at hr)
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-      rcases hr with rfl; exact kemStepRel_refl sampleKey s
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-      rcases hr with rfl; exact kemStepRel_refl sampleKey s
-    · split_ifs at hr <;>
-        (simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-         rcases hr with rfl; exact kemStepRel_refl sampleKey s)
+    rcases hpend : s.pending0 with _ | (_ | c)
+    · supp_cases hr [KEMState.onBackdoor, hpend]
+      exact kemStepRel_refl sampleKey s
+    · supp_cases hr [KEMState.onBackdoor, hpend]
+      exact kemStepRel_refl sampleKey s
+    · supp_cases hr [KEMState.onBackdoor, hpend, apply_ite ProbComp.eval]
+      · exact kemStepRel_refl sampleKey s
+      · exact kemStepRel_refl sampleKey s
   | readPending1 =>
-    simp only [KEMState.onBackdoor, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    rcases hr with rfl; exact kemStepRel_refl sampleKey s
+    supp_cases hr [KEMState.onBackdoor]
+    exact kemStepRel_refl sampleKey s
   | deliverKeyGen pk =>
     dsimp only [KEMState.onBackdoor] at hr
     split_ifs at hr with h
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-      rcases hr with rfl
+    · supp_cases hr
       simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, beq_iff_eq] at h
       refine ⟨rfl, rfl, fun _ hp => ?_, fun _ _ ht => ht, fun κ C hinv =>
         { hinv with ready0_decapTable_recorded := fun _ hr0 => by cases hr0 }⟩
-      rw [h.1] at hp; cases hp
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-      rcases hr with rfl; exact kemStepRel_refl sampleKey s
+      rw [h.1] at hp
+      cases hp
+    · supp_cases hr
+      exact kemStepRel_refl sampleKey s
   | deliverEncap c kAdv => exact kemStepRel_onBackdoor_deliverEncap sampleKey c kAdv s hr
   | deliverDecap k? =>
-    dsimp only [KEMState.onBackdoor] at hr
-    cases hpend : s.pending0 with
-    | none =>
-      rw [hpend] at hr
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-      rcases hr with rfl; exact kemStepRel_refl sampleKey s
-    | some p0 =>
-      cases p0 with
-      | keyGen =>
-        rw [hpend] at hr
-        simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-        rcases hr with rfl; exact kemStepRel_refl sampleKey s
-      | decap c =>
-        rw [hpend] at hr
-        simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-        rcases hr with rfl
-        refine ⟨rfl, rfl, fun _ hp => hp, fun _ _ ht => ht, fun κ C hinv =>
-          { hinv with
-            ready0_decapTable_recorded := fun c' hr0 => by
-              dsimp only at hr0; split_ifs at hr0 with hcond
-              · cases hr0; exact (Bool.and_eq_true _ _ |>.mp hcond).2
-              · cases hr0 }⟩
+    rcases hpend : s.pending0 with _ | (_ | c)
+    · supp_cases hr [KEMState.onBackdoor, hpend]
+      exact kemStepRel_refl sampleKey s
+    · supp_cases hr [KEMState.onBackdoor, hpend]
+      exact kemStepRel_refl sampleKey s
+    · supp_cases hr [KEMState.onBackdoor, hpend]
+      refine ⟨rfl, rfl, fun _ hp => hp, fun _ _ ht => ht, fun κ C hinv =>
+        { hinv with
+          ready0_decapTable_recorded := fun c' hr0 => by
+            dsimp only at hr0
+            split_ifs at hr0 with hcond
+            · cases hr0
+              exact (Bool.and_eq_true _ _ |>.mp hcond).2
+            · cases hr0 }⟩
+
+/-- Single-step preservation of `KEMState.Inv` across party-port transition `KEMState.onInput`. -/
+theorem KEMState.Inv.onInput {sampleKey : ℕ → ProbComp (List Bool)} {κ : ℕ} {C : Finset (Fin 2)}
+    {s : KEMState} (hinv : s.Inv sampleKey κ C) (i : Fin 2) (x : KEMInput) :
+    (s.onInput i x).2.Inv sampleKey κ C :=
+  (kemStepRel_onInput sampleKey i x s).inv_step κ C hinv
+
+/-- Single-step preservation of `KEMState.Inv` across backdoor transition `KEMState.onBackdoor`. -/
+theorem KEMState.Inv.onBackdoor {sampleKey : ℕ → ProbComp (List Bool)} {κ : ℕ}
+    {C : Finset (Fin 2)} {s : KEMState} (hinv : s.Inv sampleKey κ C) (q : KEMBackQ)
+    {r : KEMBackR × KEMState} (hr : r ∈ (s.onBackdoor sampleKey q).eval.support) :
+    r.2.Inv sampleKey κ C :=
+  (kemStepRel_onBackdoor sampleKey q s hr).inv_step κ C hinv
 
 private theorem kemStepRel_runFrom {α : Type} (sampleKey : ℕ → ProbComp (List Bool)) (κ : ℕ)
     (C : Finset (Fin 2)) (prog : KEMProg α) (s : KEMState) {x : α × KEMState}
@@ -696,9 +699,8 @@ theorem fkemUniform_honest_key_uniform (keyLen : ℕ → ℕ) {s : KEMState} {pk
     ((s.onBackdoor (fun n => BitString.uniformBits (keyLen n)) (.deliverEncap c kAdv)).eval).map
       (fun r => (r.2.onInput 1 .poll).1) =
       (BitString.uniformList (keyLen s.secParam)).map fun k => some (.encapped c k) := by
-  rw [fkem_deliverEncap_honest_eval _ hHon hpk hpend hFresh kAdv, PMF.map_comp,
+  uc_norm [fkem_deliverEncap_honest_eval _ hHon hpk hpend hFresh kAdv,
     BitString.eval_uniformBits]
-  rfl
 
 /-- **Honest encapsulation/decapsulation agreement:** when receiver `0` is honest, an honest-key
 `deliverEncap c kAdv` on fresh handle `c` binds `c ↦ k` in `table` and outputs `(c, k)` on sender
@@ -743,13 +745,10 @@ private theorem eval_map_fst_deliverEncap (sampleKey : ℕ → ProbComp (List Bo
     (s.onBackdoor sampleKey (.deliverEncap c kAdv)).eval.map Prod.fst = PMF.pure .ack := by
   dsimp only [KEMState.onBackdoor]
   cases s.pending1 with
-  | none => simp only [ProbComp.eval_pure, PMF.pure_map]
+  | none => uc_norm
   | some pk' =>
     dsimp only
-    split_ifs
-    · simp only [ProbComp.eval_pure, PMF.pure_map]
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_const]
-    · simp only [ProbComp.eval_pure, PMF.pure_map]
+    split_ifs <;> uc_norm [PMF.bind_const]
 
 private theorem eval_map_fst_deliverDecap (sampleKey : ℕ → ProbComp (List Bool))
     (s : KEMState) (k? : Option (List Bool)) :
@@ -775,11 +774,11 @@ theorem fkem_onBackdoor_reply_indep_of_keys (sampleKey : ℕ → ProbComp (List 
     dsimp only [KEMState.onBackdoor]
     rw [hp0]
     rcases s₂.pending0 with _ | (_ | c)
-    · simp only [ProbComp.eval_pure, PMF.pure_map]
-    · simp only [ProbComp.eval_pure, PMF.pure_map]
+    · uc_norm
+    · uc_norm
     · dsimp only
       rw [hcor, htbl c]
-      split_ifs <;> simp only [ProbComp.eval_pure, PMF.pure_map]
+      split_ifs <;> uc_norm
   | readPending1 =>
     simp only [KEMState.onBackdoor, hp1, ProbComp.eval_pure, PMF.pure_map]
   | deliverKeyGen pk =>

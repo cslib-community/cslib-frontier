@@ -13,14 +13,15 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Comp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import Mathlib.Computability.Partrec
 import CslibFrontier.Foundations.Data.Nat.Primrec
+import CslibFrontier.Foundations.Computability.StateTransition
+import CslibFrontier.Foundations.Computability.StateTransition.Steps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.TM2.PolyTime
 import CslibFrontier.Computability.Machines.Turing.TM2.Simulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeTermination
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Computable functions are computed by multi-tape Turing machines
@@ -56,25 +57,6 @@ open MultiTapeTM ComputableInPolyTime StateTransition
 
 variable {K : Type} [DecidableEq K] {Γ : K → Type} {Λ σ : Type} {M : Λ → Stmt Γ Λ σ}
 
-/-- A path to a configuration is a number of padded steps, all from unhalted configurations. -/
-private theorem exists_iterate_of_reaches {a b : Cfg Γ Λ σ}
-    (h : StateTransition.Reaches (step M) a b) :
-    ∃ T, (stepTotal M)^[T] a = b ∧ ∀ n < T, ((stepTotal M)^[n] a).l.isSome := by
-  induction h with
-  | refl => exact ⟨0, rfl, fun n hn => absurd hn (Nat.not_lt_zero n)⟩
-  | @tail c d _ hcd ih =>
-    obtain ⟨T, hT, hlt⟩ := ih
-    have hc : c.l.isSome := by
-      rcases c with ⟨_ | _, _, _⟩
-      · exact absurd hcd (by simp [step])
-      · rfl
-    refine ⟨T + 1, ?_, fun n hn => ?_⟩
-    · rw [Function.iterate_succ_apply', hT, stepTotal_of_step, Option.mem_def.1 hcd,
-        Option.getD_some]
-    · rcases Nat.lt_succ_iff_lt_or_eq.1 hn with hn | rfl
-      · exact hlt n hn
-      · rwa [hT]
-
 /-- **Halting stack-machine runs are natively computable.** Suppose a stack machine with finite
 labels, state and alphabets halts from a configuration `start a` computed in polynomial time, and a
 polynomial-time `read` of the halted configuration is the encoded value `f a`. Then `f` is computed
@@ -87,7 +69,13 @@ theorem isComputable_of_eval [Fintype K] [Finite Λ] [Finite σ] [∀ k, Finite 
     (hf : ∀ a, ∃ b ∈ StateTransition.eval (step M) (start a), read b = encOut (f a)) :
     IsComputable f encIn encOut := by
   choose b hb hread_eq using hf
-  have hrun (a : α) := exists_iterate_of_reaches (mem_eval.1 (hb a)).1
+  have hrun (a : α) :
+      ∃ T, (stepTotal M)^[T] (start a) = b a ∧
+        ∀ n < T, ((stepTotal M)^[n] (start a)).l.isSome := by
+    obtain ⟨run⟩ := reaches_iff_nonempty_evalsTo.mp (mem_eval.1 (hb a)).1
+    rw [funext (stepTotal_of_step M)]
+    exact ⟨run.steps, run.iterate_getD.1, fun n hn =>
+      label_isSome_of_step (run.iterate_getD.2 n hn)⟩
   choose T hT hlt using hrun
   have hiter (a : α) := iterate_haltRound (M := M) (hlt a)
   have hhalt (a : α) : (b a).l = none := by
@@ -153,26 +141,15 @@ theorem Computable.isComputable {α β : Type} [Primcodable α] [Primcodable β]
     (start := fun a => finInit c [Encodable.encode a]) (read := readDigits c) ?_ ?_ fun a => ?_
   · have hbits : ComputableInPolyTime (fun a : α => (Encodable.encode a).bits)
         ((Encodable.encode' α).trans encNat) encBits := ComputableInPolyTime.of_eq fun _ => rfl
-    have hdigit : ComputableInPolyTime (fun b : Bool => if b then Γ'.bit1 else Γ'.bit0)
-        encBool (encFinite Γ') := ComputableInPolyTime.of_finite _
-    have hdigits := (ComputableInPolyTime.map hdigit).comp
-      (ComputableInPolyTime.bitsToList.comp hbits)
-    have hmain := (ComputableInPolyTime.listAppend (encFinite Γ')).comp
-      (hdigits.prod (ComputableInPolyTime.const [Γ'.cons]))
-    refine TM2.cfg_mk (ComputableInPolyTime.const _) (ComputableInPolyTime.const none)
+    refine TM2.cfg_mk (by polytime [init]) (by polytime [init])
       (ComputableInPolyTime.dpi fun k => ?_)
     cases k
-    · simpa [finInit, init, TM2.Cfg.mapLabel, trList, trNat_eq_map_bits, Function.comp_def]
-        using hmain
-    all_goals exact ComputableInPolyTime.const []
-  · have hstack := (ComputableInPolyTime.dpi_apply _ K'.main).comp
-      (TM2.cfg_stacks (Γ := fun _ : K' => Γ') (Λ := Label c) (σ := Option Γ'))
-    have hkeep : ComputableInPolyTime (fun x : Γ' => x != Γ'.cons) (encFinite Γ') encBool :=
-      ComputableInPolyTime.of_finite _
-    have hbit : ComputableInPolyTime (fun x : Γ' => x == Γ'.bit1) (encFinite Γ') encBool :=
-      ComputableInPolyTime.of_finite _
-    exact ComputableInPolyTime.listToBits.comp ((ComputableInPolyTime.map hbit).comp
-      ((ComputableInPolyTime.filter hkeep).comp hstack))
+    · simpa [finInit, init, TM2.Cfg.mapLabel, trList, trNat_eq_map_bits] using
+        (by polytime : ComputableInPolyTime
+          (fun a : α => (Encodable.encode a).bits.map (fun b => if b then Γ'.bit1 else Γ'.bit0) ++
+            [Γ'.cons]) ((Encodable.encode' α).trans encNat) (encList (encFinite Γ')))
+    all_goals polytime [init]
+  · polytime [readDigits]
   · have h : halt [Encodable.encode (f a)] ∈ halt <$> c.eval [Encodable.encode a] := by
       rw [heval a]
       exact Part.mem_map halt (Part.mem_some _)

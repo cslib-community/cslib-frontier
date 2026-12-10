@@ -160,33 +160,20 @@ def endsLine : List (List Char) → Except String HLine
   | [n] => .ok (.ends (some n))
   | _ => .error "malformed .ends"
 
-/-- Prepend the result of reading a line to the result of reading the rest; the first error
-wins. -/
-def consLine {α : Type} : Except String α → Except String (List α) → Except String (List α)
-  | .ok c, .ok cs => .ok (c :: cs)
-  | .error e, _ => .error e
-  | _, .error e => .error e
+/-- A line of a hierarchical text other than a blank, comment or `.end` line, with first word
+`w` and further words `ws`: as `Cslib.Electrical.Text.cardOf` reads it, and also `.subckt`,
+`.ends` and subcircuit calls. -/
+def hcardOf (w : List Char) (ws : List (List Char)) : Except String HLine :=
+  if lower w == ".probe".toList then (probeCard ws).map .card
+  else if lower w == ".subckt".toList then subcktLine ws
+  else if lower w == ".ends".toList then endsLine ws
+  else if w.head? == some '.' then .error ("unsupported directive: " ++ String.ofList w)
+  else if isInstWord w then instLine w ws
+  else (elementCard w ws).map .card
 
 /-- The lines after the title, up to the `.end` line, as `Cslib.Electrical.Text.cards` reads
-them, and also `.subckt`, `.ends` and subcircuit calls. -/
-def hcards : List (List Char) → Except String (List HLine)
-  | [] => .error "missing .end"
-  | l :: ls =>
-    match words l with
-    | [] => hcards ls
-    | w :: ws =>
-      if w.head? == some '*' then hcards ls
-      else if lower w == ".end".toList then
-        if !ws.isEmpty then .error "malformed .end"
-        else if ls.all fun l => (words l).isEmpty then .ok []
-        else .error "text after .end"
-      else if lower w == ".probe".toList then
-        consLine ((probeCard ws).map .card) (hcards ls)
-      else if lower w == ".subckt".toList then consLine (subcktLine ws) (hcards ls)
-      else if lower w == ".ends".toList then consLine (endsLine ws) (hcards ls)
-      else if w.head? == some '.' then .error ("unsupported directive: " ++ String.ofList w)
-      else if isInstWord w then consLine (instLine w ws) (hcards ls)
-      else consLine ((elementCard w ws).map .card) (hcards ls)
+them (`Cslib.Electrical.Text.readCards`), and also `.subckt`, `.ends` and subcircuit calls. -/
+def hcards : List (List Char) → Except String (List HLine) := readCards hcardOf
 
 /-- Whether a word is `gnd`, in any case. -/
 def isGnd (w : List Char) : Bool := lower w == "gnd".toList
@@ -467,26 +454,14 @@ def parseHier (files : List (List Char × String)) (s : String) : Except String 
 
 /-! ### Agreement with the flat reader -/
 
-private theorem hcards_eq_map_cards :
-    ∀ ls : List (List Char), (∀ l ∈ ls, isHierLine l = false) →
-      hcards ls = (cards ls).map (List.map HLine.card)
-  | [], _ => rfl
-  | l :: ls, h => by
-    have ih := hcards_eq_map_cards ls fun l hl => h l (.tail _ hl)
-    have hl := h l (.head _)
-    unfold isHierLine at hl
-    rw [hcards, cards]
-    cases hw : words l with
-    | nil => simpa using ih
-    | cons w ws =>
-      simp only [hw, Bool.or_eq_false_iff] at hl
-      obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, -⟩ := hl
-      simp only [h1, h2, h4, Bool.false_eq_true, ↓reduceIte, ih]
-      split_ifs
-      all_goals first
-        | rfl
-        | (cases probeCard ws <;> cases cards ls <;> rfl)
-        | (cases elementCard w ws <;> cases cards ls <;> rfl)
+private theorem hcards_eq_map_cards (ls : List (List Char))
+    (h : ∀ l ∈ ls, isHierLine l = false) : hcards ls = (cards ls).map (List.map HLine.card) :=
+  readCards_map HLine.card ls fun l hl w ws hw _ _ => by
+    have hl := h l hl
+    simp only [isHierLine, hw, Bool.or_eq_false_iff] at hl
+    obtain ⟨⟨⟨⟨h1, h2⟩, -⟩, h4⟩, -⟩ := hl
+    simp only [hcardOf, cardOf, h1, h2, h4, Bool.false_eq_true, ↓reduceIte]
+    split_ifs <;> rfl
 
 private theorem includeWith_eq_ok {rec} {all files} : ∀ ls : List (List Char),
     (∀ l ∈ ls, isHierLine l = false) → includeWith rec all files ls = .ok ls

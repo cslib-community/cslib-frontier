@@ -9,9 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Basic
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Probability.StatisticalDistance.Filter
 
 /-!
 # Boneh–Boyen Short Signatures Without Random Oracles
@@ -32,8 +36,10 @@ This module formalizes:
    `fullVerify`): completeness, salt-conditioned uniqueness of `s.sig`, impossibility at
    `x + m + y * r = 0`, exact `PMF` uniformity over the `(q - 1)` valid salts (`card_validSalt`,
    `mem_support_fullSignProb_iff`, `eval_fullSignProb_apply_mem`,
-   `fullVerify_of_mem_support_fullSignProb`), and an algebraic exponent-collision / SDH-equation
-   dichotomy (`recoverY_of_sig_eq` for `y`-recovery on colliding signatures vs
+   `fullVerify_of_mem_support_fullSignProb`), the valid-salt hitting bound
+   `toOuterMeasure_fullSignProb_salt_mem_le`, and an algebraic exponent-collision / SDH-equation
+   dichotomy (`recoverY_of_sig_eq` for `y`-recovery on colliding signatures,
+   `retargetSig`/`fullVerify_retargetSig` for retargeting a signature once `y` is known, and
    `sdh_or_keyRecovery_of_forgery` for a fresh SDH equation witness).
 
 The computational `q`-SDH assumption, full Boneh–Boyen simulator / polynomial-quotient
@@ -53,6 +59,8 @@ J. Cryptology 2008).
   `{r : ZMod q // x + m + y * r ≠ 0}` and uniform-salt probabilistic signing.
 * `Cslib.Crypto.BonehBoyenSig.recoverY`: secret scalar `y` recovery from two colliding full
   signatures.
+* `Cslib.Crypto.BonehBoyenSig.retargetSig`: salt retargeting of a full signature onto another
+  message once `y` is known.
 
 ## Main results
 
@@ -72,11 +80,17 @@ J. Cryptology 2008).
   `Cslib.Crypto.BonehBoyenSig.nonempty_validSalt`,
   `Cslib.Crypto.BonehBoyenSig.mem_support_fullSignProb_iff`,
   `Cslib.Crypto.BonehBoyenSig.eval_fullSignProb_apply_mem`,
-  `Cslib.Crypto.BonehBoyenSig.fullVerify_of_mem_support_fullSignProb`: exact `(q - 1)`-uniformity
-  and support soundness of `fullSignProb`.
+  `Cslib.Crypto.BonehBoyenSig.fullVerify_of_mem_support_fullSignProb`,
+  `Cslib.Crypto.BonehBoyenSig.toOuterMeasure_fullSignProb_salt_mem_le`: exact `(q - 1)`-uniformity,
+  support soundness, and subset hitting bound of `fullSignProb`.
+* `Cslib.Crypto.BonehBoyenSig.closeTo_fullSignProb_uniform`,
+  `Cslib.Crypto.BonehBoyenSig.closeTo_fullSignProb_units`: statistical closeness (`CloseTo`) of
+  `fullSignProb` to uniform `ZMod q` salt (`q⁻¹`) and uniform `(ZMod q)ˣ` salt (`(q - 1)⁻¹`).
 * `Cslib.Crypto.BonehBoyenSig.recoverY_of_sig_eq`,
+  `Cslib.Crypto.BonehBoyenSig.fullVerify_retargetSig`,
   `Cslib.Crypto.BonehBoyenSig.sdh_or_keyRecovery_of_forgery`: algebraic `y`-recovery from
-  colliding signatures and exponent-collision / SDH-equation dichotomy.
+  colliding signatures, salt-retargeted verification preservation, and exponent-collision /
+  SDH-equation dichotomy.
 
 ## References
 
@@ -340,13 +354,9 @@ theorem eval_fullSignProb_apply_mem [Fact q.Prime] {G₁ : Type} [AddCommGroup G
       ((q - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
   simp only [fullSignProb, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  rw [PMF.bind_apply, tsum_eq_single ⟨r, hsalt⟩]
-  · simp only [PMF.pure_apply, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply,
-      card_validSalt hy]
-  · intro a ha
-    have hne : fullSignVal g₁ x y m r ≠ fullSignVal g₁ x y m a.val := fun h =>
-      ha (Subtype.ext (congrArg FullSig.salt h.symm))
-    simp only [PMF.pure_apply, hne, ↓reduceIte, mul_zero]
+  rw [Probability.PMF.bind_apply_eq_of_unique _ (a₀ := ⟨r, hsalt⟩) fun a _ ha =>
+    PMF.pure_apply_of_ne _ _ fun h => ha (Subtype.ext (congrArg FullSig.salt h.symm))]
+  simp only [PMF.pure_apply_self, mul_one, PMF.uniformOfFintype_apply, card_validSalt hy]
 
 /-- Every signature in the support of `fullSignProb` passes `fullVerify`. -/
 theorem fullVerify_of_mem_support_fullSignProb [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
@@ -358,19 +368,159 @@ theorem fullVerify_of_mem_support_fullSignProb [Fact q.Prime] {G₁ : Type} [Add
   rw [hsig]
   exact fullVerify_fullSignVal pair g₁ g₂ hsalt
 
+private theorem map_salt_fullSignProb [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
+    [Module (ZMod q) G₁] (g₁ : G₁) (x y : ZMod q) (hy : y ≠ 0) (m : ZMod q) :
+    (ProbComp.eval (fullSignProb g₁ x y m hy)).map FullSig.salt =
+      (@PMF.uniformOfFintype (ValidSalt x y m) _ (nonempty_validSalt hy)).map Subtype.val := by
+  simp only [fullSignProb, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.map_bind, PMF.pure_map, fullSignVal]
+  exact PMF.bind_pure_comp Subtype.val _
+
+/-- Valid-salt hitting bound `(B.card : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞)⁻¹` on the event that
+`fullSignProb` draws a salt lying in `B : Finset (ZMod q)`. -/
+theorem toOuterMeasure_fullSignProb_salt_mem_le [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
+    [Module (ZMod q) G₁] (g₁ : G₁) (x y : ZMod q) (hy : y ≠ 0) (m : ZMod q)
+    (B : Finset (ZMod q)) :
+    (ProbComp.eval (fullSignProb g₁ x y m hy)).toOuterMeasure {s | s.salt ∈ B} ≤
+      (B.card : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+  have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
+  have hpre :
+      (ProbComp.eval (fullSignProb g₁ x y m hy)).toOuterMeasure {s | s.salt ∈ B} =
+        (@PMF.uniformOfFintype (ValidSalt x y m) _ _).toOuterMeasure
+          {r : ValidSalt x y m | r.val ∈ B} := by
+    rw [show {s : FullSig G₁ q | s.salt ∈ B} = FullSig.salt ⁻¹' {r : ZMod q | r ∈ B} from rfl,
+      ← PMF.toOuterMeasure_map_apply, map_salt_fullSignProb, PMF.toOuterMeasure_map_apply]
+    rfl
+  rw [hpre, PMF.toOuterMeasure_uniformOfFintype, card_validSalt hy]
+  gcongr
+  exact Finset.card_le_card_of_injOn Subtype.val
+    (fun _ hr => (Finset.mem_filter.mp hr).2)
+    (fun _ _ _ _ h => Subtype.ext h)
+
+private theorem eval_fullSignProb_eq_map [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
+    [Module (ZMod q) G₁] (g₁ : G₁) (x y : ZMod q) (hy : y ≠ 0) (m : ZMod q) :
+    ProbComp.eval (fullSignProb g₁ x y m hy) =
+      ((@PMF.uniformOfFintype (ValidSalt x y m) _ (nonempty_validSalt hy)).map Subtype.val).map
+        (fullSignVal g₁ x y m) := by
+  have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
+  simp only [fullSignProb, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.map_comp, Function.comp_def]
+  exact PMF.bind_pure_comp _ _
+
+/-- `fullSignProb` is within statistical distance `q⁻¹` of signing with a uniform salt in
+`ZMod q`. -/
+theorem closeTo_fullSignProb_uniform [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
+    [Module (ZMod q) G₁] (g₁ : G₁) {x y : ZMod q} (hy : y ≠ 0) (m : ZMod q) :
+    Probability.CloseTo (ProbComp.eval (fullSignProb g₁ x y m hy))
+      ((PMF.uniformOfFintype (ZMod q)).map (fullSignVal g₁ x y m))
+      ((q : ℝ≥0∞)⁻¹) := by
+  have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
+  let E : Set (ZMod q) := {r | x + m + y * r ≠ 0}
+  let S : Finset (ZMod q) := Finset.univ.erase (-(x + m) * y⁻¹)
+  have hS : S.Nonempty := by
+    obtain ⟨r, hr⟩ := nonempty_validSalt hy (x := x) (m := m)
+    exact ⟨r, Finset.mem_erase.mpr ⟨(validSalt_iff_ne hy).mp hr, Finset.mem_univ _⟩⟩
+  have hE : ∃ r ∈ E, r ∈ (PMF.uniformOfFintype (ZMod q)).support := by
+    obtain ⟨r, hr⟩ := nonempty_validSalt hy (x := x) (m := m)
+    exact ⟨r, hr, Probability.PMF.mem_support_uniformOfFintype _⟩
+  have hfilter : (PMF.uniformOfFintype (ZMod q)).filter E hE =
+      (@PMF.uniformOfFintype (ValidSalt x y m) _ _).map Subtype.val := by
+    have hmap : (@PMF.uniformOfFintype (ValidSalt x y m) _ _).map Subtype.val =
+        PMF.uniformOfFinset S hS := by
+      let e : ValidSalt x y m ≃ S :=
+        { toFun := fun r => ⟨r.val, Finset.mem_erase.mpr
+            ⟨(validSalt_iff_ne hy).mp r.property, Finset.mem_univ _⟩⟩
+          invFun := fun r => ⟨r.val, (validSalt_iff_ne hy).mpr (Finset.mem_erase.mp r.property).1⟩
+          left_inv := fun _ => rfl
+          right_inv := fun _ => rfl }
+      rw [show (Subtype.val : ValidSalt x y m → ZMod q) = Subtype.val ∘ e from rfl, ← PMF.map_comp,
+        Probability.PMF.uniformOfFintype_map_equiv e,
+        Probability.PMF.uniformOfFintype_finset_map_val]
+    rw [hmap]
+    refine Probability.PMF.pmf_eq_uniformOfFinset_of_ite_const hS
+      (c := (Fintype.card (ZMod q) : ℝ≥0∞)⁻¹ *
+        (∑' a, E.indicator (PMF.uniformOfFintype (ZMod q)) a)⁻¹) fun r => ?_
+    have hmem : r ∈ S ↔ r ∈ E := by simp [S, E, validSalt_iff_ne hy]
+    by_cases hr : r ∈ S
+    · simp [PMF.filter_apply, Set.indicator_apply, PMF.uniformOfFintype_apply, hr, hmem.mp hr]
+    · simp [PMF.filter_apply, Set.indicator_apply, PMF.uniformOfFintype_apply, hr, mt hmem.mpr hr]
+  have hcompl : (PMF.uniformOfFintype (ZMod q)).toOuterMeasure Eᶜ ≤ (q : ℝ≥0∞)⁻¹ := by
+    have hset : Eᶜ = {-(x + m) * y⁻¹} := by
+      ext r; simp [E, validSalt_iff_ne hy]
+    rw [hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, ZMod.card]
+  have hsalt := (Probability.closeTo_self_filter_of_le (PMF.uniformOfFintype (ZMod q)) E hE
+    hcompl).symm
+  rw [hfilter] at hsalt
+  rw [eval_fullSignProb_eq_map]
+  exact hsalt.map (fullSignVal g₁ x y m)
+
+/-- `fullSignProb` is within statistical distance `(q - 1)⁻¹` of signing with a uniform nonzero salt
+in `(ZMod q)ˣ`. -/
+theorem closeTo_fullSignProb_units [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
+    [Module (ZMod q) G₁] (g₁ : G₁) {x y : ZMod q} (hy : y ≠ 0) (m : ZMod q) :
+    Probability.CloseTo (ProbComp.eval (fullSignProb g₁ x y m hy))
+      ((PMF.uniformOfFintype (ZMod q)ˣ).map fun r : (ZMod q)ˣ =>
+        fullSignVal g₁ x y m (r : ZMod q))
+      (((q - 1 : ℕ) : ℝ≥0∞)⁻¹) := by
+  have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
+  have hsalt : Probability.CloseTo
+      ((@PMF.uniformOfFintype (ValidSalt x y m) _ _).map Subtype.val)
+      ((PMF.uniformOfFintype (ZMod q)ˣ).map Units.val)
+      (((q - 1 : ℕ) : ℝ≥0∞)⁻¹) := by
+    refine (Probability.CloseTo.of_le_off_event ({(0 : ZMod q)} : Set (ZMod q)) fun r hr => ?_).mono
+      ?_
+    · by_cases hmem : r ∈ ((@PMF.uniformOfFintype (ValidSalt x y m) _ _).map Subtype.val).support
+      · obtain ⟨v, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+        have hr0 : v.val ≠ 0 := fun h0 => hr (Set.mem_singleton_iff.mpr h0)
+        rw [PMF.map_apply,
+          tsum_eq_single v (fun a ha => by
+            have hne : v.val ≠ a.val := fun h => ha (Subtype.ext h.symm)
+            simp [hne]),
+          PMF.map_apply,
+          tsum_eq_single (Units.mk0 v.val hr0) (fun a ha => by
+            have hne : v.val ≠ (a : ZMod q) := fun h => ha (Units.ext h.symm)
+            simp [hne])]
+        simp [PMF.uniformOfFintype_apply, card_validSalt hy, Fintype.card_units, ZMod.card]
+      · rw [(PMF.apply_eq_zero_iff _ _).mpr hmem]; exact zero_le
+    · rw [PMF.toOuterMeasure_apply_singleton]
+      by_cases h0 : x + m + y * 0 ≠ 0
+      · rw [PMF.map_apply,
+          tsum_eq_single (⟨0, h0⟩ : ValidSalt x y m) (fun a ha => by
+            have hne : (0 : ZMod q) ≠ a.val := fun h => ha (Subtype.ext h.symm)
+            simp [hne])]
+        simp [PMF.uniformOfFintype_apply, card_validSalt hy]
+      · rw [(PMF.apply_eq_zero_iff _ _).mpr fun hm => by
+          obtain ⟨a, -, ha⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+          have hp := a.property
+          rw [ha] at hp
+          exact h0 hp]
+        exact zero_le
+  rw [eval_fullSignProb_eq_map,
+    show ((PMF.uniformOfFintype (ZMod q)ˣ).map fun r : (ZMod q)ˣ =>
+        fullSignVal g₁ x y m (r : ZMod q)) =
+      ((PMF.uniformOfFintype (ZMod q)ˣ).map Units.val).map (fullSignVal g₁ x y m) by
+      rw [PMF.map_comp]; rfl]
+  exact hsalt.map (fullSignVal g₁ x y m)
+
 end FullBB
 
 section Collisions
+
+/-- Closed-form secret key component `y` recovered from two colliding signatures `(m₁, r₁)` and
+`(m₂, r₂)`: `-(m₁ - m₂) * (r₁ - r₂)⁻¹`. -/
+@[expose] def recoverY {q : ℕ} (m₁ r₁ m₂ r₂ : ZMod q) : ZMod q :=
+  -(m₁ - m₂) * (r₁ - r₂)⁻¹
+
+/-- Retarget an existing full signature `(m₁, s₁)` onto any target message `mStar` once `y` is
+known: `⟨s₁.sig, s₁.salt + y⁻¹ * (m₁ - mStar)⟩`. -/
+@[expose] def retargetSig {q : ℕ} {G₁ : Type*} (y m₁ : ZMod q) (s₁ : FullSig G₁ q)
+    (mStar : ZMod q) : FullSig G₁ q :=
+  ⟨s₁.sig, s₁.salt + y⁻¹ * (m₁ - mStar)⟩
 
 variable {q : ℕ} {G₁ G₂ GT : Type*}
   [AddCommGroup G₁] [Module (ZMod q) G₁]
   [AddCommGroup G₂] [Module (ZMod q) G₂]
   [AddCommGroup GT] [Module (ZMod q) GT]
-
-/-- Closed-form secret key component `y` recovered from two colliding signatures `(m₁, r₁)` and
-`(m₂, r₂)`: `-(m₁ - m₂) * (r₁ - r₂)⁻¹`. -/
-@[expose] def recoverY (m₁ r₁ m₂ r₂ : ZMod q) : ZMod q :=
-  -(m₁ - m₂) * (r₁ - r₂)⁻¹
 
 private theorem recoverY_eq_of_linear_eq {q : ℕ} [Fact q.Prime] {y m₁ r₁ m₂ r₂ : ZMod q}
     (heq : m₁ + y * r₁ = m₂ + y * r₂) (hr : r₁ ≠ r₂) :
@@ -409,6 +559,25 @@ theorem recoverY_of_sig_eq [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] G₂ →�
     have hdiff := sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hpair_ne)
     exact add_left_cancel (by simpa only [add_assoc] using hdiff)
   exact recoverY_eq_of_linear_eq heq hsalt
+
+/-- Verification preservation for `retargetSig`: whenever `s₁` verifies on `m₁` and `y ≠ 0`,
+`retargetSig y m₁ s₁ mStar` verifies on `mStar`. -/
+theorem fullVerify_retargetSig [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
+    (g₁ : G₁) (g₂ : G₂) {x y m₁ mStar : ZMod q} (hy : y ≠ 0) {s₁ : FullSig G₁ q}
+    (hv : fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m₁ s₁) :
+    fullVerify pair g₁ g₂ (x • g₂) (y • g₂) mStar (retargetSig y m₁ s₁ mStar) := by
+  have hlin : x • g₂ + mStar • g₂ + (s₁.salt + y⁻¹ * (m₁ - mStar)) • (y • g₂) =
+      x • g₂ + m₁ • g₂ + s₁.salt • (y • g₂) := by
+    simp only [smul_smul, ← add_smul]
+    congr 1
+    calc
+      x + mStar + (s₁.salt + y⁻¹ * (m₁ - mStar)) * y
+        = x + mStar + s₁.salt * y + (m₁ - mStar) * (y⁻¹ * y) := by ring
+      _ = x + mStar + s₁.salt * y + (m₁ - mStar) * 1 := by
+          rw [inv_mul_cancel₀ hy]
+      _ = x + m₁ + s₁.salt * y := by ring
+  rw [fullVerify, retargetSig, hlin]
+  exact hv
 
 /-- **Algebraic exponent-collision / SDH-equation dichotomy**: given any finite set `Q` of
 `(m_i, r_i)` message-salt pairs and a valid signature `s*` on `m*` with `(m*, s*.salt) ∉ Q`:

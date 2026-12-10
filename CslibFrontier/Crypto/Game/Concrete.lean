@@ -32,9 +32,9 @@ This module provides:
 * algebra and game-hopping combinators (`.refl`, `.symm`, `.trans`, `.mono`, `.of_within`,
   `.hybrid`, `.hybrid_const`) and concrete reduction transfer
   (`IndistinguishableWithin.of_reduction`, `SuccWithin.of_reduction`);
-* standard resource predicates `WithinQueries`, `WithinTime`, `WithinTimeUpTo`, `WithinOracleTime`,
-  and `WithinTimeAndQueries` built on plain halting `ComputesInTime` and `ComputesOracleInTime`,
-  together with exact equivalences against global step schedules;
+* standard resource predicates `WithinQueries`, `WithinAllQueries`, `WithinTime`, `WithinTimeUpTo`,
+  `WithinOracleTime`, and `WithinTimeAndQueries` built on plain halting `ComputesInTime` and
+  `ComputesOracleInTime`, together with exact equivalences against global step schedules;
 * concrete-to-asymptotic bridges (`IndistinguishableWithin.indistinguishable`,
   `Game.Indistinguishable.of_queryBounded`, `of_queryBounded_real`, `of_queryBounded_reduction`,
   `of_timeBounded`, and `of_timeAndQueryBounded`) eliminating manual polynomial schedule unpacking.
@@ -43,10 +43,10 @@ This module provides:
 
 * `Cslib.Crypto.Game.IndistinguishableWithin`: resource-indexed concrete advantage bound.
 * `Cslib.Crypto.Game.SuccWithin`: resource-indexed concrete success-probability bound.
-* `Cslib.Crypto.Game.WithinQueries`, `Cslib.Crypto.Game.WithinTime`,
-  `Cslib.Crypto.Game.WithinTimeUpTo`, `Cslib.Crypto.Game.WithinOracleTime`,
-  `Cslib.Crypto.Game.WithinTimeAndQueries`: concrete query, halting-time, and `(t, q)` adversary
-  predicates.
+* `Cslib.Crypto.Game.WithinQueries`, `Cslib.Crypto.Game.WithinAllQueries`,
+  `Cslib.Crypto.Game.WithinTime`, `Cslib.Crypto.Game.WithinTimeUpTo`,
+  `Cslib.Crypto.Game.WithinOracleTime`, `Cslib.Crypto.Game.WithinTimeAndQueries`: concrete
+  query, halting-time, and `(t, q)` adversary predicates.
 
 ## Main results
 
@@ -57,8 +57,10 @@ This module provides:
   reductions.
 * `Cslib.Crypto.Game.IndistinguishableWithin.hybrid`, `.hybrid_const`: concrete multi-hop triangle
   inequalities.
-* `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt`: refute concrete indistinguishability
-  from a single explicit adversary exceeding the budget at some `(n, r)`.
+* `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt`,
+  `Cslib.Crypto.Game.SuccWithin.not_of_lt`: refute concrete indistinguishability or
+  success-probability bounds from a single explicit adversary exceeding the budget at some
+  `(n, r)`.
 * `Cslib.Crypto.Game.IndistinguishableWithin.indistinguishable`: general concrete-to-asymptotic
   bridge along polynomial resource schedules.
 * `Cslib.Crypto.Game.Indistinguishable.of_queryBounded`, `.of_queryBounded_real`,
@@ -261,9 +263,9 @@ theorem of_reduction {SourceAdversary TargetAdversary SourceResource TargetResou
   exact mul_le_mul_of_nonneg_left (hsource n (mapRes n r) (reduce adversary)
     (hwithin n r adversary hw)) zero_le
 
-/-- **General concrete-to-asymptotic bridge.** If every `Admissible` adversary admits a resource
-schedule `r : ℕ → Resource` in `PolyResource`, and `ε` is negligible along every schedule in
-`PolyResource`, then `IndistinguishableWithin` implies asymptotic `Game.Indistinguishable`. -/
+/-- **General concrete-to-asymptotic bridge.** If every `Admissible` adversary eventually admits a
+resource schedule `r : ℕ → Resource` in `PolyResource`, and `ε` is negligible along every schedule
+in `PolyResource`, then `IndistinguishableWithin` implies asymptotic `Game.Indistinguishable`. -/
 theorem indistinguishable {Adversary Resource : Type*}
     {game1 game2 : Adversary → ℕ → Game}
     {Within : ℕ → Resource → Adversary → Prop}
@@ -272,12 +274,12 @@ theorem indistinguishable {Adversary Resource : Type*}
     (PolyResource : (ℕ → Resource) → Prop)
     (h : IndistinguishableWithin game1 game2 Within ε)
     (hsched : ∀ adversary, Admissible adversary →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) adversary)
+      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ᶠ n in Filter.atTop, Within n (r n) adversary)
     (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
     Indistinguishable game1 game2 Admissible := by
   intro adversary hadm
   obtain ⟨r, hr, hwithin⟩ := hsched adversary hadm
-  exact negligible_of_le (hneg r hr) fun n => h n (r n) adversary (hwithin n)
+  exact negligible_of_eventually_le (hneg r hr) (hwithin.mono fun n hn => h n (r n) adversary hn)
 
 /-- If an adversary `adversary` admissible at `(n, r)` achieves distinguishing advantage strictly
 greater than `ε n r`, then `IndistinguishableWithin` fails. -/
@@ -287,6 +289,26 @@ theorem not_of_lt {Adversary Resource : Type*}
     (hw : Within n r adversary) (hε : ε n r < advantage (game1 adversary n) (game2 adversary n)) :
     ¬ IndistinguishableWithin game1 game2 Within ε :=
   fun hind => not_le_of_gt hε (hind n r adversary hw)
+
+/-- If an adversary `adversary` admissible at `(n, r)` separates two real games `real₀`, `real₁`
+with distinguishing advantage strictly greater than `2 * ε n r`, while the corresponding ideal
+games `ideal₀`, `ideal₁` agree at `(adversary, n)`, then no resource-bounded simulator/ideal pair
+can achieve `ε`-indistinguishability for both simultaneously. -/
+theorem not_of_agreeing_ideal_lt {Adversary Resource : Type*}
+    {ideal₀ real₀ ideal₁ real₁ : Adversary → ℕ → Game}
+    {Within : ℕ → Resource → Adversary → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (n : ℕ) (r : Resource) (adversary : Adversary) (hw : Within n r adversary)
+    (hid : ideal₀ adversary n = ideal₁ adversary n)
+    (hε : ε n r + ε n r < advantage (real₀ adversary n) (real₁ adversary n)) :
+    ¬ (IndistinguishableWithin ideal₀ real₀ Within ε ∧
+        IndistinguishableWithin ideal₁ real₁ Within ε) := by
+  rintro ⟨h0, h1⟩
+  have htri : advantage (real₀ adversary n) (real₁ adversary n) ≤ ε n r + ε n r := by
+    refine (advantage_triangle _ (ideal₀ adversary n) _).trans (add_le_add ?_ ?_)
+    · exact (advantage_comm _ _).trans_le (h0 n r adversary hw)
+    · rw [hid]
+      exact h1 n r adversary hw
+  exact not_le_of_gt hε htri
 
 end IndistinguishableWithin
 
@@ -347,7 +369,20 @@ theorem indistinguishable_pure_false {Adversary Resource : Type*}
     (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
     Indistinguishable game (fun _ _ => PMF.pure false) Admissible :=
   ((indistinguishableWithin_pure_false_iff game Within ε).mpr h).indistinguishable
-    PolyResource hsched hneg
+    PolyResource
+    (fun adv hadv =>
+      let ⟨r, hr, hw⟩ := hsched adv hadv
+      ⟨r, hr, Filter.Eventually.of_forall hw⟩)
+    hneg
+
+/-- If an adversary `adversary` admissible at `(n, r)` achieves success probability strictly
+greater than `ε n r`, then `SuccWithin` fails. -/
+theorem not_of_lt {Adversary Resource : Type*}
+    {game : Adversary → ℕ → Game} {Within : ℕ → Resource → Adversary → Prop}
+    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource) (adversary : Adversary)
+    (hw : Within n r adversary) (hε : ε n r < succProbability (game adversary n)) :
+    ¬ SuccWithin game Within ε :=
+  fun hsucc => not_le_of_gt hε (hsucc n r adversary hw)
 
 end SuccWithin
 
@@ -513,6 +548,14 @@ theorem indistinguishableWithin_withinTimeAndQueries_iff {Operation β : Type}
       · exact hT'.isQueryBounded n' []
     simpa [T', Q'] using h T' Q' adversary hT' hQ' n
 
+/-- Input-uniform concrete query admissibility: at parameter `n`, `adversary n input` makes at
+most `q` external queries on every path and every `input : List Bool`. Unlike `WithinQueries`
+(which inspects only `adversary n []`), this constrains `adversary` across all inputs without
+bounding computational runtime. -/
+@[expose] def WithinAllQueries {Query α : Type} {spec : Query → Type}
+    (n q : ℕ) (adversary : ℕ → List Bool → ProbOracleComp spec α) : Prop :=
+  ∀ input : List Bool, (adversary n input).IsQueryBounded q
+
 /-! ### Direct concrete-to-asymptotic bridges for `IsOraclePPT` and `IsPPT` -/
 
 /-- **Query-bounded concrete-to-asymptotic bridge.** If every `Q`-query execution `adversary n []`
@@ -530,7 +573,8 @@ theorem Indistinguishable.of_queryBounded {Operation β : Type} [DecidableEq Ope
   refine IndistinguishableWithin.indistinguishable (Within := WithinQueries) PolynomiallyBounded
     hbound (fun adversary hadversary => ?_) hneg
   obtain ⟨Q, _, hpoly, hQ⟩ := hadversary.exists_computable_queryBound
-  exact ⟨Q, hpoly, fun n => by simpa [WithinQueries] using (hQ n []).1⟩
+  exact ⟨Q, hpoly, Filter.Eventually.of_forall fun n => by
+    simpa [WithinQueries] using (hQ n []).1⟩
 
 /-- Real-valued variant of `Game.Indistinguishable.of_queryBounded`, directly accepting switching
 and collision lemmas stated as `(Game.advantage … : ℝ) ≤ ε n Q`. -/
@@ -667,7 +711,7 @@ theorem Indistinguishable.of_timeBounded_upTo {β : Type} {output : β ↪ List 
   have hB : PolynomiallyBounded B :=
     (PolynomiallyBounded.const c).mul
       (((PolynomiallyBounded.id.add haux).add (.const 1)).pow d)
-  refine ⟨B, hB, fun n => ⟨T₀, fun m hm => ?_, hcomp⟩⟩
+  refine ⟨B, hB, Filter.Eventually.of_forall fun n => ⟨T₀, fun m hm => ?_, hcomp⟩⟩
   exact (hle (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
 
 /-- **Concrete `(t, ε)` security implies asymptotic `IsPPT` security** on empty auxiliary input. -/
@@ -703,7 +747,7 @@ theorem Indistinguishable.of_timeAndQueryBounded {Operation β : Type} [Decidabl
     (PolynomiallyBounded.const ct).mul ((PolynomiallyBounded.id.add (.const 1)).pow dt)
   have hQ : PolynomiallyBounded Q :=
     (PolynomiallyBounded.const cq).mul ((PolynomiallyBounded.id.add (.const 1)).pow dq)
-  refine ⟨fun n => (T n, Q n), ⟨hT, hQ⟩, fun n => ?_⟩
+  refine ⟨fun n => (T n, Q n), ⟨hT, hQ⟩, Filter.Eventually.of_forall fun n => ?_⟩
   refine ⟨withinOracleTime_iff.mpr ⟨T₀, ?_, hcomp⟩, ?_⟩
   · simpa [T] using hlet (n, 0)
   · exact (hqueries n []).mono (by simpa [Q] using hleq (n, 0))

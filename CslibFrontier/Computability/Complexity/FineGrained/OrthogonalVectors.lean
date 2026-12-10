@@ -9,15 +9,12 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.Exponents
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Tabulate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Logic.Function.Iterate
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -36,7 +33,8 @@ satisfy the formula. So the formula is satisfiable exactly when the instance `to
 The reduction writes its output of about `2 ^ ⌈n / 2⌉ m` bits within time `2 ^ ⌈n / 2⌉` times a
 polynomial in the length of the encoded formula
 (`Cslib.Complexity.exists_computableInO_toOV`). The vectors are streamed to the output one
-at a time (`Turing.MultiTapeTM.ComputableInTimeAndSpace.iterate_unary_stream_sum`);
+at a time (`Turing.MultiTapeTM.ComputableInBigO.tabulate`, which wraps
+`Turing.MultiTapeTM.ComputableInTimeAndSpace.iterate_unary_stream_sum`);
 accumulating them in a list would cost time quadratic in the number of vectors. Then a decider
 for `OV` within time `N ^ (2 - ε)` times a polynomial in the dimension, on `N` vectors, decides
 unrestricted `SAT` within time `2 ^ ((1 - min ε 1 / 2) n)` times a polynomial, for `ε > 0`
@@ -241,22 +239,6 @@ theorem computableInPolyTime_clauseVector :
   have : ComputableInPolyTime Nat.bits encNat encBits := of_eq fun _ => rfl
   polytime
 
-private theorem stream_bound {cF a S P b k C : ℕ} (hs : S ≤ b) (hP : b + 1 ≤ P)
-    (ha : a + cF + 1 ≤ C) : cF * (S + 1) + k * (a * P) + b + 1 ≤ C * ((k + 1) * P + 1) := by
-  have := Nat.mul_le_mul_right (k * P) (show a ≤ C by omega)
-  nlinarith
-
-private theorem stream_space_bound {cF a S P b k C : ℕ} (hs : S ≤ b) (hP : b + 1 ≤ P)
-    (ha : a + cF + 1 ≤ C) : cF * (S + 1) + a * P + b + 1 ≤ C * ((k + 1) * P + 1) := by
-  calc cF * (S + 1) + a * P + b + 1 ≤ C * (1 * P + 1) := by nlinarith
-    _ ≤ C * ((k + 1) * P + 1) := Nat.mul_le_mul_left C (by nlinarith)
-
-private theorem iterate_next (s : StreamState) (i : ℕ) :
-    (fun s : StreamState => (s.1, s.2 + 1))^[i] s = (s.1, s.2 + i) := by
-  let step : StreamState → StreamState := fun p => (p.1, p.2 + 1)
-  refine Prod.ext (congrFun (Function.iterate_invariant (f := step) (g := Prod.fst) rfl i) s) ?_
-  exact Function.Semiconj.iterate_right_add_one (g := Prod.snd) (f := step) (fun _ => rfl) i s
-
 /-- **Streaming the vectors of a half of the variables**: the vectors of the `2 ^ |half φ|`
 assignments numbered on `half φ`, each wrapped by `wrap`, followed by `fin`, are written within
 time `2 ^ |half φ|` times a polynomial in the length of the encoded formula. -/
@@ -268,72 +250,30 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     ∃ e, ComputableInO (fun φ => ((halfVectors φ (half φ)).map wrap).flatten ++ fin) encCNF
       encBits (fun φ => 2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e)
       fun φ => 2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e := by
-  -- the rounds
-  obtain ⟨dN, _, hN_deg⟩ :=
-    (show ComputableInPolyTime (fun s : StreamState => (s.1, s.2 + 1)) encStreamState
-      encStreamState by fun_prop).exists_degree
-  obtain ⟨tN, sN, ⟨cN, htN⟩, ⟨cN', hsN⟩, hN⟩ := hN_deg.1
-  obtain ⟨dE, _, hE_deg⟩ :=
-    (hwrap.comp computableInPolyTime_clauseVector).exists_degree
-  obtain ⟨tE, sE, ⟨cE, htE⟩, ⟨cE', hsE⟩, hE⟩ := hE_deg.1
-  obtain ⟨cF, hF, -⟩ :=
-    (ComputableInDegree.const (encIn := encStreamState) (encMid := encBits) fin).inO_one
-  set D := dN + dE + 1
+  -- the stream, by `ComputableInBigO.tabulate`, within `O((k + 1) (B x + 1) ^ D)` for `k` rounds
+  obtain ⟨D, c, hc⟩ := ComputableInBigO.tabulate (encP := encProd encCNF (encList encNat))
+    (hwrap.comp computableInPolyTime_clauseVector) fin
   set B : StreamState × ℕ → ℕ := fun x =>
     2 * (encProd encCNF (encList encNat) x.1.1).length + 1 + (encNat (x.1.2 + x.2)).length
-  have hstate : ∀ x : StreamState × ℕ, ∀ i ≤ x.2,
-      (encStreamState ((fun s : StreamState => (s.1, s.2 + 1))^[i] x.1)).length ≤ B x := by
-    intro x i hi
-    rw [iterate_next]
-    have : (encNat (x.1.2 + i)).length ≤ (encNat (x.1.2 + x.2)).length := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        Nat.size_le_size (show x.1.2 + i ≤ x.1.2 + x.2 by omega)
-    enc_len [encStreamState, B] at this ⊢
-  have hstep (x : StreamState × ℕ) {c' d i : ℕ} (hd : d ≤ D) (hi : i ≤ x.2)
-      {f : StreamState → ℕ} (hf : ∀ s, f s ≤ c' * ((encStreamState s).length + 1) ^ d) :
-      f ((fun s : StreamState => (s.1, s.2 + 1))^[i] x.1) ≤ c' * (B x + 1) ^ D :=
-    (hf _).trans <| Nat.mul_le_mul_left c' <|
-      (Nat.pow_le_pow_left (Nat.add_le_add_right (hstate x i hi) 1) d).trans
-        (Nat.pow_le_pow_right (Nat.succ_pos _) hd)
-  have hB1 (x : StreamState × ℕ) : B x + 1 ≤ (B x + 1) ^ D := Nat.le_self_pow (by omega) _
-  obtain ⟨c, h⟩ := ComputableInTimeAndSpace.iterate_unary_stream_sum hN hE hF
-    (R := fun x _ => (cN + cE + 3) * (B x + 1) ^ D) (Q := fun x => (cN' + cE') * (B x + 1) ^ D)
-    (B := B)
-    (fun x i hi => by
-      have h₀ := hstate x i hi.le
-      have h₁ := hstate x (i + 1) hi
-      have h₂ := hstep x (by omega) hi.le htN
-      have h₃ := hstep x (by omega) hi.le htE
-      have h₄ := hB1 x
-      nlinarith)
-    (fun x i hi => by
-      have h₀ := hstate x i hi.le
-      have h₁ := hstep x (by omega) hi.le hsN
-      have h₂ := hstep x (by omega) hi.le hsE
-      nlinarith)
-    hstate
-  -- the stream, within `O((k + 1) (B x + 1) ^ D)` for `k` rounds
-  have hsum (x : StreamState × ℕ) : ∑ i ∈ Finset.range x.2, (cN + cE + 3) * (B x + 1) ^ D =
-      x.2 * ((cN + cE + 3) * (B x + 1) ^ D) := by simp
+  have hT (x : StreamState × ℕ) :
+      (x.2 + 1) * ((encProd encCNF (encList encNat) x.1.1).length + Nat.size (x.1.2 + x.2) + 1) ^ D
+        ≤ (x.2 + 1) * (B x + 1) ^ D := by
+    refine Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ?_ D)
+    have : (encNat (x.1.2 + x.2)).length = Nat.size (x.1.2 + x.2) := Nat.size_eq_bits_len _
+    simp only [B]
+    omega
   have hstream : ComputableInO (fun x : StreamState × ℕ =>
       ((List.range x.2).map fun i => wrap (clauseVector x.1.1.1 x.1.1.2 (x.1.2 + i))).flatten ++
         fin)
       (encProd encStreamState encUnary) encBits (fun x => (x.2 + 1) * (B x + 1) ^ D)
       fun x => (x.2 + 1) * (B x + 1) ^ D := by
-    refine (ComputableInO.of_bounds h
-      (c * (cF + cN + cE + cN' + cE' + 6)) (fun x => ?_)
-      (fun x => ?_) (fun x => ?_)).of_enc_eq fun x => ?_
-    · have hs := hstate x x.2 le_rfl
-      rw [hsum, Nat.mul_assoc]
-      exact Nat.mul_le_mul_left c (stream_bound hs (hB1 x) (by omega))
-    · have hs := hstate x x.2 le_rfl
-      rw [Nat.mul_assoc]
-      exact Nat.mul_le_mul_left c (stream_space_bound hs (hB1 x) (by omega))
-    · refine (h.length_le x).trans ?_
-      have hs := hstate x x.2 le_rfl
-      rw [hsum, Nat.mul_assoc]
-      exact Nat.mul_le_mul_left c (stream_bound hs (hB1 x) (by omega))
-    · simp only [iterate_next, Function.comp_apply, encBits_apply]
+    refine (ComputableInBigO.with_output_bound ⟨c, hc.mono (fun x => ?_) (fun x => ?_)⟩
+      ⟨c, fun x => (hc.length_le x).trans ?_⟩).of_enc_eq fun x => ?_
+    · exact Nat.mul_le_mul_left c (Nat.add_le_add_right (hT x) 1)
+    · refine Nat.mul_le_mul_left c (Nat.add_le_add_right ((Nat.le_mul_of_pos_left _
+        (Nat.succ_pos x.2)).trans (hT x)) 1)
+    · exact Nat.mul_le_mul_left c (Nat.add_le_add_right (hT x) 1)
+    · simp [List.flatMap_def, encBits_apply]
   -- the start of the stream: the state and the number of rounds in unary
   obtain ⟨d₀, _, hp₀⟩ := (show ComputableInPolyTime (fun φ : CNF ℕ => ((φ, half φ), 0))
     encCNF encStreamState by fun_prop).exists_degree

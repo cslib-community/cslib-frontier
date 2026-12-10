@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRF
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
@@ -81,17 +82,18 @@ This module defines `oprfRO`, `oprfHybrid`, and `oprfReal`, proves honest-run co
 certifies constant-polynomial call budgets (`oprfRO_polyBounded`, `oprfHybrid_polyBounded`,
 `oprfReal_polyBounded`).
 
-Exact black-box execution equality at the fixed both-corrupted set `C = {0, 1}` in the typed pull
+Exact black-box execution equality whenever the server is corrupted (`0 ∈ C`) in the typed pull
 and programmable-RO model is proved in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/CorruptBoth.lean`
-(`eval_exec_oprf_corruptBoth`), using the candidate simulator in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Sim.lean` (`oprfSim`, `oprfSim_polyBounded`)
-and the function-table presentation in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Model.lean`. The remaining corruption cases
-(`C = {0}` exact simulation, and Gap-CDH / one-more gap Diffie–Hellman reductions for `C = ∅` and
-`C = {1}`) and strict machine polynomial-time execution remain tracked in #8377
-(https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7379845332), #5293,
-and #6043.
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/RealUnified.lean`
+(`eval_exec_oprf_of_serverCorrupt`, covering both `C = {0}` and `C = {0, 1}`), along
+with the universal until-bad advantage bound `advantage_oprf_le_bad`, using the candidate simulator
+in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Sim.lean` (`oprfSim`,
+`oprfSim_polyBounded`) and the function-table presentation in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Model.lean`. The remaining honest-server
+Gap-CDH / one-more gap Diffie–Hellman reductions (`C = ∅`, `C = {1}`) and strict machine
+polynomial-time execution remain tracked in `#8377`
+(https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7379845332), `#5293`,
+and `#6043`.
 
 ## Main definitions
 
@@ -121,7 +123,9 @@ and #6043.
   `Cslib.Crypto.Protocols.UC.OPRF.oprfHybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprfReal_polyBounded`: constant-polynomial call budgets.
 
-The algebraic cancellation lemma `unblindWord_smul_blindWord` supports `oprfHonestRun_eval`.
+The algebraic cancellation and round-trip lemmas (`unblindWord_smul_blindWord`, `isElem_blindWord`,
+`isElem_unblindWord`, `blindWord_unblindWord`, `unblindWord_blindWord`, `unblindWord_unblindWord`)
+support `oprfHonestRun_eval` and downstream UC proofs.
 
 ## References
 
@@ -191,6 +195,47 @@ theorem unblindWord_smul_blindWord (F : DecodablePrimeOrderGroupFamily) (d : F.D
     Units.smul_def r h, smul_comm (k : ZMod (F.order d)) (r : ZMod (F.order d)) h,
     ← Units.smul_def r ((k : ZMod (F.order d)) • h), inv_smul_smul]
 
+/-- Blinding a valid encoded group element by any `UnitScalar` produces a valid encoded group
+element. -/
+theorem isElem_blindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (sc : UnitScalar) {w : List Bool} (hw : F.isElem (d, w) = true) :
+    F.isElem (d, blindWord F d sc w) = true := by
+  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hw
+  dsimp only [blindWord]
+  rw [F.smul_encode, F.isElem_encode]
+
+/-- Unblinding a valid encoded group element by any `UnitScalar` produces a valid encoded group
+element. -/
+theorem isElem_unblindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (sc : UnitScalar) {b : List Bool} (hb : F.isElem (d, b) = true) :
+    F.isElem (d, unblindWord F d sc b) = true := by
+  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hb
+  dsimp only [unblindWord]
+  rw [F.smul_encode, F.isElem_encode]
+
+/-- Blinding after unblinding by the same unit `r` recovers any valid encoded group element. -/
+theorem blindWord_unblindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (r : (ZMod (F.order d))ˣ) {u : List Bool} (hu : F.isElem (d, u) = true) :
+    blindWord F d (.ofUnit r) (unblindWord F d (.ofUnit r) u) = u := by
+  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hu
+  rw [unblindWord_ofUnit_encode, blindWord_ofUnit_encode, smul_inv_smul]
+
+/-- Unblinding after blinding by the same unit `r` recovers any valid encoded group element. -/
+theorem unblindWord_blindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (r : (ZMod (F.order d))ˣ) {w : List Bool} (hw : F.isElem (d, w) = true) :
+    unblindWord F d (.ofUnit r) (blindWord F d (.ofUnit r) w) = w := by
+  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hw
+  rw [blindWord_ofUnit_encode, unblindWord_ofUnit_encode, inv_smul_smul]
+
+/-- Unblinding by a product unit `r * t` factors as unblinding by `r` then by `t`. -/
+theorem unblindWord_unblindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (r t : (ZMod (F.order d))ˣ) {b : List Bool} (hb : F.isElem (d, b) = true) :
+    unblindWord F d (.ofUnit (r * t)) b =
+      unblindWord F d (.ofUnit t) (unblindWord F d (.ofUnit r) b) := by
+  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hb
+  rw [unblindWord_ofUnit_encode, unblindWord_ofUnit_encode, unblindWord_ofUnit_encode,
+    mul_inv_rev, mul_smul]
+
 /-! ### Local random oracle `oprfRO` -/
 
 /-- Domain-separated queries to `oprfRO`: `H₁` (`hashGroup`) and `H₂` (`hashOut`). -/
@@ -240,8 +285,7 @@ element `F.encode d (u • F.generator d)` (nonzero since `F.generator d` has pr
 /-- `sampleUnitElem F d` makes one private sample call. -/
 theorem sampleUnitElem_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     (sampleUnitElem F d).IsQueryBounded 1 :=
-  ((ProbComp.isQueryBounded_uniform (ZMod (F.order d))ˣ).bind fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  (ProbComp.isQueryBounded_uniform (ZMod (F.order d))ˣ).bind_pure
 
 /-- Fresh-answer sampler for `oprfRO`. -/
 @[expose] noncomputable def oprfROSample (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -263,12 +307,8 @@ theorem oprfRO_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ �
     (oprfRO F outBits).toProtocol.PolyBounded 1 := by
   have hb : ∀ κ q, (oprfROSample F outBits κ q).IsQueryBounded 1 := by
     intro κ q; cases q with
-    | hashGroup d _ =>
-      exact ((sampleUnitElem_isQueryBounded F d).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    | hashOut _ _ =>
-      exact ((dyadicSample_isQueryBounded outBits κ).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    | hashGroup d _ => exact (sampleUnitElem_isQueryBounded F d).bind_pure
+    | hashOut _ _ => exact (dyadicSample_isQueryBounded outBits κ).bind_pure
   simpa only [Polynomial.C_1] using fro_polyBounded 2 hb
 
 /-- Extract the encoded group word from an `oprfRO` reply to `hashGroup`. -/
@@ -544,8 +584,9 @@ theorem oprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
     (hgen : ∀ κ, (gen κ).IsQueryBounded (pGen.eval κ)) :
     (oprfHybrid F gen).PolyBounded (pGen + Polynomial.C 2) := fun κ C => by
   rw [Polynomial.eval_add, Polynomial.eval_C]
-  refine ⟨((hgen κ).bind fun d => (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega), fun q s => ?_⟩
+  refine ⟨((hgen κ).bind fun d =>
+      (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure).mono (by omega),
+    fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | netQ
   · by_cases hi : i = 0
     · by_cases h0 : (0 : Fin 2) ∈ C
@@ -555,8 +596,7 @@ theorem oprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
         | serverEval inp =>
           simp only [oprfHybrid, StateT.run, oprfHybridHandle, hi, h0, ↓reduceIte, callRO]
           exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-            (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+            (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure).mono (by omega)
         | params | allow | eval _ | poll =>
           simp only [oprfHybrid, StateT.run, oprfHybridHandle, hi, h0, ↓reduceIte]
           exact OracleComp.IsCostBounded.pure _ _
@@ -570,8 +610,8 @@ theorem oprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
           | none =>
             exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
               (Machine.isQueryBounded_sample
-                (ProbComp.isQueryBounded_uniform (ZMod (F.order s.desc))ˣ)).bind fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+                (ProbComp.isQueryBounded_uniform (ZMod (F.order s.desc))ˣ)).bind_pure).mono
+              (by omega)
           | some _ => exact OracleComp.IsCostBounded.pure _ _
         | params | poll | serverEval _ | allow =>
           simp only [oprfHybrid, StateT.run, oprfHybridHandle, hi, h1, ↓reduceIte]
@@ -588,9 +628,8 @@ theorem oprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
       | some sess =>
         dsimp only [callRO]; split_ifs
         all_goals first
-          | exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-          | exact OracleComp.IsCostBounded.pure _ _
+          | exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure.mono (by omega)
+          | exact .pure _ _
 
 /-- `oprfReal F gen outBits` has polynomial call budget whenever `gen` does. -/
 theorem oprfReal_polyBounded (F : DecodablePrimeOrderGroupFamily)

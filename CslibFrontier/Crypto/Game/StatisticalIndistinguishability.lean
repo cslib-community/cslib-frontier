@@ -23,8 +23,8 @@ This development differs from the book's presentation as follows:
 1. **Asymptotic ensembles on arbitrary types.** The types `α n` are arbitrary `Type`s, not
    required to be finite or bit strings of polynomial length. Distance is measured by
    `Cslib.Probability.CloseTo` so it applies without `Fintype`, and agrees with
-   `Negligible fun n => nndist (X n) (Y n)` on finite types
-   (`statisticallyIndistinguishable_iff_negligible_nndist`).
+   `Negligible fun n => nnDist (X n) (Y n)` on finite types
+   (`statisticallyIndistinguishable_iff_negligible_nnDist`).
 2. **Characterization by unbounded tests.** `statisticallyIndistinguishable_iff_indistinguishable`
    equates statistical indistinguishability with `Game.Indistinguishable` with admissibility
    `fun _ => True`, proved via `Game.closeTo_advantage_map_decide_lt` without finiteness.
@@ -52,8 +52,8 @@ This development differs from the book's presentation as follows:
   negligible bound on `dist`.
 * `Cslib.Crypto.statisticallyIndistinguishable_iff_indistinguishable`: equivalence with
   `Game.Indistinguishable` against all randomized tests.
-* `Cslib.Crypto.statisticallyIndistinguishable_iff_negligible_nndist`: equivalence with
-  negligible `nndist` on finite types.
+* `Cslib.Crypto.statisticallyIndistinguishable_iff_negligible_nnDist`: equivalence with
+  negligible `nnDist` on finite types.
 
 ## References
 
@@ -140,11 +140,11 @@ theorem statisticallyIndistinguishable_iff_indistinguishable {α : ℕ → Type}
 
 /-- On finite types, statistical indistinguishability says that the statistical distance
 `dist (X n) (Y n)` of [BonehShoup2023], Definition 3.5, is negligible: Definition 3.6 as printed. -/
-theorem statisticallyIndistinguishable_iff_negligible_nndist {α : ℕ → Type}
+theorem statisticallyIndistinguishable_iff_negligible_nnDist {α : ℕ → Type}
     [∀ n, Fintype (α n)] {X Y : ∀ n, PMF (α n)} :
-    StatisticallyIndistinguishable X Y ↔ Negligible fun n => nndist (X n) (Y n) :=
+    StatisticallyIndistinguishable X Y ↔ Negligible fun n => nnDist (X n) (Y n) :=
   ⟨fun ⟨ε, hε, h⟩ => negligible_of_le hε fun n => by
-      simpa only [← NNReal.coe_le_coe, coe_nndist] using closeTo_coe_iff_dist_le.mp (h n),
-   fun h => ⟨_, h, fun _ => closeTo_coe_iff_dist_le.mpr (by rw [coe_nndist])⟩⟩
+      simpa only [← NNReal.coe_le_coe, coe_nnDist] using closeTo_coe_iff_dist_le.mp (h n),
+   fun h => ⟨_, h, fun _ => closeTo_coe_iff_dist_le.mpr (by rw [coe_nnDist])⟩⟩
 
 end Cslib.Crypto

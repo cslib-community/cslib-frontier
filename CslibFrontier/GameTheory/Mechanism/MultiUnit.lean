@@ -289,25 +289,22 @@ theorem isMonotone_allocation (k : ℕ) : IsMonotone (allocation (ι := ι) k) :
 
 /-! ### Uniform `(k + 1)`-st price auction -/
 
-open Classical in
 /-- The `(r + 1)`-st highest bid (`0`-indexed rank `r`), clamped below at `0`, or `0` when
 `Fintype.card ι ≤ r`. -/
 noncomputable def bidAtRank (r : ℕ) (b : ι → ℝ) : ℝ :=
-  if h : ∃ i, rank b i = r then max 0 (b (Classical.choose h)) else 0
+  Function.extend (rank b) (fun i => max 0 (b i)) 0 r
 
 theorem bidAtRank_eq_of_rank {r : ℕ} {b : ι → ℝ} {i : ι} (hi : rank b i = r) :
     bidAtRank r b = max 0 (b i) := by
-  have hex : ∃ j, rank b j = r := ⟨i, hi⟩
-  unfold bidAtRank
-  rw [dite_eq_left hex, rank_injective b ((Classical.choose_spec hex).trans hi.symm)]
+  rw [← hi, bidAtRank, (rank_injective b).extend_apply]
 
 theorem bidAtRank_eq_of_rank_nonneg {r : ℕ} {b : ι → ℝ} (hb : 0 ≤ b) {i : ι}
     (hi : rank b i = r) : bidAtRank r b = b i :=
   (bidAtRank_eq_of_rank hi).trans (max_eq_right (hb i))
 
 theorem bidAtRank_of_card_le {r : ℕ} (b : ι → ℝ) (hr : Fintype.card ι ≤ r) :
-    bidAtRank r b = 0 := by
-  exact dite_eq_right fun ⟨i, hi⟩ => (hi ▸ rank_lt_card b i).not_ge hr
+    bidAtRank r b = 0 :=
+  Function.extend_apply' _ _ _ fun ⟨i, hi⟩ => (hi ▸ rank_lt_card b i).not_ge hr
 
 /-- **Uniform `(k + 1)`-st price multi-unit auction** ([Nisan2007], §9.3.5.4, p. 221): the top `k`
 bidders win one item each and every winner pays `bidAtRank k b` (the `(k + 1)`-st highest bid, or

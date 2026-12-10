@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Interactive machines with private coins
@@ -311,12 +312,8 @@ theorem closeEval_bind_le (p : ProbOracleComp OracleSpec.empty α)
 private theorem closeEval_bind_eq_zero {p : ProbOracleComp OracleSpec.empty α}
     {f : α → ProbOracleComp OracleSpec.empty β} {y : β}
     (h : ∀ a ∈ (closeEval p).support, closeEval (f a) y = 0) : closeEval (p >>= f) y = 0 := by
-  rw [closeEval_bind, PMF.bind_apply, tsum_eq_zero_iff]
-  intro a
-  by_cases ha : a ∈ (closeEval p).support
-  · exact mul_eq_zero_of_right _ (h a ha)
-  · rw [PMF.mem_support_iff, not_not] at ha
-    exact mul_eq_zero_of_left ha _
+  rw [closeEval_bind]
+  exact Cslib.Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ h
 
 /-- A private uniform-choice query samples uniformly and leaves the machine's state unchanged. -/
 theorem runFrom_query_inl (M : Machine I E) (k : ℕ) (s : M.State) :
@@ -353,6 +350,15 @@ theorem mem_support_closeEval_runFrom_invariant
     · erw [runFrom_bind, runFrom_query] at hx
       obtain ⟨y, hy, hx'⟩ := mem_support_closeEval_bind.mp hx
       exact hR_trans (hstep q s hq.1 hy) (ih y.1 (hq.2 y.1) y.2 hx')
+
+/-- Stepping a deterministic machine query inside `closeEval (M.runFrom ...)`. -/
+theorem closeEval_runFrom_query_pure (M : Machine OracleSpec.empty E)
+    (q : ιE) (s : M.State) (r : E q) (s' : M.State)
+    (cont : E q → ProbOracleComp E α)
+    (hstep : closeEval ((M.handle q).run s) = PMF.pure (r, s')) :
+    closeEval (M.runFrom (ProbOracleComp.query q >>= cont) s) =
+      closeEval (M.runFrom (cont r) s') := by
+  rw [runFrom_bind, runFrom_query, closeEval_bind, hstep, PMF.pure_bind]
 
 end RunFrom
 

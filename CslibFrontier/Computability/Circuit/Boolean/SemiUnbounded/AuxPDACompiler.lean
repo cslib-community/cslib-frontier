@@ -140,30 +140,6 @@ theorem realTree_toRealizable {M : AuxPDA k Bool StackSym State}
     rcases ihl, ihr with ⟨⟨d₁, h₁⟩, ⟨d₂, h₂⟩⟩
     exact ⟨d₁ + d₂, .trans h₁ h₂⟩
 
-private lemma stayStep_of_sameHeightRun_length_one {M : AuxPDA k Bool StackSym State}
-    (p : M.RunPath input) (hlen : p.length = 1) (hsame : SameHeightRun p) :
-    M.StayStep p.head.surface p.last.surface := by
-  have hstep : M.Step p.head p.last := by
-    have hs : M.Step (p ⟨0, by omega⟩) (p ⟨1, by omega⟩) := p.step ⟨0, by omega⟩
-    rwa [congrArg p (Fin.ext hlen.symm : (⟨1, by omega⟩ : Fin _) = Fin.last p.length)] at hs
-  cases hq : p.head.tapes.state with
-  | none => exact .inl ⟨hq, congrArg Cfg.surface ((AuxPDA.step_of_halt hq).mp hstep)⟩
-  | some q =>
-    simp only [Step, hq] at hstep
-    obtain ⟨act, htr, hact⟩ := hstep
-    obtain ⟨stack', hstack, hpLast⟩ := Action.apply?_eq_some_iff.mp hact
-    have hlenEq := hsame.1
-    cases hop : act.stackOp with
-    | stay =>
-      obtain ⟨rfl⟩ := hop ▸ hstack
-      exact .inr ⟨q, act, hq, htr, hop,
-        hpLast.symm ▸ surface_apply_eq_applySurfaceTapes act.tape p.head p.head.stack⟩
-    | push γ => simp [hpLast, ← Option.some.inj (hop ▸ hstack)] at hlenEq
-    | pop =>
-      cases hst : p.head.stack with
-      | nil => nomatch (hop ▸ hst ▸ hstack)
-      | cons _ _ => simp [hpLast, hst, ← Option.some.inj (hop ▸ hst ▸ hstack)] at hlenEq
-
 private lemma exists_boundedRealTree_of_sameHeightRun {M : AuxPDA k Bool StackSym State}
     (p : M.RunPath input) (hsame : SameHeightRun p)
     (hfits : ∀ c ∈ p, c.surface.storage.FitsIn (fun _ => s)) :
@@ -184,7 +160,7 @@ private lemma exists_boundedRealTree_of_sameHeightRun {M : AuxPDA k Bool StackSy
       exact ⟨T, hT.le.trans (le_max_left 1 _)⟩
     | 1 =>
       exact ⟨.stay (by simpa only [BoundedStayStep, BoundedSurfaceCfg.toSurface_ofSurface] using
-        stayStep_of_sameHeightRun_length_one p hlen hsame), le_rfl⟩
+        (hsame.stayStep_and_stack_eq_of_length_one hlen).1), le_rfl⟩
     | d' + 2 =>
       rcases sameHeightRun_split_ge_two p hlen hsame with
         ⟨j, hjpos, hjlt, h1, h2⟩ |

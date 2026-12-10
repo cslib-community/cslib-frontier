@@ -44,6 +44,8 @@ pure state") from unitaries on pure states to Kraus families on mixed states.
 ## Main results
 
 * `Cslib.Quantum.isDensityMatrix_pureState`: `|ψ⟩⟨ψ|` is a density matrix for a unit vector `ψ`.
+* `Cslib.Quantum.isDensityMatrix_invCard_smul_one`: `(1 / |ι|) • 1` is a density matrix on a
+  nonempty finite register.
 * `Cslib.Quantum.IsDensityMatrix.conj_isometry`, `.conj_unitary`: rectangular isometries and
   unitary evolution preserve density matrices.
 * `Cslib.Quantum.IsDensityMatrix.partialTraceLeft`,
@@ -105,6 +107,14 @@ theorem trace_pureState [Fintype ι] (ψ : EuclideanSpace ℂ ι) :
 theorem isDensityMatrix_pureState [Fintype ι] {ψ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) :
     IsDensityMatrix (pureState ψ) :=
   ⟨posSemidef_pureState ψ, by rw [trace_pureState, hψ]; norm_num⟩
+
+/-- The **maximally mixed state** `(1 / |ι|) • 1` on a nonempty finite register is a density
+matrix. -/
+theorem isDensityMatrix_invCard_smul_one [Fintype ι] [DecidableEq ι] [Nonempty ι] :
+    IsDensityMatrix ((Fintype.card ι : ℂ)⁻¹ • (1 : Matrix ι ι ℂ)) :=
+  ⟨by simpa only [Complex.real_smul, Complex.ofReal_inv, Complex.ofReal_natCast] using
+      PosSemidef.one.smul (inv_nonneg.mpr (Nat.cast_nonneg (Fintype.card ι))),
+   by simp [trace_smul, trace_one]⟩
 
 /-- Conjugation by a possibly rectangular isometry preserves density matrices. -/
 theorem IsDensityMatrix.conj_isometry [Fintype ι] [Fintype ι'] [DecidableEq ι]

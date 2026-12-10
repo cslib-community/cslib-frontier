@@ -115,6 +115,13 @@ cslib-frontier restore before generation. The Guide workflow restores Lean CI's 
 the Actions cache and then uses the same missing-only restore. Cache failures remain optional;
 installation and validation failures remain strict.
 
+Lean CI skips this helper when the `.lake/packages` restore was an exact hit
+([#12389](https://github.com/cslib-community/cslib-frontier/issues/12389)). That entry already
+holds Mathlib's compiled files, and `lake exe cache get` would download every archive again: it
+looks for them only in `~/.cache/mathlib`, which is empty on a fresh runner. Since later jobs no
+longer repair the entry, a push to `main` saves it only when this helper reported a complete
+download (`restored=true`); after a failed download the next push tries again.
+
 The Lean workflows also restore elan and the toolchain named in `lean-toolchain` (`~/.elan`,
 about 600 MB) from the Actions cache, so that no run depends on a GitHub release download. Lean CI,
 the guide and API docs no longer run `leanprover/lean-action`: with every feature off it only
@@ -176,9 +183,12 @@ JSON), deletes obsolete local `CslibFrontier*` markers, cascades deleted/renamed
 module rows out of `api-docs.db` with `PRAGMA foreign_keys = ON` (so stale `tactics` and
 `name_info` rows cannot leak into HTML or trigger `check_docs.py`'s obsolete-module check), and
 runs `PRAGMA wal_checkpoint(TRUNCATE)`. After generation, `scripts/check_docs.py --checkpoint-cache`
-checkpoints WAL before `actions/cache/save` archives `api-docs.db` without sidecars. Monitor
-compressed cache usage on `main`: if retaining multiple nightly generations threatens `.lake`/`elan`
-eviction within the 10 GB repository budget, move persistence to an `actions/upload-artifact` backup
+checkpoints WAL before `actions/cache/save` archives `api-docs.db` without sidecars. To prevent
+accumulated nightly generations from crowding `.lake` and `elan` out of the 10 GB repository
+Actions cache budget, `scripts/ci/prune_lake_caches.py` prunes superseded `docgen-db-v1-*`
+entries (along with `codebase-viz-v1-*` and `lean-stats-v1-*`) on `main`, keeping only the newest
+entry per prefix. Monitor compressed cache usage on `main`: if even a single retained generation
+threatens `.lake`/`elan` eviction, move persistence to an `actions/upload-artifact` backup
 following the Guide dependency pattern above.
 
 ## Hosted-runner disk space
@@ -197,38 +207,111 @@ five seconds and the largest decrease. Compare warm PRs, cold pin builds, merge 
 publication before setting the repository variable `SDK_CLEANUP_MIN_GIB`. Keep margin for short
 peaks between samples. Unset the variable to restore the default.
 
-## Runner for `main`, merge-group and docs builds
+## Runner for `main`, merge-group, pull-request, `bump/next` and docs builds
 
 The `lean-checks` job of a push to `main` runs on the runner named by the repository variable
 `MAIN_BUILD_RUNNER` (`gh variable set MAIN_BUILD_RUNNER --body cslib-ubuntu-24.04-8core`), and a
-`merge_group` run optionally runs on the runner named by `MERGE_GROUP_RUNNER` when set. The `docs`
+`merge_group` run optionally runs on the runner named by `MERGE_GROUP_RUNNER` when set. A
+`pull_request` run from a branch of this repository likewise runs on the runner named by
+`PR_BUILD_RUNNER` when set, and a `workflow_dispatch` run on `refs/heads/bump/next` runs on the
+runner named by `BUMP_BUILD_RUNNER` when set. GitHub does not pass repository variables to
+`pull_request` runs from forks, so those stay on `ubuntu-24.04`. The `docs`
 job in `.github/workflows/docs.yml` (nightly `schedule` and manual `workflow_dispatch` on `main`)
 optionally runs on the runner named by `DOCS_BUILD_RUNNER` (`gh variable set DOCS_BUILD_RUNNER
---body cslib-ubuntu-24.04-8core`). Pull requests, manual runs of `lean_action_ci.yml`, non-`main`
-runs of `docs.yml`, and events whose variable is unset always use the standard `ubuntu-24.04`
-runner. The `main` run saves the `.lake` snapshot and stages the remote-cache publication, so a
+--body cslib-ubuntu-24.04-8core`). Pull requests from forks, other manual runs of
+`lean_action_ci.yml`,
+non-`main` runs of `docs.yml`, and events whose variable is unset always use the standard
+`ubuntu-24.04` runner. The `main` run saves the `.lake` snapshot and stages the remote-cache publication, so a
 faster one publishes caches for more landed commits; setting `MERGE_GROUP_RUNNER` likewise drains
-queued merge batches sooner when queue wait rises; setting `DOCS_BUILD_RUNNER` speeds up uncached
+queued merge batches sooner when queue wait rises; setting `PR_BUILD_RUNNER` shortens
+pull-request builds; setting `BUMP_BUILD_RUNNER` shortens `bump/next` verification and bucket
+publication (because `bump/next` builds on newer pins, `BUMP_BUILD_RUNNER` **must not** share
+`main`'s `overrides.cache-tag=cslib-frontier-lake` cache volume—use a volume-less profile); setting
+`DOCS_BUILD_RUNNER` speeds up uncached
 `doc-gen4` generation across the library and its dependencies. The cache keys depend on the
 operating system, architecture and base image family (`ImageOS`), not the runner size or image
 patch version, so standard and larger runners share `.lake` snapshots, Guide dependency caches and
 merge-group handoffs.
 
-Larger runners are billed per minute even in public repositories. If the organization's Actions
+Larger runners are billed per minute even in public repositories. The lightweight orchestration
+jobs in `lean_action_ci.yml` (`select-checks`, `cache-origin-checks`, `source-checks`,
+`prune-lake-caches`, `ci-checks`, `publish-gcs-cache`, `publish-bump-cache`, `publish-mit-cache`,
+and `pr-notices`) and `check-title` in `pr-title.yml` can likewise be moved off `ubuntu-latest` by
+setting `CONTROL_RUNNER` (fork PRs, manual `workflow_dispatch` runs outside `refs/heads/bump/next`,
+and `cold-cache-gate` stay on `ubuntu-latest`). `CONTROL_RUNNER` must name an ephemeral `Linux-X64`
+runner with `gh`, `gcloud` (`publish-gcs-cache` / `publish-bump-cache`), `curl` (`publish-mit-cache`), `go` /
+`actions/setup-go`, and `node` plus passwordless `sudo`/`apt-get` (`cache-origin-checks`);
+`Linux-X64` keeps `select-checks`'s `LAKE_KEY_PREFIX` (`${{ runner.os }}-${{ runner.arch }}`)
+aligned with `cold-cache-gate` and `lean-checks`, and ephemerality isolates PR `source-checks` /
+`cache-origin-checks` from privileged `main`/`bump/next` jobs (`prune-lake-caches`,
+`publish-gcs-cache`, `publish-bump-cache`, `publish-mit-cache`). If the organization's Actions
 budget is exhausted or the runner is unavailable, the job fails before a runner is allocated:
-`main` shows a failed run and publishes no cache, a `docs` run fails without deploying, and merge
-groups stall until `MERGE_GROUP_RUNNER` is deleted. Delete a variable (`gh variable delete
-MAIN_BUILD_RUNNER`, `MERGE_GROUP_RUNNER` or `DOCS_BUILD_RUNNER`) to return that event to the
-standard runner without a commit. A pull request from a branch of this repository runs its own copy
+`main` shows a failed run and publishes no cache, `bump/next` fails until `BUMP_BUILD_RUNNER` is
+deleted, a `docs` run fails without deploying,
+`CONTROL_RUNNER` outages stall `main`, `bump/next`, `merge_group`, and same-repo `pull_request` runs at
+`select-checks`/`source-checks`/`ci-checks`/`check-title` until `CONTROL_RUNNER` is deleted, and
+merge groups stall until `MERGE_GROUP_RUNNER` is deleted, as do pull requests from branches of this
+repository until `PR_BUILD_RUNNER` is deleted. Delete a variable (`gh variable delete MAIN_BUILD_RUNNER`, `MERGE_GROUP_RUNNER`,
+`PR_BUILD_RUNNER`, `BUMP_BUILD_RUNNER`, `DOCS_BUILD_RUNNER` or `CONTROL_RUNNER`) to return that
+event to the standard runner without a commit. A pull request from a branch of this repository runs its own copy
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
+
+### `.lake` on the cache volume
+
+The Namespace profiles for `main` and merge groups share one 100 GB cache volume (tag
+`cslib-frontier-lake`), mounted at `/cache`. Only jobs on `main` may commit what they write to it
+("Protected branches" in the profile). With the repository variable `LAKE_CACHE_VOLUME` set to
+`main` (`gh variable set LAKE_CACHE_VOLUME --body main`), a push to `main` keeps `.lake` there
+([#12122](https://github.com/cslib-community/cslib-frontier/issues/12122),
+`scripts/ci/lake_volume.py`):
+
+- The job bind-mounts `/cache/cslib-frontier-lake/<packages key>/lake` at `.lake` and deletes the
+  directories of other keys, so a toolchain or manifest change starts from an empty directory.
+- A copy counts only if a marker says that an earlier job's build succeeded on it. The job then
+  only looks the packages entry up in the Actions cache instead of downloading it, and skips the
+  Mathlib download. If the entry is gone, the job saves it again from the volume's packages.
+  A marker without a `packages` directory beside it does not count.
+- Without a marker the job empties the directory and runs the usual steps, which fill it.
+- The handoff, remote-cache and build steps run unchanged. A job does not always get the newest
+  committed volume (in the probe below, only 24 of the 142 hits found what the immediately
+  preceding `main` job wrote), so the handoff still replaces `.lake/build`.
+- Lake's artifact cache (`LAKE_CACHE_DIR`) is `.lake/artifact-cache`. It has to be under the
+  same mount as `.lake/build` for Lake's hard links. The job deletes it, and any `handoff-*`
+  directory an interrupted handoff left, when it attaches and before it writes the marker.
+- The last step unmounts `.lake`.
+- The job logs one `LAKE_VOLUME {…}` line when it attaches and one when it writes the marker,
+  with the marker's age and the volume's free space.
+
+The handoff unpacks a second `.lake/build` next to the first (18.6 GB on December 8, 2026), so
+the job does not use the volume, and warns, when less than 30 GiB is free
+(`LAKE_VOLUME_MIN_FREE_GIB` changes the threshold). Enlarge the volume in the profile then.
+Without a volume, and on every other event, the job runs the same steps as with the variable
+unset. To start over, delete the variable, or change `CACHE_RECOVERY_GENERATION`, which is part of
+the key.
+
+With the variable set to `all`, merge groups read the volume as well
+([#10370](https://github.com/cslib-community/cslib-frontier/issues/10370)). A merge-group job
+mounts a copy only if it has a marker, and then skips the packages and Mathlib downloads like a
+push. Otherwise it leaves the volume as it found it and runs the usual steps. It writes no
+marker, and the runner discards whatever it leaves on the volume. Its ancestor handoff still
+replaces `.lake/build`: the copy is what a `main` job built, usually several commits back, and
+the handoff comes from a merge group just ahead in the queue. Each job's `LAKE_VOLUME {…}` line
+gives the copy's commit and age, to compare with the distance the handoff step logs.
+
+A report-only probe ran on both profiles from December 7 to 9, 2026: 142 of 170 `main` jobs and
+510 of 617 merge-group jobs found what an earlier `main` job had written (20 of the 28 `main`
+misses were in the first seven hours), and no job saw a file written by a merge-group job.
 
 ## Cold-cache gate
 
 After a change of `lean-toolchain` or `lake-manifest.json`, the `cold-cache-gate` job holds
 pull-request and merge-group Lean builds until `main` has saved the `.lake/packages` entry for
 the new pins, which it does after its first successful build on them, so that they do not compile
-from scratch. The limits and release conditions are in
+from scratch. The `cold-cache` step inside `select-checks` first runs `cold_cache_gate.py
+--should-wait` and skips `cold-cache-gate` (`needed=false`) whenever the snapshot already exists,
+this commit itself changes the pins, or no `main` build is running (failing safe to `cold-cache-gate`
+on probe failure or timeout). The limits and release conditions are in
 `scripts/ci/cold_cache_gate.py`. Set the repository variable `DISABLE_COLD_CACHE_GATE` to `1` or
 `true` (`gh variable set DISABLE_COLD_CACHE_GATE --body 1`) to skip the job without a commit.
 
@@ -240,17 +323,37 @@ Lean CI keeps `.lake` in the Actions cache as two entries, both written only by 
 - **Packages**, `.lake/packages` (about 2.3 GB), under
   `lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`: saved once for each toolchain
   and manifest.
-- **Build snapshot**, `.lake/build` (an estimated 4.4 GB), under
-  `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`: saved by every push.
+- **Build snapshot**, `.lake/build`, under
+  `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`: **disabled by default**
+  since December 9, 2026 (`ENABLE_ACTIONS_BUILD_SNAPSHOT=true` opts back in). Once `.lake/build`
+  reached 7.83 GB compressed, saving it alongside `.lake/packages` (~2.3 GB) and `elan` (~0.86 GB)
+  exceeded the 10 GB Actions cache limit (~11.0 GB) and evicted `.lake/packages`, stalling
+  `cold-cache-gate` and disabling merge-group handoffs. Build outputs now come from merge-group
+  handoff artifacts and the remote per-module caches (`COMPLEXITYLIB_CACHE_URLS`).
 
 The repository's Actions cache holds 10 GB, and once a save takes it past that, GitHub evicts
 entries, including ones that jobs are reading. A push therefore deletes every other `lake-…`
-entry of `main` once it has saved its snapshot (`scripts/ci/prune_lake_caches.py`). The deletion
+entry of `main` (including any stale `lake-build-…` snapshots when `SNAPSHOT_KEY` is empty) once
+`.lake/packages` (and any opted-in snapshot) is present (`scripts/ci/prune_lake_caches.py`), and in the
+same `refs/heads/main` listing also prunes strictly older entries of the rolling nightly
+documentation caches (`docgen-db-v1-`, `codebase-viz-v1-`, `lean-stats-v1-`), keeping the newest
+entry per prefix (by `created_at`, breaking ties by `id` descending) while leaving fixed-key
+caches (`elan-`, `guide-deps-v1-`, `manual-debs-`) untouched. The deletion
 needs `actions: write`, so it runs in its own job, `prune-lake-caches`, which only a push to
 `main` starts; the job that builds pull requests and merge groups keeps `actions: read`. Between
 the save and the deletion the cache holds two snapshots, and GitHub may evict an entry in that
 time: a job that then misses the snapshot uses its build handoff or the remote cache, and the
 next push to `main` saves a missing packages entry again.
+
+`bump/next` (policy/build-and-files.md, "The bump/next branch") saves neither entry. Its pins
+differ from `main`'s, so it would need its own packages entry and snapshot, about 7.6 GB next to
+`main`'s 7.6 GB and the other entries (measured December 6, 2026: 5.3 GiB and 2.3 GiB for the two
+`.lake` entries of `main`, 10.3 GB in all against the 10 GB limit), and GitHub would evict entries
+that `main`'s jobs are reading. Builds there start from the Mathlib cache and the
+[bump bucket](#the-bumpnext-bucket), and a pull request into the branch (and no other) is not
+held by the cold-cache gate, which waits for a snapshot that only `main` saves. The daily run on
+the branch uses the standard runner unless `BUMP_BUILD_RUNNER` or `CONTROL_RUNNER` is set
+(`bump-next.yml` itself stays on `ubuntu-24.04`).
 
 Every job restores the packages, then the build snapshot, then its handoff, which replaces that
 build. The repository variable `SPLIT_LAKE_RESTORE` (`pr` for pull requests, `all` for pull
@@ -422,7 +525,7 @@ group was formed, or a queue entry ahead of it whose run has already succeeded.
   does not cancel a run whose entry has left the queue: the entry landed inside a later group, or
   its group was rebuilt after an ejection. The *Merge-queue cleanup* workflow
   (`scripts/ci/cancel_stale_merge_groups.py`) cancels such runs after each push to `main` and every
-  10 minutes. It skips runs younger than 5 minutes and runs for the current `main` commit, and
+  10 minutes. It skips runs younger than 1 minute and runs for the current `main` commit, and
   cancels a run only after a fresh read of its queue branch returns 404 or another commit; any
   other error keeps the run. The handoff above is not affected, since it only uses a completed
   successful run for the landed commit. Run the script without `--apply` for a dry-run list.
@@ -512,6 +615,82 @@ Lake can reuse its immutable artifact cache, but expect dependency downloads and
 independent package checkouts, and compilation when outputs are unavailable. This option cannot
 be combined with `--copy-cslib` or `--copy-packages`.
 
+## The bump/next bucket
+
+`bump/next` (policy/build-and-files.md, "The bump/next branch") is `main` on the next pins, so
+nothing `main` has published matches its modules after a Mathlib or toolchain change, and the
+Actions cache has no room for a second snapshot. Its outputs go to a second bucket,
+`gs://complexitylib-bump-cache` in the same Google Cloud project, with the layout of the main
+bucket (`a0/…` archives, `r0/…/<commit>.jsonl` mappings). Lean CI does nothing with it until the
+repository variable `BUMP_CACHE_BUCKET` is set.
+
+| Who | Does what | How |
+| --- | --- | --- |
+| The daily manual run of Lean CI on `bump/next` | writes | After every check has passed, the build job stages its outputs as `main` does; the separate job `publish-bump-cache` verifies that staged publication and uploads it. It is the only job of the workflow that requests the writer identity. |
+| A run on `bump/next`, or a pull request into it | reads | The remote-cache step asks the bump bucket before the configured origins (`COMPLEXITYLIB_CACHE_EXTRA_URLS`), for ancestors of the checkout as usual: earlier heads of `bump/next` are ancestors. |
+| The first builds of `main` on new pins | read | See below. |
+| Everything else (pull requests into `main`, merge groups, local checkouts) | nothing | They neither read nor write it. |
+
+**`main` after a bump.** The commit that lands a bump is a new revision, so no ancestor of it has
+outputs on the new pins at any origin, and the first build of `main` compiles the library from
+scratch. The step *Restore build outputs published by bump/next* runs in a push build of `main`
+only when no build snapshot matched its pins and no merge-group handoff was installed. It fetches
+the five newest first-parent commits of `bump/next`, keeps those whose `lean-toolchain` and
+`lake-manifest.json` are byte-identical to the checkout's (a commit that cannot be read is
+dropped), and asks the bump bucket, and no other origin, for their mappings, newest first
+(`restore.py --origin … --from-branch bump/next --missing`). The mapping passes the same checks
+as any other before Lake sees it, only outputs that `.lake` lacks are downloaded, and Lake reuses
+one only where a module's input hash matches: modules whose source or imports differ between
+`bump/next` and `main` are compiled. `main` publishes its own results to the main origins as
+before, so the bump bucket is read by at most the first builds after each bump, until `main` has
+saved a snapshot.
+
+Set the repository variable `DISABLE_BUMP_CACHE_ON_MAIN` to `1` or `true` to skip the step
+without a commit. The switch stops later builds of `main` from asking the bump bucket, and that
+is all it does. Outputs that an earlier successful build of `main` reused from the bucket are by
+then part of that build's `.lake/build` snapshot in the Actions cache, of its merge-queue
+successors' handoffs, and of what it published to the main GCS bucket and to MIT, under `main`'s
+own revision; later builds, pull requests and local checkouts load them from there like any
+other output of `main`. The switch does not recall them. If outputs from `bump/next` are
+suspected, follow the [recovery procedure](../../tools/cache-origin/SECURITY.md#if-a-publisher-origin-or-restored-output-is-compromised),
+which covers the bump bucket, its writer and the runs that read it.
+
+A miss, a closed bucket (HTTP 403), a malformed mapping, a branch that cannot be fetched or a
+timeout whose processes were confirmed stopped costs time and nothing else: the build compiles
+what is missing. The one exception is the script's exit status 125, which says that it could
+not confirm that its downloader stopped; the next step then fails the job, as after the ancestor
+handoff, so that no build starts beside a cache writer that may still be running. When `bump/next` is on other pins the step makes no request. This is the rule
+that the incident of November 17, 2026 taught, applied more strictly: outputs built on other
+pins match nothing, so they are never downloaded.
+
+Tests and results files are not `module` files, and their input hashes cover more of each
+dependency's outputs. A run that compiles its dependencies itself, as every run on `bump/next`
+and the first build of `main` do (neither has a packages entry in the Actions cache), may
+therefore find the published test outputs stale and compile those; the library's modules are
+unaffected ([#9983](https://github.com/cslib-community/cslib-frontier/issues/9983)). How much
+of a published set the first build of `main` reuses has not been measured.
+
+**Writer.** `bump-cache-writer` can create and read objects in the bump bucket and nothing else.
+Its Workload Identity pool, `github-bump`, is separate from the main writer's pool `github`: the
+main writer admits every identity of its pool that carries this repository's id, so a second
+provider in that pool would have let `bump/next` impersonate it. The provider `bump-next` admits
+only tokens of this repository with ref `refs/heads/bump/next` and event `workflow_dispatch`,
+which is how `scripts/bump_next.py` and a maintainer start Lean CI on the branch. The provider
+checks those three claims and nothing else: it does not identify a job or a workflow file. In
+Lean CI, `publish-bump-cache` is the only job that asks for the identity, because it is the only
+one granted `id-token: write`; but a manual run uses the workflow files of the branch it runs on,
+so any workflow on `bump/next` that granted a job that permission would be admitted too. Whoever
+can push to `bump/next` therefore controls what is published; that is why pushes there are
+restricted (see the trust section).
+
+**Limits.** The bucket has its own egress alert (10 GB per hour by default), notification channel,
+Pub/Sub topic and kill switch, which remove public read from the bump bucket only. A second kill
+switch for the bump bucket listens on the main topic, so reaching the project's budget, or the
+main bucket's alert, closes the bump bucket too. Nothing that happens to the bump bucket closes
+the main one, with one exception that the shared project makes unavoidable: its cost counts
+towards the project's single budget, and reaching that budget closes both. Mappings expire after
+30 days; a maintainer may empty the bucket whenever no bump is in progress.
+
 ## Trust and privacy
 
 Downloaded `.olean` files are trusted by Lean: imported modules are not re-checked by the
@@ -528,6 +707,25 @@ but have different publication credentials and operators:
   job step. MIT fallback also trusts that credential and the MIT origin operator, as described
   in the migration section below.
   Lake checks every downloaded artifact against the hash recorded in its mapping.
+
+The bump bucket widens this in one place. Outputs there are built by Lean CI on `bump/next`,
+whose head is not `main`, and the first builds of `main` on new pins import them
+([The bump/next bucket](#the-bumpnext-bucket)). An output is reused only for an identical input
+hash, so unreviewed source cannot enter `main` through it. But Lean code runs at build time, and
+a manual run uses the branch's own workflow file, so whoever can change `bump/next` could make
+its CI publish forged outputs for genuine input hashes, and `main` would import them unchecked.
+The bump bucket is therefore as trustworthy as the control over what reaches `bump/next`:
+the daily job and accounts with the admin or maintain role, which push to it or merge pull
+requests they have read (policy/build-and-files.md, "The bump/next branch"), enforced by the
+`bump/*` ruleset. Its writer's provider admits `workflow_dispatch` runs of this repository on
+`refs/heads/bump/next`, whichever job or workflow file of that branch asks, and the writer
+cannot write to the main bucket. Pull requests into `main`, merge groups and local checkouts
+never ask the bump bucket, but they are not isolated from it: once a build of `main` has reused
+its outputs, `main` saves them in its snapshot and publishes them to the main GCS bucket and to
+MIT as its own, and every reader of those gets them. `DISABLE_BUMP_CACHE_ON_MAIN` stops further
+lookups without a commit and recalls nothing; the
+[recovery procedure](../../tools/cache-origin/SECURITY.md#if-a-publisher-origin-or-restored-output-is-compromised)
+treats a compromise of `bump/next`, its runs or its bucket as a compromise of every origin.
 
 Merge-gating CI also reuses these outputs. Lean CI on pull requests, merge-queue groups and
 `main` pushes restores modules that earlier `main` runs uploaded instead of compiling them, so a
@@ -728,6 +926,32 @@ creates, in order (each step can be rerun alone, e.g. `setup-gcs.sh alert`):
 | `variables` | prints the `gh variable set` commands for the three repository variables |
 
 CI skips the upload until the repository variable `LAKE_CACHE_BUCKET` is set.
+
+**Bump bucket setup.** `PROJECT=<id> PROFILE=bump ALERT_EMAIL=<address> scripts/cache/setup-gcs.sh`
+runs in the existing project and leaves the main bucket, its writer, its identity pool and its
+alert untouched ([The bump/next bucket](#the-bumpnext-bucket)). The target is named by
+`BUMP_BUCKET` (default `complexitylib-bump-cache`), never by `BUCKET`, which in this profile
+still names the main bucket. The script stops when the two names are equal. Beyond that it
+changes the target in only two cases: the bucket existed, its IAM policy was read in full and
+the main writer has no access to it; or this run created it. A lookup that fails proves neither,
+so the `bucket` step then has to create the bucket, and a creation that fails (the bucket
+exists after all) ends the run before any update or grant. The `writer` and `killswitch` steps
+run alone make the same check:
+
+| Step | Creates |
+| --- | --- |
+| `bucket` | `gs://complexitylib-bump-cache`, as the main bucket but with mappings expiring after 30 days |
+| `writer` | the identity pool `github-bump`, its provider `bump-next` (this repository, `refs/heads/bump/next`, `workflow_dispatch`) and the `bump-cache-writer` service account (create + read on the bump bucket only) |
+| `killswitch` | the topic `bump-cache-limits`, a function that removes public read from the bump bucket on a message there, and a second one that does so on the main topic (budget reached, or the main alert) |
+| `alert` | an alert on more than 10 GB sent per hour from the bump bucket, to its own kill switch and `ALERT_EMAIL` |
+| `variables` | prints the `gh variable set` commands for `BUMP_CACHE_BUCKET`, `BUMP_CACHE_SERVICE_ACCOUNT` and `BUMP_CACHE_WIF_PROVIDER` |
+
+Run the main profile's `budget` step first if the topic `lake-cache-limits` does not exist. After
+the bump bucket's kill switch fires, check its egress graph and function log, then restore public
+read with the command below on `gs://complexitylib-bump-cache`. To stop further builds of `main`
+asking the bucket, set `DISABLE_BUMP_CACHE_ON_MAIN`; to stop every further read and write, delete
+`BUMP_CACHE_BUCKET`. Neither recalls outputs that `main` has already reused and republished
+([The bump/next bucket](#the-bumpnext-bucket)).
 
 **Costs.** Storage is small: each `main` push uploads only modules whose outputs changed. CI
 downloads only what its restored `.lake` lacks: nothing when the Actions cache is current, about

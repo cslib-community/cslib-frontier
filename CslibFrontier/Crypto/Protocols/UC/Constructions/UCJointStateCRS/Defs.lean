@@ -151,6 +151,10 @@ structure JucCRSSlot : Type where
     JucCRSSlot :=
   ⟨p.1, p.2⟩
 
+/-- `JucCRSSlot.ofPair` is a left inverse to `JucCRSSlot.toPair`. -/
+@[simp] theorem JucCRSSlot.ofPair_toPair (sl : JucCRSSlot) : JucCRSSlot.ofPair sl.toPair = sl := by
+  cases sl; rfl
+
 /-- Multi-session local state across `m` commitment sessions `j : Fin m` sharing one `fcrs`. -/
 abbrev JucCRSState (m : ℕ) : Type := Fin m → JucCRSSlot
 
@@ -177,6 +181,14 @@ abbrev JucCRSRoutedQ (m : ℕ) : Type :=
 /-- Routed network replies of `jucCRSProtocol F d m` behind static-corruption routing (reusing
 `CRSCommitFullNetR`). -/
 abbrev JucCRSRoutedR : Type := RoutedNetR CommitmentOutput CRSCommitFullNetR
+
+/-- Query type of `(fcom.multiSession (Fin m)).toProtocol` behind static-corruption routing. -/
+abbrev JucIdealNetQ (m : ℕ) : Type :=
+  RoutedNetQ 2 (SubSessionInput (Fin m) CommitmentInput)
+    (SubSessionBackdoor (Fin m) CommitmentBackdoor)
+
+/-- Reply type of `(fcom.multiSession (Fin m)).toProtocol` behind static-corruption routing. -/
+abbrev JucIdealNetR : Type := RoutedNetR CommitmentOutput (Option CommitmentOutput)
 
 /-- Environment oracle specification for `jucCRSProtocol F d m` with the dummy adversary. -/
 abbrev JucCRSExecSpec (m : ℕ) :=
@@ -230,7 +242,7 @@ UC emulation statement is proved here, tracked in #8377 and #5293). -/
 Every per-session party or commitment-channel arm delegates directly to `fixedCRSMachineWith`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Core.lean`) on `(st j).toPair`
 and updates only slot `j`, while shared-CRS queries are answered directly with
-`clampCRS (elemLenBound F desc) crs`. The `sampleR` parameter generality is retained for the
+`clampCRS (F.elemLenBound desc) crs`. The `sampleR` parameter generality is retained for the
 hiding hybrid in #8377 (where `sampleR` is replaced by an ideal/uniform exponent sampler);
 averaged over `crs ← crsSample F d κ` with `sampleR := F.sampleExp κ (d κ)`, its run
 distribution matches `corruptRouter C (jucCRSProtocol F d m κ C)`
@@ -251,11 +263,11 @@ distribution matches `corruptRouter C (jucCRSProtocol F d m κ C)`
         ((fixedCRSMachineWith F desc crs C sampleR).handle (.inr (.inr (.inl cq)))).run
           (st j).toPair
     | .inr (.inr (.inr (.inl (i, ())))) => fun st =>
-      let crs' := clampCRS (elemLenBound F desc) crs
+      let crs' := clampCRS (F.elemLenBound desc) crs
       if i ∈ C then pure (.inr (.inr (.inl (some crs'))), st)
       else pure (.inr (.inr (.inl none)), st)
     | .inr (.inr (.inr (.inr ()))) => fun st =>
-      pure (.inr (.inr (.inr (clampCRS (elemLenBound F desc) crs))), st)
+      pure (.inr (.inr (.inr (clampCRS (F.elemLenBound desc) crs))), st)
 
 /-- Fixed-CRS multi-session execution machine at security parameter `κ` with exponent sampler
 `F.sampleExp κ desc`. -/

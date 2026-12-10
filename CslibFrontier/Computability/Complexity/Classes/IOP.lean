@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Interactive oracle proofs
@@ -178,27 +179,12 @@ private def npVerifier {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
 
 private theorem isOraclePPTOn_readProofBit :
     IsOraclePPTOn encBits encBits readProofBit := by
-  unfold readProofBit
-  have haddr : ComputableInPolyTime
-      (fun w : List Bool => encAddress { round := 0, pos := w.length }) encBits encBits :=
-    ComputableInPolyTime.encoding_comp (output := encAddress)
-      (encAddress_mk_polyTime (ComputableInPolyTime.const 0)
-        (ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.length_bits))
-  have hbit : ComputableInPolyTime (fun p : List Bool × List Bool => [p.2.headD false])
-      (encProd encBits encBits) encBits :=
-    (ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits)
-      (fun b : Bool => [b])).comp
-      ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        (ComputableInPolyTime.snd encBits encBits))
-  exact IsOraclePPTOn.map_with
-    (IsOraclePPTOn.query_take Request.read haddr (ComputableInPolyTime.const 1))
-    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.fst encBits encBits) hbit)
+  realize_ppt [readProofBit]
 
 private theorem isOraclePPTOn_npVerifier {α : Type} {enc : α ↪ List Bool}
     {p : Polynomial ℕ} {V : α × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     IsOraclePPTOn enc encBool (npVerifier enc p V) := by
-  unfold npVerifier
   have hloop : IsOraclePPTOn enc encBits
       (fun a => OracleComp.iterate (p.eval (enc a).length) readProofBit []) :=
     IsOraclePPTOn.iterate_of_bounded_growth
@@ -208,14 +194,7 @@ private theorem isOraclePPTOn_npVerifier {α : Type} {enc : α ↪ List Bool}
           simp only [readProofBit, OracleComp.support, OracleComp.mem_supportWith_map_iff] at hnext
           rcases hnext with ⟨reply, -, rfl⟩
           simp [encBits]
-  have hsecond : IsOraclePPTOn enc encBool (fun a => do
-      let w ← OracleComp.iterate (p.eval (enc a).length) readProofBit []
-      pure (V (a, w))) :=
-    IsOraclePPTOn.bind_with hloop (by simpa only [Prod.mk.eta] using hV.isOraclePPTOn)
-  exact IsOraclePPTOn.bind_with
-    (IsOraclePPTOn.query_take Request.challenge
-      (ComputableInPolyTime.const []) (ComputableInPolyTime.const 0))
-    (hsecond.preprocess (ComputableInPolyTime.fst enc encBits))
+  realize_ppt [npVerifier]
 
 private theorem run_iterate_readProofBit (m : ℕ) (P : Prover Unit) (state : P.State)
     (reply : List Bool) : ∀ k ≤ m,

@@ -121,12 +121,14 @@ namespace TreeState
 variable {P : TreeSchedule}
 
 /-- Whether `seeds` has a failing node seed at level `ℓ` on `S'`. -/
-private def hasBadSeedOn (seeds : P.SeedAssignment) (S' : Finset (Fin P.paddedUniv))
+@[expose] def hasBadSeedOn (seeds : P.SeedAssignment) (S' : Finset (Fin P.paddedUniv))
     (ℓ : ℕ) : Prop :=
   ∃ hℓ : ℓ ≤ P.depth, ∃ w : Fin (P.numNodes ℓ),
     ¬ P.IsGoodNodeSeed ℓ (seeds.seed ℓ hℓ w) (seeds.primSetAt S' ℓ hℓ w)
 
-private theorem not_isGoodNodeSeed_at_changed {seeds : P.SeedAssignment}
+/-- If `seeds` was good on `S_cur`, `S'` differs from `S_cur` only at `z`, and some level-`ℓ₀` node
+fails on `S'`, then `z`'s level-`ℓ₀` node fails on `S'`. -/
+theorem not_isGoodNodeSeed_at_changed {seeds : P.SeedAssignment}
     {S_cur S' : Finset (Fin P.paddedUniv)} {z : Fin P.paddedUniv}
     (hgood : seeds.AllGoodSeeds S_cur)
     (hdiff_z : ∀ y, (y ∈ S' ↔ y ∈ S_cur) ∨ y = z)
@@ -142,7 +144,9 @@ private theorem not_isGoodNodeSeed_at_changed {seeds : P.SeedAssignment}
     exact absurd (by simpa only [SeedAssignment.primSetAt, hact_eq] using hgood.2 ℓ₀ hℓ₀ w_bad)
       hw_bad
 
-private theorem exists_hasBadSeedOn_of_not_allGoodSeeds {seeds : P.SeedAssignment}
+/-- When `#S'` lies in `[nLow 0, nHigh 0]` and `seeds` fails `AllGoodSeeds S'`, there is a level
+`ℓ` satisfying `hasBadSeedOn seeds S' ℓ`. -/
+theorem exists_hasBadSeedOn_of_not_allGoodSeeds {seeds : P.SeedAssignment}
     {S' : Finset (Fin P.paddedUniv)} (hcard' : P.nLow 0 ≤ #S' ∧ #S' ≤ P.nHigh 0)
     (hnot_good : ¬ seeds.AllGoodSeeds S') :
     ∃ ℓ, hasBadSeedOn seeds S' ℓ := by
@@ -883,20 +887,24 @@ theorem MatchesExternal.insert_fresh_lt {P : TreeSchedule} {d : P.PaddedDict} {s
     have := hm.card_lo; have := P.two_le_cap; omega
   exact hm.update_real u (some v) (by rw [hdom']; omega) (by rw [hdom'])
 
-private theorem MatchesExternal.sentinelKey_mem_paddedDom_iff {P : TreeSchedule}
+/-- Under `MatchesExternal d sc dict`, sentinel key `i` lies in `paddedDom d` iff `i.val < sc`. -/
+theorem MatchesExternal.sentinelKey_mem_paddedDom_iff {P : TreeSchedule}
     {d : P.PaddedDict} {sc : ℕ} {dict : Dictionary.State P.univ}
     (hm : P.MatchesExternal d sc dict) (i : Fin P.cap) :
     P.sentinelKey i ∈ P.paddedDom d ↔ i.val < sc := by
   rw [P.mem_paddedDom_iff, hm.sentinel_eq _ (by dsimp only [sentinelKey]; omega)]
   by_cases hlt : i.val < sc <;> simp [sentinelKey, hlt]
 
-private theorem card_erase_bounds_of_eq_cap {P : TreeSchedule} {S : Finset (Fin P.paddedUniv)}
+/-- Erasing a member from a size-`P.cap` padded domain keeps cardinality in `[nLow 0, nHigh 0]`. -/
+theorem card_erase_bounds_of_eq_cap {P : TreeSchedule} {S : Finset (Fin P.paddedUniv)}
     {z : Fin P.paddedUniv} (hz : z ∈ S) (hcard : #S = P.cap) :
     P.nLow 0 ≤ #(S.erase z) ∧ #(S.erase z) ≤ P.nHigh 0 := by
   rw [card_erase_of_mem hz, hcard, P.nLow_zero_eq, P.nHigh_zero_eq]
   exact ⟨le_rfl, by omega⟩
 
-private theorem card_insert_bounds_of_eq_pred_cap {P : TreeSchedule}
+/-- Inserting a fresh key into a padded domain of size `P.cap - 1` keeps cardinality in
+`[nLow 0, nHigh 0]`. -/
+theorem card_insert_bounds_of_eq_pred_cap {P : TreeSchedule}
     {S : Finset (Fin P.paddedUniv)} {x : Fin P.paddedUniv}
     (hx_fresh : x ∉ S) (hcard : #S = P.cap - 1) :
     P.nLow 0 ≤ #(Insert.insert x S) ∧ #(Insert.insert x S) ≤ P.nHigh 0 := by

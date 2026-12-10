@@ -9,20 +9,31 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLoad
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Frame
+import CslibFrontier.Computability.WordRAM.GhostLoop
 import CslibFrontier.Computability.WordRAM.Sequence
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
 /-!
-# Internal forest invariant and execution proof
+# Forest invariant and execution proof for native preprocessing
 
 Each native iteration loads the next frontend descriptor and executes its complete recursion.
 The invariant reserves heap and pointer cells for every remaining root, so a root cannot consume
-another root's budget. The private loop proof charges all control instructions and establishes
-exact finite forest output. These native composition and resource proofs are original.
+another root's budget. The loop proof charges all control instructions and establishes exact
+finite forest output.
+
+## Main definitions
+
+* `ForestCursor`: outer descriptor-loop progress state.
+* `ForestCursor.Invariant`: frontend output, controller registers, and remaining-root reservations.
+
+## Main results
+
+* `forest_exec`: executes every native frontend root with exact finite output and charged control.
+
+These native composition and resource proofs are original.
 -/
 
--- Proof-only companion; PreprocessingExecute imports these helpers with `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing
 
@@ -48,14 +59,14 @@ private theorem rootArena_ready {a : Traversal.Arena} {w : ℕ} {x : Data 128}
   exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by dsimp only [rootArena] at *; omega) 4)
 
 /-- Mathematical proof state of the native outer descriptor loop. -/
-private structure ForestCursor where
+structure ForestCursor where
   /-- Number of root descriptors already executed. -/
   index : ℕ
   /-- Actual native pointer and existing-node pairs already emitted. -/
   nodes : List (ℕ × Node)
 
 /-- Exact frontend output, native controller registers and all remaining-root reservations. -/
-private structure ForestCursor.Invariant (a : Traversal.Arena) (w : ℕ) (l : Frontend.Layout)
+structure ForestCursor.Invariant (a : Traversal.Arena) (w : ℕ) (l : Frontend.Layout)
     (U : ℕ) (rs : List (ℕ × ℕ)) (s : ForestCursor) (x : Data 128) : Prop where
   /-- Every actual word fits. -/
   bounded : x.Bounded (w + 2)
@@ -152,7 +163,7 @@ private theorem execute_next_root {a : Traversal.Arena} {w U : ℕ} {l : Fronten
   have hfit := (Signed.unsigned_fits_of_signed hw.2.2).of_le (haddr.trans (by omega))
   obtain ⟨p, hp, hloaded, hmem, hpr⟩ := loadRoot_exec x h.bounded hi h.current
     h.descriptors h.levels h.stride h.one hfit h.frontend
-  have pheap : p.regs Traversal.heap = x.regs Traversal.heap := hpr _ (by decide) (by decide)
+  have pheap : p.regs Traversal.heap = x.regs Traversal.heap := by regs_frame
   have pcount : p.regs Traversal.outputCount = s.nodes.length := by regs_frame
   have hb : b.Separated := by
     refine ⟨ha.1, ha.2.1, ?_, ha.2.2.2⟩
@@ -213,16 +224,12 @@ private theorem forest_body_exec {a : Traversal.Arena} {w U : ℕ} {l : Frontend
     simpa only [Cond.holds_lt, h.current, h.roots] using hc
   obtain ⟨out, y, he, hy, hout, hprefix, hregs⟩ :=
     execute_next_root ha hw h hc hn hU hfront hkeys hnd hcard hvalues
-  have yi : y.regs current = s.index := by regs_frame
-  have yo : y.regs one = 1 := by regs_frame
   have hfit : Fits (w + 2) (s.index + 1) :=
     (h.bounded.1 roots).of_le (by rw [h.roots]; omega)
   let z := y.set current (s.index + 1)
   have hz : Exec (B := .standard) (w + 2) (.op (.bin .add current current one)) y z 1 := by
     dsimp only [z]
-    wram_exec [yi, yo]
-  have zreg (i : Fin 128) (hi : i ≠ current) : z.regs i = y.regs i := by
-    simp only [z, Data.set_regs, Function.update_of_ne hi]
+    wram_exec *
   have hheap := h.heapBudget
   have htable := h.tableBudget
   have hrem : l.count - s.index = (l.count - (s.index + 1)) + 1 := by omega
@@ -231,42 +238,31 @@ private theorem forest_body_exec {a : Traversal.Arena} {w U : ℕ} {l : Frontend
   refine ⟨s', z, ?_, ?_, by dsimp only [s']; omega⟩
   · obtain ⟨_, _, _, hload, hroot, ht⟩ := ExecWithin.seq_iff.mp he
     exact (hload.seq (hroot.seq hz.within)).mono (by omega)
-  · constructor
-    · exact hz.bounded hy.bounded
-    · exact hy.controls.of_regs_71_96 fun i _ hi => zreg i (by
-        simp only [ne_eq, Fin.ext_iff, current]; omega)
-    · exact h.frontend.frame hcard (fun p hp => hprefix p (hp.trans_le hfront))
-    · regs_frame
-    · regs_frame
-    · rfl
-    · regs_frame
-    · regs_frame
-    · regs_frame
-    · dsimp only [s']; omega
-    · exact hy.bitmap
-    · simpa only [rootArena, zreg Traversal.heap (by decide)] using hy.floor
+  · have hzh : z.regs Traversal.heap = y.regs Traversal.heap := by regs_frame
+    refine ⟨hz.bounded hy.bounded, by struct_frame hy.controls,
+      h.frontend.frame hcard (fun p hp => hprefix p (hp.trans_le hfront)),
+      by regs_frame, by regs_frame, rfl, by regs_frame, by regs_frame, by regs_frame,
+      by dsimp only [s']; omega, hy.bitmap, by simpa only [rootArena, hzh] using hy.floor,
+      ?_, by regs_frame, ?_, hy.output, by simpa only [s', rootArena, hzh] using hy.outputBounds,
+      ?_, fun p hp => (hprefix p hp).trans (h.protectedMemory p hp)⟩
     · have hh : y.regs Traversal.heap ≤ x.regs Traversal.heap +
           Traversal.Math.work a.fuel * Traversal.allocationSize a.n a.m a.N := by
         simpa only [rootArena, Traversal.Cursor.work, List.map_nil,
           Traversal.Math.potential, List.sum_nil, Nat.zero_mul, Nat.add_zero] using hy.heapBudget
       change z.regs Traversal.heap + (l.count - (s.index + 1)) * _ ≤ _
-      rw [zreg _ (by decide)]; omega
-    · regs_frame
+      rw [hzh]; omega
     · have ht : out.length ≤ s.nodes.length + Traversal.Math.work a.fuel := by
         simpa only [rootArena, Traversal.Cursor.work, List.map_nil,
           Traversal.Math.potential, List.sum_nil, Nat.add_zero] using hy.tableBudget
       change out.length + (l.count - (s.index + 1)) * _ ≤ _
       omega
-    · exact hy.output
-    · simpa only [s', rootArena, zreg Traversal.heap (by decide)] using hy.outputBounds
     · change out.map Prod.snd ++ _ = _
       have hm := h.exactOutput
       rw [entries_drop_cons hi, List.map_cons, Traversal.Math.output, List.flatMap_cons] at hm
       rwa [hout, List.append_assoc, hf]
-    · exact fun p hp => (hprefix p hp).trans (h.protectedMemory p hp)
 
 /-- Execute every native frontend root with exact finite output and all loop control charged. -/
-private theorem forest_exec {a : Traversal.Arena} {w U : ℕ} {l : Frontend.Layout}
+theorem forest_exec {a : Traversal.Arena} {w U : ℕ} {l : Frontend.Layout}
     {input : List ℤ} {rs : List (ℕ × ℕ)} {s : ForestCursor} {x : Data 128}
     (ha : a.Separated) (hw : a.Ready w) (h : s.Invariant a w l U rs x)
     (hn : a.n = l.n + 1) (hU : a.U = 2 * U)

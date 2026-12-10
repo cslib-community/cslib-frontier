@@ -51,24 +51,13 @@ theorem exists_faceEven_extension_contractLastEdge {G : Graph} {u v : ℕ}
   let q := Perm.extendRemoveNone (removeNone g) p false
   let P := Perm.extendRemoveNone g q false
   have houter : P (g none) = P none := (Perm.extendRemoveNone_none g q false).symm
-  have hinner : P (g (some none)) = P (some none) := by
-    calc
-      P (g (some none)) = q (removeNone g none) :=
-        Perm.extendRemoveNone_apply_some g q false none
-      _ = q none := (Perm.extendRemoveNone_none (removeNone g) p false).symm
-      _ = P (some none) := (Perm.extendRemoveNone_some g q false none).symm
-  have hold (a : Dart (contractLastEdgeGraph G u v)) : P (some (some a)) = p a := by
-    simp only [P, q, Perm.extendRemoveNone_some]
+  have hinner : P (g (some none)) = P (some none) :=
+    Perm.extendRemoveNone_extendRemoveNone_apply_some_none g p false false
+  have hold (a : Dart (contractLastEdgeGraph G u v)) : P (some (some a)) = p a := rfl
   have hnext (a : Dart (contractLastEdgeGraph G u v)) :
       P (g (some (some a))) = p ((r.contractLastEdge huv).faceNext a) := by
-    calc
-      P (g (some (some a))) = q (removeNone g (some a)) :=
-        Perm.extendRemoveNone_apply_some g q false (some a)
-      _ = p (removeNone (removeNone g) a) :=
-        Perm.extendRemoveNone_apply_some (removeNone g) p false a
-      _ = p ((r.contractLastEdge huv).faceNext a) :=
-        congrArg (fun h : Perm (Dart (contractLastEdgeGraph G u v)) => p (h a))
-          (r.faceNext_contractLastEdge huv).symm
+    dsimp only [P, q]
+    rw [Perm.extendRemoveNone_extendRemoveNone_apply_some_some, r.faceNext_contractLastEdge huv]
   have hrestore (z : Option (Option (Dart (contractLastEdgeGraph G u v)))) :
       A (f z) = g (A z) := by
     simp only [g, Perm.coe_mul, Function.comp_apply, A, swap_apply_self]

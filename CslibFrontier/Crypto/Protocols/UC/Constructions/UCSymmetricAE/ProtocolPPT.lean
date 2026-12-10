@@ -10,14 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Defs
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -39,9 +33,9 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open ComputableInPolyTime (fst snd id' ite optionIsSome sumInl sumInr)
+open ComputableInPolyTime (id' sumInl sumInr)
 
-attribute [local fun_prop] computable_decryptChecked
+attribute [local fun_prop] SymmetricCipher.computable_decryptChecked
 
 namespace UCSymmetricAEInternal
 
@@ -60,11 +54,8 @@ theorem length_move_pending_to_table (table : List (List Bool × List Bool))
       (4 * c.length + 1) := by
   unfold insertTableIfAbsent
   split_ifs
-  · simp only [encAETable, encSilentOption_none, encSilentOption_some, encBits_apply,
-      length_delimit, List.length_nil, List.length_cons]; omega
-  · simp only [encAETable, encSilentOption_none, encSilentOption_some, encBits_apply, encList_cons,
-      List.length_append, length_delimit, length_encProd, List.length_nil, List.length_cons]
-    omega
+  · enc_len [encAETable]
+  · enc_len [encAETable]
 
 /-- Decoded `.send m` payload length on `aePartyPort` is at most the raw request length. -/
 theorem length_aePartyPort_send (req m : List Bool)
@@ -90,9 +81,8 @@ theorem length_aeNetPort_deliverRecv (req c : List Bool)
 /-- Associative lookup on `encAETable` is computable in polynomial time. -/
 theorem computable_lookup_bits :
     ComputableInPolyTime (fun p : List (List Bool × List Bool) × List Bool => p.1.lookup p.2)
-      (encProd encAETable encBits) (encSilentOption encBits) :=
-  (ComputableInPolyTime.listLookup encBits encBits).comp
-    ((snd encAETable encBits).prod (fst encAETable encBits))
+      (encProd encAETable encBits) (encSilentOption encBits) := by
+  realize_ppt
 
 /-- First-write-wins table insertion `insertTableIfAbsent` is computable in polynomial time. -/
 theorem computable_insertTableIfAbsent :
@@ -100,11 +90,7 @@ theorem computable_insertTableIfAbsent :
       (fun p : List (List Bool × List Bool) × (List Bool × List Bool) =>
         insertTableIfAbsent p.1 p.2.1 p.2.2)
       (encProd encAETable (encProd encBits encBits)) encAETable := by
-  have hpair : ComputableInPolyTime
-      (fun p : List (List Bool × List Bool) × (List Bool × List Bool) => (p.1, p.2.1))
-      (encProd encAETable (encProd encBits encBits)) (encProd encAETable encBits) := by
-    polytime
-  exact ite (optionIsSome (computable_lookup_bits.comp hpair)) (by fun_prop) (by polytime)
+  realize_ppt [insertTableIfAbsent]
 
 end UCSymmetricAEInternal
 
@@ -160,6 +146,28 @@ private theorem eq_of_mem_eval_pure_support {α : Type} {a b : α}
 
 /-! ### Shared party-step polytime and length-preservation helpers -/
 
+/-- Private input record for `partyStep_poly`, pairing context, party state, party index, and
+decoded party input without nested tuple projections. -/
+private structure PartyStepIn (Ctx S : Type) where
+  /-- Outer context (e.g. `Unit` or security parameter). -/
+  ctx : Ctx
+  /-- Current party state. -/
+  state : S
+  /-- Active party index (`0` for sender, `1` for receiver). -/
+  party : Fin 2
+  /-- Decoded party input (`.inl m` for send, `.inr ()` for poll). -/
+  input : List Bool ⊕ Unit
+
+/-- Private flattened right-nested `encProd` encoding of `PartyStepIn Ctx S`
+(`ctx`, `state`, `party` via `encFinEnum (Fin 2)`, `input` via `encSum encBits encUnit`);
+purely private helper layout (no public encoded words change). -/
+private enc_structure encPartyStepIn (Ctx : Type) (S : Type) (encCtx : Ctx ↪ List Bool)
+    (encS : S ↪ List Bool) : PartyStepIn Ctx S where
+  ctx : encCtx,
+  state : encS,
+  party : (encFinEnum (Fin 2)),
+  input : (encSum encBits encUnit)
+
 private theorem partyStep_poly {Ctx S R : Type} {encCtx : Ctx ↪ List Bool}
     {encS : S ↪ List Bool} {encR : R ↪ List Bool}
     {pend : S → Option (List Bool)} {rdy : S → Option R}
@@ -176,17 +184,17 @@ private theorem partyStep_poly {Ctx S R : Type} {encCtx : Ctx ↪ List Bool}
     (hres : ComputableInPolyTime (fun p : (Ctx × S) × R => resolve p.1.1 p.1.2 p.2)
       (encProd (encProd encCtx encS) encR) (encSilentOption encBits)) :
     ComputableInPolyTime
-      (fun x : (Ctx × S) × (Fin 2 × (List Bool ⊕ Unit)) =>
-        if x.2.1 = 0 then match x.2.2 with
-          | .inl m => if (pend x.1.2).isNone && valid x.1.1 x.1.2 m then
-              ((none : Option AEOutput), setPend x.1.2 (some m)) else (none, x.1.2)
-          | .inr () => (none, x.1.2)
-        else match x.2.2 with
-          | .inr () => match rdy x.1.2 with
-            | none => (none, x.1.2)
-            | some r => (some (.received (resolve x.1.1 x.1.2 r)), setRdy x.1.2 none)
-          | .inl _ => (none, x.1.2))
-      (encProd (encProd encCtx encS) (encProd (encFinEnum (Fin 2)) (encSum encBits encUnit)))
+      (fun x : PartyStepIn Ctx S =>
+        if x.party = 0 then match x.input with
+          | .inl m => if (pend x.state).isNone && valid x.ctx x.state m then
+              ((none : Option AEOutput), setPend x.state (some m)) else (none, x.state)
+          | .inr () => (none, x.state)
+        else match x.input with
+          | .inr () => match rdy x.state with
+            | none => (none, x.state)
+            | some r => (some (.received (resolve x.ctx x.state r)), setRdy x.state none)
+          | .inl _ => (none, x.state))
+      (encPartyStepIn Ctx S encCtx encS)
       (encProd (encSilentOption encAEOutput) encS) := by
   realize_ppt
 
@@ -282,10 +290,9 @@ private theorem fae_onInput_poly (validMsg : ℕ → List Bool → Bool)
     realize_ppt : ComputableInPolyTime
       (fun p : List Bool × List Bool =>
         let q := aePartyPort.queryDecoder.decode p.1
-        (((), aeStateDecoder.decode p.2), (q.1, aeInputEquiv q.2)))
+        (⟨(), aeStateDecoder.decode p.2, q.1, aeInputEquiv q.2⟩ : PartyStepIn Unit AEState))
       (encProd encBits encBits)
-      (encProd (encProd encUnit encAEState)
-        (encProd (encFinEnum (Fin 2)) (encSum encBits encUnit))))
+      (encPartyStepIn Unit AEState encUnit encAEState))
   exact (hrun.fst'.encoding_comp.prod hrun.snd'.encoding_comp).of_enc_eq fun x => by
     apply congrArg (encProd encBits encBits)
     dsimp only [Function.comp_def, AEState.input, aeStateCodec, aeInputEquiv, Equiv.coe_fn_mk,
@@ -400,28 +407,44 @@ private dec_structure encRealAEState realAEStateDecoder : RealAEState where
   key : Decoder.bits, pending0 : (Decoder.option Decoder.bits),
   ready1 : (Decoder.option Decoder.bits)
 private def realAEStateCodec : WordCodec RealAEState := .ofDecoder realAEStateDecoder
-private abbrev ProtoCall : Type := PPTParam 2 × ((Unit ⊕ Unit) × List Bool) × List Bool
-private noncomputable abbrev encProtoCall : ProtoCall ↪ List Bool :=
-  encHandlerCall (encPPTParam 2)
-    (encFinite (WordInterface.protocol aePartyPort aeNetPort).Channel) encBits
+/-- Input bundle for one word-level activation of `aeProtocol`: PPT parameters, protocol channel
+request, and encoded state word. -/
+private structure ProtoCall where
+  /-- Uniform strict-PPT parameter tuple `(secParam, replyBound, corrupted)`. -/
+  param : PPTParam 2
+  /-- Incoming protocol channel and request word. -/
+  request : (Unit ⊕ Unit) × List Bool
+  /-- Encoded state word. -/
+  state : List Bool
+
+noncomputable section
+
+/-- Encoding of `ProtoCall`, encoding `(param, request, state)` in field order as
+`encHandlerCall (encPPTParam 2) (encFinite (WordInterface.protocol aePartyPort aeNetPort).Channel)
+encBits`. -/
+private enc_structure encProtoCall : ProtoCall where
+  param : (encPPTParam 2),
+  request : (encProd (encFinite (WordInterface.protocol aePartyPort aeNetPort).Channel) encBits),
+  state : encBits
+
 @[local fun_prop] private theorem fp_aeNetReply :
     ComputableInPolyTime aeNetPort.reply (encSilentOption encBits) encBits := id'.encoding_comp
 private def aeProtoPartyStep (E : SymmetricCipher) (x : ProtoCall) : List Bool × List Bool :=
-  let q := aePartyPort.queryDecoder.decode x.2.1.2
-  let r := RealAEState.partyStep E x.1.secParam q.1 q.2 (realAEStateCodec.decode x.2.2)
+  let q := aePartyPort.queryDecoder.decode x.request.2
+  let r := RealAEState.partyStep E x.param.secParam q.1 q.2 (realAEStateCodec.decode x.state)
   (aePartyPort.reply r.1, realAEStateCodec.enc r.2)
 private def aeProtoNetStep (E : SymmetricCipher) (x : ProtoCall) :
     ProbComp (List Bool × List Bool) :=
   (fun r => (aeNetPort.reply r.1, realAEStateCodec.enc r.2)) <$>
-    RealAEState.netStep E x.1.secParam x.1.corrupted
-      (aeNetPort.queryDecoder.decode x.2.1.2) (realAEStateCodec.decode x.2.2)
+    RealAEState.netStep E x.param.secParam x.param.corrupted
+      (aeNetPort.queryDecoder.decode x.request.2) (realAEStateCodec.decode x.state)
 
 private theorem aeProtocol_party_poly (E : SymmetricCipher) :
     ComputableInPolyTime (aeProtoPartyStep E) encProtoCall (encProd encBits encBits) := by
   have htyped := partyStep_poly (encCtx := encUnary) (encS := encRealAEState) (encR := encBits)
     (pend := RealAEState.pending0) (rdy := RealAEState.ready1)
     (setPend := fun s p => { s with pending0 := p }) (setRdy := fun s r => { s with ready1 := r })
-    (valid := fun κ _ m => m.length == κ) (resolve := fun κ s c => decryptChecked E κ s.key c)
+    (valid := fun κ _ m => m.length == κ) (resolve := fun κ s c => E.decryptChecked κ s.key c)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt)
   have hrun := htyped.comp (by
@@ -429,20 +452,20 @@ private theorem aeProtocol_party_poly (E : SymmetricCipher) :
       ComputableInPolyTime.of_eq fun _ => rfl
     have hdec := realAEStateDecoder.computableInPolyTime
     have hq := aePartyPort.queryDecoder.computableInPolyTime
-    realize_ppt [encProtoCall] : ComputableInPolyTime
+    realize_ppt : ComputableInPolyTime
       (fun x : ProtoCall =>
-        let q := aePartyPort.queryDecoder.decode x.2.1.2
-        ((x.1.secParam, realAEStateDecoder.decode x.2.2), (q.1, aeInputEquiv q.2)))
+        let q := aePartyPort.queryDecoder.decode x.request.2
+        (⟨x.param.secParam, realAEStateDecoder.decode x.state, q.1, aeInputEquiv q.2⟩ :
+          PartyStepIn ℕ RealAEState))
       encProtoCall
-      (encProd (encProd encUnary encRealAEState)
-        (encProd (encFinEnum (Fin 2)) (encSum encBits encUnit))))
+      (encPartyStepIn ℕ RealAEState encUnary encRealAEState))
   exact (hrun.fst'.encoding_comp.prod hrun.snd'.encoding_comp).of_enc_eq fun x => by
     apply congrArg (encProd encBits encBits)
     dsimp only [Function.comp_def, aeProtoPartyStep, RealAEState.partyStep, realAEStateCodec,
       aeInputEquiv, Equiv.coe_fn_mk, encAEInput_toSum]
-    cases (aePartyPort.queryDecoder.decode x.2.1.2).2 with
+    cases (aePartyPort.queryDecoder.decode x.request.2).2 with
     | send _ => rfl
-    | poll => cases (realAEStateDecoder.decode x.2.2).ready1 <;> rfl
+    | poll => cases (realAEStateDecoder.decode x.state).ready1 <;> rfl
 
 private theorem aeProtocol_net_ppt (E : SymmetricCipher) :
     IsPPTOn encProtoCall (encProd encBits encBits) (aeProtoNetStep E) := by
@@ -453,17 +476,19 @@ private theorem aeProtocol_net_ppt (E : SymmetricCipher) :
   have hq := aeNetPort.queryDecoder.computableInPolyTime
   have hstep : IsPPTOn encProtoCall (encProd (encSilentOption encBits) encRealAEState)
       (fun x : ProtoCall =>
-        let s := realAEStateDecoder.decode x.2.2
-        match aeNetQEquiv (aeNetPort.queryDecoder.decode x.2.1.2) with
-        | .inl () => RealAEState.netStep E x.1.secParam x.1.corrupted .deliverSend s
-        | .inr (.inl c) => RealAEState.netStep E x.1.secParam x.1.corrupted (.deliverRecv c) s
-        | .inr (.inr ()) => RealAEState.netStep E x.1.secParam x.1.corrupted .getKey s) := by
-    realize_ppt [RealAEState.netStep, encProtoCall]
+        let s := realAEStateDecoder.decode x.state
+        match aeNetQEquiv (aeNetPort.queryDecoder.decode x.request.2) with
+        | .inl () => RealAEState.netStep E x.param.secParam x.param.corrupted .deliverSend s
+        | .inr (.inl c) =>
+          RealAEState.netStep E x.param.secParam x.param.corrupted (.deliverRecv c) s
+        | .inr (.inr ()) =>
+          RealAEState.netStep E x.param.secParam x.param.corrupted .getKey s) := by
+    realize_ppt [RealAEState.netStep]
   exact (hstep.map (by realize_ppt : ComputableInPolyTime
     (fun r : AENetR × RealAEState => (aeNetPort.reply r.1, encRealAEState r.2))
     (encProd (encSilentOption encBits) encRealAEState) (encProd encBits encBits))).congr fun x => by
     dsimp only [aeProtoNetStep, realAEStateCodec, aeNetQEquiv, Equiv.coe_fn_mk, encAENetQ_toSum]
-    cases aeNetPort.queryDecoder.decode x.2.1.2 <;> rfl
+    cases aeNetPort.queryDecoder.decode x.request.2 <;> rfl
 
 private theorem aeProtocol_preserve (E : SymmetricCipher) (p : PPTParam 2)
     (request : (WordInterface.protocol aePartyPort aeNetPort).Channel × List Bool)
@@ -488,7 +513,7 @@ private theorem aeProtocol_preserve (E : SymmetricCipher) (p : PPTParam 2)
     refine le_trans ?_ (partyStep_preserve (encS := encRealAEState) (pend := RealAEState.pending0)
       (rdy := RealAEState.ready1) (setPend := fun st p => { st with pending0 := p })
       (setRdy := fun st r => { st with ready1 := r }) (valid := fun m => m.length == p.secParam)
-      (resolve := decryptChecked E p.secParam s.key) (req := req) (s := s)
+      (resolve := E.decryptChecked p.secParam s.key) (req := req) (s := s)
       (B := 4 * req.length + 12)
       (fun _ hnone hm => by enc_len [encRealAEState_apply, hnone])
       (fun _ hr => by enc_len [encRealAEState_apply, hr]))
@@ -531,8 +556,8 @@ theorem aeProtocol_isPPT (E : SymmetricCipher) :
         (fun k : List Bool => encRealAEState { key := k }) encBits encBits)).congr fun _ => by
       simp only [aeProtocol, realAEStateCodec, ProbComp.eval_map, ProbComp.eval_bind,
         ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind]; rfl
-  have hTag : ComputableInPolyTime (fun x : ProtoCall => x.2.1.1)
-      encProtoCall (encFinite (Unit ⊕ Unit)) := by unfold encProtoCall encHandlerCall; realize_ppt
+  have hTag : ComputableInPolyTime (fun x : ProtoCall => x.request.1)
+      encProtoCall (encFinite (Unit ⊕ Unit)) := by realize_ppt
   let branch : (Unit ⊕ Unit) → ProtoCall →
       WordOracleComp WordInterface.empty.Channel (List Bool × List Bool)
     | .inl (), x => ProbOracleComp.sample (pure (aeProtoPartyStep E x))
@@ -544,7 +569,10 @@ theorem aeProtocol_isPPT (E : SymmetricCipher) :
   refine ⟨{
     codec := fun _ _ => realAEStateCodec
     init := hInit
-    handle := hHandle.congr fun ⟨_, ⟨ch, _⟩, _⟩ _ _ _ => by
+    handle := (hHandle.preprocess
+      (prepare := fun x : PPTParam 2 × ((Unit ⊕ Unit) × List Bool) × List Bool =>
+        ⟨x.1, x.2.1, x.2.2⟩)
+      (by realize_ppt [encHandlerCall])).congr fun ⟨_, ⟨ch, _⟩, _⟩ _ _ _ => by
       rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
       · simp [branch, aeProtoPartyStep, wordHandle, aeProtocol, ProbOracleComp.lowerWith,
           WordInterface.protocol, WordInterface.sum, StateT.run]; rfl
@@ -552,8 +580,9 @@ theorem aeProtocol_isPPT (E : SymmetricCipher) :
           WordInterface.protocol, WordInterface.sum, WordInterface.net, StateT.run]; rfl
     normalize := WordCodec.computable_normalize_ofDecoder realAEStateDecoder
     growth := fun _ req => 4 * req.length + 12
-    growth_poly := PolyBounded.of_forall_le 16 1 fun pair => by
-      simp only [length_encProd, encBits_apply, pow_one]; omega
+    growth_poly := PolyBounded.of_forall_le 16 1 fun pair => by enc_len [pow_one]
     preserve := aeProtocol_preserve E }⟩
+
+end
 
 end Cslib.Crypto.Protocols.UC

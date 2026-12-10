@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Existential unforgeability from computational UC emulation of `fsig`
@@ -209,10 +211,8 @@ theorem eval_exec_sigProtocol_sigForgerEnv (S : WordSignatureScheme) (forger : F
     fun st => ∃ so, st.2 = ({ sigOut := so }, (pk, sk), true)
   have hpres : ∀ req st, inv st → ∀ a st', (a, st') ∈ (realOracle req st).support → inv st' := by
     rintro req ⟨log, st⟩ ⟨so, rfl⟩ a st' hmem
-    dsimp only [realOracle] at hmem
-    rw [runWith_sigForgerSignHandler_real, PMF.map_comp, PMF.mem_support_map_iff] at hmem
-    obtain ⟨sig, -, he⟩ := hmem
-    cases he
+    supp_cases hmem [realOracle, runWith_sigForgerSignHandler_real, PMF.map_comp]
+      with ⟨sig, -, -, rfl⟩
     exact ⟨some sig, rfl⟩
   have hstep : ∀ req st, inv st →
       (realOracle req st).map (fun (a, st') => (a, st'.1)) =
@@ -267,56 +267,38 @@ private theorem runFrom_liftNet_fsig_preserves {α : Type} (inv : SigState → P
   induction prog generalizing fs with
   | pure a =>
     intro x hx
-    have h : Machine.closeEval
-        ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom (liftNet (pure a)) fs) =
-        PMF.pure (a, fs) := by
-      simp only [liftNet, Machine.liftRightProgram_pure, Machine.runFrom_pure,
-        Machine.closeEval_pure]
-    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (h ▸ hx))).2 ▸ hfs
+    change x ∈ (Machine.closeEval
+      ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom (liftNet (pure a)) fs)).support at hx
+    uc_norm at hx
+    supp_cases hx
+    exact hfs
   | liftBind q cont ih =>
     cases q with
     | inl k =>
       intro x hx
-      have h : Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
-          (liftNet (PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ SigIdealQ) cont)) fs) =
-          (ProbComp.unifFin k).eval.bind fun a => Machine.closeEval
-            ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom (liftNet (cont a)) fs) := by
-        change Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
-          (liftNet (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) fs) = _
-        simp only [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
-          Machine.runFrom_bind, Machine.runFrom_sample, Machine.closeEval_bind,
-          Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map, Function.comp_def]
-      obtain ⟨a, _, hx'⟩ := (PMF.mem_support_bind_iff _ _ _).mp (h ▸ hx)
+      change x ∈ (Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
+        (liftNet (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) fs)).support at hx
+      uc_norm at hx
+      supp_cases hx with ⟨a, hx'⟩
       exact ih a fs hfs x hx'
     | inr rq =>
       intro x hx
-      have h : Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
-          (liftNet (PFunctor.FreeM.liftBind (Sum.inr rq : ℕ ⊕ SigIdealQ) cont)) fs) =
-          (Machine.closeEval (((corruptRouter ∅ (fsig.toProtocol κ ∅)).handle (.inr rq)).run
-            fs)).bind fun y => Machine.closeEval
-              ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom (liftNet (cont y.1)) y.2) := by
-        change Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
-          (liftNet (ProbOracleComp.query rq >>= cont)) fs) = _
-        simp only [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-          Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-      obtain ⟨⟨r, fs₁⟩, hstep, hx'⟩ := (PMF.mem_support_bind_iff _ _ _).mp (h ▸ hx)
+      change x ∈ (Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
+        (liftNet (ProbOracleComp.query rq >>= cont)) fs)).support at hx
+      uc_norm at hx
+      supp_cases hx with ⟨⟨r, fs₁⟩, hstep, hx'⟩
       cases rq with
       | inl p =>
-        have hs : Machine.closeEval
-            (((corruptRouter ∅ (fsig.toProtocol κ ∅)).handle (.inr (.inl p))).run fs) =
-            PMF.pure (.inl none, fs) := by
-          rw [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty p.1)]
-          simp only [StateT.run_pure, Machine.closeEval_pure]
-        exact ih r fs₁ ((Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (hs ▸ hstep))).2 ▸ hfs)
-          x hx'
+        supp_cases hstep [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty p.1),
+          uc_norm]
+        exact ih (.inl none) fs₁ hfs x hx'
       | inr bq =>
         let step := fsigOnBackdoor bq fs
         have hs : Machine.closeEval
             (((corruptRouter ∅ (fsig.toProtocol κ ∅)).handle (.inr (.inr bq))).run fs) =
             PMF.pure (.inr step.1, step.2) := by
-          erw [corruptRouter_handle_inr_inr, StateT.run_map]
-          simp only [IdealFunctionality.toProtocol, fsig, StateT.run, ProbOracleComp.sample_pure]
-          rfl
+          erw [corruptRouter_handle_inr_inr]
+          uc_norm [IdealFunctionality.toProtocol, fsig, StateT.run]
         exact ih r fs₁
           ((Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (hs ▸ hstep))).2 ▸ hback bq fs hfs) x hx'
 
@@ -327,7 +309,7 @@ private theorem idealEnvStep_inr_preserves (inv : SigState → Prop)
     {x : SigRealR × (execMachine fsig.toProtocol sim κ ∅).State}
     (hx : x ∈ (idealEnvStep sim κ (.inr q) st).support) : inv x.2.2 := by
   rw [idealEnvStep, execMachine_handle_inr, Machine.closeEval_map] at hx
-  obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+  supp_cases hx with ⟨y, hy, rfl⟩
   exact runFrom_liftNet_fsig_preserves inv hback κ (((sim κ ∅).handle q).run st.1) st.2 hfs y hy
 
 private theorem idealEnvStep_inl
@@ -336,9 +318,7 @@ private theorem idealEnvStep_inl
     idealEnvStep sim κ (.inl (i, inp)) st =
       PMF.pure ((fsigOnInput i inp st.2).1, (st.1, (fsigOnInput i inp st.2).2)) := by
   rw [idealEnvStep, execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty i)]
-  simp only [IdealFunctionality.toProtocol, fsig, StateT.run, ProbOracleComp.sample_pure,
-    map_pure, Machine.closeEval_pure]
-  rfl
+  uc_norm [IdealFunctionality.toProtocol, fsig, StateT.run]
 
 /-- Phase 1–2 invariant of `fsig` at `C = ∅`. -/
 private def IdealLogInv (log : List (List Bool)) (fs : SigState) : Prop :=
@@ -361,22 +341,6 @@ private theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (
           (fun he => he ▸ hpend m hm) (hpairs p), hvp⟩
       · exact ⟨hc, hpend, hpairs, hvp⟩
   | deliverVerify ok => simp only [fsigOnBackdoor, hvp]; exact ⟨hc, hpend, hpairs, hvp⟩
-
-private theorem vk_onBackdoor_eq_some {pk : List Bool} (q : SigBackQ) (fs : SigState)
-    (hvk : fs.vk = some pk) : (fsigOnBackdoor q fs).2.vk = some pk := by
-  cases q with
-  | pollKeyGen | pollSign | pollVerify => exact hvk
-  | deliverKeyGen pk' =>
-    simp only [fsigOnBackdoor, SigState.acceptsKey, hvk, Option.isNone_some, Bool.false_and,
-      Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-  | deliverSign sig =>
-    dsimp only [fsigOnBackdoor]
-    cases fs.pendingSign with
-    | none => exact hvk
-    | some _ => dsimp only; split_ifs <;> exact hvk
-  | deliverVerify ok =>
-    dsimp only [fsigOnBackdoor]
-    cases fs.pendingVerify <;> exact hvk
 
 /-- Phase 3 invariant of `fsig` at `C = ∅` while verifying an unqueried message `msg` under `pk`. -/
 private def IdealVerifyInv (pk msg : List Bool) (fs : SigState) : Prop :=
@@ -441,18 +405,9 @@ theorem eval_exec_fsig_sigForgerEnv
     ext b; cases b <;> simp [hsum, ht]
   rw [exec, SSP.eval_run_eq_runWith]
   intro htrue
-  obtain ⟨⟨sA0, fs0⟩, hinit, hrun⟩ := (PMF.mem_support_bind_iff _ _ _).mp htrue
-  have hfs0 : fs0 = { signerCorrupt := false } := by
-    have heq : (execMachine fsig.toProtocol sim κ ∅).init.eval =
-        (sim κ ∅).init.eval.bind fun a => PMF.pure (a, { signerCorrupt := false }) := by
-      simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-        IdealFunctionality.toProtocol, fsig, Finset.notMem_empty, decide_false,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    obtain ⟨_, _, he⟩ := (PMF.mem_support_bind_iff _ _ _).mp (heq ▸ hinit)
-    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp he)).2
-  subst hfs0
-  obtain ⟨⟨b, stEnd⟩, hsupp, hb⟩ := (PMF.mem_support_map_iff _ _ _).mp hrun
-  dsimp only at hb
+  supp_cases htrue with ⟨⟨sA0, fs0⟩, hinit, ⟨b, stEnd⟩, hsupp, hb⟩
+  supp_cases hinit [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+    IdealFunctionality.toProtocol, fsig, Finset.notMem_empty, decide_false]
   subst hb
   let s0 : (execMachine fsig.toProtocol sim κ ∅).State := (sA0, { signerCorrupt := false })
   have hstep1 : ProbOracleComp.runWith (idealEnvStep sim κ) (sigForgerEnv forger κ z) s0 =
@@ -477,16 +432,16 @@ theorem eval_exec_fsig_sigForgerEnv
     refine congrArg (PMF.bind _) (funext fun p => ?_)
     erw [PMF.pure_bind]
     rfl
-  obtain ⟨⟨_, st1⟩, htick1, hsupp⟩ := (PMF.mem_support_bind_iff _ _ _).mp
-    (hstep1 ▸ (hsupp : (true, stEnd) ∈
-      (ProbOracleComp.runWith (idealEnvStep sim κ) (sigForgerEnv forger κ z) s0).support))
+  change (true, stEnd) ∈
+    (ProbOracleComp.runWith (idealEnvStep sim κ) (sigForgerEnv forger κ z) s0).support at hsupp
+  supp_cases hsupp [hstep1] with ⟨⟨_, st1⟩, htick1, hsupp⟩
   have hlog1 : IdealLogInv [] st1.2 := idealEnvStep_inr_preserves (IdealLogInv [])
     (idealLogInv_onBackdoor []) sim κ (.inr .tickKeyGen) _
     (by simp [s0, IdealLogInv, fsigOnInput, SigSlots.onInput, SigSlots.onSigner]) htick1
   dsimp only at hsupp
   rcases hvk1 : st1.2.vk with _ | pk
   · erw [hvk1, Option.map_none, ProbOracleComp.runWith_pure] at hsupp
-    exact absurd (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hsupp)).1 (by decide)
+    supp_cases hsupp
   · erw [hvk1, Option.map_some] at hsupp
     dsimp only at hsupp
     erw [ProbOracleComp.runWith_bind] at hsupp
@@ -500,8 +455,7 @@ theorem eval_exec_fsig_sigForgerEnv
     have hpres2 : ∀ req st, inv2 st → ∀ a st', (a, st') ∈ (idOracle req st).support →
         inv2 st' := by
       rintro req ⟨log, st⟩ ⟨hvk, hc, hpend, hpairs, hvp⟩ a ⟨log', st'⟩ hmem
-      obtain ⟨⟨⟨_, _⟩, _⟩, hstep, he⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-      obtain ⟨-, rfl, rfl⟩ := by simpa only [Prod.mk.injEq] using he
+      supp_cases hmem [idOracle] with ⟨⟨⟨_, _⟩, _⟩, hstep, -, rfl, rfl⟩
       have hstepEq :
           ProbOracleComp.runWith (idealEnvStep sim κ) (sigForgerSignHandler req log) st =
           (idealEnvStep sim κ (.inr (.inr .tickSign))
@@ -514,9 +468,7 @@ theorem eval_exec_fsig_sigForgerEnv
         refine congrArg (PMF.bind _) (funext fun p => ?_)
         erw [PMF.pure_bind]
         rfl
-      obtain ⟨⟨_, smid⟩, htick, hlast⟩ := (PMF.mem_support_bind_iff _ _ _).mp (hstepEq ▸ hstep)
-      have heLast := (PMF.mem_support_pure_iff _ _).mp hlast
-      obtain ⟨⟨-, rfl⟩, rfl⟩ := by simpa only [Prod.mk.injEq] using heLast
+      supp_cases hstep [hstepEq] with ⟨⟨_, smid⟩, htick, ⟨-, rfl⟩, rfl⟩
       have hpre : (fsigOnInput 0 (.sign req.2) st.2).2.vk = some pk ∧
           IdealLogInv (req.2 :: log) (fsigOnInput 0 (.sign req.2) st.2).2 := by
         have hp' : ∀ p ∈ st.2.signedPairs, p.2 ∈ req.2 :: log :=
@@ -526,13 +478,13 @@ theorem eval_exec_fsig_sigForgerEnv
         · exact ⟨hvk, hc, (fun m hm => by cases hm; exact List.mem_cons_self), hp', hvp⟩
         · exact ⟨hvk, hc, (fun m hm => List.mem_cons_of_mem _ (hpend m hm)), hp', hvp⟩
       exact idealEnvStep_inr_preserves (fun fs => fs.vk = some pk ∧ IdealLogInv (req.2 :: log) fs)
-        (fun q fs ⟨hv, hl⟩ => ⟨vk_onBackdoor_eq_some q fs hv,
+        (fun q fs ⟨hv, hl⟩ => ⟨(fsigOnBackdoor_vk_eq_or q fs).elim (fun h => h.trans hv)
+            (fun ⟨_, hnone, _⟩ => absurd (hv.symm.trans hnone) (Option.some_ne_none pk)),
           idealLogInv_onBackdoor (req.2 :: log) q fs hl⟩) sim κ (.inr .tickSign) _ hpre htick
-    obtain ⟨⟨⟨⟨msg, sig⟩, log⟩, st2⟩, hf, hver⟩ := (PMF.mem_support_bind_iff _ _ _).mp hsupp
+    supp_cases hsupp with ⟨⟨⟨⟨m0, s0⟩, _⟩, _⟩, hf, hver⟩
     have hf' := ProbOracleComp.runWith_run_interpret (Hidden := List (List Bool))
       sigForgerSignHandler (idealEnvStep sim κ) (forger κ pk) [] st1' ▸ hf
-    obtain ⟨⟨⟨m0, s0⟩, l0, st0⟩, hf0, he0⟩ := (PMF.mem_support_map_iff _ _ _).mp hf'
-    obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := by simpa only [Prod.mk.injEq] using he0
+    supp_cases hf' with ⟨⟨⟨_, _⟩, l0, st0⟩, hf0, ⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
     obtain ⟨hvk2, hc2, hpend2, hpairs2, hvp2⟩ := ProbOracleComp.runWith_invariant idOracle inv2
       hpres2 (forger κ pk) ([], st1') ⟨hvk1, hlog1⟩ (m0, s0) (l0, st0) hf0
     dsimp only at hver
@@ -554,8 +506,7 @@ theorem eval_exec_fsig_sigForgerEnv
         refine congrArg (PMF.bind _) (funext fun p => ?_)
         erw [PMF.pure_bind]
         rfl
-      obtain ⟨⟨_, st3⟩, htick3, hlast⟩ := (PMF.mem_support_bind_iff _ _ _).mp (hverEq ▸ hver)
-      have hok := (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hlast)).1
+      supp_cases hver [hverEq] with ⟨⟨_, st3⟩, htick3, hok, -⟩
       have hnotmem : m0 ∉ l0 := fun hm => by rw [List.contains_iff_mem.mpr hm] at hmem; cases hmem
       have hns2 : hasSignedMsg st0.2.signedPairs m0 = false := by
         rw [Bool.eq_false_iff]; intro h
@@ -579,16 +530,7 @@ theorem eval_exec_fsig_sigForgerEnv
       · rw [hres] at hok; cases hok
       · rw [hres] at hok; cases hok
       · exact hvo3 hres
-    · rw [hmem] at hver
-      have hfEq : ProbOracleComp.runWith (idealEnvStep sim κ)
-          (if true = true then pure false else do
-            let _ ← queryParty 1 (.verify pk m0 s0)
-            let _ ← queryAdv (.inr .tickVerify)
-            let verReply ← queryParty 1 .pollVerify
-            return match verReply with | some (.verified ok) => ok | _ => false) st0 =
-          PMF.pure (false, st0) := by
-        simp only [↓reduceIte, ProbOracleComp.runWith_pure]
-      exact absurd (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (hfEq ▸ hver))).1 (by decide)
+    · supp_cases hver [hmem, ProbOracleComp.runWith_pure]
 
 /-! ### Reachable reply-length cap for `sigProtocol S` against `sigForgerEnv` -/
 
@@ -606,12 +548,12 @@ private theorem repliesFitOn_query_bind {α State : Type} (S : WordSignatureSche
       (ProbOracleComp.query q >>= cont) s0 sO :=
   .query
     (fun x hx => by
-      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp
-        ((runWith_lowerWith_empty b oracle _ sO).symm ▸ hx)
+      have hx' := (runWith_lowerWith_empty b oracle _ sO).symm ▸ hx
+      supp_cases hx' with ⟨y, hy, rfl⟩
       exact hfit y hy)
     (fun x hx => by
-      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp
-        ((runWith_lowerWith_empty b oracle _ sO).symm ▸ hx)
+      have hx' := (runWith_lowerWith_empty b oracle _ sO).symm ▸ hx
+      supp_cases hx' with ⟨y, hy, rfl⟩
       exact hnext y hy)
 
 private theorem repliesFitOn_pure_step {α State : Type} (S : WordSignatureScheme) (κ b cap : ℕ)
@@ -626,10 +568,8 @@ private theorem repliesFitOn_pure_step {α State : Type} (S : WordSignatureSchem
       (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
       (ProbOracleComp.query q >>= cont) s0 sO :=
   repliesFitOn_query_bind S κ b cap oracle
-    (fun _ hx => by
-      rw [hstep] at hx; obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx; exact hlen)
-    (fun _ hx => by
-      rw [hstep] at hx; obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx; exact hnext)
+    (fun _ hx => (by simpa only [hstep, supp_norm] using hx : _ = _) ▸ hlen)
+    (fun _ hx => (by simpa only [hstep, supp_norm] using hx : _ = _) ▸ hnext)
 
 private theorem repliesFitOn_forger_loop {α β State : Type} (S : WordSignatureScheme)
     (κ b cap msgCap sigCap : ℕ) (pk sk : List Bool)
@@ -674,13 +614,11 @@ private theorem repliesFitOn_forger_loop {α β State : Type} (S : WordSignature
         (Nat.zero_le _) ?_
       refine repliesFitOn_query_bind S κ b cap oracle
         (fun _ hy => by
-          rw [realEnvStep_tickSign] at hy
-          obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+          supp_cases hy [realEnvStep_tickSign] with ⟨_, -, rfl⟩
           change ([true] : List Bool).length ≤ cap
           simp only [List.length_cons, List.length_nil]; omega)
         (fun _ hy => by
-          rw [realEnvStep_tickSign] at hy
-          obtain ⟨sig, hsig, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+          supp_cases hy [realEnvStep_tickSign] with ⟨sig, hsig, rfl⟩
           refine repliesFitOn_pure_step S κ b cap oracle (realEnvStep_pollSign S κ pk sk sig) ?_
             (ih sig (hc sig) (req.2 :: log) (some sig))
           have := hsigCap req.2 hq sig hsig
@@ -701,9 +639,7 @@ private theorem sigReplyFit_sigForgerEnv (S : WordSignatureScheme) {forger : For
   refine ⟨cap, by dsimp only [cap, L, M, K]; fun_prop, fun e State oracle sO s0 hs0 => ?_⟩
   change s0 ∈ ((corruptRouter ∅ (sigProtocol S e.secParam ∅)).init.eval : PMF SigRealState).support
     at hs0
-  rw [realInit_eval] at hs0
-  obtain ⟨⟨pk, sk⟩, hkeys, hpure⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs0
-  obtain rfl := (PMF.mem_support_pure_iff _ _).mp hpure
+  supp_cases hs0 [realInit_eval] with ⟨⟨pk, sk⟩, hkeys, rfl⟩
   have hpksk := hkeyLen e.secParam (pk, sk) hkeys
   simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hpksk
   have hsat : (forger e.secParam pk).QueriesSatisfy fun req => req.2.length ≤ M e.secParam :=
@@ -775,8 +711,7 @@ theorem eufCma_of_emulatesOn (S : WordSignatureScheme)
   have hdraw : IsPPTOn encUnary encBits (fun _ : ℕ => (pure [] : ProbComp (List Bool))) :=
     (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) []).isPPTOn
   have hclose := hw.close ∅ (sigForgerEnv forger) htests (fun _ => pure []) hdraw
-  simpa only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind,
-    eval_exec_sigProtocol_sigForgerEnv, eval_exec_fsig_sigForgerEnv,
-    Game.advantage_pure_false] using hclose
+  simpa only [Computational.sampled, eval_exec_sigProtocol_sigForgerEnv,
+    eval_exec_fsig_sigForgerEnv, Game.advantage_pure_false, pmf_norm] using hclose
 
 end Cslib.Crypto.Protocols.UC

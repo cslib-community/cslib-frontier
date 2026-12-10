@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
@@ -535,7 +536,9 @@ private theorem idealRun_party {C : Finset (Fin 2)} {κ : ℕ} {α : Type} {i : 
   have hF' : ((fcom.onInput i x).run sF).eval = PMF.pure (r, sF') :=
     (congrArg ProbComp.eval hF).trans (ProbComp.eval_pure ..)
   refine (runOut_query (step := idealStep C κ) (q := .inl (i, x))
-    (closeEval_ideal_inl id (2 * ·) κ C hi x s sF)).trans ?_
+    (closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim id (2 * ·)) κ hi x
+      (s, sF))).trans ?_
+  dsimp only
   rw [hF']
   erw [PMF.pure_map, PMF.pure_bind]
   rfl

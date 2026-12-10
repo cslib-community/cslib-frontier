@@ -47,6 +47,11 @@ For experimental dry-run and `--shadow` evaluation across four policy-grounded r
 
 ## Queue approved work and keep its approval
 
+A cited headline needs a `register_result` entry and a linked independent source-check comment
+before starting `--wait` or queueing. Follow both from the PR description. An intermediate result
+can land as a named step with the cited endpoint tracked as open. See the
+[headline policy](../../policy/statements.md#the-cited-result-is-the-unit-of-quality).
+
 A reviewer with write access who approves a PR queues the approved head in the same step. Open a
 PR ready for review instead of holding reviewed work in `--draft` while `lean-checks` finishes:
 once source review and the advisory notices are read (`PR advisory notices` completes in about a
@@ -63,7 +68,7 @@ python3 /path/to/trusted-main/scripts/queue_pr.py <PR> <approved-head> \
   --repo cslib-community/cslib-frontier
 ```
 
-The script refuses any other head, a draft, a stacked PR still based on another branch, a conflict and failed checks: besides requiring `REQUIRED_CHECKS` from the configured GitHub App to succeed, it refuses if any non-required check run's latest completed attempt ended in `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE` or `ACTION_REQUIRED` (ignoring `SKIPPED`, `NEUTRAL`, `CANCELLED` and `STALE`, allowing a newer successful completed rerun of the same `(name, app)` pair to clear an older failure, and not waiting on running non-required checks). It reads every page of check results for that commit before choosing each `(name, app)` pair's latest attempt (latest completed attempt for non-required checks); a later page cannot hide a failed or running rerun behind an older success. The reviewer does not queue when the approval names a hold; a request for human review is not a hold, but a maintainer's hold is. Do not start `--wait` while completing CI will produce unread notices or manual pages; [Approve and queue](../../AGENTS.md#approve-and-queue) gives the rule. Updating `main` does not upgrade an already-running copy; its owner stops an old waiter before replacing it after holds clear.
+The script refuses any other head, a draft, a stacked PR still based on another branch, a conflict and failed checks: besides requiring `REQUIRED_CHECKS` from the configured GitHub App to succeed, it refuses if any non-required check run's latest completed attempt ended in `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE` or `ACTION_REQUIRED` (ignoring `SKIPPED`, `NEUTRAL`, `CANCELLED` and `STALE`, allowing a newer successful completed rerun of the same `(name, app)` pair to clear an older failure, and not waiting on running non-required checks). It reads every page of check results for that commit before choosing each `(name, app)` pair's latest attempt (latest completed attempt for non-required checks); a later page cannot hide a failed or running rerun behind an older success. The reviewer does not queue when the approval names a hold (including an unapproved net-positive meta-directory change under the [maintainer sign-off rule](../../policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening) and [Approve and queue](../../policy/review.md#approve-and-queue)); a request for human review is not a hold, but a maintainer's hold is. Do not start `--wait` while completing CI will produce unread notices or manual pages; [Approve and queue](../../AGENTS.md#approve-and-queue) gives the rule. Updating `main` does not upgrade an already-running copy; its owner stops an old waiter before replacing it after holds clear.
 
 When another PR is already queued, `queue_pr.py` replays the live queue prefix ahead of the
 approved head just before enqueueing (using the trusted checkout, `GIT_DIR` including a full bare
@@ -89,6 +94,17 @@ conflicting files and the first prefix where each overlaps. GitHub can reorder t
 the snapshot. The check fetches missing Git objects, leaves branches and the queue untouched,
 and exits 0 for a clean textual merge, 1 for a conflict and 2 for an incomplete check.
 
+`queue_pr.py` also reads the PR description for
+[`Depends-on: #N` lines](../../policy/review.md#declared-dependencies) and does not enqueue until
+every named PR has merged into `main`. To see what a PR is waiting for without queueing it:
+
+```bash
+python3 scripts/queue_depends.py <PR>
+```
+
+It exits 0 when the PR declares no dependency or all have merged, 1 when it must wait or a line is
+not a list of `#N` numbers, and 2 when GitHub could not be read.
+
 On every run, just before enqueueing, `queue_pr.py` also reads the PR's comments and submitted
 reviews for review records: whole lines, outside fenced code blocks, with times written
 `YYYY-MM-DDTHH:MMZ`. It refuses while a `HOLD owner=<id> until=<time> reason=<text>` line is in
@@ -109,6 +125,20 @@ script looks up the permission of each account in the discussion, prints the lin
 from other accounts as an advisory, and refuses while the only `**APPROVE**` at the head is one of
 them. These refusals are a backstop, not the reviewer's check of the discussion.
 
+`queue_pr.py` also refuses while the merge queue is
+[frozen](../../policy/review.md#queue-freeze) for another landing: an open PR or issue labelled
+`queue-freeze` with a `FREEZE owner=<id> until=<time> reason=<text>` line in force, unless a
+`FREEZE-ADMIT #<PR> by=<id> reason=<text>` line there admits this PR. Check before starting a
+waiting helper:
+
+```bash
+python3 scripts/queue_freeze.py status
+```
+
+It exits 0 when nothing is frozen and 1 when a freeze is in force, naming the holder, its expiry
+and the PRs that may still be queued. The PR that holds a freeze may be queued with `--jump`,
+which puts it at the front of the queue.
+
 For a PR that changes modules under `CslibFrontier/`, the approval must also lead to a
 [review record](../../policy/review.md#review-record): an `**APPROVE**` at the head with
 `Scope: whole` and all five answers, or with `Scope: delta from <sha>` or `Scope: restack of <sha>`
@@ -117,6 +147,15 @@ on the way must name every proof over 60 lines that the PR adds or lengthens, un
 verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --base origin/main` lists
 them. When a restack keeps
 an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
+
+A dependency upgrade lands under a queue freeze, through the queue with `--jump`; while it waits,
+`python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
+reports the commit, head and tree it checked, changing nothing on GitHub
+([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
+Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin. Maintainers,
+and agents working under their accounts, repair it by pushing to the branch; anyone else sends a
+pull request into it that a maintainer merges. What needs a person is in the open issue
+"ci: bump/next needs attention" ([policy](../../policy/build-and-files.md#the-bumpnext-branch)).
 
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the
 first new-pin `main` commit. Supply the individual PR numbers and the SHAs their reviews cover:
@@ -146,9 +185,9 @@ During ordinary edits, use MCP diagnostics or targeted
 `scripts/check.sh --quick --no-full-fallback` at local validation checkpoints. Status 3 means
 the change needs focused checks plus hosted full validation; do not automatically retry with a
 local full check. On a checkout where importing the entire library is expensive,
-`scripts/check.sh --focused` defers the unchanged global smoke and axiom tests if no library
-or test client imports them. It reports each omitted target and also returns 3 for unsupported
-changes. Run full `scripts/check.sh` only when explicitly requested or hosted coverage
+`scripts/check.sh --focused` defers the unchanged global axiom test (`CslibFrontierTests.Axioms`)
+if no library or test client imports it. It reports each omitted target and also returns 3 for
+unsupported changes. Run full `scripts/check.sh` only when explicitly requested or hosted coverage
 is unavailable, and do not duplicate successful CI covering the final revision. The local
 [restored-source audit](troubleshooting.md#diagnose-warnings-that-only-ci-reports) recovers
 warning/info logs and streams its count, worker mode, current source and elapsed time. It can repeat
@@ -195,12 +234,18 @@ separates those that need a person to read the thread: free-text hold wording or
 human review, any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a
 review claim still in its lease, an unanswered `REQUEST_CHANGES` at the head from another reviewer,
-or an approval not written as a verdict line naming a non-author reviewer. It also lists approved
+or an approval not written as a verdict line naming a non-author reviewer. With the live `main`
+tip available in a full local checkout, it also flags a passing `lean-checks` run whose start
+predates the most recent pin change's Git commit timestamp. Check that the candidate builds on the
+current pins before queueing. A later run time alone leaves the tested pins unknown. It also lists approved
 PRs blocked by checks, conflicts or holds; stacked PRs whose lower PR has landed, and approved PRs
 whose head moved after the approval, which need a restack or `scripts/check_restack.py` first;
 expired `HOLD` lines; review claims that expired without a verdict; and PRs (draft or ready)
 released to coordinators by their author (`RELEASED`) that no authorized coordinator or returning
-author has taken over (`TAKEOVER`). The report never queues.
+author has taken over (`TAKEOVER`). **Declared dependencies** lists open PRs whose description has
+`Depends-on: #N` lines, those whose dependencies have all merged apart from those still waiting,
+with the reason; an approved PR that is still waiting appears among the blocked ones. The report
+never queues.
 The non-author who queues still reads the PR and runs `queue_pr.py` as above.
 
 ```bash

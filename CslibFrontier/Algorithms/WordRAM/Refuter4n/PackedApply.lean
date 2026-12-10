@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCases
+import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
 
 /-!
 # The packed step of the `4n - 9d` refuter

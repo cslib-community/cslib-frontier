@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Product
 public import CslibFrontier.Foundations.Quantum.POVM.Density
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Uniform verifiers with independent mixed-state proofs
@@ -193,8 +192,8 @@ registers. -/
   gates n := V.gates n ++ [(false, false, 0, [])]
   computableInPolyTime_width := V.computableInPolyTime_width
   computableInPolyTime_gates := by
-    have := V.computableInPolyTime_gates
-    fun_prop
+    have _ := V.computableInPolyTime_gates
+    polytime
   le_width := V.le_width
   width_pos := V.width_pos
   wellFormed n g hg := by
@@ -406,36 +405,7 @@ private theorem computableInPolyTime_relabel_insertGap {cut shift : ℕ → ℕ}
     ComputableInPolyTime
       (fun n => (gates n).map (PhaseGateCode.relabel (insertGap (cut n) (shift n))))
       encUnary (encList encPhaseGateCode) := by
-  let encParam : (ℕ × ℕ) ↪ List Bool := encProd encUnary encUnary
-  have hwire : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => insertGap p.1.1 p.1.2 p.2)
-      (encProd encParam encUnary) encUnary := by
-    have hcond : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => decide (p.2 < p.1.1))
-        (encProd encParam encUnary) encBool := by
-      have := ComputableInPolyTime.unary_lt' (input := encProd encParam encUnary)
-        (left := fun p : (ℕ × ℕ) × ℕ => p.2) (right := fun p => p.1.1) (by fun_prop) (by fun_prop)
-      simpa using this
-    simpa [insertGap, decide_eq_true_eq] using hcond.ite' (by fun_prop) (by fun_prop)
-  have hcontrols : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × PhaseGateCode => p.2.2.2.2.map (insertGap p.1.1 p.1.2))
-      (encProd encParam encPhaseGateCode) (encList encUnary) :=
-    ComputableInPolyTime.mapWith hwire (by fun_prop) (by fun_prop)
-  have htarget : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × PhaseGateCode => insertGap p.1.1 p.1.2 p.2.2.2.1)
-      (encProd encParam encPhaseGateCode) encUnary :=
-    hwire.comp (ComputableInPolyTime.prod (by fun_prop) (by fun_prop))
-  have hcode : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × PhaseGateCode => p.2.relabel (insertGap p.1.1 p.1.2))
-      (encProd encParam encPhaseGateCode) encPhaseGateCode := by
-    have hpair : ComputableInPolyTime
-        (fun p : (ℕ × ℕ) × PhaseGateCode =>
-          (p.2.1, p.2.2.1, insertGap p.1.1 p.1.2 p.2.2.2.1,
-            p.2.2.2.2.map (insertGap p.1.1 p.1.2)))
-        (encProd encParam encPhaseGateCode) encPhaseGateCode :=
-      ComputableInPolyTime.prod (by fun_prop)
-        (ComputableInPolyTime.prod (by fun_prop) (ComputableInPolyTime.prod htarget hcontrols))
-    exact hpair.of_enc_eq fun ⟨⟨_, _⟩, ⟨_, _, _, _⟩⟩ => rfl
-  exact ComputableInPolyTime.mapWith hcode (hcut.prod hshift) hgates
+  polytime [PhaseGateCode.relabel, insertGap]
 
 /-- Append one unused proof register after the existing `k + 1` proof registers, shifting the
 workspace wires above the new block while preserving acceptance probabilities. -/
@@ -446,15 +416,13 @@ workspace wires above the new block while preserving acceptance probabilities. -
     (PhaseGateCode.relabel fun w =>
       if w < n + (k + 1) * V.proofWidth n then w else w + V.proofWidth n)
   computableInPolyTime_width := by
-    have := V.computableInPolyTime_width
-    have := V.computableInPolyTime_proofWidth
-    fun_prop
+    have _ := V.computableInPolyTime_width
+    have _ := V.computableInPolyTime_proofWidth
+    polytime
   computableInPolyTime_gates := by
-    have hcut : ComputableInPolyTime (fun n => n + (k + 1) * V.proofWidth n) encUnary encUnary := by
-      have := V.computableInPolyTime_proofWidth
-      fun_prop
-    exact computableInPolyTime_relabel_insertGap hcut V.computableInPolyTime_proofWidth
-      V.computableInPolyTime_gates
+    have _ := V.computableInPolyTime_proofWidth
+    exact computableInPolyTime_relabel_insertGap (by polytime)
+      V.computableInPolyTime_proofWidth V.computableInPolyTime_gates
   le_width n := Nat.le_trans (V.le_width n) (Nat.le_add_right _ _)
   width_pos n := Nat.lt_of_lt_of_le (V.width_pos n) (Nat.le_add_right _ _)
   wellFormed n c hc := by

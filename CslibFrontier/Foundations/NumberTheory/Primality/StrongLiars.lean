@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.NumberTheory.Primality.Witness
 public import Mathlib.Data.Nat.Factorization.Basic
 public import Mathlib.Data.Nat.Totient
 import CslibFrontier.Foundations.Algebra.Group.IteratedPowEqOne
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -34,6 +35,8 @@ half of the units are strong liars. The sharper Rabin–Monier bound `φ(n) / 4`
 
 * `ZMod.isStrongLiar_of_prime`: modulo a prime, every nonzero residue is a strong liar.
 * `ZMod.IsStrongLiar.isUnit`: for `n > 1`, a strong liar is a unit.
+* `ZMod.one_isStrongLiar`: `(1 : ZMod n)` is a strong liar for every `n`.
+* `ZMod.neg_one_isStrongLiar`: for every odd `n`, `(-1 : ZMod n)` is a strong liar.
 * `ZMod.exists_pow_eq_neg_one_forall_isStrongLiar`: for odd `n > 1`, there is an `m` with
   `2 m ∣ n - 1` and a unit `b` with `b ^ m = -1` such that every strong liar lies in
   `powEqOneOrNegOne n m`.
@@ -76,6 +79,26 @@ theorem IsStrongLiar.isUnit {n : ℕ} (h1 : 1 < n) {a : ZMod n} (h : IsStrongLia
   · exact IsUnit.of_pow_eq_one h ht
   · exact (isUnit_pow_iff (by positivity)).1 (h ▸ isUnit_one.neg)
 
+private theorem neg_one_pow_ordCompl {n : ℕ} (hodd : Odd n) (h1 : 1 < n) :
+    0 < (n - 1).factorization 2 ∧ (-1 : ZMod n) ^ ordCompl[2] (n - 1) = -1 := by
+  have hs0 : 0 < (n - 1).factorization 2 :=
+    Nat.prime_two.factorization_pos_of_dvd (by omega) (Nat.Odd.sub_odd hodd odd_one).two_dvd
+  have htodd : ¬ 2 ∣ ordCompl[2] (n - 1) := Nat.not_dvd_ordCompl Nat.prime_two (by omega)
+  exact ⟨hs0, Odd.neg_one_pow (Nat.odd_iff.2 (Nat.two_dvd_ne_zero.1 htodd))⟩
+
+/-- `(1 : ZMod n)` is a strong liar for every `n : ℕ`. -/
+theorem one_isStrongLiar {n : ℕ} : IsStrongLiar n (1 : ZMod n) :=
+  Or.inl (one_pow _)
+
+/-- For every odd `n`, `(-1 : ZMod n)` is a strong liar (`n = 1` reduces to `one_isStrongLiar`). -/
+theorem neg_one_isStrongLiar {n : ℕ} (hodd : Odd n) :
+    IsStrongLiar n (-1 : ZMod n) := by
+  rcases eq_or_lt_of_le (Nat.succ_le_of_lt hodd.pos) with h1 | h1
+  · rw [← h1]
+    simpa [Subsingleton.elim (-1 : ZMod 1) 1] using (one_isStrongLiar (n := 1))
+  · obtain ⟨hs0, hneg1⟩ := neg_one_pow_ordCompl hodd h1
+    exact Or.inr ⟨0, hs0, by rwa [pow_zero, one_mul]⟩
+
 /-- **Strong liars modulo a prime**: modulo a prime, every nonzero residue is a strong liar. Going
 down from `a ^ (p - 1) = 1` by square roots, each is `1` or `-1`. -/
 theorem isStrongLiar_of_prime {p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a ≠ 0) :
@@ -113,30 +136,22 @@ theorem exists_pow_eq_neg_one_forall_isStrongLiar {n : ℕ} (hodd : Odd n) (h1 :
   classical
   have hst : 2 ^ (n - 1).factorization 2 * ordCompl[2] (n - 1) = n - 1 :=
     Nat.ordProj_mul_ordCompl_eq_self (n - 1) 2
-  have htodd : ¬ 2 ∣ ordCompl[2] (n - 1) := Nat.not_dvd_ordCompl Nat.prime_two (by omega)
-  have hs0 : 0 < (n - 1).factorization 2 :=
-    Nat.prime_two.factorization_pos_of_dvd (by omega) (Nat.Odd.sub_odd hodd odd_one).two_dvd
+  obtain ⟨hs0, hneg1⟩ := neg_one_pow_ordCompl hodd h1
   set s := (n - 1).factorization 2 with hs
   set t := ordCompl[2] (n - 1) with ht
-  let S := (Finset.range s).filter fun i => ∃ b : (ZMod n)ˣ, b ^ (2 ^ i * t) = -1
-  have h0S : 0 ∈ S := by
-    simp only [S, Finset.mem_filter, Finset.mem_range]
-    refine ⟨hs0, -1, ?_⟩
-    rw [pow_zero, one_mul]
-    exact Odd.neg_one_pow (Nat.odd_iff.2 (Nat.two_dvd_ne_zero.1 htodd))
-  set j := S.max' ⟨0, h0S⟩
-  have hjS : j ∈ S := S.max'_mem _
-  obtain ⟨hjs, b, hb⟩ : j < s ∧ ∃ b : (ZMod n)ˣ, b ^ (2 ^ j * t) = -1 := by
-    simpa [S] using hjS
+  obtain ⟨j, -, hj_le, ⟨b, hb⟩, hj_max⟩ := Nat.exists_greatest_between
+    (P := fun i => ∃ b : (ZMod n)ˣ, b ^ (2 ^ i * t) = -1) (Nat.zero_le (s - 1))
+    ⟨-1, Units.ext (by simpa [pow_zero, one_mul] using hneg1)⟩
   refine ⟨2 ^ j * t, ?_, ⟨b, hb⟩, fun a ha => ?_⟩
   · rw [← mul_assoc, ← pow_succ', ← hst]
-    exact Nat.mul_dvd_mul_right (Nat.pow_dvd_pow 2 hjs) t
+    exact Nat.mul_dvd_mul_right (Nat.pow_dvd_pow 2 (by omega)) t
   · rcases ha with ha | ⟨i, his, hi⟩
     · left
       have : a ^ t = 1 := Units.ext (by simpa using ha)
       rw [mul_comm, pow_mul, this, one_pow]
     · have hi' : a ^ (2 ^ i * t) = -1 := Units.ext (by simpa using hi)
-      have hij : i ≤ j := S.le_max' i (Finset.mem_filter.2 ⟨Finset.mem_range.2 his, a, hi'⟩)
+      have hij : i ≤ j :=
+        Nat.not_lt.mp fun hlt => hj_max i hlt (Nat.le_sub_one_of_lt his) ⟨a, hi'⟩
       rcases hij.lt_or_eq with hlt | rfl
       · left
         obtain ⟨d, hd⟩ : ∃ d, j = i + 1 + d := ⟨j - (i + 1), by omega⟩

@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Kernel
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Program
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -25,7 +25,7 @@ namespace Cslib.Algorithms.WordRAM.ExactTriangle.RecordProduct
 open Cslib.WordRAM
 
 /-- The actual binary logarithm recovers twice the power-of-four exponent. -/
-theorem log_two_four_pow (m : ℕ) : Nat.log 2 (4 ^ m) = 2 * m := by
+private theorem log_two_four_pow (m : ℕ) : Nat.log 2 (4 ^ m) = 2 * m := by
   rw [show 4 ^ m = 2 ^ (2 * m) by rw [Nat.pow_mul], Nat.log_pow (by decide)]
 
 private theorem logBank_injective : Function.Injective logBank := by

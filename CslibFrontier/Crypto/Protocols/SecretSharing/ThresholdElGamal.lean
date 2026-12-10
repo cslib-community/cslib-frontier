@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Multi-Dealer Shamir Sum-Combination, Share Secrecy, and Threshold ElGamal Decryption
@@ -142,8 +142,8 @@ private theorem map_sum_restrict_share (params : Params F Party) (Q : Finset Dea
       Finset.sdiff_singleton_eq_erase, Finset.sum_update_of_mem hh,
       Finset.sdiff_singleton_eq_erase, share_add, share_sum]
     rfl
-  rw [hfn, ← PMF.map_comp, uniformOfFintype_map_restrict_share params T hT s,
-    uniformOfFintype_map_equiv]
+  rw [hfn, ← PMF.map_comp, uniformOfFintype_map_restrict_share params T hT s]
+  relabel_uniform (Equiv.addRight advShareSum)
 
 /-- **Static commitment-free `t`-threshold secrecy**: for fixed `Q`, fixed adversarial inputs on
 `Q.erase h`, and any corrupt coalition `T` with `T.card ≤ params.threshold`, drawing `(s_h, r_h)`
@@ -193,9 +193,7 @@ theorem dkg_jointSecret_and_corruptShares_uniform (params : Params F Party) (Q :
       simp only [Function.comp_apply, hsec s]
     rw [hcomp, ← PMF.map_comp, map_sum_restrict_share params Q hh s advSecrets advCoeffs T hT]
   simp_rw [hinner]
-  rw [uniformOfFintype_bind_add_right advSecretSum
-      (fun s' => (uniformOfFintype (T → F)).map fun σ => (s', σ)),
-    uniformOfFintype_prod]
+  relabel_uniform (fun p : F × (T → F) => (p.1 + advSecretSum, p.2))
 
 /-- **Static commitment-free share programming**: for any fixed target joint secret `sk₀` and
 fixed adversarial dealer inputs on `Q.erase h`, setting dealer `h`'s secret to

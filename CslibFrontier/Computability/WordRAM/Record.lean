@@ -51,9 +51,12 @@ frames as `k` consecutive words at an address `addr`. This module provides:
   composition along `appendCode`.
 * `Cslib.WordRAM.storeCursor_exec`, `Cslib.WordRAM.storeRecord_exec`,
   `Cslib.WordRAM.RecordSpec.store_exec`: exact-step execution of sequential record stores.
-* `Cslib.WordRAM.loadCursor_exec`, `Cslib.WordRAM.loadRecord_exec`,
-  `Cslib.WordRAM.RecordSpec.load_exec`, `Cslib.WordRAM.loadRecord_exec_self`: exact-step
-  execution of sequential record loads, including idempotent reload of already-resident registers.
+* `Cslib.WordRAM.loadRecord_preserves`, `Cslib.WordRAM.loadRecord_not_readsWidth`,
+  `Cslib.WordRAM.loadRecord_isRandFree`, `Cslib.WordRAM.loadCursor_exec`,
+  `Cslib.WordRAM.loadRecord_exec`, `Cslib.WordRAM.RecordSpec.load_exec`,
+  `Cslib.WordRAM.loadRecord_exec_self`: preservation, width-independence, randomness-freeness, and
+  exact-step execution of sequential record loads, including idempotent reload of already-resident
+  registers.
 -/
 
 public section
@@ -224,6 +227,13 @@ theorem Code.not_readsWidth_appendCode {B : Basis} {r : ℕ} {c d : Code B r}
   | seq c₁ c₂ _ ih => exact not_or.mpr ⟨(not_or.mp hc).1, ih (not_or.mp hc).2⟩
   | _ => exact not_or.mpr ⟨hc, hd⟩
 
+/-- `appendCode` is `rand`-free when both parts are. -/
+theorem Code.isRandFree_appendCode {B : Basis} {r : ℕ} {c d : Code B r}
+    (hc : c.IsRandFree) (hd : d.IsRandFree) : (appendCode c d).IsRandFree := by
+  induction c with
+  | seq c₁ c₂ _ ih => exact ⟨hc.1, ih hc.2⟩
+  | _ => exact ⟨hc, hd⟩
+
 /-- Continue symbolic `WP` execution from an exact-count routine contract. -/
 theorem WP.of_exec_spec {B : Basis} {r w T : ℕ} {c : Code B r} {x : Data r}
     {P : Data r → Prop} {Q : Data r → ℕ → Prop}
@@ -379,6 +389,19 @@ theorem loadRecord_not_readsWidth {k : ℕ} [NeZero k] (addr cursor one : Fin r)
     (fields : Fin k → Fin r) : ¬(loadRecord addr cursor one fields).ReadsWidth :=
   not_or.mpr ⟨not_false, loadCursor_not_readsWidth cursor one fields⟩
 
+/-- `loadCursor` is deterministic (`rand`-free). -/
+theorem loadCursor_isRandFree (cursor one : Fin r) :
+    ∀ {k : ℕ} [NeZero k] (fields : Fin k → Fin r), (loadCursor cursor one fields).IsRandFree
+  | 0, h, _ => absurd rfl h.out
+  | 1, _, _ => trivial
+  | k + 2, _, fields =>
+    ⟨trivial, trivial, loadCursor_isRandFree cursor one (k := k + 1) (fun i => fields i.succ)⟩
+
+/-- `loadRecord` is deterministic (`rand`-free). -/
+theorem loadRecord_isRandFree {k : ℕ} [NeZero k] (addr cursor one : Fin r)
+    (fields : Fin k → Fin r) : (loadRecord addr cursor one fields).IsRandFree :=
+  ⟨trivial, loadCursor_isRandFree cursor one fields⟩
+
 /-- Execute `storeCursor` in `2 * k - 1` instructions from an initialized cursor register. -/
 theorem storeCursor_exec {k w : ℕ} [inst : NeZero k] (cursor one : Fin r) (fields : Fin k → Fin r)
     (x : Data r) (hone_ne : one ≠ cursor) (hfields_ne : ∀ i, fields i ≠ cursor)
@@ -393,13 +416,12 @@ theorem storeCursor_exec {k w : ℕ} [inst : NeZero k] (cursor one : Fin r) (fie
     exact ⟨x.write (x.regs cursor) (x.regs (fields 0)), Exec.store,
       by simp [writeWords, Data.write_mem], rfl, fun _ _ => rfl⟩
   | k + 2, _, fields, hfields_ne, hfit =>
-    have := hfit.of_le (show x.regs cursor + 1 ≤ _ by omega)
     refine WP.Exact.exists_exec ?_
-    wram_exec [storeCursor, hone]
+    wram_exec [storeCursor, hone, show Fits w (x.regs cursor + 1) by fits]
     refine WP.Exact.name fun x₂ hx₂ => ?_
-    obtain ⟨y, hy, hymem, hycur, hyregs⟩ := storeCursor_exec (k := k + 1) cursor one
+    obtain ⟨y, hy, hymem, hycur, hyregs⟩ := storeCursor_exec (w := w) (k := k + 1) cursor one
       (fun i => fields i.succ) x₂ hone_ne (fun i => hfields_ne i.succ) (by wram_simp [hx₂, hone])
-      (by wram_simp [hx₂]; exact hfit.of_le (by omega))
+      (by wram_simp [hx₂, hone]; fits)
     refine WP.Exact.of_exec hy ⟨by omega, ?_, ?_, fun j hj => ?_⟩
     · rw [hymem, ← writeWords_cons x.mem]; wram_simp [hx₂]
     · rw [hycur]; wram_simp [hx₂]; omega
@@ -469,15 +491,14 @@ theorem loadCursor_exec {k w : ℕ} [inst : NeZero k] (cursor one : Fin r) (fiel
     · have hne : j ≠ fields 0 := fun h => hj (Or.inr ⟨0, h⟩)
       wram_simp
   | k + 2, _, fields, hfields_cur, hfields_one, hinj, hfit =>
-    have := hfit.of_le (show x.regs cursor + 1 ≤ _ by omega)
     refine WP.Exact.exists_exec ?_
-    wram_exec [loadCursor, hone]
+    wram_exec [loadCursor, hone, show Fits w (x.regs cursor + 1) by fits]
     refine WP.Exact.name fun x₂ hx₂ => ?_
     obtain ⟨y, hy, hymem, hyfields, hycur, hyregs⟩ :=
-      loadCursor_exec (k := k + 1) cursor one (fun i => fields i.succ) x₂
+      loadCursor_exec (w := w) (k := k + 1) cursor one (fun i => fields i.succ) x₂
         hone_ne (fun i => hfields_cur i.succ) (fun i => hfields_one i.succ)
         (fun i j h => Fin.succ_injective _ (hinj h)) (by wram_simp [hx₂, hone])
-        (by wram_simp [hx₂]; exact hfit.of_le (by omega))
+        (by wram_simp [hx₂, hone]; fits)
     refine WP.Exact.of_exec hy ⟨by omega, by wram_simp [hymem, hx₂], fun i => ?_,
       by rw [hycur]; wram_simp [hx₂]; omega, fun j hj => ?_⟩
     · refine Fin.cases ?_ (fun i => ?_) i

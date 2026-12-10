@@ -19,7 +19,8 @@ in this library's static-corruption, two-party, pull-based word model (#8377, #5
 equivalence with polynomial-time ITM UC [Canetti2020] is claimed).
 
 Shared by `CslibFrontier/Crypto/Protocols/UC/Functionality/Channel/PPT.lean` and downstream
-constructions such as `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/Ports.lean`.
+constructions such as `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/Ports.lean`
+and `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/Ports.lean`.
 
 ## Main definitions
 
@@ -27,8 +28,8 @@ constructions such as `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecure
   `Cslib.Crypto.Protocols.UC.AuthBackdoor.equivBool`: bijective payload equivalences for
   `AuthInput` and `AuthBackdoor`.
 * `Cslib.Crypto.Protocols.UC.authIn`, `Cslib.Crypto.Protocols.UC.authPartyPort`,
-  `Cslib.Crypto.Protocols.UC.authBack`: per-party, two-party, and backdoor word ports for
-  `fauth`.
+  `Cslib.Crypto.Protocols.UC.authBack`, `Cslib.Crypto.Protocols.UC.authIdealNetPort`: per-party,
+  two-party, backdoor, and statically routed network word ports for `fauth`.
 
 ## References
 
@@ -64,6 +65,12 @@ abbrev authPartyPort : WordPort (Fin 2 × AuthInput) (Option (List Bool)) :=
 /-- Word port for pull-based `fauth` backdoor queries and optional word replies. -/
 def authBack : WordPort AuthBackdoor (Option (List Bool)) :=
   .ofDecoder (Decoder.bool.mapEquiv AuthBackdoor.equivBool) (.option .bits)
+
+/-- Statically routed network word port of `fauth`: a `false` tag bit followed by a party query
+(`authPartyPort`), or a `true` tag bit followed by a backdoor query (`authBack`). -/
+def authIdealNetPort :
+    WordPort (RoutedNetQ 2 AuthInput AuthBackdoor) (RoutedNetR (List Bool) (Option (List Bool))) :=
+  WordPort.sum authPartyPort authBack
 
 end Cslib.Crypto.Protocols.UC
 

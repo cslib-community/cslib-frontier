@@ -229,7 +229,7 @@ example : ComputableInPolyTime
 noncomputable example :
     (exampleGraph.toGraph constraintEval).PreprocessExpanders
       (AffinePlaneFamilyLabel (ZMod 257) 257)
-      (1 - 9 / (400 * (257 : ℝ) ^ 16)) :=
+      (1 - 3 / (10 * (257 : ℝ) ^ 8)) :=
   exampleGraph.preprocessExpanders constraintEval false arithmeticExpander _
     spectralExpansion_arithmeticExpander_le
 
@@ -244,7 +244,7 @@ example :
 
 example (g : Graph Bool) (eval : Bool → Bool → Bool → Bool)
     (htruth : ∀ a b, eval true a b = true) :
-    (min 1 ((9 / (400 * (257 : ℝ) ^ 16)) *
+    (min 1 ((3 / (10 * (257 : ℝ) ^ 8)) *
         Fintype.card (AffinePlaneFamilyLabel (ZMod 257) 257)) /
       (4 * (1 + Fintype.card (AffinePlaneFamilyLabel (ZMod 257) 257)))) *
         (g.toGraph eval).unsatVal ≤

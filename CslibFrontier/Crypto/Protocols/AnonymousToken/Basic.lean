@@ -12,6 +12,8 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Certification of anonymous-token witnesses
@@ -103,8 +105,7 @@ theorem issue_correct (S : Signature.Scheme PK SK Target Sig)
     (payload : Payload Message Opening) {token : Token Message Opening Sig}
     (htoken : token ∈ (ProbComp.eval (issue S target keys.2 payload)).support) :
     token.valid S target keys.1 = true := by
-  simp only [issue, ProbComp.eval_map, PMF.mem_support_map_iff] at htoken
-  obtain ⟨signature, hsignature, rfl⟩ := htoken
+  supp_cases htoken [issue] with ⟨signature, hsignature, rfl⟩
   exact hS keys hkeys (target payload.message payload.opening) signature hsignature
 
 /-- The private witness of an issuer-hidden redemption. Its issuer selector is bounded by the
@@ -222,9 +223,7 @@ theorem execution_log_length_le (S : Signature.Scheme PK SK Target Sig)
     (target : Message → Opening → Target) (A : ExtractedForger PK Message Opening Sig) {q : Nat}
     (hA : ∀ pk, (A pk).IsQueryBounded q) {run : Execution PK Message Opening Sig}
     (hrun : run ∈ (ProbComp.eval (runExtracted S target A)).support) : run.log.length ≤ q := by
-  simp only [runExtracted, ProbComp.eval_bind, PMF.mem_support_bind_iff,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, -, result, hresult, rfl⟩ := hrun
+  supp_cases hrun [runExtracted] with ⟨keys, -, result, hresult, rfl⟩
   exact (hA keys.1).length_runLog_le _ result hresult
 
 private def targetAccept [DecidableEq Target] (S : Signature.Scheme PK SK Target Sig)
@@ -284,11 +283,9 @@ theorem extracted_succProbability_le [DecidableEq Message] [DecidableEq Target] 
     Experiment.succProbability (extractedExperiment S target A) ≤
       Experiment.succProbability (S.eufCmaExperiment (targetForger target A)) +
         Experiment.succProbability (bindingExperiment S target A) := by
-  rw [targetExperiment_eq]
-  simp only [extractedExperiment, bindingExperiment, bindingReduction,
+  ennreal_to_nnreal [targetExperiment_eq, extractedExperiment, bindingExperiment, bindingReduction,
     Experiment.succProbability, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
-    Game.succProbability, ← ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  exact ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
-    (PMF.map_true_le_add _ fun run _ => extractedAccept_cases S target run)
+    Game.succProbability] using PMF.map_true_le_add (ProbComp.eval (runExtracted S target A))
+      fun run _ => extractedAccept_cases S target run
 
 end Cslib.Crypto.AnonymousToken

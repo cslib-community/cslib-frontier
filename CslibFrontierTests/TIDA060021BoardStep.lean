@@ -2184,7 +2184,7 @@ theorem boardStep_steps5 :
 (`50 Ω` generator), from the checks above. -/
 theorem boardStep_check : boardStepCert.check boardLTI [1] 0 boardStepBand = true := by
   obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := boardStep_check_head
-  simp only [StepBandCert.check, h₁, h₂, h₃, h₄, h₅, Bool.true_and]
+  simp only [StepBandCert.check_eq, h₁, h₂, h₃, h₄, h₅, Bool.true_and]
   refine rowsOk_of_stepsOk _ _ _ _ 25 _ _ boardStep_steps1 ?_
   refine rowsOk_of_stepsOk _ _ _ _ 25 _ _ boardStep_steps2 ?_
   refine rowsOk_of_stepsOk _ _ _ _ 25 _ _ boardStep_steps3 ?_

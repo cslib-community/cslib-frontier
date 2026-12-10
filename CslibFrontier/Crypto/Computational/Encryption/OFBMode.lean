@@ -11,11 +11,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.ENNRealToReal
 /-!
 # Output feedback (OFB) mode with a random IV: typed random-function and keyed bounds
 
@@ -250,70 +246,21 @@ private theorem length_of_mem_support_freshQuery (ℓ : ℕ) (b : Bool) (q : Blo
   simp only [length_chainCache, length_snd_of_mem_support_uniformDraws hp]
 
 /-- One encryption under fresh sampling raises the flag with probability at most
-`k (t + k) / 2 ^ n`, where `k` is the number of blocks and `t` the size of the table. -/
+`(k t + k.choose 2) / 2 ^ n`, where `k` is the number of blocks and `t` the size of the table. -/
 private theorem toOuterMeasure_bad_freshQuery_le (ℓ : ℕ) (b : Bool) (q : BlockModeQuery n)
     (s : FlagState n) (hs : ¬s.2 = true) :
     (ProbOracleComp.runWith freshStep (ofbQueryProgram ℓ b q) s).toOuterMeasure
         {x | x.2.2 = true} ≤
-      ((blockModeBlocks ℓ q * (s.1.length + blockModeBlocks ℓ q) : ℕ) : ℝ≥0∞) *
+      ((blockModeBlocks ℓ q * s.1.length + (blockModeBlocks ℓ q).choose 2 : ℕ) : ℝ≥0∞) *
         ((2 : ℝ≥0∞) ^ n)⁻¹ := by
   rw [runWith_freshStep_ofbQueryProgram, PMF.toOuterMeasure_map_apply]
   have hbad := toOuterMeasure_badChain_le (List.replicate (blockModeBlocks ℓ q) (0 : BitString n))
     (s.1.map Prod.fst)
   simp only [List.length_replicate, List.length_map] at hbad
-  refine le_trans (PMF.toOuterMeasure_mono _ ?_) (hbad.trans (by
-    gcongr
-    rw [Nat.mul_add, Nat.choose_two_right]
-    gcongr
-    exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))))
+  refine le_trans (PMF.toOuterMeasure_mono _ ?_) hbad
   rintro ⟨iv, us⟩ ⟨hflag, hp⟩
   exact length_snd_of_mem_support_uniformDraws hp ▸
     not_goodChain_of_chainFlag s.1 iv us (by simpa [hs] using hflag)
-
-/-- The flag is raised with probability at most `K (K + ℓ) / 2 ^ n` when the queries ask at most
-`K` blocks in total and at most `ℓ` blocks each. -/
-private theorem toOuterMeasure_bad_fresh_le (ℓ : ℕ) (b : Bool) {adversary : BlockModeAdversary n}
-    {K : ℕ} (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
-    (ProbOracleComp.runWith freshStep (ofbReduction ℓ b adversary) ([], false)).toOuterMeasure
-        {x | x.2.2 = true} ≤
-      ((K * (K + ℓ) : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  rw [ofbReduction, blockModeReduction, ProbOracleComp.runWith_simulate,
-    ProbOracleComp.runWith_eq_run_interpret]
-  refine (OracleComp.toOuterMeasure_bad_le_two_budgets
-    (handler := sumHandler (fun i => StateT.lift (ProbComp.unifOracle i))
-      fun q => ProbOracleComp.runWith freshStep (ofbQueryProgram ℓ b q))
-    (bad := fun s : FlagState n => s.2 = true) (blockModeCost ℓ) (fun _ => 0)
-    (fun s => ((s.1.length + ℓ : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹) (fun _ => 0)
-    ((2 : ℝ≥0∞) ^ n)⁻¹ 0 0 0 ?_ ?_ ?_ h
-    (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) adversary)
-    (s := ([], false)) (by simp)).trans (le_of_eq ?_)
-  · intro q s hs
-    cases q with
-    | inl i =>
-      exact (PMF.toOuterMeasure_lift_eq_zero (bad := fun s : FlagState n => s.2 = true)
-        (ProbComp.unifOracle i) s hs).trans_le zero_le
-    | inr q =>
-      calc (ProbOracleComp.runWith freshStep (ofbQueryProgram ℓ b q) s).toOuterMeasure
-            {x | x.2.2 = true}
-          ≤ ((blockModeBlocks ℓ q * (s.1.length + blockModeBlocks ℓ q) : ℕ) : ℝ≥0∞) *
-              ((2 : ℝ≥0∞) ^ n)⁻¹ :=
-            toOuterMeasure_bad_freshQuery_le ℓ b q s hs
-        _ ≤ (blockModeBlocks ℓ q : ℝ≥0∞) *
-              (((s.1.length + ℓ : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹) := by
-            rw [Nat.cast_mul, mul_assoc]
-            refine mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right ?_ zero_le) zero_le
-            exact Nat.cast_le.2 (Nat.add_le_add_left (blockModeBlocks_le ℓ q) _)
-        _ = _ := by simp [blockModeCost]
-  · intro q s _ x hx _
-    cases q with
-    | inl i =>
-      rw [PMF.snd_eq_of_mem_support_lift hx]
-      exact le_add_right (le_add_right le_rfl)
-    | inr q =>
-      simp only [length_of_mem_support_freshQuery ℓ b q s hx, blockModeCost, Sum.elim_inr]
-      exact le_of_eq (by push_cast; ring)
-  · exact fun _ _ _ _ _ _ => zero_le
-  · simp only [List.length_nil, Nat.cast_mul, Nat.cast_add, Nat.cast_zero]; ring
 
 /-! ### Section 4: Concrete OFB Mode Bounds -/
 
@@ -327,15 +274,19 @@ theorem advantage_idealExperiment_ofbReduction_le (ℓ : ℕ) (b : Bool)
     (Game.advantage (ProbComp.eval (PRF.idealExperiment (ofbReduction ℓ b adversary)))
         (ProbComp.eval (blockModeIdealExperiment ℓ adversary)) : ℝ) ≤
       (K : ℝ) * (K + ℓ) / 2 ^ n := by
-  have hfresh := freshGame_eq_blockModeIdealExperiment ofbChainQueries ℓ b adversary
-    fun q iv s => by
+  have hle := advantage_idealExperiment_blockModeReduction_le ofbChainQueries ℓ b
+    (fun q iv s => by
       rw [runWith_freshStep_ofbChainQueries, PMF.map_comp]
-      exact PMF.map_id _
-  rw [ofbReduction, ← hfresh]
-  refine (advantage_idealExperiment_freshStep_le _).trans ?_
-  have hbad := toOuterMeasure_bad_fresh_le ℓ b h
-  ennreal_to_real at hbad
-  exact hbad.trans_eq (by push_cast; ring)
+      exact PMF.map_id _)
+    (toOuterMeasure_bad_freshQuery_le ℓ b)
+    (fun q s a t f hx =>
+      (length_of_mem_support_freshQuery ℓ b q s (x := (a, t, f)) hx).le) h
+  refine hle.trans (div_le_div_of_nonneg_right ?_ (by positivity))
+  have hch : K.choose 2 ≤ K * (K + ℓ) := by
+    rw [Nat.choose_two_right]
+    exact (Nat.div_le_self _ _).trans
+      (Nat.mul_le_mul_left K ((Nat.sub_le K 1).trans (Nat.le_add_right K ℓ)))
+  exact_mod_cast hch
 
 /-- **OFB mode with a uniform random function** ([KatzLindell2020], Section 3.6.3). If the
 queries of `adversary` ask at most `K` blocks in total and at most `ℓ` blocks each, its
