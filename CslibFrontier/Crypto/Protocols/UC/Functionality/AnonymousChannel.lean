@@ -111,7 +111,7 @@ realizing theorem's `Profile` and companion completeness guarantee.
 * `anonBackPort`: right-nested sum `Unit ⊕ ℕ ⊕ ℕ` for `AnonBackQ` and
   `(List (ℕ × List Bool) × List (ℕ × List Bool)) ⊕ Unit` for `AnonBackR`, with binary `encNat`
   handles.
-* Private state codec: `AnonEntry n` is encoded via `private enc_structure` as
+* Private state codec: `AnonEntry n` is encoded via `private dec_structure` as
   `(client : encFinEnum, req : encBits, reqDelivered : encBool, replyDelivered : encBool,
   reply : encSilentOption encBits)` (with `reply` unframed in last position), and `AnonState n` as
   `(secParam : encUnary, entries : encList (encAnonEntry n))`. Handles equal list indices, so no
@@ -448,32 +448,12 @@ def anonBackPort : WordPort AnonBackQ AnonBackR :=
 
 /-! ### Private state encoding and strict-PPT certificate -/
 
-private enc_structure encAnonEntry (n : ℕ) : AnonEntry n where
-  client : (encFinEnum (Fin (n + 1))),
-  req : encBits,
-  reqDelivered : encBool,
-  replyDelivered : encBool,
-  reply : (encSilentOption encBits)
+private dec_structure encAnonEntry anonEntryDecoder (n : ℕ) : AnonEntry n where
+  client : (WordPort.finDecoder (n + 1)), req : Decoder.bits, reqDelivered : Decoder.bool,
+  replyDelivered : Decoder.bool, reply : (Decoder.option Decoder.bits)
 
-private enc_structure encAnonState (n : ℕ) : AnonState n where
-  secParam : encUnary,
-  entries : (encList (encAnonEntry n))
-
-private def anonEntryDecoder (n : ℕ) : Decoder (encAnonEntry n) :=
-  (Decoder.pair (WordPort.finDecoder (n + 1))
-    (Decoder.pair Decoder.bits
-      (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool (Decoder.option Decoder.bits))))).map
-    (fun t => ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2⟩)
-    (fun e => (e.client, e.req, e.reqDelivered, e.replyDelivered, e.reply))
-    (fun _ => rfl)
-    (fun _ => rfl)
-
-private def anonStateDecoder (n : ℕ) : Decoder (encAnonState n) :=
-  (Decoder.pair Decoder.unary (Decoder.list (anonEntryDecoder n))).map
-    (fun t => ⟨t.1, t.2⟩)
-    (fun s => (s.secParam, s.entries))
-    (fun _ => rfl)
-    (fun _ => rfl)
+private dec_structure encAnonState anonStateDecoder (n : ℕ) : AnonState n where
+  secParam : Decoder.unary, entries : (Decoder.list (anonEntryDecoder n))
 
 private def anonStateCodec (n : ℕ) : WordCodec (AnonState n) :=
   WordCodec.ofDecoder (anonStateDecoder n)

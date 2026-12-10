@@ -12,10 +12,14 @@ import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Scheme
 import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
 import CslibFrontier.Crypto.Computational.Kilian.MicaliRaw
 import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Scheme
+import CslibFrontier.Crypto.Computational.TCRSignature.ManyTime
 import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime
+import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Token
 import CslibFrontier.Crypto.Protocols.AnonymousToken.RandomTargetPolyTime
 import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Replay
+import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.PPT
 
 /-!
 # Standalone tests for `dec_enc%`, `dec_structure`, and `dec_inductive`
@@ -56,6 +60,24 @@ private structure PrivateRec where
 
 private dec_structure encPrivateRec decPrivateRec : PrivateRec where
   tag : Decoder.bool, body : Decoder.bits
+
+/-- Parameterized record exercising standalone parameterized `dec_structure`. -/
+structure ParamRec (_ : Bool) where
+  /-- Numeric payload encoded via binary (`true`) or unary (`false`). -/
+  val : ℕ
+  /-- Trailing flag. -/
+  flag : Bool
+
+/-- Total decoder selecting binary (`true`) or unary (`false`) natural encoding. -/
+def paramNatDec : (b : Bool) → Decoder (if b then encNat else encUnary)
+  | true => Decoder.nat | false => Decoder.unary
+
+/-- Public encoding of `ParamRec b` declared via standalone parameterized `dec_structure`. -/
+dec_structure encParamRec decParamRec (b : Bool) : ParamRec b where
+  val : (paramNatDec b), flag : Decoder.bool
+
+private dec_structure encPrivateParamRec decPrivateParamRec (b : Bool) : ParamRec b where
+  val : (paramNatDec b), flag : Decoder.bool
 
 /-- Sample inductive type exercising standalone `dec_inductive`. -/
 inductive StandaloneMsg where
@@ -101,6 +123,16 @@ example :
     encStandaloneMsg (.send true [false]) = [true, false, true, true, false, false] ∧
     encStandaloneMsg (.ack 2) = [true, true, true, true] :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+example (b : Bool) (r : ParamRec b) :
+    (dec_enc% (decParamRec b)) = encParamRec b ∧
+    encParamRec b r = encProd (if b then encNat else encUnary) encBool (r.val, r.flag) ∧
+    (decParamRec b).decode (encParamRec b r) = r ∧
+    encPrivateParamRec b r = encProd (if b then encNat else encUnary) encBool (r.val, r.flag) ∧
+    (decPrivateParamRec b).decode (encPrivateParamRec b r) = r ∧
+    encParamRec true ⟨2, false⟩ = [true, false, true, true, false, false] ∧
+    encParamRec false ⟨2, true⟩ = [true, true, true, true, false, true] :=
+  ⟨rfl, rfl, (decParamRec b).decode_enc r, rfl, (decPrivateParamRec b).decode_enc r, rfl, rfl⟩
 
 /-! ### Bit-for-bit wire-layout preservation: `AnonymousToken.UnlinkabilityPolyTime.Encoding` -/
 
@@ -208,6 +240,39 @@ example (c : Cslib.Crypto.AnonymousToken.ACTMQ.WordClawClaim)
       encProd encBits Cslib.Crypto.encKilianResponse (mp.root, mp.response) ∧
     Cslib.Crypto.encDDHOracleQuery dq = encProd encBits encBits (dq.base, dq.target) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+section MigratedPublic
+
+open Cslib.Crypto.AnonymousToken Cslib.Crypto.Protocols.UC
+  Cslib.Crypto.Protocols.UC.UCPKEInternal Cslib.Crypto.TCRSignature
+
+example (d n : ℕ) (fq : WordFSQuery) (vp : WordVOLEITHProof)
+    (lq : Cslib.Crypto.Protocols.VOLE.LeafQuery d (List Bool) (List Bool))
+    (sr : ACTSpendResult) (iv : ACTIssueView n) (sv : ACTSpendView) (cs : CorePKEState)
+    (ts : TraceStep) (st : TcrSavedState) :
+    encWordFSQuery fq = encProd encBits (encProd encBits (encProd (encList encBits)
+      (encProd encBits encBits))) (fq.stmt, fq.iv, fq.coms, fq.dCorr, fq.preMsg) ∧
+    encWordVOLEITHProof vp = encProd encBits (encProd (encList encBits) (encProd encBits
+      (encProd encBits (encList encBits)))) (vp.iv, vp.coms, vp.dCorr, vp.preMsg, vp.openKeys) ∧
+    encWordLeafQuery d lq = encProd encBits (encProd encBits (encFinEnum (Fin (2 ^ d))))
+      (lq.seed, lq.iv, lq.index) ∧
+    encACTSpendResult sr = encProd encNat encNat (sr.noteId, sr.refund) ∧
+    encACTIssueView n iv = encProd encNat (encProd (encFinEnum (Fin (n + 1))) (encProd encBits
+      (encProd encNat (encSilentOption encBool))))
+      (iv.reqId, iv.client, iv.ctx, iv.amt, iv.decision) ∧
+    encACTSpendView sv = encProd encNat (encProd encBits (encProd encNat
+      (encSilentOption (encSilentOption encNat)))) (sv.sid, sv.ctx, sv.debit, sv.decision) ∧
+    encCorePKEState cs = encProd encBool (encProd (encSilentOption encPKEPending0)
+      (encProd (encSilentOption encPKEReady0) (encProd (encSilentOption (encProd encBits encBits))
+        (encProd (encSilentOption pkeInputPort.reply) (encProd encUnary encPKETable)))))
+      (cs.keyInstalled, cs.pending0, cs.ready0, cs.pending1, cs.ready1, cs.encCount, cs.table) ∧
+    encTraceStep ts = encProd encBool (encProd encBits encBits) (ts.coin, ts.hashKey, ts.ots) ∧
+    encTcrSavedState st = encProd encBool (encProd (encProd encBits encBits) (encProd encBool
+      (encProd encUnary (encList encTraceStep))))
+      (st.active, st.keys, st.coinAtSlot, st.remSteps, st.preTrace) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+end MigratedPublic
 
 end CslibFrontierTests.Computability.DecCommands
 

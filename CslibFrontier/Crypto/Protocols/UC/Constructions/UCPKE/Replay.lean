@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -322,29 +323,16 @@ abbrev encPKETable : List (List Bool × List Bool) ↪ List Bool :=
 
 /-- Nested pair encoding of `CorePKEState`: 1-bit `keyInstalled`, optional `pending0`/`ready0`/
 `pending1`/`ready1`, unary `encCount` (`encUnary`), and delimited ciphertext-plaintext `table`. -/
-enc_structure encCorePKEState : CorePKEState where
-  keyInstalled : encBool,
-  pending0 : (encSilentOption encPKEPending0),
-  ready0 : (encSilentOption encPKEReady0),
-  pending1 : (encSilentOption (encProd encBits encBits)),
-  ready1 : (encSilentOption pkeInputPort.reply),
-  encCount : encUnary,
-  table : encPKETable
-
-/-- Total polynomial-time decoder inverting `encCorePKEState`. -/
-def decCorePKEState : Decoder encCorePKEState :=
-  (Decoder.pair Decoder.bool (Decoder.pair
-    (Decoder.option ((Decoder.sum Decoder.unit Decoder.bits).mapEquiv pkePending0Equiv))
-    (Decoder.pair (Decoder.option ((Decoder.sum Decoder.bits
-      (Decoder.sum Decoder.bits (Decoder.option Decoder.bits))).mapEquiv pkeReady0Equiv))
-    (Decoder.pair (Decoder.option (Decoder.pair Decoder.bits Decoder.bits))
-    (Decoder.pair (Decoder.option pkeInputPort.replyDecoder)
-    (Decoder.pair Decoder.unary
-      (Decoder.list (Decoder.pair Decoder.bits Decoder.bits)))))))).map
-    (fun ⟨ki, p0, r0, p1, r1, cnt, tbl⟩ => ⟨ki, p0, r0, p1, r1, cnt, tbl⟩)
-    (fun s => (s.keyInstalled, s.pending0, s.ready0, s.pending1, s.ready1, s.encCount, s.table))
-    (fun s => by cases s; rfl)
-    (fun _ => encCorePKEState_apply _)
+dec_structure encCorePKEState decCorePKEState : CorePKEState where
+  keyInstalled : Decoder.bool,
+  pending0 : (Decoder.option (enc := encPKEPending0)
+    ((Decoder.sum Decoder.unit Decoder.bits).mapEquiv pkePending0Equiv)),
+  ready0 : (Decoder.option (enc := encPKEReady0)
+    ((Decoder.sum Decoder.bits (Decoder.sum Decoder.bits (Decoder.option Decoder.bits))).mapEquiv
+      pkeReady0Equiv)),
+  pending1 : (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)),
+  ready1 : (Decoder.option pkeInputPort.replyDecoder), encCount : Decoder.unary,
+  table : (Decoder.list (Decoder.pair Decoder.bits Decoder.bits))
 
 /-- Each stored plaintext value in `tbl` is no longer than `encPKETable tbl`. -/
 theorem length_snd_le_encPKETable {tbl : List (List Bool × List Bool)}
