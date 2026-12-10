@@ -5907,7 +5907,7 @@ The [source comparison](https://github.com/cslib-community/cslib-frontier/pull/1
 Michal Koucký, Prajakta Nimbhorkar, and Pavel Pudlák.
 "Pseudorandom Generators for Group Products."
 *Proceedings of the 43rd Annual ACM Symposium on Theory of Computing (STOC 2011)*, 263–272, ACM, 2011 (bibliography key `KNP2011`). https://doi.org/10.1145/1993636.1993672 ; ECCC TR10-113 https://eccc.weizmann.ac.il/report/2010/113/ (PDF SHA-256 `1a8b1a383b6d4b362246e1afc01ca6cdd10db19fde22fb3f247b529cae4409d9`).
-Checked firsthand on 2026-12-10 UTC against ECCC TR10-113: Section 1.1 (p. 3), Section 1.3 (p. 5, equivalence of width-`k` read-once permutation branching programs with group products over `S_k`), and Section 3 Theorem 8 (Main Theorem, pp. 11–13, INW pseudorandom generators fooling group products).
+Checked firsthand on 2026-12-10 UTC against ECCC TR10-113: Section 1.1 (p. 3), Section 1.3 (pp. 5–6, equivalence of width-`k` read-once permutation branching programs with group products over `S_k`), and Section 3 Theorem 8 (Main Theorem, pp. 11–13, INW pseudorandom generators fooling group products).
 STOC 2011 proceedings pagination and DOI were taken from the bibliographic record and remain unverified against the paywalled proceedings PDF.
 Cited in [PermutationAllWidth.lean](../CslibFrontier/Crypto/Primitives/PRG/RegularWidth4INW/PermutationAllWidth.lean) for INW pseudorandom generators fooling constant-width ordered permutation read-once branching programs.
 

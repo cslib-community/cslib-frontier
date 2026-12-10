@@ -9,13 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.PRG.RegularWidth4INW.DyadicSpine
-public import Mathlib.Algebra.Group.Subgroup.Lattice
-public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.Group.Subgroup.Lattice
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Fin.Tuple.Sort
+import Mathlib.GroupTheory.Perm.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -45,18 +47,13 @@ expansion satisfies `λ ≤ λ_perm(W)`, completely independent of `n`:
 
 ## Main definitions
 
-* `Cslib.Crypto.PRG.RegularWidth4INW.permK`, `Cslib.Crypto.PRG.RegularWidth4INW.permConst`,
-  `Cslib.Crypto.PRG.RegularWidth4INW.permLambdaMax`: explicit width-`W` contraction constants.
-* `Cslib.Crypto.PRG.RegularWidth4INW.orbitCoRank`, `Cslib.Crypto.PRG.RegularWidth4INW.orbitProj`:
-  orbit co-rank `W - |Orb(H)|` and orthogonal orbit-averaging projection on `Fin W`.
-* `Cslib.Crypto.PRG.RegularWidth4INW.PermBlock`: modular permutation ROBP block with an arbitrary
-  finite bit-string sampler.
+* `Cslib.Crypto.PRG.RegularWidth4INW.permConst`,
+  `Cslib.Crypto.PRG.RegularWidth4INW.permLambdaMax`: explicit width-`W` permutation INW fooling
+  constant and spectral threshold (characterized quantitatively by `permConst_mul_permLambdaMax`,
+  `permConst_le`, and `inv_le_permLambdaMax`).
 
 ## Main results
 
-* `Cslib.Crypto.PRG.RegularWidth4INW.PermBlock.sum_sqrt_normSq_drop_le`,
-  `Cslib.Crypto.PRG.RegularWidth4INW.PermBlock.sum_sqrt_normSq_drop_le_sub_const`: orbit co-rank
-  bounds for any sequence of `PermBlock W`s.
 * `Cslib.Crypto.PRG.RegularWidth4INW.spineReplacement_perm`: closure of `SpineReplacement` for
   permutation ROBPs of any width `W ≥ 2`.
 * `Cslib.Crypto.PRG.RegularWidth4INW.inw_fools_permutation_robp`,
@@ -65,15 +62,18 @@ expansion satisfies `λ ≤ λ_perm(W)`, completely independent of `n`:
 
 ## Scope and relationship to references
 
-* [KNP2011] (ECCC TR10-113, Section 1.3 and Section 3 Theorem 8) proves INW fooling for group
-  products over a finite group `G` (equivalently width-`W` permutation ROBPs via `G = S_W`) using
-  approximate-convolution formulas on `G` with constants in `|G| = W!`. This module proves
-  length-free distributional fooling over any `INW.Tower` with `T.AllSpectralLe lam`
-  (`lam ≤ permLambdaMax W`) via a representation-theory-free orbit co-rank double induction
-  directly on `Fin W` for every width `W ≥ 2`.
+* [KNP2011] (ECCC TR10-113, Section 1.3 pp. 5–6 and Section 3 Theorem 8 pp. 11–13) proves that
+  the explicit INW generator fools group products over any finite group `G` (`|G| ≥ 4`, embedding
+  `|G| ≤ 3` into `S_3`) in `ℓ²`-distance `‖Rnd_w - D_w^Γ‖₂ ≤ δ` via approximate-convolution
+  formulas on `G` with seed length `O(log n · (|G|¹² + log(1/δ)))` and linear-space evaluation,
+  which via `G = S_W` covers width-`W` permutation ROBPs. This module proves state-acceptance /
+  transition-entry distributional fooling directly on `Fin W` for every `W ≥ 2` over any abstract
+  `INW.Tower` with `T.AllSpectralLe lam` (`lam ≤ permLambdaMax W`) via a representation-theory-free
+  orbit co-rank double induction (with `W^{O(W)}` width constant rather than `2^{O((W!)^{12})}`;
+  full-group fooling for any finite group `G` follows at width `W = |G|` per Section 1.3, p. 6).
 * Scope is distributional fooling against `ReadOnceProgram (2 ^ r) (Fin W) Bool`: no specific
-  explicit expander family or linear-space Turing-machine evaluation certificate for the INW
-  generator is proved here (matching `CslibFrontier.Crypto.Primitives.PRG.INW`).
+  explicit expander family, seed-length bound, or linear-space Turing-machine evaluation
+  certificate is proved here (matching `CslibFrontier.Crypto.Primitives.PRG.INW`).
 
 ## References
 
@@ -96,7 +96,7 @@ private noncomputable def permBeta (W : ℕ) : ℝ :=
   Real.sqrt (1 - 1 / (8 * (W : ℝ) ^ 3))
 
 /-- Recursive orbit co-rank constant `K_W(0) = 0`, `K_W(k + 1) = (K_W(k) + 1) / (1 - β_W)`. -/
-noncomputable def permK (W : ℕ) : ℕ → ℝ
+private noncomputable def permK (W : ℕ) : ℕ → ℝ
   | 0 => 0
   | k + 1 => (permK W k + 1) / (1 - permBeta W)
 
@@ -111,9 +111,7 @@ noncomputable def permLambdaMax (W : ℕ) : ℝ :=
 private theorem inv_eight_cube_lt_one {W : ℕ} (hW : 2 ≤ W) :
     1 / (8 * (W : ℝ) ^ 3) < 1 := by
   have hW' : (2 : ℝ) ≤ W := by exact_mod_cast hW
-  have h8 : (64 : ℝ) ≤ 8 * (W : ℝ) ^ 3 := by
-    have hcube : (2 : ℝ) ^ 3 ≤ (W : ℝ) ^ 3 := pow_le_pow_left₀ (by norm_num) hW' 3
-    linarith
+  have hcube : (2 : ℝ) ^ 3 ≤ (W : ℝ) ^ 3 := pow_le_pow_left₀ (by norm_num) hW' 3
   rw [div_lt_one (by positivity)]
   linarith
 
@@ -124,21 +122,20 @@ private theorem permBeta_pos {W : ℕ} (hW : 2 ≤ W) : 0 < permBeta W := by
 private theorem permBeta_lt_one {W : ℕ} (hW : 2 ≤ W) : permBeta W < 1 := by
   unfold permBeta
   rw [Real.sqrt_lt' (by norm_num)]
-  have hW' : (0 : ℝ) < 8 * (W : ℝ) ^ 3 := by positivity
-  have hpos : 0 < 1 / (8 * (W : ℝ) ^ 3) := by positivity
+  have : 0 < 1 / (8 * (W : ℝ) ^ 3) := by positivity
   linarith
 
 private theorem one_sub_permBeta_pos {W : ℕ} (hW : 2 ≤ W) : 0 < 1 - permBeta W :=
   sub_pos.mpr (permBeta_lt_one hW)
 
-theorem permK_nonneg {W : ℕ} (hW : 2 ≤ W) (k : ℕ) : 0 ≤ permK W k := by
+private theorem permK_nonneg {W : ℕ} (hW : 2 ≤ W) (k : ℕ) : 0 ≤ permK W k := by
   induction k with
   | zero => simp [permK]
   | succ k ih =>
     rw [permK]
     exact div_nonneg (by linarith) (one_sub_permBeta_pos hW).le
 
-theorem permK_pos {W : ℕ} (hW : 2 ≤ W) {k : ℕ} (hk : 1 ≤ k) : 0 < permK W k := by
+private theorem permK_pos {W : ℕ} (hW : 2 ≤ W) {k : ℕ} (hk : 1 ≤ k) : 0 < permK W k := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hk
   rw [permK]
   exact div_pos (by linarith [permK_nonneg hW m]) (one_sub_permBeta_pos hW)
@@ -152,22 +149,46 @@ private theorem permK_mono {W : ℕ} (hW : 2 ≤ W) {k₁ k₂ : ℕ} (hk : k₁
   | succ k ih =>
     rcases hk.eq_or_lt with rfl | hlt
     · exact le_rfl
-    · have h1 := ih (by omega)
-      have hpos := one_sub_permBeta_pos hW
-      have hlt1 : 1 - permBeta W < 1 := by linarith [permBeta_pos hW]
-      have hstep : permK W k ≤ permK W (k + 1) := by
-        rw [permK, le_div_iff₀ hpos]
-        have hnn := permK_nonneg hW k
-        nlinarith
-      exact h1.trans hstep
+    · refine (ih (by omega)).trans ?_
+      rw [permK, le_div_iff₀ (one_sub_permBeta_pos hW)]
+      nlinarith [permBeta_pos hW, permK_nonneg hW k]
 
 private theorem permK_succ_eq {W : ℕ} (hW : 2 ≤ W) (k : ℕ) :
     permK W k + 1 + permBeta W * permK W (k + 1) = permK W (k + 1) := by
-  have hpos : 1 - permBeta W ≠ 0 := (one_sub_permBeta_pos hW).ne'
-  have hdef : permK W (k + 1) = (permK W k + 1) / (1 - permBeta W) := rfl
-  have hmul : permK W (k + 1) * (1 - permBeta W) = permK W k + 1 := by
-    rw [hdef, div_mul_cancel₀ _ hpos]
+  have hmul : permK W (k + 1) * (1 - permBeta W) = permK W k + 1 :=
+    div_mul_cancel₀ _ (one_sub_permBeta_pos hW).ne'
   linarith
+
+private theorem inv_one_sub_permBeta_le {W : ℕ} (hW : 2 ≤ W) :
+    1 / (1 - permBeta W) ≤ 16 * (W : ℝ) ^ 3 := by
+  have hpos := one_sub_permBeta_pos hW
+  have hsq : (1 - permBeta W) * (1 + permBeta W) = 1 / (8 * (W : ℝ) ^ 3) := by
+    have h1 : permBeta W ^ 2 = 1 - 1 / (8 * (W : ℝ) ^ 3) :=
+      Real.sq_sqrt (by linarith [inv_eight_cube_lt_one hW])
+    nlinarith
+  have hge : 1 / (16 * (W : ℝ) ^ 3) ≤ 1 - permBeta W := by
+    have hhalf : 1 / (8 * (W : ℝ) ^ 3) = 2 * (1 / (16 * (W : ℝ) ^ 3)) := by ring
+    nlinarith [permBeta_lt_one hW, hhalf]
+  rw [div_le_iff₀ hpos]
+  have hmul := mul_le_mul_of_nonneg_left hge (by positivity : (0 : ℝ) ≤ 16 * (W : ℝ) ^ 3)
+  have hcancel : 16 * (W : ℝ) ^ 3 * (1 / (16 * (W : ℝ) ^ 3)) = 1 := by
+    have hWne : (W : ℝ) ≠ 0 := by positivity
+    field_simp
+  linarith
+
+private theorem permK_add_one_le {W : ℕ} (hW : 2 ≤ W) (k : ℕ) :
+    permK W k + 1 ≤ (16 * (W : ℝ) ^ 3 + 1) ^ k := by
+  induction k with
+  | zero => simp [permK]
+  | succ k ih =>
+    have hbase : 1 ≤ (16 * (W : ℝ) ^ 3 + 1) ^ k :=
+      one_le_pow₀ (by linarith [show (0 : ℝ) ≤ 16 * (W : ℝ) ^ 3 by positivity])
+    have hstep : permK W (k + 1) ≤ (16 * (W : ℝ) ^ 3 + 1) ^ k * (16 * (W : ℝ) ^ 3) := by
+      rw [permK, div_eq_mul_one_div]
+      exact mul_le_mul ih (inv_one_sub_permBeta_le hW)
+        (div_nonneg zero_le_one (one_sub_permBeta_pos hW).le) (by positivity)
+    rw [pow_succ]
+    linarith
 
 theorem permConst_pos {W : ℕ} (hW : 2 ≤ W) : 0 < permConst W := by
   unfold permConst
@@ -180,6 +201,44 @@ theorem permLambdaMax_pos {W : ℕ} (hW : 2 ≤ W) : 0 < permLambdaMax W := by
   have hC := permConst_pos hW
   have : (0 : ℝ) < (W : ℝ) - 1 := by cast_linarith [hW]
   positivity
+
+/-- Exact product identity `permConst W * permLambdaMax W = 1 / (16 W⁴ (W - 1))`, ensuring that
+the fooling error at `lam = permLambdaMax W` is at most `#A * (W - #A) / (16 W⁴ (W - 1)) < 1`. -/
+theorem permConst_mul_permLambdaMax {W : ℕ} (hW : 2 ≤ W) :
+    permConst W * permLambdaMax W = 1 / (16 * (W : ℝ) ^ 4 * ((W : ℝ) - 1)) := by
+  unfold permLambdaMax
+  have hC : permConst W ≠ 0 := (permConst_pos hW).ne'
+  have hW1 : (W : ℝ) - 1 ≠ 0 := by
+    have : (0 : ℝ) < (W : ℝ) - 1 := by cast_linarith [hW]
+    exact this.ne'
+  have hW0 : (W : ℝ) ≠ 0 := by positivity
+  field_simp
+
+/-- Explicit upper bound `permConst W ≤ (W / 2) * (16 W³ + 1) ^ (W - 1)`. -/
+theorem permConst_le {W : ℕ} (hW : 2 ≤ W) :
+    permConst W ≤ (W : ℝ) / 2 * (16 * (W : ℝ) ^ 3 + 1) ^ (W - 1) := by
+  unfold permConst
+  have hsqrt : Real.sqrt W ≤ W := by
+    calc Real.sqrt W ≤ Real.sqrt ((W : ℝ) ^ 2) :=
+          Real.sqrt_le_sqrt (by nlinarith [show (2 : ℝ) ≤ W by exact_mod_cast hW])
+      _ = W := Real.sqrt_sq (by positivity)
+  have hK : permK W (W - 1) ≤ (16 * (W : ℝ) ^ 3 + 1) ^ (W - 1) := by
+    linarith [permK_add_one_le hW (W - 1)]
+  exact mul_le_mul (by linarith) hK (permK_nonneg hW (W - 1)) (by positivity)
+
+/-- Explicit rational lower bound on the spectral threshold `permLambdaMax W`, allowing external
+clients to discharge `lam ≤ permLambdaMax W` for concrete expanders with `lam > 0`. -/
+theorem inv_le_permLambdaMax {W : ℕ} (hW : 2 ≤ W) :
+    1 / (8 * (W : ℝ) ^ 5 * ((W : ℝ) - 1) * (16 * (W : ℝ) ^ 3 + 1) ^ (W - 1)) ≤
+      permLambdaMax W := by
+  unfold permLambdaMax
+  have hW1 : (0 : ℝ) < (W : ℝ) - 1 := by cast_linarith [hW]
+  have hC := permConst_pos hW
+  refine one_div_le_one_div_of_le (by positivity) ?_
+  calc 16 * (W : ℝ) ^ 4 * ((W : ℝ) - 1) * permConst W
+      ≤ 16 * (W : ℝ) ^ 4 * ((W : ℝ) - 1) * ((W : ℝ) / 2 * (16 * (W : ℝ) ^ 3 + 1) ^ (W - 1)) :=
+        mul_le_mul_of_nonneg_left (permConst_le hW) (by positivity)
+    _ = 8 * (W : ℝ) ^ 5 * ((W : ℝ) - 1) * (16 * (W : ℝ) ^ 3 + 1) ^ (W - 1) := by ring
 
 /-! ### Elementary orbit partitions and projections on `Fin W` -/
 
@@ -235,7 +294,7 @@ private noncomputable def numOrbits (H : Subgroup (Equiv.Perm (Fin W))) : ℕ :=
   #(univ.image (orbitFinset H))
 
 /-- Orbit co-rank `W - |Orb(H)|`. -/
-noncomputable def orbitCoRank (H : Subgroup (Equiv.Perm (Fin W))) : ℕ :=
+private noncomputable def orbitCoRank (H : Subgroup (Equiv.Perm (Fin W))) : ℕ :=
   W - numOrbits H
 
 private theorem numOrbits_le (H : Subgroup (Equiv.Perm (Fin W))) : numOrbits H ≤ W := by
@@ -300,7 +359,8 @@ private theorem orbitFinset_eq_of_le_of_numOrbits_eq {H₁ H₂ : Subgroup (Equi
 private theorem numOrbits_bot : numOrbits (⊥ : Subgroup (Equiv.Perm (Fin W))) = W := by
   unfold numOrbits
   have horb (u : Fin W) : orbitFinset (⊥ : Subgroup (Equiv.Perm (Fin W))) u = {u} := by
-    ext z; simp [mem_orbitFinset, Subgroup.mem_bot, eq_comm]
+    ext z
+    simp [mem_orbitFinset, Subgroup.mem_bot, eq_comm]
   have himg : univ.image (orbitFinset (⊥ : Subgroup (Equiv.Perm (Fin W)))) =
       univ.image (fun u : Fin W => ({u} : Finset (Fin W))) :=
     image_congr fun u _ => horb u
@@ -324,7 +384,7 @@ private theorem orbitCoRank_eq_zero_imp {H : Subgroup (Equiv.Perm (Fin W))}
   simpa only [Equiv.Perm.coe_one, id_eq] using hku.symm
 
 /-- Orthogonal projection onto the subspace `V_{Orb(H)}` of functions constant on each orbit. -/
-noncomputable def orbitProj (H : Subgroup (Equiv.Perm (Fin W))) (v : Fin W → ℝ) :
+private noncomputable def orbitProj (H : Subgroup (Equiv.Perm (Fin W))) (v : Fin W → ℝ) :
     Fin W → ℝ :=
   fun u => (∑ z ∈ orbitFinset H u, v z) / #(orbitFinset H u)
 
@@ -363,17 +423,24 @@ private theorem sum_eq_sum_orbits (H : Subgroup (Equiv.Perm (Fin W))) (f : Fin W
   conv_lhs => rw [← hbi]
   exact Finset.sum_biUnion hdisj
 
-private theorem sum_orbitProj_mul_sub (H : Subgroup (Equiv.Perm (Fin W))) (v : Fin W → ℝ) :
-    ∑ u : Fin W, (v u - orbitProj H v u) * orbitProj H v u = 0 := by
+private theorem sum_mul_orbitProj_eq_zero (H : Subgroup (Equiv.Perm (Fin W)))
+    {w v : Fin W → ℝ} (hw : orbitProj H w = 0) :
+    ∑ u : Fin W, w u * orbitProj H v u = 0 := by
   classical
   rw [sum_eq_sum_orbits H]
   refine sum_eq_zero fun O hO => ?_
   obtain ⟨u, _, rfl⟩ := mem_image.mp hO
-  calc ∑ z ∈ orbitFinset H u, (v z - orbitProj H v z) * orbitProj H v z
-      = ∑ z ∈ orbitFinset H u, (v z - orbitProj H v z) * orbitProj H v u :=
-        sum_congr rfl fun z hz => by rw [orbitProj_eq_of_mem v hz]
-    _ = (∑ z ∈ orbitFinset H u, (v z - orbitProj H v z)) * orbitProj H v u := (sum_mul ..).symm
-    _ = 0 := by rw [sum_orbit_sub_orbitProj, zero_mul]
+  have h0 := congrFun hw u
+  simp only [orbitProj, Pi.zero_apply, div_eq_zero_iff] at h0
+  rw [sum_congr rfl fun z hz => congrArg (w z * ·) (orbitProj_eq_of_mem v hz), ← sum_mul,
+    h0.resolve_right (Nat.cast_ne_zero.mpr (Finset.card_ne_zero.mpr ⟨u, mem_orbitFinset_self H u⟩)),
+    zero_mul]
+
+private theorem orbitProj_eq_zero_of_sub (H : Subgroup (Equiv.Perm (Fin W))) (v : Fin W → ℝ) :
+    orbitProj H (fun u => v u - orbitProj H v u) = 0 := by
+  funext u
+  change (∑ z ∈ orbitFinset H u, (v z - orbitProj H v z)) / #(orbitFinset H u) = 0
+  rw [sum_orbit_sub_orbitProj, zero_div]
 
 private theorem normSq_eq_sub_orbitProj_add (H : Subgroup (Equiv.Perm (Fin W))) (v : Fin W → ℝ) :
     ∑ u : Fin W, v u ^ 2 =
@@ -381,18 +448,13 @@ private theorem normSq_eq_sub_orbitProj_add (H : Subgroup (Equiv.Perm (Fin W))) 
   have hpt (u : Fin W) :
       v u ^ 2 = (v u - orbitProj H v u) ^ 2 + orbitProj H v u ^ 2 +
         2 * ((v u - orbitProj H v u) * orbitProj H v u) := by ring
-  simp_rw [hpt, sum_add_distrib, ← mul_sum, sum_orbitProj_mul_sub, mul_zero, add_zero]
+  simp_rw [hpt, sum_add_distrib, ← mul_sum,
+    sum_mul_orbitProj_eq_zero H (orbitProj_eq_zero_of_sub H v), mul_zero, add_zero]
 
 private theorem normSq_sub_orbitProj_le (H : Subgroup (Equiv.Perm (Fin W))) (v : Fin W → ℝ) :
     ∑ u : Fin W, (v u - orbitProj H v u) ^ 2 ≤ ∑ u : Fin W, v u ^ 2 := by
   have hnn : 0 ≤ ∑ u : Fin W, orbitProj H v u ^ 2 := sum_nonneg fun _ _ => sq_nonneg _
   linarith [normSq_eq_sub_orbitProj_add H v]
-
-private theorem orbitProj_eq_zero_of_sub (H : Subgroup (Equiv.Perm (Fin W))) (v : Fin W → ℝ) :
-    orbitProj H (fun u => v u - orbitProj H v u) = 0 := by
-  funext u
-  change (∑ z ∈ orbitFinset H u, (v z - orbitProj H v z)) / #(orbitFinset H u) = 0
-  rw [sum_orbit_sub_orbitProj, zero_div]
 
 /-- Permutation transition matrix `(1[g u = v])`. -/
 private def permMat (g : Equiv.Perm (Fin W)) (u v : Fin W) : ℝ :=
@@ -406,7 +468,8 @@ private theorem vecMulMat_permMat (v : Fin W → ℝ) (g : Equiv.Perm (Fin W)) (
   · intro u _ hu
     have hne : g u ≠ z := fun h => hu (by rw [← h, Equiv.symm_apply_apply])
     simp [hne]
-  · intro h; exact absurd (mem_univ _) h
+  · intro h
+    exact absurd (mem_univ _) h
 
 private theorem normSq_vecMulMat_permMat (v : Fin W → ℝ) (g : Equiv.Perm (Fin W)) :
     ∑ z : Fin W, vecMulMat v (permMat g) z ^ 2 = ∑ z : Fin W, v z ^ 2 := by
@@ -459,12 +522,14 @@ private theorem orbitProj_vecMulMat_expect_perm {S : Type*} [Fintype S] [Nonempt
       · intro z hz
         obtain ⟨k, hk, rfl⟩ := mem_orbitFinset.mp hz
         exact mem_orbitFinset.mpr ⟨(gs s)⁻¹ * k, H.mul_mem (H.inv_mem (hgs s)) hk, rfl⟩
-      · intro a _ b _ hab; exact (gs s).symm.injective hab
+      · intro a _ b _ hab
+        exact (gs s).symm.injective hab
       · intro y hy
         refine ⟨gs s y, ?_, by simp⟩
         obtain ⟨k, hk, rfl⟩ := mem_orbitFinset.mp hy
         exact mem_orbitFinset.mpr ⟨gs s * k, H.mul_mem (hgs s) hk, rfl⟩
-      · intro _ _; rfl
+      · intro _ _
+        rfl
     exact (expect_congr rfl fun s _ => hinv s).trans (Fintype.expect_const _)
   · funext z
     rw [hrow (orbitProj H v)]
@@ -474,12 +539,11 @@ private theorem orbitProj_vecMulMat_expect_perm {S : Type*} [Fintype S] [Nonempt
 
 end Orbits
 
-/-! ### Modular `PermBlock` and gap-cut orbit contraction -/
+/-! ### Internal `PermBlock` and gap-cut orbit contraction -/
 
-/-- A permutation ROBP block of width `W` paired with an arbitrary finite bit-string sampler.
-Used uniformly for the all-width permutation bound, pure-permutation runs, lifted `D_4`
-even-subspace runs, and forward odd/even class runs. -/
-structure PermBlock (W : ℕ) where
+/-- A permutation ROBP block of width `W` paired with an arbitrary finite bit-string sampler, used
+internally to prove orbit co-rank contraction along a dyadic spine. -/
+private structure PermBlock (W : ℕ) where
   /-- Number of internal permutation layers. -/
   len : ℕ
   /-- Internal permutation transition at each layer and bit. -/
@@ -500,7 +564,7 @@ namespace PermBlock
 variable {W : ℕ}
 
 /-- Forward permutation computed by block `B` on bit string `x`. -/
-@[expose] def evalPerm (B : PermBlock W) (x : BitString B.len) : Equiv.Perm (Fin W) :=
+private def evalPerm (B : PermBlock W) (x : BitString B.len) : Equiv.Perm (Fin W) :=
   Fin.foldl B.len (fun σ i => B.layer i (x i) * σ) 1
 
 /-- All-zeros base permutation `σ = M_B(0^{len})`. -/
@@ -508,11 +572,11 @@ private def basePerm (B : PermBlock W) : Equiv.Perm (Fin W) :=
   B.evalPerm (fun _ => false)
 
 /-- Generator transition matrix `M̃_B(u, v) = 𝔼_s 1[B.evalPerm (B.sample s) u = v]`. -/
-@[expose] noncomputable def genMat (B : PermBlock W) (u v : Fin W) : ℝ :=
+private noncomputable def genMat (B : PermBlock W) (u v : Fin W) : ℝ :=
   𝔼 s : B.Seed, if B.evalPerm (B.sample s) u = v then 1 else 0
 
 /-- Uniform transition matrix `M̄_B(u, v) = 𝔼_x 1[B.evalPerm x u = v]`. -/
-@[expose] noncomputable def unifMat (B : PermBlock W) (u v : Fin W) : ℝ :=
+private noncomputable def unifMat (B : PermBlock W) (u v : Fin W) : ℝ :=
   𝔼 x : BitString B.len, if B.evalPerm x u = v then 1 else 0
 
 /-- Cumulative all-zeros base permutation `τ_j = σ_{j-1} * ... * σ_0`. -/
@@ -526,11 +590,11 @@ private def conjPerm {m : ℕ} (B : Fin m → PermBlock W) (j : Fin m)
   (cumBase B (j.val + 1) j.isLt).symm * (B j).evalPerm x * cumBase B j.val (Nat.le_of_lt j.isLt)
 
 /-- Subgroup generated by all conjugated permutations across blocks `0, ..., m - 1`. -/
-def blockSubgroup {m : ℕ} (B : Fin m → PermBlock W) : Subgroup (Equiv.Perm (Fin W)) :=
+private def blockSubgroup {m : ℕ} (B : Fin m → PermBlock W) : Subgroup (Equiv.Perm (Fin W)) :=
   Subgroup.closure {g | ∃ (j : Fin m) (x : BitString (B j).len), g = conjPerm B j x}
 
 /-- Evolution `v_j = v₀ M̃_0 ⋯ M̃_{j-1}` along a sequence of `m` permutation blocks. -/
-@[expose] noncomputable def evolVec {m : ℕ} (B : Fin m → PermBlock W) (v₀ : Fin W → ℝ) :
+private noncomputable def evolVec {m : ℕ} (B : Fin m → PermBlock W) (v₀ : Fin W → ℝ) :
     (j : ℕ) → j ≤ m → Fin W → ℝ
   | 0, _ => v₀
   | j + 1, hj => vecMulMat (evolVec B v₀ j (Nat.le_of_lt hj)) (B ⟨j, hj⟩).genMat
@@ -577,8 +641,8 @@ private theorem normSq_conjVec_anti_le {m : ℕ} (B : Fin m → PermBlock W) (v�
   rw [normSq_conjVec, normSq_conjVec]
   induction j with
   | zero =>
-    have hi : i = 0 := by omega
-    subst hi; exact le_rfl
+    obtain rfl : i = 0 := by omega
+    exact le_rfl
   | succ j ih =>
     rcases hij.eq_or_lt with rfl | hlt
     · exact le_rfl
@@ -618,7 +682,9 @@ private theorem inner_telescope (B : PermBlock W) (τ : Equiv.Perm (Fin W)) (x :
           Fin.foldl t (fun σ i => B.layer ⟨i.val, by omega⟩ (x ⟨i.val, by omega⟩) * σ) 1 * τ =
         Fin.foldl t (fun σ i =>
           (if x ⟨i.val, by omega⟩ then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1
-  | 0, _ => by ext u; simp [innerBase]
+  | 0, _ => by
+    ext u
+    simp [innerBase]
   | t + 1, ht => by
     have ih := inner_telescope B τ x t (Nat.le_of_lt ht)
     simp only [Fin.foldl_succ_last, Fin.val_castSucc, Fin.val_last]
@@ -657,24 +723,27 @@ private theorem innerPi_eq_conjPerm {m : ℕ} (B : Fin m → PermBlock W) (j : F
       if t.val < k then innerPi (B j) τ t else 1 := by
     intro k
     induction k with
-    | zero => intro _; simp
+    | zero =>
+      intro _
+      simp
     | succ k ih =>
       intro hk
       simp only [Fin.foldl_succ_last, Fin.val_castSucc, Fin.val_last]
       rw [ih (Nat.le_of_lt hk)]
       by_cases htk : t.val < k
       · have hne : (⟨k, hk⟩ : Fin (B j).len) ≠ t := fun h => by
-          have := congrArg Fin.val h; dsimp only at this; omega
-        have hlt : t.val < k + 1 := by omega
-        simp [hne, htk, hlt]
+          have := Fin.ext_iff.mp h
+          dsimp only at this
+          omega
+        simp [hne, htk, show t.val < k + 1 by omega]
       · by_cases heq : t.val = k
         · have hfeq : (⟨k, hk⟩ : Fin (B j).len) = t := Fin.ext heq.symm
-          have hlt : t.val < k + 1 := by omega
-          simp [hfeq, htk, hlt]
+          simp [hfeq, htk, show t.val < k + 1 by omega]
         · have hne : (⟨k, hk⟩ : Fin (B j).len) ≠ t := fun h => by
-            have := congrArg Fin.val h; dsimp only at this; omega
-          have hnot : ¬ t.val < k + 1 := by omega
-          simp [hne, htk, hnot]
+            have := Fin.ext_iff.mp h
+            dsimp only at this
+            omega
+          simp [hne, htk, show ¬ t.val < k + 1 by omega]
   simp only [hfold (B j).len le_rfl, t.isLt, ↓reduceIte] at htel
   exact htel.symm
 
@@ -692,58 +761,30 @@ private theorem innerWalk_eq_expect (B : PermBlock W) (τ : Equiv.Perm (Fin W)) 
         𝔼 x : BitString t,
           v ((Fin.foldl t (fun σ i =>
             (if x i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1).symm z)
-  | 0, _, z => by simp [innerWalk]; rfl
+  | 0, _, z => by
+    simp only [innerWalk, Fin.foldl_zero, Fintype.expect_const]
+    rfl
   | t + 1, ht, z => by
-    let e : BitString t × Bool ≃ BitString (t + 1) :=
-      { toFun := fun p i => if h : i.val < t then p.1 ⟨i.val, h⟩ else p.2
-        invFun := fun y => (fun i => y ⟨i.val, by omega⟩, y ⟨t, Nat.lt_succ_self t⟩)
-        left_inv := fun ⟨x, b⟩ => by
-          refine Prod.ext (funext fun i => ?_) ?_
-          · dsimp only
-            rw [dite_eq_left i.isLt]
-          · dsimp only
-            rw [dite_eq_right (lt_irrefl t)]
-        right_inv := fun y => by
-          funext i; dsimp only
-          split_ifs with h
-          · rfl
-          · congr 1; exact Fin.ext (by have := i.isLt; dsimp only; omega) }
+    let e : Bool × BitString t ≃ BitString (t + 1) :=
+      Fin.snocEquiv (fun _ : Fin (t + 1) => Bool)
     rw [innerWalk]
     dsimp only
     rw [innerWalk_eq_expect B τ v t (Nat.le_of_lt ht) z,
-      innerWalk_eq_expect B τ v t (Nat.le_of_lt ht) ((innerPi B τ ⟨t, ht⟩).symm z)]
-    rw [← Fintype.expect_equiv e
-      (fun p => v ((Fin.foldl (t + 1) (fun σ i =>
-        (if e p i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1).symm z)) _ (fun _ => rfl),
-      Fintype.expect_prod_type]
-    have hsplit (x : BitString t) :
-        (𝔼 b : Bool, v ((Fin.foldl (t + 1) (fun σ i =>
-          (if e (x, b) i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1).symm z)) =
-        (v ((Fin.foldl t (fun σ i =>
-            (if x i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1).symm z) +
-          v ((Fin.foldl t (fun σ i =>
-            (if x i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1).symm
-              ((innerPi B τ ⟨t, ht⟩).symm z))) / 2 := by
-      have hcast (b : Bool) :
-          Fin.foldl (t + 1) (fun σ i =>
-            (if e (x, b) i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1 =
-          (if b then innerPi B τ ⟨t, ht⟩ else 1) *
-            Fin.foldl t (fun σ i => (if x i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1 := by
-        rw [Fin.foldl_succ_last]
-        have hlast : e (x, b) (Fin.last t) = b := by
-          simp only [e, Equiv.coe_fn_mk, Fin.val_last, lt_irrefl, ↓reduceDIte]
-        have hinit (i : Fin t) : e (x, b) i.castSucc = x i := by
-          simp only [e, Equiv.coe_fn_mk, Fin.val_castSucc, i.isLt, ↓reduceDIte]
-        simp only [hlast, hinit, Fin.val_castSucc, Fin.val_last]
-      rw [Fintype.expect_bool]
-      congr 1; congr 1
-      · rw [hcast false]
-        simp only [Bool.false_eq_true, ↓reduceIte, one_mul]
-      · rw [hcast true]
-        simp only [↓reduceIte]
-        congr 1
-    simp_rw [hsplit]
-    rw [← expect_add_distrib, ← expect_div]
+      innerWalk_eq_expect B τ v t (Nat.le_of_lt ht) ((innerPi B τ ⟨t, ht⟩).symm z),
+      ← Fintype.expect_equiv e
+        (fun p => v ((Fin.foldl (t + 1) (fun σ i =>
+          (if e p i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1).symm z)) _ (fun _ => rfl),
+      Fintype.expect_prod_type, Fintype.expect_bool]
+    have hcast (b : Bool) (x : BitString t) :
+        Fin.foldl (t + 1) (fun σ i =>
+          (if e (b, x) i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1 =
+        (if b then innerPi B τ ⟨t, ht⟩ else 1) *
+          Fin.foldl t (fun σ i => (if x i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1 := by
+      rw [Fin.foldl_succ_last]
+      simp only [e, Fin.snocEquiv_apply, Fin.snoc_last, Fin.snoc_castSucc, Fin.val_castSucc,
+        Fin.val_last]
+    simp only [hcast, Bool.false_eq_true, ↓reduceIte, one_mul]
+    rfl
 
 private theorem innerWalk_end_eq_unif {m : ℕ} (B : Fin m → PermBlock W) (j : Fin m)
     (v : Fin W → ℝ) :
@@ -776,7 +817,8 @@ private theorem innerWalk_normSq_drop (B : PermBlock W) (τ : Equiv.Perm (Fin W)
   have hsym : ∑ z : Fin W, w (π.symm z) ^ 2 = ∑ z : Fin W, w z ^ 2 :=
     Equiv.sum_comp π.symm fun z => w z ^ 2
   have hhalf : ∑ z : Fin W, w z ^ 2 = (1 / 2 : ℝ) * ∑ z : Fin W, (w z ^ 2 + w (π.symm z) ^ 2) := by
-    rw [sum_add_distrib, hsym]; ring
+    rw [sum_add_distrib, hsym]
+    ring
   rw [hhalf]
   have hnext (z : Fin W) :
       innerWalk B τ v (t.val + 1) t.isLt z ^ 2 = ((w z + w (π.symm z)) / 2) ^ 2 := rfl
@@ -788,19 +830,24 @@ private theorem exists_monotone_gap {W k : ℕ} (hk2 : 2 ≤ k) (hk_le : k ≤ W
     {a : Fin k → ℝ} (ha_span : 1 / Real.sqrt W ≤ a ⟨k - 1, by omega⟩ - a ⟨0, by omega⟩) :
     ∃ i : Fin (k - 1),
       1 / ((W : ℝ) * Real.sqrt W) ≤ a ⟨i.val + 1, by omega⟩ - a ⟨i.val, by omega⟩ := by
-  by_contra hall; push Not at hall
-  have htel : a ⟨k - 1, by omega⟩ - a ⟨0, by omega⟩ =
-      ∑ i : Fin (k - 1), (a ⟨i.val + 1, by omega⟩ - a ⟨i.val, by omega⟩) := by
-    let b : ℕ → ℝ := fun r => if h : r < k then a ⟨r, h⟩ else 0
-    have hb : ∑ i : Fin (k - 1), (a ⟨i.val + 1, by omega⟩ - a ⟨i.val, by omega⟩) =
-        ∑ r ∈ range (k - 1), (b (r + 1) - b r) := by
-      rw [← Fin.sum_univ_eq_sum_range]
-      exact sum_congr rfl fun i _ => by
-        simp only [b, show i.val + 1 < k by omega, show i.val < k by omega, ↓reduceDIte]
-    rw [hb, Finset.sum_range_sub]; simp only [b, show k - 1 < k by omega, show 0 < k by omega,
-      ↓reduceDIte]
+  by_contra hall
+  push Not at hall
+  have htel : ∀ (n : ℕ) (hn : n < k),
+      a ⟨n, hn⟩ - a ⟨0, by omega⟩ =
+        ∑ i : Fin n, (a ⟨i.val + 1, by omega⟩ - a ⟨i.val, by omega⟩) := by
+    intro n
+    induction n with
+    | zero =>
+      intro _
+      simp
+    | succ n ih =>
+      intro hn
+      rw [Fin.sum_univ_castSucc]
+      simp only [Fin.val_castSucc, Fin.val_last]
+      rw [← ih (by omega)]
+      ring
   have hlt := Finset.sum_lt_sum_of_nonempty ⟨⟨0, by omega⟩, mem_univ _⟩ fun i _ => hall i
-  rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hlt
+  rw [← htel (k - 1) (by omega), sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hlt
   have hk_cast : ((k - 1 : ℕ) : ℝ) ≤ W := by exact_mod_cast (by omega : k - 1 ≤ W)
   have hWpos : (0 : ℝ) < W := by exact_mod_cast (by omega : 0 < W)
   have hWne : (W : ℝ) ≠ 0 := hWpos.ne'
@@ -878,56 +925,54 @@ private theorem exists_orbit_gap_cut {W : ℕ} (hW : 2 ≤ W)
     dsimp only [g]
     linarith [hiGap,
       show 1 / (2 * (W : ℝ) * Real.sqrt W) = (1 / ((W : ℝ) * Real.sqrt W)) / 2 by ring]
+  have hμg_hi : μ + g = a ⟨iGap.val + 1, by omega⟩ := by
+    dsimp only [μ, g]
+    ring
+  have hμg_lo : μ - g = a ⟨iGap.val, by omega⟩ := by
+    dsimp only [μ, g]
+    ring
   refine ⟨u₀, μ, g, hg_ge,
     (pow_le_pow_left₀ (by positivity) hg_ge 2).trans_eq' (by
       rw [div_pow, one_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity)]
       ring),
-    ⟨(eO (σO ⟨iGap.val + 1, by omega⟩)).val, mem_filter.mpr ⟨(eO _).property, by
-      change μ + g ≤ a ⟨iGap.val + 1, by omega⟩
-      dsimp only [μ, g]
-      linarith⟩⟩,
-    ⟨(eO (σO ⟨iGap.val, by omega⟩)).val, mem_filter.mpr ⟨(eO _).property, by
-      change a ⟨iGap.val, by omega⟩ ≤ μ - g
-      dsimp only [μ, g]
-      linarith⟩⟩,
+    ⟨(eO (σO ⟨iGap.val + 1, by omega⟩)).val, mem_filter.mpr ⟨(eO _).property, hμg_hi.le⟩⟩,
+    ⟨(eO (σO ⟨iGap.val, by omega⟩)).val, mem_filter.mpr ⟨(eO _).property, hμg_lo.ge⟩⟩,
     fun z hz => ?_, Finset.disjoint_left.mpr fun z hzA hzB => ?_⟩
   · let idx : Fin k := σO.symm (eO.symm ⟨z, hz⟩)
     have hval : v z = a idx := by simp only [a, Equiv.apply_symm_apply, idx]
     by_cases hle : idx.val ≤ iGap.val
-    · exact Or.inr (mem_filter.mpr ⟨hz, by
-        have h1 : a idx ≤ a ⟨iGap.val, by omega⟩ := ha_mono hle
-        dsimp only [μ, g]
-        linarith [hval, h1]⟩)
-    · exact Or.inl (mem_filter.mpr ⟨hz, by
-        have h1 : a ⟨iGap.val + 1, by omega⟩ ≤ a idx := ha_mono (by omega : iGap.val + 1 ≤ idx.val)
-        dsimp only [μ, g]
-        linarith [hval, h1]⟩)
+    · exact Or.inr (mem_filter.mpr ⟨hz, hval.trans_le ((ha_mono hle).trans_eq hμg_lo.symm)⟩)
+    · exact Or.inl (mem_filter.mpr ⟨hz,
+        hμg_hi.trans_le ((ha_mono (by omega : iGap.val + 1 ≤ idx.val)).trans_eq hval.symm)⟩)
   · linarith [(mem_filter.mp hzA).2, (mem_filter.mp hzB).2,
       lt_of_lt_of_le (by positivity : (0 : ℝ) < 1 / (2 * (W : ℝ) * Real.sqrt W)) hg_ge]
+
+private theorem finset_inv_mem_of_mapsTo {W : ℕ} {S : Finset (Fin W)} {p : Equiv.Perm (Fin W)}
+    (hp : ∀ z ∈ S, p z ∈ S) : ∀ z ∈ S, p.symm z ∈ S := by
+  have hmap : S.image p = S :=
+    Finset.eq_of_subset_of_card_le (fun y hy => by
+      obtain ⟨z, hz, rfl⟩ := mem_image.mp hy
+      exact hp z hz)
+      (by rw [Finset.card_image_of_injective _ p.injective])
+  intro z hz
+  rw [← hmap] at hz
+  obtain ⟨y, hy, rfl⟩ := mem_image.mp hz
+  simpa only [Equiv.symm_apply_apply] using hy
 
 private theorem perm_preserves_orbit_cut {W : ℕ} {G : Subgroup (Equiv.Perm (Fin W))}
     {u₀ : Fin W} {A Bset : Finset (Fin W)}
     (hBsub : Bset ⊆ orbitFinset G u₀)
     (hO_part : ∀ z ∈ orbitFinset G u₀, z ∈ A ∨ z ∈ Bset) (hAB_disj : Disjoint A Bset)
     {p : Equiv.Perm (Fin W)} (hp : p ∈ G) (hpresA : ∀ z ∈ A, p z ∈ A) :
-    (∀ z ∈ Bset, p z ∈ Bset) ∧ (∀ z ∈ A, p.symm z ∈ A) := by
-  have hmapA : A.image p = A :=
-    Finset.eq_of_subset_of_card_le (fun y hy => by
-      obtain ⟨z, hz, rfl⟩ := mem_image.mp hy; exact hpresA z hz)
-      (by rw [Finset.card_image_of_injective _ p.injective])
-  have hinvA : ∀ z ∈ A, p.symm z ∈ A := fun z hz => by
-    rw [← hmapA] at hz
-    obtain ⟨y, hy, hyz⟩ := mem_image.mp hz
-    rw [← hyz, Equiv.symm_apply_apply]; exact hy
-  refine ⟨fun z hz => ?_, hinvA⟩
+    (∀ z ∈ A, p.symm z ∈ A) ∧ (∀ z ∈ Bset, p.symm z ∈ Bset) := by
+  have hinvA := finset_inv_mem_of_mapsTo hpresA
+  refine ⟨hinvA, finset_inv_mem_of_mapsTo fun z hz => ?_⟩
   have hpzO : p z ∈ orbitFinset G u₀ := by
     obtain ⟨k, hk, rfl⟩ := mem_orbitFinset.mp (hBsub hz)
     exact mem_orbitFinset.mpr ⟨p * k, G.mul_mem hp hk, rfl⟩
-  rcases hO_part (p z) hpzO with hpA | hpB
-  · have := hinvA (p z) hpA
-    rw [Equiv.symm_apply_apply] at this
-    exact absurd hz (Finset.disjoint_left.mp hAB_disj this)
-  · exact hpB
+  exact (hO_part (p z) hpzO).resolve_left fun hpA =>
+    Finset.disjoint_left.mp hAB_disj (by simpa only [Equiv.symm_apply_apply] using hinvA (p z) hpA)
+      hz
 
 private theorem exists_crossing_block {W m : ℕ} (B : Fin m → PermBlock W)
     {u₀ : Fin W} {A Bset : Finset (Fin W)}
@@ -935,25 +980,37 @@ private theorem exists_crossing_block {W m : ℕ} (B : Fin m → PermBlock W)
     (hBsub : Bset ⊆ orbitFinset (blockSubgroup B) u₀)
     (hA_ne : A.Nonempty) (hB_ne : Bset.Nonempty) (hAB_disj : Disjoint A Bset) :
     ∃ j : Fin m, ∃ x : BitString (B j).len, ∃ z ∈ A, conjPerm B j x z ∉ A := by
-  by_contra hno; push Not at hno
+  by_contra hno
+  push Not at hno
   let StabA : Subgroup (Equiv.Perm (Fin W)) :=
     { carrier := {p | ∀ z ∈ A, p z ∈ A}
       mul_mem' := fun ha hb z hz => ha _ (hb z hz)
       one_mem' := fun _ hz => hz
-      inv_mem' := fun {p} hp z hz => by
-        have hmap : A.image p = A :=
-          Finset.eq_of_subset_of_card_le (fun y hy => by
-            obtain ⟨x, hx, rfl⟩ := mem_image.mp hy; exact hp x hx)
-            (by rw [Finset.card_image_of_injective _ p.injective])
-        rw [← hmap] at hz; obtain ⟨y, hy, rfl⟩ := mem_image.mp hz
-        simpa only [Equiv.Perm.inv_def, Equiv.symm_apply_apply] using hy }
+      inv_mem' := fun hp => finset_inv_mem_of_mapsTo hp }
   have hG_le : blockSubgroup B ≤ StabA := (Subgroup.closure_le _).mpr fun p hp => by
-    obtain ⟨j, x, rfl⟩ := hp; exact hno j x
-  obtain ⟨zA, hzA⟩ := hA_ne; obtain ⟨zB, hzB⟩ := hB_ne
+    obtain ⟨j, x, rfl⟩ := hp
+    exact hno j x
+  obtain ⟨zA, hzA⟩ := hA_ne
+  obtain ⟨zB, hzB⟩ := hB_ne
   have hzB_in : zB ∈ orbitFinset (blockSubgroup B) zA :=
     (orbitFinset_eq_of_mem (hAsub hzA)).symm ▸ hBsub hzB
   obtain ⟨p, hp, rfl⟩ := mem_orbitFinset.mp hzB_in
   exact Finset.disjoint_left.mp hAB_disj (hG_le hp zA hzA) hzB
+
+private theorem expect_perm_preserves_sep {W : ℕ} {S : Type*} [Fintype S] [Nonempty S]
+    {G : Subgroup (Equiv.Perm (Fin W))} {u₀ : Fin W} {μ g : ℝ} {A Bset : Finset (Fin W)}
+    {v : Fin W → ℝ} (hBsub : Bset ⊆ orbitFinset G u₀)
+    (hO_part : ∀ z ∈ orbitFinset G u₀, z ∈ A ∨ z ∈ Bset) (hAB_disj : Disjoint A Bset)
+    (hvA : ∀ z ∈ A, μ + g ≤ v z) (hvB : ∀ z ∈ Bset, v z ≤ μ - g)
+    (gs : S → Equiv.Perm (Fin W)) (hgs : ∀ s, gs s ∈ G) (hpresA : ∀ s, ∀ z ∈ A, gs s z ∈ A) :
+    (∀ z ∈ A, μ + g ≤ 𝔼 s : S, v ((gs s).symm z)) ∧
+    (∀ z ∈ Bset, (𝔼 s : S, v ((gs s).symm z)) ≤ μ - g) :=
+  ⟨fun z hz => (Fintype.expect_const (μ + g)).symm.trans_le <|
+      expect_le_expect fun s _ =>
+        hvA _ ((perm_preserves_orbit_cut hBsub hO_part hAB_disj (hgs s) (hpresA s)).1 z hz),
+    fun z hz => (expect_le_expect fun s _ =>
+        hvB _ ((perm_preserves_orbit_cut hBsub hO_part hAB_disj (hgs s) (hpresA s)).2 z hz))
+      |>.trans_eq (Fintype.expect_const (μ - g))⟩
 
 private theorem conjVec_sep_before_cross {W m : ℕ} (B : Fin m → PermBlock W)
     {u₀ : Fin W} {μ g : ℝ} {A Bset : Finset (Fin W)} {v : Fin W → ℝ}
@@ -977,34 +1034,16 @@ private theorem conjVec_sep_before_cross {W m : ℕ} (B : Fin m → PermBlock W)
           𝔼 s : (B ⟨j, hj_lt⟩).Seed,
             conjVec B v j (Nat.le_of_lt (hj.trans (Nat.le_of_lt hjStar_lt)))
               ((conjPerm B ⟨j, hj_lt⟩ ((B ⟨j, hj_lt⟩).sample s)).symm z) := by
-      rw [conjVec_succ B v ⟨j, hj_lt⟩]; simp only [vecMulMat]; simp_rw [mul_expect]
+      rw [conjVec_succ B v ⟨j, hj_lt⟩]
+      simp only [vecMulMat]
+      simp_rw [mul_expect]
       rw [← expect_sum_comm]
       exact expect_congr rfl fun s _ => vecMulMat_permMat _ _ z
-    constructor
-    · intro z hz; rw [hrow z]
-      have hle : (𝔼 _s : (B ⟨j, hj_lt⟩).Seed, (μ + g)) ≤
-          𝔼 s : (B ⟨j, hj_lt⟩).Seed,
-            conjVec B v j (Nat.le_of_lt (hj.trans (Nat.le_of_lt hjStar_lt)))
-              ((conjPerm B ⟨j, hj_lt⟩ ((B ⟨j, hj_lt⟩).sample s)).symm z) :=
-        expect_le_expect fun s _ => ihA _ <|
-          (perm_preserves_orbit_cut hBsub hO_part hAB_disj
-            (Subgroup.subset_closure ⟨⟨j, hj_lt⟩, (B ⟨j, hj_lt⟩).sample s, rfl⟩)
-            (hpre_pres ⟨j, hj_lt⟩ hj ((B ⟨j, hj_lt⟩).sample s))).2 z hz
-      rwa [Fintype.expect_const] at hle
-    · intro z hz; rw [hrow z]
-      have hle : (𝔼 s : (B ⟨j, hj_lt⟩).Seed,
-            conjVec B v j (Nat.le_of_lt (hj.trans (Nat.le_of_lt hjStar_lt)))
-              ((conjPerm B ⟨j, hj_lt⟩ ((B ⟨j, hj_lt⟩).sample s)).symm z)) ≤
-          𝔼 _s : (B ⟨j, hj_lt⟩).Seed, (μ - g) :=
-        expect_le_expect fun s _ => by
-          let p := conjPerm B ⟨j, hj_lt⟩ ((B ⟨j, hj_lt⟩).sample s)
-          have hpG : p ∈ blockSubgroup B :=
-            Subgroup.subset_closure ⟨⟨j, hj_lt⟩, (B ⟨j, hj_lt⟩).sample s, rfl⟩
-          have hp := perm_preserves_orbit_cut hBsub hO_part hAB_disj hpG
-            (hpre_pres ⟨j, hj_lt⟩ hj ((B ⟨j, hj_lt⟩).sample s))
-          have hsymm_G : p.symm ∈ blockSubgroup B := (blockSubgroup B).inv_mem hpG
-          exact ihB _ ((perm_preserves_orbit_cut hBsub hO_part hAB_disj hsymm_G hp.2).1 z hz)
-      rwa [Fintype.expect_const] at hle
+    simp_rw [hrow]
+    exact expect_perm_preserves_sep hBsub hO_part hAB_disj ihA ihB
+      (fun s => conjPerm B ⟨j, hj_lt⟩ ((B ⟨j, hj_lt⟩).sample s))
+      (fun s => Subgroup.subset_closure ⟨⟨j, hj_lt⟩, (B ⟨j, hj_lt⟩).sample s, rfl⟩)
+      (fun s => hpre_pres ⟨j, hj_lt⟩ hj ((B ⟨j, hj_lt⟩).sample s))
 
 private theorem exists_innerPi_crossing {W m : ℕ} (B : Fin m → PermBlock W)
     {A : Finset (Fin W)} (jStar : Fin m) (xCross : BitString (B jStar).len) (zCross : Fin W)
@@ -1072,19 +1111,21 @@ private theorem innerWalk_drop_ge_sq_of_crossing {W m : ℕ} (B : Fin m → Perm
       intro ht
       obtain ⟨ihA, ihB⟩ := ih (Nat.le_of_lt ht)
       have ht_lt : t < L := by omega
-      have hpres := perm_preserves_orbit_cut hBsub hO_part hAB_disj (hinner_inG ⟨t, ht_lt⟩)
-        fun z hz => by_contra fun hnot => Nat.find_min hex_inner ht ⟨ht_lt, z, hz, hnot⟩
-      have hsymm_B : ∀ z ∈ Bset, (innerPi (B jStar) τ ⟨t, ht_lt⟩).symm z ∈ Bset :=
-        (perm_preserves_orbit_cut hBsub hO_part hAB_disj
-          ((blockSubgroup B).inv_mem (hinner_inG ⟨t, ht_lt⟩)) hpres.2).1
-      exact ⟨fun z hz => by
-          dsimp only [Wk] at ihA ⊢
-          rw [innerWalk]
-          linarith [ihA z hz, ihA _ (hpres.2 z hz)],
-        fun z hz => by
-          dsimp only [Wk] at ihB ⊢
-          rw [innerWalk]
-          linarith [ihB z hz, ihB _ (hsymm_B z hz)]⟩
+      have hstep (z : Fin W) :
+          Wk (t + 1) (ht.trans (Nat.le_of_lt htStar_lt)) z =
+            𝔼 b : Bool, Wk t ((Nat.le_of_lt ht).trans (Nat.le_of_lt htStar_lt))
+              ((if b then innerPi (B jStar) τ ⟨t, ht_lt⟩ else 1).symm z) := by
+        rw [Fintype.expect_bool]
+        simp only [Bool.false_eq_true, ↓reduceIte, Wk, innerWalk]
+        rfl
+      simp_rw [hstep]
+      exact expect_perm_preserves_sep hBsub hO_part hAB_disj ihA ihB
+        (fun b : Bool => if b then innerPi (B jStar) τ ⟨t, ht_lt⟩ else 1)
+        (fun b => by cases b <;> simp [hinner_inG])
+        (fun b z hz => by
+          cases b
+          · exact hz
+          · exact by_contra fun hnot => Nat.find_min hex_inner ht ⟨ht_lt, z, hz, hnot⟩)
   obtain ⟨hwA, hwB⟩ := hwalk_sep tStarNat le_rfl
   have huCross_B : innerPi (B jStar) τ tStar uCross ∈ Bset := by
     obtain ⟨k, hk, rfl⟩ := mem_orbitFinset.mp (hAsub huCrossA)
@@ -1129,58 +1170,49 @@ private theorem expect_permMat_conjPerm {W m : ℕ} (B : Fin m → PermBlock W) 
     ⟨fun h => by rw [← h, Equiv.apply_symm_apply],
       fun h => by rw [h, Equiv.symm_apply_apply]⟩ rfl rfl
 
-private theorem normSq_vecMulMat_sub_le_of_entrywise {W : ℕ} (hW : 2 ≤ W)
+private theorem normSq_vecMulMat_sub_le_of_entrywise {W : ℕ} {η : ℝ} (hη : 0 ≤ η)
     {vPre : Fin W → ℝ} {Phat Pbar : Fin W → Fin W → ℝ}
     (hvPre_le1 : ∑ z : Fin W, vPre z ^ 2 ≤ 1)
     (hvGen_le : ∑ z : Fin W, vecMulMat vPre Phat z ^ 2 ≤ 1)
     (hvUnif_le : ∑ z : Fin W, vecMulMat vPre Pbar z ^ 2 ≤ 1)
-    (hP_diff : ∀ u z, |Phat u z - Pbar u z| ≤ 1 / (16 * (W : ℝ) ^ 4)) :
+    (hP_diff : ∀ u z, |Phat u z - Pbar u z| ≤ η) :
     (∑ z : Fin W, vecMulMat vPre Phat z ^ 2) - (∑ z : Fin W, vecMulMat vPre Pbar z ^ 2) ≤
-      1 / (8 * (W : ℝ) ^ 3) := by
+      2 * (W : ℝ) * η := by
   set vGen := vecMulMat vPre Phat
   set vUnif := vecMulMat vPre Pbar
-  have hdiff_normSq :
-      ∑ z : Fin W, (vGen z - vUnif z) ^ 2 ≤ ((W : ℝ) * (1 / (16 * (W : ℝ) ^ 4))) ^ 2 := by
-    have hcoord (z : Fin W) :
-        (vGen z - vUnif z) ^ 2 ≤ (W : ℝ) * (1 / (16 * (W : ℝ) ^ 4)) ^ 2 := by
+  have hdiff_normSq : ∑ z : Fin W, (vGen z - vUnif z) ^ 2 ≤ ((W : ℝ) * η) ^ 2 := by
+    have hcoord (z : Fin W) : (vGen z - vUnif z) ^ 2 ≤ (W : ℝ) * η ^ 2 := by
       have hsub : vGen z - vUnif z = ∑ u : Fin W, vPre u * (Phat u z - Pbar u z) := by
         simp only [vGen, vUnif, vecMulMat, ← sum_sub_distrib, mul_sub]
       rw [hsub]
-      have hcs := Finset.sum_mul_sq_le_sq_mul_sq (univ : Finset (Fin W))
-        vPre (fun u => Phat u z - Pbar u z)
-      have hmat : ∑ u : Fin W, (Phat u z - Pbar u z) ^ 2 ≤
-          (W : ℝ) * (1 / (16 * (W : ℝ) ^ 4)) ^ 2 := by
-        calc ∑ u : Fin W, (Phat u z - Pbar u z) ^ 2
-            ≤ ∑ _u : Fin W, (1 / (16 * (W : ℝ) ^ 4)) ^ 2 :=
-              sum_le_sum fun u _ => by
-                rw [← sq_abs]
-                exact pow_le_pow_left₀ (abs_nonneg _) (hP_diff u z) 2
-          _ = (W : ℝ) * (1 / (16 * (W : ℝ) ^ 4)) ^ 2 := by
-              rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-      exact hcs.trans (mul_le_mul hvPre_le1 hmat (sum_nonneg fun _ _ => sq_nonneg _) zero_le_one)
-        |>.trans_eq (one_mul _)
-    exact (sum_le_sum fun z _ => hcoord z).trans_eq
-      (by rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring)
+      have hmat : ∑ u : Fin W, (Phat u z - Pbar u z) ^ 2 ≤ (W : ℝ) * η ^ 2 :=
+        (sum_le_sum (g := fun _ => η ^ 2) fun u _ => by
+          rw [← sq_abs]
+          exact pow_le_pow_left₀ (abs_nonneg _) (hP_diff u z) 2).trans_eq (by
+            rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul])
+      exact (Finset.sum_mul_sq_le_sq_mul_sq univ vPre fun u => Phat u z - Pbar u z).trans
+        ((mul_le_mul hvPre_le1 hmat (sum_nonneg fun _ _ => sq_nonneg _) zero_le_one).trans_eq
+          (one_mul _))
+    exact (sum_le_sum fun z _ => hcoord z).trans_eq (by
+      rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+      ring)
   have hident : (∑ z : Fin W, vGen z ^ 2) - (∑ z : Fin W, vUnif z ^ 2) =
       ∑ z : Fin W, (vGen z + vUnif z) * (vGen z - vUnif z) := by
-    rw [← sum_sub_distrib]; exact sum_congr rfl fun _ _ => by ring
-  rw [hident]
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq (univ : Finset (Fin W))
-    (fun z => vGen z + vUnif z) (fun z => vGen z - vUnif z)
+    rw [← sum_sub_distrib]
+    exact sum_congr rfl fun _ _ => by ring
   have hsum_sq : ∑ z : Fin W, (vGen z + vUnif z) ^ 2 ≤ 4 := by
-    calc ∑ z : Fin W, (vGen z + vUnif z) ^ 2
-        ≤ ∑ z : Fin W, (2 * vGen z ^ 2 + 2 * vUnif z ^ 2) :=
-          sum_le_sum fun z _ => by nlinarith [sq_nonneg (vGen z - vUnif z)]
-      _ = 2 * ∑ z : Fin W, vGen z ^ 2 + 2 * ∑ z : Fin W, vUnif z ^ 2 := by
-          rw [sum_add_distrib, ← mul_sum, ← mul_sum]
-      _ ≤ 4 := by linarith
-  have h1 : 4 * ((W : ℝ) * (1 / (16 * (W : ℝ) ^ 4))) ^ 2 = (1 / (8 * (W : ℝ) ^ 3)) ^ 2 := by
-    have hWne : (W : ℝ) ≠ 0 := by positivity
-    field_simp; ring
+    have h1 := sum_le_sum fun z (_ : z ∈ univ) =>
+      show (vGen z + vUnif z) ^ 2 ≤ 2 * vGen z ^ 2 + 2 * vUnif z ^ 2 by
+        nlinarith [sq_nonneg (vGen z - vUnif z)]
+    rw [sum_add_distrib, ← mul_sum, ← mul_sum] at h1
+    linarith
+  rw [hident]
   have hrhs_sq : (∑ z : Fin W, (vGen z + vUnif z) * (vGen z - vUnif z)) ^ 2 ≤
-      (1 / (8 * (W : ℝ) ^ 3)) ^ 2 :=
-    h1 ▸ hcs.trans
-      (mul_le_mul hsum_sq hdiff_normSq (sum_nonneg fun _ _ => sq_nonneg _) (by norm_num))
+      (2 * (W : ℝ) * η) ^ 2 :=
+    (Finset.sum_mul_sq_le_sq_mul_sq univ (fun z => vGen z + vUnif z)
+      (fun z => vGen z - vUnif z)).trans
+      ((mul_le_mul hsum_sq hdiff_normSq (sum_nonneg fun _ _ => sq_nonneg _) (by norm_num)).trans_eq
+        (by ring))
   exact (le_abs_self _).trans (abs_le_of_sq_le_sq hrhs_sq (by positivity))
 
 /-- **Gap-Cut Orbit Contraction**: if `v₀` has zero sum on every orbit of `G = blockSubgroup B`
@@ -1246,13 +1278,18 @@ private theorem normSq_sub_conjVec_ge_of_orbitProj_eq_zero {W m : ℕ} (hW : 2 �
   have hvPre_le1 : ∑ z : Fin W, vPre z ^ 2 ≤ 1 := by
     simpa only [conjVec_zero, hv_norm] using
       normSq_conjVec_anti_le B v (Nat.zero_le jStarNat) (Nat.le_of_lt hjStar_lt)
-  have hpert := normSq_vecMulMat_sub_le_of_entrywise hW hvPre_le1
+  have hpert := (normSq_vecMulMat_sub_le_of_entrywise (η := 1 / (16 * (W : ℝ) ^ 4))
+    (by positivity) hvPre_le1
     ((conjVec_succ B v jStar) ▸ (normSq_conjVec_anti_le B v (Nat.zero_le _) hjStar_lt).trans
       (by rw [conjVec_zero, hv_norm]))
     (by linarith [hwalk_drop, sq_nonneg g]) fun u z => by
       rw [expect_permMat_conjPerm B jStar (B jStar).sample u z,
         expect_permMat_conjPerm B jStar (fun x => x) u z]
-      exact heta jStar _ _
+      exact heta jStar _ _).trans_eq
+    (show 2 * (W : ℝ) * (1 / (16 * (W : ℝ) ^ 4)) = 1 / (8 * (W : ℝ) ^ 3) by
+      have hWne : (W : ℝ) ≠ 0 := by positivity
+      field_simp
+      ring)
   linarith [hg_sq.trans hwalk_drop, hpert, hvPre_le1,
     conjVec_succ B v jStar ▸ normSq_conjVec_anti_le B v hjStar_lt le_rfl,
     show 1 / (8 * (W : ℝ) ^ 3) = 1 / (4 * (W : ℝ) ^ 3) - 1 / (8 * (W : ℝ) ^ 3) by ring]
@@ -1351,19 +1388,7 @@ private theorem numOrbits_conj (H : Subgroup (Equiv.Perm (Fin W))) (τ : Equiv.P
       rw [← horb (τ.symm v), Equiv.apply_symm_apply]
     · rintro ⟨O, ⟨u, rfl⟩, rfl⟩
       exact ⟨τ u, horb u⟩
-  rw [himg, Finset.card_image_of_injective]
-  intro O₁ O₂ h
-  dsimp only at h
-  ext u
-  have hmem : τ u ∈ O₁.image τ ↔ τ u ∈ O₂.image τ := by rw [h]
-  simp only [mem_image] at hmem
-  constructor
-  · intro hu
-    obtain ⟨y, hy, hyu⟩ := hmem.mp ⟨u, hu, rfl⟩
-    exact τ.injective hyu ▸ hy
-  · intro hu
-    obtain ⟨y, hy, hyu⟩ := hmem.mpr ⟨u, hu, rfl⟩
-    exact τ.injective hyu ▸ hy
+  rw [himg, Finset.card_image_of_injective _ (Finset.image_injective τ.injective)]
 
 private theorem orbitCoRank_sliceBlocks_le {m : ℕ} (B : Fin m → PermBlock W)
     (a len : ℕ) (h : a + len ≤ m) :
@@ -1409,7 +1434,11 @@ private theorem evolVec_normSq_drop_eq_sub_orbitProj {W m : ℕ} (B : Fin m → 
       orbitProj G (conjVec B w₀ t ht) = 0 := fun t => by
     induction t with
     | zero =>
-      exact fun _ => ⟨fun u => by simp only [conjVec_zero, w₀]; ring, orbitProj_eq_zero_of_sub G v₀⟩
+      exact fun _ =>
+        ⟨fun u => by
+            simp only [conjVec_zero, w₀]
+            ring,
+          orbitProj_eq_zero_of_sub G v₀⟩
     | succ t iht =>
       intro ht
       obtain ⟨ihs, iho⟩ := iht (Nat.le_of_lt ht)
@@ -1424,22 +1453,10 @@ private theorem evolVec_normSq_drop_eq_sub_orbitProj {W m : ℕ} (B : Fin m → 
     rw [← normSq_conjVec B v₀ t ht, ← normSq_conjVec B w₀ t ht]
     have hpt (u : Fin W) : conjVec B v₀ t ht u ^ 2 =
         conjVec B w₀ t ht u ^ 2 + orbitProj G v₀ u ^ 2 +
-          2 * (conjVec B w₀ t ht u * orbitProj G v₀ u) := by rw [hs u]; ring
-    simp_rw [hpt, sum_add_distrib, ← mul_sum]
-    have hcross : ∑ u : Fin W, conjVec B w₀ t ht u * orbitProj G v₀ u = 0 := by
-      classical
-      rw [sum_eq_sum_orbits G]
-      refine sum_eq_zero fun O hO => ?_
-      obtain ⟨u, _, rfl⟩ := mem_image.mp hO
-      have h0 := congrFun ho u
-      simp only [orbitProj, Pi.zero_apply, div_eq_zero_iff] at h0
-      rw [show ∑ z ∈ orbitFinset G u, conjVec B w₀ t ht z * orbitProj G v₀ z =
-          (∑ z ∈ orbitFinset G u, conjVec B w₀ t ht z) * orbitProj G v₀ u by
-          rw [sum_mul]
-          exact sum_congr rfl fun z hz => by rw [orbitProj_eq_of_mem v₀ hz],
-        h0.resolve_right (Nat.cast_ne_zero.mpr
-          (Finset.card_ne_zero.mpr ⟨u, mem_orbitFinset_self G u⟩)), zero_mul]
-    rw [hcross, mul_zero, add_zero]
+          2 * (conjVec B w₀ t ht u * orbitProj G v₀ u) := by
+      rw [hs u]
+      ring
+    simp_rw [hpt, sum_add_distrib, ← mul_sum, sum_mul_orbitProj_eq_zero G ho, mul_zero, add_zero]
   rw [hnorm j.val (Nat.le_of_lt j.isLt), hnorm (j.val + 1) j.isLt]
   ring
 
@@ -1492,9 +1509,13 @@ private theorem sum_sqrt_normSq_drop_split {W m : ℕ} (B : Fin m → PermBlock 
     rw [evolVec_sliceBlocks B w₀ tStar (m - tStar) (by omega) j.val (Nat.le_of_lt j.isLt),
       evolVec_sliceBlocks B w₀ tStar (m - tStar) (by omega) (j.val + 1) j.isLt]
     have heq0 : evolVec B w₀ (p + 1 + j.val) (Nat.le_of_lt hjlt) =
-        evolVec B w₀ (tStar + j.val) (by omega) := by congr 1; omega
+        evolVec B w₀ (tStar + j.val) (by omega) := by
+      congr 1
+      omega
     have heq1 : evolVec B w₀ (p + 1 + j.val + 1) hjlt =
-        evolVec B w₀ (tStar + (j.val + 1)) (by omega) := by congr 1; omega
+        evolVec B w₀ (tStar + (j.val + 1)) (by omega) := by
+      congr 1
+      omega
     rw [heq0, heq1]
 
 private theorem norm_evolVec_contraction_of_prefix_rank {W m : ℕ} (hW : 2 ≤ W)
@@ -1514,7 +1535,8 @@ private theorem norm_evolVec_contraction_of_prefix_rank {W m : ℕ} (hW : 2 ≤ 
     have hcp' : conjPerm Bpre i x = conjPerm B ⟨0 + i.val, by omega⟩ x := by
       rw [conjPerm_sliceBlocks B 0 tStar (by omega) i x]
       exact Equiv.ext fun _ => rfl
-    rw [hcp']; exact Subgroup.subset_closure ⟨⟨0 + i.val, by omega⟩, x, rfl⟩
+    rw [hcp']
+    exact Subgroup.subset_closure ⟨⟨0 + i.val, by omega⟩, x, rfl⟩
   have hnum_eq : numOrbits (blockSubgroup Bpre) = numOrbits (blockSubgroup B) := by
     have h1 := numOrbits_le (blockSubgroup Bpre)
     have h2 := numOrbits_le (blockSubgroup B)
@@ -1532,13 +1554,13 @@ private theorem norm_evolVec_contraction_of_prefix_rank {W m : ℕ} (hW : 2 ≤ 
   calc Real.sqrt (∑ u : Fin W, evolVec B w₀ tStar htStar_le u ^ 2)
       ≤ Real.sqrt ((1 - 1 / (8 * (W : ℝ) ^ 3)) * ∑ u : Fin W, w₀ u ^ 2) :=
         Real.sqrt_le_sqrt hle_sq
-    _ = permBeta W * Real.sqrt (∑ u : Fin W, w₀ u ^ 2) := by
-        rw [Real.sqrt_mul (by linarith [inv_eight_cube_lt_one hW])]; rfl
+    _ = permBeta W * Real.sqrt (∑ u : Fin W, w₀ u ^ 2) :=
+        Real.sqrt_mul (by linarith [inv_eight_cube_lt_one hW]) _
 
 /-- **Double Induction on Orbit Co-Rank `k = W - |Orb(G)|`**:
 for any `m` permutation ROBP blocks of width `W ≥ 2` with entrywise error `≤ 1 / (16 W⁴)`,
 `∑ j, √(‖v_j‖₂² - ‖v_{j+1}‖₂²) ≤ K_W(k) · ‖v₀ - P_{Orb(G)} v₀‖₂`. -/
-theorem sum_sqrt_normSq_drop_le {W : ℕ} (hW : 2 ≤ W) :
+private theorem sum_sqrt_normSq_drop_le {W : ℕ} (hW : 2 ≤ W) :
     ∀ (k m : ℕ) (B : Fin m → PermBlock W),
       (∀ (j : Fin m) (u v : Fin W),
         |(B j).genMat u v - (B j).unifMat u v| ≤ 1 / (16 * (W : ℝ) ^ 4)) →
@@ -1618,7 +1640,7 @@ theorem sum_sqrt_normSq_drop_le {W : ℕ} (hW : 2 ≤ W) :
 /-- Centered corollary of orbit co-rank induction: since every orbit is contained in `univ`,
 subtracting any constant vector `c · 1` does not change `v₀ - orbitProj G v₀`, so
 `∑_j √(‖v_j‖₂² - ‖v_{j+1}‖₂²) ≤ K_W(W - 1) · ‖v₀ - c · 1‖₂`. -/
-theorem sum_sqrt_normSq_drop_le_sub_const {W m : ℕ} (hW : 2 ≤ W) (B : Fin m → PermBlock W)
+private theorem sum_sqrt_normSq_drop_le_sub_const {W m : ℕ} (hW : 2 ≤ W) (B : Fin m → PermBlock W)
     (heta : ∀ (j : Fin m) (u v : Fin W),
       |(B j).genMat u v - (B j).unifMat u v| ≤ 1 / (16 * (W : ℝ) ^ 4))
     (v₀ : Fin W → ℝ) (c : ℝ) :
@@ -1670,35 +1692,24 @@ private theorem permBlockOfSlice_evalPerm {X Vq : Type} [Fintype Vq] [Nonempty V
     (permBlockOfSlice bit Tq P hP start).evalPerm y u = Regular.detRun P.stepAt start y u := by
   have haux : ∀ (k : ℕ) (hk : k ≤ 2 ^ q) (u : Fin W),
       Fin.foldl k (fun σ i => (permBlockOfSlice bit Tq P hP start).layer
-          ⟨i.val, by dsimp only [permBlockOfSlice]; omega⟩
+          ⟨i.val, by exact Nat.lt_of_lt_of_le i.isLt hk⟩
           (y ⟨i.val, by omega⟩) * σ) 1 u =
         Regular.detRun P.stepAt start (sliceBits y 0 k) u := by
     intro k
     induction k with
-    | zero => intro _ u; simp
+    | zero =>
+      intro _ u
+      simp
     | succ k ih =>
       intro hk u
       simp only [Fin.foldl_succ_last, Fin.val_castSucc, Fin.val_last]
-      rw [Equiv.Perm.mul_apply, ih (Nat.le_of_lt hk) u]
-      have hsnoc : List.ofFn (sliceBits y 0 (k + 1)) =
-          List.ofFn (sliceBits y 0 k) ++ [y ⟨k, hk⟩] := by
-        refine List.ext_getElem (by simp) fun i hi _ => ?_
-        simp only [List.length_ofFn] at hi
-        by_cases hik : i < k
-        · rw [List.getElem_append_left (by simp [hik]), List.getElem_ofFn, List.getElem_ofFn]
-          simp only [sliceBits, zero_add, show i < 2 ^ q by omega, ↓reduceDIte]
-        · have heq : i = k := by omega
-          subst heq
-          rw [List.getElem_append_right (by simp), List.getElem_singleton, List.getElem_ofFn]
-          simp only [sliceBits, zero_add]
-          rw [dite_eq_left (show i < 2 ^ q by omega)]
-      rw [Regular.detRun_eq_foldlIdx, Regular.detRun_eq_foldlIdx, hsnoc, List.foldlIdx_append,
+      rw [Equiv.Perm.mul_apply, ih (Nat.le_of_lt hk) u, Regular.detRun_eq_foldlIdx,
+        Regular.detRun_eq_foldlIdx, ofFn_sliceBits_succ y 0 k (by omega), List.foldlIdx_append,
         List.length_ofFn, List.foldlIdx_cons, List.foldlIdx_nil]
+      simp only [zero_add]
       rfl
-  have hslice : sliceBits y 0 (2 ^ q) = y := by
-    funext i; simp only [sliceBits, zero_add, i.isLt, ↓reduceDIte]
   have h := haux (2 ^ q) le_rfl u
-  rw [hslice] at h
+  rw [sliceBits_zero_self] at h
   exact h
 
 private theorem permBlockOfSlice_genMat {X Vq : Type} [Fintype Vq]
@@ -1759,10 +1770,13 @@ private theorem spineReplacement_perm_step_pointwise {W r : ℕ}
     simp only [sum_ite_eq, mem_univ, ↓reduceIte, Mgen, genBlockMat, ← expect_sum_comm,
       Fintype.expect_const, sub_self, mul_zero]
   have hcenter : ∑ z : Fin W, dvec z * gR_raw x z = (∑ z : Fin W, dvec z * indVec Sj z) * h x := by
-    simp_rw [show ∀ z, dvec z * gR_raw x z =
-      dvec z * indVec Sj z * h x - dvec z * (h x * ((#Sj : ℝ) / W)) by
-      intro z; dsimp only [gR_raw, centeredInd]; ring]
-    rw [sum_sub_distrib, ← sum_mul, ← sum_mul, hsum_zero, zero_mul, sub_zero]
+    calc ∑ z : Fin W, dvec z * gR_raw x z
+        = (∑ z : Fin W, dvec z * indVec Sj z) * h x -
+            (∑ z : Fin W, dvec z) * (h x * ((#Sj : ℝ) / W)) := by
+          change ∑ z : Fin W, dvec z * (h x * (indVec Sj z - (#Sj : ℝ) / W)) = _
+          sum_ring
+      _ = (∑ z : Fin W, dvec z * indVec Sj z) * h x := by
+          rw [hsum_zero, zero_mul, sub_zero]
   change _ = ∑ z : Fin W, dvec z * gR_raw x z
   rw [hcenter, ← sub_mul]
   congr 1
@@ -1770,75 +1784,22 @@ private theorem spineReplacement_perm_step_pointwise {W r : ℕ}
       (if stateRun P (sp.pref j.val) mStar a x ∈ S₀ then (1 : ℝ) else 0) =
       ∑ z : Fin W, (∑ a : Fin W, μ j.val a * (if stepOf a = z then (1 : ℝ) else 0)) *
         indVec Sj z := by
-    simp_rw [sum_mul]
+    simp_rw [sum_mul, mul_assoc, ite_mul, one_mul, zero_mul]
     rw [sum_comm]
     refine sum_congr rfl fun a _ => ?_
-    rw [stateRun_trans P (sp.pref_mono (Nat.le_succ _) j.isLt) (sp.pref_le_mStar j.isLt),
-      hstep_run a, Finset.sum_eq_single (stepOf a) (fun _ _ hz => by simp [Ne.symm hz]) (by simp)]
+    rw [← mul_sum, sum_ite_eq, ite_eq_left (mem_univ _),
+      stateRun_trans P (sp.pref_mono (Nat.le_succ _) j.isLt) (sp.pref_le_mStar j.isLt),
+      hstep_run a]
     simp [indVec, Sj, mem_preimage]
-  have hRterm : ∑ z : Fin W, μ (j.val + 1) z *
-      (if stateRun P (sp.pref (j.val + 1)) mStar z x ∈ S₀ then (1 : ℝ) else 0) =
-      ∑ z : Fin W, (∑ a : Fin W, μ j.val a * Mgen a z) * indVec Sj z :=
-    sum_congr rfl fun z _ => by
-      simp only [μ, spineDist, j.isLt, ↓reduceDIte, vecMulMat, Mgen, step, indVec, Sj, mem_preimage]
-  rw [hLterm, hRterm, ← sum_sub_distrib]
-  refine sum_congr rfl fun z _ => ?_
-  rw [← sub_mul, ← sum_sub_distrib]
-  exact congrArg (· * indVec Sj z) (sum_congr rfl fun _ _ => by ring)
-
-private theorem spineReplacement_perm_step_rew {W r : ℕ}
-    {X V : Type} [Fintype X] [Nonempty X] [Fintype V]
-    {bit : X → Bool} (hbit : IsBalancedBit bit)
-    (T : Tower X r V) (P : ReadOnceProgram (2 ^ r) (Fin W) Bool)
-    {mStar mHi : ℕ} (hm1 : mStar < mHi) (hm2 : mHi ≤ 2 ^ r)
-    (sp : DyadicSpine r mStar mHi) (v₀ : Fin W) (S₀ : Finset (Fin W))
-    (h : BitString (2 ^ r) → ℝ) (hdep : DependsOnInterval mStar mHi h) (j : Fin sp.len) :
-    let μ := spineDist bit hbit T P sp v₀
-    let step := towerStepAt T (sp.exp j) (sp.exp_lt j)
-    let Mgen := genBlockMat bit step.prev P (sp.pref j.val)
-    let F : step.V → Fin W → ℝ := fun u z => ∑ a : Fin W, μ j.val a *
-      ((if Regular.detRun P.stepAt (sp.pref j.val) (projBlocks bit step.prev u) a = z
-          then (1 : ℝ) else 0) - Mgen a z)
-    let gR_raw : BitString (2 ^ r) → Fin W → ℝ := fun x z =>
-      h x * centeredInd (preimage P (sp.pref (j.val + 1)) mStar x S₀) z
-    let H : step.V → Fin W → ℝ := fun u z =>
-      gR_raw (embedBits (2 ^ r) (sp.pref (j.val + 1)) (2 ^ sp.exp j)
-        (projBlocks bit step.prev u)) z
-    (𝔼 v : V, (∑ u : Fin W, μ j.val u *
-        (if stateRun P (sp.pref j.val) mStar u (projBlocks bit T v) ∈ S₀ then (1 : ℝ) else 0)) *
-        h (projBlocks bit T v)) -
-      (𝔼 v : V, (∑ u : Fin W, μ (j.val + 1) u *
-        (if stateRun P (sp.pref (j.val + 1)) mStar u (projBlocks bit T v) ∈ S₀ then 1 else 0)) *
-        h (projBlocks bit T v)) =
-      𝔼 u : step.V, 𝔼 e : step.D, ∑ z : Fin W, F u z * H (step.rotMap.neighbor u e) z := by
-  intro μ step Mgen F gR_raw H
-  have hgR_dep : DependsOnInterval (sp.pref (j.val + 1)) mHi gR_raw :=
-    fun x y hxy => funext fun z => by
-      have hpre : preimage P (sp.pref (j.val + 1)) mStar x S₀ =
-          preimage P (sp.pref (j.val + 1)) mStar y S₀ := Finset.ext fun u => by
-        simp only [mem_preimage, dependsOnInterval_stateRun P (sp.pref (j.val + 1)) mStar u x y
-          fun i hlo hhi => hxy i hlo (hhi.trans hm1)]
-      simp only [gR_raw,
-        hdep x y fun i hlo hhi => hxy i ((sp.pref_le_mStar j.isLt).trans hlo) hhi, hpre]
-  let fL (z : Fin W) (y : BitString (2 ^ sp.exp j)) : ℝ :=
-    ∑ a : Fin W, μ j.val a *
-      ((if Regular.detRun P.stepAt (sp.pref j.val) y a = z then 1 else 0) - Mgen a z)
-  let fR (z : Fin W) (y : BitString (2 ^ sp.exp j)) : ℝ :=
-    gR_raw (embedBits (2 ^ r) (sp.pref (j.val + 1)) (2 ^ sp.exp j) y) z
-  calc _ = 𝔼 v : V, ∑ z : Fin W,
-          fL z (sliceBits (projBlocks bit T v) (sp.pref j.val) (2 ^ sp.exp j)) *
-          fR z (sliceBits (projBlocks bit T v) (sp.pref (j.val + 1)) (2 ^ sp.exp j)) := by
-        rw [← expect_sub_distrib]
-        refine expect_congr rfl fun v _ => ?_
-        set x := projBlocks bit T v
-        simp_rw [fL, fR,
-          (congrFun (dependsOnInterval_eq_comp_slice hgR_dep (sp.mHi_le_sibling j) x) _).symm]
-        exact spineReplacement_perm_step_pointwise hbit T P sp v₀ S₀ h j x
-    _ = _ := by
-        rw [expect_sum_comm]
-        simp_rw [fun z => expect_spine_sibling_eq hbit T (hm1.trans_le hm2) sp j (fL z) (fR z)]
-        rw [← expect_sum_comm]
-        exact expect_congr rfl fun _ _ => (expect_sum_comm ..).symm
+  have hdvec (z : Fin W) : dvec z =
+      (∑ a : Fin W, μ j.val a * (if stepOf a = z then (1 : ℝ) else 0)) - μ (j.val + 1) z := by
+    simp only [dvec, mul_sub, sum_sub_distrib, μ, spineDist, j.isLt, ↓reduceDIte, vecMulMat, Mgen,
+      step]
+  have hRterm (z : Fin W) :
+      (if stateRun P (sp.pref (j.val + 1)) mStar z x ∈ S₀ then (1 : ℝ) else 0) = indVec Sj z := by
+    simp [indVec, Sj, mem_preimage]
+  rw [hLterm]
+  simp_rw [hRterm, hdvec, sub_mul, sum_sub_distrib]
 
 private theorem spineReplacement_perm_step_bound {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ} (hlam0 : 0 ≤ lam)
     {X V : Type} [Fintype X] [Fintype V]
@@ -1866,58 +1827,81 @@ private theorem spineReplacement_perm_step_bound {W r : ℕ} (hW : 2 ≤ W) {lam
   let Bblock := permBlockOfSlice bit step.prev P hP (sp.pref j.val)
   let Xv (u : step.V) : Fin W → ℝ :=
     vecMulMat (μ j.val) (permMat (Bblock.evalPerm (projBlocks bit step.prev u)))
-  let F : step.V → Fin W → ℝ := fun u z => ∑ a : Fin W, μ j.val a *
-    ((if Regular.detRun P.stepAt (sp.pref j.val) (projBlocks bit step.prev u) a = z
-        then (1 : ℝ) else 0) - Mgen a z)
+  let fL (z : Fin W) (y : BitString (2 ^ sp.exp j)) : ℝ :=
+    ∑ a : Fin W, μ j.val a *
+      ((if Regular.detRun P.stepAt (sp.pref j.val) y a = z then (1 : ℝ) else 0) - Mgen a z)
   let gR_raw : BitString (2 ^ r) → Fin W → ℝ := fun x z =>
     h x * centeredInd (preimage P (sp.pref (j.val + 1)) mStar x S₀) z
-  let H : step.V → Fin W → ℝ := fun u z =>
-    gR_raw (embedBits (2 ^ r) (sp.pref (j.val + 1)) (2 ^ sp.exp j) (projBlocks bit step.prev u)) z
-  have hF0 (z : Fin W) : 𝔼 u : step.V, F u z = 0 := by
-    simp only [F, expect_sum_comm, ← mul_expect, expect_sub_distrib, Fintype.expect_const]
-    exact sum_eq_zero fun a _ => by simp [Mgen, genBlockMat]
+  let fR (z : Fin W) (y : BitString (2 ^ sp.exp j)) : ℝ :=
+    gR_raw (embedBits (2 ^ r) (sp.pref (j.val + 1)) (2 ^ sp.exp j) y) z
+  let F (u : step.V) (z : Fin W) : ℝ := fL z (projBlocks bit step.prev u)
+  let H (u : step.V) (z : Fin W) : ℝ := fR z (projBlocks bit step.prev u)
+  have hXv_mean (z : Fin W) : 𝔼 u : step.V, Xv u z = μ (j.val + 1) z := by
+    simp only [Xv, vecMulMat, permMat, expect_sum_comm, ← mul_expect, μ, spineDist, j.isLt,
+      ↓reduceDIte, genBlockMat, Bblock, step]
+    exact sum_congr rfl fun a _ => congrArg _
+      (expect_congr rfl fun u _ => by rw [permBlockOfSlice_evalPerm])
+  have hF_eq (u : step.V) (z : Fin W) : F u z = Xv u z - 𝔼 w : step.V, Xv w z := by
+    rw [hXv_mean z]
+    simp only [F, fL, Xv, vecMulMat, permMat, mul_sub, sum_sub_distrib, μ, spineDist, j.isLt,
+      ↓reduceDIte, Mgen, step, Bblock]
+    exact congrArg (· - _) (sum_congr rfl fun a _ => by rw [permBlockOfSlice_evalPerm])
   have hF_normSq : 𝔼 u : step.V, ∑ z : Fin W, F u z ^ 2 =
       (∑ z : Fin W, μ j.val z ^ 2) - (∑ z : Fin W, μ (j.val + 1) z ^ 2) := by
-    have hF_split (u : step.V) (z : Fin W) : F u z = Xv u z - μ (j.val + 1) z := by
-      simp only [F, Xv, vecMulMat, permMat, mul_sub, sum_sub_distrib, μ, spineDist, j.isLt,
-        ↓reduceDIte, Mgen, step, Bblock]
-      exact congrArg (· - _) (sum_congr rfl fun a _ => by rw [permBlockOfSlice_evalPerm])
-    have hexp_pt (u : step.V) : ∑ z : Fin W, (Xv u z - μ (j.val + 1) z) ^ 2 =
-        ∑ z : Fin W, μ j.val z ^ 2 - 2 * ∑ z : Fin W, Xv u z * μ (j.val + 1) z +
-          ∑ z : Fin W, μ (j.val + 1) z ^ 2 := by
-      simp_rw [sub_sq, sum_add_distrib, sum_sub_distrib, mul_assoc, ← mul_sum, Xv,
-        normSq_vecMulMat_permMat]
-    have hmean (z : Fin W) : 𝔼 u : step.V, Xv u z * μ (j.val + 1) z = μ (j.val + 1) z ^ 2 := by
-      rw [← expect_mul, sq]
-      refine congrArg (· * _) ?_
-      simp only [Xv, vecMulMat, permMat, expect_sum_comm, ← mul_expect, μ, spineDist, j.isLt,
-        ↓reduceDIte, genBlockMat, Bblock, step]
-      exact sum_congr rfl fun a _ => congrArg _
-        (expect_congr rfl fun u _ => by rw [permBlockOfSlice_evalPerm])
-    simp_rw [hF_split, hexp_pt]
-    rw [expect_add_distrib, expect_sub_distrib, Fintype.expect_const, Fintype.expect_const,
-      ← mul_expect, expect_sum_comm]
-    simp_rw [hmean]
-    ring
+    rw [expect_sum_comm]
+    simp_rw [hF_eq, Fintype.expect_sub_expect_sq, hXv_mean]
+    rw [sum_sub_distrib, ← expect_sum_comm]
+    simp_rw [Xv, normSq_vecMulMat_permMat, Fintype.expect_const]
   have hH_normSq : 𝔼 u : step.V, ∑ z : Fin W, H u z ^ 2 ≤ (W : ℝ) / 4 := by
     refine (expect_le_expect fun u _ => ?_).trans_eq (Fintype.expect_const _)
     set y := embedBits (2 ^ r) (sp.pref (j.val + 1)) (2 ^ sp.exp j) (projBlocks bit step.prev u)
     rw [show ∑ z : Fin W, H u z ^ 2 =
         h y ^ 2 * ∑ z : Fin W, centeredInd (preimage P (sp.pref (j.val + 1)) mStar y S₀) z ^ 2 by
-      simp only [H, gR_raw, y, mul_pow, ← mul_sum]]
+      simp only [H, fR, gR_raw, y, mul_pow, ← mul_sum]]
     exact (mul_le_mul (by nlinarith [sq_abs (h y), hbdd y, abs_nonneg (h y)])
       (sum_sq_centeredInd_le (by omega) _) (sum_nonneg fun _ _ => sq_nonneg _)
       zero_le_one).trans_eq (one_mul _)
-  rw [spineReplacement_perm_step_rew hbit T P hm1 hm2 sp v₀ S₀ h hdep j]
-  have heml := abs_expect_inner_neighbor_le step.rotMap F H hF0
-  rw [hF_normSq] at heml
-  have hsqH : Real.sqrt (𝔼 u : step.V, ∑ z : Fin W, H u z ^ 2) ≤ Real.sqrt W / 2 :=
-    (Real.sqrt_le_sqrt hH_normSq).trans_eq (by
-      rw [Real.sqrt_div (by positivity),
-        show Real.sqrt 4 = 2 from (Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)).mpr
-          (by norm_num)])
-  exact (heml.trans (mul_le_mul (mul_le_mul_of_nonneg_right hspec.2 (Real.sqrt_nonneg _))
-    hsqH (Real.sqrt_nonneg _) (mul_nonneg hlam0 (Real.sqrt_nonneg _)))).trans_eq (by ring)
+  have hgR_dep : DependsOnInterval (sp.pref (j.val + 1)) mHi gR_raw :=
+    fun x y hxy => funext fun z => by
+      have hpre : preimage P (sp.pref (j.val + 1)) mStar x S₀ =
+          preimage P (sp.pref (j.val + 1)) mStar y S₀ := Finset.ext fun u => by
+        simp only [mem_preimage, dependsOnInterval_stateRun P (sp.pref (j.val + 1)) mStar u x y
+          fun i hlo hhi => hxy i hlo (hhi.trans hm1)]
+      simp only [gR_raw,
+        hdep x y fun i hlo hhi => hxy i ((sp.pref_le_mStar j.isLt).trans hlo) hhi, hpre]
+  calc |_ - _|
+      = |𝔼 u : step.V, 𝔼 e : step.D, ∑ z : Fin W, F u z * H (step.rotMap.neighbor u e) z| := by
+        congr 1
+        calc _ = 𝔼 v : V, ∑ z : Fin W,
+                fL z (sliceBits (projBlocks bit T v) (sp.pref j.val) (2 ^ sp.exp j)) *
+                fR z (sliceBits (projBlocks bit T v) (sp.pref (j.val + 1)) (2 ^ sp.exp j)) := by
+              rw [← expect_sub_distrib]
+              refine expect_congr rfl fun v _ => ?_
+              set x := projBlocks bit T v
+              simp_rw [fL, fR,
+                (congrFun (dependsOnInterval_eq_comp_slice hgR_dep (sp.mHi_le_sibling j) x) _).symm]
+              exact spineReplacement_perm_step_pointwise hbit T P sp v₀ S₀ h j x
+          _ = _ := by
+              rw [expect_sum_comm]
+              simp_rw [fun z =>
+                expect_spine_sibling_eq hbit T (hm1.trans_le hm2) sp j (fL z) (fR z)]
+              rw [← expect_sum_comm]
+              exact expect_congr rfl fun _ _ => (expect_sum_comm ..).symm
+    _ ≤ step.rotMap.spectralExpansion *
+          Real.sqrt ((∑ z : Fin W, μ j.val z ^ 2) - (∑ z : Fin W, μ (j.val + 1) z ^ 2)) *
+          Real.sqrt (𝔼 u : step.V, ∑ z : Fin W, H u z ^ 2) :=
+        hF_normSq ▸ abs_expect_inner_neighbor_le step.rotMap F H fun z => by
+          simp_rw [hF_eq]
+          exact Fintype.expect_balance fun u => Xv u z
+    _ ≤ lam * Real.sqrt ((∑ z : Fin W, μ j.val z ^ 2) - (∑ z : Fin W, μ (j.val + 1) z ^ 2)) *
+          (Real.sqrt W / 2) :=
+        mul_le_mul (mul_le_mul_of_nonneg_right hspec.2 (Real.sqrt_nonneg _))
+          ((Real.sqrt_le_sqrt hH_normSq).trans_eq (by
+            rw [Real.sqrt_div (by positivity),
+              show Real.sqrt 4 = 2 from
+                Real.sqrt_eq_cases.mpr (Or.inl ⟨by norm_num, by norm_num⟩)]))
+          (Real.sqrt_nonneg _) (mul_nonneg hlam0 (Real.sqrt_nonneg _))
+    _ = _ := by ring
 
 private theorem spineReplacement_perm_heta {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ}
     (hlam0 : 0 ≤ lam) (hlam_le : lam ≤ permLambdaMax W)
@@ -1941,9 +1925,10 @@ private theorem spineReplacement_perm_heta {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ
   rw [permBlockOfSlice_genMat, permBlockOfSlice_unifMat]
   have hW1 : (0 : ℝ) < (W : ℝ) - 1 := by cast_linarith [hW]
   have hC := permConst_pos hW
-  have hWpos : (W : ℝ) ≠ 0 := by positivity
   refine hentry.trans ((mul_le_mul_of_nonneg_left hlam_le (by positivity)).trans_eq ?_)
-  unfold permLambdaMax
+  rw [mul_assoc, permConst_mul_permLambdaMax hW]
+  have hW1ne : (W : ℝ) - 1 ≠ 0 := hW1.ne'
+  have hWne : (W : ℝ) ≠ 0 := by positivity
   field_simp
 
 /-- **Spine replacement closure for permutation ROBPs (`SR(W, Perm_W, r, C_perm(W))`)**: for every
@@ -2031,7 +2016,7 @@ length `n ≤ 2 ^ r`, every subinterval `[a, a + n) ⊆ [0, 2 ^ r)`, and every i
 `|Pr_{G_r}[P = 1] - Pr_U[P = 1]| ≤ |A| (W - |A|) C_perm(W) lam`. -/
 theorem inw_fools_permutation_robp {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ}
     (hlam0 : 0 ≤ lam) (hlam_le : lam ≤ permLambdaMax W)
-    {X V : Type} [Fintype X] [Fintype V] [Nonempty V]
+    {X V : Type} [Fintype X] [Fintype V]
     {bit : X → Bool} (hbit : IsBalancedBit bit)
     (T : Tower X r V) (hT : T.AllSpectralLe lam)
     {n : ℕ} (P : ReadOnceProgram n (Fin W) Bool) (hP : P.IsPermutation)
@@ -2043,8 +2028,10 @@ theorem inw_fools_permutation_robp {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ}
             then (1 : ℝ) else 0)) -
       (𝔼 x : BitString n, ∑ u : Fin W, μ₀ u *
           (if P.accept (Regular.detRun P.stepAt 0 x u) then (1 : ℝ) else 0))| ≤
-      (#A : ℝ) * ((W : ℝ) - #A) * permConst W * lam :=
-  abs_expect_eval_sub_le_of_spineReplacement
+      (#A : ℝ) * ((W : ℝ) - #A) * permConst W * lam := by
+  have : Nonempty X := hbit.nonempty
+  have : Nonempty V := T.nonempty_seed
+  exact abs_expect_eval_sub_le_of_spineReplacement
     (ClassPred := ReadOnceProgram.IsPermutation)
     (fun h => h.isRegular) (fun a h => padProgram_isPermutation h a)
     hlam0 (permConst_pos hW).le (spineReplacement_perm hW hlam0 hlam_le r)
@@ -2055,25 +2042,26 @@ theorem inw_fools_permutation_robp {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ}
 `|dens {v | P.eval (T.blocks v)} - dens {x | P.eval x}| ≤ |A| (W - |A|) C_perm(W) lam`. -/
 theorem inw_fools_permutation_robp_bool {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ}
     (hlam0 : 0 ≤ lam) (hlam_le : lam ≤ permLambdaMax W)
-    {V : Type} [Fintype V] [Nonempty V]
+    {V : Type} [Fintype V]
     (T : Tower Bool r V) (hT : T.AllSpectralLe lam)
     (P : ReadOnceProgram (2 ^ r) (Fin W) Bool) (hP : P.IsPermutation) :
     let A := univ.filter fun v : Fin W => P.accept v = true
     |(dens {v : V | P.eval (T.blocks v) = true} : ℝ) -
         dens {x : BitString (2 ^ r) | P.eval x = true}| ≤
       (#A : ℝ) * ((W : ℝ) - #A) * permConst W * lam := by
+  have : Nonempty V := T.nonempty_seed
   have h := inw_fools_permutation_robp hW hlam0 hlam_le isBalancedBit_id T hT P hP 0 (by simp)
     (fun u => if u = P.start then 1 else 0) (fun _ => by split_ifs <;> norm_num) (by simp)
-  have hslice (y : BitString (2 ^ r)) : sliceBits y 0 (2 ^ r) = y := by
-    funext i; simp only [sliceBits, zero_add, i.isLt, ↓reduceDIte]
   have hsum (f : Fin W → ℝ) :
       ∑ u : Fin W, (if u = P.start then (1 : ℝ) else 0) * f u = f P.start := by
     rw [Finset.sum_eq_single P.start]
     · simp
-    · intro u _ hu; simp [hu]
-    · intro hp; exact absurd (mem_univ _) hp
+    · intro u _ hu
+      simp [hu]
+    · intro hp
+      exact absurd (mem_univ _) hp
   dsimp only at h ⊢
-  simp_rw [hsum, hslice, projBlocks_id, Regular.detRun_stepAt_eq_finalState] at h
+  simp_rw [hsum, sliceBits_zero_self, projBlocks_id, Regular.detRun_stepAt_eq_finalState] at h
   rw [← Fintype.expect_boole, ← Fintype.expect_boole]
   exact h
 
