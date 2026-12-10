@@ -809,6 +809,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.
 public import CslibFrontier.Foundations.Quantum.DetectabilityLemma
 public import CslibFrontier.Computability.PCP.Approximation.ThreeXOR
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationNonUniform.Collapse
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointnessUpper
 public import CslibFrontier.Crypto.Computational.Kilian.Extraction
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SupportBound
@@ -13119,6 +13120,7 @@ public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Progra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 public import CslibFrontier.MachineLearning.Replicable.Rounding
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.LogCurve
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationNonUniform.ExpClass
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial
 public import CslibFrontier.Languages.Probabilistic.Vector.Perm
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Stage
@@ -13624,6 +13626,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 public import CslibFrontier.Foundations.Probability.Multilinear.InvarianceLevy
 public import CslibFrontier.DataStructure.ApproximateMembership.Spec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SplitPairProg
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationNonUniform.Bridge
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.TimeInSpace
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
 public import CslibFrontier.Computability.Circuit.Pointwise
