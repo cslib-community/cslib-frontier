@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.StopBitEncoding
 
 /-!
 # Tests for Deterministic Prefix-Free Encodings
@@ -34,6 +35,15 @@ example :
     stopBitEncode [blk01, blk10] =
       [Fin.snoc (α := fun _ => Bool) blk01 false, Fin.snoc (α := fun _ => Bool) blk10 true] ∧
     ¬ (stopBitEncode [blk01] <+: stopBitEncode [blk01, blk10]) := by
+  decide
+
+/-- A two-block payload gets stop bits `false` and `true`. The word domain rejects an incomplete
+block and the empty payload. -/
+example :
+    let valid := nonemptyBlockWordValid id (fun _ => 2) 2
+    valid [false, true, true, false] = true ∧
+      stopBitEncodeWord 2 [false, true, true, false] = [false, true, false, true, false, true] ∧
+      valid [false, true, true] = false ∧ valid [] = false := by
   decide
 
 /-- Counterexample: `stopBitEncode` on unrestricted `List (BitString n)` fails
