@@ -7,7 +7,6 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 
 /-!
@@ -55,6 +54,41 @@ theorem BufRt.other_memRep {α : Type} {rt₂ : BufRt} {tr₂ : BufTrie} {R W : 
     rt₂.MemRep tr₂ ((Memory.spec 0).clientState s p).mem :=
   hrep.congr hw fun _ ha => hrw.mem_eq_of_not_mem (Set.disjoint_right.mp hdisj ha)
 
+private theorem trieOffsets (c U V w n_max : ℕ) :
+    32 ≤ offTrieChild0 c U V w n_max ∧
+    offTrieChild1 c U V w n_max =
+      offTrieChild0 c U V w n_max +
+        BitPackedArray.packedWords (trieChildEntriesWhp c n_max)
+          (SuccinctBucket.globalPtrBits n_max) w ∧
+    offTrieMeta0 c U V w n_max =
+      offTrieChild1 c U V w n_max +
+        BitPackedArray.packedWords (trieChildEntriesWhp c n_max)
+          (SuccinctBucket.globalPtrBits n_max) w ∧
+    offTrieMeta1 c U V w n_max =
+      offTrieMeta0 c U V w n_max +
+        BitPackedArray.packedWords (6 * maxTrieNodesWhp c n_max)
+          (SuccinctBucket.globalPtrBits n_max) w ∧
+    offTrieItems0 c U V w n_max =
+      offTrieMeta1 c U V w n_max +
+        BitPackedArray.packedWords (6 * maxTrieNodesWhp c n_max)
+          (SuccinctBucket.globalPtrBits n_max) w ∧
+    offTrieItems1 c U V w n_max =
+      offTrieItems0 c U V w n_max +
+        BitPackedArray.packedWords (6 * qEpochWhp n_max + 6)
+          (SuccinctBucket.globalPtrBits n_max) w ∧
+    offTrieItems1 c U V w n_max +
+        BitPackedArray.packedWords (6 * qEpochWhp n_max + 6)
+          (SuccinctBucket.globalPtrBits n_max) w =
+      largeSpaceWhp c U V w n_max := by
+  obtain ⟨h0, _, _, _, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
+    h16, h17, h18, h19, h20, h21⟩ := largeOffsetChain c U V w n_max
+  refine ⟨?_, h16, h17, h18, h19, h20, h21⟩
+  have hle : offHashBkt ≤ offTrieChild0 c U V w n_max := by
+    rw [h15, h14, h13, h12, h11, h10, h9, h8, h7, h6, h5, h4, h3, h2, h1]
+    simp only [Nat.add_assoc]
+    exact Nat.le_add_right _ _
+  exact h0 ▸ hle
+
 /-- `BufEpFrame` preserves every word before `offTrieChild0` (except `hdrNA(ep)` and `hdrIA(ep)`)
 and every word at or above `base + largeSpaceWhp`. -/
 theorem BufEpFrame.mem_outside {base c U V w n_max ep a : ℕ} {m₁ m₂ : ℕ → ℕ}
@@ -64,27 +98,23 @@ theorem BufEpFrame.mem_outside {base c U V w n_max ep a : ℕ} {m₁ m₂ : ℕ 
             a ≠ base + (mkBufRt c U V w n_max base ep).hdrIA) ∨
           base + largeSpaceWhp c U V w n_max ≤ a) :
     m₂ a = m₁ a := by
-  have hch := largeOffsetChain c U V w n_max
+  obtain ⟨h32, hc1, hm0, hm1, hi0, hi1, htot⟩ := trieOffsets c U V w n_max
   rcases hep with rfl | rfl <;>
-    (dsimp only [mkBufRt, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc,
-       hdrBuf1ItemAlloc] at ha ⊢
-     simp only [↓reduceIte, Nat.one_ne_zero] at ha ⊢
-     exact hf.1 a
-       (by
-         dsimp [mkBufRt, hdrBuf0NodeAlloc, hdrBuf1NodeAlloc]
-         omega)
-       (by
-         dsimp [mkBufRt, hdrBuf0ItemAlloc, hdrBuf1ItemAlloc]
-         omega)
-       (by
-         dsimp [mkBufRt]
-         omega)
-       (by
-         dsimp [mkBufRt]
-         omega)
-       (by
-         dsimp [mkBufRt]
-         omega))
+    (have h1 := hf.1 a
+     dsimp only [BufEpFrame, mkBufRt, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc,
+       hdrBuf1ItemAlloc] at ha h1
+     simp only [↓reduceIte, Nat.one_ne_zero] at ha h1
+     generalize offTrieChild0 c U V w n_max = c0, offTrieChild1 c U V w n_max = c1,
+       offTrieMeta0 c U V w n_max = m0, offTrieMeta1 c U V w n_max = m1,
+       offTrieItems0 c U V w n_max = i0, offTrieItems1 c U V w n_max = i1,
+       largeSpaceWhp c U V w n_max = tot,
+       BitPackedArray.packedWords (trieChildEntriesWhp c n_max)
+         (SuccinctBucket.globalPtrBits n_max) w = wc,
+       BitPackedArray.packedWords (6 * maxTrieNodesWhp c n_max)
+         (SuccinctBucket.globalPtrBits n_max) w = wm,
+       BitPackedArray.packedWords (6 * qEpochWhp n_max + 6)
+         (SuccinctBucket.globalPtrBits n_max) w = wi at *
+     exact h1 (by omega) (by omega) (by omega) (by omega) (by omega))
 
 /-- `BufEpFrame` on `ep` preserves `BufTrieMemRep` on the opposite buffer `1 - ep`. -/
 theorem BufEpFrame.other_bufTrieMemRep {base c U V w n_max ep : ℕ} {tr : BufTrie}
@@ -92,32 +122,30 @@ theorem BufEpFrame.other_bufTrieMemRep {base c U V w n_max ep : ℕ} {tr : BufTr
     (hf : BufEpFrame base c U V w n_max ep m₁ m₂)
     (hrep : BufTrieMemRep base c U V w n_max (1 - ep) tr m₁) :
     BufTrieMemRep base c U V w n_max (1 - ep) tr m₂ := by
-  have hch := largeOffsetChain c U V w n_max
-  dsimp only [trieChildEntriesWhp] at hch
+  obtain ⟨h32, hc1, hm0, hm1, hi0, hi1, _⟩ := trieOffsets c U V w n_max
   refine mkBufRt_memRep_iff.mpr ((mkBufRt_memRep_iff.mp hrep).congr hw fun a ha => ?_)
   unfold BufRt.ownedSet BufRt.hdrSet BufRt.childSet BufRt.metaSet BufRt.itemsSet BufRt.seg at ha
   simp only [Set.mem_union, Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico] at ha
-  rcases hep with rfl | rfl
-  · simp only [Nat.sub_zero] at ha
-    dsimp only [mkBufRt, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries,
-      hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc,
-      trieChildEntriesWhp] at ha
-    simp only [Nat.one_ne_zero, ↓reduceIte] at ha
-    refine hf.1 a ?_ ?_ ?_ ?_ ?_ <;>
-      (dsimp only [mkBufRt, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc,
-         trieChildEntriesWhp]
-       simp only [↓reduceIte]
-       omega)
-  · simp only [Nat.sub_self] at ha
-    dsimp only [mkBufRt, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries,
-      hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc,
-      trieChildEntriesWhp] at ha
-    simp only [↓reduceIte] at ha
-    refine hf.1 a ?_ ?_ ?_ ?_ ?_ <;>
-      (dsimp only [mkBufRt, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc,
-         trieChildEntriesWhp]
-       simp only [Nat.one_ne_zero, ↓reduceIte]
-       omega)
+  have h1 := hf.1 a
+  rcases hep with rfl | rfl <;>
+    (simp only [Nat.sub_zero, Nat.sub_self] at ha
+     dsimp only [BufEpFrame, mkBufRt, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries,
+       hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc] at ha h1
+     simp only [↓reduceIte, Nat.one_ne_zero] at ha h1
+     change (((_ ∨ _) ∨
+       (base + _ ≤ a ∧
+         a < base + _ + BitPackedArray.packedWords (trieChildEntriesWhp c n_max) _ _)) ∨
+       _) ∨ _ at ha
+     generalize offTrieChild0 c U V w n_max = c0, offTrieChild1 c U V w n_max = c1,
+       offTrieMeta0 c U V w n_max = m0, offTrieMeta1 c U V w n_max = m1,
+       offTrieItems0 c U V w n_max = i0, offTrieItems1 c U V w n_max = i1,
+       BitPackedArray.packedWords (trieChildEntriesWhp c n_max)
+         (SuccinctBucket.globalPtrBits n_max) w = wc,
+       BitPackedArray.packedWords (6 * maxTrieNodesWhp c n_max)
+         (SuccinctBucket.globalPtrBits n_max) w = wm,
+       BitPackedArray.packedWords (6 * qEpochWhp n_max + 6)
+         (SuccinctBucket.globalPtrBits n_max) w = wi at *
+     exact h1 (by omega) (by omega) (by omega) (by omega) (by omega))
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

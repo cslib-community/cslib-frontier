@@ -7,18 +7,17 @@ Authors: Johannes Bausch
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.AC0
-public import CslibFrontier.Computability.Circuit.Boolean.Hastad
 public import CslibFrontier.Computability.Circuit.Quantum.PoorMansCat
-public import CslibFrontier.Computability.DecisionTree.Prune
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Pi
+import CslibFrontier.Computability.DecisionTree.Prune
 import CslibFrontier.Foundations.Data.BitString.Parity.Weight
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Foundations.Data.Nat.Div
@@ -487,6 +486,16 @@ private theorem card_filter_depth_restrict_leaf {m B k : ℕ} (hk : 1 ≤ k) (b 
     simp only [DecisionTree.restrict, DecisionTree.depth_leaf]; omega]
   exact Finset.card_empty
 
+private theorem coeff_depth_one_le (B d : ℕ) (hB : 2 ≤ B) (hd : 1 ≤ d) :
+    2 * B + (B - 1) * (d - 1) + (B - 1) * (d - 1) ≤ 2 * B * d := by
+  have h1 : B = (B - 1) + 1 := by omega
+  have h2 : d = (d - 1) + 1 := by omega
+  set b' := B - 1
+  set d' := d - 1
+  rw [h1, h2]
+  have : 2 * (b' + 1) * (d' + 1) = 2 * (b' + 1) + b' * d' + b' * d' + 2 * d' := by ring
+  omega
+
 /-- Depth-`≥ 1` collapse bound for read-once decision trees under `stageTwoAssign B`:
 at most a `t.depth / B` fraction of `u : Fin m → Fin (2 * B)` leave `t.restrict` non-constant. -/
 private theorem card_filter_depth_restrict_ge_one_le_of_readOnce {m B : ℕ} (hB : 2 ≤ B)
@@ -580,10 +589,7 @@ private theorem card_filter_depth_restrict_ge_one_le_of_readOnce {m B : ℕ} (hB
           (B - 1) * ((d - 1) * (2 * B) ^ m) +
           (B - 1) * ((d - 1) * (2 * B) ^ m) := by gcongr
       _ ≤ 2 * B * (d * (2 * B) ^ m) := by
-          have hcoeff : 2 * B + (B - 1) * (d - 1) + (B - 1) * (d - 1) ≤ 2 * B * d := by
-            have h1 : B = (B - 1) + 1 := by omega
-            have h2 : d = (d - 1) + 1 := by omega
-            nlinarith
+          have hcoeff := coeff_depth_one_le B d hB (by omega)
           calc B * (2 * (2 * B) ^ m) + (B - 1) * ((d - 1) * (2 * B) ^ m) +
                 (B - 1) * ((d - 1) * (2 * B) ^ m)
               = (2 * B + (B - 1) * (d - 1) + (B - 1) * (d - 1)) * (2 * B) ^ m := by ring
@@ -600,7 +606,10 @@ private theorem coeff_depth_two_le (B d : ℕ) (hB : 2 ≤ B) (hd : 2 ≤ d) :
   set b' := B - 1
   set d' := d - 2
   rw [h1, h3, h2]
-  nlinarith
+  have : 2 * (b' + 1) * ((d' + 2) * (d' + 1)) =
+      2 * (b' + 1) * (d' + 1) + 2 * (b' + 1) * (d' + 1) +
+        b' * ((d' + 1) * d') + b' * ((d' + 1) * d') + 2 * ((d' + 1) * d') := by ring
+  omega
 
 /-- Depth-`≥ 2` collapse bound for read-once decision trees under `stageTwoAssign B`:
 at most a `t.depth * (t.depth - 1) / B ^ 2` fraction of `u : Fin m → Fin (2 * B)` leave
@@ -861,14 +870,21 @@ private theorem card_filter_stageTwoFreeCount_le {m B : ℕ} (hB : 2 ≤ B) :
           refine Finset.sum_le_sum fun u hu => ?_
           have hle : 2 * B * stageTwoFreeCount B u ≤ m := (Finset.mem_filter.1 hu).2
           have hleZ : 2 * (B : ℤ) * (stageTwoFreeCount B u : ℤ) ≤ (m : ℤ) := by exact_mod_cast hle
-          nlinarith
+          have hsub : (m : ℤ) ≤ 2 * ((m : ℤ) - (B : ℤ) * (stageTwoFreeCount B u : ℤ)) := by linarith
+          have hmul := mul_le_mul hsub hsub (Nat.cast_nonneg m) (by linarith)
+          linarith [sq (m : ℤ),
+            show 4 * ((B : ℤ) * (stageTwoFreeCount B u : ℤ) - (m : ℤ)) ^ 2 =
+              (2 * ((m : ℤ) - (B : ℤ) * (stageTwoFreeCount B u : ℤ))) *
+              (2 * ((m : ℤ) - (B : ℤ) * (stageTwoFreeCount B u : ℤ))) by ring]
       _ ≤ ∑ u : Fin m → Fin (2 * B), 4 * ((B : ℤ) * (stageTwoFreeCount B u : ℤ) - (m : ℤ)) ^ 2 :=
           Finset.sum_le_univ_sum_of_nonneg fun u => by positivity
       _ = 4 * ((m : ℤ) * ((B : ℤ) - 1) * (2 * (B : ℤ)) ^ m) := by
           rw [← Finset.mul_sum, hvar]
       _ ≤ 4 * (m : ℤ) * (B : ℤ) * (2 * (B : ℤ)) ^ m := by
           have : (0 : ℤ) ≤ (m : ℤ) * (2 * (B : ℤ)) ^ m := by positivity
-          nlinarith
+          linarith [show 4 * (m : ℤ) * (B : ℤ) * (2 * (B : ℤ)) ^ m -
+            4 * ((m : ℤ) * ((B : ℤ) - 1) * (2 * (B : ℤ)) ^ m) =
+            4 * ((m : ℤ) * (2 * (B : ℤ)) ^ m) by ring]
   have hchebNat : m * (m * S.card) ≤ m * (4 * B * (2 * B) ^ m) := by
     have hZ : ((m * (m * S.card) : ℕ) : ℤ) ≤ ((m * (4 * B * (2 * B) ^ m) : ℕ) : ℤ) := by
       push_cast
@@ -1528,7 +1544,7 @@ private theorem stageTwo_shallow_subcube_bound {m₁ n s B K : ℕ}
         parity n (f w) = decide (((BitString.weight w + W₁) / 2) % 2 = 1)).card : ℝ) /
       (2 ^ (m₁ - 1) : ℝ) ≤
       1 / 2 + (Real.sqrt 2)⁻¹ ^ K + (n * s ^ 2 : ℝ) / (B : ℝ) ^ 2 + 4 * (B : ℝ) / (m₁ : ℝ) := by
-  have hm₁ : 1 ≤ m₁ := by nlinarith
+  have hm₁ : 1 ≤ m₁ := (Nat.mul_pos (by omega) hK).trans_le hBK
   choose t ht hd using htrees
   let tp : Fin n → DecisionTree (Fin m₁) Bool := fun j => (t j).prune PartialAssignment.empty
   set P : BitString m₁ → Prop :=
@@ -1671,7 +1687,8 @@ private theorem stageTwo_shallow_subcube_bound {m₁ n s B K : ℕ}
     have hnotFree : ¬ 2 * B * stageTwoFreeCount B u ≤ m₁ := by
       intro hle
       exact hu (Finset.mem_union_left _ (Finset.mem_filter.2 ⟨Finset.mem_univ _, hle⟩))
-    have hK_le : K ≤ stageTwoFreeCount B u := by nlinarith
+    have hK_le : K ≤ stageTwoFreeCount B u :=
+      Nat.le_of_mul_le_mul_left (hBK.trans (Nat.le_of_not_le hnotFree)) (by omega)
     have hkpos : 1 ≤ stageTwoFreeCount B u := by omega
     have hne0 : stageTwoFreeCount B u ≠ 0 := by omega
     have hdep (j : Fin n) : ((tp j).restrict (stageTwoAssign B u)).depth ≤ 1 := by
@@ -1998,9 +2015,8 @@ theorem parityHalving_ac0_avg_win_le {n s B K : ℕ}
         4 * (B : ℝ) / ((I.card / (16 * s + 1) ^ (C.depth + 1) : ℕ) : ℝ) := by
   let e : Fin I.card ≃ I := (Fintype.equivFinOfCardEq (Fintype.card_coe I)).symm
   let C' := restrictUnboundedCircuitToSubset I e C
-  have hI1 : 1 ≤ I.card := by
-    have : 1 ≤ (16 * s + 1) ^ (C.depth + 1) := Nat.one_le_pow _ _ (by omega)
-    nlinarith
+  have hI1 : 1 ≤ I.card :=
+    (Nat.mul_pos (by omega) (Nat.pow_pos (by omega))).trans_le hm
   have hd : C'.depth ≤ C.depth + 1 := depth_restrictUnboundedCircuitToSubset_le I e C
   have hsize : C'.size = C.size + 1 := size_restrictUnboundedCircuitToSubset I e C
   have hm' : s * (16 * s + 1) ^ C'.depth ≤ I.card :=
@@ -2020,7 +2036,8 @@ theorem parityHalving_ac0_avg_win_le {n s B K : ℕ}
   rw [heval_eq]
   refine hmain.trans ?_
   rw [hsize]
-  have hpos_div : 0 < I.card / (16 * s + 1) ^ (C.depth + 1) := by nlinarith
+  have hpos_div : 0 < I.card / (16 * s + 1) ^ (C.depth + 1) :=
+    (Nat.mul_pos (by omega) hK).trans_le hBK
   have hdiv_inv : 4 * (B : ℝ) / ((I.card / (16 * s + 1) ^ C'.depth : ℕ) : ℝ) ≤
       4 * (B : ℝ) / ((I.card / (16 * s + 1) ^ (C.depth + 1) : ℕ) : ℝ) := by
     gcongr
@@ -2059,7 +2076,8 @@ theorem parityHalving_randomized_ac0_avg_win_le {Ω : Type*} [Fintype Ω] {n m d
     have hsz : (((C ω).size + 1 : ℕ) : ℝ) / (2 : ℝ) ^ s ≤ ((S + 1 : ℕ) : ℝ) / (2 : ℝ) ^ s := by
       gcongr
       exact hsize ω
-    have hpos_div : 0 < m / (16 * s + 1) ^ (d + 1) := by nlinarith
+    have hpos_div : 0 < m / (16 * s + 1) ^ (d + 1) :=
+      (Nat.mul_pos (by omega) hK).trans_le hBK
     have hdiv_inv : 4 * (B : ℝ) / (((I ω).card / (16 * s + 1) ^ ((C ω).depth + 1) : ℕ) : ℝ) ≤
         4 * (B : ℝ) / ((m / (16 * s + 1) ^ (d + 1) : ℕ) : ℝ) := by
       gcongr
@@ -2097,12 +2115,16 @@ private theorem exists_nat_two_pow_inv_lt {ε : ℝ} (hε : 0 < ε) :
 
 private theorem asymp_exp_le (C₀ r M t : ℕ) (ht : C₀ + r + M + 4 ≤ t) :
     C₀ + 1 + (t + 1) * r + M ≤ t ^ 2 + 2 := by
-  nlinarith
+  have htr : t * (r + 1) ≤ t * t := Nat.mul_le_mul_left t (by omega)
+  rw [Nat.mul_add, Nat.mul_one] at htr
+  rw [Nat.add_mul, Nat.one_mul, sq]
+  omega
 
 private theorem asymp_s_le_two_sq (t u : ℕ) (ht : t ≤ 4 * u + 3) :
     t ^ 2 + 2 ≤ 2 * (4 * u + 3) ^ 2 := by
   have h1 : t ^ 2 ≤ (4 * u + 3) ^ 2 := Nat.pow_le_pow_left ht 2
-  have h2 : 2 ≤ (4 * u + 3) ^ 2 := by nlinarith
+  have h2 : 2 ≤ (4 * u + 3) ^ 2 :=
+    Nat.le_trans (by decide : 2 ≤ 3 ^ 2) (Nat.pow_le_pow_left (by omega) 2)
   omega
 
 /-- **Asymptotic `AC⁰` / `RAC⁰` / 2-round `AC⁰` ceiling for Parity Halving**: for any constant
