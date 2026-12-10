@@ -19,15 +19,15 @@ family of singletons on `Fin 36`.
 
 namespace CslibFrontierTests.RealWPluckSpreadLemma
 
-open Cslib.Circuits.Monotone.RealWPluck
+open Cslib.Circuits.Monotone.RealWPluck Cslib.Combinatorics.BernoulliSubset
 
 /-- Concrete non-trivial instantiation of `lemma0_spread_half` (`> 1 / 2`) and `lemma0_spread_eps`
 (`> 3 / 4` at `ε = 1 / 4`) on the 36-spread family of all singletons in `Fin 36` at `p = 1 / 2`. -/
 example :
     let H : Finset (Finset (Fin 36)) :=
       Finset.univ.image (fun i : Fin 36 => ({i} : Finset (Fin 36)))
-    (1 : ℝ) / 2 < bernoulliProb (1 / 2 : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) ∧
-      (3 : ℝ) / 4 < bernoulliProb (1 / 2 : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
+    (1 : ℝ) / 2 < bernProb Finset.univ (1 / 2 : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) ∧
+      (3 : ℝ) / 4 < bernProb Finset.univ (1 / 2 : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
   intro H
   have hsp : IsSpread (36 : ℝ) 1 H := by
     have hHcard : H.card = 36 := by

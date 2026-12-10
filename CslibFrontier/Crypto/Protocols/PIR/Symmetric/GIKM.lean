@@ -20,6 +20,6 @@ Umbrella module re-exporting the GIKM multi-server information-theoretic SPIR de
   impossibility without shared server randomness, zero-sum masking compiler for linear PIR, and
   semi-honest two-server, subcube, and Shamir SPIR instances.
 * `CslibFrontier.Crypto.Protocols.PIR.Symmetric.GIKM.Malicious`: multi-party conditional disclosure
-  of secrets (CDS), truth-table CDS, the PIR + CDS malicious-user SPIR compiler, and malicious-user
-  two-server and Shamir SPIR instances.
+  of secrets (CDS), truth-table CDS, the PIR + CDS malicious-user SPIR compiler, and truth-table
+  malicious-user two-server and Shamir SPIR instances.
 -/

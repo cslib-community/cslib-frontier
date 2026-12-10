@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.WordRAM.ListOutput
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Algorithms.WordRAM.Yates
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
@@ -24,15 +25,10 @@ import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.DataStructure.StateTransition
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -294,74 +290,43 @@ private theorem orthogonal_pair_iff (b : Bool) (s : WildcardSym) :
       (match s with | .zero => b = false | .one => b = true | .star => True) := by
   cases b <;> cases s <;> decide
 
-/-- **Pointwise exactness of the `2d`-coordinate embedding.** Whenever `u.length ≤ d`, the embedded
-vectors `pmEmbedPoint d x` and `pmEmbedQuery d u` are orthogonal iff `MatchesWildcard x u`. -/
-theorem orthogonal_pmEmbed_iff {d : ℕ} {x : List Bool} {u : List WildcardSym}
-    (hu : u.length ≤ d) :
-    OV.Orthogonal (pmEmbedPoint d x) (pmEmbedQuery d u) ↔ MatchesWildcard x u := by
-  induction d generalizing u with
+private theorem orthogonal_pmEmbed_iff_lt (d : ℕ) (x : List Bool) (u : List WildcardSym) :
+    OV.Orthogonal (pmEmbedPoint d x) (pmEmbedQuery d u) ↔
+      ∀ i < d, match u.getD i .star with
+        | .zero => x.getD i false = false
+        | .one => x.getD i false = true
+        | .star => True := by
+  induction d with
   | zero =>
-    have hu0 : u.length = 0 := Nat.eq_zero_of_le_zero hu
-    simp [pmEmbedPoint, pmEmbedQuery, MatchesWildcard, OV.Orthogonal, hu0]
+    simp [pmEmbedPoint, pmEmbedQuery, OV.Orthogonal]
   | succ d ih =>
     have hp : pmEmbedPoint (d + 1) x = pmEmbedPoint d x ++ [!x.getD d false, x.getD d false] := by
       simp [pmEmbedPoint, List.range_succ]
     have hq : pmEmbedQuery (d + 1) u = pmEmbedQuery d u ++
         (match u.getD d .star with
           | .zero => [false, true] | .one => [true, false] | .star => [false, false]) := by
-      unfold pmEmbedQuery
-      rw [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
-        List.append_nil]
+      simp only [pmEmbedQuery, List.range_succ, List.flatMap_append, List.flatMap_cons,
+        List.flatMap_nil, List.append_nil]
       rfl
     rw [hp, hq, orthogonal_append_iff
-      ((length_pmEmbedPoint d x).trans (length_pmEmbedQuery d u).symm), orthogonal_pair_iff]
-    rcases lt_or_ge d u.length with hlt | hge
-    · have hm : MatchesWildcard x u ↔
-          (∀ i < d, match u.getD i .star with
-            | .zero => x.getD i false = false
-            | .one => x.getD i false = true
-            | .star => True) ∧
-          (match u.getD d .star with
-            | .zero => x.getD d false = false
-            | .one => x.getD d false = true
-            | .star => True) := by
-        unfold MatchesWildcard
-        constructor
-        · intro h
-          exact ⟨fun i hi => h i (lt_trans hi hlt), h d hlt⟩
-        · rintro ⟨hpre, hd_eq⟩ i hi
-          rcases lt_trichotomy i d with hid | rfl | hdi
-          · exact hpre i hid
-          · exact hd_eq
-          · omega
-      have ih' : OV.Orthogonal (pmEmbedPoint d x) (pmEmbedQuery d u) ↔
-          ∀ i < d, match u.getD i .star with
-            | .zero => x.getD i false = false
-            | .one => x.getD i false = true
-            | .star => True := by
-        have htake_len : (u.take d).length ≤ d := List.length_take_le d u
-        have hq_eq : pmEmbedQuery d u = pmEmbedQuery d (u.take d) := by
-          unfold pmEmbedQuery
-          refine List.flatMap_congr fun k hk => ?_
-          have hk' : k < d := List.mem_range.mp hk
-          have hget : (u.take d).getD k .star = u.getD k .star := by
-            rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-              List.getElem?_take_of_lt hk']
-          rw [hget]
-        rw [hq_eq, ih htake_len]
-        unfold MatchesWildcard
-        have hlen_eq : (u.take d).length = d := List.length_take_of_le hlt.le
-        rw [hlen_eq]
-        refine forall₂_congr fun i hi => ?_
-        have hget : (u.take d).getD i .star = u.getD i .star := by
-          rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hi]
-        rw [hget]
-        rfl
-      rw [hm, ih']
-    · have hget_star : u.getD d .star = .star := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hge]; rfl
-      rw [hget_star, and_true]
-      exact ih hge
+      ((length_pmEmbedPoint d x).trans (length_pmEmbedQuery d u).symm), orthogonal_pair_iff, ih]
+    exact ⟨fun ⟨hpre, hd⟩ i hi => by
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hi with h | rfl
+        · exact hpre i h
+        · exact hd,
+      fun h => ⟨fun i hi => h i (Nat.lt_succ_of_lt hi), h d (Nat.lt_succ_self d)⟩⟩
+
+/-- **Pointwise exactness of the `2d`-coordinate embedding.** Whenever `u.length ≤ d`, the embedded
+vectors `pmEmbedPoint d x` and `pmEmbedQuery d u` are orthogonal iff `MatchesWildcard x u`. -/
+theorem orthogonal_pmEmbed_iff {d : ℕ} {x : List Bool} {u : List WildcardSym}
+    (hu : u.length ≤ d) :
+    OV.Orthogonal (pmEmbedPoint d x) (pmEmbedQuery d u) ↔ MatchesWildcard x u := by
+  rw [orthogonal_pmEmbed_iff_lt]
+  refine ⟨fun h i hi => h i (lt_of_lt_of_le hi hu), fun h i _ => ?_⟩
+  rcases lt_or_ge i u.length with hi | hi
+  · exact h i hi
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hi]
+    trivial
 
 /-- **Exactness of `pmToOV` for per-query counting (`#PartialMatch = #OV ∘ pmToOV`).** -/
 theorem sharpPartialMatch_eq_sharpOV_pmToOV (I : PartialMatchInstance) :
@@ -424,22 +389,31 @@ private theorem length_encList_encWildcardSym (u : List WildcardSym) :
     (encList encWildcardSym u).length = 5 * u.length := by
   induction u with
   | nil => rfl
-  | cons s t ih => enc_len [length_encWildcardSym, ih]
+  | cons s t ih =>
+    simp only [encList_cons, List.length_append, List.length_cons, length_delimit,
+      length_encWildcardSym, ih]
+    omega
 
 private theorem computableInPolyTime_pmEmbedPoint :
     ComputableInPolyTime (fun p : ℕ × List Bool => pmEmbedPoint p.1 p.2)
       (encProd encUnary encBits) encBits :=
-  ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
+  ComputableInPolyTime.flatMapToBitsWithInput
+    (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst _ _))
+    ((ComputableInPolyTime.of_finite (fun b : Bool => [!b, b])).comp
+      (ComputableInPolyTime.bitsGetDWithInput
+        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
+        (ComputableInPolyTime.snd _ _) false))
 
 private theorem computableInPolyTime_pmEmbedQuery :
     ComputableInPolyTime (fun p : ℕ × List WildcardSym => pmEmbedQuery p.1 p.2)
-      (encProd encUnary (encList encWildcardSym)) encBits := by
-  let symCode : WildcardSym → List Bool := fun
-    | .zero => [false, true]
-    | .one => [true, false]
-    | .star => [false, false]
-  exact ComputableInPolyTime.flatMapToBitsWithInput (by polytime)
-    ((ComputableInPolyTime.of_finite symCode).comp (by polytime))
+      (encProd encUnary (encList encWildcardSym)) encBits :=
+  ComputableInPolyTime.flatMapToBitsWithInput
+    (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst _ _))
+    ((ComputableInPolyTime.of_finite fun s : WildcardSym => match s with
+      | .zero => [false, true] | .one => [true, false] | .star => [false, false]).comp
+      (ComputableInPolyTime.listGetDWithInput
+        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
+        (ComputableInPolyTime.snd _ _) .star))
 
 /-- Streaming `MultiTapeTM` computation of `pmDataDim I` in unary. -/
 private theorem exists_computableInO_pmDataDim :
@@ -458,8 +432,10 @@ private theorem exists_computableInO_pmDataDim :
           ((encProd encUnary encUnary
             (listMax List.length I.db, listMax List.length I.queries)).length + 1) ^ D₃) := by
   have hnext_db : ComputableInPolyTime (fun p : ℕ × List Bool => max p.1 p.2.length)
-      (encProd encUnary encBits) encUnary := by
-    polytime
+      (encProd encUnary encBits) encUnary :=
+    ComputableInPolyTime.unary_max.comp
+      (.prod (ComputableInPolyTime.fst _ _)
+        (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd _ _)))
   obtain ⟨D₁, hmax_db₀⟩ := ComputableInO.streamFold_pair_final
     (encA := encBits) (encS := encUnary) (encOut := encUnary)
     hnext_db (ComputableInPolyTime.of_eq (f := _root_.id) fun _ => rfl)
@@ -468,14 +444,8 @@ private theorem exists_computableInO_pmDataDim :
       simp only [streamState, encUnary_apply, List.length_replicate, foldl_max_eq_max_listMax]
       have := listMax_take_le List.length p.2 j
       omega)
-    (fun p j hj => by
-      simp only [encBits_apply]
-      exact (le_listMax (f := List.length) (List.getElem_mem hj)).trans (Nat.le_add_left _ _))
-  have hdb_in : ComputableInO (fun I : PartialMatchInstance => (0, I.db))
-      encPartialMatchInstance (encProd encUnary (encList encBits))
-      (fun I => (encPartialMatchInstance I).length + (encPartialMatchInstance I).length)
-      (fun I => 0 + (encPartialMatchInstance I).length) :=
-    (ComputableInO.constZero 0).prod encPartialMatchInstance_db_inO
+    (fun p j hj =>
+      (le_listMax (f := List.length) (List.getElem_mem hj)).trans (Nat.le_add_left _ _))
   have hpow_db (I : PartialMatchInstance) :
       (0 + listMax List.length I.db + 1) ^ D₁ ≤ (pmDataDim I + 1) ^ D₁ :=
     Nat.pow_le_pow_left
@@ -485,17 +455,19 @@ private theorem exists_computableInO_pmDataDim :
       (fun I => 2 * (encPartialMatchInstance I).length +
         (I.db.length + 1) * (pmDataDim I + 1) ^ D₁)
       (fun I => (encPartialMatchInstance I).length + (pmDataDim I + 1) ^ D₁) := by
-    refine ((hmax_db₀.comp hdb_in).of_enc_eq fun I => ?_).mono 1 (fun I => ?_) (fun I => ?_)
-    · simp [Function.comp_apply, foldl_max_eq_max_listMax]
-    · dsimp only [Function.comp_apply]
-      have hm := Nat.mul_le_mul_left (I.db.length + 1) (hpow_db I)
-      omega
-    · dsimp only [Function.comp_apply]
-      have := hpow_db I
-      omega
+    refine ((hmax_db₀.comp ((ComputableInO.constZero 0).prod
+        encPartialMatchInstance_db_inO)).of_enc_eq
+      fun I => by simp [Function.comp_apply, foldl_max_eq_max_listMax]).mono 1
+      (fun I => by
+        dsimp only [Function.comp_apply]
+        have := Nat.mul_le_mul_left (I.db.length + 1) (hpow_db I)
+        omega)
+      (fun I => by dsimp only [Function.comp_apply]; have := hpow_db I; omega)
   have hnext_q : ComputableInPolyTime (fun p : ℕ × List WildcardSym => max p.1 p.2.length)
-      (encProd encUnary (encList encWildcardSym)) encUnary := by
-    polytime
+      (encProd encUnary (encList encWildcardSym)) encUnary :=
+    ComputableInPolyTime.unary_max.comp
+      (.prod (ComputableInPolyTime.fst _ _)
+        ((ComputableInPolyTime.length_list encWildcardSym).comp (ComputableInPolyTime.snd _ _)))
   obtain ⟨D₂, hmax_q₀⟩ := ComputableInO.streamFold_pair_final
     (encA := encList encWildcardSym) (encS := encUnary) (encOut := encUnary)
     hnext_q (ComputableInPolyTime.of_eq (f := _root_.id) fun _ => rfl)
@@ -508,29 +480,23 @@ private theorem exists_computableInO_pmDataDim :
       rw [length_encList_encWildcardSym]
       have := le_listMax (f := List.length) (List.getElem_mem hj)
       omega)
-  have hq_in : ComputableInO (fun I : PartialMatchInstance => (0, I.queries))
-      encPartialMatchInstance (encProd encUnary encWildcardQueries)
-      (fun I => (encPartialMatchInstance I).length + (encPartialMatchInstance I).length)
-      (fun I => 0 + (encPartialMatchInstance I).length) :=
-    (ComputableInO.constZero 0).prod encPartialMatchInstance_queries_inO
   have hpow_q (I : PartialMatchInstance) :
       (0 + 5 * listMax List.length I.queries + 1) ^ D₂ ≤ 5 ^ D₂ * (pmDataDim I + 1) ^ D₂ := by
     have hle : listMax List.length I.queries ≤ pmDataDim I := le_max_right _ _
-    calc (0 + 5 * listMax List.length I.queries + 1) ^ D₂
-        ≤ (5 * (pmDataDim I + 1)) ^ D₂ := Nat.pow_le_pow_left (by omega) D₂
-      _ = 5 ^ D₂ * (pmDataDim I + 1) ^ D₂ := Nat.mul_pow _ _ _
+    exact (Nat.pow_le_pow_left (by omega) D₂).trans (Nat.mul_pow 5 _ D₂).le
   have hmax_q : ComputableInO (fun I : PartialMatchInstance => listMax List.length I.queries)
       encPartialMatchInstance encUnary
       (fun I => 2 * (encPartialMatchInstance I).length +
         5 ^ D₂ * ((I.queries.length + 1) * (pmDataDim I + 1) ^ D₂))
       (fun I => (encPartialMatchInstance I).length + 5 ^ D₂ * (pmDataDim I + 1) ^ D₂) := by
-    refine ((hmax_q₀.comp hq_in).of_enc_eq fun I => ?_).mono 1 (fun I => ?_) (fun I => ?_)
-    · simp [Function.comp_apply, foldl_max_eq_max_listMax]
-    · dsimp only [Function.comp_apply]
-      have hm := Nat.mul_le_mul_left (I.queries.length + 1) (hpow_q I)
-      linarith
-    · dsimp only [Function.comp_apply]
-      linarith [hpow_q I]
+    refine ((hmax_q₀.comp ((ComputableInO.constZero 0).prod
+        encPartialMatchInstance_queries_inO)).of_enc_eq
+      fun I => by simp [Function.comp_apply, foldl_max_eq_max_listMax]).mono 1
+      (fun I => by
+        dsimp only [Function.comp_apply]
+        have := Nat.mul_le_mul_left (I.queries.length + 1) (hpow_q I)
+        linarith)
+      (fun I => by dsimp only [Function.comp_apply]; linarith [hpow_q I])
   obtain ⟨D₃, _, hmax_deg⟩ := ComputableInPolyTime.unary_max.exists_degree
   exact ⟨D₁, D₂, D₃, hmax_deg.inO.comp (hmax_db.prod hmax_q)⟩
 
@@ -601,22 +567,15 @@ private theorem pmToOV_bound_common (D₁ D₂ D₃ D₄ D₅ : ℕ) (I : Partia
     exact hmul_pow (c := 6) (by dsimp [E]; omega) (by dsimp [N1]; omega) (by omega)
   have hd_le : pmDataDim I + 1 ≤ N1 * P :=
     (Nat.le_self_pow (by dsimp [E]; omega) _).trans (Nat.le_mul_of_pos_left P hN_ge)
-  have hdb_len : (encProd encUnary (encList encBits) (pmDataDim I, I.db)).length ≤
-      2 * (N1 * P) + L := by
+  have hpair_len {β : Type} (encB : β ↪ List Bool) (b : β) (hb : (encB b).length ≤ L) :
+      (encProd encUnary encB (pmDataDim I, b)).length ≤ 2 * (N1 * P) + L := by
     rw [length_encProd]
     simp only [encUnary_apply, List.length_replicate]
-    have := encPartialMatchInstance_db_length_le I
-    change _ ≤ 2 * (N1 * P) + (encPartialMatchInstance I).length
     linarith
-  have hq_len : (encProd encUnary encWildcardQueries (pmDataDim I, I.queries)).length ≤
-      2 * (N1 * P) + L := by
-    rw [length_encProd]
-    simp only [encUnary_apply, List.length_replicate]
-    have := encPartialMatchInstance_queries_length_le I
-    change _ ≤ 2 * (N1 * P) + (encPartialMatchInstance I).length
-    linarith
+  have hdb_len := hpair_len (encList encBits) I.db (encPartialMatchInstance_db_length_le I)
+  have hq_len := hpair_len encWildcardQueries I.queries
+    (encPartialMatchInstance_queries_length_le I)
   have hK_L : 20 * L ≤ K * L := Nat.mul_le_mul_right L (Nat.le_add_right 20 _)
-  have hK_pos : 0 ≤ 20 + 2 * 5 ^ D₂ + 2 * 4 ^ D₃ + 2 ^ D₄ + 6 ^ D₅ := Nat.zero_le _
   have hK_exp : K * (L + N1 * P + 1) =
       K * L + 20 * (N1 * P) + 2 * (5 ^ D₂ * (N1 * P)) + 2 * (4 ^ D₃ * (N1 * P)) +
         2 ^ D₄ * (N1 * P) + 6 ^ D₅ * (N1 * P) +
@@ -624,8 +583,8 @@ private theorem pmToOV_bound_common (D₁ D₂ D₃ D₄ D₅ : ℕ) (I : Partia
     dsimp [K]
     ring
   rw [hK_exp]
-  linarith only [hp1, hp2, hp3, hp4, hp5, hdb_len, hq_len, hK_L, hK_pos, Nat.zero_le L,
-    Nat.zero_le (N1 * P)]
+  linarith only [hp1, hp2, hp3, hp4, hp5, hdb_len, hq_len, hK_L, Nat.zero_le L,
+    Nat.zero_le (N1 * P), Nat.zero_le (20 + 2 * 5 ^ D₂ + 2 * 4 ^ D₃ + 2 ^ D₄ + 6 ^ D₅)]
 
 /-- **Streaming `MultiTapeTM` complexity of `pmToOV`:** computable in time and space
 `O(|encPartialMatchInstance I| + (|I.db| + |I.queries| + 1) · (pmDataDim I + 1) ^ e)`. -/
@@ -697,10 +656,16 @@ private theorem inputFits_flatEncoding {α β : Type*} {w table d : ℕ}
       (ys.flatMap fun b => (List.range d).map (fy b))) := by
   refine ⟨hfit.of_le ?_, fun v hv => ?_⟩
   · simp only [List.length_append, length_flatMap_range]
-    nlinarith
+    have hmul : (xs.length + ys.length + 1) * (d + 2) =
+        xs.length * d + ys.length * d + 2 * xs.length + 2 * ys.length + d + 2 := by ring
+    omega
   · simp only [List.mem_append, List.mem_flatMap, List.mem_map, List.mem_range] at hv
     rcases hv with (hv | ⟨a, _, k, _, rfl⟩) | ⟨b, _, k, _, rfl⟩
-    · exact hfit.of_le (by have := hhdr v hv; nlinarith)
+    · exact hfit.of_le (by
+        have h1 := hhdr v hv
+        have hmul : (xs.length + ys.length + 1) * (d + 2) =
+            xs.length * d + ys.length * d + 2 * xs.length + 2 * ys.length + d + 2 := by ring
+        omega)
     · fits [hfx a k]
     · fits [hfy b k]
 
@@ -752,7 +717,7 @@ theorem PartialMatchInstance.autoInputFits (I : PartialMatchInstance) {w : ℕ}
 private theorem two_pow_le_rpow_of_le_logb {d N : ℕ} {c : ℝ}
     (hN : 2 ≤ N) (hd : (d : ℝ) ≤ c * Real.logb 2 (N : ℝ)) :
     ((2 ^ d : ℕ) : ℝ) ≤ (N : ℝ) ^ c := by
-  have hN_pos : (0 : ℝ) < (N : ℝ) := by cast_linarith
+  have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (by omega : 0 < N)
   calc ((2 ^ d : ℕ) : ℝ)
       = (2 : ℝ) ^ (d : ℝ) := by rw [Nat.cast_pow, Nat.cast_ofNat, Real.rpow_natCast]
     _ ≤ (2 : ℝ) ^ (c * Real.logb 2 (N : ℝ)) :=
@@ -762,10 +727,9 @@ private theorem two_pow_le_rpow_of_le_logb {d N : ℕ} {c : ℝ}
 
 private theorem nat_le_ceil_rpow_of_one_le {N : ℕ} {α : ℝ} (hN : 1 ≤ N) (hα : 1 ≤ α) :
     N ≤ ⌈(N : ℝ) ^ α⌉₊ := by
-  have hN_one : (1 : ℝ) ≤ (N : ℝ) := by cast_linarith
-  have h1 : (N : ℝ) ≤ (N : ℝ) ^ α := by
-    calc (N : ℝ) = (N : ℝ) ^ (1 : ℝ) := (Real.rpow_one _).symm
-      _ ≤ (N : ℝ) ^ α := Real.rpow_le_rpow_of_exponent_le hN_one hα
+  have hN_one : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
+  have h1 : (N : ℝ) ≤ (N : ℝ) ^ α :=
+    (Real.rpow_one _).symm.le.trans (Real.rpow_le_rpow_of_exponent_le hN_one hα)
   exact Nat.cast_le.mp (h1.trans (Nat.le_ceil _))
 
 /-- **Quantitative subquadratic runtime bound at `optimalSplitDim`:** whenever
@@ -789,8 +753,8 @@ theorem splitZeta_optimal_time_le_rpow (I : PartialMatchInstance) {c : ℝ}
   set α : ℝ := max (1 : ℝ) (1 + c - Real.logb 3 2)
   set M : ℕ := ⌈(N : ℝ) ^ α⌉₊
   have hN_ge2 : 2 ≤ N := by omega
-  have hN_one : (1 : ℝ) ≤ (N : ℝ) := by cast_linarith
-  have hN_pos : (0 : ℝ) < (N : ℝ) := by cast_linarith
+  have hN_one : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast (by omega : 1 ≤ N)
+  have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (by omega : 0 < N)
   have hd1_le_d : d1 ≤ d := min_le_left _ _
   have hd1_le_log : d1 ≤ Nat.log 3 (max 1 q) := min_le_right _ _
   have hN_le_M : N ≤ M := nat_le_ceil_rpow_of_one_le (by omega) (le_max_left _ _)
@@ -850,16 +814,26 @@ theorem splitZeta_optimal_time_le_rpow (I : PartialMatchInstance) {c : ℝ}
         _ = 3 * (3 ^ d1 * 2 ^ (d - d1)) := by ring
         _ ≤ 3 * M := Nat.mul_le_mul_left 3 htbl_le_M
   have hlin : n * (d + 1) + q * (d + 1) + 1 ≤ (d + 2) * M := by
-    have : n + q + 2 ≤ M := hN_le_M
-    nlinarith
+    have h1 : (n + q + 2) * (d + 1) ≤ M * (d + 1) := Nat.mul_le_mul_right _ hN_le_M
+    have h2 : M * (d + 1) ≤ (d + 2) * M := by
+      rw [Nat.mul_comm]
+      exact Nat.mul_le_mul_right M (by omega)
+    have h3 : (n + q + 2) * (d + 1) = n * (d + 1) + q * (d + 1) + 2 * d + 2 := by ring
+    omega
   have htbl_mul : (d1 + 1) * (3 ^ d1 * 2 ^ (d - d1)) ≤ (d + 2) * M :=
     Nat.mul_le_mul (by omega) htbl_le_M
   have hq_mul : q * 2 ^ (d - d1) ≤ 3 * (d + 2) * M := by
-    have : 1 ≤ d + 2 := by omega
-    nlinarith
+    have h1 : 3 * M ≤ 3 * (d + 2) * M := by
+      rw [Nat.mul_right_comm]
+      exact Nat.le_mul_of_pos_right (3 * M) (by omega)
+    exact hq_pow_le.trans h1
+  have hq_exp : q * (d + 2 ^ (d - d1) + 1) = q * (d + 1) + q * 2 ^ (d - d1) := by ring
+  have htbl_assoc : (d1 + 1) * 3 ^ d1 * 2 ^ (d - d1) = (d1 + 1) * (3 ^ d1 * 2 ^ (d - d1)) :=
+    Nat.mul_assoc _ _ _
+  have h6 : 6 * (d + 2) * M = (d + 2) * M + (d + 2) * M + 3 * (d + 2) * M + (d + 2) * M := by ring
   change n * (d + 1) + (d1 + 1) * 3 ^ d1 * 2 ^ (d - d1) + q * (d + 2 ^ (d - d1) + 1) + 1 ≤
     6 * (d + 2) * M
-  nlinarith
+  omega
 
 /-- **Strict subquadraticity threshold (`c < log_3 6 ≈ 1.63093`):** for every dimension constant
 `c < Real.logb 3 6`, the split-zeta exponent `max 1 (1 + c - Real.logb 3 2)` is strictly below
@@ -1445,18 +1419,17 @@ private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} 
     (fun i hi t ⟨ht_fr, ht_arr⟩ ⟨_, hframe⟩ => ?_)
     fun t ⟨ht_fr, harr⟩ _ =>
       ⟨ht_fr, fun k => by rw [harr k, List.take_of_length_le le_rfl]⟩
+  have hi_mul : i * d + d ≤ A.length * d := by
+    rw [← Nat.succ_mul]
+    exact Nat.mul_le_mul_right d hi
   have hvec_mem : ∀ k < d, t.mem (4 + i * d + k) = (A[i].getD k false).toNat := by
     intro k hk
-    have hlt_base : 4 + i * d + k < baseF := by stride_omega
     rw [hframe (4 + i * d + k) (by omega) (by simp [Set.mem_Ico]; omega)]
     exact hmemA i hi k hk
   have hrad_dig : ∀ k < d, t.mem (4 + i * d + k) < 2 := by
     intro k hk; rw [hvec_mem k hk]; cases A[i].getD k false <;> decide
-  have hrad_fr : 4 + i * d + d ≤ t.frontier := by stride_omega
   obtain ⟨hr_safe, hr_ft⟩ := radixEncodeProg_spec (w := w) ⟨2, d, 4 + i * d⟩ t (by dsimp; omega)
-    hrad_fr hrad_dig
-    (hfit_env.1.of_le (by dsimp only; stride_omega))
-    (by fits)
+    (by dsimp only; omega) hrad_dig (hfit_env.1.of_le (by dsimp only; omega)) (by fits)
   have hr_post := hr_ft.post
   rw [clientResult_width, clientState_width] at hr_post
   let mask := ovVecMask d A[i]
@@ -1471,7 +1444,7 @@ private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} 
     rw [hr_post.1, hr_post.2]
     dsimp only at hmask_eq ⊢
     rw [hmask_eq]
-    exact ⟨by fits, hfit_env.1.of_le (by stride_omega), hr_safe, by fits, by fits⟩
+    exact ⟨by fits, hfit_env.1.of_le (by omega), hr_safe, by fits, by fits⟩
   refine ⟨hs_step, ?_⟩
   have hfr0_pos : 0 < t.frontier := by omega
   have hr_ft' : Memory.FramedTriple w t (radixEncodeProg ⟨2, d, 4 + i * d⟩) d ∅
@@ -1582,7 +1555,8 @@ private theorem ovQuery_spec (p : List (List Bool) × List (List Bool)) (baseF o
       t.mem (4 + p.fst.length * d + j * d + k) = (p.snd[j].getD k false).toNat := by
     intro k hk
     have hlt_out : 4 + p.fst.length * d + j * d + k < outBase := by
-      have : j * d + k < p.snd.length * d := by nlinarith
+      have : j * d + k < p.snd.length * d :=
+        Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hk
       dsimp only [d] at *
       omega
     rw [hframe (4 + p.fst.length * d + j * d + k) (by omega) (by simp [Set.mem_Ico]; omega)]
@@ -1617,7 +1591,10 @@ private theorem ovQuery_spec (p : List (List Bool) × List (List Bool)) (baseF o
     dsimp only at hmask_eq ⊢
     rw [hmask_eq]
     exact ⟨hfit_env.1.of_le (by dsimp only [d] at *; omega),
-      hfit_env.1.of_le (by dsimp only [d] at *; nlinarith), hr_safe, hpow2_pos, by omega,
+      hfit_env.1.of_le (by
+        have : j * d ≤ p.snd.length * d := Nat.mul_le_mul_right d hj.le
+        dsimp only [d] at *
+        omega), hr_safe, hpow2_pos, by omega,
       hfit_env.1.of_le (by dsimp only [d] at *; omega),
       hfit_env.1.of_le (by omega)⟩
   refine ⟨hs_q, ?_⟩
@@ -1657,8 +1634,7 @@ private theorem init_mem_flatBlock {α β : Type*} (hdr : List ℕ) (xs : List �
     rw [List.append_assoc, List.getElem?_append_right (Nat.le_add_right _ _),
       Nat.add_sub_cancel_left, List.getElem?_append_left (by
         rw [hlen1]
-        have : (i + 1) * d ≤ xs.length * d := Nat.mul_le_mul_right d hi
-        nlinarith)]
+        exact Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hk)]
     exact getElem?_flatMap_range xs d fx hi hk
   · rw [show 1 + hdr.length + xs.length * d + j * d + k =
         1 + (hdr.length + (xs.length * d + (j * d + k))) by omega]
@@ -1702,14 +1678,16 @@ private theorem ovZetaProg_spec (p : List (List Bool) × List (List Bool)) {w : 
   let baseF := s₀.frontier
   have hbaseF : baseF = 4 + (p.fst.length + p.snd.length) * d := hfr0
   let s₂ : Memory.State := ⟨clear s₀.mem baseF (2 ^ d), baseF + 2 ^ d⟩
-  have hfit_allocF : Fits w (baseF + 2 ^ d) := by
-    refine hfit.of_le ?_
-    dsimp only [ovZetaWordBound, d] at hbaseF ⊢
-    nlinarith
-  have hfit_2nA : Fits w (2 * p.fst.length + 2) := by
-    refine hfit.of_le ?_
-    dsimp only [ovZetaWordBound, d]
-    nlinarith
+  have hwb_exp : (p.fst.length + p.snd.length + 1) * (d + 2) =
+      p.fst.length * d + p.snd.length * d + 2 * p.fst.length + 2 * p.snd.length + d + 2 := by ring
+  have hfit_allocF : Fits w (baseF + 2 ^ d) :=
+    hfit.of_le (by dsimp only [ovZetaWordBound, d] at hbaseF hmul_split hwb_exp ⊢; omega)
+  have hfit_2nA : Fits w (2 * p.fst.length + 2) := hfit.of_le (by
+    have h2 : 2 * p.fst.length + 2 ≤ (p.fst.length + p.snd.length + 1) * (d + 2) := by
+      rw [hwb_exp]
+      omega
+    dsimp only [ovZetaWordBound, d] at h2 hpow2_pos ⊢
+    omega)
   obtain ⟨hmemA, hmemB⟩ := init_mem_flatBlock [d, p.fst.length, p.snd.length] p.fst p.snd d
     (fun a r => (a.getD r false).toNat) (fun b r => (b.getD r false).toNat)
   obtain ⟨hp_safe, hp⟩ := Yates.pow2Prog_spec (w := w) d s₀ (by fits)
@@ -1720,8 +1698,8 @@ private theorem ovZetaProg_spec (p : List (List Bool) × List (List Bool)) {w : 
     (fun m hm => clear_of_owns (by wram_omega))
     (fun i hi k hk => by
       have hlt : 4 + i * d + k < baseF := by
-        have : (i + 1) * d ≤ p.fst.length * d := Nat.mul_le_mul_right d hi
-        nlinarith
+        have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hk
+        omega
       exact (clear_of_not_owns (by wram_omega)).trans (hmemA i hi k hk))
     ⟨hfit_allocF, by fits⟩
   obtain ⟨_, s₃, -, hs₃_eq, hsc_eq, hsc_mod, hs₃_fr, hs₃_freq⟩ := hsc.exists_eq
@@ -1732,18 +1710,17 @@ private theorem ovZetaProg_spec (p : List (List Bool) × List (List Bool)) {w : 
   have houtBase_eq : outBase = baseF + 2 ^ d := hs₄_fr.trans hs₃_fr
   let s₅ : Memory.State := ⟨s₄.mem, outBase + (p.snd.length + 1)⟩
   let s₆ : Memory.State := ⟨Function.update s₅.mem outBase p.snd.length, s₅.frontier⟩
-  have hfit_allocOut : Fits w (outBase + (p.snd.length + 1)) := by
-    refine hfit.of_le ?_
-    dsimp only [ovZetaWordBound, d] at houtBase_eq hbaseF ⊢
-    nlinarith
+  have hfit_allocOut : Fits w (outBase + (p.snd.length + 1)) := hfit.of_le (by
+    dsimp only [ovZetaWordBound, d] at houtBase_eq hbaseF hmul_split hwb_exp ⊢
+    omega)
   obtain ⟨hq_safe, hq_ft⟩ := ovQuery_spec p baseF outBase s₆ houtBase_eq rfl
     (Function.update_self _ _ _) hbaseF.ge
     (fun j hj k hk => by
       let addr := 4 + p.fst.length * d + j * d + k
       have hlt_base : addr < baseF := by
-        have : (j + 1) * d ≤ p.snd.length * d := Nat.mul_le_mul_right d hj
-        dsimp only [addr]
-        nlinarith
+        have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hk
+        dsimp only [addr, d] at hbaseF hmul_split ⊢
+        omega
       have h0 : s₆.mem addr = s₄.mem addr := Function.update_of_ne (by omega) _ _
       have h1 := hyt_mod.2 addr (by region_omega) (by region_omega)
       have h2 := hsc_mod.2 addr (by region_omega) (by region_omega)
@@ -1760,9 +1737,19 @@ private theorem ovZetaProg_spec (p : List (List Bool) × List (List Bool)) {w : 
   have hstep_cost : (2 ^ OV.dim p + 1) + (OV.dim p + 3) * p.fst.length +
       3 * 2 ^ (OV.dim p - 1) * OV.dim p + 2 + (OV.dim p + 3) * p.snd.length ≤ budget := by
     have hpow_le : 2 ^ (d - 1) ≤ 2 ^ d := Nat.pow_le_pow_right (by decide) (Nat.sub_le d 1)
-    have hd_mul : 3 * 2 ^ (d - 1) * d ≤ 3 * d * 2 ^ d := by nlinarith
-    dsimp only [budget, d] at hpow_le hd_mul ⊢
-    nlinarith [hpow2_pos]
+    have hd_mul : 3 * 2 ^ (d - 1) * d ≤ 3 * d * 2 ^ d := by
+      rw [show 3 * d * 2 ^ d = 3 * 2 ^ d * d by ring]
+      exact Nat.mul_le_mul_right d (Nat.mul_le_mul_left 3 hpow_le)
+    have hAB (k : ℕ) : (d + 3) * k ≤ 5 * (k * (d + 1)) := by
+      have : (d + 3) * k = k * d + 3 * k := by ring
+      have : 5 * (k * (d + 1)) = 5 * (k * d) + 5 * k := by ring
+      omega
+    have hA := hAB p.fst.length
+    have hB := hAB p.snd.length
+    have hD : 5 * ((d + 1) * 2 ^ d) = 5 * (d * 2 ^ d) + 5 * 2 ^ d := by ring
+    have hD3 : 3 * d * 2 ^ d = 3 * (d * 2 ^ d) := by ring
+    dsimp only [budget, d] at hd_mul hA hB hD hD3 hpow2_pos ⊢
+    omega
   unfold ovZetaProg
   simp only [pure_bind]
   refine Memory.FramedTriple.mono (hQ := fun _ _ => id) ?_ hstep_cost
@@ -1796,27 +1783,27 @@ theorem exists_sharpOV_zeta_program :
     (fun p => 5 * (p.fst.length * (OV.dim p + 1) + (OV.dim p + 1) * 2 ^ OV.dim p +
       p.snd.length * (OV.dim p + 1) + 1))
     sharpOV
-    (fun p j => by
-      rcases j with ⟨_ | _ | _ | j, hj⟩
-      · rfl
-      · rfl
-      · rfl
-      · omega)
+    (fun p j => by fin_cases j <;> rfl)
     (fun p => by simp [encodeOVFlat])
     (fun p {w} hfit => hfit.of_le (by
-      have := Nat.one_le_two_pow (n := OV.dim p)
       simp only [encodeOVFlat, List.length_append, List.length_cons, List.length_nil,
         length_flatMap_range]
-      unfold ovZetaWordBound; nlinarith))
+      have hmul : (p.fst.length + p.snd.length + 1) * (OV.dim p + 2) =
+          p.fst.length * OV.dim p + p.snd.length * OV.dim p +
+            2 * p.fst.length + 2 * p.snd.length + OV.dim p + 2 := by ring
+      have hpow : 1 ≤ 2 ^ OV.dim p := Nat.one_le_two_pow
+      unfold ovZetaWordBound
+      omega))
     (fun _ => by omega)
     (fun p => by
-      have := Nat.one_le_two_pow (n := OV.dim p)
-      dsimp only; nlinarith)
+      have h1 : 1 ≤ 2 ^ OV.dim p := Nat.one_le_two_pow
+      have h2 : OV.dim p ≤ (OV.dim p + 1) * 2 ^ OV.dim p :=
+        (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ h1)
+      dsimp only
+      omega)
     (fun p {w} {_} hfit hS => by subst hS; exact ovZetaProg_spec p hfit)
-  refine ⟨r, 5 * C₀, prog, hnw, hrf, hcomp.mono (fun p _ => ?_) (fun _ _ h => h)⟩
-  dsimp only
-  ring_nf
-  exact le_rfl
+  refine ⟨r, 5 * C₀, prog, hnw, hrf,
+    hcomp.mono (fun _ _ => by dsimp only; rw [mul_left_comm, ← mul_assoc]) (fun _ _ h => h)⟩
 
 /-! ### Native `Basis.standard` Split-Ternary-Zeta `#PartialMatch` solvers -/
 
@@ -2631,7 +2618,7 @@ private def splitZetaCoreProg (a : SplitCoreArgs) : Memory.Prog ℕ := do
     ⟨a.d, d1, d2, qDataBase, pow2D2, baseG, bufBase, outBase⟩ a.q
   pure outBase
 
-private abbrev SplitCoreSafe (w : ℕ) (a : SplitCoreArgs) (s : Memory.State) : Prop :=
+private def SplitCoreSafe (w : ℕ) (a : SplitCoreArgs) (s : Memory.State) : Prop :=
   let d1 := min a.d1 a.d
   let d2 := a.d - d1
   let pow3D1 := (Memory.spec 0).clientResult s (powProg (3, d1))
@@ -2669,6 +2656,7 @@ private theorem splitZetaCoreProg_realizes :
     pmTernOuterStep_realizes,
     realizes_forRangeProg pmQueryBody_realizes (fun _ _ => by prog_cost [pmQueryBody])]
   all_goals
+    unfold SplitCoreSafe at h
     first
     | exact min_le_right _ _
     | exact h.1
@@ -3297,8 +3285,10 @@ private theorem matchesSplitPass_full_iff (u : List WildcardSym) (d1 d2 b : ℕ)
         (x.getD k false).toNat = symCodeNat (u.getD k .star)) ∧
       packRadix 2 d2 (fun r => (x.getD (d1 + r) false).toNat) = b := by
   intro ternU
-  have hdiv_tern : (ternU * 2 ^ d2 + b) / 2 ^ d2 = ternU := by stride_omega
-  have hmod_bin : (ternU * 2 ^ d2 + b) % 2 ^ d2 = b := by stride_omega
+  have hdiv_tern : (ternU * 2 ^ d2 + b) / 2 ^ d2 = ternU := by
+    rw [Nat.mul_comm ternU, Nat.mul_add_div (Nat.two_pow_pos d2), Nat.div_eq_of_lt hb, Nat.add_zero]
+  have hmod_bin : (ternU * 2 ^ d2 + b) % 2 ^ d2 = b := by
+    rw [Nat.mul_add_mod', Nat.mod_eq_of_lt hb]
   have htern_dig : ∀ k < d1, (ternU / 3 ^ k) % 3 = symCodeNat (u.getD k .star) :=
     fun k hk => packRadix_field (by decide) _ (fun _ _ => symCodeNat_lt_three _) hk
   unfold MatchesSplitPass
@@ -3387,9 +3377,8 @@ private theorem pmQueryStep_rowMem_eq (I : PartialMatchInstance)
         packRadix 2 d2 (fun r => (x.getD (d1 + r) false).toNat) = b) := by
   intro ternU b hb
   have htern_lt : ternU < 3 ^ d1 := packRadix_lt _ fun k _ => symCodeNat_lt_three _
-  have hidx_lt : ternU * 2 ^ d2 + b < 3 ^ d1 * 2 ^ d2 := by
-    have : (ternU + 1) * 2 ^ d2 ≤ 3 ^ d1 * 2 ^ d2 := Nat.mul_le_mul_right _ htern_lt
-    nlinarith
+  have hidx_lt : ternU * 2 ^ d2 + b < 3 ^ d1 * 2 ^ d2 :=
+    Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt htern_lt hb
   have h1 := hexp_frame (baseG + ternU * 2 ^ d2 + b) (by omega) (by simp [Set.mem_Ico]; omega)
   have h2 : Function.update t.mem bufBase 0 (baseG + ternU * 2 ^ d2 + b) =
       t.mem (baseG + (ternU * 2 ^ d2 + b)) := by
@@ -3447,9 +3436,10 @@ private theorem pmQueryStep_spec (I : PartialMatchInstance)
   have htern_lt : ternU < 3 ^ d1 := packRadix_lt _ fun k _ => symCodeNat_lt_three _
   let rowBase := baseG + ternU * 2 ^ d2
   have hrow_end : baseG + ternU * 2 ^ d2 + 2 ^ d2 ≤ bufBase := by
-    have : (ternU + 1) * 2 ^ d2 ≤ 3 ^ d1 * 2 ^ d2 := Nat.mul_le_mul_right _ htern_lt
-    dsimp [d, d2] at *
-    nlinarith
+    have h1 : (ternU + 1) * 2 ^ d2 ≤ 3 ^ d1 * 2 ^ d2 := Nat.mul_le_mul_right _ htern_lt
+    rw [Nat.succ_mul] at h1
+    dsimp only [d, d2] at *
+    omega
   let t₂ : Memory.State := ⟨Function.update t.mem bufBase 0, t.frontier⟩
   let symRight : ℕ → ℕ := fun r => symCodeNat (I.queries[j].getD (d1 + r) .star)
   obtain ⟨hexp_safe, hexp_ft⟩ := pmExpand_spec (w := w) symRight (qVecBase + d1) bufBase d2 t₂
@@ -3536,8 +3526,10 @@ private theorem pmQuery_spec (I : PartialMatchInstance) (d1 dataBase baseG bufBa
           I.db.length * d + I.queries.length * d := Nat.add_mul _ _ _
       have hq_mem : ∀ k < d,
           t.mem (qDataBase + j * d + k) = symCodeNat (I.queries[j].getD k .star) := fun k hk => by
-        have : (j + 1) * d ≤ I.queries.length * d := Nat.mul_le_mul_right _ hj
-        have hlt_G : qDataBase + j * d + k < baseG := by dsimp [qDataBase, d] at *; nlinarith
+        have hlt_G : qDataBase + j * d + k < baseG := by
+          have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hk
+          dsimp only [qDataBase, d] at *
+          omega
         rw [hframe (qDataBase + j * d + k) (by dsimp [qDataBase, d, d2] at *; omega)
           (by simp only [Set.mem_union, Set.mem_Ico]; dsimp [qDataBase, d, d2] at *; omega)]
         exact hs₈_memQ j hj k hk
@@ -3626,8 +3618,10 @@ private theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase
       exact clear_of_owns (by wram_omega))
     (fun i hi k hk => by
       have hlt : dataBase + i * d + k < baseG := by
+        have := Nat.succ_mul i d ▸ Nat.mul_le_mul_right d hi
+        dsimp only [d] at this ⊢
         rw [hbaseG, Nat.add_mul]
-        stride_omega
+        omega
       rw [hs₅_mem]
       exact (clear_of_not_owns (by wram_omega)).trans (hmem_db i hi k hk))
     ⟨hfit_3, hfit_G, hfit_n⟩
@@ -3693,13 +3687,13 @@ private theorem splitZetaCoreProg_spec (I : PartialMatchInstance) (d1In dataBase
   let s₅ : Memory.State := ⟨s₄.mem, outBase + (I.queries.length + 1)⟩
   have hbufBase_eq : bufBase = baseG + tableSize := rfl
   have houtBase_eq : outBase = bufBase + 2 ^ d2 := rfl
-  have hfit_allocOut : Fits w (outBase + (I.queries.length + 1)) := by
-    refine hfit_raw.of_le ?_
-    rw [houtBase_eq, hbufBase_eq, hbaseG]
-    nlinarith
-  have hfit_n2 : Fits w (I.db.length + 2) := by
-    refine hfit_raw.of_le ?_
-    nlinarith
+  have hwb_exp : (I.db.length + I.queries.length + 1) * (d + 2) =
+      (I.db.length + I.queries.length) * d + 2 * (I.db.length + I.queries.length) + d + 2 := by ring
+  have hfit_allocOut : Fits w (outBase + (I.queries.length + 1)) :=
+    hfit_raw.of_le (by
+      rw [houtBase_eq, hbufBase_eq, hbaseG]
+      omega)
+  have hfit_n2 : Fits w (I.db.length + 2) := hfit_raw.of_le (by omega)
   have hfit_3 : Fits w 3 := by fits
   have hfit_allocG : Fits w (baseG + 3 ^ d1 * 2 ^ (pmEffectiveDim I - d1)) := by
     change Fits w (baseG + tableSize)
@@ -3722,16 +3716,17 @@ private theorem splitZetaCoreProg_spec (I : PartialMatchInstance) (d1In dataBase
     (fun j hj k hk => by
       let addr := dataBase + I.db.length * d + j * d + k
       have hlt_G : addr < baseG := by
-        have : (j + 1) * d ≤ I.queries.length * d := Nat.mul_le_mul_right d hj
-        dsimp only [addr]
-        nlinarith
+        have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hk
+        dsimp only [addr, d] at hbaseG hmul_split ⊢
+        omega
       have h0 : s₈.mem addr = s₇.mem addr := Function.update_of_ne (by omega) _ _
       exact (h0.trans (hs₇_lo addr hlt_G)).trans (hmem_q j hj k hk))
     (fun idx hidx => (Function.update_of_ne (by wram_omega) _ _).trans (hs₇_G idx hidx))
     ⟨hfit_3, hfit_allocOut, by fits⟩
   obtain ⟨_, t_end, -, -, hq_eq, -, ht_out0, ht_elem⟩ := hq_ft.exists_eq
   refine ⟨by
-    dsimp only [SplitCoreSafe, a]
+    unfold SplitCoreSafe
+    dsimp only [a]
     rw [hp1_post.1, hp1_post.2, hp2_post.1, hp2_post.2]
     exact ⟨hfit_3, hp1_safe, hp2_safe, by fits, by fits, hsc_safe, hyt_safe, by fits, hq_safe⟩, ?_⟩
   have hstep_cost : d1 + 3 ^ d1 * 2 ^ (pmEffectiveDim I - d1) + 4 +
@@ -3771,7 +3766,7 @@ private instance : WordEncoding FlatHeader := ⟨4, encFlatHeader⟩
 private def splitZetaFlatProg (hdr : FlatHeader) : Memory.Prog ℕ :=
   splitZetaCoreProg ⟨hdr.d, hdr.d1, hdr.n, hdr.q, 5⟩
 
-private abbrev SplitZetaFlatSafe (w : ℕ) (hdr : FlatHeader) (s : Memory.State) : Prop :=
+private def SplitZetaFlatSafe (w : ℕ) (hdr : FlatHeader) (s : Memory.State) : Prop :=
   Fits w 5 ∧ SplitCoreSafe w ⟨hdr.d, hdr.d1, hdr.n, hdr.q, 5⟩ s
 
 private theorem splitZetaFlatProg_realizes :
@@ -3779,14 +3774,14 @@ private theorem splitZetaFlatProg_realizes :
       SplitZetaFlatSafe (fun hdr _ => hdr.d) := by
   unfold splitZetaFlatProg
   realize [splitZetaCoreProg_realizes]
-  · exact h.1
-  · exact h.2
+  · exact (show Fits _ _ ∧ _ from h).1
+  · exact (show Fits _ _ ∧ _ from h).2
 
 private def splitZetaAutoProg (hdr : OVHeader) : Memory.Prog ℕ := do
   let d1 ← optSplitProg (hdr.d, hdr.nB)
   splitZetaCoreProg ⟨hdr.d, d1, hdr.nA, hdr.nB, 4⟩
 
-private abbrev SplitZetaAutoSafe (w : ℕ) (hdr : OVHeader) (s : Memory.State) : Prop :=
+private def SplitZetaAutoSafe (w : ℕ) (hdr : OVHeader) (s : Memory.State) : Prop :=
   let d1 := (Memory.spec 0).clientResult s (optSplitProg (hdr.d, hdr.nB))
   let s₁ := (Memory.spec 0).clientState s (optSplitProg (hdr.d, hdr.nB))
   Fits w 4 ∧ OptSplitProgSafe w (hdr.d, hdr.nB) s ∧
@@ -3797,11 +3792,26 @@ private theorem splitZetaAutoProg_realizes :
       SplitZetaAutoSafe (fun hdr _ => hdr.d) := by
   unfold splitZetaAutoProg
   realize [optSplitProg_realizes, splitZetaCoreProg_realizes]
-  · exact h.2.1
-  · exact h.1
-  · exact h.2.2
+  · unfold SplitZetaAutoSafe at h
+    exact h.2.1
+  · unfold SplitZetaAutoSafe at h
+    exact h.1
+  · unfold SplitZetaAutoSafe at h
+    exact h.2.2
 
 end SplitZetaImpl
+
+private theorem dim_le_splitZeta_table {d d1 : ℕ} (hd1 : d1 ≤ d) :
+    d ≤ (d1 + 1) * 3 ^ d1 * 2 ^ (d - d1) := by
+  have hp3 : 1 ≤ 3 ^ d1 := Nat.one_le_pow d1 3 (by decide)
+  have hp2 : 1 ≤ 2 ^ (d - d1) := Nat.one_le_two_pow
+  have h1 : d - d1 ≤ 3 ^ d1 * 2 ^ (d - d1) :=
+    (Nat.lt_two_pow_self (n := d - d1)).le.trans (Nat.le_mul_of_pos_left _ hp3)
+  have h2 : d1 ≤ d1 * (3 ^ d1 * 2 ^ (d - d1)) :=
+    Nat.le_mul_of_pos_right _ (Nat.mul_pos hp3 hp2)
+  have h4 : (d1 + 1) * 3 ^ d1 * 2 ^ (d - d1) =
+      d1 * (3 ^ d1 * 2 ^ (d - d1)) + 3 ^ d1 * 2 ^ (d - d1) := by ring
+  omega
 
 /-- **Native width-blind deterministic `Basis.standard` Word-RAM `#PartialMatch` solver**
 at caller-chosen split `d₁ = min splitDim (pmEffectiveDim I)`, running in
@@ -3829,33 +3839,21 @@ theorem exists_sharpPartialMatch_splitZeta_program :
       8 * (p.1.db.length * (d + 1) + (d1 + 1) * 3 ^ d1 * 2 ^ (d - d1) +
         p.1.queries.length * (d + 2 ^ (d - d1) + 1) + 1))
     (fun p => sharpPartialMatch p.1)
-    (fun p j => by
-      rcases j with ⟨_ | _ | _ | _ | j, hj⟩
-      · rfl
-      · rfl
-      · rfl
-      · rfl
-      · omega)
+    (fun p j => by fin_cases j <;> rfl)
     (fun p => by simp [PartialMatchInstance.encodeFlat])
     (fun p {w} hfit => hfit.of_le (by
-      have := Nat.mul_pos (Nat.pow_pos (n := min p.2 (pmEffectiveDim p.1)) (by decide : 0 < 3))
-        (Nat.two_pow_pos (pmEffectiveDim p.1 - min p.2 (pmEffectiveDim p.1)))
       simp only [PartialMatchInstance.encodeFlat, List.length_append, List.length_cons,
         List.length_nil, length_flatMap_range]
-      dsimp only [PartialMatchInstance.wordBound]; nlinarith))
+      have hmul : (p.1.db.length + p.1.queries.length + 1) * (pmEffectiveDim p.1 + 2) =
+          p.1.db.length * pmEffectiveDim p.1 + p.1.queries.length * pmEffectiveDim p.1 +
+            2 * p.1.db.length + 2 * p.1.queries.length + pmEffectiveDim p.1 + 2 := by ring
+      dsimp only [PartialMatchInstance.wordBound]
+      omega))
     (fun _ => by dsimp only; omega)
     (fun p => by
+      have h := dim_le_splitZeta_table (min_le_right p.2 (pmEffectiveDim p.1))
       dsimp only
-      set d := pmEffectiveDim p.1
-      set d1 := min p.2 d
-      have hp3 : 1 ≤ 3 ^ d1 := Nat.one_le_pow d1 3 (by decide)
-      have hp2 : 1 ≤ 2 ^ (d - d1) := Nat.one_le_two_pow
-      have h1 : d - d1 ≤ 3 ^ d1 * 2 ^ (d - d1) :=
-        (Nat.lt_two_pow_self (n := d - d1)).le.trans (Nat.le_mul_of_pos_left _ hp3)
-      have h2 : d1 ≤ d1 * (3 ^ d1 * 2 ^ (d - d1)) :=
-        Nat.le_mul_of_pos_right _ (Nat.mul_pos hp3 hp2)
-      have h3 : d = d1 + (d - d1) := (Nat.add_sub_of_le (min_le_right _ _)).symm
-      nlinarith)
+      omega)
     (fun p {w} {_} hfit hS => by
       subst hS
       let I := p.1
@@ -3880,12 +3878,11 @@ theorem exists_sharpPartialMatch_splitZeta_program :
         (by dsimp only; rw [hd1_idem]; exact ⟨hfit, by decide⟩)
       dsimp only at hspec
       rw [hd1_idem] at hspec
+      unfold SplitZetaFlatSafe splitZetaFlatProg
       exact ⟨⟨hfit.of_le (by dsimp only [PartialMatchInstance.wordBound]; omega), hspec.1⟩,
         hspec.2⟩)
-  refine ⟨r, 8 * C₀, prog, hnw, hrf, hcomp.mono (fun p _ => ?_) (fun _ _ h => h)⟩
-  dsimp only
-  ring_nf
-  exact le_rfl
+  refine ⟨r, 8 * C₀, prog, hnw, hrf,
+    hcomp.mono (fun _ _ => by dsimp only; rw [mul_left_comm, ← mul_assoc]) (fun _ _ h => h)⟩
 
 /-- **Autonomous native width-blind deterministic `Basis.standard` Word-RAM `#PartialMatch`
 solver:** computes `d₁ = I.optimalSplitDim = min d ⌊log_3 (max 1 |queries|)⌋` on-chip from
@@ -3913,32 +3910,22 @@ theorem exists_sharpPartialMatch_subquad_program :
       10 * (I.db.length * (d + 1) + (d1 + 1) * 3 ^ d1 * 2 ^ (d - d1) +
         I.queries.length * (d + 2 ^ (d - d1) + 1) + 1))
     sharpPartialMatch
-    (fun I j => by
-      rcases j with ⟨_ | _ | _ | j, hj⟩
-      · rfl
-      · rfl
-      · rfl
-      · omega)
+    (fun I j => by fin_cases j <;> rfl)
     (fun I => by simp [PartialMatchInstance.encodeAutoFlat])
     (fun I {w} hfit => hfit.of_le (by
-      have := Nat.mul_pos (Nat.pow_pos (n := I.optimalSplitDim) (by decide : 0 < 3))
-        (Nat.two_pow_pos (pmEffectiveDim I - I.optimalSplitDim))
       simp only [PartialMatchInstance.encodeAutoFlat, List.length_append, List.length_cons,
         List.length_nil, length_flatMap_range]
-      dsimp only [PartialMatchInstance.autoWordBound]; nlinarith))
+      have hmul : (I.db.length + I.queries.length + 1) * (pmEffectiveDim I + 2) =
+          I.db.length * pmEffectiveDim I + I.queries.length * pmEffectiveDim I +
+            2 * I.db.length + 2 * I.queries.length + pmEffectiveDim I + 2 := by ring
+      dsimp only [PartialMatchInstance.autoWordBound]
+      omega))
     (fun _ => by dsimp only; omega)
     (fun I => by
-      dsimp only
-      set d := pmEffectiveDim I
-      set d1 := I.optimalSplitDim
-      have hp3 : 1 ≤ 3 ^ d1 := Nat.one_le_pow d1 3 (by decide)
-      have hp2 : 1 ≤ 2 ^ (d - d1) := Nat.one_le_two_pow
-      have h1 : d - d1 ≤ 3 ^ d1 * 2 ^ (d - d1) :=
-        (Nat.lt_two_pow_self (n := d - d1)).le.trans (Nat.le_mul_of_pos_left _ hp3)
-      have h2 : d1 ≤ d1 * (3 ^ d1 * 2 ^ (d - d1)) :=
-        Nat.le_mul_of_pos_right _ (Nat.mul_pos hp3 hp2)
-      have h3 : d = d1 + (d - d1) := (Nat.add_sub_of_le (min_le_left _ _)).symm
-      nlinarith)
+      have h := dim_le_splitZeta_table
+        (min_le_left (pmEffectiveDim I) (Nat.log 3 (max 1 I.queries.length)))
+      dsimp only [PartialMatchInstance.optimalSplitDim] at h ⊢
+      omega)
     (fun I {w} {_} hfit hS => by
       subst hS
       let d := pmEffectiveDim I
@@ -3956,7 +3943,12 @@ theorem exists_sharpPartialMatch_subquad_program :
         Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.two_pow_pos _)
       obtain ⟨hopt_safe, hopt_ft⟩ := optSplitProg_spec (w := w) d I.queries.length s₀ (by omega)
         (hfit.of_le (by dsimp only [PartialMatchInstance.autoWordBound]; omega))
-        (hfit.of_le (by dsimp only [PartialMatchInstance.autoWordBound, d, d1] at *; nlinarith))
+        (hfit.of_le (by
+          have hmul : (I.db.length + I.queries.length + 1) * (d + 2) =
+              I.db.length * d + I.queries.length * d +
+                2 * I.db.length + 2 * I.queries.length + d + 2 := by ring
+          dsimp only [PartialMatchInstance.autoWordBound, d, d1] at hmul ⊢
+          omega))
       have hopt_post := hopt_ft.post
       rw [Cslib.WordRAM.Realization.clientResult_width,
         Cslib.WordRAM.Realization.clientState_width] at hopt_post
@@ -3969,7 +3961,8 @@ theorem exists_sharpPartialMatch_subquad_program :
       dsimp only at hspec
       rw [hd1_idem] at hspec
       have hauto_safe : SplitZetaAutoSafe w ⟨d, I.db.length, I.queries.length⟩ s₀ := by
-        dsimp only [SplitZetaAutoSafe]
+        unfold SplitZetaAutoSafe
+        dsimp only
         rw [hopt_post.1, hopt_post.2]
         exact ⟨hfit.of_le (by dsimp only [PartialMatchInstance.autoWordBound]; omega),
           hopt_safe, hspec.1⟩
@@ -3977,20 +3970,11 @@ theorem exists_sharpPartialMatch_subquad_program :
       unfold splitZetaAutoProg
       eapply Cslib.DataStructure.Memory.FramedTriple.mono (hQ := fun _ _ => id)
       · exact Cslib.DataStructure.Memory.FramedTriple.call_eq hopt_ft (Set.subset_univ _) hspec.2
-      · have hd2_le : d - d1 ≤ 3 ^ d1 * 2 ^ (d - d1) :=
-          (Nat.lt_two_pow_self (n := d - d1)).le.trans
-            (Nat.le_mul_of_pos_left _ (Nat.pow_pos (by decide)))
-        have hd1_le : d1 ≤ d1 * (3 ^ d1 * 2 ^ (d - d1)) :=
-          Nat.le_mul_of_pos_right _ htbl_pos_d1
-        have hd_split : d = d1 + (d - d1) := (Nat.add_sub_of_le (min_le_left _ _)).symm
-        have hmul_eq : (d1 + 1) * 3 ^ d1 * 2 ^ (d - d1) =
-            d1 * (3 ^ d1 * 2 ^ (d - d1)) + 3 ^ d1 * 2 ^ (d - d1) := by ring
-        dsimp only [d, d1] at hd2_le hd1_le hd_split hmul_eq ⊢
+      · have hd_le := dim_le_splitZeta_table (d := d) (d1 := d1) (min_le_left _ _)
+        dsimp only [d, d1] at hd_le ⊢
         omega)
-  refine ⟨r, 10 * C₀, prog, hnw, hrf, hcomp.mono (fun I _ => ?_) (fun _ _ h => h)⟩
-  dsimp only
-  ring_nf
-  exact le_rfl
+  refine ⟨r, 10 * C₀, prog, hnw, hrf,
+    hcomp.mono (fun _ _ => by dsimp only; rw [mul_left_comm, ← mul_assoc]) (fun _ _ h => h)⟩
 
 /-- **Quantitative subquadratic `#OV` bound (`c < 2`):** whenever
 `(OV.dim p : ℝ) ≤ c * Real.logb 2 ((p.fst.length + p.snd.length + 2 : ℕ) : ℝ)`, the Yates `#OV`
@@ -4007,7 +3991,7 @@ theorem sharpOV_zeta_time_le_rpow (p : List (List Bool) × List (List Bool)) {c 
   let α : ℝ := max (1 : ℝ) c
   let M : ℕ := ⌈(N : ℝ) ^ α⌉₊
   have hN_ge2 : 2 ≤ N := by omega
-  have hN_one : (1 : ℝ) ≤ (N : ℝ) := by cast_linarith
+  have hN_one : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast (by omega : 1 ≤ N)
   have hN_le_M : p.fst.length + p.snd.length + 2 ≤ M :=
     nat_le_ceil_rpow_of_one_le (by omega) (le_max_left _ _)
   have h2d_le_M : 2 ^ d ≤ M := by
@@ -4016,7 +4000,13 @@ theorem sharpOV_zeta_time_le_rpow (p : List (List Bool) × List (List Bool)) {c 
         (Real.rpow_le_rpow_of_exponent_le hN_one (le_max_right _ _))
     exact Nat.cast_le.mp (hreal.trans (Nat.le_ceil _))
   have hmul : (d + 1) * 2 ^ d ≤ (d + 1) * M := Nat.mul_le_mul_left _ h2d_le_M
+  have hlin : (p.fst.length + p.snd.length + 2) * (d + 1) ≤ M * (d + 1) :=
+    Nat.mul_le_mul_right _ hN_le_M
+  have hexp : (p.fst.length + p.snd.length + 2) * (d + 1) =
+      p.fst.length * (d + 1) + p.snd.length * (d + 1) + 2 * d + 2 := by ring
+  have hcomm : M * (d + 1) = (d + 1) * M := Nat.mul_comm _ _
+  have h3 : 3 * (d + 1) * M = (d + 1) * M + (d + 1) * M + (d + 1) * M := by ring
   change p.fst.length * (d + 1) + (d + 1) * 2 ^ d + p.snd.length * (d + 1) + 1 ≤ 3 * (d + 1) * M
-  nlinarith
+  omega
 
 end Cslib.Algorithms.WordRAM.OrthogonalVectors

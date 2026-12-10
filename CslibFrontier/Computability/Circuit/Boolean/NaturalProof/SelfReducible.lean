@@ -23,9 +23,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Tactic.Linarith
 
 /-!
 # Natural properties against one-sided and self-certifying solvers
@@ -159,33 +159,21 @@ end NaturalProof
 `(1 + 1 / (8 b)) ^ (16 b) ≤ e ^ 2 < 8`. -/
 private theorem succ_pow_sixteen_le {b : ℕ} (hb : 1 ≤ b) :
     (8 * b + 1) ^ (16 * b) ≤ 8 * (8 * b) ^ (16 * b) := by
-  have hb0 : (0 : ℝ) < 8 * b := by positivity
-  have hstep : ((8 * b + 1 : ℝ) / (8 * b)) ^ (16 * b) ≤ Real.exp 2 := by
-    have h1 : (8 * b + 1 : ℝ) / (8 * b) ≤ Real.exp (1 / (8 * b : ℝ)) := by
-      have hrewrite : (8 * b + 1 : ℝ) / (8 * b) = 1 / (8 * b : ℝ) + 1 := by
-        field_simp
-        ring
-      rw [hrewrite]
-      exact Real.add_one_le_exp _
-    calc ((8 * b + 1 : ℝ) / (8 * b)) ^ (16 * b)
-        ≤ (Real.exp (1 / (8 * b : ℝ))) ^ (16 * b) :=
-          pow_le_pow_left₀ (by positivity) h1 _
-      _ = Real.exp ((16 * b : ℕ) * (1 / (8 * b : ℝ))) := (Real.exp_natCast_mul _ _).symm
-      _ = Real.exp 2 := by
-          congr 1
-          push_cast
-          field_simp
-          ring
-  have hexp2 : Real.exp 2 ≤ (8 : ℝ) := by
-    have he := Real.exp_one_lt_d9
-    have he0 := Real.exp_pos 1
-    have hsq : Real.exp 2 = Real.exp 1 * Real.exp 1 := by
-      rw [← Real.exp_add]
-      norm_num
-    nlinarith
-  have hdiv : ((8 * b + 1 : ℝ) / (8 * b)) ^ (16 * b) ≤ 8 := hstep.trans hexp2
-  rw [div_pow, div_le_iff₀ (pow_pos hb0 _)] at hdiv
-  exact_mod_cast hdiv
+  have hb0 : (0 : ℝ) < b := Nat.cast_pos.2 hb
+  have h1 : (8 * b + 1 : ℝ) / (8 * b) ≤ Real.exp (1 / (8 * b : ℝ)) := by
+    have : (8 * b + 1 : ℝ) / (8 * b) = 1 / (8 * b : ℝ) + 1 := by
+      field_simp
+      ring
+    rw [this]
+    exact Real.add_one_le_exp _
+  have h16 := pow_le_pow_left₀ (by positivity) h1 (16 * b)
+  have h2 : Real.exp 1 ^ 2 ≤ (8 : ℝ) := by nlinarith [Real.exp_one_lt_d9, Real.exp_pos 1]
+  have hmul : ((16 * b : ℕ) : ℝ) * (1 / (8 * (b : ℝ))) = 2 := by
+    push_cast
+    field_simp
+    ring
+  suffices ((8 * b + 1 : ℝ)) ^ (16 * b) ≤ 8 * (8 * b : ℝ) ^ (16 * b) by exact_mod_cast this
+  real_log [h16, h2]
 
 private theorem exists_missed_positive_input {n m : ℕ} {f : BooleanFunction n}
     {F : Finset (BooleanFunction n)} (hF_le : ∀ g ∈ F, ∀ x, g x = true → f x = true)

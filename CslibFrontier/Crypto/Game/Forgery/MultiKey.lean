@@ -146,8 +146,11 @@ theorem eval_multiKeyVqForgeExperiment_one {K M Tag : Type} [Inhabited Tag] [Dec
     rcases p with ⟨m, tag⟩
     simp [ProbOracleComp.runWith_query, vqOracle, vqOracleWithFreshness, tagLog, freshPair]
 
-private structure IndexedVqState (count : ℕ) (M Tag : Type) where
+/-- State tracked by the first-winning-slot observer in the multi-key verification game. -/
+structure IndexedVqState (count : ℕ) (M Tag : Type) where
+  /-- Signed `(indexed message, tag)` pairs recorded by the observer. -/
   log : List ((Fin count × M) × Tag)
+  /-- Winning slots observed so far (at most one under `recordFirstWinningSlot`). -/
   winningSlots : List (Fin count)
 
 private def IndexedVqState.toVqState {count : ℕ} {M Tag : Type}
@@ -167,7 +170,9 @@ private def recordWinningSlots {K M Tag : Type} [Inhabited Tag] [DecidableEq M] 
     | .inr ((i, _), _) => if localState.won then st.winningSlots ++ [i] else st.winningSlots
   return (reply, ⟨localState.log, winningSlots⟩)
 
-private def recordFirstWinningSlot {K M Tag : Type} [Inhabited Tag] [DecidableEq M]
+/-- Multi-key verification-query observer that records the first winning slot and returns local
+default replies on all subsequent queries. -/
+def recordFirstWinningSlot {K M Tag : Type} [Inhabited Tag] [DecidableEq M]
     [DecidableEq Tag] {count : ℕ} (sign : K → M → ProbComp Tag) (verify : K → M → Tag → Bool)
     (keys : Fin count → K) (q : (Fin count × M) ⊕ ((Fin count × M) × Tag))
     (st : IndexedVqState count M Tag) :
@@ -178,10 +183,27 @@ private def recordFirstWinningSlot {K M Tag : Type} [Inhabited Tag] [DecidableEq
     | .inr _ => pure (false, st)
   else recordWinningSlots sign verify keys q st
 
+/-- Step equation for `recordFirstWinningSlot` in terms of `vqOracle`. -/
+theorem recordFirstWinningSlot_eq {K M Tag : Type} [Inhabited Tag] [DecidableEq M]
+    [DecidableEq Tag] {count : ℕ} (sign : K → M → ProbComp Tag) (verify : K → M → Tag → Bool)
+    (keys : Fin count → K) (q : (Fin count × M) ⊕ ((Fin count × M) × Tag))
+    (st : IndexedVqState count M Tag) :
+    recordFirstWinningSlot sign verify keys q st =
+      if st.winningSlots.head?.isSome then
+        match q with | .inl _ => pure (default, st) | .inr _ => pure (false, st)
+      else do
+        let (reply, localState) ← vqOracle (Signer.ofSign fun ks (i, m) => sign (ks i) m)
+          (fun () ks (i, m) tag => verify (ks i) m tag) () keys q ⟨st.log, false⟩
+        let winningSlots := match q with
+          | .inl _ => st.winningSlots
+          | .inr ((i, _), _) => if localState.won then st.winningSlots ++ [i] else st.winningSlots
+        return (reply, ⟨localState.log, winningSlots⟩) := by
+  cases q <;> simp only [recordFirstWinningSlot, recordWinningSlots]
+
 /-- Run the fixed-count multi-key verification game and return the slot of its first accepted
 fresh verification, or `none` if every verification is rejected or a replay. After recording
 the slot, the observer supplies local default replies and keeps the recorded slot. -/
-def multiKeyVqFirstWinExperiment {K M Tag : Type} [Inhabited Tag] [DecidableEq M]
+@[expose] def multiKeyVqFirstWinExperiment {K M Tag : Type} [Inhabited Tag] [DecidableEq M]
     [DecidableEq Tag] {count : ℕ} (keyGen : ProbComp K) (sign : K → M → ProbComp Tag)
     (verify : K → M → Tag → Bool)
     (A : ProbOracleComp (forgeVqSpec (Fin count × M) Tag) Unit) :
@@ -293,11 +315,14 @@ private def singleSlotHandler {K M Tag : Type} {count : ℕ}
       (ProbOracleComp.query (Sum.inr (m, tag)))
       (fun j => pure (verify (localKeys j) m tag)) i
 
-private def projectSlotLog {M Tag : Type} {count : ℕ} (slot : Fin count) :
+/-- Extract the signing-log entries belonging to `slot` in order. -/
+@[expose] def projectSlotLog {M Tag : Type} {count : ℕ} (slot : Fin count) :
     List ((Fin count × M) × Tag) → List (M × Tag) :=
   List.filterMap fun ((i, m), tag) => if i = slot then some (m, tag) else none
 
-private theorem freshPair_projectSlotLog {M Tag : Type} [DecidableEq M] [DecidableEq Tag]
+/-- Freshness of `(m, tag)` in the log projected to `slot` coincides with freshness of
+`((slot, m), tag)` in the indexed multi-key log. -/
+theorem freshPair_projectSlotLog {M Tag : Type} [DecidableEq M] [DecidableEq Tag]
     {count : ℕ} (slot : Fin count) (log : List ((Fin count × M) × Tag)) (m : M) (tag : Tag) :
     freshPair m tag (projectSlotLog slot log) = freshPair (slot, m) tag log := by
   simp only [freshPair, decide_eq_decide, not_iff_not, projectSlotLog, List.mem_filterMap]
@@ -511,6 +536,32 @@ noncomputable def multiKeyVqToSingleDyadicForger {K M Tag : Type} [Inhabited Tag
   else
     return ()
 
+/-- Running the dyadic single-key reduction in the single-key verification game samples a uniform
+index below `Probability.dyadicSize count`; valid indices win iff the multi-key first winner
+matches that slot, and padding indices output `false`. -/
+theorem eval_vqForgeExperiment_multiKeyVqToSingleDyadicForger {K M Tag : Type} [Inhabited Tag]
+    [DecidableEq M] [DecidableEq Tag] {count : ℕ} (keyGen : ProbComp K)
+    (sign : K → M → ProbComp Tag) (verify : K → M → Tag → Bool)
+    (A : ProbOracleComp (forgeVqSpec (Fin (count + 1) × M) Tag) Unit) :
+    (vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
+      (fun () => multiKeyVqToSingleDyadicForger keyGen sign verify A)).eval =
+      (Probability.PMF.uniformOfFintype (Fin (Probability.dyadicSize count))).bind fun guess =>
+        if valid : guess.val < count + 1 then
+          (multiKeyVqFirstWinExperiment keyGen sign verify A).eval.map
+            (fun winner => decide (winner = some ⟨guess.val, valid⟩))
+        else
+          PMF.pure false := by
+  simp only [multiKeyVqToSingleDyadicForger, vqForgeExperimentWithFreshness, pmf_norm,
+    ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind,
+    ProbComp.eval_sampleDyadicIndex]
+  pmf_swap with guess
+  by_cases valid : guess.val < count + 1
+  · simp only [valid, dite_true]
+    rw [← eval_vqForgeExperiment_firstWinSlotForger ⟨guess.val, valid⟩]
+    simp only [vqForgeExperimentWithFreshness, pmf_norm,
+      ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind]
+  · simp [valid, pmf_norm]
+
 /-- The fair-coin first-win reduction has exact loss `Probability.dyadicSize count`, where
 `count + 1` is the number of keys. The padded range has size between `count + 1` and
 `2 * (count + 1)`. This is the probability step for the bounded-randomness variant of
@@ -526,44 +577,21 @@ theorem multiKeyVqForgeExperiment_eq_mul_singleDyadic {K M Tag : Type} [Inhabite
   let padded : Fin (count + 1) → Fin (Probability.dyadicSize count) :=
     Fin.castLE (Nat.succ_le_of_lt (Probability.lt_dyadicSize count))
   let μ := (multiKeyVqFirstWinExperiment keyGen sign verify A).eval
-  have hLaw :
-      (vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
-        (fun () => multiKeyVqToSingleDyadicForger keyGen sign verify A)).eval =
-        (Probability.PMF.uniformOfFintype (Fin (Probability.dyadicSize count))).bind fun guess =>
-          μ.map (fun winner => decide (winner.map padded = some guess)) := by
-    simp only [multiKeyVqToSingleDyadicForger, vqForgeExperimentWithFreshness, pmf_norm,
-      ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind,
-      ProbComp.eval_sampleDyadicIndex]
-    pmf_swap with guess
+  rw [← eval_multiKeyVqFirstWinExperiment_isSome,
+    eval_vqForgeExperiment_multiKeyVqToSingleDyadicForger]
+  have hbody (guess : Fin (Probability.dyadicSize count)) :
+      (if valid : guess.val < count + 1 then
+        μ.map (fun winner => decide (winner = some ⟨guess.val, valid⟩)) else PMF.pure false) =
+      μ.map (fun winner => winner.isSome && decide (padded (winner.getD 0) = guess)) := by
     by_cases valid : guess.val < count + 1
-    · have heq : (fun winner => decide (winner.map padded = some guess)) =
-          fun winner => decide (winner = some (⟨guess.val, valid⟩ : Fin (count + 1))) := by
-        funext winner
-        cases winner <;> simp [padded, Fin.ext_iff]
-      rw [heq, ← eval_vqForgeExperiment_firstWinSlotForger]
-      simp only [valid, dite_true, vqForgeExperimentWithFreshness, pmf_norm,
-        ProbOracleComp.eval_runState,
-        ProbOracleComp.runWith_sample_bind]
-    · have hfalse : (fun winner => decide (winner.map padded = some guess)) =
-          (fun _ : Option (Fin (count + 1)) => false) := by
-        funext winner
-        apply decide_eq_false
-        cases winner with
-        | none => simp
-        | some i =>
-          intro h
-          have hi : i.val = guess.val := congrArg Fin.val (Option.some.inj h)
-          exact valid (hi ▸ i.isLt)
-      rw [hfalse]
-      change _ = μ.map (Function.const _ false)
-      rw [PMF.map_const]
-      simp [valid, pmf_norm]
-  rw [← eval_multiKeyVqFirstWinExperiment_isSome, hLaw]
-  have hmatch (guess : Fin (Probability.dyadicSize count)) (winner : Option (Fin (count + 1))) :
-      (winner.isSome && decide (padded (winner.getD 0) = guess)) =
-        decide (winner.map padded = some guess) := by
-    cases winner <;> simp
-  simpa only [PMF.map_comp, Function.comp_def, hmatch, Fintype.card_fin] using
+    · simp only [valid, dite_true]
+      exact congrArg (PMF.map · μ) (funext fun w => by cases w <;> simp [padded, Fin.ext_iff])
+    · simp only [valid, dite_false]
+      rw [← PMF.map_const μ false]
+      exact congrArg (PMF.map · μ) (funext fun
+        | none => rfl
+        | some i => (decide_eq_false fun h => valid (congrArg Fin.val h ▸ i.isLt)).symm)
+  simpa only [hbody, μ, PMF.map_comp, Function.comp_def, Fintype.card_fin] using
     Probability.PMF.map_fst_apply_true_eq_card_mul_uniform_guess
       (μ.map fun winner => (winner.isSome, padded (winner.getD 0)))
 

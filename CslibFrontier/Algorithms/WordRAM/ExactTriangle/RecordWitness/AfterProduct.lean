@@ -16,7 +16,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Readb
 `exec_after_product` composes a supplied 320-register product execution with the native witness
 consumer on an occupied record from `Instances.Output`. The product premise supplies its returned
 result offset, exact signed matrix-product answers, outside-window memory frame and preserved
-registers below 65; concrete callers such as `RecordWitness.Exec` and `BoxRecordWitness.Exec`
+registers below 65; concrete callers such as `RecordWitness.Exec` and `BoxRecordWitness`
 discharge that premise with their compiled product programs.
 -/
 
