@@ -1747,11 +1747,6 @@ theorem oversampleCode_execRCodeDist {d a w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂
 
 /-! ## Section 6: First-try halting lower bound and expected `rand` calls -/
 
-private theorem evalRand_of_step {B : Basis} {n w t : ℕ} {p : Program B n} {s s' : State n}
-    (hs : stepRand w p (.running s) = pure (.running s')) :
-    evalRand w p (t + 1) s = evalRand w p t s' := by
-  simp [evalRand, runRand_succ, hs]
-
 private theorem uniform_le_accept_add_reject {N b : ℕ} (hN : 0 < N) (g : Fin (b + 1) → ℝ≥0∞)
     (hg : ∀ r, g r ≤ 1) :
     (∑' r : Fin (b + 1), (ProbComp.unifFin b).eval r * g r) ≤
