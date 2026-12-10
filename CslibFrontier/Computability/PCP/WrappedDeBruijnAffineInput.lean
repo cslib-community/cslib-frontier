@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.Algebra.CharP.Two
+import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 
@@ -45,6 +46,8 @@ the terms from the supplied alphabet and local predicate.
   simultaneous vanishing by a valid coloring agreeing with the supplied labeling.
 * `Cslib.PCP.exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff` characterizes
   satisfiability by a labeling polynomial below the vertex-count degree bound.
+* `Cslib.PCP.exists_wrappedDeBruijnCompiledAffineInput_constraint` puts the compiled
+  polynomial on the verifier's finite slot type and certifies its individual degrees.
 -/
 
 public section
@@ -541,5 +544,49 @@ theorem exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff {clockTail : Li
     (wrappedDeBruijnEmbedding_injective g hdeg) symbol vanishes
     (eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff g hg horder alphabet accepts
       labelingWidth quotientWidth hdistinct)
+
+/-- The compiled terms represent a typed constraint whose variables are the affine answer
+slots followed by the address. The address degree is below the root count and each answer
+degree is bounded by the alphabet length. -/
+theorem exists_wrappedDeBruijnCompiledAffineInput_constraint (clockTail : List Bool)
+    (k order : ℕ) (alphabet : List (List Bool))
+    (accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool) (labelingWidth quotientWidth : ℕ) :
+    let input := wrappedDeBruijnCompiledAffineInput clockTail k order alphabet accepts
+      labelingWidth quotientWidth
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
+      clockTail k order alphabet accepts labelingWidth quotientWidth⟩
+    let B := modulusBasis input.modulusTail
+    ∃ constraint : MvPolynomial (Fin (input.slots.length + 1)) (AdjoinRoot q),
+      polynomialOfTerms B input.terms = MvPolynomial.rename Fin.val constraint ∧
+      constraint.degreeOf (Fin.last input.slots.length) ≤ input.roots.length - 1 ∧
+      ∀ i : Fin input.slots.length, constraint.degreeOf i.castSucc ≤ alphabet.length := by
+  intro input q hq B
+  let p := polynomialOfTerms B input.terms
+  have hslots : input.slots.length = 18 := List.length_ofFn
+  have hdegree (j : ℕ) :
+      p.degreeOf j ≤ if j = 18 then input.roots.length - 1
+        else if j < 18 then alphabet.length else 0 :=
+    degreeOf_wrappedDeBruijnConstraintTerms_le clockTail input.modulusTail order alphabet
+      input.roots accepts j
+  have hvars : ↑p.vars ⊆ Set.range (Fin.val : Fin (input.slots.length + 1) → ℕ) := by
+    intro j hj
+    have hjdegree : p.degreeOf j ≠ 0 := MvPolynomial.mem_vars_iff_degreeOf_ne_zero.mp hj
+    have hjlt : j < input.slots.length + 1 := by
+      by_contra! h
+      have hgt : 18 < j := by omega
+      exact hjdegree (Nat.eq_zero_of_le_zero (by
+        simpa only [hgt.ne', not_lt_of_ge hgt.le, ite_false] using hdegree j))
+    exact ⟨⟨j, hjlt⟩, rfl⟩
+  obtain ⟨constraint, heq⟩ := p.exists_rename_eq_of_vars_subset_range _ Fin.val_injective hvars
+  have htyped (i : Fin (input.slots.length + 1)) : p.degreeOf i.val = constraint.degreeOf i := by
+    rw [← heq, MvPolynomial.degreeOf_rename_of_injective Fin.val_injective]
+  refine ⟨constraint, heq.symm, ?_, ?_⟩
+  · rw [← htyped]
+    simpa only [Fin.val_last, hslots, ite_true] using hdegree 18
+  · intro i
+    have hi : i.val < 18 := hslots ▸ i.isLt
+    rw [← htyped, Fin.val_castSucc]
+    simpa only [hi.ne, hi, ite_false, ite_true] using hdegree i.val
 
 end Cslib.PCP

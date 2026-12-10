@@ -70,7 +70,8 @@ register_result "cascade-multi-query-universality" where
     polynomial-time computable in unary in the asymptotic theorem. The reduction appends \
     one common delimiter and derives the needed prefix-free PRF on the extended domain. This is \
     the direct multi-query route through Theorem 7.4, with negligible reciprocal of the \
-    block alphabet size, or an alphabet exceeding the query cap at positive width and block cap. \
+    block alphabet size, or an alphabet at least as large as the query cap at positive width \
+    and block cap. \
     Only the empty word can be valid when either is zero. \
     The single-pair result also follows in this regime. The single-pair entry covers the route \
     through Theorem 7.3 for small alphabets. The uniform reduction gives asymptotic security. \
@@ -96,12 +97,12 @@ register_result "cbc-mac-computational-universality" where
     blocks and replies. The hash domain consists of zero to ℓ(n) whole blocks with a unary \
     polynomial-time cap ℓ. Uniform strict PPT adversaries submit lists of messages or pairs. \
     A collision requires two distinct valid messages. The prefix-free batch wrapper appends a \
-    common delimiter to each distinct valid message when the alphabet exceeds the query \
-    budget. The base-PRF reduction is certified strict oracle PPT. The concrete \
+    common delimiter to each distinct valid message when the alphabet is at least as large as \
+    the query budget. The base-PRF reduction is certified strict oracle PPT. The concrete \
     bound uses (7.10)'s CBC term Q²(ℓ(n)+1)²/(2 · 2^n) with the sharper Q.choose 2/2^n \
     for reply collisions. The single-pair wrapper uses Q = 2 and preserves success exactly. \
-    At width zero only the empty word is valid. At positive widths too small for the query \
-    budget, the CBC term already bounds success by one."
+    At width zero only the empty word is valid. At positive widths with a query budget larger \
+    than the alphabet, the CBC term already bounds success by one."
 
 register_result "extendable-prefix-free-prf-computational-universality" where
   title := "An extendable prefix-free PRF is computationally universal"
@@ -150,8 +151,8 @@ register_result "extendable-prefix-free-prf-multi-query-universality" where
     are negligible. The wrapper filters and deduplicates the batch, appends a common delimiter, \
     and tests equality of fixed-width replies. The adversary's strict PPT certificate gives \
     the query cap. Equation (7.9) keeps the sharper birthday term choose(Q, 2) over the \
-    size of the reply alphabet. The refined search also works when the alphabet exceeds \
-    the query cap alone."
+    size of the reply alphabet. The refined search works when the alphabet is at least as \
+    large as the query cap."
 
 register_result "nested-mac-word-prf" where
   title := "Nested MAC with zero-padded cascade digests is a word PRF"
@@ -162,13 +163,13 @@ register_result "nested-mac-word-prf" where
   ]
   theorems := [
     Cslib.Crypto.PseudorandomFunctionOver.nmac_indistinguishable,
-    Cslib.Crypto.PRF.advantage_nmac_le_of_freshBlockRoom
+    Cslib.Crypto.PRF.advantage_nmac_le
   ]
   scope := "Uniform strict oracle-PPT word tests. The base PRF has n-bit keys and outputs and \
     a block width at least n. The real game uses two independent uniform keys, with zeros \
     appended to the cascade digest before outer evaluation. The ideal game uses a lazy random \
     function on the same bounded whole-block domain, including the empty message. Both \
     return empty replies for malformed words. The pointwise companion to (6.20) retains \
-    the exact pair count. At positive width it requires room for a fresh block. At width zero \
-    only the empty word is valid, so no distinct valid messages collide. \
-    The certified inner wrapper may vary with n."
+    the exact pair count for every query cap. If the cap exceeds the positive-width block \
+    alphabet, the birthday term already bounds advantage by one. At width zero only the \
+    empty word is valid. The certified inner wrapper may vary with n."
