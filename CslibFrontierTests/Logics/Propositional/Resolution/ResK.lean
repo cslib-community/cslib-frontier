@@ -1,27 +1,30 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Edward Lockhart
 -/
 
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Logics.Propositional.Resolution.ResK
+import CslibFrontier.Computability.DecisionTree.Sensitivity
+import CslibFrontier.Logics.Propositional.QBF.QResolution
+import CslibFrontier.Logics.Propositional.ResS
+import CslibFrontier.Logics.Propositional.Resolution.ResK
+import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy
+import CslibFrontier.Logics.Propositional.Resolution.ResKLowerBound
+import CslibFrontier.Logics.Propositional.Resolution.ResLin
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Uniform
+import Mathlib.Tactic.FinCases
 
-/-!
-# Tests for `Res(k)`, `ResS → ResK`, decision-tree bottleneck, and tree-like weak PHP lower bound
+/-! # Tests for Res(k), Res(s), Res(lin_R), and Q-Resolution proof systems -/
 
-Exercises `CslibFrontier.Logics.Propositional.Resolution.ResK` as a strict `module` client with
-concrete `Res(1)`/`Res(2)`/`Res(3)` derivations (including overlapping `andIntro` under
-distinct-literal width `t.toFinset.card`, `∧`-elimination via `weaken`, excluded-middle `taut`
-eliminating `(x₀ ∧ ¬x₀)`, the converse `Res(1) → CNF.IsProof` refutation bridge, and the
-`ResSIsProof → ResK.IsProof` embedding), a concrete decision-tree bottleneck witness, and concrete
-weak-PHP tree-like `Res(k)` lower bounds including the `k = 0, n = 0` boundary.
--/
+set_option linter.privateModule false
 
-public section
+/-! ## Logics/Propositional/Resolution/ResK.lean -/
 
+section
 open Cslib.Logic.PL
 
 namespace CslibFrontierTests.Logics.Propositional.Resolution.ResK
@@ -243,3 +246,433 @@ theorem witness_weakPHP_zero_boundary :
   exact ⟨.axiom_ (c := []) hmem (by decide), rfl⟩
 
 end CslibFrontierTests.Logics.Propositional.Resolution.ResK
+end
+
+/-! ## Logics/Propositional/Resolution/ResKHierarchy.lean -/
+
+section
+open Cslib.Logic.PL
+
+namespace CslibFrontierTests.Logics.Propositional.Resolution.ResKHierarchy
+
+/-- Concrete `(k + 1)`-ary XOR lift of a contradictory unit CNF and `xorVecs` cardinality. -/
+theorem witness_xorLiftCNF :
+    (ResKHierarchy.xorVecs 1 true).length = 2 ∧
+      ¬ (ResKHierarchy.xorLiftCNF 1
+          [[((0 : Fin 1), true)], [((0 : Fin 1), false)]]).Satisfiable := by
+  refine ⟨ResKHierarchy.length_xorVecs 1 true,
+    ResKHierarchy.not_satisfiable_xorLiftCNF 1 ?_⟩
+  rintro ⟨σ, hσ⟩
+  cases h : σ 0 <;> simp [CNF.eval, Clause.eval, Literal.eval, h] at hσ
+
+/-- Concrete values of `xorHeight` and `xorHeightConst` at `k = 1, b = 1`. -/
+theorem witness_xorHeight :
+    ResKHierarchy.xorHeight 1 1 1 = 4 ∧
+      ResKHierarchy.xorHeightConst 1 = 36 := by
+  decide
+
+/-- Concrete `blockRestrict` leaves the chosen coordinate free and fixes the remaining bit. -/
+theorem witness_blockRestrict :
+    let ω : Fin 1 → ResKHierarchy.BlockSample 1 :=
+      fun _ => ⟨⟨0, by omega⟩, fun r => r.val == 1⟩
+    ResKHierarchy.blockRestrict ω (0, ⟨0, by omega⟩) = none ∧
+      ResKHierarchy.blockRestrict ω (0, ⟨1, by omega⟩) = some true := by
+  decide
+
+/-- Concrete strictly-positive-LHS application of `blockSwitching_prob_le` at `k = 1, j = 1, b = 1`
+on a 5-block OR `1`-DNF over `Fin 5 × Fin 2` (`xorHeight 1 1 1 = 4`, so choosing `freeCoord = 0`
+in every block leaves all 5 variables free and forces decision-tree depth `5 > 4`). -/
+theorem witness_blockSwitching :
+    let F : DNF (Fin 5 × Fin 2) :=
+      [[((0, (0 : Fin 2)), true)], [((1, (0 : Fin 2)), true)], [((2, (0 : Fin 2)), true)],
+       [((3, (0 : Fin 2)), true)], [((4, (0 : Fin 2)), true)]]
+    0 < ResKHierarchy.blockProb (fun ω : Fin 5 → ResKHierarchy.BlockSample 1 =>
+        ¬ SBI.HasShallowTree F (ResKHierarchy.blockRestrict ω) (ResKHierarchy.xorHeight 1 1 1)) ∧
+    ResKHierarchy.blockProb (fun ω : Fin 5 → ResKHierarchy.BlockSample 1 =>
+        ¬ SBI.HasShallowTree F (ResKHierarchy.blockRestrict ω) (ResKHierarchy.xorHeight 1 1 1)) ≤
+      (1 / 2 : ℝ) ^ 1 := by
+  intro F
+  refine ⟨?_, ResKHierarchy.blockSwitching_prob_le 1 1 le_rfl 1 F (by decide)⟩
+  let ω₀ : Fin 5 → ResKHierarchy.BlockSample 1 := fun _ => ⟨0, fun _ => false⟩
+  have hnot : ¬ SBI.HasShallowTree F (ResKHierarchy.blockRestrict ω₀)
+      (ResKHierarchy.xorHeight 1 1 1) := by
+    rintro ⟨T, hTd, hTc⟩
+    let S : Finset (Fin 5 × Fin 2) := Finset.univ.image fun v : Fin 5 => (v, (0 : Fin 2))
+    have hsub := Cslib.DecisionTree.subset_queries_of_forall_update_ne hTc
+      (x := fun _ => false) (S := S) fun p hp => by
+        obtain ⟨v, -, rfl⟩ := Finset.mem_image.mp hp
+        fin_cases v <;> decide
+    have hScard : S.card = 5 := by
+      rw [Finset.card_image_of_injective _ fun _ _ h => (Prod.mk.inj h).1, Finset.card_univ,
+        Fintype.card_fin]
+    have hcard := (Finset.card_le_card hsub).trans (T.card_queries_le_depth _)
+    have hh : ResKHierarchy.xorHeight 1 1 1 = 4 := by decide
+    omega
+  exact (Cslib.Probability.PMF.toOuterMeasure_toReal_pos_iff _ _).mpr
+    ⟨ω₀, hnot, Cslib.Probability.PMF.mem_support_uniformOfFintype ω₀⟩
+
+/-- Concrete non-vacuous instantiation of the `Res(1)` vs `Res(2)` separation at `n = 650`
+(yielding `8 ≤ 3 * s`, hence `s ≥ 3`) and the superpolynomial separation at `k = 2, d = 3`. -/
+theorem witness_resK_hierarchy :
+    (¬ (ResKHierarchy.resKHierarchyCNF 1 650).Satisfiable ∧
+      (∀ c ∈ ResKHierarchy.resKHierarchyCNF 1 650, c.width ≤ 6) ∧
+      ResK.RefutableInSize 2 (ResKHierarchy.resKHierarchyCNF 1 650)
+        (ResKHierarchy.resKUpperConst 1 * 650 ^ 3) ∧
+      ∀ s, (ResKHierarchy.resKHierarchyCNF 1 650).RefutableInSize s → 8 ≤ 3 * s) ∧
+    (∃ n₀ : ℕ, ∀ n ≥ n₀,
+      ¬ (ResKHierarchy.resKHierarchyCNF 2 n).Satisfiable ∧
+      (∀ c ∈ ResKHierarchy.resKHierarchyCNF 2 n, c.width ≤ 9) ∧
+      ResK.RefutableInSize 3 (ResKHierarchy.resKHierarchyCNF 2 n)
+        (ResKHierarchy.resKUpperConst 2 * n ^ 3) ∧
+      ¬ ResK.RefutableInSize 2 (ResKHierarchy.resKHierarchyCNF 2 n) (n ^ 3)) :=
+  ⟨ResKHierarchy.resolution_vs_res2_exponential_separation (n := 650) (by omega),
+   ResKHierarchy.resK_strict_hierarchy_superpolynomial (k := 2) (by omega) 3⟩
+
+end CslibFrontierTests.Logics.Propositional.Resolution.ResKHierarchy
+end
+
+/-! ## Logics/Propositional/Resolution/ResKLowerBound.lean -/
+
+section
+open Cslib.Logic.PL
+
+namespace CslibFrontierTests.Logics.Propositional.Resolution.ResKLowerBound
+
+/-- `decodeCoord` maps `0 ↦ some true`, `1 ↦ some false`, and `2 ↦ none` for `M = 2`. -/
+theorem witness_decodeCoord :
+    SBI.decodeCoord 2 ⟨0, by omega⟩ = some true ∧
+      SBI.decodeCoord 2 ⟨1, by omega⟩ = some false ∧
+      SBI.decodeCoord 2 ⟨2, by omega⟩ = none := by
+  decide
+
+/-- Concrete values of `sbiCover` and `sbiHeight` at `M = 1, k = 1, b = 1`. -/
+theorem witness_sbiHeight :
+    SBI.sbiCover 1 1 1 = 2 ∧ SBI.sbiHeight 1 1 1 = 2 := by
+  decide
+
+/-- `normalizeDNF` deduplicates literals and drops contradictory terms. -/
+theorem witness_normalizeDNF :
+    let F : DNF (Fin 2) :=
+      [[((0 : Fin 2), true), ((0 : Fin 2), true)], [((0 : Fin 2), true), ((0 : Fin 2), false)]]
+    SBI.normalizeDNF F = [[((0 : Fin 2), true)]] ∧
+      ∀ σ : Fin 2 → Bool, (SBI.normalizeDNF F).eval σ = F.eval σ := by
+  refine ⟨by decide, ?_⟩
+  exact (SBI.normalizeDNF_spec (k := 2) (by decide)).2
+
+/-- Concrete strictly-positive-LHS application of `sbiSwitching_prob_le` at `M = 2, k = 1, b = 1`
+on the 5-variable OR 1-DNF over `Fin 5` (`sbiHeight 2 1 1 = 4`, so the all-free restriction has
+decision-tree depth `5 > 4` and strictly positive probability). -/
+theorem witness_sbiSwitching :
+    let F : DNF (Fin 5) :=
+      [[((0 : Fin 5), true)], [(1, true)], [(2, true)], [(3, true)], [(4, true)]]
+    0 < SBI.restrictProb 2 (fun ω : Fin 5 → Fin (2 * 2) =>
+        ¬ SBI.HasShallowTree F (SBI.decodeRestrict 2 ω) (SBI.sbiHeight 2 1 1)) ∧
+    SBI.restrictProb 2 (fun ω : Fin 5 → Fin (2 * 2) =>
+        ¬ SBI.HasShallowTree F (SBI.decodeRestrict 2 ω) (SBI.sbiHeight 2 1 1)) ≤
+      (1 / 2 : ℝ) ^ 1 := by
+  intro F
+  refine ⟨?_, SBI.sbiSwitching_prob_le (M := 2) (by omega) 1 1 F (by decide)⟩
+  let ω₀ : Fin 5 → Fin (2 * 2) := fun _ => ⟨2, by omega⟩
+  have hnot : ¬ SBI.HasShallowTree F (SBI.decodeRestrict 2 ω₀) (SBI.sbiHeight 2 1 1) := by
+    rintro ⟨T, hTd, hTc⟩
+    have hsub := Cslib.DecisionTree.subset_queries_of_forall_update_ne hTc
+      (x := fun _ => false) (S := Finset.univ) fun i _ => by
+        fin_cases i <;> decide
+    have hcard := (Finset.card_le_card hsub).trans (T.card_queries_le_depth _)
+    simp only [Finset.card_univ, Fintype.card_fin] at hcard
+    have hh : SBI.sbiHeight 2 1 1 = 4 := by decide
+    omega
+  have hne : Nonempty (Fin 5 → Fin (2 * 2)) := ⟨ω₀⟩
+  simp only [SBI.restrictProb, hne, ↓reduceDIte]
+  exact (Cslib.Probability.PMF.toOuterMeasure_toReal_pos_iff _ _).mpr
+    ⟨ω₀, hnot, Cslib.Probability.PMF.mem_support_uniformOfFintype ω₀⟩
+
+/-- Concrete `WClause` / `toCNF` witness and non-vacuous `restrictProb_clause_damaged_le` bound
+(`1 * 2 ^ 2 / 8 ^ 1 = 1 / 2 < 1`). -/
+theorem witness_wclause_damage :
+    let c : SBI.WClause 2 2 := ⟨Function.Embedding.refl (Fin 2), fun _ => true⟩
+    let Φ : Fin 1 → SBI.WClause 2 2 := fun _ => c
+    SBI.toCNF Φ = [[((0 : Fin 2), true), ((1 : Fin 2), true)]] ∧
+      SBI.restrictProb 8 (fun ω : Fin 2 → Fin (2 * 8) =>
+        ∃ i : Fin 1, 1 ≤ ((CNF.clauseVars (Φ i).toClause).filter
+          fun v => SBI.decodeCoord 8 (ω v) ≠ none).card) ≤
+        ((1 : ℕ) : ℝ) * (2 : ℝ) ^ 2 / (8 : ℝ) ^ 1 :=
+  ⟨by decide, SBI.restrictProb_clause_damaged_le (M := 8) (q := 1) (by omega) _⟩
+
+/-- Concrete instantiation of `exists_unsat_expanding_wcnf` at `w = 8, n = 8`. -/
+theorem witness_exists_unsat_expanding_wcnf :
+    ∃ Φ : Fin (2 ^ 8 * 8) → SBI.WClause 8 8, ¬ (SBI.toCNF Φ).Satisfiable := by
+  obtain ⟨Φ, hunsat, -⟩ := SBI.exists_unsat_expanding_wcnf (n := 8) (w := 8)
+    (le_refl 8) (le_refl 8)
+  exact ⟨Φ, hunsat⟩
+
+/-- Concrete instantiation of the exponential and superpolynomial general `Res(k)` lower bounds. -/
+theorem witness_resK_lower_bounds :
+    (∃ n₀ : ℕ, ∀ n ≥ n₀,
+      ∃ φ : CNF (Fin n), ¬ φ.Satisfiable ∧ φ.length = 2 ^ 32 * n ∧
+        (∀ c ∈ φ, c.width ≤ 32) ∧
+        ∀ s : ℕ, ResK.RefutableInSize 1 φ s → (2 : ℝ) ^ ((n : ℝ) ^ (1 / (8 : ℝ)) / 2) ≤ s) ∧
+    (∃ n₀ : ℕ, ∀ n ≥ n₀,
+      ∃ φ : CNF (Fin n), ¬ φ.Satisfiable ∧ φ.length = 2 ^ 32 * n ∧
+        (∀ c ∈ φ, c.width ≤ 32) ∧ ¬ ResK.RefutableInSize 1 φ (n ^ 2)) :=
+  ⟨by simpa using SBI.exists_unsat_wcnf_resK_size_ge (k := 1) (le_refl 1),
+   by simpa using SBI.exists_unsat_wcnf_resK_superpolynomial (k := 1) (le_refl 1) 2⟩
+
+end CslibFrontierTests.Logics.Propositional.Resolution.ResKLowerBound
+end
+
+/-! ## Logics/Propositional/Resolution/ResLin.lean -/
+
+section
+open Cslib Cslib.Logic.PL
+
+namespace CslibFrontierTests.Logics.Propositional.Resolution.ResLin
+
+/-- A concrete `Res(lin_ℚ)` refutation of `[x₀] ∧ [¬x₀]` via `toResLin_of_resolution`. -/
+theorem witness_resLin_refutation :
+    ResLin.RefutableInSize (R := ℚ)
+      (ResLin.cnfToLinClauses
+        ([[((0 : Fin 1), true)], [((0 : Fin 1), false)]] : CNF (Fin 1))) 6 := by
+  let φ : CNF (Fin 1) := [[((0 : Fin 1), true)], [((0 : Fin 1), false)]]
+  have h1 : CNF.IsProof φ [[((0 : Fin 1), true)]] :=
+    CNF.IsProof.nil.mem (by simp [φ])
+  have h2 : CNF.IsProof φ [[((0 : Fin 1), false)], [((0 : Fin 1), true)]] :=
+    h1.mem (by simp [φ])
+  have h3 : CNF.IsProof φ ([] :: [[((0 : Fin 1), false)], [((0 : Fin 1), true)]]) := by
+    have hr := h2.resolvent (c₁ := [(0, true)]) (c₂ := [(0, false)]) (v := (0 : Fin 1))
+      (by simp) (by simp) (by simp) (by simp)
+    simpa [Clause.resolvent] using hr
+  exact ResLin.toResLin_of_resolution (s := 3) ⟨_, h3, by simp, by decide⟩
+
+/-- Soundness rules out a `Res(lin_ℚ)` refutation of the satisfiable formula `[x₀]`. -/
+theorem witness_sound_satisfiable :
+    ¬ ResLin.RefutableInSize (R := ℚ)
+      (ResLin.cnfToLinClauses ([[((0 : Fin 1), true)]] : CNF (Fin 1))) 10 := by
+  intro href
+  exact href.not_satisfiable ⟨fun _ => true, by decide⟩
+
+/-- Concrete `Res(⊕)` Cook–Reckhow bit-size refutation of a 2-vertex, 1-edge odd-charge Tseitin
+multigraph. -/
+theorem witness_resXor_two_vertex_tseitin :
+    let ends : Fin 1 → Sym2 (Fin 2) := fun _ => s((0 : Fin 2), (1 : Fin 2))
+    let χ : Fin 2 → Bool := fun v => decide (v = 0)
+    ResLin.ResXorRefutableInBitSize (CNF.tseitinFormula ends χ) 306 := by
+  intro ends χ
+  have hdeg : ∀ v : Fin 2, (Multigraph.incidence ends v).card ≤ 1 := fun v =>
+    (Finset.card_le_univ _).trans (by rw [Fintype.card_fin])
+  have hodd : parityOn (Finset.univ : Finset (Fin 2)) χ = true := by decide
+  simpa using ResLin.refutableInBitSize_resXor_tseitin ends χ (Δ := 1) hdeg hodd
+
+/-- Concrete `Res(⊕)` Cook–Reckhow bit-size refutation of `grid3TseitinCNF 0` in at most
+`2006` bits. -/
+theorem witness_resXor_grid3Tseitin_zero :
+    ResLin.ResXorRefutableInBitSize (Tseitin.grid3TseitinCNF 0) 2006 := by
+  simpa using ResLin.refutableInBitSize_resXor_grid3Tseitin 0
+
+/-- Concrete `BVP_0(4)` Part–Tzameret bit-size lower bound (`8 ≤ 24 * (proofBitSize ls) ^ 2`),
+paired with the `84`-bit Cutting Planes refutation of `bvpIneqs 2` and `ratBitLen 0 = 2`. -/
+theorem witness_bvp_bounds :
+    ResLin.ratBitLen (0 : ℚ) = 2 ∧
+      CuttingPlanes.RefutableInBitSize (ResLin.bvpIneqs 2) 84 ∧
+      ∀ ls : List (ResLin.LinClause (Fin 4) ℚ),
+        ResLin.IsProof (ResLin.bvpClauses 4) ls → (∅ : ResLin.LinClause (Fin 4) ℚ) ∈ ls →
+        8 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 := by
+  refine ⟨by simp [ResLin.ratBitLen], by simpa using ResLin.refutableInBitSize_bvp 2,
+    fun ls hls hbot => ?_⟩
+  simpa using ResLin.two_pow_le_bitSize_sq_bvp (n := 4) (by decide) hls hbot
+
+end CslibFrontierTests.Logics.Propositional.Resolution.ResLin
+end
+
+/-! ## Logics/Propositional/ResS.lean -/
+
+section
+open Cslib.Logic.PL
+
+namespace CslibFrontierTests.Logics.Propositional.ResS
+
+/-- The unsatisfiable two-unit CNF `{x₀} ∧ {¬x₀}` on `Fin 1`. -/
+abbrev unitConflict : CNF (Fin 1) :=
+  [[(0, true)], [(0, false)]]
+
+/-- Complete 3-line syntactic `Res(1)` refutation of `unitConflict` deriving the empty DNF `[]`
+via two initial-clause steps and one `cut` on `J = [(0, true)]`. -/
+theorem unitConflict_resSRefutableInSize : ResSRefutableInSize 1 unitConflict 3 := by
+  have h₁ : ResSIsProof 1 unitConflict [[[(0, true)]]] :=
+    ResSIsProof.nil.mem List.mem_cons_self le_rfl
+  have h₂ : ResSIsProof 1 unitConflict [[[(0, false)]], [[(0, true)]]] :=
+    h₁.mem (List.mem_cons_of_mem _ List.mem_cons_self) le_rfl
+  have h₃ : ResSIsProof 1 unitConflict [[], [[(0, false)]], [[(0, true)]]] :=
+    h₂.cut (D₁ := []) (D₂ := []) (J := [(0, true)])
+      (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self le_rfl
+  exact ⟨_, h₃, List.mem_cons_self, le_rfl⟩
+
+/-- `Res(1)` soundness witnesses `¬ unitConflict.Satisfiable`. -/
+example : ¬ unitConflict.Satisfiable :=
+  ResSIsProof.not_satisfiable_of_refutable unitConflict_resSRefutableInSize
+
+/-- Complete 3-line ordinary resolution refutation of `unitConflict`, converted into a 3-vertex
+`SearchDAG 1 unitConflict` via `SearchDAG.exists_ofCNFIsProof`, passed through `restrictBy` and
+`stripTautologies`, and converted back to `unitConflict.RefutableInSize 3` via
+`SearchDAG.toCNFRefutableInSize`. -/
+theorem unitConflict_bridge_roundtrip :
+    (∃ B : SearchDAG 1 unitConflict, B.size = 3 ∧
+      ∀ u, ∀ c ∈ B.stripTautologies.recs u, CNF.isTautClause c = false) ∧
+    unitConflict.RefutableInSize 3 := by
+  have hp₁ : unitConflict.IsProof [[(0, true)]] :=
+    CNF.IsProof.nil.mem List.mem_cons_self
+  have hp₂ : unitConflict.IsProof [[(0, false)], [(0, true)]] :=
+    hp₁.mem (List.mem_cons_of_mem _ List.mem_cons_self)
+  have hp₃ : unitConflict.IsProof
+      ([Clause.resolvent [(0, true)] [(0, false)] 0, [(0, false)], [(0, true)]]) :=
+    hp₂.resolvent 0 (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+      List.mem_cons_self List.mem_cons_self
+  have hres_nil : Clause.resolvent ([(0, true)] : Clause (Fin 1)) [(0, false)] 0 = [] := by decide
+  rw [hres_nil] at hp₃
+  obtain ⟨B, hB⟩ := SearchDAG.exists_ofCNFIsProof hp₃ List.mem_cons_self
+  have hsz : B.size = 3 := hB
+  let B' := (B.stripTautologies.restrictBy fun _ => none).stripTautologies
+  have hB'_ref : (unitConflict.restrictBy fun _ => none).RefutableInSize 3 := by
+    have hsz' : B'.size = 3 := by simp [B', hsz]
+    exact hsz' ▸ B'.toCNFRefutableInSize
+  have hrestr : (unitConflict.restrictBy fun _ => none) = unitConflict := by decide
+  rw [hrestr] at hB'_ref
+  exact ⟨⟨B, hsz, B.isTautClause_eq_false_of_mem_stripTautologies⟩, hB'_ref⟩
+
+/-- Direct 3-vertex branching `1`-program for `unitConflict` (querying `x₀` at root `0`, ending
+in sinks at vertices `1` and `2`), yielding `unitConflict.RefutableInSize 3` directly through
+`SearchDAG.toCNFRefutableInSize` and matching `CNF.refutableInSize_iff_exists_searchDAG`, while
+no `2`-line ordinary resolution refutation (and hence no `2`-vertex `SearchDAG 1`) exists. -/
+def unitConflictDAG : SearchDAG 1 unitConflict where
+  size := 3
+  size_pos := by decide
+  recs
+    | ⟨0, _⟩ => []
+    | ⟨1, _⟩ => [[(0, true)]]
+    | ⟨2, _⟩ => [[(0, false)]]
+  root_eq := rfl
+  clause_length_le u c hc := by
+    match u with
+    | ⟨0, _⟩ => simp at hc
+    | ⟨1, _⟩ | ⟨2, _⟩ => simp_all
+  step
+    | ⟨0, _⟩ => .newQuery [(0, true)] le_rfl ⟨1, by decide⟩ ⟨2, by decide⟩
+        (Fin.lt_def.mpr Nat.zero_lt_one) (Fin.lt_def.mpr (Nat.zero_lt_succ 1))
+        (fun c hc => ⟨c, hc, fun l hl => Or.inl hl⟩)
+        (fun c hc => ⟨c, hc, fun l hl => Or.inl hl⟩)
+    | ⟨1, _⟩ => .sink [(0, false)] (by decide) (by simp [Std.Sat.Literal.negate])
+    | ⟨2, _⟩ => .sink [(0, true)] (by decide) (by simp [Std.Sat.Literal.negate])
+
+example : unitConflict.RefutableInSize 3 ∧ ¬ unitConflict.RefutableInSize 2 ∧
+    ¬ ∃ B : SearchDAG 1 unitConflict, B.size ≤ 2 := by
+  have hnot2 : ¬ unitConflict.RefutableInSize 2 := by
+    rintro ⟨ls, hp, hnil, hlen⟩
+    have hne : ∀ c ∈ unitConflict, c ≠ [] := by decide
+    rcases ls with _ | ⟨c₁, _ | ⟨c₂, _ | _⟩⟩
+    · cases hnil
+    · cases hp with
+      | mem _ hc => exact hne c₁ hc (List.mem_singleton.mp hnil).symm
+      | resolvent _ _ h₁ => cases h₁
+    · cases hp with
+      | mem htail hc =>
+        rcases List.mem_cons.mp hnil with rfl | hnil
+        · exact hne _ hc rfl
+        · cases htail with
+          | mem _ hc₂ => exact hne c₂ hc₂ (List.mem_singleton.mp hnil).symm
+          | resolvent _ _ h₁ => cases h₁
+      | resolvent _ htail h₁ h₂ hv₁ hv₂ =>
+        obtain rfl := List.mem_singleton.mp h₁
+        obtain rfl := List.mem_singleton.mp h₂
+        cases htail with
+        | mem _ hc =>
+          rcases List.mem_cons.mp hc with rfl | hc
+          · simp at hv₂
+          · obtain rfl := List.mem_singleton.mp hc; simp at hv₁
+        | resolvent _ _ h' => cases h'
+    · simp at hlen
+  exact ⟨unitConflictDAG.toCNFRefutableInSize, hnot2,
+    fun h => hnot2 (CNF.refutableInSize_iff_exists_searchDAG.mpr h)⟩
+
+end CslibFrontierTests.Logics.Propositional.ResS
+end
+
+/-! ## Logics/Propositional/QBF/QResolution.lean -/
+
+section
+namespace CslibFrontierTests.Logics.Propositional.QBF.QResolution
+
+open Cslib.Logic.PL Cslib.Logic.PL.QBF
+
+/-- Concrete false 2-variable PCNF `∃ 0 ∀ 1. (0 ∨ 1) ∧ (¬0 ∨ ¬1)`. -/
+def toyPCNF : PCNF (Fin 2) where
+  pref := [(true, [0]), (false, [1])]
+  matrix := [[(0, true), (1, true)], [(0, false), (1, false)]]
+
+/-- `toyPCNF` is well-formed. -/
+theorem toyPCNF_wellFormed : toyPCNF.WellFormed := by
+  refine ⟨by decide, fun v hv => ?_⟩
+  fin_cases v <;> decide
+
+/-- Explicit `Q-Resolution` refutation of `toyPCNF` via universal reduction on `1` and resolution
+on `0`, yielding `toyPCNF.toQBF.eval (fun _ => false) = false` by soundness. -/
+theorem test_toyPCNF_qRes_refutation :
+    ∃ ls : List (Clause (Fin 2)),
+      toyPCNF.IsProof false ls ∧ [] ∈ ls ∧
+      toyPCNF.toQBF.eval (fun _ => false) = false := by
+  let c₁ : Clause (Fin 2) := [(0, true), (1, true)]
+  let c₂ : Clause (Fin 2) := [(0, false), (1, false)]
+  have h1 : toyPCNF.IsProof false [c₁] :=
+    PCNF.IsProof.nil.axiom_ (by simp [toyPCNF, c₁]) (by decide)
+  have h2 : toyPCNF.IsProof false [c₂, c₁] :=
+    h1.axiom_ (by simp [toyPCNF, c₂]) (by decide)
+  have hred₁ : ∀ l ∈ c₁, toyPCNF.isEx l.1 = true → toyPCNF.level l.1 < toyPCNF.level 1 := by
+    intro l hl hex
+    simp only [c₁, List.mem_cons, List.not_mem_nil, or_false] at hl
+    rcases hl with rfl | rfl
+    · decide
+    · exact absurd hex (by decide)
+  have hred₂ : ∀ l ∈ c₂, toyPCNF.isEx l.1 = true → toyPCNF.level l.1 < toyPCNF.level 1 := by
+    intro l hl hex
+    simp only [c₂, List.mem_cons, List.not_mem_nil, or_false] at hl
+    rcases hl with rfl | rfl
+    · decide
+    · exact absurd hex (by decide)
+  have h3 : toyPCNF.IsProof false [[(0, true)], c₂, c₁] :=
+    h2.univRed 1 (List.mem_cons_of_mem _ List.mem_cons_self) (by decide) hred₁
+  have h4 : toyPCNF.IsProof false [[(0, false)], [(0, true)], c₂, c₁] :=
+    h3.univRed 1 (List.mem_cons_of_mem _ List.mem_cons_self) (by decide) hred₂
+  have h5 : toyPCNF.IsProof false [[], [(0, false)], [(0, true)], c₂, c₁] :=
+    h4.resolvent 0 (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+      (Or.inl (by decide)) (by decide) (by decide) (by decide)
+  exact ⟨_, h5, List.mem_cons_self, h5.soundness toyPCNF_wellFormed List.mem_cons_self⟩
+
+/-- Concrete `KBKF_8` strict separation: `QU-Res` refutes `KBKF_8` in `≤ 104` lines while every
+`Q-Res` refutation needs `> 104` (at least `128`) lines. -/
+example :
+    (kbkfPCNF 8).RefutableInSize true 104 ∧
+    ∀ s, (kbkfPCNF 8).RefutableInSize false s → 104 < s :=
+  qRes_lt_quRes_kbkf 8 (by decide)
+
+/-- Concrete `QParity_16` `QU-Resolution` lower-bound instance: `4 ≤ 9 * s` (so `s ≥ 1`), and
+for `QParity_64`, `256 ≤ 9 * s` (so `s ≥ 29`). -/
+example {s : ℕ} (h : (qParityPCNF 64).RefutableInSize true s) : 29 ≤ s := by
+  have hlb := qParity_quRes_lowerBound 64 s h
+  omega
+
+/-- Concrete `QDotProduct_2` well-formedness and falsity witness. -/
+example :
+    (qDotProductPCNF 2).WellFormed ∧ (qDotProductPCNF 2).toQBF.eval (fun _ => false) = false :=
+  ⟨qDotProductPCNF_wellFormed 2, qDotProductPCNF_eval_false 2⟩
+
+/-- Concrete `QDotProduct_16` `QU-Resolution` lower-bound instance: `255 ≤ s` (from
+`2^16 ≤ (s + 1)^2`). -/
+example {s : ℕ} (h : (qDotProductPCNF 16).RefutableInSize true s) : 255 ≤ s := by
+  have hlb := qDotProduct_quRes_lowerBound 16 s h
+  nlinarith
+
+/-- Concrete `QParity_2` well-formedness and falsity witness. -/
+example : (qParityPCNF 2).WellFormed ∧ (qParityPCNF 2).toQBF.eval (fun _ => false) = false :=
+  ⟨qParityPCNF_wellFormed 2, qParityPCNF_eval_false 2⟩
+
+end CslibFrontierTests.Logics.Propositional.QBF.QResolution
+end

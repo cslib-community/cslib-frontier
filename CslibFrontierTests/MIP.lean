@@ -1,21 +1,33 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
+
+module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.IP.GraphNonIsomorphism
 import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
 import CslibFrontier.Computability.Complexity.Classes.MIP
-import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Computability.Complexity.Classes.MIP.AxisSoundness
+import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
+meta import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 import CslibFrontier.Computability.Complexity.Classes.MIP.Correction
+import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
 import CslibFrontier.Computability.Complexity.Problems.NEXPBoundedAcceptance
+import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
+import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
+import CslibFrontier.Languages.Probabilistic.UniformNat
 
-/-! Multiprover interactive proofs (`MIP₂` and `MIP`), non-communicating provers, deterministic
-prover optimality, transcript consistency, the characterization `MIP₂ = NEXP`,
-and consistency checks
-for proof-oracle verifiers. -/
+/-! # Tests for MIP, axis soundness, and constraint checking -/
 
+set_option linter.hashCommand false
+set_option linter.privateModule false
+
+/-! ## MIP.lean -/
+
+section
 namespace CslibFrontierTests.MIP
 
 open Cslib Cslib.Complexity Cslib.Probability Turing.MultiTapeTM
@@ -197,3 +209,84 @@ example : NEXPBoundedAcceptance ∈ MIP₂ encNEXPBoundedAcceptanceInstance :=
   NEXP_subset_MIP₂ NEXPBoundedAcceptance.mem_NEXP
 
 end CslibFrontierTests.MIP
+end
+
+/-! ## MIP/AxisTest.lean -/
+
+section
+namespace CslibFrontierTests.MIP.AxisTest
+
+open Cslib Cslib.Probability Cslib.Complexity Cslib.Complexity.MIP MvPolynomial
+
+example : axisTableKey true 0 [1] = axisTableKey true 0 [2] ∧
+    pointTableKey [1] ≠ pointTableKey [2] := by decide
+
+example : ∃ π : List Bool → Bool, (∀ x : Fin 1 → ZMod 3, proofPoint π 3 x = x 0) ∧
+    ProofWord.value π [true, true] 2 = 3 ∧
+    ∀ precision, (Prover.ofProof π).run (axisRound 1 3 precision) () = PMF.pure (true, ()) := by
+  let : Fact (Nat.Prime 3) := ⟨by decide⟩
+  let A : MvPolynomial (Fin 1) (ZMod 3) := X 0
+  have hA : A ∈ restrictDegree (Fin 1) (ZMod 3) 1 := X_mem_restrictDegree le_rfl _
+  obtain ⟨lines, hon⟩ := exists_axisTable_of_mem_restrictDegree hA
+  let other := fun _ : List Bool => 3
+  let table := extendAxisTable (fun x => eval x A) lines other
+  obtain ⟨π, hπ⟩ := ProofWord.exists_value_eq_mod table
+  obtain ⟨hf, hr⟩ := hon other π fun key _ => hπ key _
+  refine ⟨π, fun x => ?_, ?_, hr⟩
+  · simp [hf, A]
+  · rw [hπ, show table [true, true] = 3 from extendAxisTable_reserved _ _ _ []]
+    decide
+
+-- In dimension one over 10009 residues, even one mistaken point fits the local-correction
+-- radius. The arithmetic bound covers two sumcheck coordinates of degree three.
+example :
+    let k := (4 * axisGapDenominator 1).size
+    (2 : ℝ) * (3 + 1) / 10009 + 3 * ((1 + 1) * 1 / 10009 ^ 1 + 1 / 2 ^ k) +
+      (1 / 2 ^ k + 1 / 2 ^ k) ≤ 1 / 2 := by
+  simpa only [Nat.cast_ofNat, Nat.cast_one] using
+    arithmeticError_le_half (n := 1) (p := 10009) (R := 2) (d := 3) (H := 1)
+      (by decide) (by norm_num)
+
+end CslibFrontierTests.MIP.AxisTest
+end
+
+/-! ## MIP/ConstraintCheck.lean -/
+
+section
+namespace Merged.ConstraintCheck
+
+open Cslib.Complexity.MIP
+
+-- No gates with equal zero input and challenge make the first two factors one. With three
+-- zero sign bits and corrected one values, the literal factor also equals one modulo three.
+#guard checkConstraintClaim 3 1 [] [0] [0] [0, 0, 0] 4 ![some 1, some 1, some 1] == true
+#guard checkConstraintClaim 3 1 [] [0] [0] [0, 0, 0] 4 ![some 1, none, some 1] == false
+#guard checkConstraintClaim 3 1 [] [0] [0] [0, 0, 0] 0 ![some 1, some 1, some 1] == false
+
+end Merged.ConstraintCheck
+end
+
+/-! ## MIPStar.lean (concrete GameVerifier witness) -/
+
+section
+namespace CslibFrontierTests.MIPStar
+
+open Cslib.Complexity Turing.MultiTapeTM
+
+private noncomputable def matchNonemptyHead : GameVerifier (List Bool) where
+  length := 1
+  sample _ := ([], [])
+  decide
+    | (b :: _, _, (u :: _, _)) => b == u
+    | _ => false
+
+example (b : Bool) (bs : List Bool) :
+    (matchNonemptyHead.game encBits (b :: bs)).quantumValue = 1 :=
+  matchNonemptyHead.quantumValue_game_eq_one_of_deterministic encBits
+    (fun _ _ => b) (fun _ _ => false) fun _ => by simp [matchNonemptyHead, GameVerifier.bound]
+
+example : (matchNonemptyHead.game encBits []).quantumValue = 0 :=
+  matchNonemptyHead.quantumValue_game_eq_zero_of_forall encBits fun _ _ _ => rfl
+
+end CslibFrontierTests.MIPStar
+end

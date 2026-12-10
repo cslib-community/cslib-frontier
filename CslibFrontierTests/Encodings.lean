@@ -1,8 +1,11 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
+
+module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
@@ -10,11 +13,22 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Sigma
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 
 /-!
-# Tests for the framed encodings
+# Tests for framed encodings, dependent sigma encodings, and component bounds
+
+Consolidated tests for framed encodings, `encSigma`, and encoding component length bounds.
 -/
 
+set_option linter.privateModule false
+
+/-! ## Tests for the framed encodings -/
+namespace Section_Encodings
 namespace CslibFrontierTests.Encodings
 
 open Turing.MultiTapeTM
@@ -141,3 +155,69 @@ example : encBool (decide ((0 : ℕ) = 0)) = [true] ∧ encBool (decide ((4 : �
   decide
 
 end CslibFrontierTests.Encodings
+end Section_Encodings
+
+/-! ## Dependent pairs under an index-dependent family, and `fun_prop` reading their index. -/
+namespace Section_EncSigma
+namespace CslibFrontierTests.EncSigma
+
+open Turing.MultiTapeTM
+
+/-- An index `n` with an element of `Fin (n + 1)`, encoded in unary by a family that depends on
+the index. -/
+abbrev encFinPair : (Σ n, Fin (n + 1)) ↪ List Bool :=
+  encSigma encUnary fun n => encFinEnum (Fin (n + 1))
+
+-- The index is framed; the second component is encoded under the family the index selects.
+example : encFinPair ⟨1, 1⟩ = delimit (encUnary 1) ++ encFinEnum (Fin 2) 1 := rfl
+example (x : Σ n, Fin (n + 1)) :
+    (encFinPair x).length = 2 * x.1 + 1 + (encFinEnum (Fin (x.1 + 1)) x.2).length := by
+  simp
+
+example {x y : Σ n, Fin (n + 1)} (h : encFinPair x = encFinPair y) : x = y :=
+  encFinPair.injective h
+
+-- `fun_prop` reads the index, bare or after a computable map, in degree and in polynomial time.
+example : ComputableInDegree (fun x : Σ n, Fin (n + 1) => x.1) encFinPair encUnary 1 1 := by
+  fun_prop
+example : ComputableInPolyTime (fun x : Σ n, Fin (n + 1) => x.1) encFinPair encUnary := by
+  fun_prop
+example {α : Type} {encA : α ↪ List Bool} {f : α → Σ n, Fin (n + 1)}
+    (hf : ComputableInPolyTime f encA encFinPair) :
+    ComputableInPolyTime (fun a => (f a).1) encA encUnary := by
+  fun_prop
+
+-- The number of inputs of an encoded circuit.
+example : ComputableInPolyTime (fun c : Σ n, Cslib.Circuits.Circuit
+    Cslib.Circuits.Boolean.signature n 1 => c.1) (Cslib.Circuits.Boolean.encCircuit 1)
+    encUnary := by
+  fun_prop
+
+end CslibFrontierTests.EncSigma
+end Section_EncSigma
+
+/-! ## Regression cases for collection membership/Pi bounds and explicit provider fallbacks. -/
+namespace Section_EncodingComponentBounds
+open Turing.MultiTapeTM
+
+example {α β : Type} (ea : α ↪ List Bool) (eb : β ↪ List Bool)
+    (xs : List α) (b : β) (a : α) (ha : a ∈ xs) :
+    (ea a).length ≤ (encProd (encList ea) eb (xs, b)).length := by
+  have he : (ea a).length ≤ (encList ea xs).length := by
+    simp only [enc_component, ha]
+  exact he.trans (length_le_encProd_left (encList ea) eb (xs, b))
+
+-- The element encoding is absent from the suffix goal: select it explicitly.
+example (xs : List Bool) (i : ℕ) :
+    (encBits (xs.drop i)).length ≤ (encBits xs).length := by
+  exact SizedListEncoding.length_drop_le (encA := encBool) (encL := encBits) xs i
+
+example {α : Type} (ea : α ↪ List Bool) (xs : List α) :
+    xs.length ≤ (encList ea xs).length := by
+  exact SizedListEncoding.length_le (encA := ea) (encL := encList ea) xs
+
+example {Index Value : Type} [Fintype Index] (enc : Value ↪ List Bool)
+    (values : Index → Value) (i : Index) :
+    (enc (values i)).length ≤ (encPi enc values).length := by
+  simp only [enc_component]
+end Section_EncodingComponentBounds

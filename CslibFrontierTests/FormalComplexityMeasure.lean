@@ -4,17 +4,22 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
--- upstream: candidate
+module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.FormalComplexityMeasure
+import CslibFrontier.Computability.Circuit.Boolean.FormalComplexityMeasure.Certificate
 
-/-! # Clients of formal complexity measures
+/-!
+# Formal complexity measure and accepted-input certificate measure tests
 
-A truth-table evaluation gives an asymmetric measure. These examples exercise arbitrary internal
-negations, the exact finite density conclusion, zero inputs, and the constants convention.
+Consolidated boundary and certificate complexity tests for formal complexity measures.
 -/
 
+set_option linter.privateModule false
 
+/-! ## Clients of formal complexity measures -/
+namespace Section_FormalComplexityMeasure
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean
 
 private def atZero (n : ℕ) : FormalComplexityMeasure n where
@@ -59,3 +64,55 @@ example : ¬ (Formula.const true : Formula signature 0).IsConstantFree := by
 
 example : (atZero 0).measure (fun _ => true) >
     (Formula.const true : Formula signature 0).leafSize := by decide
+end Section_FormalComplexityMeasure
+
+/-! ## Accepted-input certificate measures -/
+namespace Section_FormalComplexityMeasureCertificate
+open Cslib Cslib.Circuits.Boolean Cslib.QueryComplexity
+
+private def allTrue : BitString 2 := fun _ => true
+private def allFalse : BitString 2 := fun _ => false
+
+example : (acceptedCertificateMeasure allTrue).measure (fun x => x 0 && x 1) = 2 := by
+  decide
+
+example : (acceptedCertificateMeasure allTrue).measure (fun x => x 0 || x 1) = 1 := by
+  decide
+
+-- Rejecting inputs have measure zero even when their ordinary certificate size is nonzero.
+example : certificateComplexityAt (fun x : BitString 2 => x 0 || x 1) allFalse = 2 ∧
+    (acceptedCertificateMeasure allFalse).measure (fun x => x 0 || x 1) = 0 := by
+  decide
+
+-- Constants and the zero-input truth tables do not have positive certificate size.
+example : (acceptedCertificateMeasure (fun _ : Fin 0 => false)).measure (fun _ => true) = 0 := by
+  decide
+
+example : (acceptedCertificateMeasure allTrue).measure (fun x => x 0 && x 1) ≠
+    (acceptedCertificateMeasure allTrue).measure (fun x => !(x 0 && x 1)) := by
+  decide
+
+example : Cslib.QueryComplexity.IsCertificate (fun x : BitString 2 => x 0 ^^ x 1) allFalse
+    ({0} ∪ {1}) :=
+  (show IsCertificate (fun x => x 0) allFalse {0} from
+    fun _ hy => hy 0 (by simp)).comp₂
+    (show IsCertificate (fun x => x 1) allFalse {1} from
+      fun _ hy => hy 1 (by simp)) Bool.xor
+
+-- The witness measure grows with n, so merely asking for a large witness does not repair
+-- an unconditional positive near-total-density statement.
+example (n : ℕ) :
+    n < (acceptedCertificateMeasure (fun _ : Fin (n + 1) => false)).measure
+      (fun x => decide (x = fun _ => false)) := by
+  rw [acceptedCertificateMeasure_singleton]
+  omega
+
+example (n : ℕ) : ∃ μ : FormalComplexityMeasure (n + 1),
+    (∃ f, n < μ.measure f) ∧
+      Fintype.card (BooleanFunction (n + 1)) ≤
+        2 * (Finset.univ.filter fun g => μ.measure g = 0).card := by
+  refine ⟨acceptedCertificateMeasure (fun _ => false), ⟨fun x => decide (x = fun _ => false), ?_⟩,
+    card_le_two_mul_card_zero_acceptedCertificateMeasure _⟩
+  rw [acceptedCertificateMeasure_singleton]
+  omega
+end Section_FormalComplexityMeasureCertificate

@@ -5,25 +5,30 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.FiniteLinearOrder
+import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.FiniteLinearOrder
+import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.Connectivity
+import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.GraphProperties
 
-/-! # Ehrenfeucht–Fraïssé games: checked instances
+/-!
+# Ehrenfeucht–Fraïssé games, connectivity, and graph-property nondefinability tests
 
-Concrete games on the finite linear orders `Fin m`, at the sharp threshold `2 ^ n - 1`, a
-distinguishing sentence of quantifier rank `2`, and a client of the nondefinability of EVEN. -/
+Consolidated checked instances for Ehrenfeucht–Fraïssé games, connectivity, bipartiteness, and
+acyclicity.
+-/
 
-@[expose] public section
+set_option linter.privateModule false
 
+/-! ## Ehrenfeucht–Fraïssé games: checked instances -/
 namespace Cslib.Tests.EhrenfeuchtFraisse
 
 open FirstOrder Language Structure
 open Cslib.Logic.FO Cslib.Logic.FO.FiniteLinearOrder
 
-instance (m : ℕ) : Language.order.Structure (Fin m) := orderStructure _
+local instance (m : ℕ) : Language.order.Structure (Fin m) := orderStructure _
 
-instance (m : ℕ) : Language.order.OrderedStructure (Fin m) := ⟨fun _ => Iff.rfl⟩
+local instance (m : ℕ) : Language.order.OrderedStructure (Fin m) := ⟨fun _ => Iff.rfl⟩
 
 /-- "Some element has an element below it and an element above it": a sentence of quantifier
 rank `2` that holds in `Fin 3` and fails in `Fin 2`. -/
@@ -179,3 +184,133 @@ example : ∃ σ : Strategy 1 (default : Fin 0 → Fin 3) (default : Fin 0 → F
   exact ⟨σ, hσ, ((Strategy.isWinning_succ σ).1 hσ).2.1⟩
 
 end Cslib.Tests.EhrenfeuchtFraisse
+
+/-! ## Connectivity is not first-order definable: checked instances -/
+namespace Cslib.Tests.FOConnectivity
+
+open FirstOrder Language Structure
+open Cslib.Logic.FO Cslib.Logic.FO.DefinedGraph Cslib.Logic.FO.Connectivity
+
+/-- On `Fin 5` the step-two graph is the cycle `0 - 2 - 4 - 1 - 3 - 0`, which is connected. -/
+example : (stepTwoGraph (Fin 5)).Connected :=
+  stepTwoGraph_fin_connected_iff.2 (by decide)
+
+/-- On `Fin 4` the step-two graph has the two edges `0 - 2` and `1 - 3`, so it is not connected. -/
+example : ¬ (stepTwoGraph (Fin 4)).Connected :=
+  fun h => absurd (stepTwoGraph_fin_connected_iff.1 h) (by decide)
+
+/-- The wrap-around edge from the greatest element to the second least element. -/
+example : (stepTwoGraph (Fin 5)).Adj 4 1 :=
+  (stepTwoGraph_adj_fin_iff _ _).2 (by decide)
+
+/-- Consecutive elements are not adjacent. -/
+example : ¬ (stepTwoGraph (Fin 5)).Adj 0 1 :=
+  fun h => absurd ((stepTwoGraph_adj_fin_iff _ _).1 h) (by decide)
+
+/-- The step-two graph of `Bool`, a linear order with two elements, is not connected. -/
+example : ¬ (stepTwoGraph Bool).Connected := by
+  rw [stepTwoGraph_connected_iff_odd, Nat.card_eq_fintype_card, Fintype.card_bool]
+  decide
+
+/-- A client: disconnectedness of finite graphs is not first-order definable either. -/
+theorem not_exists_sentence_not_connected :
+    ¬ ∃ φ : Language.graph.Sentence, ∀ (V : Type) [Finite V] (G : SimpleGraph V),
+      (letI := G.structure; V ⊨ φ) ↔ ¬ G.Connected := fun ⟨φ, hφ⟩ =>
+  not_exists_sentence_connected.{0} ⟨∼φ, fun V _ G => by
+    let := G.structure
+    exact (Sentence.realize_not _).trans ((not_congr (hφ V G)).trans not_not)⟩
+
+local instance (m : ℕ) : Language.order.Structure (Fin m) := orderStructure _
+
+local instance (m : ℕ) : Language.order.OrderedStructure (Fin m) := ⟨fun _ => Iff.rfl⟩
+
+/-- "Every vertex has a neighbour", a sentence of the language of graphs. -/
+noncomputable def noIsolated : Language.graph.Sentence :=
+  ∀' ∃' (adj.boundedFormula₂ &0 &1)
+
+/-- The pullback of `noIsolated` along the interpretation defined by `stepTwoArcFormula` holds in
+the order `Fin 5`: every element `x` is adjacent to `x + 2` in the step-two graph. -/
+example : Fin 5 ⊨ (graphInterp (stepTwoArcFormula 0 1)).onSentence noIsolated := by
+  rw [realize_onSentence_graphInterp, ← stepTwoGraph_eq_definedGraph]
+  simp only [noIsolated, Sentence.Realize, Formula.Realize, BoundedFormula.realize_all,
+    BoundedFormula.realize_ex, BoundedFormula.realize_rel₂]
+  intro x
+  refine ⟨x + 2, ?_⟩
+  change (stepTwoGraph (Fin 5)).Adj x (x + 2)
+  rw [stepTwoGraph_adj_fin_iff]
+  revert x
+  decide
+
+end Cslib.Tests.FOConnectivity
+
+/-! ## Bipartiteness and acyclicity are not first-order definable: checked instances -/
+namespace Cslib.Tests.FOGraphProperties
+
+open FirstOrder Language Structure
+open Cslib.Logic.FO Cslib.Logic.FO.DefinedGraph Cslib.Logic.FO.GraphProperties
+
+local instance (m : ℕ) : Language.order.Structure (Fin m) := orderStructure _
+
+local instance (m : ℕ) : Language.order.OrderedStructure (Fin m) := ⟨fun _ => Iff.rfl⟩
+
+/-- The cycle `0 - 1 - 2 - 3 - 0` is bipartite. -/
+example : (definedGraph (Fin 4) cycleArcFormula).IsBipartite :=
+  (definedGraph_cycleArcFormula_isBipartite_fin (by decide)).2 (by decide)
+
+/-- The cycle `0 - 1 - 2 - 3 - 4 - 0` is not bipartite. -/
+example : ¬ (definedGraph (Fin 5) cycleArcFormula).IsBipartite :=
+  fun h => absurd ((definedGraph_cycleArcFormula_isBipartite_fin (by decide)).1 h) (by decide)
+
+/-- On `Fin 5`, `cycleArcFormula` defines Mathlib's cycle graph. -/
+example : definedGraph (Fin 5) cycleArcFormula = SimpleGraph.cycleGraph 5 :=
+  definedGraph_cycleArcFormula_fin
+
+/-- The wrap-around edge of the cycle on `Fin 5`. -/
+example : (definedGraph (Fin 5) cycleArcFormula).Adj 4 0 :=
+  (definedGraph_cycleArcFormula_adj_fin _ _).2 (by decide)
+
+/-- On `Fin 6` the closed step-two graph is the path `4 - 2 - 0 - 5 - 3 - 1`. -/
+example : (definedGraph (Fin 6) stepTwoTopBotArcFormula).IsAcyclic :=
+  (definedGraph_stepTwoTopBotArcFormula_isAcyclic_fin (by decide)).2 (by decide)
+
+/-- On `Fin 5` the closed step-two graph contains the cycle `0 - 2 - 4 - 0`. -/
+example : ¬ (definedGraph (Fin 5) stepTwoTopBotArcFormula).IsAcyclic :=
+  fun h => absurd ((definedGraph_stepTwoTopBotArcFormula_isAcyclic_fin (by decide)).1 h)
+    (by decide)
+
+/-- On `Fin 3` the closed step-two graph has the single edge `0 - 2`, so it is acyclic although `3`
+is odd: the parity characterization needs at least `4` elements. -/
+example : (definedGraph (Fin 3) stepTwoTopBotArcFormula).IsAcyclic := by
+  have hinj : Function.Injective (![0, 2, 1] : Fin 3 → Fin 3) := by decide
+  refine (SimpleGraph.isAcyclic_pathGraph 3).comap
+    (G := definedGraph (Fin 3) stepTwoTopBotArcFormula) ⟨![0, 2, 1], fun {x y} h => ?_⟩ hinj
+  rw [definedGraph_stepTwoTopBotArcFormula_adj_fin] at h
+  rw [SimpleGraph.pathGraph_adj]
+  revert x y
+  decide
+
+/-- A client of the odd-size parity transfer: the graph defined by the arcs of the cycle on a linear
+order with at least two elements has an odd cycle exactly when the order has odd size, so
+non-bipartiteness is not first-order definable on graphs with at least `t` vertices. -/
+theorem not_exists_sentence_not_isBipartite_of_le_card (t : ℕ) :
+    ¬ ∃ φ : Language.graph.Sentence, ∀ (V : Type) [Finite V] (G : SimpleGraph V),
+      t ≤ Nat.card V → ((letI := G.structure; V ⊨ φ) ↔ ¬ G.IsBipartite) :=
+  not_exists_sentence_of_odd (fun _ G => ¬ G.IsBipartite) cycleArcFormula 2
+    (fun M _ _ _ _ hM => by
+      let := orderStructure (Fin (Nat.card M))
+      have : Language.order.OrderedStructure (Fin (Nat.card M)) := ⟨fun _ => Iff.rfl⟩
+      let e := definedGraphIsoFin cycleArcFormula M
+      rw [← Nat.not_even_iff_odd, ← definedGraph_cycleArcFormula_isBipartite_fin hM]
+      exact not_congr ⟨fun h => h.of_hom e.symm.toEmbedding.toHom,
+        fun h => h.of_hom e.toEmbedding.toHom⟩)
+    t
+
+/-- A client: non-bipartiteness of finite graphs is not first-order definable either. -/
+theorem not_exists_sentence_not_isBipartite :
+    ¬ ∃ φ : Language.graph.Sentence, ∀ (V : Type) [Finite V] (G : SimpleGraph V),
+      (letI := G.structure; V ⊨ φ) ↔ ¬ G.IsBipartite := fun ⟨φ, hφ⟩ =>
+  not_exists_sentence_isBipartite.{0} ⟨∼φ, fun V _ G => by
+    let := G.structure
+    exact (Sentence.realize_not _).trans ((not_congr (hφ V G)).trans not_not)⟩
+
+end Cslib.Tests.FOGraphProperties

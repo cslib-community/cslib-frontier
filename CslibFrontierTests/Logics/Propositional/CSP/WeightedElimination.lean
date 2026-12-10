@@ -5,36 +5,25 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (tests for candidate weighted CSP variable elimination)
+-- upstream: local-only (tests)
 
-import CslibFrontier.Logics.Propositional.CSP
-import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
-import CslibFrontier.Logics.Propositional.CSP.FactorTable
 import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 import CslibFrontier.Algorithms.Lean.CSP.WeightCost
 import CslibFrontier.Algorithms.WordRAM.VariableElimination
+import CslibFrontier.Logics.Propositional.CSP
+import CslibFrontier.Logics.Propositional.CSP.BinaryDigits
+import CslibFrontier.Logics.Propositional.CSP.FactorTable
+import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Logic.Equiv.Fin.Basic
 
-/-!
-# Weighted CSP Partition Function and Variable Elimination Tests
-
-Kernel-checked examples exercising:
-1. Partition function vs. `modelCountOn`, relabeling, isolated variables, and separator
-   conditioning (`Cslib.Logic.PL.CSP`).
-2. `FactorTable` evaluation, repeated scopes, empty scopes, and bridges to
-   `ExplicitTensorNetwork` and `DescribedNetwork`.
-3. Elimination-order sensitivity on a 6-variable Boolean star (`[0, 1, 2, 3, 4, 5]` vs.
-   `[1, 2, 3, 4, 5, 0]`), comparing exact values, `peakLiveEntries` / `maxOutScopeLen` /
-   `maxJointScopeLen` / `totalArithOps`, and single-word wide-word Word-RAM
-   `ElimInstance.stepBound` + concrete `Executes` witnesses at width `w = 32`, together with a
-   wide-word model boundary witness showing an empty-constraint 32-variable binary CSP with
-   `maxJointScopeLen = 0` and 8-bit inputs still requires `w = 33` (`¬ Fits 32 inst.wordBound`).
-4. Exact signed `ℤ`, modular `ZMod 5`, and cleared-denominator `ℚ` elimination with `enc_structure`
-   codec injectivity and bit-length bounds.
--/
+/-! # Tests for weighted CSP partition functions and binary-digit recovery -/
 
 set_option linter.privateModule false
 
+/-! ## Logics/Propositional/CSP/WeightedElimination.lean -/
+
+section
 namespace CslibFrontierTests.WeightedElimination
 
 open Cslib.Logic.PL
@@ -479,3 +468,52 @@ example : sampleIntRec.toFactorTable ∈ intFactors := by
 end WeightCostsAndEncodings
 
 end CslibFrontierTests.WeightedElimination
+end
+
+/-! ## Logics/Propositional/CSP/BinaryDigits.lean -/
+
+section
+namespace Cslib.Logic.PL.CSP.BinaryDigitsTests
+
+open Polynomial
+
+/-- One unary constraint, so the two local weights are simply added. -/
+def oneVariable : CSP Unit ℕ := [⟨(), [0]⟩]
+
+/-- Unequal four-bit and three-bit weights on the two assignments. -/
+def localWeight (_ : Unit) (w : List Bool) : ℕ := if w.headD false then 13 else 5
+
+private theorem weight_bits :
+    ∀ c ∈ oneVariable, ∀ w : List Bool, w.length = c.scope.length →
+      (localWeight c.rel w).size ≤ 4 := by
+  intro c hc w hw
+  unfold localWeight
+  split <;> decide
+
+example : oneVariable.partitionFunction localWeight = 18 := by decide
+
+example : oneVariable.binaryDegreeBound (fun _ => 4) = 3 ∧
+    oneVariable.binaryPrecision (fun _ => 4) = 5 := by decide
+
+example : (oneVariable.binaryPartitionPolynomial localWeight).eval 2 = 18 := by
+  rw [eval_two_binaryPartitionPolynomial]
+  decide
+
+-- Only four coefficients modulo 32 are needed although one weight already has four bits.
+example : evalCoeffList 2 ((List.range 4).map fun i =>
+    (oneVariable.binaryPartitionPolynomial localWeight).coeff i % 32) = 18 := by
+  calc _ = oneVariable.partitionFunction localWeight :=
+      evalCoeffList_binaryPartitionPolynomial_residues (b := fun _ => 4) weight_bits
+    _ = 18 := by decide
+
+-- Empty CSPs retain their multiplicative empty-product value over arbitrary semirings.
+example : partitionFunction (fun (_ : Unit) (_ : List Bool) => (1 : ℕ[X]))
+    ([] : CSP Unit ℕ) = 1 := by
+  rw [partitionFunction]
+  change (∑ _ : ((vars ([] : CSP Unit ℕ)).toFinset → Bool), (1 : ℕ[X])) = 1
+  rw [Finset.sum_const, Finset.card_univ]
+  have h : Fintype.card ((vars ([] : CSP Unit ℕ)).toFinset → Bool) = 1 := by decide
+  rw [h, one_nsmul]
+
+end Cslib.Logic.PL.CSP.BinaryDigitsTests
+end

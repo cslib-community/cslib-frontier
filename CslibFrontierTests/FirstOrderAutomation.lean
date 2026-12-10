@@ -4,22 +4,25 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Logics.FirstOrder.Problems.SizedGraph
 import CslibFrontier.Logics.FirstOrder.Projection.Graph
 import CslibFrontier.Logics.FirstOrder.Subformula
 import CslibFrontier.Tactic.FirstOrder
+import CslibFrontier.Tactic.FirstOrder.Simp
 
 /-!
-# Tests for first-order automation
+# First-order automation, projections, and `fo_simp`/`fo_realize` tests
 
-Exercise `fo_qf`, `fo_simp` and `fo_reduction` on formulas, interpretations, projections and
-reductions, including their documented failure modes: quantified formulas are not
-quantifier-free, bare relation constructors block `simp`, and a domain formula that may fail
-leaves the semantic goal about the interpreted structure. The classes of independent sets and
-cliques are shown nonvacuous and distinct on a two-vertex structure. The closure properties of
-`subformulas` are checked on the sentence saying that a graph has no loops.
+Consolidated tactic, projection, and axiom-guard tests for first-order automation.
 -/
 
+set_option linter.privateModule false
+
+/-! ## Tests for first-order automation -/
+namespace Section_FirstOrderAutomation
 namespace CslibFrontierTests.FirstOrderAutomation
 
 open FirstOrder Language Structure CategoryTheory Cslib.Logic Cslib.Logic.FO sizedGraph
@@ -485,3 +488,172 @@ example :
 end Subformulas
 
 end CslibFrontierTests.FirstOrderAutomation
+end Section_FirstOrderAutomation
+
+/-! ## Tests for first-order projections -/
+namespace Section_FirstOrderProjection
+namespace CslibFrontierTests.FirstOrderProjection
+
+open FirstOrder Language Structure Cslib.Logic.FO
+
+local instance {M : Type*} : Language.empty.Structure M := Language.emptyStructure
+
+example : (Projection.offDiagonalComplement Language.empty).IsQF :=
+  Projection.isQF_offDiagonalComplement _
+
+example : ((Projection.offDiagonalComplement Language.empty).comp
+    (Projection.offDiagonalComplement Language.empty)).IsQF :=
+  (Projection.isQF_offDiagonalComplement _).comp (Projection.isQF_offDiagonalComplement _)
+
+/-- Complement on the empty universe still has no elements: the output domain is not forced
+nonempty by the interpretation API. -/
+example : IsEmpty ((Projection.offDiagonalComplement Language.empty).numeric.Model (Fin 0)) := by
+  exact ⟨fun x => (x.val ()).elim0⟩
+
+section Graph
+
+variable {M : Type*} [Language.graph.Structure M]
+
+/-- Loops are removed, regardless of the input relation. -/
+example (a : M) : ¬ ((Projection.offDiagonalComplement Language.empty).rel .adj).toFormula.Realize
+    (fun _ => a) := by
+  rw [Projection.realize_offDiagonalComplement]
+  simp
+
+/-- The positive off-diagonal case is satisfiable, for example for the empty graph on two
+vertices. It is not merely an implication with an impossible hypothesis. -/
+example (a b : M) (hne : a ≠ b) (hedge : ¬ RelMap Language.adj ![a, b]) :
+    ((Projection.offDiagonalComplement Language.empty).rel .adj).toFormula.Realize
+      (fun p => ![a, b] p.1) := by
+  rw [Projection.realize_offDiagonalComplement]
+  exact ⟨hne, hedge⟩
+
+end Graph
+
+example :
+    letI := (⊥ : SimpleGraph (Fin 2)).structure
+    ((Projection.offDiagonalComplement Language.empty).rel .adj).toFormula.Realize
+      (fun p => p.1) := by
+  let := (⊥ : SimpleGraph (Fin 2)).structure
+  rw [Projection.realize_offDiagonalComplement]
+  exact ⟨by decide, by simp [RelMap]⟩
+
+inductive BitRel : ℕ → Type where
+  | left : BitRel 0
+  | right : BitRel 0
+
+def bits : Language := ⟨fun _ => Empty, BitRel⟩
+  deriving IsRelational
+
+@[instance_reducible]
+def bitStructure (a b : Bool) : bits.Structure Unit where
+  RelMap
+    | .left, _ => a = true
+    | .right, _ => b = true
+
+/-- No projection formula, even with quantified numeric guards, computes the conjunction of
+two independent input bits on a fixed numeric universe. -/
+theorem not_twoBitConjunction :
+    ¬ ∃ p : ProjectionFormula Language.empty bits Empty, ∀ a b : Bool,
+      letI := bitStructure a b
+      p.toFormula.Realize (Empty.elim : Empty → Unit) ↔ a = true ∧ b = true := by
+  rintro ⟨p, hp⟩
+  have h (a b : Bool) :
+      letI := bitStructure a b
+      (p.select (M := Unit) Empty.elim).Realize (Empty.elim : Empty → Unit) ↔
+        a = true ∧ b = true := by
+    let := bitStructure a b
+    exact (p.realize_toFormula Empty.elim).symm.trans (hp a b)
+  generalize p.select (M := Unit) Empty.elim = l at h
+  cases l with
+  | const c =>
+    have h₀ := h false false
+    have h₁ := h true true
+    simp only [InputLiteral.Realize, Bool.false_eq_true, and_self, iff_false,
+      iff_true] at h₀ h₁
+    exact h₀ h₁
+  | rel R args neg =>
+    cases R <;> cases neg <;>
+      have h₀ := h false true <;> have h₁ := h true false <;> have h₂ := h true true <;>
+      simp [InputLiteral.Realize, RelMap] at h₀ h₁ h₂
+
+/--
+info: 'Cslib.Logic.FO.Projection.modelEquiv' depends on axioms:
+[propext, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Projection.modelEquiv
+
+end CslibFrontierTests.FirstOrderProjection
+end Section_FirstOrderProjection
+
+/-! ## Ordinary-import regression tests for `fo_simp` and `fo_realize` -/
+namespace Section_FirstOrderSimp
+namespace CslibFrontierTests.FirstOrderSimp
+
+open FirstOrder Language Structure
+
+private def pairDistinctFormula {L : Language} (α : Type*) : L.Formula α :=
+  ∃' ∀' ∼((&0 : L.Term (α ⊕ Fin 2)) =' &1)
+
+private def unaryAllFormula {L : Language} {α : Type*} (R : L.Relations 1) : L.Formula α :=
+  ∀' R.boundedFormula₁ (&0 : L.Term (α ⊕ Fin 1))
+
+private def transitiveEqSentence (L : Language) : L.Sentence :=
+  ∀' ∀' ∀' (((&0 : L.Term (Empty ⊕ Fin 3)) =' &1 ⊓ (&1 =' &2)) ⟹ (&0 =' &2))
+
+private def substRelFormula {L : Language} {α : Type*} (R : L.Relations 3)
+    (x y z : L.Term α) : L.Formula α :=
+  (R.formula ![.var (0 : Fin 3), .var 1, .var 2]).subst ![x, y, z]
+
+private noncomputable def relabeledExFormula {L : Language} {α : Type*}
+    (R : L.Relations 2) (a : α) : L.Formula α :=
+  Formula.iAlls Unit (Formula.iExs Unit
+    (R.formula₂ ((Term.var a).relabel (Sum.inl ∘ Sum.inl)) (.var (.inr ()))))
+
+section
+
+variable {L : Language} {M : Type*} [L.Structure M]
+
+-- `formula_realize_ex`, `BoundedFormula.realize_all`, and `reduceFinSnoc` on `&0`, `&1`.
+example {α : Type*} (v : α → M) :
+    (pairDistinctFormula (L := L) α).Realize v ↔ ∃ x : M, ∀ y : M, x ≠ y := by
+  fo_simp [pairDistinctFormula]
+
+-- `sentence_realize_all`, nested `∀'` of depth 3, and `reduceFinSnoc` on `&0`, `&1`, `&2`.
+example : M ⊨ transitiveEqSentence L ↔ ∀ a b c : M, a = b ∧ b = c → a = c := by
+  fo_simp [transitiveEqSentence]
+
+-- `formula_realize_all` and `reduceFinSnoc` at depth 1 (`n = 0`).
+example {α : Type*} (R : L.Relations 1) (v : α → M) :
+    (unaryAllFormula R).Realize v ↔ ∀ a : M, RelMap R ![a] := by
+  fo_simp [unaryAllFormula]
+
+-- `formula_realize_subst` and `Matrix.cons_val` at index 2.
+example {α : Type*} (R : L.Relations 3) (a b c : α) (v : α → M) :
+    (substRelFormula R (.var a) (.var b) (.var c)).Realize v ↔
+      RelMap R (fun i => ![v a, v b, v c] i) := by
+  fo_simp [substRelFormula]
+
+-- `Function.comp_def` collapsing nested `Sum.inl ∘ Sum.inl` relabelings.
+example {α : Type*} (R : L.Relations 2) (a : α) (v : α → M) :
+    (relabeledExFormula R a).Realize v ↔ ∀ _ : Unit → M, ∃ y : Unit → M, RelMap R ![v a, y ()] := by
+  fo_simp [relabeledExFormula]
+
+-- `Sum.elim_comp_inl` avoids eta-expanded `fun x => v x` so `omega` equates `t.realize v` atoms.
+example {α : Type*} (t : L.Term α) (v : α → ℕ) [L.Structure ℕ] :
+    (Formula.iExs Unit ((t.relabel Sum.inl).equal (.var (.inr ())))).Realize v ↔
+      ∃ u : Unit → ℕ, t.realize v + 1 = u () + 1 := by
+  fo_simp
+  exact exists_congr fun _ => by omega
+
+-- Symbolic `Fin.snoc` indices are left untouched by `reduceFinSnoc`.
+example (p : Fin 2 → M) (x : M) (i : Fin 3) (h : (Fin.snoc p x : Fin 3 → M) i = x) :
+    (Fin.snoc p x : Fin 3 → M) i = x := by
+  fail_if_success fo_simp
+  exact h
+
+end
+
+end CslibFrontierTests.FirstOrderSimp
+end Section_FirstOrderSimp

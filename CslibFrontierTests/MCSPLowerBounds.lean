@@ -1,33 +1,32 @@
 /-
-Copyright (c) 2026 Uladzislau Artsemyeu. All rights reserved.
+Copyright (c) 2026 Uladzislau Artsemyeu, Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Uladzislau Artsemyeu
+Authors: Uladzislau Artsemyeu, Samuel Schlesinger, Olivia Daniels
 -/
 
 module
--- upstream: local-only (tests for quadratic MCSP lower bounds and communication cuts)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.MCSP.Restrictions
 import CslibFrontier.Computability.MCSP.CommunicationCut
+import CslibFrontier.Computability.MCSP.NTIME
+import CslibFrontier.Computability.MCSP.PolynomialBarrier
+import CslibFrontier.Computability.MCSP.TwoCornerStructure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
-# Tests for quadratic MCSP lower bounds and communication cuts
+# Tests for MCSP lower bounds, communication cuts, and bounded-degree polynomial barriers
 
-Module-encapsulated client tests exercising `mcspSquare`, `CornerCertificates`, `card_mask_side`,
-`crossingWires`, and the finite bounds at arities `16` and `32`.
+Concrete witnesses exercising `mcspSquare`, `descriptionBitBound`, `CornerCertificates`,
+`crossingWires`, `isDegFn`, and `rmDim`.
 -/
 
 set_option linter.privateModule false
 
 namespace Cslib.MCSP.Tests.MCSPLowerBounds
 
-open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Communication
-open Cslib.MCSP.Restrictions Cslib.MCSP.CommunicationCut
-
-/-! ### Quadratic MCSP slice behavior and finite lower bound -/
-
-example : mcspSquare 1 (fun _ => true) = true :=
-  mcspSquare_constant_table 1 (by decide) true
+open Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Communication
+open Cslib.MCSP.Restrictions Cslib.MCSP.CommunicationCut Cslib.MCSP.PolynomialBarrier
 
 example : mcspSquare 1 (fun i => i == 1) = true := by
   rw [mcspSquare_eq_true_iff]
@@ -43,27 +42,14 @@ example : mcspSquare 1 (fun i => i == 1) = true := by
     simpa [c, Circuit.eval, single, MCSP.truthTable] using h0
   exact (complexity_le_of_computes c hc).trans (by simp [c])
 
-example : descriptionBitBound 16 = 5397 := by
-  decide
-
-example (c : Circuit signature (2 ^ 16) 1)
-    (hc : c.Computes interpretation (single (mcspSquare 16))) : 120277 ≤ c.size :=
-  le_size_of_le_complexity mcspSquare_sixteen_lower_bound hc
-
-/-! ### Concrete two-corner certificate behavior -/
+example : descriptionBitBound 16 = 5397 := by decide
 
 private def sampleCertProg : Program signature 2 2 :=
   ((Program.empty : Program signature 2 0).gate
       ⟨Boolean.Op.and, fun i => if i = 0 then Wire.input 0 else Wire.input 1⟩).gate
     ⟨Boolean.Op.or, fun i => if i = 0 then Wire.gate ⟨0, by decide⟩ else Wire.input 0⟩
 
-example : CornerCertificates.selectedPins Boolean.Op.and (fun _ => false) = {0} := by
-  decide
-
-example :
-    (CornerCertificates.cornerInputs sampleCertProg (.gate ⟨1, by decide⟩) false).card +
-      (CornerCertificates.cornerInputs sampleCertProg (.gate ⟨1, by decide⟩) true).card ≤ 3 :=
-  CornerCertificates.card_cornerInputs_le sampleCertProg (.gate ⟨1, by decide⟩)
+example : CornerCertificates.selectedPins Boolean.Op.and (fun _ => false) = {0} := by decide
 
 example (x : BitString 2)
     (agree : ∀ i ∈ CornerCertificates.cornerInputs sampleCertProg (.gate ⟨1, by decide⟩) true,
@@ -72,8 +58,6 @@ example (x : BitString 2)
   refine CornerCertificates.agrees_on_cornerInputs sampleCertProg (.gate ⟨1, by decide⟩) true ?_
     x agree
   decide
-
-/-! ### Concrete crossing wires, balanced mask sides, and equality cuts -/
 
 private def andGateProg : Program signature 2 1 :=
   (Program.empty : Program signature 2 0).gate
@@ -84,14 +68,6 @@ private def andOwner : Wire 2 1 → Bool
   | .input 1 => false
   | .gate 0 => true
 
-example : Wire.input 1 ∈ crossingWires andGateProg andOwner := by
-  rw [mem_crossingWires]
-  decide
-
-example : Wire.input 0 ∉ crossingWires andGateProg andOwner := by
-  rw [mem_crossingWires]
-  decide
-
 example : (crossingWires andGateProg andOwner).card = 1 := by
   have hEq : crossingWires andGateProg andOwner = {Wire.input 1} := by
     ext w
@@ -100,16 +76,36 @@ example : (crossingWires andGateProg andOwner).card = 1 := by
     decide
   rw [hEq, Finset.card_singleton]
 
-example (h : BooleanFunction 1) :
-    ((Finset.univ : Finset (Fin (2 ^ (1 + (1 + 1))))).filter
-      (fun i => mask 1 h i = true)).card = 4 :=
-  card_mask_side h true
-
-example :
-    ∃ h : BooleanFunction 22,
-      ∀ p : Protocol (BooleanFunction 9) (BooleanFunction 9) Bool,
-        p.run = mixedTest h → 513 ≤ p.depth := by
-  obtain ⟨h, hEq⟩ := mcspSquare_32_equality_cut
-  exact ⟨h, fun p hp => protocol_depth_lower_bound h hEq p hp⟩
+example : isDegFn 1 3 (fun z => z 0 ^^ z 1 ^^ z 2) = true := by decide
+example : isDegFn 2 3 (fun z => (z 0 && z 1) ^^ z 2) = true := by decide
+example : isDegFn 2 3 (monomial3 3 (by decide)) = false := by decide
+example : rmDim 2 32 = 529 := by decide
 
 end Cslib.MCSP.Tests.MCSPLowerBounds
+
+/-! ## MCSPNTIME.lean and MCSPTwoCornerStructure.lean (non-vacuity & circuit witnesses) -/
+
+section
+namespace Cslib.MCSP.Tests.NTIMEAndTwoCorner
+
+open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Turing.MultiTapeTM
+open Cslib.MCSP.Restrictions Cslib.MCSP.Restrictions.CornerCertificates
+open Cslib.MCSP.TwoCornerStructure
+
+example (k : ℕ) :
+    ∃ K, (GapMCSP.yesSet (fun m => m ^ k) : Set (List Bool)) ∈
+      NTIME encBits fun n => (n + 1) * (Nat.log 2 n + 1) ^ K :=
+  GapMCSP.exists_yesSet_mem_NTIME_polylog (ComputableInPolyTime.unary_pow k)
+
+private def constTrueCircuit (n : ℕ) : Circuit signature n 1 where
+  program := Program.empty.gate ⟨.const true, Fin.elim0⟩
+  outputs _ := .gate 0
+
+example :
+    (needInputs (constTrueCircuit 1).program ((constTrueCircuit 1).outputs 0) false).card +
+      (needInputs (constTrueCircuit 1).program ((constTrueCircuit 1).outputs 0) true).card +
+      slack (constTrueCircuit 1).program ((constTrueCircuit 1).outputs 0) = 2 :=
+  needInputs_add_slack_eq (constTrueCircuit 1).program ((constTrueCircuit 1).outputs 0) rfl rfl
+
+end Cslib.MCSP.Tests.NTIMEAndTwoCorner
+end

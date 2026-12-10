@@ -5,26 +5,25 @@ Authors: Matthew Doty
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.ExtremalLength.FilterCapacity
+import CslibFrontier.Init
+import CslibFrontier.Foundations.Analysis.ExtremalLength.FilterCapacity
+import CslibFrontier.Foundations.Analysis.ExtremalLength.BaseBounds
+import Mathlib.Analysis.Real.Pi.Bounds
+import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
-# Tests for the reduction of a filter specification to two-slit capacities
+# Filter specification and two-slit condenser capacity tests
 
-* **A satisfying instance.** The first-order low-pass `H(s) = 1 / (s + 1)` has squared gain
-  `1 / (1 + ω ^ 2)`. It meets the specification with passband `[0, 1 / 2]`, stopband `[3, ∞)`,
-  reference level `1`, passband ratio `5 / 4` and stopband ratio `10`, so the reduction applies to
-  it with `d = 1`.
-* **A certified lower bound.** No real-rational `P / Q` of degree at most `2` meets the
-  specification with passband `[0, 4]`, stopband `[5, ∞)`, passband ratio `101 / 100` (about
-  `0.043` dB) and stopband ratio `101` (about `20.04` dB). The two rings are those of the last test
-  in `LandenCapacity.lean` (inner plates `16 / 25` and `1 / 10000`), and so is the certificate.
+Consolidated concrete tests for two-slit condenser capacity bounds, the
+annulus pole branch, and filter specification degree lower bounds.
 -/
 
 set_option linter.privateModule false
 
+/-! ## Tests for the reduction of a filter specification to two-slit capacities -/
+namespace Section_FilterCapacity
 open Polynomial Complex
 
 /-- The squared gain of `1 / (s + 1)` is `1 / (1 + ω ^ 2)`. -/
@@ -73,3 +72,47 @@ example {P Q : ℝ[X]} {c : ℝ} (h : MeetsGainSpec P Q 4 5 (101 / 100) 101 c) (
   exact lt_max_natDegree_of_filterCertOk (e2 := 1 / 100) (a2 := 101)
     (cert := ⟨[4 / 5], [], 1 / 39000, 10 ^ 20, 10, 5, 21 / 2, 3141593 / 1000000⟩)
     (by decide +kernel) h' hc (by norm_num) (by norm_num) (by norm_num)
+end Section_FilterCapacity
+
+/-! ## Tests for the base bounds on the capacity of a two-slit ring -/
+namespace Section_CondenserCapacity
+open Complex Set Real
+
+/-- The two bounds sandwich the capacity of the two-slit ring at `κ = 4 / 5`. -/
+example :
+    ENNReal.ofReal (17 / 20) ≤
+        condenserCap (((↑) : ℝ → ℂ) '' Icc 0 (16 / 25)) (((↑) : ℝ → ℂ) '' Ici 1) ∧
+      condenserCap (((↑) : ℝ → ℂ) '' Icc 0 (16 / 25)) (((↑) : ℝ → ℂ) '' Ici 1) ≤
+        ENNReal.ofReal (23 / 5) := by
+  have hlog2 := Real.log_two_gt_d9
+  have hpi := Real.pi_lt_d2
+  have hpi0 := Real.pi_gt_three
+  have hlog4 : Real.log 4 = 2 * Real.log 2 := by
+    rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]; push_cast; ring
+  constructor
+  · refine le_trans ?_ (ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit (s := 16 / 25)
+      (by norm_num) (by norm_num))
+    refine ENNReal.ofReal_le_ofReal ?_
+    have h : Real.log 4 ≤ Real.log ((1 + 16 / 25) / (1 - 16 / 25)) :=
+      Real.log_le_log (by norm_num) (by norm_num)
+    rw [hlog4] at h
+    rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+    nlinarith
+  · have h := condenserCap_twoSlit_le (t := 1 / 4) (by norm_num) (by norm_num)
+    rw [show (4 : ℝ) * (1 / 4) / (1 + 1 / 4) ^ 2 = 16 / 25 by norm_num,
+      show (1 : ℝ) / (1 / 4) = 4 by norm_num, hlog4] at h
+    refine h.trans (ENNReal.ofReal_le_ofReal ?_)
+    rw [div_le_iff₀ (by positivity)]
+    nlinarith
+
+/-- The pole branch of the annulus bound at `t = 1 / 4`: the outer-plate point `8 / 5 ≥ 1` is a
+pole of `m_t`, where the denominator `(5 / 4) z - 2` vanishes and the numerator is `-3 / 2 ≠ 0`.
+So the outer-plate hypothesis of the pull-back lemma holds there through its pole alternative,
+and the no-common-zero hypothesis is not vacuous at this point. -/
+example :
+    (mobiusDen (1 / 4)).eval ((8 / 5 : ℝ) : ℂ) = 0 ∧
+      (mobiusNum (1 / 4)).eval ((8 / 5 : ℝ) : ℂ) = -3 / 2 ∧
+      (mobiusNum (1 / 4)).eval ((8 / 5 : ℝ) : ℂ) ≠ 0 := by
+  have h0 : (mobiusDen (1 / 4)).eval ((8 / 5 : ℝ) : ℂ) = 0 := by norm_num
+  exact ⟨h0, by norm_num, eval_mobiusNum_ne_zero (by norm_num) h0⟩
+end Section_CondenserCapacity

@@ -1,29 +1,32 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Edward Lockhart
 -/
+
+module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 import Mathlib.Data.ZMod.Basic
 import Mathlib.RingTheory.RootsOfUnity.Complex
+import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.BoolConvolution
+import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Toeplitz
+import CslibFrontier.Algorithms.PolynomialArithmetic.FastHalfGCD
+import Mathlib.Tactic.Ring
 
 /-!
-# The fast Fourier transform
+# Polynomial arithmetic, FFT, and fast half-GCD tests
 
-Number-theoretic transforms over `ZMod 17`, where `4` and `2` are principal roots of unity of
-orders `4` and `8` (`4 ^ 2 = 2 ^ 4 = -1`): the transform, the inverse transform and FFT
-multiplication are evaluated concretely and agree with the DFT and with polynomial
-multiplication. The hypotheses of the correctness theorems hold at these parameters, so the
-theorems are not vacuous. Over `ZMod 15`, where `4 ^ 2 = 1 ≠ -1`, the program and the DFT
-differ, so the hypothesis `ω ^ (2 ^ k) = -1` of `eval_fft` cannot be dropped, and `4` is a root
-of unity there that is not principal. In `ZMod 2`, `1` is principal but not primitive. Over
-`ℂ`, `Complex.I` gives an instance of the primitive-root form of the theorem. The cost formulas
-are checked against counted queries, including under a dishonest oracle, and the `7 N log₂ N`
-bound is applied at a concrete length.
+Consolidated tests for FFT evaluation/interpolation, FFT clients, and
+fast half-GCD modular inversion.
 -/
 
+set_option linter.privateModule false
+
+/-! ## The fast Fourier transform -/
+namespace Section_FFT
 namespace CslibFrontierTests.FFT
 
 open Cslib Cslib.Query Cslib.Query.FFT ArithQuery Polynomial
@@ -160,3 +163,93 @@ example (o : {ι : Type} → ArithQuery (ZMod 17) ι → ι) (a b : Fin (2 ^ (2 
   exact h.trans (by norm_num)
 
 end CslibFrontierTests.FFT
+end Section_FFT
+
+/-! ## Ordinary-import tests for FFT clients (`BoolConvolution`, `Toeplitz`) -/
+namespace Section_FFTClients
+namespace CslibFrontierTests.FFTClients
+
+open Cslib Cslib.Query
+
+def asymKernel {α : Type*} [OfNat α 0] [OfNat α 2] [OfNat α 3] [OfNat α 5] : ℤ → α
+  | 0 => 2
+  | 1 => 3
+  | -1 => 5
+  | _ => 0
+
+/-- Concrete NTT execution of `toeplitzMulVec` over `ZMod 17` (`fftLog 2 = 2`, so `N = 8`,
+`ω = 2` with `2 ^ 4 = -1`, `nInv = 15 = 8⁻¹`): `[[2, 5], [3, 2]] * [1, 10] = [52, 23] = [1, 6]`
+modulo `17`, making `127` arithmetic queries. -/
+example :
+    (toeplitzMulVec 2 (2 : ZMod 17) 15 asymKernel ![1, 10]).eval ArithQuery.honest = ![1, 6] ∧
+      (toeplitzMulVec 2 (2 : ZMod 17) 15 asymKernel ![1, 10]).countQueries ArithQuery.honest =
+        127 := by
+  decide +kernel
+
+/-- Asymmetric `2 × 2` complex Toeplitz product `[[2, 5], [3, 2]] * [1, 10] = [52, 23]` via
+`eval_toeplitzMulVec_complex`. -/
+example :
+    (toeplitzMulVec 2 (complexRootPowTwo (fftLog 2)) ((2 : ℂ) ^ (fftLog 2 + 1))⁻¹
+      asymKernel ![1, 10]).eval ArithQuery.honest = ![52, 23] := by
+  rw [eval_toeplitzMulVec_complex]
+  funext i
+  fin_cases i <;>
+    simp [Matrix.mulVec, dotProduct, Matrix.toeplitz_apply, asymKernel] <;>
+    norm_num
+
+/-- Concrete NTT execution of `arithConvViaFFT` over `ZMod 17` (`fftConvExp 2 = 1`, `N = 4`,
+`ω = 4`, `nInv = 13`): `(1 + X) * (1 + X) = 1 + 2X + X²`, using `45` arithmetic queries. -/
+example :
+    (arithConvViaFFT 2 (4 : ZMod 17) 13 ![1, 1] ![1, 1]).eval ArithQuery.honest = ![1, 2, 1] ∧
+      (arithConvViaFFT 2 (4 : ZMod 17) 13 ![1, 1] ![1, 1]).countQueries ArithQuery.honest = 45 := by
+  decide +kernel
+
+/-- Boolean convolution at coordinate `1` has two contributing pairs (`(0, 1)` and `(1, 0)`),
+giving integer linear convolution `2` and Boolean OR `true` (not parity `false`). -/
+example :
+    arithConv (n := 2) (![1, 1] : Fin 2 → ℤ) ![1, 1] ⟨1, by omega⟩ = 2 := by
+  decide
+
+example :
+    boolConv ![true, true] ![true, true] ⟨1, by omega⟩ = true ∧
+      decide (arithConv (fun l => if (![true, true] : Fin 2 → Bool) l then (1 : ℤ) else 0)
+        (fun l => if (![true, true] : Fin 2 → Bool) l then (1 : ℤ) else 0)
+        ⟨1, by omega⟩ ≠ 0) = true := by
+  rw [boolConv_eq_decide_arithConv_ne_zero]
+  decide
+
+/-- Complex FFT evaluation of `{0, 1}` indicators characterizes `boolConv` via
+`eval_arithConvViaFFT_complex` and `arithConv_bool_ne_zero_iff`. -/
+example {n : ℕ} (a b : Fin n → Bool) (k : Fin (2 * n - 1)) :
+    (arithConvViaFFT n (complexRootPowTwo (fftConvExp n))
+      ((2 : ℂ) ^ (fftConvExp n + 1))⁻¹
+      (fun l => if a l then 1 else 0)
+      (fun l => if b l then 1 else 0)).eval ArithQuery.honest k ≠ 0 ↔
+      boolConv a b k = true := by
+  rw [eval_arithConvViaFFT_complex, arithConv_bool_ne_zero_iff]
+
+end CslibFrontierTests.FFTClients
+end Section_FFTClients
+
+/-! ## Ordinary-import client for `FastHalfGCD` -/
+namespace Section_FastHalfGCD
+namespace CslibFrontierTests.FastHalfGCD
+
+open Polynomial Cslib.Algorithms.PolynomialArithmetic
+
+private local instance : Fact (Nat.Prime 3) := ⟨by decide⟩
+
+private theorem zmod3_inv_example :
+    ∃ U : (ZMod 3)[X],
+      fastInvMod (X : (ZMod 3)[X]) (X ^ 2 + 1) = some U ∧
+      (U * X) % (X ^ 2 + 1) = 1 % (X ^ 2 + 1) := by
+  have hM : (X ^ 2 + 1 : (ZMod 3)[X]) ≠ 0 := by
+    intro h
+    have h0 := congrArg (fun p : (ZMod 3)[X] => p.coeff 0) h
+    simp at h0
+  have hcop : IsCoprime (X : (ZMod 3)[X]) (X ^ 2 + 1) :=
+    ⟨-X, 1, by ring⟩
+  exact (fastInvMod_spec hM).1 hcop
+
+end CslibFrontierTests.FastHalfGCD
+end Section_FastHalfGCD

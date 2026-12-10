@@ -7,30 +7,17 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Logics.SecondOrder.WordMSO.BuchiOmega
+import CslibFrontier.Logics.SecondOrder.WordMSO.BuchiOmega
+import CslibFrontier.Logics.SecondOrder.WordMSO.NonElementaryLowerBound
+import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
 
-/-!
-# Concrete tests for Büchi's theorem (`S1S = ω-regular`), complementation, and `S1S` decidability
+/-! # Tests for Büchi's theorem, S1S, star-free test, and counter encodings -/
 
-Strict-`module` client checks (no `import all`, no `native_decide`) covering:
-* Concrete 2-state Büchi automaton `infOftenTrueNBA` accepting "infinitely often `true`" and
-  matching `S1S` sentence `infOftenTrueSentence`, with explicit accepting and rejecting ω-words.
-* Concrete complement Büchi automaton `eventuallyAlwaysFalseNBA` accepting "eventually always
-  `false`", proved equal to `(language infOftenTrueNBA.toBuchi)ᶜ` and to
-  `language infOftenTrueNBA.compl.toBuchi`.
-* Kernel-evaluated (`decide`) nonemptiness checks delegating to `NA.Buchi.decideNonempty` on:
-  - `infOftenTrueNBA` (nonempty, paired with a sharp bounded-lasso witness via
-    `NA.Buchi.nonempty_iff_bounded_lasso`),
-  - `noAcceptLoopNBA` (reachable accepting state without a cycle — empty),
-  - `infOftenTrueNBA.inter eventuallyAlwaysFalseNBA` (8-state 2-flag intersection of two nonempty
-    automata whose intersection is empty).
-* Kernel-evaluated (`decide`) computable `S1S` satisfiability and validity tests (`s1sSatTest`,
-  `s1sValidTest`, exercising `FinBuchi.compl`, `FinBuchi.inter`, `FinBuchi.projVar`, and
-  `FinBuchi.unext`).
--/
+set_option linter.privateModule false
 
-public section
+/-! ## Logics/SecondOrder/WordMSO/BuchiOmega.lean -/
 
+section
 namespace CslibFrontierTests.Logics.SecondOrder.WordMSO.BuchiOmega
 
 open Set Filter Cslib Cslib.ωSequence Cslib.ωLanguage Cslib.Automata Cslib.Automata.ωAcceptor
@@ -276,3 +263,53 @@ theorem witness_s1s_decision :
       simp [Sentence.mem_omegaLanguage])
 
 end CslibFrontierTests.Logics.SecondOrder.WordMSO.BuchiOmega
+end
+
+/-! ## Logics/SecondOrder/WordMSO/NonElementaryLowerBound.lean -/
+
+section
+namespace CslibFrontierTests.Logics.SecondOrder.WordMSO.NonElementaryLowerBound
+
+open Cslib.Logic.WordMSO
+
+example : encWord 0 ⟨0, by decide⟩ = [.bit0] := by decide
+example : encWord 0 ⟨1, by decide⟩ = [.bit1] := by decide
+example : counterLeft 0 ⟨1, by decide⟩ = [.hash, .bit1, .hash] := by decide
+example : counterRight 0 ⟨1, by decide⟩ = [.bit1, .hash] := by decide
+example : encWord 1 ⟨2, by decide⟩ =
+    [.bar, .mark, .bit0, .bit0, .bar, .mark, .bit1, .bit1] := by decide
+example : (counterLeft 1 ⟨2, by decide⟩ ++ counterRight 1 ⟨3, by decide⟩).length = 19 := by decide
+example : (encWord 2 ⟨5, by decide⟩).length = 48 := by decide
+example : (counterLeft 2 ⟨5, by decide⟩ ++ counterRight 2 ⟨5, by decide⟩).length = 99 := by decide
+
+end CslibFrontierTests.Logics.SecondOrder.WordMSO.NonElementaryLowerBound
+end
+
+/-! ## Logics/SecondOrder/WordMSO/Schutzenberger.lean -/
+
+section
+namespace CslibFrontierTests.Logics.SecondOrder.WordMSO.Schutzenberger
+
+open Cslib Cslib.Language Cslib.Logic.WordMSO Cslib.Automata
+
+private def allTrueDFA : DA.FinAcc Bool Bool where
+  tr s b := s && b
+  start := true
+  accept := {s | s = true}
+
+private def parityDFA : DA.FinAcc Bool Bool where
+  tr s _ := !s
+  start := true
+  accept := {s | s = true}
+
+private local instance : DecidablePred (· ∈ allTrueDFA.accept) := fun s =>
+  inferInstanceAs (Decidable (s = true))
+
+private local instance : DecidablePred (· ∈ parityDFA.accept) := fun s =>
+  inferInstanceAs (Decidable (s = true))
+
+example : starFreeTest allTrueDFA = true := by decide
+example : starFreeTest parityDFA = false := by decide
+
+end CslibFrontierTests.Logics.SecondOrder.WordMSO.Schutzenberger
+end
