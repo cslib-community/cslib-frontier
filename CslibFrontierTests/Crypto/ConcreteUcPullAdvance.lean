@@ -7,15 +7,15 @@ module
 
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.UC.PullAdvanceConcrete
+import CslibFrontier.Crypto.Protocols.UC.PullAdvance
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
 /-!
 # Concrete `PullAdvance` Tests
 
-Standalone example-only checks exercising every public lemma of
-`CslibFrontier.Crypto.Protocols.UC.PullAdvanceConcrete` with concrete multi-coin and
-query-branching computations:
+Standalone example-only checks exercising all three concrete stepping lemmas in
+`CslibFrontier.Crypto.Protocols.UC.PullAdvance` with concrete multi-coin and query-branching
+computations:
 
 * `isCostBounded_advance`: total-call `OracleComp.IsQueryBounded` specialization (and sharp `0`-call
   impossibility) plus heterogeneous `Sum.elim` cost filtering (internal coin budget preserved while
@@ -27,7 +27,9 @@ query-branching computations:
   verified via exact `1 / 4` and `3 / 4` wait-step probabilities.
 -/
 
-namespace Cslib.Crypto.Protocols.UC.Tests
+namespace CslibFrontierTests.Crypto.ConcreteUcPullAdvance
+
+open Cslib Cslib.Crypto.Protocols.UC
 
 section CostBoundedAdvance
 
@@ -223,4 +225,4 @@ example :
 
 end AdvanceSampleBind
 
-end Cslib.Crypto.Protocols.UC.Tests
+end CslibFrontierTests.Crypto.ConcreteUcPullAdvance
