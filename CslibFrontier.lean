@@ -6235,6 +6235,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Kripke
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Prefix
 public import CslibFrontier.Computability.Circuit.Encoding.MapOp
 public import CslibFrontier.Computability.Complexity.Classes.WPP
