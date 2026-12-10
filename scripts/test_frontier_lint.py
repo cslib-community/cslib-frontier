@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import frontier_lint as fl  # noqa: E402
@@ -40,14 +41,45 @@ class WrapperUnitTests(unittest.TestCase):
             "@@ -1,0 +5,2 @@",
             "+x",
             "+y",
+            "diff --git a/CslibFrontier/Deleted.lean b/CslibFrontier/Deleted.lean",
+            "--- a/CslibFrontier/Deleted.lean",
+            "+++ /dev/null",
+            "@@ -1,2 +0,0 @@",
+            "-gone",
+            "diff --git a/CslibFrontier/Timed.lean b/CslibFrontier/Timed.lean",
+            "--- a/CslibFrontier/Timed.lean\t2026-12-09 00:00:00",
+            "+++ b/CslibFrontier/Timed.lean\t2026-12-10 00:00:00",
+            "@@ -1,0 +2,1 @@",
+            "+ok",
+            "diff --git \"a/CslibFrontier/\\316\\261.lean\" \"b/CslibFrontier/\\316\\261.lean\"",
+            "--- \"a/CslibFrontier/\\316\\261.lean\"",
+            "+++ \"b/CslibFrontier/\\316\\261.lean\"\t2026-12-10 00:00:00",
+            "@@ -1,0 +3,1 @@",
+            "+alpha",
         ])
         self.assertEqual(
             fl.parse_added_diff(diff),
             {
                 "CslibFrontier/A.lean": [(11, 13), (31, 31)],
                 "CslibFrontier/B.lean": [(5, 6)],
+                "CslibFrontier/Timed.lean": [(2, 2)],
+                "CslibFrontier/α.lean": [(3, 3)],
             },
         )
+
+    def test_run_binary_parses_jsonl_ignoring_lake_chatter(self) -> None:
+        fake_stdout = "\n".join([
+            "info: building frontier_lint...",
+            json.dumps({"rule": "tactic-mode-def", "path": "CslibFrontier/A.lean", "line": 4, "message": "m"}),
+            "Build completed successfully.",
+            json.dumps({"summary": True, "scanned": 1, "extraModUses": 0, "missing": [], "incomplete": []}),
+        ]) + "\n"
+        fake_proc = subprocess.CompletedProcess(["frontier_lint"], 0, stdout=fake_stdout, stderr="")
+        with mock.patch.object(fl.subprocess, "run", return_value=fake_proc):
+            rows = fl.run_binary(fl.ROOT, "tactics", fl.ROOT / ".lake/build/lib/lean", scan_all=True, stdin_text="")
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["rule"], "tactic-mode-def")
+        self.assertTrue(rows[1]["summary"])
 
     def test_format_stdin_sorts_and_encodes_ranges(self) -> None:
         text = fl.format_stdin({
@@ -93,7 +125,7 @@ class WrapperUnitTests(unittest.TestCase):
                     rc = fl.main([
                         "tactics", "--all", "--github",
                         "--root", str(root), "--lib-dir", str(root / "missing-lib"),
-                        "--summary-file", str(summary), "--summary-out", str(summary),
+                        "--summary-file", str(summary),
                     ])
             finally:
                 if old_env is None:
@@ -103,6 +135,10 @@ class WrapperUnitTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             written = summary.read_text(encoding="utf-8")
             self.assertEqual(written.count("skipped: no build outputs"), 1)
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    fl.build_parser().parse_args(["tactics", "--summary-out", str(summary)])
+                self.assertEqual(ctx.exception.code, 2)
 
     def test_cslib_tactic_modules_classified_in_frontier_lint(self) -> None:
         """Every `CslibFrontier/Tactic/**/*.lean` module is classified in `FrontierLint.lean`."""
@@ -215,7 +251,45 @@ def okWhere (n : Nat) : Nat × Nat where
   fst := by exact n
   snd := n
 
+def badDefaultParamDef (x : Nat := 0) : Nat := by
+  exact x
+
+def okAutoParamDef (n : Nat) (_h : n = n := by rfl) : Nat := n
+
+def badLongHeaderDef
+  (a0 : Nat)
+  (a1 : Nat)
+  (a2 : Nat)
+  (a3 : Nat)
+  (a4 : Nat)
+  (a5 : Nat)
+  (a6 : Nat)
+  (a7 : Nat)
+  (a8 : Nat)
+  (a9 : Nat)
+  (a10 : Nat) : Nat := by
+  exact a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10
+
+def isDoubleQuote (c : Char) : Bool := c == '"'
+
+def badAfterQuoteChar (n : Nat) : Nat := by
+  exact n
+
 def longInlineDef (n : Nat) : Nat :=
+  let a := (by
+{long_by_lines}
+    exact n + v0)
+  a
+
+meta section
+def metaLongInline (n : Nat) : Nat :=
+  let a := (by
+{long_by_lines}
+    exact n + v0)
+  a
+end
+
+def longInlineAfterMeta (n : Nat) : Nat :=
   let a := (by
 {long_by_lines}
     exact n + v0)
@@ -224,6 +298,10 @@ def longInlineDef (n : Nat) : Nat :=
 open Classical in
 noncomputable def badExtend {{α β γ : Type*}} (f : α → β) (g : α → γ) (d : γ) (y : β) : γ :=
   if h : ∃ x, f x = y then g (Classical.choose h) else d
+
+open Classical in
+noncomputable def badExtendDot {{α β γ : Type*}} (f : α → β) (g : α → γ) (d : γ) (y : β) : γ :=
+  if h : ∃ x, f x = y then g h.choose else d
 
 theorem goodExtend {{α β γ : Type*}} (f : α → β) (g : α → γ) (d : γ) (y : β) :
     Function.extend f g (fun _ => d) y = Function.extend f g (fun _ => d) y := by
@@ -252,10 +330,16 @@ structure ComputableInPolyTime (n : Nat) : Prop where
 theorem ComputableInPolyTime.comp (h : ComputableInPolyTime n) : ComputableInPolyTime n := h
 theorem ComputableInPolyTime.prod (h : ComputableInPolyTime n) : ComputableInPolyTime n := h
 theorem ComputableInPolyTime.fst : ComputableInPolyTime 0 := ⟨trivial⟩
+structure PolyBounded (n : Nat) : Prop where
+  ok : True
+theorem PolyBounded.const : PolyBounded 0 := ⟨trivial⟩
+theorem PolyBounded.self (h : PolyBounded n) : PolyBounded n := h
 end Turing.MultiTapeTM
 
 syntax "polytime" : tactic
 macro_rules | `(tactic| polytime) => `(tactic| exact Turing.MultiTapeTM.ComputableInPolyTime.comp (Turing.MultiTapeTM.ComputableInPolyTime.prod Turing.MultiTapeTM.ComputableInPolyTime.fst))
+syntax "growth_poly" : tactic
+macro_rules | `(tactic| growth_poly) => `(tactic| trivial)
 
 end
 """)
@@ -329,13 +413,52 @@ theorem okExtraUse (x : ℕ) : x ≤ x := by linarith
 end
 """)
 
+        # Fixture 5: Prefix-sharing imports before flagged imports (exact token matching).
+        cls._compile("CslibFrontier/Demo/PrefixImports", """\
+module
+public import Mathlib.Tactic.Linarith.Datatypes -- shake: keep
+public import Mathlib.Tactic.Linarith
+import all Init.Data.Nat.Basic -- reason for Basic
+import all Init.Data.Nat
+
+public section
+theorem okPrefixLin (x : Nat) : x ≤ x := by linarith
+end
+""")
+
+        # Fixture 6: One-line `theorem ... := by <tactic>` recognition vs `foo_by` non-match.
+        cls._compile("CslibFrontier/Demo/OneLineTactics", """\
+module
+public import CslibFrontier.Demo.Stubs
+
+public section
+theorem oneLineGrowth : True := by growth_poly
+
+theorem manualGrowthAfterOneLine : Turing.MultiTapeTM.PolyBounded 0 := by
+  exact Turing.MultiTapeTM.PolyBounded.self Turing.MultiTapeTM.PolyBounded.const
+
+theorem oneLineSemiPolytime : Turing.MultiTapeTM.ComputableInPolyTime 0 := by have _ := Turing.MultiTapeTM.ComputableInPolyTime.comp (Turing.MultiTapeTM.ComputableInPolyTime.prod Turing.MultiTapeTM.ComputableInPolyTime.fst); polytime
+end
+""")
+        cls._compile("CslibFrontier/Demo/FooByNonMatch", """\
+module
+public import CslibFrontier.Demo.Stubs
+
+public section
+def foo_by (n : Nat) : Nat := n
+def growth_poly : Nat := 0
+theorem usesFooBy : foo_by growth_poly = foo_by growth_poly := rfl
+
+theorem manualGrowthStillFlagged : Turing.MultiTapeTM.PolyBounded 0 := by
+  exact Turing.MultiTapeTM.PolyBounded.self Turing.MultiTapeTM.PolyBounded.const
+end
+""")
+
     def _run(self, stdin_lines: list[str]) -> tuple[list[dict], dict]:
-        proc = subprocess.run(
-            [str(self.binary), "tactics", "--lib-dir", str(self.build), "--src-dir", str(self.root)],
-            input="\n".join(stdin_lines) + "\n",
-            text=True, capture_output=True, check=True, cwd=fl.ROOT,
+        rows = fl.run_binary(
+            self.root, "tactics", self.build, scan_all=False,
+            stdin_text="\n".join(stdin_lines) + "\n",
         )
-        rows = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
         summary = next(r for r in rows if r.get("summary"))
         findings = [r for r in rows if "rule" in r]
         return findings, summary
@@ -353,17 +476,27 @@ end
         self.assertEqual(len(mono), 1, mono)
         self.assertIn("badMono", mono[0]["message"])
 
-        # `tactic-mode-def`: `badTacticDef` and `badClassicalDef` fire (not `okAbbrev`, `okWhere`).
+        # `tactic-mode-def`: `badTacticDef`, `badClassicalDef`, `badDefaultParamDef`,
+        # `badLongHeaderDef`, and `badAfterQuoteChar` fire (not `okAbbrev`, `okWhere`, `okAutoParamDef`).
         tdefs = by_rule.get("tactic-mode-def", [])
-        self.assertEqual(len(tdefs), 2, tdefs)
-        self.assertTrue(any("badTacticDef" in f["message"] for f in tdefs))
+        self.assertEqual(len(tdefs), 5, tdefs)
+        for expected in ("badTacticDef", "badClassicalDef", "badDefaultParamDef", "badLongHeaderDef", "badAfterQuoteChar"):
+            self.assertTrue(any(expected in f["message"] for f in tdefs), (expected, tdefs))
         self.assertTrue(any("badClassicalDef" in f["message"] and "open Classical in" in f["message"] for f in tdefs))
 
-        # `long-inline-def-by`: `longInlineDef` fires.
-        self.assertEqual(len(by_rule.get("long-inline-def-by", [])), 1, by_rule)
+        # `long-inline-def-by`: `longInlineDef` and `longInlineAfterMeta` fire (not `metaLongInline`).
+        long_inline = by_rule.get("long-inline-def-by", [])
+        self.assertEqual(len(long_inline), 2, long_inline)
+        self.assertTrue(any("longInlineDef" in f["message"] for f in long_inline))
+        self.assertTrue(any("longInlineAfterMeta" in f["message"] for f in long_inline))
+        self.assertFalse(any("metaLongInline" in f["message"] for f in long_inline))
 
-        # `function-extend-handroll`: ONLY `badExtend` fires (`goodExtend` with `Function.extend_def` is clean).
-        self.assertEqual(len(by_rule.get("function-extend-handroll", [])), 1, by_rule)
+        # `function-extend-handroll`: BOTH `badExtend` (`Classical.choose h`) and `badExtendDot` (`h.choose`) fire.
+        extends = by_rule.get("function-extend-handroll", [])
+        self.assertEqual(len(extends), 2, extends)
+        src_lines = (self.root / "CslibFrontier/Foundations/TierAFixture.lean").read_text(encoding="utf-8").splitlines()
+        dot_line = next(i + 1 for i, ln in enumerate(src_lines) if "g h.choose" in ln)
+        self.assertTrue(any(f["line"] == dot_line for f in extends), (dot_line, extends))
 
         # `eqvgen-induction`: `badEqvGen` fires.
         self.assertEqual(len(by_rule.get("eqvgen-induction", [])), 1, by_rule)
@@ -415,6 +548,75 @@ end
         # Line 1..2 only covers `module` and `public import CslibFrontier.Demo.Stubs`.
         findings, _ = self._run(["CslibFrontier.Demo.MixedFixture\t1-2"])
         self.assertEqual(findings, [])
+
+    def test_prefix_sharing_imports_match_exact_module_line(self) -> None:
+        findings, summary = self._run(["CslibFrontier.Demo.PrefixImports\t*"])
+        self.assertEqual(summary["scanned"], 1)
+        self.assertEqual(summary["incomplete"], [])
+        by_rule = {f["rule"]: f for f in findings}
+        self.assertEqual(len(findings), 2, findings)
+        self.assertEqual(by_rule["public-tactic-import"]["line"], 3)
+        self.assertEqual(by_rule["added-import-all"]["line"], 5)
+        # Filtering to the commented prefix lines (2 and 4) yields 0 findings.
+        scoped_empty, _ = self._run(["CslibFrontier.Demo.PrefixImports\t2-2,4-4"])
+        self.assertEqual(scoped_empty, [])
+
+    def test_one_line_tactic_proofs_and_keyword_word_boundary(self) -> None:
+        findings, summary = self._run([
+            "CslibFrontier.Demo.OneLineTactics\t*",
+            "CslibFrontier.Demo.FooByNonMatch\t*",
+        ])
+        self.assertEqual(summary["scanned"], 2)
+        self.assertEqual(summary["incomplete"], [])
+        one_line = [f for f in findings if f["path"].endswith("OneLineTactics.lean")]
+        self.assertEqual(one_line, [], one_line)
+        foo_by = [f for f in findings if f["path"].endswith("FooByNonMatch.lean")]
+        self.assertEqual([f["rule"] for f in foo_by], ["growth-poly-bypass"], foo_by)
+
+    def test_wrapper_run_binary_and_main_end_to_end(self) -> None:
+        rows = fl.run_binary(self.root, "tactics", self.build, scan_all=True, stdin_text="")
+        summary = next(r for r in rows if r.get("summary"))
+        self.assertGreaterEqual(summary["scanned"], 7)
+        self.assertEqual(summary["incomplete"], [])
+        self.assertGreater(summary["extraModUses"], 0)
+        rules = {r["rule"] for r in rows if "rule" in r}
+        self.assertTrue({"foundations-mono-type", "function-extend-handroll", "public-tactic-import"}.issubset(rules))
+
+        summary_file = self.root / "e2e-summary.md"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = fl.main([
+                "tactics", "--all", "--github",
+                "--root", str(self.root), "--lib-dir", str(self.build),
+                "--summary-file", str(summary_file),
+            ])
+        self.assertEqual(rc, 0)
+        written = summary_file.read_text(encoding="utf-8")
+        self.assertIn("### Tactic adoption and hygiene notice (advisory)", written)
+        self.assertNotIn("skipped: the tool failed", written)
+        self.assertIn("`function-extend-handroll`", written)
+        self.assertIn("::notice file=", buf.getvalue())
+
+        rep_buf = io.StringIO()
+        with contextlib.redirect_stdout(rep_buf):
+            rc2 = fl.main(["tactics", "--report", "--root", str(self.root), "--lib-dir", str(self.build)])
+        self.assertEqual(rc2, 0)
+        self.assertIn("| Rule | Count |", rep_buf.getvalue())
+
+    def test_corrupt_olean_recorded_as_incomplete_without_aborting(self) -> None:
+        corrupt = self.build / "CslibFrontier/Demo/CorruptFixture.olean"
+        corrupt.write_bytes(b"not a valid olean")
+        try:
+            rows = fl.run_binary(
+                self.root, "tactics", self.build, scan_all=False,
+                stdin_text="CslibFrontier.Demo.CorruptFixture\t*\nCslibFrontier.Demo.CleanImports\t*\n",
+            )
+        finally:
+            corrupt.unlink(missing_ok=True)
+        summary = next(r for r in rows if r.get("summary"))
+        self.assertEqual(summary["scanned"], 1)
+        self.assertEqual(len(summary["incomplete"]), 1, summary["incomplete"])
+        self.assertIn("CorruptFixture.lean", summary["incomplete"][0])
 
 
 if __name__ == "__main__":

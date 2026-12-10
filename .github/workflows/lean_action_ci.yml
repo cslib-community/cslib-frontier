@@ -661,20 +661,27 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           SUMMARY_COPY="$RUNNER_TEMP/lean-advisory-notices.md"
+          record_incomplete() {
+            printf '%s\n' "$1" >> "$SUMMARY_COPY"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            printf '%s\n' "$1"
+          }
           BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
           BASE=${BASE:-$RECORDED_BASE}
           fetch_status=0
           git fetch --no-tags --depth=1 origin "$BASE" || fetch_status=$?
           if [ "$fetch_status" -ne 0 ]; then
-            msg=$(printf '\n### Tactic adoption and hygiene notice (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); tactic adoption scan did not run.\n' "$BASE" "$fetch_status")
-            printf '%s\n' "$msg" >> "$SUMMARY_COPY"
-            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-              printf '%s\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
-            fi
-            printf '%s\n' "$msg"
+            record_incomplete "$(printf '\n### Tactic adoption and hygiene notice (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); tactic adoption scan did not run.\n' "$BASE" "$fetch_status")"
             exit "$fetch_status"
           fi
-          python3 -B scripts/frontier_lint.py tactics --base "$BASE" --github --summary-file "$SUMMARY_COPY"
+          lint_status=0
+          python3 -B scripts/frontier_lint.py tactics --base "$BASE" --github --summary-file "$SUMMARY_COPY" || lint_status=$?
+          if [ "$lint_status" -ne 0 ]; then
+            record_incomplete "$(printf '\n**Incomplete advisory check:** `frontier_lint.py tactics` exited with status %s.\n' "$lint_status")"
+            exit "$lint_status"
+          fi
       - name: Upload early Lean advisory notices
         if: github.event_name == 'pull_request'
         continue-on-error: true

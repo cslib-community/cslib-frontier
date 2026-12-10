@@ -3,7 +3,7 @@
 
 Usage:
   python3 scripts/frontier_lint.py tactics [--base REF] [--github] [--all | --report]
-      [--limit N] [--summary-file PATH] [--summary-out PATH] [--lib-dir PATH] [--root PATH]
+      [--limit N] [--summary-file PATH] [--lib-dir PATH] [--root PATH]
 
 Computes added/modified line spans under `CslibFrontier/` via `git diff -U0`, sends
 `module\\tline1-line2,...` on stdin to the compiled `frontier_lint` binary (falling back to
@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import re
@@ -25,13 +26,15 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_changed_files as ccf  # noqa: E402
-import lean_outputs as lo  # noqa: E402
-from parallel_defs import _parse_diff_dst_path, module_of  # noqa: E402
+from parallel_defs import module_of  # noqa: E402
 from proof_lengths import escape_github  # noqa: E402
 
 TACTICS_TITLE = "Tactic adoption and hygiene notice"
 DEFAULT_LIMIT = 20
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+_GIT_C_ESCAPES = {
+    "a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92,
+}
 
 
 @dataclass(frozen=True)
@@ -40,6 +43,36 @@ class Finding:
     path: str
     line: int
     message: str
+
+
+def _parse_diff_dst_path(raw: str) -> str | None:
+    """Parse the destination path after `+++ ` in a `--dst-prefix=b/` diff header."""
+    raw = raw.removesuffix("\r")
+    if raw.startswith('"'):
+        buf = bytearray()
+        i, n = 1, len(raw)
+        while i < n:
+            ch = raw[i]
+            if ch == '"':
+                break
+            if ch == "\\" and i + 1 < n:
+                nxt = raw[i + 1]
+                if nxt in _GIT_C_ESCAPES:
+                    buf.append(_GIT_C_ESCAPES[nxt])
+                    i += 2
+                    continue
+                if i + 3 < n and all(c in "01234567" for c in raw[i + 1 : i + 4]):
+                    buf.append(int(raw[i + 1 : i + 4], 8))
+                    i += 4
+                    continue
+            buf.extend(ch.encode("utf-8"))
+            i += 1
+        path = buf.decode("utf-8", errors="surrogateescape")
+    else:
+        path = raw.split("\t", 1)[0]
+    if path == "/dev/null":
+        return None
+    return path[2:] if path.startswith("b/") else path
 
 
 def parse_added_diff(diff: str) -> dict[str, list[tuple[int, int]]]:
@@ -197,16 +230,17 @@ def run_binary(
     cmd = [*resolve_binary(root), subcmd, "--lib-dir", str(lib_dir), "--src-dir", str(root)]
     if scan_all:
         cmd.append("--all")
-    proc = subprocess.run(cmd, cwd=root, input=stdin_text, capture_output=True, text=True)
+    run_cwd = root if (root / "lean-toolchain").is_file() else ROOT
+    proc = subprocess.run(cmd, cwd=run_cwd, input=stdin_text, capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"frontier_lint {subcmd} failed (exit {proc.returncode}): {proc.stderr.strip()[-1000:]}")
-    return lo.parse_json_lines(proc.stdout)
+    return [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
 
 
 def run_tactics(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     lib_dir = (args.lib_dir or (root / ".lake/build/lib/lean")).resolve()
-    summary_paths = [p for p in (args.summary_file, args.summary_out) if p is not None]
+    summary_paths = [args.summary_file] if args.summary_file is not None else []
     scan_all = args.all or args.report
     if not scan_all:
         ranges, had_changed = changed_tactic_ranges(root, args.base)
@@ -260,7 +294,6 @@ def build_parser() -> argparse.ArgumentParser:
     tac.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help=f"max listed findings (default {DEFAULT_LIMIT})")
     tac.add_argument("--github", action="store_true", help="write $GITHUB_STEP_SUMMARY and ::notice annotations")
     tac.add_argument("--summary-file", type=Path, default=None, help="append Markdown report to PATH")
-    tac.add_argument("--summary-out", type=Path, default=None, help="alias for --summary-file")
     tac.add_argument("--lib-dir", type=Path, default=None, help="compiled .olean/.ilean directory")
     tac.add_argument("--root", type=Path, default=ROOT, help="repository checkout root")
     return parser
@@ -268,7 +301,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    summary_paths = [p for p in (getattr(args, "summary_file", None), getattr(args, "summary_out", None)) if p is not None]
+    summary_file = getattr(args, "summary_file", None)
+    summary_paths = [summary_file] if summary_file is not None else []
     try:
         if args.subcommand == "tactics":
             return run_tactics(args)

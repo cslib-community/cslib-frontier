@@ -81,7 +81,36 @@ def leafStr (s : String) : String :=
 def isIdentChar (c : Char) : Bool :=
   c.isAlphanum || c == '_' || c == '\'' || c.val ≥ 0x0370
 
-/-- Strip Lean comments (`-- ...`, `/- ... -/`) and string literals, preserving line numbers. -/
+def isHexDigit (c : Char) : Bool :=
+  c.isDigit || ('a' ≤ c && c ≤ 'f') || ('A' ≤ c && c ≤ 'F')
+
+def matchCharLitEnd? (src : String) (i n : String.Pos.Raw) : Option (String.Pos.Raw × Nat) :=
+  let i1 := i.next src
+  if !(i1 < n) then none else
+  let c1 := i1.get src
+  if c1 == '\\' then
+    let i2 := i1.next src
+    if !(i2 < n) then none else
+    let c2 := i2.get src
+    if c2 == 'x' || c2 == 'u' then
+      let need := if c2 == 'x' then 2 else 4
+      Id.run do
+        let mut p := i2.next src
+        for _ in [0 : need] do
+          if !(p < n) || !isHexDigit (p.get src) then return none
+          p := p.next src
+        if p < n && p.get src == '\'' then return some (p.next src, need + 4)
+        else return none
+    else if c2 != '\n' then
+      let i3 := i2.next src
+      if i3 < n && i3.get src == '\'' then some (i3.next src, 4) else none
+    else none
+  else if c1 != '\'' && c1 != '\n' then
+    let i2 := i1.next src
+    if i2 < n && i2.get src == '\'' then some (i2.next src, 3) else none
+  else none
+
+/-- Strip Lean comments (`-- ...`, `/- ... -/`), string literals, and char literals, preserving line numbers. -/
 def stripComments (src : String) : String := Id.run do
   let mut out : String := ""
   let mut i : String.Pos.Raw := 0
@@ -89,28 +118,50 @@ def stripComments (src : String) : String := Id.run do
   let mut depth : Nat := 0
   let mut inLine := false
   let mut inStr := false
+  let mut prevIdent := false
   while i < n do
     let c := i.get src
     let i1 := i.next src
     let nxt : Option Char := if i1 < n then some (i1.get src) else none
     if inLine then
       if c == '\n' then inLine := false; out := out.push '\n' else out := out.push ' '
-      i := i1
+      prevIdent := false; i := i1
     else if depth > 0 then
       if c == '/' && nxt == some '-' then depth := depth + 1; out := out ++ "  "; i := i1.next src
       else if c == '-' && nxt == some '/' then depth := depth - 1; out := out ++ "  "; i := i1.next src
       else out := out.push (if c == '\n' then '\n' else ' '); i := i1
+      prevIdent := false
     else if inStr then
       if c == '\\' && i1 < n then
         let c1 := i1.get src
         out := out.push ' ' |>.push (if c1 == '\n' then '\n' else ' '); i := i1.next src
       else if c == '"' then inStr := false; out := out.push ' '; i := i1
       else out := out.push (if c == '\n' then '\n' else ' '); i := i1
-    else if c == '-' && nxt == some '-' then inLine := true; out := out ++ "  "; i := i1.next src
-    else if c == '/' && nxt == some '-' then depth := 1; out := out ++ "  "; i := i1.next src
-    else if c == '"' then inStr := true; out := out.push ' '; i := i1
-    else out := out.push c; i := i1
+      prevIdent := false
+    else if c == '-' && nxt == some '-' then inLine := true; prevIdent := false; out := out ++ "  "; i := i1.next src
+    else if c == '/' && nxt == some '-' then depth := 1; prevIdent := false; out := out ++ "  "; i := i1.next src
+    else if c == '"' then inStr := true; prevIdent := false; out := out.push ' '; i := i1
+    else if c == '\'' && !prevIdent then
+      if let some (nextPos, cnt) := matchCharLitEnd? src i n then
+        out := out ++ String.ofList (List.replicate cnt ' ')
+        prevIdent := false; i := nextPos
+      else
+        out := out.push c; prevIdent := isIdentChar c; i := i1
+    else out := out.push c; prevIdent := isIdentChar c; i := i1
   return out
+
+/-- Parse `(isPublic, isImportAll, modName)` from a comment-stripped Lean import line. -/
+def parseImportLine? (line : String) : Option (Bool × Bool × String) :=
+  let toks := (line.splitOn " ").flatMap (·.splitOn "\t")
+    |>.map (·.trimAscii.toString) |>.filter (!·.isEmpty)
+  let rec go (isPub : Bool) : List String → Option (Bool × Bool × String)
+    | "public" :: rest => go true rest
+    | "private" :: rest => go isPub rest
+    | "meta" :: rest => go isPub rest
+    | "import" :: "all" :: mod :: _ => some (isPub, true, mod)
+    | "import" :: mod :: _ => some (isPub, false, mod)
+    | _ => none
+  go false toks
 
 /-- Extract all identifier words from a single line in one O(len) pass. -/
 def tokenizeWords (s : String) : Std.HashSet String := Id.run do
@@ -375,18 +426,20 @@ partial def codomainOf : Expr → Expr
   | .forallE _ _ b _ | .mdata _ b => codomainOf b
   | e => e
 
-/-- Whether `s` invokes tactic `t` in tactic position (not after `.`, not in a decl header or `[...]`). -/
+def endsWithWord (s kw : String) : Bool :=
+  if !s.endsWith kw then false
+  else
+    let cs := s.toList.toArray
+    let k := kw.length
+    cs.size == k || !isIdentChar cs[cs.size - k - 1]!
+
+/-- Whether `s` invokes tactic `t` in tactic position (not after `.`, not inside `[...]`). -/
 def lineInvokesTactic (s t : String) : Bool := Id.run do
-  let trim := s.trimAscii.toString
-  if trim.startsWith "theorem " || trim.startsWith "lemma " || trim.startsWith "def "
-      || trim.startsWith "private theorem " || trim.startsWith "private lemma "
-      || trim.startsWith "private def " then
-    return false
   let cs := s.toList.toArray
   let ts := t.toList.toArray
   let n := cs.size; let m := ts.size
   if m == 0 || m > n then return false
-  let mut brDepth : Int := 0
+  let mut brDepth : Nat := 0
   for i in [0 : n - m + 1] do
     let c := cs[i]!
     if c == '[' then brDepth := brDepth + 1
@@ -400,10 +453,11 @@ def lineInvokesTactic (s t : String) : Bool := Id.run do
         if cs[i + j]! != ts[j]! then eq := false; break
       if eq then
         let before := (String.ofList (cs.extract 0 i).toList).trimAscii.toString
-        if before.isEmpty || before.endsWith "·" || before.endsWith ";" || before.endsWith ">"
-            || before.endsWith "|" || before.endsWith "by" || before.endsWith "try"
-            || before.endsWith "repeat" || before.endsWith "all_goals" || before.endsWith "any_goals"
-            || before.endsWith "focus" || before.endsWith "=>" then
+        if before.isEmpty || before.endsWith "·" || before.endsWith ";" || before.endsWith "<;>"
+            || before.endsWith "<|>" || before.endsWith "|" || before.endsWith "=>"
+            || endsWithWord before "by" || endsWithWord before "try"
+            || endsWithWord before "repeat" || endsWithWord before "all_goals"
+            || endsWithWord before "any_goals" || endsWithWord before "focus" then
           return true
   return false
 
@@ -776,10 +830,11 @@ unsafe def hasTrivialEqvGenRec (e : Expr) : Bool :=
       | _ => return false
     (go e).run' {}
 
-/-- Rule 6 (memoized): hand-rolled `dite (∃ x, f x = y) (... Classical.choose h ...) (...)`. -/
+/-- Rule 6 (memoized): hand-rolled `dite (∃ x, f x = y) (... Classical.choose h / h.choose ...) (...)`. -/
 unsafe def hasFunctionExtendHandroll (e : Expr) : Bool :=
   let used := e.getUsedConstants
-  if !(used.contains ``dite && used.contains ``Classical.choose && used.contains ``Exists) then false
+  let hasChoose := used.contains ``Classical.choose || used.contains ``Exists.choose
+  if !(used.contains ``dite && hasChoose && used.contains ``Exists) then false
   else
     let isBadTarget (t : Expr) : Bool :=
       match t.consumeMData.getAppFn with
@@ -808,7 +863,7 @@ unsafe def hasFunctionExtendHandroll (e : Expr) : Bool :=
         | .bvar idx => pure (false, idx == depth)
         | .app .. =>
           let fn := x.getAppFn; let args := x.getAppArgs
-          if fn.isConstOf ``Classical.choose && args.size == 3 &&
+          if (fn.isConstOf ``Classical.choose || fn.isConstOf ``Exists.choose) && args.size == 3 &&
               args[2]!.consumeMData == .bvar depth then
             pure (true, false)
           else do
@@ -955,7 +1010,7 @@ def hasImportAllReason (info : ModInfo) (modStr : String) (lineNo : Nat) : Bool 
   while k > 0 do
     let prev := (info.rawLines[k - 1]?.getD "").trimAscii.toString
     if prev.startsWith "--" && prev.length > 2 then return true
-    if prev.startsWith "import all " || prev.startsWith "public import all " then
+    if (parseImportLine? (info.codeLines[k - 1]?.getD "")).any (·.2.1) then
       k := k - 1; continue
     break
   for md in info.moduleDocs do
@@ -1040,6 +1095,83 @@ def checkEnnPush (info : ModInfo) (rule label tactic modPkg : String)
           s!"Manual `{label}` bridge paired with push-through/`ne_top` plumbing; consider `{tactic}` from `{modPkg}`.")
   return none
 
+/-- Per-line flag indicating whether line `idx` lies inside an open `meta section`. -/
+def computeMetaSectionLines (codeLines : Array String) : Array Bool := Id.run do
+  let mut stack : Array Bool := #[]
+  let mut out : Array Bool := Array.mkEmpty codeLines.size
+  for line in codeLines do
+    let toks := (line.trimAscii.toString.splitOn " ").flatMap (·.splitOn "\t")
+      |>.map (·.trimAscii.toString) |>.filter (!·.isEmpty)
+    match toks with
+    | ["end"] =>
+      if !stack.isEmpty then stack := stack.pop
+    | ["end", name] =>
+      if name.toList.head?.any isIdentChar && !stack.isEmpty then stack := stack.pop
+    | ["mutual"] =>
+      stack := stack.push false
+    | ["namespace", _] | ["public", "namespace", _] =>
+      stack := stack.push false
+    | _ =>
+      let rec checkSection (hasMeta : Bool) : List String → Option Bool
+        | "section" :: rest => if rest.length ≤ 1 then some hasMeta else none
+        | "meta" :: rest => checkSection true rest
+        | "public" :: rest | "private" :: rest | "noncomputable" :: rest => checkSection hasMeta rest
+        | _ => none
+      if let some isM := checkSection false toks then
+        stack := stack.push isM
+    out := out.push (stack.any id)
+  return out
+
+/-- Find the top-level `:=` of a `def` header (ignoring `:=` inside `(...)`/`{...}`/`[...]`)
+    and report `(assignLine, isTopBy, startsClassical)`. -/
+def inspectDefHeader (info : ModInfo) (selLo hi : Nat) : Nat × Bool × Bool := Id.run do
+  let checkBy (afterBy : String) (nextLineIdx : Nat) : Bool × Bool :=
+    let nxt := (info.codeLines[nextLineIdx]?.getD "").trimAscii.toString
+    (true, afterBy.startsWith "classical" ||
+      (afterBy.isEmpty && (nxt == "classical" || nxt.startsWith "classical ")))
+  let mut depth : Nat := 0
+  for ln in [selLo : hi + 1] do
+    let lineTxt := info.codeLines[ln - 1]?.getD ""
+    let trimTxt := lineTxt.trimAscii.toString
+    if depth == 0 && (trimTxt.startsWith "| " || trimTxt == "|") then
+      return (0, false, false)
+    let cs := lineTxt.toList.toArray
+    let n := cs.size
+    let mut i := 0
+    while i < n do
+      let c := cs[i]!
+      if c == '(' || c == '{' || c == '[' then
+        depth := depth + 1; i := i + 1
+      else if c == ')' || c == '}' || c == ']' then
+        depth := depth - 1; i := i + 1
+      else if depth == 0 then
+        if i + 5 ≤ n && cs[i]! == 'w' && cs[i + 1]! == 'h' && cs[i + 2]! == 'e'
+            && cs[i + 3]! == 'r' && cs[i + 4]! == 'e'
+            && (i == 0 || !isIdentChar cs[i - 1]!)
+            && (i + 5 == n || !isIdentChar cs[i + 5]!) then
+          return (0, false, false)
+        if i + 2 ≤ n && cs[i]! == ':' && cs[i + 1]! == '=' then
+          let rhs := String.ofList (cs.extract (i + 2) n).toList
+          let rt := rhs.trimAscii.toString
+          if rt == "by" || rt.startsWith "by " || rt.startsWith "by;" then
+            let (tb, cl) := checkBy (rt.drop 2).trimAscii.toString ln
+            return (ln, tb, cl)
+          else if rt.isEmpty then
+            for k in [ln + 1 : hi + 1] do
+              let kt := (info.codeLines[k - 1]?.getD "").trimAscii.toString
+              if kt.isEmpty then continue
+              if kt == "by" || kt.startsWith "by " || kt.startsWith "by;" then
+                let (tb, cl) := checkBy (kt.drop 2).trimAscii.toString k
+                return (ln, tb, cl)
+              return (ln, false, false)
+            return (ln, false, false)
+          else
+            return (ln, false, false)
+        i := i + 1
+      else
+        i := i + 1
+  return (0, false, false)
+
 /-! ### Main per-module rule runner (all 33 rules) -/
 
 unsafe def checkModule (cache : ClosureCache) (info : ModInfo)
@@ -1058,8 +1190,8 @@ unsafe def checkModule (cache : ClosureCache) (info : ModInfo)
       let modStr := imp.module.toString
       let mut foundLine := 0
       for i in [0 : info.codeLines.size] do
-        if hasSub info.codeLines[i]! "import all" && hasSub info.codeLines[i]! modStr then
-          foundLine := i + 1; break
+        if let some (_, true, m) := parseImportLine? info.codeLines[i]! then
+          if m == modStr then foundLine := i + 1; break
       if foundLine > 0 && lineInRanges foundLine changed && !hasImportAllReason info modStr foundLine then
         findings := findings.push {
           rule := "added-import-all", path := rel, line := foundLine
@@ -1090,9 +1222,8 @@ unsafe def checkModule (cache : ClosureCache) (info : ModInfo)
         let modStr := imp.module.toString
         let mut foundLine := 0
         for i in [0 : info.codeLines.size] do
-          if info.lineWords[i]!.contains "public" && info.lineWords[i]!.contains "import" &&
-              hasSub info.codeLines[i]! modStr then
-            foundLine := i + 1; break
+          if let some (true, _, m) := parseImportLine? info.codeLines[i]! then
+            if m == modStr then foundLine := i + 1; break
         if foundLine > 0 && lineInRanges foundLine changed &&
             !hasSub (info.rawLines[foundLine - 1]?.getD "") "shake: keep" then
           let msg := if imp.module == `Mathlib.Tactic.DeriveFintype then
@@ -1104,6 +1235,9 @@ unsafe def checkModule (cache : ClosureCache) (info : ModInfo)
 
   let isWramFile := hasSub rel "WordRAM" || info.full.imports.any (fun i => hasSub i.module.toString "WordRAM")
   let isWramSigned := rel.startsWith "CslibFrontier/Computability/WordRAM/Signed/"
+  let metaLines := computeMetaSectionLines info.codeLines
+  let isChooseUse (u : RefUse) : Bool :=
+    u.constName == "Classical.choose" || u.constName == "Exists.choose"
   let fileHasGrowthPoly := declInvokesTactic info 1 info.codeLines.size ["growth_poly"]
   let fileHasValidProg := declInvokesTactic info 1 info.codeLines.size ["valid_prog", "prog_cost"]
   let fileHasCastCand := (info.fileWords.contains "linarith" || info.fileWords.contains "nlinarith") &&
@@ -1136,34 +1270,9 @@ unsafe def checkModule (cache : ClosureCache) (info : ModInfo)
     match ci with
     | .defnInfo v =>
       let isAbbrev := if let .abbrev := v.hints then true else false
-      let isMeta := hasWordAt info selLo "meta" ||
-        (lo > 1 && (Array.range lo).any fun idx => hasSub (info.codeLines[idx]?.getD "") "meta section")
-      let mut assignLn := 0; let mut isTopBy := false; let mut startsClassical := false
-      for ln in [selLo : min hi (selLo + 10) + 1] do
-        let lineTxt := info.codeLines[ln - 1]?.getD ""
-        let trimTxt := lineTxt.trimAscii.toString
-        if trimTxt.endsWith " where" || trimTxt == "where" || hasWordAt info ln "where" then break
-        match lineTxt.splitOn ":=" with
-        | _ :: rhs :: _ =>
-          assignLn := ln
-          let rt := rhs.trimAscii.toString
-          let checkBy (afterBy : String) (nextLineIdx : Nat) : Bool × Bool :=
-            let nxt := (info.codeLines[nextLineIdx]?.getD "").trimAscii.toString
-            (true, afterBy.startsWith "classical" ||
-              (afterBy.isEmpty && (nxt == "classical" || nxt.startsWith "classical ")))
-          if rt == "by" || rt.startsWith "by " then
-            let (tb, cl) := checkBy (rt.drop 2).trimAscii.toString ln
-            isTopBy := tb; startsClassical := cl
-          else if rt.isEmpty then
-            for k in [ln + 1 : min hi (ln + 3) + 1] do
-              let kt := (info.codeLines[k - 1]?.getD "").trimAscii.toString
-              if kt.isEmpty then continue
-              if kt == "by" || kt.startsWith "by " then
-                let (tb, cl) := checkBy (kt.drop 2).trimAscii.toString k
-                isTopBy := tb; startsClassical := cl
-              break
-          break
-        | _ => pure ()
+      let isMeta := metaLines[selLo - 1]?.getD false ||
+        (Array.range (selLo + 1 - lo)).any (fun d => hasWordAt info (lo + d) "meta")
+      let (assignLn, isTopBy, startsClassical) := inspectDefHeader info selLo hi
       -- Rule 7: `tactic-mode-def` (Tier C)
       if !isAbbrev && !isInst && isTopBy && (lineInRanges selLo changed || lineInRanges assignLn changed) then
         let msg := if startsClassical then
@@ -1178,7 +1287,7 @@ unsafe def checkModule (cache : ClosureCache) (info : ModInfo)
             s!"`{leafStr uName}` embeds {byTotal} non-blank tactic line(s) across {byBlocks} multi-line `by` block(s); extract long embedded proof blocks to `private theorem`s.")
       -- Rule 6 on defs: `function-extend-handroll` (Tier A)
       if !declUses.any (·.constName == "Function.extend_def") && hasFunctionExtendHandroll v.value then
-        let ln := (declUses.find? (·.constName == "Classical.choose")).map (·.line) |>.getD selLo
+        let ln := (declUses.find? isChooseUse).map (·.line) |>.getD selLo
         if lineInRanges ln changed then
           findings := findings.push (Finding.mk "function-extend-handroll" rel ln
             "Hand-rolled `if h : ∃ x, f x = y then ... h.choose`; consider `Function.extend`.")
@@ -1197,7 +1306,7 @@ unsafe def checkModule (cache : ClosureCache) (info : ModInfo)
 
       -- Rule 6 on theorems: `function-extend-handroll` (Tier A)
       if !declUses.any (·.constName == "Function.extend_def") && hasFunctionExtendHandroll v.value then
-        let ln := (declUses.find? (·.constName == "Classical.choose")).map (·.line) |>.getD selLo
+        let ln := (declUses.find? isChooseUse).map (·.line) |>.getD selLo
         if lineInRanges ln changed then
           findings := findings.push (Finding.mk "function-extend-handroll" rel ln
             "Hand-rolled `if h : ∃ x, f x = y then ... h.choose`; consider `Function.extend`.")
@@ -1821,8 +1930,12 @@ def collectSearchPaths (libDir srcDir : System.FilePath) : IO (List System.FileP
     for seg in System.SearchPath.parse lp do
       if !paths.contains seg then paths := paths ++ [seg]
   let cwd ← IO.currentDir
-  let pkgDirs : List System.FilePath :=
+  let mut pkgDirs : List System.FilePath :=
     [srcDir / ".lake" / "packages", libDir / ".." / ".." / ".." / "packages", cwd / ".lake" / "packages"]
+  try
+    let appPackages := (← IO.appDir) / ".." / ".." / "packages"
+    if !pkgDirs.contains appPackages then pkgDirs := pkgDirs ++ [appPackages]
+  catch _ => pure ()
   for pkgRoot in pkgDirs do
     if ← pkgRoot.isDir then
       for entry in ← pkgRoot.readDir do
@@ -1856,9 +1969,15 @@ unsafe def run (libDir srcDir : System.FilePath) (scanAll : Bool) : IO UInt32 :=
   let mut missing : Array String := #[]
   let mut incomplete : Array String := #[]
   for (mod, ranges) in targets do
-    match ← loadModInfo libDir srcDir mod with
-    | none => missing := missing.push mod.toString
-    | some (info, regions) =>
+    let loaded ←
+      try
+        pure (Except.ok (← loadModInfo libDir srcDir mod))
+      catch e =>
+        pure (Except.error e)
+    match loaded with
+    | .error e => incomplete := incomplete.push s!"{modToRelPath mod}: {e}"
+    | .ok none => missing := missing.push mod.toString
+    | .ok (some (info, regions)) =>
       scanned := scanned + 1
       extraModUsesCount := extraModUsesCount + info.extraModUses.size
       unless info.hasIlean do incomplete := incomplete.push s!"{info.relPath}: missing `.ilean` output"
