@@ -13,12 +13,10 @@ import Mathlib.Tactic.NormNum
 /-!
 # Concrete UC Tests for `roCommitProtocol`
 
-Checked finite instantiations exercising all 15 public declarations of
+Checked finite instantiations exercising all 12 public declarations of
 `CslibFrontier/Crypto/Protocols/UC/Constructions/ROCommitment/Concrete.lean`:
-- per-activation call budgets (`roCommitHybrid_isBounded`, `roCommitSim_isBounded`,
-  `roCommitProtocol_isBounded`) relaxed via `Machine.IsBounded.mono`;
 - salt-guessing and collision regimes of `roCommitConcreteDummyError` with `< 1` bounds;
-- exact `0`-error `{0, 1}` corrupt-both bounds
+- exact zero advantage of concrete corrupt-both (`C = {0, 1}`) executions
   (`roCommit_corruptBoth_dummy_indistinguishableWithin`,
   `roCommit_corruptBoth_indistinguishableWithin`), corruption-specific dummy bounds
   (`roCommit_honestCommitter_dummy_indistinguishableWithin`,
@@ -26,7 +24,8 @@ Checked finite instantiations exercising all 15 public declarations of
   (`roCommit_dummy_indistinguishableWithin`, `roCommit_indistinguishableWithin`);
 - hybrid-ROM composition (`roCommitHybrid_compose_dummy_indistinguishableWithin`) and dynamic-SID
   composition (`roCommit_composeDyn_dummy_indistinguishableWithin`,
-  `roCommit_composeDyn_indistinguishableWithin`) with explicit `< 1` bounds;
+  `roCommit_composeDyn_indistinguishableWithin`) with a `1`-call environment and explicit `< 1`
+  bounds;
 - quantitative impossibility checks instantiating
   `exists_saltGuess_not_roCommit_indistinguishableWithin` and
   `exists_equivocation_not_roCommit_indistinguishableWithin`.
@@ -72,16 +71,6 @@ private theorem roDynForward_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
   · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ 1
 
-/-- Relaxed per-activation call budgets derived from `roCommitHybrid_isBounded`,
-`roCommitSim_isBounded`, and `roCommitProtocol_isBounded`. -/
-private theorem roCommitment_budgets_test (κ : ℕ) (C : Finset (Fin 2)) :
-    (roCommitHybrid (fun _ => 4) κ C).IsBounded 4 ∧
-      (roCommitSim (fun _ => 4) (fun _ => 8) κ C).IsBounded 5 ∧
-      (roCommitProtocol (fun _ => 4) (fun _ => 8) κ C).IsBounded 8 :=
-  ⟨(roCommitHybrid_isBounded _ _ _).mono (by decide),
-   (roCommitSim_isBounded _ _ _ _).mono (by decide),
-   (roCommitProtocol_isBounded _ _ _ _).mono (by decide)⟩
-
 /-- Exact salt-guessing and collision regime evaluations (`< 1`) of
 `roCommitConcreteDummyError`. -/
 private theorem roCommitConcreteDummyError_regimes_test :
@@ -102,27 +91,40 @@ private theorem roCommitConcreteDummyError_regimes_test :
   exact ⟨hSalt, by rw [hSalt, ← NNReal.coe_lt_coe]; push_cast; norm_num,
     hColl, by rw [hColl, ← NNReal.coe_lt_coe]; push_cast; norm_num⟩
 
-/-- Exact `0`-error corrupt-both UC realizations (`C = {0, 1}`) against both the dummy adversary
-and a non-dummy `1`-call forwarding adversary. -/
-private theorem roCommit_corruptBoth_bounds_test :
+/-- With both parties corrupted, corrupted committer `0` queries the oracle at `(true, 0)` and the
+environment accepts when the answer is `0`. -/
+private def corruptBothProbeEnv : Environment 2 CommitmentInput CommitmentOutput
+    (RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
+    (RoutedNetR CommitmentOutput ROCommitFullNetR) := fun _ _ => do
+  match ← queryAdv (.inr (.inr (.inl (0, (true, 0))))) with
+  | .inr (.inr (.inl (some 0))) => pure true
+  | _ => pure false
+
+/-- `corruptBothProbeEnv` sent through the tagging adversary `tagForwardAdv`. -/
+private def corruptBothTagEnv : Environment 2 CommitmentInput CommitmentOutput
+    (Bool × RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
+    (RoutedNetR CommitmentOutput ROCommitFullNetR) := fun _ _ => do
+  match ← queryAdv (true, .inr (.inr (.inl (0, (true, 0))))) with
+  | .inr (.inr (.inl (some 0))) => pure true
+  | _ => pure false
+
+/-- Concrete corrupt-both executions (`C = {0, 1}`) at `κ = 3` have advantage exactly `0` against
+`roCommitSim`, for the dummy adversary and for the `1`-call tagging adversary `tagForwardAdv`. -/
+private theorem roCommit_corruptBoth_advantage_test :
     let A := tagForwardAdv CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
-    let Wd : ℕ → ℕ → UCTest 2 CommitmentInput CommitmentOutput
-        (RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
-        (RoutedNetR CommitmentOutput ROCommitFullNetR) → Prop :=
-      fun κ q test => test.corrupted = {0, 1} ∧ ucWithinCalls κ q test
-    let Wa : ℕ → ℕ → UCTest 2 CommitmentInput CommitmentOutput
-        (Bool × RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
-        (RoutedNetR CommitmentOutput ROCommitFullNetR) → Prop :=
-      fun κ q test => test.corrupted = {0, 1} ∧ ucWithinCalls κ q test
-    Game.IndistinguishableWithin (ucDummyGame (roCommitProtocol (fun _ => 4) (fun _ => 8)))
-      (ucGame fcom.toProtocol (roCommitSim (fun _ => 4) (fun _ => 8))) Wd (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin (ucGame (roCommitProtocol (fun _ => 4) (fun _ => 8)) A)
-        (ucGame fcom.toProtocol (compSim (roCommitSim (fun _ => 4) (fun _ => 8)) A))
-        Wa (fun _ _ => (1 / 16 : ℝ≥0)) := by
-  intro A Wd Wa
-  exact ⟨roCommit_corruptBoth_dummy_indistinguishableWithin _ _ Wd fun _ _ _ h => h.1,
-    (roCommit_corruptBoth_indistinguishableWithin _ _ A Wa fun _ _ _ h => h.1).mono
-      fun _ _ => by rw [← NNReal.coe_le_coe]; push_cast; norm_num⟩
+    (ucDummyGame (roCommitProtocol (fun _ => 4) (fun _ => 8))
+        ⟨{0, 1}, corruptBothProbeEnv, []⟩ 3).advantage
+      (ucGame fcom.toProtocol (roCommitSim (fun _ => 4) (fun _ => 8))
+        ⟨{0, 1}, corruptBothProbeEnv, []⟩ 3) = 0 ∧
+    (ucGame (roCommitProtocol (fun _ => 4) (fun _ => 8)) A
+        ⟨{0, 1}, corruptBothTagEnv, []⟩ 3).advantage
+      (ucGame fcom.toProtocol (compSim (roCommitSim (fun _ => 4) (fun _ => 8)) A)
+        ⟨{0, 1}, corruptBothTagEnv, []⟩ 3) = 0 := by
+  intro A
+  exact ⟨le_antisymm (roCommit_corruptBoth_dummy_indistinguishableWithin _ _
+      (fun _ (_ : Unit) test => test.corrupted = {0, 1}) (fun _ _ _ h => h) 3 () _ rfl) zero_le,
+    le_antisymm (roCommit_corruptBoth_indistinguishableWithin _ _ A
+      (fun _ (_ : Unit) test => test.corrupted = {0, 1}) (fun _ _ _ h => h) 3 () _ rfl) zero_le⟩
 
 /-- Corruption-specific dummy-adversary realizations (`0 ∉ C` and `C = {0}`) instantiated to
 explicit `< 1` bounds. -/
@@ -221,50 +223,50 @@ private theorem roCommitHybrid_compose_bound_test :
   push_cast
   norm_num
 
-/-- Dynamic-SID dummy and arbitrary-adversary composition bounds (`< 1`) instantiated via
-`roCommit_composeDyn_dummy_indistinguishableWithin` and
+/-- Dynamic-SID dummy and arbitrary-adversary composition bounds (`< 1`) for a `1`-call environment
+budget, instantiated via `roCommit_composeDyn_dummy_indistinguishableWithin` and
 `roCommit_composeDyn_indistinguishableWithin`. -/
 private theorem roCommit_composeDyn_bounds_test :
     let DynQ := DynNetQ Unit Unit (RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
     let DynR := Unit ⊕ RoutedNetR CommitmentOutput ROCommitFullNetR
     let A := tagForwardAdv CommitmentInput CommitmentOutput DynQ DynR
     Game.IndistinguishableWithin
-      (ucDummyGame (composeDyn roDynForward (roCommitProtocol (fun _ => 16) (fun _ => 16))))
+      (ucDummyGame (composeDyn roDynForward (roCommitProtocol (fun _ => 24) (fun _ => 24))))
       (ucGame (composeDyn roDynForward fcom.toProtocol)
-        (dynHybridSim (roCommitSim (fun _ => 16) (fun _ => 16))))
-      (fun κ (_ : Unit) test => ucWithinCalls κ 0 test) (fun _ _ => (1 / 3 : ℝ≥0)) ∧
+        (dynHybridSim (roCommitSim (fun _ => 24) (fun _ => 24))))
+      (fun κ (_ : Unit) test => ucWithinCalls κ 1 test) (fun _ _ => (1 / 16 : ℝ≥0)) ∧
       Game.IndistinguishableWithin
-        (ucGame (composeDyn roDynForward (roCommitProtocol (fun _ => 24) (fun _ => 24))) A)
+        (ucGame (composeDyn roDynForward (roCommitProtocol (fun _ => 32) (fun _ => 32))) A)
         (ucGame (composeDyn roDynForward fcom.toProtocol)
-          (compSim (dynHybridSim (roCommitSim (fun _ => 24) (fun _ => 24))) A))
-        (fun κ (_ : Unit) test => ucWithinCalls κ 0 test) (fun _ _ => (1 / 4 : ℝ≥0)) := by
+          (compSim (dynHybridSim (roCommitSim (fun _ => 32) (fun _ => 32))) A))
+        (fun κ (_ : Unit) test => ucWithinCalls κ 1 test) (fun _ _ => (1 / 16 : ℝ≥0)) := by
   intro DynQ DynR A
-  refine ⟨(roCommit_composeDyn_dummy_indistinguishableWithin (fun _ => 16) (fun _ => 16)
+  refine ⟨(roCommit_composeDyn_dummy_indistinguishableWithin (fun _ => 24) (fun _ => 24)
       roDynForward (fun _ => 1) roDynForward_isBounded
-      (fun κ _ test => ucWithinCalls κ 0 test) (fun _ _ => 0) (fun _ _ _ h => h)).mono
+      (fun κ _ test => ucWithinCalls κ 1 test) (fun _ _ => 1) (fun _ _ _ h => h)).mono
       fun _ _ => ?_, ?_⟩
   · unfold roCommitConcreteDummyError
-    rw [show ucAbsorbBound 0 1 = 2 by decide, show dynSessionHopBound 2 7 0 3 = 104 by decide,
+    rw [show ucAbsorbBound 1 1 = 5 by decide, show dynSessionHopBound 5 7 0 3 = 407 by decide,
       Nat.choose_two_right, max_eq_right (by rw [← NNReal.coe_le_coe]; push_cast; norm_num),
       ← NNReal.coe_le_coe]
     push_cast
     norm_num
-  · refine (roCommit_composeDyn_indistinguishableWithin (fun _ => 24) (fun _ => 24)
+  · refine (roCommit_composeDyn_indistinguishableWithin (fun _ => 32) (fun _ => 32)
         roDynForward (fun _ => 1) roDynForward_isBounded A (fun _ => 1)
         (tagForwardAdv_isBounded _ _ _ _)
-        (fun κ _ test => ucWithinCalls κ 0 test) (fun _ _ => 0) (fun _ _ _ h => h)).mono
+        (fun κ _ test => ucWithinCalls κ 1 test) (fun _ _ => 1) (fun _ _ _ h => h)).mono
         fun _ _ => ?_
     unfold roCommitConcreteDummyError
     dsimp only
-    rw [show ucAbsorbBound 0 1 = 2 by decide, show ucAbsorbBound 2 1 = 8 by decide,
-      show dynSessionHopBound 8 7 0 3 = 908 by decide,
+    rw [show ucAbsorbBound 1 1 = 5 by decide, show ucAbsorbBound 5 1 = 17 by decide,
+      show dynSessionHopBound 17 7 0 3 = 3599 by decide,
       Nat.choose_two_right, max_eq_right (by rw [← NNReal.coe_le_coe]; push_cast; norm_num),
       ← NNReal.coe_le_coe]
     push_cast
     norm_num
 
-/-- Sharp `3`-call hiding and `6`-call binding quantitative impossibility instantiations against
-`roCommitProtocol` at concrete `< 1` thresholds `1 / 12` and `1 / 13`. -/
+/-- `3`-call hiding and `6`-call binding quantitative impossibility instantiations against
+`roCommitProtocol` at concrete `< 1` thresholds `1 / 12` and `1 / 9`. -/
 private theorem roCommit_impossibility_bounds_test :
     (∀ S : ExecAdversary 2 CommitmentInput CommitmentOutput CommitmentBackdoor
         (Option CommitmentOutput) (RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
@@ -275,9 +277,9 @@ private theorem roCommit_impossibility_bounds_test :
           (Option CommitmentOutput) (RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
           (RoutedNetR CommitmentOutput ROCommitFullNetR),
         ¬ Game.IndistinguishableWithin (ucDummyGame (roCommitProtocol (fun _ => 2) (fun _ => 2)))
-            (ucGame fcom.toProtocol S) ucWithinCalls (fun _ _ => (1 / 13 : ℝ≥0))) := by
+            (ucGame fcom.toProtocol S) ucWithinCalls (fun _ _ => (1 / 9 : ℝ≥0))) := by
   obtain ⟨env₀, env₁, hb₀, hb₁, hHide⟩ := exists_saltGuess_not_roCommit_indistinguishableWithin
-  obtain ⟨envColl, envE₀, envE₁, hbColl, hbE₀, hbE₁, hBind⟩ :=
+  obtain ⟨envE₀, envE₁, hbE₀, hbE₁, hBind⟩ :=
     exists_equivocation_not_roCommit_indistinguishableWithin
   have hSaltEps : (2 : ℝ≥0) * (1 / 12 : ℝ≥0) <
       ((2 : ℝ≥0) ^ 2)⁻¹ * (1 - ((2 : ℝ≥0) ^ 2)⁻¹) := by
@@ -285,14 +287,13 @@ private theorem roCommit_impossibility_bounds_test :
       NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
     push_cast
     norm_num
-  have hBindEps : (3 : ℝ≥0) * (1 / 13 : ℝ≥0) < ((2 : ℝ≥0) ^ 2)⁻¹ := by
+  have hBindEps : (2 : ℝ≥0) * (1 / 9 : ℝ≥0) < ((2 : ℝ≥0) ^ 2)⁻¹ := by
     rw [← NNReal.coe_lt_coe]
     push_cast
     norm_num
   exact ⟨fun S => hHide (fun _ => 2) (fun _ => 2) 1 [] (Within := ucWithinCalls) (r := 3)
       (ε := fun _ _ => (1 / 12 : ℝ≥0)) (hb₀ 1 []) (hb₁ 1 []) hSaltEps S,
     fun S => hBind (fun _ => 2) (fun _ => 2) 1 [] (Within := ucWithinCalls) (r := 6)
-      (ε := fun _ _ => (1 / 13 : ℝ≥0)) ((hbColl 1 []).mono (by decide : 2 ≤ 6))
-      (hbE₀ 1 []) (hbE₁ 1 []) hBindEps S⟩
+      (ε := fun _ _ => (1 / 9 : ℝ≥0)) (hbE₀ 1 []) (hbE₁ 1 []) hBindEps S⟩
 
 end CslibFrontierTests.Crypto.ConcreteUcROCommitment
