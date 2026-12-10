@@ -2074,7 +2074,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisa
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Computability.Automata.SeparatingWords.Horner
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
-public import CslibFrontier.Computability.Circuit.Boolean.Tableau.UniformMultiOutput
 public import CslibFrontier.Computability.Complexity.FineGrained.GapSatisfiabilityHypothesis
 public import CslibFrontier.Crypto.Computational.MerkleSignature.Concrete
 public import CslibFrontier.Computability.Probabilistic.UniformNat

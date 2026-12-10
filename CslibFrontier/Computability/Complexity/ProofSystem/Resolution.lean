@@ -33,14 +33,14 @@ We prove three unconditional structural properties of `Resolution.proofSystem`:
    De Morgan Craig interpolant circuits in polynomial time via `CNF.interpolantCode`
    [Krajíček][Krajicek1997], [Pudlák][Pudlak1997].
 2. **Non-uniform feasible interpolation** (`proofSystem_hasFeasibleInterpolation`).
-3. **Polynomial-time restriction closure** (`proofSystem_hasPolyTimeRestriction`), replaying forward
-   resolution steps under any partial assignment `partialAssignOf assign` while preserving a strict
-   `List.Sublist` clause invariant.
+3. **Closure under restrictions** (`proofSystem_closedUnderRestrictions`), bounding restricted
+   certificates polynomially via sublist-preserving proof restriction (`CNF.IsProof.restrictBy`).
 
 ## Main definitions
 
-* `Cslib.Logic.PL.Resolution.ResLine`, `Cslib.Logic.PL.Resolution.ProofCert`: forward-ordered
-  resolution certificates with `encResLine`, `encProofCert`, and `proofCertDecoder`.
+* `Cslib.Logic.PL.Resolution.ResRule`, `Cslib.Logic.PL.Resolution.ResLine`,
+  `Cslib.Logic.PL.Resolution.ProofCert`: forward-ordered resolution certificates with
+  `encResRule`, `encResLine`, `encProofCert`, and `proofCertDecoder`.
 * `Cslib.Logic.PL.Resolution.validLineAt`, `Cslib.Logic.PL.Resolution.checkCert`: polynomial-time
   resolution verifier.
 * `Cslib.Logic.PL.Resolution.proofSystem`: canonical Cook–Reckhow resolution proof system on
@@ -54,8 +54,8 @@ We prove three unconditional structural properties of `Resolution.proofSystem`:
 * `Cslib.Logic.PL.Resolution.proofSystem_hasPolyTimeInterpolation`,
   `Cslib.Logic.PL.Resolution.proofSystem_hasFeasibleInterpolation`: unconditional uniform and
   non-uniform feasible interpolation for `Resolution.proofSystem` [Krajicek1997], [Pudlak1997].
-* `Cslib.Logic.PL.Resolution.proofSystem_hasPolyTimeRestriction`: unconditional polynomial-time
-  restriction closure for `Resolution.proofSystem`.
+* `Cslib.Logic.PL.Resolution.proofSystem_closedUnderRestrictions`: unconditional polynomial-size
+  closure under arbitrary partial assignments for `Resolution.proofSystem`.
 
 ## References
 
@@ -73,32 +73,51 @@ namespace Cslib.Logic.PL.Resolution
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Complexity.SplitCNFInstance
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
-/-- Encoding of an optional resolution-step justification `((i₁, i₂), v)` with premise indices
-`i₁, i₂` in unary and pivot variable `v` in binary. -/
-abbrev encResRule : Option ((ℕ × ℕ) × ℕ) ↪ List Bool :=
-  encOption (encProd (encProd encUnary encUnary) encNat)
+/-- Justification for a resolution step deriving a clause from two earlier lines on a pivot. -/
+@[ext]
+structure ResRule where
+  /-- 0-based index of the positive-pivot premise line (`(pivot, true) ∈ c₁`). -/
+  leftIdx : ℕ
+  /-- 0-based index of the negative-pivot premise line (`(pivot, false) ∈ c₂`). -/
+  rightIdx : ℕ
+  /-- Pivot variable resolved between `leftIdx` and `rightIdx`. -/
+  pivot : ℕ
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Framed encoding of `ResRule`, with premise indices `leftIdx`, `rightIdx` in unary and `pivot`
+in binary (`encNat`). -/
+enc_structure encResRule : ResRule where
+  leftIdx : encUnary,
+  rightIdx : encUnary,
+  pivot : encNat
+
+attribute [fun_prop] encResRule_leftIdx_polyTime encResRule_rightIdx_polyTime
+  encResRule_pivot_polyTime encResRule_mk_polyTime
 
 /-- One forward-order line of a certified resolution derivation. -/
 @[ext]
 structure ResLine where
   /-- Derived clause at this step. -/
   clause : Clause ℕ
-  /-- `none` for an input clause of the formula; `some ((i₁, i₂), v)` for resolving earlier lines
-  `i₁` and `i₂` on pivot `v`. -/
-  rule : Option ((ℕ × ℕ) × ℕ)
+  /-- `none` for an input clause of the formula; `some r` for resolving earlier lines
+  `r.leftIdx` and `r.rightIdx` on pivot `r.pivot`. -/
+  rule : Option ResRule
   deriving DecidableEq, Repr, Inhabited
 
 /-- Framed encoding of `ResLine`. -/
 enc_structure encResLine : ResLine where
   clause : (encClause encNat),
-  rule : encResRule
+  rule : (encOption encResRule)
 
 attribute [fun_prop] encResLine_clause_polyTime encResLine_rule_polyTime encResLine_mk_polyTime
 
-/-- Total polynomial-time decoder for `encResLine`. -/
-def resLineDecoder : Decoder encResLine :=
-  (Decoder.pair (.list (.pair .nat .bool))
-    (.option (.pair (.pair .unary .unary) .nat))).map
+private def resRuleDecoder : Decoder encResRule :=
+  (Decoder.pair .unary (Decoder.pair .unary .nat)).map
+    (fun ⟨l, r, v⟩ => ⟨l, r, v⟩) (fun r => (r.leftIdx, r.rightIdx, r.pivot))
+    (fun ⟨_, _, _⟩ => rfl) (fun _ => rfl)
+
+private def resLineDecoder : Decoder encResLine :=
+  (Decoder.pair (.list (.pair .nat .bool)) (.option resRuleDecoder)).map
     (fun p => ⟨p.1, p.2⟩) (fun l => (l.clause, l.rule))
     (fun ⟨_, _⟩ => rfl) (fun _ => rfl)
 
@@ -140,12 +159,12 @@ private theorem computableInPolyTime_resolvent_nat :
 @[expose] def validLineAt (φ : CNF ℕ) (lines : List ResLine) (entry : ResLine) (idx : ℕ) : Bool :=
   match entry.rule with
   | none => decide (entry.clause ∈ φ)
-  | some ((i₁, i₂), v) =>
-    let c₁ := (lines.getD i₁ default).clause
-    let c₂ := (lines.getD i₂ default).clause
-    decide (i₁ < idx) && decide (i₂ < idx) &&
-      decide ((v, true) ∈ c₁) && decide ((v, false) ∈ c₂) &&
-      decide (c₁.resolvent c₂ v = entry.clause)
+  | some r =>
+    let c₁ := (lines.getD r.leftIdx default).clause
+    let c₂ := (lines.getD r.rightIdx default).clause
+    decide (r.leftIdx < idx) && decide (r.rightIdx < idx) &&
+      decide ((r.pivot, true) ∈ c₁) && decide ((r.pivot, false) ∈ c₂) &&
+      decide (c₁.resolvent c₂ r.pivot = entry.clause)
 
 /-- Polynomial-time validity test for a resolution refutation certificate `ProofCert`. -/
 @[expose] def checkCert (cert : ProofCert) : Bool :=
@@ -187,16 +206,17 @@ theorem isProof_of_checkCert {cert : ProofCert} (h : checkCert cert = true) :
       | none =>
         rw [hrule, decide_eq_true_eq] at hv
         exact hprev.mem hv
-      | some t =>
-        rcases t with ⟨⟨i₁, i₂⟩, v⟩
+      | some r =>
         rw [hrule] at hv
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hv
         obtain ⟨⟨⟨⟨hi₁, hi₂⟩, hv₁⟩, hv₂⟩, hres⟩ := hv
-        have hi₁_lt : i₁ < cert.lines.length := hi₁.trans hklt
-        have hi₂_lt : i₂ < cert.lines.length := hi₂.trans hklt
-        have hc₁_eq : (cert.lines.getD i₁ default).clause = cert.lines[i₁].clause := by
+        have hi₁_lt : r.leftIdx < cert.lines.length := hi₁.trans hklt
+        have hi₂_lt : r.rightIdx < cert.lines.length := hi₂.trans hklt
+        have hc₁_eq :
+            (cert.lines.getD r.leftIdx default).clause = cert.lines[r.leftIdx].clause := by
           simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₁_lt, Option.getD_some]
-        have hc₂_eq : (cert.lines.getD i₂ default).clause = cert.lines[i₂].clause := by
+        have hc₂_eq :
+            (cert.lines.getD r.rightIdx default).clause = cert.lines[r.rightIdx].clause := by
           simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂_lt, Option.getD_some]
         rw [hc₁_eq] at hv₁ hres
         rw [hc₂_eq] at hv₂ hres
@@ -207,7 +227,7 @@ theorem isProof_of_checkCert {cert : ProofCert} (h : checkCert cert = true) :
           exact ⟨cert.lines[i]'(hi.trans hklt),
             List.mem_take_iff_getElem.2 ⟨i, Nat.lt_min.2 ⟨hi, hi.trans hklt⟩, rfl⟩, rfl⟩
         rw [← hres]
-        exact hprev.resolvent v (hmem_take i₁ hi₁) (hmem_take i₂ hi₂) hv₁ hv₂
+        exact hprev.resolvent r.pivot (hmem_take r.leftIdx hi₁) (hmem_take r.rightIdx hi₂) hv₁ hv₂
   refine ⟨by simpa only [List.take_length] using hpref cert.lines.length le_rfl, ?_⟩
   rw [List.mem_reverse, List.mem_map]
   exact ⟨entry₀, hentry₀, List.isEmpty_iff.1 hempty₀⟩
@@ -221,13 +241,12 @@ private theorem validLineAt_append_singleton {φ : CNF ℕ} {lines : List ResLin
   unfold validLineAt at hold ⊢
   cases pe_r with
   | none => exact hold
-  | some t =>
-    rcases t with ⟨⟨j₁, j₂⟩, u⟩
+  | some r =>
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hold ⊢
     obtain ⟨⟨⟨⟨hj₁, hj₂⟩, hu₁⟩, hu₂⟩, hres⟩ := hold
-    have hd₁ : (lines ++ [newEntry]).getD j₁ default = lines.getD j₁ default := by
+    have hd₁ : (lines ++ [newEntry]).getD r.leftIdx default = lines.getD r.leftIdx default := by
       simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left (hj₁.trans hlt)]
-    have hd₂ : (lines ++ [newEntry]).getD j₂ default = lines.getD j₂ default := by
+    have hd₂ : (lines ++ [newEntry]).getD r.rightIdx default = lines.getD r.rightIdx default := by
       simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left (hj₂.trans hlt)]
     rw [hd₁, hd₂]
     exact ⟨⟨⟨⟨hj₁, hj₂⟩, hu₁⟩, hu₂⟩, hres⟩
@@ -273,7 +292,7 @@ private theorem exists_validLines_of_isProof {φ : CNF ℕ} :
     obtain ⟨i₁, hi₁, rfl⟩ := List.mem_iff_getElem.1 he₁
     obtain ⟨i₂, hi₂, rfl⟩ := List.mem_iff_getElem.1 he₂
     let newE : ResLine :=
-      ⟨lines[i₁].clause.resolvent lines[i₂].clause v, some ((i₁, i₂), v)⟩
+      ⟨lines[i₁].clause.resolvent lines[i₂].clause v, some ⟨i₁, i₂, v⟩⟩
     refine ⟨lines ++ [newE],
       by simp only [newE, List.map_append, hmap, List.reverse_cons]; rfl,
       forall_zipIdx_validLineAt_append hval ?_⟩
@@ -331,37 +350,6 @@ theorem proofSystem_apply (π : List Bool) :
     proofSystem π = evalCert (proofCertDecoder.decode π) := by
   rw [proofSystem]
 
-private theorem isProof_relabel_iff {V W : Type*} [DecidableEq V] [DecidableEq W] {f : V → W}
-    (hf : Function.Injective f) {φ : CNF V} {ls : List (Clause V)} :
-    (φ.relabel f).IsProof (ls.map (Clause.relabel f)) → φ.IsProof ls := by
-  have hcl_inj : Function.Injective (Clause.relabel f) :=
-    Function.Injective.list_map fun ⟨_, _⟩ ⟨_, _⟩ h => by
-      simp only [Prod.map, id_eq, Prod.mk.injEq] at h; exact Prod.ext (hf h.1) h.2
-  intro h
-  induction ls with
-  | nil => exact .nil
-  | cons c ls ih =>
-    rw [List.map_cons] at h
-    generalize hhead_eq : Clause.relabel f c = c_rel at h
-    generalize htail_eq : ls.map (Clause.relabel f) = ls_rel at h
-    cases h with
-    | mem hprev hc =>
-      subst hhead_eq htail_eq
-      obtain ⟨d, hd, heq⟩ := List.mem_map.1 hc
-      exact (ih hprev).mem (hcl_inj heq ▸ hd)
-    | @resolvent _ c₁w c₂w w hprev h₁ h₂ hw₁ hw₂ =>
-      subst htail_eq
-      obtain ⟨c₁, hc₁, rfl⟩ := List.mem_map.1 h₁
-      obtain ⟨c₂, hc₂, rfl⟩ := List.mem_map.1 h₂
-      obtain ⟨⟨v, b₁⟩, hv₁, hb₁⟩ := List.mem_map.1 hw₁
-      obtain ⟨⟨v', b₂⟩, hv₂, hb₂⟩ := List.mem_map.1 hw₂
-      simp only [Prod.map, id_eq, Prod.mk.injEq] at hb₁ hb₂
-      obtain ⟨rfl, rfl⟩ := hb₁
-      obtain ⟨hvv', rfl⟩ := hb₂
-      obtain rfl : v = v' := (hf hvv').symm
-      rw [← Clause.relabel_resolvent hf] at hhead_eq
-      exact (hcl_inj hhead_eq) ▸ (ih hprev).resolvent v hc₁ hc₂ hv₁ hv₂
-
 private def linesOfCert (cert : ProofCert) : List (Clause (ℕ ⊕ (ℕ ⊕ ℕ))) :=
   (if checkCert cert then (cert.lines.map ResLine.clause).reverse else [[]]).map
     (Clause.relabel natToSplitVar)
@@ -391,44 +379,27 @@ theorem proofSystem_hasPolyTimeInterpolation : proofSystem.HasPolyTimeInterpolat
     realize_ppt
   refine ⟨extract, hextract, fun I π hsb hπ => ?_⟩
   rw [proofSystem_apply] at hπ
-  have hls_proof : ∀ cert : ProofCert, evalCert cert = I.toCNF →
-      (I.left.appendShared I.right).IsProof (linesOfCert cert) ∧ [] ∈ linesOfCert cert := by
-    intro cert hform_ev
-    unfold evalCert at hform_ev
+  have hid : I.toCNF.relabel natToSplitVar = I.left.appendShared I.right := by
+    simp only [SplitCNFInstance.toCNF, CNF.relabel, List.map_map]
+    refine (List.map_congr_left fun c _ => ?_).trans (List.map_id _)
+    simp only [Function.comp_apply, Clause.relabel, List.map_map]
+    refine (List.map_congr_left fun l _ => ?_).trans (List.map_id _)
+    rcases l with ⟨v, b⟩
+    simp only [Function.comp_apply, Prod.map, id_eq, natToSplitVar_splitVarToNat]
+  have hp_cert : (I.left.appendShared I.right).IsProof (linesOfCert (proofCertDecoder.decode π)) ∧
+      [] ∈ linesOfCert (proofCertDecoder.decode π) := by
+    set cert := proofCertDecoder.decode π
+    unfold evalCert at hπ
     unfold linesOfCert
-    split_ifs at hform_ev ⊢ with hck
+    split_ifs at hπ ⊢ with hck
     · obtain ⟨hproofNat, hnilNat⟩ := isProof_of_checkCert hck
-      rw [hform_ev] at hproofNat
-      have hmap_back :
-          ((cert.lines.map ResLine.clause).reverse.map (Clause.relabel natToSplitVar)).map
-            (Clause.relabel splitVarToNat) =
-            (cert.lines.map ResLine.clause).reverse := by
-        rw [List.map_map]
-        refine (List.map_congr_left fun c _ => ?_).trans (List.map_id _)
-        simp only [Function.comp_apply, Clause.relabel, List.map_map]
-        refine (List.map_congr_left fun l _ => ?_).trans (List.map_id _)
-        rcases l with ⟨m, b⟩
-        simp only [Function.comp_apply, Prod.map, id_eq, splitVarToNat_natToSplitVar]
-      refine ⟨isProof_relabel_iff splitVarToNat_injective
-        (by rw [hmap_back]; exact hproofNat), ?_⟩
-      rw [List.mem_map]
-      exact ⟨[], hnilNat, rfl⟩
+      rw [hπ] at hproofNat
+      exact ⟨hid ▸ hproofNat.relabel natToSplitVar_injective, List.mem_map.2 ⟨[], hnilNat, rfl⟩⟩
     · have happ_eq : I.left.appendShared I.right = [[]] := by
-        have hrel := congrArg (CNF.relabel natToSplitVar) hform_ev.symm
-        have hid : (I.toCNF).relabel natToSplitVar = I.left.appendShared I.right := by
-          simp only [SplitCNFInstance.toCNF, CNF.relabel, List.map_map]
-          refine (List.map_congr_left fun c _ => ?_).trans (List.map_id _)
-          dsimp only [Function.comp_apply]
-          unfold Clause.relabel
-          rw [List.map_map]
-          refine (List.map_congr_left fun l _ => ?_).trans (List.map_id _)
-          rcases l with ⟨v, b⟩
-          simp only [Function.comp_apply, Prod.map, id_eq, natToSplitVar_splitVarToNat]
-        rw [← hid, hrel]
+        rw [← hid, ← hπ]
         rfl
       rw [happ_eq]
       exact ⟨CNF.IsProof.nil.mem List.mem_cons_self, List.mem_cons_self⟩
-  have hp_cert := hls_proof (proofCertDecoder.decode π) hπ
   obtain ⟨C, hof, _, hint⟩ :=
     CNF.IsProof.ofCode_interpolantCode hp_cert.1 hp_cert.2 hsb.1 hsb.2
   exact ⟨C, hof, hint⟩
@@ -438,562 +409,127 @@ theorem proofSystem_hasPolyTimeInterpolation : proofSystem.HasPolyTimeInterpolat
 theorem proofSystem_hasFeasibleInterpolation : proofSystem.HasFeasibleInterpolation :=
   proofSystem_hasPolyTimeInterpolation.hasFeasibleInterpolation
 
-/-! ### Polynomial-time restriction closure for `Resolution.proofSystem` -/
+/-! ### Closure under restrictions for `Resolution.proofSystem` -/
 
-/-- Fold state for restricting a `ProofCert`: accumulated restricted lines (in forward order) and,
-for each original line index, the optional index of a restricted line that is a sublist of it. -/
-private abbrev ResRestrictState : Type := List ResLine × List (Option ℕ)
+private theorem length_encList_le_of_forall₂ {α β : Type} (encA : α ↪ List Bool)
+    (encB : β ↪ List Bool) {xs : List α} {ys : List β}
+    (h : List.Forall₂ (fun x y => (encA x).length ≤ (encB y).length) xs ys) :
+    (encList encA xs).length ≤ (encList encB ys).length := by
+  induction h with
+  | nil => exact le_rfl
+  | cons hxy _ ih => enc_len [encList_cons]
 
-/-- Encoding of `ResRestrictState`. -/
-private abbrev encResRestrictState : ResRestrictState ↪ List Bool :=
-  encProd (encList encResLine) (encList (encOption encUnary))
+private theorem length_encList_le_of_forall {α : Type} (encA : α ↪ List Bool)
+    {xs : List α} {B : ℕ} (hB : ∀ x ∈ xs, (encA x).length ≤ B) :
+    (encList encA xs).length ≤ xs.length * (2 * B + 2) := by
+  induction xs with
+  | nil => simp only [encList_nil, List.length_nil, Nat.zero_le]
+  | cons x xs ih =>
+    have hx := hB x List.mem_cons_self
+    have hxs := ih fun y hy => hB y (List.mem_cons_of_mem x hy)
+    simp only [List.length_cons, Nat.add_mul, Nat.one_mul]
+    enc_len [encList_cons]
 
-private def restrictResBoth (st : ResRestrictState) (j₁ j₂ v : ℕ) : ResRestrictState :=
-  let c₁' := (st.1.getD j₁ default).clause
-  let c₂' := (st.1.getD j₂ default).clause
-  if decide ((v, true) ∉ c₁') then (st.1, st.2 ++ [some j₁])
-  else if decide ((v, false) ∉ c₂') then (st.1, st.2 ++ [some j₂])
-  else (st.1 ++ [⟨c₁'.resolvent c₂' v, some ((j₁, j₂), v)⟩], st.2 ++ [some st.1.length])
+private theorem length_enc_le_of_mem_encList {α : Type} (encA : α ↪ List Bool)
+    {x : α} {xs : List α} (hx : x ∈ xs) :
+    (encA x).length ≤ (encList encA xs).length := by
+  have hsub : [x].Sublist xs := List.singleton_sublist.2 hx
+  have hlen := length_encList_sublist encA hsub
+  have hx_le : (encA x).length ≤ (encList encA [x]).length := by enc_len [encList_cons, encList_nil]
+  exact hx_le.trans hlen
 
-private def restrictResLookup (st : ResRestrictState) (v : ℕ) :
-    Option ℕ × Option ℕ → ResRestrictState
-  | (none, none) => (st.1, st.2 ++ [none])
-  | (none, some j₂) => (st.1, st.2 ++ [some j₂])
-  | (some j₁, none) => (st.1, st.2 ++ [some j₁])
-  | (some j₁, some j₂) => restrictResBoth st j₁ j₂ v
-
-private def restrictResStep (assign : Clause ℕ) (st : ResRestrictState)
-    (entry : ResLine) : ResRestrictState :=
-  if entry.clause.any fun l => decide (partialAssignOf assign l.1 = some l.2) then
-    (st.1, st.2 ++ [none])
-  else
-    match entry.rule with
-    | none =>
-      let c' := entry.clause.filter fun l => decide (partialAssignOf assign l.1 = none)
-      (st.1 ++ [⟨c', none⟩], st.2 ++ [some st.1.length])
-    | some ((i₁, i₂), v) =>
-      restrictResLookup st v (st.2.getD i₁ none, st.2.getD i₂ none)
-
-private abbrev encRestrictInput :
-    ((Clause ℕ × ResRestrictState) × ResLine) ↪ List Bool :=
-  encProd (encProd (encClause encNat) encResRestrictState) encResLine
-
-private theorem computableInPolyTime_restrictResBoth :
-    ComputableInPolyTime
-      (fun p : ((ResRestrictState × ℕ) × ℕ) × ℕ =>
-        restrictResBoth p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd encResRestrictState encUnary) encUnary) encNat)
-      encResRestrictState := by
-  unfold restrictResBoth
-  realize_ppt
-
-private abbrev encLookupIn :
-    ((ResRestrictState × ℕ) × (Option ℕ × Option ℕ)) ↪ List Bool :=
-  encProd (encProd encResRestrictState encNat) (encProd (encOption encUnary) (encOption encUnary))
-
-private theorem computableInPolyTime_restrictResLookup :
-    ComputableInPolyTime
-      (fun x : (ResRestrictState × ℕ) × (Option ℕ × Option ℕ) =>
-        restrictResLookup x.1.1 x.1.2 x.2)
-      encLookupIn encResRestrictState := by
-  have heq : (fun x : (ResRestrictState × ℕ) × (Option ℕ × Option ℕ) =>
-      restrictResLookup x.1.1 x.1.2 x.2) =
-      fun x =>
-        x.2.1.elim
-          (x.2.2.elim (x.1.1.1, x.1.1.2 ++ [none]) fun j₂ => (x.1.1.1, x.1.1.2 ++ [some j₂]))
-          (fun j₁ =>
-            x.2.2.elim (x.1.1.1, x.1.1.2 ++ [some j₁]) fun j₂ =>
-              restrictResBoth x.1.1 j₁ j₂ x.1.2) := by
-    funext ⟨⟨_, _⟩, ⟨m₁, m₂⟩⟩
-    cases m₁ <;> cases m₂ <;> rfl
-  have hboth := computableInPolyTime_restrictResBoth
-  rw [heq]
-  realize_ppt
-
-private theorem computableInPolyTime_restrictResStep :
-    ComputableInPolyTime
-      (fun q : (Clause ℕ × ResRestrictState) × ResLine => restrictResStep q.1.1 q.1.2 q.2)
-      encRestrictInput encResRestrictState := by
-  have hlook := computableInPolyTime_restrictResLookup
-  unfold restrictResStep
-  realize_ppt
-
-private def resFoldInvariant (x : Clause ℕ × ProofCert) (consumed : List ResLine)
-    (st : ResRestrictState) : Prop :=
-  let ρ := partialAssignOf x.1
-  let cert := x.2
-  st.2.length = consumed.length ∧
-    st.1.length ≤ consumed.length ∧
-    (∀ m ∈ st.2, ∀ j, m = some j → j < st.1.length) ∧
-    (∀ k (hk : k < consumed.length) j, st.2[k]? = some (some j) →
-      ∃ hlt : j < st.1.length, st.1[j].clause.Sublist consumed[k].clause) ∧
-    (∀ e ∈ st.1, (encResLine e).length ≤ 20 * (encProofCert cert).length + 32) ∧
-    (∀ p ∈ st.1.zipIdx, validLineAt (cert.formula.restrictBy ρ) st.1 p.1 p.2 = true) ∧
-    (∀ e ∈ st.1, ∀ l ∈ e.clause, ρ l.1 = none) ∧
-    (∀ k (hk : k < consumed.length),
-      (∀ l ∈ consumed[k].clause, ρ l.1 ≠ some l.2) →
-        ∃ j, st.2[k]? = some (some j))
-
-private theorem resolvent_sublist_of_sublist {c₁ c₂ c₁' c₂' : Clause ℕ} {v : ℕ}
-    (h₁ : c₁'.Sublist c₁) (h₂ : c₂'.Sublist c₂) :
-    (c₁'.resolvent c₂' v).Sublist (c₁.resolvent c₂ v) :=
-  (h₁.filter _).append (h₂.filter _)
-
-private theorem sublist_resolvent_left_of_notMem {c₁ c₂ c₁' : Clause ℕ} {v : ℕ}
-    (h₁ : c₁'.Sublist c₁) (hv : (v, true) ∉ c₁') :
-    c₁'.Sublist (c₁.resolvent c₂ v) := by
-  have heq : c₁'.filter (· ≠ (v, true)) = c₁' :=
-    List.filter_eq_self.2 fun l hl => decide_eq_true fun h => hv (h ▸ hl)
-  rw [Clause.resolvent, ← heq]
-  exact (h₁.filter _).trans (List.sublist_append_left _ _)
-
-private theorem sublist_resolvent_right_of_notMem {c₁ c₂ c₂' : Clause ℕ} {v : ℕ}
-    (h₂ : c₂'.Sublist c₂) (hv : (v, false) ∉ c₂') :
-    c₂'.Sublist (c₁.resolvent c₂ v) := by
-  have heq : c₂'.filter (· ≠ (v, false)) = c₂' :=
-    List.filter_eq_self.2 fun l hl => decide_eq_true fun h => hv (h ▸ hl)
-  rw [Clause.resolvent, ← heq]
-  exact (h₂.filter _).trans (List.sublist_append_right _ _)
-
-private theorem length_encResLine_bound {cert : ProofCert} {entry : ResLine}
-    (hentry : entry ∈ cert.lines) {c' : Clause ℕ} (hc' : c'.Sublist entry.clause)
-    {r' : Option ((ℕ × ℕ) × ℕ)}
-    (hr' : r' = none ∨ ∃ j₁ j₂ v i₁ i₂, r' = some ((j₁, j₂), v) ∧
-      j₁ ≤ cert.lines.length ∧ j₂ ≤ cert.lines.length ∧ entry.rule = some ((i₁, i₂), v)) :
-    (encResLine ⟨c', r'⟩).length ≤ 20 * (encProofCert cert).length + 32 := by
-  have he_le : (encResLine entry).length ≤ (encProofCert cert).length :=
-    (length_le_encList_of_mem encResLine hentry).trans (encProofCert_lines_length_le cert)
-  have hlines_len : cert.lines.length ≤ (encProofCert cert).length :=
-    (SizedListEncoding.length_le (encA := encResLine) (encL := encList encResLine)
-      cert.lines).trans (encProofCert_lines_length_le cert)
-  have hc'_le : (encClause encNat c').length ≤ (encProofCert cert).length :=
-    (length_encList_sublist (encProd encNat encBool) hc').trans
-      ((encResLine_clause_length_le entry).trans he_le)
-  have hr'_le : (encResRule r').length ≤ 7 * (encProofCert cert).length + 8 := by
-    rcases hr' with rfl | ⟨j₁, j₂, v, i₁, i₂, rfl, hj₁, hj₂, hrule_entry⟩
-    · dsimp only [encResRule]
-      enc_len
-    · have hv_le : (encNat v).length ≤ (encProofCert cert).length := by
-        have hrule_le := (encResLine_rule_length_le entry).trans he_le
-        rw [hrule_entry] at hrule_le
-        have hv_rule : (encNat v).length ≤ (encResRule (some ((i₁, i₂), v))).length := by
-          dsimp only [encResRule]
-          enc_len
-        exact hv_rule.trans hrule_le
-      dsimp only [encResRule]
-      enc_len
-  rw [encResLine_apply]
-  dsimp only [encResLineFields]
-  enc_len
-
-private theorem getElem?_append_singleton_of_len {α : Type*} {l : List α} {a : α} {n : ℕ}
-    (h : l.length = n) : (l ++ [a])[n]? = some a := by
-  subst h
-  simp
-
-private theorem computableInPolyTime_restrictBy_formula :
-    ComputableInPolyTime
-      (fun p : Clause ℕ × CNF ℕ => p.2.restrictBy (partialAssignOf p.1))
-      (encProd (encClause encNat) encCNF) encCNF := by
-  have heq : (fun p : Clause ℕ × CNF ℕ => p.2.restrictBy (partialAssignOf p.1)) =
-      fun p =>
-        (p.2.filter fun c => c.all fun l => decide (partialAssignOf p.1 l.1 ≠ some l.2)).map
-          fun c => c.filter fun l => decide (partialAssignOf p.1 l.1 = none) := by
-    funext p
-    unfold CNF.restrictBy
-    congr 1
-    refine List.filter_congr fun c _ => ?_
-    rw [Bool.eq_iff_iff, decide_eq_true_eq, List.all_eq_true]
-    exact forall₂_congr fun _ _ => decide_eq_true_iff.symm
-  rw [heq]
-  realize_ppt
-
-/-- Preserves `resFoldInvariant` when skipping/aliasing the current line to `opt` without pushing
-a new output line. -/
-private theorem resFoldInvariant_keep {x : Clause ℕ × ProofCert} {consumed : List ResLine}
-    {st : ResRestrictState} {entry : ResLine} (hinv : resFoldInvariant x consumed st)
-    (opt : Option ℕ)
-    (hopt : ∀ j, opt = some j → ∃ hlt : j < st.1.length, st.1[j].clause.Sublist entry.clause)
-    (hck_opt : (∀ l ∈ entry.clause, partialAssignOf x.1 l.1 ≠ some l.2) → ∃ j, opt = some j) :
-    resFoldInvariant x (consumed ++ [entry]) (st.1, st.2 ++ [opt]) := by
-  obtain ⟨hlen2, hlen1, hm_lt, hsub_at, hsize_e, hv1, hv2, hv3⟩ := hinv
-  refine ⟨by simp [hlen2], by simp; omega, ?_, ?_, hsize_e, hv1, hv2, ?_⟩
-  · intro m hm j hj
-    rcases List.mem_append.1 hm with hm | hm
-    · exact hm_lt m hm j hj
-    · rw [List.mem_singleton] at hm
-      subst hm
-      exact (hopt j hj).1
-  · intro k hk j hj
-    by_cases hkl : k < consumed.length
-    · rw [List.getElem?_append_left (hlen2 ▸ hkl)] at hj
-      rw [List.getElem_append_left hkl]
-      exact hsub_at k hkl j hj
-    · have hkeq : k = consumed.length := by
-        simp only [List.length_append, List.length_singleton] at hk
-        omega
-      subst hkeq
-      rw [getElem?_append_singleton_of_len hlen2, Option.some.injEq] at hj
-      simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_cons_zero]
-      exact hopt j hj
-  · intro k hk hunsat
-    by_cases hkl : k < consumed.length
-    · rw [List.getElem?_append_left (hlen2 ▸ hkl)]
-      rw [List.getElem_append_left hkl] at hunsat
-      exact hv3 k hkl hunsat
-    · have hkeq : k = consumed.length := by
-        simp only [List.length_append, List.length_singleton] at hk
-        omega
-      subst hkeq
-      rw [getElem?_append_singleton_of_len hlen2]
-      simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_cons_zero] at hunsat
-      obtain ⟨j, hj⟩ := hck_opt hunsat
-      exact ⟨j, congrArg some hj⟩
-
-/-- Preserves `resFoldInvariant` when emitting a new restricted line `newE` at index `st.1.length`.
--/
-private theorem resFoldInvariant_push {x : Clause ℕ × ProofCert} {consumed : List ResLine}
-    {st : ResRestrictState} {entry newE : ResLine} (hinv : resFoldInvariant x consumed st)
-    (hsubE : newE.clause.Sublist entry.clause)
-    (hsizeE : (encResLine newE).length ≤ 20 * (encProofCert x.2).length + 32)
-    (hnew_val : validLineAt (x.2.formula.restrictBy (partialAssignOf x.1))
-      (st.1 ++ [newE]) newE st.1.length = true)
-    (hnew_none : ∀ l ∈ newE.clause, partialAssignOf x.1 l.1 = none) :
-    resFoldInvariant x (consumed ++ [entry]) (st.1 ++ [newE], st.2 ++ [some st.1.length]) := by
-  obtain ⟨hlen2, hlen1, hm_lt, hsub_at, hsize_e, hv1, hv2, hv3⟩ := hinv
-  refine ⟨by simp [hlen2], by simp; omega, ?_, ?_, ?_,
-    forall_zipIdx_validLineAt_append hv1 hnew_val, ?_, ?_⟩
-  · intro m hm j hj
-    simp only [List.length_append, List.length_singleton]
-    rcases List.mem_append.1 hm with hm | hm
-    · exact Nat.lt_succ_of_lt (hm_lt m hm j hj)
-    · rw [List.mem_singleton] at hm
-      cases hm.symm.trans hj
-      exact Nat.lt_succ_self _
-  · intro k hk j hj
-    by_cases hkl : k < consumed.length
-    · rw [List.getElem?_append_left (hlen2 ▸ hkl)] at hj
-      obtain ⟨hjlt, hsubk⟩ := hsub_at k hkl j hj
-      refine ⟨by simp; omega, ?_⟩
-      rw [List.getElem_append_left hjlt, List.getElem_append_left hkl]
-      exact hsubk
-    · have hkeq : k = consumed.length := by
-        simp only [List.length_append, List.length_singleton] at hk
-        omega
-      subst hkeq
-      rw [getElem?_append_singleton_of_len hlen2, Option.some.injEq, Option.some.injEq] at hj
-      subst hj
-      refine ⟨by simp, ?_⟩
-      simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_cons_zero]
-      exact hsubE
-  · intro e he
-    rcases List.mem_append.1 he with he | he
-    · exact hsize_e e he
-    · rw [List.mem_singleton] at he
-      subst he
-      exact hsizeE
-  · intro e he l hl
-    rcases List.mem_append.1 he with he | he
-    · exact hv2 e he l hl
-    · rw [List.mem_singleton] at he
-      subst he
-      exact hnew_none l hl
-  · intro k hk hunsat
-    by_cases hkl : k < consumed.length
-    · rw [List.getElem?_append_left (hlen2 ▸ hkl)]
-      rw [List.getElem_append_left hkl] at hunsat
-      exact hv3 k hkl hunsat
-    · have hkeq : k = consumed.length := by
-        simp only [List.length_append, List.length_singleton] at hk
-        omega
-      subst hkeq
-      rw [getElem?_append_singleton_of_len hlen2]
-      exact ⟨st.1.length, rfl⟩
-
-/-- Preserves `resFoldInvariant` across a resolution step `entry.rule = some ((i₁, i₂), v)` when
-`entry.clause` is not satisfied by `partialAssignOf x.1`. -/
-private theorem resFoldInvariant_step_resolvent {x : Clause ℕ × ProofCert} {consumed : List ResLine}
-    {st : ResRestrictState} {entry : ResLine} {i₁ i₂ v : ℕ}
-    (hinv : resFoldInvariant x consumed st) (hentry_mem : entry ∈ x.2.lines)
-    (hcons_len : consumed.length < x.2.lines.length) (hrule : entry.rule = some ((i₁, i₂), v))
-    (hi₁ : i₁ < consumed.length) (hi₂ : i₂ < consumed.length)
-    (hres_eq : consumed[i₁].clause.resolvent consumed[i₂].clause v = entry.clause)
-    (hunsat_entry : ∀ l ∈ entry.clause, partialAssignOf x.1 l.1 ≠ some l.2) :
-    resFoldInvariant x (consumed ++ [entry])
-      (restrictResLookup st v (st.2.getD i₁ none, st.2.getD i₂ none)) := by
-  have ⟨hlen2, hlen1, _, hsub_at, _, _, hv2, hv3⟩ := hinv
-  have hsat_of_none (i : ℕ) (hi : i < consumed.length) (hnone : st.2.getD i none = none) :
-      ∃ l ∈ consumed[i].clause, partialAssignOf x.1 l.1 = some l.2 := by
-    by_contra hnot
-    push Not at hnot
-    obtain ⟨j, hj⟩ := hv3 i hi hnot
-    simp only [List.getD_eq_getElem?_getD, hj, Option.getD_some] at hnone
-    cases hnone
-  have hst2_some (i : ℕ) (hi : i < consumed.length) (j : ℕ) (hsome : st.2.getD i none = some j) :
-      st.2[i]? = some (some j) := by
-    rw [List.getElem?_eq_getElem (hlen2 ▸ hi)]
-    simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlen2 ▸ hi),
-      Option.getD_some] using congrArg some hsome
-  have hkeep (j : ℕ) (hj : j < st.1.length)
-      (hsub : st.1[j].clause.Sublist (consumed[i₁].clause.resolvent consumed[i₂].clause v)) :
-      resFoldInvariant x (consumed ++ [entry]) (st.1, st.2 ++ [some j]) := by
-    refine resFoldInvariant_keep hinv (some j) (fun j' hj' => ?_) (fun _ => ⟨j, rfl⟩)
-    cases Option.some.inj hj'
-    exact ⟨hj, hres_eq ▸ hsub⟩
-  have hnot_lit (j : ℕ) (hj : j < st.1.length) (b : Bool)
-      (hρ : partialAssignOf x.1 v = some (!b)) : (v, b) ∉ st.1[j].clause := fun hmem =>
-    absurd (hρ.symm.trans (hv2 st.1[j] (List.getElem_mem hj) (v, b) hmem))
-      (by cases b <;> simp)
-  cases hm₁ : st.2.getD i₁ none with
-  | none =>
-    obtain ⟨l₁, hl₁, hρ₁⟩ := hsat_of_none i₁ hi₁ hm₁
-    have hl₁_eq : l₁ = (v, true) :=
-      Clause.eq_of_mem_of_notMem_resolvent_left hl₁ fun hmem =>
-        hunsat_entry l₁ (hres_eq ▸ hmem) hρ₁
-    subst hl₁_eq
-    cases hm₂ : st.2.getD i₂ none with
-    | none =>
-      obtain ⟨l₂, hl₂, hρ₂⟩ := hsat_of_none i₂ hi₂ hm₂
-      have hl₂_eq : l₂ = (v, false) :=
-        Clause.eq_of_mem_of_notMem_resolvent_right hl₂ fun hmem =>
-          hunsat_entry l₂ (hres_eq ▸ hmem) hρ₂
-      subst hl₂_eq
-      exact absurd (hρ₁.symm.trans hρ₂) (by simp)
-    | some j₂ =>
-      dsimp only [restrictResLookup, restrictResBoth]
-      obtain ⟨hj₂_lt, hsub₂⟩ := hsub_at i₂ hi₂ j₂ (hst2_some i₂ hi₂ j₂ hm₂)
-      exact hkeep j₂ hj₂_lt
-        (sublist_resolvent_right_of_notMem hsub₂ (hnot_lit j₂ hj₂_lt false hρ₁))
-  | some j₁ =>
-    obtain ⟨hj₁_lt, hsub₁⟩ := hsub_at i₁ hi₁ j₁ (hst2_some i₁ hi₁ j₁ hm₁)
-    cases hm₂ : st.2.getD i₂ none with
-    | none =>
-      dsimp only [restrictResLookup]
-      obtain ⟨l₂, hl₂, hρ₂⟩ := hsat_of_none i₂ hi₂ hm₂
-      have hl₂_eq : l₂ = (v, false) :=
-        Clause.eq_of_mem_of_notMem_resolvent_right hl₂ fun hmem =>
-          hunsat_entry l₂ (hres_eq ▸ hmem) hρ₂
-      subst hl₂_eq
-      exact hkeep j₁ hj₁_lt
-        (sublist_resolvent_left_of_notMem hsub₁ (hnot_lit j₁ hj₁_lt true hρ₂))
-    | some j₂ =>
-      dsimp only [restrictResLookup, restrictResBoth]
-      obtain ⟨hj₂_lt, hsub₂⟩ := hsub_at i₂ hi₂ j₂ (hst2_some i₂ hi₂ j₂ hm₂)
-      have hget (j : ℕ) (hj : j < st.1.length) : (st.1.getD j default).clause = st.1[j].clause := by
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some]
-      rw [hget j₁ hj₁_lt, hget j₂ hj₂_lt]
-      split_ifs with hvt hvf
-      · exact hkeep j₁ hj₁_lt (sublist_resolvent_left_of_notMem hsub₁ (of_decide_eq_true hvt))
-      · exact hkeep j₂ hj₂_lt (sublist_resolvent_right_of_notMem hsub₂ (of_decide_eq_true hvf))
-      · have hvt_mem : (v, true) ∈ st.1[j₁].clause := by
-          by_contra hnm; exact hvt (decide_eq_true hnm)
-        have hvf_mem : (v, false) ∈ st.1[j₂].clause := by
-          by_contra hnm; exact hvf (decide_eq_true hnm)
-        let c' := st.1[j₁].clause.resolvent st.1[j₂].clause v
-        have hsub_c' : c'.Sublist entry.clause :=
-          hres_eq ▸ resolvent_sublist_of_sublist hsub₁ hsub₂
-        let newLine : ResLine := ⟨c', some ((j₁, j₂), v)⟩
-        refine resFoldInvariant_push hinv hsub_c'
-          (length_encResLine_bound hentry_mem hsub_c'
-            (Or.inr ⟨j₁, j₂, v, i₁, i₂, rfl,
-              (Nat.le_of_lt hj₁_lt).trans (hlen1.trans (Nat.le_of_lt hcons_len)),
-              (Nat.le_of_lt hj₂_lt).trans (hlen1.trans (Nat.le_of_lt hcons_len)), hrule⟩)) ?_ ?_
-        · have hd (j : ℕ) (hj : j < st.1.length) :
-              ((st.1 ++ [newLine]).getD j default).clause = st.1[j].clause := by
-            simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left hj,
-              List.getElem?_eq_getElem hj, Option.getD_some]
-          simp only [validLineAt, hj₁_lt, hj₂_lt, decide_true, Bool.and_self, Bool.true_and]
-          rw [hd j₁ hj₁_lt, hd j₂ hj₂_lt]
-          simp only [hvt_mem, hvf_mem, decide_true, Bool.and_self]
-        · intro l hl
-          rcases Clause.mem_resolvent.1 hl with ⟨hl₁, -⟩ | ⟨hl₂, -⟩
-          · exact hv2 st.1[j₁] (List.getElem_mem hj₁_lt) l hl₁
-          · exact hv2 st.1[j₂] (List.getElem_mem hj₂_lt) l hl₂
-
-/-- Preserves `resFoldInvariant` across one step `restrictResStep` on a certified proof prefix. -/
-private theorem resFoldInvariant_step {x : Clause ℕ × ProofCert} {consumed : List ResLine}
-    {st : ResRestrictState} {entry : ResLine}
-    (hpref : consumed ++ [entry] <+: if checkCert x.2 then x.2.lines else [])
-    (hinv : resFoldInvariant x consumed st) :
-    resFoldInvariant x (consumed ++ [entry]) (restrictResStep x.1 st entry) := by
-  have hck : checkCert x.2 = true := by
-    by_contra hnot
-    simp only [Bool.eq_false_iff.2 hnot, Bool.false_eq_true, ↓reduceIte] at hpref
-    obtain ⟨rest, hrest⟩ := hpref
-    have hlen := congrArg List.length hrest
-    simp at hlen
-  have hpref_lines : consumed ++ [entry] <+: x.2.lines := by
-    simpa only [hck, ↓reduceIte] using hpref
-  have hentry_mem : entry ∈ x.2.lines := hpref_lines.subset (by simp)
-  have hcons_len : consumed.length < x.2.lines.length := by
-    have hp := hpref_lines.length_le
-    simp only [List.length_append, List.length_singleton] at hp
-    omega
-  have hcons_eq : x.2.lines[consumed.length] = entry := by
-    obtain ⟨rest, hrest⟩ := hpref_lines
-    have h1 : ((consumed ++ [entry]) ++ rest)[consumed.length]'(by simp) = entry := by
-      rw [List.getElem_append_left (by simp), List.getElem_append_right le_rfl]
-      simp
-    simpa only [hrest] using h1
-  have hget_prev (i : ℕ) (hi : i < consumed.length) :
-      (x.2.lines.getD i default).clause = consumed[i].clause := by
-    obtain ⟨rest, hrest⟩ := hpref_lines
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hi.trans hcons_len), Option.getD_some]
-    have h1 : (consumed ++ ([entry] ++ rest))[i]'(by simp; omega) = consumed[i] :=
-      List.getElem_append_left hi
-    have h2 : consumed ++ ([entry] ++ rest) = x.2.lines := by rw [← List.append_assoc, hrest]
-    exact congrArg ResLine.clause (by simpa only [h2] using h1)
-  have hck_all : ∀ p ∈ x.2.lines.zipIdx, validLineAt x.2.formula x.2.lines p.1 p.2 = true := by
-    have hck' := hck
-    simp only [checkCert, Bool.and_eq_true, List.all_eq_true] at hck'
-    exact hck'.1
-  have hv_cur : validLineAt x.2.formula x.2.lines entry consumed.length = true :=
-    hck_all (entry, consumed.length)
-      (List.mem_zipIdx_iff_getElem?.2 (by rw [List.getElem?_eq_getElem hcons_len, hcons_eq]))
-  unfold restrictResStep
-  split_ifs with hsat
-  · refine resFoldInvariant_keep hinv none (fun _ hj => by cases hj) fun hunsat => ?_
-    obtain ⟨l, hl, hsome⟩ := List.any_eq_true.1 hsat
-    exact absurd (of_decide_eq_true hsome) (hunsat l hl)
-  · have hunsat_entry : ∀ l ∈ entry.clause, partialAssignOf x.1 l.1 ≠ some l.2 :=
-      fun l hl heq => hsat (List.any_eq_true.2 ⟨l, hl, decide_eq_true heq⟩)
-    cases hrule : entry.rule with
-    | none =>
-      dsimp only
-      rw [validLineAt, hrule, decide_eq_true_eq] at hv_cur
-      let c' := entry.clause.filter fun l => decide (partialAssignOf x.1 l.1 = none)
-      refine resFoldInvariant_push (newE := ⟨c', none⟩) hinv List.filter_sublist
-        (length_encResLine_bound hentry_mem List.filter_sublist (Or.inl rfl)) ?_
-        (fun l hl => of_decide_eq_true (List.mem_filter.1 hl).2)
-      simp only [validLineAt, decide_eq_true_eq, CNF.mem_restrictBy]
-      exact ⟨entry.clause, hv_cur, hunsat_entry, rfl⟩
-    | some t =>
-      rcases t with ⟨⟨i₁, i₂⟩, v⟩
-      dsimp only
-      rw [validLineAt, hrule] at hv_cur
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hv_cur
-      obtain ⟨⟨⟨⟨hi₁, hi₂⟩, -⟩, -⟩, hres_eq⟩ := hv_cur
-      rw [hget_prev i₁ hi₁, hget_prev i₂ hi₂] at hres_eq
-      exact resFoldInvariant_step_resolvent hinv hentry_mem hcons_len hrule hi₁ hi₂ hres_eq
-        hunsat_entry
-
-/-- Encoding size bound on intermediate fold states satisfying `resFoldInvariant`. -/
-private theorem resFoldInvariant_size_le {x : Clause ℕ × ProofCert} {consumed : List ResLine}
-    {st : ResRestrictState} (hpref : consumed <+: if checkCert x.2 then x.2.lines else [])
-    (hinv : resFoldInvariant x consumed st) :
-    (encResRestrictState st).length ≤
-      (x.2.lines.length + 1) * (96 * (encProofCert x.2).length + 160) + 16 := by
-  obtain ⟨hlen2, hlen1, hm_lt, -, hsize_e, -, -, -⟩ := hinv
-  have hcons_le : consumed.length ≤ x.2.lines.length := by
-    by_cases hck : checkCert x.2 = true
-    · simpa only [hck, ↓reduceIte] using hpref.length_le
-    · have hp := hpref.length_le
-      simp only [Bool.eq_false_iff.2 hck, Bool.false_eq_true, ↓reduceIte, List.length_nil] at hp
-      omega
-  have hlines_len : x.2.lines.length ≤ (encProofCert x.2).length :=
-    (SizedListEncoding.length_le (encA := encResLine) (encL := encList encResLine)
-      x.2.lines).trans (encProofCert_lines_length_le x.2)
-  have hb₁ : (encList encResLine st.1).length ≤
-      st.1.length * (2 * (20 * (encProofCert x.2).length + 32) + 1) :=
-    length_encList_le encResLine st.1 hsize_e
-  have hb₂ : (encList (encOption encUnary) st.2).length ≤
-      st.2.length * (2 * ((encProofCert x.2).length + 1) + 1) := by
-    refine length_encList_le (encOption encUnary) st.2 fun m hm => ?_
-    cases m with
-    | none => enc_len
-    | some j =>
-      have hj : j < st.1.length := hm_lt (some j) hm j rfl
-      enc_len
-  have hm1 : st.1.length * (2 * (20 * (encProofCert x.2).length + 32) + 1) ≤
-      x.2.lines.length * (40 * (encProofCert x.2).length + 65) :=
-    Nat.mul_le_mul (hlen1.trans hcons_le) (by omega)
-  have hm2 : st.2.length * (2 * ((encProofCert x.2).length + 1) + 1) ≤
-      x.2.lines.length * (2 * (encProofCert x.2).length + 3) :=
-    Nat.mul_le_mul (hlen2 ▸ hcons_le) (by omega)
-  simp only [encResRestrictState, length_encProd]
-  nlinarith
-
-/-- **Unconditional polynomial-time restriction for `Resolution.proofSystem`**: replaying each
-forward resolution step under `partialAssignOf assign` emits a valid restricted `ProofCert` in
-polynomial time. -/
-theorem proofSystem_hasPolyTimeRestriction : proofSystem.HasPolyTimeRestriction := by
-  let checkedLines : Clause ℕ × ProofCert → List ResLine := fun x =>
-    if checkCert x.2 then x.2.lines else []
-  have hcheckedLines : ComputableInPolyTime checkedLines
-      (encProd (encClause encNat) encProofCert) (encList encResLine) := by realize_ppt
-  have hfold_pair := foldlWith_spec
-    (par := Prod.fst) (list := checkedLines)
-    (init := fun _ : Clause ℕ × ProofCert => (([] : List ResLine), ([] : List (Option ℕ))))
-    (step := restrictResStep)
-    (fst (encClause encNat) encProofCert) hcheckedLines (const ([], []))
-    computableInPolyTime_restrictResStep resFoldInvariant
-    (fun _ => ⟨rfl, le_rfl, by simp, fun _ hk => by simp at hk, by simp,
-      by simp, by simp, fun _ hk => by simp at hk⟩)
-    (fun _ _ _ _ hpref hinv => resFoldInvariant_step hpref hinv)
-    (size := fun x => (x.2.lines.length + 1) * (96 * (encProofCert x.2).length + 160) + 16)
-    (by
-      have h1 : PolyBounded (fun x : Clause ℕ × ProofCert =>
-          (encProd (encClause encNat) encProofCert x).length)
-          (fun x => x.2.lines.length + 1) := by
-        refine PolyBounded.of_forall_le 2 1 fun x => ?_
-        have hl : x.2.lines.length ≤ (encProofCert x.2).length :=
-          (SizedListEncoding.length_le (encA := encResLine) (encL := encList encResLine)
-            x.2.lines).trans (encProofCert_lines_length_le x.2)
-        rw [pow_one]
-        enc_len
-      have h2 : PolyBounded (fun x : Clause ℕ × ProofCert =>
-          (encProd (encClause encNat) encProofCert x).length)
-          (fun x => 96 * (encProofCert x.2).length + 160) := by
-        refine PolyBounded.of_forall_le 160 1 fun x => ?_
-        rw [pow_one]
-        enc_len
-      exact (h1.mul h2).add (.const 16))
-    (fun _ _ _ hpref hinv => resFoldInvariant_size_le hpref hinv)
-  let buildCert : Clause ℕ × ProofCert → ProofCert := fun x =>
-    ⟨x.2.formula.restrictBy (partialAssignOf x.1),
-      ((checkedLines x).foldl (restrictResStep x.1) ([], [])).1⟩
-  have hbuildCert : ComputableInPolyTime buildCert
-      (encProd (encClause encNat) encProofCert) encProofCert := by
-    have hrbf := computableInPolyTime_restrictBy_formula
-    have hfold := hfold_pair.1
-    dsimp only [buildCert]
-    realize_ppt
-  let fallbackCert : ProofCert := ⟨[[]], [⟨[], none⟩]⟩
-  let restrictProof : Clause ℕ × List Bool → List Bool := fun p =>
-    let cert := proofCertDecoder.decode p.2
-    if checkCert cert then encProofCert (buildCert (p.1, cert)) else encProofCert fallbackCert
-  have hrestrictProof : ComputableInPolyTime restrictProof
-      (encProd (encClause encNat) encBits) encBits := by
-    have hdec := proofCertDecoder.computableInPolyTime
-    realize_ppt
-  refine ⟨restrictProof, hrestrictProof, fun assign π => ?_⟩
-  rw [proofSystem_apply, proofSystem_apply]
-  dsimp only [restrictProof]
-  generalize proofCertDecoder.decode π = cert
+/-- **Unconditional closure under restrictions for `Resolution.proofSystem`**: restricting a
+certified resolution refutation by any partial assignment `ρ : ℕ → Option Bool` yields a valid
+`ProofCert` of `(proofSystem π).restrictBy ρ` of length bounded by a fixed polynomial in `|π|`. -/
+theorem proofSystem_closedUnderRestrictions : proofSystem.ClosedUnderRestrictions := by
+  obtain ⟨qDec, hqDec⟩ :=
+    proofCertDecoder.computableInPolyTime.polyBounded_length.exists_polynomial
+  refine ⟨.C 32 * qDec ^ 2 + .C 64 * qDec + .C 3 + .X, fun ρ π => ?_⟩
+  set cert := proofCertDecoder.decode π with hcert
   by_cases hck : checkCert cert = true
-  · simp only [hck, ↓reduceIte, proofCertDecoder.decode_enc]
-    have hinv_final := hfold_pair.2 (assign, cert)
-    simp only [resFoldInvariant, checkedLines, hck, ↓reduceIte] at hinv_final
-    obtain ⟨_, -, -, hsub_at, -, hv1, -, hv3⟩ := hinv_final
-    have hck_out : checkCert (buildCert (assign, cert)) = true := by
-      have hcl_eq : checkedLines (assign, cert) = cert.lines := by
-        simp only [checkedLines, hck, ↓reduceIte]
-      simp only [checkCert, buildCert, hcl_eq, Bool.and_eq_true, List.all_eq_true, List.any_eq_true]
-      refine ⟨hv1, ?_⟩
-      have hck_orig := hck
-      simp only [checkCert, Bool.and_eq_true, List.any_eq_true] at hck_orig
-      obtain ⟨-, e₀, he₀, hempty₀⟩ := hck_orig
-      obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 he₀
-      have hnil_k : cert.lines[k].clause = [] := List.isEmpty_iff.1 hempty₀
-      obtain ⟨j, hj⟩ := hv3 k hk (by rw [hnil_k]; simp)
-      obtain ⟨hj_lt, hsub_nil⟩ := hsub_at k hk j hj
-      rw [hnil_k, List.sublist_nil] at hsub_nil
-      exact ⟨_, List.getElem_mem hj_lt, List.isEmpty_iff.2 hsub_nil⟩
-    simp only [evalCert, hck, hck_out, ↓reduceIte, buildCert]
-  · have hfls : checkCert cert = false := Bool.eq_false_iff.2 hck
-    have hck_fb : checkCert fallbackCert = true := by decide
-    simp only [evalCert, hfls, hck_fb, Bool.false_eq_true, ↓reduceIte,
-      proofCertDecoder.decode_enc, fallbackCert, CNF.restrictBy]
-    rfl
+  · obtain ⟨hproof, hnil⟩ := isProof_of_checkCert hck
+    obtain ⟨ls', hproof', hsub, ks, hks, -, hF⟩ := hproof.restrictBy ρ
+    obtain ⟨c₀, hc₀, hsub₀⟩ := hsub [] hnil (by simp)
+    obtain ⟨lines', hmap', hck'⟩ :=
+      exists_checkCert_of_isProof hproof' (List.sublist_nil.1 hsub₀ ▸ hc₀)
+    let cert' : ProofCert := ⟨cert.formula.restrictBy ρ, lines'⟩
+    refine ⟨encProofCert cert', by
+      simp only [proofSystem_apply, proofCertDecoder.decode_enc, evalCert, ← hcert, hck, hck',
+        ↓reduceIte, cert'], ?_⟩
+    set M := (encProofCert cert).length
+    have hM_le : M ≤ qDec.eval π.length := hqDec π
+    have hlines_M : (encList encResLine cert.lines).length ≤ M := by
+      dsimp only [M]; enc_len [encProofCert_apply]
+    have hform_le : (encCNF cert'.formula).length ≤ M := by
+      have hcert_f : (encCNF cert.formula).length ≤ M := by
+        dsimp only [M]; enc_len [encProofCert_apply]
+      have hflt : (encCNF (cert.formula.restrictBy ρ)).length ≤ (encCNF cert.formula).length := by
+        unfold CNF.restrictBy encCNF
+        exact (length_encList_le_of_forall₂ _ _ (List.forall₂_map_left_iff.2
+          (List.forall₂_same.2 fun _ _ => length_encList_sublist _ List.filter_sublist))).trans
+          (length_encList_sublist _ List.filter_sublist)
+      exact hflt.trans hcert_f
+    have hlen_lines' : lines'.length ≤ M := by
+      have h1 : lines'.length = ls'.length := by
+        simpa only [List.length_map, List.length_reverse] using congrArg List.length hmap'
+      have h2 : ls'.length ≤ cert.lines.length := by
+        have := hF.length_eq
+        have := hks.length_le
+        simp only [List.length_reverse, List.length_map] at this
+        omega
+      exact (h1 ▸ h2).trans ((SizedListEncoding.length_le (encA := encResLine)
+        (encL := encList encResLine) cert.lines).trans hlines_M)
+    have hclause_M : ∀ e' ∈ lines', (encClause encNat e'.clause).length ≤ M := by
+      intro e' he'
+      have hc' : e'.clause ∈ ls' := List.mem_reverse.1 (hmap' ▸ List.mem_map_of_mem he')
+      obtain ⟨i, hi, heq'⟩ := List.mem_iff_getElem.1 hc'
+      have hik : i < ks.length := hF.length_eq ▸ hi
+      obtain ⟨e, he, heq⟩ :=
+        List.mem_map.1 (List.mem_reverse.1 (hks.subset (List.getElem_mem hik)))
+      have h1 : (encClause encNat e'.clause).length ≤ (encClause encNat e.clause).length :=
+        length_encList_sublist _ (heq' ▸ heq ▸ hF.get hi hik)
+      have h2 : (encClause encNat e.clause).length ≤ (encResLine e).length := by
+        enc_len [encResLine_apply]
+      exact h1.trans (h2.trans ((length_enc_le_of_mem_encList encResLine he).trans hlines_M))
+    have hall_valid := List.all_eq_true.1 (Bool.and_eq_true_iff.1 hck').1
+    have hline_bound : ∀ e' ∈ lines', (encResLine e').length ≤ 14 * M + 28 := by
+      intro e' he'
+      have hc'_le := hclause_M e' he'
+      obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.1 he'
+      have hv := hall_valid (lines'[idx], idx)
+        (List.mem_zipIdx_iff_getElem?.2 (List.getElem?_eq_getElem hidx))
+      unfold validLineAt at hv
+      cases hrule : lines'[idx].rule with
+      | none => enc_len [encResLine_apply, hrule, encOption_none]
+      | some r =>
+        rw [hrule] at hv
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hv
+        obtain ⟨⟨⟨⟨hl, hr⟩, hpiv⟩, -⟩, -⟩ := hv
+        have hl_lt : r.leftIdx < lines'.length := hl.trans hidx
+        have hl_M : r.leftIdx ≤ M := by omega
+        have hr_M : r.rightIdx ≤ M := by omega
+        have hpiv_in : (r.pivot, true) ∈ lines'[r.leftIdx].clause := by
+          simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl_lt,
+            Option.getD_some] using hpiv
+        have hpiv_M : (encNat r.pivot).length ≤ M := by
+          have h1 :
+              (encNat r.pivot).length ≤ (encProd encNat encBool (r.pivot, true)).length := by
+            enc_len
+          exact h1.trans ((length_enc_le_of_mem_encList (encProd encNat encBool) hpiv_in).trans
+            (hclause_M _ (List.getElem_mem hl_lt)))
+        enc_len [encResLine_apply, hrule, encOption_some, encResRule_apply]
+    have hlist_le := (length_encList_le_of_forall encResLine hline_bound).trans
+      (Nat.mul_le_mul_right (2 * (14 * M + 28) + 2) hlen_lines')
+    have h0 : (encProofCert cert').length ≤
+        2 * (encCNF cert'.formula).length + 2 + (encList encResLine lines').length := by
+      dsimp only [cert']; enc_len [encProofCert_apply]
+    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
+      Polynomial.eval_X]
+    nlinarith
+  · refine ⟨π, ?_, ?_⟩
+    · simp only [proofSystem_apply, evalCert, ← hcert, hck, CNF.restrictBy]
+      rfl
+    · simp only [Polynomial.eval_add, Polynomial.eval_X]
+      omega
 
 end Cslib.Logic.PL.Resolution

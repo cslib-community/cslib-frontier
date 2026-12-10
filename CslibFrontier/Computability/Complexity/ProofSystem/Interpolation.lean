@@ -12,17 +12,14 @@ public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Complexity.ProofSystem.Automatability
 public import CslibFrontier.Logics.Propositional.Resolution.Interpolation
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Circuit.Boolean.Tableau.UniformMultiOutput
+import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.Restrict
 import CslibFrontier.Tactic.EncLen
@@ -45,32 +42,32 @@ transfers feasible interpolation downward
 polynomial-time interpolation downward
 (`Cslib.Complexity.ProofSystem.HasPolyTimeInterpolation.of_pSimulates`).
 
-A proof system `S` has *polynomial-time restriction*
-(`Cslib.Complexity.ProofSystem.HasPolyTimeRestriction`) when any `S`-proof `π` can be restricted in
-polynomial time under any partial literal assignment `assign : Clause ℕ` to an `S`-proof of
-`(S π).restrictBy (partialAssignOf assign)`. **Weak automatability implies feasible interpolation**
+A proof system `S` is *closed under restrictions*
+(`Cslib.Complexity.ProofSystem.ClosedUnderRestrictions`) when there is a fixed polynomial `p` such
+that for every partial assignment `ρ : ℕ → Option Bool` and every `S`-proof `π`, there exists an
+`S`-proof `π'` of `(S π).restrictBy ρ` of length at most `p(|π|)`. **Weak automatability implies
+feasible interpolation**
 (`Cslib.Complexity.ProofSystem.IsWeaklyAutomatable.hasPolyTimeInterpolation`,
 extending the automatizable case of
 [Bonet, Pitassi and Raz, Section 1.1, Theorem 1.1 (p. 1941)][BonetPitassiRaz2000] via
 [Pudlák][Pudlak2003] and [Atserias and Bonet][AtseriasBonet2004]):
-every weakly automatable proof system closed under polynomial-time restriction admits
-polynomial-time (and hence feasible) interpolation. Fixing `x := a` and `z := z₀` in
-`A(x, y) ∧ B(x, z)` when `B(a, z₀) = true` eliminates all clauses of `B` and leaves `A(a, y)`
-within a proof-length bound `b` depending only on `I` and `|π|`, so the `PromiseP` separator for
-`S.canonicalPair` separates `A`-extendible from `B`-extendible shared assignments and compiles
-into a polynomial-size De Morgan circuit via
-`Cslib.Circuits.Boolean.Tableau.exists_uniformMultiOutputCircuit`.
+every weakly automatable proof system closed under restrictions admits polynomial-time (and hence
+feasible) interpolation. Fixing `x := a` and `z := z₀` in `A(x, y) ∧ B(x, z)` when
+`B(a, z₀) = true` eliminates all clauses of `B` and leaves `A(a, y)` with a proof of length at most
+`p(|π|)`, so the `PromiseP` separator for `S.canonicalPair` separates `A`-extendible from
+`B`-extendible shared assignments and compiles into a polynomial-size De Morgan circuit via
+`Cslib.Complexity.CircuitValue.exists_uniformCircuitFamily`.
 
 ## Main definitions
 
 * `Cslib.Complexity.SplitCNFInstance.splitVarToNat`,
   `Cslib.Complexity.SplitCNFInstance.natToSplitVar`: polynomial-time bijection between split
   variables `ℕ ⊕ (ℕ ⊕ ℕ)` and `ℕ`.
-* `Cslib.Complexity.SplitCNFInstance`, `Cslib.Complexity.encSplitCNF`,
-  `Cslib.Complexity.splitCNFDecoder`: encoded split CNF pairs `(shared, left, right)` with
-  `SharedBounded`, `toCNF`, and `restrictLeft`.
-* `Cslib.Complexity.partialAssignOf`, `Cslib.Complexity.ProofSystem.HasPolyTimeRestriction`:
-  partial assignment lookup and polynomial-time proof restriction.
+* `Cslib.Complexity.SplitCNFInstance`, `Cslib.Complexity.encSplitHalfCNF`,
+  `Cslib.Complexity.encSplitCNF`: encoded split CNF pairs `(shared, left, right)` with
+  `SharedBounded` and `toCNF`.
+* `Cslib.Complexity.ProofSystem.ClosedUnderRestrictions`: polynomial-size closure of a
+  Cook–Reckhow refutation system under arbitrary partial assignments `ρ : ℕ → Option Bool`.
 * `Cslib.Complexity.ProofSystem.HasFeasibleInterpolation`,
   `Cslib.Complexity.ProofSystem.HasPolyTimeInterpolation`: non-uniform and uniform feasible
   interpolation for Cook–Reckhow refutation systems [Krajicek1997], [Pudlak1997],
@@ -84,9 +81,10 @@ into a polynomial-size De Morgan circuit via
   transfer of feasible interpolation.
 * `Cslib.Complexity.ProofSystem.IsWeaklyAutomatable.hasPolyTimeInterpolation`,
   `Cslib.Complexity.ProofSystem.IsWeaklyAutomatable.hasFeasibleInterpolation`: reducing
-  polynomial-time and feasible interpolation to weak automatability under `HasPolyTimeRestriction`
-  (extending the automatizable case [BonetPitassiRaz2000, Section 1.1, Theorem 1.1 (p. 1941)] via
-  [Pudlak2003] and [AtseriasBonet2004]).
+  polynomial-time and feasible interpolation to weak automatability under
+  `ClosedUnderRestrictions` (extending the automatizable case
+  [BonetPitassiRaz2000, Section 1.1, Theorem 1.1 (p. 1941)] via [Pudlak2003] and
+  [AtseriasBonet2004]).
 
 ## References
 
@@ -110,7 +108,9 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 /-! ### Split CNF instances and polynomial-time variable bijection `ℕ ⊕ (ℕ ⊕ ℕ) ≃ ℕ` -/
 
-/-- Encoding of one side `CNF (ℕ ⊕ ℕ)` of a split CNF instance. -/
+/-- Framed list encoding of one side `CNF (ℕ ⊕ ℕ)` of a split CNF instance: clauses are delimited
+lists of `(var, polarity)` pairs where both shared (`.inl`) and side-private (`.inr`) variable
+indices are encoded in binary via `encNat`. -/
 abbrev encSplitHalfCNF : CNF (ℕ ⊕ ℕ) ↪ List Bool :=
   encCNFOver (encSum encNat encNat)
 
@@ -127,7 +127,8 @@ structure SplitCNFInstance where
   right : CNF (ℕ ⊕ ℕ)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Framed encoding of `SplitCNFInstance`, with `shared` in unary. -/
+/-- Framed encoding of `SplitCNFInstance`, with `shared` in unary and both half-formulas under
+`encSplitHalfCNF`. -/
 enc_structure encSplitCNF : SplitCNFInstance where
   shared : encUnary,
   left : encSplitHalfCNF,
@@ -135,13 +136,6 @@ enc_structure encSplitCNF : SplitCNFInstance where
 
 attribute [fun_prop] encSplitCNF_shared_polyTime encSplitCNF_left_polyTime
   encSplitCNF_right_polyTime encSplitCNF_mk_polyTime
-
-/-- Total polynomial-time decoder for `encSplitCNF`. -/
-def splitCNFDecoder : Decoder encSplitCNF :=
-  let halfD : Decoder encSplitHalfCNF := .list (.list (.pair (.sum .nat .nat) .bool))
-  (Decoder.pair .unary (Decoder.pair halfD halfD)).map
-    (fun ⟨s, l, r⟩ => ⟨s, l, r⟩) (fun I => (I.shared, I.left, I.right))
-    (fun ⟨_, _, _⟩ => rfl) (fun ⟨_, _, _⟩ => rfl)
 
 namespace SplitCNFInstance
 
@@ -185,18 +179,12 @@ theorem splitVarToNat_natToSplitVar (m : ℕ) :
 theorem splitVarToNat_injective : Function.Injective splitVarToNat :=
   Function.LeftInverse.injective natToSplitVar_splitVarToNat
 
-/-- Encoding of a split-variable type `ℕ ⊕ (ℕ ⊕ ℕ)`. -/
+theorem natToSplitVar_injective : Function.Injective natToSplitVar :=
+  Function.LeftInverse.injective splitVarToNat_natToSplitVar
+
+/-- Encoding of a split-variable type `ℕ ⊕ (ℕ ⊕ ℕ)`, with binary `encNat` indices in each tag. -/
 abbrev encSplitVar : (ℕ ⊕ (ℕ ⊕ ℕ)) ↪ List Bool :=
   encSum encNat (encSum encNat encNat)
-
-private theorem computableInPolyTime_splitVarToNat :
-    ComputableInPolyTime splitVarToNat encSplitVar encNat := by
-  have heq : splitVarToNat = fun v : ℕ ⊕ (ℕ ⊕ ℕ) =>
-      v.elim (fun i => 2 * i) (fun yz => yz.elim (fun j => 4 * j + 1) (fun k => 4 * k + 3)) := by
-    funext v
-    rcases v with _ | (_ | _) <;> rfl
-  rw [heq]
-  fun_prop
 
 @[fun_prop]
 theorem computableInPolyTime_natToSplitVar :
@@ -220,26 +208,8 @@ private abbrev leftVarToNat : ℕ ⊕ ℕ → ℕ :=
 
 /-- The left formula `I.left` restricted on its shared variables by `a : ℕ → Bool` and relabelled
 into `CNF ℕ` via `splitVarToNat ∘ Sum.map id Sum.inl`. -/
-@[expose] def restrictLeft (I : SplitCNFInstance) (a : ℕ → Bool) : CNF ℕ :=
-  (I.left.restrictBy (Sum.elim (some ∘ a) fun _ => none)).relabel
-    (splitVarToNat ∘ Sum.map id Sum.inl)
-
-@[fun_prop]
-private theorem computableInPolyTime_toCNF :
-    ComputableInPolyTime toCNF encSplitCNF encCNF := by
-  have hmap (g : ℕ → ℕ ⊕ ℕ) (hg : ComputableInPolyTime g encNat (encSum encNat encNat)) :
-      ComputableInPolyTime (Sum.map id g : ℕ ⊕ ℕ → ℕ ⊕ (ℕ ⊕ ℕ))
-        (encSum encNat encNat) encSplitVar := by
-    have heq : (Sum.map id g : ℕ ⊕ ℕ → ℕ ⊕ (ℕ ⊕ ℕ)) = Sum.elim Sum.inl (Sum.inr ∘ g) := by
-      funext v
-      cases v <;> rfl
-    rw [heq]
-    realize_ppt
-  have hl := CNF.computableInPolyTime_relabel (hmap Sum.inl (by realize_ppt))
-  have hr := CNF.computableInPolyTime_relabel (hmap Sum.inr (by realize_ppt))
-  have hrel := CNF.computableInPolyTime_relabel computableInPolyTime_splitVarToNat
-  unfold toCNF CNF.appendShared
-  realize_ppt
+private def restrictLeft (I : SplitCNFInstance) (a : ℕ → Bool) : CNF ℕ :=
+  (I.left.restrictBy (Sum.elim (some ∘ a) fun _ => none)).relabel leftVarToNat
 
 /-- `I.toCNF` is satisfiable iff `I.left.appendShared I.right` is satisfiable. -/
 theorem toCNF_mem_SAT_iff (I : SplitCNFInstance) :
@@ -255,42 +225,46 @@ theorem toCNF_mem_SAT_iff (I : SplitCNFInstance) :
 
 /-- `I.restrictLeft a` is satisfiable iff `a` extends to a satisfying assignment `Sum.elim a y` of
 `I.left`. -/
-theorem restrictLeft_mem_SAT_iff (I : SplitCNFInstance) (a : ℕ → Bool) :
+private theorem restrictLeft_mem_SAT_iff (I : SplitCNFInstance) (a : ℕ → Bool) :
     I.restrictLeft a ∈ SAT ↔ ∃ y : ℕ → Bool, I.left.eval (Sum.elim a y) = true := by
-  let invLeft : ℕ → ℕ ⊕ ℕ := fun m =>
-    match natToSplitVar m with
-    | .inl i => .inl i
-    | .inr (.inl j) => .inr j
-    | .inr (.inr k) => .inr k
-  have hleft_inv : ∀ v : ℕ ⊕ ℕ, invLeft (leftVarToNat v) = v := by
-    rintro (i | j) <;> simp only [invLeft, leftVarToNat, Function.comp_apply, Sum.map_inl,
-      Sum.map_inr, id_eq, natToSplitVar_splitVarToNat]
+  let invLeft : ℕ → ℕ ⊕ ℕ := fun m => (natToSplitVar m).elim Sum.inl (Sum.elim Sum.inr Sum.inr)
   have hrel : I.restrictLeft a ∈ SAT ↔
-      (I.left.restrictBy (Sum.elim (some ∘ a) fun _ => none)).Satisfiable := by
-    constructor
-    · rintro ⟨σ, hσ⟩
-      exact ⟨σ ∘ leftVarToNat, by simpa only [restrictLeft, CNF.eval_relabel] using hσ⟩
-    · rintro ⟨τ, hτ⟩
-      refine ⟨τ ∘ invLeft, ?_⟩
-      have hcomp : (τ ∘ invLeft) ∘ leftVarToNat = τ :=
-        funext fun v => congrArg τ (hleft_inv v)
-      simpa only [restrictLeft, CNF.eval_relabel, hcomp] using hτ
+      (I.left.restrictBy (Sum.elim (some ∘ a) fun _ => none)).Satisfiable :=
+    ⟨fun ⟨σ, hσ⟩ => ⟨σ ∘ leftVarToNat, by simpa only [restrictLeft, CNF.eval_relabel] using hσ⟩,
+     fun ⟨τ, hτ⟩ => ⟨τ ∘ invLeft, by
+       have hcomp : (τ ∘ invLeft) ∘ leftVarToNat = τ :=
+         funext fun v => by rcases v with i | j <;> simp [invLeft, leftVarToNat]
+       simpa only [restrictLeft, CNF.eval_relabel, hcomp] using hτ⟩⟩
   rw [hrel, CNF.satisfiable_restrictBy_iff]
-  constructor
-  · rintro ⟨σ, hσ_ext, hσ_eval⟩
-    refine ⟨σ ∘ Sum.inr, ?_⟩
-    have heq : Sum.elim a (σ ∘ Sum.inr) = σ := by
-      funext v
-      rcases v with i | j
-      · exact (hσ_ext (.inl i) (a i) rfl).symm
-      · rfl
+  refine ⟨fun ⟨σ, hσ_ext, hσ_eval⟩ => ⟨σ ∘ Sum.inr, ?_⟩, fun ⟨y, hy⟩ => ⟨Sum.elim a y, ?_, hy⟩⟩
+  · have heq : Sum.elim a (σ ∘ Sum.inr) = σ :=
+      funext fun
+        | .inl i => (hσ_ext (.inl i) (a i) rfl).symm
+        | .inr _ => rfl
     rwa [heq]
-  · rintro ⟨y, hy⟩
-    refine ⟨Sum.elim a y, ?_, hy⟩
-    rintro (i | j) b hb
-    · simp only [Sum.elim_inl, Function.comp_apply, Option.some.injEq] at hb
-      exact hb
+  · rintro (i | j) b hb
+    · exact Option.some.inj hb
     · cases hb
+
+/-- Applying `CNF.restrictBy` under a polynomial-time partial-assignment oracle runs in polynomial
+time. -/
+private theorem computableInPolyTime_restrictBy {α V : Type} {encA : α ↪ List Bool}
+    {encV : V ↪ List Bool} {φ : α → CNF V} {ρ : α → V → Option Bool}
+    (hφ : ComputableInPolyTime φ encA (encCNFOver encV))
+    (hρ : ComputableInPolyTime (fun p : α × V => ρ p.1 p.2)
+      (encProd encA encV) (encOption encBool)) :
+    ComputableInPolyTime (fun a => (φ a).restrictBy (ρ a)) encA (encCNFOver encV) := by
+  have heq : (fun a => (φ a).restrictBy (ρ a)) = fun a =>
+      ((φ a).filter fun c => c.all fun l => decide (ρ a l.1 ≠ some l.2)).map
+        (List.filter fun l => decide (ρ a l.1 = none)) := by
+    funext a
+    unfold CNF.restrictBy
+    congr 1
+    refine List.filter_congr fun c _ => ?_
+    rw [Bool.eq_iff_iff, decide_eq_true_eq, List.all_eq_true]
+    simp only [decide_eq_true_eq]
+  rw [heq]
+  realize_ppt
 
 /-- Computing `I.restrictLeft (fun i => w.getD i false)` from `(I, w)` runs in polynomial time,
 capping binary shared-variable indices `i` by `w.length` in unary. -/
@@ -298,78 +272,31 @@ private theorem computableInPolyTime_restrictLeft_bits :
     ComputableInPolyTime
       (fun p : SplitCNFInstance × List Bool => p.1.restrictLeft fun i => p.2.getD i false)
       (encProd encSplitCNF encBits) encCNF := by
-  have hget_eq : ∀ (w : List Bool) (i : ℕ), w.getD i false = w.getD (min w.length i) false := by
-    intro w i
-    by_cases hi : i < w.length
-    · rw [Nat.min_eq_right (Nat.le_of_lt hi)]
-    · have hge : w.length ≤ i := Nat.le_of_not_lt hi
-      rw [Nat.min_eq_left hge, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_none hge, List.getElem?_eq_none le_rfl]
-  have hrestrict_eq : ∀ p : SplitCNFInstance × List Bool,
-      p.1.restrictLeft (fun i => p.2.getD i false) =
-        CNF.relabel (fun v => v.elim (fun i => 2 * i) (fun j => 4 * j + 1))
-          ((p.1.left.filter fun c =>
-              c.all fun l =>
-                l.1.elim (fun i => decide (p.2.getD (min p.2.length i) false ≠ l.2))
-                  (fun _ => true)).map
-            (List.filter fun l => l.1.elim (fun _ => false) (fun _ => true))) := by
-    intro p
-    have hf_eq : (splitVarToNat ∘ Sum.map id Sum.inl : ℕ ⊕ ℕ → ℕ) =
-        fun v : ℕ ⊕ ℕ => v.elim (fun i => 2 * i) (fun j => 4 * j + 1) := by
-      funext v
-      rcases v with i | j <;> rfl
-    have hinner : p.1.left.restrictBy
-        (Sum.elim (some ∘ fun i => p.2.getD i false) fun _ => none) =
-        (p.1.left.filter fun c =>
-          c.all fun l =>
-            l.1.elim (fun i => decide (p.2.getD (min p.2.length i) false ≠ l.2))
-              (fun _ => true)).map
-        (List.filter fun l => l.1.elim (fun _ => false) (fun _ => true)) := by
-      unfold CNF.restrictBy
-      congr 1
-      · funext c
-        refine List.filter_congr fun l _ => ?_
-        rcases l with ⟨i | j, pol⟩ <;> rfl
-      · refine List.filter_congr fun c _ => ?_
-        rw [Bool.eq_iff_iff, decide_eq_true_eq, List.all_eq_true]
-        refine forall₂_congr fun l _ => ?_
-        rcases l with ⟨i | j, pol⟩
-        · simp only [Sum.elim_inl, Function.comp_apply, ne_eq, Option.some.injEq, decide_eq_true_eq]
-          rw [← hget_eq p.2 i]
-        · simp only [Sum.elim_inr]
-          exact iff_true_intro (by simp)
-    rw [restrictLeft, hinner, hf_eq]
-  rw [funext hrestrict_eq]
-  have hrel : ComputableInPolyTime (fun v : ℕ ⊕ ℕ => v.elim (fun i => 2 * i) (fun j => 4 * j + 1))
-      (encSum encNat encNat) encNat := by realize_ppt
-  have hcnf_rel := CNF.computableInPolyTime_relabel hrel
-  realize_ppt
-
-end SplitCNFInstance
-
-open SplitCNFInstance
-
-/-! ### Partial assignment lists and encoded-length bounds -/
-
-/-- Looks up the first literal matching `v` in `assign : Clause ℕ`, returning its Boolean
-polarity if present. -/
-@[expose] def partialAssignOf (assign : Clause ℕ) (v : ℕ) : Option Bool :=
-  (assign.find? fun l => decide (l.1 = v)).map Prod.snd
-
-@[fun_prop]
-theorem computableInPolyTime_partialAssignOf :
-    ComputableInPolyTime (fun p : Clause ℕ × ℕ => partialAssignOf p.1 p.2)
-      (encProd (encClause encNat) encNat) (encOption encBool) := by
-  unfold partialAssignOf
-  realize_ppt
-
-private theorem length_encClause_map_polarity (c : Clause ℕ) (g : ℕ → Bool) :
-    (encClause encNat (c.map fun l => (l.1, g l.1))).length = (encClause encNat c).length := by
-  induction c with
-  | nil => rfl
-  | cons l cs ih =>
-    simp only [List.map_cons, encClause, encList_cons, List.length_append, length_delimit,
-      length_encProd, encBool_apply, List.length_singleton, ih]
+  have hρ : ComputableInPolyTime
+      (fun q : (SplitCNFInstance × List Bool) × (ℕ ⊕ ℕ) =>
+        Sum.elim (some ∘ fun i => q.1.2.getD i false) (fun _ => none) q.2)
+      (encProd (encProd encSplitCNF encBits) (encSum encNat encNat)) (encOption encBool) := by
+    have heq : (fun q : (SplitCNFInstance × List Bool) × (ℕ ⊕ ℕ) =>
+        Sum.elim (some ∘ fun i => q.1.2.getD i false) (fun _ => none) q.2) =
+        fun q => q.2.elim (fun i => some (q.1.2.getD (min q.1.2.length i) false))
+          (fun _ => none) := by
+      funext ⟨⟨_, w⟩, v⟩
+      rcases v with i | j
+      · simp only [Sum.elim_inl, Function.comp_apply, Option.some.injEq, List.getD_eq_getElem?_getD]
+        by_cases hi : i < w.length
+        · rw [Nat.min_eq_right (Nat.le_of_lt hi)]
+        · have hge : w.length ≤ i := Nat.le_of_not_lt hi
+          rw [Nat.min_eq_left hge, List.getElem?_eq_none hge, List.getElem?_eq_none le_rfl]
+      · rfl
+    rw [heq]
+    realize_ppt
+  have hrel : ComputableInPolyTime leftVarToNat (encSum encNat encNat) encNat := by
+    have heq : leftVarToNat = fun v : ℕ ⊕ ℕ => v.elim (fun i => 2 * i) (fun j => 4 * j + 1) :=
+      funext fun v => by rcases v with i | j <;> rfl
+    rw [heq]
+    realize_ppt
+  exact (CNF.computableInPolyTime_relabel hrel).comp
+    (computableInPolyTime_restrictBy (by realize_ppt) hρ)
 
 private def splitAssignMap (a z : ℕ → Bool) (m : ℕ) : Option Bool :=
   match natToSplitVar m with
@@ -377,154 +304,36 @@ private def splitAssignMap (a z : ℕ → Bool) (m : ℕ) : Option Bool :=
   | .inr (.inl _) => none
   | .inr (.inr k) => some (z k)
 
-private def buildSplitAssign (I : SplitCNFInstance) (a z : ℕ → Bool) : Clause ℕ :=
-  (I.toCNF.flatten.filter fun l => (splitAssignMap a z l.1).isSome).map fun l =>
-    (l.1, (splitAssignMap a z l.1).getD false)
-
-private theorem length_encClause_buildSplitAssign_le (I : SplitCNFInstance) (a z : ℕ → Bool) :
-    (encClause encNat (buildSplitAssign I a z)).length ≤ (encCNF I.toCNF).length := by
-  have hpol := length_encClause_map_polarity
-    (I.toCNF.flatten.filter fun l => (splitAssignMap a z l.1).isSome)
-    (fun m => (splitAssignMap a z m).getD false)
-  have hflat (φ : CNF ℕ) : (encClause encNat φ.flatten).length ≤ (encCNF φ).length := by
-    induction φ with
-    | nil => simp [encClause, encCNF]
-    | cons c cs ih =>
-      simp only [List.flatten_cons, encClause, encCNF] at ih ⊢
-      enc_len [encList_append]
-  rw [buildSplitAssign, hpol]
-  exact (length_encList_sublist (encProd encNat encBool) List.filter_sublist).trans
-    (hflat I.toCNF)
-
-private theorem partialAssignOf_buildSplitAssign_eq {I : SplitCNFInstance} {a z : ℕ → Bool}
-    {m : ℕ} (hm : m ∈ I.toCNF.vars) :
-    partialAssignOf (buildSplitAssign I a z) m = splitAssignMap a z m := by
-  rw [CNF.mem_vars] at hm
-  obtain ⟨c, hc, pol, hpol⟩ := hm
-  have hflat : (m, pol) ∈ I.toCNF.flatten := List.mem_flatten.2 ⟨c, hc, hpol⟩
-  cases hval : splitAssignMap a z m with
-  | none =>
-    rw [partialAssignOf]
-    have hnone : (buildSplitAssign I a z).find? (fun l => decide (l.1 = m)) = none := by
-      rw [List.find?_eq_none]
-      intro l hl
-      simp only [buildSplitAssign, List.mem_map, List.mem_filter] at hl
-      obtain ⟨l₀, ⟨_, hsome⟩, rfl⟩ := hl
-      rw [decide_eq_true_eq]
-      intro heq
-      rw [heq, hval] at hsome
-      cases hsome
-    simp only [hnone, Option.map_none]
-  | some b =>
-    rw [partialAssignOf]
-    have hmem : (m, b) ∈ buildSplitAssign I a z := by
-      simp only [buildSplitAssign, List.mem_map, List.mem_filter]
-      exact ⟨(m, pol), ⟨hflat, by simp only [hval, Option.isSome_some]⟩, by simp only [hval]; rfl⟩
-    let pred : ℕ × Bool → Bool := fun l => decide (l.1 = m)
-    change ((buildSplitAssign I a z).find? pred).map Prod.snd = some b
-    rcases hp : (buildSplitAssign I a z).find? pred with _ | p
-    · exfalso
-      exact List.find?_eq_none.1 hp (m, b) hmem (decide_eq_true rfl)
-    · have hp_mem := List.mem_of_find?_eq_some hp
-      have hp_b : pred p = true := List.find?_some hp
-      have hp_eq : p.1 = m := of_decide_eq_true hp_b
-      simp only [buildSplitAssign, List.mem_map, List.mem_filter] at hp_mem
-      obtain ⟨l₀, -, rfl⟩ := hp_mem
-      dsimp only at hp_eq
-      simp only [Option.map_some, hp_eq, hval, Option.getD_some]
-
-private theorem restrictBy_congr_vars {V : Type*} {φ : CNF V} {ρ₁ ρ₂ : V → Option Bool}
-    (h : ∀ v ∈ φ.vars, ρ₁ v = ρ₂ v) : φ.restrictBy ρ₁ = φ.restrictBy ρ₂ := by
-  have hmem : ∀ c ∈ φ, ∀ l ∈ c, ρ₁ l.1 = ρ₂ l.1 := fun c hc l hl =>
-    h l.1 (CNF.mem_vars.2 ⟨c, hc, l.2, hl⟩)
-  unfold CNF.restrictBy
-  have hfilt : (φ.filter fun c => decide (∀ l ∈ c, ρ₁ l.1 ≠ some l.2)) =
-      φ.filter fun c => decide (∀ l ∈ c, ρ₂ l.1 ≠ some l.2) :=
-    List.filter_congr fun c hc => by
-      rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
-      exact forall₂_congr fun l hl => by rw [hmem c hc l hl]
-  rw [hfilt]
-  refine List.map_congr_left fun c hc => List.filter_congr fun l hl => ?_
-  rw [hmem c (List.mem_filter.1 hc).1 l hl]
-
-private theorem restrictBy_append {V : Type*} (φ₁ φ₂ : CNF V) (ρ : V → Option Bool) :
-    (φ₁ ++ φ₂).restrictBy ρ = φ₁.restrictBy ρ ++ φ₂.restrictBy ρ := by
-  simp only [CNF.restrictBy, List.filter_append, List.map_append]
-
-private theorem filter_relabel_eq {V W : Type*} (c : Clause V) (f : V → W) (ρ : W → Option Bool) :
-    (c.relabel f).filter (fun l => decide (ρ l.1 = none)) =
-      Clause.relabel f (c.filter fun l => decide ((ρ ∘ f) l.1 = none)) := by
-  induction c with
-  | nil => rfl
-  | cons l c ihc =>
-    unfold Clause.relabel at ihc ⊢
-    simp only [List.map_cons, List.filter_cons]
-    change (if decide (ρ (f l.1) = none) = true then (f l.1, l.2) :: _ else _) =
-      List.map (Prod.map f id) (if decide (ρ (f l.1) = none) = true then l :: _ else _)
-    split_ifs
-    · simp only [List.map_cons]
-      exact congrArg _ ihc
-    · exact ihc
-
-private theorem restrictBy_relabel {V W : Type*} (φ : CNF V) (f : V → W) (ρ : W → Option Bool) :
-    (φ.relabel f).restrictBy ρ = (φ.restrictBy (ρ ∘ f)).relabel f := by
-  induction φ with
-  | nil => rfl
-  | cons c φ ih =>
-    have hc : decide (∀ l ∈ c.relabel f, ρ l.1 ≠ some l.2) =
-        decide (∀ l ∈ c, (ρ ∘ f) l.1 ≠ some l.2) := by
-      rw [Clause.relabel, Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq,
-        List.forall_mem_map]
-      rfl
-    simp only [CNF.relabel, CNF.restrictBy, List.map_cons, List.filter_cons, hc]
-    split_ifs
-    · simp only [List.map_cons, filter_relabel_eq]
-      exact congrArg _ ih
-    · exact ih
-
-private theorem toCNF_restrictBy_buildSplitAssign {I : SplitCNFInstance} {a z : ℕ → Bool}
+private theorem toCNF_restrictBy_splitAssignMap {I : SplitCNFInstance} {a z : ℕ → Bool}
     (hz : I.right.eval (Sum.elim a z) = true) :
-    I.toCNF.restrictBy (partialAssignOf (buildSplitAssign I a z)) = I.restrictLeft a := by
-  rw [restrictBy_congr_vars fun m hm => partialAssignOf_buildSplitAssign_eq hm]
+    I.toCNF.restrictBy (splitAssignMap a z) = I.restrictLeft a := by
   have hto : I.toCNF =
-      I.left.relabel SplitCNFInstance.leftVarToNat ++
-        I.right.relabel (splitVarToNat ∘ Sum.map id Sum.inr) := by
-    unfold SplitCNFInstance.toCNF CNF.appendShared CNF.relabel Clause.relabel
-      SplitCNFInstance.leftVarToNat
+      I.left.relabel leftVarToNat ++ I.right.relabel (splitVarToNat ∘ Sum.map id Sum.inr) := by
+    unfold toCNF CNF.appendShared CNF.relabel Clause.relabel leftVarToNat
     rw [List.map_append, List.map_map, List.map_map]
-    congr 1 <;>
-      refine List.map_congr_left fun c _ => ?_ <;>
-      (dsimp only [Function.comp_apply]; rw [List.map_map];
-        refine List.map_congr_left fun l _ => ?_; rcases l with ⟨_ | _, _⟩ <;> rfl)
-  rw [hto, restrictBy_append, restrictBy_relabel, restrictBy_relabel]
-  have hleft_map : splitAssignMap a z ∘ SplitCNFInstance.leftVarToNat =
-      Sum.elim (some ∘ a) (fun _ => none) := by
-    funext v
-    rcases v with i | j <;>
-      simp only [Function.comp_apply, SplitCNFInstance.leftVarToNat, Sum.map_inl, Sum.map_inr,
-        id_eq, splitAssignMap, natToSplitVar_splitVarToNat, Sum.elim_inl, Sum.elim_inr]
-  have hright_nil : (I.right.restrictBy
-      (splitAssignMap a z ∘ (splitVarToNat ∘ Sum.map id Sum.inr))).relabel
-      (splitVarToNat ∘ Sum.map id Sum.inr) = [] := by
-    rw [CNF.eval_eq_true_iff] at hz
-    suffices h : I.right.restrictBy
-        (splitAssignMap a z ∘ (splitVarToNat ∘ Sum.map id Sum.inr)) = [] by
-      simp only [h, CNF.relabel, List.map_nil]
+    congr 1 <;> refine List.map_congr_left fun c _ => ?_ <;>
+      · dsimp only [Function.comp_apply]
+        rw [List.map_map]
+        exact List.map_congr_left fun ⟨v, _⟩ _ => by rcases v with _ | _ <;> rfl
+  have hleft_map : splitAssignMap a z ∘ leftVarToNat = Sum.elim (some ∘ a) (fun _ => none) :=
+    funext fun v => by rcases v with i | j <;> simp [leftVarToNat, splitAssignMap]
+  have hright_nil : I.right.restrictBy
+      (splitAssignMap a z ∘ (splitVarToNat ∘ Sum.map id Sum.inr)) = [] := by
     rw [CNF.restrictBy, List.map_eq_nil_iff, List.filter_eq_nil_iff]
     intro d hd
     rw [decide_eq_true_eq]
     intro hall
-    obtain ⟨l, hl, heval⟩ := (Clause.eval_eq_true_iff _ d).1 (hz d hd)
-    refine hall l hl ?_
-    rcases l with ⟨i | k, pol⟩
-    · simp only [Sum.elim_inl] at heval
-      simp only [Function.comp_apply, Sum.map_inl, id_eq, splitAssignMap,
-        natToSplitVar_splitVarToNat, heval]
-    · simp only [Sum.elim_inr] at heval
-      simp only [Function.comp_apply, Sum.map_inr, splitAssignMap,
-        natToSplitVar_splitVarToNat, heval]
-  rw [hleft_map, hright_nil, List.append_nil]
+    obtain ⟨⟨v, pol⟩, hl, heval⟩ :=
+      (Clause.eval_eq_true_iff _ d).1 ((CNF.eval_eq_true_iff _ _).1 hz d hd)
+    rcases v with i | k <;> exact hall _ hl (by simpa [splitAssignMap] using heval)
+  rw [hto, CNF.restrictBy_append, CNF.restrictBy_relabel, CNF.restrictBy_relabel,
+    hleft_map, hright_nil]
+  simp only [CNF.relabel, List.map_nil, List.append_nil]
   rfl
+
+end SplitCNFInstance
+
+open SplitCNFInstance
 
 /-! ### Feasible interpolation, restriction closure, and split-CNF decision reduction -/
 
@@ -606,32 +415,13 @@ theorem HasPolyTimeInterpolation.of_pSimulates {S T : ProofSystem encCNF UNSAT}
   refine ⟨fun p => extract (p.1, t p.2), by realize_ppt,
     fun I π hsb hSπ => hcorr I (t π) hsb ((htEq π).trans hSπ)⟩
 
-/-- A Cook–Reckhow refutation system `S` for `UNSAT` has **polynomial-time restriction**
-[BonetPitassiRaz2000] if a polynomial-time procedure maps any literal assignment list
-`assign : Clause ℕ` and `S`-proof `π` to an `S`-proof of
-`(S π).restrictBy (partialAssignOf assign)`. -/
-@[expose] def HasPolyTimeRestriction (S : ProofSystem encCNF UNSAT) : Prop :=
-  ∃ restrictProof : Clause ℕ × List Bool → List Bool,
-    ComputableInPolyTime restrictProof (encProd (encClause encNat) encBits) encBits ∧
-      ∀ (assign : Clause ℕ) (π : List Bool),
-        S (restrictProof (assign, π)) = (S π).restrictBy (partialAssignOf assign)
-
-private theorem unary_pow_const {α : Type} {encIn : α ↪ List Bool} {g : α → ℕ}
-    (hg : ComputableInPolyTime g encIn encUnary) :
-    ∀ d : ℕ, ComputableInPolyTime (fun x => (g x) ^ d) encIn encUnary
-  | 0 => const 1
-  | d + 1 => by
-    simpa only [pow_succ] using unary_mul' (unary_pow_const hg d) hg
-
-private theorem exists_circuit_of_eq {n₁ n₂ : ℕ} (hn : n₁ = n₂)
-    (D₀ : Circuit Boolean.signature n₁ 1) :
-    ∃ C : Circuit Boolean.signature n₂ 1,
-      Circuit.ofCode n₂ 1 D₀.code = some C ∧
-        ∀ a : ℕ → Bool,
-          C.eval Boolean.interpretation (fun i => a i) 0 =
-            D₀.eval Boolean.interpretation (fun i => a i) 0 := by
-  subst hn
-  exact ⟨D₀, Circuit.ofCode_code D₀, fun _ => rfl⟩
+/-- A Cook–Reckhow refutation system `S` for `UNSAT` is **closed under restrictions**
+[BonetPitassiRaz2000], [Pudlak2003], [AtseriasBonet2004] if there is a polynomial `p` such that
+every `S`-proof `π` under any partial assignment `ρ : ℕ → Option Bool` admits an `S`-proof `π'` of
+`(S π).restrictBy ρ` of length at most `p(|π|)`. -/
+@[expose] def ClosedUnderRestrictions (S : ProofSystem encCNF UNSAT) : Prop :=
+  ∃ p : Polynomial ℕ, ∀ (ρ : ℕ → Option Bool) (π : List Bool),
+    ∃ π' : List Bool, S π' = (S π).restrictBy ρ ∧ π'.length ≤ p.eval π.length
 
 private theorem eval_truncShared_eq_true {n : ℕ} {φ : CNF (ℕ ⊕ ℕ)} {a y : ℕ → Bool}
     (hbd : ∀ d ∈ φ, ∀ i b, (Sum.inl i, b) ∈ d → i < n)
@@ -647,59 +437,39 @@ private theorem eval_truncShared_eq_true {n : ℕ} {φ : CNF (ℕ ⊕ ℕ)} {a y
       ↓reduceDIte, Option.getD_some] using hev
   · exact hev
 
-/-- **Weak automatability plus polynomial-time restriction implies polynomial-time interpolation**
+/-- **Weak automatability plus closure under restrictions implies polynomial-time interpolation**
 (extending the automatizable case of
 [Bonet, Pitassi and Raz, Section 1.1, Theorem 1.1 (p. 1941)][BonetPitassiRaz2000] via
 [Pudlák][Pudlak2003] and [Atserias and Bonet][AtseriasBonet2004]): any weakly automatable
-Cook–Reckhow refutation system `S` closed under polynomial-time restriction admits polynomial-time
+Cook–Reckhow refutation system `S` closed under restrictions admits polynomial-time
 interpolation. -/
 theorem IsWeaklyAutomatable.hasPolyTimeInterpolation {S : ProofSystem encCNF UNSAT}
-    (hrest : S.HasPolyTimeRestriction) (hwa : S.IsWeaklyAutomatable) :
+    (hrest : S.ClosedUnderRestrictions) (hwa : S.IsWeaklyAutomatable) :
     S.HasPolyTimeInterpolation := by
   obtain ⟨sep, hsepPoly, hyes, hno⟩ :=
     mem_PromiseP_iff.1 (isWeaklyAutomatable_iff_canonicalPair_mem_PromiseP.1 hwa)
-  obtain ⟨restrictProof, hrestPoly, hrestEq⟩ := hrest
-  obtain ⟨cr, dr, hrestLen⟩ := hrestPoly.polyBounded_length.exists_le
-  let inD : Decoder (encProd encSplitCNF encBits) := Decoder.pair splitCNFDecoder Decoder.bits
-  let boundOf : SplitCNFInstance × List Bool → ℕ := fun p =>
-    cr * (2 * (encCNF p.1.toCNF).length + p.2.length + 2) ^ dr
-  have hboundOf : ComputableInPolyTime boundOf (encProd encSplitCNF encBits) encUnary := by
-    have hbase : ComputableInPolyTime
-        (fun p : SplitCNFInstance × List Bool => 2 * (encCNF p.1.toCNF).length + p.2.length + 2)
-        (encProd encSplitCNF encBits) encUnary := by realize_ppt
-    exact unary_mul' (const cr) (unary_pow_const hbase dr)
-  let q : List Bool → ℕ := fun x => (inD.decode x).1.shared
-  have hq : ComputableInPolyTime q encBits encUnary := by
-    have hdec := inD.computableInPolyTime
-    realize_ppt
-  let f : (List Bool × ℕ) × List Bool → Bool := fun p =>
-    let decoded := inD.decode p.1.1
-    !sep ⟨decoded.1.restrictLeft (fun i => p.2.getD i false), boundOf decoded⟩
-  have hf : ComputableInPolyTime f (encProd (encProd encBits encUnary) encBits) encBool := by
-    have hdec := inD.computableInPolyTime
+  obtain ⟨pr, hpr⟩ := hrest
+  let boundOf : SplitCNFInstance × List Bool → ℕ := fun p => pr.eval p.2.length
+  have hboundOf : ComputableInPolyTime boundOf (encProd encSplitCNF encBits) encUnary :=
+    (unary_eval pr).comp (length_bits.comp (snd' id'))
+  let F : (SplitCNFInstance × List Bool) × List Bool → List Bool := fun p =>
+    [!sep ⟨p.1.1.restrictLeft fun i => p.2.getD i false, boundOf p.1⟩]
+  have hF : ComputableInPolyTime F
+      (encProd (encProd encSplitCNF encBits) encBits) encBits := by
     have hrl := SplitCNFInstance.computableInPolyTime_restrictLeft_bits
-    dsimp only [f]
+    dsimp only [F]
     realize_ppt
-  obtain ⟨D, _, hD_code, _, hD_eval⟩ :=
-    Tableau.exists_uniformMultiOutputCircuit q (fun _ => 1) hq (const 1) f hf
-  refine ⟨fun p => (D (encProd encSplitCNF encBits p)).code,
-    hD_code.comp (id'.of_enc_eq fun _ => rfl), fun I π hsb hSπ => ?_⟩
-  let x : List Bool := encProd encSplitCNF encBits (I, π)
-  have hdec_x : inD.decode x = (I, π) := inD.decode_enc (I, π)
-  have hq_eq : q x = I.shared := by simp only [q, hdec_x]
-  obtain ⟨C, hofCode, hevalC⟩ := exists_circuit_of_eq hq_eq (D x)
-  refine ⟨C, hofCode, ?_⟩
+  obtain ⟨circuits, hcode, hsem⟩ := CircuitValue.exists_uniformCircuitFamily
+    (enc := encProd encSplitCNF encBits) (n := fun p => p.1.shared) (m := fun _ => 1)
+    (by realize_ppt) (const 1) hF
+  refine ⟨fun p => (circuits p).code, hcode, fun I π hsb hSπ =>
+    ⟨circuits (I, π), Circuit.ofCode_code _, ?_⟩⟩
   let trunc (a : ℕ → Bool) : ℕ → Bool :=
     fun i => (List.ofFn (fun k : Fin I.shared => a k)).getD i false
   have hC_formula (a : ℕ → Bool) :
-      C.eval Boolean.interpretation (fun i => a i) 0 =
+      (circuits (I, π)).eval Boolean.interpretation (fun i => a i) 0 =
         !sep ⟨I.restrictLeft (trunc a), boundOf (I, π)⟩ := by
-    rw [hevalC a, hD_eval x (fun i => a i) 0]
-    have hlist : List.ofFn (fun i : Fin (q x) => a i) =
-        List.ofFn (fun k : Fin I.shared => a k) :=
-      List.ext_getElem (by simp only [List.length_ofFn, hq_eq]) fun _ _ _ => by
-        simp only [List.getElem_ofFn]
-    simp only [f, hdec_x, hlist, trunc]
+    simpa only [F, trunc, Fin.val_zero, List.getD_cons_zero] using hsem (I, π) (fun i => a i) 0
   refine ⟨fun a y hA => ?_, fun a z hB => ?_⟩
   · have hmem_no : (⟨I.restrictLeft (trunc a), boundOf (I, π)⟩ : CanonicalPairInstance) ∈
         S.canonicalPair.no := by
@@ -707,29 +477,23 @@ theorem IsWeaklyAutomatable.hasPolyTimeInterpolation {S : ProofSystem encCNF UNS
       exact (I.restrictLeft_mem_SAT_iff (trunc a)).2 ⟨y, eval_truncShared_eq_true hsb.1 hA⟩
     dsimp only
     rw [hC_formula a, hno _ hmem_no, Bool.not_false]
-  · let assign := buildSplitAssign I (trunc a) z
-    let π' := restrictProof (assign, π)
+  · obtain ⟨π', hSπ', hlen'⟩ := hpr (splitAssignMap (trunc a) z) π
     have hπ'_proves : S π' = I.restrictLeft (trunc a) := by
-      rw [hrestEq assign π, hSπ]
-      exact toCNF_restrictBy_buildSplitAssign (eval_truncShared_eq_true hsb.2 hB)
-    have hπ'_len : π'.length ≤ boundOf (I, π) := by
-      refine (hrestLen (assign, π)).trans (Nat.mul_le_mul_left cr (Nat.pow_le_pow_left ?_ dr))
-      have hass := length_encClause_buildSplitAssign_le I (trunc a) z
-      dsimp only [assign]
-      enc_len
+      rw [hSπ', hSπ]
+      exact toCNF_restrictBy_splitAssignMap (eval_truncShared_eq_true hsb.2 hB)
     have hmem_yes : (⟨I.restrictLeft (trunc a), boundOf (I, π)⟩ : CanonicalPairInstance) ∈
         S.canonicalPair.yes := by
       rw [yes_canonicalPair]
-      exact ⟨π', hπ'_proves, hπ'_len⟩
+      exact ⟨π', hπ'_proves, hlen'⟩
     dsimp only
     rw [hC_formula a, hyes _ hmem_yes, Bool.not_true]
 
-/-- **Weak automatability plus polynomial-time restriction implies feasible interpolation**
+/-- **Weak automatability plus closure under restrictions implies feasible interpolation**
 (extending the automatizable case of
 [Bonet, Pitassi and Raz, Section 1.1, Theorem 1.1 (p. 1941)][BonetPitassiRaz2000] via
 [Pudlák][Pudlak2003] and [Atserias and Bonet][AtseriasBonet2004]). -/
 theorem IsWeaklyAutomatable.hasFeasibleInterpolation {S : ProofSystem encCNF UNSAT}
-    (hrest : S.HasPolyTimeRestriction) (hwa : S.IsWeaklyAutomatable) :
+    (hrest : S.ClosedUnderRestrictions) (hwa : S.IsWeaklyAutomatable) :
     S.HasFeasibleInterpolation :=
   (hwa.hasPolyTimeInterpolation hrest).hasFeasibleInterpolation
 

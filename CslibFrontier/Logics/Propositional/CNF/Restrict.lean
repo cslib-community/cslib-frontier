@@ -41,7 +41,8 @@ restriction (`Cslib.Logic.PL.CNF.restrictBy`).
 * `Cslib.Logic.PL.CNF.length_restrict_le`, `Cslib.Logic.PL.CNF.numVars_restrict_lt`,
   `Cslib.Logic.PL.CNF.occurrences_restrict_self`, `Cslib.Logic.PL.CNF.occurrences_restrict_le`:
   formula length, variable count, and literal-occurrence bounds under restriction.
-* `Cslib.Logic.PL.CNF.eval_restrictList`, `Cslib.Logic.PL.CNF.satisfiable_restrictBy_iff`:
+* `Cslib.Logic.PL.CNF.eval_restrictList`, `Cslib.Logic.PL.CNF.satisfiable_restrictBy_iff`,
+  `Cslib.Logic.PL.CNF.restrictBy_append`, `Cslib.Logic.PL.CNF.restrictBy_relabel`:
   iterated and partial-map restriction properties.
 -/
 
@@ -634,6 +635,35 @@ theorem satisfiable_restrictBy_iff (φ : CNF V) (ρ : V → Option Bool) :
   have hτ : ∀ v b, ρ v = some b → τ v = b := fun v b hb => by simp [τ, hb]
   exact ⟨τ, hτ, (eval_restrictBy hτ).symm.trans <|
     (eval_congr fun v hv => by simp [τ, (vars_restrictBy_subset φ ρ v hv).2]).trans hσ⟩
+
+omit [DecidableEq V] in
+/-- Partial-map restriction distributes over formula concatenation. -/
+theorem restrictBy_append (φ₁ φ₂ : CNF V) (ρ : V → Option Bool) :
+    (φ₁ ++ φ₂).restrictBy ρ = φ₁.restrictBy ρ ++ φ₂.restrictBy ρ := by
+  simp only [CNF.restrictBy, List.filter_append, List.map_append]
+
+omit [DecidableEq V] in
+/-- Restricting a relabelled CNF by `ρ` equals relabelling the CNF restricted by `ρ ∘ f`. -/
+theorem restrictBy_relabel {W : Type*} (φ : CNF V) (f : V → W) (ρ : W → Option Bool) :
+    (φ.relabel f).restrictBy ρ = (φ.restrictBy (ρ ∘ f)).relabel f := by
+  have hcl (c : Clause V) :
+      (c.relabel f).filter (fun l => decide (ρ l.1 = none)) =
+        Clause.relabel f (c.filter fun l => decide ((ρ ∘ f) l.1 = none)) := by
+    simp only [Clause.relabel, List.filter_map]
+    rfl
+  induction φ with
+  | nil => rfl
+  | cons c φ ih =>
+    have hc : decide (∀ l ∈ c.relabel f, ρ l.1 ≠ some l.2) =
+        decide (∀ l ∈ c, (ρ ∘ f) l.1 ≠ some l.2) := by
+      rw [Clause.relabel, Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq,
+        List.forall_mem_map]
+      rfl
+    simp only [CNF.relabel, CNF.restrictBy, List.map_cons, List.filter_cons, hc]
+    split_ifs
+    · simp only [List.map_cons, hcl]
+      exact congrArg _ ih
+    · exact ih
 
 end CNF
 

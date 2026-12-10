@@ -12,27 +12,13 @@ import CslibFrontier.Computability.Complexity.ProofSystem.Interpolation
 /-!
 # Tests for feasible interpolation, restriction closure, and weak automatability
 
-Exercises `SplitCNFInstance`, `splitVarToNat`, `natToSplitVar`, `partialAssignOf`,
-`HasFeasibleInterpolation`, `HasPolyTimeInterpolation`, `HasPolyTimeRestriction`, and
-`IsWeaklyAutomatable.hasPolyTimeInterpolation`.
+Boundary witnesses exercising `SplitCNFInstance.SharedBounded` (positive and negative) and
+`SplitCNFInstance.toCNF` satisfiability/unsatisfiability.
 -/
 
 namespace CslibFrontierTests.ProofSystemInterpolation
 
 open Cslib.Complexity Cslib.Logic.PL
-
-example :
-    SplitCNFInstance.natToSplitVar (SplitCNFInstance.splitVarToNat (.inl 0)) = .inl 0 ∧
-    SplitCNFInstance.natToSplitVar (SplitCNFInstance.splitVarToNat (.inr (.inl 2))) =
-      .inr (.inl 2) ∧
-    SplitCNFInstance.natToSplitVar (SplitCNFInstance.splitVarToNat (.inr (.inr 3))) =
-      .inr (.inr 3) := by
-  simp only [SplitCNFInstance.natToSplitVar_splitVarToNat, and_self]
-
-example :
-    partialAssignOf [(0, true), (1, false)] 0 = some true ∧
-    partialAssignOf [(0, true), (1, false)] 2 = none := by
-  decide
 
 example :
     ({ shared := 1
@@ -53,6 +39,13 @@ example :
     exact Nat.zero_lt_one
 
 example :
+    ¬ ({ shared := 0
+         left := [[(.inl 0, true)]]
+         right := [] } : SplitCNFInstance).SharedBounded := by
+  rintro ⟨hleft, -⟩
+  exact Nat.not_lt_zero 0 (hleft [(.inl 0, true)] List.mem_cons_self 0 true List.mem_cons_self)
+
+example :
     ({ shared := 1
        left := [[(.inl 0, true), (.inr 0, true)], [(.inr 0, false)]]
        right := [[(.inl 0, false)]] } : SplitCNFInstance).toCNF ∈ UNSAT := by
@@ -64,17 +57,10 @@ example :
 
 example :
     ({ shared := 1
-       left := [[(.inl 0, true), (.inr 0, true)], [(.inr 0, false)]]
-       right := [[(.inl 0, false)]] } : SplitCNFInstance).restrictLeft (fun _ => true) ∈ SAT ∧
-    ({ shared := 1
-       left := [[(.inl 0, true), (.inr 0, true)], [(.inr 0, false)]]
-       right := [[(.inl 0, false)]] } : SplitCNFInstance).restrictLeft (fun _ => false) ∈
-      UNSAT := by
-  constructor
-  · exact (SplitCNFInstance.restrictLeft_mem_SAT_iff _ _).2
-      ⟨fun _ => false, by simp [CNF.eval, Clause.eval, Literal.eval]⟩
-  · intro hsat
-    obtain ⟨y, hy⟩ := (SplitCNFInstance.restrictLeft_mem_SAT_iff _ _).1 hsat
-    cases hy0 : y 0 <;> simp [CNF.eval, Clause.eval, Literal.eval, hy0] at hy
+       left := [[(.inl 0, true), (.inr 0, true)]]
+       right := [[(.inl 0, false), (.inr 0, true)]] } : SplitCNFInstance).toCNF ∈ SAT := by
+  refine (SplitCNFInstance.toCNF_mem_SAT_iff _).2 ⟨fun _ => true, ?_⟩
+  simp only [CNF.appendShared, CNF.eval_append, CNF.eval_relabel, Bool.and_eq_true]
+  exact ⟨by decide, by decide⟩
 
 end CslibFrontierTests.ProofSystemInterpolation
