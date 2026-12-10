@@ -66,7 +66,8 @@ relocation graph ([WangRen2025], Definition 3.6, p. 15) supporting:
 
 Together, Lemmas 3.13–3.16 above are the correctness and perfect-security part of [WangRen2025]
 Theorem 3.3 (p. 13) for Construction 3.5 with an ideal uniformly random permutation and fixed
-relocation positions. This is not Theorem 3.3 in full: its efficiency bullets are not formalized.
+relocation positions. This is not Theorem 3.3 in full: its efficiency bullets are not formalized
+(tracked under #6041 and #12909).
 
 ## Modelling notes
 
@@ -109,9 +110,10 @@ relocation positions. This is not Theorem 3.3 in full: its efficiency bullets ar
   no computational assumption and no advantage bound.
 * **Scope:** This module covers Section 3's correctness and perfect security for an ideal
   uniformly random permutation and fixed relocation positions (Theorem 3.3 without its
-  expected/amortized running-time bounds). Not formalized: the efficiency analysis (Theorem 3.3's
-  bullets, Appendix A), the small-domain PRP instantiation (Section 2.2), the PIR scheme of
-  Section 4 (Construction 4.2, Theorem 4.1) and the `ST = Ω(nw)` lower bounds (Appendix B).
+  expected/amortized running-time bounds). Not formalized (tracked under #6041 and #12909): the
+  efficiency analysis (Theorem 3.3's bullets, Appendix A), the small-domain PRP instantiation
+  (Section 2.2), the PIR scheme of Section 4 (Construction 4.2, Theorem 4.1), and the
+  `ST = Ω(nw)` lower bounds (Appendix B).
 -/
 
 public section

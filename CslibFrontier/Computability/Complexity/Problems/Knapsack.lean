@@ -124,7 +124,8 @@ def verifier : KnapsackInstance × List Bool → Bool :=
       decide (x.1.goal ≤ (x.2.map Item.value).sum)
 
 /-- `Knapsack.verifier` verifies `Knapsack` with certificates as long as the encoded instance. -/
-theorem isVerifier : IsVerifier encKnapsack Polynomial.X verifier Knapsack :=
+theorem isVerifier : ∀ a, a ∈ Knapsack ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encKnapsack a).length ∧ verifier (a, w) = true :=
   isVerifier_maskVerifier (fun x => by
     rw [Polynomial.eval_X]
     exact (length_le_length_encList _ _).trans

@@ -179,8 +179,10 @@ theorem witnessLength_le (a : TMSATInstance) : a.witnessLength ≤ (encTMSATInst
   enc_len [encTMSATInstance_apply, encTMSATInstanceFields]
 
 /-- `TMSAT.verifier` verifies `TMSAT` with certificates as long as the encoded instance. -/
-theorem isVerifier : IsVerifier encTMSATInstance Polynomial.X verifier TMSAT :=
-  IsVerifier.of_padding
+theorem isVerifier : ∀ a, a ∈ TMSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encTMSATInstance a).length ∧
+    verifier (a, w) = true :=
+  mem_iff_exists_certificate_of_padding
     (fun a w hw hV => by
       rw [verifier_eq_true_iff] at hV
       refine ⟨w.take a.witnessLength, List.length_take_of_le ?_, hV⟩

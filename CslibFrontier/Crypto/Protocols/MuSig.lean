@@ -63,12 +63,13 @@ additive-key rogue-key attack that motivates key aggregation.
   the effective nonce and partial/final signature values with post-commitment MuSig1
   (`musig2_finOne_eq_musig1`), and exact `PMF` uniformity of fixed-`b` effective nonces and
   prime-order aggregate nonces.
-* **Out of scope:** Computational EUF-CMA security (`DL` / `OMDL`), random-oracle / algebraic
-  group model forking reductions, Wagner's subexponential attack on two-round MuSig1 (`ν = 1`),
-  and word-level PPT encodings are not formalized here. Notably, `map_musig2EffNonce_uniform`
-  holds `b` fixed; in the interactive protocol `b = H_non pk_agg R_agg m` depends on `R_pub`,
-  which is handled at the ROM/OMDL security level rather than here. No theorem or
-  `CslibFrontierResults/` registration entries are claimed.
+* **Out of scope (#640, #5770, #5293):** Computational EUF-CMA security (`DL` / `OMDL`),
+  random-oracle / algebraic group model forking reductions, Wagner's subexponential attack on
+  two-round MuSig1 (`ν = 1`), and word-level PPT encodings are not formalized here (deliberate
+  algebraic/`PMF` model boundary). Notably, `map_musig2EffNonce_uniform` holds `b` fixed; in the
+  interactive protocol `b = H_non pk_agg R_agg m` depends on `R_pub`, which is handled at the
+  ROM/OMDL security level rather than here. No theorem or `CslibFrontierResults/` registration
+  entries are claimed.
 
 ## Main definitions
 
