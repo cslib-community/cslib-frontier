@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.LoopPrefix
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Explicit-stack iterative CSR depth-first search (`O(N + M)`)
@@ -140,43 +139,34 @@ vertices `new` finished during it. -/
 private def dfsFrameTime {N : ℕ} (adj : Fin N → List (Fin N)) (es new : List (Fin N)) : ℕ :=
   20 + 36 * es.length + 60 * new.length + 36 * outDegreeSum adj new
 
-private theorem visAt_insert {N : ℕ} {vis : Finset (Fin N)} {visAddr : ℕ} {mem : ℕ → ℕ}
-    (h : VisAt vis visAddr mem) (v : Fin N) :
-    VisAt (insert v vis) visAddr (Function.update mem (visAddr + v.val) 1) := by
-  intro w
-  by_cases hw : w = v
-  · subst hw; simp
-  · update_simp
-    simp [hw, h w]
+private theorem dfsStepBody_preserves :
+    ∀ r : Fin 28, (r.val < 19 ∨ r = compIdxReg ∨ r = oldFinReg) → dfsStepBody.Preserves r := by
+  intro r hr
+  have hval : r.val < 19 ∨ r.val = 21 ∨ r.val = 22 := by
+    rcases hr with h | rfl | rfl
+    · exact Or.inl h
+    · exact Or.inr (Or.inl rfl)
+    · exact Or.inr (Or.inr rfl)
+  have hne : 19 ≠ r.val ∧ 20 ≠ r.val ∧ 23 ≠ r.val ∧ 24 ≠ r.val ∧ 25 ≠ r.val ∧ 26 ≠ r.val ∧
+      27 ≠ r.val := by omega
+  simp [dfsStepBody, Code.Preserves, Op.dest, Op.bin, Fin.ext_iff, hne]
 
 private theorem dfsStepBody_pop {N w : ℕ} (adj : Fin N → List (Fin N))
     (offAddr edgeAddr visAddr finAddr stkAddr Mc : ℕ)
-    (hdisj1 : offAddr + N + 1 ≤ visAddr)
-    (hdisj2 : edgeAddr + Mc ≤ visAddr)
-    (hdisj3 : visAddr + N ≤ finAddr)
     (hdisj4 : finAddr + N ≤ stkAddr)
-    (hmc : csrOffset adj N ≤ Mc)
     (hfit : Fits w (stkAddr + 3 * N + Mc + 4))
     (u : Fin N) (idx d F₀ : ℕ) (vis : Finset (Fin N)) {x : Data 28}
     (hidx : idx = (adj u).length)
     (hcons : F₀ + d + 1 + (N - vis.card) ≤ N)
     (hregs : DfsRegs offAddr edgeAddr visAddr finAddr stkAddr x)
-    (hcsr : CSRAt adj offAddr edgeAddr x.mem)
-    (hvis : VisAt vis visAddr x.mem)
     (hp : x.regs pReg = d + 1)
     (hfc : x.regs finCnt = F₀)
     (hstk0 : x.mem (stkAddr + 3 * d) = u.val)
     (hstk1 : x.mem (stkAddr + 3 * d + 1) = csrOffset adj u.val + idx)
     (hstk2 : x.mem (stkAddr + 3 * d + 2) = csrOffset adj (u.val + 1)) :
     ∃ x₁, ExecWithin w dfsStepBody x x₁ 16 ∧
-      DfsRegs offAddr edgeAddr visAddr finAddr stkAddr x₁ ∧
-      CSRAt adj offAddr edgeAddr x₁.mem ∧
-      VisAt vis visAddr x₁.mem ∧
-      x₁.regs pReg = d ∧
-      x₁.regs finCnt = F₀ + 1 ∧
-      x₁.mem (finAddr + F₀) = u.val ∧
-      (∀ a, ¬ (a = finAddr + F₀) → x₁.mem a = x.mem a) ∧
-      (∀ r : Fin 28, (r.val < 19 ∨ r = compIdxReg ∨ r = oldFinReg) → x₁.regs r = x.regs r) := by
+      x₁.regs pReg = d ∧ x₁.regs finCnt = F₀ + 1 ∧ x₁.mem (finAddr + F₀) = u.val ∧
+      (∀ a, ¬ (a = finAddr + F₀) → x₁.mem a = x.mem a) := by
   have hoff_u := csrOffset_succ adj u.isLt
   simp only [Fin.eta] at hoff_u
   have hstk1' : x.mem (stkAddr + 3 * d + 1) = csrOffset adj (u.val + 1) := by omega
@@ -186,12 +176,7 @@ private theorem dfsStepBody_pop {N w : ℕ} (adj : Fin N → List (Fin N))
   wram_exec * [dfsStepBody,
     hregs.czero, hregs.cone, hregs.cthree, hregs.hoff, hregs.hedge, hregs.hvis,
     hregs.hfin, hregs.hstk, hp, hfc, hstk0, hstk1', hstk2']
-  refine ⟨dfsRegs_of_frame hregs fun r hr => by wram_simp, ?_, fun v => ?_, by wram_simp,
-    by wram_simp, by wram_simp, fun a ha => by wram_simp,
-    fun r hr => by rcases hr with hr | rfl | rfl <;> wram_simp⟩
-  · exact hcsr.of_eqOn (fun _ _ => by update_simp) (fun _ _ => by update_simp)
-  · have := v.isLt
-    wram_simp [hvis v]
+  exact ⟨by wram_simp, by wram_simp, by wram_simp, fun a ha => by wram_simp⟩
 
 private theorem CSRAt.successor {N offAddr edgeAddr : ℕ} {adj : Fin N → List (Fin N)}
     {mem : ℕ → ℕ} (hcsr : CSRAt adj offAddr edgeAddr mem) (u v : Fin N) (idx : ℕ)
@@ -226,16 +211,9 @@ private theorem dfsStepBody_skip {N w : ℕ} (adj : Fin N → List (Fin N))
     (hstk1 : x.mem (stkAddr + 3 * d + 1) = csrOffset adj u.val + idx)
     (hstk2 : x.mem (stkAddr + 3 * d + 2) = csrOffset adj (u.val + 1)) :
     ∃ x₁, ExecWithin w dfsStepBody x x₁ 24 ∧
-      DfsRegs offAddr edgeAddr visAddr finAddr stkAddr x₁ ∧
-      CSRAt adj offAddr edgeAddr x₁.mem ∧
-      VisAt vis visAddr x₁.mem ∧
-      x₁.regs pReg = d + 1 ∧
-      x₁.regs finCnt = F₀ ∧
-      x₁.mem (stkAddr + 3 * d) = u.val ∧
+      x₁.regs pReg = d + 1 ∧ x₁.regs finCnt = F₀ ∧
       x₁.mem (stkAddr + 3 * d + 1) = csrOffset adj u.val + (idx + 1) ∧
-      x₁.mem (stkAddr + 3 * d + 2) = csrOffset adj (u.val + 1) ∧
-      (∀ a, a ≠ stkAddr + 3 * d + 1 → x₁.mem a = x.mem a) ∧
-      (∀ r : Fin 28, (r.val < 19 ∨ r = compIdxReg ∨ r = oldFinReg) → x₁.regs r = x.regs r) := by
+      (∀ a, a ≠ stkAddr + 3 * d + 1 → x₁.mem a = x.mem a) := by
   obtain ⟨hj_lt_end, hj_lt_N, hedge_j⟩ := hcsr.successor u v idx hidx_lt hv_eq
   have hvis_v1 : x.mem (visAddr + v.val) = 1 := by simpa [hmem] using hvis v
   have hu_lt := u.isLt
@@ -245,12 +223,7 @@ private theorem dfsStepBody_skip {N w : ℕ} (adj : Fin N → List (Fin N))
   wram_exec * [dfsStepBody,
     hregs.czero, hregs.cone, hregs.cthree, hregs.hoff, hregs.hedge, hregs.hvis,
     hregs.hfin, hregs.hstk, hp, hfc, hstk0, hstk1, hstk2', hedge_j, hvis_v1, hj_lt_end]
-  refine ⟨dfsRegs_of_frame hregs fun r hr => by wram_simp, ?_, fun v => ?_, by wram_simp,
-    by wram_simp [hfc], by wram_simp [hstk0], by wram_simp; omega, by wram_simp [hstk2],
-    fun a ha => by wram_simp, fun r hr => by rcases hr with hr | rfl | rfl <;> wram_simp⟩
-  · exact hcsr.of_eqOn (fun _ _ => by update_simp) (fun _ _ => by update_simp)
-  · have := v.isLt
-    wram_simp [hvis v]
+  exact ⟨by wram_simp, by wram_simp [hfc], by wram_simp; omega, fun a ha => by wram_simp⟩
 
 private theorem dfsStepBody_push {N w : ℕ} (adj : Fin N → List (Fin N))
     (offAddr edgeAddr visAddr finAddr stkAddr Mc : ℕ)
@@ -274,11 +247,8 @@ private theorem dfsStepBody_push {N w : ℕ} (adj : Fin N → List (Fin N))
     (hstk1 : x.mem (stkAddr + 3 * d + 1) = csrOffset adj u.val + idx)
     (hstk2 : x.mem (stkAddr + 3 * d + 2) = csrOffset adj (u.val + 1)) :
     ∃ x₁, ExecWithin w dfsStepBody x x₁ 34 ∧
-      DfsRegs offAddr edgeAddr visAddr finAddr stkAddr x₁ ∧
-      CSRAt adj offAddr edgeAddr x₁.mem ∧
-      VisAt (insert v vis) visAddr x₁.mem ∧
-      x₁.regs pReg = (d + 1) + 1 ∧
-      x₁.regs finCnt = F₀ ∧
+      x₁.regs pReg = (d + 1) + 1 ∧ x₁.regs finCnt = F₀ ∧
+      x₁.mem (visAddr + v.val) = 1 ∧
       x₁.mem (stkAddr + 3 * d) = u.val ∧
       x₁.mem (stkAddr + 3 * d + 1) = csrOffset adj u.val + (idx + 1) ∧
       x₁.mem (stkAddr + 3 * d + 2) = csrOffset adj (u.val + 1) ∧
@@ -286,8 +256,7 @@ private theorem dfsStepBody_push {N w : ℕ} (adj : Fin N → List (Fin N))
       x₁.mem (stkAddr + 3 * (d + 1) + 1) = csrOffset adj v.val + 0 ∧
       x₁.mem (stkAddr + 3 * (d + 1) + 2) = csrOffset adj (v.val + 1) ∧
       (∀ a, ¬ (a = visAddr + v.val ∨
-          (stkAddr + 3 * d ≤ a ∧ a < stkAddr + 3 * N)) → x₁.mem a = x.mem a) ∧
-      (∀ r : Fin 28, (r.val < 19 ∨ r = compIdxReg ∨ r = oldFinReg) → x₁.regs r = x.regs r) := by
+          (stkAddr + 3 * d ≤ a ∧ a < stkAddr + 3 * N)) → x₁.mem a = x.mem a) := by
   obtain ⟨hj_lt_end, hj_lt_N, hedge_j⟩ := hcsr.successor u v idx hidx_lt hv_eq
   have hvis_v0 : x.mem (visAddr + v.val) = 0 := by simpa [hmem] using hvis v
   set vis₁ := insert v vis
@@ -303,15 +272,9 @@ private theorem dfsStepBody_push {N w : ℕ} (adj : Fin N → List (Fin N))
     hregs.czero, hregs.cone, hregs.cthree, hregs.hoff, hregs.hedge, hregs.hvis,
     hregs.hfin, hregs.hstk, hp, hfc, hstk0, hstk1, hstk2', hedge_j, hvis_v0, hj_lt_end,
     hoff_v0, hoff_v1]
-  refine ⟨dfsRegs_of_frame hregs fun r hr => by wram_simp, ?_, fun w_v => ?_, by wram_simp,
-    by wram_simp [hfc], by wram_simp [hstk0], by wram_simp; omega, by wram_simp [hstk2],
-    by wram_simp, by wram_simp, by wram_simp, fun a ha => by wram_simp,
-    fun r hr => by rcases hr with hr | rfl | rfl <;> wram_simp⟩
-  · exact hcsr.of_eqOn (fun _ _ => by update_simp) (fun _ _ => by update_simp)
-  · update_simp
-    refine visAt_insert (fun w' => ?_) v w_v
-    update_simp
-    exact hvis w'
+  exact ⟨by wram_simp, by wram_simp [hfc], by wram_simp, by wram_simp [hstk0],
+    by wram_simp; omega, by wram_simp [hstk2], by wram_simp, by wram_simp, by wram_simp,
+    fun a ha => by wram_simp⟩
 
 /-- The cells from `base` on hold the vertices of `L` in order. -/
 private def FinAt {N : ℕ} (L : List (Fin N)) (base : ℕ) (mem : ℕ → ℕ) : Prop :=
@@ -331,7 +294,7 @@ private theorem DfsRegs.active {offAddr edgeAddr visAddr finAddr stkAddr d : ℕ
     (Cond.lt cZero pReg).Holds x := by
   change x.regs cZero < x.regs pReg
   rw [h.czero, hp]
-  lia
+  omega
 
 private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
     (offAddr edgeAddr visAddr finAddr stkAddr Mc : ℕ)
@@ -375,19 +338,23 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
     | nil =>
       intro idx d F₀ vis x hidx _ _ hcons hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
       simp only [List.length_nil, Nat.add_zero] at hidx
-      obtain ⟨x₁, hx₁, hx₁_r, hx₁_csr, hx₁_vis, hx₁_p, hx₁_fc, hx₁_fin0, hx₁_out, hx₁_fr⟩ :=
+      obtain ⟨x₁, hx₁, hx₁_p, hx₁_fc, hx₁_fin0, hx₁_out⟩ :=
         dfsStepBody_pop adj offAddr edgeAddr visAddr finAddr stkAddr Mc
-          hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit u idx d F₀ vis hidx hcons
-          hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
-      refine ⟨x₁, (LoopPrefix.single (hregs.active hp) hx₁).mono ?_, hx₁_r, hx₁_csr,
-        hx₁_vis, hx₁_p, ?_, ?_, fun a ha => hx₁_out a ?_, hx₁_fr⟩
+          hdisj4 hfit u idx d F₀ vis hidx hcons
+          hregs hp hfc hstk0 hstk1 hstk2
+      have hx₁_fr := fun r hr => hx₁.regs_eq (dfsStepBody_preserves r hr)
+      refine ⟨x₁, (LoopPrefix.single (hregs.active hp) hx₁).mono ?_,
+        dfsRegs_of_frame hregs fun r hr => hx₁_fr r (Or.inl (by omega)),
+        hcsr.of_eqOn (fun _ _ => hx₁_out _ (by omega)) (fun _ _ => hx₁_out _ (by omega)),
+        fun v => (hx₁_out _ (by have := v.isLt; omega)).trans (hvis v),
+        hx₁_p, ?_, ?_, fun a ha => hx₁_out a ?_, hx₁_fr⟩
       · simp [dfsFrameTime, foldEmpty, outDegreeSum]
       · simpa [foldEmpty] using hx₁_fc
       · intro q hq
         obtain rfl : q = 0 := by simpa [foldEmpty] using hq
         simpa [foldEmpty] using hx₁_fin0
       · dsimp only [foldEmpty, List.length_nil] at ha
-        lia
+        omega
     | cons v es' ih_es =>
       intro idx d F₀ vis x hidx hes hk hcons hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
       simp only [List.length_cons] at hidx
@@ -402,30 +369,35 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
         have hvisit_v : visit adj k v ⟨vis, []⟩ = ⟨vis, []⟩ :=
           match k with | 0 => rfl | _ + 1 => visit_of_mem hmem
         simp only [foldEmpty_cons, hvisit_v, List.append_nil]
-        obtain ⟨x₁, hx₁, hx₁_r, hx₁_csr, hx₁_vis, hx₁_p, hx₁_fc, hx₁_s0, hx₁_s1, hx₁_s2, hx₁_out,
-          hx₁_fr⟩ :=
+        obtain ⟨x₁, hx₁, hx₁_p, hx₁_fc, hx₁_s1, hx₁_out⟩ :=
           dfsStepBody_skip adj offAddr edgeAddr visAddr finAddr stkAddr Mc
             hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit u v idx d F₀ vis (by omega) hv_eq hmem hcons
             hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
+        have hx₁_fr := fun r hr => hx₁.regs_eq (dfsStepBody_preserves r hr)
         obtain ⟨z, rest, hr, hc, hv, hp', hf, hfin, hmem, hreg⟩ :=
-          ih_es (idx + 1) d F₀ vis x₁ (by lia) hes' hk hcons hx₁_r hx₁_csr hx₁_vis hx₁_p
-            hx₁_fc hx₁_s0 hx₁_s1 hx₁_s2
+          ih_es (idx + 1) d F₀ vis x₁ (by omega) hes' hk hcons
+            (dfsRegs_of_frame hregs fun r hr => hx₁_fr r (Or.inl (by omega)))
+            (hcsr.of_eqOn (fun _ _ => hx₁_out _ (by omega)) (fun _ _ => hx₁_out _ (by omega)))
+            (fun w_v => (hx₁_out _ (by have := w_v.isLt; omega)).trans (hvis w_v))
+            hx₁_p hx₁_fc ((hx₁_out _ (by omega)).trans hstk0) hx₁_s1
+            ((hx₁_out _ (by omega)).trans hstk2)
         refine ⟨z, ((LoopPrefix.single (hregs.active hp) hx₁).trans rest).mono ?_,
-          hr, hc, hv, hp', hf, hfin, fun a ha => (hmem a ha).trans (hx₁_out a (by lia)),
+          hr, hc, hv, hp', hf, hfin, fun a ha => (hmem a ha).trans (hx₁_out a (by omega)),
           fun r h => (hreg r h).trans (hx₁_fr r h)⟩
         simp only [dfsFrameTime, List.length_cons]
-        lia
+        omega
       · -- Case 2: `v ∉ vis`
         have hcard_lt : vis.card < N := by simpa using Finset.card_lt_univ_of_notMem hmem
         obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
         set vis₁ := insert v vis
         have hcard_vis₁ : vis₁.card = vis.card + 1 := Finset.card_insert_of_notMem hmem
         have hcons_child : F₀ + (d + 1) + 1 + (N - vis₁.card) ≤ N := by omega
-        obtain ⟨x₁, hx₁, hx₁_r, hx₁_csr, hx₁_vis, hx₁_p, hx₁_fc, hx₁_d0, hx₁_d1,
-          hx₁_d2, hx₁_c0, hx₁_c1, hx₁_c2, hx₁_out, hx₁_fr⟩ :=
+        obtain ⟨x₁, hx₁, hx₁_p, hx₁_fc, hx₁_v1, hx₁_d0, hx₁_d1,
+          hx₁_d2, hx₁_c0, hx₁_c1, hx₁_c2, hx₁_out⟩ :=
           dfsStepBody_push adj offAddr edgeAddr visAddr finAddr stkAddr Mc
             hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit u v idx d F₀ vis (by omega) hv_eq hmem
             hcons_child hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
+        have hx₁_fr := fun r hr => hx₁.regs_eq (dfsStepBody_preserves r hr)
         dsimp only
         rw [foldEmpty_cons]
         set s_child := foldEmpty adj k' (adj v) vis₁
@@ -439,32 +411,40 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
           congrArg (fun s => s.finished.length) hs₁_eq
         obtain ⟨y₁, child, hr, hc, hv, depth, count, fin, outside, regs⟩ :=
           ih_k k' (Nat.lt_succ_self k') v (adj v) 0 (d + 1) F₀ vis₁ x₁ (Nat.zero_add _)
-            (by simp) (by omega) hcons_child hx₁_r hx₁_csr hx₁_vis hx₁_p hx₁_fc hx₁_c0 hx₁_c1 hx₁_c2
+            (by simp) (by omega) hcons_child
+            (dfsRegs_of_frame hregs fun r hr => hx₁_fr r (Or.inl (by omega)))
+            (hcsr.of_eqOn (fun _ _ => hx₁_out _ (by omega)) (fun _ _ => hx₁_out _ (by omega)))
+            (fun w_v => by
+              by_cases hwv : w_v = v
+              · subst hwv; simpa [vis₁] using hx₁_v1
+              · have := w_v.isLt; rw [hx₁_out _ (by omega), hvis w_v]; simp [vis₁, hwv])
+            hx₁_p hx₁_fc hx₁_c0 hx₁_c1 hx₁_c2
+        dsimp only [s_child] at hlen_s₁
         have hfin : FinAt s₁.finished.reverse (finAddr + F₀) y₁.mem := by
           rwa [hs₁_eq, List.reverse_cons]
         obtain ⟨y₂, siblings, hr', hc', hv', depth', count', fin', outside', regs'⟩ :=
-          ih_es (idx + 1) d (F₀ + s₁.finished.length) s₁.visited y₁ (by lia) hes'
-            (by omega) (by omega) hr hc (hs₁_eq ▸ hv) depth (by lia)
-            ((outside _ (by lia)).trans hx₁_d0) ((outside _ (by lia)).trans hx₁_d1)
-            ((outside _ (by lia)).trans hx₁_d2)
+          ih_es (idx + 1) d (F₀ + s₁.finished.length) s₁.visited y₁ (by omega) hes'
+            (by omega) (by omega) hr hc (hs₁_eq ▸ hv) depth (by rw [count, hlen_s₁, Nat.add_assoc])
+            ((outside _ (by omega)).trans hx₁_d0) ((outside _ (by omega)).trans hx₁_d1)
+            ((outside _ (by omega)).trans hx₁_d2)
         have run := (LoopPrefix.single (hregs.active hp) hx₁).trans (child.trans siblings)
         refine ⟨y₂, run.mono ?_,
           hr', hc', hv', depth', ?_, ?_, fun a ha => ?_,
           fun r h => (regs' r h).trans ((regs r h).trans (hx₁_fr r h))⟩
         · rw [hs₁_eq]
           simp only [dfsFrameTime, outDegreeSum, List.length_cons, List.length_append,
-            List.map_append, List.map_cons, List.sum_append, List.sum_cons]
-          lia
+            List.map_append, List.map_cons, List.sum_append, List.sum_cons, s_child]
+          omega
         · simp only [List.length_append]
-          lia
+          omega
         · rw [List.reverse_append, List.append_assoc]
           refine FinAt.append (fun q hq => (outside' _ ?_).trans (hfin q hq)) ?_
           · have := List.length_reverse (as := s₁.finished)
-            lia
+            omega
           · rwa [List.length_reverse, Nat.add_assoc]
         · simp only [List.length_append] at ha
           have hvlt := v.isLt
-          exact (outside' a (by lia)).trans ((outside a (by lia)).trans (hx₁_out a (by lia)))
+          exact (outside' a (by omega)).trans ((outside a (by omega)).trans (hx₁_out a (by omega)))
 
 private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N))
     (offAddr edgeAddr visAddr finAddr stkAddr Mc : ℕ)
@@ -544,10 +524,12 @@ private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Lis
       edgeAddr visAddr finAddr stkAddr Mc hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit k' r (adj r)
       0 0 F₀ vis₁ x₁ (by simp) (by simp) hk' hcons_root
       (dfsRegs_of_frame hregs fun reg hreg => by wram_simp [hx₁])
-      (hcsr.of_eqOn (fun _ _ => by update_simp [hx₁]) (fun _ _ => by update_simp [hx₁]))
+      (hcsr.of_eqOn (fun _ _ => by wram_simp [hx₁]) (fun _ _ => by wram_simp [hx₁]))
       (fun w_v => by
-        update_simp [hx₁]
-        exact visAt_insert hvis r w_v) (by wram_simp [hx₁])
+        by_cases hwr : w_v = r
+        · subst hwr; wram_simp [hx₁, vis₁]; simp
+        · have := w_v.isLt; wram_simp [hx₁, vis₁, hvis w_v]; simp [hwr])
+      (by wram_simp [hx₁])
       (by wram_simp [hx₁, hfc]) (by wram_simp [hx₁]) (by wram_simp [hx₁])
       (by wram_simp [hx₁])
     obtain ⟨t_loop, ht_loop, he_loop⟩ := run.finish (by
@@ -561,10 +543,10 @@ private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Lis
       omega
     · dsimp only [RootPost]
       rw [hs_eq]
-      refine ⟨hr, hc, hv, by rw [List.length_cons, hf]; lia,
+      refine ⟨hr, hc, hv, by rw [List.length_cons, hf]; omega,
         by simpa only [List.reverse_cons, FinAt] using hfin, fun a ha => ?_,
         fun reg h => (hreg reg h).trans (by rcases h with h | rfl | rfl <;> wram_simp [hx₁])⟩
       simp only [List.length_cons] at ha
-      exact (hm a (by lia)).trans (by wram_simp [hx₁])
+      exact (hm a (by omega)).trans (by wram_simp [hx₁])
 
 end Cslib.Algorithms.WordRAM.DFS
