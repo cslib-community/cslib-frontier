@@ -1436,7 +1436,6 @@ _PUB_NS_DECL_RE = re.compile(
 _GROWTH_POLY_RE = _tactic_pat("growth_poly")
 _MEM_FRAME_RE = _tactic_pat("mem_frame", "struct_frame", "wram_call")
 _REGS_FRAME_RE = _tactic_pat("regs_frame", "mem_frame", "struct_frame", "wram_call")
-_CP_STEP_RE = _tactic_pat("cp_step")
 # Pure-lemma modules (and CounterProgram rule modules) whose unattributed lemmas are probed
 # dynamically via `env.contains` by repo tactics without being named at the call site. Kept when
 # a probing tactic appears in the importer. Consistency against `Automation.lean`,
@@ -1446,12 +1445,6 @@ _DYNAMICALLY_PROBED_MODULES: dict[str, re.Pattern[str]] = {
     "CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts": _GROWTH_POLY_RE,
     "CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops": _tactic_pat(
         "growth_poly", "negligible"
-    ),
-    "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.AllBranches": (
-        _CP_STEP_RE
-    ),
-    "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Block": (
-        _CP_STEP_RE
     ),
 }
 # Exact lemma short names probed dynamically by repo tactics via `J ++ `<name>`` (`MemFrame.lean:829`,
