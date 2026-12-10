@@ -25,9 +25,12 @@ incidence still reads the same label of its original variable and factor.
 
 The canonical construction uses the executable enumerations `FinEnum.toList` and `List.Pi.enum`.
 Its total schedules have joint normalized potential no greater than the initial finite average.
-Factors with empty scopes receive the specified constant label. This is an executable finite
-algorithm and its mathematical correctness proof; rational bit-cost and native-machine bounds
-are separate obligations.
+Factors with empty scopes receive the specified constant label. This module provides the
+executable finite algorithm and its mathematical correctness proof; cleared-integer bit-length
+bounds and native multi-tape Turing machine time/workspace certificates live in
+`CslibFrontier.Computability.PolyTime.GreedySlotScore` and
+`CslibFrontier.Computability.PolyTime.GreedyLabelSchedule` (for Lemma 4.5) and in
+`CslibFrontier.Computability.PolyTime.PacketPacking` (for Lemma D.3).
 
 ## Main definitions
 

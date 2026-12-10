@@ -63,7 +63,12 @@ This module bridges the two layers without introducing a third intermediate inte
    induced `D.toCountingDesign` satisfies Proposition 3.4's Hermite jet recovery, restricted-slice
    measurement-fiber factorization, and exponential domain-examination bounds while preserving all
    Lemma 4.5–4.7 incidence, copy, denominator, and coefficient-norm bounds.
-   Formal bit-length and native runtime-cost bounds remain separate.
+   Executable Lemma 4.6 bit-length bounds and polynomial-time Lemma 4.7 builder certificates live
+   in `CslibFrontier.Computability.PolyTime.LinearAlgebra.ExchangeReplacement` and
+   `CslibFrontier.Computability.PolyTime.LinearAlgebra.ReplacementDesignBuilder`, and native
+   multi-tape Turing machine time/workspace bounds for the counting pipeline live in
+   `CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter` and
+   `CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint`.
 
 ## Main definitions
 

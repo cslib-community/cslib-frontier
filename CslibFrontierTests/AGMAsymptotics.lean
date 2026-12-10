@@ -14,8 +14,9 @@ import Mathlib.Analysis.Real.Pi.Bounds
 
 Checks for `CslibFrontier/Foundations/Analysis/SpecialFunctions/AGMIntegral.lean` and
 `AGMAsymptotics.lean`. Gauss's theorem with one AGM step brackets `agmIntegral 2 1 = π / agm 2 1`
-in `(2, 9 / 4)` (its value is about `2.157`). The limit `agm 1 y * log (4 / y) → π / 2` puts the
-product in `(3 / 2, 8 / 5)` for all small `y > 0`.
+in `(2, 9 / 4)` (its value is about `2.157`). The lower bound `Real.log_one_div_sub_log_two_le`
+is checked at the `y ≥ 1` boundary (`y = 1` and `y = 2`). The limit `agm 1 y * log (4 / y) → π / 2`
+puts the product in `(3 / 2, 8 / 5)` for all small `y > 0`.
 -/
 
 set_option linter.privateModule false
@@ -51,5 +52,13 @@ example : ∀ᶠ y : ℝ≥0 in 𝓝[>] 0,
     3 / 2 < (agm 1 y : ℝ) * Real.log (4 / y) ∧ (agm 1 y : ℝ) * Real.log (4 / y) < 8 / 5 :=
   tendsto_agm_one_mul_log.eventually (Ioo_mem_nhds (by linarith [pi_gt_three])
     (by linarith [pi_lt_d2]))
+
+/-- Boundary check for `Real.log_one_div_sub_log_two_le` at `y = 1`. -/
+example : Real.log (1 / ((1 : ℝ≥0) : ℝ)) - Real.log 2 ≤ π / (2 * agm 1 1) :=
+  Real.log_one_div_sub_log_two_le one_pos
+
+/-- Boundary check for `Real.log_one_div_sub_log_two_le` at `y = 2 > 1`. -/
+example : Real.log (1 / ((2 : ℝ≥0) : ℝ)) - Real.log 2 ≤ π / (2 * agm 1 2) :=
+  Real.log_one_div_sub_log_two_le two_pos
 
 end CslibFrontierTests.AGMAsymptotics
