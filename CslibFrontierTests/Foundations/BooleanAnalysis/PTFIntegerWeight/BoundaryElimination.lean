@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.BoundaryElimination
 import Mathlib.Tactic.NormNum
@@ -13,10 +13,12 @@ import Mathlib.Tactic.NormNum
 /-!
 # Concrete Boundary Elimination Client Tests
 
-Exercises `Cslib.BitString.exists_ptf_unitMargin_ge` and
-`Cslib.BitString.exists_ptf_all_n_unitMargin_ge` at `d = 2, t = 3` (`k = 8, n = 48`), verifying that
-the witness monomial `S` (`#S = 2`) attains real coefficient bound `2 ^ 126` under any unit-margin
-Fourier PTF and integer coefficient bound `2 ^ 127` under any integer-weight bit-basis PTF.
+Exercises `Cslib.BitString.exists_ptf_unitMargin_ge` at `d = 2, t = 3` (`k = 8, n = 48`) and the
+dummy-padded endpoint `Cslib.BitString.exists_ptf_all_n_unitMargin_ge` at the logarithmic rounding
+boundary `d = 2, n = 79` (`31` dummy coordinates, `(79 - 16) / 4 = 15`, `t = Nat.log 2 15 = 3`,
+`k = 8`, `48 ≤ 79`, `63 < 64`), verifying that the fixed witness monomial `S` (`#S = 2`) attains
+real unit-margin Fourier coefficient bound `2 ^ 126` and integer bit-basis coefficient bound
+`2 ^ 127`.
 -/
 
 namespace CslibFrontierTests.Foundations.BooleanAnalysis.PTFIntegerWeight.BoundaryElimination
@@ -49,30 +51,38 @@ example :
   · intro a θ hrep
     simpa only [hnum2] using hbit a θ hrep
 
-/-- Padding boundary at `d = 2, n = 48` (`24 * 2 ≤ 48`): `t = Nat.log 2 ((48 - 16) / 4) = 3`,
-`k = 8`, matching `exists_ptf_unitMargin_ge`. -/
+/-- Padding boundary at `d = 2, n = 79` (`31` dummy coordinates): `(79 - 16) / 4 = 15` rounds down
+to `t = Nat.log 2 15 = 3`, `k = 8`, exercising `48 ≤ 79` and the tight upper bound
+`79 - 16 = 63 < 64 = 4 * 2 * 8` alongside the transferred real and bit-basis coefficient bounds. -/
 example :
-    ∃ (f : (Fin 48 → Bool) → Bool) (S : Finset (Fin 48)),
+    ∃ (f : (Fin 79 → Bool) → Bool) (S : Finset (Fin 79)),
       IsPTF 2 f ∧
       #S = 2 ∧
-      (∀ q : (Fin 48 → Bool) → ℝ,
+      2 * 2 * 8 + 8 * 2 ≤ 79 ∧
+      79 - 8 * 2 < 4 * 2 * 8 ∧
+      (∀ q : (Fin 79 → Bool) → ℝ,
         IsUnitMarginPTF 2 f q →
         (2 : ℝ) ^ 126 ≤ |fourierCoeff q S|) ∧
-      (∀ (a : Finset (Fin 48) → ℤ) (θ : ℤ),
+      (∀ (a : Finset (Fin 79) → ℤ) (θ : ℤ),
         IsBitPTFRep 2 f a θ →
         (2 : ℝ) ^ 127 ≤ |(a S : ℝ)|) := by
-  obtain ⟨f, S, hptf, hS, -, -, -, hum, hbit⟩ :=
-    exists_ptf_all_n_unitMargin_ge (d := 2) (n := 48) (by decide) (by decide)
-  have ht : Nat.log 2 ((48 - 8 * 2) / (2 * 2)) = 3 := by decide
+  obtain ⟨f, S, hptf, hS, hle, hlt, -, hum, hbit⟩ :=
+    exists_ptf_all_n_unitMargin_ge (d := 2) (n := 79) (by decide) (by decide)
+  have ht : Nat.log 2 ((79 - 8 * 2) / (2 * 2)) = 3 := by decide
+  have hk : 2 ^ Nat.log 2 ((79 - 8 * 2) / (2 * 2)) = 8 := by
+    rw [ht]
+    norm_num
   have hnum1 :
-      (((2 ^ Nat.log 2 ((48 - 8 * 2) / (2 * 2)) / 4 : ℕ) : ℝ) ^
-          (2 * (2 ^ Nat.log 2 ((48 - 8 * 2) / (2 * 2))) ^ 2) / (2 : ℝ) ^ 2) = (2 : ℝ) ^ 126 := by
-    rw [ht]; norm_num
+      (((2 ^ Nat.log 2 ((79 - 8 * 2) / (2 * 2)) / 4 : ℕ) : ℝ) ^
+          (2 * (2 ^ Nat.log 2 ((79 - 8 * 2) / (2 * 2))) ^ 2) / (2 : ℝ) ^ 2) = (2 : ℝ) ^ 126 := by
+    rw [ht]
+    norm_num
   have hnum2 :
-      (((2 ^ Nat.log 2 ((48 - 8 * 2) / (2 * 2)) / 4 : ℕ) : ℝ) ^
-          (2 * (2 ^ Nat.log 2 ((48 - 8 * 2) / (2 * 2))) ^ 2) / 2) = (2 : ℝ) ^ 127 := by
-    rw [ht]; norm_num
-  refine ⟨f, S, hptf, hS, ?_, ?_⟩
+      (((2 ^ Nat.log 2 ((79 - 8 * 2) / (2 * 2)) / 4 : ℕ) : ℝ) ^
+          (2 * (2 ^ Nat.log 2 ((79 - 8 * 2) / (2 * 2))) ^ 2) / 2) = (2 : ℝ) ^ 127 := by
+    rw [ht]
+    norm_num
+  refine ⟨f, S, hptf, hS, hk ▸ hle, hk ▸ hlt, ?_, ?_⟩
   · intro q hq
     simpa only [hnum1] using hum q hq
   · intro a θ hrep

@@ -11834,7 +11834,6 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProject
 public import CslibFrontier.GameTheory.Strategic.PotentialCharacterization
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevOddErrors
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Residue
-public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.Veronese
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedOccurrence
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Basic
 public import CslibFrontier.Computability.Circuit.Fusion.RealCertificate

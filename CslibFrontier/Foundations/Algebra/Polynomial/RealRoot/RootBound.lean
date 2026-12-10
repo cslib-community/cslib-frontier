@@ -6,26 +6,23 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 
 module
 -- upstream: candidate (Mathlib, `Mathlib/Analysis/Polynomial/MahlerMeasure.lean`)
--- Hadamard's determinant inequality fits `Mathlib/LinearAlgebra/Matrix/Determinant/Basic.lean`.
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
 public import Mathlib.Analysis.Polynomial.MahlerMeasure
 public import Mathlib.FieldTheory.Separable
 public import Mathlib.LinearAlgebra.Vandermonde
 public import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Polynomial.CauchyBound
 
 /-!
 # Root Magnitude and Separation Bounds
 
-This module re-exports Hadamard's determinant inequality over `ℝ` and `ℂ` (`[RCLike K]`) from
-`CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard`, connects
-Cauchy's root magnitude bound to explicit rational coefficient bounds on `ℚ[X]`, relates
-polynomial discriminants to squared Vandermonde determinants, and establishes Mignotte-type
-root-separation lower bounds for squarefree integer and rational polynomials.
+This module connects Cauchy's root magnitude bound to explicit rational coefficient bounds on
+`ℚ[X]`, relates polynomial discriminants to squared Vandermonde determinants, and establishes
+Mignotte-type root-separation lower bounds for squarefree integer and rational polynomials.
 
 ## Main definitions
 
@@ -33,8 +30,6 @@ root-separation lower bounds for squarefree integer and rational polynomials.
 
 ## Main results
 
-* `Matrix.hadamard_det_sq_le`: re-exported from
-  `CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard`.
 * `Polynomial.norm_lt_cauchyBound_of_forall_coeff_le` and
   `Polynomial.abs_lt_cauchyBound_of_forall_coeff_le`: rational Cauchy root-magnitude bounds for
   complex and real roots of `p : ℚ[X]`.
@@ -46,8 +41,8 @@ root-separation lower bounds for squarefree integer and rational polynomials.
 
 ## References
 
-* [Mahler1964], pp. 257–262 (Hadamard's determinant inequality and root-separation lower bound via
-  discriminant and Mahler's measure; internal lemma/theorem numbers unverified).
+* [Mahler1964], pp. 257–262 (root-separation lower bound via discriminant, Hadamard's determinant
+  inequality, and Mahler's measure; internal lemma/theorem numbers unverified).
 * [Mignotte1982], pp. 259–263 (coefficient `ℓ²` root-separation specialization via Landau's
   inequality; internal theorem number unverified).
 * [BasuPollackRoy2006] (locator unverified; `Polynomial.mignotte_sep_sqNorm_rat` packages the

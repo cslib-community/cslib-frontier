@@ -29,8 +29,6 @@ indexed by an arbitrary finite type.
 * `Matrix.hadamard_det_sq_le`: `‖A.det‖ ^ 2 ≤ ∏ i, ∑ j, ‖A i j‖ ^ 2` for `A` over `[RCLike K]`.
 * `Matrix.det_sq_le_card_pow_mul_of_abs_le`: `A.det ^ 2 ≤ (card ι) ^ (card ι) * C ^ (2 * card ι)`
   when `|A i j| ≤ C` for `0 ≤ C`.
-* `Matrix.det_sq_le_card_pow_card_of_abs_le_one`: the `C = 1` specialization
-  `A.det ^ 2 ≤ (card ι) ^ (card ι)`.
 -/
 
 public section
@@ -88,12 +86,5 @@ theorem det_sq_le_card_pow_mul_of_abs_le {ι : Type*} [Fintype ι] [DecidableEq 
               simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     _ = (n : ℝ) ^ n * C ^ (2 * n) := by
         rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin, mul_pow, ← pow_mul]
-
-/-- Entrywise `±1` Hadamard determinant bound over `ℝ`: if `|A i j| ≤ 1`, then
-`A.det ^ 2 ≤ (Fintype.card ι : ℝ) ^ Fintype.card ι`. -/
-theorem det_sq_le_card_pow_card_of_abs_le_one {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (A : Matrix ι ι ℝ) (hA : ∀ i j, |A i j| ≤ 1) :
-    A.det ^ 2 ≤ (Fintype.card ι : ℝ) ^ Fintype.card ι := by
-  simpa only [one_pow, mul_one] using det_sq_le_card_pow_mul_of_abs_le A zero_le_one hA
 
 end Matrix
