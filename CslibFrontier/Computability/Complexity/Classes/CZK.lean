@@ -36,11 +36,27 @@ without a chosen instance carry the same fixed output in both experiments. Quant
 such choices bounds the distinguishing gap uniformly over the yes-instances of each length, also
 for promise problems with no yes-instance at some lengths.
 
-This is the auxiliary-input presentation of [Vadhan2006, Definitions 2.12 and 2.18 (locator not
-verified)], with the source's nonuniform distinguishers stated as the library's uniform strict PPT
-tests reading polynomially bounded advice (`Cslib.Crypto.NonuniformlyIndistinguishable`), and with
-completeness `2 / 3` and soundness error `1 / 3` against unbounded provers as for
-`Cslib.Complexity.IP`.
+This module formalizes the library's stronger auxiliary-input computational zero-knowledge
+requirement in the strict oracle-PPT model with polynomial advice, relative to
+[Vadhan2006, Definition 2.12 (p. 1171), Definition 2.16, and Definition 2.18 with footnote 9
+(p. 1173)]. Three model differences from [Vadhan2006] are explicit:
+
+* **Simulator order and auxiliary-word length:** `HasSimulation` is the library's stronger
+  simulation requirement: it chooses a single strict PPT simulator `S` per verifier `V` uniformly
+  across all polynomial auxiliary-length bounds `p` (`∃ S, ∀ p`) and covers auxiliary words of
+  length `z.length ≤ p.eval n`. By contrast, [Vadhan2006, Definition 2.18 and footnote 9, p. 1173]
+  selects the simulator after both the verifier and the polynomial `p`, and quantifies over
+  auxiliary words of exact length `p(n)`.
+* **Nonuniform comparison:** the computational indistinguishability comparison of
+  [Vadhan2006, Definition 2.12, p. 1171] is modeled in strict oracle-PPT with polynomial advice
+  via `Cslib.Crypto.NonuniformlyIndistinguishable` (uniform strict PPT distinguishers reading
+  polynomially bounded advice).
+* **Interactive-proof model:** `PromiseCZK` uses a strict oracle-PPT verifier (`IsOraclePPTOn`,
+  whose strict clock bounds the verifier's own computation) with completeness `2 / 3` and
+  soundness error `1 / 3` against unbounded provers as for `Cslib.Complexity.IP`. By contrast,
+  [Vadhan2006, Definition 2.16] separately requires a polynomial transcript bound enforced by both
+  honest parties against arbitrary counterparts; equivalence to that transcript-based model is not
+  formalized here.
 
 The zero-knowledge predicates of `CslibFrontier.Crypto.Computational.ZeroKnowledge` concern an
 efficient prover that reads a witness of a polynomial-time relation at a security parameter given
@@ -94,14 +110,17 @@ with `P` (`Cslib.Crypto.zkRealView`), over every polynomial bound `p` on the aux
 (`z.length ≤ p.eval n`) and every selection of instances in `yes`. The simulator is chosen after
 `V` and before the polynomial bound `p`, the instances, the auxiliary words, and the distinguisher.
 
-This follows the auxiliary-input zero-knowledge condition of [Vadhan2006, Definition 2.18 (locator
-not verified)] with the computational indistinguishability of [Vadhan2006, Definition 2.12 (locator
-not verified)] (matching standard auxiliary-input ZK with a single simulator `∃ S` before `∀ p` and
-`z.length ≤ p.eval n`). The source bounds the gap of each nonuniform distinguisher, which also reads
-the instance and the auxiliary word, by one negligible function of the instance length over all
-yes-instances. Here each `select` chooses at most one instance and auxiliary word per length, and
-the test reads polynomially bounded advice, which can hold that choice; ranging over all `select`
-gives the source's uniform bound. -/
+This is the library's stronger simulation requirement in strict oracle-PPT with polynomial advice,
+compared against [Vadhan2006, Definition 2.18 and footnote 9, p. 1173] and the nonuniform
+indistinguishability comparison of [Vadhan2006, Definition 2.12, p. 1171]: whereas
+[Vadhan2006, Definition 2.18 and footnote 9, p. 1173] selects the simulator after both the
+verifier and the polynomial `p` and uses auxiliary words of exact length `p(n)`, `HasSimulation`
+requires a single strict PPT simulator `S` per verifier `V` across all polynomials `p` and covers
+all auxiliary words with `z.length ≤ p.eval n`. The source bounds the gap of each nonuniform
+distinguisher, which also reads the instance and the auxiliary word, by one negligible function of
+the instance length over all yes-instances. Here each `select` chooses at most one instance and
+auxiliary word per length, and the test reads polynomially bounded advice, which can hold that
+choice; ranging over all `select` gives the source's uniform bound. -/
 @[expose] def HasSimulation {α : Type} (enc : α ↪ List Bool) (yes : Set α)
     (P : α → Prover Unit) : Prop :=
   ∀ V : α × List Bool → WordOracleComp Unit (List Bool),

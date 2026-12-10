@@ -9993,6 +9993,14 @@ Alasdair Urquhart.
 *Discrete Applied Mathematics* 96–97:177–193, 1999 (bibliography key `Urquhart1999`). https://doi.org/10.1016/S0166-218X(99)00039-6 . Section 2 and Section 3 Theorem 3.2 (pp. 178–180) present the global variable-permutation symmetry rule and credit Krishnamurthy (`Krishnamurthy1985`) with the polynomial-size pigeonhole refutation, counting inferences on the bipartite perfect-matching CNF.
 Cited in [SymRes.lean](../CslibFrontier/Logics/Propositional/Resolution/SymRes.lean) for global symmetry-rule Resolution (`SymRes`) and polynomial-size pigeonhole refutations.
 
+<a id="vadhan2006"></a>
+## vadhan2006
+
+Salil P. Vadhan.
+"An Unconditional Study of Computational Zero Knowledge."
+*SIAM Journal on Computing* 36(4), 1160–1214, 2006 (bibliography key `Vadhan2006`). https://doi.org/10.1137/S0097539705447207 ; author-hosted published PDF: https://scholar.harvard.edu/sites/scholar.harvard.edu/files/salil/files/sicomp2006.pdf . Locators verified against the author-hosted published PDF in independent PR #13619 review (`#pullrequestreview-6279166528`, 2026-12-10; author-side direct fetch returned HTTP 403): Definition 2.12 (printed p. 1171 / PDF p. 12, computational indistinguishability of ensembles), Definition 2.16 (interactive proofs with a separate polynomial transcript bound enforced by both honest parties against arbitrary counterparts), and Definition 2.18 with footnote 9 (printed p. 1173 / PDF p. 14, auxiliary-input computational zero knowledge selecting the simulator after both the verifier and the polynomial, with exact auxiliary-word length).
+Cited in [CZK.lean](../CslibFrontier/Computability/Complexity/Classes/CZK.lean), which formalizes the library's stronger single-simulator (`∃ S, ∀ p`, `z.length ≤ p.eval n`) requirement in strict oracle-PPT with polynomial advice.
+
 <a id="vadhan2012"></a>
 ## vadhan2012
 
