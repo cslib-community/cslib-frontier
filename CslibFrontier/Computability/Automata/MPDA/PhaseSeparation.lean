@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Automata.MPDA.SeparationAutomaton
 import CslibFrontier.Foundations.Data.List.Extract
 import CslibFrontier.Foundations.Data.List.Flatten
-import Mathlib.Algebra.Order.BigOperators.Group.List
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-! # Hole-bounded and phase-bounded languages are incomparable
 
@@ -191,16 +191,14 @@ variable {w : List (Letter × Op 2 Γ)} {n : ℕ}
 private theorem net_of_ab {u : List (Letter × Op 2 Γ)} (hk : ∀ μ ∈ u, μ.2.kind = kind μ.1)
     (hab : ∀ μ ∈ u, μ.1 = .a ∨ μ.1 = .b) :
     (∀ i, 0 ≤ net i u) ∧ ((∃ μ ∈ u, μ.1 = .b) → 1 ≤ net 1 u) := by
-  have hterm : ∀ i, ∀ x ∈ (u.map Prod.fst).map fun l => (kind l).net i, 0 ≤ x := by
-    intro i x hx
-    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
+  have hterm : ∀ i, ∀ l ∈ u.map Prod.fst, 0 ≤ (kind l).net i := by
+    intro i l hl
     obtain ⟨μ, hμ, rfl⟩ := List.mem_map.mp hl
     rcases hab μ hμ with h | h <;> rw [h] <;> simp only [kind, OpKind.net] <;> split_ifs <;>
       simp
-  refine ⟨fun i => net_eq_of_kind hk i ▸ List.sum_nonneg (hterm i), fun ⟨μ, hμ, hb⟩ => ?_⟩
+  refine ⟨fun i => net_eq_of_kind hk i ▸ List.sum_map_nonneg (hterm i), fun ⟨μ, hμ, hb⟩ => ?_⟩
   rw [net_eq_of_kind hk]
-  refine le_trans ?_ (List.single_le_sum (hterm 1) _ (List.mem_map.mpr
-    ⟨μ.1, List.mem_map_of_mem hμ, rfl⟩))
+  refine le_trans ?_ (List.single_le_sum_map (hterm 1) (List.mem_map_of_mem hμ))
   rw [hb]
   simp [kind, OpKind.net]
 

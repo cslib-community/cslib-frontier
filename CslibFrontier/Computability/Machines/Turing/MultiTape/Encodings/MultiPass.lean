@@ -12,6 +12,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
+-- `import all` reads the private tidy adapters `Internal.delimitOutput` and
+-- `Internal.undelimitInput`, which public statements may not mention (#862).
+import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FramedCallback
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.SelectTapes
 import CslibFrontier.Foundations.Data.Fin.Embedding
 import Mathlib.Tactic.Ring
@@ -56,36 +59,6 @@ and then applies `passEnd`. -/
 /-- The continuation flag has a direct linear certificate and constant output length. -/
 public theorem linear_flagWord : ComputableInDegree flagWord encBool encBits 1 0 :=
   ComputableInDegree.of_finite flagWord
-
-/-- Frame the output of a tidily computable function with linear overhead in the output length. -/
-private theorem tidy_delimit_out {α σ : Type*} {f : α → σ}
-    {encX : α ↪ List Bool} {encS : σ ↪ List Bool} {t s : α → ℕ}
-    (h : ComputableTidilyInTimeAndSpace f encX encS t s) :
-    ∃ c, ComputableTidilyInTimeAndSpace f encX (encDelimited encS)
-      (fun a => t a + c * ((encS (f a)).length + 1))
-      (fun a => s a + c * ((encS (f a)).length + 1)) := by
-  obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
-    ComputableInDegree.of_delimit (f := id) (encIn := encS)
-      (encMid := encDelimited encS) fun _ => rfl
-  obtain ⟨c, hc⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr h
-  refine ⟨cfr + c, hc.mono (fun a => ?_) (fun a => ?_)⟩ <;>
-    simp only [Nat.add_mul, Nat.add_assoc, le_rfl]
-
-/-- Accept a framed input for a tidily computable function with linear overhead in its unframed
-length. -/
-private theorem tidy_undelimit_in {σ β : Type*} {f : σ → β}
-    {encS : σ ↪ List Bool} {encY : β ↪ List Bool} {t s : σ → ℕ}
-    (h : ComputableTidilyInTimeAndSpace f encS encY t s) :
-    ∃ c, ComputableTidilyInTimeAndSpace f (encDelimited encS) encY
-      (fun a => t a + c * ((encS a).length + 1))
-      (fun a => s a + c * ((encS a).length + 1)) := by
-  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <|
-    ComputableInDegree.of_undelimit (f := id) (encIn := encDelimited encS)
-      (encMid := encS) fun s => by simp
-  obtain ⟨c, hc⟩ := h.comp_linear huf
-  refine ⟨2 * cuf + c, hc.mono (fun a => le_of_eq ?_) (fun a => le_of_eq ?_)⟩ <;>
-  · simp only [id_eq, encDelimited_apply, length_delimit]
-    ring
 
 section
 
@@ -160,13 +133,13 @@ private theorem multiPassFold_normalized :
       (fun x => c * (sI x + sF (passState (init x) next passEnd (elems x) (passes x + 1)) +
         sMax x + lMax x + 1)) := by
   -- adapt the callbacks to framed states and unpack their realizing machines
-  obtain ⟨cI, kI, SI, _, tmI, htmI⟩ := tidy_delimit_out hinitClean
-  obtain ⟨cN, kN, SN, _, tmN, htmN⟩ := tidy_delimit_out hnextClean
-  obtain ⟨cF, kF, SF, _, tmF, htmF⟩ := tidy_undelimit_in hfinishClean
-  obtain ⟨cPE, kPE, SPE, _, tmPE, htmPE⟩ := tidy_undelimit_in hpassEmitClean
-  obtain ⟨cPN₁, hPN₁⟩ := tidy_undelimit_in hpassEndClean
-  obtain ⟨cPN₂, kPN, SPN, _, tmPN, htmPN⟩ := tidy_delimit_out hPN₁
-  obtain ⟨cC₁, hC₁⟩ := tidy_undelimit_in hcontClean
+  obtain ⟨cI, kI, SI, _, tmI, htmI⟩ := Internal.delimitOutput hinitClean
+  obtain ⟨cN, kN, SN, _, tmN, htmN⟩ := Internal.delimitOutput hnextClean
+  obtain ⟨cF, kF, SF, _, tmF, htmF⟩ := Internal.undelimitInput hfinishClean
+  obtain ⟨cPE, kPE, SPE, _, tmPE, htmPE⟩ := Internal.undelimitInput hpassEmitClean
+  obtain ⟨cPN₁, hPN₁⟩ := Internal.undelimitInput hpassEndClean
+  obtain ⟨cPN₂, kPN, SPN, _, tmPN, htmPN⟩ := Internal.delimitOutput hPN₁
+  obtain ⟨cC₁, hC₁⟩ := Internal.undelimitInput hcontClean
   obtain ⟨cfl, hfl⟩ := Internal.NormalForm.linear linear_flagWord
   obtain ⟨cC₂, kC, SC, _, tmC, htmC⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfl hC₁
   obtain ⟨kE, SE, _, tmE, htmE⟩ := hemitClean

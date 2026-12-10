@@ -43,9 +43,9 @@ section Rings
 
 /-- Two fields of the same characteristic have homomorphisms to a common nonzero ring, namely their
 tensor product over the prime field. -/
-theorem exists_common_ring.{w} (F : Type w) (KK : Type) [Field F] [Field KK] (p : ℕ)
+theorem exists_common_ring.{w, v} (F : Type w) (KK : Type v) [Field F] [Field KK] (p : ℕ)
     [CharP F p] [CharP KK p] :
-    ∃ (T : Type w) (_ : CommRing T) (_ : Nontrivial T),
+    ∃ (T : Type (max w v)) (_ : CommRing T) (_ : Nontrivial T),
         Nonempty (F →+* T) ∧ Nonempty (KK →+* T) := by
   rcases CharP.char_is_prime_or_zero F p with hp | rfl
   · have : Fact p.Prime := ⟨hp⟩

@@ -12,9 +12,10 @@ public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 public import Mathlib.Algebra.Polynomial.Bivariate
 public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.LinearAlgebra.Matrix.ToLin
 
@@ -38,15 +39,17 @@ agrees with `w`; when there are more than `D` of them it is zero, so `Y - P(X)` 
 over `F[X]`.
 
 More generally, for any finite system of homogeneous linear constraints `entry : κ → ℕ × ℕ → F` on
-the monomials of `(1, d)`-weighted degree at most `D`, this module computes an explicit solution of
-least `Y`-degree by Gaussian elimination (`Cslib.LinearAlgebra.kernelVec`): for `j = 0, 1, …, D / d`
-it finds a kernel vector of the constraint matrix restricted to the monomials of `Y`-degree at most
-`j` (`Cslib.Code.Sudan.minDegKernelVecUpTo`) and selects the first nonzero one
-(`Cslib.Code.Sudan.minDegPoly`), returning `0` if every kernel vector vanishes. When `d ≥ 1` and a
-nonzero bounded-weighted-degree solution exists, `minDegPoly` is a nonzero solution
+the monomials of `(1, d)`-weighted degree at most `D`, this module gives a `noncomputable`
+mathematical specification of a least-`Y`-degree solution via `Cslib.LinearAlgebra.kernelVec`
+(noncomputable due to `Fintype.equivFin`, `Finset.equivFin`, and Mathlib's `Polynomial`
+representation; executable interpolation and running-time bounds are open in #13700): for
+`j = 0, 1, …, D / d` it forms a kernel vector of the constraint matrix restricted to the monomials
+of `Y`-degree at most `j` (`Cslib.Code.Sudan.minDegKernelVecUpTo`) and selects the first nonzero
+one (`Cslib.Code.Sudan.minDegPoly`), returning `0` if every kernel vector vanishes. When `d ≥ 1`
+and a nonzero bounded-weighted-degree solution exists, `minDegPoly` is a nonzero solution
 (`Cslib.Code.Sudan.minDegPoly_spec`) of minimum `Y`-degree
-(`Cslib.Code.Sudan.natDegree_minDegPoly_le`). Specializing to point evaluations yields Sudan's
-explicit least-`Y`-degree interpolant (`Cslib.Code.Sudan.interpolant`,
+(`Cslib.Code.Sudan.natDegree_minDegPoly_le`). Specializing to point evaluations yields a
+`noncomputable` least-`Y`-degree Sudan interpolant specification (`Cslib.Code.Sudan.interpolant`,
 `Cslib.Code.Sudan.isInterpolant_interpolant`, `Cslib.Code.Sudan.natDegree_interpolant_le`);
 `CslibFrontier.Foundations.Data.Code.GuruswamiSudan` instantiates the same machinery for
 multiplicity-`m` shifted-coefficient constraints.
@@ -71,12 +74,14 @@ from a single known value by Newton iteration (`Cslib.Code.henselValue_eq`).
 * `Cslib.Code.Sudan.coeffsOf`: the coefficients on a set of monomials given by a vector indexed by
   its enumeration.
 * `Cslib.Code.Sudan.monomialMatrix`, `Cslib.Code.Sudan.minDegKernelVecUpTo`,
-  `Cslib.Code.Sudan.minDegCoeffs`, `Cslib.Code.Sudan.minDegPoly`: generic linear-constraint
-  elimination selecting a bounded-weighted-degree bivariate solution of least `Y`-degree.
+  `Cslib.Code.Sudan.minDegCoeffs`, `Cslib.Code.Sudan.minDegPoly`: `noncomputable` mathematical
+  specification selecting a bounded-weighted-degree bivariate solution of least `Y`-degree via
+  `Cslib.LinearAlgebra.kernelVec` (executable interpolation and running-time bounds are open in
+  #13700).
 * `Cslib.Code.Sudan.IsInterpolant`: the bivariate interpolants of a received word.
 * `Cslib.Code.Sudan.interpMatrix`, `Cslib.Code.Sudan.kernelVecUpTo`,
-  `Cslib.Code.Sudan.interpolantCoeffs`, `Cslib.Code.Sudan.interpolant`: Sudan's interpolation
-  matrix and least-`Y`-degree interpolant by elimination.
+  `Cslib.Code.Sudan.interpolantCoeffs`, `Cslib.Code.Sudan.interpolant`: `noncomputable`
+  specification of Sudan's interpolation matrix and least-`Y`-degree interpolant via `minDegPoly`.
 
 ## Main results
 
@@ -88,7 +93,7 @@ from a single known value by Newton iteration (`Cslib.Code.henselValue_eq`).
 * `Cslib.Code.Sudan.exists_weightedDegreeLE_eq_zero`, `Cslib.Code.Sudan.minDegPoly_spec`,
   `Cslib.Code.Sudan.natDegree_minDegPoly_le`,
   `Cslib.Code.Sudan.minDegPoly_eq_zero_of_forall_eq_zero`: existence, correctness, least `Y`-degree,
-  and zero handling for generic linear-constraint elimination.
+  and zero handling for the `noncomputable` generic linear-constraint interpolant specification.
 * `Polynomial.Bivariate.exists_ne_zero_evalEval_eq_zero_of_card_lt`: a nonzero bivariate
   polynomial under two separate degree cutoffs vanishing on a given finite set of points.
 * `Cslib.Code.Sudan.exists_isInterpolant`: interpolants exist when there are more than `n`
@@ -97,7 +102,7 @@ from a single known value by Newton iteration (`Cslib.Code.henselValue_eq`).
   `Cslib.Code.Sudan.IsInterpolant.mem_roots`: root containment, the polynomials with large agreement
   are roots of every interpolant.
 * `Cslib.Code.Sudan.weightedDegreeLE_interpolant`, `Cslib.Code.Sudan.isInterpolant_interpolant`:
-  the elimination interpolant has bounded weighted degree and is an interpolant.
+  the `noncomputable` interpolant specification has bounded weighted degree and is an interpolant.
 * `Cslib.Code.Sudan.natDegree_interpolant_le`: it has least `Y`-degree.
 * `Cslib.Code.Sudan.add_mul_add_one_le_of_mul`: division by `Y - P` lowers the weighted degree
   by `d`.
@@ -216,12 +221,8 @@ theorem WeightedDegreeLE.natDegree_eval_le {d E : ℕ} {S : F[X][Y]} {P : F[X]}
   rcases eq_or_ne (S.coeff b) 0 with h0 | h0
   · simp [h0]
   have := hS _ b (leadingCoeff_ne_zero.2 h0)
-  calc (S.coeff b * P ^ b).natDegree ≤ (S.coeff b).natDegree + b * P.natDegree :=
-        Polynomial.natDegree_mul_le.trans (Nat.add_le_add_left natDegree_pow_le _)
-    _ ≤ (S.coeff b).natDegree + d * b := by
-        rw [mul_comm d]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_left b hP) _
-    _ ≤ E := this
+  nat_degree
+  nlinarith
 
 /-! ### Bivariate polynomials from coefficients -/
 
@@ -321,11 +322,8 @@ private theorem exists_bivariateOf_eq_zero (M : Finset (ℕ × ℕ))
     ∃ c : ℕ × ℕ → F, bivariateOf M c ≠ 0 ∧ ∀ k, ∑ m ∈ M, c m * entry k m = 0 := by
   classical
   let A : Matrix κ M F := Matrix.of fun k col => entry k (col : ℕ × ℕ)
-  have hker : LinearMap.ker A.mulVecLin ≠ ⊥ :=
-    LinearMap.ker_ne_bot_of_finrank_lt (by
-      rwa [Module.finrank_fintype_fun_eq_card, Module.finrank_fintype_fun_eq_card,
-        Fintype.card_coe])
-  obtain ⟨c, hc, hc0⟩ := (Submodule.ne_bot_iff _).1 hker
+  obtain ⟨c, hc0, hc⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt A.mulVecLin
+    (by rwa [Fintype.card_coe])
   obtain ⟨col₀, hcol₀⟩ := Function.ne_iff.1 hc0
   let c' : ℕ × ℕ → F := fun m' => if h : m' ∈ M then c ⟨m', h⟩ else 0
   refine ⟨c', fun h => hcol₀ ?_, fun k => ?_⟩
@@ -333,7 +331,7 @@ private theorem exists_bivariateOf_eq_zero (M : Finset (ℕ × ℕ))
     rw [h] at this
     simpa [c', col₀.property] using this.symm
   · rw [← sum_attach]
-    have hrow := congrFun (LinearMap.mem_ker.1 hc) k
+    have hrow := congrFun hc k
     simpa [A, c', Matrix.mulVec, dotProduct, mul_comm] using hrow
 
 /-- **Existence of a nonzero bounded-weighted-degree solution.** Whenever `|κ| < #(monomials d D)`
@@ -390,9 +388,12 @@ noncomputable abbrev minDegCoeffs (entry : κ → ℕ × ℕ → F) (d D : ℕ) 
         if minDegKernelVecUpTo entry d D j = 0 then (0 : F) else 1) j •
       coeffsOf (monomialsUpTo d D j) (minDegKernelVecUpTo entry d D j)
 
-/-- **Least-`Y`-degree elimination polynomial** for a linear constraint family `entry` on
-`monomials d D`: reconstructs the bivariate polynomial from the first nonzero kernel vector among
-`Y`-degree bounds `j = 0, 1, …, D / d`, and returns `0` if every kernel vector vanishes. -/
+/-- **`noncomputable` least-`Y`-degree interpolant specification** for a linear constraint family
+`entry` on `monomials d D`: specifies the bivariate polynomial from the first nonzero kernel
+vector (`Cslib.LinearAlgebra.kernelVec`) among `Y`-degree bounds `j = 0, 1, …, D / d`, and `0` if
+every kernel vector vanishes. This is a `noncomputable` mathematical specification (using
+`Fintype.equivFin`, `Finset.equivFin`, and `bivariateOf`); executable interpolation and
+running-time bounds are open in #13700. -/
 noncomputable def minDegPoly (entry : κ → ℕ × ℕ → F) (d D : ℕ) : F[X][Y] :=
   bivariateOf (monomials d D) (minDegCoeffs entry d D)
 
@@ -611,9 +612,8 @@ theorem IsInterpolant.eval_eq_zero (hα : Function.Injective α) (hQ : IsInterpo
   let agree : Finset ι := {i | P.eval (α i) = w i}
   refine eq_zero_of_degree_lt_of_eval_finset_eq_zero (agree.image α) ?_ fun x hx => ?_
   · rw [card_image_of_injective _ hα]
-    exact (degree_le_natDegree.trans
-      (Nat.cast_le.2 (hQ.weightedDegree_le.natDegree_eval_le hP))).trans_lt
-      (by exact_mod_cast hagree)
+    have _ := hQ.weightedDegree_le.natDegree_eval_le hP
+    nat_degree
   · obtain ⟨i, hi, rfl⟩ := mem_image.1 hx
     rw [eval_eval_eq_evalEval, (mem_filter.1 hi).2, hQ.evalEval_eq_zero]
 
@@ -657,18 +657,20 @@ noncomputable def kernelVecUpTo (α w : ι → F) (d D j : ℕ) : Fin #(monomial
 noncomputable def interpolantCoeffs (α w : ι → F) (d D : ℕ) : ℕ × ℕ → F :=
   minDegCoeffs (fun i ab => α i ^ ab.1 * w i ^ ab.2) d D
 
-/-- **An interpolant of least `Y`-degree**, computed by elimination. -/
+/-- **`noncomputable` least-`Y`-degree Sudan interpolant specification**, defined via `minDegPoly`
+(executable interpolation and running-time bounds are open in #13700). -/
 noncomputable def interpolant (α w : ι → F) (d D : ℕ) : F[X][Y] :=
   minDegPoly (fun i ab => α i ^ ab.1 * w i ^ ab.2) d D
 
-/-- The elimination interpolant always has `(1, d)`-weighted degree at most `D`. -/
+/-- The `noncomputable` interpolant specification always has `(1, d)`-weighted degree at most
+`D`. -/
 theorem weightedDegreeLE_interpolant (α w : ι → F) (d D : ℕ) :
     WeightedDegreeLE d D (interpolant α w d D) :=
   weightedDegreeLE_minDegPoly _ _ _
 
-/-- **The elimination interpolant is an interpolant.** With `d ≥ 1` and more monomials of
-`(1, d)`-weighted degree at most `D` than points, `interpolant α w d D` is a Sudan interpolant of
-weight `d` and weighted degree `D`. -/
+/-- **The `noncomputable` interpolant specification is an interpolant.** With `d ≥ 1` and more
+monomials of `(1, d)`-weighted degree at most `D` than points, `interpolant α w d D` is a Sudan
+interpolant of weight `d` and weighted degree `D`. -/
 theorem isInterpolant_interpolant (α w : ι → F) {d D : ℕ} (hd : 1 ≤ d)
     (hn : Fintype.card ι < #(monomials d D)) :
     IsInterpolant α w d D (interpolant α w d D) := by
@@ -678,7 +680,8 @@ theorem isInterpolant_interpolant (α w : ι → F) {d D : ℕ} (hd : 1 ≤ d)
     ⟨Q₀, hQ₀.ne_zero, hQ₀.weightedDegree_le, hQ₀.evalEval_eq_zero⟩
   exact ⟨h0, hwd, hev⟩
 
-/-- **The elimination interpolant has least `Y`-degree** among all Sudan interpolants. -/
+/-- **The `noncomputable` interpolant specification has least `Y`-degree** among all Sudan
+interpolants. -/
 theorem natDegree_interpolant_le (α w : ι → F) {d D : ℕ} (hd : 1 ≤ d)
     (_hn : Fintype.card ι < #(monomials d D)) {Q : F[X][Y]}
     (hQ : IsInterpolant α w d D Q) :

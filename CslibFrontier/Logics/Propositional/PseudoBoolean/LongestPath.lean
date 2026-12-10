@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
 public import Cslib.Foundations.Relation.Defs
 import CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -197,11 +197,7 @@ private theorem sum_unitFlow_of_isWalk {u v : Fin m} {l : List (Fin n)}
 private theorem eq_empty_of_circulation (hG : Acyclic fun u v => ∃ e, src e = u ∧ dst e = v)
     {S : Finset (Fin n)} (hS : ∀ w, ∑ e ∈ S, unitFlow (src e) (dst e) w = 0) : S = ∅ := by
   by_contra hne
-  let r : Fin m → Fin m → Prop := fun a b => TransGen (fun u v => ∃ e, src e = u ∧ dst e = v) b a
-  have : IsTrans (Fin m) r := ⟨fun _ _ _ hab hbc => hbc.trans hab⟩
-  have : Std.Irrefl r := ⟨fun a h => hG.irrefl a h⟩
-  obtain ⟨a, ha, hmin⟩ := (Finite.wellFounded_of_trans_of_irrefl r).has_min
-    (S.image dst : Set (Fin m)) (by simpa using hne)
+  obtain ⟨a, ha, hmax⟩ := hG.exists_maximal_mem (s := S.image dst) (by simpa using hne)
   obtain ⟨e, he, rfl⟩ := Finset.mem_image.1 ha
   have hloop : src e ≠ dst e := fun h => hG.irrefl (dst e) (.single ⟨e, h, rfl⟩)
   have hfe : unitFlow (src e) (dst e) (dst e) = -1 := by simp [unitFlow, hloop]
@@ -211,7 +207,7 @@ private theorem eq_empty_of_circulation (hG : Acyclic fun u v => ∃ e, src e = 
     have h₂ := hS (dst e)
     rw [← Finset.sum_erase_add _ _ he, hfe] at h₂
     omega
-  exact hmin (dst f) (Finset.mem_image_of_mem _ (Finset.mem_of_mem_erase hf))
+  exact hmax (dst f) (Finset.mem_image_of_mem _ (Finset.mem_of_mem_erase hf))
     (.single ⟨f, eq_of_unitFlow_pos hpos, rfl⟩)
 
 /-- In an acyclic graph, a set of edges that carries one unit from `u` to `t` is the set of edges

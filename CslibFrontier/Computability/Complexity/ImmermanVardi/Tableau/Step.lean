@@ -85,9 +85,9 @@ def read (R : Row m State B) (i : Fin m) (s : Option Bool) : Prop :=
 /-- A positive witness for a running situation. -/
 def situation (input : List Bool) (R : Row m State B) (y : Situation m State)
     (a : Fin B) : Prop :=
-  R (.state (some y.1)) a ∧
-    (∃ j, R .inPos j ∧ inputAt input j.val = y.2.1) ∧
-    ∀ i, read R i (y.2.2 i)
+  R (.state (some y.state)) a ∧
+    (∃ j, R .inPos j ∧ inputAt input j.val = y.inputSymbol) ∧
+    ∀ i, read R i (y.workTapeSymbols i)
 
 /-- A head known positively to be somewhere other than the specified signed cell. -/
 def elsewhere (R : Row m State B) (i : Fin m) (sign : Bool) (a : Fin B) : Prop :=

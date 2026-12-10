@@ -48,7 +48,7 @@ variable {F A : Type*} {m : ℕ}
 variable [Field F] [Fintype F] [DecidableEq F]
   [Ring A] [PartialOrder A] [IsOrderedAddMonoid A] [Algebra ℂ A]
   [StarRing A] [StarOrderedRing A] [TopologicalSpace A]
-  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] [NonnegSpectrumClass ℝ A]
+  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
 
 /-- Restricting to a uniform last coordinate costs at most the ratio of the
 ambient and slice dimensions in the mean axis rejection probability. -/
@@ -100,7 +100,7 @@ private theorem decodePoint_comp_restrictAnswer (t : F) :
     simp only [Function.comp_apply, hb, decodePoint_inr]
 
 omit [StarRing A] [StarOrderedRing A] [TopologicalSpace A]
-  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] [NonnegSpectrumClass ℝ A] in
+  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] in
 /-- The decoded point measurement of a slice is the ambient point measurement
 at the appended coordinate. -/
 theorem decodedPoint_restrictSlice
@@ -121,9 +121,9 @@ open scoped MatrixOrder ComplexOrder Kronecker Matrix.Norms.L2Operator
 variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
 
 private noncomputable def restrictAnswerPOVM
-    (M : POVM (Answer F (m + 1)) ι) (t : F) : POVM (Answer F m) ι := by
-  classical
-  exact (M.toMeasurement.map (restrictAnswer t)).toPOVM
+    (M : POVM (Answer F (m + 1)) ι) (t : F) : POVM (Answer F m) ι :=
+  open scoped Classical in
+  (M.toMeasurement.map (restrictAnswer t)).toPOVM
 
 /-- Restrict a finite tensor strategy while retaining its local spaces and shared state. -/
 noncomputable def restrictSliceTensor

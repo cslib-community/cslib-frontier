@@ -87,6 +87,22 @@ private theorem iterate_gridWeightStateStep (p s k : ℕ) (x : List ℕ) (n : �
       gridWeightStateStep := fun _ => rfl
   exact (h.iterate_right n ⟨0, k, 1 % p⟩).symm
 
+/-- Input bundle `(modulus, alphabet, coordCount, assignIdx)` for packed grid-basis evaluation. -/
+private structure GridBasisArgs where
+  /-- Field prime modulus `p`. -/
+  modulus : ℕ
+  /-- Alphabet size `s`. -/
+  alphabet : ℕ
+  /-- Number of input coordinates `n`. -/
+  coordCount : ℕ
+  /-- Flattened assignment index `k`. -/
+  assignIdx : ℕ
+
+/-- Private right-nested `encProd` framing for `GridBasisArgs`: binary `modulus`, `alphabet`,
+`coordCount`, and `assignIdx` (`encNat`) in field order, matching `encBasisArgs` bit-for-bit. -/
+private enc_structure encGridBasisArgs : GridBasisArgs where
+  modulus : encNat, alphabet : encNat, coordCount : encNat, assignIdx : encNat
+
 /-- All coordinates of one interpolation weight are evaluated in native work space linear in
 `encGridWeightArgs ((p,s,n,k),x)`. No correctness or primality assumptions are needed for this
 total resource bound. -/
@@ -94,33 +110,43 @@ theorem gridWeight_inSpace :
     ComputableInSpace (fun q : (ℕ × ℕ × ℕ × ℕ) × List ℕ =>
       gridWeight q.1.1 q.1.2.1 q.1.2.2.1 q.1.2.2.2 q.2)
       encGridWeightArgs encNat fun q => (encGridWeightArgs q).length := by
-  have hstates (q : (ℕ × ℕ × ℕ × ℕ) × List ℕ) (j : ℕ) (hj : j ≤ q.1.2.2.1) :
+  let encArgs := encProd encGridBasisArgs (encList encNat)
+  have hstates (q : GridBasisArgs × List ℕ) (j : ℕ) (hj : j ≤ q.1.coordCount) :
       (encGridWeightLoopState (gridWeightStateStep^[j]
-        ⟨q.1.1, q.1.2.1, q.2, ⟨0, q.1.2.2.2, 1 % q.1.1⟩⟩)).length ≤
-        32 * ((encGridWeightArgs q).length + 1) := by
+        ⟨q.1.modulus, q.1.alphabet, q.2, ⟨0, q.1.assignIdx, 1 % q.1.modulus⟩⟩)).length ≤
+        32 * ((encArgs q).length + 1) := by
     rw [iterate_gridWeightStateStep]
-    have hc := gridWeightStep_counters q.1.1 q.1.2.1 q.1.2.2.2 q.2 j
-    have hquot := length_encNat_mono (Nat.div_le_self q.1.2.2.2 (q.1.2.1 ^ j))
+    have hc := gridWeightStep_counters q.1.modulus q.1.alphabet q.1.assignIdx q.2 j
+    have hquot := length_encNat_mono (Nat.div_le_self q.1.assignIdx (q.1.alphabet ^ j))
     have hcounter := length_encNat_mono hj
-    have hacc := length_encNat_mono (gridWeight_le q.1.1 q.1.2.1 j q.1.2.2.2 q.2)
-    have hsucc := length_encNat_add_le_add q.1.1 1
+    have hacc := length_encNat_mono (gridWeight_le q.1.modulus q.1.alphabet j q.1.assignIdx q.2)
+    have hsucc := length_encNat_add_le_add q.1.modulus 1
     have h1 : (encNat 1).length = 1 := rfl
-    have heq : (gridWeightStep q.1.1 q.1.2.1 q.2)^[j] ⟨0, q.1.2.2.2, 1 % q.1.1⟩ =
-        ⟨j, q.1.2.2.2 / q.1.2.1 ^ j, gridWeight q.1.1 q.1.2.1 j q.1.2.2.2 q.2⟩ :=
+    have heq : (gridWeightStep q.1.modulus q.1.alphabet q.2)^[j]
+          ⟨0, q.1.assignIdx, 1 % q.1.modulus⟩ =
+        ⟨j, q.1.assignIdx / q.1.alphabet ^ j,
+          gridWeight q.1.modulus q.1.alphabet j q.1.assignIdx q.2⟩ :=
       GridWeightState.ext hc.1 hc.2 rfl
     rw [heq]
     enc_len [encGridWeightLoopState_apply, encGridWeightLoopStateFields,
-      encGridWeightState_apply, encGridWeightStateFields, encGridWeightArgs,
-      encBasisArgs] at hquot hcounter hacc hsucc ⊢
+      encGridWeightState_apply, encGridWeightStateFields, encArgs,
+      encGridBasisArgs_apply, encGridBasisArgsFields] at hquot hcounter hacc hsucc ⊢
   have hrun : ComputableInSpace
-      (fun q : (ℕ × ℕ × ℕ × ℕ) × List ℕ => gridWeightStateStep^[q.1.2.2.1]
-        ⟨q.1.1, q.1.2.1, q.2, ⟨0, q.1.2.2.2, 1 % q.1.1⟩⟩)
-      encGridWeightArgs encGridWeightLoopState (fun q => (encGridWeightArgs q).length) :=
+      (fun q : GridBasisArgs × List ℕ => gridWeightStateStep^[q.1.coordCount]
+        ⟨q.1.modulus, q.1.alphabet, q.2, ⟨0, q.1.assignIdx, 1 % q.1.modulus⟩⟩)
+      encArgs encGridWeightLoopState (fun q => (encArgs q).length) :=
     budget_iterate (by space) (by space) gridWeightStateStep_inSpace hstates
       (.of_le_linear 32 32 fun _ => le_rfl)
-  refine (encGridWeightState_acc_budget (encGridWeightLoopState_state_budget hrun)).of_enc_eq
-    fun q => ?_
-  rw [iterate_gridWeightStateStep]
-  rfl
+  have hstruct : ComputableInSpace
+      (fun q : GridBasisArgs × List ℕ =>
+        gridWeight q.1.modulus q.1.alphabet q.1.coordCount q.1.assignIdx q.2)
+      encArgs encNat (fun q => (encArgs q).length) :=
+    (encGridWeightState_acc_budget (encGridWeightLoopState_state_budget hrun)).of_enc_eq fun q => by
+      rw [iterate_gridWeightStateStep]
+      rfl
+  exact hstruct.of_encIn_eq (encIn' := encGridWeightArgs)
+    (fun q : (ℕ × ℕ × ℕ × ℕ) × List ℕ =>
+      ((⟨q.1.1, q.1.2.1, q.1.2.2.1, q.1.2.2.2⟩ : GridBasisArgs), q.2))
+    fun _ => rfl
 
 end Cslib.TreeEval.Ary.Packed

@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Continuity of conditional entropy
@@ -84,19 +85,13 @@ private theorem conditionalEntropy_bind_tag [Fintype ι] [Finite β] [Finite α]
   simp only [conditionalEntropy, mul_sub, Finset.sum_sub_distrib]
   ring
 
-/-- Forgetting the tag of a tagged mixture leaves the mixture. -/
-private theorem map_snd_bind_tag (p : PMF ι) (R : ι → PMF (β × α)) :
-    (p.bind fun i => (R i).map (i, ·)).map Prod.snd = p.bind R := by
-  simp only [PMF.map_bind, PMF.map_comp]
-  exact congrArg p.bind (funext fun i => PMF.map_id (R i))
-
 /-- **Concavity of conditional entropy**: the conditional entropy of a mixture of joint laws is
 at least the average conditional entropy of its components. -/
 theorem sum_mul_conditionalEntropy_le_conditionalEntropy_bind [Fintype ι] [Finite β] [Finite α]
     (p : PMF ι) (R : ι → PMF (β × α)) :
     ∑ i, (p i).toReal * conditionalEntropy (R i) ≤ conditionalEntropy (p.bind R) := by
   simpa only [conditionalEntropy_bind_tag, PMF.map_comp, Function.comp_def, Prod.mk.eta,
-    map_snd_bind_tag] using conditionalEntropy_map_fst_ge
+    map_snd_bind_pair] using conditionalEntropy_map_fst_ge
       ((p.bind fun i => (R i).map (i, ·)).map fun t => ((t.1, t.2.1), t.2.2)) Prod.snd
 
 /-- A mixture of joint laws has at most the average conditional entropy of its components plus
@@ -107,11 +102,10 @@ theorem conditionalEntropy_bind_le [Fintype ι] [Finite β] [Finite α] (p : PMF
   set M := p.bind fun i => (R i).map (i, ·)
   set L := p.bind fun i => ((R i).map Prod.fst).map (i, ·)
   have hMW := entropy_map_le M Prod.snd
-  rw [map_snd_bind_tag] at hMW
+  rw [map_snd_bind_pair] at hMW
   have hLsub := entropy_le_entropy_map_fst_add_entropy_map_snd L
-  have hLsnd : L.map Prod.snd = (p.bind R).map Prod.fst := by
-    simp only [L, PMF.map_bind, PMF.map_comp]
-    rfl
+  have hLsnd : L.map Prod.snd = (p.bind R).map Prod.fst :=
+    (map_snd_bind_pair p fun i => (R i).map Prod.fst).trans (PMF.map_bind ..).symm
   rw [map_fst_bind_pair, hLsnd] at hLsub
   have hM := entropy_bind_pair p R
   have hL := entropy_bind_pair p fun i => (R i).map Prod.fst

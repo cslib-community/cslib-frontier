@@ -81,15 +81,6 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 @[expose] noncomputable def charSum (B : Finset (ι → ZMod 2)) (y : ι → ZMod 2) : ℝ :=
   ∑ x ∈ B, (-1 : ℝ) ^ (y ⬝ᵥ x).val
 
-omit [Fintype ι] [DecidableEq ι] in
-/-- The sign of a sum in `𝔽₂` is the product of the signs. -/
-theorem neg_one_pow_val_sum {α : Type*} (s : Finset α) (a : α → ZMod 2) :
-    (-1 : ℝ) ^ (∑ i ∈ s, a i).val = ∏ i ∈ s, (-1 : ℝ) ^ (a i).val := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih => rw [sum_insert hi, prod_insert hi, ZMod.neg_one_pow_val_add, ih]
-
 omit [DecidableEq ι] in
 /-- Each sign has absolute value one, so `|charSum B y| ≤ |B|`. -/
 theorem abs_charSum_le (B : Finset (ι → ZMod 2)) (y : ι → ZMod 2) : |charSum B y| ≤ #B := by
@@ -105,7 +96,7 @@ theorem card_filter_sum_eq_zero_mul_two_pow (B : Finset (ι → ZMod 2)) (ℓ : 
   have hpow (y) : charSum B y ^ ℓ =
       ∑ t ∈ Fintype.piFinset (fun _ : Fin ℓ => B), (-1 : ℝ) ^ (y ⬝ᵥ ∑ i, t i).val := by
     rw [charSum, ← Fin.prod_const, prod_univ_sum]
-    exact sum_congr rfl fun t _ => by rw [dotProduct_sum, neg_one_pow_val_sum]
+    exact sum_congr rfl fun t _ => by rw [dotProduct_sum, ZMod.neg_one_pow_val_sum]
   simp_rw [hpow]
   rw [sum_comm]
   simp_rw [sum_neg_one_pow_val_dotProduct]

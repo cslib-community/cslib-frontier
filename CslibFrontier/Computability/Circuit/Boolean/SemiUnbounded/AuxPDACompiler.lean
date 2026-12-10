@@ -140,30 +140,6 @@ theorem realTree_toRealizable {M : AuxPDA k Bool StackSym State}
     rcases ihl, ihr with ⟨⟨d₁, h₁⟩, ⟨d₂, h₂⟩⟩
     exact ⟨d₁ + d₂, .trans h₁ h₂⟩
 
-private lemma stayStep_of_sameHeightRun_length_one {M : AuxPDA k Bool StackSym State}
-    (p : M.RunPath input) (hlen : p.length = 1) (hsame : SameHeightRun p) :
-    M.StayStep p.head.surface p.last.surface := by
-  have hstep : M.Step p.head p.last := by
-    have hs : M.Step (p ⟨0, by omega⟩) (p ⟨1, by omega⟩) := p.step ⟨0, by omega⟩
-    rwa [congrArg p (Fin.ext hlen.symm : (⟨1, by omega⟩ : Fin _) = Fin.last p.length)] at hs
-  cases hq : p.head.tapes.state with
-  | none => exact .inl ⟨hq, congrArg Cfg.surface ((AuxPDA.step_of_halt hq).mp hstep)⟩
-  | some q =>
-    simp only [Step, hq] at hstep
-    obtain ⟨act, htr, hact⟩ := hstep
-    obtain ⟨stack', hstack, hpLast⟩ := Action.apply?_eq_some_iff.mp hact
-    have hlenEq := hsame.1
-    cases hop : act.stackOp with
-    | stay =>
-      obtain ⟨rfl⟩ := hop ▸ hstack
-      exact .inr ⟨q, act, hq, htr, hop,
-        hpLast.symm ▸ surface_apply_eq_applySurfaceTapes act.tape p.head p.head.stack⟩
-    | push γ => simp [hpLast, ← Option.some.inj (hop ▸ hstack)] at hlenEq
-    | pop =>
-      cases hst : p.head.stack with
-      | nil => nomatch (hop ▸ hst ▸ hstack)
-      | cons _ _ => simp [hpLast, hst, ← Option.some.inj (hop ▸ hst ▸ hstack)] at hlenEq
-
 private lemma exists_boundedRealTree_of_sameHeightRun {M : AuxPDA k Bool StackSym State}
     (p : M.RunPath input) (hsame : SameHeightRun p)
     (hfits : ∀ c ∈ p, c.surface.storage.FitsIn (fun _ => s)) :
@@ -184,7 +160,7 @@ private lemma exists_boundedRealTree_of_sameHeightRun {M : AuxPDA k Bool StackSy
       exact ⟨T, hT.le.trans (le_max_left 1 _)⟩
     | 1 =>
       exact ⟨.stay (by simpa only [BoundedStayStep, BoundedSurfaceCfg.toSurface_ofSurface] using
-        stayStep_of_sameHeightRun_length_one p hlen hsame), le_rfl⟩
+        (hsame.stayStep_and_stack_eq_of_length_one hlen).1), le_rfl⟩
     | d' + 2 =>
       rcases sameHeightRun_split_ge_two p hlen hsame with
         ⟨j, hjpos, hjlt, h1, h2⟩ |
@@ -249,6 +225,30 @@ private lemma accepts_of_boundedRealTree {M : AuxPDA k Bool StackSym State}
     (accepts_iff_exists_realizable_of_emptyStackHalt withEmptyStackHalt_halted_stack_nil).mpr
       ⟨v.toSurface, d, hv.1, hv.2, hd⟩
 
+private lemma exists_boundedRealTree_of_acceptingPath {M : AuxPDA k Bool StackSym State}
+    (hs' : M.withEmptyStackHalt.RunsInSpace input s)
+    (q : M.withEmptyStackHalt.ComputationPath input)
+    (hqHalt : q.last.Halted) (hqOut : q.last.tapes.output = [true]) :
+    ∃ (v : BoundedSurfaceCfg k StackSym (Option State) input s),
+      v.IsAcceptingEmpty ∧
+      ∃ T : RealTree (M.withEmptyStackHalt.BoundedStayStep (input := input) (s := s))
+          (M.withEmptyStackHalt.BoundedPushPopStep (input := input) (s := s))
+          (initBoundedSurface M.withEmptyStackHalt input s) v,
+        T.size ≤ max 1 (2 * q.length - 1) := by
+  have hstack : q.last.stack = [] := withEmptyStackHalt_halted_stack_nil q hqHalt
+  have hsame : SameHeightRun q.toRunPath :=
+    ⟨by simp [hstack, q.head_eq], fun _ => by simp [q.head_eq]⟩
+  have hfits := computationPath_mem_fitsIn hs' q
+  obtain ⟨T, hsz⟩ := exists_boundedRealTree_of_sameHeightRun q.toRunPath hsame hfits
+  let v := BoundedSurfaceCfg.ofSurface q.toRunPath.last.surface
+    (hfits q.toRunPath.last q.toRunPath.last_mem)
+  obtain ⟨T', hsz'⟩ := realTree_cast (initBoundedSurface M.withEmptyStackHalt input s) v
+    (BoundedSurfaceCfg.toSurface_injective (by simp [q.head_eq]; rfl)) rfl T
+  refine ⟨v, ⟨?_, List.head?_eq_none_iff.mpr hstack⟩, T', hsz'.trans_le hsz⟩
+  change v.toSurface.IsAccepting
+  simpa only [v, BoundedSurfaceCfg.toSurface_ofSurface, Cfg.isAccepting_surface_iff] using
+    ⟨hqHalt, hqOut⟩
+
 /-- **Bounded realizability tree characterization of `AuxPDA` acceptance**: under work space `s`
 and all-branches time `t`, `M` accepts `input` iff `M.withEmptyStackHalt` has a bounded
 realizability tree of size at most `4 * t + 3` from `initBoundedSurface` to an empty-stack
@@ -262,7 +262,7 @@ theorem accepts_iff_exists_boundedRealTree {M : AuxPDA k Bool StackSym State} {t
             (M.withEmptyStackHalt.BoundedPushPopStep (input := input) (s := s))
             (initBoundedSurface M.withEmptyStackHalt input s) v,
           T.size ≤ 4 * t + 3 := by
-  refine ⟨fun hacc => ?_, fun ⟨v, hvAcc, T, _⟩ => accepts_of_boundedRealTree hvAcc T⟩
+  refine ⟨fun hacc => ?_, fun ⟨_, hvAcc, T, _⟩ => accepts_of_boundedRealTree hvAcc T⟩
   obtain ⟨p, hhalt, hout⟩ := withEmptyStackHalt_accepts_iff.mpr hacc
   have hs' := withEmptyStackHalt_runsInSpace hs
   have ht' := withEmptyStackHalt_runsInTime ht
@@ -278,19 +278,27 @@ theorem accepts_iff_exists_boundedRealTree {M : AuxPDA k Bool StackSym State} {t
       have hqHalt : q.last.Halted := ht' q (by simp [q, ComputationPath.time, RunPath.time, j])
       have hlastEq : p.last = q.last := RunPath.last_eq_of_halted p.toRunPath j hqHalt
       exact ⟨q, by simp [q, j], hqHalt, hlastEq ▸ hout⟩
-  have hstack : q.last.stack = [] := withEmptyStackHalt_halted_stack_nil q hqHalt
-  have hsame : SameHeightRun q.toRunPath :=
-    ⟨by simp [hstack, q.head_eq], fun _ => by simp [q.head_eq]⟩
-  have hfits := computationPath_mem_fitsIn hs' q
-  obtain ⟨T, hsz⟩ := exists_boundedRealTree_of_sameHeightRun q.toRunPath hsame hfits
-  let v := BoundedSurfaceCfg.ofSurface q.toRunPath.last.surface
-    (hfits q.toRunPath.last q.toRunPath.last_mem)
-  obtain ⟨T', hsz'⟩ := realTree_cast (initBoundedSurface M.withEmptyStackHalt input s) v
-    (BoundedSurfaceCfg.toSurface_injective (by simp [q.head_eq]; rfl)) rfl T
-  refine ⟨v, ⟨?_, List.head?_eq_none_iff.mpr hstack⟩, T', by omega⟩
-  change v.toSurface.IsAccepting
-  simpa only [v, BoundedSurfaceCfg.toSurface_ofSurface, Cfg.isAccepting_surface_iff] using
-    ⟨hqHalt, hqOut⟩
+  obtain ⟨v, hvAcc, T, hsz⟩ := exists_boundedRealTree_of_acceptingPath hs' q hqHalt hqOut
+  exact ⟨v, hvAcc, T, by omega⟩
+
+/-- **Unbounded-time bounded realizability tree characterization of `AuxPDA` acceptance**: under
+work space `s` (with no time bound), `M` accepts `input` iff `M.withEmptyStackHalt` has a bounded
+realizability tree from `initBoundedSurface` to an empty-stack accepting bounded surface
+configuration. -/
+theorem accepts_iff_exists_boundedRealTree_of_runsInSpace {M : AuxPDA k Bool StackSym State}
+    (hs : M.RunsInSpace input s) :
+    M.Accepts input ↔
+      ∃ v : BoundedSurfaceCfg k StackSym (Option State) input s,
+        v.IsAcceptingEmpty ∧
+        Nonempty (RealTree
+          (M.withEmptyStackHalt.BoundedStayStep (input := input) (s := s))
+          (M.withEmptyStackHalt.BoundedPushPopStep (input := input) (s := s))
+          (initBoundedSurface M.withEmptyStackHalt input s) v) := by
+  refine ⟨fun hacc => ?_, fun ⟨_, hvAcc, ⟨T⟩⟩ => accepts_of_boundedRealTree hvAcc T⟩
+  obtain ⟨p, hhalt, hout⟩ := withEmptyStackHalt_accepts_iff.mpr hacc
+  obtain ⟨v, hvAcc, T, _⟩ :=
+    exists_boundedRealTree_of_acceptingPath (withEmptyStackHalt_runsInSpace hs) p hhalt hout
+  exact ⟨v, hvAcc, ⟨T⟩⟩
 
 end BoundedRealTree
 

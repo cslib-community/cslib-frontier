@@ -174,10 +174,97 @@ class MergeTest(unittest.TestCase):
         cases = {
             "duplicate entries": BASE + "\n" + entry("alpha", "Again.") + "\n",
             "not on a line of its own": edit(BASE, "Beta one.", 'Beta <a id="x"></a> one.'),
+            "quoted plus unquoted anchor": edit(
+                BASE, "Beta one.", 'See `<a id="ok"></a>` and <a id="bad"></a> here.'),
+            "unclosed backtick anchor": edit(
+                BASE, "Beta one.", 'Beta `<a id="x"></a> one.'),
+            "mismatched backticks": edit(
+                BASE, "Beta one.", 'Beta ``<a id="x"></a>` one.'),
+            "escaped backtick": edit(
+                BASE, "Beta one.", r'Beta \`<a id="x"></a>` one.'),
+            "escaped double backtick unmatched": edit(
+                BASE, "Beta one.", r'Beta \``<a id="x"></a>`` one.'),
+            "escaped double backtick closes early": edit(
+                BASE, "Beta one.", r'Beta \``a` <a id="x"></a> `` one.'),
+            "escaped triple backtick unmatched": edit(
+                BASE, "Beta one.", r'Beta \```<a id="x"></a>``` one.'),
+            "indented anchor": edit(
+                BASE, "Beta one.", '  <a id="x"></a>'),
         }
-        for reason, theirs in cases.items():
-            with self.subTest(reason), self.assertRaisesRegex(rsc.Refusal, reason):
+        for label, theirs in cases.items():
+            reason = "duplicate entries" if label == "duplicate entries" else "not on a line of its own"
+            with self.subTest(label), self.assertRaisesRegex(rsc.Refusal, reason):
                 rsc.merge_sources(BASE, edit(BASE, "Alpha one.", "Alpha 1."), theirs)
+
+    def test_escaped_multi_backtick_commonmark_code_spans(self) -> None:
+        # Unquoted anchors under CommonMark §2.4 / §6.1 must be flagged.
+        for bad in (
+            r'Beta \``<a id="x"></a>`` one.',
+            r'Beta \``a` <a id="x"></a> `` one.',
+            r'Beta \```<a id="x"></a>``` one.',
+            r'Beta \`<a id="x"></a>` one.',
+        ):
+            with self.subTest(bad=bad):
+                self.assertTrue(rsc._has_unquoted_anchor(bad))
+
+        # Properly quoted anchors (including escaped openers with matching m-1 closers,
+        # even-backslash unescaped runs, and backslashes before closers) must be accepted.
+        for good in (
+            r'Beta \``<a id="x"></a>` one.',
+            r'Beta \\``<a id="x"></a>`` one.',
+            r'Beta `<a id="x"></a>\` one.',
+            r'Beta ``<a id="x"></a>\`` one.',
+            r'Beta \```<a id="x"></a>`` one.',
+        ):
+            with self.subTest(good=good):
+                self.assertFalse(rsc._has_unquoted_anchor(good))
+                doc = edit(BASE, "Beta one.", good)
+                ours = edit(doc, "Alpha one.", "Alpha one, revised.")
+                theirs = edit(doc, "Beta two.", "Beta two, revised.")
+                self.assertEqual(
+                    self.merged(doc, ours, theirs),
+                    edit(ours, "Beta two.", "Beta two, revised."),
+                )
+
+    def test_backticked_and_fenced_anchors_in_prose_merge_cleanly(self) -> None:
+        base = page(
+            entry(
+                "alpha",
+                'Uses `<a id="x"></a>` and ``<a id="y"></a>`` in inline prose.\nAlpha two.',
+                '```html\n<a id="example"></a>\nInline <a id="inline"></a> in backtick fence.\n```',
+                '~~~\n<a id="tilde"></a>\nInline <a id="tilde2"></a> in tilde fence.\n~~~',
+            ),
+            entry("beta", "Beta one.\nBeta two."),
+            preamble='# Primary sources\n\nEach entry starts with `<a id="key"></a>`.',
+        )
+        # Fenced anchors must not be parsed as top-level entry keys.
+        _, keys, _ = rsc.parse(base, "base")
+        self.assertEqual(keys, ["alpha", "beta"])
+        ours = edit(base, "Alpha two.", "Alpha two, revised.")
+        theirs = edit(base, "Beta one.", "Beta one, revised.")
+        self.assertEqual(
+            self.merged(base, ours, theirs),
+            edit(ours, "Beta one.", "Beta one, revised."),
+        )
+
+    def test_merge3_two_pointer_groups_many_disjoint_and_chained_hunks(self) -> None:
+        base = [f"k{i:03d}" for i in range(60)]
+        # Alternating disjoint edits on ours and theirs across the whole sequence.
+        ours = list(base)
+        theirs = list(base)
+        for i in range(0, 60, 4):
+            ours[i] = f"o{i:03d}"
+            theirs[i + 2] = f"t{i + 2:03d}"
+        expected = [
+            f"o{i:03d}" if i % 4 == 0 else (f"t{i:03d}" if i % 4 == 2 else base[i])
+            for i in range(60)
+        ]
+        self.assertEqual(rsc.merge3(base, ours, theirs, "keys", rsc.combine_keys), expected)
+        # Chained overlapping deletions across both sides must still group and refuse.
+        ours_chain = base[:1] + base[4:]   # deletes [1, 4)
+        theirs_chain = base[:3] + base[6:]  # deletes [3, 6)
+        with self.assertRaisesRegex(rsc.Refusal, "same lines"):
+            rsc.merge3(base, ours_chain, theirs_chain, "keys", rsc.combine_keys)
 
     def test_a_branch_from_before_the_conversion_merges_sentence_by_sentence(self) -> None:
         base = page(entry("alpha", "Alpha one. Alpha two. Alpha three."),

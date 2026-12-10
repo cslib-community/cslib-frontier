@@ -77,7 +77,7 @@ theorem IsPPTOn.memoize {α Key Value : Type} [BEq Key] [LawfulBEq Key] {input :
       (fun a => memoize (compute a) (query a) (cache a)) := by
   let found (a : α) := (cache a).find? (fun entry => query a == entry.1)
   have hfound : ComputableInPolyTime found input
-      (encOption (encProd keyEncoding valueEncoding)) := by
+      (encSilentOption (encProd keyEncoding valueEncoding)) := by
     exact ComputableInPolyTime.findWithInput hcache (by fun_prop)
   let finish (a : α) (value : Value) :=
     if (found a).isSome then ((found a).getD (query a, value) |>.2, cache a)

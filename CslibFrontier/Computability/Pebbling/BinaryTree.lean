@@ -79,7 +79,7 @@ def BinaryTreeVertex.below {h : ℕ} (v : BinaryTreeVertex h) : Set (BinaryTreeV
   Iff.rfl
 
 /-- A vertex at the full depth `h` is a leaf: it has no children in `T_h`. -/
-private theorem completeBinaryTree_not_adj_of_length_eq {h : ℕ} {u v : BinaryTreeVertex h}
+theorem completeBinaryTree_not_adj_of_length_eq {h : ℕ} {u v : BinaryTreeVertex h}
     (hv : v.path.length = h) : ¬ (completeBinaryTree h).Adj u v := by
   rintro ⟨_, hb⟩
   have := u.length_le

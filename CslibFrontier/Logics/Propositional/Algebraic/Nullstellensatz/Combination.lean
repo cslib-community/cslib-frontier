@@ -18,13 +18,14 @@ every `f t` an input, where the same input may occur for several `t`.
 `Cslib.Logic.PL.NS.exists_isProof_of_sum` turns such a sum into a certificate. If every term with
 a nonzero multiplier has `deg (f t) + deg (g t) ≤ d`, the certificate has degree at most `d`
 (`Cslib.Logic.PL.NS.degree`). Each multiplier `g t` is added at one position holding `f t`.
-In particular, refutability in degree `d` is monotone in the input list
-(`Cslib.Logic.PL.NS.RefutableInDegree.mono`).
+In particular, refutability in degree `d` and in size `s` are monotone in the input list and bound
+(`Cslib.Logic.PL.NS.RefutableInDegree.mono`, `Cslib.Logic.PL.NS.RefutableInSize.mono`).
 
 ## Main results
 
 * `Cslib.Logic.PL.NS.exists_isProof_of_sum`: a certificate from a finite combination of inputs.
 * `Cslib.Logic.PL.NS.RefutableInDegree.mono`: monotonicity in the inputs and the degree.
+* `Cslib.Logic.PL.NS.RefutableInSize.mono`: monotonicity in the inputs and the size.
 -/
 
 public section
@@ -79,5 +80,19 @@ theorem RefutableInDegree.mono {F G : List (MvPolynomial V R)} {d e : ℕ}
   obtain ⟨Q, hQ, hQd⟩ := exists_isProof_of_sum (F := G) Finset.univ (fun i => F.get i) P
     (fun i _ => hFG (List.get_mem F i)) (fun i _ hi => (hd i hi).trans hde)
   exact ⟨Q, hQ.trans hP, hQd⟩
+
+/-- Nullstellensatz refutability in size `s` is monotone in the input list and in `s`. -/
+theorem RefutableInSize.mono {F G : List (MvPolynomial V R)} {s t : ℕ}
+    (h : RefutableInSize F s) (hFG : F ⊆ G) (hst : s ≤ t) : RefutableInSize G t := by
+  classical
+  obtain ⟨P, hP, hs⟩ := h
+  choose index hindex using fun i : Fin F.length => List.get_of_mem (hFG (List.get_mem F i))
+  let Q (i : Fin F.length) : Fin G.length → MvPolynomial V R := Pi.single (index i) (P i)
+  refine ⟨fun j => ∑ i, Q i j, ?_, ?_⟩
+  · refine (IsProof.sum Finset.univ fun i _ => ?_).trans hP
+    simpa only [hindex i] using IsProof.single_mul G (index i) (P i)
+  · refine (size_sum_le G Finset.univ Q).trans
+      ((Finset.sum_le_sum fun i _ => ?_).trans (hs.trans hst))
+    rw [size_single, hindex i]
 
 end Cslib.Logic.PL.NS

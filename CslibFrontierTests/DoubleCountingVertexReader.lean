@@ -49,7 +49,7 @@ example : (machine 3).run [true] 10 = (machine 3).run [true] 2 := by
 
 -- This routine reads a prefix; suffix checking belongs to the enclosing scan codec.
 example : result ((machine 3).run [false, true, true, true] 2) = some 1 := by decide +kernel
-example : (machine 3).output [true, false] 2 = encOption encNat (some 2) := by
+example : (machine 3).output [true, false] 2 = encSilentOption encNat (some 2) := by
   rw [output_eq]
   decide +kernel
 
@@ -73,7 +73,7 @@ example (w : List Bool) (t : ℕ) : (encState ((machine 3).run w t)).length ≤ 
 example : ∃ time c, ComputableInTimeAndSpace
     (fun w : List Bool =>
       (Cslib.BitString.decodeFinWord (N := 3) (w.take 2)).map Fin.val)
-    encBits (encOption encNat) time (fun w => c * (Nat.log2 w.length + 3)) := by
+    encBits (encSilentOption encNat) time (fun w => c * (Nat.log2 w.length + 3)) := by
   simpa [show Nat.size 3 = 2 by decide, Nat.add_comm, Nat.add_left_comm] using native_decoder 3
 
 end CslibFrontierTests.DoubleCountingVertexReader

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Events
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import Mathlib.Data.List.Flatten
 
 /-!
 # Blossoms returned by chronological forest search

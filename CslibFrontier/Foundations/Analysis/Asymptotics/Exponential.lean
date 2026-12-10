@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 public import Mathlib.Algebra.Order.Floor.Semiring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Exponentiating sublinear bounds
@@ -45,24 +46,19 @@ theorem eventually_mul_natCeil_two_rpow_le {e : ℕ → ℝ}
   have he' : e n ≤ ε / 2 * (n : ℝ) := by
     apply (le_abs_self (e n)).trans
     simpa only [Real.norm_eq_abs, Nat.abs_cast] using hn
-  have hpow : (2 : ℝ) ^ e n ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) :=
-    Real.rpow_le_rpow_of_exponent_le (by norm_num) he'
-  have hone : (1 : ℝ) ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) :=
-    Real.one_le_rpow (by norm_num) (by positivity)
-  calc
-    ((a * ⌈C * (2 : ℝ) ^ e n⌉₊ : ℕ) : ℝ)
-        ≤ (a : ℝ) * (C * (2 : ℝ) ^ e n + 1) := by
-          rw [Nat.cast_mul]
-          exact mul_le_mul_of_nonneg_left (Nat.ceil_lt_add_one (by positivity)).le
-            (Nat.cast_nonneg a)
-    _ ≤ (a : ℝ) * ((C + 1) * (2 : ℝ) ^ (ε / 2 * (n : ℝ))) := by
-        apply mul_le_mul_of_nonneg_left _ (Nat.cast_nonneg a)
-        nlinarith [mul_le_mul_of_nonneg_left hpow hC]
-    _ = ((a : ℝ) * (C + 1)) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by ring
-    _ ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by gcongr
-    _ = (2 : ℝ) ^ (ε * (n : ℝ)) := by
-        rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-        congr 1
-        ring
+  rcases Nat.eq_zero_or_pos a with rfl | ha0
+  · simp only [zero_mul, Nat.cast_zero]
+    positivity
+  have hpow : (2 : ℝ) ^ e n ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by real_log
+  have hceil : ((a * ⌈C * (2 : ℝ) ^ e n⌉₊ : ℕ) : ℝ) ≤
+      ((a : ℝ) * (C + 1)) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by
+    have hone : (1 : ℝ) ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) :=
+      Real.one_le_rpow (by norm_num) (by positivity)
+    rw [Nat.cast_mul]
+    have h1 := (Nat.ceil_lt_add_one (by positivity : (0 : ℝ) ≤ C * (2 : ℝ) ^ e n)).le
+    have h2 : C * (2 : ℝ) ^ e n + 1 ≤ (C + 1) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by
+      nlinarith [mul_le_mul_of_nonneg_left hpow hC]
+    nlinarith [mul_le_mul_of_nonneg_left (h1.trans h2) (Nat.cast_nonneg a)]
+  exact hceil.trans (by real_log [ha])
 
 end Asymptotics.IsLittleO

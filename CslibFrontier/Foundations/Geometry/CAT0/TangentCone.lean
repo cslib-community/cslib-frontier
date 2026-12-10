@@ -36,6 +36,11 @@ The *logarithm* `log o y = pt o y |o y|` keeps the distance to `o` as the norm
 * `Cslib.CAT0.Tangent.log`: the logarithm map.
 * `Cslib.CAT0.Tangent.tangentCone`: the cone and its logarithm.
 
+## Main results
+
+* `Cslib.CAT0.sum_mul_cos₀_le_of_isBarycenter`: the first-variation angle inequality at a
+  barycenter.
+
 ## References
 
 * [M. R. Bridson and A. Haefliger, *Metric Spaces of Non-Positive Curvature*, II.3.18 and
@@ -59,13 +64,15 @@ scoped instance fact_succ (k : ℕ) : Fact (0 < (k : ℝ) + 1) := ⟨by positivi
 /-- The non-principal ultrafilter of the blow-ups. -/
 noncomputable abbrev ω : Ultrafilter ℕ := hyperfilter ℕ
 
-variable {Y : Type} [MetricSpace Y] [CompleteCAT0Space Y]
+universe u
+
+variable {Y : Type u} [MetricSpace Y] [CompleteCAT0Space Y]
 
 /-- The rescaling of `Y` by `k + 1`. -/
-abbrev Scaled (Y : Type) (k : ℕ) : Type := Rescaled ((k : ℝ) + 1) Y
+abbrev Scaled (Y : Type u) (k : ℕ) : Type u := Rescaled ((k : ℝ) + 1) Y
 
 /-- The *blow-up* of `Y` at `o`: the pointed ultralimit of the rescalings of `Y` by `k + 1`. -/
-abbrev Blow (o : Y) : Type := Ultralimit (X := Scaled Y) ω fun _ => Rescaled.of o
+abbrev Blow (o : Y) : Type u := Ultralimit (X := Scaled Y) ω fun _ => Rescaled.of o
 
 /-- The tip of the blow-up. -/
 noncomputable abbrev tip (o : Y) : Blow o := Ultralimit.base ω fun _ => Rescaled.of o
@@ -236,7 +243,7 @@ theorem dist_log_le (o y y' : Y) : dist (log o y) (log o y') ≤ dist y y' := by
 
 /-- The *tangent cone* at `o`: the closure of the points of directions and lengths in the
 blow-up. -/
-abbrev Space (o : Y) : Type := closure (cone o)
+abbrev Space (o : Y) : Type u := closure (cone o)
 
 private theorem pt_mem_cone (o y : Y) {α : ℝ} (hα : 0 ≤ α) : pt o y α ∈ cone o := ⟨y, α, hα, rfl⟩
 
@@ -372,48 +379,46 @@ private theorem pairing_ray_eq (o y z : Y) {t : ℝ} (ht : 0 < t) :
     rw [dist_self, pairing]
     simp [dist_comm]
 
-/-- **First variation at a barycenter**: if `o` is the barycenter of the points `v i`, their
-distances to `o` weighted by the cosines of their angles with any direction `y` have a nonpositive
-sum. -/
-private theorem sum_mul_cos₀_le {o y : Y} (hy : y ≠ o) {n : ℕ} (v : Fin n → Y)
-    (hb : IsBarycenter (fun _ => (1 : ℝ)) v o) :
-    ∑ i, dist o (v i) * cos₀ o y (v i) ≤ 0 := by
-  have hdy : 0 < dist o y := dist_pos.2 (Ne.symm hy)
-  -- At every small `t`, the barycenter inequality at the ray at distance `t`.
-  have hev : ∀ᶠ t in 𝓝[>] (0 : ℝ), ∑ i, dist o (v i) * cosRay o y (v i) t (dist o (v i)) ≤ 0 := by
-    have h1 : ∀ᶠ t in 𝓝[>] (0 : ℝ), t ∈ Ioo 0 (dist o y) := Ioo_mem_nhdsGT hdy
-    filter_upwards [h1] with t ht
-    have hb' := hb (ray o y t)
-    have hdt : dist (ray o y t) o = t := by rw [dist_comm]; exact dist_ray o y ht.1.le ht.2.le
-    simp only [one_mul, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-      mul_one] at hb'
+/-- **First variation at a barycenter**: if `hbary : IsBarycenter π x p`, then for every direction
+`a ≠ p`, `∑ v, π v * dist p (x v) * cos₀ p a (x v) ≤ 0`. -/
+theorem _root_.Cslib.CAT0.sum_mul_cos₀_le_of_isBarycenter {ι : Type*} [Fintype ι] {π : ι → ℝ}
+    {x : ι → Y} {p : Y} (hbary : IsBarycenter π x p) {a : Y} (ha : a ≠ p) :
+    ∑ v : ι, π v * dist p (x v) * cos₀ p a (x v) ≤ 0 := by
+  have hda : 0 < dist p a := dist_pos.2 ha.symm
+  have hev : ∀ᶠ t in 𝓝[>] (0 : ℝ),
+      ∑ v : ι, π v * dist p (x v) * cosRay p a (x v) t (dist p (x v)) ≤ 0 := by
+    filter_upwards [Ioo_mem_nhdsGT hda] with t ht
+    have hb' := hbary (ray p a t)
+    have hdt : dist (ray p a t) p = t := by
+      rw [dist_comm]
+      exact dist_ray p a ht.1.le ht.2.le
     rw [hdt] at hb'
-    have hp : ∀ i, dist (ray o y t) (v i) ^ 2 =
-        t ^ 2 + dist o (v i) ^ 2 - 2 * (t * dist o (v i) * cosRay o y (v i) t (dist o (v i))) := by
-      intro i
-      rw [← pairing_ray_eq o y (v i) ht.1, pairing, dist_ray o y ht.1.le ht.2.le]
-      ring
-    simp only [hp, Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hb'
-    have hsum : ∑ i, 2 * (t * dist o (v i) * cosRay o y (v i) t (dist o (v i))) =
-        2 * t * ∑ i, dist o (v i) * cosRay o y (v i) t (dist o (v i)) := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun i _ => by ring
-    rw [hsum] at hb'
-    by_contra hcon
-    push Not at hcon
-    have : 0 < 2 * t * ∑ i, dist o (v i) * cosRay o y (v i) t (dist o (v i)) := by
-      have := ht.1; positivity
-    linarith
-  -- The limit `t → 0`, by the first variation.
-  have hlim : Tendsto (fun t => ∑ i, dist o (v i) * cosRay o y (v i) t (dist o (v i))) (𝓝[>] 0)
-      (𝓝 (∑ i, dist o (v i) * cos₀ o y (v i))) := by
-    refine tendsto_finsetSum _ fun i _ => ?_
-    by_cases hv : v i = o
-    · rw [hv, dist_self, zero_mul]
-      simp only [zero_mul]
+    have hp (v : ι) : dist (ray p a t) (x v) ^ 2 =
+        t ^ 2 + dist p (x v) ^ 2 -
+          2 * t * (dist p (x v) * cosRay p a (x v) t (dist p (x v))) := by
+      have h1 := pairing_ray_eq p a (x v) ht.1
+      rw [pairing, dist_ray p a ht.1.le ht.2.le] at h1
+      linarith
+    have hexp : ∑ v : ι, π v * dist (ray p a t) (x v) ^ 2 =
+        (∑ v : ι, π v) * t ^ 2 + (∑ v : ι, π v * dist p (x v) ^ 2) -
+          2 * t * ∑ v : ι, π v * dist p (x v) * cosRay p a (x v) t (dist p (x v)) := by
+      simp_rw [hp]
+      have hterm (v : ι) : π v * (t ^ 2 + dist p (x v) ^ 2 -
+          2 * t * (dist p (x v) * cosRay p a (x v) t (dist p (x v)))) =
+          π v * t ^ 2 + π v * dist p (x v) ^ 2 -
+          2 * t * (π v * dist p (x v) * cosRay p a (x v) t (dist p (x v))) := by ring
+      simp_rw [hterm, Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.sum_mul,
+        ← Finset.mul_sum]
+    rw [hexp] at hb'
+    have h2t : 0 < 2 * t := by linarith [ht.1]
+    nlinarith
+  have hlim : Tendsto (fun t => ∑ v : ι, π v * dist p (x v) * cosRay p a (x v) t (dist p (x v)))
+      (𝓝[>] 0) (𝓝 (∑ v : ι, π v * dist p (x v) * cos₀ p a (x v))) := by
+    refine tendsto_finsetSum _ fun v _ => ?_
+    by_cases hv : x v = p
+    · simp only [hv, dist_self, mul_zero, zero_mul]
       exact tendsto_const_nhds
-    · exact (tendsto_cosRay_dist hy hv).const_mul _
+    · exact (tendsto_cosRay_dist ha hv).const_mul (π v * dist p (x v))
   exact le_of_tendsto hlim hev
 
 /-- **The logarithms of points with barycenter `o` are centered** in the tangent cone. -/
@@ -440,7 +445,7 @@ theorem centered_logS (o : Y) {n : ℕ} (v : Fin n → Y) (hb : IsBarycenter (fu
   by_cases hy : dirOf w' = o
   · rw [nr, ite_eq_left hy, zero_mul]
   · exact mul_nonpos_of_nonneg_of_nonpos (nr_nonneg o _ (lenOf_nonneg w'))
-      (sum_mul_cos₀_le hy v hb)
+      (by simpa only [one_mul] using sum_mul_cos₀_le_of_isBarycenter hb hy)
 
 /-- The tangent cone and logarithm of a complete CAT(0) space at `o`. -/
 @[expose] noncomputable def tangentCone (o : Y) : TangentCone Y o where
@@ -592,18 +597,7 @@ private theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z :
 /-- **The tangent cone is convex** in the blow-up: it contains the midpoints of its points. -/
 theorem mid_mem_space (o : Y) [CompleteCAT0Space (Blow o)] {x z : Blow o}
     (hx : x ∈ closure (cone o)) (hz : z ∈ closure (cone o)) : mid x z ∈ closure (cone o) := by
-  have hc1 : ∀ a : Blow o, Continuous (mid a) := fun a =>
-    (LipschitzWith.of_dist_le_mul (K := 1) fun b b' => by
-      have := dist_mid_mid_le a b b'
-      simp only [NNReal.coe_one, one_mul]
-      linarith [dist_nonneg (x := b) (y := b')]).continuous
-  have hc2 : ∀ b : Blow o, Continuous (mid · b) := fun b =>
-    (LipschitzWith.of_dist_le_mul (K := 1) fun a a' => by
-      have := dist_mid_mid_le_add a b a' b
-      rw [dist_self, add_zero] at this
-      simp only [NNReal.coe_one, one_mul]
-      linarith [dist_nonneg (x := a) (y := a')]).continuous
-  have h := map_mem_closure₂' hc1 hc2 hx hz fun a ha b hb => mid_mem_closure_cone o ha hb
+  have h := map_mem_closure₂ continuous_mid hx hz fun a ha b hb => mid_mem_closure_cone o ha hb
   rwa [closure_closure] at h
 
 end Tangent

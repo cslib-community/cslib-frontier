@@ -11,12 +11,11 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Generators running in time exponential in the seed
@@ -229,11 +228,7 @@ theorem P_eq_BPP_of_canonicalDerandomizer {G : List Bool → List Bool} {ℓ : �
   refine ⟨seedDecider V gen seed, ?_, fun x => ?_⟩
   · -- the running time
     obtain ⟨D, hGO⟩ := hG.time
-    have hlog2 : ComputableInPolyTime (fun x => Nat.log 2 (enc x).length) enc encUnary :=
-      ComputableInPolyTime.binary_log_two.comp
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.encoding_length enc))
-    have hseed : ComputableInPolyTime seed enc encUnary := by
-      simp only [hseed_def]; fun_prop
+    have hseed : ComputableInPolyTime seed enc encUnary := by polytime [seed]
     have hT : Monotone fun k => (2 ^ k * (ℓ k + 1)) ^ D := fun a b h =>
       Nat.pow_le_pow_left (Nat.mul_le_mul (Nat.pow_le_pow_right two_pos h)
         (Nat.add_le_add_right (hG.monotone h) 1)) D
@@ -243,25 +238,16 @@ theorem P_eq_BPP_of_canonicalDerandomizer {G : List Bool → List Bool} {ℓ : �
     have hGq : ComputableInPolyTime (fun q : α × List Bool => G (q.2.take (seed q.1)))
         (encProd enc encBits) encBits :=
       ComputableInO.computableInPolyTime_take hT hGO hseed hGbound
-    have hm : ComputableInPolyTime (fun q : α × List Bool => p.eval (enc q.1).length)
-        (encProd enc encBits) encUnary :=
-      (ComputableInPolyTime.unary_eval p).comp
-        ((ComputableInPolyTime.encoding_length enc).comp (ComputableInPolyTime.fst enc encBits))
-    have hgen : ComputableInPolyTime (fun q : α × List Bool => gen q.1 q.2)
-        (encProd enc encBits) encBits :=
-      ComputableInPolyTime.bitsTakeWithInput hGq hm
-    exact computableInPolyTime_seedDecider hV hgen hseed (by growth_poly)
+    exact computableInPolyTime_seedDecider hV
+      (ComputableInPolyTime.bitsTakeWithInput hGq (by polytime)) hseed (by growth_poly)
   · -- correctness on every instance
     obtain ⟨hpB, hcB⟩ := hB x
     have hBℓ : c₁ * ((enc x).length + 1) ^ a₁ ≤ ℓ (seed x) := by
+      have h1 := he₁ (enc x).length
+      have h2 := hK (seed x) (by simp only [hseed_def]; omega)
       have hdiv : e₁ * (Nat.log 2 (enc x).length + 1) ≤ seed x / e :=
         (Nat.le_div_iff_mul_le he).2 (by simp only [hseed_def]; nlinarith)
-      calc c₁ * ((enc x).length + 1) ^ a₁
-          ≤ 2 ^ Nat.clog 2 (c₁ * ((enc x).length + 1) ^ a₁) := Nat.le_pow_clog one_lt_two _
-        _ ≤ 2 ^ (e₁ * (Nat.log 2 (enc x).length + 1)) :=
-          Nat.pow_le_pow_right two_pos (he₁ (enc x).length)
-        _ ≤ 2 ^ (seed x / e) := Nat.pow_le_pow_right two_pos hdiv
-        _ ≤ ℓ (seed x) := hK _ (by simp only [hseed_def]; omega)
+      exact (Nat.le_pow_clog one_lt_two _).trans (by nat_log)
     have hmℓ : p.eval (enc x).length ≤ ℓ (seed x) := hpB.trans hBℓ
     have hcirc : IsCircuitTest (ℓ (seed x) ^ 2) fun y : BitString (ℓ (seed x)) =>
         PMF.pure (V (x, (List.ofFn y).take (p.eval (enc x).length))) :=

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.BackendFrame
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Read
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Decrease
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Extract
+import CslibFrontier.Tactic.Fits
 
 /-!
 # A uniform native method family for the original indexed Fibonacci heap
@@ -117,28 +118,26 @@ theorem implements {w n K base : ℕ} (hn : Fits w n) (hK : Fits w K)
       rw [runClient_extractRaw, link_width (w := w)]
       simp only [Prod.map, id_eq, backend, observe_erasure]
   entry o hw hs hv := by
-    have hnf : Fits w n := hfit.of_le (by omega)
-    have hbf : Fits w base := hfit.of_le (by omega)
-    have hvf (v : Fin n) : Fits w v.val := hn.of_le v.isLt.le
+    have hbf : Fits w base := by fits
     cases o with
     | isEmpty =>
       dsimp only [backend, certificates, Matrix.cons_val_zero]
       exact ⟨by intro i; fin_cases i <;> assumption, hfit⟩
     | getKey v =>
       dsimp only [backend, certificates, Matrix.cons_val_one]
-      exact ⟨by intro i; fin_cases i <;> first | exact hnf | exact hbf | exact hvf v,
+      exact ⟨by intro i; fin_cases i <;> first | assumption | exact (by fits : Fits w v.val),
         hfit, v.isLt⟩
     | insert v key =>
       dsimp only [backend, certificates, Matrix.cons_val_two]
       exact ⟨by intro i; fin_cases i <;>
-        first | exact hnf | exact hbf | exact hvf v | exact hK.of_le hv.2,
+        first | assumption | exact (by fits : Fits w v.val) | exact (by fits [hv.2] : Fits w key),
         hfit, v.isLt⟩
     | decreaseKey v key =>
       dsimp only [backend, certificates, Matrix.cons_val_three]
       obtain ⟨⟨k₀, hOld, hle⟩, hk⟩ := hv
-      refine ⟨?_, hfit, hs.1, v, K, k₀, rfl, hK, hs.2, hOld, hle, hk⟩
-      intro i
-      fin_cases i <;> first | exact hnf | exact hbf | exact hvf v | exact hK.of_le hk
+      exact ⟨by intro i; fin_cases i <;>
+        first | assumption | exact (by fits : Fits w v.val) | exact (by fits : Fits w key),
+        hfit, hs.1, v, K, k₀, rfl, hK, hs.2, hOld, hle, hk⟩
     | extractMin =>
       dsimp only [backend, certificates, Matrix.cons_val_four]
       exact ⟨by intro i; fin_cases i <;> assumption, hfit, hs.1, K, hK, hs.2⟩

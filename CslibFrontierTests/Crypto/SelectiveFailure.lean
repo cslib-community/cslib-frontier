@@ -97,8 +97,8 @@ example : (cube (Fin 3) (Fin 2)).IsSelectiveFailureFree :=
 
 /-- Proposition 5's `sumChunks` XOR-compression preserves selective-failure immunity. -/
 example : ((twoServer (Option (Fin 3))).sumChunks 2).IsSelectiveFailureFree :=
-  Scheme.IsSelectiveFailureFree.sumChunks 2 isCorrect_twoServer isPrivate_twoServer
-    (Scheme.hasXorReconstruct_twoServer (Option (Fin 3)))
+  IndexedScheme.IsSelectiveFailureFree.sumChunks 2 isCorrect_twoServer isPrivate_twoServer
+    (IndexedScheme.hasXorReconstruct_twoServer (Option (Fin 3)))
 
 /-! ### 3. Matrix-balanced `Scheme.rows` and block-lifted `Scheme.toBlock` are vulnerable -/
 
@@ -114,14 +114,14 @@ all-`false` database). -/
 example (x : Fin 3 × Fin 3 → Bool) :
     ((twoServer (Fin 3)).rows (Fin 3)).selectiveFailureAdvantage x false
       ((twoServer (Fin 3)).rowsFlipAttack x false 0) (0, 0) (1, 0) = 1 :=
-  Scheme.selectiveFailureAdvantage_rows_eq_one isCorrect_twoServer
-    (Scheme.hasXorReconstruct_twoServer (Fin 3)) x false (by decide) 0 0
+  IndexedScheme.selectiveFailureAdvantage_rows_eq_one isCorrect_twoServer
+    (IndexedScheme.hasXorReconstruct_twoServer (Fin 3)) x false (by decide) 0 0
 
 /-- Lifting `twoServer (Fin 3)` to `4`-bit blocks via `Scheme.toBlock (Fin 4)` is vulnerable to
 single-bit selective failure attacks. -/
 example : ¬ ((twoServer (Fin 3)).toBlock (Fin 4)).toBitScheme.IsSelectiveFailureFree :=
-  Scheme.not_isSelectiveFailureFree_toBlock_toBitScheme isCorrect_twoServer
-    (Scheme.hasXorReconstruct_twoServer (Fin 3))
+  IndexedScheme.not_isSelectiveFailureFree_toBlock_toBitScheme isCorrect_twoServer
+    (IndexedScheme.hasXorReconstruct_twoServer (Fin 3))
 
 /-! ### 4. Covering-code subcube emulation PIR (`RadiusOneCover.scheme`) is vulnerable -/
 

@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance.UniformMod
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.ChineseRemainder
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Mignotte and Asmuth–Bloom CRT Threshold Secret Sharing
@@ -60,7 +61,7 @@ distributions (`asmuthBloom_dist_le_min`, `asmuthBloomShareDist_eq_of_dvd`,
 only as historical/textbook context without inspected primary-source PDF theorem locators (no
 `register_result` entries are claimed). Asmuth–Bloom randomness is fixed uniformly to
 `Fin (params.botProd / params.secretMod)` (independent of `s`), and unauthorized ambiguity for
-Mignotte is witnessed only concretely in `CslibFrontierTests.Crypto.AsmuthBloom` rather than
+Mignotte is witnessed only concretely in `CslibFrontierTests.Crypto.SecretSharingTests` rather than
 proved as a general theorem.
 
 ## Main definitions
@@ -412,6 +413,13 @@ noncomputable def asmuthBloomShareDist {n : ℕ} (params : AsmuthBloomParams n)
   (PMF.uniformOfFintype (Fin params.liftBound)).map
     (fun α i => asmuthBloomShare params s α i.val)
 
+/-- Distributional definition of `asmuthBloomShareDist` for rewriting without exposing its body. -/
+theorem asmuthBloomShareDist_eq {n : ℕ} (params : AsmuthBloomParams n)
+    (U : Finset (Fin n)) (s : ZMod params.secretMod) :
+    asmuthBloomShareDist params U s =
+      (PMF.uniformOfFintype (Fin params.liftBound)).map
+        (fun (α : Fin params.liftBound) (i : U) => asmuthBloomShare params s α i.val) := by rfl
+
 /-- Reconstruct a secret modulo `params.secretMod` from coalition `T`'s Asmuth–Bloom shares via
 CRT. -/
 noncomputable def asmuthBloomReconstruct {n : ℕ} (params : AsmuthBloomParams n)
@@ -564,12 +572,10 @@ theorem asmuthBloom_dist_le_min {n : ℕ} (params : AsmuthBloomParams n) (U : Fi
   have hfactor (s : ZMod params.secretMod) :
       asmuthBloomShareDist params U s =
         (ν.map (residueEquiv M_U params.secretMod hcop s.val)).map post := by
-    rw [asmuthBloomShareDist, PMF.map_comp, PMF.map_comp]
-    congr 1
-    funext α
-    ext i
-    simp only [Function.comp_apply, post, residueEquiv_natCast, asmuthBloomShare, asmuthBloomLift]
-    exact (ZMod.cast_natCast (Finset.dvd_prod_of_mem _ i.property) _).symm
+    rw [asmuthBloomShareDist, PMF.map_map_eq_map ν fun _ => rfl]
+    exact (PMF.map_map_eq_map _ fun α => funext fun i => by
+      simp only [post, residueEquiv_natCast, asmuthBloomShare, asmuthBloomLift]
+      exact ZMod.cast_natCast (Finset.dvd_prod_of_mem _ i.property) _).symm
   rw [hfactor s₁, hfactor s₂]
   exact (Cslib.Probability.PMF.dist_map_le _ _ post).trans
     (dist_map_perm_natCast_le_min

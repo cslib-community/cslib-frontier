@@ -6,11 +6,12 @@ Authors: Samuel Schlesinger
 
 module
 -- upstream: candidate
+public import CslibFrontier.Computability.Circuit.MapOp
 public import CslibFrontier.Computability.Circuit.Pi
+public import CslibFrontier.Computability.Circuit.Simulation
 public import CslibFrontier.Computability.Circuit.Support
 public import Cslib.Computability.Circuit.Composition
 public import Cslib.Computability.Circuit.Depth
-public import Cslib.Computability.Circuit.Simulation
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -42,6 +43,9 @@ lower bound on circuit size.
   `Cslib.Circuits.Circuit.fanInAtMost_of_arity_le`: a bound on the arities is a fan-in bound.
 * `Cslib.Circuits.Circuit.exists_fanInAtMost`: over a signature with finitely many operations,
   every circuit has fan-in at most a constant.
+* `Cslib.Circuits.Circuit.totalFanIn`, `Cslib.Circuits.Circuit.totalFanIn_simulate`,
+  `Cslib.Circuits.Circuit.totalFanIn_mapOp`, `Cslib.Circuits.Circuit.fanInAtMost_totalFanIn`:
+  total incoming wire count (sum of gate arities) across all gates.
 -/
 
 @[expose] public section
@@ -319,5 +323,33 @@ theorem Circuit.exists_fanInAtMost (σ : Signature) [Finite σ.Op] :
     ∃ r, ∀ {n m : ℕ} (c : Circuit σ n m), c.FanInAtMost r := by
   obtain ⟨r, hr⟩ := (Set.finite_range σ.Arity).bddAbove
   exact ⟨r, fun c => Circuit.fanInAtMost_of_arity_le (fun op => hr ⟨op, rfl⟩) c⟩
+
+/-! ### Total wire count -/
+
+/-- **Wire count** of a circuit: the total number of incoming wire occurrences across all gates,
+equal to the sum of gate arities. -/
+def Circuit.totalFanIn {σ : Signature} {n m : ℕ} (c : Circuit σ n m) : ℕ :=
+  c.program.cost σ.Arity
+
+/-- Wire count under gate simulation sums the wire counts of the replacement circuits. -/
+theorem Circuit.totalFanIn_simulate {σ τ : Signature} {n m : ℕ} (c : Circuit σ n m)
+    (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) :
+    (c.simulate impl).totalFanIn = c.program.cost fun op => (impl op).totalFanIn :=
+  c.cost_program_simulate impl τ.Arity
+
+/-- An arity-preserving map of signatures leaves wire count unchanged. -/
+@[simp] theorem Circuit.totalFanIn_mapOp {σ τ : Signature} {n m : ℕ} (φ : σ.Hom τ)
+    (c : Circuit σ n m) : (c.mapOp φ).totalFanIn = c.totalFanIn := by
+  change (c.program.mapOp φ).cost τ.Arity = c.program.cost σ.Arity
+  rw [Program.cost_mapOp]
+  congr 1 with op : 1
+  exact φ.arity_eq op
+
+/-- Every gate's fan-in is bounded by the total wire count of the circuit. -/
+theorem Circuit.fanInAtMost_totalFanIn {σ : Signature} {n m : ℕ} (c : Circuit σ n m) :
+    c.FanInAtMost c.totalFanIn := by
+  rw [Circuit.FanInAtMost, Program.fanInAtMost_iff, totalFanIn, Program.cost_eq_sum]
+  exact fun k => Finset.single_le_sum (f := fun j => σ.Arity (c.program.lines j).op)
+    (fun _ _ => Nat.zero_le _) (Finset.mem_univ k)
 
 end Cslib.Circuits

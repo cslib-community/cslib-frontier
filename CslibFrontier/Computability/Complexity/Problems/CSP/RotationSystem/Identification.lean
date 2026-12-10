@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VariableDarts
-public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexMergeGenus
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCornerSwap
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexMergeGenus
 import CslibFrontier.Foundations.Data.List.IdxOfIdentification
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentOrderTable
 

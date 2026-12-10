@@ -58,32 +58,20 @@ theorem evenParity4_nonempty : evenParity4.Nonempty :=
 
 /-- The four-ary even-parity relation is closed under coordinatewise Boolean negation. -/
 theorem evenParity4_selfDual {a : Fin 4 → Bool} (ha : a ∈ evenParity4) :
-    (fun i => !(a i)) ∈ evenParity4 := by
-  have ha' : a = ![a 0, a 1, a 2, a 3] := by funext i; fin_cases i <;> rfl
-  rw [ha'] at ha ⊢
-  generalize a 0 = b0, a 1 = b1, a 2 = b2, a 3 = b3 at ha ⊢
-  cases b0 <;> cases b1 <;> cases b2 <;> cases b3 <;> simp_all [evenParity4]
+    (fun i => !(a i)) ∈ evenParity4 :=
+  (by decide : ∀ x y z w : Bool, ((x ^^ y) ^^ (z ^^ w)) = false →
+    ((!x ^^ !y) ^^ (!z ^^ !w)) = false) (a 0) (a 1) (a 2) (a 3) ha
 
 /-- Distinct coordinates of `evenParity4` are separated by tuples in the relation. -/
 theorem evenParity4_separatesCoordinates {i j : Fin 4} (hij : i ≠ j) :
     ∃ a ∈ evenParity4, a i ≠ a j := by
-  fin_cases i <;> fin_cases j
-  · exact absurd rfl hij
-  · exact ⟨![true, false, true, false], rfl, by decide⟩
-  · exact ⟨![true, true, false, false], rfl, by decide⟩
-  · exact ⟨![true, true, false, false], rfl, by decide⟩
-  · exact ⟨![true, false, true, false], rfl, by decide⟩
-  · exact absurd rfl hij
-  · exact ⟨![false, true, false, true], rfl, by decide⟩
-  · exact ⟨![true, true, false, false], rfl, by decide⟩
-  · exact ⟨![true, true, false, false], rfl, by decide⟩
-  · exact ⟨![false, true, false, true], rfl, by decide⟩
-  · exact absurd rfl hij
-  · exact ⟨![true, false, true, false], rfl, by decide⟩
-  · exact ⟨![true, true, false, false], rfl, by decide⟩
-  · exact ⟨![true, true, false, false], rfl, by decide⟩
-  · exact ⟨![true, false, true, false], rfl, by decide⟩
-  · exact absurd rfl hij
+  let u : Fin 4 → Bool := ![true, true, false, false]
+  let v : Fin 4 → Bool := ![true, false, true, false]
+  by_cases h : u i ≠ u j
+  · exact ⟨u, rfl, h⟩
+  · refine ⟨v, rfl, ?_⟩
+    revert i j hij h
+    decide
 
 /-- Every positive-arity operation in a Boolean clone containing `Cslib.parity 3` and omitting
 `Cslib.Logic.BooleanClone.orOp` and `Cslib.majority 3` preserves the four-ary even-parity relation
@@ -94,206 +82,114 @@ theorem isPolymorphism_evenParity4_of_parity_clone (C : Cslib.Logic.BooleanClone
     (hmaj : Cslib.majority 3 ∉ C.operations 3)
     {n : ℕ} {f : (Fin n → Bool) → Bool} (hf : f ∈ C.operations n) :
     Cslib.Logic.IsPolymorphism f evenParity4 := by
+  have hminor4 {k : ℕ} {G : (Fin 4 → Bool) → Bool} (hG : G ∈ C.operations 4)
+      (i₀ i₁ i₂ i₃ : Fin k) :
+      (fun x : Fin k → Bool => G ![x i₀, x i₁, x i₂, x i₃]) ∈ C.operations k := by
+    convert C.minor (by decide) i₀.pos hG ![i₀, i₁, i₂, i₃] using 3
+    funext i
+    fin_cases i <;> rfl
   have hsquare : ∀ (H : (Fin 4 → Bool) → Bool), H ∈ C.operations 4 →
       (((H ![false, true, true, true] ^^ H ![false, true, true, false]) ^^
         (H ![false, true, false, true] ^^ H ![false, true, false, false])) = true) → False := by
     intro H hH hbad
-    have hcomp3 : ∀ (f₀ f₁ f₂ : (Fin 4 → Bool) → Bool),
-        f₀ ∈ C.operations 4 → f₁ ∈ C.operations 4 → f₂ ∈ C.operations 4 →
-        (fun x => Cslib.parity 3 ![f₀ x, f₁ x, f₂ x]) ∈ C.operations 4 :=
-          fun f₀ f₁ f₂ h₀ h₁ h₂ => by
-      have hc := C.comp (m := 3) (n := 4) (by decide) (by decide) hpar
-        (g := ![f₀, f₁, f₂]) (fun i => by fin_cases i <;> assumption)
-      convert hc using 1
-      funext x; congr 1; funext i; fin_cases i <;> rfl
-    have hpar3_val : ∀ a b c : Bool, Cslib.parity 3 ![a, b, c] = ((a ^^ b) ^^ c) := by decide
-    have hH1 : (fun x : Fin 4 → Bool => H ![x 0, x 1, x 2, x 0]) ∈ C.operations 4 := by
-      convert C.minor (m := 4) (n := 4) (by decide) (by decide) hH ![(0 : Fin 4), 1, 2, 0] using 1
-      funext x; congr 1; funext i; fin_cases i <;> rfl
-    have hH2 : (fun x : Fin 4 → Bool => H ![x 0, x 1, x 0, x 3]) ∈ C.operations 4 := by
-      convert C.minor (m := 4) (n := 4) (by decide) (by decide) hH ![(0 : Fin 4), 1, 0, 3] using 1
-      funext x; congr 1; funext i; fin_cases i <;> rfl
+    have hpar3 : (fun x : Fin 3 → Bool => ((x 0 ^^ x 1) ^^ x 2)) ∈ C.operations 3 :=
+      (by decide : Cslib.parity 3 = fun x => ((x 0 ^^ x 1) ^^ x 2)) ▸ hpar
+    have hxor3 {f₀ f₁ f₂ : (Fin 4 → Bool) → Bool}
+        (h₀ : f₀ ∈ C.operations 4) (h₁ : f₁ ∈ C.operations 4) (h₂ : f₂ ∈ C.operations 4) :
+        (fun x => ((f₀ x ^^ f₁ x) ^^ f₂ x)) ∈ C.operations 4 :=
+      C.comp (m := 3) (n := 4) (by decide) (by decide) hpar3 (g := ![f₀, f₁, f₂])
+        (Fin.forall_fin_succ.mpr ⟨h₀, Fin.forall_fin_two.mpr ⟨h₁, h₂⟩⟩)
     let r : (Fin 4 → Bool) → Bool := fun x =>
-      Cslib.parity 3 ![H x, H ![x 0, x 1, x 2, x 0], H ![x 0, x 1, x 0, x 3]]
-    have hr : r ∈ C.operations 4 := hcomp3 H _ _ hH hH1 hH2
-    have hr0 : (fun x : Fin 4 → Bool => r ![x 0, x 1, x 0, x 0]) ∈ C.operations 4 := by
-      convert C.minor (m := 4) (n := 4) (by decide) (by decide) hr ![(0 : Fin 4), 1, 0, 0] using 1
-      funext x; congr 1; funext i; fin_cases i <;> rfl
-    let s : (Fin 4 → Bool) → Bool := fun x =>
-      Cslib.parity 3 ![r x, r ![x 0, x 1, x 0, x 0], x 0]
-    have hs : s ∈ C.operations 4 := hcomp3 r _ (fun x => x 0) hr hr0 (C.projection 0)
+      (H x ^^ H ![x 0, x 1, x 2, x 0]) ^^ H ![x 0, x 1, x 0, x 3]
+    have hr : r ∈ C.operations 4 := hxor3 hH (hminor4 hH 0 1 2 0) (hminor4 hH 0 1 0 3)
+    let s : (Fin 4 → Bool) → Bool := fun x => (r x ^^ r ![x 0, x 1, x 0, x 0]) ^^ x 0
+    have hs : s ∈ C.operations 4 := hxor3 hr (hminor4 hr 0 1 0 0) (C.projection 0)
     let t : (Fin 3 → Bool) → Bool := fun u => s ![u 0, u 1, u 1, u 2]
-    have ht : t ∈ C.operations 3 := by
-      convert C.minor (m := 4) (n := 3) (by decide) (by decide) hs ![(0 : Fin 3), 1, 1, 2] using 1
-      funext u; dsimp only [t]; congr 1; funext i; fin_cases i <;> rfl
-    have ht_eq : ∀ u0 u1 u2 : Bool, t ![u0, u1, u2] =
-        ((((H ![u0, u1, u1, u2] ^^ H ![u0, u1, u1, u0]) ^^ H ![u0, u1, u0, u2]) ^^
-          ((H ![u0, u1, u0, u0] ^^ H ![u0, u1, u0, u0]) ^^ H ![u0, u1, u0, u0])) ^^ u0) := by
-      intro u0 u1 u2
-      dsimp only [t, s, r]
-      rw [hpar3_val, hpar3_val, hpar3_val]
-      rfl
-    have ht000 : t ![false, false, false] = false := by
-      rw [ht_eq]; cases H ![false, false, false, false] <;> rfl
-    have ht001 : t ![false, false, true] = false := by
-      rw [ht_eq]; cases H ![false, false, false, true] <;> cases H ![false, false, false, false] <;>
-        rfl
-    have ht010 : t ![false, true, false] = false := by
-      rw [ht_eq]; cases H ![false, true, true, false] <;> cases H ![false, true, false, false] <;>
-        rfl
+    have ht : t ∈ C.operations 3 := hminor4 hs 0 1 1 2
+    have ht_eq (u0 u1 u2 : Bool) : t ![u0, u1, u2] =
+        (((H ![u0, u1, u1, u2] ^^ H ![u0, u1, u1, u0]) ^^
+          (H ![u0, u1, u0, u2] ^^ H ![u0, u1, u0, u0])) ^^ u0) := by
+      dsimp only [t, s, r, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
+        Matrix.cons_val_three, Matrix.head_cons, Matrix.tail_cons]
+      exact (by decide : ∀ a b c d e : Bool,
+        ((((a ^^ b) ^^ c) ^^ ((d ^^ d) ^^ d)) ^^ e) = (((a ^^ b) ^^ (c ^^ d)) ^^ e)) _ _ _ _ _
+    have ht_eq1 (u0 u2 : Bool) : t ![u0, u0, u2] = u0 := by
+      rw [ht_eq, Bool.xor_self, Bool.false_xor]
+    have ht_eq2 (u0 u1 : Bool) : t ![u0, u1, u0] = u0 := by
+      rw [ht_eq, Bool.xor_self, Bool.xor_self, Bool.false_xor, Bool.false_xor]
     have ht011 : t ![false, true, true] = true := by
-      rw [ht_eq]
-      have hxor_id : ∀ a b c d : Bool,
-          ((((a ^^ b) ^^ c) ^^ (((d ^^ d) ^^ d))) ^^ false) = ((a ^^ b) ^^ (c ^^ d)) := by decide
-      rw [hxor_id]
-      exact hbad
-    have ht111 : t ![true, true, true] = true := by
-      rw [ht_eq]; cases H ![true, true, true, true] <;> rfl
-    have ht110 : t ![true, true, false] = true := by
-      rw [ht_eq]; cases H ![true, true, true, false] <;> cases H ![true, true, true, true] <;> rfl
-    have ht101 : t ![true, false, true] = true := by
-      rw [ht_eq]; cases H ![true, false, false, true] <;> cases H ![true, false, true, true] <;> rfl
+      rw [ht_eq, hbad, Bool.xor_false]
     cases ht100 : t ![true, false, false]
     · apply hmaj
       convert ht using 1
       funext u
-      have hu : u = ![u 0, u 1, u 2] := by funext i; fin_cases i <;> rfl
-      rw [hu]
-      cases h0 : u 0 <;> cases h1 : u 1 <;> cases h2 : u 2 <;>
-        first | (rw [ht000]; decide) | (rw [ht001]; decide) | (rw [ht010]; decide) |
-          (rw [ht011]; decide) | (rw [ht100]; decide) | (rw [ht101]; decide) |
-          (rw [ht110]; decide) | (rw [ht111]; decide)
+      rw [show u = ![u 0, u 1, u 2] from funext fun i => by fin_cases i <;> rfl]
+      cases u 0 <;> cases u 1 <;> cases u 2 <;>
+        simp only [ht_eq1, ht_eq2, ht011, ht100] <;> decide
     · apply hor
-      have hor_mem : (fun u : Fin 2 → Bool => t ![u 0, u 1, u 1]) ∈ C.operations 2 := by
-        convert C.minor (m := 3) (n := 2) (by decide) (by decide) ht ![(0 : Fin 2), 1, 1] using 1
-        funext u; congr 1; funext i; fin_cases i <;> rfl
-      convert hor_mem using 1
+      convert C.minor (m := 3) (n := 2) (by decide) (by decide) ht ![0, 1, 1] using 1
       funext u
-      have hu : u = ![u 0, u 1] := by funext i; fin_cases i <;> rfl
-      rw [hu]
+      rw [show u ∘ ![0, 1, 1] = ![u 0, u 1, u 1] from funext fun i => by fin_cases i <;> rfl]
       cases h0 : u 0 <;> cases h1 : u 1 <;>
-        (dsimp only [Matrix.cons_val_zero, Matrix.cons_val_one];
-          first | (rw [ht000]; decide) | (rw [ht011]; decide) | (rw [ht100]; decide) |
-            (rw [ht111]; decide))
+        simp only [orOp, h0, h1, ht_eq1, ht011, ht100] <;> decide
   intro a ha
   by_contra hnot
-  have hbad : (((f (fun i => a i 0) ^^ f (fun i => a i 1)) ^^
-      (f (fun i => a i 2) ^^ f (fun i => a i 3))) = true) := by
-    cases hval : (((f (fun i => a i 0) ^^ f (fun i => a i 1)) ^^
-        (f (fun i => a i 2) ^^ f (fun i => a i 3))))
-    · exact False.elim (hnot hval)
-    · rfl
   let basisRow : Fin 4 → Fin 4 → Bool :=
-    ![ ![false, true, true, true],
-       ![false, true, false, false],
-       ![false, false, true, false],
-       ![false, false, false, true] ]
+    ![![false, true, true, true], ![false, true, false, false],
+      ![false, false, true, false], ![false, false, false, true]]
   let expr : (Fin 4 → Bool) → (Fin 4 → Bool) → Bool := fun t x =>
     match t 0, t 1, t 2 with
     | false, false, false => x 0
     | true, true, false => x 1
     | true, false, true => x 2
     | true, false, false => x 3
-    | false, true, true => Cslib.parity 3 ![x 0, x 1, x 2]
-    | false, true, false => Cslib.parity 3 ![x 0, x 1, x 3]
-    | false, false, true => Cslib.parity 3 ![x 0, x 2, x 3]
-    | true, true, true => Cslib.parity 3 ![x 1, x 2, x 3]
-  have hexpr_val : ∀ (t : Fin 4 → Bool), t ∈ evenParity4 →
-      ∀ j : Fin 4, expr t (basisRow j) = t j := by
-    intro t ht j
-    have ht' : t = ![t 0, t 1, t 2, t 3] := by funext i; fin_cases i <;> rfl
-    rw [ht'] at ht ⊢
-    generalize t 0 = b0, t 1 = b1, t 2 = b2, t 3 = b3 at ht ⊢
-    cases b0 <;> cases b1 <;> cases b2 <;> cases b3 <;> fin_cases j <;>
-      first | decide | (simp [evenParity4] at ht)
-  have hexpr_mem : ∀ t : Fin 4 → Bool, expr t ∈ C.operations 4 := by
-    intro t
-    have hpar_proj : ∀ i₁ i₂ i₃ : Fin 4,
-        (fun x : Fin 4 → Bool => Cslib.parity 3 ![x i₁, x i₂, x i₃]) ∈ C.operations 4 := by
-      intro i₁ i₂ i₃
-      convert C.minor (m := 3) (n := 4) (by decide) (by decide) hpar ![i₁, i₂, i₃] using 1
-      funext x; congr 1; funext k; fin_cases k <;> rfl
+    | false, true, true => Cslib.parity 3 (x ∘ ![0, 1, 2])
+    | false, true, false => Cslib.parity 3 (x ∘ ![0, 1, 3])
+    | false, false, true => Cslib.parity 3 (x ∘ ![0, 2, 3])
+    | true, true, true => Cslib.parity 3 (x ∘ ![1, 2, 3])
+  have hexpr_val (t : Fin 4 → Bool) (ht : t ∈ evenParity4) (j : Fin 4) :
+      expr t (basisRow j) = t j :=
+    (by decide : ∀ t : Fin 4 → Bool, ((t 0 ^^ t 1) ^^ (t 2 ^^ t 3)) = false →
+      ∀ j : Fin 4, expr t (basisRow j) = t j) t ht j
+  have hexpr_mem (t : Fin 4 → Bool) : expr t ∈ C.operations 4 := by
     unfold expr
-    cases t 0 <;> cases t 1 <;> cases t 2
-    · exact C.projection 0
-    · exact hpar_proj 0 2 3
-    · exact hpar_proj 0 1 3
-    · exact hpar_proj 0 1 2
-    · exact C.projection 3
-    · exact C.projection 2
-    · exact C.projection 1
-    · exact hpar_proj 1 2 3
+    cases t 0 <;> cases t 1 <;> cases t 2 <;>
+      first | exact C.projection _ | exact C.minor (by decide) (by decide) hpar _
   let h : (Fin 4 → Bool) → Bool := fun x => f (fun i => expr (a i) x)
   have hh_mem : h ∈ C.operations 4 :=
     C.comp (m := n) (n := 4) (C.arity_pos hf) (by decide) hf (fun i => hexpr_mem (a i))
-  have hh_row : ∀ j : Fin 4, h (basisRow j) = f (fun i => a i j) := fun j =>
+  have hh_row (j : Fin 4) : h (basisRow j) = f (fun i => a i j) :=
     congrArg f (funext fun i => hexpr_val (a i) (ha i) j)
-  have hh_bad : (((h ![false, true, true, true] ^^ h ![false, true, false, false]) ^^
-      (h ![false, false, true, false] ^^ h ![false, false, false, true])) = true) := by
-    rw [← hh_row 0, ← hh_row 1, ← hh_row 2, ← hh_row 3] at hbad
-    exact hbad
-  have h3brackets :
-      (((h ![false, true, true, true] ^^ h ![false, true, true, false]) ^^
-          (h ![false, true, false, true] ^^ h ![false, true, false, false])) = true) ∨
-      (((h ![false, true, true, false] ^^ h ![false, true, false, false]) ^^
-          (h ![false, false, true, false] ^^ h ![false, false, false, false])) = true) ∨
-      (((h ![false, true, false, true] ^^ h ![false, true, false, false]) ^^
-          (h ![false, false, false, true] ^^ h ![false, false, false, false])) = true) := by
-    generalize h ![false, true, true, true] = v1,
-      h ![false, true, true, false] = v2,
-      h ![false, true, false, true] = v3,
-      h ![false, true, false, false] = v4,
-      h ![false, false, true, false] = v5,
-      h ![false, false, false, true] = v6,
-      h ![false, false, false, false] = v7 at hh_bad ⊢
-    cases v1 <;> cases v2 <;> cases v3 <;> cases v4 <;> cases v5 <;> cases v6 <;> cases v7 <;>
-      simp_all
-  rcases h3brackets with hb1 | hb2 | hb3
+  have hh_bad : (((h (basisRow 0) ^^ h (basisRow 1)) ^^
+      (h (basisRow 2) ^^ h (basisRow 3))) = true) := by
+    rw [hh_row 0, hh_row 1, hh_row 2, hh_row 3]
+    exact Bool.eq_true_of_not_eq_false hnot
+  rcases (by decide : ∀ v1 v2 v3 v4 v5 v6 v7 : Bool,
+      ((v1 ^^ v4) ^^ (v5 ^^ v6)) = true →
+      ((v1 ^^ v2) ^^ (v3 ^^ v4)) = true ∨
+      ((v2 ^^ v4) ^^ (v5 ^^ v7)) = true ∨
+      ((v3 ^^ v4) ^^ (v6 ^^ v7)) = true)
+      (h ![false, true, true, true]) (h ![false, true, true, false])
+      (h ![false, true, false, true]) (h ![false, true, false, false])
+      (h ![false, false, true, false]) (h ![false, false, false, true])
+      (h ![false, false, false, false]) hh_bad with hb1 | hb2 | hb3
   · exact hsquare h hh_mem hb1
-  · let h₂ : (Fin 4 → Bool) → Bool := fun x => h ![x 0, x 2, x 3, x 0]
-    have hh₂ : h₂ ∈ C.operations 4 := by
-      convert C.minor (m := 4) (n := 4) (by decide) (by decide) hh_mem ![(0 : Fin 4), 2, 3, 0]
-        using 1
-      funext x; dsimp only [h₂]; congr 1; funext i; fin_cases i <;> rfl
-    exact hsquare h₂ hh₂ hb2
-  · let h₃ : (Fin 4 → Bool) → Bool := fun x => h ![x 0, x 2, x 0, x 3]
-    have hh₃ : h₃ ∈ C.operations 4 := by
-      convert C.minor (m := 4) (n := 4) (by decide) (by decide) hh_mem ![(0 : Fin 4), 2, 0, 3]
-        using 1
-      funext x; dsimp only [h₃]; congr 1; funext i; fin_cases i <;> rfl
-    exact hsquare h₃ hh₃ hb3
+  · exact hsquare _ (hminor4 hh_mem 0 2 3 0) hb2
+  · exact hsquare _ (hminor4 hh_mem 0 2 0 3) hb3
 
 /-- Preserving `evenParity4` is equivalent to `BitString.IsAffine`. -/
 theorem isPolymorphism_evenParity4_iff_isAffine {n : ℕ} (f : (Fin n → Bool) → Bool) :
     IsPolymorphism f evenParity4 ↔ BitString.IsAffine f := by
+  have hiff : ∀ a b c d : Bool, ((a ^^ b) ^^ (c ^^ d)) = false ↔ d = a + b + c := by decide
   constructor
   · intro hf x y z
-    have hmem : ∀ j : Fin n, ![x j, y j, z j, (x + y + z) j] ∈ evenParity4 := fun j ↦ by
-      simp only [evenParity4, Set.mem_ofPred_eq, Pi.add_apply, Bool.add_eq_xor,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.cons_val_three]
-      cases x j <;> cases y j <;> cases z j <;> rfl
-    have hres := hf (fun j ↦ ![x j, y j, z j, (x + y + z) j]) hmem
-    simp only [evenParity4, Set.mem_ofPred_eq] at hres
-    have hx : (fun j ↦ ![x j, y j, z j, (x + y + z) j] 0) = x := rfl
-    have hy : (fun j ↦ ![x j, y j, z j, (x + y + z) j] 1) = y := rfl
-    have hz : (fun j ↦ ![x j, y j, z j, (x + y + z) j] 2) = z := rfl
-    have hxyz : (fun j ↦ ![x j, y j, z j, (x + y + z) j] 3) = x + y + z := rfl
-    rw [hx, hy, hz, hxyz] at hres
-    simp only [Bool.add_eq_xor]
-    generalize f x = a, f y = b, f z = c, f (x + y + z) = d at hres ⊢
-    cases a <;> cases b <;> cases c <;> cases d <;> simp_all
+    exact (hiff _ _ _ _).mp
+      (hf (fun j ↦ ![x j, y j, z j, (x + y + z) j]) fun j ↦ (hiff _ _ _ _).mpr rfl)
   · intro hf a ha
-    have h3 : (fun j ↦ a j 3) = (fun j ↦ a j 0) + (fun j ↦ a j 1) + (fun j ↦ a j 2) := by
-      funext j
-      have hj := ha j
-      simp only [evenParity4, Set.mem_ofPred_eq] at hj
-      simp only [Pi.add_apply, Bool.add_eq_xor]
-      generalize a j 0 = b0, a j 1 = b1, a j 2 = b2, a j 3 = b3 at hj ⊢
-      cases b0 <;> cases b1 <;> cases b2 <;> cases b3 <;> simp_all
+    have h3 : (fun j ↦ a j 3) = (fun j ↦ a j 0) + (fun j ↦ a j 1) + (fun j ↦ a j 2) :=
+      funext fun j ↦ (hiff _ _ _ _).mp (ha j)
     have haff := hf (fun j ↦ a j 0) (fun j ↦ a j 1) (fun j ↦ a j 2)
     rw [← h3] at haff
-    simp only [evenParity4, Set.mem_ofPred_eq, haff, Bool.add_eq_xor]
-    generalize f (fun j ↦ a j 0) = b0, f (fun j ↦ a j 1) = b1, f (fun j ↦ a j 2) = b2
-    cases b0 <;> cases b1 <;> cases b2 <;> rfl
+    exact (hiff _ _ _ _).mpr haff
 
 end Cslib.Logic.BooleanClone

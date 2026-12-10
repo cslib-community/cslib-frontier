@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.HQC.PKE
 import CslibFrontier.Languages.Probabilistic.Expect
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -27,8 +28,9 @@ if” sentence, which would require a concrete decoder theorem saying that every
 guaranteed radius fails.
 
 This remains an ideal expanded-value result. It does not prove a numerical decryption-failure
-bound, the concrete Reed--Muller/Reed--Solomon decoder, seed/XOF equivalence, or any security
-claim.
+bound, the concrete Reed--Muller/Reed--Solomon decoder (shortened Reed--Solomon codec tracked in
+#5551), seed/XOF equivalence, or any security claim (machine-certified classical IND-CPA tracked
+in #5290; salted-FO ROM and QROM IND-CCA reductions tracked in #5279 and #5280).
 
 ## Main definitions
 

@@ -13,7 +13,15 @@ public import CslibFrontier.Foundations.Data.BitString.Weight
 /-!
 # Hamming weight under zero extension
 
-`Cslib.BitString.weight_zeroExtend` shows that zero padding preserves the number of ones.
+`Cslib.BitString.weight_zeroExtend` shows that zero padding preserves the number of ones, and
+`Cslib.BitString.weight_decide_lt` evaluates the weight of the length-`w` prefix indicator on
+`Fin n`.
+
+## Main results
+
+* `Cslib.BitString.weight_zeroExtend`: padding a bit string with false bits preserves its weight.
+* `Cslib.BitString.weight_decide_lt`: the length-`w` prefix indicator on `Fin n` has weight `w`
+  whenever `w ≤ n`.
 -/
 
 public section
@@ -34,5 +42,15 @@ theorem weight_zeroExtend {n m : ℕ} (h : n ≤ m) (x : BitString n) :
     (fun _ _ _ _ hij => Fin.ext (Fin.mk.inj hij)) fun i hi =>
     ⟨⟨i.val, i.isLt.trans_le h⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
       simpa [zeroExtend, i.isLt] using (Finset.mem_filter.mp hi).2⟩, rfl⟩
+
+/-- The length-`w` prefix indicator `i ↦ decide (i.val < w)` on `Fin n` has Hamming weight `w`
+whenever `w ≤ n`. -/
+theorem weight_decide_lt {n w : ℕ} (hw : w ≤ n) :
+    weight (fun i : Fin n => decide (i.val < w)) = w := by
+  have h : (fun i : Fin n => decide (i.val < w)) =
+      zeroExtend (d' := n) (fun _ : Fin w => true) :=
+    funext fun i => by by_cases hi : i.val < w <;> simp [zeroExtend, hi]
+  rw [h, weight_zeroExtend hw]
+  simp [weight]
 
 end Cslib.BitString

@@ -77,6 +77,7 @@ theorem one_le_two_mul_log_two : (1 : ℝ) ≤ 2 * log 2 := by
 example : ∑ S with #S ≤ 1, fourierCoeff ((subcube true).indicator 1) S ^ 2 ≤
     (2 * exp 1 / (1 : ℕ) * log 2) ^ 1 * (1 / 2) ^ 2 := by
   have h := sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow (k := 1) one_pos (subcube true)
+    ⟨fun _ => true, mem_subcube.2 rfl⟩
     (by rw [expect_indicator_subcube true, one_div, inv_inv]; exact_mod_cast one_le_two_mul_log_two)
   rw [expect_indicator_subcube true] at h
   simpa only [one_div, inv_inv] using h
@@ -106,7 +107,15 @@ theorem two_le_two_mul_log_eight : (2 : ℝ) ≤ 2 * log 8 := by
 -- The Level-`2` Inequality on the point of volume `1 / 8`.
 example : ∑ S with #S ≤ 2, fourierCoeff (top₃.indicator 1) S ^ 2 ≤
     (2 * exp 1 / (2 : ℕ) * log 8) ^ 2 * (1 / 8) ^ 2 := by
+  have htop₃ : top₃.Nonempty := by
+    by_contra h
+    rw [Set.not_nonempty_iff_eq_empty] at h
+    have he := expect_indicator_top₃
+    rw [h] at he
+    simp only [Set.indicator_empty, expect_const_zero] at he
+    norm_num at he
   have h := sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow (k := 2) two_pos top₃
+    htop₃
     (by rw [expect_indicator_top₃, one_div, inv_inv]; exact_mod_cast two_le_two_mul_log_eight)
   rw [expect_indicator_top₃] at h
   simpa only [one_div, inv_inv] using h
@@ -134,6 +143,7 @@ example : levelWeight 1 (top₇.indicator 1) < 1 / 128 * (1 - 1 / 128) := by
 -- `(2e ln 128) α ^ 2 = 14 e ln 2 / 16384 < 128 / 16384`.
 example : ∑ S with #S ≤ 1, fourierCoeff (top₇.indicator 1) S ^ 2 < 1 / 128 := by
   have h := sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow (k := 1) one_pos top₇
+    ⟨fun _ => true, rfl⟩
     (by
       rw [expect_indicator_top₇, one_div, inv_inv, log_one_hundred_twenty_eight]
       push_cast

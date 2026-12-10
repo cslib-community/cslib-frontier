@@ -31,6 +31,7 @@ From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Nc.Tape.Rep`.
 
 ## Main results
 
+* `Rep.tail_append`: the weights along a concatenation of words.
 * `Rep.add_series`, `Rep.mul_series`, `Rep.star_series`: closure of linear
   representations under sum, Cauchy product, and Kleene star over non-empty factors.
 -/
@@ -89,6 +90,14 @@ variable {Q Q₁ Q₂ : Type*} [Fintype Q] [Fintype Q₁] [Fintype Q₂]
 
 /-- The series realized by a linear representation. -/
 @[expose] def series (r : Rep F Ω Q) : Series F Ω := fun o => r.lam ⬝ᵥ r.tail o
+
+/-- The weights along a concatenation: the transition matrices of the first word, applied to the
+weights along the second. -/
+theorem tail_append [DecidableEq Q] (r : Rep F Ω Q) (u v : List Ω) :
+    r.tail (u ++ v) = (u.map r.mu).prod *ᵥ r.tail v := by
+  induction u with
+  | nil => simp
+  | cons a u ih => simp [tail, ih, Matrix.mulVec_mulVec]
 
 /-- Cutting after the first letter gives the boundary term. Every longer prefix acts by the
 first letter's transition matrix on the corresponding prefix of the remaining word. -/

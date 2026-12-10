@@ -35,8 +35,10 @@ func (s *store) publish(body io.Reader, revision string) error {
 }
 
 // Every request carries the complete inventory and mapping. A probe installs
-// nothing and is only a hint: delta commits recheck retained bytes under the
-// publication/GC lock, without trusting the earlier probe or an ancestor mapping.
+// nothing and is only a hint: delta commits verify every retained object under
+// the publication/GC lock via Lstat, safeFile and stat-stamped SHA-256 checks
+// (re-hashing on cold start or any metadata change), without trusting the
+// earlier probe or an ancestor mapping.
 func (s *store) receive(body io.Reader, revision, mediaType string) ([]string, error) {
 	unlock, err := s.lock()
 	if err != nil {
@@ -67,7 +69,12 @@ func (s *store) receive(body io.Reader, revision, mediaType string) ([]string, e
 	if m.Revision != revision {
 		return nil, fmt.Errorf("URL and inventory revisions differ")
 	}
-	staged := map[string]string{}
+	type stagedFile struct {
+		path    string
+		stamp   fileStamp
+		stampOK bool
+	}
+	staged := map[string]stagedFile{}
 	for {
 		h, err = tr.Next()
 		if err == io.EOF {
@@ -81,7 +88,7 @@ func (s *store) receive(body io.Reader, revision, mediaType string) ([]string, e
 		if h.Name == m.mapping() {
 			limit = maxMapping
 		}
-		if (mediaType == probeMediaType && h.Name != m.mapping()) || !ok || staged[h.Name] != "" || !plainHeader(h) || h.Size <= 0 || h.Size > limit {
+		if (mediaType == probeMediaType && h.Name != m.mapping()) || !ok || staged[h.Name].path != "" || !plainHeader(h) || h.Size <= 0 || h.Size > limit {
 			return nil, fmt.Errorf("unexpected, duplicate or oversized entry %q", h.Name)
 		}
 		name := fmt.Sprintf("%s/%d", dir, len(staged))
@@ -96,14 +103,14 @@ func (s *store) receive(body io.Reader, revision, mediaType string) ([]string, e
 		if err = errors.Join(err, f.Close()); err != nil {
 			return nil, err
 		}
-		actual, err := s.digest(name)
+		actual, stamp, stampOK, err := s.digestWithStamp(name)
 		if err != nil {
 			return nil, err
 		}
 		if actual != expected {
 			return nil, fmt.Errorf("digest mismatch: %s", h.Name)
 		}
-		staged[h.Name] = name
+		staged[h.Name] = stagedFile{path: name, stamp: stamp, stampOK: stampOK}
 	}
 	// Permit only bounded zero record-padding after the tar end marker.
 	padding, err := io.ReadAll(io.LimitReader(body, 10241))
@@ -113,10 +120,10 @@ func (s *store) receive(body io.Reader, revision, mediaType string) ([]string, e
 	if len(padding) > 10240 || !bytes.Equal(padding, make([]byte, len(padding))) {
 		return nil, fmt.Errorf("invalid trailing package bytes")
 	}
-	if staged[m.mapping()] == "" || (mediaType == fullMediaType && len(staged) != len(m.Files)) {
+	if staged[m.mapping()].path == "" || (mediaType == fullMediaType && len(staged) != len(m.Files)) {
 		return nil, fmt.Errorf("incomplete package")
 	}
-	mapping, err := s.read(staged[m.mapping()], maxMapping)
+	mapping, err := s.read(staged[m.mapping()].path, maxMapping)
 	if err != nil {
 		return nil, err
 	}
@@ -138,17 +145,18 @@ func (s *store) receive(body io.Reader, revision, mediaType string) ([]string, e
 	if err != nil {
 		return nil, err
 	}
+	s.pruneDigestCache(objects)
 	if err := checkAdmission(objects, directories, m.Files); err != nil {
 		return nil, err
 	}
 	missing := make([]string, 0)
 	for key, expected := range m.Files {
-		actual, err := s.digest("public/" + key)
+		actual, err := s.publicDigest(key)
 		if errors.Is(err, fs.ErrNotExist) {
 			if key != m.mapping() {
 				missing = append(missing, key)
 			}
-			if mediaType != probeMediaType && staged[key] == "" {
+			if mediaType != probeMediaType && staged[key].path == "" {
 				return nil, fmt.Errorf("%w: %s", errMissing, key)
 			}
 			continue
@@ -176,7 +184,8 @@ func (s *store) receive(body io.Reader, revision, mediaType string) ([]string, e
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
-		if err := s.install(staged[key], key); err != nil {
+		sf := staged[key]
+		if err := s.install(sf.path, key, m.Files[key], sf.stamp, sf.stampOK); err != nil {
 			return nil, err
 		}
 	}

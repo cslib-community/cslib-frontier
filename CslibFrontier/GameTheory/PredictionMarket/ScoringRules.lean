@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 public import CslibFrontier.GameTheory.MixedStrategy
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -436,9 +437,7 @@ theorem quadraticScore_score {Ω : Type*} [Fintype Ω] (p : Ω → ℝ) (ω : Ω
 theorem quadraticScore_eq_savage {Ω : Type*} [Fintype Ω] :
     quadraticScore Ω = savageScoringRule (fun p => ∑ ω, p ω ^ 2) (fun p ω => 2 * p ω) := by
   ext p ω
-  simp only [quadraticScore_score, savageScoringRule_score, dotProduct, mul_left_comm _ (2 : ℝ),
-    ← mul_sum, ← sq]
-  ring
+  sum_ring [quadraticScore_score, savageScoringRule_score, dotProduct]
 
 /-- The expected score gap of `quadraticScore` equals the squared Euclidean distance
 `∑ ω, (q ω - p ω) ^ 2`. -/
@@ -451,8 +450,7 @@ theorem quadraticScore_expectedScore_sub {Ω : Type*} [Fintype Ω] {q p : Ω →
     simp only [ScoringRule.expectedScore_apply, quadraticScore_score, mul_sub, sum_sub_distrib,
       ← sum_mul, hq, one_mul, mul_left_comm _ (2 : ℝ), ← mul_sum]
   rw [heval q, heval p]
-  simp only [← sq, sub_sq, mul_assoc, sum_add_distrib, sum_sub_distrib, ← mul_sum]
-  ring
+  sum_ring [sub_sq]
 
 /-- **Strict propriety of the quadratic scoring rule** on the full probability simplex
 [FriedmanResnickSami2007, §27.4.2, pp. 686–687, Exercise 27.7, p. 697; GneitingRaftery2007]. -/
@@ -604,13 +602,12 @@ theorem sphericalScore_expectedScore_self {Ω : Type*} [Fintype Ω] {q : Ω → 
 private theorem lagrange_identity {Ω : Type*} [Fintype Ω] (q p : Ω → ℝ) :
     ∑ i, ∑ j, (q i * p j - q j * p i) ^ 2 =
       2 * ((∑ i, q i ^ 2) * (∑ j, p j ^ 2) - (∑ i, q i * p i) ^ 2) := by
-  have hexpand (i : Ω) : ∑ j, (q i * p j - q j * p i) ^ 2 =
-      q i ^ 2 * (∑ j, p j ^ 2) - 2 * (q i * p i) * (∑ j, q j * p j) +
-        p i ^ 2 * (∑ j, q j ^ 2) := by
-    rw [mul_sum, mul_sum, mul_sum, ← sum_sub_distrib, ← sum_add_distrib]
-    exact sum_congr rfl fun _ _ => by ring
-  simp only [hexpand, sum_add_distrib, sum_sub_distrib, ← sum_mul, ← mul_sum]
-  ring
+  have h1 : ∑ i, ∑ j, (q i * p j - q j * p i) ^ 2 =
+      (∑ i, ∑ j, q i ^ 2 * p j ^ 2) + (∑ i, ∑ j, q j ^ 2 * p i ^ 2) -
+        2 * ∑ i, ∑ j, q i * p i * (q j * p j) := by
+    sum_ring [sub_sq]
+  rw [h1, Finset.sum_comm (f := fun i j => q j ^ 2 * p i ^ 2)]
+  sum_ring
 
 /-- **Strict propriety of the spherical scoring rule** on the full probability simplex
 [GneitingRaftery2007]. -/

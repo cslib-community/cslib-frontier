@@ -14,7 +14,12 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Malicious-issuer unlinkability for VOLE-ACT
@@ -85,12 +90,6 @@ open Probability
 open Probability.PMF (uniformOfFintype uniformOfFintype_apply uniformOfFintype_map_equiv
   uniformOfFintype_prod)
 open scoped ENNReal NNReal
-
-/-- Congruence on the right branch of `PMF.bind`, keeping the continuation inside `PMF` instead of
-unfolding to pointwise equality on `PMF` values. -/
-private lemma pmfBind_congr {α β : Type} (p : PMF α) {f g : α → PMF β}
-    (h : ∀ x, f x = g x) : p.bind f = p.bind g :=
-  congrArg (PMF.bind p) (funext h)
 
 section Protocol
 
@@ -264,7 +263,7 @@ variable [DecidableEq C]
 
 /-- Simulated multi-instance ZK oracle returning `none` when `validStatement = false` and running
 `sys.simulate` on the statement alone otherwise. -/
-def simProofOracle
+@[expose] def simProofOracle
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
     (sys : ProverSystem CommitKey PK C Context Nullifier O Sig Proof) (ck : CommitKey)
@@ -430,7 +429,7 @@ inductive SimContinuation
   | done (res : Bool)
 
 /-- Output of running the simulator hybrid until pause slot `pauseSlot`. -/
-private structure PauseResult
+structure PauseResult
     (PK Context C Nullifier Proof State : Type) (preRounds challengeSpends : ℕ) where
   /-- Real note message submitted as left hiding challenge. -/
   msgReal : CommitMsg Nullifier Context
@@ -681,16 +680,16 @@ private lemma eval_unlinkOracleProgram_mkSig_issue
     Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
     ProbOracleComp.run_sample, ProbOracleComp.run_query, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.pure_bind]
-  refine pmfBind_congr _ fun nf0 => pmfBind_congr _ fun r0 => ?_
+  peel_binds nf0 r0
   rw [bind_realProofOracle_valid Com tag S bound sys ck
     (by simp [validStatement, ht0.1, ht0.2])]
-  refine pmfBind_congr _ fun pi0 => ?_
+  peel_binds pi0
   simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query,
     ProbComp.eval_bind]
-  refine pmfBind_congr _ fun nf1 => pmfBind_congr _ fun r1 => ?_
+  peel_binds nf1 r1
   rw [bind_realProofOracle_valid Com tag S bound sys ck
     (by simp [validStatement, ht1.1, ht1.2])]
-  refine pmfBind_congr _ fun pi1 => ?_
+  peel_binds pi1
   simp only [hissue, ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.pure_bind, hmksig, Bool.and_self, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte]
@@ -741,7 +740,7 @@ private lemma eval_challengeLoop_debit2_true
   simp only [hadm1, hadm2, Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query,
     ProbComp.eval_bind]
-  refine pmfBind_congr _ fun nfC => pmfBind_congr _ fun rC => ?_
+  peel_binds nfC rC
   have hv : validStatement Com tag S bound ck
       (.spend ⟨pk, ctx, noteAct.nf, 2, Com.eval ck ⟨nfC, ctx, noteAct.bal + noteAct.ref - 2⟩
         rC⟩)
@@ -750,7 +749,7 @@ private lemma eval_challengeLoop_debit2_true
     simp only [validStatement, ← hnote_com, hnote_sig, Bool.true_and, decide_eq_true_eq]
     exact ⟨by simp, by omega, by simp, hnote_bal, hnote_ref, by omega, h2⟩
   rw [bind_realProofOracle_valid Com tag S bound sys ck hv]
-  refine pmfBind_congr _ fun piC => ?_
+  peel_binds piC
   simp only [hfin, ProbOracleComp.run_sample, ProbOracleComp.run_bind, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.pure_bind, hmksig, Nat.zero_lt_of_lt h2, decide_true,
     Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hguess]
@@ -796,8 +795,8 @@ private lemma eval_balancePartitionInit_eq
       (unlinkOracleProgram Com nfGen tag S bound
         (balancePartitionInitAdversary tag pk ctx mkSig) guardBoth b ck).run
         (realProofOracle Com tag S bound sys ck)) = PMF.pure res := by
-  simp only [ProbComp.eval_bind]
-  refine (pmfBind_congr _ fun ck => ?_).trans (PMF.bind_const _ _)
+  rw [ProbComp.eval_bind, ← PMF.bind_const Com.keyGen.eval (PMF.pure res)]
+  peel_binds ck
   rw [eval_unlinkOracleProgram_mkSig_issue Com nfGen tag S bound sys _ pk ctx 2 1 mkSig
     (by omega) (by omega) hmksig (fun _ => rfl) (fun _ _ _ _ _ => rfl) guardBoth b ck]
   cases b <;>
@@ -850,12 +849,9 @@ theorem balancePartitionInit_unguarded_advantage_eq_one
       1 0 ⟨by dsimp; omega, by dsimp; omega⟩ (by intro h; cases h) rfl (by dsimp; omega)
       (by dsimp; omega) (hmksig _)).trans ?_
     simp only [PMF.bind_const]
-  have htrue :
-      unguardedUnlinkabilityExperiment Com nfGen tag S bound sys adv true = PMF.pure false :=
-    eval_balancePartitionInit_abort Com nfGen tag S bound sys hbound pk ctx mkSig hmksig
-      false true trivial
-  rw [hfalse, htrue]
-  exact NNReal.eq_iff.mpr (by simp [Game.coe_succProbability])
+  rw [hfalse, unguardedUnlinkabilityExperiment, eval_balancePartitionInit_abort Com nfGen tag S
+    bound sys hbound pk ctx mkSig hmksig false true trivial,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- With the cross-branch non-abort guard enabled, `balancePartitionInitAdversary` aborts
 identically in both worlds and achieves unlinkability advantage `0`. -/
@@ -947,19 +943,19 @@ private lemma eval_refund_preLoopOracle
     decide_eq_true (by omega)
   simp only [hadm0, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
     ProbOracleComp.run_sample, ProbOracleComp.run_query, ProbComp.eval_bind]
-  refine pmfBind_congr _ fun nf0' => pmfBind_congr _ fun r0' => ?_
+  peel_binds nf0' r0'
   rw [bind_realProofOracle_valid Com tag S bound sys ck
     (spendValid_mkSig_note2 Com tag S bound hbound ck pk ctx mkSig hmksig nf0 r0 nf0' r0')]
-  refine pmfBind_congr _ fun pi0' => ?_
+  peel_binds pi0'
   have h2lt : 2 < bound := by omega
   simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.pure_bind, hmksig, Bool.and_true, h2lt, decide_true, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte, Nat.reduceAdd, Nat.reduceSub, Nat.one_ne_zero, hadm0,
     ProbOracleComp.run_query]
-  refine pmfBind_congr _ fun nf1' => pmfBind_congr _ fun r1' => ?_
+  peel_binds nf1' r1'
   rw [bind_realProofOracle_valid Com tag S bound sys ck
     (spendValid_mkSig_note2 Com tag S bound hbound ck pk ctx mkSig hmksig nf1 r1 nf1' r1')]
-  refine pmfBind_congr _ fun pi1' => ?_
+  peel_binds pi1'
   simp [hmksig, (Nat.zero_lt_of_lt h2lt).ne']
 
 private lemma eval_balancePartitionRefund_eq
@@ -982,8 +978,8 @@ private lemma eval_balancePartitionRefund_eq
       (unlinkOracleProgram Com nfGen tag S bound
         (balancePartitionRefundAdversary tag pk ctx mkSig) guardBoth b ck).run
         (realProofOracle Com tag S bound sys ck)) = PMF.pure res := by
-  simp only [ProbComp.eval_bind]
-  refine (pmfBind_congr _ fun ck => ?_).trans (PMF.bind_const _ _)
+  rw [ProbComp.eval_bind, ← PMF.bind_const Com.keyGen.eval (PMF.pure res)]
+  peel_binds ck
   rw [eval_unlinkOracleProgram_mkSig_issue Com nfGen tag S bound sys _ pk ctx 2 2 mkSig
     (by omega) (by omega) hmksig (fun _ => rfl) (fun _ _ _ _ _ => rfl) guardBoth b ck]
   simp only [eval_refund_preLoopOracle Com nfGen tag S bound sys hbound pk ctx mkSig hmksig ck
@@ -1104,21 +1100,19 @@ private lemma challengeLoopOracle_isQueryBounded
     simp only [challengeLoopOracle]
     exact ProbOracleComp.IsQueryBounded.sample _
   | succ rem' ih =>
-    have hcost : rem' + 1 = 0 + (0 + (0 + (1 + (0 + rem')))) := by omega
     simp only [challengeLoopOracle]
-    conv_rhs => rw [hcost]
-    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => ?_
+    refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
     split_ifs
-    · exact OracleComp.IsCostBounded.pure _ _
-    · refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-        (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-          (ProbOracleComp.IsQueryBounded.query _).bind fun pi? => ?_
+    · exact .pure _ _
+    · refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        ProbOracleComp.isCostBounded_sample_bind fun _ =>
+          ProbOracleComp.isCostBounded_query_bind fun pi? => ?_
       cases pi? with
-      | none => exact OracleComp.IsCostBounded.pure _ _
+      | none => exact .pure _ _
       | some pi =>
-        refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => ?_
+        refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
         split_ifs
-        · exact OracleComp.IsCostBounded.pure _ _
+        · exact .pure _ _
         · exact ih (by omega) _ _ _ _
 
 /-- Query bound for `preLoopOracle`: at most `rem + challengeSpends` queries. -/
@@ -1142,22 +1136,19 @@ private lemma preLoopOracle_isQueryBounded
       exact challengeLoopOracle_isQueryBounded Com nfGen tag S bound adv ck pk ctx guardBoth
         challengeSpends (le_refl _) _ _ _ _
   | succ rem' ih =>
-    have hcost : rem' + 1 + challengeSpends =
-        0 + (0 + (0 + (1 + (0 + (rem' + challengeSpends))))) := by omega
-    simp only [preLoopOracle]
-    conv_rhs => rw [hcost]
-    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => ?_
+    simp only [preLoopOracle, Nat.succ_add]
+    refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
     split_ifs <;> first
-      | exact OracleComp.IsCostBounded.pure _ _
-      | (refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-           (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-             (ProbOracleComp.IsQueryBounded.query _).bind fun pi? => ?_
+      | exact .pure _ _
+      | (refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
+           ProbOracleComp.isCostBounded_sample_bind fun _ =>
+             ProbOracleComp.isCostBounded_query_bind fun pi? => ?_
          cases pi? with
-         | none => exact OracleComp.IsCostBounded.pure _ _
+         | none => exact .pure _ _
          | some pi =>
-           refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => ?_
+           refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
            split_ifs <;> first
-             | exact OracleComp.IsCostBounded.pure _ _
+             | exact .pure _ _
              | exact ih (by omega) _ _ _)
 
 private lemma issueStep_isQueryBounded
@@ -1174,14 +1165,12 @@ private lemma issueStep_isQueryBounded
       k nf r pi? :
         ProbOracleComp (ProofSpec PK C Context Nullifier O Sig Proof) Bool)).IsQueryBounded
       (1 + n) := by
-  conv_rhs => rw [← Nat.zero_add (1 + n)]
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun nf => ?_
-  conv_rhs => rw [← Nat.zero_add (1 + n)]
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun r => ?_
-  refine (ProbOracleComp.IsQueryBounded.query _).bind fun pi? => ?_
-  cases pi? with
-  | none => exact hkNone nf r
-  | some pi => exact hkSome nf r pi
+  rw [Nat.add_comm]
+  exact ProbOracleComp.isCostBounded_sample_bind fun nf =>
+    ProbOracleComp.isCostBounded_sample_bind fun r =>
+      ProbOracleComp.isCostBounded_query_bind fun
+        | none => hkNone nf r
+        | some pi => hkSome nf r pi
 
 /-- `zkDistinguisher` makes at most `2 + preRounds + challengeSpends` calls to `ProofOracle`. -/
 theorem zkDistinguisher_isQueryBounded
@@ -1194,20 +1183,18 @@ theorem zkDistinguisher_isQueryBounded
     ProbOracleComp.IsQueryBounded (zkDistinguisher Com nfGen tag S bound adv ck)
       (2 + preRounds + challengeSpends) := by
   simp only [zkDistinguisher, unlinkOracleProgram]
-  refine (?_ : ProbOracleComp.IsQueryBounded _
-    (0 + ((0 + (1 + (1 + (0 + (preRounds + challengeSpends))))) + 0))).mono (by omega)
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-    ((ProbOracleComp.IsQueryBounded.sample _).bind fun initOut => ?_).bind
-      fun _ => OracleComp.IsCostBounded.pure _ 0
+  rw [show 2 + preRounds + challengeSpends = 1 + (1 + (preRounds + challengeSpends)) by omega]
+  refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
+    (ProbOracleComp.isCostBounded_sample_bind fun initOut => ?_).bind_pure
   split_ifs
-  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
+  · exact .pure _ _
   · refine issueStep_isQueryBounded nfGen Com.openSample _ _
-      (fun _ _ => (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)) fun _ _ _ => ?_
-    refine issueStep_isQueryBounded nfGen Com.openSample _ _
-      (fun _ _ => (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)) fun _ _ _ => ?_
-    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => ?_
+      (fun _ _ => .pure _ _) fun _ _ _ =>
+      issueStep_isQueryBounded nfGen Com.openSample _ _
+        (fun _ _ => .pure _ _) fun _ _ _ =>
+        ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
     split_ifs
-    · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
+    · exact .pure _ _
     · exact preLoopOracle_isQueryBounded Com nfGen tag S bound adv ck _ _ true _
         _ (le_refl _) _ _ _
 
@@ -1220,7 +1207,7 @@ section UnlinkabilityReductionContinuation
 variable {CommitKey PK C Context Nullifier O Sig Target SK Proof State : Type}
 
 /-- Environment bundling fixed protocol parameters across simulator hybrid loops. -/
-private structure SimEnv
+structure SimEnv
     (CommitKey PK C Context Nullifier O Sig Target SK Proof : Type) where
   /-- Deterministic-evaluation opening commitment scheme. -/
   Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O
@@ -1241,7 +1228,7 @@ private structure SimEnv
 
 /-- Challenge-spend simulator loop parameterized by commitment hybrid cutoff `hop` (`idx < hop`
 uses `dummy`, `hop ≤ idx` uses the real note message). -/
-private def challengeLoopSim {preRounds challengeSpends : ℕ}
+@[expose] def challengeLoopSim {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1278,7 +1265,7 @@ private def challengeLoopSim {preRounds challengeSpends : ℕ}
             noteNext balOtherNext resp.refund resp.st
 
 /-- Pre-challenge simulator loop parameterized by commitment hybrid cutoff `hop`. -/
-private def preLoopSim {preRounds challengeSpends : ℕ}
+@[expose] def preLoopSim {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1469,6 +1456,55 @@ private lemma issueValid_of_pos_lt [DecidableEq C]
       (.issue ⟨ctx, Com.eval ck ⟨nf, ctx, t⟩ r, t⟩) (.issue ⟨nf, r⟩) = true := by
   simp [validStatement, htpos, htub]
 
+/-- Shared single-spend-query equivalence under `simProofOracle` for `challengeLoopOracle_sim_eq`
+and `preLoopOracle_sim_eq`. -/
+private lemma eval_spendQuery_sim_eq [DecidableEq C]
+    (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
+    (pk : PK) (ctx : Context) (note : ClientNote Nullifier C O Sig) (debit : ℕ)
+    (nfPrime : Nullifier) (rPrime : O)
+    (hinv : NoteInv env.Com env.tag env.S env.bound env.ck pk ctx note)
+    (hok : spendAdmissible env.bound note.bal note.ref debit = true)
+    {cPrime : C}
+    (hc : cPrime = env.Com.eval env.ck ⟨nfPrime, ctx, note.bal + note.ref - debit⟩ rPrime)
+    (k : Option Proof → ProbOracleComp (ProofSpec PK C Context Nullifier O Sig Proof) Bool)
+    (finalize : Proof → ProbComp (SpendResp Sig State))
+    (kOra : SpendResp Sig State →
+      ProbOracleComp (ProofSpec PK C Context Nullifier O Sig Proof) Bool)
+    (kSim : SpendResp Sig State → ProbComp Bool)
+    (hSome : ∀ pi, k (some pi) = do
+      let resp ← ProbOracleComp.sample (finalize pi)
+      if !(resp.refund < env.bound &&
+          env.S.verify pk (env.tag cPrime resp.refund) resp.sig) then return false
+      else kOra resp)
+    (hk : ∀ resp,
+      NoteInv env.Com env.tag env.S env.bound env.ck pk ctx
+        ⟨nfPrime, note.bal + note.ref - debit, rPrime, cPrime, resp.refund, resp.sig⟩ →
+      ProbComp.eval ((kOra resp).run
+        (simProofOracle env.Com env.tag env.S env.bound env.sys env.ck)) =
+        ProbComp.eval (kSim resp)) :
+    (ProbComp.eval (simProofOracle env.Com env.tag env.S env.bound env.sys env.ck
+      ⟨.spend ⟨pk, ctx, note.nf, debit, cPrime⟩,
+        .spend ⟨note.bal, note.r, note.ref, note.sig,
+          nfPrime, note.bal + note.ref - debit, rPrime⟩⟩)).bind
+      (fun pi? => ProbComp.eval ((k pi?).run
+        (simProofOracle env.Com env.tag env.S env.bound env.sys env.ck))) =
+    (ProbComp.eval (env.sys.simulate env.ck (.spend ⟨pk, ctx, note.nf, debit, cPrime⟩))).bind
+      fun pi => (ProbComp.eval (finalize pi)).bind fun resp =>
+        ProbComp.eval (if !(resp.refund < env.bound &&
+            env.S.verify pk (env.tag cPrime resp.refund) resp.sig) then pure false
+          else kSim resp) := by
+  subst hc
+  have hok' := by simpa only [spendAdmissible, decide_eq_true_eq] using hok
+  rw [bind_simProofOracle_valid env.Com env.tag env.S env.bound env.sys env.ck
+    (spendValid_of_noteInv env pk ctx note debit nfPrime rPrime hinv hok)]
+  peel_binds pi
+  rw [hSome]
+  simp only [ProbOracleComp.run_sample, ProbOracleComp.run_bind, ProbComp.eval_bind]
+  peel_binds resp
+  refine eval_simGate env.Com env.tag env.S env.bound env.sys env.ck _ _ _ _ fun hrf hvs => ?_
+  rw [decide_eq_true_eq] at hrf
+  exact hk resp ⟨rfl, hok'.2.2, hrf, hvs⟩
+
 /-- Equivalence between `challengeLoopOracle` under `simProofOracle` and `challengeLoopSim` at
 `hop = 0` whenever the active note satisfies `NoteInv`. -/
 private lemma challengeLoopOracle_sim_eq [DecidableEq C] {preRounds challengeSpends : ℕ}
@@ -1490,24 +1526,16 @@ private lemma challengeLoopOracle_sim_eq [DecidableEq C] {preRounds challengeSpe
     simp only [challengeLoopOracle, challengeLoopSim, ClientNote.toSim, Nat.not_lt_zero,
       Bool.not_true, Bool.false_or, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
       ProbComp.eval_bind]
-    refine pmfBind_congr _ fun choice => ?_
+    peel_binds choice
     cases hguard : spendAdmissible env.bound noteAct.bal noteAct.ref choice.debit &&
         spendAdmissible env.bound balOther refOther choice.debit
     · simp only [Bool.not_false, ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure]
     · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
         ProbOracleComp.run_sample, ProbOracleComp.run_query, ProbComp.eval_bind]
-      have hokAct : spendAdmissible env.bound noteAct.bal noteAct.ref choice.debit = true :=
-        ((Bool.and_eq_true _ _).mp hguard).1
-      have hokAct' := by simpa only [spendAdmissible, decide_eq_true_eq] using hokAct
-      refine pmfBind_congr _ fun nfPrime => pmfBind_congr _ fun rPrime => ?_
-      rw [bind_simProofOracle_valid env.Com env.tag env.S env.bound env.sys env.ck
-        (spendValid_of_noteInv env pk ctx noteAct choice.debit nfPrime rPrime hinv hokAct)]
-      refine pmfBind_congr _ fun pi => ?_
-      simp only [ProbOracleComp.run_sample, ProbOracleComp.run_bind, ProbComp.eval_bind]
-      refine pmfBind_congr _ fun resp => eval_simGate env.Com env.tag env.S env.bound env.sys
-        env.ck (decide (resp.refund < env.bound)) _ _ _ fun hrf hvs => ?_
-      rw [decide_eq_true_eq] at hrf
-      simpa only [ClientNote.toSim] using ih (by omega) _ _ _ _ ⟨rfl, hokAct'.2.2, hrf, hvs⟩
+      peel_binds nfPrime rPrime
+      exact eval_spendQuery_sim_eq env pk ctx noteAct choice.debit nfPrime rPrime hinv
+        ((Bool.and_eq_true _ _).mp hguard).1 rfl _ _ _ _ (fun _ => rfl) fun resp hnext =>
+          ih (by omega) _ _ _ _ hnext
 
 /-- Equivalence between `preLoopOracle` under `simProofOracle` and `preLoopSim` at `hop = 0`
 whenever both client notes satisfy `NoteInv`. -/
@@ -1530,33 +1558,26 @@ private lemma preLoopOracle_sim_eq [DecidableEq C] {preRounds challengeSpends : 
   | succ rem' ih =>
     simp only [preLoopOracle, preLoopSim, Nat.not_lt_zero, ↓reduceIte, ProbOracleComp.run_bind,
       ProbOracleComp.run_sample, ProbComp.eval_bind]
-    refine pmfBind_congr _ fun choice => ?_
+    peel_binds choice
     rw [← apply_ite ClientNote.toSim]
     set noteSel := if choice.client then note1 else note0
     have hsel : NoteInv env.Com env.tag env.S env.bound env.ck pk ctx noteSel := by
       cases hcl : choice.client <;> simp only [noteSel, hcl, ↓reduceIte, Bool.false_eq_true] <;>
         assumption
-    by_cases hguard : spendAdmissible env.bound noteSel.bal noteSel.ref choice.debit = false
+    cases hguard : spendAdmissible env.bound noteSel.bal noteSel.ref choice.debit
     · simp only [hguard, Bool.not_false, ↓reduceIte, ClientNote.toSim, ProbOracleComp.run_pure,
         ProbComp.eval_pure]
-    · have hokSel := Bool.eq_true_of_not_eq_false hguard
-      simp only [hokSel, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ClientNote.toSim,
+    · simp only [hguard, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ClientNote.toSim,
         ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query,
         ProbComp.eval_bind]
-      have hokSel' := by simpa only [spendAdmissible, decide_eq_true_eq] using hokSel
-      refine pmfBind_congr _ fun nfPrime => pmfBind_congr _ fun rPrime => ?_
-      rw [bind_simProofOracle_valid env.Com env.tag env.S env.bound env.sys env.ck
-        (spendValid_of_noteInv env pk ctx noteSel choice.debit nfPrime rPrime hsel hokSel)]
-      refine pmfBind_congr _ fun pi => ?_
-      simp only [ProbOracleComp.run_sample, ProbOracleComp.run_bind, ProbComp.eval_bind]
-      refine pmfBind_congr _ fun resp => eval_simGate env.Com env.tag env.S env.bound env.sys
-        env.ck (decide (resp.refund < env.bound)) _ _ _ fun hrf hvs => ?_
-      rw [decide_eq_true_eq] at hrf
+      peel_binds nfPrime rPrime
+      refine eval_spendQuery_sim_eq env pk ctx noteSel choice.debit nfPrime rPrime hsel hguard rfl
+        _ _ _ _ (fun _ => rfl) fun resp hnext => ?_
       cases choice.client
-      · simp only [↓reduceIte, Bool.false_eq_true, noteSel] at hsel ⊢
-        simpa only [ClientNote.toSim] using ih (by omega) _ _ _ ⟨rfl, hokSel'.2.2, hrf, hvs⟩ h1
-      · simp only [↓reduceIte, noteSel] at hsel ⊢
-        simpa only [ClientNote.toSim] using ih (by omega) _ _ _ h0 ⟨rfl, hokSel'.2.2, hrf, hvs⟩
+      · simpa only [Bool.false_eq_true, ↓reduceIte, ClientNote.toSim] using
+          ih (by omega) _ note1 resp.st hnext h1
+      · simpa only [↓reduceIte, ClientNote.toSim] using
+          ih (by omega) note0 _ resp.st h0 hnext
 
 /-- Equivalence between `unlinkOracleProgram` under `simProofOracle` and `runSimProgram` at
 `hop = 0`. -/
@@ -1569,7 +1590,7 @@ private lemma unlinkOracleProgram_sim_eq [DecidableEq C] {preRounds challengeSpe
       ProbComp.eval (runSimProgram env adv b 0) := by
   simp only [unlinkOracleProgram, runSimProgram, Nat.not_lt_zero, ↓reduceIte,
     ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
-  refine pmfBind_congr _ fun initOut => ?_
+  peel_binds initOut
   cases hinit : decide (0 < initOut.t0) && decide (initOut.t0 < env.bound) &&
       decide (0 < initOut.t1) && decide (initOut.t1 < env.bound)
   · simp only [Bool.not_false, ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure]
@@ -1577,26 +1598,26 @@ private lemma unlinkOracleProgram_sim_eq [DecidableEq C] {preRounds challengeSpe
       ProbOracleComp.run_sample, ProbOracleComp.run_query, ProbComp.eval_bind]
     obtain ⟨ht0pos, ht0ub, ht1pos, ht1ub⟩ := by
       simpa only [Bool.and_eq_true, decide_eq_true_eq, and_assoc] using hinit
-    refine pmfBind_congr _ fun nf0 => pmfBind_congr _ fun r0 => ?_
+    peel_binds nf0 r0
     rw [bind_simProofOracle_valid env.Com env.tag env.S env.bound env.sys env.ck
       (issueValid_of_pos_lt env.Com env.tag env.S env.bound env.ck initOut.ctx initOut.t0
         nf0 r0 ht0pos ht0ub)]
-    refine pmfBind_congr _ fun pi0 => ?_
+    peel_binds pi0
     simp only [ProbOracleComp.run_sample, ProbOracleComp.run_bind, ProbOracleComp.run_query,
       ProbComp.eval_bind]
-    refine pmfBind_congr _ fun nf1 => pmfBind_congr _ fun r1 => ?_
+    peel_binds nf1 r1
     rw [bind_simProofOracle_valid env.Com env.tag env.S env.bound env.sys env.ck
       (issueValid_of_pos_lt env.Com env.tag env.S env.bound env.ck initOut.ctx initOut.t1
         nf1 r1 ht1pos ht1ub)]
-    refine pmfBind_congr _ fun pi1 => ?_
+    peel_binds pi1
     simp only [ProbOracleComp.run_sample, ProbOracleComp.run_bind, ProbComp.eval_bind]
-    refine pmfBind_congr _ fun issResp =>
-      eval_simGate env.Com env.tag env.S env.bound env.sys env.ck _ _ _ _ fun hs0 hs1 =>
-        preLoopOracle_sim_eq env adv initOut.pk initOut.ctx b preRounds (le_refl _) _ _ issResp.st
-          ⟨rfl, ht0ub, Nat.zero_lt_of_lt ht0ub, hs0⟩ ⟨rfl, ht1ub, Nat.zero_lt_of_lt ht1ub, hs1⟩
+    peel_binds issResp
+    exact eval_simGate env.Com env.tag env.S env.bound env.sys env.ck _ _ _ _ fun hs0 hs1 =>
+      preLoopOracle_sim_eq env adv initOut.pk initOut.ctx b preRounds (le_refl _) _ _ issResp.st
+        ⟨rfl, ht0ub, Nat.zero_lt_of_lt ht0ub, hs0⟩ ⟨rfl, ht1ub, Nat.zero_lt_of_lt ht1ub, hs1⟩
 
 /-- Challenge pause step: stops right before commitment slot `idx` equals `pauseSlot`. -/
-private def challengeLoopPause {preRounds challengeSpends : ℕ}
+@[expose] def challengeLoopPause {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1641,7 +1662,7 @@ private def challengeLoopPause {preRounds challengeSpends : ℕ}
               noteNext (balOther + refOther - choice.debit) resp.refund resp.st
 
 /-- Pre-challenge pause step: stops right before commitment slot `idx` equals `pauseSlot`. -/
-private def preLoopPause {preRounds challengeSpends : ℕ}
+@[expose] def preLoopPause {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1690,7 +1711,7 @@ private def preLoopPause {preRounds challengeSpends : ℕ}
             preLoopPause env adv pk ctx b pauseSlot rem' (by omega) note0' note1' resp.st
 
 /-- Full hybrid prefix up to pause slot `pauseSlot`. -/
-private def runPause {preRounds challengeSpends : ℕ}
+@[expose] def runPause {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1727,7 +1748,7 @@ private def runPause {preRounds challengeSpends : ℕ}
             ⟨nf0, initOut.t0, 0⟩ ⟨nf1, initOut.t1, 0⟩ issResp.st
 
 /-- Resume simulator hybrid after receiving challenge commitment `cStar` at slot `pauseSlot`. -/
-private def resumeAfterCom {preRounds challengeSpends : ℕ}
+@[expose] def resumeAfterCom {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1784,6 +1805,70 @@ private lemma lt_ite_succ_of_lt {m p : ℕ} (isDummy : Bool) (h : m < p) :
     m < if isDummy then p + 1 else p := by
   split <;> omega
 
+/-- Shared single-spend-step pause/resume equivalence for `challengeLoopPause_resume_eq` and
+`preLoopPause_resume_eq`. -/
+private lemma eval_spendPause_resume_step {preRounds challengeSpends : ℕ}
+    (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
+    (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
+      preRounds challengeSpends)
+    (pk : PK) (ctx : Context) (isDummy : Bool) (idx pauseSlot : ℕ) (hslot : idx ≤ pauseSlot)
+    (realMsg : CommitMsg Nullifier Context) (nf : Nullifier) (debit : ℕ)
+    (finalize : C → Proof → ProbComp (SpendResp Sig State))
+    (cont : SimContinuation PK Context C Nullifier Proof State preRounds challengeSpends)
+    (kPause : SpendResp Sig State →
+      ProbComp (PauseResult PK Context C Nullifier Proof State preRounds challengeSpends))
+    (kSim : ℕ → SpendResp Sig State → ProbComp Bool)
+    (hEq : ∀ cStar, resumeAfterCom env adv pauseSlot cont cStar = do
+      let pi ← env.sys.simulate env.ck (.spend ⟨pk, ctx, nf, debit, cStar⟩)
+      let resp ← finalize cStar pi
+      if !(resp.refund < env.bound && env.S.verify pk (env.tag cStar resp.refund) resp.sig) then
+        return false
+      else kSim (pauseSlot + 1) resp)
+    (hCongr : idx = pauseSlot → ∀ resp, kSim (pauseSlot + 1) resp = kSim pauseSlot resp)
+    (hLt : idx < pauseSlot → ∀ resp,
+      ProbComp.eval (do
+        let res ← kPause resp; let r ← env.Com.openSample
+        resumeAfterCom env adv pauseSlot res.cont
+          (env.Com.eval env.ck (if isDummy then res.msgDummy else res.msgReal) r)) =
+      ProbComp.eval (kSim (if isDummy then pauseSlot + 1 else pauseSlot) resp)) :
+    (ProbComp.eval (if idx = pauseSlot then pure ⟨realMsg, ⟨env.dummyNf, ctx, 0⟩, cont⟩ else do
+      let rPrime ← env.Com.openSample
+      let cPrime := env.Com.eval env.ck
+        (if idx < pauseSlot then ⟨env.dummyNf, ctx, 0⟩ else realMsg) rPrime
+      let pi ← env.sys.simulate env.ck (.spend ⟨pk, ctx, nf, debit, cPrime⟩)
+      let resp ← finalize cPrime pi
+      if !(resp.refund < env.bound && env.S.verify pk (env.tag cPrime resp.refund) resp.sig) then
+        return ⟨⟨env.dummyNf, ctx, 0⟩, ⟨env.dummyNf, ctx, 0⟩, .done false⟩
+      else kPause resp)).bind (fun res => (ProbComp.eval env.Com.openSample).bind fun r =>
+        ProbComp.eval (resumeAfterCom env adv pauseSlot res.cont
+          (env.Com.eval env.ck (if isDummy then res.msgDummy else res.msgReal) r))) =
+    (ProbComp.eval env.Com.openSample).bind fun rPrime =>
+      let cPrime := env.Com.eval env.ck
+        (if idx < (if isDummy then pauseSlot + 1 else pauseSlot) then ⟨env.dummyNf, ctx, 0⟩
+          else realMsg) rPrime
+      (ProbComp.eval (env.sys.simulate env.ck (.spend ⟨pk, ctx, nf, debit, cPrime⟩))).bind fun pi =>
+        (ProbComp.eval (finalize cPrime pi)).bind fun resp =>
+          ProbComp.eval (if !(resp.refund < env.bound &&
+              env.S.verify pk (env.tag cPrime resp.refund) resp.sig) then pure false
+            else kSim (if isDummy then pauseSlot + 1 else pauseSlot) resp) := by
+  by_cases heq : idx = pauseSlot
+  · cases isDummy
+    · simp only [heq, ↓reduceIte, Bool.false_eq_true, Nat.lt_irrefl, pmf_norm, hEq]
+      peel_binds rPrime pi resp
+      exact congrArg ProbComp.eval (ite_congr rfl (fun _ => rfl) fun _ => hCongr heq resp)
+    · simp only [heq, ↓reduceIte, Nat.lt_succ_self, pmf_norm, hEq]
+  · have hlt : idx < pauseSlot := by omega
+    have hlt' : idx < (if isDummy then pauseSlot + 1 else pauseSlot) :=
+      lt_ite_succ_of_lt isDummy hlt
+    simp only [heq, ↓reduceIte, hlt, hlt', pmf_norm]
+    peel_binds rPrime pi resp
+    cases decide (resp.refund < env.bound) &&
+        env.S.verify pk (env.tag (env.Com.eval env.ck
+          ⟨env.dummyNf, ctx, 0⟩ rPrime) resp.refund) resp.sig
+    · simp only [Bool.not_false, ↓reduceIte, resumeAfterCom, pmf_norm, PMF.bind_const]
+    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      simpa only [pmf_norm] using hLt hlt resp
+
 /-- Pausing `challengeLoopPause` at `pauseSlot` and committing `msgReal` (`isDummy = false`) or
 `msgDummy` (`isDummy = true`) reconstructs `challengeLoopSim` at cutoff `pauseSlot` or
 `pauseSlot + 1`. -/
@@ -1805,47 +1890,33 @@ private lemma challengeLoopPause_resume_eq {preRounds challengeSpends : ℕ}
         (if isDummy then pauseSlot + 1 else pauseSlot) rem hrem noteAct balOther refOther st) := by
   induction rem generalizing noteAct balOther refOther st with
   | zero =>
-    simp [challengeLoopPause, challengeLoopSim, resumeAfterCom, ProbComp.eval_bind, PMF.map,
-      Function.comp_def, PMF.bind_const, PMF.bind_pure]
+    simp [challengeLoopPause, challengeLoopSim, resumeAfterCom, pmf_norm, PMF.map, PMF.bind_const]
   | succ rem' ih =>
-    simp only [challengeLoopPause, challengeLoopSim, ProbComp.eval_bind, PMF.bind_bind]
-    refine pmfBind_congr _ fun choice => ?_
+    simp only [challengeLoopPause, challengeLoopSim, pmf_norm]
+    peel_binds choice
     cases spendAdmissible env.bound noteAct.bal noteAct.ref choice.debit &&
         spendAdmissible env.bound balOther refOther choice.debit
-    · simp only [Bool.not_false, ↓reduceIte, resumeAfterCom, ProbComp.eval_pure,
-        PMF.pure_bind, PMF.bind_const]
-    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-        PMF.bind_bind]
-      refine pmfBind_congr _ fun nfPrime => ?_
-      by_cases heq : 2 + preRounds + (challengeSpends - (rem' + 1)) = pauseSlot
-      · have hrem_eq : challengeSpends - (challengeSpends - (rem' + 1) + 1) = rem' := by omega
-        cases isDummy
-        · simp only [heq, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure,
-            PMF.pure_bind, resumeAfterCom, hrem_eq, Nat.lt_irrefl]
-          refine pmfBind_congr _ fun rPrime => pmfBind_congr _ fun pi =>
-            pmfBind_congr _ fun resp => ?_
-          split_ifs
-          · rfl
-          · exact congrArg ProbComp.eval (challengeLoopSim_cutoff_congr env adv pk ctx
-              (pauseSlot + 1) pauseSlot rem' (by omega) (by omega) (by omega) _ _ _ _)
-        · simp only [heq, ↓reduceIte, Nat.lt_succ_self, ProbComp.eval_bind, ProbComp.eval_pure,
-            PMF.pure_bind, resumeAfterCom, hrem_eq]
-      · have hlt : 2 + preRounds + (challengeSpends - (rem' + 1)) < pauseSlot := by omega
-        have hlt' : 2 + preRounds + (challengeSpends - (rem' + 1)) <
-            (if isDummy then pauseSlot + 1 else pauseSlot) :=
-          lt_ite_succ_of_lt isDummy (by omega)
-        simp only [heq, ↓reduceIte, hlt, hlt', ProbComp.eval_bind, PMF.bind_bind]
-        refine pmfBind_congr _ fun rPrime => pmfBind_congr _ fun pi =>
-          pmfBind_congr _ fun resp => ?_
-        cases decide (resp.refund < env.bound) &&
-            env.S.verify pk (env.tag (env.Com.eval env.ck
-              ⟨env.dummyNf, ctx, 0⟩ rPrime) resp.refund) resp.sig
-        · simp only [Bool.not_false, ↓reduceIte, resumeAfterCom, ProbComp.eval_pure,
-            PMF.pure_bind, PMF.bind_const]
-        · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-          simpa only [ProbComp.eval_bind] using ih (by omega) (by omega)
-            ⟨nfPrime, noteAct.bal + noteAct.ref - choice.debit, resp.refund⟩
-            (balOther + refOther - choice.debit) resp.refund resp.st
+    · simp only [Bool.not_false, ↓reduceIte, resumeAfterCom, pmf_norm, PMF.bind_const]
+    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pmf_norm]
+      peel_binds nfPrime
+      have hrem_eq : challengeSpends - (challengeSpends - (rem' + 1) + 1) = rem' := by omega
+      exact eval_spendPause_resume_step env adv pk ctx isDummy
+        (2 + preRounds + (challengeSpends - (rem' + 1))) pauseSlot (by omega)
+        ⟨nfPrime, ctx, noteAct.bal + noteAct.ref - choice.debit⟩ noteAct.nf choice.debit
+        (adv.finalizeChallenge ⟨challengeSpends - (rem' + 1), by omega⟩ choice.st noteAct.nf
+          choice.debit)
+        (.chal pk ctx noteAct balOther refOther choice.st choice.debit nfPrime
+          (noteAct.bal + noteAct.ref - choice.debit) (challengeSpends - (rem' + 1)) (by omega))
+        (fun resp => challengeLoopPause env adv pk ctx pauseSlot rem' (by omega)
+          ⟨nfPrime, noteAct.bal + noteAct.ref - choice.debit, resp.refund⟩
+          (balOther + refOther - choice.debit) resp.refund resp.st)
+        (fun hop resp => challengeLoopSim env adv pk ctx hop rem' (by omega)
+          ⟨nfPrime, noteAct.bal + noteAct.ref - choice.debit, resp.refund⟩
+          (balOther + refOther - choice.debit) resp.refund resp.st)
+        (fun _ => by simp only [resumeAfterCom, hrem_eq])
+        (fun heq _ => challengeLoopSim_cutoff_congr env adv pk ctx (pauseSlot + 1) pauseSlot
+          rem' (by omega) (by omega) (by omega) _ _ _ _)
+        (fun hlt _ => ih (by omega) (by omega) _ _ _ _)
 
 /-- Pausing `preLoopPause` at `pauseSlot` and committing `msgReal` (`isDummy = false`) or
 `msgDummy` (`isDummy = true`) reconstructs `preLoopSim` at cutoff `pauseSlot` or
@@ -1869,46 +1940,36 @@ private lemma preLoopPause_resume_eq {preRounds challengeSpends : ℕ}
     cases b <;> exact challengeLoopPause_resume_eq env adv pk ctx isDummy pauseSlot challengeSpends
       (le_refl _) (by omega) _ _ _ st
   | succ rem' ih =>
-    simp only [preLoopPause, preLoopSim, ProbComp.eval_bind, PMF.bind_bind]
-    refine pmfBind_congr _ fun choice => ?_
+    simp only [preLoopPause, preLoopSim, pmf_norm]
+    peel_binds choice
     set noteSel := if choice.client then note1 else note0
     cases spendAdmissible env.bound noteSel.bal noteSel.ref choice.debit
-    · simp only [Bool.not_false, ↓reduceIte, resumeAfterCom, ProbComp.eval_pure,
-        PMF.pure_bind, PMF.bind_const]
-    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-        PMF.bind_bind]
-      refine pmfBind_congr _ fun nfPrime => ?_
-      by_cases heq : 2 + (preRounds - (rem' + 1)) = pauseSlot
-      · have hrem_eq : preRounds - (preRounds - (rem' + 1) + 1) = rem' := by omega
-        cases isDummy
-        · simp only [heq, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure,
-            PMF.pure_bind, resumeAfterCom, hrem_eq, Nat.lt_irrefl, noteSel]
-          refine pmfBind_congr _ fun rPrime => pmfBind_congr _ fun pi =>
-            pmfBind_congr _ fun resp => congrArg ProbComp.eval ?_
-          exact ite_congr rfl (fun _ => rfl) fun _ => preLoopSim_cutoff_congr env adv pk ctx b
-            (pauseSlot + 1) pauseSlot rem' (by omega) (by omega) (by omega) _ _ _
-        · simp only [heq, ↓reduceIte, Nat.lt_succ_self, ProbComp.eval_bind, ProbComp.eval_pure,
-            PMF.pure_bind, resumeAfterCom, hrem_eq, noteSel]
-      · have hlt : 2 + (preRounds - (rem' + 1)) < pauseSlot := by omega
-        have hlt' : 2 + (preRounds - (rem' + 1)) <
-            (if isDummy then pauseSlot + 1 else pauseSlot) :=
-          lt_ite_succ_of_lt isDummy (by omega)
-        simp only [heq, ↓reduceIte, hlt, hlt', ProbComp.eval_bind, PMF.bind_bind]
-        refine pmfBind_congr _ fun rPrime => pmfBind_congr _ fun pi =>
-          pmfBind_congr _ fun resp => ?_
-        cases decide (resp.refund < env.bound) &&
-            env.S.verify pk (env.tag (env.Com.eval env.ck
-              ⟨env.dummyNf, ctx, 0⟩ rPrime) resp.refund) resp.sig
-        · simp only [Bool.not_false, ↓reduceIte, resumeAfterCom, ProbComp.eval_pure,
-            PMF.pure_bind, PMF.bind_const]
-        · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-          simpa only [ProbComp.eval_bind] using ih (by omega) (by omega)
-            (if choice.client then note0
-              else ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩)
-            (if choice.client
-              then ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩
-              else note1)
-            resp.st
+    · simp only [Bool.not_false, ↓reduceIte, resumeAfterCom, pmf_norm, PMF.bind_const]
+    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pmf_norm]
+      peel_binds nfPrime
+      have hrem_eq : preRounds - (preRounds - (rem' + 1) + 1) = rem' := by omega
+      exact eval_spendPause_resume_step env adv pk ctx isDummy
+        (2 + (preRounds - (rem' + 1))) pauseSlot (by omega)
+        ⟨nfPrime, ctx, noteSel.bal + noteSel.ref - choice.debit⟩ noteSel.nf choice.debit
+        (adv.finalizePre ⟨preRounds - (rem' + 1), by omega⟩ choice.st noteSel.nf choice.debit)
+        (.pre b pk ctx note0 note1 choice.client choice.debit choice.st nfPrime
+          (noteSel.bal + noteSel.ref - choice.debit) (preRounds - (rem' + 1)) (by omega))
+        (fun resp =>
+          let noteUpdated : SimNote Nullifier :=
+            ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩
+          preLoopPause env adv pk ctx b pauseSlot rem' (by omega)
+            (if choice.client then note0 else noteUpdated)
+            (if choice.client then noteUpdated else note1) resp.st)
+        (fun hop resp =>
+          let noteUpdated : SimNote Nullifier :=
+            ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩
+          preLoopSim env adv pk ctx b hop rem' (by omega)
+            (if choice.client then note0 else noteUpdated)
+            (if choice.client then noteUpdated else note1) resp.st)
+        (fun _ => by simp only [resumeAfterCom, hrem_eq, noteSel])
+        (fun heq _ => preLoopSim_cutoff_congr env adv pk ctx b (pauseSlot + 1) pauseSlot
+          rem' (by omega) (by omega) (by omega) _ _ _)
+        (fun hlt _ => ih (by omega) (by omega) _ _ _)
 
 /-- Full prefix `runPause` with `msgReal` (`isDummy = false`) or `msgDummy` (`isDummy = true`)
 reconstructs `runSimProgram` at cutoff `pauseSlot` or `pauseSlot + 1`. -/
@@ -1924,21 +1985,20 @@ private lemma runPause_resume_eq {preRounds challengeSpends : ℕ}
           (env.Com.eval env.ck (if isDummy then res.msgDummy else res.msgReal) r)) =
       ProbComp.eval (runSimProgram env adv b (if isDummy then pauseSlot + 1 else pauseSlot)) := by
   simp only [runPause, runSimProgram, ProbComp.eval_bind, PMF.bind_bind]
-  refine pmfBind_congr _ fun initOut => ?_
+  peel_binds initOut
   cases decide (0 < initOut.t0) && decide (initOut.t0 < env.bound) &&
       decide (0 < initOut.t1) && decide (initOut.t1 < env.bound)
   · simp only [Bool.not_false, ↓reduceIte, resumeAfterCom, ProbComp.eval_pure,
       PMF.pure_bind, PMF.bind_const]
   · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
       PMF.bind_bind]
-    refine pmfBind_congr _ fun nf0 => ?_
+    peel_binds nf0
     by_cases h0 : 0 = pauseSlot
     · subst pauseSlot
       cases isDummy
       · simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure,
           PMF.pure_bind, resumeAfterCom, Nat.lt_irrefl, Nat.not_lt_zero]
-        refine pmfBind_congr _ fun r0 => pmfBind_congr _ fun pi0 => pmfBind_congr _ fun nf1 =>
-          pmfBind_congr _ fun r1 => pmfBind_congr _ fun pi1 => pmfBind_congr _ fun issResp => ?_
+        peel_binds r0 pi0 nf1 r1 pi1 issResp
         split_ifs
         · rfl
         · exact congrArg ProbComp.eval (preLoopSim_cutoff_congr env adv initOut.pk initOut.ctx b 1 0
@@ -1948,14 +2008,13 @@ private lemma runPause_resume_eq {preRounds challengeSpends : ℕ}
     · have h0lt' : 0 < (if isDummy then pauseSlot + 1 else pauseSlot) :=
         lt_ite_succ_of_lt isDummy (by omega)
       simp only [h0, h0lt', ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind]
-      refine pmfBind_congr _ fun r0 => pmfBind_congr _ fun pi0 => pmfBind_congr _ fun nf1 => ?_
+      peel_binds r0 pi0 nf1
       by_cases h1 : 1 = pauseSlot
       · subst pauseSlot
         cases isDummy
         · simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure,
             PMF.pure_bind, resumeAfterCom, Nat.lt_irrefl]
-          refine pmfBind_congr _ fun r1 => pmfBind_congr _ fun pi1 =>
-            pmfBind_congr _ fun issResp => ?_
+          peel_binds r1 pi1 issResp
           split_ifs
           · rfl
           · exact congrArg ProbComp.eval (preLoopSim_cutoff_congr env adv initOut.pk initOut.ctx b
@@ -1965,8 +2024,7 @@ private lemma runPause_resume_eq {preRounds challengeSpends : ℕ}
       · have h1lt' : 1 < (if isDummy then pauseSlot + 1 else pauseSlot) :=
           lt_ite_succ_of_lt isDummy (by omega)
         simp only [h1, h1lt', ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind]
-        refine pmfBind_congr _ fun r1 => pmfBind_congr _ fun pi1 =>
-          pmfBind_congr _ fun issResp => ?_
+        peel_binds r1 pi1 issResp
         cases env.S.verify initOut.pk (env.tag (env.Com.eval env.ck
               ⟨env.dummyNf, initOut.ctx, 0⟩ r0) 0) issResp.s0 &&
             env.S.verify initOut.pk (env.tag (env.Com.eval env.ck
@@ -1978,32 +2036,6 @@ private lemma runPause_resume_eq {preRounds challengeSpends : ℕ}
             preLoopPause_resume_eq env adv initOut.pk initOut.ctx b isDummy pauseSlot
               preRounds (le_refl _) (by omega) ⟨nf0, initOut.t0, 0⟩ ⟨nf1, initOut.t1, 0⟩
               issResp.st
-
-/-- Full prefix `runPause` with `msgReal` reconstructs `runSimProgram` at cutoff `pauseSlot`. -/
-private lemma runPause_real_eq {preRounds challengeSpends : ℕ}
-    (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
-    (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
-      preRounds challengeSpends)
-    (b : Bool) (pauseSlot : ℕ) :
-    ProbComp.eval (do
-        let res ← runPause env adv b pauseSlot
-        let r ← env.Com.openSample
-        resumeAfterCom env adv pauseSlot res.cont (env.Com.eval env.ck res.msgReal r)) =
-      ProbComp.eval (runSimProgram env adv b pauseSlot) :=
-  runPause_resume_eq env adv b false pauseSlot
-
-/-- Full prefix `runPause` with `msgDummy` reconstructs `runSimProgram` at `pauseSlot + 1`. -/
-private lemma runPause_dummy_eq {preRounds challengeSpends : ℕ}
-    (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
-    (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
-      preRounds challengeSpends)
-    (b : Bool) (pauseSlot : ℕ) :
-    ProbComp.eval (do
-        let res ← runPause env adv b pauseSlot
-        let r ← env.Com.openSample
-        resumeAfterCom env adv pauseSlot res.cont (env.Com.eval env.ck res.msgDummy r)) =
-      ProbComp.eval (runSimProgram env adv b (pauseSlot + 1)) :=
-  runPause_resume_eq env adv b true pauseSlot
 
 /-- Private state preserved across the two stages of `unlinkHidingReduction`. -/
 structure UnlinkHidingState
@@ -2020,35 +2052,13 @@ structure UnlinkHidingState
   /-- Continuation frozen immediately before commitment slot `hop`. -/
   cont : SimContinuation PK Context C Nullifier Proof State preRounds challengeSpends
 
-/-- Commutes two independent leading `PMF.bind` draws past a third `PMF.bind`. -/
-private lemma pmfBind_comm2 {α β γ δ : Type} (p : PMF α) (q : PMF β) (r : PMF γ)
-    (k : α → β → γ → PMF δ) :
-    (p.bind fun a => q.bind fun b => r.bind fun c => k a b c) =
-      r.bind fun c => p.bind fun a => q.bind fun b => k a b c := by
-  conv_lhs => enter [2, a]; rw [PMF.bind_comm]
-  rw [PMF.bind_comm]
-
-/-- Pushes two independent leading `PMF.bind` draws past three sequential `PMF.bind` steps. -/
-private lemma pmfBind_push3_2 {α₁ α₂ β₁ β₂ β₃ γ : Type} (p₁ : PMF α₁) (p₂ : PMF α₂)
-    (q₁ : PMF β₁) (q₂ : β₁ → PMF β₂) (q₃ : β₁ → β₂ → PMF β₃)
-    (k : α₁ → α₂ → β₁ → β₂ → β₃ → PMF γ) :
-    (p₁.bind fun a₁ => p₂.bind fun a₂ => q₁.bind fun b₁ => (q₂ b₁).bind fun b₂ =>
-      (q₃ b₁ b₂).bind (k a₁ a₂ b₁ b₂)) =
-    q₁.bind fun b₁ => (q₂ b₁).bind fun b₂ => (q₃ b₁ b₂).bind fun b₃ =>
-      p₁.bind fun a₁ => p₂.bind fun a₂ => k a₁ a₂ b₁ b₂ b₃ := by
-  rw [pmfBind_comm2]
-  refine pmfBind_congr _ fun b₁ => ?_
-  rw [pmfBind_comm2]
-  refine pmfBind_congr _ fun b₂ => ?_
-  exact pmfBind_comm2 _ _ _ _
-
 /-- Explicit `TwoStage` commitment-hiding reduction for the adaptive unlinkability reduction
 (concrete query-bounded step, `#7068`; certified word-level witness `unlinkHidingReductionWord`
 in `UnlinkabilityPolyTime`): samples `dummyNf ← nfGen`, uniform challenge bit `b ← Bool`, and
 random commitment hybrid slot `hop ← Fin (2 + preRounds + challengeSpends)`, runs the simulator
 up to `hop`, submits `(msgReal, msgDummy)` to `Com.toScheme`, and tests whether the resumed
 adversary guesses `b`. -/
-noncomputable def unlinkHidingReduction {preRounds challengeSpends : ℕ}
+@[expose] noncomputable def unlinkHidingReduction {preRounds challengeSpends : ℕ}
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (nfGen : ProbComp Nullifier)
     (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
@@ -2147,19 +2157,12 @@ private lemma challengeLoopSim_G4_eq_skeleton {preRounds challengeSpends : ℕ}
   | succ rem' ih =>
     have hlt : 2 + preRounds + (challengeSpends - (rem' + 1)) <
         2 + preRounds + challengeSpends := by omega
-    simp only [challengeLoopSim, challengeLoopG4Skeleton, hlt, ↓reduceIte, ProbComp.eval_bind]
-    rw [PMF.bind_comm]
-    refine pmfBind_congr _ fun choice => ?_
+    simp only [challengeLoopSim, challengeLoopG4Skeleton, hlt, ↓reduceIte, pmf_norm]
+    pmf_swap with choice
     split_ifs with hguard
     · simp [ProbComp.eval_pure, PMF.bind_const]
-    · simp only [ProbComp.eval_bind]
-      refine pmfBind_congr _ fun nfAct => ?_
-      rw [PMF.bind_comm]
-      refine pmfBind_congr _ fun rPrime => ?_
-      rw [PMF.bind_comm]
-      refine pmfBind_congr _ fun pi => ?_
-      rw [PMF.bind_comm]
-      refine pmfBind_congr _ fun resp => ?_
+    · simp only [pmf_norm]
+      pmf_swap with nfAct rPrime pi resp
       split_ifs with hfin
       · simp [ProbComp.eval_pure, PMF.bind_const]
       · exact ih (by omega) _ _ _ _ _
@@ -2225,18 +2228,14 @@ private lemma preLoopSim_G4_eq_skeleton {preRounds challengeSpends : ℕ}
         (le_refl _) bal1 ref1 bal0 ref0 st)
   | succ rem' ih =>
     have hlt : 2 + (preRounds - (rem' + 1)) < 2 + preRounds + challengeSpends := by omega
-    simp only [preLoopSim, preLoopG4Skeleton, hlt, ↓reduceIte, ProbComp.eval_bind]
-    rw [pmfBind_comm2]
-    refine pmfBind_congr _ fun choice => ?_
+    simp only [preLoopSim, preLoopG4Skeleton, hlt, ↓reduceIte, pmf_norm]
+    pmf_swap with choice
     cases choice.client
     · simp only [Bool.false_eq_true, ↓reduceIte]
       cases spendAdmissible env.bound bal0 ref0 choice.debit
       · simp only [Bool.not_false, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const]
-      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind]
-        refine pmfBind_congr _ fun nf0 => ?_
-        rw [pmfBind_push3_2]
-        refine pmfBind_congr _ fun rPrime => pmfBind_congr _ fun pi =>
-          pmfBind_congr _ fun resp => ?_
+      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pmf_norm]
+        pmf_swap with nf0 rPrime pi resp
         split_ifs
         · simp [ProbComp.eval_pure, PMF.bind_const]
         · rw [PMF.bind_comm]
@@ -2244,12 +2243,9 @@ private lemma preLoopSim_G4_eq_skeleton {preRounds challengeSpends : ℕ}
     · simp only [↓reduceIte]
       cases spendAdmissible env.bound bal1 ref1 choice.debit
       · simp only [Bool.not_false, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const]
-      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind]
+      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pmf_norm]
         rw [PMF.bind_comm]
-        refine pmfBind_congr _ fun nf1 => ?_
-        rw [pmfBind_push3_2]
-        refine pmfBind_congr _ fun rPrime => pmfBind_congr _ fun pi =>
-          pmfBind_congr _ fun resp => ?_
+        pmf_swap with nf1 rPrime pi resp
         split_ifs
         · simp [ProbComp.eval_pure, PMF.bind_const]
         · exact ih (by omega) _ _ _ _ _
@@ -2286,18 +2282,12 @@ private lemma g4_false_eq_true {preRounds challengeSpends : ℕ}
               initOut.t0 0 initOut.t1 0 issResp.st) := by
     have h0 : 0 < 2 + preRounds + challengeSpends := by omega
     have h1 : 1 < 2 + preRounds + challengeSpends := by omega
-    simp only [runSimProgram, h0, h1, ↓reduceIte, ProbComp.eval_bind]
-    refine pmfBind_congr _ fun initOut => ?_
+    simp only [runSimProgram, h0, h1, ↓reduceIte, pmf_norm]
+    peel_binds initOut
     split_ifs
     · rfl
-    · simp only [ProbComp.eval_bind]
-      rw [PMF.bind_comm]
-      refine pmfBind_congr _ fun r0 => ?_
-      rw [PMF.bind_comm]
-      refine pmfBind_congr _ fun pi0 => ?_
-      rw [pmfBind_push3_2]
-      refine pmfBind_congr _ fun r1 => pmfBind_congr _ fun pi1 =>
-        pmfBind_congr _ fun issResp => ?_
+    · simp only [pmf_norm]
+      pmf_swap with r0 pi0 r1 pi1 issResp
       split_ifs
       · simp [ProbComp.eval_pure, PMF.bind_const]
       · exact preLoopSim_G4_eq_skeleton env adv initOut.pk initOut.ctx b preRounds (le_refl _)
@@ -2360,22 +2350,19 @@ theorem unlinkabilityExperiment_advantage_le [DecidableEq C] {preRounds challeng
   have hzkReal : multiProofZKRealGame Com tag S bound sys
       (zkDistinguisher Com nfGen tag S bound adv) = bitGame g0Fn := by
     simp only [multiProofZKRealGame, zkDistinguisher, bitGame, g0Fn, ProbOracleComp.run_bind,
-      ProbOracleComp.run_sample, ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
+      ProbOracleComp.run_sample, ProbOracleComp.run_pure, ProbComp.eval_uniform, pmf_norm]
   have hzkSim : multiProofZKSimGame Com tag S bound sys
       (zkDistinguisher Com nfGen tag S bound adv) = hybFn 0 := by
     simp only [hybFn, multiProofZKSimGame, zkDistinguisher, bitGame, ProbOracleComp.run_bind,
       ProbOracleComp.run_sample, ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
       ProbComp.eval_pure]
-    symm
-    refine Eq.trans ?_ (PMF.bind_const nfGen.eval _)
-    refine pmfBind_congr _ fun dummyNf =>
-      pmfBind_congr _ fun ck => pmfBind_congr _ fun b => ?_
-    rw [← unlinkOracleProgram_sim_eq (envOf ck dummyNf) adv b]
+    refine (PMF.bind_const nfGen.eval _).symm.trans ?_
+    peel_binds dummyNf ck b
+    rw [unlinkOracleProgram_sim_eq (envOf ck dummyNf) adv b]
   have hg4_eq : g4 false = g4 true := by
-    refine pmfBind_congr _ fun dummyNf => ?_
-    simp only [ProbComp.eval_bind]
-    exact pmfBind_congr _ fun ck => g4_false_eq_true (envOf ck dummyNf) adv
+    simp only [g4, ProbComp.eval_bind]
+    peel_binds dummyNf ck
+    exact g4_false_eq_true (envOf ck dummyNf) adv
   have hhide_eq (bHide : Bool) :
       ProbComp.eval (Com.toScheme.hidingExperiment
         (unlinkHidingReduction Com nfGen tag S bound sys adv) bHide) =
@@ -2384,53 +2371,30 @@ theorem unlinkabilityExperiment_advantage_le [DecidableEq C] {preRounds challeng
     have : NeZero N := ⟨by omega⟩
     simp only [Commitment.Scheme.eval_hidingExperiment, Game.withSetup, eval_lrExperiment,
       unlinkHidingReduction, OpeningCommitment.toScheme, Commitment.Scheme.commitment, hybFn,
-      bitGame, envOf, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map, Function.comp_def, ite_true]
-    rw [PMF.bind_comm]
-    conv_rhs => rw [PMF.bind_comm]
-    refine pmfBind_congr _ fun dummyNf => ?_
-    conv_rhs => rw [PMF.bind_comm]
-    refine pmfBind_congr _ fun ck => ?_
-    rw [PMF.bind_comm]
-    refine pmfBind_congr _ fun h => pmfBind_congr _ fun b => ?_
-    cases bHide
-    · simp only [MessagePair.select_false, Bool.false_eq_true, ↓reduceIte]
-      calc _ = ((ProbComp.eval (do
-              let res ← runPause (envOf ck dummyNf) adv b h.val
-              let r ← Com.openSample
-              resumeAfterCom (envOf ck dummyNf) adv h.val res.cont
-                (Com.eval ck res.msgReal r))).bind fun g => PMF.pure (decide (g = b))) := by
-            simp only [envOf, ProbComp.eval_bind, PMF.bind_bind]
-        _ = _ := by rw [runPause_real_eq (envOf ck dummyNf) adv b h.val]
-    · simp only [MessagePair.select_true, ↓reduceIte]
-      calc _ = ((ProbComp.eval (do
-              let res ← runPause (envOf ck dummyNf) adv b h.val
-              let r ← Com.openSample
-              resumeAfterCom (envOf ck dummyNf) adv h.val res.cont
-                (Com.eval ck res.msgDummy r))).bind fun g => PMF.pure (decide (g = b))) := by
-            simp only [envOf, ProbComp.eval_bind, PMF.bind_bind]
-        _ = _ := by rw [runPause_dummy_eq (envOf ck dummyNf) adv b h.val]
+      bitGame, envOf, ProbComp.eval_uniform, pmf_norm, ite_true]
+    pmf_swap with h dummyNf ck b
+    have hsel (res : PauseResult PK Context C Nullifier Proof State preRounds challengeSpends) :
+        MessagePair.select ⟨res.msgReal, res.msgDummy⟩ bHide =
+          if bHide then res.msgDummy else res.msgReal := by cases bHide <;> rfl
+    simp_rw [hsel]
+    have hr := runPause_resume_eq (envOf ck dummyNf) adv b bHide h.val
+    simpa only [envOf, pmf_norm] using congrArg (·.bind fun g => PMF.pure (decide (g = b))) hr
   have hxor_not (fn : Bool → Game) :
       ((uniformOfFintype Bool).bind fun b => (fn b).map (fun g => g ^^ b)).map Bool.not =
         (uniformOfFintype Bool).bind fun b => (fn b).map (fun g => decide (g = b)) := by
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine pmfBind_congr _ fun b => ?_
-    congr 1 with g
+    simp only [pmf_norm]
+    peel_binds b g
     cases g <;> cases b <;> rfl
   have hxor0 : ((uniformOfFintype Bool).bind fun b => (g0 b).map (fun g => g ^^ b)).map Bool.not =
       bitGame g0Fn := by
     rw [hxor_not g0]
-    simp only [bitGame, g0, unlinkabilityExperiment, g0Fn, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.bind_bind]
-    rw [PMF.bind_comm]
+    simp only [bitGame, g0, unlinkabilityExperiment, g0Fn, ProbComp.eval_uniform, pmf_norm, PMF.map]
+    pmf_swap
   have hxor4 : ((uniformOfFintype Bool).bind fun b => (g4 b).map (fun g => g ^^ b)).map Bool.not =
       hybFn N := by
     rw [hxor_not g4]
-    simp only [hybFn, g4, bitGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.map, Function.comp_def, PMF.bind_bind]
-    rw [PMF.bind_comm]
-    refine pmfBind_congr _ fun dummyNf => ?_
-    rw [PMF.bind_comm]
+    simp only [hybFn, g4, bitGame, ProbComp.eval_uniform, pmf_norm, PMF.map]
+    pmf_swap
   have hxor_bound := Game.advantage_le_two_mul_uniform_bool_xor g0 g4
   rw [← Game.advantage_not _ ((uniformOfFintype Bool).bind fun b => (g4 b).map fun g => g ^^ b),
     hxor0, hxor4, hg4_eq, Game.advantage_self, add_zero] at hxor_bound
@@ -2441,37 +2405,17 @@ theorem unlinkabilityExperiment_advantage_le [DecidableEq C] {preRounds challeng
       ProbComp.eval (Com.toScheme.hidingExperiment
         (unlinkHidingReduction Com nfGen tag S bound sys adv) bHide) := by
     rw [hhide_eq bHide]
-    exact pmfBind_congr _ fun i => ite_eq_left i.isLt
+    peel_binds i
+    exact ite_eq_left i.isLt
   have hhyb := Game.advantage_hybrid_average hybFn N N le_rfl
   have hhybL := by simpa only [Bool.false_eq_true, ↓reduceIte] using hhybSide false
   have hhybR := by simpa only [↓reduceIte] using hhybSide true
   rw [hhybL, hhybR] at hhyb
-  have htri : Game.advantage (bitGame g0Fn) (hybFn N) ≤
-      Game.advantage
-        (multiProofZKRealGame Com tag S bound sys (zkDistinguisher Com nfGen tag S bound adv))
-        (multiProofZKSimGame Com tag S bound sys (zkDistinguisher Com nfGen tag S bound adv)) +
-      (N : ℝ≥0) * Experiment.advantage
-        (Com.toScheme.hidingExperiment
-          (unlinkHidingReduction Com nfGen tag S bound sys adv) false)
-        (Com.toScheme.hidingExperiment
-          (unlinkHidingReduction Com nfGen tag S bound sys adv) true) := by
-    rw [← hhyb, hzkReal, hzkSim]
-    exact Game.advantage_triangle _ _ _
-  have hle_nn : Game.advantage (g0 false) (g0 true) ≤
-      2 * Game.advantage
-        (multiProofZKRealGame Com tag S bound sys (zkDistinguisher Com nfGen tag S bound adv))
-        (multiProofZKSimGame Com tag S bound sys (zkDistinguisher Com nfGen tag S bound adv)) +
-      2 * (N : ℝ≥0) * Experiment.advantage
-        (Com.toScheme.hidingExperiment
-          (unlinkHidingReduction Com nfGen tag S bound sys adv) false)
-        (Com.toScheme.hidingExperiment
-          (unlinkHidingReduction Com nfGen tag S bound sys adv) true) := by
-    calc Game.advantage (g0 false) (g0 true)
-        ≤ 2 * Game.advantage (bitGame g0Fn) (hybFn N) := hxor_bound
-      _ ≤ 2 * (Game.advantage _ _ + (N : ℝ≥0) * Experiment.advantage _ _) :=
-          mul_le_mul_of_nonneg_left htri zero_le
-      _ = _ := by ring
-  exact_mod_cast hle_nn
+  have htri : (bitGame g0Fn).advantage (hybFn N) ≤ _ :=
+    (Game.advantage_triangle (bitGame g0Fn) (hybFn 0) (hybFn N)).trans_eq
+      (by rw [hhyb, ← hzkReal, ← hzkSim])
+  exact_mod_cast (hxor_bound.trans (mul_le_mul_of_nonneg_left htri zero_le)).trans_eq
+    (by dsimp only [N]; push_cast; ring)
 
 end UnlinkabilityReductionContinuation
 

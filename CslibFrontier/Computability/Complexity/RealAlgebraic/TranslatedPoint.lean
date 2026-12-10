@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Modular translation of evaluation points
@@ -47,19 +48,8 @@ theorem translatedPoint_polyTime {α : Type} {enc : α ↪ List Bool}
     (hy : ComputableInPolyTime y enc (encList encNat)) :
     ComputableInPolyTime (fun w => translatedPoint (p w) (n w) (z w) (y w))
       enc (encList encNat) := by
-  have hf := ComputableInPolyTime.fst enc encUnary
-  have hi := ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary)
-  have hzval : ComputableInPolyTime (fun q : α × ℕ => (z q.1)[q.2]?.getD 0)
-      (encProd enc encUnary) encNat := by
-    simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
-      ComputableInPolyTime.listGetD_binary 0 (hz.comp hf) hi
-  have hyval : ComputableInPolyTime (fun q : α × ℕ => (y q.1)[q.2]?.getD 0)
-      (encProd enc encUnary) encNat := by
-    simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
-      ComputableInPolyTime.listGetD_binary 0 (hy.comp hf) hi
-  have hsum := ComputableInPolyTime.binary_add' hzval hyval
-  have hval := ComputableInPolyTime.binary_mod.comp (hsum.prod (hp.comp hf))
-  simpa only [translatedPoint, List.getD_eq_getElem?_getD, Function.comp_apply] using
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn) hval
+  have _ := @ComputableInPolyTime.binary_mod'
+  simp only [translatedPoint, ← List.getD_eq_getElem?_getD]
+  polytime
 
 end Cslib.Complexity.RealAlgebraic
