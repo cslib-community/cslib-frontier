@@ -41,8 +41,6 @@ low-fan-out leaf module instead of appending to `CslibFrontier/Crypto/Protocols/
 * `Cslib.Crypto.Protocols.UC.mem_support_advance_wait_isCostBounded`: any `CompStep.wait q cont`
   in `(advance prog).eval`'s support pays `cost (.inr q) ≤ n` and leaves every reply branch
   `cont r` with budget `n - cost (.inr q)`.
-* `Cslib.Crypto.Protocols.UC.advance_sample_bind`: `advance` commutes with sequencing past any
-  `ProbOracleComp.sample` coin computation.
 -/
 
 public section
@@ -258,22 +256,6 @@ theorem mem_support_advance_wait_isCostBounded {ι : Type} {spec : ι → Type} 
       rw [advance_query, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
       cases hmem
       exact ⟨hu, hcont'⟩
-
-/-- `advance` distributes past sequencing with any coin computation `ProbOracleComp.sample coin`. -/
-theorem advance_sample_bind {ι : Type} {spec : ι → Type} {α β : Type}
-    (coin : ProbComp β) (cont : β → ProbOracleComp spec α) :
-    advance (ProbOracleComp.sample coin >>= cont) = coin >>= fun b => advance (cont b) := by
-  induction coin using OracleComp.induction with
-  | pure b =>
-    rw [ProbOracleComp.sample_pure, pure_bind, pure_bind]
-  | query_bind k rest ih =>
-    change advance (ProbOracleComp.sample (ProbComp.unifFin k >>= rest) >>= cont) =
-      (ProbComp.unifFin k >>= rest) >>= fun b => advance (cont b)
-    rw [ProbOracleComp.sample_bind, bind_assoc, ProbOracleComp.sample_unifFin]
-    change advance (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k))
-      (fun x => ProbOracleComp.sample (rest x) >>= cont)) = _
-    rw [advance_sample]
-    simp only [ih, bind_assoc]
 
 end AdvanceProperties
 

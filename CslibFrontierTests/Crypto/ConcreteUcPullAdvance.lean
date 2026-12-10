@@ -13,8 +13,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 /-!
 # Concrete `PullAdvance` Tests
 
-Standalone example-only checks exercising all three concrete stepping lemmas in
-`CslibFrontier.Crypto.Protocols.UC.PullAdvance` with concrete multi-coin and query-branching
+Standalone example-only checks exercising both concrete stepping lemmas in
+`CslibFrontier.Crypto.Protocols.UC.PullAdvance` with concrete coin and query-branching
 computations:
 
 * `isCostBounded_advance`: total-call `OracleComp.IsQueryBounded` specialization (and sharp `0`-call
@@ -23,8 +23,6 @@ computations:
 * `mem_support_advance_wait_isCostBounded`: wait-continuation budget extraction under both
   coin-free `ProbOracleComp.IsQueryBounded` and total-call `OracleComp.IsQueryBounded`, plus
   wait impossibility under zero external budget.
-* `advance_sample_bind`: multi-coin `ProbComp` flattening followed by branching external queries,
-  verified via exact `1 / 4` and `3 / 4` wait-step probabilities.
 -/
 
 namespace CslibFrontierTests.Crypto.ConcreteUcPullAdvance
@@ -173,56 +171,5 @@ example :
   omega
 
 end WaitSupportBudget
-
-section AdvanceSampleBind
-
--- `advance_sample_bind` flattens a two-coin `ProbComp` sampler before a branching external query,
--- giving exact wait-step probabilities `1 / 4` and `3 / 4`.
-example :
-    let coin : ProbComp Bool := do
-      let a ← ProbComp.unifFin 1
-      let b ← ProbComp.unifFin 1
-      pure (a == 0 && b == 0)
-    let cont : Bool → ProbOracleComp (fun _ : Bool => Bool) Bool := fun x =>
-      ProbOracleComp.query (spec := fun _ : Bool => Bool) x
-    (advance (ProbOracleComp.sample coin >>= cont)).eval
-        (CompStep.wait true (fun r => pure r)) = 1 / 4 ∧
-      (advance (ProbOracleComp.sample coin >>= cont)).eval
-        (CompStep.wait false (fun r => pure r)) = 3 / 4 := by
-  intro coin cont
-  have hadv : advance (ProbOracleComp.sample coin >>= cont) =
-      coin >>= fun x => pure (CompStep.wait x (fun r => pure r)) := by
-    rw [advance_sample_bind]
-    refine bind_congr fun x => ?_
-    change advance (PFunctor.FreeM.bind
-      (OracleComp.query (spec := probOracleSpec (fun _ : Bool => Bool)) (Sum.inr x))
-      (fun r => pure r)) = _
-    rw [advance_query]
-  rw [hadv, ProbComp.eval_bind]
-  have h4 : (2 : ENNReal)⁻¹ * 2⁻¹ = 4⁻¹ := by
-    rw [← ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
-    norm_num
-  have h2 : (2 : ENNReal)⁻¹ = 2 * 4⁻¹ := by
-    rw [show (4 : ENNReal) = 2 * 2 by norm_num,
-      ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
-      ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by simp), one_mul]
-  have hcoin_t : coin.eval true = 4⁻¹ := by
-    simp [coin, ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_apply,
-      Fin.sum_univ_two, h4]
-  have hcoin_f : coin.eval false = 4⁻¹ + 2⁻¹ := by
-    simp [coin, ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_apply,
-      Fin.sum_univ_two, h4, ENNReal.inv_two_add_inv_two]
-  have hwrap : ∀ b : Bool,
-      (coin.eval.bind fun a =>
-        (pure (CompStep.wait a fun r => pure r) :
-          ProbComp (CompStep (fun _ : Bool => Bool) Bool)).eval)
-        (CompStep.wait b fun r => pure r) = coin.eval b := fun b => by
-    simp [ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply]
-  constructor
-  · rw [hwrap true, hcoin_t, one_div]
-  · rw [hwrap false, hcoin_f, h2, div_eq_mul_inv]
-    ring
-
-end AdvanceSampleBind
 
 end CslibFrontierTests.Crypto.ConcreteUcPullAdvance
