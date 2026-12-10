@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Worlds
+import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 
 /-!
 # Equality of runs for closed quantum machines
