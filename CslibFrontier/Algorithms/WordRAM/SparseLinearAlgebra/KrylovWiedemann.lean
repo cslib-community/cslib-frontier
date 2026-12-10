@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.Computability.WordRAM.ListOutput
 public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Minpoly
 public import Mathlib.RingTheory.Polynomial.Basic
 
@@ -25,7 +24,6 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.NatDegree
-import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Dimension.Finrank
@@ -1088,7 +1086,7 @@ private theorem zmod_val_add_mod_mul {p : ℕ} [Fact p.Prime] (a : ZMod p) (b : 
 
 private theorem fits_mod_p_basics {w p : ℕ} [Fact p.Prime] (hmod : Fits w (p * p + p + 4)) :
     0 < p ∧ Fits w p ∧ Fits w 1 :=
-  ⟨(Fact.out : p.Prime).pos, by fits, by fits⟩
+  ⟨(Fact.out : p.Prime).pos, hmod.of_le (by omega), hmod.of_le (by omega)⟩
 
 private theorem zmod_sub_val_eq_neg_val {p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a ≠ 0) :
     p - a.val = (-a).val := by
@@ -1103,7 +1101,7 @@ private theorem zmod_sub_val_eq_neg_val {p : ℕ} [Fact p.Prime] {a : ZMod p} (h
 private theorem zmod_neg_fits {w p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a ≠ 0)
     (hmod : Fits w (p * p + p + 4)) :
     p - a.val = (-a).val ∧ Fits w (p - a.val) ∧ -a ≠ 0 :=
-  ⟨zmod_sub_val_eq_neg_val ha, by fits, neg_ne_zero.mpr ha⟩
+  ⟨zmod_sub_val_eq_neg_val ha, hmod.of_le (by omega), neg_ne_zero.mpr ha⟩
 
 private theorem csr_dbase_layout {w : ℕ} (S : SparseModPSystem)
     {mem : ℕ → ℕ} (hcsr : HoldsCSR S mem)
@@ -1115,7 +1113,8 @@ private theorem csr_dbase_layout {w : ℕ} (S : SparseModPSystem)
     CSR.m S.dim S.rows + CSR.m S.dim S.rows + S.dim + 4 = dbase ∧
     Fits w (S.dim + 3) ∧ Fits w (CSR.m S.dim S.rows + CSR.m S.dim S.rows) ∧
     Fits w (CSR.m S.dim S.rows + CSR.m S.dim S.rows + S.dim) ∧ Fits w dbase := by
-  refine ⟨by fits, by fits, by fits, by fits,
+  refine ⟨hmod.of_le (by omega), hmod.of_le (by omega), hmod.of_le (by omega),
+    hmod.of_le (by omega),
     hcsr.1, by rw [hcsr.2.1 S.dim le_rfl, CSR.offset_n],
     by unfold CSR.dbase; omega, hspace.of_le (by unfold CSR.dbase; omega),
     hspace.of_le (by unfold CSR.dbase; omega), hspace.of_le (by unfold CSR.dbase; omega),
@@ -1200,31 +1199,27 @@ private theorem modInvCode_exec {w p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a 
       · rw [show 2 * (e / 2) = e by omega]
     have hcast_mul : ∀ u w : ℕ, ((u * w % p : ℕ) : ZMod p) = (u : ZMod p) * (w : ZMod p) :=
       fun u w => by rw [ZMod.natCast_mod, Nat.cast_mul]
-    wram_exec [modInvBody, hp_reg]
+    wram_exec [modInvBody, hp_reg] <;>
     · dsimp only [I, μ]
       wram_simp [hym]
-      refine ⟨⟨Nat.mod_lt _ hp_pos, Nat.mod_lt _ hp_pos, by omega, ?_⟩, hdec⟩
-      rw [hcast_mul, hcast_mul, hshr_eq]
-      have hst := hpow_step (v 2 : ZMod p) (v 0 : ZMod p) (v 3)
-      simp only [show v 3 % 2 = 1 by omega, ↓reduceIte] at hst
-      rw [hst, hyinv]
-    · dsimp only [I, μ]
-      wram_simp [hym]
-      refine ⟨⟨Nat.mod_lt _ hp_pos, hy2, by omega, ?_⟩, hdec⟩
-      rw [hcast_mul, hshr_eq]
-      have hst := hpow_step (v 2 : ZMod p) (v 0 : ZMod p) (v 3)
-      simp only [show v 3 % 2 ≠ 1 by omega, ↓reduceIte] at hst
-      rw [hst, hyinv]
+      refine ⟨⟨Nat.mod_lt _ hp_pos, ?_, by omega, ?_⟩, hdec⟩
+      · first | exact Nat.mod_lt _ hp_pos | exact hy2
+      · repeat rw [hcast_mul]
+        rw [hshr_eq]
+        have hst := hpow_step (v 2 : ZMod p) (v 0 : ZMod p) (v 3)
+        first
+        | simp only [show v 3 % 2 = 1 by omega, ↓reduceIte] at hst
+        | simp only [show v 3 % 2 ≠ 1 by omega, ↓reduceIte] at hst
+        rw [hst, hyinv]
   · rintro v m ⟨-, hy2, -, hyinv, hym⟩ hstop
     have he0 : v 3 = 0 := by omega
     have hμ0 : μ (((((x.set 2 1).set 4 1).set 5 0).set 6 2).set 3 (p - 2)) ≤ Nat.log 2 p + 1 := by
       dsimp only [μ]
       wram_simp
-      split_ifs with h0
+      split_ifs
       · omega
-      · have hle := Nat.log_mono_right (b := 2) (show p - 2 ≤ p by omega)
-        omega
-    refine ⟨by nlinarith, ?_, hym⟩
+      · exact Nat.add_le_add_right (Nat.log_mono_right (by omega)) 1
+    refine ⟨by omega, ?_, hym⟩
     rw [he0, pow_zero, mul_one, hinv_pow] at hyinv
     rw [← hyinv, ZMod.val_natCast, Nat.mod_eq_of_lt hy2]
 
@@ -1880,8 +1875,8 @@ private theorem polyMulCode_exec {w p dF r fBase cBase tBase : ℕ} [Fact p.Prim
       HoldsPoly fBase (dF + r) p y.mem (F * revPoly r C) ∧
       Modifies ((Block.mk fBase (dF + r + 1)).footprint ∪
         (Block.mk tBase (dF + r + 1)).footprint) x.mem y.mem := by
-  have hfit_1 : Fits w 1 := by fits
-  have hfit_tr : Fits w (tBase + r) := by fits
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
+  have hfit_tr : Fits w (tBase + r) := ht_fit.of_le (by omega)
   have hdeg_prod : (F * revPoly r C).natDegree ≤ dF + r :=
     Polynomial.natDegree_mul_le.trans <| by
       rw [(revPoly_monic (L := r) hC0).2]
@@ -2108,12 +2103,15 @@ private theorem bmStepCost_sum_le {p M : ℕ} [Fact p.Prime] {s : ℕ → ZMod p
           have hpow : b ^ 2 = a ^ 2 + 2 * a * (b - a) + (b - a) ^ 2 := by
             conv_lhs => rw [show b = a + (b - a) by omega]
             ring
-          have hsub : b ^ 2 - a ^ 2 = 2 * a * (b - a) + (b - a) ^ 2 := by omega
-          have hd1 : 1 ≤ b - a := by omega
-          nlinarith
-        have hlog : 9 * Nat.log 2 p + 37 ≤ (b - a) * (9 * Nat.log 2 p + 37) :=
-          Nat.le_mul_of_pos_left _ (by omega)
-        nlinarith
+          have h1 : 2 * a ≤ 2 * a * (b - a) := Nat.le_mul_of_pos_right _ (by omega)
+          have h2 : 1 ≤ (b - a) ^ 2 := Nat.one_le_pow 2 _ (by omega)
+          omega
+        have hlog : 3 * (b - a) + (9 * Nat.log 2 p + 34) ≤ (b - a) * (9 * Nat.log 2 p + 37) := by
+          obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (show 1 ≤ b - a by omega)
+          have := Nat.mul_le_mul_left k (show 3 ≤ 9 * Nat.log 2 p + 37 by omega)
+          rw [show b - a = 1 + k by omega, Nat.add_mul, one_mul]
+          omega
+        omega
       · simp only [hjump, ↓reduceIte]
         omega
   have hsum_le : (∑ N ∈ Finset.range (2 * M), bmStepCost s N) ≤
@@ -2130,30 +2128,25 @@ private theorem bmStepCost_sum_le {p M : ℕ} [Fact p.Prime] {s : ℕ → ZMod p
   have hnj_le : (∑ N ∈ Finset.range (2 * M), nonJumpExtra N) ≤ 10 * d * d + 34 * d := by
     rw [← Finset.sum_subset (Finset.range_mono (show 2 * d ≤ 2 * M by omega)) (fun N _ hnot => by
       simp [nonJumpExtra, show ¬ N < 2 * d by simp only [Finset.mem_range] at hnot; omega])]
-    calc (∑ N ∈ Finset.range (2 * d), nonJumpExtra N)
-        ≤ ∑ N ∈ Finset.range (2 * d), (10 * (N / 2) + 22) := Finset.sum_le_sum fun N hN => by
-          have hNlt := Finset.mem_range.mp hN
-          dsimp only [nonJumpExtra]
-          simp only [hNlt, ↓reduceIte]
-          rcases (bmInv_run s N).prev with ⟨-, -, h0, -, -⟩ | ⟨-, -, -, h2, -, -⟩ <;> omega
-      _ = 10 * (d * (d - 1)) + 2 * d * 22 := by
-          rw [Finset.sum_add_distrib, ← Finset.mul_sum, sum_half_range]
-          simp
-      _ ≤ 10 * d * d + 34 * d := by
-          cases d with
-          | zero => simp
-          | succ d' => simp only [Nat.add_sub_cancel]; nlinarith
+    refine (Finset.sum_le_sum fun N hN => show nonJumpExtra N ≤ 10 * (N / 2) + 22 by
+      have hNlt := Finset.mem_range.mp hN
+      dsimp only [nonJumpExtra]
+      simp only [hNlt, ↓reduceIte]
+      rcases (bmInv_run s N).prev with ⟨-, -, h0, -, -⟩ | ⟨-, -, -, h2, -, -⟩ <;> omega).trans ?_
+    rw [Finset.sum_add_distrib, ← Finset.mul_sum, sum_half_range]
+    simp only [Finset.sum_const, Finset.card_range, smul_eq_mul]
+    cases d with
+    | zero => simp
+    | succ d' =>
+      rw [Nat.add_sub_cancel]
+      exact le_of_eq (by ring)
   have htele : ∀ (f : ℕ → ℕ), (∀ N, f N ≤ f (N + 1)) → ∀ K,
       (∑ N ∈ Finset.range K, (f (N + 1) - f N)) = f K - f 0 := fun f hf K => by
     induction K with
     | zero => simp
     | succ K ih =>
       rw [Finset.sum_range_succ, ih]
-      have h0K : f 0 ≤ f K := by
-        clear ih
-        induction K with
-        | zero => exact le_rfl
-        | succ k ihk => exact ihk.trans (hf k)
+      have := monotone_nat_of_le_succ hf (Nat.zero_le K)
       have := hf K
       omega
   have hj_le : (∑ N ∈ Finset.range (2 * M), jumpExtra N) ≤
@@ -2163,9 +2156,11 @@ private theorem bmStepCost_sum_le {p M : ℕ} [Fact p.Prime] {s : ℕ → ZMod p
       htele (fun N => (bmRun s N).L ^ 2) (fun N => Nat.pow_le_pow_left (hL_mono N) 2) (2 * M),
       htele (fun N => (bmRun s N).L) hL_mono (2 * M), hrec.1, show (bmRun s 0).L = 0 from rfl,
       show (0 : ℕ) ^ 2 = 0 from rfl, Nat.sub_zero, Nat.sub_zero, sq, Nat.mul_assoc]
-  have hp_log : 1 ≤ Nat.log 2 p :=
-    Nat.le_log_of_pow_le (by decide : 1 < 2) (by simpa using (Fact.out : p.Prime).two_le)
-  nlinarith
+  have hdd : d * d ≤ d * M := Nat.mul_le_mul_left d hdegM
+  have h10 : 10 * d * d + 3 * d * d = 13 * (d * d) := by ring
+  have hdm : (18 * d + 20) * M + 13 * (d * M) + 4 * M = (31 * d + 24) * M := by ring
+  have hdp : d * (9 * Nat.log 2 p + 37) + 34 * d = d * (9 * Nat.log 2 p + 71) := by ring
+  omega
 
 private theorem bmDiscLoop_exec {w M p N seqBase cBase : ℕ} [Fact p.Prime]
     {s : ℕ → ZMod p} {C : Polynomial (ZMod p)} {L : ℕ}
@@ -2208,10 +2203,14 @@ private theorem bmDiscLoop_exec {w M p N seqBase cBase : ℕ} [Fact p.Prime]
     rw [show pos + 1 - cBase = j + 1 by omega, Finset.sum_range_succ, hu14]
     exact zmod_val_add_mul _ _ _
   · rintro r m - ⟨-, -, hu14, hum⟩
-    refine ⟨by omega, ?_, hum,
-      fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
-    rw [hu14, show cBase + L + 1 - cBase = L + 1 by omega]
-    rfl
+    refine ⟨by omega, ?_, hum, fun i hi => Data.havoc_regs_of_preserves ?_ z r m⟩
+    · rw [hu14, show cBase + L + 1 - cBase = L + 1 by omega]
+      rfl
+    · have hne : 14 ≠ i.val ∧ 15 ≠ i.val ∧ 16 ≠ i.val ∧ 18 ≠ i.val ∧ 19 ≠ i.val := by
+        rcases hi with h | rfl
+        · omega
+        · decide
+      simp [Code.Preserves, Op.dest, Op.bin, Fin.ext_iff, hne]
 
 private theorem bmAxpyCode_exec {w M p cBase bBase degB shift : ℕ} [Fact p.Prime]
     {rScr : Fin 21} (hScr : rScr = 13 ∨ rScr = 14)
@@ -2272,20 +2271,24 @@ private theorem bmAxpyCode_exec {w M p cBase bBase degB shift : ℕ} [Fact p.Pri
         simpa only [show (shift ≤ j ∧ j - shift < pos + 1 - bBase) ↔
           (shift ≤ j ∧ j - shift < k) by omega] using hCv j hj)
   · rintro r m - ⟨-, -, hCv, hv1m⟩
-    refine ⟨by omega, ⟨hC'_deg, fun j hj => ?_⟩, hv1m, fun i hiS hi15 hi16 hi17 hi19 => by
-      rcases hScr with rfl | rfl <;> fin_cases i <;> first | contradiction | wram_simp⟩
-    have hCj := hCv j hj
-    rw [show bBase + degB + 1 - bBase = degB + 1 by omega] at hCj
-    rw [hCj]
-    congr 1
-    simp only [Polynomial.coeff_add, mul_assoc, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_mul']
-    congr 1
-    by_cases h1' : shift ≤ j
-    · by_cases h2' : j - shift < degB + 1
-      · simp [h1', h2']
-      · simp only [h1', h2', and_false, ↓reduceIte]
-        rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega), mul_zero]
-    · simp [h1']
+    refine ⟨by omega, ⟨hC'_deg, fun j hj => ?_⟩, hv1m, fun i hiS hi15 hi16 hi17 hi19 => ?_⟩
+    · have hCj := hCv j hj
+      rw [show bBase + degB + 1 - bBase = degB + 1 by omega] at hCj
+      rw [hCj]
+      congr 1
+      simp only [Polynomial.coeff_add, mul_assoc, Polynomial.coeff_C_mul,
+        Polynomial.coeff_X_pow_mul']
+      congr 1
+      by_cases h1' : shift ≤ j
+      · by_cases h2' : j - shift < degB + 1
+        · simp [h1', h2']
+        · simp only [h1', h2', and_false, ↓reduceIte]
+          rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega), mul_zero]
+      · simp [h1']
+    · rw [Data.havoc_regs_of_preserves (by
+        simp [Code.Preserves, Op.dest, Op.bin, hi15.symm, hi16.symm, hi19.symm, hiS.symm])]
+      rw [Data.set_regs_of_ne hi16, Data.set_regs_of_ne hi17, Data.set_regs_of_ne hi17,
+        Data.set_regs_of_ne hi15]
 
 private theorem bmUpdateNonJump_exec {w M p cBase bBase degB shift : ℕ} [Fact p.Prime]
     {C B : Polynomial (ZMod p)} {negCoef : ZMod p}
@@ -2454,7 +2457,7 @@ private theorem bmOuterBody_exec {w M p seqBase cBase bBase tBase N : ℕ} [Fact
     hseq_z (by regs_frame) (by regs_frame) (by wram_simp) (by wram_simp) (by wram_simp)
     (by regs_frame)) with u1 ⟨hu14, hu1m, hpres1⟩
   set Δ := bmDisc s st.C st.L N
-  have hfit_sh1 : Fits w (st.shift + 1) := by fits
+  have hfit_sh1 : Fits w (st.shift + 1) := hseq_fit.of_le (by omega)
   by_cases hΔ0 : Δ = 0
   · have h14_zero : u1.regs 14 = 0 := by rw [hu14, hΔ0, ZMod.val_zero]
     wram_exec * [h14_zero]
@@ -2678,7 +2681,7 @@ private theorem mem_encodeAdaptiveInput_fits {w : ℕ} (S : SparseModPSystem) (h
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 24)) :
     ∀ x ∈ encodeAdaptiveInput S, Fits w x := by
-  have hfit_p : Fits w S.modulus := by fits
+  have hfit_p : Fits w S.modulus := hmod.of_le (by omega)
   intro x hx; rw [encodeAdaptiveInput_eq_append, List.mem_append] at hx
   rcases hx with hx | hx
   · simp only [csrPrefix, List.mem_cons, List.mem_append, List.mem_map, List.mem_range,
@@ -2719,7 +2722,9 @@ theorem inputFits_encodeWiedemannInput {w : ℕ} (S : SparseModPSystem) (u : Fin
   · exact mem_encodeAdaptiveInput_fits S hcan hmod hspace x hx
   · simp only [List.mem_map, List.mem_finRange, true_and] at hx
     rcases hx with ⟨i, rfl⟩
-    fits [hu_lt i]
+    exact hmod.of_le (by
+      have := hu_lt i
+      omega)
 
 private noncomputable def wiedemannStreamVec (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) : Fin S.dim → ZMod S.modulus :=
@@ -3433,7 +3438,7 @@ private theorem hornerRevCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modu
         (Block.mk tmpBase S.dim).footprint) x.mem y.mem ∧
       y.regs 0 = x.regs 0 ∧ y.regs 1 = x.regs 1 ∧ y.regs 2 = S.modulus ∧
       y.regs 3 = S.dim ∧ y.regs 4 = inBase := by
-  have hfit_1 : Fits w 1 := by fits
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   let F : Finset ℕ := (Block.mk outBase S.dim).footprint ∪ (Block.mk tmpBase S.dim).footprint
   have hF_csr : ∀ a ∈ F, CSR.dbase S.dim S.rows ≤ a := fun a ha =>
     (Finset.mem_union.mp ha).elim (Block.le_of_mem_footprint hdisj_out_csr a)
@@ -3887,7 +3892,7 @@ private theorem wiedemannPostBMVerify_exec {w : ℕ} (S : SparseModPSystem) [Fac
       (y.regs rStatus = 2 → decodeVec S y ≠ 0 ∧ S.toMatrix *ᵥ decodeVec S y = 0) ∧
       (S.toMatrix *ᵥ xSol = S.toRhs → y.regs rStatus = 1) := by
   set dbase := CSR.dbase S.dim S.rows
-  have hfit_1 : Fits w 1 := by fits
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   wram_exec * [wiedemannPostBMVerify]
   wram_call (callSpmv S (outBase := dbase + 3 * S.dim) hmod (hspace.of_le (by omega))
     (hspace.of_le (by omega)) (hspace.of_le (by omega)) (by omega) (Or.inr (by omega)) hcsr hx
@@ -3925,7 +3930,7 @@ private theorem wiedemannPostBMKernelVerify_exec {w : ℕ} (S : SparseModPSystem
       HoldsVec (CSR.dbase S.dim S.rows + 2 * S.dim) S.dim S.modulus y.mem zVec ∧
       y.regs rStatus = (if zVec ≠ 0 ∧ S.toMatrix *ᵥ zVec = 0 then 2 else 0) := by
   set dbase := CSR.dbase S.dim S.rows
-  have hfit_1 : Fits w 1 := by fits
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   have hx_f : Fits w (dbase + 2 * S.dim + S.dim) := hspace.of_le (by omega)
   have hv_f : Fits w (dbase + 3 * S.dim + S.dim) := hspace.of_le (by omega)
   wram_exec * [wiedemannPostBMKernelVerify]
@@ -4034,7 +4039,7 @@ private theorem wiedemannPostBM_exec {w : ℕ} (S : SparseModPSystem) [Fact S.mo
         y.regs rStatus = 1) := by
   set dbase := CSR.dbase S.dim S.rows
   let F := (Block.mk (dbase + 2 * S.dim) (2 * S.dim)).footprint
-  have hfit_1 : Fits w 1 := by fits
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   have hb_f : Fits w (dbase + S.dim) := hspace.of_le (by omega)
   have hx_f : Fits w (dbase + 2 * S.dim + S.dim) := hspace.of_le (by omega)
   have hsep_eq := eq_minpolyVec_of_isKrylovSeparating hmon hmin
@@ -4156,8 +4161,8 @@ private theorem packWiedemannOutput_exec {w status : ℕ} (S : SparseModPSystem)
     holdsVec_frame hx (Block.disj_right (by dsimp only [outBase]; omega)) hmod_all, ?_⟩
   rw [hy_out, outputList_eq_iff]
   refine ⟨?_, fun ⟨k, hk⟩ => ?_⟩
-  · rw [hmod_c _ (Block.notMem_footprint (by omega))]
-    update_simp
+  · rw [hmod_c _ (Block.notMem_footprint (by omega)), Function.update_of_ne (by omega),
+      Function.update_self]
     simp
   · cases k with
     | zero =>
@@ -4320,8 +4325,8 @@ theorem wiedemannStreamCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulu
   have hge : 6 * S.dim + 24 ≤ wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus := by
     unfold wiedemannStreamTime spmvTime
     have h1 : 6 * S.dim + 24 ≤
-        (3 * S.dim + 2) * (19 * CSR.m S.dim S.rows + 14 * S.dim + 12) + 120 := by
-      nlinarith
+        (3 * S.dim + 2) * (19 * CSR.m S.dim S.rows + 14 * S.dim + 12) :=
+      Nat.le_trans (by omega) (Nat.mul_le_mul_left _ (by omega : 12 ≤ _))
     omega
   have hdec_eq : decodeVec S y = decodeVec S z := by
     rw [decodeVec_eq_of_holdsVec hy_x, decodeVec_eq_of_holdsVec hx1]
@@ -4688,7 +4693,7 @@ private theorem adaptiveRoundSeq_exec {w : ℕ} (S : SparseModPSystem) [Fact S.m
   dsimp only
   set dbase := CSR.dbase S.dim S.rows
   set M := S.dim - f.natDegree
-  have hfit_1 : Fits w 1 := by fits
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   set yVec := (Polynomial.aeval S.toMatrix f).mulVec S.toRhs
   wram_exec * [adaptiveRoundSeq]
   wram_call (callVecCopy (len := S.dim) (srcBase := dbase + S.dim) (dstBase := dbase + 2 * S.dim)
@@ -4772,7 +4777,7 @@ private theorem adaptiveRoundHorner_exec {w : ℕ} (S : SparseModPSystem) [Fact 
       z.regs 8 = dbase + 4 * S.dim ∧ z.regs 10 = dbase + 6 * S.dim := by
   dsimp only
   set dbase := CSR.dbase S.dim S.rows
-  have hfit_1 : Fits w 1 := by fits
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   have hdb_f : Fits w dbase := hspace.of_le (by omega)
   obtain ⟨hf_1n, hf_2n, hf_3n, hf_4n, hf_5n, hf_6n, hf_7n, hf_7n1, -, -, -, -,
     h2n_eq, h3n_eq, h4n_eq, h6n_eq, h7n1_eq, -, -⟩ :=
@@ -4844,7 +4849,7 @@ private theorem adaptiveRoundUpdate_exec {w : ℕ} (S : SparseModPSystem) [Fact 
       AdaptiveState S (f * h).natDegree z := by
   dsimp only
   set dbase := CSR.dbase S.dim S.rows
-  have hfit_1 : Fits w 1 := by fits
+  have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   have hfh_deg : (f * h).natDegree = f.natDegree + h.natDegree :=
     Polynomial.natDegree_mul hf_mon.ne_zero hh_mon.ne_zero
   have hC0 : (revPoly h.natDegree h).coeff 0 = 1 := by
@@ -5043,7 +5048,7 @@ private theorem adaptivePostLoop_exec {w : ℕ} (S : SparseModPSystem) [Fact S.m
       simpa only [show minpolyVec S.toMatrix S.toRhs = 1 from hf1, map_one, one_mulVec] using
         aeval_minpolyVec_mulVec S.toMatrix S.toRhs
     wram_exec * [adaptivePostLoop, h1.trans hd0]
-    wram_call (callVecZero (len := S.dim) (dstBase := dbase + 2 * S.dim) (by fits)
+    wram_call (callVecZero (len := S.dim) (dstBase := dbase + 2 * S.dim) (hmod.of_le (by omega))
       (hspace.of_le (by omega)) (by wram_simp) (by wram_simp)) with z1 ⟨hz1_z, hmod1, hfr1⟩
     wram_simp at hz1_z hmod1
     wram_exec *
@@ -5068,7 +5073,7 @@ private theorem adaptivePostLoop_exec {w : ℕ} (S : SparseModPSystem) [Fact S.m
       layout_fits_6n_chain dbase S.dim (hspace.of_le (by omega))
     wram_exec * [adaptivePostLoop, show x.regs 1 ≠ 0 by rw [h1]; exact hd0, h7n1_eq]
     wram_call (call11 (by decide : 7 ≤ 21) (revCopyCode_exec (d := f.natDegree)
-      (srcBase := dbase + 6 * S.dim) (dstBase := dbase + 7 * S.dim + 1) (by fits)
+      (srcBase := dbase + 6 * S.dim) (dstBase := dbase + 7 * S.dim + 1) (hmod.of_le (by omega))
       (hspace.of_le (by omega)) (hspace.of_le (by omega)) (Or.inr (by omega)) hF
       (c11 11 (by wram_simp)) (c11 12 (by wram_simp)) (c11 13 (by wram_simp))))
       with z1 ⟨⟨h1_C, hmod1⟩, hfr1⟩
@@ -5189,8 +5194,8 @@ private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
     holdsPoly_frame hF (Block.disj_right (by dsimp only [outBase]; omega)) hmod_all, ?_⟩
   rw [hy_out, outputList_eq_iff]
   refine ⟨?_, fun ⟨idx, hidx⟩ => ?_⟩
-  · rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega))]
-    update_simp
+  · rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
+      Function.update_of_ne (by omega), Function.update_of_ne (by omega), Function.update_self]
     simp only [List.length_cons, List.length_append, List.length_map,
       List.length_finRange, List.length_range]
     dsimp only [f]
@@ -5198,15 +5203,17 @@ private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
   · cases idx with
     | zero =>
       dsimp only [Block.read]
-      rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega))]
-      update_simp
+      rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
+        Nat.add_zero, Function.update_of_ne (by omega), Function.update_self]
+      rfl
     | succ i1 =>
       cases i1 with
       | zero =>
         dsimp only [Block.read]
         rw [hmod2 _ (Block.notMem_footprint (by omega)),
-          hmod1 _ (Block.notMem_footprint (by omega))]
-        update_simp
+          hmod1 _ (Block.notMem_footprint (by omega)),
+          Nat.add_assoc outBase 1 1, Function.update_self]
+        rfl
       | succ k =>
         have hk_lt : k < S.dim + (f.natDegree + 1) := by
           simp only [List.length_cons, List.length_append, List.length_map,
