@@ -517,4 +517,21 @@ theorem perfectSemiHonestPrivate_fiprOPRFGroupOT {G : Type} [AddCommGroup G] [De
   (perfectSemiHonestPrivate_fiprOPRFSeqOT g q L).compose
     (fun _ => perfectSemiHonestPrivate_zmodUnitsOTOfGroupOT hg hq)
 
+/-- Exact zero-error semi-honest privacy of `fiprOPRFGroupOTProtocol` whenever `c ↦ c • g` is
+injective (covering both `q ≥ 2` via `g ≠ 0` and the trivial `q = 1` group where `(ZMod 1)ˣ` is a
+subsingleton). -/
+theorem perfectSemiHonestPrivate_fiprOPRFGroupOT_of_injective {G : Type} [AddCommGroup G]
+    [DecidableEq G] {g : G} {q L B : ℕ} [NeZero q] [Module (ZMod q) G]
+    (hinj : Function.Injective fun c : ZMod q => c • g) (hq : q ≤ 2 ^ B) :
+    PerfectSemiHonestPrivate (fiprOPRFGroupOTProtocol g q L B) (otWorld G)
+      (oprfFunctionality (nrUnitEval g)) (fiprOPRFGroupOTSim g q L B) := by
+  by_cases hq1 : q = 1
+  · subst hq1
+    exact (perfectSemiHonestPrivate_fiprOPRFSeqOT g 1 L).compose fun _ =>
+      perfectSemiHonestPrivate_encodedBitOTOfGroupOT_of_subsingleton g B
+        (zmodUnitsToBits 1 B) (bitsToZModUnits 1 B)
+  · have : Fact (1 < q) := ⟨Nat.one_lt_iff_ne_zero_and_ne_one.mpr ⟨NeZero.ne q, hq1⟩⟩
+    have hg : g ≠ 0 := fun h0 => one_ne_zero (hinj (by simp [h0]))
+    exact perfectSemiHonestPrivate_fiprOPRFGroupOT hg hq
+
 end Cslib.Crypto.Protocols.OPRF.FIPR

@@ -3118,6 +3118,14 @@ Danny Dolev, Nancy A. Lynch, Shlomit S. Pinter, Eugene W. Stark, and William E. 
 [2], and stating the fixed-round `r` diameter-contraction variant on p. 516).
 Cited by [ApproxAgreement/TrimmedMidpoint.lean](../CslibFrontier/Computability/Distributed/ApproxAgreement/TrimmedMidpoint.lean) and [ApproxAgreement/Protocol.lean](../CslibFrontier/Computability/Distributed/ApproxAgreement/Protocol.lean), which formalize the two-endpoint midpoint specialization `midTrim` (`(min + max) / 2` of `trimmed t xs`, matching `f_{t, t}` at `n = 3t + 1` and `f_{2t, t}` at `n = 5t + 1`), fixed-horizon `R`-round counterparts of Algorithms $S_0$ and $A_0$ (`syncApproxProtocol`, `asyncApproxProtocol`), and unit-interval `[0, 1]`, fixed-horizon milestone predicates (`SolvesUnitSyncApproxAgreement`, `SolvesUnitAsyncApproxAgreement`) toward `#7116` and `#3261`; unbounded-input dynamic halting (Algorithms $S$ and $A$, Theorems 1 and 2) remains open under `#7116`.
 
+<a id="dolevreischuk1985"></a>
+## dolevreischuk1985
+
+Danny Dolev and Rüdiger Reischuk.
+"Bounds on Information Exchange for Byzantine Agreement."
+*Journal of the ACM* 32(1), 191–204, 1985. https://doi.org/10.1145/2455.214112 . Bibliographic metadata verified via Crossref (`10.1145/2455.214112`); the primary journal PDF was not locally inspected for internal theorem or section locators.
+Cited by [Byzantine/DolevReischuk.lean](../CslibFrontier/Computability/Distributed/Byzantine/DolevReischuk.lean), which formalizes an intermediate fixed-round step: the `(t + 1)^2 / 4` honest inter-process (`i ≠ j`) point-to-point message lower bounds for deterministic fixed-round `R` authenticated broadcast (`AuthProtocol`) and unauthenticated Byzantine agreement (`SyncProtocol`) over arbitrary `[Nontrivial V]` on `n ≥ t + 2` processes using omission/silent-trace faults, together with simultaneous tightness against `dolevStrong` ([dolevstrong1983](#dolevstrong1983)); primary-source locator verification, `register_result` registration, arbitrary/early-stopping termination, and the paper's `Ω(n + t²)`, `Ω(nt)` signature, and `Ω(nt)` unauthenticated message bounds remain open.
+
 <a id="dolevstrong1983"></a>
 ## dolevstrong1983
 
@@ -3824,6 +3832,14 @@ Frank Fussenegger and Harold N. Gabow.
 *Journal of the ACM* 26(2), 227–238, 1979. https://doi.org/10.1145/322123.322126 . Bibliographic metadata from secondary records, checked on 2026-11-29.
 The primary text was not inspected.
 [Algorithms/Lean/Query/Select/LowerBound.lean](../CslibFrontier/Algorithms/Lean/Query/Select/LowerBound.lean) formalizes the counting and crucial-comparison selection lower bound `max (k + ⌈log₂ C(n, k + 1)⌉) (n - 1 - k + ⌈log₂ C(n, k)⌉)` (`SelectsRankOn.exists_fusseneggerGabow_le_countQueries`), following the customary attribution; exact theorem numbering in the paper is unverified.
+
+<a id="gabizonwilliamsonciobotaru2019"></a>
+## gabizonwilliamsonciobotaru2019
+
+Ariel Gabizon, Zachary J. Williamson, and Oana Ciobotaru.
+"PLONK: Permutations over Lagrange-bases for Oecumenical Noninteractive arguments of Knowledge."
+IACR Cryptology ePrint Archive, Paper 2019/953, 2019 (bibliography key `GabizonWilliamsonCiobotaru2019`). https://eprint.iacr.org/2019/953 . Bibliographic metadata checked from secondary records; the primary PDF was not inspected locally on disk, so no internal section, page, or theorem locators are attributed here.
+Cited as background motivation in [PIOP.lean](../CslibFrontier/Crypto/Protocols/Plonk/PIOP.lean) and [KZG.lean](../CslibFrontier/Crypto/Protocols/Plonk/KZG.lean) for PLONK 3-wire gate/copy arithmetization, multiplicative-subgroup univariate PIOP completeness and `(7n + 2) / |F|` soundness, and batched KZG compilation with shifted-trapdoor extraction and `(7n + 3) / |F|` escape probability (AGM knowledge soundness, Fiat–Shamir compilation, zero-knowledge blinding, and computational `t`-SDH PPT reductions are out of scope).
 
 <a id="gal2001"></a>
 ## gal2001

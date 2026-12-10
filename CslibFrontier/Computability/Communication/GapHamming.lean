@@ -28,6 +28,7 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
 import Mathlib.Analysis.InnerProductSpace.Projection.FiniteDimensional
@@ -327,8 +328,6 @@ private theorem card_subspace_proj_ge_le {n : ℕ}
 private theorem inv_sqrt_one_sub_two_mul_le_exp {lam : ℝ} (h0 : 0 ≤ lam) (h6 : lam ≤ 1 / 6) :
     (Real.sqrt (1 - 2 * lam))⁻¹ ≤ Real.exp (lam + 2 * lam ^ 2) := by
   have h12 : 0 < 1 - 2 * lam := by linarith
-  have hsq_pos : 0 < Real.sqrt (1 - 2 * lam) := Real.sqrt_pos.mpr h12
-  rw [inv_le_comm₀ hsq_pos (Real.exp_pos _)]
   have hpoly : 1 ≤
       (1 - 2 * lam) * (1 + (2 * lam + 4 * lam ^ 2) + (2 * lam + 4 * lam ^ 2) ^ 2 / 2) := by
     nlinarith [sq_nonneg lam]
@@ -341,15 +340,7 @@ private theorem inv_sqrt_one_sub_two_mul_le_exp {lam : ℝ} (h0 : 0 ≤ lam) (h6
     linarith
   have hmul : 1 ≤ (1 - 2 * lam) * Real.exp (2 * lam + 4 * lam ^ 2) :=
     hpoly.trans (mul_le_mul_of_nonneg_left hexp_ge h12.le)
-  have hinv : (Real.exp (lam + 2 * lam ^ 2))⁻¹ ^ 2 ≤ (Real.sqrt (1 - 2 * lam)) ^ 2 := by
-    rw [Real.sq_sqrt h12.le, inv_pow, ← Real.exp_natCast_mul]
-    rw [inv_le_iff_one_le_mul₀ (Real.exp_pos _)]
-    have h2eq : (2 : ℕ) * (lam + 2 * lam ^ 2) = 2 * lam + 4 * lam ^ 2 := by
-      push_cast
-      ring
-    rw [h2eq]
-    exact hmul
-  exact le_of_sq_le_sq hinv hsq_pos.le
+  real_log [hmul]
 
 /-- Squared norm of projection onto the span of an orthonormal family `w`. -/
 private theorem norm_sq_starProjection_span_orthonormal {n s : ℕ}
@@ -416,29 +407,15 @@ private theorem card_orthonormal_sq_le_half_le {n s : ℕ} (hn : 0 < n) (hs : 0 
   refine hcard_le.trans (hupper.trans ?_)
   rw [mul_assoc]
   refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  have hpow : ((Real.sqrt (1 - 2 * lam))⁻¹) ^ (n - s) ≤
-      Real.exp (((n - s : ℕ) : ℝ) * (lam + 2 * lam ^ 2)) := by
-    calc ((Real.sqrt (1 - 2 * lam))⁻¹) ^ (n - s)
-        ≤ (Real.exp (lam + 2 * lam ^ 2)) ^ (n - s) :=
-          pow_le_pow_left₀ (by positivity) (inv_sqrt_one_sub_two_mul_le_exp hlam0 hlam6) _
-      _ = Real.exp (((n - s : ℕ) : ℝ) * (lam + 2 * lam ^ 2)) := by rw [← Real.exp_natCast_mul]
-  calc ((Real.sqrt (1 - 2 * lam))⁻¹) ^ (n - s) * Real.exp (-lam * ((n : ℝ) - (s : ℝ) / 2))
-      ≤ Real.exp (((n - s : ℕ) : ℝ) * (lam + 2 * lam ^ 2)) *
-          Real.exp (-lam * ((n : ℝ) - (s : ℝ) / 2)) :=
-        mul_le_mul_of_nonneg_right hpow (Real.exp_pos _).le
-    _ = Real.exp (((n - s : ℕ) : ℝ) * (lam + 2 * lam ^ 2) + (-lam * ((n : ℝ) - (s : ℝ) / 2))) :=
-        (Real.exp_add _ _).symm
-    _ ≤ Real.exp (-((s : ℝ) ^ 2 / (32 * n))) := by
-        refine Real.exp_le_exp.mpr ?_
-        rw [Nat.cast_sub hsn]
-        have hcalc : ((n : ℝ) - s) * (lam + 2 * lam ^ 2) + (-lam * ((n : ℝ) - s / 2)) =
-            -((s : ℝ) ^ 2 / (32 * n)) - (s : ℝ) ^ 3 / (32 * n ^ 2) := by
-          dsimp only [lam]
-          field_simp
-          ring
-        rw [hcalc]
-        have hnonneg : 0 ≤ (s : ℝ) ^ 3 / (32 * (n : ℝ) ^ 2) := by positivity
-        linarith
+  have h12 : 0 < 1 - 2 * lam := by linarith
+  have hns : ((n - s : ℕ) : ℝ) = (n : ℝ) - s := Nat.cast_sub hsn
+  have hcalc : ((n : ℝ) - s) * (lam + 2 * lam ^ 2) + (-lam * ((n : ℝ) - s / 2)) ≤
+      -((s : ℝ) ^ 2 / (32 * n)) := by
+    have h : ((n : ℝ) - s) * (lam + 2 * lam ^ 2) + (-lam * ((n : ℝ) - s / 2)) =
+        -((s : ℝ) ^ 2 / (32 * n)) - (s : ℝ) ^ 3 / (32 * n ^ 2) := by
+      dsimp only [lam]; field_simp; ring
+    linarith [h, show (0 : ℝ) ≤ (s : ℝ) ^ 3 / (32 * (n : ℝ) ^ 2) by positivity]
+  real_log [inv_sqrt_one_sub_two_mul_le_exp hlam0 hlam6, hns, hcalc]
 
 /-! ### Section 3: Sherstov's near-orthogonal core and rectangle anti-concentration -/
 
@@ -478,26 +455,11 @@ private theorem prod_le_pow_avg_of_sum_le {ι : Type*} (S : Finset ι) (hS : 0 <
 /-- Elementary bound `(k / s) ^ s ≤ exp (2 / 5) ^ k` for `0 < s` and `0 < k`. -/
 private theorem pow_div_card_le_exp_two_fifths {k s : ℕ} (hk : 0 < k) (hs : 0 < s) :
     ((k : ℝ) / s) ^ s ≤ (Real.exp (2 / 5)) ^ k := by
-  have hsR : (0 : ℝ) < s := Nat.cast_pos.mpr hs
-  have hdiv_pos : 0 < (k : ℝ) / (Real.exp 1 * s) := by positivity
-  have hsub := Real.log_le_sub_one_of_pos hdiv_pos
-  have hsplit_log : Real.log ((k : ℝ) / (Real.exp 1 * s)) = Real.log ((k : ℝ) / s) - 1 := by
-    rw [Real.log_div (by positivity) (by positivity),
-      Real.log_mul (Real.exp_pos 1).ne' hsR.ne', Real.log_exp,
-      Real.log_div (by positivity) hsR.ne']
-    ring
-  have h1 : Real.log ((k : ℝ) / s) ≤ (k : ℝ) / (Real.exp 1 * s) := by linarith
-  have hlog : (s : ℝ) * Real.log ((k : ℝ) / s) ≤ (2 / 5 : ℝ) * k := by
-    calc (s : ℝ) * Real.log ((k : ℝ) / s)
-        ≤ (s : ℝ) * ((k : ℝ) / (Real.exp 1 * s)) := mul_le_mul_of_nonneg_left h1 hsR.le
-      _ = (k : ℝ) / Real.exp 1 := by field_simp
-      _ ≤ (k : ℝ) / (5 / 2) :=
-          div_le_div_of_nonneg_left (Nat.cast_nonneg k) (by norm_num) five_halves_le_exp_one
-      _ = (2 / 5 : ℝ) * k := by ring
-  rw [← Real.exp_natCast_mul]
-  have hks_pos : 0 < (k : ℝ) / s := by positivity
-  rw [← Real.exp_log (pow_pos hks_pos s), Real.log_pow]
-  exact Real.exp_le_exp.mpr (by linarith)
+  have hsub := Real.log_le_sub_one_of_pos (show 0 < (k : ℝ) / (Real.exp 1 * s) by positivity)
+  have h1 : (k : ℝ) / (Real.exp 1 * s) ≤ (2 / 5 : ℝ) * ((k : ℝ) / s) := by
+    real_log [five_halves_le_exp_one]
+  real_log [show Real.log ((k : ℝ) / (Real.exp 1 * s)) ≤ (2 / 5 : ℝ) * ((k : ℝ) / s) - 1 by
+    linarith]
 
 private theorem exp_two_lt_sixteen_ninths_pow_five : Real.exp 2 < (16 / 9 : ℝ) ^ 5 := by
   have he1 : Real.exp 1 < 3 := by
@@ -548,31 +510,14 @@ private theorem half_le_card_large_of_sum_prod {k : ℕ} {n : ℝ} (hn : 0 < n)
     have hcomb : ((8 / 9 : ℝ) * n) ^ k ≤ (k * n / s) ^ s * (n / 4) ^ (k - s) := by
       rw [hprod_split] at hprod
       exact hprod.trans (mul_le_mul hlarge hsmall (prod_nonneg fun i _ => hnn i) (by positivity))
-    have hcancel : (8 / 9 : ℝ) ^ k ≤ (k / s : ℝ) ^ s * (1 / 4 : ℝ) ^ (k - s) := by
-      have h1 : (8 / 9 : ℝ) ^ k * n ^ k ≤ ((k / s : ℝ) ^ s * (1 / 4 : ℝ) ^ (k - s)) * n ^ k := by
-        have hks : s + (k - s) = k := by omega
-        calc (8 / 9 : ℝ) ^ k * n ^ k = ((8 / 9 : ℝ) * n) ^ k := (mul_pow _ _ _).symm
-          _ ≤ (k * n / s) ^ s * (n / 4) ^ (k - s) := hcomb
-          _ = ((k / s : ℝ) * n) ^ s * ((1 / 4 : ℝ) * n) ^ (k - s) := by ring
-          _ = ((k / s : ℝ) ^ s * (1 / 4 : ℝ) ^ (k - s)) * (n ^ s * n ^ (k - s)) := by
-                rw [mul_pow, mul_pow]
-                ring
-          _ = ((k / s : ℝ) ^ s * (1 / 4 : ℝ) ^ (k - s)) * n ^ k := by rw [← pow_add, hks]
-      exact le_of_mul_le_mul_right h1 (pow_pos hn k)
-    have hquarter : (1 / 4 : ℝ) ^ (k - s) ≤ (1 / 2 : ℝ) ^ k := by
-      calc (1 / 4 : ℝ) ^ (k - s) = ((1 / 2 : ℝ) ^ 2) ^ (k - s) := by norm_num
-        _ = (1 / 2 : ℝ) ^ (2 * (k - s)) := by rw [← pow_mul]
-        _ ≤ (1 / 2 : ℝ) ^ k := pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
-    have hcontra : (8 / 9 : ℝ) ^ k ≤ (Real.exp (2 / 5) * (1 / 2)) ^ k := by
-      rw [mul_pow]
-      exact hcancel.trans (mul_le_mul (pow_div_card_le_exp_two_fifths hk hs_pos)
-        hquarter (by positivity) (by positivity))
-    have hbase : (8 / 9 : ℝ) ≤ Real.exp (2 / 5) * (1 / 2) :=
-      le_of_pow_le_pow_left₀ (by omega) (by positivity) hcontra
-    have h5 : (16 / 9 : ℝ) ^ 5 ≤ Real.exp 2 := by
-      calc (16 / 9 : ℝ) ^ 5 ≤ (Real.exp (2 / 5)) ^ 5 :=
-            pow_le_pow_left₀ (by norm_num) (by linarith) 5
-        _ = Real.exp 2 := by rw [← Real.exp_natCast_mul]; norm_num
+    have h5k : ((16 / 9 : ℝ) ^ 5) ^ k ≤ (Real.exp 2) ^ k := by
+      have hkpos : (0 : ℝ) < k := Nat.cast_pos.mpr hk
+      have hspos : (0 : ℝ) < s := Nat.cast_pos.mpr hs_pos
+      have hn_split : n ^ s * n ^ (k - s) = n ^ k := by
+        rw [← pow_add, show s + (k - s) = k by omega]
+      real_log [hcomb, pow_div_card_le_exp_two_fifths hk hs_pos, hn_split,
+        show (k : ℝ) ≤ 2 * ((k - s : ℕ) : ℝ) by exact_mod_cast (show k ≤ 2 * (k - s) by omega)]
+    have h5 : (16 / 9 : ℝ) ^ 5 ≤ Real.exp 2 := le_of_pow_le_pow_left₀ hk.ne' (by positivity) h5k
     linarith [exp_two_lt_sixteen_ninths_pow_five]
 
 /-- Gram–Schmidt orthogonalization of vectors whose projections onto earlier spans have squared
@@ -965,33 +910,9 @@ private theorem card_subspace_proj_ge_ninth_le {n m : ℕ} (hm : m ≤ n / 50)
   refine hup.trans ?_
   rw [mul_assoc]
   refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  have hsq2 : (Real.sqrt (1 - 2 * (1 / 4 : ℝ)))⁻¹ = Real.sqrt 2 := by
-    rw [show (1 - 2 * (1 / 4 : ℝ)) = (2 : ℝ)⁻¹ by norm_num, Real.sqrt_inv, inv_inv]
-  rw [hsq2]
-  have hsqrt2 : Real.sqrt 2 ≤ Real.exp (3 / 8) := by
-    have hsq : (Real.sqrt 2) ^ 2 ≤ (Real.exp (3 / 8)) ^ 2 := by
-      rw [Real.sq_sqrt (by norm_num), ← Real.exp_natCast_mul,
-        show (2 : ℕ) * (3 / 8 : ℝ) = 3 / 4 by norm_num]
-      exact h2le_exp
-    exact le_of_sq_le_sq hsq (Real.exp_pos _).le
-  have hpow_le : (Real.sqrt 2) ^ Module.finrank ℝ V ≤ Real.exp ((3 / 8 : ℝ) * m) := by
-    calc (Real.sqrt 2) ^ Module.finrank ℝ V
-        ≤ (Real.exp (3 / 8)) ^ Module.finrank ℝ V :=
-          pow_le_pow_left₀ (Real.sqrt_nonneg _) hsqrt2 _
-      _ = Real.exp ((Module.finrank ℝ V : ℝ) * (3 / 8)) := by rw [← Real.exp_natCast_mul]
-      _ ≤ Real.exp ((3 / 8 : ℝ) * m) := by
-          refine Real.exp_le_exp.mpr ?_
-          cast_linarith [hdim]
-  calc (Real.sqrt 2) ^ Module.finrank ℝ V * Real.exp (-(1 / 4 : ℝ) * ((n : ℝ) / 9))
-      ≤ Real.exp ((3 / 8 : ℝ) * m) * Real.exp (-(1 / 4 : ℝ) * ((n : ℝ) / 9)) :=
-        mul_le_mul_of_nonneg_right hpow_le (Real.exp_pos _).le
-    _ = Real.exp ((3 / 8 : ℝ) * m - (n : ℝ) / 36) := by
-        rw [← Real.exp_add]
-        ring_nf
-    _ ≤ Real.exp (-(n : ℝ) / 50) := by
-        refine Real.exp_le_exp.mpr ?_
-        have hm50 : m * 50 ≤ n := by omega
-        cast_linarith [hm50]
+  rw [show (1 - 2 * (1 / 4 : ℝ)) = 1 / 2 by norm_num]
+  real_log [h2le_exp, show (Module.finrank ℝ V : ℝ) ≤ m by exact_mod_cast hdim,
+    show (m : ℝ) * 50 ≤ n by exact_mod_cast (show m * 50 ≤ n by omega)]
 
 /-- Averaging step: given `Agood ⊆ A` with `#A / 2 ≤ #Agood` and `Bprev ⊆ B'` where every `y ∈ B'`
 has at most `2 * ε * #A` bad partners in `A`, some `a_new ∈ Agood` preserves at least
@@ -1193,25 +1114,12 @@ private theorem le_two_mul_pow_exp_of_core_bound {n : ℕ} (hn : 256 ≤ n) {b :
     b ≤ 2 * (2 : ℝ) ^ n * Real.exp (-(n : ℝ) / 500000) := by
   set ε : ℝ := 1 / 1000000
   set k := n / 50
-  have hpow_ge : Real.exp (-(8 * ε * k)) ≤ (1 - 4 * ε) ^ k := by
-    have hexp_1m4 : Real.exp (-(8 * ε)) ≤ 1 - 4 * ε := by
-      rw [Real.exp_neg, inv_le_comm₀ (Real.exp_pos _) (by norm_num [ε])]
-      exact (by norm_num [ε] : (1 - 4 * ε)⁻¹ ≤ 1 + 8 * ε).trans
-        (by linarith [Real.add_one_le_exp (8 * ε)])
-    calc Real.exp (-(8 * ε * k)) = Real.exp ((k : ℕ) * (-(8 * ε))) := by congr 1; ring
-      _ = (Real.exp (-(8 * ε))) ^ k := Real.exp_natCast_mul _ _
-      _ ≤ (1 - 4 * ε) ^ k := pow_le_pow_left₀ (Real.exp_pos _).le hexp_1m4 k
-  have h1 := (mul_le_mul_of_nonneg_right hpow_ge (by positivity)).trans hchain
-  have h2 : b / 2 ≤ (2 : ℝ) ^ n * Real.exp (8 * ε * k - (k : ℝ) ^ 2 / (128 * n)) := by
-    calc b / 2
-        = Real.exp (8 * ε * k) * (Real.exp (-(8 * ε * k)) * (b / 2)) := by
-            rw [← mul_assoc, ← Real.exp_add]
-            simp
-      _ ≤ Real.exp (8 * ε * k) * ((2 : ℝ) ^ n * Real.exp (-((k : ℝ) ^ 2 / (128 * n)))) :=
-            mul_le_mul_of_nonneg_left h1 (Real.exp_pos _).le
-      _ = (2 : ℝ) ^ n * Real.exp (8 * ε * k - (k : ℝ) ^ 2 / (128 * n)) := by
-            rw [mul_left_comm, ← Real.exp_add]
-            ring_nf
+  rcases hb.eq_or_lt with rfl | hbpos
+  · positivity
+  have hexp_1m4 : Real.exp (-(8 * ε)) ≤ 1 - 4 * ε := by
+    rw [Real.exp_neg, inv_le_comm₀ (Real.exp_pos _) (by norm_num [ε])]
+    exact (by norm_num [ε] : (1 - 4 * ε)⁻¹ ≤ 1 + 8 * ε).trans
+      (by linarith [Real.add_one_le_exp (8 * ε)])
   have hexp_net : 8 * ε * k - (k : ℝ) ^ 2 / (128 * n) ≤ -(n : ℝ) / 500000 := by
     have hk_lo : (n : ℝ) / 60 ≤ k := by cast_linarith [show n ≤ 60 * k by omega]
     have hk_hi : (k : ℝ) ≤ (n : ℝ) / 50 := by cast_linarith [show 50 * k ≤ n by omega]
@@ -1221,8 +1129,8 @@ private theorem le_two_mul_pow_exp_of_core_bound {n : ℕ} (hn : 256 ≤ n) {b :
       nlinarith
     norm_num [ε] at hk_hi ⊢
     linarith
-  have h3 := h2.trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr hexp_net) (by positivity))
-  linarith
+  have h1m4_pos : 0 < 1 - 4 * ε := by norm_num [ε]
+  real_log [ε, k, hexp_1m4, hchain, hexp_net]
 
 /-- **Rectangle anti-concentration for near-orthogonal sets** [Sherstov2012]:
 if `256 ≤ n` and `A, B : Finset (BitString n)` satisfy
@@ -1775,34 +1683,11 @@ private theorem le_of_det_gapOrth_error_le {n : ℕ} (p : Protocol (BitString n)
       rw [pow_succ]
       ring
     linarith
-  have he22 : Real.exp (-22) ≤ (2 : ℝ) / 1000000000 := by
-    rw [Real.exp_neg, inv_le_comm₀ (Real.exp_pos _) (by norm_num)]
-    calc ((2 : ℝ) / 1000000000)⁻¹ = 500000000 := by norm_num
-      _ ≤ (5 / 2 : ℝ) ^ 22 := by norm_num
-      _ ≤ (Real.exp 1) ^ 22 := pow_le_pow_left₀ (by norm_num) five_halves_le_exp_one 22
-      _ = Real.exp 22 := by
-          rw [← Real.exp_natCast_mul]
-          norm_num
-  have h2exp : (2 : ℝ) ^ (p.depth + 1) ≤ Real.exp ((p.depth + 1 : ℕ) : ℝ) := by
-    have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-    calc (2 : ℝ) ^ (p.depth + 1) ≤ (Real.exp 1) ^ (p.depth + 1) :=
-          pow_le_pow_left₀ (by norm_num) h2 _
-      _ = Real.exp ((p.depth + 1 : ℕ) : ℝ) := by rw [← Real.exp_natCast_mul, mul_one]
   have hexp_le : Real.exp ((n : ℝ) / 500000 - 22) ≤ Real.exp ((p.depth + 1 : ℕ) : ℝ) := by
-    have h2 := (he22.trans h2e9).trans (mul_le_mul_of_nonneg_right h2exp (Real.exp_pos _).le)
-    have h3 : Real.exp ((n : ℝ) / 500000 - 22) = Real.exp ((n : ℝ) / 500000) * Real.exp (-22) := by
-      rw [← Real.exp_add]
-      ring_nf
-    rw [h3]
-    calc Real.exp ((n : ℝ) / 500000) * Real.exp (-22)
-        ≤ Real.exp ((n : ℝ) / 500000) *
-            (Real.exp ((p.depth + 1 : ℕ) : ℝ) * Real.exp (-(n : ℝ) / 500000)) :=
-          mul_le_mul_of_nonneg_left h2 (Real.exp_pos _).le
-      _ = Real.exp ((p.depth + 1 : ℕ) : ℝ) := by
-          rw [mul_left_comm, ← Real.exp_add,
-            show (n : ℝ) / 500000 + -(n : ℝ) / 500000 = 0 by ring, Real.exp_zero, mul_one]
-  have hlin := Real.exp_le_exp.mp hexp_le
-  cast_linarith [hlin]
+    real_log [h2e9, five_halves_le_exp_one,
+      show ((2 : ℝ) / 1000000000)⁻¹ ≤ (5 / 2 : ℝ) ^ (22 : ℕ) by norm_num,
+      show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)]]
+  cast_linarith [Real.exp_le_exp.mp hexp_le]
 
 /-- Pointwise amplification of a partial relation on a single input `(x, y)` where the relation
 reduces to matching a fixed Boolean value `target`. -/
