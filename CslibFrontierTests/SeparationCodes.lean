@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Codes
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Units
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Instances
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Group
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Time
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Pieces.Program
 import Mathlib.Data.Fin.VecNotation
 
