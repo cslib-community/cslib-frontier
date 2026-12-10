@@ -74,17 +74,27 @@ example :
     cases h0 : x 0 with
     | none =>
       cases h1 : x 1 with
-      | none => exfalso; apply hx; funext i; fin_cases i <;> assumption
+      | none =>
+        exfalso
+        apply hx
+        funext i
+        fin_cases i <;> assumption
       | some b => cases b <;> simp [lam, h0, h1]
     | some b => cases b <;> simp [lam, h0]
   · intro x y hx hy hle
     cases hx0 : x 0 with
     | none =>
       cases hx1 : x 1 with
-      | none => exfalso; apply hx; funext i; fin_cases i <;> assumption
+      | none =>
+        exfalso
+        apply hx
+        funext i
+        fin_cases i <;> assumption
       | some bx =>
         have hy1 : y 1 = some bx := by
-          have := hle 1 (by simp [hx1]); rw [hx1] at this; exact this.symm
+          have := hle 1 (by simp [hx1])
+          rw [hx1] at this
+          exact this.symm
         cases hy0 : y 0 with
         | none => cases bx <;> simp [lam, hx0, hx1, hy0, hy1]
         | some by0 => cases bx <;> cases by0 <;> simp [lam, hx0, hx1, hy0]

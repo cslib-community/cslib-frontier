@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.Dijkstra.Cost
-public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Binary
+import CslibFrontier.Algorithms.Lean.Dijkstra.Cost
+import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Binary
 
 /-! Runs of Dijkstra's algorithm as a client of the priority-queue, distance-map and graph
 interfaces, over the word-RAM memory oracle, and through the bounded-source and native binary
@@ -16,7 +16,7 @@ endpoints, including concrete distances, exact operation/memory costs, boundary 
 sparse, singleton, unreachable, empty queue, zero-degree scan, invalid-edge fallback, oversized
 word bound), and nonvacuity of correctness and cost theorems. -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 open Cslib.DataStructure Cslib.DataStructure.PriorityQueue
 open Cslib.Algorithms.Dijkstra (ListInstance)

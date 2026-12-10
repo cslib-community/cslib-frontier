@@ -106,27 +106,37 @@ example :
   have hinj : Function.Injective (fun i : Fin 7 => (i : ℚ)) := fun i j h =>
     Fin.ext (Nat.cast_injective h)
   have hsqrt : Real.sqrt (((3 - 1 : ℕ) : ℝ) / Fintype.card (Fin 7)) ≤ 1 - 3 / 7 - 1 / 30 := by
-    rw [Fintype.card_fin]; refine Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
+    rw [Fintype.card_fin]
+    exact Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
   have h := isListDecodable_reedSolomon hinj (k := 3) (by decide) (by decide)
     (ε := 1 / 30) (ρ := 3 / 7) (by norm_num) (by linarith)
   simp only [Fintype.card_fin] at h
   have hlist :
       IsListDecodable (reedSolomon (fun i : Fin 7 => (i : ℚ)) 3 : Set (Fin 7 → ℚ)) (3 / 7) 642 := by
     convert h using 1
-    symm; exact Nat.floor_eq_iff (by norm_num) |>.2 ⟨by norm_num, by norm_num⟩
+    exact (Nat.floor_eq_iff (by norm_num) |>.2 ⟨by norm_num, by norm_num⟩).symm
   refine ⟨hlist, 0, (fun i : Fin 7 => (i : ℚ) * ((i : ℚ) - 1)), ?_,
     Submodule.zero_mem _, ?_, ?_, ?_⟩
-  · intro heq; have h2 := congrFun heq 2; norm_num at h2
+  · intro heq
+    have h2 := congrFun heq 2
+    norm_num at h2
   · have hfn : (fun i : Fin 7 => (i : ℚ) * ((i : ℚ) - 1)) =
-        fun i : Fin 7 => (X * (X - 1) : ℚ[X]).eval (i : ℚ) := by ext i; simp
-    rw [hfn]; exact eval_mem_reedSolomon _ (by compute_degree!)
+        fun i : Fin 7 => (X * (X - 1) : ℚ[X]).eval (i : ℚ) := by
+      ext i
+      simp
+    rw [hfn]
+    exact eval_mem_reedSolomon _ (by compute_degree!)
   · have hsub : ({i : Fin 7 | (0 : Fin 7 → ℚ) i ≠ ![0, 0, 2, 6, 12, 0, 0] i} :
         Finset (Fin 7)) ⊆ {2, 3, 4} := by
-      intro i hi; rw [mem_filter] at hi; fin_cases i <;> simp_all
+      intro i hi
+      rw [mem_filter] at hi
+      fin_cases i <;> simp_all
     exact (card_le_card hsub).trans (by decide : #({2, 3, 4} : Finset (Fin 7)) ≤ 3)
   · have hsub : ({i : Fin 7 | (i : ℚ) * ((i : ℚ) - 1) ≠ ![0, 0, 2, 6, 12, 0, 0] i} :
         Finset (Fin 7)) ⊆ {5, 6} := by
-      intro i hi; rw [mem_filter] at hi; fin_cases i <;> simp_all <;> norm_num at *
+      intro i hi
+      rw [mem_filter] at hi
+      fin_cases i <;> simp_all <;> norm_num at *
     exact (card_le_card hsub).trans (by decide : #({5, 6} : Finset (Fin 7)) ≤ 3)
 
 end CslibFrontierTests.JohnsonBound
