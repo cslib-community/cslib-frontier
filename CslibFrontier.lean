@@ -5708,6 +5708,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 public import CslibFrontier.Foundations.BooleanAnalysis.FriedgutJunta
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.InitialCounts
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.TransRound
 public import CslibFrontier.Probability.AdaptiveWeights
 public import CslibFrontier.Foundations.Computability.StateTransition
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.RunEncoded
