@@ -23,6 +23,18 @@ The single-mask randomized encoding of [BonehShoup2023], v0.6, §6.7
 (printed pp. 236–237) XORs a uniformly sampled mask into the final block of a
 nonempty block-aligned word. It preserves the block count. The word evaluator agrees
 with the typed `List.modifyLast` construction and is used by the two-mask CMAC encoding.
+
+## Main definitions
+
+* `Cslib.Crypto.PRF.xorLastBlockWord`: XOR a mask into the final word block.
+
+## Main results
+
+* `Cslib.Crypto.PRF.xorLastBlockWord_eq_flatMap`: correspondence with typed last-block masking.
+* `Cslib.Crypto.PRF.computableInPolyTime_xorLastBlockWord`: polynomial-time evaluation.
+* `Cslib.Crypto.PRF.isRandPrefixFreeEncoding_xorLastBlockWord`: the prefix-compatibility bound.
+* `Cslib.Crypto.PrefixFreePseudorandomFunctionOn.xorLastBlockWord_indistinguishable`:
+  strict oracle-PPT security of the composition.
 -/
 
 public section
