@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Electrical.NetlistDevices
-import CslibFrontier.Algorithms.LinearAlgebra.ImpulseCertificate
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalExpLog
 import CslibFrontier.Foundations.Control.Except
 
 /-! # Tests for netlists with device models
@@ -16,7 +16,7 @@ import CslibFrontier.Foundations.Control.Except
 * **A diode–resistor bias network** (`diodeText`): `5 V` through `1 kΩ` into a diode with
   `IS = 10⁻¹⁴ A`, `N = 1`, read from text with its `.model` card. Its DC operating point exists,
   is unique, and has the diode voltage in `(0.6928 V, 0.6930 V)` (`diode_operatingPoint`). The
-  bounds on `exp` are rational (`expUpper`, `expLower`) and checked by the kernel.
+  bounds on `exp` are rational (`expTaylorUpper`, `expLower`) and checked by the kernel.
 * **A common-source stage** (`csText`): an NMOS level-1 transistor (`VTO = 1 V`,
   `KP = 20 µA/V²`, `LAMBDA = 0.02 /V`, `W/L = 10`) with `V_GS = 2 V` and a `10 kΩ` drain resistor
   from `5 V`. The exact rational drain voltage `vdCS ≈ 3.92 V` is an operating point, with the
@@ -32,7 +32,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.NetlistDevices
 
-open Set Cslib.Electrical Cslib.Electrical.Text Cslib.Electrical.Device Cslib.LinearAlgebra
+open Set Cslib.Electrical Cslib.Electrical.Text Cslib.Electrical.Device
+open Real (expLower expLower_pow_le_exp expTaylorUpper exp_le_expTaylorUpper)
 
 /-- The message of a rejected text. -/
 def errorOf : Except String ParsedDeviceNetlist → Option String
@@ -127,16 +128,17 @@ theorem dI_eq {v : ℝ} (hv : 0 ≤ v) :
   rw [dI, diodeCurrent_of_le (by linarith), shockley]
 
 /-- **At `0.6928 V` the diode carries less than the resistor**, by a rational upper bound on
-`exp` (`expUpper`). -/
+`exp` (`expTaylorUpper`). -/
 theorem dI_vLo : dI vLo < (5 - vLo) / 1000 := by
   have hx : ((vLo : ℚ) / vtNominal : ℝ) ≤ ((32 : ℕ) : ℝ) * ((16741 / 20000 : ℚ) : ℝ) := by
     have h : (vLo / vtNominal : ℚ) ≤ 32 * (16741 / 20000) := by decide +kernel
     exact_mod_cast h
-  have he : Real.exp ((vLo : ℝ) / vtNominal) ≤ expUpper 12 32 (16741 / 20000) :=
-    (Real.exp_le_exp.2 hx).trans (exp_le_expUpper (by norm_num) 32 (by norm_num) (by norm_num))
-  have hc : (1 / 10 ^ 14 * (expUpper 12 32 (16741 / 20000) - 1) + gminDefault * vLo : ℚ) <
+  have he : Real.exp ((vLo : ℝ) / vtNominal) ≤ expTaylorUpper 12 32 (16741 / 20000) :=
+    (Real.exp_le_exp.2 hx).trans
+      (exp_le_expTaylorUpper (by norm_num) 32 (by norm_num) (by norm_num))
+  have hc : (1 / 10 ^ 14 * (expTaylorUpper 12 32 (16741 / 20000) - 1) + gminDefault * vLo : ℚ) <
       (5 - vLo) / 1000 := by decide +kernel
-  have hc' : (((1 / 10 ^ 14 * (expUpper 12 32 (16741 / 20000) - 1) + gminDefault * vLo : ℚ))
+  have hc' : (((1 / 10 ^ 14 * (expTaylorUpper 12 32 (16741 / 20000) - 1) + gminDefault * vLo : ℚ))
       : ℝ) < (((5 - vLo) / 1000 : ℚ) : ℝ) := by exact_mod_cast hc
   push_cast at hc'
   rw [dI_eq (by norm_num [vLo])]

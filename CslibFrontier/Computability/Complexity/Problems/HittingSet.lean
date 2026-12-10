@@ -164,7 +164,9 @@ def verifier : HittingSetInstance × List Bool → Bool :=
 
 /-- `HittingSet.verifier` verifies `HittingSet` with certificates as long as the encoded
 instance. -/
-theorem isVerifier : IsVerifier encHittingSet Polynomial.X verifier HittingSet := by
+theorem isVerifier : ∀ a, a ∈ HittingSet ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encHittingSet a).length ∧
+    verifier (a, w) = true := by
   have hset : HittingSet = {x | ∃ H : Finset ℕ, (∀ u ∈ H, u ∈ x.system.ground) ∧
       H.card ≤ x.k ∧ ∀ S ∈ x.system.sets, ∃ u ∈ H, u ∈ S} :=
     Set.ext fun x => mem_HittingSet_iff x

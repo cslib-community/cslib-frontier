@@ -145,7 +145,7 @@ theorem exists_powerSentence_of_mem_NP {K : Set EncodedStructure} (hNP : K ∈ N
   refine ⟨k, hk, har, v.npPowerSentence tm, fun a ha h2 => ?_⟩
   have hB := hpow a ha h2
   rw [v.realize_npPowerSentence tm ha (by enc_len at hB ⊢),
-    hV.exists_strictVerifier_eq_true_iff]
+    exists_strictVerifier_eq_true_iff hV]
   refine ⟨fun ⟨w, hw⟩ => ?_, fun ⟨L, _, hsat⟩ => ?_⟩
   · obtain ⟨hhalt, hout⟩ := (htm (a, w)).runFrom_of_le
       (show t₀ _ ≤ a.1 ^ k - 1 by enc_len [length_eq_of_strictVerifier_eq_true hw] at hB ⊢)

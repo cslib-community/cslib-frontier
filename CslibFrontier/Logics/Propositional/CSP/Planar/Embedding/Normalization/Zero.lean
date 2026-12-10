@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Rotation
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryIdentifyAt
-public import CslibFrontier.Foundations.Data.BitString.CyclicDifference.BoundaryKernel
+public import CslibFrontier.Foundations.Data.BitString.CyclicDifference.Boundary
 import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin

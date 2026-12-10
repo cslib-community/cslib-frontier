@@ -9,19 +9,17 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Crypto.Computational.CBCMAC
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.LastBlockMask
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.PadBlocks
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Data.List.ModifyLast
 
 /-!
 # CMAC with independent masks in the word model
@@ -67,25 +65,8 @@ def cmacRpfWord (n : ℕ) (key msg : List Bool) : List Bool :=
   if n == 0 then [] else
     let aligned := (0 < msg.length) && (msg.length % n == 0)
     let word := if aligned then msg else BitString.pad10star n msg
-    let mask := if aligned then BitString.listRow n 0 key else BitString.listRow n 1 key
-    let offset := word.length - n
-    word.take offset ++ (word.drop offset).zipWith Bool.xor mask
-
-private theorem xorFinalBlock_eq_modifyLast {n : ℕ} {word : List Bool} (h : n ∣ word.length)
-    (mask : BitString n) :
-    word.take (word.length - n) ++ (word.drop (word.length - n)).zipWith Bool.xor (List.ofFn mask) =
-      ((BitString.toBlocks n word).modifyLast (· + mask)).flatMap List.ofFn := by
-  have hrs := BitString.flatMap_ofFn_toBlocks h
-  obtain hnil | ⟨init, block, hblocks⟩ := List.eq_nil_or_concat (BitString.toBlocks n word)
-  · rw [hnil] at hrs ⊢
-    rw [← hrs]
-    simp [List.modifyLast, List.modifyLast.go]
-  · simp only [hblocks, List.concat_eq_append, List.flatMap_append, List.flatMap_cons,
-      List.flatMap_nil, List.append_nil] at hrs
-    simp only [hblocks, List.modifyLast_concat, List.concat_eq_append, List.flatMap_append,
-      List.flatMap_cons, List.flatMap_nil, List.append_nil]
-    rw [← hrs, List.length_append, List.length_ofFn, Nat.add_sub_cancel,
-      List.take_left, List.drop_left, BitString.ofFn_add]
+    let mask := if aligned then key else key.drop n
+    xorLastBlockWord n mask word
 
 /-- On bit-list keys, `cmacRpfWord` reads the first `n` bits and remaining bits as a pair of
 `n`-bit masks for `cmacRpf`. -/
@@ -95,17 +76,14 @@ private theorem cmacRpfWord_eq_ofList (n : ℕ) (key msg : List Bool) :
         List.ofFn := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp [cmacRpfWord, cmacRpf, cmacCore, BitString.toBlocks, BitString.padBlocks]
-  have hrow : BitString.listRow n 1 key = List.ofFn (BitString.ofList n (key.drop n)) := by
-    rw [BitString.listRow, Nat.one_mul, BitString.ofFn_ofList_eq_take]
   unfold cmacRpfWord cmacRpf cmacCore
   simp only [beq_iff_eq, hn.ne', ↓reduceIte, ← Nat.dvd_iff_mod_eq_zero,
-    Bool.and_eq_true, decide_eq_true_eq, BitString.listRow_zero, hrow]
+    Bool.and_eq_true, decide_eq_true_eq]
   by_cases ha : 0 < msg.length ∧ n ∣ msg.length
   · simpa only [ha, true_and, ↓reduceIte, Bool.true_eq] using
-      xorFinalBlock_eq_modifyLast ha.2 (BitString.ofList n key)
+      xorLastBlockWord_eq_flatMap ha.2 key
   · simpa only [ha, ↓reduceIte, Bool.false_eq_true] using
-      xorFinalBlock_eq_modifyLast (BitString.dvd_length_pad10star hn msg)
-        (BitString.ofList n (key.drop n))
+      xorLastBlockWord_eq_flatMap (BitString.dvd_length_pad10star hn msg) (key.drop n)
 
 /-- On concatenated key blocks the word evaluator returns the concatenation of the blocks
 from `cmacRpf`. -/
@@ -119,6 +97,7 @@ theorem cmacRpfWord_eq_flatMap {n : ℕ} (k₁ k₂ : BitString n) (msg : List B
 theorem computableInPolyTime_cmacRpfWord :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => cmacRpfWord p.1 p.2.1 p.2.2)
       (encKeyedInput encBits) encBits := by
+  have := computableInPolyTime_xorLastBlockWord
   polytime [cmacRpfWord, BitString.pad10star]
 
 /-- Concatenated `n`-bit masks sampled by `BitString.sampleList (n + n)` agree with uniform
