@@ -42,6 +42,8 @@ import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.FieldTheory.IsSepClosed
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
+import Mathlib.LinearAlgebra.Projectivization.Action
+import Mathlib.LinearAlgebra.Projectivization.Cardinality
 import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
 import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Algebra.Order.Archimedean
@@ -75,6 +77,8 @@ exactness at `A₅`.
 ## Main results
 
 1. **Algebraic quasirandomness foundations:**
+   * `Cslib.GroupTheory.finrank_groupAugSpace`: `dim_K (groupAugSpace K α) = |α| - 1` for every
+     finite index type `α`.
    * `Cslib.GroupTheory.isQuasirandomGroup_iff_forall_nontrivial_rep`: equivalence with every
      nontrivial finite-dimensional `K`-representation having dimension at least `d`.
    * `Cslib.GroupTheory.IsQuasirandomGroup.of_surjective`: preservation under surjective
@@ -133,22 +137,26 @@ universe u v
     rw [Set.mem_ofPred_eq] at hf ⊢
     simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, hf, mul_zero]
 
-private theorem finrank_groupAugSpace (K : Type*) [Field K] (α : Type*) [Fintype α] [Nonempty α] :
+/-- The mean-zero (augmentation) subspace on a finite index type `α` has dimension `|α| - 1`
+(equalling `0` when `α` is empty). -/
+theorem finrank_groupAugSpace (K : Type*) [Field K] (α : Type*) [Fintype α] :
     Module.finrank K (groupAugSpace K α) = Fintype.card α - 1 := by
   classical
-  let sumMap : (α → K) →ₗ[K] K :=
-    { toFun := fun f => ∑ p : α, f p
-      map_add' := fun _ _ => Finset.sum_add_distrib
-      map_smul' := fun c f => by
-        simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, RingHom.id_apply] }
-  have hker : LinearMap.ker sumMap = groupAugSpace K α := by ext f; rfl
-  have hsurj : LinearMap.range sumMap = ⊤ := eq_top_iff.mpr fun r _ =>
-    ⟨Pi.single (Classical.arbitrary α) r, by
-      simp only [sumMap, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_pi_single',
-        Finset.mem_univ, ↓reduceIte]⟩
-  have hrn := LinearMap.finrank_range_add_finrank_ker sumMap
-  rw [hsurj, finrank_top, Module.finrank_self, hker, Module.finrank_pi] at hrn
-  omega
+  rcases isEmpty_or_nonempty α with h | h
+  · rw [Module.finrank_zero_of_subsingleton, Fintype.card_eq_zero]
+  · let sumMap : (α → K) →ₗ[K] K :=
+      { toFun := fun f => ∑ p : α, f p
+        map_add' := fun _ _ => Finset.sum_add_distrib
+        map_smul' := fun c f => by
+          simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, RingHom.id_apply] }
+    have hker : LinearMap.ker sumMap = groupAugSpace K α := by ext f; rfl
+    have hsurj : LinearMap.range sumMap = ⊤ := eq_top_iff.mpr fun r _ =>
+      ⟨Pi.single (Classical.arbitrary α) r, by
+        simp only [sumMap, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_pi_single',
+          Finset.mem_univ, ↓reduceIte]⟩
+    have hrn := LinearMap.finrank_range_add_finrank_ker sumMap
+    rw [hsurj, finrank_top, Module.finrank_self, hker, Module.finrank_pi] at hrn
+    omega
 
 /-- **Gowers's (2008) `d`-Quasirandom Finite Group** (algebraic formulation): every nonzero
 left-`G`-invariant `K`-subspace of `groupAugSpace K G` over an algebraically closed field `K` of
@@ -562,7 +570,7 @@ private theorem posSemidef_map_real_of_rat {ι : Type u} [Fintype ι] {T : Matri
     (hTsym : Tᵀ = T) (hTpsd : ∀ u : ι → ℚ, 0 ≤ dotProduct u (T.mulVec u)) :
     (T.map (algebraMap ℚ ℝ)).PosSemidef :=
   Matrix.posSemidef_iff_dotProduct_mulVec.mpr
-    ⟨Matrix.ext fun i j => congrArg (algebraMap ℚ ℝ) (congrFun (congrFun hTsym i) j), fun x =>
+    ⟨Matrix.IsSymm.map hTsym (algebraMap ℚ ℝ), fun x =>
       (DenseRange.piMap fun _ : ι => Rat.denseRange_cast (𝕜 := ℝ)).induction_on x
         (isClosed_le continuous_const (by unfold dotProduct Matrix.mulVec; fun_prop)) fun u => by
           simpa only [dotProduct, Matrix.mulVec, Matrix.map_apply, Pi.map, star_trivial,
@@ -621,11 +629,11 @@ theorem rayleigh_mul_le_trace_mul_of_eigenspace_finrank_ge {d : ℕ} {ι : Type 
       exact Finset.sum_nonneg fun i _ => hTR_psd.eigenvalues_nonneg i
     let φ := Complex.ofRealHom.mapMatrix (m := ι)
     have hrank : (TC - (μ j : ℂ) • 1).rank = Fintype.card {i : ι // μ i ≠ μ j} := by
-      have hdet : (φ U).det * (φ (star U)).det = 1 := by
-        rw [← Matrix.det_mul, ← map_mul, hU_mul, map_one, Matrix.det_one]
+      have hU_unit : IsUnit U := Unitary.isUnit_coe (U := hTR.eigenvectorUnitary)
       rw [map_complex_sub_smul_eq hTR (μ j), Matrix.rank_mul_eq_left_of_isUnit_det _ _
-          (IsUnit.of_mul_eq_one (φ U).det (mul_comm (φ U).det _ ▸ hdet)),
-        Matrix.rank_mul_eq_right_of_isUnit_det _ _ (IsUnit.of_mul_eq_one (φ (star U)).det hdet),
+          ((Matrix.isUnit_iff_isUnit_det _).mp (hU_unit.star.map φ)),
+        Matrix.rank_mul_eq_right_of_isUnit_det _ _
+          ((Matrix.isUnit_iff_isUnit_det _).mp (hU_unit.map φ)),
         Matrix.rank_diagonal]
       exact Fintype.card_congr <| Equiv.subtypeEquivRight fun i => by
         rw [ne_eq, sub_eq_zero, Complex.ofReal_inj]
@@ -1111,23 +1119,6 @@ theorem gowers_cayley_biclique_free {d : ℕ} {G : Type u} [Group G] [Fintype G]
 
 /-! ### Part 3. Frobenius's (1896/1901) Universal `SL₂(F)` & Alternating `Aₙ` Quasirandomness -/
 
-private theorem mat2_ext {R : Type*} {A B : Matrix (Fin 2) (Fin 2) R}
-    (h00 : A 0 0 = B 0 0) (h01 : A 0 1 = B 0 1)
-    (h10 : A 1 0 = B 1 0) (h11 : A 1 1 = B 1 1) : A = B := by
-  ext i j
-  match i, j with
-  | 0, 0 => exact h00
-  | 0, 1 => exact h01
-  | 1, 0 => exact h10
-  | 1, 1 => exact h11
-
-private theorem vec2_ext {R : Type*} {u v : Fin 2 → R}
-    (h0 : u 0 = v 0) (h1 : u 1 = v 1) : u = v := by
-  ext i
-  match i with
-  | 0 => exact h0
-  | 1 => exact h1
-
 /-- Exact cardinality of `SL₂(F)` over any finite field `F`: `|SL₂(F)| = q (q² - 1)`. -/
 theorem card_sl2_fin_two (F : Type u) [Field F] [Fintype F] [DecidableEq F] :
     Fintype.card (Matrix.SpecialLinearGroup (Fin 2) F) =
@@ -1147,77 +1138,39 @@ characteristic `2` and `(q - 1) / 2` in odd characteristic. -/
 @[expose] def frobeniusSL2Bound (charF q : ℕ) : ℕ :=
   if charF = 2 then q - 1 else (q - 1) / 2
 
-private def sl2U {F : Type u} [Field F] (b : F) : Matrix.SpecialLinearGroup (Fin 2) F :=
-  ⟨!![1, b; 0, 1], by
-    rw [Matrix.det_fin_two]
-    change (1 : F) * 1 - b * 0 = 1
-    ring⟩
-
-private def sl2T {F : Type u} [Field F] (a : Fˣ) : Matrix.SpecialLinearGroup (Fin 2) F :=
-  ⟨!![(a : F), 0; 0, (a⁻¹ : F)], by
-    rw [Matrix.det_fin_two]
-    change (a : F) * (a : F)⁻¹ - 0 * 0 = 1
-    rw [mul_zero, sub_zero]
-    exact mul_inv_cancel₀ a.ne_zero⟩
-
-private theorem sl2U_val {F : Type u} [Field F] (b : F) : (sl2U b).val = !![1, b; 0, 1] := rfl
-private theorem sl2T_val {F : Type u} [Field F] (a : Fˣ) :
-    (sl2T a).val = !![(a : F), 0; 0, (a⁻¹ : F)] := rfl
-
-private theorem sl2U_zero {F : Type u} [Field F] : sl2U (0 : F) = 1 := by
+private theorem transvection_mul_diag2 {F : Type u} [Field F] (a : Fˣ) (b : F) :
+    Matrix.SpecialLinearGroup.transvection zero_ne_one b *
+      Matrix.SpecialLinearGroup.diag2 (a : F) a.ne_zero =
+    Matrix.SpecialLinearGroup.diag2 (a : F) a.ne_zero *
+      Matrix.SpecialLinearGroup.transvection zero_ne_one ((a⁻¹ : F) ^ 2 * b) := by
   apply Subtype.ext
-  apply mat2_ext <;> rfl
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [Matrix.SpecialLinearGroup.transvection_coe, Matrix.SpecialLinearGroup.diag2_coe',
+      Matrix.mul_apply, Fin.sum_univ_two, pow_two, mul_assoc]
+  ring
 
-private theorem sl2U_add {F : Type u} [Field F] (b₁ b₂ : F) :
-    sl2U (b₁ + b₂) = sl2U b₁ * sl2U b₂ := by
-  apply Subtype.ext
-  rw [Matrix.SpecialLinearGroup.coe_mul, sl2U_val, sl2U_val, sl2U_val]
-  apply mat2_ext <;>
-    simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.cons_val_fin_one] <;>
-    ring
-
-private theorem sl2T_conj_sl2U {F : Type u} [Field F] (a : Fˣ) (b : F) :
-    (sl2T a)⁻¹ * sl2U b * sl2T a = sl2U ((a⁻¹ : F) ^ 2 * b) := by
-  have hmul : sl2U b * sl2T a = sl2T a * sl2U ((a⁻¹ : F) ^ 2 * b) := by
-    apply Subtype.ext
-    rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul, sl2U_val, sl2U_val,
-      sl2T_val]
-    have hinv : (a : F) * (a : F)⁻¹ = 1 := mul_inv_cancel₀ a.ne_zero
-    apply mat2_ext <;>
-      simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one]
-    · ring
-    · linear_combination -(a : F)⁻¹ * b * hinv
-    · ring
-    · ring
-  rw [mul_assoc, hmul, inv_mul_cancel_left]
-
-private theorem sl2_eq_trivial_of_sl2U_trivial {F : Type u} [Field F]
+private theorem sl2_eq_trivial_of_transvection_trivial {F : Type u} [Field F]
     {K : Type} [Field K] {V : Type u} [AddCommGroup V] [Module K V]
     (ρ : Matrix.SpecialLinearGroup (Fin 2) F →* (V →ₗ[K] V))
-    (hU : ∀ b : F, ρ (sl2U b) = LinearMap.id) :
+    (hU : ∀ b : F, ρ (Matrix.SpecialLinearGroup.transvection zero_ne_one b) = LinearMap.id) :
     ∀ g : Matrix.SpecialLinearGroup (Fin 2) F, ρ g = LinearMap.id := by
-  have hU_eq : ∀ b : F, Matrix.SpecialLinearGroup.transvection zero_ne_one b = sl2U b := fun b =>
-    Subtype.ext <| mat2_ext
-      (by simp [Matrix.SpecialLinearGroup.transvection_coe, sl2U_val])
-      (by simp [Matrix.SpecialLinearGroup.transvection_coe, sl2U_val])
-      (by simp [Matrix.SpecialLinearGroup.transvection_coe, sl2U_val])
-      (by simp [Matrix.SpecialLinearGroup.transvection_coe, sl2U_val])
   let w : Matrix.SpecialLinearGroup (Fin 2) F := ⟨!![0, (1 : F); -1, 0], by
     rw [Matrix.det_fin_two]; change (0 : F) * 0 - 1 * (-1) = 1; ring⟩
   have hL_conj : ∀ c : F, Matrix.SpecialLinearGroup.transvection one_ne_zero c =
-      w * sl2U (-c) * w⁻¹ := fun c => eq_mul_inv_of_mul_eq <| Subtype.ext <| by
-    rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul,
-      Matrix.SpecialLinearGroup.transvection_coe, sl2U_val]
-    apply mat2_ext <;>
-      simp [w, Matrix.mul_apply, Fin.sum_univ_two, Matrix.single]
+      w * Matrix.SpecialLinearGroup.transvection zero_ne_one (-c) * w⁻¹ := fun c =>
+    eq_mul_inv_of_mul_eq <| Subtype.ext <| by
+      rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul]
+      ext i j
+      fin_cases i <;> fin_cases j <;>
+        simp [w, Matrix.SpecialLinearGroup.transvection_coe, Matrix.mul_apply, Fin.sum_univ_two,
+          Matrix.single]
   intro g
   refine Matrix.SL2.transvection_induction (fun x => ρ x = LinearMap.id) (fun i j hij c => ?_)
     (fun A B hA hB => by rw [map_mul, hA, hB]; rfl) g
   fin_cases i <;> fin_cases j
   · exact absurd rfl hij
-  · rw [hU_eq c, hU c]
+  · exact hU c
   · rw [hL_conj c, map_mul, map_mul, hU (-c)]
     change ρ w * 1 * ρ w⁻¹ = 1
     rw [mul_one, ← map_mul, mul_inv_cancel, map_one]
@@ -1273,6 +1226,7 @@ private theorem linearIndependent_of_joint_eigenvectors {K : Type} [Field K]
     · exact hci₀
     · exact hc_all_s i his
 
+open Matrix.SpecialLinearGroup (transvection diag2) in
 /-- Core Frobenius unipotent-Fourier orbit lower bound for `SL₂(F)`: every nontrivial finite-dim
 representation over an algebraically closed char-0 field has dimension at least the number of
 nonzero squares `#{a ^ 2 | a : Fˣ}`. -/
@@ -1284,11 +1238,11 @@ private theorem card_squares_le_finrank_of_sl2_rep (F : Type u)
     (hnt : ∃ g : Matrix.SpecialLinearGroup (Fin 2) F, ρ g ≠ LinearMap.id) :
     #(Finset.univ.image (fun a : Fˣ => a ^ 2)) ≤ Module.finrank K V := by
   classical
-  have hU_nt : ∃ b₀ : F, ρ (sl2U b₀) ≠ LinearMap.id := by
+  have hU_nt : ∃ b₀ : F, ρ (transvection zero_ne_one b₀) ≠ LinearMap.id := by
     by_contra hall
     push Not at hall
     obtain ⟨g, hg⟩ := hnt
-    exact hg (sl2_eq_trivial_of_sl2U_trivial ρ hall g)
+    exact hg (sl2_eq_trivial_of_transvection_trivial ρ hall g)
   let p := ringChar F
   have hp_prime : p.Prime := CharP.prime_ringChar F
   have : Fact p.Prime := ⟨hp_prime⟩
@@ -1389,44 +1343,43 @@ private theorem card_squares_le_finrank_of_sl2_rep (F : Type u)
   -- Fourier projectors P a : V →ₗ[K] V
   have hcardF_K : (Fintype.card F : K) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_pos.ne'
   let P : (Fin k → ZMod p) → (V →ₗ[K] V) := fun a =>
-    ((Fintype.card F : K)⁻¹) • ∑ b : F, χ a (-b) • ρ (sl2U b)
+    ((Fintype.card F : K)⁻¹) • ∑ b : F, χ a (-b) • ρ (transvection zero_ne_one b)
   have hP_sum : ∑ a : Fin k → ZMod p, P a = LinearMap.id := by
     ext v
     simp only [P, LinearMap.sum_apply, LinearMap.smul_apply, LinearMap.id_apply]
     rw [← Finset.smul_sum, Finset.sum_comm]
-    have hinner : ∀ b : F, ∑ a : Fin k → ZMod p, χ a (-b) • ρ (sl2U b) v =
-        (∑ a : Fin k → ZMod p, χ a (-b)) • ρ (sl2U b) v := fun b =>
+    have hinner : ∀ b : F, ∑ a : Fin k → ZMod p, χ a (-b) • ρ (transvection zero_ne_one b) v =
+        (∑ a : Fin k → ZMod p, χ a (-b)) • ρ (transvection zero_ne_one b) v := fun b =>
       Finset.sum_smul.symm
     simp only [hinner, hχ_orth]
     rw [Finset.sum_eq_single (0 : F)]
-    · simp only [neg_zero, ite_true, sl2U_zero, map_one, one_apply_eq_self, smul_smul,
-        inv_mul_cancel₀ hcardF_K, one_smul]
+    · simp only [neg_zero, ite_true, Matrix.SpecialLinearGroup.transvection_coeff_zero, map_one,
+        one_apply_eq_self, smul_smul, inv_mul_cancel₀ hcardF_K, one_smul]
     · intro b _ hb
       have hnb : -b ≠ 0 := neg_ne_zero.mpr hb
       simp only [hnb, ite_false, zero_smul]
     · intro h0; exact absurd (Finset.mem_univ 0) h0
   have hP_eig : ∀ (a : Fin k → ZMod p) (c : F) (v : V),
-      ρ (sl2U c) (P a v) = χ a c • P a v := by
+      ρ (transvection zero_ne_one c) (P a v) = χ a c • P a v := by
     intro a c v
     simp only [P, LinearMap.smul_apply, LinearMap.sum_apply, map_smul, map_sum]
     rw [smul_comm]
     congr 1
     calc
-      ∑ b : F, χ a (-b) • ρ (sl2U c) (ρ (sl2U b) v)
-        = ∑ b : F, χ a (-b) • ρ (sl2U (c + b)) v := by
+      ∑ b : F, χ a (-b) • ρ (transvection zero_ne_one c) (ρ (transvection zero_ne_one b) v)
+        = ∑ b : F, χ a (-b) • ρ (transvection zero_ne_one (c + b)) v := by
           refine Finset.sum_congr rfl fun b _ => ?_
-          rw [sl2U_add, map_mul, mul_apply_eq_comp]
-      _ = ∑ d : F, χ a (-(d - c)) • ρ (sl2U d) v :=
+          rw [Matrix.SpecialLinearGroup.transvection_add, map_mul, mul_apply_eq_comp]
+      _ = ∑ d : F, χ a (-(d - c)) • ρ (transvection zero_ne_one d) v :=
           Fintype.sum_equiv (Equiv.addLeft c) _ _ fun b => by
-            change χ a (-b) • ρ (sl2U (c + b)) v = χ a (-((c + b) - c)) • ρ (sl2U (c + b)) v
-            rw [add_sub_cancel_left]
-      _ = ∑ d : F, χ a c • (χ a (-d) • ρ (sl2U d) v) := by
+            simp only [Equiv.coe_addLeft, add_sub_cancel_left]
+      _ = ∑ d : F, χ a c • (χ a (-d) • ρ (transvection zero_ne_one d) v) := by
           refine Finset.sum_congr rfl fun d _ => ?_
           rw [smul_smul]
           congr 1
           have hsub : -(d - c) = c + -d := by abel
           rw [hsub, hχ_add]
-      _ = χ a c • ∑ d : F, χ a (-d) • ρ (sl2U d) v := Finset.smul_sum.symm
+      _ = χ a c • ∑ d : F, χ a (-d) • ρ (transvection zero_ne_one d) v := Finset.smul_sum.symm
   -- Find a₀ ≠ 0 and v₀ ≠ 0 with P a₀ v₀ ≠ 0
   have hex_a₀ : ∃ (a₀ : Fin k → ZMod p) (v : V), a₀ ≠ 0 ∧ P a₀ v ≠ 0 := by
     by_contra hall
@@ -1445,7 +1398,8 @@ private theorem card_squares_le_finrank_of_sl2_rep (F : Type u)
     exact h1
   obtain ⟨a₀, v_raw, ha₀_ne, hv₀_ne⟩ := hex_a₀
   let v₀ : V := P a₀ v_raw
-  have hv₀_eig : ∀ b : F, ρ (sl2U b) v₀ = χ a₀ b • v₀ := fun b => hP_eig a₀ b v_raw
+  have hv₀_eig : ∀ b : F, ρ (transvection zero_ne_one b) v₀ = χ a₀ b • v₀ :=
+    fun b => hP_eig a₀ b v_raw
   have hex_b₁ : ∃ b₁ : F, χ a₀ b₁ ≠ 1 := by
     have hex_i : ∃ i : Fin k, a₀ i ≠ 0 := by
       by_contra hall
@@ -1485,29 +1439,22 @@ private theorem card_squares_le_finrank_of_sl2_rep (F : Type u)
   let pick : S → Fˣ := fun t => Classical.choose (Finset.mem_image.mp t.property)
   have hpick_sq : ∀ t : S, (pick t) ^ 2 = t.val := fun t =>
     (Classical.choose_spec (Finset.mem_image.mp t.property)).right
-  let vec : S → V := fun t => ρ (sl2T (pick t)) v₀
+  let vec : S → V := fun t => ρ (diag2 (pick t : F) (pick t).ne_zero) v₀
   let ψ : S → F → K := fun t b => χ a₀ (((pick t)⁻¹ : F) ^ 2 * b)
   have hvec_ne : ∀ t : S, vec t ≠ 0 := by
     intro t h0
     apply hv₀_ne
-    have h1 := congrArg (ρ (sl2T (pick t))⁻¹) h0
+    have h1 := congrArg (ρ (diag2 (pick t : F) (pick t).ne_zero)⁻¹) h0
     rw [map_zero] at h1
-    have h2 : ρ (sl2T (pick t))⁻¹ (ρ (sl2T (pick t)) v₀) = v₀ := by
+    have h2 : ρ (diag2 (pick t : F) (pick t).ne_zero)⁻¹
+        (ρ (diag2 (pick t : F) (pick t).ne_zero) v₀) = v₀ := by
       rw [← mul_apply_eq_comp, ← map_mul, inv_mul_cancel, map_one, one_apply_eq_self]
     exact h2.symm.trans h1
-  have hvec_eig : ∀ (t : S) (b : F), ρ (sl2U b) (vec t) = ψ t b • vec t := by
+  have hvec_eig : ∀ (t : S) (b : F), ρ (transvection zero_ne_one b) (vec t) = ψ t b • vec t := by
     intro t b
     dsimp only [vec, ψ]
-    have hconj : sl2U b * sl2T (pick t) = sl2T (pick t) * sl2U (((pick t)⁻¹ : F) ^ 2 * b) := by
-      rw [← sl2T_conj_sl2U (pick t) b, ← mul_assoc, mul_inv_cancel_left]
-    calc
-      ρ (sl2U b) (ρ (sl2T (pick t)) v₀)
-        = ρ (sl2U b * sl2T (pick t)) v₀ := by rw [map_mul, mul_apply_eq_comp]
-      _ = ρ (sl2T (pick t) * sl2U (((pick t)⁻¹ : F) ^ 2 * b)) v₀ := by rw [hconj]
-      _ = ρ (sl2T (pick t)) (ρ (sl2U (((pick t)⁻¹ : F) ^ 2 * b)) v₀) := by
-          rw [map_mul, mul_apply_eq_comp]
-      _ = ρ (sl2T (pick t)) (χ a₀ (((pick t)⁻¹ : F) ^ 2 * b) • v₀) := by rw [hv₀_eig]
-      _ = χ a₀ (((pick t)⁻¹ : F) ^ 2 * b) • ρ (sl2T (pick t)) v₀ := map_smul _ _ _
+    rw [← mul_apply_eq_comp, ← map_mul, transvection_mul_diag2, map_mul, mul_apply_eq_comp,
+      hv₀_eig, map_smul]
   have hψ_inj : Function.Injective ψ := by
     intro t₁ t₂ hEq
     apply Subtype.ext
@@ -1538,8 +1485,8 @@ private theorem card_squares_le_finrank_of_sl2_rep (F : Type u)
         _ = b₁ := by rw [mul_inv_cancel₀ hc_ne, one_mul]
     rw [harg] at hmul1
     exact hb₁ hmul1
-  have hli := linearIndependent_of_joint_eigenvectors (fun b => ρ (sl2U b)) ψ vec hvec_ne hvec_eig
-    hψ_inj
+  have hli := linearIndependent_of_joint_eigenvectors (fun b => ρ (transvection zero_ne_one b))
+    ψ vec hvec_ne hvec_eig hψ_inj
   have hle := hli.fintype_card_le_finrank
   simpa only [Fintype.card_coe] using hle
 
@@ -1653,129 +1600,57 @@ private theorem sum_indicator_sub_eq_zero {α : Type*} [Fintype α] [DecidableEq
 /-- Projective-line Steinberg ceiling: `SL₂(F)` is never `(|F| + 1)`-quasirandom. -/
 theorem not_isQuasirandomGroup_card_succ_sl2 (F : Type u) [Field F] [Fintype F] [DecidableEq F] :
     ¬ IsQuasirandomGroup (Fintype.card F + 1) (Matrix.SpecialLinearGroup (Fin 2) F) := by
+  classical
   intro hG
   rw [isQuasirandomGroup_iff_forall_nontrivial_rep] at hG
   let K := AlgebraicClosure ℚ
-  let rep : F ⊕ Unit → (Fin 2 → F) := fun p =>
-    match p with
-    | Sum.inl x => ![x, 1]
-    | Sum.inr () => ![1, 0]
-  let proj : (Fin 2 → F) → F ⊕ Unit := fun v =>
-    if v 1 = 0 then Sum.inr () else Sum.inl (v 0 * (v 1)⁻¹)
-  have hproj_smul : ∀ (c : F) (v : Fin 2 → F), c ≠ 0 → proj (c • v) = proj v := by
-    intro c v hc
-    dsimp only [proj]
-    simp only [Pi.smul_apply, smul_eq_mul, mul_eq_zero, hc, false_or]
-    by_cases hv1 : v 1 = 0
-    · simp only [hv1, ite_true]
-    · simp only [hv1, ite_false]
-      congr 1
-      field_simp [hc, hv1]
-  have hrep_proj : ∀ v : Fin 2 → F, v ≠ 0 → ∃ c : F, c ≠ 0 ∧ v = c • rep (proj v) := by
-    intro v hv
-    by_cases hv1 : v 1 = 0
-    · have hv0 : v 0 ≠ 0 := by
-        intro hv0
-        exact hv (vec2_ext hv0 hv1)
-      refine ⟨v 0, hv0, ?_⟩
-      dsimp only [proj]
-      simp only [hv1, ite_true, rep]
-      apply vec2_ext
-      · change v 0 = v 0 * 1; rw [mul_one]
-      · change v 1 = v 0 * 0; rw [mul_zero, hv1]
-    · refine ⟨v 1, hv1, ?_⟩
-      dsimp only [proj]
-      simp only [hv1, ite_false, rep]
-      apply vec2_ext
-      · change v 0 = v 1 * (v 0 * (v 1)⁻¹); field_simp [hv1]
-      · change v 1 = v 1 * 1; rw [mul_one]
-  have hrep_ne : ∀ p : F ⊕ Unit, rep p ≠ 0 := by
-    intro p h0
-    cases p with
-    | inl x =>
-      have h1 := congrFun h0 1
-      exact one_ne_zero h1
-    | inr u =>
-      have h1 := congrFun h0 0
-      exact one_ne_zero h1
-  have hmulVec_ne : ∀ (g : Matrix.SpecialLinearGroup (Fin 2) F) (v : Fin 2 → F),
-      v ≠ 0 → g.val.mulVec v ≠ 0 := by
-    intro g v hv h0
-    apply hv
-    have h1 := congrArg (g⁻¹.val.mulVec) h0
-    rw [Matrix.mulVec_mulVec, ← Matrix.SpecialLinearGroup.coe_mul, inv_mul_cancel,
-      Matrix.SpecialLinearGroup.coe_one, Matrix.one_mulVec, Matrix.mulVec_zero] at h1
-    exact h1
-  let act : Matrix.SpecialLinearGroup (Fin 2) F → F ⊕ Unit → F ⊕ Unit := fun g p =>
-    proj (g.val.mulVec (rep p))
-  have hact_one : ∀ p : F ⊕ Unit, act 1 p = p := by
-    intro p
-    cases p with
-    | inl x =>
-      simp only [act, Matrix.SpecialLinearGroup.coe_one, Matrix.one_mulVec, rep, proj,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one, one_ne_zero, ite_false,
-        Matrix.cons_val_zero, inv_one, mul_one]
-    | inr u =>
-      cases u
-      simp only [act, Matrix.SpecialLinearGroup.coe_one, Matrix.one_mulVec, rep, proj,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one, ite_true]
-  have hact_mul : ∀ (g₁ g₂ : Matrix.SpecialLinearGroup (Fin 2) F) (p : F ⊕ Unit),
-      act (g₁ * g₂) p = act g₁ (act g₂ p) := by
-    intro g₁ g₂ p
-    dsimp only [act]
-    rw [Matrix.SpecialLinearGroup.coe_mul, ← Matrix.mulVec_mulVec]
-    obtain ⟨c, hc, hvc⟩ := hrep_proj (g₂.val.mulVec (rep p)) (hmulVec_ne g₂ _ (hrep_ne p))
-    conv_lhs => rw [hvc, Matrix.mulVec_smul]
-    exact hproj_smul c _ hc
-  let V := groupAugSpace K (F ⊕ Unit)
-  have hinv : ∀ (g : Matrix.SpecialLinearGroup (Fin 2) F) (f : F ⊕ Unit → K),
-      f ∈ V → (fun p => f (act g⁻¹ p)) ∈ V := by
-    intro g f hf
-    change ∑ p : F ⊕ Unit, f (act g⁻¹ p) = 0
-    let eg : F ⊕ Unit ≃ F ⊕ Unit :=
-      ⟨act g⁻¹, act g,
-       fun p => by rw [← hact_mul, mul_inv_cancel, hact_one],
-       fun p => by rw [← hact_mul, inv_mul_cancel, hact_one]⟩
-    exact (Fintype.sum_equiv eg _ _ fun _ => rfl).trans hf
+  let P1 := Projectivization F (Fin 2 → F)
+  let _ : Fintype P1 := Fintype.ofFinite P1
+  let V := groupAugSpace K P1
+  have hinv : ∀ (g : Matrix.SpecialLinearGroup (Fin 2) F) (f : P1 → K),
+      f ∈ V → (fun p => f (g⁻¹ • p)) ∈ V := fun g f hf =>
+    (Fintype.sum_equiv (MulAction.toPerm g⁻¹) _ _ fun _ => rfl).trans hf
   let ρ : Matrix.SpecialLinearGroup (Fin 2) F →* (V →ₗ[K] V) :=
     { toFun := fun g =>
-        { toFun := fun f => ⟨fun p => f.val (act g⁻¹ p), hinv g f.val f.property⟩
+        { toFun := fun f => ⟨fun p => f.val (g⁻¹ • p), hinv g f.val f.property⟩
           map_add' := fun _ _ => rfl
           map_smul' := fun _ _ => rfl }
       map_one' := by
         ext f p
-        simp only [LinearMap.coe_mk, AddHom.coe_mk, inv_one, hact_one, one_apply_eq_self]
+        simp only [LinearMap.coe_mk, AddHom.coe_mk, inv_one, one_smul, one_apply_eq_self]
       map_mul' := fun g₁ g₂ => by
         ext f p
-        simp only [LinearMap.coe_mk, AddHom.coe_mk, mul_inv_rev, hact_mul, mul_apply_eq_comp] }
+        simp only [LinearMap.coe_mk, AddHom.coe_mk, mul_inv_rev, mul_smul, mul_apply_eq_comp] }
   have hnt : ∃ g : Matrix.SpecialLinearGroup (Fin 2) F, ρ g ≠ LinearMap.id := by
-    refine ⟨sl2U 1, fun hEq => ?_⟩
-    let p₀ : F ⊕ Unit := Sum.inl 0
-    let p₁ : F ⊕ Unit := Sum.inl (-1)
-    have hp_ne : p₀ ≠ p₁ := fun h => by
-      have h0 : (0 : F) = -1 := Sum.inl.inj h
-      exact one_ne_zero (neg_eq_zero.mp h0.symm)
-    let f : F ⊕ Unit → K := fun p => if p = p₀ then 1 else if p = p₁ then -1 else 0
-    have hf_mem : f ∈ V := sum_indicator_sub_eq_zero hp_ne
-    have hact_u1 : act (sl2U (1 : F))⁻¹ p₀ = p₁ := by
-      have hinv_u : (sl2U (1 : F))⁻¹ = sl2U (-1 : F) := by
-        apply inv_eq_of_mul_eq_one_right
-        rw [← sl2U_add, add_neg_cancel, sl2U_zero]
-      rw [hinv_u]
-      simp only [act, sl2U, rep, proj, Matrix.mulVec, dotProduct, Fin.sum_univ_two,
-        Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val_fin_one, mul_zero, mul_one, zero_add, one_ne_zero, ite_false,
-        inv_one, p₀, p₁]
+    let g : Matrix.SpecialLinearGroup (Fin 2) F :=
+      Matrix.SpecialLinearGroup.transvection zero_ne_one 1
+    have hmoved : ∃ p₀ : P1, g⁻¹ • p₀ ≠ p₀ := by
+      by_contra hall
+      push Not at hall
+      have hker : g⁻¹ ∈ (MulAction.toPermHom (Matrix.SpecialLinearGroup (Fin 2) F) P1).ker :=
+        Equiv.ext hall
+      rw [Matrix.SpecialLinearGroup.transvection_inv, Projectivization.SL_mulAction_ker,
+        Matrix.SpecialLinearGroup.transvection_mem_center_iff] at hker
+      exact neg_ne_zero.mpr one_ne_zero hker
+    obtain ⟨p₀, hp₀⟩ := hmoved
+    refine ⟨g, fun hEq => ?_⟩
+    let p₁ : P1 := g⁻¹ • p₀
+    let f : P1 → K := fun p => if p = p₀ then 1 else if p = p₁ then -1 else 0
+    have hf_mem : f ∈ V := sum_indicator_sub_eq_zero hp₀.symm
     have hval := congrArg (fun T : V →ₗ[K] V => (T ⟨f, hf_mem⟩).val p₀) hEq
     simp only [ρ, MonoidHom.coe_mk, OneHom.coe_mk, LinearMap.coe_mk, AddHom.coe_mk,
-      LinearMap.id_coe, id_eq, hact_u1] at hval
-    have hfp1 : f p₁ = -1 := by simp only [f, hp_ne.symm, ite_false, ite_true]
+      LinearMap.id_coe, id_eq] at hval
+    have hfp1 : f p₁ = -1 := by simp only [f, p₁, hp₀, ite_false, ite_true]
     have hfp0 : f p₀ = 1 := by simp only [f, ite_true]
+    change f p₁ = f p₀ at hval
     rw [hfp1, hfp0] at hval
-    have h2 : (2 : K) = 0 := by linear_combination -hval
-    exact two_ne_zero h2
+    exact two_ne_zero (by linear_combination -hval : (2 : K) = 0)
   have hdimV : Module.finrank K V = Fintype.card F := by
-    rw [finrank_groupAugSpace, Fintype.card_sum, Fintype.card_unit]
+    have hcardP1 : Fintype.card P1 = Fintype.card F + 1 := by
+      rw [← Nat.card_eq_fintype_card,
+        Projectivization.card_of_finrank_two F (Fin 2 → F) (Module.finrank_fin_fun F),
+        Nat.card_eq_fintype_card]
+    rw [finrank_groupAugSpace, hcardP1]
     omega
   have hle := hG K V ρ hnt
   omega
@@ -3743,17 +3618,10 @@ theorem not_isQuasirandomGroup_four_alternatingGroup_five :
     refine ⟨threeCycleAlt (0 : Fin 5) 1 2 (by decide) (by decide), fun hEq =>
       threeCycleAlt_ne_one (a := (0 : Fin 5)) (b := 1) (c := 2) (by decide) (by decide) (by decide)
         (Cslib.icosahedralRep_injective <| Subtype.ext ?_)⟩
-    have hmat : ((Cslib.icosahedralRep _).val.map Complex.ofReal) = 1 :=
-      Matrix.toLinAlgEquiv'.injective (by rw [Matrix.toLinAlgEquiv'_one]; exact hEq)
     rw [map_one, Matrix.SpecialLinearGroup.coe_one]
-    ext i j
-    have hij := congrFun (congrFun hmat i) j
-    by_cases h : i = j
-    · subst h
-      simpa only [Matrix.map_apply, Matrix.one_apply_eq, ← Complex.ofReal_one,
-        Complex.ofReal_inj] using hij
-    · simpa only [Matrix.map_apply, Matrix.one_apply_ne h, ← Complex.ofReal_zero,
-        Complex.ofReal_inj] using hij
+    exact Matrix.map_injective Complex.ofReal_injective <|
+      (Matrix.toLinAlgEquiv'.injective (by rw [Matrix.toLinAlgEquiv'_one]; exact hEq)).trans
+        (map_one Complex.ofRealHom.mapMatrix).symm
   have hle := hG ℂ (Fin 3 → ℂ) ρ hnt
   rw [Module.finrank_fin_fun] at hle
   omega
@@ -3805,7 +3673,6 @@ theorem not_isQuasirandomGroup_alternatingGroup {n : ℕ} (hn : 3 ≤ n) :
     rw [hfi2, hfi0] at hval
     exact zero_ne_one hval
   have hdimV : Module.finrank K V = n - 1 := by
-    have : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
     rw [finrank_groupAugSpace, Fintype.card_fin]
   have hle := hG K V ρ hnt
   omega
