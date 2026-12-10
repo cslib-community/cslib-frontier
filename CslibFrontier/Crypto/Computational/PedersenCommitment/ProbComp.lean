@@ -11,14 +11,13 @@ public import CslibFrontier.Crypto.Computational.PedersenCommitment.PublicOperat
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
 /-!
@@ -77,6 +76,7 @@ continuation by at most `1 / 2 ^ n`. Combining this with the exact hiding and bi
   `Cslib.Crypto.PrimeOrderGroupFamily.length_opening_pedersenCommitProb_le`: support correctness
   and opening-length bound.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pedersenHidingProbForKey_le_of_ne_zero`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pedersenHidingProbGame_hidingGame_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pedersenHidingProbGame_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.negligible_advantage_pedersenHidingProbGame`: concrete and
   asymptotic hiding for `pedersenHidingProbForKey` and `pedersenHidingProbGame`.
@@ -118,17 +118,7 @@ theorem isPPTOn_pedersenCommitProb :
     IsPPTOn (encProd encUnary (encProd F.pedersenScheme.encodeKey encBits))
       (encProd encBits encBits)
       (fun ((n, key, msg) : ℕ × F.PedersenKey × List Bool) => F.pedersenCommitProb n key msg) := by
-  let E := encProd encUnary (encProd F.pedersenScheme.encodeKey encBits)
-  have hd : ComputableInPolyTime
-      (fun x : ℕ × F.PedersenKey × List Bool => x.2.1.desc) E F.encDesc := by
-    dsimp only [E, pedersenScheme]
-    fun_prop
-  have hr := (ComputableInPolyTime.snd E encNat).encoding_comp
-  have heval := F.pedersenPublicOperations.computableInPolyTime_commit
-    (key := fun p : (ℕ × F.PedersenKey × List Bool) × ℕ => p.1.2.1)
-    (message := fun p => p.1.2.2) (by fun_prop) (by fun_prop) hr
-  unfold pedersenCommitProb
-  exact (F.isPPTOn_sampleExp (by fun_prop) hd).bind_with heval.isPPTOn
+  realize_ppt [pedersenCommitProb, pedersenScheme]
 
 /-- The sampled output is the existing Pedersen commitment-and-opening map applied to the
 approximately uniform residue law. -/
@@ -197,14 +187,7 @@ Pedersen commitment key `⟨d, (α : ZMod (F.order d)) • F.generator d⟩`. -/
 theorem isPPTOn_pedersenKeyGenProb :
     IsPPTOn (encProd encUnary F.encDesc) F.pedersenScheme.encodeKey
       (fun p : ℕ × F.Desc => F.pedersenKeyGenProb p.1 p.2) := by
-  have hmk : ComputableInPolyTime
-      (fun q : (ℕ × F.Desc) × ℕ =>
-        (⟨q.1.2, (q.2 : ZMod (F.order q.1.2)) • F.generator q.1.2⟩ : F.PedersenKey))
-      (encProd (encProd encUnary F.encDesc) encNat) F.pedersenScheme.encodeKey := by
-    dsimp only [pedersenScheme]
-    fun_prop
-  unfold pedersenKeyGenProb
-  exact (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with hmk.isPPTOn
+  realize_ppt [pedersenKeyGenProb, pedersenScheme]
 
 /-- The output law of `pedersenKeyGenProb n d` is the key map `α ↦ ⟨d, α • g⟩` applied to the
 approximately uniform residue law `(ProbComp.eval (F.sampleExp n d)).map Nat.cast`. -/
@@ -241,14 +224,14 @@ theorem advantage_bind_pedersenKeyDistProb_le (setup : ℕ → PMF F.Desc) (n : 
       ((F.pedersenKeyDist setup n).bind continuation) ≤ 1 / 2 ^ n := by
   simp only [pedersenKeyDistProb, pedersenKeyDist, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-  exact Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-    F.advantage_bind_pedersenKeyGenProb_le n d continuation
+  peel_binds d
+  exact F.advantage_bind_pedersenKeyGenProb_le n d continuation
 
 /-! ### Chosen-message hiding and binding for `pedersenCommitProb` and `pedersenKeyDistProb` -/
 
 /-- Chosen-message hiding at a fixed Pedersen key `key` when the challenger samples the challenge
 commitment using `F.pedersenCommitProb n key msg` instead of the ideal `commitDist`. -/
-noncomputable def pedersenHidingProbForKey (key : F.PedersenKey)
+@[expose] noncomputable def pedersenHidingProbForKey (key : F.PedersenKey)
     (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) : Game := do
   let ⟨⟨m₀, m₁⟩, state⟩ ← ProbComp.eval (adversary.choose n (F.pedersenScheme.encodeKey key))
   let msg :=
@@ -277,10 +260,10 @@ private theorem advantage_pedersenHidingProbForKey_hidingForKey_le (key : F.Pede
         and_assoc]
     classical
     exact if_ctx_congr hcond (fun _ => rfl) (fun _ => rfl)
-  simp only [pedersenHidingProbForKey, CommitmentScheme.hidingForKey, PMF.monad_bind_eq_bind, hmsg]
-  exact Game.advantage_bind_le_nnreal _ _ _ fun ⟨⟨_, _⟩, state⟩ =>
-    F.advantage_bind_pedersenCommitProb_le n key _
-      (fun ⟨commitment, _⟩ => ProbComp.eval (adversary.guess n state commitment))
+  simp only [pedersenHidingProbForKey, CommitmentScheme.hidingForKey, hmsg]
+  peel_binds choice
+  exact F.advantage_bind_pedersenCommitProb_le n key _
+    (fun ⟨commitment, _⟩ => ProbComp.eval (adversary.guess n choice.2 commitment))
 
 /-- For any non-identity commitment key `h ≠ 0`, any (even computationally unbounded)
 `Encryption.WordAdversary` has distinguishing advantage at most `2 / 2 ^ n` between `bit = false`
@@ -289,19 +272,9 @@ theorem advantage_pedersenHidingProbForKey_le_of_ne_zero (d : F.Desc) {h : F.Car
     (hh : h ≠ 0) (adversary : Encryption.WordAdversary) (n : ℕ) :
     Game.advantage (F.pedersenHidingProbForKey ⟨d, h⟩ adversary false n)
       (F.pedersenHidingProbForKey ⟨d, h⟩ adversary true n) ≤ 2 / 2 ^ n := by
-  have hmid : Game.advantage (F.pedersenScheme.hidingForKey ⟨d, h⟩ adversary false n)
-      (F.pedersenScheme.hidingForKey ⟨d, h⟩ adversary true n) = 0 := by
-    rw [F.pedersenHidingForKey_eq_of_ne_zero d hh adversary false true n, Game.advantage_self]
-  calc Game.advantage (F.pedersenHidingProbForKey ⟨d, h⟩ adversary false n)
-        (F.pedersenHidingProbForKey ⟨d, h⟩ adversary true n)
-      ≤ 1 / 2 ^ n +
-          Game.advantage (F.pedersenScheme.hidingForKey ⟨d, h⟩ adversary false n)
-            (F.pedersenScheme.hidingForKey ⟨d, h⟩ adversary true n) +
-          1 / 2 ^ n :=
-        Game.advantage_four_hop_le
-          (F.advantage_pedersenHidingProbForKey_hidingForKey_le ⟨d, h⟩ adversary false n)
-          (F.advantage_pedersenHidingProbForKey_hidingForKey_le ⟨d, h⟩ adversary true n)
-    _ = 2 / 2 ^ n := by rw [hmid]; ring
+  game_trans using [F.advantage_pedersenHidingProbForKey_hidingForKey_le ⟨d, h⟩ adversary false n,
+    F.pedersenHidingForKey_eq_of_ne_zero d hh adversary false true n,
+    F.advantage_pedersenHidingProbForKey_hidingForKey_le ⟨d, h⟩ adversary true n]
 
 /-- Chosen-message hiding game where both key generation (`pedersenKeyDistProb setup n`) and
 challenge commitment sampling (`pedersenCommitProb`) use bounded fair-coin exponent sampling. -/
@@ -310,24 +283,17 @@ noncomputable def pedersenHidingProbGame (setup : ℕ → PMF F.Desc)
   let key ← F.pedersenKeyDistProb setup n
   F.pedersenHidingProbForKey key adversary bit n
 
-private theorem advantage_pedersenHidingProbGame_hidingGame_le (setup : ℕ → PMF F.Desc)
+/-- Bounded fair-coin key and commitment sampling places `pedersenHidingProbGame` within
+`2 / 2 ^ n` of ideal `pedersenScheme.hidingGame (F.pedersenKeyDist setup)`. -/
+theorem advantage_pedersenHidingProbGame_hidingGame_le (setup : ℕ → PMF F.Desc)
     (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) :
     Game.advantage (F.pedersenHidingProbGame setup adversary bit n)
       (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary bit n) ≤ 2 / 2 ^ n := by
-  let Gmid : Game :=
-    (F.pedersenKeyDist setup n).bind fun key => F.pedersenHidingProbForKey key adversary bit n
-  have hkey : Game.advantage (F.pedersenHidingProbGame setup adversary bit n) Gmid ≤ 1 / 2 ^ n :=
-    F.advantage_bind_pedersenKeyDistProb_le setup n
-      (fun key => F.pedersenHidingProbForKey key adversary bit n)
-  have hcom : Game.advantage Gmid
-      (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary bit n) ≤ 1 / 2 ^ n :=
-    Game.advantage_bind_le_nnreal _ _ _ fun key =>
-      F.advantage_pedersenHidingProbForKey_hidingForKey_le key adversary bit n
-  calc Game.advantage (F.pedersenHidingProbGame setup adversary bit n)
-        (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary bit n)
-      ≤ (1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ n :=
-        (Game.advantage_triangle _ Gmid _).trans (add_le_add hkey hcom)
-    _ = 2 / 2 ^ n := by ring
+  unfold pedersenHidingProbGame CommitmentScheme.hidingGame
+  game_trans using [F.advantage_bind_pedersenKeyDistProb_le setup n
+      (fun key => F.pedersenHidingProbForKey key adversary bit n),
+    by peel_binds key
+       exact F.advantage_pedersenHidingProbForKey_hidingForKey_le key adversary bit n]
 
 /-- **Unconditional hiding bound for `pedersenHidingProbGame`**: when every supported group at
 parameter `n` has order at least `m > 0`, any (even computationally unbounded)
@@ -338,19 +304,9 @@ theorem advantage_pedersenHidingProbGame_le (setup : ℕ → PMF F.Desc)
     (hm0 : 0 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
     Game.advantage (F.pedersenHidingProbGame setup adversary false n)
       (F.pedersenHidingProbGame setup adversary true n) ≤ 1 / m + 4 / 2 ^ n := by
-  have hmid := F.advantage_pedersenHidingGame_le setup adversary n m hm0 hm
-  calc Game.advantage (F.pedersenHidingProbGame setup adversary false n)
-        (F.pedersenHidingProbGame setup adversary true n)
-      ≤ 2 / 2 ^ n +
-          Game.advantage (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary false n)
-            (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary true n) +
-          2 / 2 ^ n :=
-        Game.advantage_four_hop_le
-          (F.advantage_pedersenHidingProbGame_hidingGame_le setup adversary false n)
-          (F.advantage_pedersenHidingProbGame_hidingGame_le setup adversary true n)
-    _ ≤ 2 / 2 ^ n + 1 / m + 2 / 2 ^ n :=
-        add_le_add_left (add_le_add_right hmid _) _
-    _ = 1 / m + 4 / 2 ^ n := by ring
+  game_trans using [F.advantage_pedersenHidingProbGame_hidingGame_le setup adversary false n,
+    F.advantage_pedersenHidingGame_le setup adversary n m hm0 hm,
+    F.advantage_pedersenHidingProbGame_hidingGame_le setup adversary true n]
 
 /-- **Asymptotic unconditional hiding for `pedersenHidingProbGame`**: when every supported
 group at parameter `n` has order at least `m n > 0` and `1 / m n` is negligible, every (even
@@ -406,54 +362,9 @@ theorem isPPTOn_pedersenHidingProbExperiment {adversary : Encryption.WordAdversa
     (hA : adversary.IsPPT) (bit : Bool) :
     IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p : ℕ × F.Desc => F.pedersenHidingProbExperiment adversary bit p.1 p.2) := by
-  let E0 := encProd encUnary F.encDesc
-  let E1 := encProd E0 F.pedersenScheme.encodeKey
-  let E2 := encProd E1 (Encryption.encChoiceOut encBits)
-  let E3 := encProd E2 (encProd encBits encBits)
-  have henc : ComputableInPolyTime
-      (fun k : F.PedersenKey => F.pedersenScheme.encodeKey k)
-      F.pedersenScheme.encodeKey encBits := .of_eq fun _ => rfl
-  have hchoose : IsPPTOn E1 (Encryption.encChoiceOut encBits)
-      (fun p : (ℕ × F.Desc) × F.PedersenKey =>
-        adversary.choose p.1.1 (F.pedersenScheme.encodeKey p.2)) :=
-    hA.choose.preprocess
-      (parameter := fun p : (ℕ × F.Desc) × F.PedersenKey => p.1.1)
-      (auxiliary := fun p : (ℕ × F.Desc) × F.PedersenKey => F.pedersenScheme.encodeKey p.2)
-      (by fun_prop) (henc.comp (by fun_prop))
-  have hmsg : ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
-        if bit && F.validPedersenMessageBool q.1.2.desc q.2.1.1 &&
-            F.validPedersenMessageBool q.1.2.desc q.2.1.2 then q.2.1.2
-        else q.2.1.1)
-      E2 encBits := by
-    dsimp only [E2, E1, pedersenScheme]
-    fun_prop
-  have hcommit : IsPPTOn E2 (encProd encBits encBits)
-      (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
-        F.pedersenCommitProb q.1.1.1 q.1.2
-          (if bit && F.validPedersenMessageBool q.1.2.desc q.2.1.1 &&
-              F.validPedersenMessageBool q.1.2.desc q.2.1.2 then q.2.1.2
-          else q.2.1.1)) :=
-    F.isPPTOn_pedersenCommitProb.preprocess
-      (prepare := fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
-        (q.1.1.1, q.1.2,
-          if bit && F.validPedersenMessageBool q.1.2.desc q.2.1.1 &&
-              F.validPedersenMessageBool q.1.2.desc q.2.1.2 then q.2.1.2
-          else q.2.1.1))
-      ((by fun_prop : ComputableInPolyTime _ E2 encUnary).prod
-        ((by fun_prop : ComputableInPolyTime _ E2 F.pedersenScheme.encodeKey).prod hmsg))
-  have hguess : IsPPTOn E3 encBool
-      (fun r : (((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool)) ×
-          (List Bool × List Bool) =>
-        adversary.guess r.1.1.1.1 r.1.2.2 r.2.1) :=
-    hA.guess.preprocess
-      (prepare := fun r : (((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool)) ×
-          (List Bool × List Bool) =>
-        (r.1.1.1.1, r.1.2.2, r.2.1))
-      (by fun_prop)
-  unfold pedersenHidingProbExperiment
-  exact F.isPPTOn_pedersenKeyGenProb.bind_with
-    (hchoose.bind_with (hcommit.bind_with hguess))
+  have hkg := F.isPPTOn_pedersenKeyGenProb
+  have hcm := F.isPPTOn_pedersenCommitProb
+  realize_ppt [pedersenHidingProbExperiment, pedersenScheme]
 
 private theorem advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le
     (setup : ℕ → PMF F.Desc) (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) :
@@ -472,19 +383,10 @@ theorem advantage_pedersenHidingGame_pedersenKeyDistProb_le (setup : ℕ → PMF
     Game.advantage (F.pedersenScheme.hidingGame (F.pedersenKeyDistProb setup) adversary false n)
       (F.pedersenScheme.hidingGame (F.pedersenKeyDistProb setup) adversary true n) ≤
       1 / m + 2 / 2 ^ n := by
-  have hmid := F.advantage_pedersenHidingGame_le setup adversary n m hm0 hm
-  calc Game.advantage (F.pedersenScheme.hidingGame (F.pedersenKeyDistProb setup) adversary false n)
-        (F.pedersenScheme.hidingGame (F.pedersenKeyDistProb setup) adversary true n)
-      ≤ 1 / 2 ^ n +
-          Game.advantage (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary false n)
-            (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary true n) +
-          1 / 2 ^ n :=
-        Game.advantage_four_hop_le
-          (F.advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le setup adversary false n)
-          (F.advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le setup adversary true n)
-    _ ≤ 1 / 2 ^ n + 1 / m + 1 / 2 ^ n :=
-        add_le_add_left (add_le_add_right hmid _) _
-    _ = 1 / m + 2 / 2 ^ n := by ring
+  game_trans using [
+    F.advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le setup adversary false n,
+    F.advantage_pedersenHidingGame_le setup adversary n m hm0 hm,
+    F.advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le setup adversary true n]
 
 /-- Ideal-sampling step toward `negligible_advantage_pedersenHidingProbGame`, not the cited result:
 when every supported group at parameter `n` has order at least `m n > 0` and `1 / m n` is

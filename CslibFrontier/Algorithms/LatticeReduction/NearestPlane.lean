@@ -33,8 +33,9 @@ factor (with exponent `d - 1`). What is not provided is an executable reduction 
 The proof is not the inductive one of [Regev2004]. Write `T_j(z) = ⟪b*ⱼ, z⟫² / ‖b*ⱼ‖²`, so that
 `‖z‖² = ‖z - Pz‖² + ∑ⱼ T_j(z)` with `P z = ∑ⱼ (⟪b*ⱼ, z⟫ / ‖b*ⱼ‖²) b*ⱼ` the orthogonal projection
 onto the span of `b`. The residual `z - Pz` is unchanged by lattice translations, so it suffices to
-compare the sums. The projection is a private helper in this explicit Gram–Schmidt form (rather
-than Mathlib's `starProjection`) because the proof works coordinate by coordinate. If `k` is the
+compare the sums. The projection `InnerProductSpace.gramSchmidtProj` is used in this explicit
+Gram–Schmidt form (rather than Mathlib's `starProjection`) because the proof works coordinate by
+coordinate. If `k` is the
 largest index where the coefficients of `y` and `v` differ, then `T_j(x - y) = T_j(x - v)` for
 `j > k`, `T_k(x - v) ≥ ‖b*ₖ‖² / 4`, and `T_j(x - y) ≤ ‖b*ⱼ‖² / 4 ≤ αᵏ⁻ʲ ‖b*ₖ‖² / 4` for `j ≤ k`.
 
@@ -67,72 +68,6 @@ namespace Cslib.Algorithms.LatticeReduction
 open InnerProductSpace
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] {n : ℕ}
-
-/-- The component of `z` along the span of `b`, written in the Gram–Schmidt basis:
-`∑ⱼ (⟪b*ⱼ, z⟫ / ‖b*ⱼ‖²) b*ⱼ`. -/
-private noncomputable def gramSchmidtProj (b : Fin n → E) (z : E) : E :=
-  ∑ j, (inner ℝ (gramSchmidt ℝ b j) z / ‖gramSchmidt ℝ b j‖ ^ 2) • gramSchmidt ℝ b j
-
-private theorem inner_gramSchmidt_gramSchmidtProj (b : Fin n → E) (z : E) (i : Fin n) :
-    inner ℝ (gramSchmidt ℝ b i) (gramSchmidtProj b z) = inner ℝ (gramSchmidt ℝ b i) z := by
-  rw [gramSchmidtProj, inner_sum, Finset.sum_eq_single_of_mem i (Finset.mem_univ i)]
-  · rw [inner_smul_right, real_inner_self_eq_norm_sq]
-    rcases eq_or_ne (gramSchmidt ℝ b i) 0 with h | h
-    · simp [h]
-    · field_simp [norm_ne_zero_iff.2 h]
-  · intro j _ hji
-    rw [inner_smul_right, gramSchmidt_orthogonal ℝ b hji.symm, mul_zero]
-
-private theorem inner_gramSchmidtProj_gramSchmidt (b : Fin n → E) (z : E) (i : Fin n) :
-    inner ℝ (gramSchmidtProj b z) (gramSchmidt ℝ b i) = inner ℝ z (gramSchmidt ℝ b i) := by
-  rw [real_inner_comm, inner_gramSchmidt_gramSchmidtProj, real_inner_comm]
-
-/-- Pythagoras for the decomposition `z = (z - Pz) + Pz`:
-`‖z‖² = ‖z - Pz‖² + ∑ⱼ ⟪b*ⱼ, z⟫² / ‖b*ⱼ‖²`. -/
-private theorem norm_sq_eq_norm_sq_sub_add_sum (b : Fin n → E) (z : E) :
-    ‖z‖ ^ 2 = ‖z - gramSchmidtProj b z‖ ^ 2 +
-      ∑ j, inner ℝ (gramSchmidt ℝ b j) z ^ 2 / ‖gramSchmidt ℝ b j‖ ^ 2 := by
-  have hP : inner ℝ (z - gramSchmidtProj b z) (gramSchmidtProj b z) = 0 := by
-    conv_lhs => arg 3; rw [gramSchmidtProj]
-    rw [inner_sum]
-    refine Finset.sum_eq_zero fun j _ => ?_
-    rw [inner_smul_right, inner_sub_left, inner_gramSchmidtProj_gramSchmidt, sub_self, mul_zero]
-  have h := sub_add_cancel z (gramSchmidtProj b z) ▸
-    norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero _ _ hP
-  have hP2 : ‖gramSchmidtProj b z‖ * ‖gramSchmidtProj b z‖ =
-      ∑ j, inner ℝ (gramSchmidt ℝ b j) z ^ 2 / ‖gramSchmidt ℝ b j‖ ^ 2 := by
-    rw [← sq, ← real_inner_self_eq_norm_sq]
-    conv_lhs => arg 2; rw [gramSchmidtProj]
-    rw [sum_inner]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [real_inner_smul_left, inner_gramSchmidt_gramSchmidtProj]
-    ring
-  rw [sq, sq, h, hP2]
-
-/-- The projection fixes the integer span of `b`. -/
-private theorem gramSchmidtProj_eq_self {b : Fin n → E} {w : E}
-    (hw : w ∈ Submodule.span ℤ (Set.range b)) : gramSchmidtProj b w = w := by
-  obtain ⟨a, rfl⟩ := (Submodule.mem_span_range_iff_exists_fun ℝ).1
-    (span_gramSchmidt ℝ b ▸ Submodule.span_le_restrictScalars ℤ ℝ _ hw)
-  rw [gramSchmidtProj]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rcases eq_or_ne (gramSchmidt ℝ b j) 0 with h | h
-  · simp [h]
-  congr 1
-  rw [inner_sum, Finset.sum_eq_single_of_mem j (Finset.mem_univ j)]
-  · rw [inner_smul_right, real_inner_self_eq_norm_sq]
-    field_simp [norm_ne_zero_iff.2 h]
-  · intro i _ hij
-    rw [inner_smul_right, gramSchmidt_orthogonal ℝ b hij.symm, mul_zero]
-
-/-- Lattice translations do not change the residual `z - Pz`. -/
-private theorem sub_gramSchmidtProj_add {b : Fin n → E} (z : E) {w : E}
-    (hw : w ∈ Submodule.span ℤ (Set.range b)) :
-    z + w - gramSchmidtProj b (z + w) = z - gramSchmidtProj b z := by
-  have hadd : gramSchmidtProj b (z + w) = gramSchmidtProj b z + gramSchmidtProj b w := by
-    simp only [gramSchmidtProj, inner_add_right, add_div, add_smul, Finset.sum_add_distrib]
-  rw [hadd, gramSchmidtProj_eq_self hw]
-  abel
 
 /-- The output condition of Babai's nearest-plane algorithm ([Babai1986]; [Regev2004],
 Lecture 3, §1): `y` lies in the integer span of `b`, and every Gram–Schmidt coordinate of
@@ -169,11 +104,14 @@ theorem IsNearestPlane.norm_sq_le {δ : ℝ} {b : Fin (n + 1) → E} (hb : IsRed
   -- the residuals agree
   have hyv : y - v ∈ Submodule.span ℤ (Set.range b) := sub_mem hy.mem_span hv
   have hdd' : d' = d + (y - v) := by rw [hd, hd']; abel
-  have hres : d' - gramSchmidtProj b d' = d - gramSchmidtProj b d :=
-    hdd' ▸ sub_gramSchmidtProj_add d hyv
+  have hres : d' - gramSchmidtProj b d' = d - gramSchmidtProj b d := by
+    rw [hdd', gramSchmidtProj_add,
+      gramSchmidtProj_eq_self_of_mem_span (Submodule.span_le_restrictScalars ℤ ℝ _ hyv)]
+    abel
   -- it suffices to compare the sums
   suffices hsum : ∑ j, T d j ≤ S * ∑ j, T d' j by
-    rw [norm_sq_eq_norm_sq_sub_add_sum b d, norm_sq_eq_norm_sq_sub_add_sum b d', hres]
+    rw [norm_sq_eq_norm_sq_sub_add_norm_sq_gramSchmidtProj b d, norm_sq_gramSchmidtProj,
+      norm_sq_eq_norm_sq_sub_add_norm_sq_gramSchmidtProj b d', norm_sq_gramSchmidtProj, hres]
     nlinarith [sq_nonneg ‖d - gramSchmidtProj b d‖]
   obtain ⟨e, he⟩ := (Submodule.mem_span_range_iff_exists_fun ℤ).1 hyv
   rcases (Finset.univ.filter fun i => e i ≠ 0).eq_empty_or_nonempty with hz | hne

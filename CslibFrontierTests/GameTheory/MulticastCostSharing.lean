@@ -4,13 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
+import CslibFrontier.GameTheory.Cooperative.MulticastLowerBounds
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Multicast cost sharing: concrete witnesses, boundary cases, and mechanism separations
@@ -39,6 +40,8 @@ Checked examples and non-vacuity witnesses for
    - Injectivity of `pathBottomShare 3`, bottom-service characterization, and concrete `(4 : ℕ∞)`
      communication complexity lower bound.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GameTheory.MulticastCostSharing
 
@@ -459,6 +462,25 @@ example :
   · rw [mem_pathMulticast_shMechanism_serviced_iff]
   · have h := le_ecomplexityFun_pathMulticast_shServiced (k := 3) (by omega)
     norm_num at h
-    exact h
+    simpa only [MulticastInstance.shMechanism_serviced] using h
+
+/-- Concrete disjoint vs. intersecting separation on `disjointnessMulticast 3 3`. -/
+example :
+    let x₀ : Cslib.BitString 3 := ![true, false, false]
+    let y₀ : Cslib.BitString 3 := ![false, true, false]
+    let x₁ : Cslib.BitString 3 := ![false, true, false]
+    let y₁ : Cslib.BitString 3 := ![false, true, false]
+    (disjointnessMulticast 3 3).shMechanism.serviced (disjointnessBidProfile 3 x₀ y₀) = ∅ ∧
+    disjointnessShBit 3 3 (by decide) x₀ y₀ = false ∧
+    Sum.inr (⟨0, by decide⟩, false) ∈
+      (disjointnessMulticast 3 3).shMechanism.serviced (disjointnessBidProfile 3 x₁ y₁) ∧
+    disjointnessShBit 3 3 (by decide) x₁ y₁ = true := by
+  intro x₀ y₀ x₁ y₁
+  have hdisj0 : Cslib.Communication.disjointness x₀ y₀ = true := by decide
+  have hdisj1 : Cslib.Communication.disjointness x₁ y₁ = false := by decide
+  refine ⟨(disjointnessMulticast_shMechanism_serviced_eq_empty_iff (by decide) x₀ y₀).mpr hdisj0,
+    ?_, (mem_disjointnessMulticast_shMechanism_serviced_iff (by decide) x₁ y₁).mpr hdisj1, ?_⟩
+  · rw [disjointnessShBit_eq_not_disjointness, hdisj0]; rfl
+  · rw [disjointnessShBit_eq_not_disjointness, hdisj1]; rfl
 
 end CslibFrontierTests.GameTheory.MulticastCostSharing

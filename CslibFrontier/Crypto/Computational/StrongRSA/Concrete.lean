@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.StrongRSA
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Concrete guessing lower bounds for strong RSA
@@ -90,12 +92,11 @@ theorem succProbability_strongRSAGame_trivialOne_ge_of_base_one (setup : ℕ →
       simp [isStrongRSASolution, powMod, h0, hb1]
     · rw [isStrongRSASolution_eq_true_iff hN0, one_pow]
       exact ⟨hp₀, by decide⟩
-  have hle : setup n p₀ ≤ strongRSAGame setup strongRSATrivialOneAdversary n true := by
-    simp only [strongRSAGame, Game.withSetup, strongRSATrivialOneAdversary, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply, PMF.pure_apply]
-    refine le_trans ?_ (le_tsum _ p₀)
-    simp [hsol]
-  exact ENNReal.toNNReal_mono (_root_.PMF.apply_ne_top _ _) hle
+  refine Game.le_succProbability_iff_le_apply_true.mpr ?_
+  simp only [strongRSAGame, Game.withSetup, strongRSATrivialOneAdversary, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply, PMF.pure_apply,
+    ENNReal.coe_toNNReal (_root_.PMF.apply_ne_top _ _)]
+  exact le_trans (by simp [hsol]) (le_tsum _ p₀)
 
 private theorem strongRSAGame_rsaGUOSetup_trivialOne_apply_true (gen : RSAGen) (n : ℕ) :
     strongRSAGame (rsaGUOSetup gen) strongRSATrivialOneAdversary n true =
@@ -124,20 +125,13 @@ theorem succProbability_strongRSAGame_trivialOne_ge (gen : RSAGen) (n M : ℕ)
     (M : ℝ≥0)⁻¹ ≤
       Game.succProbability
         (strongRSAGame (rsaGUOSetup gen) strongRSATrivialOneAdversary n) := by
-  have hsum : (M : ℝ≥0∞)⁻¹ ≤
-      strongRSAGame (rsaGUOSetup gen) strongRSATrivialOneAdversary n true := by
-    rw [strongRSAGame_rsaGUOSetup_trivialOne_apply_true]
-    calc (M : ℝ≥0∞)⁻¹
-      _ = (∑' desc : RSADesc, gen n desc) * (M : ℝ≥0∞)⁻¹ := by rw [(gen n).tsum_coe, one_mul]
-      _ = ∑' desc : RSADesc, gen n desc * (M : ℝ≥0∞)⁻¹ := ENNReal.tsum_mul_right.symm
-      _ ≤ ∑' desc : RSADesc, gen n desc * (desc.modulus.totient : ℝ≥0∞)⁻¹ := by
-          refine tsum_le_tsum fun desc => ?_
-          by_cases hdesc : desc ∈ (gen n).support
-          · exact mul_le_mul_of_nonneg_left
-              (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hle desc hdesc))) zero_le
-          · simp [(_root_.PMF.apply_eq_zero_iff _ _).mpr hdesc]
-  simpa [Game.succProbability, ENNReal.toNNReal_inv] using
-    ENNReal.toNNReal_mono (_root_.PMF.apply_ne_top _ _) hsum
+  rcases eq_or_ne M 0 with rfl | hM
+  · simp
+  refine Game.le_succProbability_iff_le_apply_true.mpr ?_
+  rw [strongRSAGame_rsaGUOSetup_trivialOne_apply_true,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr hM), ENNReal.coe_natCast]
+  exact Probability.PMF.le_tsum_mul_of_support (gen n) fun desc hdesc =>
+    ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hle desc hdesc))
 
 end TrivialGuessSharpness
 

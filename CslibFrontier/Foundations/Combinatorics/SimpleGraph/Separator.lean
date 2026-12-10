@@ -12,6 +12,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Paths
 public import Mathlib.Combinatorics.SimpleGraph.Walk.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
 import Mathlib.Combinatorics.SimpleGraph.Walk.Operations
 
@@ -120,18 +121,6 @@ theorem isSeparator_iff_forall_notMem_reachAvoiding :
   · by_contra! hp
     exact h b hb ⟨a, ha, p, hp⟩
 
-/-- A labelling `f` that is constant along walks avoiding `Y` takes the same value at both
-endpoints. -/
-private theorem apply_eq_of_forall_adj {f : V → Bool}
-    (hf : ∀ ⦃u v⦄, G.Adj u v → u ∉ Y → v ∉ Y → f u = f v) {a b : V} (p : G.Walk a b)
-    (hp : ∀ x ∈ p.support, x ∉ Y) : f a = f b := by
-  induction p with
-  | nil => rfl
-  | cons h q ih =>
-    rw [Walk.support_cons] at hp
-    exact (hf h (hp _ List.mem_cons_self) (hp _ (List.mem_cons_of_mem _ q.start_mem_support))).trans
-      (ih fun x hx => hp x (List.mem_cons_of_mem _ hx))
-
 /-- **Labelling certificate.** If `f` is constant along edges outside `Y`, true on `A \ Y` and
 false on `B \ Y`, then `Y` separates `A` from `B`. -/
 theorem isSeparator_of_forall_adj (f : V → Bool)
@@ -140,7 +129,9 @@ theorem isSeparator_of_forall_adj (f : V → Bool)
     G.IsSeparator A B Y := by
   intro a ha b hb p
   by_contra! hp
-  have hab := apply_eq_of_forall_adj hf p hp
+  have hab : f a = f b :=
+    (p.induce Yᶜ hp).reachable.apply_eq_of_adj (f := fun x => f x.val)
+      fun x y (hxy : G.Adj x.val y.val) => hf hxy x.property y.property
   rw [hA a ha (hp a p.start_mem_support), hB b hb (hp b p.end_mem_support)] at hab
   exact Bool.noConfusion hab
 

@@ -1,0 +1,203 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Phillipp Schoppmann
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Protocols.MPC.BarIlanBeaver
+import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring
+import CslibFrontier.Crypto.Protocols.MPC.DaBit
+import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
+import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC
+import Mathlib.Algebra.Field.ZMod
+
+/-!
+# Tests for arithmetic MPC primitives: squaring, DN07, 3PC, daBits/edaBits, and Bar-Ilan–Beaver
+
+Concrete evaluations and negative/boundary witnesses for:
+1. Beaver squaring, SPDZ `AuthSquare` sacrifice, odd-prime `randBitOfSquare` fibers, and negative
+   boundaries at `q = 2` (characteristic 2 collapse) and `r = 0`.
+2. Damgård–Nielsen corrupted mismatched double-sharing witness (`3 ≠ 6` in `ZMod 7`).
+3. Replicated 3PC share reconstruction and multiplication over `ZMod 7` and zero-divisor `ZMod 8`.
+4. `DaBit`/`EdaBit` positive/negative support witnesses and `a2bMasked` prime-wrap vs ring-wrap.
+5. Bar-Ilan–Beaver inversion and division over `ZMod 7`: zero-sum input boundary on `invProtocol`
+   and zero-denominator and empty-party (`m = 0`) boundaries on `divProtocol`.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.Crypto.MPCArithmetic
+
+open Cslib Cslib.BitString Cslib.Probability Cslib.ProbComp
+open Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.BeaverSquaring
+open Cslib.Crypto.Protocols.MPC.DamgardNielsen Cslib.Crypto.Protocols.MPC.Replicated3PC
+open Cslib.Crypto.Protocols.MPC.SPDZ
+open Cslib.Crypto.Protocols.SecretSharing Cslib.Crypto.Protocols.SecretSharing.Shamir
+
+private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-! ### 1. Beaver squaring, `AuthSquare`, and `randBitOfSquare` negative boundaries -/
+
+private def sampleSqPair7 : Fin 3 → SquareShare (ZMod 7) := ![⟨2, 1⟩, ⟨1, 3⟩, ⟨3, 4⟩]
+private def sampleInput7 : Fin 3 → ZMod 7 := ![4, 5, 2]
+
+example :
+    (let d := ∑ j : Fin 3, localMaskedSquareOpening (sampleInput7 j) (sampleSqPair7 j)
+     (∑ i : Fin 3, beaverSquareShare i d (sampleSqPair7 i)) =
+       (∑ i : Fin 3, sampleInput7 i) * (∑ i : Fin 3, sampleInput7 i)) ∧
+    canonicalSqrt 7 (2 : ZMod 7) = 3 ∧ canonicalSqrt 7 (2 : ZMod 7) ^ 2 = 2 := by decide
+
+-- Fiber values at `r = 3, 4` and negative boundaries at `q = 2` and `r = 0`.
+example :
+    let c := canonicalSqrt 7 (2 : ZMod 7)
+    randBitOfSquare 7 c 3 = 1 ∧ randBitOfSquare 7 c 4 = 0 ∧
+      (∀ c r : ZMod 2, randBitOfSquare 2 c r = 0) ∧
+      randBitOfSquare 7 (canonicalSqrt 7 0) 0 = (4 : ZMod 7) ∧
+      randBitOfSquare 7 (canonicalSqrt 7 0) 0 ≠ 0 ∧
+      randBitOfSquare 7 (canonicalSqrt 7 0) 0 ≠ 1 := by
+  have hc : canonicalSqrt 7 (2 : ZMod 7) = 3 := by decide
+  have hc0 : canonicalSqrt 7 (0 : ZMod 7) = 0 := by decide
+  have h3inv : (3 : ZMod 7)⁻¹ = 5 := by
+    rw [← mul_one (3 : ZMod 7)⁻¹, ← (by decide : (3 : ZMod 7) * 5 = 1), ← mul_assoc,
+      inv_mul_cancel₀ (by decide), one_mul]
+  have h2inv : (2 : ZMod 7)⁻¹ = 4 := by
+    rw [← mul_one (2 : ZMod 7)⁻¹, ← (by decide : (2 : ZMod 7) * 4 = 1), ← mul_assoc,
+      inv_mul_cancel₀ (by decide), one_mul]
+  refine ⟨by simp only [randBitOfSquare, hc, h3inv, h2inv]; decide,
+    by simp only [randBitOfSquare, hc, h3inv, h2inv]; decide,
+    fun c r => by simp only [randBitOfSquare, show (2 : ZMod 2) = 0 by decide, inv_zero, mul_zero],
+    by simp only [randBitOfSquare, hc0, inv_zero, mul_zero, zero_add, one_mul, h2inv],
+    by simp only [randBitOfSquare, hc0, inv_zero, mul_zero, zero_add, one_mul, h2inv]; decide,
+    by simp only [randBitOfSquare, hc0, inv_zero, mul_zero, zero_add, one_mul, h2inv]; decide⟩
+
+/-! ### 2. Damgård–Nielsen corrupted mismatched double-sharing witness (`3 ≠ 6` in `ZMod 7`) -/
+
+private def params3 : Params (ZMod 7) (Fin 3) where
+  threshold := 1
+  threshold_lt_card := by decide
+  point i := (i.val + 1 : ZMod 7)
+  point_injective := by decide
+  point_nonzero := by decide
+
+example :
+    let h2t : 2 * params3.threshold < Fintype.card (Fin 3) := by decide
+    let rT : Randomness params3 := ![3]
+    let r2T : Randomness (doubleParams params3 h2t) := ![2, 4]
+    let rA : Randomness params3 := ![2]
+    let rB : Randomness params3 := ![6]
+    let badDS (i : Fin 3) : DoubleShare (ZMod 7) :=
+      ⟨Shamir.share params3 rT 5 i, Shamir.share (doubleParams params3 h2t) r2T 1 i⟩
+    let xy (i : Fin 3) : ZMod 7 × ZMod 7 :=
+      (Shamir.share params3 rA 4 i, Shamir.share params3 rB 5 i)
+    let msgs : Fin 3 → ZMod 7 := fun j => dn07MulStep (xy j) (badDS j).deg2T
+    let out : Fin 3 → ZMod 7 := fun i => dn07MulFinish params3 msgs (badDS i).degT
+    Shamir.Polynomial.reconstruct params3.point out = (3 : ZMod 7) ∧
+      Shamir.Polynomial.reconstruct params3.point out ≠ (4 * 5 : ZMod 7) := by
+  intro h2t rT r2T rA rB badDS xy msgs out
+  have hmul : ∀ j : Fin 3, (xy j).fst * (xy j).snd =
+      Shamir.share (doubleParams params3 h2t) (Shamir.mulTailCoeffs 4 rA 5 rB) (4 * 5 : ZMod 7) j :=
+    fun j => (Shamir.eval_sharingPolynomial_mul params3 rA rB 4 5 j).symm
+  have hmsgs : msgs = fun j =>
+      Shamir.share (doubleParams params3 h2t) (Shamir.mulTailCoeffs 4 rA 5 rB - r2T)
+        ((4 * 5 : ZMod 7) - 1) j := by
+    ext j; simp only [msgs, dn07MulStep, badDS, hmul j]
+    exact (Shamir.share_sub (doubleParams params3 h2t) _ r2T (4 * 5 : ZMod 7) 1 j).symm
+  have hrec : Shamir.Polynomial.reconstruct params3.point msgs = (4 * 5 : ZMod 7) - 1 := by
+    rw [hmsgs]; exact Shamir.Polynomial.reconstruct_share_eq_secret (doubleParams params3 h2t) _ _
+  have hout : out = fun i => Shamir.share params3 rT (((4 * 5 : ZMod 7) - 1) + 5) i := by
+    ext i; dsimp only [out, dn07MulFinish, badDS]
+    rw [hrec, add_comm, ← Shamir.share_add_const, add_comm 5]
+  rw [hout, Shamir.Polynomial.reconstruct_share_eq_secret]
+  constructor <;> decide
+
+/-! ### 3. Replicated 3PC over `ZMod 7` and zero-divisor `ZMod 8` -/
+
+example :
+    let a8 : RSS3Share (ZMod 8) := ![5, 6, 3]
+    let b8 : RSS3Share (ZMod 8) := ![3, 7, 2]
+    let c8 : RSS3Share (ZMod 8) := ![5, 1, 1]
+    let z8 : Fin 3 → ZMod 8 := ![3, 7, 6]
+    reconstruct a8 = (6 : ZMod 8) ∧ reconstruct (a8 + b8) = (2 : ZMod 8) ∧
+      reconstruct ((3 : ZMod 8) • a8) = (2 : ZMod 8) ∧
+      reconstructTwo 1 2 (partyHold a8 1) (partyHold a8 2) = (6 : ZMod 8) ∧
+      reconstruct (rss3MulLocal (![3, 5, 4] : RSS3Share (ZMod 7)) ![2, 6, 3] ![4, 1, 2]) =
+        (6 : ZMod 7) ∧
+      reconstruct (rss3MulLocal a8 b8 z8) = (0 : ZMod 8) ∧
+      reconstruct (rss3MulLocal a8 c8 z8) = (2 : ZMod 8) := by decide
+
+/-! ### 4. `DaBit` / `EdaBit` support exclusion and `a2bMasked` prime-wrap vs ring-wrap -/
+
+private def d17 : DaBit 17 3 := ⟨![5, 6, 7], ![1, 1, 1]⟩
+private def badDaBit : DaBit 17 3 := ⟨![0, 0, 0], ![1, 0, 0]⟩
+private def r4Bits : BitString 4 := ![true, false, true, false]
+private def e17 : EdaBit 17 4 3 :=
+  ⟨![10, 12, 0], fun j => if r4Bits j then ![1, 0, 0] else ![0, 0, 0]⟩
+private def badEdaBit : EdaBit 17 4 3 :=
+  ⟨![6, 0, 0], fun j => if r4Bits j then ![1, 0, 0] else ![0, 0, 0]⟩
+
+example :
+    d17 ∈ (ProbComp.eval (sampleDaBit 17 3)).support ∧
+    badDaBit ∉ (ProbComp.eval (sampleDaBit 17 3)).support ∧
+    (∑ i : Fin 3, b2aLocalShare (xor false true) i (d17.arithShares i) = (0 : ZMod 17)) ∧
+    e17.Consistent ∧
+    badEdaBit ∉ (ProbComp.eval (sampleEdaBit 17 4 3)).support ∧
+    a2bMasked ((9 : ZMod 17) + bitsToZMod 17 r4Bits) r4Bits = (equivFin 4).symm 9 ∧
+    a2bMasked ((14 : ZMod 17) + bitsToZMod 17 r4Bits) r4Bits ≠ (equivFin 4).symm 14 ∧
+    a2bMasked ((14 : ZMod 16) + bitsToZMod 16 r4Bits) r4Bits = (equivFin 4).symm 14 := by
+  have hebits : e17.bits = r4Bits := by
+    ext j; simp only [EdaBit.bits, e17, r4Bits, Fin.sum_univ_three]; fin_cases j <;> decide
+  refine ⟨?_, ?_, by simp only [b2aLocalShare, d17, Fin.sum_univ_three]; decide, ?_, ?_,
+    by decide, by decide, by decide⟩
+  · rw [mem_support_sampleDaBit_iff]
+    exact ⟨true, by simp only [DaBit.arithSecret, d17, Fin.sum_univ_three]; decide,
+      by simp only [DaBit.boolSecret, d17, Fin.sum_univ_three]; decide⟩
+  · rw [mem_support_sampleDaBit_iff, DaBit.consistent_iff]
+    have hbit : badDaBit.bit = true := by
+      simp only [DaBit.bit, DaBit.boolSecret, badDaBit, Fin.sum_univ_three]; decide
+    have ha : badDaBit.arithSecret = 0 := by
+      simp only [DaBit.arithSecret, badDaBit, Fin.sum_univ_three]; decide
+    rw [hbit, ha]; decide
+  · rw [EdaBit.Consistent, bitsToZMod_eq_sum, hebits]
+    simp only [EdaBit.arithSecret, e17, r4Bits, Fin.sum_univ_three, Fin.sum_univ_four]; decide
+  · refine mt consistent_of_mem_support_sampleEdaBit ?_
+    have hbits : badEdaBit.bits = r4Bits := hebits
+    rw [EdaBit.Consistent, bitsToZMod_eq_sum, hbits]
+    simp only [EdaBit.arithSecret, badEdaBit, r4Bits, Fin.sum_univ_three, Fin.sum_univ_four]; decide
+
+/-! ### 5. Bar-Ilan–Beaver zero-sum, zero-denominator, and empty-party boundaries -/
+
+section BarIlanBeaver
+
+open Cslib.Crypto.Protocols.MPC.BarIlanBeaver
+
+/-- Zero-sum boundary on `invProtocol`: there exists a supported execution on zero inputs, and
+every supported execution outputs shares summing to `0 = (0 : ZMod 7)⁻¹`. -/
+example :
+    ∃ res ∈ ((invProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3) (fun _ => 0)).support,
+      (∑ i : Fin 3, res.snd i) = 0 := by
+  obtain ⟨res, hres⟩ :=
+    PMF.support_nonempty ((invProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3) (fun _ => 0))
+  exact ⟨res, hres, by simpa using sum_output_invProtocol (fun _ : Fin 3 => (0 : ZMod 7)) hres⟩
+
+/-- Zero-denominator and empty-party (`m = 0`) boundary on `divProtocol`: supported executions
+exist and sum to `0`. -/
+example :
+    (∃ res ∈ ((divProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3)
+        (fun _ => (1, 0))).support, (∑ i : Fin 3, res.snd i) = 0) ∧
+    (∃ res ∈ ((divProtocol (ZMod 7) 0).evalWith (invWorld (ZMod 7) 0) Fin.elim0).support,
+      (∑ i : Fin 0, res.snd i) = 0) := by
+  refine ⟨?_, ?_⟩
+  · obtain ⟨res, hres⟩ :=
+      PMF.support_nonempty ((divProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3)
+        (fun _ => (1, 0)))
+    exact ⟨res, hres, by simpa using sum_output_divProtocol (fun _ : Fin 3 => (1, 0)) hres⟩
+  · obtain ⟨res, hres⟩ :=
+      PMF.support_nonempty ((divProtocol (ZMod 7) 0).evalWith (invWorld (ZMod 7) 0) Fin.elim0)
+    exact ⟨res, hres, by simp⟩
+
+end BarIlanBeaver
+
+end CslibFrontierTests.Crypto.MPCArithmetic

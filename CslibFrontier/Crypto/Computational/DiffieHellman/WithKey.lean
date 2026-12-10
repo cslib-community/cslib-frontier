@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Group parameters with an attached public key
@@ -78,18 +76,10 @@ abbrev withKey : PrimeOrderGroupFamily where
   add_encode p := F.add_encode p.1
   smul := fun ((d, _), ax) => F.smul (d, ax)
   smul_encode p := F.smul_encode p.1
-  computableInPolyTime_order :=
-    F.computableInPolyTime_order.comp (ComputableInPolyTime.fst F.encDesc encBits)
-  computableInPolyTime_generator :=
-    F.computableInPolyTime_generator.comp (ComputableInPolyTime.fst F.encDesc encBits)
-  computableInPolyTime_add := by
-    have hp := ComputableInPolyTime.id'
-      (encIn := encProd (encProd F.encDesc encBits) (encProd encBits encBits))
-    exact F.computableInPolyTime_add.comp (hp.fst'.fst'.prod hp.snd')
-  computableInPolyTime_smul := by
-    have hp := ComputableInPolyTime.id'
-      (encIn := encProd (encProd F.encDesc encBits) (encProd encNat encBits))
-    exact F.computableInPolyTime_smul.comp (hp.fst'.fst'.prod hp.snd')
+  computableInPolyTime_order := F.computableInPolyTime_order.comp (by realize_ppt)
+  computableInPolyTime_generator := F.computableInPolyTime_generator.comp (by realize_ppt)
+  computableInPolyTime_add := F.computableInPolyTime_add.comp (by realize_ppt)
+  computableInPolyTime_smul := F.computableInPolyTime_smul.comp (by realize_ppt)
 
 /-- Draw group parameters `d ← setup n`, then an independent uniform `keyLen n`-bit key `k`, and
 return `(d, k)`. -/
@@ -109,8 +99,8 @@ theorem mem_support_withKeySetup {setup : ℕ → PMF F.Desc} {keyLen : ℕ → 
 
 /-- **DDH reduction that samples the key**: given a DDH distinguisher for `F.withKey`, draw a
 uniform `keyLen n`-bit key `k` and run it on the group parameters `(d, k)`. -/
-noncomputable def ddhSampleKey (keyLen : ℕ → ℕ) (distinguisher : F.withKey.DDHDistinguisher) :
-    F.DDHDistinguisher :=
+@[expose] noncomputable def ddhSampleKey (keyLen : ℕ → ℕ)
+    (distinguisher : F.withKey.DDHDistinguisher) : F.DDHDistinguisher :=
   fun n d u v w => do
     let k ← BitString.sampleList (keyLen n)
     distinguisher n (d, k) u v w

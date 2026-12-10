@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -44,7 +45,8 @@ A machine configuration `RData r` holds `r` registers (`regs : Fin r → ℕ`), 
   relation and bounds-checked data instruction evaluation.
 * `Cslib.WordRAM.Resizable.RInstr`, `Cslib.WordRAM.Resizable.RProgram`,
   `Cslib.WordRAM.Resizable.RState`, `Cslib.WordRAM.Resizable.RCfg`,
-  `Cslib.WordRAM.Resizable.RCode`: flat and structured Resizable Word RAM programs and states.
+  `Cslib.WordRAM.Resizable.RCode`, `Cslib.WordRAM.Resizable.RCode.IsRandFree`: flat and structured
+  Resizable Word RAM programs, states, and syntactic `rand`-freedom predicate.
 * `Cslib.WordRAM.Resizable.RDemonicExec`: big-step demonic execution tracking steps `T` and peak
   hardware word frontier `L_peak`.
 * `Cslib.WordRAM.Resizable.growDirtyCode`, `Cslib.WordRAM.Resizable.growZeroCode`,
@@ -55,6 +57,8 @@ A machine configuration `RData r` holds `r` registers (`regs : Fin r → ℕ`), 
 
 * `Cslib.WordRAM.Resizable.clear_demonicGrow_eq`: clearing `[frontier, frontier + k)` after
   `DemonicGrow` recovers canonical zero-extended memory.
+* `Cslib.WordRAM.Resizable.evalResizable_eq_some`: extracting `Op.BoundedAccess`, `Op.eval`,
+  and unchanged frontier from a successful `evalResizable` step.
 * `Cslib.WordRAM.Resizable.RDemonicExec.of_execBounded`,
   `Cslib.WordRAM.Resizable.RDemonicExec.of_realizesBounded`,
   `Cslib.WordRAM.Resizable.RDemonicExec.mapSimulates`: lifting `ExecBounded`/`RealizesBounded`
@@ -253,6 +257,34 @@ theorem evalResizable_of_boundedAccess {w L : ℕ} {o : Op B r} {x : RData r} {y
     have hlt : x.regs _ < x.frontier := lt_of_lt_of_le hb hL
     simp [evalResizable, hlt, RData.set, Data.set, RData.write, Data.write]
 
+/-- Any successful `evalResizable` step yields fixed-memory `Op.BoundedAccess` below `x.frontier`,
+matching `Op.eval` on `x.toData`, and unchanged `frontier`. -/
+theorem evalResizable_eq_some {w : ℕ} {o : Op B r} {x y : RData r}
+    (he : evalResizable w o x = some y) :
+    o.BoundedAccess x.frontier x.toData ∧ o.eval w x.toData = some y.toData ∧
+      y.frontier = x.frontier := by
+  cases o with
+  | const d v =>
+    simp only [evalResizable, RData.put] at he
+    split_ifs at he with hv
+    obtain rfl := Option.some.inj he
+    exact ⟨trivial, by simp [Op.eval, Data.put, hv, RData.toData, RData.set, Data.set], rfl⟩
+  | copy d s =>
+    cases he
+    exact ⟨trivial, rfl, rfl⟩
+  | alu f d args =>
+    rcases Option.bind_eq_some_iff.mp he with ⟨v, hv, hp⟩
+    simp only [RData.put] at hp
+    split_ifs at hp with hfit
+    obtain rfl := Option.some.inj hp
+    exact ⟨trivial,
+      by simp [Op.eval, bind, hv, Data.put, hfit, RData.toData, RData.set, Data.set], rfl⟩
+  | load d a | store a s =>
+    simp only [evalResizable] at he
+    split_ifs at he with ha
+    obtain rfl := Option.some.inj he
+    exact ⟨ha, by simp [Op.eval, RData.toData, RData.set, RData.write, Data.set, Data.write], rfl⟩
+
 /-- `evalResizable` preserves `RData.Bounded w`. -/
 theorem RData.Bounded.evalResizable {w : ℕ} {o : Op B r} {x y : RData r}
     (hx : x.Bounded w) (he : Resizable.evalResizable w o x = some y) : y.Bounded w := by
@@ -415,6 +447,23 @@ def ReadsWidth : RCode B r → Prop
 
 @[simp] theorem readsWidth_ofCode (c : Code B r) : (ofCode c).ReadsWidth ↔ c.ReadsWidth := by
   induction c <;> simp_all [ofCode, ReadsWidth, Code.ReadsWidth]
+
+/-- Whether a structured `RCode` contains no `rand` instruction. -/
+def IsRandFree : RCode B r → Prop
+  | .rand _ _ => False
+  | .seq c₁ c₂ | .branch _ c₁ c₂ => c₁.IsRandFree ∧ c₂.IsRandFree
+  | .loop _ body | .loopUntil _ body => body.IsRandFree
+  | .skip | .op _ | .grow _ | .shrink => True
+
+/-- Decidability of `RCode.IsRandFree`. -/
+instance (c : RCode B r) : Decidable c.IsRandFree :=
+  go c
+where
+  go : (x : RCode B r) → Decidable x.IsRandFree
+    | .rand _ _ => isFalse id
+    | .seq c₁ c₂ | .branch _ c₁ c₂ => @instDecidableAnd _ _ (go c₁) (go c₂)
+    | .loop _ body | .loopUntil _ body => go body
+    | .skip | .op _ | .grow _ | .shrink => isTrue trivial
 
 /-- Map a basis simulation across `RCode B r`. -/
 def mapSimulates (φ : B.Simulates B') : RCode B r → RCode B' r
@@ -821,13 +870,6 @@ private def growLoopRegs (regs : Fin r → ℕ) (result cur idx zero one : Fin r
   let base := Function.update (Function.update (Function.update regs zero 0) one 1) result f
   Function.update (if i = 0 then base else Function.update base cur (f + i)) idx (i + 1)
 
-private theorem growLoopRegs_ne {regs : Fin r → ℕ} {j : Fin r} {f i : ℕ}
-    (hi : j ≠ idx) (hc : j ≠ cur) :
-    growLoopRegs regs result cur idx zero one f i j =
-      Function.update (Function.update (Function.update regs zero 0) one 1) result f j := by
-  dsimp only [growLoopRegs]; rw [Function.update_of_ne hi]
-  split_ifs <;> simp [Function.update_of_ne hc]
-
 private theorem growLoop_exec {w L_peak T : ℕ} {body : RCode .exact r} {regs : Fin r → ℕ} {f : ℕ}
     (Q : ℕ → (ℕ → ℕ) → Prop) (hpos : 0 < regs count) (hL : f + regs count ≤ L_peak)
     (hcd : count ≠ result ∧ count ≠ cur ∧ count ≠ idx ∧ count ≠ zero ∧ count ≠ one) {m₀ : ℕ → ℕ}
@@ -841,8 +883,7 @@ private theorem growLoop_exec {w L_peak T : ℕ} {body : RCode .exact r} {regs :
         z.frontier = f + regs count ∧ Q (regs count - 1) z.mem := by
   have hcnt (i : ℕ) : growLoopRegs regs result cur idx zero one f i count = regs count := by
     obtain ⟨hcr, hcc, hci, hcz, hco⟩ := hcd
-    rw [growLoopRegs_ne hci hcc, Function.update_of_ne hcr, Function.update_of_ne hco,
-      Function.update_of_ne hcz]
+    update_simp [growLoopRegs]
   have hidx_val (i : ℕ) : growLoopRegs regs result cur idx zero one f i idx = i + 1 :=
     Function.update_self ..
   refine (RDemonicExec.loop_rel
@@ -863,9 +904,8 @@ private theorem growLoop_inc {w L_peak f i : ℕ} {regs : Fin r → ℕ} {m : �
       ⟨Function.update (growLoopRegs regs result cur idx zero one f i) cur (f + (i + 1)),
         m, f + (i + 1) + 1⟩ 1 P :=
   (RDemonicExec.exactBin hfr (by
-    dsimp only; rw [BinOp.evalExact, Function.update_of_ne hci.symm, Function.update_of_ne hco.symm,
-      growLoopRegs_ne hio.symm hco.symm, Function.update_of_ne hro.symm, Function.update_self]
-    simp [growLoopRegs]) hfit).mono le_rfl fun _ hz => by
+    dsimp only [BinOp.evalExact]
+    update_simp [growLoopRegs]) hfit).mono le_rfl fun _ hz => by
       subst hz
       have hregs : Function.update (Function.update
           (growLoopRegs regs result cur idx zero one f i) cur (f + (i + 1))) idx (i + 1 + 1) =
@@ -938,10 +978,8 @@ theorem growDirtyCode_exec {w L_peak : ℕ} {count result cur idx zero one : Fin
     have hg' : DemonicGrow w f k x.mem y.mem := Nat.sub_add_cancel hpos ▸ hg
     have hg₀ := ((hx.set (i := zero) (fits_zero w)).set (i := one) h1).grow (dst := result) hw hg'
     have hfk' : Fits w (k - 1 + 1) := Nat.sub_add_cancel hpos ▸ hfk
-    refine ⟨?_, hg', hfr, by simp [hr, growLoopRegs_ne hri hrc, hk0, f],
-      fun j hjr hjc hji hjz hjo => by
-        rw [hr, growLoopRegs_ne hji hjc, Function.update_of_ne hjr, Function.update_of_ne hjo,
-          Function.update_of_ne hjz]⟩
+    refine ⟨?_, hg', hfr, by update_simp [hr, growLoopRegs],
+      fun j hjr hjc hji hjz hjo => by update_simp [hr, growLoopRegs]⟩
     cases y
     subst hr hfr
     dsimp only [growLoopRegs]
@@ -1015,8 +1053,7 @@ theorem growZeroCode_exec {w L_peak : ℕ} {count result cur idx zero one : Fin 
         subst hm; change i < k - 1 at hi
         exact seq_grow_store_zero (T := 1)
           (fun a ha => hx.zero_above (Nat.le_of_add_right_le ha)) hcz'.symm
-          (by dsimp only; rw [growLoopRegs_ne hiz.symm hcz'.symm, Function.update_of_ne hrz.symm,
-            Function.update_of_ne hzo, Function.update_self])
+          (by update_simp [growLoopRegs])
           ((Nat.add_le_add_left (by omega : i + 1 + 1 ≤ k) f).trans hL_peak)
           (hw.of_le (Nat.add_le_add_left (by omega : i + 1 + 1 ≤ k) f))
           (growLoop_inc hci' hco' hio hro (by omega) (hfk.of_le (by omega)) ⟨rfl, rfl, rfl⟩)

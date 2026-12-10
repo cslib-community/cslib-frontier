@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
 
@@ -226,10 +227,7 @@ theorem l2Norm_add_le {N : ℕ} (x y : Fin N → ℝ) :
   have hsq : l2Norm (x + y) ^ 2 ≤ (l2Norm x + l2Norm y) ^ 2 := by
     rw [l2Norm_sq]
     have hexp : l2NormSq (x + y) = l2NormSq x + l2NormSq y + 2 * ∑ i : Fin N, x i * y i := by
-      simp only [l2NormSq, Pi.add_apply]
-      have : ∀ i : Fin N, (x i + y i) ^ 2 = x i ^ 2 + y i ^ 2 + 2 * (x i * y i) := fun i => by
-        ring
-      simp_rw [this, Finset.sum_add_distrib, ← Finset.mul_sum]
+      sum_ring [l2NormSq, Pi.add_apply]
     rw [hexp]
     nlinarith [l2Norm_sq x, l2Norm_sq y]
   nlinarith [l2Norm_nonneg (x + y), l2Norm_nonneg x, l2Norm_nonneg y]
@@ -1072,18 +1070,7 @@ theorem mutualCoherence_le_one {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) :
 private lemma l2NormSq_mulVec_eq_sum_colInner {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ)
     (x : Fin N → ℝ) :
     l2NormSq (A.mulVec x) = ∑ j : Fin N, ∑ k : Fin N, colInner A j k * (x j * x k) := by
-  simp only [l2NormSq, Matrix.mulVec, dotProduct, colInner]
-  have h1 : ∀ i : Fin m, (∑ j : Fin N, A i j * x j) ^ 2 =
-      ∑ j : Fin N, ∑ k : Fin N, (A i j * A i k) * (x j * x k) := fun i => by
-    rw [sq, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun k _ => by ring
-  simp_rw [h1]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun k _ => (Finset.sum_mul _ _ _).symm
+  sum_ring [l2NormSq, Matrix.mulVec, dotProduct, colInner]
 
 private lemma l2NormSq_mulVec_sub_self_eq_offDiag {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A) {x : Fin N → ℝ} {S : Finset (Fin N)}
@@ -1128,11 +1115,9 @@ private lemma sum_erase_add_sq_eq {N : ℕ} (S : Finset (Fin N)) (x : Fin N → 
   calc ∑ j ∈ S, ∑ k ∈ S.erase j, (x j ^ 2 + x k ^ 2)
       = ∑ j ∈ S, (((S.card : ℝ) - 1) * x j ^ 2 + (l2NormSq x - x j ^ 2)) :=
         Finset.sum_congr rfl hhalf
-    _ = ((S.card : ℝ) - 1) * (∑ j ∈ S, x j ^ 2) +
-          ((S.card : ℝ) * l2NormSq x - ∑ j ∈ S, x j ^ 2) := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_sub_distrib,
-          Finset.sum_const, nsmul_eq_mul]
-    _ = 2 * ((S.card : ℝ) - 1) * l2NormSq x := by rw [← hSnorm]; ring
+    _ = 2 * ((S.card : ℝ) - 1) * l2NormSq x := by
+        rw [hSnorm]
+        sum_ring
 
 /-- **Gershgorin coherence-to-RIP bridge** ([FoucartRauhut2013]): `HasRIP A s ((s - 1) * μ(A))`
 for every `s ≥ 1`. -/
@@ -1163,8 +1148,7 @@ theorem hasRIP_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
           ((S.card : ℝ) - 1) * mutualCoherence A * l2NormSq x := by
         have hfact : ∑ j ∈ S, ∑ k ∈ S.erase j, mutualCoherence A * ((x j ^ 2 + x k ^ 2) / 2) =
             (mutualCoherence A / 2) * ∑ j ∈ S, ∑ k ∈ S.erase j, (x j ^ 2 + x k ^ 2) := by
-          simp_rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun k _ => by ring
+          sum_ring
         rw [hfact, sum_erase_add_sq_eq S x hSnorm]; ring
       have hcard_le : (S.card : ℝ) - 1 ≤ (s : ℝ) - 1 := by cast_linarith
       have h3 := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hcard_le hμ)
@@ -1179,9 +1163,7 @@ theorem hasRIP_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
 private lemma colInner_mulVec {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j : Fin N)
     (v : Fin N → ℝ) :
     ∑ i : Fin m, A i j * A.mulVec v i = ∑ k : Fin N, colInner A j k * v k := by
-  simp only [Matrix.mulVec, dotProduct, colInner, Finset.mul_sum, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun i _ => by ring
+  sum_ring [Matrix.mulVec, dotProduct, colInner]
 
 private lemma abs_entry_le_of_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A) (v : Fin N → ℝ) (j : Fin N) :
@@ -1309,9 +1291,7 @@ private lemma exists_normalEq_on_support {m N : ℕ} (A : Matrix (Fin m) (Fin N)
         exact Finset.sum_congr rfl fun i _ => by ring }
   have hadj : ∀ (u : S → ℝ) (r : Fin m → ℝ), ∑ i : Fin m, L u i * r i = ∑ j : S, u j * Lt r j := by
     intro u r
-    simp only [L, Lt, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ => by ring
+    sum_ring [L, Lt, LinearMap.coe_mk, AddHom.coe_mk]
   have hkerG := ker_comp_eq_of_adjoint L Lt hadj
   have hkerH := ker_comp_eq_of_adjoint Lt L fun r u => by
     have := hadj u r
@@ -1489,18 +1469,7 @@ private lemma mulVec_eq_of_normalEq_on_support {m N : ℕ} (A : Matrix (Fin m) (
   have hsq0 : l2NormSq (A.mulVec (x - z)) = 0 := by
     have h1 : l2NormSq (A.mulVec (x - z)) =
         ∑ j : Fin N, (x j - z j) * ∑ i : Fin m, A i j * (A.mulVec x i - A.mulVec z i) := by
-      simp only [l2NormSq, Matrix.mulVec_sub, Pi.sub_apply]
-      have h2 : ∀ i : Fin m, (A.mulVec x i - A.mulVec z i) ^ 2 =
-          (∑ j : Fin N, A i j * (x j - z j)) * (A.mulVec x i - A.mulVec z i) := fun i => by
-        have hmul : A.mulVec x i - A.mulVec z i = ∑ j : Fin N, A i j * (x j - z j) := by
-          simpa only [Pi.sub_apply, Matrix.mulVec, dotProduct] using
-            congrFun (Matrix.mulVec_sub A x z).symm i
-        rw [sq, hmul]
-      simp_rw [h2, Finset.sum_mul]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun i _ => by ring
+      sum_ring [l2NormSq, Matrix.mulVec_sub, Pi.sub_apply, Matrix.mulVec, dotProduct]
     rw [h1]
     refine Finset.sum_eq_zero fun j _ => ?_
     by_cases hj : j ∈ T

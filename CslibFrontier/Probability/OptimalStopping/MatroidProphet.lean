@@ -13,7 +13,9 @@ public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Combinatorics.Matroid.Minor.Contract
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Matroid.Circuit
 import Mathlib.Combinatorics.Matroid.IndepAxioms
 
@@ -126,14 +128,10 @@ noncomputable def piFintype (μ : E → PMF α) : PMF (E → α) :=
 /-- Pushing `piFin (μ ∘ σ)` along `σ.symm` has product masses `∏ x, μ x (w x)`. -/
 private theorem map_piFin_apply (μ : E → PMF α) {n : ℕ} (σ : Fin n ≃ E) (w : E → α) :
     ((piFin (fun i => μ (σ i))).map fun v x => v (σ.symm x)) w = ∏ x, μ x (w x) := by
-  rw [PMF.map_apply, tsum_eq_single (fun i => w (σ i))]
-  · simp only [Equiv.apply_symm_apply, ↓reduceIte, piFin_apply]
-    exact Fintype.prod_equiv σ (fun i => μ (σ i) (w (σ i))) (fun x => μ x (w x)) fun _ => rfl
-  · intro v hv
-    refine ite_eq_right fun h => absurd ?_ hv
-    funext i
-    have hi := congrFun h (σ i)
-    simpa using hi.symm
+  rw [Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := fun i => w (σ i))
+      (funext fun x => by simp) fun v _ h => funext fun i => by simpa using congrFun h (σ i),
+    piFin_apply]
+  exact Fintype.prod_equiv σ (fun i => μ (σ i) (w (σ i))) (fun x => μ x (w x)) fun _ => rfl
 
 /-- Each weight vector has mass equal to the product of its coordinate masses. -/
 @[simp] theorem piFintype_apply (μ : E → PMF α) (w : E → α) :
@@ -438,10 +436,8 @@ private theorem marginalLoss_le_insert [DecidableEq E] {M : Matroid E} {A : Fins
   have hle₂ : residualOpt M (insert e (insert f A)) w ≤ residualOpt M (insert f A) w :=
     residualOpt_anti hind (Finset.subset_insert e (insert f A)) w
   rw [← NNReal.coe_le_coe, NNReal.coe_sub hle₁, NNReal.coe_sub hle₂]
-  have hsub' : (residualOpt M A w : ℝ) + (residualOpt M (insert e (insert f A)) w : ℝ) ≤
-      (residualOpt M (insert e A) w : ℝ) + (residualOpt M (insert f A) w : ℝ) := by
-    exact_mod_cast hsub
-  linarith
+  dsimp only [residualOpt]
+  cast_linarith only [hsub]
 
 /-- Marginal loss is monotone in the contracted independent set `A ⊆ B`. -/
 private theorem marginalLoss_mono [DecidableEq E] {M : Matroid E} {A B : Finset E} {e : E}

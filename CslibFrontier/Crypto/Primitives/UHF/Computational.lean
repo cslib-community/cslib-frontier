@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Primitives.UHF.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational universal hashing
@@ -100,11 +102,7 @@ theorem length_of_mem_support_collisionPairToBatch {guess : ProbComp (CollisionG
 theorem isPPTOn_collisionPairToBatch {I : Type} {encI : I ↪ List Bool} {encM : M ↪ List Bool}
     {A : I → ProbComp (CollisionGuess M)} (hA : IsPPTOn encI (encCollisionGuess encM) A) :
     IsPPTOn encI (encList encM) (fun i => collisionPairToBatch (A i)) := by
-  have hId : ComputableInPolyTime id (encCollisionGuess encM) (encCollisionGuess encM) := .id'
-  exact hA.map ((ComputableInPolyTime.cons encM).comp
-    ((encCollisionGuess_first_polyTime encM hId).prod
-      ((ComputableInPolyTime.cons encM).comp
-        ((encCollisionGuess_second_polyTime encM hId).prod (.const [])))))
+  realize_ppt [collisionPairToBatch]
 
 variable [∀ d, Fintype (K d)] [∀ d, Nonempty (K d)] [DecidableEq M] [∀ d, DecidableEq (Y d)]
 
@@ -129,6 +127,59 @@ Repeated messages and invalid entries do not contribute a collision. -/
     let k ← ProbComp.uniform (K d)
     return decide (∃ m ∈ ms, ∃ m' ∈ ms,
       m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H n d k m = H n d k m')
+
+/-- If the valid domain contains at most one message on every supported setup value, the batch
+collision game always loses. -/
+theorem multiQueryGame_eq_pure_false_of_subsingleton_valid
+    (setup : ℕ → ProbComp D) (valid : ℕ → D → M → Bool)
+    (H : ℕ → (d : D) → K d → M → Y d) (A : ℕ × D → ProbComp (List M)) (n : ℕ)
+    (hEq : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ u v,
+      valid n d u = true → valid n d v = true → u = v) :
+    multiQueryGame setup valid H A n = PMF.pure false := by
+  simp only [multiQueryGame, Game.withSetup, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun d hd => ?_
+  have hNoCollision (guesses : List M) (key : K d) :
+      ¬ ∃ u ∈ guesses, ∃ v ∈ guesses, u ≠ v ∧ valid n d u = true ∧ valid n d v = true ∧
+        H n d key u = H n d key v :=
+    fun ⟨u, _, v, _, hne, hu, hv, _⟩ => hne (hEq d hd u v hu hv)
+  simp only [hNoCollision, decide_false, PMF.bind_const]
+
+/-- When public setup is the security parameter and valid words align at width zero,
+a batch cannot contain two distinct valid words. -/
+theorem multiQueryGame_eq_pure_false_of_zero_width {Symbol : Type} [DecidableEq Symbol]
+    {K Y : ℕ → Type} [∀ d, Fintype (K d)] [∀ d, Nonempty (K d)] [∀ d, DecidableEq (Y d)]
+    {valid : ℕ → ℕ → List Symbol → Bool} {H : ℕ → (d : ℕ) → K d → List Symbol → Y d}
+    {A : ℕ × ℕ → ProbComp (List (List Symbol))} {n : ℕ}
+    (hAligned : ∀ word, valid n n word = true → 0 ∣ word.length) :
+    multiQueryGame pure valid H A n = PMF.pure false := by
+  apply multiQueryGame_eq_pure_false_of_subsingleton_valid
+  intro d hd u v hu hv
+  have hd' : d = n := by simpa only [ProbComp.eval_pure, PMF.mem_support_pure_iff] using hd
+  subst d
+  have empty (word : List Symbol) (h : valid n n word = true) : word = [] :=
+    List.length_eq_zero_iff.mp (Nat.zero_dvd.mp (hAligned word h))
+  exact (empty u hu).trans (empty v hv).symm
+
+/-- The batch collision game depends on the validity test and equality of hash outputs
+for valid messages at the supported setups. The hash outputs may have different types. -/
+theorem multiQueryGame_congr {Y' : D → Type} [∀ d, DecidableEq (Y' d)]
+    {setup : ℕ → ProbComp D} {valid valid' : ℕ → D → M → Bool}
+    {H : ℕ → (d : D) → K d → M → Y d} {H' : ℕ → (d : D) → K d → M → Y' d}
+    {A : ℕ × D → ProbComp (List M)} {n : ℕ}
+    (hvalid : ∀ d ∈ (ProbComp.eval (setup n)).support, valid n d = valid' n d)
+    (hcollision : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ k m m',
+      valid n d m = true → valid n d m' = true →
+        (H n d k m = H n d k m' ↔ H' n d k m = H' n d k m')) :
+    multiQueryGame setup valid H A n = multiQueryGame setup valid' H' A n := by
+  simp only [multiQueryGame, Game.withSetup, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
+  rw [← hvalid d hd]
+  have hWin (k : K d) (m m' : M) :
+      (m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H n d k m = H n d k m') ↔
+      (m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H' n d k m = H' n d k m') :=
+    and_congr_right fun _ => and_congr_right fun hm => and_congr_right fun hm' =>
+      hcollision d hd k m m' hm hm'
+  simp only [hWin]
 
 /-- Computational UHF security ([BonehShoup2023], Definition 7.2, printed p. 254) against
 uniform strict PPT adversaries. The unary parameter is framed before the public setup encoding.
@@ -224,12 +275,10 @@ theorem succProbability_multiQueryGame_le_of_isUniversalHash
       ∀ ms ∈ (ProbComp.eval (A (n, d))).support, ms.length ≤ Q) :
     Game.succProbability (multiQueryGame setup valid H A n) ≤ (Q.choose 2 : ℝ≥0) * ε := by
   refine Game.succProbability_withSetup_le (ProbComp.eval (setup n)) _ fun d hd => ?_
-  apply ENNReal.coe_le_coe.mp
-  rw [ENNReal.coe_mul, Game.coe_succProbability_ennreal, ENNReal.coe_natCast]
-  simpa only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    multiQueryExperiment, ← valid_collision_iff_hashOn_eq] using
-    eval_multiQueryExperiment_le (isUniversalHash_hashOn _ (valid n d) (H n d) (hH d hd))
-      (hA d hd)
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, multiQueryExperiment,
+    ← valid_collision_iff_hashOn_eq] using
+    eval_multiQueryExperiment_le (isUniversalHash_hashOn _ (valid n d) (H n d) (hH d hd)) (hA d hd)
 
 /-- Computational UHF security implies multi-query UHF security (Boneh–Shoup Lemma 7.1,
 [BonehShoup2023], v0.6, printed pp. 254–255). The public setup is strict PPT and varies with the
@@ -242,25 +291,21 @@ theorem IsComputationalUHF.isMultiQueryUHF {encD : D ↪ List Bool} {encM : M �
     IsMultiQueryUHF encD encM setup valid H := by
   refine Game.Indistinguishable.of_negligible_succProbability fun A hA => ?_
   rcases isEmpty_or_nonempty M with hM | ⟨⟨fallback⟩⟩
-  · have hnil (ms : List M) : ms = [] := ms.eq_nil_iff_forall_not_mem.mpr fun m _ => hM.false m
-    simp [multiQueryGame, Game.withSetup, hnil, Game.succProbability]
+  · have hgame (n : ℕ) :=
+      multiQueryGame_eq_pure_false_of_subsingleton_valid setup valid H A n
+        (fun _ _ m _ _ _ => (hM.false m).elim)
+    simp [hgame, Game.succProbability]
   obtain ⟨cs, ds, hs⟩ := hsetup.length_le
   obtain ⟨ca, da, ha⟩ := hA.length_le
   let Q (n : ℕ) := ca * (2 * n + 2 + cs * (n + 1) ^ ds) ^ da
-  have hQ : PolynomiallyBounded (fun n => Q n ^ 2) := by
-    dsimp only [Q]; fun_prop
-  refine negligible_of_le ((hH.negligible_succProbability _
-    (isPPTOn_collisionPairReduction hA fallback)).polynomiallyBounded_mul hQ) fun n => ?_
-  have hlen (d : D) (hd : d ∈ (ProbComp.eval (setup n)).support)
-      (ms : List M) (hms : ms ∈ (ProbComp.eval (A (n, d))).support) : ms.length ≤ Q n := by
-    have hsetupLen := hs n d hd
-    have houtputLen := ha (n, d) ms hms
-    simp only [length_encProd, encUnary_apply, List.length_replicate] at hsetupLen houtputLen
-    exact (length_le_length_encList _ _).trans (houtputLen.trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)))
-  refine (succProbability_multiQueryGame_le_collisionPairReduction setup valid H
-    fallback A n hlen).trans (mul_le_mul_left ?_ _)
-  rw [Nat.cast_pow]
-  exact div_le_self zero_le (by norm_num)
+  have _ := hH.negligible_succProbability _ (isPPTOn_collisionPairReduction hA fallback)
+  negligible using fun n =>
+    succProbability_multiQueryGame_le_collisionPairReduction setup valid H fallback A n (Q := Q n)
+      fun d hd ms hms => by
+        have hsetupLen := hs n d hd
+        have houtputLen := ha (n, d) ms hms
+        simp only [length_encProd, encUnary_apply, List.length_replicate] at hsetupLen houtputLen
+        exact (length_le_length_encList _ _).trans (houtputLen.trans
+          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)))
 
 end Cslib.Crypto.UHF

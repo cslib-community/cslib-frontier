@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -61,18 +63,14 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 `(j / K + 1) * K = j + 1`. -/
 private theorem div_succ_of_sub_mod_eq_zero {j K : ℕ} (hK : 0 < K) (hoff : (K - 1) - j % K = 0) :
     (j + 1) / K = j / K + 1 ∧ (j / K + 1) * K = j + 1 := by
-  have hmod := Nat.mod_lt j hK
-  have hdiv := Nat.div_add_mod j K
-  have hj_eq : j + 1 = (j / K + 1) * K := by rw [Nat.add_one_mul, Nat.mul_comm _ K]; omega
+  have hj_eq : j + 1 = (j / K + 1) * K := by rw [Nat.mul_comm _ K]; stride_omega
   exact ⟨by rw [hj_eq, Nat.mul_div_cancel _ hK], hj_eq.symm⟩
 
 /-- Arithmetic helper: when `(K - 1) - j % K ≠ 0` (`0 < K`), `(j + 1) / K = j / K`. -/
 private theorem div_succ_of_sub_mod_ne_zero {j K : ℕ} (hK : 0 < K) (hoff : (K - 1) - j % K ≠ 0) :
     (j + 1) / K = j / K := by
-  have hmod := Nat.mod_lt j hK
-  have hdiv := Nat.div_add_mod j K
-  rw [show j + 1 = (j % K + 1) + K * (j / K) by omega,
-    Nat.add_mul_div_left _ _ hK, Nat.div_eq_of_lt (by omega), Nat.zero_add]
+  rw [show j + 1 = (j % K + 1) + K * (j / K) by stride_omega,
+    Nat.add_mul_div_left _ _ hK, Nat.div_eq_of_lt (by stride_omega), Nat.zero_add]
 
 /-- Dictionary parameters `x.1.1` in a parameter-free step input `((dp, arg), state)`. -/
 abbrev ovfGenParams {α β : Type} (x : (DictParams × α) × β) : DictParams := x.1.1
@@ -148,10 +146,7 @@ theorem resolveOvfStepGenProg_mk (U V w n_max h_space : ℕ)
 theorem memoryCost_resolveOvfStepGenProg_pos
     (d : (DictParams × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
     1 ≤ memoryCost (resolveOvfStepGenProg d) s := by
-  unfold resolveOvfStepGenProg readGMGenProg readPackedGenProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind, memoryCost_readPackedProg]
-  omega
+  prog_cost [resolveOvfStepGenProg, readGMGenProg, readPackedGenProg, memoryCost_readPackedProg]
 
 theorem clientState_resolveOvfStepProg (U V w n_max h_space : ℕ)
     (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
@@ -160,19 +155,16 @@ theorem clientState_resolveOvfStepProg (U V w n_max h_space : ℕ)
     ovfResolveIdx, ovfResolveSlabPtr, succinct_param_simps, readGMGenProg_mk, pure_bind]
   rw [StateTransitionSpec.clientState_bind, clientState_readGMProg]
   split_ifs <;> first
-    | (rw [StateTransitionSpec.clientState_bind, clientState_readGMProg]; rfl)
-    | rfl
+    | (rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
+        StateTransitionSpec.clientState_pure])
+    | exact StateTransitionSpec.clientState_pure ..
 
 theorem memoryCost_resolveOvfStepProg_le (U V w n_max h_space : ℕ)
     (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (resolveOvfStepProg U V w n_max h_space d) s ≤ 4 := by
-  simp only [resolveOvfStepProg, resolveOvfStepGenProg, ovfGenParams, ovfGenBase, ovfGenBucket,
-    ovfResolveIdx, ovfResolveSlabPtr, succinct_param_simps, readGMGenProg_mk, pure_bind, ←
-    PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind, clientState_readGMProg, memoryCost_readGMProg]
-  split_ifs <;>
-    simp only [memoryCost_bind, memoryCost_readGMProg, memoryCost_pure] <;>
-    omega
+  prog_cost [resolveOvfStepProg, resolveOvfStepGenProg, ovfGenParams, ovfGenBase, ovfGenBucket,
+    ovfResolveIdx, ovfResolveSlabPtr, succinct_param_simps, readGMGenProg_mk,
+    clientState_readGMProg, memoryCost_readGMProg]
 
 /-- Precondition for `resolveOvfStepProg` (`d = ((base, b), (j, p_cur))`). -/
 @[expose] def ResolveOvfStepPre (U V w₀ n_max h_space w : ℕ)
@@ -254,21 +246,28 @@ theorem clientResult_resolveOvfStepProg {U V w n_max h_space : ℕ}
     have habove_lt : gmSlabMetaBase n_max + 4 * d.2.2 + 3 < globalMetaLen n_max :=
       gmSlabAboveIdx_lt hb_pos (hp hj_slab ▸ hslab.ptr_lt_maxFullSlabs hb hs_lt)
     rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-      clientResult_readGMProg s habove_lt]
+      clientResult_readGMProg s habove_lt, StateTransitionSpec.clientResult_pure]
+    dsimp only
     refine ⟨hslot_slab hj_slab, fun _ => ?_⟩
-    change gmAt d.1.1 U V w n_max h_space s.mem (gmSlabAboveIdx n_max d.2.2) = _
-    rw [hp hj_slab, hslab.above_eq d.1.2 hb _ hs_lt hs1_lt, hdiv_eq]
-  · exact ⟨hslot_slab hj_slab, fun h => (hj1_slab h).elim⟩
-  · exact ⟨hslot_slab hj_slab, fun _ => by
-      rw [hp hj_slab, div_succ_of_sub_mod_ne_zero hK hoff]; rfl⟩
+    rw [show gmSlabMetaBase n_max + 4 * d.2.2 + 3 = gmSlabAboveIdx n_max d.2.2 from rfl,
+      hp hj_slab, hslab.above_eq d.1.2 hb _ hs_lt hs1_lt, hdiv_eq]
+  · rw [StateTransitionSpec.clientResult_pure]
+    dsimp only
+    exact ⟨hslot_slab hj_slab, fun h => (hj1_slab h).elim⟩
+  · rw [StateTransitionSpec.clientResult_pure]
+    dsimp only
+    exact ⟨hslot_slab hj_slab, fun _ => by
+      rw [hp hj_slab, div_succ_of_sub_mod_ne_zero hK hoff]⟩
   · obtain ⟨-, hr_cap⟩ := hinv.tailOffset_lt hb_pos hb hj_bc hj_slab
     have hptr_lt : gmTailPtrBase n_max + (d.1.2 * tailCapPerBucket n_max +
         (d.2.1 - gmAt d.1.1 U V w n_max h_space s.mem (gmQIdx d.1.2) * slabSize n_max)) <
         globalMetaLen n_max := gmTailPtrIdx_lt hb_pos hb hr_cap
     rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-      clientResult_readGMProg s hptr_lt]
+      clientResult_readGMProg s hptr_lt, StateTransitionSpec.clientResult_pure]
+    dsimp only
     refine ⟨?_, fun h => by omega⟩
-    unfold slotOf; rw [ite_eq_right hb0, ite_eq_right hj_slab]; rfl
+    unfold slotOf; rw [ite_eq_right hb0, ite_eq_right hj_slab]
+    congr 2
 
 /-- Shared `gmSlabAboveIdx` bound for `realizes_resolveOvfStepGen` (word-fit and index-in-range). -/
 private theorem resolveOvfStep_aboveIdx_lt {n_max : ℕ} {gm : ℕ → ℕ} {b j p_cur : ℕ}
@@ -312,11 +311,7 @@ theorem realizes_resolveOvfStepGen :
     have hp_lt : d2.2 < gmAt d1.1 U V w₀ n_max h_space s.mem 0 := by
       rw [h.2.2.2.2.1 hc, hslab.nslabs_eq]
       exact hslab.ptr_lt d1.2 h.2.1 _ ((Nat.div_lt_iff_lt_mul hK).2 hc)
-    have h1 := Nat.mul_le_mul_right (slabSize n_max) hp_lt
-    rw [Nat.add_one_mul] at h1
-    have := Nat.mod_lt d2.1 hK
-    have := h.2.2.2.1.multi_total_le hb_pos
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
+    exact fits_of_le_max_n_one h.1 hw hnU hU (by stride_omega [h.2.2.2.1.multi_total_le hb_pos])
   · have hbc := bCount_le_n_max h.2.2.2.1 d1.2; have := h.2.2.1
     exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
   · rw [clientResult_readGMProg s hq_lt] at hc
@@ -432,31 +427,27 @@ theorem ovfStepGenProg_mk (U V w n_max h_space : ℕ)
 theorem memoryCost_ovfStepGenProg_pos
     (x : (DictParams × ((ℕ × ℕ) × ℕ)) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) :
     1 ≤ memoryCost (ovfStepGenProg x) s := by
-  unfold ovfStepGenProg
-  simp only [← PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind]
   have := memoryCost_resolveOvfStepGenProg_pos
     ((ovfGenParams x, ovfStepGenLoc x), ovfAccCursor x.2) s
-  omega
+  prog_cost [ovfStepGenProg]
 
 theorem clientState_ovfStepProg (U V w n_max h_space : ℕ)
     (x : ((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (ovfStepProg U V w n_max h_space x) = s := by
   simp only [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenLoc, ovfStepGenBase,
-    ovfStepGenQuot, resolveOvfStepGenProg_mk, readQuotGenProg_mk, pure_bind]
+    ovfStepGenQuot, ovfAccCursor, ovfAccSlotIdx, ovfAccFound, ovfAccMatchIdx, ovfAccPhys,
+    resolveOvfStepGenProg_mk, readQuotGenProg_mk, pure_bind]
   rw [StateTransitionSpec.clientState_bind, clientState_resolveOvfStepProg,
     StateTransitionSpec.clientState_bind, clientState_readQuotProg]
-  split_ifs <;> rfl
+  split_ifs <;> exact StateTransitionSpec.clientState_pure ..
 
 theorem memoryCost_ovfStepProg_le (U V w n_max h_space : ℕ)
     (x : ((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) :
     memoryCost (ovfStepProg U V w n_max h_space x) s ≤ 6 := by
-  simp only [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenLoc, ovfStepGenBase,
-    ovfStepGenQuot, resolveOvfStepGenProg_mk, readQuotGenProg_mk, pure_bind,
-    ← PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind, clientState_resolveOvfStepProg, memoryCost_bind]
   have := memoryCost_resolveOvfStepProg_le U V w n_max h_space (x.1.1, ovfAccCursor x.2) s
-  split_ifs <;> · change memoryCost (resolveOvfStepProg _ _ _ _ _ _) s + (2 + 0) ≤ 6; omega
+  prog_cost [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenLoc, ovfStepGenBase,
+    ovfStepGenQuot, resolveOvfStepGenProg_mk, readQuotGenProg_mk,
+    clientState_resolveOvfStepProg, memoryCost_readQuotProg]
 
 /-- Precondition for `ovfStepProg`. -/
 @[expose] def OvfStepPre (U V w₀ n_max h_space w : ℕ)
@@ -512,14 +503,16 @@ theorem clientResult_ovfStepProg {U V w n_max h_space : ℕ}
   have hphys_lt : slotOf n_max (gmAt x.1.1.1 U V w n_max h_space s.mem) x.1.1.2 x.2.1.1.1.1 <
       n_max := (slotOf_lt_and_injective hinv).1 x.1.1.2 hb x.2.1.1.1.1 hj_bc
   simp only [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenLoc, ovfStepGenBase,
-    ovfStepGenQuot, resolveOvfStepGenProg_mk, readQuotGenProg_mk, pure_bind]
+    ovfStepGenQuot, ovfAccCursor, ovfAccSlotIdx, ovfAccFound, ovfAccMatchIdx, ovfAccPhys,
+    resolveOvfStepGenProg_mk, readQuotGenProg_mk, pure_bind]
   rw [StateTransitionSpec.clientResult_bind, clientState_resolveOvfStepProg,
     StateTransitionSpec.clientResult_bind, clientState_readQuotProg]
   rw [show ((Memory.spec 0).clientResult s
       (resolveOvfStepProg U V w n_max h_space (x.1.1, x.2.1.1.1))).1 =
       slotOf n_max (gmAt x.1.1.1 U V w n_max h_space s.mem) x.1.1.2 x.2.1.1.1.1 from hres.1,
     clientResult_readQuotProg s hphys_lt]
-  split_ifs <;> exact ⟨rfl, hres.2⟩
+  refine ⟨?_, hres.2⟩
+  split_ifs <;> exact StateTransitionSpec.clientResult_pure ..
 
 theorem realizes_ovfStepGen :
     Realizes .exact ovfStepGenProg
@@ -751,19 +744,15 @@ theorem clientState_initOvfSearchProg (U V w n_max h_space : ℕ)
     StateTransitionSpec.clientState_bind, clientState_readGMProg]
   split_ifs <;> first
     | (rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
-        StateTransitionSpec.clientState_bind, clientState_readGMProg]; rfl)
-    | rfl
+        StateTransitionSpec.clientState_bind, clientState_readGMProg,
+        StateTransitionSpec.clientState_pure])
+    | exact StateTransitionSpec.clientState_pure ..
 
 theorem memoryCost_initOvfSearchProg_le (U V w n_max h_space : ℕ)
     (d : ℕ × ℕ) (s : Memory.State) :
     memoryCost (initOvfSearchProg U V w n_max h_space d) s ≤ 8 := by
-  simp only [initOvfSearchProg, initOvfSearchGenProg, ovfInitBase, ovfInitBucket,
-    succinct_param_simps, readGMGenProg_mk, pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind, clientState_readGMProg, memoryCost_readGMProg,
-    memoryCost_bind, clientState_readGMProg, memoryCost_readGMProg]
-  split_ifs <;>
-    simp only [memoryCost_bind, memoryCost_readGMProg, memoryCost_pure] <;>
-    omega
+  prog_cost [initOvfSearchProg, initOvfSearchGenProg, ovfInitBase, ovfInitBucket,
+    succinct_param_simps, readGMGenProg_mk, clientState_readGMProg, memoryCost_readGMProg]
 
 theorem dirSlabsPerBucket_pos_of_pos {n_max : ℕ} (hb : 0 < bucketBits n_max) :
     0 < dirSlabsPerBucket n_max := by
@@ -834,14 +823,20 @@ theorem clientResult_initOvfSearchProg {U V w n_max h_space : ℕ}
       gmSlabAboveIdx_lt hb_pos hp_lt
     rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
       clientResult_readGMProg s hdir_lt, hp_eq, StateTransitionSpec.clientResult_bind,
-      clientState_readGMProg, clientResult_readGMProg s habv_lt]
+      clientState_readGMProg, clientResult_readGMProg s habv_lt,
+      StateTransitionSpec.clientResult_pure]
     refine ⟨rfl, fun _ _ => ?_⟩
     have hdir_pos := dirSlabsPerBucket_pos_of_pos hb_pos
-    change gmAt d.1 U V w n_max h_space s.mem (gmSlabAboveIdx n_max _) = _
-    rw [(hinv.multi_slab hb_pos).above_eq d.2 hb _ (by wram_omega) (by wram_omega),
+    rw [show gmSlabMetaBase n_max + 4 * slabPtrOf n_max (gmAt d.1 U V w n_max h_space s.mem)
+        d.2 (dirSlabsPerBucket n_max - 1) + 3 =
+        gmSlabAboveIdx n_max (slabPtrOf n_max (gmAt d.1 U V w n_max h_space s.mem)
+          d.2 (dirSlabsPerBucket n_max - 1)) from rfl,
+      (hinv.multi_slab hb_pos).above_eq d.2 hb _ (by wram_omega) (by wram_omega),
       Nat.sub_add_cancel hdir_pos, hcap_dir, Nat.mul_div_cancel _ hK]
-  · refine ⟨by change _ - _ = _ - _; omega, fun _ hq => by wram_omega [hq]⟩
-  · refine ⟨by change 0 = _ - _; omega, fun hc _ => by omega⟩
+  · rw [StateTransitionSpec.clientResult_pure]
+    exact ⟨by omega, fun _ hq => by wram_omega [hq]⟩
+  · rw [StateTransitionSpec.clientResult_pure]
+    exact ⟨by omega, fun hc _ => by omega⟩
 
 /-- Shared `gmSlabAboveIdx` bound on the last directory slab read by `initOvfSearchProg`. -/
 private theorem initOvfSearch_aboveIdx_lt {U V w₀ n_max h_space base b : ℕ} {s : Memory.State}
@@ -1020,10 +1015,12 @@ theorem searchOverflowProg_spec {U V w₀ n_max h_space w : ℕ}
   · have hlt_cap := lt_effBucketCap_of_bucketBits_eq_zero hb0
     simp only [searchOverflowProg, searchOverflowGenProg, p_bucketBits_mk, hb0, ↓reduceIte,
       pure_bind, memoryCost_pure]
-    exact ⟨rfl, by omega, fun h => by omega, by rw [ite_eq_right (hno_of (by omega))]; rfl⟩
+    rw [StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_pure,
+      ite_eq_right (hno_of (by omega))]
+    exact ⟨rfl, by omega, fun h => by omega, rfl⟩
   · simp only [searchOverflowProg, searchOverflowGenProg, p_bucketBits_mk, ovfSearchBucketLoc,
-      p_minCap_mk, initOvfSearchGenProg_mk, ovfLoopGenProg_mk, pure_bind, ovfLoopProg,
-      ite_eq_right (Nat.ne_of_gt hb_pos)]
+      p_minCap_mk, initOvfSearchGenProg_mk, ovfLoopGenProg_mk, ovfAccFound, ovfAccMatchIdx,
+      pure_bind, ovfLoopProg, ite_eq_right (Nat.ne_of_gt hb_pos)]
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
       memoryCost_bind_of_clientState_eq (clientState_initOvfSearchProg ..),
       clientState_initOvfSearchProg]
@@ -1040,13 +1037,17 @@ theorem searchOverflowProg_spec {U V w₀ n_max h_space w : ℕ}
       dsimp only [Prod.mk.eta] at hloop
       rw [show min n_max (effBucketCap n_max) = effBucketCap n_max by omega,
         StateTransitionSpec.clientState_bind, hloop.1, StateTransitionSpec.clientResult_bind,
-        memoryCost_bind_of_clientState_eq hloop.1]
+        memoryCost_bind_of_clientState_eq hloop.1, StateTransitionSpec.clientState_pure,
+        StateTransitionSpec.clientResult_pure]
+      dsimp only
       have hres := hloop.2.2.2; rw [ite_eq_left rfl, hjm_eq] at hres
+      dsimp only [ovfAccFound, ovfAccMatchIdx] at hres
       have hlc := hloop.2.1; rw [hinit.1] at hlc
       exact ⟨rfl, by simp only [memoryCost_pure]; omega, fun _ => hloop.2.2.1, hres⟩
     · rw [show init.2 = 0 by rw [hinit.1]; omega, iterate,
         ite_eq_right (hno_of (Nat.le_of_not_lt hovf))]
       simp only [pure_bind, memoryCost_pure]
+      rw [StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_pure]
       exact ⟨rfl, by omega, fun _ => trivial, rfl⟩
 
 theorem realizes_searchOverflowGen :
@@ -1149,13 +1150,16 @@ theorem searchBucketProg_spec {U V w₀ n_max h_space w : ℕ}
   dsimp only [lmEntryBase, lmEntryBucket, lmEntryIdx, microAccStatus, microAccIdx,
     ovfBucketBase, ovfBucketIdx, ovfSearchFound, ovfSearchIdx] at h1 h2
   simp only [searchBucketProg, searchBucketGenProg, searchBucketGenQuery,
-    searchMicroChainGenProg_mk, searchOverflowGenProg_mk, pure_bind]
+    searchMicroChainGenProg_mk, searchOverflowGenProg_mk, microSearchFound, microSearchIdx,
+    pure_bind]
   rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
     memoryCost_bind_of_clientState_eq h1.1, h1.1]
   set res1 := (Memory.spec 0).clientResult s (searchMicroChainProg U V w₀ n_max h_space d)
   have hres1 := h1.2.2.2
   split_ifs at hres1 with hex1
-  · rw [ite_eq_left (by rw [hres1.1] : res1.1.1.2 = 1), ite_eq_left (Or.inl hex1)]
+  · rw [ite_eq_left (by rw [hres1.1] : res1.1.1.2 = 1), ite_eq_left (Or.inl hex1),
+      StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_pure]
+    dsimp only
     exact ⟨rfl, by have := h1.2.1; simp only [memoryCost_pure]; omega, rfl,
       hc_lt _ hres1.2.1, Or.inl hres1.2.1, hres1.2.2.1, hres1.2.2.2⟩
   · rw [ite_eq_right (by rw [hres1]; decide : res1.1.1.2 ≠ 1)]
@@ -1246,7 +1250,8 @@ theorem queryBodyProg_spec {U V w₀ n_max h_space w : ℕ}
   dsimp only [gm, prog, ovfQueryBase, ovfQueryBucket, ovfQueryQuot] at *
   have hsb := searchBucketProg_spec henv hb hm hinv hchain hc_lt
   dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfSearchFound, ovfSearchIdx] at hsb
-  simp only [queryBodyProg, queryBodyGenProg, searchBucketGenProg_mk, readValGenProg_mk, pure_bind]
+  simp only [queryBodyProg, queryBodyGenProg, searchBucketGenProg_mk, readValGenProg_mk,
+    ovfSearchFound, ovfQueryBase, pure_bind]
   rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
     memoryCost_bind_of_clientState_eq hsb.1, hsb.1]
   set res := (Memory.spec 0).clientResult s (searchBucketProg U V w₀ n_max h_space d)
@@ -1258,10 +1263,12 @@ theorem queryBodyProg_spec {U V w₀ n_max h_space w : ℕ}
       StateTransitionSpec.clientResult_bind,
       memoryCost_bind_of_clientState_eq (clientState_readValProg ..),
       clientState_readValProg, memoryCost_readValProg, hsb_res.2.2.2.2,
-      clientResult_readValProg s hphys_lt]
+      clientResult_readValProg s hphys_lt, StateTransitionSpec.clientState_pure,
+      StateTransitionSpec.clientResult_pure]
     exact ⟨rfl, by have := hsb.2.1; simp only [memoryCost_pure]; omega,
       res.1.2, hsb_res.2.1, hsb_res.2.2.2.1, rfl⟩
-  · rw [ite_eq_right (by omega : res.1.1 ≠ 1), ite_eq_right hex]
+  · rw [ite_eq_right (by omega : res.1.1 ≠ 1), ite_eq_right hex,
+      StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_pure]
     exact ⟨rfl, by have := hsb.2.1; simp only [memoryCost_pure]; omega, rfl⟩
 
 theorem realizes_queryBodyGen :

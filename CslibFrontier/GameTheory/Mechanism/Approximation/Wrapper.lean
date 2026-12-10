@@ -13,15 +13,11 @@ public import Mathlib.Algebra.Order.Floor.Ring
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Sort
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Undominated-Strategy Implementation and Iterative Wrapper Mechanisms
@@ -927,21 +923,16 @@ private theorem exists_first_wrapperRunHist_ne {P : WrapperProc N M Strat} {σ�
     ∃ j, wrapperRunHist P σ₁ j = wrapperRunHist P σ₂ j ∧
       wrapperRunHist P σ₁ (j + 1) ≠ wrapperRunHist P σ₂ (j + 1) ∧
       ¬ TerminatedAt P σ₁ j ∧ ¬ TerminatedAt P σ₂ j := by
-  classical
   push Not at hne
-  cases hm : Nat.find hne with
-  | zero => exact absurd rfl (hm ▸ Nat.find_spec hne)
-  | succ j =>
-    have hm_ne : wrapperRunHist P σ₁ (j + 1) ≠ wrapperRunHist P σ₂ (j + 1) :=
-      hm ▸ Nat.find_spec hne
-    have hj_eq : wrapperRunHist P σ₁ j = wrapperRunHist P σ₂ j :=
-      by_contra fun h => Nat.find_min hne (hm ▸ Nat.lt_succ_self j) h
-    have hnotT₁ : ¬ TerminatedAt P σ₁ j := fun ht => by
-      have ht₂ : TerminatedAt P σ₂ j := by simpa only [TerminatedAt, wrapperState, hj_eq] using ht
-      apply hm_ne
-      simp only [wrapperRunHist, wrapperNext, TerminatedAt, wrapperState] at ht₂ ⊢
-      simp only [hj_eq, ht₂, ↓reduceIte]
-    exact ⟨j, hj_eq, hm_ne, hnotT₁, by simpa only [TerminatedAt, wrapperState, hj_eq] using hnotT₁⟩
+  obtain ⟨k, hk⟩ := hne
+  obtain ⟨j, -, -, hj_eq, hm_ne⟩ := Nat.exists_and_not_succ
+    (P := fun j => wrapperRunHist P σ₁ j = wrapperRunHist P σ₂ j) (Nat.zero_le k) rfl hk
+  have hnotT₁ : ¬ TerminatedAt P σ₁ j := fun ht => by
+    have ht₂ : TerminatedAt P σ₂ j := by simpa only [TerminatedAt, wrapperState, hj_eq] using ht
+    apply hm_ne
+    simp only [wrapperRunHist, wrapperNext, TerminatedAt, wrapperState] at ht₂ ⊢
+    simp only [hj_eq, ht₂, ↓reduceIte]
+  exact ⟨j, hj_eq, hm_ne, hnotT₁, by simpa only [TerminatedAt, wrapperState, hj_eq] using hnotT₁⟩
 
 /-- If two profiles differing only at player `i` agree at iteration `j`, produce the same `P.proc`
 output at `j`, and diverge at `j + 1`, then `i` is an active nonwinner at `j` and `st₁`, `st₂`
