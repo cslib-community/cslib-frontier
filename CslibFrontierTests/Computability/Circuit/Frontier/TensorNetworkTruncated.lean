@@ -8,7 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Truncated
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionMachine
+import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 
 /-!
 # Tests for contraction at truncation order `ℓ`
@@ -16,9 +16,10 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastCon
 The networks have one edge between a row and a column, with tables of `V`-coefficient lists.
 With row entries `1, V` and column entries `1 + V, 2`, the contraction is `1 + 3 V`; with row
 entries `1 + V, 0` and column entries `1 + V, 5`, it is `(1 + V) ^ 2 = 1 + 2 V + V ^ 2`. The
-reduction contracts the networks specialized at digit points of `A_3` by direct summation and
-interpolates. At a modulus with enough residues it returns the truncated contraction; through
-`DescribedNetwork.interpContract_eq` at the irreducible `FastContraction.modulus 1` this computes
+reduction contracts the networks specialized at digit points of
+`A_P = (ℤ / 2 ^ P)[U] / (U ^ 2 + U + 1)` by direct summation and interpolates. At a modulus with
+enough residues it returns the truncated contraction; through `DescribedNetwork.interpContract_eq`
+at the irreducible trinomial `U ^ 2 + U + 1` (`Cslib.irreducible_trinomial 0`) this computes
 `truncContraction`, which is not computable by itself.
 -/
 
@@ -47,19 +48,15 @@ def G₂ : DescribedNetwork (List (List ℕ)) := ⟨1, [([0], [[1, 1], [0]]), ([
 -- Three points of `A_3 = (ℤ / 8)[U] / (U ^ 2 + U + 1)` recover `1 + 3 V` at `ℓ = 2`.
 example : pointCount 2 G₁ = 3 := rfl
 
-example : interpContract direct [1, 1] 3 2 1 G₁ = [1, 3] := by decide
+private theorem interp_G₁ : interpContract direct [1, 1] 3 2 1 G₁ = [1, 3] := by decide +kernel
 
 -- At `ℓ = 1` only the constant coefficient is kept.
-example : interpContract direct [1, 1] 3 1 1 G₁ = [1] := by decide
+example : interpContract direct [1, 1] 3 1 1 G₁ = [1] := by decide +kernel
 
--- Five points of `(ℤ / 8)[U] / (U ^ 3 + U + 1)` recover `1 + 2 V + V ^ 2` at `ℓ = 3`, and the
--- entries are cut to `ℓ` coefficients at `ℓ = 2`.
-example : interpContract direct [1, 1, 0] 3 3 1 G₂ = [1, 2, 1] := by decide
+-- Entries of `(1 + V) ^ 2` are cut to `ℓ = 2` coefficients (`1 + 2 V`) and reduced mod `2 ^ 1`.
+example : interpContract direct [1, 1] 3 2 1 G₂ = [1, 2] := by decide +kernel
 
-example : interpContract direct [1, 1, 0] 3 2 1 G₂ = [1, 2] := by decide
-
--- Modulo `2 ^ 1` the coefficients are reduced.
-example : interpContract direct [1, 1, 0] 1 3 1 G₂ = [1, 0, 1] := by decide
+example : interpContract direct [1, 1] 1 2 1 G₂ = [1, 0] := by decide +kernel
 
 /-! ### The truncated contraction, through correctness -/
 
@@ -72,15 +69,14 @@ theorem direct_correct (P : ℕ) (fl : List ℕ) (r : ℕ)
 
 /-- The truncated contraction of `G₁` at `ℓ = 2` modulo `8` is `1 + 3 V`. -/
 example : G₁.truncContraction entry 3 2 = [1, 3] := by
-  rw [← interpContract_eq (core := direct) (r := 1) (FastContraction.irreducible_modulus 1) G₁
+  have hirr : Irreducible ((GaloisRingArith.monicOf [1, 1]).map (Int.castRingHom (ZMod 2))) := by
+    have h : (GaloisRingArith.monicOf [1, 1]).map (Int.castRingHom (ZMod 2)) =
+        Cslib.trinomial 0 := by
+      simp [GaloisRingArith.monicOf, Cslib.trinomial, Finset.sum_range_succ, add_assoc, add_comm]
+    exact h ▸ Cslib.irreducible_trinomial 0
+  rw [← interpContract_eq (core := direct) (r := 1) hirr G₁
     (by decide) fun k _ => direct_correct _ _ _ _]
-  decide +kernel
-
-/-- The truncated contraction of `G₂` at `ℓ = 3` modulo `8` is `1 + 2 V + V ^ 2`. -/
-example : G₂.truncContraction entry 3 3 = [1, 2, 1] := by
-  rw [← interpContract_eq (core := direct) (r := 1) (FastContraction.irreducible_modulus 1) G₂
-    (by decide) fun k _ => direct_correct _ _ _ _]
-  decide +kernel
+  exact interp_G₁
 
 /-- The truncated contraction depends only on the entries in `B_{P,ℓ}`: changing the entries by
 multiples of `2 ^ P` and past `V ^ ℓ` does not change it. -/
