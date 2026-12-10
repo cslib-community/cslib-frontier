@@ -121,7 +121,9 @@ theorem abs_measureReal_map_gate_sub_le (τ : Measure T) [IsProbabilityMeasure �
   have hC : MeasurableSet C := hAcc.compl.inter (hE.preimage (by fun_prop))
   have hpre : gate Acc ⁻¹' E = (B ∩ Acc ×ˢ univ) ∪ C ×ˢ univ := by
     ext ⟨t, r⟩
-    by_cases ht : t ∈ Acc <;> simp [gate, ht, B, C]
+    by_cases ht : t ∈ Acc
+    · simp [gate_of_mem (p := (t, r)) ht, ht, B, C]
+    · simp [gate_of_notMem (p := (t, r)) ht, ht, B, C]
   have hdisj : Disjoint (B ∩ Acc ×ˢ univ) (C ×ˢ univ) :=
     Set.disjoint_left.2 fun _ h₁ h₂ => h₂.1.1 h₁.2.1
   have key : ∀ (μ : Measure R) [IsProbabilityMeasure μ], ((τ.prod μ).map (gate Acc)).real E =
