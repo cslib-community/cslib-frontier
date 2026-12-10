@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridge
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
@@ -17,7 +16,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 This module equips the statically typed pull-to-push bridge
 (`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`) with its first concrete
 non-asymptotic layer: reachable-run sampling-call budgets (`isQueryBounded_run_ucTypedPushSystem`)
-and exact zero-timeout completion at the scheduler fuel threshold
+and zero-timeout completion at a sufficient scheduler step budget
 (`ucPullBridgeFuel`, `eval_run_ucTypedPushSystem_none_eq_zero`) (toward `#11047`; original library
 infrastructure, no cited theorem).
 
@@ -27,10 +26,13 @@ deferred to follow-up layers under `#11047` so game and timeout constructors can
 
 ## Model and scope
 
-* **Exact fuel threshold (`ucPullBridgeFuel`):** `ucPullBridgeFuel bZ tA := 2 * bZ * (tA + 1) + 1`
-  tracks the scheduler step budget of `eval_run_ucTypedPushSystem` for an environment making at
-  most `bZ` external queries and an adversary making at most `tA` external queries per activation.
-  Private environment coins consume zero scheduler fuel (`ProbOracleComp.IsQueryBounded`).
+* **Sufficient scheduler step budget (`ucPullBridgeFuel`):**
+  `ucPullBridgeFuel bZ tA := 2 * bZ * (tA + 1) + 1` packages a sufficient scheduler step budget
+  for `eval_run_ucTypedPushSystem` when the environment makes at most `bZ` external queries and
+  each adversary activation makes at most `tA` external queries. This is a sufficient budget rather
+  than a per-instance minimum (for example, a pure deciding environment finishes in `1` step even
+  when admissible `bZ = 1, tA = 1` gives `5`). Private coin draws happen inside a single
+  activation and do not consume additional scheduler steps (`ProbOracleComp.IsQueryBounded`).
 * **Reachable-run sampling budgets:** `ucEnvComp` and `ucAdvComp` store arbitrary continuations in
   their state types, so `TypedPush.isQueryBounded_run` cannot apply directly. Instead, via
   `UC.isCostBounded_advance`, `UC.mem_support_advance_wait_isCostBounded`
@@ -46,8 +48,8 @@ deferred to follow-up layers under `#11047` so game and timeout constructors can
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.ucPullBridgeFuel`: exact pull-to-push scheduler fuel
-  schedule `2 * bZ * (tA + 1) + 1`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.ucPullBridgeFuel`: sufficient pull-to-push scheduler step
+  budget `2 * bZ * (tA + 1) + 1`.
 
 ## Main results
 
@@ -58,7 +60,7 @@ deferred to follow-up layers under `#11047` so game and timeout constructors can
   `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run_ucTypedPushSystem`: component-level and
   single-step preservation, plus reachable-run sampling budget for `ucTypedPushSystem`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_ucTypedPushSystem_none_eq_zero`: zero timeout
-  probability once `fuel` meets `ucPullBridgeFuel bZ tA`.
+  probability once `fuel` meets the sufficient scheduler budget `ucPullBridgeFuel bZ tA`.
 -/
 
 public section
@@ -67,9 +69,10 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 section Budgets
 
-/-- Exact scheduler step fuel `2 * bZ * (tA + 1) + 1` required by `eval_run_ucTypedPushSystem`
-when the environment makes at most `bZ` external queries and each adversary activation makes at
-most `tA` external queries. -/
+/-- Sufficient scheduler step budget `2 * bZ * (tA + 1) + 1` guaranteeing zero timeout probability
+in `eval_run_ucTypedPushSystem` when the environment makes at most `bZ` external queries and each
+adversary activation makes at most `tA` external queries (private draws inside an activation do
+not consume extra scheduler steps). -/
 @[expose] def ucPullBridgeFuel (bZ tA : ℕ) : ℕ :=
   2 * bZ * (tA + 1) + 1
 
@@ -128,17 +131,13 @@ theorem isQueryBounded_ucEnvComp_handle {n : ℕ} {In Out AdvQ AdvR : Type}
     cases cs with
     | done b => simp [ucEnvAction] at hcont
     | wait q' k =>
-      rcases q' with p | q'
-      · simp only [ucEnvAction, Option.some.injEq, Sigma.mk.injEq] at hcont
-        rcases hcont with ⟨rfl, hk⟩
-        cases eq_of_heq hk
-        exact fun r => ((UC.mem_support_advance_wait_isCostBounded hp hcs).2 r).mono
-          (Nat.sub_le _ 1)
-      · simp only [ucEnvAction, Option.some.injEq, Sigma.mk.injEq] at hcont
-        rcases hcont with ⟨rfl, hk⟩
-        cases eq_of_heq hk
-        exact fun r => ((UC.mem_support_advance_wait_isCostBounded hp hcs).2 r).mono
-          (Nat.sub_le _ 1)
+      have hinv : q' = q ∧ HEq k cont := by
+        rcases q' with p | q' <;>
+          simpa only [ucEnvAction, Option.some.injEq, Sigma.mk.injEq] using hcont
+      rcases hinv with ⟨rfl, hk⟩
+      cases eq_of_heq hk
+      exact fun r => ((UC.mem_support_advance_wait_isCostBounded hp hcs).2 r).mono
+        (Nat.sub_le _ 1)
   have h_pure :
       (pure (EnvOutcome.decide false, sE) :
         ProbComp (EnvOutcome (ucEnvSig n In Out AdvQ AdvR) ×
@@ -247,13 +246,6 @@ theorem isQueryBounded_step_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ A
         (∀ cont, y.2.node .adv = .waiting cont → ∀ rr, OracleComp.IsQueryBounded (cont rr) tA) := by
   rcases x with ⟨ts, st⟩
   rcases hx with ⟨hts, hE, hAdv⟩
-  have hbind : ∀ {α β : Type} {p : ProbComp α} {f : α → β} {y : β},
-      y ∈ (p >>= fun a => pure (f a)).eval.support → ∃ a ∈ p.eval.support, y = f a := by
-    intro α β p f y hy
-    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hy
-    rcases hy with ⟨a, ha, hpy⟩
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hpy
-    exact ⟨a, ha, hpy⟩
   cases ho : ts.output with
   | some b =>
     simp only [step, ho]
@@ -265,16 +257,18 @@ theorem isQueryBounded_step_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ A
     | env d =>
       have he := isQueryBounded_ucEnvComp_handle (Z := Z) (κ := κ) (tZ := tZ)
         (fun z' hd => (hts z' (ht.trans (congrArg ActiveToken.env hd))) ▸ hZ) hE
-      simp only [step, ho, ht, ucTypedPushSystem, execSystem]
-      refine ⟨(he.1.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega),
-        fun y hy => ?_⟩
-      rcases hbind hy with ⟨⟨o, e'⟩, hsup, rfl⟩
+      simp only [step, ho, ht, bind_pure_comp]
+      refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (he.1.mono (by omega)), fun y hy => ?_⟩
+      rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
+      rcases hy with ⟨⟨o, e'⟩, hsup, rfl⟩
       refine ⟨fun z' hz => ?_, he.2 _ hsup, hAdv⟩
       cases o with
       | decide _ =>
         simp only [SchedulerState.stepEnv] at hz
         exact hts z' hz
-      | emit p _ => cases p <;> simp [SchedulerState.stepEnv, pushWiring, ActiveToken.ofDest] at hz
+      | emit p _ =>
+        cases p <;> simp [ucTypedPushSystem, execSystem, SchedulerState.stepEnv, pushWiring,
+          ActiveToken.ofDest] at hz
     | node i inp =>
       by_cases hhal : i ∈ ts.halted
       · simp only [step, ho, ht, hhal, ↓reduceIte]
@@ -291,17 +285,19 @@ theorem isQueryBounded_step_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ A
         cases i with
         | proto =>
           have hP := (isBounded_ucProtoComp hπ).2 inp (st.node .proto)
-          simp only [step, ho, ht, hhal, ↓reduceIte, ucTypedPushSystem, execSystem]
-          refine ⟨(hP.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega),
+          simp only [step, ho, ht, hhal, ↓reduceIte, bind_pure_comp]
+          refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (hP.mono (by omega)),
             fun y hy => ?_⟩
-          rcases hbind hy with ⟨⟨o, sP'⟩, _, rfl⟩
+          rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
+          rcases hy with ⟨⟨o, sP'⟩, _, rfl⟩
           exact ⟨fun z' hz => absurd hz (hns .proto o z'), hE, fun cont hc => hAdv cont hc⟩
         | adv =>
           have ha := isQueryBounded_ucAdvComp_handle hA inp (st.node .adv) hAdv
-          simp only [step, ho, ht, hhal, ↓reduceIte, ucTypedPushSystem, execSystem]
-          refine ⟨(ha.1.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega),
+          simp only [step, ho, ht, hhal, ↓reduceIte, bind_pure_comp]
+          refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (ha.1.mono (by omega)),
             fun y hy => ?_⟩
-          rcases hbind hy with ⟨⟨o, sA'⟩, hsup, rfl⟩
+          rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
+          rcases hy with ⟨⟨o, sA'⟩, hsup, rfl⟩
           exact ⟨fun z' hz => absurd hz (hns .adv o z'), hE, fun cont hc => ha.2 _ hsup cont hc⟩
 
 /-- **Reachable-run sampling budget for `ucTypedPushSystem`:** when `π κ C`, `A κ C`, and `Z κ z`
@@ -336,21 +332,11 @@ theorem isQueryBounded_run_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ Ad
       (∀ q cont, st₀.env = some ⟨q, cont⟩ → ∀ r, OracleComp.IsQueryBounded (cont r) tZ) ∧
       (∀ cont, st₀.node .adv = .waiting cont → ∀ rr, OracleComp.IsQueryBounded (cont rr) tA) := by
     intro st₀ hst₀
-    rw [eval_initSystem] at hst₀
-    dsimp only [S, ucTypedPushSystem, execSystem, ucEnvComp, FinEnum.card, FinEnum.equiv] at hst₀
-    rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero] at hst₀
-    dsimp only [pushRoleEquivFin2, Equiv.coe_fn_symm_mk, Equiv.coe_fn_mk, Fin.succ] at hst₀
-    simp only [ucAdvComp, ucProtoComp, pmf_norm] at hst₀
-    erw [PMF.mem_support_bind_iff] at hst₀
+    rw [eval_init_ucTypedPushSystem, PMF.mem_support_bind_iff] at hst₀
     rcases hst₀ with ⟨sA, _, hst₀⟩
-    erw [PMF.mem_support_bind_iff] at hst₀
-    rcases hst₀ with ⟨sP, _, hst₀⟩
-    erw [PMF.mem_support_pure_iff] at hst₀
-    subst hst₀
-    refine ⟨fun _ _ h => ?_, fun _ h => ?_⟩
-    · cases h
-    · dsimp only [Fin.cons] at h
-      cases h
+    rw [PMF.mem_support_map_iff] at hst₀
+    rcases hst₀ with ⟨sP, _, rfl⟩
+    exact ⟨(fun _ _ h => by cases h), (fun _ h => by cases h)⟩
   have hiter : ∀ (f : ℕ) (x : SchedulerState _ _ × SystemState S),
       (∀ z', x.1.token = .env (.start z') → z' = z) ∧
       (∀ q cont, x.2.env = some ⟨q, cont⟩ → ∀ r, OracleComp.IsQueryBounded (cont r) tZ) ∧

@@ -16,8 +16,9 @@ Exercises all seven public declarations in `UC.TypedPush.PullBridgeConcrete`:
 `ucPullBridgeFuel`, `isBounded_ucProtoComp`, `isQueryBounded_ucEnvComp_handle`,
 `isQueryBounded_ucAdvComp_handle`, `isQueryBounded_step_ucTypedPushSystem`,
 `isQueryBounded_run_ucTypedPushSystem`, and `eval_run_ucTypedPushSystem_none_eq_zero`, across both
-`C = ∅` and `C = {(0 : Fin 1)}` and a coin-flipping environment separating external-query fuel
-(`ucPullBridgeFuel 1 1 = 5`) from total sampling calls (`tZ = 2`).
+`C = ∅` and `C = {(0 : Fin 1)}` and a coin-flipping environment distinguishing the sufficient
+scheduler step budget (`ucPullBridgeFuel 1 1 = 5`) from total sampling calls (`tZ = 2`), since
+private draws inside an activation do not consume extra scheduler steps.
 -/
 
 set_option linter.privateModule false
