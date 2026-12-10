@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
-import CslibFrontier.Computability.PCP.AffineConstraintComposition
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomial
-import Mathlib.Data.List.GetD
 
 /-!
 # The paired affine verifier for wrapped coloring
