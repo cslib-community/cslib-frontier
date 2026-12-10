@@ -133,7 +133,7 @@ theorem ideal_mono {J J' : Finset L} (h : J ⊆ J') : C.ideal J ≤ C.ideal J' :
     · obtain ⟨u, hu, hf⟩ := Set.mem_iUnion₂.1 hf
       exact Or.inr (Set.mem_iUnion₂.2 ⟨u, h hu, hf⟩)
 
-theorem span_background_le (J : Finset L) : Ideal.span C.background ≤ C.ideal J :=
+private theorem span_background_le (J : Finset L) : Ideal.span C.background ≤ C.ideal J :=
   Ideal.span_mono Set.subset_union_left
 
 theorem ideal_empty : C.ideal ∅ = Ideal.span C.background := by
@@ -203,11 +203,11 @@ theorem mem_boundary {J : Finset L} {v : R} :
     exact huniq w' hw'.1 hw'.2
 
 /-- A boundary vertex whose unique neighbour lies in a subset is a boundary vertex of the subset. -/
-theorem mem_boundary_of_subset {J J' : Finset L} {v : R} {w : L} (hJ : J ⊆ J') (hw : w ∈ J)
+private theorem mem_boundary_of_subset {J J' : Finset L} {v : R} {w : L} (hJ : J ⊆ J') (hw : w ∈ J)
     (hadj : C.Adj w v) (huniq : ∀ w' ∈ J', C.Adj w' v → w' = w) : v ∈ C.boundary J :=
   mem_boundary.2 ⟨w, hw, hadj, fun w' hw' => huniq w' (hJ hw')⟩
 
-theorem boundary_union_subset [DecidableEq L] (J₁ J₂ : Finset L) :
+private theorem boundary_union_subset [DecidableEq L] (J₁ J₂ : Finset L) :
     C.boundary (J₁ ∪ J₂) ⊆ C.boundary J₁ ∪ C.boundary J₂ := by
   intro v hv
   obtain ⟨w, hw, hadj, huniq⟩ := mem_boundary.1 hv
@@ -241,24 +241,24 @@ def touched (S : Finset V) : Finset R := S.image C.cluster ∩ C.active
 
 variable {C}
 
-theorem boundary_subset_active (J : Finset L) : C.boundary J ⊆ C.active := by
+private theorem boundary_subset_active (J : Finset L) : C.boundary J ⊆ C.active := by
   intro v hv
   obtain ⟨w, -, hadj, -⟩ := mem_boundary.1 hv
   exact mem_neighbors.2 ⟨w, mem_univ w, hadj⟩
 
-theorem card_touched_le (S : Finset V) : #(C.touched S) ≤ #S :=
+private theorem card_touched_le (S : Finset V) : #(C.touched S) ≤ #S :=
   (card_le_card inter_subset_left).trans card_image_le
 
-theorem touched_mono {S T : Finset V} (h : S ⊆ T) : C.touched S ⊆ C.touched T :=
+private theorem touched_mono {S T : Finset V} (h : S ⊆ T) : C.touched S ⊆ C.touched T :=
   inter_subset_inter_right (image_subset_image h)
 
-theorem touched_union [DecidableEq V] (S T : Finset V) :
+private theorem touched_union [DecidableEq V] (S T : Finset V) :
     C.touched (S ∪ T) = C.touched S ∪ C.touched T := by
   simp [touched, image_union, union_inter_distrib_right]
 
 /-- A monomial touching only clusters in `A` avoids the variables of an active cluster outside
 `A`. -/
-theorem disjoint_vars_of_touched_subset [Fintype V] {S : Finset V} {A : Finset R}
+private theorem disjoint_vars_of_touched_subset [Fintype V] {S : Finset V} {A : Finset R}
     (hS : C.touched S ⊆ A) {v : R} (hv : v ∈ C.active) (hvA : v ∉ A) :
     Disjoint S (C.vars v) := by
   refine disjoint_left.2 fun i hi hiv => hvA (hS ?_)
@@ -290,7 +290,7 @@ theorem support_mono {s : ℝ} {A B : Finset R} (h : A ⊆ B) : C.support s A �
     exact ⟨hJ.1, hJ.2.trans h⟩
 
 /-- Supports do not see right clusters without neighbours. -/
-theorem support_inter_active (s : ℝ) (A : Finset R) :
+private theorem support_inter_active (s : ℝ) (A : Finset R) :
     C.support s (A ∩ C.active) = C.support s A := by
   unfold support
   congr 1
