@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.BallVolume
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.LinearAlgebra.Matrix.ToLin
 
 /-!
@@ -139,13 +140,8 @@ theorem one_sub_inv_two_pow_lt_card_filter_le_hammingDist {k n d t : ℕ} (hd : 
     have hB : (#B : ℝ) ≤ exp (n * binEntropy (d / n)) :=
       (by exact_mod_cast card_le_card hsub : (#B : ℝ) ≤ _).trans hvol
     have hB₁ : (1 : ℝ) ≤ #B := by exact_mod_cast card_pos.2 ⟨0, by simp [B, hd₀]⟩
-    have hlog : 0 < log 2 := log_pos one_lt_two
     have hexp : (2 : ℝ) ^ k * exp (n * binEntropy (d / n)) ≤ 2 ^ n * (1 / 2) ^ t := by
-      rw [← rpow_natCast, ← rpow_natCast, ← rpow_natCast, ← exp_log two_pos, ← exp_mul,
-        ← exp_mul, ← exp_add, one_div, ← exp_neg, ← exp_mul, ← exp_add, exp_le_exp]
-      have e : (n : ℝ) * (1 - binEntropy (d / n) / log 2) * log 2 =
-          n * log 2 - n * binEntropy (d / n) := by field_simp
-      linarith [mul_le_mul_of_nonneg_right h hlog.le]
+      real_log [h]
     calc (#X : ℝ) * #B < (#X + 1) * #B := by nlinarith
       _ = 2 ^ k * #B := by rw [hX]
       _ ≤ 2 ^ k * exp (n * binEntropy (d / n)) := by gcongr

@@ -12,11 +12,10 @@ Mechanical dead-code checks that read only Lean sources (no Lean installation or
 Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly advisory
 (`--pure-imports`, always exiting 0, run in CI's non-blocking `pr-notices` job):
 
-1. Orphaned `private` declarations (under `CslibFrontier/`, `CslibFrontierTests/`,
-   `CslibFrontierKiCadTests/`).
+1. Orphaned `private` declarations (under `CslibFrontier/`, `CslibFrontierTests/`).
    Flags top-level `private theorem`, `private lemma`, `private def` and `private abbrev`
    declarations under `CslibFrontier/`, and `private def` / `private abbrev` declarations under
-   `CslibFrontierTests/` and `CslibFrontierKiCadTests/` (never `private theorem`/`lemma` in tests,
+   `CslibFrontierTests/` (never `private theorem`/`lemma` in tests,
    which serve as top-level test assertions), that have zero references outside their own command
    span within the file.
    Exemptions that avoid false positives:
@@ -24,12 +23,12 @@ Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly adv
      `@[aesop ...]`, `@[wram_arith]`, etc.) and non-checked kinds (`private instance`,
      `private structure`, `private inductive`, `private class`, `private opaque`, `private axiom`).
    - Files imported via `import all` anywhere in the repository (`CslibFrontier/`,
-     `CslibFrontierTests/`, `CslibFrontierKiCadTests/`, `CslibFrontierResults/`, `guide/`,
+     `CslibFrontierTests/`, `CslibFrontierResults/`, `guide/`,
      `scripts/`, `tools/`), since `import all` exposes private declarations to downstream modules.
    - Declarations explicitly listed in a `## Main ...` section of the file's module docstring
      (e.g., modules whose main results are `private` because they speak about `import all`
      internals).
-   - Under test roots (`CslibFrontierTests/`, `CslibFrontierKiCadTests/`): `: Unit` / `: PUnit`
+   - Under test roots (`CslibFrontierTests/`): `: Unit` / `: PUnit`
      tactic/elaboration checks, documented parameterless `where` structure witnesses, and
      declarations marked with `-- shake: keep` on the preceding comment block or declaration line.
    - References via dot notation (`.bar`), qualified names (`Foo.bar`), unqualified names (`bar`),
@@ -42,7 +41,7 @@ Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly adv
      boundary.
 
 2. Unused tactic-only imports and duplicate/subsumed imports (under `CslibFrontier/`,
-   `CslibFrontierTests/`, `CslibFrontierKiCadTests/`).
+   `CslibFrontierTests/`).
    Flags plain private `import Mathlib.Tactic.<X>` and leaf pure-tactic
    `import CslibFrontier.Tactic.<X>` lines when none of the tactics, attributes, simp sets, helper
    lemmas, or implicit dischargers provided or publicly re-exported by `<X>` appears in
@@ -55,7 +54,7 @@ Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly adv
    `import all M`) and cross-phase pairs (`import M` + `meta import M`).
 
 3. Unused pure-lemma leaf imports (advisory only, via `--pure-imports`; under `CslibFrontier/`,
-   `CslibFrontierTests/`, `CslibFrontierKiCadTests/`).
+   `CslibFrontierTests/`).
    Dynamically classifies local `CslibFrontier.<M>` `module` files (no hand-maintained allowlist)
    and flags a plain private `import CslibFrontier.<M>` in a `module` file (not imported via
    `import all`) when all of the following hold:
@@ -149,12 +148,11 @@ except ModuleNotFoundError:
     )
 
 LIBRARY_ROOT = "CslibFrontier/"
-TEST_ROOTS = ("CslibFrontierTests/", "CslibFrontierKiCadTests/")
+TEST_ROOTS = ("CslibFrontierTests/",)
 CHECKED_ROOTS = (LIBRARY_ROOT, *TEST_ROOTS)
 IMPORT_ALL_SCAN_ROOTS = (
     "CslibFrontier",
     "CslibFrontierTests",
-    "CslibFrontierKiCadTests",
     "CslibFrontierResults",
     "guide",
     "scripts",

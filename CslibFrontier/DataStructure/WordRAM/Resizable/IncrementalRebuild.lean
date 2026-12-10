@@ -105,8 +105,10 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
   `WellBalanced`.
 * `PagePairState.swapTailSlots_spec`, `PagePairState.maybeStartJob_toPhys`,
   `PagePairState.maybeStartJob_wellBalanced`, `PagePairState.tick_driftInv`,
+  `PagePairState.iterTicks_driftInv`,
   `PagePairState.rawAppend_valid_spec`, `PagePairState.Valid.rawAppend_toPhysWith`,
-  `PagePairState.rawPopBack_valid_spec`:
+  `PagePairState.rawAppend_driftInv`, `PagePairState.rawPopBack_valid_spec`,
+  `PagePairState.rawPopBack_driftInv`:
   specifications for the encapsulated arena transition primitives.
 * `PagePairState.stepAppend_spec`, `PagePairState.stepPopBack_spec`: virtual-array preservation,
   `WellBalanced` maintenance, and bounded `PhysSwap` counts (`≤ 16` per append, `≤ 17` per pop).
@@ -1233,6 +1235,50 @@ def stepPopBack (st : PagePairState) (side : Bool) : PagePairState × List PhysS
   let res₁ := iterSwaps tick 16 res₀.1.maybeStartJob
   (res₁.1, res₀.2 ++ res₁.2)
 
+/-- Explicit field update for `PagePairState.rawAppend`. -/
+theorem rawAppend_eq (st : PagePairState) (side : Bool) :
+    let B := st.pageSize
+    let r_s := st.tailCount side
+    let k_new := st.ringSlot side r_s
+    let res_new := st.totalItems % (8 * B)
+    st.rawAppend side =
+      { st with
+        tailCount := Function.update st.tailCount side (r_s + 1)
+        tailRes := fun s k => if s = side ∧ k = k_new then res_new else st.tailRes s k
+        tailOwnerSide := Function.update st.tailOwnerSide res_new side
+        tailOwnerRing := Function.update st.tailOwnerRing res_new k_new } := by
+  unfold rawAppend set2
+  dsimp only
+  rw [PagePairState.mk.injEq]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩
+  ext s k
+  by_cases h1 : s = side <;> by_cases h2 : k = st.ringSlot side (st.tailCount side) <;>
+    simp [h1, h2]
+
+/-- Definitional unfolding of `PagePairState.stepAppend`. -/
+theorem stepAppend_eq (st : PagePairState) (side : Bool) :
+    st.stepAppend side = iterSwaps tick 16 ((st.rawAppend side).maybeStartJob) := by
+  unfold stepAppend
+  rfl
+
+/-- Definitional unfolding of `PagePairState.rawPopBack`. -/
+theorem rawPopBack_eq (st : PagePairState) (side : Bool) :
+    st.rawPopBack side =
+      let r_s := st.tailCount side
+      let res := st.swapTailSlots (st.tailPhys side (r_s - 1)) (st.totalItems - 1)
+      ({ res.1 with tailCount := Function.update res.1.tailCount side (r_s - 1) }, res.2) := by
+  unfold rawPopBack
+  rfl
+
+/-- Definitional unfolding of `PagePairState.stepPopBack`. -/
+theorem stepPopBack_eq (st : PagePairState) (side : Bool) :
+    st.stepPopBack side =
+      let res₀ := st.rawPopBack side
+      let res₁ := iterSwaps tick 16 res₀.1.maybeStartJob
+      (res₁.1, res₀.2 ++ res₁.2) := by
+  unfold stepPopBack
+  rfl
+
 private theorem Valid.with_job {st : PagePairState} (hv : st.Valid) (j : PageJob) :
     ({ st with job := j } : PagePairState).Valid :=
   ⟨hv.pageSize_pos, hv.tailCount_lt, hv.tailHead_lt, hv.page_lt, hv.owner_pageOf,
@@ -2265,7 +2311,9 @@ theorem tick_driftInv {st : PagePairState} {slack : ℕ} (hd : DriftInv st slack
       obtain ⟨hv1, hphi1, hvl1, hti1, htp1⟩ := tickOne_demoteBuild_commit hd hj hcur
       exact tick_commit_to_driftInv hd.slack_le hd.pageSize_ge rfl rfl hv1 hphi1 hvl1 hti1 htp1
 
-private theorem iterTicks_driftInv (k : ℕ) {st : PagePairState} {slack : ℕ}
+/-- Bounded-drift invariant preservation, swap bound (`≤ k`), and virtual-array preservation
+across `k` iterated `tick` steps. -/
+theorem iterTicks_driftInv (k : ℕ) {st : PagePairState} {slack : ℕ}
     (hd : DriftInv st slack) :
     let res := iterSwaps tick k st
     let st' := res.1
@@ -2516,7 +2564,9 @@ theorem Valid.rawAppend_toPhysWith {st : PagePairState} (hv : st.Valid) {side : 
       rw [hpo_r, heff _ hP _ (Nat.mod_lt idx hB)]
     · exact htp_old s _ (by wram_omega)
 
-private theorem rawAppend_driftInv {st : PagePairState} (hw : st.WellBalanced) (side : Bool) :
+/-- `rawAppend` from a `WellBalanced` state preserves `DriftInv 16` after `maybeStartJob` and
+updates `virtLen` and `totalItems` as expected. -/
+theorem rawAppend_driftInv {st : PagePairState} (hw : st.WellBalanced) (side : Bool) :
     let st_r := st.rawAppend side
     DriftInv st_r.maybeStartJob 16 ∧
     st_r.virtLen side = st.virtLen side + 1 ∧
@@ -2728,7 +2778,9 @@ theorem rawPopBack_valid_spec {st : PagePairState} (hv : st.Valid) {side : Bool}
       omega
     · rwa [hvl_r_other s hs] at hidx
 
-private theorem rawPopBack_driftInv {st : PagePairState} (hw : st.WellBalanced) {side : Bool}
+/-- `rawPopBack` from a `WellBalanced` state with `0 < st.virtLen side` preserves `DriftInv 16`
+after `maybeStartJob`, emits at most `1` bounded swap, and preserves remaining virtual items. -/
+theorem rawPopBack_driftInv {st : PagePairState} (hw : st.WellBalanced) {side : Bool}
     (hpos : 0 < st.virtLen side) :
     let res := st.rawPopBack side
     let st_r := res.1

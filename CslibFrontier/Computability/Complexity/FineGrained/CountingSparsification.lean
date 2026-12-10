@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -1049,8 +1050,7 @@ private theorem search_time_bound (K M B L_coeff d dn di : ℕ)
   have hR : ((rounds B φ + 1 : ℕ) : ℝ) ≤ 5 * 2 ^ ((1 / B : ℝ) * φ.numVars) := by
     have h₁ : rounds B φ + 1 ≤ 5 * 2 ^ (φ.numVars / B) := rounds_add_one_le B φ
     have h₂ : ((2 ^ (φ.numVars / B) : ℕ) : ℝ) ≤ 2 ^ ((1 / B : ℝ) * φ.numVars) := by
-      rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, one_div_mul_eq_div]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) Nat.cast_div_le
+      real_log [Nat.cast_div_le (α := ℝ) (m := φ.numVars) (n := B)]
     have h₃ : ((rounds B φ + 1 : ℕ) : ℝ) ≤ 5 * ((2 ^ (φ.numVars / B) : ℕ) : ℝ) := by
       exact_mod_cast h₁
     linarith
@@ -1059,10 +1059,7 @@ private theorem search_time_bound (K M B L_coeff d dn di : ℕ)
         (c + 1) := by
     have hexp : (2 : ℝ) ^ (δ * ((occBound K M * φ.numVars + 1 : ℕ) : ℝ)) =
         2 ^ δ * 2 ^ ((occBound K M * δ) * φ.numVars) := by
-      rw [← Real.rpow_add (by norm_num)]
-      congr 1
-      push_cast
-      ring
+      real_log
     have hnd : ((nodeBound K L_coeff φ : ℝ) + 1) ^ e ≤ Cp * ((encCNF φ).length + 1) ^ E := by
       exact_mod_cast (show (nodeBound K L_coeff φ + 1) ^ e ≤ Cp * ((encCNF φ).length + 1) ^ E by
         omega)
@@ -1080,9 +1077,7 @@ private theorem search_time_bound (K M B L_coeff d dn di : ℕ)
   push_cast at hA' hB' hR
   have hXY : (2 : ℝ) ^ ((1 / B + occBound K M * δ) * φ.numVars) =
       2 ^ ((1 / B : ℝ) * φ.numVars) * 2 ^ ((occBound K M * δ) * φ.numVars) := by
-    rw [← Real.rpow_add (by norm_num)]
-    congr 1
-    ring
+    real_log
   rw [hXY]
   push_cast
   set X : ℝ := 2 ^ ((1 / B : ℝ) * φ.numVars)

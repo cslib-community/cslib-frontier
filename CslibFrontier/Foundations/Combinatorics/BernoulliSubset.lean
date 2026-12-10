@@ -42,11 +42,14 @@ probabilities on `s.powersetCard r`:
 1. **Finite-subset Bernoulli product algebra** (`bernWeight`, `bernExpect`, `bernProb`):
    conditioning (pivotal) expansion `bernExpect_insert`, disjoint factorization
    `bernExpect_union_of_disjoint`, nested subsampling composition `bernExpect_comp`, expected
-   `k`-subset count `bernExpect_choose`, conditioning `bernExpect_mul_ind_subset`, Markov's
-   inequality `bernProb_markov`, Jensen's inequality for `Real.exp` (`exp_bernExpect_le`), and the
-   mask-carrier bridge `bernExpect_eq_bernoulliAverage` / `bernProb_eq_bernoulliAverage` to
+   `k`-subset count `bernExpect_choose`, conditioning `bernExpect_mul_ind_subset`, complement
+   `bernProb_compl`, parameter monotonicity `bernProb_le_of_le`, subset-event independence
+   `bernProb_subset_and_of_forall_insert`, Markov's inequality `bernProb_markov`, Jensen's
+   inequality for `Real.exp` (`exp_bernExpect_le`), and the mask-carrier bridge
+   `bernExpect_eq_bernoulliAverage` / `bernProb_eq_bernoulliAverage` to
    `Cslib.BitString.bernoulliAverage`. Here `bernProb` is the shared `Finset`-carrier Bernoulli
-   probability used by `Cslib.Complexity.PPSZ` (`Placement`, `Frozen`, `Unique`).
+   probability used by `Cslib.Complexity.PPSZ` (`Placement`, `Frozen`, `Unique`) and
+   `Cslib.Circuits.Monotone.RealWPluck`.
 2. **Weighted Harris–FKG correlation inequality** (`harris_antitone_mul_le`,
    `harris_monotone_mul_le`, `bernProb_mul_le_of_monotone`, `prod_le_bernProb_forall`,
    `harris_bernoulli_avoid_ge`): proved via Mathlib's `Finset.four_functions_theorem`, showing that
@@ -444,6 +447,16 @@ theorem bernProb_congr {s : Finset α} {p : ℝ} {P Q : Finset α → Prop}
 @[simp] theorem bernProb_false (s : Finset α) (p : ℝ) : bernProb s p (fun _ => False) = 0 := by
   simp only [bernProb, ↓reduceIte, bernExpect_const]
 
+/-- Complement probability `Pr[¬ E] = 1 - Pr[E]`. -/
+theorem bernProb_compl (s : Finset α) (p : ℝ) (E : Finset α → Prop) :
+    bernProb s p (fun R => ¬ E R) = 1 - bernProb s p E := by
+  classical
+  have hadd : bernProb s p (fun R => ¬ E R) + bernProb s p E = 1 := by
+    rw [bernProb, bernProb, ← bernExpect_add]
+    exact (bernExpect_congr fun R _ => by by_cases h : E R <;> simp [h]).trans
+      (bernExpect_one s p)
+  linarith
+
 /-- The probability of an event is a polynomial in `p`, hence continuous. -/
 @[fun_prop]
 theorem continuous_bernProb (s : Finset α) (E : Finset α → Prop) :
@@ -459,6 +472,31 @@ theorem bernProb_insert [DecidableEq α] {x : α} {s : Finset α} (hx : x ∉ s)
       (1 - p) * bernProb s p E + p * bernProb s p fun R => E (insert x R) := by
   classical
   exact bernExpect_insert hx p fun R => if E R then 1 else 0
+
+/-- Increasing the sampling rate increases the probability of any upward-closed event on
+`s.powerset`. -/
+theorem bernProb_le_of_le (s : Finset α) {p₁ p₂ : ℝ} (hp₁0 : 0 ≤ p₁) (hp₁₂ : p₁ ≤ p₂)
+    (hp₂1 : p₂ ≤ 1) {E : Finset α → Prop}
+    (hE : ∀ ⦃A B : Finset α⦄, A ⊆ s → B ⊆ s → A ⊆ B → E A → E B) :
+    bernProb s p₁ E ≤ bernProb s p₂ E := by
+  classical
+  induction s using Finset.induction generalizing E with
+  | empty =>
+    simp only [bernProb, bernExpect_empty, le_refl]
+  | insert x s hx ih =>
+    have hmono₀ : ∀ ⦃A B : Finset α⦄, A ⊆ s → B ⊆ s → A ⊆ B → E A → E B :=
+      fun _ _ hA hB hAB => hE (hA.trans (subset_insert x s)) (hB.trans (subset_insert x s)) hAB
+    have hmono₁ : ∀ ⦃A B : Finset α⦄, A ⊆ s → B ⊆ s → A ⊆ B → E (insert x A) → E (insert x B) :=
+      fun _ _ hA hB hAB => hE (insert_subset_insert x hA) (insert_subset_insert x hB)
+        (insert_subset_insert x hAB)
+    have hA : bernProb s p₁ E ≤ bernProb s p₂ E := ih hmono₀
+    have hB : bernProb s p₁ (fun R => E (insert x R)) ≤
+        bernProb s p₂ (fun R => E (insert x R)) := ih hmono₁
+    have hAB : bernProb s p₂ E ≤ bernProb s p₂ (fun R => E (insert x R)) :=
+      bernProb_mono (hp₁0.trans hp₁₂) hp₂1 fun R hR =>
+        hE (hR.trans (subset_insert x s)) (insert_subset_insert x hR) (subset_insert x R)
+    rw [bernProb_insert hx, bernProb_insert hx]
+    nlinarith
 
 /-- If `v ∈ s` and `E` does not depend on `v`, then a random subset of `s` contains `v` or
 satisfies `E` with probability `p + (1 - p) * bernProb s p E`. -/
@@ -500,6 +538,31 @@ theorem bernProb_union_of_forall_insert [DecidableEq α] {s D : Finset α} {p : 
         fun R _ => hE v (mem_insert_self v D) R,
       ih (disjoint_of_subset_right (subset_insert v D) hUD) fun u hu => hE u (mem_insert_of_mem hu)]
     ring
+
+/-- If `K ⊆ s` and `E` does not depend on elements of `K`, then `K ⊆ R` and `E R` are independent
+under `Bern(p)^⊗s`: `Pr[K ⊆ R ∧ E R] = p ^ #K * Pr[E R]`. -/
+theorem bernProb_subset_and_of_forall_insert [DecidableEq α] {s K : Finset α} (hKs : K ⊆ s)
+    (p : ℝ) {E : Finset α → Prop} (hE : ∀ v ∈ K, ∀ R, E (insert v R) ↔ E R) :
+    bernProb s p (fun R => K ⊆ R ∧ E R) = p ^ K.card * bernProb s p E := by
+  classical
+  have h1 : bernProb s p (fun R => K ⊆ R ∧ E R) =
+      bernExpect s p (fun R => if K ⊆ R then (if E R then (1 : ℝ) else 0) else 0) :=
+    bernExpect_congr fun R _ => by by_cases hK : K ⊆ R <;> by_cases hER : E R <;> simp [hK, hER]
+  have hEK : ∀ R, E (K ∪ R) ↔ E R := by
+    clear hKs h1
+    induction K using Finset.induction_on with
+    | empty => intro R; simp
+    | insert v K' _ ih =>
+      intro R
+      rw [insert_union]
+      exact (hE v (mem_insert_self v K') _).trans
+        (ih (fun u hu => hE u (mem_insert_of_mem hu)) R)
+  rw [h1, bernExpect_mul_ind_subset hKs]
+  congr 1
+  have h2 : bernExpect (s \ K) p (fun H => if E (K ∪ H) then (1 : ℝ) else 0) =
+      bernProb (s \ K) p E :=
+    bernExpect_congr fun H _ => by simp only [hEK H]
+  rw [h2, ← bernProb_union_of_forall_insert disjoint_sdiff_self_left hE, sdiff_union_of_subset hKs]
 
 /-- **Masks and subsets.** `bernExpect s p f` is the expectation, under
 `BitString.bernoulliAverage` at rate `p`, of `f` evaluated at the subset `{a ∈ s | mask a}` of `s`
@@ -700,16 +763,6 @@ theorem prod_le_bernProb_forall (s : Finset α) {p : ℝ} (hp0 : 0 ≤ p) (hp1 :
       _ = bernProb s p fun R => ∀ i ∈ insert a I, E i R :=
           bernProb_congr fun _ _ => by simp
 
-private theorem bernProb_not_subset (s B : Finset α) (hBs : B ⊆ s) (p : ℝ) :
-    bernProb s p (fun R => ¬ B ⊆ R) = 1 - p ^ B.card := by
-  classical
-  have hadd : bernProb s p (fun R => ¬ B ⊆ R) + bernProb s p (fun R => B ⊆ R) = 1 := by
-    rw [bernProb, bernProb, ← bernExpect_add]
-    exact (bernExpect_congr fun R _ => by by_cases h : B ⊆ R <;> simp [h]).trans
-      (bernExpect_one s p)
-  rw [bernProb_subset hBs p] at hadd
-  linarith
-
 /-- **Harris product & exponential lower bound for avoiding a list of nonempty sets**
 (iterated from `harris_antitone_mul_le`, cf. [Harris1960]): for `0 ≤ p ≤ 1 / 2` and a list `ℬ` of
 nonempty subsets of `s`,
@@ -729,8 +782,8 @@ theorem harris_bernoulli_avoid_ge (s : Finset α)
         ↓reduceIte, bernProb, bernExpect_const, le_refl]
     | cons B t ih =>
       rw [List.map_cons, List.prod_cons]
-      have h1 : 1 - p ^ B.card = bernProb s p (fun R => ¬ B ⊆ R) :=
-        (bernProb_not_subset s B (hsub B List.mem_cons_self) p).symm
+      have h1 : 1 - p ^ B.card = bernProb s p (fun R => ¬ B ⊆ R) := by
+        rw [bernProb_compl, bernProb_subset (hsub B List.mem_cons_self)]
       have h1_nn : 0 ≤ 1 - p ^ B.card := sub_nonneg.mpr (pow_le_one₀ hp0 hp1)
       have htail := ih (fun B' hB' => hsub B' (List.mem_cons_of_mem B hB'))
         (fun B' hB' => hne B' (List.mem_cons_of_mem B hB'))

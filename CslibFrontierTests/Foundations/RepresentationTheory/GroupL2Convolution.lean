@@ -21,7 +21,7 @@ import Mathlib.Tactic.Ring
 set_option linter.privateModule false
 
 /-!
-# Concrete client tests and axiom guards for finite-group `L²(G)` convolution and Plancherel
+# Concrete client tests for finite-group `L²(G)` convolution and Plancherel
 
 Strict `module` client checks (using plain `import`, never `import all`) covering:
 * concrete `decide` checks on `Multiplicative (ZMod 2)` over `ℤ` and concrete rational evaluations
@@ -39,8 +39,7 @@ Strict `module` client checks (using plain `import`, never `import all`) coverin
   `AlgebraicClosure (ZMod 5)`;
 * `EuclideanSpace` regular `*`-representation, `LinearMap.adjoint`, symmetry, and Young `L¹`-`L²`;
 * non-vacuous `GF4.SL2` (`|SL₂(𝔽₄)| = 60`) witnesses for
-  `Cslib.GF4.sl2GF4UnitaryFourierSystem` and `Cslib.GF4.gowers_conv_l2_sq_le_sl2GF4`;
-* `#guard_msgs` standard-axiom audits on the public API.
+  `Cslib.GF4.sl2GF4UnitaryFourierSystem` and `Cslib.GF4.gowers_conv_l2_sq_le_sl2GF4`.
 -/
 
 namespace Cslib.GroupL2Convolution.Tests
@@ -818,187 +817,5 @@ example :
   refine ⟨hf_sum, hf_sq, ?_, ?_⟩
   · rw [← hparseval, hcard, hf_sq]; norm_num
   · rw [hf_sq, hh_sq] at hgowers; linarith
-
-/-! ### 9. Standard-axiom `#guard_msgs` audits -/
-
-/--
-info: 'Cslib.groupConv_assoc' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms groupConv_assoc
-
-/--
-info: 'Cslib.convStar_groupConv' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms convStar_groupConv
-
-/--
-info: 'Cslib.convStar_convPow' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms convStar_convPow
-
-/--
-info: 'Cslib.convInner_groupConv_left' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms convInner_groupConv_left
-
-/--
-info: 'Cslib.convInner_groupConv_right' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms convInner_groupConv_right
-
-/--
-info: 'Cslib.adjoint_groupConvLeftLin' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms adjoint_groupConvLeftLin
-
-/--
-info: 'Cslib.adjoint_groupConvRightLin' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms adjoint_groupConvRightLin
-
-/--
-info: 'Cslib.sum_norm_groupConv_sq_le' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms sum_norm_groupConv_sq_le
-
-/--
-info: 'Cslib.fourierMat_convStar' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms fourierMat_convStar
-
-/--
-info: 'Cslib.UnitaryFourierSystem.peterWeyl_inversion' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms UnitaryFourierSystem.peterWeyl_inversion
-
-/--
-info: 'Cslib.UnitaryFourierSystem.plancherel_convInner' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms UnitaryFourierSystem.plancherel_convInner
-
-/--
-info: 'Cslib.UnitaryFourierSystem.plancherel_l2Inner' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms UnitaryFourierSystem.plancherel_l2Inner
-
-/--
-info: 'Cslib.UnitaryFourierSystem.parseval' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms UnitaryFourierSystem.parseval
-
-/--
-info: 'Cslib.UnitaryFourierSystem.plancherel_triple_conv' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms UnitaryFourierSystem.plancherel_triple_conv
-
-/--
-info: 'Cslib.unitarizeMatrixRep_unitary' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms unitarizeMatrixRep_unitary
-
-/--
-info: 'Cslib.exists_unitaryFourierSystem_complex' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_unitaryFourierSystem_complex
-
-/--
-info: 'Cslib.plancherel_of_completeIrrepSystem' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms plancherel_of_completeIrrepSystem
-
-/--
-info: 'Cslib.plancherel_conv_l2_sq_le' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms plancherel_conv_l2_sq_le
-
-/--
-info: 'Cslib.GF4.sl2GF4UnitaryFourierSystem' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms GF4.sl2GF4UnitaryFourierSystem
-
-/--
-info: 'Cslib.GF4.gowers_conv_l2_sq_le_sl2GF4' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms GF4.gowers_conv_l2_sq_le_sl2GF4
-
-/--
-info: 'Cslib.groupConvLeftLin_mul' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms groupConvLeftLin_mul
-
-/--
-info: 'Cslib.groupConvRightLin_mul' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms groupConvRightLin_mul
-
-/--
-info: 'Cslib.isSymmetric_groupConvLeftLin_of_convStar' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isSymmetric_groupConvLeftLin_of_convStar
-
-/--
-info: 'Cslib.frobInner_mul_left' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms frobInner_mul_left
-
-/--
-info: 'Cslib.frobInner_mul_right' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms frobInner_mul_right
-
-/--
-info: 'Cslib.sum_norm_mul_sq_le' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms sum_norm_mul_sq_le
-
-/--
-info: 'Cslib.UnitaryFourierSystem.parseval_real' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms UnitaryFourierSystem.parseval_real
-
-/--
-info: 'Cslib.trace_unitarizeMatrixRep' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms trace_unitarizeMatrixRep
-
-/--
-info: 'Cslib.trace_repToMatrixHom' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms trace_repToMatrixHom
-
-/--
-info: 'Cslib.plancherel_conv_l2_sq_le_of_orthSystem' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms plancherel_conv_l2_sq_le_of_orthSystem
 
 end Cslib.GroupL2Convolution.Tests

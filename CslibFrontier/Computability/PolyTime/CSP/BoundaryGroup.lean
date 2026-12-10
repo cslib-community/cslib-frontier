@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryFusion
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryHiding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
+import CslibFrontier.Computability.PolyTime.CSP.StateSize
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Tactic.Linarith
@@ -129,63 +130,50 @@ private theorem scale_poly (encRel : Rel ↪ List Bool) :
 private theorem prefix_size (encRel : Rel ↪ List Bool) (p : State Rel × List ℕ)
     (ts : List ℕ) (hp : ts <+: tasks p) :
     (encState encRel (ts.foldl (fun J _ => fuseHead J) p.1)).length ≤
-      512*(scale encRel p)^3 := by
+      64 * (4 * scale encRel p + 1) ^ 3 := by
   let N := scale encRel p
   let I := p.1
   let J := ts.foldl (fun J _ => fuseHead J) I
-  have hts : ts.length≤I.ports.length-1 := hp.length_le.trans (tasks_bound p)
-  obtain ⟨f,hb,ht,hn,he,hd⟩ := fold_resource I ts hts
+  have hts : ts.length ≤ I.ports.length - 1 := hp.length_le.trans (tasks_bound p)
+  obtain ⟨f, hb, ht, hn, he, hd⟩ := fold_resource I ts hts
   have hS : (encState encRel I).length ≤ N := by enc_len [I, N, scale, encStateMetadata]
-  have hN : 1≤N := by dsimp [N,scale]; omega
-  by_cases hz : ts=[]
+  by_cases hz : ts = []
   · rw [he hz]
-    exact hS.trans (by nlinarith [Nat.zero_le (N*N*N)])
-  · obtain ⟨hD,hV⟩ := hd hz
-    have hQ : I.body.length≤N := by dsimp [N,scale,I]; omega
-    have hM : I.body.occurrences.length≤N := by dsimp [N,scale,I]; omega
-    have hP : I.ports.length≤N := by dsimp [N,scale,I]; omega
-    have hnames (z : ℕ) (hz : z∈I.body.vars++I.ports) : (encNat z).length≤N :=
-      (SizedListEncoding.length_elem_le (encA := encNat)
-        (encL := encList encNat) (I.body.vars++I.ports) z hz).trans (by dsimp [N,scale,I]; omega)
-    have hrow : ∀ c∈J.body, (encConstraint encRel encNat c).length≤4*(N+1)^2 := by
-      rintro c hc
-      obtain ⟨d, hdc, rfl⟩ := List.mem_map.mp (hb ▸ hc)
-      have hdc' : (encConstraint encRel encNat d).length≤N := by
-        have hbody : (encCSP encRel encNat I.body).length ≤ (encState encRel I).length := by
-          enc_len [encState_apply, encStateFields]
-        exact (SizedListEncoding.length_elem_le (encA := encConstraint encRel encNat)
-          (encL := encCSP encRel encNat) I.body d hdc).trans (hbody.trans hS)
-      have hr : (encRel d.rel).length≤N := le_trans (show (encRel d.rel).length≤
-        (encConstraint encRel encNat d).length by enc_len [encConstraint_apply]) hdc'
-      have hs : d.scope.length≤N := (SizedListEncoding.length_le (encA := encNat)
-        (encL := encList encNat) d.scope).trans (le_trans (show (encList encNat d.scope).length≤
-          (encConstraint encRel encNat d).length by enc_len [encConstraint_apply]) hdc')
-      have hw := length_encList_le encNat (d.scope.map f) fun z hz => by
-        obtain ⟨v,hv',rfl⟩ := List.mem_map.mp hz
-        exact hnames _ (hn v (List.mem_append_left _ (List.mem_flatMap.mpr ⟨d,hdc,hv'⟩)))
-      simp only [List.length_map] at hw
-      rw [encConstraint_apply,length_encProd]
-      change 2*(encRel d.rel).length+1+(encList encNat (d.scope.map f)).length≤_
-      nlinarith [hw.trans (Nat.mul_le_mul_right _ hs)]
-    have hq : J.body.length ≤ N := by rwa [hb, CSP.relabel, List.length_map]
-    have hb'' := (length_encList_le (encConstraint encRel encNat) J.body hrow).trans
-      (Nat.mul_le_mul_right _ hq)
-    have hp' : J.ports.length≤N := by rw [ht,List.length_map,List.length_drop]; omega
-    have hvp (z : ℕ) (hz : z∈J.ports) : (encNat z).length≤N := by
-      obtain ⟨v,hv,rfl⟩ := List.mem_map.mp (ht ▸ hz)
-      exact hnames _ (hn v (List.mem_append_right _ ((List.drop_sublist _ _).subset hv)))
-    have hports := (length_encList_le encNat J.ports hvp).trans
-      (Nat.mul_le_mul_right _ hp')
-    have hd' : J.rotation.successor.length≤4*N := by rw [hD]; omega
-    have hv : ∀ v∈J.rotation.successor, (encNat v).length≤4*N := fun v hv => by
-      have hval := hV v hv
-      simpa only [encNat_apply,Nat.size_eq_bits_len] using (Nat.size_le_self v).trans (by omega)
-    have htable := (length_encList_le encNat J.rotation.successor hv).trans
-      (Nat.mul_le_mul_right _ hd')
-    change (encState encRel J).length≤512*N^3
-    simp only [encState_apply,encStateFields,length_encProd,
-      Graph.encRotationCertificate_apply,Graph.encRotationCertificateFields]
-    nlinarith [Nat.zero_le (N*N*N),Nat.zero_le (N*N)]
+    exact hS.trans (by nlinarith [Nat.zero_le (N * N * N)])
+  · obtain ⟨hD, hV⟩ := hd hz
+    obtain ⟨hQ, hP, _, hRel, hNames⟩ := State.component_size_le_encoding encRel I
+    have hM : I.body.occurrences.length ≤ N := by
+      dsimp [N, scale, I]
+      omega
+    have hq : J.body.length ≤ 4 * N := by
+      rw [hb, CSP.relabel, List.length_map]
+      omega
+    have hm : J.body.occurrences.length ≤ 4 * N := by
+      rw [← CSP.vars_length_eq_occurrences, hb, CSP.vars_relabel, List.length_map,
+        CSP.vars_length_eq_occurrences]
+      omega
+    have hp' : J.ports.length ≤ 4 * N := by
+      rw [ht, List.length_map, List.length_drop]
+      omega
+    have hr : ((J.body.map Constraint.rel).map fun r => (encRel r).length).sum ≤ 4 * N := by
+      have hmap : J.body.map Constraint.rel = I.body.map Constraint.rel := by
+        rw [hb, CSP.relabel, List.map_map]
+        rfl
+      rw [hmap]
+      omega
+    have hw : ∀ z ∈ J.body.vars ++ J.ports, z.size ≤ 4 * N := fun z hz => by
+      have hmem : z ∈ I.body.vars ++ I.ports := by
+        rcases List.mem_append.mp hz with h | h
+        · rw [hb, CSP.vars_relabel] at h
+          obtain ⟨v, hv, rfl⟩ := List.mem_map.mp h
+          exact hn v (List.mem_append_left _ hv)
+        · obtain ⟨v, hv, rfl⟩ := List.mem_map.mp (ht ▸ h)
+          exact hn v (List.mem_append_right _ ((List.drop_sublist _ _).subset hv))
+      exact (hNames z hmem).trans (by omega)
+    exact State.encoding_length_le encRel J (4 * N) hq hm hp' (hD ▸ by omega) hr hw
+      fun v hv => (Nat.size_le_self v).trans <| by
+        have := hV v hv
+        omega
 
 /-- Close one actual run in plain polynomial time on EVERY raw State and binary metadata
 list. Source list projections and unary counts fund the internal prefix envelope; malformed
@@ -205,7 +193,7 @@ theorem computableInPolyTime_closeFirstMetadataRun (encRel : Rel ↪ List Bool) 
     (fun p consumed J => J = consumed.foldl (fun J _ => fuseHead J) p.1)
     (fun _ => rfl)
     (fun _ c J _ _ hJ => by simp only [hJ, List.foldl_append, List.foldl_cons, List.foldl_nil])
-    (size := fun p => 512 * (scale encRel p) ^ 3) (by growth_poly [scale_poly encRel])
+    (size := fun p => 64 * (4 * scale encRel p + 1) ^ 3) (by growth_poly [scale_poly encRel])
     (fun p c J hp hJ => hJ ▸ prefix_size encRel p c hp)).1
   have hclosed := (computableInPolyTime_hideHead encRel).comp hfold
   refine (ComputableInPolyTime.ite_decide

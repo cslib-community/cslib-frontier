@@ -776,37 +776,14 @@ theorem pbs_decode_correct {d q ℓ ℓ_ks n p : ℕ} [NeZero d] [NeZero p]
   obtain ⟨e_out, hpbs_ph, hpbs_bd⟩ :=
     pbs_correct b_g b_ks B_rgsw B_lweks hq_g hq_ks S s_in bk e₀ e₁ hbk he₀ he₁ ksk e_ksk hksk
       he_ksk f hf ct_in m μ_q tol hct htol hflat
-  have hq_pos : (0 : ℚ) < q := by exact_mod_cast NeZero.pos q
-  let x : ℚ := (p : ℚ) / q * ((outMsg.val : ℤ) * (q / p : ℕ) + e_out)
-  have hval_le : (outMsg.val : ℚ) ≤ ((p - 1 : ℕ) : ℚ) := by
+  have hM : |((outMsg.val : ℕ) : ℤ)| ≤ ((p - 1 : ℕ) : ℤ) := by
+    rw [abs_of_nonneg (Int.natCast_nonneg _)]
     exact_mod_cast Nat.le_sub_one_of_lt (ZMod.val_lt outMsg)
-  have he_le : |(e_out : ℚ)| ≤ (pbsNoiseBound n d b_g ℓ B_rgsw b_ks ℓ_ks B_lweks : ℚ) := by
-    exact_mod_cast hpbs_bd
-  have hbudget_q : 2 * (p : ℚ) * (pbsNoiseBound n d b_g ℓ B_rgsw b_ks ℓ_ks B_lweks : ℚ) +
-      2 * ((p - 1 : ℕ) : ℚ) * ((q % p : ℕ) : ℚ) < q := by
-    exact_mod_cast hbudget
-  have hsmall : |x - (outMsg.val : ℚ)| < 1 / 2 := by
-    have h1 := abs_scaled_div_sub_le (q := q) (p := p) outMsg.val e_out
-    have h2 : (p : ℚ) / q * |(e_out : ℚ)| + (outMsg.val : ℚ) * ((q % p : ℕ) : ℚ) / q ≤
-        ((p : ℚ) * (pbsNoiseBound n d b_g ℓ B_rgsw b_ks ℓ_ks B_lweks : ℚ) +
-          ((p - 1 : ℕ) : ℚ) * ((q % p : ℕ) : ℚ)) / q := by
-      rw [div_mul_eq_mul_div, ← add_div]
-      exact div_le_div_of_nonneg_right
-        (add_le_add (mul_le_mul_of_nonneg_left he_le (by positivity))
-          (mul_le_mul_of_nonneg_right hval_le (by positivity))) hq_pos.le
-    have h3 : ((p : ℚ) * (pbsNoiseBound n d b_g ℓ B_rgsw b_ks ℓ_ks B_lweks : ℚ) +
-        ((p - 1 : ℕ) : ℚ) * ((q % p : ℕ) : ℚ)) / q < 1 / 2 := by
-      rw [div_lt_div_iff₀ hq_pos (by norm_num : (0 : ℚ) < 2)]
-      linarith
-    exact lt_of_le_of_lt (h1.trans h2) h3
-  have hround : round x = (outMsg.val : ℤ) := by
-    rw [round_eq, Int.floor_eq_iff]
-    rcases abs_lt.mp hsmall with ⟨hlo, hhi⟩
-    push_cast
-    exact ⟨by linarith, by linarith⟩
-  rw [hpbs_ph, hfm, ← Int.cast_add, ZMod.modulusSwitch_intCast (NeZero.ne q)]
-  have hx_eq : (p : ℚ) / q * (((outMsg.val : ℤ) * (q / p : ℕ) + e_out : ℤ) : ℚ) = x := by
-    dsimp only [x]; push_cast; rfl
-  rw [hx_eq, hround, Int.cast_natCast, ZMod.natCast_zmod_val]
+  have hb : 2 * (p * pbsNoiseBound n d b_g ℓ B_rgsw b_ks ℓ_ks B_lweks + q % p * (p - 1)) < q := by
+    rw [show 2 * (p * pbsNoiseBound n d b_g ℓ B_rgsw b_ks ℓ_ks B_lweks + q % p * (p - 1)) =
+      2 * p * pbsNoiseBound n d b_g ℓ B_rgsw b_ks ℓ_ks B_lweks + 2 * (p - 1) * (q % p) by ring]
+    exact hbudget
+  rw [hpbs_ph, hfm, ← Int.cast_add, mul_comm ((outMsg.val : ℕ) : ℤ),
+    ZMod.modulusSwitch_scale_add_eq hM hpbs_bd hb, Int.cast_natCast, ZMod.natCast_zmod_val]
 
 end Cslib.Crypto.RLWE.TFHE

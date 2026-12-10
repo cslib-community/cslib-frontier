@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Foundations.Data.Nat.FindCode
 public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FindCode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 import Mathlib.NumberTheory.Bertrand
 
 /-!
@@ -100,26 +100,15 @@ theorem isPrime_eq (n : ℕ) : isPrime n = decide n.Prime := by
 private theorem trialStep_inSpace :
     ComputableInSpace trialStep encTrialState encTrialState
       (fun q => (encTrialState q).length) := by
-  have hid := of_inO (ComputableInO.id' (encMid := encTrialState))
-  have hn := encTrialState_candidate_budget hid
-  have hd := encTrialState_divisor_budget hid
-  have hgood := encTrialState_ok_budget hid
-  have hlt := budget_natLt hd hn
-  have hmod := budget_natMod hn hd
-  have hnz := budget_finite (encC := encBool) not (budget_natIsZero hmod)
-  have hpass := budget_ite hlt hnz (budget_const true)
-  have hacc := budget_boolAnd hgood hpass
-  refine (encTrialState_mk_budget hn (budget_natSucc hd) hacc).of_enc_eq ?_
-  intro q
+  refine (show ComputableInSpace (fun q : TrialState =>
+      ⟨q.candidate, q.divisor + 1,
+        q.ok && if q.divisor < q.candidate then decide (q.candidate % q.divisor ≠ 0) else true⟩)
+      encTrialState encTrialState fun q => (encTrialState q).length by space).of_enc_eq fun q => ?_
   by_cases h : q.divisor < q.candidate <;> simp [trialStep, h]
 
 /-- Native trial division uses space linear in the candidate's binary encoding. -/
 theorem isPrime_inSpace :
     ComputableInSpace isPrime encNat encBool (fun n => (encNat n).length) := by
-  have hid : ComputableInSpace (fun n : ℕ => n) encNat encNat
-      (fun n => (encNat n).length) := of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hinit := encTrialState_mk_budget hid (budget_const (encB := encNat) 2)
-    (budget_const (encB := encBool) true)
   have hstates (n k : ℕ) (hk : k ≤ n) :
       (encTrialState (trialStep^[k] ⟨n, 2, true⟩)).length ≤ 16 * ((encNat n).length + 1) := by
     change (encTrialState (trialRun n k)).length ≤ _
@@ -128,17 +117,12 @@ theorem isPrime_inSpace :
     have htwo : (encNat 2).length = 2 := rfl
     have hb : (encBool (trialRun n k).ok).length = 1 := by simp
     enc_len [encTrialState_apply, encTrialStateFields, trialRun_candidate, trialRun_divisor] at *
-  have hrun := budget_iterate hid hinit trialStep_inSpace hstates
-    (.of_le_linear 16 16 fun _ => le_rfl)
-  have htrial := encTrialState_ok_budget hrun
-  have hlo : ComputableInSpace (fun n : ℕ => decide (2 ≤ n)) encNat encBool
-      (fun n => (encNat n).length) :=
-    (budget_finite (encC := encBool) not
-      (budget_natLt hid (budget_const (encB := encNat) 2))).of_enc_eq fun _ => by
-        congr 1
-        rw [← decide_not, decide_eq_decide]
-        omega
-  exact (budget_boolAnd hlo htrial).of_enc_eq fun _ => rfl
+  have hid : ComputableInSpace (fun n : ℕ => n) encNat encNat
+      (fun n => (encNat n).length) := budget_id (.refl _)
+  have hrun := budget_iterate hid (encTrialState_mk_budget hid (budget_const 2) (budget_const true))
+    trialStep_inSpace hstates (.of_le_linear 16 16 fun _ => le_rfl)
+  exact (budget_boolAnd (budget_natLe (budget_const 2) hid)
+    (encTrialState_ok_budget hrun)).of_enc_eq fun _ => rfl
 
 /-- Search a bounded number of candidates, without materializing their list. -/
 @[expose] def boundedFirstPrime (lower bound : ℕ) : ℕ :=

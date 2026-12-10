@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.Advice.LogSpace
 -/
 
 register_result "nl-poly-eq-conl-poly" where
-  title := "Logarithmic space with advice: L/poly ⊆ NL/poly ⊆ P/poly and NL/poly = coNL/poly"
+  title := "Logspace advice: L/poly ⊆ NL/poly, NL/length ⊆ P/length, and NL/poly = coNL/poly"
   topic := "space complexity"
   sources := [
     { paper := Immerman1988,
