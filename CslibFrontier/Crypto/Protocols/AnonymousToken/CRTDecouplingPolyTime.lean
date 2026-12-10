@@ -1082,9 +1082,16 @@ private theorem eval_typed_binding_eq_uniform (setup : WordG85Setup) (adv : Word
     ProbComp.eval ((openingCommitmentZMod setup.Com setup.lam n).toScheme.bindingExperiment
         (badH5BindingReduction (setup.toTyped adv n))) =
       (PMF.uniformOfFintype (Fin (setup.qTok n))).bind fun j =>
-        badH5HideSlotGame setup adv n true j.val :=
-  (eval_bindingExperiment_badH5BindingReduction (setup.toTyped adv n)).trans
-    (eval_typed_hiding_eq_uniform setup adv n true)
+        badH5HideSlotGame setup adv n true j.val := by
+  change ProbComp.eval ((setup.toTyped adv n).Com.toScheme.bindingExperiment _) = _
+  rw [eval_bindingExperiment_badH5BindingReduction]
+  simp only [WordG85Setup.toTyped, openingCommitmentZMod, badH5HideSlotGame, pmf_norm, ↓reduceIte]
+  rw [PMF.bind_comm]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun j _ =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun ck _ =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+  simpa only [openingCommitmentZMod, zmodToBits_bitsToZMod (setup.openSample_len n r hr)] using
+    (eval_runBadH5WordWithChallenge_any_eq setup adv n ck j _).symm
 
 private theorem eval_word_binding_eq_uniform (setup : WordG85Setup) (adv : WordCRTAdversary)
     (n : ℕ) :
