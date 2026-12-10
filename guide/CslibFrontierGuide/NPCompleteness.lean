@@ -172,11 +172,14 @@ example : {l : List ℕ | 0 ∈ l} ∈ P (encList encNat) :=
   ⟨fun l => decide (0 ∈ l), by polytime, fun l => by simp⟩
 ```
 
-{name}`NP` is defined by verifiers. A verifier `V : α × List Bool → Bool` reads an instance
-together with a certificate. {name}`IsVerifier` `enc p V A` says that `a ∈ A` exactly when some
-certificate of length `p.eval (enc a).length` makes `V` accept, so certificates are polynomially
-long in the encoded instance. A problem is in {name}`NP` when it has a verifier that is
-computable in polynomial time on the encoded pair ({name}`mem_NP`):
+{name}`NP` is defined by witness sets: a problem `A` is in {name}`NP` when it is the projection
+`Prod.fst '' W` of a set `W` of instance–witness pairs that is in {name}`P` and whose witnesses
+are polynomially short in the encoded instance ({name}`PolyBalanced`; see
+{name}`mem_NP_iff_polyBalanced`). In practice one supplies a verifier. A verifier
+`V : α × List Bool → Bool` reads an instance together with a certificate. {name}`IsVerifier`
+`enc p V A` says that `a ∈ A` exactly when some certificate of length `p.eval (enc a).length` makes
+`V` accept. A problem is in {name}`NP` exactly when it has such a verifier that is computable in
+polynomial time on the encoded pair ({name}`mem_NP`):
 
 ```lean
 example {α : Type} (enc : α ↪ List Bool) (A : Set α) :
@@ -566,7 +569,7 @@ example : ComputableInPolyTime Clique.verifier
   fun_prop
 
 example : Clique ∈ NP encCliqueInstance :=
-  ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
+  mem_NP.2 ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
 ```
 
 ## The Reduction
