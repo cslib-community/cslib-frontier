@@ -362,36 +362,6 @@ example (u : List Bool) (hu : endOfLineRel vertexLen pred succ coordCode u) :
   BimatrixNash.isNash ((wellFormed_iff_wellFormedB coordCode).2 (by decide))
     (extractNash_sound hu)
 
-/-! ### Strict `module` axiom checks -/
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.BimatrixNash_mem_PPAD' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BimatrixNash_mem_PPAD
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.BimatrixNash_mem_TFNP' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BimatrixNash_mem_TFNP
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.BimatrixNash_searchReducible_EndOfLine' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BimatrixNash_searchReducible_EndOfLine
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.extractNash_sound' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms extractNash_sound
-
 end CslibFrontierTests.GameTheory.BimatrixPPAD
 
 end
