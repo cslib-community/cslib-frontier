@@ -333,12 +333,6 @@ theorem length_clampCRS_le (bound : ℕ) (crs : CRSTriple) :
       (clampCRS bound crs).v.length ≤ bound :=
   ⟨length_clampWord_le _ _, length_clampWord_le _ _, length_clampWord_le _ _⟩
 
-/-- Word-level scalar multiplication of an encoded group element stays within `elemLenBound`. -/
-theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : ℕ)
-    (x : F.Carrier desc) : (F.smul (desc, a, F.encode desc x)).length ≤ F.elemLenBound desc := by
-  rw [F.smul_encode]
-  exact F.length_encode_le_elemLenBound desc _
-
 /-! ### Polynomial-time certificates for the dual-mode primitives -/
 
 /-- Clamping a computed CRS triple to a computed unary bound is computable in polynomial time. -/

@@ -95,6 +95,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
+open ProbOracleComp (runWith_lowerWith_eq_map_closeEval_runFrom)
 
 open CRSCommitmentInternal
 
@@ -694,44 +695,6 @@ private theorem runWith_fixedCRSOracle_lowerQuery (F : PrimeOrderGroupFamily)
   simp only [Function.comp_def, Prod.map_apply, id_eq, List.take_of_length_le hfit,
     crsExecWire.decodeReply_reply]
   rfl
-
-/-- Running a lowered program against a word oracle on `σ` agrees with running it against a closed
-machine `M`, mapped through `toState : M.State → σ`, once every single lowered query agrees. -/
-private theorem runWith_lowerWith_eq_map_closeEval_runFrom {ι α σ : Type} {E : ι → Type}
-    (I : WordInterface E) (limit : ℕ)
-    (oracle : I.Channel × List Bool → StateT σ PMF (List Bool))
-    (M : Machine OracleSpec.empty E) (toState : M.State → σ)
-    (hstep : ∀ q s, ProbOracleComp.runWith oracle (I.lowerQuery limit q) (toState s) =
-      (Machine.closeEval ((M.handle q).run s)).map (Prod.map id toState))
-    (prog : ProbOracleComp E α) (s : M.State) :
-    ProbOracleComp.runWith oracle (prog.lowerWith I limit) (toState s) =
-      (Machine.closeEval (M.runFrom prog s)).map (Prod.map id toState) := by
-  induction prog generalizing s with
-  | pure a =>
-    change ProbOracleComp.runWith oracle (pure a) (toState s) =
-      (Machine.closeEval (pure (a, s))).map (Prod.map id toState)
-    rw [ProbOracleComp.runWith_pure, Machine.closeEval_pure, PMF.pure_map]
-    rfl
-  | liftBind q cont ih =>
-    cases q with
-    | inl k =>
-      have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ι) cont =
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      rw [hk, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, Machine.runFrom_bind, Machine.runFrom_sample]
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
-        PMF.bind_map, Function.comp_def]
-      rw [PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun u => ih u s)
-    | inr eQ =>
-      have hq : PFunctor.FreeM.liftBind (Sum.inr eQ : ℕ ⊕ ι) cont =
-          (ProbOracleComp.query eQ >>= cont) := rfl
-      rw [hq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, Machine.runFrom_bind, Machine.runFrom_query]
-      simp only [ProbOracleComp.runWith_bind, Machine.closeEval_bind]
-      rw [hstep eQ s, PMF.bind_map, PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun y => ih y.1 y.2)
 
 /-- The DDH distinguisher `fixedCRSRun F C Z draw` is uniform strict PPT (#8377, #5293) for every
 strict-PPT environment `Z` over `fcomPartyPort` and `crsCommitRealNetPort` and every strict-PPT
