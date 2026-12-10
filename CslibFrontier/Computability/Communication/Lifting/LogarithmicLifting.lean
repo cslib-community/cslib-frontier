@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Lifting.ExponentLifting
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Logarithmic query bounds from discrepancy lifting
@@ -28,12 +29,7 @@ open Probability
 theorem queryDepth_mul_log_le {m : ℝ} {d k c : ℕ} (hm : 0 < m)
     (h : m ^ d ≤ (8 : ℝ) ^ (256 * k * c)) :
     (d : ℝ) * Real.log m ≤ 768 * k * c * Real.log 2 := by
-  have hlog := Real.log_le_log (by positivity : 0 < m ^ d) h
-  have h8 : Real.log 8 = 3 * Real.log 2 := by
-    convert Real.log_pow (2 : ℝ) 3 using 1; norm_num
-  rw [Real.log_pow, Real.log_pow, h8] at hlog
-  push_cast at hlog
-  nlinarith [hlog]
+  real_log [h]
 
 /-- A polynomial alphabet threshold is equivalent to a linear lower bound on bit length. -/
 theorem polynomial_le_two_pow_iff {n C b : ℕ} (hn : 0 < n) :
@@ -47,11 +43,10 @@ theorem polynomial_le_two_pow_iff {n C b : ℕ} (hn : 0 < n) :
 theorem queryDepth_mul_bits_le {b d k c : ℕ}
     (h : ((2 : ℝ) ^ b) ^ d ≤ (8 : ℝ) ^ (256 * k * c)) :
     d * b ≤ 768 * k * c := by
-  have hl := queryDepth_mul_log_le (by positivity : 0 < (2 : ℝ) ^ b) h
-  rw [Real.log_pow, ← mul_assoc] at hl
-  have hlog : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have hb := (mul_le_mul_iff_left₀ hlog).mp hl
-  exact_mod_cast hb
+  have hlog : (d : ℝ) * b * Real.log 2 ≤ 768 * k * c * Real.log 2 := by
+    rw [mul_assoc, ← Real.log_pow]
+    exact queryDepth_mul_log_le (by positivity) h
+  exact_mod_cast le_of_mul_le_mul_right hlog (Real.log_pos one_lt_two)
 
 /-- Deterministic discrepancy lifting in logarithmic query-cost form. -/
 theorem exists_decisionTree_logarithmic {n m k : ℕ} [NeZero m] {η : ℝ} {O : Type*}

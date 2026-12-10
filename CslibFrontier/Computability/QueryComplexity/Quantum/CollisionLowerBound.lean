@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Basic
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Degrees
@@ -194,41 +195,6 @@ private def finSuccPairEquiv (n t : ℕ) :
   left_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by simp
   right_inv := fun ⟨_, _⟩ => by simp
 
-private theorem amplitude_step_sum_eq {n t : ℕ} {V W : Type*} [Fintype V] [Fintype W]
-    (uCoeff : Fin n × V × W → ℂ) (sCoeff : Fin n → V → V → ℂ)
-    (c : Fin n × V × W → ((Fin t → Fin n) × (Fin t → Fin n)) → ℂ)
-    (f : Fin n → Fin n) (i : Fin n) :
-    (∑ v : V, ∑ w : W, ∑ y : Fin n, ∑ v' : V, ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-        uCoeff (i, v, w) *
-          ((if f i = y then (1 : ℂ) else 0) *
-            (sCoeff y v' v * (c (i, v', w) (xs, ys) * indProd xs ys f)))) =
-      ∑ y : Fin n, ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-        ∑ v : V, ∑ w : W, ∑ v' : V,
-          uCoeff (i, v, w) * sCoeff y v' v * c (i, v', w) (xs, ys) *
-            ((if f i = y then (1 : ℂ) else 0) * indProd xs ys f) := by
-  trans ∑ y : Fin n, ∑ v : V, ∑ w : W, ∑ v' : V,
-      ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-      uCoeff (i, v, w) * sCoeff y v' v * c (i, v', w) (xs, ys) *
-        ((if f i = y then (1 : ℂ) else 0) * indProd xs ys f)
-  · rw [Finset.sum_comm]
-    trans ∑ v : V, ∑ y : Fin n, ∑ w : W, ∑ v' : V,
-        ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-        uCoeff (i, v, w) * sCoeff y v' v * c (i, v', w) (xs, ys) *
-          ((if f i = y then (1 : ℂ) else 0) * indProd xs ys f)
-    · rw [Finset.sum_comm]
-      refine sum_congr rfl fun v _ => ?_
-      rw [Finset.sum_comm]
-      refine sum_congr rfl fun y _ => sum_congr rfl fun w _ => sum_congr rfl fun v' _ =>
-        sum_congr rfl fun xs _ => sum_congr rfl fun ys _ => by ring
-    · rw [Finset.sum_comm]
-  · refine sum_congr rfl fun y _ => ?_
-    trans ∑ p : (V × W × V) × ((Fin t → Fin n) × (Fin t → Fin n)),
-        uCoeff (i, p.1.1, p.1.2.1) * sCoeff y p.1.2.2 p.1.1 * c (i, p.1.2.2, p.1.2.1) p.2 *
-          ((if f i = y then (1 : ℂ) else 0) * indProd p.2.1 p.2.2 f)
-    · simp [Fintype.sum_prod_type]
-    · rw [← Equiv.sum_comp (Equiv.prodComm ((Fin t → Fin n) × (Fin t → Fin n)) (V × W × V))]
-      simp [Fintype.sum_prod_type]
-
 private theorem amplitude_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Fintype V] [Fintype W]
     (step : Fin n → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState (Fin n) V W →ₗᵢ[ℂ] ValueState (Fin n) V W)
@@ -273,8 +239,7 @@ private theorem amplitude_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Finty
           (if f i = y then (1 : ℂ) else 0) * indProd xs ys f := by
       intro i y xs ys
       simp [indProd, Fin.prod_univ_succ]
-    simp_rw [hind, Fintype.sum_prod_type, Finset.mul_sum, Finset.sum_mul]
-    exact sum_congr rfl fun i _ => amplitude_step_sum_eq uCoeff sCoeff c f i
+    sum_ring [hind, Fintype.sum_prod_type]
 
 private def finTwoMulFunEquiv (n T : ℕ) :
     (Fin (2 * T) → Fin n) ≃ (Fin T → Fin n) × (Fin T → Fin n) :=
@@ -366,18 +331,7 @@ private theorem measureProb_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Fin
           (a p ((e u.1).1, (e u.2).1) * star (a p ((e u.1).2, (e u.2).2))) *
             ((∏ j : Fin (2 * T), if f (u.1 j) = u.2 j then (1 : ℝ) else 0 : ℝ) : ℂ)).re :=
     fun p => norm_sq_sum_indProd_eq (a p) f _ (ha p f)
-  simp_rw [hterm, Complex.re_sum]
-  rw [Finset.sum_comm]
-  refine sum_congr rfl fun u _ => ?_
-  have hL : (∑ p ∈ S,
-        (a p ((e u.1).1, (e u.2).1) * star (a p ((e u.1).2, (e u.2).2)) *
-          ((∏ j : Fin (2 * T), if f (u.1 j) = u.2 j then (1 : ℝ) else 0 : ℝ) : ℂ)).re) =
-      (∑ p ∈ S, (a p ((e u.1).1, (e u.2).1) * star (a p ((e u.1).2, (e u.2).2))).re) *
-        (∏ j : Fin (2 * T), if f (u.1 j) = u.2 j then (1 : ℝ) else 0) := by
-    rw [Finset.sum_mul]
-    refine sum_congr rfl fun p _ => ?_
-    simp only [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, mul_zero, sub_zero]
-  rw [hL, ← Complex.re_sum]
+  sum_ring [hterm, Complex.re_sum, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im]
 
 /-! ### Permutation-orbit averaging and embedding counts -/
 
@@ -1308,16 +1262,7 @@ private theorem exists_bivariate_poly_isIndPoly {n d r₂ : ℕ}
         orbitAvg (twoBlockFun n m r₁ r₂ hmn)
           (fun f => ∏ j : Fin d, if f (u.1 j) = u.2 j then (1 : ℝ) else 0) :=
       fun u => hq_eval u m r₁ hr₁ hmn hd₁ hd₂
-    simp_rw [hq_ev]
-    unfold orbitAvg
-    simp_rw [hP, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun π _ => ?_
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun σ _ => ?_
-    simp_rw [← Finset.mul_sum]
-    rw [Finset.mul_sum]
-    refine sum_congr rfl fun u _ => by ring
+    sum_ring [hq_ev, orbitAvg, hP]
 
 /-! ### Univariate slices of bivariate polynomials and unified `n ≤ 9600 d³` bound -/
 

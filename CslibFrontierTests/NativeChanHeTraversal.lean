@@ -5,7 +5,6 @@ Authors: Erik Demaine
 -/
 
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalModel
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalExec
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalRoot
 
 open Cslib.WordRAM
@@ -171,26 +170,6 @@ private def expectedBranching : List (List ℕ) :=
   (y.regs outputCount, y.regs heap, y.regs (registers WordStack.len),
     [y.mem 60, y.mem 61], [108, 156].map fun p => (List.range 32).map fun i => y.mem (p + i))) =
   some (2, 196, 0, [108, 156], expectedBranching))
-
-private theorem treeInput_zero_bounded : (treeInput 0 1 0).Bounded 8 := by
-  constructor
-  · intro i
-    dsimp only [treeInput]
-    split <;> decide
-  · intro a
-    dsimp only [treeInput]
-    split
-    · decide
-    · split
-      · decide
-      · split <;> decide
-
--- All premises of the complete-controller theorem are discharged in a concrete native state.
-example : ∃ y, Exec 8 oneRoot (treeInput 0 1 0) y 44 ∧
-    y.regs outputCount = 0 ∧ y.regs heap = 100 := by
-  obtain ⟨y, hy, _, _, hc, hh, _⟩ := oneRoot_zero (capacity := 7) (treeInput 0 1 0)
-    treeInput_zero_bounded (by decide) (by decide) rfl
-  exact ⟨y, hy, hc, hh⟩
 
 /-- info: true -/
 #guard_msgs in

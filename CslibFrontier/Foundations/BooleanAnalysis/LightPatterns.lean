@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 public import CslibFrontier.Foundations.BooleanAnalysis.HarmonicTransform
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -117,12 +118,7 @@ private theorem sixtyThree_div_sixtyFour_le_rpow {k r : ℝ} (hk : 1 ≤ k) (hr 
   have hBp : 0 < B := Real.rpow_pos_of_pos (by norm_num) k
   have ha : 0 < a := by dsimp [a]; positivity
   have hkr : r * (512 * k) ≤ 1 := (le_div_iff₀ (by positivity)).mp hr'
-  have hlog : Real.log a * (5 * r) = -((k / 2 + 1) * (5 * r) * Real.log 2) := by
-    dsimp [a, B]
-    rw [Real.log_div one_ne_zero (by positivity), Real.log_one,
-      Real.log_mul (by norm_num) (by positivity), Real.log_sqrt hBp.le,
-      Real.log_rpow (by norm_num)]
-    ring
+  have hlog : Real.log a * (5 * r) = -((k / 2 + 1) * (5 * r) * Real.log 2) := by real_log [a, B]
   have he := Real.add_one_le_exp (Real.log a * (5 * r))
   rw [← Real.rpow_def_of_pos ha, hlog] at he
   have hloss : (k / 2 + 1) * (5 * r) * Real.log 2 ≤ (k / 2 + 1) * (5 * r) :=
@@ -168,10 +164,7 @@ theorem le_bernoulliAverage_expect_coordinateMarginal_le
     63 / 64 ≤ bernoulliAverage r (fun s =>
       if (𝔼 z, if coordinateMarginal f s z ≤ (2 : ℝ) ^ (-2 * k - 2) then (1 : ℝ) else 0) ≤
         (2 : ℝ) ^ (-k) then 1 else 0) := by
-  have ht : (2 : ℝ) ^ (-2 * k - 2) / (1 / (4 * (2 : ℝ) ^ k)) = (2 : ℝ) ^ (-k) := by
-    have h4 : (4 : ℝ) = (2 : ℝ) ^ (2 : ℝ) := by norm_num
-    rw [one_div, div_inv_eq_mul, h4, ← Real.rpow_add two_pos, ← Real.rpow_add two_pos]
-    exact congrArg ((2 : ℝ) ^ ·) (by ring)
+  have ht : (2 : ℝ) ^ (-2 * k - 2) / (1 / (4 * (2 : ℝ) ^ k)) = (2 : ℝ) ^ (-k) := by real_log
   have hr1 : r ≤ 1 := (le_one_div_512_of_le_div hk hr').trans (by norm_num)
   refine (le_bernoulliAverage_le_harmonicTransform_of_rpow hf hmean hk hbound hr hr').trans
     (bernoulliAverage_mono hr hr1 fun s => ?_)

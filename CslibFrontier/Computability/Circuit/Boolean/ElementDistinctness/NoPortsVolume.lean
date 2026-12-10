@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Element distinctness in the absence of metric ports
@@ -63,21 +64,12 @@ private theorem exists_graph_log_bound :
     dsimp only [c]
     nlinarith only [hceil, hb, one_le_pow₀ hp (n := 2)]
   have hdegree : Real.log (24 * (q : ℝ)) ≤ 10 * Real.log (2 + h * p) := by
-    rw [← show Real.log ((2 + h * p) ^ 10) = 10 * Real.log (2 + h * p) by
-      rw [Real.log_pow]; norm_num]
-    apply Real.log_le_log (by positivity)
-    calc
-      _ ≤ 312 * ((h : ℝ) * p) := by linarith only [hcap]
-      _ ≤ (2 + (h : ℝ) * p) ^ 9 * (2 + h * p) := by
-        apply mul_le_mul _ (by linarith) (by positivity) (by positivity)
-        exact (show (312 : ℝ) ≤ 2 ^ 9 by norm_num).trans
-          (pow_le_pow_left₀ (by norm_num) (by nlinarith only [mul_nonneg hh'.le hp'.le]) _)
-      _ = _ := (pow_succ _ _).symm
+    real_log [show 24 * (q : ℝ) ≤ 512 * (h * p) by nlinarith,
+      show (2 : ℝ) ≤ 2 + h * p by nlinarith, show (h : ℝ) * p ≤ 2 + h * p by linarith]
   change 2 ^ h ≤ (24 * q) ^ (2 * ⌈7000 * (1 + b)⌉₊) at hsize
-  have hsizeR : (2 : ℝ) ^ h ≤ (24 * (q : ℝ)) ^ (2 * ⌈7000 * (1 + b)⌉₊) := by
-    exact_mod_cast hsize
-  have hl := Real.log_le_log (by positivity) hsizeR
-  rw [Real.log_pow, Real.log_pow, Nat.cast_mul, Nat.cast_ofNat] at hl
+  have hsizeR : (2 : ℝ) ^ h ≤ (24 * (q : ℝ)) ^ (2 * ⌈7000 * (1 + b)⌉₊) := by exact_mod_cast hsize
+  have hl : (h : ℝ) * Real.log 2 ≤ 2 * (⌈7000 * (1 + b)⌉₊ : ℝ) * Real.log (24 * q) := by
+    real_log [hsizeR]
   have hf := hl.trans
     (mul_le_mul hceil hdegree (Real.log_nonneg (by cast_linarith)) (by positivity))
   rw [div_mul_eq_mul_div, div_mul_eq_mul_div, le_div_iff₀ hlog2]
@@ -100,10 +92,9 @@ private theorem eventually_rpow_lt_of_log_bound {C ε : ℝ} (hC : 0 < C) (hε :
   by_contra! hcheap
   have hph := hcheap.trans (Real.rpow_le_self_of_one_le (by linarith) (by linarith))
   have hlogp : Real.log (2 + h * p) ≤ 3 * Real.log h := by
-    rw [← show Real.log ((h : ℝ) ^ 3) = 3 * Real.log h by rw [Real.log_pow]; norm_num]
-    apply Real.log_le_log (by positivity)
-    nlinarith [mul_le_mul_of_nonneg_left hh' (sq_nonneg (h : ℝ)),
-      mul_le_mul_of_nonneg_left hph hh0.le]
+    real_log [show (2 : ℝ) + h * p ≤ h ^ 3 by
+      nlinarith [mul_le_mul_of_nonneg_left hh' (sq_nonneg (h : ℝ)),
+        mul_le_mul_of_nonneg_left hph hh0.le]]
   have hbig : (h : ℝ) < h := calc
     _ ≤ C * p ^ 2 * Real.log (2 + h * p) := hcost
     _ ≤ C * ((h : ℝ) ^ ε) ^ 2 * (3 * Real.log h) := by
@@ -212,23 +203,8 @@ private theorem shifted_input_bits_le {ε δ : ℝ} (hε : ε ≤ 1) {h : ℕ} (
     ((2 ^ (h + 1) * (2 * (h + 1)) : ℕ) : ℝ) * ((h + 1 : ℕ) : ℝ) ^ ε ≤
       (2 : ℝ) ^ h * h * (h : ℝ) ^ δ := by
   have hh0 : (0 : ℝ) < h := Nat.cast_pos.mpr hh
-  let ratio := ((h : ℝ) + 1) / h
-  have hr1 : 1 ≤ ratio := (le_div_iff₀ hh0).mpr (by linarith)
-  have hr2 : ratio ≤ 2 := (div_le_iff₀ hh0).mpr (by cast_linarith)
-  have hsucc : ((h : ℝ) + 1) ^ ε ≤ 2 * (h : ℝ) ^ ε := calc
-    _ = (ratio * h) ^ ε := congrArg (fun x : ℝ => x ^ ε) (div_mul_cancel₀ _ hh0.ne').symm
-    _ = ratio ^ ε * (h : ℝ) ^ ε := Real.mul_rpow (by dsimp [ratio]; positivity) hh0.le
-    _ ≤ _ := mul_le_mul_of_nonneg_right ((Real.rpow_le_self_of_one_le hr1 hε).trans hr2)
-      (Real.rpow_nonneg hh0.le _)
   push_cast
-  rw [pow_succ]
-  calc
-    _ ≤ (2 : ℝ) ^ h * 2 * (2 * (h + 1)) * (2 * (h : ℝ) ^ ε) := by gcongr
-    _ ≤ (2 : ℝ) ^ h * h * (16 * (h : ℝ) ^ ε) := by
-      have hc := mul_le_mul_of_nonneg_right (show 8 * ((h : ℝ) + 1) ≤ 16 * h by cast_linarith)
-        (show 0 ≤ (2 : ℝ) ^ h * (h : ℝ) ^ ε by positivity)
-      linarith only [hc]
-    _ ≤ _ := by gcongr
+  real_log [hscale, show (h : ℝ) ≤ h + 1 by linarith, show (h : ℝ) + 1 ≤ 2 * h by cast_linarith]
 
 open scoped Classical in
 /-- The same exponent below one half applies to dyadic element distinctness, uniformly over
@@ -298,26 +274,15 @@ theorem eventually_complexity_of_not_hasPorts {ε : ℝ} (hε : ε < 1 / 2) :
       rfl
     have hs := hw 1 (by decide) Nat.one_le_two_pow M hM hMcon
     simpa only [Nat.cast_one, hv] using hs.le)
-  have h4 : (4 : ℝ) ^ δ ≤ 2 := calc
-    _ ≤ (4 : ℝ) ^ (1 / 2 : ℝ) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hd.le
-    _ = _ := by
-      rw [← Real.sqrt_eq_rpow, Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)]
-      norm_num
-  have hco : (1 : ℝ) / 128 ≤ 1 / (64 * 4 ^ δ) := by
-    gcongr
-    linarith
   filter_upwards [lower, eventually_gt_atTop 1] with m hm hm1
   let N := m * (2 * Nat.clog 2 m)
   have hN : 2 ≤ N := (show 2 ≤ m by lia).trans
     (Nat.le_mul_of_pos_right _ (Nat.mul_pos (by decide) (Nat.clog_pos (by decide) hm1)))
-  have hlog : 1 ≤ Real.logb 2 N := by
-    rw [← Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
-    exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by exact_mod_cast hN)
+  have hN2 : (2 : ℝ) ≤ N := by exact_mod_cast hN
+  have hlog : 1 ≤ Real.logb 2 N := by real_log [Real.logb, hN2]
+  have hεδ : ε ≤ δ := le_max_left _ _
   apply lt_of_le_of_lt _ hm
-  change 1 / 128 * (N : ℝ) * (Real.logb 2 N) ^ ε ≤
-    1 / (64 * 4 ^ δ) * N * (Real.logb 2 N) ^ δ
-  exact mul_le_mul (mul_le_mul_of_nonneg_right hco (Nat.cast_nonneg N))
-    (Real.rpow_le_rpow_of_exponent_le hlog (le_max_left _ _))
-    (Real.rpow_nonneg (by linarith) _) (by positivity)
+  change 1 / 128 * (N : ℝ) * (Real.logb 2 N) ^ ε ≤ 1 / (64 * 4 ^ δ) * N * (Real.logb 2 N) ^ δ
+  real_log [hlog]
 
 end Cslib.Circuits.Boolean.ElementDistinctness
