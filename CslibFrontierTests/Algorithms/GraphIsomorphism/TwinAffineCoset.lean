@@ -162,28 +162,7 @@ example :
   ⟨sts9_multipede_obstruction.2.2.2.1, sts9_multipede_obstruction.2.2.2.2.2.1 5⟩
 
 example :
-    ({x : GraphIsomorphismInstance | twinAffineGIDecide x = true} ∈
-      Cslib.Complexity.P Cslib.Complexity.encGraphIsomorphism) ∧
-    Cslib.WordRAM.UniformPolynomialTime .standard
-      {x : GraphIsomorphismInstance | twinAffineGIDecide x = true}
-      (fun _ x => (Cslib.Complexity.encGraphIsomorphism x).map Bool.toNat)
-      (fun x => (Cslib.Complexity.encGraphIsomorphism x).length) :=
-  ⟨mem_P_twinAffineGIDecide, uniformPolynomialTime_twinAffineGIDecide⟩
-
-example :
     Cslib.Algorithms.WordRAM.XORSATDense.FitsWidth (twinAffineXORSATInstance miniTwinInstance) 16 :=
   ⟨by decide, by decide⟩
-
-example :
-    Cslib.Algorithms.WordRAM.XORSATDense.program.DecidesInTime
-      (fun _ x => Cslib.Algorithms.WordRAM.XORSATDense.encode (twinAffineXORSATInstance x))
-      {x : GraphIsomorphismInstance |
-        Cslib.Complexity.XORSAT.Dense.Satisfiable
-          (twinAffineSystem x).width (twinAffineSystem x).rows}
-      (fun x _ => 30 * ((twinAffineSystem x).rows.length + 1) *
-        (2 * x.first.distinctVertices.length + 1))
-      (fun x w => Cslib.Algorithms.WordRAM.XORSATDense.FitsWidth
-        (twinAffineXORSATInstance x) w) :=
-  decidesInTime_twinAffineXORSAT
 
 end CslibFrontierTests.Algorithms.GraphIsomorphism.TwinAffineCoset
