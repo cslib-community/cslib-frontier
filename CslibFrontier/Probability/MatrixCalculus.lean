@@ -242,11 +242,14 @@ theorem klein_inequality {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.Po
     linarith
 
 /-- Gibbs variational inequality: for Hermitian `H`, `A ≻ 0`, and `Y ⪰ 0`,
-`\Tr(Y H) + \Tr Y - D(Y ‖ A) ≤ \Tr \exp(H + \log A)`. -/
-theorem gibbs_variational_le {H A Y : Matrix ι ι ℂ} (hH : H.IsHermitian) (_hA : A.PosDef)
+`\Tr(Y H) + \Tr Y ≤ \Tr \exp(H + \log A) + D(Y ‖ A)` in `WithTop ℝ`, where `D(Y ‖ A)` is
+Umegaki relative entropy (`Cslib.Quantum.relativeEntropy`). -/
+theorem gibbs_variational_le {H A Y : Matrix ι ι ℂ} (hH : H.IsHermitian) (hA : A.PosDef)
     (hY : Y.PosSemidef) :
-    (Y * H).trace.re + Y.trace.re - relativeEntropyReal Y A ≤
-      (matExp (H + matLog A)).trace.re := by
+    (((Y * H).trace.re + Y.trace.re : ℝ) : WithTop ℝ) ≤
+      ((matExp (H + matLog A)).trace.re : WithTop ℝ) + relativeEntropy Y A := by
+  rw [relativeEntropy_of_supportLE (supportLE_of_posDef hA), ← WithTop.coe_add,
+    WithTop.coe_le_coe]
   have hHL : (H + matLog A).IsHermitian := hH.add (cfc_predicate Real.log A)
   set B := matExp (H + matLog A)
   have hB : B.PosDef := posDef_matExp hHL
@@ -259,14 +262,18 @@ theorem gibbs_variational_le {H A Y : Matrix ι ι ℂ} (hH : H.IsHermitian) (_h
       Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re]
   linarith [klein_inequality hY hB]
 
-/-- Equality case of the Gibbs variational formula at `Y = \exp(H + \log A)`. -/
-theorem gibbs_variational_eq {H A : Matrix ι ι ℂ} (hH : H.IsHermitian) (_hA : A.PosDef) :
+/-- Equality case of the Gibbs variational formula at `Y = \exp(H + \log A)`:
+`\Tr(Y H) + \Tr Y = \Tr Y + D(Y ‖ A)` in `WithTop ℝ` for Hermitian `H` and `A ≻ 0`. -/
+theorem gibbs_variational_eq {H A : Matrix ι ι ℂ} (hH : H.IsHermitian) (hA : A.PosDef) :
     let Y := matExp (H + matLog A)
-    (Y * H).trace.re + Y.trace.re - relativeEntropyReal Y A = Y.trace.re := by
+    (((Y * H).trace.re + Y.trace.re : ℝ) : WithTop ℝ) =
+      (Y.trace.re : WithTop ℝ) + relativeEntropy Y A := by
   dsimp only
   have hHL : (H + matLog A).IsHermitian := hH.add (cfc_predicate Real.log A)
   set Y := matExp (H + matLog A)
   have hlogY : matLog Y = H + matLog A := matLog_matExp hHL
+  rw [relativeEntropy_of_supportLE (supportLE_of_posDef hA), ← WithTop.coe_add]
+  congr 1
   have hrel : relativeEntropyReal Y A = (Y * H).trace.re := by
     unfold relativeEntropyReal
     change (Y * (matLog Y - matLog A)).trace.re = (Y * H).trace.re
@@ -328,9 +335,14 @@ theorem lieb_concavity {κ : Type*} [Fintype κ] {H : Matrix ι ι ℂ} (hH : H.
     refine Finset.sum_congr rfl fun k _ ↦ ?_
     have heq := gibbs_variational_eq hH (hA k)
     dsimp only at heq
+    rw [relativeEntropy_of_supportLE (supportLE_of_posDef (hA k)), ← WithTop.coe_add,
+      WithTop.coe_eq_coe] at heq
     have hscaled := congrArg (w k * ·) heq
     linarith
-  linarith [gibbs_variational_le hH hAbar hYbar]
+  have hgibbs := gibbs_variational_le hH hAbar hYbar
+  rw [relativeEntropy_of_supportLE (supportLE_of_posDef hAbar), ← WithTop.coe_add,
+    WithTop.coe_le_coe] at hgibbs
+  linarith
 
 /-- Trace monotonicity of `matExp`: if `H₁ ⪯ H₂`, then `\Tr \exp H₁ ≤ \Tr \exp H₂`. -/
 theorem trace_matExp_mono {H₁ H₂ : Matrix ι ι ℂ} (hH₁ : H₁.IsHermitian) (hH₂ : H₂.IsHermitian)
@@ -343,9 +355,11 @@ theorem trace_matExp_mono {H₁ H₂ : Matrix ι ι ℂ} (hH₁ : H₁.IsHermiti
     rw [← h0, matLog_matExp Matrix.isHermitian_zero]
   have heq := gibbs_variational_eq hH₁ h1pd
   dsimp only at heq
-  rw [hlog1, add_zero] at heq
+  rw [hlog1, add_zero, relativeEntropy_of_supportLE (supportLE_of_posDef h1pd), ← WithTop.coe_add,
+    WithTop.coe_eq_coe] at heq
   have hgibbs := gibbs_variational_le hH₂ h1pd (posDef_matExp hH₁).posSemidef
-  rw [hlog1, add_zero] at hgibbs
+  rw [hlog1, add_zero, relativeEntropy_of_supportLE (supportLE_of_posDef h1pd), ← WithTop.coe_add,
+    WithTop.coe_le_coe] at hgibbs
   have htr_diff : 0 ≤ (matExp H₁ * (H₂ - H₁)).trace.re :=
     (Complex.nonneg_iff.mp ((posDef_matExp hH₁).posSemidef.trace_mul_nonneg hle)).1
   rw [Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re] at htr_diff

@@ -34,11 +34,18 @@ coordinates (`TwoFunctionBorellInequality`, `TwoSetBorellInequality`), and prove
 * Exercise 11.26 (c), the equality cases: indicators of parallel halfspaces, and `Φ` composed
   with parallel affine functions.
 
-The one-dimensional two-function inequality (the heat-flow argument of Mossel and Neeman) is
-**not** proved here: it appears only as the hypothesis `TwoFunctionBorellInequality ρ (Fin 1)`,
-so Borell's Isoperimetric Theorem itself remains open. Exercise 11.28, the `ρ`-concavity of the
-smooth function `Λ_ρ`, is in `CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv`;
-Exercise 11.29 is not proved.
+The one-dimensional two-function inequality (Exercise 11.29, the Ornstein–Uhlenbeck semigroup
+argument of Mossel and Neeman) is proved in
+`CslibFrontier.Foundations.Probability.Gaussian.BorellOneDim`
+(`ProbabilityTheory.twoFunctionBorellInequality_fin_one`), which discharges the
+`TwoFunctionBorellInequality ρ (Fin 1)` hypothesis here and yields the unconditional Borell
+Isoperimetric Theorem (`ProbabilityTheory.twoFunctionBorellInequality_of_nonneg`,
+`ProbabilityTheory.twoSetBorellInequality_of_nonneg`,
+`ProbabilityTheory.gaussianNoiseStability_le_gaussianQuadrant`,
+`ProbabilityTheory.gaussianNoiseStability_le_gaussianQuadrant_of_ae`,
+`ProbabilityTheory.gaussianNoiseStability_le_of_integral_eq_half`). Exercise 11.28, the
+`ρ`-concavity of the smooth function `Λ_ρ`, is in
+`CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv`.
 As non-vacuity checks, the predicate holds at `ρ = 0` and at `ρ = 1`, and the parallel halfspaces
 attain equality.
 
