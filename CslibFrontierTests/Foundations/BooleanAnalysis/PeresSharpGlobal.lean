@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.BooleanAnalysis.PeresSharpGlobal
+import CslibFrontier.Foundations.BooleanAnalysis.PeresSharpGlobal
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -34,7 +34,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Foundations.BooleanAnalysis.PeresSharpGlobal
 
-open Cslib Cslib.BitString Finset
+open Cslib Cslib.BitString
 
 /-! ### Part A: Exact majority influence, unate bound, and central-binomial Peres bounds -/
 
@@ -101,17 +101,17 @@ example : totalInfluence (fun x => signVal (mixedUnate3 x)) ≤ 3 / 2 := by
   exact h
 
 /-- Central-binomial Peres bound at reciprocal `δ = 1 / 4` (`m = 4`, `C(4, 2) / 4^2 = 3 / 8`) and
-floor bound at non-reciprocal `δ = 3 / 10` (`⌊10 / 3⌋ = 3`, `C(2, 1) / 4 = 1 / 2`). -/
+floor bound at non-reciprocal `δ = 3 / 20` (`⌊20 / 3⌋ = 6`, `C(6, 3) / 4^3 = 5 / 16 < 1 / 2`). -/
 example :
     noiseSensitivity (1 / 4) (majority 3) ≤ 3 / 8 ∧
-    noiseSensitivity (3 / 10) (majority 3) ≤ 1 / 2 := by
+    noiseSensitivity (3 / 20) (majority 3) ≤ 5 / 16 := by
   have hptf : IsPTF 1 (majority 3) := isPTF_one_threshold 3 2
   refine ⟨?_, ?_⟩
   · have h := hptf.noiseSensitivity_inv_le_centralBinom (m := 4) (by decide)
     norm_num [Nat.choose] at h
     exact h
-  · have h := hptf.noiseSensitivity_le_centralBinom_floor (δ := 3 / 10) (by norm_num) (by norm_num)
-    have hfl : ⌊((3 / 10 : ℝ)⁻¹)⌋₊ = 3 := by
+  · have h := hptf.noiseSensitivity_le_centralBinom_floor (δ := 3 / 20) (by norm_num) (by norm_num)
+    have hfl : ⌊((3 / 20 : ℝ)⁻¹)⌋₊ = 6 := by
       rw [Nat.floor_eq_iff (by norm_num)]
       norm_num
     rw [hfl] at h
