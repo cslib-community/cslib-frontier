@@ -11,12 +11,16 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 
 /-!
-# Kitaev–Watrous Parallelization of Quantum Interactive Proofs
+# Single-Instance Finite-Dimensional QIP Round Reduction
 
-This module formalizes the Kitaev–Watrous round-reduction ("parallelization") theorem for
-finite-dimensional quantum interactive proof verifiers ([KitaevWatrous2000], [Watrous2008]):
-every `m`-message verifier (`1 ≤ m`) can be transformed into a `3`-message verifier that preserves
-perfect completeness `1` and bounds soundness `s ∈ [0, 1]` by `1 - (1 - s) / m²`.
+Single-instance finite-dimensional step toward uniform `QIP(3) = QIP` (#12378); this module does
+not prove the uniform complexity-class parallelization theorem of [KitaevWatrous2000] Theorem 4 or
+[Watrous2008] Theorem 12 over `UniformInteractiveVerifier` / `Cslib.Complexity.QIP`.
+
+For an arbitrary fixed finite-dimensional `m`-message verifier (`1 ≤ m`) with arbitrary unitaries
+(no gate set, circuit-size bound, or uniformity), iterated round halving produces a `3`-message
+finite-dimensional verifier preserving perfect completeness `1` and bounding soundness
+`s ∈ [0, 1]` by `1 - (1 - s) / m²`.
 
 ## Main definitions
 
@@ -2719,10 +2723,11 @@ private theorem kitaevWatrous_m_to_three_soundness {m : ℕ} {VReg MReg : Type u
       refine hiter.trans ?_
       linarith
 
-/-- **Finite-dimensional Kitaev–Watrous `m`-to-`3` parallelization theorem** ([KitaevWatrous2000],
-[Watrous2008]): every finite-dimensional `m`-message quantum interactive proof verifier
-(`1 ≤ m`) compresses to a `3`-message verifier preserving perfect completeness `1` and bounding
-soundness `s ∈ [0, 1]` by `1 - (1 - s) / m²`. -/
+/-- Single-instance finite-dimensional `m`-to-`3` round-reduction step toward uniform
+`QIP(3) = QIP` (#12378; not the uniform complexity-class theorem of [KitaevWatrous2000] Theorem 4
+or [Watrous2008] Theorem 12): every fixed finite-dimensional `m`-message verifier (`1 ≤ m`)
+compresses via iterated halving to a `3`-message finite-dimensional verifier preserving perfect
+completeness `1` and bounding soundness `s ∈ [0, 1]` by `1 - (1 - s) / m²`. -/
 theorem kitaevWatrous_m_to_three {m : ℕ} {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
     (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) :
