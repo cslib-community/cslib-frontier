@@ -3696,6 +3696,14 @@ Lance Fortnow and Rahul Santhanam.
 *Journal of Computer and System Sciences* 77(1), 91–106, 2011. https://doi.org/10.1016/j.jcss.2010.06.007 . Bibliographic data from the DOI record.
 The paper was not inspected in this pass; the manual cites the statement of its distillation theorem through [Bodlaender, Jansen and Kratsch](#bodlaenderjansenkratsch2014), Theorem 2.
 
+<a id="fortnowsipser1988"></a>
+## fortnowsipser1988
+
+Lance Fortnow and Michael Sipser.
+"Are There Interactive Protocols for co-NP Languages?"
+*Information Processing Letters* 28(5), 249–251, 1988 (bibliography key `FortnowSipser1988`). https://doi.org/10.1016/0020-0190(88)90199-8 . Bibliographic metadata checked via DOI and secondary records on 2026-12-07; the journal full text was not inspected firsthand, so only paper-level citations are used.
+Cited at paper level in [Oracle/ArthurMerlin.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/ArthurMerlin.lean) for the relativized separation `coNP^A ⊄ AM^A`.
+
 <a id="fortnowvanmelkebeek2000"></a>
 ## fortnowvanmelkebeek2000
 
