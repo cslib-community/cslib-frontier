@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.MatrixInput
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.WramOmega
 
 
 /-!
@@ -28,6 +29,12 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] wordBudget QueriedProduct.wordBudget QueriedProduct.inputEnd
+  QueriedProduct.queryInputBase QueriedProduct.groupedBase QueriedProduct.originalBase
+  QueriedProduct.codeBase QueriedProduct.offsetBase snapshotFrontTime BandPreparation.inputEnd
+  frontTime QueriedProduct.snapshotTime QueriedProduct.routingFromSnapshotTime
+  QueriedProduct.routingTimeBound
+
 /-- The actual readonly pass locates and retains the original threshold without changing memory. -/
 theorem exec_loadThreshold {W L m t N Q : ℕ} (hm : m ≤ L) (x : Data 160)
     (hL : x.mem 1 = L) (hmemory : x.mem 2 = m) (hN : x.mem 3 = N)
@@ -35,10 +42,8 @@ theorem exec_loadThreshold {W L m t N Q : ℕ} (hm : m ≤ L) (x : Data 160)
     (hfit : Fits W (wordBudget L m t N Q)) :
     ∃ y, ExecWithin W loadThreshold x y (thresholdTime L) ∧
       y.regs Reg.threshold = t ∧ y.mem = x.mem := by
-  have hI : Fits W (5 + 2 * (N * D m) + 2 * Q) :=
-    hfit.of_le (by unfold wordBudget QueriedProduct.wordBudget QueriedProduct.inputEnd; omega)
-  have haddr : (N * D m + N * D m) + (Q + Q) + 5 = QueriedProduct.inputEnd m N Q := by
-    unfold QueriedProduct.inputEnd; omega
+  have hI : Fits W (5 + 2 * (N * D m) + 2 * Q) := hfit.of_le (by wram_omega)
+  have haddr : (N * D m + N * D m) + (Q + Q) + 5 = QueriedProduct.inputEnd m N Q := by wram_omega
   refine WP.exists_execWithin ?_
   unfold loadThreshold thresholdLoad thresholdTime
   dsimp only
@@ -71,8 +76,7 @@ theorem exec_snapshot {w L m t N : ℕ} (hm : m ≤ L) (bits : Bool)
       (∀ a, a < QueriedProduct.snapshotBase L m N qs.length ∨
         QueriedProduct.snapshotBase L m N qs.length + QueriedProduct.inputEnd m N qs.length ≤ a →
         y.mem a = x.mem a) := by
-  obtain ⟨hL, hm', hN, hQ⟩ := header_words fun a ha hb =>
-    hinput a ha (by unfold QueriedProduct.inputEnd; omega)
+  obtain ⟨hL, hm', hN, hQ⟩ := header_words fun a ha hb => hinput a ha (by wram_omega)
   obtain ⟨u, hu, ut, um⟩ := exec_loadThreshold hm x hL hm' hN hQ hthreshold hfit
   obtain ⟨y, hy, yp, ys, yf⟩ := QueriedProduct.exec_prepareSnapshot hm u
     (by rw [um]; exact hL) (by rw [um]; exact hm') (by rw [um]; exact hN)
@@ -122,9 +126,9 @@ theorem exec_frontFromSnapshot {w L m t N A : ℕ} (hw : 0 < w)
       original (QueriedProduct.queryInputBase m N + 2 * i + 1) = (Wanted.inputPairs qs i).2 := by
     have hr := QueriedProduct.input_query_word bits L X Y qs ⟨i, hi⟩ 0
     have hc := QueriedProduct.input_query_word bits L X Y qs ⟨i, hi⟩ 1
-    rw [hsource _ (by unfold QueriedProduct.queryInputBase; omega)
+    rw [hsource _ (by wram_omega)
         (by simpa only [Nat.add_zero] using QueriedProduct.query_address_lt hi (by decide : 0 < 2)),
-      hsource _ (by unfold QueriedProduct.queryInputBase; omega)
+      hsource _ (by wram_omega)
         (QueriedProduct.query_address_lt hi (by decide : 1 < 2)),
       Wanted.inputPairs_get qs ⟨i, hi⟩]
     simpa only [Fin.val_zero, Fin.val_one, Nat.add_zero, ↓reduceIte, Fin.reduceEq] using
@@ -136,25 +140,21 @@ theorem exec_frontFromSnapshot {w L m t N A : ℕ} (hw : 0 < w)
   have hs := QueriedProduct.producers_le_snapshot L m N qs.length
   have hsnapshot : QueriedProduct.snapshotBase L m N qs.length +
       QueriedProduct.inputEnd m N qs.length ≤ QueriedProduct.groupedBase L m N qs.length := by
-    unfold QueriedProduct.groupedBase QueriedProduct.originalBase QueriedProduct.codeBase
-      QueriedProduct.offsetBase
-    omega
+    wram_omega
   have rsource (j : ℕ) (hj : j < 2 * (N * D m)) :
       r.mem (QueriedProduct.snapshotBase L m N qs.length + 5 + j) =
         (State.init (QueriedProduct.input bits L X Y qs) : State 160).data.mem (5 + j) := by
     rw [show QueriedProduct.snapshotBase L m N qs.length + 5 + j =
-      QueriedProduct.snapshotBase L m N qs.length + (5 + j) by omega,
-      rs _ (by unfold QueriedProduct.inputEnd; omega)]
-    exact hsource _ (by omega) (by unfold QueriedProduct.inputEnd; omega)
+      QueriedProduct.snapshotBase L m N qs.length + (5 + j) by omega, rs _ (by wram_omega)]
+    exact hsource _ (by omega) (by wram_omega)
   obtain ⟨c, hc, cp, cm, cf⟩ := QueriedProduct.exec_prepareInputMatrices hw bits X Y qs r rp
     rsource hX hY hbits (old_magnitude hmag) (old_fits hfit)
   have ct : c.regs BoxProduct.Reg.threshold = t := (hc.regs_eq (by cases bits <;> decide)).trans rt
   have cs (j : ℕ) (hj : j < QueriedProduct.inputEnd m N qs.length) :
       c.mem (QueriedProduct.snapshotBase L m N qs.length + j) = original j := by
-    rw [cf _ (Or.inr (by unfold QueriedProduct.inputEnd at hs; omega)), rs j hj]
+    rw [cf _ (Or.inr (by wram_omega)), rs j hj]
   have cg : QueriedProduct.SavedGroups L m N qs.length old c.mem :=
-    rg.reframe fun a ha _ => cf a (Or.inr (by
-      unfold QueriedProduct.offsetBase at ha; unfold QueriedProduct.inputEnd at hs; omega))
+    rg.reframe fun a ha _ => cf a (Or.inr (by wram_omega))
   obtain ⟨y, hy, yp, yl, yr, yf⟩ := QueriedProduct.exec_bands hw hm X Y c cp
     (by rw [cf 1 (Or.inl (by decide)), rf 1 (Or.inl (by decide))]; exact hL)
     (by rw [cf 2 (Or.inl (by decide)), rf 2 (Or.inl (by decide))]; exact hm')
@@ -162,13 +162,13 @@ theorem exec_frontFromSnapshot {w L m t N A : ℕ} (hw : 0 < w)
     cm hX hY (old_magnitude hmag) (old_fits hfit)
   have yt : y.regs BoxProduct.Reg.threshold = t := by regs_frame
   have yg : QueriedProduct.SavedGroups L m N qs.length old y.mem :=
-    cg.reframe (fun a ha _ => yf a (Or.inr (by unfold QueriedProduct.offsetBase at ha; omega)))
+    cg.reframe (fun a ha _ => yf a (Or.inr (by wram_omega)))
   refine ⟨y, old, ?_, yp, yt, yg, ⟨yl, yr⟩, rv, ro, ?_, ?_⟩
-  · exact (hr.seq (hc.seq hy)).mono (by unfold snapshotFrontTime; omega)
+  · exact (hr.seq (hc.seq hy)).mono (by wram_omega)
   · exact fun j hj => (yf _ (Or.inr (by omega))).trans (cs j hj)
   · intro p hp
-    rw [yf p (hp.imp (fun _ => by unfold BandPreparation.inputEnd; omega) fun _ => by omega),
-      cf p (hp.imp_right fun _ => by unfold QueriedProduct.inputEnd at hs; omega)]
+    rw [yf p (hp.imp (fun _ => by wram_omega) fun _ => by omega),
+      cf p (hp.imp_right fun _ => by wram_omega)]
     exact rf p (by rcases hp with hp | hp <;> omega)
 
 /-- Actual routing and shared encoding production from ordinary original matrix words.
@@ -206,23 +206,16 @@ theorem exec_front {w L m t N A : ℕ} (hw : 0 < w) (hm : m ≤ L) (bits : Bool)
   have horder := QueriedProduct.producers_le_snapshot L m N qs.length
   obtain ⟨y, old, hy, yp, yt, yg, ye, yv, yo, ys, yf⟩ :=
     exec_frontFromSnapshot hw hm bits X Y qs x.mem s hinput sp st
-      (fun a ha hb => (sf a (Or.inl (by unfold QueriedProduct.inputEnd at horder; omega))).trans
-        (hinput a ha (by unfold QueriedProduct.inputEnd; omega)))
+      (fun a ha hb => (sf a (Or.inl (by wram_omega))).trans (hinput a ha (by wram_omega)))
       ss hX hY hbits hmag hfit
   refine ⟨y, old, ?_, yp, yt, yg, ye, yv, yo, ys, ?_⟩
   · obtain ⟨u, A, B, hu, hs, hAB⟩ := ExecWithin.seq_iff.mp hs
     obtain ⟨p, C, E, hp, hs, hCE⟩ := ExecWithin.seq_iff.mp hs
     obtain ⟨l, F, G, hl, hs, hFG⟩ := ExecWithin.seq_iff.mp hs
     obtain ⟨r, H, I, hr, hy, hHI⟩ := ExecWithin.seq_iff.mp hy
-    exact (hu.seq ((hp.seq (hl.seq (hs.seq hr))).seq hy)).mono (by
-      unfold frontTime snapshotFrontTime QueriedProduct.snapshotTime
-        QueriedProduct.routingFromSnapshotTime QueriedProduct.routingTimeBound at *
-      omega)
+    exact (hu.seq ((hp.seq (hl.seq (hs.seq hr))).seq hy)).mono (by wram_omega)
   · intro a ha
     rw [yf a ha]
-    exact sf a (ha.imp (fun _ => by unfold QueriedProduct.inputEnd at horder; omega) fun ha => by
-      unfold QueriedProduct.groupedBase QueriedProduct.originalBase QueriedProduct.codeBase
-        QueriedProduct.offsetBase at ha
-      omega)
+    exact sf a (ha.imp (fun _ => by wram_omega) fun ha => by wram_omega)
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct

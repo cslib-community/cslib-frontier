@@ -212,33 +212,34 @@ private def ProductForm (fx : U → X) (fy : V → Y) (ν : PMF (U × V)) : Prop
 
 variable {fx : U → X} {fy : V → Y}
 
+/-- Conditioning on an event whose indicator factors across Alice's and Bob's views keeps the
+product form. -/
+private theorem productForm_conditionalSnd_of_mul {ν : PMF (U × V)} (hν : ProductForm fx fy ν)
+    {Bit : U × V → Bool} {c : Bool} (hc : ν.map Bit c ≠ 0)
+    {p : U → ℝ≥0∞} {q : V → ℝ≥0∞}
+    (hBit : ∀ u v, (if Bit (u, v) = c then (1 : ℝ≥0∞) else 0) = p u * q v) :
+    ProductForm fx fy (conditionalSnd (ν.map fun ω => (Bit ω, ω)) c) := by
+  obtain ⟨w, α, β, hν⟩ := hν
+  refine ⟨fun x y => w x y / ν.map Bit c, fun u => α u * p u, fun v => β v * q v, fun u v => ?_⟩
+  rw [conditionalSnd_map_prodMk_apply ν Bit hc]
+  have h1 : (if Bit (u, v) = c then ν (u, v) else 0) = ν (u, v) * (p u * q v) := by
+    rw [← hBit]; split_ifs <;> simp
+  rw [h1, hν]; dsimp only; rw [div_eq_mul_inv, div_eq_mul_inv]
+  ring
+
 /-- Conditioning on a bit of Alice keeps the product form. -/
 private theorem productForm_conditionalSnd_alice {ν : PMF (U × V)} (hν : ProductForm fx fy ν)
     (s : U → Bool) {c : Bool} (hc : ν.map (fun ω => s ω.1) c ≠ 0) :
-    ProductForm fx fy (conditionalSnd (ν.map fun ω => (s ω.1, ω)) c) := by
-  obtain ⟨w, α, β, hν⟩ := hν
-  refine ⟨fun x y => w x y / ν.map (fun ω => s ω.1) c, fun u => if s u = c then α u else 0, β,
-    fun u v => ?_⟩
-  rw [conditionalSnd_map_prodMk_apply ν (fun ω => s ω.1) hc]
-  dsimp only
-  by_cases h : s u = c
-  · rw [ite_eq_left h, ite_eq_left h, hν, div_eq_mul_inv, div_eq_mul_inv]
-    ring
-  · rw [ite_eq_right h, ite_eq_right h, ENNReal.zero_div, mul_zero, zero_mul]
+    ProductForm fx fy (conditionalSnd (ν.map fun ω => (s ω.1, ω)) c) :=
+  productForm_conditionalSnd_of_mul hν hc (p := fun u => if s u = c then 1 else 0)
+    (q := fun _ => 1) fun _ _ => (mul_one _).symm
 
 /-- Conditioning on a bit of Bob keeps the product form. -/
 private theorem productForm_conditionalSnd_bob {ν : PMF (U × V)} (hν : ProductForm fx fy ν)
     (s : V → Bool) {c : Bool} (hc : ν.map (fun ω => s ω.2) c ≠ 0) :
-    ProductForm fx fy (conditionalSnd (ν.map fun ω => (s ω.2, ω)) c) := by
-  obtain ⟨w, α, β, hν⟩ := hν
-  refine ⟨fun x y => w x y / ν.map (fun ω => s ω.2) c, α, fun v => if s v = c then β v else 0,
-    fun u v => ?_⟩
-  rw [conditionalSnd_map_prodMk_apply ν (fun ω => s ω.2) hc]
-  dsimp only
-  by_cases h : s v = c
-  · rw [ite_eq_left h, ite_eq_left h, hν, div_eq_mul_inv, div_eq_mul_inv]
-    ring
-  · rw [ite_eq_right h, ite_eq_right h, ENNReal.zero_div, mul_zero]
+    ProductForm fx fy (conditionalSnd (ν.map fun ω => (s ω.2, ω)) c) :=
+  productForm_conditionalSnd_of_mul hν hc (p := fun _ => 1)
+    (q := fun v => if s v = c then 1 else 0) fun _ _ => (one_mul _).symm
 
 variable [Finite U] [Finite V] [Finite X] [Finite Y]
 
@@ -289,24 +290,31 @@ section Step
 
 variable [Finite X] [Finite Y]
 
-/-- One step of the induction: a bit `Bit = k ∘ T`, independent of one player's input given the
-other's. -/
-private theorem internalInfoCost_le_of_step {n : ℕ} (ν : PMF Ω) (A : Ω → X) (B : Ω → Y)
-    (T : Ω → Fin n) (Bit : Ω → Bool) (k : Fin n → Bool) (hk : ∀ ω, Bit ω = k (T ω))
+/-- One branching step of the induction: a bit `Bit` independent of one player's input given the
+other's selects between `L₀ : Ω → Fin m₀` (`castAdd`) and `L₁ : Ω → Fin m₁` (`natAdd`), preserving
+an invariant `P` on each non-null conditioned branch. -/
+private theorem internalInfoCost_le_of_branch {m₀ m₁ : ℕ} {P : PMF Ω → Prop}
+    (ν : PMF Ω) (A : Ω → X) (B : Ω → Y) (L₀ : Ω → Fin m₀) (L₁ : Ω → Fin m₁) (Bit : Ω → Bool)
     (hbit : condMutualInfo (ν.map fun ω => (A ω, B ω, Bit ω)) = 0 ∨
       condMutualInfo (ν.map fun ω => (B ω, A ω, Bit ω)) = 0)
-    (hbranch : ∀ c, ((ν.map Bit) c).toReal *
-        internalInfoCost ((conditionalSnd (ν.map fun ω => (Bit ω, ω)) c).map
-          fun ω => (A ω, B ω, T ω)) ≤
-      ((ν.map Bit) c).toReal *
-        externalInfoCost ((conditionalSnd (ν.map fun ω => (Bit ω, ω)) c).map
-          fun ω => (A ω, B ω, T ω))) :
+    (hpf : ∀ {c}, (ν.map Bit) c ≠ 0 → P (conditionalSnd (ν.map fun ω => (Bit ω, ω)) c))
+    (ih₀ : ∀ ν', P ν' → internalInfoCost (ν'.map fun ω => (A ω, B ω, L₀ ω)) ≤
+      externalInfoCost (ν'.map fun ω => (A ω, B ω, L₀ ω)))
+    (ih₁ : ∀ ν', P ν' → internalInfoCost (ν'.map fun ω => (A ω, B ω, L₁ ω)) ≤
+      externalInfoCost (ν'.map fun ω => (A ω, B ω, L₁ ω))) :
+    let T := fun ω => cond (Bit ω) (Fin.natAdd m₀ (L₁ ω)) (Fin.castAdd m₁ (L₀ ω))
     internalInfoCost (ν.map fun ω => (A ω, B ω, T ω)) ≤
       externalInfoCost (ν.map fun ω => (A ω, B ω, T ω)) := by
+  intro T
+  have hk : ∀ ω, Bit ω = (fun i : Fin (m₀ + m₁) => decide (m₀ ≤ i.val)) (T ω) := fun ω => by
+    dsimp only [T]
+    cases Bit ω
+    · exact (decide_eq_false (Nat.not_le.mpr (L₀ ω).isLt)).symm
+    · exact (decide_eq_true (Nat.le_add_right m₀ (L₁ ω).val)).symm
   rw [internalInfoCost_map, externalInfoCost_map,
-    condMutualInfo_map_eq_add_sum ν B A T Bit k hk,
-    condMutualInfo_map_eq_add_sum ν A B T Bit k hk,
-    mutualInfo_map_eq_add_sum ν (fun ω => (A ω, B ω)) T Bit k hk]
+    condMutualInfo_map_eq_add_sum ν B A T Bit (fun i => decide (m₀ ≤ i.val)) hk,
+    condMutualInfo_map_eq_add_sum ν A B T Bit (fun i => decide (m₀ ≤ i.val)) hk,
+    mutualInfo_map_eq_add_sum ν (fun ω => (A ω, B ω)) T Bit (fun i => decide (m₀ ≤ i.val)) hk]
   have hb : condMutualInfo (ν.map fun ω => (B ω, A ω, Bit ω)) +
       condMutualInfo (ν.map fun ω => (A ω, B ω, Bit ω)) ≤
         mutualInfo (ν.map fun ω => ((A ω, B ω), Bit ω)) := by
@@ -326,33 +334,28 @@ private theorem internalInfoCost_le_of_step {n : ℕ} (ν : PMF Ω) (A : Ω → 
           fun ω => ((A ω, B ω), T ω)) := by
     rw [← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun c _ => ?_
-    have := hbranch c
-    rw [internalInfoCost_map, externalInfoCost_map] at this
-    linarith
+    let μc := conditionalSnd (ν.map fun ω => (Bit ω, ω)) c
+    suffices h : ((ν.map Bit) c).toReal * internalInfoCost (μc.map fun ω => (A ω, B ω, T ω)) ≤
+        ((ν.map Bit) c).toReal * externalInfoCost (μc.map fun ω => (A ω, B ω, T ω)) by
+      rw [internalInfoCost_map, externalInfoCost_map] at h
+      linarith
+    by_cases hc : (ν.map Bit) c = 0
+    · simp [hc]
+    have hstep {m : ℕ} (L : Ω → Fin m) {e : Fin m → Fin (m₀ + m₁)} (he : Function.Injective e)
+        (hTc : ∀ ω, Bit ω = c → T ω = e (L ω))
+        (ih : internalInfoCost (μc.map fun ω => (A ω, B ω, L ω)) ≤
+          externalInfoCost (μc.map fun ω => (A ω, B ω, L ω))) :=
+      let hsupp : ∀ ω ∈ μc.support, T ω = e (L ω) :=
+        fun ω hω => hTc ω (eq_of_mem_support_conditionalSnd_map ν Bit hc hω)
+      (internalInfoCost_map_congr μc A B he hsupp).symm ▸
+        (externalInfoCost_map_congr μc A B he hsupp).symm ▸
+        mul_le_mul_of_nonneg_left ih (ENNReal.toReal_nonneg (a := (ν.map Bit) c))
+    cases c
+    · exact hstep L₀ (Fin.castAdd_injective _ _) (fun ω h => by dsimp only [T]; rw [h]; rfl)
+        (ih₀ _ (hpf hc))
+    · exact hstep L₁ (Fin.natAdd_injective _ _) (fun ω h => by dsimp only [T]; rw [h]; rfl)
+        (ih₁ _ (hpf hc))
   linarith
-
-/-- The branch of the step where the bit equals `c`, from the induction hypothesis on the
-subprotocol continuing there. -/
-private theorem branch_le {n m : ℕ} (ν : PMF Ω) (A : Ω → X) (B : Ω → Y) (T : Ω → Fin n)
-    (Bit : Ω → Bool) (c : Bool) (L : Ω → Fin m) {e : Fin m → Fin n}
-    (he : Function.Injective e) (hT : ∀ ω, Bit ω = c → T ω = e (L ω))
-    (ih : (ν.map Bit) c ≠ 0 →
-      internalInfoCost ((conditionalSnd (ν.map fun ω => (Bit ω, ω)) c).map
-          fun ω => (A ω, B ω, L ω)) ≤
-        externalInfoCost ((conditionalSnd (ν.map fun ω => (Bit ω, ω)) c).map
-          fun ω => (A ω, B ω, L ω))) :
-    ((ν.map Bit) c).toReal *
-        internalInfoCost ((conditionalSnd (ν.map fun ω => (Bit ω, ω)) c).map
-          fun ω => (A ω, B ω, T ω)) ≤
-      ((ν.map Bit) c).toReal *
-        externalInfoCost ((conditionalSnd (ν.map fun ω => (Bit ω, ω)) c).map
-          fun ω => (A ω, B ω, T ω)) := by
-  by_cases hc : (ν.map Bit) c = 0
-  · simp [hc]
-  have hsupp : ∀ ω ∈ (conditionalSnd (ν.map fun ω => (Bit ω, ω)) c).support,
-      T ω = e (L ω) := fun ω hω => hT ω (eq_of_mem_support_conditionalSnd_map ν Bit hc hω)
-  rw [internalInfoCost_map_congr _ A B he hsupp, externalInfoCost_map_congr _ A B he hsupp]
-  exact mul_le_mul_of_nonneg_left (ih hc) ENNReal.toReal_nonneg
 
 end Step
 
@@ -375,34 +378,16 @@ private theorem internalInfoCost_le_externalInfoCost_aux (fx : U → X) (fy : V 
         (fun ω => (Protocol.output z : Protocol U V Z).leaf ω.1 ω.2)
         (fun _ => ⟨0, Nat.zero_lt_one⟩) (fun _ _ => rfl), add_zero]
     exact externalInfoCost_nonneg _
-  | .alice s p₀ p₁, ν, hν => by
-    refine internalInfoCost_le_of_step ν _ _ _ (fun ω => s ω.1)
-      (fun i => decide (p₀.leafCount ≤ i.val))
-      (fun ω => by rcases h : s ω.1 with _ | _ <;> simp [Protocol.leaf_alice, h])
-      (.inl (condMutualInfo_eq_zero_alice hν s)) fun c => ?_
-    cases c
-    · exact branch_le ν _ _ _ _ false (fun ω => p₀.leaf ω.1 ω.2) (Fin.castAdd_injective _ _)
-        (fun ω h => by simp [Protocol.leaf_alice, h]) fun hc =>
-          internalInfoCost_le_externalInfoCost_aux fx fy p₀ _
-            (productForm_conditionalSnd_alice hν s hc)
-    · exact branch_le ν _ _ _ _ true (fun ω => p₁.leaf ω.1 ω.2) (Fin.natAdd_injective _ _)
-        (fun ω h => by simp [Protocol.leaf_alice, h]) fun hc =>
-          internalInfoCost_le_externalInfoCost_aux fx fy p₁ _
-            (productForm_conditionalSnd_alice hν s hc)
-  | .bob s p₀ p₁, ν, hν => by
-    refine internalInfoCost_le_of_step ν _ _ _ (fun ω => s ω.2)
-      (fun i => decide (p₀.leafCount ≤ i.val))
-      (fun ω => by rcases h : s ω.2 with _ | _ <;> simp [Protocol.leaf_bob, h])
-      (.inr (condMutualInfo_eq_zero_bob hν s)) fun c => ?_
-    cases c
-    · exact branch_le ν _ _ _ _ false (fun ω => p₀.leaf ω.1 ω.2) (Fin.castAdd_injective _ _)
-        (fun ω h => by simp [Protocol.leaf_bob, h]) fun hc =>
-          internalInfoCost_le_externalInfoCost_aux fx fy p₀ _
-            (productForm_conditionalSnd_bob hν s hc)
-    · exact branch_le ν _ _ _ _ true (fun ω => p₁.leaf ω.1 ω.2) (Fin.natAdd_injective _ _)
-        (fun ω h => by simp [Protocol.leaf_bob, h]) fun hc =>
-          internalInfoCost_le_externalInfoCost_aux fx fy p₁ _
-            (productForm_conditionalSnd_bob hν s hc)
+  | .alice s p₀ p₁, ν, hν =>
+    internalInfoCost_le_of_branch ν (fun ω => fx ω.1) (fun ω => fy ω.2) _ _ (fun ω => s ω.1)
+      (.inl (condMutualInfo_eq_zero_alice hν s)) (productForm_conditionalSnd_alice hν s)
+      (internalInfoCost_le_externalInfoCost_aux fx fy p₀)
+      (internalInfoCost_le_externalInfoCost_aux fx fy p₁)
+  | .bob s p₀ p₁, ν, hν =>
+    internalInfoCost_le_of_branch ν (fun ω => fx ω.1) (fun ω => fy ω.2) _ _ (fun ω => s ω.2)
+      (.inr (condMutualInfo_eq_zero_bob hν s)) (productForm_conditionalSnd_bob hν s)
+      (internalInfoCost_le_externalInfoCost_aux fx fy p₀)
+      (internalInfoCost_le_externalInfoCost_aux fx fy p₁)
 
 end Main
 

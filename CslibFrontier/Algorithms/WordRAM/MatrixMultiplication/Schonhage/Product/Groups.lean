@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Transfer
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Memory
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Saving actual routing arrays across producer calls
@@ -29,6 +30,10 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.QueriedProduct
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] Wanted.memoryLimit Wanted.originalAddress Wanted.codeAddress
+  Wanted.cursorAddressBase offsetBase snapshotBase memoryEnd stampBase scratchBase outputBase
+  groupedBase originalBase codeBase
+
 /-- Every low routing source precedes the protected destinations. -/
 public theorem group_copy_bounds (L m N Q : ℕ) :
     Wanted.offsetAddress L m N Q + numBands L m N ^ 2 + 1 ≤ Wanted.memoryLimit L m N Q ∧
@@ -38,12 +43,7 @@ public theorem group_copy_bounds (L m N Q : ℕ) :
       offsetBase L m N Q + numBands L m N ^ 2 + 1 ≤ memoryEnd L m N Q ∧
       codeBase L m N Q + Q ≤ memoryEnd L m N Q ∧
       originalBase L m N Q + Q ≤ memoryEnd L m N Q := by
-  have h10 := Nat.zero_le (10 ^ L)
-  simp only [Wanted.memoryLimit, Wanted.originalAddress, Wanted.codeAddress,
-      Wanted.cursorAddressBase,
-    offsetBase, snapshotBase, memoryEnd, stampBase, scratchBase, outputBase, groupedBase,
-    originalBase, codeBase]
-  omega
+  wram_omega [Nat.zero_le (10 ^ L)]
 
 /-- Actual argument setup and native copying preserve the caller protocol and every other
 register beyond the copy routine. This is an internal producer-consumer execution interface. -/
@@ -79,9 +79,7 @@ public theorem exec_saveCodes {w L m N Q : ℕ} (x : Data 160)
       (∀ i, 7 ≤ i.val → i ≠ Reg.source → i ≠ Reg.destination → i ≠ Reg.length →
         y.regs i = x.regs i) := by
   have hb := group_copy_bounds L m N Q
-  have horder : offsetBase L m N Q ≤ codeBase L m N Q := by
-    unfold codeBase
-    omega
+  have horder : offsetBase L m N Q ≤ codeBase L m N Q := by wram_omega
   have hz : ExecWithin (B := .standard) w (.seq (.op (.copy Reg.source (bank Wanted.codes))) (ram[
       Reg.destination ← Reg.codes; Reg.length ← Reg.queryCount ])) x
       (((x.set Reg.source (Wanted.codeAddress L m N Q)).set Reg.destination
@@ -101,9 +99,7 @@ public theorem exec_saveOriginals {w L m N Q : ℕ} (x : Data 160)
       (∀ i, 7 ≤ i.val → i ≠ Reg.source → i ≠ Reg.destination → i ≠ Reg.length →
         y.regs i = x.regs i) := by
   have hb := group_copy_bounds L m N Q
-  have horder : offsetBase L m N Q ≤ originalBase L m N Q := by
-    unfold originalBase codeBase
-    omega
+  have horder : offsetBase L m N Q ≤ originalBase L m N Q := by wram_omega
   have hz :
       ExecWithin (B := .standard) w (.seq (.op (.copy Reg.source (bank Wanted.originals))) (ram[
         Reg.destination ← Reg.originals; Reg.length ← Reg.queryCount ])) x

@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Probability.MoserTardos.Symmetric
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Parallel Moser–Tardos algorithm
@@ -720,8 +718,7 @@ private theorem tsum_min_one_ofReal_pow_mul_le {ε M : ℝ} (hε : ε ∈ Set.Io
     have hlt_mul : Real.log M < ((N : ℝ) + 1) * a := (div_lt_iff₀ ha_pos).1 hN_lt
     refine ((Real.log_neg_iff (mul_pos (pow_pos hr_pos _) hMpos)).1 ?_).le
     rw [Real.log_mul (pow_pos hr_pos _).ne' hMpos.ne', Real.log_pow]
-    push_cast
-    linarith
+    cast_linarith
   calc (∑' k : ℕ, min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (k + 1) * M)))
       ≤ ENNReal.ofReal (N : ℝ) + ENNReal.ofReal (1 / ε) := by
         simpa using tsum_min_one_split_bound h1e0 hr_lt N hrN_le

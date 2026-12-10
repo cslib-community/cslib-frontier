@@ -13,6 +13,7 @@ public import Mathlib.Data.ENat.Lattice
 import CslibFrontier.Computability.DecisionTree.Composition
 import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Data.Fintype.BigOperators
 
 /-!
@@ -401,17 +402,11 @@ private theorem weightedDepth_open_keep_case
   have hSumDiff :
       ∑ i' ∈ openSet, (complexity (g i') - complexity (g i' ∘ (ρ' i').fill)) ≤
         (∑ i' ∈ openSet, (complexity (g i') - complexity (g i' ∘ (ρ i').fill))) + 1 := by
-    rw [← Finset.add_sum_erase _ _ hi, ← Finset.add_sum_erase _ _ hi]
-    have hRest :
-        ∑ i' ∈ openSet.erase i, (complexity (g i') - complexity (g i' ∘ (ρ' i').fill)) =
-        ∑ i' ∈ openSet.erase i, (complexity (g i') - complexity (g i' ∘ (ρ i').fill)) :=
-      Finset.sum_congr rfl fun i' hi' => by
-        simp [ρ', Function.update_of_ne (Finset.mem_erase.1 hi').1]
-    rw [hRest]
+    have hsum := Finset.sum_apply_update_add_of_mem hi
+      (fun i' p => complexity (g i') - complexity (g i' ∘ p.fill)) ρ (assign (ρ i) j b)
     have hle1 := complexity_comp_fill_le (ρ i) (g i)
-    have hle2 := complexity_comp_fill_le (ρ' i) (g i)
-    have hstep' : complexity (g i ∘ (ρ i).fill) ≤ complexity (g i ∘ (ρ' i).fill) + 1 := by
-      simpa [ρ'] using hbStep
+    have hle2 := complexity_comp_fill_le (assign (ρ i) j b) (g i)
+    dsimp only [ρ']
     omega
   have hTchild := blockComposeRel_eval_branch_of_update (b := b)
     (fun u hu => ((PartialAssignment.agrees_update_iff_of_eq_none hρij b u).1 hu).1) hT

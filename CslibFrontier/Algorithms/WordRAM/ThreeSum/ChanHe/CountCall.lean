@@ -101,7 +101,6 @@ theorem exec {w M : ℕ} (j : Fin 3) (x : Data 64) (values : ℕ → ℤ) (hM : 
   unfold program prepare
   fin_cases j
   all_goals
-    refine WP.exists_execWithin ?_
     wram_exec
     wram_call (Count.exec_coll _ values hM hmod
       (by wram_simp [Data.comap_regs, registers, Count.modulus, hmodreg])

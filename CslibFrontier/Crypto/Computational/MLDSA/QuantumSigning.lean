@@ -64,20 +64,25 @@ abbrev Program (C : QuantumSigningForger) := ProbOracleComp (OracleSpec.sum
 noncomputable abbrev initialDevice (C : QuantumSigningForger) : Device C :=
   ⟨pureState (ket ((fun _ => false), ())), isDensityMatrix_pureState (norm_ket _), ()⟩
 
-private abbrev State (C : QuantumSigningForger) := Device C × List Forgery
+/-- Combined quantum device state and classical signing transcript log. -/
+abbrev State (C : QuantumSigningForger) := Device C × List Forgery
 
-private noncomputable def initial (C : QuantumSigningForger) : State C :=
+/-- Initial state of a native quantum signing execution: all-zero device and empty log. -/
+@[expose] noncomputable def initial (C : QuantumSigningForger) : State C :=
   (C.initialDevice, [])
 
-private noncomputable def deviceCommand (C : QuantumSigningForger) (H : Xofs) {σ : Type}
+/-- Execute one coherent device instruction against `H` while preserving an arbitrary classical
+side state `σ`. -/
+@[expose] noncomputable def deviceCommand (C : QuantumSigningForger) (H : Xofs) {σ : Type}
     (cmd : DeviceRequest (Width C) Empty) : StateT (Device C × σ) PMF (List Bool) :=
   fun st => (deviceHandler (m := Width C) (κ := Unit)
       (H.queryTable C.addressBits C.responseBytes)
       (fun p : Empty × List Bool => p.1.elim (C := StateT Unit PMF (Fin 0 → Bool))) cmd st.1).map
       fun (reply, device) => (reply, device, st.2)
 
--- The classical service changes its own state and leaves the quantum register untouched.
-private noncomputable abbrev statefulSigningCommands (C : QuantumSigningForger) {σ : Type}
+/-- Combined handler for a persistent quantum device and a stateful classical signing service.
+The classical service changes its own state and leaves the quantum register untouched. -/
+noncomputable abbrev statefulSigningCommands (C : QuantumSigningForger) {σ : Type}
     (raw : σ → Xofs) (sign : SigningQuery → σ → PMF (Option (List Byte) × σ)) :=
   OracleComp.sumHandler (m := StateT (Device C × σ) PMF)
     (spec₁ := fun _ : DeviceRequest (Width C) Empty => List Bool)
@@ -85,14 +90,15 @@ private noncomputable abbrev statefulSigningCommands (C : QuantumSigningForger) 
     (fun cmd st => C.deviceCommand (raw st.2) cmd st)
     (fun q st => (sign q st.2).map fun (r, hist) => (r, st.1, hist))
 
-private noncomputable def commands (C : QuantumSigningForger) (H : Xofs) (s : Level)
+/-- Oracle handler for the native quantum signing game against raw XOFs `H` and secret key `sk`. -/
+@[expose] noncomputable def commands (C : QuantumSigningForger) (H : Xofs) (s : Level)
     (sk : List Byte) :=
   C.statefulSigningCommands (fun _ => H) (H.signingOracle s sk)
 
 /-- The forger receives its classical replies and its conditional post-measurement state.
 The final output and signing log are retained, and the residual device is discarded only
 after the program terminates. -/
-noncomputable def transcript (C : QuantumSigningForger) (H : Xofs) (s : Level)
+@[expose] noncomputable def transcript (C : QuantumSigningForger) (H : Xofs) (s : Level)
     (keys : KeyPair) : PMF (Forgery × List Forgery) :=
   (ProbOracleComp.runWith (C.commands H s keys.secretKey) (C.program keys.publicKey)
     C.initial).map fun (f, st) => (f, st.2)
@@ -121,18 +127,20 @@ theorem verify_of_mem_transcript (C : QuantumSigningForger) {H : Xofs} {s : Leve
 
 /-- Strong forgery against seeded FIPS at a fixed pair of raw XOFs. The seed and all signing
 hedges are random, and a failed setup loses. The parameter `H` may be the concrete FIPS sponges. -/
-noncomputable def forgeryGame (C : QuantumSigningForger) (H : Xofs) (s : Level) : Game :=
+@[expose] noncomputable def forgeryGame (C : QuantumSigningForger) (H : Xofs) (s : Level) : Game :=
   H.keyExperiment s fun keys =>
     (C.transcript H s keys).map fun (f, log) => H.winsForgery s keys.publicKey f log
 
 /-- The finite random-XOF experiment samples both tables once before the key seed, keeping
 them fixed through the coherent execution and final FIPS verification. The sampled widths
 can exceed the forger's register widths to cover the honest algorithm inputs and outputs. -/
-noncomputable def randomPrefixGame (C : QuantumSigningForger) (s : Level)
+@[expose] noncomputable def randomPrefixGame (C : QuantumSigningForger) (s : Level)
     (background : Xofs) (a bytes : ℕ) : Game :=
   (background.uniformPrefixes a bytes).bind fun H => C.forgeryGame H s
 
-private noncomputable def runAtSetup (C : QuantumSigningForger) (s : Level)
+/-- Run the forger from a completed or failed matrix-setup outcome, packaging the final
+transcript as a `SignedMatrixTrial`. -/
+@[expose] noncomputable def runAtSetup (C : QuantumSigningForger) (s : Level)
     (z : Xofs × Option (PublicMatrix s × KeyPair)) : PMF (Option (SignedMatrixTrial s)) :=
   match z with
   | (_, none) => pure none
@@ -141,14 +149,14 @@ private noncomputable def runAtSetup (C : QuantumSigningForger) (s : Level)
 
 /-- Program the SHAKE128 rows of the public matrix before running any of the forger's
 quantum operations. The solver can run this experiment on an external coefficient matrix. -/
-noncomputable def programmedTrial (C : QuantumSigningForger) (s : Level) (H : Xofs)
+@[expose] noncomputable def programmedTrial (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) : PMF (Option (SignedMatrixTrial s)) := do
   let setup ← (programmedMatrixSetup H s A).eval
   C.runAtSetup s setup
 
 /-- The comparison experiment samples the actual raw matrix prefixes at the derived seed and
 recovers the optional matrix by reading the same XOF on the published key. -/
-noncomputable def matrixTrial (C : QuantumSigningForger) (s : Level) (H : Xofs) :
+@[expose] noncomputable def matrixTrial (C : QuantumSigningForger) (s : Level) (H : Xofs) :
     PMF (Option (SignedMatrixTrial s)) := do
   let setup ← matrixSetup H s
   C.runAtSetup s setup
@@ -164,11 +172,13 @@ theorem uniform_programmedTrial (C : QuantumSigningForger) (s : Level) (H : Xofs
 
 /-- The semantic output law of the quantum Hermite MSIS solver. It runs the adversary once
 on its supplied matrix, then extracts the vector using only the final classical transcript. -/
-noncomputable def matrixSolver (C : QuantumSigningForger) (s : Level) (H : Xofs)
+@[expose] noncomputable def matrixSolver (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) : PMF (Fin (s.params.k + s.params.ℓ) → Fin s.params.n → ℤ) :=
   (C.programmedTrial s H A).map vectorOfTrial
 
-private theorem verified_programmedTrial (C : QuantumSigningForger) {H : Xofs} {s : Level}
+/-- Every non-failing outcome of `programmedTrial` preserves the background SHAKE256 stream,
+embeds the supplied matrix `A`, expands `A` from the published seed, and has a verified log. -/
+theorem verified_programmedTrial (C : QuantumSigningForger) {H : Xofs} {s : Level}
     {A : PublicMatrix s} {u : SignedMatrixTrial s}
     (hu : some u ∈ (C.programmedTrial s H A).support) :
     u.xofs.h256 = H.h256 ∧ u.matrix = A ∧ u.xofs.expandA s (u.publicKey.take 32) = some A ∧

@@ -46,7 +46,7 @@ This module provides width-independent reasoning principles for `Memory.Prog` cl
   `validHistory_write_bind`, `validHistory_ite`, `validHistory_dite`, `validHistory_iterate_inv`,
   `validHistory_boundedWhile_inv`: monadic admissibility combinators.
 * `boundedWhile_invariant_of`, `iterate_invariant_of`, `iterate_nat_inv`, `iterate_fst_inv`,
-  `iterationSafe_of_stepInv`,
+  `iterationSafe_of_stepInv`, `iterationSafe_of_invariant`,
   `iterationSafe_of_stateless_step`, `clientState_iterate_eq_of`, `clientState_boundedWhile_eq_of`,
   `memoryCost_iterate_le_of`, `memoryCost_iterate_eq_of`, `memoryCost_iterate_le_potential`:
   generic loop invariant and cost lemmas, including an amortized bound with a potential.
@@ -343,6 +343,22 @@ theorem iterationSafe_of_stepInv {δ σ : Type}
   | succ n ih =>
     obtain ⟨hs, hi'⟩ := hstep n a s hi
     exact ⟨hs, ih hi'⟩
+
+/-- A loop domain from an invariant of the reached states, indexed by the number of iterations
+done: it holds at the start, and from each of the first `n` reached states the body's domain
+holds and the invariant is re-established at the body's result and final memory. -/
+theorem iterationSafe_of_invariant {δ σ : Type} {body : δ × σ → Memory.Prog σ}
+    {safe : ℕ → δ × σ → Memory.State → Prop} {w : ℕ} {d : δ} {n : ℕ} {a : σ}
+    {s : Memory.State} (I : ℕ → σ → Memory.State → Prop) (h₀ : I 0 a s)
+    (hstep : ∀ k < n, ∀ a t, I k a t → safe w (d, a) t ∧
+      I (k + 1) ((Memory.spec 0).clientResult t (body (d, a)))
+        ((Memory.spec 0).clientState t (body (d, a)))) :
+    iterationSafe body safe w d n a s := by
+  refine iterationSafe_of_stepInv body safe w d (fun j x t => j ≤ n ∧ I (n - j) x t) ?_
+    ⟨le_rfl, by simpa only [Nat.sub_self] using h₀⟩
+  intro j x t ⟨hj, hI⟩
+  have ⟨hs, hnext⟩ := hstep (n - (j + 1)) (by omega) x t hI
+  exact ⟨hs, by omega, by rwa [show n - j = n - (j + 1) + 1 by omega]⟩
 
 /-- A counter loop whose step precondition holds below `N` at every state and whose step
 increments the counter is safe from any start `i₀` with `i₀ + rem ≤ N`. -/

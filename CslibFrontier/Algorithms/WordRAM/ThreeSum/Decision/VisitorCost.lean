@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Cost
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Charged cost transfer for an interleaved Chan–He visitor
@@ -42,6 +43,8 @@ namespace Cslib.Algorithms.WordRAM.ThreeSum.Decision.Visitor
 
 open Cslib.WordRAM
 
+attribute [local wram_arith] Frontend.cost ChanHe.Preprocessing.cost Decision.cost
+
 /-- Four native argument copies, the certified host, Boolean receive and one packed-tail release. -/
 @[expose] def callbackTime {r : ℕ} (κ : ℕ) (c : Host.Callee r) (n : ℕ) : ℕ :=
   Host.callerTime (instanceLength κ n)
@@ -49,7 +52,7 @@ open Cslib.WordRAM
       (2 * (n + 2) ^ envelopeExponent κ + 1)) + 8
 
 /-- Charge all root work and descriptor/control overhead, but callbacks only for emitted nodes. -/
-@[expose] def forestCost (κ n emitted T : ℕ) : ℕ :=
+@[expose, local wram_arith] def forestCost (κ n emitted T : ℕ) : ℕ :=
   let m := Cslib.Algorithms.ThreeSum.ChanHe.mPar n (2 * (n + 2) ^ κ)
   let F := Cslib.Algorithms.ThreeSum.ChanHe.fuel n
   (Frontend.layout κ n).count *
@@ -57,7 +60,7 @@ open Cslib.WordRAM
 
 /-- Native large-branch budget: frontend, snapshot, prime setup, layout, envelope and forest.
 The frontend's own final halt is excluded because its code is inlined into the visitor. -/
-@[expose] def largeCost {r : ℕ} (κ : ℕ) (c : Host.Callee r) (n emitted : ℕ) : ℕ :=
+@[expose, local wram_arith] def largeCost {r : ℕ} (κ : ℕ) (c : Host.Callee r) (n emitted : ℕ) : ℕ :=
   let m := Cslib.Algorithms.ThreeSum.ChanHe.mPar n (2 * (n + 2) ^ κ)
   let F := Cslib.Algorithms.ThreeSum.ChanHe.fuel n
   (Frontend.cost κ n - 1) + 13 + (2 + ((m + 1) * (7 * m + 15) + 8)) +
@@ -69,11 +72,8 @@ theorem largeCost_eq {r : ℕ} (κ : ℕ) (c : Host.Callee r) (n emitted : ℕ) 
     largeCost κ c n emitted + 1 =
       ChanHe.Preprocessing.cost κ n + 4 * envelopeExponent κ + 8 +
         emitted * callbackTime κ c n := by
-  have hfront : 0 < Frontend.cost κ n := by
-    dsimp only [Frontend.cost]
-    omega
-  dsimp only [largeCost, forestCost, ChanHe.Preprocessing.cost]
-  omega
+  have hfront : 0 < Frontend.cost κ n := by wram_omega
+  wram_omega
 
 /-- Full initialized prefix/branch/halt costs seven. Four units per callback and eighteen
 fixed units remain as slack in the old budget; no solver call is charged for a skipped entry. -/
@@ -97,8 +97,7 @@ theorem cost_le {r : ℕ} (κ : ℕ) (c : Host.Callee r) (n emitted : ℕ)
     (Host.callerTime (instanceLength κ n)
       (c.time (Host.sideLength (instanceLength κ n))
         (2 * (n + 2) ^ envelopeExponent κ + 1)) + 12) hcount
-  dsimp only [Decision.cost]
-  omega
+  wram_omega
 
 /-- The large branch leaves the existing seven-instruction outer prefix/branch/halt allowance. -/
 theorem largeCost_le {r : ℕ} (κ : ℕ) (c : Host.Callee r) (n emitted : ℕ)

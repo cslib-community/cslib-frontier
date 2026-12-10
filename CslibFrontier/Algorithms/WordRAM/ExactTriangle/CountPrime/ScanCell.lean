@@ -64,12 +64,12 @@ theorem exec_countStep {w n p k i r value total : ℕ} (x : Data 128)
     rw [Nat.succ_mul] at he; omega
   have kv : encode (value : ℤ) / 2 = value := by simp [encode_div_two]
   refine WP.exists_execWithin_preserves (fun j hj => countStep_preserves j hj) ?_
-  wram_exec [countStep, hi, hn]
+  wram_exec * [countStep, hi, hn]
   wram_call (exec_morton (k := k) _ (by wram_simp [h2])
     (by wram_simp; exact hrow.trans_le hpadding)
     (by wram_simp; exact hcol.trans_le hpadding)
     (by wram_simp; exact htable)
-    (by wram_simp; exact hw.of_le (by omega))) with s ⟨sm, sp, sr⟩
+    (by wram_simp; fits)) with s ⟨sm, sp, sr⟩
   wram_simp at sm sp
   have sab : s.regs Reg.residueAB = x.regs Reg.residueAB := by regs_frame
   have si : s.regs Reg.index = i := by regs_frame
@@ -79,12 +79,9 @@ theorem exec_countStep {w n p k i r value total : ℕ} (x : Data 128)
   have stwo : s.regs Reg.two = 2 := by regs_frame
   have sone : s.regs Reg.one = 1 := by regs_frame
   have sres : s.regs Reg.result = total := by regs_frame
-  by_cases hz : r = 0
-  · simp only [hz, ↓reduceIte, Nat.add_zero] at hvalue
-    wram_exec [sab, si, sm, hr, hz, szero, sp, smod, smat, hvalue, kv, stwo, sres, sone]
-    exact fun hpres => ⟨sm, by wram_simp, by wram_simp, hpres⟩
-  · simp only [hz, ↓reduceIte] at hvalue
-    wram_exec [sab, si, sm, hr, hz, szero, sp, smod, smat, hvalue, kv, stwo, sres, sone]
-    exact fun hpres => ⟨sm, by wram_simp, by wram_simp, hpres⟩
+  by_cases hz : r = 0 <;>
+    · simp only [hz, ↓reduceIte, Nat.add_zero] at hvalue
+      wram_exec * [hvalue, kv]
+      exact fun hpres => ⟨sm, by wram_simp, by wram_simp, hpres⟩
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime

@@ -11,12 +11,9 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Buffer
 public import CslibFrontier.Computability.PolyTime.CSP.Table
 public import CslibFrontier.Computability.PolyTime.CSP.Occurrence
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Augmenting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.ProdSigma
 import CslibFrontier.Logics.Propositional.CNF.Occurrence
@@ -169,7 +166,7 @@ def run (input : Input) : Option WalkCode :=
   if input.labels.length = (CSP.occurrences input.body).length ∧
       input.comparison.length = (CSP.occurrences input.body).length then
     let fixed := (repair input).1
-    (findStart input fixed).elim none fun o => buildWalk input fixed o.2.2
+    (findStart input fixed).elim none fun (_, _, vertex) => buildWalk input fixed vertex
   else none
 
 /-- Work representation: the binary start is framed, and bounded occurrence positions are
@@ -250,10 +247,7 @@ private theorem poly_walkStep :
     ComputableInPolyTime (fun p : (Input × List Bool) × (WalkCode × Bool) =>
       walkStep p.1.1 p.1.2 p.2)
       (encProd (encProd encInput (encList encBool)) encWalkState) encWalkState := by
-  unfold walkStep
-  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop)
-    (ComputableInPolyTime.optionElimWithInput (encB := encProd encRecord encRecord)
-      (by fun_prop) (by fun_prop) (by fun_prop))
+  polytime [walkStep]
 
 @[local fun_prop]
 private theorem poly_buildWalk :
@@ -299,11 +293,7 @@ by list scans and occurrence clocks. -/
 @[fun_prop] theorem computableInPolyTime_run :
     ComputableInPolyTime run encInput (encSilentOption encWalkCode) := by
   have hwork : ComputableInPolyTime run encInput (encSilentOption encWalkCodeWork) := by
-    unfold run
-    exact ComputableInPolyTime.ite_decide (by fun_prop)
-      (ComputableInPolyTime.optionElimWithInput (encB := encRecord)
-        (by fun_prop) (by fun_prop) (by fun_prop))
-      (by fun_prop)
+    polytime [run]
   simpa only [Option.map_id'] using
     ComputableInPolyTime.optionMapWithInput (f := fun (_ : Input) (w : WalkCode) => w)
       (encC := encWalkCode) hwork (poly_output.comp (.snd _ _))
@@ -603,13 +593,14 @@ theorem run_steps_length_le (input : Input) {w : WalkCode} (hw : run input = som
   · cases ho : findStart input (repair input).1 with
     | none => simp only [ho, Option.elim_none] at hw; cases hw
     | some o =>
+      rcases o with ⟨_, _, vertex⟩
       simp only [ho, Option.elim_some] at hw
       unfold buildWalk at hw
       dsimp only at hw
       split at hw
       · obtain rfl := Option.some.inj hw
         have hb := walk_length input (repair input).1
-          (distance input.labels (repair input).1) (⟨o.2.2, []⟩, false)
+          (distance input.labels (repair input).1) (⟨vertex, []⟩, false)
         have hc : distance input.labels (repair input).1 ≤ input.labels.length :=
           List.countP_le_length.trans (by simp)
         exact (by simpa using hb : _ ≤ distance input.labels (repair input).1).trans hc

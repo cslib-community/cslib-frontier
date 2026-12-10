@@ -27,39 +27,45 @@ namespace Cslib.Crypto.MLDSA.FIPS204
 
 open Cslib.Probability
 
-private abbrev Cell (s : Level) := Fin s.params.k × Fin s.params.ℓ
+/-- A row-column entry of the public matrix `A` at FIPS level `s`. -/
+abbrev MatrixCell (s : Level) := Fin s.params.k × Fin s.params.ℓ
 
-private def address {s : Level} (rho : List Byte) (p : Cell s) : List Bool :=
+/-- The raw SHAKE128 input bits for one entry `(i, j)` of `ExpandA` at public seed `rho`. -/
+@[expose] def matrixAddress {s : Level} (rho : List Byte) (p : MatrixCell s) : List Bool :=
   Keccak.bytesToBitsLE (rho ++ [Fin.ofNat 256 p.2.val, Fin.ofNat 256 p.1.val])
 
-private def cellAt (s : Level) (rho : List Byte) (x : List Bool) : Option (Cell s) := do
+/-- Recover the matrix entry addressed by raw SHAKE128 input `x` for public seed `rho`, if any. -/
+def matrixCellAt (s : Level) (rho : List Byte) (x : List Bool) :
+    Option (MatrixCell s) := do
   let tail := x.drop (Keccak.bytesToBitsLE rho).length
   let j := Keccak.bitsToByteLE (tail.take 8)
   let i := Keccak.bitsToByteLE (tail.drop 8)
   if hi : i.val < s.params.k then
     if hj : j.val < s.params.ℓ then
-      let p : Cell s := (⟨i.val, hi⟩, ⟨j.val, hj⟩)
-      if address rho p = x then some p else none
+      let p : MatrixCell s := (⟨i.val, hi⟩, ⟨j.val, hj⟩)
+      if matrixAddress rho p = x then some p else none
     else none
   else none
 
-private theorem cellAt_address (s : Level) (rho : List Byte) (p : Cell s) :
-    cellAt s rho (address rho p) = some p := by
+/-- Decoding the raw SHAKE128 address of a matrix entry recovers that entry. -/
+theorem matrixCellAt_address (s : Level) (rho : List Byte) (p : MatrixCell s) :
+    matrixCellAt s rho (matrixAddress rho p) = some p := by
   let i := Fin.ofNat 256 p.1.val
   let j := Fin.ofNat 256 p.2.val
   have hi : i.val = p.1.val := Nat.mod_eq_of_lt (p.1.isLt.trans_le (by cases s <;> decide))
   have hj : j.val = p.2.val := Nat.mod_eq_of_lt (p.2.isLt.trans_le (by cases s <;> decide))
-  have haddr : address rho p =
+  have haddr : matrixAddress rho p =
       Keccak.bytesToBitsLE rho ++ (Keccak.byteBitsLE j ++ Keccak.byteBitsLE i) := by
-    simp [address, Keccak.bytesToBitsLE, i, j]
+    simp [matrixAddress, Keccak.bytesToBitsLE, i, j]
   have h8 : (Keccak.byteBitsLE j).length = 8 := by simp [Keccak.byteBitsLE]
-  simp only [cellAt, haddr, List.drop_left, ← h8, List.take_append_length,
+  simp only [matrixCellAt, haddr, List.drop_left, ← h8, List.take_append_length,
     Keccak.bitsToByteLE_byteBitsLE, hi, hj, p.1.isLt, p.2.isLt, dite_true, Fin.eta, Prod.eta,
     ite_true]
 
-private theorem address_of_cellAt {s : Level} {rho : List Byte} {x : List Bool} {p : Cell s}
-    (h : cellAt s rho x = some p) : address rho p = x := by
-  dsimp only [cellAt] at h
+/-- Any raw SHAKE128 input decoded by `matrixCellAt` is the address of the returned entry. -/
+theorem matrixAddress_of_cellAt {s : Level} {rho : List Byte} {x : List Bool} {p : MatrixCell s}
+    (h : matrixCellAt s rho x = some p) : matrixAddress rho p = x := by
+  dsimp only [matrixCellAt] at h
   split_ifs at h; simp_all
 
 /-- The SHAKE128 prefixes used by Algorithm 32, indexed by matrix row and column. -/
@@ -67,10 +73,10 @@ abbrev MatrixPrefixes (s : Level) := Fin s.params.k → Fin s.params.ℓ → Fix
 
 /-- Install 894 bytes at each literal SHAKE128 matrix address for one public seed.
 The suffix at each such address and all reads at other inputs are supplied by the original XOF. -/
-def Xofs.withMatrixPrefixes (H : Xofs) (s : Level) (rho : List Byte) (t : MatrixPrefixes s) :
-    Xofs :=
+@[expose] def Xofs.withMatrixPrefixes (H : Xofs) (s : Level) (rho : List Byte)
+    (t : MatrixPrefixes s) : Xofs :=
   { H with h128 := H.h128.withPrefixes fun x =>
-      (cellAt s rho x).map fun (i, j) => List.ofFn (t i j) }
+      (matrixCellAt s rho x).map fun (i, j) => List.ofFn (t i j) }
 
 /-- Programming SHAKE128 matrix prefixes leaves the SHAKE256 oracle unchanged. -/
 @[simp] theorem Xofs.withMatrixPrefixes_h256 (H : Xofs) (s : Level) (rho : List Byte)
@@ -85,10 +91,10 @@ theorem read_withMatrixPrefixes (H : Xofs) (s : Level) (rho : List Byte) (t : Ma
       (List.ofFn (t i j)).take n ++
         (H.h128.readBytes (rho ++ [Fin.ofNat 256 j.val, Fin.ofNat 256 i.val]) n).drop 894 := by
   simp only [Xofs.withMatrixPrefixes, ExtendableOutput.readBytes, ExtendableOutput.withPrefixes]
-  change (match (cellAt s rho (address rho (i, j))).map _ with
+  change (match (matrixCellAt s rho (matrixAddress rho (i, j))).map _ with
     | none => _
     | some p => H.h128.readWithPrefix _ n p) = _
-  rw [cellAt_address]
+  rw [matrixCellAt_address]
   simp only [Option.map_some, ExtendableOutput.readWithPrefix, List.length_ofFn]
 
 /-- Every raw input outside the `ρ || column || row` grid retains all its SHAKE128 bytes. -/
@@ -97,9 +103,9 @@ theorem read_withMatrixPrefixes_of_ne (H : Xofs) (s : Level) (rho : List Byte)
     (h : ∀ (i : Fin s.params.k) (j : Fin s.params.ℓ),
       Keccak.bytesToBitsLE (rho ++ [Fin.ofNat 256 j.val, Fin.ofNat 256 i.val]) ≠ x) (n : ℕ) :
     (H.withMatrixPrefixes s rho t).h128.read x n = H.h128.read x n := by
-  cases ha : cellAt s rho x with
+  cases ha : matrixCellAt s rho x with
   | none => simp only [Xofs.withMatrixPrefixes, ExtendableOutput.withPrefixes, ha, Option.map_none]
-  | some p => exact absurd (address_of_cellAt ha) (h p.1 p.2)
+  | some p => exact absurd (matrixAddress_of_cellAt ha) (h p.1 p.2)
 
 /-- Algorithm 32 receives the installed 894 bytes at this public row and column. -/
 theorem read_matrixEntry (H : Xofs) (s : Level) (rho : List Byte) (t : MatrixPrefixes s)

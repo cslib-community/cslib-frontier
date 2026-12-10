@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Tseitin formulas on expanders need polynomial calculus refutations of linear degree
@@ -75,9 +76,7 @@ theorem edgeExpansion_mul_card_div_six_le_of_pc_refutableInDegree {K : Type*} [F
   have hc := G.connected_toSimpleGraph_of_edgeExpansion_pos hG
   rw [← G.toSimpleGraph_edgeEnds] at hc
   have he := G.edgeExpansion_mul_card_div_three_le_minBalancedCut
-  have hd : (Multigraph.minBalancedCut G.edgeEnds : ℝ) ≤ 2 * d := by
-    exact_mod_cast minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hc h
-  linarith
+  cast_linarith [minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hc h]
 
 end Tseitin
 
@@ -109,9 +108,8 @@ theorem exists_forall_pc_refutableInDegree_le :
   · simpa [mul_comm] using length_tseitinFormula_le (χ := χ) hdeg
   · exact length_le_of_mem_tseitinFormula hdeg hc
   · simp [χ, parityOn, filter_eq']
-  have h' : (Multigraph.minBalancedCut ends : ℝ) ≤ 2 * d := by
-    exact_mod_cast Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG hd
-  have : (n : ℝ) ≤ 36000 * d := by linarith
+  have : (n : ℝ) ≤ 36000 * d := by
+    cast_linarith [Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG hd]
   exact_mod_cast this
 
 end CNF

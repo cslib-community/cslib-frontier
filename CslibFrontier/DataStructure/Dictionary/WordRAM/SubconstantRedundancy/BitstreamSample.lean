@@ -15,7 +15,10 @@ public import Mathlib.Algebra.BigOperators.Fin
 import CslibFrontier.Computability.WordRAM.Realization.RandomLoop
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.RealizeRand
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Bit-Level Bitstream View and Uniform Bitstream Sampler on the Word RAM
@@ -273,30 +276,11 @@ private theorem realizesRand_sampleBitStepGen :
       (WordEncoding.encode (α := SampleBitEnv × ℕ))
       (WordEncoding.encode (α := ℕ))
       SampleBitStepPre (fun _ _ => 6) (fun _ _ => 1) := by
-  have hcoin : RealizesRand .exact
-      (fun (d : SampleBitEnv × ℕ) =>
-        Fin.val <$> ProbOracleComp.sample (ProbComp.unifFin d.1.oneConst))
-      (WordEncoding.encode (α := SampleBitEnv × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun _ _ _ => True) (fun _ _ => 1) (fun _ _ => 1) :=
-    (RealizesRand.coin (WordEncoding.encode (α := SampleBitEnv × ℕ)) ⟨2, by decide⟩).congr
-      fun ⟨_, _⟩ => rfl
-  have hseq : RealizesRand .exact sampleBitStepGenProg
-      (WordEncoding.encode (α := SampleBitEnv × ℕ))
-      (WordEncoding.encode (α := ℕ)) _ _ _ :=
-    (RealizesRand.bind hcoin realizes_writeSampledBitDet.toRand (fun _ _ => 4) (fun _ _ => 0)).congr
-      (p' := sampleBitStepGenProg) fun ⟨_, _⟩ => rfl
-  refine hseq.consequence ?_
-  intro w ⟨env, curBit⟩ s _ _ ⟨totalBits, hw_eq, hcb_lt, hfit_next, hfr_st⟩
-  refine ⟨⟨trivial, fun coinBit s' hsup => ?_⟩, le_rfl, by omega⟩
-  rw [RandomizedSpec.run_map, RandomizedSpec.withCoins_run_sample, ProbComp.eval_unifFin,
-    PMF.map_comp] at hsup
-  obtain ⟨c, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hsup
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-  refine ⟨⟨totalBits, hw_eq, hcb_lt, hfit_next, hfr_st⟩, ?_, le_rfl⟩
-  simp only [writeSampledBitDetProg, memoryCost_bind', memoryCost_writeBitsAtGenProg,
-    memoryCost_pure, Nat.add_zero]
-  exact le_rfl
+  realize [realizes_writeSampledBitDet]
+  · exact fun _ _ => h
+  · refine Finset.sup_le fun i _ => by
+      unfold writeSampledBitDetProg
+      prog_cost [memoryCost_writeBitsAtGenProg]
 
 /-- Runtime-bounded loop sampling `fuel` independent bits into `[curBit, curBit + fuel)`. -/
 def sampleBitsLoop (env : SampleBitEnv) :
@@ -441,8 +425,9 @@ private theorem sampleBitsLoop_valid_and_wf {w totalBits : ℕ} {env : SampleBit
     have hstep_wf (c : Fin (env.oneConst + 1)) :
         Memory.WellFormed w
           { mem := writeBitsAt env.streamBase bitOff₀ 1 env.w s₀.mem c.val,
-            frontier := s₀.frontier } :=
-      ⟨hwf₀.frontier_fits, hw_eq.symm ▸ writeBitsAt_lt_two_pow hw_pos hwf₀.mem_fits c.val⟩
+            frontier := s₀.frontier } := by
+      rw [hw_eq]
+      exact hwf₀.writeBitsAt hw_pos c.val
     refine ⟨?_, ?_⟩
     · dsimp only [sampleBitsLoop]
       refine StateTransitionSpec.DemonicValid.bind hdv_step fun b₁ s₁ _ hrun₁ => ?_
@@ -517,8 +502,7 @@ theorem realizesRand_sampleBitsLoopGen :
   refine ⟨fun j hj b s' hsup => ?_, le_rfl, by simp⟩
   obtain ⟨hb_eq, hfr_eq, _, _, _⟩ :=
     (sampleBitsLoop_support hw_eq j bitOff₀ s₀ hwf₀ (by omega) hfr_st).2 b s' hsup
-  exact ⟨⟨totalBits, hw_eq, by omega, hfit_end.of_le (by omega), hfr_eq.symm ▸ hfr_st⟩,
-    le_rfl, le_rfl⟩
+  exact ⟨⟨totalBits, hw_eq, by omega, by fits, hfr_eq.symm ▸ hfr_st⟩, le_rfl, le_rfl⟩
 
 /-- Exact product-uniformity law of `sampleBitsLoop`: sampling `fuel` bits into
 `[bitOff₀, bitOff₀ + fuel)` induces `PMF.uniformOfFintype (Fin fuel → Fin 2)`. -/
@@ -530,10 +514,8 @@ theorem sampleBitsLoop_law {w : ℕ} {env : SampleBitEnv}
   induction fuel generalizing bitOff₀ s₀ with
   | zero =>
     ext f
-    have hf : f = default := Subsingleton.elim f default
-    subst hf
-    have hcard : Fintype.card (Fin 0 → Fin 2) = 1 := Fintype.card_unique
-    rw [PMF.uniformOfFintype_apply, hcard, Nat.cast_one, inv_one, PMF.map_apply]
+    rw [Subsingleton.elim f default, PMF.uniformOfFintype_apply, Fintype.card_unique, Nat.cast_one,
+      inv_one, PMF.map_apply]
     convert ((Memory.spec w).toRandomized.withCoins.run (sampleBitsLoop env 0 bitOff₀) s₀).tsum_coe
       using 1
     exact tsum_congr fun _ => ite_eq_left (Subsingleton.elim _ _)

@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxValues
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -64,25 +64,22 @@ theorem card_boxes_pos (L m t : ℕ) : 0 < (boxes L m t).card := by
 @[expose] noncomputable def rho (L m : ℕ) : ℝ := 9 * (m : ℝ) / ((L : ℝ) - m + 1)
 
 /-- The decay rate is nonnegative whenever the total depth contains the inner depth. -/
-theorem rho_nonneg {L m : ℕ} (hm : m ≤ L) : 0 ≤ rho L m := by
-  have hm' : (m : ℝ) ≤ L := by exact_mod_cast hm
-  exact div_nonneg (by positivity) (by linarith)
+theorem rho_nonneg {L m : ℕ} (hm : m ≤ L) : 0 ≤ rho L m :=
+  div_nonneg (by positivity) (by cast_linarith only [hm])
 
 /-- The source's depth condition makes the geometric tail summable, including `m = 0`. -/
 theorem rho_lt_one {L m : ℕ} (hL : 10 * m ≤ L) : rho L m < 1 := by
-  have hL' : (10 : ℝ) * m ≤ L := by exact_mod_cast hL
-  rw [rho, div_lt_one (by linarith [Nat.cast_nonneg (α := ℝ) m])]
-  linarith [Nat.cast_nonneg (α := ℝ) m]
+  rw [rho, div_lt_one (by cast_linarith only [hL])]
+  cast_linarith only [hL]
 
 private theorem beta_step {L m d : ℕ} (hm : m ≤ L) (hd : d + 1 ≤ m) :
     (beta L m (d + 1) : ℝ) ≤ rho L m * (beta L m d : ℝ) := by
-  have hm' : (m : ℝ) ≤ L := by exact_mod_cast hm
-  have hd' : (d : ℝ) + 1 ≤ m := by exact_mod_cast hd
   have hb : (0 : ℝ) < beta L m d := by exact_mod_cast beta_pos hm d
   have hratio := congrArg (Rat.cast : ℚ → ℝ) (beta_ratio hm (d + 1) (by omega) hd)
   push_cast at hratio
   rw [← div_le_iff₀ hb, hratio]
-  exact div_le_div₀ (by positivity) (by linarith) (by linarith) (by linarith)
+  exact div_le_div₀ (by positivity) (by cast_linarith only [hd])
+    (by cast_linarith only [hm]) (by cast_linarith only [hd])
 
 /-- Equation (7): the order-`d` completed-leaf count decays from the order-zero count `M`.
 The inequality holds for every `m ≤ L`; summability is needed only for the tail theorem. -/

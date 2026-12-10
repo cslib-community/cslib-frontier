@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Spec
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Augmenting
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Ancestry
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Lifting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 
 /-!
 # Finite stack for one edge-CSP improvement
@@ -123,21 +122,34 @@ funded by the input occurrence list; no binary name or arity is expanded. -/
   if final.frames.isEmpty then final.status.join else none
 
 /-- Outer optimization state: current original buffer and a flag preserving first exhaustion. -/
-abbrev OptimizeState := List Bool × Bool
+structure OptimizeState where
+  /-- Current original occurrence-label buffer. -/
+  labels : List Bool
+  /-- Flag preserving first optimal exhaustion. -/
+  stopped : Bool
+  deriving Repr
+
+/-- Current original occurrence bits are framed, followed by the stopped flag. -/
+enc_structure encOptimizeState : OptimizeState where
+  labels : (encList encBool), stopped : encBool
+
+@[expose] section
+deriving instance DecidableEq for OptimizeState
+end
 
 /-- Improve the original problem once, stopping permanently after optimality is established. -/
 @[expose] def optimizeStep (F : CSP Table ℕ) (state : OptimizeState) : OptimizeState :=
-  if state.2 then state else
-    match improve ⟨F, state.1⟩ with
-    | none => (state.1, true)
-    | some bits => (bits, false)
+  if state.stopped then state else
+    match improve ⟨F, state.labels⟩ with
+    | none => ⟨state.labels, true⟩
+    | some bits => ⟨bits, false⟩
 
 /-- Guarded finite optimization program. The occurrence list pays for all outer iterations.
 Malformed models reject before any forest search or contraction. -/
 @[expose] def optimize (F : CSP Table ℕ) : Option (List Bool) :=
   if checkModel F then
     let start := buffer (initial F)
-    some (((optimizeStep F)^[F.vars.eraseDups.length + 1] (start, false)).1)
+    some (((optimizeStep F)^[F.vars.eraseDups.length + 1] ⟨start, false⟩).labels)
   else none
 
 /-- Complete guarded finite decision program. -/

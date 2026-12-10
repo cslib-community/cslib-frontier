@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
 
 /-!
 # Word and list operations with counters, in logarithmic space
@@ -315,14 +316,6 @@ private theorem encList_eq (l : List α) : encList enc l = l.flatMap (delimit �
 /-- The offset of the `t`-th element in a list encoding. -/
 private def off (l : List α) (t : ℕ) : ℕ := (encList enc (l.take t)).length
 
-private theorem encList_split (l : List α) {t : ℕ} (ht : t < l.length) :
-    encList enc l =
-      encList enc (l.take t) ++ (delimit (enc l[t]) ++ encList enc (l.drop (t + 1))) := by
-  simp only [encList_eq]
-  conv_lhs => rw [← List.take_append_drop t l, List.drop_eq_getElem_cons ht]
-  rw [List.flatMap_append, List.flatMap_cons]
-  rfl
-
 private theorem off_succ (l : List α) {t : ℕ} (ht : t < l.length) :
     off enc l (t + 1) = off enc l t + (2 * (enc l[t]).length + 1) := by
   simp only [off, encList_eq, List.take_add_one, List.getElem?_eq_getElem ht, Option.toList_some,
@@ -342,20 +335,21 @@ private theorem off_le (l : List α) (t : ℕ) : off enc l t ≤ (encList enc l)
 private theorem getElem?_marker (l : List α) {t j : ℕ} (ht : t < l.length)
     (hj : j < (enc l[t]).length) :
     (encList enc l)[off enc l t + 2 * j]? = some true := by
-  rw [encList_split enc l ht, List.getElem?_append_right (by simp [off]),
+  rw [encList_split_at enc l ht, List.append_assoc, List.getElem?_append_right (by simp [off]),
     List.getElem?_append_left (by simp [off, length_delimit]; omega)]
   simpa [off] using getElem?_delimit_two_mul hj
 
 private theorem getElem?_end (l : List α) {t : ℕ} (ht : t < l.length) :
     (encList enc l)[off enc l t + 2 * (enc l[t]).length]? = some false := by
-  rw [encList_split enc l ht, List.getElem?_append_right (by simp [off]),
+  rw [encList_split_at enc l ht, List.append_assoc, List.getElem?_append_right (by simp [off]),
     List.getElem?_append_left (by simp [off, length_delimit])]
   simpa [off] using getElem?_delimit_two_mul_length (enc l[t])
 
 private theorem getElem?_bit (l : List α) {t j : ℕ} (ht : t < l.length)
     (hj : j < (enc l[t]).length) :
     (encList enc l)[off enc l t + 2 * j + 1]? = (enc l[t])[j]? := by
-  rw [encList_split enc l ht, List.getElem?_append_right (by simp [off]; omega),
+  rw [encList_split_at enc l ht, List.append_assoc,
+    List.getElem?_append_right (by simp [off]; omega),
     List.getElem?_append_left (by simp [off, length_delimit]; omega)]
   have := getElem?_delimit_two_mul_add_one hj
   simpa [off, Nat.add_assoc, -Cslib.Encoding.length_encList] using this

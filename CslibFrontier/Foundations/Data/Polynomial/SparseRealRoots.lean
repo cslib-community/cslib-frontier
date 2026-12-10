@@ -108,7 +108,7 @@ private theorem coeff_comp_neg_X (P : Polynomial ℝ) (d : ℕ) :
     · simp [hkd]
 
 /-- Composing a real polynomial with `-X` preserves the support cardinality. -/
-private theorem card_support_comp_neg_X (P : Polynomial ℝ) :
+theorem card_support_comp_neg_X (P : Polynomial ℝ) :
     (P.comp (-Polynomial.X)).support.card = P.support.card := by
   have hsupp : (P.comp (-Polynomial.X)).support = P.support := by
     ext d

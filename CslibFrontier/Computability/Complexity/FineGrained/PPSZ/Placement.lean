@@ -14,6 +14,7 @@ public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.GroupTheory.Perm.DomMulAct
+import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 
 /-!
 # PPSZ: random placements and the depth recursion

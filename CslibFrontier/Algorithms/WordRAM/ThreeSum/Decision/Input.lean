@@ -54,7 +54,8 @@ open Visitor in
 /-- The fixed ordinary host is independent of physical word width. -/
 theorem not_readsWidth {r : ℕ} (κ : ℕ) (c : Host.Callee r) :
     ¬(program κ c.code).ReadsWidth := by
-  simp only [program, large, forest, oneRoot, body, visit, consume, releasePacked, prepareHost,
+  simp only [program, large, forest, oneRoot, body, ChanHe.Traversal.dispatch, visit, consume,
+    releasePacked, prepareHost,
     receive, prepareEnvelope, prepareTraversal, Code.ReadsWidth, Code.readsWidth_rename,
     Op.bin, Op.ReadsWidth, reduceCtorEq, (by decide : ¬readLength.ReadsWidth),
     (by decide : ¬power.ReadsWidth),

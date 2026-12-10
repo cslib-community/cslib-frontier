@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeLayout
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.CountPlaceMemory
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Exact output memory of complete native Chan–He node construction
@@ -28,6 +29,8 @@ These memory composition proofs are original.
 namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.NodePacking
 
 open Cslib.WordRAM.Signed
+
+attribute [local wram_arith] Layout.heavy Layout.packed Layout.scratch Layout.hist Layout.endpoint
 
 /-- Every output cell is initialized, even when the three input arrays are empty. -/
 def paddingMemory (L : Layout) (mem : ℕ → ℕ) : ℕ → ℕ :=
@@ -72,9 +75,7 @@ theorem roundMemory_before (L : Layout) (values : Fin 3 → ℕ → ℤ) (j : Fi
   have ho := L.descriptor_lt_packed j
   apply CountPlace.memory_outside _ _ _ _ _ _ _ _ _ _ _ _ L.N _ hM hN
     (by omega) (by split_ifs <;> omega)
-  all_goals
-    try dsimp only [Layout.heavy, Layout.scratch, Layout.hist]
-    omega
+  all_goals first | omega | wram_omega
 
 /-- Every complete call preserves every other packed column, including column zero. -/
 theorem roundMemory_other (L : Layout) (values : Fin 3 → ℕ → ℤ) (j : Fin 3)
@@ -198,7 +199,7 @@ theorem memory_heavy (L : Layout) (values : Fin 3 → ℕ → ℤ) (mem : ℕ �
           roundMemory L values j μ (L.heavy j + k) =
             encode ((Place.heavyList (values j) (L.n j) L.M (L.n j))[k]) :=
     ⟨CountPlace.memory_descriptor .., fun _ hk => CountPlace.memory_heavy _ _ _ _ _ _ _ _ _ _ _ _ _
-      (L.heavy_end_le_packed j) (by dsimp only [Layout.heavy]; omega) hk⟩
+      (L.heavy_end_le_packed j) (by wram_omega) hk⟩
   have hnext := L.next_descriptor
   have : L.heavy 0 = L.descriptor 0 + 1 ∧ L.heavy 1 = L.descriptor 1 + 1 := ⟨rfl, rfl⟩
   have hlen := Place.length_heavyList_le (values j) (L.n j) L.M (L.n j)
@@ -221,8 +222,7 @@ theorem roundMemory_outside (L : Layout) (values : Fin 3 → ℕ → ℤ) (j : F
   have hn := L.n_le_total j
   apply CountPlace.memory_outside _ _ _ _ _ _ _ _ _ _ _ _ L.N _ hM hN
     (by omega) (by split_ifs <;> omega)
-  all_goals dsimp only [Layout.endpoint, Layout.hist, Layout.scratch, Layout.heavy] at ha ⊢
-  all_goals rcases ha with ha | ha <;> omega
+  all_goals rcases ha with ha | ha <;> first | omega | wram_omega
 
 /-- Inputs, caller memory before the allocation, and memory beyond its endpoint are preserved. -/
 theorem memory_outside (L : Layout) (values : Fin 3 → ℕ → ℤ) (mem : ℕ → ℕ)
@@ -230,10 +230,8 @@ theorem memory_outside (L : Layout) (values : Fin 3 → ℕ → ℤ) (mem : ℕ 
     memory L values mem a = mem a := by
   rw [memory, roundMemory_outside L values 2 _ hM hN ha,
     roundMemory_outside L values 1 _ hM hN ha, roundMemory_outside L values 0 _ hM hN ha]
-  have hp : L.packed + 4 * L.N ≤ L.endpoint := by
-    dsimp only [Layout.endpoint, Layout.hist, Layout.scratch]
-    omega
-  have hb : L.base ≤ L.packed := by dsimp only [Layout.packed]; omega
+  have hp : L.packed + 4 * L.N ≤ L.endpoint := by wram_omega
+  have hb : L.base ≤ L.packed := by wram_omega
   have hnot : ¬(L.packed ≤ a ∧ a < L.packed + 4 * L.N) := by rcases ha with ha | ha <;> omega
   simp only [paddingMemory, Padding.memory, hnot, ↓reduceIte]
 

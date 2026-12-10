@@ -17,9 +17,11 @@ import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.Doubling
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -528,9 +530,8 @@ private theorem five_mul_length_le_encList (toks : List FormulaToken) :
   induction toks with
   | nil => simp
   | cons t ts ih =>
-    rw [encList_cons, List.length_append, List.length_cons]
     have := length_frame_encFormulaToken_ge_five t
-    omega
+    enc_len at this ⊢
 
 private theorem formula_tokens_pos {n : ℕ} (F : Formula Boolean.signature n) :
     0 < F.tokens.length := by
@@ -593,13 +594,6 @@ private theorem tokens_drop_cons {toks rest suf : List FormulaToken} {t : Formul
   rw [hdrop, List.cons_append] at hcons
   exact ⟨(List.cons.inj hcons.symm).1, (List.cons.inj hcons).2.symm⟩
 
-private theorem encList_split_tok (toks : List FormulaToken) {k : ℕ} (hk : k < toks.length) :
-    encList encFormulaToken toks =
-      encList encFormulaToken (toks.take k) ++
-        (delimit (encFormulaToken toks[k]) ++ encList encFormulaToken (toks.drop (k + 1))) := by
-  conv_lhs => rw [← List.take_append_drop k toks, List.drop_eq_getElem_cons hk]
-  rw [encList_append, encList_cons]
-
 private theorem getElem?_encList_tok (toks : List FormulaToken) {k j : ℕ} (hk : k < toks.length)
     (hj : j < (delimit (encFormulaToken toks[k])).length) :
     (encList encFormulaToken toks)[tokOff toks k + j]? =
@@ -610,7 +604,8 @@ private theorem getElem?_encList_tok (toks : List FormulaToken) {k j : ℕ} (hk 
   have hsub : tokOff toks k + j - (encList encFormulaToken (toks.take k)).length = j := by
     simp only [tokOff]
     omega
-  rw [encList_split_tok toks hk, List.getElem?_append_right hge, hsub, List.getElem?_append_left hj]
+  rw [encList_split_at encFormulaToken toks hk, List.append_assoc,
+    List.getElem?_append_right hge, hsub, List.getElem?_append_left hj]
 
 private theorem w_tok_bit (x : FormulaValueInstance) {k j : ℕ}
     (hk : k < x.formula.tokens.length)
@@ -630,9 +625,7 @@ private theorem w_tok_bit_input (x : FormulaValueInstance) {k idx : ℕ}
     (encFormulaValue x)[2 * (tokOff x.formula.tokens k + 1) + 1]? = some false ∧
     (encFormulaValue x)[2 * (tokOff x.formula.tokens k + 3) + 1]? = some true := by
   have hlen : 4 < (delimit (encFormulaToken x.formula.tokens[k])).length := by
-    rw [htk]
-    simp only [encFormulaToken, Function.Embedding.coeFn_mk, length_delimit, List.length_cons]
-    omega
+    enc_len [htk, encFormulaToken, Function.Embedding.coeFn_mk]
   constructor
   · rw [w_tok_bit x hk (by omega), htk]
     simp [encFormulaToken, delimit]

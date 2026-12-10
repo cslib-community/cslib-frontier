@@ -17,12 +17,9 @@ public import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fintype.Order
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -178,13 +175,8 @@ theorem computableInPolyTime_agreesOnPoint {γ : Type} {encIn : γ ↪ List Bool
       (fun a => agreesOnPoint (n a) (s a) (p a) (w₀ a) (w₁ a) (w a) (x a)) encIn encBool := by
   have hin : ComputableInPolyTime (fun a => (p a).isPrefixOf (x a)) encIn encBool := by
     simp only [isPrefixOf_eq_take_beq]
-    exact (bitsTakeWithInput hx (length_bits.comp hp)).beq hp
-  unfold agreesOnPoint
-  exact bool_or.comp ((bool_not.comp hin).prod
-    ((computableInPolyTime_evalCertificate hn hs hw hx).beq
-      (ite' (bitsGetDWithInput hx (length_bits.comp hp) false)
-        (computableInPolyTime_evalCertificate hn hs hw₁ hx)
-        (computableInPolyTime_evalCertificate hn hs hw₀ hx))))
+    polytime
+  polytime [agreesOnPoint]
 
 /-- Whether the candidate circuit `w` agrees on the subcube `p` with the child certificates `w₀`
 (on `p ++ [false]`) and `w₁` (on `p ++ [true]`) at every `n`-bit input. -/
@@ -287,82 +279,57 @@ The arity `n` and size bound `s` are read from the header in unary; the derived 
 `certLength n s` and `stateWidth n s` are then unary arithmetic. -/
 
 /-- The certificate length `certLength n s` of a merge query is polynomial-time in unary. -/
+@[local fun_prop]
 private theorem computableInPolyTime_mergeCertLength :
     ComputableInPolyTime (fun a : MergeInput => certLength a.header.arity a.header.size)
       encMerge encUnary := by
-  unfold certLength
-  fun_prop
+  polytime [certLength]
 
 /-- The child state width `stateWidth n s` of a merge query is polynomial-time in unary. -/
+@[local fun_prop]
 private theorem computableInPolyTime_mergeStateWidth :
     ComputableInPolyTime (fun a : MergeInput => stateWidth a.header.arity a.header.size)
       encMerge encUnary := by
-  have hcert := computableInPolyTime_mergeCertLength
-  unfold stateWidth
-  fun_prop
+  polytime [stateWidth]
 
-open ComputableInPolyTime in
+@[local fun_prop]
 private theorem computableInPolyTime_mergeCert₀ :
     ComputableInPolyTime mergeCert₀ encMerge encBits := by
-  unfold mergeCert₀
-  exact bitsTakeWithInput (bitsDropWithInput (by fun_prop) (const 1))
-    computableInPolyTime_mergeCertLength
+  polytime [mergeCert₀]
 
-open ComputableInPolyTime in
+@[local fun_prop]
 private theorem computableInPolyTime_mergeCert₁ :
     ComputableInPolyTime mergeCert₁ encMerge encBits := by
-  have hdrop : ComputableInPolyTime
-      (fun a : MergeInput => stateWidth a.header.arity a.header.size + 1) encMerge encUnary := by
-    have hsw := computableInPolyTime_mergeStateWidth
-    fun_prop
-  unfold mergeCert₁
-  exact bitsTakeWithInput (bitsDropWithInput (by fun_prop) hdrop)
-    computableInPolyTime_mergeCertLength
+  polytime [mergeCert₁]
 
-open ComputableInPolyTime in
 private theorem isMergedCert_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBits) :
     {q : MergeInput × List Bool |
       IsMergedCert q.1.header.arity q.1.header.size q.1.header.subcube
         (mergeCert₀ q.1) (mergeCert₁ q.1) q.2} ∈
       PPolyOn (encProd encMerge encBits) := by
   let encQ := encProd encMerge encBits
-  have hq1 : ComputableInPolyTime (fun q : MergeInput × List Bool => q.1) encQ encMerge :=
-    fst encMerge encBits
-  have hn : ComputableInPolyTime (fun q : MergeInput × List Bool => q.1.header.arity)
-      encQ encUnary := by fun_prop
-  have hs : ComputableInPolyTime (fun q : MergeInput × List Bool => q.1.header.size)
-      encQ encUnary := by fun_prop
-  have hp : ComputableInPolyTime (fun q : MergeInput × List Bool => q.1.header.subcube)
-      encQ encBits := by fun_prop
-  have hw₀ := computableInPolyTime_mergeCert₀.comp' hq1
-  have hw₁ := computableInPolyTime_mergeCert₁.comp' hq1
-  have hcert := computableInPolyTime_mergeCertLength.comp' hq1
-  have hw : ComputableInPolyTime (fun q : MergeInput × List Bool => q.2) encQ encBits :=
-    snd encMerge encBits
   have hlen : {q : MergeInput × List Bool |
       q.2.length = certLength q.1.header.arity q.1.header.size} ∈ PPolyOn encQ := by
-    simpa [decide_eq_true_eq] using PPolyOn.of_computableInPolyTime
-      (decide_eq' (length_bits.comp (snd encMerge encBits)) hcert)
+    simpa [decide_eq_true_eq] using PPolyOn.of_computableInPolyTime (by polytime [certLength] :
+      ComputableInPolyTime (fun q : MergeInput × List Bool =>
+        decide (q.2.length = certLength q.1.header.arity q.1.header.size)) encQ encBool)
   have hvalid : {q : MergeInput × List Bool |
       validCertificate q.1.header.arity q.1.header.size q.2 = true} ∈ PPolyOn encQ :=
-    PPolyOn.of_computableInPolyTime (computableInPolyTime_validCertificate hn hs hw)
-  let encQX := encProd encQ encBits
-  have hqx1 : ComputableInPolyTime (fun r : (MergeInput × List Bool) × List Bool => r.1)
-      encQX encQ := fst encQ encBits
+    PPolyOn.of_computableInPolyTime
+      (computableInPolyTime_validCertificate (by polytime) (by polytime) (by polytime))
   have hagrees_pt : {r : (MergeInput × List Bool) × List Bool |
       agreesOnPoint r.1.1.header.arity r.1.1.header.size r.1.1.header.subcube
-        (mergeCert₀ r.1.1) (mergeCert₁ r.1.1) r.1.2 r.2 = true} ∈ PPolyOn encQX :=
-    PPolyOn.of_computableInPolyTime (computableInPolyTime_agreesOnPoint
-      (hn.comp hqx1) (hs.comp hqx1) (hp.comp hqx1) (hw₀.comp hqx1) (hw₁.comp hqx1)
-      (hw.comp hqx1) (snd encQ encBits))
+        (mergeCert₀ r.1.1) (mergeCert₁ r.1.1) r.1.2 r.2 = true} ∈
+      PPolyOn (encProd encQ encBits) :=
+    PPolyOn.of_computableInPolyTime (computableInPolyTime_agreesOnPoint (by polytime) (by polytime)
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime))
   have hagrees : {q : MergeInput × List Bool |
       AgreesWithChildren q.1.header.arity q.1.header.size q.1.header.subcube
         (mergeCert₀ q.1) (mergeCert₁ q.1) q.2} ∈
       PPolyOn encQ :=
-    PPolyOn.forall_of_computableInPolyTime_length hNP hn hagrees_pt
+    PPolyOn.forall_of_computableInPolyTime_length hNP (by polytime) hagrees_pt
   exact PPolyOn.inf hlen (PPolyOn.inf hvalid hagrees)
 
-open ComputableInPolyTime in
 private theorem isMinMergedCert_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBits) :
     {q : MergeInput × List Bool |
       IsMinMergedCert q.1.header.arity q.1.header.size q.1.header.subcube
@@ -374,27 +341,21 @@ private theorem isMinMergedCert_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBit
   have hmerged' : {r : (MergeInput × List Bool) × List Bool |
       IsMergedCert r.1.1.header.arity r.1.1.header.size r.1.1.header.subcube
         (mergeCert₀ r.1.1) (mergeCert₁ r.1.1) r.2} ∈ PPolyOn encQW :=
-    PolyTimeReducible.mem_PPolyOn ⟨fun r => (r.1.1, r.2),
-      ((fst encMerge encBits).comp (fst encQ encBits)).prod (snd encQ encBits),
-      fun _ => Iff.rfl⟩ hmerged
+    PolyTimeReducible.mem_PPolyOn ⟨fun r => (r.1.1, r.2), by polytime, fun _ => Iff.rfl⟩ hmerged
   have hwordLt : {r : (MergeInput × List Bool) × List Bool |
       BitString.wordLt r.2 r.1.2 = false} ∈ PPolyOn encQW := by
-    simpa [Bool.not_eq_true'] using PPolyOn.of_computableInPolyTime
-      (bool_not.comp (bitsWordLt
-        (snd encQ encBits) ((snd encMerge encBits).comp (fst encQ encBits))))
-  have hcert_q : ComputableInPolyTime
-      (fun q : MergeInput × List Bool => certLength q.1.header.arity q.1.header.size)
-      encQ encUnary :=
-    computableInPolyTime_mergeCertLength.comp' (fst encMerge encBits)
+    simpa [Bool.not_eq_true'] using PPolyOn.of_computableInPolyTime (by polytime :
+      ComputableInPolyTime (fun r : (MergeInput × List Bool) × List Bool =>
+        !(BitString.wordLt r.2 r.1.2)) encQW encBool)
   have hforall : {q : MergeInput × List Bool |
       ∀ w' : List Bool, w'.length = certLength q.1.header.arity q.1.header.size →
         IsMergedCert q.1.header.arity q.1.header.size q.1.header.subcube
           (mergeCert₀ q.1) (mergeCert₁ q.1) w' →
           BitString.wordLt w' q.2 = false} ∈ PPolyOn encQ :=
-    PPolyOn.forall_of_computableInPolyTime_length hNP hcert_q (PPolyOn.imp hmerged' hwordLt)
+    PPolyOn.forall_of_computableInPolyTime_length hNP (by polytime [certLength])
+      (PPolyOn.imp hmerged' hwordLt)
   exact PPolyOn.inf hmerged hforall
 
-open ComputableInPolyTime in
 /-- **Under `NP ⊆ P/poly`, `CircuitMinMergeLanguage` has polynomial-size circuits.** Since
 `CircuitMinMergeLanguage` is defined by bounded existential and universal quantifiers over
 polynomial-time predicates, nonuniform quantifier elimination puts it in `PPolyOn encMerge`
@@ -403,17 +364,13 @@ theorem circuitMinMergeLanguage_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBit
     CircuitMinMergeLanguage ∈ PPolyOn encMerge := by
   let encQ := encProd encMerge encBits
   have hok : {a : MergeInput | mergeOk₀ a = true ∧ mergeOk₁ a = true} ∈ PPolyOn encMerge := by
-    have hcs : ComputableInPolyTime MergeInput.childStates encMerge encBits := by fun_prop
-    simpa [Bool.and_eq_true, mergeOk₀, mergeOk₁] using PPolyOn.of_computableInPolyTime
-      (bool_and' (bitsGetDWithInput hcs (const 0) false)
-        (bitsGetDWithInput hcs computableInPolyTime_mergeStateWidth false))
-  have hj_q : ComputableInPolyTime
-      (fun q : MergeInput × List Bool => q.1.header.bitIndex) encQ encUnary := by fun_prop
+    simpa [Bool.and_eq_true] using PPolyOn.of_computableInPolyTime
+      (by polytime [mergeOk₀, mergeOk₁] :
+        ComputableInPolyTime (fun a : MergeInput => mergeOk₀ a && mergeOk₁ a) encMerge encBool)
   have hbit_q : {q : MergeInput × List Bool |
       (q.1.header.bitIndex == 0 || q.2.getD (q.1.header.bitIndex - 1) false) = true} ∈
       PPolyOn encQ :=
-    PPolyOn.of_computableInPolyTime <| bool_or.comp <| (hj_q.beq (const 0)).prod <|
-      bitsGetDWithInput (snd encMerge encBits) (unary_sub.comp (hj_q.prod (const 1))) false
+    PPolyOn.of_computableInPolyTime (by polytime)
   have hex : {a : MergeInput |
       ∃ w : List Bool, w.length = certLength a.header.arity a.header.size ∧
         (IsMinMergedCert a.header.arity a.header.size a.header.subcube

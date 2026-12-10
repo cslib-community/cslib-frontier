@@ -26,7 +26,9 @@ Code is not immutable by definition: clients prove preservation from the locatio
 `memoryStep` distinguishes unsupported instructions, failed instruction fetch, bad control
 targets, and data alignment/access failures. These are local stop reasons, not privileged
 RISC-V trap-state transitions. Successful observations include loaded/stored values and
-therefore are not a timing-leakage observer.
+therefore are not a timing-leakage observer. `MemoryRetirement.observe` projects them to
+retired control/instruction and access kind/address, erasing transferred values. `ArraySum`
+proves architectural trace independence for this projection; physical timing is not modeled.
 
 ## Main results
 
@@ -251,6 +253,29 @@ structure MemoryRetirement where
   /-- Data address and value, absent for register/control instructions. -/
   access : Option MemoryAccess
   deriving DecidableEq, Repr
+
+/-- The kind and address of a successful data access, without its loaded or stored value. -/
+inductive MemoryAccessObservation where
+  /-- An eight-byte read at the given address. -/
+  | load64 (address : BitVec 64)
+  /-- An eight-byte write at the given address. -/
+  | store64 (address : BitVec 64)
+  deriving DecidableEq, Repr
+
+/-- Architectural control flow and data-access locations. Register values, transferred data and
+physical clock cycles are absent. Faults remain the separate outcomes of `memoryStep`. -/
+structure MemoryObservation where
+  /-- Fetched instruction, PC and next PC. -/
+  control : Retirement
+  /-- Access kind and address, absent for register/control instructions. -/
+  access : Option MemoryAccessObservation
+  deriving DecidableEq, Repr
+
+/-- Erase transferred values while retaining every retirement and its control/access addresses. -/
+@[expose] def MemoryRetirement.observe (retirement : MemoryRetirement) : MemoryObservation :=
+  ⟨retirement.control, retirement.access.map fun access => match access with
+    | .load64 address _ => .load64 address
+    | .store64 address _ => .store64 address⟩
 
 /-- The next state and observation after fetching and executing one instruction. -/
 structure MemoryRetired where

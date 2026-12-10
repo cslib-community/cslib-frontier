@@ -71,16 +71,9 @@ private theorem exec_cell {w : ℕ} (x : Data (r + 4))
   have hple : 2 ^ x.regs total ≤ radix w :=
     Nat.pow_le_pow_right (by decide) (by omega)
   have hlt : x.regs carry * radix w + x.regs a < radix w * 2 ^ x.regs total := by nlinarith
-  have hf : Fits w (x.regs carry * radix w + x.regs a) := by
-    have hsq := radix_sq_le w
-    unfold Fits
-    nlinarith
-  have hq : Fits w ((x.regs carry * radix w + x.regs a) >>> x.regs total) := by
-    rw [Nat.shiftRight_eq_div_pow]
-    exact hf.of_le (Nat.div_le_self _ _)
-  have hr := hf.of_le (Nat.mod_le (x.regs carry * radix w + x.regs a) (2 ^ x.regs total))
+  have _ : radix w ^ 2 ≤ 2 ^ w := radix_sq_le w
   refine WP.Exact.exists_exec ?_
-  wram_exec [cell, hb, hz, hf, hq, hr]
+  wram_exec [cell, hb, hz]
   refine ⟨?_, ?_, ?_, by wram_simp, ⟨rfl, fun i hi _ hic => by
     simp only [List.mem_singleton] at hi; wram_simp⟩⟩
   · wram_simp [Nat.shiftRight_eq_div_pow]
@@ -255,7 +248,6 @@ private theorem exec_dispatch {w : ℕ} (hw : 2 ≤ w)
     have hdis' : List.Disjoint ds as := List.disjoint_left.mpr fun i hi hj =>
       List.disjoint_left.mp hdis hi (List.mem_cons_of_mem a hj)
     have hf : Fits w (x.regs total - w / 2) := hs.of_le (Nat.sub_le _ _)
-    refine WP.exists_execWithin ?_
     wram_exec [dispatch, hz, hf]
     case pos =>
       obtain ⟨y, he, hyb, hyv, hyf⟩ :=
@@ -308,7 +300,6 @@ theorem exec {w : ℕ} (hw : 2 ≤ w)
   obtain ⟨hst, hsc, hsb, hsz⟩ := digit_ne hsdigit
   have hhalf := (fits_self w).of_le (Nat.div_le_self w 2)
   have hβ := radix_fits hw
-  refine WP.exists_execWithin ?_
   wram_exec [program, hhalf, hβ]
   refine WP.name fun z hzx => ?_
   have hzi (i : Fin (r + 4)) (hi : IsDigit i) : z.regs i = x.regs i := by

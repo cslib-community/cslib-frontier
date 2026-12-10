@@ -8,21 +8,29 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Group.Subgroup.MulOpposite
 public import Mathlib.MeasureTheory.Group.FundamentalDomain
 public import Mathlib.MeasureTheory.Measure.WithDensity
 public import Mathlib.Topology.Algebra.InfiniteSum.Module
 
 /-!
-# Folding densities onto a subgroup quotient
+# Folding densities, opposite fundamental domains, and convolution with a density
 
 The quotient carries its canonical quotient measurable space. Countable sums of measurable
 translates give measurable automorphized densities, including densities with infinite values.
+This module also relates fundamental domains of a subgroup and its opposite in commutative groups,
+and gives the density of convolving an arbitrary s-finite measure with a measure having a density.
 
 ## Main results
 
 * `QuotientAddGroup.measurable_automorphize`: measurability of an ENNReal-valued orbit sum.
 * `QuotientAddGroup.map_withDensity_eq_withDensity_automorphize`: folding a density onto the
   quotient using an actual fundamental domain.
+* `MeasureTheory.isFundamentalDomain_op_iff`, `MeasureTheory.isAddFundamentalDomain_op_iff`:
+  equivalence of fundamental domains for a subgroup and its opposite in a commutative group.
+* `MeasureTheory.mconv_withDensity_eq_withDensity_lintegral`,
+  `MeasureTheory.conv_withDensity_eq_withDensity_lintegral`: left convolution with a density
+  integrates the translated density against the first measure.
 -/
 
 public section
@@ -80,3 +88,54 @@ theorem map_withDensity_eq_withDensity_automorphize {μ : Measure G}
       _ = 0 := tsum_zero
 
 end QuotientAddGroup
+
+namespace MeasureTheory
+
+section OppositeFundamentalDomain
+
+variable {G : Type*} [CommGroup G] [MeasurableSpace G] {Γ : Subgroup G} {s : Set G}
+  {μ : Measure G}
+
+/-- In a commutative group, a subgroup and its opposite act by the same multiplications, so they
+have the same fundamental domains. -/
+@[to_additive isAddFundamentalDomain_op_iff /-- In a commutative additive group, a subgroup and its
+opposite act by the same translations, so they have the same fundamental domains. -/]
+theorem isFundamentalDomain_op_iff :
+    IsFundamentalDomain Γ.op s μ ↔ IsFundamentalDomain Γ s μ :=
+  ⟨fun h => h.preimage_of_equiv (.id μ) (Subgroup.equivOp Γ).symm.bijective fun _ _ => mul_comm _ _,
+    fun h => h.preimage_of_equiv (.id μ) (Subgroup.equivOp Γ).bijective fun _ _ => mul_comm _ _⟩
+
+end OppositeFundamentalDomain
+
+section ConvolutionDensity
+
+variable {G : Type*} [Group G] [MeasurableSpace G] [MeasurableMul₂ G] [MeasurableInv G]
+variable {σ μ : Measure G} [SFinite σ] [SFinite μ] [μ.IsMulLeftInvariant]
+
+/-- Convolving an arbitrary s-finite measure with a density integrates its left translates.
+The first measure need not have a density, and the density may be infinite. -/
+@[to_additive /-- Convolving an arbitrary s-finite measure with a density integrates its translates.
+The first measure need not have a density, and the density may be infinite. -/]
+theorem mconv_withDensity_eq_withDensity_lintegral {f : G → ℝ≥0∞} (hf : Measurable f) :
+    σ ∗ₘ μ.withDensity f = μ.withDensity (fun x ↦ ∫⁻ y, f (y⁻¹ * x) ∂σ) := by
+  have hd : Measurable (fun x ↦ ∫⁻ y, f (y⁻¹ * x) ∂σ) :=
+    (hf.comp (measurable_fst.inv.mul measurable_snd)).lintegral_prod_left'
+  refine Measure.ext_of_lintegral _ fun φ hφ ↦ ?_
+  rw [Measure.lintegral_mconv_eq_lintegral_prod hφ, prod_withDensity_right hf,
+    lintegral_withDensity_eq_lintegral_mul _ (by fun_prop) (by fun_prop),
+    lintegral_prod _ (by fun_prop), lintegral_withDensity_eq_lintegral_mul _ hd hφ]
+  calc
+    _ = ∫⁻ y, ∫⁻ x, f (y⁻¹ * x) * φ x ∂μ ∂σ := by
+      apply lintegral_congr
+      intro y
+      rw [← lintegral_mul_left_eq_self (fun x ↦ f (y⁻¹ * x) * φ x) y]
+      simp only [Pi.mul_apply, inv_mul_cancel_left]
+    _ = _ := by
+      rw [lintegral_lintegral_swap (by fun_prop)]
+      apply lintegral_congr
+      intro x
+      exact lintegral_mul_const'' _ (by fun_prop)
+
+end ConvolutionDensity
+
+end MeasureTheory

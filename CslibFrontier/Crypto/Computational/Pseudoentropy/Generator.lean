@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Crypto.Computational.GeneratorReindex
 import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Combined
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Pseudorandom generators from pseudoentropy pairs
@@ -67,12 +68,10 @@ private theorem SamplablePair.exists_generator (pair : SamplablePair) {gap : ℕ
   obtain ⟨common, hcommon, _, hge, hsize⟩ := EntropyGrid.exists_common_seedLength
     (sourceBits := saved.length) (observationBound := bound) (densityBound := densityBound)
     saved.length_isPolyTime hbound (hdensity)
-  have htotal := ComputableInPolyTime.unary_mul.comp
-    ((EntropyGrid.isPolyTime_size saved.length_isPolyTime (hdensity)).prod
-      hcommon)
   refine ⟨fun n => EntropyGrid.size (saved.length n) (densityBound n) * common n,
     fun n => EntropyGrid.combinedGenerate n (saved.length n) (bound n) (densityBound n)
-      (common n) (saved.evaluate n), htotal,
+      (common n) (saved.evaluate n),
+    by realize_ppt,
     fun n => (hge n).trans (Nat.le_mul_of_pos_left _ (EntropyGrid.size_pos ..)),
     EntropyGrid.isPolyTime_combinedGenerate saved hbound (hdensity) hcommon,
     fun n seed _ => EntropyGrid.length_combinedGenerate .., fun advice hpair => ?_⟩

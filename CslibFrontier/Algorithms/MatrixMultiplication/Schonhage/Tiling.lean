@@ -7,8 +7,8 @@ Authors: Anthropic, PBC, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Batch
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Layout
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Batch
 import Mathlib.Tactic.Ring
 
 /-!

@@ -43,11 +43,13 @@ the greatest `m ≤ n ^ p` with `(m - 1) ^ q < n ^ p`.
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_nthRoot`, `.binary_nthRoot'`: plain
   polynomial-time integer `k`-th root `Nat.nthRoot` with unary `k` and binary radicand.
+* `Turing.MultiTapeTM.ComputableInPolyTime.unary_nthRoot`: integer `d`-th root `Nat.nthRoot d`,
+  unary in and out.
 * `Turing.MultiTapeTM.ComputableInPolyTime.unary_ceil_rpow`: the ceiling `⌈n ^ (p / q)⌉` of a
   rational power, unary in and out.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 
@@ -130,6 +132,26 @@ theorem binary_nthRoot' {α : Type} {input : α ↪ List Bool} {k m : α → ℕ
     (hk : ComputableInPolyTime k input encUnary) (hm : ComputableInPolyTime m input encNat) :
     ComputableInPolyTime (fun a => Nat.nthRoot (k a) (m a)) input encNat :=
   binary_nthRoot.comp (hk.prod hm)
+
+/-- For `d ≠ 0`, `Nat.nthRoot d n` is the greatest `j ≤ n` with `j ^ d ≤ n`. -/
+private theorem nthRoot_eq_findGreatest {d : ℕ} (hd : d ≠ 0) (n : ℕ) :
+    Nat.nthRoot d n = Nat.findGreatest (fun j => j ^ d ≤ n) n := by
+  have hle : Nat.nthRoot d n ^ d ≤ n := Nat.pow_nthRoot_le_iff.2 (Or.inl hd)
+  have hself : Nat.nthRoot d n ≤ n := (Nat.le_self_pow hd _).trans hle
+  refine (Nat.findGreatest_eq_iff.2 ⟨hself, fun _ => hle, fun j hj _ => ?_⟩).symm
+  exact not_le.2 ((Nat.nthRoot_lt_iff hd).1 hj)
+
+/-- **Unary integer `d`-th root.** `Nat.nthRoot d` is polynomial-time with unary input and output.
+-/
+theorem unary_nthRoot (d : ℕ) :
+    ComputableInPolyTime (Nat.nthRoot d) encUnary encUnary := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · exact (const (encOut := encUnary) 1).of_enc_eq fun n => by simp
+  · have hfg : ComputableInPolyTime (fun n => Nat.findGreatest (fun j => j ^ d ≤ n) n)
+        encUnary encUnary := by
+      have := unary_pow d
+      exact findGreatest id' (by fun_prop)
+    exact hfg.of_enc_eq fun n => congrArg encUnary (nthRoot_eq_findGreatest hd.ne' n)
 
 /-- For `q ≠ 0`, `⌈n ^ (p / q)⌉` is the greatest `m ≤ n ^ p` with `(m - 1) ^ q < n ^ p` (or `0`
 when there is none), a bounded search over unary naturals. -/

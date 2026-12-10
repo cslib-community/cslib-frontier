@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Memory.Copy
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Reusable verified Word-RAM array primitives over `Memory.Prog`
@@ -64,7 +65,6 @@ private theorem realizes_copySliceStep :
   realize with hv
   all_goals
     rcases d with ⟨⟨_, _⟩, _⟩
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory, copySliceStep] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
@@ -176,7 +176,6 @@ private theorem realizes_prefixSumStep :
   all_goals
     rcases d with ⟨_, _, _⟩
     obtain ⟨hfit1, hfit2⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory, prefixSumStep] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
@@ -250,11 +249,9 @@ private theorem prefixSum_loop_spec {w base count : ℕ} {s : Memory.State}
     · change Function.update t.mem (base + k) acc (base + j) = _
       rcases eq_or_ne j k with rfl | hjk
       · rw [Function.update_self, hacc]
-      · rw [Function.update_of_ne (by omega)]
-        exact hpref j (by omega)
+      · update_simp using hpref j (by omega)
     · change Function.update t.mem (base + k) acc (base + i) = _
-      rw [Function.update_of_ne (by omega)]
-      exact hrest i (by omega) hic
+      update_simp using hrest i (by omega) hic
   obtain ⟨hsafe, hv, hcost, hmod, _, hres, htfr, hwf', hpref, _⟩ :=
     iterate_potential_spec prefixSumStep prefixSumStepSafe w base 2 count
       inv (fun _ _ _ => 0) S hstep (0, 0) s

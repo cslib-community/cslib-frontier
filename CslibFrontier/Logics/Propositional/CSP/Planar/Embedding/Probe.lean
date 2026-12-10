@@ -7,9 +7,11 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.LastArgument
-public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Symbols
-public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Nullary
+public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Boundary
+import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.LastArgument
+import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restriction
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Symbols
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Nullary
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Relabel
 import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import Mathlib.Data.List.Nodup

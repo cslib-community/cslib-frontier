@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.ReadInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.CounterBounds
+import CslibFrontier.Tactic.Space
 
 /-!
 # Local arithmetic for clocked compact configurations
@@ -71,8 +72,7 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {B n T u : α →
 length. The exponent is fixed with the source machine. -/
 theorem polyClock_budget (d : ℕ) (hn : ComputableInSpace n enc encNat S) :
     ComputableInSpace (fun a => polyClock d (n a)) enc encNat S := by
-  have htwo : ComputableInSpace (fun _ : α => 2) enc encNat S := budget_const 2
-  exact budget_natMul htwo (budget_natPow (budget_natMul htwo (budget_natSucc hn)) d)
+  space [polyClock]
 
 /-- Computing the clocked dimension preserves any common native space budget for the input
 length. The exponents are fixed with the source machine. -/
@@ -88,9 +88,8 @@ theorem clockedAccept_budget {State : Type} [Fintype State]
     ComputableInSpace (fun a => clockedAccept (k := k) (State := State)
       (B a) (n a) (T a) (u a)) enc encBool S := by
   have hN := vertexBound_budget (k := k) hB
-  simpa only [clockedAccept, decide_eq_true_eq] using
-    budget_ite (budget_natEq (budget_natDiv hu hN) hT)
-      (bad_budget (State := State) hB hn (budget_natMod hu hN)) (budget_const false)
+  have := bad_budget (k := k) (State := State) hB hn (budget_natMod hu hN)
+  space [clockedAccept]
 
 end Turing.MultiTapeNTM.ConfigurationGraph
 
@@ -156,9 +155,7 @@ theorem clockedCoinCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
     ComputableInSpace (fun a => clockedCoinCountWithSymbol machine
       (B a) (n a) (u a) (v a) (symbol a)) enc encNat S := by
   have hN := vertexBound_budget (k := k) hB
-  simpa only [clockedCoinCountWithSymbol, decide_eq_true_eq] using
-    budget_ite (budget_natEq (budget_natSucc (budget_natDiv hu hN)) (budget_natDiv hv hN))
-      (coinCountWithSymbol_budget machine hB hn (budget_natMod hu hN)
-        (budget_natMod hv hN) hs) (budget_const 0)
+  have := coinCountWithSymbol_budget machine hB hn (budget_natMod hu hN) (budget_natMod hv hN) hs
+  space [clockedCoinCountWithSymbol]
 
 end Turing.MultiTapePTM.ConfigurationGraph

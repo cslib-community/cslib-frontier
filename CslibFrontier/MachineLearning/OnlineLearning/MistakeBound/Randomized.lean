@@ -151,6 +151,18 @@ noncomputable def expertLoss (E : ι → OnlineLearner α Bool) (S : List (α ×
     ℝ :=
   if h : t < S.length then (if E i (S.take t) S[t].1 = S[t].2 then 0 else 1) else 0
 
+/-- The 0-1 loss of an expert vanishes at and after the end of `S`. -/
+theorem expertLoss_eq_zero_of_le (E : ι → OnlineLearner α Bool) (S : List (α × Bool)) {t : ℕ}
+    (ht : S.length ≤ t) (i : ι) :
+    expertLoss E S t i = 0 := by
+  simp [expertLoss, not_lt.mpr ht]
+
+/-- Every expert's 0-1 loss lies in `[0, 1]`. -/
+theorem expertLoss_mem_Icc (E : ι → OnlineLearner α Bool) (S : List (α × Bool)) (t : ℕ) (i : ι) :
+    expertLoss E S t i ∈ Set.Icc (0 : ℝ) 1 := by
+  unfold expertLoss
+  split_ifs <;> simp
+
 /-- The loss of round `s` depends only on the first `t > s` rounds. -/
 theorem expertLoss_take {E : ι → OnlineLearner α Bool} {S : List (α × Bool)} {t s : ℕ}
     (hs : s < t) :
@@ -235,13 +247,12 @@ theorem expectedMistakes_hedgeLearner_le [Nonempty ι] (E : ι → OnlineLearner
       ∑ t ∈ range S.length, f t = ∑ t ∈ range T, f t := fun f hf =>
     Finset.sum_subset (Finset.range_subset_range.mpr hS) fun t _ ht =>
       hf t (by simpa using ht)
-  have hzero : ∀ t, S.length ≤ t → ∀ j, expertLoss E S t j = 0 := fun t ht j => by
-    simp [expertLoss, not_lt.mpr ht]
   rw [expectedMistakes_hedgeLearner, mistakes_eq_sum_expertLoss,
-    hpad _ fun t ht => by simp [hzero t ht], hpad _ fun t ht => hzero t ht i]
+    hpad _ fun t ht => by simp [expertLoss_eq_zero_of_le E S ht],
+    hpad _ fun t ht => expertLoss_eq_zero_of_le E S ht i]
   have hloss : ∀ s < T, ∀ j, |expertLoss E S s j| ≤ 1 := fun s _ j => by
-    unfold expertLoss
-    split_ifs <;> simp
+    have h := expertLoss_mem_Icc E S s j
+    exact abs_le.mpr ⟨by linarith [h.1], h.2⟩
   rcases Nat.lt_or_eq_of_le (Fintype.card_pos (α := ι)) with h2 | h1
   · exact Experts.hedge_regret_le_sqrt (by omega) hT hloss i
   · -- A single expert: Hedge follows it.

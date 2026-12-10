@@ -303,7 +303,7 @@ theorem cutOuterStep_realizes :
     try ek_side
   exact iterationSafe_of_stepInv _ _ w _ (fun rem (va : ℕ × ℕ) _ => va.1 + rem = d.1.n)
     (fun _ _ _ h => ⟨⟨⟨hlay, hws, hwb⟩, hu, by dsimp only; omega⟩,
-      by rw [clientResult_cutInnerStep_fst]; dsimp only; omega⟩) (Nat.zero_add _)
+      by rw [clientResult_cutInnerStep_fst]; omega⟩) (Nat.zero_add _)
 
 /-! ### State preservation and distance-monotonicity relation -/
 
