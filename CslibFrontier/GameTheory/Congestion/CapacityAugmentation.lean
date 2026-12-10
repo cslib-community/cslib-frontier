@@ -320,9 +320,10 @@ Exercise 18.1): `(pigouBound (polynomialLatencies d)).toReal * (Real.log d / d) 
 theorem tendsto_toReal_pigouBound_polynomialLatencies_mul_log_div :
     Tendsto (fun d : ℕ => (pigouBound (polynomialLatencies d)).toReal * (Real.log d / d))
       atTop (𝓝 1) := by
-  refine tendsto_polynomialPigouBound_nat_mul_log_div.congr fun d => ?_
-  rw [pigouBound_polynomialLatencies,
-    ENNReal.toReal_ofReal (inv_nonneg.2 (one_sub_pigouConst_pos d).le), neg_div]
+  refine tendsto_polynomialPigouBound_nat_mul_log_div.congr' ?_
+  filter_upwards [eventually_ge_atTop 1] with d hd
+  rw [pigouBound_polynomialLatencies hd,
+    ENNReal.toReal_ofReal (inv_nonneg.2 (one_sub_pigouConst_pos hd).le), neg_div]
 
 /-! ### Capacity augmentation (Theorem 18.29, Corollary 18.30, Example 18.28, Exercise 18.8) -/
 
