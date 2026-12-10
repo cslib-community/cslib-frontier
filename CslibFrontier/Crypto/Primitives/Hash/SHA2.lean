@@ -25,8 +25,9 @@ extensions; callers that specify standard-domain inputs can use those predicates
 `sha256Bytes` and `sha512Bytes` are the same digests as byte lists. When executed they compute the
 hash state once, whereas enumerating the bytes of the function-valued `sha256` or `sha512` result
 computes it once for each byte.
-This module does not prove functional correctness against an independent FIPS model and is not a
-constant-time or machine-costed implementation, a security proof, or a claim of NIST validation.
+As a deliberate model boundary, this module is an executable specification of FIPS 180-4; it does
+not formalize an independent FIPS reference model, a constant-time or machine-costed
+implementation, a cryptographic security proof, or a claim of NIST validation.
 
 ## Main definitions
 
