@@ -4908,6 +4908,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.OddForm
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
+public import CslibFrontier.Computability.WordRAM.Resizable.RegisterReduce
 public import CslibFrontier.Probability.OptimalStopping.Basic
 public import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
 public import CslibFrontier.Computability.Circuit.Boolean.Karatsuba
@@ -7023,6 +7024,7 @@ public import CslibFrontier.GameTheory.Bimatrix.Existence
 public import CslibFrontier.Foundations.GroupTheory.Perm.ListSplice
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.MatrixExtraction
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.AfterProduct
+public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Program
 public import CslibFrontier.Crypto.Computational.Commitment
 public import CslibFrontier.Foundations.NumberTheory.PrimeDensity
