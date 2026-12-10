@@ -682,6 +682,50 @@ def check_extra_umbrella_imports(root: pathlib.Path = ROOT) -> list[str]:
     return errors
 
 
+def _find_repo_root(
+    path: pathlib.Path, stop_at: pathlib.Path | None = None
+) -> pathlib.Path | None:
+    """Return the innermost enclosing checkout root for `path`, stopping before `stop_at.parent`."""
+    resolved = path.resolve()
+    start = resolved if resolved.is_dir() else resolved.parent
+    limit = stop_at.resolve() if stop_at is not None else None
+    for anc in (start, *start.parents):
+        if limit is not None and anc != limit and not anc.is_relative_to(limit):
+            break
+        if (anc / "references.bib").is_file() and (
+            (anc / "lakefile.toml").is_file() or (anc / "CslibFrontier").is_dir()
+        ):
+            return anc
+        if limit is not None and anc == limit:
+            break
+    return None
+
+
+def _resolve_rel_and_root(
+    path: pathlib.Path,
+    root: pathlib.Path,
+) -> tuple[pathlib.Path, pathlib.Path]:
+    """Resolve `path` relative to its innermost checkout or `DEFAULT_TARGETS` root."""
+    resolved_root = root.resolve()
+    resolved_path = path.resolve()
+    if resolved_path.is_relative_to(resolved_root):
+        rel_to_root = resolved_path.relative_to(resolved_root)
+        if rel_to_root.parts and rel_to_root.parts[0] in DEFAULT_TARGETS:
+            return rel_to_root, resolved_root
+        nested_root = _find_repo_root(resolved_path, stop_at=resolved_root)
+        if nested_root is not None:
+            return resolved_path.relative_to(nested_root), nested_root
+        return rel_to_root, resolved_root
+    target_root = _find_repo_root(resolved_path)
+    if target_root is not None:
+        return resolved_path.relative_to(target_root), target_root
+    dir_parts = resolved_path.parts[:-1]
+    for idx in range(len(dir_parts) - 1, -1, -1):
+        if dir_parts[idx] in DEFAULT_TARGETS:
+            return pathlib.Path(*resolved_path.parts[idx:]), pathlib.Path(*resolved_path.parts[:idx])
+    return path, root
+
+
 def check_file(
     path: pathlib.Path,
     root: pathlib.Path = ROOT,
@@ -691,7 +735,7 @@ def check_file(
     heartbeat_caps: dict[str, int] | None = None,
     rec_depth_caps: dict[str, int] | None = None,
 ) -> list[str]:
-    rel = path.relative_to(root) if path.is_relative_to(root) else path
+    rel, root = _resolve_rel_and_root(path, root)
     raw = path.read_text(encoding="utf-8")
     code, syntax = masks(raw)
     raw_lines = raw.split("\n")
@@ -1004,8 +1048,25 @@ def main(
 ) -> int:
     args = parse_args(argv)
 
+    root = root.resolve()
     if args.paths:
         targets = [pathlib.Path(p).resolve() for p in args.paths]
+        target_roots: set[pathlib.Path] = set()
+        for t in targets:
+            if t.is_relative_to(root):
+                rel_inside = t.relative_to(root)
+                if rel_inside.parts and rel_inside.parts[0] in DEFAULT_TARGETS:
+                    target_roots.add(root)
+                    continue
+                found = _find_repo_root(t, stop_at=root)
+            else:
+                found = _find_repo_root(t)
+            if found is None:
+                target_roots.clear()
+                break
+            target_roots.add(found)
+        if len(target_roots) == 1:
+            root = next(iter(target_roots))
     elif args.check_metadata:
         targets = []
     else:

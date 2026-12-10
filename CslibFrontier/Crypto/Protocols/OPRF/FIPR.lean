@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.Protocol
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.DDHOT
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PRF
+public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSI
+public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.NRUnitCollision
 
 /-!
 # Freedman–Ishai–Pinkas–Reingold (2005) Standard-Model Oblivious PRF
@@ -31,6 +33,16 @@ formalization motivated by [FreedmanIshaiPinkasReingold2005], combining the Naor
 * `CslibFrontier.Crypto.Protocols.OPRF.FIPR.PRF`: `NRUnitKey` ↔ full `ZMod q` Naor–Reingold
   statistical bridge (`≤ L / q`) and ideal-sampling word-level DDH PRF security
   (`negligible_nrUnitWordGame_ideal_of_DDH`).
+* `CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSI`: batched OPRF sequential realization, ideal PSI
+  functionality (`psiFunctionality`), OPRF-PSI protocol (`oprfPSIProtocol`, `rfPSIProtocol`),
+  lazy-sampling receiver simulator (`psiReceiverSim`), and group-OT / plain-model DDH-OT PSI
+  compositions (`oprfPSIGroupOTProtocol`, `oprfPSIDDHOTProtocol`, `oprfPSIDDHOTProbProtocol`).
+* `CslibFrontier.Crypto.Protocols.OPRF.FIPR.NRUnitCollision`: exact `2 / q` pairwise collision
+  probability (`nrUnitEval_collision_prob_eq`), statistical OPRF-PSI correctness and non-receiver
+  privacy (`nrUnitPSI_error_prob_le_stat`, `semiHonestAdvantage_oprfPSI_ne_receiver_le_stat`), and
+  asymptotic `F.DDH`-only correctness and plain-model non-receiver PSI security
+  (`negligible_nrUnitPSI_error_of_DDH`,
+  `negligible_advantage_oprfPSIDDHOTProb_of_ne_receiver_of_DDH`).
 
 ## Main definitions
 
@@ -47,6 +59,11 @@ formalization motivated by [FreedmanIshaiPinkasReingold2005], combining the Naor
   of the exact-uniform-blinding FIPR OPRF.
 * `Cslib.Crypto.Protocols.OPRF.FIPR.nrUnitWordRealGame`: word-level ideal-sampling `NRUnitKey`
   PRF game.
+* `Cslib.Crypto.Protocols.OPRF.FIPR.psiFunctionality`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.oprfPSIProtocol`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.oprfPSIDDHOTProtocol`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.oprfPSIDDHOTProbProtocol`: ideal PSI functionality and
+  OPRF-hybrid / plain-model DDH-OT PSI protocols.
 
 ## Main results
 
@@ -61,6 +78,14 @@ formalization motivated by [FreedmanIshaiPinkasReingold2005], combining the Naor
 * `Cslib.Crypto.Protocols.OPRF.FIPR.advantage_nrUnitFn_nrFn_le`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.negligible_nrUnitWordGame_ideal_of_DDH`: unit-key
   Naor–Reingold statistical bridge and ideal-sampling DDH PRF security.
+* `Cslib.Crypto.Protocols.OPRF.FIPR.semiHonestAdvantage_rfPSI_le`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.semiHonestAdvantage_oprfPSI_receiver_le`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.advantage_oprfPSIDDHOTProb_receiver_le`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.nrUnitEval_collision_prob_eq`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.negligible_nrUnitPSI_error_of_DDH`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.negligible_advantage_oprfPSIDDHOTProb_of_ne_receiver_of_DDH`:
+  OPRF-PSI privacy, exact `2 / q` unit-key collisions, and `F.DDH`-only asymptotic correctness and
+  non-receiver plain-model security.
 
 ## References
 
