@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Randomized.ExpectedCalls
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Expected
+import CslibFrontier.Computability.WordRAM.Randomized.Rename
 import CslibFrontier.Computability.WordRAM.Randomized.UniformLoopExit
 import CslibFrontier.Computability.WordRAM.WordSize.Compile
 import CslibFrontier.Probability.PMF.Bind
@@ -67,8 +68,10 @@ all bounds `0 ≤ b < β ^ d` (including `d = 0`) follow one uniform path.
   for fixed `d` and `a`, scaling with `divModSteps (d + 3 * a + 1) (d + 1)`) for every `a : ℕ`.
 * `Cslib.WordRAM.WordSize.oversampleCode_execRCodeDist`: frontier-preserving resizable lifting of
   `oversampleCode`.
-* `Cslib.WordRAM.WordSize.oversampleCode_firstTry_halted_le`: lower bound on halting within
-  `oversampleFirstTrySteps d a` steps inside any containing flat program.
+* `Cslib.WordRAM.WordSize.oversampleCode_firstTry_halted_le`,
+  `Cslib.WordRAM.WordSize.oversampleCode_rename_firstTry_halted_le`: lower bounds on halting within
+  `oversampleFirstTrySteps d a` steps inside any containing flat program (direct and under any
+  injective register embedding).
 * `Cslib.WordRAM.WordSize.oversampleCode_expectedRandCalls_le`: upper bound of `2 * (d + 3 * a)`
   on `Cslib.WordRAM.expectedRandCalls` per simulated draw for every `a : ℕ`, width-uniform in `w₂`.
 
@@ -1686,20 +1689,21 @@ private theorem loopExitRPMF_lift {n : ℕ} {cond : Cond n} {I Q : Data n → Pr
         · rw [Set.indicator_of_notMem hc]
 
 /-- Resizable frontier-preserving distributional specification of `oversampleCode d a` (`2 ≤ w₂`,
-valid for every `a : ℕ`), leaving `frontier` and `mem` untouched across the entire support. -/
+valid for every `a : ℕ`) at any frontier `x.frontier ≤ L_peak`, requiring only `x.toData.Bounded w₂`
+and leaving `frontier` and `mem` untouched across the entire support. -/
 theorem oversampleCode_execRCodeDist {d a w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂)
-    {x : RData (oversampleRegs d a)} (hxb : x.Bounded w₂) (hL : x.frontier ≤ L_peak)
+    {x : RData (oversampleRegs d a)} (hxb : x.toData.Bounded w₂) (hL : x.frontier ≤ L_peak)
     (hin : Bounded (radix w₂) x.toData (oversampleIn d a)) :
     let b := value (radix w₂) x.toData (oversampleIn d a)
     ∃ μ, ExecRCodeDist w₂ (RCode.ofCode (oversampleCode d a)) x μ
         (oversampleExpectedSteps d a) L_peak ∧
-      (∀ y ∈ μ.support, y.Bounded w₂ ∧ y.frontier = x.frontier ∧
+      (∀ y ∈ μ.support, y.frontier = x.frontier ∧
         OversamplePost d a w₂ x.toData y.toData) ∧
       μ.map (fun y => oversampleOutFin d a w₂ b y.toData) = (ProbComp.unifFin b).eval := by
   let lift (u : Data (oversampleRegs d a)) : RData (oversampleRegs d a) :=
     ⟨u.regs, u.mem, x.frontier⟩
   obtain ⟨z, μ_b, m_b, hz, hiz, hcz, hmb, hinv', hpexit, hpost, hlaw⟩ :=
-    oversampleDist_setup hw₂ hxb.1 hin
+    oversampleDist_setup hw₂ hxb hin
   have hsetup : ExecRCodeDist w₂ (RCode.ofCode (oversampleSetupCode d a)) x (PMF.pure (lift z))
       (oversampleSetupSteps d a) L_peak :=
     .of_demonicExec (.of_execBounded hL (Nat.zero_le _)
@@ -1739,15 +1743,9 @@ theorem oversampleCode_execRCodeDist {d a w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂
   refine ⟨(loopExitPMF _ μ_b z).map lift, (hsetup.seq_pure (heq ▸ hloop)).mono
       (expectedSteps_le d a), fun y hy => ?_, by rwa [PMF.map_comp]⟩
   supp_cases hy with ⟨u, hu, rfl⟩
-  have hp := hpost u hu
-  exact ⟨⟨hp.1, hxb.2.1, fun addr ha => (congrFun hp.2.1 addr).trans (hxb.2.2 addr ha)⟩, rfl, hp⟩
+  exact ⟨rfl, hpost u hu⟩
 
 /-! ## Section 6: First-try halting lower bound and expected `rand` calls -/
-
-private theorem evalRand_of_step {B : Basis} {n w t : ℕ} {p : Program B n} {s s' : State n}
-    (hs : stepRand w p (.running s) = pure (.running s')) :
-    evalRand w p (t + 1) s = evalRand w p t s' := by
-  simp [evalRand, runRand_succ, hs]
 
 private theorem uniform_le_accept_add_reject {N b : ℕ} (hN : 0 < N) (g : Fin (b + 1) → ℝ≥0∞)
     (hg : ∀ r, g r ≤ 1) :
@@ -1845,12 +1843,12 @@ private theorem contains_seq_right {B : Basis} {n pc : ℕ} {p : Program B n} {c
   have h := hp.append_right
   rwa [Cslib.Program.Code.length_assemble] at h
 
-private theorem oversampleLoop_steps {d a w₂ pc : ℕ}
-    {p : Program .exact (oversampleRegs d a)}
-    (hp : p.Contains pc ((oversampleCode d a).assemble pc)) :
+private theorem oversampleLoop_steps {d a w₂ n pc : ℕ}
+    {f : Fin (oversampleRegs d a) → Fin n} {p : Program .exact n}
+    (hp : p.Contains pc (((oversampleCode d a).rename f).assemble pc)) :
     let pcL := pc + (oversampleSetupCode d a).size
-    let cond : Cond (oversampleRegs d a) := .eq (oversampleDone d a) (osZero d a)
-    p.Contains (pcL + 2) ((oversampleTrialCode d a).assemble (pcL + 2)) ∧
+    let cond : Cond n := (Cond.eq (oversampleDone d a) (osZero d a)).rename f
+    p.Contains (pcL + 2) (((oversampleTrialCode d a).rename f).assemble (pcL + 2)) ∧
     (∀ u, cond.Holds u → stepRand w₂ p (.running ⟨pcL, u⟩) = pure (.running ⟨pcL + 2, u⟩)) ∧
     (∀ u, stepRand w₂ p (.running ⟨pcL + 2 + (oversampleTrialCode d a).size, u⟩) =
       pure (.running ⟨pcL, u⟩)) ∧
@@ -1859,16 +1857,102 @@ private theorem oversampleLoop_steps {d a w₂ pc : ℕ}
       stepRand w₂ p (.running ⟨pcL + 1, u⟩) =
         pure (.running ⟨pc + (oversampleCode d a).size, u⟩)) := by
   intro pcL cond
-  have hpL : p.Contains pcL ((Code.loop cond (oversampleTrialCode d a)).assemble pcL) :=
-    contains_seq_right hp
+  have hpL : p.Contains pcL
+      ((Code.loop cond ((oversampleTrialCode d a).rename f)).assemble pcL) := by
+    have h := contains_seq_right (c₁ := (oversampleSetupCode d a).rename f)
+      (c₂ := Code.loop cond ((oversampleTrialCode d a).rename f)) hp
+    rwa [Code.size_rename] at h
   refine ⟨by simpa [Code.assemble, Nat.add_assoc] using hpL.cons_tail.cons_tail.append_left,
     fun u hc => by simp [stepRand_branch (s := ⟨pcL, u⟩) hpL.head, hc],
     fun u => stepRand_jump (s := ⟨_, u⟩) (by
-      simpa [Cslib.Program.Code.length_assemble] using (hpL.cons_tail.cons_tail.append_right
-        (q₁ := (oversampleTrialCode d a).assemble (pcL + 2))).head),
+      simpa [Cslib.Program.Code.length_assemble, Code.size_rename] using
+        (hpL.cons_tail.cons_tail.append_right
+          (q₁ := ((oversampleTrialCode d a).rename f).assemble (pcL + 2))).head),
     fun u hc => ⟨by simp [stepRand_branch (s := ⟨pcL, u⟩) hpL.head, hc], by
-      simpa [pcL, oversampleCode, Code.size, Nat.add_assoc] using
+      simpa [pcL, oversampleCode, Code.size, Code.size_rename, Nat.add_assoc] using
         stepRand_jump (s := ⟨pcL + 1, u⟩) hpL.cons_tail.head⟩⟩
+
+/-- First-try acceptance bound on the renamed looping gadget `(oversampleCode d a).rename f` inside
+any containing flat program `p` for injective `f`: for any absorbing subset
+`E ⊆ RandCfg.haltedSet`, the expected `t_rem`-step `E`-probability over a uniform draw in
+`Fin (b + 1)` exceeds the `(oversampleFirstTrySteps d a + t_rem)`-step `E`-probability from entry
+by at most `oversampleRejectProb (radix w₂) (d + 3 * a) (b + 1)`. -/
+theorem oversampleCode_rename_firstTry_halted_le {d a w₂ n pc t_rem : ℕ}
+    {f : Fin (oversampleRegs d a) → Fin n} (hf : f.Injective)
+    {p : Program .exact n} (hw₂ : 2 ≤ w₂)
+    (hp : p.Contains pc (((oversampleCode d a).rename f).assemble pc))
+    {x : Data n} (hxb : (x.comap f).Bounded w₂)
+    (hin : Bounded (radix w₂) (x.comap f) (oversampleIn d a))
+    {E : Set (RandCfg n)} (hE : E ⊆ RandCfg.haltedSet n) :
+    let β := radix w₂
+    let K := oversampleDigits d a
+    let b := value β (x.comap f) (oversampleIn d a)
+    (∑' k : Fin (b + 1), (ProbComp.unifFin b).eval k *
+        ⨅ (u : Data (oversampleRegs d a))
+          (_ : OversamplePost d a w₂ (x.comap f) u ∧ value β u (oversampleOut d a) = k.val),
+          (evalRand w₂ p t_rem ⟨pc + (oversampleCode d a).size, u.extend f x⟩).toOuterMeasure E) ≤
+      (evalRand w₂ p (oversampleFirstTrySteps d a + t_rem) ⟨pc, x⟩).toOuterMeasure E +
+        oversampleRejectProb β K (b + 1) := by
+  set β := radix w₂
+  set K := oversampleDigits d a
+  set b := value β (x.comap f) (oversampleIn d a)
+  obtain ⟨z, ⟨ns, hns, hxs⟩, hinv, hdone0⟩ := oversampleSetupCode_exec (a := a) hw₂ hin
+  obtain ⟨mt, hmt, -, hsupt, hlawt⟩ := oversampleTrialCode_spec (L := 0) hw₂
+    (value_oversampleIn_lt hin) hinv
+  obtain ⟨hpB, henter, hback, hexit⟩ := oversampleLoop_steps (w₂ := w₂) hp
+  let g (r : Fin (b + 1)) : ℝ≥0∞ := ⨅ (u : Data (oversampleRegs d a))
+    (_ : OversamplePost d a w₂ (x.comap f) u ∧ value β u (oversampleOut d a) = r.val),
+    (evalRand w₂ p t_rem ⟨pc + (oversampleCode d a).size, u.extend f x⟩).toOuterMeasure E
+  have hacc_le (u) (hu : u ∈ mt.eval.support) :
+      (if u.1.regs (oversampleDone d a) = 1 then g (oversampleOutFin d a w₂ b u.1) else 0) ≤
+        (evalRand w₂ p (oversampleTrialSteps d a + (3 + t_rem) - u.2)
+          ⟨pc + (oversampleSetupCode d a).size + 2 + (oversampleTrialCode d a).size,
+            u.1.extend f x⟩).toOuterMeasure E := by
+    split_ifs with hd1
+    · rw [ProbComp.support_eval] at hu
+      obtain ⟨hut, huinv, _, huob, huov, _, _⟩ := hsupt u hu
+      obtain ⟨hex1, hex2⟩ := hexit (u.1.extend f x) (by
+        simp [Cond.Holds, Cond.rename, Data.extend, hf.extend_apply, hd1, huinv.zero_eq])
+      refine le_trans ?_ (evalRand_toOuterMeasure_mono w₂ p _ hE (a := t_rem + 1 + 1 + 1)
+        (by omega))
+      change _ ≤ (evalRand w₂ p (t_rem + 1 + 1 + 1) _).toOuterMeasure E
+      rw [evalRand_of_step (hback _), evalRand_of_step hex1, evalRand_of_step hex2]
+      have hlt_out := huov ▸ Nat.mod_lt (drawObs d a w₂ u.1) (Nat.succ_pos b)
+      exact iInf₂_le u.1 ⟨⟨hmt.toExecRand.bounded (hxs.bounded hxb) hu, huinv.mem_eq,
+        in_map_eq_of_val hw₂ hin huinv.in_bounded huinv.in_val, huob, Nat.le_of_lt_succ hlt_out⟩,
+        (Nat.mod_eq_of_lt hlt_out).symm⟩
+    · exact zero_le
+  have hsum_acc : ∑' r : Fin (b + 1), (((β ^ K / (b + 1) : ℕ) : ℝ≥0∞) / (β ^ K : ℝ≥0∞)) * g r ≤
+      (evalRand w₂ p (oversampleFirstTrySteps d a + t_rem) ⟨pc, x⟩).toOuterMeasure E := by
+    refine le_trans ?_ (evalRand_toOuterMeasure_mono w₂ p ⟨pc, x⟩ hE
+      (a := ns + (oversampleTrialSteps d a + (3 + t_rem) + 1))
+      (by dsimp [oversampleFirstTrySteps]; omega))
+    have hrun := runRand_eq_pure_running_of_runs ((hxs.rename hf).runs hp.append_left)
+    have hmt_run := (((Data.comap_extend hf z x).symm ▸ hmt.toExecRand).rename hf).runRand_assemble
+      (T := oversampleTrialSteps d a + (3 + t_rem)) hpB fun v hv => by
+        supp_cases hv with ⟨u, hu, rfl⟩
+        exact Nat.le_trans (hsupt u hu).1 (Nat.le_add_right _ _)
+    change _ ≤ (evalRand w₂ p (ns + (oversampleTrialSteps d a + (3 + t_rem) + 1))
+      ⟨pc, x⟩).toOuterMeasure E
+    rw [show evalRand w₂ p (ns + (oversampleTrialSteps d a + (3 + t_rem) + 1)) ⟨pc, x⟩ =
+        evalRand w₂ p (oversampleTrialSteps d a + (3 + t_rem) + 1)
+          ⟨pc + (oversampleSetupCode d a).size, z.extend f x⟩ by
+        simp [evalRand, runRand_add, hrun, Code.size_rename],
+      evalRand_of_step (henter (z.extend f x) (by
+        simp [Cond.Holds, Cond.rename, Data.extend, hf.extend_apply, hdone0, hinv.zero_eq])),
+      evalRand, hmt_run, ProbComp.eval_bind, ProbComp.eval_map, PMF.toOuterMeasure_bind_apply,
+      Cslib.Probability.PMF.tsum_map_mul]
+    simp only [Code.size_rename, Data.extend_extend hf]
+    refine le_trans ?_ (Cslib.Probability.PMF.tsum_mul_mono_support mt.eval hacc_le)
+    rw [tsum_accepted_eq_sum (fun u hu => (hsupt u hu).2.2.2.2.1 ▸ Nat.mod_lt _ (Nat.succ_pos b)),
+      tsum_fintype]
+    exact Finset.sum_le_sum fun r _ => le_of_eq (by
+      rw [trial_accepted_measure (fun u hu => ⟨(hsupt u hu).2.2.2.2.1, (hsupt u hu).2.2.2.2.2.2⟩)
+        hlawt r, Nat.cast_pow])
+  refine (uniform_le_accept_add_reject (pow_pos (Nat.two_pow_pos _) K) g fun r => ?_).trans
+    (add_le_add (by rwa [← Nat.cast_pow] at hsum_acc) le_rfl)
+  obtain ⟨y, hy⟩ := exists_oversamplePost_with_val hxb hin r
+  exact (iInf₂_le y hy).trans (Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
 
 /-- First-try acceptance bound on the actual looping gadget `oversampleCode d a` inside any
 containing flat program `p`: for any absorbing subset `E ⊆ RandCfg.haltedSet`, the expected
@@ -1890,60 +1974,13 @@ theorem oversampleCode_firstTry_halted_le {d a w₂ pc t_rem : ℕ}
           (evalRand w₂ p t_rem ⟨pc + (oversampleCode d a).size, y⟩).toOuterMeasure E) ≤
       (evalRand w₂ p (oversampleFirstTrySteps d a + t_rem) ⟨pc, x⟩).toOuterMeasure E +
         oversampleRejectProb β K (b + 1) := by
-  set β := radix w₂
-  set K := oversampleDigits d a
-  set b := value β x (oversampleIn d a)
-  obtain ⟨z, ⟨ns, hns, hxs⟩, hinv, hdone0⟩ := oversampleSetupCode_exec (a := a) hw₂ hin
-  obtain ⟨mt, hmt, -, hsupt, hlawt⟩ := oversampleTrialCode_spec (L := 0) hw₂
-    (value_oversampleIn_lt hin) hinv
-  obtain ⟨hpB, henter, hback, hexit⟩ := oversampleLoop_steps (w₂ := w₂) hp
-  let g (r : Fin (b + 1)) : ℝ≥0∞ := ⨅ (y : Data (oversampleRegs d a))
-    (_ : OversamplePost d a w₂ x y ∧ value β y (oversampleOut d a) = r.val),
-    (evalRand w₂ p t_rem ⟨pc + (oversampleCode d a).size, y⟩).toOuterMeasure E
-  have hacc_le (u) (hu : u ∈ mt.eval.support) :
-      (if u.1.regs (oversampleDone d a) = 1 then g (oversampleOutFin d a w₂ b u.1) else 0) ≤
-        (evalRand w₂ p (oversampleTrialSteps d a + (3 + t_rem) - u.2)
-          ⟨pc + (oversampleSetupCode d a).size + 2 + (oversampleTrialCode d a).size,
-            u.1⟩).toOuterMeasure E := by
-    split_ifs with hd1
-    · rw [ProbComp.support_eval] at hu
-      obtain ⟨hut, huinv, _, huob, huov, _, _⟩ := hsupt u hu
-      obtain ⟨hex1, hex2⟩ := hexit u.1 (by simp [Cond.Holds, hd1, huinv.zero_eq])
-      refine le_trans ?_ (evalRand_toOuterMeasure_mono w₂ p _ hE (a := t_rem + 1 + 1 + 1)
-        (by omega))
-      change _ ≤ (evalRand w₂ p (t_rem + 1 + 1 + 1) _).toOuterMeasure E
-      rw [evalRand_of_step (hback u.1), evalRand_of_step hex1, evalRand_of_step hex2]
-      have hlt_out : value β u.1 (oversampleOut d a) < b + 1 :=
-        huov ▸ Nat.mod_lt _ (Nat.succ_pos b)
-      exact iInf₂_le u.1 ⟨⟨hmt.toExecRand.bounded (hxs.bounded hxb) hu, huinv.mem_eq,
-        in_map_eq_of_val hw₂ hin huinv.in_bounded huinv.in_val, huob, Nat.le_of_lt_succ hlt_out⟩,
-        (Nat.mod_eq_of_lt hlt_out).symm⟩
-    · exact zero_le
-  have hsum_acc : ∑' r : Fin (b + 1), (((β ^ K / (b + 1) : ℕ) : ℝ≥0∞) / (β ^ K : ℝ≥0∞)) * g r ≤
-      (evalRand w₂ p (oversampleFirstTrySteps d a + t_rem) ⟨pc, x⟩).toOuterMeasure E := by
-    refine le_trans ?_ (evalRand_toOuterMeasure_mono w₂ p ⟨pc, x⟩ hE
-      (a := ns + (oversampleTrialSteps d a + (3 + t_rem) + 1))
-      (by dsimp [oversampleFirstTrySteps]; omega))
-    have hrun := runRand_eq_pure_running_of_runs (hxs.runs hp.append_left)
-    have hmt_run := ExecRand.runRand_assemble hmt.toExecRand (T := oversampleTrialSteps d a +
-      (3 + t_rem)) hpB (fun u hu => Nat.le_trans (hsupt u hu).1 (Nat.le_add_right _ _))
-    change _ ≤ (evalRand w₂ p (ns + (oversampleTrialSteps d a + (3 + t_rem) + 1))
-      ⟨pc, x⟩).toOuterMeasure E
-    rw [show evalRand w₂ p (ns + (oversampleTrialSteps d a + (3 + t_rem) + 1)) ⟨pc, x⟩ =
-        evalRand w₂ p (oversampleTrialSteps d a + (3 + t_rem) + 1)
-          ⟨pc + (oversampleSetupCode d a).size, z⟩ by simp [evalRand, runRand_add, hrun],
-      evalRand_of_step (henter z (by simp [Cond.Holds, hdone0, hinv.zero_eq])), evalRand, hmt_run,
-      ProbComp.eval_bind, PMF.toOuterMeasure_bind_apply]
-    refine le_trans ?_ (Cslib.Probability.PMF.tsum_mul_mono_support mt.eval hacc_le)
-    rw [tsum_accepted_eq_sum (fun u hu => (hsupt u hu).2.2.2.2.1 ▸ Nat.mod_lt _ (Nat.succ_pos b)),
-      tsum_fintype]
-    exact Finset.sum_le_sum fun r _ => le_of_eq (by
-      rw [trial_accepted_measure (fun u hu => let ⟨_, _, _, _, h1, _, h2⟩ := hsupt u hu; ⟨h1, h2⟩)
-        hlawt r, Nat.cast_pow])
-  refine (uniform_le_accept_add_reject (pow_pos (Nat.two_pow_pos _) K) g fun r => ?_).trans
-    (add_le_add (by rwa [← Nat.cast_pow] at hsum_acc) le_rfl)
-  obtain ⟨y, hy⟩ := exists_oversamplePost_with_val hxb hin r
-  exact (iInf₂_le y hy).trans (Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
+  have hext (y : Data (oversampleRegs d a)) : y.extend id x = y := by
+    cases y
+    exact congrArg (Data.mk · _) (funext (Function.injective_id.extend_apply _ _))
+  have h := oversampleCode_rename_firstTry_halted_le (t_rem := t_rem) Function.injective_id hw₂
+    (by rwa [Code.rename_id]) hxb hin hE
+  dsimp only [Data.comap, Function.comp_id] at h
+  simpa only [hext] using h
 
 private theorem expectedCallsWithin_le_of_step_zero {B : Basis} {n w N : ℕ} {p : Program B n}
     {s s' : State n} (hs : stepRand w p (.running s) = pure (.running s')) :
@@ -2016,7 +2053,8 @@ private theorem expectedCallsWithin_exit_zero {d a w₂ N : ℕ} (out : Fin (ove
     expectedCallsWithin w₂ ((oversampleCode d a).program out) N
       (.running ⟨(oversampleSetupCode d a).size, u⟩) = 0 := by
   set p := (oversampleCode d a).program out
-  obtain ⟨_, _, _, hexit⟩ := oversampleLoop_steps (w₂ := w₂) (Program.Contains.self p).append_left
+  obtain ⟨_, _, _, hexit⟩ := oversampleLoop_steps (w₂ := w₂) (f := id)
+    (by simpa [Code.rename_id] using (Program.Contains.self p).append_left)
   obtain ⟨hex1, hex2⟩ := hexit u hc
   simp only [Nat.zero_add] at hex1 hex2
   refine nonpos_iff_eq_zero.mp <| (expectedCallsWithin_le_of_step_zero hex1).trans
@@ -2041,8 +2079,9 @@ theorem oversampleCode_expectedRandCalls_le {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂
   set b := value (radix w₂) x (oversampleIn d a)
   obtain ⟨z, ⟨_, _, hxs⟩, hinv, _⟩ := oversampleSetupCode_exec (a := a) hw₂ hin
   have hp := (Program.Contains.self p).append_left
-  obtain ⟨hpB, henter, hback, _⟩ := oversampleLoop_steps (w₂ := w₂) hp
-  simp only [Nat.zero_add] at hpB henter hback
+  obtain ⟨hpB, henter, hback, _⟩ := oversampleLoop_steps (w₂ := w₂) (f := id)
+    (by simpa [Code.rename_id] using hp)
+  simp only [Nat.zero_add, Code.rename_id] at hpB henter hback
   let pcL := (oversampleSetupCode d a).size
   have hnot_rp : osRadixPred d a ∉ osDraw d a := fun hm => by
     have := (regSlice_bounds hm).1
