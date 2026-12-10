@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Game.Order
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
@@ -450,16 +451,15 @@ theorem froDyadic_domainSep_succWithin {n : ℕ} (Query : Type) [BEq Query] [Law
     change ProbComp.eval (R.init >>= _) = _
     rw [hinit, pure_bind, Machine.runFrom_bind, map_bind, Machine.closeProgram_bind]
   by_cases hi₀ : i₀ ∈ C
-  · have hzero : roDomainSepGame Query bits C i₀ qStar z adv κ = PMF.pure false := by
-      rw [hexp]
-      dsimp only [R, F, froDyadic]
-      simp_rw [closeProgram_corruptRouter_fro_queryParty_of_mem
-        (fun κ' _ => dyadicSample bits κ') C hi₀ κ qStar]
-      simp only [Machine.runFrom_pure, map_pure, Machine.closeProgram_pure, reduceCtorEq,
-        decide_false]
-      erw [ProbComp.eval_bind, ProbComp.eval_pure]
-      exact PMF.bind_const _ _
-    simp [hzero, Game.succProbability]
+  · refine (Game.succProbability_eq_zero_iff.mpr ?_).le.trans bot_le
+    rw [hexp]
+    dsimp only [R, F, froDyadic]
+    simp_rw [closeProgram_corruptRouter_fro_queryParty_of_mem
+      (fun κ' _ => dyadicSample bits κ') C hi₀ κ qStar]
+    simp only [Machine.runFrom_pure, map_pure, Machine.closeProgram_pure, reduceCtorEq,
+      decide_false]
+    erw [ProbComp.eval_bind, ProbComp.eval_pure]
+    exact PMF.bind_const _ _
   · let stage2 : (ℕ × R.State) → Game := fun ⟨y, s⟩ =>
       ProbComp.eval (((evalRandomOracle (fun κ' _ => dyadicSample bits κ') qStar).run s) >>=
         fun v => pure (decide (some v.1 = some y)))
@@ -720,10 +720,7 @@ theorem succProbability_roRepeatCheatAdv_eq_one {n : ℕ} (Query : Type) [BEq Qu
     dsimp only [roDomainSepGame, roRepeatCheatAdv, froDyadic]
     simp only [bind_assoc, pure_bind]
     exact congrArg ProbComp.eval heq
-  suffices hprog :
-      roDomainSepGame Query bits C i₀ q₀ z (roRepeatCheatAdv i₀ q₀) κ = PMF.pure true by
-    rw [hprog]
-    simp [Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
   let initS : RandomOracleState Query ℕ := { secParam := κ, cache := [] }
   have hinit :
       (corruptRouter C ((fro n (fun κ' _ => dyadicSample bits κ')).toProtocol κ C)).init =

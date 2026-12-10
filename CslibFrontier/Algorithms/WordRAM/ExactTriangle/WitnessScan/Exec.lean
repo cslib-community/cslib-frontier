@@ -86,30 +86,28 @@ theorem exec {w U : ℕ} (A : Args) (AB BC AC : ℕ → ℕ → ℤ) (x : Data 3
     wram_call (exec_testVertex (rb := A.bc + A.b * A.n + A.first)
       (ra := A.ac + A.a * A.n + A.first) (c := v Reg.index) _
       (by wram_simp [srowB]) (by wram_simp [srowA]) (by wram_simp)
-      (by wram_simp [swab]) (by wram_simp [hreadB]) (by wram_simp [hreadA]) (hfit.of_le (by omega))
+      (by wram_simp [swab]) (by wram_simp [hreadB]) (by wram_simp [hreadA]) (by fits)
       (hU.of_natAbs_le ((hmag A.a ha A.b hb).1.trans hU2))
       (hU.of_natAbs_le ((hmag A.b hb _ hcur).2.1.trans hU2))
       (hU.of_natAbs_le ((hmag A.a ha _ hcur).2.2.trans hU2)) hsumfit)
       framed with v₂ m₂ ⟨bsum, bmem, -⟩
-    wram_exec [finishVertex, bsum, szero, sone, sargs.2.2.2.2.2.2.1]
-    · have htot : total (A.first + v Reg.index) = 0 := Signed.encode_injective hc
+    wram_exec * [finishVertex, sargs.2.2.2.2.2.2.1]
+    · have htot : total (A.first + v Reg.index) = 0 := Signed.encode_injective (bsum.symm.trans hc)
       wram_simp
       exact ⟨by omega, bmem.trans ym, Or.inr trivial,
         ⟨fun _ => ⟨v Reg.index, by omega, htot⟩, fun _ => trivial⟩,
         fun _ => ⟨by omega, by omega, htot⟩⟩
     · have htot : total (A.first + v Reg.index) ≠ 0 :=
-        fun h => hc (by dsimp only [total] at h; rw [h]; rfl)
+        fun h => hc (bsum.trans (by dsimp only [total] at h; rw [h]; rfl))
       wram_simp
       refine ⟨by omega, bmem.trans ym, yflag, ?_, ?_⟩
       · rw [yiff]
         exact ⟨fun ⟨j, hj, hz⟩ => ⟨j, by omega, hz⟩,
           fun ⟨j, hj, hz⟩ => ⟨j, by have : j ≠ v Reg.index := fun he => htot (he ▸ hz); omega, hz⟩⟩
-      · intro hf; obtain ⟨hlo, hhi, hz⟩ := ywit hf
-        exact ⟨hlo, by omega, hz⟩
+      · exact fun hf => let ⟨hlo, hhi, hz⟩ := ywit hf; ⟨hlo, by omega, hz⟩
   case post =>
     rintro v m ⟨hk, ym, yflag, yiff, ywit⟩
-    have yend : v Reg.index = A.length := by omega
-    rw [yend] at yiff ywit
+    rw [show v Reg.index = A.length by omega] at yiff ywit
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := sargs
     refine ⟨by simp [List.sum_replicate]; omega,
       by unfold Args.InRegisters; wram_simp [h1, h2, h3, h4, h5, h6, h7, h8],

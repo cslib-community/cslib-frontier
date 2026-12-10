@@ -13,7 +13,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -26,7 +26,6 @@ import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Balls-into-bins lower bound and identical-machine mixed PoA
@@ -581,51 +580,33 @@ theorem ballsIntoBins_tail_ge_half_of_one_le {n B d : ℕ} [NeZero B]
     simp only [w, p, one_div_pow, Nat.cast_mul, Nat.cast_pow]
     ring
   have hEY : ∑ A : Fin n → Fin B, w * Y A = (B : ℝ) * p := by
-    simp only [Y, mul_sum]
-    rw [sum_comm]
-    simp only [hbin, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    sum_ring [Y, hbin, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
   have hEY2 : ∑ A : Fin n → Fin B, w * (Y A) ^ 2 =
       (B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q := by
-    have hsq : ∀ A : Fin n → Fin B,
-        w * (Y A) ^ 2 =
-          (∑ j : Fin B, w * ind A j) +
-          ∑ j₁ : Fin B, ∑ j₂ ∈ univ.erase j₁, w * (ind A j₁ * ind A j₂) := fun A => by
-      have h1 : (Y A) ^ 2 = ∑ j₁ : Fin B, ∑ j₂ : Fin B, ind A j₁ * ind A j₂ := by
-        simp only [Y, sq, sum_mul_sum]
-      rw [h1, mul_sum]
-      have hsplit : ∀ j₁ : Fin B,
-          w * ∑ j₂ : Fin B, ind A j₁ * ind A j₂ =
-            w * ind A j₁ + ∑ j₂ ∈ univ.erase j₁, w * (ind A j₁ * ind A j₂) := fun j₁ => by
-        rw [← add_sum_erase _ _ (mem_univ j₁), mul_add, mul_sum]
-        congr 1
-        simp only [ind]
-        split_ifs <;> ring
-      simp_rw [hsplit, sum_add_distrib]
-    simp_rw [hsq, sum_add_distrib]
-    congr 1
-    · rw [sum_comm]
-      simp only [hbin, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-    · rw [sum_comm]
-      have houter : ∀ j₁ : Fin B,
-          ∑ A : Fin n → Fin B, ∑ j₂ ∈ univ.erase j₁, w * (ind A j₁ * ind A j₂) =
-            ((B : ℝ) - 1) * q := fun j₁ => by
-        rw [sum_comm]
-        have hpair : ∀ j₂ ∈ univ.erase j₁,
-            ∑ A : Fin n → Fin B, w * (ind A j₁ * ind A j₂) = q := fun j₂ hj₂ => by
-          have hne : j₁ ≠ j₂ := (ne_of_mem_erase hj₂).symm
-          have hind : ∀ A : Fin n → Fin B,
-              w * (ind A j₁ * ind A j₂) =
-                if #(univ.filter fun i : Fin n => A i = j₁) = d ∧
-                   #(univ.filter fun i : Fin n => A i = j₂) = d then w else 0 := fun A => by
-            simp only [ind]
-            split_ifs <;> simp_all
-          simp_rw [hind]
-          rw [← sum_filter, sum_const, nsmul_eq_mul, card_filter_binLoad_pair_eq n B d hne]
-          simp only [w, q, one_div_pow, Nat.cast_mul, Nat.cast_pow]
-          ring
-        rw [sum_congr rfl hpair, sum_const, card_erase_of_mem (mem_univ j₁), card_univ,
-          Fintype.card_fin, nsmul_eq_mul, Nat.cast_sub (NeZero.pos B), Nat.cast_one]
-      simp only [houter, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_assoc]
+    have hmid : ∑ A : Fin n → Fin B, w * (Y A) ^ 2 =
+        ∑ j₁ : Fin B, ∑ j₂ : Fin B, ∑ A : Fin n → Fin B, w * (ind A j₁ * ind A j₂) := by
+      sum_ring [Y]
+    have hpair (j₁ j₂ : Fin B) :
+        ∑ A : Fin n → Fin B, w * (ind A j₁ * ind A j₂) = q + if j₁ = j₂ then p - q else 0 := by
+      by_cases h : j₁ = j₂
+      · subst h
+        have hind (A : Fin n → Fin B) : ind A j₁ * ind A j₁ = ind A j₁ := by
+          simp only [ind]
+          split_ifs <;> ring
+        simp only [hind, hbin, ↓reduceIte, add_sub_cancel]
+      · have hind (A : Fin n → Fin B) :
+            w * (ind A j₁ * ind A j₂) =
+              if #(univ.filter fun i : Fin n => A i = j₁) = d ∧
+                 #(univ.filter fun i : Fin n => A i = j₂) = d then w else 0 := by
+          simp only [ind]
+          split_ifs <;> simp_all
+        simp only [hind, ← sum_filter, sum_const, nsmul_eq_mul,
+          card_filter_binLoad_pair_eq n B d h, h, ↓reduceIte, add_zero]
+        simp only [w, q, one_div_pow, Nat.cast_mul, Nat.cast_pow]
+        ring
+    rw [hmid]
+    simp only [hpair, sum_add_distrib, sum_ite_eq, mem_univ, ↓reduceIte]
+    sum_ring [Fintype.card_fin]
   have hY_nn : ∀ A, 0 ≤ Y A := fun A =>
     sum_nonneg fun j _ => by simp only [ind]; split_ifs <;> norm_num
   have hEY_good : ∑ A ∈ good, w * Y A = ∑ A : Fin n → Fin B, w * Y A := by

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Control
 public import CslibFrontier.Computability.WordRAM.Record
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Computed child-frame writes
@@ -66,12 +67,9 @@ theorem exec_push {w : ℕ} (x : Data registers) (h0 : x.regs nil = 0)
         (ram[ level ← nextLevel; mode ← #0 ])⟫ ] := rfl
   refine WP.exists_execWithin_preserves push_preserves ?_
   rw [hcode]
-  wram_exec [h0, h1, h4, h10]
-  refine WP.of_append_exec
-    (storeRecord_exec childFrame address one pushFields _
-      (by decide) (by decide)
-      (by wram_simp; exact h1)
-      (by wram_simp; exact hw.of_le (by omega))) ?_
+  wram_exec *
+  refine WP.of_append_exec (storeRecord_exec childFrame address one pushFields _ (by decide)
+    (by decide) (by wram_simp; exact h1) (by wram_simp; fits)) ?_
   rintro u ⟨humem, humod, _, huregs⟩
   wram_simp at humem humod
   have humem' : u.mem = writeWords x.mem (x.regs frames + x.regs nextLevel * 4)
@@ -86,7 +84,7 @@ theorem exec_push {w : ℕ} (x : Data registers) (h0 : x.regs nil = 0)
     | 3 => wram_simp; exact h0
   have unext : u.regs nextLevel = x.regs nextLevel :=
     (huregs nextLevel (by decide)).trans (by wram_simp)
-  wram_exec [unext]
+  wram_exec *
   intro hregs
   wram_simp [huregs childFrame (by decide), huregs childPrefix (by decide),
     huregs childStride (by decide)]

@@ -9,12 +9,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Recursive Amplification of Sub-Multiplicative Inequalities
@@ -111,22 +108,13 @@ private lemma pow_le_logb_rpow {x : ℝ} (hx : 1 ≤ x) {t n : ℕ} (h : 2 ^ 2 ^
     x ^ t ≤ Real.logb 2 n ^ (2 * Real.logb 2 x) := by
   have hn : (0 : ℝ) < n := by exact_mod_cast (Nat.two_pow_pos _).trans_le h
   have h2t : (2 : ℝ) ^ t ≤ Real.logb 2 n := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) hn,
-      show ((2 : ℝ) ^ t) = (((2 ^ t : ℕ) : ℝ)) by push_cast; rfl, Real.rpow_natCast]
-    exact_mod_cast h
+    real_log [Real.logb, show (2 : ℝ) ^ (2 ^ t : ℕ) ≤ n by exact_mod_cast h]
   have hL : 1 ≤ Real.logb 2 n := (one_le_pow₀ (by norm_num)).trans h2t
-  have htL : (t : ℝ) ≤ Real.logb 2 (Real.logb 2 n) := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) (by linarith), Real.rpow_natCast]
-    exact h2t
-  calc
-    x ^ t = x ^ (t : ℝ) := (Real.rpow_natCast _ t).symm
-    _ ≤ x ^ (2 * Real.logb 2 (Real.logb 2 n)) :=
-      Real.rpow_le_rpow_of_exponent_le hx (by linarith [Real.logb_nonneg one_lt_two hL])
-    _ = Real.logb 2 n ^ (2 * Real.logb 2 x) := by
-      rw [Real.rpow_def_of_pos (by linarith), Real.rpow_def_of_pos (by linarith)]
-      congr 1
-      simp only [Real.logb]
-      ring
+  have htL : (t : ℝ) * Real.log 2 ≤ Real.log (Real.logb 2 n) := by real_log [h2t]
+  have htx : (t : ℝ) * Real.log x ≤ Real.logb 2 x * Real.log (Real.logb 2 n) := by
+    rw [Real.logb, div_mul_eq_mul_div, le_div_iff₀ (Real.log_pos one_lt_two)]
+    nlinarith [htL, Real.log_nonneg hx]
+  real_log [htx, Real.logb_nonneg one_lt_two hx]
 
 /-- Sequence form of recursive amplification: given a monotone function `f : ℕ → ℝ` (representing
 `k ↦ M(α_k(F))`) satisfying `f(k * m) ≥ √k / c - d` and `f(k * m) ≥ √k f(m) / a - b k` for all

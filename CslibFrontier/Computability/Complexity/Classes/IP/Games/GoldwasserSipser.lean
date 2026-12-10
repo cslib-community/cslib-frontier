@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.RoundC
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.Nat.PowClog
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -265,14 +266,10 @@ theorem le_two_pow_sub {x r ρ : ℕ} (h : x * 2 ^ r ≤ 2 ^ ρ) : x ≤ 2 ^ (ρ
 theorem two_pow_sub_le {N r ρ : ℕ} (h : 2 ^ r * 2 ^ ρ ≤ 3 ^ r * N) :
     2 ^ (ρ - r) ≤ N := by
   rcases le_or_gt r ρ with hr | hr
-  · have h3 : 3 ^ r ≤ 2 ^ r * 2 ^ r :=
-      (Nat.pow_le_pow_left (by decide) r).trans_eq (mul_pow 2 2 r)
+  · have h3 : 3 ^ r ≤ 2 ^ r * 2 ^ r := by nat_log
     have hmul : 2 ^ r * (2 ^ r * 2 ^ (ρ - r)) ≤ 2 ^ r * (2 ^ r * N) := by
-      calc 2 ^ r * (2 ^ r * 2 ^ (ρ - r)) = 2 ^ r * 2 ^ ρ := by
-            rw [← pow_add, Nat.add_sub_cancel' hr]
-        _ ≤ 3 ^ r * N := h
-        _ ≤ 2 ^ r * 2 ^ r * N := Nat.mul_le_mul_right _ h3
-        _ = 2 ^ r * (2 ^ r * N) := Nat.mul_assoc _ _ _
+      have : 2 ^ r * (2 ^ r * 2 ^ (ρ - r)) ≤ 2 ^ r * 2 ^ ρ := by nat_log
+      nlinarith [Nat.mul_le_mul_right N h3]
     exact Nat.le_of_mul_le_mul_left (Nat.le_of_mul_le_mul_left hmul (Nat.two_pow_pos r))
       (Nat.two_pow_pos r)
   · rw [Nat.sub_eq_zero_of_le hr.le, pow_zero]

@@ -26,7 +26,7 @@ import Mathlib.Tactic.Ring
 This module implements and verifies the deterministic `O(nodeChunks)` bottom-up point-update
 routine `freeTreeSetGenProg` for height-`5` `B`-ary free-slot radix trees over
 `Cslib.DataStructure.Dictionary.WordRAM.RadixFreeTree.Layout` and
-`ResizableSuccinct.writeBitSliceGenProg`.
+`BitPackedArray.writeBitSliceGenProg`.
 
 ## Main definitions
 
@@ -50,7 +50,6 @@ open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.FourRussians
-open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 /-- Recursive height-`h` `freeTreeSet` program setting slot `slot` to `occBit` (`0` = free). -/
 def freeTreeSetAtGenProg : (h : ℕ) → FreeTreeParams × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit

@@ -21,6 +21,7 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Algebra.BigOperators.EraseTwo
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -1498,12 +1499,7 @@ theorem hypergridMonoTest_complete_and_sound {ι : Type*} [Fintype ι] [Decidabl
     (∀ f : (ι → Fin m) → Bool, ∀ ε : ℝ, 0 < ε → ε ≤ relDistMonotoneGrid f →
       4 * (Fintype.card ι : ℝ) * (Nat.clog 2 m : ℝ) ≤ ε * (k : ℝ) →
       ((hypergridMonoTest ι m).repeatAll k).acceptProb f ≤ 1 / 3) := by
-  have hclog_pos : 0 < Nat.clog 2 m := by
-    by_contra h
-    have h0 : Nat.clog 2 m = 0 := by omega
-    have := Nat.le_pow_clog (by norm_num : 1 < 2) m
-    rw [h0] at this
-    omega
+  have hclog_pos : 0 < Nat.clog 2 m := by nat_log
   have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
   have : Nonempty (Fin (Nat.clog 2 m)) := ⟨⟨0, hclog_pos⟩⟩
   constructor

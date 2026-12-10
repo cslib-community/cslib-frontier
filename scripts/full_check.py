@@ -187,11 +187,11 @@ CI_ONLY = {
     "Sample runner disk use": "hosted-runner disk telemetry",
     "Report runner disk use": "hosted-runner disk telemetry",
     "Attach .lake from the runner's cache volume":
-        "CI cache on the `main` runner's cache volume (#12122)",
+        "CI cache on the `main` and merge-group runners' cache volume (#12122, #10370)",
     "Mark .lake on the cache volume complete":
-        "CI cache on the `main` runner's cache volume (#12122)",
+        "CI cache on the `main` and merge-group runners' cache volume (#12122, #10370)",
     "Detach .lake from the cache volume":
-        "CI cache on the `main` runner's cache volume (#12122)",
+        "CI cache on the `main` and merge-group runners' cache volume (#12122, #10370)",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
     "Restore .lake/build from the Actions cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",

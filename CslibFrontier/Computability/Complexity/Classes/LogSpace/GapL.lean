@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Classes.Counting.GapSubring
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Counting
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 import Mathlib.Algebra.Order.Group.Int
-public import Mathlib.Algebra.Ring.Subring.Defs
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Hoza
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CoinReplay
@@ -1634,49 +1634,9 @@ theorem natCast_sub_natCast_mem {f₁ f₂ : α → ℕ} (hf₁ : f₁ ∈ Sharp
 theorem natCast_mem {f : α → ℕ} (hf : f ∈ SharpL enc) : (fun a => (f a : ℤ)) ∈ GapL enc :=
   ⟨f, hf, 0, SharpL.zero_mem, fun a => by simp only [Pi.zero_apply, Nat.cast_zero, sub_zero]⟩
 
-/-- `0 ∈ GapL`. -/
-theorem zero_mem : (0 : α → ℤ) ∈ GapL enc :=
-  ⟨0, SharpL.zero_mem, 0, SharpL.zero_mem, fun _ => by simp only [Pi.zero_apply, Nat.cast_zero,
-    sub_self]⟩
-
-/-- `1 ∈ GapL`. -/
-theorem one_mem : (1 : α → ℤ) ∈ GapL enc :=
-  ⟨1, SharpL.one_mem, 0, SharpL.zero_mem, fun _ => by simp only [Pi.one_apply, Pi.zero_apply,
-    Nat.cast_one, Nat.cast_zero, sub_zero]⟩
-
-/-- `GapL` is closed under negation. -/
-theorem neg_mem {g : α → ℤ} (hg : g ∈ GapL enc) : (-g) ∈ GapL enc :=
-  let ⟨f₁, hf₁, f₂, hf₂, h⟩ := hg
-  ⟨f₂, hf₂, f₁, hf₁, fun a => by rw [Pi.neg_apply, h a, neg_sub]⟩
-
-/-- `GapL` is closed under addition. -/
-theorem add_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g₂ ∈ GapL enc) :
-    (g₁ + g₂) ∈ GapL enc := by
-  obtain ⟨a₁, ha₁, b₁, hb₁, h₁⟩ := hg₁
-  obtain ⟨a₂, ha₂, b₂, hb₂, h₂⟩ := hg₂
-  refine ⟨a₁ + a₂, SharpL.add_mem ha₁ ha₂, b₁ + b₂, SharpL.add_mem hb₁ hb₂, fun a => ?_⟩
-  simp only [Pi.add_apply, h₁ a, h₂ a, Nat.cast_add]
-  ring
-
-/-- `GapL` is closed under multiplication. -/
-theorem mul_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g₂ ∈ GapL enc) :
-    (g₁ * g₂) ∈ GapL enc := by
-  obtain ⟨a₁, ha₁, b₁, hb₁, h₁⟩ := hg₁
-  obtain ⟨a₂, ha₂, b₂, hb₂, h₂⟩ := hg₂
-  refine ⟨a₁ * a₂ + b₁ * b₂, SharpL.add_mem (SharpL.mul_mem ha₁ ha₂) (SharpL.mul_mem hb₁ hb₂),
-    a₁ * b₂ + b₁ * a₂, SharpL.add_mem (SharpL.mul_mem ha₁ hb₂) (SharpL.mul_mem hb₁ ha₂),
-    fun a => ?_⟩
-  simp only [Pi.mul_apply, Pi.add_apply, h₁ a, h₂ a, Nat.cast_add, Nat.cast_mul]
-  ring
-
 /-- `GapL` as a subring of the functions to `ℤ`. -/
-@[expose] def subring (enc : α ↪ List Bool) : Subring (α → ℤ) where
-  carrier := GapL enc
-  mul_mem' := mul_mem
-  one_mem' := one_mem
-  add_mem' := add_mem
-  zero_mem' := zero_mem
-  neg_mem' := neg_mem
+@[expose] def subring (enc : α ↪ List Bool) : Subring (α → ℤ) :=
+  gapSubring (SharpL.subsemiring enc)
 
 @[simp]
 theorem coe_subring : (subring enc : Set (α → ℤ)) = GapL enc :=
@@ -1685,6 +1645,26 @@ theorem coe_subring : (subring enc : Set (α → ℤ)) = GapL enc :=
 @[simp]
 theorem mem_subring {g : α → ℤ} : g ∈ subring enc ↔ g ∈ GapL enc :=
   Iff.rfl
+
+/-- `0 ∈ GapL`. -/
+theorem zero_mem : (0 : α → ℤ) ∈ GapL enc := (subring enc).zero_mem
+
+/-- `1 ∈ GapL`. -/
+theorem one_mem : (1 : α → ℤ) ∈ GapL enc := (subring enc).one_mem
+
+/-- `GapL` is closed under negation. -/
+theorem neg_mem {g : α → ℤ} (hg : g ∈ GapL enc) : (-g) ∈ GapL enc :=
+  (subring enc).neg_mem hg
+
+/-- `GapL` is closed under addition. -/
+theorem add_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g₂ ∈ GapL enc) :
+    (g₁ + g₂) ∈ GapL enc :=
+  (subring enc).add_mem hg₁ hg₂
+
+/-- `GapL` is closed under multiplication. -/
+theorem mul_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g₂ ∈ GapL enc) :
+    (g₁ * g₂) ∈ GapL enc :=
+  (subring enc).mul_mem hg₁ hg₂
 
 /-- `GapL` is closed under subtraction. -/
 theorem sub_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g₂ ∈ GapL enc) :

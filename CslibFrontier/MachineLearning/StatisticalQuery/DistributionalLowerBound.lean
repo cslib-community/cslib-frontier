@@ -7,11 +7,12 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
-public import CslibFrontier.Probability.PMF
+public import CslibFrontier.Probability.PMF.Variance
 public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Analysis.Real.Sqrt
 
 import CslibFrontier.Probability.Hellinger
+import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Simplex
@@ -35,7 +36,7 @@ family $\mathcal{D}$.
 
 * `Cslib.MachineLearning.StatisticalQuery.pmfL2Norm`, `avgAbsDiff`,
   `discNorm`: $L^2(D)$-normalized discrimination norm $\kappa_2(\mathcal{D}, D) \in
-  \mathbb{R}_{\ge 0}^\infty$ (built on `pmfExpect` from `VStatValid.lean`; takes value `⊤`
+  \mathbb{R}_{\ge 0}^\infty$ (built on `Cslib.Probability.PMF.expect`; takes value `⊤`
   whenever some distribution in $\mathcal{D}$ puts positive mass outside `D.support`).
 * `Cslib.MachineLearning.StatisticalQuery.HasStatDimAtLeast`, `statDim`: distributional
   statistical dimension in `ℕ∞`.
@@ -83,33 +84,33 @@ public section
 
 namespace Cslib.MachineLearning.StatisticalQuery
 
-open Finset Cslib.Probability.PMF
+open Finset Cslib.Probability Cslib.Probability.PMF
 open scoped BigOperators ENNReal
 
 /-! ### Discrimination norm $\kappa_2$ and Statistical Dimension $\mathrm{SDN}$ -/
 
 /-- $L^2(D)$-norm $\|h\|_D = \sqrt{\mathbb{E}_{x \sim D}[h(x)^2]}$. -/
 @[expose] noncomputable def pmfL2Norm {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) : ℝ :=
-  Real.sqrt (pmfExpect D (fun x ↦ h x ^ 2))
+  Real.sqrt (PMF.expect D (fun x ↦ h x ^ 2))
 
 theorem pmfL2Norm_nonneg {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) :
     0 ≤ pmfL2Norm D h :=
   Real.sqrt_nonneg _
 
 theorem pmfL2Norm_sq {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) :
-    pmfL2Norm D h ^ 2 = pmfExpect D (fun x ↦ h x ^ 2) :=
+    pmfL2Norm D h ^ 2 = PMF.expect D (fun x ↦ h x ^ 2) :=
   Real.sq_sqrt (Finset.sum_nonneg fun _ _ ↦ mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
 
 theorem pmfL2Norm_eq_one_iff {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) :
-    pmfL2Norm D h = 1 ↔ pmfExpect D (fun x ↦ h x ^ 2) = 1 :=
+    pmfL2Norm D h = 1 ↔ PMF.expect D (fun x ↦ h x ^ 2) = 1 :=
   ⟨fun hh ↦ by rw [← pmfL2Norm_sq, hh, one_pow], fun hsq ↦ by rw [pmfL2Norm, hsq, Real.sqrt_one]⟩
 
 /-- Expectation of a scaled indicator function under a finite distribution. -/
 theorem pmfExpect_ite_const {X : Type*} [Fintype X] (D : PMF X) (p : X → Prop) [DecidablePred p]
     (c : ℝ) :
-    pmfExpect D (fun x ↦ if p x then c else 0) =
+    PMF.expect D (fun x ↦ if p x then c else 0) =
       (∑ x : X, if p x then (D x).toReal else 0) * c := by
-  rw [pmfExpect, Finset.sum_mul]
+  rw [PMF.expect, Finset.sum_mul]
   refine Finset.sum_congr rfl fun x _ ↦ ?_
   by_cases hx : p x <;> simp [hx]
 
@@ -117,7 +118,7 @@ theorem pmfExpect_ite_const {X : Type*} [Fintype X] (D : PMF X) (p : X → Prop)
 \mathbb{E}_D[h]|]$ for a finite family $\mathcal{D}$ of distributions. -/
 @[expose] noncomputable def avgAbsDiff {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : PMF X)
     (h : X → ℝ) : ℝ :=
-  (∑ D' ∈ 𝒟, |pmfExpect D' h - pmfExpect D h|) / (𝒟.card : ℝ)
+  (∑ D' ∈ 𝒟, |PMF.expect D' h - PMF.expect D h|) / (𝒟.card : ℝ)
 
 theorem avgAbsDiff_nonneg {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : PMF X) (h : X → ℝ) :
     0 ≤ avgAbsDiff 𝒟 D h :=
@@ -125,7 +126,7 @@ theorem avgAbsDiff_nonneg {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : P
 
 theorem lt_avgAbsDiff_iff {X : Type*} [Fintype X] {𝒟 : Finset (PMF X)} (h𝒟 : 𝒟.Nonempty)
     (D : PMF X) (h : X → ℝ) {c : ℝ} :
-    c < avgAbsDiff 𝒟 D h ↔ c * (𝒟.card : ℝ) < ∑ D' ∈ 𝒟, |pmfExpect D' h - pmfExpect D h| :=
+    c < avgAbsDiff 𝒟 D h ↔ c * (𝒟.card : ℝ) < ∑ D' ∈ 𝒟, |PMF.expect D' h - PMF.expect D h| :=
   lt_div_iff₀ (Nat.cast_pos.mpr h𝒟.card_pos)
 
 /-- The discrimination norm $\kappa_2(\mathcal{D}, D) = \sup_{\|h\|_D = 1}
@@ -137,13 +138,13 @@ noncomputable def discNorm {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : 
 /-- Cauchy–Schwarz bound for a single distribution `D'` whose support lies in `D.support`. -/
 theorem abs_pmfExpect_sub_le_of_support {X : Type*} [Fintype X] {D D' : PMF X}
     (hsupp : D'.support ⊆ D.support) (h : X → ℝ) :
-    |pmfExpect D' h - pmfExpect D h| ≤
+    |PMF.expect D' h - PMF.expect D h| ≤
       Real.sqrt
           (∑ x : X, if D x = 0 then 0 else ((D' x).toReal - (D x).toReal) ^ 2 / (D x).toReal) *
         pmfL2Norm D h := by
-  have hdiff : pmfExpect D' h - pmfExpect D h =
+  have hdiff : PMF.expect D' h - PMF.expect D h =
       ∑ x : X, ((D' x).toReal - (D x).toReal) * h x := by
-    simp only [pmfExpect, ← Finset.sum_sub_distrib, sub_mul]
+    simp only [PMF.expect, ← Finset.sum_sub_distrib, sub_mul]
   rw [hdiff]
   let a : X → ℝ := fun x ↦
     if D x = 0 then 0 else ((D' x).toReal - (D x).toReal) / Real.sqrt (D x).toReal
@@ -169,7 +170,7 @@ theorem abs_pmfExpect_sub_le_of_support {X : Type*} [Fintype X] {D D' : PMF X}
     by_cases hx : D x = 0
     · simp [a, hx]
     · simp only [a, hx, ↓reduceIte, div_pow, Real.sq_sqrt ENNReal.toReal_nonneg]
-  have hb2 : ∑ x : X, b x ^ 2 = pmfExpect D (fun x ↦ h x ^ 2) := by
+  have hb2 : ∑ x : X, b x ^ 2 = PMF.expect D (fun x ↦ h x ^ 2) := by
     refine Finset.sum_congr rfl fun x _ ↦ ?_
     simp only [b, mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg]
   have hsum_eq : ∑ x : X, ((D' x).toReal - (D x).toReal) * h x = ∑ x : X, a x * b x :=
@@ -225,26 +226,26 @@ theorem discNorm_eq_top_iff {X : Type*} [Fintype X] {𝒟 : Finset (PMF X)} {D :
     let h : X → ℝ := fun x ↦ if x = x₀ then t else 1
     have hh : pmfL2Norm D h = 1 := by
       rw [pmfL2Norm_eq_one_iff]
-      calc pmfExpect D (fun x ↦ h x ^ 2)
-          = pmfExpect D (fun _ ↦ 1) := Finset.sum_congr rfl fun x _ ↦ by
+      calc PMF.expect D (fun x ↦ h x ^ 2)
+          = PMF.expect D (fun _ ↦ 1) := Finset.sum_congr rfl fun x _ ↦ by
               by_cases hx : x = x₀ <;> simp [h, hx, hDx₀]
-        _ = 1 := pmfExpect_const D 1
-    have hED : pmfExpect D h = 1 := by
-      calc pmfExpect D h
-          = pmfExpect D (fun _ ↦ 1) := Finset.sum_congr rfl fun x _ ↦ by
+        _ = 1 := PMF.expect_const D 1
+    have hED : PMF.expect D h = 1 := by
+      calc PMF.expect D h
+          = PMF.expect D (fun _ ↦ 1) := Finset.sum_congr rfl fun x _ ↦ by
               by_cases hx : x = x₀ <;> simp [h, hx, hDx₀]
-        _ = 1 := pmfExpect_const D 1
-    have hdiff : pmfExpect D' h - pmfExpect D h = (r : ℝ) * (𝒟.card : ℝ) := by
-      rw [hED, ← pmfExpect_const D' 1, ← pmfExpect_sub, pmfExpect,
+        _ = 1 := PMF.expect_const D 1
+    have hdiff : PMF.expect D' h - PMF.expect D h = (r : ℝ) * (𝒟.card : ℝ) := by
+      rw [hED, ← PMF.expect_const D' 1, ← PMF.expect_sub, PMF.expect,
         Finset.sum_eq_single x₀ (fun x _ hx ↦ by simp [h, hx]) (by simp)]
       simp only [h, ↓reduceIte, t, add_sub_cancel_left]
       exact mul_div_cancel₀ _ hD'pos.ne'
     have havg : (r : ℝ) ≤ avgAbsDiff 𝒟 D h := by
-      have hsingle : |pmfExpect D' h - pmfExpect D h| ≤
-          ∑ P ∈ 𝒟, |pmfExpect P h - pmfExpect D h| :=
-        Finset.single_le_sum (f := fun P ↦ |pmfExpect P h - pmfExpect D h|)
+      have hsingle : |PMF.expect D' h - PMF.expect D h| ≤
+          ∑ P ∈ 𝒟, |PMF.expect P h - PMF.expect D h| :=
+        Finset.single_le_sum (f := fun P ↦ |PMF.expect P h - PMF.expect D h|)
           (fun _ _ ↦ abs_nonneg _) hD'
-      have habs : |pmfExpect D' h - pmfExpect D h| = (r : ℝ) * (𝒟.card : ℝ) := by
+      have habs : |PMF.expect D' h - PMF.expect D h| = (r : ℝ) * (𝒟.card : ℝ) := by
         rw [hdiff, abs_of_nonneg (by positivity)]
       rw [avgAbsDiff, le_div_iff₀ hcard, ← habs]
       exact hsingle
@@ -478,9 +479,9 @@ private theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
   have havg_le : avgAbsDiff (binBadSet 𝒟₀ D κ h ℓ) D g ≤ κ :=
     (discNorm_le_ofReal_iff hκ).mp hdisc g hgnorm
   have hexp_diff (D' : PMF X) :
-      pmfExpect D' g - pmfExpect D g =
+      PMF.expect D' g - PMF.expect D g =
         (mvstatProb L D' h {ℓ} - mvstatProb L D h {ℓ}) / Real.sqrt (mvstatProb L D h {ℓ}) := by
-    have h1 (P : PMF X) : pmfExpect P g =
+    have h1 (P : PMF X) : PMF.expect P g =
         mvstatProb L P h {ℓ} / Real.sqrt (mvstatProb L D h {ℓ}) := by
       rw [pmfExpect_ite_const, div_eq_mul_inv]
       simp [mvstatProb]
@@ -490,7 +491,7 @@ private theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
     calc κ * ((binBadSet 𝒟₀ D κ h ℓ).card : ℝ)
         = ∑ _D' ∈ binBadSet 𝒟₀ D κ h ℓ, κ := by
           rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
-      _ < ∑ D' ∈ binBadSet 𝒟₀ D κ h ℓ, |pmfExpect D' g - pmfExpect D g| := by
+      _ < ∑ D' ∈ binBadSet 𝒟₀ D κ h ℓ, |PMF.expect D' g - PMF.expect D g| := by
           refine Finset.sum_lt_sum_of_nonempty hBne fun D' hD' ↦ ?_
           rw [hexp_diff D', abs_div, abs_of_pos (Real.sqrt_pos.mpr hp_pos),
             lt_div_iff₀ (Real.sqrt_pos.mpr hp_pos)]
@@ -1261,9 +1262,9 @@ theorem oneMStat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L m d : �
   have href_acc : ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D ≤ 1 / 3 := by
     have hsum1 : ∑ ω : Ω, (μ ω).toReal * (1 - (A ω).acceptProb D) =
         1 - ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D := by
-      change pmfExpect μ (fun ω => 1 - (A ω).acceptProb D) =
-        1 - pmfExpect μ (fun ω => (A ω).acceptProb D)
-      rw [pmfExpect_sub, pmfExpect_const]
+      change PMF.expect μ (fun ω => 1 - (A ω).acceptProb D) =
+        1 - PMF.expect μ (fun ω => (A ω).acceptProb D)
+      rw [PMF.expect_sub, PMF.expect_const]
     linarith
   have havg_ge : (2 / 3 : ℝ) ≤
       (∑ D' ∈ 𝒟₀, ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D') / (𝒟₀.card : ℝ) := by

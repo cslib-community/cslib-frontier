@@ -25,15 +25,8 @@ import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.LookupBEq
@@ -44,7 +37,7 @@ import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -123,11 +116,7 @@ theorem isValidWordPair_encProd (a b : List Bool) :
 
 @[fun_prop] theorem computableInPolyTime_isValidWordPair :
     ComputableInPolyTime isValidWordPair encBits encBool := by
-  unfold isValidWordPair
-  exact ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.encoding_comp
-      (ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited))
-    .id'
+  polytime [isValidWordPair]
 
 /-- Decode a candidate salted signature `w : List Bool` as raw salt bits and an optional preimage
 `(rBits, xOpt)`, rejecting malformed framings or salt lengths as `(List.replicate sLen false,
@@ -329,19 +318,13 @@ s)`. -/
 theorem isPPTOn_wordSampleRealPair (sys : WordTrapdoorPreimageSystem) :
     IsPPTOn (encProd encUnary encBits) encWordOptPair
       (fun p : ℕ × List Bool => sys.wordSampleRealPair p.1 p.2) := by
-  unfold wordSampleRealPair
-  have hlen := sys.targetLen_poly
-  have hinv := sys.invert_ppt
-  ppt
+  realize_ppt [wordSampleRealPair]
 
 @[program_certificate]
 theorem isPPTOn_wordSampleSimPair (sys : WordTrapdoorPreimageSystem) :
     IsPPTOn (encProd encUnary encBits) encWordOptPair
       (fun p : ℕ × List Bool => sys.wordSampleSimPair p.1 p.2) := by
-  unfold wordSampleSimPair
-  have hsp := sys.samplePreimage_ppt
-  have hev := sys.eval_poly
-  ppt
+  realize_ppt [wordSampleSimPair]
 
 /-- Combined polynomial length bound on `(1ⁿ, pk, sk)` supports for `(pk, sk) ← sys.keyGen n`
 together with `y` (`length = sys.targetLen n`), `(sys.invert n sk y)`, and `(sys.samplePreimage n
@@ -932,10 +915,7 @@ private theorem exists_savedWordReplay_outBound (sys : WordTrapdoorPreimageSyste
   let inBound : ℕ → ℕ :=
     fun n => 2 * n + 4 + 2 * keyBound n + savedCoinBudget c d keyC keyD n
   let outBound : ℕ → ℕ := fun n => cOut * (inBound n + 1) ^ dOut
-  have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
-    unfold savedCoinBudget
-    fun_prop
-  refine ⟨outBound, by dsimp [outBound, inBound]; fun_prop,
+  refine ⟨outBound, by realize_ppt [outBound, inBound, savedCoinBudget],
     fun n pk coins State oracle s s' res ⟨sk, hkeys⟩ hcoins hres => ?_⟩
   have hpk := (hkeyLen n (pk, sk) hkeys).1
   dsimp only at hpk
@@ -1198,9 +1178,7 @@ private theorem negligible_inv_two_pow_targetLen_of_wordPreimageResistant
     (sys : WordTrapdoorPreimageSystem) (hInv : WordPreimageResistant sys) :
     Negligible fun n => (2 : ℝ≥0)⁻¹ ^ sys.targetLen n := by
   let I_const : WordPreimageInverter := fun _ _ => pure (some [])
-  have hI_ppt : I_const.IsPPT := by
-    unfold WordPreimageInverter.IsPPT I_const
-    exact ComputableInPolyTime.isPPTOn (ComputableInPolyTime.const (some []))
+  have hI_ppt : I_const.IsPPT := by realize_ppt [WordPreimageInverter.IsPPT, I_const]
   have hneg := hInv I_const hI_ppt
   have heq : ∀ n, Game.succProbability (ProbComp.eval (wordTargetGame sys I_const n)) =
       (2 : ℝ≥0)⁻¹ ^ sys.targetLen n := by

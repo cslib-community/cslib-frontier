@@ -57,7 +57,10 @@ modulus `N = p * q` and public nonresidue `z ∈ QNR_N^{+1}`:
   `QuadraticResiduosityHard` relative to `gen`, Blum moduli and `n`-bit primes. Its reduction
   `blumQRDistinguisher` encrypts `m₀` and multiplies the ciphertext by the challenge when
   `m₀ ≠ m₁`; it is certified strict PPT (`isPPTOn_blumQRDistinguisher`) and loses only a
-  `20 / 2 ^ n` sampling tail (`advantage_blumGame_le_qr`). When the prime bit-lengths are also
+  `20 / 2 ^ n` sampling tail (`advantage_blumGame_le_qr`). Without any prime-size upper bound,
+  `indcpaOn_validBoundedWords_blumGoldwasserMicali` lifts this to length-bounded bitwise
+  `Encryption.INDCPAOn (Encryption.validBoundedWords maxLen)` for any unary polynomial-time cap
+  `maxLen`. When the prime bit-lengths are also
   polynomially bounded in `n` (as for `sizeBound = (· + c)` or any strict-PPT `gen`),
   `wordINDCPA_blumGoldwasserMicali` provides the Blum-modulus multi-bit step toward #5293 (after
   [KatzLindell2020], Section 15.4.4 and Exercise 15.12, locator not verified; not the textbook
@@ -960,6 +963,22 @@ theorem length_blumPublicKey_le {p q B : ℕ} (hp : p.size ≤ B) (hq : q.size �
     Nat.size_eq_bits_len _ ▸ Nat.size_le.mpr (lt_of_le_of_lt (Nat.sub_le _ _) hmul)
   simp only [blumPublicKey, encProd_apply, List.length_append, length_delimit, encNat_apply]
   omega
+
+/-- Length-bounded bitwise `Encryption.INDCPAOn` for `(blumKeyGen gen, encryptWord)` for any unary
+polynomial-time length cap `maxLen`, from `QuadraticResiduosityHard` on Blum moduli without any
+prime-size upper bound. -/
+theorem indcpaOn_validBoundedWords_blumGoldwasserMicali {gen : ℕ → ProbComp ModulusDesc}
+    (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n))
+    {maxLen : ℕ → ℕ} (hmax : ComputableInPolyTime maxLen encUnary encUnary) :
+    Encryption.INDCPAOn (Encryption.validBoundedWords maxLen) encBits
+      (blumKeyGen gen) encryptWord :=
+  (indcpa_blumGoldwasserMicali hblum hsize hQR).indcpaOn_bitwiseEncrypt
+    (Encryption.computableInPolyTime_validBoundedWords hmax)
+    isPPTOn_encrypt hmax fun _ _ _ _ _ hv => by
+      simpa only [Encryption.validBoundedWords, Bool.and_eq_true, beq_iff_eq,
+        decide_eq_true_eq] using hv
 
 /-- Blum-modulus multi-bit IND-CPA step toward #5293 (after [KatzLindell2020], Section 15.4.4 and
 Exercise 15.12, locator not verified; not the textbook `QNR_N^{+1}` key-generator endpoint). Let
