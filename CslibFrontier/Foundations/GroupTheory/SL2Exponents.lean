@@ -23,7 +23,6 @@ import Mathlib.Algebra.QuadraticAlgebra.NormDeterminant
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.GroupTheory.QuotientGroup.Basic
 import Mathlib.LinearAlgebra.Matrix.CharP
-import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -102,9 +101,7 @@ private theorem sl2_pow_order_dvd_odd {F : Type*} [Field F] [Fintype F]
     have hM2p : M ^ (2 * p) = 1 := by
       rw [mul_comm, pow_mul, hMp, smul_pow, one_pow, ← pow_mul, mul_comm, pow_mul, hs2, one_pow,
         one_smul]
-    have hcop2p : Nat.Coprime 2 p :=
-      Nat.prime_two.coprime_iff_not_dvd.mpr fun hd =>
-        hodd ((Nat.prime_dvd_prime_iff_eq Nat.prime_two hp).mp hd).symm
+    have hcop2p : Nat.Coprime 2 p := (Nat.coprime_primes Nat.prime_two hp).mpr hodd.symm
     have h2_dvd : 2 ∣ L :=
       dvd_trans ⟨(q - 1) / 2, by omega⟩
         (dvd_trans (Nat.dvd_lcm_left (q - 1) (q + 1)) (Nat.dvd_lcm_right p _))
@@ -216,8 +213,9 @@ theorem exponent_sl2_odd {F : Type*} [Field F] [Fintype F] (hodd : ringChar F �
         Matrix.one_apply_eq] at hDe
       exact hord_g ▸ orderOf_dvd_of_pow_eq_one (Units.ext hDe)
 
-/-- For every field `F` with `ringChar F ≠ 2`, `2 * exp(PSL₂(F)) = exp(SL₂(F))`. -/
-theorem exponent_psl2_odd_eq_half {F : Type*} [Field F] (hodd : ringChar F ≠ 2) :
+/-- For every integral domain `F` with `ringChar F ≠ 2`,
+`2 * exp(PSL₂(F)) = exp(SL₂(F))`. -/
+theorem exponent_psl2_odd_eq_half {F : Type*} [CommRing F] [IsDomain F] (hodd : ringChar F ≠ 2) :
     2 * Monoid.exponent (Matrix.ProjectiveSpecialLinearGroup (Fin 2) F) =
       Monoid.exponent (Matrix.SpecialLinearGroup (Fin 2) F) := by
   let Z := Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) F)
@@ -259,9 +257,7 @@ theorem exponent_psl2_odd {F : Type*} [Field F] [Fintype F] (hodd : ringChar F �
     dvd_trans ⟨(q - 1) / 2, by omega⟩ (Nat.dvd_lcm_left (q - 1) (q + 1))
   rcases h2_lcm with ⟨m, hm⟩
   rw [hm, Nat.mul_div_cancel_left m (by decide : 0 < 2)]
-  have hcop : Nat.Coprime p 2 :=
-    hp.coprime_iff_not_dvd.mpr fun hd =>
-      hodd ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp hd)
+  have hcop : Nat.Coprime p 2 := (Nat.coprime_primes hp Nat.prime_two).mpr hodd
   have hlcm_half : 2 * Nat.lcm p m = Nat.lcm p (2 * m) := by
     by_cases hm0 : m = 0
     · exfalso
@@ -504,18 +500,17 @@ theorem psl2_zmod5_mulEquiv_alternating5 :
 
 /-! ### 3. Concrete central-extension exponent-drop families -/
 
-/-- For every `k ≥ 3`, the dihedral group `D_{2 ^ (k - 1)}` has `2`-adic exponent valuation `k - 1`
-(with `2 ^ (k - 1) ≥ 4`), which strictly drops in the central quotient `D_{2 ^ (k - 1)} ⧸ Z`. -/
-theorem dihedral_two_exponent_drop {k : ℕ} (hk : 3 ≤ k) :
+/-- For every `k ≥ 2`, the dihedral group `D_{2 ^ (k - 1)}` has `2`-adic exponent valuation
+`k - 1`, which strictly drops in the central quotient `D_{2 ^ (k - 1)} ⧸ Z`. -/
+theorem dihedral_two_exponent_drop {k : ℕ} (hk : 2 ≤ k) :
     let G := DihedralGroup (2 ^ (k - 1))
     let Z := Subgroup.center G
     padicValNat 2 (Monoid.exponent G) = k - 1 ∧
-      4 ≤ 2 ^ (k - 1) ∧
       padicValNat 2 (Monoid.exponent (G ⧸ Z)) < k - 1 := by
   set G := DihedralGroup (2 ^ (k - 1))
   set Z := Subgroup.center G
-  have h4 : 4 ≤ 2 ^ (k - 1) :=
-    le_trans (by decide : 4 ≤ 2 ^ 2) (Nat.pow_le_pow_right (by decide) (by omega))
+  have h2le : 2 ≤ 2 ^ (k - 1) :=
+    le_trans (by decide : 2 ≤ 2 ^ 1) (Nat.pow_le_pow_right (by decide) (by omega))
   have : NeZero (2 ^ (k - 1)) := ⟨by omega⟩
   have hvalG : padicValNat 2 (Monoid.exponent G) = k - 1 := by
     have hexpG : Monoid.exponent G = 2 ^ (k - 1) := by
@@ -523,33 +518,50 @@ theorem dihedral_two_exponent_drop {k : ℕ} (hk : 3 ≤ k) :
       change Nat.lcm (2 ^ (k - 1)) 2 = 2 ^ (k - 1)
       exact Nat.lcm_eq_left (dvd_pow_self 2 (show k - 1 ≠ 0 by omega))
     rw [hexpG, Nat.padicValNat_def, multiplicity_base_pow (by decide : 1 < 2)]
-  have hZ_eq : Z = Subgroup.zpowers (DihedralGroup.r (2 ^ (k - 2) : ℕ)) := by
-    have hstep : 2 ^ (k - 1) = 2 * 2 ^ (k - 2) := by
-      rw [← pow_succ', show k - 2 + 1 = k - 1 by omega]
-    have hdiv : 2 ^ (k - 1) / 2 = 2 ^ (k - 2) := by
-      rw [hstep, Nat.mul_div_cancel_left _ (by decide : 0 < 2)]
-    rw [← hdiv]
-    exact DihedralGroup.center_eq_closure_of_even_ne_two
-      ⟨2 ^ (k - 2), by rw [← two_mul, ← hstep]⟩ (by omega)
   have hdvdQ : Monoid.exponent (G ⧸ Z) ∣ 2 ^ (k - 2) := by
-    refine Monoid.exponent_dvd_of_forall_pow_eq_one fun x => ?_
-    obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective Z x
-    rw [← map_pow, ← MonoidHom.mem_ker, QuotientGroup.ker_mk']
-    cases g with
-    | r i =>
-        rw [hZ_eq, DihedralGroup.r_pow]
-        refine ⟨(i.val : ℤ), ?_⟩
-        dsimp only
-        rw [DihedralGroup.r_zpow, Int.cast_natCast, ZMod.natCast_zmod_val, mul_comm]
-    | sr i =>
-        rcases dvd_pow_self 2 (show k - 2 ≠ 0 by omega) with ⟨m, hm⟩
-        rw [hm, pow_mul, sq, DihedralGroup.sr_mul_self, one_pow]
-        exact Z.one_mem
+    by_cases hk2 : k = 2
+    · subst hk2
+      have hneg : ∀ x : ZMod 2, -x = x := fun x =>
+        neg_eq_iff_add_eq_zero.mpr (two_mul x ▸ mul_eq_zero_of_left (ZMod.natCast_self 2) x)
+      have hcomm : ∀ a b : DihedralGroup 2, a * b = b * a
+        | .r j, .r i => by simp only [DihedralGroup.r_mul_r, add_comm]
+        | .r j, .sr i => by
+          simp only [DihedralGroup.r_mul_sr, DihedralGroup.sr_mul_r, sub_eq_add_neg, hneg]
+        | .sr j, .r i => by
+          simp only [DihedralGroup.r_mul_sr, DihedralGroup.sr_mul_r, sub_eq_add_neg, hneg]
+        | .sr j, .sr i => by simp only [DihedralGroup.sr_mul_sr, sub_eq_add_neg, hneg, add_comm]
+      refine Monoid.exponent_dvd_of_forall_pow_eq_one fun x => ?_
+      obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective Z x
+      exact (pow_one (QuotientGroup.mk' Z g)).trans
+        ((QuotientGroup.eq_one_iff g).mpr (Subgroup.mem_center_iff.mpr fun h => hcomm h g))
+    · have h4 : 4 ≤ 2 ^ (k - 1) :=
+        le_trans (by decide : 4 ≤ 2 ^ 2) (Nat.pow_le_pow_right (by decide) (by omega))
+      have hZ_eq : Z = Subgroup.zpowers (DihedralGroup.r (2 ^ (k - 2) : ℕ)) := by
+        have hstep : 2 ^ (k - 1) = 2 * 2 ^ (k - 2) := by
+          rw [← pow_succ', show k - 2 + 1 = k - 1 by omega]
+        have hdiv : 2 ^ (k - 1) / 2 = 2 ^ (k - 2) := by
+          rw [hstep, Nat.mul_div_cancel_left _ (by decide : 0 < 2)]
+        rw [← hdiv]
+        exact DihedralGroup.center_eq_closure_of_even_ne_two
+          ⟨2 ^ (k - 2), by rw [← two_mul, ← hstep]⟩ (by omega)
+      refine Monoid.exponent_dvd_of_forall_pow_eq_one fun x => ?_
+      obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective Z x
+      rw [← map_pow, ← MonoidHom.mem_ker, QuotientGroup.ker_mk']
+      cases g with
+      | r i =>
+          rw [hZ_eq, DihedralGroup.r_pow]
+          refine ⟨(i.val : ℤ), ?_⟩
+          dsimp only
+          rw [DihedralGroup.r_zpow, Int.cast_natCast, ZMod.natCast_zmod_val, mul_comm]
+      | sr i =>
+          rcases dvd_pow_self 2 (show k - 2 ≠ 0 by omega) with ⟨m, hm⟩
+          rw [hm, pow_mul, sq, DihedralGroup.sr_mul_self, one_pow]
+          exact Z.one_mem
   have hle : padicValNat 2 (Monoid.exponent (G ⧸ Z)) ≤ k - 2 := by
     rw [Nat.padicValNat_def]
     exact (Nat.pow_dvd_pow_iff_le_right (by decide : 1 < 2)).mp
       (dvd_trans (pow_multiplicity_dvd 2 _) hdvdQ)
-  exact ⟨hvalG, h4, lt_of_le_of_lt hle (by omega)⟩
+  exact ⟨hvalG, lt_of_le_of_lt hle (by omega)⟩
 
 /-- For any prime `p`, exponent `a`, and finite group `H` with
 `padicValNat p (Monoid.exponent H) < a`, the direct product
@@ -592,20 +604,22 @@ theorem prod_zmod_exponent_drop {p a : ℕ} {H : Type*} [Group H] [Finite H]
     exact Monoid.exponent_eq_of_mulEquiv hcongr
   exact ⟨hZ_center, hvalG, hquot_exp.symm ▸ hH⟩
 
-/-- Over any finite field of characteristic `2`, `Z(SL₂(F)) = ⊥`, so `SL₂(F)` and `PSL₂(F)` have
-identical group exponents. -/
-theorem exponent_sl2_eq_psl2_of_char_two {F : Type*} [Field F] [Finite F]
+/-- Over any integral domain of characteristic `2`, `Z(SL₂(F)) = ⊥`, so `SL₂(F)` and `PSL₂(F)`
+have identical group exponents. -/
+theorem exponent_sl2_eq_psl2_of_char_two {F : Type*} [CommRing F] [IsDomain F]
     (hc2 : ringChar F = 2) :
     Monoid.exponent (Matrix.SpecialLinearGroup (Fin 2) F) =
       Monoid.exponent (Matrix.ProjectiveSpecialLinearGroup (Fin 2) F) := by
-  have : Fintype F := Fintype.ofFinite F
   let SL := Matrix.SpecialLinearGroup (Fin 2) F
   let PSL := Matrix.ProjectiveSpecialLinearGroup (Fin 2) F
-  have hcard := (Cslib.GroupTheory.HallAndPSL2.card_center_sl2_and_psl2 F).left
-  simp only [hc2, ↓reduceIte] at hcard
-  have hZ_bot : Subgroup.center SL = ⊥ := Subgroup.card_eq_one.mp hcard
+  have h20 : (2 : F) = 0 := by
+    simpa only [Nat.cast_ofNat] using (ringChar.spec F 2).mpr (hc2 ▸ dvd_rfl)
+  have h1 : (-1 : SL) = 1 :=
+    not_ne_iff.mp (mt (Cslib.GroupTheory.sl2_neg_one_ne_one_iff F).mp (not_not.mpr h20))
+  have hZ_bot : Subgroup.center SL = ⊥ := eq_bot_iff.mpr fun g hg =>
+    Subgroup.mem_bot.mpr <| ((Cslib.GroupTheory.mem_center_sl2_iff g).mp hg).elim id (·.trans h1)
   let e : SL ≃* PSL :=
-    ((QuotientGroup.quotientBot.symm).trans (QuotientGroup.quotientMulEquivOfEq hZ_bot.symm))
+    QuotientGroup.quotientBot.symm.trans (QuotientGroup.quotientMulEquivOfEq hZ_bot.symm)
   exact Monoid.exponent_eq_of_mulEquiv e
 
 end Cslib.GroupTheory.SL2Exponents
