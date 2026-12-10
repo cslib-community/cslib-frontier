@@ -502,7 +502,6 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxValues
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.ClampedRow
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.Derandomizer
 public import CslibFrontier.Computability.Complexity.Classes.RelaxedError
-public import CslibFrontier.DataStructure.CellProbe.StaticPolyEval.Defs
 public import CslibFrontier.DataStructure.VanEmdeBoas.Elements
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Restrict
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
