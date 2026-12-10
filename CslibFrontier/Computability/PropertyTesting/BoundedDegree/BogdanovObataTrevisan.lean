@@ -16,10 +16,7 @@ public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 import CslibFrontier.Computability.DecisionTree.FreeM
@@ -34,7 +31,10 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Perm
+import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -297,9 +297,9 @@ private lemma card_solutions_eq_of_strictHalfExpander {m n k r : ℕ}
     omega
 
 /-- **Expansion-to-`𝔽₂`-independence & `r`-wise uniformity**
-[BogdanovObataTrevisan2002]: if `H` is a strict `(r, > k / 2)` left expander, every subset
-`S` of at most `r` parity equations is `𝔽₂`-linearly independent and admits exactly `2 ^ (n - #S)`
-solutions for every right-hand side `b`. -/
+(step after [BogdanovObataTrevisan2002]): if `H` is a strict `(r, > k / 2)` left expander, every
+subset `S` of at most `r` parity equations is `𝔽₂`-linearly independent and admits exactly
+`2 ^ (n - #S)` solutions for every right-hand side `b`. -/
 theorem linearIndependent_and_solutions_of_leftExpander {m n k r : ℕ}
     {H : Fin m → Finset (Fin n)} (hH : IsStrictHalfExpander H k r)
     (S : Finset (Fin m)) (hSr : #S ≤ r) :
@@ -362,46 +362,25 @@ private lemma freeM_gauge_indistinguishable_aux {m n k r w : ℕ}
             #{z : Fin n → Bool | (∀ e ∈ S', (shift e ^^ parityOn (H e) z) = val' e) ∧
               (next (resp q val')).eval
                 (fun q' => resp q' (fun e => shift e ^^ parityOn (H e) z)) = true} := by
-      let F : Finset (Fin n → Bool) := univ.filter fun z =>
-        (∀ e ∈ S, (shift e ^^ parityOn (H e) z) = val e) ∧
-        (PFunctor.FreeM.liftBind (P := PFunctor.monomial Q A) q next).eval
-          (fun q' => resp q' (fun e => shift e ^^ parityOn (H e) z)) = true
-      have hfib_sum := Finset.sum_card_fiberwise_eq_card_filter F univ
-        (fun z (e : D) => shift e.val ^^ parityOn (H e.val) z)
-      simp only [mem_univ, filter_true] at hfib_sum
-      rw [show #{z : Fin n → Bool | _} = #F from rfl, ← hfib_sum]
-      refine sum_congr rfl fun u _ => ?_
-      dsimp only
-      congr 1
-      ext z
+      let f (z : Fin n → Bool) (e : Fin m) : Bool := shift e ^^ parityOn (H e) z
+      rw [Finset.card_eq_sum_card_fiberwise (f := fun z (e : D) => f z e.val) (t := univ)
+        (fun _ _ => mem_univ _)]
+      refine sum_congr rfl fun u _ => congrArg Finset.card <| Finset.ext fun z => ?_
       rw [mem_filter, mem_filter, mem_filter]
       simp only [mem_univ, true_and, PFunctor.FreeM.eval_liftBind]
-      have hiff : (∀ e ∈ S', (shift e ^^ parityOn (H e) z) =
-            (if h : e ∈ D then u ⟨e, h⟩ else val e)) ↔
-          (∀ e ∈ S, (shift e ^^ parityOn (H e) z) = val e) ∧
-            (fun e : D => shift e.val ^^ parityOn (H e.val) z) = u := by
-        constructor
-        · intro hS'
-          refine ⟨fun e heS => ?_, funext fun ⟨e, heD⟩ => ?_⟩
-          · have heD : e ∉ D := fun h => (mem_sdiff.1 h).2 heS
-            simpa only [heD, ↓reduceDIte] using hS' e (mem_union_left _ heS)
-          · simpa only [heD, ↓reduceDIte] using hS' e (mem_sdiff.1 heD).1
+      have hiff : (∀ e ∈ S', f z e = if h : e ∈ D then u ⟨e, h⟩ else val e) ↔
+          (∀ e ∈ S, f z e = val e) ∧ (fun e : D => f z e.val) = u := by
+        refine ⟨fun hS' => ⟨fun e heS => ?_, funext fun ⟨e, heD⟩ => ?_⟩, ?_⟩
+        · simpa only [D, mem_sdiff, heS, not_true_eq_false, and_false, ↓reduceDIte] using
+            hS' e (mem_union_left _ heS)
+        · simpa only [heD, ↓reduceDIte] using hS' e (mem_sdiff.1 heD).1
         · rintro ⟨hS, rfl⟩ e heS'
           by_cases heD : e ∈ D
           · simp only [heD, ↓reduceDIte]
-          · have heS : e ∈ S := by
-              simp only [D, mem_sdiff, not_and, not_not] at heD
-              exact heD heS'
-            simp only [heD, ↓reduceDIte, hS e heS]
-      constructor
-      · rintro ⟨⟨hS_z, hT_z⟩, hu⟩
-        have hS'_z := hiff.2 ⟨hS_z, hu⟩
-        have hreq := hresp q _ _ fun e he => hS'_z e (mem_union_right S he)
-        exact ⟨hS'_z, hreq ▸ hT_z⟩
-      · rintro ⟨hS'_z, hT_z⟩
-        have hreq := hresp q _ _ fun e he => hS'_z e (mem_union_right S he)
-        obtain ⟨hS_z, hu⟩ := hiff.1 hS'_z
-        exact ⟨⟨hS_z, hreq.symm ▸ hT_z⟩, hu⟩
+          · simp only [heD, ↓reduceDIte, hS e (by_contra fun h => heD (mem_sdiff.2 ⟨heS', h⟩))]
+      rw [and_right_comm, ← hiff]
+      exact and_congr_right fun hS'_z => by
+        rw [hresp q (f z) _ fun e he => hS'_z e (mem_union_right S he)]
     have hL := hpart b
     have hR := hpart (fun _ => false)
     simp only [Bool.false_xor] at hR
@@ -413,9 +392,6 @@ private lemma freeM_gauge_indistinguishable_aux {m n k r w : ℕ}
         conv_rhs => rw [show d = (d - 1) + 1 by omega]
         ring
       omega
-    have hSsub (e : Fin m) (heS : e ∈ S) : val' e = val e := by
-      have heD : e ∉ D := fun h => (mem_sdiff.1 h).2 heS
-      simp only [val', heD, ↓reduceDIte]
     have hq_sub (shift : Fin m → Bool)
         (hd : ∀ z : Fin n → Bool, (∀ e ∈ S, (shift e ^^ parityOn (H e) z) = val e) →
           (PFunctor.FreeM.liftBind (P := PFunctor.monomial Q A) q next).countQueries
@@ -424,7 +400,9 @@ private lemma freeM_gauge_indistinguishable_aux {m n k r w : ℕ}
         (next (resp q val')).countQueries
           (fun q' => resp q' (fun e => shift e ^^ parityOn (H e) z)) ≤ d - 1 := by
       have hreq := hresp q _ _ fun e he => hz e (mem_union_right S he)
-      have hq := hd z fun e he => (hz e (mem_union_left _ he)).trans (hSsub e he)
+      have hq := hd z fun e he => by
+        simpa only [val', D, mem_sdiff, he, not_true_eq_false, and_false, ↓reduceDIte] using
+          hz e (mem_union_left _ he)
       rw [PFunctor.FreeM.countQueries_liftBind, hreq] at hq
       omega
     exact freeM_gauge_indistinguishable_aux hH b supp hw resp hresp
@@ -503,13 +481,6 @@ theorem incidence_gauge_indistinguishable {m n k r Δ d : ℕ}
 
 /-! ### 4. Canonical `3`-CNF encoding (`Logic.PL.xorCNF`) and configuration-model expanders -/
 
-private lemma countP_flatMap {α β : Type*} (l : List α) (f : α → List β) (p : β → Bool) :
-    (l.flatMap f).countP p = (l.map fun a => (f a).countP p).sum := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    simp only [List.flatMap_cons, List.countP_append, List.map_cons, List.sum_cons, ih]
-
 private lemma length_parityOnEq_three {n : ℕ} {B : Finset (Fin n)} (hB : #B = 3) (c : Bool) :
     (Logic.PL.CNF.parityOnEq B c).length = 4 := by
   rw [Logic.PL.CNF.length_parityOnEq (card_pos.1 (by omega)), hB]
@@ -528,7 +499,8 @@ private lemma xorCNF_props {m n Δ : ℕ} {H : Fin m → Finset (Fin n)}
     fun _ hc => Logic.PL.length_of_mem_xorCNF h3 b hc
   have hocc : ∀ j : Fin n, (Logic.PL.xorCNF H b).occurrences j ≤ 4 * Δ := by
     intro j
-    rw [Logic.PL.CNF.occurrences, Logic.PL.xorCNF, countP_flatMap]
+    rw [Logic.PL.CNF.occurrences, Logic.PL.xorCNF, List.countP_flatMap]
+    dsimp only [Function.comp_def]
     have hsum_le : ((List.finRange m).map fun e =>
         (Logic.PL.CNF.parityOnEq (H e) (b e)).countP fun c => decide (∃ l ∈ c, l.1 = j)).sum ≤
         ∑ e : Fin m, if j ∈ H e then 4 else 0 := by
@@ -553,7 +525,9 @@ private lemma xorCNF_props {m n Δ : ℕ} {H : Fin m → Finset (Fin n)}
   have hunsat : ∀ x : Fin n → Bool,
       #{e : Fin m | b e ≠ parityOn (H e) x} ≤ (Logic.PL.xorCNF H b).countUnsat x := by
     intro x
-    rw [Logic.PL.CNF.countUnsat, Logic.PL.xorCNF, countP_flatMap, ← Fin.sum_univ_def, card_filter]
+    rw [Logic.PL.CNF.countUnsat, Logic.PL.xorCNF, List.countP_flatMap]
+    dsimp only [Function.comp_def]
+    rw [← Fin.sum_univ_def, card_filter]
     refine sum_le_sum fun e _ => ?_
     split_ifs with hne
     · by_contra h0
