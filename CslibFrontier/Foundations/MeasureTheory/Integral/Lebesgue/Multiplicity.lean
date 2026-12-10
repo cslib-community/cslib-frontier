@@ -63,14 +63,14 @@ theorem lintegral_card_filter_mem (μ : Measure α) (hB : ∀ i ∈ I, Measurabl
   rw [lintegral_finsetSum _ fun i hi => measurable_one.indicator (hB i hi)]
   exact sum_congr rfl fun i hi => lintegral_indicator_one (hB i hi)
 
-/-- If finitely many measurable sets `B i` lie in a measurable set `T` and every point of `T` lies
-in at most `q` of them, then their measures sum to at most `q · μ T`. -/
+/-- If finitely many measurable sets `B i` lie in a set `T` and every point of `T` lies in at most
+`q` of them, then their measures sum to at most `q · μ T`. -/
 theorem sum_measure_le_mul_measure_of_card_le (μ : Measure α)
-    (hB : ∀ i ∈ I, MeasurableSet (B i)) {T : Set α} (hT : MeasurableSet T)
-    (hBT : ∀ i ∈ I, B i ⊆ T) {q : ℕ} (hq : ∀ z ∈ T, #{i ∈ I | z ∈ B i} ≤ q) :
+    (hB : ∀ i ∈ I, MeasurableSet (B i)) {T : Set α} (hBT : ∀ i ∈ I, B i ⊆ T) {q : ℕ}
+    (hq : ∀ z ∈ T, #{i ∈ I | z ∈ B i} ≤ q) :
     ∑ i ∈ I, μ (B i) ≤ q * μ T := by
-  rw [← lintegral_card_filter_mem μ hB, ← lintegral_indicator_const hT]
-  refine lintegral_mono fun z => ?_
+  rw [← lintegral_card_filter_mem μ hB]
+  refine (lintegral_mono fun z => ?_).trans (lintegral_indicator_const_le T (q : ℝ≥0∞))
   by_cases hz : z ∈ T
   · rw [Set.indicator_of_mem hz]
     exact_mod_cast hq z hz

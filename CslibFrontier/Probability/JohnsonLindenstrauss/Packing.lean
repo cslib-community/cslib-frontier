@@ -459,8 +459,7 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
     exact (Finset.card_le_card hsub_near).trans (card_subsets_near_threshold_le T)
   -- Double-count over `E`, cancel `μ.real (ball 0 r)`, and bound `D_max`.
   have hint_le : ∑ S ∈ ℱ, μ (G S) ≤ (D_max : ℝ≥0∞) * μ (Metric.ball (0 : E) (R + r)) :=
-    sum_measure_le_mul_measure_of_card_le μ (fun S _ => hG_meas S)
-      Metric.isOpen_ball.measurableSet hG_sub fun z _ => hmult z
+    sum_measure_le_mul_measure_of_card_le μ (fun S _ => hG_meas S) hG_sub fun z _ => hmult z
   have hG_ne (S : Finset (Fin d₀)) : μ (G S) ≠ ⊤ :=
     (measure_mono (Set.sdiff_subset (t := bad S)) |>.trans_lt measure_ball_lt_top).ne
   have hball_ne : μ (Metric.ball (0 : E) (R + r)) ≠ ⊤ := measure_ball_lt_top.ne

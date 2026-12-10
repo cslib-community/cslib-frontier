@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledProductMean
 import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Scheduled fine-product means
@@ -45,12 +46,8 @@ theorem fine_cost_pow_four {a b u u' : ℝ} (ha : 0 < a) (hb : 0 < b)
     (binNormCost 4 (h : ℝ) * (2 : ℝ) ^ (Real.logb 2 (u' / u) / 4)) ^ 4 =
       (b / a) ^ 3 * (u' / u) := by
   have hhR : (h : ℝ) < 0 := by exact_mod_cast hh
-  rw [binNormCost, ite_eq_right hhR.not_ge, ← Real.rpow_add zero_lt_two, ← Real.rpow_natCast,
-    ← Real.rpow_mul zero_le_two, show ((4 - 1) * (h : ℝ) / 4 + Real.logb 2 (u' / u) / 4) *
-      (4 : ℕ) = Real.logb 2 (b / a) * (3 : ℕ) + Real.logb 2 (u' / u) by push_cast; linarith,
-    Real.rpow_add zero_lt_two, Real.rpow_mul zero_le_two, Real.rpow_natCast,
-    Real.rpow_logb zero_lt_two (by norm_num) (div_pos hb ha),
-    Real.rpow_logb zero_lt_two (by norm_num) (div_pos hu' hu)]
+  rw [binNormCost, ite_eq_right hhR.not_ge]
+  real_log [Real.logb, hscale]
 
 /-- A child root-moment induction hypothesis at the scheduled budget pays the fine scale
 and source costs. The output is an explicit parent-precision bound, not an assumed aggregate. -/

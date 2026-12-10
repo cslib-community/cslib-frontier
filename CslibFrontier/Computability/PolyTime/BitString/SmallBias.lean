@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -103,11 +104,8 @@ private theorem degree_ne_zero (n k : ℕ) : smallBiasDegree n k ≠ 0 := by
 
 private theorem fieldSize_bounds (n k : ℕ) :
     n * k < 2 ^ smallBiasDegree n k ∧ 2 ^ smallBiasDegree n k ≤ 2 * (n * k + 1) := by
-  have h := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (max 1 (n * k))
-  have h' := Nat.pow_log_le_self 2 (by omega : max 1 (n * k) ≠ 0)
   unfold smallBiasDegree
-  rw [pow_succ]
-  omega
+  exact ⟨by nat_log, by nat_log⟩
 
 /-- Enumerate the powering masks in binary seed order; repetitions are retained. -/
 def poweringMasks (n k : ℕ) : List (List Bool) :=

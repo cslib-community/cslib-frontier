@@ -69,7 +69,7 @@ public section
 namespace Cslib.Communication.NOF
 
 open Finset Function BitString Probability Complex
-open scoped BigOperators
+open scoped BigOperators ENNReal
 
 /-! ### Analytic helpers -/
 
@@ -271,9 +271,10 @@ theorem complexDiscrepancyUnif_mul_unitCylinder [∀ i, Nonempty (X i)] (T : (�
   ∃ (R : ℕ) (c : Fin R → ℂ) (g : Fin R → ∀ i, View X i → ℂ),
     (∀ ℓ i v, ‖g ℓ i v‖ ≤ 1) ∧ (∑ ℓ, ‖c ℓ‖ ≤ B) ∧ (∀ x, T x = ∑ ℓ, c ℓ * ∏ i, g ℓ i (view i x))
 
-/-- The primal complex cylinder-intersection norm `μ_NOF^ℂ(T)`. -/
-@[expose] noncomputable def complexCylinderNorm (T : (∀ i, X i) → ℂ) : ℝ :=
-  sInf {B : ℝ | HasComplexCylinderDecomp B T}
+/-- The primal complex cylinder-intersection norm `μ_NOF^ℂ(T)` in `ℝ≥0∞` (taking value `⊤` when no
+finite cylinder-intersection decomposition exists, e.g. for non-constant `1`-party tensors). -/
+@[expose] noncomputable def complexCylinderNorm (T : (∀ i, X i) → ℂ) : ℝ≥0∞ :=
+  ⨅ (B : ℝ) (_ : HasComplexCylinderDecomp B T), ENNReal.ofReal B
 
 omit [DecidableEq ι] [∀ i, Fintype (X i)] in
 theorem hasComplexCylinderDecomp_nonneg {B : ℝ} {T : (∀ i, X i) → ℂ}
@@ -282,18 +283,18 @@ theorem hasComplexCylinderDecomp_nonneg {B : ℝ} {T : (∀ i, X i) → ℂ}
 
 omit [DecidableEq ι] [∀ i, Fintype (X i)] in
 theorem complexCylinderNorm_le {B : ℝ} {T : (∀ i, X i) → ℂ}
-    (h : HasComplexCylinderDecomp B T) : complexCylinderNorm T ≤ B :=
-  csInf_le ⟨0, fun _ hb => hasComplexCylinderDecomp_nonneg hb⟩ h
+    (h : HasComplexCylinderDecomp B T) : complexCylinderNorm T ≤ ENNReal.ofReal B :=
+  iInf₂_le B h
 
 omit [DecidableEq ι] [∀ i, Fintype (X i)] in
-theorem le_complexCylinderNorm {L : ℝ} {T : (∀ i, X i) → ℂ}
-    (hne : ∃ B, HasComplexCylinderDecomp B T)
-    (hL : ∀ B, HasComplexCylinderDecomp B T → L ≤ B) : L ≤ complexCylinderNorm T :=
-  le_csInf hne hL
+theorem le_complexCylinderNorm {L : ℝ≥0∞} {T : (∀ i, X i) → ℂ}
+    (hL : ∀ B, HasComplexCylinderDecomp B T → L ≤ ENNReal.ofReal B) : L ≤ complexCylinderNorm T :=
+  le_iInf₂ hL
 
 omit [DecidableEq ι] [∀ i, Fintype (X i)] in
-theorem complexCylinderNorm_nonneg (T : (∀ i, X i) → ℂ) : 0 ≤ complexCylinderNorm T :=
-  Real.sInf_nonneg fun _ hb => hasComplexCylinderDecomp_nonneg hb
+theorem complexCylinderNorm_eq_top_of_not_decomp {T : (∀ i, X i) → ℂ}
+    (h : ∀ B, ¬ HasComplexCylinderDecomp B T) : complexCylinderNorm T = ⊤ :=
+  eq_top_iff.mpr (le_complexCylinderNorm fun B hB => (h B hB).elim)
 
 omit [DecidableEq ι] [∀ i, Fintype (X i)] in
 /-- Every complex `k`-party tensor with `k ≥ 2` admits a finite cylinder-intersection
@@ -343,16 +344,23 @@ theorem norm_expect_conj_mul_le_of_decomp [∀ i, Nonempty (X i)] {B : ℝ}
 /-- Duality lower bound: `‖𝔼 x, star (T x) * A x‖ ≤ μ_NOF^ℂ(T) * disc_unif^ℂ(A)` for `k ≥ 2`. -/
 theorem norm_expect_conj_mul_le_complexCylinderNorm_mul [∀ i, Nonempty (X i)]
     (hk : 2 ≤ Fintype.card ι) (T A : (∀ i, X i) → ℂ) :
-    ‖𝔼 x, star (T x) * A x‖ ≤ complexCylinderNorm T * complexDiscrepancyUnif A := by
+    ENNReal.ofReal ‖𝔼 x, star (T x) * A x‖ ≤
+      complexCylinderNorm T * ENNReal.ofReal (complexDiscrepancyUnif A) := by
   by_cases hA : complexDiscrepancyUnif A = 0
   · obtain ⟨B, hB⟩ := exists_hasComplexCylinderDecomp_of_two_le hk T
     have hle := norm_expect_conj_mul_le_of_decomp hB A
-    rw [hA, mul_zero] at hle ⊢; exact hle
+    rw [hA, mul_zero] at hle
+    have h0 : ‖𝔼 x, star (T x) * A x‖ = 0 := le_antisymm hle (norm_nonneg _)
+    rw [h0, hA, ENNReal.ofReal_zero, mul_zero]
   · have hApos : 0 < complexDiscrepancyUnif A :=
       lt_of_le_of_ne (complexDiscrepancyUnif_nonneg A) (Ne.symm hA)
-    rw [← div_le_iff₀ hApos]
-    refine le_complexCylinderNorm (exists_hasComplexCylinderDecomp_of_two_le hk T) fun B hB =>
-      (div_le_iff₀ hApos).mpr (norm_expect_conj_mul_le_of_decomp hB A)
+    have hA_ne0 : ENNReal.ofReal (complexDiscrepancyUnif A) ≠ 0 :=
+      (ENNReal.ofReal_pos.mpr hApos).ne'
+    rw [← ENNReal.div_le_iff hA_ne0 ENNReal.ofReal_ne_top]
+    refine le_complexCylinderNorm fun B hB =>
+      (ENNReal.div_le_iff hA_ne0 ENNReal.ofReal_ne_top).mpr ?_
+    rw [← ENNReal.ofReal_mul (hasComplexCylinderDecomp_nonneg hB)]
+    exact ENNReal.ofReal_le_ofReal (norm_expect_conj_mul_le_of_decomp hB A)
 
 end ComplexNorms
 
@@ -1211,9 +1219,9 @@ for every `k ≥ 2`, `m : ℕ`, and `β : Fin m → ℝ` with `β t ∈ [0, 2π]
 theorem complexCylinderNorm_phaseProductTensor {k : ℕ} (hk : 2 ≤ k) (m : ℕ)
     (β : Fin m → ℝ) (hβ : ∀ t, 0 ≤ β t ∧ β t ≤ 2 * Real.pi) :
     complexCylinderNorm (phaseProductTensor k m β) =
-      ∏ t : Fin m,
+      ENNReal.ofReal (∏ t : Fin m,
         Real.cos ((Real.pi - foldedAngle (β t)) / (2 : ℝ) ^ k) /
-          Real.cos (Real.pi / (2 : ℝ) ^ k) := by
+          Real.cos (Real.pi / (2 : ℝ) ^ k)) := by
   have hM4 : (4 : ℝ) ≤ (2 : ℝ) ^ k := four_le_two_pow hk
   set M : ℝ := (2 : ℝ) ^ k
   have hMpos : 0 < M := by linarith
@@ -1393,7 +1401,10 @@ theorem complexCylinderNorm_phaseProductTensor {k : ℕ} (hk : 2 ≤ k) (m : ℕ
     (by rw [Fintype.card_fin]; exact hk) (phaseProductTensor k m β) A
   rw [hinner, hdiscA, Complex.norm_real, Real.norm_of_nonneg hnum_nn] at hdual
   rw [Finset.prod_div_distrib, prod_const, card_univ, Fintype.card_fin]
-  exact (div_le_iff₀ (pow_pos hcos_pi_M_pos m)).mpr hdual
+  have hpos : (0 : ℝ) < Real.cos (Real.pi / M) ^ m := pow_pos hcos_pi_M_pos m
+  rw [ENNReal.ofReal_div_of_pos hpos,
+    ENNReal.div_le_iff (ENNReal.ofReal_pos.mpr hpos).ne' ENNReal.ofReal_ne_top]
+  exact hdual
 
 end ExactPhaseProduct
 

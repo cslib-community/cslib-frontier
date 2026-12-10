@@ -9,18 +9,16 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Relation.Acyclic
+public import CslibFrontier.GameTheory.SocialChoice.StochasticDominance
 public import Mathlib.Analysis.Convex.DoublyStochasticMatrix
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Logic.Relation
 
-import CslibFrontier.Foundations.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Convex.Birkhoff
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Max
 import Mathlib.Logic.Equiv.Fin.Rotate
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Random assignment: stochastic dominance, efficiency, fairness and incentives
@@ -45,9 +43,9 @@ realized as a probability distribution over deterministic assignments `Equiv.Per
 
 * `Cslib.GameTheory.RandomAssignment.Profile`: strict preference profiles `Fin n → Equiv.Perm`.
 * `Cslib.GameTheory.RandomAssignment.AssignmentRule`: maps profiles to `Matrix (Fin n) (Fin n) ℝ`.
-* `Cslib.GameTheory.RandomAssignment.upperContourSum`: prefix probability mass `∑ r ≤ k, x (π r)`.
 * `Cslib.GameTheory.RandomAssignment.SDDominates` / `SDDominatesStrict`: first-order stochastic
-  dominance relative to a strict ranking `π`.
+  dominance relative to a strict ranking `π` (abbreviations for
+  `Cslib.GameTheory.SocialChoice.SDDominates` / `SDDominatesStrict` along `Ranking.ofPerm π`).
 * `Cslib.GameTheory.RandomAssignment.IsEqualTreatmentOfEquals`: equal agents get equal lotteries.
 * `Cslib.GameTheory.RandomAssignment.IsSDEnvyFree`: `sd`-envy-freeness.
 * `Cslib.GameTheory.RandomAssignment.IsSDEfficient`: ordinal (`sd`-) efficiency.
@@ -65,9 +63,8 @@ realized as a probability distribution over deterministic assignments `Equiv.Per
   is `sd`-efficient if and only if its trade relation `tradeRel p P` is `Relation.Acyclic`.
 * `Cslib.GameTheory.RandomAssignment.IsSDEfficient.isExPostEfficient`: `sd`-efficiency implies
   ex-post efficiency (via Mathlib's Birkhoff–von Neumann theorem).
-* `Cslib.GameTheory.RandomAssignment.IsSDStrategyProof.upperContour_eq`: upper-contour-set
-  invariance under `sd`-strategy-proof rules (and adjacent-swap specialization
-  `IsSDStrategyProof.adjSwap_invariance`).
+* `Cslib.GameTheory.RandomAssignment.IsSDStrategyProof.adjSwap_invariance`: adjacent-swap
+  invariance under `sd`-strategy-proof rules.
 
 ## References
 
@@ -94,136 +91,16 @@ abbrev AssignmentRule (n : ℕ) : Type := Profile n → Matrix (Fin n) (Fin n) �
 @[expose] def IsFeasible {n : ℕ} (φ : AssignmentRule n) : Prop :=
   ∀ p : Profile n, φ p ∈ doublyStochastic ℝ (Fin n)
 
-/-- Cumulative probability mass assigned to the `k + 1` best objects `{π r | r ≤ k}` under strict
-ranking `π` and lottery vector `x : Fin n → ℝ`. -/
-@[expose] def upperContourSum {n : ℕ} (π : Equiv.Perm (Fin n)) (x : Fin n → ℝ) (k : Fin n) : ℝ :=
-  ∑ r ∈ Finset.Iic k, x (π r)
-
-lemma upperContourSum_add {n : ℕ} (π : Equiv.Perm (Fin n)) (x y : Fin n → ℝ) (k : Fin n) :
-    upperContourSum π (x + y) k = upperContourSum π x k + upperContourSum π y k := by
-  simp [upperContourSum, Finset.sum_add_distrib]
-
-lemma upperContourSum_eq_sum_filter {n : ℕ} (π : Equiv.Perm (Fin n)) (x : Fin n → ℝ)
-    (k : Fin n) :
-    upperContourSum π x k = ∑ o : Fin n with π.symm o ≤ k, x o :=
-  Finset.sum_nbij' π π.symm (by simp) (by simp) (by simp) (by simp) (by simp)
-
-lemma upperContourSum_succ {n : ℕ} (π : Equiv.Perm (Fin n)) (x : Fin n → ℝ)
-    {k : Fin n} (hk : 0 < k.val) :
-    upperContourSum π x k =
-      upperContourSum π x ⟨k.val - 1, by omega⟩ + x (π k) := by
-  have hsub : Finset.Iic k =
-      insert k (Finset.Iic (⟨k.val - 1, by omega⟩ : Fin n)) := by
-    ext r
-    simp only [Finset.mem_Iic, Finset.mem_insert, Fin.le_def, Fin.ext_iff]
-    omega
-  rw [upperContourSum, hsub, Finset.sum_insert, add_comm]
-  · rfl
-  · simp only [Finset.mem_Iic, Fin.le_def]; omega
-
-lemma upperContourSum_zero {n : ℕ} (π : Equiv.Perm (Fin n)) (x : Fin n → ℝ)
-    {k : Fin n} (hk : k.val = 0) :
-    upperContourSum π x k = x (π k) := by
-  have hsub : Finset.Iic k = {k} := by
-    ext r
-    simp only [Finset.mem_Iic, Finset.mem_singleton, Fin.le_def, Fin.ext_iff]
-    omega
-  rw [upperContourSum, hsub, Finset.sum_singleton]
-
-private lemma apply_eq_of_upperContourSum_eq {n : ℕ} (π : Equiv.Perm (Fin n)) {x y : Fin n → ℝ}
-    {r : Fin n} (hr : upperContourSum π x r = upperContourSum π y r)
-    (hprev : ∀ _ : 0 < r.val,
-      upperContourSum π x ⟨r.val - 1, by omega⟩ = upperContourSum π y ⟨r.val - 1, by omega⟩) :
-    x (π r) = y (π r) := by
-  by_cases hr0 : r.val = 0
-  · rwa [upperContourSum_zero π x hr0, upperContourSum_zero π y hr0] at hr
-  · have hrpos : 0 < r.val := Nat.pos_of_ne_zero hr0
-    rw [upperContourSum_succ π x hrpos, upperContourSum_succ π y hrpos, hprev hrpos] at hr
-    linarith
-
-lemma eq_of_upperContourSum_eq {n : ℕ} (π : Equiv.Perm (Fin n)) {x y : Fin n → ℝ}
-    (h : ∀ k : Fin n, upperContourSum π x k = upperContourSum π y k) : x = y := by
-  funext o
-  simpa using apply_eq_of_upperContourSum_eq π (h (π.symm o)) fun _ => h _
-
 /-- First-order stochastic dominance: lottery `x` weakly `sd`-dominates lottery `y` with respect to
 the strict ranking `π` when every upper contour set `{π r | r ≤ k}` receives at least as much
 probability mass under `x` as under `y`. -/
-@[expose] def SDDominates {n : ℕ} (π : Equiv.Perm (Fin n)) (x y : Fin n → ℝ) : Prop :=
-  ∀ k : Fin n, upperContourSum π y k ≤ upperContourSum π x k
+abbrev SDDominates {n : ℕ} (π : Equiv.Perm (Fin n)) (x y : Fin n → ℝ) : Prop :=
+  SocialChoice.SDDominates (SocialChoice.Ranking.ofPerm π) x y
 
 /-- Strict first-order stochastic dominance: `x` weakly `sd`-dominates `y` and strictly dominates it
-at some rank `k`. -/
-@[expose] def SDDominatesStrict {n : ℕ} (π : Equiv.Perm (Fin n)) (x y : Fin n → ℝ) : Prop :=
-  SDDominates π x y ∧ ∃ k : Fin n, upperContourSum π y k < upperContourSum π x k
-
-lemma SDDominates.refl {n : ℕ} (π : Equiv.Perm (Fin n)) (x : Fin n → ℝ) :
-    SDDominates π x x :=
-  fun _ => le_rfl
-
-lemma SDDominates.trans {n : ℕ} {π : Equiv.Perm (Fin n)} {x y z : Fin n → ℝ}
-    (hxy : SDDominates π x y) (hyz : SDDominates π y z) :
-    SDDominates π x z :=
-  fun k => (hyz k).trans (hxy k)
-
-lemma SDDominates.antisymm {n : ℕ} {π : Equiv.Perm (Fin n)} {x y : Fin n → ℝ}
-    (hxy : SDDominates π x y) (hyx : SDDominates π y x) : x = y :=
-  eq_of_upperContourSum_eq π fun k => le_antisymm (hyx k) (hxy k)
-
-lemma SDDominates.add {n : ℕ} {π : Equiv.Perm (Fin n)} {x₁ y₁ x₂ y₂ : Fin n → ℝ}
-    (h₁ : SDDominates π x₁ y₁) (h₂ : SDDominates π x₂ y₂) :
-    SDDominates π (x₁ + x₂) (y₁ + y₂) := fun k => by
-  rw [upperContourSum_add, upperContourSum_add]
-  exact add_le_add (h₁ k) (h₂ k)
-
-lemma sdDominatesStrict_iff_ne {n : ℕ} (π : Equiv.Perm (Fin n)) (x y : Fin n → ℝ) :
-    SDDominatesStrict π x y ↔ SDDominates π x y ∧ x ≠ y := by
-  refine ⟨fun ⟨hdom, k, hk⟩ => ⟨hdom, ?_⟩, fun ⟨hdom, hne⟩ => ⟨hdom, ?_⟩⟩
-  · rintro rfl
-    exact lt_irrefl _ hk
-  · by_contra! hle
-    exact hne (hdom.antisymm hle)
-
-lemma SDDominatesStrict.not_reverse {n : ℕ} {π : Equiv.Perm (Fin n)} {x y : Fin n → ℝ}
-    (h : SDDominatesStrict π x y) : ¬ SDDominates π y x :=
-  fun hrev => match h with | ⟨_, k, hk⟩ => hk.not_ge (hrev k)
-
-lemma sdDominates_single_iff {n : ℕ} (π : Equiv.Perm (Fin n)) (a b : Fin n)
-    {c : ℝ} (hc : 0 < c) :
-    SDDominates π (fun o => if o = a then c else 0) (fun o => if o = b then c else 0) ↔
-      π.symm a ≤ π.symm b := by
-  have heval (z k : Fin n) : upperContourSum π (fun o => if o = z then c else 0) k =
-      if π.symm z ≤ k then c else 0 := by
-    simp [upperContourSum_eq_sum_filter]
-  constructor
-  · intro h
-    by_contra hlt
-    have hk := h (π.symm b)
-    simp only [heval, le_refl, hlt, ↓reduceIte] at hk
-    linarith
-  · intro hab k
-    rw [heval a k, heval b k]
-    by_cases hb : π.symm b ≤ k
-    · simp [hb, hab.trans hb]
-    · simp only [hb, ↓reduceIte]
-      split_ifs <;> linarith
-
-/-- Expected-utility formula by discrete Abel summation (summation by parts) along ranking `π`. -/
-private lemma sum_mul_eq_abel {n : ℕ} [NeZero n] (π : Equiv.Perm (Fin n)) (d u : Fin n → ℝ) :
-    ∑ o : Fin n, d o * u o =
-      (∑ k : Fin (n - 1),
-        upperContourSum π d ⟨k.val, by have := NeZero.pos n; omega⟩ *
-          (u (π ⟨k.val, by have := NeZero.pos n; omega⟩) -
-           u (π ⟨k.val + 1, by have := NeZero.pos n; omega⟩))) +
-      (∑ o : Fin n, d o) * u (π ⟨n - 1, by have := NeZero.pos n; omega⟩) := by
-  cases n with
-  | zero => exact (NeZero.ne 0 rfl).elim
-  | succ n =>
-    have h := Fin.sum_univ_smul_by_parts_prefix (d ∘ π) (u ∘ π)
-    simp only [Function.comp_apply, smul_eq_mul, Equiv.sum_comp π d] at h
-    rw [← Equiv.sum_comp π (fun o => d o * u o), h.trans (add_comm _ _)]
-    simp only [Nat.succ_sub_one]
-    congr 1
+at some object. -/
+abbrev SDDominatesStrict {n : ℕ} (π : Equiv.Perm (Fin n)) (x y : Fin n → ℝ) : Prop :=
+  SocialChoice.SDDominatesStrict (SocialChoice.Ranking.ofPerm π) x y
 
 /-- First-order stochastic dominance characterizes weakly higher expected utility across all
 von Neumann–Morgenstern utility vectors consistent with the strict preference ranking `π`. -/
@@ -232,32 +109,11 @@ theorem sdDominates_iff_forall_antitone {n : ℕ} (π : Equiv.Perm (Fin n)) {x y
     SDDominates π x y ↔
       ∀ u : Fin n → ℝ, Antitone (fun k : Fin n => u (π k)) →
         ∑ o : Fin n, y o * u o ≤ ∑ o : Fin n, x o * u o := by
-  constructor
-  · intro hdom u hu
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp
-    have : NeZero n := ⟨hn.ne'⟩
-    suffices h : 0 ≤ ∑ o : Fin n, (x - y) o * u o by
-      simp only [Pi.sub_apply, sub_mul, Finset.sum_sub_distrib] at h
-      linarith
-    have hzero : ∑ o : Fin n, (x - y) o = 0 := by simp [Finset.sum_sub_distrib, hsum]
-    rw [sum_mul_eq_abel π (x - y) u, hzero, zero_mul, add_zero]
-    refine Finset.sum_nonneg fun k _ => mul_nonneg ?_ ?_
-    · simp only [upperContourSum, Pi.sub_apply, Finset.sum_sub_distrib]
-      exact sub_nonneg.mpr (hdom ⟨k.val, by omega⟩)
-    · exact sub_nonneg.mpr (hu (by simp [Fin.le_def]))
-  · intro hexp k
-    let u : Fin n → ℝ := fun o => if π.symm o ≤ k then 1 else 0
-    have hu : Antitone (fun r : Fin n => u (π r)) := by
-      intro r₁ r₂ hr
-      simp only [u, Equiv.symm_apply_apply]
-      by_cases h₂ : r₂ ≤ k
-      · simp [h₂, hr.trans h₂]
-      · simp only [h₂, ↓reduceIte]; split_ifs <;> norm_num
-    have heq (z : Fin n → ℝ) : ∑ o : Fin n, z o * u o = upperContourSum π z k := by
-      rw [upperContourSum_eq_sum_filter, Finset.sum_filter]
-      exact Finset.sum_congr rfl fun o _ => by simp [u, mul_ite]
-    simpa only [heq] using hexp u hu
+  rw [SDDominates, SocialChoice.sdDominates_iff_forall_monotone _ hsum]
+  refine forall_congr' fun u => imp_congr ?_ Iff.rfl
+  exact ⟨fun h k₁ k₂ hk => hk.eq_or_lt.elim (fun he => he ▸ le_rfl) fun hlt =>
+      h (π k₁) (π k₂) (by simpa using hlt),
+    fun h a b hab => by simpa using h (le_of_lt ((SocialChoice.Ranking.ofPerm_prefers π).mp hab))⟩
 
 /-- Equal treatment of equals (ETE): agents with identical strict preferences receive the exact
 same lottery row. -/
@@ -272,7 +128,7 @@ every other agent's lottery under that agent's strict preference order. -/
 
 lemma IsSDEnvyFree.equalTreatmentOfEquals {n : ℕ} {p : Profile n} {P : Matrix (Fin n) (Fin n) ℝ}
     (hef : IsSDEnvyFree p P) : IsEqualTreatmentOfEquals p P :=
-  fun i j hij => SDDominates.antisymm (hef i j) (hij.symm ▸ hef j i)
+  fun i j hij => (hef i j).antisymm (hij.symm ▸ hef j i)
 
 /-- Ordinal (`sd`-) efficiency of a random assignment `P`: `P` is doubly stochastic and no other
 doubly stochastic matrix `Q` weakly `sd`-dominates `P` for every agent and strictly for at least
@@ -314,20 +170,6 @@ lemma IsSDStrategyProof.weaklySDStrategyProof {n : ℕ} {φ : AssignmentRule n}
     (hsp : IsSDStrategyProof φ) : IsWeaklySDStrategyProof φ :=
   fun p i π' hstrict => hstrict.not_reverse (hsp p i π')
 
-/-- Upper-contour invariance: under a strong `sd`-strategy-proof rule, if two reports `p i` and `π'`
-share the same `k`-th upper contour set, the total probability mass assigned to that set is equal
-under both reports. -/
-theorem IsSDStrategyProof.upperContour_eq {n : ℕ} {φ : AssignmentRule n}
-    (hsp : IsSDStrategyProof φ) (p : Profile n) (i : Fin n) (π' : Equiv.Perm (Fin n))
-    (k : Fin n) (hset : ∀ o : Fin n, (p i).symm o ≤ k ↔ π'.symm o ≤ k) :
-    upperContourSum (p i) (φ p i) k =
-      upperContourSum (p i) (φ (Function.update p i π') i) k := by
-  have hcongr (x : Fin n → ℝ) : upperContourSum π' x k = upperContourSum (p i) x k := by
-    simp only [upperContourSum_eq_sum_filter, ← hset]
-  refine le_antisymm ?_ (hsp p i π' k)
-  simpa only [Function.update_idem, Function.update_eq_self, Function.update_self, hcongr] using
-    hsp (Function.update p i π') i (p i) k
-
 /-- Swapping two adjacent ranks `k` and `k + 1` in agent `i`'s preference leaves the probability of
 every other object unchanged and preserves the sum of the two swapped objects' probabilities. -/
 theorem IsSDStrategyProof.adjSwap_invariance {n : ℕ} {φ : AssignmentRule n}
@@ -339,35 +181,18 @@ theorem IsSDStrategyProof.adjSwap_invariance {n : ℕ} {φ : AssignmentRule n}
     φ (Function.update p i π') i (p i k) +
       φ (Function.update p i π') i (p i ⟨k.val + 1, hk⟩) =
     φ p i (p i k) + φ p i (p i ⟨k.val + 1, hk⟩) := by
-  have hsymm : ∀ r : Fin n, π'.symm (p i r) = Equiv.swap k ⟨k.val + 1, hk⟩ r := fun r => by
-    rw [Equiv.symm_apply_eq, hswap, Equiv.Perm.mul_apply, ← (p i).injective.swap_apply,
-      Equiv.swap_apply_self]
-  have huc : ∀ s : Fin n, s ≠ k →
-      upperContourSum (p i) (φ p i) s =
-        upperContourSum (p i) (φ (Function.update p i π') i) s := by
-    intro s hs
-    refine hsp.upperContour_eq p i π' s fun o => ?_
-    obtain ⟨r, rfl⟩ := (p i).surjective o
-    have hs' : s.val ≠ k.val := fun h => hs (Fin.ext h)
-    rw [Equiv.symm_apply_apply, hsymm r, Equiv.swap_apply_def]
-    split_ifs with h1 h2
-    · subst h1; simp only [Fin.le_def]; omega
-    · subst h2; simp only [Fin.le_def]; omega
-    · exact Iff.rfl
-  refine ⟨fun r hr1 hr2 => ?_, ?_⟩
-  · refine (apply_eq_of_upperContourSum_eq (p i) (huc r hr1) fun hr => huc _ fun heq => ?_).symm
-    exact hr2 (Fin.ext ((Nat.sub_eq_iff_eq_add hr).mp (congrArg Fin.val heq)))
-  · have htop := huc ⟨k.val + 1, hk⟩ (Fin.ne_of_val_ne k.val.succ_ne_self)
-    rw [upperContourSum_succ (p i) (φ p i) (Nat.succ_pos k.val),
-      upperContourSum_succ (p i) (φ (Function.update p i π') i) (Nat.succ_pos k.val)] at htop
-    simp only [Nat.add_sub_cancel, Fin.eta] at htop
-    by_cases hk0 : k.val = 0
-    · rw [upperContourSum_zero (p i) _ hk0, upperContourSum_zero (p i) _ hk0] at htop
-      linarith
-    · have hkpos : 0 < k.val := Nat.pos_of_ne_zero hk0
-      have hbot := huc ⟨k.val - 1, by omega⟩ (Fin.ne_of_val_ne (Nat.sub_one_lt hk0).ne)
-      rw [upperContourSum_succ (p i) _ hkpos, upperContourSum_succ (p i) _ hkpos, hbot] at htop
-      linarith
+  have hrel : SocialChoice.Ranking.ofPerm π' =
+      (SocialChoice.Ranking.ofPerm (p i)).relabel (Equiv.swap (p i k) (p i ⟨k.val + 1, hk⟩)) := by
+    rw [hswap, Equiv.Perm.mul_def, SocialChoice.Ranking.ofPerm_relabel]
+  have hback : SocialChoice.SDDominates
+      ((SocialChoice.Ranking.ofPerm (p i)).relabel (Equiv.swap (p i k) (p i ⟨k.val + 1, hk⟩)))
+      (φ (Function.update p i π') i) (φ p i) := by
+    simpa only [SDDominates, Function.update_self, Function.update_idem, Function.update_eq_self,
+      hrel] using hsp (Function.update p i π') i (p i)
+  have ⟨hloc, _, hsum⟩ := (hsp p i π').adjacentSwap_eq
+    (SocialChoice.Ranking.ofPerm_adjacent (p i) k hk) hback
+  exact ⟨fun r hr1 hr2 => (hloc (p i r) ((p i).injective.ne hr1) ((p i).injective.ne hr2)).symm,
+    hsum.symm⟩
 
 /-- The pairwise trade (envy/improvement) relation induced by a random assignment `P`: there is a
 directed edge `a ≻_P b` if some agent `i` receives positive probability of `b` and strictly
@@ -466,29 +291,30 @@ theorem isSDEfficient_iff_isAcyclicTrade {n : ℕ} (p : Profile n) (P : Matrix (
         simp only [Finset.sum_sub_distrib, ite_and, Finset.sum_ite_eq, Finset.mem_univ,
           ↓reduceIte]
         rw [Equiv.sum_comp (finRotate m) (fun j => if c j = o then ε else 0), sub_self, add_zero]
-    have hdiff (i k : Fin n) :
-        upperContourSum (p i) (Q i) k - upperContourSum (p i) (P i) k =
+    have hdiff (i a : Fin n) :
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (p i)) (Q i) a -
+          SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (p i)) (P i) a =
           ∑ j : Fin m,
-            ((if agent j = i ∧ (p i).symm (next j) ≤ k then ε else 0) -
-             (if agent j = i ∧ (p i).symm (c j) ≤ k then ε else 0)) := by
-      rw [upperContourSum_eq_sum_filter, upperContourSum_eq_sum_filter, ← Finset.sum_sub_distrib]
+            ((if agent j = i ∧ (p i).symm (next j) ≤ (p i).symm a then ε else 0) -
+             (if agent j = i ∧ (p i).symm (c j) ≤ (p i).symm a then ε else 0)) := by
+      rw [SocialChoice.upperMass_ofPerm, SocialChoice.upperMass_ofPerm, ← Finset.sum_sub_distrib]
       simp only [Q, Matrix.of_apply, add_sub_cancel_left]
       rw [Finset.sum_comm]
       simp only [Finset.sum_sub_distrib, ite_and, Finset.sum_ite_irrel, Finset.sum_ite_eq,
         Finset.mem_filter, Finset.mem_univ, true_and, Finset.sum_const_zero]
-    have hterm_nonneg (i k : Fin n) (j : Fin m) :
-        0 ≤ (if agent j = i ∧ (p i).symm (next j) ≤ k then ε else 0) -
-            (if agent j = i ∧ (p i).symm (c j) ≤ k then ε else 0) := by
-      by_cases hck : agent j = i ∧ (p i).symm (c j) ≤ k
+    have hterm_nonneg (i a : Fin n) (j : Fin m) :
+        0 ≤ (if agent j = i ∧ (p i).symm (next j) ≤ (p i).symm a then ε else 0) -
+            (if agent j = i ∧ (p i).symm (c j) ≤ (p i).symm a then ε else 0) := by
+      by_cases hck : agent j = i ∧ (p i).symm (c j) ≤ (p i).symm a
       · obtain ⟨rfl, h⟩ := hck
         simp only [next, true_and, (hpref j).le.trans h, h, ↓reduceIte, sub_self, le_refl]
       · simp only [hck, ↓reduceIte, sub_zero]
         split_ifs <;> linarith
-    have hweak : ∀ i : Fin n, SDDominates (p i) (Q i) (P i) := fun i k =>
-      sub_nonneg.mp ((Finset.sum_nonneg fun j _ => hterm_nonneg i k j).trans_eq (hdiff i k).symm)
-    refine ⟨Q, hQds, hweak, agent j₀, hweak (agent j₀), (p (agent j₀)).symm (next j₀), ?_⟩
+    have hweak : ∀ i : Fin n, SDDominates (p i) (Q i) (P i) := fun i a =>
+      sub_nonneg.mp ((Finset.sum_nonneg fun j _ => hterm_nonneg i a j).trans_eq (hdiff i a).symm)
+    refine ⟨Q, hQds, hweak, agent j₀, hweak (agent j₀), next j₀, ?_⟩
     have h := Finset.single_le_sum
-      (fun j _ => hterm_nonneg (agent j₀) ((p (agent j₀)).symm (next j₀)) j) (Finset.mem_univ j₀)
+      (fun j _ => hterm_nonneg (agent j₀) (next j₀) j) (Finset.mem_univ j₀)
     rw [← hdiff] at h
     simp only [next, true_and, le_refl, ↓reduceIte, (hpref j₀).not_ge, sub_zero] at h
     linarith
@@ -496,7 +322,7 @@ theorem isSDEfficient_iff_isAcyclicTrade {n : ℕ} (p : Profile n) (P : Matrix (
     refine ⟨hP, ?_⟩
     rintro ⟨Q, hQ, hweak, i₀, hstrict⟩
     let R : Finset (Fin n) := Finset.univ.filter fun a => ∃ i : Fin n, Q i a ≠ P i a
-    obtain ⟨a₀, ha₀⟩ := Function.ne_iff.mp ((sdDominatesStrict_iff_ne _ _ _).mp hstrict).2
+    obtain ⟨a₀, ha₀⟩ := Function.ne_iff.mp (SocialChoice.SDDominatesStrict.iff_ne.mp hstrict).2
     have hRne : R.Nonempty := ⟨a₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, i₀, ha₀⟩⟩
     obtain ⟨rank, -, hrank⟩ :=
       hacyc.exists_rank Finset.univ fun _ _ _ => ⟨Finset.mem_univ _, Finset.mem_univ _⟩
@@ -509,8 +335,8 @@ theorem isSDEfficient_iff_isAcyclicTrade {n : ℕ} (p : Profile n) (P : Matrix (
       intro i
       rcases (hPds.1 i a).eq_or_lt with hzero | hpos
       · rw [← hzero]; exact hQds.1 i a
-      · have hdom := hweak i ((p i).symm a)
-        rw [upperContourSum_eq_sum_filter, upperContourSum_eq_sum_filter] at hdom
+      · have hdom := hweak i a
+        rw [SocialChoice.upperMass_ofPerm, SocialChoice.upperMass_ofPerm] at hdom
         have ha_mem : a ∈ Finset.univ.filter (fun o : Fin n => (p i).symm o ≤ (p i).symm a) :=
           Finset.mem_filter.mpr ⟨Finset.mem_univ a, le_rfl⟩
         rw [← Finset.add_sum_erase _ _ ha_mem, ← Finset.add_sum_erase _ _ ha_mem] at hdom
@@ -563,26 +389,27 @@ theorem IsSDEfficient.isExPostEfficient {n : ℕ} {p : Profile n} {P : Matrix (F
       exact Finset.single_le_sum (f := fun σ => (w σ • σ.permMatrix ℝ) i j)
         (fun σ _ => mul_nonneg (hw_nn σ) ((hperm σ).1 i j)) (Finset.mem_univ μ)
     linarith [mul_nonneg hwμ.le ((hperm ν).1 i j)]
-  have hQ_uc : ∀ i k : Fin n,
-      upperContourSum (p i) (Q i) k = upperContourSum (p i) (P i) k +
-        w μ * ((if (p i).symm (ν i) ≤ k then 1 else 0) -
-               (if (p i).symm (μ i) ≤ k then 1 else 0)) := fun i k => by
+  have hQ_uc : ∀ i a : Fin n,
+      SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (p i)) (Q i) a =
+        SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (p i)) (P i) a +
+        w μ * ((if (p i).symm (ν i) ≤ (p i).symm a then 1 else 0) -
+               (if (p i).symm (μ i) ≤ (p i).symm a then 1 else 0)) := fun i a => by
     have hperm_uc (σ : Equiv.Perm (Fin n)) :
-        ∑ r ∈ Finset.Iic k, σ.permMatrix ℝ i (p i r) =
-          if (p i).symm (σ i) ≤ k then 1 else 0 := by
-      rw [← upperContourSum, upperContourSum_eq_sum_filter]
+        ∑ o : Fin n with (p i).symm o ≤ (p i).symm a, σ.permMatrix ℝ i o =
+          if (p i).symm (σ i) ≤ (p i).symm a then 1 else 0 := by
       simp
-    simp only [upperContourSum, Q, Matrix.add_apply, Matrix.smul_apply, Matrix.sub_apply,
-      smul_eq_mul, Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_sub_distrib, hperm_uc]
-  have hQ_dom : ∀ i : Fin n, SDDominates (p i) (Q i) (P i) := fun i k => by
+    simp only [SocialChoice.upperMass_ofPerm, Q, Matrix.add_apply, Matrix.smul_apply,
+      Matrix.sub_apply, smul_eq_mul, Finset.sum_add_distrib, ← Finset.mul_sum,
+      Finset.sum_sub_distrib, hperm_uc]
+  have hQ_dom : ∀ i : Fin n, SDDominates (p i) (Q i) (P i) := fun i a => by
     rw [hQ_uc]
-    have hdiff : (0 : ℝ) ≤ (if (p i).symm (ν i) ≤ k then 1 else 0) -
-        (if (p i).symm (μ i) ≤ k then 1 else 0) := by
-      by_cases hμ : (p i).symm (μ i) ≤ k
+    have hdiff : (0 : ℝ) ≤ (if (p i).symm (ν i) ≤ (p i).symm a then 1 else 0) -
+        (if (p i).symm (μ i) ≤ (p i).symm a then 1 else 0) := by
+      by_cases hμ : (p i).symm (μ i) ≤ (p i).symm a
       · simp [hμ, (hweak i).trans hμ]
       · split_ifs <;> norm_num
     nlinarith [hwμ.le]
-  refine heff.2 ⟨Q, hQds, hQ_dom, i₀, hQ_dom i₀, (p i₀).symm (ν i₀), ?_⟩
+  refine heff.2 ⟨Q, hQds, hQ_dom, i₀, hQ_dom i₀, ν i₀, ?_⟩
   rw [hQ_uc]
   simp only [le_refl, ↓reduceIte, hstrict.not_ge, sub_zero, mul_one]
   linarith

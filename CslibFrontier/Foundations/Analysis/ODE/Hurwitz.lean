@@ -15,6 +15,7 @@ import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Analysis.SpecialFunctions.Exponential
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Hurwitz matrices and the Lyapunov characterization
@@ -157,12 +158,7 @@ theorem isExponentiallyStable_iff_tendsto_exp_smul :
     dsimp only
     rw [hsplit]
     change ‖exp (s • A) ((exp (T • A) ^ q) (x 0))‖ ≤ _
-    have h2 : ((1 : ℝ) / 2) ^ q ≤ 2 * Real.exp (-(Real.log 2 / T * t)) := by
-      rw [one_div, inv_pow, ← Real.exp_log (by norm_num : (0 : ℝ) < 2), ← Real.exp_natCast_mul,
-        ← Real.exp_neg, ← Real.exp_add, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
-      refine Real.exp_le_exp.2 ?_
-      have : Real.log 2 / T * t = Real.log 2 * (t / T) := by ring
-      nlinarith [Real.log_pos one_lt_two, (div_lt_iff₀ hT0).2 htq]
+    have h2 : ((1 : ℝ) / 2) ^ q ≤ 2 * Real.exp (-(Real.log 2 / T * t)) := by real_log
     calc ‖exp (s • A) ((exp (T • A) ^ q) (x 0))‖ ≤ K * ((1 / 2) ^ q * ‖x 0‖) :=
           (le_opNorm _ _).trans (mul_le_mul (hK s hs) (hpow q _) (norm_nonneg _) hK0)
       _ ≤ K * (2 * Real.exp (-(Real.log 2 / T * t)) * ‖x 0‖) := by gcongr
@@ -375,14 +371,9 @@ theorem re_le_of_forall_norm_le {A : Matrix n n ℝ} {M α : ℝ}
       _ ≤ _ := add_le_add (hb a t ht) (hb b t ht)
       _ = _ := by ring
   have hk' := le_of_mul_le_mul_right hk hS
-  have hexp : Real.exp (2 * t * c) ≤ M ^ 2 :=
-    calc Real.exp (2 * t * c) = Real.exp (2 * t * μ.re) * Real.exp (2 * α * t) := by
-          rw [← Real.exp_add]
-          simp only [c]
-          ring_nf
-      _ ≤ M ^ 2 * Real.exp (-(2 * α * t)) * Real.exp (2 * α * t) :=
-          mul_le_mul_of_nonneg_right hk' (Real.exp_pos _).le
-      _ = M ^ 2 := by rw [mul_assoc, ← Real.exp_add, neg_add_cancel, Real.exp_zero, mul_one]
+  have hexp : Real.exp (2 * t * c) ≤ M ^ 2 := by
+    have hM2 : 0 < M ^ 2 := pos_of_mul_pos_left ((Real.exp_pos _).trans_le hk') (Real.exp_pos _).le
+    real_log [c, hk']
   have h3 : 2 * t * c = M ^ 2 + 1 := by simp only [t]; field_simp
   linarith [Real.add_one_le_exp (2 * t * c)]
 

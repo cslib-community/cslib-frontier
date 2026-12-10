@@ -8,13 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -63,22 +60,6 @@ theorem shortDesc_eq_decide (x : List Bool) :
 
 /-! ### Shortness in linear time -/
 
-/-- The transducer reporting whether a unary number is positive. -/
-private def posT : Transducer Bool Bool where
-  q₀ := false
-  step _ _ := (true, [])
-  final q := [q]
-  length_step_le _ _ := by simp
-  length_final_le _ := by simp
-
-private lemma run_posT (q : Bool) (k : ℕ) :
-    posT.run q (List.replicate k true) = [q || decide (0 < k)] := by
-  induction k generalizing q with
-  | zero => simp [posT]
-  | succ k ih =>
-    rw [List.replicate_succ, Transducer.run_cons, ih]
-    simp [posT]
-
 /-- Comparing `2 ^ L` with `n`, both in unary, in linear time: `n` is halved `L` times by
 `Turing.MultiTapeTM.ComputableInO.unary_halvings`, which costs `n + n / 2 + ⋯`, and the result is
 tested for positivity. -/
@@ -86,16 +67,16 @@ private theorem computableInO_two_pow_le :
     ComputableInO (fun p : ℕ × ℕ => decide (2 ^ p.2 ≤ p.1)) (encProd encUnary encUnary)
       encBool (fun p => p.1 + p.2) fun p => p.1 + p.2 := by
   have hlen (n : ℕ) : (encUnary n).length = n := by simp [encUnary_apply]
-  have hT : ComputableTidilyInTimeAndSpace (fun k : ℕ => [decide (0 < k)]) encUnary encBits
-      (fun k => 4 * (encUnary k).length + 8) fun _ => 0 :=
-    posT.computableTidilyInTimeAndSpace fun k => by
-      rw [encUnary_apply, run_posT]
-      rfl
   have hpos : ComputableInO (fun k : ℕ => [decide (0 < k)]) encUnary encBits (fun v => v)
       fun v => v :=
-    .of_bounds (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hT) 12
-      (fun n => by rw [hlen]; omega)
-      (fun _ => Nat.zero_le _) fun _ => by simp only [encBits_apply, List.length_singleton]; omega
+    (((ComputableInO.foldl_bits_finite encBool (fun _ _ => true) false).comp_enc encUnary).of_enc_eq
+      fun k => by
+        cases k with
+        | zero => rfl
+        | succ k =>
+          simp [encUnary_apply, List.replicate_succ, List.foldl_const,
+            Function.iterate_fixed (f := fun _ : Bool => true) rfl]).mono_le
+      (fun n => (hlen n).le) fun _ => Nat.zero_le _
   have hnil : ComputableInO (fun _ : ℕ => ([] : List Bool)) encUnary encBits (fun v => v)
       fun v => v :=
     (ComputableInO.constZero _).mono 1 (fun n => by rw [hlen]; omega) fun _ => Nat.zero_le _

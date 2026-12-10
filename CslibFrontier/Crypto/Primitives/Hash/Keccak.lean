@@ -12,9 +12,8 @@ public import CslibFrontier.Crypto.Primitives.Hash.Sponge
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.ToChunks
 import CslibFrontier.Foundations.Data.BitString.List
--- Needed for Batteries' private `List.toChunks.go` helper in chunking proofs.
-import all Batteries.Data.List.Basic
 
 /-!
 # Keccak-p[1600, 24], SHA3-512 and byte-aligned SHAKE
@@ -327,36 +326,18 @@ theorem length_bytesToBitsLE (bytes : List (Fin 256)) :
 /-- Packing an aligned bit string eight bits at a time and expanding recovers the string. -/
 theorem bytesToBitsLE_toChunks {bits : List Bool} (h : 8 ∣ bits.length) :
     bytesToBitsLE ((bits.toChunks 8).map bitsToByteLE) = bits := by
-  let decode (chunks : List (List Bool)) :=
-    bytesToBitsLE (chunks.map bitsToByteLE)
-  have snoc (chunks : Array (List Bool)) (chunk : Array Bool) (hlen : chunk.size = 8) :
-      decode (chunks.push chunk.toList).toList = decode chunks.toList ++ chunk.toList := by
-    simp [decode, bytesToBitsLE, hlen, byteBitsLE_bitsToByteLE]
-  have go (tail : List Bool) (cur : Array Bool) (done : Array (List Bool))
-      (hp : 0 < cur.size) (hb : cur.size ≤ 8) (hdiv : 8 ∣ cur.size + tail.length) :
-      decode (List.toChunks.go 8 tail cur done) = decode done.toList ++ cur.toList ++ tail := by
-    induction tail generalizing cur done with
-    | nil =>
-      simpa only [List.toChunks.go, List.append_nil] using
-        snoc done cur (Nat.le_antisymm hb (Nat.le_of_dvd hp (by simpa using hdiv)))
-    | cons x xs ih =>
-      rw [List.toChunks.go]
-      split
-      · rename_i hc
-        have hl : cur.size = 8 := beq_iff_eq.mp hc
-        rw [ih _ _ (by simp) (by simp) (by simp_all; omega), snoc _ _ hl]
-        simp
-      · rename_i hn
-        have hl : cur.size ≠ 8 := by simpa using hn
-        rw [ih _ _ (by simp) (by simp; omega) (by simpa [Nat.add_assoc, Nat.add_comm,
-          Nat.add_left_comm] using hdiv)]
-        simp
-  cases bits with
-  | nil => rfl
-  | cons x xs =>
-    change decode (List.toChunks.go 8 xs #[x] #[]) = x :: xs
-    simpa [decode, bytesToBitsLE] using
-      go xs #[x] #[] (by simp) (by simp) (by simpa [Nat.add_comm] using h)
+  induction hn : bits.length using Nat.strong_induction_on generalizing bits with
+  | _ n ih =>
+    obtain rfl | hne := eq_or_ne bits []
+    · have hnil : ([] : List Bool).toChunks 8 = [] :=
+        List.eq_nil_of_length_eq_zero ((List.length_toChunks (by decide) []).trans rfl)
+      simp only [hnil, List.map_nil, bytesToBitsLE, List.flatMap_nil]
+    · have hle : 8 ≤ bits.length := Nat.le_of_dvd (List.length_pos_iff.mpr hne) h
+      rw [List.toChunks_of_ne_nil (by decide) hne, List.map_cons, bytesToBitsLE, List.flatMap_cons,
+        byteBitsLE_bitsToByteLE _ (by simp [hle])]
+      change bits.take 8 ++ bytesToBitsLE (((bits.drop 8).toChunks 8).map bitsToByteLE) = bits
+      rw [ih _ (List.length_drop ▸ hn ▸ Nat.sub_lt (List.length_pos_iff.mpr hne) (by decide))
+        (List.length_drop ▸ Nat.dvd_sub h (dvd_refl 8)) rfl, List.take_append_drop]
 
 /-- Little-endian expansion preserves all the information in a byte string. -/
 theorem bytesToBitsLE_injective : Function.Injective bytesToBitsLE := by
@@ -372,40 +353,38 @@ theorem bytesToBitsLE_injective : Function.Injective bytesToBitsLE := by
       have hab : a = b := by simpa using congrArg bitsToByteLE head
       rw [hab, ih tail]
 
+private theorem listRow_bytesToBitsLE {d : ℕ} (D : FixedBytes d) (i : Fin d) :
+    BitString.listRow 8 i.val (bytesToBitsLE D.toList) = byteBitsLE (D i) := by
+  simpa only [List.append_nil, bytesToBitsLE, FixedBytes.toList, List.getElem_ofFn, Fin.eta] using
+    BitString.listRow_flatMap_append (width := 8) byteBitsLE D.toList
+      (fun _ _ => by simp [byteBitsLE]) [] i.val ((FixedBytes.length_toList D).symm ▸ i.isLt)
+
 /-- The FIPS 202 little-endian bijection between a fixed byte string and its bit register. -/
 def fixedBytesEquivBitsLE (d : ℕ) : FixedBytes d ≃ BitString (8 * d) where
   toFun D := BitString.ofList _ (bytesToBitsLE D.toList)
-  invFun bits :=
-    let bytes := ((List.ofFn bits).toChunks 8).map bitsToByteLE
-    fun i => bytes.getD i 0
+  invFun bits i :=
+    bitsToByteLE (List.ofFn fun bit : Fin 8 => bits ⟨8 * i.val + bit.val, by omega⟩)
   left_inv D := by
-    have bits : List.ofFn (BitString.ofList (8 * d) (bytesToBitsLE D.toList)) =
-        bytesToBitsLE D.toList :=
-      BitString.ofFn_ofList (by rw [length_bytesToBitsLE, FixedBytes.length_toList])
     funext i
-    simp only [bits]
-    have chunks := bytesToBitsLE_toChunks
-      (bits := bytesToBitsLE D.toList) (by simp [length_bytesToBitsLE])
-    have bytes := bytesToBitsLE_injective chunks
-    rw [bytes]
-    simp [FixedBytes.toList, List.getD_eq_getElem?_getD]
+    dsimp only
+    rw [← bitsToByteLE_byteBitsLE (D i), ← listRow_bytesToBitsLE D i]
+    congr 1
+    refine List.ext_getElem (by simp) fun b hb _ => ?_
+    rw [List.getElem_ofFn, BitString.getElem_listRow (by simpa only [List.length_ofFn] using hb)]
+    simp only [BitString.ofList, Nat.mul_comm]
   right_inv bits := by
-    have unpack := bytesToBitsLE_toChunks (bits := List.ofFn bits) (by simp)
-    have len := congrArg List.length unpack
-    rw [length_bytesToBitsLE, List.length_ofFn] at len
-    have size : ((List.ofFn bits).toChunks 8).length = d := by
-      simp only [List.length_map] at len
-      lia
-    have read : (List.ofFn fun i : Fin d =>
-        (((List.ofFn bits).toChunks 8).map bitsToByteLE).getD i 0) =
-        ((List.ofFn bits).toChunks 8).map bitsToByteLE := by
-      apply List.ext_getElem
-      · simp [size]
-      · intro i hi _
-        simp [List.getD_eq_getElem?_getD, size] at *
-    apply List.ofFn_inj.mp
-    dsimp only [FixedBytes.toList]
-    rw [read, unpack, BitString.ofFn_ofList (by simp)]
+    funext idx
+    have hr : idx.val % 8 < 8 := Nat.mod_lt _ (by decide)
+    let bytes : FixedBytes d := fun i =>
+      bitsToByteLE (List.ofFn fun bit : Fin 8 => bits ⟨8 * i.val + bit.val, by omega⟩)
+    have hb := congrArg (fun l => l.getD (idx.val % 8) false)
+      (listRow_bytesToBitsLE bytes ⟨idx.val / 8, by omega⟩)
+    rw [BitString.getD_listRow hr] at hb
+    change (bytesToBitsLE bytes.toList).getD idx.val false = bits idx
+    rw [show idx.val = idx.val / 8 * 8 + idx.val % 8 by omega, hb,
+      byteBitsLE_bitsToByteLE _ (by simp)]
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hr, ↓reduceDIte, Option.getD_some]
+    exact congrArg bits (Fin.ext (Nat.div_add_mod idx.val 8))
 
 /-- The register has precisely the bits that the underlying SHAKE byte stream returns. -/
 theorem ofFn_fixedBytesEquivBitsLE {d : ℕ} (D : FixedBytes d) :

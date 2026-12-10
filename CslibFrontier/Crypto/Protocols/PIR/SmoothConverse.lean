@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Statistical
 public import CslibFrontier.Languages.Probabilistic.Rational
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
@@ -316,11 +317,9 @@ noncomputable def smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [Fintype Q] 
 
 theorem isQueryBounded_smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [Fintype Q] [DecidableEq Q]
     (i₀ : ι) (i : ι) : (smoothDecoder P i₀ i).IsQueryBounded (Fintype.card S) := by
-  refine ((IsQueryBounded.sample (spec := fun _ : SmoothPos P i₀ => A)
-    (smoothCoins P i₀ i)).bind fun st => ?_).mono (Nat.zero_add _).le
+  refine ProbOracleComp.isCostBounded_sample_bind fun st => ?_
   split_ifs with h
-  · refine ((isQueryBounded_readAll (Γ := A) fun idx => (st.slots idx).get (h idx)).bind
-      fun _ => IsCostBounded.pure _ 0).mono (Nat.add_zero _).le
+  · exact (isQueryBounded_readAll (Γ := A) fun idx => (st.slots idx).get (h idx)).bind_pure
   · exact (IsCostBounded.pure _ 0).mono (Nat.zero_le _)
 
 private noncomputable def smoothPlan (P : Scheme ι S R Q A) [Fintype S] [Fintype Q] [DecidableEq Q]

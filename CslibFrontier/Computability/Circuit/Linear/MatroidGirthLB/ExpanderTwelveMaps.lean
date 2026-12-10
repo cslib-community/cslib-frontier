@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -23,12 +24,6 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Zify
 
 /-!
@@ -354,27 +349,15 @@ private lemma exists_good_12_maps (h : ℕ) (hh : 1 ≤ h) :
           (Real.exp 1 * (h : ℝ) / ((9 * s : ℕ) : ℝ)) ^ (9 * s) :=
         choose_le_exp_pow (by omega)
       have hm_eq : (m : ℝ) = 2 * (h : ℝ) := by dsimp [m]; push_cast; ring
-      have hs_ne : (s : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-      have hm_ne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
       have halg : (Real.exp 1 * (m : ℝ) / (s : ℝ)) ^ s *
             (Real.exp 1 * (h : ℝ) / ((9 * s : ℕ) : ℝ)) ^ (9 * s) *
             (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) =
           (spielmanK * ((s : ℝ) / (m : ℝ)) ^ 2) ^ s := by
-        have h9s : ((9 * s : ℕ) : ℝ) = 9 * (s : ℝ) := by push_cast; ring
-        have h18s : ((18 * s : ℕ) : ℝ) = 18 * (s : ℝ) := by push_cast; ring
-        have hh_eq : (h : ℝ) = (m : ℝ) / 2 := by linarith
-        rw [h9s, h18s, hh_eq]
-        have hpow9 : (Real.exp 1 * ((m : ℝ) / 2) / (9 * (s : ℝ))) ^ (9 * s) =
-            ((Real.exp 1 * ((m : ℝ) / 2) / (9 * (s : ℝ))) ^ 9) ^ s := by rw [← pow_mul]
-        have hpow12 : (18 * (s : ℝ) / (m : ℝ)) ^ (12 * s) =
-            ((18 * (s : ℝ) / (m : ℝ)) ^ 12) ^ s := by rw [← pow_mul]
-        rw [hpow9, hpow12, ← mul_pow, ← mul_pow]
-        congr 1
         unfold spielmanK
-        have hexp10 : Real.exp 10 = (Real.exp 1) ^ 10 := by rw [← Real.exp_natCast_mul]; norm_num
-        rw [hexp10]
-        field_simp [hs_ne, hm_ne]
-        ring
+        have hs0 : (0 : ℝ) < s := Nat.cast_pos.mpr (by omega)
+        have hh0 : (0 : ℝ) < h := Nat.cast_pos.mpr (by omega)
+        push_cast
+        real_log [hm_eq]
       have hK_le : spielmanK * ((s : ℝ) / (m : ℝ)) ^ 2 ≤ 1 / 4 := by
         have hsm : (s : ℝ) / (m : ℝ) ≤ spielmanAlpha :=
           (div_le_iff₀ (Nat.cast_pos.mpr (by omega))).mpr hsα

@@ -7,7 +7,7 @@ Authors: Anthropic, PBC, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Flat
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.ThinProduct
 public import CslibFrontier.Algorithms.WordRAM.NatSqrt
 public import CslibFrontier.Computability.WordRAM.Power

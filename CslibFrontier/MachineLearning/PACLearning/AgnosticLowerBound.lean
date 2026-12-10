@@ -19,6 +19,7 @@ import CslibFrontier.Probability.Minimax.LeCam
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -301,15 +302,13 @@ theorem realizable_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
     · push Not at h0
       exact ((hfail_ge c₁ ω hc₁ heq.symm (by rw [h0]; exact hdiff)).trans (hG₁.2.2 ω)).trans
         le_add_self
-  have hexp_le : Real.exp (-(4 * (ε : ℝ) * m)) ≤ 2 * (δ : ℝ) := by
-    rw [show -(4 * (ε : ℝ) * m) = (m : ℝ) * -(4 * (ε : ℝ)) by ring, Real.exp_natCast_mul]
-    exact (pow_le_pow_left₀ (Real.exp_nonneg _)
-      ((Real.exp_neg_le_one_sub_div_two (x := 4 * (ε : ℝ)) (by positivity)
-        (by linarith)).trans_eq (by ring)) m).trans hpow_le
-  have hlog := Real.log_le_log (Real.exp_pos _) hexp_le
-  rw [Real.log_exp] at hlog
-  rw [div_le_iff₀ (by positivity), one_div, Real.log_inv]
-  linarith
+  have h1 : Real.exp (-(4 * (ε : ℝ))) ≤ 1 - 2 * (ε : ℝ) :=
+    (Real.exp_neg_le_one_sub_div_two (x := 4 * (ε : ℝ)) (by positivity) (by linarith)).trans_eq
+      (by ring)
+  have h2 := (pow_le_pow_left₀ (Real.exp_nonneg _) h1 m).trans hpow_le
+  have hδ0 : (0 : ℝ) < δ := NNReal.coe_pos.2 δ.property.1
+  have hε0 : (0 : ℝ) < ε := NNReal.coe_pos.2 ε.property.1
+  real_log [h2]
 
 /-- **Realizable confidence lower bound `Ω(log (1 / δ) / ε)`**
 [ShalevShwartzBenDavid2014, Theorem 6.8]: if `C` contains two concepts `c₀, c₁` that agree on
@@ -582,16 +581,12 @@ theorem agnostic_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
           rw [ENNReal.ofReal_add ENNReal.toReal_nonneg ENNReal.toReal_nonneg,
             ENNReal.ofReal_toReal (measure_ne_top _ _), ENNReal.ofReal_toReal (measure_ne_top _ _)]
       _ ≤ G q₀.toMeasure ω + G q₁.toMeasure ω := add_le_add (hG₀.2.2 ω) (hG₁.2.2 ω)
-  have hexp_le : Real.exp (-(8 * (ε : ℝ) ^ 2 * m)) ≤ 4 * (δ : ℝ) := by
-    rw [show -(8 * (ε : ℝ) ^ 2 * m) = (m : ℝ) * -(8 * (ε : ℝ) ^ 2) by ring, Real.exp_natCast_mul]
-    exact (pow_le_pow_left₀ (Real.exp_nonneg _)
-      ((Real.exp_neg_le_one_sub_div_two (x := 8 * (ε : ℝ) ^ 2) (by positivity)
-        (by nlinarith)).trans_eq (show 1 - 8 * (ε : ℝ) ^ 2 / 2 = 1 - 4 * (ε : ℝ) ^ 2 by ring))
-      m).trans (by linarith)
-  have hlog := Real.log_le_log (Real.exp_pos _) hexp_le
-  rw [Real.log_exp] at hlog
-  rw [div_le_iff₀ (by positivity), one_div, Real.log_inv]
-  linarith
+  have h1 := (Real.exp_neg_le_one_sub_div_two (x := 8 * (ε : ℝ) ^ 2) (by positivity)
+    (by nlinarith)).trans_eq (show 1 - 8 * (ε : ℝ) ^ 2 / 2 = 1 - 4 * (ε : ℝ) ^ 2 by ring)
+  have h2 : Real.exp (-(8 * (ε : ℝ) ^ 2)) ^ m ≤ 4 * (δ : ℝ) :=
+    (pow_le_pow_left₀ (Real.exp_nonneg _) h1 m).trans (by linarith)
+  have hδ0 : (0 : ℝ) < δ := NNReal.coe_pos.2 δ.property.1
+  real_log [h2]
 
 /-- **Agnostic confidence lower bound `Ω(log (1 / δ) / ε²)`**
 [ShalevShwartzBenDavid2014, Theorem 6.8] [LeCam1973]: if `C` contains two concepts differing on

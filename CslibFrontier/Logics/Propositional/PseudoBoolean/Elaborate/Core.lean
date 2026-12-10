@@ -72,7 +72,7 @@ change of the preserved set gets a subproof, possibly empty, as CakePB's parser 
 `rup` steps that the rest of the proof uses (by a private pass, `trim`), except when
 the core set is compared with a formula (an output section) or receives every constraint
 (`strengthening_to_core on`, `load_order`). Constraints are computed in canonical form in linear
-time (by private functions, `fadd`, …), with the results of the kernel's rules up to the
+time (`Cslib.Logic.PL.VeriPB.Elab.fadd`, …), with the results of the kernel's rules up to the
 order of terms.
 
 **Totality.** Every function of the elaborator, its parser and its propagation engine is total,
@@ -115,7 +115,7 @@ namespace Cslib.Logic.PL.VeriPB.Elab
 open PBConstr
 
 /-- A term of a canonical form: a variable, the sign of its literal, and a coefficient. -/
-private structure KTerm where
+structure KTerm where
   /-- The variable. -/
   var : ℕ
   /-- The literal is positive. -/
@@ -126,11 +126,16 @@ private structure KTerm where
 
 /-- A canonical form of a constraint, for comparison up to the order of terms: its normalized
 terms, sorted by variable, and its degree. -/
-private abbrev Key := Array KTerm × ℕ
+structure Key where
+  /-- Normalized terms sorted by variable. -/
+  terms : Array KTerm
+  /-- Degree of the canonical constraint. -/
+  degree : ℕ
+  deriving DecidableEq, Hashable, Repr
 
 /-- The canonical form of a constraint: the normal form of `Cslib.Logic.PL.PBConstr.normalize`,
 computed with a hash map, its terms sorted by variable. -/
-private def keyOf (c : PBConstr) : Key := Id.run do
+def keyOf (c : PBConstr) : Key := Id.run do
   let mut idx : Std.HashMap ℕ ℕ := {}
   let mut lin : Array (ℕ × ℤ) := #[]
   let mut d : ℤ := c.degree
@@ -146,16 +151,17 @@ private def keyOf (c : PBConstr) : Key := Id.run do
     else if e.2 < 0 then
       ts := ts.push ⟨e.1, false, (-e.2).toNat⟩
       d := d - e.2
-  return (ts.qsort fun a b => a.var < b.var, d.toNat)
+  return ⟨ts.qsort fun a b => a.var < b.var, d.toNat⟩
 
 /-- `Cslib.Logic.PL.VeriPB.Elab.keyOf` of a constraint of the parser (`Parse.constr`), whose terms
 have positive coefficients on distinct variables: its terms sorted by variable. -/
-private def keyOfParsed (c : PBConstr) : Key :=
-  ((c.terms.toArray.map fun t => (⟨termVar t, termPos t, t.1⟩ : KTerm)).qsort
-    fun a b => a.var < b.var, c.degree)
+def keyOfParsed (c : PBConstr) : Key :=
+  ⟨(c.terms.toArray.map fun t => (⟨termVar t, termPos t, t.1⟩ : KTerm)).qsort
+    fun a b => a.var < b.var, c.degree⟩
 
 /-- The constraint of a canonical form. -/
-private def ofKey (k : Key) : PBConstr := ⟨k.1.toList.map fun t => (t.coeff, t.var, t.pos), k.2⟩
+@[expose] def ofKey (k : Key) : PBConstr :=
+  ⟨k.terms.toList.map fun t => (t.coeff, t.var, t.pos), k.degree⟩
 
 /-- A constraint of the elaborator's database. -/
 private structure Entry where
@@ -172,7 +178,7 @@ private structure Entry where
   /-- Its canonical form. -/
   key : Key
 
-private instance : Inhabited Entry := ⟨⟨⟨[], 0⟩, 0, 0, false, false, (#[], 0)⟩⟩
+private instance : Inhabited Entry := ⟨⟨⟨[], 0⟩, 0, 0, false, false, ⟨#[], 0⟩⟩⟩
 
 /-- The state of the elaborator: a value, updated in place while it is uniquely referenced. -/
 private structure Ext where
@@ -478,26 +484,25 @@ private def deleteSpec (S : St) (c : PBConstr) : EM (Array TopStep) := do
 
 end St
 
-/-! ### Cutting planes -/
+/-! ### Cutting planes
 
-/-- The cutting-planes rules on canonical forms, with the results of the kernel checker's rules
+The cutting-planes rules on canonical forms, with the results of the kernel checker's rules
 (`Cslib.Logic.PL.PBConstr.add`, …) up to the order of terms, in linear time, where the kernel's
 normalization is quadratic. On canonical forms the rules keep the terms sorted by variable:
 addition merges them, cancelling opposite literals, and the other rules map or filter them. -/
-private def canon (c : PBConstr) : PBConstr := ofKey (keyOf c)
 
 /-- `Cslib.Logic.PL.PBConstr.normalize` of a constraint of the parser (`Parse.constr`), in linear
 time: its terms have positive coefficients on distinct variables, and then the normal form is the
 terms reversed, with the same degree. -/
-private def normalizeParsed (c : PBConstr) : PBConstr := ⟨c.terms.reverse, c.degree⟩
+def normalizeParsed (c : PBConstr) : PBConstr := ⟨c.terms.reverse, c.degree⟩
 
 /-- `Cslib.Logic.PL.PBConstr.negate` of a constraint of the parser, in linear time
 (`Cslib.Logic.PL.VeriPB.Elab.normalizeParsed`). -/
-private def negateParsed (c : PBConstr) : PBConstr :=
+def negateParsed (c : PBConstr) : PBConstr :=
   ⟨c.terms.reverse.map fun t => (t.1, Std.Sat.Literal.negate t.2), coeffSum c.terms + 1 - c.degree⟩
 
 /-- The literal axiom `ℓ ≥ 0` (`Cslib.Logic.PL.PBConstr.litAxiom`), in canonical form. -/
-private def litKey (l : Literal ℕ) : Key := (#[⟨l.1, l.2, 1⟩], 0)
+def litKey (l : Literal ℕ) : Key := ⟨#[⟨l.1, l.2, 1⟩], 0⟩
 
 /-- Merge the sorted terms of `x` from `i` and `y` from `j` into `out`, adding to `dec` what the
 degree loses where opposite literals cancel: `a x + b ¬x = (a - b) x + b` for `a ≥ b`. -/
@@ -522,30 +527,31 @@ private def mergeTerms (x y : Array KTerm) (i j : ℕ) (out : Array KTerm) (dec 
 termination_by x.size - i + (y.size - j)
 
 /-- Addition, as `Cslib.Logic.PL.PBConstr.add`. -/
-private def fadd (c d : Key) : Key :=
-  let (ts, dec) := mergeTerms c.1 d.1 0 0 (.mkEmpty (c.1.size + d.1.size)) 0
-  (ts, c.2 + d.2 - dec)
+def fadd (c d : Key) : Key :=
+  let (ts, dec) := mergeTerms c.terms d.terms 0 0 (.mkEmpty (c.terms.size + d.terms.size)) 0
+  ⟨ts, c.degree + d.degree - dec⟩
 
 /-- Multiplication, as `Cslib.Logic.PL.PBConstr.mul`. -/
-private def fmul (c : Key) (k : ℕ) : Key :=
-  if k = 0 then (#[], 0) else (c.1.map fun t => { t with coeff := k * t.coeff }, k * c.2)
+def fmul (c : Key) (k : ℕ) : Key :=
+  if k = 0 then ⟨#[], 0⟩ else ⟨c.terms.map fun t => { t with coeff := k * t.coeff }, k * c.degree⟩
 
 /-- Division by `k > 0`, as `Cslib.Logic.PL.PBConstr.div`. -/
-private def fdiv (c : Key) (k : ℕ) : Key :=
-  (c.1.map fun t => { t with coeff := ceilDiv t.coeff k }, ceilDiv c.2 k)
+def fdiv (c : Key) (k : ℕ) : Key :=
+  ⟨c.terms.map fun t => { t with coeff := ceilDiv t.coeff k }, ceilDiv c.degree k⟩
 
 /-- Saturation, as `Cslib.Logic.PL.PBConstr.saturate`. -/
-private def fsat (c : Key) : Key :=
-  if c.2 = 0 then (#[], 0)
-  else if c.1.all (·.coeff ≤ c.2) then c
-  else (c.1.map fun t => if t.coeff ≤ c.2 then t else { t with coeff := c.2 }, c.2)
+def fsat (c : Key) : Key :=
+  if c.degree = 0 then ⟨#[], 0⟩
+  else if c.terms.all (·.coeff ≤ c.degree) then c
+  else ⟨c.terms.map fun t => if t.coeff ≤ c.degree then t else { t with coeff := c.degree },
+    c.degree⟩
 
 /-- Weakening, as `Cslib.Logic.PL.PBConstr.weaken`. -/
-private def fweaken (c : Key) (v : ℕ) : Key :=
-  (c.1.filter (·.var != v), c.2 - (c.1.filter (·.var == v)).foldl (· + ·.coeff) 0)
+def fweaken (c : Key) (v : ℕ) : Key :=
+  ⟨c.terms.filter (·.var != v), c.degree - (c.terms.filter (·.var == v)).foldl (· + ·.coeff) 0⟩
 
 /-- The constraint is a contradiction: its coefficients sum to less than its degree. -/
-private def Key.isContradiction (c : Key) : Bool := c.1.foldl (· + ·.coeff) 0 < c.2
+def Key.isContradiction (c : Key) : Bool := c.terms.foldl (· + ·.coeff) 0 < c.degree
 
 /-- An operand of a `pol` step during elaboration: its constraint, as the kernel computes it up to
 the order of terms, in canonical form, and the kernel operations that push it. -/
@@ -555,7 +561,7 @@ private structure PVal where
   /-- The kernel operations. -/
   ops : Array PolOp
 
-private instance : Inhabited PVal := ⟨⟨(#[], 0), #[]⟩⟩
+private instance : Inhabited PVal := ⟨⟨⟨#[], 0⟩, #[]⟩⟩
 
 /-- The constraint of an operand. -/
 private def PVal.c (v : PVal) : PBConstr := ofKey v.k
@@ -579,7 +585,7 @@ private def addAxioms (v : PVal) (ls : List (Literal ℕ × ℕ)) : PVal :=
 /-- `k c`, division in variable form: make the coefficients of negative literals multiples of
 `k`, then divide. -/
 private def vdivOps (v : PVal) (k : ℕ) : PVal :=
-  let v := addAxioms v (v.k.1.toList.reverse.filterMap fun t =>
+  let v := addAxioms v (v.k.terms.toList.reverse.filterMap fun t =>
     if t.pos then none else some ((t.var, true), t.coeff % k))
   ⟨fdiv v.k k, v.ops.push (.div k)⟩
 
@@ -641,7 +647,7 @@ private def mirStep (S : St) (v : PVal) (d : ℕ) (vf : Bool) (pre : Array Step)
     EM (PVal × Array Step) := do
   if d = 0 then S.fail "division by 0"
   -- The normal form of a canonical form, as the kernel computes it, has the terms reversed.
-  let c : PBConstr := ⟨v.c.terms.reverse, v.k.2⟩
+  let c : PBConstr := ⟨v.c.terms.reverse, v.k.degree⟩
   match mir c d vf with
   | none =>
     return (← S.trivial, pre)
@@ -707,14 +713,15 @@ private def polOps (S : St) (ops : List AOp) : EM (PVal × Array Step) := do
 /-- **Strong syntactic implication** (VeriPB 3.0.2, `PBConstraintGetter::implies`): `t` follows
 from `s` by weakening, saturation and adding literal axioms. Both are canonical forms. -/
 private def implies (s t : Key) : Bool := Id.run do
-  if t.2 == 0 then return true
-  if (s.1.foldl (fun a x => a + x.coeff) 0) < s.2 then return true
-  let mut cost : ℤ := (t.2 : ℤ) - s.2
+  if t.degree == 0 then return true
+  if (s.terms.foldl (fun a x => a + x.coeff) 0) < s.degree then return true
+  let mut cost : ℤ := (t.degree : ℤ) - s.degree
   if cost > 0 then return false
-  let tm : Std.HashMap (ℕ × Bool) ℕ := t.1.foldl (fun m x => m.insert (x.var, x.pos) x.coeff) {}
-  for x in s.1 do
+  let tm : Std.HashMap (ℕ × Bool) ℕ :=
+    t.terms.foldl (fun m x => m.insert (x.var, x.pos) x.coeff) {}
+  for x in s.terms do
     match tm[(x.var, x.pos)]? with
-    | some b => if x.coeff > b && b < t.2 then cost := cost + (x.coeff - b)
+    | some b => if x.coeff > b && b < t.degree then cost := cost + (x.coeff - b)
     | none => cost := cost + x.coeff
     if cost > 0 then return false
   return true
@@ -725,25 +732,26 @@ of `t` (below its degree), lower the degree to that of `t`, saturate, and add li
 to the coefficients of `t`. -/
 private def impOps (v : PVal) (t : Key) (x : ℕ) : PVal := Id.run do
   let s := v.k
-  let tm : Std.HashMap (ℕ × Bool) ℕ := t.1.foldl (fun m x => m.insert (x.var, x.pos) x.coeff) {}
+  let tm : Std.HashMap (ℕ × Bool) ℕ :=
+    t.terms.foldl (fun m x => m.insert (x.var, x.pos) x.coeff) {}
   let mut v := v
-  if (s.1.foldl (fun a x => a + x.coeff) 0) < s.2 then
+  if (s.terms.foldl (fun a x => a + x.coeff) 0) < s.degree then
     -- A contradiction: drop its terms, which leaves `0 ≥ k`, `k > 0`.
-    for x in s.1 do v := ⟨fweaken v.k x.var, v.ops.push (.weaken x.var)⟩
-    v := ⟨fmul v.k (max t.2 1), v.ops.push (.mul (max t.2 1))⟩
+    for x in s.terms do v := ⟨fweaken v.k x.var, v.ops.push (.weaken x.var)⟩
+    v := ⟨fmul v.k (max t.degree 1), v.ops.push (.mul (max t.degree 1))⟩
   else
-    for x in s.1 do
+    for x in s.terms do
       match tm[(x.var, x.pos)]? with
       | some b =>
-        if x.coeff > b && b < t.2 then v := addAxioms v [((x.var, !x.pos), x.coeff - b)]
+        if x.coeff > b && b < t.degree then v := addAxioms v [((x.var, !x.pos), x.coeff - b)]
       | none => v := ⟨fweaken v.k x.var, v.ops.push (.weaken x.var)⟩
   let cur := v.k
-  if cur.2 > t.2 then v := lowerOps v (cur.2 - t.2) x
-  if t.2 > 0 then v := ⟨fsat v.k, v.ops.push .sat⟩
+  if cur.degree > t.degree then v := lowerOps v (cur.degree - t.degree) x
+  if t.degree > 0 then v := ⟨fsat v.k, v.ops.push .sat⟩
   let cur := v.k
   let cm : Std.HashMap (ℕ × Bool) ℕ :=
-    cur.1.foldl (fun m x => m.insert (x.var, x.pos) x.coeff) {}
-  return addAxioms v (t.1.toList.filterMap fun x =>
+    cur.terms.foldl (fun m x => m.insert (x.var, x.pos) x.coeff) {}
+  return addAxioms v (t.terms.toList.filterMap fun x =>
     let a := (cm[(x.var, x.pos)]?).getD 0
     if a < x.coeff then some ((x.var, x.pos), x.coeff - a) else none)
 
@@ -1026,38 +1034,38 @@ propagated assignment (`PBConstraint::substitute`): a true term is dropped and l
 a false term is dropped. A negative degree becomes `0`, which changes no answer of `implies`: a
 constraint of degree at most `0` is trivial as a target and implies no non-trivial target. -/
 private def substKey (ρ : Std.HashMap ℕ Bool) (k : Key) : Key := Id.run do
-  let mut ts : Array KTerm := .mkEmpty k.1.size
-  let mut d := k.2
-  for t in k.1 do
+  let mut ts : Array KTerm := .mkEmpty k.terms.size
+  let mut d := k.degree
+  for t in k.terms do
     match ρ[t.var]? with
     | some b => if b == t.pos then d := d - t.coeff
     | none => ts := ts.push t
-  return (ts, d)
+  return ⟨ts, d⟩
 
 /-- `implies (substKey ρ s) t`, without building the substituted constraint; `tm` maps the
 literals of `t` to their coefficients. -/
 private def substImplies (ρ : Std.HashMap ℕ Bool) (tm : Std.HashMap (ℕ × Bool) ℕ) (s t : Key) :
     Bool := Id.run do
-  if t.2 == 0 then return true
-  let mut d := s.2
+  if t.degree == 0 then return true
+  let mut d := s.degree
   let mut sum := 0
-  for x in s.1 do
+  for x in s.terms do
     match ρ[x.var]? with
     | some b => if b == x.pos then d := d - x.coeff
     | none => sum := sum + x.coeff
   if sum < d then return true
-  let mut cost : ℤ := (t.2 : ℤ) - d
+  let mut cost : ℤ := (t.degree : ℤ) - d
   if cost > 0 then return false
-  for x in s.1 do
+  for x in s.terms do
     if ρ.contains x.var then continue
     match tm[(x.var, x.pos)]? with
-    | some b => if x.coeff > b && b < t.2 then cost := cost + (x.coeff - b)
+    | some b => if x.coeff > b && b < t.degree then cost := cost + (x.coeff - b)
     | none => cost := cost + x.coeff
     if cost > 0 then return false
   return true
 
 /-- The largest coefficient of a canonical form, at least `1`. -/
-private def maxCoeff (k : Key) : ℕ := k.1.foldl (fun m t => max m t.coeff) 1
+private def maxCoeff (k : Key) : ℕ := k.terms.foldl (fun m t => max m t.coeff) 1
 
 /-- **The refutation of `¬G` by syntactic implication**: kernel operations that derive `t` from the
 premise `e` (`impOps`), after adding `M` times the units `u` (canonical form and kernel number;
@@ -1113,9 +1121,10 @@ private def implGoal (S : St) (start : ℕ) (core : Bool) (direct skip : List �
   let st := substKey ρ t
   let db ← S.db.get
   let occ ← S.varOcc.get
-  let tm : Std.HashMap (ℕ × Bool) ℕ := st.1.foldl (fun m x => m.insert (x.var, x.pos) x.coeff) {}
+  let tm : Std.HashMap (ℕ × Bool) ℕ :=
+    st.terms.foldl (fun m x => m.insert (x.var, x.pos) x.coeff) {}
   -- The shortest occurrence lists first.
-  let lists := (st.1.map fun x => (occ[x.var]?).getD #[]).qsort (·.size < ·.size)
+  let lists := (st.terms.map fun x => (occ[x.var]?).getD #[]).qsort (·.size < ·.size)
   let mut seen : Std.HashSet ℕ := {}
   for l in lists do
     for i in l do
@@ -1125,7 +1134,7 @@ private def implGoal (S : St) (start : ℕ) (core : Bool) (direct skip : List �
       if i == 0 || !e.alive || (core && !e.core && i < start) || skip.contains i then continue
       if !substImplies ρ tm e.key st then continue
       -- The units of `ρ` on the variables of `D` and `G`.
-      let vs : Std.HashSet ℕ := (e.key.1 ++ t.1).foldl (fun m t => m.insert t.var) {}
+      let vs : Std.HashSet ℕ := (e.key.terms ++ t.terms).foldl (fun m t => m.insert t.var) {}
       let us := tr.filter (vs.contains ·.1)
       if us.isEmpty then
         let some ops ← S.implRefute e G st pk none | return none
@@ -1525,7 +1534,7 @@ private def conclusion (S : St) : AConclusion → EM Conclusion
           match (db.toList.zipIdx.reverse.find? fun (e, i) =>
               i != 0 && e.alive && weakImplies e.c (f.atLeast l)) with
           | some (e, _) => pure e.kid
-          | none => S.fail s!"conclusion BOUNDS: no constraint implies the bound {t.2}"
+          | none => S.fail s!"conclusion BOUNDS: no constraint implies the bound {t.degree}"
     return .bounds lb kq ub asg
   | .noClaim => return .noClaim
   | .enumPartial n => return .enumPartial n

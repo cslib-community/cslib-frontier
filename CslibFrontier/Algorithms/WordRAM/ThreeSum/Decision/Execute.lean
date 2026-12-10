@@ -57,6 +57,8 @@ open Cslib.WordRAM
 open Visitor
 open Cslib.Algorithms.ThreeSum (HasSolution Convolution)
 
+attribute [local wram_arith] instanceLength largeCost forestCost
+
 /-- Execute the actual visitor after the saved-header prefix at every admitted physical width. -/
 theorem exec_large {κ w r : ℕ} (input : List ℤ) (c : Host.Callee r)
     (x : Data (registerCount r))
@@ -79,9 +81,7 @@ theorem exec_large {κ w r : ℕ} (input : List ℤ) (c : Host.Callee r)
     (4 * (F + 1) + 5) + (4 * envelopeExponent κ + 8)
   have hppw := (preprocessing_width_le κ c.widthCoefficient n).trans hw
   have hfrontw := (ChanHe.Preprocessing.frontend_width_le κ n).trans hppw
-  have hw2 : w - 2 + 2 = w := by
-    have := (four_le_width κ c.widthCoefficient n).trans hw
-    omega
+  have hw2 : w - 2 + 2 = w := by wram_omega [(four_le_width κ c.widthCoefficient n).trans hw]
   obtain ⟨p, rs, hp, ho, hbase, hcount, hend, hnd, _, hkeys, hcounts, _, _, hparams, _⟩ :=
     Frontend.exec_input input hfrontw hvalues
   have hcard : rs.length ≤ n := by
@@ -107,7 +107,8 @@ theorem exec_large {κ w r : ℕ} (input : List ℤ) (c : Host.Callee r)
       Cslib.Algorithms.ThreeSum.ChanHe.allNodes n U (fun i : Fin n => input[i]) :=
     ChanHe.Preprocessing.entries_output hkeys (fun p hp => (hcounts p hp).2) hvalues
   have hN : 4 * a.N = instanceLength κ n := by
-    dsimp only [a, ChanHe.Preprocessing.arena, instanceLength, U]; omega
+    dsimp only [a, ChanHe.Preprocessing.arena]
+    wram_omega
   refine ⟨y, ?_, hy.boolean, ?_⟩
   · change ExecWithin w (forest c.code) b y
       ((ForestCursor.mk 0 []).credit a l U rs
@@ -133,19 +134,14 @@ theorem exec_large {κ w r : ℕ} (input : List ℤ) (c : Host.Callee r)
             (fun i : Fin n => input[i])).length * callbackTime κ c n + 2) =
         largeCost κ c n (Cslib.Algorithms.ThreeSum.ChanHe.allNodes n U
           (fun i : Fin n => input[i])).length := by
-      dsimp only [largeCost, forestCost, S, l, m, F, U]; omega
+      wram_omega
     have hcost := allNodes_cost_le κ c n (fun i : Fin n => input[i])
     obtain ⟨_, _, _, hprepare, hrest, hsetup⟩ := ExecWithin.seq_iff.mp hb
     obtain ⟨_, _, _, henvelope, hpower, hrestTime⟩ := ExecWithin.seq_iff.mp hrest
-    exact (hq.seq (hprepare.seq (henvelope.seq (hpower.seq he)))).mono (by
-      dsimp only [n, U, m, F, S, l] at hsetup hrestTime hbudget hcost ⊢
-      omega)
+    exact (hq.seq (hprepare.seq (henvelope.seq (hpower.seq he)))).mono (by wram_omega)
   · have hv : y.regs (controllerRegisters r answer) = 1 ↔
-        ∃ node ∈ s.nodes, Convolution (instanceLength κ n) (node.oneArray (2 * U)) := by
-      have hv := hy.verdict
-      change y.regs (controllerRegisters r answer) = 1 ↔
-        ∃ node ∈ s.nodes, Convolution (4 * a.N) (node.oneArray a.U) at hv
-      rwa [hN] at hv
+        ∃ node ∈ s.nodes, Convolution (instanceLength κ n) (node.oneArray (2 * U)) :=
+      hN ▸ hy.verdict
     have hcorrect := Cslib.Algorithms.ThreeSum.ChanHe.instances_correct n U (by omega)
       (fun i : Fin n => input[i]) (fun i => hvalues _ (List.getElem_mem i.isLt))
     rw [hv, hout.trans hnodes, hcorrect]

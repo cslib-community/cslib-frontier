@@ -15,6 +15,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Data.Finset.Sym
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Combinatorics.SimpleGraph.DeleteEdges
 import Mathlib.Geometry.Euclidean.Triangle
@@ -6194,17 +6195,12 @@ private theorem sum_sampleWeight_mul_filter_card {V α : Type*} [Fintype V] [Dec
     (∑ f : V → Bool, sampleWeight p f *
       ((S.filter fun x => ∀ v ∈ verts x, f v = true).card : ℝ)) =
       ∑ x ∈ S, p ^ (verts x).card := by
-  have hrow (f : V → Bool) :
-      sampleWeight p f * ((S.filter fun x => ∀ v ∈ verts x, f v = true).card : ℝ) =
-        ∑ x ∈ S, if ∀ v ∈ verts x, f v = true then sampleWeight p f else 0 := by
-    rw [Finset.card_filter]
-    push_cast
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    split_ifs <;> ring
-  simp_rw [hrow]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun x _ => sum_sampleWeight_filter p (verts x)
+  have hrhs : ∑ x ∈ S, p ^ (verts x).card =
+      ∑ x ∈ S, ∑ f : V → Bool, if ∀ v ∈ verts x, f v = true then sampleWeight p f else 0 := by
+    simp_rw [sum_sampleWeight_filter]
+  rw [hrhs]
+  sum_ring [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero,
+    mul_ite, mul_one, mul_zero]
 
 /-- Probabilistic-method bound for the crossing number inequality: for every straight-line
 drawing `D` and probability `p ∈ [0, 1]`, `p ^ 2 * e - 3 * p * n ≤ p ^ 4 * cr(D)`. -/
@@ -6233,8 +6229,7 @@ private theorem crossingNumber_prob_bound {V : Type*} [Fintype V]
     simp_rw [mul_sub, Finset.sum_sub_distrib] at hs
     have h3 : (∑ f : V → Bool, sampleWeight p f * (3 * ((S f).card : ℝ))) =
         3 * ∑ f : V → Bool, sampleWeight p f * ((S f).card : ℝ) := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun f _ => by ring
+      sum_ring
     linarith
   have hV_sum : (∑ f : V → Bool, sampleWeight p f * ((S f).card : ℝ)) = p * Fintype.card V := by
     have h := sum_sampleWeight_mul_filter_card p (Finset.univ : Finset V) (fun v => {v})

@@ -1,8 +1,10 @@
-"""Keep `.lake` on the runner's cache volume for pushes to `main` (#12122). Never fails the job.
+"""Keep `.lake` on the runner's cache volume (#12122, #10370). Never fails the job.
 
 `attach` bind-mounts `<volume>/cslib-frontier-lake/<key>/lake` at `.lake`, where `<key>` names the
 toolchain and manifest, and reports whether an earlier job left a complete copy there. `seal`
-marks the copy complete after a successful build and `detach` unmounts it.
+marks the copy complete after a successful build and `detach` unmounts it. Pushes to `main` do
+all three. A merge group attaches with `LAKE_VOLUME_READ_ONLY=true`: it uses a complete copy and
+otherwise leaves the volume as it found it.
 scripts/cache/README.md describes the layout.
 """
 
@@ -72,19 +74,24 @@ def attach(env, now: float, mount=_bind_mount, unmount=_unmount) -> dict:
     if directory is None:
         return result
     volume = directory.parents[1]
-    # What the probe of #12122 left behind.
-    _remove(volume / "cslib-frontier-probe")
-    # One toolchain and manifest at a time, so the volume stays within its size.
-    if directory.parent.is_symlink():
-        _remove(directory.parent)
-    directory.parent.mkdir(exist_ok=True)
-    for other in directory.parent.iterdir():
-        if other.name != directory.name:
-            _remove(other)
     source = directory / "lake"
+    # A merge group cannot commit the volume, so it uses a complete copy or nothing.
+    read_only = env.get("LAKE_VOLUME_READ_ONLY") == "true"
+    if not read_only:
+        # What the probe of #12122 left behind.
+        _remove(volume / "cslib-frontier-probe")
+        # One toolchain and manifest at a time, so the volume stays within its size.
+        if directory.parent.is_symlink():
+            _remove(directory.parent)
+        directory.parent.mkdir(exist_ok=True)
+        for other in directory.parent.iterdir():
+            if other.name != directory.name:
+                _remove(other)
     if not directory.is_symlink() and (source / "packages").is_dir():
         result["marker"] = _read_marker(directory / MARKER, now)
     if result["marker"] is None:
+        if read_only:
+            return result
         _remove(directory)
     source.mkdir(parents=True, exist_ok=True)
     # Lake hard-links its artifact cache into `.lake/build`, so the cache sits under the same
@@ -101,12 +108,13 @@ def attach(env, now: float, mount=_bind_mount, unmount=_unmount) -> dict:
     if any(lake.iterdir()):
         return result
     mount(source, lake)
-    try:
-        # The marker returns only after this job's build succeeds.
-        (directory / MARKER).unlink(missing_ok=True)
-    except BaseException:
-        unmount(lake)
-        raise
+    if not read_only:
+        try:
+            # The marker returns only after this job's build succeeds.
+            (directory / MARKER).unlink(missing_ok=True)
+        except BaseException:
+            unmount(lake)
+            raise
     result["lake_cache_dir"] = str(lake / "artifact-cache")
     result["attached"] = True
     result["hit"] = result["marker"] is not None
