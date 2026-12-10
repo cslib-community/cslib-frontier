@@ -3858,7 +3858,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPla
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeRound
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Pentagon
 public import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
-public import CslibFrontier.Computability.Circuit.Boolean.HardCore.JuntaProduct.MinimaxRamp
 public import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Receive
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.BoundedSearch
@@ -5096,7 +5095,6 @@ public import CslibFrontier.Foundations.Geometry.CAT0.LampCertificate
 public import CslibFrontier.Crypto.Protocols.MPC.Yao
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Compile
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.OrderAcceptance
-public import CslibFrontier.Computability.Circuit.Boolean.HardCore.JuntaProduct.Variance
 public import CslibFrontier.Foundations.Data.BitString.Split
 public import CslibFrontier.Crypto.Primitives.HORS.Concrete
 public import CslibFrontier.Computability.TreeEval.Ary.Descending
@@ -14107,7 +14105,6 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.Polytope
 public import CslibFrontier.Foundations.Quantum.Algebra.DensityState
 public import CslibFrontier.Crypto.Computational.GGM.Expansion
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThree
-public import CslibFrontier.Computability.Circuit.Boolean.HardCore.JuntaProduct.DoobTent
 public import CslibFrontier.Foundations.Analysis.ODE.TransferFunction
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Sampling
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Nondeterministic
