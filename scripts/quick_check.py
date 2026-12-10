@@ -395,46 +395,101 @@ def mixed_prose(path: str) -> bool:
                 and path != "manual/programs-crypto-and-probability/assumptions.md"))
 
 
-def _non_default_library_meta(raw: str) -> tuple[set[str], tuple[str, ...]]:
-    """Roots and directory prefixes of standalone non-default `lean_lib`s in `raw`."""
+def _non_default_library_meta(raw: str) -> tuple[dict[str, tuple[str, str]], tuple[str, ...]]:
+    """Prefix map `prefix -> (name, srcDir)` and non-default prefixes from `raw`."""
     try:
         config = tomllib.loads(raw)
     except (ValueError, TypeError):
-        return set(), ()
+        return {}, ()
     if not isinstance(config, dict):
-        return set(), ()
+        return {}, ()
     defaults = config.get("defaultTargets")
     if not isinstance(defaults, list) or not defaults or not all(isinstance(n, str) for n in defaults):
-        return set(), ()
+        return {}, ()
     default_set = set(defaults)
     libs = config.get("lean_lib", [])
     if not isinstance(libs, list):
-        return set(), ()
-    roots: set[str] = set()
+        return {}, ()
+    valid_name = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*")
+    default_prefixes: list[str] = []
+    for lib in libs:
+        if not isinstance(lib, dict):
+            continue
+        name = lib.get("name", "")
+        if not isinstance(name, str) or name not in default_set or not valid_name.fullmatch(name):
+            continue
+        src = lib.get("srcDir", ".")
+        if not isinstance(src, str) or PurePosixPath(src).is_absolute() or ".." in PurePosixPath(src).parts:
+            continue
+        rel = (PurePosixPath(src) / PurePosixPath(*name.split("."))).as_posix().rstrip("/")
+        if rel and rel != ".":
+            default_prefixes.append(rel + "/")
+    root_dirs: dict[str, tuple[str, str]] = {}
     prefixes: list[str] = []
     for lib in libs:
         if not isinstance(lib, dict):
             continue
         name = lib.get("name", "")
-        if not isinstance(name, str) or name in default_set:
+        if not isinstance(name, str) or not valid_name.fullmatch(name):
             continue
-        if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*", name):
+        if any(name == d or name.startswith(d + ".") for d in default_set):
             continue
-        globs = lib.get("globs")
-        if globs is not None and globs != [f"{name}.+"]:
+        globbed = "roots" in lib or "globs" in lib
+        if globbed and (lib.get("roots") != [] or lib.get("globs") != [f"{name}.+"]):
             continue
         src = lib.get("srcDir", ".")
-        if not isinstance(src, str) or Path(src).is_absolute() or ".." in PurePosixPath(src).parts:
+        if not isinstance(src, str) or PurePosixPath(src).is_absolute() or ".." in PurePosixPath(src).parts:
             continue
-        roots.add(name)
+        src_norm = PurePosixPath(src).as_posix()
+        rel = (PurePosixPath(src) / PurePosixPath(*name.split("."))).as_posix().rstrip("/")
+        prefix = (rel + "/") if rel and rel != "." else ""
+        if prefix and not any(prefix.startswith(dp) or dp.startswith(prefix) for dp in default_prefixes):
+            root_dirs[prefix] = (name, src_norm)
+            prefixes.append(prefix)
+    return root_dirs, tuple(prefixes)
+
+
+def _head_root_dirs(raw: str, roots: set[str]) -> dict[str, tuple[str, str]]:
+    """Map directory prefixes to `(name, srcDir)` for `HEAD` library `roots`."""
+    try:
+        libs = tomllib.loads(raw).get("lean_lib", [])
+    except (ValueError, TypeError):
+        return {}
+    out: dict[str, tuple[str, str]] = {}
+    for lib in libs if isinstance(libs, list) else []:
+        if not isinstance(lib, dict):
+            continue
+        name = lib.get("name", "")
+        if not isinstance(name, str) or name not in roots:
+            continue
+        src = lib.get("srcDir", ".")
+        if not isinstance(src, str) or PurePosixPath(src).is_absolute() or ".." in PurePosixPath(src).parts:
+            continue
+        src_norm = PurePosixPath(src).as_posix()
         rel = (PurePosixPath(src) / PurePosixPath(*name.split("."))).as_posix().rstrip("/")
         if rel and rel != ".":
-            prefixes.append(rel + "/")
-    return roots, tuple(prefixes)
+            out[rel + "/"] = (name, src_norm)
+    return out
 
 
-def _lakefile_lint_signature(raw: str) -> tuple[dict, list[dict], dict[str, dict]]:
-    """Extract package-level and default-library configuration relevant to `lake lint`."""
+def _referenced_input_defs(libs: list[dict], inputs: list) -> dict[str, dict]:
+    needed_names = {
+        target.removeprefix("@/")
+        for lib in libs
+        for target in (lib.get("needs") if isinstance(lib.get("needs"), list) else [])
+        if isinstance(target, str) and target.startswith("@/")
+    }
+    return {
+        entry["name"]: entry
+        for entry in inputs
+        if isinstance(entry, dict) and entry.get("name") in needed_names
+    }
+
+
+def _lakefile_lint_signature(
+    raw: str,
+) -> tuple[dict, list[dict], dict[str, dict], dict[str, tuple[dict, dict[str, dict]]]]:
+    """Extract lint-relevant package, default-library, and non-default library signatures."""
     config = tomllib.loads(raw)
     if not isinstance(config, dict):
         raise ValueError("invalid lakefile table")
@@ -442,42 +497,40 @@ def _lakefile_lint_signature(raw: str) -> tuple[dict, list[dict], dict[str, dict
     if not isinstance(defaults, list) or not defaults or not all(isinstance(n, str) for n in defaults):
         raise ValueError("invalid defaultTargets")
     default_set = set(defaults)
-    ignored_top = {"lean_lib", "lean_exe", "input_file", "testDriver",
-                   "enableArtifactCache", "restoreAllArtifacts", "platformIndependent",
-                   "version", "name"}
+    ignored_top = {"lean_lib", "lean_exe", "input_file", "testDriver"}
     pkg = {key: val for key, val in config.items() if key not in ignored_top}
     libs = config.get("lean_lib", [])
     if not isinstance(libs, list) or not all(isinstance(lib, dict) for lib in libs):
         raise ValueError("invalid lean_lib list")
+    inputs = config.get("input_file", [])
+    if not isinstance(inputs, list):
+        raise ValueError("invalid input_file list")
     default_libs = sorted(
         (lib for lib in libs if lib.get("name") in default_set),
         key=lambda lib: str(lib["name"]),
     )
     if [lib.get("name") for lib in default_libs] != sorted(default_set):
         raise ValueError("missing or duplicate defaultTargets lean_lib")
-    needed_names = {
-        target.removeprefix("@/")
-        for lib in default_libs
-        for target in (lib.get("needs") if isinstance(lib.get("needs"), list) else [])
-        if isinstance(target, str) and target.startswith("@/")
-    }
-    inputs = config.get("input_file", [])
-    if not isinstance(inputs, list):
-        raise ValueError("invalid input_file list")
-    needed_inputs = {
-        entry["name"]: entry
-        for entry in inputs
-        if isinstance(entry, dict) and entry.get("name") in needed_names
-    }
-    return pkg, default_libs, needed_inputs
+    needed_inputs = _referenced_input_defs(default_libs, inputs)
+    non_default: dict[str, tuple[dict, dict[str, dict]]] = {}
+    for lib in libs:
+        name = lib.get("name")
+        if isinstance(name, str) and name not in default_set:
+            non_default[name] = (lib, _referenced_input_defs([lib], inputs))
+    return pkg, default_libs, needed_inputs, non_default
 
 
-def _lakefile_lint_unchanged(head_raw: str, base_raw: str) -> bool:
-    """Whether `lakefile.toml` preserves all config affecting `defaultTargets` declaration lints."""
+def _lakefile_lint_delta(head_raw: str, base_raw: str) -> tuple[bool, set[str]]:
+    """Return `(lint_config_unchanged, changed_non_default_libs)` across `base` and `HEAD`."""
     try:
-        return _lakefile_lint_signature(head_raw) == _lakefile_lint_signature(base_raw)
+        h_pkg, h_libs, h_inputs, h_other = _lakefile_lint_signature(head_raw)
+        b_pkg, b_libs, b_inputs, b_other = _lakefile_lint_signature(base_raw)
     except (ValueError, TypeError):
-        return False
+        return False, set()
+    if (h_pkg, h_libs, h_inputs) != (b_pkg, b_libs, b_inputs):
+        return False, set()
+    changed_other = {name for name, sig in h_other.items() if b_other.get(name) != sig}
+    return True, changed_other
 
 
 def lint_unaffected_path(path: str) -> bool:
@@ -547,9 +600,11 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
             needed_inputs[path].add(library)
     mixed = lint_only or any(path.endswith(".lean") for _, path in changes)
     prose = {path for _, path in changes if mixed_prose(path)} if mixed else set()
-    non_default_roots: set[str] = set()
+    head_lake = ""
+    base_non_default_dirs: dict[str, tuple[str, str]] = {}
     non_default_prefixes: tuple[str, ...] = ()
     lakefile_lint_safe = False
+    changed_non_default_libs: set[str] = set()
     if lint_only:
         lake_path = root / "lakefile.toml"
         head_lake = (lake_path.read_text()
@@ -558,21 +613,20 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
             base_lake = git(root, "show", f"{base}:lakefile.toml")
         except FullCheck:
             base_lake = ""
-        h_roots, h_prefixes = _non_default_library_meta(head_lake)
-        b_roots, b_prefixes = _non_default_library_meta(base_lake)
-        non_default_roots = h_roots | b_roots
+        _h_dirs, h_prefixes = _non_default_library_meta(head_lake)
+        base_non_default_dirs, b_prefixes = _non_default_library_meta(base_lake)
         non_default_prefixes = tuple(dict.fromkeys([*h_prefixes, *b_prefixes]))
-        lakefile_lint_safe = bool(head_lake and base_lake
-                                  and _lakefile_lint_unchanged(head_lake, base_lake))
+        if head_lake and base_lake:
+            lakefile_lint_safe, changed_non_default_libs = _lakefile_lint_delta(head_lake, base_lake)
 
     def is_lint_ignored(path: str) -> bool:
         posix = PurePosixPath(path)
         if posix.as_posix() != path or posix.is_absolute() or ".." in posix.parts:
             return False
+        if path.lower() in LINT_READ_PATHS or path in needed_inputs:
+            return False
         if path == "lakefile.toml":
             return lakefile_lint_safe
-        if path in needed_inputs:
-            return False
         if lint_unaffected_path(path):
             return True
         return not path.lower().endswith(".lean") and path.startswith(non_default_prefixes)
@@ -634,12 +688,18 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                 checks.append(ratchet)
     modules, aggregates, roots = source_modules(root)
     deleted_modules: set[str] = set()
+    deleted_root_dirs = {**base_non_default_dirs, **_head_root_dirs(head_lake, roots)} if lint_only else {}
     for path in deleted_lean:
-        parts = Path(path).with_suffix("").parts
+        match_src = next((src for prefix, (_name, src) in deleted_root_dirs.items()
+                          if path.startswith(prefix)), None)
+        if match_src is None:
+            raise FullCheck(f"deleted, renamed or unusual change: {path}")
+        rel = PurePosixPath(path) if match_src == "." else PurePosixPath(path).relative_to(match_src)
+        parts = rel.with_suffix("").parts
         if not parts or any(not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", part) for part in parts):
             raise FullCheck(f"deleted, renamed or unusual change: {path}")
         mod = ".".join(parts)
-        if mod in aggregates or not any(mod.startswith(r + ".") for r in (roots | non_default_roots)):
+        if mod in aggregates:
             raise FullCheck(f"deleted, renamed or unusual change: {path}")
         deleted_modules.add(mod)
     visible = set(git(root, "ls-files", "-z").split("\0")) | {p for _, p in changes}
@@ -672,7 +732,10 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                             + (" or deletes" if lint_only and deleted_modules else ""))
     # The modules to rebuild: the changed ones and every module of a library needing a changed
     # input file. Only `changed` holds edited sources, for the aggregate and linter checks above.
-    rebuilt = changed | {module for path in changed_inputs for library in needed_inputs[path]
+    rebuilt_libraries = changed_non_default_libs | {
+        library for path in changed_inputs for library in needed_inputs[path]
+    }
+    rebuilt = changed | {module for library in rebuilt_libraries
                          for module in modules
                          if module == library or module.startswith(library + ".")}
     if lint_only and not rebuilt:

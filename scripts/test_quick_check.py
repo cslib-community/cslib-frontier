@@ -986,6 +986,19 @@ class QuickCheckTests(unittest.TestCase):
                 (self.root / "lakefile.toml").read_text().replace(
                     '[[lean_lib]]\nname = "Demo"\n',
                     '[[lean_lib]]\nname = "Demo"\nallowNonModules = true\n'))),
+            ("lakefile.toml moreLeanArgs", lambda: self.write(
+                "lakefile.toml",
+                (self.root / "lakefile.toml").read_text() + 'moreLeanArgs = ["-Dpp.all=true"]\n')),
+            ("lakefile.toml defaultTargets", lambda: self.write(
+                "lakefile.toml",
+                (self.root / "lakefile.toml").read_text().replace(
+                    'defaultTargets = ["Demo"]', 'defaultTargets = ["Demo", "DemoTests"]'))),
+            ("lakefile.toml invalid TOML", lambda: self.write("lakefile.toml", "not = [toml\n")),
+            ("lakefile.toml symlink", lambda: (
+                self.write("other.toml", (self.root / "lakefile.toml").read_text()),
+                (self.root / "lakefile.toml").unlink(),
+                (self.root / "lakefile.toml").symlink_to("other.toml"),
+            )),
             ("lake-manifest.json", lambda: self.write("lake-manifest.json", '{"version": 1}\n')),
             ("lean-toolchain", lambda: self.write("lean-toolchain", "leanprover/lean4:v4.1.0\n")),
             ("scripts/nolints.json edit", lambda: self.write("scripts/nolints.json", '[["a", "b"]]\n')),
@@ -1426,6 +1439,99 @@ class QuickCheckTests(unittest.TestCase):
         with self.assertRaises(quick.FullCheck):
             self.plan()
 
+    def test_lint_only_blocks_bypass_on_nolints_modified_non_default_import_and_prefix_overlap(self):
+        self._enable_batteries_linter()
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text().replace(
+                'defaultTargets = ["Demo"]',
+                'defaultTargets = ["Demo", "CslibFrontierResults"]',
+            )
+            + '[[lean_lib]]\nname = "Helper"\n'
+            + '[[lean_lib]]\nname = "Extra"\nsrcDir = "other"\n'
+            + '[[lean_lib]]\nname = "CslibFrontierResults"\n',
+        )
+        self.write("Helper.lean", "import Helper.Util\n")
+        self.write("Helper/Util.lean", "def helperUtil : Nat := 3\n")
+        self.write("other/Extra.lean", "import Extra.Sub\n")
+        self.write("other/Extra/Sub.lean", "def extraSub : Nat := 1\n")
+        self.write("Extra/Stray.lean", "def stray : Nat := 9\n")
+        self.write("CslibFrontierResults.lean", "import CslibFrontierResults.Res\n")
+        self.write("CslibFrontierResults/Res.lean", "def res : Nat := 0\n")
+        self.write("Demo/Base.lean", "import Helper.Util\ndef value : Nat := helperUtil\n")
+        self.write("scripts/nolints.json", "[]\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        # 1. Non-default `scripts` lib cannot mask `scripts/nolints.json` (`LINT_READ_PATHS`).
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_lib]]\nname = "scripts"\nroots = []\nglobs = ["scripts.+"]\n',
+        )
+        self.write("scripts/nolints.json", '[["a", "b"]]\n')
+        with self.assertRaisesRegex(quick.FullCheck, "non-Lean change: scripts/nolints.json"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # 2. Editing a non-default library's options lints `defaultTargets` consumers importing it.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text().replace(
+                '[[lean_lib]]\nname = "Helper"\n',
+                '[[lean_lib]]\nname = "Helper"\nallowNonModules = true\n'),
+        )
+        plan = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertEqual(plan.lint, {"Demo.Middle": ["Demo.Base", "Demo.Middle"]})
+
+        # 3a. Non-default library with `srcDir != "."` cannot license deleting root `Extra/Stray.lean`.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        (self.root / "Extra/Stray.lean").unlink()
+        with self.assertRaisesRegex(quick.FullCheck, "deleted, renamed or unusual change: Extra/Stray.lean"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # 3b. Non-default library overlapping default prefix `Demo.Sub` cannot ignore `Demo/Sub/` files.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_lib]]\nname = "Demo.Sub"\nroots = []\nglobs = ["Demo.Sub.+"]\n',
+        )
+        self.write("Demo/Sub/data.txt", "secret\n")
+        with self.assertRaisesRegex(quick.FullCheck, "non-Lean change: Demo/Sub/data.txt"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # 3c. `CslibFrontierResults/` non-Lean files are not confused with `results/` prose dir.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write("CslibFrontierResults/data.txt", "not results/\n")
+        with self.assertRaisesRegex(quick.FullCheck, "non-Lean change: CslibFrontierResults/data.txt"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # 4. Default-library `[[input_file]]` change in `lakefile.toml` still falls back.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write("Demo/data.txt", "v1\n")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text().replace(
+                '[[lean_lib]]\nname = "Demo"\n',
+                '[[lean_lib]]\nname = "Demo"\nneeds = ["@/d"]\n')
+            + '[[input_file]]\nname = "d"\npath = "Demo/data.txt"\ntext = true\n',
+        )
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text().replace(
+                'text = true', 'text = false'),
+        )
+        with self.assertRaisesRegex(quick.FullCheck, "non-Lean change: lakefile.toml"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
     def test_local_quick_plan_still_falls_back_on_workflow_and_script_changes(self):
         self._enable_batteries_linter()
         for path in (".github/workflows/ci.yml", "scripts/tool.py", "scripts/nolints-style.txt"):
@@ -1443,7 +1549,8 @@ class QuickCheckTests(unittest.TestCase):
                      "roadmap/area/plan.md", "docbuild/404.html", "policy/taste.md"):
             self.assertTrue(quick.lint_unaffected_path(path), path)
         for path in ("scripts/nolints.json", "scripts/NoLints.json", "scripts/QuickImports.lean",
-                     "scripts/Foo.LEAN", ".github/Foo.lean", "manual/Data.lean", "lakefile.toml",
+                     "scripts/Foo.LEAN", ".github/Foo.lean", "manual/Data.lean",
+                     "CslibFrontierResults/data.txt", "lakefile.toml",
                      "lake-manifest.json", "lean-toolchain", "scripts/../lakefile.toml",
                      "scripts/./nolints.json", "/scripts/tool.py", "scripts//tool.py",
                      "guide/../scripts/nolints.json"):
