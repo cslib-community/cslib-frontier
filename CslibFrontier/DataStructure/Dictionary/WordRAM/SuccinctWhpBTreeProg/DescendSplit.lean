@@ -78,17 +78,8 @@ private theorem realizesBounded_splitFullChildLayoutBody :
     obtain ⟨B, hv, halloc1, hcur, hchild, hc0, hr_le, hkw_cnt, hvw_cnt⟩ := h
     rcases hv.hwEq with rfl
     have ht3 := hv.htMin
-    have h4key := hv.h4key
-    have h2val := hv.h2val
-    have h1fp := hv.one_le_fpBits
-    have hns_val := hv.hnSliceVal
-    have hkw_lt : 2 * r.tMin * (r.fpBits + 2) < r.w := by nlinarith
-    have hvw_lt : 2 * r.tMin * r.wValLane < r.w := h2val
-    have hrw_v : r.wValLane < r.w :=
-      (Nat.le_mul_of_pos_left _ (by omega : 0 < 2 * r.tMin)).trans_lt hvw_lt
     dsimp only at *
     first
-    | omega
     | exact ((Nat.le_mul_of_pos_left _ (by omega)).trans_lt
         (hv.hwKeys ▸ hv.wKeys_lt)).trans Nat.lt_two_pow_self
     | exact (Nat.lt_trans (by omega : 2 * (c0 + 1) < 4 * r.tMin) hv.four_tMin_lt).trans
@@ -97,17 +88,27 @@ private theorem realizesBounded_splitFullChildLayoutBody :
         Nat.lt_two_pow_self
     | exact (Nat.lt_trans (by omega : rk + 1 < 4 * r.tMin) hv.four_tMin_lt).trans
         Nat.lt_two_pow_self
-    | exact ((by omega : alloc + 1 < 2 ^ r.wValLane).trans_le
-        (Nat.pow_le_pow_right (by decide) hrw_v.le))
-    | refine ⟨c0, hr_le, (Nat.mul_le_mul_right _ (by omega)).trans_lt hkw_lt, ?_, hkw_cnt⟩
-      rw [clientResult_splitNodeLayoutOpProg]
-      unfold splitFullNode
-      cases metaIsLeaf childNd.metaWord <;>
-        simp [laneGet_eq_div_mod, Nat.mod_lt _ (Nat.two_pow_pos _)]
+    | exact ((Nat.lt_of_le_of_lt halloc1 hv.hnSliceVal).trans_le
+        (Nat.pow_le_pow_right (by decide)
+          ((Nat.le_mul_of_pos_left _ (by omega : 0 < 2 * r.tMin)).trans_lt hv.h2val).le))
+    | (have hkw_lt : 2 * r.tMin * (r.fpBits + 2) < r.w :=
+         (Nat.mul_lt_mul_of_pos_right (by omega : 2 * r.tMin < 4 * r.tMin)
+           (Nat.succ_pos _)).trans_le hv.h4key
+       refine ⟨c0, hr_le, (Nat.mul_le_mul_right _ (by omega)).trans_lt hkw_lt, ?_, hkw_cnt⟩
+       rw [clientResult_splitNodeLayoutOpProg]
+       unfold splitFullNode
+       cases metaIsLeaf childNd.metaWord <;>
+         simp [laneGet_eq_div_mod, Nat.mod_lt _ (Nat.two_pow_pos _)])
     | exact ⟨c0 + 1, Nat.succ_le_succ hr_le,
-        (Nat.mul_le_mul_right _ (by omega)).trans_lt hvw_lt,
-        (by omega : alloc < B.nSlice).trans hns_val, hvw_cnt⟩
+        (Nat.mul_le_mul_right _ (by omega)).trans_lt hv.h2val,
+        (by omega : alloc < B.nSlice).trans hv.hnSliceVal, hvw_cnt⟩
     | exact ⟨B, hv, by omega, by omega, by omega⟩
+    | (have := (Nat.mul_lt_mul_of_pos_right (by omega : 2 * r.tMin < 4 * r.tMin)
+          (Nat.succ_pos _)).trans_le hv.h4key
+       have := hv.h2val
+       have := hv.one_le_fpBits
+       have := hv.hnSliceVal
+       omega)
 
 /-- Opaque full-child split-and-link subroutine for `descendSplitStepLayoutProg`. -/
 @[irreducible] private def splitFullChildLayoutOpProg
@@ -251,9 +252,12 @@ private theorem realizesBounded_descendSplitStepLayout :
     obtain ⟨B, sl, isRoot, lo, hi, mf, T, hv, hrep, rfl, halloc1_pos, hrt, hnf,
       hq_lt, hhi, hT⟩ := h
     rcases hv.hwEq with rfl
-    have hrw_v : r.wValLane < r.w :=
-      (Nat.le_mul_of_pos_left _ (Nat.mul_pos two_pos
-        (Nat.lt_of_lt_of_le two_pos hv.two_le_tMin))).trans_lt hv.h2val
+    try first
+      | exact (by decide : (2 : ℕ) ≠ 0) | exact hv.one_lt_pow_w | exact hv.two_lt_pow_w
+      | exact hv.fits_two_tMin | exact hv.two_le_tMin | exact hv.h4key | exact hq_lt
+      | exact (Nat.le_mul_of_pos_left _ (Nat.mul_pos two_pos
+          (Nat.lt_of_lt_of_le two_pos hv.two_le_tMin))).trans_lt hv.h2val
+  all_goals
     obtain ⟨hcur_lt, hcnt_cur_le, _, hkw_cnt, _, _, hlanes⟩ :=
       validSubtree_root_bounds_gen (Nat.le_trans (by decide) hv.two_le_tMin)
         hv.hmetaCap hhi hT
@@ -261,10 +265,7 @@ private theorem realizesBounded_descendSplitStepLayout :
     simp only [clientState_readBTreeNodeLayout (r, cur) s,
       clientResult_readBTreeNodeLayout hcur_lt hrep] at *
     try first
-      | exact (by decide : (2 : ℕ) ≠ 0) | exact hv.one_lt_pow_w | exact hv.two_lt_pow_w
-      | exact hv.fits_two_tMin | exact hrw_v | exact ⟨B, hv, hcur_lt.trans_le hrep.1⟩
-      | exact hv.two_le_tMin | exact hv.h4key | exact hq_lt
-      | exact hkw_cnt | exact hlanes
+      | exact ⟨B, hv, hcur_lt.trans_le hrep.1⟩ | exact hkw_cnt | exact hlanes
   all_goals
     cases T with
     | leaf idx c0 =>
@@ -272,7 +273,7 @@ private theorem realizesBounded_descendSplitStepLayout :
       obtain rfl := hrt
       have hm1 : (sl.nodes idx).metaWord % 2 = 1 := by
         simp [hT.2.1, mkNodeMeta, Nat.add_mul_mod_self_left]
-      exact False.elim (by simp_all)
+      exact False.elim (by omega)
     | branch idx c0 cs =>
       dsimp only [BTreeTree.rootIdx] at hrt
       obtain rfl := hrt
