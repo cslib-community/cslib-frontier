@@ -13011,7 +13011,6 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propaga
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 public import CslibFrontier.Computability.Communication.Discrepancy.Transport
 public import CslibFrontier.Computability.QueryComplexity.Restriction
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Canonical
 public import CslibFrontier.GameTheory.Strategic.Potential
 public import CslibFrontier.Computability.PCP.LocalTest.Repetition
 public import CslibFrontier.Computability.Complexity.ProofSystem.Exhaustive

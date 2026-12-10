@@ -21,9 +21,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
 elaborator of the VeriPB tool does (`veripb --elaborate`, version 3.0.2, crate `veripb-rules`,
 module `elaboration`). It is untrusted: its output is checked by the kernel checker. Of its
 parts, the propagation engine is proved sound
-(`Cslib.Logic.PL.VeriPB.Elab.Engine.Built.rupHints_sound`), and its operations on canonical forms
-are proved to agree with the kernel's rules, in
-`CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Canonical`; that it is faithful to the
+(`Cslib.Logic.PL.VeriPB.Elab.Engine.Built.rupHints_sound`); that the elaborator is faithful to the
 augmented proof is not proved yet (#8782). It keeps its own database, with the number each
 constraint has in the augmented proof and the number it gets in the kernel proof, which differ
 once a rule elaborates into several kernel steps; references are translated through it. Section
@@ -478,13 +476,12 @@ private def deleteSpec (S : St) (c : PBConstr) : EM (Array TopStep) := do
 
 end St
 
-/-! ### Cutting planes -/
+/-! ### Cutting planes
 
-/-- The cutting-planes rules on canonical forms, with the results of the kernel checker's rules
-(`Cslib.Logic.PL.PBConstr.add`, …) up to the order of terms, in linear time, where the kernel's
+The cutting-planes rules on canonical forms compute the results of the kernel checker's rules
+(`Cslib.Logic.PL.PBConstr.add`, …) up to the order of terms in linear time, where the kernel's
 normalization is quadratic. On canonical forms the rules keep the terms sorted by variable:
 addition merges them, cancelling opposite literals, and the other rules map or filter them. -/
-private def canon (c : PBConstr) : PBConstr := ofKey (keyOf c)
 
 /-- `Cslib.Logic.PL.PBConstr.normalize` of a constraint of the parser (`Parse.constr`), in linear
 time: its terms have positive coefficients on distinct variables, and then the normal form is the
