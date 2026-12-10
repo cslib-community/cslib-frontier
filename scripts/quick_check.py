@@ -449,6 +449,106 @@ def _non_default_library_meta(raw: str) -> tuple[dict[str, tuple[str, str]], tup
     return root_dirs, tuple(prefixes)
 
 
+def _standalone_lean_exe_paths(head_raw: str, base_raw: str) -> frozenset[str]:
+    """Return `.lean` root paths of standalone `[[lean_exe]]` targets outside all `[[lean_lib]]` trees.
+
+    A `[[lean_exe]]` whose normalized `srcDir` is distinct from every `[[lean_lib]]`'s `srcDir` and
+    whose root source path does not overlap any `[[lean_lib]]` prefix, root aggregate, or `srcDir`
+    subtree cannot be linted by root `lake lint` (`defaultTargets` only, once every `defaultTargets`
+    entry is verified to be a `[[lean_lib]]`) or imported by any library module. Fails closed to
+    `frozenset()` on malformed configs or any `[[lean_exe]]` in `defaultTargets`.
+    """
+    if not head_raw or not base_raw:
+        return frozenset()
+    configs: list[dict] = []
+    for raw in (head_raw, base_raw):
+        try:
+            config = tomllib.loads(raw)
+        except (ValueError, TypeError):
+            return frozenset()
+        if not isinstance(config, dict) or config.get("srcDir", ".") != ".":
+            return frozenset()
+        configs.append(config)
+    valid_name = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*")
+    all_defaults: set[str] = set()
+    lib_src_dirs: set[str] = set()
+    lib_prefixes: list[str] = []
+    lib_roots: set[str] = set()
+    for config in configs:
+        defaults = config.get("defaultTargets")
+        if (not isinstance(defaults, list) or not defaults
+                or not all(isinstance(n, str) and n for n in defaults)):
+            return frozenset()
+        default_set = set(defaults)
+        if len(default_set) != len(defaults):
+            return frozenset()
+        all_defaults.update(default_set)
+        libs = config.get("lean_lib", [])
+        if not isinstance(libs, list):
+            return frozenset()
+        lib_names: set[str] = set()
+        for lib in libs:
+            if not isinstance(lib, dict):
+                return frozenset()
+            lib_name = lib.get("name", "")
+            if not isinstance(lib_name, str) or not valid_name.fullmatch(lib_name):
+                return frozenset()
+            lib_names.add(lib_name)
+            src = lib.get("srcDir", ".")
+            if not isinstance(src, str) or PurePosixPath(src).is_absolute() or ".." in PurePosixPath(src).parts:
+                return frozenset()
+            src_norm = PurePosixPath(src).as_posix()
+            lib_src_dirs.add(src_norm)
+            names = [lib_name]
+            for field in ("roots", "globs"):
+                if field not in lib:
+                    continue
+                vals = lib[field]
+                if not isinstance(vals, list):
+                    return frozenset()
+                for item in vals:
+                    if not isinstance(item, str):
+                        return frozenset()
+                    stripped = item.removesuffix(".+").removesuffix(".*")
+                    if not valid_name.fullmatch(stripped):
+                        return frozenset()
+                    names.append(stripped)
+            for name in names:
+                rel = (PurePosixPath(src_norm) / PurePosixPath(*name.split("."))).as_posix().rstrip("/")
+                if rel and rel != ".":
+                    lib_prefixes.append(rel + "/")
+                    lib_roots.add(rel + ".lean")
+        # Require every default target to be a `[[lean_lib]]` so no `[[lean_exe]]` is linted by default.
+        if not default_set.issubset(lib_names):
+            return frozenset()
+    exe_paths: set[str] = set()
+    for config in configs:
+        exes = config.get("lean_exe", [])
+        if not isinstance(exes, list):
+            return frozenset()
+        for exe in exes:
+            if not isinstance(exe, dict):
+                return frozenset()
+            exe_name = exe.get("name", "")
+            if not isinstance(exe_name, str) or not exe_name or exe_name in all_defaults:
+                continue
+            root_mod = exe.get("root", "")
+            if not isinstance(root_mod, str) or not valid_name.fullmatch(root_mod):
+                continue
+            src = exe.get("srcDir", ".")
+            if not isinstance(src, str) or PurePosixPath(src).is_absolute() or ".." in PurePosixPath(src).parts:
+                continue
+            src_norm = PurePosixPath(src).as_posix()
+            if src_norm in lib_src_dirs:
+                continue
+            rel = (PurePosixPath(src_norm) / PurePosixPath(*root_mod.split("."))).with_suffix(".lean").as_posix()
+            if (rel in lib_roots or any(rel.startswith(lp) for lp in lib_prefixes)
+                    or any(rel.startswith(ls + "/") for ls in lib_src_dirs if ls != ".")):
+                continue
+            exe_paths.add(rel)
+    return frozenset(exe_paths)
+
+
 def _head_root_dirs(raw: str, roots: set[str]) -> dict[str, tuple[str, str]]:
     """Map directory prefixes to `(name, srcDir)` for `HEAD` library `roots`."""
     try:
@@ -605,6 +705,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     non_default_prefixes: tuple[str, ...] = ()
     lakefile_lint_safe = False
     changed_non_default_libs: set[str] = set()
+    standalone_exe_paths: frozenset[str] = frozenset()
     if lint_only:
         lake_path = root / "lakefile.toml"
         head_lake = (lake_path.read_text()
@@ -618,6 +719,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         non_default_prefixes = tuple(dict.fromkeys([*h_prefixes, *b_prefixes]))
         if head_lake and base_lake:
             lakefile_lint_safe, changed_non_default_libs = _lakefile_lint_delta(head_lake, base_lake)
+            standalone_exe_paths = _standalone_lean_exe_paths(head_lake, base_lake)
 
     def is_lint_ignored(path: str) -> bool:
         posix = PurePosixPath(path)
@@ -627,6 +729,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
             return False
         if path == "lakefile.toml":
             return lakefile_lint_safe
+        if path in standalone_exe_paths:
+            return True
         if lint_unaffected_path(path):
             return True
         return not path.lower().endswith(".lean") and path.startswith(non_default_prefixes)

@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Probability.MartonTransportation
+import CslibFrontier.Probability.BinaryKL
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
@@ -205,25 +205,6 @@ private theorem dembo_binary_zero_le {q : ℝ} (hq0 : 0 < q) (hqhalf : q ≤ 1 /
     ⟨le_rfl, hq0.le⟩ ⟨hq0.le, le_rfl⟩ hq0.le
   have hφ0 : φ 0 = 0 := by norm_num [φ]
   linarith
-
-private theorem hasDerivAt_binaryKL_left {t q : ℝ} (ht0 : 0 < t) (ht1 : t < 1)
-    (hq0 : 0 < q) (hq1 : q < 1) :
-    HasDerivAt (fun y => binaryKL y q) (Real.log (t / q) - Real.log ((1 - t) / (1 - q))) t := by
-  have h1t : 0 < 1 - t := sub_pos.mpr ht1
-  have h1q : 0 < 1 - q := sub_pos.mpr hq1
-  have heq : (fun y => binaryKL y q) =ᶠ[nhds t]
-      fun y => y * Real.log (y / q) + (1 - y) * Real.log ((1 - y) / (1 - q)) :=
-    Filter.Eventually.of_forall fun _ => binaryKL_eq_mul_log hq0 hq1
-  have ha : HasDerivAt (fun y => y * Real.log (y / q)) (Real.log (t / q) + 1) t := by
-    have hdiv := ((hasDerivAt_id t).div_const q).log (div_pos ht0 hq0).ne'
-    refine ((hasDerivAt_id t).mul hdiv).congr_deriv ?_
-    simp only [id_eq]; field_simp [ht0.ne', hq0.ne']
-  have hb : HasDerivAt (fun y => (1 - y) * Real.log ((1 - y) / (1 - q)))
-      (-Real.log ((1 - t) / (1 - q)) - 1) t := by
-    have hdiv := (((hasDerivAt_id t).const_sub 1).div_const (1 - q)).log (div_pos h1t h1q).ne'
-    refine (((hasDerivAt_id t).const_sub 1).mul hdiv).congr_deriv ?_
-    simp only [id_eq]; field_simp [h1t.ne', h1q.ne']; ring
-  exact ((ha.add hb).congr_deriv (by ring)).congr_of_eventuallyEq heq
 
 private theorem dembo_binary_deriv_nonpos {t q : ℝ} (ht0 : 0 < t) (htq : t ≤ q)
     (hqhalf : q ≤ 1 / 2) :

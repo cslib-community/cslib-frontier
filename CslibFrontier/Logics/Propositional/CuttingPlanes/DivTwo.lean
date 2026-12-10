@@ -107,25 +107,18 @@ namespace CuttingPlanesDiv2
 
 variable {V W : Type*}
 
+/-- The axioms and inference rules of `CP₂` as `Cslib.Logic.PL.LineRule`s. -/
+@[expose] def rules (V : Type*) : Set (LineRule (Ineq V)) :=
+  {r | (∃ v, r = ⟨[], Ineq.nonneg v⟩) ∨ (∃ v, r = ⟨[], Ineq.leOne v⟩) ∨
+    (∃ I J, r = ⟨[I, J], I + J⟩) ∨
+    ∃ (I : Ineq V), (∀ v, (2 : ℤ) ∣ I.coeff v) ∧ r = ⟨[I], I.div 2⟩}
+
 /-- A **division-by-2 cutting planes proof** (`CP₂`) from the inequalities `Γ`
 [Buss and Clote][BussClote1996], listed from its last line to its first: every line is in `Γ`, an
 axiom `xᵥ ≥ 0` or `-xᵥ ≥ -1`, the sum of two earlier lines, or an earlier line divided with
 rounding by `2` when every coefficient is even. -/
-inductive IsProof (Γ : Set (Ineq V)) : List (Ineq V) → Prop
-  /-- The empty proof. -/
-  | nil : IsProof Γ []
-  /-- An inequality of `Γ`. -/
-  | hyp {ls : List (Ineq V)} {I : Ineq V} (h : IsProof Γ ls) (hI : I ∈ Γ) : IsProof Γ (I :: ls)
-  /-- The axiom `xᵥ ≥ 0`. -/
-  | nonneg {ls : List (Ineq V)} (h : IsProof Γ ls) (v : V) : IsProof Γ (Ineq.nonneg v :: ls)
-  /-- The axiom `-xᵥ ≥ -1`. -/
-  | leOne {ls : List (Ineq V)} (h : IsProof Γ ls) (v : V) : IsProof Γ (Ineq.leOne v :: ls)
-  /-- The sum of two earlier lines. -/
-  | add {ls : List (Ineq V)} {I J : Ineq V} (h : IsProof Γ ls) (hI : I ∈ ls) (hJ : J ∈ ls) :
-      IsProof Γ ((I + J) :: ls)
-  /-- An earlier line divided with rounding by `2`. -/
-  | divTwo {ls : List (Ineq V)} {I : Ineq V} (h : IsProof Γ ls)
-      (hdvd : ∀ v, (2 : ℤ) ∣ I.coeff v) (hI : I ∈ ls) : IsProof Γ (I.div 2 :: ls)
+abbrev IsProof (Γ : Set (Ineq V)) : List (Ineq V) → Prop :=
+  LineProof (rules V) Γ
 
 /-- `I` has a `CP₂` derivation from `Γ` with at most `s` lines. -/
 @[expose] def DerivableInSize (Γ : Set (Ineq V)) (I : Ineq V) (s : ℕ) : Prop :=
@@ -150,13 +143,7 @@ inductive IsProof (Γ : Set (Ineq V)) : List (Ineq V) → Prop
 @[expose] def RefutableInBitSize (Γ : Set (Ineq V)) (B : ℕ) : Prop :=
   DerivableInBitSize Γ contra B
 
-/-- The axioms and inference rules of `CP₂` as `Cslib.Logic.PL.LineRule`s. -/
-@[expose] def rules (V : Type*) : Set (LineRule (Ineq V)) :=
-  {r | (∃ v, r = ⟨[], Ineq.nonneg v⟩) ∨ (∃ v, r = ⟨[], Ineq.leOne v⟩) ∨
-    (∃ I J, r = ⟨[I, J], I + J⟩) ∨
-    ∃ (I : Ineq V), (∀ v, (2 : ℤ) ∣ I.coeff v) ∧ r = ⟨[I], I.div 2⟩}
-
-variable {Γ Δ : Set (Ineq V)} {ls ls' : List (Ineq V)} {I J : Ineq V} {s t M M' B B' : ℕ}
+variable {Γ : Set (Ineq V)} {ls : List (Ineq V)} {I J : Ineq V} {s M B B' : ℕ}
 
 /-- Every `CP₂` rule is a cutting planes rule. -/
 theorem rules_subset_cuttingPlanes : rules V ⊆ CuttingPlanes.rules V := by
@@ -167,72 +154,46 @@ theorem rules_subset_cuttingPlanes : rules V ⊆ CuttingPlanes.rules V := by
   · exact Or.inr (Or.inr (Or.inl ⟨I, J, rfl⟩))
   · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨I, 2, Nat.two_pos, hdvd, rfl⟩)))
 
-/-- `CP₂` proofs as `LineProof` derivations. -/
-theorem isProof_iff_lineProof : IsProof Γ ls ↔ LineProof (rules V) Γ ls := by
-  constructor
-  · intro h
-    induction h with
-    | nil => exact .nil
-    | hyp _ hI ih => exact ih.hyp hI
-    | nonneg _ v ih => exact ih.step (r := ⟨[], Ineq.nonneg v⟩) (Or.inl ⟨v, rfl⟩) (by simp)
-    | leOne _ v ih =>
-      exact ih.step (r := ⟨[], Ineq.leOne v⟩) (Or.inr (Or.inl ⟨v, rfl⟩)) (by simp)
-    | @add _ I J _ hI hJ ih =>
-      exact ih.step (r := ⟨[I, J], I + J⟩) (Or.inr (Or.inr (Or.inl ⟨I, J, rfl⟩)))
-        (by simp [hI, hJ])
-    | @divTwo _ I _ hdvd hI ih =>
-      exact ih.step (r := ⟨[I], I.div 2⟩) (Or.inr (Or.inr (Or.inr ⟨I, hdvd, rfl⟩)))
-        (by simp [hI])
-  · intro h
-    induction h with
-    | nil => exact .nil
-    | hyp _ hI ih => exact ih.hyp hI
-    | step _ hr hp ih =>
-      rcases hr with ⟨v, rfl⟩ | ⟨v, rfl⟩ | ⟨I, J, rfl⟩ | ⟨I, hdvd, rfl⟩
-      · exact ih.nonneg v
-      · exact ih.leOne v
-      · exact ih.add (hp I (by simp)) (hp J (by simp))
-      · exact ih.divTwo hdvd (hp I (by simp))
-
 namespace IsProof
+
+/-- The axiom `xᵥ ≥ 0`. -/
+theorem nonneg (h : IsProof Γ ls) (v : V) : IsProof Γ (Ineq.nonneg v :: ls) :=
+  h.step (r := ⟨[], Ineq.nonneg v⟩) (Or.inl ⟨v, rfl⟩) (by simp)
+
+/-- The axiom `-xᵥ ≥ -1`. -/
+theorem leOne (h : IsProof Γ ls) (v : V) : IsProof Γ (Ineq.leOne v :: ls) :=
+  h.step (r := ⟨[], Ineq.leOne v⟩) (Or.inr (Or.inl ⟨v, rfl⟩)) (by simp)
+
+/-- The sum of two earlier lines. -/
+theorem add (h : IsProof Γ ls) (hI : I ∈ ls) (hJ : J ∈ ls) : IsProof Γ ((I + J) :: ls) :=
+  h.step (r := ⟨[I, J], I + J⟩) (Or.inr (Or.inr (Or.inl ⟨I, J, rfl⟩))) (by simp [hI, hJ])
+
+/-- An earlier line divided with rounding by `2`. -/
+theorem divTwo (h : IsProof Γ ls) (hdvd : ∀ v, (2 : ℤ) ∣ I.coeff v) (hI : I ∈ ls) :
+    IsProof Γ (I.div 2 :: ls) :=
+  h.step (r := ⟨[I], I.div 2⟩) (Or.inr (Or.inr (Or.inr ⟨I, hdvd, rfl⟩))) (by simp [hI])
 
 /-- Every `CP₂` proof is a cutting planes proof with the exact same lines. -/
 theorem toCuttingPlanes (h : IsProof Γ ls) : CuttingPlanes.IsProof Γ ls :=
-  CuttingPlanes.isProof_iff_lineProof.2
-    ((isProof_iff_lineProof.1 h).mono_rules rules_subset_cuttingPlanes)
-
-theorem append (h : IsProof Γ ls) (h' : IsProof Γ ls') : IsProof Γ (ls ++ ls') :=
-  isProof_iff_lineProof.2 ((isProof_iff_lineProof.1 h).append (isProof_iff_lineProof.1 h'))
+  CuttingPlanes.isProof_iff_lineProof.2 (h.mono_rules rules_subset_cuttingPlanes)
 
 theorem holds (h : IsProof Γ ls) {σ : V → Bool} (hσ : ∀ I ∈ Γ, I.Holds σ) (hI : I ∈ ls) :
     I.Holds σ :=
   h.toCuttingPlanes.holds hσ hI
-
-theorem mono (h : IsProof Γ ls) (hΓΔ : Γ ⊆ Δ) : IsProof Δ ls :=
-  isProof_iff_lineProof.2 ((isProof_iff_lineProof.1 h).mono_hyp hΓΔ)
-
-theorem restrict (h : IsProof Γ ls) : IsProof (Γ ∩ {I | I ∈ ls}) ls :=
-  isProof_iff_lineProof.2 (isProof_iff_lineProof.1 h).restrict
-
-theorem comp (hΔ : IsProof Δ ls') (h : IsProof Γ ls) (hΔΓ : ∀ I ∈ Δ, I ∈ Γ ∨ I ∈ ls) :
-    ∃ ls'', IsProof Γ (ls'' ++ ls) ∧ (∀ I ∈ ls', I ∈ ls'' ++ ls) ∧ ls''.Sublist ls' := by
-  obtain ⟨ls'', h'', hup, hsub, -, -⟩ :=
-    (isProof_iff_lineProof.1 hΔ).comp (isProof_iff_lineProof.1 h) hΔΓ
-  exact ⟨ls'', isProof_iff_lineProof.2 h'', hup, hsub⟩
 
 theorem relabel (f : V → W) (h : IsProof Γ ls) :
     IsProof (Ineq.relabel f '' Γ) (ls.map (Ineq.relabel f)) := by
   induction h with
   | nil => exact .nil
   | hyp _ hI ih => exact ih.hyp ⟨_, hI, rfl⟩
-  | nonneg _ v ih => simpa only [List.map_cons, relabel_nonneg] using ih.nonneg (f v)
-  | leOne _ v ih => simpa only [List.map_cons, relabel_leOne] using ih.leOne (f v)
-  | add _ hI hJ ih =>
-    simpa only [List.map_cons, relabel_add] using
-      ih.add (List.mem_map_of_mem hI) (List.mem_map_of_mem hJ)
-  | @divTwo _ I _ hdvd hI ih =>
-    simpa only [List.map_cons, relabel_div_of_dvd f hdvd] using
-      ih.divTwo (dvd_coeff_relabel f hdvd) (List.mem_map_of_mem hI)
+  | step _ hr hp ih =>
+    rcases hr with ⟨v, rfl⟩ | ⟨v, rfl⟩ | ⟨I, J, rfl⟩ | ⟨I, hdvd, rfl⟩
+    · simpa only [List.map_cons, relabel_nonneg] using ih.nonneg (f v)
+    · simpa only [List.map_cons, relabel_leOne] using ih.leOne (f v)
+    · simpa only [List.map_cons, relabel_add] using
+        ih.add (List.mem_map_of_mem (hp I (by simp))) (List.mem_map_of_mem (hp J (by simp)))
+    · simpa only [List.map_cons, relabel_div_of_dvd f hdvd] using
+        ih.divTwo (dvd_coeff_relabel f hdvd) (List.mem_map_of_mem (hp I (by simp)))
 
 end IsProof
 
@@ -293,79 +254,35 @@ theorem RefutableInBitSize.not_satisfiable [DecidableEq V] {φ : CNF V}
 
 /-- Prepending at most `k` lines to a `CP₂` derivation while keeping every prepended line's weight
 at most `M` and support contained in `S`. -/
-private def Extends (Γ : Set (Ineq V)) (M : ℕ) (S : Finset V) (ls ls' : List (Ineq V)) (k : ℕ) :
-    Prop :=
-  ∃ m, ls' = m ++ ls ∧ IsProof Γ ls' ∧ m.length ≤ k ∧
-    ∀ K ∈ m, K.maxWeight ≤ M ∧ K.coeff.support ⊆ S
-
-private theorem Extends.refl {M : ℕ} {S : Finset V} (h : IsProof Γ ls) :
-    Extends Γ M S ls ls 0 :=
-  ⟨[], rfl, h, le_rfl, by simp⟩
-
-private theorem Extends.isProof {M : ℕ} {S : Finset V} {ls₁ ls₂ : List (Ineq V)} {k : ℕ}
-    (h : Extends Γ M S ls₁ ls₂ k) : IsProof Γ ls₂ :=
-  let ⟨_, _, hp, _, _⟩ := h
-  hp
-
-private theorem Extends.subset {M : ℕ} {S : Finset V} {ls₁ ls₂ : List (Ineq V)} {k : ℕ}
-    (h : Extends Γ M S ls₁ ls₂ k) : ls₁ ⊆ ls₂ :=
-  let ⟨_, heq, _, _, _⟩ := h
-  heq ▸ List.subset_append_right _ _
-
-private theorem Extends.mono {M M' : ℕ} {S S' : Finset V} {ls₁ ls₂ : List (Ineq V)} {k k' : ℕ}
-    (h : Extends Γ M S ls₁ ls₂ k) (hk : k ≤ k') (hM : M ≤ M') (hS : S ⊆ S') :
-    Extends Γ M' S' ls₁ ls₂ k' :=
-  let ⟨m, heq, hp, hlen, hbd⟩ := h
-  ⟨m, heq, hp, hlen.trans hk, fun K hK => ⟨(hbd K hK).1.trans hM, (hbd K hK).2.trans hS⟩⟩
-
-private theorem Extends.trans {M : ℕ} {S : Finset V} {ls₁ ls₂ ls₃ : List (Ineq V)} {k₁ k₂ : ℕ}
-    (h₁ : Extends Γ M S ls₁ ls₂ k₁) (h₂ : Extends Γ M S ls₂ ls₃ k₂) :
-    Extends Γ M S ls₁ ls₃ (k₁ + k₂) := by
-  obtain ⟨m₁, rfl, -, hlen₁, hbd₁⟩ := h₁
-  obtain ⟨m₂, rfl, hp, hlen₂, hbd₂⟩ := h₂
-  refine ⟨m₂ ++ m₁, by simp, hp, by simp; omega, fun K hK => ?_⟩
-  rcases List.mem_append.1 hK with hK | hK
-  · exact hbd₂ K hK
-  · exact hbd₁ K hK
+private abbrev Extends (Γ : Set (Ineq V)) (M : ℕ) (S : Finset V) (ls ls' : List (Ineq V))
+    (k : ℕ) : Prop :=
+  LineProof.GrowsWith (rules V) Γ (fun K => K.maxWeight ≤ M ∧ K.coeff.support ⊆ S) ls ls' k
 
 private theorem Extends.nonneg {M : ℕ} {S : Finset V} (h : IsProof Γ ls) (v : V)
-    (hM : 1 ≤ M) (hv : v ∈ S) :
-    Extends Γ M S ls (Ineq.nonneg v :: ls) 1 := by
-  refine ⟨[Ineq.nonneg v], rfl, h.nonneg v, le_rfl, fun K hK => ?_⟩
-  rw [List.mem_singleton.1 hK]
-  refine ⟨by simpa using hM, ?_⟩
-  intro x hx
-  simp only [coeff_nonneg, Finsupp.mem_support_iff, ne_eq] at hx
-  have hxv : v = x := by by_contra hne; simp [hne] at hx
-  exact hxv ▸ hv
+    (hM : 1 ≤ M) (hv : v ∈ S) : Extends Γ M S ls (Ineq.nonneg v :: ls) 1 :=
+  LineProof.GrowsWith.step (r := ⟨[], Ineq.nonneg v⟩) h (Or.inl ⟨v, rfl⟩) (by simp)
+    ⟨by simpa using hM,
+      by rw [coeff_nonneg]; exact Finsupp.support_single_subset.trans (by simp [hv])⟩
 
 private theorem Extends.leOne {M : ℕ} {S : Finset V} (h : IsProof Γ ls) (v : V)
-    (hM : 1 ≤ M) (hv : v ∈ S) :
-    Extends Γ M S ls (Ineq.leOne v :: ls) 1 := by
-  refine ⟨[Ineq.leOne v], rfl, h.leOne v, le_rfl, fun K hK => ?_⟩
-  rw [List.mem_singleton.1 hK]
-  refine ⟨by simpa using hM, ?_⟩
-  intro x hx
-  simp only [coeff_leOne, Finsupp.mem_support_iff, ne_eq] at hx
-  have hxv : v = x := by by_contra hne; simp [hne] at hx
-  exact hxv ▸ hv
+    (hM : 1 ≤ M) (hv : v ∈ S) : Extends Γ M S ls (Ineq.leOne v :: ls) 1 :=
+  LineProof.GrowsWith.step (r := ⟨[], Ineq.leOne v⟩) h (Or.inr (Or.inl ⟨v, rfl⟩)) (by simp)
+    ⟨by simpa using hM,
+      by rw [coeff_leOne]; exact Finsupp.support_single_subset.trans (by simp [hv])⟩
 
 private theorem Extends.add {M : ℕ} {S : Finset V} (h : IsProof Γ ls)
     (hI : I ∈ ls) (hJ : J ∈ ls) (hM : (I + J).maxWeight ≤ M)
     (hSI : I.coeff.support ⊆ S) (hSJ : J.coeff.support ⊆ S) :
     Extends Γ M S ls ((I + J) :: ls) 1 := by
   classical
-  refine ⟨[I + J], rfl, h.add hI hJ, le_rfl, fun K hK => ?_⟩
-  rw [List.mem_singleton.1 hK]
-  exact ⟨hM, (support_add_subset I J).trans (Finset.union_subset hSI hSJ)⟩
+  exact LineProof.GrowsWith.step (r := ⟨[I, J], I + J⟩) h (Or.inr (Or.inr (Or.inl ⟨I, J, rfl⟩)))
+    (by simp [hI, hJ]) ⟨hM, (support_add_subset I J).trans (Finset.union_subset hSI hSJ)⟩
 
 private theorem Extends.divTwo {M : ℕ} {S : Finset V} (h : IsProof Γ ls)
     (hdvd : ∀ v, (2 : ℤ) ∣ I.coeff v) (hI : I ∈ ls) (hM : I.maxWeight ≤ M)
-    (hSI : I.coeff.support ⊆ S) :
-    Extends Γ M S ls (I.div 2 :: ls) 1 := by
-  refine ⟨[I.div 2], rfl, h.divTwo hdvd hI, le_rfl, fun K hK => ?_⟩
-  rw [List.mem_singleton.1 hK]
-  exact ⟨(I.maxWeight_div_le Nat.two_pos).trans hM, (support_div_subset I 2).trans hSI⟩
+    (hSI : I.coeff.support ⊆ S) : Extends Γ M S ls (I.div 2 :: ls) 1 :=
+  LineProof.GrowsWith.step (r := ⟨[I], I.div 2⟩) h (Or.inr (Or.inr (Or.inr ⟨I, hdvd, rfl⟩)))
+    (by simp [hI]) ⟨(I.maxWeight_div_le Nat.two_pos).trans hM, (support_div_subset I 2).trans hSI⟩
 
 /-! ## Binary doubling and iterated division by 2 -/
 
@@ -387,7 +304,7 @@ private theorem extends_nsmul {M : ℕ} {S : Finset V} (h : IsProof Γ ls) (hI :
   | ind c ih =>
     by_cases hc1 : c = 1
     · subst hc1
-      exact ⟨ls, (Extends.refl h).mono (Nat.zero_le _) le_rfl Finset.Subset.rfl, by simpa using hI⟩
+      exact ⟨ls, (LineProof.GrowsWith.refl h).mono (Nat.zero_le _), by simpa using hI⟩
     · have hq_pos : 1 ≤ c / 2 := by omega
       have hq_lt : c / 2 < c := by omega
       have hMq : (c / 2) * I.maxWeight ≤ M :=
@@ -400,7 +317,7 @@ private theorem extends_nsmul {M : ℕ} {S : Finset V} (h : IsProof Γ ls) (hI :
       have hsup_q : ((c / 2) • I).coeff.support ⊆ S := (support_nsmul_subset _ I).trans hS
       have hstep1 : Extends Γ M S ls₁ ((2 * (c / 2)) • I :: ls₁) 1 := by
         rw [← hdbl_eq]
-        refine Extends.add hext₁.isProof hmem₁ hmem₁ ?_ hsup_q hsup_q
+        refine Extends.add hext₁.lineProof hmem₁ hmem₁ ?_ hsup_q hsup_q
         rw [hdbl_eq, maxWeight_nsmul]
         exact h2q_le
       have hlog : Nat.log 2 c = Nat.log 2 (c / 2) + 1 := by
@@ -410,7 +327,7 @@ private theorem extends_nsmul {M : ℕ} {S : Finset V} (h : IsProof Γ ls) (hI :
       by_cases hmod : c % 2 = 0
       · have hceq : 2 * (c / 2) = c := by omega
         rw [hceq] at hstep1
-        exact ⟨c • I :: ls₁, (hext₁.trans hstep1).mono (by omega) le_rfl Finset.Subset.rfl,
+        exact ⟨c • I :: ls₁, (hext₁.trans hstep1).mono (by omega),
           List.mem_cons_self⟩
       · have hceq : 2 * (c / 2) + 1 = c := by omega
         have hI₁ : I ∈ (2 * (c / 2)) • I :: ls₁ :=
@@ -420,12 +337,12 @@ private theorem extends_nsmul {M : ℕ} {S : Finset V} (h : IsProof Γ ls) (hI :
         have hstep2 : Extends Γ M S ((2 * (c / 2)) • I :: ls₁)
             (c • I :: (2 * (c / 2)) • I :: ls₁) 1 := by
           rw [← hadd_eq]
-          refine Extends.add hstep1.isProof List.mem_cons_self hI₁ ?_
+          refine Extends.add hstep1.lineProof List.mem_cons_self hI₁ ?_
             ((support_nsmul_subset _ I).trans hS) hS
           rw [hadd_eq, maxWeight_nsmul]
           exact hM
         exact ⟨c • I :: (2 * (c / 2)) • I :: ls₁,
-          ((hext₁.trans hstep1).trans hstep2).mono (by omega) le_rfl Finset.Subset.rfl,
+          ((hext₁.trans hstep1).trans hstep2).mono (by omega),
           List.mem_cons_self⟩
 
 private theorem div_one_eq (I : Ineq V) : I.div 1 = I := by
@@ -457,7 +374,7 @@ private theorem extends_divPowTwo {M : ℕ} {S : Finset V} (h : IsProof Γ ls) (
     ∃ ls', Extends Γ M S ls ls' k ∧ I.div (2 ^ k) ∈ ls' := by
   induction k with
   | zero =>
-    exact ⟨ls, Extends.refl h, by simpa [div_one_eq] using hI⟩
+    exact ⟨ls, LineProof.GrowsWith.refl h, by simpa [div_one_eq] using hI⟩
   | succ k ih =>
     have h2k_dvd : ∀ v, ((2 ^ k : ℕ) : ℤ) ∣ I.coeff v := fun v => by
       obtain ⟨q, hq⟩ := hdvd v
@@ -470,7 +387,7 @@ private theorem extends_divPowTwo {M : ℕ} {S : Finset V} (h : IsProof Γ ls) (
       rw [coeff_div, hq, pow_succ, Nat.cast_mul, mul_assoc,
         Int.mul_ediv_cancel_left _ hpos]
       norm_num
-    have hstep := Extends.divTwo hext₁.isProof h2_dvd hmem₁
+    have hstep := Extends.divTwo hext₁.lineProof h2_dvd hmem₁
       ((I.maxWeight_div_le (by positivity)).trans hM)
       ((support_div_subset I (2 ^ k)).trans hS)
     have heq : (I.div (2 ^ k)).div 2 = I.div (2 ^ (k + 1)) := by
@@ -488,7 +405,7 @@ private theorem extends_zero_pos_to_contra {M : ℕ} {S : Finset V} (h : IsProof
   | ind b ih =>
     by_cases hb1 : b = 1
     · subst hb1
-      exact ⟨ls, (Extends.refl h).mono (Nat.zero_le _) le_rfl Finset.Subset.rfl, hmem⟩
+      exact ⟨ls, (LineProof.GrowsWith.refl h).mono (Nat.zero_le _), hmem⟩
     · have hb2 : 2 ≤ b := by omega
       let I₀ : Ineq V := ⟨0, (b : ℤ)⟩
       have hI₀M : I₀.maxWeight ≤ M := by simpa [I₀, maxWeight, maxCoeff] using hM
@@ -499,13 +416,13 @@ private theorem extends_zero_pos_to_contra {M : ℕ} {S : Finset V} (h : IsProof
       rw [hdiv_eq] at hstep
       have hlt : (b + 1) / 2 < b := by omega
       have hge1 : 1 ≤ (b + 1) / 2 := by omega
-      obtain ⟨ls₁, hext₁, hc₁⟩ := ih ((b + 1) / 2) hlt hstep.isProof hge1 List.mem_cons_self
+      obtain ⟨ls₁, hext₁, hc₁⟩ := ih ((b + 1) / 2) hlt hstep.lineProof hge1 List.mem_cons_self
         (by omega)
       have hclog : Nat.clog 2 b = Nat.clog 2 ((b + 1) / 2) + 1 := by
         rw [Nat.clog_of_one_lt (by decide) (by omega)]
         have : (b + 2 - 1) / 2 = (b + 1) / 2 := by omega
         rw [this]
-      exact ⟨ls₁, (hstep.trans hext₁).mono (by omega) le_rfl Finset.Subset.rfl, hc₁⟩
+      exact ⟨ls₁, (hstep.trans hext₁).mono (by omega), hc₁⟩
 
 private theorem extends_zero_neg_to_neg_contra {M : ℕ} {S : Finset V} (h : IsProof Γ ls)
     {t : ℕ} (ht : 1 ≤ t) (hmem : (⟨0, -(t : ℤ)⟩ : Ineq V) ∈ ls) (hM : t ≤ M) :
@@ -514,7 +431,7 @@ private theorem extends_zero_neg_to_neg_contra {M : ℕ} {S : Finset V} (h : IsP
   | ind t ih =>
     by_cases ht1 : t = 1
     · subst ht1
-      exact ⟨ls, (Extends.refl h).mono (Nat.zero_le _) le_rfl Finset.Subset.rfl,
+      exact ⟨ls, (LineProof.GrowsWith.refl h).mono (Nat.zero_le _),
         by simpa using hmem⟩
     · have ht2 : 2 ≤ t := by omega
       let I₀ : Ineq V := ⟨0, -(t : ℤ)⟩
@@ -526,11 +443,11 @@ private theorem extends_zero_neg_to_neg_contra {M : ℕ} {S : Finset V} (h : IsP
       rw [hdiv_eq] at hstep
       have hlt : t / 2 < t := by omega
       have hge1 : 1 ≤ t / 2 := by omega
-      obtain ⟨ls₁, hext₁, hc₁⟩ := ih (t / 2) hlt hstep.isProof hge1 List.mem_cons_self
+      obtain ⟨ls₁, hext₁, hc₁⟩ := ih (t / 2) hlt hstep.lineProof hge1 List.mem_cons_self
         (by omega)
       have hlog : Nat.log 2 t = Nat.log 2 (t / 2) + 1 :=
         Nat.log_of_one_lt_of_le (by decide) ht2
-      exact ⟨ls₁, (hstep.trans hext₁).mono (by omega) le_rfl Finset.Subset.rfl, hc₁⟩
+      exact ⟨ls₁, (hstep.trans hext₁).mono (by omega), hc₁⟩
 
 /-- Simulating `I.div c` when `I.coeff = 0` in at most `3 * Nat.log 2 (I.maxWeight + 1) + 2` lines,
 using zero variables (`support = ∅`) and weight at most `I.maxWeight`. -/
@@ -553,15 +470,15 @@ private theorem extends_zeroCoeff_div {M : ℕ} {S : Finset V} (h : IsProof Γ l
     · have hJeq : I.div c = (⟨0, -1⟩ : Ineq V).div 2 :=
         Ineq.ext (by ext v; simp [h0]) (by rw [hJ0, bound_div]; norm_num)
       have hM1 : (⟨0, -1⟩ : Ineq V).maxWeight ≤ M := by simp [maxWeight, maxCoeff]; omega
-      have hstep := Extends.divTwo (S := S) hext₁.isProof (fun _ => dvd_zero _) hneg1 hM1 (by simp)
+      have hstep :=
+        Extends.divTwo (S := S) hext₁.lineProof (fun _ => dvd_zero _) hneg1 hM1 (by simp)
       rw [← hJeq] at hstep
       have hlog_t : Nat.log 2 t ≤ Nat.log 2 (I.maxWeight + 1) := Nat.log_mono_right (by omega)
-      exact ⟨I.div c :: ls₁, (hext₁.trans hstep).mono (by omega) le_rfl Finset.Subset.rfl,
-        List.mem_cons_self⟩
+      exact ⟨I.div c :: ls₁, (hext₁.trans hstep).mono (by omega), List.mem_cons_self⟩
     · let m := (I.div c).bound.natAbs
       have hm1 : 1 ≤ m := by omega
       have hmM : m * (⟨0, -1⟩ : Ineq V).maxWeight ≤ M := by simp [maxWeight, maxCoeff]; omega
-      obtain ⟨ls₂, hext₂, hmem₂⟩ := extends_nsmul (S := S) hext₁.isProof hneg1 hm1 hmM (by simp)
+      obtain ⟨ls₂, hext₂, hmem₂⟩ := extends_nsmul (S := S) hext₁.lineProof hneg1 hm1 hmM (by simp)
       have hJeq : m • (⟨0, -1⟩ : Ineq V) = I.div c := by
         ext v
         · simp [hJ_coeff]
@@ -569,10 +486,9 @@ private theorem extends_zeroCoeff_div {M : ℕ} {S : Finset V} (h : IsProof Γ l
       rw [hJeq] at hmem₂
       have hlog_t : Nat.log 2 t ≤ Nat.log 2 (I.maxWeight + 1) := Nat.log_mono_right (by omega)
       have hlog_m : Nat.log 2 m ≤ Nat.log 2 (I.maxWeight + 1) := Nat.log_mono_right (by omega)
-      exact ⟨ls₂, (hext₁.trans hext₂).mono (by omega) le_rfl Finset.Subset.rfl, hmem₂⟩
+      exact ⟨ls₂, (hext₁.trans hext₂).mono (by omega), hmem₂⟩
   · have hJeq : I.div c = I := by ext v <;> simp [h0, hzero]
-    exact ⟨ls, (Extends.refl h).mono (Nat.zero_le _) le_rfl Finset.Subset.rfl,
-      by rw [hJeq]; exact hI⟩
+    exact ⟨ls, (LineProof.GrowsWith.refl h).mono (Nat.zero_le _), by rw [hJeq]; exact hI⟩
   · let b := I.bound.natAbs
     have hb1 : 1 ≤ b := by omega
     have hI_b : I = ⟨0, (b : ℤ)⟩ := Ineq.ext h0 (by dsimp only [b]; omega)
@@ -586,7 +502,7 @@ private theorem extends_zeroCoeff_div {M : ℕ} {S : Finset V} (h : IsProof Γ l
     let m := (I.div c).bound.natAbs
     have hm1 : 1 ≤ m := by omega
     have hmM : m * (contra : Ineq V).maxWeight ≤ M := by simp; omega
-    obtain ⟨ls₂, hext₂, hmem₂⟩ := extends_nsmul hext₁.isProof hcontra hm1 hmM (by simp)
+    obtain ⟨ls₂, hext₂, hmem₂⟩ := extends_nsmul hext₁.lineProof hcontra hm1 hmM (by simp)
     have hJeq : m • (contra : Ineq V) = I.div c := by
       ext v
       · simp [hJ_coeff]
@@ -594,7 +510,7 @@ private theorem extends_zeroCoeff_div {M : ℕ} {S : Finset V} (h : IsProof Γ l
     rw [hJeq] at hmem₂
     have hclog_le : Nat.clog 2 b ≤ Nat.log 2 (I.maxWeight + 1) + 1 := by nat_log
     have hlog_m : Nat.log 2 m ≤ Nat.log 2 (I.maxWeight + 1) := Nat.log_mono_right (by omega)
-    exact ⟨ls₂, (hext₁.trans hext₂).mono (by omega) le_rfl Finset.Subset.rfl, hmem₂⟩
+    exact ⟨ls₂, (hext₁.trans hext₂).mono (by omega), hmem₂⟩
 
 /-! ## Case 2 of Buss–Clote: nonzero-coefficient inequalities via binary halving -/
 
@@ -668,9 +584,9 @@ private theorem extends_base_of_subset {M : ℕ} {S : Finset V} (h : IsProof Γ 
         · omega
         · simp
     obtain ⟨B, s1, hBW, hBS, hBb0, hBba, hBc⟩ := hbase
-    obtain ⟨ls₂, s2, hmem₂⟩ := extends_nsmul (M := M) (S := S) s1.isProof List.mem_cons_self hpos
+    obtain ⟨ls₂, s2, hmem₂⟩ := extends_nsmul (M := M) (S := S) s1.lineProof List.mem_cons_self hpos
       (by rw [hBW, mul_one]; exact hvM) hBS
-    refine ⟨(J.coeff v).natAbs • B, ls₂, (s1.trans s2).mono (by omega) le_rfl Finset.Subset.rfl,
+    refine ⟨(J.coeff v).natAbs • B, ls₂, (s1.trans s2).mono (by omega),
       hmem₂, ?_, ?_, ?_⟩
     · rw [coeff_nsmul]; exact hBc
     · rw [bound_nsmul, nsmul_eq_mul]
@@ -680,7 +596,7 @@ private theorem extends_base_of_subset {M : ℕ} {S : Finset V} (h : IsProof Γ 
   induction hu using Finset.Nonempty.cons_induction with
   | singleton a =>
     obtain ⟨K, ls₁, hext, hmem, hc, hb0, hba⟩ := hsingle a (Finset.mem_singleton_self a) ls h
-    exact ⟨K, ls₁, hext.mono (by simp) le_rfl Finset.Subset.rfl, hmem, by simpa using hc, hb0,
+    exact ⟨K, ls₁, hext.mono (by simp), hmem, by simpa using hc, hb0,
       by simpa using hba⟩
   | cons a u ha hu ih =>
     have hsum_sub : ∑ v ∈ u, (J.coeff v).natAbs ≤ M := by
@@ -692,7 +608,7 @@ private theorem extends_base_of_subset {M : ℕ} {S : Finset V} (h : IsProof Γ 
         (fun v hv => hunz v (Finset.mem_cons_of_mem hv)) hsum_sub
         (fun v hv => hsingle v (Finset.mem_cons_of_mem hv))
     obtain ⟨K, ls₂, hext₂, hmem₂, hcK, hbK, hbaK⟩ :=
-      hsingle a (Finset.mem_cons_self a u) ls₁ hext₁.isProof
+      hsingle a (Finset.mem_cons_self a u) ls₁ hext₁.lineProof
     have hsupK : K.coeff.support ⊆ S := by
       rw [hcK]
       exact Finsupp.support_single_subset.trans (by simp [huS (Finset.mem_cons_self a u)])
@@ -712,10 +628,9 @@ private theorem extends_base_of_subset {M : ℕ} {S : Finset V} (h : IsProof Γ 
       · exact (Finset.single_le_sum (f := fun v => (J.coeff v).natAbs)
           (fun _ _ => Nat.zero_le _) hx).trans hsumM
       · simp
-    have hstep := Extends.add hext₂.isProof hmem₂ (hext₂.subset hmem₁)
+    have hstep := Extends.add hext₂.lineProof hmem₂ (hext₂.subset hmem₁)
       (max_le hadd_mc (hadd_ba.trans hsumM)) hsupK hsupJ₁
-    refine ⟨K + J₁, (K + J₁) :: ls₂,
-      ((hext₁.trans hext₂).trans hstep).mono ?_ le_rfl Finset.Subset.rfl,
+    refine ⟨K + J₁, (K + J₁) :: ls₂, ((hext₁.trans hext₂).trans hstep).mono ?_,
       List.mem_cons_self, hadd_coeff, by rw [bound_add]; omega, hadd_ba⟩
     rw [Finset.card_cons, Nat.succ_mul]
     linarith
@@ -780,7 +695,7 @@ private theorem extends_halve_loop {M : ℕ} {S : Finset V}
     have hc_pos : 0 < c := lt_of_le_of_lt (Nat.zero_le _) hlo
     by_cases hd0 : d = 0
     · subst hd0
-      exact ⟨ls, (Extends.refl hp).mono (Nat.zero_le _) le_rfl Finset.Subset.rfl,
+      exact ⟨ls, (LineProof.GrowsWith.refl hp).mono (Nat.zero_le _),
         Ineq.ext hHc (by omega) ▸ hH⟩
     · have hHM : r * H.maxWeight + I.maxWeight ≤ M := hB0_bound H hHc (by omega) (by omega)
       have hSH : H.coeff.support ⊆ S := hHc ▸ (support_div_subset I c).trans hSI
@@ -789,7 +704,7 @@ private theorem extends_halve_loop {M : ℕ} {S : Finset V}
       set S_ineq := I + r • H
       have hS_weight : S_ineq.maxWeight ≤ M :=
         (maxWeight_add_le I (r • H)).trans (by rw [maxWeight_nsmul]; omega)
-      have hS_step := Extends.add hext₁.isProof (hext₁.subset hI) hrH hS_weight hSI
+      have hS_step := Extends.add hext₁.lineProof (hext₁.subset hI) hrH hS_weight hSI
         ((support_nsmul_subset r H).trans hSH)
       have hrc_z : (c : ℤ) + (r : ℤ) = (2 ^ k : ℕ) := by exact_mod_cast (by omega : c + r = 2 ^ k)
       have hS_coeff : S_ineq.coeff = ((2 ^ k : ℕ) : ℤ) • J.coeff := by
@@ -803,7 +718,7 @@ private theorem extends_halve_loop {M : ℕ} {S : Finset V}
         classical
         exact (support_add_subset I (r • H)).trans
           (Finset.union_subset hSI ((support_nsmul_subset r H).trans hSH))
-      obtain ⟨ls₂, hext₂, hH'⟩ := extends_divPowTwo hS_step.isProof List.mem_cons_self k
+      obtain ⟨ls₂, hext₂, hH'⟩ := extends_divPowTwo hS_step.lineProof List.mem_cons_self k
         (fun v => by
           rw [hS_coeff, Finsupp.coe_smul, Pi.smul_apply, smul_eq_mul]
           exact dvd_mul_right _ _)
@@ -849,17 +764,17 @@ private theorem extends_halve_loop {M : ℕ} {S : Finset V}
       have hlog_r : Nat.log 2 r ≤ k := (Nat.log_lt_of_lt_pow (by omega) (by omega)).le
       have hround := (hext₁.trans hS_step).trans hext₂
       by_cases hd'0 : d' = 0
-      · refine ⟨ls₂, hround.mono ?_ le_rfl Finset.Subset.rfl, Ineq.ext hH'c (by omega) ▸ hH'⟩
+      · refine ⟨ls₂, hround.mono ?_, Ineq.ext hH'c (by omega) ▸ hH'⟩
         have := Nat.mul_le_mul_right (3 * k + 1) (show 1 ≤ Nat.log 2 d + 1 by omega)
         omega
       · obtain ⟨ls₃, hext₃, hJ₃⟩ :=
-          ih d' (by omega) H' ls₂ hround.isProof (hround.subset hI) hH' hH'c (by omega) (by omega)
+          ih d' (by omega) H' ls₂ hround.lineProof (hround.subset hI) hH' hH'c (by omega) (by omega)
         have hlog_drop : Nat.log 2 d' + 1 ≤ Nat.log 2 d := by
           have h1 : Nat.log 2 d' ≤ Nat.log 2 (d / 2) := Nat.log_mono_right hd'_le_half
           have h2 : Nat.log 2 d = Nat.log 2 (d / 2) + 1 :=
             Nat.log_of_one_lt_of_le (by decide) (by omega)
           omega
-        refine ⟨ls₃, (hround.trans hext₃).mono ?_ le_rfl Finset.Subset.rfl, hJ₃⟩
+        refine ⟨ls₃, (hround.trans hext₃).mono ?_, hJ₃⟩
         have := Nat.mul_le_mul_right (3 * k + 1) (show Nat.log 2 d' + 2 ≤ Nat.log 2 d + 1 by omega)
         linarith
 
@@ -884,13 +799,13 @@ private theorem extends_weaken_bound {M : ℕ} {S : Finset V} (h : IsProof Γ ls
     ∃ ls', Extends Γ M S ls ls' (2 * Nat.log 2 (J₀.bound - J.bound).toNat + 4) ∧ J ∈ ls' := by
   let t := (J₀.bound - J.bound).toNat
   by_cases ht0 : t = 0
-  · exact ⟨ls, (Extends.refl h).mono (Nat.zero_le _) le_rfl Finset.Subset.rfl,
+  · exact ⟨ls, (LineProof.GrowsWith.refl h).mono (Nat.zero_le _),
       Ineq.ext hcoeff (by omega) ▸ hJ₀⟩
   · have s1 := Extends.nonneg h v₀ hM1 hv₀
-    have s2 := Extends.leOne s1.isProof v₀ hM1 hv₀
+    have s2 := Extends.leOne s1.lineProof v₀ hM1 hv₀
     have s3 : Extends Γ M S (leOne v₀ :: nonneg v₀ :: ls)
         ((nonneg v₀ + leOne v₀) :: leOne v₀ :: nonneg v₀ :: ls) 1 :=
-      Extends.add s2.isProof (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+      Extends.add s2.lineProof (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
         (by rw [nonneg_add_leOne]; simpa [maxWeight, maxCoeff] using hM1)
         (by rw [coeff_nonneg]; exact Finsupp.support_single_subset.trans (by simp [hv₀]))
         (by rw [coeff_leOne]; exact Finsupp.support_single_subset.trans (by simp [hv₀]))
@@ -901,17 +816,17 @@ private theorem extends_weaken_bound {M : ℕ} {S : Finset V} (h : IsProof Γ ls
       simp only [Finsupp.support_zero, Finset.sup_empty, Nat.bot_eq_zero, Int.natAbs_neg,
         Int.natAbs_one, max_eq_right (Nat.zero_le 1), mul_one]
       exact htM
-    obtain ⟨ls₂, s4, htmem⟩ := extends_nsmul (M := M) (S := S) s3.isProof
+    obtain ⟨ls₂, s4, htmem⟩ := extends_nsmul (M := M) (S := S) s3.lineProof
       (hneg1 ▸ List.mem_cons_self) (by omega) htM' (by simp)
     have hJ_sum_eq : J₀ + t • (⟨0, -1⟩ : Ineq V) = J := by
       ext v
       · simp [hcoeff]
       · simp only [bound_add, bound_nsmul, nsmul_eq_mul, t]; omega
-    have s5 := Extends.add s4.isProof (s4.subset (s3.subset (s2.subset (s1.subset hJ₀))))
+    have s5 := Extends.add s4.lineProof (s4.subset (s3.subset (s2.subset (s1.subset hJ₀))))
       htmem (hJ_sum_eq.symm ▸ hJM) (hcoeff ▸ hsup) (by simp)
     rw [hJ_sum_eq] at s5
     exact ⟨J :: ls₂, ((((s1.trans s2).trans s3).trans s4).trans s5).mono
-      (by dsimp only [t]; omega) le_rfl Finset.Subset.rfl, List.mem_cons_self⟩
+      (by dsimp only [t]; omega), List.mem_cons_self⟩
 
 /-- **Buss–Clote single-step division simulation:** given `I ∈ ls` with `|I.coeff.support| ≤ n`,
 `I.maxWeight ≤ W`, and `∀ v, (c : ℤ) ∣ I.coeff v` (`c > 0`), derives `I.div c` in `CP₂` using
@@ -929,13 +844,13 @@ private theorem extends_div_of_dvd {n W : ℕ} (h : IsProof Γ ls) (hI : I ∈ l
     Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
   by_cases hc1 : c = 1
   · subst hc1
-    exact ⟨ls, (Extends.refl h).mono (Nat.zero_le _) le_rfl Finset.Subset.rfl,
+    exact ⟨ls, (LineProof.GrowsWith.refl h).mono (Nat.zero_le _),
       by simpa [div_one_eq] using hI⟩
   by_cases h0 : I.coeff = 0
   · obtain ⟨ls', hext, hmem⟩ :=
       extends_zeroCoeff_div (M := M) (S := I.coeff.support) h hI h0 hc (hW.trans hM_ge_W)
     have := Nat.log_mono_right (b := 2) (show I.maxWeight + 1 ≤ W + 1 by omega)
-    exact ⟨ls', hext.mono (by dsimp only [divStepBound]; omega) le_rfl Finset.Subset.rfl, hmem⟩
+    exact ⟨ls', hext.mono (by dsimp only [divStepBound]; omega), hmem⟩
   · obtain ⟨v₀, hv₀⟩ := Finsupp.support_nonempty_iff.2 h0
     have hc_le_W : c ≤ W :=
       (Nat.le_of_dvd (Int.natAbs_pos.2 (Finsupp.mem_support_iff.1 hv₀))
@@ -950,8 +865,7 @@ private theorem extends_div_of_dvd {n W : ℕ} (h : IsProof Γ ls) (hI : I ∈ l
     · have hceq : c = 2 ^ k := by omega
       obtain ⟨ls', hext, hmem⟩ := extends_divPowTwo (M := M) (S := I.coeff.support)
         h hI k (hceq ▸ hdvd) (hW.trans hM_ge_W) Finset.Subset.rfl
-      exact ⟨ls', hext.mono (by dsimp only [divStepBound]; omega) le_rfl Finset.Subset.rfl,
-        hceq.symm ▸ hmem⟩
+      exact ⟨ls', hext.mono (by dsimp only [divStepBound]; omega), hceq.symm ▸ hmem⟩
     · have hr_lt_c : r < c := by
         have h2k : 2 ^ k = 2 * 2 ^ (k - 1) := by
           conv_lhs => rw [← Nat.sub_add_cancel hk1, pow_succ, mul_comm]
@@ -985,15 +899,14 @@ private theorem extends_div_of_dvd {n W : ℕ} (h : IsProof Γ ls) (hI : I ∈ l
       have hnp1 : (n + 1) * W = n * W + W := by ring
       by_cases hweak : J.bound ≤ J₀.bound
       · have ht_le : (J₀.bound - J.bound).toNat ≤ (n + 1) * W := by omega
-        obtain ⟨ls₂, hext₂, hJ_mem⟩ := extends_weaken_bound hext₁.isProof hJ₀_mem v₀ hv₀
+        obtain ⟨ls₂, hext₂, hJ_mem⟩ := extends_weaken_bound hext₁.lineProof hJ₀_mem v₀ hv₀
           (by dsimp only [M, divWeightBound]; omega) (hJ_W.trans hM_ge_W) hJ₀_coeff
           (by rw [hJ_sup]) hweak (by dsimp only [M, divWeightBound]; nlinarith)
         have := Nat.log_mono_right (b := 2)
           (by omega : (J₀.bound - J.bound).toNat ≤ (n + 1) * W + 1)
         have := Nat.mul_le_mul_left (Nat.log 2 ((n + 1) * W + 1) + 1)
           (show 2 ≤ 3 * Nat.log 2 (W + 1) + 7 by omega)
-        exact ⟨ls₂, (hext₁.trans hext₂).mono (by dsimp only [divStepBound]; omega)
-          le_rfl Finset.Subset.rfl, hJ_mem⟩
+        exact ⟨ls₂, (hext₁.trans hext₂).mono (by dsimp only [divStepBound]; omega), hJ_mem⟩
       · let d₀ := (J.bound - J₀.bound).toNat
         have hd₀_eq : J₀.bound + (d₀ : ℤ) = J.bound := by dsimp only [d₀]; omega
         have hB0_bound : ∀ H : Ineq V, H.coeff = J.coeff → H.bound ≤ J.bound →
@@ -1006,12 +919,11 @@ private theorem extends_div_of_dvd {n W : ℕ} (h : IsProof Γ ls) (hI : I ∈ l
             dsimp only [M, divWeightBound]; nlinarith
         obtain ⟨ls₂, hext₂, hJ_mem⟩ := extends_halve_loop (Γ := Γ) (M := M) (S := I.coeff.support)
           hk1 hlo hhi rfl (by omega) hdvd Finset.Subset.rfl hB0_bound
-          d₀ J₀ ls₁ hext₁.isProof (hext₁.subset hI) hJ₀_mem hJ₀_coeff hd₀_eq le_rfl
+          d₀ J₀ ls₁ hext₁.lineProof (hext₁.subset hI) hJ₀_mem hJ₀_coeff hd₀_eq le_rfl
         have := Nat.mul_le_mul (Nat.add_le_add_right (Nat.log_mono_right (b := 2)
             (show d₀ ≤ (n + 1) * W + 1 by dsimp only [d₀]; omega)) 1)
           (show 3 * k + 1 ≤ 3 * Nat.log 2 (W + 1) + 7 by omega)
-        exact ⟨ls₂, (hext₁.trans hext₂).mono (by dsimp only [divStepBound]; omega)
-          le_rfl Finset.Subset.rfl, hJ_mem⟩
+        exact ⟨ls₂, (hext₁.trans hext₂).mono (by dsimp only [divStepBound]; omega), hJ_mem⟩
 
 end CuttingPlanesDiv2
 
@@ -1037,93 +949,57 @@ theorem IsProof.toDivTwo (h : IsProof Γ ls) :
   let K := CuttingPlanesDiv2.divStepBound n W
   let M := CuttingPlanesDiv2.divWeightBound n W
   have hK1 : 1 ≤ K := Nat.le_add_left 1 _
-  have hW_M : W ≤ M := by
-    simp only [M, CuttingPlanesDiv2.divWeightBound]
-    omega
-  let Sim (ls₀ : List (Ineq V)) : Prop :=
-    ∃ ls', CuttingPlanesDiv2.IsProof Γ ls' ∧ (∀ I ∈ ls₀, I ∈ ls') ∧
-      ls'.length ≤ ls₀.length * K ∧ maxWeight ls' ≤ M ∧ maxSupport ls' ≤ n
-  have hcons {ls₁ : List (Ineq V)} {X : Ineq V}
-      (hn : maxSupport (X :: ls₁) ≤ n) (hW : maxWeight (X :: ls₁) ≤ W)
-      (ih : maxSupport ls₁ ≤ n → maxWeight ls₁ ≤ W → Sim ls₁)
-      (hstep : ∀ ls', CuttingPlanesDiv2.IsProof Γ ls' → (∀ I ∈ ls₁, I ∈ ls') →
-        CuttingPlanesDiv2.IsProof Γ (X :: ls')) : Sim (X :: ls₁) := by
-    rw [maxSupport_cons] at hn
-    rw [maxWeight_cons] at hW
-    obtain ⟨ls', hp', hmem', hlen', hW', hn'⟩ := ih ((le_max_right _ _).trans hn)
-      ((le_max_right _ _).trans hW)
-    refine ⟨X :: ls', hstep ls' hp' hmem', List.forall_mem_cons.2 ⟨List.mem_cons_self,
-      fun J hJ => List.mem_cons_of_mem _ (hmem' J hJ)⟩, ?_,
-      maxWeight_cons X ls' ▸ max_le (((le_max_left _ _).trans hW).trans hW_M) hW',
-      maxSupport_cons X ls' ▸ max_le ((le_max_left _ _).trans hn) hn'⟩
-    rw [List.length_cons, List.length_cons, Nat.succ_mul]
-    omega
-  have hextStep {ls₁ ls' ls₂ : List (Ineq V)} {X : Ineq V} {S : Finset V} {k : ℕ}
-      (hmem' : ∀ I ∈ ls₁, I ∈ ls') (hlen' : ls'.length ≤ ls₁.length * K)
-      (hW' : maxWeight ls' ≤ M) (hn' : maxSupport ls' ≤ n)
-      (hext : CuttingPlanesDiv2.Extends Γ M S ls' ls₂ k) (hkK : k ≤ K) (hSn : S.card ≤ n)
-      (hX : X ∈ ls₂) : Sim (X :: ls₁) := by
-    obtain ⟨m, rfl, hp₂, hmlen, hmbd⟩ := hext
-    refine ⟨m ++ ls', hp₂, List.forall_mem_cons.2 ⟨hX,
-      fun Y hY => List.mem_append_right _ (hmem' Y hY)⟩, ?_,
-      maxWeight_append m ls' ▸ max_le (maxWeight_le_iff.2 fun Y hY => (hmbd Y hY).1) hW',
-      maxSupport_append m ls' ▸ max_le
-        (maxSupport_le_iff.2 fun Y hY => (Finset.card_le_card (hmbd Y hY).2).trans hSn) hn'⟩
-    rw [List.length_append, List.length_cons, Nat.succ_mul]
-    omega
-  have haux : ∀ ls₀ : List (Ineq V), IsProof Γ ls₀ →
-      maxSupport ls₀ ≤ n → maxWeight ls₀ ≤ W → Sim ls₀ := by
-    intro ls₀ h₀
-    induction h₀ with
-    | nil => exact fun _ _ => ⟨[], .nil, by simp, by simp, by simp, by simp⟩
-    | hyp _ hI ih => exact fun hn hW => hcons hn hW ih fun _ hp _ => hp.hyp hI
-    | nonneg _ v ih => exact fun hn hW => hcons hn hW ih fun _ hp _ => hp.nonneg v
-    | leOne _ v ih => exact fun hn hW => hcons hn hW ih fun _ hp _ => hp.leOne v
-    | add _ hI hJ ih =>
-      exact fun hn hW => hcons hn hW ih fun _ hp hmem => hp.add (hmem _ hI) (hmem _ hJ)
-    | @smul ls₁ I _ c hc hI ih =>
-      intro hn hW
-      rw [maxSupport_cons] at hn
-      rw [maxWeight_cons] at hW
-      obtain ⟨ls', hp', hmem', hlen', hW', hn'⟩ := ih ((le_max_right _ _).trans hn)
-        ((le_max_right _ _).trans hW)
-      have hcI_W : (c • I).maxWeight ≤ W := (le_max_left _ _).trans hW
-      have hI_sup : I.coeff.support.card ≤ n :=
-        maxSupport_le_iff.1 ((le_max_right _ _).trans hn) I hI
-      by_cases hIW0 : I.maxWeight = 0
-      · have hI0 : I = 0 := Ineq.ext (Finsupp.ext fun v => Int.natAbs_eq_zero.1
-            (Nat.le_zero.1 ((I.natAbs_coeff_le_maxWeight v).trans hIW0.le)))
-          (Int.natAbs_eq_zero.1 (Nat.le_zero.1 (I.natAbs_bound_le_maxWeight.trans hIW0.le)))
-        refine ⟨ls', hp', List.forall_mem_cons.2 ⟨?_, hmem'⟩, ?_, hW', hn'⟩
-        · rw [hI0, smul_zero]
-          exact hmem' 0 (hI0 ▸ hI)
-        · rw [List.length_cons, Nat.succ_mul]
-          omega
-      · have hc_le_W : c ≤ W := (Nat.le_mul_of_pos_right c (by omega)).trans
-          (Ineq.maxWeight_nsmul c I ▸ hcI_W)
-        obtain ⟨ls₂, hext, hmem₂⟩ := CuttingPlanesDiv2.extends_nsmul (M := M)
-          (S := I.coeff.support) hp' (hmem' I hI) hc
-          (Ineq.maxWeight_nsmul c I ▸ hcI_W.trans hW_M) Finset.Subset.rfl
-        have hlog_c : 2 * Nat.log 2 c ≤ K := by
-          have := Nat.log_mono_right (b := 2) (show c ≤ W + 1 by omega)
-          have hmul : 3 * Nat.log 2 (W + 1) + 7 ≤
-              (Nat.log 2 ((n + 1) * W + 1) + 1) * (3 * Nat.log 2 (W + 1) + 7) :=
-            Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-          simp only [K, CuttingPlanesDiv2.divStepBound]
-          omega
-        exact hextStep hmem' hlen' hW' hn' hext hlog_c hI_sup hmem₂
-    | @div ls₁ I _ c hc hdvd hI ih =>
-      intro hn hW
-      rw [maxSupport_cons] at hn
-      rw [maxWeight_cons] at hW
-      obtain ⟨ls', hp', hmem', hlen', hW', hn'⟩ := ih ((le_max_right _ _).trans hn)
-        ((le_max_right _ _).trans hW)
-      have hI_sup : I.coeff.support.card ≤ n :=
-        maxSupport_le_iff.1 ((le_max_right _ _).trans hn) I hI
-      obtain ⟨ls₂, hext, hmem₂⟩ := CuttingPlanesDiv2.extends_div_of_dvd hp' (hmem' I hI) hI_sup
-        (maxWeight_le_iff.1 ((le_max_right _ _).trans hW) I hI) hc hdvd
-      exact hextStep hmem' hlen' hW' hn' hext le_rfl hI_sup hmem₂
-  exact haux ls h le_rfl le_rfl
+  have hW_M : W ≤ M := by simp only [M, CuttingPlanesDiv2.divWeightBound]; omega
+  have hline {I : Ineq V} (hI : I ∈ ls) : I.maxWeight ≤ M ∧ I.coeff.support.card ≤ n :=
+    ⟨(maxWeight_le_iff.1 le_rfl I hI).trans hW_M, maxSupport_le_iff.1 le_rfl I hI⟩
+  obtain ⟨ls', g, hmem⟩ := LineProof.GrowsWith.simulate
+    (R₂ := CuttingPlanesDiv2.rules V) (Γ₂ := Γ)
+    (P := fun K => K.maxWeight ≤ M ∧ K.coeff.support.card ≤ n) id K
+    (CuttingPlanes.isProof_iff_lineProof.1 h) .nil
+    (fun h' I hI hIls => ⟨I :: _, (LineProof.GrowsWith.hyp h' hI (hline hIls)).mono hK1,
+      List.mem_cons_self⟩)
+    fun h' r hr hrc hp => by
+      rcases hr with ⟨v, rfl⟩ | ⟨v, rfl⟩ | ⟨I, J, rfl⟩ | ⟨I, c, hc, rfl⟩ | ⟨I, c, hc, hdvd, rfl⟩
+      · exact ⟨_, (LineProof.GrowsWith.step (r := ⟨[], Ineq.nonneg v⟩) h' (Or.inl ⟨v, rfl⟩)
+          (by simp) (hline hrc)).mono hK1, List.mem_cons_self⟩
+      · exact ⟨_, (LineProof.GrowsWith.step (r := ⟨[], Ineq.leOne v⟩) h'
+          (Or.inr (Or.inl ⟨v, rfl⟩)) (by simp) (hline hrc)).mono hK1, List.mem_cons_self⟩
+      · exact ⟨_, (LineProof.GrowsWith.step (r := ⟨[I, J], I + J⟩) h'
+          (Or.inr (Or.inr (Or.inl ⟨I, J, rfl⟩)))
+          (fun p hp' => (hp p hp').2) (hline hrc)).mono hK1,
+          List.mem_cons_self⟩
+      · obtain ⟨hIls, hIls'⟩ := hp I (by simp)
+        have hcI_W : (c • I).maxWeight ≤ W := maxWeight_le_iff.1 le_rfl _ hrc
+        have hI_sup : I.coeff.support.card ≤ n := maxSupport_le_iff.1 le_rfl I hIls
+        by_cases hIW0 : I.maxWeight = 0
+        · have hI0 : I = 0 := Ineq.ext (Finsupp.ext fun v => Int.natAbs_eq_zero.1
+              (Nat.le_zero.1 ((I.natAbs_coeff_le_maxWeight v).trans hIW0.le)))
+            (Int.natAbs_eq_zero.1 (Nat.le_zero.1 (I.natAbs_bound_le_maxWeight.trans hIW0.le)))
+          exact ⟨_, (LineProof.GrowsWith.refl h').mono (Nat.zero_le _),
+            by rw [hI0, smul_zero]; exact hI0 ▸ hIls'⟩
+        · have hc_le_W : c ≤ W := (Nat.le_mul_of_pos_right c (by omega)).trans
+            (Ineq.maxWeight_nsmul c I ▸ hcI_W)
+          obtain ⟨ls₂, hext, hmem₂⟩ := CuttingPlanesDiv2.extends_nsmul (M := M)
+            (S := I.coeff.support) h' hIls' hc
+            (Ineq.maxWeight_nsmul c I ▸ hcI_W.trans hW_M) Finset.Subset.rfl
+          have hlog_c : 2 * Nat.log 2 c ≤ K := by
+            have := Nat.log_mono_right (b := 2) (show c ≤ W + 1 by omega)
+            have hmul : 3 * Nat.log 2 (W + 1) + 7 ≤
+                (Nat.log 2 ((n + 1) * W + 1) + 1) * (3 * Nat.log 2 (W + 1) + 7) :=
+              Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+            simp only [K, CuttingPlanesDiv2.divStepBound]
+            omega
+          exact ⟨ls₂, (hext.mono hlog_c).mono_pred fun _ hb =>
+            ⟨hb.1, (Finset.card_le_card hb.2).trans hI_sup⟩, hmem₂⟩
+      · obtain ⟨hIls, hIls'⟩ := hp I (by simp)
+        have hI_sup : I.coeff.support.card ≤ n := maxSupport_le_iff.1 le_rfl I hIls
+        obtain ⟨ls₂, hext, hmem₂⟩ := CuttingPlanesDiv2.extends_div_of_dvd h' hIls' hI_sup
+          (maxWeight_le_iff.1 le_rfl I hIls) hc hdvd
+        exact ⟨ls₂, hext.mono_pred fun _ hb =>
+          ⟨hb.1, (Finset.card_le_card hb.2).trans hI_sup⟩, hmem₂⟩
+  have hP := g.forall_mem (by simp)
+  exact ⟨ls', g.lineProof, hmem, (Nat.mul_comm ls.length K) ▸ g.length_of_nil,
+    maxWeight_le_iff.2 fun I hI => (hP I hI).1, maxSupport_le_iff.2 fun I hI => (hP I hI).2⟩
 
 /-- **Buss–Clote refutation simulation by size and weight:** any cutting planes refutation over a
 finite variable type of at most `s` lines and weight at most `W` becomes a `CP₂` refutation of at
@@ -1309,7 +1185,7 @@ private theorem extends_add_sum_literals {ls : List (Ineq V)} {I : Ineq V}
     ∃ ls', Extends Γ M S ls ls' (2 * u.card) ∧ I + ∑ l ∈ u, l.toIneq ∈ ls' := by
   classical
   induction u using Finset.induction_on with
-  | empty => exact ⟨ls, Extends.refl h, by simpa using hI⟩
+  | empty => exact ⟨ls, LineProof.GrowsWith.refl h, by simpa using hI⟩
   | @insert l u hl ih =>
     obtain ⟨ls₁, hext₁, hmem₁⟩ := ih (fun x hx => huS x (Finset.mem_insert_of_mem hx))
       (fun t ht => hpart t (ht.trans (Finset.subset_insert l u)))
@@ -1317,8 +1193,8 @@ private theorem extends_add_sum_literals {ls : List (Ineq V)} {I : Ineq V}
       obtain ⟨v, b⟩ := l
       have hvS : v ∈ S := huS (v, b) (Finset.mem_insert_self _ _)
       cases b
-      · exact ⟨leOne v :: ls₁, Extends.leOne hext₁.isProof v hM1 hvS, List.mem_cons_self⟩
-      · exact ⟨nonneg v :: ls₁, Extends.nonneg hext₁.isProof v hM1 hvS, List.mem_cons_self⟩
+      · exact ⟨leOne v :: ls₁, Extends.leOne hext₁.lineProof v hM1 hvS, List.mem_cons_self⟩
+      · exact ⟨nonneg v :: ls₁, Extends.nonneg hext₁.lineProof v hM1 hvS, List.mem_cons_self⟩
     obtain ⟨ls₂, hext₂, hlit_mem⟩ := hlit_step
     have hsum_sup : (I + ∑ x ∈ u, x.toIneq).coeff.support ⊆ S :=
       (support_add_subset _ _).trans (Finset.union_subset hSI
@@ -1327,11 +1203,11 @@ private theorem extends_add_sum_literals {ls : List (Ineq V)} {I : Ineq V}
       support_literal_toIneq_subset (huS l (Finset.mem_insert_self _ _))
     have heq : (I + ∑ x ∈ u, x.toIneq) + l.toIneq = I + ∑ x ∈ insert l u, x.toIneq := by
       rw [Finset.sum_insert hl, ← add_assoc, add_right_comm I]
-    have hadd_step := Extends.add hext₂.isProof (hext₂.subset hmem₁) hlit_mem
+    have hadd_step := Extends.add hext₂.lineProof (hext₂.subset hmem₁) hlit_mem
       (heq ▸ hpart (insert l u) Finset.Subset.rfl) hsum_sup hlit_sup
     rw [heq] at hadd_step
     refine ⟨(I + ∑ x ∈ insert l u, x.toIneq) :: ls₂,
-      ((hext₁.trans hext₂).trans hadd_step).mono ?_ le_rfl Finset.Subset.rfl, List.mem_cons_self⟩
+      ((hext₁.trans hext₂).trans hadd_step).mono ?_, List.mem_cons_self⟩
     rw [Finset.card_insert_of_notMem hl]; omega
 
 /-- One resolution step directly in `CP₂` with tight weight `≤ 2 * (c₁.width + c₂.width) + 2`.
@@ -1383,7 +1259,7 @@ private theorem extends_resolvent [DecidableEq V] {ls : List (Ineq V)} {c₁ c�
       (Nat.add_le_add c₁.maxWeight_toIneq_le c₂.maxWeight_toIneq_le)
     have h2 := (maxWeight_sum_literals t).trans ((Finset.card_le_card ht).trans hD_le)
     simp only [M]; omega
-  obtain ⟨ls₂, hext₂, hmem₂⟩ := extends_add_sum_literals hstep1.isProof List.mem_cons_self D
+  obtain ⟨ls₂, hext₂, hmem₂⟩ := extends_add_sum_literals hstep1.lineProof List.mem_cons_self D
     (by simp only [M]; omega) hDS
     ((support_add_subset _ _).trans (Finset.union_subset hSc₁ hSc₂)) hpart
   rw [heq] at hmem₂
@@ -1398,10 +1274,10 @@ private theorem extends_resolvent [DecidableEq V] {ls : List (Ineq V)} {c₁ c�
     exact (support_add_subset _ _).trans
       (Finset.union_subset ((support_add_subset _ _).trans (Finset.union_subset hSc₁ hSc₂))
         (support_sum_literals_subset D hDS))
-  have hstep3 := Extends.divTwo hext₂.isProof hdvd2 hmem₂ hsum_M hsum_sup
+  have hstep3 := Extends.divTwo hext₂.lineProof hdvd2 hmem₂ hsum_M hsum_sup
   rw [div_two_contra_add_two_nsmul, ← toFinset_resolvent, ← Clause.toIneq] at hstep3
   refine ⟨(c₁.resolvent c₂ v).toIneq :: ls₂,
-    ((hstep1.trans hext₂).trans hstep3).mono ?_ le_rfl Finset.Subset.rfl, List.mem_cons_self⟩
+    ((hstep1.trans hext₂).trans hstep3).mono ?_, List.mem_cons_self⟩
   omega
 
 end CuttingPlanesDiv2
@@ -1423,44 +1299,34 @@ theorem IsProof.cuttingPlanesDiv2_weight {φ : CNF V} {ls : List (Clause V)} (h 
       ls'.length ≤ (4 * w + 1) * ls.length ∧
       CuttingPlanes.maxWeight ls' ≤ 4 * w + 2 ∧
       CuttingPlanes.maxSupport ls' ≤ 2 * w := by
-  induction h with
-  | nil =>
-    exact ⟨[], .nil, by simp, by simp, by simp, by simp⟩
-  | @mem ls₁ c h₁ hc ih =>
-    obtain ⟨ls', hp', hmem', hlen', hW', hn'⟩ :=
-      ih fun d hd => hw d (List.mem_cons_of_mem _ hd)
-    have hcw : c.width ≤ w := hw c List.mem_cons_self
-    refine ⟨c.toIneq :: ls', hp'.hyp (toIneq_mem_toIneqs hc),
-      List.forall_mem_cons.2 ⟨List.mem_cons_self, fun d hd => List.mem_cons_of_mem _ (hmem' d hd)⟩,
-      ?_, ?_, ?_⟩
-    · rw [List.length_cons, List.length_cons, Nat.mul_succ]; omega
-    · rw [CuttingPlanes.maxWeight_cons]
-      exact max_le (c.maxWeight_toIneq_le.trans (by omega)) hW'
-    · rw [CuttingPlanes.maxSupport_cons]
-      exact max_le (c.card_support_toIneq_le.trans (by omega)) hn'
-  | @resolvent ls₁ c₁ c₂ v h₁ hc₁ hc₂ hv₁ hv₂ ih =>
-    obtain ⟨ls', hp', hmem', hlen', hW', hn'⟩ :=
-      ih fun d hd => hw d (List.mem_cons_of_mem _ hd)
-    have hw₁ : c₁.width ≤ w := hw c₁ (List.mem_cons_of_mem _ hc₁)
-    have hw₂ : c₂.width ≤ w := hw c₂ (List.mem_cons_of_mem _ hc₂)
-    obtain ⟨ls₂, hext, hres⟩ :=
-      CuttingPlanesDiv2.extends_resolvent hv₁ hv₂ hp' (hmem' c₁ hc₁) (hmem' c₂ hc₂)
-    obtain ⟨m, rfl, hp₂, hmlen, hmbd⟩ := hext
-    have hS_card : ((c₁.toFinset ∪ c₂.toFinset).image Prod.fst).card ≤ 2 * w := by
-      calc ((c₁.toFinset ∪ c₂.toFinset).image Prod.fst).card
-          ≤ (c₁.toFinset ∪ c₂.toFinset).card := Finset.card_image_le
-        _ ≤ c₁.toFinset.card + c₂.toFinset.card := Finset.card_union_le _ _
-        _ = c₁.width + c₂.width := rfl
-        _ ≤ 2 * w := by omega
-    refine ⟨m ++ ls', hp₂, List.forall_mem_cons.2 ⟨hres,
-      fun d hd => List.mem_append_right _ (hmem' d hd)⟩, ?_, ?_, ?_⟩
-    · rw [List.length_append, List.length_cons, Nat.mul_succ]; omega
-    · rw [CuttingPlanes.maxWeight_append]
-      exact max_le (CuttingPlanes.maxWeight_le_iff.2 fun K hK =>
-        (hmbd K hK).1.trans (by omega)) hW'
-    · rw [CuttingPlanes.maxSupport_append]
-      exact max_le (CuttingPlanes.maxSupport_le_iff.2 fun K hK =>
-        (Finset.card_le_card (hmbd K hK).2).trans hS_card) hn'
+  obtain ⟨ls', g, hmem⟩ := LineProof.GrowsWith.simulate
+    (R₂ := CuttingPlanesDiv2.rules V) (Γ₂ := φ.toIneqs)
+    (P := fun K => K.maxWeight ≤ 4 * w + 2 ∧ K.coeff.support.card ≤ 2 * w)
+    Clause.toIneq (4 * w + 1) (CNF.isProof_iff_lineProof.1 h) .nil
+    (fun h' c hc hcls => by
+      have hcw : c.width ≤ w := hw c hcls
+      exact ⟨c.toIneq :: _, (LineProof.GrowsWith.hyp h' (toIneq_mem_toIneqs hc)
+        ⟨c.maxWeight_toIneq_le.trans (by omega),
+          c.card_support_toIneq_le.trans (by omega)⟩).mono (by omega), List.mem_cons_self⟩)
+    fun h' r hr _ hp => by
+      obtain ⟨c₁, c₂, v, hv₁, hv₂, rfl⟩ := hr
+      obtain ⟨hc₁, hc₁'⟩ := hp c₁ (by simp)
+      obtain ⟨hc₂, hc₂'⟩ := hp c₂ (by simp)
+      have hw₁ : c₁.width ≤ w := hw c₁ hc₁
+      have hw₂ : c₂.width ≤ w := hw c₂ hc₂
+      obtain ⟨ls₂, hext, hres⟩ := CuttingPlanesDiv2.extends_resolvent hv₁ hv₂ h' hc₁' hc₂'
+      have hS_card : ((c₁.toFinset ∪ c₂.toFinset).image Prod.fst).card ≤ 2 * w := by
+        calc ((c₁.toFinset ∪ c₂.toFinset).image Prod.fst).card
+            ≤ (c₁.toFinset ∪ c₂.toFinset).card := Finset.card_image_le
+          _ ≤ c₁.toFinset.card + c₂.toFinset.card := Finset.card_union_le _ _
+          _ = c₁.width + c₂.width := rfl
+          _ ≤ 2 * w := by omega
+      exact ⟨ls₂, (hext.mono (by omega)).mono_pred fun _ hb =>
+        ⟨hb.1.trans (by omega), (Finset.card_le_card hb.2).trans hS_card⟩, hres⟩
+  have hP := g.forall_mem (by simp)
+  exact ⟨ls', g.lineProof, hmem, g.length_of_nil,
+    CuttingPlanes.maxWeight_le_iff.2 fun K hK => (hP K hK).1,
+    CuttingPlanes.maxSupport_le_iff.2 fun K hK => (hP K hK).2⟩
 
 /-- **Weight-bounded simulation of resolution refutations by `CP₂`.** -/
 theorem RefutableInSize.cuttingPlanesDiv2_weight {φ : CNF V} {s : ℕ}

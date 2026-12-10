@@ -80,11 +80,12 @@ open OracleComp PartialOracle
 
 /-! ### Stages -/
 
-private theorem stage_strictMono : StrictMono stage := fun _ _ h =>
+/-- Stages are strictly increasing. -/
+theorem stage_strictMono : StrictMono stage := fun _ _ h =>
   Nat.pow_lt_pow_right (by norm_num) (Nat.pow_lt_pow_right (by norm_num) h)
 
 /-- A stage in `(s_k, s_{k+1}]` is `s_{k+1}`. -/
-private theorem eq_stage_of_mem_stages {k n : ℕ} (hn : n ∈ stages) (h₁ : stage k < n)
+theorem eq_stage_of_mem_stages {k n : ℕ} (hn : n ∈ stages) (h₁ : stage k < n)
     (h₂ : n ≤ stage (k + 1)) : n = stage (k + 1) := by
   obtain ⟨m, rfl⟩ := hn
   have := stage_strictMono.lt_iff_lt.1 h₁
@@ -92,7 +93,7 @@ private theorem eq_stage_of_mem_stages {k n : ℕ} (hn : n ∈ stages) (h₁ : s
   rw [show m = k + 1 by omega]
 
 /-- A search length in `(s_k, s_{k+1}]` is `d_k`. -/
-private theorem eq_of_mem_searchLengths {k n : ℕ} (hn : n ∈ searchLengths) (h₁ : stage k < n)
+theorem eq_of_mem_searchLengths {k n : ℕ} (hn : n ∈ searchLengths) (h₁ : stage k < n)
     (h₂ : n ≤ stage (k + 1)) : n = stage k + 1 := by
   obtain ⟨m, rfl⟩ := hn
   have := stage_strictMono.le_iff_le.1 (Nat.lt_succ_iff.1 h₁)

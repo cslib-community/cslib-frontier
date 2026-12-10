@@ -5,13 +5,639 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Simulation
-public import CslibFrontierTests.Crypto.LyubashevskyRandomOracle
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.View
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.RandomOracle
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Programming
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Commitment
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Extraction
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
-@[expose] public section
+/-!
+# Lyubashevsky Random-Oracle, Programming, Commitment, Extraction, and Simulation Tests
+
+Consolidated tests for Lyubashevsky view indistinguishability, random-oracle abort handling,
+programming, commitment collisions, extraction, and signing-simulation equivalence.
+-/
+
+set_option linter.privateModule false
+
+section
+
+
+open Cslib Cslib.Probability Cslib.Probability.PMF
+open Cslib.Crypto.Protocols.SigmaProtocol
+open scoped ENNReal _root_.Matrix
+
+namespace LyubashevskyViewTests
+
+def A : Matrix (Fin 1) (Fin 2) (ZMod 17) := Matrix.of fun _ j => if j = 0 then 1 else 0
+
+def secret : Matrix (Fin 2) (Fin 1) ℤ := Matrix.of fun i _ => if i = 1 then 1 else 0
+
+def key : Matrix (Fin 1) (Fin 2) (ZMod 17) × Matrix (Fin 1) (Fin 1) (ZMod 17) := (A, 0)
+
+noncomputable def P := lyubashevsky 1 2 1 17 3 1
+
+def challenge (w : Fin 1 → ZMod 17) : BitString 1 := fun _ => decide (w 0 = 0)
+
+theorem zero_valid : lyubashevskyRelation 1 0 key := by
+  constructor
+  · simp [key]
+  · intro i j
+    norm_num
+
+theorem secret_valid : lyubashevskyRelation 1 secret key := by
+  constructor
+  · ext i j
+    simp [key, A, secret, Matrix.mul_apply]
+  · intro i j
+    simp only [secret, Matrix.of_apply]
+    split_ifs <;> norm_num
+
+example : secret ≠ 0 := by
+  intro h
+  have hi := congrArg (fun S : Matrix (Fin 2) (Fin 1) ℤ => S 1 0) h
+  norm_num [secret] at hi
+
+example : challenge 0 0 = true ∧ challenge 1 0 = false := by decide
+
+/-- The two witnesses yield the same law even when the commitment chooses the challenge. -/
+example :
+    ((P.commit 0 key).map fun ts => (ts.1, P.respond 0 key ts.2 (challenge ts.1))) =
+    (P.commit secret key).map fun ts => (ts.1, P.respond secret key ts.2 (challenge ts.1)) :=
+  lyubashevsky_attempt_view_eq (by decide) (by decide) zero_valid secret_valid challenge
+
+/-- A nonzero commitment is retained on an aborted attempt with positive probability. -/
+example : 0 < ((P.commit 0 key).map fun ts =>
+    (ts.1, P.respond 0 key ts.2 (challenge ts.1))) (1, none) := by
+  apply (PMF.apply_pos_iff _ _).mpr
+  simp only [P, lyubashevsky, PMF.map_comp, Function.comp_def]
+  apply (PMF.mem_support_map_iff _ _ _).mpr
+  refine ⟨![1, 3], (mem_support_uniformOfFinset_iff _ _).mpr ?_, ?_⟩
+  · rw [mem_intBox]
+    intro i
+    fin_cases i <;> norm_num
+  · norm_num [key, A, Matrix.mulVec, dotProduct, Fin.sum_univ_two, mem_intBox,
+      Fin.forall_fin_two]
+    funext i
+    norm_num [Matrix.mulVec, dotProduct, Fin.sum_univ_two]
+
+/-- Successful responses also have positive probability in the same fixture. -/
+example : 0 < ((P.commit 0 key).map fun ts =>
+    (ts.1, P.respond 0 key ts.2 (challenge ts.1))) (0, some 0) := by
+  apply (PMF.apply_pos_iff _ _).mpr
+  simp only [P, lyubashevsky, PMF.map_comp, Function.comp_def]
+  apply (PMF.mem_support_map_iff _ _ _).mpr
+  refine ⟨0, (mem_support_uniformOfFinset_iff _ _).mpr (zero_mem_intBox 3), ?_⟩
+  norm_num
+  funext i
+  simp [Matrix.mulVec, dotProduct]
+
+example :
+    fsAbortSignBounded P (fun pair : Unit × (Fin 1 → ZMod 17) => challenge pair.2) 3 0 key () =
+      fsAbortSignBounded P (fun pair : Unit × (Fin 1 → ZMod 17) => challenge pair.2)
+        3 secret key () :=
+  lyubashevskySignBounded_witness_eq (by decide) (by decide) zero_valid secret_valid _ () 3
+
+end LyubashevskyViewTests
+
+end
+
+section
+
+
+open Cslib Cslib.Probability Cslib.Probability.PMF Cslib.OracleComp
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SigmaProtocol ROMSignature
+open LyubashevskyViewTests
+
+namespace LyubashevskyRandomOracleTests
+
+abbrev Query := Unit × (Fin 1 → ZMod 17)
+abbrev Digest := BitString 1
+abbrev Cache := List (Query × Digest)
+
+noncomputable abbrev protocol := lyubashevsky 1 2 1 17 3 1
+
+def badCoins : (Fin 1 → ZMod 17) × (Fin 2 → ℤ) := (1, ![1, 3])
+
+theorem respond_bad (c : Digest) : protocol.respond 0 key ![1, 3] c = none := by
+  simp only [protocol, lyubashevsky, Matrix.zero_mulVec, add_zero]
+  norm_num [mem_intBox, Fin.forall_fin_two]
+
+theorem respond_good (c : Digest) : protocol.respond 0 key (0 : Fin 2 → ℤ) c = some 0 := by
+  simp [protocol, lyubashevsky]
+
+/-- The abort fixture is an actual possible commitment and mask, with nonzero public matrix. -/
+theorem bad_coins_mem : badCoins ∈ (protocol.commit 0 key).support := by
+  apply (PMF.mem_support_map_iff _ _ _).mpr
+  refine ⟨![1, 3], (mem_support_uniformOfFinset_iff _ _).mpr ?_, ?_⟩
+  · rw [mem_intBox]
+    intro i
+    fin_cases i <;> norm_num
+  · apply Prod.ext
+    · funext i
+      norm_num [key, A, badCoins, Matrix.mulVec, dotProduct, Fin.sum_univ_two]
+    · rfl
+
+private theorem oracle_run (q : Query) (cache : Cache) :
+    (oracle Digest q).run cache = memoize (fun _ => PMF.uniformOfFintype Digest) q cache := rfl
+
+/-- An aborted new hash query is still sampled and stored in the actual final cache. -/
+theorem abort_new_query :
+    (interpret (oracle Digest)
+      (fiatShamirAbortSign protocol (0, key) () 1 (fun _ => badCoins))).run [] =
+    (PMF.uniformOfFintype Digest).map fun c => (none, [(((), 1), c)]) := by
+  simp [fiatShamirAbortSign, oracle_run, memoize, PMF.map, respond_bad, badCoins,
+    Function.comp_def]
+
+/-- Repeating that aborted point reuses its first digest: two calls leave only one cache entry. -/
+theorem repeated_abort_query :
+    (interpret (oracle Digest)
+      (fiatShamirAbortSign protocol (0, key) () 2 (fun _ => badCoins))).run [] =
+    (PMF.uniformOfFintype Digest).map fun c => (none, [(((), 1), c)]) := by
+  simp [fiatShamirAbortSign, oracle_run, memoize, PMF.map, respond_bad, badCoins,
+    Fin.tail, Function.comp_def]
+
+/-- A later external query reads exactly the digest stored by the aborted attempt. -/
+example : (do
+    let signed ← (interpret (oracle Digest)
+      (fiatShamirAbortSign protocol (0, key) () 1 (fun _ => badCoins))).run []
+    let answer ← (oracle Digest ((), 1)).run signed.2
+    return (signed, answer)) =
+    (PMF.uniformOfFintype Digest).map fun c =>
+      ((none, [(((), 1), c)]), (c, [(((), 1), c)])) := by
+  rw [abort_new_query]
+  simp [oracle_run, memoize, PMF.map, Function.comp_def]
+
+/-- The actual sampled signer has positive probability of this retained aborted cache entry. -/
+example :
+    0 < (((lyubashevskyROMSignature Unit 1 2 1 17 1 3 1 1).signCoins (0, key) ()).bind
+      fun coins => (interpret (oracle Digest)
+        ((lyubashevskyROMSignature Unit 1 2 1 17 1 3 1 1).sign (0, key) () coins)).run [])
+      (none, [(((), 1), fun _ => false)]) := by
+  apply (PMF.apply_pos_iff _ _).mpr
+  apply (PMF.mem_support_bind_iff _ _ _).mpr
+  refine ⟨fun _ => badCoins, ?_, ?_⟩
+  · exact (mem_support_iid_iff _ _).mpr fun _ => bad_coins_mem
+  · change (none, [(((), 1), fun _ => false)]) ∈
+      ((interpret (oracle Digest)
+        (fiatShamirAbortSign protocol (0, key) () 1 (fun _ => badCoins))).run []).support
+    rw [abort_new_query]
+    exact (PMF.mem_support_map_iff _ _ _).mpr
+      ⟨fun _ => false, by simp, rfl⟩
+
+/-- A success does not stop later hash effects. Both different points are retained, and the
+returned signature is the earlier success even though the later attempt aborts. -/
+theorem success_then_abort :
+    (interpret (oracle Digest)
+      (fiatShamirAbortSign protocol (0, key) () 2
+        ![(0, (0 : Fin 2 → ℤ)), badCoins])).run [] = do
+        let c₀ ← PMF.uniformOfFintype Digest
+        let c₁ ← PMF.uniformOfFintype Digest
+        return (some (0, 0), [(((), 1), c₁), (((), 0), c₀)]) := by
+  simp [fiatShamirAbortSign, oracle_run, memoize, PMF.map, respond_good,
+    badCoins, List.lookup_cons, Function.comp_def,
+    show (((), (1 : Fin 1 → ZMod 17)) == ((), 0)) = false by decide]
+
+/-- Both masks in the success-then-abort execution can actually be sampled honestly. -/
+example : ![(0, (0 : Fin 2 → ℤ)), badCoins] ∈ (iid (protocol.commit 0 key) 2).support := by
+  apply (mem_support_iid_iff (protocol.commit 0 key) _).mpr
+  intro i
+  fin_cases i
+  · apply (PMF.mem_support_map_iff _ _ _).mpr
+    refine ⟨0, (mem_support_uniformOfFinset_iff _ _).mpr (zero_mem_intBox 3), ?_⟩
+    simp [protocol, lyubashevsky]
+  · exact bad_coins_mem
+
+/-- Optional aborts are explicitly rejected, so this is not a total-correctness assertion. -/
+example : (lyubashevskyROMSignature Unit 1 2 1 17 1 3 1 2).verify key () none =
+    (pure false : OracleComp (fun _ : Query => Digest) Bool) := rfl
+
+/-- Zero attempts abort without changing the cache, but the requested message is logged. -/
+example (cache : Cache) (log : List Unit) :
+    handler (lyubashevskyROMSignature Unit 1 2 1 17 1 3 1 0) (0, key) (.inl ())
+      (cache, log) = PMF.pure (none, (cache, () :: log)) := by
+  simp [handler, lyubashevskyROMSignature, fiatShamirAbort, iid, fiatShamirAbortSign]
+
+/-- Distinct valid witnesses of this nonzero public matrix give the same full adaptive view. -/
+example {α : Type}
+    (program : OracleComp (ForgerSpec Unit Query
+      (Option ((Fin 1 → ZMod 17) × (Fin 2 → ℤ))) Digest) α)
+    (cache : Cache) (log : List Unit) :
+    (interpret (handler (lyubashevskyROMSignature Unit 1 2 1 17 1 3 1 3)
+      (0, key)) program).run (cache, log) =
+    (interpret (handler (lyubashevskyROMSignature Unit 1 2 1 17 1 3 1 3)
+      (secret, key)) program).run (cache, log) :=
+  lyubashevskyROMSignature_forger_run_eq (by decide) (by decide) zero_valid secret_valid
+    program (cache, log)
+
+end LyubashevskyRandomOracleTests
+
+end
+
+section
+
+
+open Cslib Cslib.Probability Cslib.Probability.PMF Cslib.OracleComp
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SigmaProtocol ROMSignature
+open scoped ENNReal
+
+open LyubashevskyViewTests LyubashevskyRandomOracleTests
+
+namespace LyubashevskyProgrammingTests
+
+noncomputable def program (point : Query) : StateT Cache PMF Digest := fun cache =>
+  (PMF.uniformOfFintype Digest).map fun c => (c, (point, c) :: cache)
+
+private theorem program_run (q : Query) (cache : Cache) :
+    (program q).run cache =
+      (PMF.uniformOfFintype Digest).map (fun c => (c, (q, c) :: cache)) := rfl
+
+private theorem oracle_run (q : Query) (cache : Cache) :
+    (oracle Digest q).run cache = memoize (fun _ => PMF.uniformOfFintype Digest) q cache := rfl
+
+/-- Neither handler performs any query when the actual signer is given zero attempts. -/
+example (cache : Cache) :
+    ((iid (protocol.commit 0 key) 0).bind fun coins =>
+      (interpret (oracle Digest) (fiatShamirAbortSign protocol (0, key) () 0 coins)).run
+        cache) =
+    ((iid (protocol.commit 0 key) 0).bind fun coins =>
+      (interpret program (fiatShamirAbortSign protocol (0, key) () 0 coins)).run cache) := by
+  simp [iid, fiatShamirAbortSign]
+
+/-- At an empty cache, one actual sampled signing attempt has exactly the same full law. -/
+example :
+    ((iid (protocol.commit 0 key) 1).bind fun coins =>
+      (interpret (oracle Digest)
+        (fiatShamirAbortSign protocol (0, key) () 1 coins)).run []) =
+    ((iid (protocol.commit 0 key) 1).bind fun coins =>
+      (interpret program (fiatShamirAbortSign protocol (0, key) () 1 coins)).run []) := by
+  simp [fiatShamirAbortSign, oracle_run, memoize, program_run, PMF.map,
+    Function.comp_def]
+
+/-- Programming retains the commitment even when this supported attempt aborts. -/
+example :
+    (interpret program
+      (fiatShamirAbortSign protocol (0, key) () 1 (fun _ => badCoins))).run [] =
+    (PMF.uniformOfFintype Digest).map fun c => (none, [(((), 1), c)]) := by
+  simp [fiatShamirAbortSign, program_run, PMF.map, respond_bad, badCoins,
+    Function.comp_def]
+
+/-- A repeated point is still read after first success: memoization retains one digest. -/
+theorem read_repeated_success :
+    (interpret (oracle Digest)
+      (fiatShamirAbortSign protocol (0, key) () 2 (fun _ => (0, (0 : Fin 2 → ℤ))))).run [] =
+    (PMF.uniformOfFintype Digest).map fun c => (some (0, 0), [(((), 0), c)]) := by
+  simp [fiatShamirAbortSign, oracle_run, memoize, PMF.map, respond_good,
+    Fin.tail, Function.comp_def]
+
+/-- Programming samples again and retains both entries after the first success. The newer
+entry can disagree with the earlier digest, which is exactly the collision being charged. -/
+theorem program_repeated_success :
+    (interpret program
+      (fiatShamirAbortSign protocol (0, key) () 2
+        (fun _ => (0, (0 : Fin 2 → ℤ))))).run [] = do
+      let c₀ ← PMF.uniformOfFintype Digest
+      let c₁ ← PMF.uniformOfFintype Digest
+      return (some (0, 0), [(((), 0), c₁), (((), 0), c₀)]) := by
+  simp [fiatShamirAbortSign, program_run, PMF.map, respond_good,
+    Fin.tail, Function.comp_def]
+
+/-- The collision path is supported by the real mask sampler, not an impossible coin tape. -/
+example : (fun _ : Fin 2 => (0, (0 : Fin 2 → ℤ))) ∈ (iid (protocol.commit 0 key) 2).support := by
+  apply (mem_support_iid_iff _ _).mpr
+  intro i
+  apply (PMF.mem_support_map_iff _ _ _).mpr
+  refine ⟨0, (mem_support_uniformOfFinset_iff _ _).mpr (zero_mem_intBox 3), ?_⟩
+  simp [protocol, lyubashevsky]
+
+/-- Distinct programmed digests after success occur with positive probability. -/
+example : 0 < ((interpret program
+    (fiatShamirAbortSign protocol (0, key) () 2 (fun _ => (0, (0 : Fin 2 → ℤ))))).run [])
+      (some (0, 0), [(((), 0), fun _ => true), (((), 0), fun _ => false)]) := by
+  rw [program_repeated_success]
+  apply (PMF.apply_pos_iff _ _).mpr
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff]
+  exact ⟨fun _ => false, by simp,
+    fun _ => true, by simp, rfl⟩
+
+local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
+
+abbrev Mat := Matrix (Fin 1) (Fin 8) (ZMod 17)
+
+/-- This client uses the canonical scheme's actual coin law and signing program. -/
+noncomputable def signingRun (answer : Query → StateT Cache PMF Digest) := do
+  let A ← PMF.uniformOfFintype Mat
+  let coins ← (lyubashevskyROMSignature Unit 1 8 1 17 1 3 1 2).signCoins (0, (A, 0)) ()
+  let out ← (interpret answer
+    ((lyubashevskyROMSignature Unit 1 8 1 17 1 3 1 2).sign (0, (A, 0)) () coins)).run []
+  return (A, out)
+
+/-- The actual averaged two-attempt laws have a nontrivial bound, including full caches. -/
+example : CloseTo (signingRun (oracle Digest)) (signingRun program) (1 / 10) := by
+  have h := (closeTo_lyubashevskySign_program 1 8 1 17 3 1 2 0 (by decide)
+    (fun _ => PMF.pure ()) (fun _ => 0) (fun _ _ => 0) (fun _ => ()) (fun _ => [])
+    (by intro A h hh; simp)).map (fun out => (out.1, out.2.2))
+  have he : (∑ j ∈ Finset.range 2, ((0 + j : ℕ) / (17 : ℝ≥0∞) ^ 1 +
+      ENNReal.ofReal (Real.sqrt ((17 : ℝ) ^ 1 / ((2 * 3 + 1 : ℕ) : ℝ) ^ 8) / 2))) ≤
+      1 / 10 := by
+    have hs : Real.sqrt ((17 : ℝ) / 7 ^ 8) / 2 ≤ 1 / 1000 := by
+      have ht : Real.sqrt ((17 : ℝ) / 7 ^ 8) ≤ 1 / 500 :=
+        Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+      linarith
+    norm_num only [Finset.sum_range_succ, Finset.sum_range_zero,
+      Nat.cast_ofNat, pow_one, Nat.reduceMul, Nat.reduceAdd]
+    apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
+    have hz : 0 ≤ Real.sqrt ((17 : ℝ) / 7 ^ 8) / 2 := by positivity
+    norm_num only [Nat.reducePow] at hs hz
+    simp (disch := finiteness) only [ENNReal.toReal_add, ENNReal.toReal_ofReal hz,
+      ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_zero, ENNReal.toReal_ofNat,
+      zero_div, zero_add]
+    linarith
+  have h' := h.mono he
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
+    PMF.map_bind, PMF.pure_map] at h'
+  unfold signingRun program
+  simpa only [lyubashevskyROMSignature, fiatShamirAbort, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.bind_bind] using h'
+
+end LyubashevskyProgrammingTests
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.LyubashevskyCommitment
+
+open Cslib.Probability Cslib.Probability.PMF Cslib.Crypto.Protocols.SigmaProtocol
+open scoped Matrix ENNReal
+
+local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
+
+abbrev Mat := Matrix (Fin 1) (Fin 8) (ZMod 17)
+
+def secret : Matrix (Fin 8) (Fin 1) ℤ := Matrix.of fun _ _ => 1
+
+def publicPart (A : Mat) : Matrix (Fin 1) (Fin 1) (ZMod 17) := A * secret.map Int.cast
+
+def cache : List ((Unit × (Fin 1 → ZMod 17)) × Bool) := [(((), 0), false)]
+
+noncomputable def hitAt (A : Mat) : PMF Bool :=
+  ((lyubashevsky 1 8 1 17 3 1).commit secret (A, publicPart A)).map
+    (fun view => (cache.lookup ((), view.1)).isSome)
+
+noncomputable def realHit : PMF Bool := do
+  let A ← PMF.uniformOfFintype Mat
+  hitAt A
+
+theorem zero_matrix_hit : hitAt 0 = PMF.pure true := by
+  simp only [hitAt, lyubashevsky, Matrix.zero_mulVec, PMF.map_comp, Function.comp_def,
+    cache, List.lookup_cons_self, Option.isSome_some]
+  exact PMF.map_const _ _
+
+theorem hitAt_positive (A : Mat) : 0 < hitAt A true := by
+  apply bot_lt_iff_ne_bot.mpr
+  apply (PMF.mem_support_iff _ _).mp
+  simp only [hitAt, lyubashevsky, PMF.map_comp, Function.comp_def]
+  apply (PMF.mem_support_map_iff _ _ _).mpr
+  refine ⟨0, (mem_support_uniformOfFinset_iff _ _).mpr (zero_mem_intBox 3), ?_⟩
+  have hz : A *ᵥ (fun _ => (0 : ZMod 17)) = 0 := Matrix.mulVec_zero A
+  simp only [Pi.zero_apply, Int.cast_zero, hz, cache, List.lookup_cons_self, Option.isSome_some]
+
+theorem realHit_positive : 0 < realHit true := by
+  apply bot_lt_iff_ne_bot.mpr
+  apply (PMF.mem_support_iff _ _).mp
+  change true ∈ ((PMF.uniformOfFintype Mat).bind hitAt).support
+  apply (PMF.mem_support_bind_iff _ _ _).mpr
+  refine ⟨0, mem_support_uniformOfFintype 0, ?_⟩
+  rw [zero_matrix_hit]
+  simp
+
+def nonzeroMatrix : Mat := Matrix.of fun _ j => if j = 0 then 1 else 0
+
+example : nonzeroMatrix ≠ 0 := by
+  intro h
+  have hentry := congrArg (fun A : Mat => A 0 0) h
+  norm_num [nonzeroMatrix] at hentry
+
+example : 0 < hitAt nonzeroMatrix true := hitAt_positive _
+
+theorem realHit_le : (realHit true).toReal ≤ 3 / 50 := by
+  have h := lyubashevsky_commit_lookup_le 1 8 1 17 3 1 1 (by decide)
+    (fun _ => PMF.pure ()) (fun _ => secret) (fun A _ => publicPart A)
+    (fun _ => ()) (fun _ => cache) (by intro A h hh; simp [cache])
+  have hreal : realHit true ≤ (1 : ℝ≥0∞) / 17 +
+      ENNReal.ofReal (Real.sqrt ((17 : ℝ) / 7 ^ 8) / 2) := by
+    norm_num only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.pure_bind, Nat.reduceMul, Nat.reduceAdd, Nat.cast_ofNat, pow_one] at h
+    simpa only [realHit, hitAt, PMF.map, PMF.monad_bind_eq_bind, Function.comp_def,
+      show (7 : ℝ) ^ 8 = 5764801 by norm_num] using h
+  have hs : Real.sqrt ((17 : ℝ) / 7 ^ 8) / 2 ≤ 1 / 1000 := by
+    have ht : Real.sqrt ((17 : ℝ) / 7 ^ 8) ≤ 1 / 500 :=
+      Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    linarith
+  have hsmall : realHit true ≤ (1 : ℝ≥0∞) / 17 + ENNReal.ofReal (1 / 1000) :=
+    hreal.trans (add_le_add le_rfl (ENNReal.ofReal_le_ofReal hs))
+  have ht := ENNReal.toReal_mono (by finiteness) hsmall
+  norm_num [ENNReal.toReal_add] at ht
+  linarith
+
+example :
+    (do
+      let A ← PMF.uniformOfFintype Mat
+      let view ← (lyubashevsky 1 8 1 17 3 1).commit secret (A, publicPart A)
+      return ([] : List ((Unit × (Fin 1 → ZMod 17)) × Bool)).lookup
+        ((), view.1) |>.isSome) = PMF.pure false := by
+  simp only [List.lookup_nil, Option.isSome_none, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.bind_const]
+
+example :
+    (do
+      let A ← PMF.uniformOfFintype Mat
+      let view ← lyubashevskySimulate 1 8 1 17 3 3 (A, publicPart A) (fun _ => true)
+      return view.any (fun wz : (Fin 1 → ZMod 17) × (Fin 8 → ℤ) =>
+        (cache.lookup ((), wz.1)).isSome)) true ≤
+      ((1 : ℝ≥0∞) / 7) ^ 8 *
+        (1 / 17 + ENNReal.ofReal (Real.sqrt (17 : ℝ) / 2)) := by
+  have h := lyubashevskySimulate_lookup_le 1 8 1 17 3 3 1 (by decide) (by decide)
+    (fun _ => PMF.pure ()) (fun A _ => publicPart A) (fun _ _ => true)
+    (fun _ => ()) (fun _ => cache) (by intro A h hh; simp [cache])
+  norm_num only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
+    Nat.reduceSub, Nat.reduceMul, Nat.reduceAdd, Nat.cast_ofNat, pow_one, one_pow, div_one] at h
+  exact h
+
+-- The sampled history retains A and fresh public randomness. Both the cache target and the
+-- simulator shift depend on that history; neither can depend on the later sampled response.
+example :
+    (do
+      let A ← PMF.uniformOfFintype Mat
+      let h ← (PMF.uniformOfFintype Bool).map (A, ·)
+      let view ← lyubashevskySimulate 1 8 1 17 3 1
+        (A, if h.2 then publicPart h.1 else 0) (fun _ => true)
+      return view.any (fun wz : (Fin 1 → ZMod 17) × (Fin 8 → ℤ) =>
+        ([((h.2, h.1 *ᵥ (fun _ => 1)), false)].lookup (h.2, wz.1)).isSome)) true ≤
+      ((2 * (3 - 1) + 1 : ℕ) / (2 * 3 + 1 : ℝ≥0∞)) ^ 8 *
+        (1 / (17 : ℝ≥0∞) ^ 1 + ENNReal.ofReal
+          (Real.sqrt ((17 : ℝ) ^ 1 / ((2 * (3 - 1) + 1 : ℕ) : ℝ) ^ 8) / 2)) := by
+  simpa only [Nat.cast_ofNat, Nat.cast_one] using
+    lyubashevskySimulate_lookup_le 1 8 1 17 3 1 1 (by decide) (by decide)
+    (fun A => (PMF.uniformOfFintype Bool).map (A, ·))
+    (fun _ h => if h.2 then publicPart h.1 else 0) (fun _ _ => true) Prod.snd
+    (fun h => [((h.2, h.1 *ᵥ (fun _ => 1)), false)]) (by intro A h hh; exact le_rfl)
+
+example :
+    (do
+      let A ← PMF.uniformOfFintype (Matrix (Fin 0) (Fin 1) (ZMod 17))
+      let view ← (lyubashevsky 0 1 1 17 3 1).commit 0 (A, 0)
+      return ([(((), 0), false)] : List ((Unit × (Fin 0 → ZMod 17)) × Bool)).lookup
+        ((), view.1) |>.isSome) = PMF.pure true := by
+  have hw (w : Fin 0 → ZMod 17) : w = 0 := Subsingleton.elim _ _
+  simp only [hw, List.lookup_cons_self, Option.isSome_some, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.bind_const]
+
+end CslibFrontierTests.Crypto.LyubashevskyCommitment
+
+end
+
+section
+
+open Cslib Cslib.Probability Cslib.Probability.PMF
+open Cslib.Crypto Cslib.Crypto.Protocols.SigmaProtocol
+open scoped ENNReal _root_.Matrix
+
+namespace LyubashevskyExtractionTests
+
+private def A : Matrix (Fin 1) (Fin 8) (ZMod 17) := Matrix.of fun _ j => if j = 0 then 1 else 0
+
+private def response (T : Matrix (Fin 1) (Fin 1) (ZMod 17)) : Fin 8 → ℤ :=
+  fun j => if j = 0 then (T 0 0).valMinAbs else 0
+
+private noncomputable def kernel (T : Matrix (Fin 1) (Fin 1) (ZMod 17)) : PMF (Fin 8 → ℤ) :=
+  PMF.pure (response T)
+
+example : A 0 0 = 1 ∧ A 0 1 = 0 := by decide
+
+private theorem public_response (S : Matrix (Fin 8) (Fin 1) ℤ)
+    (hS : ∀ i j, |S i j| ≤ 1) :
+    response (A * S.map Int.cast) = fun i => if i = 0 then S 0 0 else 0 := by
+  have h : ((S 0 0 : ℤ) : ZMod 17).valMinAbs = S 0 0 := by
+    rw [ZMod.valMinAbs_spec]
+    have hb := abs_le.mp (hS 0 0)
+    exact ⟨rfl, by omega, by omega⟩
+  have hT : (A * S.map (Int.cast : ℤ → ZMod 17) :
+      Matrix (Fin 1) (Fin 1) (ZMod 17)) 0 0 = (S 0 0 : ZMod 17) := by
+    simp [A, Matrix.mul_apply]
+  unfold response
+  rw [hT, h]
+
+private theorem accepting (S : Matrix (Fin 8) (Fin 1) ℤ)
+    (hS : ∀ i j, |S i j| ≤ 1) :
+    (lyubashevsky 1 8 1 17 3 1).Accepts (A, A * S.map Int.cast) 0
+      (fun _ => false) (some 0) ∧
+    (lyubashevsky 1 8 1 17 3 1).Accepts (A, A * S.map Int.cast) 0
+      (fun _ => true) (some (response (A * S.map Int.cast))) := by
+  rw [lyubashevsky_accepts_some_iff, lyubashevsky_accepts_some_iff]
+  constructor
+  · have hc : (Int.cast ∘ lyubashevskyChallenge (fun _ : Fin 1 => false) :
+        Fin 1 → ZMod 17) = 0 := by funext i; rfl
+    simp [hc]
+  · constructor
+    · rw [public_response S hS, mem_intBox]
+      intro i
+      split_ifs
+      · exact (hS 0 0).trans (by norm_num)
+      · norm_num
+    · rw [public_response S hS]
+      ext i
+      simp [A, Matrix.mulVec, dotProduct, Matrix.mul_apply, lyubashevskyChallenge]
+
+/-- This concrete kernel accepts with probability one, while its folded vector succeeds as
+homogeneous SIS with positive probability. It only reads T, and A is nonzero. -/
+example :
+    0 < ((iid (uniformOfFinset (intBox (Fin 8) 1) (intBox_nonempty 1)) 1).bind fun cols =>
+      let S : Matrix (Fin 8) (Fin 1) ℤ := Matrix.of fun i j => cols j i
+      (kernel (A * S.map Int.cast)).map fun z => decide
+        (SIS.IsSolution A 5 (0 - z - S *ᵥ
+          (lyubashevskyChallenge (fun _ => false) - lyubashevskyChallenge (fun _ => true)))))
+        true := by
+  have h := lyubashevsky_fork_success_le_sis_add (η := 1) (γ := 3) (β := 1)
+    A kernel (fun _ => 0) (fun _ _ => false) (fun _ _ => true) (fun _ => 0) id
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
+    Function.comp_def, id_eq] at h
+  have hleft : ((iid (uniformOfFinset (intBox (Fin 8) 1) (intBox_nonempty 1)) 1).bind
+      fun cols =>
+        let S : Matrix (Fin 8) (Fin 1) ℤ := Matrix.of fun i j => cols j i
+        (kernel (A * S.map Int.cast)).map fun z => decide
+          ((fun _ : Fin 1 => false) ≠ (fun _ : Fin 1 => true) ∧
+            (lyubashevsky 1 8 1 17 3 1).Accepts (A, A * S.map Int.cast) 0
+              (fun _ => false) (some 0) ∧
+            (lyubashevsky 1 8 1 17 3 1).Accepts (A, A * S.map Int.cast) 0
+              (fun _ => true) (some z))) true = 1 := by
+    apply le_antisymm (PMF.coe_le_one _ _) (le_bind_apply_on_support _ ?_)
+    intro cols hcols
+    have hS (i : Fin 8) (j : Fin 1) : |cols j i| ≤ 1 :=
+      mem_intBox.mp ((mem_support_uniformOfFinset_iff _ _).mp
+        ((mem_support_iid_iff _ _).mp hcols j)) i
+    have ha := accepting (Matrix.of fun i j => cols j i) hS
+    simp only [kernel, PMF.pure_map, ha.1, ha.2]
+    norm_num [funext_iff]
+  simp only [PMF.map, Function.comp_def] at hleft
+  rw [hleft] at h
+  by_contra hn
+  have hz := le_antisymm (not_lt.mp hn) (zero_le)
+  simp only [PMF.map, Function.comp_def] at hz
+  norm_num only [Nat.reduceSub, Nat.reduceMul, Nat.reduceAdd] at h
+  rw [hz] at h
+  norm_num at h
+  rw [ENNReal.le_div_iff_mul_le (by norm_num) (by norm_num)] at h
+  norm_num at h
+
+/-- Empty challenges never form a distinct fork, regardless of the public-key kernel. -/
+theorem empty_challenge_prediction_eq_zero {n m q η : ℕ} [NeZero q] {Ω : Type}
+    (A : Matrix (Fin n) (Fin m) (ZMod q))
+    (K : Matrix (Fin n) (Fin 0) (ZMod q) → PMF Ω)
+    (c c' : Ω → BitString 0) (d : Ω → Fin m → ℤ) :
+    ((iid (uniformOfFinset (intBox (Fin m) η) (intBox_nonempty η)) 0).bind fun cols =>
+      let S : Matrix (Fin m) (Fin 0) ℤ := Matrix.of fun i j => cols j i
+      (K (A * S.map Int.cast)).map fun out => decide
+        (c out ≠ c' out ∧ d out = S *ᵥ
+          (lyubashevskyChallenge (c out) - lyubashevskyChallenge (c' out)))) true = 0 := by
+  apply le_antisymm _ zero_le
+  simpa using lyubashevsky_predict_difference_le (η := η) A K c c' d
+
+/-- Radius zero really loses all secret uncertainty: distinct-challenge prediction is certain. -/
+example :
+    ((iid (uniformOfFinset (intBox (Fin 8) 0) (intBox_nonempty 0)) 1).bind fun cols =>
+      let S : Matrix (Fin 8) (Fin 1) ℤ := Matrix.of fun i j => cols j i
+      (PMF.pure ()).map fun _ => decide
+        ((fun _ : Fin 1 => false) ≠ (fun _ : Fin 1 => true) ∧
+          (0 : Fin 8 → ℤ) = S *ᵥ (lyubashevskyChallenge (fun _ => false) -
+            lyubashevskyChallenge (fun _ => true)))) true = 1 := by
+  apply le_antisymm (PMF.coe_le_one _ _) (le_bind_apply_on_support _ ?_)
+  intro cols hcols
+  have hs : (Matrix.of fun i j => cols j i : Matrix (Fin 8) (Fin 1) ℤ) = 0 := by
+    ext i j
+    have hb := abs_le.mp (mem_intBox.mp ((mem_support_uniformOfFinset_iff _ _).mp
+      ((mem_support_iid_iff _ _).mp hcols j)) i)
+    change cols j i = 0
+    omega
+  simp only [hs, Matrix.zero_mulVec, PMF.pure_map]
+  norm_num [funext_iff]
+
+example : 2 * (2 * (3 - 1) + 1 * 1) < (17 : ℕ) := by decide
+
+end LyubashevskyExtractionTests
+
+end
+
+section
+
 
 open Cslib Cslib.Probability Cslib.Probability.PMF Cslib.OracleComp Cslib.Interactive
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SigmaProtocol ROMSignature
@@ -20,7 +646,7 @@ open scoped ENNReal _root_.Matrix
 
 namespace LyubashevskySimulationTests
 
-instance : Fact (Nat.Prime 17) := ⟨by decide⟩
+local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
 
 noncomputable def H_fixed : Matrix (Fin 1) (Fin 2) (ZMod 17) →
     PMF (Matrix (Fin 1) (Fin 2) (ZMod 17) × Matrix (Fin 1) (Fin 1) (ZMod 17)) :=
@@ -413,54 +1039,6 @@ theorem full_projections_agree :
   rw [progExp_proj_visible, simExp_proj_visible]
   exact zero_reads_visible_eq
 
-/-- `K = 0` visible simulation client: the programmed hybrid and simulation agree identically
-on the `q = 17` test fixture. -/
-theorem zero_attempts_prog_eq_sim_test :
-    lyubashevskySignAttemptsVisibleProg 1 2 1 17 3 1 0 H_fixed (fun _ => 0) (fun _ _ => key.2)
-      (fun _ => ()) (fun _ => []) (fun _ _ sig => pure sig) =
-    lyubashevskySignAttemptsVisibleSim 1 2 1 17 3 1 0 H_fixed (fun _ _ => key.2)
-      (fun _ => ()) (fun _ => []) (fun _ _ sig => pure sig) :=
-  lyubashevskySignAttemptsVisibleProg_zero_eq_sim 1 2 1 17 3 1 H_fixed (fun _ => 0)
-    (fun _ _ => key.2) (fun _ => ()) (fun _ => []) (fun _ _ sig => pure sig)
-
-/-- `K = 1` visible simulation client: the programmed hybrid and simulation agree identically
-for pure continuations on the `q = 17` test fixture. -/
-theorem one_attempt_prog_eq_sim_pure_test :
-    lyubashevskySignAttemptsVisibleProg 1 2 1 17 3 1 1 H_fixed (fun _ => 0) (fun _ _ => key.2)
-      (fun _ => ()) (fun _ => []) (fun _ _ sig => pure sig) =
-    lyubashevskySignAttemptsVisibleSim 1 2 1 17 3 1 1 H_fixed (fun _ _ => key.2)
-      (fun _ => ()) (fun _ => []) (fun _ _ sig => pure sig) :=
-  lyubashevskySignAttemptsVisibleProg_eq_sim_of_pure_one 1 2 1 17 1 3 1 (by decide) (by decide)
-    H_fixed (fun _ => 0) (fun _ _ => key.2) zero_relation (fun _ => ()) (fun _ => [])
-    (fun _ _ sig => sig)
-
-/-- `K = 1` visible simulation client: `closeTo_lyubashevskySignAttempts_simulate_one` recovers
-the single-attempt bound on the `q = 17` test fixture. -/
-theorem one_attempt_prog_sim_closeTo_test :
-    CloseTo
-      (lyubashevskySignAttemptsVisibleProg 1 2 1 17 3 1 1 H_fixed (fun _ => 0) (fun _ _ => key.2)
-        (fun _ => ()) (fun _ => []) (fun _ _ _ => pure ()))
-      (lyubashevskySignAttemptsVisibleSim 1 2 1 17 3 1 1 H_fixed (fun _ _ => key.2)
-        (fun _ => ()) (fun _ => []) (fun _ _ _ => pure ()))
-      ((Nat.cast 0 : ℝ≥0∞) / (Nat.cast 17 : ℝ≥0∞) ^ 1 +
-        ENNReal.ofReal (Real.sqrt ((Nat.cast 17 : ℝ) ^ 1 / ((2 * 3 + 1 : ℕ) : ℝ) ^ 2) / 2)) :=
-  closeTo_lyubashevskySignAttempts_simulate_one 1 2 1 17 1 3 1 0 (by decide) (by decide) (by decide)
-    H_fixed (fun _ => 0) (fun _ _ => key.2) zero_relation (fun _ => ()) (fun _ => [])
-    (fun _ _ _ => pure ()) (fun _ _ _ _ => IsCostBounded.pure () 0)
-
-/-- `K ≤ 1` visible simulation client: `closeTo_lyubashevskySignAttempts_simulate_le_one` reduces
-`K = 0` and `K = 1` to the single-attempt bound on the `q = 17` test fixture. -/
-theorem le_one_attempts_prog_sim_closeTo_test (K : ℕ) (hK : K ≤ 1) :
-    CloseTo
-      (lyubashevskySignAttemptsVisibleProg 1 2 1 17 3 1 K H_fixed (fun _ => 0) (fun _ _ => key.2)
-        (fun _ => ()) (fun _ => []) (fun _ _ _ => pure ()))
-      (lyubashevskySignAttemptsVisibleSim 1 2 1 17 3 1 K H_fixed (fun _ _ => key.2)
-        (fun _ => ()) (fun _ => []) (fun _ _ _ => pure ()))
-      (∑ j ∈ Finset.range K, (((Nat.cast 0 : ℝ≥0∞) + (K : ℝ≥0∞) - 1 - (j : ℝ≥0∞)) /
-        (Nat.cast 17 : ℝ≥0∞) ^ 1 +
-        ENNReal.ofReal (Real.sqrt ((Nat.cast 17 : ℝ) ^ 1 / ((2 * 3 + 1 : ℕ) : ℝ) ^ 2) / 2))) :=
-  closeTo_lyubashevskySignAttempts_simulate_le_one 1 2 1 17 1 3 1 K 0 (by decide) (by decide)
-    (by decide) hK H_fixed (fun _ => 0) (fun _ _ => key.2) zero_relation (fun _ => ())
-    (fun _ => []) (fun _ _ _ => pure ()) (fun _ _ _ _ => IsCostBounded.pure () 0)
-
 end LyubashevskySimulationTests
+
+end
