@@ -21,7 +21,6 @@ import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -330,11 +329,15 @@ private theorem barrett_approx {w V P : ℕ} (hVw : V < 2 ^ w) (hP : P < V * 2 ^
     Nat.div_pos (hVw.le.trans (Nat.pow_le_pow_right two_pos (show w ≤ 2 * w by omega))) hV1
   refine ⟨Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul (by
     have hrem := Nat.mod_lt P hV1
-    have h1 : P < V * (q + 1) := by nlinarith
-    have h2 : P * μ < V * (q + 1) * μ := Nat.mul_lt_mul_of_pos_right h1 hmu_pos
+    have h1 : P < V * (q + 1) := by
+      rw [Nat.mul_add, mul_one]
+      omega
+    have h2 : P * μ < V * μ * (q + 1) := by
+      have := Nat.mul_lt_mul_of_pos_right h1 hmu_pos
+      have heq : V * (q + 1) * μ = V * μ * (q + 1) := by ring
+      omega
     have h3 : V * μ * (q + 1) ≤ 2 ^ (2 * w) * (q + 1) := Nat.mul_le_mul_right _ (by omega)
-    change P * μ < 2 ^ (2 * w) * (q + 1)
-    linarith)), ?_⟩
+    exact h2.trans_le h3)), ?_⟩
   rcases Nat.eq_zero_or_pos q with hq0 | hq_pos
   · rw [hq0]
     exact Nat.zero_le _
@@ -343,11 +346,13 @@ private theorem barrett_approx {w V P : ℕ} (hVw : V < 2 ^ w) (hP : P < V * 2 ^
         Nat.mul_lt_mul'' hq_lt ((Nat.mod_lt _ hV1).trans hVw)
     have hlow : q - 1 ≤ qEst := (Nat.le_div_iff_mul_le (Nat.two_pow_pos _)).mpr (by
       have h1 : V * q * μ ≤ P * μ := Nat.mul_le_mul_right μ (by omega)
-      have h2 : q * r + V * q * μ = q * 2 ^ (2 * w) := by linear_combination q * hmuV
+      have h2 : q * r + V * q * μ = q * 2 ^ (2 * w) := by
+        rw [← hmuV]
+        ring
       have h3 : (q - 1) * 2 ^ (2 * w) + 2 ^ (2 * w) = q * 2 ^ (2 * w) := by
         rw [← Nat.add_one_mul, Nat.sub_add_cancel hq_pos]
       change (q - 1) * 2 ^ (2 * w) ≤ P * μ
-      linarith)
+      omega)
     omega
 
 private def barrettQuotEst (w muLo muHi pLo pHi : ℕ) : ℕ :=
@@ -362,7 +367,10 @@ private theorem barrettQuotEst_spec {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2
     let qEst := barrettQuotEst w (barrettMuLo w V) (barrettMuHi w V) pLo pHi
     pHi < 2 ^ w ∧ qEst = ((pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V)) / 2 ^ (2 * w) := by
   intro qEst
-  have hhi_w : pHi < 2 ^ w := by nlinarith [Nat.two_pow_pos w]
+  have hhi_w : pHi < 2 ^ w :=
+    (Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp
+      ((Nat.le_add_left _ _).trans_lt
+        (hP.trans (Nat.mul_lt_mul_of_pos_right hVw (Nat.two_pow_pos w))))
   obtain ⟨hmuLo, hmuHi, hmu_eq⟩ := barrettMu_bounds w V
   have hmu := hmu_eq h2V
   obtain ⟨hp0, hm0_lt, hc0_lt⟩ := mul1x1_spec hw hlo hmuLo
@@ -389,7 +397,9 @@ private theorem barrettQuotEst_spec {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2
       (pHi * barrettMuHi w V) * 2 ^ (2 * w) ≤ (pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V)).trans_lt
       hPmu)
   have hp3 : (mul1x1 w pHi (barrettMuHi w V)).1 = pHi * barrettMuHi w V := by
-    have hhi0 : (mul1x1 w pHi (barrettMuHi w V)).2 = 0 := by nlinarith [Nat.two_pow_pos w]
+    have hhi0 : (mul1x1 w pHi (barrettMuHi w V)).2 = 0 :=
+      Nat.lt_one_iff.mp ((Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp
+        ((Nat.one_mul _).symm ▸ (Nat.le_add_left _ _).trans_lt (hp3_full.symm ▸ hp3_lt)))
     rw [hhi0, zero_mul, add_zero] at hp3_full
     exact hp3_full
   have hfull : (pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V) =
@@ -436,7 +446,9 @@ private theorem barrett_step {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2 ≤ V)
   · have hd_rem : diff.1 + diff.2 * 2 ^ w = P % V := by
       rw [hd_eq, hq_eq', Nat.mul_comm (P / V) V]
       omega
-    have hhi0 : diff.2 = 0 := by nlinarith [Nat.two_pow_pos w]
+    have hhi0 : diff.2 = 0 :=
+      Nat.lt_one_iff.mp ((Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp
+        ((Nat.one_mul _).symm ▸ (Nat.le_add_left _ _).trans_lt (hd_rem.symm ▸ hrem_V.trans hVw)))
     have hlo_eq : diff.1 = P % V := by
       rw [hhi0] at hd_rem
       omega
@@ -451,7 +463,11 @@ private theorem barrett_step {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2 ≤ V)
       omega
     have hq1_w : qEst + 1 < 2 ^ w := hq1 ▸ hq_w
     by_cases hhi_pos : 0 < diff.2
-    · have hhi1 : diff.2 = 1 := by nlinarith [Nat.two_pow_pos w]
+    · have hhi1 : diff.2 = 1 := by
+        have hlt2 : diff.2 < 2 := (Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp
+          (by have : V + P % V < 2 * 2 ^ w := by omega
+              exact (Nat.le_add_left _ _).trans_lt (hd_Vr.symm ▸ this))
+        omega
       rw [hhi1, one_mul] at hd_Vr
       exact ⟨by
           simp only [hhi_pos, ↓reduceIte, hq1]
@@ -861,10 +877,12 @@ theorem unpackLeafSpillover_framedTriple {w Q V n' : ℕ}
       exact m.isLt
     by_cases hle : sp.memBits ≤ w
     · rw [Nat.min_eq_left hle, Nat.sub_eq_zero_of_le hle, pow_zero]
-      have := Nat.pow_le_pow_right two_pos hle
-      exact ⟨by omega, by nlinarith [Nat.two_pow_pos w]⟩
-    · have := pow_sub_mul_pow 2 (by omega : w ≤ sp.memBits)
-      exact ⟨by rwa [Nat.min_eq_right (by omega)], by nlinarith [Nat.two_pow_pos w]⟩
+      have hpow := Nat.pow_le_pow_right two_pos hle
+      exact ⟨by omega, (Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp
+        ((Nat.one_mul _).symm ▸ (Nat.le_add_left _ _).trans_lt (hm_lt.trans_le hpow))⟩
+    · have hpow := pow_sub_mul_pow 2 (by omega : w ≤ sp.memBits)
+      exact ⟨by rwa [Nat.min_eq_right (by omega)], (Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp
+        (hpow.symm ▸ (Nat.le_add_left _ _).trans_lt hm_lt)⟩
   have hx_eq : sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ w) =
       Spillover.decodeVal (k, m) := by
     rw [hk_eq, hsp_m, hm_eq]
@@ -880,7 +898,9 @@ theorem unpackLeafSpillover_framedTriple {w Q V n' : ℕ}
     rw [hsp_w, hsp_V, hsp_muLo, hsp_muHi, joinTwoWordAtGenProg_eq_pure, pure_bind]
     by_cases h1 : V ≤ 1
     · obtain rfl : V = 1 := by omega
-      have hhi0 : (joinTwoWordAt w sp.memBits sw).2 = 0 := by nlinarith [Nat.two_pow_pos w]
+      have hhi0 : (joinTwoWordAt w sp.memBits sw).2 = 0 :=
+        Nat.lt_one_iff.mp ((Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp
+          ((Nat.le_add_left _ _).trans_lt (hjn_eq.symm ▸ hx_V)))
       rw [← hx_eq, ← hjn_eq]
       simp [hhi0, Nat.mod_one]
     · rw [ite_eq_right h1]
