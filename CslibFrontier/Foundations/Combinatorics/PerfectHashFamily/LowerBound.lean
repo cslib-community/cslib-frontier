@@ -292,17 +292,13 @@ theorem fredman_komlos_perfectHashFamily_lower_bound
         Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ) =
       ((k - 1 : ℕ) : ℝ) * ((Fintype.card α).choose (k - 1) : ℝ) *
         Real.logb 2 ((Fintype.card α : ℝ) - ((k - 2 : ℕ) : ℝ)) := by
-    rw [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-      Nat.cast_sub (by omega : k - 2 ≤ Fintype.card α)]
+    rw [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, nsmul_eq_mul, ← mul_assoc]
     have hbin := choose_pred_mul_sub_eq_mul_choose (Fintype.card α) (t := k - 1) (by omega)
     have hsub_eq : k - 1 - 1 = k - 2 := by omega
     rw [hsub_eq] at hbin
-    have hbinR : ((Fintype.card α).choose (k - 2) : ℝ) *
-        ((Fintype.card α : ℝ) - ((k - 2 : ℕ) : ℝ)) =
-        ((k - 1 : ℕ) : ℝ) * ((Fintype.card α).choose (k - 1) : ℝ) := by
-      rw [← Nat.cast_sub (by omega : k - 2 ≤ Fintype.card α)]
-      exact_mod_cast hbin
-    rw [hbinR]
+    have hbinR : ((Fintype.card α).choose (k - 2) : ℝ) * ((Fintype.card α - (k - 2) : ℕ) : ℝ) =
+        ((k - 1 : ℕ) : ℝ) * ((Fintype.card α).choose (k - 1) : ℝ) := by exact_mod_cast hbin
+    rw [hbinR, Nat.cast_sub (by omega : k - 2 ≤ Fintype.card α)]
   have hRHS_eq : ∑ A ∈ (Finset.univ : Finset α).powersetCard (k - 2),
       (∑ h ∈ P,
         (((Finset.univ \ A).filter

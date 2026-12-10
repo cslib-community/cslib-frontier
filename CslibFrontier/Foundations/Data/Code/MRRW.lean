@@ -690,28 +690,17 @@ private theorem eventually_rate_le_of_half {σ : Type*} {ιs : σ → Type*} [�
       (1 / 2 : ℝ) * (Fintype.card (ιs s) : ℝ) ≤ hammingDist x y)
     (hn : Tendsto (fun s => Fintype.card (ιs s)) l atTop) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ s in l, rate (C s : Set (ιs s → Bool)) ≤ ε := by
-  classical
-  let C' : ∀ s, Finset (ιs s → Bool) := fun s =>
-    if (C s).Nonempty then C s else {fun _ => false}
-  have hC'ne : ∀ᶠ s in l, (C' s).Nonempty := Filter.Eventually.of_forall fun s => by
-    dsimp only [C']
-    split_ifs with h
-    · exact h
-    · exact Finset.singleton_nonempty _
-  have hC'dist : ∀ s, ∀ x ∈ C' s, ∀ y ∈ C' s, x ≠ y →
-      (1 / 2 : ℝ) * Fintype.card (ιs s) ≤ hammingDist x y := by
-    intro s x hx y hy hxy
-    dsimp only [C'] at hx hy
-    split_ifs at hx hy with h
-    · exact hC s x hx y hy hxy
-    · exact absurd ((Finset.mem_singleton.mp hx).trans (Finset.mem_singleton.mp hy).symm) hxy
-  have hplot := eventually_logb_card_le_of_le_hammingDist (α := Bool) (l := l) (C := C')
-    (δ := 1 / 2) hC'ne (by norm_num) (by norm_num) hC'dist hn hε
+  have hplot := Filter.eventually_inf_principal.mp <|
+    eventually_logb_card_le_of_le_hammingDist (α := Bool)
+      (l := l ⊓ Filter.principal {s | (C s).Nonempty}) (C := C) (δ := 1 / 2)
+      (Filter.eventually_inf_principal.mpr (Filter.Eventually.of_forall fun _ h => h))
+      (by norm_num) (by norm_num) hC (hn.mono_left inf_le_left) hε
   filter_upwards [hplot, hn.eventually_ge_atTop 1] with s hs hs1
   have hn_pos : (0 : ℝ) < (Fintype.card (ιs s) : ℝ) := Nat.cast_pos.mpr hs1
   simp only [rate, Nat.card_coe_set_eq, Set.ncard_coe_finset, Fintype.card_bool, Nat.cast_ofNat]
   by_cases hne : (C s).Nonempty
-  · simp only [C', hne, ↓reduceIte, Fintype.card_bool, Nat.cast_ofNat] at hs
+  · have hs' := hs hne
+    simp only [Fintype.card_bool, Nat.cast_ofNat] at hs'
     rw [div_le_iff₀ hn_pos]
     linarith
   · simp [Finset.not_nonempty_iff_eq_empty.mp hne, hε.le]

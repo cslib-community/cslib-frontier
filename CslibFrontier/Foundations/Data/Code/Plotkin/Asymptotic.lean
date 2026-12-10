@@ -61,8 +61,6 @@ theorem logb_card_le_of_le_minDist [Nontrivial α] {C : Finset (ι → α)} {d :
   have hq1 : 0 < q - 1 := by omega
   have hqR : (1 : ℝ) < q := by exact_mod_cast hq
   have hq1R : (0 : ℝ) < (q : ℝ) - 1 := by linarith
-  have hdR : (1 : ℝ) ≤ d := by exact_mod_cast hd0
-  have hlogd : 0 ≤ Real.logb q (d : ℝ) := Real.logb_nonneg hqR hdR
   -- shorten to length `m`, the largest with `(q - 1) m < q d`
   set m := (q * d - 1) / (q - 1)
   have hqd : 0 < q * d := Nat.mul_pos (by omega) hd0
