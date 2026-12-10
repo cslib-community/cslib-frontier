@@ -235,7 +235,7 @@ theorem isTPrivate_pirCDSCompiler {t : ℕ} (hP : P.IsTPrivate t) :
     (pirCDSCompiler P L cds).IsTPrivate t :=
   fun T hT i₀ i₁ => by
     have h := hP.eval_coalitionQuery_eq T hT i₀ i₁
-    rw [PIR.Scheme.eval_coalitionQuery, PIR.Scheme.eval_coalitionQuery] at h
+    rw [PIR.IndexedScheme.eval_coalitionQuery, PIR.IndexedScheme.eval_coalitionQuery] at h
     rw [SPIRScheme.eval_coalitionQuery, SPIRScheme.eval_coalitionQuery, queryDist_pirCDSCompiler,
       queryDist_pirCDSCompiler, PMF.map_comp, PMF.map_comp]
     exact h
@@ -304,7 +304,7 @@ theorem honestQuery_twoServer_iff (q : Bool → ι → Bool) :
     have hmem : q false ∈ (ProbComp.eval ((PIR.twoServer ι).serverQuery false i)).support := by
       rw [PIR.eval_serverQuery_twoServer]
       exact Probability.PMF.mem_support_uniformOfFintype _
-    rw [PIR.Scheme.eval_serverQuery] at hmem
+    rw [PIR.IndexedScheme.eval_serverQuery] at hmem
     supp_cases hmem with ⟨⟨r, q'⟩, hrq', hq'⟩
     have hsum := PIR.query_add_query_twoServer hrq'
     refine ⟨i, r, ?_⟩
@@ -339,7 +339,7 @@ theorem isCorrect_maliciousTwoServerSPIR : (maliciousTwoServerSPIR ι).IsCorrect
 
 /-- The malicious-user two-server scheme is user private. -/
 theorem isUserPrivate_maliciousTwoServerSPIR : (maliciousTwoServerSPIR ι).IsUserPrivate :=
-  isTPrivate_pirCDSCompiler _ _ (PIR.Scheme.isTPrivate_one_iff.mpr PIR.isPrivate_twoServer)
+  isTPrivate_pirCDSCompiler _ _ (PIR.IndexedScheme.isTPrivate_one_iff.mpr PIR.isPrivate_twoServer)
 
 /-- The malicious-user two-server scheme is data private against malicious users. -/
 theorem isMaliciousDataPrivate_maliciousTwoServerSPIR :
