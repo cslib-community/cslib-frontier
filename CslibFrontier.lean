@@ -5326,6 +5326,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Map
 public import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingZero
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
+public import CslibFrontier.Computability.WordRAM.FourRussians.Compile
 public import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.LowDegreeTest
 public import CslibFrontier.Foundations.BooleanAnalysis.Affinity
