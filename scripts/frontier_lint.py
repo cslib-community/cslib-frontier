@@ -246,9 +246,13 @@ def publish(report: str, *, github: bool, summary_paths: list[Path]) -> None:
 
 
 def resolve_binary(root: Path) -> list[str]:
-    for base in (root, ROOT):
+    bases = (root,) if root.resolve() == ROOT.resolve() else (root, ROOT)
+    for base in bases:
         binary = base / ".lake/build/bin/frontier_lint"
         if binary.is_file() and os.access(binary, os.X_OK):
+            src = base / "scripts/FrontierLint.lean"
+            if src.is_file() and binary.stat().st_mtime < src.stat().st_mtime:
+                return ["lake", "exe", "frontier_lint"]
             return [str(binary)]
     return ["lake", "exe", "frontier_lint"]
 
@@ -256,12 +260,16 @@ def resolve_binary(root: Path) -> list[str]:
 def run_binary(
     root: Path, subcmd: str, lib_dir: Path, *, scan_all: bool, stdin_text: str, extra_args: list[str] = ()
 ) -> list[dict]:
-    cmd = [*resolve_binary(root), subcmd, "--lib-dir", str(lib_dir), "--src-dir", str(root)]
+    args = [subcmd, "--lib-dir", str(lib_dir), "--src-dir", str(root)]
     if scan_all:
-        cmd.append("--all")
-    cmd.extend(extra_args)
+        args.append("--all")
+    args.extend(extra_args)
+    cmd = [*resolve_binary(root), *args]
     run_cwd = root if (root / "lean-toolchain").is_file() else ROOT
     proc = subprocess.run(cmd, cwd=run_cwd, input=stdin_text, capture_output=True, text=True)
+    if proc.returncode == 2 and cmd[0] != "lake":
+        cmd = ["lake", "exe", "frontier_lint", *args]
+        proc = subprocess.run(cmd, cwd=run_cwd, input=stdin_text, capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"frontier_lint {subcmd} failed (exit {proc.returncode}): {proc.stderr.strip()[-1000:]}")
     return [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
@@ -582,10 +590,7 @@ def classify_dead_code_findings(
         lost_import_all = base_ia is not None and module_of(old_rel) in base_ia
 
         for f in path_fs:
-            if not pure_imports and rem_baseline[f.key] > 0:
-                rem_baseline[f.key] -= 1
-                pre_fs.append(f)
-            elif f.rule == "duplicate_import":
+            if f.rule == "duplicate_import":
                 if base_dups[f.name] > 0:
                     base_dups[f.name] -= 1
                     pre_fs.append(f)
@@ -593,17 +598,30 @@ def classify_dead_code_findings(
                     new_fs.append(f)
             elif f.rule == "private":
                 leaf = f.name.rsplit(".", 1)[-1]
-                attr_removed = any(
-                    max(1, f.line - 2) <= anchor <= f.line and any("@[" in dl for dl in hdel)
-                    for anchor, hdel in hunks
-                )
-                ref_deleted = bool(re.search(rf"(?<![A-Za-z0-9_']){re.escape(leaf)}(?![A-Za-z0-9_'])", deleted_blob))
-                if f.line in added_lines or attr_removed or ref_deleted or lost_import_all:
-                    new_fs.append(f)
+                leaf_pat = rf"(?<![\w']){re.escape(leaf)}(?![\w'])"
+                if not pure_imports and rem_baseline[f.key] > 0:
+                    if leaf and re.search(leaf_pat, base_text):
+                        rem_baseline[f.key] -= 1
+                        pre_fs.append(f)
+                    else:
+                        new_fs.append(f)
                 else:
-                    pre_fs.append(f)
+                    attr_removed = any(
+                        max(1, f.line - 2) <= anchor <= f.line and any("@[" in dl for dl in hdel)
+                        for anchor, hdel in hunks
+                    )
+                    ref_deleted = bool(leaf and re.search(leaf_pat, deleted_blob))
+                    if f.line in added_lines or attr_removed or ref_deleted or lost_import_all:
+                        new_fs.append(f)
+                    else:
+                        pre_fs.append(f)
             elif f.rule == "import":
-                if f.name not in base_priv_mods or deleted_body:
+                if f.name not in base_priv_mods:
+                    new_fs.append(f)
+                elif not pure_imports and rem_baseline[f.key] > 0:
+                    rem_baseline[f.key] -= 1
+                    pre_fs.append(f)
+                elif deleted_body:
                     new_fs.append(f)
                 else:
                     pre_fs.append(f)
@@ -679,6 +697,23 @@ def format_pure_imports_markdown(
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+_MISSING_ILEAN_SUFFIX = ": missing `.ilean` output"
+
+
+def _report_build_output_errors(missing: list[str], raw_incomplete: list[str]) -> bool:
+    """Print blocking `.olean`/`.ilean` build-output errors to stderr; return True if any occurred."""
+    if not missing and not raw_incomplete:
+        return False
+    for m in missing:
+        print(f"ERROR: missing compiled `.olean` output for `{m}` (run `lake build` first).", file=sys.stderr)
+    for msg in raw_incomplete:
+        if msg.endswith(_MISSING_ILEAN_SUFFIX):
+            print(f"ERROR: {msg} (run `lake build` first).", file=sys.stderr)
+        else:
+            print(f"ERROR: failed to load `.olean` output: {msg}", file=sys.stderr)
+    return True
+
+
 def run_dead_code(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     lib_dir = (args.lib_dir or (root / ".lake/build/lib/lean")).resolve()
@@ -748,7 +783,6 @@ def run_dead_code(args: argparse.Namespace) -> int:
     scanned = int(stats.get("scanned", 0))
     missing = list(stats.get("missing", []))
     raw_incomplete = list(stats.get("incomplete", []))
-    load_errors = [msg for msg in raw_incomplete if not msg.endswith(": missing `.ilean` output")]
     incomplete = [f"{m}: missing `.olean` output" for m in missing] + raw_incomplete
     findings = [
         Finding(r["rule"], r["path"], int(r["line"]), r["message"], r.get("name", ""))
@@ -759,9 +793,7 @@ def run_dead_code(args: argparse.Namespace) -> int:
     if scan_all:
         print(format_dead_code_summary(findings, scanned, pure_imports=args.pure_imports), end="")
         if args.all and not args.pure_imports:
-            if load_errors:
-                for msg in load_errors:
-                    print(f"ERROR: failed to load `.olean` output: {msg}", file=sys.stderr)
+            if _report_build_output_errors(missing, raw_incomplete):
                 return 1
             if not baseline:
                 return 1 if findings else 0
@@ -779,11 +811,7 @@ def run_dead_code(args: argparse.Namespace) -> int:
                 return 1
         return 0
 
-    if (missing or load_errors) and not args.pure_imports:
-        for m in missing:
-            print(f"ERROR: missing compiled `.olean` output for `{m}` (run `lake build` first).", file=sys.stderr)
-        for msg in load_errors:
-            print(f"ERROR: failed to load `.olean` output: {msg}", file=sys.stderr)
+    if not args.pure_imports and _report_build_output_errors(missing, raw_incomplete):
         return 1
 
     new_fs, pre_fs = classify_dead_code_findings(

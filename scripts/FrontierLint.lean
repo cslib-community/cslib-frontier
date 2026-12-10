@@ -168,6 +168,24 @@ def parseImportLine? (line : String) : Option (Bool × Bool × String) :=
     | _ => none
   go false toks
 
+/-- Extract identifier words from a single line in left-to-right source order. -/
+def tokenizeWordList (s : String) : Array String := Id.run do
+  let mut ws : Array String := #[]
+  let mut i : String.Pos.Raw := 0
+  let n := s.rawEndPos
+  let mut start : Option String.Pos.Raw := none
+  while i < n do
+    let c := i.get s
+    if isIdentChar c then
+      if start.isNone then start := some i
+    else if let some st := start then
+      ws := ws.push (String.Pos.Raw.extract s st i)
+      start := none
+    i := i.next s
+  if let some st := start then
+    ws := ws.push (String.Pos.Raw.extract s st n)
+  return ws
+
 /-- Extract all identifier words from a single line in one O(len) pass. -/
 def tokenizeWords (s : String) : Std.HashSet String := Id.run do
   let mut ws : Std.HashSet String := {}
@@ -2433,26 +2451,31 @@ def hasDeclShakeKeep (info : ModInfo) (lo selLo : Nat) : Bool := Id.run do
     else break
   return false
 
-/-- Check that source header `[lo, selLo]` declares a `theorem`/`lemma`/`def`/`abbrev` (not macro/elab/simproc/initialize). -/
+/-- Check that source header `[lo, selLo]` has an explicit `private` modifier before a
+`theorem`/`lemma`/`def`/`abbrev` keyword (excluding macro/elab/simproc/initialize and unmarked
+`module`-local declarations outside `public section`). -/
 def declKeyword? (info : ModInfo) (lo selLo : Nat) (isThm isAbbrev : Bool) : Option String := Id.run do
   let nonDeclKws := ["macro", "macro_rules", "elab", "elab_rules", "syntax", "notation", "notation3",
     "simproc", "dsimproc", "builtin_simproc", "builtin_dsimproc", "initialize", "builtin_initialize",
     "structure", "inductive", "coinductive", "class", "instance", "opaque", "axiom",
     "enc_structure", "word_enc_structure", "enc_inductive", "dec_structure", "dec_inductive",
     "port_equiv", "derive_encoding"]
+  let mut sawPrivate := false
   let mut sawDeclKw : Option String := none
   for ln in [max 1 lo : min info.codeLines.size selLo + 1] do
-    let ws := info.lineWords[ln - 1]!
-    if nonDeclKws.any ws.contains then return none
-    if isThm then
-      if ws.contains "lemma" then sawDeclKw := some "lemma"
-      else if ws.contains "theorem" then sawDeclKw := some "theorem"
-    else if isAbbrev then
-      if ws.contains "abbrev" then sawDeclKw := some "abbrev"
-    else
-      if ws.contains "def" then sawDeclKw := some "def"
-      else if ws.contains "abbrev" then sawDeclKw := some "abbrev"
-  return sawDeclKw
+    for w in tokenizeWordList info.codeLines[ln - 1]! do
+      if nonDeclKws.contains w then return none
+      if sawDeclKw.isNone then
+        if w == "private" then sawPrivate := true
+        else if isThm then
+          if w == "lemma" then sawDeclKw := some "lemma"
+          else if w == "theorem" then sawDeclKw := some "theorem"
+        else if isAbbrev then
+          if w == "abbrev" then sawDeclKw := some "abbrev"
+        else
+          if w == "def" then sawDeclKw := some "def"
+          else if w == "abbrev" then sawDeclKw := some "abbrev"
+  return if sawPrivate then sawDeclKw else none
 
 /-- Check 1: Orphaned `private` declarations (GATE). -/
 def checkOrphanedPrivate (info : ModInfo) (importAllTargets : NameSet) : Array DeadFinding := Id.run do
@@ -2486,7 +2509,7 @@ def checkOrphanedPrivate (info : ModInfo) (importAllTargets : NameSet) : Array D
         if privSet.contains u && !isAuxOf info u c.name then usedPriv := usedPriv.insert u
 
   let mainListed := mainDocListedIds info.moduleDocs
-  let hasMacroOrNotation := ["macro", "macro_rules", "notation", "notation3", "elab", "elab_rules"].any
+  let hasMacroOrNotation := ["macro", "macro_rules", "notation", "notation3", "elab", "elab_rules", "run_tac"].any
     info.fileWords.contains
   let mut findings : Array DeadFinding := #[]
   for (ci, r, isThm, isAbbrev) in privCands do
