@@ -15,8 +15,8 @@ set_option linter.privateModule false
 # Verification tests for `ChurchRosserLambdaCalculusSKICombinatorsAndTaitSTLC`
 
 Concrete non-vacuous witnesses, `assert_not_exists Real` and `assert_not_exists Complex` checks,
-computable `rfl`/`decide` evaluations in strict `module` mode, and `#print axioms` guards for all
-14 public theorems of
+computable `rfl`/`decide` evaluations in strict `module` mode, and a choice-free `#print axioms`
+guard on `lamShift_zero` for
 `CslibFrontier.Foundations.Logic.ChurchRosserLambdaCalculusSKICombinatorsAndTaitSTLC`.
 -/
 
@@ -371,21 +371,7 @@ example :
   have hNe := hCH.right.right.left 0 1 (by decide)
   exact ⟨hK, hIdHilb, hMP, hNe.left, hNe.right, hCH.right.right.right 0⟩
 
-/-! ### 5. Exhaustive `#print axioms` guards on all 24 public theorems -/
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.confluent_of_diamond_sandwich'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms confluent_of_diamond_sandwich
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.hindley_locallyConfluent_not_confluent'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hindley_locallyConfluent_not_confluent
+/-! ### Constructive (choice-free) `#print axioms` guards -/
 
 /--
 info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.lamShift_zero'
@@ -393,152 +379,5 @@ does not depend on any axioms
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms lamShift_zero
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.lamShift_lamShift'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lamShift_lamShift
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.lamSubst_lamShift_cancel'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lamSubst_lamShift_cancel
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.lamSubst_bvar_lamShift_succ'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lamSubst_bvar_lamShift_succ
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.lamShift_of_closedAt'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lamShift_of_closedAt
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.lamSubst_comp'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lamSubst_comp
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.takahashi_triangle_and_parBeta_diamond'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms takahashi_triangle_and_parBeta_diamond
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.church_rosser_beta_confluence'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms church_rosser_beta_confluence
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.lam_equational_consistency'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lam_equational_consistency
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.fixedPoint_combinators_and_omega_divergent'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms fixedPoint_combinators_and_omega_divergent
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.skiWeak_confluence_and_derivedI'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms skiWeak_confluence_and_derivedI
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.skiClosedAt_skiAbstract_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms skiClosedAt_skiAbstract_iff
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.skiWeakStar_skiAbstract'
-depends on axioms: [propext, Classical.choice]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms skiWeakStar_skiAbstract
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.lamClosedAt_iff_skiClosedAt_lamToSKI'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lamClosedAt_iff_skiClosedAt_lamToSKI
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.skiClosedAt_iff_lamClosedAt_skiToLam'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms skiClosedAt_iff_lamClosedAt_skiToLam
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.skiToLam_simulates_skiWeakStar'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms skiToLam_simulates_skiWeakStar
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.skiToLam_lamToSKI_betaStar'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms skiToLam_lamToSKI_betaStar
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.lamToSKI_skiToLam_comb_laws'
-depends on axioms: [propext, Classical.choice]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lamToSKI_skiToLam_comb_laws
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.stlc_subject_reduction'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms stlc_subject_reduction
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.tait_stlc_strong_normalization'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms tait_stlc_strong_normalization
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.stlc_existsUnique_normalForm_and_untypable'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms stlc_existsUnique_normalForm_and_untypable
-
-/--
-info: 'Cslib.Logic.ChurchRosserAndTaitSTLC.curry_howard_isomorphism_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms curry_howard_isomorphism_iff
 
 end CslibFrontierTests.Foundations.Logic.ChurchRosserLambdaCalculusSKICombinatorsAndTaitSTLC

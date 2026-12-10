@@ -935,10 +935,12 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
       have hsq : n ^ 2 = n * n := sq n
       dsimp only [nextOf]
       split_ifs with h1 hi h2 ho h3
-      · dsimp only [rankOf]; omega
+      · dsimp only [rankOf]
+        omega
       · dsimp only [rankOf, stepNum] at hlt ⊢
         cases pass <;> simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hlt ⊢ <;> omega
-      · dsimp only [rankOf]; omega
+      · dsimp only [rankOf]
+        omega
       · dsimp only [rankOf, stepNum] at hlt ⊢
         have hi_eq : inner.val = m := by omega
         have hmul : (outer.val + 1) * n = outer.val * n + n := Nat.succ_mul outer.val n
@@ -949,7 +951,8 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
           have : outer.val * n + inner.val < n * n := (pmCell n outer inner).isLt
           omega
         · simp at h3
-      · dsimp only [rankOf]; omega
+      · dsimp only [rankOf]
+        omega
     let G : BranchingProgram.Graph (Fin (n * n)) Bool Node :=
       { start := .inr (false, ⟨0, Nat.succ_pos m⟩, ⟨0, Nat.succ_pos m⟩, false)
         node := fun v => match v with
@@ -1003,28 +1006,28 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
         cases v with
         | inl b =>
           have hst := (BranchingProgram.Nodes.hasSinkWalk_iff_stepOf Q.nodes (idx (.inl b)) l).mp hl
-          have hst' : Q.nodes.stepOf (idx (.inl b)) = .sink b := hQsink (.inl b) b rfl
-          rw [hst'] at hst
-          subst hst; simp
+          rw [show Q.nodes.stepOf (idx (.inl b)) = .sink b from hQsink (.inl b) b rfl] at hst
+          subst hst
+          simp
         | inr st =>
           rcases st with ⟨pass, outer, inner, seen⟩
           have hst := (BranchingProgram.Nodes.hasSinkWalk_iff_stepOf Q.nodes
             (idx (.inr (pass, outer, inner, seen))) l).mp hl
-          have hst' : Q.nodes.stepOf (idx (.inr (pass, outer, inner, seen))) =
-              .branch (coordOf pass outer inner) (fun a => idx (nextOf pass outer inner seen a)) :=
-            hQbranch (.inr (pass, outer, inner, seen)) (coordOf pass outer inner)
-              (nextOf pass outer inner seen) rfl
-          rw [hst'] at hst
+          rw [show Q.nodes.stepOf (idx (.inr (pass, outer, inner, seen))) =
+              .branch (coordOf pass outer inner) (fun a => idx (nextOf pass outer inner seen a))
+            from hQbranch (.inr (pass, outer, inner, seen)) (coordOf pass outer inner)
+              (nextOf pass outer inner seen) rfl] at hst
           rcases hst with ⟨a, l', rfl, hl'⟩
-          have hnxt_r : rankOf (nextOf pass outer inner seen a) < r :=
-            hr ▸ hrank_lt pass outer inner seen a
-          have hih := ih _ hnxt_r _ rfl l' hl' c
+          have hih := ih _ (hr ▸ hrank_lt pass outer inner seen a) _ rfl l' hl' c
           rw [List.map_cons, List.count_cons]
           have hbound_nxt : (l'.map Prod.fst).count c ≤
               (if stepNum pass outer inner + 1 ≤ t0 c then 1 else 0) +
               (if stepNum pass outer inner + 1 ≤ t1 c then 1 else 0) := by
             cases hnv : nextOf pass outer inner seen a with
-            | inl b => rw [hnv] at hih; dsimp only at hih; omega
+            | inl b =>
+              rw [hnv] at hih
+              dsimp only at hih
+              omega
             | inr st' =>
               rcases st' with ⟨p', o', i', s'⟩
               rw [hnv] at hih
@@ -1035,7 +1038,8 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
               have hlt1 := hstep_lt pass outer inner
               have hlt2 := hstep_lt p' o' i'
               have hstep_gt : stepNum pass outer inner < stepNum p' o' i' := by
-                dsimp only [rankOf] at hrlt; omega
+                dsimp only [rankOf] at hrlt
+                omega
               split_ifs at hih ⊢ <;> omega
           by_cases hceq : coordOf pass outer inner = c
           · subst hceq
@@ -1202,11 +1206,12 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
               dsimp only
               refine and_congr_left fun _ => ?_
               rw [hstep_tail]
-              cases hb : b <;> cases hs : seen <;> simp_all
+              cases hb_v : b <;> cases seen <;> rw [hb_v] at hsb <;>
+                first | exact absurd rfl hsb | simp
             · rw [dite_eq_right hi]
-              have hi_eq : inner.val + 1 = n := by omega
               have hdrop_nil : (List.finRange n).drop (inner.val + 1) = [] := by
-                rw [hi_eq]; simp
+                rw [show inner.val + 1 = n by omega]
+                simp
               have htail_iff :
                   (if seen then
                       ((List.finRange n).drop inner.val).countP
@@ -1217,25 +1222,15 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
                           if pass then x (pmCell n j outer) else x (pmCell n outer j)) = 1) ↔
                   (seen || b) = true := by
                 rw [hstep_tail, hdrop_nil, List.countP_nil]
-                cases hb : b <;> cases hs : seen <;> simp_all
-              by_cases hsn : (!(seen || b)) = true
-              · rw [ite_eq_left hsn]
-                have hf : (seen || b) = false := by
-                  cases hor : (seen || b)
-                  · rfl
-                  · rw [hor] at hsn; cases hsn
-                constructor
-                · intro h; cases h
-                · intro h
-                  have h1 := htail_iff.mp h.left
-                  rw [hf] at h1; cases h1
-              · rw [ite_eq_right hsn]
-                have ht : (seen || b) = true := by
-                  cases hor : (seen || b)
-                  · exact absurd (by simp [hor]) hsn
-                  · rfl
-                rw [htail_iff, ht]
-                simp only [true_and]
+                cases hb_v : b <;> cases seen <;> rw [hb_v] at hsb <;>
+                  first | exact absurd rfl hsb | simp
+              cases hor : (seen || b)
+              · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, false_iff]
+                intro h
+                have h1 := htail_iff.mp h.left
+                rw [hor] at h1
+                cases h1
+              · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, htail_iff, hor, true_and]
                 by_cases ho : outer.val + 1 < n
                 · rw [dite_eq_left ho]
                   dsimp only
@@ -1247,15 +1242,12 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
                           else x (pmCell n ⟨outer.val + 1, ho⟩ j)) = 1 ∧
                         ∀ o : Fin n, outer.val + 2 ≤ o.val →
                           ((List.finRange n).countP fun j =>
-                            if pass then x (pmCell n j o) else x (pmCell n o j)) = 1) := by
-                    constructor
-                    · intro h; exact ⟨h ⟨outer.val + 1, ho⟩ le_rfl,
-                        fun o hle => h o (by omega)⟩
-                    · rintro ⟨h1, h2⟩ o hle
-                      by_cases heq : o.val = outer.val + 1
-                      · have : o = ⟨outer.val + 1, ho⟩ := Fin.ext heq
-                        subst this; exact h1
-                      · exact h2 o (by omega)
+                            if pass then x (pmCell n j o) else x (pmCell n o j)) = 1) :=
+                    ⟨fun h => ⟨h ⟨outer.val + 1, ho⟩ le_rfl, fun o hle => h o (by omega)⟩,
+                      fun ⟨h1, h2⟩ o hle => by
+                        by_cases heq : o.val = outer.val + 1
+                        · rwa [show o = ⟨outer.val + 1, ho⟩ from Fin.ext heq]
+                        · exact h2 o (by omega)⟩
                   simpa only [List.drop_zero, Bool.false_eq_true, ↓reduceIte, hsplit] using
                     and_assoc.symm
                 · rw [dite_eq_right ho]
@@ -1266,36 +1258,23 @@ theorem exists_oblivious_readTwo_bp_isPermMatrix (n : ℕ) :
                   cases pass
                   · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, true_implies,
                       List.drop_zero]
-                    constructor
-                    · rintro ⟨h0, h1, _⟩
-                      refine ⟨fun o hle => hrest_empty o hle, fun o _ => ?_⟩
-                      by_cases ho0 : o.val = 0
-                      · have : o = ⟨0, Nat.succ_pos m⟩ := Fin.ext ho0
-                        subst this; exact h0
-                      · exact h1 o (by omega)
-                    · rintro ⟨_, hc⟩
-                      exact ⟨hc ⟨0, Nat.succ_pos m⟩ (Nat.zero_le _),
-                        fun o _ => hc o (Nat.zero_le _), fun hc' => by cases hc'⟩
+                    refine ⟨fun ⟨h0, h1, _⟩ => ⟨fun o hle => hrest_empty o hle, fun o _ => ?_⟩,
+                      fun ⟨_, hc⟩ => ⟨hc ⟨0, Nat.succ_pos m⟩ (Nat.zero_le _),
+                        fun o _ => hc o (Nat.zero_le _), fun hc' => by cases hc'⟩⟩
+                    by_cases ho0 : o.val = 0
+                    · rwa [show o = ⟨0, Nat.succ_pos m⟩ from Fin.ext ho0]
+                    · exact h1 o (by omega)
                   · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, true_iff]
                     exact ⟨fun o hle => hrest_empty o hle, fun hc => by cases hc⟩
     refine ⟨Q, hread2, hsem2, htime, hobl, hcard.le, fun x => ?_⟩
-    rw [Bool.eq_iff_iff]
-    have h0 := heval x (rankOf G.start) G.start rfl
-    have hstart_ev : Q.eval x = Q.nodes.eval x (idx G.start) := by
-      rw [BranchingProgram.eval, hQstart]
-    rw [hstart_ev, h0]
-    simp only [G, Bool.false_eq_true, ↓reduceIte, List.drop_zero, true_implies]
-    simp only [isPermMatrix, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, true_implies,
-      beq_iff_eq]
-    constructor
-    · rintro ⟨hr0, hr1, hc⟩
-      refine ⟨fun i => ?_, fun j => hc j (Nat.zero_le _)⟩
-      by_cases hi0 : i.val = 0
-      · have : i = ⟨0, Nat.succ_pos m⟩ := Fin.ext hi0
-        subst this; exact hr0
-      · exact hr1 i (by omega)
-    · rintro ⟨hr, hc⟩
-      exact ⟨hr ⟨0, Nat.succ_pos m⟩, fun o _ => hr o, fun o _ => hc o⟩
+    rw [Bool.eq_iff_iff, BranchingProgram.eval, hQstart, heval x (rankOf G.start) G.start rfl]
+    simp only [G, Bool.false_eq_true, ↓reduceIte, List.drop_zero, true_implies, isPermMatrix,
+      Bool.and_eq_true, List.all_eq_true, List.mem_finRange, beq_iff_eq]
+    refine ⟨fun ⟨hr0, hr1, hc⟩ => ⟨fun i => ?_, fun j => hc j (Nat.zero_le _)⟩,
+      fun ⟨hr, hc⟩ => ⟨hr ⟨0, Nat.succ_pos m⟩, fun o _ => hr o, fun o _ => hc o⟩⟩
+    by_cases hi0 : i.val = 0
+    · rwa [show i = ⟨0, Nat.succ_pos m⟩ from Fin.ext hi0]
+    · exact hr1 i (by omega)
 
 private def permMat {n : ℕ} (π : Equiv.Perm (Fin n)) : Fin (n * n) → Bool :=
   fun c =>
@@ -2828,8 +2807,7 @@ private theorem matchingAfterEdge_inv_budget {m : ℕ} (hm : 1 ≤ m)
               rcases h1 with ⟨u', hu', he, _⟩
               intro v hv
               by_contra hve
-              have hve' : matchingHasEdge w x v = true := by
-                cases h' : matchingHasEdge w x v <;> simp_all
+              have hve' : matchingHasEdge w x v = true := Bool.eq_true_of_not_eq_false hve
               have heq := matchingHasEdge_unique_of_degAll w hdeg_u he hve'
               exact lt_asymm hu' (heq ▸ hv)
             · omega
@@ -2838,6 +2816,64 @@ private theorem matchingAfterEdge_inv_budget {m : ℕ} (hm : 1 ≤ m)
             split_ifs <;> omega
       · rw [dite_eq_right hu]
         exact ⟨trivial, by dsimp only [matchingYBudget]; exact Nat.zero_le _⟩
+
+private theorem matchingYBudget_afterEdge_le {m : ℕ}
+    (w : Fin (m * (2 * m - 1)) ⊕ Fin (2 * m) → Bool) (x u : Fin (2 * m))
+    (j : Fin (2 * m - 1)) (acc seen seen' : Bool) (hseen : seen = true → seen' = true) :
+    (if x < u then
+      if ∃ (u' : Fin (2 * m)) (hxu' : x < u'), matchingHasEdge w x u' = true ∧
+          matchingStepPos u j <
+            matchingStepPos u' ⟨x.val, lt_of_lt_of_le hxu' (Nat.le_sub_one_of_lt u'.isLt)⟩
+        then 1 else 0
+     else if x = u then
+      if (!seen' ∧ ∃ v : Fin (2 * m), v < x ∧ j.val + 1 ≤ v.val ∧
+            matchingHasEdge w x v = true) ∨
+          (∀ v : Fin (2 * m), v < x → matchingHasEdge w x v = false) then 1 else 0
+     else 1) ≤ matchingYBudget w x (.edgeStep u j acc seen) := by
+  dsimp only [matchingYBudget]
+  by_cases hxu : x < u
+  · simp only [hxu, ↓reduceIte]
+    split_ifs with h1 h2
+    · exact le_rfl
+    · exfalso
+      apply h2
+      rcases h1 with ⟨u', hu', he, hsp⟩
+      exact ⟨u', hu', he, hsp.le⟩
+    · omega
+    · exact le_rfl
+  · by_cases hxe : x = u
+    · subst hxe
+      simp only [lt_irrefl, ↓reduceIte]
+      split_ifs with h1 h2
+      · exact le_rfl
+      · exfalso
+        apply h2
+        rcases h1 with ⟨hs', v, hv, hjv, hve⟩ | hall
+        · refine Or.inl ⟨?_, v, hv, by omega, hve⟩
+          cases hs : seen
+          · rfl
+          · rw [hseen hs] at hs'
+            cases hs'
+        · exact Or.inr hall
+      · omega
+      · exact le_rfl
+    · simp only [hxu, hxe, ↓reduceIte]
+      exact le_rfl
+
+private theorem matchingY_take_after {m : ℕ}
+    (w : Fin (m * (2 * m - 1)) ⊕ Fin (2 * m) → Bool)
+    (p : {p : Fin (2 * m) × Fin (2 * m) // p.snd < p.fst})
+    (he : matchingHasEdge w p.val.fst p.val.snd = true)
+    (hcnt : ((List.finRange (2 * m - 1)).take p.val.snd.val).countP
+      (fun j' => matchingHasEdge w p.val.fst (matchingOther p.val.fst j')) = 0) :
+    ((List.finRange (2 * m - 1)).take (p.val.snd.val + 1)).countP
+      (fun j' => matchingHasEdge w p.val.fst (matchingOther p.val.fst j')) = 1 := by
+  let j : Fin (2 * m - 1) :=
+    ⟨p.val.snd.val, lt_of_lt_of_le p.property (Nat.le_sub_one_of_lt p.val.fst.isLt)⟩
+  have hoth_j : matchingOther p.val.fst j = p.val.snd := by
+    simp [matchingOther, j, show j.val < p.val.fst.val from p.property]
+  rw [countP_take_succ_finRange (2 * m - 1) _ j.val j.isLt, hoth_j, he]
+  simpa [j] using hcnt
 
 private theorem matchingGraph_y_count {m : ℕ} (hm : 1 ≤ m)
     (Q : BranchingProgram (Fin (m * (2 * m - 1)) ⊕ Fin (2 * m)) Bool)
@@ -2859,8 +2895,7 @@ private theorem matchingGraph_y_count {m : ℕ} (hm : 1 ≤ m)
       simp
     | edgeStep u j acc seen =>
       rw [BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch Q.nodes w
-        (hQbranch (.edgeStep u j acc seen) _ _ rfl)]
-      rw [List.count_cons]
+        (hQbranch (.edgeStep u j acc seen) _ _ rfl), List.count_cons]
       have hbeq : ((Sum.inl (matchingEdgeIdx u (matchingOther u j) (matchingOther_ne u j)) :
           Fin (m * (2 * m - 1)) ⊕ Fin (2 * m)) == Sum.inr x) = false := rfl
       simp only [hbeq, Bool.false_eq_true, ↓reduceIte, add_zero]
@@ -2871,61 +2906,36 @@ private theorem matchingGraph_y_count {m : ℕ} (hm : 1 ≤ m)
         (fun j' => matchingHasEdge w u (matchingOther u j')) j.val j.isLt
       have hprev := hinv.left
       have htake_cur := hinv.right
-      by_cases hb0 : (!b) = true
-      · have hbf : b = false := by cases h' : b <;> simp_all
-        rw [ite_eq_left hb0]
+      cases hb : b
+      · simp only [Bool.not_false, ↓reduceIte]
         have htake' : if seen then
             ((List.finRange (2 * m - 1)).take (j.val + 1)).countP
               (fun j' => matchingHasEdge w u (matchingOther u j')) = 1
           else
             ((List.finRange (2 * m - 1)).take (j.val + 1)).countP
               (fun j' => matchingHasEdge w u (matchingOther u j')) = 0 := by
-          rw [htake_succ, hb_edge, hbf]; simpa using htake_cur
+          rw [htake_succ, hb_edge, hb]
+          simpa using htake_cur
         obtain ⟨hinv', hbud'⟩ := matchingAfterEdge_inv_budget hm w x u j acc seen hprev htake'
         have hih := ih _ (hr ▸ matchingRank_afterEdge_lt hm u j acc seen (by decide)) _ rfl hinv'
-        refine (hih.trans hbud').trans ?_
-        dsimp only [matchingYBudget]
-        by_cases hxu : x < u
-        · simp only [hxu, ↓reduceIte]
-          split_ifs with h1 h2
-          · exact le_rfl
-          · exfalso; apply h2
-            rcases h1 with ⟨u', hu', he, hsp⟩; exact ⟨u', hu', he, hsp.le⟩
-          · omega
-          · exact le_rfl
-        · by_cases hxe : x = u
-          · subst hxe
-            simp only [lt_irrefl, ↓reduceIte]
-            split_ifs with h1 h2
-            · exact le_rfl
-            · exfalso; apply h2
-              rcases h1 with ⟨hs, v, hv, hjv, hve⟩ | hall
-              · exact Or.inl ⟨hs, v, hv, by omega, hve⟩
-              · exact Or.inr hall
-            · omega
-            · exact le_rfl
-          · simp only [hxu, hxe, ↓reduceIte]; exact le_rfl
-      · have hbt : b = true := by cases h' : b <;> simp_all
-        rw [ite_eq_right hb0]
-        by_cases hseen : seen = true
-        · rw [ite_eq_left hseen,
-            BranchingProgram.Nodes.queryTrace_eq_of_stepOf_sink Q.nodes w
-              (hQsink (.sink false) false rfl)]
-          simp
-        · rw [ite_eq_right hseen]
-          have hsf : seen = false := by cases h' : seen <;> simp_all
-          rw [hsf] at htake_cur
+        exact (hih.trans hbud').trans (matchingYBudget_afterEdge_le w x u j acc seen seen id)
+      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        cases hseen : seen
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          rw [hseen] at htake_cur
           simp only [Bool.false_eq_true, ↓reduceIte] at htake_cur
           by_cases hlt : matchingOther u j < u
           · rw [dite_eq_left hlt]
             have hjeq : (matchingOther u j).val = j.val := by
               simp [matchingOther, (matchingOther_lt_iff u j).mp hlt]
             have hinv' : matchingInv w (.yFirst ⟨(u, matchingOther u j), hlt⟩ acc) :=
-              ⟨hprev, hb_edge.trans hbt, hjeq ▸ htake_cur⟩
+              ⟨hprev, hb_edge.trans hb, hjeq ▸ htake_cur⟩
             have hr' : matchingRank (.yFirst ⟨(u, matchingOther u j), hlt⟩ acc) < r := by
-              rw [← hr]; dsimp only [matchingRank, matchingStepPos]; rw [hjeq]; omega
-            have hih := ih _ hr' _ rfl hinv'
-            refine hih.trans ?_
+              rw [← hr]
+              dsimp only [matchingRank, matchingStepPos]
+              rw [hjeq]
+              omega
+            refine (ih _ hr' _ rfl hinv').trans ?_
             dsimp only [matchingYBudget]
             by_cases hxu : x < u
             · have hne1 : x ≠ u := ne_of_lt hxu
@@ -2939,27 +2949,30 @@ private theorem matchingGraph_y_count {m : ℕ} (hm : 1 ≤ m)
                     matchingStepPos u j ≤ matchingStepPos u'
                       ⟨(matchingOther u j).val, by
                         have : (matchingOther u j).val < u'.val := hxu'
-                        have := u'.isLt; omega⟩ := by
-                  refine ⟨u, hlt, ?_, ?_⟩
-                  · rw [matchingHasEdge_symm]; exact hb_edge.trans hbt
-                  · dsimp only [matchingStepPos]; omega
+                        have := u'.isLt
+                        omega⟩ :=
+                  ⟨u, hlt, by rw [matchingHasEdge_symm]; exact hb_edge.trans hb,
+                    by dsimp only [matchingStepPos]; omega⟩
                 rw [ite_eq_left hex]
               · simp only [hxv, ↓reduceIte]
                 split_ifs with h1 h2
                 · exact le_rfl
-                · exfalso; apply h2
+                · exfalso
+                  apply h2
                   rcases h1 with ⟨u', hu', he, hsp⟩
                   refine ⟨u', hu', he, ?_⟩
-                  dsimp only [matchingStepPos] at hsp ⊢; rw [hjeq] at hsp; omega
+                  dsimp only [matchingStepPos] at hsp ⊢
+                  rw [hjeq] at hsp
+                  omega
                 · omega
                 · exact le_rfl
             · by_cases hxe : x = u
               · subst hxe
-                simp only [lt_irrefl, hsf, Bool.not_false, true_and, ↓reduceIte]
+                simp only [lt_irrefl, Bool.not_false, true_and, ↓reduceIte]
                 have hex : (∃ v : Fin (2 * m), v < x ∧ j.val ≤ v.val ∧
                     matchingHasEdge w x v = true) ∨
                     (∀ v : Fin (2 * m), v < x → matchingHasEdge w x v = false) :=
-                  Or.inl ⟨matchingOther x j, hlt, hjeq.symm.le, hb_edge.trans hbt⟩
+                  Or.inl ⟨matchingOther x j, hlt, hjeq.symm.le, hb_edge.trans hb⟩
                 rw [ite_eq_left hex]
               · have hugtx : u < x := lt_of_le_of_ne (not_lt.mp hxu) (Ne.symm hxe)
                 have hne2 : x ≠ matchingOther u j := ne_of_gt (lt_trans hlt hugtx)
@@ -2972,46 +2985,21 @@ private theorem matchingGraph_y_count {m : ℕ} (hm : 1 ≤ m)
               else
                 ((List.finRange (2 * m - 1)).take (j.val + 1)).countP
                   (fun j' => matchingHasEdge w u (matchingOther u j')) = 0 := by
-              simp only [↓reduceIte, htake_succ, hb_edge, hbt, htake_cur]
+              simp only [↓reduceIte, htake_succ, hb_edge, hb, htake_cur]
             obtain ⟨hinv', hbud'⟩ := matchingAfterEdge_inv_budget hm w x u j acc true hprev htake'
             have hih := ih _
               (hr ▸ matchingRank_afterEdge_lt hm u j acc true (by decide)) _ rfl hinv'
-            refine (hih.trans hbud').trans ?_
-            dsimp only [matchingYBudget]
-            by_cases hxu : x < u
-            · simp only [hxu, ↓reduceIte]
-              split_ifs with h1 h2
-              · exact le_rfl
-              · exfalso; apply h2
-                rcases h1 with ⟨u', hu', he, hsp⟩; exact ⟨u', hu', he, hsp.le⟩
-              · omega
-              · exact le_rfl
-            · by_cases hxe : x = u
-              · subst hxe
-                simp only [lt_irrefl, Bool.not_true, Bool.false_eq_true, false_and,
-                  false_or, ↓reduceIte]
-                split_ifs with h1 h2
-                · exact le_rfl
-                · exfalso; exact h2 (Or.inr h1)
-                · omega
-                · exact le_rfl
-              · simp only [hxu, hxe, ↓reduceIte]; exact le_rfl
+            exact (hih.trans hbud').trans
+              (matchingYBudget_afterEdge_le w x u j acc false true (fun h => by cases h))
+        · simp only [↓reduceIte]
+          rw [BranchingProgram.Nodes.queryTrace_eq_of_stepOf_sink Q.nodes w
+            (hQsink (.sink false) false rfl)]
+          simp
     | yFirst p acc =>
       rw [BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch Q.nodes w
         (hQbranch (.yFirst p acc) _ _ rfl), List.count_cons]
       have hv0_lt : p.val.snd < p.val.fst := p.property
       let j : Fin (2 * m - 1) := ⟨p.val.snd.val, by have := p.val.fst.isLt; omega⟩
-      have htake_after : (if true then
-          ((List.finRange (2 * m - 1)).take (j.val + 1)).countP
-            (fun j' => matchingHasEdge w p.val.fst (matchingOther p.val.fst j')) = 1
-        else
-          ((List.finRange (2 * m - 1)).take (j.val + 1)).countP
-            (fun j' => matchingHasEdge w p.val.fst (matchingOther p.val.fst j')) = 0) := by
-        have hoth_j : matchingOther p.val.fst j = p.val.snd := by
-          simp [matchingOther, j, show j.val < p.val.fst.val from hv0_lt]
-        simp only [↓reduceIte]
-        rw [countP_take_succ_finRange (2 * m - 1) _ j.val j.isLt, hoth_j, hinv.right.left]
-        simpa [j] using hinv.right.right
       by_cases hyu : w (Sum.inr p.val.fst) = true
       · rw [ite_eq_left hyu]
         have hih := ih _ (by rw [← hr]; dsimp only [matchingRank]; omega) (.ySecond p acc) rfl hinv
@@ -3026,30 +3014,28 @@ private theorem matchingGraph_y_count {m : ℕ} (hm : 1 ≤ m)
           simp only [hbeq, Bool.false_eq_true, ↓reduceIte, add_zero]
           refine hih.trans ?_
           dsimp only [matchingYBudget]
-          simp only [hxu, ↓reduceIte]; exact le_rfl
+          simp only [hxu, ↓reduceIte]
+          exact le_rfl
       · rw [ite_eq_right hyu]
-        obtain ⟨hinv', hbud'⟩ :=
-          matchingAfterEdge_inv_budget hm w x p.val.fst j acc true hinv.left htake_after
+        obtain ⟨hinv', hbud'⟩ := matchingAfterEdge_inv_budget hm w x p.val.fst j acc true
+          hinv.left (by simpa only [↓reduceIte] using
+            matchingY_take_after w p hinv.right.left hinv.right.right)
         have hih := ih _ (hr ▸ matchingRank_afterEdge_lt hm p.val.fst j acc true (by decide)) _ rfl
           hinv'
         by_cases hxu : x = p.val.fst
         · subst hxu
           have hnotall : ¬ (∀ v : Fin (2 * m), v < p.val.fst →
-              matchingHasEdge w p.val.fst v = false) := by
-            intro hall
+              matchingHasEdge w p.val.fst v = false) := fun hall => by
             have := hall p.val.snd hv0_lt
             rw [hinv.right.left] at this
             cases this
           simp only [beq_self_eq_true, ↓reduceIte]
           simp only [lt_irrefl, Bool.not_true, Bool.false_eq_true, false_and, false_or,
             hnotall, ↓reduceIte] at hbud'
-          have hle0 : (BranchingProgram.Nodes.queryTrace w Q.nodes
-              (idx (matchingAfterEdge hm p.val.fst j acc true))).count (Sum.inr p.val.fst) ≤ 0 :=
-            hih.trans hbud'
+          have hle0 := hih.trans hbud'
           dsimp only [matchingYBudget]
           simp only [↓reduceIte]
-          have h1 := Nat.add_le_add_right hle0 1
-          simpa using h1
+          exact Nat.add_le_add_right hle0 1
         · have hbeq : ((Sum.inr p.val.fst : Fin (m * (2 * m - 1)) ⊕ Fin (2 * m)) == Sum.inr x) =
               false := beq_false_of_ne fun h => hxu (Sum.inr.inj h).symm
           simp only [hbeq, Bool.false_eq_true, ↓reduceIte, add_zero]
@@ -3060,54 +3046,46 @@ private theorem matchingGraph_y_count {m : ℕ} (hm : 1 ≤ m)
             split_ifs <;> omega
           · by_cases hlt : x < p.val.fst
             · have hnotgt : ¬ p.val.fst < x := not_lt.mpr hlt.le
-              simp only [hxu, hxv0, hlt, hnotgt, ↓reduceIte]; exact le_rfl
+              simp only [hxu, hxv0, hlt, hnotgt, ↓reduceIte]
+              exact le_rfl
             · have hgt : p.val.fst < x := lt_of_le_of_ne (not_lt.mp hlt) (Ne.symm hxu)
-              simp only [hxu, hxv0, hlt, hgt, ↓reduceIte]; exact le_rfl
+              simp only [hxu, hxv0, hlt, hgt, ↓reduceIte]
+              exact le_rfl
     | ySecond p acc =>
       rw [BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch Q.nodes w
         (hQbranch (.ySecond p acc) _ _ rfl), List.count_cons]
       have hv0_lt : p.val.snd < p.val.fst := p.property
       let j : Fin (2 * m - 1) := ⟨p.val.snd.val, by have := p.val.fst.isLt; omega⟩
-      have htake_after : (if true then
-          ((List.finRange (2 * m - 1)).take (j.val + 1)).countP
-            (fun j' => matchingHasEdge w p.val.fst (matchingOther p.val.fst j')) = 1
-        else
-          ((List.finRange (2 * m - 1)).take (j.val + 1)).countP
-            (fun j' => matchingHasEdge w p.val.fst (matchingOther p.val.fst j')) = 0) := by
-        have hoth_j : matchingOther p.val.fst j = p.val.snd := by
-          simp [matchingOther, j, show j.val < p.val.fst.val from hv0_lt]
-        simp only [↓reduceIte]
-        rw [countP_take_succ_finRange (2 * m - 1) _ j.val j.isLt, hoth_j, hinv.right.left]
-        simpa [j] using hinv.right.right
       obtain ⟨hinv', hbud'⟩ := matchingAfterEdge_inv_budget hm w x p.val.fst j
-        (if w (Sum.inr p.val.snd) then !acc else acc) true hinv.left htake_after
+        (if w (Sum.inr p.val.snd) then !acc else acc) true hinv.left
+        (by simpa only [↓reduceIte] using
+          matchingY_take_after w p hinv.right.left hinv.right.right)
       have hih := ih _
         (hr ▸ matchingRank_afterEdge_lt hm p.val.fst j _ true (by decide)) _ rfl hinv'
       by_cases hxv0 : x = p.val.snd
       · subst hxv0
         have hxu : p.val.snd ≠ p.val.fst := ne_of_lt hv0_lt
         simp only [beq_self_eq_true, ↓reduceIte]
-        have hdeg_x : matchingDegAll w p.val.snd = 1 := hinv.left p.val.snd hv0_lt
         have hno_u' : ¬ ∃ (u' : Fin (2 * m)) (hxu' : p.val.snd < u'),
             matchingHasEdge w p.val.snd u' = true ∧
             matchingStepPos p.val.fst j <
               matchingStepPos u' ⟨p.val.snd.val, by
-                have : p.val.snd.val < u'.val := hxu'; have := u'.isLt; omega⟩ := by
+                have : p.val.snd.val < u'.val := hxu'
+                have := u'.isLt
+                omega⟩ := by
           rintro ⟨u', _, he, hsp⟩
           have he_u : matchingHasEdge w p.val.snd p.val.fst = true := by
-            rw [matchingHasEdge_symm]; exact hinv.right.left
-          have heq : u' = p.val.fst := matchingHasEdge_unique_of_degAll w hdeg_x he he_u
+            rw [matchingHasEdge_symm]
+            exact hinv.right.left
+          have heq : u' = p.val.fst :=
+            matchingHasEdge_unique_of_degAll w (hinv.left p.val.snd hv0_lt) he he_u
           subst heq
           exact lt_irrefl _ hsp
         simp only [hv0_lt, hno_u', ↓reduceIte] at hbud'
-        have hle0 : (BranchingProgram.Nodes.queryTrace w Q.nodes
-            (idx (matchingAfterEdge hm p.val.fst j (if w (Sum.inr p.val.snd) then !acc else acc)
-              true))).count (Sum.inr p.val.snd) ≤ 0 :=
-          hih.trans hbud'
+        have hle0 := hih.trans hbud'
         dsimp only [matchingYBudget]
         simp only [hxu, ↓reduceIte]
-        have h1 := Nat.add_le_add_right hle0 1
-        simpa using h1
+        exact Nat.add_le_add_right hle0 1
       · have hbeq : ((Sum.inr p.val.snd : Fin (m * (2 * m - 1)) ⊕ Fin (2 * m)) == Sum.inr x) =
             false := beq_false_of_ne fun h => hxv0 (Sum.inr.inj h).symm
         simp only [hbeq, Bool.false_eq_true, ↓reduceIte, add_zero]
@@ -3116,15 +3094,20 @@ private theorem matchingGraph_y_count {m : ℕ} (hm : 1 ≤ m)
         by_cases hxu : x = p.val.fst
         · have hnotall : ¬ (∀ v : Fin (2 * m), v < p.val.fst →
               matchingHasEdge w p.val.fst v = false) := fun hall => by
-            have := hall p.val.snd hv0_lt; rw [hinv.right.left] at this; cases this
+            have := hall p.val.snd hv0_lt
+            rw [hinv.right.left] at this
+            cases this
           rw [hxu]
           simp only [lt_irrefl, Bool.not_true, Bool.false_eq_true, false_and, false_or,
-            hnotall, ↓reduceIte]; exact le_rfl
+            hnotall, ↓reduceIte]
+          exact le_rfl
         · by_cases hlt : x < p.val.fst
           · have hnotgt : ¬ p.val.fst < x := not_lt.mpr hlt.le
-            simp only [hxu, hxv0, hlt, hnotgt, ↓reduceIte]; exact le_rfl
+            simp only [hxu, hxv0, hlt, hnotgt, ↓reduceIte]
+            exact le_rfl
           · have hgt : p.val.fst < x := lt_of_le_of_ne (not_lt.mp hlt) (Ne.symm hxu)
-            simp only [hxu, hxv0, hlt, hgt, ↓reduceIte]; exact le_rfl
+            simp only [hxu, hxv0, hlt, hgt, ↓reduceIte]
+            exact le_rfl
 
 private def matchingRowParity {m : ℕ} (w : Fin (m * (2 * m - 1)) ⊕ Fin (2 * m) → Bool)
     (u : Fin (2 * m)) (k : ℕ) : Bool :=
@@ -3219,7 +3202,7 @@ private theorem matchingRowParity_eq_false_of_degFrom_zero {m : ℕ}
         have : jv.val < u.val := hvu
         simp [matchingOther, jv, this]
       rw [hothv] at hall0
-      cases h' : matchingHasEdge w u v <;> simp_all
+      exact Bool.eq_false_iff.mpr hall0
     have hrec : ∀ l : List (Fin (2 * m)), (∀ v ∈ l, k ≤ v.val) →
         l.foldl (fun a v =>
           if h : v < u then
@@ -3336,40 +3319,31 @@ private theorem matchingEvalSpec_afterEdge {m : ℕ} (hm : 1 ≤ m)
       dsimp only [matchingDegFrom]
       rw [List.drop_eq_nil_of_le (by simp; omega), List.countP_nil]
     have hnotlt : ¬ j.val + 1 < u.val := by have := u.isLt; omega
-    by_cases hs : (!seen') = true
-    · rw [ite_eq_left hs]
-      have hsf : seen' = false := by cases h' : seen' <;> simp_all
-      simp [matchingEvalSpec, hsf, hdeg0]
-    · rw [ite_eq_right hs]
-      have hst : seen' = true := by cases h' : seen' <;> simp_all
+    cases seen'
+    · simp [matchingEvalSpec, hdeg0]
+    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       by_cases hu : u.val + 1 < 2 * m
       · rw [dite_eq_left hu]
         have hsplit_u : (∀ u' : Fin (2 * m), u.val + 1 ≤ u'.val → matchingDegAll w u' = 1) ↔
             (matchingDegFrom w ⟨u.val + 1, hu⟩ 0 = 1 ∧
               ∀ u' : Fin (2 * m), u.val + 2 ≤ u'.val → matchingDegAll w u' = 1) := by
           rw [← matchingDegAll_eq_degFrom]
-          constructor
-          · intro h; exact ⟨h ⟨u.val + 1, hu⟩ le_rfl, fun u' h' => h u' (by omega)⟩
-          · rintro ⟨h1, h2⟩ u' h'
-            by_cases heq : u'.val = u.val + 1
-            · have : u' = ⟨u.val + 1, hu⟩ := Fin.ext heq; subst this; exact h1
-            · exact h2 u' (by omega)
-        have hpar : matchingTailParity w (u.val + 1) =
-            xor (matchingRowParity w ⟨u.val + 1, hu⟩ 0)
-              (matchingTailParity w (u.val + 1 + 1)) :=
-          matchingTailParity_step w (u.val + 1) hu
+          refine ⟨fun h => ⟨h ⟨u.val + 1, hu⟩ le_rfl, fun u' h' => h u' (by omega)⟩,
+            fun ⟨h1, h2⟩ u' h' => ?_⟩
+          by_cases heq : u'.val = u.val + 1
+          · rwa [show u' = ⟨u.val + 1, hu⟩ from Fin.ext heq]
+          · exact h2 u' (by omega)
+        have hpar := matchingTailParity_step w (u.val + 1) hu
         dsimp only [matchingEvalSpec]
-        simp only [hst, hdeg0, hnotlt, Bool.false_eq_true, ↓reduceIte, Bool.false_xor,
+        simp only [hdeg0, hnotlt, Bool.false_eq_true, ↓reduceIte, Bool.false_xor,
           Nat.zero_lt_succ, true_and, hsplit_u, hpar, and_assoc]
       · rw [dite_eq_right hu]
-        have hueq : u.val + 1 = 2 * m := by have := u.isLt; omega
         have hrest : ∀ u' : Fin (2 * m), u.val + 1 ≤ u'.val → matchingDegAll w u' = 1 :=
           fun u' h' => by have := u'.isLt; omega
         have htp : matchingTailParity w (u.val + 1) = false := by
           dsimp only [matchingTailParity]
           rw [List.drop_eq_nil_of_le (by simp; omega), List.foldl_nil]
-        simp only [matchingEvalSpec, hst, hdeg0, hnotlt, htp, ↓reduceIte,
-          Bool.xor_false, true_and]
+        simp only [matchingEvalSpec, hdeg0, hnotlt, htp, ↓reduceIte, Bool.xor_false, true_and]
         exact ⟨fun h => ⟨fun u' hu' => hrest u' hu', h⟩, fun h => h.right⟩
 
 private theorem matchingGraph_eval {m : ℕ} (hm : 1 ≤ m)
@@ -3419,92 +3393,75 @@ private theorem matchingGraph_eval {m : ℕ} (hm : 1 ≤ m)
           · simp [hlt', matchingRowParity_eq_false_of_ge w u (by omega : u.val ≤ j.val + 1), b]
         · have hlt' : ¬ j.val + 1 < u.val := by omega
           simp [hlt, hlt']
-      by_cases hb0 : (!b) = true
-      · have hbf : b = false := by cases h' : b <;> simp_all
-        rw [ite_eq_left hb0,
-          ih _ (hr ▸ matchingRank_afterEdge_lt hm u j acc seen (by decide)) _ rfl,
+      cases hb : b
+      · simp only [Bool.not_false, ↓reduceIte]
+        rw [ih _ (hr ▸ matchingRank_afterEdge_lt hm u j acc seen (by decide)) _ rfl,
           matchingEvalSpec_afterEdge]
         dsimp only [matchingEvalSpec]
-        rw [hrow_rel, hbf]
+        rw [hrow_rel, hb]
         simp only [Bool.false_and, ite_self, Bool.false_xor]
         refine and_congr_left fun _ => ?_
         dsimp only [matchingDegFrom]
-        rw [hdeg_step, hbf]
+        rw [hdeg_step, hb]
         cases seen <;> simp
-      · have hbt : b = true := by cases h' : b <;> simp_all
-        rw [ite_eq_right hb0]
-        by_cases hseen : seen = true
-        · rw [ite_eq_left hseen,
-            BranchingProgram.Nodes.eval_eq_of_stepOf_sink Q.nodes w
-              (hQsink (.sink false) false rfl)]
-          dsimp only [matchingEvalSpec]
-          rw [hseen, hbt] at hdeg_step
-          constructor
-          · intro h; cases h
-          · intro h; rw [hseen] at h; exact False.elim (hdeg_step.mp h.left)
-        · have hsf : seen = false := by cases h' : seen <;> simp_all
-          rw [ite_eq_right hseen]
+      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        cases hseen : seen
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          have hdeg_iff : matchingDegFrom w u (j.val + 1) = 0 ↔
+              matchingDegFrom w u j.val = 1 := by
+            dsimp only [matchingDegFrom]
+            rw [hseen, hb] at hdeg_step
+            exact hdeg_step.symm
           by_cases hlt : matchingOther u j < u
           · rw [dite_eq_left hlt]
             have hlt' : j.val < u.val := (matchingOther_lt_iff u j).mp hlt
             have hjeq : (matchingOther u j).val = j.val := by simp [matchingOther, hlt']
             have hr' : matchingRank (.yFirst ⟨(u, matchingOther u j), hlt⟩ acc) < r := by
-              rw [← hr]; dsimp only [matchingRank, matchingStepPos]; rw [hjeq]; omega
+              rw [← hr]
+              dsimp only [matchingRank, matchingStepPos]
+              rw [hjeq]
+              omega
             rw [ih _ hr' _ rfl]
             dsimp only [matchingEvalSpec]
-            rw [hjeq]
-            have hdeg_iff : matchingDegFrom w u (j.val + 1) = 0 ↔
-                (if seen then matchingDegFrom w u j.val = 0
-                 else matchingDegFrom w u j.val = 1) := by
-              dsimp only [matchingDegFrom]
-              rw [hsf, hbt] at hdeg_step
-              rw [hsf]
-              exact hdeg_step.symm
-            constructor
-            · rintro ⟨h1, h2, h3⟩
-              refine ⟨hdeg_iff.mp h1, h2, ?_⟩
-              have hzero_tail := matchingRowParity_eq_false_of_degFrom_zero w u (j.val + 1) h1
-              rw [hrow_rel, ite_eq_left hlt', hbt, hzero_tail]
+            simp only [hjeq, Bool.false_eq_true, ↓reduceIte]
+            refine ⟨fun ⟨h1, h2, h3⟩ => ⟨hdeg_iff.mp h1, h2, ?_⟩,
+              fun ⟨h1, h2, h3⟩ => ⟨hdeg_iff.mpr h1, h2, ?_⟩⟩
+            · rw [hrow_rel, ite_eq_left hlt', hb,
+                matchingRowParity_eq_false_of_degFrom_zero w u (j.val + 1) h1]
               simpa only [Bool.true_and, Bool.xor_false, Bool.and_comm, Bool.xor_assoc] using h3
-            · rintro ⟨h1, h2, h3⟩
-              have hdeg0 := hdeg_iff.mpr h1
-              refine ⟨hdeg0, h2, ?_⟩
-              have hzero_tail := matchingRowParity_eq_false_of_degFrom_zero w u (j.val + 1) hdeg0
-              rw [hrow_rel, ite_eq_left hlt', hbt, hzero_tail] at h3
+            · rw [hrow_rel, ite_eq_left hlt', hb,
+                matchingRowParity_eq_false_of_degFrom_zero w u (j.val + 1) (hdeg_iff.mpr h1)] at h3
               simpa only [Bool.true_and, Bool.xor_false, Bool.and_comm, Bool.xor_assoc] using h3
           · rw [dite_eq_right hlt]
             have hnotlt : ¬ j.val < u.val := fun h => hlt ((matchingOther_lt_iff u j).mpr h)
             rw [ih _ (hr ▸ matchingRank_afterEdge_lt hm u j acc true (by decide)) _ rfl,
               matchingEvalSpec_afterEdge]
             dsimp only [matchingEvalSpec]
-            have hdeg_iff : (if true then matchingDegFrom w u (j.val + 1) = 0
-                else matchingDegFrom w u (j.val + 1) = 1) ↔
-                (if seen then matchingDegFrom w u j.val = 0
-                 else matchingDegFrom w u j.val = 1) := by
-              dsimp only [matchingDegFrom]
-              rw [hsf, hbt] at hdeg_step
-              rw [hsf]
-              exact hdeg_step.symm
+            simp only [↓reduceIte, Bool.false_eq_true]
             refine and_congr hdeg_iff (and_congr_right fun _ => ?_)
             rw [hrow_rel, ite_eq_right hnotlt, Bool.false_xor]
+        · simp only [↓reduceIte]
+          rw [BranchingProgram.Nodes.eval_eq_of_stepOf_sink Q.nodes w
+            (hQsink (.sink false) false rfl)]
+          dsimp only [matchingEvalSpec]
+          rw [hseen, hb] at hdeg_step
+          exact ⟨fun h => (by cases h), fun h => False.elim (hdeg_step.mp h.left)⟩
     | yFirst p acc =>
       rw [BranchingProgram.Nodes.eval_eq_of_stepOf_branch Q.nodes w
         (hQbranch (.yFirst p acc) _ _ rfl)]
       let j : Fin (2 * m - 1) :=
         ⟨p.val.snd.val, by have := p.property; have := p.val.fst.isLt; omega⟩
-      by_cases hyu : w (Sum.inr p.val.fst) = true
-      · rw [ite_eq_left hyu,
-          ih _ (by rw [← hr]; dsimp only [matchingRank]; omega) (.ySecond p acc) rfl]
-        simp [matchingEvalSpec, hyu]
-      · have hyuf : w (Sum.inr p.val.fst) = false := by
-          cases h' : w (Sum.inr p.val.fst) <;> simp_all
-        rw [ite_eq_right hyu,
-          ih _ (hr ▸ matchingRank_afterEdge_lt hm p.val.fst j acc true (by decide)) _ rfl,
+      cases hyu : w (Sum.inr p.val.fst)
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [ih _ (hr ▸ matchingRank_afterEdge_lt hm p.val.fst j acc true (by decide)) _ rfl,
           matchingEvalSpec_afterEdge]
         dsimp only [matchingEvalSpec]
-        simp only [↓reduceIte, hyuf, Bool.false_and, Bool.xor_false]
+        simp only [↓reduceIte, hyu, Bool.false_and, Bool.xor_false]
         refine and_congr_right fun h1 => and_congr_right fun _ => ?_
         rw [matchingRowParity_eq_false_of_degFrom_zero w p.val.fst (j.val + 1) h1, Bool.false_xor]
+      · simp only [↓reduceIte]
+        rw [ih _ (by rw [← hr]; dsimp only [matchingRank]; omega) (.ySecond p acc) rfl]
+        simp [matchingEvalSpec, hyu]
     | ySecond p acc =>
       rw [BranchingProgram.Nodes.eval_eq_of_stepOf_branch Q.nodes w
         (hQbranch (.ySecond p acc) _ _ rfl)]
@@ -4740,22 +4697,18 @@ private theorem sum_boolChi_boolIP {r : ℕ} (d : Fin r → Bool) :
   · subst hd
     rw [ite_eq_left rfl]
     have h0 : ∀ x : Fin r → Bool, boolIP x (fun _ => false) = false := fun x => by
-      have hrec : ∀ l : List (Fin r), l.foldl (fun a i => if x i && false then !a else a) false =
-          false := fun l => by
-        induction l with
-        | nil => rfl
-        | cons _ t ih =>
-          rw [List.foldl_cons, Bool.and_false]
-          exact ih
-      exact hrec (List.finRange r)
-    calc (∑ x : Fin r → Bool, boolChi (boolIP x (fun _ => false)))
-        = ∑ _x : Fin r → Bool, (1 : ℤ) := Finset.sum_congr rfl fun x _ => by rw [h0 x]; rfl
-      _ = (Fintype.card (Fin r → Bool) : ℤ) := by simp
-      _ = (2 ^ r : ℤ) := by simp
+      dsimp only [boolIP]
+      generalize List.finRange r = l
+      induction l with
+      | nil => rfl
+      | cons _ t ih =>
+        simpa only [List.foldl_cons, Bool.and_false, Bool.false_eq_true, ↓reduceIte] using ih
+    simp [h0, boolChi]
   · rw [ite_eq_right hd]
     have hex : ∃ i₀ : Fin r, d i₀ = true := by
-      by_contra hall; push Not at hall
-      apply hd; funext i; cases h' : d i <;> simp_all
+      by_contra hall
+      push Not at hall
+      exact hd (funext fun i => Bool.eq_false_iff.mpr (hall i))
     obtain ⟨i₀, hi₀⟩ := hex
     let flip (x : Fin r → Bool) : Fin r → Bool := Function.update x i₀ (!x i₀)
     have hflip_invol : Function.Involutive flip := fun x => by
@@ -4817,10 +4770,10 @@ private theorem boolIP_mono_rect_bound {r : ℕ} (P Q : Finset (Fin r → Bool))
       · have h0 : (fun i => xor (y₁ i) (y₁ i)) = fun _ => false := funext fun i => Bool.xor_self _
         rw [h0, sum_boolChi_boolIP, ite_eq_left rfl, ← sq, boolChi_sq, one_mul]
       · intro y₂ _ hne
-        have hne0 : (fun i => xor (y₁ i) (y₂ i)) ≠ fun _ => false := fun h => by
-          apply hne; funext i
-          have hi := congrFun h i
-          cases h1 : y₁ i <;> cases h2 : y₂ i <;> simp_all
+        have hne0 : (fun i => xor (y₁ i) (y₂ i)) ≠ fun _ => false := fun h =>
+          hne (funext fun i => by
+            have hi := congrFun h i
+            revert hi; cases y₁ i <;> cases y₂ i <;> decide)
         rw [sum_boolChi_boolIP, ite_eq_right hne0, mul_zero]
       · intro hnot; exact absurd hy₁ hnot
     rw [Finset.sum_congr rfl hdiag, Finset.sum_const, nsmul_eq_mul]
@@ -6089,7 +6042,7 @@ private theorem hamScanRow_eval_trace {m : ℕ} (hm : 1 ≤ m)
             · left; exact ⟨by simp [found', hb], by simp⟩
             · right
               refine ⟨⟨v.val, Nat.lt_succ_self _⟩, by simp [found', hb], by simp⟩
-          · have hbf : b = false := by cases hb : b <;> simp_all
+          · have hbf : b = false := Bool.eq_false_iff.mpr fun h => htwo (by simp [h])
             rw [hpf, hbf]
             right
             refine ⟨j₀.castSucc, by simp [found', hbf], by simp⟩
@@ -6169,8 +6122,7 @@ private theorem hamScanLast_eval_trace {m : ℕ} (hm : 1 ≤ m)
       · rw [ite_eq_left hb,
           BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w (hBsink (.sink false) false rfl)]
         simp [hdrop_v, hb]
-      · have hbf : w (Sum.inl (pmCell (2 * m) lastF v)) = false := by
-          cases h' : w (Sum.inl (pmCell (2 * m) lastF v)) <;> simp_all
+      · have hbf : w (Sum.inl (pmCell (2 * m) lastF v)) = false := Bool.eq_false_iff.mpr hb
         rw [ite_eq_right hb]
         by_cases hv' : v.val + 1 < 2 * m
         · rw [dite_eq_left hv']
@@ -6211,13 +6163,9 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
       simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin,
         Fintype.card_sigma, Fintype.card_option]
       have hsum : ∑ v : Fin (2 * m), (v.val + 1) = m * (2 * m + 1) := by
-        have h2 := sum_fin_succ (2 * m)
-        have hmul : 2 * m * (2 * m + 1) = 2 * (m * (2 * m + 1)) := by ring
-        omega
-      rw [hsum]
-      have hsub : 2 * m - 1 = 2 * m' + 1 := by omega
-      have hmeq : m = m' + 1 := rfl
-      rw [hsub, hmeq]
+        have := sum_fin_succ (2 * m)
+        nlinarith
+      rw [hsum, show 2 * m - 1 = 2 * m' + 1 by omega, show m = m' + 1 from rfl]
       nlinarith [sq_nonneg m']
     -- Step-by-step evaluation & trace equivalence with `hamPathIP m`.
     let nodeBlock (u : Fin (2 * m)) :
@@ -6269,23 +6217,38 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
           induction l with
           | nil => rfl
           | cons _ t ih' => exact ih'
+        have hnone_end : ∀ {target : HamNode m} {Q : Fin (2 * m) → Bool → Bool → Prop},
+            ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
+              (some (curF, acc, prev)) = none →
+            target = .sink false →
+            B.nodes.eval w (idx target) =
+              (match ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
+                  (some (curF, acc, prev)) with
+               | none => false
+               | some (last, accf, prevf) =>
+                 ((List.finRange (2 * m)).all fun v =>
+                   !w (Sum.inl (pmCell (2 * m) ⟨2 * m - 1, by omega⟩ v))) &&
+                   (if prevf && w (Sum.inr last) then !accf else accf)) ∧
+            (∀ (last : Fin (2 * m)) (accf prevf : Bool),
+              ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
+                (some (curF, acc, prev)) = some (last, accf, prevf) → Q last accf prevf) :=
+          fun fin_eq htarg => by
+            rw [fin_eq, htarg]
+            exact ⟨BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w
+                (hBsink (.sink false) false rfl),
+              fun _ _ _ hfin => by cases hfin⟩
         cases hru : hamRowUnique w ⟨cur.val, by have := cur.isLt; omega⟩ with
         | none =>
-          have hfin_none : ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
-              (some (curF, acc, prev)) = none := by
-            rw [hdrop_st, List.foldl_cons]
-            simp only [hamStepState, curF, hru]
-            exact hfold_none _
-          refine ⟨?_, fun _ _ _ hfin _ => by rw [hfin_none] at hfin; cases hfin⟩
-          rw [hfin_none]; dsimp only
-          exact BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w
-            (hBsink (.sink false) false rfl)
+          refine hnone_end ?_ rfl
+          rw [hdrop_st, List.foldl_cons]
+          simp only [hamStepState, curF, hru]
+          exact hfold_none _
         | some nxt =>
-          have hru_ne : hamRowUnique w curF ≠ none := by dsimp only [curF]; rw [hru]; simp
+          have hru_ne : hamRowUnique w curF ≠ none :=
+            fun h => Option.some_ne_none nxt (hru.symm.trans h)
           by_cases hst' : st.val + 1 < 2 * m - 1
           · by_cases hnxt : nxt.val < 2 * m - 1
-            · have hnxt_ne : (nxt.val == 2 * m - 1) = false :=
-                beq_false_of_ne (by omega)
+            · have hnxt_ne : (nxt.val == 2 * m - 1) = false := beq_false_of_ne (by omega)
               have hfin_eq : ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
                   (some (curF, acc, prev)) =
                   ((List.range (2 * m - 1)).drop (st.val + 1)).foldl (hamStepState w)
@@ -6317,21 +6280,14 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
                   rw [htr1, htr']
                   simp [nodeBlock, curF]
             · have hnxt_eq : nxt.val = 2 * m - 1 := by have := nxt.isLt; omega
-              have hfin_none : ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
-                  (some (curF, acc, prev)) = none := by
-                rw [hdrop_st, List.foldl_cons]
-                simp only [hamStepState, curF, hru, hst', ↓reduceIte, hnxt_eq, beq_self_eq_true]
-                exact hfold_none _
-              exact ⟨by
-                  rw [hfin_none]; simp only [hst', hnxt, ↓reduceDIte]
-                  exact BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w
-                    (hBsink (.sink false) false rfl),
-                fun _ _ _ hfin _ => by rw [hfin_none] at hfin; cases hfin⟩
+              refine hnone_end ?_ (by simp only [hst', hnxt, ↓reduceDIte])
+              rw [hdrop_st, List.foldl_cons]
+              simp only [hamStepState, curF, hru, hst', ↓reduceIte, hnxt_eq, beq_self_eq_true]
+              exact hfold_none _
           · have hdrop_nil : (List.range (2 * m - 1)).drop (st.val + 1) = [] :=
               List.drop_eq_nil_of_le (by simp only [List.length_range]; have := st.isLt; omega)
             by_cases hlast_eq : (nxt.val == 2 * m - 1) = true
-            · have hnxt_val : nxt.val = 2 * m - 1 := beq_iff_eq.mp hlast_eq
-              have hnxt_eq : nxt = ⟨2 * m - 1, by omega⟩ := Fin.ext hnxt_val
+            · have hnxt_eq : nxt = ⟨2 * m - 1, by omega⟩ := Fin.ext (beq_iff_eq.mp hlast_eq)
               have hfin_some : ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
                   (some (curF, acc, prev)) = some (nxt, acc', prev') := by
                 rw [hdrop_st, hdrop_nil, List.foldl_cons, List.foldl_nil]
@@ -6340,12 +6296,10 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
               obtain ⟨hsl_ev, hsl_tr⟩ := hamScanLast_eval_trace hm B idx hBsink hBbranch w
                 (if prev' && w (Sum.inr ⟨2 * m - 1, by omega⟩) then !acc' else acc')
               refine ⟨?_, fun last accf prevf hfin hzl => ?_⟩
-              · rw [hfin_some]; dsimp only
+              · rw [hfin_some]
                 simp only [hst', hlast_eq, ↓reduceDIte, ↓reduceIte]
-                have hwnxt : w (Sum.inr nxt) = w (Sum.inr ⟨2 * m - 1, by omega⟩) :=
-                  congrArg (fun x => w (Sum.inr x)) hnxt_eq
                 rw [BranchingProgram.Nodes.eval_eq_of_stepOf_branch B.nodes w
-                  (hBbranch (.readYLast acc' prev') _ _ rfl), hsl_ev, hwnxt]
+                  (hBbranch (.readYLast acc' prev') _ _ rfl), hsl_ev, hnxt_eq]
               · rw [hfin_some] at hfin
                 cases hfin
                 refine ⟨[curF, ⟨2 * m - 1, by omega⟩], by simp [hrem0], rfl, fun i => ?_,
@@ -6354,37 +6308,28 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
                   simp only [hi0, List.getElem_cons_zero, List.getElem_cons_succ, curF, hru,
                     hnxt_eq]
                 · have hi0 : i.val = 0 := by omega
-                  simp only [hi0, List.getElem_cons_zero]; exact cur.isLt
+                  simp only [hi0, List.getElem_cons_zero]
+                  exact cur.isLt
                 · have htr1 := hscan_tr hru_ne
                   simp only [hru, hst', hlast_eq, ↓reduceDIte, ↓reduceIte] at htr1
                   rw [htr1, BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch B.nodes w
                     (hBbranch (.readYLast acc' prev') _ _ rfl), hsl_tr hzl]
                   simp [nodeBlock, curF]
-            · have hfin_none : ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
-                  (some (curF, acc, prev)) = none := by
-                rw [hdrop_st, hdrop_nil, List.foldl_cons, List.foldl_nil]
-                simp [hamStepState, curF, hru, hst', hlast_eq]
-              refine ⟨?_, fun _ _ _ hfin _ => by rw [hfin_none] at hfin; cases hfin⟩
-              rw [hfin_none]; dsimp only
-              simp only [hst', hlast_eq, ↓reduceDIte]
-              exact BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w
-                (hBsink (.sink false) false rfl)
+            · refine hnone_end ?_
+                (by simp only [hst', hlast_eq, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte])
+              rw [hdrop_st, hdrop_nil, List.foldl_cons, List.foldl_nil]
+              simp [hamStepState, curF, hru, hst', hlast_eq]
     have hB_eval : ∀ w, B.eval w = hamPathIP m w := fun w => by
-      have hm0 : m ≠ 0 := by omega
       obtain ⟨hev, _⟩ := hloop w (2 * m - 1) ⟨0, by omega⟩ (by simp) ⟨0, by omega⟩ false false
-      have hstart_ev : B.eval w = B.nodes.eval w (idx (hamGraph hm).start) := by
-        rw [BranchingProgram.eval, hBstart]
-      rw [hstart_ev]
+      rw [BranchingProgram.eval, hBstart]
       dsimp only [hamGraph]
-      rw [hev, hamPathIP_eq_stepState hm0]
+      rw [hev, hamPathIP_eq_stepState (by omega : m ≠ 0)]
       simp only [List.drop_zero]
     have hB_acc_nodup : ∀ w, B.eval w = true →
         ∀ coord, @List.count _ instBEqOfDecidableEq coord (B.queryTrace w) ≤ 1 := by
       intro w hacc
       obtain ⟨hev, htr⟩ := hloop w (2 * m - 1) ⟨0, by omega⟩ (by simp) ⟨0, by omega⟩ false false
-      have hstart_ev : B.eval w = B.nodes.eval w (idx (hamGraph hm).start) := by
-        rw [BranchingProgram.eval, hBstart]
-      rw [hstart_ev] at hacc
+      rw [BranchingProgram.eval, hBstart] at hacc
       dsimp only [hamGraph] at hacc
       rw [hev] at hacc
       cases hfin : ((List.range (2 * m - 1)).drop 0).foldl (hamStepState w)
@@ -6407,11 +6352,10 @@ private theorem hamPathIP_upper_bound (m : ℕ) :
             have hblt : b < 2 * m - 1 := by
               by_contra hge
               have hbeq : b = 2 * m - 1 := by omega
-              have hvis_b : vis[b]'hb = vis[2 * m - 1]'(by omega) := by congr 1
-              have hval_b : (vis[b]'hb).val = 2 * m - 1 := by
-                rw [hvis_b, hlast]
+              subst hbeq
               have hval_a := hlt ⟨a, by omega⟩
-              rw [heq, hval_b] at hval_a
+              rw [heq, hlast] at hval_a
+              dsimp only at hval_a
               omega
             have hshift : ∀ (k : ℕ) (hk : b + k ≤ 2 * m - 1),
                 vis[a + k]'(by omega) = vis[b + k]'(by omega) := by
@@ -6557,29 +6501,29 @@ private theorem hamPathIP_of_path_perm {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch 
     if k.val % 2 = 0 then pairA ⟨k.val / 2, by have := k.isLt; omega⟩
     else μ.val (pairA ⟨k.val / 2, by have := k.isLt; omega⟩)
   have hseq_inj : Function.Injective seq := by
+    have hcross : ∀ a b : Fin m, pairA a ≠ μ.val (pairA b) := fun a b h => by
+      have hA := (mem_filter.mp (hpairA_mem a)).right
+      have hB := (mem_filter.mp (hpairA_mem b)).right
+      rw [h, (μ.property _).left] at hA
+      exact lt_irrefl _ (lt_trans hA hB)
     intro k₁ k₂ heq
     dsimp only [seq] at heq
     split_ifs at heq with h1 h2 h2
-    · have ht := congrArg Fin.val (hpairA_inj heq); dsimp only at ht; exact Fin.ext (by omega)
-    · have hA := (mem_filter.mp (hpairA_mem ⟨k₁.val / 2, by have := k₁.isLt; omega⟩)).right
-      have hB := (mem_filter.mp (hpairA_mem ⟨k₂.val / 2, by have := k₂.isLt; omega⟩)).right
-      rw [heq, (μ.property _).left] at hA
-      exact absurd (lt_trans hA hB) (lt_irrefl _)
-    · have hA := (mem_filter.mp (hpairA_mem ⟨k₂.val / 2, by have := k₂.isLt; omega⟩)).right
-      have hB := (mem_filter.mp (hpairA_mem ⟨k₁.val / 2, by have := k₁.isLt; omega⟩)).right
-      rw [← heq, (μ.property _).left] at hA
-      exact absurd (lt_trans hA hB) (lt_irrefl _)
+    · have ht := congrArg Fin.val (hpairA_inj heq)
+      dsimp only at ht
+      exact Fin.ext (by omega)
+    · exact absurd heq (hcross _ _)
+    · exact absurd heq.symm (hcross _ _)
     · have ht := congrArg Fin.val (hpairA_inj (μ.val.injective heq))
-      dsimp only at ht; exact Fin.ext (by omega)
+      dsimp only at ht
+      exact Fin.ext (by omega)
   let seqEquiv : Fin n ≃ Fin n := Equiv.ofBijective seq (Finite.injective_iff_bijective.mp hseq_inj)
   have hseq0 : seq ⟨0, by omega⟩ = ⟨0, by omega⟩ := by simp [seq, pairA]
   have hseq_last : seq ⟨n - 1, by omega⟩ = ⟨n - 1, by omega⟩ := by
     have hmod : (n - 1) % 2 ≠ 0 := by omega
-    have hdiv : (n - 1) / 2 = m - 1 := by omega
-    simp only [seq, hmod, ↓reduceIte, pairA, hdiv]
     have hne0 : m - 1 ≠ 0 := by omega
-    simp only [hne0, ↓reduceDIte]
-    exact hlast
+    simpa only [seq, hmod, ↓reduceIte, pairA, show (n - 1) / 2 = m - 1 by omega, hne0,
+      ↓reduceDIte] using hlast
   -- Adjacency matrix `xL` of the directed path `seq 0 → seq 1 → ⋯ → seq (n - 1)`.
   let xL : Fin (n * n) → Bool := fun c =>
     let u : Fin n := ⟨c.val / n, (Nat.div_lt_iff_lt_mul (by omega)).mpr c.isLt⟩
@@ -6594,10 +6538,9 @@ private theorem hamPathIP_of_path_perm {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch 
       rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt v.isLt, Nat.add_zero]
     have hmod : (u.val * n + v.val) % n = v.val := by
       rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt v.isLt]
-    have hu : (⟨(u.val * n + v.val) / n, (Nat.div_lt_iff_lt_mul (by omega)).mpr
-        (pmCell n u v).isLt⟩ : Fin n) = u := Fin.ext hdiv
-    have hv : (⟨(u.val * n + v.val) % n, Nat.mod_lt _ (by omega)⟩ : Fin n) = v := Fin.ext hmod
-    rw [hu, hv]
+    rw [show (⟨(u.val * n + v.val) / n, (Nat.div_lt_iff_lt_mul (by omega)).mpr
+          (pmCell n u v).isLt⟩ : Fin n) = u from Fin.ext hdiv,
+      show (⟨(u.val * n + v.val) % n, Nat.mod_lt _ (by omega)⟩ : Fin n) = v from Fin.ext hmod]
   refine ⟨xL, fun y => ?_⟩
   have hru_seq : ∀ (k : Fin n) (hk : k.val + 1 < n),
       hamRowUnique (Sum.elim xL y) (seq k) = some (seq ⟨k.val + 1, hk⟩) := by
@@ -6618,6 +6561,16 @@ private theorem hamPathIP_of_path_perm {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch 
       exact seqEquiv.symm_apply_apply ⟨n - 1, by omega⟩
     have hnot : ¬ (seqEquiv.symm ⟨n - 1, by omega⟩).val + 1 < n := by rw [hsym]; dsimp only; omega
     simp [hnot]
+  have hfr_succ : ∀ {a b : ℕ} (hab : a = b + 1),
+      List.finRange a =
+        (List.finRange b).map (Fin.castLE (by omega)) ++ [⟨b, by omega⟩] := fun {a b} hab => by
+    rw [List.ext_getElem_iff]
+    refine ⟨by simp [hab], fun i hi1 hi2 => ?_⟩
+    by_cases hi : i < b
+    · simp [List.getElem_append_left, hi]
+    · have hieq : i = b := by simp [hab] at hi1; omega
+      subst hieq
+      simp [List.getElem_append_right]
   -- Track the `foldl` across `0, 1, ..., n - 2`.
   have hfold_step : ∀ (t : ℕ) (ht : t ≤ n - 1),
       ((List.range t).foldl (hamStepState (Sum.elim xL y))
@@ -6638,7 +6591,8 @@ private theorem hamPathIP_of_path_perm {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch 
       have hne_last : ∀ (k : Fin n), k.val < n - 1 → (seq k).val ≠ n - 1 := fun k hk heq => by
         have h1 : seq k = seq ⟨n - 1, by omega⟩ := (Fin.ext heq).trans hseq_last.symm
         have h2 := congrArg Fin.val (hseq_inj h1)
-        dsimp only at h2; omega
+        dsimp only at h2
+        omega
       have hstep_branch : ∀ (acc1 prev1 : Bool),
           (if t + 1 < n - 1 then
             if ((seq ⟨t + 1, by omega⟩).val == n - 1) = true then none
@@ -6656,33 +6610,23 @@ private theorem hamPathIP_of_path_perm {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch 
           simp [hlt, hseqe]
       dsimp only [Sum.elim_inr]
       rw [hstep_branch]
-      congr 1; refine Prod.ext rfl (Prod.ext ?_ ?_)
+      congr 1
+      refine Prod.ext rfl (Prod.ext ?_ ?_)
       · by_cases hmod : t % 2 = 0
         · have hne1 : (t % 2 == 1) = false := beq_false_of_ne (by omega)
           have hdiv : (t + 1) / 2 = t / 2 := by omega
           simp only [hne1, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-          have hfr : List.finRange ((t + 1) / 2) =
-              (List.finRange (t / 2)).map (Fin.cast hdiv.symm) := by
-            rw [List.ext_getElem_iff]
-            refine ⟨by simp [hdiv], fun i hi1 hi2 => by simp⟩
-          rw [hfr, List.foldl_map]
+          rw [show List.finRange ((t + 1) / 2) = (List.finRange (t / 2)).map (Fin.cast hdiv.symm)
+              from List.ext_getElem (by simp [hdiv]) fun _ _ _ => by simp, List.foldl_map]
           rfl
         · have heq1 : (t % 2 == 1) = true := beq_iff_eq.mpr (by omega)
           have htne : t ≠ 0 := by omega
-          have hdiv : (t + 1) / 2 = t / 2 + 1 := by omega
           have hdiv2 : (t - 1) / 2 = t / 2 := by omega
           have hseqt : seq ⟨t, by omega⟩ = μ.val (pairA ⟨t / 2, by omega⟩) := by
             simp [seq, hmod]
           simp only [heq1, htne, ↓reduceIte, Bool.true_and, hseqt, hdiv2]
-          have hfr : List.finRange ((t + 1) / 2) =
-              ((List.finRange (t / 2)).map (Fin.castLE (by omega))) ++ [⟨t / 2, by omega⟩] := by
-            rw [List.ext_getElem_iff]
-            refine ⟨by simp [hdiv], fun i hi1 hi2 => ?_⟩
-            by_cases hi : i < t / 2
-            · simp [List.getElem_append_left, hi]
-            · have hieq : i = t / 2 := by simp [hdiv] at hi1; omega
-              subst hieq; simp [List.getElem_append_right]
-          rw [hfr, List.foldl_append, List.foldl_cons, List.foldl_nil, List.foldl_map]
+          rw [hfr_succ (by omega : (t + 1) / 2 = t / 2 + 1), List.foldl_append, List.foldl_cons,
+            List.foldl_nil, List.foldl_map]
           rfl
       · by_cases hmod : t % 2 = 0
         · have hmod_b : (t % 2 == 0) = true := beq_iff_eq.mpr hmod
@@ -6701,16 +6645,16 @@ private theorem hamPathIP_of_path_perm {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch 
     | some (last, acc, prev) =>
       ((List.finRange n).all fun v => !Sum.elim xL y (Sum.inl (pmCell n ⟨n - 1, by omega⟩ v))) &&
         (if prev && y last then !acc else acc)) = permIP μ.val y
-  rw [hfin]; dsimp only
+  rw [hfin]
+  dsimp only
   rw [hzeroLast, Bool.true_and, hseq_last]
-  have hdiv : (n - 1) / 2 = m - 1 := by omega
   have hdiv2 : (n - 1 - 1) / 2 = m - 1 := by omega
   have hne0 : n - 1 ≠ 0 := by omega
-  have hpair_last : pairA ⟨m - 1, by omega⟩ = ⟨n - 2, by omega⟩ := by
-    have hne : m - 1 ≠ 0 := by omega
-    simp [pairA, hne]
   have hlast_eq : (⟨n - 1, by omega⟩ : Fin n) = μ.val (pairA ⟨m - 1, by omega⟩) := by
-    rw [hpair_last]; exact hlast.symm
+    rw [show pairA ⟨m - 1, by omega⟩ = ⟨n - 2, by omega⟩ by
+      have hne : m - 1 ≠ 0 := by omega
+      simp [pairA, hne]]
+    exact hlast.symm
   -- Final XOR equals `⨁_{t : Fin m} (y (pairA t) && y (μ (pairA t))) = permIP μ y`!
   have hstep_m :
       (if (if n - 1 = 0 then false else y (pairA ⟨(n - 1 - 1) / 2, by omega⟩)) &&
@@ -6724,15 +6668,10 @@ private theorem hamPathIP_of_path_perm {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch 
       (List.finRange m).foldl (fun a t => if y (pairA t) && y (μ.val (pairA t)) then !a else a)
         false := by
     simp only [hne0, ↓reduceIte, hdiv2, hlast_eq]
-    have hfr : List.finRange m =
-        ((List.finRange ((n - 1) / 2)).map (Fin.castLE (by omega))) ++ [⟨m - 1, by omega⟩] := by
-      rw [List.ext_getElem_iff]
-      refine ⟨by simp [hdiv]; omega, fun i hi1 hi2 => ?_⟩
-      by_cases hi : i < m - 1
-      · simp [List.getElem_append_left, hdiv, hi]
-      · have hieq : i = m - 1 := by simp at hi1; omega
-        subst hieq; simp [List.getElem_append_right, hdiv]
-    rw [hfr, List.foldl_append, List.foldl_cons, List.foldl_nil, List.foldl_map]
+    rw [hfr_succ (by omega : m = (n - 1) / 2 + 1), List.foldl_append, List.foldl_cons,
+      List.foldl_nil, List.foldl_map]
+    rw [show (⟨m - 1, by omega⟩ : Fin m) = ⟨(n - 1) / 2, by omega⟩ from
+      Fin.ext (by dsimp only; omega)]
     rfl
   rw [hstep_m]
   -- Show `(List.finRange m).foldl ... = permIP μ y` via parity of `countP` over `pairA`.
@@ -6755,14 +6694,13 @@ private theorem hamPathIP_of_path_perm {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch 
   rw [List.countP_eq_length_filter, List.countP_eq_length_filter,
     ← List.toFinset_card_of_nodup ((List.nodup_finRange m).filter _),
     ← List.toFinset_card_of_nodup (hnd1.filter _)]
-  have hpairA_surj : ∀ u ∈ Small, ∃ t : Fin m, pairA t = u := by
-    have hcard_im : (univ.image pairA).card = Small.card := by
-      rw [Finset.card_image_of_injective univ hpairA_inj, Finset.card_univ, Fintype.card_fin,
-        hSmall_card]
-    have hsub : univ.image pairA ⊆ Small := fun u hu => by
-      rcases Finset.mem_image.mp hu with ⟨t, _, rfl⟩; exact hpairA_mem t
-    have heq : univ.image pairA = Small := Finset.eq_of_subset_of_card_le hsub hcard_im.ge
-    intro u hu; rw [← heq] at hu; rcases Finset.mem_image.mp hu with ⟨t, _, rfl⟩; exact ⟨t, rfl⟩
+  have hpairA_surj : ∀ u ∈ Small, ∃ t : Fin m, pairA t = u := fun u hu => by
+    have heq : univ.image pairA = Small := Finset.eq_of_subset_of_card_le
+      (Finset.image_subset_iff.mpr fun t _ => hpairA_mem t)
+      (by rw [Finset.card_image_of_injective univ hpairA_inj, Finset.card_univ, Fintype.card_fin,
+        hSmall_card])
+    obtain ⟨t, _, rfl⟩ := Finset.mem_image.mp (heq ▸ hu)
+    exact ⟨t, rfl⟩
   refine Finset.card_bij (fun t _ => (pairA t, μ.val (pairA t))) (fun t ht => ?_)
     (fun t₁ _ t₂ _ h => hpairA_inj (Prod.mk.inj h).left) (fun p hp => ?_)
   · have hyy := (List.mem_filter.mp (List.mem_toFinset.mp ht)).right
@@ -6916,82 +6854,63 @@ theorem hamPathIP_semanticReadOne_nbp_vs_readK_nbp (m : ℕ) :
       else if h2 : u.val = 2 * m - 2 then ⟨2 * m - 1, by omega⟩
       else if h3 : u.val = 2 * m - 1 then ⟨2 * m - 2, by omega⟩
       else shift (μ' ⟨u.val - 2, by have := u.isLt; omega⟩)
+    have hext_shift : ∀ u : Fin (2 * m'), extFn (shift u) = shift (μ' u) := fun u => by
+      have hlt := u.isLt
+      have hval : (shift u).val = u.val + 2 := rfl
+      have hs0 : (shift u).val ≠ 0 := by omega
+      have hs1 : (shift u).val ≠ 1 := by omega
+      have hs2 : (shift u).val ≠ 2 * m - 2 := by omega
+      have hs3 : (shift u).val ≠ 2 * m - 1 := by omega
+      simp only [extFn, hs0, hs1, hs2, hs3, ↓reduceDIte]
+      have hsub : (⟨(shift u).val - 2, by omega⟩ : Fin (2 * m')) = u :=
+        Fin.ext (Nat.add_sub_cancel u.val 2)
+      rw [hsub]
     have hext_invol : Function.Involutive extFn := fun u => by
+      have hu := u.isLt
+      obtain ⟨hne20, hne21, hne10, hne11, hne12⟩ :
+          2 * m - 2 ≠ 0 ∧ 2 * m - 2 ≠ 1 ∧ 2 * m - 1 ≠ 0 ∧ 2 * m - 1 ≠ 1 ∧
+          2 * m - 1 ≠ 2 * m - 2 := by omega
       by_cases h0 : u.val = 0
-      · have hu : extFn u = ⟨1, by omega⟩ := by dsimp only [extFn]; rw [dite_eq_left h0]
-        rw [hu]; apply Fin.ext; dsimp only [extFn]; simp [h0]
+      · apply Fin.ext
+        simp [extFn, h0]
       · by_cases h1 : u.val = 1
-        · have hu : extFn u = ⟨0, by omega⟩ := by
-            dsimp only [extFn]; rw [dite_eq_right h0, dite_eq_left h1]
-          rw [hu]; apply Fin.ext; dsimp only [extFn]; simp [h1]
+        · apply Fin.ext
+          simp [extFn, h1]
         · by_cases h2 : u.val = 2 * m - 2
-          · have hu : extFn u = ⟨2 * m - 1, by omega⟩ := by
-              dsimp only [extFn]; rw [dite_eq_right h0, dite_eq_right h1, dite_eq_left h2]
-            rw [hu]
-            have hne0 : 2 * m - 1 ≠ 0 := by omega
-            have hne1 : 2 * m - 1 ≠ 1 := by omega
-            have hne2 : 2 * m - 1 ≠ 2 * m - 2 := by omega
-            apply Fin.ext; dsimp only [extFn]; simp [hne0, hne1, hne2, h2]
+          · apply Fin.ext
+            simp [extFn, h2, hne20, hne21, hne10, hne11, hne12]
           · by_cases h3 : u.val = 2 * m - 1
-            · have hu : extFn u = ⟨2 * m - 2, by omega⟩ := by
-                dsimp only [extFn]
-                rw [dite_eq_right h0, dite_eq_right h1, dite_eq_right h2, dite_eq_left h3]
-              rw [hu]
-              have hne0 : 2 * m - 2 ≠ 0 := by omega
-              have hne1 : 2 * m - 2 ≠ 1 := by omega
-              apply Fin.ext; dsimp only [extFn]; simp [hne0, hne1, h3]
-            · have hu : extFn u = shift (μ' ⟨u.val - 2, by have := u.isLt; omega⟩) := by
-                dsimp only [extFn]
-                rw [dite_eq_right h0, dite_eq_right h1, dite_eq_right h2, dite_eq_right h3]
-              rw [hu]
-              have hlt := (μ' ⟨u.val - 2, by have := u.isLt; omega⟩).isLt
-              have hs0 : (shift (μ' ⟨u.val - 2, by have := u.isLt; omega⟩)).val ≠ 0 := by
-                dsimp only [shift]; omega
-              have hs1 : (shift (μ' ⟨u.val - 2, by have := u.isLt; omega⟩)).val ≠ 1 := by
-                dsimp only [shift]; omega
-              have hs2 : (shift (μ' ⟨u.val - 2, by have := u.isLt; omega⟩)).val ≠ 2 * m - 2 := by
-                dsimp only [shift]; omega
-              have hs3 : (shift (μ' ⟨u.val - 2, by have := u.isLt; omega⟩)).val ≠ 2 * m - 1 := by
-                dsimp only [shift]; omega
-              dsimp only [extFn]
-              rw [dite_eq_right hs0, dite_eq_right hs1, dite_eq_right hs2, dite_eq_right hs3]
-              have hsub : (⟨(shift (μ' ⟨u.val - 2, by have := u.isLt; omega⟩)).val - 2,
-                  by dsimp only [shift]; omega⟩ : Fin (2 * m')) =
-                  μ' ⟨u.val - 2, by have := u.isLt; omega⟩ := Fin.ext (by dsimp only [shift]; omega)
-              rw [hsub, (hμ'_prop _).left]
-              exact Fin.ext (by dsimp only [shift]; omega)
-    have hext_ne : ∀ u, extFn u ≠ u := fun u => by
-      dsimp only [extFn]
-      split_ifs with h0 h1 h2 h3
-      · intro h; have := congrArg Fin.val h; dsimp only at this; omega
-      · intro h; have := congrArg Fin.val h; dsimp only at this; omega
-      · intro h; have := congrArg Fin.val h; dsimp only at this; omega
-      · intro h; have := congrArg Fin.val h; dsimp only at this; omega
-      · intro h
-        have hv := congrArg Fin.val h
-        dsimp only [shift] at hv
-        have heq : μ' ⟨u.val - 2, by have := u.isLt; omega⟩ =
-            ⟨u.val - 2, by have := u.isLt; omega⟩ := Fin.ext (by dsimp only; omega)
-        exact (hμ'_prop _).right heq
+            · apply Fin.ext
+              simp [extFn, h3, hne20, hne21, hne10, hne11, hne12]
+            · have h4 : extFn u = shift (μ' ⟨u.val - 2, by omega⟩) := by
+                simp [extFn, h0, h1, h2, h3]
+              rw [h4, hext_shift, (hμ'_prop _).left]
+              exact Fin.ext (by
+                change u.val - 2 + 2 = u.val
+                omega)
+    have hext_ne : ∀ u, extFn u ≠ u := fun u h => by
+      have hu := u.isLt
+      have hv := congrArg Fin.val h
+      simp only [extFn, apply_dite Fin.val] at hv
+      split_ifs at hv with h0 h1 h2 h3
+      · omega
+      · omega
+      · omega
+      · omega
+      · dsimp only [shift] at hv
+        exact (hμ'_prop ⟨u.val - 2, by omega⟩).right (Fin.ext (by
+          change (μ' ⟨u.val - 2, by omega⟩).val = u.val - 2
+          omega))
     let μP : PerfMatch m := ⟨hext_invol.toPerm extFn, fun u => ⟨hext_invol u, hext_ne u⟩⟩
     have hμ01 : μP.val ⟨0, by omega⟩ = ⟨1, by omega⟩ := by
-      change extFn ⟨0, by omega⟩ = ⟨1, by omega⟩; simp [extFn]
+      change extFn ⟨0, by omega⟩ = ⟨1, by omega⟩
+      simp [extFn]
     have hμlast : μP.val ⟨2 * m - 2, by omega⟩ = ⟨2 * m - 1, by omega⟩ := by
       change extFn ⟨2 * m - 2, by omega⟩ = ⟨2 * m - 1, by omega⟩
       have hne0 : 2 * m - 2 ≠ 0 := by omega
       have hne1 : 2 * m - 2 ≠ 1 := by omega
       simp [extFn, hne0, hne1]
-    have hμ_shift : ∀ u : Fin (2 * m'), μP.val (shift u) = shift (μ' u) := fun u => by
-      change extFn (shift u) = shift (μ' u)
-      have hlt := u.isLt
-      have hs0 : (shift u).val ≠ 0 := by dsimp only [shift]; omega
-      have hs1 : (shift u).val ≠ 1 := by dsimp only [shift]; omega
-      have hs2 : (shift u).val ≠ 2 * m - 2 := by dsimp only [shift]; omega
-      have hs3 : (shift u).val ≠ 2 * m - 1 := by dsimp only [shift]; omega
-      simp only [extFn, hs0, hs1, hs2, hs3, ↓reduceDIte]
-      have hsub : (⟨(shift u).val - 2, by dsimp only [shift]; omega⟩ : Fin (2 * m')) = u :=
-        Fin.ext (by dsimp only [shift]; omega)
-      rw [hsub]
+    have hμ_shift : ∀ u : Fin (2 * m'), μP.val (shift u) = shift (μ' u) := hext_shift
     obtain ⟨xL, hxL_eq⟩ := hamPathIP_of_path_perm hm2 μP hμ01 hμlast
     obtain ⟨cover, hcov_len, hcov_feet, hcov_sub, hcov_all⟩ := hcover xL
     have hcross_full : ∀ idx (hidx' : idx < feet.length),

@@ -207,7 +207,7 @@ theorem setup_exec_succinct {U V w n_max base : ℕ}
         refine ⟨hz0, htab', hseed', fun a ha => hframe a ?_, le_of_eq hsteps⟩
         simp only [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
         exact ha.imp_right ((Nat.add_le_add_left (Nat.le_add_right _ _) base).trans))
-  let lift0 : LatentState (QuotHashSeed U n_max) 240 →
+  let lift0 : SeedCoupled.LatentState (QuotHashSeed U n_max) (Data 240) →
       QuotHashSeed U n_max × Data rSuccinct :=
     fun p => (p.latent, p.data.extend coreReg x₂)
   let ν₀ := ν_core.map lift0

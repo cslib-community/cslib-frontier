@@ -13,6 +13,7 @@ public import Mathlib.Algebra.BigOperators.Group.List.Basic
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.NumberTheory.Chebyshev
 
 /-!
@@ -135,7 +136,7 @@ theorem four_pow_le_mul_prod_primesIoc (L : ℕ) :
   have h1 := Chebyshev.theta_ge (4 * L)
   have h2 := Chebyshev.theta_le_log4_mul_x (x := L) (Nat.cast_nonneg L)
   rw [Chebyshev.theta_eq_log_primorial, Nat.floor_natCast] at h1 h2
-  rw [hP, Nat.cast_mul (primorial L) P, Real.log_mul hprim.ne' hPr.ne'] at h1
+  rw [hP] at h1
   push_cast at h1
   have hsqrt4 : √(4 * (L : ℝ)) = 2 * √(L : ℝ) := by
     rw [Real.sqrt_mul (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
@@ -147,16 +148,10 @@ theorem four_pow_le_mul_prod_primesIoc (L : ℕ) :
     · simp
     · exact mul_le_mul hs (Real.log_le_log (by positivity) (by linarith))
         (Real.log_nonneg (by cast_linarith)) (by positivity)
-  have hlog4 : Real.log 4 = 2 * Real.log 2 := by
-    rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]; norm_num
-  have key : (L : ℝ) * Real.log 4 ≤ (4 * Nat.sqrt L + 5) * Real.log (4 * L + 1) + Real.log P := by
-    rw [hsqrt4] at h1; nlinarith
-  -- exponentiate
+  rw [hsqrt4] at h1
   suffices ((4 ^ L : ℕ) : ℝ) ≤ (((4 * L + 1) ^ (4 * Nat.sqrt L + 5) * P : ℕ) : ℝ) from
     mod_cast this
   push_cast
-  rw [← Real.log_le_log_iff (by positivity) (by positivity), Real.log_pow,
-    Real.log_mul (by positivity) hPr.ne', Real.log_pow]
-  cast_linarith
+  real_log [h1, h2]
 
 end Cslib

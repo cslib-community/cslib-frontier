@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryption
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -254,16 +254,11 @@ world `true` it outputs `true` only at `κ = 0`, where `0^κ = 1^κ = []`. -/
 theorem eval_exec_aeConfAttack_faeLeaky (b : Bool) (κ : ℕ) (z : List Bool) :
     (exec (faeLeakyChallenge (fun κ m => m.length == κ) b).toProtocol (dummyAdversary 2 _ _) ∅
       aeConfAttack κ z).eval = PMF.pure (!b || decide (κ = 0)) := by
-  let F := faeLeakyChallenge (fun κ m => m.length == κ) b
   rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
-  erw [Machine.runFrom_query_bind_of_pure _
-      (F.corruptRouter_handle_inl_run_pure κ ∅ (fun _ _ _ => rfl) _ _ _),
-    Machine.runFrom_query_bind_of_pure _
-      (F.corruptRouter_handle_inr_run_pure κ ∅ (fun _ _ _ => rfl) (fun _ _ => rfl) _ _),
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  cases b <;>
-    simp [F, faeLeakyChallenge, faeChallenge, AEState.challengeInput, AEState.input, routedPure_inr,
-      List.replicate_inj]
+  uc_norm [aeConfAttack, queryParty, queryAdv, corruptRouter, routeNet,
+    IdealFunctionality.toProtocol, faeLeakyChallenge, faeChallenge, AEState.challengeInput,
+    AEState.input, Finset.notMem_empty, ↓reduceIte, StateT.run]
+  cases b <;> simp [List.replicate_inj]
 
 /-- For `1 ≤ κ`, `aeConfAttack` distinguishes the two worlds of
 `faeLeakyChallenge (fun κ m => m.length == κ)` with advantage exactly `1`. -/
@@ -365,10 +360,10 @@ theorem aeForgeGame_eq_pure_false (validMsg : ℕ → List Bool → Bool) (z : L
     (fun hab hbc h => hbc (hab h)) (fun q s r hr hs => ?_) (Z κ z) _ hres
     ⟨rfl, rfl, by simp, by simp, by simp⟩).2.1
   rcases q with ⟨i, x⟩ | q
-  · erw [closeEval_toProtocol_inl, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    exact hr ▸ hs.input validMsg i x
-  · erw [closeEval_toProtocol_inr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    exact hr ▸ hs.backdoor validMsg q
+  · uc_norm [IdealFunctionality.toProtocol, faeForge, StateT.run] at hr
+    exact (PMF.mem_support_pure_iff _ _).mp hr ▸ hs.input validMsg i x
+  · uc_norm [IdealFunctionality.toProtocol, faeForge, StateT.run] at hr
+    exact (PMF.mem_support_pure_iff _ _).mp hr ▸ hs.backdoor validMsg q
 
 /-- **Concrete `0`-error plaintext integrity of `fae`.** `aeForgeGame validMsg false` satisfies
 `Game.SuccWithin` with error `0` for every resource predicate `Within` on environments. -/
@@ -400,16 +395,10 @@ probability `1`. -/
 theorem succProbability_aeForgeAttack_acceptAll (validMsg : ℕ → List Bool → Bool) (κ : ℕ)
     (z : List Bool) :
     Game.succProbability (aeForgeGame validMsg true z aeForgeAttack κ) = 1 := by
-  let F := faeForge validMsg true
   have h : aeForgeGame validMsg true z aeForgeAttack κ = PMF.pure true := by
-    dsimp only [aeForgeGame, aeForgeAttack]
-    erw [Machine.runFrom_query_bind_of_pure _
-        (F.corruptRouter_handle_inr_run_pure κ ∅ (fun _ _ _ => rfl) (fun _ _ => rfl) _ _),
-      Machine.runFrom_query_bind_of_pure _
-        (F.corruptRouter_handle_inl_run_pure κ ∅ (fun _ _ _ => rfl) _ _ _),
-      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp [F, faeForge, AEForgeState.input, AEForgeState.backdoor, AEState.input, AEReady1.resolve,
-      routedPure_inr]
+    uc_norm [aeForgeGame, aeForgeAttack, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, faeForge, AEForgeState.input, AEForgeState.backdoor,
+      AEState.input, AEReady1.resolve, Finset.notMem_empty, ↓reduceIte, StateT.run]
   simp [h, Game.succProbability]
 
 end Cslib.Crypto.Protocols.UC

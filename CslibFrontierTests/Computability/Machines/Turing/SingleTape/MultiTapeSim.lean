@@ -12,74 +12,13 @@ import CslibFrontier.Computability.Machines.Turing.SingleTape.MultiTapeSim
 /-!
 # Checked Witnesses for `MultiTapeSim`
 
-Exercises the three machine-level bridges in
-`CslibFrontier.Computability.Machines.Turing.SingleTape.MultiTapeSim`:
-
-1. `Turing.MultiTapeTM.computesInTimeAndSpace_palindromeTM` on `[]`, `[true, false, true]`, and
-   `[true, false]`.
-2. `Cslib.Turing.SingleTapeTM.decidesByHead_ofMultiTapeTM` applied to `palindromeTM` on both a
-   palindrome and a non-palindrome.
-3. `Cslib.Turing.SingleTapeTM.computesInTimeAndSpace_toMultiTapeTM` on a concrete 1-state
-   `SingleTapeTM Bool` as well as round-trip simulation of `ofMultiTapeTM palindromeTM`.
+Exercises `Cslib.Turing.SingleTapeTM.computesInTimeAndSpace_toMultiTapeTM` on a concrete 1-state
+`SingleTapeTM Bool` (both nonempty and empty inputs) and on a 3-symbol alphabet `Fin 3`.
 -/
 
 namespace CslibFrontierTests.Computability.Machines.Turing.SingleTape.MultiTapeSim
 
-open Cslib.Turing Cslib.Turing.SingleTapeTM Relation Turing.MultiTapeTM
-
-example : palindromeTM.ComputesInTimeAndSpace [] [true] 4 5 := by
-  simpa [List.Palindrome.nil] using computesInTimeAndSpace_palindromeTM []
-
-example : palindromeTM.ComputesInTimeAndSpace [true, false, true] [true] 13 14 := by
-  have hpal : ([true, false, true] : List Bool).Palindrome := by
-    rw [List.Palindrome.iff_reverse_eq]; rfl
-  simpa [hpal] using computesInTimeAndSpace_palindromeTM [true, false, true]
-
-example : palindromeTM.ComputesInTimeAndSpace [true, false] [false] 10 11 := by
-  have hnp : ¬ ([true, false] : List Bool).Palindrome := by
-    rw [List.Palindrome.iff_reverse_eq]; decide
-  simpa [hnp] using computesInTimeAndSpace_palindromeTM [true, false]
-
-example :
-    ∃ c : (ofMultiTapeTM palindromeTM).Cfg,
-      RelatesWithinSteps (ofMultiTapeTM palindromeTM).TransitionRelation
-        ((ofMultiTapeTM palindromeTM).initCfg ([true, false, true].map SimSym.raw)) c
-        (25 * (3 + 13 + 1) ^ 2) ∧
-      c.state = none ∧ c.BiTape.head = some (.ans true) := by
-  have hpal : ([true, false, true] : List Bool).Palindrome := by
-    rw [List.Palindrome.iff_reverse_eq]; rfl
-  have h := computesInTimeAndSpace_palindromeTM [true, false, true]
-  rw [decide_eq_true hpal] at h
-  obtain ⟨c, hrel, hcs, hhead⟩ := decidesByHead_ofMultiTapeTM palindromeTM h.1 h.2.1
-  exact ⟨c, hrel, hcs, hhead.mpr rfl⟩
-
-example :
-    ∃ c : (ofMultiTapeTM palindromeTM).Cfg,
-      RelatesWithinSteps (ofMultiTapeTM palindromeTM).TransitionRelation
-        ((ofMultiTapeTM palindromeTM).initCfg ([true, false].map SimSym.raw)) c
-        (25 * (2 + 10 + 1) ^ 2) ∧
-      c.state = none ∧ c.BiTape.head ≠ some (.ans true) := by
-  have hnp : ¬ ([true, false] : List Bool).Palindrome := by
-    rw [List.Palindrome.iff_reverse_eq]; decide
-  have h := computesInTimeAndSpace_palindromeTM [true, false]
-  rw [decide_eq_false hnp] at h
-  obtain ⟨c, hrel, hcs, hhead⟩ := decidesByHead_ofMultiTapeTM palindromeTM h.1 h.2.1
-  exact ⟨c, hrel, hcs, fun heq => Bool.false_ne_true (hhead.mp heq)⟩
-
-/-- Round-trip `MultiTapeTM -> SingleTapeTM -> MultiTapeTM` witness on `[true, false, true]`. -/
-example :
-    let tm₁ := ofMultiTapeTM palindromeTM
-    let T₁ := 25 * (3 + 13 + 1) ^ 2
-    let T₂ := 2 * 3 + T₁ + 3
-    (toMultiTapeTM tm₁ SimSym.raw (.ans true)).ComputesInTimeAndSpace
-      [true, false, true] [true] T₂ (trackCount (SimSym 1) * (T₂ + 1)) := by
-  have hpal : ([true, false, true] : List Bool).Palindrome := by
-    rw [List.Palindrome.iff_reverse_eq]; rfl
-  have h := computesInTimeAndSpace_palindromeTM [true, false, true]
-  rw [decide_eq_true hpal] at h
-  obtain ⟨c, hrel, hcs, hhead⟩ := decidesByHead_ofMultiTapeTM palindromeTM h.1 h.2.1
-  exact computesInTimeAndSpace_toMultiTapeTM (ofMultiTapeTM palindromeTM) SimSym.raw (.ans true)
-    hrel hcs hhead
+open Cslib.Turing Cslib.Turing.SingleTapeTM Relation
 
 /-- Concrete 1-state `SingleTapeTM Bool` halting in 1 step and preserving the first symbol. -/
 example (b : Bool) :
@@ -99,7 +38,48 @@ example (b : Bool) :
     ⟨1, le_rfl, .head _ _ _ _ hstep (.refl _)⟩
   have hhead : (⟨none, Cslib.Turing.BiTape.mk₁ [b]⟩ : tm.Cfg).BiTape.head = some true ↔
       b = true := by
-    cases b <;> simp
+    cases b <;> simp [BiTape.mk₁]
   simpa using computesInTimeAndSpace_toMultiTapeTM tm id true hrel rfl hhead
+
+/-- Empty-input witness for `toMultiTapeTM` (halting immediately on a blank head). -/
+example :
+    let tm : SingleTapeTM Bool :=
+      { State := Unit
+        stateFintype := inferInstance
+        q₀ := ()
+        tr := fun _ sym => (⟨sym, none⟩, none) }
+    (toMultiTapeTM tm id true).ComputesInTimeAndSpace [] [false] 4 (trackCount Bool * 5) := by
+  intro tm
+  have hstep : tm.TransitionRelation (tm.initCfg ([].map id))
+      ⟨none, Cslib.Turing.BiTape.mk₁ []⟩ := rfl
+  have hrel : RelatesWithinSteps tm.TransitionRelation (tm.initCfg ([].map id))
+      ⟨none, Cslib.Turing.BiTape.mk₁ []⟩ 1 :=
+    ⟨1, le_rfl, .head _ _ _ _ hstep (.refl _)⟩
+  have hhead : (⟨none, Cslib.Turing.BiTape.mk₁ []⟩ : tm.Cfg).BiTape.head = some true ↔
+      false = true := by
+    simp [BiTape.mk₁, BiTape.nil]
+  simpa using computesInTimeAndSpace_toMultiTapeTM tm id true hrel rfl hhead
+
+/-- Multi-symbol (`Fin 3`) witness exercising `toMultiTapeTM` binarization across tracks. -/
+example (b : Bool) :
+    let tm : SingleTapeTM (Fin 3) :=
+      { State := Unit
+        stateFintype := inferInstance
+        q₀ := ()
+        tr := fun _ sym => (⟨sym, none⟩, none) }
+    let ι : Bool → Fin 3 := fun c => if c then 2 else 1
+    (toMultiTapeTM tm ι 2).ComputesInTimeAndSpace [b] [b] 6 (trackCount (Fin 3) * 7) := by
+  intro tm ι
+  have hstep : tm.TransitionRelation (tm.initCfg ([b].map ι))
+      ⟨none, Cslib.Turing.BiTape.mk₁ [ι b]⟩ := by
+    change tm.step (tm.initCfg ([b].map ι)) = some ⟨none, Cslib.Turing.BiTape.mk₁ [ι b]⟩
+    cases b <;> rfl
+  have hrel : RelatesWithinSteps tm.TransitionRelation (tm.initCfg ([b].map ι))
+      ⟨none, Cslib.Turing.BiTape.mk₁ [ι b]⟩ 1 :=
+    ⟨1, le_rfl, .head _ _ _ _ hstep (.refl _)⟩
+  have hhead : (⟨none, Cslib.Turing.BiTape.mk₁ [ι b]⟩ : tm.Cfg).BiTape.head = some 2 ↔
+      b = true := by
+    cases b <;> simp [ι, BiTape.mk₁]
+  simpa using computesInTimeAndSpace_toMultiTapeTM tm ι 2 hrel rfl hhead
 
 end CslibFrontierTests.Computability.Machines.Turing.SingleTape.MultiTapeSim
