@@ -27,9 +27,10 @@ Concrete finite non-vacuity and boundary witnesses exercising:
    `Ber(1 / 3)`, exact TV-optimal coupling diagonal formulas, support-inclusion necessity
    (`klSum < 0` when support inclusion fails), exact 2-bit diagonal tensorization values, strict
    coordinate-order sensitivity (`11 / 36` vs `5 / 18`), and non-uniform Dembo coupling witnesses.
-3. `TalagrandConvexDistance`: exact convex distance evaluations (`0`, `1`, `√2`, and the mixed-dual
-   weight-1 slice `1 / √2`), primal-dual attainment, exponential-moment bounds, and two-event
-   concentration under Dembo (`4 * (1 - θ)`), unconditional (`4`), and uniform Boolean (`2`).
+3. `TalagrandConvexDistance`: exact convex distance evaluations (`0`, `1`, `√2`, the mixed-dual
+   weight-1 slice `1 / √2`, and the `A = ∅` boundary `⊤` with empty enlargements), primal-dual
+   attainment, exponential-moment bounds, and two-event concentration under Dembo (`4 * (1 - θ)`),
+   unconditional (`4`), and uniform Boolean (`2`), including at `A = ∅`.
 -/
 
 set_option linter.privateModule false
@@ -82,9 +83,9 @@ private theorem nonUnif2Factor_floor :
   · simp only [nonUnif2Factor, ite_eq_right hi, PMF.uniformOfFintype_apply]
     norm_num
 
-private theorem toOuterMeasure_pure_apply_toReal {α : Type*} [Finite α]
+private theorem toOuterMeasure_pure_apply {α : Type*} [Finite α]
     (y : α) (s : Set α) [Decidable (y ∈ s)] :
-    ((PMF.pure y).toOuterMeasure s).toReal = if y ∈ s then 1 else 0 := by
+    (PMF.pure y).toOuterMeasure s = if y ∈ s then 1 else 0 := by
   classical
   let _ := Fintype.ofFinite α
   rw [PMF.toOuterMeasure_apply_fintype, Finset.sum_eq_single y]
@@ -434,10 +435,9 @@ example :
         ((pi nonUnif2Factor).toOuterMeasure B).toReal ≤
         Real.exp (-1 / 4) := by
   intro A B
-  have hA_ne : A.Nonempty := ⟨fun _ => false, rfl⟩
   have hd_eq : ∀ x ∈ B, talagrandConvexDist x A = 1 := fun x hx => by
-    have hlb : (1 : ℝ) ≤ talagrandConvexDist x A := by
-      refine le_talagrandConvexDist_of_forall hA_ne (w := fun i => if i = 0 then 1 else 0)
+    have hlb : (1 : ℝ≥0∞) ≤ talagrandConvexDist x A := by
+      refine le_talagrandConvexDist_of_forall (w := fun i => if i = 0 then 1 else 0)
         (fun i => by split_ifs <;> norm_num) (by rw [Fin.sum_univ_two]; norm_num) fun y hy => ?_
       rw [weightedHammingDist, Fin.sum_univ_two]
       have hne : x 0 ≠ y 0 := by
@@ -452,13 +452,16 @@ example :
         subst hu
         rfl
       refine (talagrandConvexDist_sq_le_sum_disagree_sq x (PMF.pure yx) hyxA).trans_eq ?_
-      rw [Fin.sum_univ_two, toOuterMeasure_pure_apply_toReal, toOuterMeasure_pure_apply_toReal]
+      rw [Fin.sum_univ_two, toOuterMeasure_pure_apply, toOuterMeasure_pure_apply]
       have hx0 : x 0 = true := hx
       have h0 : x 0 ≠ yx 0 := by simp [yx, hx0]
       have h1 : ¬x 1 ≠ yx 1 := by simp [yx]
       simp [h0, h1]
-    nlinarith [talagrandConvexDist_nonneg x hA_ne]
-  have hsep : ∀ x ∈ B, (1 : ℝ) ≤ talagrandConvexDist x A := fun x hx => (hd_eq x hx).ge
+    have hub' : talagrandConvexDist x A ≤ 1 :=
+      (one_mul _).symm.trans_le ((mul_le_mul' hlb le_rfl).trans (by rwa [← sq]))
+    exact le_antisymm hub' hlb
+  have hsep : ∀ x ∈ B, ENNReal.ofReal 1 ≤ talagrandConvexDist x A := fun x hx => by
+    rw [ENNReal.ofReal_one, hd_eq x hx]
   have hUnif := mul_toOuterMeasure_uniformBool_le_exp_neg_sq_div_two A B zero_le_one hsep
   have hDembo := mul_toOuterMeasure_le_exp_neg_sq_div_dembo nonUnif2Factor A B zero_le_one
     (θ := 1 / 3) (by norm_num) nonUnif2Factor_floor hsep
@@ -476,20 +479,20 @@ exponential-moment bound, and sharp two-event concentration `Pr[A] · Pr[B] ≤ 
 example :
     let A : Set (Fin 2 → Bool) := {fun _ => false}
     let B : Set (Fin 2 → Bool) := {fun _ => true}
-    talagrandConvexDist (fun _ => true) A = Real.sqrt 2 ∧
+    talagrandConvexDist (fun _ => true) A = ENNReal.ofReal (Real.sqrt 2) ∧
       (∃ ν : PMF (Fin 2 → Bool), ν.support ⊆ A ∧
-        ∑ i : Fin 2, (ν.toOuterMeasure {y | true ≠ y i}).toReal ^ 2 = 2) ∧
+        ∑ i : Fin 2, ν.toOuterMeasure {y | true ≠ y i} ^ 2 = 2) ∧
       (∑ x : Fin 2 → Bool, (pi unif2Factor x).toReal *
-          Real.exp (talagrandConvexDist x A ^ 2 / 2)) ≤
+          Real.exp ((talagrandConvexDist x A).toReal ^ 2 / 2)) ≤
         1 / ((pi unif2Factor).toOuterMeasure A).toReal ∧
       ((pi unif2Factor).toOuterMeasure A).toReal * ((pi unif2Factor).toOuterMeasure B).toReal ≤
         Real.exp (-1) := by
   intro A B
   have hA_ne : A.Nonempty := ⟨fun _ => false, rfl⟩
-  have hd_eq : talagrandConvexDist (fun _ => true) A = Real.sqrt 2 := by
-    have hlb : Real.sqrt 2 ≤ talagrandConvexDist (fun _ => true) A := by
-      refine le_talagrandConvexDist_of_forall hA_ne (w := fun _ => 1 / Real.sqrt 2)
-        (fun _ => by positivity) ?_ fun y hy => ?_
+  have hd_eq : talagrandConvexDist (fun _ => true) A = ENNReal.ofReal (Real.sqrt 2) := by
+    have hlb : ENNReal.ofReal (Real.sqrt 2) ≤ talagrandConvexDist (fun _ => true) A := by
+      refine le_talagrandConvexDist_of_forall (w := fun _ => 1 / Real.sqrt 2)
+        (fun _ => by positivity) ?_ fun y hy => ENNReal.ofReal_le_ofReal ?_
       · rw [Fin.sum_univ_two, div_pow, one_pow, Real.sq_sqrt (by norm_num)]
         norm_num
       · rw [Set.mem_singleton_iff] at hy
@@ -505,13 +508,21 @@ example :
         rw [PMF.support_pure, Set.mem_singleton_iff] at hu
         exact hu
       refine (talagrandConvexDist_sq_le_sum_disagree_sq (fun _ => true) _ hsupp).trans_eq ?_
-      rw [Fin.sum_univ_two, toOuterMeasure_pure_apply_toReal, toOuterMeasure_pure_apply_toReal]
+      rw [Fin.sum_univ_two, toOuterMeasure_pure_apply, toOuterMeasure_pure_apply]
       norm_num
-    have hub' : talagrandConvexDist (fun _ => true) A ≤ Real.sqrt 2 := Real.le_sqrt_of_sq_le hub
+    have hne : talagrandConvexDist (fun _ => true) A ≠ ⊤ :=
+      (talagrandConvexDist_eq_top_iff _ A).not.mpr hA_ne.ne_empty
+    have hub_real : (talagrandConvexDist (fun _ => true) A).toReal ^ 2 ≤ 2 := by
+      have h := ENNReal.toReal_mono (by norm_num) hub
+      rwa [ENNReal.toReal_pow, ENNReal.toReal_ofNat] at h
+    have hub' : talagrandConvexDist (fun _ => true) A ≤ ENNReal.ofReal (Real.sqrt 2) :=
+      (ENNReal.ofReal_toReal hne).symm.trans_le
+        (ENNReal.ofReal_le_ofReal (Real.le_sqrt_of_sq_le hub_real))
     exact le_antisymm hub' hlb
   obtain ⟨ν, hν_supp, hν_eq⟩ :=
     exists_pmf_sum_disagree_sq_eq_talagrandConvexDist_sq (fun _ : Fin 2 => true) hA_ne
-  rw [hd_eq, Real.sq_sqrt (by norm_num)] at hν_eq
+  rw [hd_eq, ← ENNReal.ofReal_pow (Real.sqrt_nonneg 2), Real.sq_sqrt (by norm_num),
+    ENNReal.ofReal_ofNat] at hν_eq
   have hUnif := mul_toOuterMeasure_uniformBool_le_exp_neg_sq_div_two A B (t := Real.sqrt 2)
     (by positivity) fun x hx => by
       rw [Set.mem_singleton_iff] at hx
@@ -529,10 +540,10 @@ example :
 `talagrandConvexDist x A = 1 / √2` (`d_T² = 1 / 2`), attained by the mixed uniform law on `A`. -/
 example :
     let A : Set (Fin 2 → Bool) := {u | u 0 ≠ u 1}
-    talagrandConvexDist (fun _ => true) A = 1 / Real.sqrt 2 ∧
+    talagrandConvexDist (fun _ => true) A = ENNReal.ofReal (1 / Real.sqrt 2) ∧
       (∀ y ∈ A, weightedHammingDist (fun _ => (1 : ℝ)) (fun _ => true) y = 1) ∧
       ∃ ν : PMF (Fin 2 → Bool), ν.support ⊆ A ∧
-        ∑ i : Fin 2, (ν.toOuterMeasure {y | true ≠ y i}).toReal ^ 2 = 1 / 2 := by
+        ∑ i : Fin 2, ν.toOuterMeasure {y | true ≠ y i} ^ 2 = ENNReal.ofReal (1 / 2) := by
   intro A
   let y₀ : Fin 2 → Bool := fun i => if i = 0 then true else false
   let y₁ : Fin 2 → Bool := fun i => if i = 0 then false else true
@@ -545,9 +556,9 @@ example :
     · simp
     · simp
     · exact ((by simp [A, h0, h1] : ¬y ∈ A) hy).elim
-  have hlb : 1 / Real.sqrt 2 ≤ talagrandConvexDist (fun _ => true) A := by
-    refine le_talagrandConvexDist_of_forall hA_ne (w := fun _ => 1 / Real.sqrt 2)
-      (fun _ => by positivity) ?_ fun y hy => ?_
+  have hlb : ENNReal.ofReal (1 / Real.sqrt 2) ≤ talagrandConvexDist (fun _ => true) A := by
+    refine le_talagrandConvexDist_of_forall (w := fun _ => 1 / Real.sqrt 2)
+      (fun _ => by positivity) ?_ fun y hy => ENNReal.ofReal_le_ofReal ?_
     · rw [Fin.sum_univ_two, div_pow, one_pow, Real.sq_sqrt (by norm_num)]
       norm_num
     · rw [weightedHammingDist, Fin.sum_univ_two]
@@ -561,18 +572,65 @@ example :
     intro y hy
     obtain ⟨b, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
     cases b <;> simp [A, y₀, y₁]
-  have hν_dis : ∑ i : Fin 2, (ν.toOuterMeasure {y | true ≠ y i}).toReal ^ 2 = 1 / 2 := by
-    have hdis (i : Fin 2) : (ν.toOuterMeasure {y | true ≠ y i}).toReal = 1 / 2 := by
+  have hν_dis : ∑ i : Fin 2, ν.toOuterMeasure {y | true ≠ y i} ^ 2 = ENNReal.ofReal (1 / 2) := by
+    have hdis (i : Fin 2) : ν.toOuterMeasure {y | true ≠ y i} = (2 : ℝ≥0∞)⁻¹ := by
       rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_fintype, Fintype.sum_bool]
       fin_cases i <;> simp [y₀, y₁, PMF.uniformOfFintype_apply]
     rw [Fin.sum_univ_two, hdis 0, hdis 1]
-    norm_num
-  have hub : talagrandConvexDist (fun _ => true) A ≤ 1 / Real.sqrt 2 := by
+    have hhalf : ENNReal.ofReal (1 / 2) = (2 : ℝ≥0∞)⁻¹ := by
+      rw [one_div, ENNReal.ofReal_inv_of_pos (by norm_num), ENNReal.ofReal_ofNat]
+    rw [hhalf]
+    have h2ne : (2 : ℝ≥0∞) ≠ 0 := by norm_num
+    have h4 : (2 : ℝ≥0∞)⁻¹ ^ 2 + (2 : ℝ≥0∞)⁻¹ ^ 2 = (2 : ℝ≥0∞)⁻¹ := by
+      rw [sq, ← two_mul, ← mul_assoc, ENNReal.mul_inv_cancel h2ne (by norm_num), one_mul]
+    exact h4
+  have hne : talagrandConvexDist (fun _ => true) A ≠ ⊤ :=
+    (talagrandConvexDist_eq_top_iff _ A).not.mpr hA_ne.ne_empty
+  have hub : talagrandConvexDist (fun _ => true) A ≤ ENNReal.ofReal (1 / Real.sqrt 2) := by
     have hsq :=
       (talagrandConvexDist_sq_le_sum_disagree_sq (fun _ => true) ν hν_supp).trans_eq hν_dis
+    have hsq_real : (talagrandConvexDist (fun _ => true) A).toReal ^ 2 ≤ 1 / 2 := by
+      have h := ENNReal.toReal_mono ENNReal.ofReal_ne_top hsq
+      rwa [ENNReal.toReal_pow, ENNReal.toReal_ofReal (by norm_num)] at h
     have hsqrt : Real.sqrt (1 / 2 : ℝ) = 1 / Real.sqrt 2 := by
       rw [Real.sqrt_div zero_le_one, Real.sqrt_one]
-    exact (Real.le_sqrt_of_sq_le hsq).trans_eq hsqrt
+    exact (ENNReal.ofReal_toReal hne).symm.trans_le
+      (ENNReal.ofReal_le_ofReal ((Real.le_sqrt_of_sq_le hsq_real).trans_eq hsqrt))
   exact ⟨le_antisymm hub hlb, hham, ⟨ν, hν_supp, hν_dis⟩⟩
+
+/-- **Empty-set boundary witnesses**: `talagrandConvexDist x ∅ = ⊤` (even on empty index types),
+every finite-radius enlargement `{x | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t}` is `∅`,
+`le_talagrandConvexDist_of_forall` holds at `A = ∅` without a nonemptiness guard, and all three
+two-event concentration inequalities hold cleanly at `A = ∅` with `B = Set.univ` and `t = 2`. -/
+example (t : ℝ) :
+    talagrandConvexDist (fun _ : Fin 2 => true) ∅ = ⊤ ∧
+      talagrandConvexDist (Empty.elim : Empty → Bool) ∅ = ⊤ ∧
+      {x : Fin 2 → Bool | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t} = ∅ ∧
+      ((pi unif2Factor).toOuterMeasure ∅).toReal *
+        ((pi unif2Factor).toOuterMeasure Set.univ).toReal ≤ Real.exp (-2) ∧
+      ((pi nonUnif2Factor).toOuterMeasure ∅).toReal *
+        ((pi nonUnif2Factor).toOuterMeasure Set.univ).toReal ≤ Real.exp (-3 / 2) ∧
+      ((pi nonUnif2Factor).toOuterMeasure ∅).toReal *
+        ((pi nonUnif2Factor).toOuterMeasure Set.univ).toReal ≤ Real.exp (-1) := by
+  have henlarge : {x : Fin 2 → Bool | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t} = ∅ := by
+    ext x
+    simp [ENNReal.ofReal_ne_top]
+  have hsep : ∀ x ∈ (Set.univ : Set (Fin 2 → Bool)),
+      ENNReal.ofReal 2 ≤ talagrandConvexDist x ∅ := fun x _ =>
+    le_talagrandConvexDist_of_forall (w := fun _ => 0) (fun _ => le_rfl) (by simp)
+      fun _ hy => hy.elim
+  have hUnif := mul_toOuterMeasure_uniformBool_le_exp_neg_sq_div_two ∅ Set.univ (t := 2)
+    (by norm_num) hsep
+  have hDembo := mul_toOuterMeasure_le_exp_neg_sq_div_dembo nonUnif2Factor ∅ Set.univ (t := 2)
+    (by norm_num) (θ := 1 / 3) (by norm_num) nonUnif2Factor_floor hsep
+  have hFour := mul_toOuterMeasure_le_exp_neg_sq_div_four nonUnif2Factor ∅ Set.univ (t := 2)
+    (by norm_num) hsep
+  have h1 : -(2 : ℝ) ^ 2 / 2 = -2 := by norm_num
+  have h2 : -(2 : ℝ) ^ 2 / (4 * (1 - 1 / 3)) = -3 / 2 := by norm_num
+  have h3 : -(2 : ℝ) ^ 2 / 4 = -1 := by norm_num
+  rw [h1] at hUnif
+  rw [h2] at hDembo
+  rw [h3] at hFour
+  exact ⟨talagrandConvexDist_empty _, talagrandConvexDist_empty _, henlarge, hUnif, hDembo, hFour⟩
 
 end CslibFrontierTests.Probability.TalagrandConvexDistance
