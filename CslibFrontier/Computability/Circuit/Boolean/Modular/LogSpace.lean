@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract
 public import CslibFrontier.Computability.Circuit.Encoding.LogSpace
+import CslibFrontier.Computability.Circuit.Boolean.Encoding.LogSpace
 import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
@@ -141,37 +142,11 @@ private theorem bInput (hn : ComputableInSpace n enc encNat fun a => (enc a).len
       enc encOp :=
   LinearSpaceCodeOn.formula_input w hn f hf hfeq
 
-private theorem bConst (b : Bool)
-    (hn : ComputableInSpace n enc encNat fun a => (enc a).length) :
-    LinearSpaceCodeOn P (fun a _ => (Formula.const (n := n a) b).toCircuit) enc encOp :=
-  LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two (Op.const b)
-    (fun _ _ => Fin.elim0) hn (fun j => j.elim0)
-
-private theorem bNot {f : (a : α) → P a → Formula signature (n a)}
-    (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp) :
-    LinearSpaceCodeOn P (fun a h => (Formula.not (f a h)).toCircuit) enc encOp :=
-  LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two Op.not
-    (fun a h => ![f a h]) hf.input_inSpace (fun j => by fin_cases j; exact hf)
-
-private theorem bAnd {f g : (a : α) → P a → Formula signature (n a)}
-    (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp)
-    (hg : LinearSpaceCodeOn P (fun a h => (g a h).toCircuit) enc encOp) :
-    LinearSpaceCodeOn P (fun a h => (Formula.and (f a h) (g a h)).toCircuit) enc encOp :=
-  LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two Op.and
-    (fun a h => ![f a h, g a h]) hf.input_inSpace fun j => by fin_cases j <;> assumption
-
-private theorem bOr {f g : (a : α) → P a → Formula signature (n a)}
-    (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp)
-    (hg : LinearSpaceCodeOn P (fun a h => (g a h).toCircuit) enc encOp) :
-    LinearSpaceCodeOn P (fun a h => (Formula.or (f a h) (g a h)).toCircuit) enc encOp :=
-  LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two Op.or
-    (fun a h => ![f a h, g a h]) hf.input_inSpace fun j => by fin_cases j <;> assumption
-
 private theorem bXor {f g : (a : α) → P a → Formula signature (n a)}
     (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp)
     (hg : LinearSpaceCodeOn P (fun a h => (g a h).toCircuit) enc encOp) :
     LinearSpaceCodeOn P (fun a h => (Formula.xor (f a h) (g a h)).toCircuit) enc encOp :=
-  bOr (bAnd hf (bNot hg)) (bAnd (bNot hf) hg)
+  (hf.formula_and hg.formula_not).formula_or (hf.formula_not.formula_and hg)
 
 private theorem bGate2 (op : Op) (har : signature.Arity op = 2)
     (w₀ w₁ : (a : α) → P a → Fin (n a))
@@ -231,8 +206,9 @@ private theorem linearSpaceCode_csa3to2 : LinearSpaceCode csa3to2 encNat encOp :
     refine (LinearSpaceCodeOn.dite (by space : ComputableInSpace
         (fun p : ℕ × ℕ => decide (0 < p.2)) (encProd encNat encNat) encBool
         fun p => (encProd encNat encNat p).length)
-      (bOr (bAnd ha hb) (bOr (bAnd ha hc) (bAnd hb hc)))
-      (bConst (P := fun p : ℕ × ℕ => (True ∧ p.2 < p.1) ∧ decide (0 < p.2) = false)
+      ((ha.formula_and hb).formula_or ((ha.formula_and hc).formula_or (hb.formula_and hc)))
+      (LinearSpaceCodeOn.formula_const
+        (P := fun p : ℕ × ℕ => (True ∧ p.2 < p.1) ∧ decide (0 < p.2) = false)
         false hn2)).of_code_eq fun p _ => by
         simp only [csaCarryFormula, maj3Formula]; by_cases hp : 0 < p.2 <;> simp [hp]
   have hcarry := LinearSpaceCodeOn.pi_of_prefix
@@ -331,10 +307,10 @@ private theorem linearSpaceCode_carryLookahead_step :
   have hgen : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1)
       (fun q h => (CarryLookahead.generateFormula q.1.1 q.1.2 ⟨q.2, h.2⟩).toCircuit)
       (encProd (encProd encNat encNat) encNat) encOp :=
-    bOr
+    LinearSpaceCodeOn.formula_or
       (bInput hn3 (fun q h => Fin.castAdd q.1.1 ⟨q.2, h.2⟩) (fun q => q.2) (by space)
         (fun _ _ => rfl))
-      (bAnd
+      (LinearSpaceCodeOn.formula_and
         (bInput hn3 (fun q h => Fin.natAdd q.1.1 ⟨q.2, h.2⟩) (fun q => q.1.1 + q.2) (by space)
           (fun _ _ => rfl))
         (bInput hn3 (fun q h => Fin.castAdd q.1.1 (CarryLookahead.neighbour q.1.1 q.1.2 ⟨q.2, h.2⟩))
@@ -343,7 +319,7 @@ private theorem linearSpaceCode_carryLookahead_step :
   have hprop : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1)
       (fun q h => (CarryLookahead.propagateFormula q.1.1 q.1.2 ⟨q.2, h.2⟩).toCircuit)
       (encProd (encProd encNat encNat) encNat) encOp :=
-    bAnd
+    LinearSpaceCodeOn.formula_and
       (bInput hn3 (fun q h => Fin.natAdd q.1.1 ⟨q.2, h.2⟩) (fun q => q.1.1 + q.2) (by space)
         (fun _ _ => rfl))
       (bInput hn3 (fun q h => Fin.natAdd q.1.1 (CarryLookahead.neighbour q.1.1 q.1.2 ⟨q.2, h.2⟩))
@@ -560,8 +536,9 @@ private theorem linearSpaceCode_subtract : LinearSpaceCode subtract encNat encOp
         (LinearSpaceCodeOn.wiring (fun w _ => Fin.castAdd w) (by space)
           (of_inO ComputableInDegree.id'.inO_one) (fun p => p.2) (by space) (fun _ _ _ => rfl))
         (LinearSpaceCodeOn.pi_uniform arity_le_two (of_inO ComputableInDegree.id'.inO_one)
-          (bNot (bInput hn2 (fun p h => Fin.natAdd p.1 ⟨p.2, h.2⟩) (fun p => p.1 + p.2)
-            (by space) (fun _ _ => rfl)))
+          (LinearSpaceCodeOn.formula_not
+            (bInput hn2 (fun p h => Fin.natAdd p.1 ⟨p.2, h.2⟩) (fun p => p.1 + p.2)
+              (by space) (fun _ _ => rfl)))
           (fun _ _ _ _ => rfl)))
       (LinearSpaceCodeOn.oneGate (σ := signature) (Op.const true) (fun _ _ => Fin.elim0)
         (by space) Fin.elim0 (fun j => j.elim0) (fun _ _ j => j.elim0))
@@ -731,12 +708,12 @@ theorem linearSpaceCode_dotProduct :
     (LinearSpaceCodeOn.dite (by space : ComputableInSpace
         (fun q : (ℕ × ℕ) × ℕ => decide (q.1.2 ≤ q.2)) (encProd (encProd encNat encNat) encNat)
         encBool fun q => (encProd (encProd encNat encNat) encNat q).length)
-      (bAnd
+      (LinearSpaceCodeOn.formula_and
         (bInput (P := Qt) hn3 (fun q h => Fin.castAdd q.1.1 ⟨q.2 - q.1.2, by have := h.1.2; omega⟩)
           (fun q => q.2 - q.1.2) (by space) (fun _ _ => rfl))
         (bInput (P := Qt) hn3 (fun q h => Fin.natAdd q.1.1 ⟨q.1.2, h.1.1.2⟩)
           (fun q => q.1.1 + q.1.2) (by space) (fun _ _ => rfl)))
-      (bConst (P := fun q : (ℕ × ℕ) × ℕ =>
+      (LinearSpaceCodeOn.formula_const (P := fun q : (ℕ × ℕ) × ℕ =>
           ((True ∧ q.1.2 < q.1.1) ∧ q.2 < q.1.1) ∧ decide (q.1.2 ≤ q.2) = false)
         false hn3)).of_code_eq fun q _ => by
         simp only [partialProductBit]; by_cases hle : q.1.2 ≤ q.2 <;> simp [hle]

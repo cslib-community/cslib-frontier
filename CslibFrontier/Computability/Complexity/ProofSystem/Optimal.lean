@@ -315,9 +315,9 @@ theorem IsOptimal.polyBounded_on_NP_subset {P : ProofSystem enc L} (hP : P.IsOpt
     ∃ p : Polynomial ℕ, ∀ a ∈ X, ∃ π, P π = a ∧ π.length ≤ p.eval (enc a).length := by
   rcases X.eq_empty_or_nonempty with rfl | ⟨a₀, ha₀⟩
   · exact ⟨0, fun _ h => h.elim⟩
-  · obtain ⟨q, V, hV, hVX⟩ := mem_NP.1 hX
-    let Q := ofVerifier D hV hVX ha₀
-    obtain ⟨r, hr⟩ := polynomiallyBounded_ofVerifier D hV hVX ha₀
+  · obtain ⟨W, hbal, hW, hWX⟩ := hX
+    let Q := ofWitnessSet D hW hWX ha₀
+    obtain ⟨r, hr⟩ := polynomiallyBounded_ofWitnessSet D hW hWX ha₀ hbal
     obtain ⟨s, hs⟩ := hP (joinSubset P hXL Q)
     refine ⟨s.comp (r + 1), fun a ha => ?_⟩
     obtain ⟨π, hQπ, hlen⟩ := hr a ha

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LabelCircuit
-public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Projection
+public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Synthesis
 

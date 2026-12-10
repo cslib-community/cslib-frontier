@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Family
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge
 public import Mathlib.Analysis.SpecialFunctions.Exp
-import CslibFrontier.Foundations.Data.ZMod.ValMinAbs
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Bind

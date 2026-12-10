@@ -21,9 +21,6 @@ public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
 public import CslibFrontier.Languages.Probabilistic.UniformNat
--- `import all`: reads private `Unlinkability` definitions (`PauseResult`, `runPause`,
--- `resumeAfterCom`, `preLoopSim`, `challengeLoopSim`) for exact law equalities.
-import all CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.PPT.Cases
@@ -31,7 +28,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.PolyTime.Init
 
 
 /-!
@@ -591,8 +588,21 @@ theorem exists_proof_length_bound (sys : WordProverSystem) :
           pi.length ≤ proofBound n (ck.length + stmtWord.length)) := by
   obtain ⟨cp, dp, hlenP⟩ := sys.prove_ppt.length_le
   obtain ⟨cs, ds, hlenS⟩ := sys.simulate_ppt.length_le
+  have hbase : ComputableInPolyTime (fun p : ℕ × ℕ => 2 * p.1 + 2 * p.2) encNatPair encUnary :=
+    ((ComputableInPolyTime.const 2).unary_mul' (ComputableInPolyTime.fst _ _)).unary_add'
+      ((ComputableInPolyTime.const 2).unary_mul' (ComputableInPolyTime.snd _ _))
+  have hpoly : ComputableInPolyTime
+      (fun ⟨n, L⟩ => max (cp * (2 * n + 2 * L + 5) ^ dp) (cs * (2 * n + 2 * L + 3) ^ ds))
+      encNatPair encUnary :=
+    ComputableInPolyTime.unary_max.comp <|
+      ((ComputableInPolyTime.const cp).unary_mul'
+        ((ComputableInPolyTime.unary_pow dp).comp
+          (hbase.unary_add' (ComputableInPolyTime.const 5)))).prod
+      ((ComputableInPolyTime.const cs).unary_mul'
+        ((ComputableInPolyTime.unary_pow ds).comp
+          (hbase.unary_add' (ComputableInPolyTime.const 3))))
   refine ⟨fun n L => max (cp * (2 * n + 2 * L + 5) ^ dp) (cs * (2 * n + 2 * L + 3) ^ ds),
-    by fun_prop, fun n L₁ L₂ hL => ?_, fun n ck stmtWord witWord pi hpi => ?_,
+    hpoly, fun n L₁ L₂ hL => ?_, fun n ck stmtWord witWord pi hpi => ?_,
     fun n ck stmtWord pi hpi => ?_⟩
   · exact max_le_max
       (Nat.mul_le_mul_left cp (Nat.pow_le_pow_left (by omega) dp))
@@ -806,10 +816,9 @@ theorem computableInPolyTime_spendAdmissible {γ : Type} {encG : γ ↪ List Boo
     (hd : ComputableInPolyTime d encG encNat) :
     ComputableInPolyTime (fun g => spendAdmissible (bound g) (bal g) (ref g) (d g)) encG
       encBool := by
-  have h1 : ComputableInPolyTime (fun g =>
-      decide (d g < bound g) &&
-        (decide (d g ≤ bal g + ref g) && decide (bal g + ref g - d g < bound g))) encG encBool := by
-    fun_prop
+  have hsum := hbal.binary_add' href
+  have h1 := (hd.binary_lt' hb).bool_and'
+    ((hd.binary_le' hsum).bool_and' ((hsum.binary_sub' hd).binary_lt' hb))
   exact h1.of_enc_eq fun g => by
     simp only [spendAdmissible, Bool.decide_and]
 
@@ -848,7 +857,21 @@ private theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪
     (hwit : ComputableInPolyTime witFn encIn encProofWitness) :
     IsOraclePPTOn encIn (encSilentOption encBits)
       (fun a => queryProofWord proofBound (nFn a) (ckFn a) (stmtFn a) (witFn a)) := by
-  realize_ppt [queryProofWord]
+  have hq : ComputableInPolyTime (fun a => encProofQuery ⟨stmtFn a, witFn a⟩) encIn encBits :=
+    (encProofQuery_mk_polyTime hstmt hwit).encoding_comp
+  have hlen : ComputableInPolyTime
+      (fun a =>
+        1 + proofBound (nFn a) ((ckFn a).length + (encProofQuery ⟨stmtFn a, witFn a⟩).length))
+      encIn encUnary :=
+    (ComputableInPolyTime.const 1).unary_add'
+      (hproofBound.comp (hn.prod
+        ((ComputableInPolyTime.length_bits_comp hck).unary_add'
+          (ComputableInPolyTime.length_bits_comp hq))))
+  exact ((IsOraclePPTOn.query_take () hq hlen).map
+    (Decoder.option Decoder.bits).computableInPolyTime).congr fun a _ oracle s => by
+      simp only [queryProofWord, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.map, Function.comp_def,
+        Prod.map, id_eq]
 
 private theorem take_encOption_bits_decode {bound : ℕ} (pi : List Bool)
     (hlen : pi.length + 1 ≤ bound) :
@@ -1211,13 +1234,6 @@ dec_structure encWordPauseResult wordPauseResultDecoder : WordPauseResult where
 
 attribute [fun_prop] encWordPauseResult_msgReal_polyTime encWordPauseResult_msgDummy_polyTime
   encWordPauseResult_cont_polyTime encWordPauseResult_mk_polyTime
-
-/-- Convert a `WordPauseResult` into its typed `PauseResult`. -/
-private def WordPauseResult.toTyped (preRounds challengeSpends : ℕ) (r : WordPauseResult) :
-    PauseResult (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-      preRounds challengeSpends :=
-  ⟨r.msgReal, r.msgDummy, r.cont.toTyped preRounds challengeSpends⟩
-
 
 end PauseTypes
 
