@@ -76,41 +76,49 @@ example : ¬ (∑ j ∈ range 5, ((1 : ℕ).choose j : ℝ)) ≤ (Real.exp 1 / 4
 -- `2 ^ 4 ≤ (∑ j ∈ range (1 + 1), Nat.choose 1 j) ^ 2`.
 example : ¬ 2 ^ 4 ≤ (∑ j ∈ range (1 + 1), Nat.choose 1 j) ^ 2 := by
   intro h
-  have hrpow := mul_rpow_le_of_two_pow_le_sum_choose_sq (m := 4) (q := 1) (e := 1) le_rfl h
+  have hrpow := mul_rpow_le_of_two_pow_le_sum_choose_sq (m := 4) (q := 1) (e := 1) le_rfl le_rfl h
   norm_num at hrpow
   have h4 := (inv_mul_le_iff₀ (Real.exp_pos 1)).mp hrpow
   linarith [Real.exp_one_lt_three]
 
 example (m : ℕ) (h : 2 ^ m ≤ (∑ j ∈ range (1 + 1), Nat.choose 1 j) ^ 2) :
     (m : ℝ) / 2 ≤ Real.logb 2 (Real.exp 1) := by
-  simpa using le_mul_logb_of_two_pow_le_sum_choose_sq (m := m) (q := 1) (e := 1) le_rfl h
+  simpa using le_mul_logb_of_two_pow_le_sum_choose_sq (m := m) (q := 1) (e := 1) le_rfl le_rfl h
 
 example : (3 : ℝ) / 2 ≤ Real.logb 2 (Real.exp 1 * 2) := by
   simpa using le_mul_logb_of_two_pow_le_sum_choose_sq (m := 3) (q := 2) (e := 1)
-    (by decide) (by decide)
+    le_rfl (by decide) (by decide)
 
 example : 1 / Real.exp 1 * (2 : ℝ) ^ (3 / 2 : ℝ) ≤ 2 := by
   simpa using mul_rpow_le_of_two_pow_le_sum_choose_sq (m := 3) (q := 2) (e := 1)
-    (by decide) (by decide)
+    le_rfl (by decide) (by decide)
 
 example : (7 : ℝ) / 2 ≤ 3 * Real.logb 2 (Real.exp 1 * 4 / 3) := by
   simpa using le_mul_logb_of_two_pow_le_sum_choose_sq (m := 7) (q := 4) (e := 3)
-    (by decide) (by decide)
+    (by decide) (by decide) (by decide)
 
 example : 3 / Real.exp 1 * (2 : ℝ) ^ (7 / 6 : ℝ) ≤ 4 := by
   have h := mul_rpow_le_of_two_pow_le_sum_choose_sq (m := 7) (q := 4) (e := 3)
-    (by decide) (by decide)
+    (by decide) (by decide) (by decide)
   norm_num at h ⊢
   exact h
 
+-- Boundary witnesses at minimal positive radius `e = 1` / `k = 1` (no `div_zero` or `logb 0`).
 example :
-    (0 : ℝ) / 2 ≤ (0 : ℝ) * Real.logb 2 (Real.exp 1 * 0 / 0) ∧
-      (0 : ℝ) / Real.exp 1 * (2 : ℝ) ^ ((0 : ℝ) / (2 * 0)) ≤ 0 := by
+    (1 : ℝ) ≤ Real.logb 2 (Real.exp 1) ∧
+      1 / Real.exp 1 * (2 : ℝ) ^ (1 : ℝ) ≤ 1 := by
   refine ⟨?_, ?_⟩
-  · simpa only [Nat.cast_zero] using
-      le_mul_logb_of_two_pow_le_sum_choose_sq (m := 0) (q := 0) (e := 0) le_rfl (by decide)
-  · simpa only [Nat.cast_zero] using
-      mul_rpow_le_of_two_pow_le_sum_choose_sq (m := 0) (q := 0) (e := 0) le_rfl (by decide)
+  · simpa using
+      le_mul_logb_of_two_pow_le_sum_choose_sq (m := 2) (q := 1) (e := 1) le_rfl le_rfl (by decide)
+  · simpa using
+      mul_rpow_le_of_two_pow_le_sum_choose_sq (m := 2) (q := 1) (e := 1) le_rfl le_rfl (by decide)
+
+example :
+    Real.logb 2 ((1 : ℕ).choose 1) ≤ Real.logb 2 (Real.exp 1) ∧
+      Real.logb 2 ((5 : ℕ).choose 1) ≤ Real.logb 2 (Real.exp 1 * 5) := by
+  refine ⟨?_, ?_⟩
+  · simpa using logb_choose_le_mul_logb_exp_mul_div (N := 1) (k := 1) le_rfl le_rfl
+  · simpa using logb_choose_le_mul_logb_exp_mul_div (N := 5) (k := 1) le_rfl (by decide)
 
 example (q : ℕ) : ¬ 2 ^ 1 ≤ (∑ j ∈ range (0 + 1), q.choose j) ^ 2 := by simp
 
@@ -147,9 +155,9 @@ example :
     (1 : ℝ) / 2 ≤ Real.logb 2 (Real.exp 1) ∧
       1 / Real.exp 1 * (2 : ℝ) ^ (1 / 2 : ℝ) ≤ 1 := by
   have hlog := le_inputActivity_mul_logb_of_circuit_dotProduct andCircuit
-    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm ⟨0, rfl⟩ andCircuit_computes
+    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm ⟨0, rfl⟩ (by decide) andCircuit_computes
   have hrpow := inputActivity_mul_rpow_le_card_of_circuit_dotProduct andCircuit
-    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm ⟨0, rfl⟩ andCircuit_computes
+    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm ⟨0, rfl⟩ (by decide) andCircuit_computes
   rw [andCircuit_inputActivity.1, andCircuit_inputActivity.2] at hlog hrpow
   exact ⟨by simpa using hlog, by simpa using hrpow⟩
 
@@ -168,34 +176,28 @@ example :
       (1 : ℝ) / 2 ≤ Real.logb 2 (Real.exp 1) ∧
       1 / Real.exp 1 * (2 : ℝ) ^ (1 / 2 : ℝ) ≤ 1 := by
   have hlog := le_gateActivity_mul_logb_of_circuit_dotProduct andCircuit
-    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm ⟨0, rfl⟩ andCircuit_computes
+    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm ⟨0, rfl⟩ (by decide) andCircuit_computes
   have hrpow := gateActivity_mul_rpow_le_of_circuit_dotProduct andCircuit
-    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm ⟨0, rfl⟩ andCircuit_computes
+    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm ⟨0, rfl⟩ (by decide) andCircuit_computes
   have hsize : andCircuit.size = 1 := rfl
   rw [andCircuit_gateActivity, hsize] at hlog hrpow
   exact ⟨andCircuit_gateActivity, by simpa using hlog, by simpa using hrpow⟩
 
--- Zero coordinates and zero gates really attain the zero-activity boundary.
+-- Direct program-level bounds at the minimal positive dimension `m = 1` (activity `e = 1`).
 example :
-    (0 : ℝ) / 2 ≤ inputActivity (Program.empty : Program signature 0 0) *
-        Real.logb 2 (Real.exp 1 * (inputGates (Program.empty : Program signature 0 0)).card /
-          inputActivity (Program.empty : Program signature 0 0)) ∧
-      (0 : ℝ) / 2 ≤ gateActivity (Program.empty : Program signature 0 0) *
-        Real.logb 2 (Real.exp 1 * 0 / gateActivity (Program.empty : Program signature 0 0)) ∧
-      gateActivity (Program.empty : Program signature 0 0) / Real.exp 1 *
-        (2 : ℝ) ^ ((0 : ℝ) / (2 * gateActivity (Program.empty : Program signature 0 0))) ≤ 0 := by
-  refine ⟨?_, ?_, ?_⟩
-  · simpa using le_inputActivity_mul_logb_of_dotProduct (Program.empty : Program signature 0 0)
-      (finSumFinEquiv : Fin 0 ⊕ Fin 0 ≃ Fin 0).symm (fun _ => false)
-      (fun _ _ => by simp [dotProduct, Bool.zero_eq_false])
-  · simpa only [Fintype.card_fin, Nat.cast_zero] using
-      le_gateActivity_mul_logb_of_dotProduct (Program.empty : Program signature 0 0)
-      (finSumFinEquiv : Fin 0 ⊕ Fin 0 ≃ Fin 0).symm (fun _ => false)
-      (fun _ _ => by simp [dotProduct, Bool.zero_eq_false])
-  · simpa only [Fintype.card_fin, Nat.cast_zero] using
-      gateActivity_mul_rpow_le_of_dotProduct (Program.empty : Program signature 0 0)
-      (finSumFinEquiv : Fin 0 ⊕ Fin 0 ≃ Fin 0).symm (fun _ => false)
-      (fun _ _ => by simp [dotProduct, Bool.zero_eq_false])
+    (1 : ℝ) / 2 ≤ Real.logb 2 (Real.exp 1) ∧
+      1 / Real.exp 1 * (2 : ℝ) ^ (1 / 2 : ℝ) ≤ 1 ∧
+      (1 : ℝ) / 2 ≤
+        gateActivity andCircuit.program *
+          Real.logb 2 (Real.exp 1 * 1 / gateActivity andCircuit.program) := by
+  have hlog_in := le_inputActivity_mul_logb_of_dotProduct andCircuit.program
+    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm (fun z => z 0) (by decide) andProgram_computes
+  have hrpow_in := inputActivity_mul_rpow_le_card_of_dotProduct andCircuit.program
+    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm (fun z => z 0) (by decide) andProgram_computes
+  have hlog_gate := le_gateActivity_mul_logb_of_dotProduct andCircuit.program
+    (finSumFinEquiv : Fin 1 ⊕ Fin 1 ≃ Fin 2).symm (fun z => z 0) (by decide) andProgram_computes
+  rw [andCircuit_inputActivity.1, andCircuit_inputActivity.2] at hlog_in hrpow_in
+  exact ⟨by simpa using hlog_in, by simpa using hrpow_in, by simpa using hlog_gate⟩
 
 -- A single weighted threshold gate cannot compute the inner product of 4-bit strings.
 example (p : Program signature 8 1) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
@@ -206,7 +208,7 @@ example (p : Program signature 8 1) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
   have hle := inputActivity_le_gateActivity p
   have hg_le := gateActivity_le p
   have hg : gateActivity p = 1 := by omega
-  have hrpow := gateActivity_mul_rpow_le_of_dotProduct p split readout h
+  have hrpow := gateActivity_mul_rpow_le_of_dotProduct p split readout (by decide) h
   rw [Fintype.card_fin, hg] at hrpow
   norm_num at hrpow
   have h4 := (inv_mul_le_iff₀ (Real.exp_pos 1)).mp hrpow

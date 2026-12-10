@@ -142,7 +142,7 @@ theorem quarter_mul_logb_le_logb_powersetCard_sub_nbr {α : Type*} [DecidableEq 
   obtain ⟨m_half, hm_eq⟩ := hm_even
   have hm_half_real : ((m / 2 : ℕ) : ℝ) = (m : ℝ) / 2 := by
     rw [hm_eq, Nat.mul_div_cancel_left m_half (by omega)]; push_cast; ring
-  have hlog_fm := logb_choose_le_mul_logb_exp_mul_div hhalf_le_Fm
+  have hlog_fm := logb_choose_le_mul_logb_exp_mul_div (by omega) hhalf_le_Fm
   rw [show Real.exp 1 * ((F * m : ℕ) : ℝ) / ((m / 2 : ℕ) : ℝ) = 2 * Real.exp 1 * (F : ℝ) by
     rw [hm_half_real, Nat.cast_mul]; field_simp, hm_half_real] at hlog_fm
   have hF_pos : (0 : ℝ) < (F : ℝ) := by exact_mod_cast (show 0 < F by omega)
