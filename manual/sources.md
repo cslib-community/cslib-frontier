@@ -27,6 +27,15 @@ Both are stated for Turing machines; Section 2 notes that they hold in any unive
 Section 1 defines `BB_L` for a programming language `L` with bit-string programs (and a variant through Kolmogorov complexity), the closest analogue of the library's code-size version.
 Journal pagination was taken from the bibliographic record.
 
+<a id="aaronson2002collision"></a>
+## aaronson2002collision
+
+Scott Aaronson.
+"Quantum Lower Bound for the Collision Problem."
+*Proceedings of the 34th Annual ACM Symposium on Theory of Computing (STOC 2002)*, 635–642, ACM, 2002 (bibliography key `Aaronson2002Collision`). https://doi.org/10.1145/509907.509999 ; preprint arXiv:quant-ph/0111102v1, https://arxiv.org/pdf/quant-ph/0111102.pdf (15 pp., SHA-256 `64c84bbc2b2b1cb8b1f3400265eafc0b92f72ecb32c04f77f8e5dfc748dd266c`).
+Checked firsthand against arXiv:quant-ph/0111102v1 on 2026-12-10 UTC: §3 Lemma 1 (p. 4, degree-`2 T` multilinear polynomial in oracle indicators), §3 Lemma 2 (p. 5, bivariate orbit-symmetrized polynomial `q(g, N)`), and §4 Theorem 3 (pp. 7–9, `Q₂(Col_n) = Ω(n^{1/5})`); published STOC pagination was not inspected locally.
+Cited by [CollisionLowerBound.lean](../CslibFrontier/Computability/QueryComplexity/Quantum/CollisionLowerBound.lean) for the polynomial method on `Collision` and the `SZK` total-variation promise witness (`collision_tv_dist_oneToOne`, `collision_tv_dist_twoToOne`).
+
 <a id="aaronsonkuperberg2007"></a>
 ## aaronsonkuperberg2007
 
@@ -35,6 +44,14 @@ Scott Aaronson and Greg Kuperberg.
 *Theory of Computing* 3(7), 129–157, 2007. https://doi.org/10.4086/toc.2007.v003a007 ; arXiv:quant-ph/0604056 (bibliography key `AaronsonKuperberg2007`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited in [QMA/RealifiedTrace.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/RealifiedTrace.lean), [QMA/A0PPContainment.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/A0PPContainment.lean), [QMA/Collapse.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/Collapse.lean), [QMA/Separation.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/Separation.lean), and [QMA/AaronsonKuperberg.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/AaronsonKuperberg.lean) for the quantum-oracle `QMA` vs `QCMA` separation and collapse barrier.
+
+<a id="aaronsonshi2004"></a>
+## aaronsonshi2004
+
+Scott Aaronson and Yaoyun Shi.
+"Quantum Lower Bounds for the Collision and the Element Distinctness Problems."
+*Journal of the ACM* 51(4), 595–605, 2004 (bibliography key `AaronsonShi2004`). https://doi.org/10.1145/1008731.1008735 . The merged published JACM PDF is paywalled and was not inspected locally in this pass, so no JACM theorem or page locators are attributed here (the pre-merge solo preprints arXiv:quant-ph/0111102v1 and Yaoyun Shi's arXiv:quant-ph/0112086v1, SHA-256 `fbeb54e968b2d752c81cdeb8090b5df4b8dc92542f2fe113be0d082b2a6c9701`, Theorem 1.1 p. 2, were inspected separately).
+Cited by [CollisionLowerBound.lean](../CslibFrontier/Computability/QueryComplexity/Quantum/CollisionLowerBound.lean) alongside [Kutin](#kutin2005) (which removes the large-range restriction and matches the module's range-`n` `Fin n → Fin n` model).
 
 <a id="aaronsonwigderson2009"></a>
 ## aaronsonwigderson2009
@@ -404,6 +421,15 @@ Noga Alon, Melvyn B. Nathanson, and Imre Z. Ruzsa.
 "The Polynomial Method and Restricted Sums of Congruence Classes."
 *Journal of Number Theory* 56(2), 404–417, 1996 (bibliography key `AlonNathansonRuzsa1996`). https://doi.org/10.1006/jnth.1996.0029 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [DiasDaSilvaHamidouneAndRestrictedSumsets.lean](../CslibFrontier/Foundations/Combinatorics/Additive/DiasDaSilvaHamidouneAndRestrictedSumsets.lean).
+
+<a id="alonronyaiszabo1999"></a>
+## alonronyaiszabo1999
+
+Noga Alon, Lajos Rónyai, and Tibor Szabó.
+"Norm-Graphs: Variations and Applications."
+*Journal of Combinatorial Theory, Series B* 76(2), 280–290, 1999 (bibliography key `AlonRonyaiSzabo1999`). https://doi.org/10.1006/jctb.1999.1906 ; author-hosted PDF https://web.math.princeton.edu/~nalon/PDFS/norm7.pdf (10 pp., SHA-256 `d338bc51bcf0caba20a4aeff7a38787dfc29bb9b0b085eab71c91b8efa3820ba`).
+Checked firsthand against the author PDF `norm7.pdf` on 2026-12-10 UTC: §4 ("The general projective norm-graphs", pp. 6–7) states Lemma 4 (p. 6, quoting Kollár–Rónyai–Szabó's `s!`-root bound for systems of product-of-linear equations), defines the projective norm-graph `H(q, t)` on `𝔽_{q^{t-1}} × 𝔽_qˣ`, and proves Theorem 5 (p. 7, `H(q, t)` contains no `K_{t, (t-1)!+1}`) and Corollary 6 (p. 7); published JCT-B pagination was not inspected locally.
+Cited by [NormGraph.lean](../CslibFrontier/Computability/Circuit/Rectifier/NormGraph.lean) (`projectiveNormMatrix`, `not_exists_allTrue_submatrix_projectiveNormMatrix`, `isRectangleFreeMatrix_projectiveNormMatrix`).
 
 <a id="alonspencer2016"></a>
 ## alonspencer2016
@@ -930,8 +956,9 @@ Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricA
 
 Ziv Bar-Yossef, T. S. Jayram, and Iordanis Kerenidis.
 "Exponential Separation of Quantum and Classical One-Way Communication Complexity."
-*Proceedings of the 36th Annual ACM Symposium on Theory of Computing (STOC 2004)*, 128–137, ACM, 2004 (bibliography key `BarYossefJayramKerenidis2004`). https://doi.org/10.1145/1007352.1007379 . Bibliographic metadata only was checked; the full text was not locally inspected and no section or theorem numbers are cited.
-Cited by [HiddenMatching/Defs.lean](../CslibFrontier/Computability/Communication/HiddenMatching/Defs.lean) and [HiddenMatching/MatchingFourier.lean](../CslibFrontier/Computability/Communication/HiddenMatching/MatchingFourier.lean) for ordered partial matchings (`PartialMatching`) with edge-vertex and parity API and the level-2 Fourier / matching-edge expectation bound (`hm_set_expect_edge_sq_le`).
+*Proceedings of the 36th Annual ACM Symposium on Theory of Computing (STOC 2004)*, 128–137, ACM, 2004 (bibliography key `BarYossefJayramKerenidis2004`). https://doi.org/10.1145/1007352.1007379 ; ECCC Report TR04-036, https://eccc.weizmann.ac.il/report/2004/036/download (24 pp., SHA-256 `f8d1e8c6165eda906184760dace0d5d5eefdf6c418d4d8a4daa0ee4352678eac`).
+Checked firsthand against ECCC TR04-036 on 2026-12-10 UTC: §2 (pp. 5–6) defines the Hidden Matching (`HM_n`) and Boolean Hidden Matching (`BHM_n`) problems, and §5 Theorems 5.1 and 5.3 (pp. 10–12) prove `R^1(HM_n) = Θ(√n)` via a combinatorial forest/counting argument; published STOC pagination was not inspected locally.
+Cited by [HiddenMatching/Defs.lean](../CslibFrontier/Computability/Communication/HiddenMatching/Defs.lean) and [HiddenMatching/MatchingFourier.lean](../CslibFrontier/Computability/Communication/HiddenMatching/MatchingFourier.lean) for ordered partial matchings (`PartialMatching`) and the Fourier degree-2 matching-edge expectation bound (`hm_set_expect_edge_sq_le`).
 
 <a id="basupollackroy06"></a>
 ## basupollackroy06
@@ -3571,6 +3598,14 @@ Hossein Esfandiari, MohammadTaghi Hajiaghayi, Vahid Liaghat and Morteza Monemiza
 *SIAM Journal on Discrete Mathematics* 31(3), 1685–1701, 2017 (bibliography key `EsfandiariHajiaghayiLiaghatMonemizadeh2017`). https://doi.org/10.1137/15M1029394 . Bibliographic metadata checked via secondary search records; the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
 Cited in [ProphetSecretary.lean](../CslibFrontier/Probability/OptimalStopping/ProphetSecretary.lean) as the origin of the `1 - 1/e` prophet secretary problem under uniform random arrival order.
 
+<a id="estebangalesimessner2004"></a>
+## estebangalesimessner2004
+
+Juan Luis Esteban, Nicola Galesi, and Jochen Messner.
+"On the Complexity of Resolution with Bounded Conjunctions."
+*Theoretical Computer Science* 321(2–3), 347–370, 2004 (bibliography key `EstebanGalesiMessner2004`). https://doi.org/10.1016/j.tcs.2004.04.004 . Bibliographic metadata only; the Elsevier journal PDF is paywalled and was not inspected locally in this pass, so no internal theorem numbers or page locators are attributed here.
+Cited by [ResKHierarchy.lean](../CslibFrontier/Logics/Propositional/Resolution/ResKHierarchy.lean) and [ResKLowerBound.lean](../CslibFrontier/Logics/Propositional/Resolution/ResKLowerBound.lean) as background on `Res(k)` resolution with bounded conjunctions.
+
 <a id="evenshiloach1981"></a>
 ## evenshiloach1981
 
@@ -4184,8 +4219,9 @@ The numerical coefficient bounds in `Coefficient.lean`, the direct cubic-multigr
 
 Dmitry Gavinsky, Julia Kempe, Iordanis Kerenidis, Ran Raz, and Ronald de Wolf.
 "Exponential Separations for One-Way Quantum Communication Complexity, with Applications to Cryptography."
-*Proceedings of the 39th Annual ACM Symposium on Theory of Computing (STOC 2007)*, 516–525, ACM, 2007 (bibliography key `GavinskyKempeKerenidisRazDeWolf2007`). https://doi.org/10.1145/1250790.1250866 . Bibliographic metadata only was checked; the full text was not locally inspected and no section or theorem numbers are cited.
-Cited by [HiddenMatching/Defs.lean](../CslibFrontier/Computability/Communication/HiddenMatching/Defs.lean) and [HiddenMatching/MatchingFourier.lean](../CslibFrontier/Computability/Communication/HiddenMatching/MatchingFourier.lean) for ordered partial matchings (`PartialMatching`) with edge-vertex and parity API, exact matching-inclusion probability (`prob_exists_edgeVertices_eq`), and the KKL-based `L₁` matching-bias Fourier bound (`bhm_set_l1_bias_sq_le`).
+*Proceedings of the 39th Annual ACM Symposium on Theory of Computing (STOC 2007)*, 516–525, ACM, 2007 (bibliography key `GavinskyKempeKerenidisRazDeWolf2007`). https://doi.org/10.1145/1250790.1250866 ; preprint arXiv:quant-ph/0611209v3, https://arxiv.org/pdf/quant-ph/0611209.pdf (16 pp., SHA-256 `6e623c66dae1406308d28edfdc16693f8c0e760196a17ff91a30901e15a0c783`).
+Checked firsthand against arXiv:quant-ph/0611209v3 on 2026-12-10 UTC: §1 Theorem 1 (p. 3, restated p. 12, expected `L₁` bias bound for `αPM`) and Theorem 2 (p. 4, `Ω(√n)` classical one-way lower bound), §3 Lemma 3 (Parseval, p. 9), Lemma 4 (KKL, p. 9), Lemma 5 (exact matching-inclusion probability `C(α n, k / 2) / C(n, k)`, p. 9), and Lemma 6 (level-`k` Fourier bound, p. 10); published STOC pagination was not inspected locally.
+Cited by [HiddenMatching/Defs.lean](../CslibFrontier/Computability/Communication/HiddenMatching/Defs.lean) and [HiddenMatching/MatchingFourier.lean](../CslibFrontier/Computability/Communication/HiddenMatching/MatchingFourier.lean) for `PartialMatching`, `prob_exists_edgeVertices_eq`, and `bhm_set_l1_bias_sq_le`.
 
 <a id="gavinskymeirweinsteinwigderson2017"></a>
 ## gavinskymeirweinsteinwigderson2017
@@ -5712,7 +5748,7 @@ Checked directly in `bool-V7.pdf` on 2026-12-07 UTC for §1.7.1–1.7.2 ("Clique
 Stasys Jukna and Igor Sergeev.
 "Complexity of Linear Boolean Operators."
 *Foundations and Trends in Theoretical Computer Science* 9(1), 1–123, 2013. https://doi.org/10.1561/0400000063 ; authors' PDF https://igorssergeev.github.io/papers/linear.pdf . Inspected the authors' monograph PDF (SHA-256 `57d43bce79dc0a5a28d2f6b3890c6b522cde3d8020610f7703d105226929896a`) on 2026-11-23 UTC for §3.3 ("Nechiporuk's bounds", pp. 31–33): Theorem 3.9 (pp. 32–33) proves via Pippenger's threshold-edge cut argument that every `(k + 1, l + 1)`-free Boolean matrix `A` satisfies `OR(A) ≥ |A| / (k · l)` (and `OR_2(A) ≥ |A| / max {k, l}`), and in particular `2`-free matrices satisfy `OR(A) = |A| = OR_1(A)` (p. 33).
-[Rectifier/Basic.lean](../CslibFrontier/Computability/Circuit/Rectifier/Basic.lean) formalizes the symmetric `k = l = K - 1` case (`IsRectangleFreeMatrix A K → boolMatrixWeight A ≤ (K - 1)^2 * orComplexity A`) and its `2`-free consequence `OR(A) = OR_d(A) = |A|` (`1 ≤ d`).
+[Rectifier/Basic.lean](../CslibFrontier/Computability/Circuit/Rectifier/Basic.lean) formalizes the symmetric `k = l = K - 1` case (`IsRectangleFreeMatrix A K → boolMatrixWeight A ≤ (K - 1)^2 * orComplexity A`) and its `2`-free consequence `OR(A) = OR_d(A) = |A|` (`1 ≤ d`), and [Rectifier/NormGraph.lean](../CslibFrontier/Computability/Circuit/Rectifier/NormGraph.lean) applies the asymmetric `(s + 1, s! + 1)`-free case of Theorem 3.9 to projective norm graphs to obtain explicit `Ω_s(N^{2 - 1/(s+1)})` `OR`-circuit wire lower bounds.
 
 <a id="kabanetscai2000"></a>
 ## kabanetscai2000
@@ -6272,7 +6308,7 @@ Cited in [DescartesWronskianSPS.lean](../CslibFrontier/Foundations/Data/Polynomi
 János Kollár, Lajos Rónyai and Tibor Szabó.
 "Norm-Graphs and Bipartite Turán Numbers."
 *Combinatorica* 16(3), 399–406, 1996. https://doi.org/10.1007/BF01261323 . Bibliographic metadata as cited in [sergeev2014orcomplement](#sergeev2014orcomplement) (Reference [4], p. 3); the article was not inspected directly.
-Cited in [Rectifier/ComplementSeparation.lean](../CslibFrontier/Computability/Circuit/Rectifier/ComplementSeparation.lean) only to note that Sergeev's Theorem 1(i) projective norm-graph instantiation remains open under [#7622](https://github.com/cslib-community/cslib-frontier/issues/7622).
+Cited in [Rectifier/ComplementSeparation.lean](../CslibFrontier/Computability/Circuit/Rectifier/ComplementSeparation.lean) only to note that Sergeev's Theorem 1(i) projective norm-graph instantiation remains open under [#7622](https://github.com/cslib-community/cslib-frontier/issues/7622), and in [Rectifier/NormGraph.lean](../CslibFrontier/Computability/Circuit/Rectifier/NormGraph.lean) for the `s!`-root bound on systems of product-of-linear and finite-field norm equations (quoted via [Alon, Rónyai, and Szabó](#alonronyaiszabo1999) Lemma 4 and proved self-containedly in Lean).
 
 <a id="korothmeir2018"></a>
 ## korothmeir2018
@@ -6398,6 +6434,15 @@ DOI: [10.1002/malq.19980440403](https://doi.org/10.1002/malq.19980440403).
 Bibliographic metadata only (`references.bib`); the paywalled journal PDF was not inspected locally in this pass, so internal section and theorem locators remain unverified.
 Cited by [StabbingPlanes/LowerBounds.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes/LowerBounds.lean) for deterministic two-party real communication protocols (`RealProtocol`).
 
+<a id="krajicek2001"></a>
+## krajicek2001
+
+Jan Krajíček.
+"On the Weak Pigeonhole Principle."
+*Fundamenta Mathematicae* 170(1–2), 123–140, 2001 (bibliography key `Krajicek2001`). https://doi.org/10.4064/fm170-1-8 ; open-access IMPAN journal PDF https://www.impan.pl/shop/publication/transaction/download/product/88753?download.pdf (18 pp., printed pp. 123–140, SHA-256 `57b1ed71a504529b1213141e2c25b8e4bc7e4157aa28007f8da64803a3abb849`).
+Checked firsthand against the open-access IMPAN PDF on 2026-12-10 UTC: §1 Definition 1.1 (p. 125 / PDF p. 3) introduces the refutation system `R+` and its bounded-conjunction hierarchy `R(f)` (`k`-DNF resolution `Res(k)`).
+Cited by [ResKHierarchy.lean](../CslibFrontier/Logics/Propositional/Resolution/ResKHierarchy.lean) and [ResKLowerBound.lean](../CslibFrontier/Logics/Propositional/Resolution/ResKLowerBound.lean).
+
 <a id="krajicek2019"></a>
 ## krajicek2019
 
@@ -6505,6 +6550,15 @@ Eyal Kushilevitz and Rafail Ostrovsky.
 Proceedings 38th Annual Symposium on Foundations of Computer Science (FOCS 1997), IEEE, pp. 364--373, doi:10.1109/SFCS.1997.646125 (bibliography key `KushilevitzOstrovsky1997`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited as motivation in [Computational/Basic.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/Basic.lean) and [Computational/Family.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/Family.lean).
+
+<a id="kutin2005"></a>
+## kutin2005
+
+Samuel Kutin.
+"Quantum Lower Bound for the Collision Problem with Small Range."
+*Theory of Computing* 1(2), 29–36, 2005 (bibliography key `Kutin2005`). https://doi.org/10.4086/toc.2005.v001a002 ; open-access journal PDF https://theoryofcomputing.org/articles/v001a002/v001a002.pdf (8 pp., printed pp. 29–36, SHA-256 `e62b616df11fff92dbd30459dae6d705ec0103e51706ff726a3be36cad5bd78d`); preprint arXiv:quant-ph/0304162v1, https://arxiv.org/pdf/quant-ph/0304162.pdf (SHA-256 `63c68c873e19aeebc94fb9f679a28a0f1d8e8dd9f21548575f5ba8a3ac71a940`).
+Checked firsthand against the open-access *Theory of Computing* PDF on 2026-12-10 UTC: §1 Theorem 1.1 (p. 30 / PDF p. 2, `Ω((n / r)^{1/3})` quantum query lower bound for `r`-to-1 vs. 1-to-1 collision on `[n] → [n]`) and §2–3 Theorem 2.1, Lemma 2.2, and proof of Theorem 1.1 (pp. 31–34 / PDF pp. 3–6, orbit-symmetrized polynomial `Q(m, a, b)` and Paturi/Markov degree bound).
+Cited by [CollisionLowerBound.lean](../CslibFrontier/Computability/QueryComplexity/Quantum/CollisionLowerBound.lean) (`collision_isIndPoly_lower_bound`, `collision_query_lower_bound`, formalizing the `r = 2` case on `Fin n → Fin n`).
 
 <a id="kyber302"></a>
 ## kyber302
@@ -7163,6 +7217,15 @@ Adam W. Marcus, Daniel A. Spielman and Nikhil Srivastava.
 *Annals of Mathematics* 182(1), 307–325, 2015 (bibliography key `MarcusSpielmanSrivastava2015`). https://doi.org/10.4007/annals.2015.182.1.7 ; preprint arXiv:1304.4132, https://arxiv.org/abs/1304.4132 . Checked firsthand on 2026-12-07 UTC against `arXiv:1304.4132v2` (16 pp., SHA-256 `4da468fe22413c0c8a9f77651711db4edadda7d34986e34673db2cd8192bddfb`; journal pagination taken from the bibliographic record): Section 3 Theorems 3.1 and 3.2 (p. 5, citing [heilmannlieb1972](#heilmannlieb1972) Theorems 4.2 and 4.3 for real-rootedness and the `2√(d - 1)` root bound of the matching polynomial) and Theorem 3.6 (p. 6, citing [godsilgutman1981](#godsilgutman1981) Corollary 2.2), Section 4 Lemma 4.2, Theorem 4.4, and Lemma 4.5 (pp. 7–8, interlacing families and convex-combination real-rootedness), Section 5 Theorems 5.1–5.3 (p. 8: real-rootedness of product-weighted signed adjacency characteristic polynomials, interlacing family property, and existence of a signing with all eigenvalues `≤ 2√(d - 1)`), Section 5 Lemma 5.4 and Theorem 5.5 (p. 9: `K_{d,d}` base case and infinite families of `d`-regular bipartite Ramanujan graphs for every `d ≥ 3`), and Section 6 Lemma 6.2 and Corollary 6.4 (p. 10, citing [borceabranden2008](#borceabranden2008) Proposition 2.4 and [borceabranden2009](#borceabranden2009) Theorem 1.3).
 Cited in [MarcusSpielmanSrivastava.lean](../CslibFrontier/Foundations/Combinatorics/Expander/MarcusSpielmanSrivastava.lean).
 
+<a id="marcustardos2004"></a>
+## marcustardos2004
+
+Adam Marcus and Gábor Tardos.
+"Excluded Permutation Matrices and the Stanley–Wilf Conjecture."
+*Journal of Combinatorial Theory, Series A* 107(1), 153–160, 2004 (bibliography key `MarcusTardos2004`). https://doi.org/10.1016/j.jcta.2004.04.002 ; author-hosted PDF https://users.renyi.hu/~tardos/submatrix.pdf (8 pp., SHA-256 `5b8b4b3224917008e0755ae5d4949e8e804bbf3bbe144b38eb3cffbdc442c12b`).
+Checked firsthand against the author PDF `submatrix.pdf` on 2026-12-10 UTC: §1 Theorem 1 (p. 2, `f(n, P) = O(n)` for every permutation matrix `P`) and §2 Lemmas 4–7 and Theorem 8 (pp. 3–4, block-contraction recurrence at block size `k²` yielding `f(n, P) ≤ 2 k⁴ C(k², k) n`); published JCT-A pagination was not inspected locally.
+Cited by [MarcusTardos.lean](../CslibFrontier/Foundations/Combinatorics/PermutationPattern/MarcusTardos.lean) (`permutationExtremal_block_recurrence`, `permutationExtremal_le_linear`, using the slightly tighter block side `s = (k - 1)² + 1`).
+
 <a id="markov1958"></a>
 ## markov1958
 
@@ -7587,6 +7650,14 @@ Tyler Moore.
 *Proceedings of the Fourth Workshop on the Economics of Information Security (WEIS 2005)*, June 2005.
 Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 649); the workshop paper was not directly inspected.
 Cited as background motivation by [Security/AdverseSelection.lean](../CslibFrontier/GameTheory/Security/AdverseSelection.lean), following the hidden-action attack deterrence exposition verified in [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §25.3.1, pp. 636–637.
+
+<a id="morgenstern1973"></a>
+## morgenstern1973
+
+Jacques Morgenstern.
+"Note on a Lower Bound of the Linear Complexity of the Fast Fourier Transform."
+*Journal of the ACM* 20(2), 305–306, 1973 (bibliography key `Morgenstern1973`). https://doi.org/10.1145/321752.321761 . Bibliographic metadata only; the ACM Digital Library PDF returned HTTP 403 in this pass and was not inspected locally, so no internal theorem numbers or page locators are attributed here.
+Cited by [Morgenstern.lean](../CslibFrontier/Computability/Circuit/Linear/Morgenstern.lean) for the bounded-coefficient linear-circuit determinant bound and `Ω(N log N)` Hadamard and DFT lower bounds.
 
 <a id="mosertardos10"></a>
 ## mosertardos10
@@ -8747,6 +8818,15 @@ Mihai Pătraşcu and Mikkel Thorup.
 *Journal of the ACM* 59(3), Article 14, 14:1–14:50, 2012 (bibliography key `PatrascuThorup2012`). https://doi.org/10.1145/2220357.2220361 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
 Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for exact `3`-wise independence and the `4`-tuple XOR-rectangle dichotomy of simple tabulation (`isExactKWiseSimpleTab_of_le_three`, `simpleTab_fourTuple_dichotomy`).
 
+<a id="paturi1992"></a>
+## paturi1992
+
+Ramamohan Paturi.
+"On the Degree of Polynomials that Approximate Symmetric Boolean Functions."
+*Proceedings of the 24th Annual ACM Symposium on Theory of Computing (STOC 1992)*, 468–474, ACM, 1992 (bibliography key `Paturi1992`). https://doi.org/10.1145/129712.129758 ; author-hosted proceedings PDF https://cseweb.ucsd.edu/~paturi/myPapers/pubs/Paturi_1992_stoc.pdf (7 pp., printed STOC 1992 pagination 468–474, SHA-256 `4e66b8693684a10b91796b81af5be763f19eadeff816d411d2103258ab180e48`).
+Checked firsthand against the author STOC 1992 PDF on 2026-12-10 UTC: §1 Theorem 1 (p. 469, `Θ(√(n(n - Γ(f))))` approximate degree for any non-constant symmetric Boolean function `f`, where `Γ(f) = min{|2k - n + 1| : f_k ≠ f_{k+1}, 0 ≤ k ≤ n - 1}`), §2 Theorem 3 (p. 470, upper bound), and §3.3 Theorem 4 (p. 472, lower bound).
+Cited by [PaturiSymmetric.lean](../CslibFrontier/Computability/QueryComplexity/PaturiSymmetric.lean) (`paturi_approxDegree_lower_bound`, `paturi_approxDegree_upper_bound`, `paturi_approxDegree_tight`, where Lean's `transitionParam n a` satisfies `2 * transitionParam n a - 1 = n - Γ(f)` on non-constant functions).
+
 <a id="paulpippengerszemereditrotter1983"></a>
 ## paulpippengerszemereditrotter1983
 
@@ -9460,6 +9540,15 @@ MIT author PDF (`newNIZK.dvi`, 11 PDF pages; only page 1 prints a page number): 
 Inspected on 2026-12-09 UTC (all page numbers below are PDF pages 1–11): §1 Footnote 3 (PDF p. 3, last-bit dummy-bit malleability counterexample), §2 Definition 2.1 `[NIPS]` (PDF p. 3, completeness and adaptive soundness), §2 Definition 2.2 `[NIZK]` (PDF p. 3, adaptive single-theorem NIZK), §2 Definition 2.3 (PDF p. 4, CPA/CCA1/CCA2), and §4 (PDF pp. 7–10; multi-bit Naor–Yung construction `(G', E', D')` and CCA2 Theorem 4.1 on PDF p. 8; Lemma 4.2 on PDF p. 9).
 Cited in [CRS.lean](../CslibFrontier/Crypto/Protocols/NIZK/CRS.lean), [NaorYung.lean](../CslibFrontier/Crypto/Protocols/PKE/NaorYung.lean), [Word.lean](../CslibFrontier/Crypto/Protocols/PKE/NaorYung/Word.lean), [assumptions.md](programs-crypto-and-probability/assumptions.md), and registered in [NaorYungResults](../CslibFrontierResults/Entries/NaorYung.lean) (`naor-yung-malleable-nizk-separation`).
 
+<a id="sakswigderson1986"></a>
+## sakswigderson1986
+
+Michael Saks and Avi Wigderson.
+"Probabilistic Boolean Decision Trees and the Complexity of Evaluating Game Trees."
+*Proceedings of the 27th Annual Symposium on Foundations of Computer Science (FOCS 1986)*, 29–38, IEEE, 1986 (bibliography key `SaksWigderson1986`). https://doi.org/10.1109/SFCS.1986.44 ; author-hosted proceedings scan https://www.math.ias.edu/~avi/PUBLICATIONS/MYPAPERS/SW86/SW86.pdf (10 pp., printed FOCS 1986 pagination 29–38, SHA-256 `1dc6c6ad7faf874843443711ee78f0a6d219d85c26707f9191727acd48062df5`).
+Checked firsthand against the author FOCS 1986 scan on 2026-12-10 UTC: §I Example 1.1 (p. 30, uniform binary NAND tree `F^h` and directional recurrence), §I Theorem 1.5 (p. 31, `R(F^h) = Θ(((1 + √33) / 4)^h) = Θ(D(F^h)^{0.753...})`), §III Theorem 3.2 (pp. 33–34, directional algorithm recurrence), and §IV Theorem 4.3 (p. 34, reluctant-distribution lower bound `R_0(f_T) ≥ ℓ_0(T)` and `R_1(f_T) ≥ ℓ_1(T)`).
+Cited by [SaksWigderson.lean](../CslibFrontier/Computability/QueryComplexity/AndOrTree/SaksWigderson.lean) (`directionalRate_pow_le_zeroErrorComplexity_nandTree`, `rpow_logb_directionalRate_le_zeroErrorComplexity_andOrTree`).
+
 <a id="sakszaharoglou2000"></a>
 ## sakszaharoglou2000
 
@@ -9484,6 +9573,15 @@ Hans Samelson, Robert M. Thrall and Oscar Wesler.
 "A Partition Theorem for Euclidean n-Space."
 *Proceedings of the American Mathematical Society* 9(5), 805–807, 1958 (bibliography key `SamelsonThrallWesler1958`). https://doi.org/10.2307/2033091 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
 Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique solvability of P-matrix LCPs (the module proves uniqueness directly for unit upper-triangular matrices over any ordered commutative ring in `lcp_unique_of_unitUpperTriangular`).
+
+<a id="santha1995"></a>
+## santha1995
+
+Miklos Santha.
+"On the Monte Carlo Boolean Decision Tree Complexity of Read-Once Formulae."
+*Random Structures and Algorithms* 6(1), 75–87, 1995 (bibliography key `Santha1995`). https://doi.org/10.1002/rsa.3240060108 ; author-hosted gzipped PostScript https://www.irif.fr/~santha/Papers/s95.ps.gz (SHA-256 `86e1a01204c5bc3c256591fd8c9423df3c5b29d5080536cf2c7478856d4c9f94`, 15 pp. rendered).
+Checked firsthand against the author PostScript `s95.ps.gz` on 2026-12-10 UTC: §3 Theorem 2 (pp. 7–8, `R_p^2(f) ≤ (1 - 2p) R(f)`), Shrinking Lemma (p. 8), Theorem 3 (p. 9, `R_p^2(F) ≥ (1 - 2p) l(F)` for read-once `F` and `0 ≤ p ≤ 1 / 2`), and Corollary 2 (p. 9, `R_p^2(F) = (1 - 2p) R(F)` for well-balanced read-once formulas); published journal pagination was not inspected locally.
+Cited by [SaksWigderson.lean](../CslibFrontier/Computability/QueryComplexity/AndOrTree/SaksWigderson.lean) (`one_sub_two_mul_swCost_le_of_computes`, `one_sub_two_mul_rpow_le_randomizedComplexity_nandTree`, `one_sub_two_mul_rpow_le_randomizedComplexity_andOrTree`).
 
 <a id="sapir2014"></a>
 ## sapir2014
@@ -9677,6 +9775,15 @@ Marcel-Paul Schützenberger.
 "On finite monoids having only trivial subgroups."
 *Information and Control* 8(2):190–194, 1965 (bibliography key `Schutzenberger1965`). https://doi.org/10.1016/S0019-9958(65)90108-7 . Bibliographic metadata checked via DOI/catalogue records on 2026-12-07 UTC; the full journal PDF was not inspected locally, so citations remain paper-level.
 Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the characterization of star-free languages by finite aperiodic monoids.
+
+<a id="segerlindbussimpagliazzo2004"></a>
+## segerlindbussimpagliazzo2004
+
+Nathan Segerlind, Samuel R. Buss, and Russell Impagliazzo.
+"A Switching Lemma for Small Restrictions and Lower Bounds for `k`-DNF Resolution."
+*SIAM Journal on Computing* 33(5), 1171–1200, 2004 (bibliography key `SegerlindBussImpagliazzo2004`). https://doi.org/10.1137/S0097539703428555 ; author-hosted SIAM PDF https://mathweb.ucsd.edu/~sbuss/ResearchWeb/resK/resKSIAM.pdf (30 pp., SHA-256 `8d9b92d7d80554f366e8b3cb22d1ad8dd3abbf95ff58868d47c151bb90ced5d8`).
+Checked firsthand against `resKSIAM.pdf` on 2026-12-10 UTC: §2 Definition 2.1 (`Res(k)`, p. 4), §3 Theorem 3.3 and Corollary 3.4 (covering-number switching lemma, pp. 5–6), §3.1 Definition 3.5 and Corollary 3.7 (small restrictions, pp. 6–7), §5 Theorem 5.1 and Corollary 5.2 (decision-tree-to-narrow-resolution bottleneck, pp. 10–11), §7 Lemma 7.5 and Theorem 7.7 (exponential `Res(k)` lower bounds for constant-width CNFs, pp. 16–18), and §9 Definition 9.1, Theorem 9.2, Lemmas 9.4–9.7, Corollary 9.8, and Theorem 9.9 (constant-width exponential `Res(k)` vs. `Res(k + 1)` separation via `GOP^{⊕(k+1)}(G)`, pp. 26–28).
+Cited by [ResKLowerBound.lean](../CslibFrontier/Logics/Propositional/Resolution/ResKLowerBound.lean) and [ResKHierarchy.lean](../CslibFrontier/Logics/Propositional/Resolution/ResKHierarchy.lean).
 
 <a id="seidel2006"></a>
 ## seidel2006
