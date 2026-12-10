@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 import CslibFrontier.Computability.Circuit.Arithmetic.VNP
 import CslibFrontier.Foundations.Data.Matrix.Permanent
+import CslibFrontier.Foundations.Data.MvPolynomial.PartialDerivatives
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -160,5 +161,22 @@ example : booleanSum 1 (X 0 * X 1 : MvPolynomial (Fin (1 + 1)) ℚ) = X 0 := by
 example : productFamily ∈ VNP ℚ :=
   VNP.of_isPProjection (VP_subset_VNP detFamily_mem_VP) productFamily_isPProjection_detFamily
     PolynomiallyBounded.id
+
+/-! ### Mixed differentiation through the generic-matrix representation -/
+
+example : iteratedPDeriv ![0, 3] (genericMatrix ℚ 2).det = 1 := by
+  have hdet : (genericMatrix ℚ 2).det =
+      rename finProdFinEquiv (Matrix.mvPolynomialX (Fin 2) (Fin 2) ℚ).det := by
+    rw [AlgHom.map_det, AlgHom.mapMatrix_apply, ← genericMatrix_eq_map_rename]
+  have hcoords : finProdFinEquiv ∘ (![(0, 0), (1, 1)] : Fin 2 → Fin 2 × Fin 2) =
+      (![0, 3] : Fin 2 → Fin 4) := by
+    ext i
+    fin_cases i <;> rfl
+  have h := iteratedPDeriv_rename finProdFinEquiv.injective
+    (![(0, 0), (1, 1)] : Fin 2 → Fin 2 × Fin 2)
+    (Matrix.mvPolynomialX (Fin 2) (Fin 2) ℚ).det
+  rw [hcoords] at h
+  rw [hdet, h]
+  simp [iteratedPDeriv, Matrix.det_fin_two, Matrix.mvPolynomialX]
 
 end CslibFrontierTests.AlgebraicComplexity

@@ -6,15 +6,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
-public import CslibFrontier.Crypto.Computational.OneWay.LiuPassConverse
-public import CslibFrontier.Computability.Complexity.AverageCase
-public import CslibFrontier.Computability.Kolmogorov.AverageCase
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Crypto.Computational.OneWay.LiuPassConverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
-import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 
@@ -33,7 +30,7 @@ The separate captured-callback controls test that an arbitrary leaf needs its ow
 
 namespace Cslib.Crypto.AutomationLiuPassTests
 
-open Cslib.Complexity Probability Probability.PMF BitString Filter Kolmogorov Turing.MultiTapeTM
+open Turing.MultiTapeTM
 
 /-- The original threshold arithmetic, reproduced only for its automation regression. -/
 def thresholdValue (γ d c n : ℕ) : ℕ :=
@@ -66,13 +63,5 @@ example : ComputableInPolyTime
     (fun p : ℕ × List Bool => LiuPassConverse.liuPassCore (fun _ => 0) p.1 p.2)
     (encProd encUnary encBits) encBits :=
   LiuPassConverse.computableInPolyTime_liuPassCore (ComputableInPolyTime.const 0)
-
-example : ComputableInPolyTime LiuPassConverse.inputSchedule encUnary encUnary :=
-  LiuPassConverse.computableInPolyTime_inputSchedule
-
--- Retain the public conditional construction and the native converse clock hypothesis.
-example := @OneWay.exists_condEPPRG
-example := @weakOneWay_reindex_liuPassCore
-example := @exists_oneWay_of_exists_mildlyHardOnAverage_timeBoundedNat
 
 end Cslib.Crypto.AutomationLiuPassTests

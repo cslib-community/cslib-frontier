@@ -4,15 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Karn Seth
 -/
 
-import CslibFrontier.Computability.Circuit.Arithmetic.RelativeRank
+import CslibFrontier.Computability.Circuit.Arithmetic.RelativeRankUpper
 
 /-!
-# Set-multilinear polynomials and relative rank
+# Set-multilinear formulas, unbounded fan-in `SPFormula`, and relative rank
 
-The inner product `∑ i, x_i y_i` on two blocks of `n` variables has full relative rank `1`. The
-monomial `x y`, with one row variable and two column variables, has relative rank `√(1 / 2)`, so
-the imbalance bound is attained. Further tests check both sides of the set-multilinearity
-predicate and that the hypotheses of subadditivity and multiplicativity can be met.
+Covers `SPFormula` product-depths/node counts/set-multilinearity (positive and negative `x₀ * x₀`),
+`relRank` on the inner product and tight imbalance (`1 / √2`), and LST Claims 16–17 upper bounds.
 -/
 
 namespace CslibFrontierTests.ArithmeticRelativeRank
@@ -202,5 +200,147 @@ example : relRank blk3 {0} {1} (X 0 * X 1 : MvPolynomial (Fin 3) ℚ) =
         exact Matrix.rank_submatrix_le _ _ _
   rw [relRank, hrank, hrows, hcols]
   norm_num [Real.sqrt_div', Real.sqrt_one]
+
+section SigmaPiAndSetMultilinear
+
+open Cslib.Circuits
+
+private noncomputable def fSP : SPFormula ℚ 3 :=
+  .mul ![.input 0, .add ![2, 3] ![.input 1, .input 2]]
+
+private noncomputable def gSP : SPFormula ℚ 3 :=
+  .mul ![.add ![1, 1] ![.mul ![.input 0, .input 1], .input 2], .const 5]
+
+private noncomputable def sqSP : SPFormula ℚ 1 :=
+  .mul ![.input 0, .input 0]
+
+private noncomputable def sum4 : SPFormula ℚ 4 :=
+  .add ![1, 1, 1, 1] ![.input 0, .input 1, .input 2, .input 3]
+
+example : fSP.productDepth = 1 ∧ gSP.productDepth = 2 ∧ sum4.productDepth = 0 := by
+  simp [fSP, gSP, sum4, Fin.univ_succ]
+
+example : fSP.nodeCount = 5 ∧ gSP.nodeCount = 7 ∧ sum4.nodeCount = 5 := by
+  simp [fSP, gSP, sum4, Fin.sum_univ_succ]
+
+example : fSP.polynomial = X 0 * (C 2 * X 1 + C 3 * X 2) ∧
+    gSP.polynomial = (X 0 * X 1 + X 2) * C 5 ∧
+    sum4.polynomial = X 0 + X 1 + X 2 + X 3 := by
+  simp [fSP, gSP, sum4, Fin.sum_univ_succ, Fin.prod_univ_succ, add_assoc]
+
+example : fSP.eval (sigmaPiInterpretation ℚ) ![1, 2, 3] = 13 := by
+  rw [← SPFormula.eval_polynomial]
+  norm_num [fSP, Fin.sum_univ_succ, Fin.prod_univ_succ]
+
+private theorem fSP_isSetMultilinear : fSP.IsSetMultilinear blk3 Finset.univ := by
+  rw [fSP, SPFormula.isSetMultilinear_mul_iff]
+  refine ⟨![{0}, {1}], ?_, fun j => ?_, by decide⟩
+  · intro i j hij
+    fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
+  fin_cases j
+  · exact .input 0
+  · refine SPFormula.isSetMultilinear_add_iff.2 fun k => ?_
+    fin_cases k
+    · exact .input 1
+    · exact .input 2
+
+example : fSP.polynomial.IsHomogeneous 2 := by
+  simpa using fSP_isSetMultilinear.isHomogeneous
+
+/-- The square `x₀ * x₀` is not set-multilinear on any set of blocks. -/
+example (S : Finset (Fin 1)) : ¬ sqSP.IsSetMultilinear (fun _ => 0) S := by
+  rw [sqSP, SPFormula.isSetMultilinear_mul_iff]
+  rintro ⟨T, hT, hF, -⟩
+  have h₀ := SPFormula.isSetMultilinear_input_iff.1 (hF 0)
+  have h₁ := SPFormula.isSetMultilinear_input_iff.1 (hF 1)
+  have := hT (show (0 : Fin 2) ≠ 1 by decide)
+  simp_all [Function.onFun]
+
+/-- `x₀ x₂ - x₁ x₂` is set-multilinear for the blocks `{x₀, x₁}` and `{x₂}`. -/
+private noncomputable def fDiff : SPFormula ℚ 3 :=
+  .add ![1, -1] ![.mul ![.input 0, .input 2], .mul ![.input 1, .input 2]]
+
+private def blkDiff : Fin 3 → Fin 2 := ![0, 0, 1]
+
+private theorem fDiff_isSetMultilinear : fDiff.IsSetMultilinear blkDiff Finset.univ := by
+  refine SPFormula.isSetMultilinear_add_iff.2 fun j => ?_
+  fin_cases j
+  · refine SPFormula.isSetMultilinear_mul_iff.2 ⟨![{0}, {1}], ?_, fun k => ?_, by decide⟩
+    · intro i k hik
+      fin_cases i <;> fin_cases k <;> first | exact absurd rfl hik | decide
+    fin_cases k
+    · exact .input 0
+    · exact .input 2
+  · refine SPFormula.isSetMultilinear_mul_iff.2 ⟨![{0}, {1}], ?_, fun k => ?_, by decide⟩
+    · intro i k hik
+      fin_cases i <;> fin_cases k <;> first | exact absurd rfl hik | decide
+    fin_cases k
+    · exact .input 1
+    · exact .input 2
+
+example : (X 0 * X 2 - X 1 * X 2 : MvPolynomial (Fin 3) ℚ).IsSetMultilinear blkDiff
+    Finset.univ := by
+  have h := fDiff_isSetMultilinear.isSetMultilinear_polynomial
+  simpa [fDiff, Fin.sum_univ_succ, Fin.prod_univ_succ, sub_eq_add_neg] using h
+
+example : (∏ i : Fin 3, X i : MvPolynomial (Fin 3) ℚ).IsSetMultilinear id Finset.univ := by
+  have h := MvPolynomial.IsSetMultilinear.prod (blk := id) (K := ℚ) Finset.univ
+    (f := fun i : Fin 3 => X i) (T := fun i => {i})
+    (fun i _ j _ hij => Finset.disjoint_singleton.2 hij)
+    fun i _ => isSetMultilinear_X id i
+  rwa [Finset.biUnion_singleton_eq_self] at h
+
+end SigmaPiAndSetMultilinear
+
+section RelativeRankUpper
+
+open Cslib.Circuits
+
+/-- Claim 17 fails at `a = b = 0`, which its statement excludes. -/
+example : ¬ (1 / (4 * |((0 : ℤ) : ℝ) / √2| + 2) ≤ |((0 : ℤ) : ℝ) / √2 - ((0 : ℤ) : ℝ)|) := by
+  norm_num
+
+private theorem floor_ten_div_sqrt_two : ⌊(10 : ℝ) / √2⌋ = 7 := by
+  have h := Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num)
+  have h0 := Real.sqrt_nonneg 2
+  have hpos : 0 < √2 := by positivity
+  rw [Int.floor_eq_iff]
+  constructor
+  · rw [le_div_iff₀ hpos]
+    push_cast
+    nlinarith
+  · rw [div_lt_iff₀ hpos]
+    push_cast
+    nlinarith
+
+private def blk7 : Fin 128 → Fin 1 := fun _ => 0
+private def w7 : Fin 1 → ℤ := fun _ => 7
+
+private theorem hblk7 (i : Fin 1) :
+    Fintype.card {x : Fin 128 // blk7 x = i} = 2 ^ (w7 i).natAbs := by
+  rw [Fintype.card_subtype, Subsingleton.elim i 0]
+  simp [blk7, w7]
+
+private theorem hw7 (i : Fin 1) : w7 i = ⌊((10 : ℕ) : ℝ) / √2⌋ ∨ w7 i = -((10 : ℕ) : ℤ) := by
+  left
+  rw [Nat.cast_ofNat, floor_ten_div_sqrt_two]
+  rfl
+
+/-- **LST Claim 16** for the variable `x₀`, a set-multilinear formula of one node on block `0`. -/
+example : relRank blk7 (wordPos w7 ∩ {0}) (wordNeg w7 ∩ {0})
+    (X 0 : MvPolynomial (Fin 128) ℚ) ≤ 2 ^ (-(1 / 2 : ℝ)) := by
+  have h := SPFormula.IsSetMultilinear.relRank_polynomial_le (K := ℚ) (k := 10) hblk7
+    (by norm_num) hw7 le_rfl (SPFormula.IsSetMultilinear.input 0) (Nat.zero_le 1)
+  refine h.trans_eq ?_
+  rw [Formula.nodeCount_input, Finset.card_singleton]
+  norm_num
+
+/-- The formula `0` on two blocks computes `0` via Claim 16's base case. -/
+example : (SPFormula.zero : SPFormula ℚ 2).polynomial = 0 :=
+  SPFormula.isSetMultilinear_zero (blk := fun i : Fin 2 => i) Finset.univ
+    |>.card_le_one_or_polynomial_eq_zero SPFormula.productDepth_zero
+    |>.resolve_left (by decide)
+
+end RelativeRankUpper
 
 end CslibFrontierTests.ArithmeticRelativeRank
