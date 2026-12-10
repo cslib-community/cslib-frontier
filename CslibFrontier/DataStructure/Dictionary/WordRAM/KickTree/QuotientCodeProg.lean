@@ -160,21 +160,45 @@ structure QuotientParams where
 * word `11`: `shPreQ` (quotient shift for `Seed 2`),
 * word `12`: `maskCap` (capacity-hash bitmask),
 * word `13`: `maskBChunk` (router tag bitmask). -/
-word_enc_structure encQuotientParams : QuotientParams where
-  sBase0 : wordWords,
-  sStride : wordWords,
-  fBits : wordWords,
-  maskFac : wordWords,
-  threeEll : wordWords,
-  maskHalf : wordWords,
-  sixEll : wordWords,
-  maskCub : wordWords,
-  cPerFac : wordWords,
-  shCubQ : wordWords,
-  shPfxHi : wordWords,
-  shPreQ : wordWords,
-  maskCap : wordWords,
-  maskBChunk : wordWords
+@[expose] def encQuotientParams : QuotientParams ↪ (Fin 14 → ℕ) where
+  toFun r i := match i.val with
+    | 0 => r.sBase0 | 1 => r.sStride | 2 => r.fBits | 3 => r.maskFac
+    | 4 => r.threeEll | 5 => r.maskHalf | 6 => r.sixEll | 7 => r.maskCub
+    | 8 => r.cPerFac | 9 => r.shCubQ | 10 => r.shPfxHi | 11 => r.shPreQ
+    | 12 => r.maskCap | _ => r.maskBChunk
+  inj' a b h := by
+    cases a
+    cases b
+    congr 1
+    · exact congrFun h 0
+    · exact congrFun h 1
+    · exact congrFun h 2
+    · exact congrFun h 3
+    · exact congrFun h 4
+    · exact congrFun h 5
+    · exact congrFun h 6
+    · exact congrFun h 7
+    · exact congrFun h 8
+    · exact congrFun h 9
+    · exact congrFun h 10
+    · exact congrFun h 11
+    · exact congrFun h 12
+    · exact congrFun h 13
+
+/-- Word-fit composition lemma for `encQuotientParams`. -/
+theorem encQuotientParams_fits {w : ℕ} {a : QuotientParams}
+    (h0 : Fits w a.sBase0) (h1 : Fits w a.sStride) (h2 : Fits w a.fBits) (h3 : Fits w a.maskFac)
+    (h4 : Fits w a.threeEll) (h5 : Fits w a.maskHalf) (h6 : Fits w a.sixEll)
+    (h7 : Fits w a.maskCub) (h8 : Fits w a.cPerFac) (h9 : Fits w a.shCubQ)
+    (h10 : Fits w a.shPfxHi) (h11 : Fits w a.shPreQ) (h12 : Fits w a.maskCap)
+    (h13 : Fits w a.maskBChunk) :
+    ∀ i, Fits w (encQuotientParams a i) := by
+  rintro ⟨i, hi⟩
+  match i with
+  | 0 => exact h0 | 1 => exact h1 | 2 => exact h2 | 3 => exact h3
+  | 4 => exact h4 | 5 => exact h5 | 6 => exact h6 | 7 => exact h7
+  | 8 => exact h8 | 9 => exact h9 | 10 => exact h10 | 11 => exact h11
+  | 12 => exact h12 | 13 => exact h13 | _ + 14 => omega
 
 /-- Construct `QuotientParams` for `(c, w, k, n_max, base)`. -/
 @[expose] def mkQuotientParams (c w k n_max base : ℕ) : QuotientParams where
@@ -1183,7 +1207,7 @@ theorem realizes_encodeKeyGen :
     have hcub := inCub_realize hw hfac huSlot hquot
     have hpre := inPre_realize hw hfac hcLocal hbWrap hquot
     first
-    | exact fits_of_lt_pow64 hw (by omega)
+    | exact fits_of_lt_pow64 hw (by decide)
     | exact hml | exact hsb1 | exact hsb2
     | exact (le_maskM_of_lt_keyBits hw hfac (by omega)).1
     | exact hcub.2.2.2.1 | exact hcub.2.2.2.2
@@ -1335,7 +1359,7 @@ theorem realizes_decodeKeyGen :
     have hfitK {x e} (hx : x < 2 ^ e) (he : e ≤ keyBits U) : Fits w x :=
       (le_maskM_of_lt_keyBits hw hx he).1
     first
-    | exact fits_of_lt_pow64 hw (by omega)
+    | exact fits_of_lt_pow64 hw (by decide)
     | exact hnrPre | exact hsb1 | exact hsb2
     | exact hpre.2.2.1 | exact hpre.2.2.2.2.2.2.1 | exact hpre.2.2.2.2.2.2.2
     | exact hfitK huSlot (by omega)

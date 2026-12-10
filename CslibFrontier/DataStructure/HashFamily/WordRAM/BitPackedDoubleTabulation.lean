@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.Branch
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 public import CslibFrontier.Computability.WordRAM.Realization.Primitive
-public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.Witness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
@@ -751,11 +750,32 @@ structure HashParamsRec where
   dTab : ℕ
 
 /-- Sixteen register words in field order, from the word width to the outer dimension. -/
-word_enc_structure encHashParamsRec : HashParamsRec where
-  w : wordWords, shiftR : wordWords, halfM : wordWords, twoHalfM : wordWords,
-  maskM : wordWords, maskHalf : wordWords, maskRem : wordWords, maskTop : wordWords,
-  bChar : wordWords, maskB : wordWords, powB : wordWords, mOut : wordWords,
-  offBot : wordWords, cPlusOne : wordWords, cTab : wordWords, dTab : wordWords
+@[expose] def encHashParamsRec : HashParamsRec ↪ (Fin 16 → ℕ) where
+  toFun r i := match i.val with
+    | 0 => r.w | 1 => r.shiftR | 2 => r.halfM | 3 => r.twoHalfM
+    | 4 => r.maskM | 5 => r.maskHalf | 6 => r.maskRem | 7 => r.maskTop
+    | 8 => r.bChar | 9 => r.maskB | 10 => r.powB | 11 => r.mOut
+    | 12 => r.offBot | 13 => r.cPlusOne | 14 => r.cTab | _ => r.dTab
+  inj' a b h := by
+    cases a
+    cases b
+    congr 1
+    · exact congrFun h 0
+    · exact congrFun h 1
+    · exact congrFun h 2
+    · exact congrFun h 3
+    · exact congrFun h 4
+    · exact congrFun h 5
+    · exact congrFun h 6
+    · exact congrFun h 7
+    · exact congrFun h 8
+    · exact congrFun h 9
+    · exact congrFun h 10
+    · exact congrFun h 11
+    · exact congrFun h 12
+    · exact congrFun h 13
+    · exact congrFun h 14
+    · exact congrFun h 15
 
 instance : WordEncoding HashParamsRec := ⟨16, encHashParamsRec⟩
 

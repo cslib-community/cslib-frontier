@@ -263,7 +263,7 @@ variable [DecidableEq C]
 
 /-- Simulated multi-instance ZK oracle returning `none` when `validStatement = false` and running
 `sys.simulate` on the statement alone otherwise. -/
-def simProofOracle
+@[expose] def simProofOracle
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
     (sys : ProverSystem CommitKey PK C Context Nullifier O Sig Proof) (ck : CommitKey)

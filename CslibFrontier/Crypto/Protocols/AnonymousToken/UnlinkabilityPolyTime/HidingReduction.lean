@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTim
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.ZKDistinguisher
 -- `import all`: reads private `Encoding` branch/cap/step helpers
 -- (`length_encCommitMsg_dummy_le`, `length_encCommitMsg_le_of_lengths`,
--- `length_encSimNote_le`, `simNoteMax`, `WordPauseResult.toTyped`).
+-- `length_encSimNote_le`, `simNoteMax`).
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
 -- `import all`: reads private `SimLoops` cap/loop helpers (`exists_simChalSpendBounds`,
 -- `exists_simPreSpendBounds`,
@@ -48,6 +48,12 @@ open scoped NNReal ENNReal
 section HidingReduction
 
 /-! ##### 4c. Pause simulators and hiding reduction -/
+
+/-- Convert a `WordPauseResult` into its typed `PauseResult`. -/
+private def WordPauseResult.toTyped (preRounds challengeSpends : ℕ) (r : WordPauseResult) :
+    PauseResult (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
+      preRounds challengeSpends :=
+  ⟨r.msgReal, r.msgDummy, r.cont.toTyped preRounds challengeSpends⟩
 
 private abbrev encWordSimContSum : WordSimContSum ↪ List Bool :=
   encSum encWordContIssue0 (encSum encWordContIssue1
