@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.Divergence.FisherBrown
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpNegSqTable
 import CslibFrontier.Foundations.Probability.Gaussian.Real
+import CslibFrontier.Probability.Divergence.FisherMixture
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Data.List.GetD
@@ -397,7 +398,7 @@ private theorem le_setIntegral (hC : C.check = true) {v : ℝ≥0} (hv : (v : �
   have hvr : (0 : ℝ) < v := by rw [hv]; exact_mod_cast hv0
   have hv' : v ≠ 0 := by intro h; simp [h] at hvr
   have hh : (0 : ℝ) < C.h := by exact_mod_cast hh0
-  have hint := (integrable_ditherResidual (D := C.offset) weight_nonneg (sum_weight hW) hv')
+  have hint := (integrable_ditherResidual (D := C.offset) weight_nonneg hv')
   set a : ℕ → ℝ := fun j => ((C.start + j : ℕ) : ℝ) * C.h
   rw [← intervalIntegral.integral_of_le (by gcongr; omega)]
   have e0 : (C.start : ℝ) * C.h = a 0 := by simp [a]
