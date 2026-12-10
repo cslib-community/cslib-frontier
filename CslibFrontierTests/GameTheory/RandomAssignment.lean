@@ -27,16 +27,26 @@ private lemma iic1 : Finset.Iic (1 : Fin 3) = {0, 1} := by decide
 private lemma iic2 : Finset.Iic (2 : Fin 3) = Finset.univ := by decide
 
 private lemma upperContour_refl_0 (x : Fin 3 → ℝ) :
-    upperContourSum (Equiv.refl (Fin 3)) x 0 = x 0 := by
-  simp only [upperContourSum, iic0, Finset.sum_singleton, Equiv.refl_apply]
+    Cslib.GameTheory.SocialChoice.upperMass
+      (Cslib.GameTheory.SocialChoice.Ranking.ofPerm (Equiv.refl (Fin 3))) x 0 = x 0 := by
+  rw [show (0 : Fin 3) = Equiv.refl (Fin 3) 0 from rfl,
+    Cslib.GameTheory.SocialChoice.upperMass_ofPerm_apply]
+  simp only [iic0, Finset.sum_singleton, Equiv.refl_apply]
 
 private lemma upperContour_refl_1 (x : Fin 3 → ℝ) :
-    upperContourSum (Equiv.refl (Fin 3)) x 1 = x 0 + x 1 := by
-  simp only [upperContourSum, iic1, Finset.sum_pair (by decide : (0 : Fin 3) ≠ 1), Equiv.refl_apply]
+    Cslib.GameTheory.SocialChoice.upperMass
+      (Cslib.GameTheory.SocialChoice.Ranking.ofPerm (Equiv.refl (Fin 3))) x 1 = x 0 + x 1 := by
+  rw [show (1 : Fin 3) = Equiv.refl (Fin 3) 1 from rfl,
+    Cslib.GameTheory.SocialChoice.upperMass_ofPerm_apply]
+  simp only [iic1, Finset.sum_pair (by decide : (0 : Fin 3) ≠ 1), Equiv.refl_apply]
 
 private lemma upperContour_refl_2 (x : Fin 3 → ℝ) :
-    upperContourSum (Equiv.refl (Fin 3)) x 2 = x 0 + x 1 + x 2 := by
-  simp only [upperContourSum, iic2, Equiv.refl_apply, Fin.sum_univ_three]
+    Cslib.GameTheory.SocialChoice.upperMass
+      (Cslib.GameTheory.SocialChoice.Ranking.ofPerm (Equiv.refl (Fin 3))) x 2 =
+        x 0 + x 1 + x 2 := by
+  rw [show (2 : Fin 3) = Equiv.refl (Fin 3) 2 from rfl,
+    Cslib.GameTheory.SocialChoice.upperMass_ofPerm_apply]
+  simp only [iic2, Equiv.refl_apply, Fin.sum_univ_three]
 
 /-! ### `sd`-dominance and expected-utility witness -/
 
@@ -49,11 +59,14 @@ example :
       ∑ o : Fin 3, x o * ![3, 1, 0] o > ∑ o : Fin 3, y o * ![3, 1, 0] o := by
   refine ⟨⟨fun k => ?_, ⟨0, ?_⟩⟩, ?_⟩
   · fin_cases k
-    · change upperContourSum (Equiv.refl (Fin 3)) _ 0 ≤ upperContourSum (Equiv.refl (Fin 3)) _ 0
+    · change Cslib.GameTheory.SocialChoice.upperMass _ _ 0 ≤
+          Cslib.GameTheory.SocialChoice.upperMass _ _ 0
       rw [upperContour_refl_0, upperContour_refl_0]; norm_num
-    · change upperContourSum (Equiv.refl (Fin 3)) _ 1 ≤ upperContourSum (Equiv.refl (Fin 3)) _ 1
+    · change Cslib.GameTheory.SocialChoice.upperMass _ _ 1 ≤
+          Cslib.GameTheory.SocialChoice.upperMass _ _ 1
       rw [upperContour_refl_1, upperContour_refl_1]; norm_num
-    · change upperContourSum (Equiv.refl (Fin 3)) _ 2 ≤ upperContourSum (Equiv.refl (Fin 3)) _ 2
+    · change Cslib.GameTheory.SocialChoice.upperMass _ _ 2 ≤
+          Cslib.GameTheory.SocialChoice.upperMass _ _ 2
       rw [upperContour_refl_2, upperContour_refl_2]; norm_num
   · rw [upperContour_refl_0, upperContour_refl_0]; norm_num
   · simp [Fin.sum_univ_three]; norm_num
@@ -85,11 +98,14 @@ example :
   have hdom : SDDominates (Equiv.refl (Fin 3)) x y := by
     intro k
     fin_cases k
-    · change upperContourSum (Equiv.refl (Fin 3)) y 0 ≤ upperContourSum (Equiv.refl (Fin 3)) x 0
+    · change Cslib.GameTheory.SocialChoice.upperMass _ y 0 ≤
+          Cslib.GameTheory.SocialChoice.upperMass _ x 0
       rw [upperContour_refl_0, upperContour_refl_0]; norm_num [x, y]
-    · change upperContourSum (Equiv.refl (Fin 3)) y 1 ≤ upperContourSum (Equiv.refl (Fin 3)) x 1
+    · change Cslib.GameTheory.SocialChoice.upperMass _ y 1 ≤
+          Cslib.GameTheory.SocialChoice.upperMass _ x 1
       rw [upperContour_refl_1, upperContour_refl_1]; norm_num [x, y]
-    · change upperContourSum (Equiv.refl (Fin 3)) y 2 ≤ upperContourSum (Equiv.refl (Fin 3)) x 2
+    · change Cslib.GameTheory.SocialChoice.upperMass _ y 2 ≤
+          Cslib.GameTheory.SocialChoice.upperMass _ x 2
       rw [upperContour_refl_2, upperContour_refl_2]; norm_num [x, y]
   have hsum : ∑ o : Fin 3, x o = ∑ o : Fin 3, y o := by
     simp [x, y, Fin.sum_univ_three]; norm_num

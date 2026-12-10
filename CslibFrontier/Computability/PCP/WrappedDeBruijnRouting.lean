@@ -21,9 +21,10 @@ Theorem 5.8; [PolishchukSpielman1994]).
 
 Every permutation of `(k + 1)`-bit words is realized by one static switch setting when the graph
 has `(k + 1) ^ 2 ≤ m + 1` layers, from any starting layer
-(`WrappedDeBruijnSwitchSchedule`, `exists_wrappedDeBruijnRoute_perm`). Assembling those routes
-into a wire coloring, the gate constraints, the drawing of a circuit as a coloring instance, the
-size bounds and an executable callback remain open under #8457.
+(`WrappedDeBruijnSwitchSchedule`, `exists_wrappedDeBruijnRoute_perm`). The wires along those
+routes are colored by `exists_color_wrappedDeBruijnRoute_perm` when `(k + 1) ^ 2 ≤ m`. The gate
+constraints, the drawing of a circuit as a coloring instance, the size bounds and an executable
+callback remain open under #8457.
 
 ## Main definitions
 

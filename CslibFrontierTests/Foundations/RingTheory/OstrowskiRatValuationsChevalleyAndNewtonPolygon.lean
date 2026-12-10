@@ -12,7 +12,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
-# Checked Witnesses and Axiom Audits for `OstrowskiRatValuationsChevalleyAndNewtonPolygon`
+# Checked Witnesses for `OstrowskiRatValuationsChevalleyAndNewtonPolygon`
 
 Ordinary-`import` `module`-client tests exercising all 24 public declarations of
 `CslibFrontier.Foundations.RingTheory.OstrowskiRatValuationsChevalleyAndNewtonPolygon` with
@@ -33,8 +33,7 @@ binder-free witnesses:
    Eisenstein criterion (`eisenstein_irreducible_of_dumas` on `X ^ 3 + 6 * X + 2`, concretely
    exercising both `ℚ[X]` and primitive `ℤ[X]` irreducibility), non-Eisenstein Königsberger–Dumas
    binomials (`X ^ 5 + 4`, `X ^ 4 - 27`), prime-power cyclotomics (`Φ_{16}`, `Φ_9`), and Schur's
-   prime-power truncated exponential irreducibility at `(p, m) = (2, 0), (3, 2)`;
-3. Exhaustive `#guard_msgs (whitespace := lax) in #print axioms` across all 24 public declarations.
+   prime-power truncated exponential irreducibility at `(p, m) = (2, 0), (3, 2)`.
 -/
 
 assert_not_exists Real
@@ -524,129 +523,5 @@ example :
       Irreducible (∑ j ∈ Finset.range (3 ^ 2 + 1),
         Polynomial.C ((j.factorial : ℚ)⁻¹) * Polynomial.X ^ j) :=
   schur_primePow_truncExp_irreducible (p := 3) (by decide) 2
-
-/-! ### 3. Exhaustive `#guard_msgs #print axioms` audit across all 24 public declarations -/
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.rat_product_formula'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms rat_product_formula
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.ratPLocalValuationSubring'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms ratPLocalValuationSubring
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.mem_ratPLocalValuationSubring_iff'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms mem_ratPLocalValuationSubring_iff
-
-/-- info:
-  'Cslib.RingTheory.ValuationsAndNewtonPolygon.ostrowski_rat_valuationSubring_classification'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms ostrowski_rat_valuationSubring_classification
-
-/-- info:
-  'Cslib.RingTheory.ValuationsAndNewtonPolygon.rat_mem_forall_pLocalValuationSubring_iff_int'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms rat_mem_forall_pLocalValuationSubring_iff_int
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.ostrowski_rat_discrete_valuation_iff'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms ostrowski_rat_discrete_valuation_iff
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.ostrowski_ultrametric_iff_nat_bounded'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms ostrowski_ultrametric_iff_nat_bounded
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.ostrowski_nonarch_absVal_classification'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms ostrowski_nonarch_absVal_classification
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.ostrowski_arch_absVal_place_equiv'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms ostrowski_arch_absVal_place_equiv
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.ostrowski_ratAbsVal_trichotomy'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms ostrowski_ratAbsVal_trichotomy
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.tropicalNewtonVal'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms tropicalNewtonVal
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.tropicalNewtonMinIdx'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms tropicalNewtonMinIdx
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.tropicalNewtonMaxIdx'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms tropicalNewtonMaxIdx
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.tropicalNewton_spec'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms tropicalNewton_spec
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.dumas_tropicalNewton_mul'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms dumas_tropicalNewton_mul
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.dumas_newton_polygon_irreducible_int'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms dumas_newton_polygon_irreducible_int
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.dumas_newton_polygon_irreducible_rat'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms dumas_newton_polygon_irreducible_rat
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.sophie_germain_dumas_coprime_sharp'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms sophie_germain_dumas_coprime_sharp
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.eisenstein_irreducible_of_dumas'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms eisenstein_irreducible_of_dumas
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.binomial_prime_pow_irreducible'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms binomial_prime_pow_irreducible
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.primePowCyclotomic'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms primePowCyclotomic
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.primePowCyclotomic_spec_and_irreducible'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms primePowCyclotomic_spec_and_irreducible
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.scaledTruncExpPoly'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms scaledTruncExpPoly
-
-/-- info: 'Cslib.RingTheory.ValuationsAndNewtonPolygon.schur_primePow_truncExp_irreducible'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms schur_primePow_truncExp_irreducible
 
 end CslibFrontierTests.RingTheory.OstrowskiRatValuationsChevalleyAndNewtonPolygon

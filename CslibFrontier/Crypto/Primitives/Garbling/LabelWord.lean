@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Garbling labels as words
@@ -26,7 +27,8 @@ with labels, splitting off the last bit as the colour, and `labelOfWord k word` 
 first `k + 2` bits of `word`, padded with `false`. On a word of `k + 2` bits, `labelBits` undoes it
 (`labelBits_labelOfWord`), and in general `labelBits (labelOfWord k word)` pads or truncates `word`
 to `k + 2` bits (`labelBits_labelOfWord_eq_take`). Uniform `(n * (k + 2))`-bit coins map row-wise
-through `labelOfWord` to `n` uniform labels (`uniformList_map_labelOfWord`).
+through `labelOfWord` to `n` uniform labels (`uniformList_map_labelOfWord`, or along any
+equivalence `α ≃ Fin n` via `uniformList_map_labelOfWord_equiv`).
 
 ## Main definitions
 
@@ -41,9 +43,11 @@ through `labelOfWord` to `n` uniform labels (`uniformList_map_labelOfWord`).
   that word.
 * `Cslib.Crypto.Garbling.labelBits_labelOfWord_eq_take`: the word of the label of any word is its
   first `k + 2` bits, padded with `false`.
-* `Cslib.Crypto.Garbling.uniformList_map_labelOfWord`,
+* `Cslib.Crypto.Garbling.uniformList_map_labelOfWord_equiv`,
+  `Cslib.Crypto.Garbling.uniformList_map_labelOfWord`,
   `Cslib.Crypto.Garbling.uniformList_map_labelOfWord_prod`: uniform `(n * (k + 2))`-bit coins give
-  `n` uniform labels (or independent label families along `α ⊕ β ≃ Fin n`) via `labelOfWord`.
+  `n` uniform labels (along `α ≃ Fin n`, on `Fin n`, or as independent label families along
+  `α ⊕ β ≃ Fin n`) via `labelOfWord`.
 -/
 
 public section
@@ -132,18 +136,28 @@ theorem ofFn_labelOfWord_fst {k : ℕ} {word : List Bool} (hword : word.length =
 theorem labelOfWord_snd (k : ℕ) (word : List Bool) :
     (labelOfWord k word).2 = word.getD (k + 1) false := rfl
 
+/-- Uniform `(n * (k + 2))`-bit coins read row-wise along an equivalence `e : α ≃ Fin n` map
+through `labelOfWord` to a uniform `α`-indexed family of labels. -/
+theorem uniformList_map_labelOfWord_equiv {α : Type*} [Fintype α] [DecidableEq α] {n : ℕ}
+    (e : α ≃ Fin n) (k : ℕ) :
+    (BitString.uniformList (n * (k + 2))).map
+        (fun word (a : α) => labelOfWord k (BitString.listRow (k + 2) (e a) word)) =
+      Probability.PMF.uniformOfFintype (α → BitString (k + 1) × Bool) := by
+  let E : (α → BitString (k + 2)) ≃ (α → BitString (k + 1) × Bool) :=
+    Equiv.arrowCongr (Equiv.refl α) (labelEquiv k)
+  have hcomp : (fun word (a : α) => labelOfWord k (BitString.listRow (k + 2) (e a) word)) =
+      (E : _ → _) ∘ fun word a =>
+        BitString.ofList (k + 2) (BitString.listRow (k + 2) (e a) word) := rfl
+  rw [hcomp, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv e (k + 2)]
+  relabel_uniform E
+
 /-- Uniform `(n * (k + 2))`-bit coins map row-wise through `labelOfWord` to `n` uniform
 labels. -/
 theorem uniformList_map_labelOfWord (k n : ℕ) :
     (BitString.uniformList (n * (k + 2))).map
         (fun word (i : Fin n) => labelOfWord k (BitString.listRow (k + 2) i word)) =
-      Probability.PMF.uniformOfFintype (Fin n → BitString (k + 1) × Bool) := by
-  have hcomp : (fun word (i : Fin n) => labelOfWord k (BitString.listRow (k + 2) i word)) =
-      ((Equiv.arrowCongr (Equiv.refl (Fin n)) (labelEquiv k)) : _ → _) ∘
-        fun word i => BitString.ofList (k + 2) (BitString.listRow (k + 2) (Equiv.refl (Fin n) i)
-          word) := rfl
-  rw [hcomp, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv,
-    Probability.PMF.uniformOfFintype_map_equiv]
+      Probability.PMF.uniformOfFintype (Fin n → BitString (k + 1) × Bool) :=
+  uniformList_map_labelOfWord_equiv (Equiv.refl (Fin n)) k
 
 /-- Uniform `(n * (k + 2))`-bit coins split along an equivalence `e : α ⊕ β ≃ Fin n` map row-wise
 through `labelOfWord` to independent uniform label families on `α` and `β`. -/

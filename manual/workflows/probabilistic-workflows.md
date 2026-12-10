@@ -418,9 +418,7 @@ and [Crypto/Game/UntilBad.lean](../../CslibFrontier/Crypto/Game/UntilBad.lean)
   the `q`-query birthday output-collision bound `q.choose 2 / Fintype.card Digest`
   (`toOuterMeasure_hasOutputCollision_memoize_uniform_le`), list-cache min-entropy hits
   (`toOuterMeasure_exists_mem_fst_eq_le`), and lazy-vs.-overwrite random-oracle programming bounds
-  (`closeTo_run_lazyProgramHandler_overwriteProgramHandler_choose_two`), paired with strict-PPT word
-  handlers in
-  [Computability/Probabilistic/RandomOracle/Programming.lean](../../CslibFrontier/Computability/Probabilistic/RandomOracle/Programming.lean).
+  (`closeTo_run_lazyProgramHandler_overwriteProgramHandler_choose_two`).
   For lazy sampling pulled back along a map `φ` whose collision probability is bounded after the run
   (such as averaging over a hash key), use `RandomOracle.closeTo_runWith_memoize_simulate_query` in
   [RandomOracle/Through.lean](../../CslibFrontier/Languages/Probabilistic/RandomOracle/Through.lean).

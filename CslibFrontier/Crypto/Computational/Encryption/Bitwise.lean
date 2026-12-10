@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Computational.Encryption.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Order
@@ -239,15 +239,10 @@ private structure BitwiseToSingleState where
   stateA : List Bool
 
 /-- Framing encoding of `BitwiseToSingleState`. -/
-private enc_structure encBitwiseToSingleState : BitwiseToSingleState where
-  active : encBool, pk : encBits, front : encBits, back : encBits, stateA : encBits
-
-/-- Total polynomial-time decoder for `encBitwiseToSingleState`. -/
-private def bitwiseToSingleStateDecoder : Decoder encBitwiseToSingleState :=
-  (Decoder.bool.pair (Decoder.bits.pair (Decoder.bits.pair
-    (Decoder.bits.pair Decoder.bits)))).map
-    (fun (active, pk, front, back, stateA) => ⟨active, pk, front, back, stateA⟩)
-    (fun s => (s.active, s.pk, s.front, s.back, s.stateA)) (fun _ => rfl) (fun _ => rfl)
+private dec_structure encBitwiseToSingleState bitwiseToSingleStateDecoder :
+    BitwiseToSingleState where
+  active : Decoder.bool, pk : Decoder.bits, front : Decoder.bits, back : Decoder.bits,
+  stateA : Decoder.bits
 
 /-- Encoded inactive state returned when `valid` fails or `split` is out of range. -/
 private def rejectBitwiseToSingleState : List Bool :=
