@@ -12,15 +12,15 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 
 /-!
-# Length-prepending PRF composition
+# Length prepending on bounded block words
 
 `prependLengthWord` writes the number of payload blocks as a single little-endian block.
 This is Method 1 in [BonehShoup2023], Section 6.6.1 (printed p. 235).
 
 ## Main results
 
-* `eq_of_prependLengthWord_prefix`: representable block counts make prefix comparison
-  imply equality of bounded aligned inputs.
+* `eq_of_prependLengthWord_prefix`: at representable caps, an encoded prefix of an
+  encoded bounded aligned word has the same payload.
 * `nonemptyBlockWordValid_prependLengthWord_eq`: a positive-width header takes one
   extra block in the target domain.
 -/
@@ -37,19 +37,21 @@ open PRF
 def prependLengthWord (n : ℕ) (msg : List Bool) : List Bool :=
   BitString.lowBits n (msg.length / n) ++ msg
 
-/-- On bounded aligned words whose block counts fit in a header, a prefix relation
-between the length-prepended words forces equality of the inputs. -/
+/-- If the length-prepended word for `x` is a prefix of the one for a bounded aligned word
+`y` and the cap fits the header, then `x = y`. -/
 theorem eq_of_prependLengthWord_prefix {width cap : ℕ → ℕ} {n : ℕ}
     (hcap : cap n < 2 ^ width n) {x y : List Bool}
-    (hx : boundedBlockWordValid width cap n x = true)
     (hy : boundedBlockWordValid width cap n y = true)
     (hprefix : prependLengthWord (width n) x <+: prependLengthWord (width n) y) :
     x = y := by
   let w := width n
-  have hxa := (boundedBlockWordValid_spec.mp hx).1
   have hya := (boundedBlockWordValid_spec.mp hy).1
-  have hxc := boundedBlockWordValid_blockCount_le hx
+  have hxy : x.length ≤ y.length := by
+    have hlen := hprefix.length_le
+    simp only [prependLengthWord, List.length_append, BitString.length_lowBits] at hlen
+    omega
   have hyc := boundedBlockWordValid_blockCount_le hy
+  have hxc : x.length / w ≤ cap n := (Nat.div_le_div_right hxy).trans hyc
   have header (word : List Bool) :
       (prependLengthWord w word).take w =
         BitString.lowBits w (word.length / w) := by
@@ -59,10 +61,14 @@ theorem eq_of_prependLengthWord_prefix {width cap : ℕ → ℕ} {n : ℕ}
   rw [header, header] at hheaders
   have hcount := BitString.lowBits_injective_of_lt (hxc.trans_lt hcap) (hyc.trans_lt hcap)
     (hheaders.eq_of_length (by simp))
-  have hlen : x.length = y.length := by
-    rw [← Nat.div_mul_cancel hxa, ← Nat.div_mul_cancel hya, hcount]
+  have hyx : y.length ≤ x.length := calc
+    y.length = y.length / w * w := (Nat.div_mul_cancel hya).symm
+    _ = x.length / w * w := by rw [hcount]
+    _ ≤ x.length := Nat.div_mul_le_self _ _
+  have hlen := le_antisymm hxy hyx
   have hword := hprefix.eq_of_length
     (by simp only [prependLengthWord, List.length_append, BitString.length_lowBits, hlen])
+  change x.length / width n = y.length / width n at hcount
   simpa only [prependLengthWord, hcount, List.append_cancel_left_eq] using hword
 
 /-- At positive width, allowing one further block in the target recognizer accounts

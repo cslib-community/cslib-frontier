@@ -96,7 +96,7 @@ CBC-MAC through `GuardedGame` precomposition onto basic prefix-free CBC-MAC, com
 
 ## Main definitions
 
-* `cbcMacWord`, `cbcMacFamily`, `prependLengthWord`, `lengthPrependedCbcMacWord`,
+* `cbcMacWord`, `cbcMacFamily`, `lengthPrependedCbcMacWord`,
   `lengthPrependedCbcMacFamily`: polynomial-time word-level basic and length-prepended CBC-MAC.
 * `nonemptyBlockWordValid id`, `boundedBlockWordValid id`: the word-level query domains for both
   forms of CBC-MAC.
@@ -920,11 +920,6 @@ theorem advantage_cbcMac_le {family : List Bool → List Bool → List Bool}
             (PMF.mem_support_map_iff _ _ _).mp ((PMF.mem_support_iff _ _).mpr htree)
           exact cbcAdmissible_fixCoins_adapt hn hQ hpf hω
 
-private theorem nonemptyBlockWordValid_prependLengthWord {L : ℕ → ℕ} {n : ℕ} (hn : 0 < n)
-    {msg : List Bool} (hv : boundedBlockWordValid id L n msg = true) :
-    nonemptyBlockWordValid id (fun m => L m + 1) n (prependLengthWord n msg) = true :=
-  (nonemptyBlockWordValid_prependLengthWord_eq (width := id) (cap := L) (n := n) hn msg).trans hv
-
 private theorem cbcMacToPrfDistinguisher_precompose_eq (L : ℕ → ℕ)
     (adversary : OracleDistinguisher) {n : ℕ} (hn : 0 < n) (aux : List Bool) :
     cbcMacToPrfDistinguisher (fun m => L m + 1)
@@ -936,8 +931,11 @@ private theorem cbcMacToPrfDistinguisher_precompose_eq (L : ℕ → ℕ)
   congr 1
   funext req
   by_cases hv : boundedBlockWordValid id L n req.2 = true
-  · simp [precomposeWordOracleQuery, lengthPrependedQuery, cbcMacQuery, hv,
-      nonemptyBlockWordValid_prependLengthWord hn hv]
+  · have henc : nonemptyBlockWordValid id (fun m => L m + 1) n
+        (prependLengthWord n req.2) = true :=
+      (nonemptyBlockWordValid_prependLengthWord_eq
+        (width := id) (cap := L) (n := n) hn req.2).trans hv
+    simp [precomposeWordOracleQuery, lengthPrependedQuery, cbcMacQuery, hv, henc]
   · simp [precomposeWordOracleQuery, lengthPrependedQuery, hv]
 
 /-- **Concrete computational PRF bound for length-prepended CBC-MAC** ([BonehShoup2023], Section
@@ -1000,20 +998,23 @@ theorem advantage_lengthPrependedCbcMac_le {family : List Bool → List Bool →
           (P := fun word => ∃ input, boundedBlockWordValid id L n input = true ∧
             prependLengthWord n input = word)
           (fun h => ⟨req.2, h, rfl⟩)) (adversary n [])
-      obtain ⟨a, ha, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hx
+      obtain ⟨a, _, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hx
       obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hy
-      exact hxy (congrArg (prependLengthWord n) (eq_of_prependLengthWord_prefix hL ha hb hpre))
+      exact hxy (congrArg (prependLengthWord n) (eq_of_prependLengthWord_prefix hL hb hpre))
     have hreal : ProbComp.eval (prfRealGameOn (boundedBlockWordValid id L)
           (lengthPrependedCbcMacFamily family) adversary n) = _ :=
-      eval_prfRealGameOn_precomposition (family := cbcMacFamily family) (read := fun _ => id)
-        (fun _ hv => nonemptyBlockWordValid_prependLengthWord hn hv)
+      eval_prfRealGameOn_precomposition (family := cbcMacFamily family)
+        (read := fun _ => id) (n := n)
+        (fun word hv => (nonemptyBlockWordValid_prependLengthWord_eq
+          (width := id) (cap := L) (n := n) hn word).trans hv)
         (fun _ _ _ _ => rfl) adversary
-    rw [hreal, eval_prfIdealGameOn_injective_precomposition (encode := prependLengthWord)
-          (read := fun _ => id)
-          (fun _ hx _ hy heq =>
-            eq_of_prependLengthWord_prefix hL hx hy (heq ▸ List.prefix_refl _))
-          (fun _ hv => nonemptyBlockWordValid_prependLengthWord hn hv)
-          (fun _ _ => rfl) adversary]
+    have hideal := eval_prfIdealGameOn_injective_precomposition (encode := prependLengthWord)
+      (outLen := id) (read := fun _ => id) (n := n)
+      (fun _ _ _ hy heq => eq_of_prependLengthWord_prefix hL hy (heq ▸ List.prefix_refl _))
+      (fun word hv => (nonemptyBlockWordValid_prependLengthWord_eq
+        (width := id) (cap := L) (n := n) hn word).trans hv)
+      (fun _ _ => rfl) adversary
+    rw [hreal, hideal]
     have hcbc := advantage_cbcMac_le hlen (fun m => L m + 1) precomposed hpreQ hprePf
     have hsim := cbcMacToPrfDistinguisher_precompose_eq L adversary hn []
     simpa only [prfRealGame, prfIdealGame, precomposed, hsim, Nat.cast_add, Nat.cast_one] using hcbc
