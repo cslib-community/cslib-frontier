@@ -204,7 +204,7 @@ example :
 /-- Concrete 1-bit Boolean-circuit instance: `P (b) = 0`, `S (b) = 1`, `V (b) = b` satisfies
 `PromisedPotentialLine`, respects `evalUniqueEOPLPotential_lt_two_pow`, accepts `[false, true]`,
 and rejects `[false, false]`. -/
-theorem oneBitInstance_witness :
+example :
     PromisedPotentialLine UniqueEOPLInstance.width
       (fun p => evalCircuitCode p.1.width p.1.predCircuit p.2)
       (fun p => evalCircuitCode p.1.width p.1.succCircuit p.2)

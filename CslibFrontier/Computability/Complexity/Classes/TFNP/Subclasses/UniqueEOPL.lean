@@ -463,157 +463,11 @@ section PromisedEmbedding
 
 variable {α : Type}
 
-/-- Padded predecessor map on `{0, 1} ^ (n a + 1)` enforcing `PromisedPotentialLine`
-unconditionally. -/
-private def ueoplPadPred (useInner : α → Bool) (n : α → ℕ) (P : α × List Bool → List Bool)
-    (p : α × List Bool) : List Bool :=
-  if p.2.headD false then
-    if decide (p.2.tail = zeroVertex (n p.1)) then
-      false :: zeroVertex (n p.1)
-    else if useInner p.1 then
-      true :: P (p.1, p.2.tail)
-    else
-      true :: p.2.tail
-  else
-    false :: p.2.tail
-
-/-- Padded successor map on `{0, 1} ^ (n a + 1)` paired with `ueoplPadPred`. -/
-private def ueoplPadSucc (useInner : α → Bool) (n : α → ℕ) (S : α × List Bool → List Bool)
-    (p : α × List Bool) : List Bool :=
-  if p.2.headD false then
-    if useInner p.1 then
-      true :: S (p.1, p.2.tail)
-    else
-      true :: p.2.tail
-  else if decide (p.2.tail = zeroVertex (n p.1)) then
-    true :: zeroVertex (n p.1)
-  else
-    false :: p.2.tail
-
-/-- Padded potential map on `{0, 1} ^ (n a + 1)` paired with `ueoplPadPred` and `ueoplPadSucc`. -/
-private def ueoplPadPotential (useInner : α → Bool) (n : α → ℕ) (V : α × List Bool → ℕ)
-    (p : α × List Bool) : ℕ :=
-  if p.2.headD false then
-    if useInner p.1 then
-      V (p.1, p.2.tail) + 1
-    else if decide (p.2.tail = zeroVertex (n p.1)) then 1 else 0
-  else 0
-
-private theorem promisedPotentialLine_ueoplPad (useInner : α → Bool) (n : α → ℕ)
-    (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ) (a : α) :
-    PromisedPotentialLine (fun a => n a + 1) (ueoplPadPred useInner n P)
-      (ueoplPadSucc useInner n S) (ueoplPadPotential useInner n V) a := by
-  rw [PromisedPotentialLine, LineSourcePromise,
-    show zeroVertex (n a + 1) = false :: zeroVertex (n a) from List.replicate_succ]
-  refine ⟨⟨rfl, ?_⟩, rfl⟩
-  simp [ueoplPadSucc]
-
-private theorem preservesWidth_ueoplPadPred {useInner : α → Bool} {n : α → ℕ}
-    {P : α × List Bool → List Bool} (hP : PreservesWidth n P) :
-    PreservesWidth (fun a => n a + 1) (ueoplPadPred useInner n P) := by
-  intro a w hw
-  rcases w with _ | ⟨b, u⟩
-  · simp only [List.length_nil] at hw
-    omega
-  · have hu : u.length = n a := by
-      simp only [List.length_cons] at hw
-      omega
-    cases b <;> simp only [ueoplPadPred, List.headD_cons, List.tail_cons, Bool.false_eq_true,
-      ↓reduceIte]
-    · simp only [List.length_cons, hu]
-    · split_ifs <;> simp only [List.length_cons, length_zeroVertex, hu, hP a u hu]
-
-private theorem preservesWidth_ueoplPadSucc {useInner : α → Bool} {n : α → ℕ}
-    {S : α × List Bool → List Bool} (hS : PreservesWidth n S) :
-    PreservesWidth (fun a => n a + 1) (ueoplPadSucc useInner n S) := by
-  intro a w hw
-  rcases w with _ | ⟨b, u⟩
-  · simp only [List.length_nil] at hw
-    omega
-  · have hu : u.length = n a := by
-      simp only [List.length_cons] at hw
-      omega
-    cases b <;> simp only [ueoplPadSucc, List.headD_cons, List.tail_cons, Bool.false_eq_true,
-      ↓reduceIte]
-    · split_ifs <;> simp only [List.length_cons, length_zeroVertex, hu]
-    · split_ifs <;> simp only [List.length_cons, hu, hS a u hu]
-
-private theorem ueoplPad_single_sound {useInner : α → Bool} {n : α → ℕ}
-    {P S : α × List Bool → List Bool} {V : α × List Bool → ℕ} {a : α} {z : List Bool}
-    (hui : useInner a = true) (hp : PromisedPotentialLine n P S V a) (hz : z.length = n a + 1)
-    (hsol : IsUniqueEOPLSolU1 (ueoplPadPred useInner n P) (ueoplPadSucc useInner n S) a z ∨
-      IsUniqueEOPLSolUV1 (ueoplPadPred useInner n P) (ueoplPadSucc useInner n S)
-        (ueoplPadPotential useInner n V) a z ∨
-      IsUniqueEOPLSolUV2 (fun a => n a + 1) (ueoplPadPred useInner n P)
-        (ueoplPadSucc useInner n S) a z) :
-    ∃ x, z = true :: x ∧ x.length = n a ∧
-      (IsUniqueEOPLSolU1 P S a x ∨ IsUniqueEOPLSolUV1 P S V a x ∨
-        IsUniqueEOPLSolUV2 n P S a x) := by
-  have hz0 : zeroVertex (n a + 1) = false :: zeroVertex (n a) := List.replicate_succ
-  rcases z with _ | ⟨b, x⟩
-  · cases hz
-  have hx : x.length = n a := Nat.succ_injective hz
-  cases b
-  · exfalso
-    by_cases hx0 : x = zeroVertex (n a)
-    · subst hx0
-      rcases hsol with h1 | ⟨_, _, hV⟩ | ⟨_, hne⟩
-      · apply h1
-        simp only [ueoplPadSucc, ueoplPadPred, List.headD_cons, List.tail_cons,
-          Bool.false_eq_true, ↓reduceIte, decide_true]
-      · simp only [ueoplPadSucc, ueoplPadPotential, List.headD_cons, List.tail_cons,
-          Bool.false_eq_true, ↓reduceIte, decide_true, hui, hp.2] at hV
-        omega
-      · exact hne hz0.symm
-    · have hSf : ueoplPadSucc useInner n S (a, false :: x) = false :: x := by
-        simp only [ueoplPadSucc, List.headD_cons, List.tail_cons, Bool.false_eq_true,
-          decide_eq_true_eq, hx0, ↓reduceIte]
-      have hPf : ueoplPadPred useInner n P (a, false :: x) = false :: x := rfl
-      rcases hsol with h1 | ⟨hne, _, _⟩ | ⟨h2, _⟩
-      · exact h1 (by rw [hSf, hPf])
-      · exact hne hSf.symm
-      · exact h2 (by rw [hPf, hSf])
-  · refine ⟨x, rfl, hx, ?_⟩
-    rcases hsol with h1 | ⟨hne, hPS, hV⟩ | ⟨h2, _⟩
-    · dsimp only [IsUniqueEOPLSolU1, ueoplPadSucc, ueoplPadPred] at h1
-      simp only [↓reduceIte, hui, List.headD_cons, List.tail_cons] at h1
-      by_cases hS0 : S (a, x) = zeroVertex (n a)
-      · exact .inl fun hPSx => hp.1.2 (by
-          have hx0 : x = zeroVertex (n a) := by rw [← hPSx, hS0, hp.1.1]
-          exact hx0 ▸ hS0)
-      · simp only [decide_eq_false hS0, Bool.false_eq_true, ↓reduceIte, ne_eq, List.cons.injEq,
-          true_and] at h1
-        exact .inl h1
-    · dsimp only [ueoplPadSucc, ueoplPadPred, ueoplPadPotential] at hne hPS hV
-      simp only [↓reduceIte, hui, List.headD_cons, List.tail_cons, ne_eq, List.cons.injEq,
-        true_and] at hne hPS hV
-      by_cases hS0 : S (a, x) = zeroVertex (n a)
-      · simp only [decide_eq_true hS0, ↓reduceIte] at hPS
-        cases hPS
-      · simp only [decide_eq_false hS0, Bool.false_eq_true, ↓reduceIte, List.cons.injEq,
-          true_and] at hPS
-        exact .inr (.inl ⟨hne, hPS, by omega⟩)
-    · by_cases hx0 : x = zeroVertex (n a)
-      · exfalso
-        apply h2
-        rw [hx0]
-        simp only [ueoplPadPred, ueoplPadSucc, ↓reduceIte, decide_true, List.headD_cons,
-          List.tail_cons, Bool.false_eq_true]
-      · have hPt : ueoplPadPred useInner n P (a, true :: x) = true :: P (a, x) := by
-          simp only [ueoplPadPred, List.headD_cons, List.tail_cons, decide_eq_true_eq, hx0,
-            ↓reduceIte, hui]
-        have hSt : ueoplPadSucc useInner n S (a, true :: P (a, x)) =
-            true :: S (a, P (a, x)) := by
-          change (if useInner a then true :: S (a, P (a, x)) else true :: P (a, x)) = _
-          exact ite_eq_left hui
-        rw [hPt, hSt] at h2
-        exact .inr (.inr ⟨fun h => h2 (congrArg (true :: ·) h), hx0⟩)
-
-private theorem ueoplPad_pair_sound {useInner : α → Bool} {n : α → ℕ}
-    {S : α × List Bool → List Bool} {V : α × List Bool → ℕ} {a : α} {z₁ z₂ : List Bool}
-    (hui : useInner a = true) (hV0 : V (a, zeroVertex (n a)) = 0)
+private theorem normalized_pair_sound {n : α → ℕ} {P S : α × List Bool → List Bool}
+    {V : α × List Bool → ℕ} {a : α} {z₁ z₂ : List Bool}
+    (hV0 : V (a, zeroVertex (n a)) = 0)
     (hz₁ : z₁.length = n a + 1) (hz₂ : z₂.length = n a + 1)
-    (hsol : IsUniqueEOPLSolUV3 (ueoplPadSucc useInner n S) (ueoplPadPotential useInner n V)
+    (hsol : IsUniqueEOPLSolUV3 (normalizedPotentialSucc n P S V) (normalizedPotential V)
       a z₁ z₂) :
     ∃ x y, z₁ = true :: x ∧ z₂ = true :: y ∧ x.length = n a ∧ y.length = n a ∧
       IsUniqueEOPLSolUV3 S V a x y := by
@@ -624,37 +478,36 @@ private theorem ueoplPad_pair_sound {useInner : α → Bool} {n : α → ℕ}
   have hx : x.length = n a := Nat.succ_injective hz₁
   have hy : y.length = n a := Nat.succ_injective hz₂
   obtain ⟨hne, hS₁, hS₂, hV⟩ := hsol
-  have hfalse_eq {u : List Bool} (h : false :: u ≠ ueoplPadSucc useInner n S (a, false :: u)) :
+  have hfalse_eq {u : List Bool}
+      (h : false :: u ≠ normalizedPotentialSucc n P S V (a, false :: u)) :
       u = zeroVertex (n a) := by
     by_contra hu
-    have hSu : ueoplPadSucc useInner n S (a, false :: u) = false :: u := by
-      simp only [ueoplPadSucc, List.headD_cons, List.tail_cons, Bool.false_eq_true,
-        decide_eq_true_eq, hu, ↓reduceIte]
-    exact h hSu.symm
+    exact h (normalizedPotentialSucc_false_of_ne (P := P) (S := S) (V := V) hu).symm
+  have hps_eq {u : List Bool} (h : true :: u ≠ normalizedPotentialSucc n P S V (a, true :: u)) :
+      potentialSucc n P S V (a, u) = S (a, u) := by
+    cases hout : hasPotentialOut n P S V a u
+    · exfalso
+      rw [normalizedPotentialSucc_true, potentialSucc_of_false hout] at h
+      exact h rfl
+    · exact potentialSucc_of_true hout
   cases b₁ <;> cases b₂
   · exact absurd (congrArg (false :: ·) ((hfalse_eq hS₁).trans (hfalse_eq hS₂).symm)) hne
   · have hx0 := hfalse_eq hS₁
     subst hx0
-    simp only [ueoplPadPotential, ueoplPadSucc, List.headD_cons, List.tail_cons,
-      Bool.false_eq_true, ↓reduceIte, decide_true, hui, hV0] at hV
+    rw [normalizedPotentialSucc_false_zeroVertex, normalizedPotential_false,
+      normalizedPotential_true, normalizedPotential_true, hV0] at hV
     omega
   · have hy0 := hfalse_eq hS₂
     subst hy0
-    simp only [ueoplPadPotential, List.headD_cons, List.tail_cons, Bool.false_eq_true,
-      ↓reduceIte, hui] at hV
+    rw [normalizedPotential_false, normalizedPotential_true] at hV
     omega
-  · simp only [ueoplPadSucc, ueoplPadPotential, List.headD_cons, List.tail_cons, ↓reduceIte,
-      hui, ne_eq, List.cons.injEq, true_and] at hne hS₁ hS₂ hV
-    exact ⟨x, y, rfl, rfl, hx, hy, hne, hS₁, hS₂, by omega⟩
-
-private def ueoplPadBack (useInner : α → Bool) (n : α → ℕ) (p : α × List Bool) : List Bool :=
-  if useInner p.1 then
-    if p.2.headD false then
-      true :: (p.2.tail.take (n p.1 + 1)).tail ++ (p.2.tail.drop (n p.1 + 1)).tail
-    else
-      false :: p.2.tail.tail
-  else
-    false :: zeroVertex (n p.1)
+  · have hSx := hps_eq hS₁
+    have hSy := hps_eq hS₂
+    rw [normalizedPotentialSucc_true, hSx] at hS₁ hV
+    rw [normalizedPotentialSucc_true, hSy] at hS₂
+    rw [normalizedPotential_true, normalizedPotential_true, normalizedPotential_true] at hV
+    exact ⟨x, y, rfl, rfl, hx, hy, fun h => hne (congrArg _ h),
+      fun h => hS₁ (congrArg _ h), fun h => hS₂ (congrArg _ h), by omega⟩
 
 /-- Every totalized *UniqueEOPL* family search-reduces in polynomial time to an unconditionally
 promised *UniqueEOPL* family on width `n a + 1`. -/
@@ -671,37 +524,45 @@ theorem mem_UEOPL_iff_promised {enc : α ↪ List Bool} {R : α → List Bool �
   constructor
   · rintro ⟨hR, n, P, S, V, hn, hP, hS, hV, hP_len, hS_len, hred⟩
     let ui := checkPromisedPotentialLine n P S V
-    have hui : ComputableInPolyTime ui enc encBool :=
-      computableInPolyTime_checkPromisedPotentialLine hn hP hS hV
-    let n' (a : α) : ℕ := n a + 1
-    let P' := ueoplPadPred ui n P
-    let S' := ueoplPadSucc ui n S
-    let V' := ueoplPadPotential ui n V
-    have hP'_len : PreservesWidth n' P' := preservesWidth_ueoplPadPred hP_len
-    have hS'_len : PreservesWidth n' S' := preservesWidth_ueoplPadSucc hS_len
-    have hprom' : ∀ a, PromisedPotentialLine n' P' S' V' a :=
-      promisedPotentialLine_ueoplPad ui n P S V
-    refine ⟨hR, n', P', S', V', by polytime [n'], by polytime [P', ueoplPadPred],
-      by polytime [S', ueoplPadSucc], by polytime [V', ueoplPadPotential],
-      hP'_len, hS'_len, hprom',
+    let back (p : α × List Bool) : List Bool :=
+      if ui p.1 then
+        if p.2.headD false then
+          true :: (p.2.tail.take (n p.1 + 1)).tail ++ (p.2.tail.drop (n p.1 + 1)).tail
+        else
+          false :: normalizedViolationBack n P S V (p.1, p.2.tail)
+      else
+        false :: zeroVertex (n p.1)
+    have hback : ComputableInPolyTime back (encProd enc encBits) encBits := by
+      have := computableInPolyTime_checkPromisedPotentialLine hn hP hS hV
+      have := computableInPolyTime_normalizedViolationBack hn hP hS hV
+      polytime [back]
+    have hS'_len : PreservesWidth (normalizedPotentialWidth n) (normalizedPotentialSucc n P S V) :=
+      fun a _ hw => length_normalizedPotentialSucc (hS_len a) hw
+    refine ⟨hR, normalizedPotentialWidth n, normalizedPotentialPred n P S V,
+      normalizedPotentialSucc n P S V, normalizedPotential V,
+      computableInPolyTime_normalizedPotentialWidth hn,
+      computableInPolyTime_normalizedPotentialPred hn hP hS hV,
+      computableInPolyTime_normalizedPotentialSucc hn hP hS hV,
+      computableInPolyTime_normalizedPotential hV,
+      fun a _ hw => length_normalizedPotentialPred (hP_len a) hw, hS'_len,
+      promisedPotentialLine_normalized n P S V,
       hred.trans (.of_isTotalSearch
-        (isTotalSearch_uniqueEOPLPromisedRel (fun a => (hprom' a).1) hS'_len)
-        ComputableInPolyTime.id'
-        (by polytime [ueoplPadBack] : ComputableInPolyTime (ueoplPadBack ui n)
-          (encProd enc encBits) encBits)
-        fun a w hw => ?_)⟩
-    unfold ueoplPadBack
+        (isTotalSearch_uniqueEOPLPromisedRel (lineSourcePromise_normalized n P S V) hS'_len)
+        ComputableInPolyTime.id' hback fun a w hw => ?_)⟩
+    dsimp only [back]
     cases hca : ui a
-    · refine .inl ⟨rfl, fun hp => ?_⟩
-      have : ui a = true := checkPromisedPotentialLine_eq_true_iff.mpr hp
-      rw [this] at hca
-      exact Bool.false_ne_true hca.symm
+    · exact .inl ⟨rfl, fun hp =>
+        Bool.false_ne_true (hca.symm.trans (checkPromisedPotentialLine_eq_true_iff.mpr hp))⟩
     · have hp : PromisedPotentialLine n P S V a := checkPromisedPotentialLine_eq_true_iff.mp hca
       rcases hw with ⟨z, rfl, hz, hsol⟩ | ⟨z₁, z₂, rfl, hz₁, hz₂, hsol⟩
-      · obtain ⟨x, rfl, hx, hvalid⟩ := ueoplPad_single_sound hca hp hz hsol
-        exact .inr (.inl ⟨x, rfl, hx, hvalid⟩)
-      · obtain ⟨x, y, rfl, rfl, hx, hy, hUV3⟩ :=
-          ueoplPad_pair_sound hca hp.2 hz₁ hz₂ hsol
+      · have heopl : endOfPotentialLinePromisedRel (normalizedPotentialWidth n)
+            (normalizedPotentialPred n P S V) (normalizedPotentialSucc n P S V)
+            (normalizedPotential V) a z :=
+          ⟨hz, hsol.elim (fun h => .inr (.inl h)) fun h => h.elim (fun h => .inr (.inr h)) .inl⟩
+        exact .inr (uniqueEOPLPromisedRel_of_eoplPromised
+          ((endOfPotentialLineViolationRel_iff_promised_of_promise hp.1).mp
+            (endOfPotentialLineViolationRel_normalizedViolationBack (hP_len a) heopl)))
+      · obtain ⟨x, y, rfl, rfl, hx, hy, hUV3⟩ := normalized_pair_sound hp.2 hz₁ hz₂ hsol
         have htk : ((true :: x) ++ (true :: y)).take (n a + 1) = true :: x :=
           List.take_left' (by simp only [List.length_cons, hx])
         have hdr : ((true :: x) ++ (true :: y)).drop (n a + 1) = true :: y :=
