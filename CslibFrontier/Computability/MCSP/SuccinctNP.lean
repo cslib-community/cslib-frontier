@@ -400,11 +400,12 @@ theorem computableInPolyTime_verifier :
 /-- **`SuccinctMCSP` is in `NP`** under `SuccinctMCSP.enc` (unary arity, framed sample list, and
 unary threshold) [OliveiraPichSanthanam2019, Section 4.1, proof of Theorem 1.4]. -/
 theorem mem_NP : SuccinctMCSP ∈ NP enc :=
-  ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Complexity.mem_NP.2 ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-- **`SuccinctMCSP` is in `NP`** under `SuccinctMCSP.encBinary` (unary arity, framed sample list,
 and binary threshold). -/
 theorem mem_NP_encBinary : SuccinctMCSP ∈ NP encBinary :=
-  ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier_encBinary, isVerifier_encBinary⟩
+  Complexity.mem_NP.2
+    ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier_encBinary, isVerifier_encBinary⟩
 
 end Cslib.SuccinctMCSP

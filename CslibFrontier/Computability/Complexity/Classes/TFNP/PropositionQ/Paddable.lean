@@ -109,7 +109,8 @@ theorem PropositionQ.polyTimeLengthIncreasingOneOneReducible {O : Set (List Bool
       (v.length = 2 * (w.length + 2) ∧ v.take (w.length + 2) ≠ v.drop (w.length + 2) ∧
         G w (v.take (w.length + 2)) = G w (v.drop (w.length + 2)))
   have hR : R ∈ TFNPWithOracle O encBits := by
-    refine ⟨⟨⟨2 * Polynomial.X + 4, fun w v h => ?_⟩, fun wv => decide (R wv.1 wv.2), ?_,
+    refine ⟨mem_FNPWithOracle.2
+        ⟨⟨2 * Polynomial.X + 4, fun w v h => ?_⟩, fun wv => decide (R wv.1 wv.2), ?_,
       fun w v => by simp⟩, fun w => ?_⟩
     · simp only [encBits, Function.Embedding.refl_apply, Polynomial.eval_add,
         Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_ofNat]

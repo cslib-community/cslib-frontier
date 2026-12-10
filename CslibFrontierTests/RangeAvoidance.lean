@@ -31,8 +31,8 @@ example : IsTotalSearch anyWordRel :=
 private def emptyRel (_ : List Bool) (w : List Bool) : Prop := w = []
 
 private theorem emptyRel_mem_TFNP : emptyRel ∈ TFNP encBits :=
-  ⟨⟨⟨0, fun _ w h => by simp [emptyRel] at h; simp [h]⟩, fun x => x.2.isEmpty, by fun_prop,
-    fun _ w => by simp [emptyRel]⟩, fun _ => ⟨[], rfl⟩⟩
+  ⟨mem_FNP.2 ⟨⟨0, fun _ w h => by simp [emptyRel] at h; simp [h]⟩, fun x => x.2.isEmpty,
+    by fun_prop, fun _ w => by simp [emptyRel]⟩, fun _ => ⟨[], rfl⟩⟩
 
 example : emptyRel ∈ TFSigma2P encBits :=
   TFNP_subset_TFSigma2P emptyRel_mem_TFNP

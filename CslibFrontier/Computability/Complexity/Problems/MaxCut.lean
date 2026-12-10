@@ -200,7 +200,7 @@ theorem isVerifier : IsVerifier encMaxCut (2 * Polynomial.X) verifier MaxCut := 
 
 /-- `MaxCut` belongs to `NP`. -/
 theorem mem_NP : MaxCut ∈ NP encMaxCut :=
-  ⟨2 * Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨2 * Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end MaxCut
 

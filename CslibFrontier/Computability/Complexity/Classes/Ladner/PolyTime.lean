@@ -402,7 +402,7 @@ theorem isVerifier : IsVerifier encBits Polynomial.X verifier SATH := by
 
 /-- **Ladner's language is in `NP`**, with the verifier evaluating the padded formula. -/
 theorem SATH_mem_NP : SATH ∈ NP encBits :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-! ### Machines deciding problems in `P` -/
 

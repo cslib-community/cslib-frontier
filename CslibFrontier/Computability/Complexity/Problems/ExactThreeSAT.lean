@@ -125,7 +125,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `ExactThreeSAT` belongs to `NP`. -/
 theorem mem_NP : ExactThreeSAT ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end ExactThreeSAT
 

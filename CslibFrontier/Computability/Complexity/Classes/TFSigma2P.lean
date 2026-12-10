@@ -105,7 +105,8 @@ theorem TFSigma2P.isTotalSearch (hR : R ∈ TFSigma2P enc) : IsTotalSearch R := 
 
 /-- Every `TFNP` search problem lies in `TFΣ₂^P` (by ignoring the universally quantified string). -/
 theorem TFNP_subset_TFSigma2P : TFNP enc ⊆ TFSigma2P enc := by
-  rintro R ⟨⟨⟨p, hbal⟩, V, hV, hR⟩, htot⟩
+  rintro R ⟨hR, htot⟩
+  obtain ⟨⟨p, hbal⟩, V, hV, hR⟩ := mem_FNP.1 hR
   refine ⟨p, fun a => ?_, fun x => V x.1, by fun_prop, fun a w => ?_⟩
   · obtain ⟨w, hw⟩ := htot a
     exact ⟨w, hbal a w hw, hw⟩

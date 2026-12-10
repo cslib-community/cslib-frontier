@@ -138,7 +138,7 @@ theorem computableInPolyTime_preimagePrefixVerifier
 time. -/
 theorem preimagePrefix_mem_NP (hf : ComputableInPolyTime f encBits encBits) :
     preimagePrefix f ∈ NP encPreimagePrefix := by
-  exact ⟨_, _, (computableInPolyTime_preimagePrefixVerifier hf),
+  exact mem_NP.2 ⟨_, _, (computableInPolyTime_preimagePrefixVerifier hf),
     isVerifier_preimagePrefixVerifier f⟩
 
 /-! ### Search to decision -/

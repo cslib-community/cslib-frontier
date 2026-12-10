@@ -94,12 +94,13 @@ theorem PropositionQ'.exists_bit (hQ : PropositionQ' A) {R : List Bool → List 
     (hφ : ComputableInPolyTime φ (encProd encBits encBits) encBool) :
     ∃ b : List Bool → Bool, ComputableInPolyTimeWithOracle A b encBits encBool ∧
       ∀ y, ∃ w, R (undelimit y) w ∧ b y = φ (y, w) := by
-  obtain ⟨T, ⟨⟨q, hq⟩, VT, hVT, hTV⟩, hTR, hRT⟩ := NPMVWithOracle.exists_FNPWithOracle hR
+  obtain ⟨T, hT, hTR, hRT⟩ := NPMVWithOracle.exists_FNPWithOracle hR
+  obtain ⟨⟨q, hq⟩, VT, hVT, hTV⟩ := mem_FNPWithOracle.1 hT
   -- The single-bit function: a solution `z` of `T` at `undelimit y` gives the bit `φ (y, w)`.
   let G : List Bool × List Bool → List Bool → Prop := fun yu z =>
     T (undelimit yu.1) z ∧ yu.2 = [φ (yu.1, undelimit z)]
   have hG : G ∈ FNPWithOracle A (encProd encBits encBits) := by
-    refine ⟨⟨q, fun yu z hz => (hq _ _ hz.1).trans (q.eval_mono ?_)⟩,
+    refine mem_FNPWithOracle.2 ⟨⟨q, fun yu z hz => (hq _ _ hz.1).trans (q.eval_mono ?_)⟩,
       fun yuz => VT (undelimit yuz.1.1, yuz.2) &&
         decide (yuz.1.2 = [φ (yuz.1.1, undelimit yuz.2)]), ?_, fun yu z => ?_⟩
     · have := Encoding.length_undelimit_le yu.1
@@ -111,7 +112,7 @@ theorem PropositionQ'.exists_bit (hQ : PropositionQ' A) {R : List Bool → List 
     · simp only [G, hTV, Bool.and_eq_true, decide_eq_true_eq]
   let B : List Bool → List Bool → Prop := fun y u => ∃ z, G (y, u) z
   have hB : B ∈ NPbVWithOracle A encBits := by
-    refine ⟨⟨⟨1, fun y u ⟨z, hz⟩ => ?_⟩, searchDomain_mem_NPWithOracle hG⟩,
+    refine ⟨mem_NPMVWithOracle.2 ⟨⟨1, fun y u ⟨z, hz⟩ => ?_⟩, searchDomain_mem_NPWithOracle hG⟩,
       fun y u ⟨z, hz⟩ => ?_⟩ <;> rw [show u = _ from hz.2]
     · simp
     · rfl
@@ -134,7 +135,7 @@ theorem PropositionQ'.polyTimeSelectable_of_NPSV (hQ : PropositionQ' A)
     {R : List Bool → List Bool → Prop} (hR : R ∈ NPSVWithOracle A encBits)
     (htot : IsTotalSearch R) : PolyTimeSelectableWithOracle A encBits R := by
   obtain ⟨hR, huniq⟩ := hR
-  obtain ⟨p, hp⟩ := hR.1
+  obtain ⟨p, hp⟩ := (mem_NPMVWithOracle.1 hR).1
   obtain ⟨b, hb, hbR⟩ := hQ.exists_bit hR htot
     (φ := fun yw => (delimit yw.2).getD (dropDelimited yw.1).length false) (by fun_prop)
   have hbits := ComputableInPolyTimeWithOracle.map_range (A := A) (input := encBits)
@@ -164,8 +165,8 @@ theorem PropositionQ.exists_TFNP_refinement (hQ : PropositionQ A)
     (htot : IsTotalSearch R) :
     ∃ R' ∈ TFNPWithOracle A encBits, ∀ x w, R' x w → R x w := by
   obtain ⟨f, hf, hfR⟩ := propositionQ_iff_NPMV.1 hQ R hR htot
-  obtain ⟨p, hp⟩ := hR.1
-  refine ⟨fun x w => w = f x, ⟨⟨⟨p, fun x w h => h ▸ hp x _ (hfR x)⟩,
+  obtain ⟨p, hp⟩ := (mem_NPMVWithOracle.1 hR).1
+  refine ⟨fun x w => w = f x, ⟨mem_FNPWithOracle.2 ⟨⟨p, fun x w h => h ▸ hp x _ (hfR x)⟩,
     fun xw => decide (xw.2 = f xw.1), ?_, fun x w => by simp⟩, fun x => ⟨_, rfl⟩⟩,
     fun x w h => h ▸ hfR x⟩
   exact (hf.preprocess (input := encProd encBits encBits)
@@ -180,7 +181,8 @@ theorem propositionQ'_of_exists_TFNP_refinement
       ∃ R' ∈ TFNPWithOracle A encBits, ∀ x w, R' x w → R x w) :
     PropositionQ' A := by
   refine propositionQ'_iff_NPbV.2 fun R ⟨hR, hbit⟩ htot => ?_
-  obtain ⟨R', ⟨⟨-, V, hV, hRV⟩, htot'⟩, hR'R⟩ := h R hR htot
+  obtain ⟨R', ⟨hR'F, htot'⟩, hR'R⟩ := h R hR htot
+  obtain ⟨-, V, hV, hRV⟩ := mem_FNPWithOracle.1 hR'F
   refine ⟨fun x => if V (x, [false]) then [false] else [true],
     (hV.preprocess (input := encBits) (g := fun x => (x, [false])) (by fun_prop)).map
       (g := fun b => if b then [false] else [true]) (by fun_prop), fun x => ?_⟩
@@ -203,12 +205,14 @@ theorem PWithOracle_eq_NPWithOracle_of_graph_mem_PWithOracle
       {xw : List Bool × List Bool | R xw.1 xw.2} ∈ PWithOracle A (encProd encBits encBits)) :
     PWithOracle A encBits = NPWithOracle A encBits := by
   refine Set.Subset.antisymm (PWithOracle_subset_NPWithOracle A _) fun L hL => ?_
-  obtain ⟨RL, ⟨⟨p, hp⟩, VL, hVL, hRLV⟩, hRL⟩ := mem_NPWithOracle_iff_exists_FNPWithOracle.1 hL
+  obtain ⟨RL, hRLF, hRL⟩ := mem_NPWithOracle_iff_exists_FNPWithOracle.1 hL
+  obtain ⟨⟨p, hp⟩, VL, hVL, hRLV⟩ := mem_FNPWithOracle.1 hRLF
   let R : List Bool → List Bool → Prop := fun x w => w = [false] ∨ w = [true] ∧ x ∈ L
   let G : List Bool × List Bool → List Bool → Prop := fun xw c =>
     xw.2 = [false] ∧ c = [] ∨ xw.2 = [true] ∧ RL xw.1 c
   have hG : G ∈ FNPWithOracle A (encProd encBits encBits) := by
-    refine ⟨⟨p, fun xw c hc => ?_⟩, fun xwc => decide (xwc.1.2 = [false] ∧ xwc.2 = []) ||
+    refine mem_FNPWithOracle.2
+        ⟨⟨p, fun xw c hc => ?_⟩, fun xwc => decide (xwc.1.2 = [false] ∧ xwc.2 = []) ||
       decide (xwc.1.2 = [true]) && VL (xwc.1.1, xwc.2), ?_, fun xw c => ?_⟩
     · rcases hc with ⟨-, rfl⟩ | ⟨-, hc⟩
       · simp
@@ -221,10 +225,10 @@ theorem PWithOracle_eq_NPWithOracle_of_graph_mem_PWithOracle
           decide (xwc.1.2 = [true]) && b) (by fun_prop)
     · simp only [G, hRLV, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
   have hR : R ∈ NPMVWithOracle A encBits := by
-    refine ⟨⟨1, fun x w hw => by rcases hw with rfl | ⟨rfl, -⟩ <;> simp⟩, ?_⟩
-    have : searchDomain G = {xw : List Bool × List Bool | R xw.1 xw.2} := by
+    refine mem_NPMVWithOracle.2 ⟨⟨1, fun x w hw => by rcases hw with rfl | ⟨rfl, -⟩ <;> simp⟩, ?_⟩
+    have : searchDomain G = searchGraph R := by
       ext ⟨x, w⟩
-      simp only [mem_searchDomain, G, R, Set.mem_ofPred_eq, ← hRL]
+      simp only [mem_searchDomain, mem_searchGraph, G, R, ← hRL]
       constructor
       · rintro ⟨c, ⟨h1, -⟩ | ⟨h1, hc⟩⟩
         · exact .inl h1

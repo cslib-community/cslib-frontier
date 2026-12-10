@@ -478,7 +478,7 @@ theorem PP_subset_NPWithOracle_image_SharpSATExact {α : Type} (enc : α ↪ Lis
   have hV : ComputableInPolyTimeWithOracle (encSharpSATTarget '' SharpSATExact) V
       (encProd enc encBits) encBool :=
     (hbit.computableInPolyTimeWithOracle _ |>.prod hmem).map bool_and
-  refine ⟨K_bits, V, hV, fun a => ?_⟩
+  refine mem_NPWithOracle.2 ⟨K_bits, V, hV, fun a => ?_⟩
   simpa only [V, Bool.and_eq_true, decide_eq_true_eq, encSharpSATTarget.injective.mem_set_image,
     SharpSATExact, Set.mem_ofPred_eq, hLq a, hfr a, K_bits, Polynomial.eval_add,
     Polynomial.eval_one] using testBit_SharpSAT_iff_exists_binaryWitness (hB_len a)

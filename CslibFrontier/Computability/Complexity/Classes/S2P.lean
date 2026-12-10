@@ -177,7 +177,8 @@ theorem S2P_subset_SigmaP_two_inter_PiP_two : S2P enc ⊆ SigmaP 2 enc ∩ PiP 2
 
 /-- **`NP ⊆ S₂P`.** -/
 theorem NP_subset_S2P : NP enc ⊆ S2P enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   refine ⟨p, 0, V, hV, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
   · obtain ⟨y, hy, hVy⟩ := (hA a).1 ha
     refine ⟨y, hy, fun z hz => ?_⟩
@@ -508,7 +509,7 @@ private theorem oracleS2PVerifier_no {t m : ℕ}
 theorem PWithOracle_subset_S2P {O : Set (List Bool)} (hO : O ∈ NP encBits) :
     PWithOracle O enc ⊆ S2P enc := by
   classical
-  obtain ⟨q_A, V_A, hV_A, hVer_A⟩ := hO
+  obtain ⟨q_A, V_A, hV_A, hVer_A⟩ := mem_NP.1 hO
   rintro L ⟨f, hf, hL⟩
   obtain ⟨t, m, machine, T, hout⟩ := hf.exists_replayOutput
   set W_A : Polynomial ℕ := q_A.comp (Polynomial.X + T)

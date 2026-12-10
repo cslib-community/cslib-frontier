@@ -45,7 +45,7 @@ example : ComputableInPolyTimeWithOracle
 
 -- Three solutions, including the empty word: exact-length padding must preserve all three.
 example : (fun (_ : List Bool) (w : List Bool) => w.length ≤ 1) ∈ FNP encBits := by
-  refine ⟨⟨1, fun _ _ h => by simpa using h⟩, fun q => decide (q.2.length ≤ 1), ?_, ?_⟩
+  refine mem_FNP.2 ⟨⟨1, fun _ _ h => by simpa using h⟩, fun q => decide (q.2.length ≤ 1), ?_, ?_⟩
   · exact ComputableInPolyTime.unary_le'
       (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd _ _))
       (ComputableInPolyTime.const 1)

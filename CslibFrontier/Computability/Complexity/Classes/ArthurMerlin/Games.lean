@@ -278,6 +278,7 @@ theorem AMGameClass_arthur {enc : α ↪ List Bool} : AMGameClass enc [.verifier
 /-- **The game `M` is `NP`.** -/
 theorem AMGameClass_merlin {enc : α ↪ List Bool} : AMGameClass enc [.prover] = NP enc := by
   ext A
+  rw [mem_NP]
   refine ⟨fun ⟨G, V, hG, hV, hA⟩ => ?_, fun ⟨q, V, hV, hA⟩ =>
     ⟨[(.prover, q)], V, rfl, hV, isAMGameVerifier_merlin_iff.2 hA⟩⟩
   obtain ⟨q, rfl⟩ := map_fst_eq_singleton hG

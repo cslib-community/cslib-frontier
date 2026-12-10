@@ -105,7 +105,7 @@ theorem language_eq_of_isVerifier {A : Set α}
   Set.ext fun a => (h a).symm
 
 /-- The language of an NP relation is in `NP`. -/
-theorem language_mem_NP : R.language ∈ NP enc :=
+theorem language_mem_NP : R.language ∈ NP enc := mem_NP.2
   ⟨R.certLength, R.verifier, R.computableInPolyTime_verifier, R.isVerifier_language⟩
 
 end NPRelation
@@ -113,7 +113,8 @@ end NPRelation
 /-- The problems in `NP` are exactly the languages of NP relations. -/
 theorem mem_NP_iff_exists_npRelation {enc : α ↪ List Bool} {A : Set α} :
     A ∈ NP enc ↔ ∃ R : NPRelation enc, R.language = A :=
-  ⟨fun ⟨p, V, hV, hA⟩ => ⟨⟨p, V, hV⟩, NPRelation.language_eq_of_isVerifier _ hA⟩,
+  ⟨fun h => let ⟨p, V, hV, hA⟩ := mem_NP.1 h
+    ⟨⟨p, V, hV⟩, NPRelation.language_eq_of_isVerifier _ hA⟩,
     fun ⟨R, hR⟩ => hR ▸ R.language_mem_NP⟩
 
 end Cslib.Complexity

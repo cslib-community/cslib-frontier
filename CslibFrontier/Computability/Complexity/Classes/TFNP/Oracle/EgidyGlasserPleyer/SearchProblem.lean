@@ -261,7 +261,8 @@ polynomial-time test of `|x| ∈ D` followed by one oracle query decides it. -/
 private theorem searchProblem_mem_FNPWithOracle (O : Set (List Bool)) :
     searchProblem O ∈ FNPWithOracle O encBits := by
   classical
-  refine ⟨⟨Polynomial.X, fun x w h => ?_⟩, fun p => if decide (p.1.length ∈ searchLengths) then
+  refine mem_FNPWithOracle.2
+      ⟨⟨Polynomial.X, fun x w h => ?_⟩, fun p => if decide (p.1.length ∈ searchLengths) then
       decide (p.2.length = p.1.length) && decide (p.2 ∈ O)
       else decide (p.2 = List.replicate p.1.length false), ?_, fun x w => ?_⟩
   · rw [Polynomial.eval_X]
@@ -302,8 +303,8 @@ whose oracle construction is not formalized here and is tracked in
 theorem prefixSearchProblem_mem_TFNPWithOracle {O : Set (List Bool)}
     (hO : ∀ d ∈ searchLengths, ∃ u ∈ searchSpace d, u ∈ O) :
     prefixSearchProblem O ∈ TFNPWithOracle O encBits := by
-  obtain ⟨-, V, hV, hRV⟩ := searchProblem_mem_FNPWithOracle O
-  refine ⟨⟨⟨Polynomial.X, fun x w h => ?_⟩, fun p => V (p.1, p.2 ++
+  obtain ⟨-, V, hV, hRV⟩ := mem_FNPWithOracle.1 (searchProblem_mem_FNPWithOracle O)
+  refine ⟨mem_FNPWithOracle.2 ⟨⟨Polynomial.X, fun x w h => ?_⟩, fun p => V (p.1, p.2 ++
       List.replicate (p.1.length - solutionLength p.1.length) false), hV.preprocess ?_,
       fun x w => hRV x _⟩, isTotalSearch_prefixSearchProblem hO⟩
   · rw [length_eq_of_prefixSearchProblem h, Polynomial.eval_X]

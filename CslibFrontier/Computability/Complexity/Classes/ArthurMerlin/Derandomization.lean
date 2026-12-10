@@ -93,7 +93,7 @@ theorem MA_subset_NP_of_PromiseBPP_subset_PromiseP
       mul_le_mul_iff_right₀ (Nat.two_pow_pos _)]
   obtain ⟨f, hf, hyes, hno⟩ := mem_PromiseP_iff.1 <|
     @h Q ⟨p, V', hV', fun z => ⟨(htransfer z true).2, (htransfer z false).2⟩⟩
-  refine ⟨q, f, hf, fun a => ⟨fun ha => ?_, fun ⟨w, hw, hfw⟩ => ?_⟩⟩
+  refine mem_NP.2 ⟨q, f, hf, fun a => ⟨fun ha => ?_, fun ⟨w, hw, hfw⟩ => ?_⟩⟩
   · obtain ⟨y, hy⟩ := (hMA a).1 ha
     exact ⟨List.ofFn y, List.length_ofFn, hyes (a, List.ofFn y) hy⟩
   · by_contra ha

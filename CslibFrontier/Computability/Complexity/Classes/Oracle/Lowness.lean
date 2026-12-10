@@ -215,7 +215,8 @@ of polynomial length gives an ordinary `#P` support for the original language. -
 theorem NPWithOracle_subset_NP_of_PWithOracle_subset_NP
     (h : PWithOracle A (encProd enc encBits) ⊆ NP (encProd enc encBits)) :
     NPWithOracle A enc ⊆ NP enc := by
-  rintro L ⟨p, V, hV, hL⟩
+  intro L hL
+  obtain ⟨p, V, hV, hL⟩ := mem_NPWithOracle.1 hL
   have hV_mem : {x : α × List Bool | V x = true} ∈ PWithOracle A (encProd enc encBits) :=
     ⟨V, hV, fun _ => Iff.rfl⟩
   obtain ⟨F, hF, hFV⟩ := mem_NP_iff_exists_SharpP.mp (h hV_mem)

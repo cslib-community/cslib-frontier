@@ -121,7 +121,7 @@ theorem searchRel_mem_FPSearch : searchRel ∈ FPSearch encBoolTable := by
   have hn : ComputableInPolyTime (fun A : List (List Bool) => A.length * A.length)
       encBoolTable encUnary := by fun_prop
   obtain ⟨p, hp⟩ := hn.polyBounded.exists_polynomial
-  refine ⟨⟨⟨p, fun A w hw => hw.1.le.trans (hp A)⟩,
+  refine ⟨mem_FNP.2 ⟨⟨p, fun A w hw => hw.1.le.trans (hp A)⟩,
     fun q => decide (q.2.length = q.1.length * q.1.length) && ZeroOnePermanent.verifier q,
     by fun_prop, fun A w => by simp [searchRel]⟩,
     fun A => if ZeroOnePermanent.verifier (A, matchingWord A) then some (matchingWord A)

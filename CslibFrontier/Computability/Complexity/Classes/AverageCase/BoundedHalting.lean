@@ -341,7 +341,7 @@ theorem steps_encode (c z : List Bool) (t : ℕ) : steps (encode c z t) = t := b
 
 /-- **`BH ∈ NP`**, with certificates of length `2|y| + 1` (framed witnesses). -/
 theorem BH_mem_NP : BH ∈ NP encBits := by
-  refine ⟨2 * Polynomial.X + 1, verifier, verifier_polyTime, IsVerifier.of_padding ?_ ?_⟩
+  refine mem_NP.2 ⟨2 * Polynomial.X + 1, verifier, verifier_polyTime, IsVerifier.of_padding ?_ ?_⟩
   · intro y w _ hV
     simp only [verifier, Bool.and_eq_true, decide_eq_true_eq] at hV
     obtain ⟨⟨hy, hlen⟩, hrun⟩ := hV

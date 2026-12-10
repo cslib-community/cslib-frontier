@@ -271,7 +271,7 @@ example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePT
 /-- A verifier reading only its instance, under a pair encoding. -/
 example : MultiTapeNTM.DecidableInPolyTime {a : Bool × ℕ | a.1 = true}
     (encProd encBool encNat) := by
-  refine decidableInPolyTime_of_mem_NP ⟨0, fun x => x.1.1, ?_, fun a => by simp⟩
+  refine decidableInPolyTime_of_mem_NP (mem_NP.2 ⟨0, fun x => x.1.1, ?_, fun a => by simp⟩)
   exact (ComputableInPolyTime.fst encBool encNat).comp
     (ComputableInPolyTime.fst (encProd encBool encNat) encBits)
 

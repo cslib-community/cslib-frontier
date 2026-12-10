@@ -1682,7 +1682,7 @@ theorem MA_subset_ioNP_of_frequently_two_pow_le_complexity
             encBits_apply]
       rwa [hlen_pre] at h
   let D : Set α := {a | ∃ w : List Bool, w.length = q.eval (enc a).length ∧ f (a, w) = true}
-  refine ⟨D, ⟨q, f, hf, fun _ => Iff.rfl⟩,
+  refine ⟨D, mem_NP.2 ⟨q, f, hf, fun _ => Iff.rfl⟩,
     (hfreq.and_eventually hsurj).mono fun N ⟨hN, hN_inh⟩ =>
       ⟨hN_inh, fun a ha => ⟨fun haA => ?_, fun haD => ?_⟩⟩⟩
   · subst ha

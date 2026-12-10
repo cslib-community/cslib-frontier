@@ -47,7 +47,8 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 the verifier on `w` when `b = true`. The majority accepts exactly when the verifier accepts some
 certificate. -/
 theorem NP_subset_PP : NP enc ⊆ PP enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   let V' (x : α × List Bool) : Bool := !(x.2.headD false) || V (x.1, x.2.tail)
   refine ⟨p + 1, V', by polytime, fun a => ?_⟩
   have hacc (m : ℕ) : acceptCount V' a (m + 1) = 2 ^ m + acceptCount V a m := by

@@ -17,7 +17,7 @@ private abbrev sampleE : Set (List Bool × List Bool) :=
   {y | y.2.headD false = true}
 
 private theorem sampleE_mem_NP : sampleE ∈ NP (encProd encBits encBits) :=
-  ⟨0, fun x => x.1.2.headD false, by fun_prop, fun _ => by simp [sampleE]⟩
+  mem_NP.2 ⟨0, fun x => x.1.2.headD false, by fun_prop, fun _ => by simp [sampleE]⟩
 
 /-- The `kadinChain` built from a concrete `NP` language lies in `BH r` at every level `r`. -/
 example (r : ℕ) :

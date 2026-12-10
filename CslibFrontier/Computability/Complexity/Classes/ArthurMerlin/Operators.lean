@@ -46,7 +46,8 @@ theorem BPOp_NP : BPOp enc (NP (encProd enc encBits)) = AM enc := by
   classical
   ext A
   constructor
-  · rintro ⟨p, B, ⟨s, W, hW, hB⟩, hA⟩
+  · rintro ⟨p, B, hBNP, hA⟩
+    obtain ⟨s, W, hW, hB⟩ := mem_NP.1 hBNP
     let q := s.comp (2 * Polynomial.X + 1 + p)
     let V : α × List Bool → Bool := fun x =>
       W ((x.1, x.2.take (p.eval (enc x.1).length)),

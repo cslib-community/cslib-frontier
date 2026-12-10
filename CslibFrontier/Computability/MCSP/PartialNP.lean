@@ -260,12 +260,13 @@ theorem computableInPolyTime_verifier :
 /-- **`PartialMCSP` is in `NP`** under `PartialMCSP.enc` (framed `Option Bool` truth table and
 unary threshold) [Hirahara2022, ECCC TR22-119, Definition 8.4, p. 30]. -/
 theorem mem_NP : PartialMCSP ∈ NP enc :=
-  ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Complexity.mem_NP.2 ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-- **`PartialMCSP` is in `NP`** under `PartialMCSP.encBinary` (framed `Option Bool` truth table
 and binary threshold) [Ilango2020FOCS, Section II.B; ECCC TR20-183, Section 2.2]. -/
 theorem mem_NP_encBinary : PartialMCSP ∈ NP encBinary :=
-  ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier_encBinary, isVerifier_encBinary⟩
+  Complexity.mem_NP.2
+    ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier_encBinary, isVerifier_encBinary⟩
 
 /-! ### Polynomial-time reduction from `MCSP` to `PartialMCSP` -/
 

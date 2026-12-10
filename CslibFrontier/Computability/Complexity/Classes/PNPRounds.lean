@@ -162,7 +162,8 @@ theorem PNPParallel_subset_PNPRounds_one {α : Type} {enc : α ↪ List Bool} {L
     (hL : L ∈ PNPParallel enc) :
     ∃ s : Polynomial ℕ, L ∈ PNPRounds (fun _ => 1) (fun n => s.eval n) enc := by
   classical
-  obtain ⟨A, ⟨pA, VA, hVA, hA⟩, gen, dec, hgen, hdec, hL_spec⟩ := mem_PNPParallel.mp hL
+  obtain ⟨A, hANP, gen, dec, hgen, hdec, hL_spec⟩ := mem_PNPParallel.mp hL
+  obtain ⟨pA, VA, hVA, hA⟩ := mem_NP.1 hANP
   obtain ⟨c, d, hgen_len⟩ := hgen.polyBounded_length.exists_le
   -- Bound the maximum query length in `gen a` by `Q.eval |enc a|`, then witness length by `pA ∘ Q`.
   let Q : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ d

@@ -264,7 +264,8 @@ theorem isInteractiveProof_npVerifier {p : Polynomial ℕ} {V : α × List Bool 
 
 /-- **`NP ⊆ IP`**, with one message, completeness `1` and soundness error `0`. -/
 theorem NP_subset_IP (enc : α ↪ List Bool) : NP enc ⊆ IP enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   exact mem_IP_of (isOraclePPTOn_npVerifier (p := p) hV) (isInteractiveProof_npVerifier hA)
     (ENNReal.div_le_of_le_mul (by norm_num)) bot_le
 

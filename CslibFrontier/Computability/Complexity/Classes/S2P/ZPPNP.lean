@@ -642,7 +642,7 @@ private theorem caiOracle_mem_NPWithOracle {O : Set (List Bool)} {g : List Bool 
       Bool.not_false, List.tail_cons, List.headD_cons, Bool.true_and, beq_iff_eq]
   have hNP_signed :
       caiOracle (fun p => g (encProd encBits encBits p)) ∈ NPWithOracle signedG encBits :=
-    ⟨Polynomial.X, caiOracleRawVer signedG,
+    mem_NPWithOracle.2 ⟨Polynomial.X, caiOracleRawVer signedG,
       computableInPolyTimeWithOracle_caiOracleRawVer signedG,
       fun w => by
         simpa only [encBits_apply, Polynomial.eval_X] using caiOracle_verifier_spec hcons_signedG w⟩

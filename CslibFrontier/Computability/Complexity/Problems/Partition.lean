@@ -97,7 +97,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `Partition` belongs to `NP`. -/
 theorem mem_NP : Partition ∈ NP (encList encNat) :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end Partition
 

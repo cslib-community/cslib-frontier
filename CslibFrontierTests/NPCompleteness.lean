@@ -32,7 +32,7 @@ example : {w : List Bool | w.headD false = true} ∈ NP encBits :=
 /-- For NP, the verifier also needs a proved certificate bound: here exactly the encoded
 instance length, represented by the polynomial `X`. -/
 theorem clique_mem_NP : Clique ∈ NP encCliqueInstance :=
-  ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
+  mem_NP.2 ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
 
 /-- Complement the graph on its declared vertices, leaving the requested size unchanged. -/
 def complementInstance (x : IndependentSetInstance) : CliqueInstance := ⟨x.graph.compl, x.m⟩

@@ -95,7 +95,8 @@ private theorem translate_mem_TFNPWithOracle {pM pN : Polynomial ℕ}
     (fun y d => d.length = pN.eval (undelimit y).length ∧
       (verifierSearch encBits pM VM (undelimit y) (dropDelimited y) →
         VN (undelimit y, d) = true)) ∈ TFNPWithOracle A encBits := by
-  refine ⟨⟨⟨pN, fun y d h => h.1.le.trans (pN.eval_mono (Encoding.length_undelimit_le y))⟩,
+  refine ⟨mem_FNPWithOracle.2
+      ⟨⟨pN, fun y d h => h.1.le.trans (pN.eval_mono (Encoding.length_undelimit_le y))⟩,
     fun yd => decide (yd.2.length = pN.eval (undelimit yd.1).length) &&
       (!(decide ((dropDelimited yd.1).length = pM.eval (undelimit yd.1).length) &&
         VM (undelimit yd.1, dropDelimited yd.1)) || VN (undelimit yd.1, yd.2)), ?_,

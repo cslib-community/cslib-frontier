@@ -198,7 +198,7 @@ theorem computableInPolyTime_verifier :
 
 /-- **`TMSAT` is in `NP`.** -/
 theorem mem_NP : TMSAT ∈ NP encTMSATInstance :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-! ### Hardness -/
 

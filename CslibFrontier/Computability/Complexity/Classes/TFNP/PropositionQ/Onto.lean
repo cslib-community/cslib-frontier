@@ -71,7 +71,7 @@ private theorem inverse_mem_TFNPWithOracle {f : List Bool → List Bool}
     (hf : ComputableInPolyTimeWithOracle A f encBits encBits) {q : Polynomial ℕ}
     (hq : ∀ x, x.length ≤ q.eval (f x).length) (hfs : Function.Surjective f) :
     (fun y x => f x = y) ∈ TFNPWithOracle A encBits := by
-  refine ⟨⟨⟨q, fun y x h => h ▸ hq x⟩, fun yx => decide (f yx.2 = yx.1), ?_,
+  refine ⟨mem_FNPWithOracle.2 ⟨⟨q, fun y x h => h ▸ hq x⟩, fun yx => decide (f yx.2 = yx.1), ?_,
       fun y x => by simp⟩, fun y => (hfs y).imp fun _ h => h⟩
   exact (hf.preprocess (input := encProd encBits encBits)
     (g := fun yx : List Bool × List Bool => yx.2) (by fun_prop)).map_with (output := encBool)
@@ -174,7 +174,7 @@ theorem propositionQ_iff_onto :
   · intro h
     refine propositionQ_iff_TFNP_subset_FPSearch.2 fun R ⟨hR, htot⟩ => ?_
     rw [mem_FPSearchWithOracle_iff_polyTimeSelectable hR htot]
-    obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := hR
+    obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := mem_FNPWithOracle.1 hR
     obtain ⟨g, hg, hfg⟩ := h (ontoOf V p) (ontoOf_computable hV) ⟨_, length_le_ontoOf V p⟩
       (surjective_ontoOf hRV hp htot)
     refine ⟨fun x => dropDelimited (g (true :: x)).tail,
@@ -198,7 +198,8 @@ theorem propositionQ'_iff_onto :
     obtain ⟨g, hg, hgR⟩ := propositionQ'_iff_TFNP.1 hQ _ (inverse_mem_TFNPWithOracle hf hq hfs)
     exact ⟨g, hg, hgR⟩
   · intro h
-    refine propositionQ'_iff_TFNP.2 fun R ⟨⟨⟨p, hp⟩, V, hV, hRV⟩, htot⟩ => ?_
+    refine propositionQ'_iff_TFNP.2 fun R ⟨hR, htot⟩ => ?_
+    obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := mem_FNPWithOracle.1 hR
     obtain ⟨g, hg, hfg⟩ := h (ontoOf V p) (ontoOf_computable hV) ⟨_, length_le_ontoOf V p⟩
       (surjective_ontoOf hRV hp htot)
     refine ⟨fun x => if V (x, []) then [] else g (true :: x),

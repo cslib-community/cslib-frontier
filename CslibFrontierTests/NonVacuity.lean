@@ -89,8 +89,8 @@ example :
     (∅ : Set (List Bool)) ∈ RP encBits :=
   ⟨⟨fun _ => false, .const false, fun _ => by simp⟩,
    ⟨fun _ => true, .const true, fun _ => by simp⟩,
-   ⟨0, fun _ => false, .const false, fun _ => by simp⟩,
-   ⟨0, fun _ => true, .const true, fun _ => by simp⟩,
+   mem_NP.2 ⟨0, fun _ => false, .const false, fun _ => by simp⟩,
+   mem_NP.2 ⟨0, fun _ => true, .const true, fun _ => by simp⟩,
    ⟨0, fun _ => false, .const false, fun _ => ⟨fun h => h.elim, fun _ => by
       simp only [BoundedErrorAt, Polynomial.eval_zero, pow_zero, mul_one]
       exact le_trans (by norm_num : 2 ≤ 3 * 1)

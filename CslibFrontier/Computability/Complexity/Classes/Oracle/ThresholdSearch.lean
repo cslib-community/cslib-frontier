@@ -1100,7 +1100,8 @@ theorem computableInPolyTime_thresholdVerifier :
 
 /-- `MaxSATThreshold` belongs to `NP`. -/
 theorem mem_NP_threshold : MaxSATThreshold ∈ NP encMaxSATQuery :=
-  ⟨Polynomial.X, thresholdVerifier, computableInPolyTime_thresholdVerifier, isVerifier_threshold⟩
+  mem_NP.2
+    ⟨Polynomial.X, thresholdVerifier, computableInPolyTime_thresholdVerifier, isVerifier_threshold⟩
 
 /-- Specification of unweighted Max-SAT as a `MaxThresholdSpec`. -/
 def thresholdSpec : MaxThresholdSpec (CNF ℕ) (ℕ → Bool) where
