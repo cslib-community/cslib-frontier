@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Layout
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm
-import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -142,33 +140,9 @@ theorem computeThreshProg_spec {w n mRef : ℕ} {s : Memory.State}
 
 /-! ## Private Inner Sub-Programs and Word-Encoded Arguments -/
 
-private structure FTRelaxUpdateArgs where
-  ctx : FTCtx
-  y : ℕ
-  eIdx : ℕ
-  ew : ℕ
-  touchedLen : ℕ
+private abbrev FTRelaxUpdateArgs := FTCtx × ℕ × ℕ × ℕ × ℕ
 
-private word_enc_structure encFTRelaxUpdateArgs : FTRelaxUpdateArgs where
-  ctx : encFTCtx,
-  y : wordWords,
-  eIdx : wordWords,
-  ew : wordWords,
-  touchedLen : wordWords
-
-private instance : WordEncoding FTRelaxUpdateArgs := ⟨13, encFTRelaxUpdateArgs⟩
-
-private structure FTRelaxEnv where
-  ctx : FTCtx
-  treeId : ℕ
-  pStart : ℕ
-
-private word_enc_structure encFTRelaxEnv : FTRelaxEnv where
-  ctx : encFTCtx,
-  treeId : wordWords,
-  pStart : wordWords
-
-private instance : WordEncoding FTRelaxEnv := ⟨11, encFTRelaxEnv⟩
+private abbrev FTRelaxEnv := FTCtx × ℕ × ℕ
 
 /-- Input bundle for `ftScanVertex`. -/
 structure FTScanArgs where
@@ -191,52 +165,65 @@ word_enc_structure encFTScanArgs : FTScanArgs where
 instance : WordEncoding FTScanArgs := ⟨12, encFTScanArgs⟩
 
 
-private def ftRelaxUpdate (d : FTRelaxUpdateArgs) : Memory.Prog ℕ := do
-  let cur ← getKeyProg d.ctx.n d.ctx.fhBase d.y
-  match cur with
-  | none =>
-    Memory.write (d.ctx.auxBase + d.ctx.n + d.y) d.eIdx
-    Memory.write (d.ctx.auxBase + 4 * d.ctx.n + d.touchedLen) d.y
-    insertProg d.ctx.n d.ctx.fhBase d.y d.ew
-    pure (d.touchedLen + 1)
-  | some oldW =>
-    if d.ew < oldW then
-      Memory.write (d.ctx.auxBase + d.ctx.n + d.y) d.eIdx
-      decreaseKeyProg d.ctx.n d.ctx.fhBase d.y d.ew
-      pure d.touchedLen
-    else
-      pure d.touchedLen
+private def ftRelaxUpdate : FTRelaxUpdateArgs → Memory.Prog ℕ
+  | (ctx, y, eIdx, ew, touchedLen) => do
+    let cur ← getKeyProg ctx.n ctx.fhBase y
+    match cur with
+    | none =>
+      Memory.write (ctx.auxBase + ctx.n + y) eIdx
+      Memory.write (ctx.auxBase + 4 * ctx.n + touchedLen) y
+      insertProg ctx.n ctx.fhBase y ew
+      pure (touchedLen + 1)
+    | some oldW =>
+      if ew < oldW then
+        Memory.write (ctx.auxBase + ctx.n + y) eIdx
+        decreaseKeyProg ctx.n ctx.fhBase y ew
+        pure touchedLen
+      else
+        pure touchedLen
 
-private def ftRelaxUpdateSafe (w : ℕ) (d : FTRelaxUpdateArgs) (s : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w (d.ctx.fhBase + (9 * d.ctx.n + 5)) ∧ Fits w d.ctx.m ∧
-    Fits w (d.ctx.auxBase + 5 * d.ctx.n) ∧ Fits w d.ew ∧
-    d.y < d.ctx.n ∧ d.eIdx < d.ctx.m ∧ d.touchedLen < d.ctx.n ∧
-    d.ctx.auxBase + 5 * d.ctx.n ≤ s.frontier ∧
-    (d.ctx.auxBase + 5 * d.ctx.n ≤ d.ctx.fhBase ∨
-      d.ctx.fhBase + 9 * d.ctx.n + 5 ≤ d.ctx.auxBase) ∧
-    (let cur := (Memory.spec 0).clientResult s (getKeyProg d.ctx.n d.ctx.fhBase d.y)
-     let s₁ := (Memory.spec 0).clientState s (getKeyProg d.ctx.n d.ctx.fhBase d.y)
-     ∀ oldW, cur = some oldW → d.ew < oldW →
-       decreaseValid w ![d.ctx.n, d.ctx.fhBase, d.y, d.ew]
-         ⟨Function.update s₁.mem (d.ctx.auxBase + d.ctx.n + d.y) d.eIdx, s₁.frontier⟩)
+private def ftRelaxUpdateSafe (w : ℕ) : FTRelaxUpdateArgs → Memory.State → Prop
+  | (ctx, y, eIdx, ew, touchedLen), s =>
+    Fits w 16 ∧ Fits w (ctx.fhBase + (9 * ctx.n + 5)) ∧ Fits w ctx.m ∧
+      Fits w (ctx.auxBase + 5 * ctx.n) ∧ Fits w ew ∧
+      y < ctx.n ∧ eIdx < ctx.m ∧ touchedLen < ctx.n ∧
+      ctx.auxBase + 5 * ctx.n ≤ s.frontier ∧
+      (ctx.auxBase + 5 * ctx.n ≤ ctx.fhBase ∨
+        ctx.fhBase + 9 * ctx.n + 5 ≤ ctx.auxBase) ∧
+      (let cur := (Memory.spec 0).clientResult s (getKeyProg ctx.n ctx.fhBase y)
+       let s₁ := (Memory.spec 0).clientState s (getKeyProg ctx.n ctx.fhBase y)
+       ∀ oldW, cur = some oldW → ew < oldW →
+         decreaseValid w ![ctx.n, ctx.fhBase, y, ew]
+           ⟨Function.update s₁.mem (ctx.auxBase + ctx.n + y) eIdx, s₁.frontier⟩)
+
+private theorem ftRelaxUpdate_realize_goals {w y eIdx ew touchedLen : ℕ} {ctx : FTCtx}
+    {s : Memory.State} (h : ftRelaxUpdateSafe w (ctx, y, eIdx, ew, touchedLen) s) :
+    let s₁ := (Memory.spec 0).clientState s (getKeyProg ctx.n ctx.fhBase y)
+    let cur := (Memory.spec 0).clientResult s (getKeyProg ctx.n ctx.fhBase y)
+    Fits w 16 ∧ Fits w (ctx.fhBase + (9 * ctx.n + 5)) ∧ Fits w ctx.m ∧
+      Fits w (ctx.auxBase + 5 * ctx.n) ∧ Fits w ew ∧ Fits w (touchedLen + 1) ∧
+      Fits w (ctx.auxBase + ctx.n + y) ∧ Fits w (ctx.auxBase + 4 * ctx.n + touchedLen) ∧
+      y < ctx.n ∧ eIdx < ctx.m ∧ touchedLen < ctx.n ∧
+      ctx.auxBase + 5 * ctx.n ≤ s₁.frontier ∧
+      (∀ oldW, cur = some oldW → ew < oldW →
+        decreaseValid w ![ctx.n, ctx.fhBase, y, ew]
+          ⟨Function.update s₁.mem (ctx.auxBase + ctx.n + y) eIdx, s₁.frontier⟩) := by
+  rcases h with ⟨h16, hfh, hm, haux, hew, hy, he, htl, hfr, _, hdec⟩
+  have hfr_gk := Memory.frontier_le_clientState (w := 0) s (getKeyProg ctx.n ctx.fhBase y)
+  exact ⟨h16, hfh, hm, haux, hew, by fits, by fits, by fits, hy, he, htl, hfr.trans hfr_gk, hdec⟩
 
 private theorem realizes_ftRelaxUpdate : Realizes .exact
     ftRelaxUpdate WordEncoding.encode WordEncoding.encode ftRelaxUpdateSafe (fun _ _ => 0) := by
   unfold ftRelaxUpdate
   realize [realizes_getKeyProg, realizes_insertProg, realizes_decreaseKeyProg]
   all_goals
-    rcases h with ⟨h16, hfh, hm, haux, hew, hy, he, htl, hfr, hdisj, hdec⟩
-    have hfr_gk := Memory.frontier_le_clientState (w := 0) s
-      (getKeyProg d.ctx.n d.ctx.fhBase d.y)
-    have hfr_w : ∀ t a v,
-        ((Memory.spec 0).clientState t (Memory.write a v)).frontier = t.frontier :=
-      fun _ _ _ => rfl
-    simp only [hfr_w] at *
+    rcases d with ⟨ctx, y, eIdx, ew, touchedLen⟩
+    obtain ⟨h16, hfh, hm, haux, hew, htl1, hb, ht, hy, he, htl, hfr1, hdec⟩ :=
+      ftRelaxUpdate_realize_goals h
     first
-    | exact hy
-    | fits
+    | exact hy | exact hfh | exact htl1 | exact hb | exact ht
     | omega
-    | (cases hcur : (Memory.spec 0).clientResult s (getKeyProg d.ctx.n d.ctx.fhBase d.y) with
+    | (cases hcur : (Memory.spec 0).clientResult s (getKeyProg ctx.n ctx.fhBase y) with
        | none =>
          have h0 : optionWords (none : Option ℕ) 0 = 0 := rfl
          simp only [hcur, h0] at *
@@ -247,35 +234,39 @@ private theorem realizes_ftRelaxUpdate : Realizes .exact
          simp only [hcur, h0, h1] at *
          exact hdec oldW rfl (by assumption))
 
-private def ftRelaxOne (d : FTRelaxEnv × ℕ × ℕ) : Memory.Prog (ℕ × ℕ) := do
-  let y ← Memory.read (d.1.ctx.adjBase + 2 * (d.1.pStart + d.2.1))
-  let eIdx ← Memory.read (d.1.ctx.adjBase + 2 * (d.1.pStart + d.2.1) + 1)
-  let trY ← Memory.read (d.1.ctx.auxBase + y)
-  if trY = d.1.treeId then pure (d.2.1 + 1, d.2.2)
-  else do
-    let ew ← Memory.read (d.1.ctx.edgeBase + 4 * eIdx + 2)
-    let tl' ← ftRelaxUpdate ⟨d.1.ctx, y, eIdx, ew, d.2.2⟩
-    pure (d.2.1 + 1, tl')
+private def ftRelaxOne : FTRelaxEnv × ℕ × ℕ → Memory.Prog (ℕ × ℕ)
+  | ((ctx, treeId, pStart), k, tl) => do
+    let y ← Memory.read (ctx.adjBase + 2 * (pStart + k))
+    let eIdx ← Memory.read (ctx.adjBase + 2 * (pStart + k) + 1)
+    let trY ← Memory.read (ctx.auxBase + y)
+    if trY = treeId then pure (k + 1, tl)
+    else do
+      let ew ← Memory.read (ctx.edgeBase + 4 * eIdx + 2)
+      let tl' ← ftRelaxUpdate (ctx, y, eIdx, ew, tl)
+      pure (k + 1, tl')
 
-private def ftRelaxOneSafe (w : ℕ) (d : FTRelaxEnv × ℕ × ℕ) (s : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w (d.1.ctx.adjBase + 4 * d.1.ctx.m) ∧
-    Fits w (d.1.ctx.edgeBase + 4 * d.1.ctx.m) ∧ Fits w (d.1.pStart + d.2.1 + 1) ∧
-    d.1.pStart + d.2.1 < 2 * d.1.ctx.m ∧
-    d.1.ctx.adjBase + 4 * d.1.ctx.m ≤ s.frontier ∧
-    d.1.ctx.edgeBase + 4 * d.1.ctx.m ≤ s.frontier ∧
-    d.1.ctx.auxBase + d.1.ctx.n ≤ s.frontier ∧
-    (let y := s.mem (d.1.ctx.adjBase + 2 * (d.1.pStart + d.2.1))
-     let eIdx := s.mem (d.1.ctx.adjBase + 2 * (d.1.pStart + d.2.1) + 1)
-     y < d.1.ctx.n ∧ eIdx < d.1.ctx.m ∧
-     (s.mem (d.1.ctx.auxBase + y) ≠ d.1.treeId →
-       ftRelaxUpdateSafe w ⟨d.1.ctx, y, eIdx, s.mem (d.1.ctx.edgeBase + 4 * eIdx + 2), d.2.2⟩ s))
+private def ftRelaxOneSafe (w : ℕ) : FTRelaxEnv × ℕ × ℕ → Memory.State → Prop
+  | ((ctx, treeId, pStart), k, tl), s =>
+    Fits w 16 ∧ Fits w (ctx.adjBase + 4 * ctx.m) ∧
+      Fits w (ctx.edgeBase + 4 * ctx.m) ∧ Fits w (pStart + k + 1) ∧
+      pStart + k < 2 * ctx.m ∧
+      ctx.adjBase + 4 * ctx.m ≤ s.frontier ∧
+      ctx.edgeBase + 4 * ctx.m ≤ s.frontier ∧
+      ctx.auxBase + ctx.n ≤ s.frontier ∧
+      (let y := s.mem (ctx.adjBase + 2 * (pStart + k))
+       let eIdx := s.mem (ctx.adjBase + 2 * (pStart + k) + 1)
+       y < ctx.n ∧ eIdx < ctx.m ∧
+       (s.mem (ctx.auxBase + y) ≠ treeId →
+         ftRelaxUpdateSafe w (ctx, y, eIdx, s.mem (ctx.edgeBase + 4 * eIdx + 2), tl) s))
 
 private theorem realizes_ftRelaxOne : Realizes .exact
-    ftRelaxOne (appendWords encFTRelaxEnv WordEncoding.encode) WordEncoding.encode
+    ftRelaxOne WordEncoding.encode WordEncoding.encode
     ftRelaxOneSafe (fun _ _ => 0) := by
   unfold ftRelaxOne
   realize [realizes_ftRelaxUpdate]
   all_goals
+    rcases d with ⟨⟨ctx, treeId, pStart⟩, k, tl⟩
+    dsimp only [ftRelaxOneSafe] at *
     rcases h with ⟨h16, hadj, hedge, hstep, h2m, hadj_fr, hedge_fr, haux_fr, hy, he, hupd⟩
     first
     | exact hupd (by assumption)
@@ -285,7 +276,7 @@ private theorem realizes_ftRelaxOne : Realizes .exact
 def ftScanVertex (d : FTScanArgs) : Memory.Prog ℕ := do
   let pStart ← Memory.read (d.ctx.offBase + d.x)
   let pEnd ← Memory.read (d.ctx.offBase + d.x + 1)
-  let res ← iterate ftRelaxOne ⟨d.ctx, d.treeId, pStart⟩ (pEnd - pStart) (0, d.touchedLen)
+  let res ← iterate ftRelaxOne (d.ctx, d.treeId, pStart) (pEnd - pStart) (0, d.touchedLen)
   pure res.2
 
 /-- Word-width safety predicate for `ftScanVertex`. -/
@@ -295,7 +286,7 @@ def ftScanVertexSafe (w : ℕ) (d : FTScanArgs) (s : Memory.State) : Prop :=
     let pStart := s.mem (d.ctx.offBase + d.x)
     let pEnd := s.mem (d.ctx.offBase + d.x + 1)
     pStart ≤ pEnd ∧ pEnd ≤ 2 * d.ctx.m ∧
-    iterationSafe ftRelaxOne ftRelaxOneSafe w ⟨d.ctx, d.treeId, pStart⟩
+    iterationSafe ftRelaxOne ftRelaxOneSafe w (d.ctx, d.treeId, pStart)
       (pEnd - pStart) (0, d.touchedLen) s
 
 /-- `ftScanVertex` is exact-realizable with zero auxiliary register work. -/
@@ -355,10 +346,10 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
     (hy : y < n) (heIdx : eIdx < m) (hew : ew ≤ K)
     (htl : touchedLen < n) (haux_fr : ctx.auxBase + 5 * n ≤ s.frontier)
     (hdisj : ctx.auxBase + 5 * n ≤ ctx.fhBase ∨ ctx.fhBase + 9 * n + 5 ≤ ctx.auxBase) :
-    let prog := ftRelaxUpdate ⟨ctx, y, eIdx, ew, touchedLen⟩
+    let prog := ftRelaxUpdate (ctx, y, eIdx, ew, touchedLen)
     let res := (Memory.spec 0).clientResult s prog
     let s' := (Memory.spec 0).clientState s prog
-    ftRelaxUpdateSafe w ⟨ctx, y, eIdx, ew, touchedLen⟩ s ∧
+    ftRelaxUpdateSafe w (ctx, y, eIdx, ew, touchedLen) s ∧
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     s'.frontier = s.frontier ∧
     Memory.WellFormed w s' ∧
@@ -413,7 +404,7 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
     (fun _ ha => Function.update_of_ne (ne_of_mem_of_not_mem ha hnot_fp_best) _ _)
     le_rfl hwf.frontier_fits
   have hsafe :
-      ftRelaxUpdateSafe w ⟨⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen⟩ s := by
+      ftRelaxUpdateSafe w (⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen) s := by
     refine ⟨h16, hfit_fh, hm, hfit_aux, hew_fit, hy, heIdx, htl, haux_fr, hdisj, ?_⟩
     dsimp only
     rw [h_cur, hs1_eq]
@@ -426,14 +417,18 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
       (∀ a, a ∉ footprint n fb → a ≠ xb + n + y → a ≠ xb + 4 * n + touchedLen →
         t'.mem a = s.mem a) ∧
       (∀ z : Fin n, z.val ≠ y → t'.mem (xb + n + z.val) = s.mem (xb + n + z.val)) ∧
-      (∀ i < touchedLen, t'.mem (xb + 4 * n + i) = s.mem (xb + 4 * n + i)) := fun hmod =>
-    let hm' := fun a hfp h1 h2 => by_contra fun hne => by
+      (∀ i < touchedLen, t'.mem (xb + 4 * n + i) = s.mem (xb + 4 * n + i)) := by
+    intro t' hmod
+    have hm' : ∀ a, a ∉ footprint n fb → a ≠ xb + n + y → a ≠ xb + 4 * n + touchedLen →
+        t'.mem a = s.mem a := fun a hfp h1 h2 => by_contra fun hne => by
       have ha := hmod a hne
       simp only [S, Set.mem_union, Set.mem_Ico, Set.mem_insert_iff, Set.mem_singleton_iff] at ha
       simp only [footprint, Finset.mem_Ico] at hfp
       rcases ha with h | h | h <;> contradiction
-    ⟨hm', fun z hz => hm' _ (haux_not_fp _ (by omega) (by omega)) (by omega) (by omega),
-      fun i hi => hm' _ (haux_not_fp _ (by omega) (by omega)) (by omega) (by omega)⟩
+    refine ⟨hm', fun z hz => ?_, fun i hi => ?_⟩
+    · have := z.isLt
+      exact hm' _ (haux_not_fp _ (by omega) (by omega)) (by omega) (by omega)
+    · exact hm' _ (haux_not_fp _ (by omega) (by omega)) (by omega) (by omega)
   cases hcur_cases : cur with
   | none =>
     have habs_y : (framed hn hK fb).abs s ⟨y, hy⟩ = none := by rw [← hcur_eq, hcur_cases]
@@ -450,7 +445,7 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
       fun a ha => hmod₄ a (by simp only [footprint, Finset.mem_Ico]; exact ha)
     obtain ⟨hv_all, hcost_all, -, hmod_all, hres_all, hst_all⟩ :=
       FramedTriple.realization_of_frontier_eq (w := w) (s := s) (S := S)
-        (p := ftRelaxUpdate ⟨⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen⟩)
+        (p := ftRelaxUpdate (⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen))
         (c := memoryCost (getKeyProg n fb y) s + (memoryCost (insertProg n fb y ew) s₃ + 2))
         (Q := fun r t => r = touchedLen + 1 ∧ t = s₄) (by
           rw [hcur_cases] at hft_gk
@@ -458,10 +453,14 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
           framed_triple)
     obtain ⟨hm', hb_o, ht_o⟩ := hpack hmod_all
     refine ⟨hsafe, hv_all, hst_all ▸ hfr₄, hst_all ▸ hwf₄, hst_all ▸ hinv₄, hm', hb_o, ht_o,
-      Or.inl ⟨habs_y, hres_all,
-        by rw [hst_all, hmod₄ _ hnot_fp_best]; dsimp only [s₃, s₂]; update_simp,
-        by rw [hst_all, hmod₄ _ hnot_fp_tch]; dsimp only [s₃]; update_simp,
+      Or.inl ⟨habs_y, hres_all, ?_, ?_,
         by rw [hst_all, habs₄, habs₃, habs₂], by rw [hst_all]; omega⟩⟩
+    · rw [hst_all, hmod₄ _ hnot_fp_best]
+      dsimp only [s₃, s₂]
+      rw [Function.update_of_ne (by omega), Function.update_self]
+    · rw [hst_all, hmod₄ _ hnot_fp_tch]
+      dsimp only [s₃]
+      exact Function.update_self ..
   | some oldW =>
     have habs_y : (framed hn hK fb).abs s ⟨y, hy⟩ = some oldW := by rw [← hcur_eq, hcur_cases]
     by_cases hlt : ew < oldW
@@ -474,7 +473,7 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
         fun a ha => hmod₃ a (by simp only [footprint, Finset.mem_Ico]; exact ha)
       obtain ⟨hv_all, hcost_all, -, hmod_all, hres_all, hst_all⟩ :=
         FramedTriple.realization_of_frontier_eq (w := w) (s := s) (S := S)
-          (p := ftRelaxUpdate ⟨⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen⟩)
+          (p := ftRelaxUpdate (⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen))
           (c := memoryCost (getKeyProg n fb y) s + (memoryCost (decreaseKeyProg n fb y ew) s₂ + 1))
           (Q := fun r t => r = touchedLen ∧ t = s₃) (by
             rw [hcur_cases] at hft_gk
@@ -483,13 +482,13 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
       obtain ⟨hm', hb_o, ht_o⟩ := hpack hmod_all
       refine ⟨hsafe, hv_all, hst_all ▸ hfr₃, hst_all ▸ hwf₃, hst_all ▸ hinv₃, hm', hb_o, ht_o,
         Or.inr ⟨oldW, habs_y, hres_all, fun _ =>
-          ⟨by rw [hst_all, hmod₃ _ hnot_fp_best]; dsimp only [s₂]; update_simp,
+          ⟨by rw [hst_all, hmod₃ _ hnot_fp_best]; exact Function.update_self ..,
            by rw [hst_all, habs₃, habs₂], by rw [hst_all]; omega⟩,
           fun hno => absurd hlt hno⟩⟩
     · obtain ⟨hv_all, hcost_all, -, -, hres_all, hst_all⟩ :=
         FramedTriple.realization_of_frontier_eq (w := w) (s := s) (S := ∅)
           (c := memoryCost (getKeyProg n fb y) s) (Q := fun r t => r = touchedLen ∧ t = s)
-          (p := ftRelaxUpdate ⟨⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen⟩) (by
+          (p := ftRelaxUpdate (⟨n, m, eb, ob, ab, fb, xb, sb, th⟩, y, eIdx, ew, touchedLen)) (by
             rw [hcur_cases] at hft_gk
             dsimp only [ftRelaxUpdate]
             framed_triple [hlt])
@@ -729,7 +728,7 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
     (hpEnd : pEnd = s.mem (ctx.offBase + x.val + 1))
     (hk : k < pEnd - pStart)
     (hk_cov : ScanStepCov hn hK ctx es t pStart k s) :
-    let d : FTRelaxEnv × ℕ × ℕ := ⟨⟨ctx, t.val, pStart⟩, k, tl⟩
+    let d : FTRelaxEnv × ℕ × ℕ := ((ctx, t.val, pStart), k, tl)
     let prog := ftRelaxOne d
     let res := (Memory.spec 0).clientResult s prog
     let s' := (Memory.spec 0).clientState s prog
@@ -761,8 +760,8 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
   have mk_safe :
       (s.mem (ctx.auxBase + y.val) ≠ t.val →
         ftRelaxUpdateSafe w
-          ⟨ctx, y.val, eIdx.val, s.mem (ctx.edgeBase + 4 * eIdx.val + 2), tl⟩ s) →
-      ftRelaxOneSafe w ⟨⟨ctx, t.val, pStart⟩, k, tl⟩ s := fun hupd => by
+          (ctx, y.val, eIdx.val, s.mem (ctx.edgeBase + 4 * eIdx.val + 2), tl) s) →
+      ftRelaxOneSafe w ((ctx, t.val, pStart), k, tl) s := fun hupd => by
     unfold ftRelaxOneSafe
     dsimp only
     refine ⟨hs.fit16, hcm ▸ hs.fitAdj, hcm ▸ hs.fitEdge, hpstep_fit, hpstep_lt,
@@ -773,7 +772,7 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
   by_cases htrY : s.mem (ctx.auxBase + y.val) = t.val
   · have hsafe := mk_safe fun hbad => absurd htrY hbad
     obtain ⟨hv, hcost, -, -, hres, hst⟩ := FramedTriple.realization_of_frontier_eq (w := w)
-      (s := s) (c := 3) (S := ∅) (p := ftRelaxOne ⟨⟨ctx, t.val, pStart⟩, k, tl⟩)
+      (s := s) (c := 3) (S := ∅) (p := ftRelaxOne ((ctx, t.val, pStart), k, tl))
       (Q := fun r t' => r = (k + 1, tl) ∧ t' = s) (by
         have := hs.adjFr
         have := hs.auxFr
@@ -781,7 +780,7 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
         dsimp only [ftRelaxOne]
         framed_triple [hy_val, htrY])
     have hcov_fin : ScanStepCov hn hK ctx es t pStart (k + 1)
-        ((Memory.spec 0).clientState s (ftRelaxOne ⟨⟨ctx, t.val, pStart⟩, k, tl⟩)) := by
+        ((Memory.spec 0).clientState s (ftRelaxOne ((ctx, t.val, pStart), k, tl))) := by
       rw [hst]
       intro j hj hv' he' hnot
       by_cases hjk : j < k
@@ -807,9 +806,9 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
       (hcn ▸ htl_lt) hs.auxFr (Or.inr hs.fhLtAux)
     dsimp only at hupd
     generalize h_ru_r : (Memory.spec 0).clientResult s
-      (ftRelaxUpdate ⟨ctx, y.val, eIdx.val, es[eIdx.val].weight, tl⟩) = tl' at hupd
+      (ftRelaxUpdate (ctx, y.val, eIdx.val, es[eIdx.val].weight, tl)) = tl' at hupd
     generalize h_ru_s : (Memory.spec 0).clientState s
-      (ftRelaxUpdate ⟨ctx, y.val, eIdx.val, es[eIdx.val].weight, tl⟩) = s' at hupd
+      (ftRelaxUpdate (ctx, y.val, eIdx.val, es[eIdx.val].weight, tl)) = s' at hupd
     rcases hupd with ⟨hsafe_u, hv_u, hfr_u, hwf_u, hinv_u, hmod_u, hbest_other, htch_other, hbr_u⟩
     rw [Fin.eta y y.isLt] at hbr_u
     have hsafe := mk_safe fun _ => hew_eq.symm ▸ hsafe_u
@@ -819,8 +818,8 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
         (fun heq => ha.2.2 (by rw [heq]; omega))
     have hft_u := framedTriple_of_mod (S := {a | scanMod ctx n a}) hv_u h_ru_r h_ru_s hfr_u hmod_s'
     obtain ⟨hv, hcost_core, -, -, hres, hst⟩ := FramedTriple.realization_of_frontier_eq (w := w)
-      (s := s) (S := {a | scanMod ctx n a}) (p := ftRelaxOne ⟨⟨ctx, t.val, pStart⟩, k, tl⟩)
-      (c := memoryCost (ftRelaxUpdate ⟨ctx, y.val, eIdx.val, es[eIdx.val].weight, tl⟩) s + 4)
+      (s := s) (S := {a | scanMod ctx n a}) (p := ftRelaxOne ((ctx, t.val, pStart), k, tl))
+      (c := memoryCost (ftRelaxUpdate (ctx, y.val, eIdx.val, es[eIdx.val].weight, tl)) s + 4)
       (Q := fun r t' => r = (k + 1, tl') ∧ t' = s') (by
         have := hs.adjFr
         have := hs.auxFr
@@ -838,57 +837,51 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
         s'.mem (ctx.adjBase + 2 * p + 1) = s.mem (ctx.adjBase + 2 * p + 1) := fun p hp =>
       have := hs.adjLtFh
       ⟨hmod_s' _ (hs.not_scanMod_lt_fh (by omega)), hmod_s' _ (hs.not_scanMod_lt_fh (by omega))⟩
-    have hpot : memoryCost (ftRelaxOne ⟨⟨ctx, t.val, pStart⟩, k, tl⟩) s +
+    set eW := es[eIdx.val].weight
+    set fAbs := (framed hn hK ctx.fhBase).abs
+    have hpot : memoryCost (ftRelaxOne ((ctx, t.val, pStart), k, tl)) s +
         potential n ((layout n ctx.fhBase).abs s') + 2 * tl' ≤
         potential n ((layout n ctx.fhBase).abs s) + 2 * tl + 117 := by
+      clear hsafe hv hres hst htr_eq htr_set_eq hadj_ro hft_u hmod_s' hmod_u hbest_other htch_other
       rcases hbr_u with ⟨_, hres_u, _, _, _, hcu⟩ | ⟨oldW, _, hres_u, hlt_b, hge_b⟩
       · omega
-      · by_cases hlt_w : es[eIdx.val].weight < oldW
+      · by_cases hlt_w : eW < oldW
         · have := (hlt_b hlt_w).2.2
           omega
         · have := (hge_b hlt_w).2
           omega
-    have mk_upd_branch :
-        ∀ (hbest_n : s'.mem (ctx.auxBase + n + y.val) = eIdx.val)
-          (habs_n : (framed hn hK ctx.fhBase).abs s' =
-            Function.update ((framed hn hK ctx.fhBase).abs s) y (some es[eIdx.val].weight))
-          (hbr_n : (tl' = tl ∧ (∃ prev, (framed hn hK ctx.fhBase).abs s y = some prev ∧
-              es[eIdx.val].weight < prev) ∧
-              ∀ i < tl, s'.mem (ctx.auxBase + 4 * n + i) = s.mem (ctx.auxBase + 4 * n + i)) ∨
-            (tl' = tl + 1 ∧ (framed hn hK ctx.fhBase).abs s y = none ∧
-              s'.mem (ctx.auxBase + 4 * n + tl) = y.val ∧
-              ∀ i < tl, s'.mem (ctx.auxBase + 4 * n + i) = s.mem (ctx.auxBase + 4 * n + i)))
-          (hle_old : ∀ old, (framed hn hK ctx.fhBase).abs s y = some old →
-            es[eIdx.val].weight ≤ old),
-          FTCutInv hn hK ctx es t scanned tl' s' ∧ tl' ≤ tl + 1 ∧
-          (∃ kz, (framed hn hK ctx.fhBase).abs s' y = some kz ∧ kz ≤ es[eIdx.val].weight ∧
-            ∀ old, (framed hn hK ctx.fhBase).abs s y = some old → kz ≤ old) ∧
-          (∀ z : Fin n, z ≠ y →
-            (framed hn hK ctx.fhBase).abs s' z = (framed hn hK ctx.fhBase).abs s z) :=
-      fun hbest_n habs_n hbr_n hle_old =>
-        ⟨ftScanVertex_update_cutInv hcut hinv_u htr_eq ht_tr hbest_n
-            (fun z hz => hbest_other z (Fin.val_ne_of_ne hz)) habs_n hy_not_tr hx_tr hrel_e hbr_n,
-          hbr_n.elim (fun h => by omega) (fun h => by omega),
-          ⟨es[eIdx.val].weight, by rw [habs_n, Function.update_self], le_rfl, hle_old⟩,
-          fun z hz => (congrFun habs_n z).trans (Function.update_of_ne hz _ _)⟩
     have hcut_and_abs : FTCutInv hn hK ctx es t scanned tl' s' ∧ tl' ≤ tl + 1 ∧
-        (∃ kz, (framed hn hK ctx.fhBase).abs s' y = some kz ∧ kz ≤ es[eIdx.val].weight ∧
-          ∀ old, (framed hn hK ctx.fhBase).abs s y = some old → kz ≤ old) ∧
-        (∀ z : Fin n, z ≠ y →
-          (framed hn hK ctx.fhBase).abs s' z = (framed hn hK ctx.fhBase).abs s z) := by
+        (∃ kz, fAbs s' y = some kz ∧ kz ≤ eW ∧ ∀ old, fAbs s y = some old → kz ≤ old) ∧
+        (∀ z : Fin n, z ≠ y → fAbs s' z = fAbs s z) := by
+      have mk_upd (hbest_n : s'.mem (ctx.auxBase + n + y.val) = eIdx.val)
+          (habs_n : fAbs s' = Function.update (fAbs s) y (some eW))
+          (htl_le' : tl' ≤ tl + 1)
+          (hbr_n : (tl' = tl ∧ (∃ prev, fAbs s y = some prev ∧ eW < prev) ∧
+              ∀ i < tl, s'.mem (ctx.auxBase + 4 * n + i) = s.mem (ctx.auxBase + 4 * n + i)) ∨
+            (tl' = tl + 1 ∧ fAbs s y = none ∧ s'.mem (ctx.auxBase + 4 * n + tl) = y.val ∧
+              ∀ i < tl, s'.mem (ctx.auxBase + 4 * n + i) = s.mem (ctx.auxBase + 4 * n + i)))
+          (hle_old : ∀ old, fAbs s y = some old → eW ≤ old) :=
+        And.intro
+          (ftScanVertex_update_cutInv hcut hinv_u htr_eq ht_tr hbest_n
+            (fun z hz => hbest_other z (Fin.val_ne_of_ne hz)) habs_n hy_not_tr hx_tr hrel_e hbr_n)
+          (And.intro htl_le'
+            (And.intro (⟨eW, by rw [habs_n, Function.update_self], le_rfl, hle_old⟩ :
+              ∃ kz, fAbs s' y = some kz ∧ kz ≤ eW ∧ ∀ old, fAbs s y = some old → kz ≤ old)
+              fun z hz => (congrFun habs_n z).trans (Function.update_of_ne hz _ _)))
       rcases hbr_u with ⟨hnone, hres_u, hbest_u, htch_u, habs_u, _⟩ |
           ⟨oldW, hsome, hres_u, hlt_b, hge_b⟩
-      · exact mk_upd_branch hbest_u habs_u (Or.inr ⟨hres_u, hnone, htch_u, htch_other⟩)
-          fun _ hold => absurd (hnone.symm.trans hold) (by simp)
-      · by_cases hlt_w : es[eIdx.val].weight < oldW
+      · exact mk_upd hbest_u habs_u hres_u.le (Or.inr ⟨hres_u, hnone, htch_u, htch_other⟩)
+          fun _ hold => nomatch hnone.symm.trans hold
+      · by_cases hlt_w : eW < oldW
         · obtain ⟨hbest_u, habs_u, _⟩ := hlt_b hlt_w
-          exact mk_upd_branch hbest_u habs_u (Or.inl ⟨hres_u, ⟨oldW, hsome, hlt_w⟩, htch_other⟩)
+          exact mk_upd hbest_u habs_u (hres_u ▸ Nat.le_succ tl)
+            (Or.inl ⟨hres_u, ⟨oldW, hsome, hlt_w⟩, htch_other⟩)
             fun _ hold => Option.some.inj (hsome.symm.trans hold) ▸ hlt_w.le
         · obtain ⟨hs'_eq, _⟩ := hge_b hlt_w
-          exact ⟨by rw [hs'_eq, hres_u]; exact hcut, by omega,
-            ⟨oldW, hs'_eq ▸ hsome, by omega,
+          exact ⟨by rw [hs'_eq, hres_u]; exact hcut, hres_u ▸ Nat.le_succ tl,
+            ⟨oldW, hs'_eq ▸ hsome, Nat.le_of_not_lt hlt_w,
               fun _ hold => (Option.some.inj (hsome.symm.trans hold)).le⟩,
-            fun _ _ => congrArg (fun u => (framed hn hK ctx.fhBase).abs u _) hs'_eq⟩
+            fun _ _ => congrArg (fun u => fAbs u _) hs'_eq⟩
     have hcov_fin := ftScanVertex_relax_cov hk hpEnd_le hy_val heIdx_eq hk_cov htr_set_eq
       hadj_ro hcut_and_abs.2.2.1 hcut_and_abs.2.2.2
     refine ⟨hsafe, hv, by rw [hst, hres]; exact hpot, hst ▸ hfr_u, hst ▸ hwf_u,
@@ -949,19 +942,20 @@ theorem ftScanVertex_spec {w n K mRef selLen0 tl₀ : ℕ}
   let pot (_ : ℕ) (acc : ℕ × ℕ) (u : Memory.State) : ℕ :=
     potential n ((layout n ctx.fhBase).abs u) + 2 * acc.2
   have hiter := iterate_potential_spec ftRelaxOne ftRelaxOneSafe w
-    ⟨ctx, t.val, pStart⟩ 117 (pEnd - pStart) inv pot {a | scanMod ctx n a}
+    (ctx, t.val, pStart) 117 (pEnd - pStart) inv pot {a | scanMod ctx n a}
     (fun k hk acc u ⟨hk_eq, hufr, huwf, humod, hut, hux, hucut, hucov⟩ => by
       obtain ⟨hpStart_u, hpEnd_u⟩ := hoff_ro u humod
       have hhs_u := hstatic_ro u hufr.ge humod
       have hst := ftScanVertex_step hhs_u huwf hut hux hucut hpStart_u.symm hpEnd_u.symm hk hucov
-      have hacc_eq : ((⟨ctx, t.val, pStart⟩ : FTRelaxEnv), acc) =
-          (⟨ctx, t.val, pStart⟩, k, acc.2) := by
-        ext <;> simp [hk_eq]
+      have hacc_eq : ((ctx, t.val, pStart), acc) = ((ctx, t.val, pStart), k, acc.2) := by
+        rcases acc with ⟨a1, a2⟩
+        dsimp only at hk_eq
+        rw [hk_eq]
       rw [← hacc_eq] at hst
       rcases hst with ⟨hs_step, hv_step, hpot_step, hfr_step, hwf_step, hmod_step, hres1_step,
         hcut_step, _, hcov_step⟩
       have htr_u' : ∀ z : Fin n,
-          ((Memory.spec 0).clientState u (ftRelaxOne (⟨ctx, t.val, pStart⟩, acc))).mem
+          ((Memory.spec 0).clientState u (ftRelaxOne ((ctx, t.val, pStart), acc))).mem
             (ctx.auxBase + z.val) = u.mem (ctx.auxBase + z.val) :=
         fun z => hmod_step _ (hs.not_scanMod_aux_tr z)
       refine ⟨hs_step, hv_step, by dsimp only [pot]; omega,
@@ -974,9 +968,9 @@ theorem ftScanVertex_spec {w n K mRef selLen0 tl₀ : ℕ}
     (0, tl₀) s ⟨rfl, rfl, hwf, fun _ _ => rfl, ht_tr, hx_tr, hcut, fun _ h => absurd h (by omega)⟩
   dsimp only at hiter
   generalize h_res : (Memory.spec 0).clientResult s
-    (iterate ftRelaxOne ⟨ctx, t.val, pStart⟩ (pEnd - pStart) (0, tl₀)) = res at hiter
+    (iterate ftRelaxOne (ctx, t.val, pStart) (pEnd - pStart) (0, tl₀)) = res at hiter
   generalize h_s' : (Memory.spec 0).clientState s
-    (iterate ftRelaxOne ⟨ctx, t.val, pStart⟩ (pEnd - pStart) (0, tl₀)) = s' at hiter
+    (iterate ftRelaxOne (ctx, t.val, pStart) (pEnd - pStart) (0, tl₀)) = s' at hiter
   rcases hiter with
     ⟨hsafe_it, hv_it, hpot_it, hmod_it, ⟨_, hfr', hwf', hmod', ht', hx', hcut', hcov'⟩⟩
   have hsafe : ftScanVertexSafe w ⟨ctx, t.val, x.val, tl₀⟩ s :=
@@ -984,7 +978,7 @@ theorem ftScanVertex_spec {w n K mRef selLen0 tl₀ : ℕ}
       hp_le, hcm ▸ hpEnd_le, hsafe_it⟩
   have hft_it := framedTriple_of_mod (S := {a | scanMod ctx n a}) hv_it h_res h_s' hfr' hmod'
   obtain ⟨hv, hcost, -, -, hres, hst⟩ := FramedTriple.realization_of_frontier_eq (w := w) (s := s)
-    (c := memoryCost (iterate ftRelaxOne ⟨ctx, t.val, pStart⟩ (pEnd - pStart) (0, tl₀)) s + 2)
+    (c := memoryCost (iterate ftRelaxOne (ctx, t.val, pStart) (pEnd - pStart) (0, tl₀)) s + 2)
     (S := {a | scanMod ctx n a}) (p := ftScanVertex ⟨ctx, t.val, x.val, tl₀⟩)
     (Q := fun r t' => r = res.2 ∧ t' = s') (by
       have := x.isLt
@@ -1222,7 +1216,9 @@ theorem ftExtract_cutStep {w n K : ℕ} {hn : Fits w n} {hK : Fits w K}
       IsMinSpanningForest (es.map IndexedEdge.toWeighted)
         ((((selIdxs0 ++ (selTree ++ [eIdx])).map fun i => es[i.val]).map
           IndexedEdge.toWeighted) ++ F_ext) := by
-  have hdisj_vt : Disjoint (visitedSet ctx.auxBase n t.val s₀.mem) (trSet ctx.auxBase n t s.mem) :=
+  set A := trSet ctx.auxBase n t s.mem
+  set e0 := es[eIdx.val]
+  have hdisj_vt : Disjoint (visitedSet ctx.auxBase n t.val s₀.mem) A :=
     Finset.disjoint_left.mpr fun v hv1 hv2 => by
       rw [mem_visitedSet] at hv1
       have := htr_new v hv2
@@ -1230,51 +1226,42 @@ theorem ftExtract_cutStep {w n K : ℕ} {hn : Fits w n} {hK : Fits w K}
   let selW := ((selIdxs0 ++ selTree).map fun i => es[i.val]).map IndexedEdge.toWeighted
   have hsub_es : selW.Subperm (es.map IndexedEdge.toWeighted) :=
     List.subperm_map IndexedEdge.toWeighted (selIdxs_subperm_es hsel_nd)
-  have hA_comp : ∀ x' ∈ trSet ctx.auxBase n t s.mem, ∀ z : Fin n,
-      (edgePartition selW).rel x' z = true ↔ z ∈ trSet ctx.auxBase n t s.mem := by
+  have hA_comp : ∀ x' ∈ A, ∀ z : Fin n, (edgePartition selW).rel x' z = true ↔ z ∈ A := by
     intro x' hx' z
     constructor
     · intro hrel
-      have hcl : ∀ f ∈ selW, f.u ∈ trSet ctx.auxBase n t s.mem ↔
-          f.v ∈ trSet ctx.auxBase n t s.mem := by
+      have hcl : ∀ f ∈ selW, f.u ∈ A ↔ f.v ∈ A := by
         intro f hf
         obtain ⟨e', he', rfl⟩ := List.mem_map.mp hf
         obtain ⟨idx, hidx, rfl⟩ := List.mem_map.mp he'
-        rw [List.mem_append] at hidx
-        rcases hidx with h0 | htr
-        · have hu := Finset.disjoint_left.mp hdisj_vt (hphase_verts idx h0).1
-          have hv := Finset.disjoint_left.mp hdisj_vt (hphase_verts idx h0).2
-          exact iff_of_false hu hv
+        rcases List.mem_append.mp hidx with h0 | htr
+        · exact iff_of_false (Finset.disjoint_left.mp hdisj_vt (hphase_verts idx h0).1)
+            (Finset.disjoint_left.mp hdisj_vt (hphase_verts idx h0).2)
         · exact iff_of_true (hsel_tree_verts idx htr).1 (hsel_tree_verts idx htr).2
       exact (edgePartition_mem_iff_of_closed selW _ hcl hrel).mp hx'
-    · intro hz; exact htr_conn x' hx' z hz
-  have hcut_e : es[eIdx.val].toWeighted.u ∈ trSet ctx.auxBase n t s.mem ↔
-      es[eIdx.val].toWeighted.v ∉ trSet ctx.auxBase n t s.mem := by
+    · exact htr_conn x' hx' z
+  have hcut_e : e0.toWeighted.u ∈ A ↔ e0.toWeighted.v ∉ A := by
     rcases heIdx_end with ⟨hu, hev⟩ | ⟨hv, heu⟩
-    · exact iff_of_true hu (by change es[eIdx.val].v ∉ _; rw [hev]; exact hy_not_tr)
-    · exact iff_of_false (by change es[eIdx.val].u ∉ _; rw [heu]; exact hy_not_tr)
-        (not_not.mpr hv)
+    · exact iff_of_true hu (by change e0.v ∉ A; rw [hev]; exact hy_not_tr)
+    · exact iff_of_false (by change e0.u ∉ A; rw [heu]; exact hy_not_tr) (not_not.mpr hv)
   have hmin_e : ∀ f ∈ es.map IndexedEdge.toWeighted,
-      (f.u ∈ trSet ctx.auxBase n t s.mem ↔ f.v ∉ trSet ctx.auxBase n t s.mem) →
-      es[eIdx.val].toWeighted.weight ≤ f.weight := by
+      (f.u ∈ A ↔ f.v ∉ A) → e0.toWeighted.weight ≤ f.weight := by
     intro f hf hcross
     obtain ⟨f₀, hf₀, rfl⟩ := List.mem_map.mp hf
     have of_cov : ∀ {z : Fin n} {kz : ℕ}, (framed hn hK ctx.fhBase).abs s z = some kz →
-        kz ≤ f₀.weight → es[eIdx.val].toWeighted.weight ≤ f₀.toWeighted.weight :=
-      fun {z kz} hkz hle => by
-      change es[eIdx.val].weight ≤ f₀.weight
+        kz ≤ f₀.weight → e0.toWeighted.weight ≤ f₀.toWeighted.weight := fun {z kz} hkz hle => by
+      change e0.weight ≤ f₀.weight
       rw [heIdx_wt]
-      rcases hmin_ex z kz hkz with hlt | ⟨heq, _⟩ <;> omega
-    by_cases hfu : f₀.u ∈ trSet ctx.auxBase n t s.mem
+      exact (hmin_ex z kz hkz).elim (fun h => h.le.trans hle) (fun h => h.1 ▸ hle)
+    by_cases hfu : f₀.u ∈ A
     · obtain ⟨kz, hkz, hle⟩ := (hcut.hscanned_cov f₀.u hfu f₀ hf₀).1 ⟨rfl, hcross.mp hfu⟩
       exact of_cov hkz hle
-    · have hfv : f₀.v ∈ trSet ctx.auxBase n t s.mem := by_contra fun hc => hfu (hcross.mpr hc)
+    · have hfv : f₀.v ∈ A := by_contra fun hc => hfu (hcross.mpr hc)
       obtain ⟨kz, hkz, hle⟩ := (hcut.hscanned_cov f₀.v hfv f₀ hf₀).2 ⟨rfl, hfu⟩
       exact of_cov hkz hle
   have hcs := exists_extend_isMinSpanningForest_cutStep (es.map IndexedEdge.toWeighted) selW
-    hsub_es hacyclic hext (trSet ctx.auxBase n t s.mem) ⟨t, ht_tr⟩ hA_comp
-    es[eIdx.val].toWeighted (List.mem_map.mpr ⟨_, List.getElem_mem eIdx.isLt, rfl⟩)
-    hcut_e hmin_e
+    hsub_es hacyclic hext A ⟨t, ht_tr⟩ hA_comp e0.toWeighted
+    (List.mem_map.mpr ⟨_, List.getElem_mem eIdx.isLt, rfl⟩) hcut_e hmin_e
   have heIdx_fresh : eIdx ∉ selIdxs0 ++ selTree := by
     intro hmem
     rw [List.mem_append] at hmem
