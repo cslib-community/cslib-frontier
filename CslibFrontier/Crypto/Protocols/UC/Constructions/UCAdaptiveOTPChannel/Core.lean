@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -92,7 +93,7 @@ while honest cannot overwrite `fsmt`'s immutable first submission.
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Probability
-open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sample)
+open Machine (closeEval)
 
 /-! ### Group-domain adaptive `fsmt` -/
 
@@ -436,7 +437,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Probability
-open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sample)
+open Machine (closeEval)
 
 /-- Execution port signature for `bhOTPChannel` with the adaptive dummy adversary. -/
 abbrev BHDummySpec :=
@@ -465,34 +466,6 @@ def bhHonestEnv (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
   let out ← ProbOracleComp.query (spec := BHDummySpec) (.inl (.party 1 .recv))
   return match out with | some w => decide (w = wM) | none => false
 
-private theorem bhRouter_step_party (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (i : Fin 2) (x : SmtInput)
-    (k : BHDummySpec (.inl (.party i x)) → ProbOracleComp BHDummySpec Bool)
-    (s : BHState) (tr : Fin 2 → List BHView) :
-    let R := adaptiveRouter .adaptive (bhOTPChannel F d) κ ∅
-    (closeEval (R.runFrom (ProbOracleComp.query (spec := BHDummySpec) (.inl (.party i x)) >>= k)
-      (AdaptiveRouterState.mk s ∅ tr))).map Prod.fst =
-      (closeEval (if i = 0 then bhSenderStep F (d κ) x s else bhRecvStep F (d κ) s)).bind
-        fun p => (closeEval (R.runFrom (k p.1)
-          (AdaptiveRouterState.mk p.2 ∅ (fun j => tr j ++ [bhViewOf j p.2])))).map Prod.fst :=
-  adaptiveRouter_empty_step_map (bhOTPChannel F d) κ (.inl (.party i x)) k s tr _ id (by
-    dsimp only [adaptiveRouter, bhOTPChannel, StateT.run]
-    simp only [Finset.notMem_empty, ↓reduceIte]; rfl)
-
-private theorem bhRouter_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (q : BHNetQ)
-    (k : BHDummySpec (.inr (.net q)) → ProbOracleComp BHDummySpec Bool)
-    (s : BHState) (tr : Fin 2 → List BHView) :
-    let R := adaptiveRouter .adaptive (bhOTPChannel F d) κ ∅
-    (closeEval (R.runFrom (ProbOracleComp.query (spec := BHDummySpec) (.inr (.net q)) >>= k)
-      (AdaptiveRouterState.mk s ∅ tr))).map Prod.fst =
-      (closeEval (bhNetStep F (d κ) q s)).bind fun p =>
-        (closeEval (R.runFrom (k (.net p.1))
-          (AdaptiveRouterState.mk p.2 ∅ (fun j => tr j ++ [bhViewOf j p.2])))).map Prod.fst :=
-  adaptiveRouter_empty_step_map (bhOTPChannel F d) κ (.inr (.net q)) k s tr
-    (bhNetStep F (d κ) q s) (fun p => (AdaptiveNetR.net p.1, p.2)) (by
-      dsimp only [adaptiveRouter, AdaptiveProtocol.recordSnapshot, bhOTPChannel, StateT.run])
-
 /-- Original result in this library's model: honest-run completeness showing that when both parties
 are honest (`C₀ = ∅`) and `bhHonestEnv` relays `A`, `B`, and `c`, receiver `1` recovers
 `F.encode (d κ) (m κ)` with probability `1`. -/
@@ -504,50 +477,27 @@ theorem eval_adaptiveExec_bhOTP_honest_complete (F : DecodablePrimeOrderGroupFam
   rw [adaptiveExec_dummyAdversary]
   let R := adaptiveRouter .adaptive (bhOTPChannel F d) κ ∅
   change closeEval (R.link (bhHonestEnv F d m κ z)) = PMF.pure true
-  dsimp only [Machine.link, bhHonestEnv]; rw [closeEval_bind, closeEval_sample]
-  let rs₀ : R.State := AdaptiveRouterState.mk {} ∅ (fun i => [bhViewOf i {}])
-  have hinit : R.init.eval = PMF.pure rs₀ := by
-    change ProbComp.eval (pure ({} : BHState) >>= fun s₀ =>
-      pure (AdaptiveRouterState.mk ((bhOTPChannel F d).applyInitialCorruptions κ ∅ s₀) ∅
-        (fun i => [bhViewOf i ((bhOTPChannel F d).applyInitialCorruptions κ ∅ s₀)]) :
-        R.State)) = PMF.pure rs₀
-    rw [pure_bind, applyInitialCorruptions_bhOTPChannel, ProbComp.eval_pure]
-    rfl
   have hne : (1 : Fin 2) ≠ 0 := by decide
-  rw [hinit, PMF.pure_bind, closeEval_map]
-  refine (bhRouter_step_party F d κ 0 (.send (F.encode (d κ) (m κ))) _ _ _).trans ?_
-  simp only [↓reduceIte, bhSenderStep_honest_fresh, closeEval_bind, closeEval_sample, PMF.bind_bind]
+  uc_norm [Machine.link, bhHonestEnv, R, adaptiveRouter,
+    show ((bhOTPChannel F d).machine κ).init = pure {} from rfl,
+    applyInitialCorruptions_bhOTPChannel, show ({ corrupted := ∅ } : BHState) = {} from rfl]
+  uc_norm [AdaptiveProtocol.recordSnapshot, bhOTPChannel, StateT.run, Finset.notMem_empty,
+    ↓reduceIte, bhSenderStep_honest_fresh]
   refine (PMF.bind_congr_on_support _ _ _ fun a _ => ?_).trans (PMF.bind_const _ _)
-  rw [closeEval_pure, PMF.pure_bind]
-  refine (bhRouter_step_net F d κ .leakA _ _ _).trans ?_
-  rw [bhNetStep, closeEval_pure, PMF.pure_bind, show (bhHonestStateA F (d κ) (m κ) a).pubA =
-    some (F.encode (d κ) ((a : ZMod (F.order (d κ))) • F.generator (d κ))) from rfl]
-  dsimp only
-  refine (bhRouter_step_net F d κ (.deliverA _) _ _ _).trans ?_
-  rw [bhNetStep, bhDeliverA_honest_fresh, closeEval_pure, PMF.pure_bind]
-  refine (bhRouter_step_party F d κ 1 .recv _ _ _).trans ?_
-  simp only [hne, ↓reduceIte, bhRecvStep_honest_afterA, closeEval_bind, closeEval_sample,
-    PMF.bind_bind]
+  uc_norm [AdaptiveProtocol.recordSnapshot, bhOTPChannel, StateT.run,
+    bhNetStep, bhDeliverA_honest_fresh, bhRecvStep_honest_afterA, Finset.notMem_empty, hne,
+    ↓reduceIte, show (bhHonestStateA F (d κ) (m κ) a).pubA =
+      some (F.encode (d κ) ((a : ZMod (F.order (d κ))) • F.generator (d κ))) from rfl]
   refine (PMF.bind_congr_on_support _ _ _ fun b _ => ?_).trans (PMF.bind_const _ _)
-  rw [closeEval_pure, PMF.pure_bind]
-  refine (bhRouter_step_net F d κ .leakB _ _ _).trans ?_
-  rw [bhNetStep, closeEval_pure, PMF.pure_bind, show (bhHonestStateB F (d κ) (m κ) a b).pubB =
-    some (F.encode (d κ) ((b : ZMod (F.order (d κ))) • F.generator (d κ))) from rfl]
-  dsimp only
-  refine (bhRouter_step_net F d κ (.deliverB _) _ _ _).trans ?_
-  rw [bhNetStep, bhDeliverB_honest_afterB, closeEval_pure, PMF.pure_bind]
-  refine (bhRouter_step_party F d κ 0 .recv _ _ _).trans ?_
-  simp only [↓reduceIte, bhSenderStep_honest_finish, closeEval_pure, PMF.pure_bind]
-  refine (bhRouter_step_net F d κ .leakC _ _ _).trans ?_
-  rw [bhNetStep, closeEval_pure, PMF.pure_bind, show (bhHonestStateC F (d κ) (m κ) a b).pubC =
-    some (F.encode (d κ) (m κ + (a : ZMod (F.order (d κ))) •
-      ((b : ZMod (F.order (d κ))) • F.generator (d κ)))) from rfl]
-  dsimp only
-  refine (bhRouter_step_net F d κ (.deliverC _) _ _ _).trans ?_
-  rw [bhNetStep, bhDeliverC_honest_afterC, closeEval_pure, PMF.pure_bind]
-  refine (bhRouter_step_party F d κ 1 .recv _ _ _).trans ?_
-  simp only [hne, ↓reduceIte, bhRecvStep, bhHonestStateC, Option.isNone_some, Bool.false_eq_true,
-    closeEval_pure, PMF.pure_bind, decide_true]
-  exact (congrArg (PMF.map Prod.fst) (closeEval_pure _)).trans (PMF.pure_bind _ _)
+  uc_norm [AdaptiveProtocol.recordSnapshot, bhOTPChannel, StateT.run,
+    bhNetStep, bhDeliverB_honest_afterB, bhSenderStep_honest_finish, bhDeliverC_honest_afterC,
+    Finset.notMem_empty, hne, ↓reduceIte,
+    show (bhHonestStateB F (d κ) (m κ) a b).pubB =
+      some (F.encode (d κ) ((b : ZMod (F.order (d κ))) • F.generator (d κ))) from rfl,
+    show (bhHonestStateC F (d κ) (m κ) a b).pubC =
+      some (F.encode (d κ) (m κ + (a : ZMod (F.order (d κ))) •
+        ((b : ZMod (F.order (d κ))) • F.generator (d κ)))) from rfl]
+  uc_norm [bhRecvStep, bhHonestStateC, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
+    decide_true]
 
 end Cslib.Crypto.Protocols.UC

@@ -54,7 +54,10 @@ validity bundle, and Word-RAM realizations here are original formalization infra
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapScanEnv.Valid`
-  (`subTab_hi_le_tables`): places `subTab[subIdx]` within `[mmTabBitOff, mmTablesEndOff)`.
+  (`subEntryBits_pos`, `subTab_hi_le_tables`): proves `1 ≤ subEntryBits` and places
+  `subTab[subIdx]` within `[mmTabBitOff, mmTablesEndOff)`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.writeBitsAt_region_step`:
+  one-step `Memory.WellFormed` and `readBitsAt` transition for `writeBitsAt` inside `[lo, hi)`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.scanCircleStepPure_nextZ_spec`,
   `scanCircleStepPure_spec`, `round_act_mem_iff`: pure circle-scan correctness matching
   `DynamicMatching.roundMatchOpt`.
@@ -182,7 +185,8 @@ private theorem MinimapScanEnv.writeEndBit_le_endBit (env : MinimapScanEnv) :
     env.writeEndBit ≤ env.endBit :=
   le_max_right _ _
 
-private theorem MinimapScanEnv.Valid.subEntryBits_pos {env : MinimapScanEnv} {X fr : ℕ}
+/-- Each `subTab` entry occupies at least one bit (`1 ≤ subEntryBits`). -/
+theorem MinimapScanEnv.Valid.subEntryBits_pos {env : MinimapScanEnv} {X fr : ℕ}
     (hv : env.Valid X fr) : 1 ≤ env.elem.base.ctx.env.subEntryBits := by
   by_contra h0
   have heq : env.elem.base.ctx.env.subEntryBits = 0 := by omega
@@ -242,12 +246,11 @@ private theorem readBitsAt_scan_ft {env : MinimapScanEnv} {X : ℕ} {s : Memory.
       t = s :=
   readBitsAtGenProg_framedTriple rfl hv.w_pos hpos hv.scanFrontier_le
 
-private theorem writeBitsAt_region_step (env : MinimapScanEnv) {s : Memory.State}
-    (hw : 0 < env.elem.base.ctx.env.w) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s)
-    {lo hi bitPos width val : ℕ} (hkw : width ≤ env.elem.base.ctx.env.w)
+/-- One-step `Memory.WellFormed` and `readBitsAt` transition for `writeBitsAt` inside `[lo, hi)`. -/
+theorem writeBitsAt_region_step (base w : ℕ) {s : Memory.State}
+    (hw : 0 < w) (hwf : Memory.WellFormed w s)
+    {lo hi bitPos width val : ℕ} (hkw : width ≤ w)
     (hlo : lo ≤ bitPos) (hhi : bitPos + width ≤ hi) :
-    let base := env.elem.base.ctx.env.streamBase
-    let w := env.elem.base.ctx.env.w
     let t : Memory.State :=
       { mem := writeBitsAt base bitPos width w s.mem val, frontier := s.frontier }
     Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
@@ -987,7 +990,8 @@ private theorem clearSubActBodyProg_ft {X subIdx u : ℕ} {env : MinimapScanEnv}
         (subIdx + 1) * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits := by
     simp only [Nat.add_mul, Nat.one_mul] at hbd1 ⊢
     omega
-  have hr1 := writeBitsAt_region_step env hv.w_pos hwf hv.subEntryBits_le_w hlo1 hhi1
+  have hr1 := writeBitsAt_region_step env.elem.base.ctx.env.streamBase env.elem.base.ctx.env.w
+    hv.w_pos hwf hv.subEntryBits_le_w hlo1 hhi1
     (bitPos := env.elem.base.ctx.env.subTabOff +
       (subIdx * env.elem.base.ctx.env.uLeaf + u) * env.elem.base.ctx.env.subEntryBits)
     (width := env.elem.base.ctx.env.subEntryBits) (val := 0)
@@ -1006,7 +1010,8 @@ private theorem clearSubActBodyProg_ft {X subIdx u : ℕ} {env : MinimapScanEnv}
   have h1w : 1 ≤ env.elem.base.ctx.env.w := by
     have := hv.six_le_w
     omega
-  have hr2 := writeBitsAt_region_step env hv.w_pos hr1.1 h1w
+  have hr2 := writeBitsAt_region_step env.elem.base.ctx.env.streamBase env.elem.base.ctx.env.w
+    hv.w_pos hr1.1 h1w
     (Nat.le_add_right _ _) (by omega) (hi := env.actOff + env.elem.base.ctx.env.uLeaf)
     (s := s1) (bitPos := env.actOff + u) (width := 1) (val := 0)
   have hw2 := writeBitsAt_scan_ft (s := s1) hv hr1.1 h1w (by omega)
@@ -1272,7 +1277,8 @@ private theorem setActBinsLoopProg_ft {X : ℕ} {env : MinimapScanEnv} {s : Memo
         wram_omega
       have hact_we : env.actOff + env.elem.base.ctx.env.uLeaf + k < env.writeEndBit := by
         wram_omega [env.actEndBit_le_writeEndBit]
-      have hr := writeBitsAt_region_step env hv.w_pos hwft h1w (Nat.le_add_right _ _) hact_bd
+      have hr := writeBitsAt_region_step env.elem.base.ctx.env.streamBase env.elem.base.ctx.env.w
+        hv.w_pos hwft h1w (Nat.le_add_right _ _) hact_bd
         (bitPos := env.actOff + env.elem.base.ctx.env.uLeaf + k) (width := 1) (val := 1)
       have hw := writeBitsAt_scan_ft hv_t hwft h1w hact_we
         (bitPos := env.actOff + env.elem.base.ctx.env.uLeaf + k) (width := 1) (val := 1)
@@ -1427,7 +1433,8 @@ private theorem setActBallsBodyProg_ft {X subIdx r : ℕ} {env : MinimapScanEnv}
     have := hv.six_le_w
     omega
   have := ak.isLt
-  have hstep := writeBitsAt_region_step env hv.w_pos hwf h1w (Nat.le_add_right _ _) (by omega)
+  have hstep := writeBitsAt_region_step env.elem.base.ctx.env.streamBase env.elem.base.ctx.env.w
+    hv.w_pos hwf h1w (Nat.le_add_right _ _) (by omega)
     (hi := env.actOff + env.elem.base.ctx.env.uLeaf) (bitPos := env.actOff + ak.val) (width := 1)
     (val := 1)
   have hwr := writeBitsAt_scan_ft hv hwf h1w (by omega)

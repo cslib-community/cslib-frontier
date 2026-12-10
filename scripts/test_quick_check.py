@@ -1112,6 +1112,221 @@ class QuickCheckTests(unittest.TestCase):
         self.assertEqual(len(commands), 12)
         self.assertIn("12 affected library module(s) across 12 target(s)", out.getvalue())
 
+    def test_lint_only_wide_fanout_beyond_256_targets_and_1000_modules_stays_scoped(self):
+        self._enable_batteries_linter()
+        agg_imports = ["import Demo.Base", "import Demo.Middle"]
+        for t in range(270):
+            self.write(f"Demo/Chain{t}_0.lean", "import Demo.Base\n")
+            self.write(f"Demo/Chain{t}_1.lean", f"import Demo.Chain{t}_0\n")
+            self.write(f"Demo/Chain{t}_2.lean", f"import Demo.Chain{t}_1\n")
+            self.write(f"Demo/Chain{t}_3.lean", f"import Demo.Chain{t}_2\ndef ch{t} : Nat := {t}\n")
+            agg_imports.append(f"import Demo.Chain{t}_3")
+        self.write("Demo.lean", "\n".join(agg_imports) + "\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        # Editing Demo.Base affects >256 targets (271) and >1000 distinct modules (1082);
+        # defaults must stay scoped rather than falling back to whole-library `lake lint`.
+        self.write("Demo/Base.lean", "def value : Nat := 101\n")
+        commands = []
+        real_run = subprocess.run
+
+        def fail_on_lake(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "lake":
+                raise AssertionError("must not fall back to lake lint")
+            return real_run(cmd, *args, **kwargs)
+
+        with patch.object(quick, "run_check",
+                          side_effect=lambda _root, cmd, label, **_kw: (commands.append((label, cmd)), 0)[1]), \
+             patch.object(quick.subprocess, "run", side_effect=fail_on_lake), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(commands), 271)
+        stdout = out.getvalue()
+        self.assertIn("1082 affected library module(s) across 271 target(s)", stdout)
+
+        # Explicit caps still trigger fallback and format `None` as `unbounded`.
+        seen_lake = []
+
+        def record_lake(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "lake":
+                seen_lake.append(list(cmd))
+                return subprocess.CompletedProcess(cmd, 0)
+            return real_run(cmd, *args, **kwargs)
+
+        with patch.object(quick.subprocess, "run", side_effect=record_lake), \
+             patch("sys.stdout", new_callable=io.StringIO) as capped_out:
+            rc_capped = quick.run_lint_only(
+                self.root, "origin/main", max_targets=None, max_modules=1000,
+                parser=self.simple_headers)
+        self.assertEqual(rc_capped, 0)
+        self.assertEqual(seen_lake, [["lake", "lint"]])
+        self.assertIn("thresholds: unbounded targets, 1000 modules", capped_out.getvalue())
+
+    def test_host_memory_gib_cgroup_and_sysconf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            meminfo = root / "meminfo"
+            cg_v2 = root / "memory.max"
+            cg_v1 = root / "memory.limit_in_bytes"
+            meminfo.write_text(f"MemTotal:       {128 * 1024 * 1024} kB\n", encoding="utf-8")
+
+            # Cgroup v2 limit caps large host physical RAM.
+            cg_v2.write_text(str(16 * 1024 ** 3) + "\n", encoding="utf-8")
+            self.assertEqual(quick._host_memory_gib(meminfo, (cg_v2, cg_v1)), 16)
+            with patch.object(quick, "_host_memory_gib", return_value=16), \
+                 patch.object(quick.os, "cpu_count", return_value=8):
+                self.assertEqual(quick._lint_workers(100), 3)
+
+            # Cgroup v2 "max" falls through to cgroup v1 numeric limit if smaller than host RAM.
+            cg_v2.write_text("max\n", encoding="utf-8")
+            cg_v1.write_text(str(24 * 1024 ** 3) + "\n", encoding="utf-8")
+            self.assertEqual(quick._host_memory_gib(meminfo, (cg_v2, cg_v1)), 24)
+
+            # Indeterminate sysconf (-1) + missing meminfo falls back cleanly to 8 GiB.
+            missing = root / "missing_meminfo"
+            with patch.object(quick.os, "sysconf", return_value=-1):
+                self.assertEqual(quick._host_memory_gib(missing, (root / "no_cg",)), 8)
+
+    def test_run_lint_resolves_direct_run_linter_and_bounds_workers(self):
+        with patch.object(quick, "_host_memory_gib", return_value=16), \
+             patch.object(quick.os, "cpu_count", return_value=8):
+            self.assertEqual(quick._lint_workers(100), 3)
+        with patch.object(quick, "_host_memory_gib", return_value=32), \
+             patch.object(quick.os, "cpu_count", return_value=8):
+            self.assertEqual(quick._lint_workers(100), 6)
+        with patch.object(quick, "_host_memory_gib", return_value=8), \
+             patch.object(quick.os, "cpu_count", return_value=8):
+            self.assertEqual(quick._lint_workers(100), 1)
+
+        self._enable_batteries_linter()
+        (self.root / ".lake/packages/batteries").mkdir(parents=True)
+        fake_bin = self.root / ".lake/packages/batteries/.lake/build/bin/runLinter"
+        fake_bin.parent.mkdir(parents=True)
+        fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+
+        lake_calls = []
+        resolved_env = {
+            "PATH": "/fake/toolchain/bin",
+            "LEAN_PATH": "/fake/lean/path",
+            "LEAN_SYSROOT": "/fake/sysroot",
+            "LEAN_SRC_PATH": "/fake/src",
+            "LD_LIBRARY_PATH": "/fake/lib",
+        }
+
+        def fake_subproc(cmd, *args, **kwargs):
+            lake_calls.append(list(cmd))
+            if cmd == ["lake", "build", f"@{quick.LINT_DRIVER}"]:
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            if cmd[:3] == ["lake", "env", sys.executable]:
+                payload = json.dumps({"binary": str(fake_bin), "env": resolved_env})
+                return subprocess.CompletedProcess(cmd, 0, payload + "\n", "")
+            raise AssertionError(f"unexpected subprocess.run: {cmd}")
+
+        plan = quick.Plan("base", [], lint={"Demo.A": ["Demo.A"], "Demo.B": ["Demo.B"]})
+        calls = []
+
+        def fake_check(_root, cmd, label, **kwargs):
+            calls.append((cmd, label, kwargs.get("env"), kwargs.get("output_lock")))
+            return 0
+
+        with patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+             patch.object(quick, "_lint_workers", return_value=2), \
+             patch.object(quick.os, "cpu_count", return_value=8), \
+             patch.object(quick, "run_check", side_effect=fake_check), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = quick.run_lint(self.root, plan)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(lake_calls), 2)  # once each for build and single `lake env` probe
+        self.assertEqual(len(calls), 2)
+        for cmd, _label, env, lock in calls:
+            self.assertEqual(cmd[0], str(fake_bin))
+            self.assertIn("--no-build", cmd)
+            self.assertIsNotNone(lock)
+            for key, val in resolved_env.items():
+                self.assertEqual(env[key], val)
+            self.assertEqual(env["LEAN_NUM_THREADS"], "4")
+        self.assertIn("(2 worker(s))", out.getvalue())
+
+        # Caller-set LEAN_NUM_THREADS is preserved across workers.
+        resolved_env["LEAN_NUM_THREADS"] = "2"
+        calls.clear()
+        with patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+             patch.object(quick, "_lint_workers", return_value=2), \
+             patch.object(quick, "run_check", side_effect=fake_check), \
+             patch("sys.stdout", new_callable=io.StringIO):
+            rc_preset = quick.run_lint(self.root, plan)
+        self.assertEqual(rc_preset, 0)
+        for _cmd, _label, env, _lock in calls:
+            self.assertEqual(env["LEAN_NUM_THREADS"], "2")
+
+    def test_run_lint_parallel_failure_propagation_and_synchronized_output(self):
+        plan = quick.Plan("base", [], lint={
+            "Demo.A": ["Demo.A"],
+            "Demo.B": ["Demo.B"],
+            "Demo.C": ["Demo.C"],
+        })
+        executed = []
+
+        def fake_logged(cmd, *, cwd=None, log=None, progress=None, env=None):
+            target = cmd[-1]
+            executed.append(target)
+            if target == "Demo.B":
+                log.write(b"error in Demo.B\n")
+                return subprocess.CompletedProcess(cmd, 2)
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with patch.object(quick, "_resolve_run_linter", return_value=("/bin/true", {"PATH": "/bin"})), \
+             patch.object(quick, "_lint_workers", return_value=2), \
+             patch.object(quick, "run_logged", side_effect=fake_logged), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = quick.run_lint(self.root, plan)
+        self.assertEqual(rc, 2)
+        self.assertEqual(sorted(executed), ["Demo.A", "Demo.B", "Demo.C"])
+        output = out.getvalue()
+        # Cleanup any temp failure log created by run_check while verifying single-block failure format.
+        for line in output.splitlines():
+            if line.startswith("Full log: "):
+                Path(line.split("Full log: ", 1)[1]).unlink(missing_ok=True)
+        self.assertRegex(output, r"FAIL  lint Demo\.B\nerror in Demo\.B\nFull log: ")
+
+    def test_resolve_run_linter_fallbacks(self):
+        (self.root / ".lake/packages/batteries").mkdir(parents=True)
+        fake_bin = self.root / ".lake/packages/batteries/.lake/build/bin/runLinter"
+        fake_bin.parent.mkdir(parents=True)
+        fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+
+        # Build failure, OSError, missing binary, and malformed probe JSON all fall back cleanly.
+        cases = [
+            ("build fails", lambda cmd, **_kw: subprocess.CompletedProcess(cmd, 1, "", "")),
+            ("OSError", OSError("no lake")),
+            ("missing binary", lambda cmd, **_kw: (
+                subprocess.CompletedProcess(cmd, 0, "", "") if cmd[1] == "build"
+                else subprocess.CompletedProcess(
+                    cmd, 0, json.dumps({"binary": str(self.root / "missing"), "env": {}}), ""))),
+            ("bad json", lambda cmd, **_kw: (
+                subprocess.CompletedProcess(cmd, 0, "", "") if cmd[1] == "build"
+                else subprocess.CompletedProcess(cmd, 0, "not-json\n", ""))),
+        ]
+        for label, effect in cases:
+            with self.subTest(label=label):
+                with patch.object(quick.subprocess, "run", side_effect=effect):
+                    self.assertIsNone(quick._resolve_run_linter(self.root))
+
+        plan = quick.Plan("base", [], lint={"Demo.A": ["Demo.A"], "Demo.B": ["Demo.B"]})
+        seen = []
+        with patch.object(quick.subprocess, "run", side_effect=OSError("no lake")), \
+             patch.object(quick, "run_check",
+                          side_effect=lambda _r, cmd, lbl, **kw: (seen.append((cmd, lbl, kw)), 0)[1]), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = quick.run_lint(self.root, plan)
+        self.assertEqual(rc, 0)
+        self.assertIn("(1 worker(s))", out.getvalue())
+        self.assertEqual([cmd[:4] for cmd, _lbl, _kw in seen],
+                         [["lake", "lint", "--", "--no-build"],
+                          ["lake", "lint", "--", "--no-build"]])
+
     def test_local_quick_plan_still_falls_back_on_workflow_and_script_changes(self):
         self._enable_batteries_linter()
         for path in (".github/workflows/ci.yml", "scripts/tool.py", "scripts/nolints-style.txt"):

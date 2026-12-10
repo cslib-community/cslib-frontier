@@ -1055,63 +1055,152 @@ theorem mem_support_loopExitPMF {cond : Cond r} {I Q : Data r → Prop}
 
 /-! ### Compositional distributional execution (`ExecCodeDist`) -/
 
-/-- `ExecCodeDist w c x μ T`: at word size `w`, running structured program `c` from data `x`
-terminates almost surely without faulting, realizes exit distribution `μ : PMF (Data r)` at the
-fallthrough address `pc + c.size` of any containing flat program, and uses at most `T : ℝ≥0∞`
-expected instructions.
+/-- `ExecCodeDistBy leaf c x μ T`: parameterized over its finite leaf execution predicate `leaf`,
+running structured program `c` from data `x` terminates almost surely without faulting, realizes
+exit distribution `μ : PMF (Data r)` at the fallthrough address `pc + c.size` of any containing
+flat program, and uses at most `T : ℝ≥0∞` expected instructions.
 
 Unlike `ExecRand`, which requires a finite-depth computation tree, `ExecCodeDist` includes
 unbounded Las Vegas `while` loops whose each active iteration exits with probability bounded below
-by `p_exit > 0` (`ExecCodeDist.loop_geometric`). -/
-inductive ExecCodeDist {B : Basis} {r : ℕ} (w : ℕ) : Code B r → Data r → PMF (Data r) →
-    ℝ≥0∞ → Prop where
+by `p_exit > 0` (`ExecCodeDist.loop_geometric`). Parameterized over its finite leaf execution
+predicate `leaf` (`ExecCodeDist w` instantiates `leaf` with `ExecRand w`). -/
+inductive ExecCodeDistBy {B : Basis} {r : ℕ}
+    (leaf : Code B r → Data r → ProbComp (Data r × ℕ) → Prop) :
+    Code B r → Data r → PMF (Data r) → ℝ≥0∞ → Prop where
   | of_execRand {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} :
-      ExecRand w c x m →
-      ExecCodeDist w c x (Prod.fst <$> m).eval (ProbComp.expect m fun z => (z.2 : ℝ≥0∞))
+      leaf c x m →
+      ExecCodeDistBy leaf c x (Prod.fst <$> m).eval (ProbComp.expect m fun z => (z.2 : ℝ≥0∞))
   | mono {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T T' : ℝ≥0∞} :
-      ExecCodeDist w c x μ T → T ≤ T' → ExecCodeDist w c x μ T'
+      ExecCodeDistBy leaf c x μ T → T ≤ T' → ExecCodeDistBy leaf c x μ T'
   | seq {c₁ c₂ : Code B r} {x : Data r} {μ₁ : PMF (Data r)}
       {μ₂ : Data r → PMF (Data r)} {T₁ : ℝ≥0∞} {T₂ : Data r → ℝ≥0∞} :
-      ExecCodeDist w c₁ x μ₁ T₁ →
-      (∀ y ∈ μ₁.support, ExecCodeDist w c₂ y (μ₂ y) (T₂ y)) →
-      ExecCodeDist w (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + ∑' y, μ₁ y * T₂ y)
+      ExecCodeDistBy leaf c₁ x μ₁ T₁ →
+      (∀ y ∈ μ₁.support, ExecCodeDistBy leaf c₂ y (μ₂ y) (T₂ y)) →
+      ExecCodeDistBy leaf (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + ∑' y, μ₁ y * T₂ y)
   | branch_pos {cond : Cond r} {pos neg : Code B r} {x : Data r}
       {μ : PMF (Data r)} {T : ℝ≥0∞} :
-      cond.Holds x → ExecCodeDist w pos x μ T →
-      ExecCodeDist w (.branch cond pos neg) x μ (T + 1)
+      cond.Holds x → ExecCodeDistBy leaf pos x μ T →
+      ExecCodeDistBy leaf (.branch cond pos neg) x μ (T + 1)
   | branch_neg {cond : Cond r} {pos neg : Code B r} {x : Data r}
       {μ : PMF (Data r)} {T : ℝ≥0∞} :
-      ¬cond.Holds x → ExecCodeDist w neg x μ T →
-      ExecCodeDist w (.branch cond pos neg) x μ (T + 2)
+      ¬cond.Holds x → ExecCodeDistBy leaf neg x μ T →
+      ExecCodeDistBy leaf (.branch cond pos neg) x μ (T + 2)
   | loop_iter {cond : Cond r} {body : Code B r} {x : Data r} {μb : PMF (Data r)}
       {μl : Data r → PMF (Data r)} {Tb : ℝ≥0∞} {Tl : Data r → ℝ≥0∞} :
       cond.Holds x →
-      ExecCodeDist w body x μb Tb →
-      (∀ y ∈ μb.support, ExecCodeDist w (.loop cond body) y (μl y) (Tl y)) →
-      ExecCodeDist w (.loop cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y)
+      ExecCodeDistBy leaf body x μb Tb →
+      (∀ y ∈ μb.support, ExecCodeDistBy leaf (.loop cond body) y (μl y) (Tl y)) →
+      ExecCodeDistBy leaf (.loop cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y)
   | loop_geometric {cond : Cond r} {body : Code B r}
       (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r)} {T_body : Data r → ℝ≥0∞}
       {B_body p_exit : ℝ≥0∞} {x : Data r} :
       0 < p_exit → p_exit ≠ ⊤ →
-      (∀ z, I z → cond.Holds z → ExecCodeDist w body z (μ_body z) (T_body z)) →
+      (∀ z, I z → cond.Holds z → ExecCodeDistBy leaf body z (μ_body z) (T_body z)) →
       (∀ z, I z → cond.Holds z → T_body z ≤ B_body) →
       (∀ z, I z → cond.Holds z →
         ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y) →
       (∀ z, I z → cond.Holds z →
         p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y}) →
       LoopStateInv cond I Q x →
-      ExecCodeDist w (.loop cond body) x (loopExitPMF cond μ_body x)
+      ExecCodeDistBy leaf (.loop cond body) x (loopExitPMF cond μ_body x)
         ((B_body + 2) / p_exit + 2)
+
+namespace ExecCodeDistBy
+
+variable {leaf leaf' : Code B r → Data r → ProbComp (Data r × ℕ) → Prop}
+  {c c₁ c₂ : Code B r} {x y : Data r} {μ μ' : PMF (Data r)} {T T' T₁ T₂ : ℝ≥0∞}
+
+/-- Rewrite the output distribution and weaken the expected-time bound. -/
+theorem congr_dist (h : ExecCodeDistBy leaf c x μ T) (hμ : μ = μ') (hT : T ≤ T') :
+    ExecCodeDistBy leaf c x μ' T' :=
+  hμ ▸ h.mono hT
+
+/-- Transport `ExecCodeDistBy` along an implication on the leaf execution relation. -/
+theorem mono_leaf (himp : ∀ {c x m}, leaf c x m → leaf' c x m)
+    (h : ExecCodeDistBy leaf c x μ T) : ExecCodeDistBy leaf' c x μ T := by
+  induction h with
+  | of_execRand hm => exact .of_execRand (himp hm)
+  | mono _ hle ih => exact .mono ih hle
+  | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
+  | branch_pos hc _ ih => exact .branch_pos hc ih
+  | branch_neg hc _ ih => exact .branch_neg hc ih
+  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb ihl
+  | loop_geometric I Q hp hpt _ hB hinv hpx hx ihb =>
+    exact .loop_geometric I Q hp hpt ihb hB hinv hpx hx
+
+/-- Sequencing after a deterministic first stage (`PMF.pure y`). -/
+theorem seq_pure (h₁ : ExecCodeDistBy leaf c₁ x (PMF.pure y) T₁)
+    (h₂ : ExecCodeDistBy leaf c₂ y μ T₂) :
+    ExecCodeDistBy leaf (.seq c₁ c₂) x μ (T₁ + T₂) := by
+  classical
+  have h := h₁.seq (c₂ := c₂) (μ₂ := fun z => if z = y then μ else PMF.pure z)
+    (T₂ := fun z => if z = y then T₂ else 0) fun z hz => by
+      supp_cases hz
+      simpa only [↓reduceIte] using h₂
+  exact h.congr_dist (by simp) (by simp)
+
+end ExecCodeDistBy
+
+/-- Compositional distributional execution judgment on word width `w`, instantiating
+`ExecCodeDistBy` with `ExecRand w`. -/
+abbrev ExecCodeDist {B : Basis} {r : ℕ} (w : ℕ) : Code B r → Data r → PMF (Data r) →
+    ℝ≥0∞ → Prop :=
+  ExecCodeDistBy (ExecRand w)
 
 namespace ExecCodeDist
 
 variable {w : ℕ} {c c₁ c₂ pos neg body : Code B r} {cond : Cond r} {x y : Data r}
   {μ μ₁ μ' : PMF (Data r)} {T T' T₁ T₂ : ℝ≥0∞}
 
+/-- Alias for `ExecCodeDistBy.of_execRand` specialized to `ExecCodeDist w`. -/
+theorem of_execRand {m : ProbComp (Data r × ℕ)} (h : ExecRand w c x m) :
+    ExecCodeDist w c x (Prod.fst <$> m).eval (ProbComp.expect m fun z => (z.2 : ℝ≥0∞)) :=
+  ExecCodeDistBy.of_execRand h
+
+/-- Alias for `ExecCodeDistBy.mono` specialized to `ExecCodeDist w`. -/
+theorem mono (h : ExecCodeDist w c x μ T) (hle : T ≤ T') : ExecCodeDist w c x μ T' :=
+  ExecCodeDistBy.mono h hle
+
+/-- Alias for `ExecCodeDistBy.seq` specialized to `ExecCodeDist w`. -/
+theorem seq {μ₂ : Data r → PMF (Data r)} {T₂ : Data r → ℝ≥0∞}
+    (h₁ : ExecCodeDist w c₁ x μ₁ T₁)
+    (h₂ : ∀ y ∈ μ₁.support, ExecCodeDist w c₂ y (μ₂ y) (T₂ y)) :
+    ExecCodeDist w (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + ∑' y, μ₁ y * T₂ y) :=
+  ExecCodeDistBy.seq h₁ h₂
+
+/-- Alias for `ExecCodeDistBy.branch_pos` specialized to `ExecCodeDist w`. -/
+theorem branch_pos (hc : cond.Holds x) (h : ExecCodeDist w pos x μ T) :
+    ExecCodeDist w (.branch cond pos neg) x μ (T + 1) :=
+  ExecCodeDistBy.branch_pos hc h
+
+/-- Alias for `ExecCodeDistBy.branch_neg` specialized to `ExecCodeDist w`. -/
+theorem branch_neg (hc : ¬cond.Holds x) (h : ExecCodeDist w neg x μ T) :
+    ExecCodeDist w (.branch cond pos neg) x μ (T + 2) :=
+  ExecCodeDistBy.branch_neg hc h
+
+/-- Alias for `ExecCodeDistBy.loop_iter` specialized to `ExecCodeDist w`. -/
+theorem loop_iter {μb : PMF (Data r)} {μl : Data r → PMF (Data r)} {Tb : ℝ≥0∞}
+    {Tl : Data r → ℝ≥0∞} (hc : cond.Holds x) (hb : ExecCodeDist w body x μb Tb)
+    (hl : ∀ y ∈ μb.support, ExecCodeDist w (.loop cond body) y (μl y) (Tl y)) :
+    ExecCodeDist w (.loop cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y) :=
+  ExecCodeDistBy.loop_iter hc hb hl
+
+/-- Alias for `ExecCodeDistBy.loop_geometric` specialized to `ExecCodeDist w`. -/
+theorem loop_geometric (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r)}
+    {T_body : Data r → ℝ≥0∞} {B_body p_exit : ℝ≥0∞}
+    (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    (hb : ∀ z, I z → cond.Holds z → ExecCodeDist w body z (μ_body z) (T_body z))
+    (hB : ∀ z, I z → cond.Holds z → T_body z ≤ B_body)
+    (hinv : ∀ z, I z → cond.Holds z → ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y)
+    (hp_exit : ∀ z, I z → cond.Holds z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
+    (hx : LoopStateInv cond I Q x) :
+    ExecCodeDist w (.loop cond body) x (loopExitPMF cond μ_body x) ((B_body + 2) / p_exit + 2) :=
+  ExecCodeDistBy.loop_geometric I Q hp_pos hp_top hb hB hinv hp_exit hx
+
+/-- Rewrite the output distribution and weaken the expected-time bound. -/
 theorem congr_dist (h : ExecCodeDist w c x μ T) (hμ : μ = μ') (hT : T ≤ T') :
-    ExecCodeDist w c x μ' T' := by
-  subst hμ
-  exact h.mono hT
+    ExecCodeDist w c x μ' T' :=
+  ExecCodeDistBy.congr_dist h hμ hT
 
 /-- Every deterministic `Exec w c x y n` gives `ExecCodeDist w c x (PMF.pure y) n`. -/
 theorem of_exec {n : ℕ} (h : Exec w c x y n) :
@@ -1191,13 +1280,8 @@ theorem seq_const {μ₂ : Data r → PMF (Data r)} {T₂ : Data r → ℝ≥0�
 /-- Sequencing after a deterministic first stage (`PMF.pure y`). -/
 theorem seq_pure (h₁ : ExecCodeDist w c₁ x (PMF.pure y) T₁)
     (h₂ : ExecCodeDist w c₂ y μ T₂) :
-    ExecCodeDist w (.seq c₁ c₂) x μ (T₁ + T₂) := by
-  classical
-  have h := h₁.seq (c₂ := c₂) (μ₂ := fun z => if z = y then μ else PMF.pure z)
-    (T₂ := fun z => if z = y then T₂ else 0) fun z hz => by
-      supp_cases hz
-      simpa only [↓reduceIte] using h₂
-  exact h.congr_dist (by simp) (by simp)
+    ExecCodeDist w (.seq c₁ c₂) x μ (T₁ + T₂) :=
+  ExecCodeDistBy.seq_pure h₁ h₂
 
 private theorem mem_support_eval_fst_iff {m : ProbComp (Data r × ℕ)} {y : Data r} :
     y ∈ (Prod.fst <$> m).eval.support ↔ ∃ z ∈ m.support, z.1 = y := by
@@ -1374,22 +1458,103 @@ private theorem pmf_map_apply_not_mem_range {α β : Type*} (p : PMF α) (g : α
     supp_cases h with ⟨a, _, rfl⟩
     exact hb ⟨a, rfl⟩
 
-private theorem loopIterPMF_rename {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective)
-    (cond : Cond r) (μ_body : Data r → PMF (Data r)) (x : Data r') (K : ℕ) (u : Data r) :
-    loopIterPMF (cond.rename f) (fun x' => (μ_body (x'.comap f)).map (fun y => y.extend f x))
-      K (u.extend f x) =
-      (loopIterPMF cond μ_body K u).map (fun y => y.extend f x) := by
+/-- Pushing `loopIterPMF` forward along a state map `g` that preserves the loop guard and commutes
+with the body transition kernel. -/
+theorem loopIterPMF_map {r' : ℕ} {cond : Cond r} {cond' : Cond r'} {g : Data r → Data r'}
+    (hcond : ∀ u, cond'.Holds (g u) ↔ cond.Holds u)
+    (μ_body : Data r → PMF (Data r)) (μ_body' : Data r' → PMF (Data r'))
+    (hμ : ∀ u, μ_body' (g u) = (μ_body u).map g) (K : ℕ) (u : Data r) :
+    loopIterPMF cond' μ_body' K (g u) = (loopIterPMF cond μ_body K u).map g := by
   induction K generalizing u with
   | zero => simp [loopIterPMF]
   | succ K ih =>
-    have hcond : (cond.rename f).Holds (u.extend f x) ↔ cond.Holds u := by
-      rw [Cond.holds_rename, Data.comap_extend hf]
     by_cases hc : cond.Holds u
-    · rw [loopIterPMF_succ, loopStepPMF_of_holds (hcond.mpr hc), Data.comap_extend hf,
+    · rw [loopIterPMF_succ, loopStepPMF_of_holds ((hcond u).mpr hc), hμ u,
         loopIterPMF_succ, loopStepPMF_of_holds hc, PMF.bind_map, PMF.map_bind]
       exact congrArg ((μ_body u).bind ·) (funext ih)
-    · rw [loopIterPMF_succ, loopStepPMF_of_not_holds (mt hcond.mp hc),
+    · rw [loopIterPMF_succ, loopStepPMF_of_not_holds (mt (hcond u).mp hc),
         loopIterPMF_succ, loopStepPMF_of_not_holds hc, PMF.pure_bind, PMF.pure_bind, ih]
+
+/-- Pushing `loopExitPMF` forward along an injective state map `g` preserving the loop guard. -/
+theorem loopExitPMF_map {r' : ℕ} {cond : Cond r} {cond' : Cond r'} {g : Data r → Data r'}
+    (hg : g.Injective) (hcond : ∀ u, cond'.Holds (g u) ↔ cond.Holds u)
+    {I Q : Data r → Prop} {I' Q' : Data r' → Prop}
+    {μ_body : Data r → PMF (Data r)} {μ_body' : Data r' → PMF (Data r')}
+    (hμ : ∀ u, μ_body' (g u) = (μ_body u).map g) {p_exit : ℝ≥0∞}
+    (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    (hinv : ∀ z, I z → cond.Holds z → ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y)
+    (hp_exit : ∀ z, I z → cond.Holds z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
+    {a : Data r} (ha : LoopStateInv cond I Q a)
+    (hinv' : ∀ z, I' z → cond'.Holds z → ∀ y ∈ (μ_body' z).support, LoopStateInv cond' I' Q' y)
+    (hp_exit' : ∀ z, I' z → cond'.Holds z →
+      p_exit ≤ (μ_body' z).toOuterMeasure {y | ¬cond'.Holds y})
+    (ha' : LoopStateInv cond' I' Q' (g a)) :
+    loopExitPMF cond' μ_body' (g a) = (loopExitPMF cond μ_body a).map g := by
+  ext y'
+  rw [loopExitPMF_apply_of_hasSum (hasSum_loopExitDensity hp_pos hp_top hinv' hp_exit' ha')]
+  have hiter (K : ℕ) := loopIterPMF_map hcond μ_body μ_body' hμ K a
+  by_cases hy' : y' ∈ Set.range g
+  · obtain ⟨y, rfl⟩ := hy'
+    rw [Probability.PMF.map_apply_of_injective _ hg,
+      loopExitPMF_apply_of_hasSum (hasSum_loopExitDensity hp_pos hp_top hinv hp_exit ha)]
+    refine iSup_congr fun K => ?_
+    rw [hiter K]
+    by_cases hcy : ¬cond.Holds y
+    · simp [hcy, mt (hcond y).mp hcy, Probability.PMF.map_apply_of_injective _ hg]
+    · simp [Set.indicator_of_notMem, hcy, hcond y]
+  · rw [pmf_map_apply_not_mem_range _ g hy']
+    refine nonpos_iff_eq_zero.mp <| iSup_le fun K => by
+      rw [hiter K]
+      by_cases hcy' : ¬cond'.Holds y' <;> simp [hcy', pmf_map_apply_not_mem_range _ g hy']
+
+/-- Lift a geometric loop step along an injective state embedding `g : Data r → Data r'` for any
+leaf predicate `leaf'`. -/
+theorem loop_geometric_map {r' : ℕ}
+    {leaf' : Code B r' → Data r' → ProbComp (Data r' × ℕ) → Prop}
+    {cond : Cond r} {cond' : Cond r'} {body' : Code B r'} {g : Data r → Data r'}
+    (hg : g.Injective) (hcond : ∀ u, cond'.Holds (g u) ↔ cond.Holds u)
+    {I Q : Data r → Prop} {μ_body : Data r → PMF (Data r)} {T_body' : Data r → ℝ≥0∞}
+    {B_body' p_exit : ℝ≥0∞} {a : Data r}
+    (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    (ih_body : ∀ z, I z → cond.Holds z →
+      ExecCodeDistBy leaf' body' (g z) ((μ_body z).map g) (T_body' z))
+    (hB' : ∀ z, I z → cond.Holds z → T_body' z ≤ B_body')
+    (hinv : ∀ z, I z → cond.Holds z → ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y)
+    (hp_exit : ∀ z, I z → cond.Holds z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
+    (ha : LoopStateInv cond I Q a) :
+    ExecCodeDistBy leaf' (.loop cond' body') (g a) ((loopExitPMF cond μ_body a).map g)
+      ((B_body' + 2) / p_exit + 2) := by
+  classical
+  let I' (z : Data r') := ∃ u, I u ∧ z = g u
+  let Q' (z : Data r') := ∃ u, Q u ∧ z = g u
+  let μ' := Function.extend g (fun u => (μ_body u).map g) PMF.pure
+  let T' := Function.extend g T_body' fun _ => 0
+  have liftInv {u : Data r} (h : LoopStateInv cond I Q u) : LoopStateInv cond' I' Q' (g u) :=
+    h.elim (fun ⟨hc, hI⟩ => Or.inl ⟨(hcond u).mpr hc, u, hI, rfl⟩)
+      (fun ⟨hc, hQ⟩ => Or.inr ⟨mt (hcond u).mp hc, u, hQ, rfl⟩)
+  have hinv' : ∀ z', I' z' → cond'.Holds z' →
+      ∀ y' ∈ (μ' z').support, LoopStateInv cond' I' Q' y' := by
+    rintro _ ⟨u, hIu, rfl⟩ hc y' hy'
+    simp only [μ', hg.extend_apply] at hy'
+    supp_cases hy' with ⟨y, hy, rfl⟩
+    exact liftInv (hinv u hIu ((hcond u).mp hc) y hy)
+  have hp_exit' : ∀ z', I' z' → cond'.Holds z' →
+      p_exit ≤ (μ' z').toOuterMeasure {y' | ¬cond'.Holds y'} := by
+    rintro _ ⟨u, hIu, rfl⟩ hc
+    have hset : g ⁻¹' {y' | ¬cond'.Holds y'} = {y | ¬cond.Holds y} :=
+      Set.ext fun y => not_congr (hcond y)
+    simpa only [μ', hg.extend_apply, PMF.toOuterMeasure_map_apply, hset] using
+      hp_exit u hIu ((hcond u).mp hc)
+  refine (ExecCodeDistBy.loop_geometric I' Q' (T_body := T') hp_pos hp_top
+    (fun _ ⟨u, hIu, hzu⟩ hc => by
+      subst hzu
+      simpa only [μ', T', hg.extend_apply] using ih_body u hIu ((hcond u).mp hc))
+    (fun _ ⟨u, hIu, hzu⟩ hc => by
+      subst hzu
+      simpa only [T', hg.extend_apply] using hB' u hIu ((hcond u).mp hc))
+    hinv' hp_exit' (liftInv ha)).congr_dist ?_ le_rfl
+  exact loopExitPMF_map hg hcond (fun u => hg.extend_apply _ _ u) hp_pos hp_top hinv hp_exit ha
+    hinv' hp_exit' (liftInv ha)
 
 private theorem rename_loop_geometric {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective)
     {cond : Cond r} {body : Code B r} {I Q : Data r → Prop}
@@ -1405,59 +1570,13 @@ private theorem rename_loop_geometric {r' : ℕ} {f : Fin r → Fin r'} (hf : f.
     ExecCodeDist w (.loop (cond.rename f) (body.rename f)) x
       ((loopExitPMF cond μ_body (x.comap f)).map fun y => y.extend f x)
       ((B_body + 2) / p_exit + 2) := by
-  let g : Data r → Data r' := (·.extend f x)
-  have hg : g.Injective := extend_left_injective hf x
-  have hcond (u : Data r) : (cond.rename f).Holds (g u) ↔ cond.Holds u := by
-    rw [Cond.holds_rename, Data.comap_extend hf]
-  let I' : Data r' → Prop := fun x' => ∃ u, I u ∧ x' = g u
-  let Q' : Data r' → Prop := fun x' => ∃ u, Q u ∧ x' = g u
-  let μ_body' : Data r' → PMF (Data r') := fun x' => (μ_body (x'.comap f)).map g
-  have hinv_img {u : Data r} (h : LoopStateInv cond I Q u) :
-      LoopStateInv (cond.rename f) I' Q' (g u) :=
-    h.elim (fun ⟨hc, hI⟩ => Or.inl ⟨(hcond u).mpr hc, u, hI, rfl⟩)
-      (fun ⟨hc, hQ⟩ => Or.inr ⟨mt (hcond u).mp hc, u, hQ, rfl⟩)
-  have hinv' : ∀ z', I' z' → (cond.rename f).Holds z' →
-      ∀ y' ∈ (μ_body' z').support, LoopStateInv (cond.rename f) I' Q' y' := by
-    rintro _ ⟨u, hIu, rfl⟩ hcz' y' hy'
-    dsimp only [μ_body', g] at hy'
-    rw [Data.comap_extend hf] at hy'
-    supp_cases hy' with ⟨y, hy, rfl⟩
-    exact hinv_img (hinv u hIu ((hcond u).mp hcz') y hy)
-  have hp_exit' : ∀ z', I' z' → (cond.rename f).Holds z' →
-      p_exit ≤ (μ_body' z').toOuterMeasure {y' | ¬(cond.rename f).Holds y'} := by
-    rintro _ ⟨u, hIu, rfl⟩ hcz'
-    have hset : g ⁻¹' {y' | ¬(cond.rename f).Holds y'} = {y | ¬cond.Holds y} :=
-      Set.ext fun y => by simp [hcond y]
-    simpa only [μ_body', g, Data.comap_extend hf, PMF.toOuterMeasure_map_apply, hset] using
-      hp_exit u hIu ((hcond u).mp hcz')
-  have hx_inv' : LoopStateInv (cond.rename f) I' Q' x :=
-    Data.extend_comap hf x ▸ hinv_img hx_inv
-  refine (loop_geometric I' Q' hp_pos hp_top (μ_body := μ_body')
-    (T_body := fun x' => T_body (x'.comap f)) (B_body := B_body) (x := x)
-    (fun _ ⟨u, hIu, hzu⟩ hcz' => hzu ▸ by
-      simpa only [μ_body', g, Data.comap_extend hf, Data.extend_extend hf] using
-        ih_body u hIu ((hcond u).mp (hzu ▸ hcz')) (Data.comap_extend hf u x))
-    (fun _ ⟨u, hIu, hzu⟩ hcz' => hzu ▸ by
-      simpa only [g, Data.comap_extend hf] using hB u hIu ((hcond u).mp (hzu ▸ hcz')))
-    hinv' hp_exit' hx_inv').congr_dist (PMF.ext fun y' => ?_) le_rfl
-  rw [loopExitPMF_apply_of_hasSum (hasSum_loopExitDensity hp_pos hp_top hinv' hp_exit' hx_inv')]
-  have hiter (K : ℕ) : loopIterPMF (cond.rename f) μ_body' K x =
-      (loopIterPMF cond μ_body K (x.comap f)).map g := by
-    conv_lhs => rw [← Data.extend_comap hf x]
-    exact loopIterPMF_rename hf cond μ_body x K (x.comap f)
-  by_cases hy' : y' ∈ Set.range g
-  · obtain ⟨y, rfl⟩ := hy'
-    rw [Probability.PMF.map_apply_of_injective _ hg,
-      loopExitPMF_apply_of_hasSum (hasSum_loopExitDensity hp_pos hp_top hinv hp_exit hx_inv)]
-    refine iSup_congr fun K => ?_
-    rw [hiter K]
-    by_cases hcy : ¬cond.Holds y
-    · simp [hcy, mt (hcond y).mp hcy, Probability.PMF.map_apply_of_injective _ hg]
-    · simp [Set.indicator_of_notMem, hcy, hcond y]
-  · rw [pmf_map_apply_not_mem_range _ g hy']
-    refine nonpos_iff_eq_zero.mp <| iSup_le fun K => by
-      rw [hiter K]; by_cases hcy' : ¬(cond.rename f).Holds y' <;>
-        simp [hcy', pmf_map_apply_not_mem_range _ g hy']
+  have h := loop_geometric_map (leaf' := ExecRand w) (cond' := cond.rename f)
+    (body' := body.rename f) (extend_left_injective hf x)
+    (fun u => by rw [Cond.holds_rename, Data.comap_extend hf]) hp_pos hp_top
+    (fun z hzI hc => by
+      simpa only [Data.extend_extend hf] using ih_body z hzI hc (Data.comap_extend hf z x))
+    hB hinv hp_exit hx_inv
+  rwa [Data.extend_comap hf x] at h
 
 /-- Renaming a distributional execution along an injective register map `f : Fin r → Fin r'`
 transforms the output distribution via `Data.extend f x` and preserves the expected step bound. -/

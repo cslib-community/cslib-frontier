@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
@@ -181,9 +182,8 @@ theorem quadForm_eq_rpow {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι ℝ}
     v x ⬝ᵥ (M *ᵥ v x) = (w x) ^ (2 / p) := by
   have hq : 0 < v x ⬝ᵥ (M *ᵥ v x) := by
     simpa only [star_trivial] using h.posDef.dotProduct_mulVec_pos hx
-  rw [h.weight_eq x, ← Real.rpow_mul hq.le]
-  have hexp : p / 2 * (2 / p) = 1 := by field_simp
-  rw [hexp, Real.rpow_one]
+  rw [h.weight_eq x]
+  real_log
 
 /-- Fixed-point leverage characterization (Cohen and Peng, 2015):
 `w x = weightedLeverage v (lewisRowWeight v p w) x`. -/
@@ -194,10 +194,9 @@ theorem eq_weightedLeverage {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι �
     nonsing_inv_nonsing_inv _ h.posDef.det_pos.ne'.isUnit]
   by_cases hx : v x = 0
   · rw [h.eq_zero_of_row_zero hp hx, lewisRowWeight_of_eq_zero v p w hx, zero_mul]
-  · rw [lewisRowWeight_of_ne_zero v p w hx, h.quadForm_eq_rpow hp hx,
-      ← Real.rpow_add (h.pos_of_row_ne_zero hx)]
-    have hexp : 1 - 2 / p + 2 / p = 1 := by ring
-    rw [hexp, Real.rpow_one]
+  · rw [lewisRowWeight_of_ne_zero v p w hx, h.quadForm_eq_rpow hp hx]
+    have := h.pos_of_row_ne_zero hx
+    real_log
 
 /-- Trace normalization: `ℓ_p` Lewis weights sum to `|ι|`. -/
 theorem sum_weights_eq_card {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι ℝ} {w : X → ℝ}
@@ -455,10 +454,7 @@ private theorem lewisSum_scale_eq [Nonempty ι] (v : X → ι → ℝ) {p : ℝ}
     exact Real.mul_rpow hα_pos.le
       (by simpa only [star_trivial] using hNpsd.dotProduct_mulVec_nonneg (v x))
   rw [Finset.sum_congr rfl fun x _ => hterm x, ← Finset.mul_sum,
-    show α ^ (p / 2) = d / SN by
-      rw [show α = (d / SN) ^ (2 / p) from rfl, ← Real.rpow_mul (div_pos hd hSN).le,
-        show 2 / p * (p / 2) = 1 by field_simp, Real.rpow_one],
-    div_mul_cancel₀ _ hSN.ne']
+    show α ^ (p / 2) = d / SN by real_log [α], div_mul_cancel₀ _ hSN.ne']
 
 omit [DecidableEq ι] in
 /-- 1D directional derivative of `t ↦ ∑ x, (v x ⬝ᵥ (M + t • H) v x) ^ (p / 2)` at `t = 0`. -/
@@ -498,10 +494,7 @@ private theorem hasDerivAt_lewisSum_add_smul (v : X → ι → ℝ) {p : ℝ} (h
     simp only [zero_smul, add_zero] at hrp
     convert hrp using 1
     rw [lewisRowWeight_of_ne_zero v p w hvx]
-    have hpow : (w x) ^ (1 - 2 / p) = (v x ⬝ᵥ (M *ᵥ v x)) ^ (p / 2 - 1) := by
-      dsimp only [w]
-      rw [← Real.rpow_mul hqx.le]
-      congr 1; field_simp
+    have hpow : (w x) ^ (1 - 2 / p) = (v x ⬝ᵥ (M *ᵥ v x)) ^ (p / 2 - 1) := by real_log [w]
     rw [hpow]; ring
   have hs := HasDerivAt.fun_sum hterm
   convert hs using 1
@@ -570,14 +563,12 @@ theorem exists_lewisPair (v : X → ι → ℝ) (hv : ∀ u : ι → ℝ, (∀ x
     set SN := ∑ x, (v x ⬝ᵥ (N *ᵥ v x)) ^ (p / 2)
     have hSN_pos : 0 < SN := hS_pos N hN
     obtain ⟨hα_pos, hα_psd, hα_sum⟩ := lewisSum_scale_eq v hp hN.posSemidef hSN_pos
-    have hlog := Real.log_le_log (hN.smul hα_pos).det_pos (hMmax ⟨hα_psd, hα_sum.le⟩)
-    dsimp only [id_eq] at hlog
-    rw [det_smul, Real.log_mul (pow_pos hα_pos _).ne' hN.det_pos.ne', Real.log_pow,
-      Real.log_rpow (div_pos hd hSN_pos), Real.log_div hd.ne' hSN_pos.ne'] at hlog
+    have hle : (((d / SN) ^ (2 / p)) • N).det ≤ M.det := hMmax ⟨hα_psd, hα_sum.le⟩
+    rw [det_smul] at hle
+    have hNpos : 0 < N.det := hN.det_pos
     change Real.log N.det - 2 * d / p * Real.log SN ≤ Real.log M.det - 2 * d / p * Real.log SM
     rw [hSM_eq]
-    linarith [show (Fintype.card ι : ℝ) * (2 / p * (Real.log d - Real.log SN)) =
-      2 * d / p * (Real.log d - Real.log SN) by simp only [d]; ring]
+    real_log [d, hle]
   let w : X → ℝ := fun x => (v x ⬝ᵥ (M *ᵥ v x)) ^ (p / 2)
   set Rmat : Matrix ι ι ℝ := M⁻¹ - gramMatrix v (lewisRowWeight v p w)
   have hRsym : Rmatᵀ = Rmat := by
@@ -1013,22 +1004,19 @@ private theorem approx_lewis_pointwise_bound (v : X → ι → ℝ) {p c : ℝ} 
   have hcs := sq_dotProduct_le_leverageScore_mul hG u x
   rw [dotProduct_comm u (v x)] at hcs
   have hqnn : 0 ≤ v x ⬝ᵥ (G⁻¹ *ᵥ v x) := leverageScore_nonneg hG x
-  have hq_le : v x ⬝ᵥ (G⁻¹ *ᵥ v x) ≤ (c * w x) ^ (2 / p) := by
-    calc v x ⬝ᵥ (G⁻¹ *ᵥ v x) = ((v x ⬝ᵥ (G⁻¹ *ᵥ v x)) ^ (p / 2)) ^ (2 / p) := by
-          rw [← Real.rpow_mul hqnn, show p / 2 * (2 / p) = 1 by field_simp, Real.rpow_one]
-      _ ≤ (c * w x) ^ (2 / p) := Real.rpow_le_rpow (Real.rpow_nonneg hqnn _) (hres x hx)
-          (by positivity)
-  have hsq_le : |v x ⬝ᵥ u| ^ 2 ≤ (c * w x) ^ (2 / p) * E := by
-    rw [sq_abs]; exact hcs.trans (mul_le_mul_of_nonneg_right hq_le hE_nn)
-  calc |v x ⬝ᵥ u| ^ p = (|v x ⬝ᵥ u| ^ (2 : ℝ)) ^ (p / 2) := by
-        rw [← Real.rpow_mul (abs_nonneg _), show (2 : ℝ) * (p / 2) = p by ring]
-    _ ≤ ((c * w x) ^ (2 / p) * E) ^ (p / 2) := by
-        refine Real.rpow_le_rpow (Real.rpow_nonneg (abs_nonneg _) _) ?_ (by positivity)
-        simpa only [Real.rpow_two] using hsq_le
-    _ = c * w x * E ^ (p / 2) := by
-        rw [Real.mul_rpow (Real.rpow_nonneg (mul_nonneg hc.le (hw x)) _) hE_nn,
-          ← Real.rpow_mul (mul_nonneg hc.le (hw x)),
-          show 2 / p * (p / 2) = 1 by field_simp, Real.rpow_one]
+  rcases (abs_nonneg (v x ⬝ᵥ u)).eq_or_lt with h0 | hpos
+  · rw [← h0, Real.zero_rpow hp.ne']
+    exact mul_nonneg (mul_nonneg hc.le (hw x)) (Real.rpow_nonneg hE_nn _)
+  · rw [← sq_abs (v x ⬝ᵥ u)] at hcs
+    have hq_pos : 0 < v x ⬝ᵥ (G⁻¹ *ᵥ v x) :=
+      pos_of_mul_pos_left ((pow_pos hpos 2).trans_le hcs) hE_nn
+    have hE_pos : 0 < E := pos_of_mul_pos_right ((pow_pos hpos 2).trans_le hcs) hqnn
+    have hres' : (v x ⬝ᵥ (G⁻¹ *ᵥ v x)) ^ (p / 2) ≤ c * w x := hres x hx
+    have hwx_pos : 0 < w x :=
+      pos_of_mul_pos_right ((Real.rpow_pos_of_pos hq_pos _).trans_le hres') hc.le
+    change |v x ⬝ᵥ u| ^ 2 ≤ (v x ⬝ᵥ (G⁻¹ *ᵥ v x)) * E at hcs
+    change |v x ⬝ᵥ u| ^ p ≤ c * w x * E ^ (p / 2)
+    real_log [hcs, hres']
 
 omit [DecidableEq ι] in
 /-- Quadratic form of `gramMatrix v w` written with `v x ⬝ᵥ u`. -/
@@ -1103,29 +1091,16 @@ theorem approx_lewis_bm_of_two_le (v : X → ι → ℝ) {p c : ℝ} (hp : 2 ≤
             · rw [hx, zero_dotProduct, abs_zero, Real.zero_rpow hp0.ne',
                 lewisRowWeight_of_eq_zero v p w hx]; simp
             · have hwx : 0 < w x := hw_pos x hx
-              have hpm2 : 0 < p - 2 := by linarith
               have hpt := hpoint x hx
-              have hred : |v x ⬝ᵥ u| ^ (p - 2) ≤
-                  (c * w x) ^ (1 - 2 / p) * E ^ (p / 2 - 1) := by
-                calc |v x ⬝ᵥ u| ^ (p - 2) = (|v x ⬝ᵥ u| ^ p) ^ ((p - 2) / p) := by
-                      rw [← Real.rpow_mul (abs_nonneg _),
-                        show p * ((p - 2) / p) = p - 2 by field_simp]
-                  _ ≤ (c * w x * E ^ (p / 2)) ^ ((p - 2) / p) :=
-                      Real.rpow_le_rpow (Real.rpow_nonneg (abs_nonneg _) _) hpt (by positivity)
-                  _ = (c * w x) ^ (1 - 2 / p) * E ^ (p / 2 - 1) := by
-                      rw [Real.mul_rpow (mul_nonneg hc.le hwx.le) (Real.rpow_nonneg hE_nn _),
-                        ← Real.rpow_mul hE_nn,
-                        show (p - 2) / p = 1 - 2 / p by field_simp,
-                        show p / 2 * (1 - 2 / p) = p / 2 - 1 by field_simp]
-              rw [Real.mul_rpow hc.le hwx.le] at hred
-              have hsplit : |v x ⬝ᵥ u| ^ p = |v x ⬝ᵥ u| ^ (p - 2) * (v x ⬝ᵥ u) ^ 2 := by
-                rw [← sq_abs (v x ⬝ᵥ u), ← Real.rpow_two,
-                  ← Real.rpow_add' (abs_nonneg _) (by linarith : p - 2 + 2 ≠ 0), sub_add_cancel]
-              rw [hsplit, lewisRowWeight_of_ne_zero v p w hx]
-              calc |v x ⬝ᵥ u| ^ (p - 2) * (v x ⬝ᵥ u) ^ 2
-                  ≤ (c ^ (1 - 2 / p) * w x ^ (1 - 2 / p) * E ^ (p / 2 - 1)) * (v x ⬝ᵥ u) ^ 2 :=
-                    mul_le_mul_of_nonneg_right hred (sq_nonneg _)
-                _ = _ := by ring
+              rw [lewisRowWeight_of_ne_zero v p w hx, ← sq_abs (v x ⬝ᵥ u)]
+              rcases (abs_nonneg (v x ⬝ᵥ u)).eq_or_lt with h0 | hpos
+              · rw [← h0, Real.zero_rpow hp0.ne']
+                exact mul_nonneg (mul_nonneg (by positivity) (Real.rpow_nonneg hE_nn _))
+                  (by positivity)
+              · have hEpos : 0 < E := hE_nn.lt_of_ne' fun h => by
+                  rw [h, Real.zero_rpow (by positivity), mul_zero] at hpt
+                  linarith [Real.rpow_pos_of_pos hpos p]
+                real_log [hpt]
         _ = c ^ (1 - 2 / p) * E ^ (p / 2 - 1) * E := by
             rw [← Finset.mul_sum, ← dotProduct_gramMatrix_mulVec_row]
         _ = c ^ (1 - 2 / p) * E ^ (p / 2) := by
@@ -1212,45 +1187,13 @@ theorem approx_lewis_bm_of_le_two (v : X → ι → ℝ) {p c : ℝ} (hp : 0 < p
           exact mul_nonneg (mul_nonneg (Real.rpow_nonneg hc.le _) (Real.rpow_nonneg hEpos.le _))
             (Real.rpow_nonneg (abs_nonneg _) _)
         · have hwx : 0 < w x := hw_pos x hx
-          have h2mp : 0 < 2 - p := by linarith
-          have hred : |v x ⬝ᵥ u| ^ (2 - p) ≤
-              (c * w x) ^ (2 / p - 1) * E ^ (1 - p / 2) := by
-            calc |v x ⬝ᵥ u| ^ (2 - p) = (|v x ⬝ᵥ u| ^ p) ^ ((2 - p) / p) := by
-                  rw [← Real.rpow_mul (abs_nonneg _),
-                    show p * ((2 - p) / p) = 2 - p by field_simp]
-              _ ≤ (c * w x * E ^ (p / 2)) ^ ((2 - p) / p) :=
-                  Real.rpow_le_rpow (Real.rpow_nonneg (abs_nonneg _) _) (hpoint x hx)
-                    (by positivity)
-              _ = (c * w x) ^ (2 / p - 1) * E ^ (1 - p / 2) := by
-                  rw [Real.mul_rpow (mul_nonneg hc.le hwx.le) (Real.rpow_nonneg hEpos.le _),
-                    ← Real.rpow_mul hEpos.le,
-                    show (2 - p) / p = 2 / p - 1 by field_simp,
-                    show p / 2 * (2 / p - 1) = 1 - p / 2 by field_simp]
-          rw [Real.mul_rpow hc.le hwx.le] at hred
-          have hsqsplit : (v x ⬝ᵥ u) ^ 2 = |v x ⬝ᵥ u| ^ (2 - p) * |v x ⬝ᵥ u| ^ p := by
-            rw [← sq_abs (v x ⬝ᵥ u), ← Real.rpow_two,
-              ← Real.rpow_add' (abs_nonneg _) (by linarith : (2 - p) + p ≠ 0), sub_add_cancel]
-          rw [lewisRowWeight_of_ne_zero v p w hx, hsqsplit]
-          have hwcancel : w x ^ (1 - 2 / p) * w x ^ (2 / p - 1) = 1 := by
-            rw [← Real.rpow_add hwx, show 1 - 2 / p + (2 / p - 1) = 0 by ring, Real.rpow_zero]
-          calc w x ^ (1 - 2 / p) * (|v x ⬝ᵥ u| ^ (2 - p) * |v x ⬝ᵥ u| ^ p)
-              ≤ w x ^ (1 - 2 / p) * ((c ^ (2 / p - 1) * w x ^ (2 / p - 1) * E ^ (1 - p / 2)) *
-                  |v x ⬝ᵥ u| ^ p) :=
-                mul_le_mul_of_nonneg_left
-                  (mul_le_mul_of_nonneg_right hred (Real.rpow_nonneg (abs_nonneg _) _))
-                  (Real.rpow_nonneg hwx.le _)
-            _ = (w x ^ (1 - 2 / p) * w x ^ (2 / p - 1)) *
-                  (c ^ (2 / p - 1) * E ^ (1 - p / 2) * |v x ⬝ᵥ u| ^ p) := by ring
-            _ = c ^ (2 / p - 1) * E ^ (1 - p / 2) * |v x ⬝ᵥ u| ^ p := by rw [hwcancel, one_mul]
-      have hfactor : E = E ^ (1 - p / 2) * E ^ (p / 2) := by
-        rw [← Real.rpow_add hEpos, sub_add_cancel, Real.rpow_one]
-      have hEp : 0 < E ^ (1 - p / 2) := Real.rpow_pos_of_pos hEpos _
-      have hE_le' : E ^ (1 - p / 2) * E ^ (p / 2) ≤
-          E ^ (1 - p / 2) * (c ^ (2 / p - 1) * ∑ x, |v x ⬝ᵥ u| ^ p) := by
-        calc E ^ (1 - p / 2) * E ^ (p / 2) = E := hfactor.symm
-          _ ≤ c ^ (2 / p - 1) * E ^ (1 - p / 2) * ∑ x, |v x ⬝ᵥ u| ^ p := hE_le
-          _ = E ^ (1 - p / 2) * (c ^ (2 / p - 1) * ∑ x, |v x ⬝ᵥ u| ^ p) := by ring
-      exact le_of_mul_le_mul_left hE_le' hEp
+          rw [lewisRowWeight_of_ne_zero v p w hx, ← sq_abs (v x ⬝ᵥ u)]
+          rcases (abs_nonneg (v x ⬝ᵥ u)).eq_or_lt with h0 | hpos
+          · rw [← h0, zero_pow two_ne_zero, mul_zero]; positivity
+          · real_log [hpoint x hx]
+      have hsum_pos : 0 < ∑ x, |v x ⬝ᵥ u| ^ p :=
+        pos_of_mul_pos_right (hEpos.trans_le hE_le) (by positivity)
+      real_log [hE_le]
     have h2 : ∑ x, |v x ⬝ᵥ u| ^ p ≤ S ^ (1 - p / 2) * E ^ (p / 2) := by
       have hhold := sum_rpow_mul_rpow_le (f := w)
         (g := fun x => lewisRowWeight v p w x * (v x ⬝ᵥ u) ^ 2) hw
@@ -1264,19 +1207,17 @@ theorem approx_lewis_bm_of_le_two (v : X → ι → ℝ) {p c : ℝ} (hp : 0 < p
         exact mul_nonneg (Real.rpow_nonneg (hw x) _) (Real.rpow_nonneg
           (mul_nonneg (lewisRowWeight_nonneg v p hw x) (sq_nonneg _)) _)
       · have hwx : 0 < w x := hw_pos x hx
-        rw [lewisRowWeight_of_ne_zero v p w hx,
-          Real.mul_rpow (Real.rpow_nonneg hwx.le _) (sq_nonneg _),
-          ← Real.rpow_mul hwx.le, ← mul_assoc, ← Real.rpow_add hwx,
-          show 1 - p / 2 + (1 - 2 / p) * (p / 2) = 0 by field_simp; ring,
-          Real.rpow_zero, one_mul, ← sq_abs (v x ⬝ᵥ u), ← Real.rpow_two,
-          ← Real.rpow_mul (abs_nonneg _), show (2 : ℝ) * (p / 2) = p by ring]
+        rw [lewisRowWeight_of_ne_zero v p w hx, ← sq_abs (v x ⬝ᵥ u)]
+        rcases (abs_nonneg (v x ⬝ᵥ u)).eq_or_lt with h0 | hpos
+        · simp only [← h0, zero_pow two_ne_zero, mul_zero, Real.zero_rpow hp.ne',
+            Real.zero_rpow (by positivity : p / 2 ≠ 0), le_rfl]
+        · exact (by real_log : |v x ⬝ᵥ u| ^ p = _).le
     refine ⟨h1, h2, fun x => ?_⟩
     by_cases hx : v x = 0
     · rw [hx, zero_dotProduct, abs_zero, Real.zero_rpow hp.ne']
       exact mul_nonneg (mul_nonneg (Real.rpow_nonneg hc.le _) (hw x))
         (Finset.sum_nonneg fun y _ => by positivity)
-    · have hc_eq : c * c ^ (2 / p - 1) = c ^ (2 / p) := by
-        rw [mul_comm, ← Real.rpow_add_one hc.ne', sub_add_cancel]
+    · have hc_eq : c * c ^ (2 / p - 1) = c ^ (2 / p) := by real_log
       calc |v x ⬝ᵥ u| ^ p ≤ c * w x * E ^ (p / 2) := hpoint x hx
         _ ≤ c * w x * (c ^ (2 / p - 1) * ∑ y, |v y ⬝ᵥ u| ^ p) :=
             mul_le_mul_of_nonneg_left h1 (mul_nonneg hc.le (hw x))
