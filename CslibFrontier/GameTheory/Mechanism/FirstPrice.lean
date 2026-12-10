@@ -38,11 +38,12 @@ standard generalization of that example. We derive it with Hartline's method of 
 equivalence (§2.8) and do not quote it from a source.
 
 The proof of the equilibrium goes through the characterization `Mechanism.isBayesNash_iff` of
-`CslibFrontier.GameTheory.Mechanism.Bayesian`. Under `β` a bid `z` wins with probability
-`min(z / c, 1)^(n − 1)` where `c = (n − 1) / n` (`FirstPrice.interimAllocation_uniformBid`), so the
-interim allocation of the type `v` is `v^(n − 1)`: monotone, and its payment `β(v) v^(n − 1)` is the
-payment identity's `v^n − ∫₀^v z^(n − 1) dz`. Bids above `c` are dominated by the bid `c`, which
-also wins for sure (Example 2.8.1 (v)(b) for `n = 2`).
+`CslibFrontier.GameTheory.Mechanism.Bayesian`. Under `β` (for `n ≥ 2`) a bid `z` wins with
+probability `min(z / c, 1)^(n − 1)` where `c = (n − 1) / n`
+(`FirstPrice.interimAllocation_uniformBid`), so the interim allocation of the type `v` is
+`v^(n − 1)`: monotone, and its payment `β(v) v^(n − 1)` is the payment identity's
+`v^n − ∫₀^v z^(n − 1) dz`. Bids above `c` are dominated by the bid `c`, which also wins for sure
+(Example 2.8.1 (v)(b) for `n = 2`).
 
 ## Main definitions
 
@@ -66,8 +67,8 @@ also wins for sure (Example 2.8.1 (v)(b) for `n = 2`).
   first-price equilibrium** ([Hartline2021], §2.9): with `n ≥ 2` i.i.d. bidders, any symmetric
   Bayes–Nash equilibrium that is strictly increasing on `[0, h]` agrees with `equilibriumBid μ n`
   on all of `[0, h]` (no continuity or zero-boundary hypothesis is needed).
-* `SingleParameter.FirstPrice.equilibriumBid_uniform`: on `[0, 1]` for the uniform distribution,
-  `equilibriumBid` specializes to `uniformBid n`.
+* `SingleParameter.FirstPrice.equilibriumBid_uniform`: for `n ≥ 1` bidders on `[0, 1]` under the
+  uniform distribution, `equilibriumBid` specializes to `uniformBid n`.
 * `SingleParameter.FirstPrice.isBayesNash_uniformBid`: for `n` bidders with values uniform on
   `[0, 1]`, all bidding `uniformBid n` is a Bayes–Nash equilibrium.
 * `SingleParameter.FirstPrice.not_isBayesNash_id`: with at least two bidders, truthful bidding is

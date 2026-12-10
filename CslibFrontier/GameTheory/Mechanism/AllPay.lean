@@ -28,7 +28,7 @@ first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We p
   equilibrium via `Mechanism.isBayesNash_iff`.
 * `AllPay.eq_equilibriumBid_of_isBayesNash`: for `n ≥ 2`, it is the unique strictly increasing
   symmetric Bayes–Nash equilibrium on `[0, h]`.
-* `AllPay.equilibriumBid_uniform`: for the uniform distribution on `[0, 1]`,
+* `AllPay.equilibriumBid_uniform`: for `n ≥ 1` bidders under the uniform distribution on `[0, 1]`,
   `b_AP(v) = (n − 1) / n · v^n`.
 * `AllPay.integral_sum_payment_equilibriumBid_eq_vickrey` and
   `AllPay.integral_sum_payment_equilibriumBid_eq_firstPrice`: **revenue equivalence** of the
@@ -47,7 +47,8 @@ first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We p
   general i.i.d. priors with densities.
 * `SingleParameter.AllPay.eq_equilibriumBid_of_isBayesNash`: uniqueness among strictly increasing
   symmetric equilibria on `[0, h]` for `n ≥ 2`.
-* `SingleParameter.AllPay.equilibriumBid_uniform`: uniform specialization `(n − 1) / n · v^n`.
+* `SingleParameter.AllPay.equilibriumBid_uniform`: uniform specialization `(n − 1) / n · v^n` for
+  `n ≥ 1`.
 * `SingleParameter.AllPay.integral_sum_payment_equilibriumBid_eq_vickrey`,
   `SingleParameter.AllPay.integral_sum_payment_equilibriumBid_eq_firstPrice`: general i.i.d.
   revenue equivalence with the Vickrey and first-price auctions.

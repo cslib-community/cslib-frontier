@@ -393,9 +393,8 @@ can be infinite, as it is for polynomials of unbounded degree. The main results:
   Pigou-like networks come arbitrarily close to `pigouBound C`, so it is the exact worst-case price
   of anarchy over all games with latencies in `C`.
 - `pigouBound_polynomialLatencies` (Proposition 5.1): `polynomialLatencies d` is the class of
-  polynomials of degree at most `d` with nonnegative coefficients; for `d ≥ 1` its bound is
-  `(1 - d (d+1)^{-(d+1)/d})⁻¹`, while `pigouBound_polynomialLatencies_zero` gives `1` for constant
-  latencies (`d = 0`). `pigouBound_le_ofReal_inv_one_sub` reduces such computations to the
+  polynomials of degree at most `d` with nonnegative coefficients, and its bound is
+  `(1 - d (d+1)^{-(d+1)/d})⁻¹`. `pigouBound_le_ofReal_inv_one_sub` reduces such computations to the
   inequality `x (c(r) - c(x)) ≤ β r c(r)`. `pow_mem_polynomialLatencies` and
   `const_mem_polynomialLatencies` place `x ^ d` and the nonnegative constants in the class, so the
   tightness theorems above apply to it.
