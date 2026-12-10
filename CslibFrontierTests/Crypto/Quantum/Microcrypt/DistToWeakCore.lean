@@ -7,34 +7,38 @@ Authors: Johannes Bausch
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore
+import CslibFrontier.Init
+import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontierTests.Crypto.Quantum.Microcrypt.SamplingOWPuzzCore
 
 /-!
 # Test Suite for Probability-Level `DistOWPuzz ⇒ Weak OWPuzz` Reduction Step
 
-Concrete zero-hypothesis non-vacuity witnesses exercising all public theorems of
-`CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore` and the hoisted product-reference KL
-superadditivity lemma `Cslib.Probability.PMF.sum_mul_log_div_marginals_le_pi`:
+Concrete zero-hypothesis non-vacuity witnesses exercising the public theorems of
+`CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore`, the shared helpers hoisted in
+`SamplingOWPuzzCore.lean`, and `Cslib.Probability.PMF.sum_mul_log_div_marginals_le_pi`:
 
 1. Non-uniform correlated 1-bit puzzle (`Pr[a = p | p] = 3 / 4`, `Pr[a ≠ p | p] = 1 / 4`,
    `m = 1, kMax = 7, γ = 1 / 4, Δ = 2, η = 1 / 4`) witnessing `distInverterTVError_eq_sum_dist`,
    `hashWeakOWPuzz_completeness_le`, `hashPuzzleFailAt_le_mul_puzzleFailProb`,
    `distOWPuzz_to_weakOWPuzz_fixedK`, `distOWPuzz_to_weakOWPuzz_core`, and
-   `PMF.sum_mul_log_div_marginals_le_pi` (on both a product and a strictly correlated joint law).
-2. Infinite-family asymptotic and `SamplingOWPuzzCore` chaining witnesses
-   (`hashWeakOWPuzzEnsemble_negligible_completeness`, `isWeakOWPuzz_of_selfEstInverter_fail`,
-   `isWeakOWPuzz_of_zeroProbApproximator_fail`) reusing `xorBiasedEnsemble` from
-   `CslibFrontierTests.Crypto.Quantum.Microcrypt.SamplingOWPuzzCore`.
+   `PMF.sum_mul_log_div_marginals_le_pi` (on a strictly correlated diagonal joint distribution).
+2. Infinite-family asymptotic witnesses:
+   - Concrete all-`false` breaker `constFalseBreaker` on the constant `biasedPuzzleS` ensemble
+     genuinely discharging the antecedent of `isWeakOWPuzz_of_selfEstInverter_fail`
+     (`distInverterTVError = 1 / 2 > (lam + 1)⁻¹` for `lam ≥ 2`) to deduce
+     `Cslib.Crypto.Negligible` completeness error and `IsWeakOWPuzzAgainst`.
+   - End-to-end `SamplingOWPuzzCore` chaining witness (`isWeakOWPuzz_of_zeroProbApproximator_fail`)
+     reusing `xorBiasedEnsemble` from `SamplingOWPuzzCore`.
 -/
 
+-- This test module intentionally exports no declarations.
+set_option linter.privateModule false
 set_option autoImplicit false
-
-public section
 
 namespace CslibFrontierTests.Crypto.Quantum.Microcrypt.DistToWeakCore
 
@@ -46,12 +50,12 @@ open scoped BigOperators ENNReal NNReal Cslib.Probability.PMF
 
 /-- Correlated biased coin: matches `p` with probability `3 / 4` and flips `p` with probability
 `1 / 4`. -/
-noncomputable def corrCoin34 (p : Bool) : PMF Bool :=
+private noncomputable def corrCoin34 (p : Bool) : PMF Bool :=
   PMF.coin ⟨if p then 3 / 4 else 1 / 4, by split_ifs <;> norm_num, by split_ifs <;> norm_num⟩
 
 /-- Non-uniform correlated 1-bit puzzle sampler `(p, a)` with `p ~ Uniform(Bool)` and
 `a ~ corrCoin34 p`. -/
-noncomputable def biasedPuzzleS : PMF (Bool × Bool) :=
+private noncomputable def biasedPuzzleS : PMF (Bool × Bool) :=
   (PMF.uniformOfFintype Bool).bind fun p => (corrCoin34 p).map (p, ·)
 
 private theorem biasedPuzzleS_cond_apply_toReal (p b : Bool) :
@@ -89,7 +93,7 @@ open Classical in
 /-- Exact accepting breaker for `hashWeakOWPuzz`: given any satisfiable puzzle `q`, outputs a
 valid preimage via `Classical.choose`, achieving `puzzleFailProb = 0` when every honest draw is
 typical. -/
-noncomputable def exactHashBreaker {P : Type*} [Fintype P] (S : PMF (P × Bool))
+private noncomputable def exactHashBreaker {P : Type*} [Fintype P] (S : PMF (P × Bool))
     (m kMax : ℕ) (γ Δ : ℝ) (q : HashPuzzle P m kMax) : PMF (BitString m) :=
   if h : ∃ a', hashPuzzleVer S m kMax γ Δ q a' then PMF.pure h.choose else PMF.pure (fun _ => false)
 
@@ -123,7 +127,7 @@ private theorem exactHashBreaker_failProb_zero (kMax : ℕ) :
 `hashWeakOWPuzz_completeness_le`, `hashPuzzleFailAt_le_mul_puzzleFailProb`,
 `distOWPuzz_to_weakOWPuzz_fixedK`, `distOWPuzz_to_weakOWPuzz_core`, and
 `PMF.sum_mul_log_div_marginals_le_pi` on a correlated non-uniform 1-bit puzzle. -/
-theorem witness_concrete_reduction_and_kl_superadditivity :
+private theorem witness_concrete_reduction_and_kl_superadditivity :
     let S := biasedPuzzleS
     let B := exactHashBreaker S 1 7 (1 / 4) 2
     let Qdiag : PMF (BitString 2) := (PMF.uniformOfFintype Bool).map fun b _ => b
@@ -192,40 +196,80 @@ theorem witness_concrete_reduction_and_kl_superadditivity :
     (by rw [hlog4]; norm_num)
   exact ⟨htv0,
     by simpa only [Nat.cast_one] using
-      hashWeakOWPuzz_completeness_le S 1 7 (by norm_num) (by norm_num) (by norm_num),
+      hashWeakOWPuzz_completeness_le S (by omega : 0 < 1) 7 (by norm_num) (by norm_num)
+        (by norm_num),
     by simpa only [Nat.cast_ofNat] using
       hashPuzzleFailAt_le_mul_puzzleFailProb S 1 7 (1 / 4) 2 B 0,
     hkl,
     by simpa only [k1, one_ne_zero, ↓reduceIte, Nat.cast_one] using hfix,
     by simpa only [Nat.cast_one, Nat.cast_ofNat] using hcore⟩
 
-/-! ### 2. Infinite-Family Asymptotic & `SamplingOWPuzzCore` Chaining Witnesses -/
+/-! ### 2. Infinite-Family Concrete Antecedent & `SamplingOWPuzzCore` Chaining Witnesses -/
 
-/-- Concrete infinite-family witness exercising `hashWeakOWPuzzEnsemble_negligible_completeness`,
-`isWeakOWPuzz_of_selfEstInverter_fail`, and `isWeakOWPuzz_of_zeroProbApproximator_fail` on
-`xorBiasedEnsemble` from `CslibFrontierTests.Crypto.Quantum.Microcrypt.SamplingOWPuzzCore`. -/
+private noncomputable def constBiasedEnsemble : OneBitPuzzleEnsemble where
+  Puzz _ := Bool
+  fintypePuzz _ := inferInstance
+  samp _ := biasedPuzzleS
+
+/-- Concrete failing breaker returning the all-`false` string on every hashed puzzle; its induced
+`uniformSelfEstInverter` collapses to `PMF.pure false`, which has TV error `1 / 2` against
+`biasedPuzzleS`, genuinely discharging the antecedent of `isWeakOWPuzz_of_selfEstInverter_fail`. -/
+private noncomputable def constFalseBreaker (lam : ℕ)
+    (_q : (hashWeakOWPuzzEnsemble constBiasedEnsemble 1).Puzz lam) :
+    PMF ((hashWeakOWPuzzEnsemble constBiasedEnsemble 1).Ans lam) :=
+  PMF.pure (fun _ => false)
+
+private theorem uniformSelfEstInverter_constFalse {P : Type*} [Fintype P] {m kMax : ℕ}
+    (hm : 0 < m) (S : PMF (P × Bool)) (t b : ℕ)
+    (B : HashPuzzle P m kMax → PMF (BitString m))
+    (hB : ∀ q, B q = PMF.pure (fun _ => false)) (pStar : P) :
+    uniformSelfEstInverter hm S t b B pStar = PMF.pure false := by
+  have hfix : ∀ k : Fin (kMax + 1), fixedKInverter hm S k B pStar = PMF.pure false := fun k => by
+    simp only [fixedKInverter, hB, PMF.pure_map]
+    simp_rw [PMF.bind_const]
+  rw [uniformSelfEstInverter]
+  simp_rw [hfix]
+  exact PMF.bind_const _ _
+
+private theorem distInverterTVError_biasedPuzzleS_constFalse :
+    distInverterTVError biasedPuzzleS (fun _ => PMF.pure false) = 1 / 2 := by
+  rw [distInverterTVError_eq_sum_dist, Fintype.sum_bool]
+  have hmarg : ∀ p : Bool, ((biasedPuzzleS.map Prod.fst) p).toReal = 1 / 2 := fun p => by
+    have hmap : biasedPuzzleS.map Prod.fst = PMF.uniformOfFintype Bool := by
+      rw [biasedPuzzleS, PMF.map_bind]
+      simp_rw [PMF.map_comp, Function.comp_def]
+      change ((PMF.uniformOfFintype Bool).bind fun a =>
+        (corrCoin34 a).map (Function.const Bool a)) = _
+      simp_rw [PMF.map_const]
+      exact PMF.bind_pure _
+    rw [hmap, PMF.uniformOfFintype_apply, Fintype.card_bool]
+    simp only [Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
+  have hd : ∀ p : Bool,
+      dist (PMF.conditionalSnd biasedPuzzleS p) (PMF.pure false) = if p then 3 / 4 else 1 / 4 := by
+    intro p
+    rw [PMF.dist_bool (PMF.conditionalSnd biasedPuzzleS p) (PMF.pure false),
+      biasedPuzzleS_cond_apply_toReal, PMF.pure_apply]
+    cases p <;> norm_num
+  rw [hmarg true, hmarg false, hd true, hd false]
+  norm_num
+
+/-- Concrete zero-hypothesis asymptotic witness:
+1. Instantiates `isWeakOWPuzz_of_selfEstInverter_fail` on `constBiasedEnsemble` and
+   `constFalseBreaker`, genuinely discharging its antecedent (`1 / (lam + 1) < 1 / 2` for
+   `lam ≥ 2`) to conclude `Cslib.Crypto.Negligible` completeness error and `IsWeakOWPuzzAgainst`.
+2. Instantiates `isWeakOWPuzz_of_zeroProbApproximator_fail` on `xorBiasedEnsemble` from
+   `CslibFrontierTests.Crypto.Quantum.Microcrypt.SamplingOWPuzzCore`. -/
 private theorem witness_asymptotic_and_chaining :
+    let Wconst := hashWeakOWPuzzEnsemble constBiasedEnsemble 1
     let E := prefixPuzzleEnsemble xorBiasedEnsemble
-    let t_est1 : ℕ → ℕ := fun lam => 32 * (lam + 1) * (5 * 1 + 7) + 256
-    let b_off1 : ℕ → ℕ := fun lam => 16 * (lam + 1) ^ (2 * 1 + 5) + 2 * (lam + 1) + 6
-    HasNegligibleCompletenessError (hashWeakOWPuzzEnsemble E 1) ∧
-    (HasNegligibleCompletenessError (hashWeakOWPuzzEnsemble E 1) ∧
-      ∀ (B : ∀ lam, (hashWeakOWPuzzEnsemble E 1).Puzz lam →
-          PMF ((hashWeakOWPuzzEnsemble E 1).Ans lam)),
-        (∃ N : ℕ, ∀ lam, N ≤ lam →
-          1 / ((lam + 1 : ℝ) ^ 1) <
-            distInverterTVError (E.samp lam)
-              (uniformSelfEstInverter (by positivity : 0 < 64 * (lam + 1) ^ (4 * 1 + 6))
-                (E.samp lam) (t_est1 lam) (b_off1 lam) (B lam))) →
-        (∃ N' : ℕ, ∀ lam, N' ≤ lam →
-          1 / ((lam + 1 : ℝ) ^ (6 * 1 + 11)) <
-            puzzleFailProb ((hashWeakOWPuzzEnsemble E 1).puzzle lam) (B lam)) ∧
-        IsWeakOWPuzzAgainst (hashWeakOWPuzzEnsemble E 1) B) ∧
+    (Cslib.Crypto.Negligible fun lam =>
+      Real.toNNReal (puzzleCompletenessError (Wconst.puzzle lam))) ∧
+    IsWeakOWPuzzAgainst Wconst constFalseBreaker ∧
     (∃ (d_dist : ℕ) (m_tel : ℕ → ℕ),
       let W := hashWeakOWPuzzEnsemble E d_dist
       let t_est : ℕ → ℕ := fun lam => 32 * (lam + 1) * (5 * d_dist + 7) + 256
       let b_off : ℕ → ℕ := fun lam => 16 * (lam + 1) ^ (2 * d_dist + 5) + 2 * (lam + 1) + 6
-      HasNegligibleCompletenessError W ∧
+      (Cslib.Crypto.Negligible fun lam => Real.toNNReal (puzzleCompletenessError (W.puzzle lam))) ∧
       (∀ lam, (m_tel lam : ℝ) ≤
         1 + 64 * (((lam + 1 : ℕ) ^ 1 : ℕ) : ℝ) ^ 5 /
           ((1 / 4 : ℝ) ^ 2 * (min (1 / 2) ((3 / 2) * (1 / 2) / 54)) ^ 3)) ∧
@@ -242,9 +286,27 @@ private theorem witness_asymptotic_and_chaining :
         (∃ N' : ℕ, ∀ lam, N' ≤ lam →
           1 / ((lam + 1 : ℝ) ^ (6 * d_dist + 11)) < puzzleFailProb (W.puzzle lam) (B lam)) ∧
         IsWeakOWPuzzAgainst W B) := by
-  intro E t_est1 b_off1
-  have hcomp := hashWeakOWPuzzEnsemble_negligible_completeness E 1
-  obtain ⟨hcomp_w, hweak⟩ := isWeakOWPuzz_of_selfEstInverter_fail E 1
+  intro Wconst E
+  obtain ⟨hcomp_c, hweak_c⟩ := isWeakOWPuzz_of_selfEstInverter_fail constBiasedEnsemble 1
+  have hante : ∃ N : ℕ, ∀ lam, N ≤ lam →
+      1 / ((lam + 1 : ℝ) ^ 1) <
+        distInverterTVError (constBiasedEnsemble.samp lam)
+          (uniformSelfEstInverter (by positivity : 0 < 64 * (lam + 1) ^ (4 * 1 + 6))
+            (constBiasedEnsemble.samp lam) (32 * (lam + 1) * (5 * 1 + 7) + 256)
+            (16 * (lam + 1) ^ (2 * 1 + 5) + 2 * (lam + 1) + 6) (constFalseBreaker lam)) := by
+    refine ⟨2, fun lam hlam => ?_⟩
+    have hinv : uniformSelfEstInverter (by positivity : 0 < 64 * (lam + 1) ^ (4 * 1 + 6))
+        (constBiasedEnsemble.samp lam) (32 * (lam + 1) * (5 * 1 + 7) + 256)
+        (16 * (lam + 1) ^ (2 * 1 + 5) + 2 * (lam + 1) + 6) (constFalseBreaker lam) =
+        fun _ => PMF.pure false := by
+      funext pStar
+      exact uniformSelfEstInverter_constFalse _ _ _ _ (constFalseBreaker lam) (fun _ => rfl) pStar
+    rw [hinv]
+    have htv : distInverterTVError (constBiasedEnsemble.samp lam) (fun _ => PMF.pure false) =
+        1 / 2 := distInverterTVError_biasedPuzzleS_constFalse
+    rw [htv, pow_one, div_lt_div_iff₀ (by positivity) (by norm_num)]
+    have h3 : (3 : ℝ) ≤ (lam + 1 : ℝ) := by exact_mod_cast (by omega : 3 ≤ lam + 1)
+    linarith
   have hout : ∀ lam, xorBiasedEnsemble.outLen lam ≤ (lam + 1) ^ 1 := fun lam => by
     simp only [xorBiasedEnsemble, pow_one, le_refl]
   have hac : ∀ lam, AntiConcentrates (xorBiasedEnsemble.family lam) (3 / 2) (1 / 2) :=
@@ -256,8 +318,6 @@ private theorem witness_asymptotic_and_chaining :
     (fun lam => xorHide (lam + 1)) (fun _ => 0) (d_n := 1) (N_hide := 0)
     (α := 3 / 2) (c := 1 / 2) (ε := 1 / 4) hout (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) hac hhide hδ
-  exact ⟨hcomp, ⟨hcomp_w, hweak⟩, hchain⟩
+  exact ⟨hcomp_c, (hweak_c constFalseBreaker hante).2, hchain⟩
 
 end CslibFrontierTests.Crypto.Quantum.Microcrypt.DistToWeakCore
-
-end

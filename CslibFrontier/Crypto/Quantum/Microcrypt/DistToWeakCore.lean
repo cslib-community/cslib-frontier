@@ -8,11 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Quantum.Microcrypt.SamplingOWPuzzCore
 public import CslibFrontier.Probability.BitString.LinearHash
 public import CslibFrontier.Probability.Entropy
 
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Divergence.Pi
@@ -22,8 +25,8 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Probability.SmallBias.AlmostIndependent
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 
@@ -62,7 +65,6 @@ with `CslibFrontier.Crypto.Quantum.Microcrypt.SamplingOWPuzzCore`
 * `Cslib.Crypto.Quantum.Microcrypt.OneBitPuzzleEnsemble`,
   `Cslib.Crypto.Quantum.Microcrypt.prefixPuzzleEnsemble`,
   `Cslib.Crypto.Quantum.Microcrypt.WeakOWPuzzEnsemble`,
-  `Cslib.Crypto.Quantum.Microcrypt.HasNegligibleCompletenessError`,
   `Cslib.Crypto.Quantum.Microcrypt.IsWeakOWPuzzAgainst`: asymptotic ensemble interfaces.
 * `Cslib.Crypto.Quantum.Microcrypt.IsTypicalAnswer`,
   `Cslib.Crypto.Quantum.Microcrypt.HashPuzzle`,
@@ -178,12 +180,6 @@ structure WeakOWPuzzEnsemble where
   puzzle : ∀ lam, OneWayPuzzle (Puzz lam) (Ans lam)
 
 attribute [instance] WeakOWPuzzEnsemble.fintypePuzz WeakOWPuzzEnsemble.fintypeAns
-
-/-- Negligible completeness error: for every `c : ℕ`, `puzzleCompletenessError ≤ (lam + 1)^{-c}`
-for all sufficiently large `lam`. -/
-@[expose] def HasNegligibleCompletenessError (W : WeakOWPuzzEnsemble) : Prop :=
-  ∀ c : ℕ, ∃ N : ℕ, ∀ lam, N ≤ lam →
-    puzzleCompletenessError (W.puzzle lam) ≤ 1 / ((lam + 1 : ℝ) ^ c)
 
 /-- Weak one-way puzzle security of `W` against a breaker family `B`: failure probability exceeds
 `(lam + 1)^{-d}` for all sufficiently large `lam`. -/
@@ -388,32 +384,6 @@ private theorem typical_card_le {P : Type*} [Fintype P] (S : PMF (P × Bool))
   rw [mul_assoc, inv_mul_cancel₀ h2pos.ne', mul_one, one_mul] at hmul
   exact hmul
 
-private theorem single_rare_bit_prob_le {P : Type*} [Finite P] (S : PMF (P × Bool))
-    {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ ≤ 1 / 2) :
-    (S.toOuterMeasure {pa | (PMF.conditionalSnd S pa.1 pa.2).toReal < γ}).toReal ≤ γ := by
-  let _ := Fintype.ofFinite P
-  have hinner : ∀ p : P,
-      (((PMF.conditionalSnd S p).map (p, ·)).toOuterMeasure
-        {pa | (PMF.conditionalSnd S pa.1 pa.2).toReal < γ}).toReal ≤ γ := by
-    intro p
-    rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_toReal, Fintype.sum_bool]
-    have hsum := PMF.toReal_true_add_toReal_false (PMF.conditionalSnd S p)
-    change (if (PMF.conditionalSnd S p true).toReal < γ then (PMF.conditionalSnd S p true).toReal
-        else 0) +
-      (if (PMF.conditionalSnd S p false).toReal < γ then (PMF.conditionalSnd S p false).toReal
-        else 0) ≤ γ
-    by_cases ht : (PMF.conditionalSnd S p true).toReal < γ
-    · have hf : ¬ (PMF.conditionalSnd S p false).toReal < γ := by linarith
-      simp only [ht, hf, ↓reduceIte, add_zero, ht.le]
-    · by_cases hf : (PMF.conditionalSnd S p false).toReal < γ
-      · simp only [ht, hf, ↓reduceIte, zero_add, hf.le]
-      · simp only [ht, hf, ↓reduceIte, add_zero, hγ0.le]
-  conv_lhs => arg 1; arg 1; rw [← PMF.bind_conditionalSnd S]
-  rw [PMF.toOuterMeasure_bind_toReal]
-  calc _ ≤ ∑ p : P, ((S.map Prod.fst) p).toReal * γ :=
-        Finset.sum_le_sum fun p _ => mul_le_mul_of_nonneg_left (hinner p) ENNReal.toReal_nonneg
-    _ = γ := by rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
-
 private theorem clippedSurprisal_mem_Icc {P : Type*} (S : PMF (P × Bool))
     {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ ≤ 1 / 2) (p : P) (b : Bool) :
     clippedSurprisal S γ p b ∈ Set.Icc 0 (Real.logb 2 γ⁻¹) := by
@@ -461,11 +431,11 @@ private theorem not_typical_subset_rare_union_hoeffding {P : Type*} [Fintype P]
       rw [abs_le]; constructor <;> nlinarith [Nat.cast_nonneg (α := ℝ) m]
     rw [heq] at hnot; change Δ - (m : ℝ) * γ ≤ _; rw [hmean]; linarith
 
-/-- **Typical-set concentration (Hoeffding + rare-bit union bound):** for `0 < γ ≤ 1 / 2` and
-`m * γ ≤ Δ`, an `m`-fold i.i.d. draw `(p⃗, a⃗) ~ S^m` fails typicality with probability at most
-`m * γ + 2 * exp(-2 * (Δ - m * γ)^2 / (m * (log₂ (1 / γ))^2))`. -/
+/-- **Typical-set concentration (Hoeffding + rare-bit union bound):** for `0 < m`,
+`0 < γ ≤ 1 / 2`, and `m * γ ≤ Δ`, an `m`-fold i.i.d. draw `(p⃗, a⃗) ~ S^m` fails typicality with
+probability at most `m * γ + 2 * exp(-2 * (Δ - m * γ)^2 / (m * (log₂ (1 / γ))^2))`. -/
 private theorem not_isTypicalAnswer_prob_le {P : Type*} [Fintype P] (S : PMF (P × Bool))
-    (m : ℕ) {γ Δ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ ≤ 1 / 2) (hΔ : (m : ℝ) * γ ≤ Δ) :
+    {m : ℕ} (_hm : 0 < m) {γ Δ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ ≤ 1 / 2) (hΔ : (m : ℝ) * γ ≤ Δ) :
     ((PMF.pi fun _ : Fin m => S).toOuterMeasure
       {ω | ¬ IsTypicalAnswer S m γ Δ (fun j => (ω j).1) (fun j => (ω j).2)}).toReal ≤
       (m : ℝ) * γ +
@@ -486,7 +456,8 @@ private theorem not_isTypicalAnswer_prob_le {P : Type*} [Fintype P] (S : PMF (P 
   have hrare_bd : (P_m.toOuterMeasure badRare).toReal ≤ (m : ℝ) * γ := by
     have hbi : badRare = ⋃ j ∈ (Finset.univ : Finset (Fin m)),
           {ω : Fin m → P × Bool | (PMF.conditionalSnd S (ω j).1 (ω j).2).toReal < γ} := by
-      ext ω; simp only [badRare, Set.mem_iUnion, Finset.mem_univ, exists_true_left]
+      ext ω
+      simp only [badRare, Set.mem_iUnion, Finset.mem_univ, exists_true_left]
     rw [hbi]
     calc (P_m.toOuterMeasure _).toReal
         ≤ ∑ j : Fin m, (P_m.toOuterMeasure
@@ -497,8 +468,10 @@ private theorem not_isTypicalAnswer_prob_le {P : Type*} [Fintype P] (S : PMF (P 
           have hmap := PMF.pi_map_eval (fun _ : Fin m => S) j
           have heq : P_m.toOuterMeasure {ω | (PMF.conditionalSnd S (ω j).1 (ω j).2).toReal < γ} =
               S.toOuterMeasure {pa | (PMF.conditionalSnd S pa.1 pa.2).toReal < γ} := by
-            rw [← hmap, PMF.toOuterMeasure_map_apply]; rfl
-          rw [heq]; exact single_rare_bit_prob_le S hγ0 hγ1
+            rw [← hmap, PMF.toOuterMeasure_map_apply]
+            rfl
+          rw [heq]
+          exact small_conditionalSnd_bool_le S hγ0.le hγ1
       _ = (m : ℝ) * γ := by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
   have hlog : 0 ≤ Real.logb 2 γ⁻¹ :=
     Real.logb_nonneg one_lt_two (by rw [one_le_inv₀ hγ0]; linarith)
@@ -620,15 +593,16 @@ private theorem hashWeakOWPuzz_completeness_eq_not_typical {P : Type*} [Fintype 
   simp only [Set.mem_ofPred_eq]
   split_ifs <;> ring
 
-/-- **Completeness of `hashWeakOWPuzz`:** honest `(p⃗, a⃗)` always satisfies the hash check, so
-completeness error equals the typicality failure probability. -/
+/-- **Completeness of `hashWeakOWPuzz`:** for `0 < m`, honest `(p⃗, a⃗)` always satisfies the hash
+check, so completeness error equals the typicality failure probability. -/
 theorem hashWeakOWPuzz_completeness_le {P : Type*} [Fintype P] (S : PMF (P × Bool))
-    (m kMax : ℕ) {γ Δ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ ≤ 1 / 2) (hΔ : (m : ℝ) * γ ≤ Δ) :
+    {m : ℕ} (hm : 0 < m) (kMax : ℕ) {γ Δ : ℝ}
+    (hγ0 : 0 < γ) (hγ1 : γ ≤ 1 / 2) (hΔ : (m : ℝ) * γ ≤ Δ) :
     puzzleCompletenessError (hashWeakOWPuzz S m kMax γ Δ) ≤
       (m : ℝ) * γ +
         2 * Real.exp (-2 * (Δ - (m : ℝ) * γ) ^ 2 / ((m : ℝ) * (Real.logb 2 γ⁻¹) ^ 2)) := by
   rw [hashWeakOWPuzz_completeness_eq_not_typical]
-  exact not_isTypicalAnswer_prob_le S m hγ0 hγ1 hΔ
+  exact not_isTypicalAnswer_prob_le S hm hγ0 hγ1 hΔ
 
 /-- Exact average decomposition of `puzzleFailProb` across uniform `k : Fin (kMax + 1)`. -/
 private theorem puzzleFailProb_eq_avg_hashPuzzleFailAt {P : Type*} [Fintype P]
@@ -805,16 +779,6 @@ private theorem exactMatchProb_le_of_low_k {P : Type*} [Fintype P] (S : PMF (P �
         simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
 
 open Classical in
-private theorem twoUniversal_collision_card_le {Seed Input Output : Type*}
-    [Fintype Seed] [Fintype Output] {seed : PMF Seed}
-    {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash)
-    (T : Finset Input) (x : Input) :
-    (∑ s, if ∃ y ∈ T, y ≠ x ∧ hash s y = hash s x then (seed s).toReal else 0) ≤
-      (T.card : ℝ) / Fintype.card Output :=
-  (hhash.collision_with_set_le T x).trans
-    (div_le_div_of_nonneg_right (Nat.cast_le.mpr Finset.card_erase_le) (Nat.cast_nonneg _))
-
-open Classical in
 private theorem high_k_typical_collision_le {P : Type*} [Fintype P] (S : PMF (P × Bool))
     (m kMax : ℕ) {γ Δ : ℝ} (hγ0 : 0 < γ) (k : Fin (kMax + 1)) (ps : Fin m → P) (as : BitString m) :
     let U := PMF.uniformOfFintype (Fin kMax → BitString m)
@@ -827,20 +791,17 @@ private theorem high_k_typical_collision_le {P : Type*} [Fintype P] (S : PMF (P 
     BitString.LinearHash.isTwoUniversal_prefix (Nat.lt_succ_iff.mp k.isLt)
   have h2u_bd :
       (∑ rows, if ∃ a' ∈ T, a' ≠ as ∧ prefixLinearHash k rows a' = prefixLinearHash k rows as
-        then (U rows).toReal else 0) ≤
-      (T.card : ℝ) / Fintype.card (BitString k.val) := by
-    refine le_of_eq_of_le (Finset.sum_congr rfl fun rows _ => ?_)
-      (twoUniversal_collision_card_le h2u T as)
-    by_cases hc : ∃ y ∈ T, y ≠ as ∧ prefixLinearHash k rows y = prefixLinearHash k rows as
-    · rw [ite_eq_left hc, ite_eq_left hc]
-    · rw [ite_eq_right hc, ite_eq_right hc]
+        then (U rows).toReal else 0) ≤ (T.card : ℝ) / Fintype.card (BitString k.val) := by
+    have hcoll := (h2u.collision_with_set_le T as).trans
+      (div_le_div_of_nonneg_right
+        (Nat.cast_le.mpr (@Finset.card_erase_le _ T as (Classical.decEq _)))
+        (Nat.cast_nonneg _))
+    convert hcoll
   refine h2u_bd.trans ?_
-  have hcardT : (T.card : ℝ) ≤ (2 : ℝ) ^ ((m : ℝ) * PMF.conditionalEntropy S + Δ) :=
-    typical_card_le S m hγ0 ps
   have hcardOut : (Fintype.card (BitString k.val) : ℝ) = (2 : ℝ) ^ k.val := by
     rw [Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]
   rw [hcardOut, Real.rpow_sub two_pos, Real.rpow_natCast]
-  exact div_le_div_of_nonneg_right hcardT (by positivity)
+  exact div_le_div_of_nonneg_right (typical_card_le S m hγ0 ps) (by positivity)
 
 open Classical in
 private theorem high_k_per_ω_le {P : Type*} [Fintype P] (S : PMF (P × Bool))
@@ -1086,10 +1047,8 @@ private theorem condKL_le_of_good_unifFail {P : Type*} [Fintype P]
     intro a ha
     obtain ⟨⟨z, a'⟩, hza, rfl⟩ := (PMF.mem_support_map_iff Prod.snd Jtilde a).mp ha
     by_contra hnot
-    have hmem : (z, a') ∉ Eacc := fun h => hnot h.2
-    apply (PMF.mem_support_iff Jtilde (z, a')).mp hza
-    rw [PMF.filter_apply]
-    simp only [Set.indicator_of_notMem hmem, zero_mul]
+    exact (PMF.mem_support_iff Jtilde (z, a')).mp hza <| by
+      rw [PMF.filter_apply, Set.indicator_of_notMem (fun h : (z, a') ∈ Eacc => hnot h.2), zero_mul]
   have hdist_QQ : dist (Uk.bind fun z => B ⟨ps, k, rows, z⟩) Qtilde ≤ epsU := by
     rw [← hQ_eq]
     exact (PMF.dist_map_le J Jtilde Prod.snd).trans_eq (PMF.dist_filter J Eacc hacc_ex)
@@ -1108,24 +1067,13 @@ private theorem condKL_le_of_good_unifFail {P : Type*} [Fintype P]
       have h1sub : 0 < 1 - epsU := by linarith
       have hratio : (Qtilde a).toReal / (condProd S ps a).toReal ≤
           (2 : ℝ) ^ ((m : ℝ) * PMF.conditionalEntropy S + Δ - (k.val : ℝ)) * (1 - epsU)⁻¹ := by
-        calc (Qtilde a).toReal / (condProd S ps a).toReal
-            ≤ ((2 : ℝ) ^ (-(k.val : ℝ)) / (1 - epsU)) /
-                (2 : ℝ) ^ (-((m : ℝ) * PMF.conditionalEntropy S + Δ)) :=
-              div_le_div₀ (by positivity) (filtered_marginal_mass_le S γ Δ k B ps rows hacc_ex a)
-                (by positivity) hPa_lo
-          _ = ((2 : ℝ) ^ (-(k.val : ℝ)) /
-                (2 : ℝ) ^ (-((m : ℝ) * PMF.conditionalEntropy S + Δ))) * (1 - epsU)⁻¹ := by
-              rw [div_eq_mul_inv, div_eq_mul_inv]
-              ring
-          _ = (2 : ℝ) ^ ((m : ℝ) * PMF.conditionalEntropy S + Δ - (k.val : ℝ)) * (1 - epsU)⁻¹ := by
-              rw [← Real.rpow_sub two_pos]
-              congr 2
-              ring
-      have hlog1 : Real.log ((Qtilde a).toReal / (condProd S ps a).toReal) ≤
-          ((m : ℝ) * PMF.conditionalEntropy S + Δ - (k.val : ℝ)) * Real.log 2 +
-            Real.log (1 - epsU)⁻¹ := by
-        refine (Real.log_le_log (div_pos hQa_pos hPa_pos) hratio).trans_eq ?_
-        rw [Real.log_mul (by positivity) (inv_ne_zero h1sub.ne'), Real.log_rpow two_pos]
+        refine (div_le_div₀ (by positivity) (filtered_marginal_mass_le S γ Δ k B ps rows hacc_ex a)
+          (by positivity) hPa_lo).trans_eq ?_
+        rw [div_div, mul_comm (1 - epsU), ← div_div, ← Real.rpow_sub two_pos, div_eq_mul_inv]
+        congr 2
+        ring
+      have hlog1 := (Real.log_le_log (div_pos hQa_pos hPa_pos) hratio).trans_eq (by
+        rw [Real.log_mul (by positivity) (inv_ne_zero h1sub.ne'), Real.log_rpow two_pos])
       have hlog2 := log_inv_one_sub_le_two_mul ENNReal.toReal_nonneg heps
       dsimp only [Bkl]
       nlinarith [le_max_right (0 : ℝ) ((m : ℝ) * PMF.conditionalEntropy S + Δ - (k.val : ℝ)),
@@ -1390,15 +1338,9 @@ private theorem avg_unifFail_le_realFail_add_lhl {P : Type*} [Fintype P]
   let score : (Fin m → P) × (Fin kMax → BitString m) × BitString k.val → ℝ := fun t =>
     ((B ⟨t.1, k, t.2.1, t.2.2⟩).toOuterMeasure
       {a' | ¬ hashPuzzleVer S m kMax γ Δ ⟨t.1, k, t.2.1, t.2.2⟩ a'}).toReal
-  have hscore_bd : ∀ t, |score t - 1 / 2| ≤ 1 / 2 := fun t => by
-    have h0 : 0 ≤ score t := ENNReal.toReal_nonneg
-    have h1 : score t ≤ 1 := PMF.toOuterMeasure_toReal_le_one _ _
-    exact abs_le.mpr ⟨by linarith, by linarith⟩
-  have hdiff := PMF.abs_sum_mul_sub_le Dunif Dreal (fun t => score t - 1 / 2) hscore_bd
-  have hshift : ∀ r : PMF _,
-      (∑ t, (r t).toReal * (score t - 1 / 2)) = (∑ t, (r t).toReal * score t) - 1 / 2 := fun r => by
-    simp only [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
-  rw [hshift Dunif, hshift Dreal, dist_comm] at hdiff
+  have hdiff := PMF.abs_sum_mul_sub_le_dist Dunif Dreal score
+    (fun _ => ENNReal.toReal_nonneg) (fun _ => PMF.toOuterMeasure_toReal_le_one _ _)
+  rw [dist_comm] at hdiff
   have hunif_eq : (∑ t, (Dunif t).toReal * score t) =
       ∑ pr, (pairLaw pr).toReal *
         ((Uk.bind fun z => (B ⟨pr.1, k, pr.2, z⟩).map (z, ·)).toOuterMeasure
@@ -1516,75 +1458,6 @@ calls to `B`). -/
     (B : HashPuzzle P m kMax → PMF (BitString m)) (pStar : P) : PMF Bool :=
   (exactMatchTranscriptPMF S m kMax t B).bind fun tr =>
     fixedKInverter hm S (estHashLen b tr) B pStar
-
-private theorem transcript_hoeffding_coord {P : Type*} [Fintype P]
-    (S : PMF (P × Bool)) (m kMax t : ℕ) (ht : 0 < t)
-    (B : HashPuzzle P m kMax → PMF (BitString m)) (k : Fin (kMax + 1)) :
-    ((exactMatchTranscriptPMF S m kMax t B).toOuterMeasure
-      {tr | (1 / 8 : ℝ) ≤ |(#{r : Fin t | (tr k r).1 = (tr k r).2} : ℝ) / (t : ℝ) -
-        exactMatchProb S m kMax B k|}).toReal ≤ 2 * Real.exp (-(t : ℝ) / 32) := by
-  let trial := exactMatchTrialPMF S m kMax B k
-  have hmap := PMF.pi_map_eval (fun k' : Fin (kMax + 1) => PMF.pi fun _ : Fin t =>
-    exactMatchTrialPMF S m kMax B k') k
-  have hmarg :
-      (exactMatchTranscriptPMF S m kMax t B).toOuterMeasure
-        {tr | (1 / 8 : ℝ) ≤ |(#{r : Fin t | (tr k r).1 = (tr k r).2} : ℝ) / (t : ℝ) -
-          exactMatchProb S m kMax B k|} =
-      (PMF.pi fun _ : Fin t => trial).toOuterMeasure
-        {v | (Fintype.card (Fin t) : ℝ) * (1 / 8 : ℝ) ≤
-          |(∑ r : Fin t, if (v r).1 = (v r).2 then (1 : ℝ) else 0) -
-            ∑ _r : Fin t, ∑ p : BitString m × BitString m,
-              (trial p).toReal * (if p.1 = p.2 then (1 : ℝ) else 0)|} := by
-    rw [exactMatchTranscriptPMF, ← hmap, PMF.toOuterMeasure_map_apply]
-    congr 1; ext tr
-    have hmean :
-        (∑ p : BitString m × BitString m, (trial p).toReal * (if p.1 = p.2 then (1 : ℝ) else 0)) =
-          exactMatchProb S m kMax B k := by
-      change _ = (trial.toOuterMeasure {p | p.1 = p.2}).toReal
-      rw [PMF.toOuterMeasure_apply_toReal]
-      exact Finset.sum_congr rfl fun p _ => by
-        simp only [Set.mem_ofPred_eq]; split_ifs <;> ring
-    have htpos : (0 : ℝ) < (t : ℝ) := Nat.cast_pos.mpr ht
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, hmean, Finset.sum_boole, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    have hmul : (#{r : Fin t | (tr k r).1 = (tr k r).2} : ℝ) -
-          (t : ℝ) * exactMatchProb S m kMax B k =
-        (t : ℝ) * ((#{r : Fin t | (tr k r).1 = (tr k r).2} : ℝ) / (t : ℝ) -
-          exactMatchProb S m kMax B k) := by field_simp [htpos.ne']
-    rw [hmul, abs_mul, abs_of_pos htpos, mul_le_mul_iff_right₀ htpos]
-  rw [hmarg]
-  have hhoeff := PMF.pi_sum_abs_sub_mean_ge_card_mul (fun _ : Fin t => trial)
-    (fun _ p => if p.1 = p.2 then (1 : ℝ) else 0)
-    (fun _ p _ => by split_ifs <;> norm_num) (by norm_num : (0 : ℝ) ≤ 1 / 8)
-  refine hhoeff.trans_eq ?_
-  simp only [Fintype.card_fin]; congr 2; ring
-
-private theorem transcript_hoeffding_union {P : Type*} [Fintype P]
-    (S : PMF (P × Bool)) (m kMax t : ℕ) (ht : 0 < t)
-    (B : HashPuzzle P m kMax → PMF (BitString m)) :
-    ((exactMatchTranscriptPMF S m kMax t B).toOuterMeasure
-      {tr | ∃ k : Fin (kMax + 1),
-        (1 / 8 : ℝ) ≤ |(#{r : Fin t | (tr k r).1 = (tr k r).2} : ℝ) / (t : ℝ) -
-          exactMatchProb S m kMax B k|}).toReal ≤
-      2 * (kMax + 1 : ℝ) * Real.exp (-(t : ℝ) / 32) := by
-  have hset :
-      {tr : Fin (kMax + 1) → Fin t → BitString m × BitString m |
-          ∃ k : Fin (kMax + 1),
-            (1 / 8 : ℝ) ≤ |(#{r : Fin t | (tr k r).1 = (tr k r).2} : ℝ) / (t : ℝ) -
-              exactMatchProb S m kMax B k|} =
-        ⋃ k ∈ (Finset.univ : Finset (Fin (kMax + 1))),
-          {tr | (1 / 8 : ℝ) ≤ |(#{r : Fin t | (tr k r).1 = (tr k r).2} : ℝ) / (t : ℝ) -
-            exactMatchProb S m kMax B k|} := by
-    ext tr; simp only [Set.mem_ofPred_eq, Set.mem_iUnion, Finset.mem_univ, exists_true_left]
-  rw [hset]
-  calc ((exactMatchTranscriptPMF S m kMax t B).toOuterMeasure _).toReal
-      ≤ ∑ k : Fin (kMax + 1), _ :=
-        PMF.toOuterMeasure_toReal_biUnion_finset_le _ Finset.univ _
-    _ ≤ ∑ _k : Fin (kMax + 1), (2 * Real.exp (-(t : ℝ) / 32)) :=
-        Finset.sum_le_sum fun k _ => transcript_hoeffding_coord S m kMax t ht B k
-    _ = 2 * (kMax + 1 : ℝ) * Real.exp (-(t : ℝ) / 32) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_add,
-          Nat.cast_one]; ring
 
 private theorem estThreshold_bracket_of_hoeffding {P : Type*} [Fintype P]
     {S : PMF (P × Bool)} {m kMax t : ℕ} {γ Δ : ℝ}
@@ -1835,8 +1708,20 @@ theorem distOWPuzz_to_weakOWPuzz_core {P : Type*} [Fintype P] {m kMax t b : ℕ}
         simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
         congr 1; rw [PMF.toOuterMeasure_apply_toReal]
         exact Finset.sum_congr rfl fun tr _ => by split_ifs <;> ring
-    _ ≤ 2 * (kMax + 1 : ℝ) * Real.exp (-(t : ℝ) / 32) + goodBound :=
-        add_le_add (transcript_hoeffding_union S m kMax t ht B) le_rfl
+    _ ≤ 2 * (kMax + 1 : ℝ) * Real.exp (-(t : ℝ) / 32) + goodBound := by
+        have hhoeff := pi_iid_freq_hoeffding_union ht (fun k => exactMatchTrialPMF S m kMax B k)
+          (fun _ => {p : BitString m × BitString m | p.1 = p.2}) (by norm_num : (0 : ℝ) ≤ 1 / 8)
+        have hbd : (Tlaw.toOuterMeasure badTr).toReal ≤
+            2 * (kMax + 1 : ℝ) * Real.exp (-(t : ℝ) / 32) := by
+          refine (le_of_eq_of_le ?_ hhoeff).trans_eq ?_
+          · congr 2
+            ext tr
+            simp only [badTr, Set.mem_ofPred_eq, Finset.sum_boole]
+            rfl
+          · simp only [Fintype.card_fin, Nat.cast_add, Nat.cast_one]
+            congr 2
+            ring
+        exact add_le_add hbd le_rfl
     _ = _ := by dsimp only [goodBound]; ring
 
 /-! ### Section 6: Asymptotic `DistOWPuzz ⇒ Weak OWPuzz` and `SamplingOWPuzzCore` Chaining -/
@@ -1858,29 +1743,21 @@ target hardness exponent `d`: uses even repetition count `m(lam) = 64 * (lam + 1
     let Δ : ℝ := (m : ℝ) * γ + ((lam + 1 : ℝ) ^ 2) * Real.sqrt (m : ℝ)
     hashWeakOWPuzz (E.samp lam) m (2 * m) γ Δ
 
-private theorem pow_le_two_pow_of_large (k : ℕ) :
-    ∃ N : ℕ, ∀ lam : ℕ, N ≤ lam → ((lam + 1 : ℝ) ^ k) ≤ (2 : ℝ) ^ (lam + 1) := by
-  refine ⟨2 ^ (k + 1) * (k + 1).factorial, fun lam hlam => ?_⟩
-  have hexp : Real.exp ((lam + 1 : ℝ) / 2) ≤ (2 : ℝ) ^ (lam + 1) := by
-    calc Real.exp ((lam + 1 : ℝ) / 2)
-        ≤ Real.exp (Real.log 2 * (lam + 1 : ℝ)) :=
-          Real.exp_le_exp.mpr (by nlinarith [log_two_ge_half, Nat.cast_nonneg (α := ℝ) lam])
-      _ = (2 : ℝ) ^ (lam + 1) := by
-          rw [← Real.rpow_def_of_pos two_pos, ← Nat.cast_add_one, Real.rpow_natCast]
-  have hsum := Real.sum_le_exp_of_nonneg (show (0 : ℝ) ≤ (lam + 1 : ℝ) / 2 by positivity) (k + 2)
-  have hterm : (((lam + 1 : ℝ) / 2) ^ (k + 1)) / ((k + 1).factorial : ℝ) ≤
-      Real.exp ((lam + 1 : ℝ) / 2) :=
-    (Finset.single_le_sum (f := fun i => ((lam + 1 : ℝ) / 2) ^ i / (i.factorial : ℝ))
-      (fun _ _ => div_nonneg (by positivity) (Nat.cast_nonneg _))
-      (Finset.mem_range.mpr (Nat.lt_succ_self (k + 1)))).trans hsum
-  refine (le_trans ?_ hterm).trans hexp
-  rw [le_div_iff₀ (Nat.cast_pos.mpr (Nat.factorial_pos (k + 1))), div_pow, pow_succ (lam + 1 : ℝ),
-    le_div_iff₀ (by positivity)]
-  have hleR : (2 : ℝ) ^ (k + 1) * ((k + 1).factorial : ℝ) ≤ (lam + 1 : ℝ) := by
-    cast_linarith [(by omega : 2 ^ (k + 1) * (k + 1).factorial ≤ lam + 1)]
-  calc (lam + 1 : ℝ) ^ k * ((k + 1).factorial : ℝ) * (2 : ℝ) ^ (k + 1)
-      = (lam + 1 : ℝ) ^ k * ((2 : ℝ) ^ (k + 1) * ((k + 1).factorial : ℝ)) := by ring
-    _ ≤ (lam + 1 : ℝ) ^ k * (lam + 1 : ℝ) := mul_le_mul_of_nonneg_left hleR (by positivity)
+private theorem asymp_m_cast (d lam : ℕ) :
+    ((64 * (lam + 1) ^ (4 * d + 6) : ℕ) : ℝ) = 64 * (lam + 1 : ℝ) ^ (4 * d + 6) := by
+  push_cast
+  ring
+
+private theorem asymp_b_cast (d lam : ℕ) :
+    ((16 * (lam + 1) ^ (2 * d + 5) + 2 * (lam + 1) + 6 : ℕ) : ℝ) =
+      16 * (lam + 1 : ℝ) ^ (2 * d + 5) + 2 * (lam + 1 : ℝ) + 6 := by
+  push_cast
+  ring
+
+private theorem asymp_logb_gamma_inv (lam : ℕ) :
+    Real.logb 2 (((2 : ℝ) ^ (lam + 1))⁻¹)⁻¹ = (lam + 1 : ℝ) := by
+  simp only [inv_inv, Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one,
+    Nat.cast_add, Nat.cast_one]
 
 private theorem hashWeakOWPuzzEnsemble_completeness_exp_le (E : OneBitPuzzleEnsemble) (d lam : ℕ) :
     puzzleCompletenessError ((hashWeakOWPuzzEnsemble E d).puzzle lam) ≤
@@ -1893,16 +1770,17 @@ private theorem hashWeakOWPuzzEnsemble_completeness_exp_le (E : OneBitPuzzleEnse
     exact_mod_cast (by simpa only [pow_one] using
       Nat.pow_le_pow_right (by norm_num) (Nat.succ_pos lam) : (2 : ℕ) ≤ 2 ^ (lam + 1))
   have hΔle : (m : ℝ) * γ ≤ Δ := by
-    dsimp only [Δ]; linarith [mul_nonneg (sq_nonneg (lam + 1 : ℝ)) (Real.sqrt_nonneg (m : ℝ))]
-  have hcomp := hashWeakOWPuzz_completeness_le (E.samp lam) m (2 * m) (by positivity) hγ1 hΔle
-  have hlogγ : Real.logb 2 γ⁻¹ = (lam + 1 : ℝ) := by
-    simp only [γ, inv_inv, Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one,
-      Nat.cast_add, Nat.cast_one]
+    dsimp only [Δ]
+    linarith [mul_nonneg (sq_nonneg (lam + 1 : ℝ)) (Real.sqrt_nonneg (m : ℝ))]
+  have hcomp := hashWeakOWPuzz_completeness_le (E.samp lam) (by positivity : 0 < m) (2 * m)
+    (by positivity) hγ1 hΔle
   have hmpos : (0 : ℝ) < (m : ℝ) := by positivity
   have hexp_arg :
       -2 * (Δ - (m : ℝ) * γ) ^ 2 / ((m : ℝ) * (Real.logb 2 γ⁻¹) ^ 2) = -2 * (lam + 1 : ℝ) ^ 2 := by
-    have hsub : Δ - (m : ℝ) * γ = ((lam + 1 : ℝ) ^ 2) * Real.sqrt (m : ℝ) := by dsimp only [Δ]; ring
-    rw [hsub, hlogγ, mul_pow, Real.sq_sqrt hmpos.le]
+    have hsub : Δ - (m : ℝ) * γ = ((lam + 1 : ℝ) ^ 2) * Real.sqrt (m : ℝ) := by
+      dsimp only [Δ]
+      ring
+    rw [hsub, asymp_logb_gamma_inv, mul_pow, Real.sq_sqrt hmpos.le]
     have hlne : (lam + 1 : ℝ) ≠ 0 := by positivity
     field_simp [hmpos.ne', hlne]
   have hexp_le : Real.exp (-2 * (lam + 1 : ℝ) ^ 2) ≤ ((2 : ℝ) ^ (lam + 1))⁻¹ := by
@@ -1912,34 +1790,32 @@ private theorem hashWeakOWPuzzEnsemble_completeness_exp_le (E : OneBitPuzzleEnse
       _ = (Real.exp (Real.log 2 * (lam + 1 : ℝ)))⁻¹ := Real.exp_neg _
       _ = ((2 : ℝ) ^ (lam + 1))⁻¹ := by
           rw [← Real.rpow_def_of_pos two_pos, ← Nat.cast_add_one, Real.rpow_natCast]
-  have hmcast : (m : ℝ) = 64 * (lam + 1 : ℝ) ^ (4 * d + 6) := by simp only [m]; push_cast; ring
   change puzzleCompletenessError (hashWeakOWPuzz (E.samp lam) m (2 * m) γ Δ) ≤ _
-  rw [hexp_arg, hmcast] at hcomp
-  dsimp only [γ] at hcomp; linarith
+  rw [hexp_arg, asymp_m_cast d lam] at hcomp
+  dsimp only [γ] at hcomp
+  linarith
 
 /-- **Negligible completeness error of `hashWeakOWPuzzEnsemble`:** completeness error decays
-exponentially and hence is bounded by `(lam + 1)^{-c}` for every `c : ℕ` and large `lam`. -/
+exponentially and hence satisfies `Cslib.Crypto.Negligible`. -/
 theorem hashWeakOWPuzzEnsemble_negligible_completeness (E : OneBitPuzzleEnsemble) (d : ℕ) :
-    HasNegligibleCompletenessError (hashWeakOWPuzzEnsemble E d) := by
-  intro c
-  obtain ⟨N, hN⟩ := pow_le_two_pow_of_large (4 * d + 7 + c)
-  refine ⟨max 66 N, fun lam hlam => ?_⟩
-  have h1 := hashWeakOWPuzzEnsemble_completeness_exp_le E d lam
-  have h2 := hN lam ((le_max_right _ _).trans hlam)
-  have h66 : (66 : ℝ) ≤ (lam + 1 : ℝ) := by
-    have : 66 ≤ lam := (le_max_left _ _).trans hlam; exact_mod_cast (by omega : 66 ≤ lam + 1)
-  have hnum : 64 * (lam + 1 : ℝ) ^ (4 * d + 6) + 2 ≤ (lam + 1 : ℝ) ^ (4 * d + 7) := by
-    have hge1 : (1 : ℝ) ≤ (lam + 1 : ℝ) ^ (4 * d + 6) := one_le_pow₀ (by linarith)
-    have hp : (lam + 1 : ℝ) ^ (4 * d + 7) = (lam + 1 : ℝ) ^ (4 * d + 6) * (lam + 1 : ℝ) :=
-      pow_succ _ _
-    nlinarith
-  refine h1.trans ?_
-  rw [← div_eq_mul_inv, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
-  calc (64 * (lam + 1 : ℝ) ^ (4 * d + 6) + 2) * (lam + 1 : ℝ) ^ c
-      ≤ (lam + 1 : ℝ) ^ (4 * d + 7) * (lam + 1 : ℝ) ^ c :=
-        mul_le_mul_of_nonneg_right hnum (by positivity)
-    _ = (lam + 1 : ℝ) ^ (4 * d + 7 + c) := (pow_add _ _ _).symm
-    _ ≤ (2 : ℝ) ^ (lam + 1) := h2
+    Cslib.Crypto.Negligible fun lam =>
+      Real.toNNReal (puzzleCompletenessError ((hashWeakOWPuzzEnsemble E d).puzzle lam)) := by
+  let p : ℕ → ℕ := fun lam => 64 * (lam + 1) ^ (4 * d + 6) + 2
+  have hp : PolynomiallyBounded p := by
+    dsimp only [p]
+    fun_prop
+  have hneg : Cslib.Crypto.Negligible (fun lam => (p lam : ℝ≥0) * ((2 : ℝ≥0)⁻¹) ^ lam) :=
+    (Cslib.Crypto.negligible_geometric (ratio := (2 : ℝ≥0)⁻¹) (by norm_num)).polynomiallyBounded_mul
+      hp
+  refine Cslib.Crypto.negligible_of_le hneg fun lam => Real.toNNReal_le_iff_le_coe.mpr ?_
+  have h2pow : ((2 : ℝ) ^ (lam + 1))⁻¹ ≤ ((2 : ℝ) ^ lam)⁻¹ :=
+    inv_anti₀ (by positivity) (pow_le_pow_right₀ one_le_two (Nat.le_succ lam))
+  refine (hashWeakOWPuzzEnsemble_completeness_exp_le E d lam).trans
+    ((mul_le_mul_of_nonneg_left h2pow (by positivity)).trans_eq ?_)
+  simp only [p, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_inv,
+    NNReal.coe_ofNat, inv_pow]
+  push_cast
+  ring
 
 private theorem asymp_two_mul_m_add_one_le {d lam : ℕ} (hL : (1025 : ℝ) ≤ (lam + 1 : ℝ)) :
     let m : ℕ := 64 * (lam + 1) ^ (4 * d + 6)
@@ -1962,45 +1838,36 @@ private theorem asymp_exp_term_le {d lam : ℕ} (hL : (1025 : ℝ) ≤ (lam + 1 
     push_cast
     ring
   have hexp1 : Real.exp (-(t : ℝ) / 32) ≤ ((lam + 1 : ℝ) ^ (5 * d + 7) * 256)⁻¹ := by
-    rw [neg_div, htR, Real.exp_neg, inv_le_inv₀ (Real.exp_pos _) (by positivity)]
+    rw [neg_div, htR, Real.exp_neg, inv_le_inv₀ (Real.exp_pos _) (by positivity), Real.exp_add]
     have hpow_le : (lam + 1 : ℝ) ^ (5 * d + 7) ≤ Real.exp ((lam + 1 : ℝ) * (5 * d + 7 : ℝ)) := by
       have h1 : (lam + 1 : ℝ) ≤ Real.exp (lam + 1 : ℝ) := by
         linarith [Real.add_one_le_exp (lam + 1 : ℝ)]
-      calc (lam + 1 : ℝ) ^ (5 * d + 7)
-          ≤ (Real.exp (lam + 1 : ℝ)) ^ (5 * d + 7) := pow_le_pow_left₀ (by positivity) h1 _
-        _ = Real.exp (((5 * d + 7 : ℕ) : ℝ) * (lam + 1 : ℝ)) := (Real.exp_natCast_mul _ _).symm
-        _ = Real.exp ((lam + 1 : ℝ) * (5 * d + 7 : ℝ)) := by
-            congr 1
-            push_cast
-            ring
+      refine (pow_le_pow_left₀ (by positivity) h1 _).trans_eq ?_
+      rw [← Real.exp_natCast_mul]
+      congr 1
+      push_cast
+      ring
     have he8 : (256 : ℝ) ≤ Real.exp 8 := by
       have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-      calc (256 : ℝ) = (2 : ℝ) ^ 8 := by norm_num
-        _ ≤ (Real.exp 1) ^ 8 := pow_le_pow_left₀ zero_le_two h2 8
-        _ = Real.exp 8 := by
-            rw [← Real.exp_natCast_mul]
-            norm_num
-    rw [Real.exp_add]
+      refine (show (256 : ℝ) = (2 : ℝ) ^ 8 by norm_num).trans_le
+        ((pow_le_pow_left₀ zero_le_two h2 8).trans_eq ?_)
+      rw [← Real.exp_natCast_mul]
+      norm_num
     exact mul_le_mul hpow_le he8 (by positivity) (by positivity)
   have h2m1 : 2 * ((2 * m : ℕ) + 1 : ℝ) ≤ 258 * (lam + 1 : ℝ) ^ (4 * d + 6) := by
     linarith [asymp_two_mul_m_add_one_le (d := d) hL]
-  calc 2 * ((2 * m : ℕ) + 1 : ℝ) * Real.exp (-(t : ℝ) / 32)
-      ≤ (258 * (lam + 1 : ℝ) ^ (4 * d + 6)) * ((lam + 1 : ℝ) ^ (5 * d + 7) * 256)⁻¹ :=
-        mul_le_mul h2m1 hexp1 (Real.exp_pos _).le (by positivity)
-    _ ≤ 1 / (4 * (lam + 1 : ℝ) ^ d) := by
-        rw [← div_eq_mul_inv, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
-        have hpow : (lam + 1 : ℝ) ^ (4 * d + 6) * (lam + 1 : ℝ) ^ d * (lam + 1 : ℝ) =
-            (lam + 1 : ℝ) ^ (5 * d + 7) := by
-          rw [← pow_add, ← pow_succ]
-          congr 1
-          omega
-        have h4 : 258 * 4 ≤ 256 * (lam + 1 : ℝ) := by linarith
-        calc 258 * (lam + 1 : ℝ) ^ (4 * d + 6) * (4 * (lam + 1 : ℝ) ^ d)
-            = (258 * 4) * ((lam + 1 : ℝ) ^ (4 * d + 6) * (lam + 1 : ℝ) ^ d) := by ring
-          _ ≤ (256 * (lam + 1 : ℝ)) * ((lam + 1 : ℝ) ^ (4 * d + 6) * (lam + 1 : ℝ) ^ d) :=
-              mul_le_mul_of_nonneg_right h4 (by positivity)
-          _ = ((lam + 1 : ℝ) ^ (4 * d + 6) * (lam + 1 : ℝ) ^ d * (lam + 1 : ℝ)) * 256 := by ring
-          _ = (lam + 1 : ℝ) ^ (5 * d + 7) * 256 := by rw [hpow]
+  refine (mul_le_mul h2m1 hexp1 (Real.exp_pos _).le (by positivity)).trans ?_
+  rw [← div_eq_mul_inv, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
+  have hpow : (lam + 1 : ℝ) ^ (4 * d + 6) * (lam + 1 : ℝ) ^ d * (lam + 1 : ℝ) =
+      (lam + 1 : ℝ) ^ (5 * d + 7) := by
+    rw [← pow_add, ← pow_succ]
+    congr 1
+    omega
+  calc 258 * (lam + 1 : ℝ) ^ (4 * d + 6) * (4 * (lam + 1 : ℝ) ^ d)
+      = (258 * 4) * ((lam + 1 : ℝ) ^ (4 * d + 6) * (lam + 1 : ℝ) ^ d) := by ring
+    _ ≤ (256 * (lam + 1 : ℝ)) * ((lam + 1 : ℝ) ^ (4 * d + 6) * (lam + 1 : ℝ) ^ d) :=
+        mul_le_mul_of_nonneg_right (by linarith) (by positivity)
+    _ = (lam + 1 : ℝ) ^ (5 * d + 7) * 256 := by rw [← hpow]; ring
 
 private theorem asymp_kl_and_err_terms_le {d lam : ℕ} (hL : (1025 : ℝ) ≤ (lam + 1 : ℝ))
     {εtot Δ : ℝ} (hε : εtot ≤ 1 / (2 * (lam + 1 : ℝ) ^ (2 * d + 3)))
@@ -2011,77 +1878,56 @@ private theorem asymp_kl_and_err_terms_le {d lam : ℕ} (hL : (1025 : ℝ) ≤ (
         Real.sqrt ((2 * Δ + (b : ℝ) + 3) * Real.log 2 / (2 * (m : ℝ))) ≤
       3 / (4 * (lam + 1 : ℝ) ^ d) := by
   intro m b
-  have hm_cast : (m : ℝ) = 64 * (lam + 1 : ℝ) ^ (4 * d + 6) := by
-    simp only [m]
-    push_cast
-    ring
+  have hm_cast := asymp_m_cast d lam
+  have hsqrt_bd : ∀ {num den : ℝ}, 0 < den →
+      num * (16 * ((lam + 1 : ℝ) ^ d) ^ 2) ≤ den →
+      Real.sqrt (num / den) ≤ 1 / (4 * (lam + 1 : ℝ) ^ d) := fun hden hle => by
+    refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
+    rw [div_pow, one_pow, mul_pow, div_le_div_iff₀ hden (by positivity), one_mul]
+    linarith
   have h1 : 2 * εtot ≤ 1 / (4 * (lam + 1 : ℝ) ^ d) := by
     have hpow : 4 * (lam + 1 : ℝ) ^ d ≤ (lam + 1 : ℝ) ^ (2 * d + 3) := by
-      have hge1 : (1 : ℝ) ≤ (lam + 1 : ℝ) ^ (d + 2) := one_le_pow₀ (by linarith)
-      have hsplit : (lam + 1 : ℝ) ^ (2 * d + 3) =
-          (lam + 1 : ℝ) ^ d * ((lam + 1 : ℝ) ^ (d + 2) * (lam + 1 : ℝ)) := by
-        rw [← pow_succ, ← pow_add]
-        congr 1
-        omega
-      have h4 : 4 ≤ (lam + 1 : ℝ) ^ (d + 2) * (lam + 1 : ℝ) := by nlinarith
-      rw [hsplit]
-      nlinarith [pow_nonneg (show (0 : ℝ) ≤ lam + 1 by linarith) d]
-    have h2 : 2 * εtot ≤ 1 / ((lam + 1 : ℝ) ^ (2 * d + 3)) := by
-      have hmul := mul_le_mul_of_nonneg_left hε zero_le_two
-      refine hmul.trans_eq ?_
-      field_simp [show (lam + 1 : ℝ) ^ (2 * d + 3) ≠ 0 by positivity]
-    exact h2.trans (one_div_le_one_div_of_le (by positivity) hpow)
-  have h2 : Real.sqrt (εtot / (m : ℝ)) ≤ 1 / (4 * (lam + 1 : ℝ) ^ d) := by
-    refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
-    rw [div_pow, one_pow, mul_pow, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
-    have h16 :
-        (4 : ℝ) ^ 2 * ((lam + 1 : ℝ) ^ d) ^ 2 ≤ (m : ℝ) * (2 * (lam + 1 : ℝ) ^ (2 * d + 3)) := by
-      rw [hm_cast, ← pow_mul]
-      have hp : (lam + 1 : ℝ) ^ (d * 2) ≤ (lam + 1 : ℝ) ^ (4 * d + 6) :=
+      have hge : (lam + 1 : ℝ) ^ (d + 1) ≤ (lam + 1 : ℝ) ^ (2 * d + 3) :=
         pow_le_pow_right₀ (by linarith) (by omega)
-      have hge1 : (1 : ℝ) ≤ (lam + 1 : ℝ) ^ (2 * d + 3) := one_le_pow₀ (by linarith)
-      nlinarith
-    have hεm : εtot * ((4 : ℝ) ^ 2 * ((lam + 1 : ℝ) ^ d) ^ 2) ≤
-        (1 / (2 * (lam + 1 : ℝ) ^ (2 * d + 3))) * ((4 : ℝ) ^ 2 * ((lam + 1 : ℝ) ^ d) ^ 2) :=
-      mul_le_mul_of_nonneg_right hε (by positivity)
-    refine hεm.trans ?_
-    rw [one_div_mul_eq_div, div_le_iff₀ (by positivity)]
-    linarith
+      rw [pow_succ] at hge
+      nlinarith [pow_nonneg (show (0 : ℝ) ≤ lam + 1 by linarith) d]
+    have hmul : 2 * εtot ≤ 1 / (lam + 1 : ℝ) ^ (2 * d + 3) :=
+      (mul_le_mul_of_nonneg_left hε zero_le_two).trans_eq (by
+        field_simp [show (lam + 1 : ℝ) ^ (2 * d + 3) ≠ 0 by positivity])
+    exact hmul.trans (one_div_le_one_div_of_le (by positivity) hpow)
+  have h2 : Real.sqrt (εtot / (m : ℝ)) ≤ 1 / (4 * (lam + 1 : ℝ) ^ d) := by
+    refine hsqrt_bd (by positivity) ?_
+    refine (mul_le_mul_of_nonneg_right hε (by positivity)).trans ?_
+    rw [one_div_mul_eq_div, div_le_iff₀ (by positivity), hm_cast, ← pow_mul]
+    have hp : (lam + 1 : ℝ) ^ (d * 2) ≤ (lam + 1 : ℝ) ^ (4 * d + 6) :=
+      pow_le_pow_right₀ (by linarith) (by omega)
+    have hge1 : (1 : ℝ) ≤ (lam + 1 : ℝ) ^ (2 * d + 3) := one_le_pow₀ (by linarith)
+    nlinarith
   have h3 : Real.sqrt ((2 * Δ + (b : ℝ) + 3) * Real.log 2 / (2 * (m : ℝ))) ≤
       1 / (4 * (lam + 1 : ℝ) ^ d) := by
-    refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
-    rw [div_pow, one_pow, mul_pow, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
-    have hbR : (b : ℝ) = 16 * (lam + 1 : ℝ) ^ (2 * d + 5) + 2 * (lam + 1 : ℝ) + 6 := by
-      simp only [b]
-      push_cast
-      ring
+    refine hsqrt_bd (by positivity) ?_
     have hL1 : (lam + 1 : ℝ) ≤ (lam + 1 : ℝ) ^ (2 * d + 5) := by
       simpa only [pow_one] using pow_le_pow_right₀ (show (1 : ℝ) ≤ lam + 1 by linarith)
         (by omega : 1 ≤ 2 * d + 5)
     have hge1 : (1 : ℝ) ≤ (lam + 1 : ℝ) ^ (2 * d + 5) := one_le_pow₀ (by linarith)
-    have hnum : (2 * Δ + (b : ℝ) + 3) * Real.log 2 ≤ 35 * (lam + 1 : ℝ) ^ (2 * d + 5) := by
-      have hsum : 2 * Δ + (b : ℝ) + 3 ≤ 35 * (lam + 1 : ℝ) ^ (2 * d + 5) := by
-        rw [hbR]
-        linarith
-      exact (mul_le_of_le_one_right (by positivity) log_two_le_one).trans hsum
+    have hnum : (2 * Δ + (b : ℝ) + 3) * Real.log 2 ≤ 35 * (lam + 1 : ℝ) ^ (2 * d + 5) :=
+      (mul_le_of_le_one_right (by positivity) log_two_le_one).trans
+        (by rw [asymp_b_cast d lam]; linarith)
     have hpow : (lam + 1 : ℝ) ^ (2 * d + 5) * ((lam + 1 : ℝ) ^ d) ^ 2 * (lam + 1 : ℝ) =
         (lam + 1 : ℝ) ^ (4 * d + 6) := by
       rw [← pow_mul, ← pow_add, ← pow_succ]
       congr 1
       omega
-    calc (2 * Δ + (b : ℝ) + 3) * Real.log 2 * ((4 : ℝ) ^ 2 * ((lam + 1 : ℝ) ^ d) ^ 2)
-        ≤ 35 * (lam + 1 : ℝ) ^ (2 * d + 5) * ((4 : ℝ) ^ 2 * ((lam + 1 : ℝ) ^ d) ^ 2) :=
-          mul_le_mul_of_nonneg_right hnum (by positivity)
-      _ = (35 * 16) * ((lam + 1 : ℝ) ^ (2 * d + 5) * ((lam + 1 : ℝ) ^ d) ^ 2) := by ring
+    calc (2 * Δ + (b : ℝ) + 3) * Real.log 2 * (16 * ((lam + 1 : ℝ) ^ d) ^ 2)
+        ≤ (35 * 16) * ((lam + 1 : ℝ) ^ (2 * d + 5) * ((lam + 1 : ℝ) ^ d) ^ 2) := by
+          have hmul := mul_le_mul_of_nonneg_right hnum
+            (by positivity : 0 ≤ 16 * ((lam + 1 : ℝ) ^ d) ^ 2)
+          linarith
       _ ≤ (128 * (lam + 1 : ℝ)) * ((lam + 1 : ℝ) ^ (2 * d + 5) * ((lam + 1 : ℝ) ^ d) ^ 2) :=
           mul_le_mul_of_nonneg_right (by linarith) (by positivity)
-      _ = 128 * ((lam + 1 : ℝ) ^ (2 * d + 5) * ((lam + 1 : ℝ) ^ d) ^ 2 * (lam + 1 : ℝ)) := by ring
-      _ = 2 * (m : ℝ) := by
-          rw [hpow, hm_cast]
-          ring
-  have hsum : 1 / (4 * (lam + 1 : ℝ) ^ d) + 1 / (4 * (lam + 1 : ℝ) ^ d) +
-      1 / (4 * (lam + 1 : ℝ) ^ d) = 3 / (4 * (lam + 1 : ℝ) ^ d) := by ring
-  linarith
+      _ = 2 * (m : ℝ) := by rw [hm_cast, ← hpow]; ring
+  linarith [show 1 / (4 * (lam + 1 : ℝ) ^ d) + 1 / (4 * (lam + 1 : ℝ) ^ d) +
+    1 / (4 * (lam + 1 : ℝ) ^ d) = 3 / (4 * (lam + 1 : ℝ) ^ d) by ring]
 
 private theorem asymp_param_bounds {d lam : ℕ} (hL : (1025 : ℝ) ≤ (lam + 1 : ℝ))
     (hLpow : (lam + 1 : ℝ) ^ (6 * d + 11) ≤ (2 : ℝ) ^ (lam + 1)) :
@@ -2096,10 +1942,7 @@ private theorem asymp_param_bounds {d lam : ℕ} (hL : (1025 : ℝ) ≤ (lam + 1
       2 * Δ + 2 * Real.logb 2 γ⁻¹ + 4 ≤ (b : ℝ) ∧
       γ ≤ 1 / (8 * (lam + 1 : ℝ) ^ (2 * d + 3)) := by
   intro m γ Δ b
-  have hm_cast : (m : ℝ) = 64 * (lam + 1 : ℝ) ^ (4 * d + 6) := by
-    simp only [m]
-    push_cast
-    ring
+  have hm_cast := asymp_m_cast d lam
   have hsqrtm : Real.sqrt (m : ℝ) = 8 * (lam + 1 : ℝ) ^ (2 * d + 3) := by
     rw [hm_cast, show (64 : ℝ) * (lam + 1 : ℝ) ^ (4 * d + 6) =
         (8 * (lam + 1 : ℝ) ^ (2 * d + 3)) ^ 2 by
@@ -2110,8 +1953,7 @@ private theorem asymp_param_bounds {d lam : ℕ} (hL : (1025 : ℝ) ≤ (lam + 1
   have h2pow_gt : (64 * (lam + 1 : ℝ) ^ (4 * d + 6) + 2) * 8 * (lam + 1 : ℝ) ^ (2 * d + 3) ≤
       (2 : ℝ) ^ (lam + 1) := by
     have h1 : (64 * (lam + 1 : ℝ) ^ (4 * d + 6) + 2) * 8 ≤ (lam + 1 : ℝ) ^ (4 * d + 7) := by
-      have hp : (lam + 1 : ℝ) ^ (4 * d + 7) = (lam + 1 : ℝ) ^ (4 * d + 6) * (lam + 1 : ℝ) :=
-        pow_succ _ _
+      rw [pow_succ _ (4 * d + 6)]
       nlinarith
     have h2 : (lam + 1 : ℝ) ^ (4 * d + 7) * (lam + 1 : ℝ) ^ (2 * d + 3) ≤
         (lam + 1 : ℝ) ^ (6 * d + 11) := by
@@ -2123,38 +1965,23 @@ private theorem asymp_param_bounds {d lam : ℕ} (hL : (1025 : ℝ) ≤ (lam + 1
       rw [hm_cast]
       dsimp only [γ]
       rw [← div_eq_mul_inv, div_le_one (by positivity)]
-      have hge1' : (1 : ℝ) ≤ (lam + 1 : ℝ) ^ (2 * d + 3) := one_le_pow₀ (by linarith)
-      nlinarith
+      nlinarith [one_le_pow₀ (show (1 : ℝ) ≤ lam + 1 by linarith) (n := 2 * d + 3)]
     have hterm : (lam + 1 : ℝ) ^ 2 * Real.sqrt (m : ℝ) = 8 * (lam + 1 : ℝ) ^ (2 * d + 5) := by
-      rw [hsqrtm, show (lam + 1 : ℝ) ^ 2 * (8 * (lam + 1 : ℝ) ^ (2 * d + 3)) =
-          8 * ((lam + 1 : ℝ) ^ 2 * (lam + 1 : ℝ) ^ (2 * d + 3)) by ring, ← pow_add]
-      congr 2
-      omega
+      rw [hsqrtm, mul_left_comm, ← pow_add, show 2 + (2 * d + 3) = 2 * d + 5 by omega]
     dsimp only [Δ]
     linarith
   have hkMax_cond : (m : ℝ) + Δ + 4 ≤ ((2 * m : ℕ) : ℝ) := by
-    have h2m : ((2 * m : ℕ) : ℝ) = 2 * (m : ℝ) := by
-      push_cast
-      ring
     have hge : (lam + 1 : ℝ) ^ (2 * d + 5) ≤ (lam + 1 : ℝ) ^ (4 * d + 6) :=
       pow_le_pow_right₀ (by linarith) (by omega)
-    rw [h2m, hm_cast]
+    rw [Nat.cast_mul 2 m, Nat.cast_ofNat, hm_cast]
     linarith
   have hb_cond : 2 * Δ + 2 * Real.logb 2 γ⁻¹ + 4 ≤ (b : ℝ) := by
-    have hlogγ : Real.logb 2 γ⁻¹ = (lam + 1 : ℝ) := by
-      simp only [γ, inv_inv, Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one,
-        Nat.cast_add, Nat.cast_one]
-    have hbR : (b : ℝ) = 16 * (lam + 1 : ℝ) ^ (2 * d + 5) + 2 * (lam + 1 : ℝ) + 6 := by
-      simp only [b]
-      push_cast
-      ring
-    rw [hlogγ, hbR]
+    rw [asymp_logb_gamma_inv, asymp_b_cast d lam]
     linarith
   have hγ_small : γ ≤ 1 / (8 * (lam + 1 : ℝ) ^ (2 * d + 3)) := by
     dsimp only [γ]
     rw [one_div, inv_le_inv₀ (by positivity) (by positivity)]
-    have hpos : (0 : ℝ) ≤ (lam + 1 : ℝ) ^ (2 * d + 3) := by positivity
-    nlinarith
+    nlinarith [pow_nonneg (show (0 : ℝ) ≤ lam + 1 by linarith) (2 * d + 3)]
   exact ⟨h2pow_gt, hΔ_le, hkMax_cond, hb_cond, hγ_small⟩
 
 private theorem asymp_fail_mul_le {d lam : ℕ} {f : ℝ} (hL : (1025 : ℝ) ≤ (lam + 1 : ℝ))
@@ -2193,23 +2020,26 @@ private theorem uniform_reduction_tv_le_inv_pow (E : OneBitPuzzleEnsemble) (d : 
         (uniformSelfEstInverter (by positivity : 0 < mFn lam) (E.samp lam) (tFn lam) (bFn lam) B) ≤
         1 / ((lam + 1 : ℝ) ^ d) := by
   intro mFn tFn bFn
-  obtain ⟨N2, hN2⟩ := pow_le_two_pow_of_large (6 * d + 11)
-  refine ⟨max 1024 N2, fun lam B hlam hfail => ?_⟩
+  refine ⟨max 1024 (4 * (6 * d + 11) ^ 2), fun lam B hlam hfail => ?_⟩
   let m := mFn lam
   let γ : ℝ := ((2 : ℝ) ^ (lam + 1))⁻¹
   let Δ : ℝ := (m : ℝ) * γ + ((lam + 1 : ℝ) ^ 2) * Real.sqrt (m : ℝ)
   have hmpos : 0 < m := by positivity
   have htpos : 0 < tFn lam := by positivity
   have hL : (1025 : ℝ) ≤ (lam + 1 : ℝ) := by
-    have : 1024 ≤ lam := (le_max_left _ _).trans hlam; exact_mod_cast (by omega : 1025 ≤ lam + 1)
-  obtain ⟨h2pow_gt, hΔ_le, hkMax_cond, hb_cond, hγ_small⟩ :=
-    asymp_param_bounds (d := d) hL (hN2 lam ((le_max_right _ _).trans hlam))
+    have : 1024 ≤ lam := (le_max_left _ _).trans hlam
+    exact_mod_cast (by omega : 1025 ≤ lam + 1)
+  have hLpow : (lam + 1 : ℝ) ^ (6 * d + 11) ≤ (2 : ℝ) ^ (lam + 1) := by
+    exact_mod_cast Nat.pow_le_two_pow (by omega : 1 ≤ 6 * d + 11)
+      (by have := (le_max_right 1024 (4 * (6 * d + 11) ^ 2)).trans hlam; omega)
+  obtain ⟨h2pow_gt, hΔ_le, hkMax_cond, hb_cond, hγ_small⟩ := asymp_param_bounds (d := d) hL hLpow
   have hδtyp_small : ((PMF.pi fun _ : Fin m => E.samp lam).toOuterMeasure
       {ω | ¬ IsTypicalAnswer (E.samp lam) m γ Δ (fun j => (ω j).1) (fun j => (ω j).2)}).toReal ≤
       1 / (8 * (lam + 1 : ℝ) ^ (2 * d + 3)) := by
     rw [← hashWeakOWPuzz_completeness_eq_not_typical (E.samp lam) m (2 * m) γ Δ]
     refine (hashWeakOWPuzzEnsemble_completeness_exp_le E d lam).trans ?_
-    rw [← div_eq_mul_inv, div_le_div_iff₀ (by positivity) (by positivity), one_mul]; linarith
+    rw [← div_eq_mul_inv, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
+    linarith
   have hε_small :
       ((2 * m : ℕ) + 1 : ℝ) * puzzleFailProb (hashWeakOWPuzz (E.samp lam) m (2 * m) γ Δ) B ≤
         1 / (8 * (lam + 1 : ℝ) ^ (2 * d + 3)) :=
@@ -2229,11 +2059,13 @@ private theorem uniform_reduction_tv_le_inv_pow (E : OneBitPuzzleEnsemble) (d : 
     have hsum :
         1 / (8 * (lam + 1 : ℝ) ^ (2 * d + 3)) + 2 * (1 / (8 * (lam + 1 : ℝ) ^ (2 * d + 3))) +
           1 / (8 * (lam + 1 : ℝ) ^ (2 * d + 3)) = 1 / (2 * (lam + 1 : ℝ) ^ (2 * d + 3)) := by
-      field_simp [show (lam + 1 : ℝ) ^ (2 * d + 3) ≠ 0 by positivity]; ring
+      field_simp [show (lam + 1 : ℝ) ^ (2 * d + 3) ≠ 0 by positivity]
+      ring
     linarith
   have hsum4 : 1 / (4 * (lam + 1 : ℝ) ^ d) + 3 / (4 * (lam + 1 : ℝ) ^ d) =
       1 / ((lam + 1 : ℝ) ^ d) := by
-    field_simp [show (lam + 1 : ℝ) ^ d ≠ 0 by positivity]; ring
+    field_simp [show (lam + 1 : ℝ) ^ d ≠ 0 by positivity]
+    ring
   have hexp_bd := asymp_exp_term_le (d := d) hL
   have hkl_bd := asymp_kl_and_err_terms_le (d := d) hL hεtot_le hΔ0 hΔ_le
   exact hcore.trans (by linarith)
@@ -2251,7 +2083,7 @@ theorem isWeakOWPuzz_of_selfEstInverter_fail (E : OneBitPuzzleEnsemble) (d : ℕ
     let W := hashWeakOWPuzzEnsemble E d
     let t_est : ℕ → ℕ := fun lam => 32 * (lam + 1) * (5 * d + 7) + 256
     let b_off : ℕ → ℕ := fun lam => 16 * (lam + 1) ^ (2 * d + 5) + 2 * (lam + 1) + 6
-    HasNegligibleCompletenessError W ∧
+    (Cslib.Crypto.Negligible fun lam => Real.toNNReal (puzzleCompletenessError (W.puzzle lam))) ∧
     ∀ (B : ∀ lam, W.Puzz lam → PMF (W.Ans lam)),
       (∃ N : ℕ, ∀ lam, N ≤ lam →
         1 / ((lam + 1 : ℝ) ^ d) <
@@ -2274,11 +2106,12 @@ theorem isWeakOWPuzz_of_selfEstInverter_fail (E : OneBitPuzzleEnsemble) (d : ℕ
 
 /-- Intermediate probability-level chaining step (no `BQP`/`QPT` machine-class wrapper yet,
 tracked in #12301): composes `SamplingOWPuzzCore.isPrefixDistOWPuzz_of_zeroProbApproximator_fail`
-with `weakOWPuzz_of_distOWPuzz` to obtain `W = hashWeakOWPuzzEnsemble (prefixPuzzleEnsemble E)
-d_dist` with negligible completeness error, explicit schedules `m_tel`, `t_est`, `b_off`
-(independent of the unbounded `PMF` breaker `B`), and security exponent `6 * d_dist + 11` such that
-any breaker `B` whose composed `D_θ(0^n)` approximator fails eventually must have
-`puzzleFailProb > (lam + 1)^{-(6 * d_dist + 11)}` eventually (and `IsWeakOWPuzzAgainst W B`). -/
+with `isWeakOWPuzz_of_selfEstInverter_fail` to obtain
+`W = hashWeakOWPuzzEnsemble (prefixPuzzleEnsemble E) d_dist` with negligible completeness error,
+explicit schedules `m_tel`, `t_est`, `b_off` (independent of the unbounded `PMF` breaker `B`), and
+security exponent `6 * d_dist + 11` such that any breaker `B` whose composed `D_θ(0^n)`
+approximator fails eventually must have `puzzleFailProb > (lam + 1)^{-(6 * d_dist + 11)}`
+eventually (and `IsWeakOWPuzzAgainst W B`). -/
 theorem isWeakOWPuzz_of_zeroProbApproximator_fail
     (E : SamplingEnsemble)
     (Hide : ∀ lam, E.Key lam → BitString (E.outLen lam) → E.Key lam)
@@ -2292,7 +2125,7 @@ theorem isWeakOWPuzz_of_zeroProbApproximator_fail
       let W := hashWeakOWPuzzEnsemble (prefixPuzzleEnsemble E) d_dist
       let t_est : ℕ → ℕ := fun lam => 32 * (lam + 1) * (5 * d_dist + 7) + 256
       let b_off : ℕ → ℕ := fun lam => 16 * (lam + 1) ^ (2 * d_dist + 5) + 2 * (lam + 1) + 6
-      HasNegligibleCompletenessError W ∧
+      (Cslib.Crypto.Negligible fun lam => Real.toNNReal (puzzleCompletenessError (W.puzzle lam))) ∧
       (∀ lam, (m_tel lam : ℝ) ≤
         1 + 64 * (((lam + 1 : ℕ) ^ d_n : ℕ) : ℝ) ^ 5 /
           (ε ^ 2 * (min (1 / 2) (α * c / 54)) ^ 3)) ∧

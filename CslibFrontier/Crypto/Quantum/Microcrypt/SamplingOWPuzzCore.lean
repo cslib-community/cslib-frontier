@@ -75,8 +75,13 @@ not formalized here and remain open.
   `Cslib.Crypto.Quantum.Microcrypt.prod_condBitDist_toReal_eq`: exact telescoping chain-rule
   factorization `∏ i, Pr[x_i | x_{<i}] = D(x)` holding unconditionally (including on zero-mass
   prefixes).
-* `Cslib.Crypto.Quantum.Microcrypt.small_conditional_avoidance`: exact bound
+* `Cslib.Crypto.Quantum.Microcrypt.small_conditionalSnd_bool_le`,
+  `Cslib.Crypto.Quantum.Microcrypt.small_conditional_avoidance`: rare conditional bit bound
+  `Pr_{(p, b) ~ S}[Pr[b | p] < γ] ≤ γ` and prefix union bound
   `Pr_{x ~ D}[∃ i < n, Pr[x_i | x_{<i}] < δ / n] ≤ δ` for all `n ≥ 1` and `0 ≤ δ ≤ 1 / 2`.
+* `Cslib.Crypto.Quantum.Microcrypt.pi_iid_freq_hoeffding_union`: two-level i.i.d.
+  empirical-frequency Hoeffding union bound `2 * |ι| * exp(-2 * t * γ^2)` shared with
+  `DistToWeakCore`.
 * `Cslib.Crypto.Quantum.Microcrypt.sum_coord_dist_eq_mul_prefixInverterTVError`: exact expectation
   identity relating `prefixInverterTVError` to expected coordinatewise conditional TV distance.
 * `Cslib.Crypto.Quantum.Microcrypt.telescopingSampleCount_le`: explicit polynomial upper bound
@@ -226,52 +231,48 @@ theorem prod_condBitDist_toReal_eq {n : ℕ} (D : PMF (BitString n)) (x : BitStr
 
 /-! ### Section 2: Small-Conditional Avoidance -/
 
-private theorem bool_pmf_small_mass_le (p : PMF Bool) {τ : ℝ} (hτ0 : 0 ≤ τ) (hτ : τ ≤ 1 / 2) :
-    (∑ b : Bool, (p b).toReal * (if (p b).toReal < τ then (1 : ℝ) else 0)) ≤ τ := by
-  rw [Fintype.sum_bool]
-  have hsum : (p true).toReal + (p false).toReal = 1 := PMF.toReal_true_add_toReal_false p
-  by_cases ht : (p true).toReal < τ
-  · have hf : ¬ (p false).toReal < τ := by linarith
-    simp only [ht, hf, ↓reduceIte, mul_one, mul_zero, add_zero]
-    exact ht.le
-  · by_cases hf : (p false).toReal < τ
-    · simp only [ht, hf, ↓reduceIte, mul_zero, mul_one, zero_add]
-      exact hf.le
-    · simp only [ht, hf, ↓reduceIte, mul_zero, add_zero]
-      exact hτ0
+/-- **Rare conditional bit bound:** for any joint distribution `S : PMF (P × Bool)` and
+`0 ≤ γ ≤ 1 / 2`, the probability that `(p, b) ~ S` has conditional bit probability `P(b | p) < γ`
+is at most `γ`. -/
+theorem small_conditionalSnd_bool_le {P : Type*} [Finite P] (S : PMF (P × Bool))
+    {γ : ℝ} (hγ0 : 0 ≤ γ) (hγ : γ ≤ 1 / 2) :
+    (S.toOuterMeasure {pa | (PMF.conditionalSnd S pa.1 pa.2).toReal < γ}).toReal ≤ γ := by
+  classical
+  let _ := Fintype.ofFinite P
+  have hinner : ∀ p : P,
+      (((PMF.conditionalSnd S p).map (p, ·)).toOuterMeasure
+        {pa | (PMF.conditionalSnd S pa.1 pa.2).toReal < γ}).toReal ≤ γ := by
+    intro p
+    rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_toReal, Fintype.sum_bool]
+    have hsum := PMF.toReal_true_add_toReal_false (PMF.conditionalSnd S p)
+    change (if (PMF.conditionalSnd S p true).toReal < γ then (PMF.conditionalSnd S p true).toReal
+        else 0) +
+      (if (PMF.conditionalSnd S p false).toReal < γ then (PMF.conditionalSnd S p false).toReal
+        else 0) ≤ γ
+    by_cases ht : (PMF.conditionalSnd S p true).toReal < γ
+    · have hf : ¬ (PMF.conditionalSnd S p false).toReal < γ := by linarith
+      simp only [ht, hf, ↓reduceIte, add_zero, ht.le]
+    · by_cases hf : (PMF.conditionalSnd S p false).toReal < γ
+      · simp only [ht, hf, ↓reduceIte, zero_add, hf.le]
+      · simp only [ht, hf, ↓reduceIte, add_zero, hγ0]
+  conv_lhs => arg 1; arg 1; rw [← PMF.bind_conditionalSnd S]
+  rw [PMF.toOuterMeasure_bind_toReal]
+  calc _ ≤ ∑ p : P, ((S.map Prod.fst) p).toReal * γ :=
+        Finset.sum_le_sum fun p _ => mul_le_mul_of_nonneg_left (hinner p) ENNReal.toReal_nonneg
+    _ = γ := by rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
 
-open Classical in
 private theorem small_conditional_coord_le {n : ℕ} (D : PMF (BitString n)) (i : Fin n)
     {τ : ℝ} (hτ0 : 0 ≤ τ) (hτ : τ ≤ 1 / 2) :
     (D.toOuterMeasure {x | (condBitDist D i (bitPrefix i.isLt.le x) (x i)).toReal < τ}).toReal ≤
       τ := by
-  let E : Set (BitString i.val × Bool) := {ub | (condBitDist D i ub.1 ub.2).toReal < τ}
   have heq :
       D.toOuterMeasure {x | (condBitDist D i (bitPrefix i.isLt.le x) (x i)).toReal < τ} =
-        (prefixBitJoint D i).toOuterMeasure E := by
+        (prefixBitJoint D i).toOuterMeasure
+          {ub | (PMF.conditionalSnd (prefixBitJoint D i) ub.1 ub.2).toReal < τ} := by
     rw [prefixBitJoint, PMF.toOuterMeasure_map_apply]
     rfl
-  rw [heq, ← PMF.bind_conditionalSnd (prefixBitJoint D i), PMF.toOuterMeasure_bind_toReal,
-    prefixBitJoint_map_fst]
-  have hinner : ∀ u : BitString i.val,
-      (((condBitDist D i u).map (u, ·)).toOuterMeasure E).toReal ≤ τ := by
-    intro u
-    rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_toReal]
-    have hsum :
-        (∑ b : Bool, if b ∈ (fun b => (u, b)) ⁻¹' E then (condBitDist D i u b).toReal else 0) =
-          ∑ b : Bool, (condBitDist D i u b).toReal *
-            (if (condBitDist D i u b).toReal < τ then (1 : ℝ) else 0) := by
-      refine Finset.sum_congr rfl fun b _ => ?_
-      change (if (condBitDist D i u b).toReal < τ then (condBitDist D i u b).toReal else 0) = _
-      split_ifs <;> ring
-    rw [hsum]
-    exact bool_pmf_small_mass_le (condBitDist D i u) hτ0 hτ
-  calc ∑ u : BitString i.val,
-          (prefixDist D i.isLt.le u).toReal *
-            (((condBitDist D i u).map (u, ·)).toOuterMeasure E).toReal
-      ≤ ∑ u : BitString i.val, (prefixDist D i.isLt.le u).toReal * τ :=
-        Finset.sum_le_sum fun u _ => mul_le_mul_of_nonneg_left (hinner u) ENNReal.toReal_nonneg
-    _ = τ := by rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
+  rw [heq]
+  exact small_conditionalSnd_bool_le (prefixBitJoint D i) hτ0 hτ
 
 /-- **Small-Conditional Avoidance:** for all `n ≥ 1`, `0 ≤ δ ≤ 1 / 2`, and every distribution
 `D : PMF (BitString n)`, the probability that `x ~ D` hits any coordinate with conditional bit
@@ -536,49 +537,73 @@ theorem telescopingSampleCount_le {n : ℕ} (hn : 0 < n) {ε δ : ℝ}
     rw [hcz, Nat.cast_zero]
     positivity
 
-private theorem telescoping_coord_hoeffding {Θ : Type*} {n m : ℕ} (hm : 0 < m)
-    (A : KeyedPrefixPuzzle Θ n → PMF Bool) (θ : Θ) (x : BitString n) (i : Fin n)
-    {γ : ℝ} (hγ : 0 ≤ γ) :
-    ((telescopingSamplesPMF A m θ x).toOuterMeasure
-      {ω | γ ≤ |(∑ j : Fin m, if ω i j = x i then (1 : ℝ) else 0) / (m : ℝ) -
-        (A ⟨θ, i, bitPrefix i.isLt.le x⟩ (x i)).toReal|}).toReal ≤
-      2 * Real.exp (-2 * (m : ℝ) * γ ^ 2) := by
-  let q := A ⟨θ, i, bitPrefix i.isLt.le x⟩
-  have hmarg :
-      (telescopingSamplesPMF A m θ x).toOuterMeasure
-        {ω | γ ≤ |(∑ j : Fin m, if ω i j = x i then (1 : ℝ) else 0) / (m : ℝ) -
-          (q (x i)).toReal|} =
-      (PMF.pi fun _ : Fin m => q).toOuterMeasure
-        {v | (Fintype.card (Fin m) : ℝ) * γ ≤
-          |(∑ j : Fin m, if v j = x i then (1 : ℝ) else 0) -
-            ∑ _j : Fin m, ∑ b : Bool, (q b).toReal * (if b = x i then (1 : ℝ) else 0)|} := by
-    have hmap := PMF.pi_map_eval (fun i' : Fin n => PMF.pi fun _ : Fin m =>
-      A ⟨θ, i', bitPrefix i'.isLt.le x⟩) i
-    rw [telescopingSamplesPMF, ← hmap, PMF.toOuterMeasure_map_apply]
-    congr 1
-    ext ω
-    have hmean :
-        (∑ b : Bool, (q b).toReal * (if b = x i then (1 : ℝ) else 0)) = (q (x i)).toReal := by
-      rw [Finset.sum_eq_single (x i)]
-      · simp only [↓reduceIte, mul_one]
-      · intro b _ hb
-        simp only [hb, ↓reduceIte, mul_zero]
-      · intro h
-        exact absurd (Finset.mem_univ _) h
-    have hmpos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr hm
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, hmean, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, nsmul_eq_mul]
-    have hmul :
-        (∑ j : Fin m, if ω i j = x i then (1 : ℝ) else 0) - (m : ℝ) * (q (x i)).toReal =
-          (m : ℝ) * ((∑ j : Fin m, if ω i j = x i then (1 : ℝ) else 0) / (m : ℝ) -
-            (q (x i)).toReal) := by
-      field_simp [hmpos.ne']
-    rw [hmul, abs_mul, abs_of_pos hmpos, mul_le_mul_iff_right₀ hmpos]
-  rw [hmarg]
-  have hhoeff := PMF.pi_sum_abs_sub_mean_ge_card_mul (fun _ : Fin m => q)
-    (fun _ b => if b = x i then (1 : ℝ) else 0)
-    (fun _ b _ => by split_ifs <;> norm_num) hγ
-  simpa only [Fintype.card_fin] using hhoeff
+/-- **Two-level i.i.d. empirical-frequency Hoeffding union bound:** for any finite family of
+distributions `q : ι → PMF α` and events `E : ι → Set α`, drawing `t ≥ 1` independent samples at
+each index `i : ι` causes the empirical hit rate at some `i` to deviate from
+`(q i).toOuterMeasure (E i)` by at least `γ ≥ 0` with probability at most
+`2 * |ι| * exp (-2 * t * γ ^ 2)`. -/
+theorem pi_iid_freq_hoeffding_union {ι α : Type*} [Fintype ι] [Finite α] {t : ℕ} (ht : 0 < t)
+    (q : ι → PMF α) (E : ι → Set α) [∀ i, DecidablePred (· ∈ E i)] {γ : ℝ} (hγ : 0 ≤ γ) :
+    ((PMF.pi fun i : ι => PMF.pi fun _ : Fin t => q i).toOuterMeasure
+      {tr | ∃ i : ι, γ ≤ |(∑ r : Fin t, if tr i r ∈ E i then (1 : ℝ) else 0) / (t : ℝ) -
+        ((q i).toOuterMeasure (E i)).toReal|}).toReal ≤
+      2 * (Fintype.card ι : ℝ) * Real.exp (-2 * (t : ℝ) * γ ^ 2) := by
+  classical
+  let _ := Fintype.ofFinite α
+  have hcoord : ∀ i : ι,
+      ((PMF.pi fun i' : ι => PMF.pi fun _ : Fin t => q i').toOuterMeasure
+        {tr | γ ≤ |(∑ r : Fin t, if tr i r ∈ E i then (1 : ℝ) else 0) / (t : ℝ) -
+          ((q i).toOuterMeasure (E i)).toReal|}).toReal ≤
+        2 * Real.exp (-2 * (t : ℝ) * γ ^ 2) := by
+    intro i
+    have hmap := PMF.pi_map_eval (fun i' : ι => PMF.pi fun _ : Fin t => q i') i
+    have hmarg :
+        (PMF.pi fun i' : ι => PMF.pi fun _ : Fin t => q i').toOuterMeasure
+          {tr | γ ≤ |(∑ r : Fin t, if tr i r ∈ E i then (1 : ℝ) else 0) / (t : ℝ) -
+            ((q i).toOuterMeasure (E i)).toReal|} =
+        (PMF.pi fun _ : Fin t => q i).toOuterMeasure
+          {v | (Fintype.card (Fin t) : ℝ) * γ ≤
+            |(∑ r : Fin t, if v r ∈ E i then (1 : ℝ) else 0) -
+              ∑ _r : Fin t, ∑ a : α, (q i a).toReal * (if a ∈ E i then (1 : ℝ) else 0)|} := by
+      rw [← hmap, PMF.toOuterMeasure_map_apply]
+      congr 1
+      ext tr
+      have hmean :
+          (∑ a : α, (q i a).toReal * (if a ∈ E i then (1 : ℝ) else 0)) =
+            ((q i).toOuterMeasure (E i)).toReal := by
+        rw [PMF.toOuterMeasure_apply_toReal]
+        exact Finset.sum_congr rfl fun a _ => by split_ifs <;> ring
+      have htpos : (0 : ℝ) < (t : ℝ) := Nat.cast_pos.mpr ht
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, hmean, Finset.sum_const, Finset.card_univ,
+        Fintype.card_fin, nsmul_eq_mul]
+      have hmul :
+          (∑ r : Fin t, if tr i r ∈ E i then (1 : ℝ) else 0) -
+              (t : ℝ) * ((q i).toOuterMeasure (E i)).toReal =
+            (t : ℝ) * ((∑ r : Fin t, if tr i r ∈ E i then (1 : ℝ) else 0) / (t : ℝ) -
+              ((q i).toOuterMeasure (E i)).toReal) := by
+        field_simp [htpos.ne']
+      rw [hmul, abs_mul, abs_of_pos htpos, mul_le_mul_iff_right₀ htpos]
+    rw [hmarg]
+    have hhoeff := PMF.pi_sum_abs_sub_mean_ge_card_mul (fun _ : Fin t => q i)
+      (fun _ a => if a ∈ E i then (1 : ℝ) else 0) (fun _ a _ => by split_ifs <;> norm_num) hγ
+    simpa only [Fintype.card_fin] using hhoeff
+  have hset :
+      {tr : ι → Fin t → α | ∃ i : ι, γ ≤
+          |(∑ r : Fin t, if tr i r ∈ E i then (1 : ℝ) else 0) / (t : ℝ) -
+            ((q i).toOuterMeasure (E i)).toReal|} =
+        ⋃ i ∈ (Finset.univ : Finset ι),
+          {tr | γ ≤ |(∑ r : Fin t, if tr i r ∈ E i then (1 : ℝ) else 0) / (t : ℝ) -
+            ((q i).toOuterMeasure (E i)).toReal|} := by
+    ext tr
+    simp only [Set.mem_ofPred_eq, Set.mem_iUnion, Finset.mem_univ, exists_true_left]
+  rw [hset]
+  calc ((PMF.pi fun i : ι => PMF.pi fun _ : Fin t => q i).toOuterMeasure _).toReal
+      ≤ ∑ i : ι, _ := PMF.toOuterMeasure_toReal_biUnion_finset_le _ Finset.univ _
+    _ ≤ ∑ _i : ι, (2 * Real.exp (-2 * (t : ℝ) * γ ^ 2)) :=
+        Finset.sum_le_sum fun i _ => hcoord i
+    _ = 2 * (Fintype.card ι : ℝ) * Real.exp (-2 * (t : ℝ) * γ ^ 2) := by
+        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+        ring
 
 private theorem telescoping_samples_hoeffding_union {Θ : Type*} {n m : ℕ} (hm : 0 < m)
     (A : KeyedPrefixPuzzle Θ n → PMF Bool) (θ : Θ) (x : BitString n)
@@ -587,25 +612,18 @@ private theorem telescoping_samples_hoeffding_union {Θ : Type*} {n m : ℕ} (hm
       {ω | ∃ i : Fin n, γ ≤ |(∑ j : Fin m, if ω i j = x i then (1 : ℝ) else 0) / (m : ℝ) -
         (A ⟨θ, i, bitPrefix i.isLt.le x⟩ (x i)).toReal|}).toReal ≤
       2 * (n : ℝ) * Real.exp (-2 * (m : ℝ) * γ ^ 2) := by
-  have hset :
-      {ω : Fin n → Fin m → Bool |
-          ∃ i : Fin n, γ ≤ |(∑ j : Fin m, if ω i j = x i then (1 : ℝ) else 0) / (m : ℝ) -
-            (A ⟨θ, i, bitPrefix i.isLt.le x⟩ (x i)).toReal|} =
-        ⋃ i ∈ (Finset.univ : Finset (Fin n)),
-          {ω : Fin n → Fin m → Bool |
-            γ ≤ |(∑ j : Fin m, if ω i j = x i then (1 : ℝ) else 0) / (m : ℝ) -
-              (A ⟨θ, i, bitPrefix i.isLt.le x⟩ (x i)).toReal|} := by
-    ext ω
-    simp only [Set.mem_ofPred_eq, Set.mem_iUnion, Finset.mem_univ, exists_true_left]
-  rw [hset]
-  calc ((telescopingSamplesPMF A m θ x).toOuterMeasure _).toReal
-      ≤ ∑ i : Fin n, ((telescopingSamplesPMF A m θ x).toOuterMeasure _).toReal :=
-        PMF.toOuterMeasure_toReal_biUnion_finset_le _ Finset.univ _
-    _ ≤ ∑ _i : Fin n, (2 * Real.exp (-2 * (m : ℝ) * γ ^ 2)) :=
-        Finset.sum_le_sum fun i _ => telescoping_coord_hoeffding hm A θ x i hγ
-    _ = 2 * (n : ℝ) * Real.exp (-2 * (m : ℝ) * γ ^ 2) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-        ring
+  have hhoeff := pi_iid_freq_hoeffding_union hm
+    (fun i : Fin n => A ⟨θ, i, bitPrefix i.isLt.le x⟩) (fun i => {b | b = x i}) hγ
+  have hsingle : ∀ i : Fin n,
+      ((A ⟨θ, i, bitPrefix i.isLt.le x⟩).toOuterMeasure {b | b = x i}).toReal =
+        (A ⟨θ, i, bitPrefix i.isLt.le x⟩ (x i)).toReal := fun i => by
+    rw [PMF.toOuterMeasure_apply_toReal, Finset.sum_eq_single (x i)]
+    · simp only [Set.mem_ofPred_eq, ↓reduceIte]
+    · intro b _ hb
+      simp only [Set.mem_ofPred_eq, hb, ↓reduceIte]
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  simpa only [telescopingSamplesPMF, Set.mem_ofPred_eq, hsingle, Fintype.card_fin] using hhoeff
 
 private theorem telescopingEstimate_isMultApprox_of_good {Θ : Type*} {n m : ℕ} (hn : 0 < n)
     (D : PMF (BitString n)) (A : KeyedPrefixPuzzle Θ n → PMF Bool) (θ : Θ) (x : BitString n)
