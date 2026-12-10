@@ -395,18 +395,109 @@ def mixed_prose(path: str) -> bool:
                 and path != "manual/programs-crypto-and-probability/assumptions.md"))
 
 
+def _non_default_library_meta(raw: str) -> tuple[set[str], tuple[str, ...]]:
+    """Roots and directory prefixes of standalone non-default `lean_lib`s in `raw`."""
+    try:
+        config = tomllib.loads(raw)
+    except (ValueError, TypeError):
+        return set(), ()
+    if not isinstance(config, dict):
+        return set(), ()
+    defaults = config.get("defaultTargets")
+    if not isinstance(defaults, list) or not defaults or not all(isinstance(n, str) for n in defaults):
+        return set(), ()
+    default_set = set(defaults)
+    libs = config.get("lean_lib", [])
+    if not isinstance(libs, list):
+        return set(), ()
+    roots: set[str] = set()
+    prefixes: list[str] = []
+    for lib in libs:
+        if not isinstance(lib, dict):
+            continue
+        name = lib.get("name", "")
+        if not isinstance(name, str) or name in default_set:
+            continue
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*", name):
+            continue
+        globs = lib.get("globs")
+        if globs is not None and globs != [f"{name}.+"]:
+            continue
+        src = lib.get("srcDir", ".")
+        if not isinstance(src, str) or Path(src).is_absolute() or ".." in PurePosixPath(src).parts:
+            continue
+        roots.add(name)
+        rel = (PurePosixPath(src) / PurePosixPath(*name.split("."))).as_posix().rstrip("/")
+        if rel and rel != ".":
+            prefixes.append(rel + "/")
+    return roots, tuple(prefixes)
+
+
+def _lakefile_lint_signature(raw: str) -> tuple[dict, list[dict], dict[str, dict]]:
+    """Extract package-level and default-library configuration relevant to `lake lint`."""
+    config = tomllib.loads(raw)
+    if not isinstance(config, dict):
+        raise ValueError("invalid lakefile table")
+    defaults = config.get("defaultTargets")
+    if not isinstance(defaults, list) or not defaults or not all(isinstance(n, str) for n in defaults):
+        raise ValueError("invalid defaultTargets")
+    default_set = set(defaults)
+    ignored_top = {"lean_lib", "lean_exe", "input_file", "testDriver",
+                   "enableArtifactCache", "restoreAllArtifacts", "platformIndependent",
+                   "version", "name"}
+    pkg = {key: val for key, val in config.items() if key not in ignored_top}
+    libs = config.get("lean_lib", [])
+    if not isinstance(libs, list) or not all(isinstance(lib, dict) for lib in libs):
+        raise ValueError("invalid lean_lib list")
+    default_libs = sorted(
+        (lib for lib in libs if lib.get("name") in default_set),
+        key=lambda lib: str(lib["name"]),
+    )
+    if [lib.get("name") for lib in default_libs] != sorted(default_set):
+        raise ValueError("missing or duplicate defaultTargets lean_lib")
+    needed_names = {
+        target.removeprefix("@/")
+        for lib in default_libs
+        for target in (lib.get("needs") if isinstance(lib.get("needs"), list) else [])
+        if isinstance(target, str) and target.startswith("@/")
+    }
+    inputs = config.get("input_file", [])
+    if not isinstance(inputs, list):
+        raise ValueError("invalid input_file list")
+    needed_inputs = {
+        entry["name"]: entry
+        for entry in inputs
+        if isinstance(entry, dict) and entry.get("name") in needed_names
+    }
+    return pkg, default_libs, needed_inputs
+
+
+def _lakefile_lint_unchanged(head_raw: str, base_raw: str) -> bool:
+    """Whether `lakefile.toml` preserves all config affecting `defaultTargets` declaration lints."""
+    try:
+        return _lakefile_lint_signature(head_raw) == _lakefile_lint_signature(base_raw)
+    except (ValueError, TypeError):
+        return False
+
+
 def lint_unaffected_path(path: str) -> bool:
-    """Whether `path` is a non-Lean workflow or script file that `lake lint` does not read.
+    """Whether `path` is outside root `lake lint` inputs (guides, docs, workflows, scripts).
 
     Used only by `--lint-only` (`run_lint_only`). Local `quick_check.py` still falls back on
-    these paths so the full check validates script and workflow changes.
+    these paths so the full check validates script, guide and workflow changes.
     """
     posix = PurePosixPath(path)
     if posix.as_posix() != path or posix.is_absolute() or ".." in posix.parts:
         return False
-    if path.lower().endswith(".lean") or path.lower() in LINT_READ_PATHS:
+    if path.lower() in LINT_READ_PATHS:
         return False
-    return path.startswith((".github/", "scripts/"))
+    if path.startswith("guide/"):
+        return True
+    if path.lower().endswith(".lean"):
+        return False
+    return path.startswith((
+        ".github/", "scripts/", "manual/", "roadmap/", "policy/", "results/", "docbuild/",
+    ))
 
 
 def _recorded_head_parents(root: Path) -> set[str]:
@@ -456,9 +547,37 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
             needed_inputs[path].add(library)
     mixed = lint_only or any(path.endswith(".lean") for _, path in changes)
     prose = {path for _, path in changes if mixed_prose(path)} if mixed else set()
-    lint_ignored = ({path for _, path in changes
-                     if lint_unaffected_path(path) and path not in needed_inputs}
-                    if lint_only else set())
+    non_default_roots: set[str] = set()
+    non_default_prefixes: tuple[str, ...] = ()
+    lakefile_lint_safe = False
+    if lint_only:
+        lake_path = root / "lakefile.toml"
+        head_lake = (lake_path.read_text()
+                     if lake_path.is_file() and not lake_path.is_symlink() else "")
+        try:
+            base_lake = git(root, "show", f"{base}:lakefile.toml")
+        except FullCheck:
+            base_lake = ""
+        h_roots, h_prefixes = _non_default_library_meta(head_lake)
+        b_roots, b_prefixes = _non_default_library_meta(base_lake)
+        non_default_roots = h_roots | b_roots
+        non_default_prefixes = tuple(dict.fromkeys([*h_prefixes, *b_prefixes]))
+        lakefile_lint_safe = bool(head_lake and base_lake
+                                  and _lakefile_lint_unchanged(head_lake, base_lake))
+
+    def is_lint_ignored(path: str) -> bool:
+        posix = PurePosixPath(path)
+        if posix.as_posix() != path or posix.is_absolute() or ".." in posix.parts:
+            return False
+        if path == "lakefile.toml":
+            return lakefile_lint_safe
+        if path in needed_inputs:
+            return False
+        if lint_unaffected_path(path):
+            return True
+        return not path.lower().endswith(".lean") and path.startswith(non_default_prefixes)
+
+    lint_ignored = {path for _, path in changes if is_lint_ignored(path)} if lint_only else set()
     deleted_lean: list[str] = []
     for status, path in changes:
         if status == "D" and path in lint_ignored:
@@ -520,7 +639,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         if not parts or any(not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", part) for part in parts):
             raise FullCheck(f"deleted, renamed or unusual change: {path}")
         mod = ".".join(parts)
-        if mod in aggregates or not any(mod.startswith(r + ".") for r in roots):
+        if mod in aggregates or not any(mod.startswith(r + ".") for r in (roots | non_default_roots)):
             raise FullCheck(f"deleted, renamed or unusual change: {path}")
         deleted_modules.add(mod)
     visible = set(git(root, "ls-files", "-z").split("\0")) | {p for _, p in changes}
