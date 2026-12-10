@@ -334,7 +334,8 @@ finite table answers the shorter inputs. -/
 theorem propositionQ'_limitOracle (h64 : Lemma64) : PropositionQ' (limitOracle h64) := by
   classical
   set O := limitOracle h64
-  refine propositionQ'_iff_NPbV.2 fun R ⟨⟨_, p, V, hV, hpV⟩, hbit⟩ htot => ?_
+  refine propositionQ'_iff_NPbV.2 fun R ⟨hMV, hbit⟩ htot => ?_
+  obtain ⟨p, V, hV, hpV⟩ := mem_NPWithOracle.1 (mem_NPMVWithOracle.1 hMV).2
   -- The machine `N_j`: a path `b :: z` checks the certificate `z` for `(x, [b])`.
   obtain ⟨j, hj, hα⟩ := exists_acceptingPaths_eq (A := O)
     (V := fun xy => V ((xy.1, [xy.2.headD false]), xy.2.tail))
