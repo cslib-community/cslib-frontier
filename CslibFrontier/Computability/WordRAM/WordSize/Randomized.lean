@@ -17,7 +17,6 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
