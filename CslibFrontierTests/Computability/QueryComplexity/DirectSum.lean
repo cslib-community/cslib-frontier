@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.QueryComplexity.DirectSum
-import CslibFrontier.Computability.QueryComplexity.Yao
 
 /-! # Tests for deterministic and randomized decision tree direct sum theorems -/
 
@@ -67,14 +66,12 @@ example :
     2 ≤ randomizedComplexity (1 / 16 : ℝ≥0)
       (fun (x : Fin 32 × Unit → Bool) (j : Fin 32) => x (j, ())) := by
   have h1 : 1 ≤ randomizedComplexity (1 / 3 : ℝ≥0) (fun x : Unit → Bool => x ()) := by
-    let ν : StdSimplex ℝ (Unit → Bool) :=
-      { weights := Finsupp.equivFunOnFinite.symm fun _ => (1 / 2 : ℝ)
-        nonneg := fun _ => by norm_num
-        total := by
-          rw [Finsupp.sum_fintype _ _ fun _ => rfl]
-          change ∑ _ : Unit → Bool, (1 / 2 : ℝ) = 1
-          have hcard : Fintype.card (Unit → Bool) = 2 := by decide
-          simp [hcard] }
+    let ν : StdSimplex ℝ (Unit → Bool) := StdSimplex.ofFintype
+      (fun _ => (1 / 2 : ℝ))
+      (fun _ => by norm_num)
+      (by
+        have hcard : Fintype.card (Unit → Bool) = 2 := by decide
+        simp [hcard])
     refine le_trans ?_ (distributionalComplexity_le_randomizedComplexity (1 / 3 : ℝ≥0) ν _)
     obtain ⟨t, hterr, htd⟩ := exists_distributionalError_le_depth_eq_distributionalComplexity
       (ε := (1 / 3 : ℝ≥0)) ν (fun x : Unit → Bool => x ())

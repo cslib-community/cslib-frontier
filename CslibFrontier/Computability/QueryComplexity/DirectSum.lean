@@ -105,21 +105,25 @@ private theorem tensorRel_graph (f : (ι → Bool) → β) (J : Type*) :
   exact funext_iff.symm
 
 /-- Bounded-error randomized decision tree complexity `R_ε(R)` of a relation `R`, requiring error
-probability at most `ε` on every input in the domain of `R`. -/
-@[expose] noncomputable def relRandComplexity (ε : ℝ≥0) (R : (ι → Bool) → β → Prop) : ℕ :=
+probability at most `ε` on every input in the domain of `R`. Finiteness of `ι` and nonemptiness
+of `β` ensure that the feasible set is nonempty so `sInf` never returns a degenerate default. -/
+-- Finiteness and nonemptiness restrict the public domain; `sInf` itself does not require them.
+@[expose, nolint unusedArguments]
+noncomputable def relRandComplexity [Finite ι] [Nonempty β] (ε : ℝ≥0)
+    (R : (ι → Bool) → β → Prop) : ℕ :=
   (DecisionTree.randomizedCost ι β).simplexComplexity ε (totalizeRel R)
 
 /-- For a total function `f`, `relRandComplexity` of its graph agrees with
 `randomizedComplexity`. -/
 @[simp]
-theorem relRandComplexity_graph [Finite ι] (ε : ℝ≥0) (f : (ι → Bool) → β) :
+theorem relRandComplexity_graph [Finite ι] [Nonempty β] (ε : ℝ≥0) (f : (ι → Bool) → β) :
     relRandComplexity ε (fun x y => y = f x) = randomizedComplexity ε f := by
   simp [relRandComplexity, randomizedComplexity,
     RandomizedCost.simplexComplexity, DecisionTree.randomizedCost]
 
 /-- For a promise function `(P, f)`, `relRandComplexity` of `fun x y => x ∈ P ∧ y = f x` agrees
 with `randomizedComplexityOn`. -/
-theorem relRandComplexity_promise [Finite ι] (ε : ℝ≥0) (P : Set (ι → Bool))
+theorem relRandComplexity_promise [Finite ι] [Nonempty β] (ε : ℝ≥0) (P : Set (ι → Bool))
     (f : (ι → Bool) → β) :
     relRandComplexity ε (fun x y => x ∈ P ∧ y = f x) = randomizedComplexityOn ε P f := by
   have htot : totalizeRel (fun x y => x ∈ P ∧ y = f x) = fun x y => x ∈ P → y = f x := by
@@ -147,20 +151,6 @@ end Definitions
 section Deterministic
 
 variable {J ι β : Type*}
-
-private theorem depth_prune_le [DecidableEq ι] (t : DecisionTree ι β)
-    (ρ : BitString.PartialAssignment ι) : (t.prune ρ).depth ≤ t.depth := by
-  induction t generalizing ρ with
-  | leaf _ => exact le_rfl
-  | node i t₀ t₁ ih₀ ih₁ =>
-    cases hρ : ρ i with
-    | some b =>
-      cases b <;> simp only [DecisionTree.prune, hρ, DecisionTree.depth_node]
-      · exact (ih₀ ρ).trans ((Nat.le_max_left _ _).trans (Nat.le_succ _))
-      · exact (ih₁ ρ).trans ((Nat.le_max_right _ _).trans (Nat.le_succ _))
-    | none =>
-      simp only [DecisionTree.prune, hρ, DecisionTree.depth_node]
-      exact Nat.succ_le_succ (max_le_max (ih₀ _) (ih₁ _))
 
 /-- Minimum-depth projection of a multi-block decision tree onto block `j`: queries outside block
 `j` select whichever child has smaller projected depth. -/
@@ -274,7 +264,7 @@ theorem sum_relComplexity_relProj_le [Fintype J]
       ≤ ∑ j : J, ((projTree t' j).depth : ℕ∞) := Finset.sum_le_sum fun j _ => hj_le j
     _ = ((∑ j : J, (projTree t' j).depth : ℕ) : ℕ∞) := (Nat.cast_sum _ _).symm
     _ ≤ (t.depth : ℕ∞) :=
-        Nat.cast_le.mpr ((sum_depth_projTree_le t').trans (depth_prune_le t _))
+        Nat.cast_le.mpr ((sum_depth_projTree_le t').trans (DecisionTree.depth_prune_le t _))
 
 /-- Prune a multi-block tree to branches reachable from a product `∏ j, S j` of nonempty sets. -/
 private noncomputable def pruneToProduct [DecidableEq J] :
@@ -428,35 +418,49 @@ private theorem relComplexity_relProj_tensorRel_totalizeRel [Nonempty β]
 /-- **Exact deterministic direct sum theorem for tensor powers of relations**
 [JainKlauckSantha2010, Section 3, Corollary 1 (p. 5)]: for every (possibly partial) relation `R`
 and finite index type `J`, `D(R^{⊗ J}) = |J| · D(R)`. -/
-theorem relComplexity_tensorRel [Fintype J] [Nonempty β] (R : (ι → Bool) → β → Prop) :
+theorem relComplexity_tensorRel [Fintype J] (R : (ι → Bool) → β → Prop) :
     DecisionTree.relComplexity (totalizeRel (tensorRel R J)) =
       Fintype.card J * DecisionTree.relComplexity (totalizeRel R) := by
   classical
-  refine le_antisymm (relComplexity_tensorRel_le R) ?_
-  by_cases hdom : ∃ x y, R x y
-  · have hprune : DecisionTree.relComplexity (totalizeRel (tensorRel (totalizeRel R) J)) ≤
-        DecisionTree.relComplexity (totalizeRel (tensorRel R J)) := by
-      refine DecisionTree.le_relComplexity fun t ht => ?_
-      let S : J → Set (ι → Bool) := fun _ => {x | ∃ y, R x y}
-      have hS (i : J) : (S i).Nonempty := by obtain ⟨x, y, hxy⟩ := hdom; exact ⟨x, y, hxy⟩
-      have hs : (pruneToProduct t S).Solves (totalizeRel (tensorRel (totalizeRel R) J)) := by
-        intro z _ j hzj
-        obtain ⟨x, hxS, hxeq, hev⟩ := exists_eval_pruneToProduct t S hS z
-        rw [hev, ← hxeq j hzj]
-        exact ht (Function.uncurry x) ⟨fun i => (hxS i).choose, fun i => (hxS i).choose_spec⟩ j
-      exact (DecisionTree.relComplexity_le_of_solves hs).trans
-        (Nat.cast_le.mpr (depth_pruneToProduct_le t S))
-    calc (Fintype.card J : ℕ∞) * DecisionTree.relComplexity (totalizeRel R)
-        = ∑ j : J, DecisionTree.relComplexity
-            (totalizeRel (relProj (tensorRel (totalizeRel R) J) j)) := by
-          simp [relComplexity_relProj_tensorRel_totalizeRel]
-      _ ≤ DecisionTree.relComplexity (totalizeRel (tensorRel (totalizeRel R) J)) :=
-          sum_relComplexity_relProj_le (isCoordIndependent_tensorRel_totalizeRel R)
-      _ ≤ DecisionTree.relComplexity (totalizeRel (tensorRel R J)) := hprune
-  · have hzero : DecisionTree.relComplexity (totalizeRel R) = 0 :=
-      nonpos_iff_eq_zero.mp <| DecisionTree.relComplexity_le_of_solves
-        (t := .leaf (Classical.arbitrary β)) fun x ⟨y, hy⟩ => absurd ⟨x, y, hy⟩ hdom
-    simp [hzero]
+  rcases isEmpty_or_nonempty β with hβ | hβ
+  · rcases isEmpty_or_nonempty J with hJ | hJ
+    · have hs : (DecisionTree.leaf fun j : J => isEmptyElim j).Solves
+          (totalizeRel (tensorRel R J)) := fun _ _ j => isEmptyElim j
+      have h0 : DecisionTree.relComplexity (totalizeRel (tensorRel R J)) = 0 :=
+        nonpos_iff_eq_zero.mp (DecisionTree.relComplexity_le_of_solves hs)
+      simp [h0, Fintype.card_eq_zero]
+    · have hL : DecisionTree.relComplexity (totalizeRel (tensorRel R J)) = ⊤ :=
+        top_unique (DecisionTree.le_relComplexity fun t _ =>
+          isEmptyElim (t.eval (fun _ => false) (Classical.arbitrary J)))
+      have hR : DecisionTree.relComplexity (totalizeRel R) = ⊤ :=
+        top_unique (DecisionTree.le_relComplexity fun t _ =>
+          isEmptyElim (t.eval fun _ => false))
+      rw [hL, hR, ENat.mul_top (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := J)))]
+  · refine le_antisymm (relComplexity_tensorRel_le R) ?_
+    by_cases hdom : ∃ x y, R x y
+    · have hprune : DecisionTree.relComplexity (totalizeRel (tensorRel (totalizeRel R) J)) ≤
+          DecisionTree.relComplexity (totalizeRel (tensorRel R J)) := by
+        refine DecisionTree.le_relComplexity fun t ht => ?_
+        let S : J → Set (ι → Bool) := fun _ => {x | ∃ y, R x y}
+        have hS (i : J) : (S i).Nonempty := by obtain ⟨x, y, hxy⟩ := hdom; exact ⟨x, y, hxy⟩
+        have hs : (pruneToProduct t S).Solves (totalizeRel (tensorRel (totalizeRel R) J)) := by
+          intro z _ j hzj
+          obtain ⟨x, hxS, hxeq, hev⟩ := exists_eval_pruneToProduct t S hS z
+          rw [hev, ← hxeq j hzj]
+          exact ht (Function.uncurry x) ⟨fun i => (hxS i).choose, fun i => (hxS i).choose_spec⟩ j
+        exact (DecisionTree.relComplexity_le_of_solves hs).trans
+          (Nat.cast_le.mpr (depth_pruneToProduct_le t S))
+      calc (Fintype.card J : ℕ∞) * DecisionTree.relComplexity (totalizeRel R)
+          = ∑ j : J, DecisionTree.relComplexity
+              (totalizeRel (relProj (tensorRel (totalizeRel R) J) j)) := by
+            simp [relComplexity_relProj_tensorRel_totalizeRel]
+        _ ≤ DecisionTree.relComplexity (totalizeRel (tensorRel (totalizeRel R) J)) :=
+            sum_relComplexity_relProj_le (isCoordIndependent_tensorRel_totalizeRel R)
+        _ ≤ DecisionTree.relComplexity (totalizeRel (tensorRel R J)) := hprune
+    · have hzero : DecisionTree.relComplexity (totalizeRel R) = 0 :=
+        nonpos_iff_eq_zero.mp <| DecisionTree.relComplexity_le_of_solves
+          (t := .leaf (Classical.arbitrary β)) fun x ⟨y, hy⟩ => absurd ⟨x, y, hy⟩ hdom
+      simp [hzero]
 
 /-- **Exact deterministic direct sum theorem for total functions**
 [JainKlauckSantha2010, Section 3, Corollary 1 (p. 5)]: evaluating `|J|` independent copies of
@@ -465,7 +469,6 @@ theorem _root_.Cslib.DecisionTree.complexity_tensor [Fintype J] [Finite ι]
     (f : (ι → Bool) → β) :
     DecisionTree.complexity (fun (x : J × ι → Bool) (j : J) => f fun i => x (j, i)) =
       Fintype.card J * DecisionTree.complexity f := by
-  have : Nonempty β := ⟨f fun _ => false⟩
   have h := relComplexity_tensorRel (J := J) (fun x y => y = f x)
   rw [tensorRel_graph, totalizeRel_graph, totalizeRel_graph,
     DecisionTree.relComplexity_graph_eq_complexity,
@@ -478,60 +481,7 @@ end Deterministic
 
 section Randomized
 
-variable {J ι β Ω : Type*}
-
-/-- Simultaneous Markov inequality on `StdSimplex` [JainKlauckSantha2010, Section 4, Theorem 2]:
-for two nonnegative observables with expectations bounded by `a` and `b` and any `0 < δ < 1`, some
-point in the support satisfies `g ω ≤ a / δ` and `h ω ≤ b / (1 - δ)`. -/
-private theorem exists_simultaneous_markov (P : StdSimplex ℝ Ω) {g h : Ω → ℝ} {a b δ : ℝ}
-    (hg0 : ∀ ω ∈ P.weights.support, 0 ≤ g ω) (hh0 : ∀ ω ∈ P.weights.support, 0 ≤ h ω)
-    (hg : P.weights.sum (fun ω w => w * g ω) ≤ a)
-    (hh : P.weights.sum (fun ω w => w * h ω) ≤ b)
-    (hδ0 : 0 < δ) (hδ1 : δ < 1) :
-    ∃ ω ∈ P.weights.support, g ω ≤ a / δ ∧ h ω ≤ b / (1 - δ) := by
-  have h1δ : 0 < 1 - δ := sub_pos.mpr hδ1
-  have hzeroCase {u v : Ω → ℝ} {c t : ℝ} (hu0 : ∀ ω ∈ P.weights.support, 0 ≤ u ω)
-      (hv0 : ∀ ω ∈ P.weights.support, 0 ≤ v ω) (hu : P.weights.sum (fun ω w => w * u ω) ≤ 0)
-      (hv : P.weights.sum (fun ω w => w * v ω) ≤ c) (ht0 : 0 < t) (ht1 : t ≤ 1) :
-      ∃ ω ∈ P.weights.support, u ω = 0 ∧ v ω ≤ c / t := by
-    have hsum0 : ∑ x ∈ P.weights.support, P.weights x * u x = 0 :=
-      le_antisymm hu (Finset.sum_nonneg fun x hx => mul_nonneg (P.nonneg x) (hu0 x hx))
-    have hc0 : 0 ≤ c :=
-      (Finset.sum_nonneg fun x hx => mul_nonneg (P.nonneg x) (hv0 x hx)).trans hv
-    obtain ⟨ω, hω, hle⟩ := P.exists_mem_support_le_sum_mul v
-    have hterm := (Finset.sum_eq_zero_iff_of_nonneg
-      (fun x hx => mul_nonneg (P.nonneg x) (hu0 x hx))).mp hsum0 ω hω
-    exact ⟨ω, hω, (mul_eq_zero.mp hterm).resolve_left (Finsupp.mem_support_iff.mp hω),
-      (hle.trans hv).trans ((le_div_iff₀ ht0).mpr (mul_le_of_le_one_right hc0 ht1))⟩
-  have ha0 : 0 ≤ a :=
-    (Finset.sum_nonneg fun x hx => mul_nonneg (P.nonneg x) (hg0 x hx)).trans hg
-  have hb0 : 0 ≤ b :=
-    (Finset.sum_nonneg fun x hx => mul_nonneg (P.nonneg x) (hh0 x hx)).trans hh
-  rcases ha0.eq_or_lt with rfl | hap
-  · obtain ⟨ω, hω, h1, h2⟩ := hzeroCase hg0 hh0 hg hh h1δ (by linarith)
-    exact ⟨ω, hω, by simp [h1], h2⟩
-  rcases hb0.eq_or_lt with rfl | hbp
-  · obtain ⟨ω, hω, h2, h1⟩ := hzeroCase hh0 hg0 hh hg hδ0 hδ1.le
-    exact ⟨ω, hω, h1, by simp [h2]⟩
-  obtain ⟨ω, hω, hle⟩ := P.exists_mem_support_le_sum_mul fun x =>
-    δ / a * g x + (1 - δ) / b * h x
-  have hexp : (P.weights.sum fun x w => w * (δ / a * g x + (1 - δ) / b * h x)) ≤ 1 := by
-    calc (P.weights.sum fun x w => w * (δ / a * g x + (1 - δ) / b * h x))
-        = δ / a * P.weights.sum (fun x w => w * g x) +
-            (1 - δ) / b * P.weights.sum (fun x w => w * h x) := by
-          simp only [Finsupp.sum, mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-          congr 1 <;> refine Finset.sum_congr rfl fun _ _ => by ring
-      _ ≤ δ / a * a + (1 - δ) / b * b :=
-          add_le_add (mul_le_mul_of_nonneg_left hg (by positivity))
-            (mul_le_mul_of_nonneg_left hh (by positivity))
-      _ = 1 := by rw [div_mul_cancel₀ _ hap.ne', div_mul_cancel₀ _ hbp.ne']; ring
-  have htot := hle.trans hexp
-  have h1 : 0 ≤ δ / a * g ω := mul_nonneg (by positivity) (hg0 ω hω)
-  have h2 : 0 ≤ (1 - δ) / b * h ω := mul_nonneg (by positivity) (hh0 ω hω)
-  exact ⟨ω, hω,
-    (le_div_iff₀' hδ0).mpr ((div_le_one hap).mp (by nlinarith [div_mul_eq_mul_div δ a (g ω)])),
-    (le_div_iff₀' h1δ).mpr
-      ((div_le_one hbp).mp (by nlinarith [div_mul_eq_mul_div (1 - δ) b (h ω)]))⟩
+variable {J ι β : Type*}
 
 /-- Any input distribution `ν` can be conditioned onto the domain `{x | ∃ y, R x y}` (when
 nonempty) without decreasing `simplexDistributionalComplexity` of `totalizeRel R`. -/
@@ -559,16 +509,13 @@ private theorem exists_dom_support_distComplexity_ge [Finite ι] [Nonempty β]
         (m := DecisionTree.leaf y₀) (herr.trans_le ε.coe_nonneg)).trans (Nat.zero_le _)⟩
   · have hM1 : M ≤ 1 := (Finset.sum_le_sum fun x _ => by
       split_ifs <;> [exact le_rfl; exact ν.nonneg x]).trans_eq (by simp)
-    let ν' : StdSimplex ℝ (ι → Bool) :=
-      { weights := Finsupp.equivFunOnFinite.symm fun x =>
-          if ∃ y, R x y then ν.weights x / M else 0
-        nonneg := fun x => by dsimp; split_ifs <;> [exact div_nonneg (ν.nonneg x) hM0; exact le_rfl]
-        total := by
-          rw [Finsupp.sum_fintype _ _ fun _ => rfl]
-          change ∑ x : ι → Bool, (if ∃ y, R x y then ν.weights x / M else 0) = 1
-          rw [show (∑ x : ι → Bool, if ∃ y, R x y then ν.weights x / M else 0) = M / M by
-            simp only [M, Finset.sum_div]
-            exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> simp, div_self hM] }
+    let ν' : StdSimplex ℝ (ι → Bool) := StdSimplex.ofFintype
+      (fun x => if ∃ y, R x y then ν.weights x / M else 0)
+      (fun x => by split_ifs <;> [exact div_nonneg (ν.nonneg x) hM0; exact le_rfl])
+      (by
+        rw [show (∑ x : ι → Bool, if ∃ y, R x y then ν.weights x / M else 0) = M / M by
+          simp only [M, Finset.sum_div]
+          exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> simp, div_self hM])
     obtain ⟨t, hterr, htd⟩ := RandomizedCost.exists_simplexDistributionalComplexity_eq
       (C := DecisionTree.randomizedCost ι β) (R := totalizeRel R) (ε := ε) ν'
       (exists_solves_totalizeRel R)
@@ -578,7 +525,7 @@ private theorem exists_dom_support_distComplexity_ge [Finite ι] [Nonempty β]
         Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
         Finsupp.sum_fintype _ _ (fun _ => zero_mul _), Finset.mul_sum]
       refine Finset.sum_congr rfl fun x _ => ?_
-      change ν.weights x * _ = M * ((if ∃ y, R x y then ν.weights x / M else 0) * _)
+      simp only [ν', StdSimplex.weights_ofFintype]
       by_cases hx : ∃ y, R x y
       · simp [hx, mul_div_cancel₀ _ hM]
       · simp [hx, show totalizeRel R x (t.eval x) from fun h => absurd h hx]
@@ -647,33 +594,26 @@ private theorem errorProb_truncate_le (dflt : β) (t : DecisionTree ι β)
   simpa only [mul_add, mul_div_assoc] using mul_le_mul_of_nonneg_left hpt (ν.nonneg x)
 
 /-- Product distribution `∏ i : I, ν` as a `StdSimplex`. -/
-private noncomputable def piSimplex {I α : Type*} [Fintype I] [Fintype α]
-    (ν : StdSimplex ℝ α) : StdSimplex ℝ (I → α) where
-  weights := open Classical in Finsupp.equivFunOnFinite.symm fun y => ∏ i : I, ν.weights (y i)
-  nonneg _ := open Classical in Finset.prod_nonneg fun _ _ => ν.nonneg _
-  total := by
-    classical
-    rw [Finsupp.sum_fintype _ _ fun _ => rfl]
-    change ∑ y : I → α, ∏ i : I, ν.weights (y i) = 1
-    rw [← Fintype.prod_sum fun (_ : I) (a : α) => ν.weights a]
-    simp
+private noncomputable def piSimplex {I α : Type*} [Fintype I] [DecidableEq I] [Fintype α]
+    (ν : StdSimplex ℝ α) : StdSimplex ℝ (I → α) :=
+  StdSimplex.ofFintype
+    (fun y => ∏ i : I, ν.weights (y i))
+    (fun _ => Finset.prod_nonneg fun _ _ => ν.nonneg _)
+    (by rw [← Fintype.prod_sum fun (_ : I) (a : α) => ν.weights a]; simp)
 
 /-- Coordinate product distribution `ν^{⊗ J}` on `J × ι → Bool`, factoring at any block `j` into
 `piSimplex ν` on `{i : J // i ≠ j}` and `ν` on block `j`. -/
-private noncomputable def blockProdSimplex [Fintype J] [Fintype ι]
-    (ν : StdSimplex ℝ (ι → Bool)) : StdSimplex ℝ (J × ι → Bool) where
-  weights := open Classical in
-    Finsupp.equivFunOnFinite.symm fun x => ∏ j : J, ν.weights fun i => x (j, i)
-  nonneg _ := open Classical in Finset.prod_nonneg fun _ _ => ν.nonneg _
-  total := by
-    classical
-    rw [Finsupp.sum_fintype _ _ fun _ => rfl]
-    change ∑ x : J × ι → Bool, ∏ j : J, ν.weights (fun i => x (j, i)) = 1
-    have hcv := Fintype.sum_equiv (Equiv.curry J ι Bool)
-      (fun x : J × ι → Bool => ∏ j : J, ν.weights fun i => x (j, i))
-      (fun y : J → ι → Bool => ∏ j : J, ν.weights (y j)) fun _ => rfl
-    rw [hcv, ← Fintype.prod_sum fun (_ : J) (a : ι → Bool) => ν.weights a]
-    simp
+private noncomputable def blockProdSimplex [Fintype J] [DecidableEq J] [Fintype ι] [DecidableEq ι]
+    (ν : StdSimplex ℝ (ι → Bool)) : StdSimplex ℝ (J × ι → Bool) :=
+  StdSimplex.ofFintype
+    (fun x => ∏ j : J, ν.weights fun i => x (j, i))
+    (fun _ => Finset.prod_nonneg fun _ _ => ν.nonneg _)
+    (by
+      have hcv := Fintype.sum_equiv (Equiv.curry J ι Bool)
+        (fun x : J × ι → Bool => ∏ j : J, ν.weights fun i => x (j, i))
+        (fun y : J → ι → Bool => ∏ j : J, ν.weights (y j)) fun _ => rfl
+      rw [hcv, ← Fintype.prod_sum fun (_ : J) (a : ι → Bool) => ν.weights a]
+      simp)
 
 private theorem blockProdSimplex_disintegrate [Fintype J] [DecidableEq J] [Fintype ι]
     [DecidableEq ι] (ν : StdSimplex ℝ (ι → Bool)) (j : J) (F : (J × ι → Bool) → ℝ) :
@@ -745,8 +685,9 @@ private theorem exists_block_expected_cost_le [Fintype J] [DecidableEq J] [Nonem
 /-- Given a deterministic tree `t₀` of depth at most `c` with `ν^{⊗ J}`-error at most `ε` on
 `R^{⊗ J}` (where `ν` is supported on `dom(R)`), extract a single-block tree of depth at most
 `⌊c / (δ² |J|)⌋` with `ν`-error at most `ε / (1 - δ) + δ` on `R`. -/
-private theorem exists_single_block_tree [Fintype J] [Nonempty J]
-    [Fintype ι] [Nonempty β] {R : (ι → Bool) → β → Prop} {ν : StdSimplex ℝ (ι → Bool)}
+private theorem exists_single_block_tree [Fintype J] [DecidableEq J] [Nonempty J]
+    [Fintype ι] [DecidableEq ι] [Nonempty β] {R : (ι → Bool) → β → Prop}
+    {ν : StdSimplex ℝ (ι → Bool)}
     (hν : ∀ x ∈ ν.weights.support, ∃ y, R x y) (t₀ : DecisionTree (J × ι) (J → β))
     {c : ℕ} (ht₀d : t₀.depth ≤ c) {ε δ : ℝ} (ht₀e : (blockProdSimplex ν).errorProb
       (fun x => totalizeRel (tensorRel R J) x (t₀.eval x)) ≤ ε)
@@ -775,7 +716,7 @@ private theorem exists_single_block_tree [Fintype J] [Nonempty J]
       simpa only [P, h, StdSimplex.errorProb_eq_sum] using
         blockProdSimplex_disintegrate ν j fun x =>
           if totalizeRel (tensorRel R J) x (t₀.eval x) then (0 : ℝ) else 1).le.trans ht₀e
-  obtain ⟨xr, hxr, hcost, herr⟩ := exists_simultaneous_markov P
+  obtain ⟨xr, hxr, hcost, herr⟩ := P.exists_mem_support_two_bounds
     (fun _ _ => DecisionTree.distributionalCost_nonneg _ _)
     (fun _ _ => StdSimplex.errorProb_nonneg) hg hh hδ0 hδ1
   have hxr_dom (i : {i : J // i ≠ j}) : ∃ y, R (xr i) y :=
@@ -809,15 +750,17 @@ private theorem exists_single_block_tree [Fintype J] [Nonempty J]
 
 /-- **Bounded-error randomized direct sum theorem for relations**
 [JainKlauckSantha2010, Section 4, Theorem 2 (p. 5)]: for every (possibly partial) relation
-`R : (ι → Bool) → β → Prop`, nonempty finite block index type `J`, error parameter `ε : ℝ≥0`, and
+`R : (ι → Bool) → β → Prop`, finite block index type `J`, error parameter `ε : ℝ≥0`, and
 `0 < δ < 1`, `δ² · |J| · R_{ε / (1 - δ) + δ}(R) ≤ R_ε(R^{⊗ J})`. -/
-theorem le_relRandComplexity_tensorRel [Fintype J] [Nonempty J] [Finite ι] [Nonempty β]
+theorem le_relRandComplexity_tensorRel [Fintype J] [Finite ι] [Nonempty β]
     (R : (ι → Bool) → β → Prop) (ε : ℝ≥0) {δ : ℝ} (hδ0 : 0 < δ) (hδ1 : δ < 1) :
     δ ^ 2 * Fintype.card J *
         (relRandComplexity
           ⟨(ε : ℝ) / (1 - δ) + δ, by have := sub_pos.mpr hδ1; positivity⟩ R : ℝ) ≤
       relRandComplexity ε (tensorRel R J) := by
   classical
+  rcases isEmpty_or_nonempty J with hJ | hJ
+  · simp [Fintype.card_eq_zero]
   have := Fintype.ofFinite ι
   let ε' : ℝ≥0 := ⟨(ε : ℝ) / (1 - δ) + δ, by have := sub_pos.mpr hδ1; positivity⟩
   by_cases hdom : ∃ x y, R x y
@@ -854,10 +797,10 @@ theorem le_relRandComplexity_tensorRel [Fintype J] [Nonempty J] [Finite ι] [Non
     simp [h0]
 
 /-- **Bounded-error randomized direct sum theorem for total functions**
-[JainKlauckSantha2010, Section 4, Theorem 2 (p. 5)]: for every `f : (ι → Bool) → β`, nonempty finite
+[JainKlauckSantha2010, Section 4, Theorem 2 (p. 5)]: for every `f : (ι → Bool) → β`, finite
 index type `J`, `ε : ℝ≥0`, and `0 < δ < 1`,
 `δ² · |J| · R_{ε / (1 - δ) + δ}(f) ≤ R_ε(f^{⊗ J})`. -/
-theorem le_randomizedComplexity_tensor [Fintype J] [Nonempty J] [Finite ι]
+theorem le_randomizedComplexity_tensor [Fintype J] [Finite ι]
     (f : (ι → Bool) → β) (ε : ℝ≥0) {δ : ℝ} (hδ0 : 0 < δ) (hδ1 : δ < 1) :
     δ ^ 2 * Fintype.card J *
         (randomizedComplexity
@@ -873,7 +816,7 @@ theorem le_randomizedComplexity_tensor [Fintype J] [Nonempty J] [Finite ι]
 [JainKlauckSantha2010, Section 4, Theorem 2 (p. 5)]: for every promise domain `P : Set (ι → Bool)`
 and target `f : (ι → Bool) → β`,
 `δ² · |J| · R_{ε / (1 - δ) + δ}(f|_P) ≤ R_ε(f^{⊗ J}|_{P^J})`. -/
-theorem le_randomizedComplexityOn_tensor [Fintype J] [Nonempty J] [Finite ι]
+theorem le_randomizedComplexityOn_tensor [Fintype J] [Finite ι]
     (P : Set (ι → Bool)) (f : (ι → Bool) → β) (ε : ℝ≥0) {δ : ℝ} (hδ0 : 0 < δ) (hδ1 : δ < 1) :
     δ ^ 2 * Fintype.card J *
         (randomizedComplexityOn

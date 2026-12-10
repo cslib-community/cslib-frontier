@@ -36,8 +36,8 @@ queries transfer to every tree.
 * `Cslib.DecisionTree.weightedCost_prune_le_of_agrees`: their weighted query cost does not grow.
 * `Cslib.DecisionTree.queries_prune_subset_of_agrees`,
   `Cslib.DecisionTree.queries_prune_empty_subset`: pruning only removes queried coordinates.
-* `Cslib.DecisionTree.depth_prune_le_card_free`: each initially free coordinate is read at most
-  once along any remaining structural path.
+* `Cslib.DecisionTree.depth_prune_le`, `Cslib.DecisionTree.depth_prune_le_card_free`: pruning
+  never increases structural depth and bounds it by the initially free coordinates.
 * `Cslib.DecisionTree.queriesDistinctFrom_prune`, `Cslib.DecisionTree.leafCount_prune_le`,
   `Cslib.DecisionTree.QueriesDistinctFrom.queries_update_of_mem`: pruned trees never repeat a
   query, do not depend on coordinates in the forbidden set, and have no more leaves.
@@ -114,6 +114,21 @@ theorem weightedCost_prune_le_of_agrees (t : DecisionTree ι β) (ρ : PartialAs
     {x : ι → Bool} (hx : ρ.Agrees x) (w : ι → ℕ) :
     (t.prune ρ).weightedCost w x ≤ t.weightedCost w x :=
   (prune_spec t ρ x hx w).2
+
+/-- Pruning never increases the structural depth of a decision tree. -/
+theorem depth_prune_le (t : DecisionTree ι β) (ρ : PartialAssignment ι) :
+    (t.prune ρ).depth ≤ t.depth := by
+  induction t generalizing ρ with
+  | leaf _ => exact le_rfl
+  | node i left right ihl ihr =>
+    cases hρ : ρ i with
+    | some b =>
+      cases b <;> simp only [prune, hρ, depth_node]
+      · exact (ihl ρ).trans ((Nat.le_max_left _ _).trans (Nat.le_succ _))
+      · exact (ihr ρ).trans ((Nat.le_max_right _ _).trans (Nat.le_succ _))
+    | none =>
+      simp only [prune, hρ, depth_node]
+      exact Nat.succ_le_succ (max_le_max (ihl _) (ihr _))
 
 /-- The depth after pruning is at most the number of initially free coordinates. -/
 theorem depth_prune_le_card_free [Fintype ι] (t : DecisionTree ι β) (ρ : PartialAssignment ι) :

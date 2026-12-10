@@ -57,6 +57,7 @@ functions (`PMF`), whose supports may be infinite. On a finite type the two corr
 ## Main results
 
 * `Convexity.StdSimplex.exists_mem_support_le_sum_mul`,
+  `Convexity.StdSimplex.exists_mem_support_two_bounds`,
   `Cslib.Probability.PMF.exists_mem_support_le_tsum_mul`,
   `Cslib.Probability.PMF.exists_mem_support_two_bounds`: some outcome is at most the mean, and
   simultaneous two-budget Markov coin fixing.
@@ -112,6 +113,57 @@ theorem exists_mem_support_le_sum_mul (μ : StdSimplex K α) (g : α → K) :
         ((μ.weights_nonneg a).lt_of_ne' (Finsupp.mem_support_iff.mp ha))
   rw [← Finsupp.sum_mul, μ.total, one_mul] at hlt
   exact lt_irrefl _ hlt
+
+/-- **Simultaneous weighted two-budget Markov coin fixing**: for two nonnegative observables `g, h`
+on the support of `μ` with expectations at most `a` and `b`, and any `0 < δ < 1`, some point
+`ω ∈ μ.weights.support` satisfies `g ω ≤ a / δ` and `h ω ≤ b / (1 - δ)`. -/
+theorem exists_mem_support_two_bounds (μ : StdSimplex K α) {g h : α → K} {a b δ : K}
+    (hg0 : ∀ ω ∈ μ.weights.support, 0 ≤ g ω) (hh0 : ∀ ω ∈ μ.weights.support, 0 ≤ h ω)
+    (hg : (μ.weights.sum fun ω w => w * g ω) ≤ a)
+    (hh : (μ.weights.sum fun ω w => w * h ω) ≤ b)
+    (hδ0 : 0 < δ) (hδ1 : δ < 1) :
+    ∃ ω ∈ μ.weights.support, g ω ≤ a / δ ∧ h ω ≤ b / (1 - δ) := by
+  have h1δ : 0 < 1 - δ := sub_pos.mpr hδ1
+  have hnn {u : α → K} (hu0 : ∀ ω ∈ μ.weights.support, 0 ≤ u ω) :
+      0 ≤ μ.weights.sum fun ω w => w * u ω :=
+    Finset.sum_nonneg fun x hx => mul_nonneg (μ.weights_nonneg x) (hu0 x hx)
+  have hzero {u v : α → K} {c t : K} (hu0 : ∀ ω ∈ μ.weights.support, 0 ≤ u ω)
+      (hv0 : ∀ ω ∈ μ.weights.support, 0 ≤ v ω) (hu : (μ.weights.sum fun ω w => w * u ω) ≤ 0)
+      (hv : (μ.weights.sum fun ω w => w * v ω) ≤ c) (ht0 : 0 < t) (ht1 : t ≤ 1) :
+      ∃ ω ∈ μ.weights.support, u ω = 0 ∧ v ω ≤ c / t := by
+    have hsum0 : ∑ x ∈ μ.weights.support, μ.weights x * u x = 0 := le_antisymm hu (hnn hu0)
+    obtain ⟨ω, hω, hle⟩ := μ.exists_mem_support_le_sum_mul v
+    have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun x hx =>
+      mul_nonneg (μ.weights_nonneg x) (hu0 x hx)).mp hsum0 ω hω
+    exact ⟨ω, hω, (mul_eq_zero.mp hterm).resolve_left (Finsupp.mem_support_iff.mp hω),
+      (hle.trans hv).trans
+        ((le_div_iff₀ ht0).mpr (mul_le_of_le_one_right ((hnn hv0).trans hv) ht1))⟩
+  rcases ((hnn hg0).trans hg).eq_or_lt with rfl | hap
+  · obtain ⟨ω, hω, h1, h2⟩ := hzero hg0 hh0 hg hh h1δ (sub_le_self 1 hδ0.le)
+    exact ⟨ω, hω, by rw [h1, zero_div], h2⟩
+  rcases ((hnn hh0).trans hh).eq_or_lt with rfl | hbp
+  · obtain ⟨ω, hω, h2, h1⟩ := hzero hh0 hg0 hh hg hδ0 hδ1.le
+    exact ⟨ω, hω, h1, by rw [h2, zero_div]⟩
+  obtain ⟨ω, hω, hle⟩ := μ.exists_mem_support_le_sum_mul fun x =>
+    δ / a * g x + (1 - δ) / b * h x
+  have htot : δ / a * g ω + (1 - δ) / b * h ω ≤ 1 := by
+    refine hle.trans ?_
+    calc (μ.weights.sum fun x w => w * (δ / a * g x + (1 - δ) / b * h x))
+        = δ / a * (μ.weights.sum fun x w => w * g x) +
+            (1 - δ) / b * (μ.weights.sum fun x w => w * h x) := by
+          simp only [Finsupp.sum, mul_add, Finset.sum_add_distrib, Finset.mul_sum]
+          congr 1 <;> refine Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _
+      _ ≤ δ / a * a + (1 - δ) / b * b :=
+          add_le_add (mul_le_mul_of_nonneg_left hg (div_nonneg hδ0.le hap.le))
+            (mul_le_mul_of_nonneg_left hh (div_nonneg h1δ.le hbp.le))
+      _ = 1 := by rw [div_mul_cancel₀ _ hap.ne', div_mul_cancel₀ _ hbp.ne', add_sub_cancel]
+  have h1 : δ / a * g ω ≤ 1 :=
+    (le_add_of_nonneg_right (mul_nonneg (div_nonneg h1δ.le hbp.le) (hh0 ω hω))).trans htot
+  have h2 : (1 - δ) / b * h ω ≤ 1 :=
+    (le_add_of_nonneg_left (mul_nonneg (div_nonneg hδ0.le hap.le) (hg0 ω hω))).trans htot
+  exact ⟨ω, hω,
+    (le_div_iff₀' hδ0).mpr ((div_le_one hap).mp (div_mul_eq_mul_div δ a (g ω) ▸ h1)),
+    (le_div_iff₀' h1δ).mpr ((div_le_one hbp).mp (div_mul_eq_mul_div (1 - δ) b (h ω) ▸ h2))⟩
 
 end Averaging
 

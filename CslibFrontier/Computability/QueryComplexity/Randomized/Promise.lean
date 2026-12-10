@@ -32,7 +32,7 @@ models:
 
 * **Deterministic and randomized promise complexity**:
   `Cslib.DecisionTree.ComputesOn`, `Cslib.DecisionTree.complexityOn`,
-  `Cslib.RandomizedDecisionTree.ComputesOn`, `Cslib.RandomizedDecisionTree.SolvesPromise`,
+  `Cslib.RandomizedDecisionTree.ComputesOn`,
   `Cslib.QueryComplexity.randomizedComplexityOn`, and
   `Cslib.QueryComplexity.promiseRandomizedComplexity` specialize
   `Cslib.RandomizedCost.simplexComplexity` to the promise relation
@@ -186,8 +186,8 @@ private theorem errorProb_promiseRel_neg (μ : RandomizedDecisionTree ι β) {P 
     StdSimplex.errorProb (fun t : DecisionTree ι β => x ∈ P → t.eval x = f x) μ = 0 :=
   StdSimplex.errorProb_eq_zero_iff.mpr fun _ _ hxP => absurd hxP hx
 
-theorem computesOn_iff_solves (μ : RandomizedDecisionTree ι β) (ε : ℝ≥0) (P : Set (ι → Bool))
-    (f : (ι → Bool) → β) :
+private theorem computesOn_iff_solves (μ : RandomizedDecisionTree ι β) (ε : ℝ≥0)
+    (P : Set (ι → Bool)) (f : (ι → Bool) → β) :
     μ.ComputesOn (ε : ℝ) P f ↔
       ∀ x, StdSimplex.errorProb (fun t : DecisionTree ι β => x ∈ P → t.eval x = f x) μ ≤ ε := by
   refine ⟨fun h x => ?_, fun h x hx => ?_⟩
@@ -211,29 +211,6 @@ theorem computesOn_congr {μ : RandomizedDecisionTree ι β} {ε : ℝ} {P : Set
     exact h x hx
   · rw [errorProb_congr_pointwise μ (hfg x hx)]
     exact h x hx
-
-/-- A randomized decision tree solves a Boolean `PromiseProblem` with bounded error `ε`. -/
-@[expose] def SolvesPromise (μ : RandomizedDecisionTree ι Bool) (ε : ℝ)
-    (prob : Complexity.PromiseProblem (ι → Bool)) : Prop :=
-  (∀ x ∈ prob.yes, μ.errorProb (fun _ => true) x ≤ ε) ∧
-    (∀ x ∈ prob.no, μ.errorProb (fun _ => false) x ≤ ε)
-
-theorem solvesPromise_iff_computesOn (μ : RandomizedDecisionTree ι Bool) (ε : ℝ)
-    (prob : Complexity.PromiseProblem (ι → Bool)) {f : (ι → Bool) → Bool}
-    (hf : prob.SolvedBy f) :
-    μ.SolvesPromise ε prob ↔ μ.ComputesOn ε prob.promise f := by
-  constructor
-  · rintro ⟨hy, hn⟩ x (hx | hx)
-    · rw [errorProb_congr_pointwise μ (f := f) (g := fun _ => true) (hf.1 x hx)]
-      exact hy x hx
-    · rw [errorProb_congr_pointwise μ (f := f) (g := fun _ => false) (hf.2 x hx)]
-      exact hn x hx
-  · intro h
-    refine ⟨fun x hx => ?_, fun x hx => ?_⟩
-    · rw [errorProb_congr_pointwise μ (f := fun _ => true) (g := f) (hf.1 x hx).symm]
-      exact h x (Or.inl hx)
-    · rw [errorProb_congr_pointwise μ (f := fun _ => false) (g := f) (hf.2 x hx).symm]
-      exact h x (Or.inr hx)
 
 end RandomizedDecisionTree
 
@@ -414,18 +391,14 @@ theorem lt_randomizedComplexityOn_of_distributional [Fintype ι] [DecidableEq ι
     (hdet : ∀ t : DecisionTree ι β, t.depth ≤ d →
       (ε : ℝ) < ∑ x, w x * if t.eval x = f x then 0 else 1) :
     d < randomizedComplexityOn ε P f := by
-  let ν : StdSimplex ℝ (ι → Bool) :=
-    { weights := Finsupp.equivFunOnFinite.symm w
-      nonneg := hw₀
-      total := by rw [Finsupp.sum_fintype _ _ fun _ => rfl]; exact hsum }
+  let ν : StdSimplex ℝ (ι → Bool) := StdSimplex.ofFintype w hw₀ hsum
   refine lt_randomizedComplexityOn_of_simplex ν (fun x hx => by
     by_contra hxP
     exact Finsupp.mem_support_iff.mp hx (hsupp x hxP)) fun t htd => ?_
   have herr : t.distributionalError ν f = ∑ x, w x * if t.eval x = f x then 0 else 1 := by
     rw [DecisionTree.distributionalError_eq_sum, Finsupp.sum_fintype _ _ fun _ => zero_mul _]
     refine Finset.sum_congr rfl fun x _ => ?_
-    change w x * _ = w x * _
-    by_cases hx : t.eval x = f x <;> simp [hx]
+    simp only [ν, StdSimplex.weights_ofFintype]
   exact herr ▸ hdet t htd
 
 end FinitePromise
@@ -607,26 +580,15 @@ private theorem layerAverage_sub_bitVal_le {n : ℕ} {p : BitString n → ℝ} {
     {b : Bool} {ε : ℝ}
     (h : ∀ x : BitString n, BitString.weight x = k → |p x - BitString.bitVal ℝ b| ≤ ε) :
     |BitString.layerAverage p k - BitString.bitVal ℝ b| ≤ ε := by
-  let L : Finset (BitString n) := {x | BitString.weight x = k}
-  have hne : L.Nonempty := by
-    obtain ⟨x, hx⟩ := BitString.weightLayer_nonempty hk
-    exact ⟨x, by simpa [L, BitString.mem_weightLayer] using hx⟩
-  have hc : (#L : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hne.card_ne_zero
-  have hL : BitString.layerAverage p k - BitString.bitVal ℝ b =
-      (∑ x ∈ L, (p x - BitString.bitVal ℝ b)) / (#L : ℝ) := by
-    simp only [BitString.layerAverage, L, Finset.expect_eq_sum_div_card]
-    rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul, sub_div,
-      mul_div_cancel_left₀ _ hc]
-  rw [hL]
-  calc |(∑ x ∈ L, (p x - BitString.bitVal ℝ b)) / (#L : ℝ)|
-      = |∑ x ∈ L, (p x - BitString.bitVal ℝ b)| / (#L : ℝ) := by
-        rw [abs_div, Nat.abs_cast]
-    _ ≤ (∑ x ∈ L, |p x - BitString.bitVal ℝ b|) / (#L : ℝ) :=
-        div_le_div_of_nonneg_right (Finset.abs_sum_le_sum_abs _ _) (Nat.cast_nonneg _)
-    _ ≤ (∑ _x ∈ L, ε) / (#L : ℝ) := by
-        refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun x hx => ?_) (Nat.cast_nonneg _)
-        exact h x (Finset.mem_filter.1 hx).2
-    _ = ε := by simp [Finset.sum_const, nsmul_eq_mul, hc]
+  have hne : ({x : BitString n | BitString.weight x = k} : Finset (BitString n)).Nonempty :=
+    BitString.weightLayer_nonempty hk
+  have hlo : BitString.bitVal ℝ b - ε ≤ BitString.layerAverage p k :=
+    Finset.le_expect hne fun x hx => by
+      have := (abs_le.mp (h x (Finset.mem_filter.mp hx).2)).1; linarith
+  have hhi : BitString.layerAverage p k ≤ BitString.bitVal ℝ b + ε :=
+    Finset.expect_le hne fun x hx => by
+      have := (abs_le.mp (h x (Finset.mem_filter.mp hx).2)).2; linarith
+  exact abs_le.mpr ⟨by linarith, by linarith⟩
 
 private theorem exists_root_Ioo_of_opposite_signs (q : ℝ[X]) {a b : ℝ} (hab : a < b)
     (hsign : (q.eval a < 0 ∧ 0 < q.eval b) ∨ (0 < q.eval a ∧ q.eval b < 0)) :
@@ -736,17 +698,17 @@ theorem le_degreeOn_parity_weight_le {n m : ℕ} (hm : m ≤ n) :
   (le_approxDegreeOn_parity_weight_le hm (ε := 0) (by norm_num)).trans
     (approxDegreeOn_le_degreeOn 0 _ _)
 
-/-- For the Deutsch–Jozsa promise over `2 * m` bits (`1 ≤ m`) the promise degree is at
-least `2`. -/
-theorem two_le_degreeOn_deutschJozsa {m : ℕ} (hm : 1 ≤ m)
-    {f : BooleanFunction (2 * m)} (hf0 : f (fun _ => false) = true)
+/-- For the Deutsch–Jozsa promise over `2 * m` bits (`1 ≤ m`) and any `ε < 1 / 2`, the
+approximate promise degree is at least `2`. -/
+theorem two_le_approxDegreeOn_deutschJozsa {m : ℕ} (hm : 1 ≤ m) {ε : ℝ≥0}
+    (hε : (ε : ℝ) < 1 / 2) {f : BooleanFunction (2 * m)} (hf0 : f (fun _ => false) = true)
     (hf1 : f (fun _ => true) = true)
     (hfbal : ∀ x : BitString (2 * m), BitString.weight x = m → f x = false) :
-    2 ≤ degreeOn {x : BitString (2 * m) | BitString.weight x = 0 ∨
+    2 ≤ approxDegreeOn ε {x : BitString (2 * m) | BitString.weight x = 0 ∨
       BitString.weight x = m ∨ BitString.weight x = 2 * m} f := by
   let w : Fin 3 → ℕ := ![0, m, 2 * m]
   let g : Fin 3 → Bool := ![true, false, true]
-  refine le_degreeOn_of_layer_alt w ?_ ?_ ?_ g ?_ ?_
+  refine le_approxDegreeOn_of_layer_alt hε w ?_ ?_ ?_ g ?_ ?_
   · intro i j hij
     fin_cases i <;> fin_cases j <;> simp [w] at hij ⊢ <;> omega
   · intro i
@@ -781,6 +743,17 @@ theorem two_le_degreeOn_deutschJozsa {m : ℕ} (hm : 1 ≤ m)
       simp [g, hx1, hf1]
   · intro i
     fin_cases i <;> decide
+
+/-- For the Deutsch–Jozsa promise over `2 * m` bits (`1 ≤ m`), the exact promise degree is at
+least `2`. -/
+theorem two_le_degreeOn_deutschJozsa {m : ℕ} (hm : 1 ≤ m)
+    {f : BooleanFunction (2 * m)} (hf0 : f (fun _ => false) = true)
+    (hf1 : f (fun _ => true) = true)
+    (hfbal : ∀ x : BitString (2 * m), BitString.weight x = m → f x = false) :
+    2 ≤ degreeOn {x : BitString (2 * m) | BitString.weight x = 0 ∨
+      BitString.weight x = m ∨ BitString.weight x = 2 * m} f :=
+  (two_le_approxDegreeOn_deutschJozsa hm (ε := 0) (by norm_num) hf0 hf1 hfbal).trans
+    (approxDegreeOn_le_degreeOn 0 _ _)
 
 end QueryComplexity
 

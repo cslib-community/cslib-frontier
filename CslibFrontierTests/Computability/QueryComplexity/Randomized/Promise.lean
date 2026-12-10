@@ -124,7 +124,19 @@ example :
     subst this
     exact absurd hw (by decide)
 
-/-- Concrete Deutsch–Jozsa promise at `m = 1`: `x 0 == x 1` has exact promise degree `2`. -/
+/-- Concrete Deutsch–Jozsa promise at `m = 2` (a strict subset of `BitString 4`, omitting weights
+`1` and `3`): the constant-vs-balanced indicator has `1 / 3`-approximate promise degree at least
+`2`. -/
+example :
+    2 ≤ approxDegreeOn (1 / 3 : ℝ≥0)
+      {x : BitString (2 * 2) | BitString.weight x = 0 ∨
+        BitString.weight x = 2 ∨ BitString.weight x = 2 * 2}
+      (fun x : BitString (2 * 2) => decide (BitString.weight x ≠ 2)) := by
+  refine two_le_approxDegreeOn_deutschJozsa (m := 2) (by omega) (by norm_num)
+    (by decide) (by decide) fun x hx => by simp [hx]
+
+/-- Concrete Deutsch–Jozsa promise at `m = 1` (here the promise is `Set.univ`): `x 0 == x 1` has
+exact promise degree `2`. -/
 example :
     degreeOn {x : BitString (2 * 1) | BitString.weight x = 0 ∨
       BitString.weight x = 1 ∨ BitString.weight x = 2 * 1}
