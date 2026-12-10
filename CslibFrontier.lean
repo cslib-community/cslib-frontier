@@ -440,7 +440,6 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.Choose
 public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Crypto.Protocols.PIR.Interactive
-public import CslibFrontier.Logics.Propositional.CNF.Width
 public import CslibFrontier.Foundations.Data.List.ListsUpTo
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sim
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Layout
