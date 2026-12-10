@@ -774,7 +774,7 @@ class QuickCheckTests(unittest.TestCase):
                                      sorted(labels))
         # The aggregates sit outside both roots, as `CslibFrontier.lean` does.
         self.assertEqual(quick.HYGIENE_ROOTS,
-                         ("CslibFrontier/", "CslibFrontierTests/", "CslibFrontierKiCadTests/"))
+                         ("CslibFrontier/", "CslibFrontierTests/"))
 
     def test_quick_failure_from_importing_client_is_not_dropped(self):
         self.write("Demo/Base.lean", "def value : Bool := true\n")
@@ -1701,33 +1701,13 @@ class RepositoryLayoutTests(unittest.TestCase):
         # check; #1729's `defaultFacets = []` once did so unnoticed.
         modules, aggregates, roots = quick.source_modules(REPO)
         self.assertEqual(aggregates, {"CslibFrontier", "CslibFrontierResults"})
-        self.assertEqual(roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests",
-                                 "CslibFrontierKiCadTests"})
+        self.assertEqual(roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
         self.assertIn("CslibFrontierTests.Axioms", modules)
         self.assertIn("CslibFrontier.Languages.SQL.Query", modules)
-        # The KiCad exports read with `include_str` are input files of their own small test
-        # library, so editing one rebuilds that library only (and `CslibFrontierTests.KiCad`,
-        # which imports it), not every test.
-        self.assertIn("CslibFrontierKiCadTests.NetlistSubckt", modules)
-        inputs = quick.library_inputs(REPO)
-        self.assertEqual(set(inputs), {"CslibFrontierKiCadTests"})
-        self.assertIn("CslibFrontierKiCadTests/Data/KiCad/rc2/rc2.cir",
-                      inputs["CslibFrontierKiCadTests"])
-
-    def test_test_driver_imports_every_kicad_test(self):
-        # `lake test` builds only `CslibFrontierTests`, which reaches the KiCad tests through
-        # `CslibFrontierTests.KiCad`; a module it does not import would never be checked.
-        modules, _, _ = quick.source_modules(REPO)
-        kicad = {m for m in modules if m.startswith("CslibFrontierKiCadTests.")}
-        shim = "CslibFrontierTests/KiCad.lean"
-        self.assertTrue(kicad)
-        # The header parser of the hub check, which skips comments and reads `public import`.
-        spec = importlib.util.spec_from_file_location(
-            "check_hub_impact", Path(__file__).with_name("check_hub_impact.py"))
-        hub = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(hub)
-        _, imports = hub.scan_local_imports(REPO / shim)
-        self.assertEqual(kicad - {header.module for header in imports}, set())
+        # The KiCad exports read with `include_str` live inside `CslibFrontierTests` without
+        # library-wide `needs` (to avoid invalidating unrelated `CslibFrontierTests.*` cache keys).
+        self.assertIn("CslibFrontierTests.KiCad.NetlistSubckt", modules)
+        self.assertEqual(quick.library_inputs(REPO), {})
 
     def test_repository_lint_driver_is_in_quick_scope(self):
         # Another lint driver or invalid default targets would send every quick check to the full
