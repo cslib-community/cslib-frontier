@@ -15,7 +15,6 @@ public import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
