@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorCall
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalEmission
 
 /-!
 # Live worklist and Boolean fold for the Chan–He visitor

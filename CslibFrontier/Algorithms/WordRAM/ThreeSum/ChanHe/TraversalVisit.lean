@@ -7,11 +7,11 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeSpec
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStack
 import CslibFrontier.Algorithms.ThreeSum.ChanHe.SelectorBounds
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.Sequence
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.UpdateSimp
 

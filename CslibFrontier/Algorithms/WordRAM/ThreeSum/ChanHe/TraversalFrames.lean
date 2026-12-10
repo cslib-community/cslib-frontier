@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.FromNumbers
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Recursion
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStack
-public import Mathlib.Data.List.Nodup
-import CslibFrontier.Computability.WordRAM.MemoryView
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Mathlib.Data.List.Nodup
 
 /-!
 # Worklist model, child records, and semantic entries of the Chan–He work stack

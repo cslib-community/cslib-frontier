@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Modulus
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeSpec
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeProgram
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.ListArray
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Data.List.OfFn
 
 /-!

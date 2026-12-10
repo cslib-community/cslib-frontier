@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalFrames
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalVisit
 public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
-import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
