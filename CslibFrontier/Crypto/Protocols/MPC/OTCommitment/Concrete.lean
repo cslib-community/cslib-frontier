@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSender
-public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
+public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
@@ -21,8 +20,8 @@ import CslibFrontier.Tactic.RealizePPT
 # Concrete security bounds and tightness attacks for OT-based commitment
 
 This module lifts the information-theoretic and simulation guarantees of the ideal-OT commitment
-modules (`OTCommitment`, `Extraction`, `Equivocation`, `CompleteSender`, `SenderProgram`,
-`Program`, and `Serial`) into concrete `Cslib.Crypto.Game.SuccWithin` and
+modules (`OTCommitment`, `Extraction`, `Equivocation`, `CompleteSender`, `SenderProgram.PolyTime`,
+`Program.PolyTime`, and `Serial`) into concrete `Cslib.Crypto.Game.SuccWithin` and
 `Cslib.Crypto.Game.IndistinguishableWithin` bounds, accompanied by general-`k` tightness attacks:
 
 1. **Malicious-sender double-opening binding (`bindingGame_succWithin`)**: along any round schedule

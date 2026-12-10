@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender
-public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.SenderProgram.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Opening.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!

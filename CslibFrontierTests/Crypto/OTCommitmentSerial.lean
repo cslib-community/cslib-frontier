@@ -7,13 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender.PolyTime
-import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Program.PolyTime
-import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.SenderProgram.PolyTime
-import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSender
-import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
+import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial
 import CslibFrontier.Tactic.PPT
 
 /-!
