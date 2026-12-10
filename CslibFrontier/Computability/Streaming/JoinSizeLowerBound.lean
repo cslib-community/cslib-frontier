@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
@@ -166,9 +167,7 @@ private theorem card_le_eighty_mul_of_disjointness_ecomplexity_le {r c : ℕ}
     have hsq2 : Real.sqrt 2 ≤ 57 / 40 := by
       rw [Real.sqrt_le_left (by norm_num)]
       norm_num
-    have hprod : Real.sqrt (2 / 3 : ℝ) * Real.sqrt (1 / 3 : ℝ) = Real.sqrt 2 / 3 := by
-      rw [← Real.sqrt_mul (by norm_num), show (2 / 3 : ℝ) * (1 / 3) = 2 / 3 ^ 2 by norm_num,
-        Real.sqrt_div (by norm_num), Real.sqrt_sq (by norm_num)]
+    have hprod : Real.sqrt (2 / 3 : ℝ) * Real.sqrt (1 / 3 : ℝ) = Real.sqrt 2 / 3 := by real_log
     have hsq : (Real.sqrt (1 - 1 / 3 : ℝ) - Real.sqrt (1 / 3 : ℝ)) ^ 2 =
         1 - 2 * (Real.sqrt 2 / 3) := by
       rw [show (1 - 1 / 3 : ℝ) = 2 / 3 by norm_num, sub_sq, Real.sq_sqrt (by norm_num),
@@ -760,11 +759,7 @@ private theorem log_lower_bound_of_choose_le {n k b : ℕ} (hk1 : 1 ≤ k) (hkn 
     exact le_of_mul_le_mul_right h2 h4k_pos
   have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (lt_of_lt_of_le (by omega) hkn)
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr hk1
-  have hlog := Real.logb_le_logb_of_le one_lt_two (by positivity) hcomb
-  rw [Real.logb_mul (by norm_num) (by positivity), Real.logb_pow, Real.logb_pow,
-    Real.logb_self_eq_one one_lt_two, mul_one, one_div, Real.logb_inv,
-    Real.logb_self_eq_one one_lt_two] at hlog
-  linarith
+  real_log [Real.logb, hcomb]
 
 /-- **Randomized `Ω(k log (n / k))` space lower bound for heavy hitters** (Yao /
 information-theoretic counting bound, matching the deterministic upper bound of [MisraGries1982] in
@@ -964,15 +959,10 @@ private theorem log_le_add_of_le_mul_two_pow {L b s : ℕ} (hL_pos : 0 < L) (hL_
     rw [this, zero_mul] at hL_le
     omega
   have hb_rpos : (0 : ℝ) < b := Nat.cast_pos.mpr hb_pos
+  have hL_rpos : (0 : ℝ) < L := Nat.cast_pos.mpr hL_pos
   have hL_leR : (L : ℝ) ≤ (b : ℝ) * (2 : ℝ) ^ s := by exact_mod_cast hL_le
-  have hlog_b : Real.logb 2 (b : ℝ) ≤ (b : ℝ) := by
-    have hlt : (b : ℝ) ≤ (2 : ℝ) ^ b := by exact_mod_cast Nat.lt_two_pow_self.le
-    have h := Real.logb_le_logb_of_le one_lt_two hb_rpos hlt
-    rwa [Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one] at h
-  have hlog := Real.logb_le_logb_of_le one_lt_two (Nat.cast_pos.mpr hL_pos) hL_leR
-  rw [Real.logb_mul hb_rpos.ne' (by positivity), Real.logb_pow,
-    Real.logb_self_eq_one one_lt_two, mul_one] at hlog
-  linarith
+  have hlt : (b : ℝ) ≤ (2 : ℝ) ^ b := by exact_mod_cast Nat.lt_two_pow_self.le
+  real_log [Real.logb, hL_leR, hlt]
 
 /-- **Seed-charged `Ω(log n)` space lower bound for approximate `F_k` (`k ≠ 1`, including `F₀`)**
 (adapting the code construction of [AlonMatiasSzegedy1999, Proposition 3.7] to the seed-charged

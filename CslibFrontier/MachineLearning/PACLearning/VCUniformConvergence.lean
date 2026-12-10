@@ -13,7 +13,7 @@ public import CslibFrontier.MachineLearning.PACLearning.DoubleSample
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-! # Uniform convergence from the growth function on countable domains
 
@@ -336,21 +336,14 @@ theorem four_mul_growthFunction_mul_exp_le_of_uniformConvergenceSampleSize_le
   have hexp : ((m + m : ℕ) : ℝ) / (10 / ε) ^ 2 = m * ε ^ 2 / 50 := by
     push_cast
     field_simp; ring
-  have hmε : 0 ≤ (m : ℝ) * ε ^ 2 := by positivity
-  rw [uniformConvergenceSampleSize, div_mul_eq_mul_div, div_le_iff₀ (by positivity),
-    Real.log_div (by norm_num) hδ.ne'] at hm
   calc 4 * (growthFunction G (m + m) : ℝ) * Real.exp (-(m * ε ^ 2 / 8))
       ≤ 4 * (Real.exp (((m + m : ℕ) : ℝ) / (10 / ε) ^ 2) * ((10 / ε) ^ 2) ^ d) *
           Real.exp (-(m * ε ^ 2 / 8)) := by
         gcongr
         exact growthFunction_le_exp_mul_pow hG _ hT
     _ ≤ δ := by
-        rw [hexp, ← Real.log_le_log_iff (by positivity) hδ,
-          Real.log_mul (by positivity) (Real.exp_pos _).ne',
-          Real.log_mul (by norm_num : (4 : ℝ) ≠ 0) (by positivity),
-          Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_exp,
-          Real.log_pow, Real.log_pow]
-        cast_linarith
+        rw [hexp]
+        real_log [uniformConvergenceSampleSize, hm]
 
 end SampleSize
 

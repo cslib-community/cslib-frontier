@@ -20,7 +20,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Rat.Cast.Lemmas
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Finding a good sample
@@ -46,6 +45,18 @@ once `k p ≥ 1` (`Fintype.half_le_dens_filter_exists_apply_mem`): by Bernoulli'
 `2 ^ card ι * #D ^ h * #G ^ (card ι - h)` have at least `h` entries in `D`
 (`Fintype.card_filter_le_card_apply_mem_le`).
 
+*Telling a point apart from a small set.* Let `val x g` be the value of a point `x` at a position
+`g`, where two distinct points agree at at most half of the positions. A point outside a set `Y`
+of `2 ^ k` points has the values of some member of `Y` on a tuple of `k + j` positions for at most a
+`2 ^ -j` share of the tuples (`Fintype.two_pow_mul_card_confusedTuples_le`). With `k + 20`
+positions per tuple, some `R > N` tuples tell every point outside `Y` apart from `Y` on all but a
+tenth of the tuples, when there are at most `2 ^ N` points (`Fintype.exists_mostly_separating`).
+
+## Main definitions
+
+* `Fintype.confusedTuples`: the tuples of positions on which a point has the values of some member
+  of a set.
+
 ## Main results
 
 * `Fintype.expect_le_add_mul_dens_filter`, `Fintype.expect_sub_div_le_dens_filter`,
@@ -57,6 +68,8 @@ once `k p ≥ 1` (`Fintype.half_le_dens_filter_exists_apply_mem`): by Bernoulli'
 * `one_sub_pow_le_half`: `k` trials of success probability `p ≥ 1 / k` all fail with probability
   at most `1 / 2`.
 * `Fintype.card_filter_le_card_apply_mem_le`: few tuples have many entries in a small set.
+* `Fintype.two_pow_mul_card_confusedTuples_le`, `Fintype.exists_mostly_separating`: tuples of
+  positions that tell the points outside a small set apart from it.
 -/
 
 public section
@@ -223,5 +236,88 @@ theorem card_filter_le_card_apply_mem_le [DecidableEq ι] {β : Type*} [Decidabl
     _ ≤ 2 ^ card ι * #D ^ h * #G ^ (card ι - h) := by
         rw [Finset.sum_const, card_powersetCard, card_univ, smul_eq_mul, mul_assoc]
         exact Nat.mul_le_mul_right _ (Nat.choose_le_two_pow _ h)
+
+/-! ### Telling a point apart from a small set -/
+
+section Separating
+
+variable {X G V : Type*} [Fintype G] [DecidableEq G] [DecidableEq V]
+
+/-- The tuples of `t` positions at which `x` has the values of some member of `Y`, where `val x g`
+is the value of `x` at the position `g`. -/
+abbrev confusedTuples (val : X → G → V) (Y : Finset X) (t : ℕ) (x : X) : Finset (Fin t → G) :=
+  Y.biUnion fun y => piFinset fun _ => {g | val x g = val y g}
+
+variable {val : X → G → V}
+
+/-- If two distinct points agree at at most half of the positions, a point outside a set `Y` of
+at most `2 ^ k` points has the values of some member of `Y` at all positions of at most a `2 ^ -j`
+share of the tuples of `k + j` positions. -/
+theorem two_pow_mul_card_confusedTuples_le
+    (hval : ∀ x y, x ≠ y → 2 * #{g | val x g = val y g} ≤ card G) {Y : Finset X} {k j : ℕ}
+    (hY : #Y ≤ 2 ^ k) {x : X} (hx : x ∉ Y) :
+    2 ^ j * #(confusedTuples val Y (k + j) x) ≤ card G ^ (k + j) := by
+  refine Nat.le_of_mul_le_mul_left (c := 2 ^ k) ?_ (Nat.two_pow_pos k)
+  have hy : ∀ y ∈ Y, 2 ^ (k + j) * #(piFinset fun _ : Fin (k + j) =>
+      ({g | val x g = val y g} : Finset G)) ≤ card G ^ (k + j) := fun y hy => by
+    rw [card_piFinset_const, ← mul_pow]
+    exact Nat.pow_le_pow_left (hval x y (ne_of_mem_of_not_mem hy hx).symm) _
+  rw [← mul_assoc, ← pow_add]
+  refine (Nat.mul_le_mul_left _ card_biUnion_le).trans ?_
+  rw [mul_sum]
+  refine (sum_le_card_nsmul _ _ _ hy).trans ?_
+  rw [smul_eq_mul]
+  exact Nat.mul_le_mul_right _ hY
+
+/-- **Separating most tuples.** Suppose two distinct members of `X` agree at at most half of the
+positions in `G`, and `X` has at most `2 ^ N` members. For a set `Y` of at most `2 ^ k` members and
+`R > N`, there are `R` tuples of `k + 20` positions such that every point outside `Y` has the values
+of some member of `Y` at all positions of at most a tenth of the tuples. The proof counts: for one
+point, a random choice fails with probability at most `2 ^ R 2 ^ (-20 (R / 10 + 1))`, which is less
+than `2 ^ -N`. -/
+theorem exists_mostly_separating [Fintype X] [Nonempty G]
+    (hval : ∀ x y, x ≠ y → 2 * #{g | val x g = val y g} ≤ card G) {Y : Finset X} {k N R : ℕ}
+    (hY : #Y ≤ 2 ^ k) (hX : card X ≤ 2 ^ N) (hR : N < R) :
+    ∃ A : Fin R → Fin (k + 20) → G,
+      ∀ x ∉ Y, 10 * #{r | A r ∈ confusedTuples val Y (k + 20) x} ≤ R := by
+  classical
+  by_contra! h
+  let T : Finset (Fin (k + 20) → G) := univ
+  have hT : #T = card G ^ (k + 20) := by rw [card_univ, card_fun, card_fin]
+  let bad (x : X) : Finset (Fin R → Fin (k + 20) → G) :=
+    {A ∈ piFinset fun _ => T | R / 10 + 1 ≤ #{r | A r ∈ confusedTuples val Y (k + 20) x}}
+  have hbad (x : X) (hx : x ∉ Y) : 2 ^ (20 * (R / 10 + 1)) * #(bad x) ≤ 2 ^ R * #T ^ R := by
+    have hcount : #(bad x) ≤ 2 ^ R * #(confusedTuples val Y (k + 20) x) ^ (R / 10 + 1) *
+        #T ^ (R - (R / 10 + 1)) := by
+      simpa only [card_fin] using
+        card_filter_le_card_apply_mem_le (ι := Fin R) (R / 10 + 1) T
+          (confusedTuples val Y (k + 20) x)
+    have hD : 2 ^ 20 * #(confusedTuples val Y (k + 20) x) ≤ #T :=
+      (two_pow_mul_card_confusedTuples_le hval hY hx).trans_eq hT.symm
+    calc 2 ^ (20 * (R / 10 + 1)) * #(bad x)
+        ≤ 2 ^ (20 * (R / 10 + 1)) * _ := Nat.mul_le_mul_left _ hcount
+      _ = 2 ^ R * (2 ^ 20 * #(confusedTuples val Y (k + 20) x)) ^ (R / 10 + 1) *
+            #T ^ (R - (R / 10 + 1)) := by rw [mul_pow, ← pow_mul]; ring
+      _ ≤ 2 ^ R * #T ^ (R / 10 + 1) * #T ^ (R - (R / 10 + 1)) :=
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hD _))
+      _ = 2 ^ R * #T ^ R := by rw [mul_assoc, ← pow_add, Nat.add_sub_cancel' (by omega)]
+  have hcover : (piFinset fun _ : Fin R => T) ⊆ ({x | x ∉ Y} : Finset X).biUnion bad := by
+    intro A hA
+    obtain ⟨x, hx, hA'⟩ := h A
+    exact mem_biUnion.2 ⟨x, by simpa using hx, mem_filter.2 ⟨hA, by omega⟩⟩
+  have htot : 2 ^ (20 * (R / 10 + 1)) * #T ^ R ≤ 2 ^ N * (2 ^ R * #T ^ R) := by
+    rw [← card_piFinset_const T R]
+    refine (Nat.mul_le_mul_left _ ((card_le_card hcover).trans card_biUnion_le)).trans ?_
+    rw [mul_sum, card_piFinset_const]
+    refine (sum_le_card_nsmul _ _ (2 ^ R * #T ^ R) fun x hx =>
+      hbad x (by simpa using hx)).trans ?_
+    exact Nat.mul_le_mul_right _ ((card_le_univ _).trans hX)
+  rw [← mul_assoc, ← pow_add] at htot
+  have hpos : 0 < #T := by rw [hT]; exact Nat.pow_pos card_pos
+  have := Nat.le_of_mul_le_mul_right htot (Nat.pow_pos hpos)
+  rw [Nat.pow_le_pow_iff_right one_lt_two] at this
+  omega
+
+end Separating
 
 end Fintype

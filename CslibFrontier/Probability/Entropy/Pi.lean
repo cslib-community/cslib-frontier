@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Entropy of independent products
@@ -44,15 +45,12 @@ theorem entropy_pi {ι : Type*} [Fintype ι] {α : ι → Type*} [∀ i, Finite 
     intro x
     rw [pi_apply, ENNReal.toReal_prod]
     by_cases h0 : ∀ i, (p i (x i)).toReal ≠ 0
-    · rw [Real.negMulLog, Real.log_prod (fun i _ => h0 i), Finset.sum_neg_distrib]
-      ring
+    · sum_ring [Real.negMulLog, Real.log_prod (fun i _ => h0 i), Finset.sum_neg_distrib]
     · push Not at h0
       obtain ⟨i, hi⟩ := h0
       rw [Finset.prod_eq_zero (Finset.mem_univ i) hi, Real.negMulLog_zero, zero_mul]
   simp only [hterm]
   rw [sum_pi_mul_sum p (fun i a => -Real.log (p i a).toReal)]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun a _ => ?_
-  rw [Real.negMulLog]
-  ring
+  sum_ring [Real.negMulLog]
 
 end Cslib.Probability.PMF

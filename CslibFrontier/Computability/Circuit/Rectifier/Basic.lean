@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.RectangleFreeMatrix
 public import Mathlib.Data.ENat.Lattice
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Ring
@@ -429,22 +430,15 @@ theorem Computes.boolMatrixWeight_le_mul_size_of_bipartiteFree [Fintype α] [Fin
     boolMatrixWeight A ≤ (k - 1) * (l - 1) * C.size := by
   classical
   obtain ⟨R, L, hRL, hcov⟩ := hC.exists_rect_cover_of_bipartiteFree hk hl hA
-  have hcover : (univ.filter fun p : α × β => A p.1 p.2 = true) ⊆
-      C.edges.biUnion fun e => R e ×ˢ L e := by
-    rintro ⟨i, j⟩ hp
-    obtain ⟨e, he, hi, hj⟩ := hcov i j (mem_filter.mp hp).2
-    exact mem_biUnion.mpr ⟨e, he, mem_product.mpr ⟨hi, hj⟩⟩
-  calc boolMatrixWeight A
-      ≤ #(C.edges.biUnion fun e => R e ×ˢ L e) := card_le_card hcover
-    _ ≤ ∑ e ∈ C.edges, #(R e ×ˢ L e) := card_biUnion_le
-    _ = ∑ e ∈ C.edges, #(R e) * #(L e) := sum_congr rfl fun e _ => card_product _ _
-    _ ≤ ∑ _e ∈ C.edges, (k - 1) * (l - 1) :=
-        sum_le_sum fun e he => by
-          obtain ⟨hRk, hLl, -⟩ := hRL e he
-          exact Nat.mul_le_mul (Nat.le_sub_one_of_lt hRk) (Nat.le_sub_one_of_lt hLl)
-    _ = (k - 1) * (l - 1) * C.size := by
-        rw [sum_const, smul_eq_mul, size]
-        ring
+  refine (card_le_card_mul_of_forall_exists (t := C.edges) (fun e => R e ×ˢ L e)
+    (fun ⟨i, j⟩ hp =>
+      let ⟨e, he, hi, hj⟩ := hcov i j (mem_filter.mp hp).2
+      ⟨e, he, mem_product.mpr ⟨hi, hj⟩⟩)
+    fun e he => by
+      obtain ⟨hRk, hLl, -⟩ := hRL e he
+      rw [card_product]
+      exact Nat.mul_le_mul (Nat.le_sub_one_of_lt hRk) (Nat.le_sub_one_of_lt hLl)).trans_eq
+    (by rw [size]; ring)
 
 /-- **Nechiporuk's rectangle-free rectifier bound** ([JuknaSergeev2013], §3.3, Theorem 3.9,
 pp. 32–33, taking `k = l = K - 1`; [Nechiporuk1970]; [Sergeev2014ORComplement], p. 3 quotes the

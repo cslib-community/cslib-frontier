@@ -271,14 +271,10 @@ private theorem forgetFillProg_spec {w : ℕ} (counting : Bool) (a : ForgetFillA
     have hin := forgetInnerProg_spec (w := w) counting
       ⟨a.mode, a.q, a.v, a.bagPtr, a.bagLen, m, a.cBagPtr, a.cBagLen, a.cTblPtr, a.dLim⟩
       hq hmode hLB_t hLB_len hcBag_t hcBag_len hcTbl_t (by rw [length_dpInstTree, hcBag_len])
-    obtain ⟨-, -, -, hr_in, -⟩ := framedTriple_iff_realization.mp hin
+    obtain ⟨r_in, t_in, -, -, hft_in, -, hrin_eq, hst_in⟩ := hin.exists_eq
     let entryVal := targetTbl[m]'(htarget_len ▸ hm_lt)
-    have hval_eq :
-        (Memory.spec 0).clientResult t
-          (forgetInnerProg
-            ⟨a.mode, a.q, a.v, a.bagPtr, a.bagLen, m, a.cBagPtr, a.cBagLen, a.cTblPtr, a.dLim⟩) =
-          entryVal := by
-      rw [hr_in]
+    have hval_eq : r_in = entryVal := by
+      rw [hrin_eq]
       simp only [entryVal, targetTbl, dpInstTree, List.getElem_ofFn, hdLim]
       by_cases hv : a.v ∈ vars
       · simp [hv]
@@ -296,12 +292,15 @@ private theorem forgetFillProg_spec {w : ℕ} (counting : Bool) (a : ForgetFillA
     have hentry_fit : Fits w entryVal :=
       hfit_cap.of_le
         (mem_dpInstTree_le counting cs vars (.forget a.v child) _ (List.getElem_mem _))
-    have hin' := Memory.FramedTriple.mono (Q' := fun r t' => r = entryVal ∧ t' = t) hin le_rfl
-      fun r t' h => ⟨h.1.trans (hr_in.symm.trans hval_eq), h.2⟩
-    obtain ⟨hv, hc, -, hr, hst⟩ := framedTriple_iff_realization.mp (show Memory.FramedTriple w t
+    subst hval_eq
+    subst t_in
+    obtain ⟨hv, hc, -, -, hr, hst⟩ :=
+      Memory.FramedTriple.realization_of_frontier_eq (show Memory.FramedTriple w t
         (forgetOuterStep (a, m)) (a.dLim * (a.cBagLen * (a.bagLen + 1) + 1) + 1) Set.univ
-        fun r t' => r = m + 1 ∧ t' = ⟨Function.update t.mem (a.tblPtr + m) entryVal, t.frontier⟩ by
-      unfold forgetOuterStep; framed_triple)
+        fun r t' => t'.frontier = t.frontier ∧ r = m + 1 ∧
+          t' = ⟨Function.update t.mem (a.tblPtr + m) entryVal, t.frontier⟩ by
+        unfold forgetOuterStep
+        framed_triple)
     exact ⟨hv, hst, hr, trivial, hc⟩
   exact framedTriple_iff_realization.mpr
     ⟨hv, hc, ⟨hfr.ge, fun x _ hx => hp.2.2 x (Nat.lt_of_not_ge hx)⟩, hfr, htbl⟩
@@ -434,12 +433,6 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
         NodeDescAt F_lo counting a.q cs vars (.forget a.v child) a.dCur sEnd := by
     apply Memory.FramedTriple.drop_fresh
     unfold forgetNodeProg
-    refine Memory.FramedTriple.mono
-      (c := ((3 * cBagLen + 1) +
-        (bagLen + ((a.varsLen + (tblLen * (dLim * (cBagLen * (bagLen + 1) + 1) + 1) + 4)) + 1))) +
-        1 + 1 + 1) ?_ (by omega) fun _ _ => id
-    iterate 3 refine Memory.FramedTriple.read_bind (by omega) ?_
-    rw [hchild.bag_len]
     change Fits w (s.frontier + max cBagLen (bagLen + tblLen)) at hfit_peak
     obtain ⟨hv_er, hr_er, hfr_er, hp_er, hLB_s₁, hc_er⟩ :=
       eraseBagProg_spec (w := w) ⟨a.v, cBagPtr, cBagLen⟩ hchild.bag_holds rfl hfit_bag_elems
@@ -450,27 +443,19 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
           HoldsIn s.frontier LB s₁ :=
       framedTriple_iff_realization.mpr ⟨hv_er, hc_er,
         ⟨hp_er.2.1, fun x hx _ => hp_er.2.2 x hx⟩, hr_er, hfr_er, hLB_s₁⟩
-    refine Memory.FramedTriple.call hft_er (Set.empty_subset _)
-      fun p s₁ ⟨hp_eq, hs₁_fr, hLB_s₁⟩ hmod_er => ?_
-    subst hp_eq; dsimp only
-    refine Memory.FramedTriple.call_eq
-      (powProg_framed (w := w) ⟨a.q, bagLen⟩ (by omega)) (Set.empty_subset _) ?_
-    refine Memory.FramedTriple.allocDirty_bind
-      (hs₁_fr ▸ (show Fits w (s.frontier + bagLen + tblLen) by fits)) ?_
+    obtain ⟨p, s₁, -, -, hft_er_eq, hmod_er, rfl, hs₁_fr, hLB_s₁⟩ := hft_er.exists_eq
+    have hft_pow := powProg_framed (w := w) (s := s₁) ⟨a.q, bagLen⟩ (by omega)
+    have hfit_tbl : Fits w (s₁.frontier + tblLen) := hs₁_fr ▸ by fits
     have hp_s_s₂ : PreservesBelow s.frontier s ⟨s₁.mem, s₁.frontier + tblLen⟩ :=
       ⟨le_rfl, by dsimp only; omega, fun x hx => hmod_er.2 x hx (Set.notMem_empty x)⟩
-    refine Memory.FramedTriple.call_eq
-      (bagMemProg_framed (w := w) ⟨a.v, a.varsPtr, a.varsLen⟩
-        (hvars.mono_frontier hp_s_s₂) hvars_len)
-      (Set.empty_subset _) ?_
-    dsimp only
+    have hft_bm := bagMemProg_framed (w := w) ⟨a.v, a.varsPtr, a.varsLen⟩
+      (hvars.mono_frontier hp_s_s₂) hvars_len
     have hite : ∀ k : ℕ → Memory.Prog Unit,
         (if (if memBag a.v vars then 1 else 0) = 1 then pure a.q >>= k else pure 1 >>= k) =
           k dLim := fun k => by by_cases hv : a.v ∈ vars <;> simp [dLim, memBag_eq_decide, hv]
-    rw [hite]
     have hp₂ : PreservesBelow s₁.frontier s₁ ⟨s₁.mem, s₁.frontier + tblLen⟩ :=
       preservesBelow_allocDirty s₁ tblLen
-    refine Memory.FramedTriple.call
+    obtain ⟨_, s₃, -, -, hft_fill_eq, hmod_fill, hs₃_fr, htbl_fill⟩ :=
       (forgetFillProg_spec (w := w) counting
         ⟨a.mode, a.q, a.v, s.frontier, bagLen, cBagPtr, cBagLen, cTblPtr, dLim,
           s₁.frontier, tblLen⟩
@@ -480,17 +465,17 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
         (hchild.tbl_holds.mono_frontier hp_s_s₂)
         (by have := length_dpInstTree counting a.q cs vars child ▸ hchild.tbl_holds.1
             dsimp only [cBagLen]; omega)
-        rfl le_rfl hfit_cap)
-      (by region_omega) fun _ s₃ ⟨hs₃_fr, htbl_fill⟩ hmod_fill => ?_
+        rfl le_rfl hfit_cap).exists_eq
     dsimp only at hs₃_fr htbl_fill
     have hLB_s₃ : HoldsIn s.frontier LB s₃ :=
       ⟨by omega,
         hLB_s₁.2.frame fun x _ hhi => hmod_fill.2 x (by dsimp only; omega) (by region_omega)⟩
-    refine (writeDescProg_framed (w := w) ⟨a.dCur, s.frontier, bagLen, s₁.frontier, tblLen⟩
-      (by dsimp only; omega) (by dsimp only; fits) (by dsimp only; fits)
-      (hs₁_fr ▸ (show Fits w (s.frontier + bagLen) by fits)) (by dsimp only; fits)).weaken
-      (by region_omega) fun _ sEnd ⟨hfr_wd, hm0, hm1, hm2, hm3⟩ hmod_wd => ?_
+    obtain ⟨_, sEnd, -, -, hft_wd_eq, hmod_wd, hfr_wd, hm0, hm1, hm2, hm3⟩ :=
+      (writeDescProg_framed (w := w) (s := s₃) ⟨a.dCur, s.frontier, bagLen, s₁.frontier, tblLen⟩
+        (by dsimp only; omega) (by dsimp only; fits) (by dsimp only; fits)
+        (hs₁_fr ▸ (show Fits w (s.frontier + bagLen) by fits)) (by dsimp only; fits)).exists_eq
     dsimp only at hfr_wd hm0 hm1 hm2 hm3
+    framed_triple [hchild.bag_len, hite]
     have hframe_wd : FrameOutsideRange a.dCur (a.dCur + 4) s₃ sEnd :=
       ⟨hmod_wd.1, fun x hx hout => hmod_wd.2 x hx (by simp; omega)⟩
     exact ⟨by rw [hfr_wd, hs₃_fr, hs₁_fr, Nat.add_assoc], hdCur, hm0 ▸ hFlo, hm1,

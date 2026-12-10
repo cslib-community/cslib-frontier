@@ -181,7 +181,14 @@ For conditioned finite laws `p.filter s h` (requiring `h : ∃ a ∈ s, a ∈ p.
 independence of observables, use `indepFun_iff_map_pair_eq_bind` and `IndepUniform` in
 [PMF/Independence.lean](../../CslibFrontier/Probability/PMF/Independence.lean); for splitting
 product distributions `PMF.pi p`, import
-[Product/Split.lean](../../CslibFrontier/Probability/Product/Split.lean); for discrete moment and
+[Product/Split.lean](../../CslibFrontier/Probability/Product/Split.lean); for finite-`PMF`
+expectation, variance, i.i.d. batch means and median-of-means bounds, use
+[PMF/Variance.lean](../../CslibFrontier/Probability/PMF/Variance.lean) (`PMF.expect`,
+`PMF.variance`, `PMF.variance_iid_expect`, `PMF.iid_expect_abs_sub_gt_le`),
+[MedianTrick.lean](../../CslibFrontier/Probability/MedianTrick.lean)
+(`pmf_iid_abs_median_sub_gt_le`) and
+[MedianOfMeans.lean](../../CslibFrontier/Probability/MedianOfMeans.lean) (`medianOfMeansPMF`,
+`pmf_medianOfMeans_abs_sub_gt_le`); for discrete moment and
 Markov-chain coupling bounds, use
 [EventCount.lean](../../CslibFrontier/Probability/EventCount.lean),
 [PMF/Markov.lean](../../CslibFrontier/Probability/PMF/Markov.lean),
@@ -418,9 +425,7 @@ and [Crypto/Game/UntilBad.lean](../../CslibFrontier/Crypto/Game/UntilBad.lean)
   the `q`-query birthday output-collision bound `q.choose 2 / Fintype.card Digest`
   (`toOuterMeasure_hasOutputCollision_memoize_uniform_le`), list-cache min-entropy hits
   (`toOuterMeasure_exists_mem_fst_eq_le`), and lazy-vs.-overwrite random-oracle programming bounds
-  (`closeTo_run_lazyProgramHandler_overwriteProgramHandler_choose_two`), paired with strict-PPT word
-  handlers in
-  [Computability/Probabilistic/RandomOracle/Programming.lean](../../CslibFrontier/Computability/Probabilistic/RandomOracle/Programming.lean).
+  (`closeTo_run_lazyProgramHandler_overwriteProgramHandler_choose_two`).
   For lazy sampling pulled back along a map `φ` whose collision probability is bounded after the run
   (such as averaging over a hash key), use `RandomOracle.closeTo_runWith_memoize_simulate_query` in
   [RandomOracle/Through.lean](../../CslibFrontier/Languages/Probabilistic/RandomOracle/Through.lean).

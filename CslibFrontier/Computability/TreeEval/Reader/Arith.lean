@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.TreeEval.Ary.CookMertz
 public import CslibFrontier.Computability.TreeEval.Reader.Defs
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.Algebra.BigOperators.Fin
@@ -94,7 +95,7 @@ theorem cast_unitInv_eq {j : ℕ} (hj : j < p - 1) :
 /-! ### Registers -/
 
 /-- The registers read as field elements: element `i` of register `r`, or `0`. -/
-def Regs.toState (p ℓ : ℕ) (R : Regs) : TreeEval.State (ZMod p) ℓ :=
+def Regs.toState (p ℓ : ℕ) (R : Regs) : Ary.State (ZMod p) 2 ℓ :=
   fun r i => ((R.get r).getD i 0 : ZMod p)
 
 /-- Registers of length `ℓ` holding residues below `p`. -/
@@ -134,14 +135,14 @@ theorem modifyAt_addMod_wf (hp : 0 < p) {acc : List ℕ} (hacc : ∀ v ∈ acc, 
   · exact addMod_lt hp _ _
 
 theorem toState_scale (R : Regs) (r : Fin 3) (a : ℕ) :
-    (R.scale p r a).toState p ℓ = scale r (a : ZMod p) (R.toState p ℓ) := by
+    (R.scale p r a).toState p ℓ = Ary.scale r (a : ZMod p) (R.toState p ℓ) := by
   funext r' i
   by_cases h : r' = r
   · subst h
-    simp only [Regs.toState, Regs.scale, TreeEval.scale, Regs.get_set_self, Function.update_self,
+    simp only [Regs.toState, Regs.scale, Ary.scale, Regs.get_set_self, Function.update_self,
       Pi.smul_apply, smul_eq_mul, List.getD_eq_getElem?_getD, List.getElem?_map]
     rcases h' : (R.get r')[i.val]? with _ | v <;> simp [mulMod]
-  · simp [Regs.toState, Regs.scale, TreeEval.scale, Regs.get_set_of_ne _ h, h]
+  · simp [Regs.toState, Regs.scale, Ary.scale, Regs.get_set_of_ne _ h, h]
 
 omit [Fact p.Prime] in
 theorem Regs.WF.scale (hp : 0 < p) {R : Regs} (hR : R.WF p ℓ) (r : Fin 3) (a : ℕ) :
@@ -240,17 +241,21 @@ private theorem sum_cube {M : Type*} [AddCommMonoid M] (G : (Fin ℓ ⊕ Fin ℓ
   exact Finset.sum_congr rfl fun k _ => by rw [cubeEquiv_symm_apply]
 
 /-- **The multilinear extension of an output bit as a sum over the table indices.** -/
-theorem eval_gatePoly_eq_sum (f : Gate ℓ) (i : Fin ℓ)
-    (X Y : Fin ℓ → ZMod p) :
-    eval (Sum.elim X Y) (gatePoly f i) = ∑ k ∈ Finset.range (4 ^ ℓ),
-      bitVal (ZMod p) (f (lowBits ℓ k) (highBits ℓ k) i) *
-        ((∏ j : Fin ℓ, if lowBits ℓ k j then X j else 1 - X j) *
-          ∏ j : Fin ℓ, if highBits ℓ k j then Y j else 1 - Y j) := by
-  rw [gatePoly, multilinearExtension, map_sum]
-  simp only [map_mul, eval_C, eval_indicatorPoly_apply, Fintype.prod_sum_type, Sum.elim_inl,
-    Sum.elim_inr]
-  rw [sum_cube (fun a => bitVal (ZMod p) (f (a ∘ Sum.inl) (a ∘ Sum.inr) i) *
-    ((∏ j, if a (Sum.inl j) then X j else 1 - X j) * ∏ j, if a (Sum.inr j) then Y j else 1 - Y j))]
+theorem eval_gatePoly_eq_sum (f : Ary.Gate 2 ℓ) (i : Fin ℓ)
+    (Z : Fin 2 → Fin ℓ → ZMod p) :
+    eval (fun q => Z q.1 q.2) (Ary.gatePoly f i) = ∑ k ∈ Finset.range (4 ^ ℓ),
+      bitVal (ZMod p) (f ![lowBits ℓ k, highBits ℓ k] i) *
+        ((∏ j : Fin ℓ, if lowBits ℓ k j then Z 0 j else 1 - Z 0 j) *
+          ∏ j : Fin ℓ, if highBits ℓ k j then Z 1 j else 1 - Z 1 j) := by
+  let e := Equiv.arrowCongr
+    ((Equiv.boolProdEquivSum (Fin ℓ)).symm.trans (finTwoEquiv.symm.prodCongr (Equiv.refl (Fin ℓ))))
+    (Equiv.refl Bool)
+  rw [Ary.gatePoly, multilinearExtension, map_sum, ← e.sum_comp, sum_cube]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  have hin : (fun j m => e (Sum.elim (lowBits ℓ k) (highBits ℓ k)) (j, m)) =
+      ![lowBits ℓ k, highBits ℓ k] := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
+  simp only [map_mul, eval_C, eval_indicatorPoly_apply, Fintype.prod_prod_type, Fin.prod_univ_two,
+    hin]
   rfl
 
 end Cast

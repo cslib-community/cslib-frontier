@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Closure of NP and coNP under truth-table reduction variants
@@ -86,16 +84,15 @@ theorem PolyTimePTTReducible.mem_NP {L : Set α} {B : Set β}
   let answers : α → List (List Bool) → List Bool := fun a ws =>
     (List.range (r a)).map (confirmed a ws)
   let check : α × List (List Bool) → Bool := fun p => d (p.1, answers p.1 p.2)
-  have hconfirmed_poly : ComputableInPolyTime
-      (fun x : (α × List (List Bool)) × ℕ => confirmed x.1.1 x.1.2 x.2)
-      (encProd (encProd encA (encList encBits)) encUnary) encBool := by
-    dsimp only [confirmed]
-    fun_prop
-  have hcheck : ComputableInPolyTime check (encProd encA (encList encBits)) encBool :=
-    hd.comp ((ComputableInPolyTime.fst encA (encList encBits)).prod
-      (ComputableInPolyTime.mapToBitsWithInput
-        (by fun_prop : ComputableInPolyTime (fun p : α × List (List Bool) => List.range (r p.1))
-          (encProd encA (encList encBits)) (encList encUnary)) hconfirmed_poly))
+  have hcheck : ComputableInPolyTime check (encProd encA (encList encBits)) encBool := by
+    have _ : ComputableInPolyTime (fun p : α × List (List Bool) => answers p.1 p.2)
+        (encProd encA (encList encBits)) encBits := by
+      refine ComputableInPolyTime.mapToBitsWithInput (enc := encUnary) (by polytime) ?_
+      have _ := ComputableInPolyTime.listGetDWithInput
+        (encIn := encProd (encProd encA (encList encBits)) encUnary)
+        (list := fun p => p.1.2) (index := fun p => p.2) (by polytime) (by polytime) []
+      polytime [confirmed]
+    polytime [check]
   have htrue (a : α) : truthTableAnswers (q ⁻¹' B) r a =
       (List.range (r a)).map fun i => decide (q (a, i) ∈ B) :=
     truthTableAnswers_eq_map_range _ _ _
@@ -121,9 +118,7 @@ theorem PolyTimePTTReducible.mem_NP {L : Set α} {B : Set β}
   let bound : α → ℕ := fun a =>
     ((List.range (r a)).flatMap fun i =>
       List.range (2 * pB.eval (encB (q (a, i))).length + 1)).length
-  have hbound : ComputableInPolyTime bound encA encUnary := by
-    dsimp only [bound]
-    fun_prop
+  have hbound : ComputableInPolyTime bound encA encUnary := by polytime [bound]
   obtain ⟨p, hp⟩ := hbound.polyBounded.exists_polynomial
   refine mem_NP_of_check (p := p) (Decoder.list Decoder.bits) hcheck
     (fun a ws hws => (hL a).2 (le_antisymm (Bool.le_true _) (hws ▸ hbelow a ws)))

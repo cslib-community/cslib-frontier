@@ -139,13 +139,12 @@ theorem exists_sign_length_bound (S : IndexedSignatureScheme) :
         sig ∈ (ProbComp.eval (S.sign keys.2 j msg)).support → sig.length ≤ bound n msg.length := by
   obtain ⟨ck, dk, hlenk⟩ := S.keyGen_ppt.length_le
   obtain ⟨cs, ds, hlens⟩ := S.sign_ppt.length_le
-  have hcap := S.capacity_polyTime
   refine ⟨fun n L => cs * (2 * (ck * (n + 1) ^ dk) + 2 * S.capacity n + L + 3) ^ ds,
-    by fun_prop, fun n keys hkeys j hj msg sig hsig => ?_⟩
+    by realize_ppt, fun n keys hkeys j hj msg sig hsig => ?_⟩
   have hkeyLen := hlenk n keys hkeys
-  simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hkeyLen
   have hsigLen := hlens (keys.2, j, msg) sig hsig
-  simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate] at hsigLen
+  simp only [length_encProd, encBits_apply, encUnary_apply,
+    List.length_replicate] at hkeyLen hsigLen
   exact hsigLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
 
 /-- The index and message of a request word: `encProd encUnary encBits (u, msg)` decodes to
@@ -188,20 +187,12 @@ theorem isPPTOn_run_indexedSigningOracle (S : IndexedSignatureScheme) {adversary
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (S.indexedSigningOracle caller.1 caller.2.2)) (adversary caller.1 caller.2.1)).run
           []) := by
-  have hcap := S.capacity_polyTime
-  have hhandler : IsPPTOn
-      (encProd (encProd encUnary (encProd encBits encBits))
-        (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encUnary encBits))))
-      (encProd encBits (encList (encProd encUnary encBits)))
-      (fun pair : (ℕ × (List Bool × List Bool)) ×
-          ((Unit × List Bool) × List (ℕ × List Bool)) =>
-        S.indexedSigningOracle pair.1.1 pair.1.2.2 pair.2.1 pair.2.2) := by
-    realize_ppt [indexedSigningOracle]
   apply hadversary.on.run_interpret_preprocess_of_cons_le
+    (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
     (initial := fun _ => ([] : List (ℕ × List Bool)))
     (entryBound := fun _ w => 3 * w.length + 1)
-    (by fun_prop) hhandler (by fun_prop) (by growth_poly)
+    (by realize_ppt) (by realize_ppt [indexedSigningOracle]) (by realize_ppt) (by growth_poly)
   intro caller request signed result hresult
   have hu := length_undelimit_le request.2
   have hmsg := length_dropDelimited_le request.2

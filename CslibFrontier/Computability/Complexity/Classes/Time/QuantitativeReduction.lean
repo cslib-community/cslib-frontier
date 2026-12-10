@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Time
 import CslibFrontier.Foundations.Data.Nat.LogRpow
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Quantitative deterministic time transfer
@@ -74,11 +75,8 @@ private theorem logPower_budget (r : Nat) (ε : ℝ) (hε : 0 < ε) :
   have h2 : (n : ℝ) + 2 ≤ (2 : ℝ) ^ (n.size + 1) := by
     exact_mod_cast show n + 2 ≤ 2 ^ (n.size + 1) by
       have := Nat.lt_size_self n; have := Nat.one_le_two_pow (n := n.size); rw [pow_succ]; omega
-  calc Real.log ((n : ℝ) + 2) ≤ Real.log ((2 : ℝ) ^ (n.size + 1)) :=
-        Real.log_le_log (by positivity) h2
-    _ = ((n.size + 1 : ℕ) : ℝ) * Real.log 2 := by rw [Real.log_pow]
-    _ ≤ ((n.size + 1 : ℕ) : ℝ) := mul_le_of_le_one_right (Nat.cast_nonneg _)
-          (by linarith [Real.log_le_sub_one_of_pos (two_pos : (0 : ℝ) < 2)])
+  have hlog2 : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos (two_pos : (0 : ℝ) < 2)]
+  real_log [h2]
 
 /-- Machine and output bounds with independent logarithmic factors yield the
 arbitrarily small exponent slack consumed by the transfer theorem. -/

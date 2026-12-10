@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Indicator
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Positivity
@@ -286,19 +287,12 @@ private theorem exists_threeTensorHard_eventually (K : Type*) [Field K] {U : Typ
   have hM_real : (M : ℝ) ≤ 3 * (q : ℝ) ^ 2 * ((q : ℝ) ^ n / b ^ n) := by
     have hr_le : (r : ℝ) ≤ (q : ℝ) ^ ((2 / 3 - δ) * (n : ℝ)) := Nat.floor_le (by positivity)
     have hqn3 : (q : ℝ) ^ (n / 3 + 2 : ℕ) ≤ (q : ℝ) ^ 2 * (q : ℝ) ^ ((n : ℝ) / 3) := by
-      rw [pow_add, mul_comm _ ((q : ℝ) ^ 2), ← Real.rpow_natCast (q : ℝ) (n / 3)]
-      exact mul_le_mul_of_nonneg_left
-        (Real.rpow_le_rpow_of_exponent_le hq_gt1.le (by exact_mod_cast Nat.cast_div_le))
-        (by positivity)
+      have : ((n / 3 : ℕ) : ℝ) ≤ (n : ℝ) / 3 := by exact_mod_cast Nat.cast_div_le
+      real_log
     calc (M : ℝ) = 3 * (r : ℝ) * (q : ℝ) ^ (n / 3 + 2 : ℕ) := by dsimp [M]; push_cast; ring
       _ ≤ 3 * (q : ℝ) ^ ((2 / 3 - δ) * (n : ℝ)) * ((q : ℝ) ^ 2 * (q : ℝ) ^ ((n : ℝ) / 3)) := by
           gcongr
-      _ = 3 * (q : ℝ) ^ 2 * (q : ℝ) ^ ((n : ℝ) - δ * (n : ℝ)) := by
-          rw [show (n : ℝ) - δ * (n : ℝ) = (2 / 3 - δ) * (n : ℝ) + (n : ℝ) / 3 by ring,
-            Real.rpow_add hq_pos]; ring
-      _ = 3 * (q : ℝ) ^ 2 * ((q : ℝ) ^ n / b ^ n) := by
-          rw [Real.rpow_sub hq_pos, Real.rpow_natCast]
-          congr 2; dsimp [b]; rw [← Real.rpow_natCast, ← Real.rpow_mul hq_pos.le]
+      _ = 3 * (q : ℝ) ^ 2 * ((q : ℝ) ^ n / b ^ n) := by real_log [b]
   have hterm1 : 2 * (n : ℝ) < 1 / 2 * (q : ℝ) ^ n := by
     have := (div_lt_iff₀ (pow_pos hq_pos n)).mp hd1; linarith
   have hterm2 : (q : ℝ) * ((n : ℝ) + 2) * (M : ℝ) < 1 / 2 * (q : ℝ) ^ n := by
@@ -768,14 +762,7 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
     obtain ⟨r_mm, hr_mm_le, hrank_mm⟩ := h_mm (q ^ B) (Nat.one_le_pow B q (by omega))
     refine hHard p' hbal'
       ((Rank.of_isRestriction hrestr hrank_mm).mono (Nat.le_floor (hr_mm_le.trans ?_)))
-    calc c_mm * ((q ^ B : ℕ) : ℝ) ^ τ
-        = (q : ℝ) ^ (Real.log c_mm / Real.log (q : ℝ)) * (q : ℝ) ^ ((B : ℝ) * τ) := by
-          rw [Real.rpow_def_of_pos hq_pos, mul_div_cancel₀ _ hlog_pos.ne', Real.exp_log hc_mm_pos,
-            Nat.cast_pow, ← Real.rpow_natCast (q : ℝ), ← Real.rpow_mul hq_pos.le]
-      _ = (q : ℝ) ^ (Real.log c_mm / Real.log (q : ℝ) + (B : ℝ) * τ) :=
-          (Real.rpow_add hq_pos _ _).symm
-      _ ≤ (q : ℝ) ^ ((2 / 3 - δ) * (n : ℝ)) :=
-          Real.rpow_le_rpow_of_exponent_le hq_gt1.le hexp_tot
+    real_log [hexp_tot]
 
 /-- **A `3.041n` fan-in-`2` circuit lower bound for sets satisfying `ThreeTensorHard`.** Combining
 `omega_le_nine_quarters` (`ω(K) ≤ 9 / 4` over any field `K`) and

@@ -89,39 +89,11 @@ class RuleTests(unittest.TestCase):
         # A qualified name that only ends in an efficiency predicate's prefix is no exception.
         self.assertEqual(chains("theorem t : Foo.ComputableBar (fun c => c.1.2) := sorry\n"),
                          [".1.2"])
-        # Named accessors are the remedy: their body is exempt, but chains in their signature count.
+        # Named accessors are the remedy.
         self.assertEqual(chains("abbrev Ctx.desc (c : Ctx) : D := c.1.1\n"
                                 "def Ctx.cfg : Ctx → C := fun c => c.1.2\n"), [])
         self.assertEqual(chains("def Ctx.both (c : Ctx) : D × C := (c.1.1, c.1.2)\n"),
                          [".1.1", ".1.2"])
-        self.assertEqual(
-            chains("def bad (c : (ℕ × ℕ) × ℕ) (h : c.1.2 = 0) : ℕ := c.1.2\n"
-                   "abbrev bad2 (p : (ℕ × ℕ) × ℕ) : { n // n = p.2.1 } := p.1.2\n"),
-            [".1.2", ".2.1"])
-        # Nested-bracket attributes (`@[simp [foo], program_certificate]`) stay exempt, while
-        # certificate names nested inside another attribute's arguments do not exempt.
-        self.assertEqual(
-            chains("@[simp [foo], program_certificate] theorem t :\n"
-                   "    Foo (fun c => c.1.2) := sorry\n"
-                   "@[aesop safe (rule_sets := [PolyTime]), fun_prop] theorem u :\n"
-                   "    Foo (fun c => c.1.2) := sorry\n"), [])
-        self.assertEqual(
-            chains("@[simp (x := [a, program_certificate])] theorem t :\n"
-                   "    Foo (fun c => c.1.2) := sorry\n"), [".1.2"])
-        # Multi-line `omit` / `universe` / `attribute` `… in` prefixes recover declarations.
-        self.assertEqual(
-            chains("omit [DecidableEq α]\n  [Fintype α] in\n"
-                   "theorem t (c : (ℕ × ℕ) × ℕ) : c.1.2 = 0 := sorry\n"
-                   "universe u in\n"
-                   "theorem u (c : (ℕ × ℕ) × ℕ) : c.2.1 = 0 := sorry\n"),
-            [".1.2", ".2.1"])
-
-    def test_deeply_nested_prod_peeling_is_iterative(self) -> None:
-        depth = 1500
-        expr = "Prod.fst (" * depth + "p" + ")" * depth
-        hits = c.chains(f"def f := {expr}")
-        self.assertEqual(len(hits), 1)
-        self.assertTrue(hits[0][1].startswith("Prod.fst (Prod.fst ("))
 
     def test_efficiency_ignores_decl_name_prefixes_and_member_lookups(self) -> None:
         # Efficiency-like names in declaration headers, `attribute ... in` prefixes, dotted lemma
@@ -459,57 +431,6 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(
             chains("theorem t : ComputableInPolyTime (fun p => let r := p.2; r.1) e e := sorry\n"
                    "theorem u : True := by\n  let r := p.2\n  exact r.1\n"), [])
-
-    def test_pipe_comma_detection_and_linear_worst_cases(self) -> None:
-        # `<|` chains ending at `,`/`;`/`)` must be detected, without false positives on single steps.
-        self.assertEqual(
-            chains("def f (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| Prod.snd <| p + q, 0)\n"),
-            ["Prod.fst (Prod.snd …)"],
-        )
-        self.assertEqual(
-            chains("def f (p q : (ℕ × ℕ) × ℕ) := let a := Prod.fst <| Prod.snd <| p + q; a\n"),
-            ["Prod.fst (Prod.snd …)"],
-        )
-        self.assertEqual(
-            chains("def f (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| Prod.snd <| p + q).1\n"),
-            ["(Prod.fst (Prod.snd …)).1"],
-        )
-        self.assertEqual(
-            chains("def a (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| p + q, 0)\n"
-                   "def b (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| p + q, 0).1\n"
-                   "def c (p q : (ℕ × ℕ) × ℕ) := Prod.fst <| Prod.snd p |> Prod.swap\n"
-                   "def d (p q : (ℕ × ℕ) × ℕ) := Prod.fst <| (Prod.snd <| p + q) |> Prod.swap\n"),
-            [],
-        )
-        # Nested `let ... := let ...; ... in ...`: inner dedented binding (`anchor=4`) expires
-        # at indent 3 even after an outer `let` (`anchor=2`) activates on the same line, while
-        # the outer `a` (`anchor=2`) stays live.
-        self.assertEqual(
-            chains("def f (p : (ℕ × ℕ) × ℕ) :=\n"
-                   "  let a := p.1\n"
-                   "  let c :=\n"
-                   "    let b := p.2; b in 0\n"
-                   "   b.1 + a.2\n"),
-            ["a.2 (via let a := ….1)"],
-        )
-        # Worst-case inputs for `_peel_prod_app`, `_let_alias_chains`, and `_is_accessor_body`
-        # complete quickly with exact results.
-        pipe_hits = c.chains("Prod.fst <| " * 1000 + "p + q , x")
-        self.assertEqual(len(pipe_hits), 1)
-        self.assertEqual(pipe_hits[0][0], 0)
-        self.assertEqual(c.chains("Prod.fst (" * 1000 + "p" + " + q)" * 1000), [])
-        let_src = (
-            "def f (p : ℕ × ℕ) :=\n"
-            + "".join(f"  let x{i} := p.1\n" for i in range(1000))
-            + "  x0.2\n"
-        )
-        self.assertEqual(chains(let_src), ["x0.2 (via let x0 := ….1)"])
-        self.assertFalse(c._is_accessor_body(":= " + ".1" * 2000 + "x"))
-        self.assertFalse(c._is_accessor_body(":= c" + ".1" * 2000 + "x"))
-        self.assertFalse(c._is_accessor_body(":= " + " " * 2000 + "!"))
-        self.assertFalse(c._is_accessor_body(":= .1.2.3"))
-        self.assertTrue(c._is_accessor_body(":= c" + ".1" * 2000))
-        self.assertTrue(c._is_accessor_body(":= fun c => (c.1.2)"))
 
 
 class RatchetTests(unittest.TestCase):

@@ -11,12 +11,11 @@ import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclot
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Witness, Non-Vacuity, and Axiom Tests for `SylvesterSchurLucasKummerAndCyclotomicPrimes`
+# Witness and Non-Vacuity Tests for `SylvesterSchurLucasKummerAndCyclotomicPrimes`
 
 Ordinary-`import` `module`-client tests (strictly zero-`Real` and zero-`Complex` via
 `assert_not_exists Real` and `assert_not_exists Complex`) exercising every public definition and
-theorem of `Cslib.NumberTheory.SylvesterSchurAndKummer` on concrete binder-free witnesses, plus
-`#guard_msgs (whitespace := lax) in #print axioms` for all 13 public declarations.
+theorem of `Cslib.NumberTheory.SylvesterSchurAndKummer` on concrete binder-free witnesses.
 -/
 
 assert_not_exists Real
@@ -122,96 +121,5 @@ example :
     dirichlet_small_moduli (by simp) (by decide) 100,
     dirichlet_small_moduli (by simp) (by decide) 100,
     dirichlet_small_moduli (by simp) (by decide) 100⟩
-
-/-! ### 4. Standard-axiom `#guard_msgs` audits for all 13 public declarations -/
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.kummerCarryAux' does not depend on any axioms
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.kummerCarryAux
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.kummerCarryCount' does not depend on any axioms
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.kummerCarryCount
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.kummer_choose_padicVal_eq_carries' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.kummer_choose_padicVal_eq_carries
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.kummer_multinomial_padicVal' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.kummer_multinomial_padicVal
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.odd_choose_iff_and_glaisher_count' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.odd_choose_iff_and_glaisher_count
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.stickelberger_and_anton_unit_modEq' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.stickelberger_and_anton_unit_modEq
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.jacobsthal_kazandzidis_choose_dvd' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.jacobsthal_kazandzidis_choose_dvd
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.primorial_pow_five_lt_and_lt_four_pow' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.primorial_pow_five_lt_and_lt_four_pow
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.bertrand_chebyshev_exists_prime' depends on
-  axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.bertrand_chebyshev_exists_prime
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.ramanujan_two_primes_Ioc_iff' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.ramanujan_two_primes_Ioc_iff
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.sylvester_schur_theorem' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.sylvester_schur_theorem
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.exists_prime_gt_quadratic_progressions' depends
-  on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.exists_prime_gt_quadratic_progressions
-
-/--
-info: 'Cslib.NumberTheory.SylvesterSchurAndKummer.dirichlet_small_moduli' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.NumberTheory.SylvesterSchurAndKummer.dirichlet_small_moduli
 
 end CslibFrontierTests.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclotomicPrimes

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.ThetaGap
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # Small-formula base cases for `Γ = 25 / 16` weighted-twig shrinkage
@@ -53,10 +54,8 @@ private theorem sum_map_add_length_mul_eq {α : Type} {V S : List α}
   classical
   induction S generalizing V with
   | nil =>
-    have hmap : V.map f = List.replicate V.length c := by
-      rw [← List.map_const' (b := c)]
-      exact List.map_congr_left fun x hx => hconst x hx (by simp)
-    simp [hmap, List.sum_replicate]
+    rw [List.sum_map_eq_length_mul fun x hx => hconst x hx (by simp)]
+    simp
   | cons a S ih =>
     obtain ⟨haS, hS'⟩ := List.nodup_cons.mp hS
     have haV : a ∈ V := hsub (List.mem_cons_self ..)

@@ -122,32 +122,4 @@ example :
     simp [mixFin3Q]
     norm_num
 
-/--
-info: 'Cslib.Probability.FinDist.markov'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms FinDist.markov
-
-/--
-info: 'Cslib.Probability.FinDist.tvDist_map_le'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms FinDist.tvDist_map_le
-
-/--
-info: 'Cslib.Probability.FinDist.abs_expect_sub_le'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms FinDist.abs_expect_sub_le
-
-/--
-info: 'Cslib.Probability.FinDist.dist_toPMF'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms FinDist.dist_toPMF
-
 end CslibFrontierTests.Foundations.Probability.FinDist

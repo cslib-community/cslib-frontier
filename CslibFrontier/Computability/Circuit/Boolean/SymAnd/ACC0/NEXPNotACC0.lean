@@ -65,8 +65,12 @@ theorem not_forall_NTIME_two_pow_mem_ACC0 :
     ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ n) → L ∈ ACC0 := by
   intro hall'
   have hall := NEXP_subset_ACC0_of_NTIME_two_pow_subset_ACC0 hall'
-  obtain ⟨r, H, R, hr, -, hhard⟩ := exists_hard_formula_deMorgan fun L hL =>
+  obtain ⟨d, m, hm, huniform⟩ := exists_uniform_depth_ACC0_of_P_subset_ACC0 fun L hL =>
     hall L (EXP_subset_NEXP (P_subset_EXP hL))
+  obtain ⟨sE, hsE, hU⟩ := huniform circuitEvalLanguage
+    (ACC0_subset_PPoly (hall _ (EXP_subset_NEXP (P_subset_EXP circuitEvalLanguage_mem_P))))
+  obtain ⟨r, H, R, hr, -, hhard⟩ :=
+    exists_hard_formula_deMorgan (by omega) (.of_polynomiallyBounded hsE) hU
   obtain ⟨c, hc⟩ := EasyWitness.succinctWitness_of_NEXP_subset_PPoly
     (fun L hL => ACC0_subset_PPoly (hall L hL)) R
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.1 (Nat.eventually_mul_pow_le_two_pow_nthRoot hr c c)

@@ -14,6 +14,7 @@ import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # The leaves of the fast contraction algorithm
@@ -554,13 +555,11 @@ theorem rowPorts_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List �
   · obtain ⟨-, h2, -, -, h5, h6⟩ := hs v hv d hd
     simp only [VertexDesc.rowPorts, sidePorts, List.length_map, beq_true]
     rw [List.length_filter_range_getD d.ports (false, 0) (·.1)]
-    have hsub : ((d.ports.filter (·.1)).map (·.2)).toFinset ⊆ Finset.range (2 ^ d.ctx.a) := by
-      intro y hy
-      simp only [List.mem_toFinset, List.mem_map, List.mem_filter] at hy
-      obtain ⟨z, ⟨hz, -⟩, rfl⟩ := hy
-      exact Finset.mem_range.mpr (h5 z hz)
-    have hcard := Finset.card_le_card hsub
-    rw [List.toFinset_card_of_nodup h6, Finset.card_range, List.length_map] at hcard
+    have hcard : ((d.ports.filter (·.1)).map (·.2)).length ≤ (Finset.range (2 ^ d.ctx.a)).card :=
+      h6.length_le_card_of_subset fun y hy => by
+        obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
+        exact Finset.mem_range.mpr (h5 z (List.mem_filter.mp hz).1)
+    rw [Finset.card_range, List.length_map] at hcard
     exact hcard.trans (Nat.pow_le_pow_right (by norm_num) h2)
 
 /-- **The cost of a leaf with the packet shape.** For a native certificate `ce` of the entry
