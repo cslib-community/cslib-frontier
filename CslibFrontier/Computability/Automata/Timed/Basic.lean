@@ -137,8 +137,8 @@ namespace ClockOp
 end ClockOp
 
 /-- Positive diagonal-free clock constraints built as conjunctions of atomic comparisons `c ⋈ k`
-with `k : ℕ` (a positive natural-number fragment of [AlurDill1994], Section 3.1, and [Alur1999],
-Section 2, without negation or rational constants). -/
+with `k : ℕ` (Sections 3.2–3.3 of [AlurDill1994] and Section 2 of [Alur1999], without negation or
+rational constants). -/
 inductive ClockConstraint (Clock : Type*) where
   /-- The trivially true constraint. -/
   | tt
@@ -327,7 +327,7 @@ theorem toLTS_delay_trans [DecidableEq Clock] {A : TimedAutomaton Loc Act Clock}
 
 /-- Every single concrete transition preserves satisfaction of the location invariant at its
 destination. -/
-theorem toLTS_tr_inv_dst [DecidableEq Clock] {A : TimedAutomaton Loc Act Clock}
+private theorem toLTS_tr_inv_dst [DecidableEq Clock] {A : TimedAutomaton Loc Act Clock}
     {c c' : Config Loc Clock} {μ : StepLabel Act}
     (htr : A.toLTS.Tr c μ c') : (A.inv c'.loc).sat c'.val := by
   cases μ with
@@ -346,15 +346,7 @@ theorem reachableConfig_inv [DecidableEq Clock] {A : TimedAutomaton Loc Act Cloc
   exact LTS.mtrInv_of_trInv (p := fun s => (A.inv s.loc).sat s.val)
     (fun _ _ _ htr _ => toLTS_tr_inv_dst htr) _ _ _ hm hinv₀
 
-/-- Every initial location whose invariant holds at the zero valuation is reachable. -/
-theorem reachableLoc_init [DecidableEq Clock] {A : TimedAutomaton Loc Act Clock} {ℓ₀ : Loc}
-    (hinit : ℓ₀ ∈ A.init) (hinv : (A.inv ℓ₀).sat Valuation.zero) :
-    A.ReachableLoc ℓ₀ :=
-  ⟨Valuation.zero, ℓ₀, hinit, hinv, [], LTS.MTr.refl⟩
-
-/-- A concrete multistep run exists if and only if a time-abstract multistep run exists between
-the same configurations. -/
-theorem exists_toLTS_mTr_iff_abstract [DecidableEq Clock]
+private theorem exists_toLTS_mTr_iff_abstract [DecidableEq Clock]
     (A : TimedAutomaton Loc Act Clock) (c₁ c₂ : Config Loc Clock) :
     (∃ w, A.toLTS.MTr c₁ w c₂) ↔ (∃ w, A.toAbstractLTS.MTr c₁ w c₂) := by
   constructor

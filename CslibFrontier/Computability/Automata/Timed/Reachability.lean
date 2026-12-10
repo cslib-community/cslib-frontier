@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Reachability.WorklistBFS
 public import CslibFrontier.Computability.Automata.Timed.Region
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.BigOperators
+import Cslib.Foundations.Semantics.LTS.Relation
 import Mathlib.Data.Fintype.Prod
 
 /-! # Finite region automaton and decidability of reachability
@@ -341,19 +342,10 @@ private theorem regionLTS_mTr_iff_reflTransGen [Fintype Clock] [DecidableEq Loc]
     (rc₁ rc₂ : RegionConfig Loc M) :
     (∃ w, (A.regionLTS M).MTr rc₁ w rc₂) ↔
       Relation.ReflTransGen (fun a b => b ∈ A.regionNext M a) rc₁ rc₂ := by
-  constructor
-  · rintro ⟨w, hm⟩
-    induction hm with
-    | refl => exact Relation.ReflTransGen.refl
-    | stepL htr _ ih =>
-      exact Relation.ReflTransGen.head ((A.mem_regionNext_iff M _ _).mpr ⟨_, htr⟩) ih
-  · intro hpath
-    induction hpath with
-    | refl => exact ⟨[], LTS.MTr.refl⟩
-    | tail _ hstep ih =>
-      obtain ⟨w, hm⟩ := ih
-      obtain ⟨μ, htr⟩ := (A.mem_regionNext_iff M _ _).mp hstep
-      exact ⟨w ++ [μ], LTS.MTr.stepR _ hm htr⟩
+  have hrel : (fun a b => b ∈ A.regionNext M a) = (A.regionLTS M).UnlabelledTr :=
+    funext fun a => funext fun b => propext (A.mem_regionNext_iff M a b)
+  rw [hrel, LTS.reflTransGen_unlabelledTr_iff]
+  rfl
 
 /-- Closed-form arithmetic upper bound on the number of states in `RegionConfig Loc M`. -/
 @[expose] def regionConfigBound (Loc : Type*) {Clock : Type*}

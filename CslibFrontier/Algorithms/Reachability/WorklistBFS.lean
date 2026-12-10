@@ -19,11 +19,12 @@ import Mathlib.Data.List.Nodup
 Computable multi-source layer-by-layer breadth-first search over finite graphs represented by a
 successor list `step : V → List V`.
 
-Unlike `Cslib.Reachability.search` (`CslibFrontier/Algorithms/Reachability/BreadthFirst.lean`),
-which always runs a fixed number of `expand` rounds from a single start vertex (needed there to keep
-polytime iteration schedules oblivious), `worklistBFS` tracks the current frontier explicitly and
-exits as soon as `frontier` becomes empty. This keeps kernel evaluation (`by decide`) fast when
-instantiated with coarse or exponential state-space upper bounds `fuel`.
+Unlike `Cslib.Reachability.search` (`CslibFrontier/Algorithms/Reachability/BreadthFirst.lean`,
+fixed oblivious round count for polytime certificates) and `Cslib.Reachability.findWalk`
+(`CslibFrontier/Algorithms/Reachability/ShortestWalk.lean`, dense enumeration over the full vertex
+list), `worklistBFS` tracks the frontier over sparse successor lists and exits as soon as
+`frontier` becomes empty. This keeps kernel evaluation (`by decide`) fast when instantiated with
+coarse or exponential state-space upper bounds `fuel`.
 
 ## Main definitions
 

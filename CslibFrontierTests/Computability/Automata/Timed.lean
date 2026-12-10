@@ -24,8 +24,8 @@ Client checks under module encapsulation exercising `TimedAutomaton`, `RegionSta
 4. Invariant-free Alur–Dill automaton (`inv _ := .tt`) with reset and delayed transition.
 5. Non-downward-closed interval invariant (`1 ≤ x ∧ x ≤ 2`) checking both lower-bound entry
    blocking (`x = 0`) and upper-bound delay blocking (`x > 2`).
-6. `ConfigRegionEquiv` bisimulation sanity check and standalone `Cslib.Reachability.worklistBFS`
-   multi-source check.
+6. Multi-source cyclic-graph boundary witness for `Cslib.Reachability.worklistBFS` (2-cycle
+   `0 ↔ 1` plus disconnected component `2 → 3`).
 -/
 
 set_option linter.privateModule false
@@ -122,18 +122,20 @@ example : ¬ nonMonotoneInvTA.ReachableLoc 3 := by decide
 
 example : ¬ nonMonotoneInvTA.ReachableLoc 4 := by decide
 
-/-! ### 6. Time-abstract bisimulation and worklist BFS client checks -/
+/-! ### 6. Multi-source cyclic-graph boundary witness for `worklistBFS` -/
+
+private def cyclicStep : Fin 4 → List (Fin 4)
+  | 0 => [1]
+  | 1 => [0]
+  | 2 => [3]
+  | 3 => []
 
 example :
-    Cslib.LTS.IsBisimulation
-      fractionalOrderTA.toAbstractLTS
-      fractionalOrderTA.toAbstractLTS
-      (ConfigRegionEquiv fractionalOrderTA.maxConst) :=
-  fractionalOrderTA.configRegionEquiv_isBisimulation fractionalOrderTA.boundedBy_maxConst
+    1 ∈ Cslib.Reachability.worklistBFS cyclicStep 100 [0, 2] [0, 2] ∧
+      3 ∈ Cslib.Reachability.worklistBFS cyclicStep 100 [0, 2] [0, 2] := by
+  decide
 
-example :
-    2 ∈ Cslib.Reachability.worklistBFS
-      (fun n : Fin 3 => if n = 0 then [1] else if n = 1 then [2] else []) 3 [0] [0] := by
+example : 3 ∉ Cslib.Reachability.worklistBFS cyclicStep 100 [0] [0] := by
   decide
 
 end CslibFrontierTests.Computability.Automata.Timed
