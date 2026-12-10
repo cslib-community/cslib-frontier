@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.DiscreteProb
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BernoulliMatrix
+public import CslibFrontier.Foundations.Probability.FinDist
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Finset.Powerset
+import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BernoulliMatrix
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.RealLog
@@ -42,6 +42,8 @@ public section
 open scoped BigOperators
 
 namespace Cslib.Circuits.Linear.MatroidGirthLB
+
+open Cslib.Probability (FinDist)
 
 /-! ## Elementary Analytical Helpers and Binomial Entropy Tail Bound -/
 
@@ -194,9 +196,9 @@ theorem colSupport_nonempty {k c : ℕ} (hck : c ≤ k) : Nonempty (ColSupport k
 
 /-- Independent uniform columns of exact weight `c`. -/
 @[expose] noncomputable def uniformColDist (k n c : ℕ) (hck : c ≤ k) :
-    FinDist (Fin n → ColSupport k c) :=
+    FinDist ℝ (Fin n → ColSupport k c) :=
   have : Nonempty (ColSupport k c) := colSupport_nonempty hck
-  FinDist.pi (fun _ : Fin n => FinDist.uniform (ColSupport k c))
+  FinDist.pi (fun _ : Fin n => FinDist.uniform ℝ (ColSupport k c))
 
 theorem choose_div_choose_le_pow {m k c : ℕ} (hcm : c ≤ m) (hmk : m ≤ k) :
     (Nat.choose m c : ℝ) / (Nat.choose k c : ℝ) ≤ ((m : ℝ) / (k : ℝ)) ^ c := by
@@ -346,14 +348,14 @@ theorem card_vectors_of_weight {n s : ℕ} :
           Finset.subset_univ, zmod2VecEquivFinset, Equiv.coe_fn_mk, hammingWeight_eq_card_filter]
     _ = Nat.choose n s := by rw [Finset.card_powersetCard, Finset.card_fin]
 
-/-- Single-column containment probability under `FinDist.uniform (ColSupport k c)`. -/
+/-- Single-column containment probability under `FinDist.uniform ℝ (ColSupport k c)`. -/
 theorem uniform_colSupport_subset_prob {k c : ℕ} (hck : c ≤ k) (T : Finset (Fin k)) :
     let _ : Nonempty (ColSupport k c) := colSupport_nonempty hck
-    (FinDist.uniform (ColSupport k c)).prob (fun S => S.val ⊆ T) =
+    (FinDist.uniform ℝ (ColSupport k c)).prob (fun S => S.val ⊆ T) =
       (Nat.choose T.card c : ℝ) / (Nat.choose k c : ℝ) := by
   dsimp only
   have : Nonempty (ColSupport k c) := colSupport_nonempty hck
-  rw [FinDist.uniform_prob]
+  rw [FinDist.prob_uniform]
   congr 1
   · norm_cast
     have hbij :
@@ -395,9 +397,9 @@ theorem uniformColDist_subset_prob {k n c : ℕ} (hck : c ≤ k)
       exact Finset.prod_eq_zero (Finset.mem_univ j) (by simp only [g, hjS, hnot, ↓reduceIte])
   rw [FinDist.expect_congr _ hEq]
   unfold uniformColDist
-  rw [FinDist.pi_expect_prod (fun _ : Fin n => FinDist.uniform (ColSupport k c)) g]
+  rw [FinDist.expect_pi_prod (fun _ : Fin n => FinDist.uniform ℝ (ColSupport k c)) g]
   have hterm : ∀ j : Fin n,
-      (FinDist.uniform (ColSupport k c)).expect (g j) =
+      (FinDist.uniform ℝ (ColSupport k c)).expect (g j) =
         if j ∈ S then (Nat.choose T.card c : ℝ) / (Nat.choose k c : ℝ) else 1 := by
     intro j
     by_cases hj : j ∈ S

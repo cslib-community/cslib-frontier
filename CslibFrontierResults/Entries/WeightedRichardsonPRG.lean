@@ -7,10 +7,9 @@ Authors: Samuel Schlesinger
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Richardson
-import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson
 
 /-!
-# Collected results: layered Richardson iteration and algebraic Richardson–INW WPRGs
+# Collected results: layered Richardson iteration
 -/
 
 register_result "richardson-layered-branching-contraction" where
@@ -35,25 +34,3 @@ register_result "richardson-layered-branching-contraction" where
     transition matrices, plus the explicit alternating cut-tuple expansion of the (0, L) block \
     (richardsonRight_layered_zero_last_eq_sum). Pure linear-algebraic and combinatorial \
     matrix identities with no space-complexity claims."
-
-register_result "cdrst-richardson-inw-wprg-error-reduction" where
-  title := "Algebraic step: Richardson–INW PRG-to-WPRG error reduction and Nisan–Richardson WPRG"
-  topic := "pseudorandomness and derandomization"
-  sources := [
-    { paper := CohenDoronRenardSberloTaShma2021,
-      theorem := "Algebraic/non-uniform core of Theorem 2, Lemma 13, Corollary 15, \
-        and Corollary 16",
-      locator := "CCC 2021 (LIPIcs 200), Section 1.5 p. 22:4 and Section 4 pp. 22:11-22:13" }
-  ]
-  theorems := [
-    Cslib.Crypto.PRG.exists_richardsonINW_error_reduction,
-    Cslib.Crypto.PRG.exists_nisanRichardson_wprg
-  ]
-  review := .recorded
-  scope := "Algebraic / finite-function weighted pseudorandom generator (WPRG) construction \
-    against read-once branching programs with explicit seed-cardinality and ℓ¹-weight bounds, \
-    building on the WPRG paradigm of Braverman–Cohen–Garg (2020), Chattopadhyay–Liao (2020), \
-    Pyne–Vadhan (2021), and Hoza (2021, 2022). Converts any base ROBP PRG into an ε-WPRG via \
-    Richardson iteration derandomized with INW (exists_richardsonINW_error_reduction) and \
-    instantiates it with Nisan's PRG (exists_nisanRichardson_wprg). No Turing-machine or \
-    uniform logspace-computability bound is formalized."
