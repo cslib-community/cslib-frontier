@@ -792,11 +792,11 @@ private theorem eval_corruptCommitterSuffix_locked_not
   uc_norm [closeProgram_fst_runFrom_execMachine_fcom_locked, corruptCommitterSuffix,
     handle_fcomLocked_query_one S₀]
   split_ifs with hrec <;> uc_norm
-  refine (congrArg (PMF.bind _) (funext fun r₂ => ?_)).trans (PMF.bind_const _ _)
+  refine (bind_congr (g := fun _ => PMF.pure false) fun r₂ => ?_).trans (PMF.bind_const _ _)
   rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> uc_norm
   rw [handle_fcomLocked_inr]
   uc_norm
-  refine (congrArg (PMF.bind _) (funext fun x => ?_)).trans (PMF.bind_const _ _)
+  refine (bind_congr (g := fun _ => PMF.pure false) fun x => ?_).trans (PMF.bind_const _ _)
   rw [handle_fcomLocked_query_one]
   uc_norm
   rcases fcomLockedRouterPhase bStar x.2 with ⟨_ | _, _ | _, _ | _⟩ <;> cases bStar <;> rfl

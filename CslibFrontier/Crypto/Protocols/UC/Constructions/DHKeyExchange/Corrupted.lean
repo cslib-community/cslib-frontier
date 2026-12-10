@@ -646,8 +646,7 @@ private theorem dhCorrupted_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
         have hdesc : (KeGroupState.input i .key ke).2.desc = ke.desc := rfl
         uc_norm [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, dhCorruptedKernel, hdesc]
         refine Probability.PMF.bind_congr_on_support _ _ _ fun e he => ?_
-        erw [dhRealMachine_handle_key _ _ _ _ hi]
-        uc_norm
+        erw [dhRealMachine_handle_key _ _ _ _ hi, Machine.closeEval_pure]
         apply congrArg PMF.pure
         have hpeer : 1 - i ∈ C := fin2_peer_mem hC hi
         have hout :
@@ -691,14 +690,10 @@ private theorem dhCorrupted_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
           | 1, hi => cases hreq : ke.ke.req1 <;> simp [dhRealKeyStep, toRealState, toRealSlot,
               DhState.started, DuplexState.get, DuplexState.set, AuthSlot.submit,
               KeGroupState.input, KeState.input, KeState.setReq, KeGroupState.req, hi, hreq]
-  · dsimp only [dhIdealMachine]
-    erw [execMachine_handle_inr]
-    uc_norm [dhCorruptedKernel, dhSim, liftNet, StateT.run]
+  · erw [Machine.closeEval_pure, PMF.pure_bind]
+    simp only [dhCorruptedKernel, PMF.bind_map, PMF.map_comp, Function.comp_def]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
-    change Machine.closeEval (((dhRealMachine F gen κ C).handle (.inr (.inl (i, x)))).run
-      ((toRealState F κ C e sim ke).1, (toRealState F κ C e sim ke).2)) = _
-    rw [dhRealMachine_handle_inr_inl]
-    uc_norm
+    erw [dhRealMachine_handle_inr_inl, Machine.closeEval_pure]; rfl
   · cases u
     rw [dhIdealMachine_handle_net_params]
     uc_norm [dhCorruptedKernel]
