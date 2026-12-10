@@ -10,6 +10,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.PebblingSpace
 public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.Pi
@@ -80,61 +81,6 @@ open Cslib.Logic.PL Cslib.Pebbling
 
 section ExpanderExistence
 
-private theorem choose_mul_pow_le (m k : ℕ) : m.choose k * k ^ k ≤ (3 * m) ^ k := by
-  have h1 : Nat.factorial k * m.choose k = m.descFactorial k :=
-    (Nat.descFactorial_eq_factorial_mul_choose m k).symm
-  have h2 : m.descFactorial k ≤ m ^ k := Nat.descFactorial_le_pow m k
-  have h3 := Nat.pow_self_le_three_pow_mul_factorial k
-  have hmul : (m.choose k * k ^ k) * Nat.factorial k ≤ (3 * m) ^ k * Nat.factorial k := by
-    calc (m.choose k * k ^ k) * Nat.factorial k
-        = (Nat.factorial k * m.choose k) * k ^ k := by ring
-      _ = m.descFactorial k * k ^ k := by rw [h1]
-      _ ≤ m ^ k * (3 ^ k * Nat.factorial k) := Nat.mul_le_mul h2 h3
-      _ = (3 * m) ^ k * Nat.factorial k := by rw [mul_pow]; ring
-  exact Nat.le_of_mul_le_mul_right hmul (Nat.factorial_pos k)
-
-private theorem three_mul_sum_four_pow_lt : ∀ r : ℕ,
-    3 * (∑ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r - a)) < 4 ^ r
-  | 0 => by simp
-  | r + 1 => by
-    have ih := three_mul_sum_four_pow_lt r
-    have hsplit : ∑ a ∈ Finset.Ico 1 (r + 2), 4 ^ (r + 1 - a) =
-        4 * (∑ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r - a)) + 1 := by
-      have hins : Finset.Ico 1 (r + 2) = insert (r + 1) (Finset.Ico 1 (r + 1)) := by
-        ext x; simp only [Finset.mem_Ico, Finset.mem_insert]; omega
-      rw [hins, Finset.sum_insert (by simp)]
-      have hc : ∀ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r + 1 - a) = 4 * 4 ^ (r - a) := fun a ha => by
-        have := (Finset.mem_Ico.1 ha).2
-        rw [show r + 1 - a = (r - a) + 1 by omega, pow_succ']
-      rw [Finset.sum_congr rfl hc, Finset.mul_sum, show r + 1 - (r + 1) = 0 by omega, pow_zero]
-      omega
-    rw [hsplit, pow_succ']
-    omega
-
-private theorem sum_four_pow_sub_mul_lt (r M : ℕ) (hM : 0 < M)
-    (f : ℕ → ℕ) (hf : ∀ a ∈ Finset.Ico 1 (r + 1), 4 ^ a * f a ≤ M) :
-    ∑ a ∈ Finset.Ico 1 (r + 1), f a < M := by
-  have h4pos : 0 < 4 ^ r := pow_pos (by decide) r
-  have hmul : 4 ^ r * ∑ a ∈ Finset.Ico 1 (r + 1), f a ≤
-      (∑ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r - a)) * M := by
-    rw [Finset.mul_sum, Finset.sum_mul]
-    refine Finset.sum_le_sum fun a ha => ?_
-    have har : a ≤ r := by have := (Finset.mem_Ico.1 ha).2; omega
-    have hpow : 4 ^ r = 4 ^ (r - a) * 4 ^ a := by rw [← pow_add]; congr 1; omega
-    calc 4 ^ r * f a = 4 ^ (r - a) * (4 ^ a * f a) := by rw [hpow, mul_assoc]
-      _ ≤ 4 ^ (r - a) * M := Nat.mul_le_mul_left _ (hf a ha)
-  have h3 := three_mul_sum_four_pow_lt r
-  have hlt : 3 * 4 ^ r * ∑ a ∈ Finset.Ico 1 (r + 1), f a < 3 * 4 ^ r * M := by
-    calc 3 * 4 ^ r * ∑ a ∈ Finset.Ico 1 (r + 1), f a
-        = 3 * (4 ^ r * ∑ a ∈ Finset.Ico 1 (r + 1), f a) := by ring
-      _ ≤ 3 * ((∑ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r - a)) * M) :=
-          Nat.mul_le_mul_left 3 hmul
-      _ = (3 * ∑ a ∈ Finset.Ico 1 (r + 1), 4 ^ (r - a)) * M := by ring
-      _ < 4 ^ r * M := Nat.mul_lt_mul_of_pos_right h3 hM
-      _ ≤ 3 * 4 ^ r * M := by
-          have := Nat.mul_le_mul_right (4 ^ r * M) (by decide : 1 ≤ 3); linarith
-  exact Nat.lt_of_mul_lt_mul_left hlt
-
 private noncomputable def badExpanderPair (m : ℕ) (S T : Finset (Fin m)) :
     Finset (Fin m → Fin 20 → Fin m) :=
   open Classical in
@@ -204,8 +150,8 @@ private theorem card_badExpanderA_le (m a : ℕ) :
 
 private theorem four_pow_mul_card_badExpanderA_le {m a : ℕ} (ha1 : 1 ≤ a) (ha100 : 100 * a ≤ m) :
     4 ^ a * (badExpanderA m a).card ≤ m ^ (20 * m) := by
-  have hc1 := choose_mul_pow_le m a
-  have hc2 := choose_mul_pow_le m (6 * a)
+  have hc1 := Nat.choose_mul_pow_le_three_mul_pow m a
+  have hc2 := Nat.choose_mul_pow_le_three_mul_pow m (6 * a)
   have h6a_pos : 0 < (6 * a) ^ (7 * a) := pow_pos (by omega) (7 * a)
   have hconst : 6 * 4 * 3 ^ 7 * 6 ^ 13 ≤ 100 ^ 13 := by decide
   have h13 : 6 * 4 * 3 ^ 7 * (6 * a) ^ 13 ≤ m ^ 13 := by
@@ -284,7 +230,7 @@ theorem exists_bipartite_vertex_expander (m : ℕ) :
         rw [← pow_mul]
       rw [hcard_univ]
       refine Finset.card_biUnion_le.trans_lt
-        (sum_four_pow_sub_mul_lt (m / 100) _ hM_pos _ fun a ha => ?_)
+        (Nat.sum_Ico_lt_of_four_pow_mul_le (m / 100) _ hM_pos _ fun a ha => ?_)
       have ha1 : 1 ≤ a := (Finset.mem_Ico.1 ha).1
       have har : a ≤ m / 100 := by
         have := (Finset.mem_Ico.1 ha).2
