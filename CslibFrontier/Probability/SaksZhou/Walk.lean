@@ -17,7 +17,6 @@ import Mathlib.Algebra.Order.Floor.BigOperators
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
 /-!

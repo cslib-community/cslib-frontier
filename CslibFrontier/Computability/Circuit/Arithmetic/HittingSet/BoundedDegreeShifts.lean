@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Concentrating
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConcentratingMonomial
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConcentratingReduction
-public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Defs
+public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 import CslibFrontier.Tactic.NatDegree

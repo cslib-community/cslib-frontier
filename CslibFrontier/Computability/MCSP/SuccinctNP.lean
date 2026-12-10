@@ -345,14 +345,20 @@ theorem exists_verifier_append {x : Instance} (hx : x ∈ SuccinctMCSP) :
   exact ⟨y, heq.symm, by simp [hagree (y, p.2) hy]⟩
 
 /-- `SuccinctMCSP.verifier` verifies `SuccinctMCSP` under `enc` (unary threshold). -/
-theorem isVerifier : IsVerifier enc MCSP.certPolynomial verifier SuccinctMCSP := by
-  refine IsVerifier.of_padding (fun x w _ hw => mem_of_verifier_eq_true hw) fun x hx => ?_
+theorem isVerifier : ∀ a, a ∈ SuccinctMCSP ↔
+    ∃ w : List Bool, w.length = MCSP.certPolynomial.eval (enc a).length ∧ verifier (a, w) = true :=
+    by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_of_verifier_eq_true hw)
+    fun x hx => ?_
   obtain ⟨u, hu, hV⟩ := exists_verifier_append hx
   exact ⟨u, hu ▸ certLength_le_enc_of_encT encUnary x, fun k => hV _⟩
 
 /-- `SuccinctMCSP.verifier` verifies `SuccinctMCSP` under `encBinary` (binary threshold). -/
-theorem isVerifier_encBinary : IsVerifier encBinary MCSP.certPolynomial verifier SuccinctMCSP := by
-  refine IsVerifier.of_padding (fun x w _ hw => mem_of_verifier_eq_true hw) fun x hx => ?_
+theorem isVerifier_encBinary : ∀ a, a ∈ SuccinctMCSP ↔
+    ∃ w : List Bool, w.length = MCSP.certPolynomial.eval (encBinary a).length ∧
+    verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_of_verifier_eq_true hw)
+    fun x hx => ?_
   obtain ⟨u, hu, hV⟩ := exists_verifier_append hx
   exact ⟨u, hu ▸ certLength_le_enc_of_encT encNat x, fun k => hV _⟩
 
@@ -400,11 +406,12 @@ theorem computableInPolyTime_verifier :
 /-- **`SuccinctMCSP` is in `NP`** under `SuccinctMCSP.enc` (unary arity, framed sample list, and
 unary threshold) [OliveiraPichSanthanam2019, Section 4.1, proof of Theorem 1.4]. -/
 theorem mem_NP : SuccinctMCSP ∈ NP enc :=
-  ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Complexity.mem_NP.2 ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-- **`SuccinctMCSP` is in `NP`** under `SuccinctMCSP.encBinary` (unary arity, framed sample list,
 and binary threshold). -/
 theorem mem_NP_encBinary : SuccinctMCSP ∈ NP encBinary :=
-  ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier_encBinary, isVerifier_encBinary⟩
+  Complexity.mem_NP.2
+    ⟨MCSP.certPolynomial, verifier, computableInPolyTime_verifier_encBinary, isVerifier_encBinary⟩
 
 end Cslib.SuccinctMCSP

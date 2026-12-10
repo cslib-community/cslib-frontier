@@ -182,6 +182,7 @@ import CslibFrontierResults.Entries.AndrewsConjecture
 import CslibFrontierResults.Entries.FractionalBlockSensitivity
 import CslibFrontierResults.Entries.QAC0Depth2Parity
 import CslibFrontierResults.Entries.InductiveInference
+import CslibFrontierResults.Entries.BPR12LWR
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
 import CslibFrontierResults.Entries.ObliviousSymmetricAlternation
 import CslibFrontierResults.Entries.KWRoundHierarchy
@@ -426,6 +427,7 @@ import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring
 import CslibFrontierResults.Entries.MillerRabin
 import CslibFrontierResults.Entries.VinodchandranPP
+import CslibFrontierResults.Entries.PaulTarjanCeloni
 import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.CircuitBounds
 import CslibFrontierResults.Entries.SetFamily

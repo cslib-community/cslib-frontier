@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.QueryInsert
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Dictionary-Level Lookup and Split Insertion Specifications (`DictStateInv`)
@@ -40,13 +39,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
-attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
-attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] searchBucketProg queryBodyProg writeValProg
+  pushBackSlotProg prependIfIndexedProg
 
 /-- Dictionary-level specification of `compQueryWithHashGenProg`: establishes
 `CompQueryWithHashPre`, leaves `s` unchanged, returns `s_abs u`, and bounds `memoryCost` by
@@ -91,23 +85,22 @@ theorem compQueryWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items : 
   have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := rfl
   have hmf : h_q >>> bucketBits N = m := rfl
   rw [hbf, hmf] at hcost_qh
+  have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
   have hfix_eq : (Memory.spec 0).clientResult s_fix
       (queryWithHashProg U V (ghostW w) N ⟨0, u.val, h_q⟩) =
       (Memory.spec 0).clientResult s_fix
-        (queryBodyProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (((0, b), q), m)) := by
+        (queryBodyProg U V (ghostW w) N (hashSpace U (ghostW w) N) (((0, b), q), m)) := by
     simp only [queryWithHashProg, queryWithHashGenProg, succinct_param_simps,
       queryBodyGenProg_mk, pure_bind]
     rw [and_mask_xor_eq_feistelBucket (bucketBits N) u.val h_q,
       Nat.shiftRight_eq_div_pow u.val (bucketBits N)]
     rfl
-  refine ⟨hpre, ?_, ?_, ?_⟩
-  · exact hst_qh.trans hst_qb
-  · exact hres_qh.trans (hres_qb.trans (hfix_eq.symm.trans hfix_spec.2.2.1))
-  · rw [hcost_qh]
-    have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
-    rw [hcpl.gm_eq, heh] at hcost_qb
-    dsimp only [b, q, m] at hcost_qb hlen_pr hovf_pr ⊢
-    rw [probeExcess]; omega
+  refine ⟨hpre, hst_qh.trans hst_qb,
+    hres_qh.trans (hres_qb.trans (hfix_eq.symm.trans hfix_spec.2.2.1)), ?_⟩
+  rw [hcost_qh]
+  rw [hcpl.gm_eq, heh] at hcost_qb
+  dsimp only [b, q, m] at hcost_qb hlen_pr hovf_pr ⊢
+  rw [probeExcess]; omega
 
 /-- Dictionary-level specification of Phase 1 (`compInsertSearchWithHashGenProg`) of split
 compacted insertion. -/
@@ -137,6 +130,7 @@ theorem compInsertSearchWithHashGenProg_dict_spec {metaBase itemBase U V w N m_i
     memoryCost prog s ≤
       32 + 12 * probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2 (Dictionary.dom s_abs) u := by
   intro q h_q b m d prog res_sb
+  have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
   obtain ⟨hb_eq, hq_eq, hm_eq, hb_lt, hm_lt, hslot, hpre⟩ :=
     compDispatch_spec henv hfit_off hinv hcpl hm_items u
@@ -157,29 +151,33 @@ theorem compInsertSearchWithHashGenProg_dict_spec {metaBase itemBase U V w N m_i
   have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := rfl
   have hmf : h_q >>> bucketBits N = m := rfl
   rw [hbf, hmf] at hres_ish hcost_ish
+  have hres_sb_eq : res_sb = (Memory.spec 0).clientResult s_fix
+      (searchBucketProg U V (ghostW w) N (hashSpace U (ghostW w) N) (((0, b), q), m)) := by
+    dsimp only [res_sb]
+    rw [heh]
   obtain ⟨hlen_pr, hovf_pr, _⟩ := chain_and_overflow_le_probeExcess θ hb_inv u
   have hhit : (sbFound res_sb = 1 ↔ (s_abs u).isSome) ∧
       (sbFound res_sb = 1 →
         ∃ j < bCount N (compGmAt metaBase U w N s.mem) b,
           res_sb.2 = slotOf N (compGmAt metaBase U w N s.mem) b j) := by
+    rw [hres_sb_eq]
     by_cases hex : ∃ j < bCount N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b,
         quotAt 0 U (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem
           (slotOf N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b j) = q
     · rw [ite_eq_left hex] at hres_branch
       rw [← hbm, hcpl.gm_eq]
       exact ⟨⟨fun _ => (hb_inv.hmap_dom b hb_lt q).mpr hex, fun _ => hres_branch.1⟩,
-        fun _ => ⟨res_sb.1.2, hres_branch.2.1, hres_branch.2.2.2⟩⟩
+        fun _ => ⟨_, hres_branch.2.1, hres_branch.2.2.2⟩⟩
     · rw [ite_eq_right hex] at hres_branch
-      change sbFound res_sb = 0 at hres_branch
-      exact ⟨⟨by omega, fun hs => (hex ((hb_inv.hmap_dom b hb_lt q).mp (hbm ▸ hs))).elim⟩,
-        by omega⟩
-  refine ⟨hpre, hst_ish.trans hst_sb, ?_, hhit.1, hhit.2, ?_⟩
-  · exact hres_ish.trans (by rw [hres_sb])
-  · rw [hcost_ish]
-    have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
-    rw [hcpl.gm_eq, heh] at hcost_sb
-    dsimp only [b, q, m] at hcost_sb hlen_pr hovf_pr ⊢
-    rw [probeExcess]; omega
+      exact ⟨⟨fun h1 => absurd (hres_branch.symm.trans h1) (by decide),
+          fun hs => (hex ((hb_inv.hmap_dom b hb_lt q).mp (hbm ▸ hs))).elim⟩,
+        fun h1 => absurd (hres_branch.symm.trans h1) (by decide)⟩
+  refine ⟨hpre, hst_ish.trans hst_sb, hres_ish.trans (by rw [hres_sb]),
+    hhit.1, hhit.2, ?_⟩
+  rw [hcost_ish]
+  rw [hcpl.gm_eq, heh] at hcost_sb
+  dsimp only [b, q, m] at hcost_sb hlen_pr hovf_pr ⊢
+  rw [probeExcess]; omega
 
 private theorem insertWithHashProg_clientState_hit (U V w₀ n_max u v h_q : ℕ)
     (s_fix : Memory.State)
@@ -235,6 +233,8 @@ private theorem insertWithHashProg_clientState_miss (U V w₀ n_max u v h_q : �
     clientResult_readBucketCountProg (0, b) s_fix hb,
     StateTransitionSpec.clientState_bind]
 
+attribute [local irreducible] insertWithHashProg
+
 /-- Dictionary-level specification of Phase 2a (hit path: `found = 1`) of split compacted
 insertion (`compWritePhysValGenProg`). -/
 theorem compInsertHit_dict_spec {metaBase itemBase U V w N m_items : ℕ}
@@ -265,6 +265,7 @@ theorem compInsertHit_dict_spec {metaBase itemBase U V w N m_items : ℕ}
       DictStateInv U V (ghostW w) N 0 θ (Function.update s_abs u (some v)) s_fix' ∧
       FixedCoupled metaBase itemBase U V w N s_fix' s' := by
   intro q b m res_sb d_wv s'
+  have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
   set h_q := hValOfSeed U N θ q
   obtain ⟨_, _, _, hf_iff, hf_slot, _⟩ :=
     compInsertSearchWithHashGenProg_dict_spec henv hfit_off hinv hcpl hm_items u
@@ -281,24 +282,27 @@ theorem compInsertHit_dict_spec {metaBase itemBase U V w N m_items : ℕ}
   set s_fix' := (Memory.spec 0).clientState s_fix
     (insertWithHashProg U V (ghostW w) N ⟨0, u.val, v, h_q⟩)
   have hs_fix'_eq : s_fix' = (Memory.spec 0).clientState s_fix
-      (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, res_sb.2), v)) :=
-    insertWithHashProg_clientState_hit U V (ghostW w) N u.val v h_q s_fix b q m
+      (writeValProg U V (ghostW w) N (hashSpace U (ghostW w) N) ((0, res_sb.2), v)) := by
+    refine insertWithHashProg_clientState_hit U V (ghostW w) N u.val v h_q s_fix b q m
       (and_mask_xor_eq_feistelBucket (bucketBits N) u.val h_q)
-      (Nat.shiftRight_eq_div_pow u.val (bucketBits N)) rfl res_sb rfl
+      (Nat.shiftRight_eq_div_pow u.val (bucketBits N)) rfl res_sb ?_
       (searchBucketProg_bucket_spec hb_inv hg_env hb_lt (q_target := q) (m := m) rfl hm_lt).1 hfound
+    dsimp only [res_sb]
+    rw [heh]
   obtain ⟨hfr_wv, hcpl_wv⟩ :=
     compWritePhysValGenProg_effect henv hcpl hslot hm_items hb_lt hj_bc hv_lt
   have hphys_lt : slotOf N (compGmAt metaBase U w N s.mem) b j_hit < N :=
     (slotOf_lt_and_injective hslot).1 b hb_lt j_hit hj_bc
   have eff_wv_fix := writeValProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
-    (h_space := epochHashSpace U (ghostW w) N) hwf.1 hphys_lt hv_lt s_fix
+    (h_space := hashSpace U (ghostW w) N) hwf.1 hphys_lt hv_lt s_fix
   dsimp only [s', d_wv]
   rw [hphys_eq]
+  rw [hphys_eq] at hs_fix'_eq
   exact ⟨⟨U, V, N, m_items, s_fix, b, j_hit, rfl, henv, hcpl, hslot, hm_items,
       hb_lt, hj_bc, rfl⟩,
     hfr_wv, hcpl_wv.gm_eq.trans (eff_wv_fix.2.2.2.2.2.trans hcpl.gm_eq.symm),
     memoryCost_compWritePhysValGenProg_le _ s, s_fix', hins_fix.2.2.2.1,
-    (hphys_eq ▸ hs_fix'_eq).symm ▸ hcpl_wv⟩
+    hs_fix'_eq.symm ▸ hcpl_wv⟩
 
 /-- Dictionary-level specification of Phase 2b (miss path: `found ≠ 1`, executed after
 `growZeroCode` extends `s` to `s_grown` with `s_grown.mem = s.mem` and `n + 1 ≤ m_cap`) of split
@@ -331,6 +335,8 @@ theorem compInsertMiss_dict_spec {metaBase itemBase U V w N m_cap : ℕ}
       DictStateInv U V (ghostW w) N 0 θ (Function.update s_abs u (some v)) s_fix' ∧
       FixedCoupled metaBase itemBase U V w N s_fix' s' := by
   intro q b m d_app s'
+  have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
+  rw [heh] at hmiss
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
   have hb_lt : b < numBuckets N := feistelBucket_lt (bucketBits N) (hValOfSeed U N θ) u.val
   have hm_lt : m < numMicroPerBucket N := mOfSeed_lt U N θ q
@@ -352,7 +358,7 @@ theorem compInsertMiss_dict_spec {metaBase itemBase U V w N m_cap : ℕ}
   have hold_grown : lmHead N (compLmAt metaBase U w N s_grown.mem) b m ≤ effBucketCap N :=
     hmem_grown ▸ hcpl.lm_eq ▸ (hb_inv.hchains.1 b hb_lt m hm_lt).head_le_cap
   have htot_fix :
-      totalSlots N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) < N :=
+      totalSlots N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) < N :=
     hcpl.gm_eq ▸ htot_lt
   have hins_fix := insertWithHashProg_dict_spec (w := ghostW w) hwf hg_env θ hinv u v
     ⟨Or.inl (hinv.htot ▸ htot_fix), hv⟩
@@ -364,8 +370,8 @@ theorem compInsertMiss_dict_spec {metaBase itemBase U V w N m_cap : ℕ}
     hmem_grown ▸ hcpl.gm_eq ▸ rfl
   have hs_fix'_eq : s_fix' = (Memory.spec 0).clientState
       ((Memory.spec 0).clientState s_fix
-        (pushBackSlotProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (((0, b), q), v)))
-      (prependIfIndexedProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
+        (pushBackSlotProg U V (ghostW w) N (hashSpace U (ghostW w) N) (((0, b), q), v)))
+      (prependIfIndexedProg U V (ghostW w) N (hashSpace U (ghostW w) N)
         (((0, b), m), bCount N (compGmAt metaBase U w N s_grown.mem) b)) := by
     rw [hbc_eq]
     exact insertWithHashProg_clientState_miss U V (ghostW w) N u.val v h_q s_fix b q m

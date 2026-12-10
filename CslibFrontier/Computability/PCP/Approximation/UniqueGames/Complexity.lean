@@ -39,10 +39,11 @@ directly on `(Propagation.run (List.finRange L) g).table`, show it agrees pointw
 `(Propagation.solve (List.finRange L) g).isSome`, and combine it with
 `Propagation.solvedBy_gapUniqueGames_one` and `Propagation.solve_isSome_iff`.
 
-For `L = 0`, `Fin 0` is empty, so no labelling `ℕ → Fin 0` exists: every unique game vacuously
-has `unsatVal = 0` and is a yes-instance of `GapUniqueGames (Fin 0) 1 s` (with no no-instances),
-while `{g : Graph (Fin 0 → Fin 0) | IsUniqueGame g ∧ (g.toGraph permutationEval).Satisfiable}`
-is empty. Both belong to `PromiseP` / `P`.
+For `L = 0`, `Fin 0` is empty, so no labelling `ℕ → Fin 0` exists: every graph has `unsatVal = 1`
+(satisfaction value `0`) and is unsatisfiable (`not_satisfiable_fin_zero`), so
+`(GapUniqueGames (Fin 0) 1 s).yes = ∅` and
+`{g : Graph (Fin 0 → Fin 0) | IsUniqueGame g ∧ (g.toGraph permutationEval).Satisfiable} = ∅`.
+Both belong to `PromiseP` / `P`, decided by the constant-`false` algorithm.
 
 ## Main results
 
@@ -601,30 +602,35 @@ theorem not_satisfiable_fin_zero (g : Graph (Fin 0 → Fin 0)) :
   rintro ⟨σ, _⟩
   exact Fin.elim0 (σ 0)
 
-/-- Over `Fin 0`, the empty infimum gives `unsatVal = 0`, so every unique game is a yes-instance
-of `GapUniqueGames (Fin 0) 1 s`. -/
+/-- Over `Fin 0`, no labelling `ℕ → Fin 0` exists, so every graph has `unsatVal = 1`
+(satisfaction value `0`) and `GapUniqueGames (Fin 0) 1 s` has no yes-instances. -/
 theorem gapUniqueGames_zero_yes (s : ℝ) :
-    (GapUniqueGames (Fin 0) 1 s).yes = {g : Graph (Fin 0 → Fin 0) | IsUniqueGame g} := by
+    (GapUniqueGames (Fin 0) 1 s).yes = ∅ := by
   ext g
-  simp [GapUniqueGames, PromiseProblem.restrict, ConstraintGraph.unsatVal]
+  simp only [GapUniqueGames, PromiseProblem.yes_restrict, PromiseProblem.mem_yes_gapMax,
+    ConstraintGraph.unsatVal_eq_one_of_isEmpty, sub_self, Set.mem_inter_iff,
+    Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_and]
+  intro h
+  linarith
 
-/-- Over `Fin 0`, `GapUniqueGames (Fin 0) 1 s` has no no-instances: every unique game has value
-`1`, which cannot simultaneously satisfy `1 ≤ s` and `s < 1`. -/
+/-- Over `Fin 0`, every graph has satisfaction value `0` and every edge table `Fin 0 → Fin 0` is
+bijective, so `GapUniqueGames (Fin 0) 1 s` has every graph as a no-instance when `0 ≤ s < 1` and
+no no-instances otherwise. -/
 theorem gapUniqueGames_zero_no (s : ℝ) :
-    (GapUniqueGames (Fin 0) 1 s).no = ∅ := by
+    (GapUniqueGames (Fin 0) 1 s).no = if 0 ≤ s ∧ s < 1 then Set.univ else ∅ := by
   ext g
-  simp only [GapUniqueGames, PromiseProblem.restrict, PromiseProblem.gapMax,
-    ConstraintGraph.unsatVal, Real.iInf_of_isEmpty, sub_zero, Set.mem_inter_iff,
-    Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-  rintro ⟨⟨h1, h2⟩, _⟩
-  exact h1.not_gt h2
+  have hu : IsUniqueGame g := fun d _ => ⟨fun a => Fin.elim0 a, fun b => Fin.elim0 b⟩
+  simp only [GapUniqueGames, PromiseProblem.no_restrict, PromiseProblem.mem_no_gapMax,
+    ConstraintGraph.unsatVal_eq_one_of_isEmpty, sub_self, Set.mem_inter_iff,
+    Set.mem_ofPred_eq, hu, and_true]
+  split_ifs with h <;> simp [h]
 
-/-- `GapUniqueGames (Fin 0) 1 s ∈ PromiseP`: every unique game is a yes-instance and there are
-no no-instances, so the constant-`true` decider solves the promise problem. -/
+/-- `GapUniqueGames (Fin 0) 1 s ∈ PromiseP`: there are no yes-instances, so the constant-`false`
+decider solves the promise problem. -/
 theorem gapUniqueGames_zero_mem_PromiseP (s : ℝ) :
     GapUniqueGames (Fin 0) 1 s ∈ PromiseP (Graph.encoding (encPi (encFinEnum (Fin 0)))) := by
-  refine mem_PromiseP_iff.2 ⟨fun _ => true, .const true, fun g _ => rfl, fun g hg => ?_⟩
-  rw [gapUniqueGames_zero_no] at hg
+  refine mem_PromiseP_iff.2 ⟨fun _ => false, .const false, fun g hg => ?_, fun _ _ => rfl⟩
+  rw [gapUniqueGames_zero_yes] at hg
   exact hg.elim
 
 /-- For every alphabet size `L : ℕ` and soundness threshold `s : ℝ`, `GapUniqueGames (Fin L) 1 s`

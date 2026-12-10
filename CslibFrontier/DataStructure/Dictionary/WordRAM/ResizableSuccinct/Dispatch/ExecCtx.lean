@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -1077,10 +1078,8 @@ theorem loadBlockUpTo_exec {r m w L_peak base : ℕ}
         simp only [RData.set_regs, Function.update_self, hy₁m]
         congr 1; omega
       · have hne_d : dst i ≠ dst ⟨k + 1, hk⟩ := fun h => hik (congrArg Fin.val (hinj h))
-        simpa only [RData.set_regs, Function.update_of_ne hne_d,
-          Function.update_of_ne (hne_cur i)] using hy₁d i (by omega)
-    · simpa only [RData.set_regs, Function.update_of_ne (hrd ⟨k + 1, hk⟩).symm,
-        Function.update_of_ne hrc] using hy₁r reg hrc hrd
+        update_simp [RData.set_regs, hne_d, hne_cur i] using hy₁d i (by omega)
+    · update_simp [RData.set_regs, hrd, hrc] using hy₁r reg hrc hrd
 
 /-! ## Section 7: `CompactedSplitRep` Frame Lemmas (Scratch, `CompOpFrame`, Shrink, Header `n`) -/
 
@@ -1248,10 +1247,9 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
   obtain ⟨hex₃, hx₃b⟩ := RDemonicExec.const_bdd rFr 0 hx₂b hx₂_hL (fits_zero w)
   have hin_iw : x₃.regs ∘ srcItemWords = WordEncoding.encode (mkCompParams U V w N, n) := by
     refine (regs_pairSrc (regs_cp_eq fun i => ?_) (regs_reg1_eq rCnt ?_)).eq
-    · simp only [x₃, RData.set_regs, Function.update_of_ne (cpReg_ne_eReg (c := 1) i (by decide))]
-      exact hx₂_cp' i
-    · simp only [x₃, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rCnt ≠ rFr)]
-      exact (hpres₂ (c := 13) (by decide) (by decide)).trans hcnt
+    · update_simp [x₃, RData.set_regs, cpReg_ne_eReg (c := 1) i (by decide)] using hx₂_cp' i
+    · update_simp [x₃, RData.set_regs, (eReg_ne (by decide) : rCnt ≠ rFr)] using
+        (hpres₂ (c := 13) (by decide) (by decide)).trans hcnt
   have hsafe_iw : CompItemWordsPre w (mkCompParams U V w N, n) (memoryState rFr x₃.toData) :=
     ⟨U, V, N, hw, hNU, hU, hV, rfl, fits_wOffQ_add_three_of_itemWords hw (by fits)⟩
   have hv_iw : (Memory.spec w).ValidHistory (memoryState rFr x₃.toData)

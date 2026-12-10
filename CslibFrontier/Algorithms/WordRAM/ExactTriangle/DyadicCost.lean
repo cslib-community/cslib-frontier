@@ -7,19 +7,37 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice.CostGeometry
+public import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.TimeBound
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.TimeBound
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Exec
+import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice.CostGeometry
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Aggregate finite charges at the integer box parameters
+# Aggregate finite charges and logarithmic asymptotics at the integer box parameters
 
 Original estimates combine actual box-controller budgets with genuine selected-prime failure
-accounting and native counter/selection costs. Products retain their degree-three depth factor;
-one global failed-scan reserve is charged. The native host supplies the actual selected prime.
+accounting and native counter/selection costs. Products retain their degree-three depth factor,
+and one global failed-scan reserve is charged. For each fixed original weight exponent `κ ≥ 1` and
+each fixed real `ε > 0`, the complete degree-three logarithmic coefficient `costCoefficient κ n` is
+eventually absorbed by `n ^ ε`.
+
+## Main definitions
+
+* `costCoefficient`: degree-three logarithmic coefficient retaining the finite native box charges.
+
+## Main results
+
+* `fixedPrime_timeBound_le`: bounds the halt-inclusive fixed-prime budget at the dyadic parameters.
+* `selection_timeBound_le`: bounds the prime-selection budget on the common `n^3 / groups n` scale.
+* `components_timeBound_le`: bounds the combined parameter, selector, and fixed-prime budgets.
+* `costCoefficient_eventually_le_rpow`: every fixed positive real power eventually absorbs
+  `costCoefficient κ n`.
 -/
 
 public section
@@ -202,5 +220,74 @@ theorem components_timeBound_le {n p : ℕ} {κ : ℝ} (hf : 0 < blocks n) (hκ 
   have hparam := le_mul_of_one_le_right
     (show (0 : ℝ) ≤ (16 * Nat.log 2 n + 36 : ℕ) by positivity) (one_le_scale hn)
   cast_linarith only [hfixed, hselect, hparam]
+
+/-- Degree-three logarithmic coefficient retaining the finite native box charges. -/
+@[expose] noncomputable def costCoefficient (κ : ℝ) (n : ℕ) : ℝ :=
+  238169 + 16 * (Nat.log 2 n : ℝ) +
+    125829120 * ((21 * level n + 1 : ℕ) : ℝ) ^ 2 * ((level n + 1 : ℕ) : ℝ) +
+      (140 * falsePositiveConst + 140) * κ * Real.log n
+
+/-- Increasing the original weight exponent increases only the charged scan allowance. -/
+theorem costCoefficient_mono {n : ℕ} (hn : 1 ≤ n) {a b : ℝ} (h : a ≤ b) :
+    costCoefficient a n ≤ costCoefficient b n := by
+  have hC : 0 ≤ falsePositiveConst := (by norm_num : (0 : ℝ) ≤ 1).trans one_le_falsePositiveConst
+  have hlog : 0 ≤ Real.log (n : ℝ) := Real.log_nonneg (by exact_mod_cast hn)
+  have hm := mul_le_mul_of_nonneg_left h
+    (show 0 ≤ (140 * falsePositiveConst + 140) * Real.log (n : ℝ) by positivity)
+  unfold costCoefficient
+  nlinarith only [hm]
+
+private noncomputable def logCoefficient (κ : ℝ) : ℝ :=
+  238169 + 16 + 441 * 125829120 + (140 * falsePositiveConst + 140) * κ
+
+private theorem logCoefficient_pos {κ : ℝ} (hκ : 1 ≤ κ) : 0 < logCoefficient κ := by
+  have hC : 0 ≤ falsePositiveConst := (by norm_num : (0 : ℝ) ≤ 1).trans one_le_falsePositiveConst
+  have hk : 0 ≤ κ := by linarith
+  unfold logCoefficient
+  positivity
+
+private theorem coefficient_le_log_cube {n : ℕ} {κ : ℝ} (hn : 1 ≤ n) (hκ : 1 ≤ κ) :
+    costCoefficient κ n ≤ logCoefficient κ * ((Nat.log 2 n : ℝ) + 1) ^ 3 := by
+  let L : ℝ := (Nat.log 2 n : ℝ) + 1
+  have hL : 1 ≤ L := le_add_of_nonneg_left (Nat.cast_nonneg _)
+  have hLcube : L ≤ L ^ 3 := le_self_pow₀ hL (by decide)
+  have hunit : 1 ≤ L ^ 3 := one_le_pow₀ hL
+  have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+  have hpow : (n : ℝ) ≤ (2 : ℝ) ^ (Nat.log 2 n + 1) := by
+    exact_mod_cast (Nat.lt_pow_succ_log_self (by decide : 1 < (2 : ℕ)) n).le
+  have hl : Real.log (n : ℝ) ≤ L * Real.log 2 := by
+    simpa only [Real.log_pow, Nat.cast_add, Nat.cast_one, L] using Real.log_le_log hn0 hpow
+  have hlog : Real.log (n : ℝ) ≤ L ^ 3 :=
+    (hl.trans ((mul_le_mul_of_nonneg_left Real.log_two_lt_one.le (by positivity)).trans_eq
+      (mul_one L))).trans hLcube
+  have hleft : ((21 * level n + 1 : ℕ) : ℝ) ≤ 21 * L := by
+    cast_linarith only [level_le_log n]
+  have hright : ((level n + 1 : ℕ) : ℝ) ≤ L := by
+    cast_linarith only [level_le_log n]
+  have hdepth : ((21 * level n + 1 : ℕ) : ℝ) ^ 2 * ((level n + 1 : ℕ) : ℝ) ≤
+      441 * L ^ 3 :=
+    (mul_le_mul (pow_le_pow_left₀ (by positivity) hleft 2) hright (by positivity)
+      (by positivity)).trans_eq (by ring)
+  have hprod := mul_le_mul_of_nonneg_left hdepth (by norm_num : (0 : ℝ) ≤ 125829120)
+  have hconst := mul_le_mul_of_nonneg_left hunit (by norm_num : (0 : ℝ) ≤ 238169)
+  have hlinear : 16 * (Nat.log 2 n : ℝ) ≤ 16 * L ^ 3 := by
+    have hsmall : (Nat.log 2 n : ℝ) ≤ L := by dsimp only [L]; linarith
+    exact mul_le_mul_of_nonneg_left (hsmall.trans hLcube) (by norm_num)
+  have hC : 0 ≤ falsePositiveConst := (by norm_num : (0 : ℝ) ≤ 1).trans one_le_falsePositiveConst
+  have hk : 0 ≤ κ := by linarith
+  have hscan := mul_le_mul_of_nonneg_left hlog
+    (show (0 : ℝ) ≤ (140 * falsePositiveConst + 140) * κ by positivity)
+  dsimp only [costCoefficient, logCoefficient]
+  change _ ≤ _ * L ^ 3
+  nlinarith only [hprod, hconst, hlinear, hscan]
+
+/-- Every fixed positive power eventually absorbs the complete degree-three coefficient. -/
+theorem costCoefficient_eventually_le_rpow {κ ε : ℝ} (hκ : 1 ≤ κ) (hε : 0 < ε) :
+    ∀ᶠ n : ℕ in Filter.atTop, costCoefficient κ n ≤ (n : ℝ) ^ ε := by
+  have h := Nat.eventually_mul_log_add_pow_le_rpow (by decide : 1 < (2 : ℕ))
+    0 1 3 (K := logCoefficient κ) (logCoefficient_pos hκ) hε
+  filter_upwards [h, Filter.eventually_ge_atTop (1 : ℕ)] with n hn hpos
+  exact (coefficient_le_log_cube hpos hκ).trans
+    (by simpa only [Nat.add_zero, Nat.cast_one] using hn)
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.DyadicCost

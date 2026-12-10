@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
--- `import all`: the runner equivalence proofs unfold the private word-level runners and
--- encoders of `Runner` and `Encoding` (e.g. `realGateStep`, `simGateStep`, `Step2Acc`,
--- `encOTSubCoins`, `otMulCompose`).
-import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
-import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
+import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -25,8 +22,9 @@ Proof infrastructure for `Cslib.Crypto.Protocols.MPC.PolyTime`. It relates the w
 runners of `Cslib.Crypto.Protocols.MPC.PolyTime.Runner` to `Protocol.runEncoded` and
 `gmwOT14RandomizedSim` on Step 1 (`inputShareSteps`) and Step 2 (`progSteps`): one
 `sharedMulSpec m` round expands into pairwise `ot14Spec` calls, and the word-level accumulators
-track the typed received messages. Every declaration here is private;
-`Cslib.Crypto.Protocols.MPC.PolyTime.Certificates` reads them through `import all`.
+track the typed received messages. The stage-equivalence theorems and shared helpers consumed by
+`Cslib.Crypto.Protocols.MPC.PolyTime.Certificates` are public, while file-internal proof plumbing
+stays `private`.
 
 ## References
 
@@ -36,9 +34,6 @@ track the typed received messages. Every declaration here is private;
   p. 696; p. 697), Section 7.5.2.1 (p. 703), Section 7.5.2.2 (Construction 7.5.8, p. 704),
   Section 7.5.2.3 (Construction 7.5.10, p. 706), and Section 7.5.2.4 (Theorem 7.5.12, p. 707).
 -/
-
--- This proof-only stage is intentionally private; later stages import all.
-set_option linter.privateModule false
 
 public section
 
@@ -114,7 +109,7 @@ private def joinReceived2 {m : ℕ} :
 
 /-- Join a received transcript along `((pairsSchedule L).map (Round.embed parties) ++ rest₁)`
 with `b` into a transcript along `((pairsSchedule L).map (Round.embed parties) ++ rest₂)`. -/
-private def joinPairsOTReceived {m : ℕ} {α : Type} (parties : Fin m ↪ Fin m) (i : Fin m) :
+@[expose] def joinPairsOTReceived {m : ℕ} {α : Type} (parties : Fin m ↪ Fin m) (i : Fin m) :
     (L : List (OrderedPair m)) → {rest₁ rest₂ : Schedule m (sharedMulSpec 2)} →
       ((Schedule.compose (fun _ => twoPartyMulSchedule) rest₁).Received i → α →
         (Schedule.compose (fun _ => twoPartyMulSchedule) rest₂).Received i) →
@@ -129,7 +124,7 @@ private def joinPairsOTReceived {m : ℕ} {α : Type} (parties : Fin m ↪ Fin m
 
 /-- Join received transcripts along `otMulCompose a` and `otMulCompose b` into
 `otMulCompose (a ++ b)`. -/
-private def joinOTMulCompose {m : ℕ} :
+@[expose] def joinOTMulCompose {m : ℕ} :
     (a b : Schedule m (sharedMulSpec m)) → (i : Fin m) →
       (otMulCompose a).Received i → (otMulCompose b).Received i →
       (otMulCompose (a ++ b)).Received i
@@ -160,7 +155,7 @@ private theorem splitPairsOTReceived_joinPairsOTReceived {m : ℕ} {α : Type}
       splitPairsOTReceived, joinPairsOTReceived] at ih ⊢
     rw [ih r_tail]
 
-@[simp] private theorem splitOTMulCompose_joinOTMulCompose {m : ℕ}
+@[simp] theorem splitOTMulCompose_joinOTMulCompose {m : ℕ}
     (a b : Schedule m (sharedMulSpec m)) (i : Fin m)
     (r_a : (otMulCompose a).Received i) (r_b : (otMulCompose b).Received i) :
     splitOTMulCompose a b i (joinOTMulCompose a b i r_a r_b) = (r_a, r_b) := by
@@ -217,7 +212,7 @@ private theorem encOTOracleAnswers_joinPairsOTReceived {m : ℕ} {α : Type}
       joinPairsOTReceived, encOTOracleAnswers] at ih ⊢
     simp [encOTOracleAnswers, ih r_tail, List.append_assoc]
 
-@[simp] private theorem encOTOracleAnswers_joinOTMulCompose {m : ℕ}
+@[simp] theorem encOTOracleAnswers_joinOTMulCompose {m : ℕ}
     (a b : Schedule m (sharedMulSpec m)) (i : Fin m)
     (r_a : (otMulCompose a).Received i) (r_b : (otMulCompose b).Received i) :
     encOTOracleAnswers (Schedule.compose (fun _ => multiPartyMulSchedule m) (a ++ b)) i
@@ -253,7 +248,7 @@ private def joinPairsOTSubCoins {m : ℕ} {α : Type} (parties : Fin m ↪ Fin m
 
 /-- Join `twoPartyMulProtocol` subcoin records along
 `Schedule.compose (fun _ => multiPartyMulSchedule m) (a ++ b)`. -/
-private def joinOTSubCoins {m : ℕ} :
+def joinOTSubCoins {m : ℕ} :
     (a b : Schedule m (sharedMulSpec m)) → (i : Fin m) →
       Schedule.SubCoins (spec₁ := sharedMulSpec 2)
         (fun _ : Unit => Fin.cases Bool (fun _ => Unit))
@@ -294,7 +289,7 @@ private theorem encOTSubCoins_joinPairsOTSubCoins {m : ℕ} {α : Type}
       joinPairsOTSubCoins, encOTSubCoins] at ih ⊢
     simp [encOTSubCoins, ih c_tail, List.append_assoc]
 
-@[simp] private theorem encOTSubCoins_joinOTSubCoins {m : ℕ}
+@[simp] theorem encOTSubCoins_joinOTSubCoins {m : ℕ}
     (a b : Schedule m (sharedMulSpec m)) (i : Fin m)
     (c_a : Schedule.SubCoins (spec₁ := sharedMulSpec 2)
       (fun _ : Unit => Fin.cases Bool (fun _ => Unit))
@@ -520,7 +515,7 @@ private theorem joinPairsOTSubCoins_joinSubCoins2 {m : ℕ} {α : Type}
     rw [ih c_tail]
 
 /-- Canonical unit subcoin record for `multiPartyMulProtocol m` (whose `Coins` type is `Unit`). -/
-private def unitSubCoins {m : ℕ} :
+def unitSubCoins {m : ℕ} :
     (sc : Schedule m (sharedMulSpec m)) → (i : Fin m) →
       Schedule.SubCoins (spec₁ := sharedMulSpec m) (fun _ _ => Unit) sc i
   | [], _ => ()
@@ -545,7 +540,7 @@ private theorem eval_sampleSubCoins_multiPartyMul {m : ℕ}
           eval_pi_pure, ProbComp.eval_pure]
       simp [Composition.sampleSubCoins, hslot, ih, unitSubCoins]
 
-private theorem eval_pi_sampleSubCoins_multiPartyMul {m : ℕ}
+theorem eval_pi_sampleSubCoins_multiPartyMul {m : ℕ}
     (sc : Schedule m (sharedMulSpec m)) :
     ProbComp.eval
       (OracleComp.pi
@@ -556,7 +551,7 @@ private theorem eval_pi_sampleSubCoins_multiPartyMul {m : ℕ}
 
 /-- Inline word-oracle execution of `steps : Steps State Out sc` composed with
 `multiPartyMulProtocol m` and `twoPartyMulProtocol`. -/
-private noncomputable def runSharedMulSteps {m : ℕ} {State Out : Fin m → Type}
+noncomputable def runSharedMulSteps {m : ℕ} {State Out : Fin m → Type}
     {sc : Schedule m (sharedMulSpec m)}
     (steps : Steps State Out sc) (st : (i : Fin m) → State i) :
     WordOracleComp Unit
@@ -569,6 +564,32 @@ private noncomputable def runSharedMulSteps {m : ℕ} {State Out : Fin m → Typ
   runOTSteps
     (Composition.Steps.compose (fun _ => multiPartyMulProtocol m) steps)
     (fun i => (st i, unitSubCoins sc i))
+
+/-- Running `steps` composed with `multiPartyMulProtocol m` (through a state map `f`) and
+`twoPartyMulProtocol` under `Steps.runEncoded` with freshly sampled `twoPartyMulProtocol` subcoins
+has the same `runWith` distribution as `runSharedMulSteps steps st`. -/
+theorem runWith_sample_runEncoded_compose_sharedMul {m : ℕ} {OState : Type}
+    {State State' Out : Fin m → Type} {sc : Schedule m (sharedMulSpec m)}
+    (oracle : Unit × List Bool → StateT OState PMF (List Bool))
+    (steps : Steps State Out sc)
+    (f : (i : Fin m) → State' i →
+      State i × Schedule.SubCoins (spec₁ := sharedMulSpec m) (fun _ _ => Unit) sc i)
+    (st : (i : Fin m) → State i) (st' : (i : Fin m) → State' i)
+    (hf : ∀ i, f i (st' i) = (st i, unitSubCoins sc i)) (s : OState) :
+    let steps₂ := (Composition.Steps.compose (fun _ => multiPartyMulProtocol m) steps).mapState f
+    ProbOracleComp.runWith oracle (do
+      let c_ot ← ProbOracleComp.sample
+        (OracleComp.pi (Composition.sampleSubCoins (fun _ : Unit => twoPartyMulProtocol) _))
+      let recv ← (Composition.Steps.compose (fun _ => twoPartyMulProtocol) steps₂).runEncoded
+        (fun i => (st' i, c_ot i))
+      return (c_ot, recv,
+        fun i =>
+          (Composition.Steps.compose (fun _ => twoPartyMulProtocol) steps₂).outputAt i
+            (st' i, c_ot i) (recv i))) s =
+    ProbOracleComp.runWith oracle (runSharedMulSteps steps st) s := by
+  intro steps₂
+  rw [runWith_sample_runEncoded_compose_twoPartyMul, runOTSteps_mapState, runSharedMulSteps]
+  simp [hf]
 
 private theorem runOTSteps_embed {k m : ℕ} (parties : Fin k ↪ Fin m)
     (Outer : Fin m → Type) {State_k Out_k : Fin k → Type}
@@ -589,7 +610,7 @@ private theorem runOTSteps_embed {k m : ℕ} (parties : Fin k ↪ Fin m)
     rcases ‹(sharedMulSpec 2).Op› with ⟨⟩
     simp [Composition.Steps.embed, runOTSteps, ih]
 
-@[simp] private theorem runSharedMulSteps_mapState {m : ℕ}
+@[simp] theorem runSharedMulSteps_mapState {m : ℕ}
     {State State' Out : Fin m → Type} {sc : Schedule m (sharedMulSpec m)}
     (f : (i : Fin m) → State i → State' i)
     (steps : Steps State' Out sc) (st : (i : Fin m) → State i) :
@@ -623,16 +644,16 @@ private theorem runOTSteps_embed {k m : ℕ} (parties : Fin k ↪ Fin m)
     simp only [runSharedMulSteps] at hih
     exact congrArg (Bind.bind · _) hih
 
-private theorem runSharedMulSteps_append {m : ℕ} {State Mid Out : Fin m → Type}
+theorem runSharedMulSteps_append {m : ℕ} {State Mid Out : Fin m → Type}
     {sc₁ sc₂ : Schedule m (sharedMulSpec m)}
     (steps₁ : Steps State Mid sc₁) (steps₂ : Steps Mid Out sc₂)
     (st : (i : Fin m) → State i) :
     runSharedMulSteps (steps₁.append steps₂) st = (do
-      let res₁ ← runSharedMulSteps steps₁ st
-      let res₂ ← runSharedMulSteps steps₂ res₁.2.2
-      return (fun i => joinOTSubCoins sc₁ sc₂ i (res₁.1 i) (res₂.1 i),
-        fun i => joinOTMulCompose sc₁ sc₂ i (res₁.2.1 i) (res₂.2.1 i),
-        res₂.2.2)) := by
+      let (sub₁, recv₁, mid) ← runSharedMulSteps steps₁ st
+      let (sub₂, recv₂, out) ← runSharedMulSteps steps₂ mid
+      return (fun i => joinOTSubCoins sc₁ sc₂ i (sub₁ i) (sub₂ i),
+        fun i => joinOTMulCompose sc₁ sc₂ i (recv₁ i) (recv₂ i),
+        out)) := by
   induction steps₁ with
   | done =>
     rw [Steps.append, runSharedMulSteps_mapState]
@@ -721,7 +742,7 @@ private theorem detExpandOTSim_append {m : ℕ} (I : Finset (Fin m))
 
 /-- Simulated subcoins and `ot14Spec` received transcripts along `steps : Steps State Out sc`
 for coalition `I`. -/
-private noncomputable def simSharedMulSteps {m : ℕ} [NeZero m] {State Out : Fin m → Type}
+noncomputable def simSharedMulSteps {m : ℕ} [NeZero m] {State Out : Fin m → Type}
     {sc : Schedule m (sharedMulSpec m)} (I : Finset (Fin m))
     (steps : Steps State Out sc)
     (stI : (i : I) → State i.val) (recvI : (i : I) → sc.Received i.val) :
@@ -734,6 +755,24 @@ private noncomputable def simSharedMulSteps {m : ℕ} [NeZero m] {State Out : Fi
     detExpandOTSim I (Schedule.compose (fun _ => multiPartyMulSchedule m) sc)
       (fun i => (sub i).2)) <$>
     Composition.expandSimSteps (fun _ => multiPartyMulSim m) I steps stI recvI
+
+/-- Composing `multiPartyMulSim m` expansion with `twoPartyMulSim` expansion reduces to
+`simSharedMulSteps`. -/
+theorem bind_expandSimSteps_twoPartyMulSim {m : ℕ} [NeZero m]
+    {State State' Out : Fin m → Type} {sc : Schedule m (sharedMulSpec m)}
+    (I : Finset (Fin m)) (steps : Steps State Out sc)
+    (steps₂ : Steps State' Out (Schedule.compose (fun _ => multiPartyMulSchedule m) sc))
+    (stI : (i : I) → State i.val) (recvI : (i : I) → sc.Received i.val)
+    (st₂ : ((i : I) →
+        Schedule.SubCoins (spec₁ := sharedMulSpec m) (fun _ _ => Unit) sc i.val ×
+        (Schedule.compose (fun _ => multiPartyMulSchedule m) sc).Received i.val) →
+      (i : I) → State' i.val) :
+    (do
+      let sub₁ ← Composition.expandSimSteps (fun _ => multiPartyMulSim m) I steps stI recvI
+      Composition.expandSimSteps (fun _ => twoPartyMulSim) I steps₂
+        (st₂ sub₁) (fun i => (sub₁ i).2)) =
+    simSharedMulSteps I steps stI recvI := by
+  simp [simSharedMulSteps, expandSimSteps_twoPartyMulSim, bind_pure_comp]
 
 private theorem expandSimSteps_mapState {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
     {State State' Out : Fin m → Type} {sc : Schedule m spec₁}
@@ -751,7 +790,7 @@ private theorem expandSimSteps_mapState {m : ℕ} {spec₁ spec₂ : MultiOracle
   | message _ _ ih | oracle _ _ ih =>
     simp [Steps.mapState, Composition.expandSimSteps, ih fun i (p : _ × _) => (f i p.1, p.2)]
 
-@[simp] private theorem simSharedMulSteps_mapState {m : ℕ} [NeZero m]
+@[simp] theorem simSharedMulSteps_mapState {m : ℕ} [NeZero m]
     {State State' Out : Fin m → Type} {sc : Schedule m (sharedMulSpec m)}
     (I : Finset (Fin m)) (f : (i : Fin m) → State i → State' i)
     (steps : Steps State' Out sc)
@@ -760,14 +799,14 @@ private theorem expandSimSteps_mapState {m : ℕ} {spec₁ spec₂ : MultiOracle
       simSharedMulSteps I steps (fun i => f i.val (stI i)) recvI := by
   simp [simSharedMulSteps, expandSimSteps_mapState]
 
-@[simp] private theorem simSharedMulSteps_done {m : ℕ} [NeZero m] {State Out : Fin m → Type}
+@[simp] theorem simSharedMulSteps_done {m : ℕ} [NeZero m] {State Out : Fin m → Type}
     (I : Finset (Fin m)) (output : (i : Fin m) → State i → Out i)
     (stI : (i : I) → State i.val)
     (recvI : (i : I) → Schedule.Received ([] : Schedule m (sharedMulSpec m)) i.val) :
     simSharedMulSteps I (.done output) stI recvI = pure (fun _ => ((), ())) := by
   simp [simSharedMulSteps, Composition.expandSimSteps, detExpandOTSim]
 
-private theorem simSharedMulSteps_message {m : ℕ} [NeZero m] {State Out : Fin m → Type}
+theorem simSharedMulSteps_message {m : ℕ} [NeZero m] {State Out : Fin m → Type}
     {s₀ r₀ : Fin m} {Msg : Type} {rest : Schedule m (sharedMulSpec m)}
     (I : Finset (Fin m)) (send : State s₀ → Msg)
     (next : Steps (fun i => State i × (Round.message s₀ r₀ Msg).Received i) Out rest)
@@ -813,7 +852,7 @@ private theorem simSharedMulSteps_oracle {m : ℕ} [NeZero m] {State Out : Fin m
   exact detExpandOTSim_append I ((multiPartyMulSchedule m).map (Round.embed parties))
     (Schedule.compose (fun _ => multiPartyMulSchedule m) rest) _ (fun j => (sub j).2) i
 
-private theorem simSharedMulSteps_append {m : ℕ} [NeZero m] {State Mid Out : Fin m → Type}
+theorem simSharedMulSteps_append {m : ℕ} [NeZero m] {State Mid Out : Fin m → Type}
     {sc₁ sc₂ : Schedule m (sharedMulSpec m)} (I : Finset (Fin m))
     (steps₁ : Steps State Mid sc₁) (steps₂ : Steps Mid Out sc₂)
     (stI : (i : I) → State i.val)
@@ -867,10 +906,10 @@ private theorem runOTSteps_embed_mapState {k m : ℕ}
     simp [Steps.mapState, Composition.Steps.embed, runOTSteps,
       ih fun s (p : _ × _) => (g s p.1, p.2)]
 
-@[simp] private theorem encOTSubCoins_nil {m : ℕ} (i : Fin m) :
+@[simp] theorem encOTSubCoins_nil {m : ℕ} (i : Fin m) :
     encOTSubCoins ([] : Schedule m (sharedMulSpec 2)) i () = [] := rfl
 
-@[simp] private theorem encOTOracleAnswers_nil {m : ℕ} (i : Fin m) :
+@[simp] theorem encOTOracleAnswers_nil {m : ℕ} (i : Fin m) :
     encOTOracleAnswers ([] : Schedule m (sharedMulSpec 2)) i () = [] := rfl
 
 private theorem extractPairShare_pullRoundReceived_deliverOracle {m : ℕ}
@@ -974,31 +1013,31 @@ private theorem runOTSteps_embed_pairsSteps {m : ℕ}
         rw [Function.update_self,
           map_update_of_not_mem hp tr _ (fun q u => if q.val.2 = i then [u.2] else [])]
 
-private theorem runSharedMulSteps_oracle_done {m : ℕ} {S β : Type} {Out : Fin m → Type}
+theorem runSharedMulSteps_oracle_done {m : ℕ} {S β : Type} {Out : Fin m → Type}
     (g : ((i : Fin m) → Out i) → (Fin m → List Bool) → (Fin m → List Bool) → β)
     (query : (s : Fin m) → S → Bool × Bool)
     (finish : (i : Fin m) → S → Bool → Out i)
     (st : Fin m → S) :
-    ((fun res =>
-      g res.2.2
+    ((fun (sub, recv, out) =>
+      g out
         (fun i =>
           encOTSubCoins
             (Schedule.compose (fun _ => multiPartyMulSchedule m)
               [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))])
-            i (res.1 i))
+            i (sub i))
         (fun i =>
           encOTOracleAnswers
             (Schedule.compose (fun _ => multiPartyMulSchedule m)
               [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))])
-            i (res.2.1 i))) <$>
+            i (recv i))) <$>
       runSharedMulSteps (State := fun _ => S)
         (.oracle (spec := sharedMulSpec m) (op := ())
           (parties := Function.Embedding.refl (Fin m))
           query (.done fun i st_i => finish i st_i.1 (st_i.2 i rfl)))
         st) =
     (fun tr =>
-      let mul := realSharedMulPure m (fun s => query s (st s)) tr
-      g (fun i => finish i (st i) (mul.1 i)) mul.2.1 mul.2.2) <$>
+      let (bits, otC, otA) := realSharedMulPure m (fun s => query s (st s)) tr
+      g (fun i => finish i (st i) (bits i)) otC otA) <$>
       realPairsCalls m (fun s => query s (st s)) (orderedPairs m) := by
   let x : Fin m → Bool × Bool := fun s => query s (st s)
   simp only [runSharedMulSteps, Composition.Steps.compose, unitSubCoins,
@@ -1058,7 +1097,7 @@ private theorem encOT_detExpandOTSim_pairsSchedule {m : ℕ} (I : Finset (Fin m)
     (f : α → β) (x : PFunctor.FreeM F α) :
     PFunctor.FreeM.map f x = f <$> x := rfl
 
-private theorem simSharedMulSteps_oracle_done {m : ℕ} [NeZero m] {S β : Type} {Out : Fin m → Type}
+theorem simSharedMulSteps_oracle_done {m : ℕ} [NeZero m] {S β : Type} {Out : Fin m → Type}
     (I : Finset (Fin m))
     (g : ((i : I) → List Bool × List Bool) → β)
     (query : (s : Fin m) → S → Bool × Bool)
@@ -1128,7 +1167,7 @@ private theorem simSharedMulSteps_oracle_done {m : ℕ} [NeZero m] {S β : Type}
 /-! #### Sub-part 4C.2: Step 1 (`inputShareSteps`) Equivalence -/
 
 /-- Unit subcoins for party `i` along `msgSchedule Msg L` under `otMulCompose`. -/
-private def unitOTMsgSubCoins {m : ℕ} {Msg : Type} (i : Fin m) :
+def unitOTMsgSubCoins {m : ℕ} {Msg : Type} (i : Fin m) :
     (L : List (Fin m × Fin m)) →
       Schedule.SubCoins (spec₁ := sharedMulSpec 2)
         (fun _ : Unit => Fin.cases Bool (fun _ => Unit))
@@ -1139,7 +1178,7 @@ private def unitOTMsgSubCoins {m : ℕ} {Msg : Type} (i : Fin m) :
 
 /-- Received transcript for party `i` along `otMulCompose (msgSchedule Msg L)`
 constructed from `inbox_i`. -/
-private def receivedOTMsgScheduleOfInbox {m : ℕ} {Msg : Type}
+def receivedOTMsgScheduleOfInbox {m : ℕ} {Msg : Type}
     (i : Fin m) (inbox_i : Fin m → Msg) :
     (L : List (Fin m × Fin m)) →
       (otMulCompose (msgSchedule (spec := sharedMulSpec m) Msg L)).Received i
@@ -1148,7 +1187,7 @@ private def receivedOTMsgScheduleOfInbox {m : ℕ} {Msg : Type}
     (receivedMsgOfInbox (spec := ot14Spec) p i inbox_i,
      receivedOTMsgScheduleOfInbox i inbox_i L)
 
-@[simp] private theorem encOTSubCoins_msgSchedule {m : ℕ} {Msg : Type}
+@[simp] theorem encOTSubCoins_msgSchedule {m : ℕ} {Msg : Type}
     (L : List (Fin m × Fin m)) (i : Fin m)
     (c : Schedule.SubCoins (spec₁ := sharedMulSpec 2)
       (fun _ : Unit => Fin.cases Bool (fun _ => Unit))
@@ -1161,7 +1200,7 @@ private def receivedOTMsgScheduleOfInbox {m : ℕ} {Msg : Type}
   | nil => rfl
   | cons _ _ ih => exact ih c
 
-@[simp] private theorem encOTOracleAnswers_msgSchedule {m : ℕ} {Msg : Type}
+@[simp] theorem encOTOracleAnswers_msgSchedule {m : ℕ} {Msg : Type}
     (L : List (Fin m × Fin m)) (i : Fin m)
     (r : (otMulCompose (msgSchedule (spec := sharedMulSpec m) Msg L)).Received i) :
     encOTOracleAnswers
@@ -1171,12 +1210,12 @@ private def receivedOTMsgScheduleOfInbox {m : ℕ} {Msg : Type}
   | nil => rfl
   | cons _ _ ih => exact ih r.2
 
-@[simp] private theorem runSharedMulSteps_done {m : ℕ} {State Out : Fin m → Type}
+@[simp] theorem runSharedMulSteps_done {m : ℕ} {State Out : Fin m → Type}
     (output : (i : Fin m) → State i → Out i) (st : (i : Fin m) → State i) :
     runSharedMulSteps (sc := []) (.done output) st =
-      pure (fun _ => (), fun _ => (), fun i => output i (st i)) := rfl
+      pure (fun _ => (), fun _ => (), fun i => output i (st i)) := by rfl
 
-@[simp] private theorem runSharedMulSteps_message {m : ℕ} {State Out : Fin m → Type}
+@[simp] theorem runSharedMulSteps_message {m : ℕ} {State Out : Fin m → Type}
     {s₀ r₀ : Fin m} {Msg : Type} {rest : Schedule m (sharedMulSpec m)}
     (send : State s₀ → Msg)
     (next : Steps (fun i => State i × (Round.message s₀ r₀ Msg).Received i) Out rest)
@@ -1184,8 +1223,8 @@ private def receivedOTMsgScheduleOfInbox {m : ℕ} {Msg : Type}
     runSharedMulSteps (.message send next) st = (do
       let r_head :=
         Round.deliverMessage (spec := ot14Spec) (sender := s₀) (receiver := r₀) (send (st s₀))
-      let cr_tail ← runSharedMulSteps next (fun i => (st i, r_head i))
-      return (cr_tail.1, fun i => (r_head i, cr_tail.2.1 i), cr_tail.2.2)) := by
+      let (sub, recv, out) ← runSharedMulSteps next (fun i => (st i, r_head i))
+      return (sub, fun i => (r_head i, recv i), out)) := by
   simp only [runSharedMulSteps, Composition.Steps.compose, unitSubCoins, runOTSteps,
     runOTSteps_mapState]
   rfl
@@ -1209,7 +1248,7 @@ private theorem runSharedMulSteps_msgStepsWith {m : ℕ} {Msg : Type} [AddCommMo
       Steps.outputAt, Steps.outputAt_mapState]
     rfl
 
-private theorem runSharedMulSteps_inputShareSteps {m N : ℕ}
+theorem runSharedMulSteps_inputShareSteps {m N : ℕ}
     (xr : Fin m → BitString N) (c : Fin m → Fin N → Fin (m - 1) → Bool) :
     runSharedMulSteps (GMWCircuit.inputShareSteps m N) (fun i => (xr i, c i)) =
       pure (fun i => unitOTMsgSubCoins i (allPairs m),
@@ -1244,7 +1283,7 @@ private theorem simSharedMulSteps_msgStepsWith {m : ℕ} [NeZero m] {Msg : Type}
       simSharedMulSteps_message, simSharedMulSteps_mapState, ih, map_pure]
     rfl
 
-private theorem simSharedMulSteps_inputShareSteps {m N : ℕ} [NeZero m]
+theorem simSharedMulSteps_inputShareSteps {m N : ℕ} [NeZero m]
     (I : Finset (Fin m))
     (stI : (i : I) → BitString N × (Fin N → Fin (m - 1) → Bool))
     (inboxI : (i : I) → Fin m → BitString N) :
@@ -1275,7 +1314,7 @@ private theorem encPairsMsgReceived_map_pair {m N : ℕ} (i s : Fin m)
     (inbox_i : Fin m → BitString N) (R : List (Fin m)) :
     encPairsMsgReceived i (R.map fun r => (s, r))
       (receivedOTMsgScheduleOfInbox i inbox_i (R.map fun r => (s, r))) =
-    (R.map fun r => if i = r then List.ofFn (inbox_i s) else []).flatten := by
+    R.flatMap (fun r => if i = r then List.ofFn (inbox_i s) else []) := by
   induction R with
   | nil => rfl
   | cons r R ih =>
@@ -1284,24 +1323,11 @@ private theorem encPairsMsgReceived_map_pair {m N : ℕ} (i s : Fin m)
         encPairsMsgReceived i (R.map fun r => (s, r))
           (receivedOTMsgScheduleOfInbox i inbox_i (R.map fun r => (s, r))) =
       (if i = r then List.ofFn (inbox_i s) else []) ++
-        (R.map fun r => if i = r then List.ofFn (inbox_i s) else []).flatten
+        R.flatMap (fun r => if i = r then List.ofFn (inbox_i s) else [])
     rw [ih]
     by_cases h : i = r <;> simp [h, receivedMsgOfInbox]
 
-private theorem flatten_map_ite_eq {α : Type} [DecidableEq α] (i : α) (val : List Bool) :
-    ∀ {R : List α}, R.Nodup →
-      ((R.map fun r => if i = r then val else []).flatten =
-        if i ∈ R then val else [])
-  | [], _ => rfl
-  | r :: R, hnodup => by
-    obtain ⟨hr, hR⟩ := List.nodup_cons.mp hnodup
-    simp only [List.map_cons, List.flatten_cons, List.mem_cons, flatten_map_ite_eq i val hR]
-    by_cases hir : i = r
-    · subst hir
-      simp [hr]
-    · simp [hir]
-
-private theorem encPairsMsgReceived_allPairs {m N : ℕ} (i : Fin m)
+theorem encPairsMsgReceived_allPairs {m N : ℕ} (i : Fin m)
     (inbox_i : Fin m → BitString N) :
     encPairsMsgReceived i (allPairs m)
       (receivedOTMsgScheduleOfInbox i inbox_i (allPairs m)) =
@@ -1316,11 +1342,12 @@ private theorem encPairsMsgReceived_allPairs {m N : ℕ} (i : Fin m)
     | cons s S ih =>
       rw [List.flatMap_cons, encPairsMsgReceived_append_receivedOTMsgScheduleOfInbox, ih,
         encPairsMsgReceived_map_pair,
-        flatten_map_ite_eq i (List.ofFn (inbox_i s)) (List.nodup_finRange m)]
+        List.flatMap_eq_if_mem_of_eq_nil (List.nodup_finRange m) _ i
+          (fun _ _ hne => ite_eq_right hne.symm)]
       simp [List.mem_finRange]
   rw [allPairs, hS, Cslib.BitString.ofFn_blocksEquiv_symm, List.ofFn_eq_map]
 
-private theorem step1SenderShare_ofFn {m N : ℕ} (xr_s : BitString N)
+theorem step1SenderShare_ofFn {m N : ℕ} (xr_s : BitString N)
     (c_s : Fin N → Fin (m - 1) → Bool) (i : Fin m) :
     step1SenderShare m N (List.ofFn xr_s)
       (List.ofFn ((Cslib.BitString.blocksEquiv (α := Bool) (m := N) (k := m - 1)).symm c_s)) i =
@@ -1340,7 +1367,7 @@ private theorem step1SenderShare_ofFn {m N : ℕ} (xr_s : BitString N)
     GMWCircuit.shareInputBits_apply, hbit, hrow]
   rfl
 
-private theorem step1Wires_ofFn {m n coins : ℕ}
+theorem step1Wires_ofFn {m n coins : ℕ}
     (x : Fin m → BitString n) (r : Fin m → BitString coins)
     (c : Fin m → Fin (n + coins) → Fin (m - 1) → Bool) (i : Fin m) :
     step1Wires m (n + coins)
@@ -1361,7 +1388,7 @@ private theorem step1Wires_ofFn {m n coins : ℕ}
 
 /-- Serialize a party's wire valuation `w : Wire n g → Bool` into a list of `n + g` bits
 (input wires followed by gate wires). -/
-private def wireToList {n g : ℕ} (w : Wire n g → Bool) : List Bool :=
+def wireToList {n g : ℕ} (w : Wire n g → Bool) : List Bool :=
   List.ofFn (fun j : Fin n => w (.input j)) ++ List.ofFn (fun j : Fin g => w (.gate j))
 
 @[simp] private theorem wireToList_elim_elim0 {n : ℕ} (x_in : Fin n → Bool) :
@@ -1384,7 +1411,7 @@ private def wireToList {n g : ℕ} (w : Wire n g → Bool) : List Bool :=
     List.concat_eq_append, List.append_assoc,
     extendWire_input, extendWire_gate_castSucc, GMWCircuit.extendWire_last]
 
-private theorem getD_wireToList_toNat {n g : ℕ} (w : Wire n g → Bool) (wire : Wire n g) :
+theorem getD_wireToList_toNat {n g : ℕ} (w : Wire n g → Bool) (wire : Wire n g) :
     (wireToList w).getD wire.toNat false = w wire := by
   rw [wireToList, Wire.getD_append_toNat]
   cases wire <;> rfl
@@ -1394,11 +1421,11 @@ private theorem extractGateCoreInput_not {m n g : ℕ}
     (w : Fin m → Wire n g → Bool) (c a : Fin m → List Bool) :
     (extractGateCoreInput m
       (Line.code (σ := Boolean.signature) ⟨.not, wires⟩,
-        (fun i => wireToList (w i), c, a))).1 = Boolean.Op.not ∧
+        ⟨fun i => wireToList (w i), c, a⟩)).1 = Boolean.Op.not ∧
     ∀ s : Fin m,
       ((extractGateCoreInput m
         (Line.code (σ := Boolean.signature) ⟨.not, wires⟩,
-          (fun i => wireToList (w i), c, a))).2 s).1 = w s (wires 0) := by
+          ⟨fun i => wireToList (w i), c, a⟩)).2 s).1 = w s (wires 0) := by
   refine ⟨rfl, fun s => ?_⟩
   change (wireToList (w s)).getD (wires 0).toNat false = w s (wires 0)
   exact getD_wireToList_toNat (w s) (wires 0)
@@ -1406,7 +1433,7 @@ private theorem extractGateCoreInput_not {m n g : ℕ}
 private theorem extractGateCoreInput_of_getD {m n g : ℕ} (op : Boolean.Op) (idxs : List ℕ)
     (w₀ w₁ : Wire n g) (h0 : idxs.getD 0 0 = w₀.toNat) (h1 : idxs.getD 1 0 = w₁.toNat)
     (w : Fin m → Wire n g → Bool) (c a : Fin m → List Bool) :
-    extractGateCoreInput m ((op, idxs), (fun i => wireToList (w i), c, a)) =
+    extractGateCoreInput m ((op, idxs), ⟨fun i => wireToList (w i), c, a⟩) =
       (op, fun s => (w s w₀, w s w₁)) := by
   refine Prod.ext rfl (funext fun s => Prod.ext ?_ ?_)
   · dsimp only [extractGateCoreInput]; rw [h0]; exact getD_wireToList_toNat (w s) w₀
@@ -1416,7 +1443,7 @@ private theorem extractGateCoreInput_of_getD {m n g : ℕ} (op : Boolean.Op) (id
     (wires : Fin (Boolean.signature.Arity Boolean.Op.and) → Wire n g)
     (w : Fin m → Wire n g → Bool) (c a : Fin m → List Bool) :
     extractGateCoreInput m
-      (Line.code (σ := Boolean.signature) ⟨.and, wires⟩, (fun i => wireToList (w i), c, a)) =
+      (Line.code (σ := Boolean.signature) ⟨.and, wires⟩, ⟨fun i => wireToList (w i), c, a⟩) =
       (.and, fun s => (w s (wires 0), w s (wires 1))) :=
   extractGateCoreInput_of_getD .and _ (wires 0) (wires 1) rfl rfl w c a
 
@@ -1424,39 +1451,40 @@ private theorem extractGateCoreInput_of_getD {m n g : ℕ} (op : Boolean.Op) (id
     (wires : Fin (Boolean.signature.Arity Boolean.Op.or) → Wire n g)
     (w : Fin m → Wire n g → Bool) (c a : Fin m → List Bool) :
     extractGateCoreInput m
-      (Line.code (σ := Boolean.signature) ⟨.or, wires⟩, (fun i => wireToList (w i), c, a)) =
+      (Line.code (σ := Boolean.signature) ⟨.or, wires⟩, ⟨fun i => wireToList (w i), c, a⟩) =
       (.or, fun s => (w s (wires 0), w s (wires 1))) :=
   extractGateCoreInput_of_getD .or (Line.code (σ := Boolean.signature) ⟨.or, wires⟩).2
     (wires 0) (wires 1) rfl rfl w c a
 
 /-- Pack the output of `runSharedMulSteps` on a Step 2 schedule into `Step2Acc m`. -/
-private def packStep2 {m n g : ℕ} {sc : Schedule m (sharedMulSpec m)}
+@[expose] def packStep2 {m n g : ℕ} {sc : Schedule m (sharedMulSpec m)}
     (res : ((i : Fin m) →
         Schedule.SubCoins (spec₁ := sharedMulSpec 2)
           (fun _ : Unit => Fin.cases Bool (fun _ => Unit))
           (Schedule.compose (fun _ => multiPartyMulSchedule m) sc) i) ×
       ((i : Fin m) → (otMulCompose sc).Received i) ×
       ((i : Fin m) → Wire n g → Bool)) : Step2Acc m :=
-  (fun i => wireToList (res.2.2 i),
-   fun i => encOTSubCoins (Schedule.compose (fun _ => multiPartyMulSchedule m) sc) i (res.1 i),
+  let (sub, recv, wires) := res
+  ⟨fun i => wireToList (wires i),
+   fun i => encOTSubCoins (Schedule.compose (fun _ => multiPartyMulSchedule m) sc) i (sub i),
    fun i =>
-     encOTOracleAnswers (Schedule.compose (fun _ => multiPartyMulSchedule m) sc) i (res.2.1 i))
+     encOTOracleAnswers (Schedule.compose (fun _ => multiPartyMulSchedule m) sc) i (recv i)⟩
 
 private theorem runSharedMulSteps_lineSteps {m n g : ℕ} [NeZero m]
     (line : Line Boolean.signature n g)
     (w : Fin m → Wire n g → Bool) (c₁ a₁ : Fin m → List Bool) :
     ((fun res₂ =>
-      (fun i => wireToList (res₂.2.2 i),
-       fun i => c₁ i ++
-         encOTSubCoins
-           (Schedule.compose (fun _ => multiPartyMulSchedule m) (GMWCircuit.lineSchedule m line))
-           i (res₂.1 i),
-       fun i => a₁ i ++
-         encOTOracleAnswers
-           (Schedule.compose (fun _ => multiPartyMulSchedule m) (GMWCircuit.lineSchedule m line))
-           i (res₂.2.1 i))) <$>
+      (⟨fun i => wireToList (res₂.2.2 i),
+        fun i => c₁ i ++
+          encOTSubCoins
+            (Schedule.compose (fun _ => multiPartyMulSchedule m) (GMWCircuit.lineSchedule m line))
+            i (res₂.1 i),
+        fun i => a₁ i ++
+          encOTOracleAnswers
+            (Schedule.compose (fun _ => multiPartyMulSchedule m) (GMWCircuit.lineSchedule m line))
+            i (res₂.2.1 i)⟩ : Step2Acc m)) <$>
       runSharedMulSteps (GMWCircuit.lineSteps m line) w) =
-    realGateStep m line.code (fun i => wireToList (w i), c₁, a₁) := by
+    realGateStep m line.code ⟨fun i => wireToList (w i), c₁, a₁⟩ := by
   rcases line with ⟨op, wires⟩
   cases op with
   | const b =>
@@ -1470,7 +1498,8 @@ private theorem runSharedMulSteps_lineSteps {m n g : ℕ} [NeZero m]
   | and =>
     dsimp only [GMWCircuit.lineSteps, GMWCircuit.lineSchedule]
     refine (runSharedMulSteps_oracle_done
-      (fun out c a => (fun i => wireToList (out i), fun i => c₁ i ++ c i, fun i => a₁ i ++ a i))
+      (fun out c a => (⟨fun i => wireToList (out i), fun i => c₁ i ++ c i, fun i => a₁ i ++ a i⟩ :
+        Step2Acc m))
       (fun _ (w_s : Wire n g → Bool) => (w_s (wires 0), w_s (wires 1)))
       (fun _ w_i bit => GMWCircuit.extendWire bit w_i) w).trans ?_
     simp [realGateStep, extractGateCoreInput_and, realGateCore, Functor.map_map,
@@ -1478,19 +1507,20 @@ private theorem runSharedMulSteps_lineSteps {m n g : ℕ} [NeZero m]
   | or =>
     dsimp only [GMWCircuit.lineSteps, GMWCircuit.lineSchedule]
     refine (runSharedMulSteps_oracle_done
-      (fun out c a => (fun i => wireToList (out i), fun i => c₁ i ++ c i, fun i => a₁ i ++ a i))
+      (fun out c a => (⟨fun i => wireToList (out i), fun i => c₁ i ++ c i, fun i => a₁ i ++ a i⟩ :
+        Step2Acc m))
       (fun _ (w_s : Wire n g → Bool) => (w_s (wires 0), w_s (wires 1)))
       (fun _ w_i bit => GMWCircuit.extendWire (w_i (wires 0) + w_i (wires 1) + bit) w_i)
       w).trans ?_
     simp [realGateStep, extractGateCoreInput_or, realGateCore, Functor.map_map,
       finishMulGate, appendStep2Acc]
 
-private theorem runSharedMulSteps_progSteps {m n g : ℕ} [NeZero m]
+theorem runSharedMulSteps_progSteps {m n g : ℕ} [NeZero m]
     (prog : Program Boolean.signature n g)
     (st : Fin m → Fin n → Bool) :
     packStep2 <$> runSharedMulSteps (GMWCircuit.progSteps m prog) st =
       List.foldlM (flip (realGateStep m))
-        (fun i => List.ofFn (st i), fun _ => [], fun _ => []) prog.code := by
+        ⟨fun i => List.ofFn (st i), fun _ => [], fun _ => []⟩ prog.code := by
   induction prog with
   | empty =>
     simp [GMWCircuit.progSteps, GMWCircuit.progSchedule, packStep2,
@@ -1506,7 +1536,7 @@ private theorem runSharedMulSteps_progSteps {m n g : ℕ} [NeZero m]
       (fun i => encOTOracleAnswers _ i (res₁.2.1 i))]
     refine congrArg (Functor.map (f := WordOracleComp Unit) · _) (funext fun res₂ => ?_)
     dsimp only [GMWCircuit.progSchedule]
-    refine Prod.ext rfl (Prod.ext (funext fun i => ?_) (funext fun i => ?_))
+    refine Step2Acc.ext rfl (funext fun i => ?_) (funext fun i => ?_)
     · exact encOTSubCoins_joinOTSubCoins (GMWCircuit.progSchedule m p)
         (GMWCircuit.lineSchedule m line) i (res₁.1 i) (res₂.1 i)
     · exact encOTOracleAnswers_joinOTMulCompose (GMWCircuit.progSchedule m p)
@@ -1514,9 +1544,9 @@ private theorem runSharedMulSteps_progSteps {m n g : ℕ} [NeZero m]
 
 /-- Project `acc : Step2Acc m` to all parties' wire lists and the coalition `I`'s $\text{OT}_1^4$
 subcoins and oracle answers. -/
-private def projStep2Acc {m : ℕ} (I : Finset (Fin m)) (acc : Step2Acc m) :
+@[expose] def projStep2Acc {m : ℕ} (I : Finset (Fin m)) (acc : Step2Acc m) :
     (Fin m → List Bool) × ((i : I) → List Bool) × ((i : I) → List Bool) :=
-  (acc.1, I.restrict acc.2.1, I.restrict acc.2.2)
+  (acc.wires, I.restrict acc.otCoins, I.restrict acc.otAns)
 
 /-- Projected single-gate transition on `projStep2Acc I acc`. -/
 private noncomputable def simGateStepProj (m : ℕ) [NeZero m] (I : Finset (Fin m))
@@ -1524,10 +1554,10 @@ private noncomputable def simGateStepProj (m : ℕ) [NeZero m] (I : Finset (Fin 
     (accI : (Fin m → List Bool) × ((i : I) → List Bool) × ((i : I) → List Bool)) :
     ProbComp ((Fin m → List Bool) × ((i : I) → List Bool) × ((i : I) → List Bool)) :=
   (fun delta =>
-    (fun i => accI.1 i ++ delta.1 i,
-     fun i : I => accI.2.1 i ++ delta.2.1 i.val,
-     fun i : I => accI.2.2 i ++ delta.2.2 i.val)) <$>
-    simGateCore m I (extractGateCoreInput m (gate, (accI.1, fun _ => [], fun _ => [])))
+    (fun i => accI.1 i ++ delta.wires i,
+     fun i : I => accI.2.1 i ++ delta.otCoins i.val,
+     fun i : I => accI.2.2 i ++ delta.otAns i.val)) <$>
+    simGateCore m I (extractGateCoreInput m (gate, ⟨accI.1, fun _ => [], fun _ => []⟩))
 
 private theorem map_projStep2Acc_simGateStep {m : ℕ} [NeZero m] (I : Finset (Fin m))
     (gate : Boolean.Op × List ℕ) (acc : Step2Acc m) :
@@ -1589,7 +1619,7 @@ private theorem simSharedMulSteps_lineSteps {m n g : ℕ} [NeZero m] (I : Finset
     refine congrArg (Functor.map (f := ProbComp) · _) (funext fun r => ?_)
     simp [Steps.outputAt, Round.deliverOracle, finishMulGate]
 
-private theorem eval_simSharedMulSteps_progSteps {m n g : ℕ} [NeZero m] (I : Finset (Fin m))
+theorem eval_simSharedMulSteps_progSteps {m n g : ℕ} [NeZero m] (I : Finset (Fin m))
     (x_flat : Fin n → Bool) (prog : Program Boolean.signature n g)
     (st : Fin m → Fin n → Bool)
     (hst : ∀ idx : Fin n, (∑ i : Fin m, st i idx) = x_flat idx) :
@@ -1609,7 +1639,7 @@ private theorem eval_simSharedMulSteps_progSteps {m n g : ℕ} [NeZero m] (I : F
             i.val (sub i).2)) =
     ProbComp.eval (projStep2Acc I <$>
       List.foldlM (flip (simGateStep m I))
-        (fun i => List.ofFn (st i), fun _ => [], fun _ => []) prog.code) := by
+        ⟨fun i => List.ofFn (st i), fun _ => [], fun _ => []⟩ prog.code) := by
   induction prog with
   | empty =>
     simp [GMWCircuit.progDist, GMWCircuit.progSteps, GMWCircuit.progSchedule,
