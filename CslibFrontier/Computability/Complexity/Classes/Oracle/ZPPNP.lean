@@ -470,7 +470,7 @@ theorem BPP_subset_RPWithOracle_image_SAT (enc : α ↪ List Bool) :
         (hV_sl.comp (ComputableInPolyTime.prod (by fun_prop)
           (ComputableInPolyTime.bitsAppend (by fun_prop)
             (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop)))))
-    refine ⟨SipserLautemann.seedPoly p, W, hW, fun x => ?_⟩
+    refine mem_NP.2 ⟨SipserLautemann.seedPoly p, W, hW, fun x => ?_⟩
     have hle : (SipserLautemann.seedPoly p).eval (enc x.1).length ≤
         (SipserLautemann.seedPoly p).eval (encProd enc encBits x).length :=
       Polynomial.monotone_eval (SipserLautemann.seedPoly p) (by enc_len)

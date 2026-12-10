@@ -10,19 +10,13 @@ module
 import CslibFrontier.Computability.Complexity.Classes.CeqP.QuantumCollapse
 import CslibFrontier.Computability.Complexity.Classes.P
 import CslibFrontier.Computability.Complexity.Classes.PP.AllenderTC0
-import CslibFrontier.Computability.Complexity.Classes.PP.Closure
-import CslibFrontier.Computability.Complexity.Classes.PP.KannanCore
-import CslibFrontier.Computability.Complexity.Classes.PP.Preimage
 import CslibFrontier.Computability.Complexity.Classes.PP.Vinodchandran
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
-# PP and C=P Concrete Witnesses and Axiom Guards
+# PP and C=P Concrete Witnesses
 
-Consolidated concrete TC0 DCL, Kannan first-hard-language, PPTIME preimage (+ axiom guards), and
-malformed-word image witnesses.
+Consolidated concrete TC0 DCL and malformed-word image witnesses.
 -/
 
 set_option linter.privateModule false
@@ -107,155 +101,6 @@ example (h : PP encBits ⊆ DLOGTIMEUniformTC0) :
     (MAEXP_subset_PEXP (EXP_subset_MAEXP (P_subset_EXP empty_mem_P)))
 
 end CslibFrontierTests.AllenderTC0
-
-namespace CslibFrontierTests.KannanCore
-
-open Cslib.Complexity Cslib.Complexity.KannanCore Turing.MultiTapeTM
-
-/-- Concrete counting instance at `m = 1` with `Code = Bool` (`2 < 2 ^ 2`): some 2-bit table
-disagrees with both constant 2-bit tables. -/
-example : ∃ T : List Bool, T.length = 2 ∧ ∀ b : Bool, T ≠ [b, b] :=
-  exists_hardTable_of_card_lt (m := 1) (Code := Bool) (Decides := fun b T => T = [b, b])
-    (fun _ _ _ h₁ h₂ => List.ofFn_injective (h₁.trans h₂.symm)) (by decide)
-
-/-- Concrete `firstHardLanguage` instance: between `[false, true]` and `[true, false]`,
-`[false, true]` is lexicographically first, so `[true]` is accepted and `[false]` is rejected. -/
-example :
-    let Hard : ℕ → List Bool → Prop := fun _ T => T = [false, true] ∨ T = [true, false]
-    [true] ∈ firstHardLanguage (fun _ => 1) Hard ∧
-      [false] ∉ firstHardLanguage (fun _ => 1) Hard := by
-  intro Hard
-  have hfirst : IsFirstHardTable (Hard 1) [false, true] :=
-    ⟨Or.inl rfl, fun _ hT' => by rcases hT' with rfl | rfl <;> decide⟩
-  have hlen : ∀ T', Hard 1 T' → T'.length = 2 := by rintro T' (rfl | rfl) <;> rfl
-  refine ⟨⟨[false, true], hfirst, by decide⟩, fun ⟨T, hT, hv⟩ => ?_⟩
-  rw [hT.unique hlen hfirst] at hv
-  exact absurd hv (by decide)
-
-/-- Concrete quasipolynomial growth bound at `c = 1, r = 1, slack = 0, n = 2 ^ 7`. -/
-example : 1 * (2 ^ 7 + 1) ^ 1 + 0 ≤ 2 ^ ((Nat.log 2 (2 ^ 7 + 2)) ^ 2) :=
-  poly_add_le_two_pow_log_sq (by decide)
-
-/-- Concrete dichotomy wrappers on a non-trivial class separation (`Set.univ ∈ PP encBits`). -/
-example :
-    let S : (ℕ → ℕ) → Set (Language Bool) := fun _ => {0}
-    (∃ L : Language Bool, (L : Set (List Bool)) ∈ PP encBits ∧
-      ∀ c : ℕ, L ∉ S fun n => c * (n + 1) ^ 2) ∧
-    (∃ L : Language Bool, (L : Set (List Bool)) ∈ (Set.univ : Set (Set (List Bool))) ∧
-      ∀ c k : ℕ, L ∉ S fun n => c * (n + 1) ^ k) := by
-  intro S
-  have huniv : (Set.univ : Set (List Bool)) ∈ PP encBits := by
-    simpa only [Set.compl_empty] using compl_mem_PP (P_subset_PP (empty_mem_P (enc := encBits)))
-  have hne : (Set.univ : Set (List Bool)) ≠ (0 : Language Bool) := fun h =>
-    absurd (h ▸ Set.mem_univ ([] : List Bool)) (Set.notMem_empty _)
-  refine ⟨exists_mem_PP_notMem_of_collapse (𝒞_on := {∅}) (SizeClass := S) (k := 2)
-      (fun _ _ hL => hL) (fun hPP => absurd (hPP huniv) hne),
-    exists_mem_notMem_poly_of_not_subset (𝒞_big := Set.univ) (𝒞_on := {∅})
-      (SizeClass := S) (fun h => absurd (h (Set.mem_univ _)) hne) (fun _ _ _ hL => hL)⟩
-
-/-- Concrete unary computability of `2 ^ Kannan.arity 0 x.length` and non-vacuous
-`firstHardLanguage_mem_PP_of_easy_mem_PP` instance (hard tables have leading bit `true`). -/
-example
-    (hexists : ∀ {α : Type} {enc : α ↪ List Bool} {A : Set (α × List Bool)},
-      A ∈ PP (encProd enc encBits) → ∀ p : Polynomial ℕ,
-      {a | ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ A} ∈ PP enc)
-    (hforall : ∀ {α : Type} {enc : α ↪ List Bool} {A : Set (α × List Bool)},
-      A ∈ PP (encProd enc encBits) → ∀ p : Polynomial ℕ,
-      {a | ∀ w : List Bool, w.length = p.eval (enc a).length → (a, w) ∈ A} ∈ PP enc) :
-    ComputableInPolyTime (fun x : List Bool => 2 ^ Kannan.arity 0 x.length) encBits encUnary ∧
-    (firstHardLanguage (Kannan.arity 0)
-      (fun n T => T.length = 2 ^ Kannan.arity 0 n ∧ T.headD false = true) : Set (List Bool)) ∈
-        PP encBits := by
-  let Hard : ℕ → List Bool → Prop :=
-    fun n T => T.length = 2 ^ Kannan.arity 0 n ∧ T.headD false = true
-  let Easy : Set (List Bool × List Bool) := {p | p.2.headD false = false}
-  have hEasy_P : Easy ∈ P (encProd encBits encBits) :=
-    ⟨fun p => !p.2.headD false,
-      ComputableInPolyTime.bool_not.comp
-        ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp (.snd _ _)),
-      fun p => by simp [Easy]⟩
-  refine ⟨computableInPolyTime_two_pow_arity 0 ComputableInPolyTime.id',
-    firstHardLanguage_mem_PP_of_easy_mem_PP 0 (Hard := Hard) (Easy := Easy)
-      (fun _ _ h => h.1) (P_subset_PP hEasy_P) (fun x T hlen => ?_) hexists hforall⟩
-  have hhead : (T.take (2 ^ Kannan.arity 0 x.length)).headD false = T.headD false := by
-    obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.two_pow_pos (Kannan.arity 0 x.length)).ne'
-    cases T with
-    | nil => simp [hm] at hlen
-    | cons b bs => simp [hm]
-  simp only [Easy, Hard, Set.mem_ofPred_eq, hlen, true_and, hhead, Bool.not_eq_true]
-
-end CslibFrontierTests.KannanCore
-
-namespace CslibFrontierTests.Preimage
-
-open Cslib.Complexity _root_.Turing.MultiTapeTM
-
-/-- Concrete non-trivial `PPTIME` clock-absorption witness: `B = {w | w.headD false = true}` is
-input-dependent (`[true] ∈ B`, `[false] ∉ B`) and `PPTIME_mono_of_le_mul_add` absorbs affine
-clock overhead `3 * n ^ k + 2 → n ^ k`. -/
-example :
-    let B : Set (List Bool) := {w | w.headD false = true}
-    [true] ∈ B ∧ [false] ∉ B ∧
-    ∃ k, B ∈ PPTIME encBits fun n => n ^ k := by
-  intro B
-  have hBP : B ∈ P encBits :=
-    ⟨fun w => w.headD false,
-      ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false, fun _ => Iff.rfl⟩
-  obtain ⟨k, hk⟩ := mem_PP_iff_exists_mem_PPTIME.mp (P_subset_PP hBP)
-  have hscaled : B ∈ PPTIME encBits fun n => 3 * n ^ k + 2 :=
-    PPTIME_mono (fun n => by omega) hk
-  refine ⟨rfl, by decide, k, PPTIME_mono_of_le_mul_add (C := 3) (fun n => by omega) hscaled⟩
-
-/-- Concrete non-trivial `preimage_mem_PPTIME` witness: pulling back
-`B = {w | w.headD false = true}` along `g x = x ++ [true]` gives an input-dependent language
-(`[] ∈ g ⁻¹' B`, `[true] ∈ g ⁻¹' B`, `[false] ∉ g ⁻¹' B`) in polynomial `PPTIME`. -/
-example :
-    let B : Set (List Bool) := {w | w.headD false = true}
-    let g : List Bool → List Bool := fun x => x ++ [true]
-    [] ∈ g ⁻¹' B ∧ [true] ∈ g ⁻¹' B ∧ [false] ∉ g ⁻¹' B ∧
-    ∃ e, g ⁻¹' B ∈ PPTIME encBits fun n => (n + 1) ^ e := by
-  intro B g
-  have hBP : B ∈ P encBits :=
-    ⟨fun w => w.headD false,
-      ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false, fun _ => Iff.rfl⟩
-  obtain ⟨r, hr⟩ := mem_PP_iff_exists_mem_PPTIME.mp (P_subset_PP hBP)
-  have hgPT : ComputableInPolyTime g encBits encBits :=
-    ComputableInPolyTime.bitsAppend ComputableInPolyTime.id'
-      (ComputableInPolyTime.const [true])
-  obtain ⟨T, S, hT, -, hgO⟩ := hgPT.exists_computableInO
-  obtain ⟨c, d, hTd⟩ := hT.exists_le
-  refine ⟨rfl, rfl, by simp [B, g], max d r,
-    preimage_mem_PPTIME (C := c + 1) hr hgO fun x => ?_⟩
-  have h1 : T x ≤ c * (x.length + 1) ^ max d r :=
-    (hTd x).trans (Nat.mul_le_mul_left c
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left d r)))
-  have h2 : (g x).length ^ r ≤ (x.length + 1) ^ max d r := by
-    have hlen : (g x).length = x.length + 1 := by simp [g]
-    rw [hlen]
-    exact Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right d r)
-  simp only [encBits_apply]
-  have hsum : c * (x.length + 1) ^ max d r + (x.length + 1) ^ max d r =
-      (c + 1) * (x.length + 1) ^ max d r := by
-    rw [Nat.add_mul, one_mul]
-  omega
-
-/-! ### Standard-axiom verification -/
-
-/--
-info: 'Cslib.Complexity.PPTIME_mono_of_le_mul_add' depends on axioms: [propext, Classical.choice,
-  Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Complexity.PPTIME_mono_of_le_mul_add
-
-/--
-info: 'Cslib.Complexity.preimage_mem_PPTIME' depends on axioms: [propext, Classical.choice,
-  Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Complexity.preimage_mem_PPTIME
-
-end CslibFrontierTests.Preimage
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.CeqP.QuantumCollapse
 

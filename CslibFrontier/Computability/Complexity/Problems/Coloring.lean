@@ -183,7 +183,7 @@ theorem computableInPolyTime_verifier (k : ℕ) :
 
 /-- `KColoring k` belongs to `NP`. -/
 theorem mem_NP (k : ℕ) : KColoring k ∈ NP encGraph :=
-  ⟨_, verifier k, (computableInPolyTime_verifier k), isVerifier k⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier k, (computableInPolyTime_verifier k), isVerifier k⟩
 
 end KColoring
 

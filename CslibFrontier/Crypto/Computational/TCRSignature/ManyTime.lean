@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.TCRSignature
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
@@ -243,8 +244,8 @@ structure TraceStep where
   deriving DecidableEq, Repr, Inhabited
 
 /-- Standard encoding of a `TraceStep`. -/
-enc_structure encTraceStep : TraceStep where
-  coin : encBool, hashKey : encBits, ots : encBits
+dec_structure encTraceStep traceStepDecoder : TraceStep where
+  coin : Decoder.bool, hashKey : Decoder.bits, ots : Decoder.bits
 
 attribute [fun_prop] encTraceStep_coin_polyTime encTraceStep_hashKey_polyTime
   encTraceStep_ots_polyTime encTraceStep_mk_polyTime
@@ -253,15 +254,6 @@ attribute [fun_prop] encTraceStep_coin_polyTime encTraceStep_hashKey_polyTime
 @[expose]
 def msgSigDecoder : Decoder (encProd encBits encBits) :=
   sigDecoder
-
-/-- Total decoder for `TraceStep`. -/
-@[expose]
-def traceStepDecoder : Decoder encTraceStep :=
-  (Decoder.bool.pair (Decoder.bits.pair Decoder.bits)).map
-    (fun (coin, hashKey, ots) => ⟨coin, hashKey, ots⟩)
-    (fun s => (s.coin, s.hashKey, s.ots))
-    (fun _ => rfl)
-    (fun _ => rfl)
 
 /-- Deterministically advance `cfg` by one `TraceStep`, truncating any query reply
 `encProd encBits encBits (step.hashKey, step.ots)` to `limit` bits. -/
@@ -513,28 +505,13 @@ structure TcrSavedState where
   deriving DecidableEq, Repr, Inhabited
 
 /-- Standard encoding of `TcrSavedState`. -/
-enc_structure encTcrSavedState : TcrSavedState where
-  active : encBool,
-  keys : (encProd encBits encBits),
-  coinAtSlot : encBool,
-  remSteps : encUnary,
-  preTrace : (encList encTraceStep)
+dec_structure encTcrSavedState tcrStateDecoder : TcrSavedState where
+  active : Decoder.bool, keys : (Decoder.pair Decoder.bits Decoder.bits),
+  coinAtSlot : Decoder.bool, remSteps : Decoder.unary, preTrace : (Decoder.list traceStepDecoder)
 
 attribute [fun_prop] encTcrSavedState_active_polyTime encTcrSavedState_keys_polyTime
   encTcrSavedState_coinAtSlot_polyTime encTcrSavedState_remSteps_polyTime
   encTcrSavedState_preTrace_polyTime encTcrSavedState_mk_polyTime
-
-/-- Total decoder for `TcrSavedState`. -/
-@[expose]
-def tcrStateDecoder : Decoder encTcrSavedState :=
-  (Decoder.bool.pair
-    ((Decoder.bits.pair Decoder.bits).pair
-      (Decoder.bool.pair (Decoder.unary.pair (Decoder.list traceStepDecoder))))).map
-    (fun (active, keys, coinAtSlot, remSteps, preTrace) =>
-      ⟨active, keys, coinAtSlot, remSteps, preTrace⟩)
-    (fun s => (s.active, s.keys, s.coinAtSlot, s.remSteps, s.preTrace))
-    (fun _ => rfl)
-    (fun _ => rfl)
 
 /-- Many-query two-stage target-collision adversary against `H` ([BonehShoup2023], proof of
 Theorem 13.2, p. 534): `choose n` samples `keys ← S.keyGen (otsParam H n)` and a uniform dyadic

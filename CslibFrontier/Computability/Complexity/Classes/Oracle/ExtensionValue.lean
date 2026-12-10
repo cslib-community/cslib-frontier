@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Extension
-public import CslibFrontier.Computability.Complexity.Reduction.BoundedOracle
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.WordOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.PolyTime
 

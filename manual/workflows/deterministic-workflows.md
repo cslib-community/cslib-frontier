@@ -366,14 +366,14 @@ example : {w : List Bool | w.headD false = true} ∈ NP encBits :=
   P_subset_NP startsTrue_mem_P
 ```
 
-For NP, additionally supply a verifier and a polynomial certificate-length condition. In this API `IsVerifier` requires the witness length to **equal** the polynomial evaluated at encoded input length; use [IsVerifier.of_padding](../../CslibFrontier/Computability/Complexity/Classes/NP.lean) when adapting a bounded-witness presentation. The client reuses the library's Clique theorem:
+For NP, additionally supply a verifier and a polynomial certificate-length condition. `NP` is defined as the projection of a polynomially balanced witness set in P ([mem_NP_iff_polyBalanced](../../CslibFrontier/Computability/Complexity/Classes/NP.lean)); `mem_NP` gives the verifier form, in which `IsVerifier` requires the witness length to **equal** the polynomial evaluated at encoded input length; use [IsVerifier.of_padding](../../CslibFrontier/Computability/Complexity/Classes/NP.lean) when adapting a bounded-witness presentation. The client reuses the library's Clique theorem:
 
 <!-- excerpt: deterministic-np -->
 ```lean
 /-- For NP, the verifier also needs a proved certificate bound: here exactly the encoded
 instance length, represented by the polynomial `X`. -/
 theorem clique_mem_NP : Clique ∈ NP encCliqueInstance :=
-  ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
+  mem_NP.2 ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
 ```
 
 **Result:** the first example supplies P membership and then NP membership by inclusion; the second supplies Clique's NP membership using the existing verifier and its exact witness-length theorem. These are applications of the library's class interfaces.
