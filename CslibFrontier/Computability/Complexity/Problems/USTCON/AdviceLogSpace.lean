@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Advice.LogSpace
-public import CslibFrontier.Computability.Complexity.Problems.USTCON.UniversalTraversal
+public import CslibFrontier.Computability.Complexity.Problems.USTCON
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Complexity.Problems.USTCON.UniversalTraversal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Boolean
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
-import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Sqrt
 
 /-!
@@ -24,15 +25,14 @@ This module gives the direct Aleliunas–Karp–Lipton–Lovász–Rackoff [Alel
 undirected `s`–`t` connectivity belongs to **`L/poly`**, independent of Reingold's deterministic
 log-space algorithm (`USTCON_mem_L`):
 
-1. **Polynomial-length unary-port UTS advice (`utsDeg`, `utsAdviceLen`, `encodePortSeq`,
-   `utsAdvice`):**
+1. **Polynomial-length unary-port UTS advice (`utsDeg`, `utsAdviceLen`):**
    For input bit-length `m`, set `d := Nat.sqrt m + 2`, so every `USTCONInstance` of encoded length
    `m` satisfies `I.n ≤ d`. Taking a component-universal traversal sequence `σ : List (Fin d)` from
    `exists_componentUniversalTraversalSequence d d`, encoding each port `p : Fin d` in unary as
    `1^p 0` (`≤ d` bits), and padding with trailing `false` bits yields a non-uniform advice string
-   `utsAdvice m` of exact polynomially bounded length
+   of exact polynomially bounded length
    `utsAdviceLen m := 8 * d ^ 6 * (Nat.clog 2 (d * d + 2) + 1)`.
-2. **Deterministic log-space traversal verifier (`utsWalkProgram`, `runAdviceWalk`):**
+2. **Deterministic log-space traversal verifier:**
    A fixed 8-register `Turing.CounterProgram` reads
    `encProd encBits encBits (adv, x) = delimit adv ++ x`, parses and validates that `x` is a
    well-formed `encUSTCON I` (positive `n`, `s < n`, `t < n`, symmetric zero-diagonal `n × n`
@@ -54,9 +54,6 @@ are tracked separately in #459.
 
 * `Cslib.Complexity.utsDeg`, `Cslib.Complexity.utsAdviceLen`: degree parameter and exact
   polynomially bounded advice-length schedule for unary-encoded UTS advice.
-* `Cslib.Complexity.encodePortSeq`: unary `1^p 0` bit encoding of a port-label sequence.
-* `Cslib.Complexity.runAdviceWalk`: pure functional semantics of the unary-port advice walk on a
-  `USTCONInstance`.
 
 ## Main results
 
@@ -91,21 +88,6 @@ at input bit-length `m`. -/
 @[expose] def utsAdviceLen (m : ℕ) : ℕ :=
   8 * utsDeg m ^ 6 * (Nat.clog 2 (utsDeg m * utsDeg m + 2) + 1)
 
-/-- Unary bit encoding of a port-label sequence `σ : List (Fin d)`: each port `p` is written as
-`p` ones followed by a single `false` delimiter (`p + 1 ≤ d` bits). -/
-@[expose] def encodePortSeq {d : ℕ} (σ : List (Fin d)) : List Bool :=
-  σ.flatMap fun p => List.replicate p.val true ++ [false]
-
-theorem length_encodePortSeq_le {d : ℕ} (σ : List (Fin d)) :
-    (encodePortSeq σ).length ≤ σ.length * d := by
-  induction σ with
-  | nil => simp [encodePortSeq]
-  | cons p tl ih =>
-    simp only [encodePortSeq, List.flatMap_cons, List.length_append, List.length_replicate,
-      List.length_cons, List.length_nil, Nat.zero_add, Nat.add_mul, one_mul] at ih ⊢
-    have hp : p.val + 1 ≤ d := p.isLt
-    omega
-
 /-- `utsAdviceLen` is polynomially bounded in the input bit-length `m`. -/
 theorem polynomiallyBounded_utsAdviceLen : PolynomiallyBounded utsAdviceLen := by
   have hdeg : PolynomiallyBounded utsDeg := by
@@ -122,8 +104,22 @@ theorem polynomiallyBounded_utsAdviceLen : PolynomiallyBounded utsAdviceLen := b
     (PolynomiallyBounded.const 8).mul (hdeg.pow 6)
   exact hpow.mul hclog
 
-/-- Every `USTCONInstance` has `I.n ≤ utsDeg I.encode.length`. -/
-theorem USTCONInstance.n_le_utsDeg_length (I : USTCONInstance) :
+/-- Unary bit encoding of a port-label sequence `σ : List (Fin d)`: each port `p` is written as
+`p` ones followed by a single `false` delimiter (`p + 1 ≤ d` bits). -/
+private def encodePortSeq {d : ℕ} (σ : List (Fin d)) : List Bool :=
+  σ.flatMap fun p => List.replicate p.val true ++ [false]
+
+private theorem length_encodePortSeq_le {d : ℕ} (σ : List (Fin d)) :
+    (encodePortSeq σ).length ≤ σ.length * d := by
+  induction σ with
+  | nil => simp [encodePortSeq]
+  | cons p tl ih =>
+    simp only [encodePortSeq, List.flatMap_cons, List.length_append, List.length_replicate,
+      List.length_cons, List.length_nil, Nat.zero_add, Nat.add_mul, one_mul] at ih ⊢
+    have hp : p.val + 1 ≤ d := p.isLt
+    omega
+
+private theorem n_le_utsDeg_length (I : USTCONInstance) :
     I.n ≤ utsDeg I.encode.length := by
   have hlen : I.encode.length = I.n + I.s + I.t + 3 + I.n * I.n := I.toSTCONInstance.length_encode
   have hle : I.n ≤ Nat.sqrt I.encode.length := Nat.le_sqrt.mpr (by omega)
@@ -132,7 +128,7 @@ theorem USTCONInstance.n_le_utsDeg_length (I : USTCONInstance) :
 
 /-- Pure functional semantics of the unary-port advice walk on `I : USTCONInstance`, starting at
 vertex `v` with current port accumulator `p` and remaining advice bits `adv`. -/
-@[expose] def runAdviceWalk (I : USTCONInstance) : ℕ → ℕ → List Bool → Bool
+private def runAdviceWalk (I : USTCONInstance) : ℕ → ℕ → List Bool → Bool
   | v, p, adv =>
     if v = I.t.val then true
     else
@@ -148,9 +144,7 @@ vertex `v` with current port accumulator `p` and remaining advice bits `adv`. -/
           else v
         runAdviceWalk I v' 0 rest
 
-/-- **Soundness of `runAdviceWalk`**: for any advice bitstring `adv`, accepting from any vertex
-reachable from `I.s` implies `I ∈ USTCON`. -/
-theorem runAdviceWalk_sound (I : USTCONInstance) :
+private theorem runAdviceWalk_sound (I : USTCONInstance) :
     ∀ (adv : List Bool) (v p : ℕ) (hv : v < I.n),
       I.graph.Reachable I.s ⟨v, hv⟩ →
       runAdviceWalk I v p adv = true →
@@ -192,25 +186,28 @@ private theorem runAdviceWalk_replicate_true (I : USTCONInstance) (v : ℕ) (hvt
     rw [runAdviceWalk_replicate_true I v hvt k (p + 1) rest,
       show p + 1 + k = p + (k + 1) by omega]
 
-/-- **Completeness of `runAdviceWalk`**: if walking `σ : List (Fin d)` on `I.toRotationMap d hd`
-from `v` reaches `I.t`, then `runAdviceWalk` accepts `encodePortSeq σ ++ pad` for any trailing
-padding `pad`. -/
-theorem runAdviceWalk_complete_of_walkAt (I : USTCONInstance) {d : ℕ} (hd : I.n ≤ d)
+private theorem runAdviceWalk_complete_of_walkAt (I : USTCONInstance) {d : ℕ} (hd : I.n ≤ d)
     (pad : List Bool) :
     ∀ (σ : List (Fin d)) (v : Fin I.n),
       (∃ i ≤ σ.length, (I.toRotationMap d hd).walkAt (v,
           fun j : Fin σ.length => σ[j.val]) i = I.t) →
       runAdviceWalk I v.val 0 (encodePortSeq σ ++ pad) = true
   | [], v, ⟨i, hi, hit⟩ => by
-    obtain rfl : i = 0 := by simp at hi; omega
-    unfold runAdviceWalk; simp [show v = I.t from hit]
+    obtain rfl : i = 0 := by
+      simp at hi
+      omega
+    unfold runAdviceWalk
+    simp [show v = I.t from hit]
   | q :: tl, v, ⟨i, hi, hit⟩ => by
     by_cases hvt : v.val = I.t.val
-    · unfold runAdviceWalk; simp [hvt]
+    · unfold runAdviceWalk
+      simp [hvt]
     · cases i with
       | zero => exact absurd (congrArg Fin.val hit) hvt
       | succ i =>
-        have hi' : i ≤ tl.length := by simp at hi; omega
+        have hi' : i ≤ tl.length := by
+          simp at hi
+          omega
         have hstep_walk : ∀ m ≤ tl.length,
             (I.toRotationMap d hd).walkAt
               (v, fun j : Fin (q :: tl).length => (q :: tl)[j.val]) (m + 1) =
@@ -218,7 +215,9 @@ theorem runAdviceWalk_complete_of_walkAt (I : USTCONInstance) {d : ℕ} (hd : I.
               ((I.toRotationMap d hd).neighbor v q, fun j : Fin tl.length => tl[j.val]) m := by
           intro m hm
           induction m with
-          | zero => rw [(I.toRotationMap d hd).walkAt_succ_of_lt _ (by simp)]; rfl
+          | zero =>
+            rw [(I.toRotationMap d hd).walkAt_succ_of_lt _ (by simp)]
+            rfl
           | succ m ihm =>
             have hlt2 : m < tl.length := by omega
             rw [(I.toRotationMap d hd).walkAt_succ_of_lt _ (by simp; omega),
@@ -237,7 +236,8 @@ theorem runAdviceWalk_complete_of_walkAt (I : USTCONInstance) {d : ℕ} (hd : I.
             else v.val) = ((I.toRotationMap d hd).neighbor v q).val := by
           rw [USTCONInstance.neighbor_toRotationMap]
           by_cases hp : q.val < I.n
-          · simp only [hp, ↓reduceDIte, v.isLt, Fin.eta]; cases I.adj v ⟨q.val, hp⟩ <;> rfl
+          · simp only [hp, ↓reduceDIte, v.isLt, Fin.eta]
+            cases I.adj v ⟨q.val, hp⟩ <;> rfl
           · simp only [hp, ↓reduceDIte]
         rw [hnext_val]
         exact runAdviceWalk_complete_of_walkAt I hd pad tl
@@ -273,7 +273,7 @@ private theorem mem_USTCON_iff_runAdviceWalk_utsAdvice (I : USTCONInstance) :
     let d := utsDeg m
     let hspec := Classical.choose_spec (exists_componentUniversalTraversalSequence d d)
     let σ := Classical.choose (exists_componentUniversalTraversalSequence d d)
-    have hnd : I.n ≤ d := I.n_le_utsDeg_length
+    have hnd : I.n ≤ d := n_le_utsDeg_length I
     have hwalk := (I.mem_USTCON_iff_exists_walkAt_of_componentUTS hnd
       (fun k hk => hspec.2 k (hk.trans hnd))).mp hI
     exact runAdviceWalk_complete_of_walkAt I hnd
@@ -356,15 +356,6 @@ private theorem bounded8 {B r0 r1 r2 r3 r4 r5 r6 r7 : ℕ}
   simp only [List.mem_cons, List.not_mem_nil, or_false]
   omega
 
-private theorem getElem?_pair_marker (adv x : List Bool) {j : ℕ} (hj : j < adv.length) :
-    (delimit adv ++ x)[2 * j]? = some true := by
-  rw [List.getElem?_append_left (by enc_len), getElem?_delimit_two_mul hj]
-
-private theorem getElem?_pair_adv (adv x : List Bool) {j : ℕ} (hj : j < adv.length) :
-    (delimit adv ++ x)[2 * j + 1]? = some adv[j] := by
-  rw [List.getElem?_append_left (by enc_len),
-    getElem?_delimit_two_mul_add_one hj, List.getElem?_eq_getElem hj]
-
 /-- Validated header fields parsed from the unary prefix `1^n 0 1^s 0 1^t 0` of `x`. -/
 private structure ParsedHeader (x : List Bool) (n s t : ℕ) : Prop where
   n_pos : 0 < n
@@ -394,7 +385,7 @@ private theorem reaches_scanFrame (adv x : List Bool) {B : ℕ} (hB : adv.length
     cp_step [getElem?_delimit_append_length]
   | succ m ih =>
     have hlt : k < adv.length := by omega
-    cp_step [getElem?_pair_marker adv x hlt]
+    cp_step [(getElem?_delimit_append adv x hlt).1]
     cp_step
     exact ih (k + 1) (by omega) (by omega)
 
@@ -459,6 +450,45 @@ private theorem reaches_scanXUnary (adv x : List Bool) {B c r onFalse off : ℕ}
       · exact Or.inl ⟨m, hm1, hm2, hstep.trans hm3⟩
       · exact Or.inr ⟨m, hm0, hm1, hm2, hstep.trans hm3⟩
 
+/-- Scan one unary header field at `(c, c + 1)` and run its range-check `lt` instruction at
+`c + 2`, either reaching `c + 3` with the validated value or rejecting at `35`. -/
+private theorem reaches_scanAndCheckField (adv x : List Bool) {B c r off : ℕ}
+    {e lhs rhs : Expr} {P : ℕ → Prop}
+    (hread : utsWalkProgram.instr c = read e (c + 1) (c + 2) 35)
+    (hinc : utsWalkProgram.instr (c + 1) = assign r (add (reg r) (const 1)) c)
+    (hlt_instr : utsWalkProgram.instr (c + 2) = lt lhs rhs (c + 3) 35)
+    (regs : ℕ → List ℕ)
+    (hset : ∀ k, (regs k).set r ((regs k).getD r 0 + 1) = regs (k + 1))
+    (heval : ∀ k, e.eval (regs k) = 2 * adv.length + 1 + (off + k))
+    (hcheck : ∀ k, lhs.eval (regs k) < rhs.eval (regs k) ↔ P k)
+    (hbound : ∀ k ≤ x.length, ∀ rv ∈ regs k, rv ≤ B)
+    (hbad_none : ∀ k, (∀ i < k, x[off + i]? = some true) → x[off + k]? = none →
+      ¬ ∃ I : USTCONInstance, x = encUSTCON I)
+    (hbad_lt : ∀ k, (∀ i < k, x[off + i]? = some true) → x[off + k]? = some false → ¬ P k →
+      ¬ ∃ I : USTCONInstance, x = encUSTCON I) :
+    (∃ k, P k ∧ off + k < x.length ∧
+          (∀ i < k, x[off + i]? = some true) ∧ x[off + k]? = some false ∧
+          utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
+            (c, regs 0) (c + 3, regs k)) ∨
+    ((¬ ∃ I : USTCONInstance, x = encUSTCON I) ∧
+      ∃ regs', (∀ rv ∈ regs', rv ≤ B) ∧
+        utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
+          (c, regs 0) (35, regs')) := by
+  rcases reaches_scanXUnary adv x hread hinc regs hset heval hbound with
+    ⟨k, hk_bits, hk_sep, hreach⟩ | ⟨k, hk_le, hk_bits, hk_none, hreach⟩
+  · have hk_lt : off + k < x.length := (List.getElem?_eq_some_iff.mp hk_sep).1
+    have hbk : ∀ rv ∈ regs k, rv ≤ B := hbound k (by omega)
+    by_cases hPk : P k
+    · refine Or.inl ⟨k, hPk, hk_lt, hk_bits, hk_sep, hreach.trans ?_⟩
+      refine Reaches.lt hlt_instr hbk ?_
+      simp only [(hcheck k).mpr hPk, ↓reduceIte]
+      exact Reaches.refl _
+    · refine Or.inr ⟨hbad_lt k hk_bits hk_sep hPk, regs k, hbk, hreach.trans ?_⟩
+      refine Reaches.lt hlt_instr hbk ?_
+      simp only [mt (hcheck k).mp hPk, ↓reduceIte]
+      exact Reaches.refl _
+  · exact Or.inr ⟨hbad_none k hk_bits hk_none, regs k, hbound k hk_le, hreach⟩
+
 private theorem length_encUSTCON (I : USTCONInstance) :
     (encUSTCON I).length = I.n + I.s + I.t + 3 + I.n * I.n :=
   I.toSTCONInstance.length_encode
@@ -477,10 +507,10 @@ private theorem getElem?_encUSTCON_t (I : USTCONInstance) {i : ℕ} (hi : i ≤ 
     I.toSTCONInstance.getElem?_encode_t hi
   rwa [show I.n + 1 + I.s + 1 + i = I.n + I.s + 2 + i by omega] at h
 
-private theorem getElem?_encUSTCON_matrix (I : USTCONInstance) {a b : ℕ}
-    (ha : a < I.n) (hb : b < I.n) :
-    (encUSTCON I)[I.n + I.s + I.t + 3 + (a * I.n + b)]? = some (I.adj ⟨a, ha⟩ ⟨b, hb⟩) :=
-  I.toSTCONInstance.getElem?_encode_matrix ha hb
+private theorem getElem?_encUSTCON_matrix (I : USTCONInstance) {u v : ℕ}
+    (hu : u < I.n) (hv : v < I.n) :
+    (encUSTCON I)[I.n + I.s + I.t + 3 + (u * I.n + v)]? = some (I.adj ⟨u, hu⟩ ⟨v, hv⟩) :=
+  I.toSTCONInstance.getElem?_encode_matrix hu hv
 
 private theorem unary_field_eq {x : List Bool} {off a b : ℕ}
     (ha : ∀ i ≤ a, x[off + i]? = some (decide (i < a)))
@@ -488,15 +518,21 @@ private theorem unary_field_eq {x : List Bool} {off a b : ℕ}
     a = b := by
   by_contra hne
   rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-  · have h1 := hb_bits a hlt; have h2 := ha a le_rfl; rw [h1] at h2; simp at h2
-  · have h1 := ha b hgt.le; rw [hb_sep] at h1; simp [hgt] at h1
+  · have h1 := hb_bits a hlt
+    have h2 := ha a le_rfl
+    rw [h1] at h2
+    simp at h2
+  · have h1 := ha b hgt.le
+    rw [hb_sep] at h1
+    simp [hgt] at h1
 
 private theorem unary_field_ne_of_none {x : List Bool} {off a k : ℕ}
     (ha_sep : x[off + a]? = some false) (ha_lt : off + a < x.length)
     (hk_bits : ∀ i < k, x[off + i]? = some true) (hk_none : x[off + k]? = none) : False := by
   have hge : x.length ≤ off + k := List.getElem?_eq_none_iff.mp hk_none
   have h2 := hk_bits a (by omega)
-  rw [h2] at ha_sep; cases ha_sep
+  rw [h2] at ha_sep
+  cases ha_sep
 
 private theorem header_fields_eq {I : USTCONInstance} {n s t : ℕ}
     (hn_bits : ∀ i < n, (encUSTCON I)[i]? = some true) (hn_sep : (encUSTCON I)[n]? = some false)
@@ -528,94 +564,76 @@ private theorem reaches_parseHeader (adv x : List Bool) {B : ℕ}
   have hb8 (a b c : ℕ) (ha : a ≤ x.length) (hb : b ≤ x.length) (hc : c ≤ x.length) :
       ∀ r ∈ [adv.length, a, b, c, 0, 0, 0, 0], r ≤ B :=
     bounded8 hadv_le (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-  have hscanN := reaches_scanXUnary adv x (B := B) (c := 2) (r := 1) (onFalse := 4) (off := 0)
-    (e := add xOffExpr (reg 1)) rfl rfl (fun k => [adv.length, k, 0, 0, 0, 0, 0, 0])
-    (fun _ => by simp) (fun k => by simp [xOffExpr])
-    (fun k hk => hb8 k 0 0 hk (by omega) (by omega))
-  rcases hscanN with ⟨n, hn_bits, hn_sep, hreachN⟩ | ⟨k, hk, hk_bits, hk_none, hreachN⟩
+  rcases reaches_scanAndCheckField adv x (B := B) (c := 2) (r := 1) (off := 0)
+      (P := fun n => 0 < n) rfl rfl rfl (fun k => [adv.length, k, 0, 0, 0, 0, 0, 0])
+      (fun _ => by simp) (fun k => by simp [xOffExpr]) (fun _ => by simp)
+      (fun k hk => hb8 k 0 0 hk (by omega) (by omega))
+      (fun k hk_bits hk_none ⟨I, hIx⟩ => by
+        subst hIx
+        exact unary_field_ne_of_none (off := 0) (a := I.n)
+          (by simpa using getElem?_encUSTCON_n I le_rfl)
+          (by have := length_encUSTCON I; omega) hk_bits hk_none)
+      (fun n hn_bits hn_sep hnp ⟨I, hIx⟩ => by
+        subst hIx
+        have hIn : I.n = n := unary_field_eq (off := 0)
+          (fun i hi => by simpa using getElem?_encUSTCON_n I hi) hn_bits hn_sep
+        have := I.n_pos
+        omega) with
+    ⟨n, hn_pos, hn_lt, hn_bits, hn_sep, hreachN⟩ | hrej
   · simp only [Nat.zero_add] at hn_bits hn_sep
-    have hn_lt_x : n < x.length := (List.getElem?_eq_some_iff.mp hn_sep).1
     have hIn_eq (I : USTCONInstance) (hIx : encUSTCON I = x) : I.n = n := by
       subst hIx
-      exact unary_field_eq (off := 0) (fun i hi => by simpa using getElem?_encUSTCON_n I hi)
+      exact unary_field_eq (off := 0)
+        (fun i hi => by simpa using getElem?_encUSTCON_n I hi)
         (fun i hi => by simpa using hn_bits i hi) (by simpa using hn_sep)
-    by_cases hn_pos : 0 < n
-    · have hstep4 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-          (4, [adv.length, n, 0, 0, 0, 0, 0, 0]) (5, [adv.length, n, 0, 0, 0, 0, 0, 0]) := by
-        cp_step
-      have hscanS := reaches_scanXUnary adv x (B := B) (c := 5) (r := 2) (onFalse := 7)
-        (off := n + 1) (e := add (add xOffExpr (add (reg 1) (const 1))) (reg 2)) rfl rfl
-        (fun k => [adv.length, n, k, 0, 0, 0, 0, 0]) (fun _ => by simp)
-        (fun k => by simp [xOffExpr]; omega) (fun k hk => hb8 n k 0 (by omega) hk (by omega))
-      rcases hscanS with ⟨s, hs_bits, hs_sep, hreachS⟩ | ⟨k, hk, hk_bits, hk_none, hreachS⟩
-      · have hs_lt_x : n + 1 + s < x.length := (List.getElem?_eq_some_iff.mp hs_sep).1
-        have hIs_eq (I : USTCONInstance) (hIx : encUSTCON I = x) : I.s.val = s := by
-          have hIn := hIn_eq I hIx; subst hIx
-          exact unary_field_eq (off := n + 1)
+    rcases reaches_scanAndCheckField adv x (B := B) (c := 5) (r := 2) (off := n + 1)
+        (P := fun s => s < n) rfl rfl rfl (fun k => [adv.length, n, k, 0, 0, 0, 0, 0])
+        (fun _ => by simp) (fun k => by simp [xOffExpr]; omega) (fun _ => by simp)
+        (fun k hk => hb8 n k 0 (by omega) hk (by omega))
+        (fun k hk_bits hk_none ⟨I, hIx⟩ => by
+          have hIn := hIn_eq I hIx.symm
+          subst hIx
+          exact unary_field_ne_of_none (off := n + 1) (a := I.s.val)
+            (by simpa [hIn] using getElem?_encUSTCON_s I le_rfl)
+            (by have := length_encUSTCON I; omega) hk_bits hk_none)
+        (fun s hs_bits hs_sep hslt ⟨I, hIx⟩ => by
+          have hIn := hIn_eq I hIx.symm
+          subst hIx
+          have hIs : I.s.val = s := unary_field_eq (off := n + 1)
             (fun i hi => by simpa [hIn] using getElem?_encUSTCON_s I hi) hs_bits hs_sep
-        by_cases hs_lt : s < n
-        · have hstep7 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-              (7, [adv.length, n, s, 0, 0, 0, 0, 0]) (8, [adv.length, n, s, 0, 0, 0, 0, 0]) := by
-            cp_step
-          have hscanT := reaches_scanXUnary adv x (B := B) (c := 8) (r := 3) (onFalse := 10)
-            (off := n + s + 2)
-            (e := add (add xOffExpr (add (add (reg 1) (reg 2)) (const 2))) (reg 3)) rfl rfl
-            (fun k => [adv.length, n, s, k, 0, 0, 0, 0]) (fun _ => by simp)
-            (fun k => by simp [xOffExpr]; omega) (fun k hk => hb8 n s k (by omega) (by omega) hk)
-          rcases hscanT with ⟨t, ht_bits, ht_sep, hreachT⟩ | ⟨k, hk, hk_bits, hk_none, hreachT⟩
-          · have ht_lt_x : n + s + 2 + t < x.length := (List.getElem?_eq_some_iff.mp ht_sep).1
-            by_cases ht_lt : t < n
-            · have hstep10 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-                  (10, [adv.length, n, s, t, 0, 0, 0, 0])
-                  (12, [adv.length, n, s, t, 0, 0, 0, 2 * adv.length + 1 + (n + s + t + 3)]) := by
-                cp_step
-                cp_step [xOffExpr, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
-              exact Or.inl ⟨n, s, t,
-                ⟨hn_pos, hs_lt, ht_lt, hn_bits, hn_sep, hs_bits, hs_sep, ht_bits, ht_sep⟩,
-                by omega, (((hreachN.trans hstep4).trans hreachS).trans hstep7).trans
-                  (hreachT.trans hstep10)⟩
-            · refine Or.inr ⟨?_, _, hb8 n s t (by omega) (by omega) (by omega),
-                (((hreachN.trans hstep4).trans hreachS).trans hstep7).trans (hreachT.trans ?_)⟩
-              · rintro ⟨I, rfl⟩
-                obtain ⟨hIn, _, hIt⟩ :=
-                  header_fields_eq hn_bits hn_sep hs_bits hs_sep ht_bits ht_sep
-                have := I.t.isLt
-                omega
-              · cp_step
-          · refine Or.inr ⟨?_, _, hb8 n s k (by omega) (by omega) hk,
-              (((hreachN.trans hstep4).trans hreachS).trans hstep7).trans hreachT⟩
-            rintro ⟨I, rfl⟩
-            have hIn := hIn_eq I rfl
-            have hIs := hIs_eq I rfl
+          have := I.s.isLt
+          omega) with
+      ⟨s, hs_lt, hs_len, hs_bits, hs_sep, hreachS⟩ | ⟨hnot, regs, hregs, hreachS⟩
+    · rcases reaches_scanAndCheckField adv x (B := B) (c := 8) (r := 3) (off := n + s + 2)
+          (P := fun t => t < n) rfl rfl rfl (fun k => [adv.length, n, s, k, 0, 0, 0, 0])
+          (fun _ => by simp) (fun k => by simp [xOffExpr]; omega) (fun _ => by simp)
+          (fun k hk => hb8 n s k (by omega) (by omega) hk)
+          (fun k hk_bits hk_none ⟨I, hIx⟩ => by
+            have hIn := hIn_eq I hIx.symm
+            subst hIx
+            have hIs : I.s.val = s := unary_field_eq (off := n + 1)
+              (fun i hi => by simpa [hIn] using getElem?_encUSTCON_s I hi)
+              hs_bits hs_sep
             exact unary_field_ne_of_none (off := n + s + 2) (a := I.t.val)
               (by simpa [hIn, hIs] using getElem?_encUSTCON_t I le_rfl)
-              (by rw [length_encUSTCON]; omega) hk_bits hk_none
-        · refine Or.inr ⟨?_, _, hb8 n s 0 (by omega) (by omega) (by omega),
-            (hreachN.trans hstep4).trans (hreachS.trans ?_)⟩
-          · rintro ⟨I, rfl⟩
-            have hIn := hIn_eq I rfl
-            have hIs := hIs_eq I rfl
-            have := I.s.isLt
-            omega
-          · cp_step
-      · refine Or.inr ⟨?_, _, hb8 n k 0 (by omega) hk (by omega),
-          (hreachN.trans hstep4).trans hreachS⟩
-        rintro ⟨I, rfl⟩
-        have hIn := hIn_eq I rfl
-        exact unary_field_ne_of_none (off := n + 1) (a := I.s.val)
-          (by simpa [hIn] using getElem?_encUSTCON_s I le_rfl)
-          (by rw [length_encUSTCON]; omega) hk_bits hk_none
-    · refine Or.inr ⟨?_, _, hb8 n 0 0 (by omega) (by omega) (by omega), hreachN.trans ?_⟩
-      · rintro ⟨I, rfl⟩
-        have hIn := hIn_eq I rfl
-        have := I.n_pos
-        omega
-      · cp_step
-  · refine Or.inr ⟨?_, _, hb8 k 0 0 hk (by omega) (by omega), hreachN⟩
-    rintro ⟨I, rfl⟩
-    exact unary_field_ne_of_none (off := 0) (a := I.n)
-      (by simpa using getElem?_encUSTCON_n I le_rfl)
-      (by rw [length_encUSTCON]; omega) hk_bits hk_none
+              (by have := length_encUSTCON I; omega) hk_bits hk_none)
+          (fun t ht_bits ht_sep htlt ⟨I, hIx⟩ => by
+            subst hIx
+            obtain ⟨hIn, _, hIt⟩ :=
+              header_fields_eq hn_bits hn_sep hs_bits hs_sep ht_bits ht_sep
+            have := I.t.isLt
+            omega) with
+        ⟨t, ht_lt, ht_len, ht_bits, ht_sep, hreachT⟩ | ⟨hnot, regs, hregs, hreachT⟩
+      · have hstep11 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
+            (11, [adv.length, n, s, t, 0, 0, 0, 0])
+            (12, [adv.length, n, s, t, 0, 0, 0, 2 * adv.length + 1 + (n + s + t + 3)]) := by
+          cp_step [xOffExpr, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
+        exact Or.inl ⟨n, s, t,
+          ⟨hn_pos, hs_lt, ht_lt, hn_bits, hn_sep, hs_bits, hs_sep, ht_bits, ht_sep⟩,
+          by omega, ((hreachN.trans hreachS).trans hreachT).trans hstep11⟩
+      · exact Or.inr ⟨hnot, regs, hregs, (hreachN.trans hreachS).trans hreachT⟩
+    · exact Or.inr ⟨hnot, regs, hregs, hreachN.trans hreachS⟩
+  · exact Or.inr hrej
 
 /-- Phase 3 single-cell check at `(u, w)` from label `14`: advances to `w + 1` iff valid, else
 rejects at `35`. -/
@@ -635,63 +653,61 @@ private theorem reaches_checkCell (adv x : List Bool) {n s t hdr B : ℕ}
     bounded8 hB.1 hB.2.1 hB.2.2.1 hB.2.2.2.1 (by omega) (by omega) (by omega) hB.2.2.2.2
   have h1 : hdr + (u * n + w) = 2 * adv.length + 1 + (n + s + t + 3 + (u * n + w)) := by omega
   have h2 : hdr + (w * n + u) = 2 * adv.length + 1 + (n + s + t + 3 + (w * n + u)) := by omega
-  have h15 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-      (14, [adv.length, n, s, t, u, w, 0, hdr]) (15, [adv.length, n, s, t, u, w, 0, hdr]) := by
-    cp_step
   cases hx1 : x[n + s + t + 3 + (u * n + w)]? with
   | none =>
-    refine Or.inr ⟨(fun ⟨_, h, _⟩ => by rw [hx1] at h; cases h), _, hb, h15.trans ?_⟩
+    refine Or.inr ⟨(fun ⟨_, h, _⟩ => by simp [hx1] at h), _, hb, ?_⟩
+    cp_step
     cp_step [matEntryExpr, h1, getElem?_delimit_append_boundary, hx1]
   | some b =>
-    cases b with
-    | true =>
-      by_cases huw : u = w
-      · refine Or.inr ⟨(fun ⟨_, hb1, hne, _⟩ => by
-            rw [hx1] at hb1; injection hb1 with e; exact hne e.symm huw), _, hb, h15.trans ?_⟩
-        cp_step [matEntryExpr, h1, getElem?_delimit_append_boundary, hx1]
-        cp_step [eval_eqB, huw, decide_true, Bool.toNat_true]
-      · cases hx2 : x[n + s + t + 3 + (w * n + u)]? with
-        | none =>
-          refine Or.inr ⟨(fun ⟨_, _, _, hb2⟩ => by rw [hx2] at hb2; cases hb2), _, hb, h15.trans ?_⟩
-          cp_step [matEntryExpr, h1, getElem?_delimit_append_boundary, hx1]
-          cp_step [eval_eqB, huw]
-          cp_step [matEntryExpr, h2, getElem?_delimit_append_boundary, hx2]
-        | some b2 =>
-          cases b2 with
-          | true =>
-            refine Or.inl ⟨⟨true, hx1, fun _ => huw, hx2⟩, h15.trans ?_⟩
-            cp_step [matEntryExpr, h1, getElem?_delimit_append_boundary, hx1]
-            cp_step [eval_eqB, huw]
-            cp_step [matEntryExpr, h2, getElem?_delimit_append_boundary, hx2]
-            cp_step
-          | false =>
-            refine Or.inr ⟨(fun ⟨_, hb1, _, hb2⟩ => by
-                rw [hx1] at hb1; rw [hx2] at hb2
-                exact Bool.false_ne_true ((Option.some.inj hb2).trans (Option.some.inj hb1).symm)),
-              _, hb, h15.trans ?_⟩
-            cp_step [matEntryExpr, h1, getElem?_delimit_append_boundary, hx1]
-            cp_step [eval_eqB, huw]
-            cp_step [matEntryExpr, h2, getElem?_delimit_append_boundary, hx2]
-    | false =>
-      cases hx2 : x[n + s + t + 3 + (w * n + u)]? with
-      | none =>
-        refine Or.inr ⟨(fun ⟨_, _, _, hb2⟩ => by rw [hx2] at hb2; cases hb2), _, hb, h15.trans ?_⟩
-        cp_step [matEntryExpr, h1, getElem?_delimit_append_boundary, hx1]
-        cp_step [matEntryExpr, h2, getElem?_delimit_append_boundary, hx2]
-      | some b2 =>
-        cases b2 with
-        | false =>
-          refine Or.inl ⟨⟨false, hx1, (fun h => by cases h), hx2⟩, h15.trans ?_⟩
-          cp_step [matEntryExpr, h1, getElem?_delimit_append_boundary, hx1]
-          cp_step [matEntryExpr, h2, getElem?_delimit_append_boundary, hx2]
+    by_cases hdiag : b = true ∧ u = w
+    · obtain ⟨rfl, rfl⟩ := hdiag
+      refine Or.inr ⟨(fun ⟨_, hb1, hne, _⟩ => by
+          rw [hx1] at hb1
+          exact hne (Option.some.inj hb1).symm rfl), _, hb, ?_⟩
+      cp_step
+      cp_step [matEntryExpr, h1, getElem?_delimit_append_boundary, hx1]
+      cp_step [eval_eqB, decide_true, Bool.toNat_true]
+    · have hne : b = true → u ≠ w := fun hb' huw => hdiag ⟨hb', huw⟩
+      have h17_18 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
+          (14, [adv.length, n, s, t, u, w, 0, hdr])
+          (if b then 17 else 18, [adv.length, n, s, t, u, w, 0, hdr]) := by
+        cases b
+        · simp only [Bool.false_eq_true, ↓reduceIte]
           cp_step
-        | true =>
-          refine Or.inr ⟨(fun ⟨_, hb1, _, hb2⟩ => by
-              rw [hx1] at hb1; rw [hx2] at hb2
-              exact Bool.false_ne_true ((Option.some.inj hb1).trans (Option.some.inj hb2).symm)),
-            _, hb, h15.trans ?_⟩
           cp_step [matEntryExpr, h1, getElem?_delimit_append_boundary, hx1]
-          cp_step [matEntryExpr, h2, getElem?_delimit_append_boundary, hx2]
+        · simp only [↓reduceIte]
+          have huw : u ≠ w := hne rfl
+          cp_step
+          cp_step [matEntryExpr, h1, getElem?_delimit_append_boundary, hx1]
+          cp_step [eval_eqB, huw, decide_false, Bool.toNat_false]
+      have hread_symm : utsWalkProgram.instr (if b then 17 else 18) =
+          read (matEntryExpr (reg 5) (reg 4)) (if b then 19 else 35) (if b then 35 else 19) 35 := by
+        cases b <;> rfl
+      cases hx2 : x[n + s + t + 3 + (w * n + u)]? with
+      | some b2 =>
+        by_cases hbb : b2 = b
+        · subst hbb
+          refine Or.inl ⟨⟨b2, hx1, hne, hx2⟩, h17_18.trans ?_⟩
+          refine Reaches.read hread_symm hb ?_
+          simp only [matEntryExpr, eval_add, eval_mul, eval_reg, List.getD_cons_zero,
+            List.getD_cons_succ, h2, getElem?_delimit_append_boundary, hx2, readLabel]
+          cases b2 <;> cp_step
+        · refine Or.inr ⟨(fun ⟨_, hb1, _, hb2⟩ => by
+              rw [hx1] at hb1
+              rw [hx2] at hb2
+              exact hbb ((Option.some.inj hb2).trans (Option.some.inj hb1).symm)),
+            _, hb, h17_18.trans ?_⟩
+          refine Reaches.read hread_symm hb ?_
+          simp only [matEntryExpr, eval_add, eval_mul, eval_reg, List.getD_cons_zero,
+            List.getD_cons_succ, h2, getElem?_delimit_append_boundary, hx2, readLabel]
+          cases b <;> cases b2 <;> simp_all [Reaches.refl]
+      | none =>
+        refine Or.inr ⟨(fun ⟨_, _, _, hb2⟩ => by simp [hx2] at hb2),
+          _, hb, h17_18.trans ?_⟩
+        refine Reaches.read hread_symm hb ?_
+        simp only [matEntryExpr, eval_add, eval_mul, eval_reg, List.getD_cons_zero,
+          List.getD_cons_succ, h2, getElem?_delimit_append_boundary, hx2, readLabel]
+        exact Reaches.refl _
 
 /-- Phase 3 inner loop: validates row `u` across columns `w, …, n - 1`. -/
 private theorem reaches_checkRow (adv x : List Bool) {n s t hdr B : ℕ}
@@ -750,7 +766,8 @@ private theorem reaches_checkMatrix (adv x : List Bool) {n s t hdr B : ℕ}
     have hu_lt : u < n := by omega
     have hstep12 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
         (12, [adv.length, n, s, t, u, w, 0, hdr]) (14, [adv.length, n, s, t, u, 0, 0, hdr]) := by
-      cp_step; cp_step
+      cp_step
+      cp_step
     rcases reaches_checkRow adv x hhdr hB u hu_lt 0 (Nat.zero_le _)
         (fun _ h => absurd h (by omega)) with
       ⟨hrow, hreach_row⟩ | ⟨hnrow, regs, hregs, hreach_row⟩
@@ -806,7 +823,9 @@ private theorem eq_encUSTCON_of_valid {x : List Bool} {n s t : ℕ}
     have hprod : (n - 1) * n + (n - 1) + 1 = n * n := by
       cases n with
       | zero => omega
-      | succ m => simp only [Nat.add_sub_cancel]; ring
+      | succ m =>
+        simp only [Nat.add_sub_cancel]
+        ring
     omega
   refine ⟨I, List.ext_getElem (by rw [length_encUSTCON]; exact hx_len) fun i hi1 hi2 => ?_,
     rfl, rfl, rfl⟩
@@ -834,7 +853,8 @@ private theorem eq_encUSTCON_of_valid {x : List Bool} {n s t : ℕ}
           have hq : q < n := Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
           have hr : r < n := Nat.mod_lt _ hn_pos
           have hqr : q * n + r = i - (n + s + t + 3) := by
-            rw [Nat.mul_comm]; exact Nat.div_add_mod _ n
+            rw [Nat.mul_comm]
+            exact Nat.div_add_mod _ n
           have hi_eq : n + s + t + 3 + (q * n + r) = i := by omega
           rw [← hi_eq, hadj_get ⟨q, hq⟩ ⟨r, hr⟩, getElem?_encUSTCON_matrix I hq hr]
   rw [List.getElem?_eq_getElem hi1, List.getElem?_eq_getElem hi2] at hEq
@@ -865,7 +885,9 @@ private theorem reaches_validateBody (adv x : List Bool) {n s t hdr B : ℕ}
       obtain ⟨I, hIx, hIn, hIs, hIt⟩ := eq_encUSTCON_of_valid hh hmat hend
       refine Or.inl ⟨I, hIx, hIn, hIs, hIt, hreachM.trans ?_⟩
       cp_step [hend_idx, getElem?_delimit_append_boundary, hend]
-      cp_step; cp_step; cp_step
+      cp_step
+      cp_step
+      cp_step
     | some bit =>
       refine Or.inr ⟨?_, _, hb21, hreachM.trans ?_⟩
       · rintro ⟨I, rfl⟩
@@ -877,7 +899,8 @@ private theorem reaches_validateBody (adv x : List Bool) {n s t hdr B : ℕ}
           omega
         have hnone : (encUSTCON I)[n + s + t + 3 + n * n]? = none :=
           List.getElem?_eq_none (by omega)
-        rw [hnone] at hend; cases hend
+        rw [hnone] at hend
+        cases hend
       · cp_step [hend_idx, getElem?_delimit_append_boundary, hend]
         cases bit <;> exact Reaches.refl _
   · refine Or.inr ⟨?_, regs, hregs, hreachM⟩
@@ -892,7 +915,8 @@ private theorem reaches_validateBody (adv x : List Bool) {n s t hdr B : ℕ}
     · intro htrue huv
       subst huv
       have := I.loopless ⟨u, huI⟩
-      rw [htrue] at this; cases this
+      rw [htrue] at this
+      cases this
     · rw [I.symm]
       simpa only [hIn, hIs, hIt] using getElem?_encUSTCON_matrix I hvI huI
 
@@ -909,47 +933,57 @@ private theorem reaches_walkStep (adv : List Bool) (I : USTCONInstance) {B : ℕ
           2 * adv.length + 1 + (I.n + I.s + I.t + 3)]) := by
   set hdr := 2 * adv.length + 1 + (I.n + I.s + I.t + 3)
   have hdrop : adv.drop j = adv[j] :: adv.drop (j + 1) := List.drop_eq_getElem_cons hj
-  have h27 : utsWalkProgram.Reaches (delimit adv ++ encUSTCON I) (utsWalkProgram.Running B)
+  have hstep27 : utsWalkProgram.Reaches (delimit adv ++ encUSTCON I) (utsWalkProgram.Running B)
       (25, [adv.length, I.n, I.s, I.t, v, j, p, hdr])
-      (27, [adv.length, I.n, I.s, I.t, v, j, p, hdr]) := by
-    cp_step [eval_eqB, hvt]; cp_step
+      (if adv[j] then 28 else 29, [adv.length, I.n, I.s, I.t, v, j, p, hdr]) := by
+    cp_step [eval_eqB, hvt]
+    cp_step
+    cases hbit : adv[j]
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      cp_step [(getElem?_delimit_append adv (encUSTCON I) hj).2, hbit]
+    · simp only [↓reduceIte]
+      cp_step [(getElem?_delimit_append adv (encUSTCON I) hj).2, hbit]
   cases hbit : adv[j] with
   | true =>
-    refine ⟨v, p + 1, hv, by omega, ?_, h27.trans ?_⟩
+    rw [hbit] at hstep27
+    refine ⟨v, p + 1, hv, by omega, ?_, hstep27.trans ?_⟩
     · conv_lhs => unfold runAdviceWalk
       simp only [hvt, ↓reduceIte, hdrop, hbit]
-    · cp_step [getElem?_pair_adv adv (encUSTCON I) hj, hbit]
-      cp_step; cp_step
+    · cp_step
+      cp_step
   | false =>
+    rw [hbit] at hstep27
     by_cases hpn : p < I.n
     · have hmat_bit : (delimit adv ++ encUSTCON I)[hdr + (v * I.n + p)]? =
           some (I.adj ⟨v, hv⟩ ⟨p, hpn⟩) := by
         rw [show hdr + (v * I.n + p) =
           2 * adv.length + 1 + (I.n + I.s + I.t + 3 + (v * I.n + p)) by omega,
           getElem?_delimit_append_boundary]
-        exact getElem?_encUSTCON_matrix I hv hpn
+        exact I.toSTCONInstance.getElem?_encode_matrix hv hpn
       cases hadj : I.adj ⟨v, hv⟩ ⟨p, hpn⟩ with
       | true =>
-        refine ⟨p, 0, hpn, Nat.zero_le _, ?_, h27.trans ?_⟩
+        refine ⟨p, 0, hpn, Nat.zero_le _, ?_, hstep27.trans ?_⟩
         · conv_lhs => unfold runAdviceWalk
           simp only [hvt, ↓reduceIte, hdrop, hbit, hpn, hv, ↓reduceDIte, hadj]
-        · cp_step [getElem?_pair_adv adv (encUSTCON I) hj, hbit]
-          cp_step
+        · cp_step
           cp_step [matEntryExpr, hmat_bit, hadj]
-          cp_step; cp_step; cp_step
+          cp_step
+          cp_step
+          cp_step
       | false =>
-        refine ⟨v, 0, hv, Nat.zero_le _, ?_, h27.trans ?_⟩
+        refine ⟨v, 0, hv, Nat.zero_le _, ?_, hstep27.trans ?_⟩
         · conv_lhs => unfold runAdviceWalk
           simp only [hvt, ↓reduceIte, hdrop, hbit, hpn, hv, ↓reduceDIte, hadj, Bool.false_eq_true]
-        · cp_step [getElem?_pair_adv adv (encUSTCON I) hj, hbit]
-          cp_step
+        · cp_step
           cp_step [matEntryExpr, hmat_bit, hadj]
-          cp_step; cp_step
-    · refine ⟨v, 0, hv, Nat.zero_le _, ?_, h27.trans ?_⟩
+          cp_step
+          cp_step
+    · refine ⟨v, 0, hv, Nat.zero_le _, ?_, hstep27.trans ?_⟩
       · conv_lhs => unfold runAdviceWalk
         simp only [hvt, ↓reduceIte, hdrop, hbit, hpn, ↓reduceDIte]
-      · cp_step [getElem?_pair_adv adv (encUSTCON I) hj, hbit]
-        cp_step; cp_step; cp_step
+      · cp_step
+        cp_step
+        cp_step
 
 /-- Phase 4: the walk loop from label `25` matches `runAdviceWalk I v p (adv.drop j)` exactly. -/
 private theorem reaches_walkLoop (adv : List Bool) (I : USTCONInstance) {B : ℕ}
@@ -1004,7 +1038,7 @@ private theorem computableInLogSpace_utsDecider :
   set w := encProd encBits encBits (adv, x)
   have hw_eq : w = delimit adv ++ x := rfl
   have hw_len : w.length = 2 * adv.length + 1 + x.length := by
-    rw [hw_eq, List.length_append, length_delimit]
+    rw [hw_eq, length_delimit_append]
   set B := (w.length + 1) ^ 1
   have hB_eq : B = w.length + 1 := pow_one _
   have hphase1 : utsWalkProgram.Reaches w (utsWalkProgram.Running B) utsWalkProgram.init
@@ -1032,9 +1066,11 @@ private theorem computableInLogSpace_utsDecider :
       rw [hIx, utsDecider_encUSTCON]
       cases runAdviceWalk I I.s.val 0 adv <;> rfl
     · refine ⟨(35, regs), hphase1.trans (hphase2.trans hphase3), ?_, hregs⟩
-      rw [utsDecider_of_not_encUSTCON adv x hnot]; rfl
+      rw [utsDecider_of_not_encUSTCON adv x hnot]
+      rfl
   · refine ⟨(35, regs), hphase1.trans hphase2, ?_, hregs⟩
-    rw [utsDecider_of_not_encUSTCON adv x hnot]; rfl
+    rw [utsDecider_of_not_encUSTCON adv x hnot]
+    rfl
 
 end ProgramVerification
 

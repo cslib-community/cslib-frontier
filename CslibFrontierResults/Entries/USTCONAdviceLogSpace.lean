@@ -18,8 +18,9 @@ register_result "akllr-ustcon-in-l-poly" where
   topic := "space complexity"
   sources := [
     { paper := AleliunasEtAl1979,
-      theorem := "§1 and §4, Theorem 8 (USTCON ∈ L/poly from polynomial-length UTS)",
-      locator := "UC Berkeley Memo UCB/ERL M79/54 (Aug 1979), §1 p. 1, §4 pp. 3–4" }
+      theorem := "§1, §4 Theorem 8, and §6 (polynomial-length UTS and non-uniform log-space for \
+        undirected reachability)",
+      locator := "UC Berkeley Memo UCB/ERL M79/54 (Aug 1979), §1 p. 1, §4 pp. 3–4, §6 p. 6" }
   ]
   theorems := [
     USTCON_image_mem_LPoly_of_universalTraversal
@@ -32,5 +33,9 @@ register_result "akllr-ustcon-in-l-poly" where
     traversal sequences (exists_componentUniversalTraversalSequence) and an explicit 8-register \
     deterministic log-space CounterProgram verifier reading framed unary-encoded port advice \
     together with the unary-header adjacency-matrix encoding encUSTCON, without invoking \
-    Reingold's USTCON ∈ L. General randomized log-space inclusions (RL, BPL) are outside this \
-    module (#459)."
+    Reingold's USTCON ∈ L. Matches AKLLR's non-uniform log-space complexity (2^{O(log n)}-state \
+    two-way deterministic finite automata on length-n inputs, §1 and §6 of UCB/ERL M79/54) under \
+    the standard Karp–Lipton L/poly advice formulation (LWithAdvice with exact polynomial advice \
+    length, cf. AroraBarak09 §21.4). Paywalled IEEE FOCS 1979 proceedings pagination (pp. 218–223) \
+    is unverified. General randomized log-space inclusions (RL, BPL) are outside this module \
+    (#459)."
