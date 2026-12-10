@@ -1840,6 +1840,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Decoder.Circui
 public import CslibFrontier.Crypto.Computational.Stretch
 public import CslibFrontier.Computability.MCSP.AntiChecker
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Stationarity
+public import CslibFrontier.Probability.BooleanMasking
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Nonnegative
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Instance
 public import CslibFrontier.Computability.Complexity.Problems.QUADEQ.Gap
