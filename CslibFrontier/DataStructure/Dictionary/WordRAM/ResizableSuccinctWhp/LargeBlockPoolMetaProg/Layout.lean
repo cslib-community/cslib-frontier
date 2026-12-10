@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps
+public import CslibFrontier.DataStructure.Memory.PackedRecord
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.GlueVector
 import CslibFrontier.Foundations.Data.Nat.Div
@@ -559,84 +560,233 @@ theorem BlockPoolLayout.tailOwner_idx_lt {L : BlockPoolLayout} {tIdx : ℕ}
   | none => (0, (0, 0))
   | some sw => (1, (sw.p₁, sw.p₂))
 
-private theorem BlockPoolRep.congr_bkt {wM : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {m₁ m₂ : ℕ → ℕ} (hval : L.Valid wM) (hcv : bp.CoreValid)
-    (hrep : BlockPoolRep L bp m₁) (h : ∀ a ∈ L.footprint, m₂ a = m₁ a)
-    {b : ℕ} (hb : b < L.M) :
-    (∀ j < 5, (j = 4 → bp.actCode b ≠ 0) →
-      L.rdBktMeta m₂ (L.bktStride * b + j) = L.rdBktMeta m₁ (L.bktStride * b + j)) ∧
-    (∀ vp < bp.q b, L.rdSlabOf m₂ b vp = L.rdSlabOf m₁ b vp) ∧
-    (∀ k, bp.actCur b ≤ k → k < bp.r b →
-      L.rdTailRing m₂ b ((bp.head b + k) % (6 * L.K)) =
-        L.rdTailRing m₁ b ((bp.head b + k) % (6 * L.K))) := by
-  have hc : ∀ {base N idx : ℕ}, L.reg base N ⊆ L.footprint → idx < N →
-      readPacked base L.ptrBits L.w m₂ idx = readPacked base L.ptrBits L.w m₁ idx :=
-    fun hsub hidx => readPacked_congr hval.w_pos (fun a ha => h a (hsub ha)) hidx
-  have hqm := (hcv.bkt_bounds b (hrep.M_eq.symm ▸ hb)).1
-  have hK6 : 0 < 6 * L.K := Nat.mul_pos (by decide) (by linarith [hval.hK])
-  refine ⟨fun j hj _ => hc L.reg_sub_fp.2.1 (BlockPoolLayout.bktMeta_idx_lt hval hb hj),
-    fun vp hvp => hc L.reg_sub_fp.2.2.1
-      (BlockPoolLayout.slabOf_idx_lt hb (hrep.maxSlabs_eq ▸ hvp.trans_le hqm)),
-    fun k _ _ => hc L.reg_sub_fp.2.2.2.1 (BlockPoolLayout.tailRing_idx_lt hb (Nat.mod_lt _ hK6))⟩
+/-! ## `PackedRecord` cell-map view of `BlockPoolLayout` -/
+
+/-- Named cells across all six disjoint regions of `BlockPoolLayout`. -/
+inductive BlockPoolCell where
+  | hdr (j : ℕ) | bktMeta (idx : ℕ) | slabOf (idx : ℕ)
+  | tailRing (idx : ℕ) | blk (idx : ℕ) | tailOwner (idx : ℕ)
+  deriving DecidableEq
+
+namespace BlockPoolLayout
+
+/-- Cell admissibility predicate for `BlockPoolLayout.packedLayout`. -/
+@[expose] def cellOk (L : BlockPoolLayout) : BlockPoolCell → Prop
+  | .hdr j => j < 8 | .bktMeta i => i < L.bktStride * L.M | .slabOf i => i < L.M * L.maxSlabs
+  | .tailRing i => i < L.tailRingCap | .blk i => i < 4 * L.maxBlks
+  | .tailOwner i => i < 16 * L.M * L.K
+
+/-- Decidability of `L.cellOk`. -/
+instance instDecidablePredCellOk (L : BlockPoolLayout) : DecidablePred L.cellOk
+  | .hdr _ | .bktMeta _ | .slabOf _ | .tailRing _ | .blk _ | .tailOwner _ =>
+    inferInstanceAs (Decidable (_ < _))
+
+/-- Bit width of each cell: `L.w` for header words and `L.ptrBits` for packed array slots. -/
+@[expose] def cellWidth (L : BlockPoolLayout) : BlockPoolCell → ℕ
+  | .hdr _ => L.w | _ => L.ptrBits
+
+private def cellRegIdx : BlockPoolCell → Fin 6
+  | .hdr _ => 0 | .bktMeta _ => 1 | .slabOf _ => 2
+  | .tailRing _ => 3 | .blk _ => 4 | .tailOwner _ => 5
+
+private def regAt (L : BlockPoolLayout) (r : Fin 6) : Set ℕ :=
+  [L.hdrReg, L.bktMetaReg, L.slabOfReg, L.tailRingReg, L.blkReg, L.tailOwnerReg][r.val]
+
+private def cellWordAddr (L : BlockPoolLayout) : BlockPoolCell → ℕ
+  | .hdr j => L.hdrBase + j
+  | .bktMeta i => L.bktMetaBase + wordOffset L.ptrBits L.w i
+  | .slabOf i => L.slabOfBase + wordOffset L.ptrBits L.w i
+  | .tailRing i => L.tailRingBase + wordOffset L.ptrBits L.w i
+  | .blk i => L.blkBase + wordOffset L.ptrBits L.w i
+  | .tailOwner i => L.tailOwnerBase + wordOffset L.ptrBits L.w i
+
+private def cellBitOff (L : BlockPoolLayout) : BlockPoolCell → ℕ
+  | .hdr _ => 0
+  | .bktMeta i | .slabOf i | .tailRing i | .blk i | .tailOwner i => bitOffset L.ptrBits L.w i
+
+private theorem cellBitOff_lt {w : ℕ} (L : BlockPoolLayout) (hval : L.Valid w) (c : BlockPoolCell) :
+    L.cellBitOff c < L.w := by
+  cases c <;> first | exact hval.w_pos | exact bitOffset_lt hval.w_pos
+
+private theorem cellWidth_le {w : ℕ} (L : BlockPoolLayout) (hval : L.Valid w) (c : BlockPoolCell) :
+    L.cellWidth c ≤ L.w := by
+  cases c <;> first | exact le_rfl | exact hval.hwEq ▸ hval.hptrBits
+
+private theorem cellWordAddr_mem_reg {w : ℕ} (L : BlockPoolLayout) (hval : L.Valid w)
+    {c : BlockPoolCell} (hc : L.cellOk c) :
+    L.cellWordAddr c ∈ L.regAt (cellRegIdx c) ∧
+    (L.w < L.cellBitOff c + L.cellWidth c → L.cellWordAddr c + 1 ∈ L.regAt (cellRegIdx c)) := by
+  cases c with
+  | hdr j =>
+    dsimp only [cellOk, cellWordAddr, cellBitOff, cellWidth, cellRegIdx, regAt, hdrReg] at hc ⊢
+    exact ⟨⟨Nat.le_add_right _ _, by omega⟩, fun h => by omega⟩
+  | bktMeta i | slabOf i | tailRing i | blk i | tailOwner i =>
+    dsimp only [cellOk, cellWordAddr, cellBitOff, cellWidth, cellRegIdx, regAt, bktMetaReg,
+      slabOfReg, tailRingReg, blkReg, tailOwnerReg, reg, endOf] at hc ⊢
+    have := wordOffset_add_one_lt_packedWords (k := L.ptrBits) hval.w_pos hc
+    exact ⟨⟨by omega, by omega⟩, fun _ => ⟨by omega, by omega⟩⟩
+
+/-- `PackedRecord.Layout` packaging all six disjoint regions of `L : BlockPoolLayout`. -/
+def packedLayout {w : ℕ} (L : BlockPoolLayout) (hval : L.Valid w) :
+    PackedRecord.Layout L.cellOk L.cellWidth L.w where
+  wordAddr := L.cellWordAddr
+  bitOff := L.cellBitOff
+  bitOff_lt c _ := L.cellBitOff_lt hval c
+  width_le c _ := L.cellWidth_le hval c
+  disjoint c₁ c₂ hc₁ hc₂ hne := by
+    by_cases hr : cellRegIdx c₁ = cellRegIdx c₂
+    · cases c₁ <;> cases c₂ <;> dsimp only [cellRegIdx, cellWordAddr, cellBitOff, cellWidth] at hr ⊢
+      all_goals
+        first
+        | exact absurd hr (by decide)
+        | (rename_i j₁ j₂
+           have : j₁ ≠ j₂ := fun h => hne (congrArg BlockPoolCell.hdr h)
+           exact PackedRecord.disjoint_bits_of_word_disjoint (R₁ := {_}) (R₂ := {_})
+             (Set.disjoint_singleton.mpr (by omega)) hval.w_pos le_rfl hval.w_pos le_rfl
+             rfl (by omega) rfl (by omega))
+        | exact PackedRecord.disjoint_bits_of_packed_ne fun h => hne (congrArg _ h)
+    · have hp := List.pairwise_iff_getElem.mp hval.hdisj
+      have hdisj : Disjoint (L.regAt (cellRegIdx c₁)) (L.regAt (cellRegIdx c₂)) :=
+        (lt_or_gt_of_ne (Fin.val_ne_of_ne hr)).elim
+          (hp _ _ (cellRegIdx c₁).isLt (cellRegIdx c₂).isLt)
+          fun h => (hp _ _ (cellRegIdx c₂).isLt (cellRegIdx c₁).isLt h).symm
+      have hm₁ := L.cellWordAddr_mem_reg hval hc₁
+      have hm₂ := L.cellWordAddr_mem_reg hval hc₂
+      exact PackedRecord.disjoint_bits_of_word_disjoint hdisj (L.cellBitOff_lt hval c₁)
+        (L.cellWidth_le hval c₁) (L.cellBitOff_lt hval c₂) (L.cellWidth_le hval c₂)
+        hm₁.1 hm₁.2 hm₂.1 hm₂.2
+
+private theorem cellWords_sub_fp {w : ℕ} (L : BlockPoolLayout) (hval : L.Valid w)
+    {c : BlockPoolCell} (hc : L.cellOk c) {a : ℕ}
+    (ha : a ∈ (L.packedLayout hval).cellWords c) : a ∈ L.footprint :=
+  let hm := L.cellWordAddr_mem_reg hval hc
+  let hs : L.regAt (cellRegIdx c) ⊆ L.footprint := match c with
+    | .hdr _ => L.reg_sub_fp.1 | .bktMeta _ => L.reg_sub_fp.2.1 | .slabOf _ => L.reg_sub_fp.2.2.1
+    | .tailRing _ => L.reg_sub_fp.2.2.2.1 | .blk _ => L.reg_sub_fp.2.2.2.2.1
+    | .tailOwner _ => L.reg_sub_fp.2.2.2.2.2
+  ha.elim (fun h => h ▸ hs hm.1) (fun h => h.2 ▸ hs (hm.2 h.1))
+
+section AbsRead
+variable {w idx : ℕ} {L : BlockPoolLayout} {m : ℕ → ℕ}
+
+/-- Reading header word `j < 8` agrees with `packedLayout.abs`. -/
+theorem abs_hdr {j : ℕ} (hval : L.Valid w) (hj : j < 8) (hm : m (L.hdrBase + j) < 2 ^ L.w) :
+    (L.packedLayout hval).abs m (.hdr j) = m (L.hdrBase + j) :=
+  ((L.packedLayout hval).mem_eq_abs (i := .hdr j) hj rfl rfl hm).symm
+
+/-- Reading a `bktMetaReg` entry agrees with `packedLayout.abs`. -/
+theorem abs_bktMeta (hval : L.Valid w) (hidx : idx < L.bktStride * L.M) :
+    (L.packedLayout hval).abs m (.bktMeta idx) = L.rdBktMeta m idx :=
+  ((L.packedLayout hval).readPacked_eq_abs (i := .bktMeta idx) hidx rfl rfl).symm
+
+/-- Reading a `slabOfReg` entry agrees with `packedLayout.abs`. -/
+theorem abs_slabOf (hval : L.Valid w) (hidx : idx < L.M * L.maxSlabs) :
+    (L.packedLayout hval).abs m (.slabOf idx) = readPacked L.slabOfBase L.ptrBits L.w m idx :=
+  ((L.packedLayout hval).readPacked_eq_abs (i := .slabOf idx) hidx rfl rfl).symm
+
+/-- Reading a `tailRingReg` entry agrees with `packedLayout.abs`. -/
+theorem abs_tailRing (hval : L.Valid w) (hidx : idx < L.tailRingCap) :
+    (L.packedLayout hval).abs m (.tailRing idx) = readPacked L.tailRingBase L.ptrBits L.w m idx :=
+  ((L.packedLayout hval).readPacked_eq_abs (i := .tailRing idx) hidx rfl rfl).symm
+
+/-- Reading a `blkReg` entry agrees with `packedLayout.abs`. -/
+theorem abs_blk (hval : L.Valid w) (hidx : idx < 4 * L.maxBlks) :
+    (L.packedLayout hval).abs m (.blk idx) = readPacked L.blkBase L.ptrBits L.w m idx :=
+  ((L.packedLayout hval).readPacked_eq_abs (i := .blk idx) hidx rfl rfl).symm
+
+/-- Reading a `tailOwnerReg` entry agrees with `packedLayout.abs`. -/
+theorem abs_tailOwner (hval : L.Valid w) (hidx : idx < 16 * L.M * L.K) :
+    (L.packedLayout hval).abs m (.tailOwner idx) = readPacked L.tailOwnerBase L.ptrBits L.w m idx :=
+  ((L.packedLayout hval).readPacked_eq_abs (i := .tailOwner idx) hidx rfl rfl).symm
+
+end AbsRead
+
+/-- Derive `BktMetaOtherFrame` from agreement of `packedLayout.abs` on `5 ≤ s < bktStride`. -/
+theorem BktMetaOtherFrame.of_abs {w : ℕ} {L : BlockPoolLayout} {m₁ m₂ : ℕ → ℕ} (hval : L.Valid w)
+    (h : ∀ b < L.M, ∀ s, 5 ≤ s → s < L.bktStride →
+      (L.packedLayout hval).abs m₂ (.bktMeta (L.bktStride * b + s)) =
+        (L.packedLayout hval).abs m₁ (.bktMeta (L.bktStride * b + s))) :
+    L.BktMetaOtherFrame m₁ m₂ := fun b hb s hs5 hslt => by
+  have hidx : L.bktStride * b + s < L.bktStride * L.M := by stride_omega
+  rw [← L.abs_bktMeta hval hidx, ← L.abs_bktMeta hval hidx]
+  exact h b hb s hs5 hslt
+
+end BlockPoolLayout
+
+/-- Transfer `BlockPoolRep` across memory `m₁ → m₂` when all non-header `packedLayout.abs` cells
+agree, updating only the four `topSwap*` header fields (pass `bp.topSwap*` when unchanged). -/
+theorem BlockPoolRep.of_nonHdr_abs {w act src dst cur : ℕ} {L : BlockPoolLayout}
+    {bp : BlockPoolState} {m₁ m₂ : ℕ → ℕ} (hval : L.Valid w) (hcv : bp.CoreValid)
+    (hrep : BlockPoolRep L bp m₁)
+    (h03 : ∀ j < 4, m₂ (L.hdrBase + j) = m₁ (L.hdrBase + j))
+    (h4 : m₂ (L.hdrBase + 4) = act) (h5 : m₂ (L.hdrBase + 5) = src)
+    (h6 : m₂ (L.hdrBase + 6) = dst) (h7 : m₂ (L.hdrBase + 7) = cur)
+    (hnon : ∀ c, (∀ j, c ≠ .hdr j) → L.cellOk c →
+      (L.packedLayout hval).abs m₂ c = (L.packedLayout hval).abs m₁ c) :
+    BlockPoolRep L
+      { bp with topSwapAct := act, topSwapSrc := src, topSwapDst := dst, topSwapCur := cur } m₂ :=
+  let hBf := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
+  let eq {c r₁ r₂} (hc : L.cellOk c) (h : ∀ j, c ≠ .hdr j)
+      (e₂ : (L.packedLayout hval).abs m₂ c = r₂) (e₁ : (L.packedLayout hval).abs m₁ c = r₁) :=
+    e₂.symm.trans ((hnon c h hc).trans e₁)
+  let hbm {b j} (hb : b < L.M) (hj : j < 5) :=
+    let hi := BlockPoolLayout.bktMeta_idx_lt hval hb hj
+    eq (c := .bktMeta _) hi (by simp) (L.abs_bktMeta hval hi) (L.abs_bktMeta hval hi)
+  let hsb {i} (hi : i < L.M * L.maxSlabs) :=
+    eq (c := .slabOf _) hi (by simp) (L.abs_slabOf hval hi) (L.abs_slabOf hval hi)
+  let htr {i} (hi : i < L.tailRingCap) :=
+    eq (c := .tailRing _) hi (by simp) (L.abs_tailRing hval hi) (L.abs_tailRing hval hi)
+  let hbk {i} (hi : i < 4 * L.maxBlks) :=
+    eq (c := .blk _) hi (by simp) (L.abs_blk hval hi) (L.abs_blk hval hi)
+  let hto {i} (hi : i < 16 * L.M * L.K) :=
+    eq (c := .tailOwner _) hi (by simp) (L.abs_tailOwner hval hi) (L.abs_tailOwner hval hi)
+  { M_eq := hrep.M_eq, K_eq := hrep.K_eq, maxSlabs_eq := hrep.maxSlabs_eq
+    nSide_lt := hrep.nSide_lt, nSide_fits := hrep.nSide_fits
+    hdr_nSide := (h03 0 (by decide)).trans hrep.hdr_nSide
+    hdr_unresLen := (h03 1 (by decide)).trans hrep.hdr_unresLen
+    hdr_tbHighWater := (h03 2 (by decide)).trans hrep.hdr_tbHighWater
+    hdr_freeTbTop := (h03 3 (by decide)).trans hrep.hdr_freeTbTop
+    hdr_topSwapAct := h4, hdr_topSwapSrc := h5, hdr_topSwapDst := h6, hdr_topSwapCur := h7
+    bkt_q := fun b hb => (hbm hb (by decide)).trans (hrep.bkt_q b hb)
+    bkt_r := fun b hb => (hbm hb (by decide)).trans (hrep.bkt_r b hb)
+    bkt_head := fun b hb => (hbm hb (by decide)).trans (hrep.bkt_head b hb)
+    bkt_actCode := fun b hb => (hbm hb (by decide)).trans (hrep.bkt_actCode b hb)
+    bkt_actBlk := fun b hb hc => (hbm hb (by decide)).trans (hrep.bkt_actBlk b hb hc)
+    bkt_slabOf := fun b hb vp hvp => (hsb (BlockPoolLayout.slabOf_idx_lt hb
+      (hrep.maxSlabs_eq ▸ hvp.trans_le (hcv.bkt_bounds b (hrep.M_eq.symm ▸ hb)).1))).trans
+        (hrep.bkt_slabOf b hb vp hvp)
+    bkt_tailRing := fun b hb k hk1 hk2 => (htr (BlockPoolLayout.tailRing_idx_lt hb
+      (Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos)))).trans (hrep.bkt_tailRing b hb k hk1 hk2)
+    blkTag := fun P hP => (fun _ => (hbk (by omega)).trans (hrep.blkTag P hP)) (hP.trans_lt hBf)
+    blkMeta1 := fun P hP => (fun _ => (hbk (by omega)).trans (hrep.blkMeta1 P hP)) (hP.trans hBf)
+    blkMeta2 := fun P hP => (fun _ => (hbk (by omega)).trans (hrep.blkMeta2 P hP)) (hP.trans_lt hBf)
+    unresStack := fun i hi => (fun _ => (hbk (by omega)).trans (hrep.unresStack i hi))
+      (hi.trans_le (hcv.unresLen_le_bFull.trans hBf.le))
+    freeTbStack := fun i hi =>
+      (htr (BlockPoolLayout.tb_idx_lt (hrep.M_eq ▸ hi.trans_le hcv.freeTbTop_le_max)).1).trans
+        (hrep.freeTbStack i hi)
+    tbPhysBlk := fun P hP ht => (htr (BlockPoolLayout.tb_idx_lt (hrep.M_eq ▸
+      ((hcv.tbAlloc.tb_fwd P hP ht).1.trans_le hcv.tbAlloc.tbHighWater_le_max))).2).trans
+        (hrep.tbPhysBlk P hP ht)
+    tailOwnerBkt := fun t ht => (hto (BlockPoolLayout.tailOwner_idx_lt
+      ((hcv.liveTail_lt ht).trans_eq (by rw [hrep.M_eq, hrep.K_eq]))).1).trans
+        (hrep.tailOwnerBkt t ht)
+    tailOwnerRing := fun t ht => (hto (BlockPoolLayout.tailOwner_idx_lt
+      ((hcv.liveTail_lt ht).trans_eq (by rw [hrep.M_eq, hrep.K_eq]))).2).trans
+        (hrep.tailOwnerRing t ht) }
 
 /-- Memory congruence for `BlockPoolRep` across functions agreeing on `L.footprint`. -/
 theorem BlockPoolRep.congr_mem {wM : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m₁ m₂ : ℕ → ℕ} (hval : L.Valid wM) (hcv : bp.CoreValid)
     (hrep : BlockPoolRep L bp m₁) (h : ∀ a ∈ L.footprint, m₂ a = m₁ a) :
-    BlockPoolRep L bp m₂ := by
-  have hc : ∀ {base N idx : ℕ}, L.reg base N ⊆ L.footprint → idx < N →
-      readPacked base L.ptrBits L.w m₂ idx = readPacked base L.ptrBits L.w m₁ idx :=
-    fun hsub hidx => readPacked_congr hval.w_pos (fun a ha => h a (hsub ha)) hidx
+    BlockPoolRep L bp m₂ :=
   have hh : ∀ j < 8, m₂ (L.hdrBase + j) = m₁ (L.hdrBase + j) :=
     fun j hj => h _ (L.reg_sub_fp.1 ⟨Nat.le_add_right _ _, by omega⟩)
-  have hBf_lt := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
-  have h16 : 2 * (8 * L.M * L.K) = 16 * L.M * L.K := by ring
-  refine
-    { M_eq := hrep.M_eq, K_eq := hrep.K_eq, maxSlabs_eq := hrep.maxSlabs_eq
-      nSide_lt := hrep.nSide_lt, nSide_fits := hrep.nSide_fits
-      hdr_nSide := (hh 0 (by omega)).trans hrep.hdr_nSide
-      hdr_unresLen := (hh 1 (by omega)).trans hrep.hdr_unresLen
-      hdr_tbHighWater := (hh 2 (by omega)).trans hrep.hdr_tbHighWater
-      hdr_freeTbTop := (hh 3 (by omega)).trans hrep.hdr_freeTbTop
-      hdr_topSwapAct := (hh 4 (by omega)).trans hrep.hdr_topSwapAct
-      hdr_topSwapSrc := (hh 5 (by omega)).trans hrep.hdr_topSwapSrc
-      hdr_topSwapDst := (hh 6 (by omega)).trans hrep.hdr_topSwapDst
-      hdr_topSwapCur := (hh 7 (by omega)).trans hrep.hdr_topSwapCur
-      bkt_q := fun b hb => ((congr_bkt hval hcv hrep h hb).1 0 (by omega) nofun).trans
-        (hrep.bkt_q b hb)
-      bkt_r := fun b hb => ((congr_bkt hval hcv hrep h hb).1 1 (by omega) nofun).trans
-        (hrep.bkt_r b hb)
-      bkt_head := fun b hb => ((congr_bkt hval hcv hrep h hb).1 2 (by omega) nofun).trans
-        (hrep.bkt_head b hb)
-      bkt_actCode := fun b hb => ((congr_bkt hval hcv hrep h hb).1 3 (by omega) nofun).trans
-        (hrep.bkt_actCode b hb)
-      bkt_actBlk := fun b hb hne =>
-        ((congr_bkt hval hcv hrep h hb).1 4 (by omega) fun _ => hne).trans
-          (hrep.bkt_actBlk b hb hne)
-      bkt_slabOf := fun b hb vp hvp =>
-        ((congr_bkt hval hcv hrep h hb).2.1 vp hvp).trans (hrep.bkt_slabOf b hb vp hvp)
-      bkt_tailRing := fun b hb k hk1 hk2 =>
-        ((congr_bkt hval hcv hrep h hb).2.2 k hk1 hk2).trans (hrep.bkt_tailRing b hb k hk1 hk2)
-      blkTag := fun P hP => (hc L.reg_sub_fp.2.2.2.2.1 (by omega)).trans (hrep.blkTag P hP)
-      blkMeta1 := fun P hP => (hc L.reg_sub_fp.2.2.2.2.1 (by omega)).trans (hrep.blkMeta1 P hP)
-      blkMeta2 := fun P hP => (hc L.reg_sub_fp.2.2.2.2.1 (by omega)).trans (hrep.blkMeta2 P hP)
-      unresStack := fun i hi => by
-        have := hi.trans_le (hcv.unresLen_le_bFull.trans hBf_lt.le)
-        exact (hc L.reg_sub_fp.2.2.2.2.1 (by omega)).trans (hrep.unresStack i hi)
-      freeTbStack := fun i hi =>
-        (hc L.reg_sub_fp.2.2.2.1 (BlockPoolLayout.tb_idx_lt
-          (hrep.M_eq ▸ hi.trans_le hcv.freeTbTop_le_max)).1).trans
-          (hrep.freeTbStack i hi)
-      tbPhysBlk := fun P hP ht =>
-        (hc L.reg_sub_fp.2.2.2.1 (BlockPoolLayout.tb_idx_lt (hrep.M_eq ▸
-          ((hcv.tbAlloc.tb_fwd P hP ht).1.trans_le hcv.tbAlloc.tbHighWater_le_max))).2).trans
-          (hrep.tbPhysBlk P hP ht)
-      tailOwnerBkt := fun t ht => by
-        have ht_lt := (hcv.liveTail_lt ht).trans_eq (by rw [hrep.M_eq, hrep.K_eq])
-        exact (hc L.reg_sub_fp.2.2.2.2.2 (by omega)).trans (hrep.tailOwnerBkt t ht)
-      tailOwnerRing := fun t ht => by
-        have ht_lt := (hcv.liveTail_lt ht).trans_eq (by rw [hrep.M_eq, hrep.K_eq])
-        exact (hc L.reg_sub_fp.2.2.2.2.2 (by omega)).trans (hrep.tailOwnerRing t ht) }
+  BlockPoolRep.of_nonHdr_abs hval hcv hrep (fun j hj => hh j (by omega))
+    ((hh 4 (by decide)).trans hrep.hdr_topSwapAct) ((hh 5 (by decide)).trans hrep.hdr_topSwapSrc)
+    ((hh 6 (by decide)).trans hrep.hdr_topSwapDst) ((hh 7 (by decide)).trans hrep.hdr_topSwapCur)
+    fun c _ hc => (L.packedLayout hval).abs_apply_congr fun a ha =>
+      h a (L.cellWords_sub_fp hval hc ha)
 
 /-- Representation of `BlockPoolState.empty` in memory zeroed across `footprint \ {hdrBase + 2}`
 with `m (hdrBase + 2) = 1`. -/
@@ -1095,5 +1245,70 @@ theorem hdr_eq_of_modifies_disj {S : Set ℕ} {L : BlockPoolLayout} {s t : Memor
     t.mem (L.hdrBase + j) = s.mem (L.hdrBase + j) :=
   hm.2 _ (hfr _ (L.reg_sub_fp.1 ⟨Nat.le_add_right _ _, by omega⟩))
     (Set.disjoint_right.mp hdisj ⟨Nat.le_add_right _ _, by omega⟩)
+
+section WriteAbs
+variable {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
+
+/-- Postcondition of a single-cell write updating `(L.packedLayout hval).abs` at `c` to `val`. -/
+abbrev WriteAbsPost (L : BlockPoolLayout) (hval : L.Valid w) (s₀ : Memory.State)
+    (c : BlockPoolCell) (val : ℕ) : Unit → Memory.State → Prop :=
+  fun r t => r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
+    (L.packedLayout hval).abs t.mem = Function.update ((L.packedLayout hval).abs s₀.mem) c val
+
+/-- Framed triple for writing header word `j < 8`, updating `packedLayout.abs` at `.hdr j`. -/
+theorem ft_wrHdr_abs {j v : ℕ} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
+    (hfr : L.inFrontier s₀.frontier) (hj : j < 8) (hv : Fits w v) :
+    Memory.FramedTriple w s₀ (Memory.write (L.hdrBase + j) v) 1 L.hdrReg
+      (WriteAbsPost L hval s₀ (.hdr j) v) :=
+  (ft_wrHdr hwf hfr hj hv).mono le_rfl fun _ t ⟨hr, ft, hwt, hself, hne⟩ =>
+    ⟨hr, ft, hwt, by
+      have hm : t.mem = Function.update s₀.mem (L.hdrBase + j) v :=
+        funext fun a => by by_cases h : a = L.hdrBase + j <;> simp [h, hself, hne]
+      rw [hm]
+      exact (L.packedLayout hval).abs_writeWord (i := .hdr j) hj rfl rfl (hval.hwEq ▸ hv)⟩
+
+private theorem ft_wrPacked_abs {base N : ℕ} {c : BlockPoolCell} (hval : L.Valid w)
+    (hwf : Memory.WellFormed w s₀) (hfr : L.endOf base N ≤ s₀.frontier) (hidx : idx < N)
+    (hc : L.cellOk c) (hw : L.cellWidth c = L.ptrBits)
+    (haddr : base + wordOffset L.ptrBits L.w idx = (L.packedLayout hval).wordAddr c)
+    (hoff : bitOffset L.ptrBits L.w idx = (L.packedLayout hval).bitOff c)
+    (hv : val < 2 ^ L.ptrBits) :
+    Memory.FramedTriple w s₀ (writePackedGenProg ((((base, 0), (L.ptrBits, L.w)), idx), val)) 4
+      (L.reg base N) (WriteAbsPost L hval s₀ c val) :=
+  (ft_wrPacked hval hwf hfr hidx Set.Subset.rfl).wellFormed hwf |>.mono le_rfl
+    fun _ _ ⟨⟨hr, ht⟩, hwt⟩ => ht ▸ ⟨hr, rfl, ht ▸ hwt, by
+      simpa only [hw] using (L.packedLayout hval).abs_writePacked (base := base) (idx := idx)
+        (i := c) (mem := s₀.mem) (v := val) hc (hw.symm ▸ haddr) (hw.symm ▸ hoff) (hw.symm ▸ hv)⟩
+
+/-- Framed triple for writing `bktMetaReg`, updating `packedLayout.abs` at `.bktMeta idx`. -/
+theorem ft_wrBktMeta_abs (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
+    (hfr : L.inFrontier s₀.frontier) (hidx : idx < L.bktStride * L.M) (hv : val < 2 ^ L.ptrBits) :
+    Memory.FramedTriple w s₀ (wrBktMetaProg (L, (idx, val))) 4 L.bktMetaReg
+      (WriteAbsPost L hval s₀ (.bktMeta idx) val) :=
+  ft_wrPacked_abs hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.1 hidx hidx rfl rfl rfl hv
+
+/-- Framed triple for writing `slabOfReg`, updating `packedLayout.abs` at `.slabOf idx`. -/
+theorem ft_wrSlabOf_abs (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
+    (hfr : L.inFrontier s₀.frontier) (hidx : idx < L.M * L.maxSlabs) (hv : val < 2 ^ L.ptrBits) :
+    Memory.FramedTriple w s₀ (wrSlabOfIdxProg (L, (idx, val))) 4 L.slabOfReg
+      (WriteAbsPost L hval s₀ (.slabOf idx) val) :=
+  ft_wrPacked_abs hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.2.1 hidx hidx rfl rfl rfl hv
+
+/-- Framed triple for writing `tailRingReg`, updating `packedLayout.abs` at `.tailRing idx`. -/
+theorem ft_wrTailRing_abs (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
+    (hfr : L.inFrontier s₀.frontier) (hidx : idx < L.tailRingCap) (hv : val < 2 ^ L.ptrBits) :
+    Memory.FramedTriple w s₀ (wrTailRingIdxProg (L, (idx, val))) 4 L.tailRingReg
+      (WriteAbsPost L hval s₀ (.tailRing idx) val) :=
+  ft_wrPacked_abs hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.2.2.1 hidx hidx rfl rfl rfl hv
+
+/-- Framed triple for writing `blkReg`, updating `packedLayout.abs` at `.blk idx`. -/
+theorem ft_wrBlk_abs (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
+    (hfr : L.inFrontier s₀.frontier) (hidx : idx < 4 * L.maxBlks) (hv : val < 2 ^ L.ptrBits) :
+    Memory.FramedTriple w s₀ (wrBlkArrProg (L, (idx, val))) 4 L.blkReg
+      (WriteAbsPost L hval s₀ (.blk idx) val) :=
+  ft_wrPacked_abs hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.2.2.2.1 hidx hidx rfl rfl
+    rfl hv
+
+end WriteAbs
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp

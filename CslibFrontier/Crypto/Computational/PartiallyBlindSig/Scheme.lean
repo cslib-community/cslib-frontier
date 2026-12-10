@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
@@ -173,8 +174,8 @@ enc_structure encPbsSignerRespWord : PbsSignerRespWord where
   deriving DecidableEq, Inhabited
 
 /-- Encoding of `PbsSignatureWord` as `(rho, omega, sigma, delta)`. -/
-enc_structure encPbsSignatureWord : PbsSignatureWord where
-  rho : encBits, omega : encBits, sigma : encBits, delta : encBits
+dec_structure encPbsSignatureWord decoderPbsSignatureWord : PbsSignatureWord where
+  rho : Decoder.bits, omega : Decoder.bits, sigma : Decoder.bits, delta : Decoder.bits
 
 /-- Encoding of a pair `(pk, z)` or `(sk, z)` as framed bit strings. -/
 abbrev encPbsKeyPairWord : (List Bool × List Bool) ↪ List Bool :=
@@ -183,14 +184,6 @@ abbrev encPbsKeyPairWord : (List Bool × List Bool) ↪ List Bool :=
 /-- Encoding of a partially blind signature random-oracle point `(cm', z, msg)`. -/
 abbrev encPbsHashInput : (PbsCommitPairWord × List Bool × List Bool) ↪ List Bool :=
   encProd encPbsCommitPairWord (encProd encBits encBits)
-
-/-- Total polynomial-time decoder for `encPbsSignatureWord`. -/
-def decoderPbsSignatureWord : Decoder encPbsSignatureWord :=
-  (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).map
-    (fun (r, o, s, d) => ⟨r, o, s, d⟩)
-    (fun sig => (sig.rho, sig.omega, sig.sigma, sig.delta))
-    (fun _ => rfl)
-    (fun ⟨_, _, _, _⟩ => (encPbsSignatureWord_apply _).symm)
 
 variable (F : PrimeOrderGroupFamily)
 

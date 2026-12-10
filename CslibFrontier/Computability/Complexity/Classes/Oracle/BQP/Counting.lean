@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Classical
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.PathSum
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -337,15 +338,11 @@ private theorem oracleAcceptGap_margin_mem_GapPWithOracle {α : Type} (A : Set (
     simp only [oracleAcceptGap, Finset.mul_sum, pairTerm]
     refine Finset.sum_congr rfl fun π _ => Finset.sum_congr rfl fun π' _ => ?_
     split_ifs <;> rfl
-  obtain ⟨f₁, hf₁, f₂, hf₂, htwo_eq⟩ := htwoGap
   have hpow_sharp : (fun a : α => 2 ^ h a) ∈ SharpPWithOracle A enc :=
     mem_SharpPWithOracle_of_polyTime
       ((ComputableInPolyTime.binary_two_pow.comp hh).computableInPolyTimeWithOracle A)
-  refine ⟨f₁, hf₁, fun a => f₂ a + 2 ^ h a, SharpPWithOracle.add_mem hf₂ hpow_sharp, fun a => ?_⟩
-  dsimp only at htwo_eq ⊢
-  rw [htwo_eq a]
-  push_cast
-  ring
+  simpa only [Pi.sub_def, Nat.cast_pow, Nat.cast_ofNat] using
+    GapPWithOracle.sub_mem htwoGap (SharpPWithOracle.natCast_mem_GapPWithOracle hpow_sharp)
 
 private theorem languageAcceptProb_eq_oracleAcceptGap {α : Type} (A : Set (List Bool))
     (enc : α ↪ List Bool) (F : UniformOracleCircuitFamily) (a : α) :

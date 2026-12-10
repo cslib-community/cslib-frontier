@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.ReplacementDesign
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -402,14 +403,8 @@ theorem one_le_two_mul_log_two_mul_div {R Q : ℕ} (hR : 1 ≤ R) (hRQ : R ≤ Q
     1 ≤ 2 * Real.log (2 * (Q : ℝ) / R) := by
   have hR_pos : (0 : ℝ) < R := by exact_mod_cast hR
   have hRQ_real : (R : ℝ) ≤ Q := by exact_mod_cast hRQ
-  have h2_le : (2 : ℝ) ≤ 2 * (Q : ℝ) / R := by
-    rw [le_div_iff₀ hR_pos]
-    linarith
-  have hhalf_le_log2 : (1 : ℝ) - 2⁻¹ ≤ Real.log 2 :=
-    Real.one_sub_inv_le_log_of_pos zero_lt_two
-  have hlog2_le : Real.log 2 ≤ Real.log (2 * (Q : ℝ) / R) :=
-    Real.log_le_log zero_lt_two h2_le
-  linarith
+  have hhalf_le_log2 := Real.one_sub_inv_le_log_of_pos zero_lt_two
+  real_log [hRQ_real]
 
 /-- For `1 ≤ R ≤ Q` and `(q : ℝ) ≤ c * n * (R / Q)`, `subsetPairCount n q` is bounded by
 `exp ((c + 4) * n * ((R / Q) * log (2 Q / R)))` ([OpenAI2026ETH], Section 3.5, p. 26). -/
@@ -421,24 +416,15 @@ theorem subsetPairCount_le_exp_mul_log_ratio {R Q n q : ℕ} {c : ℝ}
   have hR_pos : (0 : ℝ) < R := by exact_mod_cast hR
   have hQ_pos : (0 : ℝ) < Q := by exact_mod_cast hR.trans hRQ
   have hRQ_real : (R : ℝ) ≤ Q := by exact_mod_cast hRQ
-  set L := Real.log (2 * (Q : ℝ) / R)
-  have hlog_one : 1 ≤ 2 * L := one_le_two_mul_log_two_mul_div hR hRQ
-  have hpow_q : ((Q : ℝ) / R) ^ q ≤ Real.exp (q * L) := by
-    rw [Real.exp_natCast_mul, Real.exp_log (by positivity)]
-    gcongr
-    linarith
+  have hlog_one : 1 ≤ 2 * Real.log (2 * (Q : ℝ) / R) := one_le_two_mul_log_two_mul_div hR hRQ
   have hpow_n : (1 + 2 * ((R : ℝ) / Q)) ^ n ≤ Real.exp (n * (2 * ((R : ℝ) / Q))) :=
     Real.one_add_pow_le_exp (by positivity) n
-  have hqL : (q : ℝ) * L ≤ c * n * ((R : ℝ) / Q) * L := by gcongr; linarith
+  have hqL : (q : ℝ) * Real.log (2 * (Q : ℝ) / R) ≤
+      c * n * ((R : ℝ) / Q) * Real.log (2 * (Q : ℝ) / R) := by gcongr; linarith
   have hnL := mul_le_mul_of_nonneg_left hlog_one
     (show 0 ≤ 2 * (n : ℝ) * ((R : ℝ) / Q) by positivity)
-  calc (subsetPairCount n q : ℝ)
-      ≤ ((Q : ℝ) / R) ^ q * (1 + 2 * ((R : ℝ) / Q)) ^ n :=
-        subsetPairCount_le_ratio_pow hR hRQ n q
-    _ ≤ Real.exp (q * L) * Real.exp (n * (2 * ((R : ℝ) / Q))) := by gcongr
-    _ ≤ _ := by
-        rw [← Real.exp_add]
-        exact Real.exp_le_exp.2 (by linarith)
+  refine (subsetPairCount_le_ratio_pow hR hRQ n q).trans ?_
+  real_log [hpow_n, hqL, hnL]
 
 namespace Design
 
@@ -485,19 +471,13 @@ theorem domainExaminationBound_le_mul_exp_threeTermExponent {q : ℕ} {c : ℝ}
   have hmeas_exp :
       (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) ≤
         Real.exp ((c + 4) * (n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1))) := by
-    rw [Real.rpow_def_of_pos hD_pos]
     have hnn : 0 ≤ (n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1)) := by positivity
-    exact Real.exp_le_exp.2 (by nlinarith)
+    real_log
   have hgroup_exp :
-      (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤
-        Real.exp ((c + 4) * (n : ℝ) * (1 / (r : ℝ))) := by
-    rw [Real.rpow_def_of_pos zero_lt_two]
-    refine Real.exp_le_exp.2 ?_
-    calc Real.log 2 * (2 * (n : ℝ) / r) = 2 * Real.log 2 * ((n : ℝ) * (1 / (r : ℝ))) := by ring
-      _ ≤ (c + 4) * ((n : ℝ) * (1 / (r : ℝ))) := by
-        gcongr
-        linarith [Real.log_two_lt_one]
-      _ = _ := by ring
+      (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤ Real.exp ((c + 4) * (n : ℝ) * (1 / (r : ℝ))) := by
+    have hlog2 := Real.log_two_lt_one
+    have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
+    real_log
   have hprod :
       (subsetPairCount n q : ℝ) * (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) *
           (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤

@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Generalized Fano minimax lower-bound framework
@@ -68,13 +69,9 @@ private theorem joint_error_eq_avg [Nonempty V] (P : V → PMF X) (ψ : X → V)
         ∑ v : V, ((P v).toOuterMeasure {x : X | ψ x ≠ v}).toReal := by
   classical
   let _ := Fintype.ofFinite X
-  rw [toOuterMeasure_apply_toReal, Fintype.sum_prod_type, Finset.sum_comm, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun v _ => ?_
-  rw [toOuterMeasure_apply_toReal, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  simp only [Set.mem_ofPred_eq, toReal_bind_map_prodMk_apply, uniformOfFintype_apply,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  split_ifs <;> ring
+  sum_ring [toOuterMeasure_apply_toReal, Fintype.sum_prod_type, Set.mem_ofPred_eq,
+    toReal_bind_map_prodMk_apply, uniformOfFintype_apply, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, Finset.mul_sum, mul_ite, mul_zero]
 
 /-- **Sharp binary-entropy Fano bound** under a uniform prior on `V`: for a channel `P : V → PMF X`
 and decoder `ψ : X → V` with average error probability `Pe`,
