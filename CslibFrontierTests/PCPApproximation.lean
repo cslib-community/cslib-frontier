@@ -211,4 +211,15 @@ example {c s : ℝ} (hc : 0 < c) :
     rintro ⟨σ, _⟩
     exact Fin.elim0 (σ 0)
 
+/-- When both the vertex set and alphabet are empty, a unique empty labelling exists, so
+`exists_unsatFrac_eq_unsatVal` applies with `unsatVal = 0`; when vertices are nonempty and edges
+and alphabet are empty, `inv_card_le_unsatVal` holds unconditionally without `[Nonempty α]`. -/
+example :
+    let gEmpty : ConstraintGraph Empty Empty Empty := ⟨Empty.elim, Empty.elim, Empty.elim⟩
+    let gNoEdge : ConstraintGraph Unit Empty Empty := ⟨Empty.elim, Empty.elim, Empty.elim⟩
+    (∃ σ, gEmpty.unsatFrac σ = gEmpty.unsatVal) ∧ gEmpty.unsatVal = 0 ∧
+      ((Fintype.card Empty : ℝ)⁻¹ ≤ gNoEdge.unsatVal) :=
+  ⟨ConstraintGraph.exists_unsatFrac_eq_unsatVal _, ConstraintGraph.unsatVal_of_isEmpty _,
+    ConstraintGraph.inv_card_le_unsatVal _ fun ⟨σ, _⟩ => (σ ()).elim⟩
+
 end CslibFrontierTests.PCPApproximation
