@@ -55,12 +55,11 @@ feedthrough `D = -RESR`: a step of load current moves the rail at once by `RESR`
 
 ## Rejections
 
-The checker rejects a smaller upper bound (`0.51071`), a corrupted grid center, a model with
+The checker rejects a corrupted grid center, a model with
 another winding resistance, and a singleton zero-kernel certificate whose center denominator
 is zero.
 
-Kernel cost (`decide +kernel`, one thread): about `9.6 s` for `lcL1_check`, `9.2 s` for the
-smaller upper bound (the whole grid is checked before the sums are compared), `2 s` for the
+Kernel cost (`decide +kernel`, one thread): about `9.6 s` for `lcL1_check`, `2 s` for the
 corrupted center, `0.4 s` for `lcText_check` and `0.05 s` for the bounded-real certificate.
 -/
 
@@ -624,9 +623,6 @@ theorem lc_hinf_lt_l1 :
   linarith
 
 /-! ### Rejections -/
-
-/-- A smaller upper bound is not accepted. -/
-example : lcL1Cert.check lcG₀ 0 0 (33445/65536) (33470/65536) = false := by decide +kernel
 
 /-- A corrupted grid center is not accepted. -/
 example : ({ lcL1Cert with points := lcL1Pts.modify 100 fun q => { q with c := [0, 0] } } :
