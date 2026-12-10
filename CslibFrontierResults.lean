@@ -340,6 +340,7 @@ import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.LinearNondeterministicTime
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
 import CslibFrontierResults.Entries.ArrowDebreuExistence
+import CslibFrontierResults.Entries.ExpansionRank
 import CslibFrontierResults.Entries.RandomOracleSeparations
 import CslibFrontierResults.Entries.OracleBQP
 import CslibFrontierResults.Entries.CostScalingMinCostFlow
