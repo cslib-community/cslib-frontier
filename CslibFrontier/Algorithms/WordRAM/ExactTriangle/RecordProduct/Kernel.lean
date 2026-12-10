@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Program
 
 /-!
@@ -45,9 +45,8 @@ theorem exec_copy {W s d n : ℕ} (x : Data 320)
   have hd' : (x.comap copyBank).regs ArrayCopy.dst = d := hd
   have hn' : (x.comap copyBank).regs ArrayCopy.len = n := hn
   obtain ⟨y, hy, ⟨ym, ysrc, ydst, ylen⟩, hframe⟩ := ExecWithin.rename_post copyBank_injective
-    (ArrayCopy.exec (x.comap copyBank) (hfit.of_le (by omega))
-      (by rw [hs', hn']; exact hfit.of_le (by omega))
-      (by rw [hd', hn']; exact hfit.of_le (by omega)) (by simpa only [hs', hd', hn'] using hsep))
+    (ArrayCopy.exec (w := W) (x.comap copyBank) (by fits) (by fits [hs', hn'])
+      (by fits [hd', hn']) (by simpa only [hs', hd', hn'] using hsep))
   refine ⟨y, by simpa only [copy, hn'] using hy,
     by simpa only [Data.comap_mem, hs', hd', hn'] using ym,
     ysrc.trans hs', ydst.trans hd', ylen.trans hn', fun i hi => hframe i fun j hj => ?_⟩
@@ -72,26 +71,21 @@ theorem exec_invoke {W b m N : ℕ}
       (∀ a, a < QueriedProduct.inputEnd m N qs.length → y.mem (b + a) = x.mem (b + a)) ∧
       (∀ a, a < b ∨ b + CallableProduct.windowSize N qs.length ≤ a → y.mem a = x.mem a) ∧
       ∀ i : Fin 320, i.val < 128 → i ≠ Reg.result → y.regs i = x.regs i := by
-  let z := x.set (calleeBank CallableProduct.Reg.base) b
-  have hz : ExecWithin (B := .standard) W
-      (.op (.copy (calleeBank CallableProduct.Reg.base) Reg.base)) x z 1 := by
-    simpa only [z, hb] using ExecWithin.copy (w := W) (x := x)
-      (d := calleeBank CallableProduct.Reg.base) (s := Reg.base)
-  obtain ⟨c, hc, ⟨cr, _, _, av, ai, af⟩, hframe⟩ :=
-    ExecWithin.rename_post calleeBank_injective
-      (CallableProduct.exec X Y qs (z.comap calleeBank) (by simp [z]) hinput hX hY hN hfit)
+  refine WP.exists_execWithin ?_
+  unfold invoke
+  wram_exec [hb]
+  have hbase : ((x.set (calleeBank CallableProduct.Reg.base) b).comap calleeBank).regs
+      CallableProduct.Reg.base = b := by simp [Data.comap, Data.set]
+  wram_call (ExecWithin.rename_post (x := x.set (calleeBank CallableProduct.Reg.base) b)
+      calleeBank_injective (CallableProduct.exec X Y qs _ hbase hinput hX hY hN hfit))
+    with c ⟨⟨cr, _, _, av, ai, af⟩, hframe⟩
   change c.regs (calleeBank CallableProduct.Reg.result) = _ at cr
-  let y := c.set Reg.result (b + QueriedProduct.outputBase (19 * m) m N qs.length)
-  have hy : ExecWithin (B := .standard) W
-      (.op (.copy Reg.result (calleeBank CallableProduct.Reg.result))) c y 1 := by
-    simpa only [y, cr] using ExecWithin.copy (w := W) (x := c) (d := Reg.result)
-      (s := calleeBank CallableProduct.Reg.result)
-  refine ⟨y, (hz.seq (hc.seq hy)).mono (by omega), by simp [y], av, ai, af,
-    fun i hi hne => ?_⟩
+  wram_exec [cr]
+  refine ⟨by wram_simp, av, ai, af, fun i hi hne => ?_⟩
   have hbank (j) : calleeBank j ≠ i := fun hj => by
     have h : 128 + j.val = i.val := congrArg Fin.val hj
     omega
   rw [Data.set_regs, Function.update_of_ne hne, hframe i hbank]
-  simp only [z, Data.set_regs, Function.update_of_ne (hbank _).symm]
+  wram_simp [(hbank _).symm]
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.RecordProduct

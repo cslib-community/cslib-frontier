@@ -614,7 +614,8 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(step.get("id"), "packages-cache")
         self.assertEqual(step["continue-on-error"], "true")
         self.assertEqual(step["if"], self.ENABLED)
-        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
+        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}\n"
+                         "lookup-only: ${{ steps.lake-volume.outputs.hit == 'true' }}")
 
     def test_merge_group_handoff_staging_requires_restored_packages_cache(self):
         stage = self.step("Stage merge-group build outputs")
@@ -702,7 +703,9 @@ class SplitLakeRestoreTests(unittest.TestCase):
                          " && steps.packages-cache.outputs.cache-hit != 'true'"
                          # Later jobs skip the Mathlib download after a hit, so they never repair
                          # an entry saved after a failed download (#12389).
-                         " && steps.mathlib-cache.outputs.restored == 'true'"
+                         # A hit on the cache volume has the same guarantee (#12122).
+                         " && (steps.mathlib-cache.outputs.restored == 'true' ||"
+                         " steps.lake-volume.outputs.hit == 'true')"
                          " && steps.build.outcome == 'success' }}")
         self.assertEqual(save["continue-on-error"], "true")
         self.assertEqual(save["with"], "\n".join([
@@ -750,6 +753,11 @@ class SplitLakeRestoreTests(unittest.TestCase):
         gate = job_steps(self.text, "cold-cache-gate")
         env = next(step["env"] for step in gate if "env" in step)
         self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", env)
+        select = job_steps(self.text, "select-checks")
+        probe = next(step for step in select if step.get("id") == "cold-cache")
+        self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", probe["env"])
+        self.assertEqual(probe.get("continue-on-error"), "true")
+        self.assertIn("timeout-minutes", probe)
 
     def test_other_workflows_read_both_entries_with_the_same_keys(self):
         for name in ("guide.yml", "daily-lint.yml"):

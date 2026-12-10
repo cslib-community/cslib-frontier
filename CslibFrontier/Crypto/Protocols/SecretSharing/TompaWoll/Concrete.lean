@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.TompaWoll
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PMFSwap
@@ -158,18 +159,15 @@ theorem succProbability_forgeGame_reshareForger (params : Shamir.Params F Party)
     Game.succProbability (forgeGame params m S S secret (reshareForger params m S)) = 1 := by
   have hconst : ∀ x : F, Shamir.reconstruct params S (fun _ : S => x) = x := fun x => by
     simpa using Shamir.reconstruct_share_eq_secret params 0 x hS
-  have hwin : ∀ r : AuthRandomness params m,
-      (reshareForger params m S fun i => authShare params m r secret i.val).eval.map
-        (forgeWins params m S S secret r) = PMF.pure true := fun r => by
-    have hsub : submitForgedShares S S (authShare params m r secret)
-        (fun _ => (⟨secret + 1, r.macKeys, fun j => r.macKeys j * (secret + 1)⟩ :
-          AuthShare F m)) =
-        fun _ => ⟨secret + 1, r.macKeys, fun j => r.macKeys j * (secret + 1)⟩ :=
-      funext fun i => by simp [submitForgedShares]
-    simp only [reshareForger, authShare, Shamir.reconstruct_share_eq_secret params _ _ hS,
-      ProbComp.eval_pure, PMF.pure_map, forgeWins, hsub]
-    simp [authReconstruct, authVerify, hconst]
-  simp [forgeGame, hwin, Game.succProbability]
+  refine Game.succProbability_bind_eq_of_support _ fun r _ => Game.succProbability_eq_one_iff.mpr ?_
+  have hsub : submitForgedShares S S (authShare params m r secret)
+      (fun _ => (⟨secret + 1, r.macKeys, fun j => r.macKeys j * (secret + 1)⟩ :
+        AuthShare F m)) =
+      fun _ => ⟨secret + 1, r.macKeys, fun j => r.macKeys j * (secret + 1)⟩ :=
+    funext fun i => by simp [submitForgedShares]
+  simp only [reshareForger, authShare, Shamir.reconstruct_share_eq_secret params _ _ hS,
+    ProbComp.eval_pure, PMF.pure_map, forgeWins, hsub]
+  simp [authReconstruct, authVerify, hconst]
 
 end Fixed
 

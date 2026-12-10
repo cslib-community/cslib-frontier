@@ -47,6 +47,8 @@ Lemma 3.6.
 ## Main results
 
 * `Cslib.Logic.PL.SemanticPC.PiSigma.finrank_map_mulLeft_lowDegree_le`.
+* `Cslib.Logic.PL.SemanticPC.exists_annihilator_of_finrank_map_le`: Lemma 4.8, the common
+  annihilator.
 * `Cslib.Logic.PL.SemanticPC.exists_annihilator_of_le_rank`,
   `Cslib.Logic.PL.SemanticPC.exists_annihilator_of_two_mul_choose_lt`: the two forms of Lemma 4.7.
 
@@ -54,7 +56,7 @@ Lemma 3.6.
 
 * [Y. Alekseev, S. Gryaznov, D. Itsykson, T. Pitassi, R. Robere, I. Tzameret, *Hard Instances for
   Strong Semantic Proof Systems*][AlekseevGryaznovItsyksonPitassiRobereTzameret2026],
-  proof of Lemma 3.6 (pp. 21–22) and Lemma 4.7.
+  proof of Lemma 3.6 (pp. 21–22), Lemma 4.7 and Lemma 4.8.
 -/
 
 @[expose] public section
@@ -291,6 +293,40 @@ private theorem finrank_range_pi_le {K M : Type*} [Field K] [AddCommGroup M] [Mo
     Subtype.ext (funext fun i => congrArg Subtype.val (congrFun h i))
   exact (LinearMap.finrank_le_finrank_of_injective hφ).trans_eq (finrank_pi_fintype K)
 
+omit [Fintype V] [DecidableEq V] in
+/-- **The common annihilator**, Lemma 4.8 of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026],
+for any finite set `S` of functions. Let `U` be a space of functions and `L` a linear map on `U`,
+and let the multiples by `U` of every function in `S` span a space of dimension at most `c`. If the
+rank of `L` exceeds `|S| c`, then some `f ∈ U` with `L f ≠ 0` annihilates every function in `S`.
+Each function of `S` imposes at most `c` linear conditions. The source applies this to the errors
+`T + a_T` of approximations of product terms, with `U` the functions of degree at most `k`. -/
+theorem exists_annihilator_of_finrank_map_le [Finite V]
+    {U : Submodule (ZMod 2) ((V → Bool) → ZMod 2)}
+    {W : Type*} [AddCommGroup W] [Module (ZMod 2) W] (L : U →ₗ[ZMod 2] W)
+    (S : Finset ((V → Bool) → ZMod 2)) {c : ℕ}
+    (hS : ∀ g ∈ S, finrank (ZMod 2) (U.map (LinearMap.mulLeft (ZMod 2) g)) ≤ c)
+    (h : #S * c < finrank (ZMod 2) (LinearMap.range L)) :
+    ∃ f : U, L f ≠ 0 ∧ ∀ g ∈ S, g * (f : (V → Bool) → ZMod 2) = 0 := by
+  classical
+  have : Fintype V := Fintype.ofFinite V
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  let φ (g : S) : U →ₗ[ZMod 2] (V → Bool) → ZMod 2 :=
+    (LinearMap.mulLeft (ZMod 2) g.val).comp U.subtype
+  have hcost (g : S) : finrank (ZMod 2) (LinearMap.range (φ g)) ≤ c := by
+    rw [LinearMap.range_comp, Submodule.range_subtype]
+    exact hS g.val g.property
+  have hrank : finrank (ZMod 2) (LinearMap.range (LinearMap.pi φ)) ≤ #S * c :=
+    (finrank_range_pi_le φ).trans <| (sum_le_sum fun g _ => hcost g).trans_eq <| by
+      rw [sum_const, card_univ, Fintype.card_coe, smul_eq_mul]
+  -- the common annihilators are not all in the kernel of `L`
+  have hker : ¬LinearMap.ker (LinearMap.pi φ) ≤ LinearMap.ker L := fun hle => by
+    have h₁ := (LinearMap.pi φ).finrank_range_add_finrank_ker
+    have h₂ := L.finrank_range_add_finrank_ker
+    have h₃ := Submodule.finrank_mono hle
+    omega
+  obtain ⟨f, hf, hLf⟩ := not_le_iff_exists_mem_notMem.1 hker
+  exact ⟨f, hLf, fun g hg => congrFun (LinearMap.mem_ker.1 hf) ⟨g, hg⟩⟩
+
 omit [DecidableEq V] in
 /-- **Lemma 4.7** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026], the annihilator count.
 Let `S` be a finite set of functions computed by `ΠΣ` circuits of rank at least `r` on `n`
@@ -305,32 +341,11 @@ theorem exists_annihilator_of_le_rank {k r : ℕ} (S : Finset ((V → Bool) → 
     (h : #S * #{T : Finset (Fin (Fintype.card V - r)) | #T ≤ k} <
       finrank (ZMod 2) (LinearMap.range L)) :
     ∃ f : U, L f ≠ 0 ∧ ∀ g ∈ S, g * (f : (V → Bool) → ZMod 2) = 0 := by
-  classical
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  let φ (g : S) : U →ₗ[ZMod 2] (V → Bool) → ZMod 2 :=
-    (LinearMap.mulLeft (ZMod 2) g.val).comp U.subtype
-  -- each function costs at most the number of sets of coordinates
-  have hcost (g : S) : finrank (ZMod 2) (LinearMap.range (φ g)) ≤
-      #{T : Finset (Fin (Fintype.card V - r)) | #T ≤ k} := by
-    obtain ⟨T, hT, hr⟩ := hS g.val g.property
-    have hrange : LinearMap.range (φ g) = U.map (LinearMap.mulLeft (ZMod 2) T.eval) := by
-      rw [LinearMap.range_comp, Submodule.range_subtype, hT]
-    rw [hrange]
-    exact (Submodule.finrank_mono (Submodule.map_mono hU)).trans <|
-      (T.finrank_map_mulLeft_lowDegree_le k).trans
-        (card_filter_card_le_mono (Nat.sub_le_sub_left hr _) k)
-  have hrank : finrank (ZMod 2) (LinearMap.range (LinearMap.pi φ)) ≤
-      #S * #{T : Finset (Fin (Fintype.card V - r)) | #T ≤ k} :=
-    (finrank_range_pi_le φ).trans <| (sum_le_sum fun g _ => hcost g).trans_eq <| by
-      rw [sum_const, card_univ, Fintype.card_coe, smul_eq_mul]
-  -- the common annihilators are not all in the kernel of `L`
-  have hker : ¬LinearMap.ker (LinearMap.pi φ) ≤ LinearMap.ker L := fun hle => by
-    have h₁ := (LinearMap.pi φ).finrank_range_add_finrank_ker
-    have h₂ := L.finrank_range_add_finrank_ker
-    have h₃ := Submodule.finrank_mono hle
-    omega
-  obtain ⟨f, hf, hLf⟩ := not_le_iff_exists_mem_notMem.1 hker
-  exact ⟨f, hLf, fun g hg => congrFun (LinearMap.mem_ker.1 hf) ⟨g, hg⟩⟩
+  refine exists_annihilator_of_finrank_map_le L S (fun g hg => ?_) h
+  obtain ⟨T, rfl, hr⟩ := hS g hg
+  exact (Submodule.finrank_mono (Submodule.map_mono hU)).trans <|
+    (T.finrank_map_mulLeft_lowDegree_le k).trans
+      (card_filter_card_le_mono (Nat.sub_le_sub_left hr _) k)
 
 omit [DecidableEq V] in
 /-- The second form of **Lemma 4.7** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026]: for

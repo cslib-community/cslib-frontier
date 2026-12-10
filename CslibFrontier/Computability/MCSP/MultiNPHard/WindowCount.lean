@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.MCSP.MultiNPHard.Window
 import CslibFrontier.Computability.Circuit.FanIn
+import CslibFrontier.Tactic.NatLog
 import Cslib.Computability.Circuit.Counting
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Int.CardIntervalMod
@@ -192,10 +193,9 @@ theorem three_mul_card_cheap_le (A : Fin t → Finset (Fin (2 ^ p))) (ℓ d : �
       · simp only [Fin.append_right, template_apply]
         refine congrFun (value_congr A _ fun i hi y hy => hout y fun hyP => ?_) x
         exact disjoint_left.mp (hdisj i (mem_windowsOf hz hi)) hy hyP
-    calc #(Cons F) ≤ #(Pᶜ.powerset) := card_le_card_of_injOn _
-          (fun T _ => mem_powerset.mpr (filter_subset _ _)) hinj
-      _ = 2 ^ (2 ^ p - #P) := by rw [card_powerset, card_compl, Fintype.card_fin]
-      _ ≤ 2 ^ (2 ^ p - d) := Nat.pow_le_pow_right (by norm_num) (by omega)
+    refine (card_le_card_of_injOn _ (fun T _ => mem_powerset.mpr (filter_subset _ _)) hinj).trans ?_
+    rw [card_powerset, card_compl, Fintype.card_fin]
+    nat_log
   -- Step 3: the union bound.
   have hcount : 3 * #hfin.toFinset ≤ 2 ^ d := by
     have hpX := @Nat.lt_two_pow_self p
@@ -213,12 +213,8 @@ theorem three_mul_card_cheap_le (A : Fin t → Finset (Fin (2 ^ p))) (ℓ d : �
   have hdle : d ≤ 2 ^ p := by
     obtain ⟨P, hP, -⟩ := hcover ∅ (by simp)
     exact hP.trans ((card_le_univ P).trans_eq (Fintype.card_fin _))
-  calc _ ≤ 3 * #hfin.toFinset * 2 ^ (2 ^ p - d) := by
-        rw [mul_assoc]
-        exact Nat.mul_le_mul_left 3
-          ((card_le_card hsub).trans (card_biUnion_le_card_mul _ _ _ hfiber))
-    _ ≤ 2 ^ d * 2 ^ (2 ^ p - d) := Nat.mul_le_mul_right _ hcount
-    _ = 2 ^ (2 ^ p) := by rw [← pow_add, Nat.add_sub_cancel' hdle]
+  refine ((Nat.mul_le_mul_left 3 ((card_le_card hsub).trans
+    (card_biUnion_le_card_mul _ _ _ hfiber))).trans_eq (mul_assoc ..).symm).trans (by nat_log)
 
 /-! ### Lifted windows -/
 

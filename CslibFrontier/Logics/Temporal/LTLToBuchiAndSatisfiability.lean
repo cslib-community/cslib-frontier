@@ -17,6 +17,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.List.Dedup
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.BigOperators
 
 /-!
@@ -715,9 +716,7 @@ theorem ltlToBuchi_omegaLang_and_card {AP : Type*} [DecidableEq AP] (φ : Formul
       Fintype.card_fin]
     rw [Nat.mul_comm]
     exact Nat.mul_le_mul (Nat.succ_le_succ hunt_len) (Nat.pow_le_pow_right (by omega) hsub_len)
-  have hcard2 : Fintype.card (LTLBuchiState φ) ≤ (φ.size + 2) * 2 ^ (2 * φ.size) := by
-    have hpow : 2 ^ φ.size ≤ 2 ^ (2 * φ.size) := Nat.pow_le_pow_right (by omega) (by omega)
-    exact le_trans hcard1 (Nat.mul_le_mul (by omega) hpow)
+  have hcard2 : Fintype.card (LTLBuchiState φ) ≤ (φ.size + 2) * 2 ^ (2 * φ.size) := by nat_log
   refine ⟨hlang, fun w => ?_, hcard1, hcard2⟩
   rw [hlang]
   rfl
@@ -745,14 +744,7 @@ theorem satisfiable_iff_small_lasso {AP : Type*} (φ : Formula AP) :
     have hu_le : u.length ≤ (φ.size + 1) * 2 ^ φ.size := le_trans hulen hvw.2.2.1
     have hv_le : v.length ≤ (φ.size + 1) * 2 ^ φ.size :=
       le_trans hvlen (max_le hvw.2.2.1 hbound)
-    have hsum_le : u.length + v.length ≤ (φ.size + 2) * 2 ^ (2 * φ.size + 1) := by
-      have h1 : u.length + v.length ≤ 2 * ((φ.size + 1) * 2 ^ φ.size) := by omega
-      have h2 : 2 * ((φ.size + 1) * 2 ^ φ.size) = (φ.size + 1) * 2 ^ (φ.size + 1) := by
-        rw [Nat.pow_succ, ← Nat.mul_assoc, Nat.mul_comm 2 (φ.size + 1), Nat.mul_assoc,
-          Nat.mul_comm 2 (2 ^ φ.size)]
-      have h3 : (φ.size + 1) * 2 ^ (φ.size + 1) ≤ (φ.size + 2) * 2 ^ (2 * φ.size + 1) :=
-        Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right (by omega) (by omega))
-      omega
+    have hsum_le : u.length + v.length ≤ (φ.size + 2) * 2 ^ (2 * φ.size + 1) := by nat_log
     exact ⟨u, v, hv, hu_le, hv_le, hsum_le, (hvw.2.1 _).mpr hmem⟩
   · rintro ⟨u, v, hv, _, _, _, hmod⟩
     exact ⟨lassoWord u v hv, hmod⟩

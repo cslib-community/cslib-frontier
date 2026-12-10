@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Matrix.Mul
 
@@ -280,8 +280,7 @@ theorem exists_int_mul_signRepresents [Finite X] [Finite Y] {ι : Type*} [Fintyp
   have hxy := hN x y
   have heq : ∑ i, (⌊(N : ℝ) * U x i⌋ : ℝ) / N * ((⌊(N : ℝ) * V i y⌋ : ℝ) / N) =
       (∑ i, (⌊(N : ℝ) * U x i⌋ : ℝ) * ⌊(N : ℝ) * V i y⌋) / (N : ℝ) ^ 2 := by
-    rw [sum_div]
-    exact sum_congr rfl fun i _ => by ring
+    sum_ring
   rw [heq, mul_div_assoc'] at hxy
   rcases div_pos_iff.mp hxy with ⟨h1, _⟩ | ⟨_, h2⟩
   · simpa [Matrix.mul_apply] using h1

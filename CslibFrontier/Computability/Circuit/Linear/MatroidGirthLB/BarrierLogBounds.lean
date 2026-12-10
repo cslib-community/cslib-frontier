@@ -12,16 +12,12 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Elementary Log/Exp Bounds and Geometric Scale Schedule for Matroid-Girth Barriers
@@ -68,40 +64,34 @@ namespace Cslib.Circuits.Linear.MatroidGirthLB
 
 private lemma exp_nat_le_pow_upper (k : ℕ) : Real.exp (k : ℝ) ≤ (2.718282 : ℝ) ^ k := by
   have he : Real.exp 1 ≤ 2.718282 := le_trans Real.exp_one_lt_d9.le (by norm_num)
-  rw [show Real.exp (k : ℝ) = (Real.exp 1) ^ k by rw [← Real.exp_natCast_mul, mul_one]]
-  exact pow_le_pow_left₀ (Real.exp_pos 1).le he k
+  real_log [he]
 
 private lemma pow_lower_le_exp_nat (k : ℕ) : (2.718281 : ℝ) ^ k ≤ Real.exp (k : ℝ) := by
   have he : (2.718281 : ℝ) ≤ Real.exp 1 := le_trans (by norm_num) Real.exp_one_gt_d9.le
-  rw [show Real.exp (k : ℝ) = (Real.exp 1) ^ k by rw [← Real.exp_natCast_mul, mul_one]]
-  exact pow_le_pow_left₀ (by norm_num) he k
+  real_log [he]
 
 private lemma nat_lt_log_of_pow_upper_lt {k : ℕ} {x : ℝ} (h : (2.718282 : ℝ) ^ k < x) :
     (k : ℝ) < Real.log x := by
-  have hlt : Real.exp (k : ℝ) < x := lt_of_le_of_lt (exp_nat_le_pow_upper k) h
-  simpa only [Real.log_exp] using Real.log_lt_log (Real.exp_pos _) hlt
+  real_log [exp_nat_le_pow_upper k, h]
 
 private lemma log_lt_nat_of_lt_pow_lower {k : ℕ} {x : ℝ} (hx : 0 < x)
     (h : x < (2.718281 : ℝ) ^ k) :
     Real.log x < (k : ℝ) := by
-  have hlt : x < Real.exp (k : ℝ) := lt_of_lt_of_le h (pow_lower_le_exp_nat k)
-  simpa only [Real.log_exp] using Real.log_lt_log hx hlt
+  real_log [pow_lower_le_exp_nat k, h]
 
 private lemma log_le_tangent {a x : ℝ} (ha : 0 < a) (hx : 0 < x) :
     Real.log x ≤ Real.log a + x / a - 1 := by
-  have hsplit : Real.log x = Real.log a + Real.log (x / a) := by
-    rw [← Real.log_mul ha.ne' (div_pos hx ha).ne', mul_div_cancel₀ _ ha.ne']
   have hsub : Real.log (x / a) ≤ x / a - 1 := Real.log_le_sub_one_of_pos (div_pos hx ha)
+  rw [Real.log_div hx.ne' ha.ne'] at hsub
   linarith
 
 /-- If `0 ≤ a` and `a ^ k ≤ x` with `k ≠ 0`, then `a ≤ x ^ (1 / (k : ℝ))`. -/
 theorem le_rpow_inv_nat {a x : ℝ} {k : ℕ} (ha : 0 ≤ a) (hk : k ≠ 0) (h : a ^ k ≤ x) :
     a ≤ x ^ (1 / (k : ℝ)) := by
-  have hkR : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hk
-  have heq : a = (a ^ k) ^ (1 / (k : ℝ)) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul ha, mul_one_div_cancel hkR, Real.rpow_one]
-  rw [heq]
-  exact Real.rpow_le_rpow (pow_nonneg ha k) h (by positivity)
+  rcases ha.eq_or_lt with rfl | ha0
+  · exact Real.rpow_nonneg (le_trans (pow_nonneg le_rfl k) h) _
+  · have hk0 : (0 : ℝ) < k := Nat.cast_pos.2 (Nat.pos_of_ne_zero hk)
+    real_log [h]
 
 /-! ## Elementary Log/Exp Bounds -/
 
@@ -128,12 +118,10 @@ theorem log_le_third_of_ge_nine {w : ℝ} (hw : 9 ≤ w) : Real.log w ≤ w / 3 
 /-- Cube-root upper bound `log X ≤ X^(1/3)` for `729 ≤ X`. -/
 theorem log_le_cbrt {X : ℝ} (hX : 729 ≤ X) : Real.log X ≤ X ^ (1 / 3 : ℝ) := by
   have hXpos : 0 < X := by linarith
-  have hw9 : (9 : ℝ) ≤ X ^ (1 / 3 : ℝ) := by
-    simpa only [Nat.cast_ofNat] using
-      le_rpow_inv_nat (k := 3) (a := 9) (by norm_num) (by norm_num) (by norm_num; linarith)
-  have hlogX : Real.log X = 3 * Real.log (X ^ (1 / 3 : ℝ)) := by
-    rw [Real.log_rpow hXpos]; ring
-  linarith [log_le_third_of_ge_nine hw9]
+  have hw9 : (9 : ℝ) ≤ X ^ (1 / 3 : ℝ) := by real_log [show (9 : ℝ) ^ 3 ≤ X by linarith]
+  have h := log_le_third_of_ge_nine hw9
+  rw [Real.log_rpow hXpos] at h
+  linarith
 
 /-- Lower bound `8 < log X` for `5888 ≤ X`. -/
 theorem log_gt_eight_of_ge_5888 {X : ℝ} (hX : 5888 ≤ X) : 8 < Real.log X :=
@@ -147,19 +135,15 @@ theorem r_gt_25_of_X_ge_5888 {X : ℝ} (hX : 5888 ≤ X) :
     log_lt_nat_of_lt_pow_lower (k := 9) (by norm_num) (by norm_num)
   have htan := log_le_tangent (a := 5888) (by norm_num) (by linarith : 0 < X)
   have hdiv : (625 : ℝ) < X / Real.log X := by rw [lt_div_iff₀ hlog_pos]; linarith
-  have h25 : (25 : ℝ) = Real.sqrt 625 := by
-    rw [show (625 : ℝ) = 25 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-  rw [h25]
-  exact Real.sqrt_lt_sqrt (by norm_num) hdiv
+  real_log [hdiv]
 
 /-- Iterated log bound `log (log X) ≤ (1 / 3) * log X` for `5888 ≤ X`. -/
 theorem log_log_le_third_log_of_ge_5888 {X : ℝ} (hX : 5888 ≤ X) :
     Real.log (Real.log X) ≤ (1 / 3 : ℝ) * Real.log X := by
   have hY8 : 8 < Real.log X := log_gt_eight_of_ge_5888 hX
   have hlog8 : Real.log 8 < 2.1 := by
-    have h8 : Real.log 8 = 3 * Real.log 2 := by
-      rw [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.log_pow]; ring
-    linarith [Real.log_two_lt_d9]
+    have := Real.log_two_lt_d9
+    real_log
   have htan := log_le_tangent (a := 8) (by norm_num) (by linarith : 0 < Real.log X)
   linarith
 
@@ -174,32 +158,14 @@ theorem r_bounds_of_X_ge_5888 {X : ℝ} (hX : 5888 ≤ X) :
   have hlogX_gt8 : 8 < Real.log X := log_gt_eight_of_ge_5888 hX
   have hlogX_pos : 0 < Real.log X := by linarith
   have hr_sq : r ^ 2 = X / Real.log X := Real.sq_sqrt (div_nonneg hXpos.le hlogX_pos.le)
-  have hlogr : Real.log r = (Real.log X - Real.log (Real.log X)) / 2 := by
-    have h2 : 2 * Real.log r = Real.log (r ^ 2) := by rw [Real.log_pow]; ring
-    rw [hr_sq, Real.log_div hXpos.ne' hlogX_pos.ne'] at h2
-    linarith
   have hlogr_ge : (1 / 3 : ℝ) * Real.log X ≤ Real.log r := by
-    linarith [log_log_le_third_log_of_ge_5888 hX]
+    have := log_log_le_third_log_of_ge_5888 hX
+    real_log [hr_sq]
   have hcube : X ≤ r ^ 3 := by
     have hlog_le : Real.log X ≤ X ^ (1 / 3 : ℝ) := log_le_cbrt (by linarith)
-    have hr2_ge : X ^ (2 / 3 : ℝ) ≤ r ^ 2 := by
-      rw [hr_sq, le_div_iff₀ hlogX_pos]
-      calc
-        X ^ (2 / 3 : ℝ) * Real.log X ≤ X ^ (2 / 3 : ℝ) * X ^ (1 / 3 : ℝ) :=
-          mul_le_mul_of_nonneg_left hlog_le (by positivity)
-        _ = X ^ ((2 / 3 : ℝ) + (1 / 3 : ℝ)) := (Real.rpow_add hXpos _ _).symm
-        _ = X := by norm_num
-    have hr6_ge : X ^ 2 ≤ (r ^ 3) ^ 2 := by
-      have h1 : (X ^ (2 / 3 : ℝ)) ^ (3 : ℕ) ≤ (r ^ 2) ^ (3 : ℕ) :=
-        pow_le_pow_left₀ (by positivity) hr2_ge 3
-      have hL : (X ^ (2 / 3 : ℝ)) ^ (3 : ℕ) = X ^ 2 := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul hXpos.le]; norm_num
-      have hR : (r ^ 2) ^ (3 : ℕ) = (r ^ 3) ^ 2 := by ring
-      linarith
-    nlinarith [pow_pos (by linarith : 0 < r) 3]
-  have hlogr_gt3 : 3 < Real.log r := by
-    have he3 : Real.exp 3 < r := lt_trans exp_three_lt (by linarith)
-    simpa only [Real.log_exp] using Real.log_lt_log (Real.exp_pos 3) he3
+    real_log [hr_sq, hlog_le]
+  have hlogr_gt3 : 3 < Real.log r :=
+    (Real.lt_log_iff_exp_lt (by linarith)).mpr (by linarith [exp_three_lt])
   exact ⟨hr25, hlogr_ge, hcube, hlogr_gt3⟩
 
 /-- Linear upper bound `log r ≤ (2 / 5) * r` for `25 ≤ r`. -/
@@ -439,46 +405,17 @@ theorem sum_choose_le_256e_pow {n : ℕ} :
       _ = (1 + (1 / 256 : ℝ)) ^ n := by
             rw [show (1 + (1 / 256 : ℝ)) = (1 / 256 : ℝ) + 1 by ring, add_pow]
             apply Finset.sum_congr rfl; intro _ _; simp only [one_pow]; ring
-      _ ≤ (Real.exp (1 / 256 : ℝ)) ^ n :=
-            pow_le_pow_left₀ (by norm_num) (by linarith [Real.add_one_le_exp (1 / 256 : ℝ)]) n
-      _ = Real.exp ((n : ℝ) / 256) := by
-            rw [← Real.exp_natCast_mul]; congr 1; ring
-  have h256 : ((1 / 256 : ℝ) ^ (n / 256))⁻¹ = (256 : ℝ) ^ (n / 256) := by
-    rw [one_div, inv_pow, inv_inv]
-  have hpos : 0 < (1 / 256 : ℝ) ^ (n / 256) := by positivity
-  have hbound : ∑ s ∈ Finset.range (n / 256 + 1), (Nat.choose n s : ℝ) ≤
-      (256 : ℝ) ^ (n / 256) * Real.exp ((n : ℝ) / 256) := by
-    rw [← h256]
-    calc
-      ∑ s ∈ Finset.range (n / 256 + 1), (Nat.choose n s : ℝ)
-          = ((1 / 256 : ℝ) ^ (n / 256))⁻¹ *
-              (((1 / 256 : ℝ) ^ (n / 256)) *
-                ∑ s ∈ Finset.range (n / 256 + 1), (Nat.choose n s : ℝ)) := by
-              field_simp [hpos.ne']
-      _ ≤ ((1 / 256 : ℝ) ^ (n / 256))⁻¹ * Real.exp ((n : ℝ) / 256) :=
-            mul_le_mul_of_nonneg_left hsum (inv_nonneg.mpr hpos.le)
-  have h256_exp : (256 : ℝ) ^ (n / 256) ≤ Real.exp ((8 * Real.log 2 / 256) * (n : ℝ)) := by
-    have hlog256 : (256 : ℝ) = Real.exp (8 * Real.log 2) := by
-      have h28 : (256 : ℝ) = (2 : ℝ) ^ (8 : ℕ) := by norm_num
-      rw [h28, ← Real.exp_log (by positivity : (0 : ℝ) < (2 : ℝ) ^ (8 : ℕ)), Real.log_pow]
-      norm_num
-    conv_lhs => rw [hlog256, ← Real.exp_natCast_mul]
-    apply Real.exp_le_exp.mpr
-    have hdiv : ((n / 256 : ℕ) : ℝ) ≤ (n : ℝ) / 256 := by
-      simpa only [Nat.cast_ofNat] using (Nat.cast_div_le (α := ℝ) (m := n) (n := 256))
-    have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
-    nlinarith
-  calc
-    ∑ s ∈ Finset.range (n / 256 + 1), (Nat.choose n s : ℝ)
-        ≤ Real.exp ((8 * Real.log 2 / 256) * (n : ℝ)) * Real.exp ((n : ℝ) / 256) :=
-          le_trans hbound (mul_le_mul_of_nonneg_right h256_exp (Real.exp_pos _).le)
-    _ = Real.exp (((8 * Real.log 2 + 1) / 256) * (n : ℝ)) := by
-          rw [← Real.exp_add]; congr 1; ring
-    _ ≤ Real.exp (0.026 * (n : ℝ)) := by
-          apply Real.exp_le_exp.mpr
-          have hlog2 : Real.log 2 < 0.693148 := lt_trans Real.log_two_lt_d9 (by norm_num)
-          have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-          nlinarith
+      _ ≤ Real.exp ((n : ℝ) / 256) := by
+            have h1e : (1 : ℝ) + 1 / 256 ≤ Real.exp (1 / 256) := by
+              linarith [Real.add_one_le_exp (1 / 256 : ℝ)]
+            real_log [h1e]
+  have hSpos : 0 < ∑ s ∈ Finset.range (n / 256 + 1), (Nat.choose n s : ℝ) :=
+    lt_of_lt_of_le (by norm_num) (Finset.single_le_sum (f := fun s => (Nat.choose n s : ℝ))
+      (fun _ _ => Nat.cast_nonneg _) (Finset.mem_range.mpr (Nat.succ_pos _)))
+  have hdiv : ((n / 256 : ℕ) : ℝ) ≤ (n : ℝ) / 256 := by
+    simpa only [Nat.cast_ofNat] using (Nat.cast_div_le (α := ℝ) (m := n) (n := 256))
+  have hlog2 := Real.log_two_lt_d9
+  real_log [hsum]
 
 /-! ## Elementary Analytical and Combinatorial Helpers for Depth 3 -/
 
@@ -491,36 +428,23 @@ theorem d3_nat_le_two_pow (m : ℕ) : (m : ℝ) ≤ (2 : ℝ) ^ m := by
     have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ m := one_le_pow₀ (by norm_num)
     linarith
 
-private lemma exp_ten_thirds_cube : (Real.exp (10 / 3 : ℝ)) ^ 3 = Real.exp (10 : ℕ) := by
-  rw [← Real.exp_natCast_mul]; congr 1; norm_num
-
 /-- Upper bound `e^(10 / 3) < 28.1`. -/
 theorem d3_exp_ten_thirds_lt : Real.exp (10 / 3 : ℝ) < 28.1 := by
-  have hcube : (Real.exp (10 / 3 : ℝ)) ^ 3 < (28.1 : ℝ) ^ 3 := by
-    rw [exp_ten_thirds_cube]
-    exact lt_of_le_of_lt (exp_nat_le_pow_upper 10) (by norm_num)
-  exact lt_of_pow_lt_pow_left₀ 3 (by norm_num) hcube
+  real_log [exp_nat_le_pow_upper 10, show (2.718282 : ℝ) ^ 10 < (28.1 : ℝ) ^ 3 by norm_num]
 
 /-- Lower bound `10 < e^(10 / 3)`. -/
 theorem d3_exp_ten_thirds_gt_ten : (10 : ℝ) < Real.exp (10 / 3 : ℝ) := by
-  have hcube : (10 : ℝ) ^ 3 < (Real.exp (10 / 3 : ℝ)) ^ 3 := by
-    rw [exp_ten_thirds_cube]
-    exact lt_of_lt_of_le (by norm_num) (pow_lower_le_exp_nat 10)
-  exact lt_of_pow_lt_pow_left₀ 3 (Real.exp_pos _).le hcube
+  real_log [pow_lower_le_exp_nat 10, show (10 : ℝ) ^ 3 < (2.718281 : ℝ) ^ 10 by norm_num]
 
 /-- Upper bound `log (e * R) ≤ (2 / 3) * R^(1 / 3)` for `10000 ≤ R`. -/
 theorem d3_log_eR_le {R : ℝ} (hR : 10000 ≤ R) :
     Real.log (Real.exp 1 * R) ≤ (2 / 3 : ℝ) * R ^ (1 / 3 : ℝ) := by
   have hRpos : 0 < R := by linarith
   set w : ℝ := R ^ (1 / 3 : ℝ) with hw_def
-  have hw21 : (21 : ℝ) ≤ w := by
-    simpa only [Nat.cast_ofNat] using
-      le_rpow_inv_nat (k := 3) (a := 21) (by norm_num) (by norm_num) (by norm_num; linarith)
+  have hw21 : (21 : ℝ) ≤ w := by real_log [hw_def, show (21 : ℝ) ^ 3 ≤ R by linarith]
   have hlog21 : Real.log 21 < 4 := log_lt_nat_of_lt_pow_lower (k := 4) (by norm_num) (by norm_num)
   have htan := log_le_tangent (a := 21) (by norm_num) (by linarith : 0 < w)
-  have hlogR : Real.log R = 3 * Real.log w := by rw [hw_def, Real.log_rpow hRpos]; ring
-  rw [Real.log_mul (Real.exp_pos 1).ne' hRpos.ne', Real.log_exp, hlogR]
-  linarith
+  real_log [hw_def]
 
 /-- Lower bound `9 < log 10000`. -/
 theorem d3_log_10000_gt_nine : (9 : ℝ) < Real.log 10000 :=
@@ -533,8 +457,7 @@ theorem d3_log_nine_gt_two : (2 : ℝ) < Real.log 9 :=
 /-- Lower bound `1 / 5 ≤ log (5 / 4)`. -/
 theorem d3_log_five_fourths_ge : (1 / 5 : ℝ) ≤ Real.log (5 / 4 : ℝ) := by
   have h1 : Real.log (4 / 5 : ℝ) ≤ 4 / 5 - 1 := Real.log_le_sub_one_of_pos (by norm_num)
-  have hinv : Real.log (4 / 5 : ℝ) = -Real.log (5 / 4 : ℝ) := by
-    rw [show (4 / 5 : ℝ) = (5 / 4 : ℝ)⁻¹ by norm_num, Real.log_inv]
+  have h2 : Real.log (4 / 5 : ℝ) = -Real.log (5 / 4 : ℝ) := by real_log
   linarith
 
 /-- Monotonicity of binomial coefficients `C(n, a) ≤ C(n, b)` for `a ≤ b ≤ n / 2`. -/

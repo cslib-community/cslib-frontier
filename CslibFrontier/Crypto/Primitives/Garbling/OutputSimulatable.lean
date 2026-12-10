@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.Garbling.FoundationsAsymptotic
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -985,29 +986,27 @@ private theorem length_evalWord_oneGateCircuit (family : List Bool → List Bool
 theorem autAdvantage_flipForger (family : List Bool → List Bool → List Bool) (k : ℕ) :
     autAdvantage (scheme family) k (flipForger family) = 1 := by
   have ⟨hn, hm, _⟩ := oneGateCircuit_dims
-  have hexp : ProbComp.eval (autExperiment (scheme family) k (flipForger family)) =
-      PMF.pure true := by
-    simp only [autExperiment, flipForger, ProbComp.eval_bind]
-    have hvalid : ([false, false] : List Bool).length = (scheme family).inLen oneGateCircuit := by
-      simp [scheme, hn]
-    simp only [hvalid, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    rw [← PMF.bind_const (ProbComp.eval ((scheme family).garble k oneGateCircuit)) (PMF.pure true)]
-    refine PMF.bind_congr_on_support _ _ _ fun g hg => ?_
-    obtain ⟨coins, _, rfl⟩ := (scheme family).mem_support_eval_garble_iff.mp hg
-    let Y := evalWord family (fnWord family k oneGateCircuit.val coins)
-      (projectiveEncode (encInfoWord k oneGateCircuit.val coins) [false, false])
-    have hlen : Y.length = k + 2 := length_evalWord_oneGateCircuit family k coins
-    have hne : Y.map (!·) ≠ Y := by
-      intro heq
-      have hhd := congrArg (fun l => l.getD 0 false) heq
-      have hpos : 0 < Y.length := by omega
-      rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map,
-        List.getElem?_eq_getElem hpos] at hhd
-      cases Y[0] <;> simp at hhd
-    have hdec : (decodeWord (decInfoWord oneGateCircuit.val coins) (Y.map (!·))).isSome = true := by
-      simp [decodeWord, decInfoWord, hm, Nat.mod_one]
-    simp [scheme, Y, hdec, bne_iff_ne.mpr hne]
-  simp [autAdvantage, Experiment.succProbability, Game.succProbability, hexp]
+  rw [autAdvantage, Experiment.succProbability, Game.succProbability_eq_one_iff]
+  simp only [autExperiment, flipForger, ProbComp.eval_bind]
+  have hvalid : ([false, false] : List Bool).length = (scheme family).inLen oneGateCircuit := by
+    simp [scheme, hn]
+  simp only [hvalid, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  rw [← PMF.bind_const (ProbComp.eval ((scheme family).garble k oneGateCircuit)) (PMF.pure true)]
+  refine PMF.bind_congr_on_support _ _ _ fun g hg => ?_
+  obtain ⟨coins, _, rfl⟩ := (scheme family).mem_support_eval_garble_iff.mp hg
+  let Y := evalWord family (fnWord family k oneGateCircuit.val coins)
+    (projectiveEncode (encInfoWord k oneGateCircuit.val coins) [false, false])
+  have hlen : Y.length = k + 2 := length_evalWord_oneGateCircuit family k coins
+  have hne : Y.map (!·) ≠ Y := by
+    intro heq
+    have hhd := congrArg (fun l => l.getD 0 false) heq
+    have hpos : 0 < Y.length := by omega
+    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_eq_getElem hpos] at hhd
+    cases Y[0] <;> simp at hhd
+  have hdec : (decodeWord (decInfoWord oneGateCircuit.val coins) (Y.map (!·))).isSome = true := by
+    simp [decodeWord, decInfoWord, hm, Nat.mod_one]
+  simp [scheme, Y, hdec, bne_iff_ne.mpr hne]
 
 /-- `PointPermute.scheme family` fails asymptotic authenticity (`Scheme.AutSecure`) whenever
 `family` is computable in polynomial time, witnessed by `PointPermute.flipForger family`. -/

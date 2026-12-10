@@ -12,6 +12,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Probability.KWiseIndependent.Moments
 import CslibFrontier.Probability.Uniform
 import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.BigOperators.Field
@@ -339,44 +340,33 @@ theorem expect_sum_pow_le {m : ℕ} (hh : IsKWiseIndependentHash (2 * m) h)
     (S : Finset X) (Z : X → Y → ℝ) (hZ : ∀ x ∈ S, 𝔼 y, Z x y = 0)
     (hZ₁ : ∀ x ∈ S, ∀ y, |Z x y| ≤ 1) :
     𝔼 i, (∑ x ∈ S, Z x (h i x)) ^ (2 * m) ≤ m ^ (2 * m) * #S ^ m := by
-  classical
   have := hh.nonempty
-  simp only [sum_pow']
-  rw [expect_sum_comm]
-  have hterm : ∀ t ∈ piFinset fun _ : Fin (2 * m) => S,
-      𝔼 i, ∏ j, Z (t j) (h i (t j)) ≤ if #(univ.image t) ≤ m then 1 else 0 := by
-    intro t ht
-    have htS : ∀ x ∈ univ.image t, x ∈ S := fun x hx => by
-      obtain ⟨j, -, rfl⟩ := mem_image.1 hx; exact mem_piFinset.1 ht j
-    have hprod (i : ι) : ∏ j, Z (t j) (h i (t j)) =
-        ∏ x ∈ univ.image t, Z x (h i x) ^ #{j | t j = x} :=
-      prod_comp (fun x => Z x (h i x)) t
-    simp only [hprod]
-    rw [hh.expect_prod (card_image_le.trans (by simp)) fun x y => Z x y ^ #{j | t j = x}]
-    split_ifs with hI
-    · refine (le_abs_self _).trans ?_
-      rw [abs_prod]
-      refine prod_le_one₀ (fun _ _ => abs_nonneg _) fun x hx => ?_
-      have : Nonempty Y := ⟨h (Classical.arbitrary ι) x⟩
-      exact (abs_expect_le _ _).trans (expect_le univ_nonempty fun y _ =>
-        (abs_pow _ _).trans_le (pow_le_one₀ (abs_nonneg _) (hZ₁ x (htS x hx) y)))
-    · obtain ⟨x, hx, hc⟩ : ∃ x ∈ univ.image t, #{j | t j = x} = 1 := by
-        by_contra! hne
-        have hsum := card_eq_sum_card_image t (univ : Finset (Fin (2 * m)))
-        have h2 : ∑ x ∈ univ.image t, 2 ≤ ∑ x ∈ univ.image t, #{j | t j = x} := by
-          refine sum_le_sum fun x hx => ?_
-          obtain ⟨j, -, rfl⟩ := mem_image.1 hx
-          have hpos : 0 < #{j' | t j' = t j} := card_pos.2 ⟨j, by simp⟩
-          have := hne (t j) hx
-          omega
-        rw [← hsum, sum_const, card_univ, Fintype.card_fin, smul_eq_mul] at h2
-        omega
-      rw [prod_eq_zero hx (by simp only [hc, pow_one]; exact hZ x (htS x hx))]
-  calc ∑ t ∈ piFinset (fun _ : Fin (2 * m) => S), 𝔼 i, ∏ j, Z (t j) (h i (t j))
-      ≤ ∑ t ∈ piFinset (fun _ : Fin (2 * m) => S), if #(univ.image t) ≤ m then (1 : ℝ) else 0 :=
-        sum_le_sum hterm
-    _ = #{t ∈ piFinset fun _ : Fin (2 * m) => S | #(univ.image t) ≤ m} := by rw [sum_boole]
-    _ ≤ m ^ (2 * m) * #S ^ m := by exact_mod_cast card_filter_card_image_le S (by omega)
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp
+  rcases S.eq_empty_or_nonempty with rfl | hS
+  · simp [zero_pow (show 2 * m ≠ 0 by omega), zero_pow hm.ne']
+  have hS1 : (1 : ℝ) ≤ #S := by exact_mod_cast hS.card_pos
+  calc 𝔼 i, (∑ x ∈ S, Z x (h i x)) ^ (2 * m)
+      ≤ ∑ r ∈ range (m + 1), (r : ℝ) ^ (2 * m) / r.factorial * 1 ^ (2 * (m - r)) *
+          (∑ _x ∈ S, (1 : ℝ)) ^ r :=
+        expect_sum_pow_two_mul_le S m (fun x i => Z x (h i x))
+          (fun x c => 𝔼 y, Z x y ^ c) (fun _ => 1) 1
+          (fun _ _ hT c => hh.expect_prod hT fun x y => Z x y ^ c x)
+          (fun x hx => by simpa only [pow_one] using hZ x hx)
+          (fun x hx c hc _ => by
+            have : Nonempty Y := ⟨h (Classical.arbitrary ι) x⟩
+            refine (abs_expect_pow_le_mul_pow (hZ₁ x hx) hc).trans ?_
+            simpa only [one_pow, mul_one] using expect_le univ_nonempty fun y _ =>
+              (sq_abs (Z x y)).symm.trans_le (pow_le_one₀ (abs_nonneg _) (hZ₁ x hx y)))
+    _ ≤ ∑ r ∈ range (m + 1), (r : ℝ) ^ (2 * m) / r.factorial * (#S : ℝ) ^ m := by
+        refine sum_le_sum fun r hr => ?_
+        simp only [one_pow, mul_one, sum_const, nsmul_eq_mul]
+        exact mul_le_mul_of_nonneg_left
+          (pow_le_pow_right₀ hS1 (Nat.lt_succ_iff.1 (mem_range.1 hr))) (by positivity)
+    _ ≤ (m : ℝ) ^ (2 * m) * (#S : ℝ) ^ m := by
+        rw [← sum_mul]
+        exact mul_le_mul_of_nonneg_right
+          (sum_pow_div_factorial_le_pow (by omega)) (by positivity)
 
 /-- **The tail bound for limited independence**: for a `2 m`-wise independent family and scores
 `Z x : Y → ℝ` with average `0` and values in `[-1, 1]` at the points of a finite set `S`, the sum
@@ -386,25 +376,13 @@ theorem dens_filter_le_abs_sum {m : ℕ} (hh : IsKWiseIndependentHash (2 * m) h)
     (S : Finset X) (Z : X → Y → ℝ) (hZ : ∀ x ∈ S, 𝔼 y, Z x y = 0)
     (hZ₁ : ∀ x ∈ S, ∀ y, |Z x y| ≤ 1) {a : ℝ} (ha : 0 < a) :
     (dens {i | a ≤ |∑ x ∈ S, Z x (h i x)|} : ℝ) ≤ (m ^ 2 * #S / a ^ 2) ^ m := by
-  have hmarkov := Fintype.mul_dens_filter_le_expect
-    (f := fun i => (∑ x ∈ S, Z x (h i x)) ^ (2 * m))
-    (fun _ => (even_two_mul m).pow_nonneg _) (a ^ (2 * m))
-  have hsub : ({i | a ≤ |∑ x ∈ S, Z x (h i x)|} : Finset ι) ⊆
-      ({i | a ^ (2 * m) ≤ (∑ x ∈ S, Z x (h i x)) ^ (2 * m)} : Finset ι) := by
-    intro i hi
-    simp only [mem_filter, mem_univ, true_and] at hi ⊢
-    exact (pow_le_pow_left₀ ha.le hi _).trans_eq ((even_two_mul m).pow_abs _)
-  have hdens : (dens {i | a ≤ |∑ x ∈ S, Z x (h i x)|} : ℝ) ≤
-      dens {i | a ^ (2 * m) ≤ (∑ x ∈ S, Z x (h i x)) ^ (2 * m)} := by
-    exact_mod_cast dens_le_dens hsub
-  have hpow : 0 < a ^ (2 * m) := pow_pos ha _
   calc (dens {i | a ≤ |∑ x ∈ S, Z x (h i x)|} : ℝ)
-      ≤ m ^ (2 * m) * #S ^ m / a ^ (2 * m) := by
-        rw [le_div_iff₀ hpow, mul_comm]
-        exact (mul_le_mul_of_nonneg_left hdens hpow.le).trans
-          (hmarkov.trans (hh.expect_sum_pow_le S Z hZ hZ₁))
+      ≤ (𝔼 i, (∑ x ∈ S, Z x (h i x)) ^ (2 * m)) / a ^ (2 * m) :=
+        dens_le_abs_le_expect_pow_two_mul_div _ m ha
+    _ ≤ m ^ (2 * m) * #S ^ m / a ^ (2 * m) :=
+        div_le_div_of_nonneg_right (hh.expect_sum_pow_le S Z hZ hZ₁) (pow_pos ha _).le
     _ = (m ^ 2 * #S / a ^ 2) ^ m := by
-        rw [div_pow, mul_pow, ← pow_mul, ← pow_mul, mul_comm 2 m]
+        rw [div_pow, mul_pow, ← pow_mul, ← pow_mul]
 
 /-- **The tail bound for limited independence, for scores in `[0, 1]`**: for a `2 m`-wise
 independent family and scores `g x : Y → [0, 1]`, the sum `∑ x ∈ S, g x (h i x)` deviates from its
