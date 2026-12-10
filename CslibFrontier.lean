@@ -2940,6 +2940,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Ext
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchangeConcrete
 public import CslibFrontier.Probability.AffineSolutionSampling
 public import CslibFrontier.Foundations.FieldTheory.Finite.ReducedMonomial
+public import CslibFrontier.DataStructure.WordRAM.RegisterReduceRand
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
 public import CslibFrontier.Probability.LocalitySensitiveHash.Measure
 public import CslibFrontier.Foundations.Analysis.Calculus.Taylor
