@@ -82,6 +82,28 @@ theorem sq_sum_mul_mul_le {κ : Type*} (s : Finset κ) (c a b : κ → ℝ) :
         pow_le_pow_left₀ (abs_nonneg _) (Finset.abs_sum_le_sum_abs _ _) 2
     _ ≤ _ := hcs
 
+/-- **Second moments from a pointwise chi-square bound.** If `p`, `q` are probability densities
+with `q > 0` and `(p - q)² / q ≤ h` pointwise for an integrable `h`, then `p² / q` is integrable
+and `∫ p² / q ≤ 1 + ∫ h`. -/
+theorem integral_sq_div_le_of_le {Z : Type*} [MeasurableSpace Z] {ρ : Measure Z}
+    {p q h : Z → ℝ} (hp : Integrable p ρ) (hq : Integrable q ρ) (hp1 : ∫ z, p z ∂ρ = 1)
+    (hq1 : ∫ z, q z ∂ρ = 1) (hq0 : ∀ z, 0 < q z) (hh : Integrable h ρ)
+    (hpt : ∀ z, (p z - q z) ^ 2 / q z ≤ h z) :
+    Integrable (fun z => p z ^ 2 / q z) ρ ∧ ∫ z, p z ^ 2 / q z ∂ρ ≤ 1 + ∫ z, h z ∂ρ := by
+  have hB : Integrable (fun z => h z + 2 * p z - q z) ρ := (hh.add (hp.const_mul 2)).sub hq
+  have hle (z : Z) : p z ^ 2 / q z ≤ h z + 2 * p z - q z := by
+    have e : p z ^ 2 / q z = (p z - q z) ^ 2 / q z + 2 * p z - q z := by
+      field_simp [(hq0 z).ne']; ring
+    linarith [hpt z]
+  have hm : AEStronglyMeasurable (fun z => p z ^ 2 / q z) ρ :=
+    ((hp.1.aemeasurable.pow_const 2).div hq.1.aemeasurable).aestronglyMeasurable
+  have hI : Integrable (fun z => p z ^ 2 / q z) ρ := hB.mono' hm (ae_of_all _ fun z => by
+    rw [Real.norm_of_nonneg (div_nonneg (sq_nonneg _) (hq0 z).le)]; exact hle z)
+  refine ⟨hI, (integral_mono hI hB hle).trans_eq ?_⟩
+  rw [integral_sub (f := fun z => h z + 2 * p z) (hh.add (hp.const_mul 2)) hq,
+    integral_add hh (hp.const_mul 2), integral_const_mul, hp1, hq1]
+  ring
+
 variable {P P' : U × V → ℝ} {π₀ : U → ℝ} {π₁ : V → ℝ}
 
 /-- A nonnegative joint weight with marginals `π₀` and `π₁` bounds a weighted sum of squares of a
@@ -155,11 +177,6 @@ theorem sq_jointDensity_sub_le (hP : ∀ w, 0 ≤ P w) (hP' : ∀ w, 0 ≤ P' w)
 variable [MeasurableSpace X] [MeasurableSpace Y] {ρ₁ : Measure X} {ρ₂ : Measure Y}
   [SigmaFinite ρ₁] [SigmaFinite ρ₂] {f : U → X → ℝ} {g : V → Y → ℝ}
 
-omit [MeasurableSpace X] [MeasurableSpace Y] in
-theorem jointDensity_nonneg (hP : ∀ w, 0 ≤ P w) (hf0 : ∀ u, 0 ≤ f u) (hg0 : ∀ v, 0 ≤ g v) :
-    0 ≤ jointDensity P f g := fun _ =>
-  Finset.sum_nonneg fun w _ => mul_nonneg (hP w) (mul_nonneg (hf0 _ _) (hg0 _ _))
-
 omit [SigmaFinite ρ₁] [SigmaFinite ρ₂] in
 /-- The joint density is integrable when the domain densities are. -/
 theorem integrable_jointDensity (hf : ∀ u, Integrable (f u) ρ₁) (hg : ∀ v, Integrable (g v) ρ₂) :
@@ -181,7 +198,6 @@ the density of `P` with respect to that of `P'` is at most `1 + 4 (∫ V_f / F)(
 theorem integral_sq_div_jointDensity_le (hP : ∀ w, 0 ≤ P w) (hP' : ∀ w, 0 ≤ P' w)
     (h₀ : ∀ u, ∑ v, P (u, v) = π₀ u) (h₀' : ∀ u, ∑ v, P' (u, v) = π₀ u)
     (h₁ : ∀ v, ∑ u, P (u, v) = π₁ v) (h₁' : ∀ v, ∑ u, P' (u, v) = π₁ v) (hπ : ∑ u, π₀ u = 1)
-    (hf0 : ∀ u, 0 ≤ f u) (hg0 : ∀ v, 0 ≤ g v)
     (hf : ∀ u, Integrable (f u) ρ₁) (hg : ∀ v, Integrable (g v) ρ₂)
     (hf1 : ∀ u, ∫ y, f u y ∂ρ₁ = 1) (hg1 : ∀ v, ∫ z, g v z ∂ρ₂ = 1) {F : X → ℝ} {H : Y → ℝ}
     (hF : ∀ y, 0 < F y) (hH : ∀ z, 0 < H z)
@@ -194,45 +210,20 @@ theorem integral_sq_div_jointDensity_le (hP : ∀ w, 0 ≤ P w) (hP' : ∀ w, 0 
           ∫ z, weightedVariance π₁ g z / H z ∂ρ₂ := by
   have hmass (Q : U × V → ℝ) (hQ : ∀ u, ∑ v, Q (u, v) = π₀ u) : ∑ w, Q w = 1 := by
     rw [Fintype.sum_prod_type]; simp only [hQ, hπ]
-  set p := jointDensity P f g
-  set q := jointDensity P' f g
-  have hp := integrable_jointDensity (P := P) (ρ₁ := ρ₁) (ρ₂ := ρ₂) hf hg
-  have hq := integrable_jointDensity (P := P') (ρ₁ := ρ₁) (ρ₂ := ρ₂) hf hg
-  have hB : Integrable (fun z : X × Y =>
-      4 * (weightedVariance π₀ f z.1 / F z.1 * (weightedVariance π₁ g z.2 / H z.2)) + 2 * p z -
-        q z) (ρ₁.prod ρ₂) := (((hFi.mul_prod hHi).const_mul 4).add (hp.const_mul 2)).sub hq
-  have hpt (z : X × Y) : p z ^ 2 / q z ≤
-      4 * (weightedVariance π₀ f z.1 / F z.1 * (weightedVariance π₁ g z.2 / H z.2)) + 2 * p z -
-        q z := by
-    have hFH : 0 < F z.1 * H z.2 := mul_pos (hF _) (hH _)
-    have hq0 : 0 < q z := hFH.trans_le (hlow z)
-    have h1 : p z ^ 2 / q z = (p z - q z) ^ 2 / q z + 2 * p z - q z := by
-      field_simp; ring
-    have h2 : (p z - q z) ^ 2 / q z ≤ (p z - q z) ^ 2 / (F z.1 * H z.2) :=
-      div_le_div_of_nonneg_left (sq_nonneg _) hFH (hlow z)
-    have h3 : (p z - q z) ^ 2 / (F z.1 * H z.2) ≤
-        4 * (weightedVariance π₀ f z.1 / F z.1 * (weightedVariance π₁ g z.2 / H z.2)) := by
-      rw [div_mul_div_comm, mul_div_assoc', div_le_div_iff_of_pos_right hFH, ← mul_assoc]
-      exact sq_jointDensity_sub_le hP hP' h₀ h₀' h₁ h₁' f g z
-    linarith
-  have hm : AEStronglyMeasurable (fun z => p z ^ 2 / q z) (ρ₁.prod ρ₂) :=
-    ((hp.1.aemeasurable.pow_const 2).div hq.1.aemeasurable).aestronglyMeasurable
-  have hI : Integrable (fun z => p z ^ 2 / q z) (ρ₁.prod ρ₂) :=
-    hB.mono' hm (ae_of_all _ fun z => by
-      rw [Real.norm_of_nonneg (div_nonneg (sq_nonneg _)
-        (jointDensity_nonneg hP' hf0 hg0 z))]
-      exact hpt z)
-  refine ⟨hI, (integral_mono hI hB hpt).trans_eq ?_⟩
-  rw [integral_sub (f := fun z : X × Y =>
-      4 * (weightedVariance π₀ f z.1 / F z.1 * (weightedVariance π₁ g z.2 / H z.2)) + 2 * p z)
-      (((hFi.mul_prod hHi).const_mul 4).add (hp.const_mul 2)) hq,
-    integral_add (f := fun z : X × Y =>
-      4 * (weightedVariance π₀ f z.1 / F z.1 * (weightedVariance π₁ g z.2 / H z.2)))
-      ((hFi.mul_prod hHi).const_mul 4) (hp.const_mul 2), integral_const_mul,
-    integral_const_mul, integral_prod_mul (fun y => weightedVariance π₀ f y / F y)
-      (fun z => weightedVariance π₁ g z / H z),
-    integral_jointDensity hf hg hf1 hg1 (hmass P h₀), integral_jointDensity hf hg hf1 hg1
-      (hmass P' h₀')]
+  have hFH (z : X × Y) : 0 < F z.1 * H z.2 := mul_pos (hF _) (hH _)
+  have hq0 (z : X × Y) : 0 < jointDensity P' f g z := (hFH z).trans_le (hlow z)
+  have hpt (z : X × Y) : (jointDensity P f g z - jointDensity P' f g z) ^ 2 /
+      jointDensity P' f g z ≤
+      4 * (weightedVariance π₀ f z.1 / F z.1 * (weightedVariance π₁ g z.2 / H z.2)) := by
+    refine (div_le_div_of_nonneg_left (sq_nonneg _) (hFH z) (hlow z)).trans ?_
+    rw [div_mul_div_comm, mul_div_assoc', div_le_div_iff_of_pos_right (hFH z), ← mul_assoc]
+    exact sq_jointDensity_sub_le hP hP' h₀ h₀' h₁ h₁' f g z
+  obtain ⟨hI, hle⟩ := integral_sq_div_le_of_le (integrable_jointDensity hf hg)
+    (integrable_jointDensity hf hg) (integral_jointDensity hf hg hf1 hg1 (hmass P h₀))
+    (integral_jointDensity hf hg hf1 hg1 (hmass P' h₀')) hq0 ((hFi.mul_prod hHi).const_mul 4) hpt
+  refine ⟨hI, hle.trans_eq ?_⟩
+  rw [integral_const_mul, integral_prod_mul (fun y => weightedVariance π₀ f y / F y)
+    (fun z => weightedVariance π₁ g z / H z)]
   ring
 
 end Cslib.Probability

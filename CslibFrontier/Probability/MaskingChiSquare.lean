@@ -40,7 +40,9 @@ over the mask gives `(p_x - p_{x'})² ≤ 4 V_f V_g` with the share variances
 `V_f` is the sum of the squared nonconstant Walsh–Fourier coefficients of `r ↦ f r`, so this is the
 Fourier bound written without characters; `|G|` never appears. Given a positive lower bound
 `F ⊗ H ≤ p_{x'}`, the second moment of the density of `x` with respect to that of `x'` is then at
-most `1 + 4 (∫ V_f / F)(∫ V_g / H)` (`Cslib.Probability.integral_sq_div_maskDensity_le`).
+most `1 + 4 (∫ V_f / F)(∫ V_g / H)` (`Cslib.Probability.integral_sq_div_maskDensity_le`). Both
+are the group case of `Probability/MaskingJoint`, which needs only that each share's law does not
+depend on the secret.
 
 **Gaussian shares.** A trace is `d` samples, and sample `k` of trace `j` is
 `ℓ₁ j r k + ℓ₂ j (x - r) k` plus Gaussian noise of variance `v ≥ σsq > 0`, independent across
@@ -188,8 +190,8 @@ moment of the density of `x` with respect to that of `x'` is at most
 `1 + 4 (∫ V_f / F) (∫ V_g / H)`, with the share variances `V_f`, `V_g` of `shareVariance`: the
 chi-square divergence is at most the product of the two shares' terms, with no factor depending on
 the size of `G`. -/
-theorem integral_sq_div_maskDensity_le (hf0 : ∀ r, 0 ≤ f r) (hg0 : ∀ r, 0 ≤ g r)
-    (hf : ∀ r, Integrable (f r) ρ₁) (hg : ∀ r, Integrable (g r) ρ₂)
+theorem integral_sq_div_maskDensity_le (hf : ∀ r, Integrable (f r) ρ₁)
+    (hg : ∀ r, Integrable (g r) ρ₂)
     (hf1 : ∀ r, ∫ y, f r y ∂ρ₁ = 1) (hg1 : ∀ r, ∫ z, g r z ∂ρ₂ = 1) {F : X → ℝ} {H : Y → ℝ}
     (hF : ∀ y, 0 < F y) (hH : ∀ z, 0 < H z)
     (hFi : Integrable (fun y => shareVariance f y / F y) ρ₁)
@@ -202,7 +204,7 @@ theorem integral_sq_div_maskDensity_le (hf0 : ∀ r, 0 ≤ f r) (hg0 : ∀ r, 0 
     rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_inv_cancel₀ (by simp)]
   simp only [shareVariance_eq, maskDensity_eq] at hFi hHi hlow ⊢
   exact integral_sq_div_jointDensity_le (maskJoint_nonneg x) (maskJoint_nonneg x')
-    (maskJoint_fst x) (maskJoint_fst x') (maskJoint_snd x) (maskJoint_snd x') hu hf0 hg0 hf hg
+    (maskJoint_fst x) (maskJoint_fst x') (maskJoint_snd x) (maskJoint_snd x') hu hf hg
     hf1 hg1 hF hH hFi hHi hlow
 
 end Abstract
@@ -224,14 +226,14 @@ private theorem gaussianPDFReal_mul_div (a b c : ℝ) {w : ℝ≥0} (hw : w ≠ 
   real_log
 
 /-- The vector form of `gaussianPDFReal_mul_div`. -/
-private theorem gaussProd_mul_div (a b c : Fin d → ℝ) {w : ℝ≥0} (hw : w ≠ 0) (y : Fin d → ℝ) :
+theorem gaussProd_mul_div (a b c : Fin d → ℝ) {w : ℝ≥0} (hw : w ≠ 0) (y : Fin d → ℝ) :
     gaussProd a w y * gaussProd b w y / gaussProd c w y =
       exp ((∑ k, (a k - c k) * (b k - c k)) / w) * gaussProd (a + b - c) w y := by
   simp only [gaussProd, ← Finset.prod_mul_distrib, ← Finset.prod_div_distrib,
     gaussianPDFReal_mul_div _ _ _ hw, Finset.sum_div, exp_sum, Pi.add_apply, Pi.sub_apply]
 
 /-- `∫ φ_a φ_b / φ_c = exp (⟨a - c, b - c⟩ / w)` for Gaussian vector densities of variance `w`. -/
-private theorem integral_gaussProd_mul_div (a b c : Fin d → ℝ) {w : ℝ≥0} (hw : w ≠ 0) :
+theorem integral_gaussProd_mul_div (a b c : Fin d → ℝ) {w : ℝ≥0} (hw : w ≠ 0) :
     ∫ y, gaussProd a w y * gaussProd b w y / gaussProd c w y =
       exp ((∑ k, (a k - c k) * (b k - c k)) / w) := by
   simp only [gaussProd_mul_div a b c hw, integral_const_mul, integral_gaussProd _ hw, mul_one]
@@ -266,7 +268,7 @@ private theorem mean_sum_sq_sub (ℓ : G → Fin d → ℝ) (y : Fin d → ℝ) 
   exact Finset.sum_congr rfl fun k _ => mean_sq_sub (fun r => ℓ r k) (y k)
 
 /-- A Gaussian vector density in exponential form. -/
-private theorem gaussProd_eq (m : Fin d → ℝ) (w : ℝ≥0) (y : Fin d → ℝ) :
+theorem gaussProd_eq (m : Fin d → ℝ) (w : ℝ≥0) (y : Fin d → ℝ) :
     gaussProd m w y = (√(2 * π * w))⁻¹ ^ d * exp (-(∑ k, (y k - m k) ^ 2) / (2 * w)) := by
   simp only [gaussProd, gaussianPDFReal, Finset.prod_mul_distrib, Finset.prod_const,
     Finset.card_univ, Fintype.card_fin, ← exp_sum, neg_div, Finset.sum_neg_distrib,
@@ -310,7 +312,8 @@ private theorem le_maskDensity_gaussProd (ℓ₁ ℓ₂ : G → Fin d → ℝ) (
         ring
     _ ≤ K ^ 2 * (c * ∑ r, exp (u r)) := mul_le_mul_of_nonneg_left hJ (by positivity)
 
-private theorem gaussProd_pos (m : Fin d → ℝ) {w : ℝ≥0} (hw : w ≠ 0) (y : Fin d → ℝ) :
+/-- Gaussian vector densities are positive. -/
+theorem gaussProd_pos (m : Fin d → ℝ) {w : ℝ≥0} (hw : w ≠ 0) (y : Fin d → ℝ) :
     0 < gaussProd m w y :=
   Finset.prod_pos fun _ _ => gaussianPDFReal_pos _ _ _ hw
 
@@ -424,7 +427,6 @@ private theorem integral_sq_div_maskDensity_gaussProd_le (ℓ₁ ℓ₂ : G → 
   obtain ⟨hi₁, hI₁⟩ := integral_shareVariance_gaussProd_le ℓ₁ hw h₁
   obtain ⟨hi₂, hI₂⟩ := integral_shareVariance_gaussProd_le ℓ₂ hw h₂
   obtain ⟨hI, hle⟩ := integral_sq_div_maskDensity_le (ρ₁ := volume) (ρ₂ := volume)
-    (fun _ => gaussProd_nonneg _ _) (fun _ => gaussProd_nonneg _ _)
     (fun _ => integrable_gaussProd _ _) (fun _ => integrable_gaussProd _ _)
     (fun _ => integral_gaussProd _ hw) (fun _ => integral_gaussProd _ hw)
     (fun y => mul_pos (exp_pos _) (gaussProd_pos _ hw y))
@@ -524,7 +526,7 @@ private theorem shareTerm_le {A σsq : ℝ} {w : ℝ≥0} (hσ : 0 < σsq) (hw2 
   exact mul_le_mul (exp_le_exp.2 h1) (by linarith [exp_le_exp.2 h2]) h0 (exp_pos _).le
 
 /-- `∏ q' · (∏ p / ∏ q')² = ∏ (p² / q')` in `ℝ≥0∞`, for `q' > 0`. -/
-private theorem ofReal_prod_mul_ofReal_div_sq {N : ℕ} {p q : Fin N → ℝ} (hp : ∀ j, 0 ≤ p j)
+theorem ofReal_prod_mul_ofReal_div_sq {N : ℕ} {p q : Fin N → ℝ} (hp : ∀ j, 0 ≤ p j)
     (hq : ∀ j, 0 < q j) :
     ENNReal.ofReal (∏ j, q j) * ENNReal.ofReal ((∏ j, p j) / ∏ j, q j) ^ 2 =
       ∏ j, ENNReal.ofReal (p j ^ 2 / q j) := by
@@ -535,6 +537,46 @@ private theorem ofReal_prod_mul_ofReal_div_sq {N : ℕ} {p q : Fin N → ℝ} (h
   congr 1
   rw [Finset.prod_div_distrib, Finset.prod_pow]
   field_simp [hpos.ne']
+
+/-- **Product laws from per-observation Rényi order-2 moments.** Let `N` observations be
+independent with positive densities `q j` (secret `x`) and `q' j` (secret `x'`) with respect to a
+σ-finite `ρ`. If every `∫ (q j)² / q' j ≤ exp c`, then for every set `B` and `0 < δ` the product
+laws satisfy `P B ≤ exp (N c + log (1 / δ)) · P' B + δ`
+(`Cslib.Privacy.measure_le_of_lintegral_sq_le`). -/
+theorem withDensity_pi_le_of_lintegral_sq_div_le {Z : Type*} [MeasurableSpace Z]
+    {ρ : Measure Z} [SigmaFinite ρ] {N : ℕ} {q q' : Fin N → Z → ℝ} (hq : ∀ j z, 0 < q j z)
+    (hq' : ∀ j z, 0 < q' j z) (hqm : ∀ j, Measurable (q j)) (hqm' : ∀ j, Measurable (q' j))
+    {c : ℝ} (hc : ∀ j, ∫⁻ z, ENNReal.ofReal (q j z ^ 2 / q' j z) ∂ρ ≤ ENNReal.ofReal (exp c))
+    {δ : ℝ} (hδ : 0 < δ) (B : Set (Fin N → Z)) :
+    ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q j (y j))) B ≤
+      ENNReal.ofReal (exp (N * c + log (1 / δ))) *
+        ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q' j (y j))) B +
+      ENNReal.ofReal δ := by
+  have hPm : Measurable fun y : Fin N → Z => ENNReal.ofReal (∏ j, q' j (y j)) :=
+    (Finset.measurable_prod _ fun j _ => (hqm' j).comp (measurable_pi_apply j)).ennreal_ofReal
+  have hhm : Measurable fun y : Fin N → Z =>
+      ENNReal.ofReal ((∏ j, q j (y j)) / ∏ j, q' j (y j)) :=
+    ((Finset.measurable_prod _ fun j _ => (hqm j).comp (measurable_pi_apply j)).div
+      (Finset.measurable_prod _ fun j _ => (hqm' j).comp (measurable_pi_apply j))).ennreal_ofReal
+  have hpos (y : Fin N → Z) : 0 < ∏ j, q' j (y j) := Finset.prod_pos fun j _ => hq' j (y j)
+  refine Cslib.Privacy.measure_le_of_lintegral_sq_le (f := fun y =>
+    ENNReal.ofReal ((∏ j, q j (y j)) / ∏ j, q' j (y j))) ?_ ?_ hδ
+  · rw [← withDensity_mul _ hPm hhm]
+    congr 1
+    funext y
+    rw [Pi.mul_apply, ← ENNReal.ofReal_mul (hpos y).le, mul_div_cancel₀ _ (hpos y).ne']
+  rw [lintegral_withDensity_eq_lintegral_mul _ hPm (hhm.pow_const 2)]
+  have hpt (y : Fin N → Z) :=
+    ofReal_prod_mul_ofReal_div_sq (fun j => (hq j (y j)).le) fun j => hq' j (y j)
+  simp only [Pi.mul_apply]
+  rw [lintegral_congr hpt, lintegral_fintype_prod_eq_prod
+    (f := fun j z => ENNReal.ofReal (q j z ^ 2 / q' j z)) fun j =>
+    (((hqm j).pow_const 2).div (hqm' j)).ennreal_ofReal]
+  calc ∏ j, ∫⁻ z, ENNReal.ofReal (q j z ^ 2 / q' j z) ∂ρ
+      ≤ ∏ _j : Fin N, ENNReal.ofReal (exp c) := Finset.prod_le_prod fun j _ => hc j
+    _ = ENNReal.ofReal (exp (N * c)) := by
+        rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin,
+          ← ENNReal.ofReal_pow (exp_pos _).le, ← exp_natCast_mul]
 
 omit [MeasurableSpace G] [MeasurableSingletonClass G] in
 /-- One masked trace (noise `w ≥ σsq / 2` per share) has Rényi order-2 moment at most
@@ -596,39 +638,13 @@ theorem pairwiseClose_pi_gaussianMixture_mask (μ : Measure G) [IsProbabilityMea
   have hqm (x : G) (j : Fin N) : Measurable (q x j) := measurable_maskDensity _ _ w x
   have hmap : Measurable fun y : Fin N → (Fin d → ℝ) × (Fin d → ℝ) => fun j =>
       (y j).1 + (y j).2 := by fun_prop
-  have hPm (x : G) : Measurable fun y : Fin N → (Fin d → ℝ) × (Fin d → ℝ) =>
-      ENNReal.ofReal (∏ j, q x j (y j)) :=
-    (Finset.measurable_prod _ fun j _ => (hqm x j).comp (measurable_pi_apply j)).ennreal_ofReal
-  have hhm : Measurable fun y : Fin N → (Fin d → ℝ) × (Fin d → ℝ) =>
-      ENNReal.ofReal ((∏ j, q x j (y j)) / ∏ j, q x' j (y j)) :=
-    ((Finset.measurable_prod _ fun j _ => (hqm x j).comp (measurable_pi_apply j)).div
-      (Finset.measurable_prod _ fun j _ => (hqm x' j).comp (measurable_pi_apply j))).ennreal_ofReal
-  have hpos (y : Fin N → (Fin d → ℝ) × (Fin d → ℝ)) : 0 < ∏ j, q x' j (y j) :=
-    Finset.prod_pos fun j _ => hq0 x' j (y j)
   simp only
   rw [hvw, pi_gaussianMixture_mask_eq_map μ hμ ℓ₁ ℓ₂ hw x,
     pi_gaussianMixture_mask_eq_map μ hμ ℓ₁ ℓ₂ hw x', Measure.map_apply hmap hA,
     Measure.map_apply hmap hA]
-  refine Cslib.Privacy.measure_le_of_lintegral_sq_le (f := fun y =>
-    ENNReal.ofReal ((∏ j, q x j (y j)) / ∏ j, q x' j (y j))) ?_ ?_ hδ
-  · rw [← withDensity_mul _ (hPm x') hhm]
-    congr 1
-    funext y
-    rw [Pi.mul_apply, ← ENNReal.ofReal_mul (hpos y).le, mul_div_cancel₀ _ (hpos y).ne']
-  rw [lintegral_withDensity_eq_lintegral_mul _ (hPm x') (hhm.pow_const 2)]
-  have hpt (y : Fin N → (Fin d → ℝ) × (Fin d → ℝ)) :=
-    ofReal_prod_mul_ofReal_div_sq (fun j => (hq0 x j (y j)).le) fun j => hq0 x' j (y j)
-  simp only [Pi.mul_apply]
-  rw [lintegral_congr hpt, lintegral_fintype_prod_eq_prod
-    (f := fun j z => ENNReal.ofReal (q x j z ^ 2 / q x' j z)) fun j =>
-    (((hqm x j).pow_const 2).div (hqm x' j)).ennreal_ofReal]
-  have hj (j : Fin N) := lintegral_ofReal_sq_div_maskDensity_le (ℓ₁ j) (ℓ₂ j) hσ hw2 (h₁ j)
-    (h₂ j) x x'
-  calc ∏ j, ∫⁻ z, ENNReal.ofReal (q x j z ^ 2 / q x' j z) ∂(volume.prod volume)
-      ≤ ∏ _j : Fin N, ENNReal.ofReal (exp c) := Finset.prod_le_prod fun j _ => hj j
-    _ = ENNReal.ofReal (exp (N * c)) := by
-        rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin,
-          ← ENNReal.ofReal_pow (exp_pos _).le, ← exp_natCast_mul]
+  exact withDensity_pi_le_of_lintegral_sq_div_le (q := q x) (q' := q x') (hq0 x) (hq0 x')
+    (hqm x) (hqm x') (fun j => lintegral_ofReal_sq_div_maskDensity_le (ℓ₁ j) (ℓ₂ j) hσ hw2
+      (h₁ j) (h₂ j) x x') hδ _
 
 end Gaussian
 
