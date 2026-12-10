@@ -188,6 +188,33 @@ theorem pairwiseClose_gaussLeak {O : Type} [MeasurableSpace O] [Countable O]
     (fun K => traceMean c μ (r.setKey j K)) hσ hv
     (sum_sq_traceMean_setKey_le c hμ r j) hδ) hQ
 
+/-- A sum over an injective condition has at most one nonzero term. -/
+private theorem sum_ite_eq_le {X Y : Type} [Fintype X] [DecidableEq Y] {f : X → Y}
+    (hf : Function.Injective f) (y : Y) {b : ℝ} (hb : 0 ≤ b) :
+    ∑ x, (if f x = y then b else 0) ≤ b := by
+  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
+  have : (Finset.univ.filter fun x => f x = y).card ≤ 1 :=
+    Finset.card_le_one.mpr fun x hx x' hx' =>
+      hf ((Finset.mem_filter.1 hx).2.trans (Finset.mem_filter.1 hx').2.symm)
+  exact mul_le_of_le_one_left hb (by exact_mod_cast this)
+
+/-- **Six traces per key.** With one signal bound `a` for every call, the calls that see a key
+carry at most `6 a^2`: four uses in its own request and two productions in the previous one. -/
+theorem keySignal_const_le {T : ℕ} (a : ℝ) (j : Fin (T + 1)) :
+    keySignal (fun _ _ => a) j ≤ 6 * a ^ 2 := by
+  have h0 := sq_nonneg a
+  calc keySignal (fun _ _ => a) j
+      ≤ ∑ j' : Fin T, ((if j'.castSucc = j then 4 * a ^ 2 else 0) +
+          (if j'.succ = j then 2 * a ^ 2 else 0)) := by
+        refine Finset.sum_le_sum fun j' _ => ?_
+        simp only [Fin.sum_univ_four, Touches]
+        split_ifs <;> simp_all <;> nlinarith
+    _ ≤ 4 * a ^ 2 + 2 * a ^ 2 := by
+        rw [Finset.sum_add_distrib]
+        exact add_le_add (sum_ite_eq_le (Fin.castSucc_injective T) j (by positivity))
+          (sum_ite_eq_le (Fin.succ_injective T) j (by positivity))
+    _ = 6 * a ^ 2 := by ring
+
 variable [Fintype Block] [DecidableEq Block] [Nonempty Block]
 
 /-- **The CTR_DRBG next output under Gaussian traces.** With one Gaussian trace per AES call
@@ -211,34 +238,5 @@ theorem closeTo_nextOutput_gaussian {O α : Type} [MeasurableSpace O] [Countable
         (T + 1).choose 2 / (Fintype.card Block : ℝ≥0∞) ^ 2 + 6 * T / Fintype.card Block) :=
   closeTo_nextOutput c _ A hA (ε := fun j => keySignal a j / σsq + Real.log (1 / δ))
     (δ := fun _ => ENNReal.ofReal δ) (pairwiseClose_gaussLeak c hσ hv hμ hQ hδ)
-
-omit [Fintype Block] [DecidableEq Block] [Nonempty Block] in
-/-- A sum over an injective condition has at most one nonzero term. -/
-private theorem sum_ite_eq_le {X Y : Type} [Fintype X] [DecidableEq Y] {f : X → Y}
-    (hf : Function.Injective f) (y : Y) {b : ℝ} (hb : 0 ≤ b) :
-    ∑ x, (if f x = y then b else 0) ≤ b := by
-  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-  have : (Finset.univ.filter fun x => f x = y).card ≤ 1 :=
-    Finset.card_le_one.mpr fun x hx x' hx' =>
-      hf ((Finset.mem_filter.1 hx).2.trans (Finset.mem_filter.1 hx').2.symm)
-  exact mul_le_of_le_one_left hb (by exact_mod_cast this)
-
-omit [Fintype Block] [DecidableEq Block] [Nonempty Block] in
-/-- **Six traces per key.** With one signal bound `a` for every call, the calls that see a key
-carry at most `6 a^2`: four uses in its own request and two productions in the previous one. -/
-theorem keySignal_const_le {T : ℕ} (a : ℝ) (j : Fin (T + 1)) :
-    keySignal (fun _ _ => a) j ≤ 6 * a ^ 2 := by
-  have h0 := sq_nonneg a
-  calc keySignal (fun _ _ => a) j
-      ≤ ∑ j' : Fin T, ((if j'.castSucc = j then 4 * a ^ 2 else 0) +
-          (if j'.succ = j then 2 * a ^ 2 else 0)) := by
-        refine Finset.sum_le_sum fun j' _ => ?_
-        simp only [Fin.sum_univ_four, Touches]
-        split_ifs <;> simp_all <;> nlinarith
-    _ ≤ 4 * a ^ 2 + 2 * a ^ 2 := by
-        rw [Finset.sum_add_distrib]
-        exact add_le_add (sum_ite_eq_le (Fin.castSucc_injective T) j (by positivity))
-          (sum_ite_eq_le (Fin.succ_injective T) j (by positivity))
-    _ = 6 * a ^ 2 := by ring
 
 end Cslib.CtrDrbg

@@ -24,8 +24,8 @@ for any two inputs, with noise variance at least `σ^2`, and each key is seen by
 The numerics (`Cslib.CtrDrbg.referenceDesign_bound_le`) use only `exp 1 < 2.7182818286`
 (`Real.exp_one_lt_d9`), so `exp 4 < 55`, and `norm_num` on rationals: the left side is about
 `0.93 · 2^-44`. The dyadic `δ = 2^-85` stands in for the optimum `sqrt (q · e^4 / 2^256)`, about
-`2^-85.115`, and the per-key term it gives agrees with the optimum `2 sqrt (q · e^4 / 2^256)` to
-four digits.
+`2^-85.115`. The per-key term it gives, `(e^4 / 64 + 1) · 2^-85 ≈ 1.853 · 2^-85`, is within `0.32%`
+of the optimum `2 sqrt (q · e^4 / 2^256) = (e^2 / 4) · 2^-85 ≈ 1.847 · 2^-85`.
 
 ## Main results
 
