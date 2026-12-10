@@ -2585,6 +2585,7 @@ public import CslibFrontier.Probability.PMF.EventBind
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Hardness
 public import CslibFrontier.Foundations.Combinatorics.ConflictDeletion
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.DeterminantWeight
+public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Correctness
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySpace
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
@@ -9003,6 +9004,7 @@ public import CslibFrontier.Foundations.Quantum.ErrorCorrection.QuantumSingleton
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible.Sampling.Resources
 public import CslibFrontier.Foundations.Data.BitString.Single
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialVectorCorrect
+public import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin.Correctness
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Basic
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 public import CslibFrontier.Probability.SmallBias.Correlation
