@@ -22,7 +22,7 @@ fixed-`n`-party UC port model (#6043, #11047), complementing
 
 * **Concrete per-activation call budgets (`Machine.IsBounded`, `OracleComp.IsQueryBounded`):**
   non-polynomial `ℕ`-budget preservation for `AdaptiveAdversary.clampStatic`,
-  `AdaptiveProtocol.toStatic`, `AdaptiveAdversary.ofStatic`, and the report-free static compiler
+  `AdaptiveAdversary.ofStatic`, and the report-free static compiler
   `unliftStaticNetProgram` / `AdaptiveAdversary.toStaticUnit`.
 * **Universe-polymorphic (`{Resource : Type*}`) concrete adaptive-to-static transfers:**
   - `ucGame_toStatic_eq_adaptiveWorld_ofStatic` equates `ucGame P.toStatic A` with
@@ -43,7 +43,7 @@ fixed-`n`-party UC port model (#6043, #11047), complementing
     across arbitrary multi-corruption `Within` predicates without fixed-schedule `hCorrupt`
     (`adaptiveEmulatesWithin_to_ucGame_of_unitErasing`) and plain static
     `EmulatesWithin P.toStatic Q.toStatic`
-    (`adaptiveEmulatesWithin_to_static_emulatesWithin_of_unitErasing`) whenever `ε _ 1 κ < 1`.
+    (`adaptiveEmulatesWithin_to_static_emulatesWithin_of_unitErasing`).
 * **Sharp `= 1` adaptive-vs-static separation for `Unit`-view `.erasing` protocols:**
   whereas `CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticSeparation` separates snapshot
   `.static` from `.adaptive` emulation at `1`-party `View := Bool` with advantage `1 / 2`,
@@ -63,7 +63,6 @@ fixed-`n`-party UC port model (#6043, #11047), complementing
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.AdaptiveAdversary.isBounded_clampStatic`,
-  `Cslib.Crypto.Protocols.UC.AdaptiveProtocol.isBounded_toStatic`,
   `Cslib.Crypto.Protocols.UC.AdaptiveAdversary.isBounded_ofStatic`,
   `Cslib.Crypto.Protocols.UC.unliftStaticNetProgram_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.AdaptiveAdversary.isBounded_toStaticUnit`: concrete non-polynomial
@@ -118,13 +117,6 @@ theorem AdaptiveAdversary.isBounded_clampStatic
         split_ifs
         exacts [OracleComp.IsCostBounded.query _, OracleComp.IsCostBounded.pure _ 1]
       | .inl _ | .inr (.party _ _) | .inr (.net _) => .query _) (hA.2 q s)⟩
-
-/-- Concrete per-activation call-budget preservation for `AdaptiveProtocol.toStatic`. -/
-theorem AdaptiveProtocol.isBounded_toStatic
-    {P : AdaptiveProtocol n In Out NetQ NetR View} {κ qP : ℕ} {C : Finset (Fin n)}
-    (hP : (P.machine κ).IsBounded qP) :
-    (P.toStatic κ C).IsBounded qP :=
-  ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr hP.1, hP.2⟩
 
 /-- Concrete per-activation call-budget preservation for `AdaptiveAdversary.ofStatic`. -/
 theorem AdaptiveAdversary.isBounded_ofStatic
@@ -258,36 +250,20 @@ theorem exec_toStatic_eq_adaptiveExec_static_toStaticUnit
     (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) :
     exec Q.toStatic S.toStaticUnit (S.initial κ) Z κ z =
       adaptiveExec .static Q S Z.toAdaptive κ z := by
-  rw [← adaptiveExec_static_ofStatic Q S.toStaticUnit S.initial Z κ z,
-    adaptiveExec, adaptiveExec, Machine.run, Machine.run, Machine.link, Machine.link]
+  rw [← adaptiveExec_static_ofStatic Q S.toStaticUnit S.initial Z κ z]
+  simp only [adaptiveExec, Machine.run, Machine.link]
   refine congrArg Machine.closeProgram ?_
   erw [sample_adaptiveExecMachine_init, sample_adaptiveExecMachine_init]
-  refine bind_congr fun s₀ => bind_congr fun sS => ?_
-  erw [← bind_pure_comp, ← bind_pure_comp]
-  refine Machine.runFrom_intertwine
-    (adaptiveExecMachine .static Q (AdaptiveAdversary.ofStatic S.toStaticUnit S.initial) κ)
-    (adaptiveExecMachine .static Q S κ) (fun _ => True)
-    (fun x₁ x₂ => x₁ = x₂ ∧ x₁.2.corrupted = S.initial κ) (Z.toAdaptive κ z)
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) _ _ ⟨rfl, rfl⟩
-    (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl)
-    fun q ⟨sS₁, rs₁⟩ _ _ _ _ ⟨rfl, hrs₁⟩ hcont => by
-      rcases q with (⟨i, x⟩ | _) | a
-      · erw [adaptiveExecMachine_handle_inl_party]
-        split_ifs
-        · exact (pure_bind _ _).trans ((hcont none _ _ ⟨rfl, hrs₁⟩).trans (pure_bind _ _).symm)
-        · erw [bind_assoc, bind_assoc]
-          exact bind_congr fun p =>
-            (pure_bind _ _).trans
-              ((hcont p.1 (sS₁, Q.recordSnapshot κ p.2 rs₁.corrupted rs₁.trace) _ ⟨rfl, hrs₁⟩).trans
-                (pure_bind _ _).symm)
-      · erw [adaptiveExecMachine_handle_inl_status, pure_bind, pure_bind]
-        exact hcont rs₁.corrupted _ _ ⟨rfl, hrs₁⟩
-      · dsimp only [adaptiveExecMachine, Machine.comp, liftAdaptiveAdversary, StateT.run,
-          AdaptiveAdversary.ofStatic, AdaptiveAdversary.toStaticUnit]
-        erw [bind_map_left, bind_map_left]
+  refine bind_congr fun s₀ => bind_congr fun sS =>
+    runFrom_adaptiveExecMachine_intertwine .static .static Q
+      (AdaptiveAdversary.ofStatic S.toStaticUnit S.initial) S κ Eq
+      (fun a sS₁ _ rs _ _ hS hrs hcont => by
+        subst hS
+        dsimp only [AdaptiveAdversary.ofStatic, AdaptiveAdversary.toStaticUnit]
         exact runFrom_adaptiveRouter_static_liftUnlift Q hmem κ (S.initial κ)
-          (((S.machine κ).handle a).run sS₁) rs₁ hrs₁ _ _ fun res rs' hrs' =>
-            hcont res.1 (res.2, rs') (res.2, rs') ⟨rfl, hrs'⟩
+          (((S.machine κ).handle a).run sS₁) rs hrs _ _ fun res rs' hrs' =>
+          hcont res.1 res.2 res.2 rs' rfl hrs')
+      (Z.toAdaptive κ z) sS sS rfl _ rfl
 
 end ConcreteBudgetsAndUnlifting
 
@@ -409,14 +385,32 @@ private theorem initial_eq_of_static_status_lt_one
   simp only [decide_true, decide_eq_false hne, h1] at hstat
   exact not_le_of_gt hb hstat
 
+private theorem eq_pure_of_isQueryBounded_zero {ι : Type*} {spec : OracleSpec ι} {α : Type*}
+    {prog : OracleComp spec α} (h : OracleComp.IsQueryBounded prog 0) :
+    ∃ a, prog = pure a := by
+  cases h with
+  | pure a _ => exact ⟨a, rfl⟩
+
+private theorem eval_exec_pure {NetQ NetR : Type}
+    (P : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin n)) {Z : Environment n In Out AdvQ AdvR} {κ : ℕ} {z : List Bool} {b : Bool}
+    (hZ : Z κ z = pure b) :
+    (exec P A C Z κ z).eval = PMF.pure b := by
+  rw [exec, Machine.run, Machine.link, hZ]
+  change Machine.closeEval
+    (ProbOracleComp.sample (execMachine P A κ C).init >>= fun s =>
+      Prod.fst <$> (execMachine P A κ C).runFrom (pure b) s) = PMF.pure b
+  simp only [Machine.runFrom_pure, map_pure, Machine.closeEval_bind, Machine.closeEval_pure,
+    PMF.bind_const]
+
 /-- Universe-polymorphic (`{Resource : Type*}`) concrete static-to-plain-UC transfer for
 `Unit`-view `.erasing` protocols `Q` (such as `IdealFunctionality.toAdaptive` with trivial `Unit`
-leakage): `AdaptiveEmulatesWithin .static P Q g ε` with `ε (C (qA κ)) 1 κ < 1` yields a genuine
-plain-UC static `ExecAdversary` `S_st` of per-activation budget `g.eval (κ + qA κ)` and exact-error
-`Game.IndistinguishableWithin (ucGame P.toStatic A) (ucGame Q.toStatic S_st)` over any
-arbitrary multi-corruption `Within` predicate (including `ucWithinCalls` directly, with no fixed
-corruption schedule). Callers starting from `AdaptiveEmulatesWithin .adaptive` compose directly
-via `AdaptiveEmulatesWithin.static_of_adaptive`. -/
+leakage): `AdaptiveEmulatesWithin .static P Q g ε` yields a genuine plain-UC static `ExecAdversary`
+`S_st` of per-activation budget `g.eval (κ + qA κ)` and exact-error
+`Game.IndistinguishableWithin (ucGame P.toStatic A) (ucGame Q.toStatic S_st)` over any arbitrary
+multi-corruption `Within` predicate (including `ucWithinCalls` directly, with no fixed corruption
+schedule). Callers starting from `AdaptiveEmulatesWithin .adaptive` compose directly via
+`AdaptiveEmulatesWithin.static_of_adaptive`. -/
 theorem adaptiveEmulatesWithin_to_ucGame_of_unitErasing
     {P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ Unit} (hmem : Q.memory = .erasing)
@@ -424,7 +418,6 @@ theorem adaptiveEmulatesWithin_to_ucGame_of_unitErasing
     (h : AdaptiveEmulatesWithin .static P Q g ε)
     (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
     (qA : ℕ → ℕ) (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
-    (hε : ∀ κ, ε (Polynomial.C (qA κ)) 1 κ < 1)
     {Resource : Type*}
     {Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop}
     (toCalls : ℕ → Resource → ℕ)
@@ -440,14 +433,21 @@ theorem adaptiveEmulatesWithin_to_ucGame_of_unitErasing
     fun κ C => (ex C).choose.toStaticUnit κ C
   refine ⟨S_st, fun κ C' => (ex C').choose.isBounded_toStaticUnit ((ex C').choose_spec.1 κ),
     fun κ r test htest => ?_⟩
+  by_cases hge : 1 ≤ ε (Polynomial.C (qA κ)) (Polynomial.C (toCalls κ r)) κ
+  · exact (Game.advantage_le_one _ _).trans hge
+  have hlt : ε (Polynomial.C (qA κ)) (Polynomial.C (toCalls κ r)) κ < 1 := not_le.mp hge
+  rcases Nat.eq_zero_or_pos (toCalls κ r) with h0 | hpos
+  · have hz0 : OracleComp.IsQueryBounded (test.env κ test.aux) 0 := h0 ▸ hWithin κ r test htest
+    obtain ⟨b, hb⟩ := eq_pure_of_isQueryBounded_zero hz0
+    rw [ucGame, ucGame, eval_exec_pure _ _ _ hb, eval_exec_pure _ _ _ hb, Game.advantage_self]
+    exact zero_le
   let C := test.corrupted
   let S := (ex C).choose
   have hInd := (ex C).choose_spec.2
   have hinit : S.initial κ = C :=
     initial_eq_of_static_status_lt_one (P := P) (Q := Q)
-      (A := AdaptiveAdversary.ofStatic A (fun _ => C))
-      (by simpa only [Polynomial.C_1] using hε κ)
-      (hInd κ 1 ⟨statusProbe C, []⟩ (statusProbe_isQueryBounded C κ []))
+      (A := AdaptiveAdversary.ofStatic A (fun _ => C)) hlt
+      (hInd κ (toCalls κ r) ⟨statusProbe C, []⟩ ((statusProbe_isQueryBounded C κ []).mono hpos))
   rw [ucGame_toStatic_eq_adaptiveWorld_ofStatic .static P A (fun _ => C) test κ rfl]
   have hQ : ucGame Q.toStatic S_st test κ =
       adaptiveWorld .static Q S test.toAdaptive κ := by
@@ -462,16 +462,14 @@ theorem adaptiveEmulatesWithin_to_ucGame_of_unitErasing
     (isQueryBounded_liftPartyQuery (hWithin κ r test htest))
 
 /-- For any `Unit`-view `.erasing` protocol `Q`, `AdaptiveEmulatesWithin .static P Q g ε`
-(with `ε pA 1 κ < 1`) compiles directly to plain static UC emulation
-`EmulatesWithin P.toStatic Q.toStatic g ε` (with zero status-probe shift). Callers starting from
-`AdaptiveEmulatesWithin .adaptive` compose directly via
-`AdaptiveEmulatesWithin.static_of_adaptive`. -/
+compiles directly to plain static UC emulation `EmulatesWithin P.toStatic Q.toStatic g ε` (with
+zero status-probe shift). Callers starting from `AdaptiveEmulatesWithin .adaptive` compose
+directly via `AdaptiveEmulatesWithin.static_of_adaptive`. -/
 theorem adaptiveEmulatesWithin_to_static_emulatesWithin_of_unitErasing
     {P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ Unit} (hmem : Q.memory = .erasing)
     {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h : AdaptiveEmulatesWithin .static P Q g ε)
-    (hε : ∀ pA κ, ε pA 1 κ < 1) :
+    (h : AdaptiveEmulatesWithin .static P Q g ε) :
     EmulatesWithin P.toStatic Q.toStatic g ε := by
   intro AdvQ AdvR A pA hA
   let ex (C : Finset (Fin n)) :=
@@ -484,15 +482,39 @@ theorem adaptiveEmulatesWithin_to_static_emulatesWithin_of_unitErasing
       simpa only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X] using hpS κ
     exact ((ex C).choose.isBounded_toStaticUnit (hS κ)).mono hle
   · simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl]
-  · let S := (ex C).choose
+  · by_cases hge : 1 ≤ ε pA pZ κ
+    · exact (Game.advantage_le_one _ _).trans hge
+    have hlt : ε pA pZ κ < 1 := not_le.mp hge
+    rcases Nat.eq_zero_or_pos (pZ.eval κ) with h0 | hpos
+    · have hz0 : OracleComp.IsQueryBounded (Z κ z) 0 := h0 ▸ hZ κ z
+      obtain ⟨b, hb⟩ := eq_pure_of_isQueryBounded_zero hz0
+      rw [advantage, eval_exec_pure _ _ _ hb, eval_exec_pure _ _ _ hb, Game.advantage_self]
+      exact zero_le
+    let S := (ex C).choose
     obtain ⟨_, _, _, hadv⟩ := (ex C).choose_spec
+    let Zp : AdaptiveEnvironment n In Out AdvQ AdvR :=
+      fun κ' z' => if κ' = κ then statusProbe C κ' z' else pure false
+    have hZp : Zp.PolyBounded pZ := fun κ' z' => by
+      dsimp only [Zp]
+      split_ifs with hκ
+      · subst hκ
+        exact (statusProbe_isQueryBounded C κ' z').mono hpos
+      · exact OracleComp.IsCostBounded.pure false (pZ.eval κ')
+    have hstat : adaptiveAdvantage .static P Q
+        (AdaptiveAdversary.ofStatic (View := View₁) A (fun _ => C)) S (statusProbe C) κ [] ≤
+        ε pA pZ κ := by
+      have hadvZp : adaptiveAdvantage .static P Q
+          (AdaptiveAdversary.ofStatic (View := View₁) A (fun _ => C)) S Zp κ [] ≤ ε pA pZ κ :=
+        hadv Zp pZ hZp κ []
+      have hpeq : ∀ {NetQ NetR View : Type} (R : AdaptiveProtocol n In Out NetQ NetR View)
+          (B : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR),
+          adaptiveExec .static R B Zp κ [] = adaptiveExec .static R B (statusProbe C) κ [] :=
+        fun R B => congrArg ((adaptiveExecMachine .static R B κ).run)
+          (by dsimp only [Zp]; simp)
+      simpa only [adaptiveAdvantage, hpeq] using hadvZp
     have hinit : S.initial κ = C :=
       initial_eq_of_static_status_lt_one (P := P) (Q := Q)
-        (A := AdaptiveAdversary.ofStatic (View := View₁) A (fun _ => C)) (hε pA κ)
-        (hadv (statusProbe C) 1
-          (fun κ' z' => by
-            simpa only [Polynomial.eval_one] using statusProbe_isQueryBounded C κ' z')
-          κ [])
+        (A := AdaptiveAdversary.ofStatic (View := View₁) A (fun _ => C)) hlt hstat
     have hQeq : exec Q.toStatic S_st C Z κ z = adaptiveExec .static Q S Z.toAdaptive κ z := by
       have hS_st : exec Q.toStatic S_st C Z κ z = exec Q.toStatic S.toStaticUnit C Z κ z := rfl
       rw [hS_st, ← hinit]
@@ -623,27 +645,11 @@ private theorem adaptiveExec_static_adaptLeak_eq {AdvQ AdvR : Type}
             · exact hrc (.net ()) _ _ ⟨rfl, rfl⟩
   exact ⟨rfl, rfl, applyInitialCorruptions_adaptLeakReal_snd κ (A.initial κ)⟩
 
-private theorem exec_toStatic_adaptLeak_eq {AdvQ AdvR : Type}
-    (A : ExecAdversary 2 Unit Bool Unit Unit AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 Unit Bool AdvQ AdvR) (κ : ℕ) (z : List Bool) :
-    exec adaptLeakReal.toStatic A C Z κ z = exec adaptLeakIdeal.toStatic A C Z κ z := by
-  rw [← adaptiveExec_static_ofStatic adaptLeakReal A (fun _ => C) Z κ z,
-    ← adaptiveExec_static_ofStatic adaptLeakIdeal A (fun _ => C) Z κ z]
-  exact adaptiveExec_static_adaptLeak_eq (AdaptiveAdversary.ofStatic A (fun _ => C))
-    Z.toAdaptive κ z
-
 private theorem adaptiveEmulatesWithin_static_adaptLeak :
     AdaptiveEmulatesWithin .static adaptLeakReal adaptLeakIdeal Polynomial.X (fun _ _ _ => 0) :=
   fun _ _ A pA hA =>
     ⟨A, pA, hA, fun κ => by simp only [Polynomial.eval_X]; omega, fun Z _ _ κ z => by
       rw [adaptiveAdvantage, adaptiveExec_static_adaptLeak_eq]
-      exact (Game.advantage_self _).le⟩
-
-private theorem emulatesWithin_toStatic_adaptLeak :
-    EmulatesWithin adaptLeakReal.toStatic adaptLeakIdeal.toStatic Polynomial.X (fun _ _ _ => 0) :=
-  fun _ _ A pA hA =>
-    ⟨A, pA, hA, fun κ => by simp only [Polynomial.eval_X]; omega, fun C Z _ _ κ z => by
-      rw [advantage, exec_toStatic_adaptLeak_eq]
       exact (Game.advantage_self _).le⟩
 
 private theorem eval_adaptiveExec_adaptLeak_real (κ : ℕ) (z : List Bool) :
@@ -729,7 +735,9 @@ theorem exists_unitErasing_static_eq_adaptive_advantage_one :
           (adaptiveWorld .adaptive P (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) ⟨Z, z⟩ κ)
           (adaptiveWorld .adaptive Q S ⟨Z, z⟩ κ) = 1 := by
   refine ⟨adaptLeakReal, adaptLeakIdeal, adaptLeakEnv, rfl, rfl,
-    adaptiveEmulatesWithin_static_adaptLeak, emulatesWithin_toStatic_adaptLeak,
+    adaptiveEmulatesWithin_static_adaptLeak,
+    adaptiveEmulatesWithin_to_static_emulatesWithin_of_unitErasing rfl
+      adaptiveEmulatesWithin_static_adaptLeak,
     adaptLeakEnv_withinCalls, fun S κ z => ?_⟩
   rw [adaptiveWorld, adaptiveWorld, eval_adaptiveExec_adaptLeak_real,
     eval_adaptiveExec_adaptLeak_ideal]
