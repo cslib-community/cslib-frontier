@@ -185,7 +185,7 @@ COMPACT_CSS_BLOCK = (
 COMPACT_JS_MARKER = "// cslib-frontier:compact-docgen links"
 COMPACT_JS_BLOCK = (
     f"\n{COMPACT_JS_MARKER}\n"
-    "(() => {\n"
+    ";(() => {\n"
     '  const gh = document.querySelector(".gh_nav_link a")?.getAttribute("href");\n'
     "  if (gh) {\n"
     '    for (const a of document.querySelectorAll(".gh_link a[data-l]")) {\n'
@@ -196,6 +196,11 @@ COMPACT_JS_BLOCK = (
     f'    a.href = "{MATHLIB_DOCS_URL}" + a.dataset.m;\n'
     "  }\n"
     "})();\n"
+)
+JUMP_SRC_SCRIPT_RE = re.compile(
+    r'<script\b(?=[^>]*\btype=(?:"module"|module)(?=[\s/>]))'
+    r'(?=[^>]*\bsrc=(?:"[^"]*jump-src\.js"|[^\s"\'`<>=]*jump-src\.js)(?=[\s/>]))[^>]*>',
+    re.IGNORECASE,
 )
 GH_LINK_OPEN_RE = re.compile(
     r'^<div\b[^>]*\bclass=(?:"gh_link"|gh_link)(?=[\s/>])',
@@ -1047,7 +1052,7 @@ def shorten_relative_attr(rel_page, attr, raw_val, page_dir=None):
 TAG_OR_SKIP_RE = re.compile(
     r'<!-- csf-shell-(?:head|bar) -->.*?<!-- /csf-shell-(?:head|bar) -->'
     r'|<!--.*?-->|<(?:script|style)\b[^>]*>.*?</(?:script|style)>'
-    r"""|(<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>)""",
+    r"""|(</?[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>)""",
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -1113,13 +1118,14 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=Fa
 
     page_dir = posixpath.dirname(rel_page)
     shorten_urls = effective_page_dir(rel_page, strip_non_markup(updated)) == page_dir
-    can_hydrate = hydrate_links and "jump-src.js" in updated
+    can_hydrate = hydrate_links and JUMP_SRC_SCRIPT_RE.search(updated) is not None
     gh_prefix = None
     if can_hydrate:
         nav_match = GH_NAV_LINK_RE.search(updated)
         if nav_match is not None:
             raw_gh = nav_match.group(1) if nav_match.group(1) is not None else nav_match.group(2)
-            gh_prefix = (html.unescape(raw_gh) if "&" in raw_gh else raw_gh) + "#"
+            if raw_gh:
+                gh_prefix = (html.unescape(raw_gh) if "&" in raw_gh else raw_gh) + "#"
     after_gh_link = False
 
     def rewrite_tag(match):
@@ -1128,6 +1134,9 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=Fa
         if tag is None:
             return match.group(0)
         in_gh_link = after_gh_link
+        if tag.startswith("</"):
+            after_gh_link = False
+            return tag
         after_gh_link = bool(can_hydrate and GH_LINK_OPEN_RE.match(tag))
         if (shorten_urls or can_hydrate) and ("href=" in tag or "src=" in tag):
             is_anchor = tag[:2].lower() == "<a" and len(tag) > 2 and tag[2].isspace()

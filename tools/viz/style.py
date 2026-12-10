@@ -145,12 +145,19 @@ CHART_PNG_DPI = 150
 MAX_SVG_BYTES = 250_000
 
 
+def save_png(img, path) -> None:
+    """Write an opaque PIL image as an indexed 256-colour optimized PNG."""
+    from PIL import Image
+    pal = img.convert("RGB").quantize(colors=256, method=Image.Quantize.FASTOCTREE)
+    pal.save(path, format="PNG", optimize=True)
+
+
 def optimize_png(path) -> None:
-    """Compact an opaque chart or poster PNG using an indexed 256-colour palette."""
+    """Compact an opaque chart PNG in place using an indexed 256-colour palette."""
     from PIL import Image
     with Image.open(path) as im:
-        pal = im.convert("RGB").quantize(colors=256, method=Image.Quantize.FASTOCTREE)
-        pal.save(path, format="PNG", optimize=True)
+        loaded = im.convert("RGB")
+    save_png(loaded, path)
 
 
 def save(fig, out, name: str) -> list:

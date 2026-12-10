@@ -494,8 +494,7 @@ def video(H: h.History, out: Path, seconds: float = 50, fps: int = 20, width: in
                 ff.wait()
     assert img is not None
     poster_path = out / f"{name}.png"
-    img.save(poster_path)
-    s.optimize_png(poster_path)
+    s.save_png(img, poster_path)
     return [path, poster_path]
 
 
@@ -510,8 +509,7 @@ def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
     st.refresh()
     img = R.draw(H.commits[-1].time, st, smooth=1, recent={})
     p = out / "atlas-poster.png"
-    img.save(p, optimize=True)
-    s.optimize_png(p)
+    s.save_png(img, p)
     return [p]
 
 

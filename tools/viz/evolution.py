@@ -462,8 +462,7 @@ def video(H: h.History, out: Path, seconds: float = 40, fps: int = 20, width: in
                 ff.wait()
     assert img is not None
     poster = out / "evolution.png"
-    img.save(poster)
-    s.optimize_png(poster)
+    s.save_png(img, poster)
     return [path, poster]
 
 
@@ -481,6 +480,5 @@ def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
     st.refresh()
     img = R.draw(H.commits[-1].time, st, smooth=1, recent={})
     path = out / "import-graph.png"
-    img.save(path, optimize=True)
-    s.optimize_png(path)
+    s.save_png(img, path)
     return [path]

@@ -7,7 +7,7 @@
 Usage:
   python3 tools/viz/build.py [--out DIR] [--only NAME ...] [--no-video] [--ref REF]
 
-Writes every chart (PNG and SVG, a dark PNG and a CSV of its data), the two videos, and the
+Writes every chart (PNG and compact SVG <= 250 KB, a dark PNG and a CSV of its data), the two videos, and the
 interactive pages (briefing, explorers, textbook map, agent activity) into `--out`
 (default `tools/viz/_site`). See tools/viz/README.md.
 """
