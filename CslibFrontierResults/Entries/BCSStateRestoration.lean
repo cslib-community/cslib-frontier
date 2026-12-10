@@ -35,7 +35,7 @@ register_result "iop-rbr-implies-state-restoration" where
     escape probability ≤ ε_rbr under uniform Chal, state-restoration soundness error is at most \
     b * ε_rbr. Scope notes: (1) information-theoretic query-bounded model with no runtime bound \
     on provers; (2) Theorem 31.3.1 (RBR knowledge soundness from Definition 31.1.6's two-phase \
-    per-round experiment) is not registered here: \
+    per-round experiment, tracked as open in #6042 and #5293) is not registered here: \
     stateRestorationKnowledgeSoundness_of_deterministicRoundByRound is only a \
     deterministic-extraction special case assuming deterministic extract_of_doomed on \
     complete doomed transcripts."

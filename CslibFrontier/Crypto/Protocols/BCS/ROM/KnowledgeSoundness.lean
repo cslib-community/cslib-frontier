@@ -21,9 +21,9 @@ for `bcsExecROM` and `bcsKnowledgeSoundnessGame` (defined in and re-exported fro
 `ROM.VerifyBounds`), by composing `bcsROMKnowledgeSoundness_of_stateRestoration` with the
 deterministic-extraction special case
 `stateRestorationKnowledgeSoundness_of_deterministicRoundByRound` (strictly stronger hypothesis
-than [ChiesaYogev2024], Definition 31.1.6; not a formalization of Theorem 31.3.1; compare
-[BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Theorem 26.1.1 and Construction 26.1.3,
-printed pp. 288–291).
+than [ChiesaYogev2024], Definition 31.1.6; not a formalization of Theorem 31.3.1, which remains
+open in #6042 and #5293; compare [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Theorem 26.1.1
+and Construction 26.1.3, printed pp. 288–291).
 
 ## Main results
 
@@ -52,15 +52,15 @@ variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 
 /-- Deterministic-extraction round-by-round specialization of
 `bcsROMKnowledgeSoundness_of_stateRestoration` (strictly stronger hypothesis than
-[ChiesaYogev2024], Definition 31.1.6; not a formalization of Theorem 31.3.1; compare
-[BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Theorem 26.1.1 and Construction 26.1.3,
-printed pp. 288–291): under `IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract
-doomed goodStep` with per-round challenge escape probability `≤ ε_rbr`, for any adaptive cheating
-prover `P` making at most `t_FS` Fiat–Shamir queries such that `bcsExecROM iop encSym P` makes at
-most `Q_MT` Merkle hash queries, the probability that `bcsVerifyROM` accepts `(x, prf)` while the
-straight-line witness `bcsExtractWitness iopExtract decSym defaultSym tr_P x prf.roots` (extracted
-from the prover's own Merkle trace `tr_P` with zero rewinding, before running the verifier) fails
-`rel x` is at most
+[ChiesaYogev2024], Definition 31.1.6; not a formalization of Theorem 31.3.1, which remains open in
+#6042 and #5293; compare [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Theorem 26.1.1 and
+Construction 26.1.3, printed pp. 288–291): under `IOPDeterministicRoundByRoundKnowledgeSoundness
+iop rel iopExtract doomed goodStep` with per-round challenge escape probability `≤ ε_rbr`, for any
+adaptive cheating prover `P` making at most `t_FS` Fiat–Shamir queries such that `bcsExecROM iop
+encSym P` makes at most `Q_MT` Merkle hash queries, the probability that `bcsVerifyROM` accepts
+`(x, prf)` while the straight-line witness `bcsExtractWitness iopExtract decSym defaultSym tr_P x
+prf.roots` (extracted from the prover's own Merkle trace `tr_P` with zero rewinding, before running
+the verifier) fails `rel x` is at most
 `(t_FS + r) * (ε_rbr + (t_FS + r) * (1 / Fintype.card Chal)) +`
 `Q_MT * ((3 * Q_MT + r * (t_FS + r)) * (1 / 2 ^ σ))`. -/
 theorem bcsROMKnowledgeSoundness_bound [DecidableEq Stmt] [DecidableEq Chal]

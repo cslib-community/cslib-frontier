@@ -55,11 +55,10 @@ interleaved-column and constraint-check motivation see
    extractor `rsLigeroEvalExtract` decodes the round-`0` committed column oracle via
    `Cslib.Code.berlekampWelchInterleaved` with zero rewinding, establishing
    `IOPDeterministicRoundByRoundKnowledgeSoundness` and adaptive two-channel BCS ROM straight-line
-   knowledge
-   soundness against arbitrary query-bounded provers. (Because `LigeroEvalQuery` carries only
-   `(rowWeights, colWeights, value)` and omits the matrix `M`, any query with nonzero `rowWeights`
-   and `colWeights` admits a matrix witness `U`, so straight-line knowledge soundness—rather than
-   plain language non-membership—is the substantive security theorem.)
+   knowledge soundness against arbitrary query-bounded provers. (Because `LigeroEvalQuery` carries
+   only `(rowWeights, colWeights, value)` and omits the matrix `M`, any query with nonzero
+   `rowWeights` and `colWeights` admits a matrix witness `U`, so straight-line knowledge
+   soundness—rather than plain language non-membership—is the substantive security theorem.)
 3. **Reshaped univariate polynomial evaluation IOP and same-root trace consistency**
    (`polyToMatrix`, `matrixToPoly`, `ligeroPolyRowWeights`, `ligeroPolyColWeights`,
    `rsLigeroPolyEvalIOP`, `rsAffineLigeroPolyEvalIOP`, `rsCurveLigeroPolyEvalIOP`,

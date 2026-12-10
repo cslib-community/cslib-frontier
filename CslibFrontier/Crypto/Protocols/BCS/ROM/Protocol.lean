@@ -22,8 +22,9 @@ prover and verifier (`bcsProveROM`, `bcsVerifyROM`), perfect completeness in the
 random-oracle model (`bcsHonestROMGame_eq_pure_true`), per-channel query cost functions
 (`bcsMTCost`, `bcsFSCost`), and the deterministic-extraction round-by-round IOP predicate
 `IOPDeterministicRoundByRoundKnowledgeSoundness` (a deterministic-extraction special case stronger
-than [ChiesaYogev2024], Chapter 31, Definition 31.1.6; compare [BenSassonChiesaSpooner2016] and
-[ChiesaYogev2024], Construction 25.1.1, Remark 25.1.3, and Chapter 26).
+than [ChiesaYogev2024], Chapter 31, Definition 31.1.6, which remains open in #6042 and #5293;
+compare [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Construction 25.1.1, Remark 25.1.3,
+and Chapter 26).
 
 ## Main definitions
 
@@ -38,7 +39,8 @@ than [ChiesaYogev2024], Chapter 31, Definition 31.1.6; compare [BenSassonChiesaS
   lazy-ROM completeness game.
 * `Cslib.Crypto.Protocols.BCS.IOPDeterministicRoundByRoundKnowledgeSoundness`: deterministic
   straight-line round-by-round extraction predicate for a `PublicCoinIOP` (strictly stronger than
-  [ChiesaYogev2024], Definition 31.1.6's two-phase per-round experiment).
+  [ChiesaYogev2024], Definition 31.1.6's two-phase per-round experiment, which remains open in
+  #6042 and #5293).
 * `Cslib.Crypto.Protocols.BCS.bcsMTCost`, `Cslib.Crypto.Protocols.BCS.bcsFSCost`: per-call query
   costs on the Merkle and Fiat–Shamir channels.
 
@@ -435,9 +437,10 @@ variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 
 /-- Deterministic-extraction special case of round-by-round knowledge soundness for a
 `PublicCoinIOP` (strictly stronger than [ChiesaYogev2024], Chapter 31, Definition 31.1.6's
-two-phase per-round experiment, and not a formalization of Definition 31.1.6; compare
-`IOPRoundByRoundSoundness` and straight-line state-restoration knowledge soundness in
-[BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Chapter 26, Theorem 26.1.1). Given relation
+two-phase per-round experiment, and not a formalization of Definition 31.1.6, which remains open
+in #6042 and #5293; compare `IOPRoundByRoundSoundness` and straight-line state-restoration
+knowledge soundness in [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Chapter 26,
+Theorem 26.1.1). Given relation
 `rel`, deterministic straight-line IOP extractor `iopExtract`, doomed-prefix predicate `doomed`,
 and non-escaping round transitions `goodStep`:
 1. Every statement `x` starts in `doomed x []` on the empty transcript prefix.
