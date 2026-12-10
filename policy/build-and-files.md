@@ -73,13 +73,14 @@ noted without blocking; `--ref TARGET` audits a committed revision without check
 `manual/programs-crypto-and-probability/assumptions.md`. Also on `pull_request` runs,
 `lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
-thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
+thresholds; `#5163`) and uploads `lean-advisory-notices` (including `scripts/parallel_defs.py` and
+Lean-native `scripts/frontier_lint.py tactics`) right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/proof_lengths.py` — also flagging long unnamed `example` proofs (`> 60` lines) and
 `;`-packing (crossing review thresholds, including newly added proofs with `>= 1` packed semicolon
 and modified proofs that newly cross or grow in raw and unpacked lines, or any modified proof adding
 net-new packed semicolons without reducing unpacked lines),
-`scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py` — reporting modified modules with
+`scripts/check_hub_impact.py` — reporting modified modules with
 `>= 500` transitive importers and newly added cross-topic `public import`s of low-fan-in heavy-leaf
 modules (`>= 100` incremental transitive public library dependencies),
 `scripts/check_pr_names.py`, `scripts/check_quality_pass.py` — checking post-`#10911` library PR

@@ -33,7 +33,7 @@ register_result "bjks-disjointness-information-complexity" where
   reviewNote := "Independent agent source check by up-srccheck-batch-c against BJKS 2004 \
     (JCSS 68(4), SHA-256 84e6e6f4); not human review."
   scope := "Public-coin two-party communication protocols (Cslib.Communication.PublicCoin) solving \
-    n-bit set disjointness with worst-case error ε ≤ 1 / 2 on Set.univ × Set.univ. Proves the \
+    n-bit set disjointness with worst-case error 0 ≤ ε ≤ 1 / 2 on Set.univ × Set.univ. Proves the \
     zero-additive-constant lower bound n * (√(1 - ε) - √ε)² / 4 for all n : ℕ on both conditional \
     external information cost under the collapsing distribution and canonical \
     PublicCoin.infoComplexity / PublicCoin.ecomplexityFun, via the sharp Jensen–Shannon vs. \
@@ -65,9 +65,9 @@ register_result "jayram-nih-unique-disjointness" where
   scope := "Public-coin t-party number-in-hand protocols \
     (Cslib.Communication.ViewProtocol.PublicCoin with NIH.view) for t ≥ 2 solving t-party set \
     disjointness on UniqueDisjointDomain t n (and total Set.univ) with worst-case error \
-    ε ≤ 1 / 2. Proves Jayram's [Jayram2009] linear star-vs-diagonal squared Hellinger inequality \
-    h²(μ₀, μ₁) ≤ 4 * ∑ j, h²(μ₀, update μ₀ j (μ₁ j)) for all t : ℕ, sharpening BJKS 2004 \
-    Theorem 7.1's Ω(n / t²) bound to n * (√(1 - ε) - √ε)² / (4 * t) ≤ ecomplexity and \
+    0 ≤ ε ≤ 1 / 2. Proves Jayram's [Jayram2009] linear star-vs-diagonal squared Hellinger \
+    inequality h²(μ₀, μ₁) ≤ 4 * ∑ j, h²(μ₀, update μ₀ j (μ₁ j)) for all t : ℕ, sharpening BJKS \
+    2004 Theorem 7.1's Ω(n / t²) bound to n * (√(1 - ε) - √ε)² / (4 * t) ≤ ecomplexity and \
     n ≤ 72 * t * c at error 1 / 3."
 
 register_result "bjks-jayram-streaming-fk-lower-bound" where
@@ -90,7 +90,7 @@ register_result "bjks-jayram-streaming-fk-lower-bound" where
     verified sources; not human review."
   scope := "Non-uniform randomized p-pass (MultiPass.Randomized) and one-pass \
     (Streaming.Randomized) streaming algorithms with free public randomness approximating \
-    freqMoment k (k ≥ 3) within relative error ε < 1 / 2 and failure probability ≤ 1 / 3 on \
+    freqMoment k (k ≥ 3) within relative error 0 ≤ ε < 1 / 2 and failure probability ≤ 1 / 3 on \
     streams of length ≤ 2 * n over Fin n (n ≥ 4, p ≥ 1). Combines the BJKS 2004 Theorem 3.1 \
     t-player p-pass NIH reduction (NIH.ecomplexity_le_of_multiPass_spaceLE) with Jayram's \
     [Jayram2009] Ω(n / t) unique-disjointness bound at optimal player count \

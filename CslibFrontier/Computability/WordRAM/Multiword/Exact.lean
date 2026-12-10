@@ -53,6 +53,8 @@ little-endian operand and output digit slices contiguously from register `4` via
 
 ## Main definitions
 
+* `Cslib.WordRAM.Multiword.Exact.clearCode`, `copyCode`, `copyPadCode`: register-list zeroing,
+  disjoint equal-length copying, and zero-padded copying with no workspace writes.
 * `Cslib.WordRAM.Multiword.Exact.binFlagLeft`, `binFlagRight`, `binFlagOut`, `binFlagBit`,
   `addCode`, `subCode`, `truncSubCode`: `d`-limb addition with carry, subtraction with borrow
   (with unconditional radix-borrow identity and borrow-bit equivalence), and truncating
@@ -76,6 +78,9 @@ little-endian operand and output digit slices contiguously from register `4` via
 
 ## Main results
 
+* `isRegOnly_clearCode`, `isRegOnly_copyCode`, `isRegOnly_copyPadCode`, `exec_clearCode`,
+  `exec_copyCode`, `exec_copyPadCode`: register-only witnesses and `ExecWithin` framing and value
+  specifications for `clearCode`, `copyCode`, and `copyPadCode`.
 * `addCode_isRegOnlyCode`, `subCode_isRegOnlyCode`, `truncSubCode_isRegOnlyCode`,
   `isZeroCode_isRegOnlyCode`, `eqCode_isRegOnlyCode`, `ltCode_isRegOnlyCode`,
   `mulCode_isRegOnlyCode`, `bitwiseCode_isRegOnlyCode`, `shiftRightCode_isRegOnlyCode`,
@@ -224,42 +229,44 @@ private theorem exec_setupCode {w : ℕ} (hw : 2 ≤ w) (x : Data (r + 4)) :
   wram_simp
 
 /-- Zero a list of registers with no workspace writes. -/
-private def clearCode : List (Fin (r + 4)) → Code .exact (r + 4)
+def clearCode {n : ℕ} : List (Fin n) → Code .exact n
   | [] => .skip
   | d :: ds => .seq (.op (.const d 0)) (clearCode ds)
 
-private theorem isRegOnly_clearCode (ds : List (Fin (r + 4))) : IsRegOnlyCode (clearCode ds) := by
+/-- `clearCode` uses only register instructions. -/
+theorem isRegOnly_clearCode {n : ℕ} (ds : List (Fin n)) : IsRegOnlyCode (clearCode ds) := by
   induction ds with
   | nil => trivial
   | cons _ _ ih => exact ⟨trivial, ih⟩
 
-private theorem exec_clearCode {w : ℕ} (ds : List (Fin (r + 4))) (hnd : ds.Nodup)
-    (x : Data (r + 4)) :
+/-- Executing `clearCode ds` zeroes every register in `ds` within `ds.length` steps while
+preserving memory and all other registers. -/
+theorem exec_clearCode {n w : ℕ} (ds : List (Fin n)) (x : Data n) :
     ∃ y, ExecWithin w (clearCode ds) x y ds.length ∧
       (∀ d ∈ ds, y.regs d = 0) ∧ y.mem = x.mem ∧ ∀ i ∉ ds, y.regs i = x.regs i := by
   induction ds generalizing x with
   | nil => exact ⟨x, Cslib.Program.ExecWithin.skip, by simp, rfl, fun _ _ => rfl⟩
   | cons d ds ih =>
-    obtain ⟨hdnot, hnd'⟩ := List.nodup_cons.mp hnd
-    obtain ⟨y, hy, hy0, hym, hyf⟩ := ih hnd' (x.set d 0)
+    obtain ⟨y, hy, hy0, hym, hyf⟩ := ih (x.set d 0)
     refine ⟨y, ?_, fun i hi => ?_, hym, fun i hi => ?_⟩
     · simpa [clearCode, Nat.add_comm] using
         (ExecWithin.const (B := .exact) (fits_zero w)).seq hy
     · rcases List.mem_cons.mp hi with rfl | hi
-      · rw [hyf i hdnot]
-        simp
+      · by_cases hd : i ∈ ds
+        · exact hy0 i hd
+        · rw [hyf i hd]
+          simp
       · exact hy0 i hi
     · rw [hyf i (List.not_mem_of_not_mem_cons hi)]
       simp [List.ne_of_not_mem_cons hi]
 
 /-- Copy equal-length disjoint register lists with no workspace writes. -/
-private def copyCode :
-    List (Fin (r + 4)) → List (Fin (r + 4)) → Code .exact (r + 4)
+def copyCode {n : ℕ} : List (Fin n) → List (Fin n) → Code .exact n
   | a :: as, d :: ds => .seq (.op (.copy d a)) (copyCode as ds)
   | _, _ => .skip
 
-private theorem isRegOnly_copyCode (as ds : List (Fin (r + 4))) :
-    IsRegOnlyCode (copyCode as ds) := by
+/-- `copyCode` uses only register instructions. -/
+theorem isRegOnly_copyCode {n : ℕ} (as ds : List (Fin n)) : IsRegOnlyCode (copyCode as ds) := by
   induction as generalizing ds with
   | nil => trivial
   | cons _ _ ih =>
@@ -267,9 +274,11 @@ private theorem isRegOnly_copyCode (as ds : List (Fin (r + 4))) :
     | nil => trivial
     | cons _ ds => exact ⟨trivial, ih ds⟩
 
-private theorem exec_copyCode {w : ℕ} (as ds : List (Fin (r + 4)))
-    (hlen : as.length = ds.length) (hnd : ds.Nodup) (hdis : List.Disjoint ds as)
-    (x : Data (r + 4)) :
+/-- Executing `copyCode as ds` on equal-length lists with `ds` duplicate-free and disjoint from `as`
+copies the register values of `as` into `ds` within `ds.length` steps while preserving memory and
+all registers outside `ds`. -/
+theorem exec_copyCode {n w : ℕ} (as ds : List (Fin n))
+    (hlen : as.length = ds.length) (hnd : ds.Nodup) (hdis : List.Disjoint ds as) (x : Data n) :
     ∃ y, ExecWithin w (copyCode as ds) x y ds.length ∧
       ds.map y.regs = as.map x.regs ∧ y.mem = x.mem ∧ ∀ i ∉ ds, y.regs i = x.regs i := by
   induction as generalizing ds x with
@@ -292,16 +301,20 @@ private theorem exec_copyCode {w : ℕ} (as ds : List (Fin (r + 4)))
       simp [List.ne_of_not_mem_cons hi]
 
 /-- Copy `src` into `dst.take src.length` and zero `dst.drop src.length`. -/
-private def copyPadCode (src dst : List (Fin (r + 4))) : Code .exact (r + 4) :=
+def copyPadCode {n : ℕ} (src dst : List (Fin n)) : Code .exact n :=
   .seq (copyCode src (dst.take src.length)) (clearCode (dst.drop src.length))
 
-private theorem isRegOnly_copyPadCode (src dst : List (Fin (r + 4))) :
+/-- `copyPadCode` uses only register instructions. -/
+theorem isRegOnly_copyPadCode {n : ℕ} (src dst : List (Fin n)) :
     IsRegOnlyCode (copyPadCode src dst) :=
   ⟨isRegOnly_copyCode _ _, isRegOnly_clearCode _⟩
 
-private theorem exec_copyPadCode {w : ℕ} (src dst : List (Fin (r + 4)))
+/-- Executing `copyPadCode src dst` with `src.length ≤ dst.length` and `dst` duplicate-free and
+disjoint from `src` copies radix-bounded `src` into `dst` zero-padded within `dst.length` steps,
+preserving memory and all registers outside `dst`. -/
+theorem exec_copyPadCode {n w : ℕ} (src dst : List (Fin n))
     (hlen : src.length ≤ dst.length) (hnd : dst.Nodup) (hdis : List.Disjoint dst src)
-    (x : Data (r + 4)) (hsrc : Bounded (radix w) x src) :
+    (x : Data n) (hsrc : Bounded (radix w) x src) :
     ∃ y, ExecWithin w (copyPadCode src dst) x y dst.length ∧
       Bounded (radix w) y dst ∧ value (radix w) y dst = value (radix w) x src ∧
       y.mem = x.mem ∧ ∀ i ∉ dst, y.regs i = x.regs i := by
@@ -310,7 +323,7 @@ private theorem exec_copyPadCode {w : ℕ} (src dst : List (Fin (r + 4)))
   have hlt : (dst.take src.length).length = src.length := List.length_take_of_le hlen
   obtain ⟨z, hz, hzmap, hzm, hzf⟩ := exec_copyCode (w := w) src (dst.take src.length) hlt.symm
     hnd'.1 (fun i hi hj => hdis (List.mem_of_mem_take hi) hj) x
-  obtain ⟨y, hy, hy0, hym, hyf⟩ := exec_clearCode (w := w) (dst.drop src.length) hnd'.2.1 z
+  obtain ⟨y, hy, hy0, hym, hyf⟩ := exec_clearCode (w := w) (dst.drop src.length) z
   have hlo : (dst.take src.length).map y.regs = src.map x.regs := by
     rw [← hzmap]
     exact List.map_congr_left fun i hi => hyf i fun hd => hnd'.2.2 i hi i hd rfl
@@ -818,7 +831,7 @@ private theorem exec_mulScalarCode {w : ℕ} (s : Fin (r + 4)) (src dstLo : List
   have hnd' := List.nodup_append.mp hnd
   have hlo_d : ∀ i ∈ dstLo, IsDigit i := fun i hi => hdst_d i (List.mem_append_left _ hi)
   have hhi_not : dstHi ∉ dstLo := fun hi => hnd'.2.2 dstHi hi dstHi List.mem_cons_self rfl
-  obtain ⟨u, hu, hu0, hum, huf⟩ := exec_clearCode (w := w) dstLo hnd'.1 x
+  obtain ⟨u, hu, hu0, hum, huf⟩ := exec_clearCode (w := w) dstLo x
   have hfu : Frame x u dstLo := ⟨hum, fun i hi _ _ => huf i hi⟩
   have huc : Frame u (u.set carry 0) [] := frame_set_carry u 0 []
   have hs_lo : s ∉ dstLo := fun h => hs_not (List.mem_append_left _ h)
@@ -1136,7 +1149,7 @@ private theorem exec_shrDispatch {w : ℕ} (as ds : List (Fin (r + 4)))
       y.mem = x.mem ∧ ∀ i, IsDigit i → i ∉ ds → y.regs i = x.regs i := by
   induction as generalizing x with
   | nil =>
-    obtain ⟨y, hy, hy0, hym, hyf⟩ := exec_clearCode (w := w) ds hnd x
+    obtain ⟨y, hy, hy0, hym, hyf⟩ := exec_clearCode (w := w) ds x
     refine ⟨y, hy.mono (by omega), bounded_zero_of_forall (β := radix w) (Nat.two_pow_pos _) hy0,
       by rw [value_eq_zero_of_forall hy0]; simp [value], hym, fun i _ hni => hyf i hni⟩
   | cons a as ih =>
@@ -1322,7 +1335,7 @@ private theorem exec_shlFinish {w : ℕ} (inLo zeros outHi : List (Fin (r + 4)))
   have h1 : Fits w 1 := fits_one (by omega)
   refine WP.exists_execWithin ?_
   dsimp only [shlFinish]
-  wram_call (exec_clearCode (w := w) zeros hnd'.1 x) with u ⟨hu0, hum, huf⟩
+  wram_call (exec_clearCode (w := w) zeros x) with u ⟨hu0, hum, huf⟩
   have hfu : Frame x u zeros := ⟨hum, fun i hi _ _ => huf i hi⟩
   have hut : u.regs total = x.regs total := huf total fun hm => (digit_ne (hz_d total hm)).1 rfl
   have hu_in : ∀ i ∈ inLo, u.regs i = x.regs i := fun i hi =>
@@ -1431,7 +1444,7 @@ private theorem exec_shlDispatch {w : ℕ} (hw : 2 ≤ w) (ov : Fin (r + 4))
   induction inLoRev generalizing zeros outHi x with
   | nil =>
     obtain rfl := List.eq_nil_of_length_eq_zero hlen.symm
-    obtain ⟨y, hy, hy0, hym, hyf⟩ := exec_clearCode (w := w) zeros.reverse (by simpa using hnd) x
+    obtain ⟨y, hy, hy0, hym, hyf⟩ := exec_clearCode (w := w) zeros.reverse x
     refine ⟨y, hy.mono (by simp only [List.length_reverse, List.length_nil]; omega),
       by simpa using bounded_zero_of_forall (β := radix w) (Nat.two_pow_pos _) hy0,
       (hyf ov (by simpa using hov_not)).symm ▸ hov,
@@ -2567,7 +2580,7 @@ private theorem exec_divNormScaleV {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
     have := Schoolbook.registers_bounds (List.mem_of_mem_take hm)
     dsimp [dmS] at this
     omega
-  obtain ⟨s₂, hs₂, hs₂0, hm₂, hf₂r⟩ := exec_clearCode (w := w) v' hv'_nd s₁
+  obtain ⟨s₂, hs₂, hs₂0, hm₂, hf₂r⟩ := exec_clearCode (w := w) v' s₁
   have hf₁₂ : Frame x s₂ (dmS m n :: v') :=
     frame_trans (frame_mono hf₁ (by simp))
       (frame_mono ⟨hm₂, fun i hi _ _ => hf₂r i hi⟩ (by simp))
@@ -2668,8 +2681,7 @@ private theorem exec_divNormScaleU {w m n k : ℕ} (hk : 1 ≤ k)
     s₃ hbase (hs ▸ hs_lt) hu
   rw [hubuf_split] at hs₄u hs₄u_val hf₄
   rw [hs] at hs₄u_val
-  obtain ⟨s₅, hs₅, hs₅q0, hm₅, hf₅r⟩ := exec_clearCode (w := w) (q.drop count)
-    ((Schoolbook.nodup_registers _ _ _).sublist (List.drop_sublist _ _)) s₄
+  obtain ⟨s₅, hs₅, hs₅q0, hm₅, hf₅r⟩ := exec_clearCode (w := w) (q.drop count) s₄
   have hf₄₅ : Frame s₃ s₅ (uBuf ++ q.drop count) :=
     frame_trans (frame_mono hf₄ (by simp))
       (frame_mono ⟨hm₅, fun i hi _ _ => hf₅r i hi⟩ (by simp))
@@ -2730,7 +2742,7 @@ private theorem exec_divNormUnnorm {w m n k : ℕ} (hkn : k ≤ n)
       (List.mem_of_mem_take hi) (List.mem_of_mem_take hj))
     sz (by rw [hsz]; wram_simp [hbase]) (hsz0 ▸ hs_pos) (hsz0 ▸ hs_lt.le)
     (fun i hi => hsz_u i hi ▸ hu i hi)) with s₇ ⟨hs₇r, hs₇c, hs₇eq, hf₇⟩
-  wram_call (exec_clearCode (w := w) (rem.drop k) hrem_nd.2.1 s₇) with y ⟨hy0, hmy, hf₈⟩
+  wram_call (exec_clearCode (w := w) (rem.drop k) s₇) with y ⟨hy0, hmy, hf₈⟩
   have hy_keep : ∀ i, IsDigit i → i ∉ rem → y.regs i = s₆.regs i := fun i hid hni => by
     rw [← hrem_split, List.mem_append, not_or] at hni
     exact (hf₈ i hni.2).trans ((hf₇.digit_regs hid hni.1).trans
@@ -2973,8 +2985,7 @@ private theorem exec_divByOne {w m n : ℕ} (h1 : 1 ≤ n) (x : Data (divModRegs
     (slice_disjoint (Or.inr (by omega))) (x.set zero (x.regs v0))
     (by rw [Data.set_regs, Function.update_of_ne base_ne_zero, hbase])
     hv0_pos hv0_lt.le (fun i hi => by rw [hxz_d (slice_isDigit _ i hi)]; exact hu i hi)
-  obtain ⟨u, hu_c, hu0, hmu, huf⟩ := exec_clearCode (w := w) (divModRem m n)
-    (Schoolbook.nodup_registers _ _ _) z
+  obtain ⟨u, hu_c, hu0, hmu, huf⟩ := exec_clearCode (w := w) (divModRem m n) z
   let y := u.set r0 (u.regs carry)
   have huc : u.regs carry = z.regs carry :=
     huf carry fun h => (digit_ne (slice_isDigit _ carry h)).2.1 rfl
@@ -3040,8 +3051,7 @@ private theorem exec_divSmall {w m n k : ℕ} (hk : k + 2 ≤ n) (hkm : ¬ k + 2
       value (radix w) y (divModRem m n) =
         value (radix w) x₀ (divModDividend m n) % value (radix w) x₀ (divModDivisor m n) ∧
       y.mem = x₀.mem ∧ ∀ i ∈ divModDividend m n ++ divModDivisor m n, y.regs i = x₀.regs i := by
-  obtain ⟨z, hz, hz0, hmz, hzf⟩ := exec_clearCode (w := w) (divModQuot m n)
-    (Schoolbook.nodup_registers _ _ _) x₀
+  obtain ⟨z, hz, hz0, hmz, hzf⟩ := exec_clearCode (w := w) (divModQuot m n) x₀
   have hzu : ∀ i ∈ divModDividend m n, z.regs i = x₀.regs i := fun i hi =>
     hzf i fun h => slice_disjoint (Or.inr (by omega)) h hi
   obtain ⟨y, hy, hyr, hyrv, hmy, hyf⟩ := exec_copyPadCode (w := w) (divModDividend m n)
@@ -3357,8 +3367,7 @@ theorem truncSubCode_exec {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (3 * d + 
         (Cslib.Program.ExecWithin.skip (T := 0)))).mono (by omega),
       hzb, hzc, hiff, by rw [hb0, zero_mul, add_zero] at hval; omega, hzm, hzf⟩
   · have hb1 : z.regs (binFlagBit d) = 1 := by omega
-    obtain ⟨y, hy, hy0, hym, hyf⟩ := exec_clearCode (w := w) (binFlagOut d)
-      (Schoolbook.nodup_registers _ _ _) z
+    obtain ⟨y, hy, hy0, hym, hyf⟩ := exec_clearCode (w := w) (binFlagOut d) z
     have hbit : y.regs (binFlagBit d) = 1 :=
       (hyf _ (slice_not_mem_slot (r := 3 * d + 1) (s := 2 * d) (l := d) (p := 3 * d)
         (Or.inr (by omega)))).trans hb1
@@ -3537,7 +3546,7 @@ theorem mulCode_exec {w : ℕ} (hw : 2 ≤ w) (m n : ℕ) (x : Data (2 * (m + n)
   split_ifs with hn0
   · subst hn0
     obtain ⟨y, hy, hy0, hym, hyf⟩ :=
-      exec_clearCode (w := w) (Schoolbook.outputRegs m 0) (Schoolbook.nodup_registers _ _ _) x
+      exec_clearCode (w := w) (Schoolbook.outputRegs m 0) x
     exact ⟨y, hy.mono (by simp [Schoolbook.outputRegs, Schoolbook.registers]; omega),
       bounded_zero_of_forall (Nat.two_pow_pos _) hy0,
       by rw [value_eq_zero_of_forall hy0]; simp [Schoolbook.rightRegs, Schoolbook.registers, value],
@@ -3548,7 +3557,7 @@ theorem mulCode_exec {w : ℕ} (hw : 2 ≤ w) (m n : ℕ) (x : Data (2 * (m + n)
     hsplit ▸ Schoolbook.nodup_registers _ _ _
   refine WP.exists_execWithin ?_
   wram_call (exec_setupCode hw x) with u ⟨hub, _, _, hum, huf⟩
-  wram_call (exec_clearCode (w := w) (Schoolbook.lowRegs m n) (List.nodup_append.mp hnd).1 u) with
+  wram_call (exec_clearCode (w := w) (Schoolbook.lowRegs m n) u) with
     z ⟨hz0, hzm, hzf⟩
   have hzin : ∀ i ∈ Schoolbook.leftRegs m n ++ Schoolbook.rightRegs m n, z.regs i = x.regs i :=
     fun i hi => (hzf i fun hm => hdis (hsplit ▸ List.mem_append_left _ hm) hi).trans

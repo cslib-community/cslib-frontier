@@ -85,13 +85,7 @@ bound its spectral norm. A restriction is written `fun x => f (J.piecewise x z)`
 in `J` stay free and the others are fixed to `z`. Small-bias distributions fool functions of small
 spectral norm and their squares (`Cslib.BitString.IsSmallBias.fools`,
 `Cslib.BitString.IsSmallBias.fools_sq` in `CslibFrontier.Probability.Fooling`), which is how the
-derandomized BLR test and the deterministic Fourier estimates use these bounds. The checked
-clients in
-[CslibFrontierTests/BooleanAnalysisSpectralNorm.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisSpectralNorm.lean)
-show that a character has spectral norm `1` and that `‖(χ_S²)^‖₁ ≤ ‖χ̂_S‖₁²` is attained. For
-`χ_{0} + χ_{1}` on two bits, of spectral norm `2`, they bound by `2` the spectral norms of its
-product with `χ_{0}`, of its restrictions and of the coefficient of a restriction as a function of
-the fixed bits.
+derandomized BLR test and the deterministic Fourier estimates use these bounds.
 
 ## References
 
