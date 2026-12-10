@@ -26,6 +26,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.NumberTheory.Padics.PadicVal.Basic
 public import Mathlib.Order.Interval.Finset.Nat
 
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Group.Submonoid.Membership
 import Mathlib.Algebra.Polynomial.Basic
@@ -548,15 +549,11 @@ private theorem phiNum_gt_maxPrimeFac_mul_phiDen {a b n : ℕ} (hb : 1 ≤ b) (h
         rw [hP2, hr_eq, pow_one, mul_one] at hm_eq'
         omega
       have hA4 : 4 ≤ A := by
-        have h2a : 2 ≤ a := by omega
-        have hexp : 2 ≤ 2 ^ (r - 1) := by
-          calc 2 = 2 ^ 1 := by norm_num
-            _ ≤ 2 ^ (r - 1) := Nat.pow_le_pow_right (by decide) (by omega)
+        have h2a : 2 ^ 1 ≤ a := by omega
+        have hexp : 2 ≤ 2 ^ (r - 1) := by nat_log
         dsimp only [A]
         rw [hP2]
-        calc 4 = 2 ^ 2 := by norm_num
-          _ ≤ 2 ^ (2 ^ (r - 1)) := Nat.pow_le_pow_right (by decide) hexp
-          _ ≤ a ^ (2 ^ (r - 1)) := Nat.pow_le_pow_left h2a _
+        nat_log
       rw [Finset.sum_range_succ, Finset.sum_range_one]
       simp only [pow_zero, pow_one, one_mul, mul_one, Nat.reduceSub, Nat.sub_self]
       omega
@@ -845,14 +842,11 @@ private theorem phiNum_gt_maxPrimeFac_mul_phiDen {a b n : ℕ} (hb : 1 ≤ b) (h
         by_cases hs2 : 2 ≤ s
         · have hE3 : 3 ≤ E := by
             dsimp only [E]; rw [hP_eq3, htot_m, hw_eq]
-            have : 2 ≤ 2 ^ (s - 1) := by
-              calc 2 = 2 ^ 1 := by norm_num
-                _ ≤ 2 ^ (s - 1) := Nat.pow_le_pow_right (by decide) (by omega)
+            have : 2 ≤ 2 ^ (s - 1) := by nat_log
             omega
           rw [hP_eq3]
-          calc 3 ≤ 2 ^ 3 := by decide
-            _ ≤ 2 ^ E := Nat.pow_le_pow_right (by decide) hE3
-            _ ≤ A ^ E := Nat.pow_le_pow_left hA2 E
+          have : 2 ^ 1 ≤ A := hA2
+          nat_log
         · have hs_eq1 : s = 1 := by omega
           have hm_eq2 : m = 2 := by rw [hm_two_pow, hs_eq1, pow_one]
           have hE1 : E = 1 := by
@@ -865,8 +859,7 @@ private theorem phiNum_gt_maxPrimeFac_mul_phiDen {a b n : ℕ} (hb : 1 ≤ b) (h
             have hr2 : 2 ≤ r := by omega
             have h3le : 3 ≤ P ^ (r - 1) := by
               rw [hP_eq3]
-              calc 3 = 3 ^ 1 := by norm_num
-                _ ≤ 3 ^ (r - 1) := Nat.pow_le_pow_right (by decide) (by omega)
+              nat_log
             have h8 : 8 ≤ A := by
               calc 8 = 2 ^ 3 := by norm_num
                 _ ≤ 2 ^ (P ^ (r - 1)) := Nat.pow_le_pow_right (by decide) h3le
@@ -2515,9 +2508,7 @@ theorem proth_primality {k m : ℕ} (hm : 1 ≤ m) (hk1 : 1 ≤ k) (hk2 : k < 2 
     (hwit : ∃ a : ZMod (k * 2 ^ m + 1), a ^ (k * 2 ^ (m - 1)) = -1) :
     (k * 2 ^ m + 1).Prime := by
   let n := k * 2 ^ m + 1
-  have h2m_ge2 : 2 ≤ 2 ^ m := by
-    calc 2 = 2 ^ 1 := by norm_num
-      _ ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) hm
+  have h2m_ge2 : 2 ≤ 2 ^ m := by nat_log
   have hn3 : 3 ≤ n := by dsimp only [n]; nlinarith
   have h2m_dvd : 2 ^ m ∣ n - 1 := ⟨k, by dsimp only [n]; rw [Nat.add_sub_cancel]; ring⟩
   have hlt : n < (2 ^ m) ^ 2 := by
@@ -2702,9 +2693,7 @@ theorem pepin_fermat_prime_iff {m : ℕ} (hm : 1 ≤ m) :
     let p := fermatNum m
     have : Fact p.Prime := ⟨hp⟩
     have : CharP (Eis p) p := charP_eis p
-    have h2m_ge2 : 2 ≤ 2 ^ m := by
-      calc 2 = 2 ^ 1 := by norm_num
-        _ ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) hm
+    have h2m_ge2 : 2 ≤ 2 ^ m := by nat_log
     have hmod3_all : ∀ k, 1 ≤ k → 2 ^ (2 ^ k) % 3 = 1 := by
       intro k hk
       induction k with
@@ -2772,12 +2761,8 @@ theorem pepin_fermat_prime_iff {m : ℕ} (hm : 1 ≤ m) :
       rw [this, hev.neg_pow]
     rwa [hneg_eq] at hneg3
   · intro h3
-    have h2m_ge2 : 2 ≤ 2 ^ m := by
-      calc 2 = 2 ^ 1 := by norm_num
-        _ ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) hm
-    have h1lt : 1 < 2 ^ (2 ^ m) := by
-      calc 1 < 2 ^ 1 := by norm_num
-        _ ≤ 2 ^ (2 ^ m) := Nat.pow_le_pow_right (by decide) (by omega)
+    have h2m_ge2 : 2 ≤ 2 ^ m := by nat_log
+    have h1lt : 1 < 2 ^ (2 ^ m) := by nat_log
     have h1eq : 1 * 2 ^ (2 ^ m) + 1 = fermatNum m := by simp [fermatNum]
     have hproth := proth_primality (k := 1) (m := 2 ^ m) (by omega) le_rfl h1lt
       ⟨(3 : ZMod (1 * 2 ^ (2 ^ m) + 1)), by rw [h1eq, one_mul]; exact h3⟩

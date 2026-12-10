@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.SSP.Hybrid
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
@@ -719,9 +720,7 @@ private theorem runFrom_routeCorrupt_liftNet_liftPkgMultiSubNet {m n : ℕ}
         ProbOracleComp.query (spec := hetSessionSpec n SubIn SubOut
           (fun i => RoutedNetQ n (SubIn i) (NQ i))
           (fun i => RoutedNetR (SubOut i) (NR i))) ⟨j, Sum.inr q⟩)).run s) = _
-    rw [StateT.run_map, StateT.run_lift, bind_pure_comp, Functor.map_map, Functor.map_map,
-      Functor.map_map]
-    simp only [Prod.map_apply, id_eq, pkgSubReply, P.proj_inj]
+    uc_norm [bind_pure_comp, pkgSubReply, P.proj_inj]
 
 private theorem parLiftHetAdversary_handle_inr {m n : ℕ}
     {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
@@ -761,30 +760,29 @@ private theorem het_handle_swap {m n : ℕ} {In Out NetQ NetR : Type}
     · rfl
     · erw [pkgMultiHybridWrap_handle_inl, pkgMultiHybridWrap_handle_inl,
         runFrom_parLiftHetAdversary_liftHetMultiParty]
-      (repeat erw [Functor.map_map]); rfl
+      uc_norm
   · erw [liftAdversary_handle_inr, pkgMultiHybridSimMachine_handle_inl,
       Machine.liftRightProgram_map, Machine.liftRightProgram_query, Machine.runFrom_map,
       Machine.runFrom_query, routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
     · erw [pkgMultiHybridWrap_handle_inl, pkgMultiHybridWrap_handle_inl, Machine.runFrom_map,
         runFrom_parLiftHetAdversary_liftHetMultiParty]
-      (repeat erw [Functor.map_map]); rfl
+      uc_norm
     · rfl
   · erw [liftAdversary_handle_inr, pkgMultiHybridSimMachine_handle_inr_outer,
       Machine.liftRightProgram_map, Machine.liftRightProgram_query, Machine.runFrom_map,
       Machine.runFrom_query, routeCorrupt_handle_inr_inr, routeCorrupt_handle_inr_inr,
       pkgMultiHybridWrap_handle_inr_outer, pkgMultiHybridWrap_handle_inr_outer]
-    repeat erw [Functor.map_map]
-    erw [Machine.runFrom_map, runFrom_parLiftHetAdversary_liftHetMultiParty]
-    (repeat erw [Functor.map_map]); rfl
+    uc_norm
+    erw [runFrom_parLiftHetAdversary_liftHetMultiParty]
+    uc_norm
   · erw [liftAdversary_handle_inr, pkgMultiHybridSimMachine_handle_inr_sub,
       Machine.liftRightProgram_map, Machine.runFrom_map,
       runFrom_routeCorrupt_liftNet_liftPkgMultiSubNet, routeCorrupt_handle_inr_inr,
       pkgMultiHybridWrap_handle_inr_sub]
-    repeat erw [Functor.map_map]
-    erw [Machine.runFrom_map, Machine.runFrom_query, parLiftHetAdversary_handle_inr,
-      liftHetSessionNet_map]
-    (repeat erw [Functor.map_map]); rfl
+    uc_norm
+    erw [parLiftHetAdversary_handle_inr, liftHetSessionNet_map]
+    uc_norm
 
 private theorem runFrom_hetSessionRouter_liftHetSessionNet {m n : ℕ}
     {SubIn SubOut NQ NR : Fin m → Type} {α : Type}
@@ -835,8 +833,7 @@ private theorem eval_run_parLiftHetAdversary_comp_hetSessionRouter {m n : ℕ}
       (ProbComp.eval_pi_pair (fun j => (φ j).init) (fun j => (S j).init))
     rw [← ProbComp.eval_pi_map] at hpair
     simp only [map_bind, map_pure, Prod.swap_prod_mk, PMF.map_bind, PMF.map_comp] at hpair
-    dsimp only [Machine.comp, parLiftHetAdversary, hetSessionRouter, SSP.parFinDep]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+    uc_norm [Machine.comp, parLiftHetAdversary, hetSessionRouter, SSP.parFinDep]
     exact hpair.symm
   · rintro ⟨j, q⟩ ⟨sS, sφ⟩
     conv_lhs =>
@@ -855,9 +852,7 @@ private theorem eval_run_parLiftHetAdversary_comp_hetSessionRouter {m n : ℕ}
         runFrom_hetSessionRouter_liftHetSessionNet, SSP.parFinDep_handle]
       simp only [Machine.comp, liftAdversary, Machine.liftRight, StateT.run]
     all_goals
-      repeat erw [Machine.closeProgram_map]
-      repeat erw [ProbComp.eval_map]
-      repeat erw [PMF.map_comp]
+      uc_norm
       refine congrArg (PMF.map · _) (funext fun ⟨r, sφ'⟩ => ?_)
       dsimp only [hetSessionRouter, parLiftHetAdversary, SSP.parFinDep, Function.comp_apply,
         Prod.map_apply, id_eq] at r sφ' sS sφ ⊢

@@ -12,6 +12,7 @@ public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Positivity
@@ -58,7 +59,7 @@ The bound `m ≥ 2` is needed: at `m = 1`, an error of `1 / 2` carries no inform
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.5.2][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -76,10 +77,6 @@ have some `g : G` with `g + u i ∈ S` for every `i`. -/]
 theorem card_filter_exists_forall_mul_mem_le [DecidableEq G] (S : Finset G) (k : ℕ) :
     #{u : Fin k → G | ∃ g : G, ∀ i, g * u i ∈ S} ≤ Fintype.card G * #S ^ k := by
   let bad (g : G) : Finset (Fin k → G) := univ.filter fun u => ∀ i, g * u i ∈ S
-  have hsub : (univ.filter fun u : Fin k → G => ∃ g : G, ∀ i, g * u i ∈ S) ⊆
-      univ.biUnion bad := fun u hu => by
-    obtain ⟨g, hg⟩ := (mem_filter.1 hu).2
-    exact mem_biUnion.2 ⟨g, mem_univ _, mem_filter.2 ⟨mem_univ _, hg⟩⟩
   have hbad (g : G) : #(bad g) = #S ^ k := by
     have hg : Fintype.card {x : G // g * x ∈ S} = #S := by
       rw [Fintype.card_subtype]
@@ -90,8 +87,9 @@ theorem card_filter_exists_forall_mul_mem_le [DecidableEq G] (S : Finset G) (k :
       _ = Fintype.card (Fin k → {x : G // g * x ∈ S}) :=
           Fintype.card_congr (Equiv.subtypePiEquivPi (p := fun (_ : Fin k) (x : G) => g * x ∈ S))
       _ = #S ^ k := by simp [hg]
-  refine (card_le_card hsub).trans (card_biUnion_le.trans ?_)
-  rw [sum_const_nat fun g _ => hbad g, card_univ]
+  exact (card_le_card_mul_of_forall_exists (t := (univ : Finset G)) bad
+    (fun _ hu => (mem_filter.1 hu).2.imp fun _ hg => ⟨mem_univ _, mem_filter.2 ⟨mem_univ _, hg⟩⟩)
+    fun g _ => (hbad g).le).trans_eq (by rw [card_univ])
 
 /-- **Lautemann's covering lemma**, union-bound form: if `S` is a subset of a finite group `G`
 with `|G| |G \ S| ^ k < |G| ^ k`, then some `k` shifts `u i` carry every `g : G` into `S` by right
@@ -131,15 +129,12 @@ satisfy `g * u i ∈ S` for some `i`. -/
 /-- For any `k` shifts `u i` of a subset `S` of a finite additive group `G`, at most `k |S|`
 elements `g : G` satisfy `g + u i ∈ S` for some `i`. -/]
 theorem card_filter_exists_mul_mem_le [DecidableEq G] (S : Finset G) {k : ℕ} (u : Fin k → G) :
-    #{g : G | ∃ i, g * u i ∈ S} ≤ k * #S := by
-  have hsub : (univ.filter fun g : G => ∃ i, g * u i ∈ S) ⊆
-      univ.biUnion fun i => {g | g * u i ∈ S} := fun _ hg =>
-    let ⟨i, hi⟩ := (mem_filter.1 hg).2
-    mem_biUnion.2 ⟨i, mem_univ _, mem_filter.2 ⟨mem_univ _, hi⟩⟩
-  have hcard (i : Fin k) : #{g | g * u i ∈ S} = #S :=
-    card_nbij' (· * u i) (· * (u i)⁻¹) (fun _ => by simp) (fun _ => by simp)
-      (fun _ _ => by simp) (fun _ _ => by simp)
-  simpa [sum_const_nat fun i _ => hcard i] using (card_le_card hsub).trans card_biUnion_le
+    #{g : G | ∃ i, g * u i ∈ S} ≤ k * #S :=
+  (card_le_card_mul_of_forall_exists (t := (univ : Finset (Fin k))) (n := #S)
+    (fun i => {g | g * u i ∈ S})
+    (fun _ hg => (mem_filter.1 hg).2.imp fun _ hi => ⟨mem_univ _, mem_filter.2 ⟨mem_univ _, hi⟩⟩)
+    fun i _ => (card_nbij' (· * u i) (· * (u i)⁻¹) (fun _ => by simp) (fun _ => by simp)
+      (fun _ _ => by simp) (fun _ _ => by simp)).le).trans_eq (by simp)
 
 /-- **The converse of Lautemann's covering lemma**: if `k |S| < |G|`, then for any `k` shifts
 `u i` of the finite group `G`, some `g : G` has `g * u i ∉ S` for every `i`. -/

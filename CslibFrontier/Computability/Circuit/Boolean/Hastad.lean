@@ -13,9 +13,9 @@ public import CslibFrontier.Computability.DecisionTree.Parity
 public import CslibFrontier.Computability.DecisionTree.Restrict
 public import CslibFrontier.Computability.DecisionTree.Switching
 import CslibFrontier.Computability.Circuit.Depth
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -179,10 +179,8 @@ private theorem card_filter_not_shallow_le_of_ne_not {op : Op} (hop : op ≠ .no
     #{ρ' ∈ ρ.extensions ℓ | ¬ Shallow s ρ' fun x => interpretation op fun j => args j x} ≤
       #(ρ.extensions (ℓ - s)) * (4 * k) ^ s := by
   obtain ⟨D, b, hD, heval⟩ := exists_dnf_of_shallow hop h
-  refine (card_le_card fun ρ' hρ' => ?_).trans (DNF.card_switching_le
+  refine (card_filter_le_card_filter fun ρ' hρ' hdeep => ?_).trans (DNF.card_switching_le
     (fun t ht => Nat.lt_succ_iff.1 (hD t ht).1) (fun t ht => (hD t ht).2) ρ ℓ s)
-  obtain ⟨hρ', hdeep⟩ := mem_filter.1 hρ'
-  refine mem_filter.2 ⟨hρ', ?_⟩
   have hext := (PartialAssignment.mem_extensions.1 hρ').1
   have hDNF : (fun x => DNF.eval (ρ'.fill x) D) =
       (· != b) ∘ fun x => interpretation op (fun j => args j (ρ.fill (ρ'.fill x))) :=
@@ -252,20 +250,15 @@ private theorem two_pow_mul_card_filter_extensions_le {p : Program signature n g
       #{k | p.depths k = j + 1} * #(ρ.extensions ℓ') := by
   set T : Finset (Fin g) := {k | p.depths k = j + 1}
   -- a bad extension makes a gate of depth exactly `j + 1` deep
-  have hsub : {ρ' ∈ ρ.extensions ℓ' |
-      ∃ k, p.depths k ≤ j + 1 ∧ ¬ Shallow s ρ' fun x => p.eval interpretation x k} ⊆
-      T.biUnion fun k => {ρ' ∈ ρ.extensions ℓ' |
-        ¬ Shallow s ρ' fun x => p.eval interpretation x k} := by
-    intro ρ' hρ'
-    obtain ⟨hext, k, hk, hdeep⟩ := mem_filter.1 hρ'
-    refine mem_biUnion.2 ⟨k, mem_filter.2 ⟨mem_univ k, ?_⟩, mem_filter.2 ⟨hext, hdeep⟩⟩
-    by_contra hk'
-    exact hdeep ((hgood k (by omega)).mono (PartialAssignment.mem_extensions.1 hext).1)
   calc 2 ^ s * #{ρ' ∈ ρ.extensions ℓ' |
         ∃ k, p.depths k ≤ j + 1 ∧ ¬ Shallow s ρ' fun x => p.eval interpretation x k}
       ≤ 2 ^ s * ∑ k ∈ T, #{ρ' ∈ ρ.extensions ℓ' |
           ¬ Shallow s ρ' fun x => p.eval interpretation x k} :=
-        Nat.mul_le_mul_left _ ((card_le_card hsub).trans card_biUnion_le)
+        Nat.mul_le_mul_left _ <| card_le_sum_card fun ρ' hρ' => by
+          obtain ⟨hext, k, hk, hdeep⟩ := mem_filter.1 hρ'
+          refine ⟨k, mem_filter.2 ⟨mem_univ k, ?_⟩, mem_filter.2 ⟨hext, hdeep⟩⟩
+          by_contra hk'
+          exact hdeep ((hgood k (by omega)).mono (PartialAssignment.mem_extensions.1 hext).1)
     _ = ∑ k ∈ T, 2 ^ s * #{ρ' ∈ ρ.extensions ℓ' |
           ¬ Shallow s ρ' fun x => p.eval interpretation x k} := mul_sum _ _ _
     _ ≤ ∑ _k ∈ T, #(ρ.extensions ℓ') := sum_le_sum fun k hk => by

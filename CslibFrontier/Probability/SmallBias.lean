@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Small-bias distributions and the XOR lemma
@@ -137,19 +138,12 @@ theorem bias_uniformOfFintype (S : Finset ι) :
 collision probability. -/
 theorem sum_bias_sq (X : PMF (ι → Bool)) :
     ∑ S, bias X S ^ 2 = 2 ^ Fintype.card ι * collisionProbability X := by
-  have h (S : Finset ι) : bias X S ^ 2 =
-      ∑ x, ∑ y, (X x).toReal * (X y).toReal * (chi ℝ S x * chi ℝ S y) := by
-    rw [bias, sq, sum_mul_sum]
-    exact sum_congr rfl fun x _ => sum_congr rfl fun y _ => by ring
   calc ∑ S, bias X S ^ 2
       = ∑ x, ∑ y, (X x).toReal * (X y).toReal * ∑ S, chi ℝ S x * chi ℝ S y := by
-        simp only [h, mul_sum]
-        rw [sum_comm]
-        exact sum_congr rfl fun x _ => sum_comm
+        sum_ring [bias, sq]
     _ = 2 ^ Fintype.card ι * collisionProbability X := by
-        simp only [sum_chi_mul_chi, mul_ite, mul_zero, sum_ite_eq, mem_univ, ite_true,
-          collisionProbability_eq_sum, mul_sum]
-        exact sum_congr rfl fun x _ => by ring
+        sum_ring [sum_chi_mul_chi, mul_ite, mul_zero, sum_ite_eq, mem_univ, ite_true,
+          collisionProbability_eq_sum]
 
 omit [DecidableEq ι] in
 /-- The cube on `n` coordinates has `2 ^ n - 1` nonempty sets of coordinates, the sets that carry

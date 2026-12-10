@@ -113,8 +113,7 @@ theorem LitArr.update {mem : ℕ → ℕ} {T N : ℕ} {π π' : List (Literal �
 theorem LitArr.update_ge {mem : ℕ → ℕ} {T N : ℕ} {π : List (Literal ℕ)} (h : LitArr mem T N π)
     {a : ℕ} (ha : T + 2 * N ≤ a) (v : ℕ) : LitArr (Function.update mem a v) T N π := fun l hl => by
   have := litCode_lt hl
-  update_simp
-  exact h l hl
+  update_simp using h l hl
 
 /-- **Pushing an entry** `⟨l, b⟩` on a variable of the formula not on the trail: the new memory
 sets the literal's cell to `1` and writes the entry's two words above the trail, and agrees with

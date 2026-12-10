@@ -13,6 +13,7 @@ public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.UnitaryGroup
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -153,11 +154,7 @@ theorem phaseWalshSum_eq_pow_mul_pow (c : ℂ) (z : K → Bool) :
   simp_rw [hcoord, Finset.prod_ite, Finset.prod_const]
   have htrue : (univ.filter fun i : K => z i = true).card = hammingNorm z :=
     weight_eq_hammingNorm z
-  have hsum := Finset.card_filter_add_card_filter_not (s := (univ : Finset K))
-    (p := fun i => z i = true)
-  rw [Finset.card_univ, htrue] at hsum
-  rw [htrue, show (univ.filter fun i : K => ¬z i = true).card = Fintype.card K - hammingNorm z
-    by omega, mul_comm]
+  rw [Finset.card_filter_not, Finset.card_univ, htrue, mul_comm]
 
 /-- Exact closed form of `phaseWalshSum` for the Clifford phase `c = Complex.I`:
 `∑ x, i ^ w(x) * (-1)^{z ⬝ᵥ x} = (-1) ^ w(z) * i ^ w(z) * (1 + i) ^ |K|`. -/

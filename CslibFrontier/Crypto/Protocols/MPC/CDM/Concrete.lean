@@ -363,23 +363,19 @@ theorem not_mulProtocol_reconstruct_succWithin_zeroRecomb {Resource : Type*}
     (hA : Within κ r (fun _ => pure true)) (hlt : ε κ r < 1) :
     ¬ Game.SuccWithin
         (mulReconstructErrorGame P (0 : ProductRecombination P) k₁ k₂ a b s) Within ε := by
-  have hgame : mulReconstructErrorGame P (0 : ProductRecombination P) k₁ k₂ a b s
-      (fun _ => pure true) κ = PMF.pure true := by
-    rw [mulReconstructErrorGame]
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres => ?_
-    have hout := output_mulProtocol P (0 : ProductRecombination P) _ hres
-    have hzero : (∑ i : Fin m, localProduct P (0 : ProductRecombination P) i
-        (linearShare P k₁ a i) (linearShare P k₂ b i)) = 0 :=
-      Finset.sum_eq_zero fun i _ => localProduct_eq_zero_of_eq_zero P rfl _ _
-    rw [hout, hzero]
-    have hrec : linearReconstruct P s
-        (fun i => linearShare P (∑ t, (res.fst t).coins) 0 i.val) = 0 :=
-      linearReconstruct_linearShare P _ 0 hs
-    simp [hrec, hab.symm, ProbComp.eval_pure]
-  intro hsucc
-  have hle := hsucc κ r (fun _ => pure true) hA
-  rw [Game.succProbability_eq_one_iff.mpr hgame] at hle
-  exact (hlt.trans_le hle).false
+  refine Game.SuccWithin.not_of_lt κ r (fun _ => pure true) hA (lt_of_lt_of_eq hlt ?_)
+  refine (Game.succProbability_eq_one_iff.mpr ?_).symm
+  rw [mulReconstructErrorGame]
+  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres => ?_
+  have hout := output_mulProtocol P (0 : ProductRecombination P) _ hres
+  have hzero : (∑ i : Fin m, localProduct P (0 : ProductRecombination P) i
+      (linearShare P k₁ a i) (linearShare P k₂ b i)) = 0 :=
+    Finset.sum_eq_zero fun i _ => localProduct_eq_zero_of_eq_zero P rfl _ _
+  rw [hout, hzero]
+  have hrec : linearReconstruct P s
+      (fun i => linearShare P (∑ t, (res.fst t).coins) 0 i.val) = 0 :=
+    linearReconstruct_linearShare P _ 0 hs
+  simp [hrec, hab.symm, ProbComp.eval_pure]
 
 end Attacks
 

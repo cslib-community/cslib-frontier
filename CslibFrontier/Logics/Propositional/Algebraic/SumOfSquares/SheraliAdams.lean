@@ -17,6 +17,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Pigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Data.Fintype.CardEmbedding
@@ -969,8 +970,7 @@ theorem refutableInDegree_of_not_satisfiable [IsStrictOrderedRing R] [Fintype σ
   have hid : -juntaPoly (R := R) pos neg =
       juntaPoly (R := R) pos neg * c.toIneq.toPoly +
         ∑ l ∈ c.toFinset, -(juntaPoly (R := R) pos neg * (bif l.2 then X l.1 else 1 - X l.1)) := by
-    rw [Clause.toPoly_toIneq, mul_sub, mul_sum, sum_neg_distrib, mul_one]
-    ring
+    sum_ring [Clause.toPoly_toIneq, sum_neg_distrib]
   rw [hid]
   exact decomp_add (decomp_juntaPoly_mul_clause hc hdisj hcard) (decomp_sum c.toFinset _ hl_kill)
 
@@ -1247,8 +1247,7 @@ private theorem decomp_negJunta_of_mem {φ : CNF σ} {w : ℕ} {c : Clause σ} (
   have hid_eq : -negJuntaPoly (R := R) c =
       negJuntaPoly c * c.toIneq.toPoly +
         ∑ l ∈ c.toFinset, -(negJuntaPoly c * (bif l.2 then X l.1 else 1 - X l.1)) := by
-    rw [Clause.toPoly_toIneq, mul_sub, mul_sum, sum_neg_distrib, mul_one]
-    ring
+    sum_ring [Clause.toPoly_toIneq, sum_neg_distrib]
   rw [hid_eq]
   exact SheraliAdams.decomp_add (decomp_negJunta_mul_clause hc hcw)
     (SheraliAdams.decomp_sum c.toFinset _ fun _ hl => decomp_neg_negJunta_mul_lit hcw hl)
