@@ -16,13 +16,13 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.FormulaVerifier
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Derandomization
-import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.DerandomizerSize
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Protocol
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.StructuredInstance
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import CslibFrontier.Tactic.PolyTime
 
@@ -31,9 +31,9 @@ import CslibFrontier.Tactic.PolyTime
 
 This module proves a step after the easy-witness lemma of Murray and Williams for `NQuasiP`
 ([MurrayWilliams2018], Lemma 1.3, from their Lemma 4.1), not that lemma: it has the hypothesis of
-Lemma 1.3 but leaves the exponent of the conclusion unspecified. Suppose that every language in
-`NQuasiP` has circuits of size `2 ^ (c (log₂ n + 1) ^ κ)` for some `c`. Then there is an exponent
-`K` such that every verifier `V` of a language in `NQuasiP`
+Lemma 1.3 but leaves the exponent of the conclusion unspecified (#889). Suppose that every
+language in `NQuasiP` has circuits of size `2 ^ (c (log₂ n + 1) ^ κ)` for some `c`. Then there is an
+exponent `K` such that every verifier `V` of a language in `NQuasiP`
 (`Cslib.Complexity.EasyWitness.QuasiPolyVerifier`) has easy witnesses: every `x` with a witness has
 one that is the truth table of a function with `2 ^ (c' (log₂ |x| + 1) ^ K)` gates
 (`Cslib.Complexity.EasyWitness.QuasiPoly.easyWitness_of_NQuasiP_subset_SIZE`).
@@ -108,7 +108,8 @@ constant `d`. At `s(n) = 2 ^ (log n) ^ k` this is Lemma 1.3: there is a `c ≥ 1
 * The exponent `K` is not `κ ^ 3`: it is an unspecified constant, depending on `κ` through the
   Merlin–Arthur protocol of [MurrayWilliams2018], Theorem 3.1, built here with quasi-polynomial
   proofs and coins. It does not depend on `V`; the constant `c` does, while in
-  [MurrayWilliams2018] it is universal.
+  [MurrayWilliams2018] it is universal. The exponent `κ ^ 3` and a universal `c` are left to
+  #889.
 * A verifier is a function `V` of the instance and a witness of length exactly `ℓ x`, computable
   on multi-tape machines within the time bound `T`; its language is in `NQuasiP`
   (`Cslib.Complexity.EasyWitness.QuasiPolyVerifier.language_mem_NQuasiP`).
@@ -180,63 +181,18 @@ private theorem padOk_bounds {ρ : ℕ} (hρ : 0 < ρ) {w : List Bool} (h : padO
 /-- The witnesses of the padded formulas are quasi-polynomially long. -/
 private theorem exists_padLength_le {ρ : ℕ} (hρ : 0 < ρ) :
     ∃ B, ∀ w, R.tableLen (padOk ρ) w + 1 ≤ 2 ^ (Nat.log 2 w.length + 1) ^ B := by
-  obtain ⟨D, A, hA⟩ : ∃ D A : ℕ, ∀ x : List Bool, R.tableBits x ≤ A * (x.length + 1) ^ D :=
-    ⟨1, 6 + R.slack, fun x => by rw [pow_one]; exact R.tableBits_le_mul x⟩
-  refine ⟨ρ * D + A + 2, fun w => ?_⟩
+  refine ⟨ρ + (6 + R.slack) + 2, fun w => ?_⟩
   by_cases hok : padOk ρ w = true
   · obtain ⟨hu, hx⟩ := padOk_bounds hρ hok
     have htab : QuasiPolyBound (Nat.log 2 w.length + 1) (2 ^ R.tableBits (undelimit w))
-        (ρ * D + A) := by
-      have h1 : A * ((undelimit w).length + 1) ^ D ≤ A * ((Nat.log 2 w.length + 1) ^ ρ) ^ D :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hx D)
-      have h2 : A * ((Nat.log 2 w.length + 1) ^ ρ) ^ D ≤
-          (Nat.log 2 w.length + 1) ^ (ρ * D + A) := by
-        rw [← pow_mul]
-        exact Nat.mul_pow_le_pow_of_add_le hu (by omega)
-      exact Nat.pow_le_pow_right (by norm_num) (((hA _).trans h1).trans h2)
+        (ρ + (6 + R.slack)) :=
+      Nat.pow_le_pow_right (by norm_num) ((R.tableBits_le_mul _).trans
+        ((Nat.mul_le_mul_left _ hx).trans (Nat.mul_pow_le_pow_of_add_le hu (by omega))))
     simp only [CookLevin.Quasilinear.PolySuccinctReduction.tableLen, hok, ↓reduceIte]
     exact QuasiPolyBound.mono hu (htab.add hu (QuasiPolyBound.const hu 1)) (by omega)
   · simp only [CookLevin.Quasilinear.PolySuccinctReduction.tableLen, hok, Bool.false_eq_true,
       ↓reduceIte]
     exact Nat.one_le_two_pow
-
-/-- A polynomial time bound of the verifier of the padded formulas is quasi-polynomial on
-witnesses of the right length. -/
-private theorem exists_padTime_le {ρ : ℕ} (hρ : 0 < ρ) {T : List Bool × List Bool → ℕ} {C d : ℕ}
-    (hT : ∀ a, T a ≤ C * ((encProd encBits encBits a).length + 1) ^ d) :
-    ∃ C' k, ∀ w y, y.length = R.tableLen (padOk ρ) w →
-      T (w, y) ≤ C' * 2 ^ (Nat.log 2 w.length + 1) ^ k := by
-  obtain ⟨B, hB⟩ := exists_padLength_le R hρ
-  refine ⟨C * 4 ^ d + 1, max C (max B 1 + 2 + d) + 1, fun w y hy => ?_⟩
-  have hT' := hT (w, y)
-  by_cases hu : Nat.log 2 w.length + 1 < 2
-  · have hw1 : w.length ≤ 1 := by
-      by_contra h
-      have := Nat.log_pos (b := 2) (n := w.length) (by norm_num) (by omega)
-      omega
-    have hnot : ¬ padOk ρ w = true := fun h => by
-      have := (padOk_bounds hρ h).1
-      omega
-    have hy0 : y.length = 0 := by
-      rw [hy]
-      simp only [CookLevin.Quasilinear.PolySuccinctReduction.tableLen, hnot, Bool.false_eq_true,
-        ↓reduceIte]
-    have hX : (encProd encBits encBits (w, y)).length + 1 ≤ 4 := by
-      rw [length_encWordCert]
-      omega
-    calc T (w, y) ≤ C * 4 ^ d := hT'.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hX d))
-      _ ≤ (C * 4 ^ d + 1) * 2 ^ (Nat.log 2 w.length + 1) ^ (max C (max B 1 + 2 + d) + 1) :=
-        (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)
-  · have hu2 : 2 ≤ Nat.log 2 w.length + 1 := by omega
-    have hw : w.length + 1 ≤ 2 ^ (Nat.log 2 w.length + 1) :=
-      Nat.lt_pow_succ_log_self (by norm_num) _
-    have hy' : y.length + 1 ≤ 2 ^ (Nat.log 2 w.length + 1) ^ max B 1 := by
-      rw [hy]
-      exact QuasiPolyBound.mono hu2 (hB w) (le_max_left _ _)
-    have hX := Derandomizer.quasiPolyBound_length_encWordCert hu2 (le_max_right _ _) hw hy'
-    have t1 := (QuasiPolyBound.const hu2 C).mul hu2 (hX.pow hu2 d)
-    calc T (w, y) ≤ 2 ^ (Nat.log 2 w.length + 1) ^ (max C (max B 1 + 2 + d) + 1) := hT'.trans t1
-      _ ≤ _ := Nat.le_mul_of_pos_left _ (by omega)
 
 /-- The witness circuits of the padded formulas have size `O(2 ^ |x| ^ (1 / r))`: here `n = |x|`,
 `t = ⌊n ^ (1 / ρ)⌋` with `ρ = r (K + 1)`, and the padded instance has `2 n + 1 + 2 ^ (t + 1)`
@@ -320,9 +276,10 @@ theorem subexpWitness_of_NQuasiP_subset_SIZE {κ : ℕ}
   have hok := computableInPolyTime_padOk ρ
   obtain ⟨T, S, hTp, -, hO⟩ := (R.computableInPolyTime_tableVerifier hok).exists_computableInO
   obtain ⟨CT, dT, hTle⟩ := hTp.exists_le
+  obtain ⟨B, hB⟩ := exists_padLength_le R hρ
   obtain ⟨c, hc⟩ := hK ⟨⟨R.tableLen (padOk ρ), R.tableVerifier (padOk ρ), T, S,
-    R.computableInPolyTime_tableLen hok, hO⟩, exists_padLength_le R hρ,
-    exists_padTime_le R hρ hTle⟩
+    R.computableInPolyTime_tableLen hok, hO⟩, ⟨B, hB⟩, CT * 6 ^ dT, B + 1 + dT,
+    fun _ _ => time_le_of_polyTime hB hTle⟩
   obtain ⟨c', hsize⟩ := exists_pad_size_le c K hr hρdef
   refine ⟨c', fun x hx => ?_⟩
   -- the padded instance `w = delimit x ++ false ^ (2 ^ (t + 1))`, `t = |x| ^ (1 / ρ)`

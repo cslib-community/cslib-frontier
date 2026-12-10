@@ -30,6 +30,8 @@ quasi-polynomial analogue of `Cslib.Complexity.EasyWitness.NEVerifier` [MurrayWi
 
 * `Cslib.Complexity.EasyWitness.QuasiPolyVerifier.language_mem_NQuasiP`: the language
   is in `NQuasiP`.
+* `Cslib.Complexity.EasyWitness.time_le_of_polyTime`: a polynomial time bound is quasi-polynomial
+  on witnesses of quasi-polynomial length.
 * `Cslib.Complexity.EasyWitness.mem_NQuasiP_of_polyTime`: a polynomial-time check of witnesses
   of a polynomial-time computable, quasi-polynomially bounded length defines a language in
   `NQuasiP`.
@@ -107,24 +109,16 @@ private theorem mul_pow_le_pow_add {L : ℕ} (hL : 1 ≤ L) (d m : ℕ) :
     rw [pow_add]
     nlinarith [Nat.one_le_pow m L (by omega)]
 
-/-- **Polynomial-time checks of quasi-polynomially long witnesses.** The words `x` with a witness
-of length `witnessLen x` accepted by `verify` form a language in `NQuasiP` when `witnessLen` and
-`verify` are polynomial-time and `witnessLen x < 2 ^ (log₂ |x| + 1) ^ B` for some `B`. -/
-theorem mem_NQuasiP_of_polyTime {witnessLen : List Bool → ℕ}
-    {verify : List Bool × List Bool → Bool} (hℓ : ComputableInPolyTime witnessLen encBits encNat)
-    (hv : ComputableInPolyTime verify (encProd encBits encBits) encBool) {B : ℕ}
-    (hB : ∀ x, witnessLen x + 1 ≤ 2 ^ (Nat.log 2 x.length + 1) ^ B) :
-    {x | ∃ y : List Bool, y.length = witnessLen x ∧ verify (x, y) = true} ∈ NQuasiP encBits := by
-  obtain ⟨T, S, hTp, -, hO⟩ := hv.exists_computableInO
-  obtain ⟨C, d, hT⟩ := hTp.exists_le
-  suffices htime : ∀ x y, y.length = witnessLen x →
-      T (x, y) ≤ C * 6 ^ d * 2 ^ (Nat.log 2 x.length + 1) ^ (B + 1 + d) by
-    let V : QuasiPolyVerifier :=
-      ⟨⟨witnessLen, verify, T, S, hℓ, hO⟩, ⟨B, hB⟩, C * 6 ^ d, B + 1 + d, htime⟩
-    convert V.language_mem_NQuasiP using 1
-    ext x
-    exact (V.mem_language_iff x).symm
-  intro x y hy
+/-- **A polynomial time bound is quasi-polynomial on quasi-polynomially long witnesses.** If
+`T (x, y) ≤ C (|⟨x, y⟩| + 1) ^ d` and `witnessLen x < 2 ^ (log₂ |x| + 1) ^ B`, then
+`T (x, y) ≤ C 6 ^ d 2 ^ (log₂ |x| + 1) ^ (B + 1 + d)` on the witnesses `y` of length
+`witnessLen x`. -/
+theorem time_le_of_polyTime {witnessLen : List Bool → ℕ} {B : ℕ}
+    (hB : ∀ x, witnessLen x + 1 ≤ 2 ^ (Nat.log 2 x.length + 1) ^ B)
+    {T : List Bool × List Bool → ℕ} {C d : ℕ}
+    (hT : ∀ a, T a ≤ C * ((encProd encBits encBits a).length + 1) ^ d) {x y : List Bool}
+    (hy : y.length = witnessLen x) :
+    T (x, y) ≤ C * 6 ^ d * 2 ^ (Nat.log 2 x.length + 1) ^ (B + 1 + d) := by
   set L := Nat.log 2 x.length + 1
   have hL : 1 ≤ L := Nat.le_add_left _ _
   set M := 2 ^ L ^ (B + 1)
@@ -148,5 +142,22 @@ theorem mem_NQuasiP_of_polyTime {witnessLen : List Bool → ℕ}
     _ = C * 6 ^ d * 2 ^ L ^ (B + 1 + d) := by
         rw [show (6 : ℕ) = 3 * 2 by rfl, mul_pow]
         ring
+
+/-- **Polynomial-time checks of quasi-polynomially long witnesses.** The words `x` with a witness
+of length `witnessLen x` accepted by `verify` form a language in `NQuasiP` when `witnessLen` and
+`verify` are polynomial-time and `witnessLen x < 2 ^ (log₂ |x| + 1) ^ B` for some `B`. -/
+theorem mem_NQuasiP_of_polyTime {witnessLen : List Bool → ℕ}
+    {verify : List Bool × List Bool → Bool} (hℓ : ComputableInPolyTime witnessLen encBits encNat)
+    (hv : ComputableInPolyTime verify (encProd encBits encBits) encBool) {B : ℕ}
+    (hB : ∀ x, witnessLen x + 1 ≤ 2 ^ (Nat.log 2 x.length + 1) ^ B) :
+    {x | ∃ y : List Bool, y.length = witnessLen x ∧ verify (x, y) = true} ∈ NQuasiP encBits := by
+  obtain ⟨T, S, hTp, -, hO⟩ := hv.exists_computableInO
+  obtain ⟨C, d, hT⟩ := hTp.exists_le
+  let V : QuasiPolyVerifier :=
+    ⟨⟨witnessLen, verify, T, S, hℓ, hO⟩, ⟨B, hB⟩, C * 6 ^ d, B + 1 + d,
+      fun _ _ => time_le_of_polyTime hB hT⟩
+  convert V.language_mem_NQuasiP using 1
+  ext x
+  exact (V.mem_language_iff x).symm
 
 end Cslib.Complexity.EasyWitness

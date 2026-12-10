@@ -17,8 +17,8 @@ The anchored language `Cslib.Complexity.QBFProtocol.anchoredLanguage`, the bits 
 the subformulas of the arithmetization of a quantified Boolean formula ([Shamir1992],
 [Shen1992]), is structured (`Cslib.Complexity.EasyWitness.QuasiPoly.Structured`): it has the
 properties of the language of [MurrayWilliams2018], Theorem 2.2, that their Theorem 3.1 uses, as in
-[Santhanam2009] and [TrevisanVadhan2007], in circuit form and without membership in `PSPACE`. It
-contains the empty word and is closed under prepending `true`
+[Santhanam2009] and [TrevisanVadhan2007], in circuit form and without membership in `PSPACE`
+(open under #889). It contains the empty word and is closed under prepending `true`
 (`Cslib.Complexity.QBFProtocol.nil_mem_anchoredLanguage`,
 `Cslib.Complexity.QBFProtocol.cons_true_mem_anchoredLanguage`), it is downward self-reducible from
 circuits (`Cslib.Complexity.QBFProtocol.exists_dsr_anchoredLanguage`), has a same-length checker
@@ -50,8 +50,8 @@ namespace Cslib.Complexity.EasyWitness.QuasiPoly
 theorem: the anchored language of the values of the subformulas of the arithmetization of a
 quantified Boolean formula has the properties of their language that their Theorem 3.1 uses
 (`Structured`: circuit forms of the downward self-reduction and of the checker, over De Morgan
-circuits `Cslib.Circuits.Boolean.signature`, and `PSPACE`-hardness without membership in `PSPACE`).
--/
+circuits `Cslib.Circuits.Boolean.signature`, and `PSPACE`-hardness), without membership in
+`PSPACE` (open under #889). -/
 theorem exists_structured : ∃ K : Language Bool, Structured K :=
   ⟨anchoredLanguage, nil_mem_anchoredLanguage, cons_true_mem_anchoredLanguage,
     exists_dsr_anchoredLanguage, exists_checker_anchoredLanguage, anchoredLanguage_pspaceHard⟩

@@ -40,19 +40,19 @@ public section
 
 namespace Cslib.Complexity.EasyWitness.QuasiPoly
 
-/-- **Arthur's tests are small.** For a protocol `M` there are `K₁` and `K₂` such that, for every
-instance `z` of at least two bits and every proof `π`, the Boolean function of the coins
-`r ↦ M.arthur (z, M.advice |z|, π, r)` has at most `2 ^ (K₁ (log₂ |z| + 1) ^ K₂)` gates: the
+/-- **Arthur's tests are small.** For a protocol `M` there is a `K` such that, for every instance
+`z` of at least two bits and every proof `π`, the Boolean function of the coins
+`r ↦ M.arthur (z, M.advice |z|, π, r)` has at most `2 ^ (log₂ |z| + 1) ^ K` gates: the
 circuit for Arthur on inputs of the given length has polynomial size, and fixing the instance, the
 advice and the proof as constants costs two gates. -/
 theorem exists_test_le (M : QPMA) :
-    ∃ K₁ K₂ : ℕ, ∀ (z : List Bool) (π : Fin (M.proofLen z.length) → Bool), 2 ≤ z.length →
+    ∃ K : ℕ, ∀ (z : List Bool) (π : Fin (M.proofLen z.length) → Bool), 2 ≤ z.length →
       complexity interpretation (single fun r : BitString (M.coinLen z.length) =>
         M.arthur ⟨z, M.advice z.length, List.ofFn π, List.ofFn r⟩) ≤
-        2 ^ (K₁ * (Nat.log 2 z.length + 1) ^ K₂) := by
+        2 ^ (Nat.log 2 z.length + 1) ^ K := by
   obtain ⟨L, hL, hVL⟩ := PPoly.exists_of_polyTime M.arthur_polyTime
   obtain ⟨c, hc⟩ := mem_PPoly_iff_exists_mem_SIZE.mp hL
-  refine ⟨1, 2 * c + max M.k 1 + 24, fun z π hz => ?_⟩
+  refine ⟨2 * c + max M.k 1 + 24, fun z π hz => ?_⟩
   have hu : 2 ≤ Nat.log 2 z.length + 1 := by
     have : 1 ≤ Nat.log 2 z.length := Nat.log_pos (by norm_num) hz
     omega
@@ -98,7 +98,7 @@ theorem exists_test_le (M : QPMA) :
     (by omega : _ ≤ _).trans hX
   have t := (((QuasiPolyBound.const hu c).mul hu (hX1.pow hu c)).add hu
     (QuasiPolyBound.const hu 2)).mul hu (hX2.pow hu (1 * c))
-  rw [hfun, one_mul]
+  rw [hfun]
   exact h1.trans (QuasiPolyBound.mono hu t (by omega))
 
 end Cslib.Complexity.EasyWitness.QuasiPoly

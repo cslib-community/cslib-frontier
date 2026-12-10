@@ -20,7 +20,7 @@ This module proves a step of [MurrayWilliams2018], Theorem 1.3, not the whole th
 (p. 3) says that for every `k`, `d` and `m ≥ 2` some problem in `NTIME[n^(log^e n)]` has no
 depth-`d`, size-`n^(log^k n)` `AC[m]` circuits, even with `n^(log^k n)` linear threshold gates at
 the bottom. Proved here is the lower bound against `AC[m]` circuits of that size, with one language
-for every depth and modulus. The bottom layer of threshold gates is not covered (#889).
+for every depth and modulus. The bottom layer of threshold gates is not covered (#889, #13025).
 
 As for `NEXP ⊄ ACC⁰` ([Williams2014], Theorem 1.1;
 `Cslib.Circuits.Boolean.SymAnd.not_forall_NTIME_two_pow_mem_ACC0`), the lower bound follows from an
@@ -102,7 +102,7 @@ every `κ`, some language in nondeterministic quasi-polynomial time has, for no 
 depth `d` and constant `c`, circuits of depth `d` and size `2 ^ (c (log₂ n + 1) ^ κ)` over negation,
 unbounded fan-in conjunction and disjunction, and `MOD_m` gates. Taking `κ = k + 1` excludes size
 `n ^ (log₂ n) ^ k`. The theorem of [MurrayWilliams2018] also allows linear threshold gates at the
-bottom, which is not proved here (#889). -/
+bottom, which is not proved here (#889, #13025). -/
 theorem not_forall_NQuasiP_quasiPoly_ACC0 (κ : ℕ) :
     ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NQuasiP encBits →
       ∃ m d c : ℕ, 2 ≤ m ∧ ∀ n, ∃ C : Circuit Unbounded.extSignature n 1,

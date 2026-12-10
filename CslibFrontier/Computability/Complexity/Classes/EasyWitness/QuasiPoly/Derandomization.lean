@@ -15,9 +15,12 @@ import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.DerandomizerAgree
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardTable
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ArthurTestSize
-import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Budget
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.DerandomizerSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGenerator
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -38,11 +41,11 @@ at most `2 ^ (c (log₂ |x| + 1) ^ K)` gates, then the language of `M` has circu
 
 A hard `x` of length `m` fixes `n = m + 2`. The language of the derandomizer
 `Cslib.Complexity.EasyWitness.QuasiPoly.derandomizer` agrees with the protocol at all lengths `n'`
-between `n` and `s₂ n`: Arthur's tests there have `2 ^ (K₁ (log₂ n' + 1) ^ K₂)` gates
+between `n` and `s₂ n`: Arthur's tests there have `2 ^ (log₂ n' + 1) ^ K₂` gates
 (`Cslib.Complexity.EasyWitness.QuasiPoly.exists_test_le`) and at most `2 ^ (log₂ n' + 1) ^ M.k`
 coins, with `log₂ n' + 1 ≤ (log₂ m + 2) ^ k + 1`, so the generator needs hardness
-`2 ^ ((log₂ m + 1) ^ K)` (`Cslib.Complexity.EasyWitness.QuasiPoly.exists_F_exponent`), and every
-table that the check accepts has it. The language is in `NQuasiP`, hence has circuits of that
+`2 ^ ((log₂ m + 1) ^ K)` for an exponent `K` fixed by `M` and `k`, and every table that the check
+accepts has it. The language is in `NQuasiP`, hence has circuits of that
 size, and fixing the prefix `delimit x ++ delimit (M.advice n')` gives circuits for the
 protocol.
 
@@ -65,89 +68,69 @@ public section
 
 namespace Cslib.Complexity.EasyWitness.QuasiPoly
 
-/-- **Agreement on a hard instance.** Let a word `w` carry an instance `x` of `V` that has an
-accepted witness, but none that is the truth table of a function hard enough for the generator,
-together with the advice of `M`, and let the seed bits suffice for tests of `2 ^ g |z|` gates. Then
-the derandomizing language contains `w` exactly when its instance `z` is in the language of `M`. -/
-private theorem mem_language_iff_of_hard {cG : ℕ} (hfool : TableGeneratorFools cG)
-    (M : QPMA) (V : QuasiPolyVerifier) {g Λ : ℕ → ℕ} {w : List Bool}
-    (hok : (undelimit w).length + 2 ≤ (Derandomizer.instOf w).length)
-    (hadv : Derandomizer.adviceOf w = M.advice (Derandomizer.instOf w).length)
-    (hseed : tableSeedLength (Nat.clog 2 (V.witnessLen (undelimit w)))
-      (2 ^ g (Derandomizer.instOf w).length) (M.coinLen (Derandomizer.instOf w).length) ≤
-      Λ (Derandomizer.instOf w).length)
-    (hS : ∀ π : BitString (M.proofLen (Derandomizer.instOf w).length),
-      complexity interpretation
-        (single fun r : BitString (M.coinLen (Derandomizer.instOf w).length) =>
-          M.arthur ⟨Derandomizer.instOf w, M.advice (Derandomizer.instOf w).length,
-            List.ofFn π, List.ofFn r⟩) ≤ 2 ^ g (Derandomizer.instOf w).length)
-    {y₀ : List Bool} (hy₀ : y₀.length = V.witnessLen (undelimit w))
-    (hVy₀ : V.verify (undelimit w, y₀) = true)
-    (hhard : ∀ f : BooleanFunction (Nat.clog 2 (V.witnessLen (undelimit w))),
-      complexity interpretation (single f) ≤
-        cG * (Nat.clog 2 (V.witnessLen (undelimit w)) + 2 ^ g (Derandomizer.instOf w).length +
-          M.coinLen (Derandomizer.instOf w).length + 1) ^ cG →
-      ¬ V.verify (undelimit w,
-        (List.ofFn (MCSP.truthTable _ f)).take (V.witnessLen (undelimit w))) = true) :
-    w ∈ (derandomizer M V g Λ).language ↔ Derandomizer.instOf w ∈ M.language := by
-  set A := derandomizer M V g Λ
-  have htest : ∀ (π : BitString (A.proofLen w)) (r : BitString (A.coinLen w)),
-      A.test w (List.ofFn π) (List.ofFn r) = M.arthur ⟨Derandomizer.instOf w,
-        M.advice (Derandomizer.instOf w).length, List.ofFn π, List.ofFn r⟩ :=
-    fun π r => by rw [← hadv]; rfl
-  refine A.mem_language_iff hfool (decide_eq_true hok) hseed (fun π => ?_)
-    (fun T hT hchk => lt_complexity_tableFunction_of_take
-      (P := fun t => V.verify (undelimit w, t) = true) hhard hT hchk) ?_
-    (fun hzK => ?_) (fun hzK π => ?_)
-  · simp only [htest]
-    exact hS π
-  · obtain ⟨T, hT, hTy⟩ := exists_take_eq hy₀
-    refine ⟨T, hT, ?_⟩
-    change V.verify (undelimit w, T.take (V.witnessLen (undelimit w))) = true
-    rw [hTy]
-    exact hVy₀
-  · obtain ⟨π, hπ⟩ : ∃ π : BitString (A.proofLen w), ∀ ρ : BitString (A.coinLen w),
-        M.arthur ⟨Derandomizer.instOf w, M.advice (Derandomizer.instOf w).length,
-          List.ofFn π, List.ofFn ρ⟩ = true := (M.mem_language_iff _).1 hzK
-    refine ⟨π, ?_⟩
-    have hall : #{r : BitString (A.coinLen w) | A.test w (List.ofFn π) (List.ofFn r) = true} =
-        2 ^ A.coinLen w := by
-      rw [Finset.filter_true_of_mem fun (r : BitString (A.coinLen w)) _ =>
-        (htest π r).trans (hπ r)]
-      simp
-    omega
-  · simp only [htest]
-    exact M.card_le_of_notMem_language hzK π
+/-- A polynomially bounded function is at most a power of its argument at every `τ ≥ 2`. -/
+private theorem exists_le_pow_of_polynomiallyBounded {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
+    ∃ e : ℕ, ∀ τ : ℕ, 2 ≤ τ → f τ ≤ τ ^ e := by
+  obtain ⟨C, d, h⟩ := polynomiallyBounded_iff_le.mp hf
+  refine ⟨C + 2 * d, fun τ hτ => (h τ).trans ?_⟩
+  calc C * (τ + 1) ^ d ≤ τ ^ C * (τ ^ 2) ^ d :=
+        Nat.mul_le_mul (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left hτ C))
+          (Nat.pow_le_pow_left (by nlinarith) d)
+    _ = τ ^ (C + 2 * d) := by rw [← pow_mul, ← pow_add]
 
-/-- The hardness that the generator needs at a length `n` with `log₂ n + 1 ≤ (τ + 1) ^ k + 1` is at
-most `2 ^ τ ^ e`. -/
-private theorem hardness_le (M : QPMA) {cG K₁ K₂ k e b τ n : ℕ}
+/-- **The seed length is polynomial in `u`.** If the tables have inputs of at most `u ^ B` bits,
+the tests have at most `2 ^ u ^ K₂` gates and there are at most `2 ^ u ^ kM` coins, then the seed
+length of the generator is at most `u ^ e` for a fixed exponent `e` and all `u ≥ 2`. -/
+private theorem exists_seed_exponent (B K₂ kM : ℕ) :
+    ∃ e : ℕ, ∀ u : ℕ, 2 ≤ u → ∀ b ℓ m : ℕ, b ≤ u ^ B → ℓ ≤ u ^ K₂ → m ≤ 2 ^ u ^ kM →
+      tableSeedLength b (2 ^ ℓ) m ≤ u ^ e := by
+  obtain ⟨c₀, hsl⟩ := tableSeedLength_le
+  obtain ⟨E, hE⟩ := exists_le_pow_of_polynomiallyBounded
+    (f := fun u => c₀ * (u ^ B + (u ^ B + u ^ K₂ + u ^ kM + 2) + 1) ^ 2) (by fun_prop)
+  refine ⟨E, fun u hu b ℓ m hb hl hm => (hsl b _ m).trans (le_trans ?_ (hE u hu))⟩
+  have h1 : b < 2 ^ (b + ℓ + u ^ kM) :=
+    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega))
+  have h2 : 2 ^ ℓ ≤ 2 ^ (b + ℓ + u ^ kM) := Nat.pow_le_pow_right two_pos (by omega)
+  have h3 : m ≤ 2 ^ (b + ℓ + u ^ kM) := hm.trans (Nat.pow_le_pow_right two_pos (by omega))
+  have h4 : 2 ^ (b + ℓ + u ^ kM + 2) = 4 * 2 ^ (b + ℓ + u ^ kM) := by rw [pow_add]; ring
+  have hlog : Nat.log 2 (b + 2 ^ ℓ + m + 1) < b + ℓ + u ^ kM + 2 :=
+    Nat.log_lt_of_lt_pow (Nat.succ_ne_zero _) (by omega)
+  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 2)
+
+/-- **The hardness that the generator needs is at most `2 ^ τ ^ e`** at a length `n` with
+`log₂ n + 1 ≤ (τ + 1) ^ k + 1`, for tables on `b ≤ 2 ^ τ` inputs and tests of
+`2 ^ (log₂ n + 1) ^ K₂` gates, when `e` bounds the exponent that this costs. -/
+private theorem hardness_le (M : QPMA) {cG K₂ k e b τ n : ℕ}
     (hF : ∀ τ : ℕ, 2 ≤ τ →
-      cG + cG * (τ + K₁ * ((τ + 1) ^ k + 1) ^ K₂ + ((τ + 1) ^ k + 1) ^ M.k + 2) + 4 ≤ τ ^ e)
+      cG + (τ + ((τ + 1) ^ k + 1) ^ K₂ + ((τ + 1) ^ k + 1) ^ M.k + 2) * cG ≤ τ ^ e)
     (hτ : 2 ≤ τ) (hb : b ≤ 2 ^ τ) (hn : Nat.log 2 n + 1 ≤ (τ + 1) ^ k + 1) :
-    cG * (b + 2 ^ logBudget K₁ K₂ n + M.coinLen n + 1) ^ cG ≤ 2 ^ τ ^ e := by
-  have hlb : logBudget K₁ K₂ n ≤ K₁ * ((τ + 1) ^ k + 1) ^ K₂ :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hn K₂)
-  have hcb : M.coinLen n ≤ 2 ^ ((τ + 1) ^ k + 1) ^ M.k :=
-    ((Nat.le_add_left _ _).trans (M.len_le _)).trans
-      (Nat.pow_le_pow_right (by norm_num) (Nat.pow_le_pow_left hn _))
-  exact (Nat.le_add_right _ 2).trans
-    ((hardness_le_two_pow (cG := cG) hb hlb hcb le_rfl le_rfl).trans
-      (Nat.pow_le_pow_right (by norm_num) (hF τ hτ)))
+    cG * (b + 2 ^ (Nat.log 2 n + 1) ^ K₂ + M.coinLen n + 1) ^ cG ≤ 2 ^ τ ^ e := by
+  obtain ⟨E, hE⟩ : ∃ E, E = τ + ((τ + 1) ^ k + 1) ^ K₂ + ((τ + 1) ^ k + 1) ^ M.k := ⟨_, rfl⟩
+  have h1 := Nat.pow_le_pow_right two_pos ((Nat.pow_le_pow_left hn K₂).trans (by omega : _ ≤ E))
+  have h2 := ((Nat.le_add_left _ _).trans (M.len_le n)).trans (Nat.pow_le_pow_right two_pos
+    ((Nat.pow_le_pow_left hn M.k).trans (by omega : _ ≤ E)))
+  have h3 := hb.trans (Nat.pow_le_pow_right two_pos (by omega : τ ≤ E))
+  have h4 : 2 ^ (E + 2) = 4 * 2 ^ E := by rw [pow_add]; ring
+  calc cG * (b + 2 ^ (Nat.log 2 n + 1) ^ K₂ + M.coinLen n + 1) ^ cG
+      ≤ 2 ^ cG * (2 ^ (E + 2)) ^ cG := Nat.mul_le_mul Nat.lt_two_pow_self.le
+        (Nat.pow_le_pow_left (by have := Nat.one_le_two_pow (n := E); omega) cG)
+    _ = 2 ^ (cG + (E + 2) * cG) := by rw [← pow_mul, ← pow_add]
+    _ ≤ 2 ^ τ ^ e := Nat.pow_le_pow_right two_pos (by rw [hE]; exact hF τ hτ)
 
 /-- **Agreement from `|x| + 2` to `s₂ (|x| + 2)`.** With the budgets of the proof, a long enough
-instance `x` of `V` without small witness circuits makes the derandomizing language agree with `M`
-on every `z` with `|x| + 2 ≤ |z| ≤ s₂ (|x| + 2)`. -/
+instance `x` of `V` with an accepted witness, but none that is the truth table of a function hard
+enough for the generator, makes the derandomizing language agree with `M` on every
+`z` with `|x| + 2 ≤ |z| ≤ s₂ (|x| + 2)`, given the advice for `|z|`. -/
 private theorem mem_language_iff_of_hardInstance {cG : ℕ} (hfool : TableGeneratorFools cG)
-    (M : QPMA) (V : QuasiPolyVerifier) {s₂ : ℕ → ℕ} {k K₁ K₂ e eP eΛ B : ℕ}
+    (M : QPMA) (V : QuasiPolyVerifier) {s₂ : ℕ → ℕ} {k K₂ e eP eΛ B : ℕ}
     (hs₂ : ∀ n, s₂ n ≤ 2 ^ (Nat.log 2 n + 1) ^ k)
     (hTest : ∀ (z : List Bool) (π : Fin (M.proofLen z.length) → Bool), 2 ≤ z.length →
       complexity interpretation (single fun r : BitString (M.coinLen z.length) =>
         M.arthur ⟨z, M.advice z.length, List.ofFn π, List.ofFn r⟩) ≤
-        2 ^ (K₁ * (Nat.log 2 z.length + 1) ^ K₂))
+        2 ^ (Nat.log 2 z.length + 1) ^ K₂)
     (hF : ∀ τ : ℕ, 2 ≤ τ →
-      cG + cG * (τ + K₁ * ((τ + 1) ^ k + 1) ^ K₂ + ((τ + 1) ^ k + 1) ^ M.k + 2) + 4 ≤ τ ^ e)
-    (hP : ∀ u : ℕ, 2 ≤ u → ∀ b ℓ m : ℕ, b ≤ u ^ B → ℓ ≤ K₁ * u ^ K₂ → m ≤ 2 ^ u ^ M.k →
+      cG + (τ + ((τ + 1) ^ k + 1) ^ K₂ + ((τ + 1) ^ k + 1) ^ M.k + 2) * cG ≤ τ ^ e)
+    (hP : ∀ u : ℕ, 2 ≤ u → ∀ b ℓ m : ℕ, b ≤ u ^ B → ℓ ≤ u ^ K₂ → m ≤ 2 ^ u ^ M.k →
       tableSeedLength b (2 ^ ℓ) m ≤ u ^ eP)
     (heΛ : eP ≤ eΛ) {x y₀ z : List Bool}
     (hB : V.witnessLen x + 1 ≤ 2 ^ (Nat.log 2 x.length + 1) ^ B)
@@ -157,8 +140,10 @@ private theorem mem_language_iff_of_hardInstance {cG : ℕ} (hfool : TableGenera
       complexity interpretation (single f) ≤ 2 ^ (Nat.log 2 x.length + 1) ^ e →
       ¬ V.verify (x, (List.ofFn (MCSP.truthTable _ f)).take (V.witnessLen x)) = true)
     (hz : x.length + 2 ≤ z.length) (hz' : z.length ≤ s₂ (x.length + 2)) :
-    Derandomizer.word x (M.advice z.length) z ∈
-      (derandomizer M V (logBudget K₁ K₂) (seedBudget K₁ eΛ)).language ↔ z ∈ M.language := by
+    Derandomizer.word x (M.advice z.length) z ∈ (derandomizer M V
+      (fun n => (Nat.log 2 n + 1) ^ K₂) (fun n => (Nat.log 2 n + 1) ^ eΛ)).language ↔
+      z ∈ M.language := by
+  -- the lengths: `τ = log₂ |x| + 1 ≤ log₂ |z| + 1 ≤ (τ + 1) ^ k + 1`
   obtain ⟨τ, hτ⟩ : ∃ τ, τ = Nat.log 2 x.length + 1 := ⟨_, rfl⟩
   have hτ2 : 2 ≤ τ := by
     have : 1 ≤ Nat.log 2 x.length := Nat.le_log_of_pow_le (by norm_num) (by omega)
@@ -166,68 +151,72 @@ private theorem mem_language_iff_of_hardInstance {cG : ℕ} (hfool : TableGenera
   have hτB : 4 * (B + 1) ^ 2 ≤ τ := by
     have := Nat.le_log_of_pow_le (b := 2) (by norm_num) hxB
     omega
-  have hclog : Nat.clog 2 (V.witnessLen x) ≤ τ ^ B :=
-    Nat.clog_le_of_le_pow (by rw [hτ]; omega)
+  have hclog : Nat.clog 2 (V.witnessLen x) ≤ τ ^ B := Nat.clog_le_of_le_pow (by rw [hτ]; omega)
   have hτz : τ ≤ Nat.log 2 z.length + 1 :=
     hτ ▸ Nat.add_le_add_right (Nat.log_mono_right (by omega)) 1
   have hlogz : Nat.log 2 z.length + 1 ≤ (τ + 1) ^ k + 1 := by
-    have h1 : Nat.log 2 (x.length + 2) + 1 ≤ τ + 1 := by
-      have h := Nat.log_mono_right (b := 2) (show x.length + 2 ≤ x.length * 2 by omega)
-      rw [Nat.log_mul_base (by norm_num) (by omega)] at h
-      omega
-    have h2 : z.length ≤ 2 ^ (τ + 1) ^ k :=
-      hz'.trans ((hs₂ _).trans (Nat.pow_le_pow_right (by norm_num) (Nat.pow_le_pow_left h1 k)))
-    have h3 := (Nat.log_mono_right (b := 2) h2).trans (Nat.log_pow (by norm_num) _).le
+    have h := hz'.trans ((hs₂ _).trans (Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_left
+      (show Nat.log 2 (x.length + 2) + 1 ≤ τ + 1 from hτ ▸ Nat.add_le_add_right
+        (log_add_two_le _) 1) k)))
+    have := (Nat.log_mono_right (b := 2) h).trans (Nat.log_pow (by norm_num) _).le
     omega
-  have hcoin : M.coinLen z.length ≤ 2 ^ (Nat.log 2 z.length + 1) ^ M.k :=
-    (Nat.le_add_left _ _).trans (M.len_le _)
+  -- the derandomizer on the word `w` of `z`
   obtain ⟨w, hw⟩ : ∃ w, w = Derandomizer.word x (M.advice z.length) z := ⟨_, rfl⟩
+  have hw3 : Derandomizer.adviceOf w = M.advice z.length := by rw [hw, Derandomizer.adviceOf_word]
   have hw1 : undelimit w = x := by rw [hw, Derandomizer.undelimit_word]
   have hw2 : Derandomizer.instOf w = z := by rw [hw, Derandomizer.instOf_word]
-  have hw3 : Derandomizer.adviceOf w = M.advice (Derandomizer.instOf w).length := by
-    rw [hw, Derandomizer.adviceOf_word, Derandomizer.instOf_word]
   rw [← hw]
   subst hw1 hw2
-  refine mem_language_iff_of_hard hfool M V hz hw3 ?_ (fun π => hTest _ π (by omega)) hy₀ hVy₀
-    fun f hf => hxhard f (hf.trans ?_)
+  set A := derandomizer M V (fun n => (Nat.log 2 n + 1) ^ K₂) (fun n => (Nat.log 2 n + 1) ^ eΛ)
+  have htest : ∀ (π : BitString (A.proofLen w)) (r : BitString (A.coinLen w)),
+      A.test w (List.ofFn π) (List.ofFn r) = M.arthur ⟨Derandomizer.instOf w,
+        M.advice (Derandomizer.instOf w).length, List.ofFn π, List.ofFn r⟩ :=
+    fun π r => by rw [← hw3]; rfl
+  refine A.mem_language_iff hfool (decide_eq_true hz) ?_ (fun π => ?_)
+    (fun T hT hchk => lt_complexity_tableFunction_of_take
+      (P := fun t => V.verify (undelimit w, t) = true) (fun f hf => hxhard f (hf.trans ?_)) hT hchk)
+    ?_ (fun hzK => ?_) (fun hzK π => ?_)
   · exact (hP _ (hτ2.trans hτz) _ _ _ (hclog.trans (Nat.pow_le_pow_left hτz B)) le_rfl
-      hcoin).trans (pow_le_seedBudget K₁ _ heΛ)
+      ((Nat.le_add_left _ _).trans (M.len_le _))).trans (Nat.pow_le_pow_right (by omega) heΛ)
+  · simp only [htest]
+    exact hTest _ π (by omega)
   · rw [← hτ]
     exact hardness_le M hF hτ2 (hclog.trans ((Nat.pow_le_pow_right (by omega)
       (Nat.le_succ B)).trans (Nat.pow_le_two_pow (by omega) hτB))) hlogz
+  · obtain ⟨T, hT, hTy⟩ := exists_take_eq hy₀
+    refine ⟨T, hT, ?_⟩
+    change V.verify (undelimit w, T.take (V.witnessLen (undelimit w))) = true
+    rw [hTy]
+    exact hVy₀
+  · obtain ⟨π, hπ⟩ := (M.mem_language_iff _).1 hzK
+    refine ⟨π, ?_⟩
+    rw [Finset.filter_true_of_mem fun (r : BitString (A.coinLen w)) _ => (htest π r).trans (hπ r)]
+    simp
+  · simp only [htest]
+    exact M.card_le_of_notMem_language hzK π
 
-/-- Fixing a prefix of at most `4 (n + 1) ^ K'` bits in circuits of size
+/-- Fixing a prefix of at most `5 (n + 1) ^ K'` bits, together with the input, in circuits of size
 `2 ^ (c (log₂ N + 1) ^ κ)` leaves circuits of the same shape at length `n`. -/
 private theorem complexity_slice_le_two_pow_of_prefix {L M : Language Bool} (pre : List Bool)
     {n c κ K' : ℕ} (h : ∀ x : List Bool, x.length = n → (x ∈ L ↔ pre ++ x ∈ M))
     (hM : M ∈ SIZE fun N => 2 ^ (c * (Nat.log 2 N + 1) ^ κ))
     (hpre : pre.length + n ≤ 5 * (n + 1) ^ K') :
     complexity interpretation (single (L.slice n)) ≤
-      2 ^ ((c * (K' + 4) ^ κ + 2) * (Nat.log 2 n + 1) ^ κ) := by
+      2 ^ ((c * (K' + 4) ^ κ + 3) * (Nat.log 2 n + 1) ^ κ) := by
   have h1 := complexity_le_of_append_take M pre (le_refl n) (f := L.slice n) fun r => by
     rw [Language.slice_eq_true_iff, List.take_of_length_le (by rw [List.length_ofFn])]
     exact h _ List.length_ofFn
-  have hn : n + 1 ≤ 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by norm_num) n
   have hlen : pre.length + n ≤ 2 ^ (3 + (Nat.log 2 n + 1) * K') := by
     rw [pow_add, pow_mul]
-    exact hpre.trans (Nat.mul_le_mul (by norm_num) (Nat.pow_le_pow_left hn K'))
-  have hlog : Nat.log 2 (pre.length + n) + 1 ≤ (K' + 4) * (Nat.log 2 n + 1) := by
-    have := (Nat.log_mono_right (b := 2) hlen).trans (Nat.log_pow (by norm_num) _).le
-    nlinarith
-  have hX : 1 ≤ (Nat.log 2 n + 1) ^ κ := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  have h2 : c * (Nat.log 2 (pre.length + n) + 1) ^ κ ≤
-      c * (K' + 4) ^ κ * (Nat.log 2 n + 1) ^ κ := by
-    rw [mul_assoc, ← mul_pow]
-    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlog κ)
-  have h3 := (hM (pre.length + n)).trans (Nat.pow_le_pow_right (by norm_num) h2)
-  rw [add_mul]
-  generalize c * (K' + 4) ^ κ * (Nat.log 2 n + 1) ^ κ = a at h3 ⊢
-  have h4 : 2 ^ a + 2 ≤ 2 ^ (a + 2) := by
-    have := Nat.one_le_two_pow (n := a)
-    rw [pow_add]
-    omega
-  exact (h1.trans (Nat.add_le_add_right h3 2)).trans
-    (h4.trans (Nat.pow_le_pow_right (by norm_num) (by omega)))
+    exact hpre.trans (Nat.mul_le_mul (by norm_num)
+      (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by norm_num) n) K'))
+  have hlog := (Nat.log_mono_right (b := 2) hlen).trans (Nat.log_pow (by norm_num) _).le
+  have h2 := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (show Nat.log 2 (pre.length + n) + 1 ≤
+    (K' + 4) * (Nat.log 2 n + 1) by nlinarith) κ)
+  rw [mul_pow, ← mul_assoc] at h2
+  have hk := Nat.one_le_pow κ _ (Nat.succ_pos (Nat.log 2 n))
+  exact h1.trans (Nat.add_le_two_pow_add_add_one_mul hk
+    ((hM _).trans (Nat.pow_le_pow_right two_pos h2)) (Nat.le_two_pow_mul 2 _ hk))
 
 /-- **Derandomizing quasi-polynomial Merlin–Arthur with a guessed hard witness**, a step after
 [Murray and Williams, 2018][MurrayWilliams2018], Lemma 4.1, in the manner of
@@ -256,22 +245,25 @@ theorem exists_frequently_small_pair_of_hardWitnesses {κ : ℕ}
         complexity interpretation (single (M.language.slice (s₂ n))) ≤
           2 ^ (C * (Nat.log 2 (s₂ n) + 1) ^ κ) := by
   classical
-  obtain ⟨K₁, K₂, hTest⟩ := exists_test_le M
+  obtain ⟨K₂, hTest⟩ := exists_test_le M
   obtain ⟨cG, hfool⟩ := exists_tableGenerator_fools
-  obtain ⟨e₀, -, hF⟩ := exists_F_exponent cG K₁ K₂ M.k k
+  obtain ⟨e₀, hF⟩ := exists_le_pow_of_polynomiallyBounded (f := fun τ =>
+    cG + (τ + ((τ + 1) ^ k + 1) ^ K₂ + ((τ + 1) ^ k + 1) ^ M.k + 2) * cG) (by fun_prop)
   refine ⟨e₀, fun V hfail => ?_⟩
   obtain ⟨B, hB⟩ := V.witnessLen_lt
-  obtain ⟨c₀, hsl⟩ := tableSeedLength_le
-  obtain ⟨eP, hP⟩ := exists_seed_exponent c₀ B K₁ K₂ M.k hsl
-  obtain ⟨eΛ, heΛ⟩ : ∃ eΛ, eΛ = eP + (K₂ + K₁) + M.k := ⟨_, rfl⟩
-  set A := derandomizer M V (logBudget K₁ K₂) (seedBudget K₁ eΛ) with hA
-  have hmem : A.language ∈ NQuasiP encBits :=
-    Derandomizer.language_mem_NQuasiP M V _ _ (computableInPolyTime_logBudget K₁ K₂)
-      (computableInPolyTime_seedBudget K₁ eΛ) (logBudget_le_seedBudget (by omega))
-      (coinLen_le_two_pow_seedBudget M (by omega)) (seedBudget_le K₁ eΛ)
-  obtain ⟨c', hC'⟩ := hN _ hmem
+  obtain ⟨eP, hP⟩ := exists_seed_exponent B K₂ M.k
+  obtain ⟨eΛ, heΛ⟩ : ∃ eΛ, eΛ = eP + K₂ + M.k := ⟨_, rfl⟩
+  have hlog : ∀ e, ComputableInPolyTime (fun n => (Nat.log 2 n + 1) ^ e) encUnary encUnary :=
+    fun e => by
+      have := ComputableInPolyTime.unary_log_two
+      fun_prop
+  obtain ⟨c', hC'⟩ := hN _ (Derandomizer.language_mem_NQuasiP M V _ _ (hlog K₂) (hlog eΛ)
+    (fun _ => Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
+    (fun n => ((Nat.le_add_left _ _).trans (M.len_le n)).trans
+      (Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))))
+    (cΛ := 1) fun _ => (one_mul _).ge)
   set K' := max M.k 1
-  refine ⟨c' * (K' + 4) ^ κ + 2, fun N₀ => ?_⟩
+  refine ⟨c' * (K' + 4) ^ κ + 3, fun N₀ => ?_⟩
   obtain ⟨x, ⟨y₀, hy₀, hVy₀⟩, hxlen, hxhard⟩ := V.exists_large_hard
     (s := fun c x => 2 ^ (c * (Nat.log 2 x.length + 1) ^ e₀))
     (fun c x => (Nat.lt_two_pow_self (n := c)).le.trans (Nat.pow_le_pow_right (by norm_num)
@@ -282,7 +274,7 @@ theorem exists_frequently_small_pair_of_hardWitnesses {κ : ℕ}
   obtain ⟨⟨hN₀x, hx2⟩, hxB⟩ := hxlen
   have hmain : ∀ n : ℕ, x.length + 2 ≤ n → n ≤ s₂ (x.length + 2) →
       complexity interpretation (single (M.language.slice n)) ≤
-        2 ^ ((c' * (K' + 4) ^ κ + 2) * (Nat.log 2 n + 1) ^ κ) := by
+        2 ^ ((c' * (K' + 4) ^ κ + 3) * (Nat.log 2 n + 1) ^ κ) := by
     intro n hn hns
     have hadv : (M.advice n).length ≤ (n + 1) ^ K' :=
       (M.advice_le n).trans ((Nat.pow_le_pow_left (by
@@ -290,8 +282,7 @@ theorem exists_frequently_small_pair_of_hardWitnesses {κ : ℕ}
         omega) _).trans (Nat.pow_le_pow_right (by omega) (le_max_left _ _)))
     have hn1 : n + 1 ≤ (n + 1) ^ K' := Nat.le_self_pow (by omega) _
     refine complexity_slice_le_two_pow_of_prefix (delimit x ++ delimit (M.advice n))
-      (fun z hz => ?_) hC'
-      (by enc_len)
+      (fun z hz => ?_) hC' (by enc_len)
     subst hz
     rw [List.append_assoc]
     exact (mem_language_iff_of_hardInstance hfool M V (fun n => (hs₂ n).2) hTest hF hP

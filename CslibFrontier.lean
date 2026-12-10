@@ -6580,7 +6580,6 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Cut
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Berge
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEnumeration
-public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Budget
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Flat
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshCounts
 public import CslibFrontier.MachineLearning.PACLearning.AgnosticVC
@@ -11299,7 +11298,6 @@ public import CslibFrontier.Computability.Complexity.FineGrained.ContractionPart
 public import CslibFrontier.GameTheory.Congestion.PLS
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
-public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Derandomizer
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCrossoverLayout
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.GateError
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
