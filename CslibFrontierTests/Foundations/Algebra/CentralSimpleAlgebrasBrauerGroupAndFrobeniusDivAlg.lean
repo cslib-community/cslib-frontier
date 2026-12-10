@@ -33,12 +33,12 @@ an ordinary `module` client (plain `import` only, zero `Real`, zero `Complex`, z
    counterexample over `ZMod 2`, full 3-way dichotomy on both division `ℍ[ℚ]` and split
    `ℍ[ℚ, 1, 1]`, `2`-torsion and Hilbert-symbol bilinearity, Hamilton `ℍ[ℚ]` nontriviality, and
    Albert's isotropic witness proving `¬ IsDivisionRingProp (ℍ[ℚ] ⊗[ℚ] ℍ[ℚ])`.
-4. **Trivial Brauer groups and Frobenius's (1878) real-closed classification:** concrete `ZMod 5`
-   and `AlgebraicClosure ℚ` Brauer-triviality witnesses, `QuadraticAlgebra ℚ (-1) 0` arithmetic +
-   `¬ IsRealClosed ℚ`, and a binder-free concrete real-closed field witness via
-   `artin_schreier_exists_realClosure` on `ℚ` exercising all conjuncts of
-   `frobenius_real_closed_div_alg_classification`, `brauerGroupRealClosedMulEquiv`, and
-   `brauerGroupRealClosedMulEquiv_apply`.
+4. **Trivial Brauer groups and real-closed generalization of Frobenius's (1878) classification:**
+   concrete `ZMod 5` and `AlgebraicClosure ℚ` Brauer-triviality witnesses,
+   `QuadraticAlgebra ℚ (-1) 0` arithmetic + `¬ IsRealClosed ℚ`, and a binder-free concrete
+   real-closed field witness via `artin_schreier_exists_realClosure` on `ℚ` exercising all
+   conjuncts of `frobenius_real_closed_div_alg_classification`, `brauerGroupRealClosedMulEquiv`,
+   and `brauerGroupRealClosedMulEquiv_apply`.
 5. **100% `#guard_msgs #print axioms` audit** covering all `27` public declarations in
    `Cslib.Algebra.BrauerAndCentralSimple`.
 -/

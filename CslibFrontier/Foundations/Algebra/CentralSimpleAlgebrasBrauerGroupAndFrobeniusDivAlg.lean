@@ -22,8 +22,6 @@ import CslibFrontier.Foundations.FieldTheory.HilbertNullstellensatzAxGrothendiec
 import Mathlib.Algebra.Azumaya.Basic
 import Mathlib.Algebra.Central.Matrix
 import Mathlib.Algebra.Field.TransferInstance
-import Mathlib.Algebra.Order.Ring.Cone
-import Mathlib.Algebra.Order.Ring.Ordering.Basic
 import Mathlib.Algebra.QuaternionBasis
 import Mathlib.LinearAlgebra.Matrix.Module
 import Mathlib.RingTheory.LittleWedderburn
@@ -56,12 +54,16 @@ on Mathlib's `IsSimpleRing`, `Algebra.IsCentral`, `IsAzumaya`, `BrauerGroup`, `Q
    and Hilbert-symbol bilinearity in `BrauerGroup K`, non-triviality of Hamilton's rational
    quaternions `ℍ[ℚ]` in `BrauerGroup ℚ`, and Albert's exact 6-variable quadratic-form criterion
    `albertBiquatForm a b c d` for `ℍ[K, a, b] ⊗_K ℍ[K, c, d]` to be a division algebra.
-4. **Trivial Brauer groups and F. G. Frobenius's (1878) real-closed classification:** triviality
-   of `BrauerGroup K` for algebraically closed fields and (via Mathlib's
-   `Mathlib.RingTheory.LittleWedderburn`) for finite fields, Frobenius's complete classification of
-   finite-dimensional associative division algebras over every `[Field R] [IsRealClosed R]` into
-   `R`, `QuadraticAlgebra R (-1) 0`, and `ℍ[R]` (reusing the unique ordering and algebraic closure
-   of `QuadraticAlgebra R (-1) 0` from
+4. **Trivial Brauer groups and real-closed generalization of F. G. Frobenius's (1878)
+   classification:** triviality of `BrauerGroup K` for algebraically closed fields and (via
+   Mathlib's `Mathlib.RingTheory.LittleWedderburn`) for finite fields, a generalization of
+   Frobenius's 1878 theorem (§14 "Complexe Zahlen", *Journal für die reine und angewandte
+   Mathematik* 84, pp. 59–63, DOI `10.1515/crelle-1878-18788403`; collected edition pp. 401–405,
+   where Frobenius starts with real forms and real coefficients `ℝ` and concludes the real,
+   complex, and quaternion cases) to an arbitrary real-closed field `[Field R] [IsRealClosed R]`,
+   classifying finite-dimensional associative division `R`-algebras into `R`,
+   `QuadraticAlgebra R (-1) 0`, and `ℍ[R]` (reusing the canonical real-closed linear order and
+   algebraic closure of `QuadraticAlgebra R (-1) 0` from
    `CslibFrontier.Foundations.FieldTheory.HilbertNullstellensatzAxGrothendieckAndArtinSchreier`),
    and `BrauerGroup R ≃* Multiplicative (ZMod 2)`.
 
@@ -90,7 +92,8 @@ on Mathlib's `IsSimpleRing`, `Algebra.IsCentral`, `IsAzumaya`, `BrauerGroup`, `Q
 ## References
 
 * F. G. Frobenius, *Über lineare Substitutionen und bilineare Formen*, *J. Reine Angew. Math.* 84
-  (1878) (locator not verified offline)
+  (1878), §14 ("Complexe Zahlen"), pp. 59–63, DOI `10.1515/crelle-1878-18788403` (collected edition
+  pp. 401–405)
 * J. H. M. Wedderburn, *A theorem on finite algebras*, *Trans. AMS* 6 (1905); *On hypercomplex
   numbers*, *Proc. LMS* 6 (1907) (locators not verified offline)
 * R. Brauer, *Über Systeme hyperkomplexer Zahlen*, *Math. Z.* 30 (1929) (locator not verified
@@ -3135,26 +3138,14 @@ instance instFactNotSqNegOne (R : Type u) [Field R] [IsSemireal R] :
     have h : (-1 : R) = r * r := by rw [← sq]; linear_combination -hr
     exact h ▸ IsSumSq.mul_self r)⟩
 
-/-- Every real-closed field `R` (`IsRealClosed R`) carries a canonical linear order making it a
-strictly ordered ring (`0 ≤ x ↔ IsSquare x`). -/
-private theorem exists_linearOrder_of_isRealClosed (R : Type u) [Field R] [IsRealClosed R] :
-    ∃ (instLO : LinearOrder R),
-      let _ : LinearOrder R := instLO
-      IsStrictOrderedRing R ∧ ∀ x : R, 0 ≤ x ↔ IsSquare x := by
-  have hord : (Subsemiring.sumSq R).IsOrdering :=
-    (Cslib.FieldTheory.NullstellensatzAndArtinSchreier.isRealClosed_unique_isOrdering R).left
-  let _ : DecidablePred (· ∈ (Subsemiring.sumSq R).toAddSubmonoid) := Classical.decPred _
-  let instLO : LinearOrder R :=
-    LinearOrder.ofAddSubmonoid hord.isPreordering.isPointed hord.isSpanning
-  let _ : LinearOrder R := instLO
-  have _ : IsOrderedRing R := IsOrderedRing.ofSubsemiring hord.isPreordering.isPointed
-  have _ : IsStrictOrderedRing R := IsOrderedRing.toIsStrictOrderedRing R
-  exact ⟨instLO, inferInstance, fun _ => IsRealClosed.nonneg_iff_isSquare⟩
-
-/-- **F. G. Frobenius's (1878) Complete Division-Algebra Classification over Every Real-Closed
-Field `R` (`0 Real`):** every finite-dimensional associative division `R`-algebra `D` is
-`R`-algebra isomorphic to strictly one of `R`, `QuadraticAlgebra R (-1) 0`, or Hamilton's
-quaternions `ℍ[R]`, which are pairwise non-isomorphic. -/
+/-- **Real-Closed Generalization of F. G. Frobenius's (1878) Division-Algebra Classification
+(`0 Real`):** generalizes Frobenius (1878), §14 ("Complexe Zahlen"), *Journal für die reine und
+angewandte Mathematik* 84, pp. 59–63 (DOI `10.1515/crelle-1878-18788403`; collected edition
+pp. 401–405) — which starts with real forms and real coefficients (`ℝ`) and concludes the real,
+complex, and quaternion cases — to an arbitrary real-closed field `[Field R] [IsRealClosed R]`:
+every finite-dimensional associative division `R`-algebra `D` is `R`-algebra isomorphic to
+strictly one of `R`, `QuadraticAlgebra R (-1) 0`, or Hamilton's quaternions `ℍ[R]`, which are
+pairwise non-isomorphic. -/
 theorem frobenius_real_closed_div_alg_classification {R : Type u} [Field R] [IsRealClosed R]
     (D : Type v) [DivisionRing D] [Algebra R D] [FiniteDimensional R D] :
     (Nonempty (D ≃ₐ[R] R) ∨
@@ -3164,12 +3155,12 @@ theorem frobenius_real_closed_div_alg_classification {R : Type u} [Field R] [IsR
     ¬ Nonempty (R ≃ₐ[R] QuadraticAlgebra R (-1) 0) ∧
     ¬ Nonempty (R ≃ₐ[R] ℍ[R]) ∧
     ¬ Nonempty (QuadraticAlgebra R (-1) 0 ≃ₐ[R] ℍ[R]) := by
-  obtain ⟨instLO, instSOR, h0le⟩ := exists_linearOrder_of_isRealClosed R
+  obtain ⟨instLO, instSOR, h0le⟩ :=
+    Cslib.FieldTheory.NullstellensatzAndArtinSchreier.isRealClosed_exists_linearOrder R
   let _ : LinearOrder R := instLO
   let _ : IsStrictOrderedRing R := instSOR
-  have hR_sqrt : ∀ x : R, 0 ≤ x → ∃ y : R, y ^ 2 = x := fun x hx => by
-    obtain ⟨y, hy⟩ := (h0le x).mp hx
-    exact ⟨y, by rw [sq, hy]⟩
+  have hR_sqrt : ∀ x : R, 0 ≤ x → ∃ y : R, y ^ 2 = x := fun x hx =>
+    ((h0le x).mp hx).imp fun _ hy => by rw [sq, hy]
   let C := QuadraticAlgebra R (-1) 0
   let H := ℍ[R]
   have h2R : (2 : R) ≠ 0 := by norm_num
