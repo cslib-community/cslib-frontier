@@ -13322,6 +13322,7 @@ public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFSStep
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.CommitmentConcrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Oracle.Replay
 public import CslibFrontier.Computability.Complexity.Classes.StoqMA
+public import CslibFrontier.Computability.Circuit.Boolean.Encoding.LogSpace
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Input
 public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib

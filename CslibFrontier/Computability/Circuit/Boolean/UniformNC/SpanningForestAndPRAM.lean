@@ -19,6 +19,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Algorithms.Lean.Scheduling.Brent
+import CslibFrontier.Computability.Circuit.Boolean.Encoding.LogSpace
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
 import CslibFrontier.Computability.Circuit.Encoding.LogSpace
@@ -3337,17 +3338,17 @@ private def svProcLeaf {k : ℕ} (F : UniformBoolCREWFamily k) (n t a p : ℕ) :
   let hM := memCells_pos F n
   if F.active n t p && decide (F.writeCell n t p = a) then
     let c := svCell (F.memCells n) hM (F.condCell n t p)
-    (Formula.or (.input c) (.input c)).toCircuit.append
+    (Formula.input c).toCircuit.append
       (Formula.and (.input c)
         (svOpFormula (F.valOp n t p)
           (svCell (F.memCells n) hM (F.arg1 n t p))
           (svCell (F.memCells n) hM (F.arg2 n t p)))).toCircuit
   else
-    (Formula.const false).toCircuit.append (Formula.not (Formula.const true)).toCircuit
+    svFalsePair (F.memCells n)
 
 private theorem size_svProcLeaf {k : ℕ} (F : UniformBoolCREWFamily k) (n t a p : ℕ) :
-    (svProcLeaf F n t a p).size = 3 := by
-  dsimp only [svProcLeaf]
+    (svProcLeaf F n t a p).size = 2 := by
+  dsimp only [svProcLeaf, svFalsePair]
   split_ifs <;> simp [size_svOpFormula]
 
 @[local circuit_bound]
@@ -3375,22 +3376,16 @@ private theorem eval_svProcLeaf_eq_true {k n t a : ℕ} (F : UniformBoolCREWFami
     have hact' : F.active n t p.val = true ∧ F.writeCell n t p.val = a := by
       simpa only [Bool.and_eq_true, decide_eq_true_eq] using hact
     refine ⟨?_, ?_⟩
-    · change (Formula.or _ _).toCircuit.eval interpretation mem 0 = true ↔ _
+    · change (Formula.input _).toCircuit.eval interpretation mem 0 = true ↔ _
       simp [svCell_eq hM hc.1, mem, hact'.1, hact'.2]
     · change (Formula.and _ _).toCircuit.eval interpretation mem 0 = true ↔ _
       simp [svCell_eq hM hc.1, svCell_eq hM hc.2.2.1, svCell_eq hM hc.2.2.2,
         eval_svOpFormula, mem, hact'.1, hact'.2]
-  · simp only [hact, Bool.false_eq_true, ↓reduceIte]
+  · simp only [hact, Bool.false_eq_true, ↓reduceIte, eval_svFalsePair, Bool.false_eq_true,
+      false_iff]
     have hno : ¬ (F.active n t p.val = true ∧ F.writeCell n t p.val = a) := fun h =>
       hact (by simp [h.1, h.2])
-    refine ⟨?_, ?_⟩
-    · change (Formula.const false).toCircuit.eval interpretation mem 0 = true ↔ _
-      simp only [Formula.eval_toCircuit, Formula.eval_const, Bool.false_eq_true, false_iff]
-      exact fun ⟨h1, _, h2⟩ => hno ⟨h1, h2⟩
-    · change (Formula.not (Formula.const true)).toCircuit.eval interpretation mem 0 = true ↔ _
-      simp only [Formula.eval_toCircuit, Formula.eval_not, Formula.eval_const, Bool.not_true,
-        Bool.false_eq_true, false_iff]
-      exact fun ⟨h1, _, h2, _⟩ => hno ⟨h1, h2⟩
+    exact ⟨fun ⟨h1, _, h2⟩ => hno ⟨h1, h2⟩, fun ⟨h1, _, h2, _⟩ => hno ⟨h1, h2⟩⟩
 
 private def svMuxFormula : Formula signature (2 + 1) :=
   Formula.or (.input 1) (Formula.and (Formula.not (.input 0)) (.input 2))
@@ -3404,7 +3399,7 @@ private def svCellCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ)
 
 private theorem size_svCellCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ)
     (a : Fin (F.memCells n)) :
-    (svCellCircuit F n t a).size = 3 * F.numProcs n + 2 * (F.numProcs n - 1) + 3 := by
+    (svCellCircuit F n t a).size = 2 * F.numProcs n + 2 * (F.numProcs n - 1) + 3 := by
   have hne : (List.ofFn fun p : Fin (F.numProcs n) => svProcLeaf F n t a.val p.val) ≠ [] := by
     simp [Nat.ne_of_gt (F.numProcs_pos n)]
   simp only [svCellCircuit, svMuxFormula, svOrPair, Circuit.size_comp, Circuit.size_append,
@@ -3487,7 +3482,7 @@ private def svStageCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ) :
 
 private theorem size_svStageCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n t : ℕ) :
     (svStageCircuit F n t).size =
-      F.memCells n * (3 * F.numProcs n + 2 * (F.numProcs n - 1) + 3) := by
+      F.memCells n * (2 * F.numProcs n + 2 * (F.numProcs n - 1) + 3) := by
   simp [svStageCircuit, Circuit.size_pi, size_svCellCircuit]
 
 @[local circuit_bound]
@@ -3501,17 +3496,13 @@ private theorem gateOutputs_svStageCircuit {k : ℕ} (F : UniformBoolCREWFamily 
 
 private def svInitCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
     Circuit signature n (F.memCells n) :=
-  Circuit.pi fun a : Fin (F.memCells n) =>
-    if h : a.val < n then (Formula.or (.input ⟨a.val, h⟩) (.input ⟨a.val, h⟩)).toCircuit
-    else (Formula.const false).toCircuit
+  (Circuit.wiring signature fun a : Fin (F.memCells n) =>
+      if h : a.val < n then Fin.castAdd 1 ⟨a.val, h⟩ else Fin.natAdd n 0).comp
+    ((Circuit.id signature n).append (Formula.const false).toCircuit)
 
 private theorem size_svInitCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
-    (svInitCircuit F n).size = F.memCells n := by
-  have h1 : ∀ a : Fin (F.memCells n),
-      (if h : a.val < n then (Formula.or (.input ⟨a.val, h⟩) (.input ⟨a.val, h⟩)).toCircuit
-        else (Formula.const false).toCircuit).size = 1 := fun a => by
-    split_ifs <;> simp
-  simp [svInitCircuit, Circuit.size_pi, h1]
+    (svInitCircuit F n).size = 1 := by
+  simp [svInitCircuit]
 
 @[local circuit_bound]
 private theorem depth_svInitCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
@@ -3522,8 +3513,11 @@ private theorem eval_svInitCircuit {k n : ℕ} (F : UniformBoolCREWFamily k) (x 
     (svInitCircuit F n).eval interpretation x =
       fun a : Fin (F.memCells n) => F.evalMem x 0 a.val := by
   funext a
-  simp only [svInitCircuit, Circuit.eval_pi, UniformBoolCREWFamily.evalMem]
-  split_ifs <;> simp
+  simp only [svInitCircuit, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_append,
+    Function.comp_apply, UniformBoolCREWFamily.evalMem]
+  split_ifs with h
+  · simp [Fin.append, Fin.addCases, h]
+  · simp
 
 private def svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) : Circuit signature n 1 :=
   (Circuit.wiring signature fun _ : Fin 1 => ⟨F.outCell n, F.outCell_lt n⟩).comp
@@ -3585,39 +3579,6 @@ private theorem depth_svCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) :
     nlinarith
   nlinarith
 
-private theorem svLSC_const {α : Type} {enc : α ↪ List Bool} {P : α → Prop} {n : α → ℕ}
-    (b : Bool) (hn : ComputableInSpace n enc encNat fun a => (enc a).length) :
-    LinearSpaceCodeOn P (fun a _ => (Formula.const (n := n a) b).toCircuit) enc encOp :=
-  LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two (.const b)
-    (fun _ _ => Fin.elim0) hn fun j => j.elim0
-
-private theorem svLSC_not {α : Type} {enc : α ↪ List Bool} {P : α → Prop} {n : α → ℕ}
-    {f : (a : α) → P a → Formula signature (n a)}
-    (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp) :
-    LinearSpaceCodeOn P (fun a h => (Formula.not (f a h)).toCircuit) enc encOp :=
-  LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two .not
-    (fun a h => ![f a h]) hf.input_inSpace fun j => by
-      fin_cases j
-      exact hf
-
-private theorem svLSC_and {α : Type} {enc : α ↪ List Bool} {P : α → Prop} {n : α → ℕ}
-    {f g : (a : α) → P a → Formula signature (n a)}
-    (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp)
-    (hg : LinearSpaceCodeOn P (fun a h => (g a h).toCircuit) enc encOp) :
-    LinearSpaceCodeOn P (fun a h => (Formula.and (f a h) (g a h)).toCircuit) enc encOp :=
-  LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two .and
-    (fun a h => ![f a h, g a h]) hf.input_inSpace fun j => by
-      fin_cases j <;> assumption
-
-private theorem svLSC_or {α : Type} {enc : α ↪ List Bool} {P : α → Prop} {n : α → ℕ}
-    {f g : (a : α) → P a → Formula signature (n a)}
-    (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp)
-    (hg : LinearSpaceCodeOn P (fun a h => (g a h).toCircuit) enc encOp) :
-    LinearSpaceCodeOn P (fun a h => (Formula.or (f a h) (g a h)).toCircuit) enc encOp :=
-  LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two .or
-    (fun a h => ![f a h, g a h]) hf.input_inSpace fun j => by
-      fin_cases j <;> assumption
-
 private theorem linearSpaceCodeOn_svOpFormula {α : Type} {enc : α ↪ List Bool}
     {P : α → Prop} {n : α → ℕ}
     (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
@@ -3641,17 +3602,17 @@ private theorem linearSpaceCodeOn_svOpFormula {α : Type} {enc : α ↪ List Boo
       (fun a h => heq₂ a (hQ a h))
   refine (LinearSpaceCodeOn.dite (by space : ComputableInSpace
       (fun a => decide (op a = .const false)) enc encBool fun a => (enc a).length)
-    (svLSC_const false hn)
+    (LinearSpaceCodeOn.formula_const false hn)
     (LinearSpaceCodeOn.dite (by space : ComputableInSpace
         (fun a => decide (op a = .const true)) enc encBool fun a => (enc a).length)
-      (svLSC_const true hn)
+      (LinearSpaceCodeOn.formula_const true hn)
       (LinearSpaceCodeOn.dite (by space : ComputableInSpace
           (fun a => decide (op a = .not)) enc encBool fun a => (enc a).length)
-        (svLSC_not (h1 fun _ h => h.1.1.1))
+        ((h1 fun _ h => h.1.1.1).formula_not)
         (LinearSpaceCodeOn.dite (by space : ComputableInSpace
             (fun a => decide (op a = .and)) enc encBool fun a => (enc a).length)
-          (svLSC_and (h1 fun _ h => h.1.1.1.1) (h2 fun _ h => h.1.1.1.1))
-          (svLSC_or (h1 fun _ h => h.1.1.1.1) (h2 fun _ h => h.1.1.1.1)))))).of_code_eq
+          ((h1 fun _ h => h.1.1.1.1).formula_and (h2 fun _ h => h.1.1.1.1))
+          ((h1 fun _ h => h.1.1.1.1).formula_or (h2 fun _ h => h.1.1.1.1)))))).of_code_eq
     fun a _ => ?_
   cases op a with
   | const c => cases c <;> rfl
@@ -3702,10 +3663,11 @@ private theorem linearSpaceCodeOn_svProcLeaf {k : ℕ} (F : UniformBoolCREWFamil
       (fun q h => by
         simp only [svC, svCell_eq (memCells_pos F q.1.1.1)
           (F.cells_lt _ _ _ h.1.1.1.2 h.1.2).2.2.2])
-  have htrue := LinearSpaceCodeOn.append arity_le_two (svLSC_or hcin hcin) (svLSC_and hcin hop)
-  have hfalse := LinearSpaceCodeOn.append arity_le_two
-    (svLSC_const (P := fun q => Pq q ∧ cond q = false) false hM)
-    (svLSC_not (svLSC_const (P := fun q => Pq q ∧ cond q = false) true hM))
+  have htrue := LinearSpaceCodeOn.append arity_le_two hcin (hcin.formula_and hop)
+  have hfalse : LinearSpaceCodeOn (fun q => Pq q ∧ cond q = false)
+      (fun q _ => svFalsePair (F.memCells q.1.1.1)) encQ encOp :=
+    LinearSpaceCodeOn.append arity_le_two
+      (LinearSpaceCodeOn.formula_const false hM) (LinearSpaceCodeOn.formula_const false hM)
   refine (LinearSpaceCodeOn.dite hcond_in htrue hfalse).of_code_eq fun q _ => ?_
   dsimp only [svProcLeaf, cond]
   split_ifs <;> rfl
@@ -3731,16 +3693,17 @@ private theorem linearSpaceCodeOn_svCellCircuit {k : ℕ} (F : UniformBoolCREWFa
       (budget_const i.val) (fun _ _ => rfl)
   have horPair : LinearSpaceCodeOn Pp (fun _ _ => svOrPair) encP encOp :=
     LinearSpaceCodeOn.append arity_le_two
-      (svLSC_or (hIn 4 0) (hIn 4 2)) (svLSC_or (hIn 4 1) (hIn 4 3))
+      ((hIn 4 0).formula_or (hIn 4 2)) ((hIn 4 1).formula_or (hIn 4 3))
   have hfalsePair : LinearSpaceCodeOn Pp (fun p _ => svFalsePair (F.memCells p.1.1)) encP encOp :=
-    LinearSpaceCodeOn.append arity_le_two (svLSC_const false hM) (svLSC_const false hM)
+    LinearSpaceCodeOn.append arity_le_two
+      (LinearSpaceCodeOn.formula_const false hM) (LinearSpaceCodeOn.formula_const false hM)
   have hbal := LinearSpaceCodeOn.balanced arity_le_two hP horPair hfalsePair
     (leaf := fun p _ j => svProcLeaf F p.1.1 p.1.2 p.2 j.val)
     (linearSpaceCodeOn_svProcLeaf F)
     (fun _ _ _ _ => by simp only [size_svProcLeaf])
     (fun _ _ => gateOutputs_svOrPair)
   have hmux : LinearSpaceCodeOn Pp (fun _ _ => svMuxFormula.toCircuit) encP encOp :=
-    svLSC_or (hIn 3 1) (svLSC_and (svLSC_not (hIn 3 0)) (hIn 3 2))
+    (hIn 3 1).formula_or ((hIn 3 0).formula_not.formula_and (hIn 3 2))
   have ha : LinearSpaceCodeOn Pp
       (fun p h => (Formula.input (σ := signature) (⟨p.2, h.2⟩ : Fin (F.memCells p.1.1))).toCircuit)
       encP encOp :=
@@ -3748,26 +3711,14 @@ private theorem linearSpaceCodeOn_svCellCircuit {k : ℕ} (F : UniformBoolCREWFa
   exact LinearSpaceCodeOn.comp arity_le_two hmux (LinearSpaceCodeOn.append arity_le_two hbal ha)
 
 private theorem linearSpaceCode_svInitCircuit {k : ℕ} (F : UniformBoolCREWFamily k) :
-    LinearSpaceCode (svInitCircuit F) encNat encOp := by
-  let enc2 := encProd encNat encNat
-  have hn : ComputableInSpace (fun p : ℕ × ℕ => p.1) enc2 encNat fun p => (enc2 p).length :=
-    by space
-  have hin : LinearSpaceCodeOn (fun p : ℕ × ℕ => (True ∧ p.2 < F.memCells p.1) ∧
-        decide (p.2 < p.1) = true)
-      (fun p h => (Formula.input (σ := signature)
-        (⟨p.2, of_decide_eq_true h.2⟩ : Fin p.1)).toCircuit) enc2 encOp :=
-    LinearSpaceCodeOn.formula_input _ hn (fun p => p.2) (by space) (fun _ _ => rfl)
-  have hcomp : LinearSpaceCodeOn (fun p : ℕ × ℕ => True ∧ p.2 < F.memCells p.1)
-      (fun p _ => if h : p.2 < p.1 then (Formula.or (.input ⟨p.2, h⟩) (.input ⟨p.2, h⟩)).toCircuit
-        else (Formula.const false).toCircuit) enc2 encOp :=
-    (LinearSpaceCodeOn.dite (by space : ComputableInSpace (fun p : ℕ × ℕ => decide (p.2 < p.1))
-        enc2 encBool fun p => (enc2 p).length)
-      (svLSC_or hin hin)
-      (svLSC_const (P := fun p : ℕ × ℕ => (True ∧ p.2 < F.memCells p.1) ∧
-        decide (p.2 < p.1) = false) false hn)).of_code_eq fun p _ => by
-      by_cases h : p.2 < p.1 <;> simp [h]
-  exact LinearSpaceCodeOn.pi_uniform arity_le_two F.inSpace_memCells hcomp fun n _ j₁ j₂ => by
-    split_ifs <;> simp
+    LinearSpaceCode (svInitCircuit F) encNat encOp :=
+  LinearSpaceCodeOn.comp arity_le_two
+    (LinearSpaceCodeOn.wiring _ (by space) F.inSpace_memCells
+      (fun p => if p.2 < p.1 then p.2 else p.1) (by space)
+      (fun _ _ a => by split_ifs <;> rfl))
+    (LinearSpaceCodeOn.append arity_le_two
+      (LinearSpaceCodeOn.id (by space))
+      (LinearSpaceCodeOn.formula_const false (by space)))
 
 private theorem computableInLogSpace_svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) :
     ComputableInLogSpace (fun n => (⟨n, svCircuit F n⟩ : Σ n, Circuit signature n 1))
@@ -3801,7 +3752,7 @@ private theorem computableInLogSpace_svCircuit {k : ℕ} (F : UniformBoolCREWFam
     have hM_p := F.poly_memCells
     have hP_p := F.poly_numProcs
     have hdom : PolynomiallyBounded fun n =>
-        F.memCells n + F.numStages n * (F.memCells n * (5 * F.numProcs n + 3)) := by fun_prop
+        1 + F.numStages n * (F.memCells n * (4 * F.numProcs n + 3)) := by fun_prop
     refine hdom.mono_of_le fun n => ?_
     rw [svCircuit, Circuit.size_comp, Circuit.size_wiring, Nat.add_zero, Circuit.size_comp,
       size_svInitCircuit, Circuit.size_stepChain _ (fun s _ => size_svStageCircuit F n s)]
