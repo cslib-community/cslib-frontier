@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.QueryDigits
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandProgram
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Codes
 public import Mathlib.Data.Nat.Digits.Defs
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Foundations.Data.Nat.OfDigits

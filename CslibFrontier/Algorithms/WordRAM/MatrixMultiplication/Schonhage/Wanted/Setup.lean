@@ -7,9 +7,10 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds -- shake: keep
 public import CslibFrontier.Algorithms.Sorting.Counting
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Memory
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!

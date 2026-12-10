@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Input
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 
 /-!
 # Consumer meaning of the computed query groups
