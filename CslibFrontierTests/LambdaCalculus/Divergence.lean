@@ -8,8 +8,19 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Untyped.Divergence
+import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Untyped.FixedPoint
 
 open Cslib LambdaCalculus.LocallyNameless Untyped Term
+
+-- Curry's Y combinator is closed and locally closed without requiring fresh names.
+example : (curry : Term PEmpty).LC := curry_lc
+
+example (x : Nat) : (curry.app (fvar x)).fv = {x} := by simp
+
+-- Curry's Y combinator joins `Y x` and `x (Y x)` on a concrete free variable.
+example : Relation.Join (Relation.ReflTransGen FullBeta)
+    (curry.app (fvar (0 : Nat))) ((fvar 0).app (curry.app (fvar 0))) :=
+  curry_join (fvar 0) (.fvar 0)
 
 -- `omega` cannot step to a distinct term such as `fvar 0`.
 example : ¬ FullBeta (omega : Term Nat) (fvar 0) := by

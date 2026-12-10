@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Data.Finset.Median
 public import CslibFrontier.Probability.PairwiseIndependentHash
 public import Mathlib.Order.Prod.Lex.Basic
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
-import CslibFrontier.Foundations.Data.Finset.LowestInsert
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Probability.MedianTrick
 import CslibFrontier.Probability.PairwiseIndependentHash.Retention

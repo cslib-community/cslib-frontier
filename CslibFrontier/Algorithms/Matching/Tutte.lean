@@ -41,9 +41,9 @@ The randomized test of Lovász [Lovasz1979] substitutes values `r : Sym2 V → R
 indeterminates (`Cslib.Algorithms.Matching.tutteEval G r`) and checks whether the determinant is
 nonzero. Its error is one-sided. Without a perfect matching the determinant is always `0`
 (`Cslib.Algorithms.Matching.det_tutteEval_eq_zero`). With one, over an integral domain and with the
-values drawn independently and uniformly from a finite set `S`, the determinant vanishes with
-probability at most `|V| / |S|` (`Cslib.Algorithms.Matching.card_det_tutteEval_eq_zero_div_le`),
-by the Schwartz–Zippel lemma.
+values drawn independently and uniformly from a nonempty finite set `S`, the determinant vanishes
+with probability at most `|V| / |S|`
+(`Cslib.Algorithms.Matching.card_det_tutteEval_eq_zero_div_le`), by the Schwartz–Zippel lemma.
 
 ## Main definitions
 
@@ -196,16 +196,16 @@ theorem totalDegree_det_tutteMatrix_le :
   simpa using totalDegree_det_le _ 1 (totalDegree_tutteMatrix_le (R := R) G)
 
 /-- **The randomized perfect-matching test**: for a simple graph with a perfect matching, over an
-integral domain, the Tutte matrix at values drawn independently and uniformly from a finite set
-`S` is singular with probability at most `|V| / |S|`. -/
+integral domain, the Tutte matrix at values drawn independently and uniformly from a nonempty
+finite set `S` is singular with probability at most `|V| / |S|`. -/
 theorem card_det_tutteEval_eq_zero_div_le [IsDomain R] [DecidableEq R] {M : G.Subgraph}
-    (hM : M.IsPerfectMatching) (S : Finset R) :
+    (hM : M.IsPerfectMatching) (S : Finset R) (hS : S.Nonempty) :
     #{r ∈ Fintype.piFinset fun _ : Sym2 V => S | (tutteEval G r).det = 0} /
         (#S ^ Fintype.card (Sym2 V) : ℚ≥0) ≤ Fintype.card V / #S := by
   simp_rw [det_tutteEval]
   refine (schwartz_zippel_totalDegree_fintype (det_tutteMatrix_ne_zero G hM) S).trans ?_
-  gcongr
-  exact_mod_cast totalDegree_det_tutteMatrix_le G
+  exact (div_le_div_iff_of_pos_right (Nat.cast_pos.mpr hS.card_pos)).mpr
+    (Nat.cast_le.mpr (totalDegree_det_tutteMatrix_le G))
 
 /-- Values from any set of more than `|V|` elements of an integral domain detect a perfect
 matching: some choice of them makes the Tutte matrix nonsingular. -/

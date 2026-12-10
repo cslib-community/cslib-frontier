@@ -352,7 +352,9 @@ private theorem maskSelect_value_sum (x : SingleMindedWDPInstance) (w : List Boo
 /-- `SingleMindedWDP.verifier` verifies `SingleMindedWDP` with certificates of length equal to the
 encoded instance length (`Polynomial.X`). -/
 theorem isVerifier :
-    IsVerifier encSingleMindedWDP Polynomial.X verifier SingleMindedWDP := by
+    ∀ a, a ∈ SingleMindedWDP ↔
+      ∃ w : List Bool, w.length = Polynomial.X.eval (encSingleMindedWDP a).length ∧
+      verifier (a, w) = true := by
   intro x
   rw [Polynomial.eval_X, mem_SingleMindedWDP_iff]
   constructor

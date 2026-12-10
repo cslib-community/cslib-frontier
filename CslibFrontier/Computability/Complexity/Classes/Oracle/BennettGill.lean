@@ -228,7 +228,8 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
     simp only [V, bennettGillVerifierProg, OracleComp.interpret_map, interpret_readBitsProgram,
       bennettGillVerifierReq, seedOf]
     rfl
-  refine mem_NPWithOracle.2 ⟨Polynomial.X, V, hV_comp, IsVerifier.of_padding (fun z w hwl hVz => ?_)
+  refine mem_NPWithOracle.2 ⟨Polynomial.X, V, hV_comp,
+    mem_iff_exists_certificate_of_padding (fun z w hwl hVz => ?_)
     fun z hz => ?_⟩
   · -- Soundness
     simp only [Polynomial.eval_X, encBits, Function.Embedding.refl_apply] at hwl

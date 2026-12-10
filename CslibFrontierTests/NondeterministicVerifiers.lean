@@ -235,7 +235,7 @@ guessing `[true]`. -/
 example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State),
     machine.toNTM.Accepts [] := by
   obtain ⟨k, State, hfinite, machine, c, d, hdecides, -⟩ :=
-    IsVerifier.exists_decidesInTime (enc := encBits) (p := 1) (A := Set.univ)
+    exists_decidesInTime_of_verifier (enc := encBits) (p := 1) (A := Set.univ)
       polyTime_headD
       fun _ => ⟨fun _ => ⟨[true], by simp, rfl⟩, fun _ => trivial⟩
   exact ⟨k, State, hfinite, machine, ((hdecides []).2).mp trivial⟩
@@ -245,7 +245,7 @@ example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePT
 example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State),
     ¬machine.toNTM.Accepts [] := by
   obtain ⟨k, State, hfinite, machine, c, d, hdecides, -⟩ :=
-    IsVerifier.exists_decidesInTime (enc := encBits) (p := 0) (A := ∅) polyTime_headD
+    exists_decidesInTime_of_verifier (enc := encBits) (p := 0) (A := ∅) polyTime_headD
       fun _ => by simp
   exact ⟨k, State, hfinite, machine, fun h => ((hdecides []).2).mpr h⟩
 
@@ -253,7 +253,7 @@ example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePT
 example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State),
     machine.toNTM.Accepts [] := by
   obtain ⟨k, State, hfinite, machine, c, d, hdecides, -⟩ :=
-    IsVerifier.exists_decidesInTime (enc := encBits) (p := 0) (A := Set.univ)
+    exists_decidesInTime_of_verifier (enc := encBits) (p := 0) (A := Set.univ)
       (.const true) fun _ => by simp
   exact ⟨k, State, hfinite, machine, ((hdecides []).2).mp trivial⟩
 
@@ -263,7 +263,7 @@ example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePT
     (t : ℕ), ¬machine.toNTM.Accepts [] ∧ machine.toNTM.RunsInTime [] t ∧
       ∀ input (cfg : Cfg k Bool State input), ∃ cfg', machine.toNTM.Step cfg cfg' := by
   obtain ⟨k, State, hfinite, machine, c, d, hdecides, htotal⟩ :=
-    IsVerifier.exists_decidesInTime (enc := encBits) (p := 0) (A := ∅)
+    exists_decidesInTime_of_verifier (enc := encBits) (p := 0) (A := ∅)
       (.const false) fun _ => by simp
   exact ⟨k, State, hfinite, machine, _, fun h => ((hdecides []).2).mpr h, (hdecides []).1,
     htotal⟩
@@ -332,9 +332,10 @@ example (padding : List Bool) : ∃ coins : List Bool,
   simp [MultiTapeNTM.checkChoices, hcoins]
 
 /-- The explicit certificate length: one step of the fair coin needs at most `Nat.card` coins. -/
-example : IsVerifier encBits
-    (Polynomial.C (Nat.card (Action 0 Bool Unit) * 1) * (Polynomial.X + 1) ^ 0)
-    (coin.toNTM.checkChoices encBits) Set.univ :=
+example : ∀ a, a ∈ Set.univ ↔
+    ∃ w : List Bool, w.length = (Polynomial.C (Nat.card (Action 0 Bool Unit) * 1) *
+      (Polynomial.X + 1) ^ 0).eval (encBits a).length ∧
+        coin.toNTM.checkChoices encBits (a, w) = true :=
   (decides_coin.mono fun _ => by simp).isVerifier
 
 /-- A stuck branch beside an accepting one: the fork's problem is still in `NP`. -/

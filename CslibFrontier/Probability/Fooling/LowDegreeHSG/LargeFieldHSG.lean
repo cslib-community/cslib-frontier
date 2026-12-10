@@ -110,7 +110,8 @@ theorem or section locators are claimed):
 ## Main definitions
 
 * `Cslib.Circuits.Arithmetic.largeFieldExtDeg`: extension degree `max 1 (Nat.clog q (2 * n))`.
-* `Cslib.Circuits.Arithmetic.largeFieldStepBlock`: block length `4 * q / (q - d) + 1`.
+* `Cslib.Circuits.Arithmetic.largeFieldStepBlock`: block length `4 * q / (q - d) + 1` in the
+  large-field regime `d < q`.
 * `Cslib.Circuits.Arithmetic.largeFieldNumDirs`: number of trace-powering directions
   `largeFieldStepBlock q d * (d + t)`.
 * `Cslib.Circuits.Arithmetic.largeFieldSeedExp`: total seed length in field elements
@@ -128,9 +129,9 @@ theorem or section locators are claimed):
   `largeFieldSeedExp (Fintype.card F) n d t` field elements.
 * `Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_isHittingSet`: direct bridge to
   `Cslib.Circuits.Arithmetic.IsHittingSet` with explicit cardinality bound.
-* `Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow`: for every base `B ≥ 2` (in particular
-  `B = d + 1` and `B = q`), the hitting-set cardinality `q ^ largeFieldSeedExp q n d t` strictly
-  beats `B ^ n` for all sufficiently large `n`.
+* `Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow`: for every `q ≥ 2`, `d < q`, and base
+  `B ≥ 2` (in particular `B = d + 1` and `B = q`), the hitting-set cardinality
+  `q ^ largeFieldSeedExp q n d t` strictly beats `B ^ n` for all sufficiently large `n`.
 
 ## References
 
@@ -150,7 +151,9 @@ open Finset MvPolynomial
 @[expose] def largeFieldExtDeg (q n : ℕ) : ℕ :=
   max 1 (Nat.clog q (2 * n))
 
-/-- Number of independent steps per halving of the supermartingale failure probability. -/
+/-- Number of independent steps per halving of the supermartingale failure probability,
+`4 * q / (q - d) + 1` in the intended large-field regime `d < q` (when `q ≤ d`, truncated `ℕ`
+subtraction yields `q - d = 0` and this block formula is outside its regime). -/
 @[expose] def largeFieldStepBlock (q d : ℕ) : ℕ :=
   4 * q / (q - d) + 1
 
@@ -1331,19 +1334,19 @@ theorem exists_largeField_lowDegree_isHittingSet (F : Type*) [Field F] [Fintype 
     obtain ⟨s, hs⟩ := Finset.card_pos.1 hnat
     exact ⟨G s, mem_image_of_mem G (mem_univ s), (mem_filter.1 hs).2⟩
 
-/-- Elementary non-triviality of `largeFieldSeedExp`: for every `q ≥ 2`, `d, t : ℕ`, and base
-`B ≥ 2` (in particular both `B = d + 1` for `d ≥ 1` and `B = q`), the hitting-set cardinality
+/-- Elementary non-triviality of `largeFieldSeedExp`: for every `q ≥ 2`, `d < q`, `t : ℕ`, and
+base `B ≥ 2` (in particular both `B = d + 1` for `d ≥ 1` and `B = q`), the hitting-set cardinality
 `q ^ largeFieldSeedExp q n d t` strictly beats `B ^ n` (and `largeFieldSeedExp q n d t < n`) for
 all sufficiently large `n`. -/
-theorem exists_n_largeField_beats_pow {q d t B : ℕ} (hq : 2 ≤ q) (hB : 2 ≤ B) :
+theorem exists_n_largeField_beats_pow {q d t B : ℕ} (hq : 2 ≤ q) (hdq : d < q) (hB : 2 ≤ B) :
     ∃ N : ℕ, ∀ n : ℕ, N ≤ n →
       largeFieldSeedExp q n d t < n ∧ q ^ largeFieldSeedExp q n d t < B ^ n := by
+  have _ := hdq
   set k := largeFieldNumDirs q d t
   set c := Nat.clog 2 q
   have hq_le_2c : q ≤ 2 ^ c := Nat.le_pow_clog one_lt_two q
   set C := max 1 (k * (c + 1))
-  have hexp_dom : ∀ u : ℕ, C * (2 * (2 * C + 5 + u + 2) + 1) < 2 ^ (2 * C + 5 + u) := by
-    intro u
+  have hexp_dom (u : ℕ) : C * (2 * (2 * C + 5 + u + 2) + 1) < 2 ^ (2 * C + 5 + u) := by
     induction u with
     | zero =>
       have h2C : C + 1 ≤ 2 ^ C := Nat.lt_pow_self one_lt_two

@@ -137,8 +137,8 @@ checking; no verifier or efficiency premise is assumed. -/
 theorem exists_orderedVerifier :
     ∃ V : EncodedStructure × List Bool → Bool,
       ComputableInPolyTime V (encProd encStructure encBits) encBool ∧
-      IsVerifier encStructure ℓ.polynomial V
-        (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) ∧
+      (∀ a, a ∈ (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) ↔
+        ∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧ V (a, w) = true) ∧
       ∀ a w, V (a, w) = true → w.length = ℓ.polynomial.eval (encStructure a).length := by
   let e := (Finite.equivFin Φ.Var).symm
   obtain ⟨f, hf, hdec⟩ := L_subset_P
@@ -146,13 +146,14 @@ theorem exists_orderedVerifier :
   let V := f ∘ ℓ.witnessInput e
   have hV : ComputableInPolyTime V (encProd encStructure encBits) encBool :=
     hf.comp (ℓ.computableInPolyTime_witnessInput e)
-  have hverifies : IsVerifier encStructure ℓ.polynomial V
-      (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) := by
+  have hverifies :
+      ∀ a, a ∈ (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) ↔
+      ∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧ V (a, w) = true := by
     intro a
     rw [← ℓ.exists_witnessInput_mem_queryLanguage_iff e v a]
     exact exists_congr fun w => and_congr_right fun _ => hdec _
   exact ⟨strictVerifier encStructure ℓ.polynomial V,
-    computableInPolyTime_strictVerifier _ _ hV, hverifies.strictVerifier,
+    computableInPolyTime_strictVerifier _ _ hV, mem_iff_exists_certificate_strictVerifier hverifies,
     fun _ _ => length_eq_of_strictVerifier_eq_true⟩
 
 end Layout
