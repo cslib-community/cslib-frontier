@@ -1050,7 +1050,97 @@ private def phpCert : Array LRAT.IntAction :=
   .flatten #[phpCert0, phpCert1, phpCert2, phpCert3, phpCert4, phpCert5, phpCert6, phpCert7,
     phpCert8, phpCert9, phpCert10, phpCert11]
 
-private theorem phpCert_ok : php.checkLRATKernel phpCert = true := by decide +kernel
+private def applyAction (db : CNF.ClauseTrie) : LRAT.IntAction → CNF.ClauseTrie
+  | .addEmpty _ _ => db
+  | .addRup id c _ => db.insert id (some (Clause.ofDIMACS c.toList))
+  | .addRat id c _ _ _ => db.insert id (some (Clause.ofDIMACS c.toList))
+  | .del ids => db.eraseAll ids.toList
+
+private def checkStep (db : CNF.ClauseTrie) : LRAT.IntAction → Bool
+  | .addEmpty _ _ => false
+  | .addRup _ c hints =>
+    CNF.propagateKernel db
+      (CNF.litMask ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate)) hints.toList
+  | .addRat _ c _ rup rat =>
+    CNF.ratWith db.get db.all (Clause.ofDIMACS c.toList) rup.toList (CNF.ratHintList rat)
+  | .del _ => true
+
+private def checkChunk : CNF.ClauseTrie → List LRAT.IntAction → Bool
+  | _, [] => true
+  | db, a :: rest => checkStep db a && checkChunk (applyAction db a) rest
+
+private theorem checkLRATKernelAux_append (db db' : CNF.ClauseTrie) (xs ys : List LRAT.IntAction)
+    (h : checkChunk db xs = true) (hdb : xs.foldl applyAction db = db' := by rfl) :
+    CNF.checkLRATKernelAux false db (xs ++ ys) =
+      CNF.checkLRATKernelAux false db' ys := by
+  subst hdb
+  induction xs generalizing db with
+  | nil => rfl
+  | cons a xs ih =>
+    simp only [checkChunk, Bool.and_eq_true] at h
+    rcases h with ⟨ha, hxs⟩
+    cases a with
+    | addEmpty _ _ => cases ha
+    | addRup id c hints =>
+      simp only [List.cons_append, CNF.checkLRATKernelAux, CNF.readWitness, Bool.false_eq_true,
+        ↓reduceIte]
+      change (checkStep db (.addRup id c hints) &&
+        CNF.checkLRATKernelAux false (applyAction db (.addRup id c hints)) (xs ++ ys)) = _
+      rw [ha, Bool.true_and, ih _ hxs, List.foldl_cons]
+    | addRat id c p rup rat =>
+      simp only [List.cons_append, CNF.checkLRATKernelAux, CNF.readWitness, Bool.false_eq_true,
+        ↓reduceIte]
+      change (checkStep db (.addRat id c p rup rat) &&
+        CNF.checkLRATKernelAux false (applyAction db (.addRat id c p rup rat)) (xs ++ ys)) = _
+      rw [ha, Bool.true_and, ih _ hxs, List.foldl_cons]
+    | del ids =>
+      simp only [List.cons_append, CNF.checkLRATKernelAux]
+      rw [List.foldl_cons]
+      exact ih _ hxs
+
+private def phpC0 : List LRAT.IntAction := phpCert0.toList ++ phpCert1.toList
+private def phpC1 : List LRAT.IntAction := phpCert2.toList ++ phpCert3.toList
+private def phpC2 : List LRAT.IntAction := phpCert4.toList ++ phpCert5.toList
+private def phpC3 : List LRAT.IntAction := phpCert6.toList ++ phpCert7.toList.take 11
+private def phpC4 : List LRAT.IntAction := phpCert7.toList.drop 11
+private def phpC5 : List LRAT.IntAction := phpCert8.toList ++ phpCert9.toList
+private def phpC6 : List LRAT.IntAction := phpCert10.toList ++ phpCert11.toList
+
+private def phpDB0 : CNF.ClauseTrie := CNF.ClauseTrie.ofList php.lratDB
+private def phpDB1 : CNF.ClauseTrie := phpC0.foldl applyAction phpDB0
+private def phpDB2 : CNF.ClauseTrie := phpC1.foldl applyAction phpDB1
+private def phpDB3 : CNF.ClauseTrie := phpC2.foldl applyAction phpDB2
+private def phpDB4 : CNF.ClauseTrie := phpC3.foldl applyAction phpDB3
+private def phpDB5 : CNF.ClauseTrie := phpC4.foldl applyAction phpDB4
+private def phpDB6 : CNF.ClauseTrie := phpC5.foldl applyAction phpDB5
+
+private theorem php_chunk0 : checkChunk phpDB0 phpC0 = true := by decide +kernel
+private theorem php_chunk1 : checkChunk phpDB1 phpC1 = true := by decide +kernel
+private theorem php_chunk2 : checkChunk phpDB2 phpC2 = true := by decide +kernel
+private theorem php_chunk3 : checkChunk phpDB3 phpC3 = true := by decide +kernel
+private theorem php_chunk4 : checkChunk phpDB4 phpC4 = true := by decide +kernel
+private theorem php_chunk5 : checkChunk phpDB5 phpC5 = true := by decide +kernel
+private theorem php_chunk6 :
+    CNF.checkLRATKernelAux false phpDB6 phpC6 = true := by decide +kernel
+
+private theorem phpCert_toList_eq :
+    phpCert.toList = phpC0 ++ phpC1 ++ phpC2 ++ phpC3 ++ phpC4 ++ phpC5 ++ phpC6 := by
+  simp only [phpCert, phpC0, phpC1, phpC2, phpC3, phpC4, phpC5, phpC6, Array.toList_flatten,
+    List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil,
+    List.append_assoc]
+  rw [← List.append_assoc (phpCert7.toList.take 11), List.take_append_drop]
+
+private theorem phpCert_ok : php.checkLRATKernel phpCert = true := by
+  rw [CNF.checkLRATKernel, phpCert_toList_eq]
+  change CNF.checkLRATKernelAux false phpDB0 _ = true
+  simp only [List.append_assoc]
+  rw [checkLRATKernelAux_append phpDB0 phpDB1 _ _ php_chunk0,
+    checkLRATKernelAux_append phpDB1 phpDB2 _ _ php_chunk1,
+    checkLRATKernelAux_append phpDB2 phpDB3 _ _ php_chunk2,
+    checkLRATKernelAux_append phpDB3 phpDB4 _ _ php_chunk3,
+    checkLRATKernelAux_append phpDB4 phpDB5 _ _ php_chunk4,
+    checkLRATKernelAux_append phpDB5 phpDB6 _ _ php_chunk5]
+  exact php_chunk6
 
 example : ¬ php.Satisfiable :=
   CNF.not_satisfiable_of_checkLRATRat (cert := phpCert)
@@ -1066,7 +1156,46 @@ private def phpCertWrong : Array LRAT.IntAction :=
   phpCert.set! 601
     (.addRat 602 #[-43, 31, 37] (43, false) #[] #[(599, #[]), (600, #[]), (601, #[])])
 
-example : php.checkLRATKernel phpCertWrong = false := by decide +kernel
+private theorem phpCertWrong_badStep :
+    checkStep phpDB4
+      (.addRat 602 #[-43, 31, 37] (43, false) #[] #[(599, #[]), (600, #[]), (601, #[])]) =
+      false := by
+  decide +kernel
+
+example : php.checkLRATKernel phpCertWrong = false := by
+  let bad : LRAT.IntAction :=
+    .addRat 602 #[-43, 31, 37] (43, false) #[] #[(599, #[]), (600, #[]), (601, #[])]
+  let pref : List LRAT.IntAction := phpC0 ++ phpC1 ++ phpC2 ++ phpC3
+  have hlen : pref.length = 601 := by
+    simp only [pref, phpC0, phpC1, phpC2, phpC3, List.length_append, List.length_take]
+    decide +kernel
+  have hhead : ∃ a rest, phpC4 = a :: rest := by
+    cases h : phpC4 with
+    | nil =>
+      have : phpC4.length = 76 := by decide +kernel
+      rw [h] at this
+      cases this
+    | cons a rest => exact ⟨a, rest, rfl⟩
+  obtain ⟨a, rest, hc4⟩ := hhead
+  have hlist : phpCertWrong.toList = pref ++ bad :: (rest ++ phpC5 ++ phpC6) := by
+    have hset : phpCertWrong.toList = phpCert.toList.set 601 bad := by
+      simp only [phpCertWrong, Array.set!, Array.toList_setIfInBounds, bad]
+    rw [hset, phpCert_toList_eq, hc4]
+    have hsplit : phpC0 ++ phpC1 ++ phpC2 ++ phpC3 ++ (a :: rest) ++ phpC5 ++ phpC6 =
+        pref ++ a :: (rest ++ phpC5 ++ phpC6) := by
+      simp only [pref, List.append_assoc, List.cons_append]
+    rw [hsplit, ← hlen, List.set_append_right (h := Nat.le_refl _), Nat.sub_self,
+      List.set_cons_zero]
+  rw [CNF.checkLRATKernel, hlist]
+  change CNF.checkLRATKernelAux false phpDB0 _ = false
+  simp only [pref, List.append_assoc]
+  rw [checkLRATKernelAux_append phpDB0 phpDB1 _ _ php_chunk0,
+    checkLRATKernelAux_append phpDB1 phpDB2 _ _ php_chunk1,
+    checkLRATKernelAux_append phpDB2 phpDB3 _ _ php_chunk2,
+    checkLRATKernelAux_append phpDB3 phpDB4 _ _ php_chunk3]
+  simp only [CNF.checkLRATKernelAux, CNF.readWitness, Bool.false_eq_true, ↓reduceIte, bad]
+  change (checkStep phpDB4 bad && _) = false
+  rw [phpCertWrong_badStep, Bool.false_and]
 
 #guard !php.checkLRATFast phpCertWrong
 

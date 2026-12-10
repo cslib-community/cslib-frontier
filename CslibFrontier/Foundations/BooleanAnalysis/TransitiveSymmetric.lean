@@ -60,10 +60,9 @@ Boolean `f` to `fun x => signVal (f x)`, use `BitString.aut_le_aut_comp signVal 
 instance, `BitString.influence_signVal_eq_of_isPretransitive f i i'` and
 `BitString.fourierCoeff_singleton_signVal_eq_of_isPretransitive f i i'` equate the influences and
 the degree-one coefficients of any two coordinates. The checked clients in
-[CslibFrontierTests/BooleanAnalysisTransitiveSymmetric.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisTransitiveSymmetric.lean)
-relabel dictators, use the transposition of the two bits of a conjunction, bound the influences
-of majority, and show that `Tribes_{2,2}` is transitive-symmetric but not symmetric and that a
-dictator on two bits is not transitive-symmetric.
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
+show that `Tribes_{2,2}` is transitive-symmetric but not symmetric and that a dictator on two
+bits is not transitive-symmetric.
 
 ## Main definitions
 
