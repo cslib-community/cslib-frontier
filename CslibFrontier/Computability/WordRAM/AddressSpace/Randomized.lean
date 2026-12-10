@@ -7,30 +7,31 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Tape.Spec
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Spec
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.Event
 
 /-!
-# Adaptive-adversary clocked randomized execution for tape-based word RAMs
+# Adaptive-adversary clocked randomized execution for address-space-based word RAMs
 
 This module adds clocked randomized operational semantics, syntactic `rand`-freeness predicates,
 extended-nonnegative-real expected running time, and CPU-independent randomized solving contracts
-for `Cslib.WordRAM.Tape.Program`, reusing `Cslib.WordRAM.Tape.Outcome` directly with absorbing
-`.halt` and `.fault` outcomes. The syntactic predicates, `Adv`, `Adv.shift`, `Outcome.Bounded`,
-and `Outcome.haltedSet` are universe-polymorphic over `ι : Type*`. While `Cslib.ProbComp` itself is
-universe-polymorphic, the homogeneous `Monad` bind with `ProbComp.unifFin` in `stepRand` and
-`OracleComp.IsQueryBounded` pin `ι` to `Type` in the execution definitions and theorems.
+for `Cslib.WordRAM.AddressSpace.Program`, reusing `Cslib.WordRAM.AddressSpace.Outcome` directly with
+absorbing `.halt` and `.fault` outcomes. The syntactic predicates, `Adv`, `Adv.shift`,
+`Outcome.Bounded`, and `Outcome.haltedSet` are universe-polymorphic over `ι : Type*`. While
+`Cslib.ProbComp` itself is universe-polymorphic, the homogeneous `Monad` bind with
+`ProbComp.unifFin` in `stepRand` and `OracleComp.IsQueryBounded` pin `ι` to `Type` in the execution
+definitions and theorems.
 
 On `Instr.rand dst src`, when the bound stored in `src` fits the CPU word width, `stepRand` draws
-uniformly from the inclusive integer range `[0, regs src]` via `ProbComp.unifFin`, writes the
-sample into `dst`, and advances the program counter by `1`. If the value in `src` does not fit the
-CPU word width, `stepRand` transitions to the absorbing `.fault` outcome. Every non-`rand`
-instruction delegates directly to `Cslib.WordRAM.Tape.stepWith`, with fill words for `Instr.grow`
-supplied by a time- and state-adaptive adversary (`Cslib.WordRAM.Tape.Adv`).
+uniformly from the inclusive integer range `[0, regs src]` via `ProbComp.unifFin`, writes the sample
+into `dst`, and advances the program counter by `1`. If the value in `src` does not fit the CPU word
+width, `stepRand` transitions to the absorbing `.fault` outcome. Every non-`rand` instruction
+delegates directly to `Cslib.WordRAM.AddressSpace.stepWith`, with fill words for `Instr.grow`
+supplied by a time- and state-adaptive adversary (`Cslib.WordRAM.AddressSpace.Adv`).
 
-Expected running time (`Cslib.WordRAM.Tape.expectedTime`) sums `PMF.toOuterMeasure` of
+Expected running time (`Cslib.WordRAM.AddressSpace.expectedTime`) sums `PMF.toOuterMeasure` of
 `(Outcome.haltedSet ι r)ᶜ` (both `.next` and `.fault`) across all step horizons and takes the
 supremum over all adaptive adversaries. Unlike `Cslib.WordRAM.expectedTime` and
 `Cslib.WordRAM.Resizable.expectedTimeDemonic` (which sum only active running mass so faulting
@@ -43,58 +44,64 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
 
 ## Main definitions
 
-* `Cslib.WordRAM.Tape.Instr.IsRandFree`, `Cslib.WordRAM.Tape.Program.IsRandFree`: syntactic absence
-  predicates for `Instr.rand` with `Decidable` instances.
-* `Cslib.WordRAM.Tape.Adv`, `Cslib.WordRAM.Tape.Adv.shift`: time- and state-adaptive growth fill
-  adversaries and temporal shifting.
-* `Cslib.WordRAM.Tape.Outcome.Bounded`, `Cslib.WordRAM.Tape.Outcome.haltedSet`: word-width
-  boundedness and the halted event subset on `Cslib.WordRAM.Tape.Outcome`.
-* `Cslib.WordRAM.Tape.stepRand`, `Cslib.WordRAM.Tape.runRand`, `Cslib.WordRAM.Tape.evalRand`:
-  single-step and clocked randomized execution in `ProbComp` and `PMF`.
-* `Cslib.WordRAM.Tape.RandFaultFree`, `Cslib.WordRAM.Tape.expectedTime`: adaptive-adversary fault
-  freedom and worst-case expected step count in `ℝ≥0∞`.
-* `Cslib.WordRAM.Tape.Program.SolvesRandAt`, `Cslib.WordRAM.Tape.CPUModel.SolvesRand`,
-  `Cslib.WordRAM.Tape.UniformSolvesRand`: randomized solving contracts over the unchanged
-  CPU-independent `Cslib.WordRAM.Tape.ProblemSpec`, with input admissibility on
-  `UniformSolvesRand`.
+* `Cslib.WordRAM.AddressSpace.Instr.IsRandFree`, `Cslib.WordRAM.AddressSpace.Program.IsRandFree`:
+  syntactic absence predicates for `Instr.rand` with `Decidable` instances.
+* `Cslib.WordRAM.AddressSpace.Adv`, `Cslib.WordRAM.AddressSpace.Adv.shift`: time- and state-adaptive
+  growth fill adversaries and temporal shifting.
+* `Cslib.WordRAM.AddressSpace.Outcome.Bounded`, `Cslib.WordRAM.AddressSpace.Outcome.haltedSet`:
+  word-width boundedness and the halted event subset on `Cslib.WordRAM.AddressSpace.Outcome`.
+* `Cslib.WordRAM.AddressSpace.stepRand`, `Cslib.WordRAM.AddressSpace.runRand`,
+  `Cslib.WordRAM.AddressSpace.evalRand`: single-step and clocked randomized execution in `ProbComp`
+  and `PMF`.
+* `Cslib.WordRAM.AddressSpace.RandFaultFree`, `Cslib.WordRAM.AddressSpace.expectedTime`:
+  adaptive-adversary fault freedom and worst-case expected step count in `ℝ≥0∞`.
+* `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt`,
+  `Cslib.WordRAM.AddressSpace.CPUModel.SolvesRand`, `Cslib.WordRAM.AddressSpace.UniformSolvesRand`:
+  randomized solving contracts over the unchanged CPU-independent
+  `Cslib.WordRAM.AddressSpace.ProblemSpec`, with input admissibility on `UniformSolvesRand`.
 
 ## Main results
 
-* `Cslib.WordRAM.Tape.runRand_add`: additive composition of clocked runs with `Adv.shift`.
-* `Cslib.WordRAM.Tape.stepRand_bounded`, `Cslib.WordRAM.Tape.runRand_bounded`: preservation of
-  `Outcome.Bounded` on supported outcomes.
-* `Cslib.WordRAM.Tape.runRand_congr_adv`: adversary independence on `Program.IsGrowFree` programs.
-* `Cslib.WordRAM.Tape.runRand_eq_pure_halted_iff`: full two-way equivalence between pure halting
-  across all adaptive adversaries and `DemonicHalts` on arbitrary programs.
-* `Cslib.WordRAM.Tape.runRand_isQueryBounded_zero_of_isRandFree`: zero oracle queries on
+* `Cslib.WordRAM.AddressSpace.runRand_add`: additive composition of clocked runs with `Adv.shift`.
+* `Cslib.WordRAM.AddressSpace.stepRand_bounded`, `Cslib.WordRAM.AddressSpace.runRand_bounded`:
+  preservation of `Outcome.Bounded` on supported outcomes.
+* `Cslib.WordRAM.AddressSpace.runRand_congr_adv`: adversary independence on `Program.IsGrowFree`
+  programs.
+* `Cslib.WordRAM.AddressSpace.runRand_eq_pure_halted_iff`: full two-way equivalence between pure
+  halting across all adaptive adversaries and `DemonicHalts` on arbitrary programs.
+* `Cslib.WordRAM.AddressSpace.runRand_isQueryBounded_zero_of_isRandFree`: zero oracle queries on
   `rand`-free programs.
-* `Cslib.WordRAM.Tape.runRand_weaken`, `Cslib.WordRAM.Tape.runRand_mapOp`: invariance under tape
-  capability weakening and basis homomorphisms.
-* `Cslib.WordRAM.Tape.expectedTime_le_of_halted`, `Cslib.WordRAM.Tape.expectedTime_eq_top_of_fault`,
-  `Cslib.WordRAM.Tape.almostSurelyHalts_of_expectedTime_ne_top`: tail-sum bounds, divergence to `⊤`
-  on fault, and almost-sure halting from finite expected time.
-* `Cslib.WordRAM.Tape.Program.SolvesRandAt.faultFree`,
-  `Cslib.WordRAM.Tape.Program.SolvesRandAt.of_haltedWithin`,
-  `Cslib.WordRAM.Tape.Program.SolvesAt.toSolvesRandAt`: derived fault freedom from almost-sure
-  halting, finite-horizon constructor, and collapse of deterministic `Program.SolvesAt` into
-  `Program.SolvesRandAt`.
-* `Cslib.WordRAM.Tape.Program.SolvesRandAt.mapOp`, `Cslib.WordRAM.Tape.CPUModel.SolvesRand.mapOp`,
-  `Cslib.WordRAM.Tape.UniformSolvesRand.mapOp`, `Cslib.WordRAM.Tape.Program.SolvesRandAt.weaken`,
-  `Cslib.WordRAM.Tape.CPUModel.SolvesRand.weaken`, `Cslib.WordRAM.Tape.UniformSolvesRand.weaken`:
-  zero-overhead transport of randomized solutions along `Basis.Hom` and `TapeSig.Le`.
+* `Cslib.WordRAM.AddressSpace.runRand_weaken`, `Cslib.WordRAM.AddressSpace.runRand_mapOp`:
+  invariance under address space capability weakening and basis homomorphisms.
+* `Cslib.WordRAM.AddressSpace.expectedTime_le_of_halted`,
+  `Cslib.WordRAM.AddressSpace.expectedTime_eq_top_of_fault`,
+  `Cslib.WordRAM.AddressSpace.almostSurelyHalts_of_expectedTime_ne_top`: tail-sum bounds, divergence
+  to `⊤` on fault, and almost-sure halting from finite expected time.
+* `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt.faultFree`,
+  `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt.of_haltedWithin`,
+  `Cslib.WordRAM.AddressSpace.Program.SolvesAt.toSolvesRandAt`: derived fault freedom from
+  almost-sure halting, finite-horizon constructor, and collapse of deterministic `Program.SolvesAt`
+  into `Program.SolvesRandAt`.
+* `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt.mapOp`,
+  `Cslib.WordRAM.AddressSpace.CPUModel.SolvesRand.mapOp`,
+  `Cslib.WordRAM.AddressSpace.UniformSolvesRand.mapOp`,
+  `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt.weaken`,
+  `Cslib.WordRAM.AddressSpace.CPUModel.SolvesRand.weaken`,
+  `Cslib.WordRAM.AddressSpace.UniformSolvesRand.weaken`: zero-overhead transport of randomized
+  solutions along `Basis.Hom` and `AddressSpaceSig.Le`.
 -/
 
 public section
 
 open scoped ENNReal
 
-namespace Cslib.WordRAM.Tape
+namespace Cslib.WordRAM.AddressSpace
 
 /-! ## Syntactic `rand`-freeness, adversaries, and outcome predicates -/
 
 section Poly
 
-variable {ι : Type*} {σ : TapeSig ι} {B : Basis} {r : ℕ}
+variable {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
 
 /-- An instruction is `rand`-free when it is not `Instr.rand`. -/
 @[expose] def Instr.IsRandFree : Instr σ B r → Prop
@@ -116,7 +123,7 @@ instance (p : Program σ B r) : Decidable p.IsRandFree :=
   inferInstanceAs (Decidable (∀ i ∈ p, i.IsRandFree))
 
 /-- Time- and state-adaptive adversary choosing fill words for `Instr.grow` from the step index,
-current execution state, and grown tape index. -/
+current execution state, and grown address space index. -/
 abbrev Adv (ι : Type*) (r : ℕ) := ℕ → State ι r → ι → ℕ
 
 /-- Shift an adaptive adversary forward by `d` steps. -/
@@ -126,18 +133,18 @@ abbrev Adv (ι : Type*) (r : ℕ) := ℕ → State ι r → ι → ℕ
 /-- Word-width boundedness lifted to execution outcomes. -/
 @[expose] def Outcome.Bounded (w : ℕ) : Outcome ι r → Prop
   | .next s => s.data.Bounded w
-  | .halt tapes => tapes.Bounded
+  | .halt addressSpaces => addressSpaces.Bounded
   | .fault => True
 
 /-- Cleanly halted execution outcomes. -/
 @[expose] def Outcome.haltedSet (ι : Type*) (r : ℕ) : Set (Outcome ι r) :=
-  {cfg | ∃ tapes, cfg = .halt tapes}
+  {cfg | ∃ addressSpaces, cfg = .halt addressSpaces}
 
 end Poly
 
 /-! ## Clocked randomized execution -/
 
-variable {ι : Type} {σ σ₁ σ₂ : TapeSig ι} {B B' : Basis} {r : ℕ}
+variable {ι : Type} {σ σ₁ σ₂ : AddressSpaceSig ι} {B B' : Basis} {r : ℕ}
 
 /-- Execute one randomized step of `p` at CPU width `w` with growth fill selector `fill`.
 When `p[s.pc]? = some (.rand dst src)` and `Fits w (s.data.regs src)`, samples uniformly from the
@@ -180,8 +187,8 @@ private theorem stepRand_eq_stepWith [DecidableEq ι] {w : ℕ} {fill : State ι
 
 /-- Halted outcomes remain fixed under clocked randomized execution. -/
 @[simp] theorem runRand_halted [DecidableEq ι] (w : ℕ) (adv : Adv ι r) (p : Program σ B r)
-    (T : ℕ) (tapes : TapeStore ι) :
-    runRand w adv p T (.halt tapes) = pure (.halt tapes) := by
+    (T : ℕ) (addressSpaces : AddressSpaceStore ι) :
+    runRand w adv p T (.halt addressSpaces) = pure (.halt addressSpaces) := by
   induction T generalizing adv with
   | zero => rfl
   | succ T ih => simp only [runRand, stepRand, pure_bind, ih]
@@ -240,8 +247,8 @@ theorem stepRand_bounded [DecidableEq ι] {w : ℕ} {fill : State ι r → ι �
       cases OracleComp.eq_of_mem_supportWith_pure hmem
       cases hstep : stepWith w (fill s) p s with
       | next s' => exact stepWith_bounded hcfg hstep
-      | halt tapes =>
-        have htapes : tapes = s.data.tapes := by
+      | halt addressSpaces =>
+        have hstore : addressSpaces = s.data.addressSpaces := by
           unfold stepWith at hstep
           rcases hpc : p[s.pc]? with _ | (_ | _ | _ | _ | _ | _)
           · simp [hpc] at hstep
@@ -253,7 +260,7 @@ theorem stepRand_bounded [DecidableEq ι] {w : ℕ} {fill : State ι r → ι �
           · simp [hpc] at hstep
           · simpa [hpc] using hstep.symm
           · simp [hpc] at hstep
-        exact htapes ▸ hcfg.2
+        exact hstore ▸ hcfg.2
       | fault => trivial
 
 /-- Every outcome in the support of `runRand` preserves `Outcome.Bounded w`. -/
@@ -288,7 +295,7 @@ theorem runRand_congr_adv [DecidableEq ι] (w : ℕ) (adv₁ adv₂ : Adv ι r)
     exact congrArg (stepRand w (adv₂ 0) p cfg >>= ·) (funext (ih _ _))
 
 private theorem runRand_eq_pure_halted_of_demonicHalts [DecidableEq ι] {w bound : ℕ}
-    {p : Program σ B r} {s : State ι r} {post : TapeStore ι → Prop}
+    {p : Program σ B r} {s : State ι r} {post : AddressSpaceStore ι → Prop}
     (h : DemonicHalts w p s post bound) (adv : Adv ι r) :
     ∃ fin, post fin ∧ runRand w adv p bound (.next s) = pure (.halt fin) := by
   induction bound generalizing s adv with
@@ -298,7 +305,7 @@ private theorem runRand_eq_pure_halted_of_demonicHalts [DecidableEq ι] {w bound
         (dst src : Fin r) (hpc : p[s.pc]? = some (.rand dst src)) : False :=
       ho (by simpa [stepWith, hpc] using hstep.symm)
     rcases h.stepWith_cases (adv 0 s) with ⟨hhalt, hpost⟩ | ⟨s', hnext, hrest⟩
-    · refine ⟨s.data.tapes, hpost, ?_⟩
+    · refine ⟨s.data.addressSpaces, hpost, ?_⟩
       rw [runRand, stepRand_eq_stepWith (hneRand hhalt (by simp)), hhalt, pure_bind, runRand_halted]
     · rw [runRand, stepRand_eq_stepWith (hneRand hnext (by simp)), hnext, pure_bind]
       exact ih hrest (adv.shift 1)
@@ -313,7 +320,7 @@ private theorem shift_one_advPrepend (v : ℕ) (adv : Adv ι r) :
 /-- Halting purely under every adaptive adversary in `bound` steps is equivalent to `DemonicHalts`
 for every program `p`. -/
 theorem runRand_eq_pure_halted_iff [DecidableEq ι] {w bound : ℕ}
-    {p : Program σ B r} {s : State ι r} {post : TapeStore ι → Prop} :
+    {p : Program σ B r} {s : State ι r} {post : AddressSpaceStore ι → Prop} :
     (∀ adv : Adv ι r, ∃ fin, post fin ∧
       runRand w adv p bound (.next s) = pure (.halt fin)) ↔
       DemonicHalts w p s post bound := by
@@ -345,10 +352,10 @@ theorem runRand_eq_pure_halted_iff [DecidableEq ι] {w bound : ℕ}
           simpa [runRand, stepRand, stepWith, hpc, heval, advPrepend, shift_one_advPrepend] using
             h (advPrepend 0 adv)
       | grow d t ht =>
-        by_cases hfit : Fits w ((s.data.tapes t).frontier + 1)
+        by_cases hfit : Fits w ((s.data.addressSpaces t).frontier + 1)
         · refine .grow hpc hfit fun v t' hpush => ih fun adv => ?_
-          obtain ⟨hv, rfl⟩ := WordTape.push?_eq_some.mp hpush
-          have hmod : v % 2 ^ (s.data.tapes t).width = v := Nat.mod_eq_of_lt hv
+          obtain ⟨hv, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
+          have hmod : v % 2 ^ (s.data.addressSpaces t).width = v := Nat.mod_eq_of_lt hv
           simpa [runRand, stepRand, stepWith, hpc, hfit, hmod, advPrepend,
             shift_one_advPrepend] using h (advPrepend v adv)
         · exact (hfault (by simp [hpc]) (by simp [stepWith, hpc, hfit])).elim
@@ -419,7 +426,7 @@ private theorem runRand_mapInstr [DecidableEq ι] {w : ℕ} {p : Program σ₁ B
     simp only [runRand, hstep]
     exact congrArg (stepRand w (adv 0) p cfg >>= ·) (funext (ih _))
 
-/-- Weakening a program's tape capability signature leaves `runRand` unchanged. -/
+/-- Weakening a program's address space capability signature leaves `runRand` unchanged. -/
 @[simp] theorem runRand_weaken [DecidableEq ι] (hσ : σ₁.Le σ₂) (w : ℕ) (adv : Adv ι r)
     (p : Program σ₁ B r) (T : ℕ) (cfg : Outcome ι r) :
     runRand w adv (p.weaken hσ) T cfg = runRand w adv p T cfg :=
@@ -459,14 +466,14 @@ mass on every `RandFaultFree` execution. -/
 
 private theorem runRand_eq_of_halted_at [DecidableEq ι] {w T t : ℕ} {adv : Adv ι r}
     {p : Program σ B r} {s : State ι r}
-    (hhalt : ∀ cfg ∈ (evalRand w adv p T s).support, ∃ tapes, cfg = .halt tapes)
+    (hhalt : ∀ cfg ∈ (evalRand w adv p T s).support, ∃ addressSpaces, cfg = .halt addressSpaces)
     (ht : T ≤ t) :
     runRand w adv p t (.next s) = runRand w adv p T (.next s) := by
   obtain ⟨k, rfl⟩ : ∃ k, t = T + k := ⟨t - T, by omega⟩
   rw [runRand_add]
   refine (OracleComp.bind_congr_on_support fun cfg hmem => ?_).trans (bind_pure _)
-  obtain ⟨tapes, rfl⟩ := hhalt cfg (by simpa [evalRand, ProbComp.support_eval] using hmem)
-  exact runRand_halted w (adv.shift T) p k tapes
+  obtain ⟨addressSpaces, rfl⟩ := hhalt cfg (by simpa [evalRand, ProbComp.support_eval] using hmem)
+  exact runRand_halted w (adv.shift T) p k addressSpaces
 
 private theorem absorbing_mass_mono [DecidableEq ι] {w t₁ t₂ : ℕ} {adv : Adv ι r}
     {p : Program σ B r} {s : State ι r} {c : Outcome ι r}
@@ -494,7 +501,7 @@ private theorem fault_le_nonHalted [DecidableEq ι] {w t : ℕ} {adv : Adv ι r}
 `expectedTime` is at most `T`. -/
 theorem expectedTime_le_of_halted [DecidableEq ι] {w T : ℕ} {p : Program σ B r} {s : State ι r}
     (hhalt : ∀ (adv : Adv ι r) (cfg : Outcome ι r),
-      cfg ∈ (evalRand w adv p T s).support → ∃ tapes, cfg = .halt tapes) :
+      cfg ∈ (evalRand w adv p T s).support → ∃ addressSpaces, cfg = .halt addressSpaces) :
     expectedTime w p s ≤ T := by
   refine iSup_le fun adv => ?_
   rw [tsum_eq_sum (s := Finset.range T)]
@@ -538,23 +545,24 @@ theorem almostSurelyHalts_of_expectedTime_ne_top [DecidableEq ι] {w : ℕ} {p :
     (evalRand w adv p k s).toOuterMeasure (Outcome.haltedSet ι r)) t))
 
 /-- Program `p` solves `spec` at CPU width `w` within expected time `time` when, from every bounded
-tape store `s` meeting `spec.pre s`, execution has worst-case expected time at most `time s`, halts
-almost surely under every adaptive adversary, and emits only halting tape stores satisfying
-`spec.post s`. Fault freedom follows via `Program.SolvesRandAt.faultFree`. -/
+address space store `s` meeting `spec.pre s`, execution has worst-case expected time at most
+`time s`, halts almost surely under every adaptive adversary, and emits only halting address space
+stores satisfying `spec.post s`. Fault freedom follows via `Program.SolvesRandAt.faultFree`. -/
 @[expose] def Program.SolvesRandAt [DecidableEq ι] (w : ℕ) (p : Program σ B r)
-    (spec : ProblemSpec σ) (time : TapeStore ι → ℝ≥0∞) : Prop :=
+    (spec : ProblemSpec σ) (time : AddressSpaceStore ι → ℝ≥0∞) : Prop :=
   ∀ s, s.Bounded → spec.pre s →
     expectedTime w p (.init s) ≤ time s ∧
     (∀ adv : Adv ι r,
       (⨆ t : ℕ, (evalRand w adv p t (.init s)).toOuterMeasure (Outcome.haltedSet ι r)) = 1) ∧
-    ∀ (adv : Adv ι r) (t : ℕ) (fin : TapeStore ι),
+    ∀ (adv : Adv ι r) (t : ℕ) (fin : AddressSpaceStore ι),
       .halt fin ∈ (evalRand w adv p t (.init s)).support → spec.post s fin
 
 /-- Almost-sure halting implies every execution of a `Program.SolvesRandAt` witness is fault-free,
 even on inputs where `time s = ⊤`. -/
 theorem Program.SolvesRandAt.faultFree [DecidableEq ι] {w : ℕ} {p : Program σ B r}
-    {spec : ProblemSpec σ} {time : TapeStore ι → ℝ≥0∞}
-    (h : p.SolvesRandAt w spec time) {s : TapeStore ι} (hb : s.Bounded) (hpre : spec.pre s) :
+    {spec : ProblemSpec σ} {time : AddressSpaceStore ι → ℝ≥0∞}
+    (h : p.SolvesRandAt w spec time) {s : AddressSpaceStore ι} (hb : s.Bounded)
+    (hpre : spec.pre s) :
     RandFaultFree w p (.init s) := by
   obtain ⟨-, has, -⟩ := h s hb hpre
   intro adv t₀ hf
@@ -569,10 +577,10 @@ theorem Program.SolvesRandAt.faultFree [DecidableEq ι] {w : ℕ} {p : Program �
       simp only [PMF.toOuterMeasure_apply]
       refine tsum_le_tsum fun cfg => ?_
       by_cases hcfg : cfg ∈ Outcome.haltedSet ι r
-      · obtain ⟨tapes, rfl⟩ := hcfg
-        have hm : Outcome.halt tapes ∈ Outcome.haltedSet ι r := ⟨tapes, rfl⟩
+      · obtain ⟨addressSpaces, rfl⟩ := hcfg
+        have hm : Outcome.halt addressSpaces ∈ Outcome.haltedSet ι r := ⟨addressSpaces, rfl⟩
         simpa only [Set.indicator_of_mem hm] using
-          absorbing_mass_mono (s := .init s) (fun a k => runRand_halted w a p k tapes)
+          absorbing_mass_mono (s := .init s) (fun a k => runRand_halted w a p k addressSpaces)
             (le_max_left t t₀)
       · simp [hcfg]
     have hfm : q ≤ (evalRand w adv p m (.init s)).toOuterMeasure (Outcome.haltedSet ι r)ᶜ :=
@@ -586,23 +594,23 @@ theorem Program.SolvesRandAt.faultFree [DecidableEq ι] {w : ℕ} {p : Program �
 /-- `CPUModel` `M` solves `spec` in randomized expected time `time` if some program over its basis
 and register count satisfies `Program.SolvesRandAt` at `M.wordWidth`. -/
 @[expose] def CPUModel.SolvesRand [DecidableEq ι] (M : CPUModel)
-    (spec : ProblemSpec σ) (time : TapeStore ι → ℝ≥0∞) : Prop :=
+    (spec : ProblemSpec σ) (time : AddressSpaceStore ι → ℝ≥0∞) : Prop :=
   ∃ p : Program σ M.basis M.regs, p.SolvesRandAt M.wordWidth spec time
 
-/-- Every bounded tape store meeting `spec.pre` admits at least one CPU width under `allowed`, and
-a single program over basis `B` and `r` registers solves `spec` in randomized expected time
-`time w s` on all admitted `(w, s)` pairs. -/
+/-- Every bounded address space store meeting `spec.pre` admits at least one CPU width under
+`allowed`, and a single program over basis `B` and `r` registers solves `spec` in randomized
+expected time `time w s` on all admitted `(w, s)` pairs. -/
 @[expose] def UniformSolvesRand [DecidableEq ι] (B : Basis) (r : ℕ)
-    (allowed : ℕ → TapeStore ι → Prop) (spec : ProblemSpec σ)
-    (time : ℕ → TapeStore ι → ℝ≥0∞) : Prop :=
+    (allowed : ℕ → AddressSpaceStore ι → Prop) (spec : ProblemSpec σ)
+    (time : ℕ → AddressSpaceStore ι → ℝ≥0∞) : Prop :=
   (∀ s, s.Bounded → spec.pre s → ∃ w, allowed w s) ∧
     ∃ p : Program σ B r,
       ∀ w, p.SolvesRandAt w ⟨fun s => allowed w s ∧ spec.pre s, spec.post⟩ (time w)
 
-/-- Certify `Program.SolvesRandAt` when every execution halts cleanly within `bound s` steps with a
-tape store satisfying `spec.post s`. -/
+/-- Certify `Program.SolvesRandAt` when every execution halts cleanly within `bound s` steps with an
+address space store satisfying `spec.post s`. -/
 theorem Program.SolvesRandAt.of_haltedWithin [DecidableEq ι] {w : ℕ} {p : Program σ B r}
-    {spec : ProblemSpec σ} {bound : TapeStore ι → ℕ}
+    {spec : ProblemSpec σ} {bound : AddressSpaceStore ι → ℕ}
     (h : ∀ s, s.Bounded → spec.pre s → ∀ (adv : Adv ι r) (cfg : Outcome ι r),
       cfg ∈ (evalRand w adv p (bound s) (.init s)).support →
       ∃ fin, cfg = .halt fin ∧ spec.post s fin) :
@@ -629,7 +637,7 @@ theorem Program.SolvesRandAt.of_haltedWithin [DecidableEq ι] {w : ℕ} {p : Pro
 /-- Lift a deterministic `Program.SolvesAt` witness directly into `Program.SolvesRandAt` without
 altering the specification or numerical time bound. -/
 theorem Program.SolvesAt.toSolvesRandAt [DecidableEq ι] {w : ℕ} {p : Program σ B r}
-    {spec : ProblemSpec σ} {time : TapeStore ι → ℕ}
+    {spec : ProblemSpec σ} {time : AddressSpaceStore ι → ℕ}
     (h : p.SolvesAt w spec time) :
     p.SolvesRandAt w spec (fun s => (time s : ℝ≥0∞)) :=
   Program.SolvesRandAt.of_haltedWithin fun s hb hpre adv cfg hcfg => by
@@ -640,7 +648,7 @@ theorem Program.SolvesAt.toSolvesRandAt [DecidableEq ι] {w : ℕ} {p : Program 
 /-- Transport `Program.SolvesRandAt` along a basis homomorphism with the same spec and time
 bound. -/
 theorem Program.SolvesRandAt.mapOp [DecidableEq ι] {w : ℕ} {p : Program σ B r}
-    {spec : ProblemSpec σ} {time : TapeStore ι → ℝ≥0∞}
+    {spec : ProblemSpec σ} {time : AddressSpaceStore ι → ℝ≥0∞}
     (h : p.SolvesRandAt w spec time) (φ : B.Hom B') :
     (p.mapOp φ).SolvesRandAt w spec time := by
   simpa only [Program.SolvesRandAt, expectedTime, evalRand, runRand_mapOp] using h
@@ -648,46 +656,46 @@ theorem Program.SolvesRandAt.mapOp [DecidableEq ι] {w : ℕ} {p : Program σ B 
 /-- Transport `CPUModel.SolvesRand` along a basis homomorphism with the same spec and time
 bound. -/
 theorem CPUModel.SolvesRand.mapOp [DecidableEq ι] {M : CPUModel}
-    {spec : ProblemSpec σ} {time : TapeStore ι → ℝ≥0∞}
+    {spec : ProblemSpec σ} {time : AddressSpaceStore ι → ℝ≥0∞}
     (h : M.SolvesRand spec time) (φ : M.basis.Hom B') :
     (⟨B', M.wordWidth, M.regs⟩ : CPUModel).SolvesRand spec time :=
   match h with
   | ⟨p, hp⟩ => ⟨p.mapOp φ, hp.mapOp φ⟩
 
 /-- Transport `UniformSolvesRand` along a basis homomorphism with the same spec and time bound. -/
-theorem UniformSolvesRand.mapOp [DecidableEq ι] {allowed : ℕ → TapeStore ι → Prop}
-    {spec : ProblemSpec σ} {time : ℕ → TapeStore ι → ℝ≥0∞}
+theorem UniformSolvesRand.mapOp [DecidableEq ι] {allowed : ℕ → AddressSpaceStore ι → Prop}
+    {spec : ProblemSpec σ} {time : ℕ → AddressSpaceStore ι → ℝ≥0∞}
     (h : UniformSolvesRand B r allowed spec time) (φ : B.Hom B') :
     UniformSolvesRand B' r allowed spec time :=
   match h with
   | ⟨hadm, p, hp⟩ => ⟨hadm, p.mapOp φ, fun w => (hp w).mapOp φ⟩
 
-/-- Transport `Program.SolvesRandAt` along tape-capability weakening without altering `pre` or
-`post`. -/
+/-- Transport `Program.SolvesRandAt` along address-space-capability weakening without altering `pre`
+or `post`. -/
 theorem Program.SolvesRandAt.weaken [DecidableEq ι] {w : ℕ} {p : Program σ₁ B r}
-    {spec : ProblemSpec σ₁} {time : TapeStore ι → ℝ≥0∞}
+    {spec : ProblemSpec σ₁} {time : AddressSpaceStore ι → ℝ≥0∞}
     (h : p.SolvesRandAt w spec time) (hσ : σ₁.Le σ₂) :
     (p.weaken hσ).SolvesRandAt w ⟨spec.pre, spec.post⟩ time := by
   simpa only [Program.SolvesRandAt, expectedTime, evalRand, runRand_weaken] using h
 
-/-- Transport `CPUModel.SolvesRand` along tape-capability weakening without altering `pre` or
-`post`. -/
+/-- Transport `CPUModel.SolvesRand` along address-space-capability weakening without altering `pre`
+or `post`. -/
 theorem CPUModel.SolvesRand.weaken [DecidableEq ι] {M : CPUModel}
-    {spec : ProblemSpec σ₁} {time : TapeStore ι → ℝ≥0∞}
+    {spec : ProblemSpec σ₁} {time : AddressSpaceStore ι → ℝ≥0∞}
     (h : M.SolvesRand spec time) (hσ : σ₁.Le σ₂) :
     M.SolvesRand (⟨spec.pre, spec.post⟩ : ProblemSpec σ₂) time :=
   match h with
   | ⟨p, hp⟩ => ⟨p.weaken hσ, hp.weaken hσ⟩
 
-/-- Transport `UniformSolvesRand` along tape-capability weakening without altering `pre` or
+/-- Transport `UniformSolvesRand` along address-space-capability weakening without altering `pre` or
 `post`. -/
-theorem UniformSolvesRand.weaken [DecidableEq ι] {allowed : ℕ → TapeStore ι → Prop}
-    {spec : ProblemSpec σ₁} {time : ℕ → TapeStore ι → ℝ≥0∞}
+theorem UniformSolvesRand.weaken [DecidableEq ι] {allowed : ℕ → AddressSpaceStore ι → Prop}
+    {spec : ProblemSpec σ₁} {time : ℕ → AddressSpaceStore ι → ℝ≥0∞}
     (h : UniformSolvesRand B r allowed spec time) (hσ : σ₁.Le σ₂) :
     UniformSolvesRand B r allowed (⟨spec.pre, spec.post⟩ : ProblemSpec σ₂) time :=
   match h with
   | ⟨hadm, p, hp⟩ => ⟨hadm, p.weaken hσ, fun w => (hp w).weaken hσ⟩
 
-end Cslib.WordRAM.Tape
+end Cslib.WordRAM.AddressSpace
 
 end

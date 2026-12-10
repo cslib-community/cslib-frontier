@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 import CslibFrontier.Foundations.Data.Fin.Embedding
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -1222,8 +1223,7 @@ private theorem onWords_embedScratchIO {k m K : ℕ} {State : Type}
     · by_cases hjo : j = (Fin.last k).castAdd 2
       · subst hjo
         simp [Function.update_of_ne hj, e, embedScratchIO_out, hOeq]
-      · rw [Function.update_of_ne hj]
-        exact hlt (e j) (embedScratchIO_lt_m_of_ne hk hK hV hO hVO j hj hjo)
+      · update_simp using hlt (e j) (embedScratchIO_lt_m_of_ne hk hK hV hO hVO j hj hjo)
   · rintro _ ws ws' em _ ⟨⟨hws', rfl⟩, hrest⟩
     refine ⟨funext fun l => ?_, rfl⟩
     by_cases hl : l ∈ Set.range e
@@ -1233,9 +1233,8 @@ private theorem onWords_embedScratchIO {k m K : ℕ} {State : Type}
       · subst hjo
         simpa [e, embedScratchIO_out] using hjeq
       · simp only [Function.update_of_ne hjo] at hjeq
-        have hne : e j ≠ O := fun h => hjo (e.injective (h.trans (embedScratchIO_out ..).symm))
-        rw [Function.update_of_ne hne]
-        exact hjeq
+        update_simp [fun h => hjo (e.injective (Eq.trans h (embedScratchIO_out ..).symm))] using
+          hjeq
     · have hne : l ≠ O := fun h => hl ⟨(Fin.last k).castAdd 2, (embedScratchIO_out ..).trans h.symm⟩
       rw [hrest l hl, Function.update_of_ne hne]
 
@@ -1314,8 +1313,7 @@ private theorem update_lt_empty {m : ℕ} {T : Fin (m + 6)} (hT : m ≤ T.val)
     {f : Fin (m + 6) → List Bool} (hf : ∀ l : Fin (m + 6), l.val < m → f l = [])
     (v : List Bool) (l : Fin (m + 6)) (hl : l.val < m) :
     Function.update f T v l = [] := by
-  have hne : l ≠ T := fun h => by subst h; omega
-  rw [Function.update_of_ne hne, hf l hl]
+  update_simp using hf l hl
 
 private structure StackRoutines {α σ : Type} (enc : α ↪ List Bool)
     (M : CountingStackMachine σ) (start : α → σ) where
@@ -2083,9 +2081,7 @@ private theorem exists_stackRoutines {α σ : Type}
         · subst h3; rw [hB_C]; omega
         · by_cases h4 : i = V
           · subst h4; rw [hB_V, length_delimit]; omega
-          · have hnil : B s i = [] := by
-              simp only [B, stackTapes, Function.update_of_ne h1,
-                Function.update_of_ne h2, Function.update_of_ne h3, Function.update_of_ne h4]
+          · have hnil : B s i = [] := by update_simp [B, stackTapes]
             rw [hnil]; exact Nat.zero_le _
   · intro a
     have hs0 := A.hS a _ _ .init

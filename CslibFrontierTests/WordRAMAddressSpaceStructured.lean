@@ -7,25 +7,26 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.WordRAM.Tape.Randomized
-import CslibFrontier.Computability.WordRAM.Tape.Structured
+import CslibFrontier.Computability.WordRAM.AddressSpace.Randomized
+import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
 
-/-! Boundary witnesses for `Cslib.WordRAM.Tape.Structured` and `Cslib.WordRAM.Tape.Randomized`. -/
+/-! Boundary witnesses for `Cslib.WordRAM.AddressSpace.Structured` and
+`Cslib.WordRAM.AddressSpace.Randomized`. -/
 
 set_option linter.privateModule false
 
-namespace CslibFrontierTests.WordRAMTapeStructured
+namespace CslibFrontierTests.WordRAMAddressSpaceStructured
 
 open Cslib (ProbComp)
-open Cslib.WordRAM (Basis Fits TapeSig TapeStore WordTape fits_one)
-open Cslib.WordRAM.Tape
+open Cslib.WordRAM (Basis Fits AddressSpaceSig AddressSpaceStore AddressSpace fits_one)
+open Cslib.WordRAM.AddressSpace
 
 private inductive CopyPort where
   | inp
   | buf
   deriving DecidableEq
 
-private def copySig : TapeSig CopyPort
+private def copySig : AddressSpaceSig CopyPort
   | .inp => .readOnly
   | .buf => .readWrite .full
 
@@ -39,7 +40,7 @@ private def copyBody : Code copySig .additive 5 :=
   .op (.alu addOp 0 ![0, 4])
 
 private def copyGrowCode : Code copySig .additive 5 :=
-  .seq (.op (.tapeLen 1 .inp)) <|
+  .seq (.op (.addressSpaceLen 1 .inp)) <|
   .seq (.op (.const 4 1)) <|
   .loop (.lt 0 1) copyBody
 
@@ -49,17 +50,17 @@ private def copySpec : ProblemSpec copySig where
     (fin .buf).frontier = (s .inp).frontier ∧
       ∀ j < (s .inp).frontier, (fin .buf).read? j = (s .inp).read? j
 
-private def copyAllowed (w : ℕ) (s : TapeStore CopyPort) : Prop :=
+private def copyAllowed (w : ℕ) (s : AddressSpaceStore CopyPort) : Prop :=
   (s .buf).width ≤ w ∧ Fits w ((s .inp).frontier + 1)
 
-private def copyInv (s : TapeStore CopyPort) (x : Data CopyPort 5) : Prop :=
+private def copyInv (s : AddressSpaceStore CopyPort) (x : Data CopyPort 5) : Prop :=
   let n := (s .inp).frontier
   ∃ i b g, i ≤ n ∧ x.regs = ![i, n, b, g, 1] ∧
-    x.tapes .inp = s .inp ∧ (x.tapes .buf).width = (s .buf).width ∧
-    (x.tapes .buf).frontier = i ∧
-    ∀ j < i, (x.tapes .buf).read? j = (s .inp).read? j
+    x.addressSpaces .inp = s .inp ∧ (x.addressSpaces .buf).width = (s .buf).width ∧
+    (x.addressSpaces .buf).frontier = i ∧
+    ∀ j < i, (x.addressSpaces .buf).read? j = (s .inp).read? j
 
-private theorem copyGrow_body {w : ℕ} {s : TapeStore CopyPort} {x : Data CopyPort 5}
+private theorem copyGrow_body {w : ℕ} {s : AddressSpaceStore CopyPort} {x : Data CopyPort 5}
     (ha : copyAllowed w s) (hb : s.Bounded) (hpre : copySpec.pre s)
     (hinv : copyInv s x) (hlt : x.regs 0 < x.regs 1) :
     CodeExecPeak w copyBody x
@@ -73,35 +74,40 @@ private theorem copyGrow_body {w : ℕ} {s : TapeStore CopyPort} {x : Data CopyP
   have hbit : (s .inp).mem i < 2 := by simpa [Fits, hinpW] using (hb .inp).1 i hilt
   have hbitBuf : Fits (s .buf).width ((s .inp).mem i) :=
     lt_of_lt_of_le hbit (by simpa using Nat.pow_le_pow_right Nat.two_pos hbufW1)
-  have hread : (s .inp).read? i = some ((s .inp).mem i) := WordTape.read?_eq_some.mpr ⟨hilt, rfl⟩
-  refine .seq (n₂ := 3) (mid := fun y peak => ∃ v t₁, (x.tapes .buf).push? v = some t₁ ∧
-    y = (x.setTape .buf t₁).set 3 (x.tapes .buf).frontier ∧ peak = fun i => (y.tapes i).frontier)
+  have hread : (s .inp).read? i = some ((s .inp).mem i) :=
+    AddressSpace.read?_eq_some.mpr ⟨hilt, rfl⟩
+  refine .seq (n₂ := 3) (mid := fun y peak => ∃ v t₁, (x.addressSpaces .buf).push? v = some t₁ ∧
+    y = (x.setAddressSpace .buf t₁).set 3 (x.addressSpaces .buf).frontier ∧
+    peak = fun i => (y.addressSpaces i).frontier)
     (.grow (by simpa [hbf] using hnSucc.of_le (by omega))
       fun v t₁ hp => ⟨v, t₁, hp, rfl, rfl⟩)
     fun y1 peak1 ⟨v, t₁, hpush, hy1, hpk1⟩ => ?_
   subst hy1
   subst hpk1
-  obtain ⟨-, rfl⟩ := WordTape.push?_eq_some.mp hpush
-  let t1 : WordTape :=
-    ⟨(x.tapes .buf).width, (x.tapes .buf).frontier + 1,
-      Function.update (x.tapes .buf).mem (x.tapes .buf).frontier v⟩
-  let y1 : Data CopyPort 5 := (x.setTape .buf t1).set 3 (x.tapes .buf).frontier
+  obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
+  let t1 : AddressSpace :=
+    ⟨(x.addressSpaces .buf).width, (x.addressSpaces .buf).frontier + 1,
+      Function.update (x.addressSpaces .buf).mem (x.addressSpaces .buf).frontier v⟩
+  let y1 : Data CopyPort 5 := (x.setAddressSpace .buf t1).set 3 (x.addressSpaces .buf).frontier
   let y2 : Data CopyPort 5 := y1.set 2 ((s .inp).mem i)
-  let t2 : WordTape :=
-    ⟨(x.tapes .buf).width, (x.tapes .buf).frontier + 1,
-      Function.update (Function.update (x.tapes .buf).mem (x.tapes .buf).frontier v) i
+  let t2 : AddressSpace :=
+    ⟨(x.addressSpaces .buf).width, (x.addressSpaces .buf).frontier + 1,
+      Function.update
+        (Function.update (x.addressSpaces .buf).mem (x.addressSpaces .buf).frontier v) i
         ((s .inp).mem i)⟩
-  let y3 : Data CopyPort 5 := y2.setTape .buf t2
+  let y3 : Data CopyPort 5 := y2.setAddressSpace .buf t2
   let y4 : Data CopyPort 5 := y3.set 0 (i + 1)
-  refine .seq (n₂ := 2) (mid := fun y peak => y = y2 ∧ peak = fun t => (y1.tapes t).frontier)
-    (.op (y := y2) (by simp [Op.eval, y2, y1, t1, Data.set, Data.setTape, hregs, hinp, hread,
-      Data.put, hbitBuf.mono hwBuf]) ⟨rfl, rfl⟩)
+  refine .seq (n₂ := 2)
+    (mid := fun y peak => y = y2 ∧ peak = fun t => (y1.addressSpaces t).frontier)
+    (.op (y := y2) (by simp [Op.eval, y2, y1, t1, Data.set, Data.setAddressSpace, hregs, hinp,
+      hread, Data.put, hbitBuf.mono hwBuf]) ⟨rfl, rfl⟩)
     fun _ _ ⟨hEq, hpk2⟩ => ?_
   subst hEq
   subst hpk2
-  refine .seq (n₂ := 1) (mid := fun y peak => y = y3 ∧ peak = fun t => (y2.tapes t).frontier)
-    (.op (y := y3) (by simp [Op.eval, y2, y1, t1, y3, t2, Data.set, Data.setTape, hregs, hbf, hbw,
-      WordTape.write?, hbitBuf]) ⟨rfl, rfl⟩)
+  refine .seq (n₂ := 1)
+    (mid := fun y peak => y = y3 ∧ peak = fun t => (y2.addressSpaces t).frontier)
+    (.op (y := y3) (by simp [Op.eval, y2, y1, t1, y3, t2, Data.set, Data.setAddressSpace, hregs,
+      hbf, hbw, AddressSpace.write?, hbitBuf]) ⟨rfl, rfl⟩)
     fun _ _ ⟨hEq, hpk3⟩ => ?_
   subst hEq
   subst hpk3
@@ -110,21 +116,21 @@ private theorem copyGrow_body {w : ℕ} {s : TapeStore CopyPort} {x : Data CopyP
     omega
   have hiFit : Fits w (i + 1) := hnSucc.of_le (by omega)
   refine .op (y := y4) (by simp [Op.eval, addOp, Basis.additive, Basis.restrict,
-    Cslib.WordRAM.StandardOp.eval, y2, y1, y3, y4, Data.set, Data.setTape, hregs, Data.put,
+    Cslib.WordRAM.StandardOp.eval, y2, y1, y3, y4, Data.set, Data.setAddressSpace, hregs, Data.put,
     hiFit]) ⟨?_, hdec, fun t => ?_⟩
   · refine ⟨i + 1, (s .inp).mem i, i, hilt, ?_,
-      by simp [y4, y3, y2, y1, Data.set, Data.setTape, hinp],
-      by simp [y4, y3, t2, Data.set, Data.setTape, hbw],
-      by simp [y4, y3, t2, Data.set, Data.setTape, hbf], fun j hj => ?_⟩
+      by simp [y4, y3, y2, y1, Data.set, Data.setAddressSpace, hinp],
+      by simp [y4, y3, t2, Data.set, Data.setAddressSpace, hbw],
+      by simp [y4, y3, t2, Data.set, Data.setAddressSpace, hbf], fun j hj => ?_⟩
     · ext k
-      fin_cases k <;> simp [y4, y3, y2, y1, Data.set, Data.setTape, hregs, hbf, n]
+      fin_cases k <;> simp [y4, y3, y2, y1, Data.set, Data.setAddressSpace, hregs, hbf, n]
     · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hltj | rfl
-      · simpa [y4, y3, t2, Data.set, Data.setTape, WordTape.read?, hbf, hltj,
+      · simpa [y4, y3, t2, Data.set, Data.setAddressSpace, AddressSpace.read?, hbf, hltj,
           Nat.le_of_lt hltj, Nat.ne_of_lt hltj] using hcopy j hltj
-      · simp [y4, y3, t2, Data.set, Data.setTape, WordTape.read?, hbf, hilt, n]
-  · cases t <;> simp [y1, t1, y2, y3, t2, Data.set, Data.setTape, hinp, hbf] <;> omega
+      · simp [y4, y3, t2, Data.set, Data.setAddressSpace, AddressSpace.read?, hbf, hilt, n]
+  · cases t <;> simp [y1, t1, y2, y3, t2, Data.set, Data.setAddressSpace, hinp, hbf] <;> omega
 
-private theorem copyGrow_halts_peak {w : ℕ} {s : TapeStore CopyPort}
+private theorem copyGrow_halts_peak {w : ℕ} {s : AddressSpaceStore CopyPort}
     (ha : copyAllowed w s) (hb : s.Bounded) (hpre : copySpec.pre s) :
     DemonicHaltsPeak w copyGrowCode.program (.init s)
       (fun fin peak => copySpec.post s fin ∧ peak .buf = (s .inp).frontier)
@@ -149,7 +155,7 @@ private theorem copyGrow_halts_peak {w : ℕ} {s : TapeStore CopyPort}
       match k with
       | 0 | 1 | 2 | 3 | 4 => simp [x2, x1, Data.set, Data.init, n]
   have hcode : CodeExecPeak w copyGrowCode (.init s)
-      (fun y peak => copySpec.post s y.tapes ∧ peak .buf ≤ n) (6 * n + 4) := by
+      (fun y peak => copySpec.post s y.addressSpaces ∧ peak .buf ≤ n) (6 * n + 4) := by
     refine .mono (b₁ := 1 + (1 + (n * (4 + 2) + 2))) ?_ (fun _ _ h => h) (by omega)
     refine .seq (mid := fun y peak => y = x1 ∧ peak = fun t => (s t).frontier)
       (.op (y := x1) (by simp [Op.eval, x1, Data.init, Data.put, hn, n]) ⟨rfl, rfl⟩) ?_
@@ -188,7 +194,7 @@ example (w : ℕ) (n : ℕ) (hw : Fits w (n + 1)) :
     have hw1 : 1 ≤ w := Nat.pos_of_ne_zero fun h0 => by simp [Fits, h0] at hw
     exact (copyGrow_halts_peak ⟨hbw ▸ hw1, hw⟩ hb hpre).mono (fun _ _ h => h.1) le_rfl
 
-private def bitSig : TapeSig Unit :=
+private def bitSig : AddressSpaceSig Unit :=
   fun _ => .readWrite .fixed
 
 private def coinProg : Program bitSig .standard 3 :=
@@ -198,22 +204,22 @@ private def coinProg : Program bitSig .standard 3 :=
   , .halt
   ]
 
-private def bitStore (b : ℕ) : TapeStore Unit :=
-  fun _ => ⟨1, 1, Function.update (WordTape.ofList 1 [0]).mem 0 b⟩
+private def bitStore (b : ℕ) : AddressSpaceStore Unit :=
+  fun _ => ⟨1, 1, Function.update (AddressSpace.ofList 1 [0]).mem 0 b⟩
 
 private def coinSpec : ProblemSpec bitSig where
-  pre s := s = fun _ => WordTape.ofList 1 [0]
+  pre s := s = fun _ => AddressSpace.ofList 1 [0]
   post _ fin := (fin ()).read? 0 = some 0 ∨ (fin ()).read? 0 = some 1
 
 private theorem runRand_coin (adv : Adv Unit 3) :
-    runRand 1 adv coinProg 4 (.next (.init (fun _ => WordTape.ofList 1 [0]))) = (do
+    runRand 1 adv coinProg 4 (.next (.init (fun _ => AddressSpace.ofList 1 [0]))) = (do
       let k ← ProbComp.unifFin 1
       pure (.halt (bitStore k.val))) := by
   have hstep : ∀ k : Fin 2,
-      (WordTape.ofList 1 [0]).write? 0 k.val = some (bitStore k.val ()) := fun k =>
-    WordTape.write?_eq_some.mpr ⟨by decide, k.isLt, rfl⟩
-  let d1 : Data Unit 3 := (Data.init (fun _ => WordTape.ofList 1 [0])).set 0 1
-  have h0 (fill) : stepRand 1 fill coinProg (.next (.init (fun _ => WordTape.ofList 1 [0]))) =
+      (AddressSpace.ofList 1 [0]).write? 0 k.val = some (bitStore k.val ()) := fun k =>
+    AddressSpace.write?_eq_some.mpr ⟨by decide, k.isLt, rfl⟩
+  let d1 : Data Unit 3 := (Data.init (fun _ => AddressSpace.ofList 1 [0])).set 0 1
+  have h0 (fill) : stepRand 1 fill coinProg (.next (.init (fun _ => AddressSpace.ofList 1 [0]))) =
       pure (.next ⟨1, d1⟩) := by
     simp [stepRand, coinProg, stepWith, Op.eval, State.init, Data.init, Data.put, Fits, d1]
   have h1 (fill) : stepRand 1 fill coinProg (.next ⟨1, d1⟩) = (do
@@ -227,27 +233,27 @@ private theorem runRand_coin (adv : Adv Unit 3) :
   funext k
   have hne0 : (2 : Fin 3) ≠ 0 := by decide
   have hne1 : (2 : Fin 3) ≠ 1 := by decide
-  let d3 : Data Unit 3 := (d1.set 1 k.val).setTape () (bitStore k.val ())
+  let d3 : Data Unit 3 := (d1.set 1 k.val).setAddressSpace () (bitStore k.val ())
   have h2 (fill) : stepRand 1 fill coinProg (.next ⟨2, d1.set 1 k.val⟩) =
       pure (.next ⟨3, d3⟩) := by
     simp [stepRand, coinProg, stepWith, Op.eval, d1, d3, Data.init, Data.set, hne0, hne1, hstep k]
-  have htapes : d3.tapes = bitStore k.val := by
+  have hstore : d3.addressSpaces = bitStore k.val := by
     funext u
     cases u
     rfl
   have hpc3 : coinProg[3]? = some .halt := rfl
   have h3 (fill) : stepRand 1 fill coinProg (.next ⟨3, d3⟩) = pure (.halt (bitStore k.val)) := by
     rw [stepRand, hpc3]
-    simp only [stepWith, hpc3, htapes]
+    simp only [stepWith, hpc3, hstore]
   rw [pure_bind, runRand, h2, pure_bind, runRand, h3, pure_bind, runRand]
 
 example (adv : Adv Unit 3) :
-    evalRand 1 adv coinProg 4 (.init (fun _ => WordTape.ofList 1 [0]))
+    evalRand 1 adv coinProg 4 (.init (fun _ => AddressSpace.ofList 1 [0]))
       (.halt (bitStore 0)) = 2⁻¹ ∧
-    evalRand 1 adv coinProg 4 (.init (fun _ => WordTape.ofList 1 [0]))
+    evalRand 1 adv coinProg 4 (.init (fun _ => AddressSpace.ofList 1 [0]))
       (.halt (bitStore 1)) = 2⁻¹ := by
   have hne : bitStore 0 ≠ bitStore 1 := fun h => by
-    have := congrArg (fun st : TapeStore Unit => (st ()).mem 0) h
+    have := congrArg (fun st : AddressSpaceStore Unit => (st ()).mem 0) h
     simp [bitStore] at this
   simp [evalRand, runRand_coin, ProbComp.eval_unifFin, Fin.sum_univ_two, hne, hne.symm]
 
@@ -262,7 +268,7 @@ example : coinProg.SolvesRandAt 1 coinSpec (fun _ => 4) :=
     · exact Or.inl rfl
     · exact Or.inr rfl
 
-example (w : ℕ) (fill : State Unit 2 → Unit → ℕ) (s : TapeStore Unit) :
+example (w : ℕ) (fill : State Unit 2 → Unit → ℕ) (s : AddressSpaceStore Unit) :
     stepRand w fill (B := .standard) (σ := bitSig) [.rand 0 1]
       (.next ⟨0, ⟨![0, 2 ^ w], s⟩⟩) = pure .fault ∧
     expectedTime w (B := .standard) (σ := bitSig) [.rand 0 1]
@@ -273,19 +279,19 @@ example (w : ℕ) (fill : State Unit 2 → Unit → ℕ) (s : TapeStore Unit) :
   refine ⟨hstep, expectedTime_eq_top_of_fault (adv := fun _ _ _ => 0) (t₀ := 1) ?_⟩
   simp [evalRand, runRand, stepRand, Fits]
 
-example (w : ℕ) (s : TapeStore Unit) :
+example (w : ℕ) (s : AddressSpaceStore Unit) :
     DemonicHalts w (B := .standard) (σ := bitSig) (r := 1) [.halt, .rand 0 0] (.init s)
       (· = s) 1 :=
   runRand_eq_pure_halted_iff.mp fun _ =>
     ⟨s, rfl, by simp [runRand, stepRand, stepWith, State.init, Data.init]⟩
 
-example {ι : Type} [DecidableEq ι] {σ : TapeSig ι} :
+example {ι : Type} [DecidableEq ι] {σ : AddressSpaceSig ι} :
     ¬ UniformSolvesRand .standard 0 (fun _ _ => False)
       (⟨fun _ => True, fun _ _ => True⟩ : ProblemSpec σ) (fun _ _ => 0) := by
   rintro ⟨hadm, -⟩
-  have hb : TapeStore.Bounded (fun _ : ι => WordTape.empty 0) :=
+  have hb : AddressSpaceStore.Bounded (fun _ : ι => AddressSpace.empty 0) :=
     fun _ => ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩
   obtain ⟨_, h⟩ := hadm _ hb trivial
   exact h
 
-end CslibFrontierTests.WordRAMTapeStructured
+end CslibFrontierTests.WordRAMAddressSpaceStructured
