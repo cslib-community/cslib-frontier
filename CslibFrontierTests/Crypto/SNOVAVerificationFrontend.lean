@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.SNOVA.VerificationFrontend
+import CslibFrontier.Crypto.Computational.SNOVA.VerificationFrontend
 
 /-!
 # Tests for the SNOVA v3.0 verification frontend
@@ -17,14 +17,15 @@ concatenation and non-square reindexing, Algorithm 20's exact signature parsing 
 final equality boundary. They do not instantiate SNOVA's public map or make a security claim.
 -/
 
-public section
+-- This module checks the exported SNOVA API and exports no test fixtures.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.SNOVAVerificationFrontend
 
 open Cslib.Crypto Cslib.Crypto.SNOVA
 
 /-- Non-square `q = 16` parameters (`v = 1, o = 2, l = 2, r = 3`) used across the tests. -/
-abbrev params : VerificationParams where
+private abbrev params : VerificationParams where
   encoding := .q16
   v := 1
   o := 2
@@ -32,7 +33,7 @@ abbrev params : VerificationParams where
   r := 3
 
 /-- Odd-coefficient `q = 16` parameters (`n * l * r = 3`) exercising unused-nibble rejection. -/
-abbrev oddParams : VerificationParams where
+private abbrev oddParams : VerificationParams where
   encoding := .q16
   v := 2
   o := 1

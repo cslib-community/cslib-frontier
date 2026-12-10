@@ -40,16 +40,10 @@ SNOVA specification explicitly says that no general reductionist security proof 
 
 * `Cslib.Crypto.SNOVA.length_decodeCoefficients`: Algorithm 2 produces exactly the requested
   number of field elements across full and shortened groups.
-* `Cslib.Crypto.SNOVA.length_verificationHashInputWithXof`: Algorithm 12's XOF input is always
-  128 bytes (`48 + 64 + 16`).
 * `Cslib.Crypto.SNOVA.getElem_reorderVerificationHash`: Algorithm 12's reindexing maps
   `d[i * r * l + j1 * l + i1]` to `mh[i * l * r + i1 * r + j1]`.
-* `Cslib.Crypto.SNOVA.toList_shake256XOF`: the typed XOF adapter agrees byte-for-byte with
-  `Keccak.shake256`.
 * `Cslib.Crypto.SNOVA.salt_toList_of_decodeSignature_eq_some`: Algorithm 20 extracts the exact
   final 16 bytes of the signature as the salt.
-* `Cslib.Crypto.SNOVA.verifyWithXof_eq_true_iff`: Algorithm 21 accepts exactly when signature
-  decoding and public-map evaluation succeed and equal the complete Algorithm 12 hash.
 
 ## References
 
@@ -163,8 +157,8 @@ end VerificationParams
 only the representation; field operations belong to the separate public-map development. -/
 abbrev FieldElement (P : VerificationParams) := Fin P.encoding.modulus
 
-instance (P : VerificationParams) : NeZero P.encoding.modulus :=
-  ⟨(Encoding.modulus_pos P.encoding).ne'⟩
+instance (encoding : Encoding) : NeZero encoding.modulus :=
+  ⟨(Encoding.modulus_pos encoding).ne'⟩
 
 /-- Number of bytes used for `count` field elements. This is the specification/reference formula
 `ceil(Nb * count / Nq)`, so a final partial group need not occupy all `Nb` bytes. -/
@@ -324,7 +318,8 @@ theorem salt_toList_of_decodeSignature_eq_some {P : VerificationParams}
       simp only [hdec, Option.some.injEq] at h
       subst h
       refine List.ext_getElem ?_ ?_
-      · simp [VerificationParams.signatureBytes] at hlen ⊢
+      · simp only [VerificationParams.signatureBytes, FixedBytes.length_toList,
+          List.length_drop] at hlen ⊢
         omega
       · intro i hi₁ hi₂
         simp only [FixedBytes.toList, List.getElem_ofFn, List.getElem_drop]
@@ -377,11 +372,7 @@ digest, then the 16-byte salt. -/
 private theorem length_flatMap_range_const {α : Type*} (n c : ℕ) (f : ℕ → List α)
     (hf : ∀ i, (f i).length = c) :
     ((List.range n).flatMap f).length = n * c := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.flatMap_append, List.length_append, ih, List.flatMap_singleton, hf]
-    rw [Nat.add_mul, Nat.one_mul]
+  simp [List.length_flatMap, hf]
 
 private theorem getElem_flatMap_range_const {α : Type*} (n c : ℕ) (f : ℕ → List α)
     (hf : ∀ i, (f i).length = c) {a b : ℕ} (ha : a < n) (hb : b < c)
