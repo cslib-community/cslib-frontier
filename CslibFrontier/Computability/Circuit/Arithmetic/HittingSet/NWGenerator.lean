@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
-public import CslibFrontier.Foundations.Data.MvPolynomial.PartialEval
-public import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.MvPolynomial.PartialEval
+import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.TotalDegree
 

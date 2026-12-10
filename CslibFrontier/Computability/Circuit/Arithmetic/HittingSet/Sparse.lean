@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
-public import Mathlib.Algebra.CharZero.Defs
 public import Mathlib.NumberTheory.PrimeCounting
-import Mathlib.Data.Nat.Factorization.Defs
 import Mathlib.LinearAlgebra.Vandermonde
 
 /-!
