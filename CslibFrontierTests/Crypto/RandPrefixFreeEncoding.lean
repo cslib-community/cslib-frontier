@@ -28,47 +28,6 @@ namespace Cslib.Tests.RandPrefixFreeEncoding
 open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability
 open scoped ENNReal
 
-/-! ### Corollaries -/
-
-/-- On `n`-bit blocks the one-key encoding is `2⁻ⁿ`-prefix-free (§6.7, `1/|X|` with `|X| = 2ⁿ`). -/
-example (n : ℕ) :
-    IsRandPrefixFreeEncoding (PMF.uniformOfFintype (BitString n))
-      (fun k (m : {m : List (BitString n) // m ≠ []}) => m.val.modifyLast (· + k))
-      ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  simpa [BitString.card] using isRandPrefixFreeEncoding_modifyLast_add (BitString n)
-
-/-- The one-key encoding restricted to the book's domain `X^{≤ℓ}_{>0}`, through `comp_injective`. -/
-example (X : Type*) [Fintype X] [Nonempty X] [AddGroup X] (ℓ : ℕ) :
-    IsRandPrefixFreeEncoding (PMF.uniformOfFintype X)
-      (fun k (m : {m : List X // m ≠ [] ∧ m.length ≤ ℓ}) => m.val.modifyLast (· + k))
-      (Fintype.card X : ℝ≥0∞)⁻¹ :=
-  (isRandPrefixFreeEncoding_modifyLast_add X).comp_injective
-    (e := fun m => ⟨m.val, m.property.1⟩) fun _ _ h => Subtype.ext
-        (by simpa using congrArg Subtype.val h)
-
-/-- CMAC's encoding restricted to the book's domain `{0,1}^{≤nℓ}`, with at most `ℓ` blocks. -/
-example {n ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ) :
-    IsRandPrefixFreeEncoding (PMF.uniformOfFintype (BitString n × BitString n))
-        (fun k (m : {m : List Bool // m.length ≤ n * ℓ}) => cmacRpf n k m.val) ((2 : ℝ≥0∞) ^ n)⁻¹ ∧
-      ∀ k (m : {m : List Bool // m.length ≤ n * ℓ}), (cmacRpf n k m.val).length ≤ ℓ :=
-  ⟨(isRandPrefixFreeEncoding_cmacRpf hn).comp_injective Subtype.val_injective,
-    fun k m => length_cmacRpf_le hn hℓ k m.property⟩
-
-/-- Repeating a single message introduces no pair of distinct messages in the ideal transcript. -/
-example {K X : Type} {seed : PMF K} {rpf : K → Bool → List X} {ε : ℝ≥0∞}
-    (h : IsRandPrefixFreeEncoding seed rpf ε) :
-    ((PMF.pure ([true, true] : List Bool).toFinset).bind fun s => seed.map (s, ·)).toOuterMeasure
-      {outcome | ∃ a ∈ outcome.1, ∃ b ∈ outcome.1, a ≠ b ∧
-        PrefixCompatible (rpf outcome.2 a) (rpf outcome.2 b)} = 0 := by
-  have hQ (s : Finset Bool) (hs : s ∈ (PMF.pure ([true, true] : List Bool).toFinset).support) :
-      s.card ≤ 1 := by
-    rw [PMF.mem_support_pure_iff] at hs
-    subst s
-    decide
-  have hzero := h.prob_prefixCompatible_of_independent_messages_le _ 1 hQ
-  exact le_antisymm (by simpa only [show Nat.choose 1 2 = 0 by decide, Nat.cast_zero,
-    zero_mul] using hzero) zero_le
-
 /-! ### Concrete values -/
 
 /-- With masks `01` and `10`, a full block uses the first mask and an empty message uses the

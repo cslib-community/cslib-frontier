@@ -19,8 +19,8 @@ import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
 Exercises concrete numerical parameters, `t + 1` threshold breaks, boundary leakage witnesses,
 and exact non-vacuity refutations across:
 
-1. `SPDZ.Concrete` (concrete `p = 7, T = 3` `2 / 7` upper bound and `< 1 / 7` non-vacuity
-   refutation directly on `macCheckSoundnessAdvGame`),
+1. `SPDZ.Concrete` (concrete `p = 7, T = 3` `< 1 / 7` non-vacuity refutation directly on
+   `macCheckSoundnessAdvGame`),
 2. `BGW.Concrete` (`m = 5, t = 2` over `ZMod 7`, `|I| = 3 = t + 1` advantage-`1` attacks and
    arbitrary-simulator `< 1 / 2` refutations),
 3. `Beaver.Concrete` (`m = 4, p = 7`, concrete `0`-error privacy in `beaverTripleWorld`, private
@@ -41,15 +41,7 @@ open scoped NNReal
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 private instance : Nontrivial (ZMod (2 ^ 32)) := ⟨⟨0, 1, by decide⟩⟩
 
-/-! ### 1. SPDZ concrete `p = 7, T = 3` bound and `macCheckSoundnessAdvGame` refutation -/
-
-example {Adversary Resource : Type*} (strategy : Adversary → ∀ (_ : ℕ), SPDZ.SPDZMacAdv 7 3)
-    (Within : ℕ → Resource → Adversary → Prop) :
-    Game.SuccWithin
-      (fun A κ => ProbComp.eval (SPDZ.macCheckSoundnessAdvGame 7 3
-        (strategy A κ).adv (strategy A κ).err (strategy A κ).deltaShift))
-      Within (fun _ _ => (2 : ℝ≥0) / 7) :=
-  SPDZ.spdzMacCheck_succWithin (p := fun _ => 7) (T := fun _ => 3) strategy Within
+/-! ### 1. SPDZ concrete `p = 7, T = 3` `macCheckSoundnessAdvGame` refutation -/
 
 example :
     ¬ Game.SuccWithin

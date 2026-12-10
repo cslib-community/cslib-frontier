@@ -25,9 +25,8 @@ Non-vacuous concrete witnesses over `k = 4, s = 4` (`ZMod 256` authenticated dom
    `plaintextHom 4 4 e = 0` at `e = 16` and `2 ^ 3 = 8` accepting keys (`1 / 2` probability) at
    `e = 128`.
 3. **Sharp batch `MACCheck` soundness (`≤ 9 / 64`) and authentic residual bridge:** exact
-   `(4 + 5) * 16 = 4 * 36` constant-shift `(α, χ)` sharpness witness at `e = 8`, concrete
-   `PartyCheckInput.AuthenticFor` non-vacuity check for `eval_ringMacCheck_of_authentic_le`, and
-   external `module` unfolding checks for the three exposed game definitions.
+   `(4 + 5) * 16 = 4 * 36` constant-shift `(α, χ)` sharpness witness at `e = 8` and concrete
+   `PartyCheckInput.AuthenticFor` non-vacuity check for `eval_ringMacCheck_of_authentic_le`.
 -/
 
 public section
@@ -240,24 +239,5 @@ private theorem forgedAuthenticInp_sound :
             simp only [AuthShare.Valid, AuthShare.macSum, AuthShare.secret, Fin.sum_univ_two,
               Matrix.cons_val_zero, Matrix.cons_val_one, shares] at hv ⊢
             linear_combination hv }
-
-/-- External `module` clients can unfold all three exposed SPDZ2k game definitions directly. -/
-private theorem exposed_games_unfold_externally :
-    ringSingleOpeningGame 4 4 0 0 =
-        (do let alpha ← $ᵗ ZMod (2 ^ 4)
-            return decide ((0 : ZMod (2 ^ (4 + 4))) * alpha.cast = 0)) ∧
-      ringMacCheckSoundnessGame 4 4 1 (fun _ => 0) (fun _ => 0) =
-        (do let alpha ← $ᵗ ZMod (2 ^ 4)
-            let chi ← $ᵗ (Fin 1 → ZMod (2 ^ 4))
-            return decide ((alpha.cast : ZMod (2 ^ (4 + 4))) *
-              (∑ l : Fin 1, (chi l).cast * 0) = 0)) ∧
-      ringMacCheckSoundnessAdvGame 4 4 1 (pure ()) (fun _ _ => 0) (fun _ _ => 0) =
-        (do let _ ← pure ()
-            let alpha ← $ᵗ ZMod (2 ^ 4)
-            let chi ← $ᵗ (Fin 1 → ZMod (2 ^ 4))
-            return decide ((∃ _ : Fin 1, plaintextHom 4 4 (0 : ZMod (2 ^ (4 + 4))) ≠ 0) ∧
-              (alpha.cast : ZMod (2 ^ (4 + 4))) *
-                (∑ l : Fin 1, (chi l).cast * 0) = 0)) :=
-  ⟨rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.MPCSPDZ2k

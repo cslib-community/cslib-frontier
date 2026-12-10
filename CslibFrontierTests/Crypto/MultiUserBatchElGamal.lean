@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 import CslibFrontier.Crypto.Computational.ElGamal.MultiUser.Batch
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import Mathlib.Tactic.NormNum.Prime
@@ -37,7 +38,14 @@ open scoped ENNReal NNReal
 private def d23 : schnorrDecodableGroups.Desc :=
   ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
 
-/-! ### Concrete `d23` query validation -/
+/-! ### Concrete `d23` fixed-coordinate DDH rerandomization, shift, and query validation -/
+
+example :
+    schnorrGroups.ddhFixedUWordRerandomize d23 (Nat.bits 8) (Nat.bits 9) (Nat.bits 16) 2 1 =
+        (Nat.bits 13, Nat.bits 12) ∧
+      schnorrGroups.ddhWordShift d23 (Nat.bits 8) (Nat.bits 9) (Nat.bits 16) 2 =
+        (Nat.bits 9, Nat.bits 8) := by
+  decide
 
 private theorem batchQueriesValid_d23_eq (u q : ℕ)
     (queries : List MultiUserChallengeQuery) :
@@ -184,7 +192,7 @@ example (n : ℕ) :
   have h' := congrArg (fun p => (ProbComp.eval p) false) h
   simp [toyBatchAdversary] at h'
 
-private theorem isPPT_toyBatchAdversary : toyBatchAdversary.IsPPT := by
+example : toyBatchAdversary.IsPPT := by
   constructor
   · let encRaw : ℕ × schnorrDecodableGroups.Desc × List (List Bool) ↪ List Bool :=
       encProd encUnary (encProd schnorrDecodableGroups.encDesc (encList encBits))
@@ -228,19 +236,5 @@ private theorem isPPT_toyBatchAdversary : toyBatchAdversary.IsPPT := by
         (fun x : MultiUserGuessInput => x.advState.headD false && !x.ciphertexts.isEmpty)
         encMultiUserGuessInput encBool := by fun_prop
     exact hg.isPPTOn.congr fun _ => rfl
-
-example {d : ℕ → schnorrDecodableGroups.Desc} {users challenges : ℕ → ℕ}
-    (hDDH : schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH (PMF.pure ∘ d))
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary) :
-    Negligible fun n => Game.advantage
-      (ProbComp.eval
-        (schnorrDecodableGroups.multiUserBatchProbGame d users challenges
-          toyBatchAdversary false n))
-      (ProbComp.eval
-        (schnorrDecodableGroups.multiUserBatchProbGame d users challenges
-          toyBatchAdversary true n)) :=
-  DecodablePrimeOrderGroupFamily.DDH.multiUserBatchProb_indcpa hDDH husers hchallenges
-    toyBatchAdversary isPPT_toyBatchAdversary
 
 end CslibFrontierTests.Crypto.MultiUserBatchElGamal

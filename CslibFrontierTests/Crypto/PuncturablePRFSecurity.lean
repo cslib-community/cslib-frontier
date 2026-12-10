@@ -11,6 +11,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Computational.PuncturablePRF.Security
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Crypto.Primitives.PuncturablePRF
+import Mathlib.Data.Fin.VecNotation
 
 set_option linter.privateModule false
 
@@ -45,7 +47,34 @@ namespace CslibFrontierTests.Crypto.PuncturablePRFSecurity
 open Cslib Cslib.Crypto Cslib.Crypto.GGM Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. Concrete word puncturing and boundary rejection -/
+/-! ### 1. Finite depth-3 puncturing, subtree corruption, and word-level boundaries -/
+
+private def toyPRG3 : PRG.Generator (BitString 3) (BitString 6) where
+  toFun s i :=
+    if h : i.val < 3 then xor (s ⟨i.val, by omega⟩) (decide (i.val = 0))
+    else xor (s ⟨(i.val - 3 + 1) % 3, Nat.mod_lt _ (by omega)⟩) (s ⟨i.val - 3, by omega⟩)
+
+private def testSeed3 : BitString 3 := ![true, false, true]
+private def testPoint3 : BitString 3 := ![true, false, true]
+
+example :
+    let pk := ggmPuncture toyPRG3 testSeed3 testPoint3
+    let corruptCopath : Fin 3 → BitString 3 := fun i =>
+      if i = 1 then fun b => if b = 0 then !(pk.copath i b) else pk.copath i b
+      else pk.copath i
+    let pkCorrupt : PuncturedKey 3 3 := ⟨pk.puncturedPoint, corruptCopath⟩
+    (∀ x : BitString 3,
+      ggmEvalPunc toyPRG3 pk x =
+        if x = testPoint3 then none else some (GGM.evalBits toyPRG3 testSeed3 x)) ∧
+      GGM.evalBits toyPRG3 testSeed3 ![false, false, false] ≠
+        GGM.evalBits toyPRG3 testSeed3 testPoint3 ∧
+      ggmEvalPunc toyPRG3 pkCorrupt ![true, true, false] ≠
+        some (GGM.evalBits toyPRG3 testSeed3 ![true, true, false]) ∧
+      ggmEvalPunc toyPRG3 pkCorrupt ![true, true, true] ≠
+        some (GGM.evalBits toyPRG3 testSeed3 ![true, true, true]) ∧
+      ggmEvalPunc toyPRG3 pkCorrupt ![false, false, true] =
+        some (GGM.evalBits toyPRG3 testSeed3 ![false, false, true]) := by
+  decide
 
 private def toyBitPRG : PRG.Generator (BitString 2) (BitString 4) :=
   ⟨fun s => Fin.cons (s 0) (Fin.cons (!(s 1)) (Fin.cons (!(s 0)) (Fin.cons (s 1) Fin.elim0)))⟩
@@ -70,7 +99,7 @@ example :
         [true, true] = some (GGM.eval toyGen [true, false] [true, true]) := by
   decide
 
-/-! ### 2. Encodings and uniform strict-PPT client composition -/
+/-! ### 2. Encoding separation and out-of-domain stage-1 target guard -/
 
 example :
     encPuncturedKeyWord ⟨[false, true], [[true, false], [false, false]]⟩ ≠
@@ -78,31 +107,6 @@ example :
       encPuncturedChallenge ⟨⟨[false, true], [[true, false]]⟩, [true, true]⟩ ≠
         encPuncturedChallenge ⟨⟨[false, true], [[true, false]]⟩, [true, false]⟩ := by
   decide
-
-private def punctureAndEval (generator : List Bool → List Bool)
-    (key xStar x : List Bool) : Option (List Bool) :=
-  ggmEvalPuncWord generator (ggmPunctureWord generator key xStar) x
-
-private theorem computableInPolyTime_punctureAndEval {generator : List Bool → List Bool}
-    (hgenerator : ComputableInPolyTime generator encBits encBits) :
-    ComputableInPolyTime
-      (fun p : List Bool × List Bool × List Bool => punctureAndEval generator p.1 p.2.1 p.2.2)
-      (encProd encBits (encProd encBits encBits)) (encSilentOption encBits) := by
-  have hg :
-      ComputableInPolyTime (fun p : List Bool × List Bool => ggmPunctureWord generator p.1 p.2)
-        (encProd encBits encBits) encPuncturedKeyWord :=
-    computableInPolyTime_ggmPunctureWord hgenerator
-  have hev : ComputableInPolyTime
-      (fun p : PuncturedKeyWord × List Bool => ggmEvalPuncWord generator p.1 p.2)
-      (encProd encPuncturedKeyWord encBits) (encSilentOption encBits) :=
-    computableInPolyTime_ggmEvalPuncWord hgenerator
-  change ComputableInPolyTime
-    (fun p : List Bool × List Bool × List Bool =>
-      ggmEvalPuncWord generator (ggmPunctureWord generator p.1 p.2.1) p.2.2)
-    (encProd encBits (encProd encBits encBits)) (encSilentOption encBits)
-  fun_prop
-
-/-! ### 3. Out-of-domain stage-1 target guard -/
 
 private noncomputable def badLenAdversary :
     ℕ → TwoStage Unit (List Bool) PuncturedChallenge Bool Unit := fun _ =>
@@ -281,26 +285,6 @@ private theorem not_pseudorandomGenerator_zeroDoubler :
         computableInPolyTime_zeroDoubler hind ComputableInPolyTime.id')
   · exact not_selectivePuncturedSecure_zeroDoubler
       (hprg.ggmSelectivePuncturedSecure (fun _ => le_rfl) ComputableInPolyTime.id')
-
-/-! ### 5. Positive PRG client instantiations and PPT reduction composition -/
-
-private theorem selectivePuncturedSecure_client_of_prg
-    {generator : List Bool → List Bool} {length : ℕ → ℕ}
-    (hprg : PseudorandomGenerator generator length) (hdouble : ∀ n, 2 * n ≤ length n) :
-    GGM.SelectivePuncturedSecure generator id ∧
-      GGM.SelectivePuncturedSecure generator (fun n => 2 * n + 1) ∧
-      IsPPT encBool (pprfHopDistinguisher generator id false zeroTargetAdversary) ∧
-      Negligible (fun n => Game.advantage
-        (ProbComp.eval (pprfSelectiveRealGame generator id zeroTargetAdversary n))
-        (ProbComp.eval (pprfSelectiveIdealGame generator id zeroTargetAdversary n))) := by
-  have hid : GGM.SelectivePuncturedSecure generator id :=
-    hprg.ggmSelectivePuncturedSecure hdouble ComputableInPolyTime.id'
-  have hodd : GGM.SelectivePuncturedSecure generator (fun n => 2 * n + 1) :=
-    hprg.ggmSelectivePuncturedSecure hdouble (by fun_prop)
-  have hhop := isPPT_pprfHopDistinguisher hprg.polyTime ComputableInPolyTime.id' false
-    twoStageIsPPT_zeroTargetAdversary
-  have hadv := hid encUnit zeroTargetAdversary twoStageIsPPT_zeroTargetAdversary
-  exact ⟨hid, hodd, hhop, hadv⟩
 
 private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n) :
     ¬ (Game.advantage

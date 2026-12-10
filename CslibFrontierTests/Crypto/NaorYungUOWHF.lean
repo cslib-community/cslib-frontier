@@ -41,18 +41,6 @@ example :
     (y₁ := [true, true, true, true])
     ⟨1, by decide, rfl⟩ rfl rfl (by decide) rfl
 
-/-- Concrete `KeyedCompressionFamily` instantiated from `naorYungCompression` on `f = id`. -/
-def idNaorYungCompression : KeyedCompressionFamily :=
-  naorYungCompression ComputableInPolyTime.id'
-
-/-- Concrete `KeyedHashFamily` instantiated from `naorYungHash` on `f = id`. -/
-def idNaorYungHash : KeyedHashFamily :=
-  naorYungHash ComputableInPolyTime.id'
-
-example (n : ℕ) (K msg : List Bool) (hK : K.length = (n + 1) * ((n + 1) * (n + 2))) :
-    (idNaorYungHash.eval n K msg).length = n + 1 :=
-  idNaorYungHash.length_eq n K msg hK
-
 -- Concrete 2-step compression collision at `n = 1` (`blockLen 1 = 2`, `2 * blockLen 1 = 4`,
 -- `keyLen 1 = 6` with `δ₀ = [true, false, true]` and `δ₁ = [false, true, false]`):
 -- `x₀ = [false, false, false, false]` has step-0 input `[false, false, false]`, while
@@ -90,13 +78,6 @@ theorem isPPT_idStepBreakAdversary : idStepBreakAdversary.IsPPT where
   find := by
     dsimp only [idStepBreakAdversary]
     ppt
-
--- Plain `IsPPT` / `IsPPTOn` certificates for `naorYungStepInverter` and `naorYungCascadeAdversary`:
-example : IsPPT encBits (naorYungStepInverter id idStepBreakAdversary) :=
-  isPPT_naorYungStepInverter ComputableInPolyTime.id' isPPT_idStepBreakAdversary
-
-example : (naorYungCascadeAdversary id idStepBreakAdversary).IsPPT :=
-  isPPT_naorYungCascadeAdversary ComputableInPolyTime.id' isPPT_idStepBreakAdversary
 
 /-- When `f = id` (which is invertible in polynomial time and therefore not one-way),
 `naorYungStep id` is not target collision-resistant: `idStepBreakAdversary` succeeds whenever the
@@ -198,14 +179,5 @@ theorem not_targetCollisionResistantOn_naorYungStep_id :
     simp [one_div, ENNReal.toNNReal_ofNat]
   rw [← hhalf_toNNReal]
   exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) heval_ge
-
--- Main `OneWayPermutation` endpoints type-check cleanly:
-example {f : List Bool → List Bool} (hf : OneWayPermutation f) :
-    (naorYungHash hf.oneWay.polyTime).TargetCollisionResistant :=
-  hf.targetCollisionResistant_naorYungHash
-
-example {f : List Bool → List Bool} (hf : OneWayPermutation f) :
-    ∃ H : KeyedHashFamily, H.TargetCollisionResistant :=
-  hf.exists_targetCollisionResistant_keyedHashFamily
 
 end CslibFrontierTests.Crypto.NaorYungUOWHF

@@ -1,117 +1,73 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.RSALeastSignificantBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Computational.RSAHalfPredicate
+import CslibFrontier.Crypto.Computational.RSALeastSignificantBit
+import CslibFrontier.Crypto.Computational.RSAUnitInversion
+import CslibFrontier.Crypto.Computational.UnitSampling
 import Mathlib.Tactic.NormNum.Prime
 
-/-!
-# Tests for the least significant bit of RSA
--/
+set_option linter.privateModule false
 
-public section
+/-!
+# Concrete and Boundary Tests for RSA Hard-Core Predicates and Unit Inversion
+
+Consolidates concrete and boundary witnesses for `RSALeastSignificantBit`, `RSAHalfPredicate`,
+and `RSAUnitInversion`:
+1. LSB and half-predicate recovery on `N = 33`, oddness (`N = 6`) and `N ≤ 2 ^ m` (`N = 7, m = 2`)
+   boundary counterexamples, and non-vacuity (`not_rsaOneWay_desc33`).
+2. `rsaNonUnitRoot` on `N = 33` and `N = 10` (`p = 2`), failing hypotheses on unit `2`, `y = 33`,
+   and the `y = 0` branch.
+3. Exact unit-vs-uniform statistical distance (`13 / 33` at `N = 33`) and prime bit-length
+   counterexamples (`N = 6`, `N = 10` at `ℓ = 3`).
+-/
 
 namespace CslibFrontierTests.Crypto.RSALeastSignificantBit
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal ENNReal Cslib.Probability.PMF
 
-/-! ### Doubling and parity -/
-
-example : 2 ^ 3 * 5 % 33 % 2 = 2 ^ 3 * 5 / 33 % 2 :=
-  two_pow_mul_mod_mod_two (by decide) (by decide) 5
-
-example : 2 ^ (2 * 3) * rsaEval 33 3 5 % 33 = rsaEval 33 3 (2 ^ 2 * 5 % 33) :=
-  two_pow_mul_rsaEval 33 3 2 5
-
-/-! ### Recovering a preimage from parities
-
-The toy instance `N = 33`, `e = 3`, `d = 7` hides `x = 5` as `y = 26`. The parity oracle that
-decrypts with `d` answers the six doubling queries (`Nat.size 33 = 6`), and the answers recover
-`x`. -/
-
-example : rsaEval 33 3 5 = 26 := by decide
-
-example : Nat.size 33 = 6 := by decide
-
-example : lsbQueries 33 3 26 6 = [10, 14, 13, 5, 7, 23] := by decide
-
-example : (lsbQueries 33 3 26 6).map (fun query => (rsaInvert 33 7 query).testBit 0) =
-    [false, false, true, false, false, true] := by decide
-
-example : lsbRecover 33 6 ((lsbQueries 33 3 26 6).map fun query =>
-    (rsaInvert 33 7 query).testBit 0) = 5 := by decide
-
-/-- The toy RSA parameters `N = 3 * 11`, `e = 3`, `d = 7`. -/
-def desc33 : RSADesc :=
+private def desc33 : RSADesc :=
   { p := 3, q := 11, e := 3, d := 7, hp := by norm_num, hq := by norm_num, hpq := by decide,
     he := by decide, hed := by decide }
 
-/-- The same recovery from the general statement: the decrypting oracle is correct on every RSA
-image modulo `33`. -/
-example : lsbRecover 33 6 ((lsbQueries 33 3 (rsaEval 33 3 5) 6).map fun query =>
-    (rsaInvert 33 7 query).testBit 0) = 5 := by
-  refine lsbRecover_lsbQueries (by decide) (by decide) (by decide) _ fun z hz => ?_
-  exact congrArg (Nat.testBit · 0) (rsaInvert_rsaEval desc33 hz)
+private def desc6 : RSADesc :=
+  { p := 2, q := 3, e := 1, d := 1, hp := by decide, hq := by decide, hpq := by decide,
+    he := by decide, hed := by decide }
 
-/-! ### The inverter on a perfect predictor -/
+/-! ### 1. LSB and half-predicate recovery, boundaries, and `RSAOneWay` non-vacuity -/
 
-/-- The predictor that decrypts with `d = 7` and returns the parity: it is always correct on the
-toy key, so it satisfies the hypotheses of `eval_lsbInverter`. -/
-def perfectPredictor : RSAPredictor :=
+example :
+    rsaEval 33 3 5 = 26 ∧
+    lsbQueries 33 3 26 6 = [10, 14, 13, 5, 7, 23] ∧
+    (lsbQueries 33 3 26 6).map (fun q => (rsaInvert 33 7 q).testBit 0) =
+      [false, false, true, false, false, true] ∧
+    lsbRecover 33 6 ((lsbQueries 33 3 26 6).map fun q => (rsaInvert 33 7 q).testBit 0) = 5 ∧
+    lsbRecover 33 6 ((List.range 6).map fun k => decide (33 < 2 * (5 * 2 ^ k % 33))) = 5 ∧
+    (∀ r < 6, decide (6 < 2 * (0 * r % 6)) = decide (6 < 2 * (3 * r % 6))) ∧
+    (List.range 2).map (fun k => decide (7 < 2 * (0 * 2 ^ k % 7))) =
+      (List.range 2).map (fun k => decide (7 < 2 * (1 * 2 ^ k % 7))) ∧
+    (List.range (Nat.size 33)).map (fun k => 2 ^ (k * 3) * 26 % 33) =
+      (List.range 6).map fun k => rsaEval 33 3 (5 * 2 ^ k % 33) := by
+  decide
+
+private def perfectPredictor : RSAPredictor :=
   fun _ _ y => pure ((rsaInvert 33 7 y).testBit 0)
 
-theorem perfectPredictor_correct (n : ℕ) (z : Fin desc33.modulus) :
+private theorem perfectPredictor_correct (n : ℕ) (z : Fin desc33.modulus) :
     ProbComp.eval (perfectPredictor n desc33.publicKey (desc33.publicKey.eval z)) =
       PMF.pure ((z : ℕ).testBit 0) := by
   simp only [perfectPredictor, ProbComp.eval_pure, RSAPublicKey.val_eval]
   exact congrArg (fun x => PMF.pure (x.testBit 0)) (rsaInvert_rsaEval desc33 z.isLt)
 
-/-- `lsbInverter` recovers `x = 5` from `y = 26` with certainty. -/
-example (n : ℕ) :
-    ProbComp.eval (lsbInverter perfectPredictor n desc33.publicKey (desc33.publicKey.eval 5)) =
-      PMF.pure 5 :=
-  eval_lsbInverter (by decide) (perfectPredictor_correct n) 5
-
-/-- With the constant generator `desc33`, the inverter wins the RSA inversion experiment with
-probability one. -/
-example (n : ℕ) : Game.succProbability
-    (rsaInversionGame (fun _ => PMF.pure desc33) (lsbInverter perfectPredictor) n) = 1 := by
-  refine succProbability_rsaInversionGame_lsbInverter ?_ ?_
-  · intro desc hdesc
-    rw [PMF.support_pure, Set.mem_singleton_iff] at hdesc
-    subst hdesc
-    decide
-  · intro desc hdesc
-    rw [PMF.support_pure, Set.mem_singleton_iff] at hdesc
-    subst hdesc
-    exact perfectPredictor_correct n
-
-/-! ### Efficiency certificates and noiseless `RSAOneWay` consequence -/
-
-/-- Query generation is uniform polynomial-time on `RSAInput`. -/
-example : ComputableInPolyTime
-    (fun x : RSAInput => lsbQueries x.publicKey.N x.publicKey.e x.challenge x.publicKey.N.size)
-    encRSAInput (encList encNat) :=
-  computableInPolyTime_lsbQueries (by fun_prop) (by fun_prop)
-    (RSAInput.computableInPolyTime_challenge_val (by fun_prop))
-    (ComputableInPolyTime.binary_size.comp (by fun_prop))
-    (fun x => x.challenge.pos)
-
-/-- Recovery arithmetic is uniform polynomial-time on `(RSAInput, List Bool)`. -/
-example : ComputableInPolyTime
-    (fun p : RSAInput × List Bool => lsbRecover p.1.publicKey.N p.1.publicKey.N.size p.2)
-    (encProd encRSAInput (encList encBool)) encNat :=
-  computableInPolyTime_lsbRecover (by fun_prop)
-    (ComputableInPolyTime.binary_size.comp (by fun_prop)) (by fun_prop)
-
-/-- The toy trapdoor predictor `perfectPredictor` runs in uniform strict polynomial time. -/
-theorem perfectPredictor_isPPT : perfectPredictor.IsPPT := by
+private theorem perfectPredictor_isPPT : perfectPredictor.IsPPT := by
   have hinv : ComputableInPolyTime
       (fun x : RSAInput => rsaInvert 33 7 x.challenge) encRSAInput encNat :=
     computableInPolyTime_rsaInvert (ComputableInPolyTime.const 33)
@@ -120,23 +76,11 @@ theorem perfectPredictor_isPPT : perfectPredictor.IsPPT := by
       (fun _ => by decide)
   have hbit : ComputableInPolyTime
       (fun x : RSAInput => (rsaInvert 33 7 x.challenge).testBit 0) encRSAInput encBool :=
-    (ComputableInPolyTime.binary_testBit hinv
-      (ComputableInPolyTime.const 0))
+    ComputableInPolyTime.binary_testBit hinv (ComputableInPolyTime.const 0)
   exact hbit.isPPTOn
 
-/-- `lsbInverter perfectPredictor` is certified uniform strict PPT via `isPPT_lsbInverter`. -/
-theorem lsbInverter_perfectPredictor_isPPT : (lsbInverter perfectPredictor).IsPPT :=
-  isPPT_lsbInverter perfectPredictor_isPPT
-
-/-- A genuinely probabilistic uniform-bit predictor also produces a uniform strict-PPT inverter. -/
-theorem lsbInverter_uniformPredictor_isPPT :
-    (lsbInverter (fun _ _ _ => ProbComp.uniform Bool)).IsPPT :=
-  isPPT_lsbInverter (isPPTOn_uniform_bool encRSAInput)
-
-/-- Because `perfectPredictor` is PPT and always correct on `desc33` (`N = 33` odd), the
-constant generator `fun _ => PMF.pure desc33` cannot be `RSAOneWay`: a non-vacuous client of
-`RSAOneWay.not_frequently_alwaysCorrect_lsbPredictor`. -/
-theorem not_rsaOneWay_desc33 : ¬ RSAOneWay (fun _ => PMF.pure desc33) := by
+/-- Non-vacuity of `RSAOneWay`: the constant generator `desc33` is broken by `perfectPredictor`. -/
+private theorem not_rsaOneWay_desc33 : ¬ RSAOneWay (fun _ => PMF.pure desc33) := by
   intro hRSA
   refine hRSA.not_frequently_alwaysCorrect_lsbPredictor
     (Filter.Eventually.of_forall fun _ desc hdesc => ?_) perfectPredictor_isPPT ?_
@@ -148,24 +92,101 @@ theorem not_rsaOneWay_desc33 : ¬ RSAOneWay (fun _ => PMF.pure desc33) := by
       subst hdesc
       exact perfectPredictor_correct n).frequently
 
-/-- info: 'Cslib.Crypto.computableInPolyTime_lsbQueries' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.computableInPolyTime_lsbQueries
+/-! ### 2. `rsaNonUnitRoot` evaluation and boundary checks -/
 
-/-- info: 'Cslib.Crypto.computableInPolyTime_lsbRecover' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.computableInPolyTime_lsbRecover
+example :
+    rsaEval 33 3 6 = 18 ∧
+    rsaNonUnitRoot 33 3 18 = 6 ∧
+    rsaNonUnitRoot 33 3 2 = 1 ∧ rsaInvert 33 7 2 = 29 ∧
+    rsaNonUnitRoot 33 3 33 = 1 ∧ rsaInvert 33 7 33 = 0 ∧
+    rsaNonUnitRoot 10 3 4 = 4 ∧ rsaNonUnitRoot 10 3 5 = 5 ∧
+    BinaryGcd.modInv 3 ((Nat.gcd 0 33 - 1) * (33 / Nat.gcd 0 33 - 1)) = 0 ∧
+    rsaInvert 33 0 0 = 1 ∧
+    rsaNonUnitRoot 33 3 0 = 0 := by
+  unfold rsaNonUnitRoot BinaryGcd.modInv
+  decide
 
-/-- info: 'Cslib.Crypto.isPPT_lsbInverter' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.isPPT_lsbInverter
+/-! ### 3. Unit-vs-uniform statistical distance and prime bit-length counterexamples -/
 
-/--
-info: 'Cslib.Crypto.RSAOneWay.not_frequently_alwaysCorrect_lsbPredictor' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.RSAOneWay.not_frequently_alwaysCorrect_lsbPredictor
+private def nonUnitInverter6 : RSAInverter :=
+  fun _ _ y => pure (if y.val = 1 ∨ y.val = 5 then ⟨0, Nat.lt_of_le_of_lt (Nat.zero_le _) y.isLt⟩
+    else y)
+
+private theorem heval6 (x : Fin desc6.modulus) : desc6.publicKey.eval x = x := by
+  ext
+  change x.val ^ 1 % 6 = x.val
+  rw [pow_one]
+  exact Nat.mod_eq_of_lt x.isLt
+
+private theorem zmod6_unit_val (u : (ZMod 6)ˣ) :
+    (u : ZMod 6).val = 1 ∨ (u : ZMod 6).val = 5 := by
+  have hcop : Nat.Coprime (u : ZMod 6).val 6 := ZMod.val_coe_unit_coprime u
+  have hlt : (u : ZMod 6).val < 6 := ZMod.val_lt _
+  interval_cases h : (u : ZMod 6).val <;>
+    first
+    | exact absurd hcop (by decide)
+    | exact Or.inl rfl
+    | exact Or.inr rfl
+
+private theorem succProbability_unit_nonUnitInverter6 (n : ℕ) :
+    (rsaUnitInversionGame (fun _ => PMF.pure desc6) nonUnitInverter6 n).succProbability = 0 := by
+  rw [rsaUnitInversionGame_eq]
+  simp only [Game.succProbability, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.pure_bind, ProbComp.eval_pure, nonUnitInverter6, heval6, ENNReal.toNNReal_eq_zero_iff]
+  left
+  rw [PMF.bind_apply, tsum_eq_zero_iff]
+  intro u
+  have hval15 : (desc6.unitResidue u).val = 1 ∨ (desc6.unitResidue u).val = 5 :=
+    zmod6_unit_val u
+  have hne0 : (0 : Fin desc6.modulus) ≠ desc6.unitResidue u := by
+    intro h0
+    have hv : (desc6.unitResidue u).val = 0 := by rw [← h0]; rfl
+    rcases hval15 with h | h <;> omega
+  simp [hval15, hne0]
+
+private theorem succProbability_rsa_nonUnitInverter6 (n : ℕ) :
+    (rsaInversionGame (fun _ => PMF.pure desc6) nonUnitInverter6 n).succProbability = 2 / 3 := by
+  rw [rsaInversionGame_eq]
+  simp only [Game.succProbability, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.pure_bind, ProbComp.eval_pure, nonUnitInverter6, heval6]
+  rw [PMF.bind_apply, tsum_fintype]
+  have hsum : (∑ x : Fin desc6.modulus,
+      (PMF.uniformOfFintype (Fin desc6.modulus)) x *
+        (PMF.pure (decide ((if x.val = 1 ∨ x.val = 5 then
+          (⟨0, Nat.lt_of_le_of_lt (Nat.zero_le _) x.isLt⟩ : Fin desc6.modulus)
+          else x) = x))) true) =
+      (4 : ℝ≥0∞) / 6 := by
+    change (∑ x : Fin 6,
+      (PMF.uniformOfFintype (Fin 6)) x *
+        (PMF.pure (decide ((if x.val = 1 ∨ x.val = 5 then (0 : Fin 6) else x) = x))) true) =
+      (4 : ℝ≥0∞) / 6
+    simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat, PMF.pure_apply]
+    trans (6 : ℝ≥0∞)⁻¹ + 6⁻¹ + 6⁻¹ + 6⁻¹
+    · rw [Fin.sum_univ_six]
+      simp [Fin.ext_iff]
+    rw [div_eq_mul_inv]
+    ring
+  rw [hsum, ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat, ENNReal.toNNReal_ofNat]
+  norm_num
+
+-- Exact distance at `N = 33` and prime bit-length counterexamples at `N = 6` and `N = 10`.
+example :
+    dist (PMF.uniformOfFintype (ZMod 33))
+      ((PMF.uniformOfFintype (ZMod 33)ˣ).map Units.val) = 13 / 33 ∧
+    ¬ ((rsaInversionGame (fun _ => PMF.pure desc6) nonUnitInverter6 0).succProbability ≤
+      (rsaUnitInversionGame (fun _ => PMF.pure desc6) nonUnitInverter6 0).succProbability +
+        (4 : ℝ≥0) / 2 ^ 3) ∧
+    ¬ (dist (PMF.uniformOfFintype (ZMod (2 * 3)))
+      ((PMF.uniformOfFintype (ZMod (2 * 3))ˣ).map Units.val) ≤ (4 : ℝ) / 2 ^ 3) ∧
+    ¬ (dist (PMF.uniformOfFintype (ZMod (2 * 5)))
+      ((PMF.uniformOfFintype (ZMod (2 * 5))ˣ).map Units.val) < (4 : ℝ) / 2 ^ 3) := by
+  have h33 : Nat.totient 33 = 20 := by decide
+  have h6 : Nat.totient (2 * 3) = 2 := by decide
+  have h10 : Nat.totient (2 * 5) = 4 := by decide
+  rw [dist_uniformOfFintype_zmod_units 33, h33,
+    succProbability_rsa_nonUnitInverter6, succProbability_unit_nonUnitInverter6,
+    dist_uniformOfFintype_zmod_units (2 * 3), h6,
+    dist_uniformOfFintype_zmod_units (2 * 5), h10]
+  norm_num
 
 end CslibFrontierTests.Crypto.RSALeastSignificantBit

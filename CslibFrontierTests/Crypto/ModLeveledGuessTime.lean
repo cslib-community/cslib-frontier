@@ -5,12 +5,15 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Calls
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ParticipatingGame
 
-/-! # Resource witnesses for the modular guessing branches -/
+/-!
+# Resource witnesses, framing guards, and participating-law checks for modular leveled games
+-/
 
 namespace Cslib.Crypto.Homomorphic.Leveled
 
-open ModLeveledGuessInput Turing.MultiTapeTM
+open ModLeveledGuessInput ModLeveledGameParameters Cslib.Probability Turing.MultiTapeTM
 
 -- Named records retain the former right-nested tuple encodings bit-for-bit.
 example (x : ModLeveledGameParameters.ChoiceInput) : encModLeveledChoiceReplay x =
@@ -91,5 +94,52 @@ example (key : ℕ → List Bool → List Bool × List Bool)
       key enc ch world (p, tape) h
     change (if a.1.2.2.headD true then 2^a.1.1 else 0) ≤ 0
     simp [hct]
+
+/-! ### Active encrypted link with arbitrary unused sampler distributions -/
+
+private def pKey (_ : ℕ) (_ : List Bool) : List Bool × List Bool := ([false], [true])
+private def pEncrypt (a : ℕ × List Bool × Bool) (_ : List Bool) : List Bool := [a.2.2]
+private def pChoose (_ : ℕ × List Bool) (_ : List Bool) : (Bool × Bool) × List Bool :=
+  ((true, false), [true])
+private def pGuess (_ : ℕ × List Bool × List Bool) (_ : List Bool) : Bool := true
+
+private def encodedArtifact : List Bool := encPublicKey ([[false], [false]], [[[true]]])
+
+private def pScheme (other : ProbComp (List Bool)) : Scheme where
+  keyGen n := pure (pKey n [])
+  encrypt _ pk b := if pk = [false] ∧ b = true then pure [true] else other
+  decrypt _ _ _ := false
+  evaluate _ _ _ _ := pure []
+  permitted _ _ := False
+
+private def pAdversary (otherChoice : ProbComp ((Bool × Bool) × List Bool))
+    (otherGuess : ProbComp Bool) : Encryption.Adversary where
+  choose _ word := if word = encodedArtifact then pure ((true, false), [true]) else otherChoice
+  guess _ state ct := if state = [true] ∧ ct = [false, true] then pure true else otherGuess
+
+private theorem active_calls : replayCalls pKey pEncrypt pChoose false
+    ((sampleInput 0 1 1 0 0 0 0 2).1, []) =
+      [.key (2, []), .key (2, []), .encrypt ((2, [false], true), []),
+       .choose ((2, encodedArtifact), []), .encrypt ((2, [false], true), []),
+       .guess ((2, [true], [false, true]), [])] := by decide +kernel
+
+example (otherEncryption : ProbComp (List Bool))
+    (otherChoice : ProbComp ((Bool × Bool) × List Bool)) (otherGuess : ProbComp Bool) :
+    let E := pScheme otherEncryption
+    let adv := pAdversary otherChoice otherGuess
+    ProbComp.eval (Encryption.game E.keyGen E.encrypt (modLeveledAdversary E 0 1 1 adv) false 2) =
+      PMF.pure true := by
+  dsimp only
+  rw [eval_game_eq_map_of_participating _ _ pKey pEncrypt pChoose pGuess 0 1 1 0 0 0 0 false 2]
+  · change (BitString.uniformList 0).map _ = _
+    rw [BitString.uniformList_zero, PMF.pure_map]
+    rfl
+  · exact fun _ _ => Nat.le_refl 1
+  · intro tape ht
+    change tape.length = 0 at ht
+    obtain rfl : tape = [] := List.length_eq_zero_iff.mp ht
+    rw [active_calls]
+    simp [GameCall.samplerLaw, pScheme, pAdversary, pKey, pEncrypt, pChoose, pGuess,
+      BitString.uniformList_zero]
 
 end Cslib.Crypto.Homomorphic.Leveled

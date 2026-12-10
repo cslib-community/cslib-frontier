@@ -7,6 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Protocols.PKE.TagCHK
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -316,3 +317,53 @@ example :
           hidingTagPKE.cca2Advantage_le (OTS := parityOTS) id Function.injective_id benignAdv
       _ = 0 := by rw [hsel, hforge, add_zero]
   exact ⟨hsel, hforge, le_antisymm hle zero_le⟩
+
+/-! ### Typed `PKE` CPA and CPA-oracle separation witness -/
+
+private noncomputable def maskPKE : PKE Bool Bool Bool Bool where
+  keyGen := do
+    let key ← ProbComp.uniform Bool
+    pure (key, key)
+  encrypt pk m := pure (m ^^ pk)
+  decrypt sk c := some (c ^^ sk)
+
+example : maskPKE.Correct := by
+  intro keys hkeys m c hc
+  simp only [maskPKE, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.support_pure, Set.mem_singleton_iff] at hkeys hc
+  obtain ⟨key, -, rfl⟩ := hkeys
+  simp [maskPKE, hc]
+
+private def unmask : TwoStage Bool (MessagePair Bool) Bool Bool Bool where
+  choose pk := pure (⟨false, true⟩, pk)
+  guess pk c := pure (c ^^ pk)
+
+private def oracleUnmask : PKE.CPAOracleAdversary Bool Bool Bool Bool where
+  choose _ := do
+    let mask ← ProbOracleComp.query false
+    pure (⟨false, true⟩, mask)
+  guess mask c := pure (c ^^ mask)
+
+/-- `maskPKE` separates the two challenge bits with advantage `1` in both `cpaExperiment` and
+`cpaOracleExperiment` (and via `oracleUnmask.toTwoStage`). -/
+example :
+    Experiment.advantage (maskPKE.cpaExperiment (fun _ _ _ => true) unmask false)
+        (maskPKE.cpaExperiment (fun _ _ _ => true) unmask true) = 1 ∧
+      Experiment.advantage
+        (maskPKE.cpaExperiment (fun _ _ _ => true) (oracleUnmask.toTwoStage maskPKE) false)
+        (maskPKE.cpaExperiment (fun _ _ _ => true) (oracleUnmask.toTwoStage maskPKE) true) = 1 := by
+  have hconst (c : Bool) : (PMF.uniformOfFintype Bool).map (fun _ => c) = PMF.pure c :=
+    PMF.map_const _ _
+  have h1 (b : Bool) :
+      ProbComp.eval (maskPKE.cpaExperiment (fun _ _ _ => true) unmask b) = PMF.pure b := by
+    cases b <;> simp [PKE.cpaExperiment, lrExperiment, maskPKE, unmask, hconst]
+  have h2 (b : Bool) :
+      ProbComp.eval (maskPKE.cpaOracleExperiment (fun _ _ _ => true) oracleUnmask b) =
+        PMF.pure b := by
+    cases b <;> simp [PKE.cpaOracleExperiment, maskPKE, oracleUnmask, hconst]
+  refine ⟨?_, ?_⟩
+  · rw [Experiment.advantage, h1, h1]
+    simp [Game.advantage, Game.succProbability]
+  · rw [← PKE.cpaOracleExperiment_eq_cpaExperiment, ← PKE.cpaOracleExperiment_eq_cpaExperiment,
+      Experiment.advantage, h2, h2]
+    simp [Game.advantage, Game.succProbability]

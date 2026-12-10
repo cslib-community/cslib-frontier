@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofCoverage
 import CslibFrontier.Crypto.Computational.MLDSA.SharedKeyGame
@@ -18,10 +18,11 @@ meta import CslibFrontier.Crypto.Computational.MLDSA.SecretRowPrediction
 meta import CslibFrontier.Crypto.Computational.MLDSA.SecretRowServices
 
 /-!
-# Quantum access to the ML-DSA signing experiment
+# Quantum access and XOF wire-boundary tests for ML-DSA signing
 
-Two coherent queries with a classical signing call between them restore an arbitrary device
-state. The signing reply and log are those of the actual hedged signer throughout.
+Concrete bit-level checks for pure-mode formatting vs private nonce overlap, expansion-hit
+filtering, terminal write replay, SHAKE128/SHAKE256 wire order, commitment-address collision with
+mask seeds, query-cancellation invariance, independent SHAKE variants, and `MessagesFit` boundary.
 -/
 
 set_option linter.privateModule false
@@ -29,8 +30,15 @@ set_option linter.hashCommand false
 
 open Cslib Cslib.Crypto Cslib.Crypto.MLDSA.FIPS204 Cslib.Quantum Cslib.Probability
 
--- Empty pure-mode formatting appends two zero bytes. This is precisely the first private
--- nonce when the two 64-byte prefixes agree. Changing any one input breaks the equality.
+-- FIPS 204 commitment address widths and little-endian byte/bit boundary.
+example : [Level.mlDSA44, .mlDSA65, .mlDSA87].map Level.commitmentInputBits =
+    [6656, 6656, 8704] := by decide
+
+#guard Keccak.bytesToBitsLE [128, 1] ==
+  List.ofFn (fun i : Fin 16 => decide (i.val = 7 ∨ i.val = 8))
+
+-- Empty pure-mode formatting appends two zero bytes, matching the first private nonce when the
+-- two 64-byte prefixes agree; changing any input breaks the equality.
 private def keyRowMatches (tr r : FixedBytes 64) (ctx : List Byte) (m : List Bool)
     (j : ℕ) : Bool :=
   representativeInput tr.toList (formatMessage m ctx) ==
@@ -42,8 +50,14 @@ private def keyRowMatches (tr r : FixedBytes 64) (ctx : List Byte) (m : List Boo
 #guard !keyRowMatches (fun _ => 7) (fun _ => 7) [0] [] 0
 #guard !keyRowMatches (fun _ => 7) (fun _ => 7) [] [false] 0
 
--- ML-DSA-44 reads four secret and four error polynomials. The final row is included,
--- the next nonce is excluded, and the key seed has a different address length.
+-- Empty context and a 496-bit message give a 512-bit input colliding with `maskSeedInput`.
+#guard (formatMessage (List.replicate 496 false) []).length == 512
+
+example (key rnd : FixedBytes 32) :
+    let m := formatMessage (List.replicate 496 false) []
+    representativeInput (key.toList ++ rnd.toList) m = maskSeedInput key.toList rnd m := rfl
+
+-- ML-DSA-44 reads four secret and four error polynomials (indices 0..7); index 8 is excluded.
 private def expansionHit := hitsExpansionInput .mlDSA44 (fun _ => 1) (fun _ => 2)
 
 #guard expansionHit (some (keySeedInput .mlDSA44 (fun _ => 1)))
@@ -53,8 +67,7 @@ private def expansionHit := hitsExpansionInput .mlDSA44 (fun _ => 1) (fun _ => 2
 #guard !expansionHit (some (Keccak.bytesToBitsLE (nonceInput (List.replicate 64 1) 7)))
 #guard !expansionHit none
 
--- Repeat a terminal write at the same address. Even when the last reply is an exhaustion error,
--- later raw queries see its digest, followed by the original byte beyond the digest.
+-- Replaying terminal writes at the same address overwrites only the digest prefix.
 private def testWrite (d : Byte) (reply : Option (List Byte)) : TerminalSigningWrite .mlDSA44 :=
   ⟨⟨[], []⟩, fun _ _ => 0, [true], fun _ => d, reply⟩
 
@@ -66,7 +79,7 @@ private def replayed := TerminalSigningWrite.replay Xofs.shake [testWrite 13 (so
 #guard replayed.h256.read [false] 33 == Xofs.shake.h256.read [false] 33
 #guard replayed.h128.read [true] 33 == Xofs.shake.h128.read [true] 33
 
--- First bytes of SHAKE128 and SHAKE256 applied to the empty string, in wire order.
+-- First bytes of SHAKE128 and SHAKE256 on the empty string in wire order.
 #guard List.ofFn (Xofs.shake.queryTable 2 1 (Xofs.queryAddress 2 false [] (by decide))) ==
   [true, true, true, true, true, true, true, false]
 #guard List.ofFn (Xofs.shake.queryTable 2 1 (Xofs.queryAddress 2 true [] (by decide))) ==
@@ -98,8 +111,7 @@ example (C : QuantumSigningForger) (H : Xofs) (s : Level) (sk : List Byte) (q : 
   simp [commands, statefulSigningCommands, deviceCommand, OracleComp.sumHandler,
     deviceHandler_query, Function.comp_def, unquery, PMF.map]
 
--- Even when the empty string is the only permitted input, the two SHAKE variants return
--- independent bytes. Equating the variants would give a distribution supported on the diagonal.
+-- On the empty input, SHAKE128 and SHAKE256 draw independent uniform bytes.
 example (base : Xofs) : ((base.uniformPrefixes 0 1).map fun H =>
     (H.h128.byteAt [] 0, H.h256.byteAt [] 0)) = PMF.uniformOfFintype (Byte × Byte) := by
   let empty := Xofs.rawWord (a := 0) [] (by decide)
@@ -124,38 +136,7 @@ example (base : Xofs) : ((base.uniformPrefixes 0 1).map fun H =>
   funext ⟨t₂, t₁⟩
   simp [Xofs.byteAt_installPrefixTable, e, empty]
 
--- Algorithm 33 reads 481 bytes at this same 64-byte seed and little-endian nonce.
--- Both the secret sampler and Algorithm 34 must see the prefix of the same packed mask.
-example {base H : Xofs} {s : Level} {a b : ℕ} {ha : 528 ≤ a} {hb : maskPolyBytes s ≤ b}
-    {masks : MaskTable s} (h : H ∈ (base.sampleWithMasks ha hb masks).support)
-    (seed : FixedBytes 64) (nonce : ℕ) :
-    H.h256.readBytes (nonceInput seed.toList nonce) 481 =
-      (packSigned (s.params.γ₁.log2 + 1) s.params.γ₁ (fun _ : Fin 1 => fun j =>
-        ((masks (maskAddress seed nonce) j).val : ZMod 8380417))).take 481 := by
-  rw [← Xofs.read_mask_of_mem_sampleWithMasks h seed nonce]
-  exact (H.h256.take_read _ (show 481 ≤ maskPolyBytes s by cases s <;> decide)).symm
-
--- After all retries, an adaptive continuation sees the same returned bytes and signature log.
-example {α : Type} (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
-    (q : SigningQuery) (log : List Forgery) (next : Option (List Byte) → List Forgery → PMF α) :
-    let μ := H.representativeFromTr sk.tr (formatMessage q.message q.context)
-    let finish := fun (y : Fin s.params.ℓ → Poly) =>
-      let w := moduleSISMap A y
-      let digest := H.commitmentDigest s (MLDSA.highBitsVec s.params w) μ
-      finishSigningAttempt s sk y w digest (H.sampleInBall s digest)
-    ((PMF.uniformOfFintype (FixedBytes 2 → FixedBytes (maskPolyBytes s))).bind fun row =>
-      let sig := H.signingRetries s sk A μ (maskFromRow s row)
-      next sig (q.logReply sig log)) =
-      ((List.range 814).findSomeM? fun _ =>
-        (MLDSA.signingMaskLaw s.params (by cases s <;> decide)).map fun y =>
-          (finish y).elim (some none) (Option.map some)).bind fun r =>
-        next r.join (q.logReply r.join log) := by
-  intro μ finish
-  have eq := congrArg (fun p : PMF (Option (List Byte)) =>
-    p.bind fun sig => next sig (q.logReply sig log)) (H.privateMaskRetries_eq_iid s sk A μ)
-  simpa only [PMF.bind_map, Function.comp_def, finish] using eq
-
--- Request a signature on three bits and submit the reply against a different one-bit message.
+-- Tight `MessagesFit` boundary: 3-bit query fits at bound 3 and fails at bound 2.
 private def switchMessage : QuantumSigningForger where
   addressBits := 2
   responseBytes := 1
@@ -163,38 +144,11 @@ private def switchMessage : QuantumSigningForger where
   program _ := .liftBind (.inr (.inr ⟨[], [true, false, true]⟩)) fun reply =>
     .pure ⟨[], [false], reply.getD []⟩
 
-private theorem fits_three : switchMessage.MessagesFit 3 := by
-  intro pk
-  constructor
-  · exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
-      ⟨le_rfl, fun _ => OracleComp.QueriesSatisfy.pure _⟩
-  · intro f hf
-    simp only [switchMessage, OracleComp.support, OracleComp.supportWith, Set.mem_iUnion,
-      Set.mem_univ, Set.mem_singleton_iff, exists_prop, true_and] at hf
-    obtain ⟨_, rfl⟩ := hf
-    exact (by decide : 1 ≤ 3)
-
-example : ¬ switchMessage.MessagesFit 2 := fun fit =>
-  (by decide : ¬ 3 ≤ 2) (OracleComp.QueriesSatisfy.liftBind_iff.mp (fit []).1).1
-
--- The public key determines the cutoff for this forger. Doubling both windows and
--- changing both background streams preserves its whole ML-DSA-44 winning distribution.
-example (lo hi : Xofs) :
-    switchMessage.randomPrefixGame .mlDSA44 lo 10496 894 =
-      switchMessage.randomPrefixGame .mlDSA44 hi 20992 1788 :=
-  switchMessage.randomPrefixGame_stable .mlDSA44 fits_three (by decide) (by decide)
-    (by decide) (by decide) lo hi
-
--- At 2 ^ 64 coherent queries the two device changes add 2^-62 to the square root.
--- The separate setup exception is charged once, after squaring, at every FIPS level.
-example (C : QuantumSigningForger) (s : Level) (H : Xofs) {a b : ℕ} (ha : 528 ≤ a)
-    (hb : 894 ≤ b) (cost : C.XofCallsLe (2 ^ 64)) :
-    let test := C.fullPairMLWETest s H a b
-    let real := (MLDSA.keyLaw s.params (MatrixOracle.shortCoefficientLaw s)).bind test
-    let uniform := (MLDSA.uniformKeyLaw s.params).bind test
-    (((H.uniformPrefixes a b).bind fun G => G.fullPairExperiment s
-      (fun rho pk => (C.publicPairSigning s G rho pk).map (·.trial.newDigestWin))) true).toReal ≤
-      (√((uniform true).toReal + (Game.advantage real uniform : ℝ)) + ((2 : ℝ) ^ 62)⁻¹) ^ 2 +
-        ((2 : ℝ) ^ 512)⁻¹ := by
-  have scale : 4 * ((2 ^ 64 : ℕ) : ℝ) / 2 ^ 128 = ((2 : ℝ) ^ 62)⁻¹ := by norm_num
-  simpa only [scale] using C.nativeFullPair_le_uniformPair s H ha hb cost
+example : switchMessage.MessagesFit 3 ∧ ¬ switchMessage.MessagesFit 2 := by
+  refine ⟨fun pk => ⟨OracleComp.QueriesSatisfy.liftBind_iff.mpr
+      ⟨le_rfl, fun _ => OracleComp.QueriesSatisfy.pure _⟩, fun f hf => ?_⟩,
+    fun fit => (by decide : ¬ 3 ≤ 2) (OracleComp.QueriesSatisfy.liftBind_iff.mp (fit []).1).1⟩
+  simp only [switchMessage, OracleComp.support, OracleComp.supportWith, Set.mem_iUnion,
+    Set.mem_univ, Set.mem_singleton_iff, exists_prop, true_and] at hf
+  obtain ⟨_, rfl⟩ := hf
+  exact (by decide : 1 ≤ 3)

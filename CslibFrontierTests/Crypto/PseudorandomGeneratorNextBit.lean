@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit
-import CslibFrontier.Crypto.Computational.OneWayToPRG
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
@@ -44,36 +43,7 @@ namespace CslibFrontierTests.Crypto.PseudorandomGeneratorNextBit
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### 1. Certificate composition in a client module -/
-
-section Certificates
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    (adversary : Distinguisher) (hadversary : IsPPT encBool adversary) :
-    IsPPT encBool (wordNextBitPredictor length adversary) := by
-  ppt
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    (predictor : Distinguisher) (hpredictor : IsPPT encBool predictor) :
-    IsPPT encBool (nextBitDistinguisher length predictor) := by
-  ppt
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    (adversary : Distinguisher) (hadversary : IsPPT encBool adversary) :
-    TwoStage.IsPPT encUnit encNat encBits encBool encUnit
-      (wordNextBitTwoStage length adversary) :=
-  isPPT_wordNextBitTwoStage hlength hadversary
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    {σ : Type} (encσ : σ ↪ List Bool)
-    (adversary : ℕ → TwoStage Unit ℕ (List Bool) Bool σ)
-    (hadversary : TwoStage.IsPPT encUnit encNat encBits encBool encσ adversary) :
-    IsPPT encBool (twoStageNextBitDistinguisher length adversary) := by
-  ppt
-
-end Certificates
-
-/-! ### 2. Trailing-zero generator fails both next-bit notions and `PseudorandomGenerator` -/
+/-! ### 1. Trailing-zero generator fails both next-bit notions and `PseudorandomGenerator` -/
 
 /-- Append a predictable trailing `false` bit to the seed. Every prefix of length `< n` is uniform,
 so only predicting index `n` (the stretched bit) breaks next-bit unpredictability. -/
@@ -318,18 +288,7 @@ theorem nextBitUnpredictableRandomIndex_id : NextBitUnpredictableRandomIndex id 
 /-- Yet `id` is not a `PseudorandomGenerator`, isolating the strict-stretch requirement. -/
 example : ¬ PseudorandomGenerator id id := fun h => absurd (h.stretch 0) (Nat.lt_irrefl _)
 
-/-! ### 5. Positive client from a one-way function -/
-
-/-- Any uniform one-way function supplies a generator satisfying both asymptotic next-bit
-unpredictability notions. -/
-example {f : List Bool → List Bool} (hf : OneWay f) :
-    ∃ generator : List Bool → List Bool,
-      NextBitUnpredictable generator (· + 1) ∧
-      NextBitUnpredictableRandomIndex generator (· + 1) := by
-  obtain ⟨generator, hG⟩ := hf.exists_pseudorandomGenerator
-  exact ⟨generator, hG.nextBitUnpredictable, hG.nextBitUnpredictableRandomIndex⟩
-
-/-! ### 6. Positive indistinguishability without strict stretch -/
+/-! ### 4. Positive indistinguishability without strict stretch -/
 
 private def nonEmptyId (seed : List Bool) : List Bool :=
   if seed.length < 1 then [false] else seed

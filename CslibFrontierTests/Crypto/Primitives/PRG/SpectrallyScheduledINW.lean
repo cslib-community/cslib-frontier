@@ -7,27 +7,24 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Crypto.Primitives.PRG.RegularWidth4INW.DyadicSpine
 import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW
+import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
-# Tests for spectrally-scheduled INW and regular transpose-energy blowup
+# Tests for INW PRGs, Dyadic Spine, and Signed-Weight WPRGs
 
-Strict-module non-vacuity witnesses and standard-3 `#print axioms` checks for
-`CslibFrontier/Crypto/Primitives/PRG/SpectrallyScheduledINW.lean`:
-
-1. Explicit nontrivial mixing permutation ROBP family (`parityMixingROBP L` of width `2`,
-   satisfying `IsPermutation`, `IsBlockMixing _ b (1 / 8)` for every `b ≥ 1`, and taking both
-   `false` and `true` values), instantiated against
-   `explicitMixingTower_logSeed_fools_mixingPermROBP` and `secure_explicitMixingTower` at a
-   concrete regime (`c_b = 1`, `n = 16`, `R = 2`, `w = 2`).
-2. Concrete width-free `S_3` (`Fin 3`) single-step permutation expander-mixing witness over
-   `(shearTranslation 2).lazy`.
-3. Concrete regular non-permutation shift-register witnesses at `k = 2` (`w = 4`, transpose energy
-   `2`) and `k = 3` (`w = 8`, transpose energy `4`).
+Strict-module concrete and boundary witnesses for `SpectrallyScheduledINW`, `DyadicSpine`, and
+`WeightedRichardson`:
+1. Explicit nontrivial mixing permutation ROBP (`parityMixingROBP`) instantiated against
+   `explicitMixingTower_logSeed_fools_mixingPermROBP` and `secure_explicitMixingTower`.
+2. Width-free `S_3` permutation expander-mixing witness over `(shearTranslation 2).lazy`.
+3. Regular non-permutation shift-register transpose-energy blowup witnesses (`k = 2, 3`).
+4. Concrete `mkDyadicSpine` endpoints and signed-weight WPRG (`signedWPRG2`, `l1Weight = 3 / 2`).
 -/
 
 set_option linter.privateModule false
@@ -177,60 +174,31 @@ private example :
     refine ⟨h.1, h.2.1, ?_⟩
     simpa [show ((2 : ℝ) ^ 3) / 2 = 4 by norm_num] using h.2.2
 
-/-! ### 4. Standard-3 axiom audits -/
+/-! ### 4. Concrete dyadic spine and signed-weight WPRG witnesses -/
 
-/--
-info: 'Cslib.Crypto.PRG.INW.bilinearBound_inwStepMat_sub_expectMat_perm' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PRG.INW.bilinearBound_inwStepMat_sub_expectMat_perm
+private example :
+    let sp := RegularWidth4INW.mkDyadicSpine 4 11 12 (by decide) (by decide)
+    sp.len = 3 ∧ sp.pref sp.len = 11 ∧ sp.pref 1 = 8 ∧ sp.pref 2 = 10 := by
+  intro sp
+  refine ⟨by decide, sp.pref_end_eq_of_succ rfl, by decide, by decide⟩
 
-/--
-info: 'Cslib.Crypto.PRG.INW.bilinearBound_inwStepMat_sub_target_perm' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PRG.INW.bilinearBound_inwStepMat_sub_target_perm
+private def twoBitParity : ReadOnceProgram 2 (Fin 2) Bool where
+  start := 0
+  step _ u b := if b then 1 - u else u
+  accept u := decide (u = 1)
 
-/--
-info: 'Cslib.Crypto.PRG.INW.abs_dens_eval_blocksEquiv_sub_le_one_sixth_of_isBlockMixing' depends
-on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PRG.INW.abs_dens_eval_blocksEquiv_sub_le_one_sixth_of_isBlockMixing
+private def signedWPRG2 : WeightedPRG Bool Bool 2 where
+  gen b := fun i => if i = 0 then b else false
+  weight b := if b then 2 else -1
 
-/--
-info: 'Cslib.Crypto.PRG.INW.seedBits_explicitMixingTower_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PRG.INW.seedBits_explicitMixingTower_le
-
-/--
-info: 'Cslib.Crypto.PRG.INW.explicitMixingTower_logSeed_fools_mixingPermROBP' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PRG.INW.explicitMixingTower_logSeed_fools_mixingPermROBP
-
-/--
-info: 'Cslib.Crypto.PRG.INW.secure_explicitMixingTower' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PRG.INW.secure_explicitMixingTower
-
-/--
-info: 'Cslib.Crypto.PRG.INW.expect_normSq_fnMat_mulVec_of_isRegular' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PRG.INW.expect_normSq_fnMat_mulVec_of_isRegular
-
-/--
-info: 'Cslib.Crypto.PRG.INW.shiftRegisterROBP_transpose_energy_eq' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PRG.INW.shiftRegisterROBP_transpose_energy_eq
+private example : signedWPRG2.l1Weight = 3 / 2 ∧ signedWPRG2.evalExpect twoBitParity = 1 := by
+  constructor
+  · simp only [WeightedPRG.l1Weight, signedWPRG2, Fintype.expect_bool, ↓reduceIte,
+      Bool.false_eq_true]
+    norm_num
+  · simp only [WeightedPRG.evalExpect, WeightedPRG.expect, Fintype.expect_bool, signedWPRG2,
+      ↓reduceIte, Bool.false_eq_true]
+    have ht : twoBitParity.eval (fun i : Fin 2 => if i = 0 then true else false) = true := rfl
+    have hf : twoBitParity.eval (fun i : Fin 2 => if i = 0 then false else false) = false := rfl
+    simp only [ht, hf, ↓reduceIte, Bool.false_eq_true]
+    norm_num

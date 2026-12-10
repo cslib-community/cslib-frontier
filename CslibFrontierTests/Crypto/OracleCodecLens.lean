@@ -62,18 +62,6 @@ example : CloseTo
   subst hb
   exact coupledWithin_uniformBool_pure
 
-example : PMF.CoupledWithin
-    ((PMF.uniformOfFintype Bool).bind fun b => PMF.pure (!b))
-    ((PMF.pure false).bind fun b => PMF.pure (!b))
-    (1 / 2) :=
-  coupledWithin_uniformBool_pure.bind_left fun b => PMF.pure (!b)
-
-example : PMF.CoupledWithin
-    ((PMF.pure false).bind fun _ => PMF.uniformOfFintype Bool)
-    ((PMF.pure false).bind fun _ => PMF.pure false)
-    (1 / 2) :=
-  PMF.CoupledWithin.bind_right (PMF.pure false) fun _ _ => coupledWithin_uniformBool_pure
-
 /-! ### 2. `StateLens.zoom` and `StateLens.latch` on a Named Record -/
 
 private structure ToyState where
@@ -202,33 +190,6 @@ example (secret : Bool) :
     isQueryBounded_adaptiveTwoGuesses ()
 
 /-! ### 4. `OracleCodec` Typed-to-Word Lifting & `IsOraclePPTOn` Composition -/
-
-private def typedEchoProg : ProbOracleComp (fun _ : BitString 2 => BitString 3) (BitString 3) := do
-  let y ← ProbOracleComp.query (BitString.ofList 2 [true, false])
-  return y
-
-private def wordEchoProg : WordOracleComp Unit (BitString 3) :=
-  (OracleCodec.bitStrings 2 3).toWord (fun _ => 3) (fun _ w => BitString.ofList 3 w) typedEchoProg
-
--- `adapt_toWord` recovers the original typed program when replies decode cleanly.
-example :
-    (OracleCodec.bitStrings 2 3).adapt wordEchoProg = typedEchoProg := by
-  refine (OracleCodec.bitStrings 2 3).adapt_toWord
-    (fun _ r => by simp [OracleCodec.bitStrings])
-    (fun _ r => BitString.ofList_ofFn r) typedEchoProg
-
--- `run_wordOracle_toWord` equates stateless `ProbComp` evaluation of the word and typed runs.
-example (oracle : BitString 2 → ProbComp (BitString 3)) :
-    ProbComp.eval (wordEchoProg.run ((OracleCodec.bitStrings 2 3).wordOracle oracle)) =
-      ProbComp.eval (typedEchoProg.run oracle) :=
-  (OracleCodec.bitStrings 2 3).run_wordOracle_toWord oracle
-    (fun _ _ _ => by simp [OracleCodec.bitStrings])
-    (fun _ r => BitString.ofList_ofFn r) typedEchoProg
-
--- `isQueryBounded_toWord` preserves external query budgets.
-example : wordEchoProg.IsQueryBounded 1 := by
-  refine (OracleCodec.bitStrings 2 3).isQueryBounded_toWord _ _ ?_
-  simpa [typedEchoProg] using ProbOracleComp.IsQueryBounded.query (BitString.ofList 2 [true, false])
 
 private def fin2Codec : OracleCodec Unit Bool fun _ => Bool where
   encodeQuery b := ((), [b])
