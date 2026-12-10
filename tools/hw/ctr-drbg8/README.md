@@ -40,3 +40,39 @@ Needs sv2v, Icarus Verilog and Python 3 (checked with sv2v 0.0.13.1, Icarus Veri
    model that checks itself against FIPS 197 A.3 and C.3. The reference model was also checked
    (outside this directory) against the first 15 `[AES-256 no df]` vectors of NIST's CAVP
    `CTR_DRBG.rsp` (no reseed, prediction resistance false).
+
+## The dual-rail netlist for the iCE40 HX8K
+
+```sh
+sh tools/hw/ctr-drbg8/build.sh [output-directory]
+CTR_DRBG8_INSTALL=1 sh tools/hw/ctr-drbg8/build.sh   # also copy the Lean data into the tests
+```
+
+Needs sv2v, Yosys, Python 3, nextpnr-ice40 and icestorm (`icepack`, `icetime`). The pipeline:
+
+1. sv2v and Yosys (`synth.ys`) map the core to plain flip-flops and two-input gates;
+2. `../opentitan-aes/wddl.py --precharge` makes it WDDL: two lookup tables per gate, a
+   differential register per flip-flop, and the Tiri–Verbauwhede precharge gating of every
+   register output (`q_t & pc`, `q_f & pc`), modelled as a lookup-table pair with a precharge
+   input pair `pc` whose false rail is tied low; the raw register outputs stay in the netlist.
+   It writes the netlist as Lean data (checked by the kernel, `CslibFrontierTests/CtrDrbg8/`)
+   and as iCE40 primitives (`SB_LUT4`, `SB_DFF`);
+3. Yosys reads the primitives unchanged (`pnr.ys`, no optimisation, so no rails are merged), and
+   nextpnr-ice40 places and routes them for `--hx8k --package ct256` (I/O pins unconstrained);
+   icepack writes a bitstream and icetime checks the timing. Nothing is uploaded to a device.
+
+Recorded results (sv2v 0.0.13.1, Yosys 0.62, nextpnr-ice40 0.11.1, icestorm 2025-06-03, seed 1):
+
+| | |
+|---|---|
+| single-rail core | 1,055 flip-flops, 1,316 two-input gates |
+| dual-rail netlist | 13 input pairs (with `pc`), 1,055 register pairs, 2,363 gate pairs (1,055 precharge gates), 4,726 LUT4, 2,110 flip-flops, 3,431 pairs |
+| HX8K utilisation | 4,792 / 7,680 logic cells (62 %), 48 / 206 I/O, 1 global buffer |
+| Fmax (nextpnr) | 21.19 MHz clock to clock; 49.9 ns from the `pc` input to the flip-flops |
+| icetime | 50.37 ns critical path (19.85 MHz) |
+| bitstream | 135,100 bytes |
+
+In the hardware a cycle is a precharge phase (`pc` low) followed by an evaluation phase (`pc`
+high) in which the slowest path, from `pc` through the gated register outputs and the S-box to a
+flip-flop, takes about 50 ns, so a cycle of about 100 ns (10 MHz) with equal phases: an AES-256
+call (512 cycles) takes about 51 µs and a generate request (2,080 cycles) about 208 µs.

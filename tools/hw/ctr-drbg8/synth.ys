@@ -1,0 +1,11 @@
+# Yosys script: map ctr_drbg8 (with OpenTitan's S-box and MixColumns, converted by sv2v) to
+# flip-flops on one clock and two-input gates, the input of the WDDL converter.
+read_verilog -sv ctr_drbg8.v
+synth -flatten -top ctr_drbg8
+async2sync
+dffunmap
+dfflegalize -cell $_DFF_P_ x
+abc -g AND,NAND,OR,NOR,XOR,XNOR,ANDNOT,ORNOT
+opt_clean
+tee -o stat.txt stat
+write_json ctr_drbg8.json
