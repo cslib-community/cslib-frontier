@@ -1,0 +1,63 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour
+
+/-!
+# Negative Nonvacuity Witnesses for Fourier Uniform Learning
+
+Boundary and negative `¬ Learns` / `¬ QueryLearner.Learns` witnesses for
+`CslibFrontier.MachineLearning.UniformLearning`.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.FourierLearning
+
+open Cslib Cslib.MachineLearning Cslib.MachineLearning.UniformLearning Cslib.BitString
+  Cslib.Probability
+open Finset
+
+private theorem uniformError_false_coord0 :
+    uniformError (fun x : Fin 1 → Bool => x 0) (fun _ => false) = 1 / 2 := by
+  have : hammingDist (fun _ : Fin 1 → Bool => false) (fun x : Fin 1 → Bool => x 0) = 1 := by
+    decide
+  simp [uniformError, this]
+
+/-- Negative witnesses showing `Learns` and `QueryLearner.Learns` reject a constant-`false`
+predictor on `x ↦ x 0` for any `ε < 1/2`, `δ < 1`, plus boundary checks on `signRound`. -/
+example (m : ℕ) {εNeg δNeg : ℝ} (hεNeg : εNeg < 1 / 2) (hδNeg : δNeg < 1) :
+    signRound (fun _ : Fin 1 → Bool => (-1 / 2 : ℝ)) 0 = true ∧
+    signRound (fun _ : Fin 1 → Bool => (0 : ℝ)) 0 = false ∧
+    ¬ Learns (fun _ : PACLearning.LabeledSample (Fin 1 → Bool) Bool m => fun _ => false)
+      {fun x : Fin 1 → Bool => x 0} εNeg δNeg ∧
+    ¬ QueryLearner.Learns (fun _ : Unit => DecisionTree.leaf fun _ : Fin 1 → Bool => false)
+      (PMF.pure ()) {fun x : Fin 1 → Bool => x 0} εNeg δNeg := by
+  refine ⟨by norm_num [signRound], by simp [signRound], ?_, ?_⟩
+  · intro h
+    have h1 := h _ rfl
+    have huniv : {S : PACLearning.LabeledSample (Fin 1 → Bool) Bool m |
+        εNeg < uniformError (fun x : Fin 1 → Bool => x 0) (fun _ => false)} = Set.univ :=
+      Set.eq_univ_of_forall fun _ => by
+        rw [Set.mem_ofPred_eq, uniformError_false_coord0]
+        exact hεNeg
+    rw [huniv, (PMF.toOuterMeasure_apply_eq_one_iff _ _).2 (Set.subset_univ _)] at h1
+    exact absurd (ENNReal.one_le_ofReal.1 h1) (not_le.2 hδNeg)
+  · intro h
+    have h1 := QueryLearner.learns_iff.1 h _ rfl
+    have huniv : {ω : Unit | εNeg < uniformError (fun x : Fin 1 → Bool => x 0)
+        ((DecisionTree.leaf fun _ : Fin 1 → Bool => false).eval fun x : Fin 1 → Bool => x 0)} =
+        Set.univ :=
+      Set.eq_univ_of_forall fun _ => by
+        rw [Set.mem_ofPred_eq, DecisionTree.eval_leaf, uniformError_false_coord0]
+        exact hεNeg
+    rw [huniv, (PMF.toOuterMeasure_apply_eq_one_iff _ _).2 (Set.subset_univ _)] at h1
+    exact absurd (ENNReal.one_le_ofReal.1 h1) (not_le.2 hδNeg)
+
+end CslibFrontierTests.FourierLearning

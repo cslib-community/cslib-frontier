@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Matching
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
+import CslibFrontier.Computability.Circuit.Frontier.MultiPass
 import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop
 
 /-!
@@ -452,5 +453,69 @@ example :
     linarith
 
 end ThresholdTop
+
+section SameOrderPassNBPWitness
+
+open Cslib.Circuits.Frontier
+
+/-- Concrete 2-pass same-order deterministic BP on `Fin 2 → Bool` accepting `{x | x 0 = x 1}`
+with 2-element state space `Bool` (concrete instance of `SameOrderPassNBP`). -/
+private def eqSame2Pass : SameOrderPassNBP (Fin 2) Bool Bool where
+  passes := 2
+  passes_pos := by decide
+  length := 2
+  revealed t := {i : Fin 2 | i.val < t}
+  revealed_zero := by
+    ext i
+    simp
+  revealed_length := by
+    ext i
+    simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]
+    exact i.isLt
+  revealed_mono _ _ hab _ hi := lt_of_lt_of_le hi hab
+  start := false
+  accept := true
+  Edge p s m a m' :=
+    if p = 0 then
+      if hs0 : s = 0 then
+        m' = a ⟨0, by
+          subst hs0
+          simp⟩
+      else m' = m
+    else if p = 1 then
+      if hs1 : s = 1 then
+        m' = (m == a ⟨1, by
+          subst hs1
+          simp⟩)
+      else m' = m
+    else m' = m
+
+example : eqSame2Pass.Deterministic ∧ eqSame2Pass.accepted.Nonempty := by
+  refine ⟨?_, ?_⟩
+  · intro p _ s _ m a m₁ m₂ h₁ h₂
+    dsimp only [eqSame2Pass] at h₁ h₂
+    split_ifs at h₁ h₂ <;> exact h₁.trans h₂.symm
+  · refine ⟨fun _ => false, fun p s =>
+      match p, s with
+      | 0, _ => false
+      | _, 0 | _, 1 => false
+      | _, _ => true, rfl, rfl, ?_, ?_⟩
+    · intro p hp
+      have hp0 : p = 0 := by
+        change p + 1 < 2 at hp
+        omega
+      subst hp0
+      rfl
+    · intro p hp s hs
+      have hp2 : p = 0 ∨ p = 1 := by
+        change p < 2 at hp
+        omega
+      have hs2 : s = 0 ∨ s = 1 := by
+        change s < 2 at hs
+        omega
+      rcases hp2 with rfl | rfl <;> rcases hs2 with rfl | rfl <;>
+        simp [eqSame2Pass, SameOrderPassNBP.newly, domRestrict]
+
+end SameOrderPassNBPWitness
 
 end CslibFrontierTests.FrontierBoundaries

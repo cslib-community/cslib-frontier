@@ -7,15 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
-public import CslibFrontier.Computability.Interactive.GKR.Verifier
+import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
+import CslibFrontier.Computability.Interactive.GKR.Verifier
 meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import Mathlib.Data.List.OfFn
 import Mathlib.NumberTheory.Bertrand

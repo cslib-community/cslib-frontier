@@ -7,15 +7,18 @@ Authors: Samuel Schlesinger, Aviv Bar Natan, Christian Reitwiessner, Karn Seth
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Compound
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GaussJordan
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTranspose
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Pfaffian
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.QuadPTFMinimax
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.RectPermanent
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UpperTriangularQuadratic
 import CslibFrontier.Foundations.LinearAlgebra.Pfaffian.Wick
 import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -276,5 +279,101 @@ example :
   refine ⟨by decide, upperQuadratic_upperQuadratic A, toQuadraticForm'_upperQuadratic A⟩
 
 end UpperTriangularQuadratic
+
+section Compound
+
+open _root_.Matrix
+
+private theorem coe_ofFinEmbEquiv_symm_pair {a b : Fin 3} (hab : a < b)
+    (hc : ({a, b} : Finset (Fin 3)).card = 2) :
+    (Set.powersetCard.ofFinEmbEquiv.symm ⟨{a, b}, hc⟩ : Fin 2 → Fin 3) = ![a, b] := by
+  have hf : StrictMono (![a, b] : Fin 2 → Fin 3) := fun i j h => by
+    fin_cases i <;> fin_cases j <;> simp_all
+  let e : Fin 2 ↪o Fin 3 := OrderEmbedding.ofStrictMono ![a, b] hf
+  have hS : (⟨{a, b}, hc⟩ : Set.powersetCard (Fin 3) 2) = Set.powersetCard.ofFinEmbEquiv e := by
+    apply Subtype.ext
+    ext x
+    simp [e, Set.powersetCard.ofFinEmbEquiv, Fin.exists_fin_two, eq_comm]
+  rw [hS, Equiv.symm_apply_apply]
+  rfl
+
+/-- Concrete asymmetric `compoundMatrix 2` boundary check on a non-diagonal `3 × 3` integer matrix:
+the `({0, 2}, {1, 2})` minor of `!![1, 2, 3; 0, 4, 5; 7, 8, 9]` is `2 * 9 - 3 * 8 = -6` (vs `-35`
+for the transposed indices). -/
+example :
+    let M : _root_.Matrix (Fin 3) (Fin 3) ℤ := !![1, 2, 3; 0, 4, 5; 7, 8, 9]
+    let S : Set.powersetCard (Fin 3) 2 :=
+      ⟨{0, 2}, show ({0, 2} : Finset (Fin 3)).card = 2 by decide⟩
+    let T : Set.powersetCard (Fin 3) 2 :=
+      ⟨{1, 2}, show ({1, 2} : Finset (Fin 3)).card = 2 by decide⟩
+    M.compoundMatrix 2 S T = -6 := by
+  intro M S T
+  rw [compoundMatrix, coe_ofFinEmbEquiv_symm_pair (by decide) _,
+    coe_ofFinEmbEquiv_symm_pair (by decide) _, det_fin_two]
+  simp [M]
+
+end Compound
+
+section QuadPTFMinimax
+
+open _root_.Matrix Cslib.BitString Cslib.QuadPTF Convexity Finset
+open scoped MatrixOrder
+
+/-- Positive witness for `QuadPTFCert`: `id : Bool → Bool` over `Φ b = ![1, signVal b]` achieves
+exact minimax ratio `optQuadRatio Φ id = 1` and `minQuadSpecCorr Φ id = 1`. -/
+example :
+    let boolFeature : Bool → (Fin 2 → ℝ) := fun b => ![1, signVal b]
+    optQuadRatio boolFeature id = 1 ∧ minQuadSpecCorr boolFeature id = 1 := by
+  intro boolFeature
+  let P : _root_.Matrix (Fin 2) (Fin 2) ℝ := vecMulVec ![1, 1] ![1, 1]
+  let Q : _root_.Matrix (Fin 2) (Fin 2) ℝ := vecMulVec ![1, -1] ![1, -1]
+  have hP : P.PosSemidef := by
+    simpa [P] using _root_.Matrix.posSemidef_vecMulVec_self_star ![(1 : ℝ), 1]
+  have hQ : Q.PosSemidef := by
+    simpa [Q] using _root_.Matrix.posSemidef_vecMulVec_self_star ![(1 : ℝ), -1]
+  have hB : -(P + Q) ≤ P - Q ∧ P - Q ≤ P + Q := by
+    rw [_root_.Matrix.le_iff, _root_.Matrix.le_iff]
+    constructor
+    · rw [sub_neg_eq_add, show (P - Q) + (P + Q) = (2 : ℝ) • P by
+        ext i j
+        simp
+        ring]
+      exact hP.smul (by norm_num)
+    · rw [show P + Q - (P - Q) = (2 : ℝ) • Q by
+        ext i j
+        simp
+        ring]
+      exact hQ.smul (by norm_num)
+  have hm : ∀ b : Bool, 0 < signVal (id b) * (boolFeature b ⬝ᵥ ((P - Q) *ᵥ boolFeature b)) := by
+    intro b
+    cases b <;> simp [P, Q, boolFeature, dotProduct, mulVec, Fin.sum_univ_two]
+  have hr : ∀ b : Bool,
+      boolFeature b ⬝ᵥ ((P + Q) *ᵥ boolFeature b) ≤
+        1 * (signVal (id b) * (boolFeature b ⬝ᵥ ((P - Q) *ᵥ boolFeature b))) := by
+    intro b
+    cases b <;> simp [P, Q, boolFeature, dotProduct, mulVec, Fin.sum_univ_two]
+  obtain ⟨cert⟩ := quadPTFCert_of_loewner hB.1 hB.2 hm hr
+  have hopt_le : optQuadRatio boolFeature id ≤ 1 := optQuadRatio_le_of_cert le_rfl ⟨cert⟩
+  have hle_opt : 1 ≤ optQuadRatio boolFeature id :=
+    le_optQuadRatio ⟨1, le_rfl, ⟨cert⟩⟩ fun _ hρ _ => hρ
+  have hmin_ge : 1 ≤ minQuadSpecCorr boolFeature id := by
+    obtain ⟨μ₀, -, heq⟩ := exists_isMin_quadSpecCorr boolFeature id
+    rw [heq]
+    simpa using weak_duality_quadPTF cert μ₀
+  have hmin_le : minQuadSpecCorr boolFeature id ≤ 1 := (minQuadSpecCorr_mem_Icc _ _).2
+  exact ⟨le_antisymm hopt_le hle_opt, le_antisymm hmin_le hmin_ge⟩
+
+/-- Negative witness: `id : Bool → Bool` over constant `Φ _ _ = 1` has zero signed correlation
+under uniform `μ`, so `¬ HasQuadPTF (fun _ _ => 1) id`. -/
+example : ¬ HasQuadPTF (fun (_ : Bool) (_ : Fin 1) => (1 : ℝ)) id := by
+  rw [hasQuadPTF_iff_forall_signedCorrMatrix_ne_zero]
+  push Not
+  refine ⟨StdSimplex.ofFintype (fun _ => 1 / 2) (fun _ => by norm_num) (by norm_num), ?_⟩
+  ext i j
+  fin_cases i
+  fin_cases j
+  simp [signedCorrMatrix, StdSimplex.weights_ofFintype, vecMulVec]
+
+end QuadPTFMinimax
 
 end CslibFrontierTests.Foundations.LinearAlgebra.MatrixBoundaries
