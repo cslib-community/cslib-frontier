@@ -587,7 +587,6 @@ public import CslibFrontier.DataStructure.Queue.Memory.Transfer
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledSigns
 public import CslibFrontier.DataStructure.Rope.Edit
 public import CslibFrontier.Foundations.Algebra.Shear
-public import CslibFrontier.Computability.StreamArithmetic.Primitives
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SplitFeasibility
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Guess
 public import CslibFrontier.Algorithms.WordRAM.ChainCover
@@ -960,7 +959,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.ParityPrediction.Con
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCandidates
 public import CslibFrontier.Crypto.Computational.MLDSA.ExpansionTrial
 public import CslibFrontier.Crypto.Game.Multiplicative
-public import CslibFrontier.Computability.StreamArithmetic.QueryTree
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Relation
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.OracleReplay
@@ -9617,7 +9615,6 @@ public import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 public import CslibFrontier.Probability.PMF.Subsingleton
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 public import CslibFrontier.Foundations.Topology.Path
-public import CslibFrontier.Computability.StreamArithmetic.EstimatorRecipes
 public import CslibFrontier.Computability.Circuit.Monotone.KrichevskiiThreshold
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Input
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
@@ -13381,7 +13378,6 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndepe
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 public import CslibFrontier.Foundations.Combinatorics.UnimodalLayerCake
-public import CslibFrontier.Computability.StreamArithmetic.Interface
 public import CslibFrontier.Logics.Propositional.DepthThree.SatisfiabilityCoding
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Protocols.FRI.DeepALI
