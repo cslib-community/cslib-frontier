@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.ZMod.Basic
 
+import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.WelchBound
 import CslibFrontier.Tactic.LinarithCast
@@ -116,18 +117,6 @@ private lemma frameOp_colVec_eq {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) :
   simp only [Matrix.sum_apply, Matrix.vecMulVec_apply, Pi.star_apply, colVec,
     Matrix.mul_apply, Matrix.transpose_apply]
   rfl
-
-private lemma mutualCoherence_le_of_unit {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
-    (hunit : HasUnitCols A) {B : ℝ≥0∞}
-    (h : ∀ j k : Fin N, j ≠ k → ENNReal.ofReal |colInner A j k| ≤ B) :
-    mutualCoherence A ≤ B := by
-  classical
-  simp only [mutualCoherence, hunit.hasNonzeroCols, ↓reduceIte]
-  refine Finset.sup_le fun p hp => ?_
-  have hpne : p.1 ≠ p.2 := (Finset.mem_offDiag.mp hp).2.2
-  rw [colInner_self_eq_sum_sq, hunit p.1, colInner_self_eq_sum_sq, hunit p.2,
-    Real.sqrt_one, mul_one, div_one]
-  exact h p.1 p.2 hpne
 
 /-- **Welch lower bound on `mutualCoherence`** ([Welch1974]). -/
 theorem welch_le_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
@@ -390,11 +379,9 @@ theorem devoreMatrix_mutualCoherence_le (p r : ℕ) [Fact p.Prime] :
     mutualCoherence (devoreMatrix p r) ≤ (r : ℝ≥0∞) / p := by
   have hp : p.Prime := Fact.out
   have : NeZero p := ⟨hp.ne_zero⟩
-  have hp_pos : (0 : ℝ) < p := Nat.cast_pos.mpr hp.pos
-  have hrp_eq : ENNReal.ofReal ((r : ℝ) / p) = (r : ℝ≥0∞) / p := by
-    rw [ENNReal.ofReal_div_of_pos hp_pos, ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
   refine mutualCoherence_le_of_unit (devoreMatrix_hasUnitCols p r hp.pos) fun j₁ j₂ hne => ?_
-  rw [← hrp_eq, colInner_devoreMatrix p r j₁ j₂, abs_of_nonneg (by positivity)]
+  rw [← ENNReal.ofReal_div_natCast r p hp.pos, colInner_devoreMatrix p r j₁ j₂,
+    abs_of_nonneg (by positivity)]
   refine ENNReal.ofReal_le_ofReal ?_
   have hpoly_ne : devorePoly p r j₁ ≠ devorePoly p r j₂ :=
     fun h => hne (devorePoly_injective hp.pos r h)
@@ -501,7 +488,6 @@ theorem devoreMatrix_mutualCoherence_eq (p r : ℕ) [Fact p.Prime] (hr : r < p) 
     mutualCoherence (devoreMatrix p r) = (r : ℝ≥0∞) / p := by
   have hp : p.Prime := Fact.out
   have : NeZero p := ⟨hp.ne_zero⟩
-  have hp_pos : (0 : ℝ) < p := Nat.cast_pos.mpr hp.pos
   refine le_antisymm (devoreMatrix_mutualCoherence_le p r) ?_
   rcases Nat.eq_zero_or_pos r with rfl | _
   · simp only [Nat.cast_zero, ENNReal.zero_div, zero_le]
@@ -522,9 +508,7 @@ theorem devoreMatrix_mutualCoherence_eq (p r : ℕ) [Fact p.Prime] (hr : r < p) 
     have hle := abs_colInner_le_mutualCoherence (devoreMatrix_hasUnitCols p r hp.pos) hjne
     rw [colInner_devoreMatrix p r jQ j0, abs_of_nonneg (by positivity), hpoly_jQ,
       hpoly_j0] at hle
-    have hrp_eq : ENNReal.ofReal ((r : ℝ) / p) = (r : ℝ≥0∞) / p := by
-      rw [ENNReal.ofReal_div_of_pos hp_pos, ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
-    rw [← hrp_eq]
+    rw [← ENNReal.ofReal_div_natCast r p hp.pos]
     refine (ENNReal.ofReal_le_ofReal ?_).trans hle
     exact div_le_div_of_nonneg_right (by exact_mod_cast card_roots_prod_X_sub_C_ge hr)
       (Nat.cast_nonneg p)
@@ -545,12 +529,9 @@ theorem devoreMatrix_rip_and_recovery (p r s : ℕ) [Fact p.Prime] :
   have hp_pos : (0 : ℝ) < p := Nat.cast_pos.mpr hp.pos
   have hunit := devoreMatrix_hasUnitCols p r hp.pos
   have hμ_le := devoreMatrix_mutualCoherence_le p r
-  have hμ_ne_top : mutualCoherence (devoreMatrix p r) ≠ ⊤ :=
-    (mutualCoherence_eq_top_iff _).not.mpr (not_not.mpr hunit.hasNonzeroCols)
-  have hμ_toReal_le : (mutualCoherence (devoreMatrix p r)).toReal ≤ (r : ℝ) / p := by
-    have hrp_eq : ENNReal.ofReal ((r : ℝ) / p) = (r : ℝ≥0∞) / p := by
-      rw [ENNReal.ofReal_div_of_pos hp_pos, ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
-    exact ENNReal.toReal_le_of_le_ofReal (by positivity) (hrp_eq.symm ▸ hμ_le)
+  have hμ_toReal_le : (mutualCoherence (devoreMatrix p r)).toReal ≤ (r : ℝ) / p :=
+    ENNReal.toReal_le_of_le_ofReal (by positivity)
+      ((ENNReal.ofReal_div_natCast r p hp.pos).symm ▸ hμ_le)
   constructor
   · intro hs
     obtain ⟨_, hripB⟩ := hasRIP_of_mutualCoherence (s := s) hunit hs
@@ -578,18 +559,7 @@ theorem devoreMatrix_rip_and_recovery (p r s : ℕ) [Fact p.Prime] :
           rw [mul_div_assoc', div_lt_one hp_pos]
           cast_linarith
         linarith
-    have hμ_cond : 2 * (s : ℝ≥0∞) * mutualCoherence (devoreMatrix p r) <
-        1 + mutualCoherence (devoreMatrix p r) := by
-      have h1 : ENNReal.ofReal (2 * (s : ℝ) * (mutualCoherence (devoreMatrix p r)).toReal) =
-          2 * (s : ℝ≥0∞) * mutualCoherence (devoreMatrix p r) := by
-        rw [ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_mul (by norm_num),
-          ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast, ENNReal.ofReal_toReal hμ_ne_top]
-      have h2 : ENNReal.ofReal (1 + (mutualCoherence (devoreMatrix p r)).toReal) =
-          1 + mutualCoherence (devoreMatrix p r) := by
-        rw [ENNReal.ofReal_add zero_le_one ENNReal.toReal_nonneg, ENNReal.ofReal_one,
-          ENNReal.ofReal_toReal hμ_ne_top]
-      rw [← h1, ← h2]
-      exact (ENNReal.ofReal_lt_ofReal_iff (by positivity)).mpr hμ_condR
+    have hμ_cond := (two_mul_mutualCoherence_lt_iff hunit.hasNonzeroCols).mpr hμ_condR
     exact ⟨(hasL1RobustNSP_of_mutualCoherence hunit hμ_cond).toNullSpaceProperty,
       fun x hx => ompRun_exact_recovery hunit hμ_cond hx⟩
 
