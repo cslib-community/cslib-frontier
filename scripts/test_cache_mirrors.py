@@ -535,9 +535,9 @@ class MirrorTests(MirrorFixture):
         for index in range(6):
             commit(f"M{index}")
         new = commit("N")
-        earlier_tip = commit("U1")
+        commit("U1")
         commit("U2")
-        tip = commit("T")
+        commit("T")
         self.git("checkout", "-qb", "pr-merge")
         self.git("merge", "-q", "--no-ff", "-m", "merge feature", "feature", timestamp=next(clock))
         temporary = tempfile.TemporaryDirectory(prefix="cache shallow ")
@@ -551,13 +551,14 @@ class MirrorTests(MirrorFixture):
             old: b'"2026-03-17"\n["0000000000000001","0000000000000001.ltar"]\n',
             new: b'"2026-03-17"\n["0000000000000002","0000000000000002.ltar"]\n',
         }
-        absent = "0" * 40
-        for base, restored in ((tip, new), (earlier_tip, new), (new, new),
-                               ("", old), (absent, old), ("main", old)):
-            with self.subTest(base=base):
+        # O is the base that a stale event would record: it is in the clone through the branch's
+        # parent, and it must not come before the base parent's chain. Without the setting, as
+        # for a pull request into a branch that does not publish, the order is unchanged.
+        for base_first, restored in (("true", new), ("", old), ("false", old)):
+            with self.subTest(base_first=base_first):
                 self.requests.clear()
                 env = {**self.env, "COMPLEXITYLIB_CACHE_URLS": self.base + "/by-rev",
-                       "COMPLEXITYLIB_CACHE_BASE_SHA": base}
+                       "COMPLEXITYLIB_CACHE_BASE_FIRST": base_first}
                 result = subprocess.run(
                     [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"),
                      "--checkout", str(clone)],
@@ -566,6 +567,10 @@ class MirrorTests(MirrorFixture):
                 self.assertIn(f"Remote cache: {restored}", result.stdout)
                 self.assertEqual(any(old in request for request in self.requests),
                                  restored == old)
+        self.assertEqual(restore.base_revisions(clone)[3], new)
+        self.assertEqual(restore.base_revisions(self.root, limit=0), [])
+        self.git("checkout", "-q", "main")
+        self.assertEqual(restore.base_revisions(self.root), [])
 
     def pin_mathlib(self, revision, message, timestamp):
         manifest = {"version": "1.1.0", "packages": [

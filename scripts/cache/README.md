@@ -56,9 +56,10 @@ resolve candidate ancestors through `scripts/cache/restore.py`, deepening shallo
 across all parents of `HEAD` (with a small fallback for stalled merge bases). After a branch
 merges `main`, newer published ancestors on the merged parent are tried strictly before the
 branch's older base regardless of commit timestamps or side-branch length. Pull request builds
-in CI set `COMPLEXITYLIB_CACHE_BASE_SHA` to the base commit, and the first-parent chain of that
-base is tried before that order: only pushes to `main` publish, and a branch more than 100 commits
-behind its base is cut off from it in the deepened clone (#13693). Mapping lookups have
+into `main` set `COMPLEXITYLIB_CACHE_BASE_FIRST=true` in CI, and the first-parent chain of the
+merge commit's base parent is tried before that order: only pushes to `main` publish, and a branch
+more than 100 commits behind its base is cut off from it in the deepened clone (#13693). Pull
+requests into other branches keep the order above. Mapping lookups have
 five-second connection and twenty-second request limits within that origin's overall budget,
 advancing to the next candidate on HTTP 404 or HTTP 403 and failing fast to the next configured
 origin on transport errors, timeouts or 5xx responses. (On November 17, 2026 the public GCS
