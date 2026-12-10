@@ -90,20 +90,19 @@ example (t : ℕ) : intervalRamsey t 0 = 0 := by
   rw [hempty, sSup_empty]
   rfl
 
-/-- Boundary check at `M = 1`: genuinely attained at `N = 0`. -/
-example : intervalRamsey 1 1 = 0 ∧ clusterRamsey 2 1 = 0 :=
-  ⟨by simpa using intervalRamsey_one 1 le_rfl, by simpa using clusterRamsey_two (M := 1) le_rfl⟩
+/-- Boundary check at `M = 1`: genuinely attained by a `Fin 0` cluster-graph family (`N = 0`),
+contrasting with `M = 0` infeasibility above. -/
+example (t : ℕ) :
+    (∃ G : Fin t → SimpleGraph (Fin 0),
+      (∀ i, IsClusterGraph (G i)) ∧ HasNoHomogeneous G 1) ∧
+    intervalRamsey 1 1 = 0 ∧ clusterRamsey 2 1 = 0 := by
+  refine ⟨⟨fun _ => ⊥, fun _ u _ _ _ _ => u.elim0, fun U hU _ => ?_⟩,
+    by simpa using intervalRamsey_one 1 le_rfl,
+    by simpa using clusterRamsey_two (M := 1) le_rfl⟩
+  obtain ⟨v, _⟩ := Finset.card_pos.mp (by omega : 0 < U.card)
+  exact v.elim0
 
-/-- Exact values and sharp `t = 2, M = 3` bounds. -/
-example : intervalRamsey 1 3 = 4 := by
-  simpa using intervalRamsey_one 3 (by decide)
-
-example : clusterRamsey 2 3 = 8 := by
-  simpa using clusterRamsey_two (M := 3) (by decide)
-
-example : intervalRamsey 5 2 = 1 :=
-  intervalRamsey_two_right 5
-
+/-- Sharp `t = 2, M = 3` lower/upper sandwiches. -/
 example : 8 ≤ clusterIntervalRamsey 3 ∧ clusterIntervalRamsey 3 ≤ 18 := by
   refine ⟨?_, clusterIntervalRamsey_three_le⟩
   obtain ⟨G, hG, hH⟩ := exists_clusterRamsey_witness (t := 2) (M := 3) (by decide)

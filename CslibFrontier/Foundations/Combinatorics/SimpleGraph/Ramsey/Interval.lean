@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChordalDiracGavrilAndLovaszPerfectGraphs
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoonMoserAndCaroWei
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Clique
@@ -17,6 +16,7 @@ public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Nat.Factorial.Basic
 
 import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoonMoserAndCaroWei
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Intervals
@@ -59,8 +59,6 @@ bipartite matching–vertex-cover duality (`exists_maxMatching_eq_minVertexCover
 * `SimpleGraph.IsClusterGraph.isUnitIntervalGraph`,
   `SimpleGraph.IsUnitIntervalGraph.isIntervalGraph`,
   `SimpleGraph.IsClusterGraph.isIntervalGraph`: class hierarchy on finite vertex sets.
-* `SimpleGraph.sq_card_le_maxIndepCard_mul_two_edges_add_card`: integer Turán / Caro–Wei bound
-  `|V|² ≤ α(H) * (2 |E(H)| + |V|)`.
 * `SimpleGraph.card_edgeFinset_le_of_isIntervalGraph`,
   `SimpleGraph.two_mul_card_edgeFinset_add_le_of_isIntervalGraph`,
   `SimpleGraph.two_mul_card_edgeFinset_le_of_isClusterGraph`: degeneracy edge bounds for interval
@@ -334,8 +332,8 @@ private lemma mul_pred_add_one_le {a b : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b) :
 /-! ### 3. Caro–Wei / Turán bound and degeneracy edge bounds -/
 
 /-- Integer Turán form of Caro–Wei: `|V|² ≤ α(H) * (2 |E(H)| + |V|)`. -/
-theorem sq_card_le_maxIndepCard_mul_two_edges_add_card {V : Type*} [Fintype V] [DecidableEq V]
-    (H : SimpleGraph V) [DecidableRel H.Adj] :
+private theorem sq_card_le_maxIndepCard_mul_two_edges_add_card {V : Type*} [Fintype V]
+    [DecidableEq V] (H : SimpleGraph V) [DecidableRel H.Adj] :
     (Fintype.card V) ^ 2 ≤ maxIndepCard H * (2 * H.edgeFinset.card + Fintype.card V) := by
   let a : V → ℚ := fun v => (H.degree v + 1 : ℚ)
   have ha_pos : ∀ v : V, 0 < a v := fun v => by dsimp only [a]; positivity
@@ -562,11 +560,15 @@ private lemma card_le_of_clique_bound_interval {V : Type*} [Fintype V] {t M R : 
 
 /-! ### 4. Direct factorial bound and exact `sSup` specifications -/
 
-/-- Direct vertex-count bound on `t ≥ 1` interval graphs with no homogeneous `M`-set (`1 ≤ M`). -/
+/-- Direct vertex-count bound on `t ≥ 1` interval graphs with no homogeneous `M`-set. -/
 theorem card_le_of_isIntervalGraph_hasNoHomogeneous {V : Type*} [Fintype V] {t M : ℕ}
-    (ht : 1 ≤ t) (hM : 1 ≤ M) {G : Fin t → SimpleGraph V}
+    (ht : 1 ≤ t) {G : Fin t → SimpleGraph V}
     (hG : ∀ i, IsIntervalGraph (G i)) (hH : HasNoHomogeneous G M) :
     Fintype.card V ≤ 2 ^ (t - 1) * t.factorial * (M - 1) ^ (t + 1) := by
+  have hM : 1 ≤ M := by
+    by_contra hlt
+    have h0 : M = 0 := by omega
+    exact hasNoHomogeneous_zero_false G (h0 ▸ hH)
   by_cases hM1 : M = 1
   · subst hM1
     rw [card_eq_zero_of_hasNoHomogeneous_one hH]
@@ -621,7 +623,7 @@ private lemma bddAbove_ramsey {t M : ℕ} {P : ℕ → Prop}
   exact ⟨2 ^ (t - 1) * t.factorial * (M - 1) ^ (t + 1), fun N hN => by
     obtain ⟨_, hG, hH⟩ := hsub N hN
     simpa only [Fintype.card_fin] using
-      card_le_of_isIntervalGraph_hasNoHomogeneous (by omega) (by omega) hG hH⟩
+      card_le_of_isIntervalGraph_hasNoHomogeneous (by omega) hG hH⟩
 
 /-- Any finite vertex set carrying `t` interval graphs with no homogeneous `M`-set has cardinality
 at most `intervalRamsey t M`. -/
@@ -807,7 +809,7 @@ theorem clusterRamsey_recurrence {t M : ℕ} (ht : 1 ≤ t) (hM : 1 ≤ M) :
 theorem intervalRamsey_le_factorial {t M : ℕ} (ht : 1 ≤ t) (hM : 1 ≤ M) :
     intervalRamsey t M ≤ 2 ^ (t - 1) * t.factorial * (M - 1) ^ (t + 1) := by
   obtain ⟨_, hG, hH⟩ := exists_intervalRamsey_witness (t := t) hM
-  simpa only [Fintype.card_fin] using card_le_of_isIntervalGraph_hasNoHomogeneous ht hM hG hH
+  simpa only [Fintype.card_fin] using card_le_of_isIntervalGraph_hasNoHomogeneous ht hG hH
 
 /-- Factorial upper bound on `clusterRamsey t M` (`1 ≤ M`). -/
 theorem clusterRamsey_le_factorial {t M : ℕ} (hM : 1 ≤ M) :
