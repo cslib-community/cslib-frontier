@@ -10,7 +10,6 @@ import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
 import CslibFrontier.Crypto.Protocols.PIR.MultiInteractive
 import CslibFrontier.Crypto.Protocols.PIR.SingleServer
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 
 /-! # Checked examples for heterogeneous covering PIR, radius-`r` covers, and interactive bounds -/
 

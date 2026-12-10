@@ -580,7 +580,7 @@ noncomputable def radiusCoverScheme (r : ℕ) (hr : r ≤ Fintype.card D) (c : S
       let hT := Finset.exists_subsuperset_card_eq (Finset.subset_univ (diffCoords (c s) w))
         (Classical.choose_spec (hc w)) (by simpa using hr)
       let T := hT.choose
-      let hcard : T.card = r := hT.choose_spec.2.2
+      let ⟨_, _, hcard⟩ := hT.choose_spec
       let q' := emulateCubeQuery (r_q s) (diffCoords (c s) w) fun l => i l.val
       ∑ δ : T → ι, (∏ l : T, q' l.val (δ l)) * a s ⟨T, hcard, δ⟩
 
