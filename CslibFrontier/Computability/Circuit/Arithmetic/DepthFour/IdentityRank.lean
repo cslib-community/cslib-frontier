@@ -30,8 +30,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Factor-Span Rank and Structural Theorems for Quadratic Depth-Four Identities
 
-Algebraic foundations for Gupta's quadratic depth-four (`ΣΠΣΠ`) polynomial identity rank problem
-over arbitrary fields `K`:
+Algebraic foundations and structural theorems for quadratic depth-four (`ΣΠΣΠ`) polynomial
+identities over arbitrary fields `K`. The motivating rank-bound conjecture of
+[Gupta][Gupta2014], Conjecture 1, is stated over `ℂ` (characteristic zero) and fails in every
+positive characteristic (via Frobenius linearized-polynomial identities); this module develops
+the arbitrary-field algebraic model and structural results:
 
 1. Characterization of units and associates in `MvPolynomial (Fin n) K`, linear pivot substitution,
    homogeneity helpers (`IsHomogDeg`), and irreducibility of `2 × 2` bilinear determinants
@@ -43,10 +46,9 @@ over arbitrary fields `K`:
 3. Structural theorems for small fan-in (`no_depth4_id_k1`, `simple_k2_rank_zero`), single-factor
    identities (`single_factor_rank_le_k_sub_one`), and the infinite `k`-cycle quadratic witness
    family (`cycleQuadId`, `cycle_quadratic_rank_k_sub_one`).
-4. Homogeneous `k = 3` 3-colored Sylvester–Gallai (`homog_linear_k3_sylvester_gallai`), quadratic
-   prime-pair and Peleg–Shpilka linear-pivot dichotomies (`quad_k3_prime_pair_sg_triple`,
-   `quad_k3_linear_pivot_dichotomy`), and Gupta's polynomial rank-bound predicate
-   (`HasPolyRankBound`).
+4. Homogeneous `k = 3` 3-colored Sylvester–Gallai (`homog_linear_k3_sylvester_gallai`), and
+   quadratic prime-pair and Peleg–Shpilka linear-pivot dichotomies (`quad_k3_prime_pair_sg_triple`,
+   `quad_k3_linear_pivot_dichotomy`).
 
 ## Main definitions
 
@@ -62,8 +64,6 @@ over arbitrary fields `K`:
   of the span of all irreducible factors occurring in the identity.
 * `Cslib.Circuits.Arithmetic.DepthFour.cycleQuadId`: infinite `k`-cycle quadratic depth-four
   identity family (`k ≥ 3`).
-* `Cslib.Circuits.Arithmetic.DepthFour.HasPolyRankBound`: Gupta's polynomial rank-bound predicate
-  over a field `K`.
 
 ## Main results
 
@@ -89,10 +89,9 @@ over arbitrary fields `K`:
 ## References
 
 * [A. Gupta, *Algebraic Geometric Techniques for Depth-4 PIT & Sylvester–Gallai Conjectures for
-  Varieties*][Gupta2014], Conjecture 1 formulates the depth-four polynomial identity conjecture
-  for transcendence degree of low-degree depth-four configurations (`HasPolyRankBound` states the
-  strengthened polynomial `K`-linear factor-span dimension bound `I.factorRank ≤ C * k ^ c` for
-  simple minimal quadratic depth-four identities).
+  Varieties*][Gupta2014], Conjecture 1 formulates the characteristic-zero (over `ℂ`) depth-four
+  polynomial identity conjecture bounding transcendence degree of low-degree depth-four
+  configurations, motivating the quadratic identity model formalized here.
 * [S. Peleg and A. Shpilka, *Polynomial Time Deterministic Identity Testing Algorithm for
   $\Sigma^{[3]}\Pi\Sigma\Pi^{[2]}$ Circuits via Edelstein-Kelly Type Theorem for Quadratic
   Polynomials*][PelegShpilka2021] introduces the linear-pivot quotient method for `k = 3`
@@ -1488,14 +1487,5 @@ theorem cycle_quadratic_rank_k_sub_one (K : Type*) [Field K] (k : Nat) (hk : 3 �
     have h1 := Submodule.finrank_mono hsub
     rwa [finrank_span_eq_card hv_lin, Fintype.card_fin] at h1
   exact ⟨⟨hS, hM⟩, le_antisymm hle hge⟩
-
-/-- **Gupta's Polynomial Rank-Bound Predicate for Quadratic Depth-4 Identities:**
-There exist constants `C` and `c ≥ 1` such that every simple minimal quadratic depth-4
-identity of top fan-in `k ≥ 2` over `K[x_0, ..., x_{n-1}]` satisfies
-`I.factorRank ≤ C * k ^ c` (strengthening the transcendence-degree bound of
-[Gupta, Conjecture 1][Gupta2014] to a polynomial `K`-linear factor-span bound). -/
-@[expose] def HasPolyRankBound (K : Type*) [Field K] : Prop :=
-  ∃ (C c : Nat), 1 ≤ c ∧ ∀ (n k : Nat), 2 ≤ k →
-    ∀ (I : QuadraticDepth4Id K n k), I.IsSimpleMinimal → I.factorRank ≤ C * k ^ c
 
 end Cslib.Circuits.Arithmetic.DepthFour

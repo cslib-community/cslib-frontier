@@ -34,6 +34,12 @@ closed under polynomial-time many-one reductions of the problem
 polynomial of the instance length, and the verifier reads only the prefix of the length the
 reduced instance requires.
 
+Padding witnesses (`Cslib.Complexity.padWitnesses`) preserves membership in `P` relative to an
+oracle (`Cslib.Complexity.padWitnesses_mem_PWithOracle`). Hence `NP` relative to an oracle is the
+class of projections of polynomially balanced witness sets in `P` relative to it
+(`Cslib.Complexity.mem_NPWithOracle_iff_polyBalanced`), as without an oracle
+(`Cslib.Complexity.mem_NP_iff_polyBalanced`).
+
 ## Main results
 
 * `Cslib.Complexity.ComputableInPolyTimeWithOracle.preprocess`,
@@ -48,6 +54,9 @@ reduced instance requires.
 * `Cslib.Complexity.PolyTimeReducible.mem_PWithOracle`,
   `Cslib.Complexity.PolyTimeReducible.mem_NPWithOracle`: closure under polynomial-time many-one
   reductions.
+* `Cslib.Complexity.padWitnesses_mem_PWithOracle`,
+  `Cslib.Complexity.mem_NPWithOracle_iff_polyBalanced`: `NP` relative to an oracle as projections
+  of polynomially balanced witness sets in `P` relative to it.
 
 ## References
 
@@ -165,5 +174,39 @@ theorem PolyTimeReducible.mem_NPWithOracle {encA : α ↪ List Bool} {encB : β 
       (g aw.1, aw.2.take (p.eval (encB (g aw.1)).length))) (by fun_prop), fun a => ?_⟩
   rw [hL a, hL' (g a)]
   exact (List.exists_length_eq_take_iff (P := fun w => V (g a, w) = true) (hpq a)).symm
+
+/-! ### Polynomially balanced witness sets -/
+
+section PolyBalanced
+
+variable {enc : α ↪ List Bool} {W : Set (α × List Bool)}
+
+/-- Padding witnesses preserves membership in `P` relative to an oracle. -/
+theorem padWitnesses_mem_PWithOracle (hW : W ∈ PWithOracle A (encProd enc encBits))
+    (p : Polynomial ℕ) : padWitnesses enc p W ∈ PWithOracle A (encProd enc encBits) := by
+  obtain ⟨f, hf, hfW⟩ := hW
+  exact ⟨_, (hf.preprocess (g := fun x : α × List Bool => (x.1, unpadWitness x.2))
+    (by fun_prop)).map_with (g := fun x b =>
+      decide (x.2.length = p.eval (enc x.1).length + 1 ∧ true ∈ x.2) && b)
+      (.bool_and' ((computableInPolyTime_isPadded enc p).comp (.fst _ _)) (.snd _ _)),
+    mem_padWitnesses_iff_decide hfW⟩
+
+/-- **`NP` relative to an oracle as projections of polynomially balanced witness sets** in `P`
+relative to it: `Cslib.Complexity.mem_NP_iff_polyBalanced` relative to the oracle language `A`. -/
+theorem mem_NPWithOracle_iff_polyBalanced {L : Set α} :
+    L ∈ NPWithOracle A enc ↔ ∃ W : Set (α × List Bool), PolyBalanced enc W ∧
+      W ∈ PWithOracle A (encProd enc encBits) ∧ Prod.fst '' W = L := by
+  constructor
+  · rintro ⟨p, V, hV, hL⟩
+    exact ⟨{x | x.2.length = p.eval (enc x.1).length ∧ V x = true},
+      ⟨_, .polynomial_eval p, fun x hx => hx.1.le⟩,
+      ⟨_, hV.map_with (g := fun x b => decide (x.2.length = p.eval (enc x.1).length) && b)
+        (by fun_prop), fun x => by simp⟩, isVerifier_iff_image_fst.1 hL⟩
+  · rintro ⟨W, hW, hWP, rfl⟩
+    obtain ⟨p, W', ⟨f, hf, hfW⟩, hlen, hW', -⟩ :=
+      hW.exists_exact_length (padWitnesses_mem_PWithOracle hWP)
+    exact ⟨p, f, hf, hW' ▸ IsVerifier.of_exact_length hlen hfW⟩
+
+end PolyBalanced
 
 end Cslib.Complexity
