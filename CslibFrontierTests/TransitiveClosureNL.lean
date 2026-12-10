@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
-public import CslibFrontier.Computability.Complexity.Classes.LogSpace.ReachabilityClosure
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.ReachabilityClosure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Tactic.LogSpace
 
