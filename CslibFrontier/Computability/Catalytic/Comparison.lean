@@ -30,11 +30,11 @@ visits.
 This file proves what the tests compute and that they restore the borrowed memory. It has no
 machine model, and no theorem bounds the number of visits or the storage.
 
-The registers are those of the Cook–Mertz procedure (`Cslib.TreeEval.proc`): a register file
+The registers are those of the Cook–Mertz procedure (`Cslib.TreeEval.Ary.proc`): a register file
 `S : ι → Fin ℓ → R`, whose registers hold `ℓ` ring elements and are updated with `Function.update`.
-A test borrows one register `r` of the file, for instance a register of `Cslib.TreeEval.State`
-(the case `ι = Fin 3` over a field). As there, a call carries a coefficient `c`, and the call with
-`-c` undoes it.
+A test borrows one register `r` of the file, for instance a register of `Cslib.TreeEval.Ary.State`
+(the case `d = 2`, `ι = Fin 3` over a field). As there, a call carries a coefficient `c`, and the
+call with `-c` undoes it.
 
 **The sum-of-squares test.** `addSqDist c r x y` adds `c · ⟨x - y, x - y⟩ = c · ∑ᵢ (xᵢ - yᵢ)²`
 to an accumulator `z`, whatever the contents of `S` and `z`, and leaves `S` unchanged

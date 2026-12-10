@@ -13,6 +13,7 @@ public import Mathlib.Order.Filter.AtTopBot.Basic
 public import Mathlib.Topology.Order.Basic
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Floor.Semifield
 
 /-!
@@ -114,26 +115,16 @@ private theorem eventually_bound_lt_rpow (c : ℕ) {β ε : ℝ} (hβ : 0 < β)
   have ha : 1 ≤ a := Real.one_le_rpow (by norm_num) hβ.le
   have hr : 1 < r := Real.one_lt_rpow (by norm_num) (by linarith)
   filter_upwards [eventually_mul_add_one_pow_lt_pow ((c : ℝ) * 2 ^ c) c hr] with n hn
-  have hpow (x : ℝ) : (2 : ℝ) ^ (x * n) = ((2 : ℝ) ^ x) ^ n := by
-    rw [Real.rpow_mul (by norm_num), Real.rpow_natCast]
-  have hfloor : (⌊(2 : ℝ) ^ (β * n)⌋₊ : ℝ) ≤ a ^ n := by
-    rw [hpow, ← ha_def]
-    exact Nat.floor_le (by positivity)
+  have hfloor : (⌊(2 : ℝ) ^ (β * n)⌋₊ : ℝ) ≤ a ^ n :=
+    (Nat.floor_le (by positivity)).trans_eq (by real_log [a])
   have han : 1 ≤ a ^ n := one_le_pow₀ ha
   have hsum : (n : ℝ) + ⌊(2 : ℝ) ^ (β * n)⌋₊ + 1 ≤ 2 * ((n + 1) * a ^ n) := by
     have h1 : (n : ℝ) + 1 ≤ (n + 1) * a ^ n := le_mul_of_one_le_right (by positivity) han
     have h2 : a ^ n ≤ (n + 1) * a ^ n :=
       le_mul_of_one_le_left (by positivity) (by linarith [Nat.cast_nonneg (α := ℝ) n])
     linarith
-  have hac : (a ^ n) ^ c * r ^ n = ((2 : ℝ) ^ ε) ^ n := by
-    rw [← pow_mul, mul_comm n c, pow_mul, ← mul_pow]
-    congr 1
-    rw [ha_def, hr_def, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
-      ← Real.rpow_add (by norm_num)]
-    ring_nf
-  have hRHS : ((2 ^ n : ℕ) : ℝ) ^ (1 + ε) = (2 : ℝ) ^ n * ((2 : ℝ) ^ ε) ^ n := by
-    rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
-      mul_add, mul_one, Real.rpow_add (by norm_num), Real.rpow_natCast, mul_comm (n : ℝ) ε, hpow]
+  have hac : (a ^ n) ^ c * r ^ n = ((2 : ℝ) ^ ε) ^ n := by real_log [a, r]
+  have hRHS : ((2 ^ n : ℕ) : ℝ) ^ (1 + ε) = (2 : ℝ) ^ n * ((2 : ℝ) ^ ε) ^ n := by real_log
   have h2n : (0 : ℝ) < 2 ^ n := by positivity
   have hanc : 0 < (a ^ n) ^ c := by positivity
   rw [hRHS, ← hac]

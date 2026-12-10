@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.CopyStage
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes
 import CslibFrontier.Foundations.Analysis.RootError
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -165,15 +166,7 @@ private theorem entry_root_dist {B : ℝ} (hB : 1 / 2 ≤ B) {w r : ℝ → ℝ}
   have hed : |e s - e t| ≤ |s - t| := by
     refine (abs_max_sub_max_le_max _ _ _ _).trans (max_le (by simp) ?_)
     exact (abs_min_sub_min_le_max _ _ _ _).trans (by simp)
-  have hconst : ((1 / 2 : ℝ) ^ (4⁻¹ : ℝ))⁻¹ ^ 3 ≤ 2 := by
-    have h0 : 0 < (1 / 2 : ℝ) ^ (4⁻¹ : ℝ) := Real.rpow_pos_of_pos (by norm_num) _
-    have h1 : (1 / 2 : ℝ) ^ (4⁻¹ : ℝ) ≤ 1 :=
-      Real.rpow_le_one (by norm_num) (by norm_num) (by norm_num)
-    have h4 := root_pow (show (0 : ℝ) ≤ 1 / 2 by norm_num)
-    have h3 : (1 / 2 : ℝ) ≤ ((1 / 2 : ℝ) ^ (4⁻¹ : ℝ)) ^ 3 :=
-      h4.symm.le.trans (pow_le_pow_of_le_one h0.le h1 (by norm_num))
-    rw [inv_pow, inv_le_comm₀ (by positivity) (by norm_num)]
-    linarith
+  have hconst : ((1 / 2 : ℝ) ^ (4⁻¹ : ℝ))⁻¹ ^ 3 ≤ 2 := by real_log
   have hE : |e s ^ (4⁻¹ : ℝ) - e t ^ (4⁻¹ : ℝ)| ≤ 2 * |s - t| :=
     (rpow_root_dist (by norm_num) (he s) (he t)).trans
       (mul_le_mul hconst hed (abs_nonneg _) (by norm_num))

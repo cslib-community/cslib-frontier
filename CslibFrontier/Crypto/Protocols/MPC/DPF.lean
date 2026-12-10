@@ -195,7 +195,7 @@ variable {R M : Type} [Fintype X] [CommRing R] [AddCommGroup M] [Module R M]
 
 theorem toPIRScheme_isCorrect {dpf : TwoPartyDPF X R Key} (hcorr : dpf.Correct) :
     (dpf.toPIRScheme (R := R) (M := M)).IsCorrect := by
-  rw [PIR.Scheme.isCorrect_iff]
+  rw [PIR.IndexedScheme.isCorrect_iff]
   intro db α r q hq
   supp_cases hq [toPIRScheme] with ⟨⟨k₀, k₁⟩, hk, rfl, rfl⟩
   simp only [toPIRScheme, Bool.false_eq_true, ↓reduceIte]
@@ -267,11 +267,12 @@ theorem tableDPF_distAdvantage_eq_zero (b : Bool) (α : X) (β : G)
 theorem tableDPF_toPIRScheme_isPrivate {R M : Type} [CommRing R] [Fintype R] [Nonempty R]
     [AddCommGroup M] [Module R M] :
     ((tableDPF X R).toPIRScheme (M := M)).IsPrivate := by
-  rw [PIR.Scheme.isPrivate_iff]
+  rw [PIR.IndexedScheme.isPrivate_iff]
   intro b α α'
   have hq (i : X) : ProbComp.eval (((tableDPF X R).toPIRScheme (M := M)).serverQuery b i) =
       PMF.uniformOfFintype (X → R) := by
-    rw [PIR.Scheme.eval_serverQuery, TwoPartyDPF.toPIRScheme, ProbComp.eval_map, PMF.map_comp]
+    rw [PIR.IndexedScheme.eval_serverQuery, TwoPartyDPF.toPIRScheme, ProbComp.eval_map,
+      PMF.map_comp]
     simpa [PMF.map, ProbComp.eval_bind, ProbComp.eval_pure, Function.comp_def] using
       tableDPF_key_eval b i (1 : R)
   rw [hq α, hq α']
@@ -1722,7 +1723,7 @@ theorem eval_treeDPFPirZMod2KeyWord (generator : List Bool → List Bool)
     eval_treeDPFKeyWord generator hlen b (fun j => α (j - 1))
       (fun j => true :: List.replicate (j - 1) false) (κ + 1) (depth κ)
       (by simp [hα]) (by simp [hβ_len]),
-    PIR.Scheme.eval_serverQuery, TwoPartyDPF.toPIRScheme]
+    PIR.IndexedScheme.eval_serverQuery, TwoPartyDPF.toPIRScheme]
   simp only [treeDPFKeyProg, treeDPF, treeDPFGenOfSeeds, ProbComp.eval_map,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
     PMF.map_comp, PMF.map_bind]
