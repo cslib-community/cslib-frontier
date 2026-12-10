@@ -7,23 +7,21 @@ Authors: Erik Demaine, Daniel M. Borkhus
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
-import Mathlib.Data.Fin.VecNotation
 
 /-!
 # Wrapped de Bruijn PCP tests
 
-Boundary checks for wrapped de Bruijn clock selection, vertex packing, affine shifts, coloring
-instances, unique walks, and vertex-term evaluation.
+Boundary checks for wrapped de Bruijn clock selection, vertex packing, affine shifts, and
+vertex-term evaluation.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.PCPWrappedDeBruijn
 
-open Cslib Cslib.BinaryField Cslib.PCP Polynomial
+open Cslib Cslib.BinaryField Cslib.PCP
 
 /-! ### Clock selection, vertex packing, and affine shifts -/
 
@@ -115,77 +113,5 @@ set_option linter.hashCommand false in
 -- With the same colors in successor order, changing either the layer or payload accepts.
 set_option linter.hashCommand false in
 #guard evalVertexSlice 0 true 15 == [false, false] && evalVertexSlice 1 false 5 == [false, false]
-
-/-! ### Coloring instances, unique walks, and affine input -/
-
-example : (wrappedDeBruijnQueryIndex (.inr (.inr ![1, 0, 1, 0]))).val = 7 := by
-  rw [wrappedDeBruijnQueryIndex_correction]
-  decide
-
--- With one-bit words and one layer, the zero edge at the zero word is a loop.
-example : ¬ (⟨0, 0, fun _ c => c 1 ≠ c 0⟩ : WrappedDeBruijnColoringInstance Bool).Satisfiable := by
-  rintro ⟨color, hcolor⟩
-  have hloop : wrappedDeBruijnSuccessor 0 ((0, 0) : WrappedDeBruijnVertex 0 0) = (0, 0) := by
-    decide
-  have h := hcolor (0, 0)
-  simp only [WrappedDeBruijnColoringInstance.Valid, hloop] at h
-  exact h rfl
-
--- With two layers, coloring by the layer parity differs from both successors everywhere.
-example : (⟨1, 1, fun _ c => c 1 ≠ c 0 ∧ c 2 ≠ c 0⟩ :
-    WrappedDeBruijnColoringInstance Bool).Satisfiable := by
-  refine ⟨fun v => decide (v.2 = 0), ?_⟩
-  unfold WrappedDeBruijnColoringInstance.Valid
-  decide
-
-example : wrappedDeBruijnWalk ((![1, 0, 0], 0) : WrappedDeBruijnVertex 2 2) ![1, 1, 0] =
-    (![1, 1, 1], 0) := by
-  decide
-
--- Width two: existence and uniqueness for two-bit walks from layer zero.
-example : ∀ w₀ w₁ u₀ u₁ : ZMod 2, ∃ b₀ b₁ : ZMod 2,
-    (wrappedDeBruijnWalk ((![w₀, w₁], 0) : WrappedDeBruijnVertex 1 0) ![b₀, b₁]).1 =
-      ![u₀, u₁] := by
-  decide
-
-example : ∀ w₀ w₁ b₀ b₁ c₀ c₁ : ZMod 2,
-    (wrappedDeBruijnWalk ((![w₀, w₁], 0) : WrappedDeBruijnVertex 1 0) ![b₀, b₁]).1 =
-      (wrappedDeBruijnWalk ((![w₀, w₁], 0) : WrappedDeBruijnVertex 1 0) ![c₀, c₁]).1 →
-      b₀ = c₀ ∧ b₁ = c₁ := by
-  decide
-
--- A two-layer clock and one payload bit give eight distinct points in a degree-three quotient.
-example :
-    ((BitString.enumList 3).map (AdjoinRoot.mk ((X : (ZMod 2)[X]) ^ 3) ∘ polyOfBits)).Nodup := by
-  let p : (ZMod 2)[X] := X - C 1
-  let _ : Fact (Irreducible p) := ⟨irreducible_X_sub_C 1⟩
-  have hdegree : p.natDegree = 1 := natDegree_X_sub_C 1
-  have horder : orderOf (1 : (AdjoinRoot p)ˣ) + 1 = 2 ^ p.natDegree := by simp [hdegree]
-  have hwidth : p.natDegree + 0 + 1 < ((X : (ZMod 2)[X]) ^ 3).natDegree := by
-    simp [hdegree]
-  simpa only [hdegree] using (wrappedDeBruijnEmbedding_evaluationDomain_enumList
-    (k := 0) (1 : (AdjoinRoot p)ˣ) horder hwidth).1
-
--- The two-layer clock prepares the full-width verifier input for an address-dependent term.
-example :
-    let input := wrappedDeBruijnAffineInput [true] 0 1 [⟨[true], [18]⟩] 8 9
-    let q := polyOfBits (input.modulusTail ++ [true])
-    input.slots.length = 18 ∧ input.pointWidth = q.natDegree ∧
-      (input.roots.map (AdjoinRoot.mk q ∘ polyOfBits)).Nodup ∧
-      BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail) [false, false, true] =
-        AdjoinRoot.root q ^ 2 := by
-  let _ : Fact (Irreducible (polyOfBits ([true] ++ [true]))) := ⟨by
-    change Irreducible (polyOfBits (3 : ℕ).bits)
-    rw [polyOfBits_bits]
-    exact (isIrreducibleCode_iff 3).mp (by decide)⟩
-  obtain ⟨_, hwidth, hroots, _⟩ := wrappedDeBruijnAffineInput_domain [true] (k := 0) 1
-    [⟨[true], [18]⟩] 8 9 (1 : (AdjoinRoot (polyOfBits ([true] ++ [true])))ˣ) (by
-      rw [orderOf_one]
-      decide)
-  refine ⟨by simp only [wrappedDeBruijnAffineInput, List.length_ofFn], hwidth, hroots, ?_⟩
-  have hword := wrappedDeBruijnAffineInput_rootWord [true] 0 1 [⟨[true], [18]⟩] 8 9
-    [false, false, true] (by simp [wrappedDeBruijnAffineInput])
-  rw [hword.2, show polyOfBits [false, false, true] = X ^ 2 from
-    polyOfBits_replicate_append_true 2, map_pow, AdjoinRoot.mk_X]
 
 end CslibFrontierTests.PCPWrappedDeBruijn

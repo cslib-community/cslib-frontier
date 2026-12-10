@@ -1286,6 +1286,43 @@ theorem length_encCleanSignState_runSign_le {K : Type*} [Field K] {b r H : ℕ}
       CleanSignState d m k)
     (stack_length_runSign_le hd hm α e E T S neg t n)
 
+/-- Generic coupled clean-vs-catalytic space compression: for `m = d * r * (s - 1) + 1` and
+`k = Nat.clog 2 (m + 1)`, whenever `2 ^ (kMin - 1) ≤ d * r + 1`, `8 * H + 1 + Δ ≤ (d + 1) * r`,
+and `bound m k < 8 * H * m.size + k + kMin * Δ`, the coupled parameters satisfy `0 < k`,
+`d * r * (s - 1) < m`, `m ≤ 2 ^ k - 1`, and `bound m k < (d + 1) * r * k`. -/
+theorem cleanSpaceBound_lt_catalyticBankBits {d s r : ℕ} (H kMin Δ : ℕ) {bound : ℕ → ℕ → ℕ}
+    (hs : 2 ≤ s) (hdr : 2 ^ (kMin - 1) ≤ d * r + 1)
+    (hr : 8 * H + 1 + Δ ≤ (d + 1) * r)
+    (hbound : ∀ m k, bound m k < 8 * H * m.size + k + kMin * Δ) :
+    let m := d * r * (s - 1) + 1
+    let k := Nat.clog 2 (m + 1)
+    0 < k ∧ d * r * (s - 1) < m ∧ m ≤ 2 ^ k - 1 ∧ bound m k < (d + 1) * r * k := by
+  dsimp only
+  set m := d * r * (s - 1) + 1
+  set k := Nat.clog 2 (m + 1)
+  have hds : d * r ≤ d * r * (s - 1) := by
+    simpa only [mul_one] using Nat.mul_le_mul_left (d * r) (by omega : 1 ≤ s - 1)
+  have hm_pow_min : 2 ^ (kMin - 1) ≤ m := by omega
+  have hm_ge : 1 ≤ m := by omega
+  obtain ⟨hk_pos, hm_pow, _⟩ := clog_unit_nodes_bounds (m := m) hm_ge
+  change 0 < k at hk_pos
+  change m ≤ 2 ^ k - 1 at hm_pow
+  have hk_ge : kMin ≤ k := by
+    by_contra hlt
+    have hpow : 2 ^ k ≤ 2 ^ (kMin - 1) := Nat.pow_le_pow_right (by decide) (by omega)
+    have hclog : m + 1 ≤ 2 ^ k := Nat.le_pow_clog (b := 2) (by decide) (m + 1)
+    omega
+  have hclog : m + 1 ≤ 2 ^ k := Nat.le_pow_clog (b := 2) (by decide) (m + 1)
+  have hmsize : m.size ≤ k := Nat.size_le.mpr (by omega)
+  refine ⟨hk_pos, by omega, hm_pow, ?_⟩
+  have hm_term : 8 * H * m.size ≤ 8 * H * k := Nat.mul_le_mul_left (8 * H) hmsize
+  have hΔ_mul : kMin * Δ ≤ Δ * k := by
+    calc kMin * Δ = Δ * kMin := Nat.mul_comm kMin Δ
+      _ ≤ Δ * k := Nat.mul_le_mul_left Δ hk_ge
+  have hbank : (8 * H + 1 + Δ) * k ≤ (d + 1) * r * k := Nat.mul_le_mul_right k hr
+  have hbd := hbound m k
+  nlinarith
+
 /-- **Coupled clean-vs-catalytic space compression.** Setting `m = d * r * (s - 1) + 1` and
 `k = Nat.clog 2 (m + 1)` for fan-in `0 < d` and alphabet size `2 ≤ s`, both `m` and `k` depend on
 `r` (`k = Θ(log(d · r · s))`), yet `m.size ≤ k` bounds the `H`-frame clean stack by
@@ -1299,40 +1336,13 @@ theorem cleanSignSpaceBound_lt_catalyticBankBits {d s r H : ℕ}
     let k := Nat.clog 2 (m + 1)
     0 < k ∧ d * r * (s - 1) < m ∧ m ≤ 2 ^ k - 1 ∧
       cleanSignSpaceBound d m k H < (d + 1) * r * k := by
-  dsimp only
-  set m := d * r * (s - 1) + 1
-  set k := Nat.clog 2 (m + 1)
-  have hd1_size : 2 ≤ (d + 1).size := by
-    have h2 : (2 : ℕ).size = 2 := by decide
-    exact h2 ▸ Nat.size_le_size (by omega)
+  have hd1_size : 2 ≤ (d + 1).size := (by decide : (2 : ℕ).size = 2) ▸ Nat.size_le_size (by omega)
   have hdr_mul : (d + 1) * r ≤ 2 * (d * r) := by nlinarith
-  have hdr : 7 ≤ d * r := by omega
-  have hds : d * r ≤ d * r * (s - 1) := by
-    simpa only [mul_one] using Nat.mul_le_mul_left (d * r) (by omega : 1 ≤ s - 1)
-  have hm_ge : 8 ≤ m := by omega
-  obtain ⟨hk_pos, hm_pow, _⟩ := clog_unit_nodes_bounds (m := m) (by omega)
-  change 0 < k at hk_pos
-  change m ≤ 2 ^ k - 1 at hm_pow
-  have hk4 : 4 ≤ k := by
-    by_contra hlt
-    have hpow : 2 ^ k ≤ 2 ^ 3 := Nat.pow_le_pow_right (by decide) (by omega)
-    have hclog : m + 1 ≤ 2 ^ k := Nat.le_pow_clog (b := 2) (by decide) (m + 1)
-    omega
-  have hkp : 0 < 2 ^ k := Nat.two_pow_pos k
-  have hmsize : m.size ≤ k := Nat.size_le.mpr (by omega)
-  refine ⟨hk_pos, by omega, hm_pow, ?_⟩
-  unfold cleanSignSpaceBound signFrameBits
-  have hm_term : 8 * H * m.size ≤ 8 * H * k := Nat.mul_le_mul_left (8 * H) hmsize
-  set Δ := H * (2 * d.size + (d + 1).size + 9) + (d + 1).size + 11
-  have hΔ_mul : 4 * Δ ≤ Δ * k := by
-    calc 4 * Δ = Δ * 4 := Nat.mul_comm 4 Δ
-      _ ≤ Δ * k := Nat.mul_le_mul_left Δ hk4
-  have hbank : (8 * H + 1 + Δ) * k ≤ (d + 1) * r * k :=
-    Nat.mul_le_mul_right k (by
-      dsimp only [Δ]
-      linarith)
-  dsimp only [Δ] at hΔ_mul hbank
-  nlinarith
+  exact cleanSpaceBound_lt_catalyticBankBits H 4
+    (H * (2 * d.size + (d + 1).size + 9) + (d + 1).size + 11)
+    (bound := fun m k => cleanSignSpaceBound d m k H) hs
+    (by change 8 ≤ d * r + 1; omega) (by linarith) fun m k => by
+      unfold cleanSignSpaceBound signFrameBits; nlinarith
 
 end CleanEncoding
 
