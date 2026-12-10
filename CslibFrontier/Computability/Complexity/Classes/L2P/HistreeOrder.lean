@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree
 public import CslibFrontier.Computability.Complexity.Classes.S2P.RangeAvoidance
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -630,15 +629,7 @@ private theorem histreeDescLt_eq_actionLocalLt {C : List Bool → List Bool} {N 
   have hne : D₁ ≠ D₂ := fun heq => hdiff (by rw [heq])
   wlog hle : descStopLt D₂ D₁ = false generalizing D₁ D₂
   · have hsw : descStopLt D₂ D₁ = true := Bool.eq_true_of_not_eq_false hle
-    have hle' : descStopLt D₁ D₂ = false := by
-      unfold descStopLt at hsw ⊢
-      cases h1 : D₁.isFailed <;> cases h2 : D₂.isFailed
-      · rfl
-      · rfl
-      · simp only [h2, Bool.false_and] at hsw
-        exact Bool.noConfusion hsw
-      · simp only [h1, h2, Bool.not_true, Bool.false_or, Bool.true_and] at hsw ⊢
-        exact postOrderLt_asymm hsw
+    have hle' : descStopLt D₁ D₂ = false := descStopLt_asymm hsw
     have hswap : histreeDescLt C N d leafBit D₁ D₂ = !histreeDescLt C N d leafBit D₂ D₁ := by
       unfold histreeDescLt
       simp only [hD₁, hD₂, Bool.not_true, Bool.false_or, beq_eq_false_iff_ne.2 hne,
@@ -1431,25 +1422,6 @@ theorem twoTreeExtract_min_spec {C : List Bool → List Bool} {N : ℕ} (hN : 1 
 /-! ### 5. Polynomial-time computability of `twoTreeOrderLt` and `twoTreeExtract` -/
 
 @[local fun_prop]
-private theorem computableInPolyTime_wellFormed {γ : Type} {encIn : γ ↪ List Bool}
-    {N d : γ → ℕ} {D : γ → HistreeDesc}
-    (hN : ComputableInPolyTime N encIn encUnary)
-    (hd : ComputableInPolyTime d encIn encUnary)
-    (hD : ComputableInPolyTime D encIn encHistreeDesc) :
-    ComputableInPolyTime (fun a => (D a).wellFormed (N a) (d a)) encIn encBool := by
-  unfold HistreeDesc.wellFormed
-  exact ComputableInPolyTime.ite' (by fun_prop) (by fun_prop) (by fun_prop)
-
-@[local fun_prop]
-private theorem computableInPolyTime_descStopLt {γ : Type} {encIn : γ ↪ List Bool}
-    {D₁ D₂ : γ → HistreeDesc}
-    (hD₁ : ComputableInPolyTime D₁ encIn encHistreeDesc)
-    (hD₂ : ComputableInPolyTime D₂ encIn encHistreeDesc) :
-    ComputableInPolyTime (fun a => descStopLt (D₁ a) (D₂ a)) encIn encBool := by
-  unfold descStopLt
-  fun_prop
-
-@[local fun_prop]
 private theorem computableInPolyTime_leafRankLt {γ : Type} {encIn : γ ↪ List Bool}
     {N : γ → ℕ} {tb : γ → Bool} {a₁ a₂ : γ → List Bool}
     (hN : ComputableInPolyTime N encIn encUnary)
@@ -1460,15 +1432,6 @@ private theorem computableInPolyTime_leafRankLt {γ : Type} {encIn : γ ↪ List
   unfold leafRankLt
   exact ComputableInPolyTime.ite' (by fun_prop) (by fun_prop)
     (ComputableInPolyTime.ite' (by fun_prop) (by fun_prop) (by fun_prop))
-
-@[local fun_prop]
-private theorem computableInPolyTime_descBitLen {γ : Type} {encIn : γ ↪ List Bool}
-    {N d : γ → ℕ}
-    (hN : ComputableInPolyTime N encIn encUnary)
-    (hd : ComputableInPolyTime d encIn encUnary) :
-    ComputableInPolyTime (fun a => descBitLen (N a) (d a)) encIn encUnary := by
-  unfold descBitLen
-  fun_prop
 
 private theorem computableInPolyTime_histreeBitsLt {γ π : Type} {encIn : γ ↪ List Bool}
     {encP : π ↪ List Bool} {par : γ → π} {N d : γ → ℕ} {w₁ w₂ : γ → List Bool}
