@@ -1060,14 +1060,15 @@ theorem ordered_successor {t : BinaryTree α} (ht : Ordered t) (x : α) :
           (hm ▸ elements_splayMin (.node b rl rr)).symm ▸ ho.2.2.2⟩
 
 theorem successor_spec {t : BinaryTree α} (ht : Ordered t) (x : α) :
-    LeastResult ((elements t).filter (x < ·)) (successor x t).answer := by
-  have hright := elements_split_right ht x
+    (successor x t).answer = OrderedSet.successor (elements t) x := by
+  rw [OrderedSet.successor, ← elements_split_right ht x]
+  apply LeastResult.eq_least
   cases hs : (splay x t).tree with
-  | nil => simp [successor, split, LeastResult, ← hright, hs]
+  | nil => simp [successor, split, LeastResult, hs]
   | node r l R =>
     obtain ⟨⟨-, hR, -, hrR⟩, -, -, -⟩ := splay_root_spec ht hs
-    simp only [successor, split, hs] at hright ⊢
-    split_ifs at hright ⊢ with hxr <;> rw [← hright]
+    simp only [successor, split, hs]
+    split_ifs with hxr
     · exact leastResult_node_nil ⟨trivial, hR, by simp, hrR⟩
     · cases R with
       | nil => simp [LeastResult]
@@ -1077,7 +1078,7 @@ theorem successor_spec {t : BinaryTree α} (ht : Ordered t) (x : α) :
 
 theorem successor_answer_eq {t : BinaryTree α} (ht : Ordered t) (x : α) :
     (successor x t).answer = SearchTree.successor x t :=
-  (successor_spec ht x).eq_least.trans (SearchTree.successor_spec ht x).eq_least.symm
+  (successor_spec ht x).trans (SearchTree.successor_spec ht x).symm
 
 /-! ### Access Sequences and Rotation-Cost Measures -/
 
