@@ -33,7 +33,8 @@ section
 # Tests for `CslibFrontier.Logics.Propositional.CuttingPlanes.MonotoneReal`
 
 Concrete witnesses exercising `MonRealDAG`, `binCount`, `evalWire_*`, `eval_mono`,
-`monRealDAG_clique_coloring_exp_lb`, `monRealDAG_clique_coloring_log_lb`, and
+`monRealDAG_clique_coloring_exp_lb`, `monRealDAG_clique_coloring_exp_lb_of_le`,
+`monRealDAG_clique_coloring_log_lb`, and
 `not_exists_polynomiallyBounded_monRealDAG_cliqueColoring` over `ℤ` and `ℝ`.
 -/
 
@@ -89,14 +90,31 @@ example : sampleDAG.eval ![false, true] ≤ sampleDAG.eval ![true, true] :=
 example : rpR 1 = 2 ∧ rpK 1 = 17 :=
   ⟨rfl, rfl⟩
 
-/-- Instantiation of Pudlák's exponential lower bound over `ℝ` at `t = 1`: any `MonRealDAG` over
-`ℝ` separating `17`-cliques from `16`-colorable graphs on `rpN 1` vertices has `≥ 16` binary
+/-- Instantiation of the sunflower exponential lower bound over `ℝ` at `t = 1`: any `MonRealDAG`
+over `ℝ` separating `17`-cliques from `16`-colorable graphs on `rpN 1` vertices has `≥ 16` binary
 gates. -/
 example (D : MonRealDAG (edgeCount (rpN 1)) ℝ) (tau : ℝ)
     (hPos : ∀ x, clique (rpN 1) (rpK 1) x = true → tau ≤ D.eval x)
     (hNeg : ∀ x, (graph x).Colorable (rpK 1 - 1) → ¬ tau ≤ D.eval x) :
     16 ≤ D.binCount :=
   monRealDAG_clique_coloring_exp_lb (t := 1) le_rfl D tau hPos hNeg
+
+/-- Instantiation of the all-`n` sunflower exponential lower bound at a non-schedule vertex count
+`n = rpN 1 + 1`, confirming both `16 ≤ D.binCount` and the explicit `n / log² n` growth bound. -/
+example (D : MonRealDAG (edgeCount (rpN 1 + 1)) ℝ) (tau : ℝ)
+    (hPos : ∀ x, clique (rpN 1 + 1) (rpK (rpT (rpN 1 + 1))) x = true → tau ≤ D.eval x)
+    (hNeg : ∀ x, (graph x).Colorable (rpK (rpT (rpN 1 + 1)) - 1) → ¬ tau ≤ D.eval x) :
+    16 ≤ D.binCount ∧
+      rpN 1 + 1 < 737280 * (Nat.log 2 (rpN 1 + 1) + 2) ^ 2 * rpR (rpT (rpN 1 + 1)) ^ 8 := by
+  have h := monRealDAG_clique_coloring_exp_lb_of_le (n := rpN 1 + 1) (Nat.le_succ _) D tau hPos hNeg
+  have ht1 : 1 ≤ rpT (rpN 1 + 1) :=
+    (rpT_rpN 1).symm.trans_le (rpT_mono (Nat.le_succ (rpN 1)))
+  have h16 : 16 ≤ 2 ^ (2 * rpR (rpT (rpN 1 + 1))) := by
+    have hr : 2 ≤ rpR (rpT (rpN 1 + 1)) := by
+      change 2 ^ 1 ≤ 2 ^ rpT (rpN 1 + 1)
+      exact Nat.pow_le_pow_right (by omega) ht1
+    exact (show 16 = 2 ^ 4 by decide) ▸ Nat.pow_le_pow_right (by omega) (by omega)
+  exact ⟨h16.trans h.1, h.2⟩
 
 /-- Instantiation of the logarithmic-clique lower bound over `ℤ` at `m = 11`. -/
 example (D : MonRealDAG (edgeCount (2 ^ (4 * 11 ^ 2 + 1))) ℤ) (tau : ℤ)
@@ -105,7 +123,7 @@ example (D : MonRealDAG (edgeCount (2 ^ (4 * 11 ^ 2 + 1))) ℤ) (tau : ℤ)
     2 ^ (11 ^ 3) ≤ D.binCount :=
   monRealDAG_clique_coloring_log_lb (m := 11) le_rfl D tau hPos hNeg
 
-/-- Superpolynomial separation holds across all `[LinearOrder V]`. -/
+/-- Superpolynomial separation holds along `rpN t` across all `[LinearOrder V]`. -/
 example : ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧
     ∀ t ≥ 1, ∃ (V : Type) (_ : LinearOrder V)
       (D : MonRealDAG (edgeCount (rpN t)) V) (tau : V),
