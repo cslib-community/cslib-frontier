@@ -1612,6 +1612,14 @@ Dan Boneh, Xavier Boyen, and Eu-Jin Goh.
 *Advances in Cryptology – EUROCRYPT 2005*, LNCS 3494, Springer, 2005, pp. 440–456 (bibliography key `BonehBoyenGoh2005`). https://doi.org/10.1007/11426639_27 . Bibliographic metadata checked via web/DOI summaries on 2026-12-09 UTC; full proceedings PDF not inspected firsthand on disk, so no internal section, theorem, or page locators are asserted.
 Cited in [BBGHIBE.lean](../CslibFrontier/Crypto/Computational/BBGHIBE.lean) and [BBGHIBE/Concrete.lean](../CslibFrontier/Crypto/Computational/BBGHIBE/Concrete.lean) for the constant-size-ciphertext HIBE construction and fixed-group selective-ID reduction step.
 
+<a id="bonehfranklin2003"></a>
+## bonehfranklin2003
+
+Dan Boneh and Matthew Franklin.
+"Identity-Based Encryption from the Weil Pairing."
+*SIAM Journal on Computing* 32(3), 586–615, 2003 (bibliography key `BonehFranklin2003`). https://doi.org/10.1137/S0097539701398521 ; author full version https://crypto.stanford.edu/~dabo/papers/bfibe.pdf . Checked firsthand on 2026-12-07 UTC against `bfibe.pdf` (SHA-256 `1e4445a6d7a41253659855f5ec9fef672cf0c4c02e092a2840b40ff187997ee2`): Section 3.1 ("The Bilinear Diffie-Hellman Assumption (BDH)", pp. 8–9) for the computational Bilinear Diffie–Hellman problem and assumption.
+Cited in [CBDH.lean](../CslibFrontier/Crypto/Computational/Pairing/CBDH.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
+
 <a id="bonetbuss1994"></a>
 ## bonetbuss1994
 
