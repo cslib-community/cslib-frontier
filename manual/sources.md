@@ -693,6 +693,14 @@ Toshinori Araki, Assi Barak, Jun Furukawa, Tamar Lichter, Yehuda Lindell, Ariel 
 *2017 IEEE Symposium on Security and Privacy (SP)*, 843–862, IEEE, 2017 (bibliography key `ArakiBarakFurukawaLichterLindellNofOharaWatzmanWeinstein2017`). https://doi.org/10.1109/SP.2017.15 . Bibliographic metadata checked via Crossref on 2026-12-09 UTC; the proceedings PDF is paywalled and was not inspected firsthand on disk, so no internal section, figure, or theorem locators are asserted.
 Cited as background motivation in [BatchVerify.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/BatchVerify.lean) and [Malicious.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/Malicious.lean) for active-security 3-party replicated-secret-sharing multiplication and verification primitives.
 
+<a id="aronszajn1950"></a>
+## aronszajn1950
+
+Nachman Aronszajn.
+"Theory of Reproducing Kernels."
+*Transactions of the American Mathematical Society* 68(3), 337–404, 1950 (bibliography key `Aronszajn1950`). https://doi.org/10.1090/S0002-9947-1950-0051437-7 . Bibliographic metadata only; the AMS publisher PDF returned HTTP 403 in this pass and was not inspected locally, so no internal section or theorem locators are attributed here.
+Cited by [Basic.lean](../CslibFrontier/MachineLearning/Kernel/Basic.lean) for the scalar Moore–Aronszajn reproducing kernel Hilbert space construction (`scalarKernel_scalarRKHS`), whose statement locators are verified via [Mohri, Rostamizadeh, and Talwalkar](#mohrirostamizadehtalwalkar18).
+
 <a id="arorabarak07"></a>
 ## arorabarak07
 
@@ -916,6 +924,23 @@ Cited via [Høyer, Lee and Špalek 2007](#hoyerleespalek07) (Section 1.1, Defini
 
 Clark Barrett, Swarat Chaudhuri, Fabrizio Montesi, Jim Grundy, Pushmeet Kohli, Leonardo de Moura, Alexandre Rademaker and Sorrachai Yingchareonthawornchai.
 *CSLib: The Lean Computer Science Library*. arXiv:2602.04846v1, 2026. https://doi.org/10.48550/arXiv.2602.04846 . Author/title/version metadata checked against https://arxiv.org/abs/2602.04846 on 2026-11-02 UTC.
+
+<a id="barringtontherien1988"></a>
+## barringtontherien1988
+
+David A. Mix Barrington and Denis Thérien.
+"Finite Monoids and the Fine Structure of NC¹."
+*Journal of the ACM* 35(4), 941–952, 1988 (bibliography key `BarringtonTherien1988`). https://doi.org/10.1145/48014.63138 . Bibliographic metadata only; the ACM Digital Library PDF returned HTTP 403 in this pass and was not inspected locally, so no internal section or theorem locators are attributed here.
+Cited by [MonoidProgram.lean](../CslibFrontier/Computability/BranchingProgram/MonoidProgram.lean), [PolyLength.lean](../CslibFrontier/Computability/BranchingProgram/PolyLength.lean), and [BarringtonAperiodic.lean](../CslibFrontier/Computability/Circuit/Boolean/BarringtonAperiodic.lean) for the characterization of nonuniform `AC⁰` by polynomial-length programs over finite aperiodic monoids (`AC0_eq_iUnion_polyLength_aperiodic`), the forward solvable-monoid inclusion `ACC0 ⊆ ⋃_{M solvable} PolyLength Bool M`, and the parity and majority lower bounds against finite aperiodic monoid programs.
+
+<a id="bartlettmendelson2002"></a>
+## bartlettmendelson2002
+
+Peter L. Bartlett and Shahar Mendelson.
+"Rademacher and Gaussian Complexities: Risk Bounds and Structural Results."
+*Journal of Machine Learning Research* 3, 463–482, 2002 (bibliography key `BartlettMendelson2002`). https://www.jmlr.org/papers/v3/bartlett02a.html ; open-access journal PDF https://www.jmlr.org/papers/volume3/bartlett02a/bartlett02a.pdf (20 pp., SHA-256 `157a952bc8499febd05ea3115dfea40634891c93ca55e1838d5ae0c9fbb9b4bc`).
+Checked firsthand against the open-access JMLR PDF on 2026-12-10 UTC: §4 Lemma 22 (p. 477 / PDF p. 15) proves `R̂_n(F) ≤ (2 B / n) √(∑_{i=1}^n k(X_i, X_i))` under Bartlett and Mendelson's factor-2 Rademacher complexity convention.
+Cited by [Generalization.lean](../CslibFrontier/MachineLearning/Kernel/Generalization.lean) (`empiricalRademacherComplexity_rkhsBall_le_sqrt`, which follows the factor-1 convention of [Mohri, Rostamizadeh, and Talwalkar](#mohrirostamizadehtalwalkar18) Theorem 6.12).
 
 <a id="bartokozik2012"></a>
 ## bartokozik2012
@@ -4096,6 +4121,14 @@ D. R. Fulkerson.
 The publisher PDF returned HTTP 403 and was not inspected.
 The Dilworth module credits this note with the reduction of Dilworth's theorem to König's theorem through the bipartite graph of the strict order, following the customary attribution; the paper's own formulation is unverified.
 
+<a id="furstsaxesipser1984"></a>
+## furstsaxesipser1984
+
+Merrick Furst, James B. Saxe, and Michael Sipser.
+"Parity, Circuits, and the Polynomial-Time Hierarchy."
+*Mathematical Systems Theory* 17(1), 13–27, 1984 (bibliography key `FurstSaxeSipser1984`). https://doi.org/10.1007/BF01744431 . Bibliographic metadata only; the Springer journal PDF is paywalled and was not inspected locally in this pass, so no internal theorem numbers or page locators are attributed here.
+Cited by [BarringtonAperiodic.lean](../CslibFrontier/Computability/Circuit/Boolean/BarringtonAperiodic.lean) for the `parity ∉ AC⁰` and `majority ∉ AC⁰` consequences against finite aperiodic monoid programs.
+
 <a id="furukawalindellnofweinstein2017"></a>
 ## furukawalindellnofweinstein2017
 
@@ -4152,6 +4185,15 @@ Hana Galperin and Avi Wigderson.
 "Succinct Representations of Graphs."
 *Information and Control* 56(3), 183–198, 1983 (bibliography key `GalperinWigderson1983`). https://doi.org/10.1016/S0019-9958(83)80004-7 . Bibliographic metadata only was checked; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
 Cited as background on circuit-succinct representations in [SuccinctNFA/Basic.lean](../CslibFrontier/Computability/Automata/SuccinctNFA/Basic.lean) and [SuccinctNFA/Complexity.lean](../CslibFrontier/Computability/Automata/SuccinctNFA/Complexity.lean).
+
+<a id="gargraztal2018"></a>
+## gargraztal2018
+
+Sumegha Garg, Ran Raz, and Avishay Tal.
+"Extractor-Based Time-Space Lower Bounds for Learning."
+*Proceedings of the 50th Annual ACM SIGACT Symposium on Theory of Computing (STOC 2018)*, 990–1002, ACM, 2018 (bibliography key `GargRazTal2018`). https://doi.org/10.1145/3188745.3188962 ; preprint arXiv:1708.02639v1, https://arxiv.org/pdf/1708.02639.pdf (31 pp., SHA-256 `bbc1848f4da57c7dea15348b09b1a8ddd941f0aa181fc072c14e7c010edb604d`).
+Checked firsthand against arXiv:1708.02639v1 on 2026-12-10 UTC: §2 Definition 2.1 (`(k, ℓ)`-`L₂`-extractor with error `2^(-r)`, p. 6) and Definition 2.3 (branching program for learning, p. 6), §4 Theorem 1 (p. 8, `Ω(k · ℓ)` memory vs. `2^(Ω(r))` samples for `L₂`-extractors), and §4 Lemma 4.1 and truncated-path martingale proof (pp. 10–19); published STOC pagination was not inspected locally.
+Cited by [ExtractorLearningLowerBound.lean](../CslibFrontier/Computability/BranchingProgram/ExtractorLearningLowerBound.lean) for `IsL2Extractor` (Definition 2.1) and the truncated-path proof strategy specialized to two-parameter second-moment extractors (`learningSuccProb_le_of_isSecondMomentExtractor`; full three-parameter Theorem 1 tracked under `#11937`).
 
 <a id="garimellarosuleksingh2022"></a>
 ## garimellarosuleksingh2022
@@ -5705,6 +5747,7 @@ A full chapter-by-chapter primary-source coverage audit across Chapters 1–20 o
 Checked directly on 2026-12-01 UTC in both `bool-V7.pdf` and published `chapter1.pdf` for §1.2 (general circuits with free `0`/`1` constants, printed pp. 12–13, `bool-V7.pdf` PDF pp. 19–20, `chapter1.pdf` PDF pp. 10–11; DeMorgan circuits with tight uncharged input negations, printed pp. 13–14, `bool-V7.pdf` PDF p. 21, `chapter1.pdf` PDF pp. 11–12), §1.4.1 (`C(f)` over fanin-two `{∧, ∨, ¬}`, printed p. 22, `bool-V7.pdf` PDF p. 29, `chapter1.pdf` PDF p. 20), and §1.4.2 ("Approximation complexity", printed pp. 26–29, `bool-V7.pdf` PDF pp. 33–36, `chapter1.pdf` PDF pp. 24–27): equation (1.7) `C(f) ≤ (1 + o(1)) N / log₂ N + O(n)` for a partial Boolean function on `N = |D|` inputs (printed p. 27, `bool-V7.pdf` PDF p. 34, `chapter1.pdf` PDF p. 25, attributing arbitrary `N` to Andreev and noting the `N₁` refinement below it) together with Lemma 1.17 (printed pp. 27–28), Lemma 1.18 (printed p. 28), and the injective linear-hash reduction on printed pp. 28–29 (formalized in the charged-NOT, charged-constant De Morgan model in [PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean)).
 Inspected §10.2 ("Markov's theorem", `bool-V7.pdf` pp. 283–287 / PDF pp. 290–294, published `TOC.pdf` §10.2 starting on p. 289) together with the author's official errata https://web.vu.lt/mif/s.jukna/boolean/misprints-BFC.html (p. 290 erratum correcting Theorem 10.5 from $d(f) = 2^{I(f)} - 1$ to $I(f) = \lceil \log(d(f) + 1) \rceil$) for [Inversion/Markov.lean](../CslibFrontier/Computability/Circuit/Boolean/Inversion/Markov.lean) (`Theorem 10.5` and `Remark 10.6` on multi-output operators $F : \{0, 1\}^n \to \{0, 1\}^m$).
 Checked directly in `bool-V7.pdf` on 2026-12-07 UTC for §1.7.1–1.7.2 ("Clique complexity of graphs" and "Star complexity of graphs", Lemma 1.32 Magnification Lemma, printed pp. 40–44 / PDF pp. 47–51), §6.14.2 ("Projective dimension and branching programs", Pudlák–Rödl 1992 branching-program lower bound `BP(G) ≥ pdim_F(G)` and finite-field counting bound `pdim_F(n) = Ω(√n)`, printed pp. 196–197 / PDF pp. 203–204), and §13.6 Example 13.24 ("Norm graphs", Kollár–Rónyai–Szabó `(t - 1, t!)`-free norm graphs, printed p. 380 / PDF p. 387) for [BicliqueCoverAndProjectiveDim.lean](../CslibFrontier/Computability/Circuit/Boolean/BicliqueCoverAndProjectiveDim.lean).
+Checked directly in `bool-V7.pdf` on 2026-12-10 UTC for §1.1 Lemma 1.4 (Valiant 1977 DAG depth-reduction lemma, printed p. 12 / PDF p. 19), §11.1 Lemma 11.1 (Valiant depth-3 reduction for linear-size log-depth binary circuits, printed pp. 298–299 / PDF pp. 305–306), §10.1.1 eq. (10.1) (Berkowitz slice inversion `Th_k(x - x_i) = ¬x_i`, printed pp. 280–281 / PDF pp. 287–288), and §10.4 Theorem 10.18 (Fischer's theorem on `⌈log₂(n + 1)⌉`-negation circuit compilation, printed pp. 289–290 / PDF pp. 296–297) for [ValiantDepthReduction.lean](../CslibFrontier/Computability/Circuit/Boolean/ValiantDepthReduction.lean), [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean), and [MarkovFischer.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer.lean).
 
 <a id="juknasergeev2013"></a>
 ## juknasergeev2013
@@ -5875,7 +5918,9 @@ Cited in [ShiftedPartial/Basic.lean](../CslibFrontier/Computability/Circuit/Arit
 
 Iordanis Kerenidis and Ronald de Wolf.
 "Exponential Lower Bound for 2-Query Locally Decodable Codes via a Quantum Argument."
-*Journal of Computer and System Sciences* 69(3), 395–420, 2004. https://doi.org/10.1016/j.jcss.2004.04.007 ; arXiv text https://arxiv.org/abs/quant-ph/0208062v2 . Checked on 2026-11-12 against `arXiv:quant-ph/0208062v2` (Appendix B Definition 3 and Theorem 9 on printed p. 14, and Appendix B Lemma 3 on printed p. 16); journal metadata from DOI record.
+*Journal of Computer and System Sciences* 69(3), 395–420, 2004. https://doi.org/10.1016/j.jcss.2004.04.007 ; arXiv text https://arxiv.org/abs/quant-ph/0208062v2 , PDF https://arxiv.org/pdf/quant-ph/0208062v2.pdf (17 pp., SHA-256 `9aa218941d24761ba7c705dc72c471c881e146557b788b7f0bafd5455062df31`).
+Checked on 2026-11-12 against `arXiv:quant-ph/0208062v2` (Appendix B Definition 3 and Theorem 9 on printed p. 14, and Appendix B Lemma 3 on printed p. 16); journal metadata from DOI record.
+Checked firsthand against the `arXiv:quant-ph/0208062v2` PDF on 2026-12-10 UTC for §3.1 Lemma 1 and Theorem 1 (printed pp. 6–7 / PDF pp. 7–8, 2-query classical to 1-query quantum reduction), §3.2 Theorem 2 (Nayak QRAC lower bound, printed p. 7 / PDF p. 8) and Theorem 3 (exponential lower bound for 1-query LQDCs, printed p. 7 / PDF p. 8), and §3.3 Theorem 4 and Remark (1) (printed p. 9 / PDF p. 10, `m ≥ 2^{c n - 1}` with `c = 1 - H(1/2 + 3 δ ε / 14)` and adaptive-to-nonadaptive reduction `ε ↦ ε / 2`), cited by [TwoQueryExponential.lean](../CslibFrontier/Computability/LocallyDecodable/TwoQueryExponential.lean).
 
 <a id="kearns07"></a>
 ## kearns07
@@ -7550,6 +7595,7 @@ ISBN 978-0-262-03940-6; homepage https://cs.nyu.edu/~mohri/mlbook/ ; author-dist
 Checked firsthand against that PDF on 2026-11-29 UTC across Chapters 1–17 and Appendices A–E for the statement-level coverage audit in [results/mohri-2018.md](../results/mohri-2018.md), verifying all 250 numbered definitions, theorems, lemmas, corollaries, and propositions and all 169 exercises (including Chapter 3 Definitions 3.1–3.2, 3.6, 3.10, Theorems 3.3, 3.5, 3.7, 3.13, 3.17, 3.20, 3.23, Lemma 3.4, Corollaries 3.8–3.9, 3.18–3.19; Chapter 5 Definitions 5.5–5.6, Lemma 5.7, Theorems 5.8–5.10, Corollary 5.11; Chapter 7 Theorem 7.2, Lemma 7.4, Corollaries 7.5–7.6, Theorem 7.7, Theorem 7.11; Chapter 8 Theorems 8.1–8.8, 8.14–8.16; Chapter 11 Theorem 11.15; Chapter 15 Lemma 15.4; Chapter 16 Definition 16.1 and Exercise 16.1; and Appendices D–E).
 The primary-source audit also records three printed defects corrected in the Lean formalizations: equation (5.42) in Theorem 5.9 (printed p. 96 / PDF p. 113) omits the leading factor `3` on the `√(log(log₂(2 r / ρ)) / m)` term; equation (7.12) before Lemma 7.4 (printed p. 157 / PDF p. 174) writes `∑ μ_k ≤ 1` in place of `∑ μ_k = 1`; and Theorem D.4 (printed p. 439 / PDF p. 456) states the multiplicative Chernoff upper tail `exp(-m p γ² / 3)` for all `γ ∈ (0, 1 / p - 1]` without restricting to `γ ≤ 1`.
 The library formalizes the Rademacher results on finite `PMF` sample spaces and assumes uniform boundedness on real-valued hypothesis classes so that real conditional suprema `⨆` are bounded above.
+Checked firsthand against the same PDF on 2026-12-10 UTC for Chapter 6: §6.2 Examples 6.4–6.5 (polynomial and Gaussian kernels, printed pp. 108–110, 116 / PDF pp. 125–127, 133), §6.2.2 Theorem 6.8 (RKHS / Moore–Aronszajn construction, printed pp. 110–111 / PDF pp. 127–128), §6.3.2 Theorem 6.11 (Representer theorem, printed p. 117 / PDF p. 134), and §6.3.3 Theorem 6.12 and Corollary 6.13 (kernel Rademacher complexity and margin generalization bounds, eqs. 6.16–6.18, printed pp. 118–119 / PDF pp. 135–136), cited by [Basic.lean](../CslibFrontier/MachineLearning/Kernel/Basic.lean), [Representer.lean](../CslibFrontier/MachineLearning/Kernel/Representer.lean), and [Generalization.lean](../CslibFrontier/MachineLearning/Kernel/Generalization.lean).
 
 <a id="moirshavit2007"></a>
 ## moirshavit2007
@@ -7814,7 +7860,7 @@ Ashwin Nayak.
 "Optimal Lower Bounds for Quantum Automata and Random Access Codes."
 *Proceedings of the 40th Annual Symposium on Foundations of Computer Science (FOCS '99)*, 369–377, IEEE Computer Society, 1999 (bibliography key `Nayak1999`). https://doi.org/10.1109/SFFCS.1999.814608 ; preprint arXiv:quant-ph/9904093v3, https://arxiv.org/pdf/quant-ph/9904093 . Inspected in arXiv:quant-ph/9904093v3 PDF (8 pp., SHA-256 `fc9bf1cc475fc9406f583b87e5dbb4186307be8c7d4e9f87b278ded119ff5749`) on 2026-12-07 UTC: Section 2 Theorem 2.3 (p. 2, `m ≥ (1 - H(p)) n` for any `(n, m, p)` random access encoding), Section 4.1 Lemma 4.1 & Theorem 4.2 (pp. 4–5), and Section 4.4 Claim 4.6 & one-way private-information-retrieval / indexing reduction (p. 6).
 FOCS proceedings pagination was not inspected locally.
-Cited by [SubsetQRAC.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/SubsetQRAC.lean) and [QRACApplications.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/QRACApplications.lean).
+Cited by [SubsetQRAC.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/SubsetQRAC.lean), [QRACApplications.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/QRACApplications.lean), and [TwoQueryExponential.lean](../CslibFrontier/Computability/LocallyDecodable/TwoQueryExponential.lean).
 
 <a id="nayakwu99"></a>
 ## nayakwu99
@@ -9091,6 +9137,15 @@ Dijen K. Ray-Chaudhuri and Richard M. Wilson.
 Bibliographic metadata from search summaries on 2026-11-08; the full text was not inspected in this pass.
 The manual attributes only the uniform bound `C(n, s)` for `s` allowed intersection sizes to this paper.
 
+<a id="raz2018"></a>
+## raz2018
+
+Ran Raz.
+"Fast Learning Requires Good Memory: A Time-Space Lower Bound for Parity Learning."
+*Journal of the ACM* 66(1), Article 3, 2018 (bibliography key `Raz2018`). https://doi.org/10.1145/3186563 ; preprint arXiv:1602.05161v1, https://arxiv.org/pdf/1602.05161.pdf (21 pp., SHA-256 `423b78cbfdc56708ed916c879e3edd0ba94569af4950414ed11540bdf562dd4c`).
+Checked firsthand against arXiv:1602.05161v1 on 2026-12-10 UTC: §1.4 Theorem 1 (p. 4, for any `c < 1 / 20`, there exists `α > 0` such that any parity-learning algorithm using at most `c n²` memory bits and `m ≤ 2^(α n)` samples succeeds with probability `O(2^(-α n))`) and §7 Theorem 2 (p. 19, formal branching-program affine-subspace strengthening); published JACM pagination was not inspected locally.
+Cited by [ExtractorLearningLowerBound.lean](../CslibFrontier/Computability/BranchingProgram/ExtractorLearningLowerBound.lean) for the fixed-constant (`c = 1 / 400`, `α = 1 / 40`) specialization of Theorem 1 (`parityLearning_memory_sample_lower_bound`, `readOnceProgram_parityLearning_lower_bound`).
+
 <a id="razborov1990"></a>
 ## razborov1990
 
@@ -9575,6 +9630,16 @@ For fixed `k` and `c`, it has per-branch time bounded by the same exponential fa
 Here `n` counts occurring variables and the exponential base is `4/3` at `k = 3`.
 See [SchoeningMachine.lean](../CslibFrontier/Computability/Complexity/FineGrained/SchoeningMachine.lean).
 
+<a id="scholkopfherbrichsmola2001"></a>
+## scholkopfherbrichsmola2001
+
+Bernhard Schölkopf, Ralf Herbrich, and Alex J. Smola.
+"A Generalized Representer Theorem."
+*Proceedings of the 14th Annual Conference on Computational Learning Theory (COLT 2001)*, Lecture Notes in Computer Science 2111, 416–426, Springer, 2001 (bibliography key `ScholkopfHerbrichSmola2001`).
+Author-hosted proceedings PDF https://alex.smola.org/papers/2001/SchHerSmo01.pdf (11 pp., printed LNCS 2111 pagination 416–426, SHA-256 `495c11ebc9d52cd649df9e23da256f5895f50e568b25f73ec5ccc46918d6a1ac`).
+Checked firsthand against that PDF on 2026-12-10 UTC: §2 Theorem 1 (Nonparametric Representer Theorem, pp. 419–421 / PDF pp. 4–6) shows that for strictly increasing `g` on `[0, ∞)` every minimizer of `c + g(‖f‖)` admits a finite expansion `∑_{i=1}^m α_i k(·, x_i)`, with the remark on p. 420 noting that nondecreasing `g` still guarantees existence of a minimizer of that form.
+Cited by [Representer.lean](../CslibFrontier/MachineLearning/Kernel/Representer.lean) (`exists_eq_sum_smul_feature_of_strictMonoOn`, `exists_minimizer_eq_sum_smul_feature`, for real-valued losses).
+
 <a id="schonhagestrassen1971"></a>
 ## schonhagestrassen1971
 
@@ -9793,6 +9858,7 @@ ISBN 978-1-107-05713-5; author-hosted open PDF https://www.cs.huji.ac.il/~shais/
 Checked firsthand against that PDF on 2026-11-13 for Section 10.2 (AdaBoost, Theorem 10.2 and its proof, pp. 135–137, including the product form `Z_{t+1}/Z_t = 2 √(ε_{t+1} (1 - ε_{t+1}))`) and Lemma 10.3 (Section 10.3), and across Chapters 1–31 and Appendices A–C on 2026-11-29 UTC for the statement-level coverage audit in [results/shalev-shwartz-ben-david-2014.md](../results/shalev-shwartz-ben-david-2014.md), verifying all 214 numbered definitions, theorems, lemmas, corollaries, claims, Assumption 24.1, and Conjecture 29.10 together with all 122 end-of-chapter exercises.
 [Boosting/AdaBoost](../CslibFrontier/MachineLearning/Boosting/AdaBoost.lean) records its differences from Theorem 10.2: early stopping at `ε_t = 0` and ties predicting `false`.
 The primary-source audit also records two source corrections (Corollary 13.11 on p. 180, whose stated parameters require the sharper `5 β / (r m)` stability factor of [LossMinimization/Smooth](../CslibFrontier/MachineLearning/LossMinimization/Smooth.lean) in place of the printed `48 β / (λ m)`, and Corollary 15.7 on p. 208, which prints `X × {0, 1}` in place of `X × {-1, +1}` for the hinge loss) and notes that Conjecture 29.10 (p. 408) was refuted by Brukhim–Carmon–Dinur–Moran–Yehudayoff (2022).
+Checked firsthand against the same PDF on 2026-12-10 UTC for §16.2 Theorem 16.1 (Representer Theorem, pp. 217–219) and kernel Gram-matrix reduction (§16.2, pp. 219–222), cited by [Basic.lean](../CslibFrontier/MachineLearning/Kernel/Basic.lean), [Representer.lean](../CslibFrontier/MachineLearning/Kernel/Representer.lean), and [Generalization.lean](../CslibFrontier/MachineLearning/Kernel/Generalization.lean).
 
 <a id="shalunov2025"></a>
 ## shalunov2025
@@ -10568,6 +10634,7 @@ Leslie G. Valiant.
 "Graph-Theoretic Arguments in Low-Level Complexity."
 *Mathematical Foundations of Computer Science 1977* (MFCS '77), Lecture Notes in Computer Science 53, 162–176, Springer, 1977 (bibliography key `Valiant1977`). https://doi.org/10.1007/3-540-08353-7_135 . Bibliographic data from `references.bib`; the proceedings paper was not inspected directly.
 The matrix-rigidity definition, `(n - r)^2` upper bound, finite-field random-matrix counting bound, and linear-circuit criterion attributed to it are cited through [Lokam](#lokam09) (§2.1, reference `[98]`), with no direct section or theorem locator claimed in `Valiant1977`.
+Similarly, [ValiantDepthReduction.lean](../CslibFrontier/Computability/Circuit/Boolean/ValiantDepthReduction.lean) cites `Valiant1977` for Boolean circuit depth reduction with verified locators recorded under [Jukna](#jukna2012) (Lemma 1.4 and Lemma 11.1), while the MFCS 1977 LNCS proceedings PDF itself remains unverified.
 
 <a id="valiant79"></a>
 ## valiant79
@@ -11068,7 +11135,8 @@ Bibliographic metadata verified; no complete literature proof audit is asserted.
 
 Sergey Yekhanin.
 *Locally Decodable Codes*.
-Foundations and Trends in Theoretical Computer Science 6(3), 139–255, 2012. https://doi.org/10.1561/0400000030 . Definition 6.1 and Lemma 6.2 (§6.1.1, private information retrieval from perfectly smooth codes) were checked on 2026-11-08 against the author's draft at https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/LDC_now.pdf ; the numbering of the published monograph was not checked.
+Foundations and Trends in Theoretical Computer Science 6(3), 139–255, 2012. https://doi.org/10.1561/0400000030 . Definition 6.1 and Lemma 6.2 (§6.1.1, private information retrieval from perfectly smooth codes) were checked on 2026-11-08 against the author's draft at https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/LDC_now.pdf (90 PDF pages, SHA-256 `96609f6b46a0cdf08899df2900603b61c096e7678fa282d9757979f879b7efe6`); the numbering of the published monograph was not checked.
+Checked firsthand against that same `LDC_now.pdf` draft on 2026-12-10 UTC for §5.3 ("Exponential lower bound for 2-query codes", printed pp. 63–65 / PDF pp. 67–69): Theorem 5.5 (Nayak QRAC bound, p. 64 / PDF p. 68) and Theorem 5.6 (`N ≥ 2^{Ω((1/2 - ε)^4 δ^2 k)}` for `(2, δ, ε)`-LDCs, p. 64 / PDF p. 68), cited by [TwoQueryExponential.lean](../CslibFrontier/Computability/LocallyDecodable/TwoQueryExponential.lean).
 
 <a id="younger67"></a>
 ## younger67
