@@ -14,8 +14,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.Dept
 public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPi
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Combinatorics.SetFamily.PairwiseIntersection
 import CslibFrontier.Foundations.Data.Nat.Choose
-import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -39,7 +39,7 @@ them with the Reed–Solomon design `Cslib.rsDesign` over `ZMod q`
 1. **Shifted-partial lower bound for design polynomials (`nwDesignPoly_shiftedPartialDim_ge`):**
    isolates design blocks via divided-power Hasse derivatives
    (`mvHasseDeriv_indicator_nwDesignPoly`, analogous to [KayalSaptharishi2014, §9.3.2 Obs. 54,
-   p. 32]) and applies second-order inclusion–exclusion on shifted monomial sets
+   p. 32]) and applies pairwise-intersection incidence counting on shifted monomial sets
    ([KayalSaptharishi2014, §9.3.2 Lemma 55, p. 32];
    [Saptharishi2026Survey, `chap_d4botfanin.tex`, Lemma `lem:cm-inc-exc`]).
 2. **Sum-of-powers lower bound for `rsDesignPoly` (`kayal_sum_pow_lower_bound`):**
@@ -129,13 +129,7 @@ section NWDesignPoly
 
 private theorem sum_single_one_apply {σ : Type*} [DecidableEq σ] (A : Finset σ) (x : σ) :
     (∑ i ∈ A, Finsupp.single i (1 : ℕ)) x = if x ∈ A then 1 else 0 := by
-  induction A using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finsupp.add_apply, Finsupp.single_apply, ih]
-    by_cases hxa : x = a
-    · subst hxa; simp [ha]
-    · simp [hxa, Ne.symm hxa]
+  simp [Finsupp.finsetSum_apply, Finsupp.single_apply]
 
 private theorem prod_X_eq_monomial {R : Type*} [CommSemiring R] {σ : Type*} (B : Finset σ) :
     (∏ i ∈ B, (MvPolynomial.X i : MvPolynomial σ R)) =
@@ -236,33 +230,6 @@ theorem mvHasseDeriv_indicator_nwDesignPoly {R : Type*} [CommSemiring R] {σ ι 
     simp [hnot]
   · intro hnu; exact False.elim (hnu hu)
 
-private theorem biUnion_card_lower_bound {ι α : Type*} [DecidableEq α] (s : Finset ι)
-    (M : ι → Finset α) (C B : ℕ) (hC : ∀ u ∈ s, (M u).card = C)
-    (hB : ∀ u ∈ s, ∀ v ∈ s, u ≠ v → (M u ∩ M v).card ≤ B) :
-    2 * s.card * C ≤ 2 * (s.biUnion M).card + s.card * (s.card - 1) * B := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    have hih := ih (fun u hu => hC u (Finset.mem_insert_of_mem hu))
-      (fun u hu v hv huv => hB u (Finset.mem_insert_of_mem hu) v (Finset.mem_insert_of_mem hv) huv)
-    have hinter : (M a ∩ s.biUnion M).card ≤ s.card * B := by
-      rw [Finset.inter_biUnion]
-      calc (s.biUnion fun v => M a ∩ M v).card ≤ ∑ v ∈ s, (M a ∩ M v).card := Finset.card_biUnion_le
-        _ ≤ ∑ _v ∈ s, B := Finset.sum_le_sum fun v hv =>
-            hB a (Finset.mem_insert_self a s) v (Finset.mem_insert_of_mem hv) fun h => ha (h ▸ hv)
-        _ = s.card * B := by simp [Finset.sum_const]
-    have hunion : (M a).card + (s.biUnion M).card ≤
-        ((insert a s).biUnion M).card + (M a ∩ s.biUnion M).card := by
-      rw [Finset.biUnion_insert]; exact (Finset.card_union_add_card_inter (M a) _).symm.le
-    have hMa : (M a).card = C := hC a (Finset.mem_insert_self a s)
-    rw [Finset.card_insert_of_notMem ha, Nat.add_sub_cancel]
-    have hcalc : s.card * (s.card - 1) + 2 * s.card = (s.card + 1) * s.card := by
-      cases hc : s.card with
-      | zero => simp
-      | succ m => simp only [Nat.add_sub_cancel]; ring
-    nlinarith
-
 private theorem card_shift_inter_le {σ : Type*} [Fintype σ] [DecidableEq σ]
     {Tu Tv : Finset σ} {ℓ r Δ : ℕ}
     (hTu : Tu.card = r) (hunion : r + Δ ≤ (Tu ∪ Tv).card) :
@@ -271,41 +238,32 @@ private theorem card_shift_inter_le {σ : Type*} [Fintype σ] [DecidableEq σ]
         ((monomialExponentsLe σ ℓ).image (· + ind Tv))).card ≤
       if Δ ≤ ℓ then Nat.choose (Fintype.card σ + ℓ - Δ) (Fintype.card σ) else 0 := by
   intro ind
-  let I := ((monomialExponentsLe σ ℓ).image (· + ind Tu)) ∩
+  set I := ((monomialExponentsLe σ ℓ).image (· + ind Tu)) ∩
     ((monomialExponentsLe σ ℓ).image (· + ind Tv))
-  have hle_ind : ∀ δ ∈ I, ind (Tu ∪ Tv) ≤ δ := fun δ hδ x => by
-    obtain ⟨βu, _, hδu⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hδ).1
-    obtain ⟨βv, _, hδv⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hδ).2
-    dsimp only [ind]
-    rw [sum_single_one_apply]
-    split_ifs with hx
-    · rcases Finset.mem_union.mp hx with hxu | hxv
-      · rw [← hδu, Finsupp.add_apply]; simp [ind, sum_single_one_apply, hxu]
-      · rw [← hδv, Finsupp.add_apply]; simp [ind, sum_single_one_apply, hxv]
-    · exact Nat.zero_le _
-  have hdeg_le : ∀ δ ∈ I, δ.degree ≤ ℓ + r := fun δ hδ => by
-    obtain ⟨βu, hβu, rfl⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hδ).1
-    rw [map_add, show (ind Tu).degree = r by simp [ind, map_sum, hTu]]
+  have hle_ind : ∀ δ ∈ I, ind (Tu ∪ Tv) ≤ δ := fun δ hδ => by
+    obtain ⟨_, _, hδu⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hδ).1
+    obtain ⟨_, _, hδv⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hδ).2
+    refine le_trans (fun x => ?_) (sup_le (hδu ▸ le_add_self) (hδv ▸ le_add_self))
+    simp only [ind, Finsupp.sup_apply, sum_single_one_apply, Finset.mem_union]
+    by_cases hxu : x ∈ Tu <;> by_cases hxv : x ∈ Tv <;> simp [hxu, hxv]
+  have hdeg : ∀ δ ∈ I, (δ - ind (Tu ∪ Tv)).degree + (Tu ∪ Tv).card ≤ ℓ + r := fun δ hδ => by
+    obtain ⟨βu, hβu, hδu⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hδ).1
+    have h1 : (δ - ind (Tu ∪ Tv)).degree + (Tu ∪ Tv).card = δ.degree := by
+      simpa [ind, map_sum] using congrArg Finsupp.degree (tsub_add_cancel_of_le (hle_ind δ hδ))
+    rw [h1, ← hδu, map_add, show (ind Tu).degree = r by simp [ind, map_sum, hTu]]
     exact Nat.add_le_add_right (mem_monomialExponentsLe.mp hβu) r
-  have hadd_deg : ∀ δ ∈ I, (δ - ind (Tu ∪ Tv)).degree + (Tu ∪ Tv).card = δ.degree := fun δ hδ => by
-    simpa [ind, map_sum] using congrArg Finsupp.degree (tsub_add_cancel_of_le (hle_ind δ hδ))
   split_ifs with hΔ
-  · have hsub : I.image (· - ind (Tu ∪ Tv)) ⊆ monomialExponentsLe σ (ℓ - Δ) := fun γ hγ => by
-      obtain ⟨δ, hδ, rfl⟩ := Finset.mem_image.mp hγ
-      have := hadd_deg δ hδ; have := hdeg_le δ hδ
-      exact mem_monomialExponentsLe.mpr (by omega)
-    have hinj : Set.InjOn (· - ind (Tu ∪ Tv)) (I : Set (σ →₀ ℕ)) := fun δ₁ h₁ δ₂ h₂ heq => by
-      dsimp only at heq
-      rw [← tsub_add_cancel_of_le (hle_ind δ₁ h₁), ← tsub_add_cancel_of_le (hle_ind δ₂ h₂), heq]
+  · have hinj : Set.InjOn (· - ind (Tu ∪ Tv)) (I : Set (σ →₀ ℕ)) := fun δ₁ h₁ δ₂ h₂ heq => by
+      rw [← tsub_add_cancel_of_le (hle_ind δ₁ h₁), ← tsub_add_cancel_of_le (hle_ind δ₂ h₂)]
+      exact congrArg (· + ind (Tu ∪ Tv)) heq
     calc I.card = (I.image (· - ind (Tu ∪ Tv))).card := (Finset.card_image_of_injOn hinj).symm
-      _ ≤ (monomialExponentsLe σ (ℓ - Δ)).card := Finset.card_le_card hsub
+      _ ≤ (monomialExponentsLe σ (ℓ - Δ)).card := Finset.card_le_card fun γ hγ => by
+          obtain ⟨δ, hδ, rfl⟩ := Finset.mem_image.mp hγ
+          exact mem_monomialExponentsLe.mpr (by linarith [hdeg δ hδ, hunion, Nat.sub_add_cancel hΔ])
       _ = Nat.choose (Fintype.card σ + ℓ - Δ) (Fintype.card σ) := by
-          rw [card_monomialExponentsLe, show Fintype.card σ + (ℓ - Δ) =
-            Fintype.card σ + ℓ - Δ by omega]
-  · change I.card ≤ 0
-    suffices I = ∅ by simp [this]
-    refine Finset.eq_empty_iff_forall_notMem.mpr fun δ hδ => ?_
-    have := hadd_deg δ hδ; have := hdeg_le δ hδ; omega
+          rw [card_monomialExponentsLe, Nat.add_sub_assoc hΔ]
+  · suffices I = ∅ by simp [this]
+    exact Finset.eq_empty_iff_forall_notMem.mpr fun δ hδ => by linarith [hdeg δ hδ, hunion]
 
 /-- **Nisan–Wigderson monomial-distance lower bound on `Γ_{k, ℓ}`**
 ([KayalSaptharishi2014, §9.3.2 Lemma 55, p. 32];
@@ -326,73 +284,68 @@ theorem nwDesignPoly_shiftedPartialDim_ge {F : Type*} [Field F] {σ ι : Type*} 
   classical
   let n := Fintype.card σ
   let Δ := d - k - s
+  let C := Nat.choose (n + ℓ) n
+  let B := if Δ ≤ ℓ then Nat.choose (n + ℓ - Δ) n else 0
   obtain ⟨U', hU'U, hU'card⟩ := Finset.exists_subset_card_eq hmU
-  have hA_ex : ∀ u : ι, ∃ A : Finset σ, u ∈ U' → A ⊆ S u ∧ A.card = k := fun u => by
-    by_cases hu : u ∈ U'
-    · obtain ⟨A, hAS, hAc⟩ := Finset.exists_subset_card_eq (by rw [hS.1 u]; omega : k ≤ (S u).card)
-      exact ⟨A, fun _ => ⟨hAS, hAc⟩⟩
-    · exact ⟨∅, fun h => (hu h).elim⟩
-  choose A hA using hA_ex
+  choose A hAS hAc using fun u => Finset.exists_subset_card_eq (hS.1 u ▸ by omega : k ≤ (S u).card)
   let T : ι → Finset σ := fun u => S u \ A u
-  let indT : ι → (σ →₀ ℕ) := fun u => ∑ j ∈ T u, Finsupp.single j 1
-  let M : ι → Finset (σ →₀ ℕ) := fun u => (monomialExponentsLe σ ℓ).image (· + indT u)
+  let M : ι → Finset (σ →₀ ℕ) := fun u =>
+    (monomialExponentsLe σ ℓ).image (· + ∑ j ∈ T u, Finsupp.single j 1)
   have hM_mem : ∀ u ∈ U', ∀ δ ∈ M u,
       MvPolynomial.monomial δ (1 : F) ∈ shiftedPartialSpace F k ℓ (nwDesignPoly S U c) := by
     intro u hu δ hδ
     obtain ⟨β, hβB, rfl⟩ := Finset.mem_image.mp hδ
-    have hderiv := mvHasseDeriv_indicator_nwDesignPoly (R := F) (c := c) hS
-      (hU'U hu) (hA u hu).1 (by rw [(hA u hu).2]; exact hsk)
     have hsp := monomial_mul_mvHasseDeriv_mem_shiftedPartialSpace (nwDesignPoly S U c)
       (k := k) (α := ∑ i ∈ A u, Finsupp.single i 1)
-      (by simp [map_sum, (hA u hu).2]) (mem_monomialExponentsLe.mp hβB)
-    rw [hderiv] at hsp
-    have heq_mon : MvPolynomial.monomial (β + indT u) (1 : F) =
-        (c u)⁻¹ • (MvPolynomial.monomial β (1 : F) *
-          (MvPolynomial.C (c u) * ∏ j ∈ T u, MvPolynomial.X j)) := by
-      rw [prod_X_eq_monomial (T u), ← MvPolynomial.smul_eq_C_mul, mul_smul_comm, smul_smul,
-        inv_mul_cancel₀ (hc u (hU'U hu)), one_smul, MvPolynomial.monomial_mul_monomial, mul_one]
-    exact heq_mon ▸ Submodule.smul_mem _ _ hsp
+      (by simp [map_sum, hAc u]) (mem_monomialExponentsLe.mp hβB)
+    rw [mvHasseDeriv_indicator_nwDesignPoly (R := F) (c := c) hS (hU'U hu) (hAS u) (hAc u ▸ hsk),
+      prod_X_eq_monomial, ← MvPolynomial.smul_eq_C_mul, mul_smul_comm] at hsp
+    simpa [smul_smul, inv_mul_cancel₀ (hc u (hU'U hu)), MvPolynomial.monomial_mul_monomial] using
+      Submodule.smul_mem _ (c u)⁻¹ hsp
   let M_all : Finset (σ →₀ ℕ) := U'.biUnion M
   have hdim_ge : M_all.card ≤ shiftedPartialDim F k ℓ (nwDesignPoly S U c) := by
-    have hind : LinearIndependent F (fun δ : M_all => MvPolynomial.monomial δ.val (1 : F)) :=
-      (MvPolynomial.basisMonomials σ F).linearIndependent.comp Subtype.val Subtype.val_injective
-    let b_sub : M_all → shiftedPartialSpace F k ℓ (nwDesignPoly S U c) := fun δ =>
+    let b : M_all → shiftedPartialSpace F k ℓ (nwDesignPoly S U c) := fun δ =>
       ⟨MvPolynomial.monomial δ.val (1 : F), by
         obtain ⟨u, hu, hδu⟩ := Finset.mem_biUnion.mp δ.property
         exact hM_mem u hu δ.val hδu⟩
     exact (Fintype.card_coe M_all).symm.trans_le
       (LinearIndependent.of_comp (shiftedPartialSpace F k ℓ (nwDesignPoly S U c)).subtype
-        hind : LinearIndependent F b_sub).fintype_card_le_finrank
-  have hTcard : ∀ u ∈ U', (T u).card = d - k := fun u hu => by
-    have := hS.1 u
-    have := (hA u hu).1
-    have := (hA u hu).2
-    dsimp only [T]
-    finset_card
-  let B := if Δ ≤ ℓ then Nat.choose (n + ℓ - Δ) n else 0
-  have hbi := biUnion_card_lower_bound U' M (Nat.choose (n + ℓ) n) B
-    (fun u _ => by rw [Finset.card_image_of_injective _ (add_left_injective _),
-      card_monomialExponentsLe])
-    (fun u hu v hv huv => by
-      have hTu := hTcard u hu
-      have hTv := hTcard v hv
-      have hcap : (T u ∩ T v).card ≤ s := by
-        have := hS.2 u v huv
-        dsimp only [T]
-        finset_card
-      exact card_shift_inter_le hTu (by finset_card))
-  rw [hU'card] at hbi
-  have hmB : m * B ≤ Nat.choose (n + ℓ) n := by
-    dsimp only [B]
-    split_ifs with hΔ
-    · exact hcond hΔ
-    · simp
-  have hm1B : m * (m - 1) * B ≤ m * Nat.choose (n + ℓ) n := calc
-    m * (m - 1) * B = (m - 1) * (m * B) := by ring
-    _ ≤ (m - 1) * Nat.choose (n + ℓ) n := Nat.mul_le_mul_left _ hmB
-    _ ≤ m * Nat.choose (n + ℓ) n := Nat.mul_le_mul_right _ (Nat.sub_le m 1)
-  exact (show m * Nat.choose (n + ℓ) n ≤ 2 * M_all.card by linarith).trans
-    (Nat.mul_le_mul_left 2 hdim_ge)
+        ((MvPolynomial.basisMonomials σ F).linearIndependent.comp
+          Subtype.val Subtype.val_injective) : LinearIndependent F b).fintype_card_le_finrank
+  have hMcard : ∀ u ∈ U', (M u).card = C := fun u _ => by
+    rw [Finset.card_image_of_injective _ (add_left_injective _), card_monomialExponentsLe]
+  have hTcard : ∀ u, (T u).card = d - k := fun u => by
+    rw [Finset.card_sdiff_of_subset (hAS u), hS.1 u, hAc u]
+  have hMinter : ∀ u ∈ U', ∀ v ∈ U', u ≠ v → (M u ∩ M v).card ≤ B := fun u _ v _ huv => by
+    have hcap : (T u ∩ T v).card ≤ s := (Finset.card_le_card
+      (Finset.inter_subset_inter Finset.sdiff_subset Finset.sdiff_subset)).trans (hS.2 u v huv)
+    have hcard := Finset.card_union_add_card_inter (T u) (T v)
+    rw [hTcard u, hTcard v] at hcard
+    exact card_shift_inter_le (hTcard u) (by omega)
+  have hcs := Finset.sq_sum_card_le_card_mul_sum_sum_card_inter U' M (U := M_all)
+    fun u hu => Finset.subset_biUnion_of_mem M hu
+  have hdbl : ∑ u ∈ U', ∑ v ∈ U', (M u ∩ M v).card ≤ 2 * (m * C) := by
+    have hmB : m * B ≤ C :=
+      if hΔ : Δ ≤ ℓ then by simpa [B, hΔ] using hcond hΔ else by simp [B, hΔ]
+    calc ∑ u ∈ U', ∑ v ∈ U', (M u ∩ M v).card
+        ≤ ∑ _u ∈ U', (C + (m - 1) * B) := Finset.sum_le_sum fun u hu => by
+          rw [← Finset.add_sum_erase _ _ hu, Finset.inter_self, hMcard u hu]
+          refine Nat.add_le_add_left ((Finset.sum_le_sum fun v hv =>
+            hMinter u hu v (Finset.mem_of_mem_erase hv) (Finset.ne_of_mem_erase hv).symm).trans
+              ?_) C
+          rw [Finset.sum_const, smul_eq_mul, Finset.card_erase_of_mem hu, hU'card]
+      _ = m * C + (m - 1) * (m * B) := by
+          rw [Finset.sum_const, smul_eq_mul, hU'card]
+          ring
+      _ ≤ m * C + m * C := Nat.add_le_add_left
+          ((Nat.mul_le_mul_left _ hmB).trans (Nat.mul_le_mul_right _ (Nat.sub_le m 1))) _
+      _ = 2 * (m * C) := (two_mul _).symm
+  refine (?_ : m * C ≤ 2 * M_all.card).trans (Nat.mul_le_mul_left 2 hdim_ge)
+  rcases Nat.eq_zero_or_pos (m * C) with h0 | hpos
+  · omega
+  · rw [Finset.sum_congr rfl hMcard, Finset.sum_const, smul_eq_mul, hU'card, sq] at hcs
+    exact Nat.le_of_mul_le_mul_right
+      (hcs.trans ((Nat.mul_le_mul_left _ hdbl).trans_eq (by ring))) hpos
 
 end NWDesignPoly
 

@@ -214,46 +214,37 @@ theorem shiftedPartialDim_prod_le_min {F : Type*} [Field F] {σ : Type*} [Fintyp
       Nat.choose a (min a k) *
         Nat.choose (Fintype.card σ + (ℓ + k * (t - 1))) (Fintype.card σ) := by
   classical
-  rcases Nat.eq_zero_or_pos t with rfl | _
-  · have hdeg0 : (∏ j : Fin a, Q j).totalDegree = 0 := by
-      have hle := (MvPolynomial.totalDegree_finsetProd Finset.univ Q).trans
-        (Finset.sum_le_sum fun j _ => hQ j)
-      simpa using hle
-    rcases Nat.eq_zero_or_pos k with rfl | hk
-    · simpa [hdeg0] using shiftedPartialDim_le_card_monomials (F := F) 0 ℓ (∏ j : Fin a, Q j)
-    · rw [shiftedPartialDim_eq_zero_of_totalDegree_lt (by omega)]
-      exact Nat.zero_le _
-  · let r := min a k
-    let M := ℓ + k * (t - 1)
-    let Sset := (Finset.univ : Finset (Fin a)).powersetCard r
-    let Dset := monomialExponentsLe σ M
-    let g : Sset × Dset → MvPolynomial σ F := fun p =>
-      MvPolynomial.monomial p.2.val (1 : F) * ∏ j ∈ (Finset.univ : Finset (Fin a)) \ p.1.val, Q j
-    let G : Finset (MvPolynomial σ F) := Finset.univ.image g
-    have hsub : shiftedPartialSpace F k ℓ (∏ j : Fin a, Q j) ≤
-        Submodule.span F (G : Set (MvPolynomial σ F)) := by
-      rw [shiftedPartialSpace, Submodule.span_le]
-      rintro _ ⟨α, γ, hα, hγ, rfl⟩
-      refine Submodule.span_induction
-        (p := fun f _ =>
-          MvPolynomial.monomial γ (1 : F) * f ∈ Submodule.span F (G : Set (MvPolynomial σ F)))
-        ?_ (by rw [mul_zero]; exact Submodule.zero_mem _)
-        (fun _ _ _ _ hu hv => by rw [mul_add]; exact Submodule.add_mem _ hu hv)
-        (fun c _ _ hu => by rw [mul_smul_comm]; exact Submodule.smul_mem _ c hu)
-        (mvHasseDeriv_prod_mem_span (Finset.univ : Finset (Fin a)) Q α)
-      rintro _ ⟨β, ⟨_, hβsum⟩, rfl⟩
-      simpa [G] using product_generator_span hQ k ℓ α γ hα hγ β hβsum
-    calc
-      shiftedPartialDim F k ℓ (∏ j : Fin a, Q j)
-        ≤ Module.finrank F (Submodule.span F (G : Set (MvPolynomial σ F))) :=
-          Submodule.finrank_mono hsub
-      _ ≤ G.card := by simpa using finrank_span_le_card (R := F) (G : Set (MvPolynomial σ F))
-      _ ≤ Fintype.card (Sset × Dset) := by
-          simpa [G, Fintype.card_coe] using Finset.card_image_le (s := Finset.univ) (f := g)
-      _ = Nat.choose a r * Nat.choose (Fintype.card σ + M) (Fintype.card σ) := by
-          rw [Fintype.card_prod, Fintype.card_coe, Fintype.card_coe,
-            Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin,
-            card_monomialExponentsLe]
+  let r := min a k
+  let M := ℓ + k * (t - 1)
+  let Sset := (Finset.univ : Finset (Fin a)).powersetCard r
+  let Dset := monomialExponentsLe σ M
+  let g : Sset × Dset → MvPolynomial σ F := fun p =>
+    MvPolynomial.monomial p.2.val (1 : F) * ∏ j ∈ (Finset.univ : Finset (Fin a)) \ p.1.val, Q j
+  let G : Finset (MvPolynomial σ F) := Finset.univ.image g
+  have hsub : shiftedPartialSpace F k ℓ (∏ j : Fin a, Q j) ≤
+      Submodule.span F (G : Set (MvPolynomial σ F)) := by
+    rw [shiftedPartialSpace, Submodule.span_le]
+    rintro _ ⟨α, γ, hα, hγ, rfl⟩
+    refine Submodule.span_induction
+      (p := fun f _ =>
+        MvPolynomial.monomial γ (1 : F) * f ∈ Submodule.span F (G : Set (MvPolynomial σ F)))
+      ?_ (by rw [mul_zero]; exact Submodule.zero_mem _)
+      (fun _ _ _ _ hu hv => by rw [mul_add]; exact Submodule.add_mem _ hu hv)
+      (fun c _ _ hu => by rw [mul_smul_comm]; exact Submodule.smul_mem _ c hu)
+      (mvHasseDeriv_prod_mem_span (Finset.univ : Finset (Fin a)) Q α)
+    rintro _ ⟨β, ⟨_, hβsum⟩, rfl⟩
+    simpa [G] using product_generator_span hQ k ℓ α γ hα hγ β hβsum
+  calc
+    shiftedPartialDim F k ℓ (∏ j : Fin a, Q j)
+      ≤ Module.finrank F (Submodule.span F (G : Set (MvPolynomial σ F))) :=
+        Submodule.finrank_mono hsub
+    _ ≤ G.card := by simpa using finrank_span_le_card (R := F) (G : Set (MvPolynomial σ F))
+    _ ≤ Fintype.card (Sset × Dset) := by
+        simpa [G, Fintype.card_coe] using Finset.card_image_le (s := Finset.univ) (f := g)
+    _ = Nat.choose a r * Nat.choose (Fintype.card σ + M) (Fintype.card σ) := by
+        rw [Fintype.card_prod, Fintype.card_coe, Fintype.card_coe,
+          Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin,
+          card_monomialExponentsLe]
 
 end ProductBounds
 
@@ -269,50 +260,42 @@ theorem shiftedPartialDim_pow_le {F : Type*} [Field F] {σ : Type*} [Fintype σ]
     shiftedPartialDim F k ℓ (Q ^ m) ≤
       Nat.choose (Fintype.card σ + (ℓ + k * (t - 1))) (Fintype.card σ) := by
   classical
-  rcases Nat.eq_zero_or_pos t with rfl | _
-  · have hdeg0 : (Q ^ m).totalDegree = 0 := by
-      have hle := (MvPolynomial.totalDegree_pow Q m).trans (Nat.mul_le_mul_left m hQ)
-      omega
-    rcases Nat.eq_zero_or_pos k with rfl | hk
-    · simpa [hdeg0] using shiftedPartialDim_le_card_monomials (F := F) 0 ℓ (Q ^ m)
-    · rw [shiftedPartialDim_eq_zero_of_totalDegree_lt (by omega)]
-      exact Nat.zero_le _
-  · let r := min m k
-    let M := ℓ + k * (t - 1)
-    let Dset := monomialExponentsLe σ M
-    let g : Dset → MvPolynomial σ F := fun δ => MvPolynomial.monomial δ.val (1 : F) * Q ^ (m - r)
-    let G : Finset (MvPolynomial σ F) := Finset.univ.image g
-    have hQm : Q ^ m = ∏ _j : Fin m, Q := by simp
-    have hsub : shiftedPartialSpace F k ℓ (Q ^ m) ≤
-        Submodule.span F (G : Set (MvPolynomial σ F)) := by
-      rw [hQm, shiftedPartialSpace, Submodule.span_le]
-      rintro _ ⟨α, γ, hα, hγ, rfl⟩
-      refine Submodule.span_induction
-        (p := fun f _ =>
-          MvPolynomial.monomial γ (1 : F) * f ∈ Submodule.span F (G : Set (MvPolynomial σ F)))
-        ?_ (by rw [mul_zero]; exact Submodule.zero_mem _)
-        (fun _ _ _ _ hu hv => by rw [mul_add]; exact Submodule.add_mem _ hu hv)
-        (fun c _ _ hu => by rw [mul_smul_comm]; exact Submodule.smul_mem _ c hu)
-        (mvHasseDeriv_prod_mem_span (Finset.univ : Finset (Fin m)) (fun _ => Q) α)
-      rintro _ ⟨β, ⟨_, hβsum⟩, rfl⟩
-      have hmem_prod := product_generator_span (fun _ : Fin m => hQ) k ℓ α γ hα hγ β hβsum
-      refine (Submodule.span_le.mpr ?_) hmem_prod
-      rintro _ ⟨⟨S, δ⟩, rfl⟩
-      have hpow : ∏ _j ∈ (Finset.univ : Finset (Fin m)) \ S.val, Q = Q ^ (m - r) := by
-        rw [Finset.prod_const, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
-          Fintype.card_fin, (Finset.mem_powersetCard.mp S.property).2]
-      refine Submodule.subset_span ?_
-      simp only [G, Finset.coe_image, Finset.coe_univ, Set.image_univ, Set.mem_range]
-      exact ⟨δ, by dsimp [g]; rw [hpow]⟩
-    calc
-      shiftedPartialDim F k ℓ (Q ^ m)
-        ≤ Module.finrank F (Submodule.span F (G : Set (MvPolynomial σ F))) :=
-          Submodule.finrank_mono hsub
-      _ ≤ G.card := by simpa using finrank_span_le_card (R := F) (G : Set (MvPolynomial σ F))
-      _ ≤ Fintype.card Dset := by
-          simpa [G, Fintype.card_coe] using Finset.card_image_le (s := Finset.univ) (f := g)
-      _ = Nat.choose (Fintype.card σ + M) (Fintype.card σ) := by
-          rw [Fintype.card_coe, card_monomialExponentsLe]
+  let r := min m k
+  let M := ℓ + k * (t - 1)
+  let Dset := monomialExponentsLe σ M
+  let g : Dset → MvPolynomial σ F := fun δ => MvPolynomial.monomial δ.val (1 : F) * Q ^ (m - r)
+  let G : Finset (MvPolynomial σ F) := Finset.univ.image g
+  have hQm : Q ^ m = ∏ _j : Fin m, Q := by simp
+  have hsub : shiftedPartialSpace F k ℓ (Q ^ m) ≤
+      Submodule.span F (G : Set (MvPolynomial σ F)) := by
+    rw [hQm, shiftedPartialSpace, Submodule.span_le]
+    rintro _ ⟨α, γ, hα, hγ, rfl⟩
+    refine Submodule.span_induction
+      (p := fun f _ =>
+        MvPolynomial.monomial γ (1 : F) * f ∈ Submodule.span F (G : Set (MvPolynomial σ F)))
+      ?_ (by rw [mul_zero]; exact Submodule.zero_mem _)
+      (fun _ _ _ _ hu hv => by rw [mul_add]; exact Submodule.add_mem _ hu hv)
+      (fun c _ _ hu => by rw [mul_smul_comm]; exact Submodule.smul_mem _ c hu)
+      (mvHasseDeriv_prod_mem_span (Finset.univ : Finset (Fin m)) (fun _ => Q) α)
+    rintro _ ⟨β, ⟨_, hβsum⟩, rfl⟩
+    have hmem_prod := product_generator_span (fun _ : Fin m => hQ) k ℓ α γ hα hγ β hβsum
+    refine (Submodule.span_le.mpr ?_) hmem_prod
+    rintro _ ⟨⟨S, δ⟩, rfl⟩
+    have hpow : ∏ _j ∈ (Finset.univ : Finset (Fin m)) \ S.val, Q = Q ^ (m - r) := by
+      rw [Finset.prod_const, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
+        Fintype.card_fin, (Finset.mem_powersetCard.mp S.property).2]
+    refine Submodule.subset_span ?_
+    simp only [G, Finset.coe_image, Finset.coe_univ, Set.image_univ, Set.mem_range]
+    exact ⟨δ, by dsimp [g]; rw [hpow]⟩
+  calc
+    shiftedPartialDim F k ℓ (Q ^ m)
+      ≤ Module.finrank F (Submodule.span F (G : Set (MvPolynomial σ F))) :=
+        Submodule.finrank_mono hsub
+    _ ≤ G.card := by simpa using finrank_span_le_card (R := F) (G : Set (MvPolynomial σ F))
+    _ ≤ Fintype.card Dset := by
+        simpa [G, Fintype.card_coe] using Finset.card_image_le (s := Finset.univ) (f := g)
+    _ = Nat.choose (Fintype.card σ + M) (Fintype.card σ) := by
+        rw [Fintype.card_coe, card_monomialExponentsLe]
 
 /-- **Kayal's sum-of-powers upper bound**:
 `Γ_{k, ℓ}(∑ i ∈ s, c i • Q i ^ m i) ≤ s.card * choose (|σ| + ℓ + k * (t - 1)) |σ|`. -/

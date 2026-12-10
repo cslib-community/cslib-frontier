@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
-public import Mathlib.Algebra.Order.Antidiag.FinsuppEquiv
+public import Mathlib.Algebra.Order.Antidiag.Finsupp
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
 import Mathlib.Algebra.MvPolynomial.CommRing
+import Mathlib.Algebra.Order.Antidiag.FinsuppEquiv
 import Mathlib.Data.Fintype.Card
 
 /-!
@@ -34,9 +35,8 @@ Rather than ordinary iterated partial derivatives (which vanish on `p`-th powers
    vanishing above total degree, and the monomial-space upper bound via `monomialExponentsLe` and
    `card_monomialExponentsLe`.
 2. **Laurent-series border semicontinuity (`Approximates.shiftedPartialDim_le`):**
-   `mvHasseDeriv` preserves `Approximates` (`mvHasseDeriv_approximates`), and expressing
-   `shiftedPartialDim` as the rank of the finite shifted-partial coefficient matrix reduces
-   `Γ_{k, ℓ}^K(P) ≤ Γ_{k, ℓ}^{K⸨X⸩}(Q)` to `Approximates.exists_powerSeries_eq` and
+   expressing `shiftedPartialDim` as the rank of the finite shifted-partial coefficient matrix
+   reduces `Γ_{k, ℓ}^K(P) ≤ Γ_{k, ℓ}^{K⸨X⸩}(Q)` to `Approximates.exists_powerSeries_eq` and
    `Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`.
 
 ## Main definitions
@@ -53,9 +53,8 @@ Rather than ordinary iterated partial derivatives (which vanish on `p`-th powers
   `Cslib.Circuits.Arithmetic.shiftedPartialDim_sum_le`,
   `Cslib.Circuits.Arithmetic.shiftedPartialDim_le_card_monomials`: core structural bounds on
   `Γ_{k, ℓ}`.
-* `Cslib.Circuits.Arithmetic.mvHasseDeriv_approximates`,
-  `Cslib.Circuits.Arithmetic.Approximates.shiftedPartialDim_le`: border approximation preservation
-  and `ε`-adic semicontinuity of `Γ_{k, ℓ}`.
+* `Cslib.Circuits.Arithmetic.Approximates.shiftedPartialDim_le`: `ε`-adic border semicontinuity
+  of `Γ_{k, ℓ}`.
 
 ## References
 
@@ -257,16 +256,6 @@ private theorem mvHasseDeriv_map {R S : Type*} [CommSemiring R] [CommSemiring S]
     mvHasseDeriv α (MvPolynomial.map φ P) = MvPolynomial.map φ (mvHasseDeriv α P) := by
   ext d
   simp only [coeff_mvHasseDeriv, MvPolynomial.coeff_map, map_mul, map_natCast]
-
-/-- `mvHasseDeriv α` preserves Laurent-series border approximation (`Approximates`). -/
-theorem mvHasseDeriv_approximates {K : Type*} [CommRing K] {σ : Type*}
-    (α : σ →₀ ℕ) {Q : MvPolynomial σ K⸨X⸩} {P : MvPolynomial σ K}
-    (h : Approximates Q P) :
-    Approximates (mvHasseDeriv α Q) (mvHasseDeriv α P) := by
-  intro d i hi
-  rw [coeff_mvHasseDeriv, coeff_mvHasseDeriv, ← nsmul_eq_mul, HahnSeries.coeff_nsmul,
-    Pi.smul_apply, nsmul_eq_mul, h (d + α) i hi]
-  split_ifs <;> simp
 
 private noncomputable def shiftedPartialCoeffMatrix {R : Type*} [CommSemiring R] {σ : Type*}
     [Fintype σ] [DecidableEq σ] (k ℓ D : ℕ) (f : MvPolynomial σ R) :
