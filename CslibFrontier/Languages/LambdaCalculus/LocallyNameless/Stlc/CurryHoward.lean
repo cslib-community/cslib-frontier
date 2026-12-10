@@ -68,36 +68,36 @@ theorem HilbertProvable.deduction {Δ : List (Ty Base)} {σ τ : Ty Base}
   | mp _ _ ih₁ ih₂ => exact .mp (.mp (.axS σ _ _) ih₁) ih₂
 
 private theorem wf_cons [DecidableEq Var] {Γ : Context Var (Ty Base)} {x : Var} {σ : Ty Base}
-    (hx : x ∉ Γ.dom) (hΓ : Γ✓) : (⟨x, σ⟩ :: Γ)✓ := by
+    (hx : x ∉ Γ.dom) (hΓ : HasWellFormed.wf Γ) : HasWellFormed.wf (⟨x, σ⟩ :: Γ) := by
   rw [haswellformed_def, List.nodupKeys_cons]
   exact ⟨by simpa [Context.dom] using hx, hΓ⟩
 
-private theorem typing_K {Γ : Context Var (Ty Base)} (hΓ : Γ✓) (φ ψ : Ty Base) :
+private theorem typing_K {Γ : Context Var (Ty Base)} (hΓ : HasWellFormed.wf Γ) (φ ψ : Ty Base) :
     Γ ⊢ (bvar 1).abs.abs ∶ (φ ⤳ ψ ⤳ φ) := by
   classical
   refine .abs Γ.dom fun x hx => ?_
-  have hΓx : (⟨x, φ⟩ :: Γ)✓ := wf_cons hx hΓ
+  have hΓx : HasWellFormed.wf (⟨x, φ⟩ :: Γ) := wf_cons hx hΓ
   refine .abs (Context.dom (⟨x, φ⟩ :: Γ)) fun y hy => ?_
   exact .var (wf_cons hy hΓx) (by simp)
 
-private theorem typing_S {Γ : Context Var (Ty Base)} (hΓ : Γ✓) (φ ψ χ : Ty Base) :
+private theorem typing_S {Γ : Context Var (Ty Base)} (hΓ : HasWellFormed.wf Γ) (φ ψ χ : Ty Base) :
     Γ ⊢ (app (app (bvar 2) (bvar 0)) (app (bvar 1) (bvar 0))).abs.abs.abs ∶
       ((φ ⤳ ψ ⤳ χ) ⤳ (φ ⤳ ψ) ⤳ φ ⤳ χ) := by
   classical
   refine .abs Γ.dom fun x hx => ?_
-  have hΓx : (⟨x, φ ⤳ ψ ⤳ χ⟩ :: Γ)✓ := wf_cons hx hΓ
+  have hΓx : HasWellFormed.wf (⟨x, φ ⤳ ψ ⤳ χ⟩ :: Γ) := wf_cons hx hΓ
   refine .abs (Context.dom (⟨x, φ ⤳ ψ ⤳ χ⟩ :: Γ)) fun y hy => ?_
-  have hΓxy : (⟨y, φ ⤳ ψ⟩ :: ⟨x, φ ⤳ ψ ⤳ χ⟩ :: Γ)✓ := wf_cons hy hΓx
+  have hΓxy : HasWellFormed.wf (⟨y, φ ⤳ ψ⟩ :: ⟨x, φ ⤳ ψ ⤳ χ⟩ :: Γ) := wf_cons hy hΓx
   refine .abs (Context.dom (⟨y, φ ⤳ ψ⟩ :: ⟨x, φ ⤳ ψ ⤳ χ⟩ :: Γ)) fun z hz => ?_
-  have hΓxyz : (⟨z, φ⟩ :: ⟨y, φ ⤳ ψ⟩ :: ⟨x, φ ⤳ ψ ⤳ χ⟩ :: Γ)✓ := wf_cons hz hΓxy
+  have hΓxyz : HasWellFormed.wf (⟨z, φ⟩ :: ⟨y, φ ⤳ ψ⟩ :: ⟨x, φ ⤳ ψ ⤳ χ⟩ :: Γ) := wf_cons hz hΓxy
   exact .app (σ := ψ)
     (.app (σ := φ) (.var hΓxyz (by simp)) (.var hΓxyz (by simp)))
     (.app (σ := φ) (.var hΓxyz (by simp)) (.var hΓxyz (by simp)))
 
 /-- In any well-formed context `Γ`, a simple type `τ` is inhabited in STLC if and only if `τ` is
 provable in the Hilbert-style `S`/`K` system from the types of `Γ`. -/
-theorem inhabited_iff_hilbertProvable [HasFresh Var] {Γ : Context Var (Ty Base)} (hΓ : Γ✓)
-    (τ : Ty Base) :
+theorem inhabited_iff_hilbertProvable [HasFresh Var] {Γ : Context Var (Ty Base)}
+    (hΓ : HasWellFormed.wf Γ) (τ : Ty Base) :
     (∃ t : Term Var, Γ ⊢ t ∶ τ) ↔ HilbertProvable (Γ.map Sigma.snd) τ := by
   constructor
   · rintro ⟨t, ht⟩

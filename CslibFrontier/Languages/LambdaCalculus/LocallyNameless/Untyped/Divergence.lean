@@ -24,7 +24,7 @@ excludes a simple typing for it in every context.
 
 More generally, by confluence of full beta reduction, no term satisfying the fixed-point
 conversion `F x =β x (F x)` on free variables has a beta-normal form. Applying this to `curry` and
-`turing` shows both are non-normalizable, not strongly normalizing, and untypable in STLC.
+`turing` shows both are non-normalizable and untypable in STLC.
 
 Erasing `omega` with a constant function yields a weakly normalizing term which still admits an
 infinite reduction. This witnesses the strict distinction between weak and strong normalization
@@ -42,7 +42,6 @@ using the library's full beta-reduction relation.
 * `not_typing_omega`: no simple type can be assigned to `omega`, even in an open context.
 * `not_normalizable_of_fixedPoint`: no fixed-point combinator has a beta-normal form.
 * `not_normalizable_curry`, `not_normalizable_turing`: `curry` and `turing` have no normal form.
-* `not_sn_curry`, `not_sn_turing`: `curry` and `turing` are not strongly normalizing.
 * `not_typing_curry`, `not_typing_turing`: `curry` and `turing` have no simple typing.
 * `exists_normalizable_not_sn`: weak normalization does not imply strong normalization.
 -/
@@ -187,25 +186,17 @@ theorem not_normalizable_turing [HasFresh Var] :
     ¬ Relation.Normalizable FullBeta (turing : Term Var) :=
   not_normalizable_of_fixedPoint fun x => (turing_unfold (fvar x) (.fvar x)).to_eqvGen
 
-/-- Curry's fixed-point combinator is not strongly normalizing. -/
-theorem not_sn_curry [HasFresh Var] : ¬ Relation.SN FullBeta (curry : Term Var) :=
-  fun h => not_normalizable_curry h.normalizable
-
-/-- Turing's fixed-point combinator is not strongly normalizing. -/
-theorem not_sn_turing [HasFresh Var] : ¬ Relation.SN FullBeta (turing : Term Var) :=
-  fun h => not_normalizable_turing h.normalizable
-
 /-- Curry's fixed-point combinator has no simple typing in any context. -/
 theorem not_typing_curry [HasFresh Var] {Base : Type v}
     (Γ : Context Var (Stlc.Ty Base)) (τ : Stlc.Ty Base) : ¬ Stlc.Typing Γ curry τ := by
   classical
-  exact fun h => not_sn_curry (Stlc.strong_norm h)
+  exact fun h => not_normalizable_curry (Stlc.strong_norm h).normalizable
 
 /-- Turing's fixed-point combinator has no simple typing in any context. -/
 theorem not_typing_turing [HasFresh Var] {Base : Type v}
     (Γ : Context Var (Stlc.Ty Base)) (τ : Stlc.Ty Base) : ¬ Stlc.Typing Γ turing τ := by
   classical
-  exact fun h => not_sn_turing (Stlc.strong_norm h)
+  exact fun h => not_normalizable_turing (Stlc.strong_norm h).normalizable
 
 /-- A term can have a beta-normal form while admitting infinite beta reductions. -/
 theorem exists_normalizable_not_sn [Nonempty Var] :

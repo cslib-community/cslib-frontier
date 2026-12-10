@@ -25,7 +25,8 @@ example : ¬ HilbertProvable ([] : List (Ty Nat))
   obtain ⟨t, ht⟩ := (inhabited_iff_hilbertProvable (Var := Nat) hwf _).mpr hp
   exact not_typing_peirce (by decide : (0 : Nat) ≠ 1) t ht
 
--- Boundary witness: `Γ✓` is required; duplicate keys block `Typing` but not `HilbertProvable`.
+-- Boundary witness: `HasWellFormed.wf Γ` is required; duplicate keys block `Typing`
+-- but not `HilbertProvable`.
 example :
     let Γ : Context Nat (Ty Nat) := [⟨0, .base 0⟩, ⟨0, .base 1⟩]
     HilbertProvable (Γ.map Sigma.snd) (.base 0) ∧ ¬ ∃ t : Term Nat, Γ ⊢ t ∶ (.base 0) := by

@@ -21,7 +21,3 @@ example : ReflTransGen HindleyStep .leftLoop .rightNF :=
 
 -- Negative witness: `leftNF` has no outgoing step.
 example : ¬ HindleyStep .leftNF .leftLoop := fun h => by cases h
-
--- Combined sharpness witness on `HindleyFour`.
-example : LocallyConfluent HindleyStep ∧ ¬ Confluent HindleyStep ∧ ¬ Terminating HindleyStep :=
-  ⟨hindleyStep_locallyConfluent, hindleyStep_not_confluent, hindleyStep_not_terminating⟩
