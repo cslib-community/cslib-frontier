@@ -14270,6 +14270,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Input
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Composition
 public import CslibFrontier.Languages.Probabilistic.QueryCount.DomPartial
 public import CslibFrontier.GameTheory.Mechanism.Domains
+public import CslibFrontier.Probability.Divergence.FisherBrown
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.RequestSharp
 public import CslibFrontier.Computability.Distributed.VectorClock.LowerBound
 public import CslibFrontier.Foundations.Algebra.BigOperators.MagnitudeBounds
