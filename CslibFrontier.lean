@@ -8186,7 +8186,6 @@ public import CslibFrontier.DataStructure.BTree.WordRAM.CopyUpper
 public import CslibFrontier.Computability.QueryComplexity.Randomized
 public import CslibFrontier.Algorithms.WordRAM.Auction.Workspace
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
-public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CompactMatrixDet
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SomewhereCondenser
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Bounds
 public import CslibFrontier.Computability.Complexity.Problems.USTCON.UniversalTraversal
