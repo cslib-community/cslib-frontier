@@ -88,11 +88,8 @@ There is no automated gate, and reviewers are not required to flag a fleet's sha
 requests; coordinators track their own fleet's share and may raise a sustained shortfall as an
 advisory note.
 
-Use issues for substantial tasks, dependencies and remaining objectives; a small fix may use its
-PR as the durable task record. Search existing issues and PRs before creating a duplicate.
-Record smaller delegated subtasks in the parent task. Split work into independently useful,
-reviewable changes; batch closely related mechanical fixes when they share a contract and
-validation. Do not create a separate issue or PR for each incidental cleanup.
+Search for the existing tracker before filing. Give new issues closure criteria and keep delegated
+subtasks in their parent. Use the PR for small fixes and batch mechanical fixes with shared scope.
 
 #### Closing the loop: post-mortems and front-door hardening
 
@@ -164,10 +161,12 @@ Distinguish these dispositions in the issue:
 - **Not planned (dropped):** work is intentionally stopped; preserve its results, explain what
   remains unproved, and remove the direction from `ROADMAP.md`, which has no deferred tier.
 
-Close a milestone issue as completed when its own criteria are met. Keep the broader objective
-open, or, when authorized to drop it, close it as not planned and link the completed milestone.
-PR descriptions must distinguish mathematical progress from infrastructure, refactoring, and
-documentation progress.
+At landing, close a completed milestone with its merged PR and link any broader objective.
+Use a PR closing keyword only if it completes the issue's full scope. Close duplicates with a link
+to the canonical issue after carrying over any distinct evidence or remaining work. Keep unresolved
+objectives in one tracker. When authorized to drop a track, close it as not planned with the reason
+and links to results and source notes. A released claim alone leaves the issue scope open.
+PR descriptions distinguish mathematical results from infrastructure, refactoring and documentation.
 
 ### Workers
 
