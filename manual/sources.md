@@ -8909,8 +8909,9 @@ Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/Noncommutat
 
 Benjamin Plaut and Tim Roughgarden.
 "Almost Envy-Freeness with General Valuations."
-*SIAM Journal on Discrete Mathematics* 34(2), 1039–1068, 2020. https://doi.org/10.1137/19M124397X . Bibliographic metadata checked via DOI/search records on 2026-11-24 UTC; the journal PDF was not inspected on disk, so no internal theorem or page locator is claimed.
-Cited (`PlautRoughgarden2020`) for strong envy-freeness up to any good (`MonotoneValuation.IsEFX`).
+*SIAM Journal on Discrete Mathematics* 34(2), 1039–1068, 2020 (bibliography key `PlautRoughgarden2020`). https://doi.org/10.1137/19M124397X ; open preprint arXiv:1707.04769v3 (11 November 2017), https://arxiv.org/abs/1707.04769v3 . The paywalled journal PDF was not inspected on disk; all internal section, definition, theorem, and page locators follow the 31-page arXiv:1707.04769v3 PDF (SHA-256 `f67cd87601742192243e7b92f72200e369392b253a1db248f842c8db47e353bd`), inspected on 2026-12-10 UTC.
+Checked in arXiv:1707.04769v3: Section 2 Definition 2.3 (p. 7, strong EFX `EFX₀`, `∀ g ∈ A_j, v_i(A_i) ≥ v_i(A_j \ {g})`, formalized as `MonotoneValuation.IsEFX`) and Definition 2.4 (p. 7, Pareto optimality), Section 4.1–4.2 Algorithm 1 (pp. 15–16, leximin and leximin++ comparisons), Theorem 4.2 (pp. 16–17, leximin++ is EFX for identical general monotone valuations), Algorithm 2 & Theorem 4.3 (pp. 17–18, two-player cut-and-choose EFX for distinct general monotone valuations), Section 5 Theorem 5.1 (pp. 18–19, 2-player 3-good additive zero-marginal counterexample `![![2, 1, 0], ![2, 0, 1]]` admitting no EFX and PO allocation), Section 5.1–5.1.1 Theorem 5.4 (pp. 19–20, plain leximin is EFX and PO for identical general valuations with nonzero marginal utility), and Appendix B Algorithm 4 & Theorem B.1 (p. 30, sorted envy-cycle elimination for additive valuations with identical good rankings).
+Cited in [Basic.lean](../CslibFrontier/GameTheory/FairDivision/Indivisible/Basic.lean) and [LeximinAndCommonOrderEFX.lean](../CslibFrontier/GameTheory/FairDivision/Indivisible/LeximinAndCommonOrderEFX.lean).
 
 <a id="pless1963"></a>
 ## pless1963
