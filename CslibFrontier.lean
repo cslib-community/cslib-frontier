@@ -1994,7 +1994,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.MultiplicationCharacter
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Group
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStat
 public import CslibFrontier.Foundations.NumberTheory.Harmonic
-public import CslibFrontier.Foundations.RingTheory.Specialization.Basic
 public import CslibFrontier.Computability.Probabilistic.Internal.Oracle.Exponential
 public import CslibFrontier.Algorithms.Lean.SuffixArray.Basic
 public import CslibFrontier.Computability.PointerMachine.Program
