@@ -1,0 +1,16 @@
+# Yosys script: map OpenTitan's aes_cipher_core (converted to Verilog by sv2v) to flip-flops on
+# one clock and two-input gates, the input of the WDDL converter `wddl.py`.
+# Parameters: unmasked (SecMasking = 0), Canright S-box (SecSBoxImpl = 1, SBoxImplCanright),
+# no AES-192, encryption only (CiphOpFwdOnly = 1).
+read_verilog -sv aes_cipher_core.v
+chparam -set SecMasking 0 -set SecSBoxImpl 1 -set AES192Enable 0 -set CiphOpFwdOnly 1 aes_cipher_core
+synth -flatten -top aes_cipher_core
+# asynchronous resets become synchronous, enables become logic: one clock, plain flip-flops
+async2sync
+dffunmap
+dfflegalize -cell $_DFF_P_ x
+# two-input gates only: a dual-rail lookup table has four inputs, the rails of two signals
+abc -g AND,NAND,OR,NOR,XOR,XNOR,ANDNOT,ORNOT
+opt_clean
+tee -o stat.txt stat
+write_json aes_cipher_core.json

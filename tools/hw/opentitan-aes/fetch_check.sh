@@ -1,0 +1,18 @@
+#!/bin/sh
+# Re-fetch the recorded OpenTitan commit and check that the vendored files in `upstream/` are
+# byte-identical to it (SHA-256 in `upstream.sha256`). Needs git, network access and sha256sum
+# (or shasum). Only the listed files are downloaded; nothing from OpenTitan is run.
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+commit=$(sed -n 's/^- Commit: `\([0-9a-f]*\)`.*/\1/p' "$here/UPSTREAM.md")
+if command -v sha256sum >/dev/null 2>&1; then sha="sha256sum"; else sha="shasum -a 256"; fi
+work=$(mktemp -d "${TMPDIR:-/tmp}/opentitan-aes-fetch.XXXXXX")
+printf 'Fetching lowRISC/opentitan %s into %s\n' "$commit" "$work"
+git -c init.defaultBranch=main init --quiet "$work/ot"
+git -C "$work/ot" remote add origin https://github.com/lowRISC/opentitan.git
+git -C "$work/ot" sparse-checkout set --no-cone $(sed 's/^[0-9a-f]*  /\//' "$here/upstream.sha256")
+git -C "$work/ot" fetch --quiet --depth 1 --filter=blob:none origin "$commit"
+git -C "$work/ot" checkout --quiet FETCH_HEAD
+(cd "$work/ot" && $sha -c --quiet "$here/upstream.sha256")
+(cd "$here/upstream" && $sha -c --quiet "$here/upstream.sha256")
+printf 'The vendored files match lowRISC/opentitan %s.\n' "$commit"
