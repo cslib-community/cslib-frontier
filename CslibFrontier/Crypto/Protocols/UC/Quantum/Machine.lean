@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Device
-public import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+public import CslibFrontier.Crypto.Protocols.UC.Machine
+public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
@@ -174,7 +176,7 @@ theorem simulate_wireMap_wireMap {ι : Type} {L Q : ι → Type} {V V' V'' β : 
   rcases q with op | ⟨i, e⟩ <;> exact ProbOracleComp.simulate_query _ _
 
 /-- Renaming the caller's wires after resolving is resolving the renamed lending. -/
-theorem resolve_trans_sumMap {LE' WC WC' : Type} (e : LE' ↪ WC) (f : WC ↪ WC') :
+private theorem resolve_trans_sumMap {LE' WC WC' : Type} (e : LE' ↪ WC) (f : WC ↪ WC') :
     (resolve (O := O) e).trans (Function.Embedding.sumMap f (Function.Embedding.refl O)) =
       resolve (e.trans f) := by
   ext x; rcases x with o | l <;> rfl
@@ -204,7 +206,7 @@ theorem comp_handle_run (A : QMachine OA LJ J LE E) (P : QMachine OP LI I LJ J) 
             ((A.handle q).run s.1)) s.2) := rfl
 
 /-- `host` is natural in the caller's wires, call by call. -/
-theorem host_wireMap_handle (M : QMachine O LI I LE E) {WC WC' : Type}
+private theorem host_wireMap_handle (M : QMachine O LI I LE E) {WC WC' : Type}
     (f : WC ↪ WC') (q : QOp WC ⊕ (Σ i : ιE, LE i ↪ WC)) (s : M.State) :
     (M.host WC').runFrom (wireMap f q) s =
       ProbOracleComp.simulate (wireMap (Function.Embedding.sumMap f (Function.Embedding.refl O)))
@@ -347,7 +349,7 @@ theorem below_handle_inl (P : QMachine OP LI I LJ J) (OA : Type) {L V : Type}
 
 /-- The inner machine hosted beside the outer activation's wires, with the composition's register
 placed by `ρ`, is `below`. -/
-theorem simulate_host_runFrom (P : QMachine OP LI I LJ J) {L V β : Type}
+private theorem simulate_host_runFrom (P : QMachine OP LI I LJ J) {L V β : Type}
     (ρ : (OA ⊕ OP) ⊕ L ↪ V) (Y : ProbOracleComp (QPorts (OA ⊕ L) LJ J) β) (s : P.State) :
     ProbOracleComp.simulate
         (wireMap (((Equiv.sumAssoc L OA OP).trans (Equiv.sumComm _ _)).toEmbedding.trans ρ))
@@ -564,36 +566,6 @@ theorem run_of_init_map (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empt
       (Prod.fst <$> (M.host WZ).runFrom Z (g x)) (zeroExtend ρ (Wires.card O))).map Prod.fst := by
   rw [run_eq_bind, h, ProbComp.eval_map]
   exact PMF.bind_map _ _ _
-
-end QMachine
-
-namespace QMachine
-
-open Cslib.Quantum
-
-variable {O O' WZ Ref ι α β : Type} [Wires O] [Wires O'] [Wires WZ] [Fintype Ref]
-  [DecidableEq Ref] {LE E : ι → Type}
-  (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
-
-/-- Running a program that maps its output gives the image of its output distribution. -/
-theorem run_map (f : α → β) (Z : ProbOracleComp (QPorts WZ LE E) α)
-    (ρ : DeviceState (Wires.card WZ) Ref Unit) :
-    M.run (f <$> Z) ρ = (M.run Z ρ).map f := by
-  rw [run_eq_bind, run_eq_bind, PMF.map_bind]
-  refine congrArg M.init.eval.bind (funext fun s => ?_)
-  simp only [Machine.runFrom_map, Functor.map_map, ProbOracleComp.runWith_map, PMF.map_comp]
-  rfl
-
-/-- Boolean observations determine the full output law at the same initial state. -/
-theorem run_eq_of_bool (N : QMachine O' (fun _ : Empty => Empty) OracleSpec.empty LE E)
-    (ρ : DeviceState (Wires.card WZ) Ref Unit)
-    (h : ∀ B : ProbOracleComp (QPorts WZ LE E) Bool, M.run B ρ = N.run B ρ)
-    (Z : ProbOracleComp (QPorts WZ LE E) α) : M.run Z ρ = N.run Z ρ := by
-  classical
-  ext b
-  have hb := h ((fun z => decide (z = b)) <$> Z)
-  rw [run_map, run_map] at hb
-  simpa [PMF.map_apply] using congrArg (fun p : PMF Bool => p true) hb
 
 end QMachine
 

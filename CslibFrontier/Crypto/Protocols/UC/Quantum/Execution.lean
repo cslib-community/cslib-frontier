@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 
 /-!
 # The quantum UC execution

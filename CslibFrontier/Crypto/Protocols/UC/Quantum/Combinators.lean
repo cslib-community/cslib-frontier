@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
 public import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
 # The classical combinators, with lending
@@ -201,12 +203,6 @@ end UC
 
 /-! ### Classical machines -/
 
-/-- `StateT.run_map` over any interface. -/
-private theorem stateT_run_map {ι σ α β : Type} {spec : ι → Type} (f : α → β)
-    (x : StateT σ (ProbOracleComp spec) α) (s : σ) :
-    (f <$> x).run s = (fun p => (f p.1, p.2)) <$> x.run s :=
-  StateT.run_map f x s
-
 namespace QMachine
 
 /-- `QMachine.liftRight` of a classical machine is the classical `Machine.liftRight`. -/
@@ -240,11 +236,13 @@ theorem routeCorrupt_ofMachine {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n �
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
   · by_cases hi : i ∈ C <;> simp only [UC.routeCorrupt, hi, ↓reduceIte] <;> rfl
   · by_cases hi : i ∈ C <;> simp only [UC.routeCorrupt, routeNet, hi, ↓reduceIte]
-    · exact (stateT_run_map _ _ _).trans ((ProbOracleComp.simulate_map _ _ _).symm.trans
-        (congrArg (ProbOracleComp.simulate _) (stateT_run_map _ _ _).symm))
+    · exact (StateT.run_map (m := ProbOracleComp _) _ _ _).trans
+        ((ProbOracleComp.simulate_map _ _ _).symm.trans
+        (congrArg (ProbOracleComp.simulate _) (StateT.run_map (m := ProbOracleComp _) _ _ _).symm))
     · rfl
-  · exact (stateT_run_map _ _ _).trans ((ProbOracleComp.simulate_map _ _ _).symm.trans
-      (congrArg (ProbOracleComp.simulate _) (stateT_run_map _ _ _).symm))
+  · exact (StateT.run_map (m := ProbOracleComp _) _ _ _).trans
+      ((ProbOracleComp.simulate_map _ _ _).symm.trans
+      (congrArg (ProbOracleComp.simulate _) (StateT.run_map (m := ProbOracleComp _) _ _ _).symm))
 
 /-- **Routing a composition routes its outer machine**: corruption routing of `M.comp P` is the
 routed `M` composed with `P`, as the classical `Cslib.Crypto.Protocols.UC.routeCorrupt_comp`.
@@ -270,9 +268,9 @@ theorem routeCorrupt_comp {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In 
       · have h1 := QMachine.comp_handle_run_below M P (.inl (i, x)) s
         have h2 := QMachine.comp_handle_run_below (M.routeCorrupt C) P (.inr (.inl (i, x))) s
         rw [QMachine.routeCorrupt_handle_inr_inl_of_mem C M hi] at h2
-        erw [stateT_run_map] at h2
+        erw [StateT.run_map (m := ProbOracleComp _)] at h2
         rw [QMachine.routeCorrupt_handle_inr_inl_of_mem C _ hi]
-        refine (stateT_run_map _ _ _).trans (Eq.trans ?_ h2.symm)
+        refine (StateT.run_map (m := ProbOracleComp _) _ _ _).trans (Eq.trans ?_ h2.symm)
         erw [h1, Machine.runFrom_map, Functor.map_map, Functor.map_map]
         rfl
       · rw [QMachine.routeCorrupt_handle_inr_inl_of_notMem C _ hi]
@@ -282,15 +280,15 @@ theorem routeCorrupt_comp {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In 
     · have h1 := QMachine.comp_handle_run_below M P (.inr q) s
       have h2 := QMachine.comp_handle_run_below (M.routeCorrupt C) P (.inr (.inr q)) s
       rw [QMachine.routeCorrupt_handle_inr_inr] at h2
-      erw [stateT_run_map] at h2
+      erw [StateT.run_map (m := ProbOracleComp _)] at h2
       rw [QMachine.routeCorrupt_handle_inr_inr]
-      refine (stateT_run_map _ _ _).trans (Eq.trans ?_ h2.symm)
+      refine (StateT.run_map (m := ProbOracleComp _) _ _ _).trans (Eq.trans ?_ h2.symm)
       erw [h1, Machine.runFrom_map, Functor.map_map, Functor.map_map]
       rfl
   exact congrArg (QMachine.mk (M.comp P).State (M.comp P).init) (funext fun q => funext (key q))
 
 /-- Renaming the wires commutes with sending the imports to the right summand. -/
-theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V' β : Type}
+private theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V' β : Type}
     (g : V ↪ V') (p : ProbOracleComp (QPorts V LR R) β) :
     ProbOracleComp.simulate (wireMap g) (ProbOracleComp.simulate (liftImports LL L) p) =
       ProbOracleComp.simulate (liftImports LL L) (ProbOracleComp.simulate (wireMap g) p) := by
@@ -301,7 +299,7 @@ theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V
 
 /-- The lifted inner machine below an outer activation is the inner machine below it, with the
 imports sent to the right summand. -/
-theorem liftRight_below_runFrom (LL : ιL → Type) (L : ιL → Type) {OA OP ιJ : Type}
+private theorem liftRight_below_runFrom (LL : ιL → Type) (L : ιL → Type) {OA OP ιJ : Type}
     {LJ : ιJ → Type} {J : ιJ → Type} (P : QMachine OP LR R LJ J) {Lw V β : Type}
     (ρ : (OA ⊕ OP) ⊕ Lw ↪ V) (X : ProbOracleComp (QPorts (OA ⊕ Lw) LJ J) β) (s : P.State) :
     ((P.liftRight LL L).below OA ρ).runFrom (ProbOracleComp.simulate (liftImports LL L) X) s =
@@ -338,23 +336,6 @@ call, and replacing each import by a single call preserves the bound
 
 section Budgets
 
-/-- A port that passes through, re-lent, is one call. -/
-private theorem isQueryBounded_run_lift {ι σ : Type} {spec : ι → Type} {t : ℕ} (q : ι) (s : σ) :
-    OracleComp.IsQueryBounded ((StateT.lift (ProbOracleComp.query (spec := spec) q) :
-      StateT σ (ProbOracleComp spec) (spec q)).run s) (t + 1) := by
-  rw [StateT.run_lift, bind_pure_comp]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
-
-/-- A port that passes through, re-lent, with its reply post-processed, is one call. -/
-private theorem isQueryBounded_run_lift_map {ι σ β : Type} {spec : ι → Type} {t : ℕ} (q : ι)
-    (f : spec q → β) (s : σ) :
-    OracleComp.IsQueryBounded ((StateT.lift (f <$> ProbOracleComp.query (spec := spec) q) :
-      StateT σ (ProbOracleComp spec) β).run s) (t + 1) := by
-  rw [StateT.run_lift, bind_pure_comp]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t)))
-
 /-- Post-processing an activation keeps its budget. -/
 private theorem isQueryBounded_run_map {ι σ α β : Type} {spec : ι → Type}
     {x : StateT σ (ProbOracleComp spec) α} {f : α → β} {s : σ} {m : ℕ}
@@ -380,7 +361,8 @@ theorem isBounded_liftRight (LL : ιL → Type) (L : ιL → Type) {M : QMachine
     (h : M.IsBounded t) : (M.liftRight LL L).IsBounded (t + 1) := by
   refine ⟨h.1.mono (Nat.le_succ t), fun q s => ?_⟩
   cases q with
-  | inl p => exact isQueryBounded_run_lift _ s
+  | inl p =>
+    exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (Nat.le_add_left 1 t)
   | inr q =>
     rw [liftRight_handle_inr]
     exact (isQueryBounded_simulate_withSamples (fun q => by
@@ -428,7 +410,7 @@ theorem QMachine.isBounded_hybridWrap
     exact (isQueryBounded_simulate_withSamples hsub (h.2 (.inl p) s)).mono (Nat.le_succ t)
   · dsimp only [QMachine.hybridWrap]
     exact (isQueryBounded_simulate_run_map hsub (h.2 (.inr q) s)).mono (Nat.le_succ t)
-  · exact isQueryBounded_run_lift_map _ _ s
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s).mono (Nat.le_add_left 1 t)
 
 end UC
 
