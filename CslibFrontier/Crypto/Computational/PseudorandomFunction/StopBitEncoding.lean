@@ -21,6 +21,15 @@ appends a zero bit to every payload block except the last, which receives a one 
 The polynomial-time word evaluator reads complete payload blocks and agrees with the finite-block
 encoding. Prefix-free PRF security on the marked blocks then gives ordinary PRF security on
 nonempty, aligned payload words with the same block cap.
+
+## Main definitions
+
+* `Cslib.Crypto.PRF.stopBitEncodeWord`: append the markers to complete payload blocks.
+
+## Main results
+
+* `Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_stopBitEncodeWord`: ordinary
+  PRF security for the stop-bit encoded payload domain.
 -/
 
 public section
@@ -145,9 +154,10 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_stopBitE
       exact ⟨Nat.mul_pos hcount hwidthPos, dvd_mul_left _ _, Nat.mul_le_mul_right _ hle⟩
   · intro n
     refine (isPrefixFreeEncoding_stopBitEncodeWord (blockWidth n - 1)).comp_injective
-      (e := fun w : {w : List Bool // guard n w = true} =>
-        ⟨w.val, (of_decide_eq_true w.property).1,
-          Nat.dvd_of_mod_eq_zero (of_decide_eq_true w.property).2⟩) ?_
+      (e := fun w : {w : List Bool //
+          nonemptyBlockWordValid (fun i => blockWidth i - 1) ℓ n w = true} =>
+        ⟨w.val, (nonemptyBlockWordValid_spec.mp w.property).1,
+          (nonemptyBlockWordValid_spec.mp w.property).2.1⟩) ?_
     intro x y h
     apply Subtype.ext
     exact congrArg (fun w : {w : List Bool // 0 < w.length ∧ (blockWidth n - 1) ∣ w.length} =>

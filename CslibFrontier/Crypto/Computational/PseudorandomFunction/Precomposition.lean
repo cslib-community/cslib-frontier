@@ -117,7 +117,8 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.precompose_injective
 
 /-- Prefix-free precomposition with an efficiently recognized forwarding domain. The guard
 allows all valid source queries. The target domain decides final validity for forwarded queries,
-so rejection at the target returns the same empty reply as rejection at the source. -/
+so rejection at the target returns the same empty reply as rejection at the source. Only valid
+source words must have prefix-free encodings. -/
 theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFreeEncoding_of_guard
     {valid guard targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
@@ -126,16 +127,16 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
     (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encProd encUnary encBits) encBits)
     (haccept : ∀ n query, valid n query = true → guard n query = true)
     (hreflect : ∀ n query, guard n query = true → targetValid n (encode n query) = valid n query)
-    (hprefix : ∀ n, IsPrefixFreeEncoding (fun q : {q // guard n q = true} => encode n q.val)) :
+    (hprefix : ∀ n, IsPrefixFreeEncoding (fun q : {q // valid n q = true} => encode n q.val)) :
     PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) := by
   refine precompose hF.polyTime hF.length_eq hF.secure hencode haccept hreflect ?_ ?_
   · intro n x hx y hy heq
-    have hxy : (⟨x, haccept n x hx⟩ : {q // guard n q = true}) = ⟨y, haccept n y hy⟩ :=
+    have hxy : (⟨x, hx⟩ : {q // valid n q = true}) = ⟨y, hy⟩ :=
       (hprefix n).injective heq
     exact congrArg Subtype.val hxy
   · intro A hA
     refine ⟨isOraclePPT_reduction hguard hencode hA, ?_⟩
-    intro n oracle _ _ result hr x hx _ y hy _ hne hpre
+    intro n oracle _ _ result hr x hx hxValid y hy hyValid hne hpre
     have hQueries := ProbOracleComp.queriesSatisfy_simulate
       (fun request => queriesSatisfy_precomposeWordOracleQuery
         (valid := guard n) (encode := encode n) (read := id)
@@ -143,7 +144,10 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
         (fun h => ⟨request.2, h, rfl⟩)) (A n [])
     obtain ⟨a, ha, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hx
     obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hy
-    exact hne ((hprefix n).isPrefixFree_range _ ⟨⟨a, ha⟩, rfl⟩ _ ⟨⟨b, hb⟩, rfl⟩ hpre)
+    have haValid := (hreflect n a ha).symm.trans hxValid
+    have hbValid := (hreflect n b hb).symm.trans hyValid
+    exact hne ((hprefix n).isPrefixFree_range _
+      ⟨⟨a, haValid⟩, rfl⟩ _ ⟨⟨b, hbValid⟩, rfl⟩ hpre)
 
 /-- Word-model composition lemma toward [BonehShoup2023], v0.6, §6.6, Theorem 6.8
 (printed p. 235). The independent source check and registration of the cited result are tracked
