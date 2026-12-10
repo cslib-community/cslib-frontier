@@ -320,19 +320,10 @@ theorem pi_iid_freq_hoeffding_union {ι α : Type*} [Fintype ι] [Finite α] [De
     refine (iid_bool_count_far_le μ (by positivity : 0 ≤ (m : ℝ) * γ)).trans_eq ?_
     congr 2
     field_simp [hmpos.ne']
-  have hset : {ω | ∃ i : ι, ω ∈ bad i} = ⋃ i ∈ (Finset.univ : Finset ι), bad i := by
-    ext ω
-    simp
-  change (P.toOuterMeasure {ω | ∃ i : ι, ω ∈ bad i}).toReal ≤ _
-  rw [hset]
-  calc (P.toOuterMeasure _).toReal
-      ≤ ∑ i : ι, (P.toOuterMeasure (bad i)).toReal :=
-        toOuterMeasure_toReal_biUnion_finset_le P Finset.univ bad
-    _ ≤ ∑ _i : ι, (2 * Real.exp (-2 * (m : ℝ) * γ ^ 2)) :=
-        Finset.sum_le_sum fun i _ => hcoord i
-    _ = 2 * (Fintype.card ι : ℝ) * Real.exp (-2 * (m : ℝ) * γ ^ 2) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-        ring
+  refine (toOuterMeasure_toReal_le_card_mul P Finset.univ bad (E := {ω | ∃ i : ι, ω ∈ bad i})
+    (fun _ ⟨i, hi⟩ => ⟨i, Finset.mem_univ i, hi⟩) fun i _ => hcoord i).trans_eq ?_
+  rw [Finset.card_univ]
+  ring
 
 end Average
 
