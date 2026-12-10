@@ -31,7 +31,7 @@ instantiations exercising `.grow`, `.shrink`, and `.rand`:
 * `sixRegRes_randCodeBaseZero`: exercises `compileRCode_execRCodeDist_base_zero`.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.WordRAMResizableRegisterReduce
 

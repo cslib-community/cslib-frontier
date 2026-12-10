@@ -269,7 +269,7 @@ private theorem randSub_step_exec {B : Basis} {r_ds k_init r_phys w L_addr base 
     (hsingle' : C.singleState → ∃ s, ∀ t ∈ ν'.support, t.state = s)
     (hseed' : ∀ θ, (ν'.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
     (hsupp' : ∀ t ∈ ν'.support, D.valid t.state o ∧ subRep L (C.rep t.seed) w base t.state t.data ∧
-      argMatchPhys L C.argMatch o t.data.regs) :
+      argMatchPhys L.inPairs C.argMatch o t.data.regs) :
     let ov := callOverhead L.inPairs.length L.outPairs.length
     ∃ (μ' :
         CoupledState C.Seed D.State (Data r_phys) → PMF (CoupledState C.Seed D.State (Data r_phys)))
@@ -279,7 +279,7 @@ private theorem randSub_step_exec {B : Basis} {r_ds k_init r_phys w L_addr base 
           ((μ' t).map CoupledState.data) (T' t) ∧
         ∀ q ∈ (μ' t).support,
           ∃ a : D.Result o, D.step t.state o q.state a ∧
-            decodeOutPhys L C.decode o q.data.regs = some a ∧
+            decodeOutPhys L.outPairs C.decode o q.data.regs = some a ∧
             subRep L (C.rep q.seed) w base q.state q.data ∧
             Modifies (Block.mk base (C.space + (r_ds + 1))).footprint t.data.mem q.data.mem) ∧
       (∀ θ', ((ν'.bind μ').map CoupledState.seed) θ' ≤ C.seedSlack * C.seedLaw θ') ∧
@@ -310,7 +310,8 @@ private theorem randSub_step_exec {B : Basis} {r_ds k_init r_phys w L_addr base 
     (fun θ => by simpa [ν, PMF.map_comp, Function.comp_def] using hseed' θ)
     (fun t ht => by
       supp_cases ht [ν] with ⟨t', ht', rfl⟩
-      exact ⟨(hsupp' t' ht').1, (hlow_rep t' ht').1, updateVirtRegs_argMatch (hsupp' t' ht').2.2 _⟩)
+      exact ⟨(hsupp' t' ht').1, (hlow_rep t' ht').1,
+        updateVirtRegs_argMatch (hsupp' t' ht').2.2 L.in_dst_nodup _⟩)
   let liftQ (t' : CoupledState C.Seed D.State (Data r_phys))
       (q : CoupledState C.Seed D.State (Data r_ds)) :
       CoupledState C.Seed D.State (Data r_phys) :=
@@ -336,7 +337,8 @@ private theorem randSub_step_exec {B : Basis} {r_ds k_init r_phys w L_addr base 
     obtain ⟨a, hs_step, hdec, hrep_q, hmod_q⟩ := hq q hqm
     have hmod' : Modifies (Block.mk base C.space).footprint
         (decodePhys base r_ds t'.data).mem q.data.mem := hmod_q
-    exact ⟨a, hs_step, decodeOutPhys_exitData hout_cov base t'.data.regs o q.data ▸ hdec,
+    exact ⟨a, hs_step,
+      decodeOutPhys_exitData L.out_nodup hout_cov base t'.data.regs o q.data ▸ hdec,
       ⟨exitData_bounded base L.p0 L.p1 hlay.base_add_fits _ hr.1.1 (C.bounded hrep_q),
         exitData_base L.p0_ne_pBase L.p1_ne_pBase _ L.out_ne_base hr.2.1 q.data,
         exitData_door base L.p0 L.p1 _ _ q.data, by rwa [decodePhys_exitData]⟩,
@@ -445,14 +447,14 @@ noncomputable def reduceRandStateTransition {B : Basis} {r_ds k_init r_phys w L_
   charge s o := dilation * C.charge s o + callOverhead L.inPairs.length L.outPairs.length
   rep θ := subRep L (C.rep θ) w base
   potential θ z := dilation * C.potential θ (decodePhys base r_ds z)
-  encode := encodePhys L C.encode
-  argMatch := argMatchPhys L C.argMatch
-  decode := decodeOutPhys L C.decode
+  encode := encodePhys L.inPairs C.encode
+  argMatch := argMatchPhys L.inPairs C.argMatch
+  decode := decodeOutPhys L.outPairs C.decode
   singleState := C.singleState
   bounded hr := hr.1
   arguments_fit o hv q _ :=
     encodePhys_fit (C.arguments_fit o hv) hin_only q
-  encode_matches o := encodePhys_matches (hin_cov o)
+  encode_matches o := encodePhys_matches L.in_ne_base L.in_src_nodup (hin_cov o)
   rep_supported := subRep_supported (input := P.input) (rep := C.rep _) C.rep_supported
   potential_supported _ :=
     subPotential_supported (input := P.input) (rep := C.rep _) C.potential_supported
@@ -475,13 +477,13 @@ private theorem oblivious_prepare_eq {S : DataStructure.ObliviousSequenceSpec.{u
     (hin_cov : ∀ i, P.input i = true → ∃ p ∈ L.inPairs, p.2 = i)
     (hin_only : ∀ p ∈ L.inPairs, P.input p.2 = true) (base : ℕ) (o : S.Op) (z : Data r_phys) :
     updateVirtRegs L.inPairs
-      ((reduceSubroutineCode φ P L allocSpanPhys).prepare (encodePhys L encode) o z).regs
+      ((reduceSubroutineCode φ P L allocSpanPhys).prepare (encodePhys L.inPairs encode) o z).regs
       (decodePhys base r_ds z) = P.prepare encode o (decodePhys base r_ds z) := by
   ext j
   · cases hi : P.input j with
     | false =>
       simpa only [SubroutineCode.prepare, Data.prepare, hi, Bool.false_eq_true, ↓reduceIte] using
-        updateVirtRegs_of_not_input (L := L) hin_only _ (decodePhys base r_ds z) hi
+        updateVirtRegs_of_not_input (inPairs := L.inPairs) hin_only _ (decodePhys base r_ds z) hi
     | true =>
       obtain ⟨p, hp, rfl⟩ := hin_cov j hi
       simp only [updateVirtRegs, List.find?_eq_some_of_nodup_map L.in_dst_nodup hp,
@@ -562,7 +564,8 @@ private theorem lift_execSteps {B : Basis} {r_ds k_init r_phys w L_addr base spa
       t'.data.Bounded w ∧ t'.data.regs L.pBase = base ∧ t'.data.mem base = 0) :
     ∃ (ν_final' : PMF (SeqOutcome Latent S.Result (Data r_phys))) (T_ops' : ℝ≥0∞),
       ExecSteps (reduceSubroutineCode φ P L allocSpanPhys) S Latent w base
-        (space + (r_ds + 1)) (encodePhys L encode) (decodeOutPhys L decode) ops ν' ν_final' T_ops' ∧
+        (space + (r_ds + 1)) (encodePhys L.inPairs encode) (decodeOutPhys L.outPairs decode)
+        ops ν' ν_final' T_ops' ∧
       ν_final'.map SeqOutcome.transcript = ν_final.map SeqOutcome.transcript ∧
       T_ops' = (dilation : ℝ≥0∞) * T_ops +
         ((ops.length * callOverhead L.inPairs.length L.outPairs.length : ℕ) : ℝ≥0∞) := by
@@ -578,29 +581,30 @@ private theorem lift_execSteps {B : Basis} {r_ds k_init r_phys w L_addr base spa
         (q : StepOutcome Latent (S.Result o) (Data r_ds)) :
         StepOutcome Latent (S.Result o) (Data r_phys) :=
       ⟨q.latent, exitData base L.p0 L.p1 L.outPairs
-        (P'.prepare (encodePhys L encode) o t'.data).regs q.data, q.result⟩
+        (P'.prepare (encodePhys L.inPairs encode) o t'.data).regs q.data, q.result⟩
     let μ' (t' : SeqOutcome Latent S.Result (Data r_phys)) := (μ_step (lowerS t')).map (liftOut t')
     let T' (t' : SeqOutcome Latent S.Result (Data r_phys)) : ℝ≥0∞ :=
       (dilation : ℝ≥0∞) * T_step (lowerS t') + (ov : ℝ≥0∞)
-    have hpb_of : ∀ t' ∈ ν'.support, (P'.prepare (encodePhys L encode) o t'.data).regs L.pBase =
+    have hpb_of : ∀ t' ∈ ν'.support,
+        (P'.prepare (encodePhys L.inPairs encode) o t'.data).regs L.pBase =
         base := fun t' ht' =>
-      (P'.prepare_regs_of_not_input (encodePhys L encode) (i := L.pBase)
+      (P'.prepare_regs_of_not_input (encodePhys L.inPairs encode) (i := L.pBase)
         (by simp [P', reduceSubroutineCode]) o t'.data).trans (hsupp' t' ht').2.1
     have hstep' : ∀ t' ∈ ν'.support,
-        t'.data.Bounded w ∧ (∀ i, P'.input i = true → Fits w (encodePhys L encode o i)) ∧
-        (P'.prepare (encodePhys L encode) o t'.data).Bounded w ∧
-        ExecCodeDist w P'.code (P'.prepare (encodePhys L encode) o t'.data)
+        t'.data.Bounded w ∧ (∀ i, P'.input i = true → Fits w (encodePhys L.inPairs encode o i)) ∧
+        (P'.prepare (encodePhys L.inPairs encode) o t'.data).Bounded w ∧
+        ExecCodeDist w P'.code (P'.prepare (encodePhys L.inPairs encode) o t'.data)
           ((μ' t').map StepOutcome.data) (T' t') ∧
         ∀ q' ∈ (μ' t').support, q'.data.Bounded w ∧
-          decodeOutPhys L decode o q'.data.regs = some q'.result ∧
+          decodeOutPhys L.outPairs decode o q'.data.regs = some q'.result ∧
           Modifies (Block.mk base (space + (r_ds + 1))).footprint t'.data.mem q'.data.mem := by
       intro t' ht'
       obtain ⟨hbdd_p, _, hdoor_p⟩ := hsupp' t' ht'
       obtain ⟨_, hfit_o, _, hcd, hq⟩ := hstep (lowerS t')
         (hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)
-      have hfit' : ∀ i, P'.input i = true → Fits w (encodePhys L encode o i) := fun i _ =>
+      have hfit' : ∀ i, P'.input i = true → Fits w (encodePhys L.inPairs encode o i) := fun i _ =>
         encodePhys_fit hfit_o hin_only i
-      have hprep' := P'.prepare_bounded (encodePhys L encode) hbdd_p hfit'
+      have hprep' := P'.prepare_bounded (encodePhys L.inPairs encode) hbdd_p hfit'
       have hpeq := oblivious_prepare_eq φ P L allocSpanPhys encode hin_cov hin_only base o t'.data
       have hwcd := wrapBody_execCodeDistBounded φ hArity (subWidth := false) (fun h => by cases h)
         L.p0_ne_p1 L.p0_ne_pBase L.p1_ne_pBase hlay L.inPairs L.outPairs L.out_ne_base
@@ -613,7 +617,7 @@ private theorem lift_execSteps {B : Basis} {r_ds k_init r_phys w L_addr base spa
       supp_cases hq' [μ'] with ⟨q, hqm, rfl⟩
       obtain ⟨hbdd_q, hdec_q, hmod_q⟩ := hq q hqm
       exact ⟨exitData_bounded base L.p0 L.p1 hlay.base_add_fits _ hprep'.1 hbdd_q,
-        decodeOutPhys_exitData hout_cov base _ o q.data ▸ hdec_q,
+        decodeOutPhys_exitData L.out_nodup hout_cov base _ o q.data ▸ hdec_q,
         embMem_decodePhys hdoor_p ▸ embMem_modifies (r := r_ds) (off := 1) (slots := r_ds + 1)
           (door := 0) hmod_q⟩
     have hmap_next : (ν'.bind fun t' => (μ' t').map (t'.appendStep o)).map lowerS =
@@ -718,7 +722,8 @@ private theorem oblivSub_steps_exec {B : Basis} {r_ds k_init r_phys w L_addr bas
       C.initInv (ν₀'.map fun t' => ⟨t'.latent, decodePhys base r_ds t'.data⟩)) :
     ∃ (ν_final' : PMF (SeqOutcome C.Latent S.Result (Data r_phys))) (T_ops' : ℝ≥0∞),
       ExecSteps (reduceSubroutineCode φ P L allocSpanPhys) S C.Latent w base
-        (C.space + (r_ds + 1)) (encodePhys L C.encode) (decodeOutPhys L C.decode) ops
+        (C.space + (r_ds + 1)) (encodePhys L.inPairs C.encode) (decodeOutPhys L.outPairs C.decode)
+        ops
         (ν₀'.map SeqOutcome.ofLatentState) ν_final' T_ops' ∧
       S.Contract ops (ν_final'.map SeqOutcome.transcript) ∧
       T_ops' ≤ ((dilation * C.initPotential : ℕ) : ℝ≥0∞) +
@@ -790,8 +795,8 @@ noncomputable def reduceObliviousSequence {B : Basis} {r_ds k_init r_phys w L_ad
   initInv ν₀' :=
     (∀ t' ∈ ν₀'.support, t'.data.Bounded w ∧ t'.data.regs L.pBase = base ∧ t'.data.mem base = 0) ∧
       C.initInv (ν₀'.map fun t' => ⟨t'.latent, decodePhys base r_ds t'.data⟩)
-  encode := encodePhys L C.encode
-  decode := decodeOutPhys L C.decode
+  encode := encodePhys L.inPairs C.encode
+  decode := decodeOutPhys L.outPairs C.decode
   bounded hinv t' ht' := (hinv.1 t' ht').1
   clear_nodup := L.clear_nodup
   params_not_clear := L.params_not_clear
