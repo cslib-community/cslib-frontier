@@ -141,19 +141,34 @@ private theorem value_extension {b : ∀ n, Block n} {n : ℕ} {x : Block n} (hb
   subst h hb
   rfl
 
-/-- The assembled extension has the same language under all namings. -/
-private theorem language_extension_eq (b : ∀ n, Block n) (ν ν' : FieldNaming) :
-    (extension b).language ν = (extension b).language ν' := by
+/-- Automorphism invariance of an extension oracle: every polynomial has coefficients fixed by the
+automorphisms of its field, making `E.language ν` independent of the naming `ν`. -/
+@[expose] def ExtensionOracle.AutInvariant {W : Set (List Bool)} {d : ℕ}
+    (E : ExtensionOracle W d) : Prop :=
+  ∀ (p : ℕ) [Fact p.Prime] (k : ℕ) [NeZero k] (m : ℕ)
+    (g : GaloisField p k ≃+* GaloisField p k),
+    map (g : GaloisField p k →+* GaloisField p k) (E.poly p k m) = E.poly p k m
+
+/-- An automorphism-invariant extension oracle has the same language under every naming of the
+finite fields. -/
+theorem ExtensionOracle.language_eq_of_autInvariant {W : Set (List Bool)} {d : ℕ}
+    {E : ExtensionOracle W d} (hinv : E.AutInvariant) (ν ν' : FieldNaming) :
+    E.language ν = E.language ν' := by
   have hvalue (c : FiniteFieldCode) (y : List (AdjoinRoot c.f)) :
-      (extension b).value ν c y = (extension b).value ν' c y := by
+      E.value ν c y = E.value ν' c y := by
     apply (ν' c).injective
     set g : GaloisField c.p c.f.natDegree ≃+* GaloisField c.p c.f.natDegree :=
       (ν c).symm.trans (ν' c) with hg
     have h := map_eval (g : GaloisField c.p c.f.natDegree →+* GaloisField c.p c.f.natDegree)
-      (fun i => ν c (y.get i)) ((b y.length).poly c.p c.f.natDegree)
-    rw [(b y.length).map_poly] at h
-    simpa [ExtensionOracle.value, extension, Function.comp_def, hg] using h
+      (fun i => ν c (y.get i)) (E.poly c.p c.f.natDegree y.length)
+    rw [hinv c.p c.f.natDegree y.length g] at h
+    simpa [ExtensionOracle.value, Function.comp_def, hg] using h
   simp only [ExtensionOracle.language, hvalue]
+
+/-- The assembled extension has the same language under all namings. -/
+private theorem language_extension_eq (b : ∀ n, Block n) (ν ν' : FieldNaming) :
+    (extension b).language ν = (extension b).language ν' :=
+  ExtensionOracle.language_eq_of_autInvariant (fun p _ k _ m g => (b m).map_poly p k g) ν ν'
 
 /-- Whether a word is in the language of the assembled extension depends only on the blocks up to
 its length. -/
@@ -215,29 +230,30 @@ theorem exists_forall_map_eq_self {σ K L : Type*} [Field K] [Field L] [Algebra 
     rfl
 
 /-- The order of the field of a query: its characteristic and degree. -/
-private abbrev order (e : ExtensionQuery) : Nat.Primes × ℕ+ :=
+abbrev ExtensionQuery.fieldOrder (e : ExtensionQuery) : Nat.Primes × ℕ+ :=
   (⟨e.code.p, e.code.prime.out⟩, ⟨e.code.f.natDegree, e.code.irreducible.natDegree_pos⟩)
 
 /-- **The points asked about.** For finitely many words of length at most `ℓ`, there are sets of
 points in `n` variables over the fields of the various orders, closed under the automorphisms, of
 total size at most `ℓ` times the number of words, which contain the point of every query in `n`
 variables among the words. -/
-private theorem exists_query_points (ν : FieldNaming) (n ℓ : ℕ) (Q : Finset (List Bool))
+theorem exists_query_points (ν : FieldNaming) (n ℓ : ℕ) (Q : Finset (List Bool))
     (hQ : ∀ v ∈ Q, v.length ≤ ℓ) :
     ∃ Y : ∀ i : Nat.Primes × ℕ+, Finset (Fin n → GaloisField i.1 i.2),
       (∀ s : Finset (Nat.Primes × ℕ+), ∑ i ∈ s, (Y i).card ≤ Q.card * ℓ) ∧
       (∀ (i : Nat.Primes × ℕ+) (g : Gal(GaloisField i.1 i.2 / ZMod i.1))
         (y : Fin n → GaloisField i.1 i.2), y ∈ Y i → (fun t => g (y t)) ∈ Y i) ∧
       ∀ e : ExtensionQuery, encExtensionQuery e ∈ Q → ∀ h : e.point.length = n,
-        (fun t => ν e.code (e.point.get (t.cast h.symm))) ∈ Y (order e) := by
+        (fun t => ν e.code (e.point.get (t.cast h.symm))) ∈ Y e.fieldOrder := by
   classical
   have hfin : (encExtensionQuery ⁻¹' (Q : Set (List Bool))).Finite :=
     Q.finite_toSet.preimage encExtensionQuery.injective.injOn
   -- the images of the point of a query under the automorphisms of its field
   let orbit (e : ExtensionQuery) : Finset (Σ i : Nat.Primes × ℕ+, Fin n → GaloisField i.1 i.2) :=
     if h : e.point.length = n then
-      Finset.univ.image fun g : Gal(GaloisField (order e).1 (order e).2 / ZMod (order e).1) =>
-        ⟨order e, fun t => g (ν e.code (e.point.get (t.cast h.symm)))⟩
+      Finset.univ.image fun g :
+          Gal(GaloisField e.fieldOrder.1 e.fieldOrder.2 / ZMod e.fieldOrder.1) =>
+        ⟨e.fieldOrder, fun t => g (ν e.code (e.point.get (t.cast h.symm)))⟩
     else ∅
   let S := hfin.toFinset.biUnion orbit
   refine ⟨fun i => S.preimage
@@ -248,7 +264,7 @@ private theorem exists_query_points (ν : FieldNaming) (n ℓ : ℕ) (Q : Finset
       split
       · refine Finset.card_image_le.trans ?_
         rw [Finset.card_univ, ← Nat.card_eq_fintype_card, IsGalois.card_aut_eq_finrank,
-          GaloisField.finrank _ (order e).2.ne_zero]
+          GaloisField.finrank _ e.fieldOrder.2.ne_zero]
         exact e.natDegree_le_length.trans (hQ _ (hfin.mem_toFinset.mp he))
       · simp
     have hqueries : hfin.toFinset.card ≤ Q.card := Finset.card_le_card_of_injOn encExtensionQuery
@@ -305,7 +321,7 @@ private theorem exists_block (ν : FieldNaming) (n ℓ : ℕ) (Q : Finset (List 
         (AlgEquiv.ofCommutes (R := ZMod p) (A₁ := GaloisField p k) (A₂ := GaloisField p k)
           (e := g) fun a => RingHom.congr_fun
             (Subsingleton.elim (g.toRingHom.comp (algebraMap _ _)) (algebraMap _ _)) a) },
-    rfl, fun e he h => (hvanish (order e) _ (hmem e he h)).trans (map_zero _)⟩
+    rfl, fun e he h => (hvanish e.fieldOrder _ (hmem e he h)).trans (map_zero _)⟩
 
 /-- **The choices against a candidate.** If the block at `n` is empty, there is a set `B` of at most
 as many points of the cube as the square of the clock, such that every Boolean function vanishing on

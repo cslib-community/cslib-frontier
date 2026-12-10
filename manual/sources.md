@@ -4607,13 +4607,6 @@ Michael Held and Richard M. Karp.
 “A Dynamic Programming Approach to Sequencing Problems.”
 *Journal of the Society for Industrial and Applied Mathematics* 10(1), 196–210, 1962. https://doi.org/10.1137/0110015 . Bibliographic metadata checked on 2026-11-07; the article body was not inspected in this pass, so the manual cites it for the subset dynamic program and not for a numbered statement.
 
-<a id="heller1984"></a>
-## heller1984
-
-Hans Heller.
-"On Relativized Polynomial and Exponential Computations."
-*SIAM Journal on Computing* 13(4), 717–725, 1984. https://doi.org/10.1137/0213045 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-
 <a id="hellerstein2010"></a>
 ## hellerstein2010
 
