@@ -5,8 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.GroupTheory.SL2Basic
 import CslibFrontier.Foundations.RepresentationTheory.SL2CentralInvolution
 import Mathlib.Algebra.CharP.Basic
 import Mathlib.Algebra.Field.ZMod
@@ -16,7 +17,7 @@ import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.Tactic.NormNum
 
 /-!
-# Witness and Axiom-Guard Tests for `SL2CentralInvolution`
+# Witness and Boundary Tests for `SL2CentralInvolution`
 
 Strict `module` client checks verifying:
 * `assert_not_exists Real` and `assert_not_exists Complex` (`0` real/complex dependencies);
@@ -31,6 +32,7 @@ assert_not_exists Complex
 
 namespace CslibFrontierTests.Foundations.RepresentationTheory.SL2CentralInvolution
 
+open Cslib.GroupTheory
 open Cslib.RepresentationTheory.SL2CentralInvolution
 
 /-! ### 1. Characteristic-2 boundary witness (`SL₂(𝔽₂)`) -/
@@ -49,7 +51,7 @@ example :
   have hZ : Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) (ZMod 2)) = ⊥ := by
     rw [eq_bot_iff]
     intro g hg
-    rcases (mem_center_sl2_iff_eq_one_or_neg_one (ZMod 2) g).mp hg with rfl | rfl
+    rcases (mem_center_sl2_iff g).mp hg with rfl | rfl
     · exact Subgroup.mem_bot.mpr rfl
     · exact Subgroup.mem_bot.mpr h1
   exact ⟨h1, hZ, three_dvd_card_sl2 (ZMod 2), fun H hsup => eq_top_of_sup_center_eq_top H hsup⟩
@@ -84,8 +86,12 @@ example :
       ρ (-1) = -LinearMap.id ∧
       Function.Injective ⇑ρ := by
   have : Fact (Nat.Prime 5) := ⟨by decide⟩
-  have hrc : ringChar (ZMod 5) ≠ 2 := by rw [ZMod.ringChar_zmod_n]; decide
-  have h4 : 4 ≤ Fintype.card (ZMod 5) := by rw [ZMod.card]; decide
+  have hrc : ringChar (ZMod 5) ≠ 2 := by
+    rw [ZMod.ringChar_zmod_n]
+    decide
+  have h4 : 4 ≤ Fintype.card (ZMod 5) := by
+    rw [ZMod.card]
+    decide
   have h2 : (2 : ZMod 5) ≠ 0 := Ring.two_ne_zero hrc
   let u : Matrix.SpecialLinearGroup (Fin 2) (ZMod 5) :=
     Matrix.SpecialLinearGroup.transvection (by decide : (0 : Fin 2) ≠ 1) 1
@@ -96,7 +102,8 @@ example :
       map_one' := by
         simp only [Matrix.SpecialLinearGroup.coe_one, Matrix.mulVecLin_one, Module.End.one_eq_id]
       map_mul' := fun g h => by
-        simp only [Matrix.SpecialLinearGroup.coe_mul, Matrix.mulVecLin_mul]; rfl }
+        simp only [Matrix.SpecialLinearGroup.coe_mul, Matrix.mulVecLin_mul]
+        rfl }
   have hirr : Representation.IsIrreducible ρ := by
     have : Nontrivial (Subrepresentation ρ) := ⟨⟨⊥, ⊤, fun h => by
       have h1 : (Pi.single 0 (1 : ZMod 5) : Fin 2 → ZMod 5) ∈ (⊥ : Subrepresentation ρ) :=
@@ -104,42 +111,34 @@ example :
       have h0 := congrFun ((Submodule.mem_bot (ZMod 5)).mp h1) 0
       simp only [Pi.single_eq_same, Pi.zero_apply] at h0
       exact (by norm_num : (1 : ZMod 5) ≠ 0) h0⟩⟩
-    refine ⟨fun S => ?_⟩
-    by_cases h0 : S = ⊥
-    · exact Or.inl h0
-    · right
-      obtain ⟨v, hvS, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
-        (fun hb => h0 (Subrepresentation.toSubmodule_injective hb))
-      let e0 : Fin 2 → ZMod 5 := Pi.single 0 1
-      let e1 : Fin 2 → ZMod 5 := Pi.single 1 1
-      have he0 : e0 ∈ S.toSubmodule := by
-        by_cases hv1 : v 1 = 0
-        · have hv0' : v 0 ≠ 0 := fun ha => hv0 (by ext i; fin_cases i <;> assumption)
-          have hvec : (v 0)⁻¹ • v = e0 := by
-            ext i; fin_cases i <;> simp [e0, inv_mul_cancel₀ hv0', hv1]
-          exact hvec ▸ S.toSubmodule.smul_mem (v 0)⁻¹ hvS
-        · have hsub : ρ u v - v ∈ S.toSubmodule :=
-            S.toSubmodule.sub_mem (S.apply_mem_toSubmodule u hvS) hvS
-          have hvec : (v 1)⁻¹ • (ρ u v - v) = e0 := by
-            have hu_mul : ρ u v = v + Pi.single 0 (v 1) := by
-              ext i; fin_cases i <;>
-                simp [ρ, u, Matrix.SpecialLinearGroup.transvection_coe, Matrix.mulVec, dotProduct]
-            ext i; fin_cases i
-            · simp [e0, hu_mul, inv_mul_cancel₀ hv1]
-            · simp [e0, hu_mul]
-          exact hvec ▸ S.toSubmodule.smul_mem (v 1)⁻¹ hsub
-      have he1 : e1 ∈ S.toSubmodule := by
-        have hwe : ρ w e0 = e1 := by
-          ext i; fin_cases i <;> simp [ρ, w, e0, e1, Matrix.mulVec, dotProduct]
-        exact hwe ▸ S.apply_mem_toSubmodule w he0
-      apply Subrepresentation.toSubmodule_injective
-      refine eq_top_iff.mpr fun x _ => ?_
-      have hx : x 0 • e0 + x 1 • e1 = x := by
-        ext i; fin_cases i <;> simp [e0, e1]
-      exact hx ▸ S.toSubmodule.add_mem (S.toSubmodule.smul_mem (x 0) he0)
-        (S.toSubmodule.smul_mem (x 1) he1)
+    refine ⟨fun S => (eq_or_ne S ⊥).imp_right fun h0 => ?_⟩
+    obtain ⟨v, hvS, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
+      (fun hb => h0 (Subrepresentation.toSubmodule_injective hb))
+    let e0 : Fin 2 → ZMod 5 := Pi.single 0 1
+    let e1 : Fin 2 → ZMod 5 := Pi.single 1 1
+    have he0 : e0 ∈ S.toSubmodule := by
+      by_cases hv1 : v 1 = 0
+      · have hv0' : v 0 ≠ 0 := fun ha => hv0 (funext fun i => by fin_cases i <;> assumption)
+        have hvec : (v 0)⁻¹ • v = e0 := funext fun i => by
+          fin_cases i <;> simp [e0, inv_mul_cancel₀ hv0', hv1]
+        exact hvec ▸ S.toSubmodule.smul_mem (v 0)⁻¹ hvS
+      · have hvec : (v 1)⁻¹ • (ρ u v - v) = e0 := funext fun i => by
+          fin_cases i <;> simp [ρ, u, e0, Matrix.SpecialLinearGroup.transvection_coe,
+            Matrix.mulVec, dotProduct, inv_mul_cancel₀ hv1]
+        exact hvec ▸ S.toSubmodule.smul_mem (v 1)⁻¹
+          (S.toSubmodule.sub_mem (S.apply_mem_toSubmodule u hvS) hvS)
+    have he1 : e1 ∈ S.toSubmodule := by
+      have hwe : ρ w e0 = e1 := funext fun i => by
+        fin_cases i <;> simp [ρ, w, e0, e1, Matrix.mulVec, dotProduct]
+      exact hwe ▸ S.apply_mem_toSubmodule w he0
+    refine Subrepresentation.toSubmodule_injective (eq_top_iff.mpr fun x _ => ?_)
+    have hx : x 0 • e0 + x 1 • e1 = x := funext fun i => by
+      fin_cases i <;> simp [e0, e1]
+    exact hx ▸ S.toSubmodule.add_mem (S.toSubmodule.smul_mem (x 0) he0)
+      (S.toSubmodule.smul_mem (x 1) he1)
   have hneg : ρ (-1) = -LinearMap.id := by
-    ext v i; simp [ρ]
+    ext v i
+    simp [ρ]
   exact ⟨ρ, hirr, isCompl_evenSubrep_oddSubrep h2 ρ, hneg,
     (isIrreducible_injective_iff_neg_one_eq_neg_id h4 hrc h2 ρ hirr).mpr hneg⟩
 

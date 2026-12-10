@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.GroupTheory.SL2Exponents
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -13,8 +13,8 @@ import Mathlib.FieldTheory.Finite.GaloisField
 /-!
 # Non-Vacuity Tests for `SL2Exponents`
 
-Checks concrete exponents and exponent-drop witnesses at `q = 2, 3, 5`, `PSL₂(𝔽₅) ≃* A₅`, and
-the `p = 2, a = 1, H = Unit` product exponent-drop boundary case.
+Checks concrete exponents and exponent-drop witnesses at `q = 2, 3, 5` and the
+`p = 2, a = 1, H = Unit` product exponent-drop boundary case.
 -/
 
 namespace CslibFrontierTests.Foundations.GroupTheory.SL2Exponents
@@ -41,10 +41,14 @@ example :
   have hcard5 : Fintype.card (GaloisField 5 1) = 5 := by
     rw [← Nat.card_eq_fintype_card, GaloisField.card 5 1 (by decide : 1 ≠ 0), pow_one]
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [exponent_sl2_odd (by rw [hrc3]; decide), hrc3, hcard3]; decide
-  · rw [exponent_psl2_odd (by rw [hrc3]; decide), hrc3, hcard3]; decide
-  · rw [exponent_sl2_odd (by rw [hrc5]; decide), hrc5, hcard5]; decide
-  · rw [exponent_psl2_odd (by rw [hrc5]; decide), hrc5, hcard5]; decide
+  · rw [exponent_sl2_odd (by rw [hrc3]; decide), hrc3, hcard3]
+    decide
+  · rw [exponent_psl2_odd (by rw [hrc3]; decide), hrc3, hcard3]
+    decide
+  · rw [exponent_sl2_odd (by rw [hrc5]; decide), hrc5, hcard5]
+    decide
+  · rw [exponent_psl2_odd (by rw [hrc5]; decide), hrc5, hcard5]
+    decide
 
 example :
     let _h2 : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
@@ -52,11 +56,6 @@ example :
       Monoid.exponent (Matrix.ProjectiveSpecialLinearGroup (Fin 2) (GaloisField 2 1)) :=
   let _h2 : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   exponent_sl2_eq_psl2_of_char_two (ringChar.eq (GaloisField 2 1) 2)
-
-example :
-    Nonempty
-      (Matrix.ProjectiveSpecialLinearGroup (Fin 2) (ZMod 5) ≃* alternatingGroup (Fin 5)) :=
-  psl2_zmod5_mulEquiv_alternating5
 
 example :
     let G := Multiplicative (ZMod (2 ^ 1)) × Unit

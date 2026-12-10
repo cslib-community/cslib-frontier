@@ -16,24 +16,24 @@ public import Mathlib.LinearAlgebra.Matrix.ProjectiveSpecialLinearGroup
 public import Mathlib.NumberTheory.Padics.PadicVal.Basic
 
 import CslibFrontier.Foundations.GroupTheory.HallSubgroupsAndPSL2Dichotomy
-import CslibFrontier.Foundations.RepresentationTheory.SL2CentralInvolution
+import CslibFrontier.Foundations.GroupTheory.SL2Basic
 import Mathlib.Algebra.CharP.Basic
 import Mathlib.Algebra.QuadraticAlgebra.Basic
 import Mathlib.Algebra.QuadraticAlgebra.NormDeterminant
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.GroupTheory.QuotientGroup.Basic
 import Mathlib.LinearAlgebra.Matrix.CharP
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
 # Group-Theoretic Exponent and Isomorphism Facts for `SL₂(F)`, `PSL₂(F)`, and Central Extensions
 
-Pure finite-group exponent, central-extension, and isomorphism results:
+Pure finite-group exponent, central-extension, and isomorphism results built over
+`CslibFrontier.Foundations.GroupTheory.SL2Basic` and
+`CslibFrontier.Foundations.GroupTheory.HallSubgroupsAndPSL2Dichotomy`:
 
 1. **Exact exponents of `SL₂(F)` and `PSL₂(F)` over odd finite fields** (`exponent_sl2_odd`,
    `exponent_psl2_odd`, `exponent_psl2_odd_eq_half`, `sl2_odd_two_exponent_drop`).
@@ -69,12 +69,7 @@ private theorem sl2_pow_order_dvd_odd {F : Type*} [Field F] [Fintype F]
   set M : Matrix (Fin 2) (Fin 2) F := A.val
   set t : F := M.trace
   set Δ : F := t ^ 2 - 4
-  have hCH : M ^ 2 = t • M - 1 := by
-    have hch := Matrix.aeval_self_charpoly M
-    simp only [Matrix.charpoly_fin_two, map_add, map_sub, map_pow, Polynomial.aeval_X,
-      Polynomial.aeval_C, Polynomial.aeval_mul] at hch
-    rw [A.property, map_one, ← Algebra.smul_def] at hch
-    exact eq_sub_iff_add_eq.mpr (sub_eq_zero.mp (by rw [← hch]; abel))
+  have hCH : M ^ 2 = t • M - 1 := Cslib.GroupTheory.sl2_cayley_hamilton A
   have pow_eq_one_of_dvd : ∀ {m : ℕ}, m ∣ L → M ^ m = 1 → A ^ L = 1 := by
     intro m ⟨k, hk⟩ hMm
     apply Subtype.ext
@@ -135,11 +130,8 @@ private theorem sl2_pow_order_dvd_odd {F : Type*} [Field F] [Fintype F]
         rw [hMq_gen, hΔm1, neg_one_smul]
         dsimp only [J]
         rw [div_eq_inv_mul, smul_neg, smul_sub, smul_smul, smul_smul, inv_mul_cancel₀ h2ne,
-          one_smul, neg_sub]
-        have hsum : (2⁻¹ * t) • (1 : Matrix (Fin 2) (Fin 2) F) +
-            ((2⁻¹ * t) • (1 : Matrix (Fin 2) (Fin 2) F) - M) = (2 * 2⁻¹ * t) • 1 - M := by
-          module
-        rwa [mul_inv_cancel₀ h2ne, one_mul] at hsum
+          one_smul, neg_sub, ← add_sub_assoc, ← add_smul, ← two_mul, ← mul_assoc,
+          mul_inv_cancel₀ h2ne, one_mul]
       exact pow_eq_one_of_dvd
         (dvd_trans (Nat.dvd_lcm_right (q - 1) (q + 1)) (Nat.dvd_lcm_right p _))
         (by rw [pow_succ, hMq, sub_mul, smul_mul_assoc, one_mul, ← sq, hCH, sub_sub_cancel])
@@ -181,7 +173,8 @@ private theorem exists_sl2_order_dvd_card_add_one {F : Type*} [Field F] [Fintype
     hord_u ▸ orderOf_dvd_of_pow_eq_one (by rw [pow_mul]; exact hve)
   have hq_gt1 : 1 < q := Fintype.one_lt_card
   have hfac : (q - 1) * (q + 1) = q ^ 2 - 1 := by
-    zify [Nat.one_le_of_lt hq_gt1, show 1 ≤ q ^ 2 by nlinarith]; ring
+    zify [Nat.one_le_of_lt hq_gt1, show 1 ≤ q ^ 2 by nlinarith]
+    ring
   rw [← hfac] at hdvd_mul
   exact Nat.dvd_of_mul_dvd_mul_left (by omega) hdvd_mul
 
@@ -201,7 +194,8 @@ theorem exponent_sl2_odd {F : Type*} [Field F] [Fintype F] (hodd : ringChar F �
     · have h01 : (0 : Fin 2) ≠ 1 := by decide
       let U := Matrix.SpecialLinearGroup.transvection h01 (1 : F)
       have hUpow : ∀ k : ℕ, U ^ k = Matrix.SpecialLinearGroup.transvection h01 (k : F) := by
-        intro k; induction k with
+        intro k
+        induction k with
         | zero => simp [Matrix.SpecialLinearGroup.transvection_coeff_zero]
         | succ k ih =>
           rw [pow_succ, ih, ← Matrix.SpecialLinearGroup.transvection_add, Nat.cast_add,
@@ -231,12 +225,12 @@ theorem exponent_psl2_odd_eq_half {F : Type*} [Field F] (hodd : ringChar F ≠ 2
   have hpow_iff : ∀ (A : Matrix.SpecialLinearGroup (Fin 2) F) (k : ℕ),
       (π A) ^ k = 1 ↔ A ^ (2 * k) = 1 := fun A k => by
     rw [← map_pow, ← MonoidHom.mem_ker, QuotientGroup.ker_mk',
-      Cslib.RepresentationTheory.SL2CentralInvolution.mem_center_sl2_iff_eq_one_or_neg_one,
-      ← Cslib.RepresentationTheory.SL2CentralInvolution.eq_one_or_neg_one_of_sq_eq_one
-        (Ring.two_ne_zero hodd), ← pow_mul, mul_comm k 2]
+      Cslib.GroupTheory.mem_center_sl2_iff,
+      ← Cslib.GroupTheory.eq_one_or_neg_one_of_sq_eq_one (Ring.two_ne_zero hodd),
+      ← pow_mul, mul_comm k 2]
   have h2_dvd : 2 ∣ Monoid.exponent (Matrix.SpecialLinearGroup (Fin 2) F) := by
     have hord : orderOf (-1 : Matrix.SpecialLinearGroup (Fin 2) F) = 2 :=
-      Cslib.RepresentationTheory.SL2CentralInvolution.orderOf_sl2_neg_one F (Ring.two_ne_zero hodd)
+      Cslib.GroupTheory.orderOf_sl2_neg_one F (Ring.two_ne_zero hodd)
     have hd := Monoid.order_dvd_exponent (-1 : Matrix.SpecialLinearGroup (Fin 2) F)
     rwa [hord] at hd
   rcases h2_dvd with ⟨m, hm⟩
@@ -279,7 +273,9 @@ theorem exponent_psl2_odd {F : Type*} [Field F] [Fintype F] (hodd : ringChar F �
       apply Nat.eq_of_mul_eq_mul_right (Nat.gcd_pos_of_pos_left m hp.pos)
       calc
         2 * Nat.lcm p m * Nat.gcd p m = 2 * (Nat.lcm p m * Nat.gcd p m) := by ring
-        _ = p * (2 * m) := by rw [Nat.lcm_mul_gcd]; ring
+        _ = p * (2 * m) := by
+          rw [Nat.lcm_mul_gcd]
+          ring
         _ = Nat.lcm p (2 * m) * Nat.gcd p (2 * m) := (Nat.lcm_mul_gcd p (2 * m)).symm
         _ = Nat.lcm p (2 * m) * Nat.gcd p m := by rw [hgcd]
   apply Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2)
@@ -319,7 +315,8 @@ private lemma simple_card60_index5_mulEquiv_a5 {G : Type*} [Group G] [Finite G]
     [IsSimpleGroup G] (hcardG : Nat.card G = 60) {N : Subgroup G} (hN_ind : N.index = 5) :
     Nonempty (G ≃* alternatingGroup (Fin 5)) := by
   have hN_ne_top : N ≠ ⊤ := fun htop => by
-    have := Subgroup.index_eq_one.mpr htop; omega
+    have := Subgroup.index_eq_one.mpr htop
+    omega
   let φ : G →* Equiv.Perm (G ⧸ N) := MulAction.toPermHom G (G ⧸ N)
   have hker_le : φ.ker ≤ N := fun g hg => by
     have hfix : g • ((1 : G) : G ⧸ N) = ((1 : G) : G ⧸ N) :=
@@ -338,7 +335,8 @@ private lemma simple_card60_index5_mulEquiv_a5 {G : Type*} [Group G] [Finite G]
     (IsSimpleGroup.eq_bot_or_eq_top_of_normal sgnφ.ker).resolve_left fun hbot => by
       have hle := Nat.card_le_card_of_injective sgnφ ((MonoidHom.ker_eq_bot_iff sgnφ).mp hbot)
       have h2 : Fintype.card ℤˣ = 2 := by decide
-      rw [hcardG, Nat.card_eq_fintype_card, h2] at hle; omega
+      rw [hcardG, Nat.card_eq_fintype_card, h2] at hle
+      omega
   let φA : G →* alternatingGroup (G ⧸ N) :=
     φ.codRestrict (alternatingGroup (G ⧸ N)) fun g => by
       rw [Equiv.Perm.mem_alternatingGroup]
@@ -349,7 +347,8 @@ private lemma simple_card60_index5_mulEquiv_a5 {G : Type*} [Group G] [Finite G]
     (Equiv.altCongrHom eQ).injective.comp fun _ _ h => hφ_inj (congrArg Subtype.val h)
   let : Fintype G := Fintype.ofFinite G
   have hcard_eq : Fintype.card G = Fintype.card (alternatingGroup (Fin 5)) := by
-    rw [← Nat.card_eq_fintype_card, hcardG, card_alternatingGroup]; decide
+    rw [← Nat.card_eq_fintype_card, hcardG, card_alternatingGroup]
+    decide
   exact ⟨MulEquiv.ofBijective ψ ((Fintype.bijective_iff_injective_and_card ψ).mpr
     ⟨hψ_inj, hcard_eq⟩)⟩
 
@@ -357,81 +356,47 @@ private lemma exists_klein4_closure_card {G : Type*} [Group G] {s d : G}
     (hss : s * s = 1) (hdd : d * d = 1) (hds : d * s = s * d)
     (hs_ne : s ≠ 1) (hd_ne : d ≠ 1) (hsd_ne : s * d ≠ 1) :
     Nat.card (Subgroup.closure ({s, d} : Set G)) = 4 := by
-  have hsd_mul_s : s * d * s = d := by rw [mul_assoc, hds, ← mul_assoc, hss, one_mul]
-  have hs_mul_sd : s * (s * d) = d := by rw [← mul_assoc, hss, one_mul]
-  have hsd_mul_d : s * d * d = s := by rw [mul_assoc, hdd, mul_one]
-  have hd_mul_sd : d * (s * d) = s := by rw [← mul_assoc, hds, mul_assoc, hdd, mul_one]
-  have hsd_sq : s * d * (s * d) = 1 := by rw [← mul_assoc, hsd_mul_s, hdd]
-  let H₀ : Subgroup G :=
-    { carrier := {x | x = 1 ∨ x = s ∨ x = d ∨ x = s * d}
-      one_mem' := Or.inl rfl
-      mul_mem' := by
-        rintro _ _ (rfl | rfl | rfl | rfl) (rfl | rfl | rfl | rfl) <;>
-          simp only [Set.mem_ofPred_eq, mul_one, one_mul, hss, hdd, hds, hs_mul_sd, hd_mul_sd,
-            hsd_mul_s, hsd_mul_d, hsd_sq, true_or, or_true]
-      inv_mem' := by
-        rintro _ (rfl | rfl | rfl | rfl)
-        · exact Or.inl inv_one
-        · exact Or.inr (Or.inl (inv_eq_of_mul_eq_one_right hss))
-        · exact Or.inr (Or.inr (Or.inl (inv_eq_of_mul_eq_one_right hdd)))
-        · exact Or.inr (Or.inr (Or.inr (inv_eq_of_mul_eq_one_right hsd_sq))) }
-  have hcl : Subgroup.closure ({s, d} : Set G) = H₀ := by
-    refine le_antisymm ((Subgroup.closure_le H₀).mpr ?_) ?_
+  let V := Multiplicative (ZMod 2) × Multiplicative (ZMod 2)
+  have hz2 : ∀ x : ZMod 2, x = 0 ∨ x = 1 := by decide
+  have h11 : ((1 : ZMod 2) + 1).val = 0 := rfl
+  have hpow : ∀ {g : G}, g * g = 1 → ∀ x y : ZMod 2, g ^ (x + y).val = g ^ x.val * g ^ y.val := by
+    intro g hgg x y
+    rcases hz2 x with rfl | rfl <;> rcases hz2 y with rfl | rfl <;> simp [ZMod.val_one, h11, hgg]
+  let φ : V →* G :=
+    { toFun := fun x => s ^ (Multiplicative.toAdd x.fst).val * d ^ (Multiplicative.toAdd x.snd).val
+      map_one' := by simp
+      map_mul' := fun ⟨a₁, b₁⟩ ⟨a₂, b₂⟩ => by
+        change s ^ (Multiplicative.toAdd a₁ + Multiplicative.toAdd a₂).val *
+            d ^ (Multiplicative.toAdd b₁ + Multiplicative.toAdd b₂).val =
+          (s ^ (Multiplicative.toAdd a₁).val * d ^ (Multiplicative.toAdd b₁).val) *
+          (s ^ (Multiplicative.toAdd a₂).val * d ^ (Multiplicative.toAdd b₂).val)
+        rw [hpow hss, hpow hdd]
+        simp only [mul_assoc]
+        rw [← mul_assoc (d ^ (Multiplicative.toAdd b₁).val), Commute.pow_pow hds, mul_assoc] }
+  have hrange : φ.range = Subgroup.closure ({s, d} : Set G) := by
+    refine le_antisymm ?_ ((Subgroup.closure_le _).mpr ?_)
+    · rintro _ ⟨⟨a, b⟩, rfl⟩
+      exact Subgroup.mul_mem _
+        (Subgroup.pow_mem _ (Subgroup.subset_closure (Or.inl rfl)) _)
+        (Subgroup.pow_mem _ (Subgroup.subset_closure (Or.inr rfl)) _)
     · rintro x (rfl | rfl)
-      · exact Or.inr (Or.inl rfl)
-      · exact Or.inr (Or.inr (Or.inl rfl))
-    · intro x hx
-      rcases hx with rfl | rfl | rfl | hsd
-      · exact Subgroup.one_mem _
-      · exact Subgroup.subset_closure (Or.inl rfl)
-      · exact Subgroup.subset_closure (Or.inr rfl)
-      · rw [hsd]
-        exact Subgroup.mul_mem _ (Subgroup.subset_closure (Or.inl rfl))
-          (Subgroup.subset_closure (Or.inr rfl))
-  have hsd_ne_s : s * d ≠ s := fun h => hd_ne (mul_left_cancel (h.trans (mul_one s).symm))
-  have hsd_ne_d : s * d ≠ d := fun h => hs_ne (mul_right_cancel (h.trans (one_mul d).symm))
-  have hs_ne_d : s ≠ d := fun h => hsd_ne (by rw [h, hdd])
-  let : DecidableEq G := Classical.decEq G
-  let eH : Fin 4 ≃ Subgroup.closure ({s, d} : Set G) :=
-    { toFun := fun
-        | 0 => ⟨1, Subgroup.one_mem _⟩
-        | 1 => ⟨s, Subgroup.subset_closure (Or.inl rfl)⟩
-        | 2 => ⟨d, Subgroup.subset_closure (Or.inr rfl)⟩
-        | 3 => ⟨s * d, Subgroup.mul_mem _ (Subgroup.subset_closure (Or.inl rfl))
-            (Subgroup.subset_closure (Or.inr rfl))⟩
-      invFun := fun x =>
-        if x.val = 1 then 0 else if x.val = s then 1 else if x.val = d then 2 else 3
-      left_inv := fun i => by
-        fin_cases i <;> simp [hs_ne, hd_ne, hs_ne_d.symm, hsd_ne, hsd_ne_s, hsd_ne_d]
-      right_inv := fun x => by
-        have hx : x.val = 1 ∨ x.val = s ∨ x.val = d ∨ x.val = s * d :=
-          (SetLike.ext_iff.mp hcl x.val).mp x.property
-        rcases hx with h | h | h | h <;>
-          exact Subtype.ext (by simp [h, hs_ne, hd_ne, hs_ne_d.symm, hsd_ne, hsd_ne_s, hsd_ne_d]) }
-  rw [← Nat.card_congr eH, Nat.card_eq_fintype_card, Fintype.card_fin]
-
-private lemma mem_normalizer_of_conj_closure_le {G : Type*} [Group G] [Finite G]
-    {H : Subgroup G} {c : G} (hc_map : H.map (MulAut.conj c).toMonoidHom ≤ H) :
-    c ∈ Subgroup.normalizer (H : Set G) := by
-  have hcard_map : Nat.card (H.map (MulAut.conj c).toMonoidHom) = Nat.card H :=
-    (Nat.card_congr
-      (Subgroup.equivMapOfInjective H (MulAut.conj c).toMonoidHom
-        (MulAut.conj c).injective).toEquiv).symm
-  have hfin : H.map (MulAut.conj c).toMonoidHom = H :=
-    Subgroup.eq_of_le_of_card_ge hc_map hcard_map.ge
-  rw [Subgroup.mem_normalizer_iff]
-  intro h
-  constructor
-  · intro hh
-    exact hfin ▸ ⟨h, hh, rfl⟩
-  · intro hcm
-    obtain ⟨y, hy, hyc⟩ := hfin.symm ▸ hcm
-    exact (MulAut.conj c).injective hyc ▸ hy
-
-private lemma zmod5_ne_facts :
-    (0 : ZMod 5) ≠ 1 ∧ (0 : ZMod 5) ≠ -1 ∧
-    (2 : ZMod 5) ≠ 1 ∧ (2 : ZMod 5) ≠ -1 ∧
-    (-3 : ZMod 5) ≠ 0 ∧ (1 : ZMod 5) ≠ 0 := by decide
+      · exact ⟨(Multiplicative.ofAdd 1, 1), by simp [φ, ZMod.val_one]⟩
+      · exact ⟨(1, Multiplicative.ofAdd 1), by simp [φ, ZMod.val_one]⟩
+  have hinj : Function.Injective φ :=
+    (MonoidHom.ker_eq_bot_iff φ).mp <| eq_bot_iff.mpr fun ⟨a, b⟩ h => by
+      change s ^ (Multiplicative.toAdd a).val * d ^ (Multiplicative.toAdd b).val = 1 at h
+      rcases hz2 (Multiplicative.toAdd a) with ha | ha <;>
+        rcases hz2 (Multiplicative.toAdd b) with hb | hb
+      · exact Subgroup.mem_bot.mpr
+          (Prod.ext (Multiplicative.toAdd.injective ha) (Multiplicative.toAdd.injective hb))
+      · exact absurd (by simpa [ha, hb, ZMod.val_one] using h) hd_ne
+      · exact absurd (by simpa [ha, hb, ZMod.val_one] using h) hs_ne
+      · exact absurd (by simpa [ha, hb, ZMod.val_one] using h) hsd_ne
+  have hcardV : Nat.card V = 4 := by
+    rw [Nat.card_eq_fintype_card]
+    decide
+  rw [← hrange, ← Nat.card_congr (Equiv.ofBijective φ.rangeRestrict
+    ⟨fun x y h => hinj (congrArg Subtype.val h), φ.rangeRestrict_surjective⟩), hcardV]
 
 private lemma psl2_zmod5_klein4_witness :
     ∃ H : Subgroup (Matrix.ProjectiveSpecialLinearGroup (Fin 2) (ZMod 5)),
@@ -461,55 +426,41 @@ private lemma psl2_zmod5_klein4_witness :
   let π : SL5 →* G := QuotientGroup.mk' Z
   have hm1 : π (-1 : SL5) = 1 :=
     (MonoidHom.mem_ker (f := π)).mp
-      (QuotientGroup.ker_mk' Z ▸
-        (Cslib.RepresentationTheory.SL2CentralInvolution.mem_center_sl2_iff_eq_one_or_neg_one
-          (ZMod 5) (-1)).mpr (Or.inr rfl))
+      (QuotientGroup.ker_mk' Z ▸ (Cslib.GroupTheory.mem_center_sl2_iff (-1 : SL5)).mpr (Or.inr rfl))
   have hπ_neg : ∀ A : SL5, π (-A) = π A := fun A => by
     rw [show (-A : SL5) = (-1 : SL5) * A by rw [neg_mul, one_mul], map_mul, hm1, one_mul]
-  have hmk_ne : ∀ {A : SL5},
-      (A.val 0 0 ≠ 1 ∨ A.val 0 1 ≠ 0) ∧ (A.val 0 0 ≠ -1 ∨ A.val 0 1 ≠ 0) → π A ≠ 1 := by
-    intro A ⟨h1, hm⟩ hpi
-    have hZ : A ∈ Z := QuotientGroup.ker_mk' Z ▸ (MonoidHom.mem_ker (f := π)).mp hpi
-    rcases (Cslib.RepresentationTheory.SL2CentralInvolution.mem_center_sl2_iff_eq_one_or_neg_one
-      (ZMod 5) A).mp hZ with rfl | rfl
-    · exact h1.elim (fun h => h rfl) (fun h => h rfl)
-    · exact hm.elim
-        (fun h => h (by simp only [Matrix.SpecialLinearGroup.coe_neg,
-          Matrix.SpecialLinearGroup.coe_one, Matrix.neg_apply, Matrix.one_apply_eq]))
-        (fun h => h (by simp only [Matrix.SpecialLinearGroup.coe_neg,
-          Matrix.SpecialLinearGroup.coe_one, Matrix.neg_apply, Matrix.one_apply_ne
-            (by decide : (0 : Fin 2) ≠ 1), neg_zero]))
-  let s := π S; let d := π D; let c := π C
-  have hss : s * s = 1 := by rw [← map_mul, hSS, hm1]
-  have hdd : d * d = 1 := by rw [← map_mul, hDD, hm1]
-  have hds : d * s = s * d := by rw [← map_mul, hDS, hπ_neg, map_mul]
+  have hpi_ne : ∀ {A : SL5} (i j : Fin 2),
+      A.val i j ≠ (1 : SL5).val i j → A.val i j ≠ (-1 : SL5).val i j → π A ≠ 1 :=
+    fun {A} i j h1 hm1 hpi => by
+      have hZ : A ∈ Z := QuotientGroup.ker_mk' Z ▸ (MonoidHom.mem_ker (f := π)).mp hpi
+      exact ((Cslib.GroupTheory.mem_center_sl2_iff A).mp hZ).elim
+        (fun h => h1 (by rw [h])) (fun h => hm1 (by rw [h]))
+  let s := π S
+  let d := π D
+  let c := π C
   let H : Subgroup G := Subgroup.closure ({s, d} : Set G)
-  obtain ⟨h01, h0m1, h21, h2m1, hm30, h10⟩ := zmod5_ne_facts
-  have hS_ne : s ≠ 1 := hmk_ne ⟨Or.inl (by change (0 : ZMod 5) ≠ 1; exact h01),
-    Or.inl (by change (0 : ZMod 5) ≠ -1; exact h0m1)⟩
-  have hD_ne : d ≠ 1 := hmk_ne ⟨Or.inl (by change (2 : ZMod 5) ≠ 1; exact h21),
-    Or.inl (by change (2 : ZMod 5) ≠ -1; exact h2m1)⟩
-  have hSD_ne : s * d ≠ 1 :=
-    map_mul π S D ▸ hmk_ne ⟨Or.inr (by change (-3 : ZMod 5) ≠ 0; exact hm30),
-      Or.inr (by change (-3 : ZMod 5) ≠ 0; exact hm30)⟩
-  have hcardH : Nat.card H = 4 := exists_klein4_closure_card hss hdd hds hS_ne hD_ne hSD_ne
   have hc_mem_N : c ∈ Subgroup.normalizer (H : Set G) := by
-    refine mem_normalizer_of_conj_closure_le
-      (Subgroup.map_le_iff_le_comap.mpr ((Subgroup.closure_le _).mpr ?_))
+    refine Subgroup.mem_normalizer_iff_map_conj_eq.mpr
+      (Subgroup.eq_of_le_of_card_ge
+        (Subgroup.map_le_iff_le_comap.mpr ((Subgroup.closure_le _).mpr ?_))
+        (Nat.card_congr
+          (Subgroup.equivMapOfInjective H (MulAut.conj c).toMonoidHom
+            (MulAut.conj c).injective).toEquiv).symm.ge)
     rintro x (rfl | rfl)
-    · have hconj_s : c * s * c⁻¹ = s * d := by
-        rw [mul_inv_eq_iff_eq_mul, ← map_mul, hCS, map_mul, hπ_neg, map_mul]
-      change c * s * c⁻¹ ∈ H; rw [hconj_s]
+    · change c * s * c⁻¹ ∈ H
+      rw [show c * s * c⁻¹ = s * d by
+        rw [mul_inv_eq_iff_eq_mul, ← map_mul, hCS, map_mul, hπ_neg, map_mul]]
       exact H.mul_mem (Subgroup.subset_closure (Or.inl rfl)) (Subgroup.subset_closure (Or.inr rfl))
-    · have hconj_d : c * d * c⁻¹ = s := by
-        rw [mul_inv_eq_iff_eq_mul, ← map_mul, hCD, map_mul, hπ_neg]
-      change c * d * c⁻¹ ∈ H; rw [hconj_d]
+    · change c * d * c⁻¹ ∈ H
+      rw [show c * d * c⁻¹ = s by rw [mul_inv_eq_iff_eq_mul, ← map_mul, hCD, map_mul, hπ_neg]]
       exact Subgroup.subset_closure (Or.inl rfl)
-  have hC_ne : c ≠ 1 := hmk_ne ⟨Or.inr (by change (1 : ZMod 5) ≠ 0; exact h10),
-    Or.inr (by change (1 : ZMod 5) ≠ 0; exact h10)⟩
-  have hord_c : orderOf c = 3 :=
-    orderOf_eq_prime (by rw [← map_pow, hC3, map_one]) hC_ne
-  exact ⟨H, hcardH, c, hc_mem_N, hord_c⟩
+  exact ⟨H,
+    exists_klein4_closure_card (by rw [← map_mul, hSS, hm1]) (by rw [← map_mul, hDD, hm1])
+      (by rw [← map_mul, hDS, hπ_neg, map_mul])
+      (hpi_ne 0 0 (by decide) (by decide)) (hpi_ne 0 0 (by decide) (by decide))
+      (map_mul π S D ▸ hpi_ne 0 1 (by decide) (by decide)),
+    c, hc_mem_N,
+    orderOf_eq_prime (by rw [← map_pow, hC3, map_one]) (hpi_ne 0 1 (by decide) (by decide))⟩
 
 /-- `PSL₂(𝔽₅)` is isomorphic to the alternating group `A₅`. -/
 theorem psl2_zmod5_mulEquiv_alternating5 :
@@ -518,9 +469,12 @@ theorem psl2_zmod5_mulEquiv_alternating5 :
   have : Fact (Nat.Prime 5) := ⟨by decide⟩
   let G := Matrix.ProjectiveSpecialLinearGroup (Fin 2) (ZMod 5)
   have hcardG : Nat.card G = 60 := by
-    have hchar5 : ringChar (ZMod 5) ≠ 2 := by rw [ZMod.ringChar_zmod_n]; decide
+    have hchar5 : ringChar (ZMod 5) ≠ 2 := by
+      rw [ZMod.ringChar_zmod_n]
+      decide
     have hc := (Cslib.GroupTheory.HallAndPSL2.card_center_sl2_and_psl2 (ZMod 5)).right
-    simp only [hchar5, ↓reduceIte, ZMod.card] at hc; exact hc
+    simp only [hchar5, ↓reduceIte, ZMod.card] at hc
+    exact hc
   have : IsSimpleGroup G :=
     (Cslib.GroupTheory.HallAndPSL2.psl2_and_sl2_finite_field_dichotomy (ZMod 5)).left.mpr
       (by simp only [ZMod.card]; decide)
@@ -535,11 +489,15 @@ theorem psl2_zmod5_mulEquiv_alternating5 :
   have hN_ne_top : Subgroup.normalizer (H : Set G) ≠ ⊤ := fun htop => by
     have : H.Normal := Subgroup.normalizer_eq_top_iff.mp htop
     rcases IsSimpleGroup.eq_bot_or_eq_top_of_normal H with hbot | hHtop
-    · rw [hbot, Subgroup.card_bot] at hcardH; omega
-    · rw [hHtop, Subgroup.card_top, hcardG] at hcardH; omega
+    · rw [hbot, Subgroup.card_bot] at hcardH
+      omega
+    · rw [hHtop, Subgroup.card_top, hcardG] at hcardH
+      omega
   have hN_ind : (Subgroup.normalizer (H : Set G)).index = 5 := by
     have hmul := Subgroup.card_mul_index (Subgroup.normalizer (H : Set G))
-    rw [hcardG] at hmul; rcases h12_dvd_N with ⟨k, hk⟩; rw [hk] at hmul
+    rw [hcardG] at hmul
+    rcases h12_dvd_N with ⟨k, hk⟩
+    rw [hk] at hmul
     exact ((Nat.dvd_prime (by decide : Nat.Prime 5)).mp ⟨k, by linarith⟩).resolve_left
       (mt Subgroup.index_eq_one.mp hN_ne_top)
   exact simple_card60_index5_mulEquiv_a5 hcardG hN_ind
@@ -581,10 +539,12 @@ theorem dihedral_two_exponent_drop {k : ℕ} (hk : 3 ≤ k) :
     | r i =>
         rw [hZ_eq, DihedralGroup.r_pow]
         refine ⟨(i.val : ℤ), ?_⟩
-        dsimp only; rw [DihedralGroup.r_zpow, Int.cast_natCast, ZMod.natCast_zmod_val, mul_comm]
+        dsimp only
+        rw [DihedralGroup.r_zpow, Int.cast_natCast, ZMod.natCast_zmod_val, mul_comm]
     | sr i =>
         rcases dvd_pow_self 2 (show k - 2 ≠ 0 by omega) with ⟨m, hm⟩
-        rw [hm, pow_mul, sq, DihedralGroup.sr_mul_self, one_pow]; exact Z.one_mem
+        rw [hm, pow_mul, sq, DihedralGroup.sr_mul_self, one_pow]
+        exact Z.one_mem
   have hle : padicValNat 2 (Monoid.exponent (G ⧸ Z)) ≤ k - 2 := by
     rw [Nat.padicValNat_def]
     exact (Nat.pow_dvd_pow_iff_le_right (by decide : 1 < 2)).mp
@@ -616,7 +576,8 @@ theorem prod_zmod_exponent_drop {p a : ℕ} {H : Type*} [Group H] [Finite H]
     rw [Monoid.exponent_multiplicative, ← ringChar_eq_addMonoidExponent, ZMod.ringChar_zmod_n]
   have hvalG : padicValNat p (Monoid.exponent G) = a := by
     have hprod : Monoid.exponent G = Nat.lcm (p ^ a) (Monoid.exponent H) := by
-      rw [Monoid.exponent_prod, hexpZ]; rfl
+      rw [Monoid.exponent_prod, hexpZ]
+      rfl
     rw [hprod, Nat.padicValNat_def, ← Nat.factorization_def _ hp,
       Nat.factorization_lcm hp_pow_ne Monoid.exponent_ne_zero_of_finite, Finsupp.sup_apply,
       Nat.factorization_def _ hp, Nat.factorization_def _ hp,
