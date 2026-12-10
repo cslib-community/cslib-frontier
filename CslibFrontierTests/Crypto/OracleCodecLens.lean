@@ -4,10 +4,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 import CslibFrontier.Crypto.Computational.Encryption.Authenticated
-import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
@@ -20,16 +22,17 @@ import CslibFrontier.Tactic.SuppCases
 # Checked Examples for `CouplingBind`, `StateLens`, `PlantedQuery`, and `OracleCodec`
 
 Exercises the combinators on concrete, non-vacuous instances:
-1. `PMF.CoupledWithin.closeTo`, `CoupledWithin.bind`, `bind_left`, and `bind_right`.
-2. `StateLens.zoom` (including `memoize` zooming), `StateLens.latch`,
-   `probIdenticalUntilBad_latch`, and `toOuterMeasure_latch_le` on a named 3-field record.
-3. `ProbOracleComp.plantedHandler`, `toOuterMeasure_bad_le_sum_planted`, and
-   `toOuterMeasure_bad_le_sum_planted_of_cost` on adaptive multi-query programs, plus `rfl`
-   verification that `SymmetricCipher.encCCAToCIState` preserves exact encoded bit-words.
-4. `OracleCodec.bitStrings`, `queryWord`, `toWord`, `adapt_toWord`, `runWith_wordOracle_toWord`,
-   `run_wordOracle_toWord`, `isQueryBounded_toWord`, `IsOraclePPTOn.queryWord`, and
-   `IsOraclePPTOn.run_wordOracle_open`.
+1. `PMF.CoupledWithin.closeTo` and `CoupledWithin.bind`.
+2. `StateLens.runWith_zoom`, `StateLens.zoom_memoize_of_none`, `StateLens.latch`, and
+   `probIdenticalUntilBad_latch` on a named 3-field record.
+3. `ProbOracleComp.plantedHandler` and `toOuterMeasure_bad_le_sum_planted` on an adaptive
+   2-query program, plus `rfl` verification that `SymmetricCipher.encCCAToCIState` preserves
+   exact encoded bit-words.
+4. `OracleCodec.queryWord`, `IsOraclePPTOn.queryWord`, and `IsOraclePPTOn.run_wordOracle_open`
+   on a concrete `Bool` codec (`fin2Codec`).
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.OracleCodecLens
 
@@ -106,14 +109,14 @@ example (s : ToyState) :
   rw [ToyState.callsLens.runWith_zoom]
   simp [ToyState.callsLens, twoCalls, bumpCalls, runWith_norm, pmf_norm, Nat.add_assoc]
 
--- `StateLens.zoom_memoize_of_none` and `zoom_memoize_of_some` update only `cache`.
+-- `StateLens.zoom_memoize_of_none` updates only `cache`.
 example :
     ToyState.cacheLens.zoom (memoize (fun b => PMF.pure (!b)) true) ⟨[], 7, false⟩ =
       PMF.pure (false, ⟨[(true, false)], 7, false⟩) := by
   rw [ToyState.cacheLens.zoom_memoize_of_none _ true _ rfl]
   simp [ToyState.cacheLens]
 
--- `StateLens.latch`, `probIdenticalUntilBad_latch`, and `toOuterMeasure_latch_le`.
+-- `StateLens.latch` and `probIdenticalUntilBad_latch`.
 private noncomputable def faithfulToyStep (b : Bool) (st : ToyState) : PMF (Bool × ToyState) :=
   if (st.cache.lookup b).isSome then
     PMF.pure (false, { st with bad := true })

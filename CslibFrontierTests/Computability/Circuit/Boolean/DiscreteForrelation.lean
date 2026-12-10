@@ -7,8 +7,7 @@ Authors: Johannes Bausch
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.DiscreteForrelation
+import CslibFrontier.Computability.Circuit.Boolean.DiscreteForrelation
 import CslibFrontier.Computability.Circuit.Boolean.AC0
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.GCongr
@@ -20,11 +19,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Tests for discrete Raz–Tal distribution and `AC⁰` indistinguishability
 
-Concrete checks for `discreteRTProb_nonneg`, `sum_discreteRTProb`, and
-`discreteRT_ac0_indistinguishable` in a non-trivial parameter regime where `rtAC0Bound / 2 < 1`.
+Concrete check of `discreteRT_ac0_indistinguishable` in a non-trivial parameter regime
+(`n = 120, d = 1, S = 1, s = 240`) where `rtAC0Bound 120 1 1 240 / 2 < 1`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.DiscreteForrelation
 

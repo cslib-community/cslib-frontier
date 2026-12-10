@@ -1,11 +1,11 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -17,27 +17,25 @@ import Mathlib.Data.Fin.VecNotation
 set_option linter.privateModule false
 
 /-!
-# Checked Tests for Word-Level GGM Puncturable PRF and Selective Security
+# Checked Tests for Finite and Word-Level GGM Puncturable PRFs and Selective Security
 
-Exercises `CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme` and
+Exercises `CslibFrontier.Crypto.Primitives.PuncturablePRF` (absorbed from `PuncturablePRF`),
+`CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme`, and
 `CslibFrontier.Crypto.Computational.PuncturablePRF.Security` as a client:
 
-1. **Concrete word puncturing & boundary rejection:** depth-`2` `toyBitPRG` checks via `decide`,
-   length-mismatch / malformed-copath rejection boundaries, and surplus-output truncation
-   invariance.
-2. **PPT & encoding client composition:** concrete `encPuncturedKeyWord` / `encPuncturedChallenge`
-   separation checks, downstream `ComputableInPolyTime` client composing `ggmPunctureWord` and
-   `ggmEvalPuncWord`, and `isPPT_pprfHopDistinguisher` on an explicit two-stage adversary.
-3. **Out-of-domain stage-1 guard:** any adversary choosing `x*` of length `≠ inLen n` yields `0`
-   advantage in `pprfSelectiveRealGame` vs. `pprfSelectiveIdealGame`.
-4. **Non-vacuity / negative refutation (`zeroDoubler`):** the constant-zero doubler
+1. **Finite depth-`3` and word-level depth-`2` puncturing & boundaries:** concrete depth-`3`
+   `toyPRG3` puncturing (`ggmPuncture`, `ggmEvalPunc`) and localized co-path subtree corruption,
+   plus depth-`2` `toyBitPRG` checks via `decide`, length-mismatch / malformed-copath rejection
+   boundaries, and surplus-output truncation invariance.
+2. **Encoding separation & out-of-domain stage-1 guard:** concrete `encPuncturedKeyWord` /
+   `encPuncturedChallenge` separation checks, and `badLenAdversary` choosing `x*` of length
+   `≠ inLen n` yielding `0` advantage in `pprfSelectiveRealGame` vs. `pprfSelectiveIdealGame`.
+3. **Negative non-vacuity (`zeroDoubler`):** the constant-zero doubler
    `seed ↦ replicate (2 * seed.length) false` achieves advantage `≥ 1 / 2` for all `n ≥ 1`
-   against `zeroTargetAdversary`, refuting `GGM.SelectivePuncturedSecure zeroDoubler id` and (via
-   `PseudorandomGenerator.ggmSelectivePuncturedSecure`) `PseudorandomGenerator zeroDoubler (2 * ·)`.
-5. **Positive PRG client instantiation:** any uniform strict-PPT `PseudorandomGenerator` with
-   `2 * n ≤ length n` satisfies `GGM.SelectivePuncturedSecure` for `id` and `fun n => 2 * n + 1`,
-   and explicit hybrid reduction bounds match `pprfHopDistinguisher`.
-6. **Co-path boundary:** `pprfCopathRealGame` and `pprfCopathIdealGame` (Claim B.2 of Ghoshal, Zhou,
+   against `zeroTargetAdversary`, refuting `GGM.SelectivePuncturedSecure zeroDoubler id`,
+   `ComputationallyIndistinguishable`, and `PseudorandomGenerator zeroDoubler (2 * ·)`, and
+   witnessing nonzero `pprfHopDistinguisher` advantage.
+4. **Co-path boundary:** `pprfCopathRealGame` and `pprfCopathIdealGame` (Claim B.2 of Ghoshal, Zhou,
    Shi and Peng) both output `false` at a point of the wrong length, even when the second stage
    would accept.
 -/
@@ -133,7 +131,7 @@ private theorem advantage_badLenAdversary_eq_zero (generator : List Bool → Lis
     simp [pprfSelectiveIdealGame, badLenAdversary]
   simp [hreal, hideal, Game.advantage]
 
-/-! ### 4. Negative non-vacuity check: constant zero doubler -/
+/-! ### 3. Negative non-vacuity check: constant zero doubler -/
 
 private def zeroDoubler (seed : List Bool) : List Bool :=
   List.replicate (2 * seed.length) false
@@ -304,7 +302,7 @@ private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n
   have hpos : (1 / 2 : ℝ≥0) ≤ 0 := hge.trans hle
   norm_num at hpos
 
-/-! ### 6. Co-path experiments reject a wrong-length point -/
+/-! ### 4. Co-path experiments reject a wrong-length point -/
 
 /-- An adversary that chooses the empty point and always accepts. -/
 private noncomputable def badLenCopathAdversary :

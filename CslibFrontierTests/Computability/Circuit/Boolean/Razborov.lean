@@ -5,23 +5,23 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice
-public import CslibFrontier.Computability.Circuit.Boolean.Razborov.Useful
+import CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice
+import CslibFrontier.Computability.Circuit.Boolean.Razborov.Useful
 
 /-!
 # Tests for Razborov's rank property against AC⁰[2]
 
-Non-vacuity witnesses for the rank test of
-`CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty`, concrete values of the middle
-slice of `CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice`, the constructive and
-large half of `CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural` along the middle level,
-its usefulness against AC⁰[2] from `CslibFrontier.Computability.Circuit.Boolean.Razborov.Useful`,
-and the separations `P ⊄ AC⁰[p]` and `AC⁰[p] ⊊ TC⁰` at `p = 2`, which go through the middle slice.
+Non-vacuity and largeness witnesses for `rankTest 3 1` from
+`CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty`, concrete values of
+`middleSlice` and `sliceLevel` from
+`CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice`, and usefulness against
+`AC⁰[2]` from `CslibFrontier.Computability.Circuit.Boolean.Razborov.Useful` recovering
+`Language.ofSlices middleSlice ∉ AC0Mod 2`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.Razborov
 

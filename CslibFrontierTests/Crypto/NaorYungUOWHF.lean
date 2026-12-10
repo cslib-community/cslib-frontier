@@ -4,19 +4,26 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Computational.NaorYungUOWHF
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Tests for Naor–Yung universal one-way hash functions
 
 Provides concrete execution and collision-characterization checks for `naorYungPivot`,
-`naorYungCanon`, `naorYungShrink`, `naorYungStep`, `naorYungCompression`, and `naorYungHash`,
-exercises deterministic step-collision extraction (`exists_naorYungCascadeInput_collision`) and
-plain `ComputableInPolyTime` / `IsPPTOn` certificates, and proves that `naorYungStep id` is not
-target collision-resistant via an explicit two-stage strict PPT adversary achieving success
-probability at least `1 / 2` at every parameter `n` (confirming that the `OneWayPermutation`
-hypothesis is essential).
+`naorYungShrink`, `naorYungCompressionEval`, and `naorYungStep` (including
+`naorYungShrink_collision_eq_listXor` and deterministic step-collision extraction via
+`exists_naorYungCascadeInput_collision`), and proves that `naorYungStep id` is not target
+collision-resistant via an explicit two-stage strict PPT adversary (`idStepBreakAdversary`)
+achieving success probability at least `1 / 2` at every parameter `n` (confirming that the
+`OneWayPermutation` hypothesis is essential).
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.NaorYungUOWHF
 
@@ -67,11 +74,11 @@ example :
 
 /-- Explicit two-stage strict PPT adversary breaking `naorYungStep id`: Stage 1 commits to
 `0^{n+2}` and Stage 2 outputs the sampled key `δ` itself (`= 0^{n+2} ⊕ δ`). -/
-def idStepBreakAdversary : TargetCollisionFinder where
+private def idStepBreakAdversary : TargetCollisionFinder where
   choose n := pure (List.replicate (n + 2) false, [])
   find _ _ δ := pure δ
 
-theorem isPPT_idStepBreakAdversary : idStepBreakAdversary.IsPPT where
+private theorem isPPT_idStepBreakAdversary : idStepBreakAdversary.IsPPT where
   choose := by
     dsimp only [idStepBreakAdversary]
     ppt
@@ -82,7 +89,7 @@ theorem isPPT_idStepBreakAdversary : idStepBreakAdversary.IsPPT where
 /-- When `f = id` (which is invertible in polynomial time and therefore not one-way),
 `naorYungStep id` is not target collision-resistant: `idStepBreakAdversary` succeeds whenever the
 first bit of `δ` is `true`, which occurs with probability `1 / 2` at every parameter `n`. -/
-theorem not_targetCollisionResistantOn_naorYungStep_id :
+private theorem not_targetCollisionResistantOn_naorYungStep_id :
     ¬ TargetCollisionResistantOn (fun n => n + 2) (naorYungStep id)
       (fun n w => w.length == n + 2) := by
   have hc : (1 / 2 : ℝ≥0) ≠ 0 := by norm_num

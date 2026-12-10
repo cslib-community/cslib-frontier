@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.Encryption.Nested
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -16,8 +17,8 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 
 Positive tests verify exact zero advantage (`advantage_otp_nested_eq_zero`), asymptotic
 `Game.Indistinguishable` semantic security (`otp_nested_indistinguishable`), module usability of
-`Cipher.nestedDecrypt` and `revealKeys`, a nontrivial `Cipher.PreservesValid` instance
-(`firstBitCipher_preservesValid`), and the vacuous `n = 0` case (`isEmpty_nestedRequest_zero`).
+`(Cipher.nested 0).decrypt` and `revealKeys`, a nontrivial `Cipher.PreservesValid` witness
+(`firstBitCipher` under `tagValid`), and the vacuous `n = 0` case (`isEmpty_nestedRequest_zero`).
 Two counterexamples show why the added hypotheses cannot be dropped:
 
 1. `tagCipher_no_wrapper`: without `Cipher.PreservesValid`, a correct cipher whose single-key

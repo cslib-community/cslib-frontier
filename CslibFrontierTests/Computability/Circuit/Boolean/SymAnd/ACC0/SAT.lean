@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.SAT
 import Mathlib.Analysis.Complex.Exponential
@@ -26,10 +26,10 @@ Concrete and non-vacuous checks for
 * `compileToSymAnd` agreeing with `Circuit.toSymAnd` on a composite-modulus (`MOD_6`) circuit;
 * `symAndSAT` evaluated on concrete satisfiable and unsatisfiable `(SymAndInstance, SymOutParam)`
   instances;
-* non-vacuity of `exists_acc0SAT_decider` and `decidableInTimeO_ACC0SAT`: for depth `d = 1` and
-  composite modulus `m = 6`, there exist both a satisfiable circuit and an unsatisfiable circuit
-  satisfying the exact depth and `2 ^ (n ^ ε)` encoding-length bounds, on which the decider outputs
-  `true` and `false` respectively.
+* non-vacuity of `exists_acc0SAT_decider`: for depth `d = 1` and composite modulus `m = 6`,
+  there exist both a satisfiable circuit and an unsatisfiable circuit satisfying the exact depth
+  and `2 ^ (n ^ ε)` encoding-length bounds, on which the decider outputs `true` and `false`
+  respectively.
 -/
 
 set_option linter.privateModule false

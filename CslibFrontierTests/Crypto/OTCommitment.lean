@@ -10,17 +10,21 @@ module
 import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
 import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.PolyTime
 import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.World
+import CslibFrontier.Tactic.PPT
 
 /-!
-# Tests for OT commitment binding, extraction, equivocation, and opening verification
+# Tests for OT commitment binding, extraction, equivocation, opening, and sender-program growth
 
-Concrete boundary and sharpness witnesses for:
+Concrete boundary, sharpness, and counterexample witnesses for:
 1. `Accepts`, `doubleOpens`, and `bindingGame` (`k = 0` succeeds with prob `1`; `k = 1` attains
    `1/2`; `mixedSender` at `k = 2` has extraction error `1/2` vs double-opening `1/4`).
 2. `extractPairs` (empty, tied, strict majority) and `equivocate` / `equivocatePairs` (duplicated
    slots, honest answer/opening correlation, wrong-parity rejection).
 3. `openPairs` rejection across all malformed length, parity, and selected-bit directions.
 4. `senderIdeal` / `receiverIdeal` world transitions including zero-round release and withholding.
+5. `SenderProgram.PolyTime` state-growth counterexample (`doubling` / `doubling_excluded`):
+   polytime individual callbacks can still cause exponential state growth under iteration, showing
+   why the per-step additive state-growth hypothesis cannot be dropped.
 -/
 
 set_option linter.privateModule false
@@ -199,5 +203,37 @@ example (b : Bool) :
         pure (.aborted, true, .aborted, false) := by
   rw [receiverIdeal_eq_real, receiverIdeal_eq_real]
   simp [receiverReal, receiverCommit_zero]
+
+/-! ### 4. Per-step additive state-growth counterexample for `SenderProgram.PolyTime` -/
+
+section SenderProgramGrowthCounterexample
+
+open Cslib Turing.MultiTapeTM
+
+-- Efficient individual callbacks can still yield exponential state growth under iteration.
+private def doubling (st : List Bool) (_ : Unit) : List Bool := st ++ st
+
+example : ComputableInPolyTime (fun st => doubling st ()) encBits encBits := by
+  unfold doubling
+  fun_prop
+
+private noncomputable def keepState (_ : ℕ) (st : List Bool) :
+    ProbComp ((Fin 4 → Bool) × List Bool) := pure (table false false, st)
+
+example : IsPPTOn (encProd encUnary encBits)
+    (encProd (encFinEnum (Fin 4 → Bool)) encBits) (fun p => keepState p.1 p.2) := by
+  unfold keepState
+  ppt
+
+private theorem doubling_excluded : ¬ ∃ growth : ℕ,
+    ∀ k st t middle, (t, middle) ∈ (ProbComp.eval (keepState k st)).support →
+      (encBits (doubling middle ())).length ≤ (encBits st).length + growth := by
+  rintro ⟨growth, h⟩
+  have hg := h 0 (List.replicate (growth + 1) false) (table false false)
+    (List.replicate (growth + 1) false) (by simp [keepState])
+  simp only [doubling, encBits_apply, List.length_append, List.length_replicate] at hg
+  omega
+
+end SenderProgramGrowthCounterexample
 
 end CslibFrontierTests.Crypto.OTCommitment

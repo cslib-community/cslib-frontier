@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
+Copyright (c) 2026 Abdulrahman Diaa, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Abdulrahman Diaa
+Authors: Abdulrahman Diaa, Samuel Schlesinger
 -/
 
 module
@@ -36,6 +36,10 @@ non-degenerate schemes and boundary cases:
    breaks oracle simulation (`cca2Decrypt` answers where `restrictedDec` refuses), while on a
    hiding `TagPKE` with the correct `parityOTS`, `Game.uniform_bool_bind_map_beq_const` gives
    `selTagAdvantage = 0`, `oneTimeSufCmaExperiment.succProbability = 0`, and `cca2Advantage = 0`.
+5. **Typed `PKE` CPA and CPA-oracle separation (absorbed from `PKEScheme`)**: `maskPKE` is correct
+   and its challenge bits are separated with advantage `1` in both `PKE.cpaExperiment` (via
+   `unmask`) and `PKE.cpaOracleExperiment` / `oracleUnmask.toTwoStage` (via
+   `PKE.cpaOracleExperiment_eq_cpaExperiment`).
 -/
 
 set_option linter.privateModule false

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Abdulrahman Diaa, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Abdulrahman Diaa, Samuel Schlesinger, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Abdulrahman Diaa, Samuel Schlesinger
+Authors: Abdulrahman Diaa, Samuel Schlesinger, Karn Seth
 -/
 
 module
@@ -14,15 +14,19 @@ import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Toy
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Witnesses for GIKM multi-server symmetric PIR, CDS, and covering-code PIR
+# Witnesses for GIKM symmetric PIR, CDS, covering-code PIR, and preprocessing PIR
 
-Concrete non-vacuity and boundary witnesses for `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM` and
-`Cslib.Crypto.Protocols.PIR.CoveringCode`:
+Concrete non-vacuity and boundary witnesses for `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM`,
+`Cslib.Crypto.Protocols.PIR.CoveringCode`, and
+`Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing`:
 * a concrete one-time-pad CDS for two-bit equality (`bitEqCDS`) with executable `decide` checks;
 * shared-randomness impossibility on CGKS two-server PIR and malicious-user failure on
   `twoServerSPIR`;
 * radius-`1` covering code positive (`{000, 111}`) and negative (`{0000, 1111}`, volume bound)
-  witnesses.
+  witnesses;
+* symmetric PIR with client preprocessing: `2 ≤ n` sharpness witness (`downloadOneBitScheme` at
+  `n = k = 1`), concrete `toyScheme 3 2` / `parallelToyScheme 3 2` batch evaluations, and
+  repeated-query non-privacy of `toyScheme 2 2`.
 -/
 
 set_option linter.privateModule false

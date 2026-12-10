@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.UniversalSimulation
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier
@@ -25,9 +25,8 @@ Covers model boundaries including:
 * malformed/empty certificate bit string (`decodeExtWitness = none`, verifier SAT);
 * depth-exceeding semantically satisfying `ACC⁰` witness circuit (`depth > d`,
   `decodeExtWitness = none`, verifier SAT);
-* non-vacuous instantiation of `smallACC0WitnessLanguage_mem_NTIME_of_acc0SAT` and
-  `exists_hard_acc0Witness_of_quasilinear_reduction`, and a satisfying instance of
-  `CheckedACC0Decoders` for `checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT`;
+* non-vacuous instantiation of `smallACC0WitnessLanguage_mem_NTIME_of_acc0SAT` and a satisfying
+  instance of `CheckedACC0Decoders` for `checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT`;
 * the certificate check of `checkedACC0WitnessLanguage`: with a decoder that has a small
   satisfying witness, a word is rejected under the satisfiable constant-`true` check circuit and
   accepted under the unsatisfiable constant-`false` one.

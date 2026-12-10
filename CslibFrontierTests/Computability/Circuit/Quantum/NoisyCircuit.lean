@@ -7,23 +7,19 @@ Authors: Johannes Bausch
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Quantum.NoisyCircuit
+import CslibFrontier.Computability.Circuit.Quantum.NoisyCircuit
 import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Quantum.NoisyCircuit`
 
-Strict-`module` client tests exercising:
-* `depolWeight`, `sum_depolWeight`, and `pauliErrorGate_apply` on concrete Pauli errors;
-* `noisyMeasureProb_zero`, `isDensityMatrix_noisyCircuitDensity`, and
-  `noisyMeasureProb_eq_density_trace` on concrete circuits;
-* `pairDisjointLayeredCircuit` depth, pairwise disjointness, arity bounds, positive and negative
-  instances of `pairCoordFaulty`, and `pairDisjoint_noisyEval_support_agreeOff`;
-* `bernoulliProb`, `sum_bernoulliProb_eq_one`, `bernoulliProb_split`, and
-  `sum_faultTrajectoryProb_pairCoordFaulty`.
+Client tests exercising:
+* `depolWeight` and `pauliErrorGate` matrix entries on concrete Pauli errors;
+* positive and negative instances of `pairCoordFaulty` on a 2-step, 4-qubit fault trajectory and
+  concrete `bernoulliProb` evaluation.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Quantum.NoisyCircuit
 

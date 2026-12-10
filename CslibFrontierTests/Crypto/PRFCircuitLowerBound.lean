@@ -32,13 +32,9 @@ and
    `key, query ↦ List.zipWith xor key query` has `B₂`-complexity at most `1` on its first output
    bit for every key, so `PseudorandomFunction.eventually_exists_key_two_mul_sub_two_le_complexity`
    rules out `PseudorandomFunction xorFamily`.
-4. **Unconditional and conditional non-vacuity**:
-   * `booleanPRF_uniform` verifies that `fun n => PMF.uniformOfFintype (BooleanFunction n)`
-     satisfies `BooleanPRF` unconditionally, giving the `2 * n - 2` gate lower bound for random
-     Boolean functions with no cryptographic assumption;
-   * composing `OneWay.exists_pseudorandomFunction` with the keyed corollaries gives a word-valued
-     PRF with negligible probability of a key whose full function has fewer than `2 * n - 2` gates,
-     and an eventual key witness for the first output bit.
+4. **Unconditional non-vacuity**: `booleanPRF_uniform` verifies that
+   `fun n => PMF.uniformOfFintype (BooleanFunction n)` satisfies `BooleanPRF` unconditionally
+   (with no cryptographic assumption).
 -/
 
 namespace CslibFrontierTests.Crypto.PRFCircuitLowerBound

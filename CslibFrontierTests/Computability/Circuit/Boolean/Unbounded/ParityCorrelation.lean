@@ -18,9 +18,10 @@ Concrete non-vacuity witnesses exercising:
 2. `abs_expect_signVal_dnf_mul_parity_le` on a concrete width-`1` DNF on `17` bits;
 3. `abs_expect_signVal_mul_parity_le_of_depthWith_le`,
    `abs_expect_signVal_mul_parity_le_rpow_of_depthWith_le`, and
-   `abs_expect_signVal_mul_parity_le_add_of_depthWith_le` on concrete `AND` circuits;
-4. `eventually_abs_expect_signVal_mul_parity_le_of_polySize` for quadratic depth-`1` `AC⁰` circuits.
+   `abs_expect_signVal_mul_parity_le_add_of_depthWith_le` on a concrete depth-`1` `AND` circuit.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.Unbounded.ParityCorrelation
 

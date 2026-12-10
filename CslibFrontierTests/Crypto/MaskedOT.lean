@@ -1,10 +1,11 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF
@@ -15,7 +16,8 @@ import CslibFrontierTests.Crypto.PrimeFieldGroups
 /-!
 # Tests for the oblivious transfer of masked values
 
-A client of `CslibFrontier.Crypto.Protocols.MPC.MaskedOT` under module encapsulation.
+A client of `CslibFrontier.Crypto.Protocols.MPC.MaskedOT` and
+`CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF` under module encapsulation.
 
 * The conventions are checked on the one-time pad of `ZMod 5`: the sender's message carries the
   two masked values in the order of the values, the choice bit `true` selects the second pad and
@@ -35,6 +37,10 @@ A client of `CslibFrontier.Crypto.Protocols.MPC.MaskedOT` under module encapsula
   transfer of words over the masked transfer over the DDH transfer has advantage zero against a
   corrupted sender, for every number of transfers, and is accepted as the transfer subprotocol of
   Yao's protocol.
+* Absorbed `MaskedOTKDFPPT` boundary checks for `MaskedOT/KDF.lean`: `MaskedOTChallengeChoice`
+  coalition flag mapping across all four `(corruptSender, corruptReceiver)` pairs, and
+  `roundEnvToKDFDistinguisher` dispatch across receiver-corrupting (`.inr`, `{1}`), non-receiver
+  (`{0}`), and already-decided (`.inl`) branches.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.

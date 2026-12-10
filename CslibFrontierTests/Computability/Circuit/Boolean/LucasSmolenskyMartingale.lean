@@ -5,7 +5,7 @@ Authors: Abhradeep Thakurta, Daniel M. Roy
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.LucasSmolenskyMartingale
 import Mathlib.Algebra.Field.ZMod
@@ -18,8 +18,10 @@ import Mathlib.Tactic.NormNum
 
 Concrete finite witnesses instantiating `lucasModPrPoly_totalDegree_le`, `lucasModPrPoly_eval`
 (bridged to canonical `Cslib.Circuits.Boolean.modGate`), `smolenskyPot_martingale_step`, and the
-sharp `(1 / p) ^ ℓ * |A₀|` bound in `smolensky_multi_round_shrinkage`, plus axiom checks.
+sharp `(1 / p) ^ ℓ * |A₀|` bound in `smolensky_multi_round_shrinkage`.
 -/
+
+set_option linter.privateModule false
 
 open scoped BigOperators
 

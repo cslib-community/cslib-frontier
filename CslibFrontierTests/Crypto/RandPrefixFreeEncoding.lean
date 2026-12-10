@@ -5,14 +5,13 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
+import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 import CslibFrontier.Crypto.Computational.CMAC
 import CslibFrontier.Foundations.Data.List.ModifyLast
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import Mathlib.Probability.ProbabilityMassFunction.Basic
-
-public section
 
 /-!
 # Tests for randomized prefix-free encodings
@@ -22,6 +21,8 @@ of Boneh–Shoup §6.10 on concrete inputs, and gives a counterexample for each 
 adds: non-empty messages for the one-key encoding, `0 < n` and `1 ≤ ℓ` for CMAC, and two
 independent CMAC keys.
 -/
+
+set_option linter.privateModule false
 
 namespace Cslib.Tests.RandPrefixFreeEncoding
 
@@ -83,7 +84,7 @@ example : ([] : List Bool).length ≤ 2 * 0 ∧ ¬ (cmacRpf 2 (0, 0) []).length 
 
 /-- With one key `k₁ = k₂ = k`, the empty message and `1 ‖ 0^(n-1)` have the same encoding for
 every `k` (`10` under XOR with `k` on 2-bit blocks). -/
-theorem cmacRpf_nil_eq_single_key {n : ℕ} (hn : 0 < n) (k : BitString n) :
+private theorem cmacRpf_nil_eq_single_key {n : ℕ} (hn : 0 < n) (k : BitString n) :
     cmacRpf n (k, k) [] = cmacRpf n (k, k) (true :: List.replicate (n - 1) false) := by
   have hpad : BitString.pad10star n [] = true :: List.replicate (n - 1) false :=
     BitString.pad10star_of_dvd hn (dvd_zero n)

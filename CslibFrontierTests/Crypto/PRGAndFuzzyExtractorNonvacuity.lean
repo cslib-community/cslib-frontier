@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
 import Cslib.Crypto.Primitives.PRG.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -24,7 +24,7 @@ import CslibFrontierTests.Crypto.Computational.FuzzyExtractorTest
 set_option linter.privateModule false
 
 /-!
-# Non-vacuity witnesses for PRG, condEP-PRG, and computational fuzzy-extractor assumptions
+# Non-vacuity witnesses for PRG, condEP-PRG, fuzzy-extractor, and `ModReduction` assumptions
 
 Ordinary `module` test suite supplying positive and negative non-vacuity checks for:
 
@@ -46,6 +46,12 @@ Ordinary `module` test suite supplying positive and negative non-vacuity checks 
      `securityAdvantage_revealingFuzzyExtractor` from
      `CslibFrontierTests.Crypto.Computational.FuzzyExtractorTest` to refute both
      `ComputationallySecureFor` (for `ε < 1 / 2`) and `ComputationallySecure`.
+4. **Pseudorandom residues (`ModReduction`, absorbed from `PseudorandomResidues`)**:
+   * Exercises `CslibFrontier.Crypto.Computational.PseudorandomGenerator.ModReduction` and
+     `CslibFrontier.Crypto.Primitives.PRG.ModReduction`: hypothesis-necessity counterexamples for
+     Boneh–Shoup Example 3.3 (`modWord 3` on `BitString.uniformList 2` and `PMF.pure []`), plus
+     finite `PRG.Generator.modNat 3` evaluation and `2 / 3` distinguishing advantage on the
+     constant-zero generator.
 -/
 
 namespace CslibFrontierTests.Crypto.PRGAndFuzzyExtractorNonvacuity

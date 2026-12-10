@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.MPC.BarIlanBeaver
 import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring
 import CslibFrontier.Crypto.Protocols.MPC.DaBit
 import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
@@ -14,14 +15,16 @@ import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC
 import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Tests for arithmetic MPC primitives: squaring, DN07, Replicated 3PC, and daBits/edaBits
+# Tests for arithmetic MPC primitives: squaring, DN07, 3PC, daBits/edaBits, and Bar-Ilan–Beaver
 
-Concrete evaluations and negative boundary witnesses for:
+Concrete evaluations and negative/boundary witnesses for:
 1. Beaver squaring, SPDZ `AuthSquare` sacrifice, odd-prime `randBitOfSquare` fibers, and negative
    boundaries at `q = 2` (characteristic 2 collapse) and `r = 0`.
 2. Damgård–Nielsen corrupted mismatched double-sharing witness (`3 ≠ 6` in `ZMod 7`).
 3. Replicated 3PC share reconstruction and multiplication over `ZMod 7` and zero-divisor `ZMod 8`.
 4. `DaBit`/`EdaBit` positive/negative support witnesses and `a2bMasked` prime-wrap vs ring-wrap.
+5. Bar-Ilan–Beaver inversion and division over `ZMod 7`: zero-sum input boundary on `invProtocol`
+   and zero-denominator and empty-party (`m = 0`) boundaries on `divProtocol`.
 -/
 
 set_option linter.privateModule false
@@ -163,5 +166,38 @@ example :
     have hbits : badEdaBit.bits = r4Bits := hebits
     rw [EdaBit.Consistent, bitsToZMod_eq_sum, hbits]
     simp only [EdaBit.arithSecret, badEdaBit, r4Bits, Fin.sum_univ_three, Fin.sum_univ_four]; decide
+
+/-! ### 5. Bar-Ilan–Beaver zero-sum, zero-denominator, and empty-party boundaries -/
+
+section BarIlanBeaver
+
+open Cslib.Crypto.Protocols.MPC.BarIlanBeaver
+
+/-- Zero-sum boundary on `invProtocol`: there exists a supported execution on zero inputs, and
+every supported execution outputs shares summing to `0 = (0 : ZMod 7)⁻¹`. -/
+example :
+    ∃ res ∈ ((invProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3) (fun _ => 0)).support,
+      (∑ i : Fin 3, res.snd i) = 0 := by
+  obtain ⟨res, hres⟩ :=
+    PMF.support_nonempty ((invProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3) (fun _ => 0))
+  exact ⟨res, hres, by simpa using sum_output_invProtocol (fun _ : Fin 3 => (0 : ZMod 7)) hres⟩
+
+/-- Zero-denominator and empty-party (`m = 0`) boundary on `divProtocol`: supported executions
+exist and sum to `0`. -/
+example :
+    (∃ res ∈ ((divProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3)
+        (fun _ => (1, 0))).support, (∑ i : Fin 3, res.snd i) = 0) ∧
+    (∃ res ∈ ((divProtocol (ZMod 7) 0).evalWith (invWorld (ZMod 7) 0) Fin.elim0).support,
+      (∑ i : Fin 0, res.snd i) = 0) := by
+  refine ⟨?_, ?_⟩
+  · obtain ⟨res, hres⟩ :=
+      PMF.support_nonempty ((divProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3)
+        (fun _ => (1, 0)))
+    exact ⟨res, hres, by simpa using sum_output_divProtocol (fun _ : Fin 3 => (1, 0)) hres⟩
+  · obtain ⟨res, hres⟩ :=
+      PMF.support_nonempty ((divProtocol (ZMod 7) 0).evalWith (invWorld (ZMod 7) 0) Fin.elim0)
+    exact ⟨res, hres, by simp⟩
+
+end BarIlanBeaver
 
 end CslibFrontierTests.Crypto.MPCArithmetic

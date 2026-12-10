@@ -7,24 +7,21 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Boolean.FullBinaryGateElimination
+import CslibFrontier.Computability.Circuit.Boolean.FullBinaryGateElimination
 import Mathlib.Tactic.FinCases
 
 /-!
 # Client checks for full binary basis `B₂` gate elimination
 
-Non-vacuity, boundary, and negative witnesses for
+Negative and non-vacuity witnesses for
 `CslibFrontier.Computability.Circuit.Boolean.FullBinaryGateElimination`:
-- Exact `PARITY_4` `B₂` circuit of size `3` (`< 3 * (4 - 1) = 9` in De Morgan) and `n = 1`
-  boundary (`size = 0`).
-- Positive (`ThreeDistinctPair (modThreePred (fun _ => 1) 0)` at `n = 3`) and negative
-  (`¬ThreeDistinctPair (parity 3)`) boundary witnesses for `ThreeDistinctPair`.
-- Concrete `n = 0, 1, 3, 4` `MOD₃^r` witnesses exercising both the `2n - 3` lower bound and the
-  `4(n - 1) + 1` linear upper bound, weighted non-uniform `MOD₃` (`c = ![1, 2, 1, 2]`), and
-  canonical `modGate 3` (`7 ≤ complexity B₂ (modGate 3 5)`).
+- Negative witness `¬ThreeDistinctPair (parity 3)` showing why `PARITY_n` avoids the `2n - 3`
+  hypothesis.
+- Concrete weighted non-uniform `MOD₃` (`c = ![1, 2, 1, 2]`, `r = 1`, `n = 4`) lower bound
+  `5 ≤ C.program.cost binaryB2Cost ∧ 5 ≤ C.size`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.FullBinaryGateElimination
 
@@ -33,7 +30,7 @@ open Cslib.Circuits.Boolean.SemiCircuit
 
 /-- `parity 3` fails `ThreeDistinctPair`: fixing any pair of bits leaves only two distinct residual
 functions (`x k` and `!x k`), explaining why `PARITY_n` achieves `n - 1` rather than `2n - 3`. -/
-theorem not_threeDistinctPair_parity_three : ¬ThreeDistinctPair (parity 3) := by
+private theorem not_threeDistinctPair_parity_three : ¬ThreeDistinctPair (parity 3) := by
   intro h3
   obtain ⟨q, hq⟩ := h3 0 (Finset.mem_univ _) 1 (Finset.mem_univ _) (by decide)
   have hval : ∀ (u : Bool × Bool) (x : BitString 3),
@@ -53,7 +50,7 @@ theorem not_threeDistinctPair_parity_three : ¬ThreeDistinctPair (parity 3) := b
   obtain ⟨x, hx⟩ := hq hab
   exact hx (by rw [hval, hval, heq])
 
-theorem modThree_weighted_four_lower (C : Circuit (fullSignature 2 Bool) 4 1)
+private theorem modThree_weighted_four_lower (C : Circuit (fullSignature 2 Bool) 4 1)
     (hC : ∀ x, C.eval fullInterpretation x 0 = modThreePred ![1, 2, 1, 2] 1 x) :
     5 ≤ C.program.cost binaryB2Cost ∧ 5 ≤ C.size := by
   have hc : ∀ i : Fin 4, (![1, 2, 1, 2] : Fin 4 → ZMod 3) i ≠ 0 :=

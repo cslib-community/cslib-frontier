@@ -5,7 +5,7 @@ Authors: Bo Peng
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -15,18 +15,17 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 set_option linter.privateModule false
 
 /-!
-# Checked tests for Figure 2 on GGM: Theorem 5.1, Corollary 5.2, key sizes and small instances
+# Checked tests for Figure 2 on GGM: Theorem 5.1, key sizes and small instances
 
-Exercises `CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomain` and the results built on
-it as a client.
+Exercises `CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainSecurity` and the
+definitions built under it as a client.
 
 1. **A satisfying instance of the parameter hypotheses.** The schedule has `2 ^ (⌊log₂ λ⌋ + 1)`
    bins, between `λ` and `2 λ`, and `2 ^ (3 (⌊log₂ λ⌋ + 1))` balls, between `λ³` and `8 λ³`.
-   Both counts are polynomially bounded, so that `binBits λ ≤ λ` for all large `λ`, with
-   logarithms computable in polynomial time, and the number of balls is `ω(n · log λ)` for `n`
-   bins. These give all the hypotheses on `binBits` and `ballBits` of Lemma B.1, Theorem 5.1
-   (efficiency, correctness, pseudorandomness and privacy) and Corollary 5.2, which therefore
-   apply to every secure length-doubling generator; the generator stays a hypothesis. The error
+   The ball count is polynomially bounded, both logarithms are computable in polynomial time, and
+   the number of balls is `ω(n · log λ)` for `n` bins. These give all the hypotheses on `binBits`
+   and `ballBits` of Theorem 5.1 (`PseudorandomGenerator.smallDomainPRF_secure`), which therefore
+   applies to every secure length-doubling generator; the generator stays a hypothesis. The error
    `√(n/m)/2` of the schedule is `1/16` at `λ = 4`, and with `4` bins and one ball it is `1`, where
    privacy says nothing.
 2. **Small instances.** `padTo`, `leafBin`, `shiftBin`, `xorTarget`, `smallDomainEval` and

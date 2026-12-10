@@ -7,11 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim
+import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim
 import Mathlib.Data.Finset.Card
 
 /-!
-# Strict-`module` tests for `BicliqueCoverAndProjectiveDim`
+# Tests for `BicliqueCoverAndProjectiveDim`
 
 Concrete finite non-vacuity witnesses for
 `CslibFrontier/Computability/Circuit/Boolean/BicliqueCoverAndProjectiveDim.lean`:
@@ -25,13 +25,9 @@ Concrete finite non-vacuity witnesses for
 2. Explicit `8`-node deterministic branching program `ip2BP` computing `IP₂` on `2 + 2` bits:
    verified `Cslib.Circuits.Boolean.bipartiteProjDim_le_branchingProgram_size_add_one` over
    `ZMod 2`.
-3. Counting non-vacuity checks instantiating `Cslib.exists_bipartiteGraph_starCoverCost_ge` and
-   `Cslib.exists_bipartiteGraph_projDim_zmodTwo_ge` at `N = 8`, plus Kollár–Rónyai–Szabó
-   projective-norm DNF and depth-3 `AltFormula` instantiations via
-   `Cslib.Circuits.Boolean.exists_normGraph_altFormula_two_and_three_lb`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim
 
@@ -40,7 +36,7 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.BranchingPrograms Finset
 /-! ### 1. Exact sharpness witness: `7 × 7` Fano plane incidence matrix -/
 
 /-- Cyclic `(7, 3, 1)` difference-set incidence matrix of the Fano plane `PG(2, 2)`. -/
-def fanoMatrix : Matrix (Fin 7) (Fin 7) Bool :=
+private def fanoMatrix : Matrix (Fin 7) (Fin 7) Bool :=
   Matrix.of fun u v =>
     let d := (v.val + 7 - u.val) % 7
     decide (d = 1 ∨ d = 2 ∨ d = 4)

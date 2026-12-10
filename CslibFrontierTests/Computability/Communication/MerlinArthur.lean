@@ -7,28 +7,27 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Communication.MerlinArthur
-import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Computability.Communication.MerlinArthur
 import Mathlib.Tactic.NormNum
 
 /-!
 # Client tests for Merlin–Arthur communication complexity
 
-Verifies concrete non-vacuity witnesses for `MAProtocol` (both an explicit 1-proof-bit, 2-comm-bit
+Verifies concrete non-vacuity witnesses for `MAProtocol`: an explicit 1-proof-bit, 2-comm-bit
 zero-error protocol for 2-bit set intersection and a soundness counterexample for an always-accept
-protocol), Klauck's disjointness tradeoff, Aaronson–Wigderson upper bounds, and the equality bound.
+protocol on 1-bit disjointness.
 -/
 
-open Cslib Cslib.Communication
+set_option linter.privateModule false
 
-public section
+open Cslib Cslib.Communication
 
 namespace CslibFrontierTests.Computability.Communication.MerlinArthur
 
 /-- Explicit 1-proof-bit, 2-comm-bit zero-error `MA₁` protocol for 2-bit set intersection
 `fun x y => !disjointness x y`: Merlin sends the intersecting coordinate `w 0`, Alice and Bob each
 send their bit at that coordinate. -/
-noncomputable def intersect2MA : MAProtocol (BitString 2) (BitString 2) where
+private noncomputable def intersect2MA : MAProtocol (BitString 2) (BitString 2) where
   proofBits := 1
   verifier w :=
     let idx : Fin 2 := if w 0 then 1 else 0

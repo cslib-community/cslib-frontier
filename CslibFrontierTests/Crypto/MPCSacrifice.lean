@@ -15,13 +15,19 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests for Beaver triple sacrificing, IC signatures, and two-party input consistency
 
-Concrete boundary and negative witnesses for:
-1. Beaver triple sacrificing over `ZMod 7`: unique accepting challenges for corrupted triples
-   (`t = 0` vs `t = 3`, batch `k = 2`), and 3-party SPDZ `AuthShare` lifting with nonzero `delta`.
-2. Information-checking signatures (`ZMod 7` unit-key forgery dichotomy `1/6` vs `0`; `ZMod 17`
-   dishonest-dealer check caught with prob `16/17`).
-3. Two-party input consistency: `δ = 1` shift attack in `ZMod 5`, characteristic-2 collapse in
-   `ZMod 2`, and SPDZ MAC / linear-combination tampering detection.
+Concrete evaluations, boundary checks, and negative witnesses for:
+1. `CslibFrontier.Crypto.Protocols.MPC.Sacrifice` over `ZMod 7`: unique accepting challenges for
+   corrupted triples (`t = 0` against a valid auxiliary triple vs `t = 3` against a corrupted one,
+   batch `k = 2`), and 3-party SPDZ `AuthShare` lifting (`authSacrificeTau`) with nonzero
+   `delta = 2` preserving `Valid 5` and reconstructing `secret = 0`.
+2. `CslibFrontier.Crypto.Protocols.MPC.ICSignature` (absorbed from `MPCICSignature`): `ZMod 7`
+   verification and unit-key forgery dichotomy (`1 / 6` vs `0` in `icForgeUnitsGame`), and
+   `ZMod 17` dishonest-dealer check (`dealerCheckAccept` at `d = 15` vs `d = 1`; caught with
+   probability `16 / 17` in `dealerCheckGame`).
+3. `CslibFrontier.Crypto.Protocols.MPC.InputConsistency` (absorbed from `MPCInputConsistency`):
+   `δ = 0` vs `δ = 1` shift attack in `ZMod 5`, characteristic-2 collapse in `ZMod 2`, two-party
+   SPDZ MAC tampering detection vs valid shift repair (`mkAuthShare2` / `tamperParty`), and
+   `LinearCombAuthVec2 (ZMod 5) 3` validity and `tamper1` rejection.
 -/
 
 set_option linter.privateModule false

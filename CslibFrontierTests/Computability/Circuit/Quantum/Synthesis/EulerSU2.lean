@@ -7,7 +7,7 @@ Authors: Johannes Bausch
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Quantum.Synthesis.EulerSU2
+import CslibFrontier.Computability.Circuit.Quantum.Synthesis.EulerSU2
 import CslibFrontier.Computability.Circuit.Quantum.Approximation
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -15,14 +15,12 @@ import Mathlib.Tactic.Ring
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Quantum.Synthesis.EulerSU2`
 
-Strict-`module` client tests exercising single-qubit axis-angle rotations (`rotX`, `rotY`, `rotZ`),
-determinants, group laws (`rotAxis_add`), Clifford conjugations (`hadamard_conj_rotZ`,
-`phaseS_conj_rotX`), non-trivial operator norms (`norm_rotAxis_sub_one`), global-phase invariance
-(`Circuit.measureProb_run_smul_unit` via `phaseT_eq_globalPhase_rotZ`), and exact `SU(2)`
-commutator factorization (`su2_commutator_factor`).
+Client tests exercising the non-trivial operator norm `‖rotZ (2 * Real.pi) - 1‖ = 2` via
+`norm_rotAxis_sub_one` and global-phase invariance (`Circuit.measureProb_run_smul_unit`
+identifying `Gate.phaseT` with `rotZ (Real.pi / 4)` via `phaseT_eq_globalPhase_rotZ`).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Quantum.Synthesis.EulerSU2
 

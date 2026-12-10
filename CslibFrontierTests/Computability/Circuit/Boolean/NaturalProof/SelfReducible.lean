@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Circuit.Boolean.TC0
 /-!
 # Tests for Natural Properties against One-Sided and Self-Certifying Solvers
 
-Client-level non-vacuity and signature checks for
+Client-level non-vacuity checks for
 `CslibFrontier.Computability.Circuit.Boolean.NaturalProof.SelfReducible` using ordinary `import`
 (not `import all`):
 
@@ -26,9 +26,6 @@ Client-level non-vacuity and signature checks for
 * A concrete nonempty singleton solver `{encCNF []} ∈ OneSidedPPoly (encCNF '' SAT)`.
 * An unconditional witness of `notMem_PPoly_iff_exists_isNatural_oneSidedPPoly` and its
   `TC⁰`-natural and `P/poly`-natural consequences on a Shannon-hard language `A ∉ PPoly`.
-* Exact signature checks of `NP_not_subset_PPoly_iff_exists_isNatural_SAT`,
-  `NP_not_subset_PPoly_iff_exists_isNatural_PPoly_SAT`, the `CircuitSAT` equivalence, and
-  `forall_eventually_lt_complexity_iff_exists_isNatural_oneSidedPPoly`.
 -/
 
 set_option linter.privateModule false

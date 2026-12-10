@@ -5,7 +5,7 @@ Authors: Karn Seth
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Monotone.KrichevskiiThreshold
 import Mathlib.Tactic.FinCases
@@ -17,11 +17,10 @@ Concrete witnesses for
 `CslibFrontier.Computability.Circuit.Monotone.KrichevskiiThreshold`:
 
 * Exact `krichevskiiBound` and extended-valued `Cslib.Circuits.Monotone.eformulaSize` evaluations
-  at `n = 0..8` and `2 ^ 4 = 16` (`eformulaSize_threshold_two`, `eformulaSize_threshold_two_pow`),
-  plus the non-monotone boundary check `eformulaSize (fun x => !(x 0)) = ⊤`
-  (`eformulaSize_ne_top_iff`);
-* Explicit `th2Formula` evaluation and leaf-size checks on `BitString 3` and `BitString 4` via
-  `th2Formula_computes` and `leafSize_th2Formula`, plus `n_mul_logb_le_leafSize_threshold_two`;
+  at `n = 0, 1, 3, 16` (`eformulaSize_threshold_two`), plus the non-monotone boundary check
+  `eformulaSize (fun x => !(x 0)) = ⊤` (`eformulaSize_ne_top_iff`);
+* Explicit `th2Formula` evaluation and leaf-size checks on `BitString 3` via
+  `th2Formula_computes` and `leafSize_th2Formula`;
 * General `graphEdgeFn` lower-bound instantiations on the 5-cycle `C_5` (`α = 2`) and the complete
   graph `K_4` (`α = 1`) via `leafSize_ge_of_graphEdgeFn` and `eformulaSize_ge_of_graphEdgeFn`;
 * General `threshold 5 3` averaging lower-bound instantiation (`leafSize_threshold_ge` and

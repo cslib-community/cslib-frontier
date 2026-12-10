@@ -12,11 +12,11 @@ import CslibFrontier.Computability.Communication.NOF.ComplexDiscrepancy
 set_option linter.privateModule false
 
 /-!
-# Witness and non-vacuity tests for complex NOF discrepancy and `PP_k^{NOF}(GIP_{k,m})`
+# Witness tests for complex NOF discrepancy and cylinder norm
 
-Concrete instantiations verifying non-vacuity and exact closed-form evaluations for
-`NOF.complexDiscrepancyUnif`, `NOF.complexCylinderNorm`, `NOF.discrepancy_gip_le_cos_pow`, and
-`NOF.PublicCoin.ppComplexityFun` on `NOF.gip`.
+Concrete exact closed-form evaluations of `NOF.complexDiscrepancyUnif` and `NOF.complexCylinderNorm`
+on `phaseProductTensor` (2- and 3-party `AND` sign tensors at `β = π`, 3-party mixed phase-product
+tensor at `β = ![π / 2, 3π / 2]`, and 4-party constant tensor at `β = 0`).
 -/
 
 open Cslib Cslib.Communication Cslib.Communication.NOF Finset BitString

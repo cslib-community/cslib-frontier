@@ -13,10 +13,11 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests for `CslibFrontier.Computability.Communication.PatternMatrix`
 
-Concrete witnesses exercising `patternProj`, `patternFun`, `sum_patternProj`,
-`l2_opNorm_patternMatrix_eq`, `IsDualPoly`, and the explicit `tribes` and `parity`
-communication and sign-rank lower bounds.
+Concrete witnesses exercising `patternProj`, `patternFun`, `sum_patternProj`, `patternSpectralMax`,
+`l2_opNorm_patternMatrix_eq` on the constant-`1` function, and `IsDualPoly` for `parity 1`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Communication.PatternMatrix
 

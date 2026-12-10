@@ -5,11 +5,11 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Boolean.Smolensky
-public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.DirectProduct
-public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.DirectProduct
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
 import CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeParity
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
@@ -20,14 +20,14 @@ import Mathlib.Data.ZMod.Defs
 
 Checked concrete evaluations and instantiations of `BitString.phaseChar`,
 `BitString.card_agree_phaseChar_le`, Arora–Barak Lemma 13.6 (`BitString.exists_agree_of_parity`
-with `BitString.lowDegree_eq_signSpan`), `Smolensky.two_mul_two_pow_le_size_of_computes_modGate`,
-`Smolensky.modGate_notMem_AC0Mod`, `Smolensky.compl_modGate_notMem_AC0Mod`,
-`Smolensky.blockExcess`, `Smolensky.smolensky_phaseChar_direct_product`, and the odd-prime
-$\mathbb{F}_p$-rank test and usefulness in
+with `BitString.lowDegree_eq_signSpan`) and `comp_mem_lowDegree`, word conventions and the finite
+circuit lower bound `Smolensky.two_mul_two_pow_le_size_of_computes_modGate`,
+`Smolensky.blockExcess`, `Smolensky.smolensky_phaseChar_direct_product`, and passing/failing
+witnesses for the odd-prime `𝔽₃`-rank test `rankTestMod 3 3 1` in
 `CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.Smolensky
 
@@ -54,7 +54,7 @@ private instance : Invertible (2 : ZMod 3) := ⟨2, by decide, by decide⟩
 `∏ i ∈ S, (-1) ^ xᵢ`: if a sum `g` of monomials of at most `√n` coordinates agrees with the product
 of all `n` coordinates on `G`, every function on `G` agrees there with a sum of monomials of at most
 `n / 2 + √n` coordinates. -/
-theorem lemma_13_6 {n : ℕ} {g : BitString n → ZMod 3}
+private theorem lemma_13_6 {n : ℕ} {g : BitString n → ZMod 3}
     (hg : g ∈ Submodule.span (ZMod 3) (chi (ZMod 3) '' {S : Finset (Fin n) | #S ≤ Nat.sqrt n}))
     (G : Finset (BitString n)) (hG : ∀ x ∈ G, g x = chi (ZMod 3) univ x)
     (f : BitString n → ZMod 3) :
@@ -156,7 +156,7 @@ example :
       simpa using hbound
   exact hgen 99 (by norm_num)
 
-/-! ### $\mathbb{F}_p$-rank test, largeness, and usefulness at an odd prime (`p = 3`) -/
+/-! ### $\mathbb{F}_p$-rank test witnesses at an odd prime (`p = 3`) -/
 
 section OddPrime
 

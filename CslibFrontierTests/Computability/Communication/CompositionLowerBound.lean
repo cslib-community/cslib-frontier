@@ -16,13 +16,15 @@ import Mathlib.Data.Fin.VecNotation
 Concrete non-vacuous witnesses for
 `CslibFrontier.Computability.Communication.CompositionLowerBound`:
 
-- `relCompose`, `Protocol.relCompose`, and `ecomplexity_relCompose_le` on concrete search relations.
+- `relCompose`, `Protocol.relCompose`, `depth_relCompose_le`, and `leafCount_relCompose_le` on
+  concrete search relations.
 - `RectanglePartition.Solves`, `relTilingNumber`, and `clog_le_ecomplexity_of_relTilingNumber`.
 - `khrapchenko_le_size_of_solves_differsAt` and `khrapchenko_mul_le_size_of_solves_differsAt`
   on the 2-bit parity partition (`U` odd weight, `V` even weight), plus an explicit size-4 solving
   rectangle partition (via `Protocol.toRectanglePartition`) showing non-vacuity and tightness.
 -/
 
+set_option linter.privateModule false
 set_option autoImplicit false
 set_option relaxedAutoImplicit false
 

@@ -5,9 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -21,7 +21,7 @@ even `n` and `2 ^ (-n)` on odd `n`) with its natural inverse (`n` on even `n` an
 `n`) from [BonehShoup2023], v0.6, §2.3.1, pp. 28–29.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.NegligibleInversePolynomial
 
@@ -49,14 +49,14 @@ example : Negligible (fun n =>
 
 /-- **Example 2.10** ([BonehShoup2023], p. 28), natural logarithm base `b`:
 `1 / (1000 * n ^ 4 + n ^ 2 * Nat.log b n)` is not negligible. -/
-theorem not_negligible_one_div_quartic_add_sq_mul_log (b : ℕ) :
+private theorem not_negligible_one_div_quartic_add_sq_mul_log (b : ℕ) :
     ¬ Negligible (fun n => (1 : ℝ≥0) / (1000 * n ^ 4 + n ^ 2 * Nat.log b n : ℕ)) := by
   simpa only [one_div] using PolynomiallyBounded.not_negligible_inv (by fun_prop)
     ((eventually_ge_atTop 1).frequently.mono fun n hn => by positivity)
 
 /-- **Example 2.10** ([BonehShoup2023], p. 28), real logarithm:
 `1 / (1000 * n ^ 4 + n ^ 2 * Real.toNNReal (Real.log n))` is not negligible. -/
-theorem not_negligible_one_div_quartic_add_sq_mul_realLog :
+private theorem not_negligible_one_div_quartic_add_sq_mul_realLog :
     ¬ Negligible (fun n => (1 : ℝ≥0) /
       (1000 * (n : ℝ≥0) ^ 4 + (n : ℝ≥0) ^ 2 * Real.toNNReal (Real.log (n : ℝ)))) := by
   simpa only [one_div] using PolynomiallyBoundedNNReal.not_negligible_inv (by fun_prop)
@@ -98,38 +98,38 @@ example : (∀ᶠ n : ℕ in atTop, (((1 : ℝ≥0) / n : ℝ≥0) : ℝ) < 1 / 
 
 /-- The piecewise function of [BonehShoup2023], Example 2.11 (p. 29): `1 / n` on even `n` and
 `1 / 2 ^ n` on odd `n`. At `n = 0` (which is even), `(1 : ℝ≥0) / 0 = 0`. -/
-noncomputable def evenInvOddTwoPow (n : ℕ) : ℝ≥0 :=
+private noncomputable def evenInvOddTwoPow (n : ℕ) : ℝ≥0 :=
   if Even n then (1 : ℝ≥0) / n else (1 : ℝ≥0) / 2 ^ n
 
 /-- The natural-valued inverse `1 / f` of `evenInvOddTwoPow`: `n` on even `n` and `2 ^ n` on odd
 `n`. Its cast to `ℝ≥0` equals `(evenInvOddTwoPow n)⁻¹` at every `n : ℕ`, including `n = 0`. -/
-def evenIdOddTwoPow (n : ℕ) : ℕ :=
+private def evenIdOddTwoPow (n : ℕ) : ℕ :=
   if Even n then n else 2 ^ n
 
-@[simp]
-theorem evenInvOddTwoPow_apply (n : ℕ) :
+@[local simp]
+private theorem evenInvOddTwoPow_apply (n : ℕ) :
     evenInvOddTwoPow n = if Even n then (1 : ℝ≥0) / n else (1 : ℝ≥0) / 2 ^ n := by
   unfold evenInvOddTwoPow; rfl
 
-@[simp]
-theorem evenIdOddTwoPow_apply (n : ℕ) :
+@[local simp]
+private theorem evenIdOddTwoPow_apply (n : ℕ) :
     evenIdOddTwoPow n = if Even n then n else 2 ^ n := by
   unfold evenIdOddTwoPow; rfl
 
-@[simp]
-theorem inv_evenInvOddTwoPow (n : ℕ) :
+@[local simp]
+private theorem inv_evenInvOddTwoPow (n : ℕ) :
     (evenInvOddTwoPow n)⁻¹ = (evenIdOddTwoPow n : ℝ≥0) := by
   simp only [evenInvOddTwoPow_apply, evenIdOddTwoPow_apply, one_div]
   split_ifs <;> simp
 
-@[simp]
-theorem inv_cast_evenIdOddTwoPow (n : ℕ) :
+@[local simp]
+private theorem inv_cast_evenIdOddTwoPow (n : ℕ) :
     (evenIdOddTwoPow n : ℝ≥0)⁻¹ = evenInvOddTwoPow n := by
   rw [← inv_evenInvOddTwoPow, inv_inv]
 
 /-- **Example 2.11** ([BonehShoup2023], p. 29), first claim: `evenInvOddTwoPow` is not
 negligible. -/
-theorem not_negligible_evenInvOddTwoPow : ¬ Negligible evenInvOddTwoPow := by
+private theorem not_negligible_evenInvOddTwoPow : ¬ Negligible evenInvOddTwoPow := by
   refine not_negligible_of_frequently_inv_le (P := fun n => (n : ℝ≥0)) (by fun_prop) ?_
   rw [Filter.frequently_atTop]
   intro N
@@ -139,7 +139,7 @@ theorem not_negligible_evenInvOddTwoPow : ¬ Negligible evenInvOddTwoPow := by
 
 /-- **Example 2.11** ([BonehShoup2023], p. 29), second claim (natural form): `evenIdOddTwoPow` is
 not polynomially bounded. -/
-theorem not_polynomiallyBounded_evenIdOddTwoPow :
+private theorem not_polynomiallyBounded_evenIdOddTwoPow :
     ¬ PolynomiallyBounded evenIdOddTwoPow := by
   intro hp
   obtain ⟨N, hN⟩ := eventually_atTop.mp hp.eventually_lt_two_pow
@@ -149,7 +149,7 @@ theorem not_polynomiallyBounded_evenIdOddTwoPow :
 
 /-- **Example 2.11** ([BonehShoup2023], p. 29), second claim (`ℝ≥0` reciprocal form):
 `fun n => (evenInvOddTwoPow n)⁻¹` is not polynomially bounded in `ℝ≥0`. -/
-theorem not_polynomiallyBoundedNNReal_inv_evenInvOddTwoPow :
+private theorem not_polynomiallyBoundedNNReal_inv_evenInvOddTwoPow :
     ¬ PolynomiallyBoundedNNReal (fun n => (evenInvOddTwoPow n)⁻¹) := by
   rintro ⟨p, hp, hle⟩
   refine not_polynomiallyBounded_evenIdOddTwoPow (hp.mono_of_le fun n => ?_)
@@ -159,14 +159,14 @@ theorem not_polynomiallyBoundedNNReal_inv_evenInvOddTwoPow :
 
 /-- **Example 2.11** ([BonehShoup2023], p. 29), third claim (natural form): `evenIdOddTwoPow` is
 not super-poly (its reciprocal in `ℝ≥0` is not negligible). -/
-theorem not_negligible_inv_evenIdOddTwoPow :
+private theorem not_negligible_inv_evenIdOddTwoPow :
     ¬ Negligible (fun n => (evenIdOddTwoPow n : ℝ≥0)⁻¹) := by
   simpa only [inv_cast_evenIdOddTwoPow] using not_negligible_evenInvOddTwoPow
 
 /-- **Example 2.11** ([BonehShoup2023], p. 29), third claim (`ℝ≥0` reciprocal form):
 `fun n => (evenInvOddTwoPow n)⁻¹` is not super-poly (`((evenInvOddTwoPow n)⁻¹)⁻¹` is not
 negligible). -/
-theorem not_negligible_inv_inv_evenInvOddTwoPow :
+private theorem not_negligible_inv_inv_evenInvOddTwoPow :
     ¬ Negligible (fun n => ((evenInvOddTwoPow n)⁻¹)⁻¹) := by
   simpa only [inv_inv] using not_negligible_evenInvOddTwoPow
 
