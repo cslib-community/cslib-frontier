@@ -888,19 +888,15 @@ private theorem runFrom_adaptiveRouter_liftStaticNetProgram {α β : Type}
     (fun a rs' sP hR => hR.2 ▸ hfg a rs' hR.1)
     fun q rs' sP k₁ k₂ _ ⟨hrs', hsP⟩ hcont => by
       rcases hsP with rfl
-      rcases q with ⟨i, x⟩ | nq
-      · by_cases hi : i ∈ C₀
-        · uc_norm [OracleComp.interpret_map, ProbOracleComp.interpret_query, adaptiveRouter,
-            corruptRouter, routeNet, AdaptiveProtocol.toStatic, hi, ↓reduceIte]
-          uc_norm [StateT.run, hrs' ▸ hi, ↓reduceIte, AdaptiveNetR.toRoutedNetR]
-          exact bind_congr fun p => hcont (.inl p.1) _ _ ⟨hrs', rfl⟩
-        · uc_norm [OracleComp.interpret_map, ProbOracleComp.interpret_query, adaptiveRouter,
-            corruptRouter, routeNet, AdaptiveProtocol.toStatic, hi, ↓reduceIte]
-          uc_norm [StateT.run, hrs' ▸ hi, ↓reduceIte, AdaptiveNetR.toRoutedNetR]
-          exact hcont (.inl none) _ _ ⟨hrs', rfl⟩
-      · uc_norm [OracleComp.interpret_map, ProbOracleComp.interpret_query, adaptiveRouter,
+      rcases q with ⟨i, x⟩ | nq <;>
+        uc_norm [OracleComp.interpret_map, ProbOracleComp.interpret_query, adaptiveRouter,
           corruptRouter, routeNet, AdaptiveProtocol.toStatic]
-        uc_norm [StateT.run, AdaptiveNetR.toRoutedNetR]
+      · by_cases hi : i ∈ C₀ <;>
+          (uc_norm [hi, ↓reduceIte]
+           uc_norm [StateT.run, hrs' ▸ hi, ↓reduceIte, AdaptiveNetR.toRoutedNetR])
+        · exact bind_congr fun p => hcont (.inl p.1) _ _ ⟨hrs', rfl⟩
+        · exact hcont (.inl none) _ _ ⟨hrs', rfl⟩
+      · uc_norm [StateT.run, AdaptiveNetR.toRoutedNetR]
         exact bind_congr fun p => hcont (.inr p.1) _ _ ⟨hrs', rfl⟩
 
 private theorem runFrom_adaptiveExecMachine_ofStatic {α β : Type}
@@ -939,15 +935,12 @@ private theorem runFrom_adaptiveExecMachine_ofStatic {α β : Type}
     fun q ⟨sA₁, rs₁⟩ ⟨_, _⟩ k₁ k₂ _ ⟨hsA, hrs₁, hsP⟩ hcont => by
       subst hsA; subst hsP; rcases q with ⟨i, x⟩ | a
       · erw [Machine.runFrom_query, Machine.runFrom_query, adaptiveExecMachine_handle_inl_party]
-        by_cases hi : i ∈ C κ
-        · uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-            AdaptiveProtocol.toStatic, hi, hrs₁ ▸ hi, ↓reduceIte]
-          uc_norm [StateT.run, Equiv.prodAssoc_apply]
-          exact hcont none _ _ ⟨rfl, hrs₁, rfl⟩
-        · uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-            AdaptiveProtocol.toStatic, hi, hrs₁ ▸ hi, ↓reduceIte]
-          uc_norm [StateT.run, Equiv.prodAssoc_apply]
-          exact bind_congr fun p => hcont p.1 _ _ ⟨rfl, hrs₁, rfl⟩
+        by_cases hi : i ∈ C κ <;>
+          (uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+             AdaptiveProtocol.toStatic, hi, hrs₁ ▸ hi, ↓reduceIte]
+           uc_norm [StateT.run, Equiv.prodAssoc_apply])
+        · exact hcont none _ _ ⟨rfl, hrs₁, rfl⟩
+        · exact bind_congr fun p => hcont p.1 _ _ ⟨rfl, hrs₁, rfl⟩
       · uc_norm [adaptiveExecMachine, execMachine, Machine.comp, liftAdaptiveAdversary,
           liftAdversary, Machine.liftRight, AdaptiveAdversary.ofStatic, StateT.run,
           Equiv.prodAssoc_apply]

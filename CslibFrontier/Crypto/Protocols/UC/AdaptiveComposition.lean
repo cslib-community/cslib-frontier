@@ -1592,10 +1592,8 @@ private theorem eval_absorbAdaptiveHybrid_eq_check (mode : CorruptionMode)
         (checkOuterStep ρ κ prog wrap { outer := rρ₁, desynced := false }) (sS₁, rφ₁) >>= k₂')
         true := by
     conv_lhs =>
-      enter [1, 1]
       erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
-        runFrom_liftAdaptiveAdversary_liftSubParty]
-      tactic => uc_norm
+        runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
     conv_rhs => erw [runFrom_adaptiveExecMachine_checkOuterStep, bind_assoc]
     refine closeEval_bind_congr_of_mem_support _ _ _ true fun ⟨⟨out, s'⟩, rφ'⟩ hmem => ?_
     have hC := corrupted_eq_of_mem_support_adaptiveRouter_liftSubParty mode φ κ (S_D.initial κ)
@@ -1617,9 +1615,8 @@ private theorem eval_absorbAdaptiveHybrid_eq_check (mode : CorruptionMode)
     · uc_norm
       exact hcont (.party none) _ _ ⟨rfl, rfl, rfl, hc, hsub⟩
   · erw [absorbAdaptiveMachine_handle_inr_corrupt]
-    by_cases hstop : mode = .static ∧ i ∉ rρ₁.corrupted <;>
-      simp only [hstop, not_false_eq_true, and_self, ↓reduceIte]
-    · uc_norm [Equiv.prodAssoc_apply]
+    by_cases hstop : mode = .static ∧ i ∉ rρ₁.corrupted <;> simp only [hstop, ↓reduceIte]
+    · uc_norm [Equiv.prodAssoc_apply, not_false_eq_true, and_self, ↓reduceIte]
       exact hcont (.corrupt none) _ _ ⟨rfl, rfl, rfl, hc, hsub⟩
     · refine closeEval_forward_eq_checkStatusStep mode φ S_D κ (.corrupt i) sS₁ rφ₁ _ _ k₁ k₂
         true fun rSub sS' rφ' hmem => ?_
@@ -1957,28 +1954,26 @@ private theorem closeEval_checkStatusStep_le {γ : Type} (mode : CorruptionMode)
           (liftAdaptiveNet (liftSimSubNet targetC (((S_D.machine κ).handle qSub).run sS₁) >>=
             rhsCont)) rComp >>= k₂) true := by
   conv_lhs =>
-    enter [1, 1]
-    tactic =>
-      uc_norm [checkStatusStep, adaptiveExecMachine, Machine.comp, StateT.run,
-        liftAdaptiveAdversary, Machine.liftRight]
-      rw [hinit]
+    dsimp only [checkStatusStep, adaptiveExecMachine]
+    erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_query]
+    dsimp only [Machine.comp, StateT.run, liftAdaptiveAdversary, Machine.liftRight]
+    erw [bind_map_left]
+    rw [hinit]
   conv_rhs =>
-    enter [1, 1]
-    tactic => uc_norm [liftAdaptiveNet]
+    erw [liftAdaptiveNet, Machine.liftRightProgram_bind, Machine.runFrom_bind, bind_map_left,
+      bind_assoc]
   refine closeEval_runSubNet_le mode ρ φ κ C₀ rρ.corrupted targetC hstat OuterRel
     hOuter_corrupt (((S_D.machine κ).handle qSub).run sS₁) rφ rComp hinitRel _ _ true ?_ ?_
   · intro ⟨rSub, sS'⟩ rφ' rComp' hR' hcφ'
-    conv_lhs =>
-      enter [1, 1]
-      tactic => uc_norm [StateT.lift, adaptiveRouter, StateT.run]
-      repeat erw [Equiv.prodAssoc_apply]
-      simp only [hcφ', hcor_rρ', ne_eq, not_true_eq_false, decide_false, Bool.false_or]
+    erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
+      pure_bind]
+    repeat erw [Equiv.prodAssoc_apply]
+    simp only [hcφ', hcor_rρ', ne_eq, not_true_eq_false, decide_false, Bool.false_or]
     exact hpost rSub sS' rφ' rComp' hR' hcφ'
   · intro ⟨_, _⟩ rφ' hne
-    conv_lhs =>
-      enter [1, 1]
-      tactic => uc_norm [StateT.lift, adaptiveRouter, StateT.run]
-      repeat erw [Equiv.prodAssoc_apply]
+    erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
+      pure_bind]
+    repeat erw [Equiv.prodAssoc_apply]
     exact htrap _ _ ((Bool.false_or _).trans (decide_eq_true fun h => hne (h.trans hcor_rρ')))
 
 open Classical in
@@ -2049,7 +2044,9 @@ private theorem closeEval_absorbAdaptiveHybridCheck_le (mode : CorruptionMode)
             pure (wrap₂ x.1, (composeAdaptive ρ φ).recordSnapshot κ x.2 rComp.corrupted
               rComp.trace))) >>= k₂') true := by
     conv_lhs => erw [runFrom_adaptiveExecMachine_checkOuterStep, bind_assoc]
-    conv_rhs => enter [1, 1]; tactic => uc_norm [Equiv.prodAssoc_apply, hwrap]
+    conv_rhs =>
+      enter [1, 1]
+      tactic => uc_norm [Equiv.prodAssoc_apply, hwrap]
     refine closeEval_runLiftSubParty_le mode φ κ (S_D.initial κ) prog rφ rComp.inner.sub hS _ _
       true fun ⟨out, sρ'⟩ rφ' rSub' hSub' hCφ _ => ?_
     uc_norm

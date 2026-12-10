@@ -305,8 +305,8 @@ private theorem mem_support_of_runFrom_lift {ιL ιR α : Type} {L : ιL → Typ
   | pure b =>
     change (a, s') ∈ (Machine.closeEval (M.runFrom (Machine.liftRightProgram L (pure b)) s)).support
       at h
-    uc_norm at h
-    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)).1 ▸ Set.mem_singleton _
+    supp_cases h [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure]
+    exact Set.mem_singleton _
   | liftBind op cont ih =>
     cases op with
     | inl k =>
@@ -385,29 +385,17 @@ private theorem runWith_lowerWith_of_inv {ι : Type} {E : ι → Type} {α σ : 
     (program : ProbOracleComp E α) (s : σ) (hs : inv s) :
     ProbOracleComp.runWith (I.encodeOracle oracle) (program.lowerWith I limit) s =
       ProbOracleComp.runWith oracle program s := by
-  induction program generalizing s with
-  | pure _ => rfl
-  | liftBind op cont ih =>
-    cases op with
-    | inl k =>
-      have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ι) cont =
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      uc_norm [hk, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
-      exact congrArg _ (funext fun u => ih u s hs)
-    | inr q =>
-      have hq : PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ι) cont =
-          (ProbOracleComp.query q >>= cont) := rfl
-      uc_norm [hq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, WordInterface.lowerQuery, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        WordInterface.encodeOracle_eq_wordOracle, WordInterface.toOracleCodec,
-        OracleCodec.wordOracle, I.decodeQuery_request, ↓reduceIte,
-        show (⇑(I.reply q) <$> oracle q) s = (oracle q s).map (Prod.map (I.reply q) id) from rfl]
-      refine PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hm => ?_
-      obtain ⟨hfit, hs'⟩ := hstep q s hs (r, s') hm
-      simp only [List.take_of_length_le hfit, I.decodeReply_reply]
-      exact ih r s' hs'
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.runWith_simulate_eta]
+  have h := ProbOracleComp.runWith_map_state_of_invariant oracle
+    (fun q state => ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery limit q) state)
+    id inv (fun q s hs a s' hm => (hstep q s hs (a, s') hm).2) (fun q s hs => ?_) program s hs
+  · simpa only [id_eq, Prod.mk.eta, Probability.PMF.map_id'] using h.symm
+  · uc_norm [runWith_norm, WordInterface.lowerQuery, WordInterface.encodeOracle_eq_wordOracle,
+      WordInterface.toOracleCodec, OracleCodec.wordOracle, I.decodeQuery_request, ↓reduceIte,
+      show (⇑(I.reply q) <$> oracle q) s = (oracle q s).map (Prod.map (I.reply q) id) from rfl]
+    refine (PMF.bind_pure _).symm.trans (PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hm => ?_)
+    simp only [Function.comp_def, List.take_of_length_le (hstep q s hs (r, s') hm).1,
+      I.decodeReply_reply]
 
 private theorem isQueryBounded_ptm_runFrom {k : ℕ} {Control Op : Type} [DecidableEq Op]
     (M : MultiTapePTM k Bool Control Op) {inp : List Bool} (fuel : ℕ)
@@ -474,7 +462,8 @@ private theorem exists_polyBounded_equiv_of_isPPT {Z : ROEnv}
         ProbOracleComp.runWith (execIface.encodeOracle oracle)
           (M.runOracle (fuel κ z) (encEnvParam (ep κ z))) s := by
       uc_norm [runWith_norm, lift]
-      congr 1; funext ⟨ch, w⟩ t
+      congr 1
+      funext ⟨ch, w⟩ t
       exact (execIface.encodeOracle_apply oracle ch w t).symm
     change PMF.map Prod.fst (ProbOracleComp.runWith oracle (Z κ z) s) =
       PMF.map Prod.fst (ProbOracleComp.runWith oracle (Decoder.bool.decode <$>

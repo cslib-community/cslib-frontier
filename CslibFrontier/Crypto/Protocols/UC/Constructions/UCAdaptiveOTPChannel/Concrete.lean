@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChann
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -158,16 +159,6 @@ private theorem encode_smul_eq_encode_zero (F : DecodablePrimeOrderGroupFamily) 
     rw [zero_smul] at hne
     simp [hx, (F.encode_injective desc).ne hne]
 
-private theorem bind_unifFin_congr {α : Type} (q : ℕ) [NeZero q]
-    (f : Fin (q - 1 + 1) → PMF α) (g : ZMod q → PMF α)
-    (h : ∀ (a : Fin (q - 1 + 1)) (z : ZMod q), a.val = z.val → f a = g z) :
-    (ProbComp.unifFin (q - 1)).eval.bind f = (PMF.uniformOfFintype (ZMod q)).bind g := by
-  let e : Fin (q - 1 + 1) ≃ ZMod q :=
-    (finCongr (Nat.sub_add_cancel (NeZero.pos q))).trans (ZMod.finEquiv q).toEquiv
-  rw [ProbComp.eval_unifFin, ← PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-  exact PMF.bind_congr_on_support _ _ _ fun a _ =>
-    h a (e a) (by cases q with | zero => exact absurd rfl (NeZero.ne 0) | succ _ => rfl)
-
 private theorem bhZeroPadPrefix_mid_eval (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (useRand : Bool) (k : Unit → ProbOracleComp BHDummySpec Bool) :
     let M := bhMidMachine F desc ∅ useRand
@@ -179,25 +170,32 @@ private theorem bhZeroPadPrefix_mid_eval (F : DecodablePrimeOrderGroupFamily) (d
               earlyCorrupt := false, bothHonestAtSend := false })).map Prod.fst := by
   intro M
   have h10 : (1 : Fin 2) ≠ 0 := by decide
+  let tail (a b : ℕ) : PMF Bool :=
+    (Machine.closeEval (M.runFrom (k ())
+      { inner := bhHonestStateBDel F desc 0 a b,
+        earlyCorrupt := false, bothHonestAtSend := false })).map Prod.fst
+  refine Eq.trans ?_ (ProbComp.eval_bind_unifFin_val (F.order desc)
+    (fun a => (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun b => tail a b.val))
   uc_norm [bhZeroPadPrefix, M, bhMidMachine, bhMidHandle, StateT.run, bhMidInit, ne_self_iff_false,
     decide_false, Finset.notMem_empty, ↓reduceIte, Option.isNone_none, Bool.not_false,
     Bool.and_self, F.isElem_encode]
-  refine bind_unifFin_congr (F.order desc) _ _ fun a za ha => ?_
+  refine PMF.bind_congr_on_support _ _ _ fun a _ => ?_
+  refine Eq.trans ?_ (ProbComp.eval_bind_unifFin_val (F.order desc) (tail a.val))
   have hdelA : bhDeliverA F desc
-      (F.encode desc ((za.val : ZMod (F.order desc)) • F.generator desc))
-      (bhHonestStateA F desc 0 za.val) = pure (.ack, bhHonestStateADel F desc 0 za.val) :=
-    bhDeliverA_honest_fresh F desc 0 za.val
-  uc_norm [ha, bhMidFinishSender, bhFinishArgs, bhMidHandle, StateT.run, bhNetStep, hdelA, h10,
-    show ({ pubA := some _, senderExp := some za.val, pendingMsg := some (F.encode desc 0),
-            honestSubmitted := true } : BHState) = bhHonestStateA F desc 0 za.val from rfl,
-    show (bhHonestStateA F desc 0 za.val).pubA =
-      some (F.encode desc ((za.val : ZMod (F.order desc)) • F.generator desc)) from rfl,
-    show (bhHonestStateADel F desc 0 za.val).corrupted = ∅ from rfl,
+      (F.encode desc ((a.val : ZMod (F.order desc)) • F.generator desc))
+      (bhHonestStateA F desc 0 a.val) = pure (.ack, bhHonestStateADel F desc 0 a.val) :=
+    bhDeliverA_honest_fresh F desc 0 a.val
+  uc_norm [bhMidFinishSender, bhFinishArgs, bhMidHandle, StateT.run, bhNetStep, hdelA, h10,
+    show ({ pubA := some _, senderExp := some a.val, pendingMsg := some (F.encode desc 0),
+            honestSubmitted := true } : BHState) = bhHonestStateA F desc 0 a.val from rfl,
+    show (bhHonestStateA F desc 0 a.val).pubA =
+      some (F.encode desc ((a.val : ZMod (F.order desc)) • F.generator desc)) from rfl,
+    show (bhHonestStateADel F desc 0 a.val).corrupted = ∅ from rfl,
     Finset.notMem_empty, Bool.not_false, ↓reduceIte, bhRecvStep_honest_afterA]
-  refine bind_unifFin_congr (F.order desc) _ _ fun b zb hb => ?_
-  uc_norm [hb, bhMidHandle, StateT.run, bhNetStep, bhDeliverB_honest_afterB,
-    show (bhHonestStateB F desc 0 za.val zb.val).pubB =
-      some (F.encode desc ((zb.val : ZMod (F.order desc)) • F.generator desc)) from rfl]
+  refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
+  uc_norm [tail, bhMidHandle, StateT.run, bhNetStep, bhDeliverB_honest_afterB,
+    show (bhHonestStateB F desc 0 a.val b.val).pubB =
+      some (F.encode desc ((b.val : ZMod (F.order desc)) • F.generator desc)) from rfl]
 
 private theorem bhZeroPadEnv_mid_false_eval (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (κ : ℕ) (z : List Bool) :
@@ -231,9 +229,10 @@ private theorem bhZeroPadEnv_mid_true_eval (F : DecodablePrimeOrderGroupFamily) 
   uc_norm [bhZeroPadTail, bhMidMachine, bhMidHandle, StateT.run, bhMidFinishSender, bhFinishArgs,
     bhHonestStateBDel, Finset.notMem_empty, F.decode_encode, Bool.not_false, and_self,
     not_false_eq_true, ↓reduceIte]
-  refine bind_unifFin_congr (F.order desc) _ _ fun r zr hr => ?_
-  uc_norm [hr, bhMidHandle, StateT.run, bhNetStep, ZMod.natCast_zmod_val,
-    encode_smul_eq_encode_zero]
+  refine (PMF.bind_congr_on_support _ _ _ fun r _ => ?_).trans (by
+    simpa only [ZMod.natCast_zmod_val] using ProbComp.eval_bind_unifFin_val (F.order desc)
+      (fun n => PMF.pure (decide ((n : ZMod (F.order desc)) = 0))))
+  uc_norm [bhMidHandle, StateT.run, bhNetStep, encode_smul_eq_encode_zero]
 
 private theorem prob_unif_mul_eq_zero (q : ℕ) [Fact q.Prime] :
     ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
