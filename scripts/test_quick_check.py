@@ -774,7 +774,7 @@ class QuickCheckTests(unittest.TestCase):
                                      sorted(labels))
         # The aggregates sit outside both roots, as `CslibFrontier.lean` does.
         self.assertEqual(quick.HYGIENE_ROOTS,
-                         ("CslibFrontier/", "CslibFrontierTests/", "CslibFrontierKiCadTests/"))
+                         ("CslibFrontier/", "CslibFrontierTests/"))
 
     def test_quick_failure_from_importing_client_is_not_dropped(self):
         self.write("Demo/Base.lean", "def value : Bool := true\n")
@@ -1439,6 +1439,108 @@ class QuickCheckTests(unittest.TestCase):
         with self.assertRaises(quick.FullCheck):
             self.plan()
 
+        # 4. Adding/editing a standalone `[[lean_exe]]` in `scripts/` (outside all `[[lean_lib]]`
+        #    `srcDir` trees and prefixes) stays scoped with 0 `lake lint` calls in `--lint-only`,
+        #    while local non-lint-only mode still falls back and symlinks / shared-srcDir exes do not bypass.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_exe]]\nname = "frontier_lint"\nsrcDir = "scripts"\nroot = "FrontierLint"\n',
+        )
+        self.write("scripts/FrontierLint.lean", "def main : IO Unit := pure ()\n")
+        with patch.object(quick, "run_lint") as lint_mock, \
+             patch.object(quick.subprocess, "run", side_effect=fail_on_lake), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc_exe = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+        self.assertEqual(rc_exe, 0)
+        lint_mock.assert_not_called()
+        self.assertIn("no affected library modules to lint", out.getvalue())
+
+        # Local non-lint-only mode still falls back on standalone lean_exe additions.
+        with self.assertRaises(quick.FullCheck):
+            self.plan()
+
+        # Symlinked standalone lean_exe root still falls back.
+        (self.root / "scripts/FrontierLint.lean").unlink()
+        (self.root / "scripts/FrontierLint.lean").symlink_to(self.root / "Demo/Base.lean")
+        with self.assertRaisesRegex(quick.FullCheck, "symlinked or missing non-Lean input"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # A `[[lean_exe]]` sharing `srcDir = "."` with a `[[lean_lib]]` is never lint-ignored.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_exe]]\nname = "root_tool"\nroot = "RootTool"\n',
+        )
+        self.write("RootTool.lean", "def main : IO Unit := pure ()\n")
+        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: RootTool.lean"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # Mixed edit touching standalone `scripts/FrontierLint.lean` + library `Demo/Base.lean`
+        # still lints `Demo.Base` and `Demo.Middle`.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_exe]]\nname = "frontier_lint"\nsrcDir = "scripts"\nroot = "FrontierLint"\n',
+        )
+        self.write("scripts/FrontierLint.lean", "def main : IO Unit := pure ()\n")
+        self.write("Demo/Base.lean", "def value : Nat := 99\n")
+        plan_mixed = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertEqual(plan_mixed.lint, {"Demo.Middle": ["Demo.Base", "Demo.Middle"]})
+
+        # Undeclared `scripts/Other.lean` alongside a declared `[[lean_exe]]` still raises FullCheck.
+        self.write("scripts/Other.lean", "def other : Nat := 1\n")
+        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: scripts/Other.lean"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # A `[[lean_exe]]` whose `srcDir` overlaps a `[[lean_lib]]` prefix (`Demo/Tool.lean`)
+        # is never lint-ignored.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_exe]]\nname = "demo_tool"\nsrcDir = "Demo"\nroot = "Tool"\n',
+        )
+        self.write("Demo/Tool.lean", "def main : IO Unit := pure ()\n")
+        plan_overlap = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertIn("Demo.Tool", plan_overlap.targets)
+        self.assertEqual(plan_overlap.lint, {"Demo.Tool": ["Demo.Tool"]})
+
+        # A `[[lean_exe]]` listed in `defaultTargets` must NOT bypass `lake lint` when edited alone.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text().replace(
+                'defaultTargets = ["Demo"]',
+                'defaultTargets = ["Demo", "my_exe"]',
+            )
+            + '[[lean_exe]]\nname = "my_exe"\nsrcDir = "scripts"\nroot = "MyExe"\n',
+        )
+        self.write("scripts/MyExe.lean", "def main : IO Unit := pure ()\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("scripts/MyExe.lean", "def main : IO Unit := pure () -- edited\n")
+        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: scripts/MyExe.lean"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # Malformed `[[lean_lib]]` `globs` fails closed (returns empty standalone exe set).
+        self.assertEqual(
+            quick._standalone_lean_exe_paths(
+                'defaultTargets = ["Demo"]\n[[lean_lib]]\nname = "Demo"\nglobs = ["bad!glob"]\n'
+                '[[lean_exe]]\nname = "t"\nsrcDir = "scripts"\nroot = "T"\n',
+                'defaultTargets = ["Demo"]\n[[lean_lib]]\nname = "Demo"\n',
+            ),
+            frozenset(),
+        )
+
     def test_lint_only_blocks_bypass_on_nolints_modified_non_default_import_and_prefix_overlap(self):
         self._enable_batteries_linter()
         self.write(
@@ -1701,33 +1803,13 @@ class RepositoryLayoutTests(unittest.TestCase):
         # check; #1729's `defaultFacets = []` once did so unnoticed.
         modules, aggregates, roots = quick.source_modules(REPO)
         self.assertEqual(aggregates, {"CslibFrontier", "CslibFrontierResults"})
-        self.assertEqual(roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests",
-                                 "CslibFrontierKiCadTests"})
+        self.assertEqual(roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
         self.assertIn("CslibFrontierTests.Axioms", modules)
         self.assertIn("CslibFrontier.Languages.SQL.Query", modules)
-        # The KiCad exports read with `include_str` are input files of their own small test
-        # library, so editing one rebuilds that library only (and `CslibFrontierTests.KiCad`,
-        # which imports it), not every test.
-        self.assertIn("CslibFrontierKiCadTests.NetlistSubckt", modules)
-        inputs = quick.library_inputs(REPO)
-        self.assertEqual(set(inputs), {"CslibFrontierKiCadTests"})
-        self.assertIn("CslibFrontierKiCadTests/Data/KiCad/rc2/rc2.cir",
-                      inputs["CslibFrontierKiCadTests"])
-
-    def test_test_driver_imports_every_kicad_test(self):
-        # `lake test` builds only `CslibFrontierTests`, which reaches the KiCad tests through
-        # `CslibFrontierTests.KiCad`; a module it does not import would never be checked.
-        modules, _, _ = quick.source_modules(REPO)
-        kicad = {m for m in modules if m.startswith("CslibFrontierKiCadTests.")}
-        shim = "CslibFrontierTests/KiCad.lean"
-        self.assertTrue(kicad)
-        # The header parser of the hub check, which skips comments and reads `public import`.
-        spec = importlib.util.spec_from_file_location(
-            "check_hub_impact", Path(__file__).with_name("check_hub_impact.py"))
-        hub = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(hub)
-        _, imports = hub.scan_local_imports(REPO / shim)
-        self.assertEqual(kicad - {header.module for header in imports}, set())
+        # The KiCad exports read with `include_str` live inside `CslibFrontierTests` without
+        # library-wide `needs` (to avoid invalidating unrelated `CslibFrontierTests.*` cache keys).
+        self.assertIn("CslibFrontierTests.KiCad.NetlistSubckt", modules)
+        self.assertEqual(quick.library_inputs(REPO), {})
 
     def test_repository_lint_driver_is_in_quick_scope(self):
         # Another lint driver or invalid default targets would send every quick check to the full

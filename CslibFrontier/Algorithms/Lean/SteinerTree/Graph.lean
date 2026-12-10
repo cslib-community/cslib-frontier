@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Metric
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Data.ENat.Lattice
 import CslibFrontier.Foundations.Data.List.Blocks
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
@@ -31,8 +32,8 @@ and Berman [KouMarkowskyBerman1981].
 * A solution is a finite edge set `F : Finset (Sym2 V)` of edges of `G` whose spanning subgraph
   `SimpleGraph.fromEdgeSet F` connects every two terminals (`IsSteinerSubgraph`). Its cost is
   `F.sum w`. Weights are nonnegative, so a cheapest such `F` may be taken to be a tree.
-* `graphSteinerOpt w G R` is the least cost of a Steiner subgraph. It is `0` when there is no
-  Steiner subgraph. With a shortest-walk oracle there always is one (`isSteinerSubgraph_kmbEdges`).
+* `graphSteinerOpt w G R` is the least cost of a Steiner subgraph in `ℕ∞` (`⊤` when there is no
+  Steiner subgraph). With a shortest-walk oracle there always is one (`isSteinerSubgraph_kmbEdges`).
 * Shortest walks are given by an oracle `P : ∀ u v, G.Walk u v` with no walk cheaper than
   `P u v` (`IsShortestWalkOracle`). Any shortest-path algorithm can supply it. Every preconnected
   graph has an oracle (`exists_isShortestWalkOracle`). Conversely, the walks `P u v` themselves
@@ -117,10 +118,10 @@ theorem walkWeight_cons_nil {u v : V} (h : G.Adj u v) :
     walkWeight w (Walk.cons h Walk.nil) = w s(u, v) := by
   simp [walkWeight]
 
-/-- The **metric completion** of `G`: the least cost of a walk from `u` to `v`. It is `0` when
-there is no such walk. -/
-noncomputable def metricCompletion (G : SimpleGraph V) (u v : V) : ℕ :=
-  sInf {c | ∃ p : G.Walk u v, walkWeight w p = c}
+/-- The **metric completion** of `G`: the least cost of a walk from `u` to `v` in `ℕ∞` (`⊤` when
+there is no such walk). -/
+noncomputable def metricCompletion (G : SimpleGraph V) (u v : V) : ℕ∞ :=
+  ⨅ (p : G.Walk u v), (walkWeight w p : ℕ∞)
 
 /-- `P` chooses a shortest walk between every two vertices. -/
 def IsShortestWalkOracle (G : SimpleGraph V) (P : ∀ u v : V, G.Walk u v) : Prop :=
@@ -136,15 +137,21 @@ theorem exists_isShortestWalkOracle (hG : G.Preconnected) :
 
 variable {w}
 
+/-- The metric completion is `⊤` iff there is no walk between `u` and `v`. -/
+theorem metricCompletion_eq_top_iff {u v : V} :
+    metricCompletion w G u v = ⊤ ↔ ¬ G.Reachable u v := by
+  refine ⟨fun h ⟨p⟩ => ?_, fun h => ?_⟩
+  · have hle : metricCompletion w G u v ≤ (walkWeight w p : ℕ∞) := iInf_le _ p
+    rw [h, top_le_iff] at hle
+    exact ENat.natCast_ne_top _ hle
+  · have : IsEmpty (G.Walk u v) := ⟨fun p => h ⟨p⟩⟩
+    exact iInf_of_empty _
+
 /-- A shortest-walk oracle computes the metric completion. -/
 theorem IsShortestWalkOracle.walkWeight_eq {P : ∀ u v : V, G.Walk u v}
     (hP : IsShortestWalkOracle w G P) (u v : V) :
-    walkWeight w (P u v) = metricCompletion w G u v :=
-  le_antisymm (by
-      obtain ⟨p, hp⟩ := Nat.sInf_mem (s := {c | ∃ p : G.Walk u v, walkWeight w p = c})
-        ⟨_, P u v, rfl⟩
-      exact (hP u v p).trans_eq hp)
-    (Nat.sInf_le ⟨P u v, rfl⟩)
+    (walkWeight w (P u v) : ℕ∞) = metricCompletion w G u v :=
+  le_antisymm (le_iInf fun p => ENat.natCast_le_natCast.mpr (hP u v p)) (iInf_le _ (P u v))
 
 theorem IsShortestWalkOracle.symm {P : ∀ u v : V, G.Walk u v}
     (hP : IsShortestWalkOracle w G P) (u v : V) :
@@ -173,14 +180,34 @@ theorem IsShortestWalkOracle.le_of_adj {P : ∀ u v : V, G.Walk u v}
   (↑F : Set (Sym2 V)) ⊆ G.edgeSet ∧
     ∀ a ∈ R, ∀ b ∈ R, (fromEdgeSet (↑F : Set (Sym2 V))).Reachable a b
 
-/-- The optimum graph Steiner cost: the least weight of a Steiner subgraph (`0` if there is
+/-- The optimum graph Steiner cost in `ℕ∞`: the least weight of a Steiner subgraph (`⊤` if there is
 none). -/
-noncomputable def graphSteinerOpt (w : Sym2 V → ℕ) (G : SimpleGraph V) (R : List V) : ℕ :=
-  sInf {c | ∃ F, IsSteinerSubgraph G R F ∧ F.sum w = c}
+noncomputable def graphSteinerOpt (w : Sym2 V → ℕ) (G : SimpleGraph V) (R : List V) : ℕ∞ :=
+  ⨅ (F : Finset (Sym2 V)) (_ : IsSteinerSubgraph G R F), ((F.sum w : ℕ) : ℕ∞)
 
 theorem graphSteinerOpt_le {R : List V} {F : Finset (Sym2 V)} (hF : IsSteinerSubgraph G R F) :
-    graphSteinerOpt w G R ≤ F.sum w :=
-  Nat.sInf_le ⟨F, hF, rfl⟩
+    graphSteinerOpt w G R ≤ ((F.sum w : ℕ) : ℕ∞) :=
+  iInf₂_le F hF
+
+/-- The graph Steiner optimum is `⊤` iff no Steiner subgraph exists. -/
+theorem graphSteinerOpt_eq_top_iff {R : List V} :
+    graphSteinerOpt w G R = ⊤ ↔ ¬ ∃ F, IsSteinerSubgraph G R F := by
+  refine ⟨fun h ⟨F, hF⟩ => ?_, fun h =>
+    le_antisymm le_top (le_iInf₂ fun F hF => False.elim (h ⟨F, hF⟩))⟩
+  have hle := graphSteinerOpt_le (w := w) hF
+  rw [h, top_le_iff] at hle
+  exact ENat.natCast_ne_top _ hle
+
+/-- Whenever a Steiner subgraph exists, the optimum is finite and attained. -/
+theorem exists_isSteinerSubgraph_sum_eq_graphSteinerOpt {R : List V}
+    (h : ∃ F, IsSteinerSubgraph G R F) :
+    ∃ F, IsSteinerSubgraph G R F ∧ ((F.sum w : ℕ) : ℕ∞) = graphSteinerOpt w G R := by
+  obtain ⟨F₀, hF₀⟩ := h
+  obtain ⟨F, hF, hmin⟩ := Nat.sInf_mem (s := {c | ∃ F, IsSteinerSubgraph G R F ∧ F.sum w = c})
+    ⟨_, F₀, hF₀, rfl⟩
+  exact ⟨F, hF, le_antisymm
+    (le_iInf₂ fun F' hF' => ENat.natCast_le_natCast.mpr (hmin.symm ▸ Nat.sInf_le ⟨F', hF', rfl⟩))
+    (graphSteinerOpt_le hF)⟩
 
 /-! ### Expanding pairs into walks -/
 
@@ -260,10 +287,12 @@ the shortest-walk costs of `P`, with each tree edge replaced by the edges of its
 /-- For a shortest-walk oracle, the tree in `kmbEdges` is the MST heuristic in the metric
 completion. -/
 theorem kmbEdges_eq {P : ∀ u v : V, G.Walk u v} (hP : IsShortestWalkOracle w G P) (R : List V) :
-    kmbEdges w P R = expandEdges P (steinerMST (metricCompletion w G) R) := by
+    kmbEdges w P R =
+      expandEdges P (steinerMST (fun u v => (metricCompletion w G u v).toNat) R) := by
   unfold kmbEdges
   congr 2 with u v : 2
-  exact hP.walkWeight_eq u v
+  rw [← hP.walkWeight_eq u v]
+  rfl
 
 /-- The heuristic returns a Steiner subgraph. -/
 theorem isSteinerSubgraph_kmbEdges (P : ∀ u v : V, G.Walk u v) (R : List V) :
@@ -302,21 +331,14 @@ theorem sum_kmbEdges_le_two_mul {P : ∀ u v : V, G.Walk u v} (hP : IsShortestWa
           hP.triangle hconn
     _ ≤ 2 * F.sum w := Nat.mul_le_mul_left _ (edgeCost_out_le hP hF.1)
 
-omit [DecidableEq V] in
-/-- If `G` has walks between all pairs of vertices, the optimum is attained. -/
-theorem exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (P : ∀ u v : V, G.Walk u v)
-    (R : List V) : ∃ F, IsSteinerSubgraph G R F ∧ F.sum w = graphSteinerOpt w G R := by
-  classical
-  exact Nat.sInf_mem (s := {c | ∃ F, IsSteinerSubgraph G R F ∧ F.sum w = c})
-    ⟨_, _, isSteinerSubgraph_kmbEdges (w := w) P R, rfl⟩
-
 /-- **The metric-completion MST 2-approximation for Steiner tree in graphs**
 ([WilliamsonShmoys2011], Exercise 2.5(b)): `cost(kmbEdges) ≤ 2 · OPT`. -/
 theorem sum_kmbEdges_le_two_mul_graphSteinerOpt {P : ∀ u v : V, G.Walk u v}
     (hP : IsShortestWalkOracle w G P) (R : List V) :
-    (kmbEdges w P R).sum w ≤ 2 * graphSteinerOpt w G R := by
-  obtain ⟨F, hF, hc⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := w) P R
+    (((kmbEdges w P R).sum w : ℕ) : ℕ∞) ≤ 2 * graphSteinerOpt w G R := by
+  obtain ⟨F, hF, hc⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := w)
+    ⟨_, isSteinerSubgraph_kmbEdges (w := w) P R⟩
   rw [← hc]
-  exact sum_kmbEdges_le_two_mul hP R hF
+  exact_mod_cast sum_kmbEdges_le_two_mul hP R hF
 
 end Cslib.Algorithms.Lean.SteinerTree

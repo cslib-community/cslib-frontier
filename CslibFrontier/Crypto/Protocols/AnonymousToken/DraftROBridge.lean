@@ -11,16 +11,11 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -34,10 +29,11 @@ The unextracted ROM issuer exposes three draft queries: out-of-band issuance bal
 (`.agreeIssue`), ticket-redeeming issuance with a `leaf_hash::shake` VOLEitH proof (`.issue`),
 and pre-refund spend submission with a VOLEitH proof (`.spend`), where the issuer checks `(V4)`
 bounds (`< bound`) and spent-nullifier freshness before choosing a refund via `policy.chooseRefund`
-and issuing a blind/fresh credential signature. Via `extractedDraftAdversaryOfROM`,
-`OracleComp.withBadFlag`, and `VOLE.ROExtractor.voleithMultiVerifyROM_sound_bound`, overspending in
-the unextracted ROM game reduces cleanly to `IssuerBridge.extractedDraftConservationExperiment` and
-to EUF-CMA + commitment binding + `voleithKSBound`.
+and issuing a blind/fresh credential signature. Via `extractedDraftAdversaryOfROM` and the
+stateful verify-gated handler transfer `VOLE.toOuterMeasure_runWith_verifyGatedHandler_le`,
+overspending in the unextracted ROM game reduces cleanly to
+`IssuerBridge.extractedDraftConservationExperiment` and to EUF-CMA + commitment binding +
+`voleithKSBound`.
 
 ## Scope and model boundaries
 
@@ -47,13 +43,11 @@ to EUF-CMA + commitment binding + `voleithKSBound`.
 * **Single repetition over a flat `2^d`-leaf commitment (`VOLE.ROExtractor` model)**: inherits
   `VOLE.ROExtractor`'s single-repetition flat `2^d`-leaf commitment model (`VOLEITHSoundnessError`)
   rather than `τ`-fold parallel repetitions.
-* **State-dependent `withBadFlag` reduction**: unlike `ROBridge.verifyGatedHandler`, the draft
-  issuer maintains server state (`pending`, `consumed`, `policyState`, `accepted`) that gates
-  verification on `.issue` (`pending[ticket]`) and mutates across `.agreeIssue` without calling
-  VOLEitH verification. Generalizing `VOLE.ROExtractor.verifyGatedHandler` to stateful predicates
-  with non-verified branches is not attempted here (#7068); instead,
-  this module links a shared parameterized transition `romDraftServerStep` directly to
-  `voleithMultiVerifyROM_sound_bound` through `OracleComp.withBadFlag`.
+* **Stateful verify-gated reduction**: instantiates `VOLE.verifyGatedHandlerProg` and
+  `VOLE.toOuterMeasure_runWith_verifyGatedHandler_le` with `romDraftGate`, `romDraftBypass`,
+  `romDraftReject`, and `romDraftAcceptReal`, bypassing VOLEitH verification on `.agreeIssue` and
+  on rejected `.issue`/`.spend` preconditions while charging `romDraftVerifyCost` (`0` on
+  `.agreeIssue`, `1` on `.issue`/`.spend`).
 * **Sharp verification-query accounting**: `romDraftVerifyCost` charges `0` to `.agreeIssue` and
   `1` to `.issue`/`.spend` (`m_proof := q_I + q_S`).
   `extractedDraftAdversaryOfROM_verifyCostBounded` preserves `m_proof` exactly under
@@ -69,6 +63,9 @@ to EUF-CMA + commitment binding + `voleithKSBound`.
   cost weights on `ROMDraftQuery`.
 * `romDraftConservationRel`: unextracted ROM draft-issuer witness relation enforcing commitment
   openings on `.issue` and `(V1)`–`(V4)` (`< bound`) plus balance conservation on `.spend`.
+* `ROMDraftServerState`, `romDraftGate`, `romDraftBypass`, `romDraftReject`, `romDraftAcceptReal`,
+  `romDraftOracleProg`: stateful verify-gated ROM draft-issuer handler components instantiating
+  `VOLE.verifyGatedHandlerProg`.
 * `runROMUnextractedDraftConservation`, `romUnextractedDraftConservationExperiment`: unextracted ROM
   draft-issuer execution and conservation game.
 * `extractedDraftAdversaryOfROM`: straight-line extractor producing an
@@ -246,90 +243,101 @@ private structure ROMDraftShadowState (Nullifier Context Commitment : Type) wher
   consumed : List ℕ
   accepted : List (ROMConservationQuery Nullifier Context Commitment)
 
-/-- Shared parametric transition step for all unextracted/bad-flag/multi-verify server handlers:
-given a monadic `liftSample`, a VOLEitH verification hook `onVerify` returning `(accept, roSt',
-stepFail)`, a signing hook `signTarget`, and a raw RO hook `onRO`, executes `.agreeIssue`, `.issue`,
-`.spend`, or `.inr qRO` uniformly over `(ROState × ROMDraftServerState)`. -/
-@[expose] def romDraftServerStep {m : Type → Type} [Monad m]
-    {ROState Nullifier Context Commitment Target Sig PolicyState IssueHint : Type}
-    {d sdLen comLen rowLen : ℕ} {PK Seed IV PreMsg Chal : Type}
+/-- Stateful verification gate for the draft ROM issuer: `.agreeIssue` and precondition-failing
+`.issue`/`.spend` queries return `none` (bypassing VOLEitH verification), while admitted `.issue`
+and `.spend` queries return their public `(stmt, proof)` pair. -/
+@[expose] def romDraftGate {d comLen rowLen : ℕ}
+    {PK Nullifier Context Commitment Seed IV PreMsg PolicyState IssueHint : Type}
     [DecidableEq Nullifier] [DecidableEq Context]
-    (tag : Commitment → ℕ → Target)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (bound : ℕ) (pk : PK)
-    (liftSample : ∀ {α : Type}, ProbComp α → m α)
-    (onVerify : ROState → ROMDraftStmt PK Nullifier Context Commitment →
-      VOLEITHProof d comLen rowLen Seed IV PreMsg → m (Bool × ROState × Bool))
-    (signTarget : Target → m Sig)
-    (onRO : (qRO : LeafQuery d Seed IV ⊕
-        FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg) →
-      ROState → m (VOLEITHROSpec d sdLen comLen rowLen
-        (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal qRO × ROState)) :
-    (q : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint ⊕
-      (LeafQuery d Seed IV ⊕
-        FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)) →
-      (ROState × ROMDraftServerState Nullifier Context Commitment PolicyState) →
-      m (ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen
-          PK Seed IV PreMsg Chal Sig IssueHint q ×
-        ((ROState × ROMDraftServerState Nullifier Context Commitment PolicyState) × Bool))
-  | .inl (.agreeIssue ctx hint), (roSt, srv) => do
-      let (amt?, pst') ← liftSample ((policy.agreeIssue ctx hint).run srv.policyState)
+    (bound : ℕ) (pk : PK) :
+    ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint →
+      ROMDraftServerState Nullifier Context Commitment PolicyState →
+      Option (ROMDraftStmt PK Nullifier Context Commitment ×
+        VOLEITHProof d comLen rowLen Seed IV PreMsg)
+  | .agreeIssue _ _, _ => none
+  | .issue req, srv =>
+      match srv.pending[req.ticket]? with
+      | some agreed =>
+          if req.ticket ∉ srv.consumed ∧ 1 ≤ agreed.amount ∧ agreed.amount < bound then
+            some (⟨pk, .issue ⟨agreed.ctx, agreed.amount, req.commitment⟩⟩, req.proof)
+          else
+            none
+      | none => none
+  | .spend req, srv =>
+      if req.debit < bound && !romHasSpentNullifier srv.accepted req.ctx req.nullifier then
+        some (⟨pk, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩, req.proof)
+      else
+        none
+
+/-- Non-verified bypass handler for `romDraftOracleProg`: handles `.agreeIssue` via
+`policy.agreeIssue` and returns `none` with unchanged state on rejected `.issue`/`.spend`
+preconditions. -/
+@[expose] noncomputable def romDraftBypass {d comLen rowLen : ℕ}
+    {Nullifier Context Commitment Seed IV PreMsg Sig PolicyState IssueHint : Type}
+    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint) :
+    (q : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint) →
+      ROMDraftServerState Nullifier Context Commitment PolicyState →
+      ProbComp (romDraftReply Sig q ×
+        ROMDraftServerState Nullifier Context Commitment PolicyState)
+  | .agreeIssue ctx hint, srv => do
+      let (amt?, pst') ← (policy.agreeIssue ctx hint).run srv.policyState
       match amt? with
-      | none => pure (none, ((roSt, { srv with policyState := pst' }), false))
+      | none => pure (none, { srv with policyState := pst' })
       | some amt =>
           pure (some ⟨srv.pending.length, amt⟩,
-            ((roSt, { srv with
-              policyState := pst', pending := srv.pending ++ [⟨ctx, amt⟩] }), false))
-  | .inl (.issue req), (roSt, srv) =>
+            { srv with
+              policyState := pst'
+              pending := srv.pending ++ [⟨ctx, amt⟩] })
+  | .issue _, srv => pure (none, srv)
+  | .spend _, srv => pure (none, srv)
+
+/-- Rejection reply (`none`) for every `ROMDraftQuery` variant. -/
+@[expose] def romDraftReject {d comLen rowLen : ℕ}
+    {Nullifier Context Commitment Seed IV PreMsg Sig IssueHint : Type} :
+    (q : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint) →
+      romDraftReply Sig q
+  | .agreeIssue _ _ => none
+  | .issue _ => none
+  | .spend _ => none
+
+/-- Post-verification acceptance continuation for the real unextracted ROM draft issuer. -/
+@[expose] noncomputable def romDraftAcceptReal {d comLen rowLen : ℕ}
+    {PK SK Nullifier Context Commitment Target Seed IV PreMsg Sig PolicyState IssueHint : Type}
+    (tag : Commitment → ℕ → Target) (S : Signature.Scheme PK SK Target Sig)
+    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
+    (bound : ℕ) (keys : PK × SK) :
+    (q : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint) →
+      ROMDraftServerState Nullifier Context Commitment PolicyState →
+      ProbComp (romDraftReply Sig q ×
+        ROMDraftServerState Nullifier Context Commitment PolicyState)
+  | .agreeIssue _ _, srv => pure (none, srv)
+  | .issue req, srv =>
       match srv.pending[req.ticket]? with
-      | none => pure (none, ((roSt, srv), false))
+      | none => pure (none, srv)
       | some agreed =>
-          if req.ticket ∉ srv.consumed ∧ 1 ≤ agreed.amount ∧ agreed.amount < bound then do
-            let stmt : ROMDraftStmt PK Nullifier Context Commitment :=
-              ⟨pk, .issue ⟨agreed.ctx, agreed.amount, req.commitment⟩⟩
-            let (accept, roSt', stepFail) ← onVerify roSt stmt req.proof
-            if accept then do
-              let σ ← signTarget (tag req.commitment 0)
-              let srv' := { srv with
-                consumed := req.ticket :: srv.consumed
-                accepted := srv.accepted ++
-                  [.issue ⟨agreed.ctx, agreed.amount, req.commitment⟩] }
-              pure (some σ, ((roSt', srv'), stepFail))
-            else
-              pure (none, ((roSt', srv), stepFail))
+          (S.sign keys.2 (tag req.commitment 0)).map fun σ =>
+            (some σ, { srv with
+              consumed := req.ticket :: srv.consumed
+              accepted := srv.accepted ++
+                [.issue ⟨agreed.ctx, agreed.amount, req.commitment⟩] })
+  | .spend req, srv => do
+      let (refund?, pst') ← (policy.chooseRefund req.ctx req.nullifier req.debit
+        req.changeCommitment).run srv.policyState
+      let srv₁ := { srv with policyState := pst' }
+      match refund? with
+      | none => pure (none, srv₁)
+      | some refund =>
+          if refund < bound then
+            (S.sign keys.2 (tag req.changeCommitment refund)).map fun σ =>
+              (some ⟨refund, σ⟩, { srv₁ with
+                accepted := srv₁.accepted ++
+                  [.spend ⟨req.ctx, req.nullifier, req.debit, refund,
+                    req.changeCommitment⟩] })
           else
-            pure (none, ((roSt, srv), false))
-  | .inl (.spend req), (roSt, srv) =>
-      if req.debit < bound && !romHasSpentNullifier srv.accepted req.ctx req.nullifier then do
-        let stmt : ROMDraftStmt PK Nullifier Context Commitment :=
-          ⟨pk, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩
-        let (accept, roSt', stepFail) ← onVerify roSt stmt req.proof
-        if accept then do
-          let (refund?, pst') ← liftSample
-            ((policy.chooseRefund req.ctx req.nullifier req.debit
-              req.changeCommitment).run srv.policyState)
-          let srv₁ := { srv with policyState := pst' }
-          match refund? with
-          | none => pure (none, ((roSt', srv₁), stepFail))
-          | some refund =>
-              if refund < bound then do
-                let σ ← signTarget (tag req.changeCommitment refund)
-                let srv₂ := { srv₁ with
-                  accepted := srv₁.accepted ++
-                    [.spend ⟨req.ctx, req.nullifier, req.debit, refund, req.changeCommitment⟩] }
-                pure (some ⟨refund, σ⟩, ((roSt', srv₂), stepFail))
-              else
-                pure (none, ((roSt', srv₁), stepFail))
-        else
-          pure (none, ((roSt', srv), stepFail))
-      else
-        pure (none, ((roSt, srv), false))
-  | .inr qRO, (roSt, srv) => do
-      let (ans, roSt') ← onRO qRO roSt
-      pure (ans, ((roSt', srv), false))
+            pure (none, srv₁)
 
 /-- `ProbComp` oracle handler implementing the unextracted ROM draft-style issuer and lazy
-two-channel RO. -/
+two-channel RO via `VOLE.verifyGatedHandlerProg`. -/
 @[expose] noncomputable def romDraftOracleProg {d sdLen comLen rowLen : ℕ}
     {PK SK Nullifier Context Commitment Target Seed IV PreMsg Chal Sig PolicyState IssueHint : Type}
     [DecidableEq Nullifier] [DecidableEq Context]
@@ -351,18 +359,9 @@ two-channel RO. -/
           ROMDraftServerState Nullifier Context Commitment PolicyState) ProbComp
         (ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen
           PK Seed IV PreMsg Chal Sig IssueHint q) :=
-  fun q st =>
-    Prod.map id Prod.fst <$>
-      romDraftServerStep (sdLen := sdLen) (Chal := Chal) tag policy bound keys.1
-        (fun p => p)
-        (fun roSt stmt proof => do
-          let (ok, roSt') ← (ProbOracleComp.runState
-            (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel stmt proof)
-            voleithMemoizeProg).run roSt
-          pure (ok, roSt', false))
-        (fun m => S.sign keys.2 m)
-        (fun qRO roSt => (voleithMemoizeProg qRO).run roSt)
-        q st
+  verifyGatedHandlerProg (comLen := comLen) (Seed := Seed) (IV := IV)
+    expand chalToIdx (romDraftGate bound keys.1) checkRel
+    (romDraftBypass policy) romDraftReject (romDraftAcceptReal tag S policy bound keys)
 
 /-- Execute an unextracted ROM draft-style credit-conservation adversary against out-of-band
 `policy.agreeIssue`, issuer-chosen `policy.chooseRefund`, `1 ≤ T < bound` / `< bound` `(V4)`
@@ -437,19 +436,14 @@ private noncomputable def consDraftToExtractedInner {d sdLen comLen rowLen : ℕ
         (ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen
           PK Seed IV PreMsg Chal Sig IssueHint q)
   | .inl (.agreeIssue ctx hint), (roSt, sh) => do
-      let ans ← ProbOracleComp.query (spec := draftReply (Nullifier := Nullifier)
-        (Context := Context) (Opening := Opening) (Commitment := Commitment)
-        (IssueHint := IssueHint) Sig) (.agreeIssue ctx hint)
+      let ans ← ProbOracleComp.query (spec := draftReply Sig) (.agreeIssue ctx hint)
       let sh' := match ans with
         | none => sh
         | some ag => { sh with pending := sh.pending ++ [⟨ctx, ag.amount⟩] }
-      pure (show ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen
-          PK Seed IV PreMsg Chal Sig IssueHint (.inl (.agreeIssue ctx hint)) from ans, (roSt, sh'))
+      pure (ans, (roSt, sh'))
   | .inl (.issue req), (roSt, sh) =>
       match sh.pending[req.ticket]? with
-      | none =>
-          pure (show ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen
-            PK Seed IV PreMsg Chal Sig IssueHint (.inl (.issue req)) from none, (roSt, sh))
+      | none => pure ((none : Option Sig), (roSt, sh))
       | some agreed =>
           if req.ticket ∉ sh.consumed ∧ 1 ≤ agreed.amount ∧ agreed.amount < bound then do
             let (ok, roSt') ← ProbOracleComp.sample ((ProbOracleComp.runState
@@ -458,32 +452,19 @@ private noncomputable def consDraftToExtractedInner {d sdLen comLen rowLen : ℕ
               voleithMemoizeProg).run roSt)
             if ok then
               match extractWitnessFromTrace expand decWit roSt.1 req.proof with
-              | .spend _ => pure (show ROMDraftConservationSpec Nullifier Context Commitment d
-                  sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint (.inl (.issue req)) from
-                  none, (roSt', sh))
+              | .spend _ => pure ((none : Option Sig), (roSt', sh))
               | .issue w => do
-                  let sig? ← ProbOracleComp.query (spec := draftReply (Nullifier := Nullifier)
-                    (Context := Context) (Opening := Opening) (Commitment := Commitment)
-                    (IssueHint := IssueHint) Sig) (.issue ⟨req.ticket, req.commitment,
-                    w.nullifier, w.opening⟩)
+                  let sig? ← ProbOracleComp.query (spec := draftReply Sig)
+                    (.issue ⟨req.ticket, req.commitment, w.nullifier, w.opening⟩)
                   match sig? with
-                  | none => pure (show ROMDraftConservationSpec Nullifier Context Commitment d
-                      sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint
-                      (.inl (.issue req)) from none, (roSt', sh))
+                  | none => pure ((none : Option Sig), (roSt', sh))
                   | some σ =>
-                      let sh' := { sh with
+                      pure ((some σ : Option Sig), (roSt', { sh with
                         consumed := req.ticket :: sh.consumed
                         accepted := sh.accepted ++
-                          [.issue ⟨agreed.ctx, agreed.amount, req.commitment⟩] }
-                      pure (show ROMDraftConservationSpec Nullifier Context Commitment d
-                          sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint
-                          (.inl (.issue req)) from some σ, (roSt', sh'))
-            else
-              pure (show ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen
-                PK Seed IV PreMsg Chal Sig IssueHint (.inl (.issue req)) from none, (roSt', sh))
-          else
-            pure (show ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen
-              PK Seed IV PreMsg Chal Sig IssueHint (.inl (.issue req)) from none, (roSt, sh))
+                          [.issue ⟨agreed.ctx, agreed.amount, req.commitment⟩] }))
+            else pure ((none : Option Sig), (roSt', sh))
+          else pure ((none : Option Sig), (roSt, sh))
   | .inl (.spend req), (roSt, sh) =>
       if req.debit < bound && !romHasSpentNullifier sh.accepted req.ctx req.nullifier then do
         let (ok, roSt') ← ProbOracleComp.sample ((ProbOracleComp.runState
@@ -492,37 +473,24 @@ private noncomputable def consDraftToExtractedInner {d sdLen comLen rowLen : ℕ
           voleithMemoizeProg).run roSt)
         if ok then
           match extractWitnessFromTrace expand decWit roSt.1 req.proof with
-          | .issue _ => pure (show ROMDraftConservationSpec Nullifier Context Commitment d sdLen
-              comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint (.inl (.spend req)) from none,
-              (roSt', sh))
+          | .issue _ => pure ((none : Option (SpendReply Sig)), (roSt', sh))
           | .spend w => do
-              let rep? ← ProbOracleComp.query (spec := draftReply (Nullifier := Nullifier)
-                (Context := Context) (Opening := Opening) (Commitment := Commitment)
-                (IssueHint := IssueHint) Sig) (.spend ⟨req.ctx, req.nullifier, req.debit,
-                req.changeCommitment, w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
-                w.newNullifier, w.newCredit, w.newOpening⟩)
+              let rep? ← ProbOracleComp.query (spec := draftReply Sig)
+                (.spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment,
+                  w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
+                  w.newNullifier, w.newCredit, w.newOpening⟩)
               match rep? with
-              | none => pure (show ROMDraftConservationSpec Nullifier Context Commitment d sdLen
-                  comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint (.inl (.spend req)) from none,
-                  (roSt', sh))
+              | none => pure ((none : Option (SpendReply Sig)), (roSt', sh))
               | some rep =>
-                  let sh' := { sh with
+                  pure ((some rep : Option (SpendReply Sig)), (roSt', { sh with
                     accepted := sh.accepted ++
                       [.spend ⟨req.ctx, req.nullifier, req.debit, rep.refund,
-                        req.changeCommitment⟩] }
-                  pure (show ROMDraftConservationSpec Nullifier Context Commitment d sdLen
-                      comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint (.inl (.spend req)) from
-                      some rep, (roSt', sh'))
-        else
-          pure (show ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen PK
-            Seed IV PreMsg Chal Sig IssueHint (.inl (.spend req)) from none, (roSt', sh))
-      else
-        pure (show ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen PK
-          Seed IV PreMsg Chal Sig IssueHint (.inl (.spend req)) from none, (roSt, sh))
+                        req.changeCommitment⟩] }))
+        else pure ((none : Option (SpendReply Sig)), (roSt', sh))
+      else pure ((none : Option (SpendReply Sig)), (roSt, sh))
   | .inr qRO, (roSt, sh) => do
       let (ans, roSt') ← ProbOracleComp.sample ((voleithMemoizeProg qRO).run roSt)
-      pure (show ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen PK
-        Seed IV PreMsg Chal Sig IssueHint (.inr qRO) from ans, (roSt', sh))
+      pure (ans, (roSt', sh))
 
 /-- Straight-line extracted-model `IssuerBridge.DraftAdversary` built from an unextracted ROM
 draft-issuer adversary `A`: simulates `VOLEITHROSpec` locally, tracks agreed tickets/consumed
@@ -666,323 +634,25 @@ theorem extractedDraftAdversaryOfROM_isQueryBounded {d sdLen comLen rowLen : ℕ
     romDraftAllQueryCost (fun _ => 1)
     (fun _ _ => le_rfl) (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => le_rfl) hm
 
-private noncomputable def romDraftStepAux {d sdLen comLen rowLen : ℕ}
-    {PK SK Nullifier Context Opening Commitment Target Seed IV PreMsg Chal Sig PolicyState
+private noncomputable def romDraftAcceptExt {d sdLen comLen rowLen : ℕ}
+    {PK SK Nullifier Context Opening Commitment Target Seed IV PreMsg Sig PolicyState
       IssueHint : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    [BEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
+    [DecidableEq Commitment] [DecidableEq IV]
     (expand : BitString sdLen → BitString rowLen)
     (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
     (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context Commitment →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (bound : ℕ) (keys : PK × SK) (enforceRel : Bool) :
-    (q : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint ⊕
-      (LeafQuery d Seed IV ⊕
-        FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)) →
-      (VOLEITHTraceState d sdLen comLen rowLen
-          (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
-          ROMDraftServerState Nullifier Context Commitment PolicyState) →
-      PMF (ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen
-          PK Seed IV PreMsg Chal Sig IssueHint q ×
-        ((VOLEITHTraceState d sdLen comLen rowLen
-            (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
-            ROMDraftServerState Nullifier Context Commitment PolicyState) × Bool)) :=
-  romDraftServerStep (sdLen := sdLen) (Chal := Chal) tag policy bound keys.1
-    ProbComp.eval
-    (fun roSt stmt proof =>
-      (ProbOracleComp.runWith voleithMemoize
-        (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel stmt proof) roSt).bind
-        fun (ok, roSt') =>
-          if ok then
-            let wit := extractWitnessFromTrace expand decWit roSt.1 proof
-            let stepFail := !romDraftConservationRel com tag S bound stmt wit
-            PMF.pure (!(enforceRel && stepFail), roSt', stepFail)
-          else
-            PMF.pure (false, roSt', false))
-    (fun m => ProbComp.eval (S.sign keys.2 m))
-    (fun qRO roSt => voleithMemoize qRO roSt)
-
-private noncomputable def draftToMVInner {d sdLen comLen rowLen : ℕ}
-    {PK SK Nullifier Context Commitment Target Seed IV PreMsg Chal Sig PolicyState
-      IssueHint : Type}
-    [DecidableEq Nullifier] [DecidableEq Context]
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (bound : ℕ) (keys : PK × SK) :
-    (q : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint ⊕
-      (LeafQuery d Seed IV ⊕
-        FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)) →
-      StateT (ROMDraftServerState Nullifier Context Commitment PolicyState)
-        (ProbOracleComp (VOLEITHMultiVerifySpec d sdLen comLen rowLen
-          (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal))
-        (ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen
-          PK Seed IV PreMsg Chal Sig IssueHint q)
-  | q, srv =>
-      (fun (ans, ((_, srv'), _)) => (ans, srv')) <$>
-        romDraftServerStep (ROState := Unit) (sdLen := sdLen) (Chal := Chal)
-          tag policy bound keys.1
-          ProbOracleComp.sample
-          (fun _ stmt proof => do
-            let ok ← ProbOracleComp.query (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen
-              (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal)
-              (.inl (stmt, proof))
-            pure (ok, (), false))
-          (fun m => ProbOracleComp.sample (S.sign keys.2 m))
-          (fun qRO _ => do
-            let ans ← ProbOracleComp.query (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen
-              (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal)
-              (.inr qRO)
-            pure (ans, ()))
-          q ((), srv)
-
-private theorem isCostBounded_draftToMVInner {d sdLen comLen rowLen : ℕ}
-    {PK SK Nullifier Context Commitment Target Seed IV PreMsg Chal Sig PolicyState
-      IssueHint : Type}
-    [DecidableEq Nullifier] [DecidableEq Context]
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
+    (tag : Commitment → ℕ → Target) (S : Signature.Scheme PK SK Target Sig)
     (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
     (bound : ℕ) (keys : PK × SK)
-    {cOut : (ROMDraftStmt PK Nullifier Context Commitment ×
-        VOLEITHProof d comLen rowLen Seed IV PreMsg) ⊕
-      (LeafQuery d Seed IV ⊕
-        FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg) → ℕ}
-    {cReq : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg
-      IssueHint → ℕ}
-    {cRO : LeafQuery d Seed IV ⊕
-      FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg → ℕ}
-    (hAgree : ∀ ctx hint, 0 ≤ cReq (.agreeIssue ctx hint))
-    (hIssue : ∀ req stmt proof, cOut (.inl (stmt, proof)) ≤ cReq (.issue req))
-    (hSpend : ∀ req stmt proof, cOut (.inl (stmt, proof)) ≤ cReq (.spend req))
-    (hRO : ∀ qRO, cOut (.inr qRO) ≤ cRO qRO)
-    (prog : ProbOracleComp (ROMDraftConservationSpec Nullifier Context Commitment
-      d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context)
-    (srv₀ : ROMDraftServerState Nullifier Context Commitment PolicyState) {B : ℕ}
-    (hprog : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim cReq cRO)) prog B) :
-    IsCostBounded (Sum.elim (fun _ => 0) cOut)
-      (Prod.fst <$> (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-          (draftToMVInner (d := d) (sdLen := sdLen) (Chal := Chal) tag S policy bound keys))
-        prog).run srv₀) B := by
-  refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun q srv => ?_) hprog srv₀
-  rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
-    dsimp only [draftToMVInner, StateT.run, Sum.elim_inl, Sum.elim_inr] <;>
-    rw [OracleComp.isCostBounded_map_iff] <;>
-    dsimp only [romDraftServerStep]
-  · refine IsCostBounded.mono ?_ (hAgree ctx hint)
-    exact ProbOracleComp.isCostBounded_sample_bind fun x => by
-      cases x.1 <;> exact OracleComp.IsCostBounded.pure _ 0
-  · rcases srv.pending[req.ticket]? with _ | agreed
-    · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
-    · dsimp only
-      split_ifs
-      · exact ((ProbOracleComp.isCostBounded_query cOut (.inl _)).mono
-          (hIssue req _ req.proof)).bind_zero_right fun ok => by
-          cases ok
-          · exact OracleComp.IsCostBounded.pure _ 0
-          · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
-              OracleComp.IsCostBounded.pure _ 0
-      · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
-  · split_ifs
-    · exact ((ProbOracleComp.isCostBounded_query cOut (.inl _)).mono
-        (hSpend req _ req.proof)).bind_zero_right fun ok => by
-        cases ok
-        · exact OracleComp.IsCostBounded.pure _ 0
-        · refine ProbOracleComp.isCostBounded_sample_bind fun x => ?_
-          cases x.1
-          · exact OracleComp.IsCostBounded.pure _ 0
-          · dsimp only
-            split_ifs
-            · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
-                OracleComp.IsCostBounded.pure _ 0
-            · exact OracleComp.IsCostBounded.pure _ 0
-    · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
-  · exact ((ProbOracleComp.isCostBounded_query cOut (.inr qRO)).mono (hRO qRO)).bind_pure
-
-private theorem draftToMV_runWith_bad_le {d sdLen comLen rowLen : ℕ}
-    {PK SK Nullifier Context Opening Commitment Target Seed IV PreMsg Chal Sig PolicyState
-      IssueHint : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    [BEq (LeafQuery d Seed IV)] [LawfulBEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)]
-    [LawfulBEq (FSQuery d comLen rowLen
-      (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context Commitment →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    {bound : ℕ} {ε_rel : ℝ≥0}
-    (hSound : VOLEITHSoundnessError decWit chalToIdx
-      (romDraftConservationRel com tag S bound) checkRel ε_rel)
-    (keys : PK × SK) (pst₀ : PolicyState)
-    (prog : ProbOracleComp (ROMDraftConservationSpec Nullifier Context Commitment
-      d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context)
-    {m_proof Q_leaf Q_FS : ℕ}
-    (hm : IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftVerifyCost (fun _ => 0))) prog m_proof)
-    (hleaf : IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithLeafCost)) prog Q_leaf)
-    (hfs : IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithFSCost)) prog Q_FS) :
-    (ProbOracleComp.runWith
-        (OracleComp.withBadFlag (romDraftStepAux expand decWit chalToIdx com tag S policy checkRel
-          bound keys false))
-        prog ((([], []), ⟨pst₀, [], [], []⟩), false)).toOuterMeasure
-        {x | OracleComp.FlagBad x.2} ≤
-      (voleithKSBound d comLen (Q_leaf + m_proof * (2 ^ d - 1)) (Q_FS + m_proof) ε_rel :
-        ℝ≥0∞) := by
-  let srv₀ : ROMDraftServerState Nullifier Context Commitment PolicyState := ⟨pst₀, [], [], []⟩
-  let mvProg := Prod.fst <$> (OracleComp.interpret
-    (OracleComp.sumHandler
-      (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-      (draftToMVInner tag S policy bound keys))
-    prog).run srv₀
-  have hmv_m : IsCostBounded
-      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0))) mvProg m_proof :=
-    isCostBounded_draftToMVInner tag S policy bound keys
-      (fun _ _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ => le_rfl)
-      prog srv₀ hm
-  have hmv_leaf : IsCostBounded
-      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithLeafCost)) mvProg Q_leaf :=
-    isCostBounded_draftToMVInner tag S policy bound keys
-      (fun _ _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ => le_rfl)
-      prog srv₀ hleaf
-  have hmv_fs : IsCostBounded
-      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithFSCost)) mvProg Q_FS :=
-    isCostBounded_draftToMVInner tag S policy bound keys
-      (fun _ _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ => le_rfl)
-      prog srv₀ hfs
-  have hmv_bound := voleithMultiVerifyROM_sound_bound expand decWit chalToIdx
-    (romDraftConservationRel com tag S bound) checkRel hSound mvProg hmv_m hmv_leaf hmv_fs
-  let repState :
-      ROMDraftServerState Nullifier Context Commitment PolicyState →
-      VOLEITHTraceState d sdLen comLen rowLen
-          (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal × Bool →
-      (VOLEITHTraceState d sdLen comLen rowLen
-        (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
-        ROMDraftServerState Nullifier Context Commitment PolicyState) × Bool :=
-    fun srv (roSt, b) => ((roSt, srv), b)
-  have hmap_rom := ProbOracleComp.runWith_run_interpret_map_state
-    (draftToMVInner tag S policy bound keys)
-    (voleithMultiVerifyHandler expand decWit chalToIdx
-      (romDraftConservationRel com tag S bound) checkRel)
-    (OracleComp.withBadFlag (romDraftStepAux expand decWit chalToIdx com tag S policy
-      checkRel bound keys false))
-    repState (fun q srv ⟨roSt, b⟩ => by
-      rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
-        simp only [draftToMVInner, romDraftServerStep, StateT.run, repState, romDraftStepAux,
-          OracleComp.withBadFlag]
-      · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-          PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-        refine congrArg (PMF.bind _) (funext fun ⟨amt?, pst'⟩ => ?_)
-        cases amt? <;> simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map]
-      · rcases srv.pending[req.ticket]? with _ | agreed
-        · simp [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind, Function.comp_def, Prod.map,
-            id_eq]
-        dsimp only
-        split_ifs
-        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-            ProbOracleComp.runWith_query, voleithMultiVerifyHandler, PMF.map,
-            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
-            PMF.pure_bind]
-          refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
-          cases ok
-          · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, Bool.or_false]
-          · simp [ProbOracleComp.runWith_sample, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-              Prod.map]
-        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.map,
-            PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def, Prod.map, id_eq,
-            Bool.or_false]
-      · split_ifs
-        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-            ProbOracleComp.runWith_query, voleithMultiVerifyHandler, PMF.map,
-            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
-            PMF.pure_bind]
-          refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
-          cases ok
-          · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, Bool.or_false]
-          simp only [ite_true, Bool.false_and, Bool.not_false, ProbOracleComp.runWith_bind,
-            ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample, PMF.map,
-            Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-          refine congrArg (PMF.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
-          cases refund?
-          · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, id_eq]
-          dsimp only
-          split_ifs <;> simp [ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
-            PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
-        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.map,
-            PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def, Prod.map, id_eq,
-            Bool.or_false]
-      · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, voleithMultiVerifyHandler,
-          PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
-          PMF.pure_bind, Prod.map, id_eq, Bool.or_false])
-    prog srv₀ (([], []), false)
-  have hbad_eq :
-      ((ProbOracleComp.runWith
-          (voleithMultiVerifyHandler expand decWit chalToIdx
-            (romDraftConservationRel com tag S bound) checkRel)
-          mvProg (([], []), false)).map fun x => x.2.2) =
-        ((ProbOracleComp.runWith
-          (OracleComp.withBadFlag (romDraftStepAux expand decWit chalToIdx com tag S policy
-            checkRel bound keys false))
-          prog ((([], []), srv₀), false)).map fun x => x.2.2) := by
-    dsimp only [mvProg]
-    rw [ProbOracleComp.runWith_map, ← hmap_rom, PMF.map_comp, PMF.map_comp]
-    rfl
-  rw [show {x : Context × ((VOLEITHTraceState d sdLen comLen rowLen
-      (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
-      ROMDraftServerState Nullifier Context Commitment PolicyState) × Bool) |
-        OracleComp.FlagBad x.2} = (fun x => x.2.2) ⁻¹' {true} from rfl,
-    ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, ← hbad_eq]
-  simpa [PMF.map_comp, Function.comp_def] using hmv_bound
-
-private noncomputable def romDraftUnflaggedStep {d sdLen comLen rowLen : ℕ}
-    {PK SK Nullifier Context Opening Commitment Target Seed IV PreMsg Chal Sig PolicyState
-      IssueHint : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    [BEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context Commitment →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (bound : ℕ) (keys : PK × SK) (enforceRel : Bool)
-    (q : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint ⊕
-      (LeafQuery d Seed IV ⊕
-        FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg))
-    (st : VOLEITHTraceState d sdLen comLen rowLen
-        (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
-        ROMDraftServerState Nullifier Context Commitment PolicyState) :
-    PMF (ROMDraftConservationSpec Nullifier Context Commitment d sdLen comLen rowLen
-        PK Seed IV PreMsg Chal Sig IssueHint q ×
-      (VOLEITHTraceState d sdLen comLen rowLen
-          (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
-          ROMDraftServerState Nullifier Context Commitment PolicyState)) :=
-  (romDraftStepAux expand decWit chalToIdx com tag S policy checkRel bound keys enforceRel
-    q st).map (Prod.map id Prod.fst)
+    (tr₁ : LeafTrace d sdLen comLen Seed IV)
+    (q : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint)
+    (stmt : ROMDraftStmt PK Nullifier Context Commitment)
+    (prf : VOLEITHProof d comLen rowLen Seed IV PreMsg)
+    (srv : ROMDraftServerState Nullifier Context Commitment PolicyState) :
+    ProbComp (romDraftReply Sig q × ROMDraftServerState Nullifier Context Commitment PolicyState) :=
+  if romDraftConservationRel com tag S bound stmt (extractWitnessFromTrace expand decWit tr₁ prf)
+  then romDraftAcceptReal tag S policy bound keys q srv
+  else pure (romDraftReject q, srv)
 
 private def romDraftAcceptPred {d sdLen comLen rowLen : ℕ}
     {PK Nullifier Context Commitment Seed IV PreMsg Chal PolicyState : Type}
@@ -1002,444 +672,43 @@ private noncomputable def romDraftKeyPolDist
   (ProbComp.eval S.keyGen).bind fun keys =>
     (ProbComp.eval policy.init).map fun pst₀ => (keys, pst₀)
 
-private theorem romDraftStepAux_eval_rom {d sdLen comLen rowLen : ℕ}
-    {PK SK Nullifier Context Opening Commitment Target Seed IV PreMsg Chal Sig PolicyState
-      IssueHint : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    [BEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context Commitment →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (bound : ℕ)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec Nullifier Context Commitment
-      d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context) :
-    ProbComp.eval (romUnextractedDraftConservationExperiment expand chalToIdx tag checkRel S
-        policy bound A) =
-      (romDraftKeyPolDist S policy).bind fun (keys, pst₀) =>
-        (ProbOracleComp.runWith
-          (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys
-            false)
-          (A keys.1) (([], []), ⟨pst₀, [], [], []⟩)).map romDraftAcceptPred := by
-  simp only [romUnextractedDraftConservationExperiment, runROMUnextractedDraftConservation,
-    romDraftKeyPolDist, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbOracleComp.eval_runState, PMF.map_bind, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun keys => ?_)
-  simp only [PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun pst₀ => ?_)
-  have hstep :
-      (fun q st => ProbComp.eval (romDraftOracleProg (comLen := comLen) (Seed := Seed) (IV := IV)
-          expand chalToIdx tag S policy checkRel bound keys q st)) =
-        romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys
-          false := by
-    funext q ⟨roSt, srv⟩
-    rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
-      simp only [romDraftOracleProg, romDraftUnflaggedStep, romDraftStepAux, romDraftServerStep]
-    · simp only [ProbComp.eval_map, ProbComp.eval_bind, PMF.map, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def]
-      refine congrArg (PMF.bind _) (funext fun ⟨amt?, pst'⟩ => ?_)
-      cases amt? <;> simp [ProbComp.eval_pure, PMF.pure_bind, Prod.map, id_eq]
-    · rcases srv.pending[req.ticket]? with _ | agreed
-      · simp [ProbComp.eval_pure, PMF.map, PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
-      dsimp only
-      split_ifs
-      · simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbOracleComp.eval_runState,
-          eval_voleithMemoizeProg, PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-          PMF.bind_bind, Function.comp_def]
-        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
-        cases ok <;> simp [ProbComp.eval_pure, PMF.pure_bind, Function.comp_def, Prod.map]
-      · simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.map, PMF.monad_pure_eq_pure,
-          PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
-    · split_ifs
-      · simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbOracleComp.eval_runState,
-          eval_voleithMemoizeProg, PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-          PMF.bind_bind, Function.comp_def]
-        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
-        cases ok
-        · simp [ProbComp.eval_pure, PMF.pure_bind, Prod.map, id_eq]
-        simp only [ite_true, Bool.false_and, Bool.not_false, ProbComp.eval_pure,
-          ProbComp.eval_bind, PMF.bind_bind, PMF.pure_bind]
-        refine congrArg (PMF.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
-        cases refund?
-        · simp [ProbComp.eval_pure, PMF.pure_bind, Prod.map, id_eq]
-        dsimp only
-        split_ifs <;> simp [ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
-          Function.comp_def, Prod.map, id_eq]
-      · simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.map, PMF.monad_pure_eq_pure,
-          PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
-    · simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-      erw [eval_voleithMemoizeProg]
-  simp only [hstep, PMF.map, Function.comp_def, PMF.pure_bind, romConservationAccept,
-    romDraftAcceptPred]
+private theorem romDraftVerifyCost_pos_of_gate {d comLen rowLen : ℕ}
+    {PK Nullifier Context Commitment Seed IV PreMsg PolicyState IssueHint : Type}
+    [DecidableEq Nullifier] [DecidableEq Context]
+    (bound : ℕ) (pk : PK)
+    (q : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint)
+    (srv : ROMDraftServerState Nullifier Context Commitment PolicyState)
+    (sp : ROMDraftStmt PK Nullifier Context Commitment ×
+      VOLEITHProof d comLen rowLen Seed IV PreMsg)
+    (h : romDraftGate bound pk q srv = some sp) :
+    1 ≤ romDraftVerifyCost q := by
+  cases q <;> simp [romDraftGate, romDraftVerifyCost] at h ⊢
 
-private theorem romDraftStepAux_eval_ext {d sdLen comLen rowLen : ℕ}
-    {PK SK Nullifier Context Opening Commitment Target Seed IV PreMsg Chal Sig PolicyState
-      IssueHint : Type}
+private theorem acceptDraftSpendPre_eq_and_romDraftConservationRel {d comLen rowLen : ℕ}
+    {PK SK Nullifier Context Opening Commitment Target Seed IV PreMsg Sig PolicyState : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    [BEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
     (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context Commitment →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (bound : ℕ)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec Nullifier Context Commitment
-      d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context) :
-    ProbComp.eval (extractedDraftConservationExperiment com tag S policy bound
-        (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel bound A)) =
-      (romDraftKeyPolDist S policy).bind fun (keys, pst₀) =>
-        (ProbOracleComp.runWith
-          (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys
-            true)
-          (A keys.1) (([], []), ⟨pst₀, [], [], []⟩)).map romDraftAcceptPred := by
-  simp only [extractedDraftConservationExperiment, runExtractedDraftConservation,
-    extractedDraftAdversaryOfROM, romDraftKeyPolDist, ProbComp.eval_map, ProbComp.eval_bind,
-    ProbComp.eval_pure, ProbOracleComp.eval_runState, PMF.map_bind, PMF.bind_bind]
-  congr 1 with keys : 1
-  simp only [PMF.bind_map]
-  congr 1 with pst₀ : 1
-  let ist₀ : IssuerState Nullifier Context Opening Commitment Sig PolicyState := ⟨pst₀, [], [], []⟩
-  let sh₀ : ROMDraftShadowState Nullifier Context Commitment := ⟨[], [], []⟩
-  let drop :
-      (VOLEITHTraceState d sdLen comLen rowLen
-        (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
-        ROMDraftShadowState Nullifier Context Commitment) ×
-        IssuerState Nullifier Context Opening Commitment Sig PolicyState →
-      VOLEITHTraceState d sdLen comLen rowLen
-        (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
-        ROMDraftServerState Nullifier Context Commitment PolicyState :=
-    fun ((roSt, _), ist) =>
-      (roSt, ⟨ist.policyState, ist.pending, ist.consumed,
-        ist.accepted.map romConservationToPublicQuery⟩)
-  let draftEval : (q : DraftQuery Nullifier Context Opening Commitment Sig IssueHint) →
-      StateT (IssuerState Nullifier Context Opening Commitment Sig PolicyState) PMF
-        (draftReply Sig q) :=
-    fun dq ist => ProbComp.eval ((draftIssuerOracle com tag S policy bound keys dq).run ist)
-  let jointH := fun q
-      (st : (VOLEITHTraceState d sdLen comLen rowLen
-        (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
-        ROMDraftShadowState Nullifier Context Commitment) ×
-        IssuerState Nullifier Context Opening Commitment Sig PolicyState) =>
-    PMF.map (fun ⟨⟨a, rsh'⟩, ist'⟩ => (a, rsh', ist'))
-      (ProbOracleComp.runWith draftEval
-        (consDraftToExtractedInner expand decWit chalToIdx checkRel bound keys.1 q st.1)
-        st.2)
-  have hrun := ProbOracleComp.runWith_run_interpret
-    (consDraftToExtractedInner expand decWit chalToIdx checkRel bound keys.1)
-    draftEval (A keys.1) (([], []), sh₀) ist₀
-  let shadowOf : ROMDraftServerState Nullifier Context Commitment PolicyState →
-      ROMDraftShadowState Nullifier Context Commitment :=
-    fun srv => ⟨srv.pending, srv.consumed, srv.accepted⟩
-  have hstep : ∀ q s, s.1.2 = shadowOf (drop s).2 →
-      (jointH q s).map (fun (a, s') => (a, drop s', s'.1.2)) =
-        (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys true
-          q (drop s)).map (fun (a, t) => (a, t, shadowOf t.2)) := by
-    intro q ⟨⟨roSt, sh⟩, ist⟩ hs
-    obtain rfl : sh = ⟨ist.pending, ist.consumed, ist.accepted.map romConservationToPublicQuery⟩ :=
-      hs
-    rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
-      simp only [jointH, drop, shadowOf, romDraftUnflaggedStep, romDraftStepAux,
-        romDraftServerStep, consDraftToExtractedInner]
-    · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, draftEval, PMF.map, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-      erw [run_draftIssuerOracle_agreeIssue]
-      simp only [ProbComp.eval_bind, PMF.bind_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨amt?, pst'⟩ => ?_)
-      cases amt? <;> simp [ProbComp.eval_pure, PMF.pure_bind]
-    · rcases hpen : ist.pending[req.ticket]? with _ | agreed
-      · simp [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind]
-      dsimp only
-      split_ifs with hcond
-      · simp only [ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.eval_runState, eval_voleithMemoizeProg,
-          PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-          Function.comp_def, PMF.pure_bind]
-        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
-        cases ok
-        · simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
-        dsimp only
-        cases hwit : extractWitnessFromTrace expand decWit roSt.1 req.proof with
-        | spend wit => simp [romDraftConservationRel, ProbOracleComp.runWith_pure, PMF.pure_bind]
-        | issue w =>
-          simp only [draftEval, ite_true, ProbOracleComp.runWith_bind,
-            ProbOracleComp.runWith_query]
-          erw [run_draftIssuerOracle_issue]
-          by_cases hcom : com w.nullifier agreed.ctx agreed.amount w.opening = req.commitment <;>
-            simp [acceptDraftIssue, hpen, hcond, hcom, romDraftConservationRel,
-              Conservation.Request.signedMessage, ProbComp.eval_pure,
-              PMF.bind_bind, PMF.pure_bind, ProbOracleComp.runWith_pure,
-              romConservationToPublicQuery]
-      · simp [PMF.map, PMF.pure_bind, ProbOracleComp.runWith_pure]
-    · have hpre_eq : ∀ w : ROMSpendWitness Nullifier Opening Sig,
-          acceptDraftSpendPre com tag S bound keys.1 ist
-              ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment,
-                w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
-                w.newNullifier, w.newCredit, w.newOpening⟩ =
-            ((req.debit < bound && !romHasSpentNullifier
-                (ist.accepted.map romConservationToPublicQuery) req.ctx req.nullifier) &&
-              romDraftConservationRel com tag S bound
-                ⟨keys.1, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩
-                (.spend w)) := by
-        intro w
-        refine Bool.eq_iff_iff.2 ?_
-        simp only [acceptDraftSpendPre, DraftSpendRequest.withinRange, Conservation.acceptRequest,
-          Conservation.acceptLocal, Conservation.SpendRequest.inputNote, romDraftConservationRel,
-          ← romHasSpentNullifier_map]
-        dsimp only [DraftSpendRequest.toSpendRequest]
-        simp only [Bool.and_eq_true, Bool.not_eq_true']
-        repeat erw [decide_eq_true_eq]
-        tauto
-      split_ifs with hcond
-      · simp only [ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.eval_runState, eval_voleithMemoizeProg,
-          PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-          Function.comp_def, PMF.pure_bind]
-        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
-        cases ok
-        · simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
-        dsimp only
-        cases hwit : extractWitnessFromTrace expand decWit roSt.1 req.proof with
-        | issue wit => simp [romDraftConservationRel, ProbOracleComp.runWith_pure, PMF.pure_bind]
-        | spend w =>
-          simp only [draftEval, ite_true, ProbOracleComp.runWith_bind,
-            ProbOracleComp.runWith_query]
-          erw [run_draftIssuerOracle_spend]
-          rw [hpre_eq w, hcond, Bool.true_and]
-          cases hrel : romDraftConservationRel com tag S bound
-              ⟨keys.1, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩
-              (.spend w)
-          · erw [ProbComp.eval_pure, PMF.pure_bind]
-            simp [ProbOracleComp.runWith_pure]
-          erw [ProbComp.eval_bind]
-          simp only [Bool.not_true, Bool.and_false, Bool.not_false, ↓reduceIte, PMF.bind_bind,
-            PMF.pure_bind]
-          refine congrArg (PMF.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
-          rcases refund? with _ | refund
-          · erw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
-            simp
-          by_cases href : refund < bound
-          · simp only [href, ↓reduceIte, Conservation.Request.signedMessage,
-              DraftSpendRequest.toSpendRequest, PMF.bind_bind, PMF.pure_bind]
-            erw [ProbComp.eval_bind]
-            simp only [PMF.bind_bind]
-            refine congrArg (PMF.bind _) (funext fun σ => ?_)
-            erw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
-            simp [romConservationToPublicQuery]
-          · simp only [href, ↓reduceIte]
-            erw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
-            simp
-      · simp [PMF.map, PMF.pure_bind, ProbOracleComp.runWith_pure]
-    · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        ProbOracleComp.runWith_pure, PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-        PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-      erw [eval_voleithMemoizeProg]
-      rfl
-  have hmap_ext :
-      (ProbOracleComp.runWith jointH (A keys.1) ((([], []), sh₀), ist₀)).map
-          (Prod.map id drop) =
-        ProbOracleComp.runWith
-          (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys
-            true)
-          (A keys.1) (([], []), ⟨pst₀, [], [], []⟩) :=
-    ProbOracleComp.runWith_map_state_of_redundant _ _ drop (fun s => s.1.2)
-      (fun t => shadowOf t.2) hstep (A keys.1) ((([], []), sh₀), ist₀) rfl
-  have hrun' :
-      ProbOracleComp.runWith draftEval
-          (Prod.fst <$> (OracleComp.interpret (OracleComp.sumHandler
-            (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-            (consDraftToExtractedInner expand decWit chalToIdx checkRel bound keys.1))
-            (A keys.1)).run (([], []), sh₀)) ist₀ =
-        (ProbOracleComp.runWith jointH (A keys.1) ((([], []), sh₀), ist₀)).map
-          fun (ctx, s) => (ctx, s.2) := by
-    rw [ProbOracleComp.runWith_map]
-    erw [hrun]
-    simp only [jointH, StateT.run, PMF.map_comp, Function.comp_def, Prod.map, id_eq]
-  erw [hrun']
-  dsimp only [Function.comp_def]
-  rw [PMF.bind_map, ← hmap_ext, PMF.map_comp]
-  simp only [PMF.map, PMF.pure_bind, Function.comp_def]
-  refine congrArg (PMF.bind (ProbOracleComp.runWith jointH (A keys.1) ((([], []), sh₀), ist₀)))
-    (funext fun ⟨ctx, ((roSt, sh), ist)⟩ => congrArg PMF.pure ?_)
-  dsimp only [Function.comp_def, extractedDraftConservationAccept,
-    Conservation.extractedConservationAccept, romDraftAcceptPred, drop]
-  simp only [Prod.map, id_eq, List.map_map, Function.comp_def, List.map_id']
-  rw [← romIssuedAmount_map, ← romGrantedRefund_map, ← romSpentDebit_map]
-
-private theorem identicalUntilBad_romDraftStep {d sdLen comLen rowLen : ℕ}
-    {PK SK Nullifier Context Opening Commitment Target Seed IV PreMsg Chal Sig PolicyState
-      IssueHint : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    [BEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context Commitment →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (bound : ℕ) (keys : PK × SK) :
-    ProbOracleComp.IdenticalUntilBad
-      (OracleComp.withBadFlag (romDraftStepAux (comLen := comLen) (Seed := Seed) (IV := IV)
-        expand decWit chalToIdx com tag S policy checkRel bound keys false))
-      (OracleComp.withBadFlag (romDraftStepAux (comLen := comLen) (Seed := Seed) (IV := IV)
-        expand decWit chalToIdx com tag S policy checkRel bound keys true))
-      OracleComp.FlagBad := by
-  classical
-  have hne : ∀ {α β : Type} {x y : α} {s₁ s₂ : β}, ¬((x, (s₁, false)) = (y, (s₂, true))) :=
-    fun h => Bool.false_ne_true (congrArg (fun z => z.2.2) h)
-  refine ProbOracleComp.identicalUntilBad_withBadFlag _ _ fun q ⟨roSt, srv⟩ a ⟨roSt', srv'⟩ => ?_
-  rcases q with (⟨ctx, hint⟩ | req | req) | qRO
-  · rfl
-  · change Option Sig at a
-    simp only [romDraftStepAux, romDraftServerStep]
-    rcases srv.pending[req.ticket]? with _ | agreed
-    · rfl
-    · dsimp only
-      split_ifs
-      · simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind]
-        rw [PMF.bind_apply]
-        refine tsum_congr fun ⟨ok, roSt_m⟩ => congrArg (_ * ·) ?_
-        cases ok
-        · simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
-        · cases hrel : romDraftConservationRel com tag S bound
-              ⟨keys.1, .issue ⟨agreed.ctx, agreed.amount, req.commitment⟩⟩
-              (extractWitnessFromTrace expand decWit roSt.1 req.proof)
-          · simp only [Bool.false_and, Bool.true_and, Bool.not_false, Bool.not_true,
-              Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
-            rw [PMF.bind_apply, PMF.pure_apply, ite_eq_right_of_eq_false _ _ (eq_false hne)]
-            exact Eq.trans (tsum_congr fun σ => by
-              simp only [PMF.pure_apply, ite_eq_right_of_eq_false _ _ (eq_false hne), mul_zero])
-              tsum_zero
-          · simp only [Bool.and_false, Bool.not_true, Bool.not_false, ↓reduceIte, PMF.pure_bind]
-      · rfl
-  · change Option (SpendReply Sig) at a
-    simp only [romDraftStepAux, romDraftServerStep]
-    split_ifs
-    · simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind]
-      rw [PMF.bind_apply]
-      refine tsum_congr fun ⟨ok, roSt_m⟩ => congrArg (_ * ·) ?_
-      cases ok
-      · simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
-      · cases hrel : romDraftConservationRel com tag S bound
-            ⟨keys.1, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩
-            (extractWitnessFromTrace expand decWit roSt.1 req.proof)
-        · simp only [Bool.false_and, Bool.true_and, Bool.not_false, Bool.not_true,
-            Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
-          rw [PMF.bind_apply, PMF.pure_apply, ite_eq_right_of_eq_false _ _ (eq_false hne)]
-          refine Eq.trans (tsum_congr fun ⟨refund?, pst'⟩ =>
-            mul_eq_zero_of_right _ ?_) tsum_zero
-          cases refund? with
-          | none =>
-            exact PMF.pure_apply _ _ ▸ ite_eq_right_of_eq_false _ _ (eq_false hne)
-          | some refund =>
-            by_cases href : refund < bound
-            · simp only [href, ↓reduceIte, PMF.bind_apply]
-              exact Eq.trans (tsum_congr fun σ => by
-                simp only [PMF.pure_apply, ite_eq_right_of_eq_false _ _ (eq_false hne),
-                  mul_zero]) tsum_zero
-            · simp only [href, ↓reduceIte]
-              exact PMF.pure_apply _ _ ▸ ite_eq_right_of_eq_false _ _ (eq_false hne)
-        · simp only [Bool.and_false, Bool.not_true, Bool.not_false, ↓reduceIte, PMF.pure_bind]
-    · rfl
-  · rfl
-
-private theorem romDraft_perKey_conservation_le {d sdLen comLen rowLen : ℕ}
-    {PK SK Nullifier Context Opening Commitment Target Seed IV PreMsg Chal Sig PolicyState
-      IssueHint : Type}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    [BEq (LeafQuery d Seed IV)] [LawfulBEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)]
-    [LawfulBEq (FSQuery d comLen rowLen
-      (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context Commitment →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    {bound : ℕ} {ε_rel : ℝ≥0}
-    (hSound : VOLEITHSoundnessError decWit chalToIdx
-      (romDraftConservationRel com tag S bound) checkRel ε_rel)
-    (keys : PK × SK) (pst₀ : PolicyState)
-    (prog : ProbOracleComp (ROMDraftConservationSpec Nullifier Context Commitment
-      d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context)
-    {m_proof Q_leaf Q_FS : ℕ}
-    (hm : IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftVerifyCost (fun _ => 0))) prog m_proof)
-    (hleaf : IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithLeafCost)) prog Q_leaf)
-    (hfs : IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithFSCost)) prog Q_FS) :
-    ((ProbOracleComp.runWith
-        (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys false)
-        prog (([], []), ⟨pst₀, [], [], []⟩)).map romDraftAcceptPred) true ≤
-      ((ProbOracleComp.runWith
-          (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys true)
-          prog (([], []), ⟨pst₀, [], [], []⟩)).map romDraftAcceptPred) true +
-        (voleithKSBound d comLen (Q_leaf + m_proof * (2 ^ d - 1)) (Q_FS + m_proof) ε_rel :
-          ℝ≥0∞) := by
-  have hdropRom := ProbOracleComp.runWith_withBadFlag_map_fst
-    (romDraftStepAux expand decWit chalToIdx com tag S policy checkRel bound keys false)
-    (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys false)
-    (fun _ _ => rfl) prog (([], []), ⟨pst₀, [], [], []⟩) false
-  have hdropExt := ProbOracleComp.runWith_withBadFlag_map_fst
-    (romDraftStepAux expand decWit chalToIdx com tag S policy checkRel bound keys true)
-    (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys true)
-    (fun _ _ => rfl) prog (([], []), ⟨pst₀, [], [], []⟩) false
-  have hdiff := (identicalUntilBad_romDraftStep expand decWit chalToIdx com tag S policy checkRel
-    bound keys).bind_apply_le prog ((([], []), ⟨pst₀, [], [], []⟩), false)
-    (fun x => PMF.pure (romDraftAcceptPred (x.1, x.2.1))) true
-  have hbad := draftToMV_runWith_bad_le expand decWit chalToIdx com tag S policy checkRel hSound
-    keys pst₀ prog hm hleaf hfs
-  have heq₁ :
-      ((ProbOracleComp.runWith
-          (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys false)
-          prog (([], []), ⟨pst₀, [], [], []⟩)).map romDraftAcceptPred) true =
-        ((ProbOracleComp.runWith
-            (OracleComp.withBadFlag (romDraftStepAux expand decWit chalToIdx com tag S policy
-              checkRel bound keys false))
-            prog ((([], []), ⟨pst₀, [], [], []⟩), false)).bind
-          fun x => PMF.pure (romDraftAcceptPred (x.1, x.2.1))) true := by
-    rw [← hdropRom, PMF.map_comp]
-    rfl
-  have heq₂ :
-      ((ProbOracleComp.runWith
-          (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys true)
-          prog (([], []), ⟨pst₀, [], [], []⟩)).map romDraftAcceptPred) true =
-        ((ProbOracleComp.runWith
-            (OracleComp.withBadFlag (romDraftStepAux expand decWit chalToIdx com tag S policy
-              checkRel bound keys true))
-            prog ((([], []), ⟨pst₀, [], [], []⟩), false)).bind
-          fun x => PMF.pure (romDraftAcceptPred (x.1, x.2.1))) true := by
-    rw [← hdropExt, PMF.map_comp]
-    rfl
-  rw [heq₁]
-  refine hdiff.trans ?_
-  rw [← heq₂]
-  exact add_le_add (le_refl _) hbad
+    (tag : Commitment → ℕ → Target) (S : Signature.Scheme PK SK Target Sig)
+    (bound : ℕ) (pk : PK)
+    (ist : IssuerState Nullifier Context Opening Commitment Sig PolicyState)
+    (req : ROMDraftSpendRequest Nullifier Context Commitment d comLen rowLen Seed IV PreMsg)
+    (w : ROMSpendWitness Nullifier Opening Sig) :
+    acceptDraftSpendPre com tag S bound pk ist
+        ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment,
+          w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
+          w.newNullifier, w.newCredit, w.newOpening⟩ =
+      ((req.debit < bound && !romHasSpentNullifier
+          (ist.accepted.map romConservationToPublicQuery) req.ctx req.nullifier) &&
+        romDraftConservationRel com tag S bound
+          ⟨pk, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩ (.spend w)) := by
+  refine Bool.eq_iff_iff.2 ?_
+  simp only [acceptDraftSpendPre, DraftSpendRequest.withinRange, Conservation.acceptRequest,
+    Conservation.acceptLocal, Conservation.SpendRequest.inputNote, romDraftConservationRel,
+    ← romHasSpentNullifier_map]
+  dsimp only [DraftSpendRequest.toSpendRequest]
+  simp only [Bool.and_eq_true, Bool.not_eq_true']
+  repeat erw [decide_eq_true_eq]
+  tauto
 
 /-- Concrete query-bounded reduction (not an asymptotic PPT certificate; #7068): winning
 `romUnextractedDraftConservationExperiment` transfers straight-line via
@@ -1482,12 +751,89 @@ theorem unextractedDraftConservationExperiment_succProbability_le_extracted
         A).succProbability ≤
       (extractedDraftConservationExperiment com tag S policy bound
         (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel bound A)).succProbability +
-        voleithKSBound d comLen (Q_leaf + m_proof * (2 ^ d - 1)) (Q_FS + m_proof) ε_rel :=
-  bind_tsum_add_voleithKSBound_toNNReal _ _ (romDraftKeyPolDist S policy) _ _ _
-    (fun kp => romDraft_perKey_conservation_le expand decWit chalToIdx com tag S policy checkRel
-      hSound kp.1 kp.2 (A kp.1.1) (hm kp.1.1) (hleaf kp.1.1) (hfs kp.1.1))
-    (romDraftStepAux_eval_rom expand decWit chalToIdx com tag S policy checkRel bound A)
-    (romDraftStepAux_eval_ext expand decWit chalToIdx com tag S policy checkRel bound A)
+        voleithKSBound d comLen (Q_leaf + m_proof * (2 ^ d - 1)) (Q_FS + m_proof) ε_rel := by
+  refine bind_tsum_add_voleithKSBound_toNNReal _ _ (romDraftKeyPolDist S policy) _ _ _
+    (fun kp => toOuterMeasure_runWith_verifyGatedHandler_le expand decWit chalToIdx
+      (romDraftConservationRel com tag S bound) (romDraftGate bound kp.1.1) checkRel hSound
+      (romDraftBypass policy) romDraftReject (romDraftAcceptReal tag S policy bound kp.1)
+      (romDraftAcceptExt expand decWit com tag S policy bound kp.1)
+      (fun _ _ _ _ _ _ hrel => by simp [romDraftAcceptExt, hrel])
+      ⟨kp.2, [], [], []⟩ (A kp.1.1) romDraftVerifyCost
+      (romDraftVerifyCost_pos_of_gate bound kp.1.1)
+      (hm kp.1.1) (hleaf kp.1.1) (hfs kp.1.1) romDraftAcceptPred)
+    (by simp only [romUnextractedDraftConservationExperiment, runROMUnextractedDraftConservation,
+      romDraftOracleProg, romDraftKeyPolDist, ProbOracleComp.eval_runState,
+      verifyGatedHandlerProg_eval, romConservationAccept, romDraftAcceptPred,
+      pmf_norm, PMF.map, Function.comp_def]) ?_
+  simp only [extractedDraftConservationExperiment, runExtractedDraftConservation,
+    extractedDraftAdversaryOfROM, romDraftKeyPolDist, ProbOracleComp.eval_runState,
+    runWith_norm, pmf_norm]
+  congr 1 with keys : 1
+  congr 1 with pst₀ : 1
+  erw [← ProbOracleComp.runWith_map_state_of_redundant
+    (oracle := fun q st => PMF.map (fun x => (x.1.1, x.1.2, x.2)) (ProbOracleComp.runWith
+      (fun dq i => ProbComp.eval ((draftIssuerOracle com tag S policy bound keys dq).run i))
+      (consDraftToExtractedInner expand decWit chalToIdx checkRel bound keys.1 q st.1) st.2))
+    (represent := fun s => (s.1.1, ROMDraftServerState.mk s.2.policyState s.2.pending s.2.consumed
+      (s.2.accepted.map romConservationToPublicQuery)))
+    (extra := fun s => s.1.2) (extra' := fun t => ⟨t.2.pending, t.2.consumed, t.2.accepted⟩)
+    (s := ((([], []), ⟨[], [], []⟩), ⟨pst₀, [], [], []⟩)) (hs := rfl)]
+  · simp only [pmf_norm, PMF.map, Function.comp_def, extractedDraftConservationAccept,
+      Conservation.extractedConservationAccept, romDraftAcceptPred,
+      ← romIssuedAmount_map, ← romGrantedRefund_map, ← romSpentDebit_map, List.map_map]
+    rfl
+  · intro q ⟨⟨roSt, sh⟩, ist⟩ hs
+    obtain rfl : sh = ⟨ist.pending, ist.consumed, ist.accepted.map _⟩ := hs
+    rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
+      simp only [consDraftToExtractedInner, verifyGatedHandler, romDraftGate, pmf_norm]
+    · simp only [romDraftBypass, runWith_norm, pmf_norm]
+      erw [run_draftIssuerOracle_agreeIssue]
+      simp only [pmf_norm]
+      congr 1 with ⟨_ | amt, pst'⟩ : 1 <;> simp [runWith_norm, pmf_norm]
+    · rcases hpen : ist.pending[req.ticket]? with _ | agreed
+      · simp [romDraftBypass, runWith_norm, pmf_norm]
+      dsimp only
+      split_ifs with hcond
+      · simp only [runWith_norm, pmf_norm, ProbOracleComp.eval_runState, eval_voleithMemoizeProg]
+        congr 1 with ⟨_ | _, roSt'⟩ : 1
+        · simp [romDraftReject, runWith_norm, pmf_norm]
+        rcases hwit : extractWitnessFromTrace expand decWit roSt.1 req.proof with w | _
+        · simp only [romDraftAcceptExt, hwit, ite_true, runWith_norm, pmf_norm]
+          erw [run_draftIssuerOracle_issue]
+          by_cases hcom : com w.nullifier agreed.ctx agreed.amount w.opening = req.commitment <;>
+            simp [acceptDraftIssue, hpen, hcond, hcom, romDraftConservationRel, romDraftAcceptReal,
+              romDraftReject, Conservation.Request.signedMessage, romConservationToPublicQuery,
+              runWith_norm, pmf_norm, PMF.map, Function.comp_def]
+        · simp [romDraftAcceptExt, hwit, romDraftConservationRel, romDraftReject,
+            runWith_norm, pmf_norm]
+      · simp [romDraftBypass, runWith_norm, pmf_norm]
+    · split_ifs with hcond
+      · simp only [runWith_norm, pmf_norm, ProbOracleComp.eval_runState, eval_voleithMemoizeProg]
+        congr 1 with ⟨_ | _, roSt'⟩ : 1
+        · simp [romDraftReject, runWith_norm, pmf_norm]
+        rcases hwit : extractWitnessFromTrace expand decWit roSt.1 req.proof with _ | w
+        · simp [romDraftAcceptExt, hwit, romDraftConservationRel, romDraftReject,
+            runWith_norm, pmf_norm]
+        · simp only [romDraftAcceptExt, hwit, ite_true, runWith_norm, pmf_norm]
+          erw [run_draftIssuerOracle_spend,
+            show ∀ {γ dq} (p : ProbComp (Option (SpendReply Sig) × _))
+              (f : draftReply (IssueHint := IssueHint) Sig (.spend dq) × _ → PMF γ),
+              PMF.bind (α := draftReply (IssueHint := IssueHint) Sig (.spend dq) × _)
+                (ProbComp.eval (α := draftReply (IssueHint := IssueHint) Sig (.spend dq) × _) p) f =
+                (ProbComp.eval p).bind (fun x : Option (SpendReply Sig) × _ => f x) from
+              fun _ _ => rfl]
+          rw [acceptDraftSpendPre_eq_and_romDraftConservationRel, hcond, Bool.true_and]
+          cases romDraftConservationRel com tag S bound _ (.spend w)
+          · simp [romDraftReject, runWith_norm, pmf_norm]
+          · simp only [↓reduceIte, romDraftAcceptReal, pmf_norm]
+            congr 1 with ⟨_ | refund, pst'⟩ : 1
+            · simp [runWith_norm, pmf_norm]
+            · by_cases hlt : refund < bound <;> simp [hlt, Conservation.Request.signedMessage,
+                DraftSpendRequest.toSpendRequest, romConservationToPublicQuery,
+                runWith_norm, pmf_norm, PMF.map, Function.comp_def]
+      · simp [romDraftBypass, runWith_norm, pmf_norm]
+    · simp only [runWith_norm, pmf_norm, PMF.map, Function.comp_def]
+      erw [eval_voleithMemoizeProg]
 
 /-- Concrete query-bounded unextracted ROM draft-issuer credit conservation at `tag = Prod.mk`:
 composes `unextractedDraftConservationExperiment_succProbability_le_extracted` with

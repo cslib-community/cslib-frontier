@@ -7,7 +7,7 @@ Authors: Erik Demaine, OpenAI
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColorsRayParity
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
-import CslibFrontier.Foundations.Geometry.Polygonal.Noncrossing
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 
 /-!
 Actual real-parameter and half-open endpoint tests. The drawing tests use genuine embeddings

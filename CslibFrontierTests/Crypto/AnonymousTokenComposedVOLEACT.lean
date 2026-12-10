@@ -16,14 +16,12 @@ import Mathlib.Tactic.NormNum
 /-!
 # Clients and non-vacuity regressions for composed unextracted-ROM VOLE-ACT-MQ conservation
 
-Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `DraftROBridge`, `ACTMQ`,
-`IssuerBridge`) through ordinary `module` imports:
-* finite-field `Fin 4 → ZMod 257` instantiation under `NoteInRange 256`, instantiating
-  `eval_extractedDraftConservationExperiment_eq_actMQ`,
-  `unextractedDraftACTMQConservation_verifyQueryBound`,
-  `unextractedDraftACTMQConservation_queryBound`,
-  `unextractedDraftACTMQConservation_succProbability_le`, and
-  `unextractedDraftACTMQConservation_succProbability_le_of_correct`;
+Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `ACTMQ`, `IssuerBridge`) through
+ordinary `module` imports:
+* finite-field `Fin 4 → ZMod 257` instantiation under `NoteInRange 256`
+  (`actEmbed_fin4_zmod257_injOn`), plus concrete
+  `unextractedDraftACTMQConservation_succProbability_le` and
+  `unextractedDraftACTMQConservation_succProbability_le_of_correct` bounds;
 * non-rejecting `draftMacCheckRel` soundness (`VOLEITHSoundnessError` at `1 / 2 ^ d`) for
   `romDraftConservationRel`, driving
   `unextractedDraftACTMQConservation_succProbability_le_of_correct` and
@@ -31,9 +29,9 @@ Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `DraftROBridge`, `AC
   `Crypto.Commitment.Scheme` and `hverify` discharged) alongside `< 1` `voleithKSBound` checks;
 * positive honest stateful run (`.agreeIssue 1 10` → `.issue` → `.spend` with change credit `6`,
   satisfying `10 + 0 = 6 + 4`, and policy refund `1` in the tag, `succProbability = 0`), positive
-  game-winnability witness (under a trivially true `checkRel`, `succProbability = 1`), and `(V4)`
-  boundary rejections at `bound = 16` (`T = 16` in `.issue` and `debit = 16` in `.spend`, returning
-  `none` and leaving `acceptedQueries` unchanged).
+  game-winnability witness (`succProbability = 1`), and `(V4)` boundary rejections at `bound = 16`
+  (`T = 16` in `.issue` and `debit = 16` in `.spend`, returning `none` and leaving
+  `acceptedQueries` unchanged).
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -88,177 +86,6 @@ private theorem actEmbed_fin4_zmod257_injOn :
     have h3 := congrFun h 3
     simp only [refundEmbedZMod, Matrix.cons_val] at h3
     exact zmod257_natCast_inj hx₁ hx₂ h3
-
--- Direct `eval_extractedDraftConservationExperiment_eq_actMQ` simulation check over `ZMod 257`.
-example {Opening PK SK Sig PolicyState IssueHint Tail : Type} [DecidableEq Tail]
-    (F : Opening → Fin 4 → ZMod 257) (G : Opening → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig)
-    (policy : IssuerPolicy PolicyState (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) IssueHint)
-    (bound : ℕ)
-    (A : DraftAdversary (ZMod 257) (ZMod 257) Opening ((Fin 4 → ZMod 257) × Tail) PK Sig
-      IssueHint) :
-    ProbComp.eval
-        (extractedDraftConservationExperiment (actCom F G encodeStateZMod)
-          (actTag refundEmbedZMod) S policy bound A) =
-      ProbComp.eval
-        (ACTMQ.actMQConservationExperiment bound (actCom F G encodeStateZMod)
-          (actTag refundEmbedZMod) S
-          (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy bound
-            A)) :=
-  eval_extractedDraftConservationExperiment_eq_actMQ (actCom F G encodeStateZMod)
-    (actTag refundEmbedZMod) S policy bound A
-
--- General (non-`Correct`) composed bound with explicit `invalidReplyExperiment` term.
-example {sdLen comLen rowLen : ℕ} {Opening PK SK Sig Seed IV PreMsg Chal PolicyState
-    IssueHint Tail : Type}
-    [DecidableEq Tail] [DecidableEq Opening] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery 3 Seed IV)] [LawfulBEq (LeafQuery 3 Seed IV)]
-    [BEq (FSQuery 3 comLen rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [LawfulBEq (FSQuery 3 comLen rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness (ZMod 257) Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ 3))
-    (F : Opening → Fin 4 → ZMod 257) (G : Opening → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig)
-    (policy : IssuerPolicy PolicyState (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) →
-      (Fin 3 → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    {ε_rel : ℝ≥0}
-    (hSound : VOLEITHSoundnessError decWit chalToIdx
-      (romDraftConservationRel (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S 256)
-      checkRel ε_rel)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec (ZMod 257) (ZMod 257)
-      ((Fin 4 → ZMod 257) × Tail) 3 sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint)
-      (ZMod 257))
-    {m_proof Q_leaf Q_FS : ℕ}
-    (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftVerifyCost (fun _ => 0))) (A pk) m_proof)
-    (hleaf : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithLeafCost)) (A pk) Q_leaf)
-    (hfs : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithFSCost)) (A pk) Q_FS) :
-    Experiment.succProbability
-        (romUnextractedDraftConservationExperiment expand chalToIdx (actTag refundEmbedZMod)
-          checkRel S policy 256 A) ≤
-      Experiment.succProbability
-          (clawExperiment S (UOV.structuredTarget F G)
-            (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateZMod refundEmbedZMod)
-              (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-                (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-                  (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A))))) +
-        Experiment.succProbability
-          (gCollisionExperiment G
-            (gCollisionReduction S
-              (Credit.target (actCom F G encodeStateZMod) (actTag refundEmbedZMod))
-              (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-                (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-                  (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A))))) +
-        Experiment.succProbability
-          (invalidReplyExperiment S
-            (Credit.target (actCom F G encodeStateZMod) (actTag refundEmbedZMod))
-            (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-              (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-                (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A)))) +
-        voleithKSBound 3 comLen (Q_leaf + m_proof * (2 ^ 3 - 1)) (Q_FS + m_proof) ε_rel :=
-  unextractedDraftACTMQConservation_succProbability_le expand decWit chalToIdx F G
-    encodeStateZMod refundEmbedZMod actEmbed_fin4_zmod257_injOn S policy checkRel hSound A hm
-    hleaf hfs
-
--- `S.Correct` composed unextracted-ROM VOLE-ACT-MQ credit conservation over `Fin 4 → ZMod 257`.
-example {sdLen comLen rowLen : ℕ} {Opening PK SK Sig Seed IV PreMsg Chal PolicyState
-    IssueHint Tail : Type}
-    [DecidableEq Tail] [DecidableEq Opening] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery 3 Seed IV)] [LawfulBEq (LeafQuery 3 Seed IV)]
-    [BEq (FSQuery 3 comLen rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [LawfulBEq (FSQuery 3 comLen rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness (ZMod 257) Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ 3))
-    (F : Opening → Fin 4 → ZMod 257) (G : Opening → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig) (hS : S.Correct)
-    (policy : IssuerPolicy PolicyState (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) →
-      (Fin 3 → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    {ε_rel : ℝ≥0}
-    (hSound : VOLEITHSoundnessError decWit chalToIdx
-      (romDraftConservationRel (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S 256)
-      checkRel ε_rel)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec (ZMod 257) (ZMod 257)
-      ((Fin 4 → ZMod 257) × Tail) 3 sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint)
-      (ZMod 257))
-    {m_proof Q_leaf Q_FS : ℕ}
-    (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftVerifyCost (fun _ => 0))) (A pk) m_proof)
-    (hleaf : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithLeafCost)) (A pk) Q_leaf)
-    (hfs : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithFSCost)) (A pk) Q_FS) :
-    Experiment.succProbability
-        (romUnextractedDraftConservationExperiment expand chalToIdx (actTag refundEmbedZMod)
-          checkRel S policy 256 A) ≤
-      Experiment.succProbability
-          (clawExperiment S (UOV.structuredTarget F G)
-            (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateZMod refundEmbedZMod)
-              (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-                (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-                  (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A))))) +
-        Experiment.succProbability
-          (gCollisionExperiment G
-            (gCollisionReduction S
-              (Credit.target (actCom F G encodeStateZMod) (actTag refundEmbedZMod))
-              (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-                (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-                  (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A))))) +
-        voleithKSBound 3 comLen (Q_leaf + m_proof * (2 ^ 3 - 1)) (Q_FS + m_proof) ε_rel :=
-  unextractedDraftACTMQConservation_succProbability_le_of_correct expand decWit chalToIdx F G
-    encodeStateZMod refundEmbedZMod actEmbed_fin4_zmod257_injOn S hS policy checkRel hSound A hm
-    hleaf hfs
-
--- Composed sharp verification-query budget (`m_proof`) and total `DraftQuery` budget (`m_all`).
-example {sdLen comLen rowLen : ℕ} {Opening PK SK Sig Seed IV PreMsg Chal PolicyState
-    IssueHint Tail : Type}
-    [DecidableEq Tail] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery 3 Seed IV)]
-    [BEq (FSQuery 3 comLen rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness (ZMod 257) Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ 3))
-    (F : Opening → Fin 4 → ZMod 257) (G : Opening → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig)
-    (policy : IssuerPolicy PolicyState (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) →
-      (Fin 3 → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec (ZMod 257) (ZMod 257)
-      ((Fin 4 → ZMod 257) × Tail) 3 sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint)
-      (ZMod 257))
-    {m_proof m_all : ℕ}
-    (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftVerifyCost (fun _ => 0))) (A pk) m_proof)
-    (hall : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftAllQueryCost (fun _ => 0))) (A pk) m_all)
-    (pk : PK) :
-    (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateZMod refundEmbedZMod)
-      (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-        (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-          (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A)))
-      pk).IsQueryBounded m_proof ∧
-    (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateZMod refundEmbedZMod)
-      (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-        (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-          (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A)))
-      pk).IsQueryBounded m_all :=
-  ⟨unextractedDraftACTMQConservation_verifyQueryBound expand decWit chalToIdx F G encodeStateZMod
-      refundEmbedZMod S policy checkRel 256 A hm pk,
-   unextractedDraftACTMQConservation_queryBound expand decWit chalToIdx F G encodeStateZMod
-      refundEmbedZMod S policy checkRel 256 A hall pk⟩
 
 private abbrev draftMacPreMsg (d rowLen : ℕ) :=
   (Fin d → BitString rowLen) × BitString rowLen
@@ -572,21 +399,6 @@ private noncomputable def liftROProve {PK Nullifier Context Commitment IssueHint
       (VOLEITHProof 3 128 2 (Fin (2 ^ 3)) ℕ Unit) :=
   OracleComp.liftRight (spec₁ := unifSpec) (OracleComp.liftRight (proveTriv iv stmt))
 
-private theorem eval_romDraftOracleProg_inr
-    (qRO : LeafQuery 3 (Fin (2 ^ 3)) ℕ ⊕
-      FSQuery 3 128 2 (ROMDraftStmt Unit ℕ ℕ ((Fin 4 → ℤ) × Unit)) ℕ Unit)
-    (roSt : VOLEITHTraceState 3 2 128 2 (ROMDraftStmt Unit ℕ ℕ ((Fin 4 → ℤ) × Unit))
-      (Fin (2 ^ 3)) ℕ Unit (Fin (2 ^ 3)))
-    (srv : ROMDraftServerState ℕ ℕ ((Fin 4 → ℤ) × Unit) Unit) :
-    ProbComp.eval
-        (romDraftOracleProg (id : BitString 2 → BitString 2) id (actTag refundEmbedFin4)
-          actSelfSig actOnePolicy trivCheckRel 16 ((), ()) (.inr qRO) (roSt, srv)) =
-      (voleithMemoize qRO roSt).map fun (ans, roSt') => (ans, (roSt', srv)) := by
-  simp only [romDraftOracleProg, romDraftServerStep, ProbComp.eval_map, ProbComp.eval_bind,
-    ProbComp.eval_pure]
-  erw [eval_voleithMemoizeProg]
-  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
-
 private theorem runWith_romDraftOracleProg_liftRight {α : Type}
     (prog : OracleComp (VOLEITHROSpec 3 2 128 2 (ROMDraftStmt Unit ℕ ℕ ((Fin 4 → ℤ) × Unit))
       (Fin (2 ^ 3)) ℕ Unit (Fin (2 ^ 3))) α)
@@ -600,20 +412,13 @@ private theorem runWith_romDraftOracleProg_liftRight {α : Type}
         (OracleComp.liftRight (spec₁ := unifSpec) (OracleComp.liftRight prog)) (roSt, srv) =
       ((OracleComp.interpret voleithMemoize prog).run roSt).map fun (a, roSt') =>
         (a, (roSt', srv)) := by
-  rw [ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
-    OracleComp.runWith_eq_run_interpret]
-  induction prog using OracleComp.induction generalizing roSt with
-  | pure a =>
-    simp [OracleComp.liftRight_pure, PMF.monad_pure_eq_pure, PMF.pure_map]
-  | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, OracleComp.liftRight_bind, OracleComp.liftRight_query,
-      OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
-      OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
-      eval_romDraftOracleProg_inr]
-    simp only [PMF.monad_bind_eq_bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
-    congr 1
-    funext ⟨ans, roSt'⟩
-    exact ih ans roSt'
+  simp only [romDraftOracleProg, verifyGatedHandlerProg_eval]
+  exact runWith_verifyGatedHandler_liftRight (comLen := 128) (Seed := Fin (2 ^ 3)) (IV := ℕ)
+    (Resp := romDraftReply ((Fin 4 → ℤ) × Unit))
+    (id : BitString 2 → BitString 2) id (romDraftGate 16 ()) trivCheckRel
+    (romDraftBypass actOnePolicy) romDraftReject
+    (fun _ req _ _ => romDraftAcceptReal (actTag refundEmbedFin4) actSelfSig actOnePolicy 16
+      ((), ()) req) prog roSt srv
 
 private def honestCom10 := actCom zeroF unitG encodeStateFin4 1 1 10 0
 
@@ -673,9 +478,9 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hagree
-    simp only [romDraftOracleProg, romDraftServerStep, actOnePolicy, StateT.run, Prod.map, id_eq,
-      ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.map,
-      Function.comp_def, PMF.mem_support_pure_iff, Prod.mk.injEq] at hagree
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
+      actOnePolicy, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hagree
     obtain ⟨_, rfl, rfl⟩ := hagree
     rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem1
     obtain ⟨⟨prfI, ro1, srv1⟩, hproveI, hmem2⟩ := hmem1
@@ -693,16 +498,14 @@ example :
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hissue
     have hpreI : ((1 : ℕ) ≤ 10 ∧ (10 : ℕ) < 16) := by decide
-    simp only [romDraftOracleProg, romDraftServerStep, List.nil_append, List.getElem?_cons_zero,
-      List.mem_nil_iff, not_false_eq_true, hpreI, true_and] at hissue
-    simp only [↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, ProbOracleComp.eval_runState,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate,
+      romDraftAcceptReal, List.nil_append, List.getElem?_cons_zero, List.mem_nil_iff,
+      not_false_eq_true, hpreI, true_and] at hissue
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbOracleComp.eval_runState,
       eval_voleithMemoizeProg] at hissue
     erw [hverI] at hissue
-    simp only [actSelfSig, ProbComp.eval_pure, PMF.map, Function.comp_def, Prod.map, id_eq,
-      PMF.pure_bind] at hissue
-    simp only [↓reduceIte] at hissue
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hissue
+    simp only [actSelfSig, PMF.pure_bind, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_freeMMap,
+      ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hissue
     obtain ⟨_, rfl, rfl⟩ := hissue
     rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem3
     obtain ⟨⟨prfS, ro3, srv3⟩, hproveS, hmem4⟩ := hmem3
@@ -729,14 +532,15 @@ example :
       OracleComp.run_interpret_query] at hspend
     have hlt4 : (4 : ℕ) < 16 := by decide
     have hlt1 : (1 : ℕ) < 16 := by decide
-    simp only [romDraftOracleProg, romDraftServerStep, romHasSpentNullifier, List.any_cons,
-      List.any_nil, Bool.or_false, hlt4, decide_true, Bool.not_false, Bool.true_and] at hspend
-    simp only [↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, ProbOracleComp.eval_runState,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate,
+      romDraftAcceptReal, romHasSpentNullifier, List.any_cons, List.any_nil, Bool.or_false, hlt4,
+      decide_true, Bool.not_false, Bool.true_and] at hspend
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbOracleComp.eval_runState,
       eval_voleithMemoizeProg] at hspend
     erw [hverS] at hspend
-    simp only [actOnePolicy, actSelfSig, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind, ↓reduceIte, hlt1, PMF.map, Function.comp_def, Prod.map, id_eq,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hspend
+    simp only [actOnePolicy, actSelfSig, StateT.run, ProbComp.eval_bind, ProbComp.eval_freeMMap,
+      ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, ↓reduceIte, hlt1, PMF.mem_support_pure_iff,
+      Prod.mk.injEq] at hspend
     obtain ⟨_, rfl, rfl⟩ := hspend
     rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
     obtain ⟨rfl, rfl, rfl⟩ := hpure
@@ -803,14 +607,15 @@ example :
       OracleComp.run_interpret_query] at hspend
     have hlt5 : (5 : ℕ) < 16 := by decide
     have hlt1 : (1 : ℕ) < 16 := by decide
-    simp only [romDraftOracleProg, romDraftServerStep, romHasSpentNullifier, List.any_nil, hlt5,
-      decide_true, Bool.not_false, Bool.true_and] at hspend
-    simp only [↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, ProbOracleComp.eval_runState,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate,
+      romDraftAcceptReal, romHasSpentNullifier, List.any_nil, hlt5, decide_true, Bool.not_false,
+      Bool.true_and] at hspend
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbOracleComp.eval_runState,
       eval_voleithMemoizeProg] at hspend
     erw [hver] at hspend
-    simp only [actOnePolicy, actSelfSig, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind, ↓reduceIte, hlt1, PMF.map, Function.comp_def, Prod.map, id_eq,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hspend
+    simp only [actOnePolicy, actSelfSig, StateT.run, ProbComp.eval_bind, ProbComp.eval_freeMMap,
+      ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, ↓reduceIte, hlt1, PMF.mem_support_pure_iff,
+      Prod.mk.injEq] at hspend
     obtain ⟨_, rfl, rfl⟩ := hspend
     rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
     obtain ⟨rfl, rfl, rfl⟩ := hpure
@@ -868,9 +673,9 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hagree
-    simp only [romDraftOracleProg, romDraftServerStep, actOnePolicy, StateT.run, Prod.map, id_eq,
-      ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.map,
-      Function.comp_def, PMF.mem_support_pure_iff, Prod.mk.injEq] at hagree
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
+      actOnePolicy, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hagree
     obtain ⟨_, rfl, rfl⟩ := hagree
     rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem1
     obtain ⟨⟨prfI, ro1, srv1⟩, hproveI, hmem2⟩ := hmem1
@@ -883,11 +688,11 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hissue
-    simp only [romDraftOracleProg, romDraftServerStep, List.nil_append, List.getElem?_cons_zero,
-      List.mem_nil_iff, not_false_eq_true, true_and,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
+      List.nil_append, List.getElem?_cons_zero, List.mem_nil_iff, not_false_eq_true, true_and,
       show ¬ ((1 : ℕ) ≤ 16 ∧ (16 : ℕ) < 16) from by decide] at hissue
-    simp only [↓reduceIte, Prod.map, id_eq, ProbComp.eval_map, ProbComp.eval_pure, PMF.map,
-      Function.comp_def, PMF.pure_bind, PMF.mem_support_pure_iff, Prod.mk.injEq] at hissue
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hissue
     obtain ⟨_, rfl, rfl⟩ := hissue
     rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
     obtain ⟨rfl, rfl, rfl⟩ := hpure
@@ -917,11 +722,11 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hspend
-    simp only [romDraftOracleProg, romDraftServerStep,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
       show ¬ (16 : ℕ) < 16 from by decide, decide_false, Bool.false_and,
       Bool.false_eq_true] at hspend
-    simp only [↓reduceIte, Prod.map, id_eq, ProbComp.eval_map, ProbComp.eval_pure, PMF.map,
-      Function.comp_def, PMF.pure_bind, PMF.mem_support_pure_iff, Prod.mk.injEq] at hspend
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hspend
     obtain ⟨_, rfl, rfl⟩ := hspend
     rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
     obtain ⟨rfl, rfl, rfl⟩ := hpure

@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
 import Mathlib.Algebra.Order.Ring.Star
 import Mathlib.Algebra.Order.Star.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -184,9 +185,7 @@ private theorem prop_crossing_term {J : Type} [Fintype J] (Ψ : J → α → β 
     ((prop_crossing_hubs_b F (hL j) x y v u w w').trans (hexp _ _ _ _))
   rw [← Real.exp_monotone.map_min] at hm
   have h2 := hj.trans (mul_le_mul_of_nonneg_left hm hJ0.le)
-  rw [Real.rpow_def_of_pos hα, Real.rpow_def_of_pos hβ, ← Real.exp_add] at h2
-  nth_rewrite 1 [← Real.exp_log hJ0] at h2
-  rwa [← Real.exp_add, Real.exp_le_exp] at h2
+  real_log [h2]
 
 end Hubs
 
@@ -257,12 +256,10 @@ private theorem prop_crossing_products {κ : ℝ} (hκ : 0 < κ)
   filter_upwards [eventually_log_le_mul_sqrt hA (η := δ * κ) (by positivity),
     eventually_ge_atTop 1] with n hlog hn M hM
   have hsn : 0 < √(n : ℝ) := Real.sqrt_pos.2 (Nat.cast_pos.2 hn)
-  have h2 : Real.log ((M : ℝ) + 1) ≤ δ * κ * √(n : ℝ) :=
-    (Real.log_le_log (by positivity) (by linarith)).trans hlog
-  have hsc : (stateCount M : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (lowStates_card_pos M).ne'
-  rw [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Real.log_mul (by positivity) hsc, add_mul,
-    mul_left_comm (√(M : ℝ) / √(n : ℝ)) κ, div_mul_cancel₀ _ hsn.ne']
-  linarith [hup M]
+  have hsc : (0 : ℝ) < stateCount M := Nat.cast_pos.2 (lowStates_card_pos M)
+  have hM1 : (M : ℝ) + 1 ≤ A * n + 1 := by linarith
+  have hupM := hup M
+  real_log [hM1]
 
 /-- Proof of Proposition B.3, the tensors: for every `δ > 0` there are `s > 0` and finite sets
 `α, β` (the paper's `κ √n₀` and the classes of states) with `ln |α| = (p ± δ) s` and

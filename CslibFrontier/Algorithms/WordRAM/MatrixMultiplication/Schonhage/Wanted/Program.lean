@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.PackProgram
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandTables
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandParameters
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandProgram
 
 /-!
 # Native routing and stable grouping of wanted positions

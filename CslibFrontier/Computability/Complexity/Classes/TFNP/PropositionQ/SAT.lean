@@ -104,10 +104,10 @@ private theorem propositionQ_of_SAT {O : Set (List Bool)} (hO : O ∈ P encBits)
     (h : ∀ S ∈ P encCNF, S ⊆ SAT → ∃ g : CNF ℕ → List Bool,
       ComputableInPolyTime g encCNF encBits ∧ ∀ φ ∈ S, SAT.npRelation.IsWitness φ (g φ)) :
     PropositionQ O := by
-  intro p V hV hVu
+  refine propositionQ_iff_verifier.2 fun p V hV hVu => ?_
   let M : NPRelation encBits := ⟨p, V, hV.computableInPolyTime hO⟩
   obtain ⟨pad, inS, back, hpad, hinS, hback, hSAT, hmem, hwit⟩ :=
-    exists_padded (M := M) fun x => (hVu x).1 trivial
+    exists_padded (M := M) hVu
   obtain ⟨g, hg, hgS⟩ := h {ψ | inS ψ = true} ⟨inS, hinS, fun _ => Iff.rfl⟩ hSAT
   refine ⟨fun x => back (x, g (pad x)), ?_, fun x => hwit x _ (hgS _ (hmem x))⟩
   exact (hback.comp' (ComputableInPolyTime.id'.prod (hg.comp' hpad)))
@@ -174,7 +174,8 @@ theorem propositionQ_iff_SAT_translate {O : Set (List Bool)} (hO : O ∈ P encBi
     (encCNF (φ' y) = undelimit y ∧ R.IsWitness (φ' y) (dropDelimited y) →
       SAT.verifier (φ' y, w) = true)
   have hT : T ∈ TFNPWithOracle O encBits := by
-    refine ⟨⟨⟨Polynomial.X, fun y w h => by simpa [h.1] using Encoding.length_undelimit_le y⟩,
+    refine ⟨mem_FNPWithOracle.2
+        ⟨⟨Polynomial.X, fun y w h => by simpa [h.1] using Encoding.length_undelimit_le y⟩,
       fun yw => decide (yw.2.length = (undelimit yw.1).length) &&
         (!(decide (encCNF (φ' yw.1) = undelimit yw.1) &&
           decide ((dropDelimited yw.1).length = R.certLength.eval (encCNF (φ' yw.1)).length) &&
