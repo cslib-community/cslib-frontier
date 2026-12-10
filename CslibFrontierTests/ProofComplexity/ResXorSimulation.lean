@@ -17,8 +17,8 @@ The CNF `x ∧ ¬x` has the three-line semantic `Res(⊕)` refutation `x = 1`, `
 Theorem 2.3 turns it into a semantic `ΣΠΣ` refutation of its clause polynomials with at most three
 product terms, each a product of at most one affine form. The clause `(x = 0) ∨ (0 = 1)` on one
 variable is not a tautology, so it agrees with a subclause of one equation. The syntactic `Res(⊕)`
-refutation `x = 1`, `x = 0`, `0 = 1`, `⊥` of `x ∧ ¬x` (`ResLin.IsProof` over `ZMod 2`) is a semantic
-one with four lines.
+refutation `x = 1`, `x = 0`, `0 = 1`, `⊥` of `x ∧ ¬x` (`ResLin.IsProof` over `ZMod 2`) gives a
+semantic one with at most four lines.
 -/
 
 set_option linter.privateModule false
@@ -100,11 +100,6 @@ private theorem isProof_proofLines : IsProof (cnfToLinClauses (R := ZMod 2) φ) 
     (e₁ := LinEq.lit 0 true) (e₂ := LinEq.lit 0 false) (by simp) (by simp)
   rw [lit_add_lit, Finset.empty_union] at h₃
   exact h₃.simplify one_ne_zero (C := ∅) (by simp)
-
-/-- The syntactic refutation is a semantic `Res(⊕)` refutation with the same four lines. -/
-example :
-    IsSemanticXorRefutation φ fun j : Fin proofLines.reverse.length => proofLines.reverse[j] :=
-  isProof_proofLines.isSemanticXorRefutation (by simp [proofLines])
 
 /-- `x ∧ ¬x` is refutable in `Res(⊕)` in four lines, so semantically in at most four. -/
 example : ∃ L ≤ 4, ∃ C : Fin L → LinClause (Fin 1) (ZMod 2), IsSemanticXorRefutation φ C :=

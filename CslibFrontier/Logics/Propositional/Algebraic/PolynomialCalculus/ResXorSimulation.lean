@@ -36,14 +36,13 @@ most `n` equations on `n` variables (`Cslib.Logic.PL.ResLin.LinClause.exists_sub
 
 `main` already has the syntactic system: `Res(lin_R)` (`Cslib.Logic.PL.ResLin.IsProof`) over
 `R = ZMod 2` is `Res(⊕)` with syntactic weakening and linear combinations of two lines. Its rules
-are sound and have at most two premises, so its refutations are semantic `Res(⊕)` refutations with
-the same number of lines (`Cslib.Logic.PL.ResLin.IsProof.isSemanticXorRefutation`).
+are sound and have at most two premises (`Cslib.Logic.PL.ResLin.IsProof.lineProof`), so its
+refutations are semantic `Res(⊕)` refutations with the same number of lines
+(`Cslib.Logic.PL.ResLin.IsProof.isSemanticXorRefutation`).
 
 ## Main definitions
 
 * `Cslib.Logic.PL.ResLin.IsSemanticXorRefutation`: semantic `Res(⊕)` refutations of a CNF.
-* `Cslib.Logic.PL.ResLin.semanticRules`: the sound rules on linear clauses with at most two
-  premises.
 * `Cslib.Logic.PL.ResLin.LinEq.toAffineForm`, `Cslib.Logic.PL.ResLin.LinClause.toPiSigma`: the
   translation of equations and linear clauses into affine forms and `ΠΣ` circuits.
 
@@ -168,7 +167,7 @@ theorem LinClause.exists_subset_card_le [Fintype V] (C : LinClause V (ZMod 2)) {
     exists_linearIndependent' (ZMod 2) fun e : C => (e : LinEq V (ZMod 2)).coeff
   have : Finite κ := Finite.of_injective a ha
   let _ : Fintype κ := Fintype.ofFinite κ
-  set B : LinClause V (ZMod 2) := univ.image fun k => (a k : LinEq V (ZMod 2)) with hB_def
+  set B : LinClause V (ZMod 2) := univ.image fun k => (a k : LinEq V (ZMod 2))
   have hBC : B ⊆ C := by
     intro e he
     obtain ⟨k, -, rfl⟩ := mem_image.1 he
@@ -297,64 +296,6 @@ theorem IsSemanticXorRefutation.exists_sigmaPiSigma [Fintype V] {φ : CNF V} {L 
 
 /-! ### Syntactic `Res(⊕)` refutations are semantic -/
 
-/-- The rules of semantic `Res(⊕)`: every inference on linear clauses over `𝔽₂` from at most two
-premises that is sound on Boolean assignments. -/
-@[expose] def semanticRules : Set (LineRule (LinClause V (ZMod 2))) :=
-  {r | r.premises.length ≤ 2 ∧ ∀ σ, (∀ p ∈ r.premises, p.Holds σ) → r.concl.Holds σ}
-
-/-- A rule of semantic `Res(⊕)` has at most two premises and is sound. -/
-theorem mem_semanticRules {r : LineRule (LinClause V (ZMod 2))} :
-    r ∈ semanticRules ↔
-      r.premises.length ≤ 2 ∧ ∀ σ, (∀ p ∈ r.premises, p.Holds σ) → r.concl.Holds σ :=
-  Iff.rfl
-
-/-- Every `Res(⊕)` derivation (`Res(lin_R)` over `ZMod 2`) is a derivation by the rules of semantic
-`Res(⊕)` with the same lines: each of its rules has at most two premises and is sound. -/
-theorem IsProof.lineProof [DecidableEq V] {Γ : Set (LinClause V (ZMod 2))}
-    {ls : List (LinClause V (ZMod 2))} (h : IsProof Γ ls) : LineProof semanticRules Γ ls := by
-  induction h with
-  | nil => exact .nil
-  | hyp _ hC ih => exact ih.hyp hC
-  | boolAx v _ ih =>
-    exact ih.step (r := ⟨[], boolAxiom v⟩)
-      (mem_semanticRules.2 ⟨by simp, fun σ _ => holds_boolAxiom σ v⟩) (by simp)
-  | tautZero _ ih =>
-    exact ih.step (r := ⟨[], {0}⟩)
-      (mem_semanticRules.2 ⟨by simp, fun σ _ => ⟨0, by simp, LinEq.holds_zero σ⟩⟩) (by simp)
-  | @linComb ls α β C₁ C₂ e₁ e₂ _ h₁ h₂ ih =>
-    refine ih.step (r := ⟨[insert e₁ C₁, insert e₂ C₂], insert (α • e₁ + β • e₂) (C₁ ∪ C₂)⟩)
-      (mem_semanticRules.2 ⟨by simp, fun σ hσ => ?_⟩) (by simp [h₁, h₂])
-    obtain ⟨f₁, hf₁, hσ₁⟩ := hσ (insert e₁ C₁) (by simp)
-    obtain ⟨f₂, hf₂, hσ₂⟩ := hσ (insert e₂ C₂) (by simp)
-    rcases mem_insert.1 hf₁ with rfl | hf₁
-    · rcases mem_insert.1 hf₂ with rfl | hf₂
-      · refine ⟨_, mem_insert_self _ _, ?_⟩
-        simp only [LinEq.Holds] at hσ₁ hσ₂ ⊢
-        rw [LinEq.eval_add, LinEq.eval_smul, LinEq.eval_smul, hσ₁, hσ₂, mul_zero, mul_zero,
-          add_zero]
-      · exact ⟨f₂, mem_insert_of_mem (mem_union_right _ hf₂), hσ₂⟩
-    · exact ⟨f₁, mem_insert_of_mem (mem_union_left _ hf₁), hσ₁⟩
-  | @simplify ls C c hc _ hmem ih =>
-    refine ih.step (r := ⟨[insert (LinEq.ofConst c) C], C⟩)
-      (mem_semanticRules.2 ⟨by simp, fun σ hσ => ?_⟩) (by simp [hmem])
-    obtain ⟨f, hf, hσf⟩ := hσ (insert (LinEq.ofConst c) C) (by simp)
-    rcases mem_insert.1 hf with rfl | hf
-    · exact (hc (by simpa [LinEq.Holds] using hσf)).elim
-    · exact ⟨f, hf, hσf⟩
-  | @weaken ls C D _ hmem hsub ih =>
-    refine ih.step (r := ⟨[C], D⟩) (mem_semanticRules.2 ⟨by simp, fun σ hσ => ?_⟩)
-      (by simp [hmem])
-    obtain ⟨f, hf, hσf⟩ := hσ C (by simp)
-    exact ⟨f, hsub hf, hσf⟩
-  | @scaleContract ls C e γ hγ _ hmem ih =>
-    refine ih.step (r := ⟨[insert (γ • e) C], insert e C⟩)
-      (mem_semanticRules.2 ⟨by simp, fun σ hσ => ?_⟩) (by simp [hmem])
-    obtain ⟨f, hf, hσf⟩ := hσ (insert (γ • e) C) (by simp)
-    rcases mem_insert.1 hf with rfl | hf
-    · rw [LinEq.Holds, LinEq.eval_smul] at hσf
-      exact ⟨e, mem_insert_self _ _, hγ _ hσf⟩
-    · exact ⟨f, mem_insert_of_mem hf, hσf⟩
-
 /-- **Syntactic `Res(⊕)` refutations are semantic ones.** A `Res(⊕)` refutation of `φ` (a
 `Res(lin_R)` refutation over `ZMod 2` from the clauses of `φ`), read from its first line, is a
 semantic `Res(⊕)` refutation of `φ` with the same number of lines. -/
@@ -368,7 +309,7 @@ theorem IsProof.isSemanticXorRefutation [DecidableEq V] {φ : CNF V}
     (fun _ ⟨c, hc, hC⟩ => ⟨c, hc, by
       subst hC
       exact Set.ext fun σ => (holds_clauseToLinClause_iff σ c).symm⟩)
-    (fun _ hr => (mem_semanticRules.1 hr).1) (fun _ hr σ hp => (mem_semanticRules.1 hr).2 σ hp)
+    (fun _ hr => hr.1) (fun _ hr σ hp => hr.2 σ hp)
     hbot fun _ ⟨_, he, _⟩ => by simp at he
 
 /-- A `Res(⊕)` refutation of `φ` in at most `s` lines gives a semantic `Res(⊕)` refutation of `φ`
