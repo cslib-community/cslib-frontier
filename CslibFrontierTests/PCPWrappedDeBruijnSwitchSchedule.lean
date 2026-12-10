@@ -13,7 +13,9 @@ import Mathlib.Data.Fin.VecNotation
 /-!
 Checked client for static wrapped de Bruijn routing. At width two (`k = 1`), one switch setting
 sends the distinct words `00`, `01` and `10` along their images under a non-identity permutation,
-including after the layers wrap. Width one on a single layer is the `(k, m) = (0, 0)` boundary.
+including after the layers wrap. On five layers that same switch setting and its wire carry two
+different colorings. On four layers the route still exists, and the wire collides with the
+starting layer. Width one on a single layer is the `(k, m) = (0, 0)` routing boundary.
 -/
 
 namespace CslibFrontierTests.PCPWrappedDeBruijnSwitchSchedule
@@ -36,6 +38,89 @@ example :
   · have hne0 : (![1, 0] : Fin 2 → ZMod 2) ≠ ![0, 0] := by decide
     have hne1 : (![1, 0] : Fin 2 → ZMod 2) ≠ ![0, 1] := by decide
     simpa [π, Equiv.swap_apply_of_ne_of_ne hne0 hne1] using hroute ![1, 0]
+
+/-- Five layers (`m = 4`) give four wired steps, so `(k + 1) ^ 2 ≤ m`. One switch setting and
+one wire for the swap of `00` and `01` carry two colorings. The wire fact is required, so the
+empty wire does not satisfy the conclusion. -/
+example :
+    ∃ dir : WrappedDeBruijnVertex 1 4 → ZMod 2,
+      ∃ wire : WrappedDeBruijnVertex 1 4 → Option (ZMod 2),
+        (∀ w, ∀ s < (1 + 1) ^ 2,
+          wire (wrappedDeBruijnRoute dir (w, (0 : Fin 5)) s) =
+            some (dir (wrappedDeBruijnRoute dir (w, 0) s))) ∧
+          ∃ color₀ color₁ : WrappedDeBruijnVertex 1 4 → Bool,
+            color₀ (![0, 0], 0) = false ∧ color₀ (![0, 1], 0) = true ∧
+              color₁ (![0, 0], 0) = true ∧ color₁ (![0, 1], 0) = false ∧
+              (∀ v, (wrappedDeBruijnWireInstance Bool 1 4 wire).Valid color₀ v) ∧
+              (∀ v, (wrappedDeBruijnWireInstance Bool 1 4 wire).Valid color₁ v) ∧
+              color₀ (wrappedDeBruijnRoute dir (![0, 0], 0) ((1 + 1) ^ 2)) = false ∧
+              color₀ (wrappedDeBruijnRoute dir (![0, 1], 0) ((1 + 1) ^ 2)) = true ∧
+              color₁ (wrappedDeBruijnRoute dir (![0, 0], 0) ((1 + 1) ^ 2)) = true ∧
+              color₁ (wrappedDeBruijnRoute dir (![0, 1], 0) ((1 + 1) ^ 2)) = false ∧
+              (wrappedDeBruijnRoute dir (![0, 0], 0) ((1 + 1) ^ 2)).1 = ![0, 1] ∧
+              (wrappedDeBruijnRoute dir (![0, 1], 0) ((1 + 1) ^ 2)).1 = ![0, 0] := by
+  let π : Equiv.Perm (Fin 2 → ZMod 2) := Equiv.swap ![0, 0] ![0, 1]
+  obtain ⟨dir, wire, hon, _hoff, hroute, hcolor⟩ :=
+    exists_color_wrappedDeBruijnRoute_perm (k := 1) (m := 4) π (0 : Fin 5) (by decide)
+  obtain ⟨color₀, hsrc₀, hvalid₀, hend₀⟩ := hcolor (fun w => decide (w = ![0, 1]))
+  obtain ⟨color₁, hsrc₁, hvalid₁, hend₁⟩ := hcolor (fun w => decide (w = ![0, 0]))
+  refine ⟨dir, wire, hon, color₀, color₁, ?_, ?_, ?_, ?_, hvalid₀, hvalid₁,
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hsrc₀ ![0, 0]]
+    decide
+  · rw [hsrc₀ ![0, 1]]
+    decide
+  · rw [hsrc₁ ![0, 0]]
+    decide
+  · rw [hsrc₁ ![0, 1]]
+    decide
+  · rw [hend₀ ![0, 0]]
+    decide
+  · rw [hend₀ ![0, 1]]
+    decide
+  · rw [hend₁ ![0, 0]]
+    decide
+  · rw [hend₁ ![0, 1]]
+    decide
+  · simpa [π, Equiv.swap_apply_left] using hroute ![0, 0]
+  · simpa [π, Equiv.swap_apply_right] using hroute ![0, 1]
+
+/-- Four layers (`m = 3`) still route this swap, and `(k + 1) ^ 2 = m + 1`. The endpoint is
+back on layer `0`, so a wire on each earlier step identifies the colors of `00` and `01`. The
+bound `(k + 1) ^ 2 ≤ m` cannot be relaxed to `m + 1`. -/
+example :
+    ¬ ∃ dir : WrappedDeBruijnVertex 1 3 → ZMod 2,
+      ∃ wire : WrappedDeBruijnVertex 1 3 → Option (ZMod 2),
+        (∀ w, ∀ s < (1 + 1) ^ 2,
+          wire (wrappedDeBruijnRoute dir (w, (0 : Fin 4)) s) =
+            some (dir (wrappedDeBruijnRoute dir (w, 0) s))) ∧
+          (∀ w, (wrappedDeBruijnRoute dir (w, 0) ((1 + 1) ^ 2)).1 =
+            (Equiv.swap ![0, 0] ![0, 1] : Equiv.Perm (Fin 2 → ZMod 2)) w) ∧
+          ∀ val : (Fin 2 → ZMod 2) → Bool,
+            ∃ color : WrappedDeBruijnVertex 1 3 → Bool,
+              (∀ w, color (w, 0) = val w) ∧
+                ∀ v, (wrappedDeBruijnWireInstance Bool 1 3 wire).Valid color v := by
+  rintro ⟨dir, _wire, hon, hroute, hcolor⟩
+  obtain ⟨color, hsrc, hvalid⟩ := hcolor (fun w => decide (w = ![0, 1]))
+  have hpow : (1 + 1) ^ 2 = 4 := by decide
+  have hconst : color (wrappedDeBruijnRoute dir (![0, 0], 0) 4) = color (![0, 0], 0) :=
+    color_wrappedDeBruijnRoute_eq
+      (fun s hs => by
+        have hs' : s < (1 + 1) ^ 2 := by simpa [hpow] using hs
+        simpa [hpow] using hon ![0, 0] s hs')
+      (fun s _ => hvalid (wrappedDeBruijnRoute dir (![0, 0], 0) s))
+  have hlayer : (wrappedDeBruijnRoute dir (![0, 0], 0) 4).2 = 0 := by
+    apply Fin.ext
+    rw [val_wrappedDeBruijnRoute_snd]
+    decide
+  have hword : (wrappedDeBruijnRoute dir (![0, 0], 0) 4).1 = ![0, 1] := by
+    have h := hroute ![0, 0]
+    rw [hpow] at h
+    simpa [Equiv.swap_apply_left] using h
+  have hvertex : wrappedDeBruijnRoute dir (![0, 0], 0) 4 = (![0, 1], 0) :=
+    Prod.ext hword hlayer
+  rw [hvertex, hsrc ![0, 1], hsrc ![0, 0]] at hconst
+  exact absurd hconst (by decide)
 
 /-- The same swap from layer `2` on `m = 4`. The four steps visit layers `2, 3, 4, 0`. -/
 example :

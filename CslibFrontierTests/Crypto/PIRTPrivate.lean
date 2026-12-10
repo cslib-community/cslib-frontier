@@ -44,13 +44,13 @@ open Cslib Cslib.Crypto.Protocols.PIR Cslib.Crypto.Protocols.SecretSharing Proba
 /-! ### `1`-privacy, `t`-tuples, and `twoServer` collusion break -/
 
 example : (twoServer (Fin 3)).IsTPrivate 0 ∧ (twoServer (Fin 3)).IsTPrivate 1 :=
-  ⟨(twoServer (Fin 3)).isTPrivate_zero, Scheme.isTPrivate_one_iff.mpr isPrivate_twoServer⟩
+  ⟨(twoServer (Fin 3)).isTPrivate_zero, IndexedScheme.isTPrivate_one_iff.mpr isPrivate_twoServer⟩
 
 /-- Even though `twoServer (Fin 2)` communicates `6 > 2` bits (so the full-coalition communication
 bound does not rule out `2`-privacy), the two servers XOR their queries to learn the target index,
 so `twoServer (Fin 2)` is not `2`-private. -/
 example : ¬ (twoServer (Fin 2)).IsTPrivate 2 := by
-  rw [Scheme.isTPrivate_iff_tuple]
+  rw [IndexedScheme.isTPrivate_iff_tuple]
   intro htuple
   have heq := congrArg
     (PMF.map (fun (qs : Fin 2 → Fin 2 → Bool) => (qs 0 + qs 1) 0))
@@ -59,7 +59,7 @@ example : ¬ (twoServer (Fin 2)).IsTPrivate 2 := by
       (ProbComp.eval ((twoServer (Fin 2)).tupleQuery ![false, true] idx)).map
           (fun (qs : Fin 2 → Fin 2 → Bool) => (qs 0 + qs 1) 0) =
         PMF.pure (decide (0 = idx)) := by
-    rw [Scheme.eval_tupleQuery, PMF.map_comp]
+    rw [IndexedScheme.eval_tupleQuery, PMF.map_comp]
     refine (Cslib.Probability.PMF.map_congr_on_support _ _
       (Function.const _ (decide (0 = idx))) ?_).trans (PMF.map_const _ _)
     intro ⟨r, q⟩ hrq
@@ -74,7 +74,7 @@ example : ¬ (twoServer (Fin 2)).IsTPrivate 2 := by
 /-! ### Full-coalition lower bounds (`t ≥ k`) -/
 
 example (P : Scheme (Fin 1) Empty Unit Unit Bool) : ¬ P.IsCorrect :=
-  Scheme.not_isCorrect_of_isEmpty
+  IndexedScheme.not_isCorrect_of_isEmpty
 
 example : ¬ HasTPrivateScheme (Fin 4) 3 3 3 := fun h => by
   have hle := h.card_le_of_le le_rfl

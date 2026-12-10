@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Ideal `n`-party single-dealer Verifiable Secret Sharing functionality `fvss`
@@ -681,50 +682,6 @@ private theorem vssDealEquiv_onBackdoor {n : ℕ} {S L : Type} {C : Finset (Fin 
       vss_onBackdoor_deliverOpen_of_not_honestOpen dealer leak i h.honestOpen₂]
     exact ⟨rfl, h⟩
 
-private theorem bind_of_pure_eq {α β : Type} {a b : α}
-    {m₁ m₂ : ProbOracleComp OracleSpec.empty α}
-    {k₁ k₂ : α → ProbOracleComp OracleSpec.empty β}
-    (h₁ : m₁ = pure a) (h₂ : m₂ = pure b) (hk : k₁ a = k₂ b) :
-    (m₁ >>= k₁) = (m₂ >>= k₂) := by
-  rw [h₁, h₂, pure_bind, pure_bind, hk]
-
-private theorem intertwine_det_step {α₁ α₂ β σ : Type} {R : σ → σ → Prop} (wrap : α₂ → α₁)
-    {m₁ m₂ : ProbOracleComp OracleSpec.empty (α₁ × σ)} {step₁ step₂ : α₂ × σ}
-    {k₁ k₂ : α₁ × σ → ProbOracleComp OracleSpec.empty β}
-    (hstep : step₁.1 = step₂.1 ∧ R step₁.2 step₂.2)
-    (hm₁ : m₁ = pure (wrap step₁.1, step₁.2)) (hm₂ : m₂ = pure (wrap step₂.1, step₂.2))
-    (hcont : ∀ a s₁' s₂', R s₁' s₂' → k₁ (a, s₁') = k₂ (a, s₂')) :
-    (m₁ >>= k₁) = (m₂ >>= k₂) := by
-  rw [hm₁, hm₂, pure_bind, pure_bind, ← hstep.1]
-  exact hcont (wrap step₁.1) step₁.2 step₂.2 hstep.2
-
-private theorem handle_corruptRouter_fvss_inl_notMem {n : ℕ} {S L : Type} (dealer : Fin n)
-    (leak : S → L) (κ : ℕ) (C : Finset (Fin n)) {i : Fin n} (hi : i ∉ C) (x : VSSInput S)
-    (st : VSSState n S) :
-    ((corruptRouter C ((fvss n dealer S L leak).toProtocol κ C)).handle (.inl (i, x))).run st =
-      pure (st.onInput dealer i x) := by
-  simp only [corruptRouter_handle_inl_of_notMem C _ hi]
-  exact ProbOracleComp.sample_pure _
-
-private theorem handle_corruptRouter_fvss_inr_inl_mem {n : ℕ} {S L : Type} (dealer : Fin n)
-    (leak : S → L) (κ : ℕ) (C : Finset (Fin n)) {i : Fin n} (hi : i ∈ C) (x : VSSInput S)
-    (st : VSSState n S) :
-    ((corruptRouter C ((fvss n dealer S L leak).toProtocol κ C)).handle
-        (.inr (.inl (i, x)))).run st =
-      pure (.inl (st.onInput dealer i x).1, (st.onInput dealer i x).2) := by
-  simp only [corruptRouter_handle_inr_inl_of_mem C _ hi]
-  change Prod.map Sum.inl _root_.id <$> ProbOracleComp.sample (pure (st.onInput dealer i x)) = _
-  rw [ProbOracleComp.sample_pure, map_pure]; rfl
-
-private theorem handle_corruptRouter_fvss_inr_inr {n : ℕ} {S L : Type} (dealer : Fin n)
-    (leak : S → L) (κ : ℕ) (C : Finset (Fin n)) (bq : VSSBackQ n S) (st : VSSState n S) :
-    ((corruptRouter C ((fvss n dealer S L leak).toProtocol κ C)).handle (.inr (.inr bq))).run st =
-      pure (.inr (st.onBackdoor dealer leak bq).1, (st.onBackdoor dealer leak bq).2) := by
-  simp only [corruptRouter_handle_inr_inr]
-  change Prod.map Sum.inr _root_.id <$>
-    ProbOracleComp.sample (pure (st.onBackdoor dealer leak bq)) = _
-  rw [ProbOracleComp.sample_pure, map_pure]; rfl
-
 /-- Deal-phase privacy (leakage invariance) of `fvss`: for every static corruption set `C`
 (including `dealer ∈ C`), when two secrets `s₁, s₂` have the same deal-phase leakage
 `leak s₁ = leak s₂`, any program `prog` making no honest `.openReq` queries produces the exact same
@@ -751,24 +708,28 @@ theorem fvss_deal_privacy {n : ℕ} {S L α : Type} (dealer : Fin n) (leak : S �
   intro q st₁ st₂ k₁ k₂ hq hR hcont
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩
   · by_cases hi : i ∈ C
-    · exact bind_of_pure_eq
-        (by simp only [corruptRouter_handle_inl_of_mem C _ hi]; rfl)
-        (by simp only [corruptRouter_handle_inl_of_mem C _ hi]; rfl)
-        (hcont none st₁ st₂ hR)
-    · exact intertwine_det_step _root_.id
-        (vssDealEquiv_onInput hR dealer i x fun heq => by subst heq; exact hq)
-        (handle_corruptRouter_fvss_inl_notMem dealer leak κ C hi x st₁)
-        (handle_corruptRouter_fvss_inl_notMem dealer leak κ C hi x st₂) hcont
+    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
+      exact hcont none st₁ st₂ hR
+    · have hst := vssDealEquiv_onInput hR dealer i x fun heq => by subst heq; exact hq
+      uc_norm [corruptRouter_handle_inl_of_notMem C _ hi, IdealFunctionality.toProtocol, fvss,
+        StateT.run]
+      have h := hcont (st₁.onInput dealer i x).1 _ _ hst.2
+      conv_rhs at h => rw [hst.1]
+      exact h
   · by_cases hi : i ∈ C
-    · exact intertwine_det_step Sum.inl (vssDealEquiv_onInput hR dealer i x fun _ => hi)
-        (handle_corruptRouter_fvss_inr_inl_mem dealer leak κ C hi x st₁)
-        (handle_corruptRouter_fvss_inr_inl_mem dealer leak κ C hi x st₂) hcont
-    · exact bind_of_pure_eq
-        (by simp only [corruptRouter_handle_inr_inl_of_notMem C _ hi]; rfl)
-        (by simp only [corruptRouter_handle_inr_inl_of_notMem C _ hi]; rfl)
-        (hcont (.inl none) st₁ st₂ hR)
-  · exact intertwine_det_step Sum.inr (vssDealEquiv_onBackdoor hR dealer bq)
-      (handle_corruptRouter_fvss_inr_inr dealer leak κ C bq st₁)
-      (handle_corruptRouter_fvss_inr_inr dealer leak κ C bq st₂) hcont
+    · have hst := vssDealEquiv_onInput hR dealer i x fun _ => hi
+      uc_norm [corruptRouter_handle_inr_inl_of_mem C _ hi, IdealFunctionality.toProtocol, fvss]
+      uc_norm [StateT.run]
+      have h := hcont (.inl (st₁.onInput dealer i x).1) _ _ hst.2
+      conv_rhs at h => rw [hst.1]
+      exact h
+    · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi]
+      exact hcont (.inl none) st₁ st₂ hR
+  · have hst := vssDealEquiv_onBackdoor hR dealer bq
+    uc_norm [corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, fvss]
+    uc_norm [StateT.run]
+    have h := hcont (.inr (st₁.onBackdoor dealer leak bq).1) _ _ hst.2
+    conv_rhs at h => rw [hst.1]
+    exact h
 
 end Cslib.Crypto.Protocols.UC

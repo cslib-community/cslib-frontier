@@ -8,23 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.FRI.Soundness.BinaryBCS
-public import CslibFrontier.Crypto.Protocols.FRI.Soundness.BinarySoundness
+public import CslibFrontier.Crypto.Protocols.FRI.Soundness.SmoothBCS
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.SymbolEncoding
 
 /-!
-# Smooth & Binary FRI Round-by-Round Soundness, Summed IOP Soundness, and BCS ROM Composition
+# Smooth FRI Round-by-Round Soundness, Summed IOP Soundness, and BCS ROM Composition
 
 This module proves unconditional round-by-round soundness
 (`Cslib.Crypto.Protocols.BCS.IOPRoundByRoundSoundness`) and query-round escape bounds for the
 multi-round smooth `l⁽ⁱ⁾ = 2 ^ stepLog i ≥ 2` FRI IOP `Cslib.Crypto.Protocols.FRI.friSmoothIOP`
-and its 2-to-1 specialization `Cslib.Crypto.Protocols.FRI.friIOP`
-([BenSassonBentovHoreshRiabzev2018], [BenSassonCarmonIshaiKoppartySaraf2020]), together with
+(including fixed 2-to-1 schedules via `Cslib.Crypto.Protocols.FRI.FRISmoothParams.binary`;
+[BenSassonBentovHoreshRiabzev2018], [BenSassonCarmonIshaiKoppartySaraf2020]), together with
 conditional per-round commit-phase escape, summed commit-phase and full interactive FRI soundness
 (via `CslibFrontier.Crypto.Protocols.BCS.Interactive`, mirroring the commit-phase bad-event sum in
 the proof of Lemma 8.2 in [BenSassonCarmonIshaiKoppartySaraf2020, Section 8.2.1, p. 42] and its
 combination with the query phase in the proof of Theorem 8.3 on p. 40), and two-channel BCS
-random-oracle composition steps parameterized by per-round curve/line proximity-gap or
+random-oracle composition steps parameterized by per-round curve proximity-gap or
 escape-probability hypotheses ([BenSassonChiesaSpooner2016], [ChiesaYogev2024]).
 
 ## Overview of the smooth integer-weight round-by-round invariant
@@ -51,11 +50,6 @@ of length `i ≤ m`:
   `friSmoothTargetWord`. A complete transcript of length `m + 1` is doomed if at least one of the
   `q` queried starting points fails `friSmoothTranscriptSingleAccepts`.
 
-All binary 2-to-1 `FRIParams` soundness theorems are proved as short corollaries of the smooth
-theorems via `FRIParams.toSmooth`, `friIOP_eq_friSmoothIOP`, `friDoomed_iff_friSmoothDoomed`, and
-`weightedLineEscapePerRound_iff_weightedCurveEscapePerRound`, with zero duplicated proofs and
-unchanged public binary signatures.
-
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.FRI.friSmoothTargetWord`,
@@ -77,16 +71,15 @@ unchanged public binary signatures.
   `Cslib.Crypto.Protocols.FRI.WeightedCurveGapBound`,
   `Cslib.Crypto.Protocols.FRI.WeightedCurveEscapePerRound`,
   `Cslib.Crypto.Protocols.FRI.UniqueCurveGapHypothesis`: polymorphic per-round degree-`(l⁽ⁱ⁾ - 1)`
-  curve proximity-gap and escape-probability contracts (specializing to `WeightedLineGapPerRound`,
-  `WeightedLineGapBound`, `WeightedLineEscapePerRound`, and `UniqueLineGapHypothesis` at
-  `l⁽ⁱ⁾ = 2`).
+  curve proximity-gap and escape-probability contracts (degree-`1` lines when `l⁽ⁱ⁾ = 2` under
+  `FRISmoothParams.binary`).
 * `Cslib.Crypto.Protocols.FRI.encZMod`, `Cslib.Crypto.Protocols.FRI.decZMod`: unsigned
   little-endian binary symbol codec for `ZMod p`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.FRI.friSmoothIOP_rbrSound` & `Cslib.Crypto.Protocols.FRI.friIOP_rbrSound`:
-  unconditional round-by-round soundness invariants for smooth and binary FRI.
+* `Cslib.Crypto.Protocols.FRI.friSmoothIOP_rbrSound`: unconditional round-by-round soundness
+  invariant for smooth FRI.
 * `Cslib.Crypto.Protocols.FRI.card_filter_friSmoothPrefixPasses_eq`,
   `Cslib.Crypto.Protocols.FRI.card_filter_friSmoothFinalPasses_le`,
   `Cslib.Crypto.Protocols.FRI.card_filter_friSmoothFinalPasses_le_of_friSmoothDoomed`, &
@@ -97,19 +90,11 @@ unchanged public binary signatures.
   `Cslib.Crypto.Protocols.FRI.friSmoothIOP_interactiveGame_le_of_weightedCurveEscapePerRound`,
   `Cslib.Crypto.Protocols.FRI.weightedCurveGapPerRound_of_uniqueCurveGap`, &
   `Cslib.Crypto.Protocols.FRI.weightedCurveGapBound_of_uniqueCurveGap`: conditional smooth commit,
-  summed interactive IOP, and unique-decoding curve-upgrade steps (with binary counterparts
-  `friCommitRound_escape_le_of_*`, `friCommitGame_le_of_*`, `friIOP_interactiveGame_le_of_*`,
-  `weightedLineGapPerRound_of_uniqueLineGap`, and `weightedLineGapBound_of_uniqueLineGap` as
-  corollaries).
+  summed interactive IOP, and unique-decoding curve-upgrade steps.
 * `Cslib.Crypto.Protocols.FRI.friSmoothBCS_romSoundness_bound_of_weightedCurveEscapePerRound`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBCS_romSoundness_bound_of_weightedCurveGap`,
-  `FRI.friSmoothBCS_romSoundness_bound_of_prover_verifier_of_weightedCurveGap`,
-  `Cslib.Crypto.Protocols.FRI.friSmoothBCS_romSoundness_bound_of_uniqueCurveGap`, and their binary
-  counterparts `friBCS_romSoundness_bound_of_*`: conditional two-channel BCS ROM compositions.
-* `Cslib.Crypto.Protocols.FRI.friDoomed_iff_friSmoothDoomed`,
-  `Cslib.Crypto.Protocols.FRI.friGoodStep_iff_friSmoothGoodStep`,
-  `Cslib.Crypto.Protocols.FRI.friCommitGame_eq_friSmoothCommitGame`, &
-  `Cslib.Crypto.Protocols.FRI.weightedLineEscapePerRound_iff_weightedCurveEscapePerRound`: exact
-  binary-to-smooth specialization bridges.
+  `FRI.friSmoothBCS_romSoundness_bound_of_prover_verifier_of_weightedCurveGap`, &
+  `Cslib.Crypto.Protocols.FRI.friSmoothBCS_romSoundness_bound_of_uniqueCurveGap`: conditional
+  two-channel BCS ROM compositions.
 -/
 
