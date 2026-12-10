@@ -7,15 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.InputProgEquiv
--- `import all`: the end-to-end equivalence and the certificates unfold the private runners
--- of `Runner` (`realRunWord`, `simRunWord`, `isOraclePPTOn_realRunWord`,
--- `computableInPolyTime_code_comp_xorPreludeCircuit`), the private view word and encoders of
--- `Encoding`, and
--- the Step 1/2 equivalences of `InputProgEquiv`.
-import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
-import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
-import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.InputProgEquiv
+public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
+public import CslibFrontier.Computability.Circuit.Boolean.Encoding
+import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
+import CslibFrontier.Crypto.Protocols.MPC.PolyTime.InputProgEquiv
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -147,7 +142,7 @@ private theorem simSharedMulSteps_gatherStepsWith {m : ℕ} [NeZero m] {State Ou
     pure (fun i : I =>
       (unitOTGatherSubCoins r i.val S, deliverOTGather r ans S i.val)) := by
   induction S generalizing stI with
-  | nil => rfl
+  | nil => exact simSharedMulSteps_done I _ _ _
   | cons s S ih =>
     simp only [GMWCircuit.gatherStepsWith, GMWCircuit.deliverGather,
       unitOTGatherSubCoins, deliverOTGather,
@@ -1035,8 +1030,9 @@ private theorem runSharedMulSteps_gmwCircuitSteps {m coins n k : ℕ} [NeZero m]
     (runSharedMulSteps_progSteps D.program st)
   simp only [bind_map_left, hst] at hprog
   dsimp only [gmwCircuitProtocol]
-  rw [runSharedMulSteps_append, runSharedMulSteps_inputShareSteps, pure_bind,
-    runSharedMulSteps_append]
+  rw [runSharedMulSteps_append, runSharedMulSteps_inputShareSteps, pure_bind]
+  dsimp only
+  rw [runSharedMulSteps_append]
   simp only [map_bind, bind_pure_comp, Functor.map_map]
   refine Eq.trans ?_ hprog
   refine congrArg (_ >>= ·) (funext fun res₂ => ?_)
@@ -1101,22 +1097,16 @@ private theorem runWith_realRunWord_eq_runEncoded {α : Type} (m : ℕ) [NeZero 
   refine congrArg (PMF.bind _) (funext fun ⟨r, s₁⟩ => ?_)
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind]
   refine congrArg (PMF.bind _) (funext fun ⟨c₁, s₂⟩ => ?_)
-  let steps₂ :=
-    ((gmwCircuitProtocol m (n a + coins a) (k a) D).compose
-      (fun _ => multiPartyMulProtocol m)).steps
   let st₂ : (i : Fin m) → _ := fun i =>
     (Fin.append (x i) (r i),
      (c₁ i, unitSubCoins (gmwCircuitSchedule m (n a + coins a) (k a) D) i))
-  have hrunOT :
-      runOTSteps steps₂ st₂ =
-        runSharedMulSteps (gmwCircuitProtocol m (n a + coins a) (k a) D).steps
-          (fun i => (Fin.append (x i) (r i), c₁ i)) := by
-    simp [steps₂, st₂, Protocol.compose, runSharedMulSteps, runOTSteps_mapState]
-  rw [← runSharedMulSteps_gmwCircuitSteps (C a) x r c₁, ← hrunOT, ProbOracleComp.runWith_map,
-    ← runWith_sample_runEncoded_compose_twoPartyMul oracle steps₂ st₂ s₂,
+  rw [← runSharedMulSteps_gmwCircuitSteps (C a) x r c₁, ProbOracleComp.runWith_map,
+    ← runWith_sample_runEncoded_compose_sharedMul oracle
+      (gmwCircuitProtocol m (n a + coins a) (k a) D).steps
+      (fun _ p => ((p.1, p.2.1), p.2.2)) _ st₂ (fun _ => rfl) s₂,
     ← ProbOracleComp.runWith_map]
   refine congrArg (fun p => ProbOracleComp.runWith oracle p s₂) ?_
-  simp [D, steps₂, st₂, gmwOT14RandomizedProtocol, Protocol.randomizedWrapper,
+  simp [D, st₂, gmwOT14RandomizedProtocol, Protocol.randomizedWrapper,
     Protocol.mapInput, gmwOT14Protocol, Protocol.compose, Protocol.outputOfView,
     Steps.runEncoded_mapState, Steps.outputAt_mapState, map_bind, bind_pure_comp,
     Functor.map_map]
@@ -1306,8 +1296,15 @@ private theorem eval_simRunWord_eq_gmwOT14RandomizedSim {α : Type} (m : ℕ) [N
   simp only [ProbComp.eval_bind, ProbComp.eval_map, bind_pure_comp] at hsim
   simp_rw [hsim]
   simp only [pmf_norm, mapInputSim, gmwOT14Sim, composeSim, gmwCircuitSim,
-    GMWCircuit.gmwCircuitRealViews, expandSimSteps_twoPartyMulSim, simSharedMulSteps, bind_assoc,
-    map_bind, bind_map_left, bind_pure_comp, map_pure, Functor.map_map, I.restrict_def]
+    GMWCircuit.gmwCircuitRealViews, bind_assoc, map_bind, bind_map_left, bind_pure_comp,
+    Functor.map_map, I.restrict_def]
+  refine congrArg (PMF.bind _) (funext fun c₁ =>
+    congrArg (PMF.bind _) (funext fun r_prog =>
+      congrArg (PMF.bind _) (funext fun r_out => ?_)))
+  simp_rw [← ProbComp.eval_map, ← ProbComp.eval_bind]
+  refine congrArg ProbComp.eval
+    (bind_expandSimSteps_twoPartyMulSim I _ _ _ _ _ _ _ ?_).symm
+  intro _ _
   rfl
 
 end PolyTimeRunner

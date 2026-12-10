@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
-public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
--- `import all`: reads the private view-word layout `gmwViewWord` and encoders `encOTSubCoins`,
--- `encOTOracleAnswers` and `encPairsMsgReceived` that the word-level runners emit.
-import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
+public import CslibFrontier.Computability.Circuit.Boolean.Encoding
+import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Computability.Probabilistic.Finite
@@ -27,10 +26,10 @@ Proof infrastructure for the uniform efficiency certificates of
 time, defines the word-level real runner `PolyTimeRunner.realRunWord` and simulator
 `PolyTimeRunner.simRunWord` of the $\text{OT}_1^4$-hybrid GMW protocol family stage by stage
 (Step 1 input sharing, Step 2 gates through `Step2Acc`, Step 3 output reconstruction through
-`Step3Acc`), and proves `IsOraclePPTOn` / `IsPPTOn` for them. Every declaration here is private
-proof plumbing. `Cslib.Crypto.Protocols.MPC.PolyTime.InputProgEquiv` and
-`Cslib.Crypto.Protocols.MPC.PolyTime.Certificates` read them through `import all`, and the
-public certificates are stated in `Certificates`. Deterministic callbacks use plain
+`Step3Acc`), and proves `IsOraclePPTOn` / `IsPPTOn` for them. The shared stage definitions and
+runner efficiency certificates are public for `Cslib.Crypto.Protocols.MPC.PolyTime.InputProgEquiv`
+and `Cslib.Crypto.Protocols.MPC.PolyTime.Certificates`, while file-internal proof plumbing stays
+`private`. Deterministic callbacks use plain
 `ComputableInPolyTime` certificates on the complete encoded input. The monadic folds retain
 support-quantified gate and output growth bounds for every prefix accumulator.
 
@@ -42,9 +41,6 @@ support-quantified gate and output growth bounds for every prefix accumulator.
   p. 696; p. 697), Section 7.5.2.1 (p. 703), Section 7.5.2.2 (Construction 7.5.8, p. 704),
   Section 7.5.2.3 (Construction 7.5.10, p. 706), and Section 7.5.2.4 (Theorem 7.5.12, p. 707).
 -/
-
--- This proof-only stage is intentionally private; later stages import all.
-set_option linter.privateModule false
 
 public section
 
@@ -217,7 +213,7 @@ end XORPreludeCode
 /-- Composing a polynomial-time constructible circuit family `C a` with `xorPreludeCircuit` yields
 a polynomial-time constructible circuit family
 `(C a).comp (xorPreludeCircuit m (n a) (coins a))`. -/
-private theorem computableInPolyTime_code_comp_xorPreludeCircuit {α : Type} {enc : α ↪ List Bool}
+theorem computableInPolyTime_code_comp_xorPreludeCircuit {α : Type} {enc : α ↪ List Bool}
     (m : ℕ) {n coins k : α → ℕ}
     {C : (a : α) → Cslib.Circuits.Circuit Boolean.signature (m * n a + coins a) (m * k a)}
     (hn : ComputableInPolyTime n enc Turing.MultiTapeTM.encUnary)
@@ -324,14 +320,14 @@ private theorem isPPTOn_sampleAdditiveShares (m : ℕ) :
   isPPTOn_of_finite_uniform encBool (encFinite (Fin m → Bool)) (ProbComp.completeShares m)
 
 /-- The `N`-bit additive share sent by party `s` to party `i` in Step 1 of `gmwCircuitProtocol`. -/
-private def step1SenderShare (m N : ℕ) (xr_s c1_s : List Bool) (i : Fin m) : List Bool :=
+@[expose] def step1SenderShare (m N : ℕ) (xr_s c1_s : List Bool) (i : Fin m) : List Bool :=
   (List.range N).map fun j =>
     ProbComp.completeShares m (xr_s.getD j false)
       (Cslib.BitString.ofList (m - 1) (Cslib.BitString.listRow (m - 1) j c1_s)) i
 
 /-- Initial input-wire list (and Step 1 received share transcript) of party `i` in
 `gmwCircuitProtocol`. -/
-private def step1Wires (m N : ℕ) (x_bits r_bits c1_bits : Fin m → List Bool) (i : Fin m) :
+@[expose] def step1Wires (m N : ℕ) (x_bits r_bits c1_bits : Fin m → List Bool) (i : Fin m) :
     List Bool :=
   (List.finRange m).flatMap fun s =>
     step1SenderShare m N (x_bits s ++ r_bits s) (c1_bits s) i
@@ -358,7 +354,7 @@ private theorem computableInPolyTime_step1Wires {α : Type} {input : α ↪ List
 
 /-- One pairwise $\text{OT}_1^4$ invocation in `twoPartyMulProtocol` at pair `p : OrderedPair m`
 under `Steps.runEncoded`, returning `(c₀, ans_v) : Bool × Bool`. -/
-private noncomputable def realPairCall (m : ℕ) (p : OrderedPair m) (x : Fin m → Bool × Bool) :
+@[expose] noncomputable def realPairCall (m : ℕ) (p : OrderedPair m) (x : Fin m → Bool × Bool) :
     WordOracleComp Unit (Bool × Bool) :=
   ProbOracleComp.sample (ProbComp.uniform Bool) >>= fun c₀ =>
     (fun raw => (c₀, raw.headD false)) <$>
@@ -373,7 +369,7 @@ private theorem isOraclePPTOn_realPairCall (m : ℕ) (p : OrderedPair m) :
   realize_ppt [realPairCall]
 
 /-- Sequential execution of `realPairCall m p x` along `L : List (OrderedPair m)`. -/
-private noncomputable def realPairsCalls (m : ℕ) (x : Fin m → Bool × Bool) :
+@[expose] noncomputable def realPairsCalls (m : ℕ) (x : Fin m → Bool × Bool) :
     List (OrderedPair m) → WordOracleComp Unit (OrderedPair m → Bool × Bool)
   | [] => pure (fun _ => (false, false))
   | p :: L =>
@@ -400,7 +396,8 @@ private theorem length_flatten_ite_singleton_le {α : Type} (L : List α)
 
 /-- Deterministic extraction of `(ans, ot_c_delta, ot_a_delta)` from one `multiPartyMulProtocol m`
 invocation given the pair transcript `tr : OrderedPair m → Bool × Bool`. -/
-private def realSharedMulPure (m : ℕ) (x : Fin m → Bool × Bool) (tr : OrderedPair m → Bool × Bool) :
+@[expose] def realSharedMulPure (m : ℕ) (x : Fin m → Bool × Bool)
+    (tr : OrderedPair m → Bool × Bool) :
     (Fin m → Bool) × (Fin m → List Bool) × (Fin m → List Bool) :=
   (fun i =>
     m • ((x i).1 * (x i).2) +
@@ -411,7 +408,7 @@ private def realSharedMulPure (m : ℕ) (x : Fin m → Bool × Bool) (tr : Order
 
 /-- Deterministic extraction of `(ot_c_delta, ot_a_delta)` from one simulated `multiPartyMulSim m I`
 invocation composed with `twoPartyMulSim`. -/
-private def simSharedMulPure (m : ℕ) [NeZero m] (I : Finset (Fin m))
+@[expose] def simSharedMulPure (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (x : Fin m → Bool × Bool) (ans : Fin m → Bool) (r : OrderedPair m → Bool) :
     (Fin m → List Bool) × (Fin m → List Bool) :=
   let x₀ := MultiPartyMul.extendIn I (I.restrict x)
@@ -425,7 +422,7 @@ private def simSharedMulPure (m : ℕ) [NeZero m] (I : Finset (Fin m))
       if p.val.2 = i then [MultiPartyMul.matrixOfCoins x₀ rSim i p.val.1] else []).flatten)
 
 /-- Step 2 accumulator `(wires, ot_coins, ot_ans)`. -/
-private abbrev Step2Acc (m : ℕ) : Type :=
+abbrev Step2Acc (m : ℕ) : Type :=
   (Fin m → List Bool) × (Fin m → List Bool) × (Fin m → List Bool)
 
 /-- Encoding of `Step2Acc m`. -/
@@ -433,10 +430,12 @@ private noncomputable abbrev encStep2Acc (m : ℕ) : Step2Acc m ↪ List Bool :=
   encProd (encPi encBits) (encProd (encPi encBits) (encPi encBits))
 
 /-- Append per-party Step 2 deltas `(w_delta, ot_c_delta, ot_a_delta)` to `acc : Step2Acc m`. -/
-private def appendStep2Acc (m : ℕ) (acc delta : Step2Acc m) : Step2Acc m :=
-  (fun i => acc.1 i ++ delta.1 i,
-   fun i => acc.2.1 i ++ delta.2.1 i,
-   fun i => acc.2.2 i ++ delta.2.2 i)
+@[expose] def appendStep2Acc (m : ℕ) (acc delta : Step2Acc m) : Step2Acc m :=
+  let (w₁, c₁, a₁) := acc
+  let (w₂, c₂, a₂) := delta
+  (fun i => w₁ i ++ w₂ i,
+   fun i => c₁ i ++ c₂ i,
+   fun i => a₁ i ++ a₂ i)
 
 @[local fun_prop]
 private theorem computableInPolyTime_appendStep2Acc {α : Type} {input : α ↪ List Bool}
@@ -452,20 +451,23 @@ private theorem length_encStep2Acc_appendStep2Acc_le (m : ℕ) (acc delta : Step
     (ha : ∀ i, (delta.2.2 i).length ≤ (orderedPairs m).length) :
     (encStep2Acc m (appendStep2Acc m acc delta)).length ≤
       (encStep2Acc m acc).length + m * (4 + 6 * (orderedPairs m).length) := by
-  have h1 := length_encPi_append_le acc.1 delta.1 1 hw
-  have h2 := length_encPi_append_le acc.2.1 delta.2.1 (orderedPairs m).length hc
-  have h3 := length_encPi_append_le acc.2.2 delta.2.2 (orderedPairs m).length ha
+  rcases acc with ⟨w₁, c₁, a₁⟩
+  rcases delta with ⟨w₂, c₂, a₂⟩
+  have h1 := length_encPi_append_le w₁ w₂ 1 hw
+  have h2 := length_encPi_append_le c₁ c₂ (orderedPairs m).length hc
+  have h3 := length_encPi_append_le a₁ a₂ (orderedPairs m).length ha
   have hr : m * (4 + 6 * (orderedPairs m).length) =
       2 * (m * (2 * 1)) + 2 * (m * (2 * (orderedPairs m).length)) +
         m * (2 * (orderedPairs m).length) := by ring
   enc_len [encStep2Acc, appendStep2Acc, hr]
 
 /-- Extract `(op, x)` from `(gate, acc)` for Step 2 gate evaluation. -/
-private def extractGateCoreInput (m : ℕ) (st : (Boolean.Op × List ℕ) × Step2Acc m) :
+@[expose] def extractGateCoreInput (m : ℕ) (st : (Boolean.Op × List ℕ) × Step2Acc m) :
     Boolean.Op × (Fin m → Bool × Bool) :=
-  (st.1.1, fun s =>
-    ((st.2.1 s).getD (st.1.2.getD 0 0) false,
-     (st.2.1 s).getD (st.1.2.getD 1 0) false))
+  let ((op, idxs), (wires, _, _)) := st
+  (op, fun s =>
+    ((wires s).getD (idxs.getD 0 0) false,
+     (wires s).getD (idxs.getD 1 0) false))
 
 @[local fun_prop]
 private theorem computableInPolyTime_extractGateCoreInput (m : ℕ) :
@@ -501,14 +503,16 @@ private theorem isPPTOn_of_finite_pointwise {α β : Type} [Finite α]
 
 /-- Format the per-party Step 2 deltas `(w_delta, ot_c_delta, ot_a_delta)` for an `.and`
 (`isOr = false`) or `.or` (`isOr = true`) gate. -/
-private def finishMulGate (m : ℕ) (isOr : Bool) (x : Fin m → Bool × Bool)
+@[expose] def finishMulGate (m : ℕ) (isOr : Bool) (x : Fin m → Bool × Bool)
     (res : (Fin m → Bool) × (Fin m → List Bool) × (Fin m → List Bool)) :
     Step2Acc m :=
-  (fun i => [if isOr then (x i).1 + (x i).2 + res.1 i else res.1 i],
-   res.2.1, res.2.2)
+  let (out, otC, otA) := res
+  (fun i => [if isOr then (x i).1 + (x i).2 + out i else out i],
+   otC, otA)
 
 /-- Finite-input core of one real Step 2 gate evaluation. -/
-private noncomputable def realGateCore (m : ℕ) [NeZero m] (p : Boolean.Op × (Fin m → Bool × Bool)) :
+@[expose] noncomputable def realGateCore (m : ℕ) [NeZero m]
+    (p : Boolean.Op × (Fin m → Bool × Bool)) :
     WordOracleComp Unit (Step2Acc m) :=
   match p.1 with
   | .const b =>
@@ -534,7 +538,7 @@ private theorem isOraclePPTOn_realGateCore (m : ℕ) [NeZero m] :
 
 /-- Shared simulated multiplication core: sample additive shares `ans` of `target` and pair coins
 `r`, then package `(ans, simSharedMulPure m I x ans r)` with `finish`. -/
-private noncomputable def simMulCore (m : ℕ) [NeZero m] {β : Type} (I : Finset (Fin m))
+@[expose] noncomputable def simMulCore (m : ℕ) [NeZero m] {β : Type} (I : Finset (Fin m))
     (target : Bool) (x : Fin m → Bool × Bool)
     (finish : ((Fin m → Bool) × (Fin m → List Bool) × (Fin m → List Bool)) → β) :
     ProbComp β := do
@@ -552,7 +556,7 @@ private theorem isPPTOn_simMulCore (m : ℕ) [NeZero m] {α β : Type} [Finite �
       (fun ans r => finish (ans, simSharedMulPure m I x ans r))).congr fun _ => rfl)
 
 /-- Finite-input core of one simulated Step 2 gate evaluation. -/
-private noncomputable def simGateCore (m : ℕ) [NeZero m] (I : Finset (Fin m))
+@[expose] noncomputable def simGateCore (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (p : Boolean.Op × (Fin m → Bool × Bool)) :
     ProbComp (Step2Acc m) :=
   match p.1 with
@@ -576,7 +580,7 @@ private theorem isPPTOn_simGateCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
     | and | or => exact isPPTOn_simMulCore m (encStep2Acc m) I _ x _
 
 /-- Single Step 2 gate transition in `realRunWord`. -/
-private noncomputable def realGateStep (m : ℕ) [NeZero m] (gate : Boolean.Op × List ℕ)
+@[expose] noncomputable def realGateStep (m : ℕ) [NeZero m] (gate : Boolean.Op × List ℕ)
     (acc : Step2Acc m) :
     WordOracleComp Unit (Step2Acc m) :=
   appendStep2Acc m acc <$> realGateCore m (extractGateCoreInput m (gate, acc))
@@ -608,7 +612,7 @@ private theorem realGateStep_growth (m : ℕ) [NeZero m]
       (fun _ => length_flatten_ite_singleton_le _ _ _)
 
 /-- Single Step 2 gate transition in `simRunWord`. -/
-private noncomputable def simGateStep (m : ℕ) [NeZero m] (I : Finset (Fin m))
+@[expose] noncomputable def simGateStep (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (gate : Boolean.Op × List ℕ) (acc : Step2Acc m) :
     ProbComp (Step2Acc m) :=
   appendStep2Acc m acc <$> simGateCore m I (extractGateCoreInput m (gate, acc))
@@ -640,11 +644,11 @@ private theorem simGateStep_growth (m : ℕ) [NeZero m] (I : Finset (Fin m))
       (fun _ => length_flatten_ite_singleton_le _ _ _)
 
 /-- Step 3 item `(r_party, a_shares, y_bit)` for output coordinate `(r_party, j)`. -/
-private abbrev OutItem (m : ℕ) : Type :=
+abbrev OutItem (m : ℕ) : Type :=
   Fin m × (Fin m → Bool) × Bool
 
 /-- Step 3 accumulator `(ot_coins, ot_ans, out_msgs, y_out)`. -/
-private abbrev Step3Acc (m : ℕ) : Type :=
+abbrev Step3Acc (m : ℕ) : Type :=
   (Fin m → List Bool) × (Fin m → List Bool) × (Fin m → List Bool) × (Fin m → List Bool)
 
 /-- Encoding of `Step3Acc m`. -/
@@ -652,11 +656,13 @@ private noncomputable abbrev encStep3Acc (m : ℕ) : Step3Acc m ↪ List Bool :=
   encProd (encPi encBits) (encProd (encPi encBits) (encProd (encPi encBits) (encPi encBits)))
 
 /-- Append per-party Step 3 deltas `(ot_c_delta, ot_a_delta, msg_delta, y_delta)` to `acc`. -/
-private def appendStep3Acc (m : ℕ) (acc delta : Step3Acc m) : Step3Acc m :=
-  (fun i => acc.1 i ++ delta.1 i,
-   fun i => acc.2.1 i ++ delta.2.1 i,
-   fun i => acc.2.2.1 i ++ delta.2.2.1 i,
-   fun i => acc.2.2.2 i ++ delta.2.2.2 i)
+@[expose] def appendStep3Acc (m : ℕ) (acc delta : Step3Acc m) : Step3Acc m :=
+  let (c₁, a₁, msg₁, y₁) := acc
+  let (c₂, a₂, msg₂, y₂) := delta
+  (fun i => c₁ i ++ c₂ i,
+   fun i => a₁ i ++ a₂ i,
+   fun i => msg₁ i ++ msg₂ i,
+   fun i => y₁ i ++ y₂ i)
 
 @[local fun_prop]
 private theorem computableInPolyTime_appendStep3Acc {α : Type} {input : α ↪ List Bool}
@@ -673,10 +679,12 @@ private theorem length_encStep3Acc_appendStep3Acc_le (m : ℕ) (acc delta : Step
     (hy : ∀ i, (delta.2.2.2 i).length ≤ 1) :
     (encStep3Acc m (appendStep3Acc m acc delta)).length ≤
       (encStep3Acc m acc).length + m * (2 + 4 * m + 8 * (orderedPairs m).length) := by
-  have h1 := length_encPi_append_le acc.1 delta.1 (orderedPairs m).length hc
-  have h2 := length_encPi_append_le acc.2.1 delta.2.1 (orderedPairs m).length ha
-  have h3 := length_encPi_append_le acc.2.2.1 delta.2.2.1 m hm
-  have h4 := length_encPi_append_le acc.2.2.2 delta.2.2.2 1 hy
+  rcases acc with ⟨c₁, a₁, msg₁, y₁⟩
+  rcases delta with ⟨c₂, a₂, msg₂, y₂⟩
+  have h1 := length_encPi_append_le c₁ c₂ (orderedPairs m).length hc
+  have h2 := length_encPi_append_le a₁ a₂ (orderedPairs m).length ha
+  have h3 := length_encPi_append_le msg₁ msg₂ m hm
+  have h4 := length_encPi_append_le y₁ y₂ 1 hy
   have hr : m * (2 + 4 * m + 8 * (orderedPairs m).length) =
       2 * (m * (2 * (orderedPairs m).length)) + 2 * (m * (2 * (orderedPairs m).length)) +
         2 * (m * (2 * m)) + m * (2 * 1) := by ring
@@ -685,7 +693,7 @@ private theorem length_encStep3Acc_appendStep3Acc_le (m : ℕ) (acc delta : Step
 /-- Build the list of `m * k` Step 3 items `(r_party, a_shares, y_bit)` from the designated output
 wire indices `outputs : List ℕ`, final wire lists `wires : Fin m → List Bool`, and target output
 bits `y_bits : Fin m → List Bool`. -/
-private def buildOutItems (m k : ℕ) (I : Finset (Fin m))
+@[expose] def buildOutItems (m k : ℕ) (I : Finset (Fin m))
     (outputs : List ℕ) (wires y_bits : Fin m → List Bool) :
     List (OutItem m) :=
   (List.finRange m).flatMap fun r =>
@@ -726,21 +734,23 @@ private theorem computableInPolyTime_buildOutItems {α : Type} {input : α ↪ L
 
 /-- Format the per-party Step 3 deltas `(ot_c_delta, ot_a_delta, msg_delta, y_delta)` for recipient
 `r_party : Fin m`. -/
-private def finishOutStep (m : ℕ) (r_party : Fin m)
+@[expose] def finishOutStep (m : ℕ) (r_party : Fin m)
     (res : (Fin m → Bool) × (Fin m → List Bool) × (Fin m → List Bool)) :
     Step3Acc m :=
-  (res.2.1,
-   res.2.2,
-   fun i => if i = r_party then List.ofFn res.1 else [],
-   fun i => if i = r_party then [∑ s : Fin m, res.1 s] else [])
+  let (out, otC, otA) := res
+  (otC,
+   otA,
+   fun i => if i = r_party then List.ofFn out else [],
+   fun i => if i = r_party then [∑ s : Fin m, out s] else [])
 
 /-- Finite-input core of one real Step 3 output-coordinate refresh and reconstruction. -/
-private noncomputable def realOutCore (m : ℕ) [NeZero m] (item : OutItem m) :
+@[expose] noncomputable def realOutCore (m : ℕ) [NeZero m] (item : OutItem m) :
     WordOracleComp Unit (Step3Acc m) :=
+  let (rParty, aShares, _) := item
   (fun tr =>
-    finishOutStep m item.1
-      (realSharedMulPure m (fun s => (item.2.1 s, GMWCircuit.constShare true s)) tr)) <$>
-    realPairsCalls m (fun s => (item.2.1 s, GMWCircuit.constShare true s)) (orderedPairs m)
+    finishOutStep m rParty
+      (realSharedMulPure m (fun s => (aShares s, GMWCircuit.constShare true s)) tr)) <$>
+    realPairsCalls m (fun s => (aShares s, GMWCircuit.constShare true s)) (orderedPairs m)
 
 private theorem isOraclePPTOn_realOutCore (m : ℕ) [NeZero m] :
     IsOraclePPTOn (encFinite (OutItem m)) (encStep3Acc m) (realOutCore m) :=
@@ -749,10 +759,11 @@ private theorem isOraclePPTOn_realOutCore (m : ℕ) [NeZero m] :
     realize_ppt [realOutCore]
 
 /-- Finite-input core of one simulated Step 3 output-coordinate refresh and reconstruction. -/
-private noncomputable def simOutCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) (item : OutItem m) :
+@[expose] noncomputable def simOutCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) (item : OutItem m) :
     ProbComp (Step3Acc m) :=
-  simMulCore m I item.2.2 (fun s => (item.2.1 s, GMWCircuit.constShare true s))
-    (finishOutStep m item.1)
+  let (rParty, aShares, yBit) := item
+  simMulCore m I yBit (fun s => (aShares s, GMWCircuit.constShare true s))
+    (finishOutStep m rParty)
 
 private theorem isPPTOn_simOutCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
     IsPPTOn (encFinite (OutItem m)) (encStep3Acc m) (simOutCore m I) :=
@@ -760,7 +771,7 @@ private theorem isPPTOn_simOutCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
     isPPTOn_simMulCore m (encStep3Acc m) I item.2.2 _ (finishOutStep m item.1)
 
 /-- Single Step 3 output-coordinate transition in `realRunWord`. -/
-private noncomputable def realOutStep (m : ℕ) [NeZero m] (item : OutItem m) (acc : Step3Acc m) :
+@[expose] noncomputable def realOutStep (m : ℕ) [NeZero m] (item : OutItem m) (acc : Step3Acc m) :
     WordOracleComp Unit (Step3Acc m) :=
   appendStep3Acc m acc <$> realOutCore m item
 
@@ -783,7 +794,7 @@ private theorem realOutStep_growth (m : ℕ) [NeZero m]
     (fun _ => by dsimp only [finishOutStep]; split_ifs <;> simp)
 
 /-- Single Step 3 output-coordinate transition in `simRunWord`. -/
-private noncomputable def simOutStep (m : ℕ) [NeZero m] (I : Finset (Fin m))
+@[expose] noncomputable def simOutStep (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (item : OutItem m) (acc : Step3Acc m) :
     ProbComp (Step3Acc m) :=
   appendStep3Acc m acc <$> simOutCore m I item
@@ -807,7 +818,7 @@ private theorem simOutStep_growth (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (fun _ => by dsimp only [finishOutStep]; split_ifs <;> simp)
 
 /-- Party `i`'s view word `gmwViewWord` from the seven per-party component words. -/
-private def packPartyViewWord {m : ℕ}
+@[expose] def packPartyViewWord {m : ℕ}
     (x_bits r_bits c1_bits ot_coins in_shares ot_ans out_msgs : Fin m → List Bool)
     (i : Fin m) : List Bool :=
   gmwViewWord (x_bits i) (r_bits i) (c1_bits i) (ot_coins i) (in_shares i) (ot_ans i) (out_msgs i)
@@ -815,23 +826,25 @@ private def packPartyViewWord {m : ℕ}
 /-- Assemble the final `List Bool` output of `Protocol.runEncoded` from all 8 `Fin m → List Bool`
 components `(x_bits, r_bits, c1_bits, in_shares)` and
 `acc3 = (ot_coins, ot_ans, out_msgs, y_out)`. -/
-private def packRealOutput (m : ℕ)
+@[expose] def packRealOutput (m : ℕ)
     (x_bits r_bits c1_bits in_shares : Fin m → List Bool)
     (acc3 : Step3Acc m) : List Bool :=
+  let (otCoins, otAns, outMsgs, yOut) := acc3
   encProd (encList encBits) (encList encBits)
     ((List.finRange m).map
-       (packPartyViewWord x_bits r_bits c1_bits acc3.1 in_shares acc3.2.1 acc3.2.2.1),
-     (List.finRange m).map acc3.2.2.2)
+       (packPartyViewWord x_bits r_bits c1_bits otCoins in_shares otAns outMsgs),
+     (List.finRange m).map yOut)
 
 /-- Assemble the final `List Bool` output of `encodeCoalitionView` from `(x_bits, r_bits, c1_bits,
 in_shares)` and `acc3 = (ot_coins, ot_ans, out_msgs, y_out)`. -/
-private def packSimOutput (m : ℕ) (I : Finset (Fin m))
+@[expose] def packSimOutput (m : ℕ) (I : Finset (Fin m))
     (x_bits r_bits c1_bits in_shares : Fin m → List Bool)
     (acc3 : Step3Acc m) : List Bool :=
+  let (otCoins, otAns, outMsgs, _) := acc3
   encList encBits
     ((List.finRange m).map fun i =>
       if i ∈ I then
-        packPartyViewWord x_bits r_bits c1_bits acc3.1 in_shares acc3.2.1 acc3.2.2.1 i
+        packPartyViewWord x_bits r_bits c1_bits otCoins in_shares otAns outMsgs i
       else [])
 
 @[local fun_prop]
@@ -883,7 +896,9 @@ private theorem computableInPolyTime_packSimOutput {α : Type} {input : α ↪ L
       · exact const []
   exact hviewsI.encoding_comp
 
-private noncomputable def sampleTwoPiBits (m : ℕ) (w1 w2 : Fin m → ℕ) :
+/-- Sample two independent `Fin m`-indexed families of uniform bit lists with per-party lengths
+`w1` and `w2`. -/
+@[expose] noncomputable def sampleTwoPiBits (m : ℕ) (w1 w2 : Fin m → ℕ) :
     ProbComp ((Fin m → List Bool) × (Fin m → List Bool)) := do
   let r ← OracleComp.pi (fun i : Fin m => Cslib.BitString.sampleList (w1 i))
   (fun c => (r, c)) <$> OracleComp.pi (fun i : Fin m => Cslib.BitString.sampleList (w2 i))
@@ -943,7 +958,7 @@ private theorem computableInPolyTime_familySimInput_bits
 
 /-- Word-level runner for `Protocol.runEncoded` applied to `gmwOT14RandomizedProtocol` on a
 polynomial-time circuit code family `D : α → List (Boolean.Op × List ℕ) × List ℕ`. -/
-private noncomputable def realRunWord {α : Type} (m : ℕ) [NeZero m] (coins n k : α → ℕ)
+@[expose] noncomputable def realRunWord {α : Type} (m : ℕ) [NeZero m] (coins n k : α → ℕ)
     (D : α → List (Boolean.Op × List ℕ) × List ℕ)
     (inp : FamilyRunInput α m n) : WordOracleComp Unit (List Bool) := do
   let a := inp.index
@@ -952,15 +967,15 @@ private noncomputable def realRunWord {α : Type} (m : ℕ) [NeZero m] (coins n 
     (sampleTwoPiBits m (fun _ => coins a) (fun _ => (n a + coins a) * (m - 1)))
   let in_shares := step1Wires m (n a + coins a) x_bits rc.1 rc.2
   let init2 : Step2Acc m := (in_shares, fun _ => [], fun _ => [])
-  let acc2 ← (D a).1.foldlM (flip (realGateStep m)) init2
-  let outItems := buildOutItems m (k a) Finset.univ (D a).2 acc2.1 (fun _ => [])
-  let init3 : Step3Acc m := (acc2.2.1, acc2.2.2, fun _ => [], fun _ => [])
+  let (wires2, otC2, otA2) ← (D a).1.foldlM (flip (realGateStep m)) init2
+  let outItems := buildOutItems m (k a) Finset.univ (D a).2 wires2 (fun _ => [])
+  let init3 : Step3Acc m := (otC2, otA2, fun _ => [], fun _ => [])
   let acc3 ← List.foldlM (flip (realOutStep m)) init3 outItems
   return packRealOutput m x_bits rc.1 rc.2 in_shares acc3
 
 /-- Word-level simulator for `gmwOT14RandomizedSim` on a polynomial-time circuit code family
 `D : α → List (Boolean.Op × List ℕ) × List ℕ`. -/
-private noncomputable def simRunWord {α : Type} (m : ℕ) [NeZero m] (coins n k : α → ℕ)
+@[expose] noncomputable def simRunWord {α : Type} (m : ℕ) [NeZero m] (coins n k : α → ℕ)
     (D : α → List (Boolean.Op × List ℕ) × List ℕ)
     (I : Finset (Fin m)) (inp : FamilySimInput α m n k I) : ProbComp (List Bool) := do
   let a := inp.index
@@ -972,9 +987,9 @@ private noncomputable def simRunWord {α : Type} (m : ℕ) [NeZero m] (coins n k
     (fun _ => (n a + coins a) * (m - 1))
   let in_shares := step1Wires m (n a + coins a) x_bits rc.1 rc.2
   let init2 : Step2Acc m := (in_shares, fun _ => [], fun _ => [])
-  let acc2 ← (D a).1.foldlM (flip (simGateStep m I)) init2
-  let outItems := buildOutItems m (k a) I (D a).2 acc2.1 y_bits
-  let init3 : Step3Acc m := (acc2.2.1, acc2.2.2, fun _ => [], fun _ => [])
+  let (wires2, otC2, otA2) ← (D a).1.foldlM (flip (simGateStep m I)) init2
+  let outItems := buildOutItems m (k a) I (D a).2 wires2 y_bits
+  let init3 : Step3Acc m := (otC2, otA2, fun _ => [], fun _ => [])
   let acc3 ← List.foldlM (flip (simOutStep m I)) init3 outItems
   return packSimOutput m I x_bits rc.1 rc.2 in_shares acc3
 
@@ -1008,7 +1023,8 @@ private theorem isPPTOn_foldlM_flip {α Item Acc : Type}
       (by realize_ppt))
     (fun acc item => hgrowth item acc)
 
-private theorem isOraclePPTOn_realRunWord {α : Type} {encA : α ↪ List Bool}
+/-- The word-level real runner `realRunWord` is uniformly oracle-PPT over `encFamilyRunInput`. -/
+theorem isOraclePPTOn_realRunWord {α : Type} {encA : α ↪ List Bool}
     (m : ℕ) [NeZero m] {coins n k : α → ℕ}
     {D : α → List (Boolean.Op × List ℕ) × List ℕ}
     (hcoins : ComputableInPolyTime coins encA encUnary)
@@ -1040,7 +1056,8 @@ private theorem isOraclePPTOn_realRunWord {α : Type} {encA : α ↪ List Bool}
     (by realize_ppt) (by realize_ppt) (isOraclePPTOn_realOutStep m) (realOutStep_growth m)
   realize_ppt [realRunWord]
 
-private theorem isPPTOn_simRunWord {α : Type} {encA : α ↪ List Bool}
+/-- The word-level coalition simulator `simRunWord` is uniformly PPT over `encFamilySimInput`. -/
+theorem isPPTOn_simRunWord {α : Type} {encA : α ↪ List Bool}
     (m : ℕ) [NeZero m] (I : Finset (Fin m)) {coins n k : α → ℕ}
     {D : α → List (Boolean.Op × List ℕ) × List ℕ}
     (hcoins : ComputableInPolyTime coins encA encUnary)
