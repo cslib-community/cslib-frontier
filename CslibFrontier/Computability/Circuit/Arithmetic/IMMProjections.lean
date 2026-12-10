@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.WordPolynomial
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
-import CslibFrontier.Foundations.Data.Matrix.Permanent.Relay
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Tactic.FinIndex
 
 /-!

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.WilberFirst
-import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 
@@ -320,10 +319,9 @@ private theorem Rect.hasCornerInInterior_iff {R₁ R₂ : Rect α β} :
   simp only [Rect.HasCornerInInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi, exists_and_left,
     or_and_right, exists_or, exists_eq_left]
   rcases le_total R₁.bot.1 R₁.top.1 with h | h
-  · simp only [min_eq_left h, max_eq_right h]
-    tauto
+  · simp only [min_eq_left h, max_eq_right h, or_assoc]
   · simp only [min_eq_right h, max_eq_left h]
-    tauto
+    rw [← or_assoc, or_comm]
 
 private theorem Rect.not_inInterior_of_unsat {R : Rect α β} {X : Finset (α × β)}
     (hunsat : R.UnsatisfiedIn X) {p : α × β} (hp : p ∈ X) : ¬ R.InInterior p := by
@@ -957,7 +955,7 @@ theorem card_independentRects_le {X E : Finset (α × β)} (hsub : X ⊆ E)
           simp [S_ur, S_ul, hRI, hRr, h]
       have h1 : S_ur.card ≤ PL.card + PR.card + 6 := card_upRight_hit_le hI hrX
       have h2 : S_ul.card ≤ QR.card + QL.card + 6 := card_upLeft_hit_le hI hrX
-      finset_card
+      exact (Finset.card_le_card hS_sub).trans ((Finset.card_union_le S_ur S_ul).trans (by omega))
     have hdisj_old : Disjoint (I \ S) N := Finset.disjoint_left.mpr fun R hOld hNew => by
       obtain ⟨R₀, h0, hr0, hR'⟩ := hN R hNew
       exact (hold R hOld).2 (split_rect hI h0 hrX hr0 hR').1
@@ -980,7 +978,9 @@ theorem card_independentRects_le {X E : Finset (α × β)} (hsub : X ⊆ E)
         Finset.card_union_of_disjoint hdPL, Finset.card_union_of_disjoint hdPR]
     have hSI : S ⊆ I := Finset.filter_subset _ I
     have hI'_le : ((I \ S) ∪ N).card ≤ 12 * n := ih (Finset.insert_subset hrE hsub) hI' hn'
-    finset_card
+    rw [Finset.card_union_of_disjoint hdisj_old, hN_card] at hI'_le
+    have := Finset.card_sdiff_add_card_eq_card hSI
+    omega
 
 end IndependentRectangles
 
@@ -1649,9 +1649,12 @@ private theorem alternations_eq_card_filter (bs : List Bool) :
       change _ = ∑ i : Fin ((b :: tail).length + 1), _
       rw [Fin.sum_univ_succ]
       congr 1
-      · by_cases hab : a ≠ b <;> simp [hab]
+      · have hlt : 1 < (a :: b :: tail).length := by simp only [List.length_cons]; omega
+        simp only [Fin.val_zero, zero_add, hlt, exists_true_left, Fin.getElem_fin,
+          List.getElem_cons_zero, List.getElem_cons_succ]
       · refine Finset.sum_congr rfl fun i _ => ?_
-        simp
+        simp only [Fin.val_succ, List.length_cons, Nat.add_lt_add_iff_right, Fin.getElem_fin,
+          List.getElem_cons_succ]
 
 /-- Initial `FunnelWindow` at `k = j` with `lo = none, hi = none`. -/
 private theorem funnelWindow_init (xs : List α) (j : Fin xs.length) :
