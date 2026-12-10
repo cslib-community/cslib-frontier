@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Probability.Extractor.WeakSeedRaz
+import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.NormNum
 
@@ -16,15 +17,18 @@ import Mathlib.Tactic.NormNum
 
 Concrete non-vacuity, boundary, and sharpness witnesses covering:
 
-* Tight threshold and failure boundary for `weakSeedRaz_outputLen_bounds` (`n = 3, δ = 1 / 4`
-  at `ℓ = 16` vs. `ℓ = 15`).
-* Full non-vacuous exponential-error instantiation of `isStrongTwoSourceExtractor_weakSeedRaz_exp`
-  over `BinaryField 56` (`n = 127, ℓ = 56, δ = 1 / 4, k₂ = 112, r = 7`), evaluated on concrete
-  uniform sources to verify that all entropy hypotheses hold simultaneously with error `≤ 1 / 256`.
-* Explicit `TrinomialField 1` (`ℓ = 6, n = 12, r = 1, δ = 1 / 4`) instantiation of
-  `isStrongTwoSourceExtractor_weakSeedRaz_trinomialField`, zero-coordinate boundary behavior of
-  `weakSeedRaz`, and the matching sharpness barriers (`exists_const_of_dvd`,
-  `not_isStrongTwoSourceExtractor_weakSeedRaz_of_le`, `weakSeedRaz_subspace_counterexample`,
+* Full non-vacuous exponential-error instantiation of `weakSeedRaz_outputLen_bounds`,
+  `exists_weakSeedRaz_params`, and `isStrongTwoSourceExtractor_weakSeedRaz_exp` over
+  `BinaryField 56` (`n = 127, ℓ = 56, δ = 1 / 4, k₂ = 112, r = 7`), hitting exact threshold
+  equality `(4 / δ) * log₂(n + 1) = 112 = 2 * ℓ` inside the satisfiable regime (`2 * ℓ ≤ n`)
+  and certifying on concrete uniform sources (`H∞ = 127 ≥ 112`, `H∞ = 112 ≥ 84`) that error
+  is at most `1 / 256`.
+* Zero-seed coordinate boundary (`weakSeedRaz ℓ P e (α, 0) y = 0`) and explicit `TrinomialField 2`
+  (`ℓ = 18, n = 36, r = 1, δ = 1 / 4, k₂ = 36`) instantiation of
+  `isStrongTwoSourceExtractor_weakSeedRaz_trinomialField` and `isTwoSourceExtractor_weakSeedRaz`
+  with concrete non-trivial error `√37 / 32 ≤ 1 / 4 < 1 / 2`, together with the matching sharpness
+  barriers (`exists_const_of_dvd`, `not_isStrongTwoSourceExtractor_weakSeedRaz_of_le`,
+  `weakSeedRaz_subspace_counterexample` retaining both source min-entropy equalities, and
   `weakSeedRaz_error_exponent_sharpness`).
 -/
 
@@ -32,43 +36,19 @@ namespace CslibFrontierTests.Probability.Extractor.WeakSeedRaz
 
 open Cslib Cslib.FieldTheory Cslib.Probability Cslib.Probability.PMF Polynomial
 
-/-! ### 1. Exact threshold and boundary checks for `weakSeedRaz_outputLen_bounds` -/
-
-/-- Tight boundary witness for `weakSeedRaz_outputLen_bounds`: at `n = 3`, `δ = 1 / 4`, and
-`ℓ = 16`, we have `(4 / δ) * log₂(n + 1) = 16 * 2 = 32 = 2 * ℓ`, giving `r = 2 ∈ [1, 16]`. -/
-example :
-    1 ≤ Nat.floor ((1 / 4 : ℝ) / 4 * (2 * (16 : ℕ) : ℝ)) ∧
-    Nat.floor ((1 / 4 : ℝ) / 4 * (2 * (16 : ℕ) : ℝ)) ≤ 16 ∧
-    Nat.floor ((1 / 4 : ℝ) / 4 * (2 * (16 : ℕ) : ℝ)) = 2 := by
-  have hlog : Real.logb 2 ((3 : ℕ) + 1 : ℝ) = 2 := by
-    rw [show ((3 : ℕ) + 1 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_pow,
-      Real.logb_self_eq_one one_lt_two]
-    norm_num
-  have hbounds := weakSeedRaz_outputLen_bounds (n := 3) (ℓ := 16) (by decide)
-    (δ := 1 / 4) (by norm_num) (by norm_num) (by rw [hlog]; norm_num)
-  refine ⟨hbounds.1, hbounds.2, ?_⟩
-  rw [show (1 / 4 : ℝ) / 4 * (2 * (16 : ℕ) : ℝ) = ((2 : ℕ) : ℝ) by norm_num, Nat.floor_natCast]
-
-/-- Negative boundary check: for `n = 3` and `δ = 1 / 4`, degree `ℓ = 15` (one below `16`)
-violates the `(4 / δ) * log₂(n + 1) ≤ 2 * ℓ` precondition of `weakSeedRaz_outputLen_bounds`. -/
-example : ¬ ((4 / (1 / 4 : ℝ)) * Real.logb 2 ((3 : ℕ) + 1 : ℝ) ≤ (2 * (15 : ℕ) : ℝ)) := by
-  have hlog : Real.logb 2 ((3 : ℕ) + 1 : ℝ) = 2 := by
-    rw [show ((3 : ℕ) + 1 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_pow,
-      Real.logb_self_eq_one one_lt_two]
-    norm_num
-  rw [hlog]
-  norm_num
-
-/-! ### 2. Full non-vacuous exponential-error witness over `BinaryField 56` -/
+/-! ### 1. Full non-vacuous exponential-error witness over `BinaryField 56` -/
 
 /-- Non-vacuous end-to-end instantiation of `weakSeedRaz_outputLen_bounds`,
 `exists_weakSeedRaz_params`, and `isStrongTwoSourceExtractor_weakSeedRaz_exp` at
 `n = 127`, `ℓ = 56`, `δ = 1 / 4`, `k₂ = 112` over `BinaryField 56`:
-`r = ⌊(δ / 4) * 2ℓ⌋ = 7 ∈ [1, 56]`, both uniform sources satisfy the min-entropy hypotheses
-(`112 ≤ 127` and `84 ≤ 112`), and the strong extractor error is at most `1 / 256`. -/
+`(4 / δ) * log₂(127 + 1) = 16 * 7 = 112 = 2 * ℓ ≤ n`, giving `r = ⌊(δ / 4) * 2ℓ⌋ = 7 ∈ [1, 56]`,
+both uniform sources satisfy the min-entropy hypotheses (`112 ≤ 127` and `84 ≤ 112`), and the
+strong extractor error is at most `1 / 256`. -/
 example :
     ∃ (P : (Fin 127 → ZMod 2) → (BinaryField 56)[X])
       (e : Fin (Nat.floor ((1 / 4 : ℝ) / 4 * (2 * (56 : ℕ) : ℝ))) → BinaryField 56),
+      1 ≤ Nat.floor ((1 / 4 : ℝ) / 4 * (2 * (56 : ℕ) : ℝ)) ∧
+      Nat.floor ((1 / 4 : ℝ) / 4 * (2 * (56 : ℕ) : ℝ)) ≤ 56 ∧
       Nat.floor ((1 / 4 : ℝ) / 4 * (2 * (56 : ℕ) : ℝ)) = 7 ∧
       IsStrongTwoSourceExtractor (weakSeedRazFlip 56 P e) (112 : ℝ)
         ((1 / 2 + 1 / 4) * (2 * (56 : ℕ) : ℝ))
@@ -109,91 +89,98 @@ example :
     rw [show -((1 / 4 : ℝ) / 4) * (2 * (56 : ℕ) : ℝ) = ((-7 : ℤ) : ℝ) by norm_num,
       Real.rpow_intCast]
     norm_num
-  exact ⟨P, e, hr, hext, herr ▸ hdist⟩
+  exact ⟨P, e, hbounds.1, hbounds.2, hr, hext, herr ▸ hdist⟩
 
-/-! ### 3. Explicit `TrinomialField` witness, zero-seed boundary, and sharpness barriers -/
+/-! ### 2. Explicit `TrinomialField` witness, zero-seed boundary, and sharpness barriers -/
 
 /-- Boundary check: when the second seed coordinate `β = 0`, `weakSeedRaz` outputs `0` identically
 for every input `y` and first seed coordinate `α`. -/
-example {ℓ r : ℕ} (P : (Fin 12 → ZMod 2) → (TrinomialField 1)[X])
-    (e : Fin r → TrinomialField 1) (α : TrinomialField 1) (y : Fin 12 → ZMod 2) :
+example {ℓ r : ℕ} (P : (Fin 36 → ZMod 2) → (TrinomialField 2)[X])
+    (e : Fin r → TrinomialField 2) (α : TrinomialField 2) (y : Fin 36 → ZMod 2) :
     weakSeedRaz ℓ P e (α, 0) y = 0 := by
   ext j
   simp [weakSeedRaz, binaryTraceFn_zero]
 
-/-- Explicit `TrinomialField 1` (`ℓ = 6`, `n = 12`, `r = 1`, `δ = 1 / 4`) test exercising:
-1. positive strong extraction at `k₂ = 12` via
-   `isStrongTwoSourceExtractor_weakSeedRaz_trinomialField` (and non-strong extraction via
-   `isTwoSourceExtractor_weakSeedRaz`),
-2. automatic constant-polynomial coverage via `exists_const_of_dvd` (`6 ∣ 12`),
-3. failure of strong extraction at `k₂ = 3 = ⌊(1 - 2δ)ℓ⌋` with error `1 / 4 < 1 / 2` via
+/-- Explicit `TrinomialField 2` (`ℓ = 18`, `n = 36`, `r = 1`, `δ = 1 / 4`) test exercising:
+1. positive strong extraction at `k₂ = 36, k₁ = 27` with concrete non-trivial error
+   `√37 / 32 ≤ 1 / 4 < 1 / 2` via `isStrongTwoSourceExtractor_weakSeedRaz_trinomialField`,
+2. positive non-strong extraction at `k₂ = 36, k₁ = 27` with concrete error `≤ 1 / 4 < 1 / 2` via
+   `isTwoSourceExtractor_weakSeedRaz`,
+3. automatic constant-polynomial coverage via `exists_const_of_dvd` (`18 ∣ 36`) and failure of
+   strong extraction at `k₂ = 9 = ⌊(1 - 2δ)ℓ⌋` with error `1 / 4 < 1 / 2` via
    `not_isStrongTwoSourceExtractor_weakSeedRaz_of_le`,
-4. exact distance `= 1 / 2` at `r = 1` via `weakSeedRaz_subspace_counterexample`, and
-5. unconditional error-exponent lower bound `> 1 / 32` via
+4. non-degenerate subspace-orthogonality counterexample retaining `minEntropy = 27` and
+   `minEntropy = 9` with exact distance `= 1 / 2` at `r = 1` via
+   `weakSeedRaz_subspace_counterexample`, and
+5. unconditional error-exponent lower bound `> 1 / 2048` at `minEntropy = 27` via
    `weakSeedRaz_error_exponent_sharpness`. -/
 example :
-    ∃ (P : (Fin 12 → ZMod 2) → (TrinomialField 1)[X]) (e : Fin 1 → TrinomialField 1),
-      IsStrongTwoSourceExtractor (weakSeedRazFlip (2 * 3 ^ 1) P e) (12 : ℝ)
-        ((1 / 2 + 1 / 4) * (2 * (2 * 3 ^ 1 : ℕ) : ℝ))
-        (1 / 2 * Real.sqrt ((12 : ℝ) + 1) *
-          2 ^ (((1 : ℝ) - (1 / 4 : ℝ) * (2 * (2 * 3 ^ 1 : ℕ) : ℝ)) / 2)) ∧
-      IsTwoSourceExtractor (weakSeedRazFlip 6 P e) (12 : ℝ)
-        ((1 / 2 + 1 / 4) * (2 * (6 : ℕ) : ℝ))
-        (1 / 2 * Real.sqrt ((12 : ℝ) + 1) *
-          2 ^ (((1 : ℝ) - (1 / 4 : ℝ) * (2 * (6 : ℕ) : ℝ)) / 2)) ∧
-      ¬ IsStrongTwoSourceExtractor (weakSeedRazFlip 6 P e) (3 : ℝ)
-        ((1 / 2 + 1 / 4) * (2 * (6 : ℕ) : ℝ)) (1 / 4) ∧
-      (∃ (S₁ : Finset (TrinomialField 1 × TrinomialField 1)) (hS₁ : S₁.Nonempty)
-         (S₂ : Finset (Fin 12 → ZMod 2)) (hS₂ : S₂.Nonempty),
+    ∃ (P : (Fin 36 → ZMod 2) → (TrinomialField 2)[X]) (e : Fin 1 → TrinomialField 2),
+      IsStrongTwoSourceExtractor (weakSeedRazFlip (2 * 3 ^ 2) P e) (36 : ℝ) (27 : ℝ) (1 / 4) ∧
+      IsTwoSourceExtractor (weakSeedRazFlip 18 P e) (36 : ℝ) (27 : ℝ) (1 / 4) ∧
+      ¬ IsStrongTwoSourceExtractor (weakSeedRazFlip 18 P e) (9 : ℝ) (27 : ℝ) (1 / 4) ∧
+      (∃ (S₁ : Finset (TrinomialField 2 × TrinomialField 2)) (hS₁ : S₁.Nonempty)
+         (S₂ : Finset (Fin 36 → ZMod 2)) (hS₂ : S₂.Nonempty),
+         minEntropy (uniformOfFinset S₁ hS₁) = (27 : ℝ) ∧
+         minEntropy (uniformOfFinset S₂ hS₂) = (9 : ℝ) ∧
          dist ((uniformOfFinset S₁ hS₁).bind fun u =>
-             (uniformOfFinset S₂ hS₂).map fun y => (u, weakSeedRaz 6 P e u y))
+             (uniformOfFinset S₂ hS₂).map fun y => (u, weakSeedRaz 18 P e u y))
            ((uniformOfFinset S₁ hS₁).bind fun u =>
              (uniformOfFintype (Fin 1 → ZMod 2)).map fun z => (u, z)) = 1 / 2) ∧
-      (∃ (S₁ : Finset (TrinomialField 1 × TrinomialField 1)) (hS₁ : S₁.Nonempty),
-         minEntropy (uniformOfFinset S₁ hS₁) = (9 : ℝ) ∧
-         (1 / 32 : ℝ) < dist ((uniformOfFinset S₁ hS₁).bind fun u =>
-             (uniformOfFintype (Fin 12 → ZMod 2)).map fun y => (u, weakSeedRaz 6 P e u y))
+      (∃ (S₁ : Finset (TrinomialField 2 × TrinomialField 2)) (hS₁ : S₁.Nonempty),
+         minEntropy (uniformOfFinset S₁ hS₁) = (27 : ℝ) ∧
+         (1 / 2048 : ℝ) < dist ((uniformOfFinset S₁ hS₁).bind fun u =>
+             (uniformOfFintype (Fin 36 → ZMod 2)).map fun y => (u, weakSeedRaz 18 P e u y))
            ((uniformOfFinset S₁ hS₁).bind fun u =>
              (uniformOfFintype (Fin 1 → ZMod 2)).map fun z => (u, z))) := by
-  have hcard : Fintype.card (TrinomialField 1) = 2 ^ 6 := TrinomialField.card 1
+  have hcard : Fintype.card (TrinomialField 2) = 2 ^ 18 := TrinomialField.card 2
   obtain ⟨⟨e, he⟩, ⟨P, hP, hdeg⟩⟩ :=
-    exists_weakSeedRaz_params (F := TrinomialField 1) (n := 12) (ℓ := 6) (r := 1)
+    exists_weakSeedRaz_params (F := TrinomialField 2) (n := 36) (ℓ := 18) (r := 1)
       hcard (by decide) (by decide) (by decide)
-  have hdeg_div : ∀ y, (P y).natDegree < 12 / 6 := by
-    intro y
-    have hy := hdeg y
-    have hceil : Nat.ceil (((12 : ℕ) : ℝ) / ((6 : ℕ) : ℝ)) = 12 / 6 := by
-      rw [show (((12 : ℕ) : ℝ) / ((6 : ℕ) : ℝ)) = ((2 : ℕ) : ℝ) by norm_num, Nat.ceil_natCast]
-    exact hceil ▸ hy
-  have hconst : ∀ c : TrinomialField 1, ∃ y : Fin 12 → ZMod 2, P y = Polynomial.C c :=
-    exists_const_of_dvd hcard (by decide : 6 ∣ 12) (by decide) (by decide) P hP hdeg_div
-  have he0 : e 0 ≠ 0 := he.ne_zero 0
-  have hfl : (3 : ℝ) ≤ (Nat.floor ((1 - 2 * (1 / 4 : ℝ)) * (6 : ℕ)) : ℝ) := by
-    rw [show (1 - 2 * (1 / 4 : ℝ)) * (6 : ℕ) = ((3 : ℕ) : ℝ) by norm_num, Nat.floor_natCast]
-    norm_num
-  have hpos := isStrongTwoSourceExtractor_weakSeedRaz_trinomialField 1 12 1
-    P hP (by simpa only [show 2 * 3 ^ 1 = 6 by decide] using hdeg) e he (1 / 4) 12 (by norm_num)
-  have hweak := isTwoSourceExtractor_weakSeedRaz (F := TrinomialField 1) (n := 12) (ℓ := 6) (r := 1)
-    hcard (by decide) P hP hdeg e he (1 / 4) 12 (by norm_num)
-  have hneg := not_isStrongTwoSourceExtractor_weakSeedRaz_of_le (ℓ := 6) (r := 1)
-    hcard (by decide) (by decide) P hconst e he0 (δ := 1 / 4) (k₂ := 3) (ε := 1 / 4)
-    (by norm_num) (by norm_num) hfl (by norm_num)
-  obtain ⟨S₁, hS₁, S₂, hS₂, _, _, _, _, _, _, heq_half⟩ :=
-    weakSeedRaz_subspace_counterexample (ℓ := 6) (r := 1)
-      hcard (by decide) (by decide) P hconst e he0 (δ := 1 / 4) (k₂ := 3)
-      (by norm_num) (by norm_num) hfl
+  have hceil2 : Nat.ceil (((36 : ℕ) : ℝ) / ((18 : ℕ) : ℝ)) = 36 / 18 := by
+    rw [show (((36 : ℕ) : ℝ) / ((18 : ℕ) : ℝ)) = ((2 : ℕ) : ℝ) by norm_num, Nat.ceil_natCast]
+  have hconst := exists_const_of_dvd hcard (by decide : 18 ∣ 36) (by decide) (by decide) P hP
+    fun y => hceil2 ▸ hdeg y
+  have hsqrt : Real.sqrt ((36 : ℝ) + 1) ≤ 8 :=
+    (Real.sqrt_le_sqrt (by norm_num : (36 : ℝ) + 1 ≤ (8 : ℝ) ^ 2)).trans_eq
+      (Real.sqrt_sq (by norm_num))
+  have herr_le : (1 / 2 : ℝ) * Real.sqrt ((36 : ℝ) + 1) *
+      (2 : ℝ) ^ (((1 : ℝ) - (1 / 4 : ℝ) * (2 * (18 : ℕ) : ℝ)) / 2) ≤ 1 / 4 := by
+    rw [show (((1 : ℝ) - (1 / 4 : ℝ) * (2 * (18 : ℕ) : ℝ)) / 2) = ((-4 : ℤ) : ℝ) by norm_num,
+      Real.rpow_intCast]
+    exact (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hsqrt (by norm_num))
+      (by norm_num)).trans (by norm_num)
+  have hpos : IsStrongTwoSourceExtractor (weakSeedRazFlip (2 * 3 ^ 2) P e) 36 27 (1 / 4) :=
+    (isStrongTwoSourceExtractor_weakSeedRaz_trinomialField 2 36 1 P hP
+      (by simpa only [show 2 * 3 ^ 2 = 18 by decide] using hdeg) e he (1 / 4) 36
+      (by norm_num)).mono le_rfl (by norm_num)
+      (by simpa only [show 2 * 3 ^ 2 = 18 by decide, Nat.cast_ofNat, Nat.cast_one] using herr_le)
+  have hweak : IsTwoSourceExtractor (weakSeedRazFlip 18 P e) 36 27 (1 / 4) :=
+    (isTwoSourceExtractor_weakSeedRaz (F := TrinomialField 2) (n := 36) (ℓ := 18) (r := 1)
+      hcard (by decide) P hP hdeg e he (1 / 4) 36 (by norm_num)).mono le_rfl (by norm_num)
+      (by simpa only [Nat.cast_ofNat, Nat.cast_one] using herr_le)
+  have hfl9 : Nat.floor ((1 - 2 * (1 / 4 : ℝ)) * (18 : ℕ)) = 9 := by
+    rw [show (1 - 2 * (1 / 4 : ℝ)) * (18 : ℕ) = ((9 : ℕ) : ℝ) by norm_num, Nat.floor_natCast]
+  have hceil9 : Nat.ceil ((2 : ℝ) * (1 / 4 : ℝ) * (18 : ℕ)) = 9 := by
+    rw [show (2 : ℝ) * (1 / 4 : ℝ) * (18 : ℕ) = ((9 : ℕ) : ℝ) by norm_num, Nat.ceil_natCast]
+  have hneg : ¬ IsStrongTwoSourceExtractor (weakSeedRazFlip 18 P e) 9 27 (1 / 4) := by
+    simpa only [show (1 / 2 + 1 / 4 : ℝ) * (2 * (18 : ℕ) : ℝ) = 27 by norm_num] using
+      not_isStrongTwoSourceExtractor_weakSeedRaz_of_le (ℓ := 18) (r := 1) hcard (by decide)
+        (by decide) P hconst e (he.ne_zero 0) (δ := 1 / 4) (k₂ := 9) (ε := 1 / 4)
+        (by norm_num) (by norm_num) (by rw [hfl9]; norm_num) (by norm_num)
+  obtain ⟨S₁, hS₁, S₂, hS₂, hS₁_H, _, hS₂_H, _, _, _, heq_half⟩ :=
+    weakSeedRaz_subspace_counterexample (ℓ := 18) (r := 1) hcard (by decide) (by decide)
+      P hconst e (he.ne_zero 0) (δ := 1 / 4) (k₂ := 9)
+      (by norm_num) (by norm_num) (by rw [hfl9]; norm_num)
   obtain ⟨T₁, hT₁, hH₁, _, hsharp⟩ :=
-    weakSeedRaz_error_exponent_sharpness (Y := Fin 12 → ZMod 2) (ℓ := 6) (r := 1)
+    weakSeedRaz_error_exponent_sharpness (Y := Fin 36 → ZMod 2) (ℓ := 18) (r := 1)
       hcard (by decide) P e (δ := 1 / 4) (by norm_num) (by norm_num)
-  have hH₁_eq : minEntropy (uniformOfFinset T₁ hT₁) = 9 := by
-    rw [hH₁, show (2 : ℝ) * (1 / 4 : ℝ) * (6 : ℕ) = ((3 : ℕ) : ℝ) by norm_num, Nat.ceil_natCast]
+  have hlb : (1 / 2048 : ℝ) = (1 / 4 : ℝ) * (2 : ℝ) ^ (-((1 / 4 : ℝ) * (2 * (18 : ℕ) : ℝ))) := by
+    rw [show -((1 / 4 : ℝ) * (2 * (18 : ℕ) : ℝ)) = ((-9 : ℤ) : ℝ) by norm_num, Real.rpow_intCast]
     norm_num
-  have hsharp_unif := (hsharp (uniformOfFintype (Fin 12 → ZMod 2))).2
-  have hlb : (1 / 32 : ℝ) = (1 / 4 : ℝ) * (2 : ℝ) ^ (-((1 / 4 : ℝ) * (2 * (6 : ℕ) : ℝ))) := by
-    rw [show -((1 / 4 : ℝ) * (2 * (6 : ℕ) : ℝ)) = ((-3 : ℤ) : ℝ) by norm_num, Real.rpow_intCast]
-    norm_num
-  exact ⟨P, e, by simpa only [Nat.cast_ofNat, Nat.cast_one] using hpos,
-    by simpa only [Nat.cast_ofNat, Nat.cast_one] using hweak, hneg,
-    ⟨S₁, hS₁, S₂, hS₂, heq_half rfl⟩, ⟨T₁, hT₁, hH₁_eq, hlb ▸ hsharp_unif⟩⟩
+  exact ⟨P, e, hpos, hweak, hneg,
+    ⟨S₁, hS₁, S₂, hS₂, by rw [hS₁_H, hceil9]; norm_num, by rw [hS₂_H, hfl9]; norm_num,
+      heq_half rfl⟩,
+    ⟨T₁, hT₁, by rw [hH₁, hceil9]; norm_num, hlb ▸ (hsharp (uniformOfFintype _)).2⟩⟩
 
 end CslibFrontierTests.Probability.Extractor.WeakSeedRaz
