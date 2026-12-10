@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -65,11 +67,11 @@ LINT_READ_PATHS = frozenset({
     "scripts/nolints.json",
 })
 
-# Default thresholds for `--lint-only`: each scoped target runs its own `runLinter` process, so
-# higher defaults keep wide refactoring PRs (and deletion/cleanup waves) on scoped per-target lints
-# instead of falling back to a single whole-library `lake lint` that can OOM 16 GB runners (#13312).
-DEFAULT_LINT_MAX_TARGETS = 256
-DEFAULT_LINT_MAX_MODULES = 1000
+# Optional thresholds for `--lint-only`. Defaults are `None` (unbounded) because falling back
+# from a valid scoped plan to monolithic `lake lint` OOM-kills 16 GB runners (#13312, #13336);
+# callers may still pass explicit `--lint-max-targets` / `--lint-max-modules` caps.
+DEFAULT_LINT_MAX_TARGETS: int | None = None
+DEFAULT_LINT_MAX_MODULES: int | None = None
 
 # Exit status for `--no-full-fallback` when the change needs the full check; argparse uses 2.
 NO_FALLBACK_STATUS = 3
@@ -635,12 +637,14 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                           for exe in selected_executables}), sorted(deferred))
 
 
-def run_check(root: Path, command: list[str], label: str, *, progress: bool = False) -> int:
+def run_check(root: Path, command: list[str], label: str, *, progress: bool = False,
+              env: dict[str, str] | None = None) -> int:
     with tempfile.NamedTemporaryFile(prefix="cslib-frontier-quick-", suffix=".log", delete=False) as log:
         path = Path(log.name)
         try:
+            kwargs = {"env": env} if env is not None else {}
             result = run_logged(command, cwd=root, log=log,
-                                progress=sys.stdout if progress else None)
+                                progress=sys.stdout if progress else None, **kwargs)
         except OSError as error:
             print(f"FAIL  {label}: {error}", file=sys.stderr)
             path.unlink(missing_ok=True)
@@ -655,8 +659,8 @@ def run_check(root: Path, command: list[str], label: str, *, progress: bool = Fa
 
 
 def run_lint_only(root: Path, base_ref: str, *,
-                  max_targets: int = DEFAULT_LINT_MAX_TARGETS,
-                  max_modules: int = DEFAULT_LINT_MAX_MODULES,
+                  max_targets: int | None = DEFAULT_LINT_MAX_TARGETS,
+                  max_modules: int | None = DEFAULT_LINT_MAX_MODULES,
                   no_full_fallback: bool = False,
                   parser=None) -> int:
     """Run declaration linting scoped to affected library modules, falling back to `lake lint`."""
@@ -674,7 +678,8 @@ def run_lint_only(root: Path, base_ref: str, *,
         return 0
     target_count = len(plan.lint)
     module_count = sum(map(len, plan.lint.values()))
-    if target_count > max_targets or module_count > max_modules:
+    if ((max_targets is not None and target_count > max_targets)
+            or (max_modules is not None and module_count > max_modules)):
         reason = (f"scope has {target_count} runLinter target(s) / {module_count} affected library "
                   f"module(s) (thresholds: {max_targets} targets, {max_modules} modules)")
         if no_full_fallback:
@@ -697,17 +702,18 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
                       help="defer unedited global test leaves to CI and exit 3 on unsupported changes")
     args.add_argument("--lint-only", action="store_true",
                       help="run only Batteries declaration linting for the affected library modules, "
-                           "falling back to whole-library `lake lint` when unsupported or too broad")
+                           "falling back to whole-library `lake lint` when unsupported or capped")
     args.add_argument("--lint-max-targets", type=int, default=DEFAULT_LINT_MAX_TARGETS,
-                      help="fall back to full `lake lint` when `--lint-only` would launch more than "
-                           f"N runLinter processes (default: {DEFAULT_LINT_MAX_TARGETS})")
+                      help="optional cap above which `--lint-only` falls back to `lake lint` "
+                           "(default: unbounded)")
     args.add_argument("--lint-max-modules", type=int, default=DEFAULT_LINT_MAX_MODULES,
-                      help="fall back to full `lake lint` when `--lint-only` covers more than N "
-                           f"library modules (default: {DEFAULT_LINT_MAX_MODULES})")
+                      help="optional cap above which `--lint-only` falls back to `lake lint` "
+                           "(default: unbounded)")
     options = args.parse_args(argv)
     if options.lint_only and options.focused:
         args.error("--lint-only cannot be combined with --focused")
-    if options.lint_max_targets < 0 or options.lint_max_modules < 0:
+    if ((options.lint_max_targets is not None and options.lint_max_targets < 0)
+            or (options.lint_max_modules is not None and options.lint_max_modules < 0)):
         args.error("--lint-max-targets and --lint-max-modules must be non-negative")
     root = root or Path(__file__).resolve().parent.parent
     if options.lint_only:
@@ -768,25 +774,76 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     return run_check(root, ["lake", "exe", "mk_all", "--check"], "mk_all --check")
 
 
+def _host_memory_gib() -> int:
+    """Return total physical memory in whole GiB (minimum 1), falling back to 8 GiB."""
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemTotal:"):
+                kib = int(line.split()[1])
+                return max(1, kib // (1024 * 1024))
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        return max(1, (os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")) // (1024 ** 3))
+    except (OSError, ValueError, AttributeError):
+        return 8
+
+
+def _lint_workers(target_count: int) -> int:
+    """Bound concurrent `runLinter` processes (~3.5 GiB RSS each) to fit host RAM."""
+    mem_workers = max(1, (_host_memory_gib() - 2) // 4)
+    cpu_workers = max(1, os.cpu_count() or 1)
+    return max(1, min(target_count, mem_workers, cpu_workers, 6))
+
+
+def _resolve_run_linter(root: Path) -> tuple[str, dict[str, str]] | None:
+    """Build `batteries/runLinter` once and return `(binary_path, env)` to bypass `lake` startup."""
+    if not (root / ".lake/packages/batteries").is_dir():
+        return None
+    if subprocess.run(["lake", "build", LINT_DRIVER], cwd=root,
+                      capture_output=True, text=True).returncode:
+        return None
+    which = subprocess.run(["lake", "env", "which", "runLinter"], cwd=root,
+                           capture_output=True, text=True)
+    lean_path = subprocess.run(["lake", "env", "printenv", "LEAN_PATH"], cwd=root,
+                               capture_output=True, text=True)
+    binary = which.stdout.strip()
+    if which.returncode or lean_path.returncode or not binary or not Path(binary).is_file():
+        return None
+    env = os.environ.copy()
+    env["LEAN_PATH"] = lean_path.stdout.strip()
+    return binary, env
+
+
 def run_lint(root: Path, plan: Plan) -> int:
     """Lint the affected library modules, as `lake lint` would, after the build has made them.
 
-    Each target gets its own runLinter process: one process importing several environments keeps
-    each one's oleans in memory, growing by gigabytes per target. Every target runs, so one pass
-    reports all failures; each module is checked through exactly one target.
+    Each target gets its own runLinter process: one process importing several environments retains
+    gigabytes per target. When `.lake/packages/batteries` is present, build `runLinter` once and
+    invoke it directly across memory-bounded workers; otherwise invoke `lake lint` sequentially.
     """
     if not plan.lint:
         return 0
+    runner = _resolve_run_linter(root)
+    workers = _lint_workers(len(plan.lint)) if runner is not None else 1
+    cmd_prefix = [runner[0], "--no-build"] if runner is not None else ["lake", "lint", "--", "--no-build"]
+    lint_env = runner[1] if runner is not None else None
     print(f"Linting {sum(map(len, plan.lint.values()))} affected library modules through "
-          f"{len(plan.lint)} modules, one process each.", flush=True)
+          f"{len(plan.lint)} modules ({workers} worker(s)).", flush=True)
     failed = 0
     with tempfile.TemporaryDirectory(prefix="cslib-frontier-lint-") as directory:
+        tasks = []
         for index, (target, modules) in enumerate(plan.lint.items()):
             listing = Path(directory) / f"{index}.txt"
             listing.write_text("".join(module + "\n" for module in modules))
-            status = run_check(root, ["lake", "lint", "--", "--no-build",
-                                      f"--only-modules={listing}", target], f"lint {target}")
-            failed = failed or status
+            tasks.append(([*cmd_prefix, f"--only-modules={listing}", target], f"lint {target}"))
+        if workers == 1:
+            for cmd, label in tasks:
+                failed = run_check(root, cmd, label, env=lint_env) or failed
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                for status in pool.map(lambda item: run_check(root, item[0], item[1], env=lint_env), tasks):
+                    failed = failed or status
     return failed
 
 
