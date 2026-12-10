@@ -56,11 +56,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 @[expose] def whpFastBranchCost (c : ℕ) : ℕ :=
   max (smallOpCostWhp c + 1) (fastOpCostWhp c + 1)
 
-private theorem mkWhpParams_fst (c U V w n_max : ℕ) :
-    (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-  unfold mkWhpParams
-  split_ifs <;> rfl
-
 @[irreducible] private def fallbackAndHealGenProg :
     ((WhpParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | ((wp_base, opTag), uv) => do

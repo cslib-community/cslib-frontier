@@ -13,6 +13,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.He
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.LocPoolArrays
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.SliceBuf
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.SlotArrays
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.Bounds
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -53,12 +54,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
-
-private theorem loc_lt_valLaneBits {n_max loc : ℕ}
-    (hloc : loc < totalLocalCoordsWhp n_max) : loc < 2 ^ valLaneBitsWhp n_max := by
-  have := hloc.trans_le totalLocalCoordsWhp_le_three_mul
-  have : 0 < (slabScale n_max) ^ 12 := Nat.pow_pos (Nat.two_pow_pos _)
-  rw [two_pow_valLaneBitsWhp]; omega
 
 private theorem readHdr_large_spec {c U V w n_max base hdrOff v : ℕ} {s : Memory.State}
     (hoff : hdrOff < 32) (hv : s.mem (base + hdrOff) = v) :
@@ -549,7 +544,7 @@ theorem realizes_insFinishDirectGen :
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
     | (rw [wp_large_M hth]; exact hb)
     | (rw [wp_large_totalLoc hth]; exact hX_tl)
-    | (have hval_X := loc_lt_valLaneBits hX_tl
+    | (have hval_X := loc_lt_two_pow_valLaneBits hX_tl
        obtain ⟨_, _, hwc_step⟩ :=
          insWriteCntLocGenProg_fastStep henv hb hX_tl (by decide : 1 < 4) hseed hrep
        first
@@ -626,7 +621,7 @@ theorem insFinishDirectGenProg_fastStep {c U V w n_max base b X fp lIdx : ℕ}
     insWriteCntLocGenProg_fastStep henv hb hX_tl (by decide : 1 < 4) hseed hrep
   obtain ⟨hbi_mc, hbi_vp, hbi_step⟩ :=
     btreeInsertGenProg_fastStep henv hlIdx hlic
-      hwc_step.2.1 hwc_step.2.2.1 hv_l hfp_lt (loc_lt_valLaneBits hX_tl)
+      hwc_step.2.1 hwc_step.2.2.1 hv_l hfp_lt (loc_lt_two_pow_valLaneBits hX_tl)
   obtain ⟨hic_mc, hic_vp, hic_step⟩ :=
     insIncLiveInsGenProg_fastStep henv hb (by exact hlic) hbi_step.2.1 hbi_step.2.2.1
   unfold insFinishDirectGenProg

@@ -1169,8 +1169,9 @@ theorem integral_sphereMeasure_prod_disintegrate (K : ℕ)
     filter_upwards [Measure.quasiMeasurePreserving_snd.ae (ae_restrict_mem measurableSet_Ioc)]
       with p hp
     have h1ms : |(1 - p.2 ^ 2) ^ K| ≤ 1 := by
-      rw [abs_pow, abs_of_nonneg (by nlinarith [hp.1, hp.2])]
-      exact pow_le_one₀ (by nlinarith [hp.1, hp.2]) (by nlinarith)
+      have h0 : 0 ≤ 1 - p.2 ^ 2 := one_sub_sq_nonneg hp.1.le hp.2
+      rw [abs_pow, abs_of_nonneg h0]
+      exact pow_le_one₀ h0 (by nlinarith [sq_nonneg p.2])
     have hr : |ringAvg p.2 (fun y => Ψ (p.1, y)) p.1| ≤ B := abs_ringAvg_le (fun _ => hB _) _
     rw [Real.norm_eq_abs, abs_mul]
     nlinarith [abs_nonneg (ringAvg p.2 (fun y => Ψ (p.1, y)) p.1), abs_nonneg ((1 - p.2 ^ 2) ^ K)]
@@ -1442,21 +1443,12 @@ theorem ringStep_joint_symm (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 : ℝ) 1) :
     measurable_fst.prodMk (measurable_ringStep.comp (measurable_const.prodMk measurable_id))
   have hmp2 : Measurable (fun p : E × E => (ringStep s p.1 p.2, p.1)) :=
     (measurable_ringStep.comp (measurable_const.prodMk measurable_id)).prodMk measurable_fst
-  have hchar_meas : AEStronglyMeasurable
-      (fun x : E × E => Complex.exp ((L x : ℝ) * Complex.I))
-      (((sphereMeasure (2 * K + 3)).prod (stdGaussian E)).map
-        (fun p => (p.1, ringStep s p.1 p.2))) :=
-    (Complex.continuous_exp.comp
-      ((Complex.continuous_ofReal.comp L.continuous).mul continuous_const)).aestronglyMeasurable
-  have hchar_meas2 : AEStronglyMeasurable
-      (fun x : E × E => Complex.exp ((L x : ℝ) * Complex.I))
-      (((sphereMeasure (2 * K + 3)).prod (stdGaussian E)).map
-        (fun p => (ringStep s p.1 p.2, p.1))) :=
-    (Complex.continuous_exp.comp
-      ((Complex.continuous_ofReal.comp L.continuous).mul continuous_const)).aestronglyMeasurable
+  have hchar_cont : Continuous (fun x : E × E => Complex.exp ((L x : ℝ) * Complex.I)) :=
+    Complex.continuous_exp.comp
+      ((Complex.continuous_ofReal.comp L.continuous).mul continuous_const)
   rw [charFunDual_apply, charFunDual_apply,
-    integral_map hmp1.aemeasurable hchar_meas,
-    integral_map hmp2.aemeasurable hchar_meas2]
+    integral_map hmp1.aemeasurable hchar_cont.aestronglyMeasurable,
+    integral_map hmp2.aemeasurable hchar_cont.aestronglyMeasurable]
   have hexp_split (x y : E) :
       Complex.exp ((L (x, y) : ℝ) * Complex.I) =
         ((Real.cos ⟪t₁, x⟫ * Real.cos ⟪t₂, y⟫ - Real.sin ⟪t₁, x⟫ * Real.sin ⟪t₂, y⟫ : ℝ) : ℂ) +

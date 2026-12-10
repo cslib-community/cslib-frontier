@@ -562,8 +562,7 @@ private lemma dmpGolden_sq_eq : dmpGoldenBound * (2 - dmpGoldenBound) = 1 - dmpG
   linear_combination -hs5 / 4
 
 /-- Core scalar schedule check for pure-switch `(3 - √5) / 2`. -/
-private lemma dmpGolden_schedule_bound {g₁ : ℝ}
-    (hg_lo : dmpGoldenBound < g₁) (_hg_hi : g₁ ≤ 1) :
+private lemma dmpGolden_schedule_bound {g₁ : ℝ} (hg_lo : dmpGoldenBound < g₁) :
     (0 + 1 * (1 - g₁)) * (1 - 0) ≤ dmpGoldenBound * (1 + 1 - g₁) := by
   have h1 : dmpGoldenBound < 1 := approxNash_milestone_chain.2.2.2.2.trans (by norm_num)
   have hid : dmpGoldenBound * (1 + 1 - g₁) - (0 + 1 * (1 - g₁)) * (1 - 0) =
@@ -826,7 +825,7 @@ theorem isApproxNash_dmpGolden_of_zeroSumDiff {M N : Type*} [Fintype M] [Fintype
       fun t ht => ?_⟩
   have ht0 : t = 0 := le_antisymm (by simpa using ht.2) ht.1
   rw [ht0]
-  exact dmpGolden_schedule_bound hg_lo hg_hi
+  exact dmpGolden_schedule_bound hg_lo
 
 /-- **Unconditional `(3 - √5) / 2`-approximate Nash existence** ([BosseByrkaMarkakis2010,
 Theorem 1]; [DaskalakisMehtaPapadimitriou2007]) with support growth `≤ 1` over an auxiliary
