@@ -6224,6 +6224,7 @@ public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import CslibFrontier.Foundations.Data.Finset.CardCover
+public import CslibFrontier.Probability.Distinguishing.MeasuredDither
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Law
