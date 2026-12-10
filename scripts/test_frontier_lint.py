@@ -135,7 +135,7 @@ class WrapperUnitTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             written = summary.read_text(encoding="utf-8")
             self.assertEqual(written.count("skipped: no build outputs"), 1)
-            for subcmd in ("tactics", "dead-code"):
+            for subcmd in ("tactics", "dead-code", "projections"):
                 with contextlib.redirect_stderr(io.StringIO()):
                     with self.assertRaises(SystemExit) as ctx:
                         fl.build_parser().parse_args([subcmd, "--summary-out", str(summary)])
@@ -525,6 +525,326 @@ class WrapperUnitTests(unittest.TestCase):
                 self.assertIn("Incomplete coverage (1 file(s) not fully scanned)", written)
                 self.assertIn("CslibFrontier/A.lean: missing `.ilean` output", written)
                 self.assertIn("::warning title=Unused imports (incomplete coverage)::", out_adv.getvalue())
+
+    def test_projection_baseline_schema_and_formatting(self) -> None:
+        baseline = fl.load_projection_baseline(fl.DEFAULT_PROJECTIONS_BASELINE)
+        self.assertEqual(
+            fl.DEFAULT_PROJECTIONS_BASELINE.read_text(encoding="utf-8"),
+            fl.projection_baseline_text(baseline),
+        )
+        for path, keys in baseline.items():
+            self.assertTrue(path.startswith("CslibFrontier/") and path.endswith(".lean"), path)
+            self.assertTrue((fl.ROOT / path).is_file(), f"missing baselined file: {path}")
+            self.assertTrue(keys and all(":" in k for k in keys), (path, keys))
+
+    def test_projection_baseline_ratchet_shrink_rename_and_reject(self) -> None:
+        _git = self._git
+        with tempfile.TemporaryDirectory(prefix="fl-proj-ratchet-") as tmp:
+            root = pathlib.Path(tmp)
+            _git(root, "init", "-q", "-b", "main")
+            _git(root, "config", "user.name", "Test")
+            _git(root, "config", "user.email", "test@example.invalid")
+            (root / "scripts").mkdir()
+            (root / "CslibFrontier").mkdir()
+            (root / "CslibFrontier/B.lean").write_text("module\npublic section\ndef ok : Nat := 1\nend\n", encoding="utf-8")
+            bl = root / "scripts/projection_chains_baseline.json"
+            bl.write_text(
+                fl.projection_baseline_text({
+                    "CslibFrontier/A.lean": ["A.f:.1.2", "A.g:.2.1"],
+                    "CslibFrontier/B.lean": ["B.h:.1.2"],
+                }),
+                encoding="utf-8",
+            )
+            _git(root, "add", "-A")
+            _git(root, "commit", "-qm", "base")
+            base = _git(root, "rev-parse", "HEAD")
+
+            # Increasing a key, swapping a key, or adding a new file fails even with 0 changed Lean files.
+            for bad_data in (
+                {"CslibFrontier/A.lean": ["A.f:.1.2", "A.f:.1.2", "A.g:.2.1"], "CslibFrontier/B.lean": ["B.h:.1.2"]},
+                {"CslibFrontier/A.lean": ["A.f:.1.2", "A.new:.2.1"], "CslibFrontier/B.lean": ["B.h:.1.2"]},
+                {"CslibFrontier/A.lean": ["A.f:.1.2", "A.g:.2.1"], "CslibFrontier/B.lean": ["B.h:.1.2"], "CslibFrontier/New.lean": ["N.x:.1.2"]},
+            ):
+                bl.write_text(fl.projection_baseline_text(bad_data), encoding="utf-8")
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    rc = fl.main(["projections", "--base", base, "--root", str(root)])
+                self.assertEqual(rc, 1, bad_data)
+                self.assertIn("ratchet violation", err.getvalue())
+
+            # Shrinking the baseline passes with 0 changed Lean files.
+            bl.write_text(fl.projection_baseline_text({"CslibFrontier/A.lean": ["A.f:.1.2"]}), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = fl.main(["projections", "--base", base, "--root", str(root)])
+            self.assertEqual(rc, 0)
+
+            # Rename preserves old keys without allowing increase, swap, or split increase.
+            errs_ok = fl.check_projection_baseline_ratchet(
+                "scripts/projection_chains_baseline.json",
+                {"CslibFrontier/A.lean": ["A.f:.1.2"], "CslibFrontier/C.lean": ["B.h:.1.2"]},
+                {"CslibFrontier/A.lean": ["A.f:.1.2", "A.g:.2.1"], "CslibFrontier/B.lean": ["B.h:.1.2"]},
+                {"CslibFrontier/C.lean": "CslibFrontier/B.lean"},
+            )
+            self.assertEqual(errs_ok, [])
+            errs_bad = fl.check_projection_baseline_ratchet(
+                "scripts/projection_chains_baseline.json",
+                {"CslibFrontier/B.lean": ["B.h:.1.2"], "CslibFrontier/C.lean": ["B.h:.1.2"]},
+                {"CslibFrontier/B.lean": ["B.h:.1.2"]},
+                {"CslibFrontier/C.lean": "CslibFrontier/B.lean"},
+            )
+            self.assertEqual(len(errs_bad), 1)
+            self.assertIn("ratchet violation", errs_bad[0])
+
+            # Legacy `{path: int}` base baseline transition: accepts equal/smaller list, rejects larger.
+            self.assertEqual(
+                fl.check_projection_baseline_ratchet(
+                    "scripts/projection_chains_baseline.json",
+                    {"CslibFrontier/A.lean": ["A.f:.1.2", "A.g:.2.1"]},
+                    {"CslibFrontier/A.lean": 2},
+                    {},
+                ),
+                [],
+            )
+            self.assertEqual(
+                len(
+                    fl.check_projection_baseline_ratchet(
+                        "scripts/projection_chains_baseline.json",
+                        {"CslibFrontier/A.lean": ["A.f:.1.2", "A.g:.2.1", "A.h:.1.1"]},
+                        {"CslibFrontier/A.lean": 2},
+                        {},
+                    )
+                ),
+                1,
+            )
+
+    def test_projection_stale_baseline_cannot_mask_new_chains(self) -> None:
+        _git = self._git
+        with tempfile.TemporaryDirectory(prefix="fl-proj-stale-") as tmp:
+            root = pathlib.Path(tmp)
+            _git(root, "init", "-q", "-b", "main")
+            _git(root, "config", "user.name", "Test")
+            _git(root, "config", "user.email", "test@example.invalid")
+            (root / "CslibFrontier").mkdir()
+            mod = root / "CslibFrontier/Mod.lean"
+            # Base file: `keep`, `old`, `benign` have 1 chain each; `dup` has 1 (baseline stale at 2);
+            # `cleaned` has 0 chains (baseline stale at 1); `gone` does not exist (baseline stale at 1).
+            mod.write_text(
+                "module\n"
+                "def keep (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                "def old (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                "def cleaned (p : (Nat × Nat) × Nat) : Nat := p.2\n"
+                "def dup (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                "def benign (p : (Nat × Nat) × Nat) : Nat := p.1.2\n",
+                encoding="utf-8",
+            )
+            _git(root, "add", "-A")
+            _git(root, "commit", "-qm", "base")
+            base = _git(root, "rev-parse", "HEAD")
+
+            # Edit: remove `old` chain, add `brandNew` chain, re-add `gone` chain, re-add chain into
+            # `cleaned`, add a 2nd chain into `dup`, and make a benign single-proj edit in `benign`.
+            mod.write_text(
+                "module\n"
+                "def keep (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                "def brandNew (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                "def gone (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                "def cleaned (p : (Nat × Nat) × Nat) : Nat := p.1.2\n"
+                "def dup (p : (Nat × Nat) × Nat) : Nat := p.1.2 + p.1.2\n"
+                "def benign (p : (Nat × Nat) × Nat) : Nat := p.1.2 + p.2\n",
+                encoding="utf-8",
+            )
+            baseline = {
+                "CslibFrontier/Mod.lean": [
+                    "keep:.1.2",
+                    "old:.1.2",
+                    "gone:.1.2",
+                    "cleaned:.1.2",
+                    "dup:.1.2",
+                    "dup:.1.2",
+                    "benign:.1.2",
+                ]
+            }
+            found = {
+                "CslibFrontier/Mod.lean": [
+                    fl.ProjChain("keep", 2, ".1.2", 2, 2),
+                    fl.ProjChain("brandNew", 3, ".1.2", 3, 3),
+                    fl.ProjChain("gone", 4, ".1.2", 4, 4),
+                    fl.ProjChain("cleaned", 5, ".1.2", 5, 5),
+                    fl.ProjChain("dup", 6, ".1.2", 6, 6),
+                    fl.ProjChain("dup", 6, ".1.2", 6, 6),
+                    fl.ProjChain("benign", 7, ".1.2", 7, 7),
+                ]
+            }
+            blocked, waived, _ = fl.classify_projection_findings(
+                root, base, found, baseline, baseline, ["CslibFrontier/Mod.lean"], {},
+            )
+            self.assertEqual(
+                sorted(r.declaration for r in waived.get("CslibFrontier/Mod.lean", [])),
+                ["benign", "dup", "keep"],
+            )
+            self.assertEqual(
+                sorted(r.declaration for r in blocked.get("CslibFrontier/Mod.lean", [])),
+                ["brandNew", "cleaned", "dup", "gone"],
+            )
+
+    def test_projection_unbaselined_untouched_waived_but_edited_or_added_blocked(self) -> None:
+        _git = self._git
+        with tempfile.TemporaryDirectory(prefix="fl-proj-unbaselined-") as tmp:
+            root = pathlib.Path(tmp)
+            _git(root, "init", "-q", "-b", "main")
+            _git(root, "config", "user.name", "Test")
+            _git(root, "config", "user.email", "test@example.invalid")
+            (root / "CslibFrontier").mkdir()
+            mod = root / "CslibFrontier/Existing.lean"
+            mod.write_text(
+                "module\n"
+                "def helper : Nat := 1\n"
+                "\n"
+                "def preExisting (p : (Nat × Nat) × Nat) : Nat :=\n"
+                "  p.1.2\n",
+                encoding="utf-8",
+            )
+            _git(root, "add", "-A")
+            _git(root, "commit", "-qm", "base")
+            base = _git(root, "rev-parse", "HEAD")
+
+            # 1. Unrelated edit to `helper`: untouched `preExisting` is waived in gate mode,
+            #    but still blocked when `waive_untouched_unbaselined=False` (`--update-baseline`).
+            mod.write_text(
+                "module\n"
+                "def helper : Nat := 2\n"
+                "\n"
+                "def preExisting (p : (Nat × Nat) × Nat) : Nat :=\n"
+                "  p.1.2\n",
+                encoding="utf-8",
+            )
+            found_pre = {"CslibFrontier/Existing.lean": [fl.ProjChain("preExisting", 4, ".1.2", 4, 5)]}
+            blocked, waived, stale = fl.classify_projection_findings(
+                root, base, found_pre, {}, {}, ["CslibFrontier/Existing.lean"], {},
+            )
+            self.assertEqual(blocked, {})
+            self.assertEqual([r.declaration for r in waived["CslibFrontier/Existing.lean"]], ["preExisting"])
+            self.assertEqual(stale, [])
+
+            blocked_upd, _, _ = fl.classify_projection_findings(
+                root, base, found_pre, {}, {}, ["CslibFrontier/Existing.lean"], {},
+                waive_untouched_unbaselined=False,
+            )
+            self.assertEqual([r.declaration for r in blocked_upd["CslibFrontier/Existing.lean"]], ["preExisting"])
+
+            # 2. Editing `preExisting` itself is blocked.
+            mod.write_text(
+                "module\n"
+                "def helper : Nat := 1\n"
+                "\n"
+                "def preExisting (p : (Nat × Nat) × Nat) : Nat :=\n"
+                "  p.1.2 + 1\n",
+                encoding="utf-8",
+            )
+            blocked_edit, _, _ = fl.classify_projection_findings(
+                root, base, found_pre, {}, {}, ["CslibFrontier/Existing.lean"], {},
+            )
+            self.assertEqual([r.declaration for r in blocked_edit["CslibFrontier/Existing.lean"]], ["preExisting"])
+
+            # 3. Adding a new declaration with a chain while leaving `preExisting` untouched
+            #    blocks ONLY the newly added declaration.
+            mod.write_text(
+                "module\n"
+                "def helper : Nat := 1\n"
+                "\n"
+                "def preExisting (p : (Nat × Nat) × Nat) : Nat :=\n"
+                "  p.1.2\n"
+                "\n"
+                "def newlyAdded (p : (Nat × Nat) × Nat) : Nat :=\n"
+                "  p.1.1\n",
+                encoding="utf-8",
+            )
+            found_both = {
+                "CslibFrontier/Existing.lean": [
+                    fl.ProjChain("preExisting", 4, ".1.2", 4, 5),
+                    fl.ProjChain("newlyAdded", 7, ".1.1", 7, 8),
+                ]
+            }
+            blocked_add, waived_add, _ = fl.classify_projection_findings(
+                root, base, found_both, {}, {}, ["CslibFrontier/Existing.lean"], {},
+            )
+            self.assertEqual([r.declaration for r in waived_add["CslibFrontier/Existing.lean"]], ["preExisting"])
+            self.assertEqual([r.declaration for r in blocked_add["CslibFrontier/Existing.lean"]], ["newlyAdded"])
+
+    def test_projection_missing_olean_fails_closed_in_gate_modes(self) -> None:
+        _git = self._git
+        with tempfile.TemporaryDirectory(prefix="fl-proj-missing-olean-") as tmp:
+            root = pathlib.Path(tmp)
+            _git(root, "init", "-q", "-b", "main")
+            _git(root, "config", "user.name", "Test")
+            _git(root, "config", "user.email", "test@example.invalid")
+            (root / "README.md").write_text("base\n", encoding="utf-8")
+            _git(root, "add", "-A")
+            _git(root, "commit", "-qm", "base")
+            base = _git(root, "rev-parse", "HEAD")
+
+            (root / "CslibFrontier").mkdir()
+            (root / "CslibFrontier/A.lean").write_text("module\n", encoding="utf-8")
+            lib_dir = root / "lib"
+            lib_dir.mkdir()
+
+            fake_rows = [{"summary": True, "scanned": 0, "missing": ["CslibFrontier.A"], "incomplete": []}]
+            with mock.patch.object(fl, "run_binary", return_value=fake_rows):
+                for argv in (
+                    ["projections", "--base", base, "--root", str(root), "--lib-dir", str(lib_dir)],
+                    ["projections", "--all", "--root", str(root), "--lib-dir", str(lib_dir)],
+                ):
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        rc = fl.main(argv)
+                    self.assertEqual(rc, 1, argv)
+                    self.assertIn("missing compiled `.olean` output for `CslibFrontier.A`", err.getvalue())
+
+                out_rep = io.StringIO()
+                with contextlib.redirect_stdout(out_rep):
+                    rc_rep = fl.main(["projections", "--report", "--root", str(root), "--lib-dir", str(lib_dir)])
+                self.assertEqual(rc_rep, 0)
+                self.assertIn("CslibFrontier.A: missing `.olean` output", out_rep.getvalue())
+
+    def test_projection_missing_build_and_flag_validation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fl-proj-miss-") as tmp:
+            root = pathlib.Path(tmp)
+            for argv in (
+                ["projections", "--all", "--root", str(root), "--lib-dir", str(root / "missing")],
+                ["projections", "--list", "--root", str(root), "--lib-dir", str(root / "missing")],
+                ["projections", "--allow-increase", "--root", str(root)],
+                ["projections", "--report", "--update-baseline", "--root", str(root)],
+            ):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    rc = fl.main(argv)
+                self.assertEqual(rc, 1, argv)
+
+    def test_projection_formatting_and_comparison_helpers(self) -> None:
+        found = {
+            "CslibFrontier/A.lean": [
+                fl.ProjChain("Ns1.f", 8, ".1.2"),
+                fl.ProjChain("Ns2.f", 12, ".2.1"),
+            ],
+            "CslibFrontier/B.lean": [fl.ProjChain("B.g", 5, ".1.2")],
+        }
+        baseline = {
+            "CslibFrontier/A.lean": ["Ns1.f:.1.2"],
+            "CslibFrontier/B.lean": ["B.g:.1.2", "B.old:.2.1"],
+        }
+        blocked, under = fl.compare_projection_entries(
+            found, baseline, ["CslibFrontier/A.lean", "CslibFrontier/B.lean"],
+        )
+        self.assertEqual([r.key for r in blocked["CslibFrontier/A.lean"]], ["Ns2.f:.2.1"])
+        self.assertEqual(under, [("CslibFrontier/B.lean", 1, 2)])
+        over_txt = fl.format_projection_over(blocked, found, baseline)
+        self.assertIn("CslibFrontier/A.lean: 1 unbaselined chain(s) (2 total, baseline 1):", over_txt)
+        self.assertIn("CslibFrontier/A.lean:12: Ns2.f: `.2.1`", over_txt)
+        listing_txt = fl.format_projection_listing(found)
+        self.assertTrue(listing_txt.startswith("3 counted projection chain(s) in 2 module(s)."))
+        self.assertIn("CslibFrontier/A.lean:8: Ns1.f: `.1.2`", listing_txt)
+        self.assertIn("CslibFrontier/A.lean:12: Ns2.f: `.2.1`", listing_txt)
 
 
 @unittest.skipUnless(
@@ -982,6 +1302,156 @@ private def kept_test_def : Nat := 1
 private def orphan_test_def : Nat := 2
 private abbrev orphan_test_abbrev := Nat
 """)
+        # 8. Projections fixture: positive chains (dotted, Prod.fst/snd, pipe, Sigma, PProd,
+        # let-alias, structure, instance, subtype, outside efficiency predicate, Internal)
+        # and exemptions (single proj, composition, destructuring/shadowed let, do let-mut,
+        # proofs, term-mode Prop field, termination_by, private, named accessors, @[fun_prop],
+        # efficiency predicates, section variable).
+        cls._compile("CslibFrontier/Demo/ProjectionFixture", """\
+module
+public import Init
+public import Mathlib.Tactic.FunProp
+
+public section
+
+def ComputableInPolyTimeFn {α β : Type} (_f : α → β) : Prop := True
+def IsPPTOnFn {α β : Type} (_f : α → β) : Prop := True
+@[fun_prop] def DemoProjProp {α β : Type} (_f : α → β) : Prop := True
+
+structure CertBox where
+  tag : Nat
+  handle : IsPPTOnFn (fun x : (Nat × Nat) × Nat => x.1.2)
+
+structure Wrap where
+  field : Nat × (Nat × Nat)
+
+abbrev PairInner := Nat × Nat
+abbrev innerPred (q : PairInner) : Prop := q.2 = 0
+abbrev outerPred (p : Nat × PairInner) : Prop := innerPred p.2
+def opaquePred (p : Nat × (Nat × Nat)) : Prop := p.2.2 = 0
+
+-- Positive cases (must be flagged):
+theorem badDottedThm (c : (Nat × Nat) × Nat) : c.1.2 = c.1.2 := rfl
+
+def badDefBody (c : (Nat × Nat) × Nat) : Nat := c.1.2 + c.2
+
+theorem badProdPrefix (p : Nat × (Nat × Nat)) : Prod.fst (Prod.snd p) = 0 → True := fun _ => trivial
+
+def badPipeChain (p : Nat × (Nat × Nat)) : Nat := (p |> Prod.snd |> Prod.fst) + 1
+
+theorem badSigmaChain (p : (Σ _ : Nat, Nat) × Nat) : Sigma.fst p.1 = 0 → True := fun _ => trivial
+
+def badPProdChain (p : PProd (PProd Nat Nat) Nat) : Nat := p.1.2 + 1
+
+def badLetAlias (p : Nat × (Nat × Nat)) : Nat :=
+  let rest := p.2
+  rest.1 + rest.2
+
+def badLetMultiHop (p : Nat × (Nat × (Nat × Nat))) : Nat :=
+  let r := p.2
+  let s := r.2
+  s.1
+
+structure BadStruct where
+  f : (Nat × Nat) × Nat
+  h : f.1.2 = 0
+
+instance : Inhabited ((Nat × Nat) × Nat → Nat) := ⟨fun c => c.1.1⟩
+
+theorem badOutsideEff (c : (Nat × Nat) × Nat) (_h : c.1.2 = 0) :
+    ComputableInPolyTimeFn (fun p : (Nat × Nat) × Nat => p.1.1) := trivial
+
+def badAccessorSig (c : (Nat × Nat) × Nat) (_h : c.1.2 = 0) : Nat := c.1.1
+
+def badSubtypeData (c : (Nat × Nat) × Nat) : { n // n = c.1.1 } :=
+  ⟨c.1.1, by simp⟩
+
+instance badInferInstanceAsChain (p : Nat × (Nat × Nat)) : Decidable (opaquePred p) :=
+  inferInstanceAs (Decidable (p.2.2 = 0))
+
+theorem badThmAfterHave (c : (Nat × Nat) × Nat) :
+    have _h : 0 ≤ c.2 := Nat.zero_le _
+    c.1.2 = c.1.2 := by
+  rfl
+
+namespace Internal
+theorem badInternal (c : (Nat × Nat) × Nat) : c.1.2 = 0 → True := fun _ => trivial
+end Internal
+
+-- Exemptions (must produce 0 chains):
+theorem okSingleProj (p : Nat × Nat) : p.1 + p.2 = p.2 + p.1 := Nat.add_comm _ _
+
+def okComp : (Nat × (Nat × Nat)) → Nat := Prod.fst ∘ Prod.snd
+
+def okHigherOrder (xs : List (Nat × Nat)) : List Nat := xs.map Prod.fst
+
+def okDestructLet (p : Nat × ((Nat × Nat) × Nat)) : Nat :=
+  let (a, _b) := p.2
+  a.1
+
+set_option linter.unusedVariables false in
+def okShadowedLet (p : Nat × (Nat × Nat)) (q : Nat × Nat) : Nat :=
+  let r := p.2
+  let r := q
+  r.1
+
+def okDoLetMut (n : Nat) : Id Nat := do
+  let mut a := 0
+  let mut b := 1
+  for _ in [0:n] do
+    a := a + b
+    b := b + 1
+  return a + b
+
+theorem okProofOnly (c : (Nat × Nat) × Nat) : True := by
+  have _ := c.1.2
+  trivial
+
+def okPropField : CertBox where
+  tag := 0
+  handle := (by
+    have _ : (Nat × Nat) × Nat → Nat := fun x => x.1.2
+    trivial)
+
+def okTermPropField (c : (Nat × Nat) × Nat) : CertBox where
+  tag := 0
+  handle := (fun _ : Nat => trivial) c.1.2
+
+def okTermBy : (Nat × Nat) × Nat → Nat
+  | ((0, _), _) => 0
+  | ((n + 1, a), b) => okTermBy ((n, a), b)
+termination_by p => p.1.1
+
+private def okPrivate (c : (Nat × Nat) × Nat) : Nat := c.1.2 + 1
+
+abbrev okAccAbbrev (c : (Nat × Nat) × Nat) : Nat := c.1.2
+
+abbrev okAccStructField (v : Wrap) : Nat := v.field.2.1
+
+def okAccFun : (Nat × Nat) × Nat → Nat := fun c => c.1.2
+
+instance okInferInstanceAsAbbrev (p : Nat × PairInner) : Decidable (outerPred p) :=
+  inferInstanceAs (Decidable (innerPred p.2))
+
+def okFinProofSubterm (c : Nat × (Fin 5 × Nat)) : Fin 5 :=
+  ⟨0, by have _ := c.2.1.isLt; omega⟩
+
+@[fun_prop] theorem okFunProp : DemoProjProp (fun c : (Nat × Nat) × Nat => c.1.2) := trivial
+
+theorem okEffConclusion :
+    ComputableInPolyTimeFn (fun c : (Nat × Nat) × Nat => c.1.2) := trivial
+
+theorem okEffIsPPT :
+    IsPPTOnFn (fun c : Nat × (Nat × Nat) => Prod.fst (Prod.snd c)) := trivial
+
+section
+variable (hv : ∀ c : (Nat × Nat) × Nat, c.1.2 = 0)
+include hv in
+theorem okSectionVar : True := trivial
+end
+
+end
+""")
 
     def _run(self, stdin_lines: list[str], subcmd: str = "tactics", extra_args: list[str] = ()) -> tuple[list[dict], dict]:
         rows = fl.run_binary(
@@ -1140,6 +1610,7 @@ private abbrev orphan_test_abbrev := Nat
             for subcmd, stdin_text in (
                 ("tactics", "CslibFrontier.Demo.CorruptFixture\t*\nCslibFrontier.Demo.CleanImports\t*\n"),
                 ("dead-code", "CslibFrontier.Demo.CorruptFixture\nCslibFrontier.Demo.KeepAllFixture\n"),
+                ("projections", "CslibFrontier.Demo.CorruptFixture\nCslibFrontier.Demo.CleanImports\n"),
             ):
                 rows = fl.run_binary(
                     self.root, subcmd, self.build, scan_all=False,
@@ -1150,12 +1621,13 @@ private abbrev orphan_test_abbrev := Nat
                 self.assertEqual(len(summary["incomplete"]), 1, (subcmd, summary["incomplete"]))
                 self.assertIn("CorruptFixture.lean", summary["incomplete"][0])
 
-            # Blocking `dead-code --all` fails closed on a corrupt `.olean` rather than passing silently.
-            out, err = io.StringIO(), io.StringIO()
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                rc = fl.main(["dead-code", "--all", "--root", str(self.root), "--lib-dir", str(self.build)])
-            self.assertEqual(rc, 1)
-            self.assertIn("CorruptFixture.lean", err.getvalue())
+            # Blocking `dead-code --all` and `projections --all` fail closed on a corrupt `.olean`.
+            for subcmd in ("dead-code", "projections"):
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = fl.main([subcmd, "--all", "--root", str(self.root), "--lib-dir", str(self.build)])
+                self.assertEqual(rc, 1, subcmd)
+                self.assertIn("CorruptFixture.lean", err.getvalue(), subcmd)
         finally:
             corrupt.unlink(missing_ok=True)
 
@@ -1352,6 +1824,141 @@ private abbrev orphan_test_abbrev := Nat
             self.assertNotIn("skipped: the tool failed", written)
             self.assertIn("`CslibFrontier.Demo.PureUnused`", written)
             self.assertIn("::notice file=CslibFrontier/Demo/PureImportsFixture.lean,", pi_out.getvalue())
+
+    def test_projections_positive_chains_and_exemptions(self) -> None:
+        findings, summary = self._run(
+            ["CslibFrontier.Demo.ProjectionFixture"],
+            subcmd="projections",
+        )
+        self.assertEqual(summary["scanned"], 1)
+        self.assertEqual(summary["missing"], [])
+        self.assertEqual(summary["incomplete"], [])
+        self.assertTrue(all(f["startLine"] > 0 and f["endLine"] >= f["startLine"] for f in findings), findings)
+
+        from collections import Counter
+        counts_by_decl = Counter(f["decl"] for f in findings)
+        self.assertEqual(
+            dict(counts_by_decl),
+            {
+                "badDottedThm": 2,
+                "badDefBody": 1,
+                "badProdPrefix": 1,
+                "badPipeChain": 1,
+                "badSigmaChain": 1,
+                "badPProdChain": 1,
+                "badLetAlias": 2,
+                "badLetMultiHop": 2,
+                "BadStruct": 1,
+                "instInhabitedForallProdNat_cslibFrontier": 1,
+                "badOutsideEff": 1,
+                "badAccessorSig": 1,
+                "badSubtypeData": 2,
+                "badInferInstanceAsChain": 1,
+                "badThmAfterHave": 2,
+                "opaquePred": 1,
+                "Internal.badInternal": 1,
+            },
+            findings,
+        )
+        # `badThmAfterHave` must keep `endLine` past its statement-local `have ... :=` binder.
+        have_hits = [f for f in findings if f["decl"] == "badThmAfterHave"]
+        self.assertTrue(all(f["endLine"] > f["line"] + 1 for f in have_hits), have_hits)
+        let_chains = sorted(f["chain"] for f in findings if f["decl"] == "badLetAlias")
+        self.assertEqual(
+            let_chains,
+            ["rest.1 (via let rest := ….2)", "rest.2 (via let rest := ….2)"],
+        )
+
+        # Also verify `fl.run_binary` end-to-end in `--all` mode.
+        all_rows = fl.run_binary(self.root, "projections", self.build, scan_all=True, stdin_text="")
+        all_summary = next(r for r in all_rows if r.get("summary"))
+        self.assertGreaterEqual(all_summary["scanned"], 10)
+        self.assertEqual(all_summary["incomplete"], [])
+        self.assertEqual(
+            sum(1 for r in all_rows if r.get("path") == "CslibFrontier/Demo/ProjectionFixture.lean"),
+            22,
+        )
+
+    def test_projections_cli_ratchet_report_list_update_and_missing_olean_e2e(self) -> None:
+        git = WrapperUnitTests._git
+        with tempfile.TemporaryDirectory(prefix="fl-proj-cli-") as tmp:
+            repo = pathlib.Path(tmp)
+            git(repo, "init", "-q", "-b", "main")
+            git(repo, "config", "user.name", "Test")
+            git(repo, "config", "user.email", "test@example.invalid")
+            (repo / "CslibFrontier/Demo").mkdir(parents=True)
+            (repo / "scripts").mkdir()
+            src_rel = "CslibFrontier/Demo/ProjectionFixture.lean"
+            (repo / src_rel).write_text("module\n", encoding="utf-8")
+            bl_path = repo / "scripts/projection_chains_baseline.json"
+            bl_path.write_text("{}\n", encoding="utf-8")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-qm", "base")
+            base = git(repo, "rev-parse", "HEAD")
+
+            # Copy compiled fixture source into repo so it counts as a changed module.
+            shutil.copy2(self.root / src_rel, repo / src_rel)
+
+            # Fails when over baseline (0).
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = fl.main([
+                    "projections", "--base", base, "--root", str(repo), "--lib-dir", str(self.build),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn(f"{src_rel}: 22 unbaselined chain(s) (22 total, baseline 0):", err.getvalue())
+
+            # `--report` always exits 0 and prints the over-limit chains.
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = fl.main([
+                    "projections", "--report", "--root", str(repo), "--lib-dir", str(self.build),
+                ])
+            self.assertEqual(rc, 0)
+            self.assertIn("report only, nothing is enforced.", out.getvalue())
+
+            # `--list` ignores baseline and prints grouped listing.
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = fl.main([
+                    "projections", "--list", src_rel, "--root", str(repo), "--lib-dir", str(self.build),
+                ])
+            self.assertEqual(rc, 0)
+            self.assertIn("22 counted projection chain(s) in 1 module(s).", out.getvalue())
+
+            # `--update-baseline` refuses increase without `--allow-increase`, succeeds with it.
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = fl.main([
+                    "projections", "--base", base, "--update-baseline",
+                    "--root", str(repo), "--lib-dir", str(self.build),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("--allow-increase", err.getvalue())
+
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = fl.main([
+                    "projections", "--base", base, "--update-baseline", "--allow-increase",
+                    "--root", str(repo), "--lib-dir", str(self.build),
+                ])
+            self.assertEqual(rc, 0)
+            written_bl = json.loads(bl_path.read_text(encoding="utf-8"))
+            self.assertEqual(list(written_bl.keys()), [src_rel])
+            self.assertEqual(len(written_bl[src_rel]), 22)
+
+            # Missing `.olean` fails closed end-to-end in both `--base` and `--all`.
+            bl_path.write_text("{}\n", encoding="utf-8")
+            (repo / "CslibFrontier/Demo/UnbuiltMod.lean").write_text("module\n", encoding="utf-8")
+            for argv in (
+                ["projections", "--base", base, "--root", str(repo), "--lib-dir", str(self.build)],
+                ["projections", "--all", "--root", str(repo), "--lib-dir", str(self.build)],
+            ):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    rc = fl.main(argv)
+                self.assertEqual(rc, 1, argv)
+                self.assertIn("missing compiled `.olean` output for `CslibFrontier.Demo.UnbuiltMod`", err.getvalue())
 
 
 if __name__ == "__main__":
