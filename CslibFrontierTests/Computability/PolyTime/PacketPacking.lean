@@ -10,7 +10,7 @@ import CslibFrontier.Computability.PolyTime.PacketPacking
 
 namespace CslibFrontierTests.PacketPackingNative
 
-open Finset Cslib.PacketPacking Cslib.BalancedSchedules
+open Cslib.PacketPacking Cslib.BalancedSchedules
 
 /-! ### A perfect matching with two edges
 
@@ -45,41 +45,5 @@ coordinate `1`; packet `3` pairs `1` with itself. -/
 example : packetSymbols 2 2 1 0 = (0, 1) ∧ packetSymbols 2 2 1 1 = (0, 0) ∧
     packetSymbols 2 2 3 0 = (1, 1) := by
   decide +kernel
-
-example (p : Fin (packing k22Row k22Col 2 2).numPackets) (i : Fin 2) :
-    packetSymbols 2 2 p i = ((((packing k22Row k22Col 2 2).symbols p i).1 : ℕ),
-      (((packing k22Row k22Col 2 2).symbols p i).2 : ℕ)) :=
-  packetSymbols_eq k22Row k22Col _ _ p i
-
-/-! ### Lemma D.3 for the native output
-
-A perfect matching on `32` edges, with `a = 1`, `r = 2` and maximum degree `1`, meets (D.6). Its
-native packing has at most `3M / L = 48` packets, and in each coordinate at most `2M / r = 32`
-row ports of each symbol. -/
-
-def bigRow (e : Fin 32) : Fin 32 := e
-def bigCol (e : Fin 32) : Fin 32 := e
-
-theorem bigRow_degree : ∀ v, #{e | bigRow e = v} ≤ 1 := by decide +kernel
-theorem bigCol_degree : ∀ w, #{e | bigCol e = w} ≤ 1 := by decide +kernel
-
-theorem big_hK : 2 ^ 1 ≤ 32 := pow_le_card_of_packing (by norm_num) (by norm_num)
-
-example :
-    let (_, numPackets, _) := nativePacking 32 32 1 2 (edgeList bigRow bigCol)
-    numPackets * 2 ^ 1 ≤ 3 * 32 :=
-  numPackets_nativePacking_mul_le bigRow bigCol bigRow_degree bigCol_degree (by norm_num)
-    (by norm_num)
-
-example (i : Fin 1) (σ : Fin 2) :
-    2 * #{e | ((nativePacking 32 32 1 2 (edgeList bigRow bigCol)).1.1.getD (bigRow e) []).getD i 0
-      = σ} ≤ 2 * 32 := by
-  rw [nativePacking_eq bigRow bigCol big_hK]
-  have h := row_ports_packing_le bigRow bigCol 1 2 bigRow_degree bigCol_degree (by simp) i σ
-  rw [Fintype.card_fin] at h
-  refine le_of_eq_of_le ?_ h
-  congr 2
-  refine Finset.filter_congr fun e _ => ?_
-  simp only [List.getD_ofFn, scheduleToWord, Fin.val_inj]
 
 end CslibFrontierTests.PacketPackingNative

@@ -6,12 +6,73 @@ Authors: Anton Kovsharov
 
 import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExactness
 
-/-! Regression tests for `BoundedIncidenceExactness`. -/
+/-! Regression tests for `BoundedIncidenceExactness` and `BoundedIncidenceSemantics`. -/
 
 namespace CslibFrontierTests.BoundedIncidenceExactness
 
 open Cslib Cslib.Complexity Cslib.GenericRAM Cslib.LinearAlgebra
 open Cslib.Complexity.SubexponentialSAT.SparsePolyCounter
+
+private def validEmpty : BranchEvalInput :=
+  { numVars := 16, maxDegree := 0, factorIncidence := 1, factorWidth := 1, augmentedIncidence := 16,
+    incidenceExponent := 1, numGroups := 2, numNodes := 2, rowBound := 1, intervalStart := 1,
+    equations := [] }
+private def validSingleVar : BranchEvalInput :=
+  { numVars := 16, maxDegree := 1, factorIncidence := 2, factorWidth := 1, augmentedIncidence := 17,
+    incidenceExponent := 1, numGroups := 2, numNodes := 2, rowBound := 1, intervalStart := 1,
+    equations := [[[0]]] }
+private def invalidSmallN : BranchEvalInput :=
+  { numVars := 15, maxDegree := 1, factorIncidence := 2, factorWidth := 1, augmentedIncidence := 16,
+    incidenceExponent := 1, numGroups := 2, numNodes := 2, rowBound := 1, intervalStart := 1,
+    equations := [[[0]]] }
+private def invalidVars : BranchEvalInput :=
+  { numVars := 16, maxDegree := 1, factorIncidence := 2, factorWidth := 1, augmentedIncidence := 17,
+    incidenceExponent := 1, numGroups := 2, numNodes := 2, rowBound := 1, intervalStart := 1,
+    equations := [[[16]]] }
+private def invalidNonCanon : BranchEvalInput :=
+  { numVars := 16, maxDegree := 2, factorIncidence := 2, factorWidth := 2, augmentedIncidence := 18,
+    incidenceExponent := 1, numGroups := 2, numNodes := 2, rowBound := 1, intervalStart := 1,
+    equations := [[[1, 0]]] }
+private def invalidDeg : BranchEvalInput :=
+  { numVars := 16, maxDegree := 1, factorIncidence := 2, factorWidth := 2, augmentedIncidence := 18,
+    incidenceExponent := 1, numGroups := 2, numNodes := 2, rowBound := 1, intervalStart := 1,
+    equations := [[[0, 1]]] }
+
+example : validBranchEvalParams validEmpty = true ∧ validBranchEvalParams validSingleVar = true ∧
+    validBranchEvalParams invalidSmallN = false ∧ validBranchEvalParams invalidVars = false ∧
+    validBranchEvalParams invalidNonCanon = false ∧ validBranchEvalParams invalidDeg = false ∧
+    evalBoundedIncidenceBranch invalidSmallN = 0 ∧ evalBoundedIncidenceBranch invalidVars = 0 ∧
+    evalBoundedIncidenceBranch invalidNonCanon = 0 ∧ evalBoundedIncidenceBranch invalidDeg = 0 := by
+  decide +kernel
+
+private def sampleDesignOk : ReplacementDesignData :=
+  { varGroups := [[[0, 2], [1, 3]]], factorGroups := [[0]], incidences := [(0, 0)],
+    copyCount := 1, placements := [(0, 0)], measurementMatrix := [[1, 0, -1, 0]],
+    groupMeasurementMatrices := [[[[1, -1]], [[0, 0]]]], denom := 2,
+    replacementRows := [[[2], [0], [0], [0]]] }
+
+example : validDesignShape 2 2 0 sampleDesignOk = true ∧
+    validDesignShape 2 2 0 { sampleDesignOk with varGroups := [[[0, 1, 2, 3, 4], []]] } = false ∧
+    validDesignShape 1 2 0
+      { sampleDesignOk with measurementMatrix := List.replicate 21 [1, 0] } = false ∧
+    applyGroupBits 4 [1, 3] [true, false] [false, false, true, true] =
+      [false, true, true, false] ∧
+    buildBaseAssignment 4 2 [[0, 2], [1, 3]] [[true, false], [false, true]] =
+      [true, false, false, true] ∧
+    checkRestrictedGroup 4 [true, false, true, false] [0, 2] [true, true] = true ∧
+    checkRestrictedGroup 4 [true, false, true, false] [0, 2] [true, false] = false ∧
+    buildEqRowTables 2 [[[0]]] sampleDesignOk = [[[[2], [0], [0], [0]], []]] ∧
+    groupEquationsAt [[[0]], [[1]], [[0, 1]]] [[0], [1], [0]] [[[[1]]], [[[2]]], [[[3]]]] 0 0 =
+      [([[0]], [[[1]]]), ([[0, 1]], [[[3]]])] := by decide +kernel
+
+private def sampleMeasCtx : MeasStepCtx :=
+  { numVars := 2, numGroups := 2, measRows := 1, jetOrder := 1, precision := 2, maxDegree := 1,
+    node := 1, denom := 1, varGroups := [[0], [1]], groupMeasMatrices := [[[1]], [[1]]],
+    indE := [false, false], indU := [false, false], groupEqLists := [[], []] }
+
+example : (measurementStepBody (((0, 0), [1, 0]), (sampleMeasCtx, [[0, 0]]))).2 = [[1, 0]] ∧
+    (measurementStepBody (((0, 0), [2, 0]), (sampleMeasCtx, [[0, 0]]))).2 = [[0, 0]] := by
+  decide +kernel
 
 /-- Concrete unguarded stage-by-stage Proposition 5.3 branch pipeline at compact parameters
 (`Q = 1`, `r = 1`, `A₀ = 0`, `R = 1`) for fast kernel-checked agreement checks against
