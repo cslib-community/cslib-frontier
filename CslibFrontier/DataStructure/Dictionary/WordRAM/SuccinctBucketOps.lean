@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctChainOps
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSearch
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
