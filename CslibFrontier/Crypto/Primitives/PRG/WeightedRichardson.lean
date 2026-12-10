@@ -60,8 +60,8 @@ embed with constant weight `1` (`WeightedPRG.ofGenerator`).
    and acceptance probability), with `L₁` weight at most `(2 * (L + 1)) ^ k * W_∞ ^ k`
    (`poly(L, 2 ^ t)` for `bW = 0`) and additive seed overhead
    `O((t + k * bW + log(L w) + log(s₀ + 1)) * log(k + 1))` where
-   `k = ⌈(t + 1) / log₂(2(L + 1))⌉` (reducing to `O((t + log(L w) + log(s₀ + 1)) * log(k + 1))`
-   when `bW = 0`).
+   `k = (t + 1) / Nat.log2 (2 * (L + 1)) + 1` (reducing to
+   `O((t + log(L w) + log(s₀ + 1)) * log(k + 1))` when `bW = 0`).
 3. **Algebraic/non-uniform Nisan + Richardson–INW WPRG core (`nisanBaseWPRG`,
    `exists_nisanRichardson_wprg`):**
    This module formalizes only the algebraic/non-uniform finite-function core (not the full
@@ -1841,7 +1841,7 @@ theorem WeightedPRG.l1Weight_richardsonINW_le {s₀ L k m d : ℕ}
 
 end RichardsonWPRG
 
-/-! ### Black-box error reduction and unconditional Nisan–Richardson WPRG -/
+/-! ### Black-box error reduction and algebraic Nisan–Richardson WPRG -/
 
 section Headlines
 
@@ -2181,10 +2181,11 @@ probability and full `[0, L)` row-`ℓ₁` transition-matrix norm), with:
 When `log L ≪ t` and `log t = o(log L)` (for example `t = (log L) ^ c` with `c > 1`, so
 `d = ⌈log₂ k⌉ = o(log L)`), the resulting seed length
 `O(log L * log(L w) + (t + log(L w)) * log(k + 1))` asymptotically improves on Nisan's
-multiplicative `O(log L * t)` error term. (When `t = L ^ Ω(1)`, `d = Θ(log L)` and
-`2 * m * d = Θ(t * log L)`; for fixed `t` with growing `L`, the base Nisan seed
-`s₀ = Θ((log L)²)` already dominates `log L * t`.) Existence of `τ` uses AGHP powering fields;
-deterministic space-bounded `MultiTapeTM` evaluation of `τ` and `W` is tracked in `#13351`. -/
+multiplicative `O(log L * t)` error term. (When `t = L ^ Ω(1)`, `d = Ω(log L)` and
+`2 * m * d = Ω(t * log L)`; for fixed `t` with growing `L`, the base Nisan seed
+`s₀ = Θ(log L * log(L w)) = Ω((log L)²)` already dominates `log L * t`.) Existence of `τ` uses
+AGHP powering fields; deterministic space-bounded `MultiTapeTM` evaluation of `τ` and `W` is
+tracked in `#13351`. -/
 theorem exists_nisanRichardson_wprg {L w t : ℕ} (hL : 1 ≤ L) (ht : 1 ≤ t) :
     let r := Nat.clog 2 L
     let a := Nat.clog 2 w
