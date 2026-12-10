@@ -188,19 +188,13 @@ theorem gmFrontier_comp_le (U w N metaBase : ℕ) :
   unfold gmFrontier
   wram_omega
 
-/-- Derive a `GmEnv` certificate from `CompMetaEnv` and `WellFormed`. -/
-theorem CompMetaEnv.toGmEnv {w : ℕ} {cp : CompParams} {metaBase : ℕ} {s : Memory.State}
-    (henv : CompMetaEnv w cp metaBase s) (hmem : WellFormed w s) :
-    GmEnv w (cpToGmParams cp) metaBase := by
-  obtain ⟨U, V, N, hw, _, hnU, hU, _, rfl, hfr⟩ := henv
-  exact ⟨N, offCompGM U w N, hw, lt_of_le_of_lt hnU hU, rfl,
-    lt_of_le_of_lt ((gmFrontier_comp_le U w N metaBase).trans hfr) hmem.frontier_fits⟩
-
 /-- Derive a `GmEnv` certificate from `CompEpochEnv` and `WellFormed`. -/
 theorem CompEpochEnv.toGmEnv {U V w N metaBase itemBase m_items : ℕ} {s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_items s) (hmem : WellFormed w s) :
     GmEnv w (mkGmParams w N (offCompGM U w N)) metaBase :=
-  henv.compMetaEnv.toGmEnv hmem
+  ⟨N, offCompGM U w N, henv.pos_w, lt_of_le_of_lt henv.le_U henv.lt_pow_U, rfl,
+    lt_of_le_of_lt ((gmFrontier_comp_le U w N metaBase).trans henv.meta_le_frontier)
+      hmem.frontier_fits⟩
 
 /-- Tail-slot index and dense-map bounds when `slotOf N gm b j` lies in the tail region. -/
 theorem FixedCoupled.slotOf_tail_bounds {metaBase itemBase U V w N b j : ℕ}

@@ -185,43 +185,27 @@ theorem validProg_removeLastTailItem {U V w n_max h_space : ℕ} {d : ℕ × ℕ
     (hr_pos : 1 ≤ gmAt d.1 U V w n_max h_space s.mem (gmRIdx d.2)) :
     ValidProg w (dictFrontier U V w n_max h_space d.1) s
       (removeLastTailItemProg U V w n_max h_space d) := by
-  have hN : n_max < 2 ^ w := hnU.trans_lt hU
-  have hnt_le : gmAt d.1 U V w n_max h_space s.mem 1 ≤ n_max :=
-    htail.ntails_le.trans (maxTailItems_le n_max)
-  have ht_del_lt : gmAt d.1 U V w n_max h_space s.mem
-      (gmTailPtrIdx n_max d.2 (gmAt d.1 U V w n_max h_space s.mem (gmRIdx d.2) - 1)) <
-      gmAt d.1 U V w n_max h_space s.mem 1 := htail.ptr_lt d.2 hb _ (by omega)
-  have hptr_last_lt : gmTailPtrBase n_max + gmAt d.1 U V w n_max h_space s.mem
-      (gmTailOwnerIdx n_max (gmAt d.1 U V w n_max h_space s.mem 1 - 1)) < globalMetaLen n_max :=
-    gmTailPtrFlatIdx_lt hb_pos (htail.owner_lt_maxTailItems (by omega))
-  have hown_del_lt : gmTailOwnerBase n_max + gmAt d.1 U V w n_max h_space s.mem
-      (gmTailPtrIdx n_max d.2 (gmAt d.1 U V w n_max h_space s.mem (gmRIdx d.2) - 1)) <
-      globalMetaLen n_max :=
-    gmTailOwnerIdx_lt hb_pos (lt_of_lt_of_le ht_del_lt htail.ntails_le)
+  obtain ⟨_, _, _, hgm1_pos, hnt_le, ht_del_lt, _, hptr_last, hown_del⟩ :=
+    gmRemoveTail_idxBounds hb_pos hb hr_pos htail
   have hfr : gmFrontier d.1 (offGM U V w n_max h_space) n_max w ≤
       dictFrontier U V w n_max h_space d.1 := (gmFrontier_dict_eq ..).le
-  have hgm_eq : gmSliceAt (d.1 + offGM U V w n_max h_space) n_max w s.mem =
-      gmAt d.1 U V w n_max h_space s.mem := rfl
   set gm := gmAt d.1 U V w n_max h_space s.mem
   set info : GmTailRemoveInfo :=
-    { rDel := gm (gmRIdx d.2) - 1
-      tDel := gm (gmTailPtrIdx n_max d.2 (gm (gmRIdx d.2) - 1))
-      tLast := gm 1 - 1
-      dLast := gm (gmTailOwnerIdx n_max (gm 1 - 1)) }
+    ⟨gm (gmRIdx d.2) - 1, gm (gmTailPtrIdx n_max d.2 (gm (gmRIdx d.2) - 1)),
+      gm 1 - 1, gm (gmTailOwnerIdx n_max (gm 1 - 1))⟩
   simp only [removeLastTailItemProg, removeLastTailItemGenProg, readQuotGenProg_mk,
     writeQuotGenProg_mk, readValGenProg_mk, writeValGenProg_mk, succinct_param_simps]
-  refine validProg_bind ((validProg_gmRemoveTailRead hw hb_pos hb htail hr_pos).of_le hfr)
-    ?_
+  refine validProg_bind ((validProg_gmRemoveTailRead hw hb_pos hb htail hr_pos).of_le hfr) ?_
   rw [clientState_gmRemoveTailReadProg, clientResult_gmRemoveTailReadProg s hb_pos hb htail hr_pos,
-    hgm_eq]
+    gmSliceAt_dict_eq]
   have hg_last : n_max - 1 - info.tLast < n_max := by dsimp only [info, gm]; omega
   have hg_del : n_max - 1 - info.tDel < n_max := by dsimp only [info, gm]; omega
   refine validProg_bind (validProg_readQuot hw hg_last) ?_
   refine validProg_bind (validProg_writeQuot hw hU.le hg_del) ?_
   refine validProg_bind (validProg_readVal hw hg_last) ?_
   refine validProg_bind (validProg_writeVal hw hV hg_del) ?_
-  exact (validProg_gmRemoveTailWrite (info := info) hw hN hb_pos hb
-    hptr_last_lt hown_del_lt).of_le hfr
+  exact (validProg_gmRemoveTailWrite (info := info) hw (hnU.trans_lt hU) hb_pos hb
+    hptr_last hown_del).of_le hfr
 
 theorem validProg_gmUnlinkTopSlab {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hb_pos : 0 < bucketBits n_max)
@@ -633,10 +617,8 @@ theorem validProg_ovfStep {U V w n_max h_space : ℕ}
   refine validProg_bind
     ((validProg_gmResolveOvfStep hw hb_pos hb hj_bc hinv hp).of_le
       (gmFrontier_dict_eq ..).le) ?_
-  have hgm_eq : gmSliceAt (ovfQueryBase x + offGM U V w n_max h_space) n_max w s.mem =
-      gmAt (ovfQueryBase x) U V w n_max h_space s.mem := rfl
   rw [clientState_gmResolveOvfStepProg,
-    (clientResult_gmResolveOvfStepProg s hb_pos hb hj_bc hinv hp).1, hgm_eq]
+    (clientResult_gmResolveOvfStepProg s hb_pos hb hj_bc hinv hp).1, gmSliceAt_dict_eq]
   have hphys_lt := (slotOf_lt_and_injective hinv).1 x.1.1.2 hb x.2.1.1.1.1 hj_bc
   valid_prog
 
@@ -773,9 +755,7 @@ theorem validProg_copyLastPayload {U V w n_max h_space : ℕ}
     readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk]
   refine validProg_bind
     ((validProg_gmLastSlotOf hw hinv hb).of_le (gmFrontier_dict_eq ..).le) ?_
-  have hgm_eq : gmSliceAt (dictArgBase d + offGM U V w n_max h_space) n_max w s.mem =
-      gmAt (dictArgBase d) U V w n_max h_space s.mem := rfl
-  rw [clientState_gmLastSlotOfProg, clientResult_gmLastSlotOfProg s hinv hb hbc, hgm_eq]
+  rw [clientState_gmLastSlotOfProg, clientResult_gmLastSlotOfProg s hinv hb hbc, gmSliceAt_dict_eq]
   valid_prog with [clientState_readQuotProg, clientState_readValProg]
 
 theorem validProg_insertNew {U V w n_max h_space : ℕ}
@@ -837,9 +817,7 @@ theorem validProg_deletePrep {U V w n_max h_space : ℕ}
   have hbc := searchBucketProg_found_imp_pos_bCount ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩ hf1
   refine validProg_bind
     ((validProg_gmLastSlotOf hw hslot hb).of_le (gmFrontier_dict_eq ..).le) ?_
-  have hgm_eq : gmSliceAt (base + offGM U V w n_max h_space) n_max w s.mem =
-      gmAt base U V w n_max h_space s.mem := rfl
-  rw [clientState_gmLastSlotOfProg, clientResult_gmLastSlotOfProg s hslot hb hbc, hgm_eq]
+  rw [clientState_gmLastSlotOfProg, clientResult_gmLastSlotOfProg s hslot hb hbc, gmSliceAt_dict_eq]
   have hlast_lt : slotOf n_max (gmAt base U V w n_max h_space s.mem) b
       (bCount n_max (gmAt base U V w n_max h_space s.mem) b - 1) < n_max :=
     (slotOf_lt_and_injective hslot).1 b hb _ (Nat.sub_lt hbc Nat.one_pos)
@@ -871,10 +849,8 @@ theorem validProg_deleteFound {U V w n_max h_space : ℕ}
   refine validProg_bind (validProg_unlinkIfIndexed hw hnU hU hu_pre) ?_
   refine validProg_bind
     ((validProg_gmReadBucketCount hw hb).of_le (gmFrontier_dict_eq ..).le) ?_
-  have hgm_eq : ∀ mem, gmSliceAt (d.base + offGM U V w n_max h_space) n_max w mem =
-      gmAt d.base U V w n_max h_space mem := fun _ => rfl
-  rw [clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg _ hb, hgm_eq,
-    hgm_u]
+  rw [clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg _ hb,
+    gmSliceAt_dict_eq, hgm_u]
   exact validProg_ite
     (fun hc => validProg_bind (validProg_deleteSwap (hswap_branch hc).1)
       (validProg_popBackSlot hw hnU hU hV (hswap_branch hc).2))

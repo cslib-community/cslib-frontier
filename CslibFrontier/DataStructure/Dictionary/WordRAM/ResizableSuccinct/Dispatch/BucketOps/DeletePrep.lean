@@ -184,9 +184,6 @@ private theorem compDeletePrepBodyGenProg_spec
     have hphys_last_lt : slotOf N (compGmAt metaBase U w N s.mem) b
         (bCount N (compGmAt metaBase U w N s.mem) b - 1) < N :=
       (slotOf_lt_and_injective hslot).1 b hb _ hj_last
-    have hgm_fix_eq : gmSliceAt (0 + offGM U V (ghostW w) N (epochHashSpace U (ghostW w) N)) N
-        (ghostW w) s_fix.mem =
-        gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem := rfl
     simp only [compDeletePrepFoundProg, cpToGmParams_mk]
     rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
       clientResult_gmLastSlotOfProg s hslot hb hbc, gmSliceAt_comp_eq,
@@ -198,7 +195,7 @@ private theorem compDeletePrepBodyGenProg_spec
       clientResult_compReadPhysQuot_slotOf hcpl henv hslot hm_items hb hj_last,
       StateTransitionSpec.clientResult_pure,
       StateTransitionSpec.clientResult_bind, clientState_gmLastSlotOfProg,
-      clientResult_gmLastSlotOfProg s_fix hslot_fix hb hbc_fix, hgm_fix_eq]
+      clientResult_gmLastSlotOfProg s_fix hslot_fix hb hbc_fix, gmSliceAt_dict_eq]
     simp only [← hcpl.gm_eq]
     rw [StateTransitionSpec.clientResult_bind, clientState_readQuotProg,
       clientResult_readQuotProg s_fix hphys_last_lt,

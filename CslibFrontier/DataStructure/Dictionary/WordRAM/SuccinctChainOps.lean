@@ -658,10 +658,8 @@ theorem copyLastPayloadProg_effect {U V w n_max h_space base b phys_del : ℕ}
     simp only [s', s₁, q_last, v_last, phys_last, gm, copyLastPayloadProg, copyLastPayloadGenProg,
       succinct_param_simps, readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk,
       writeValGenProg_mk]
-    have hgm_eq : gmSliceAt (base + offGM U V w n_max h_space) n_max w s.mem =
-        gmAt base U V w n_max h_space s.mem := rfl
     rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
-      clientResult_gmLastSlotOfProg s hinv hb hbc, hgm_eq,
+      clientResult_gmLastSlotOfProg s hinv hb hbc, gmSliceAt_dict_eq,
       StateTransitionSpec.clientState_bind, clientState_readQuotProg,
       clientResult_readQuotProg s hphys_last,
       StateTransitionSpec.clientState_bind, clientState_readValProg,

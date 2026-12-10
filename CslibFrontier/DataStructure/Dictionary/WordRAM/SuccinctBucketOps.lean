@@ -605,13 +605,11 @@ private theorem insertNewProg_bucket_spec
     rfl
   have hcost_in : memoryCost (insertNewProg U V w₀ n_max h_space d) s ≤
       26 + memoryCost (pushBackSlotProg U V w₀ n_max h_space (((base, b), q_target), v_new)) s := by
-    have hgm_eq : gmSliceAt (base + offGM U V w₀ n_max h_space) n_max w₀ s.mem =
-        gmAt base U V w₀ n_max h_space s.mem := rfl
     prog_cost [d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk,
       succinct_param_simps, pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk,
       nestedCallBase, nestedCallBucket, nestedCallPair, insertArgQuot, insertArgVal, insertArgMicro,
       clientState_readTotalSlotsProg, clientResult_readTotalSlotsProg, ite_eq_left htot,
-      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s hb, hgm_eq]
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s hb, gmSliceAt_dict_eq]
     linarith [memoryCost_readTotalSlotsProg_le U V w₀ n_max h_space base s,
       memoryCost_gmReadBucketCountProg_le
         ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), base), b) s,

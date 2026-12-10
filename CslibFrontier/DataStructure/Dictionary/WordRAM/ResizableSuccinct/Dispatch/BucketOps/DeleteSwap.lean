@@ -252,9 +252,6 @@ private theorem compCopyLastPayloadGenProg_effect {metaBase itemBase U V w N m_c
       (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
         ((0, phys_del),
           valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem phys_last)) := by
-    have hgm_fix_eq : gmSliceAt (0 + offGM U V (ghostW w) N (epochHashSpace U (ghostW w) N)) N
-        (ghostW w) s_fix.mem =
-        gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem := rfl
     simp only [s_fix', copyLastPayloadProg, copyLastPayloadGenProg, succinct_param_simps,
       readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk]
     have hslot_fix : SlotStoreInv N
@@ -262,7 +259,7 @@ private theorem compCopyLastPayloadGenProg_effect {metaBase itemBase U V w N m_c
     have hbc_fix : 1 ≤ bCount N
         (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := hcpl.gm_eq ▸ hbc
     rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
-      clientResult_gmLastSlotOfProg s_fix hslot_fix hb hbc_fix, hgm_fix_eq,
+      clientResult_gmLastSlotOfProg s_fix hslot_fix hb hbc_fix, gmSliceAt_dict_eq,
       ← hcpl.gm_eq, StateTransitionSpec.clientState_bind, clientState_readQuotProg,
       clientResult_readQuotProg s_fix hphys_last_lt, StateTransitionSpec.clientState_bind,
       clientState_readValProg, clientResult_readValProg s_fix hphys_last_lt,

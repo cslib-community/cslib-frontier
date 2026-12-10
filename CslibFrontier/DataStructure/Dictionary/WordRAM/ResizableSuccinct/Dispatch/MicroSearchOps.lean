@@ -1936,7 +1936,7 @@ private theorem clientResult_compOvfStepGenProg_eq
   obtain ⟨hovf_fix, _⟩ := clientResult_ovfStepProg
     (x := (((0, b), q_target), ((((j, p_cur), found), j_found), phys_found))) s_fix
     hb_pos hb hj_bc_fix hslot_fix hp_fix
-  dsimp only [ovfQueryLoc, ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor,
+  dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor,
     ovfAccSlotIdx, ovfAccFound, ovfAccMatchIdx, ovfAccPhys] at hovf_fix
   have hcomp_res :
       (Memory.spec 0).clientResult s

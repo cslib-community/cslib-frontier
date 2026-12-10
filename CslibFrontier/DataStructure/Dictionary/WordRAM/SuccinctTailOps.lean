@@ -715,13 +715,13 @@ structure GmTailRemoveInfo where
   dLast : ℕ
 
 /-- Faithful 4-word register encoding of `GmTailRemoveInfo` in field declaration order. -/
-word_enc_structure encGmTailRemoveInfo : GmTailRemoveInfo where
+private word_enc_structure encGmTailRemoveInfo : GmTailRemoveInfo where
   rDel : wordWords, tDel : wordWords, tLast : wordWords, dLast : wordWords
 
-instance : WordEncoding GmTailRemoveInfo := ⟨4, encGmTailRemoveInfo⟩
+private instance : WordEncoding GmTailRemoveInfo := ⟨4, encGmTailRemoveInfo⟩
 
 /-- Shared index-range facts for `gmRemoveTail`. -/
-private theorem gmRemoveTail_idxBounds {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
+theorem gmRemoveTail_idxBounds {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) (hr_pos : 1 ≤ gm (gmRIdx b))
     (htail : TailBijection n_max gm (fun b' => gm (gmRIdx b')) (gm 1)) :
     let r_del := gm (gmRIdx b) - 1
@@ -1053,8 +1053,6 @@ theorem removeLastTailItemProg_effect {U V w n_max h_space base b : ℕ}
       gm 1 - 1, gm (gmTailOwnerIdx n_max (gm 1 - 1))⟩
   have hg_last : n_max - 1 - info.tLast < n_max := by omega
   have hg_del : n_max - 1 - info.tDel < n_max := by omega
-  have hgm_eq : ∀ mem, gmAt base U V w n_max h_space mem =
-      gmSliceAt (base + offGM U V w n_max h_space) n_max w mem := fun _ => rfl
   obtain ⟨hf1, hout1, hq1, hv1, hl1, hg1⟩ :=
     writeQuotProg_effect (V := V) hw hg_del (quotAt_lt ..) s
   generalize hs₁ : (Memory.spec 0).clientState s
@@ -1077,7 +1075,8 @@ theorem removeLastTailItemProg_effect {U V w n_max h_space base b : ℕ}
     (lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos
       (by dsimp only [info]; wram_omega [hptr_del]))
     h1_lt (lt_two_pow_globalPtrBits_of_le_n_max ((Nat.sub_le _ _).trans hnt_le))
-  obtain ⟨hf3, hout3, hq3, hv3, hl3, hg3⟩ := hfr3.toGmFrame.effect hw ((hgm_eq _).trans hgm3)
+  rw [gmSliceAt_dict_eq, gmSliceAt_dict_eq] at hgm3
+  obtain ⟨hf3, hout3, hq3, hv3, hl3, hg3⟩ := hfr3.toGmFrame.effect hw hgm3
   have hread : (Memory.spec 0).clientResult s
       (gmRemoveTailReadProg ((mkGmParams w n_max (offGM U V w n_max h_space), base), b)) = info :=
     clientResult_gmRemoveTailReadProg s hb_pos hb htail hr_pos
@@ -1096,7 +1095,7 @@ theorem removeLastTailItemProg_effect {U V w n_max h_space base b : ℕ}
     fun a ha => by
       rw [hout3 a (by wram_omega [ha]), hout2 a (by wram_omega [ha]), hout1 a (by wram_omega [ha])],
     by rw [hq3, hq2, hq1], by rw [hv3, hv2, hv1], by rw [hl3, hl2, hl1],
-    by rw [hg3, ← hgm_eq, hg2, hg1]; rfl⟩
+    by rw [hg3, hg2, hg1]; rfl⟩
 
 /-- Precondition for `removeLastTailItemProg`. -/
 @[expose]
@@ -1140,9 +1139,7 @@ theorem realizes_removeLastTailItemGen :
       gmRemoveTail_idxBounds hb_pos hb hr_pos htail
     repeat rw [clientState_gmRemoveTailReadProg] at *
     try rw [clientResult_gmRemoveTailReadProg s hb_pos hb htail hr_pos] at *
-    have hgm_eq : gmSliceAt (d.1 + offGM U V w₀ n_max h_space) n_max w₀ s.mem =
-        gmAt d.1 U V w₀ n_max h_space s.mem := rfl
-    simp only [hgm_eq] at *
+    try simp only [gmSliceAt_dict_eq] at *
   all_goals first
     | exact hdict
     | exact ⟨hdict.toGmEnv, htail, hb, hr_pos, hb_pos⟩

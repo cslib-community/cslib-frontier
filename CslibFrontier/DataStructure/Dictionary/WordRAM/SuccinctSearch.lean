@@ -63,9 +63,6 @@ abbrev ovfBucketBase {α : Type} (d : (ℕ × ℕ) × α) : ℕ := d.1.1
 /-- Bucket index `d.1.2` in a bucket-prefixed input `((base, b), extra)`. -/
 abbrev ovfBucketIdx {α : Type} (d : (ℕ × ℕ) × α) : ℕ := d.1.2
 
-/-- Bucket location `(base, b)` in a query-prefixed input `(((base, b), q_target), extra)`. -/
-abbrev ovfQueryLoc {α : Type} (x : ((ℕ × ℕ) × ℕ) × α) : ℕ × ℕ := x.1.1
-
 /-- Base address `base` in a query-prefixed input `(((base, b), q_target), extra)`. -/
 abbrev ovfQueryBase {α : Type} (x : ((ℕ × ℕ) × ℕ) × α) : ℕ := x.1.1.1
 
@@ -396,7 +393,7 @@ theorem iterate_ovfStepProg_spec {U V w₀ n_max h_space w base b q_target : ℕ
       clientResult_ovfStepProg
         (x := (((base, b), q_target), ((((j, p_cur), found), j_found), phys_found)))
         s hb_pos hb hj_bc hinv hp
-    dsimp only [ovfQueryLoc, ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor,
+    dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor,
       ovfAccSlotIdx, ovfAccFound, ovfAccMatchIdx, ovfAccPhys] at hstep_res hp_next
     have hstep_st := clientState_ovfStepProg U V w₀ n_max h_space
       (((base, b), q_target), ((((j, p_cur), found), j_found), phys_found)) s
@@ -560,11 +557,9 @@ theorem searchOverflowProg_spec {U V w₀ n_max h_space w : ℕ}
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
       memoryCost_bind_of_clientState_eq (clientState_gmInitOvfSearchProg ..),
       clientState_gmInitOvfSearchProg]
-    have hgm_eq : gmSliceAt (d.1.1 + offGM U V w₀ n_max h_space) n_max w₀ s.mem =
-        gmAt d.1.1 U V w₀ n_max h_space s.mem := rfl
     have hinit := clientResult_gmInitOvfSearchProg (off := offGM U V w₀ n_max h_space)
       (base := d.1.1) (b := d.1.2) s hb_pos hb hinv
-    rw [hgm_eq] at hinit
+    rw [gmSliceAt_dict_eq] at hinit
     have hcost_init := memoryCost_gmInitOvfSearchProg_le
       ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), d.1.1), d.1.2) s
     set init := (Memory.spec 0).clientResult s

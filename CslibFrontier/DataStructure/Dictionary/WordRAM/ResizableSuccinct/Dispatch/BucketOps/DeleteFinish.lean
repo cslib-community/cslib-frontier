@@ -259,15 +259,12 @@ private theorem compDeleteFoundGenProg_effect {metaBase itemBase U V w N m_cap b
         popBackSlotProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)
       else
         popBackSlotProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)) := by
-    have hgm_fix_eq : gmSliceAt (0 + offGM U V (ghostW w) N (epochHashSpace U (ghostW w) N)) N
-        (ghostW w) sf₁.mem =
-        gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) sf₁.mem := rfl
     simp only [s_fix', sf₁, j_last, c_b, deleteFoundProg, deleteFoundGenProg,
       unlinkIfIndexedGenProg_mk, succinct_param_simps, deleteSwapGenProg_mk,
       popBackSlotGenProg_mk, pure_bind]
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
-      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg sf₁ hb, hgm_fix_eq,
-      ← hcpl1.gm_eq, hgm1]
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg sf₁ hb,
+      gmSliceAt_dict_eq, ← hcpl1.gm_eq, hgm1]
   have hcost_pre : memoryCost (compDeleteFoundGenProg d) s ≤ 16 + memoryCost tailProg s₁ := by
     simp only [d, compDeleteFoundGenProg, cpToGmParams_mk, tailProg, c_b]
     rw [Realization.memoryCost_bind',

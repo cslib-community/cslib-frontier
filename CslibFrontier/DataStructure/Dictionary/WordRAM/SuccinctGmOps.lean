@@ -73,7 +73,7 @@ open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
-/-! ## Section 1: `GmParams`, slice extraction, envelope, frame, and `ValidProg` bridges -/
+/-! ## Section 1: `GmParams`, slice extraction, envelope, and frame -/
 
 /-- Sixteen-word runtime register block holding all `GlobalMeta` layout parameters shared by
 fixed-capacity (`Succinct`) and compacted (`ResizableSuccinct`) dictionary operations. -/
@@ -220,17 +220,12 @@ theorem trans {gmBase N w : ℕ} {s s₁ s₂ : Memory.State}
 
 end GmSliceFrame
 
-/-- Monotonicity of `ValidProg` in the required minimum frontier `F`. -/
-theorem ValidProg.of_le {α : Type} {w F₁ F₂ : ℕ} {s : Memory.State} {p : Memory.Prog α}
-    (hle : F₁ ≤ F₂) (hp : ValidProg w F₁ s p) : ValidProg w F₂ s p :=
-  fun hm => hp ⟨hm.1, hle.trans hm.2⟩
-
-/-- Discharge a `ValidProg w F` proof to `ValidProg w 0` once `F ≤ s.frontier` is known. -/
-theorem ValidProg.of_frontier_le {α : Type} {w F : ℕ} {s : Memory.State} {p : Memory.Prog α}
-    (hf : F ≤ s.frontier) (hp : ValidProg w F s p) : ValidProg w 0 s p :=
-  fun hm => hp ⟨hm.1, hf⟩
-
 /-! ## Section 2: Shared `GlobalMeta` arithmetic, word-fit, and `SlotStoreInv` helpers -/
+
+/-- `GlobalMeta` always has at least one entry (`0 < globalMetaLen N`). -/
+theorem zero_lt_globalMetaLen (N : ℕ) : 0 < globalMetaLen N := by
+  unfold globalMetaLen
+  omega
 
 /-- When `0 < bucketBits N`, `8 ≤ N`. -/
 private theorem eight_le_of_bucketBits_pos {N : ℕ} (hb : 0 < bucketBits N) : 8 ≤ N :=
@@ -251,10 +246,6 @@ theorem fits_of_le_globalMetaLen_gm {w N x : ℕ} (hb_pos : 0 < bucketBits N) (h
 theorem fits_const_of_bucketBits_pos {w N c : ℕ} (hb_pos : 0 < bucketBits N) (hN : N < 2 ^ w)
     (hc : c ≤ 8) : Fits w c :=
   lt_of_le_of_lt (hc.trans (eight_le_of_bucketBits_pos hb_pos)) hN
-
-/-- Word fit for `c ≤ 1` whenever `0 < w`. -/
-theorem fits_const_of_pos_w {w c : ℕ} (hw : 0 < w) (hc : c ≤ 1) : Fits w c :=
-  lt_of_le_of_lt hc (Nat.one_lt_two_pow hw.ne')
 
 theorem effBucketCap_eq_dirSlabs_mul_slabSize {n_max : ℕ} (hb : 0 < bucketBits n_max) :
     effBucketCap n_max = dirSlabsPerBucket n_max * slabSize n_max := by
@@ -420,16 +411,14 @@ attribute [local valid_prog]
 
 set_option hygiene false in
 /-- Closes routine side goals left by `realize` over pure `GlobalMeta` programs: `GmEnv`
-envelopes, `GlobalMeta` index bounds, small constants (`≤ 8` when `0 < bucketBits N`, `≤ 1` when
-`0 < w`), and `Fits` bounds for indices `≤ globalMetaLen N` or values `≤ N`. Expects `hw : 0 < w`
-and `hN : N < 2 ^ w` in context. -/
+envelopes, `GlobalMeta` index bounds, small constants (`0`, `1` under `0 < w`; `2`, `3`, `4` under
+`0 < bucketBits N`), and `Fits` bounds for indices `≤ globalMetaLen N` or values `≤ N`. Expects
+`hw : 0 < w` and `hN : N < 2 ^ w` in context. -/
 scoped macro "gmSide" : tactic =>
   `(tactic| first
     | with_reducible assumption
-    | with_reducible exact fits_const_of_pos_w (c := 0) hw (Nat.zero_le 1)
-    | with_reducible exact fits_const_of_pos_w (c := 1) hw (by decide)
-    | with_reducible exact fits_const_of_bucketBits_pos (c := 0) ‹_› hN (Nat.zero_le 8)
-    | with_reducible exact fits_const_of_bucketBits_pos (c := 1) ‹_› hN (by decide)
+    | with_reducible exact fits_zero w
+    | with_reducible exact fits_one hw.ne'
     | with_reducible exact fits_const_of_bucketBits_pos (c := 2) ‹_› hN (by decide)
     | with_reducible exact fits_const_of_bucketBits_pos (c := 3) ‹_› hN (by decide)
     | with_reducible exact fits_const_of_bucketBits_pos (c := 4) ‹_› hN (by decide)
@@ -437,12 +426,7 @@ scoped macro "gmSide" : tactic =>
     | with_reducible exact fits_of_le_max_n_one_gm hw hN (le_trans ‹_› (Nat.le_max_left _ 1))
     | (apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
     | (refine fits_of_le_globalMetaLen_gm ‹_› hN (Nat.le_of_lt ?_)
-       apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
-    | exact fits_const_of_bucketBits_pos ‹_› hN (by omega)
-    | exact fits_const_of_pos_w hw (by omega))
-
-private theorem zero_lt_globalMetaLen (N : ℕ) : 0 < globalMetaLen N := by
-  unfold globalMetaLen; omega
+       apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption))
 
 /-! ## Section 4: `gmReadBucketCountProg` -/
 

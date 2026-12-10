@@ -108,8 +108,6 @@ private theorem ite_dirSlabs_mk {α : Sort*} (U V w n_max h_space q : ℕ) (t e 
     (if q < dpDirSlabs (mkDictParams U V w n_max h_space) then t else e) =
       (if q < dirSlabsPerBucket n_max then t else e) := rfl
 
-private theorem zero_lt_globalMetaLen (n_max : ℕ) : 0 < globalMetaLen n_max := by wram_omega
-
 private theorem gmSlabMeta_lt {n_max p : ℕ} (hb_pos : 0 < bucketBits n_max)
     (hp : p < maxFullSlabs n_max) :
     gmSlabMetaBase n_max + 4 * p < globalMetaLen n_max ∧

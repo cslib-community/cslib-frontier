@@ -1004,9 +1004,7 @@ theorem realizes_promoteSlabGen :
     rw [Nat.zero_add] at hloopK
     have htot := hloopK.tot_le
     refine ⟨h.1.toGmEnv, hloopK.slab_bij, h.2.1.1, nslabs_lt_maxFullSlabs_of_mul_le h.2.2 ?_, h.2.2⟩
-    have hgm_eq : ∀ mem, gmSliceAt (base + offGM U V w₀ n_max h_space) n_max w₀ mem =
-        gmAt base U V w₀ n_max h_space mem := fun _ => rfl
-    simp only [succinct_param_simps, hgm_eq] at htot ⊢
+    simp only [succinct_param_simps, gmSliceAt_dict_eq] at htot ⊢
     rw [Nat.add_one_mul]
     omega
 

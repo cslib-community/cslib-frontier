@@ -315,6 +315,11 @@ theorem dpToGmParams_mk (U V w n_max h_space : ℕ) :
     dpToGmParams (mkDictParams U V w n_max h_space) =
       mkGmParams w n_max (offGM U V w n_max h_space) := rfl
 
+/-- `gmSliceAt` at `base + offGM U V w n_max h_space` is definitionally `gmAt`. -/
+theorem gmSliceAt_dict_eq (base U V w n_max h_space : ℕ) (mem : ℕ → ℕ) :
+    gmSliceAt (base + offGM U V w n_max h_space) n_max w mem =
+      gmAt base U V w n_max h_space mem := rfl
+
 theorem gmFrontier_dict_eq (U V w n_max h_space base : ℕ) :
     gmFrontier base (offGM U V w n_max h_space) n_max w =
       base + totalSpace U V w n_max h_space := by

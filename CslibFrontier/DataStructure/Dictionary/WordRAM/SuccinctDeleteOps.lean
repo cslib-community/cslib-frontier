@@ -196,9 +196,8 @@ theorem deletePrepProg_bucket_spec {U V w₀ n_max h_space w base b q_target m :
       (slotOf_lt_and_injective hinv.hslot).1 b hb _ (by dsimp only [gm] at *; omega)
     have hc2 := memoryCost_gmLastSlotOfProg_le
       ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), base), b) s
-    have hgm_eq : gmSliceAt (base + offGM U V w₀ n_max h_space) n_max w₀ s.mem = gm := rfl
     rw [ite_eq_left hf1, StateTransitionSpec.clientResult_bind, clientState_gmLastSlotOfProg,
-      clientResult_gmLastSlotOfProg s hinv.hslot hb hbc, hgm_eq,
+      clientResult_gmLastSlotOfProg s hinv.hslot hb hbc, gmSliceAt_dict_eq,
       StateTransitionSpec.clientResult_bind, clientState_readQuotProg,
       clientResult_readQuotProg s hlast_lt, StateTransitionSpec.clientResult_pure] at hprep
     obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hprep
@@ -594,16 +593,14 @@ theorem realizes_deleteFoundGen :
   swap
   · exact h.2.2.1
   all_goals
-    have hgm_eq : ∀ mem, gmSliceAt (d.base + offGM U V w₀ n_max h_space) n_max w₀ mem =
-        gmAt d.base U V w₀ n_max h_space mem := fun _ => rfl
     obtain ⟨_, hgm_u, hpop_no, hswap_branch⟩ := deleteFoundPre_steps h
   · exact hpop_no.2.1
-  · rw [clientResult_gmReadBucketCountProg _ h.2.2.1, hgm_eq]; exact hpop_no.2.2.2
+  · rw [clientResult_gmReadBucketCountProg _ h.2.2.1, gmSliceAt_dict_eq]; exact hpop_no.2.2.2
   rotate_right 1
   · rw [clientState_gmReadBucketCountProg]; exact hpop_no
   all_goals
     rw [clientState_gmReadBucketCountProg]
-    rw [clientResult_gmReadBucketCountProg _ h.2.2.1, hgm_eq, hgm_u] at hc ⊢
+    rw [clientResult_gmReadBucketCountProg _ h.2.2.1, gmSliceAt_dict_eq, hgm_u] at hc ⊢
   · exact (hswap_branch hc).1
   · exact (hswap_branch hc).2
 
@@ -773,17 +770,15 @@ private theorem deleteFoundProg_prePop_spec
   have hst_base : (Memory.spec 0).clientState s prog = (Memory.spec 0).clientState s₁ tail := by
     simp only [prog, tail, d_swap, deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
       dpToGmParams_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk, pure_bind]
-    have hgm_eq : gmSliceAt (base + offGM U V w₀ n_max h_space) n_max w₀ s₁.mem =
-        gmAt base U V w₀ n_max h_space s₁.mem := rfl
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
-      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s₁ hb, hgm_eq, hgm_u1]
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s₁ hb,
+      gmSliceAt_dict_eq, hgm_u1]
   have hcost_base : memoryCost prog s ≤ 16 + memoryCost tail s₁ := by
-    have hgm_eq : gmSliceAt (base + offGM U V w₀ n_max h_space) n_max w₀ s₁.mem =
-        gmAt base U V w₀ n_max h_space s₁.mem := rfl
     dsimp only [s₁, j_last, phys_del, gm₀] at hc_u1 hc_bc ⊢
     prog_cost [prog, tail, d_swap, deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
       dpToGmParams_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk, s₁, j_last, gm₀,
-      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s₁ hb, hgm_eq, hgm_u1]
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s₁ hb,
+      gmSliceAt_dict_eq, hgm_u1]
   by_cases hlt : j_del < j_last
   · have hmem_last : j_last < effBucketCap n_max → j_last ∈ L₁ b m_last := fun hcap =>
       (hmem₁ b hb m_last hm_last_lt j_last).mpr

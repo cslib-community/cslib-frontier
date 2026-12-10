@@ -143,10 +143,7 @@ theorem compPromoteSlab_effect {metaBase itemBase U V w N m_cap b : ℕ}
       (show gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₁.mem 0 <
         maxFullSlabs N from hcpl_loop.gm_eq ▸ hp_lt1)
   obtain ⟨_, _, hq_fpush, hv_fpush, hl_fpush, hgm_fpush⟩ := hfr_fpush.toGmFrame.effect hwg hgm_fpush
-  have hgm_fix_eq : gmSliceAt (0 + offGM U V (ghostW w) N (epochHashSpace U (ghostW w) N)) N
-      (ghostW w) s_fix₁.mem =
-      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₁.mem := rfl
-  rw [hgm_fix_eq] at hgm_fpush
+  rw [gmSliceAt_dict_eq] at hgm_fpush
   have hs'_eq : s' = (Memory.spec 0).clientState s₁
       (gmPushSlabProg ((mkGmParams w N (offCompGM U w N), metaBase), b)) := by
     simp [s', d, compPromoteSlabGenProg, cpSlabSize_mk, cpToGmParams_mk, s₁]
