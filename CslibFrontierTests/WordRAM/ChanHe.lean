@@ -4,13 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine, Samuel Schlesinger
 -/
 
--- module: exempt (executable #eval interpreter checks)
+module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Modulus
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Parameters
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Query
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Search
+meta import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Search
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStack
 import CslibFrontier.Computability.WordRAM.Compile
 import Mathlib.Tactic.FinCases

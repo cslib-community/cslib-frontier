@@ -5,14 +5,16 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine, Samuel Schlesinger, Renfei Zhou, Vincent Liew, Stefan Langerman
 -/
 
--- module: exempt (executable #guard interpreter checks)
+module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Padding
+meta import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Padding
 import CslibFrontier.Computability.WordRAM.Admission
 import CslibFrontier.Computability.WordRAM.BoundedAllocation
 import CslibFrontier.Computability.WordRAM.BoundedWordScan
 import CslibFrontier.Computability.WordRAM.CountingLoop
+meta import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Defs
 import CslibFrontier.Computability.WordRAM.Dynamic
 import CslibFrontier.Computability.WordRAM.MapOp
@@ -21,8 +23,10 @@ import CslibFrontier.Computability.WordRAM.PackedFieldScan
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.RecordTally
 import CslibFrontier.Computability.WordRAM.RegisterFrame
+meta import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.RegisterLoad
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
+meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
 import CslibFrontier.Init
 
 set_option linter.hashCommand false

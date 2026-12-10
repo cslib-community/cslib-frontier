@@ -12,11 +12,14 @@ import CslibFrontier.Computability.WordRAM.Realization.Backend
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.Glue
 import CslibFrontier.Computability.WordRAM.Realization.GlueVector
-public import CslibFrontier.Computability.WordRAM.Realization.Loop
+import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.Computability.WordRAM.Realization.Primitive
 import CslibFrontier.Computability.WordRAM.Realization.While
 import CslibFrontier.Tactic.Realize
 import Mathlib.Data.Nat.BinaryRec
+
+set_option linter.privateModule false
+
 /-! ## WordRAMRealizationLoop -/
 
 section WordRAMRealizationLoopSection
@@ -29,7 +32,6 @@ fuel. Its uniform native witness also executes at zero word width when the state
 zero, so materializing the decrement constant in the positive body cannot break the empty case.
 -/
 
-public section
 
 namespace Cslib.WordRAM.Realization.Tests
 
@@ -45,7 +47,7 @@ private def bodyInput : Unit × ℕ ↪ (Fin (0 + 1) → ℕ) :=
   (unitInput.prodMap wordOutput).trans (Fin.appendEquiv 0 1).toEmbedding
 
 /-- A certified word copy performs local work without any memory query. -/
-@[expose] def identityBody (d : Unit × ℕ) : Memory.Prog ℕ := pure d.2
+private def identityBody (d : Unit × ℕ) : Memory.Prog ℕ := pure d.2
 
 private theorem identityBody_realizes :
     Realizes .exact identityBody bodyInput wordOutput
@@ -66,7 +68,7 @@ private theorem identityLoop_realizes :
   Realizes.iterateRuntime unitInput wordOutput identityBody_realizes
 
 /-- Iterating the existing query-free identity source retains its value. -/
-theorem identity_iterate (n a : ℕ) : iterate identityBody () n a = pure a := by
+private theorem identity_iterate (n a : ℕ) : iterate identityBody () n a = pure a := by
   induction n with
   | zero => rfl
   | succ n ih => simpa only [iterate, identityBody, pure_bind] using ih
@@ -84,7 +86,7 @@ private theorem identity_work (n a : ℕ) (s : Memory.State) :
     omega
 
 /-- Query-free iteration still has increasing certified local work. -/
-theorem queryFree_work_grows (n m a : ℕ) (s : Memory.State) (h : n < m) :
+private theorem queryFree_work_grows (n m a : ℕ) (s : Memory.State) (h : n < m) :
     iterationWork identityBody (fun _ _ => 1) () n a s <
       iterationWork identityBody (fun _ _ => 1) () m a s := by
   rw [identity_work, identity_work]
@@ -273,7 +275,6 @@ example (w n s₀ : ℕ) (x : Data 3) (hfit : Fits w n)
   exact ⟨y, hy, hIy.2.1, hIy.2.2.1, hIy.2.2.2.1, by simpa using hIy.2.2.2.2⟩
 
 end Cslib.WordRAM.Realization.Tests
-end
 
 end WordRAMRealizationLoopSection
 

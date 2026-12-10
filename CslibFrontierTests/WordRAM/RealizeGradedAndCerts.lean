@@ -9,10 +9,23 @@ module
 
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.DataStructure.Memory.Record
-import CslibFrontierTests.WordRAM.RealizationLoops
+import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontierTests.WordRAMGlueNamed
 
 set_option linter.privateModule false
+namespace Cslib.WordRAM.Realization.Tests
+
+open Cslib.DataStructure Cslib.WordRAM.Realization
+
+private def identityBody (d : Unit × ℕ) : Memory.Prog ℕ := pure d.2
+
+private theorem identity_iterate (n a : ℕ) : iterate identityBody () n a = pure a := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simpa only [iterate, identityBody, pure_bind] using ih
+
+end Cslib.WordRAM.Realization.Tests
+
 /-! ## WordRAMRealizeGraded -/
 
 section WordRAMRealizeGradedSection
@@ -23,7 +36,8 @@ section WordRAMRealizeGradedSection
 Opaque method certificates retain their supplied work functions through argument wiring,
 staging, sequencing and selected branches. Query-free loops retain their iteration charges,
 including when their bodies are captured computations or other query-free loops. Native halving
-and its framing/zero-width witnesses are exercised in `WordRAMRealizationWhile`.
+and its framing/zero-width witnesses are exercised in
+`CslibFrontierTests/WordRAM/RealizationLoops.lean`.
 -/
 
 

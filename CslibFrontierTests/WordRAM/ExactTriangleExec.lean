@@ -671,7 +671,8 @@ section WordRAMPrimeSelectionSection
 
 These execute the actual selector/trial-division controller with small explicit score programs.
 The scores isolate enumeration, endpoints, minimum updates and stable ties. They are not
-modular triangle counters; the concrete-counter clients are in `WordRAMPrimeSelectionExecution`.
+modular triangle counters; the concrete-counter clients follow in the
+`WordRAMPrimeSelectionExecution` section below.
 -/
 
 
