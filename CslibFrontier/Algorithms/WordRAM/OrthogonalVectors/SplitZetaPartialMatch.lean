@@ -1740,14 +1740,12 @@ private theorem ovZetaProg_spec (p : List (List Bool) × List (List Bool)) {w : 
     have hd_mul : 3 * 2 ^ (d - 1) * d ≤ 3 * d * 2 ^ d := by
       rw [show 3 * d * 2 ^ d = 3 * 2 ^ d * d by ring]
       exact Nat.mul_le_mul_right d (Nat.mul_le_mul_left 3 hpow_le)
-    have hA : (d + 3) * p.fst.length ≤ 5 * (p.fst.length * (d + 1)) := by
-      have : (d + 3) * p.fst.length = p.fst.length * d + 3 * p.fst.length := by ring
-      have : 5 * (p.fst.length * (d + 1)) = 5 * (p.fst.length * d) + 5 * p.fst.length := by ring
+    have hAB (k : ℕ) : (d + 3) * k ≤ 5 * (k * (d + 1)) := by
+      have : (d + 3) * k = k * d + 3 * k := by ring
+      have : 5 * (k * (d + 1)) = 5 * (k * d) + 5 * k := by ring
       omega
-    have hB : (d + 3) * p.snd.length ≤ 5 * (p.snd.length * (d + 1)) := by
-      have : (d + 3) * p.snd.length = p.snd.length * d + 3 * p.snd.length := by ring
-      have : 5 * (p.snd.length * (d + 1)) = 5 * (p.snd.length * d) + 5 * p.snd.length := by ring
-      omega
+    have hA := hAB p.fst.length
+    have hB := hAB p.snd.length
     have hD : 5 * ((d + 1) * 2 ^ d) = 5 * (d * 2 ^ d) + 5 * 2 ^ d := by ring
     have hD3 : 3 * d * 2 ^ d = 3 * (d * 2 ^ d) := by ring
     dsimp only [budget, d] at hd_mul hA hB hD hD3 hpow2_pos ⊢

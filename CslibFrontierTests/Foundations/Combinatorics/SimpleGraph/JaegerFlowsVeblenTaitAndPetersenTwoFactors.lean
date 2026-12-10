@@ -392,5 +392,11 @@ theorem witness_petersen_two_factorization :
    petersen_even_regular_two_factorization doubleTriangleMulti 2 (by decide),
    petersen_even_regular_two_factorization disconnFourRegMulti 2 (by decide)⟩
 
+/-- Direct kernel `decide` check of `MultiEdgeConn` and `multiCompCount` on the `6`-vertex
+disconnected bridgeless multigraph `twoTrianglesMulti`. -/
+example :
+    ¬ MultiEdgeConn twoTrianglesMulti Finset.univ 0 3 ∧
+      multiCompCount twoTrianglesMulti Finset.univ = 2 := by
+  decide
 
 end CslibFrontierTests.JaegerFlowsVeblenTaitAndPetersenTwoFactors

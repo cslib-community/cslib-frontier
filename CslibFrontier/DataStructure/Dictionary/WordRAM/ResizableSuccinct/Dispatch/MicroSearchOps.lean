@@ -2276,11 +2276,11 @@ slots via `compSearchOverflowGenProg`. Returns `((found, j_found), phys_found)`.
 def compSearchBucketGenProg :
     ((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
   | (((cp, (metaBase, itemBase)), (b, q_target)), m) => do
-    let res_raw ← compSearchMicroChainGenProg
+    let (((_, found1), j_found), phys_found) ← compSearchMicroChainGenProg
       ((((cp, (metaBase, itemBase)), (b, q_target)), m))
     let z1 ← pure 1
-    if res_raw.1.1.2 = z1 then
-      pure ((res_raw.1.1.2, res_raw.1.2), res_raw.2)
+    if found1 = z1 then
+      pure ((found1, j_found), phys_found)
     else
       compSearchOverflowGenProg (((cp, (metaBase, itemBase)), (b, q_target)))
 
@@ -2430,10 +2430,11 @@ searches bucket `(b, m)` for `q_target`, and if found (`found = 1`), translates 
 def compQueryBodyGenProg :
     ((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ → Memory.Prog (Option ℕ)
   | (((cp, (metaBase, itemBase)), (b, q_target)), m) => do
-    let res ← compSearchBucketGenProg ((((cp, (metaBase, itemBase)), (b, q_target)), m))
+    let ((found, _), phys) ← compSearchBucketGenProg
+      ((((cp, (metaBase, itemBase)), (b, q_target)), m))
     let z1 ← pure 1
-    if res.1.1 = z1 then do
-      let v ← compReadPhysValGenProg ((cp, (metaBase, itemBase)), res.2)
+    if found = z1 then do
+      let v ← compReadPhysValGenProg ((cp, (metaBase, itemBase)), phys)
       pure (some v)
     else
       pure none
