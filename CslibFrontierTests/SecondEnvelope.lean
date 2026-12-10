@@ -73,7 +73,6 @@ example : 1 / 4 ≤ secondMeanEnvelope threeRoles 1 [1] [3] 0 0 0 1 0 (1 / 4)
   · norm_num [spectatorRaw]
 
 -- The actual width 5 and inverse rank rate are visible even for narrower usage.
-set_option backward.isDefEq.respectTransparency false in
 example : rowNormPow 4 5 (rate 0) (retainedMask (0 : Fin 3) (side 5 0) 1 [1])
     (retainedMask 2 (side 5 1) 1 [3])
     (fun _ => secondMeanEnvelope threeRoles 1 [1] [3] 0 0 1 1 0 (1 / 4)
@@ -84,7 +83,23 @@ example : rowNormPow 4 5 (rate 0) (retainedMask (0 : Fin 3) (side 5 0) 1 [1])
   have hb := secondMeanEnvelope_moment threeRoles 1 [1] [3] 0 0 1 (by decide)
     (by norm_num : (0 : ℝ) ≤ 1) (by norm_num : (0 : ℝ) ≤ 0) (1 / 4)
     spectatorRaw (fun _ _ => 0) (N := 5) (u := rate 0) (mul_nonneg (by norm_num) (rate_pos 0).le)
-  simpa only [sub_zero, threeRoles, Nat.cast_ofNat] using hb
+  have hrow {X₁ X₂ Y₁ Y₂ : Environment 5 3 → ZMod 5 → Prop}
+      {iΩ₁ iΩ₂ : Fintype (Environment 5 3)} {iV₁ iV₂ : Fintype (ZMod 5)}
+      {iX₁ : ∀ σ v, Decidable (X₁ σ v)} {iX₂ : ∀ σ v, Decidable (X₂ σ v)}
+      {iY₁ : ∀ σ v, Decidable (Y₁ σ v)} {iY₂ : ∀ σ v, Decidable (Y₂ σ v)}
+      {Z₁ Z₂ : Environment 5 3 → ZMod 5 → ZMod 5 → ℝ}
+      (hX : X₁ = X₂) (hY : Y₁ = Y₂) (hZ : ∀ σ x y, Z₁ σ x y = Z₂ σ x y) :
+      @rowNormPow _ _ iΩ₁ iV₁ 4 5 (rate 0) X₁ Y₁ iX₁ iY₁ Z₁ =
+        @rowNormPow _ _ iΩ₂ iV₂ 4 5 (rate 0) X₂ Y₂ iX₂ iY₂ Z₂ := by
+    subst hX hY
+    cases Subsingleton.elim iΩ₁ iΩ₂
+    cases Subsingleton.elim iV₁ iV₂
+    cases Subsingleton.elim iX₁ iX₂
+    cases Subsingleton.elim iY₁ iY₂
+    exact congrArg _ (funext fun σ => funext fun x => funext fun y => hZ σ x y)
+  exact (le_of_eq (hrow rfl rfl fun _ _ _ => rfl)).trans <| hb.trans_eq <|
+    congrArg₂ (· * ·) (congrArg (· * _) (Nat.cast_ofNat (R := ℝ)))
+      (hrow rfl rfl fun _ _ _ => sub_zero _)
 
 -- Exact zero raw error is still zero with unequal usage, nonempty suffixes and D=0.
 example (G : Matrix (ZMod 5) (ZMod 5) ℝ) :
