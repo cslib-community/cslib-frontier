@@ -583,6 +583,13 @@ theorem stateAt_zero {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) (B :
   unfold stateAt
   rfl
 
+/-- Advancing `stateAt` across round `i < U'` applies `roundStep (h ⟨i, hi⟩)`. -/
+theorem stateAt_succ_of_lt {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U'))
+    (B : Finset (Fin n')) {i : ℕ} (hi : i < U') :
+    stateAt h A B (i + 1) = roundStep (h ⟨i, hi⟩) (stateAt h A B i) := by
+  conv_lhs => dsimp only [stateAt]
+  exact dite_eq_left hi
+
 /-- Partial matching accumulated during the first `k` rounds of `Algorithm 1`. -/
 private def matchAux {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) (B : Finset (Fin n')) :
     ℕ → Fin U' → Option (Fin n')

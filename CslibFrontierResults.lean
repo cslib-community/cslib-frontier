@@ -35,6 +35,7 @@ import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.WagnerFischerTraceEquivalence
 import CslibFrontierResults.Entries.QueryDegreeSeparation
 import CslibFrontierResults.Entries.PermanentXorGadget
+import CslibFrontierResults.Entries.SemanticResXor
 import CslibFrontierResults.Entries.AbiteboulVianuUnordered
 import CslibFrontierResults.Entries.ODonnellCorrelationImmunity
 import CslibFrontierResults.Entries.LinearRecurringSequences
@@ -65,6 +66,7 @@ import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.SubsetSumPC
 import CslibFrontierResults.Entries.QuantumLLL
 import CslibFrontierResults.Entries.ChapmanWilliamsNaturalProofs
+import CslibFrontierResults.Entries.PointerFunction
 import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.MarkovCoverTime
 import CslibFrontierResults.Entries.NashWilliamsAndRadoTransversal
@@ -179,6 +181,7 @@ import CslibFrontierResults.Entries.FractionalBlockSensitivity
 import CslibFrontierResults.Entries.QAC0Depth2Parity
 import CslibFrontierResults.Entries.InductiveInference
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
+import CslibFrontierResults.Entries.ObliviousSymmetricAlternation
 import CslibFrontierResults.Entries.KWRoundHierarchy
 import CslibFrontierResults.Entries.AgnosticMistakeLowerBound
 import CslibFrontierResults.Entries.DFSWordRAM
@@ -395,6 +398,7 @@ import CslibFrontierResults.Entries.HigherTypePolyTime
 import CslibFrontierResults.Entries.FiniteSampleEstimation
 import CslibFrontierResults.Entries.ThresholdFrege
 import CslibFrontierResults.Entries.PrefixFreePRF
+import CslibFrontierResults.Entries.BulletproofRange
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BPPDerandomizationTradeoffs
 import CslibFrontierResults.Entries.NOFDisjointness

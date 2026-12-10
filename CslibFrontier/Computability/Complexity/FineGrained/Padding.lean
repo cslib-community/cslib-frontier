@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PowerTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Exponential time by padding
@@ -81,9 +82,7 @@ theorem exists_computableInPowerExpTime_unary_majorant {α : Type} {enc : α ↪
   have hbase : 1 < base := Nat.one_lt_pow (by omega) (by decide)
   have hstep : 1 ≤ step := Nat.one_le_two_pow
   have hlog : Real.logb (base : ℝ) (step : ℝ) = q := by
-    simp only [base, step, q, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, Nat.cast_one,
-      Real.logb, Real.log_pow]
-    field_simp [(Real.log_pos (by norm_num : (1 : ℝ) < 2)).ne']
+    real_log [base, step, q, Real.logb, Real.log_pos one_lt_two]
   have hpq : p < q := by
     have h := (div_lt_iff₀ (sub_pos.mpr hp)).mp ((le_max_right _ _).trans_lt hd)
     exact (lt_div_iff₀ (by positivity)).mpr (by nlinarith)

@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpExpect
 import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.GroupTheory.Perm.Last
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # `k`-limits of sets of bitstrings
@@ -162,17 +163,11 @@ theorem card_not_kLimit_neighbors_le {k : ℕ} (S : Finset (BitString n)) (hS : 
       rw [sum_coe_sort S fun x => Real.exp ((#(forcedCoords S σ x) : ℝ) * Real.log 2)]
       refine (sum_congr rfl (g := fun x => (2 : ℝ) ^ #(forcedCoords S σ x)) fun x _ => ?_).trans_le
         (by exact_mod_cast sum_two_pow_card_forcedCoords_le S σ)
-      rw [mul_comm, Real.exp_mul, Real.exp_log two_pos, Real.rpow_natCast]
-    have hlog := Real.log_le_log (Real.exp_pos _) (hmap.trans hexp)
-    rw [Real.log_exp, Fintype.expect_eq_sum_div_card, Fintype.card_coe, ← sum_mul,
-      sum_coe_sort S fun x => (#(forcedCoords S σ x) : ℝ),
-      Real.log_div (by positivity) hSpos.ne', Real.log_pow] at hlog
-    have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-    rw [Real.logb, ← div_le_iff₀' hSpos]
-    have hdiv : (∑ x ∈ S, (#(forcedCoords S σ x) : ℝ)) / #S ≤
-        ((n : ℝ) * Real.log 2 - Real.log #S) / Real.log 2 :=
-      (le_div_iff₀ hlog2).mpr (by rwa [div_mul_eq_mul_div])
-    exact hdiv.trans_eq (by rw [sub_div, mul_div_cancel_right₀ _ hlog2.ne'])
+      real_log
+    have hle := hmap.trans hexp
+    rw [Fintype.expect_eq_sum_div_card, Fintype.card_coe, ← sum_mul,
+      sum_coe_sort S fun x => (#(forcedCoords S σ x) : ℝ)] at hle
+    real_log [Real.logb, hle]
   -- double-count triples `(x, i, σ)` with `i ∈ forcedCoords S σ x`
   have hcount : #B * n.factorial ≤
       k * ∑ σ : Equiv.Perm (Fin n), ∑ x ∈ S, #(forcedCoords S σ x) := by

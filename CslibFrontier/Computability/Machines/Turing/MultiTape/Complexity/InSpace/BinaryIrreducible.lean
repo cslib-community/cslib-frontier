@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -87,26 +88,17 @@ codes. Live lengths, decoded coefficient words and the complete remainder callee
 theorem divisorPasses_inSpace :
     ComputableInSpace (fun p : DivisorInput => divisorPasses p.candidate p.divisor)
       encDivisorInput encBool (fun p => (encDivisorInput p).length) := by
-  have hid : ComputableInSpace (fun p : DivisorInput => p) encDivisorInput encDivisorInput
-      (fun p => (encDivisorInput p).length) := of_inO ComputableInO.id'
-  have hm := encDivisorInput_candidate_budget hid
-  have hd := encDivisorInput_divisor_budget hid
-  have htwo :=
-    budget_const (Bs := fun a => (encDivisorInput a).length) (encIn := encDivisorInput)
-      (encB := encNat) 2
-  have hsmall := budget_natLt hd htwo
-  have hdegree := budget_natLt
-    (budget_natDiv (budget_comp_linear binaryLog_inSpace hm) htwo)
-    (budget_comp_linear binaryLog_inSpace hd)
-  have hrem := budget_comp_linear
-    (g := fun p : RemainderInput => modBits p.modulus p.dividend) modBits_inSpace
-    (encRemainderInput_mk_budget (budget_comp_linear coefficientBits_inSpace hd)
-      (budget_comp_linear coefficientBits_inSpace hm))
-  have hnz := budget_comp_linear any_inSpace hrem
-  have hor := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 || p.2)
-    (budget_prod hsmall hdegree)
-  exact (budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 || p.2)
-    (budget_prod hor hnz)).of_enc_eq fun _ => rfl
+  have _ := binaryLog_inSpace
+  have _ := coefficientBits_inSpace
+  have _ := any_inSpace
+  have _ : ComputableInSpace (fun p : DivisorInput => modBits p.divisor.bits p.candidate.bits)
+      encDivisorInput encCoefficients (fun p => (encDivisorInput p).length) :=
+    budget_comp_linear (g := fun p : RemainderInput => modBits p.modulus p.dividend)
+      modBits_inSpace (by
+        space : ComputableInSpace (fun p : DivisorInput =>
+          (⟨p.divisor.bits, p.candidate.bits⟩ : RemainderInput))
+          encDivisorInput encRemainderInput fun p => (encDivisorInput p).length)
+  space [divisorPasses]
 
 /-- State of a counter trial: retained candidate, next divisor and accumulated pass bit. -/
 structure TrialState where
@@ -187,14 +179,8 @@ length processing and polynomial-remainder workspace. Running time is left exist
 theorem trialRun_inSpace :
     ComputableInSpace trialRun encTrialInput encTrialState
       (fun p => (encTrialInput p).length) := by
-  have hid : ComputableInSpace (fun p : TrialInput => p) encTrialInput encTrialInput
-      (fun p => (encTrialInput p).length) := of_inO ComputableInO.id'
-  have hm := encTrialInput_candidate_budget hid
-  have hd := encTrialInput_first_budget hid
-  have hk := encTrialInput_count_budget hid
-  have hi := encTrialState_mk_budget hm hd (budget_const (encB := encBool) true)
-  apply budget_iterate hk hi trialStep_inSpace
-    (B := fun p => 16 * ((encTrialInput p).length + 1))
+  apply budget_iterate (n := TrialInput.count) (init := fun p => ⟨p.candidate, p.first, true⟩)
+    (by space) (by space) trialStep_inSpace (B := fun p => 16 * ((encTrialInput p).length + 1))
   · intro p k hkp
     have h := trial_fields p.candidate p.first k
     have hcursor := length_encNat_mono (show p.first + k ≤ p.first + p.count by omega)
@@ -217,18 +203,9 @@ implementation by counted trial division. Both live binary lengths and every rem
 are included; no unary candidate, divisor list or multiplication table is materialized. -/
 theorem isIrreducibleCode_inSpace :
     ComputableInSpace isIrreducibleCode encNat encBool (fun m => (encNat m).length) := by
-  have hid : ComputableInSpace (fun m : ℕ => m) encNat encNat
-      (fun m => (encNat m).length) := of_inO ComputableInO.id'
-  have hinit := encTrialInput_mk_budget hid
-    (budget_const (encB := encNat) 0) hid
-  have hrun := budget_comp_linear trialRun_inSpace hinit
-  have hgood := encTrialState_good_budget hrun
-  have hlower := budget_finite (encC := encBool) not
-    (budget_natLt hid (budget_const (encB := encNat) 2))
-  refine (budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-    (budget_prod hlower hgood)).of_enc_eq fun m => ?_
-  rw [← trialRun_isIrreducibleCode]
-  congr 1
-  by_cases h : m < 2 <;> simp [h, show (2 ≤ m) ↔ ¬m < 2 by omega]
+  have _ := trialRun_inSpace
+  refine (show ComputableInSpace (fun m => decide (2 ≤ m) && (trialRun ⟨m, 0, m⟩).good)
+      encNat encBool fun m => (encNat m).length by space).of_enc_eq fun m => ?_
+  rw [trialRun_isIrreducibleCode]
 
 end Turing.BinaryField

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Params
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -114,25 +115,18 @@ private theorem Params.good_of_ceil (p : Params) (hn : 2 ^ 20 ≤ p.n)
   have hρlog : (1 - p.ρ) * Real.log w ≤ 1 / 2 := by
     rw [h1ρ, div_mul_eq_mul_div, div_le_iff₀ (by linarith)]
     linarith [mul_le_mul hs hlog (Real.log_nonneg (by linarith)) hw0.le]
-  have hx : p.α ^ p.ρ * Real.exp (2 / p.b) ≤ 2 / w :=
-    calc p.α ^ p.ρ * Real.exp (2 / p.b)
-        ≤ Real.exp ((2 / p.a - Real.log w) * p.ρ) * Real.exp (2 / p.b) := by
-          rw [Real.exp_mul]; gcongr
-      _ = Real.exp ((2 / p.a - Real.log w) * p.ρ + 2 / p.b) := (Real.exp_add _ _).symm
-      _ ≤ Real.exp (Real.log 2 - Real.log w) := Real.exp_le_exp.2 <| by
-          linarith [Real.log_two_gt_d9, mul_le_mul_of_nonneg_left hρ1
-            (by positivity : (0 : ℝ) ≤ 2 / p.a)]
-      _ = 2 / w := by rw [Real.exp_sub, Real.exp_log two_pos, Real.exp_log hw0]
+  have hx : p.α ^ p.ρ * Real.exp (2 / p.b) ≤ 2 / w := by
+    have hαlog : p.ρ * Real.log p.α ≤ p.ρ * (2 / p.a - Real.log w) :=
+      mul_le_mul_of_nonneg_left (by real_log [hαu]) hρ0.le
+    have := Real.log_two_gt_d9
+    have := mul_le_mul_of_nonneg_left hρ1 (by positivity : (0 : ℝ) ≤ 2 / p.a)
+    real_log
   have hβx : p.β ≤ p.α ^ p.ρ * Real.exp (2 / p.b) :=
     (hβ' (by linarith)).trans <| by gcongr; linarith [Real.add_one_le_exp (2 / (p.b : ℝ))]
   have hq : p.q ≤ 2 / w :=
     (Real.rpow_le_rpow_of_exponent_ge hα0 hα1.le (by linarith)).trans <| hβ.trans <| hβx.trans hx
   have hqr : p.q ≤ (p.n : ℝ) ^ (-(2 : ℝ) / 5) := hq.trans <| by
-    rw [div_le_iff₀ hw0, show w = _ from Real.sqrt_eq_rpow _, ← Real.rpow_add hn0,
-      show -(2 : ℝ) / 5 + 1 / 2 = 10⁻¹ by norm_num,
-      Real.le_rpow_inv_iff_of_pos two_pos.le hn0.le (by norm_num)]
-    norm_num
-    linarith
+    real_log [w, show (2 : ℝ) ^ 10 ≤ p.n by linarith]
   exact
     { n_pos := by lia
       k_pos := mod_cast hk1, le_s := by linarith, s_le := hs

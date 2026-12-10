@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # A polynomial repetition schedule for label extraction
@@ -134,24 +135,10 @@ theorem error_le (n sourceBits inverseSlack outputBits : ℕ) (density : ℝ)
     ring
   have hslack : 2 * (n : ℝ) + 1 ≤ slack n sourceBits inverseSlack := by
     exact_mod_cast slack_ge n sourceBits inverseSlack
-  have hpower : (2 : ℝ) ^ outputBits * (2 * (2 : ℝ) ^
-      (-(count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack))) =
-        (2 : ℝ) ^ ((outputBits : ℝ) + 1 -
-          (count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack)) := by
-    rw [Real.rpow_sub (by norm_num), Real.rpow_add (by norm_num),
-      Real.rpow_natCast, Real.rpow_one, Real.rpow_neg (by norm_num)]
-    ring
-  have hsmall : (2 : ℝ) ^ (-(2 * (n : ℝ))) = ((1 / 2 : ℝ) ^ n) ^ 2 := by
-    rw [Real.rpow_neg (by norm_num), show 2 * (n : ℝ) = ((n * 2 : ℕ) : ℝ) by push_cast; ring,
-      Real.rpow_natCast, pow_mul]
-    simp only [one_div, inv_pow]
   have hroot : Real.sqrt ((2 : ℝ) ^ outputBits * (2 * (2 : ℝ) ^
       (-(count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack)))) ≤
         (1 / 2 : ℝ) ^ n := by
-    apply (Real.sqrt_le_left (by positivity)).mpr
-    rw [hpower, ← hsmall]
-    apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
-    linarith
+    real_log [hlength, hslack]
   rw [hexponent]
   change _ ≤ 2 * Real.exp (-4 * ((n : ℝ) + 1)) + (1 / 2 : ℝ) ^ n
   have hnonneg : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ n := by positivity

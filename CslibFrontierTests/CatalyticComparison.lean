@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 import CslibFrontier.Computability.Catalytic.Comparison
-import CslibFrontier.Computability.TreeEval.CookMertz
+import CslibFrontier.Computability.TreeEval.Ary.CookMertz
 
 /-!
 # Catalytic equality tests
@@ -75,7 +75,7 @@ open Cslib.TreeEval
 instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 /-- A Cook–Mertz state over `ZMod 7` with arbitrary register contents. -/
-def cmState : State (ZMod 7) 2 := ![![1, 6], ![2, 5], ![3, 4]]
+def cmState : Ary.State (ZMod 7) 2 2 := ![![1, 6], ![2, 5], ![3, 4]]
 
 /-- The test borrows register `2` of the Cook–Mertz state to compare two embedded two-bit values,
 and restores the state. -/

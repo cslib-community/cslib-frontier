@@ -65,7 +65,7 @@ def Inv (ℓ H : ℕ) (s : State) : Prop :=
 
 private theorem inv_init (ℓ H : ℕ) : Inv ℓ H init := ⟨rfl, Nat.zero_le _⟩
 
-variable {ℓ H : ℕ} (T : Tree ℓ H)
+variable {ℓ H : ℕ} (T : Ary.Tree 2 ℓ H)
 
 /-- **A step keeps the invariant.** -/
 private theorem inv_step {s : State} (hs : Inv ℓ H s) (hh : machine.halt s = false) :
