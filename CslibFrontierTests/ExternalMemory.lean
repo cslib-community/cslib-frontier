@@ -27,6 +27,9 @@ Kernel-checked boundary witnesses and concrete evaluations for:
 4. Concrete `eval`, `queryTrace`, `rangeVisits`, `IsWF`, `DenotesRanked`, and exact `lruIOCost`
    evaluations for B-tree `lookupR`, `minR`, `maxR`, `rankR`, and `rangeR` on a well-formed
    minimum-degree `t = 3` B-tree under both single-block and block-aligned word layouts.
+5. Boundary witnesses for `idealIOCost : ℕ∞`: an oversized initial cache (`cacheBlocks = 1`,
+   `s₀ = {0, 1}`) evaluates to `⊤` on both nonempty request lists and `[]`, contrasted with a
+   valid initial cache `s₀ = {0}` yielding finite costs `0` (on `[]` and hits) and `1` (on a miss).
 -/
 
 set_option linter.privateModule false
@@ -71,7 +74,9 @@ example :
     lruIOCost_empty_of_pairwise_le paramsOneBlock h2,
     idealIOCost_empty_of_pairwise_le paramsOneBlock h2,
     lruIOCost_empty_of_pairwise_le paramsOneBlock h0]
-  decide
+  refine ⟨by decide, ?_, by decide, ?_, by decide⟩
+  · exact congrArg Nat.cast (by decide)
+  · exact congrArg Nat.cast (by decide)
 
 /-! ### Cyclic thrashing and doubled-memory LRU competitiveness -/
 
@@ -100,9 +105,10 @@ example :
     rw [lruIOCost_empty]; decide
   have hlo : 3 ≤ idealIOCost paramsTwoBlocks ∅ cycleReqs := by
     have := card_toFinset_le_idealIOCost_empty paramsTwoBlocks cycleReqs
-    exact le_trans (by decide : 3 ≤ cycleReqs.toFinset.card) this
+    exact le_trans (ENat.natCast_le_natCast.mpr (by decide : 3 ≤ cycleReqs.toFinset.card)) this
   have hhi : idealIOCost paramsTwoBlocks ∅ cycleReqs ≤ 4 :=
-    (idealIOCost_le_of_validSchedule validSchedule_cycleOptStates).trans (by decide)
+    (idealIOCost_le_of_validSchedule (validCache_empty _) validSchedule_cycleOptStates).trans
+      (ENat.natCast_le_natCast.mpr (by decide))
   have hlru4 : lruIOCost paramsTwoBlocks.doubleMem ∅ cycleReqs = 3 := by
     rw [lruIOCost_empty]; decide
   exact ⟨hlru2, hlo, hhi, hlru4⟩
@@ -119,7 +125,7 @@ example :
   refine ⟨rfl, rfl, ?_, ?_, ?_⟩
   · rw [lruIOCost_empty]; decide
   · rw [lruIOCost_empty]; decide
-  · exact le_trans (by decide : 3 ≤ cycleReqs.toFinset.card)
+  · exact le_trans (ENat.natCast_le_natCast.mpr (by decide : 3 ≤ cycleReqs.toFinset.card))
       (card_toFinset_le_idealIOCost_empty paramsNonDiv cycleReqs)
 
 /-! ### Certified Word-RAM linear scan witness -/
@@ -163,7 +169,7 @@ example :
   have hid : idealIOCost paramsOneBlock ∅ (traceBlocks 4 (scanTrace sampleMem 3 6)) = 3 := by
     rw [traceBlocks_scanTrace,
       idealIOCost_empty_of_pairwise_le paramsOneBlock (pairwise_le_contiguousBlocks 4 3 6)]
-    decide
+    exact congrArg Nat.cast (by decide)
   refine ⟨y, scanTrace sampleMem 3 6, htr, htr.exec, hym, ?_, hid, hio⟩
   change y.regs Scan.Reg.acc = ∑ j ∈ Finset.range 6, sampleMem (3 + j) at hya
   exact hya.trans hsum_val
@@ -199,7 +205,7 @@ example :
   have hlru2 : lruIOCost paramsOneBlock ∅ (traceBlocks 4 ts) = 2 := by
     have := hdvd (by decide)
     exact this
-  refine ⟨y, ts, htr, ?_, heq.trans hlru2, hlru2⟩
+  refine ⟨y, ts, htr, ?_, heq.trans (congrArg Nat.cast hlru2), hlru2⟩
   change y.regs Scan.Reg.acc =
     ∑ j ∈ Finset.range 6, (if 8 ≤ 8 + j ∧ 8 + j < 14 then 1 else 0) at hya
   exact hya.trans hsum_val
@@ -268,5 +274,44 @@ example :
   · rw [← countQueries_rangeR_eq hd hf 2 9]; decide
   · rw [← eval_rangeR hd hf 2 9]; decide
   · rw [lruIOCost_empty]; decide
+
+/-! ### Oversized initial cache boundary (`idealIOCost = ⊤`) vs. valid cache -/
+
+/-- Minimal single-block cache (`M = B = 1`, `cacheBlocks = 1`). -/
+private def paramsUnitBlock : Params := ⟨1, 1, Nat.one_pos, le_rfl⟩
+
+/-- Boundary witness: for `cacheBlocks = 1` and oversized initial cache `s₀ = {0, 1}`,
+`idealIOCost` evaluates to `⊤` on both nonempty request sequences and `[]` (rather than `0`),
+whereas the valid initial cache `{0}` yields finite costs `0` (on `[]` and cache hits `[0, 0]`)
+and `1` (on a single cold miss `[1]`). -/
+example :
+    ¬ ValidCache paramsUnitBlock.cacheBlocks ({0, 1} : Finset ℕ) ∧
+      idealIOCost paramsUnitBlock {0, 1} [2, 3, 4] = ⊤ ∧
+      idealIOCost paramsUnitBlock {0, 1} [] = ⊤ ∧
+      idealIOCost paramsUnitBlock {0} [] = 0 ∧
+      idealIOCost paramsUnitBlock {0} [0, 0] = 0 ∧
+      idealIOCost paramsUnitBlock {0} [1] = 1 := by
+  have hinv : ¬ ValidCache paramsUnitBlock.cacheBlocks ({0, 1} : Finset ℕ) := by
+    unfold ValidCache paramsUnitBlock Params.cacheBlocks
+    decide
+  have hval : ValidCache paramsUnitBlock.cacheBlocks ({0} : Finset ℕ) := by
+    unfold ValidCache paramsUnitBlock Params.cacheBlocks
+    decide
+  have hhit : idealIOCost paramsUnitBlock {0} [0, 0] = 0 := by
+    refine le_antisymm ?_ zero_le
+    have hv : paramsUnitBlock.pagingProblem.ValidSchedule {0} [0, 0] [{0}, {0}] := by
+      refine ⟨?_, ?_, trivial⟩ <;> exact ⟨hval, hval, by decide, by decide⟩
+    exact (idealIOCost_le_of_validSchedule hval hv).trans (ENat.natCast_le_natCast.mpr (by decide))
+  have hmiss : idealIOCost paramsUnitBlock {0} [1] = 1 := by
+    refine le_antisymm ?_ ?_
+    · exact (idealIOCost_le_length paramsUnitBlock hval [1]).trans
+        (ENat.natCast_le_natCast.mpr (by decide))
+    · exact le_trans (ENat.natCast_le_natCast.mpr (by decide : 1 ≤ ([1].toFinset \ {0}).card))
+        (card_sdiff_le_idealIOCost paramsUnitBlock {0} [1])
+  exact ⟨hinv,
+    (idealIOCost_eq_top_iff paramsUnitBlock {0, 1} [2, 3, 4]).mpr hinv,
+    (idealIOCost_eq_top_iff paramsUnitBlock {0, 1} []).mpr hinv,
+    idealIOCost_nil paramsUnitBlock hval,
+    hhit, hmiss⟩
 
 end CslibFrontierTests.ExternalMemory
