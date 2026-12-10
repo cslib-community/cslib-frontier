@@ -24,16 +24,6 @@ open MeasureTheory ProbabilityTheory Matrix WithLp Set Real
 
 namespace Cslib.Probability.HealthTestTest
 
-/-- Ninety-two samples per window give `β ≤ 2⁻²⁰` at margin `q = 2`. -/
-theorem sqrt_two_mul_exp_pow_le : √(2 * exp (1 - 2)) ^ 92 ≤ (1 / 2) ^ 20 := by
-  have h0 : 0 ≤ 2 * exp (1 - 2) := by positivity
-  have he : 2 * exp (1 - 2) ≤ 2 / 2.7182818 := by
-    rw [show (1 : ℝ) - 2 = -1 by norm_num, exp_neg, ← div_eq_mul_inv]
-    exact div_le_div_of_nonneg_left (by norm_num) (by norm_num)
-      (by linarith [Real.exp_one_gt_d9])
-  rw [show (92 : ℕ) = 2 * 46 from rfl, pow_mul, sq_sqrt h0]
-  exact (pow_le_pow_left₀ h0 he 46).trans (by norm_num)
-
 /-- Sixteen health-tested blocks of four traces: advantage at most `1/64`. -/
 example {s₀ s₁ : Fin 16 → Fin 4 → Fin 1 → ℝ}
     (hs : ∀ i j, ∑ k, (s₀ i j k - s₁ i j k) ^ 2 ≤ (1 / 1024) ^ 2)
@@ -57,7 +47,16 @@ example {s₀ s₁ : Fin 16 → Fin 4 → Fin 1 → ℝ}
   have hε : √((4 : ℕ) * (1 / 1024) ^ 2 / (4 * 1)) = 1 / 1024 := by
     rw [show ((4 : ℕ) : ℝ) * (1 / 1024) ^ 2 / (4 * 1) = (1 / 1024) ^ 2 by norm_num]
     exact sqrt_sq (by norm_num)
-  rw [hε, max_eq_left (sqrt_two_mul_exp_pow_le.trans (by norm_num))]
+  -- `β = (2 e⁻¹)^46 ≤ 2⁻²⁰`, from `e > 2.7182818`.
+  have hβ : √(2 * exp (1 - 2)) ^ 92 ≤ (1 / 2) ^ 20 := by
+    have h0 : 0 ≤ 2 * exp (1 - 2) := by positivity
+    have he : 2 * exp (1 - 2) ≤ 2 / 2.7182818 := by
+      rw [show (1 : ℝ) - 2 = -1 by norm_num, exp_neg, ← div_eq_mul_inv]
+      exact div_le_div_of_nonneg_left (by norm_num) (by norm_num)
+        (by linarith [Real.exp_one_gt_d9])
+    rw [show (92 : ℕ) = 2 * 46 from rfl, pow_mul, sq_sqrt h0]
+    exact (pow_le_pow_left₀ h0 he 46).trans (by norm_num)
+  rw [hε, max_eq_left (hβ.trans (by norm_num))]
   norm_num
 
 end Cslib.Probability.HealthTestTest
