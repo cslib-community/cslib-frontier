@@ -17,6 +17,7 @@ import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Word-RAM code for one candidate of the packed `4n - 9d` refuter
@@ -254,16 +255,12 @@ private theorem exec_freeLoop {w N d F i : ℕ} (x : Data 48) (hN : x.regs SReg.
       have hH : (F >>> k) &&& 1 ≤ 1 := Nat.and_le_right
       have hT : (Y >>> (d - 1)) &&& ((F >>> k) &&& 1) ≤ 1 := Nat.and_le_right.trans hH
       have f₅ : Fits w (((Y >>> (d - 1)) &&& ((F >>> k) &&& 1)) <<< k) := by
-        refine Nat.lt_of_le_of_lt ?_ (Nat.lt_of_lt_of_le
-          (Nat.pow_lt_pow_right (by decide : 1 < 2) hlt) hNw)
-        rw [Nat.shiftLeft_eq]
-        exact (Nat.mul_le_mul_right _ hT).trans (Nat.one_mul _).le
+        rw [Fits, Nat.shiftLeft_eq]
+        nat_log
       have f₆ : Fits w (W ||| ((Y >>> (d - 1)) &&& ((F >>> k) &&& 1)) <<< k) := c₁.trans_le hNw
       have f₇ : Fits w (Y <<< ((F >>> k) &&& 1)) := by
-        refine Nat.lt_of_lt_of_le ?_ hdw2
-        rw [Nat.shiftLeft_eq, pow_succ]
-        exact Nat.mul_lt_mul_of_lt_of_le b₂
-          ((Nat.pow_le_pow_right (by decide) hH).trans (by simp)) (by decide)
+        rw [Fits, Nat.shiftLeft_eq]
+        nat_log
       wram_exec * [freeBody, hF, h1, hd, hm, hk, hWz, hYz]
       exact ⟨by wram_simp, by wram_simp, by wram_simp [hstep], by wram_simp [hstep]⟩
     · intro v m hk ⟨hmz, hWz, _⟩

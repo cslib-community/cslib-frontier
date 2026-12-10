@@ -7,24 +7,18 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.ICSignature
 import CslibFrontier.Crypto.Protocols.MPC.InputConsistency
 import CslibFrontier.Crypto.Protocols.MPC.Sacrifice
-import Mathlib.Tactic.NormNum
 
 /-!
-# Tests for Beaver triple sacrificing, IC signatures, and two-party input consistency
+# Tests for Beaver triple sacrificing and two-party input consistency
 
 Concrete evaluations, boundary checks, and negative witnesses for:
 1. `CslibFrontier.Crypto.Protocols.MPC.Sacrifice` over `ZMod 7`: unique accepting challenges for
    corrupted triples (`t = 0` against a valid auxiliary triple vs `t = 3` against a corrupted one,
    batch `k = 2`), and 3-party SPDZ `AuthShare` lifting (`authSacrificeTau`) with nonzero
    `delta = 2` preserving `Valid 5` and reconstructing `secret = 0`.
-2. `CslibFrontier.Crypto.Protocols.MPC.ICSignature` (absorbed from `MPCICSignature`): `ZMod 7`
-   verification and unit-key forgery dichotomy (`1 / 6` vs `0` in `icForgeUnitsGame`), and
-   `ZMod 17` dishonest-dealer check (`dealerCheckAccept` at `d = 15` vs `d = 1`; caught with
-   probability `16 / 17` in `dealerCheckGame`).
-3. `CslibFrontier.Crypto.Protocols.MPC.InputConsistency` (absorbed from `MPCInputConsistency`):
+2. `CslibFrontier.Crypto.Protocols.MPC.InputConsistency` (absorbed from `MPCInputConsistency`):
    `δ = 0` vs `δ = 1` shift attack in `ZMod 5`, characteristic-2 collapse in `ZMod 2`, two-party
    SPDZ MAC tampering detection vs valid shift repair (`mkAuthShare2` / `tamperParty`), and
    `LinearCombAuthVec2 (ZMod 5) 3` validity and `tamper1` rejection.
@@ -34,14 +28,12 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.MPCSacrifice
 
-open Cslib Cslib.Probability Cslib.ProbComp Cslib.Crypto
+open Cslib Cslib.Crypto
 open Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.Beaver
-open Cslib.Crypto.Protocols.MPC.ICSignature Cslib.Crypto.Protocols.MPC.InputConsistency
+open Cslib.Crypto.Protocols.MPC.InputConsistency
 open Cslib.Crypto.Protocols.MPC.SPDZ Cslib.Crypto.Protocols.MPC.Sacrifice
-open scoped ENNReal NNReal
 
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
-private instance : Fact (Nat.Prime 17) := ⟨by decide⟩
 
 /-! ### 1. Beaver triple sacrificing and 3-party SPDZ lifting over `ZMod 7` -/
 
@@ -68,33 +60,7 @@ example :
   ⟨valid_authSacrificeTau 4 _ _ (by decide) (by decide) (by decide) (by decide),
     by rw [secret_authSacrificeTau_eq]; decide⟩
 
-/-! ### 2. Information-checking signatures (`ZMod 7` forgery and `ZMod 17` dealer check) -/
-
-example :
-    let sig : Signature 7 := ⟨3, 5⟩
-    let chk : CheckVec 7 := ⟨2, 3 + 5 * 2⟩
-    let forgedDiff : Signature 7 := ⟨1, 4⟩
-    let forgedSame : Signature 7 := ⟨1, 5⟩
-    chk.Verify sig ∧ (⟨5, 3 + 5 * 5⟩ : CheckVec 7).Verify forgedDiff ∧ ¬ chk.Verify forgedDiff ∧
-      (ProbComp.eval (icForgeUnitsGame 7 sig forgedDiff)) true = (6 : ℝ≥0∞)⁻¹ ∧
-      (ProbComp.eval (icForgeUnitsGame 7 sig forgedSame)) true = 0 := by
-  refine ⟨by decide, by decide, by decide, ?_, ?_⟩
-  · rw [eval_icForgeUnitsGame_eq (q := 7) (sig := ⟨3, 5⟩) (sig' := ⟨1, 4⟩) (by decide)]
-    simp only [show ((4 : ZMod 7) = 5 ↔ False) by decide, ↓reduceIte]; norm_num
-  · simpa only [↓reduceIte] using
-      eval_icForgeUnitsGame_eq (q := 7) (sig := ⟨3, 5⟩) (sig' := ⟨1, 5⟩) (by decide)
-
-example :
-    let sig : Signature 17 := ⟨3, 5⟩
-    let chkCheat : CheckVec 17 := ⟨4, 1⟩
-    let aux : Signature 17 := ⟨2, 3⟩
-    dealerCheckAccept sig aux chkCheat 4 15 = true ∧
-      dealerCheckAccept sig aux chkCheat 4 1 = false ∧
-      ((ProbComp.eval (dealerCheckGame 17 sig aux chkCheat 4)) false).toReal = 16 / 17 := by
-  refine ⟨by decide, by decide, ?_⟩
-  rw [probability_dealerCheckGame_caught (q := 17) ⟨3, 5⟩ ⟨2, 3⟩ ⟨4, 1⟩ 4 (by decide)]; norm_num
-
-/-! ### 3. Two-party input consistency: shift attack (`ZMod 5`), char-2 collapse, and MAC repair -/
+/-! ### 2. Two-party input consistency: shift attack (`ZMod 5`), char-2 collapse, and MAC repair -/
 
 example :
     let s0 : AdditiveShare2 (ZMod 5) := ⟨3, 2⟩

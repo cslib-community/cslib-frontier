@@ -468,7 +468,7 @@ theorem advantage_gameOn_elGamalMsgCPAGameOn_le {Msg : Type}
     pmf_swap with a choice
     split_ifs <;> simp only [dropDelimited_encProd_encBits, encodeElGamalEncrypt, F.smul_encode,
       smul_smul, mul_comm _ (a : ZMod (F.order (d n))), PMF.bind_const]
-  · simp only [elGamalMsgCPAGameOn, elGamalMsgCPAGameWith, PMF.monad_bind_eq_bind,
+  · simp only [elGamalMsgCPAGameOn, PMF.monad_bind_eq_bind,
       PMF.monad_pure_eq_pure, PMF.pure_bind, k]
     pmf_swap with α choice
     split_ifs <;> simp only [PMF.bind_const]

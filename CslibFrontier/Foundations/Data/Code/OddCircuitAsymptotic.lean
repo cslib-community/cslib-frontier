@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.PuncturedBallFourier
 import CslibFrontier.Foundations.Data.Code.BallVolume
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 
@@ -109,16 +109,10 @@ private theorem tail_term_le {n w V τ δ K : ℝ} (hV : 0 < V) (hn : 0 < n) (h�
     have h2 : 1 / K ≤ 1 / (64 / δ ^ 2) := one_div_le_one_div_of_le (by positivity) hK
     rw [one_div_div] at h2
     linarith
-  have hsq : √u ≤ δ / 8 := by
-    rw [show δ / 8 = √((δ / 8) ^ 2) by rw [sqrt_sq (by positivity)]]
-    exact sqrt_le_sqrt (by linarith)
+  have hsq : √u ≤ δ / 8 := by real_log [huK]
   have hlu := mul_log_exp_one_div_le hu0
-  rw [two_rpow_tail_eq, ← hu, ← exp_log hV, ← exp_add, ← exp_add]
-  refine exp_le_one_iff.2 ?_
-  have h' : u * log (exp 1 / u) ≤ 2 * (δ / 8) := hlu.trans (by linarith)
-  have : 2 * n * (u * log (exp 1 / u)) ≤ 2 * n * (2 * (δ / 8)) := by gcongr
-  have e2 : 2 * n * (2 * (δ / 8)) = δ * n / 2 := by ring
-  nlinarith
+  rw [two_rpow_tail_eq, ← hu]
+  real_log [hR, hτ, hlu, hsq]
 
 /-- Some power of two puts `τ = V / 2 ^ m` in `[R / 4, R / 2)` when `0 < R ≤ V`. -/
 private theorem exists_div_pow_mem {V R : ℝ} (hR : 0 < R) (hRV : R ≤ V) :
@@ -249,20 +243,9 @@ theorem exists_parityCheckCode_of_fourierBounds {ε : ℝ} (hε : 0 < ε) (hε2 
     refine le_trans (sum_le_sum_of_subset_of_nonneg ?_ fun _ _ _ => by positivity)
       (sum_choose_le_exp_mul_binEntropy hα0 hα2 hwα)
     intro i hi; simp only [mem_Ico, mem_range] at hi ⊢; omega
-  have hV2n : (#B : ℝ) ≤ 2 ^ n := by
-    refine hVexp.trans ?_
-    rw [← exp_log (by norm_num : (0 : ℝ) < 2), ← exp_natCast_mul]
-    gcongr
-    exact binEntropy_le_log_two
-  have hR : δ * n ≤ n * log 2 - log #B := by
-    have := (log_le_log hVpos hVexp).trans_eq (log_exp _)
-    rw [hδdef, sub_mul]; linarith [mul_comm (n : ℝ) (binEntropy α), mul_comm (n : ℝ) (log 2)]
-  have hRn : n * log 2 - log #B < n := by
-    have h1 : 0 ≤ log (#B : ℝ) := log_nonneg (by linarith)
-    have := log_two_lt_d9
-    norm_num at this
-    have : (n : ℝ) * log 2 < n * 1 := mul_lt_mul_of_pos_left (by linarith) hnpos
-    linarith
+  have hV2n : (#B : ℝ) ≤ 2 ^ n := by real_log [hVexp, binEntropy_le_log_two (p := α)]
+  have hR : δ * n ≤ n * log 2 - log #B := by real_log [hVexp, hδdef]
+  have hRn : n * log 2 - log #B < n := by real_log [log_two_lt_d9, hnV]
   obtain ⟨m, hτ1, hτ2, hm⟩ :=
     exists_div_pow_mem (V := #B) (R := n * log 2 - log #B) (by linarith) (by linarith)
   have hlgpos : 0 < logb 2 n := by linarith

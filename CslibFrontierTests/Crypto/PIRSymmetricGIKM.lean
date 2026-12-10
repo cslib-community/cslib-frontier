@@ -20,8 +20,9 @@ Concrete non-vacuity and boundary witnesses for `Cslib.Crypto.Protocols.PIR.Symm
 `Cslib.Crypto.Protocols.PIR.CoveringCode`, and
 `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing`:
 * a concrete one-time-pad CDS for two-bit equality (`bitEqCDS`) with executable `decide` checks;
-* shared-randomness impossibility on CGKS two-server PIR and malicious-user failure on
-  `twoServerSPIR`;
+* shared-randomness impossibility on CGKS two-server PIR, semi-honest/malicious failure on
+  `twoServerSPIR`, and truth-table malicious-user `truthTableTwoServerSPIR` /
+  `truthTableShamirSPIR` witnesses;
 * radius-`1` covering code positive (`{000, 111}`) and negative (`{0000, 1111}`, volume bound)
   witnesses;
 * symmetric PIR with client preprocessing: `2 ≤ n` sharpness witness (`downloadOneBitScheme` at
@@ -104,6 +105,27 @@ example :
   refine ⟨?_, by decide, ⟨fun K => absurd K.two_pow_card_le (by decide)⟩⟩
   have h := RadiusOneCover.hasScheme_of_hammingDist (n := 27) (ℓ := 3) hrep (by decide)
   simpa only [Fintype.card_bool, Fintype.card_fin] using h
+
+/-- Truth-table malicious-user two-server SPIR on `Fin 2`: correct, user private and data private
+against malicious users. -/
+example : (truthTableTwoServerSPIR (Fin 2)).IsCorrect ∧
+    (truthTableTwoServerSPIR (Fin 2)).IsUserPrivate ∧
+    (truthTableTwoServerSPIR (Fin 2)).IsMaliciousDataPrivate :=
+  ⟨isCorrect_truthTableTwoServerSPIR, isUserPrivate_truthTableTwoServerSPIR,
+    isMaliciousDataPrivate_truthTableTwoServerSPIR⟩
+
+/-- Truth-table malicious-user `1`-private two-server Shamir SPIR over `ZMod 3`. -/
+example : (truthTableShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
+      (by norm_num) (by norm_num)) 0).IsCorrect ∧
+    (truthTableShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
+      (by norm_num) (by norm_num)) 0).IsTPrivate 1 ∧
+    (truthTableShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
+      (by norm_num) (by norm_num)) 0).IsMaliciousDataPrivate :=
+  ⟨isCorrect_truthTableShamirSPIR _ _, by
+    have h := isTPrivate_truthTableShamirSPIR (ι := Fin 2)
+      (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3) (by norm_num) (by norm_num)) 0
+    rwa [PIR.threshold_zmodShamirParams] at h,
+    isMaliciousDataPrivate_truthTableShamirSPIR _ _⟩
 
 /-! ### Symmetric PIR with client preprocessing: `2 ≤ n` sharpness and concrete toy batches -/
 
