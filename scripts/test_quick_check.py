@@ -1279,13 +1279,10 @@ class RepositoryLayoutTests(unittest.TestCase):
         self.assertEqual(roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
         self.assertIn("CslibFrontierTests.Axioms", modules)
         self.assertIn("CslibFrontier.Languages.SQL.Query", modules)
-        # The KiCad exports read with `include_str` are input files declared in
-        # `CslibFrontierTests`'s `needs`, so editing one re-checks the test suite cleanly.
+        # The KiCad exports read with `include_str` live inside `CslibFrontierTests` without
+        # library-wide `needs` (to avoid invalidating unrelated `CslibFrontierTests.*` cache keys).
         self.assertIn("CslibFrontierTests.KiCad.NetlistSubckt", modules)
-        inputs = quick.library_inputs(REPO)
-        self.assertEqual(set(inputs), {"CslibFrontierTests"})
-        self.assertIn("CslibFrontierTests/Data/KiCad/rc2/rc2.cir",
-                      inputs["CslibFrontierTests"])
+        self.assertEqual(quick.library_inputs(REPO), {})
 
     def test_repository_lint_driver_is_in_quick_scope(self):
         # Another lint driver or invalid default targets would send every quick check to the full

@@ -121,9 +121,10 @@ Newly added test files under `CslibFrontierTests/` must use
 `module` (unless opting out with `-- module: exempt (<reason>)` for intentional internal,
 metaprogramming or axiom tests per `CONTRIBUTING.md`) and `-- upstream: local-only (<reason>)`
 (such as `-- upstream: local-only (tests)`), checked by `scripts/check_changed_files.py`.
-Any test that reads a committed file with `include_str` must declare that file as an
-`[[input_file]]` (not a `.lean` file) in `CslibFrontierTests`'s `needs` in `lakefile.toml`, since Lake
-does not track `include_str` itself.
+Any test that reads a committed file with `include_str` records the committed file's SHA-256
+hash in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`), rather than adding
+library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test
+module's cache trace), so regenerating a fixture updates and rebuilds the test module.
 
 ## File rules
 

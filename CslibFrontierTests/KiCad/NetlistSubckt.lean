@@ -13,11 +13,13 @@ import CslibFrontier.Languages.Electrical.NetlistCertificate
 
 /-! # KiCad exports read as hierarchical netlist text
 
-Every check below is evaluated by the kernel (`decide +kernel`). The KiCad exports and model
-files are read from `CslibFrontierTests/Data/KiCad/` with `include_str`, so the checks are
-about the committed files themselves. They are `[[input_file]]` targets that `CslibFrontierTests`
-`needs` in `lakefile.toml`, so editing one triggers re-checking of these committed exports.
-Their SHA-256 hashes:
+Every check below is evaluated by the kernel (`decide +kernel`). The four committed KiCad
+10.0.8 exports and model files (647 bytes total) are read from
+`CslibFrontierTests/Data/KiCad/` with `include_str`, so the checks are about the committed files
+themselves. To avoid a library-wide Lake `needs` edge on `CslibFrontierTests` that invalidates
+every test module's cache trace, these fixtures do not declare `[[input_file]]` dependencies;
+any future regeneration of those exports must update the SHA-256 table below (which directly
+triggers a rebuild of this module):
 
 | file | SHA-256 |
 |---|---|

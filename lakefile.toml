@@ -55,29 +55,6 @@ leanOptions = {weak.linter.style.header = false}
 # The test files do not use the module system, but they import Mathlib, whose package sets
 # `requiresModuleSystem`.
 allowNonModules = true
-needs = ["@/kicadRc2Cir", "@/kicadRc2Lib", "@/kicadTinySpice", "@/kicadTinyLib"]
-
-# The KiCad exports read by `CslibFrontierTests/KiCad/NetlistSubckt.lean`. Lake does not track
-# `include_str` files by itself, so `CslibFrontierTests` declares them as `[[input_file]]` `needs`.
-[[input_file]]
-name = "kicadRc2Cir"
-path = "CslibFrontierTests/Data/KiCad/rc2/rc2.cir"
-text = true
-
-[[input_file]]
-name = "kicadRc2Lib"
-path = "CslibFrontierTests/Data/KiCad/rc2/rcstage.lib"
-text = true
-
-[[input_file]]
-name = "kicadTinySpice"
-path = "CslibFrontierTests/Data/KiCad/tiny/tiny.spice"
-text = true
-
-[[input_file]]
-name = "kicadTinyLib"
-path = "CslibFrontierTests/Data/KiCad/tiny/opamp.lib"
-text = true
 
 # Lightweight domain slice targets for contributors and downstream users who want one self-contained
 # area without compiling the full `CslibFrontier` aggregate. None is in `defaultTargets` and none
