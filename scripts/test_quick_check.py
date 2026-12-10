@@ -1439,6 +1439,47 @@ class QuickCheckTests(unittest.TestCase):
         with self.assertRaises(quick.FullCheck):
             self.plan()
 
+        # 4. Adding/editing a standalone `[[lean_exe]]` in `scripts/` (outside all `[[lean_lib]]`
+        #    `srcDir` trees and prefixes) stays scoped with 0 `lake lint` calls in `--lint-only`,
+        #    while local non-lint-only mode still falls back and symlinks / shared-srcDir exes do not bypass.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_exe]]\nname = "frontier_lint"\nsrcDir = "scripts"\nroot = "FrontierLint"\n',
+        )
+        self.write("scripts/FrontierLint.lean", "def main : IO Unit := pure ()\n")
+        with patch.object(quick, "run_lint") as lint_mock, \
+             patch.object(quick.subprocess, "run", side_effect=fail_on_lake), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc_exe = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+        self.assertEqual(rc_exe, 0)
+        lint_mock.assert_not_called()
+        self.assertIn("no affected library modules to lint", out.getvalue())
+
+        # Local non-lint-only mode still falls back on standalone lean_exe additions.
+        with self.assertRaises(quick.FullCheck):
+            self.plan()
+
+        # Symlinked standalone lean_exe root still falls back.
+        (self.root / "scripts/FrontierLint.lean").unlink()
+        (self.root / "scripts/FrontierLint.lean").symlink_to(self.root / "Demo/Base.lean")
+        with self.assertRaisesRegex(quick.FullCheck, "symlinked or missing non-Lean input"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # A `[[lean_exe]]` sharing `srcDir = "."` with a `[[lean_lib]]` is never lint-ignored.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_exe]]\nname = "root_tool"\nroot = "RootTool"\n',
+        )
+        self.write("RootTool.lean", "def main : IO Unit := pure ()\n")
+        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: RootTool.lean"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
     def test_lint_only_blocks_bypass_on_nolints_modified_non_default_import_and_prefix_overlap(self):
         self._enable_batteries_linter()
         self.write(
