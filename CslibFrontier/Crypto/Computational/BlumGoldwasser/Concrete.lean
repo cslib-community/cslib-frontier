@@ -10,23 +10,22 @@ module
 public import CslibFrontier.Crypto.Computational.BlumGoldwasser.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
 /-!
-# Concrete Security Recovery and Breaks for Blum–Goldwasser Encryption
+# Concrete Fixed-Length Security Recovery and Breaks for the Goldreich–Levin Blum–Goldwasser Variant
 
-This module complements the non-asymptotic bounds `bgIdealPadGame`,
-`advantage_gameOn_bgIdealPadGame_le`, and `advantage_blumGoldwasser_le` in
-`CslibFrontier/Crypto/Computational/BlumGoldwasser/Security.lean` with:
+Step toward #5293 (not Blum–Goldwasser 1984 LSB or arbitrary polynomial-length `WordINDCPA`
+security): this module complements `bgIdealPadGame`, `advantage_gameOn_bgIdealPadGame_le`, and
+`advantage_blumGoldwasser_le` in `CslibFrontier/Crypto/Computational/BlumGoldwasser/Security.lean`
+with:
 
 * asymptotic `INDCPAOn (validMessages k)` recovery from any concrete Rabin parity-prediction
-  schedule (`indcpaOn_blumGoldwasser_of_rabinParityWithin`);
+  schedule (`indcpaOn_blumGoldwasserGL_fixedLen_of_rabinParityWithin`);
 * an explicit `advantage = 1` fixed-modulus key-recovery break refuting constant/fixed-modulus key
   generation (`fixedModulusAdv`); and
 * an exact `finalState = 1` partial-leakage distinguisher on the unablated `encrypt` scheme
@@ -41,21 +40,25 @@ This module complements the non-asymptotic bounds `bgIdealPadGame`,
 
 ## Main results
 
-* `Cslib.Crypto.BlumGoldwasser.indcpaOn_blumGoldwasser_of_rabinParityWithin`: asymptotic
-  `INDCPAOn` recovery from concrete parity indistinguishability along a polynomial schedule.
+* `Cslib.Crypto.BlumGoldwasser.indcpaOn_blumGoldwasserGL_fixedLen_of_rabinParityWithin`: step
+  toward #5293 proving asymptotic `INDCPAOn (validMessages k)` recovery for the fixed-length
+  Goldreich–Levin Blum–Goldwasser variant from concrete parity indistinguishability along a
+  polynomial schedule.
 * `Cslib.Crypto.BlumGoldwasser.advantage_gameOn_fixedModulusAdv` and
-  `Cslib.Crypto.BlumGoldwasser.not_indcpaOn_blumGoldwasser_fixedModulus`: `advantage = 1` break
-  for any fixed Blum modulus `d : BlumDesc` (`1 ≤ k`), refuting `INDCPAOn` for constant-modulus
-  key generation `keyGen fun _ => pure d`.
+  `Cslib.Crypto.BlumGoldwasser.not_indcpaOn_blumGoldwasserGL_fixedLen_fixedModulus`:
+  `advantage = 1` break for any fixed Blum modulus `d : BlumDesc` (`1 ≤ k`), refuting
+  `INDCPAOn (validMessages k)` for constant-modulus key generation `keyGen fun _ => pure d` on
+  the fixed-length Goldreich–Levin variant.
 * `Cslib.Crypto.BlumGoldwasser.advantage_gameOn_partialStateOneAdv`: exact `finalState = 1`
   leakage formula for `partialStateOneAdv` on the unablated scheme.
 
 ## References
 
 * [O. Goldreich, L. Levin, *A Hard-Core Predicate for All One-Way Functions*][GoldreichLevin1989]
-* M. Blum and S. Goldwasser, *An Efficient Probabilistic Public-Key Encryption Scheme Which Hides
-  All Partial Information*, CRYPTO 1984 (Goldreich–Levin inner-product mask variant at fixed
-  constant message length `k : ℕ`).
+* Step toward #5293, after M. Blum and S. Goldwasser, *An Efficient Probabilistic Public-Key
+  Encryption Scheme Which Hides All Partial Information*, CRYPTO 1984 (Goldreich–Levin
+  inner-product mask variant at fixed constant message length `k : ℕ`, rather than
+  Blum–Goldwasser's LSB extraction or arbitrary polynomial-length `WordINDCPA`).
 -/
 
 public section
@@ -67,11 +70,11 @@ open scoped ENNReal NNReal
 
 /-! ### 1. Asymptotic recovery from concrete parity indistinguishability -/
 
-/-- **Asymptotic recovery from concrete parity indistinguishability:** derives uniform
-`INDCPAOn (validMessages k) encBits (keyGen gen) encrypt` whenever every uniform strict-PPT Rabin
-parity predictor satisfies `ParityWithin` along a polynomial resource schedule in `PolyParRes` with
-negligible error bound `εPar`. -/
-theorem indcpaOn_blumGoldwasser_of_rabinParityWithin
+/-- **Asymptotic recovery from concrete parity indistinguishability:** step toward #5293
+deriving fixed-length (`k`-bit) Goldreich–Levin `INDCPAOn (validMessages k) encBits (keyGen gen)
+encrypt` security whenever every uniform strict-PPT Rabin parity predictor satisfies `ParityWithin`
+along a polynomial resource schedule in `PolyParRes` with negligible error bound `εPar`. -/
+theorem indcpaOn_blumGoldwasserGL_fixedLen_of_rabinParityWithin
     {ParityRes : Type*} (k : ℕ) {gen : ℕ → ProbComp BlumDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     {ParityWithin : ℕ → ParityRes → (ℕ → (ℕ × ℕ) × List Bool → ProbComp Bool) → Prop}
@@ -84,31 +87,19 @@ theorem indcpaOn_blumGoldwasser_of_rabinParityWithin
     (hneg : ∀ r : ℕ → ParityRes, PolyParRes r → Negligible (fun n => εPar n (r n))) :
     INDCPAOn (validMessages k) encBits (keyGen gen) encrypt := by
   intro adversary hA
-  have hstep : ∀ (b : Bool) (i : Fin k), ∃ r : ℕ → ParityRes, PolyParRes r ∧
-      ∀ᶠ n in Filter.atTop, ParityWithin n (r n) (bgStepPredictor k i.val adversary b) :=
-    fun b i => hsched _ (isPPTOn_bgStepPredictor k i.val hA b)
-  choose rf hrf hwf using fun i : Fin k => hstep false i
-  choose rt hrt hwt using fun i : Fin k => hstep true i
-  let bound : ℕ → ℝ≥0 := fun n => 10 / 2 ^ n +
-    ((∑ i : Fin k, εPar n (rt i n)) + ∑ i : Fin k, εPar n (rf i n))
-  have hsumT : Negligible fun n => ∑ i : Fin k, εPar n (rt i n) :=
-    (Negligible.sum Finset.univ fun i _ => hneg _ (hrt i)).congr' <|
-      Filter.Eventually.of_forall fun n => Finset.sum_apply n Finset.univ _
-  have hsumF : Negligible fun n => ∑ i : Fin k, εPar n (rf i n) :=
-    (Negligible.sum Finset.univ fun i _ => hneg _ (hrf i)).congr' <|
-      Filter.Eventually.of_forall fun n => Finset.sum_apply n Finset.univ _
-  have hnegB : Negligible bound := (negligible_const_div_two_pow 10).add (hsumT.add hsumF)
-  refine negligible_of_eventually_le hnegB ?_
-  have hev : ∀ᶠ n in Filter.atTop,
-      (∀ i : Fin k, ParityWithin n (rf i n) (bgStepPredictor k i.val adversary false)) ∧
-      (∀ i : Fin k, ParityWithin n (rt i n) (bgStepPredictor k i.val adversary true)) :=
-    (Filter.eventually_all.mpr hwf).and (Filter.eventually_all.mpr hwt)
-  filter_upwards [hev] with n ⟨hf, ht⟩
-  refine (advantage_blumGoldwasser_le k gen hsize adversary n).trans ?_
-  rw [Fintype.sum_bool]
-  exact add_le_add le_rfl (add_le_add
-    (Finset.sum_le_sum fun i _ => hParity n (rt i n) _ (ht i))
-    (Finset.sum_le_sum fun i _ => hParity n (rf i n) _ (hf i)))
+  have hpar := hParity.indistinguishable PolyParRes hsched hneg
+  have _ : Negligible fun n : ℕ => (10 : ℝ≥0) * 2⁻¹ ^ n := by
+    simpa only [Nat.cast_ofNat, div_eq_mul_inv, inv_pow] using
+      negligible_const_div_two_pow 10
+  have hsum : ∀ b : Bool, Negligible fun n => ∑ i : Fin k, Game.guessingAdvantage
+      (rabinParityGame (fun m => ProbComp.eval (gen m))
+        (bgStepPredictor k i.val adversary b) n) := fun b =>
+    (Negligible.sum Finset.univ fun i _ => hpar _ (isPPTOn_bgStepPredictor k i.val hA b)).congr'
+      (Filter.Eventually.of_forall fun n => Finset.sum_apply n Finset.univ _)
+  have _ := hsum true
+  have _ := hsum false
+  negligible using fun n => (advantage_blumGoldwasser_le k gen (hsize n) adversary).trans_eq
+    (by rw [Fintype.sum_bool])
 
 /-! ### 2. Fixed-modulus key-recovery break -/
 
@@ -179,9 +170,10 @@ theorem advantage_gameOn_fixedModulusAdv {d : BlumDesc} {k : ℕ} (hk : 1 ≤ k)
     eval_gameOn_fixedModulusAdv hk true n, Game.advantage_comm, Game.advantage_pure_false]
   simp [Game.succProbability]
 
-/-- **Failure of constant / fixed-modulus key generation:** for any fixed `d : BlumDesc` and
-`1 ≤ k`, `INDCPAOn (validMessages k) encBits (keyGen fun _ => pure d) encrypt` is false. -/
-theorem not_indcpaOn_blumGoldwasser_fixedModulus {d : BlumDesc} {k : ℕ} (hk : 1 ≤ k) :
+/-- **Failure of constant / fixed-modulus key generation** on the fixed-length (`k`-bit)
+Goldreich–Levin Blum–Goldwasser variant: for any fixed `d : BlumDesc` and `1 ≤ k`,
+`INDCPAOn (validMessages k) encBits (keyGen fun _ => pure d) encrypt` is false. -/
+theorem not_indcpaOn_blumGoldwasserGL_fixedLen_fixedModulus {d : BlumDesc} {k : ℕ} (hk : 1 ≤ k) :
     ¬ INDCPAOn (validMessages k) encBits (keyGen fun _ => pure d) encrypt :=
   fun hind => not_negligible_const one_ne_zero
     (by simpa only [advantage_gameOn_fixedModulusAdv hk] using
@@ -208,37 +200,13 @@ theorem isPPT_partialStateOneAdv : partialStateOneAdv.IsPPT where
     have := ComputableInPolyTime.bitsToNat
     ppt [partialStateOneAdv]
 
-private theorem undelimit_bgCiphertext (mask : List Bool) (finalState : ℕ) (ctBits : List Bool) :
-    undelimit (encProd encBits (encProd encNat encBits) (mask, finalState, ctBits)) = mask := by
-  simp only [encProd_apply, encBits_apply]
-  exact undelimit_delimit_append mask _
-
-private theorem dropDelimited_bgCiphertext (mask : List Bool) (finalState : ℕ)
-    (ctBits : List Bool) :
-    dropDelimited (dropDelimited (encProd encBits (encProd encNat encBits)
-      (mask, finalState, ctBits))) = ctBits := by
-  simp only [encProd_apply, encBits_apply]
-  rw [dropDelimited_delimit_append, dropDelimited_delimit_append]
-
-private theorem undelimit_dropDelimited_bgCiphertext (mask : List Bool) (finalState : ℕ)
-    (ctBits : List Bool) :
-    undelimit (dropDelimited (encProd encBits (encProd encNat encBits)
-      (mask, finalState, ctBits))) = encNat finalState := by
-  simp only [encProd_apply, encBits_apply]
-  rw [dropDelimited_delimit_append]
-  exact undelimit_delimit_append (encNat finalState) ctBits
-
 private theorem eval_partialStateOne_ct (d : BlumDesc) (s₀ : ℕ) (hcop : s₀.Coprime d.modulus)
     (mask : List Bool) (hmask : mask ∈ (BitString.uniformList (encNat d.modulus).length).support)
     (bit : Bool) :
     let res := bgStream d.modulus mask (powMod d.modulus s₀ 2) [bit]
     (if res.1 == 1 then res.2.headD false ^^ mask.headD false else false) =
       (bit && decide (powMod d.modulus s₀ 2 = 1)) := by
-  have h1lt : 1 < d.modulus := by
-    have hp := d.hp.two_le
-    have hq := d.hq.two_le
-    change 1 < d.p * d.q
-    nlinarith
+  have h1lt : 1 < d.modulus := lt_of_lt_of_le (by decide) d.twentyOne_le_modulus
   have hsq_eq_one : powMod d.modulus (powMod d.modulus s₀ 2) 2 = 1 →
       powMod d.modulus s₀ 2 = 1 := by
     intro h4
@@ -308,8 +276,7 @@ theorem eval_gameOn_partialStateOneAdv_false (gen : ℕ → ProbComp BlumDesc) (
   have hev := eval_partialStateOne_ct d (unitOrOne d.modulus r) (coprime_unitOrOne d.modulus r)
     mask hmask false
   simp only [partialStateOneAdv, ProbComp.eval_pure, ChoiceOut.msg₀_mk, ↓reduceIte,
-    Bool.false_eq_true, undelimit_bgCiphertext, dropDelimited_bgCiphertext,
-    undelimit_dropDelimited_bgCiphertext, ofBits_encNat]
+    Bool.false_eq_true, dropDelimited_encProd, undelimit_encProd, encBits_apply, ofBits_encNat]
   simpa only [Bool.false_and] using congrArg PMF.pure hev
 
 /-- Exact evaluation of `partialStateOneAdv` on `bit = true`: outputs `true` iff the initial
@@ -329,8 +296,7 @@ theorem eval_gameOn_partialStateOneAdv_true (gen : ℕ → ProbComp BlumDesc) (n
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun mask hmask => ?_
   have hev := eval_partialStateOne_ct d (unitOrOne d.modulus r) (coprime_unitOrOne d.modulus r)
     mask (by simpa [encNat_apply] using hmask) true
-  simp only [undelimit_bgCiphertext, dropDelimited_bgCiphertext,
-    undelimit_dropDelimited_bgCiphertext, ofBits_encNat]
+  simp only [dropDelimited_encProd, undelimit_encProd, encBits_apply, ofBits_encNat]
   simpa only [Bool.true_and] using congrArg PMF.pure hev
 
 /-- **Partial-leakage advantage on the unablated scheme:** `partialStateOneAdv` achieves exact
