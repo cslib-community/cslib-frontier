@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
@@ -226,8 +227,7 @@ theorem isPureNash_cournotGame_linearDemand_iff {ι : Type*} [Fintype ι] [Decid
   · intro h i x hx
     have hn_pos : (0 : ℝ) < (Fintype.card ι : ℝ) + 1 := by positivity
     have hQ : cournotTotalProduction q = (Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1) := by
-      simp only [cournotTotalProduction, h, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      ring
+      sum_ring [cournotTotalProduction, h]
     simp only [cournotRevenue, linearDemand, h i, hQ]
     have hident : 1 / ((Fintype.card ι : ℝ) + 1) *
         (1 - (Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1)) -
@@ -247,8 +247,7 @@ theorem cournotTotalRevenue_linearDemand_of_isPureNash {ι : Type*} [Fintype ι]
   have hqi := (isPureNash_cournotGame_linearDemand_iff).mp hq
   have hn_pos : (0 : ℝ) < (Fintype.card ι : ℝ) + 1 := by positivity
   have hQ : cournotTotalProduction q = (Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1) := by
-    simp only [cournotTotalProduction, hqi, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    ring
+    sum_ring [cournotTotalProduction, hqi]
   rw [cournotTotalRevenue, hQ, linearDemand]
   field_simp [hn_pos.ne']
   ring

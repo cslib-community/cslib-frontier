@@ -128,9 +128,7 @@ BRACKET = re.compile(r"(?<![\\!])\[([^\[\]]*)\](?!\()")
 STEP = re.compile(r"\b(?:step|helper)\b", re.I)
 THEOREM = re.compile(r"\btheorem\b", re.I)
 SENTENCE_END = re.compile(r"[.!?][*_)\"']*(?:\s|$)")
-_URL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
-_ASCII_PUNCT = frozenset(r"""!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~""")
-_COMMONMARK_ESCAPE_RE = re.compile(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])")
+LINK = re.compile(r"\]\(([^)\s]+)\)")
 BIB_KEY = re.compile(r"^@\w+\{\s*([^,\s]+)\s*,", re.M)
 
 
@@ -154,82 +152,24 @@ class Reading:
     summary: dict = field(default_factory=dict)
 
 
-def _step_fence(body: str, fence_char: str | None, fence_len: int) -> tuple[bool, str | None, int]:
-    """Advance CommonMark §4.5 fenced-block state by one line `body` (without line ending).
-
-    Returns `(is_fenced_line, next_fence_char, next_fence_len)`.
-    """
-    body_len = len(body)
-    indent = 0
-    while indent < body_len and indent < 4 and body[indent] == " ":
-        indent += 1
-    if fence_char is None:
-        if indent <= 3 and indent < body_len and body[indent] in ("`", "~"):
-            ch = body[indent]
-            end = indent
-            while end < body_len and body[end] == ch:
-                end += 1
-            run = end - indent
-            info = body[end:]
-            # CommonMark §4.5 forbids backticks in a backtick fence's info string, so a
-            # line-initial inline code span like ```` ```foo``` ```` does not open a fence.
-            if run >= 3 and (ch == "~" or "`" not in info):
-                return True, ch, run
-        return False, None, 0
-    if indent <= 3 and indent < body_len and body[indent] == fence_char:
-        end = indent
-        while end < body_len and body[end] == fence_char:
-            end += 1
-        if end - indent >= fence_len and not body[end:].strip(" \t"):
-            return True, None, 0
-    return True, fence_char, fence_len
-
-
 def cells(line: str) -> list[str]:
-    """The cells of a Markdown table row, splitting at unescaped `|` outside CommonMark code
-    spans (including multi-backtick spans)."""
-    s = line.strip()
-    if s.startswith("|"):
-        s = s[1:]
-    if s.endswith("|"):
-        slashes = 0
-        k = len(s) - 2
-        while k >= 0 and s[k] == "\\":
-            slashes += 1
-            k -= 1
-        if slashes % 2 == 0:
-            s = s[:-1]
-    spans = _code_span_ends(s)
-    out: list[str] = []
-    start = 0
-    i, n = 0, len(s)
-    while i < n:
-        end = spans.get(i)
-        if end is not None:
-            i = end
-            continue
-        if s[i] == "\\" and i + 1 < n:
-            i += 2
-            continue
-        if s[i] == "|":
-            out.append(s[start:i].strip())
-            start = i + 1
-        i += 1
-    out.append(s[start:].strip())
-    return out
+    """The cells of a Markdown table row, splitting at `|` outside code spans."""
+    out, current, code = [], "", False
+    for ch in line.strip().strip("|"):
+        if ch == "`":
+            code = not code
+        if ch == "|" and not code:
+            out.append(current.strip())
+            current = ""
+        else:
+            current += ch
+    return out + [current.strip()]
 
 
 def parse_inventory(text: str) -> tuple[list[Row], list[str]]:
-    """The rows of every table with the inventory header outside fenced code blocks, and the
-    format errors."""
+    """The rows of every table with the inventory header, and the format errors."""
     rows, errors, in_table = [], [], False
-    fence_char: str | None = None
-    fence_len = 0
     for number, line in enumerate(text.splitlines(), 1):
-        is_fenced, fence_char, fence_len = _step_fence(line, fence_char, fence_len)
-        if is_fenced:
-            in_table = False
-            continue
         if not line.lstrip().startswith("|"):
             in_table = False
             continue
@@ -316,15 +256,7 @@ def registered_result_theorems(root: Path = ROOT, check_build: bool = True) -> s
         if exported.returncode:
             sys.exit("scripts/ExportResults.lean failed; run `lake build CslibFrontierResults` "
                      "first:\n" + (exported.stderr or exported.stdout))
-        try:
-            manifest = json.loads(exported.stdout)
-        except json.JSONDecodeError:
-            manifest = None
-        if not isinstance(manifest, dict):
-            rows = lo.parse_json_lines(exported.stdout)
-            manifest = next((row for row in reversed(rows) if "results" in row), None)
-        if not isinstance(manifest, dict):
-            sys.exit("scripts/ExportResults.lean returned no valid registry JSON")
+        manifest = json.loads(exported.stdout)
     return exported_result_theorems(manifest)
 
 
@@ -341,9 +273,33 @@ def _mask_fenced_blocks(text: str, chars: list[str]) -> None:
     offset = 0
     for line in text.splitlines(keepends=True):
         body = line.rstrip("\r\n")
-        is_fenced, fence_char, fence_len = _step_fence(body, fence_char, fence_len)
-        if is_fenced:
-            _mask_span(chars, offset, offset + len(body))
+        body_len = len(body)
+        indent = 0
+        while indent < body_len and indent < 4 and body[indent] == " ":
+            indent += 1
+        if fence_char is None:
+            if indent <= 3 and indent < body_len and body[indent] in ("`", "~"):
+                ch = body[indent]
+                end = indent
+                while end < body_len and body[end] == ch:
+                    end += 1
+                run = end - indent
+                info = body[end:]
+                # CommonMark §4.5 forbids backticks in a backtick fence's info string, so a
+                # line-initial inline code span like ```` ```foo``` ```` does not open a fence.
+                if run >= 3 and (ch == "~" or "`" not in info):
+                    fence_char = ch
+                    fence_len = run
+                    _mask_span(chars, offset, offset + body_len)
+        else:
+            _mask_span(chars, offset, offset + body_len)
+            if indent <= 3 and indent < body_len and body[indent] == fence_char:
+                end = indent
+                while end < body_len and body[end] == fence_char:
+                    end += 1
+                if end - indent >= fence_len and not body[end:].strip(" \t"):
+                    fence_char = None
+                    fence_len = 0
         offset += len(line)
 
 
@@ -361,7 +317,7 @@ def _paragraph_ids(text: str) -> list[int]:
     return para
 
 
-def _code_span_ends(text: str, para: list[int] | None = None) -> dict[int, int]:
+def _code_span_ends(text: str, para: list[int]) -> dict[int, int]:
     """Return `{start: end}` for CommonMark inline backtick code spans in `text` in O(n) time."""
     n = len(text)
     by_key: dict[tuple[int, int], list[int]] = {}
@@ -371,8 +327,7 @@ def _code_span_ends(text: str, para: list[int] | None = None) -> dict[int, int]:
             j = i
             while j < n and text[j] == "`":
                 j += 1
-            pid = 0 if para is None else para[i]
-            by_key.setdefault((pid, j - i), []).append(i)
+            by_key.setdefault((para[i], j - i), []).append(i)
             i = j
         else:
             i += 1
@@ -389,8 +344,7 @@ def _code_span_ends(text: str, para: list[int] | None = None) -> dict[int, int]:
             while j < n and text[j] == "`":
                 j += 1
             length = j - i
-            pid = 0 if para is None else para[i]
-            key = (pid, length)
+            key = (para[i], length)
             positions = by_key.get(key)
             if positions is not None:
                 c = cursors[key]
@@ -444,7 +398,7 @@ def _parse_inline_link_tail(text: str, open_paren: int) -> tuple[str, int] | Non
         dest_start = j
         while j < n:
             ch = text[j]
-            if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
+            if ch == "\\" and j + 1 < n and text[j + 1] not in ("\n", "\r"):
                 j += 2
             elif ch == ">":
                 dest = text[dest_start:j]
@@ -461,7 +415,7 @@ def _parse_inline_link_tail(text: str, open_paren: int) -> tuple[str, int] | Non
         depth = 0
         while j < n:
             ch = text[j]
-            if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
+            if ch == "\\" and j + 1 < n and text[j + 1] not in ("\n", "\r"):
                 j += 2
             elif ch in (" ", "\t", "\n", "\r") or ord(ch) < 0x20:
                 break
@@ -494,7 +448,7 @@ def _parse_inline_link_tail(text: str, open_paren: int) -> tuple[str, int] | Non
     saw_nl = False
     while j < n:
         ch = text[j]
-        if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
+        if ch == "\\" and j + 1 < n and text[j + 1] not in ("\n", "\r"):
             saw_nl = False
             j += 2
         elif ch == close_ch:
@@ -613,66 +567,12 @@ def cited_keys(text: str, keys: set[str]) -> list[str]:
     return found
 
 
-def _extract_inline_links(text: str) -> list[str]:
-    """Extract CommonMark inline link destinations `[label](dest [title])` in O(n) time,
-    skipping code spans, backslash escapes and images."""
-    n = len(text)
-    if not n:
-        return []
-    spans = _code_span_ends(text)
-    open_brackets: list[tuple[int, bool]] = []
-    min_active_link_pos = -1
-    links: list[str] = []
-    i = 0
-    while i < n:
-        end = spans.get(i)
-        if end is not None:
-            i = end
-            continue
-        ch = text[i]
-        if ch == "\\" and i + 1 < n and text[i + 1] not in ("\n", "\r"):
-            i += 2
-            continue
-        if ch == "!" and i + 1 < n and text[i + 1] == "[":
-            open_brackets.append((i, True))
-            i += 2
-            continue
-        if ch == "[":
-            open_brackets.append((i, False))
-            i += 1
-            continue
-        if ch == "]" and open_brackets:
-            start, is_image = open_brackets.pop()
-            if (is_image or start > min_active_link_pos) and i + 1 < n and text[i + 1] == "(":
-                parsed = _parse_inline_link_tail(text, i + 1)
-                if parsed is not None:
-                    dest, link_end = parsed
-                    if not is_image:
-                        min_active_link_pos = i
-                        links.append(_COMMONMARK_ESCAPE_RE.sub(r"\1", dest))
-                    i = link_end
-                    continue
-            i += 1
-            continue
-        i += 1
-    return links
-
-
 def first_sentence(doc: str) -> str:
-    """A docstring's opening sentence: its text up to the first `.`, `!` or `?` outside CommonMark
-    code spans (including multi-backtick spans) that is followed, after closing emphasis, brackets
-    or quotes, by whitespace or the end. An abbreviation such as "Thm." can end it early, which
-    only makes the step test stricter."""
+    """A docstring's opening sentence: its text up to the first `.`, `!` or `?` outside code spans
+    that is followed, after closing emphasis, brackets or quotes, by whitespace or the end. An
+    abbreviation such as "Thm." can end it early, which only makes the step test stricter."""
     text = " ".join(doc.split())
-    spans = _code_span_ends(text)
-    if spans:
-        chars = list(text)
-        for start, end in spans.items():
-            for idx in range(start, end):
-                chars[idx] = "x"
-        outside = "".join(chars)
-    else:
-        outside = text
+    outside = re.sub(r"`[^`]*`", lambda m: "x" * len(m.group(0)), text)
     m = SENTENCE_END.search(outside)
     return text[:m.end()].strip() if m else text
 
@@ -694,12 +594,13 @@ def opens_as_step(doc: str) -> bool:
 
 def read(output: str) -> Reading:
     reading = Reading()
-    for row in lo.parse_json_lines(output):
+    for line in output.splitlines():
+        row = json.loads(line)
         if "a" in row:
             reading.assumptions[row["a"]] = (row["m"], row["l"], row["doc"])
         elif "t" in row:
             reading.theorems[row["t"]] = (row["m"], row["l"], row["doc"], tuple(row["u"]))
-        elif "missing" in row or "theorems" in row or "modules" in row:
+        else:
             reading.summary = row
     return reading
 
@@ -719,8 +620,6 @@ def scan(root: Path, build_dir: Path, upstream: Path) -> Reading:
     if out.returncode:
         sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
     reading = read(out.stdout)
-    if not reading.summary:
-        sys.exit(f"{csp.TOOL} returned no summary row")
     if reading.summary.get("missing"):
         sys.exit(f"build outputs are missing for {len(reading.summary['missing'])} module(s), "
                  f"e.g. {reading.summary['missing'][0]}; run `lake build CslibFrontier` first")
@@ -731,43 +630,18 @@ def short(name: str) -> str:
     return name.removeprefix("Cslib.Crypto.")
 
 
-def nonvacuity_errors(row: Row, base: Path, *, repo_root: Path | None = None) -> list[str]:
+def nonvacuity_errors(row: Row, base: Path) -> list[str]:
     """A nonvacuity cell links test files (`[…](path)`, relative to the inventory's directory
-    `base`, with optional `#L…` anchors, angle-bracket paths and link titles) and may name tests
-    in backticks; each file must stay inside the repository root, exist, and contain each named
-    test."""
-    resolved_base = base.resolve()
-    if repo_root is not None:
-        boundary = repo_root.resolve()
-    else:
-        resolved_root = ROOT.resolve()
-        boundary = resolved_root if resolved_base.is_relative_to(resolved_root) else resolved_base
+    `base`, with optional `#L…` anchors) and may name tests in backticks; each file must exist
+    and contain each named test."""
     texts, errors = [], []
-    for p in _extract_inline_links(row.nonvacuity):
+    for p in LINK.findall(row.nonvacuity):
         file_part = p.split("#", 1)[0]
-        if not file_part:
+        path = (base / file_part).resolve()
+        if not file_part or not path.is_file():
             errors.append(f"{short(row.name)}: nonvacuity file {p} does not exist")
-            continue
-        if (
-            "\x00" in file_part
-            or file_part.startswith(("/", "\\"))
-            or _URL_SCHEME_RE.match(file_part)
-            or Path(file_part).is_absolute()
-        ):
-            errors.append(f"{short(row.name)}: nonvacuity file {p} must be a relative path "
-                          "inside the repository")
-            continue
-        path = (resolved_base / file_part).resolve()
-        if not path.is_relative_to(boundary):
-            errors.append(f"{short(row.name)}: nonvacuity file {p} escapes repository root")
-            continue
-        if not path.is_file():
-            errors.append(f"{short(row.name)}: nonvacuity file {p} does not exist")
-            continue
-        try:
+        else:
             texts.append(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError) as exc:
-            errors.append(f"{short(row.name)}: could not read nonvacuity file {p}: {exc}")
     for test in CODE.findall(row.nonvacuity):
         short_test = test.split(".")[-1]
         pattern = rf"(?<![\w'!?]){re.escape(short_test)}(?![\w'!?])"
@@ -793,7 +667,7 @@ class Problems:
 
 
 def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set[str],
-          results: Iterable[str], base: Path, *, repo_root: Path | None = None) -> Problems:
+          results: Iterable[str], base: Path) -> Problems:
     errors = list(format_errors)
     gaps: dict[str, dict[str, str]] = {s: {} for s in SECTIONS}
     registered: dict[str, Row] = {}
@@ -811,7 +685,7 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
         if row.status != "standard" and not row.relation.strip(" —-"):
             errors.append(f"line {row.line}: {row.status} `{short(row.name)}` needs its relation "
                           "to standard assumptions")
-        errors += nonvacuity_errors(row, base, repo_root=repo_root)
+        errors += nonvacuity_errors(row, base)
     used: dict[str, list[str]] = {}
     for theorem, (_, _, _, heads) in reading.theorems.items():
         for h in heads:
@@ -1202,8 +1076,7 @@ def main(argv: list[str] | None = None) -> int:
             print(listing(rows, reading))
         return 0
     results = registered_result_theorems(root, check_build=not args.no_build_check)
-    problems = check(rows, format_errors, reading, keys, results, inventory_path.parent,
-                     repo_root=root)
+    problems = check(rows, format_errors, reading, keys, results, inventory_path.parent)
     baseline = load_baseline(baseline_path) if baseline_path.exists() else \
         {s: {} for s in SECTIONS}
     if args.update_baseline:

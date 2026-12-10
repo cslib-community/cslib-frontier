@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Probability.Distributions.Gaussian.Fernique
 
 /-!
@@ -530,9 +531,7 @@ theorem correlatedGaussianPi_map_dotProduct (ρ : ℝ) (a : ι → ℝ) :
         (fun s : ℝ × ℝ => (s.1, ρ * s.1 + σ * s.2)) ∘ Prod.map (a ⬝ᵥ ·) (a ⬝ᵥ ·) := by
     funext q
     refine Prod.ext rfl ?_
-    simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd, dotProduct, Finset.mul_sum,
-      ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun i _ => by ring
+    sum_ring [Function.comp_apply, Prod.map_fst, Prod.map_snd, dotProduct]
   rw [correlatedGaussianPi_eq_map, Measure.map_map (by fun_prop) (by fun_prop), hcomp,
     ← Measure.map_map (by fun_prop) (by fun_prop), ← Measure.map_prod_map _ _ hD hD, hlaw,
     Measure.map_prod_map _ _ (by fun_prop) (by fun_prop),

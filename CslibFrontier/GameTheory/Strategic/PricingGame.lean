@@ -13,6 +13,7 @@ public import Mathlib.MeasureTheory.Function.L1Space.Integrable
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Probability.Minimax
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.MeasureTheory.Integral.Bochner.Set
@@ -222,13 +223,10 @@ private theorem expectedPayoff₁Pure_eq_mul (x : Icc (0 : ℝ) 1)
     _ = ∑ y ∈ σ₂.weights.support,
           ((x : ℝ) * σ₂.weights y + (x : ℝ) * (if (x : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0)) :=
         Finset.sum_congr rfl fun y _ => hterm y
-    _ = (x : ℝ) * (∑ y ∈ σ₂.weights.support, σ₂.weights y) +
-          (x : ℝ) *
-            (∑ y ∈ σ₂.weights.support, if (x : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0) := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
     _ = (x : ℝ) *
           (1 + ∑ y ∈ σ₂.weights.support, if (x : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0) := by
-        rw [sum_weights_eq_one]; ring
+        conv_rhs => enter [2, 1]; rw [← sum_weights_eq_one σ₂]
+        sum_ring
 
 private theorem expectedPayoff₂Pure_eq_mul (σ₁ : Convexity.StdSimplex ℝ (Icc (0 : ℝ) 1))
     (y : Icc (0 : ℝ) 1) :
@@ -246,13 +244,10 @@ private theorem expectedPayoff₂Pure_eq_mul (σ₁ : Convexity.StdSimplex ℝ (
     _ = ∑ x ∈ σ₁.weights.support,
           ((y : ℝ) * σ₁.weights x + (y : ℝ) * (if (y : ℝ) < (x : ℝ) then σ₁.weights x else 0)) :=
         Finset.sum_congr rfl fun x _ => hterm x
-    _ = (y : ℝ) * (∑ x ∈ σ₁.weights.support, σ₁.weights x) +
-          (y : ℝ) *
-            (∑ x ∈ σ₁.weights.support, if (y : ℝ) < (x : ℝ) then σ₁.weights x else 0) := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
     _ = (y : ℝ) *
           (1 + ∑ x ∈ σ₁.weights.support, if (y : ℝ) < (x : ℝ) then σ₁.weights x else 0) := by
-        rw [sum_weights_eq_one]; ring
+        conv_rhs => enter [2, 1]; rw [← sum_weights_eq_one σ₁]
+        sum_ring
 
 private theorem eq_of_mem_support_of_le {α : Type*} (σ : Convexity.StdSimplex ℝ α) (f : α → ℝ)
     (v : ℝ) (hsum : σ.weights.sum (fun a w => w * f a) = v) (hle : ∀ a, f a ≤ v)

@@ -312,23 +312,21 @@ theorem succProbability_schnorrNonceReuseKeyGame_eq_one (setup : ℕ → PMF F.D
       (ofBits (c₁ n) : ZMod (F.order d)) ≠ ofBits (c₂ n)) :
     Game.succProbability (F.schnorrNonceReuseKeyGame setup c₁ c₂ schnorrNonceReuseKeyRecover n) =
       1 := by
-  have heval : F.schnorrNonceReuseKeyGame setup c₁ c₂ schnorrNonceReuseKeyRecover n =
-      PMF.pure true := by
-    simp only [schnorrNonceReuseKeyGame, schnorrNonceReuseKeyRecover, schnorrSigKeyGen, pmf_norm,
-      ProbComp.eval_pure, PMF.pure_bind]
-    refine (PMF.bind_congr_on_support _ _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
-    have hconst : ∀ sk rExp : ℕ,
-        decide ((ofBits (extractNat (F.order d) (ofBits (c₁ n))
-          (ofBits ((rExp : ZMod (F.order d)) +
-            (ofBits (c₁ n) : ZMod (F.order d)) * ofBits ((sk % F.order d).bits)).val.bits)
-          (ofBits (c₂ n))
-          (ofBits ((rExp : ZMod (F.order d)) +
-            (ofBits (c₂ n) : ZMod (F.order d)) * ofBits ((sk % F.order d).bits)).val.bits)).bits :
-            ZMod (F.order d)) = ofBits ((sk % F.order d).bits)) = true := fun sk rExp => by
-      simpa only [ofBits_bits, decide_eq_true_eq] using
-        schnorrExtract_eq_secret_of_same_nonce d (ofBits ((sk % F.order d).bits)) rExp (hc d hd)
-    simp only [hconst, PMF.bind_const]
-  simp [heval, Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [schnorrNonceReuseKeyGame, schnorrNonceReuseKeyRecover, schnorrSigKeyGen, pmf_norm,
+    ProbComp.eval_pure, PMF.pure_bind]
+  refine (PMF.bind_congr_on_support _ _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
+  have hconst : ∀ sk rExp : ℕ,
+      decide ((ofBits (extractNat (F.order d) (ofBits (c₁ n))
+        (ofBits ((rExp : ZMod (F.order d)) +
+          (ofBits (c₁ n) : ZMod (F.order d)) * ofBits ((sk % F.order d).bits)).val.bits)
+        (ofBits (c₂ n))
+        (ofBits ((rExp : ZMod (F.order d)) +
+          (ofBits (c₂ n) : ZMod (F.order d)) * ofBits ((sk % F.order d).bits)).val.bits)).bits :
+          ZMod (F.order d)) = ofBits ((sk % F.order d).bits)) = true := fun sk rExp => by
+    simpa only [ofBits_bits, decide_eq_true_eq] using
+      schnorrExtract_eq_secret_of_same_nonce d (ofBits ((sk % F.order d).bits)) rExp (hc d hd)
+  simp only [hconst, PMF.bind_const]
 
 /-- **Arbitrary-`{Within}` nonce-reuse key-recovery refutation:** concrete security of
 `schnorrNonceReuseKeyGame` below `1` fails whenever `Within` admits `schnorrNonceReuseKeyRecover`
@@ -475,8 +473,8 @@ theorem succProbability_schnorrNonceReuseEavesdropGame_eq_one (setup : ℕ → P
     (hc : ∀ d ∈ (setup n).support,
       (ofBits (c₁ n) : ZMod (F.order d)) ≠ ofBits (c₂ n)) :
     Game.succProbability (F.schnorrNonceReuseEavesdropGame setup c₁ c₂ k
-      schnorrNonceReuseEavesdropAdversary n) = 1 := by
-  simp [schnorrNonceReuseEavesdropGame_eq_pure_true setup k hc, Game.succProbability]
+      schnorrNonceReuseEavesdropAdversary n) = 1 :=
+  Game.succProbability_eq_one_iff.mpr (schnorrNonceReuseEavesdropGame_eq_pure_true setup k hc)
 
 /-- **Arbitrary-`{Within}` nonce-reuse eavesdropping refutation:** concrete security below `1`
 fails whenever `Within` admits `schnorrNonceReuseEavesdropAdversary`. -/

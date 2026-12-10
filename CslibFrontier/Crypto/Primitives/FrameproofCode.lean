@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Foundations.Data.Hamming
 
@@ -284,16 +285,10 @@ variable {ι α : Type*} [Fintype ι] [DecidableEq α]
 
 private theorem card_filter_eq_le_sum_of_inFeasibleSet {C : Finset (ι → α)} {w : ι → α}
     (hw : InFeasibleSet C w) (u : ι → α) :
-    #{j : ι | u j = w j} ≤ ∑ x ∈ C, #{j : ι | u j = x j} := by
-  classical
-  have hsub : Finset.univ.filter (fun j => u j = w j) ⊆
-      C.biUnion fun x => Finset.univ.filter (fun j => u j = x j) := by
-    intro j hj
-    obtain ⟨x, hxC, hwx⟩ := hw j
-    rw [Finset.mem_biUnion]
-    exact ⟨x, hxC, Finset.mem_filter.mpr ⟨Finset.mem_univ j, (Finset.mem_filter.mp hj).right.trans
-      hwx⟩⟩
-  exact (Finset.card_le_card hsub).trans Finset.card_biUnion_le
+    #{j : ι | u j = w j} ≤ ∑ x ∈ C, #{j : ι | u j = x j} :=
+  Finset.card_le_sum_card fun j hj =>
+    let ⟨x, hxC, hwx⟩ := hw j
+    ⟨x, hxC, Finset.mem_filter.mpr ⟨Finset.mem_univ j, (Finset.mem_filter.mp hj).right.trans hwx⟩⟩
 
 private theorem card_filter_eq_le_mul_of_not_mem {c d : ℕ} {Γ C : Finset (ι → α)}
     (hdist : ∀ x ∈ Γ, ∀ y ∈ Γ, x ≠ y → d ≤ hammingDist x y)

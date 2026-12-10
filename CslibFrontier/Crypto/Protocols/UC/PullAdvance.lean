@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Single-Activation Stepping and `runFrom` Unfoldings for Pull-to-Push Bridges
@@ -106,11 +106,9 @@ theorem liftRight_runFrom_query {ιI ιL ιR : Type} {I : ιI → Type} (L : ιL
         (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont)) s =
       (M.handle (Sum.inr q)).run s >>= fun y =>
         M.runFrom (Machine.liftRightProgram L (cont y.1)) y.2 := by
-  rw [PFunctor.FreeM.bind_eq_bind, Machine.liftRightProgram_bind,
-    show Machine.liftRightProgram L
-      (OracleComp.query (spec := probOracleSpec R) (Sum.inr q)) =
-      ProbOracleComp.query (Sum.inr q) from rfl,
-    Machine.runFrom_bind, Machine.runFrom_query]
+  rw [PFunctor.FreeM.bind_eq_bind]
+  change M.runFrom (Machine.liftRightProgram L (ProbOracleComp.query q >>= cont)) s = _
+  uc_norm
 
 section ExecUnfoldings
 
@@ -184,14 +182,7 @@ theorem eval_exec_eq_bind_closeProgram (π : Protocol n In Out NetQ NetR)
     rfl
   change (Machine.closeProgram (ProbOracleComp.sample (execMachine π A κ C).init >>= fun x =>
     Prod.fst <$> (execMachine π A κ C).runFrom (Z κ z) x)).eval = _
-  simp only [Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
-  erw [hinit, PMF.bind_bind]
-  refine congrArg ((A κ C).init.eval.bind) (funext fun sA => ?_)
-  erw [PMF.bind_map]
-  refine congrArg ((π κ C).init.eval.bind) (funext fun sP => ?_)
-  change (Machine.closeProgram
-    (Prod.fst <$> (execMachine π A κ C).runFrom (Z κ z) (sA, sP))).eval = _
-  erw [Machine.closeProgram_map]
+  uc_norm [hinit]
 
 end ExecUnfoldings
 

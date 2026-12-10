@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Beaver Squaring Triples, One-Opening Squaring, SPDZ Lifting, and Odd-Prime Random Bits
@@ -690,13 +691,8 @@ theorem eval_randBitOfSquare_uniform {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 
 theorem sum_randBitShare_eq {q m : ℕ} [NeZero m]
     (c : ZMod q) (r : Fin m → ZMod q) :
     (∑ i : Fin m, randBitShare i c (r i)) = randBitOfSquare q c (∑ i : Fin m, r i) := by
-  have hsum :
-      (∑ i : Fin m, (c⁻¹ * (2 : ZMod q)⁻¹) * r i) =
-        c⁻¹ * (2 : ZMod q)⁻¹ * ∑ i : Fin m, r i := by
-    rw [← Finset.mul_sum]
-  simp only [randBitShare, randBitOfSquare, Fin.val_eq_zero_iff, Finset.sum_add_distrib,
-    hsum, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  ring
+  sum_ring [randBitShare, randBitOfSquare, Fin.val_eq_zero_iff, Finset.sum_add_distrib,
+    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 /-- SPDZ authenticated share lifting of random-bit extraction: given `⟨r⟩` and canonical square
 root `c` of `r²`, computes `⟨b⟩ = (c⁻¹ * 2⁻¹) • ⟨r⟩ + 2⁻¹`. -/

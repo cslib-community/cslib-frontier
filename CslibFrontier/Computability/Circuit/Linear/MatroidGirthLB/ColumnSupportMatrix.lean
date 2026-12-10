@@ -15,16 +15,12 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Finset.Powerset
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Order.Interval.Finset.Nat
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Analytical Helpers, Uniform Column-Support Matrices, and Primitive 3
@@ -66,11 +62,7 @@ theorem one_sub_exp_neg_ge {y : ℝ} (hy : 0 ≤ y) :
   · push Not at h1
     rw [min_eq_left h1.le]
     have he : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-    have hle : Real.exp (-y) ≤ 1 / 2 := by
-      calc Real.exp (-y) ≤ Real.exp (-1) := Real.exp_le_exp.mpr (by linarith)
-        _ = (Real.exp 1)⁻¹ := Real.exp_neg 1
-        _ ≤ (2 : ℝ)⁻¹ := inv_anti₀ (by norm_num) he
-        _ = 1 / 2 := by norm_num
+    have hle : Real.exp (-y) ≤ 1 / 2 := by real_log [he]
     linarith
 
 private theorem choose_le_exp_pow {a b : ℕ} (hb : 1 ≤ b) (hba : b ≤ a) :
@@ -89,24 +81,9 @@ private theorem choose_le_exp_pow {a b : ℕ} (hb : 1 ≤ b) (hba : b ≤ a) :
           Finset.single_le_sum
             (f := fun m => x ^ m * (1 : ℝ) ^ (a - m) * (Nat.choose a m : ℝ))
             (fun _ _ => by positivity) hmem
-  have hexp : (1 + x) ^ a ≤ Real.exp (b : ℝ) := by
-    calc (1 + x) ^ a
-        ≤ (Real.exp x) ^ a :=
-          pow_le_pow_left₀ (by positivity) (by linarith [Real.add_one_le_exp x]) a
-      _ = Real.exp ((a : ℝ) * x) := (Real.exp_natCast_mul a x).symm
-      _ = Real.exp (b : ℝ) := by
-          congr 1
-          dsimp only [x]
-          field_simp
-  have h2 : (Nat.choose a b : ℝ) ≤ Real.exp (b : ℝ) / x ^ b :=
-    (le_div_iff₀ (pow_pos hx b)).mpr (le_trans hterm hexp)
-  calc (Nat.choose a b : ℝ) ≤ Real.exp (b : ℝ) / x ^ b := h2
-    _ = (Real.exp 1) ^ b / x ^ b := by rw [← Real.exp_natCast_mul, mul_one]
-    _ = (Real.exp 1 / x) ^ b := (div_pow _ _ _).symm
-    _ = (Real.exp 1 * (a : ℝ) / (b : ℝ)) ^ b := by
-        congr 1
-        dsimp only [x]
-        field_simp
+  have hch_pos : (0 : ℝ) < Nat.choose a b := Nat.cast_pos.2 (Nat.choose_pos hba)
+  have h1x : 1 + x ≤ Real.exp x := by linarith [Real.add_one_le_exp x]
+  real_log [x, hterm, h1x]
 
 /-- Standard binomial tail entropy bound: for `0 < α ≤ 1/2` and `kmax ≤ α M`,
 `∑_{k ≤ kmax} C(M, k) ≤ 2^{M H₂(α)}`. -/
@@ -114,13 +91,10 @@ theorem sum_choose_le_two_rpow_entropy {M kmax : ℕ} {α : ℝ}
     (hα0 : 0 < α) (hα1 : α ≤ 1 / 2) (hk : (kmax : ℝ) ≤ α * (M : ℝ)) :
     (∑ k ∈ Finset.range (kmax + 1), (Nat.choose M k : ℝ)) ≤
       (2 : ℝ) ^ ((M : ℝ) * binaryEntropy α) := by
-  have hlog2 : Real.log 2 ≠ 0 := ne_of_gt (Real.log_pos (by norm_num))
   have h2 : (2 : ℝ) ^ ((M : ℝ) * binaryEntropy α) =
       Real.exp ((M : ℝ) * Real.binEntropy α) := by
-    rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2),
-      binaryEntropy_eq_binEntropy_div_log_two hα0.le (by linarith)]
-    congr 1
-    field_simp [hlog2]
+    rw [binaryEntropy_eq_binEntropy_div_log_two hα0.le (by linarith)]
+    real_log
   rw [h2]
   exact Cslib.sum_choose_le_exp_mul_binEntropy hα0.le hα1 hk
 
@@ -508,44 +482,9 @@ private lemma primitive3_stirling_bound {k c s ms : ℕ}
     positivity
   have hchoose_kms : (Nat.choose k ms : ℝ) ≤ (Real.exp 1 * (k : ℝ) / (ms : ℝ)) ^ ms :=
     choose_le_exp_pow hms_pos hms_le_k
-  have h1 : (Nat.choose k ms : ℝ) * ((ms : ℝ) / (k : ℝ)) ^ (c * s) ≤
-      Real.exp (ms : ℝ) * ((ms : ℝ) / (k : ℝ)) ^ (c * s - ms) := by
-    calc (Nat.choose k ms : ℝ) * ((ms : ℝ) / (k : ℝ)) ^ (c * s)
-        ≤ (Real.exp 1 * (k : ℝ) / (ms : ℝ)) ^ ms * ((ms : ℝ) / (k : ℝ)) ^ (c * s) :=
-          mul_le_mul_of_nonneg_right hchoose_kms (by positivity)
-      _ = (Real.exp 1) ^ ms * (((k : ℝ) / (ms : ℝ)) ^ ms * ((ms : ℝ) / (k : ℝ)) ^ (c * s)) := by
-          rw [mul_div_assoc, mul_pow, mul_assoc]
-      _ = Real.exp (ms : ℝ) * ((ms : ℝ) / (k : ℝ)) ^ (c * s - ms) := by
-          congr 1
-          · rw [← Real.exp_natCast_mul, mul_one]
-          · have hsplit : c * s = ms + (c * s - ms) := (Nat.add_sub_of_le hcs_ge_ms).symm
-            conv_lhs => rw [hsplit, pow_add, ← mul_assoc, ← mul_pow]
-            have hcancel : (k : ℝ) / (ms : ℝ) * ((ms : ℝ) / (k : ℝ)) = 1 := by
-              field_simp [hk_pos.ne', hms_posR.ne']
-            rw [hcancel, one_pow, one_mul]
-  have h2 : Real.exp (ms : ℝ) ≤ Real.exp M := Real.exp_le_exp.mpr hms_le_M
-  have h3 : ((ms : ℝ) / (k : ℝ)) ^ (c * s - ms) ≤ (M / (k : ℝ)) ^ ((c : ℝ) * (s : ℝ) - M) := by
-    calc ((ms : ℝ) / (k : ℝ)) ^ (c * s - ms)
-        ≤ (M / (k : ℝ)) ^ (c * s - ms) :=
-          pow_le_pow_left₀ (by positivity) (div_le_div_of_nonneg_right hms_le_M hk_pos.le) _
-      _ = (M / (k : ℝ)) ^ ((c * s - ms : ℕ) : ℝ) := (Real.rpow_natCast _ _).symm
-      _ ≤ (M / (k : ℝ)) ^ ((c : ℝ) * (s : ℝ) - M) := by
-          apply Real.rpow_le_rpow_of_exponent_ge (div_pos hM_pos hk_pos)
-            ((div_le_one hk_pos).mpr hmk)
-          rw [Nat.cast_sub hcs_ge_ms, Nat.cast_mul]; linarith
-  have h4 : Real.exp M * (M / (k : ℝ)) ^ ((c : ℝ) * (s : ℝ) - M) =
-      (((3 / 4 : ℝ) * Real.exp 3 * (c : ℝ) * (s : ℝ) / (k : ℝ)) ^ ((c : ℝ) / 4)) ^ s := by
-    have hexp : Real.exp M = (Real.exp 3) ^ (((c : ℝ) / 4) * (s : ℝ)) := by
-      rw [← Real.exp_mul]; congr 1; dsimp only [M]; ring
-    have hsub : (c : ℝ) * (s : ℝ) - M = ((c : ℝ) / 4) * (s : ℝ) := by dsimp only [M]; ring
-    rw [hexp, hsub, ← Real.mul_rpow (Real.exp_pos 3).le (div_nonneg hM_pos.le hk_pos.le),
-      ← Real.rpow_natCast _ s, ← Real.rpow_mul (by positivity)]
-    congr 1; dsimp only [M]; ring
-  calc (Nat.choose k ms : ℝ) * ((ms : ℝ) / (k : ℝ)) ^ (c * s)
-      ≤ Real.exp (ms : ℝ) * ((ms : ℝ) / (k : ℝ)) ^ (c * s - ms) := h1
-    _ ≤ Real.exp M * (M / (k : ℝ)) ^ ((c : ℝ) * (s : ℝ) - M) :=
-        mul_le_mul h2 h3 (by positivity) (Real.exp_pos M).le
-    _ = (((3 / 4 : ℝ) * Real.exp 3 * (c : ℝ) * (s : ℝ) / (k : ℝ)) ^ ((c : ℝ) / 4)) ^ s := h4
+  have hch_pos : (0 : ℝ) < Nat.choose k ms := Nat.cast_pos.2 (Nat.choose_pos hms_le_k)
+  have hcs_ge : (ms : ℝ) ≤ (c : ℝ) * s := by exact_mod_cast hcs_ge_ms
+  real_log [M, hchoose_kms, hms_le_M, hmk]
 
 /-- **Primitive 3 (Single-Weight Master Bound):** Works directly for both general `c` and `c = 12`
 without requiring a lower bound on `u`. -/
@@ -614,64 +553,10 @@ private lemma primitive3_bucket_per_weight {n s s_hi c k : ℕ} {u : ℝ}
     linarith
   refine le_trans (primitive3_single_weight_bound (by omega) hs2 hsn hmk) ?_
   apply pow_le_pow_left₀ (by positivity)
-  have hinner : (3 / 4 : ℝ) * Real.exp 3 * (c : ℝ) * (s : ℝ) / (k : ℝ) ≤
-      ((s : ℝ) / (s_hi : ℝ)) / (4 * u) := by
-    calc (3 / 4 : ℝ) * Real.exp 3 * (c : ℝ) * (s : ℝ) / (k : ℝ)
-        ≤ (3 / 4 : ℝ) * Real.exp 3 * (c : ℝ) * (s : ℝ) /
-            (3 * Real.exp 3 * (c : ℝ) * (s_hi : ℝ) * u) :=
-          div_le_div_of_nonneg_left (by positivity) (by positivity) hk_ge
-      _ = ((s : ℝ) / (s_hi : ℝ)) / (4 * u) := by
-          have he3 : Real.exp 3 ≠ 0 := (Real.exp_pos 3).ne'
-          field_simp [he3, hc_pos.ne', hshi_pos.ne', hu_pos.ne']
-  have hrpow_inner :
-      ((3 / 4 : ℝ) * Real.exp 3 * (c : ℝ) * (s : ℝ) / (k : ℝ)) ^ ((c : ℝ) / 4) ≤
-        ((s : ℝ) / (s_hi : ℝ)) ^ ((c : ℝ) / 4) /
-          ((4 : ℝ) ^ ((c : ℝ) / 4) * u ^ ((c : ℝ) / 4)) := by
-    calc ((3 / 4 : ℝ) * Real.exp 3 * (c : ℝ) * (s : ℝ) / (k : ℝ)) ^ ((c : ℝ) / 4)
-        ≤ (((s : ℝ) / (s_hi : ℝ)) / (4 * u)) ^ ((c : ℝ) / 4) :=
-          Real.rpow_le_rpow (by positivity) hinner (by positivity)
-      _ = ((s : ℝ) / (s_hi : ℝ)) ^ ((c : ℝ) / 4) / (4 * u) ^ ((c : ℝ) / 4) :=
-          Real.div_rpow (by positivity) (by positivity) _
-      _ = ((s : ℝ) / (s_hi : ℝ)) ^ ((c : ℝ) / 4) /
-            ((4 : ℝ) ^ ((c : ℝ) / 4) * u ^ ((c : ℝ) / 4)) := by
-          rw [Real.mul_rpow (by norm_num) hu_pos.le]
-  have h4pow : (4 : ℝ) ^ ((c : ℝ) / 4) = (2 : ℝ) ^ ((c : ℝ) / 2) := by
-    rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℝ) by norm_num, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2)]
-    congr 1; ring
-  have hratio_le1 : ((s : ℝ) / (s_hi : ℝ)) ^ ((c : ℝ) / 4 - 1) ≤ 1 := by
-    apply Real.rpow_le_one (by positivity) ((div_le_one hshi_pos).mpr (Nat.cast_le.mpr hsshi))
-    have hc8 : (8 : ℝ) ≤ c := Nat.cast_le.mpr hc
-    linarith
-  have hsplit_s :
-      (Real.exp 1 * (n : ℝ) / (s : ℝ)) * ((s : ℝ) / (s_hi : ℝ)) ^ ((c : ℝ) / 4) =
-        (Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) * ((s : ℝ) / (s_hi : ℝ)) ^ ((c : ℝ) / 4 - 1) := by
-    conv_lhs => rw [show ((c : ℝ) / 4) = 1 + ((c : ℝ) / 4 - 1) by ring,
-      Real.rpow_add (div_pos hs_pos hshi_pos), Real.rpow_one]
-    field_simp [hs_pos.ne', hshi_pos.ne']
-  calc (Real.exp 1 * (n : ℝ) / (s : ℝ)) *
-          (((3 / 4 : ℝ) * Real.exp 3 * (c : ℝ) * (s : ℝ) / (k : ℝ)) ^ ((c : ℝ) / 4))
-      ≤ (Real.exp 1 * (n : ℝ) / (s : ℝ)) *
-          (((s : ℝ) / (s_hi : ℝ)) ^ ((c : ℝ) / 4) /
-            ((4 : ℝ) ^ ((c : ℝ) / 4) * u ^ ((c : ℝ) / 4))) :=
-        mul_le_mul_of_nonneg_left hrpow_inner (by positivity)
-    _ = ((Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) * ((s : ℝ) / (s_hi : ℝ)) ^ ((c : ℝ) / 4 - 1)) /
-          ((2 : ℝ) ^ ((c : ℝ) / 2) * u ^ ((c : ℝ) / 4)) := by
-        rw [← mul_div_assoc, hsplit_s, h4pow]
-    _ ≤ (Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) /
-          ((2 : ℝ) ^ ((c : ℝ) / 2) * u ^ ((c : ℝ) / 4)) :=
-        div_le_div_of_nonneg_right
-          (by simpa using mul_le_mul_of_nonneg_left hratio_le1
-                (by positivity : (0 : ℝ) ≤ Real.exp 1 * (n : ℝ) / (s_hi : ℝ)))
-          (by positivity)
-    _ ≤ (Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) /
-          ((2 : ℝ) ^ ((c : ℝ) / 2) * (2 * Real.exp 1 * (n : ℝ) / (s_hi : ℝ))) :=
-        div_le_div_of_nonneg_left (by positivity) (by positivity)
-          (mul_le_mul_of_nonneg_left huc (by positivity))
-    _ = (1 / 2 : ℝ) * (2 : ℝ) ^ (-((c : ℝ) / 2)) := by
-        rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2)]
-        have he1 : Real.exp 1 ≠ 0 := (Real.exp_pos 1).ne'
-        have h2pos : (2 : ℝ) ^ ((c : ℝ) / 2) ≠ 0 := (Real.rpow_pos_of_pos (by norm_num) _).ne'
-        field_simp [he1, hn_pos.ne', hshi_pos.ne', h2pos]
+  have hs_le : (s : ℝ) ≤ s_hi := Nat.cast_le.mpr hsshi
+  have hc8 : (8 : ℝ) ≤ c := Nat.cast_le.mpr hc
+  have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
+  real_log [huc, hk_ge, hs_le]
 
 /-- **Primitive 3 (Bucket Form):** For `1 ≤ s_lo ≤ s_hi ≤ n`, `8 ≤ c`, `1 ≤ u`,
 `k = ⌈3 e^3 c s_hi u⌉`, and `u^{c/4} ≥ 2 e n / s_hi`, the failure probability over
