@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Split
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The closeness tester by flattening
@@ -347,24 +348,10 @@ theorem exists_isClosenessTester_closenessFlatteningTester [Nonempty α] {ε : �
   -- `n / (ε² √t)` is `√n / ε²` when `t = n` and `n^{2/3} ε^{-4/3}` when `t = n^{2/3} ε^{-4/3}`.
   have key : n / (ε ^ 2 * Real.sqrt t) ≤ M := by
     rcases min_choice n a with h | h
-    · rw [ht_def.trans h]
-      have hsn : 0 < Real.sqrt n := Real.sqrt_pos.mpr hn
-      calc n / (ε ^ 2 * Real.sqrt n) = Real.sqrt n / ε ^ 2 := by
-            rw [div_eq_div_iff (by positivity) (by positivity)]
-            nth_rewrite 1 [← Real.sq_sqrt hn.le]
-            ring
-        _ ≤ M := le_max_right _ _
-    · rw [ht_def.trans h]
-      have ha3 : a ^ 3 * ε ^ 4 = n ^ 2 := by
-        rw [ha_def, div_pow, ← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_mul hn.le,
-          ← Real.rpow_mul hε.le]
-        norm_num
-        exact div_mul_cancel₀ _ (by positivity)
-      calc n / (ε ^ 2 * Real.sqrt a) = a := by
-            rw [div_eq_iff (by positivity), ← sq_eq_sq₀ hn.le (by positivity), mul_pow, mul_pow,
-              Real.sq_sqrt ha.le]
-            linear_combination -ha3
-        _ ≤ M := le_max_left _ _
+    · exact (show n / (ε ^ 2 * Real.sqrt t) = Real.sqrt n / ε ^ 2 by real_log [t, h]).trans_le
+        (le_max_right _ _)
+    · exact (show n / (ε ^ 2 * Real.sqrt t) = a by real_log [t, h, a]).trans_le
+        (le_max_left _ _)
   refine ⟨⌈t⌉₊, ⌈2592 * n / (5 * ε ^ 2 * Real.sqrt t)⌉₊ + 1, ?_,
     isClosenessTester_closenessFlatteningTester_ceil ht (min_le_left _ _) hε⟩
   have h1 : (⌈t⌉₊ : ℝ) < t + 1 := Nat.ceil_lt_add_one ht.le

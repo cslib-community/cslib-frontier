@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Scheduler
 import CslibFrontier.Computability.Circuit.Boolean.MassProduction.FineParameters
 import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig
 import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate
-import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate.Packing
 import CslibFrontier.Foundations.Combinatorics.LineCode.Menu
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield

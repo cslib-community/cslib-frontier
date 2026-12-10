@@ -62,10 +62,6 @@ A client of `Composition.ForallChallenge`, `composeRoundEnvProg`, `Protocol.real
   `maskedOTToDDHProbDistinguisher`, and `roundEnvToDDHDistinguisher` (discharging `F.DDH setup`),
   plus a boundary witness confirming `maskedOTDDHProbReceiverViewWords` preserves unreduced raw
   coin bit strings (`[]` vs `[false]`).
-
-`CslibFrontierTests/Crypto/YaoLabelLength.lean` applies the evaluator bound
-`Yao.advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul` and discharges its hypotheses
-on the garbling scheme for a scheme of the library.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.

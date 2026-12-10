@@ -13,23 +13,16 @@ public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.Uni
 public import CslibFrontier.Computability.Complexity.Classes.PNPRounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Finset.Card
-import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Size
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.FunProp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -104,7 +97,9 @@ theorem card_repeat_accept_le {B R : ℕ} (good : (Fin B → Bool) → Bool) {α
     have hbern := Cslib.one_sub_pow_mul_one_add_mul_le_one hα0.le hα1 R
     have h3 : (3 : ℝ) * (1 - α) ^ R ≤ 1 := by
       have hpos : 0 ≤ (1 - α) ^ R := pow_nonneg (by linarith) R
-      have : (3 : ℝ) * (1 - α) ^ R ≤ (1 - α) ^ R * (1 + (R : ℝ) * α) := by nlinarith
+      have : (3 : ℝ) * (1 - α) ^ R ≤ (1 - α) ^ R * (1 + (R : ℝ) * α) := by
+        rw [mul_comm]
+        exact mul_le_mul_of_nonneg_left (by linarith) hpos
       linarith
     have h2pos : (0 : ℝ) ≤ (2 : ℝ) ^ (R * B) := by positivity
     calc (3 : ℝ) * (A.card : ℝ) ^ R
@@ -194,29 +189,23 @@ theorem card_mod_lower_bound {p n W : ℕ} [NeZero p] (hW : 4 * n * p ≤ 2 ^ W)
     have h1 : (1 - (p : ℝ) / (2 : ℝ) ^ W) * (2 : ℝ) ^ W = (2 : ℝ) ^ W - (p : ℝ) := by
       field_simp
     linarith
-  have hbern_lb : ∀ (x : ℝ) (k : ℕ), 0 ≤ x → x ≤ 1 → 1 - (k : ℝ) * x ≤ (1 - x) ^ k := by
-    intro x k hx0 hx1
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      push_cast
-      have : (1 - x) * (1 - (k : ℝ) * x) ≤ (1 - x) ^ (k + 1) := by
-        rw [pow_succ']
-        exact mul_le_mul_of_nonneg_left ih (by linarith)
-      nlinarith [sq_nonneg x]
   have hpow_lb : (3 / 4 : ℝ) ≤ (((q : ℝ) * (p : ℝ)) / (2 : ℝ) ^ W) ^ n := by
     rcases n with _ | n
     · norm_num
     · have hnp : 4 * ((n + 1 : ℕ) : ℝ) * (p : ℝ) ≤ (2 : ℝ) ^ W := by exact_mod_cast hW
       have hn1 : (1 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos n
       have hx1 : (p : ℝ) / (2 : ℝ) ^ W ≤ 1 := by
-        rw [div_le_one h2Wpos]; nlinarith
+        rw [div_le_one h2Wpos]
+        exact (le_mul_of_one_le_left (Nat.cast_nonneg p) (by linarith)).trans hnp
       have h34 : (3 / 4 : ℝ) ≤ 1 - ((n + 1 : ℕ) : ℝ) * ((p : ℝ) / (2 : ℝ) ^ W) := by
         have h1 : ((n + 1 : ℕ) : ℝ) * ((p : ℝ) / (2 : ℝ) ^ W) ≤ 1 / 4 := by
           rw [← mul_div_assoc, div_le_iff₀ h2Wpos]; linarith
         linarith
-      exact h34.trans ((hbern_lb _ (n + 1) (by positivity) hx1).trans
-        (pow_le_pow_left₀ (by linarith) hqp (n + 1)))
+      have hbern : 1 - ((n + 1 : ℕ) : ℝ) * ((p : ℝ) / (2 : ℝ) ^ W) ≤
+          (1 - (p : ℝ) / (2 : ℝ) ^ W) ^ (n + 1) := by
+        simpa [sub_eq_add_neg, mul_neg] using
+          one_add_mul_le_pow (a := -((p : ℝ) / (2 : ℝ) ^ W)) (by linarith) (n + 1)
+      exact h34.trans (hbern.trans (pow_le_pow_left₀ (by linarith) hqp (n + 1)))
   have hcardR : (S.card : ℝ) * (q : ℝ) ^ n ≤
       ((univ.filter fun U : Fin n → Fin W → Bool =>
         (fun i => ((BitString.equivFin W (U i) : ℕ) : ZMod p)) ∈ S).card : ℝ) := by
@@ -381,7 +370,8 @@ theorem rwGridParams_invariants {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
             = 400 * ((2 * m) ^ 3 * (4 * h + 1) ^ 3) := by ring
           _ ≤ 400 * ((2 * h) ^ 3 * (5 * h) ^ 3) := Nat.mul_le_mul_left 400 this
           _ = 400000 * h ^ 6 := by ring
-      have h400k : 400000 + 4 + 10 ≤ h ^ 2 := by nlinarith
+      have h400k : 400000 + 4 + 10 ≤ h ^ 2 :=
+        Nat.le_trans (by norm_num) (Nat.pow_le_pow_left hh_ge 2)
       have hh6 : 1 ≤ h ^ 6 := Nat.one_le_pow 6 h (by omega)
       have hh1 : h ≤ h ^ 6 := Nat.le_self_pow (by decide) h
       calc 400 * (2 * m) ^ 3 * (4 * h + 1) ^ 3 + 4 * h + 10
@@ -393,7 +383,8 @@ theorem rwGridParams_invariants {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
       have hB1 : max B 1 = B := Nat.max_eq_left (by unfold B rwPrimeBound; omega)
       rw [hB1] at hp2B
       have h2h : 2 * h ^ 8 < h ^ 9 := by
-        rw [pow_succ]; nlinarith [Nat.one_le_pow 8 h (by omega)]
+        rw [show h ^ 9 = h * h ^ 8 from pow_succ' h 8]
+        exact Nat.mul_lt_mul_of_pos_right (by omega) (Nat.pow_pos (by omega))
       have hh9 : h ^ 9 = 2 ^ (9 * e) := by dsimp only [h]; rw [← pow_mul, mul_comm]
       dsimp only [p]; omega
     have hw_le : p.size ≤ 9 * e + 1 := by
@@ -1075,7 +1066,9 @@ theorem rwNextGridParamsCap_eq {prev : RWGridParams} {nNext NNext : ℕ}
         ≤ 2 ^ (2 * nNext) := Nat.pow_le_pow_right two_pos he
       _ = (2 ^ nNext) ^ 2 := by rw [pow_mul']
       _ = (2 * NNext) ^ 2 := by rw [hN]
-      _ ≤ 4 * (NNext + 1) ^ 2 := by nlinarith
+      _ ≤ 4 * (NNext + 1) ^ 2 := by
+        rw [mul_pow]
+        exact Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (Nat.le_succ _) 2)
   rw [Nat.min_eq_right hle]
 
 /-- Base level `r = 0` capped grid parameters agreeing identically with `rwBaseGridParams` when
@@ -1101,8 +1094,11 @@ open ComputableInPolyTime
 
 private theorem rwPrimeBound_pt {α : Type} {enc : α ↪ List Bool} {h m : α → ℕ}
     (hh : ComputableInPolyTime h enc encUnary) (hm : ComputableInPolyTime m enc encUnary) :
-    ComputableInPolyTime (fun x => rwPrimeBound (h x) (m x)) enc encUnary := by
-  unfold rwPrimeBound; fun_prop
+    ComputableInPolyTime (fun x => rwPrimeBound (h x) (m x)) enc encUnary :=
+  unary_add' (unary_add'
+    (unary_mul' (unary_mul' (const 400) ((unary_pow 3).comp (unary_mul' (const 2) hm)))
+      ((unary_pow 3).comp (unary_add' (unary_mul' (const 4) hh) (const 1))))
+    (unary_mul' (const 4) hh)) (const 10)
 
 private theorem rwBertrandPrime_pt {α : Type} {enc : α ↪ List Bool} {B : α → ℕ}
     (hB : ComputableInPolyTime B enc encUnary) :

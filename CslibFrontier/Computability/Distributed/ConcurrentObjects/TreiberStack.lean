@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Basic
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Nonblocking
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Treiber's Lock-Free `CAS` Stack (Fresh-Node Step)
@@ -385,11 +386,9 @@ theorem treiberFreshNode_cas_fail_witnesses_intervening_cas {P V : Type u} [Deci
       j < k ∧ q ≠ p ∧ labels j = .exec q false ∧
         (states (j + 1)).head ≠ (states j).head ∧
         (states (j + 1)).threads q = .returning resp := by
-  obtain ⟨j, hj_lt, hj_chg⟩ : ∃ j < k, (states (j + 1)).head ≠ (states j).head := by
-    by_contra! hconst
-    exact hfail <| Nat.rec (motive := fun m => m ≤ k → (states m).head = expected)
-      (fun _ => hread)
-      (fun m ih hm => (hconst m (Nat.lt_of_succ_le hm)).trans (ih (Nat.le_of_succ_le hm))) k le_rfl
+  obtain ⟨j, -, hj_lt, hj_eq, hj_ne⟩ :=
+    Nat.exists_and_not_succ (P := fun m => (states m).head = expected) (Nat.zero_le k) hread hfail
+  have hj_chg : (states (j + 1)).head ≠ (states j).head := fun h => hj_ne (h.trans hj_eq)
   have htr_j := htr j hj_lt
   cases hlbl : labels j with
   | invoke q =>

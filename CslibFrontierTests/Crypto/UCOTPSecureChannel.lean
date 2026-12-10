@@ -5,13 +5,21 @@ Authors: Karn Seth
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Security
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Certificates
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Security
 
-/-! # Tests for the `(fke, fauth)`-hybrid one-time-pad secure channel -/
+set_option linter.privateModule false
 
-public section
+/-!
+# UC one-time-pad secure channel and certificate tests
+-/
+
+/-! ## Tests for the `(fke, fauth)`-hybrid one-time-pad secure channel -/
+
+section
 
 namespace Cslib.Crypto.Protocols.UC.OTPSecureChannelTests
 
@@ -287,3 +295,139 @@ example :
   simp [PMF.pure_map]
 
 end Cslib.Crypto.Protocols.UC.OTPSecureChannelTests
+
+end
+
+/-!
+## Tests for `OTPSecureChannel.Ports` and `OTPSecureChannel.Certificates`
+
+Concrete round-trip evaluations for every port equivalence and binary word decoder in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports`, concrete state
+sanitization checks on off-invariant `PadSimState` values, and a running deterministic boundary
+test of `padSimClean` at `κ = 1` with party `0` corrupt.
+-/
+
+section
+
+namespace CslibFrontierTests.Crypto.UCOTPSecureChannelCertificates
+
+open Cslib Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
+
+/-! ### Concrete word port decoder round-trips and off-image totality -/
+
+example : smtIn.queryDecoder.decode (smtIn.query (.send [true, false, true])) =
+    .send [true, false, true] := rfl
+example : smtIn.queryDecoder.decode [] = .recv := rfl
+example : smtIn.replyDecoder.decode (smtIn.reply [false, true]) = [false, true] := rfl
+
+example : authIn.queryDecoder.decode (authIn.query (.send [false])) = .send [false] := rfl
+example : authIn.queryDecoder.decode [] = .recv := rfl
+
+example : authBack.queryDecoder.decode (authBack.query .release) = .release := rfl
+example : authBack.queryDecoder.decode [] = .leak := rfl
+example : authBack.replyDecoder.decode (authBack.reply (some [true, false])) =
+    some [true, false] := rfl
+example : authBack.replyDecoder.decode [] = none := rfl
+
+example : smtBack.queryDecoder.decode (smtBack.query .arm) = .arm := rfl
+example : smtBack.queryDecoder.decode (smtBack.query .deliver) = .deliver := rfl
+example : smtBack.queryDecoder.decode [] = .status := rfl
+example : smtBack.replyDecoder.decode (smtBack.reply ⟨true, true, false⟩) =
+    ⟨true, true, false⟩ := rfl
+
+example : keIn.queryDecoder.decode (keIn.query ()) = () := rfl
+example : keIn.queryDecoder.decode [true, false, true] = () := rfl
+example : keIn.replyDecoder.decode (keIn.reply [true]) = [true] := rfl
+
+example : keBack.queryDecoder.decode (keBack.query (.deliver 1)) = .deliver 1 := rfl
+example : keBack.queryDecoder.decode (keBack.query (.setKey [false, true])) =
+    .setKey [false, true] := rfl
+example : keBack.queryDecoder.decode [] = .status := rfl
+example : keBack.replyDecoder.decode (keBack.reply (true, false)) = (true, false) := rfl
+
+/-! ### Composite word port round-trips -/
+
+example : smtParty.queryDecoder.decode (smtParty.query (1, .send [true])) =
+    (1, .send [true]) := rfl
+example : keParty.queryDecoder.decode (keParty.query (0, ())) = (0, ()) := rfl
+example : authIdealNetPort.queryDecoder.decode
+      (authIdealNetPort.query (.inl (0, .send [false, true]))) =
+    .inl (0, .send [false, true]) := rfl
+example : authIdealNetPort.queryDecoder.decode (authIdealNetPort.query (.inr .release)) =
+    .inr .release := rfl
+example : smtNet.queryDecoder.decode (smtNet.query (.inr .deliver)) = .inr .deliver := rfl
+example : smtNet.replyDecoder.decode (smtNet.reply (.inr ⟨false, true, true⟩)) =
+    .inr ⟨false, true, true⟩ := rfl
+example : keNet.queryDecoder.decode (keNet.query (.inr (.setKey [true, false]))) =
+    .inr (.setKey [true, false]) := rfl
+
+/-! ### Concrete `PadSimState.clean` evaluation -/
+
+example :
+    let bad : PadSimState :=
+      { auth := { secParam := 9, slot := { msg := some [true, false, true], released := true } }
+        ke := { secParam := 7, external := true, key := some [true] } }
+    bad.clean .xor 2 ∅ =
+      { auth := { secParam := 2, slot := { msg := none, released := false } }
+        ke := { secParam := 2, external := false, key := some [] } } := by
+  simp only [PadSimState.clean, PadScheme.xor]; decide
+
+example :
+    let good : PadSimState :=
+      { auth := { secParam := 9, slot := { msg := some [true, false], released := true } }
+        ke := { secParam := 7, external := false, key := some [false, true] } }
+    good.clean .xor 2 {0} =
+      { auth := { secParam := 2, slot := { msg := some [true, false], released := true } }
+        ke := { secParam := 2, external := true, key := some [false, true] } } := by
+  simp only [PadSimState.clean, PadScheme.xor]; decide
+
+/-! ### Running deterministic boundary regression test (`κ = 1`, `C = {0}`) -/
+
+example :
+    let Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR := fun _ _ => do
+      let _ ← queryAdv (.inr (.sub 1 (.inl (0, .send [true, false]))))
+      let r0 ← queryAdv (.inr (.sub 1 (.inr .leak)))
+      let _ ← queryAdv (.inr (.sub 1 (.inl (0, .send [true]))))
+      let r1 ← queryAdv (.inr (.sub 1 (.inr .leak)))
+      pure (match r0, r1 with
+        | .inr (.inr ⟨1, .inr none⟩), .inr (.inr ⟨1, .inr (some [true])⟩) => true
+        | _, _ => false)
+    (exec (fsmt PadScheme.xor.msgDom).toProtocol (padSimClean .xor) {0} Z 1 []).eval =
+      PMF.pure true := by
+  intro Z
+  have hstep : ∀ (j : Fin 2) (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j))
+      (x : (execMachine (fsmt PadScheme.xor.msgDom).toProtocol (padSimClean .xor) 1 {0}).State),
+      Machine.closeEval (((execMachine (fsmt PadScheme.xor.msgDom).toProtocol (padSimClean .xor)
+        1 {0}).handle (.inr (.inr (.sub j a)))).run x) =
+        PMF.pure ((Sum.inr (Sum.inr ⟨j, (padIdealNet .xor 1 {0} [] j a
+            (x.1.clean .xor 1 {0}, x.2)).1⟩) : PadRealR),
+          (padIdealNet .xor 1 {0} [] j a (x.1.clean .xor 1 {0}, x.2)).2) := by
+    rintro j a ⟨s, f⟩
+    change PadSimState at s; change SmtState at f
+    have hdraw : padDraws ({0} : Finset (Fin 2)) (s.clean .xor 1 {0}, f) = false := by
+      simp only [padDraws, PadSimState.needsCt, Finset.mem_singleton, not_true_eq_false,
+        decide_false, Bool.false_and]
+    change Machine.closeEval (((padIdealMachine .xor PadScheme.xor.ctGen 1 {0}).handle
+      (.inr (.inr (.sub j a)))).run (s.clean .xor 1 {0}, f)) = _
+    rw [padIdealMachine_handle_net]
+    simp only [hdraw, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]; rfl
+  change Machine.closeEval ((execMachine (fsmt PadScheme.xor.msgDom).toProtocol
+    (padSimClean .xor) 1 {0}).link (Z 1 [])) = PMF.pure true
+  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample,
+    Machine.closeEval_map, Z, queryAdv, Machine.runFrom_bind, Machine.runFrom_query,
+    Machine.runFrom_pure, Machine.closeEval_pure, hstep]
+  change (ProbComp.eval ((pure ({ secParam := 1 } : SmtState) : ProbComp SmtState) >>=
+    fun sP => (pure (PadSimState.initial 1 {0}) : ProbComp PadSimState) >>=
+      fun sA => pure (sA, sP))).bind _ = PMF.pure true
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  erw [PMF.pure_bind, PMF.pure_bind, PMF.pure_bind, PMF.pure_bind, PMF.pure_bind, PMF.pure_map]
+  refine congrArg PMF.pure ?_
+  simp only [padIdealNet, padFetchP, PadSimState.initial, PadSimState.clean, PadSimState.observe,
+    PadSimState.needsCt, PadSimState.materialise, PadSimState.stepSubP, PadSimState.flush,
+    PadSimState.due, authRouted, smtRouted, routedPure, routeNet, SmtState.backdoor,
+    AuthState.input, AuthState.backdoor, AuthSlot.submit, PadScheme.xor]
+  decide
+
+end CslibFrontierTests.Crypto.UCOTPSecureChannelCertificates
+
+end

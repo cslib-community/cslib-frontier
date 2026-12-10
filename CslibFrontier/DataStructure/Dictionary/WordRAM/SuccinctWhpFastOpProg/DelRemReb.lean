@@ -48,14 +48,6 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
-private theorem realizes_readHdrConst {ε : Type} [WordEncoding ε] {f : ε → ℕ}
-    (wBase : Wire f) (hdrOff : ℕ) :
-    Realizes .exact (fun e => readHdrProg (f e, hdrOff)) WordEncoding.encode WordEncoding.encode
-      (fun w e _ => Fits w hdrOff ∧ Fits w (f e + hdrOff)) (fun _ _ => 0) :=
-  ((Realizes.bind₀ (Wire.pureConst (ε := ε) hdrOff)
-    (((wBase.comp Wire.fst).prod Wire.snd).realizes realizes_readHdr)).congr
-      (fun _ => rfl)).consequence (fun _ _ _ _ _ h => ⟨h.1, h.2⟩) (fun _ _ => le_rfl)
-
 private def delRemRebCond (loc_del st_del rebAct rebCur oldEp : ℕ) : ℕ :=
   if rebAct = 1 ∧ loc_del < rebCur ∧ (st_del = 1 ∨ st_del = 2 + oldEp) then 1 else 0
 
@@ -150,7 +142,7 @@ theorem realizes_delRemRebGen :
   let E8 := ((E5 × ℕ) × HashRt) × ℕ
   let wD8 : Wire (fun p : E8 => p.1.1.1.1.1.1.1.1) :=
     wD5.comp (Wire.fst.comp (Wire.fst.comp Wire.fst))
-  let hPos := Realizes.bind₀ (realizes_readHdrConst (wBase.comp wD5) hdrRebCandSalt)
+  let hPos := Realizes.bind₀ (realizes_readHdr_const (wBase.comp wD5) hdrRebCandSalt)
     (Realizes.bind₀ ((wWpBase.comp (wD5.comp (Wire.fst (α := E5) (β := ℕ)))).realizes
         realizes_mkHashRtGen)
       (Realizes.bind₀ (((Wire.snd.prod (Wire.snd.comp (Wire.fst (α := E5 × ℕ) (β := HashRt)))).prod
@@ -161,7 +153,7 @@ theorem realizes_delRemRebGen :
           ((((wCpBase.comp (wD8.comp (Wire.fst (α := E8) (β := ℕ)))).prod Wire.snd).prod
             (Wire.snd.comp (Wire.fst (α := E8) (β := ℕ)))).realizes realizes_btreeDeleteGen))))
   let hRaw := (Realizes.bind₀ ((wCpBase.prod wB).realizes realizes_readRebActiveBGen)
-    (Realizes.bind₀ (realizes_readHdrConst (wBase.comp (Wire.fst (α := D) (β := ℕ)))
+    (Realizes.bind₀ (realizes_readHdr_const (wBase.comp (Wire.fst (α := D) (β := ℕ)))
         hdrRebScanCursor)
       (Realizes.bind₀ ((wBase.comp wD2).realizes realizes_readOldEp)
         (Realizes.bind₀ (wCond.realizes realizes_delRemRebCond)

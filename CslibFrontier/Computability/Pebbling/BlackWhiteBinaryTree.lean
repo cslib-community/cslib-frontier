@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.BlackWhite
 public import CslibFrontier.Computability.Pebbling.BinaryTree
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Black-white pebbling of complete binary trees
@@ -253,31 +254,6 @@ private theorem forcesBWPebbles_subinterval {V : Type*} [DecidableEq V] {G : Dig
     exact hb w hw' (hSR w hwS)
   exact ⟨a + j, by omega, by omega, S, hSsub, hSR, hScard⟩
 
-/-- Last index `i ∈ [a, s₀)` satisfying `P`, when `P a` holds and `P s₀` fails. -/
-private theorem exists_last_lt {P : ℕ → Prop} {a s₀ : ℕ} (has : a ≤ s₀)
-    (ha : P a) (hs : ¬ P s₀) :
-    ∃ i, a ≤ i ∧ i < s₀ ∧ P i ∧ ∀ t, i < t → t ≤ s₀ → ¬ P t := by
-  classical
-  let bad : Finset ℕ := (Finset.Icc a s₀).filter P
-  have hne : bad.Nonempty := ⟨a, Finset.mem_filter.2 ⟨Finset.mem_Icc.2 ⟨le_rfl, has⟩, ha⟩⟩
-  let i := bad.max' hne
-  have hi_mem := Finset.mem_filter.1 (Finset.max'_mem bad hne)
-  have hai : a ≤ i := (Finset.mem_Icc.1 hi_mem.1).1
-  have hi_lt : i < s₀ := lt_of_le_of_ne (Finset.mem_Icc.1 hi_mem.1).2 fun h => hs (h ▸ hi_mem.2)
-  refine ⟨i, hai, hi_lt, hi_mem.2, fun t hit hts htP => ?_⟩
-  have ht_mem : t ∈ bad := Finset.mem_filter.2 ⟨Finset.mem_Icc.2 ⟨by omega, hts⟩, htP⟩
-  exact absurd (Finset.le_max' bad t ht_mem) (not_le_of_gt hit)
-
-/-- First index `j ∈ (s₀, b]` satisfying `P`, when `P s₀` fails and `P b` holds. -/
-private theorem exists_first_gt {P : ℕ → Prop} {s₀ b : ℕ} (hsb : s₀ ≤ b)
-    (hs : ¬ P s₀) (hb : P b) :
-    ∃ j, s₀ < j ∧ j ≤ b ∧ P j ∧ ∀ t, s₀ ≤ t → t < j → ¬ P t := by
-  obtain ⟨k, _, hlt, hkP, hmax⟩ :=
-    exists_last_lt (P := fun k => P (b - k)) (Nat.zero_le (b - s₀))
-      (by simpa using hb) (by rwa [Nat.sub_sub_self hsb])
-  refine ⟨b - k, by omega, Nat.sub_le b k, hkP, fun t hst htj htP => ?_⟩
-  exact hmax (b - t) (by omega) (by omega) (by rwa [Nat.sub_sub_self (by omega)])
-
 /-- Last index `a ≤ s₀` where `R` is empty, and first index `b ≥ s₀` (`b ≤ b₀`) where `R` is
 empty, given that `R` is empty at `a₀ ≤ s₀` and `b₀ ≥ s₀` and nonempty at `s₀`. -/
 private theorem exists_empty_interval {V : Type*} [DecidableEq V] {R : Set V}
@@ -288,10 +264,11 @@ private theorem exists_empty_interval {V : Type*} [DecidableEq V] {R : Set V}
       RegionEmpty R (C a) ∧ RegionEmpty R (C b) ∧
       ∀ t, a < t → t < b → ∃ w ∈ (C t).pebbles, w ∈ R := by
   obtain ⟨a, ha_le, ha_s₀, hea, hleft⟩ :=
-    exists_last_lt (P := fun t => RegionEmpty R (C t)) ha₀ he_a₀ hne
+    Nat.exists_greatest_between (P := fun t => RegionEmpty R (C t)) ha₀ he_a₀
   obtain ⟨b, hs₀_b, hb_le, heb, hright⟩ :=
-    exists_first_gt (P := fun t => RegionEmpty R (C t)) hb₀ hne he_b₀
-  refine ⟨a, b, ha_le, ha_s₀, hs₀_b, hb_le, hea, heb, fun t hat htb => ?_⟩
+    Nat.exists_least_between (P := fun t => RegionEmpty R (C t)) hb₀ he_b₀
+  refine ⟨a, b, ha_le, lt_of_le_of_ne ha_s₀ fun h => hne (h ▸ hea),
+    lt_of_le_of_ne hs₀_b fun h => hne (h ▸ heb), hb_le, hea, heb, fun t hat htb => ?_⟩
   by_contra hcon
   push Not at hcon
   by_cases hts : t ≤ s₀
@@ -304,8 +281,9 @@ private theorem exists_last_placeBlack {V : Type*} [DecidableEq V] {G : Digraph 
     {v : V} (hva : v ∉ (C a).black) (hvs : v ∈ (C s₀).black) :
     ∃ i, a ≤ i ∧ i < s₀ ∧ v ∉ (C i).black ∧ (∀ u, G.Adj u v → u ∈ (C i).pebbles) ∧
       ∀ t, i < t → t ≤ s₀ → v ∈ (C t).black := by
-  obtain ⟨i, hai, hi_lt, hi_not, hmax⟩ :=
-    exists_last_lt (P := fun t => v ∉ (C t).black) has hva (not_not.2 hvs)
+  obtain ⟨i, hai, hi_le, hi_not, hmax⟩ :=
+    Nat.exists_greatest_between (P := fun t => v ∉ (C t).black) has hva
+  have hi_lt : i < s₀ := lt_of_le_of_ne hi_le fun h => hi_not (h ▸ hvs)
   have hkeep : ∀ t, i < t → t ≤ s₀ → v ∈ (C t).black :=
     fun t hit hts => not_not.1 (hmax t hit hts)
   have hv_next : v ∈ (C (i + 1)).black := hkeep (i + 1) (Nat.lt_succ_self i) hi_lt
@@ -324,8 +302,9 @@ private theorem exists_first_removeWhite {V : Type*} [DecidableEq V] {G : Digrap
     {v : V} (hvs : v ∈ (C s₀).white) (hvb : v ∉ (C b).white) :
     ∃ i, s₀ ≤ i ∧ i < b ∧ (∀ u, G.Adj u v → u ∈ (C i).pebbles) ∧
       ∀ t, s₀ ≤ t → t ≤ i → v ∈ (C t).white := by
-  obtain ⟨j, hs_lt, hjb, hnotj, hmin⟩ :=
-    exists_first_gt (P := fun t => v ∉ (C t).white) hsb (not_not.2 hvs) hvb
+  obtain ⟨j, hs_le, hjb, hnotj, hmin⟩ :=
+    Nat.exists_least_between (P := fun t => v ∉ (C t).white) hsb hvb
+  have hs_lt : s₀ < j := lt_of_le_of_ne hs_le fun h => hnotj (h ▸ hvs)
   have hkeep : ∀ t, s₀ ≤ t → t < j → v ∈ (C t).white :=
     fun t hst htj => not_not.1 (hmin t hst htj)
   have hprev : v ∈ (C (j - 1)).white := hkeep (j - 1) (by omega) (by omega)

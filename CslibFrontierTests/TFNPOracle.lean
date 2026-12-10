@@ -27,7 +27,7 @@ open Classical in
 /-- The answer relation of every oracle is decided with one query to that oracle. -/
 theorem answerRel_mem_FNPWithOracle (A : Set (List Bool)) :
     answerRel A ∈ FNPWithOracle A encBits := by
-  refine ⟨⟨1, fun x w h => by subst h; simp⟩,
+  refine mem_FNPWithOracle.2 ⟨⟨1, fun x w h => by subst h; simp⟩,
     fun xw => decide (xw.2 = [decide (xw.1 ∈ A)]), ?_, fun _ _ => by simp [answerRel]⟩
   exact ((computableInPolyTimeWithOracle_mem A).preprocess
     (ComputableInPolyTime.fst encBits encBits)).map_with
@@ -74,7 +74,7 @@ def bothBits (_ w : List Bool) : Prop := w = [false] ∨ w = [true]
 /-- The two-valued function is in `FNP` relative to every oracle. -/
 theorem bothBits_mem_FNPWithOracle (A : Set (List Bool)) :
     bothBits ∈ FNPWithOracle A encBits := by
-  refine ⟨⟨1, fun x w h => by rcases h with rfl | rfl <;> simp⟩,
+  refine mem_FNPWithOracle.2 ⟨⟨1, fun x w h => by rcases h with rfl | rfl <;> simp⟩,
     fun xw => decide (xw.2 = [false]) || decide (xw.2 = [true]), ?_,
     fun _ _ => by simp [bothBits]⟩
   exact (show ComputableInPolyTime (fun xw : List Bool × List Bool =>

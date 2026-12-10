@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Ring.GeomSum
 
@@ -53,14 +54,11 @@ theorem sum_range_rpow_abs_sub_le {q x : ℝ} (hq : 0 < q) (hq' : q ≤ 1 / 2) (
         rw [sum_range_add, ← sum_range_reflect (fun i : ℕ => q ^ |(i : ℝ) - x|), mul_sum, mul_sum]
         congr 1 <;> refine sum_congr rfl fun t ht => ?_
         · have ht : t ≤ i₀ := Nat.lt_succ_iff.1 (mem_range.1 ht)
-          rw [← rpow_natCast, ← rpow_add hq, show i₀ + 1 - 1 - t = i₀ - t by lia,
-            Nat.cast_sub ht, abs_of_nonpos (by cast_linarith)]
-          congr 1
-          ring
-        · rw [← rpow_natCast, ← rpow_add hq, abs_of_nonneg (by cast_linarith)]
-          congr 1
-          push_cast
-          ring
+          rw [show i₀ + 1 - 1 - t = i₀ - t by lia, Nat.cast_sub ht,
+            abs_of_nonpos (by cast_linarith)]
+          real_log
+        · rw [abs_of_nonneg (by cast_linarith)]
+          real_log
     _ ≤ q ^ (x - i₀) * (1 + 2 * q) + q ^ (i₀ + 1 - x) * (1 + 2 * q) := by
         gcongr <;> exact hgeom _
     _ = _ := by ring

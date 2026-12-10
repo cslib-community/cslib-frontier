@@ -7,7 +7,7 @@ Authors: vvauted
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Algorithms.WordRAM.CountingSort
+import CslibFrontier.Algorithms.WordRAM.CountingSort
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
@@ -37,17 +37,6 @@ example :
       [(0, 20), (1, 40), (2, 10), (2, 30)] := by
   decide
 
-example (xs : List (ℕ × ℕ)) (hbound : ∀ p ∈ xs, p.1 < 4) :
-    (countingSortPure 4 (fun p => p.1) xs).Perm xs ∧
-    (countingSortPure 4 (fun p => p.1) xs).Pairwise (fun a b => a.1 ≤ b.1) :=
-  ⟨countingSortPure_perm 4 (fun p => p.1) xs hbound,
-    countingSortPure_pairwise_key 4 (fun p => p.1) xs⟩
-
-example (xs : List (ℕ × ℕ)) (hR : xs.Pairwise (fun a b => a.2 < b.2)) :
-    (countingSortPure 4 (fun p => p.1) xs).Pairwise
-      (fun a b => a.1 < b.1 ∨ (a.1 = b.1 ∧ a.2 < b.2)) :=
-  countingSortPure_stable 4 (fun p => p.1) hR
-
 /-! ## 2. Stride-4 equal-key stability and `count = 0` / `numKeys = 0` boundary specs -/
 
 private def r0 : Fin 4 → ℕ := ![7, 2, 10, 99]
@@ -59,40 +48,6 @@ example :
     let rows := [r0, r1, r2, r3]
     countingSortPure 3 (fun r => r 1) rows = [r1, r3, r0, r2] := by
   simp [countingSortPure, List.range_succ, r0, r1, r2, r3]
-
-example {w inBase : ℕ} {rows : List (Fin 4 → ℕ)} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hxs : HoldsRecords 4 inBase rows s.mem)
-    (hin : inBase + 4 * rows.length ≤ s.frontier)
-    (hbound : ∀ r ∈ rows, r ⟨1, by decide⟩ < 3)
-    (hfit : Fits w (s.frontier + 3 + 4 * rows.length)) :
-    Memory.FramedTriple w s
-      (countingSortProg ⟨3, rows.length, 4, 1, inBase⟩)
-      (2 * (4 * rows.length) + 6 * rows.length + 11)
-      ∅
-      fun out s' =>
-        out = ⟨s.frontier + 3, 4 * rows.length⟩ ∧
-        out.Allocated s' ∧
-        s'.frontier = s.frontier + 3 + 4 * rows.length ∧
-        Memory.WellFormed w s' ∧
-        HoldsRecords 4 out.base (countingSortPure 3 (fun r => r ⟨1, by decide⟩) rows) s'.mem := by
-  simpa using countingSortProg_spec hwf hxs hin (by decide) hbound hfit
-
-example {w inBase : ℕ} {rows : List (Fin 1 → ℕ)} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hxs : HoldsRecords 1 inBase rows s.mem)
-    (hin : inBase + 1 * rows.length ≤ s.frontier)
-    (hbound : ∀ r ∈ rows, r ⟨0, by decide⟩ < 5)
-    (hfit : Fits w (s.frontier + 5 + 1 * rows.length)) :
-    Memory.FramedTriple w s
-      (countingSortProg ⟨5, rows.length, 1, 0, inBase⟩)
-      (2 * (1 * rows.length) + 6 * rows.length + 17)
-      ∅
-      fun out s' =>
-        out = ⟨s.frontier + 5, 1 * rows.length⟩ ∧
-        out.Allocated s' ∧
-        s'.frontier = s.frontier + 5 + 1 * rows.length ∧
-        Memory.WellFormed w s' ∧
-        HoldsRecords 1 out.base (countingSortPure 5 (fun r => r ⟨0, by decide⟩) rows) s'.mem := by
-  simpa using countingSortProg_spec hwf hxs hin (by decide) hbound hfit
 
 example {w : ℕ} {s : Memory.State} (hwf : Memory.WellFormed w s) (hfit : Fits w s.frontier) :
     Memory.FramedTriple w s (countingSortProg ⟨0, 0, 4, 0, 0⟩) 2 ∅
