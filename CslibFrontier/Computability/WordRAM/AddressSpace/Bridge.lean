@@ -660,93 +660,50 @@ theorem rDemonicExec_to_codeExecPeak {w L_peak n : ℕ} {c : Resizable.RCode B r
   | mono _ hT hPQ ih =>
     exact (ih hrf hx).mono (fun _ _ ⟨hp, hw, hpk, hby⟩ => ⟨hPQ _ hp, hw, hpk, hby⟩) hT
 
-private theorem pop_zero_above {t t' : AddressSpace}
-    (hz : ∀ a, t.frontier ≤ a → t.mem a = 0) (hpop : t.pop? = some t') :
-    ∀ a, t'.frontier ≤ a → t'.mem a = 0 := by
-  obtain ⟨_, rfl⟩ := AddressSpace.pop?_eq_some.mp hpop
-  intro a hge
-  simp only [Function.update_apply] at hge ⊢
-  exact ite_eq_left_iff.mpr fun hne => hz a (by omega)
-
-private theorem codeExecPeak_preserves {w n : ℕ} {c₀ : Code singleResizableSig B r}
-    {c : Resizable.RCode B r} (hc : c₀ = liftRCode c) {x : Data Unit r}
-    {post : Data Unit r → (Unit → ℕ) → Prop} (hw : (x.addressSpaces ()).width = w)
-    (hz : ∀ a, (x.addressSpaces ()).frontier ≤ a → (x.addressSpaces ()).mem a = 0)
-    (h : CodeExecPeak w c₀ x post n) :
-    CodeExecPeak w c₀ x (fun y peak => post y peak ∧ (y.addressSpaces ()).width = w ∧
-      ∀ a, (y.addressSpaces ()).frontier ≤ a → (y.addressSpaces ()).mem a = 0) n := by
-  induction h generalizing c with
-  | skip hp => exact .skip ⟨hp, hw, hz⟩
-  | op heval hp =>
-    cases c <;> cases hc
-    · obtain ⟨-, hwy, hzy⟩ := liftResizableOp_eval_eq_some hz heval
-      exact .op heval ⟨hp, hwy.trans hw, hzy⟩
-    · obtain ⟨t', hpop, rfl⟩ := Option.map_eq_some_iff.mp heval
-      exact .op heval ⟨hp, (AddressSpace.pop?_eq_some.mp hpop).2 ▸ hw, pop_zero_above hz hpop⟩
-  | @grow d t _ x₁ _ hfit hp =>
-    obtain rfl : t = () := rfl
-    refine .grow hfit fun v t' hpush => ?_
-    obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
-    refine ⟨hp v _ hpush, by simpa [Data.set, Data.setAddressSpace] using hw, fun a hge => ?_⟩
-    simp only [Data.set, Data.setAddressSpace, Function.update_self] at hge ⊢
-    rw [Function.update_of_ne (by omega), hz a (by omega)]
-  | seq _ _ ih₁ ih₂ =>
-    cases c <;> cases hc
-    exact .seq (ih₁ rfl hw hz) fun y p₁ ⟨hy, hwy, hzy⟩ => ih₂ y p₁ hy rfl hwy hzy
-  | branch_pos hc' _ ih =>
-    cases c <;> cases hc
-    exact .branch_pos hc' (ih rfl hw hz)
-  | branch_neg hc' _ ih =>
-    cases c <;> cases hc
-    exact .branch_neg hc' (ih rfl hw hz)
-  | loop_exit hc' hp => exact .loop_exit hc' ⟨hp, hw, hz⟩
-  | loop_iter hc' _ _ ihb ihl =>
-    cases c <;> cases hc
-    exact .loop_iter hc' (ihb rfl hw hz) fun y p₁ ⟨hy, hwy, hzy⟩ =>
-      ihl y p₁ hy (c := .loop _ _) rfl hwy hzy
-  | loopUntil_exit hc' hp => exact .loopUntil_exit hc' ⟨hp, hw, hz⟩
-  | loopUntil_iter hc' _ _ ihb ihl =>
-    cases c <;> cases hc
-    exact .loopUntil_iter hc' (ihb rfl hw hz) fun y p₁ ⟨hy, hwy, hzy⟩ =>
-      ihl y p₁ hy (c := .loopUntil _ _) rfl hwy hzy
-  | mono _ hsub hb ih =>
-    exact (ih hc hw hz).mono (fun _ _ ⟨hp, hwy, hzy⟩ => ⟨hsub _ _ hp, hwy, hzy⟩) hb
-
 private theorem codeExecPeak_join {w L_peak n₂ : ℕ} {c₂ : Resizable.RCode B r}
     {mid post : Data Unit r → (Unit → ℕ) → Prop}
-    (hpeak : ∀ y peak, post y peak → peak () ≤ L_peak)
-    (h₂ : ∀ (y : Data Unit r) (peak₁ : Unit → ℕ), mid y peak₁ →
-      CodeExecPeak w (liftRCode c₂) y
-        (fun z peak₂ => post z (fun t => max (peak₁ t) (peak₂ t))) n₂)
+    (hpeak : ∀ y peak, post y peak → (y.addressSpaces ()).width = w →
+      (∀ a, (y.addressSpaces ()).frontier ≤ a → (y.addressSpaces ()).mem a = 0) → peak () ≤ L_peak)
     (ih₂ : ∀ (y : Data Unit r) (peak₁ : Unit → ℕ), mid y peak₁ → (y.addressSpaces ()).width = w →
       (∀ a, (y.addressSpaces ()).frontier ≤ a → (y.addressSpaces ()).mem a = 0) →
       (∀ (z : Data Unit r) (peak₂ : Unit → ℕ),
-        post z (fun t => max (peak₁ t) (peak₂ t)) → peak₂ () ≤ L_peak) →
+        post z (fun t => max (peak₁ t) (peak₂ t)) → (z.addressSpaces ()).width = w →
+        (∀ a, (z.addressSpaces ()).frontier ≤ a → (z.addressSpaces ()).mem a = 0) →
+        peak₂ () ≤ L_peak) →
       Resizable.RDemonicExec w L_peak c₂ (toRData y) n₂ fun z =>
         (∃ peak₂ : Unit → ℕ, post (ofRData w z) (fun t => max (peak₁ t) (peak₂ t))) ∧
           ∀ a, z.frontier ≤ a → z.mem a = 0) :
-    (∀ y peak₁, mid y peak₁ → peak₁ () ≤ L_peak) ∧
+    (∀ y peak₁, mid y peak₁ → (y.addressSpaces ()).width = w →
+      (∀ a, (y.addressSpaces ()).frontier ≤ a → (y.addressSpaces ()).mem a = 0) →
+      peak₁ () ≤ L_peak) ∧
       ∀ y, (∃ peak₁, mid (ofRData w y) peak₁) ∧ (∀ a, y.frontier ≤ a → y.mem a = 0) →
         Resizable.RDemonicExec w L_peak c₂ y n₂ fun z =>
           (∃ peak, post (ofRData w z) peak) ∧ ∀ a, z.frontier ≤ a → z.mem a = 0 := by
-  refine ⟨fun y peak₁ hy => ?_, fun y ⟨⟨peak₁, hy⟩, hzy⟩ => ?_⟩
-  · obtain ⟨z, peak₂, hz'⟩ := (h₂ y peak₁ hy).exists_post
-    exact (Nat.max_le.mp (hpeak z _ hz')).1
-  · exact (ih₂ (ofRData w y) peak₁ hy rfl hzy fun z peak₂ hz' =>
-      (Nat.max_le.mp (hpeak z _ hz')).2).mono le_rfl fun _ ⟨⟨_, hp⟩, hzz⟩ => ⟨⟨_, hp⟩, hzz⟩
+  have step (y : Data Unit r) (peak₁ : Unit → ℕ) (hy : mid y peak₁)
+      (hwy : (y.addressSpaces ()).width = w)
+      (hzy : ∀ a, (y.addressSpaces ()).frontier ≤ a → (y.addressSpaces ()).mem a = 0) :=
+    ih₂ y peak₁ hy hwy hzy fun z peak₂ hz' hwz hzz => (Nat.max_le.mp (hpeak z _ hz' hwz hzz)).2
+  refine ⟨fun y peak₁ hy hwy hzy => ?_, fun y ⟨⟨peak₁, hy⟩, hzy⟩ => ?_⟩
+  · obtain ⟨z, ⟨⟨peak₂, hz'⟩, hzz⟩, _⟩ := (step y peak₁ hy hwy hzy).exists_post_frontier_le
+    exact (Nat.max_le.mp (hpeak (ofRData w z) _ hz' rfl hzz)).1
+  · exact (step (ofRData w y) peak₁ hy rfl hzy).mono le_rfl fun _ ⟨⟨_, hp⟩, hzz⟩ => ⟨⟨_, hp⟩, hzz⟩
 
 private theorem codeExecPeak_grow_inv {w L_peak : ℕ} {dst : Fin r} {x : Data Unit r}
     {post : Data Unit r → (Unit → ℕ) → Prop} (hw : (x.addressSpaces ()).width = w)
     (hz : ∀ a, (x.addressSpaces ()).frontier ≤ a → (x.addressSpaces ()).mem a = 0)
-    (hpeak : ∀ y peak, post y peak → peak () ≤ L_peak)
+    (hpeak : ∀ y peak, post y peak → (y.addressSpaces ()).width = w →
+      (∀ a, (y.addressSpaces ()).frontier ≤ a → (y.addressSpaces ()).mem a = 0) → peak () ≤ L_peak)
     (hfit : Fits w ((x.addressSpaces ()).frontier + 1))
     (hp : ∀ v t', (x.addressSpaces ()).push? v = some t' →
       let y := (x.setAddressSpace () t').set dst (x.addressSpaces ()).frontier
       post y (fun i => (y.addressSpaces i).frontier)) :
     Resizable.RDemonicExec (B := B) w L_peak (.grow dst) (toRData x) 1 fun y =>
       (∃ peak, post (ofRData w y) peak) ∧ ∀ a, y.frontier ≤ a → y.mem a = 0 := by
-  have hL : (x.addressSpaces ()).frontier + 1 ≤ L_peak :=
-    hpeak _ _ (hp 0 _ (AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩))
+  have hL : (x.addressSpaces ()).frontier + 1 ≤ L_peak := by
+    refine hpeak _ _ (hp 0 _ (AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩))
+      (by simpa [Data.set, Data.setAddressSpace] using hw) fun a ha => ?_
+    simp only [Data.set, Data.setAddressSpace, Function.update_self] at ha ⊢
+    rw [Function.update_of_ne (by omega), hz a (by omega)]
   refine .grow hL hfit fun mem' hgrow =>
     ⟨⟨fun _ => (x.addressSpaces ()).frontier + 1, ?_⟩, hgrow.2.2⟩
   let t' : AddressSpace := ⟨w, (x.addressSpaces ()).frontier + 1, mem'⟩
@@ -763,33 +720,40 @@ private theorem codeExecPeak_to_rDemonicExec_aux {w L_peak n : ℕ} {c₀ : Code
     (h : CodeExecPeak w c₀ x post n) {c : Resizable.RCode B r} (hc : c₀ = liftRCode c)
     (hw : (x.addressSpaces ()).width = w)
     (hz : ∀ a, (x.addressSpaces ()).frontier ≤ a → (x.addressSpaces ()).mem a = 0)
-    (hpeak : ∀ y peak, post y peak → peak () ≤ L_peak) :
+    (hpeak : ∀ y peak, post y peak → (y.addressSpaces ()).width = w →
+      (∀ a, (y.addressSpaces ()).frontier ≤ a → (y.addressSpaces ()).mem a = 0) →
+      peak () ≤ L_peak) :
     Resizable.RDemonicExec w L_peak c (toRData x) n fun y =>
       (∃ peak, post (ofRData w y) peak) ∧ ∀ a, y.frontier ≤ a → y.mem a = 0 := by
   induction h generalizing c with
   | skip hp =>
     cases c <;> cases hc
-    exact .skip (hpeak _ _ hp) ⟨⟨_, by rwa [ofRData_toRData hw]⟩, hz⟩
+    exact .skip (hpeak _ _ hp hw hz) ⟨⟨_, by rwa [ofRData_toRData hw]⟩, hz⟩
   | @op _ x₁ _ _ heval hp =>
     cases c <;> cases hc
     · obtain ⟨he', hwy, hzy⟩ := liftResizableOp_eval_eq_some hz heval
       have hwy' := hwy.trans hw
-      exact .op (hpeak _ _ hp) he' ⟨⟨_, by rwa [ofRData_toRData hwy']⟩, hzy⟩
+      exact .op (hpeak _ _ hp hwy' hzy) he' ⟨⟨_, by rwa [ofRData_toRData hwy']⟩, hzy⟩
     · obtain ⟨t', hpop, rfl⟩ := Option.map_eq_some_iff.mp heval
       obtain ⟨hpos, ht'⟩ := AddressSpace.pop?_eq_some.mp hpop
       have hwy : ((x₁.setAddressSpace () t').addressSpaces ()).width = w := by
         simpa [Data.setAddressSpace, ← ht'] using hw
-      have hzy := pop_zero_above hz hpop
+      have hzy : ∀ a, (x₁.addressSpaces ()).frontier - 1 ≤ a →
+          Function.update (x₁.addressSpaces ()).mem ((x₁.addressSpaces ()).frontier - 1) 0 a = 0 :=
+        fun a ha => by
+          rw [Function.update_apply]
+          exact ite_eq_left_iff.mpr fun hne => hz a (by omega)
       rw [← ofRData_toRData hwy] at hp
-      exact .shrink (hpeak _ _ hp) hpos
-        ⟨⟨_, by simpa [toRData, Data.setAddressSpace, ← ht', clear_succ, clear_zero] using hp⟩,
-          by simpa [toRData, ← ht', clear_succ, clear_zero] using hzy⟩
+      exact .shrink
+        (hpeak _ _ hp rfl (by simpa [ofRData, toRData, Data.setAddressSpace, ← ht'] using hzy))
+        hpos ⟨⟨_, by simpa [toRData, Data.setAddressSpace, ← ht', clear_succ, clear_zero] using hp⟩,
+          by simpa [toRData, clear_succ, clear_zero] using hzy⟩
   | grow hfit hp =>
     cases c <;> cases hc
     exact codeExecPeak_grow_inv hw hz hpeak hfit hp
-  | seq _ h₂ ih₁ ih₂ =>
+  | seq _ _ ih₁ ih₂ =>
     cases c <;> cases hc
-    obtain ⟨hpk₁, hcont⟩ := codeExecPeak_join hpeak h₂ fun y p₁ hy => ih₂ y p₁ hy rfl
+    obtain ⟨hpk₁, hcont⟩ := codeExecPeak_join hpeak fun y p₁ hy => ih₂ y p₁ hy rfl
     exact .seq (ih₁ rfl hw hz hpk₁) hcont
   | branch_pos hcond _ ih =>
     cases c <;> cases hc
@@ -799,21 +763,21 @@ private theorem codeExecPeak_to_rDemonicExec_aux {w L_peak n : ℕ} {c₀ : Code
     exact .branch_neg (mt (cond_holds_congr_mem ..).mpr hcond) (ih rfl hw hz hpeak)
   | loop_exit hcond hp =>
     cases c <;> cases hc
-    exact .loop_exit (hpeak _ _ hp) (mt (cond_holds_congr_mem ..).mpr hcond)
+    exact .loop_exit (hpeak _ _ hp hw hz) (mt (cond_holds_congr_mem ..).mpr hcond)
       ⟨⟨_, by rwa [ofRData_toRData hw]⟩, hz⟩
-  | loop_iter hcond _ h₂ ihb ihl =>
+  | loop_iter hcond _ _ ihb ihl =>
     cases c <;> cases hc
     obtain ⟨hpk₁, hcont⟩ :=
-      codeExecPeak_join (c₂ := .loop _ _) hpeak h₂ fun y p₁ hy => ihl y p₁ hy rfl
+      codeExecPeak_join (c₂ := .loop _ _) hpeak fun y p₁ hy => ihl y p₁ hy rfl
     exact (Resizable.RDemonicExec.loop_iter ((cond_holds_congr_mem ..).mp hcond)
       (ihb rfl hw hz hpk₁) hcont).mono (by omega) fun _ h => h
   | loopUntil_exit hcond hp =>
     cases c <;> cases hc
-    exact .loopUntil_exit (hpeak _ _ hp) ((cond_holds_congr_mem ..).mp hcond)
+    exact .loopUntil_exit (hpeak _ _ hp hw hz) ((cond_holds_congr_mem ..).mp hcond)
       ⟨⟨_, by rwa [ofRData_toRData hw]⟩, hz⟩
-  | loopUntil_iter hcond _ h₂ ihb ihl =>
+  | loopUntil_iter hcond _ _ ihb ihl =>
     cases c <;> cases hc
-    obtain ⟨hpk₁, hcont⟩ := codeExecPeak_join (c₂ := .loopUntil _ _) hpeak h₂
+    obtain ⟨hpk₁, hcont⟩ := codeExecPeak_join (c₂ := .loopUntil _ _) hpeak
       fun y p₁ hy => ihl y p₁ hy rfl
     exact (Resizable.RDemonicExec.loopUntil_iter (mt (cond_holds_congr_mem ..).mpr hcond)
       (ihb rfl hw hz hpk₁) hcont).mono (by omega) fun _ h => h
@@ -837,9 +801,7 @@ theorem codeExecPeak_to_rDemonicExec {w L_peak n : ℕ} {c : Resizable.RCode B r
       peak () ≤ L_peak) :
     Resizable.RDemonicExec w L_peak c (toRData x) n fun y =>
       (∃ peak, post (ofRData w y) peak) ∧ ∀ a, y.frontier ≤ a → y.mem a = 0 :=
-  (codeExecPeak_to_rDemonicExec_aux (codeExecPeak_preserves rfl hw hz h) rfl hw hz
-    fun y peak ⟨hp, hwy, hzy⟩ => hpeak y peak hp hwy hzy).mono le_rfl
-    fun _ ⟨⟨peak, hp, _, _⟩, hzy⟩ => ⟨⟨peak, hp⟩, hzy⟩
+  codeExecPeak_to_rDemonicExec_aux h rfl hw hz hpeak
 
 end AddressSpace
 

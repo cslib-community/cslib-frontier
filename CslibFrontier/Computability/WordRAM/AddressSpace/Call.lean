@@ -714,7 +714,7 @@ private theorem compileOp_sound [DecidableEq ι_c] {slotPc nextPc dilation bound
     obtain ⟨hpos, htp⟩ := AddressSpace.pop?_eq_some.mp hp
     have hvf : t'.frontier + 1 = ((adapters i).view x).frontier :=
       hti i ▸ htp ▸ Nat.sub_add_cancel hpos
-    exact lift_mut (dst := none) (stepRel := (· = t')) (canWrite_of_canShrink ht)
+    exact lift_mut (dst := none) (stepRel := (· = t')) (AddressSpaceMode.canWrite_of_canShrink ht)
       (fun _ _ h => h ▸ htp ▸ Nat.sub_le _ 1) (fun hns => absurd ht (by simp [hns]))
       (hsteps i) hnextPc hregs hstore hv hinv hc
       (((adapters i).shrink_spec (hinv i) (hti i ▸ hhr i) (hti i ▸ hp)).mono
@@ -838,7 +838,7 @@ private theorem compileBody_sound [DecidableEq ι_c]
     have hti := congrFun hstore i
     refine lift_mut (dst := some (d, (s.data.addressSpaces i).frontier))
       (stepRel := fun t' => ∃ v, (s.data.addressSpaces i).push? v = some t')
-      (canWrite_of_canGrow ht) (fun hng => absurd ht (by simp [hng]))
+      (AddressSpaceMode.canWrite_of_canGrow ht) (fun hng => absurd ht (by simp [hng]))
       (fun _ _ ⟨_, hp⟩ => (AddressSpace.push?_eq_some.mp hp).2 ▸ Nat.le_succ _) (hsteps i)
       (nextPc := bodyPc + offsetAt widths (s.pc + 1))
       (by simp only [widths, offsetAt_succ _ hpc, compiledInstrWidth, Nat.add_assoc]) hregs hstore

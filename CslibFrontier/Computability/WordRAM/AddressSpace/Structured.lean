@@ -434,7 +434,7 @@ theorem CodeExecPeak.assemble_sound [DecidableEq ι] {w pc bound contBound : ℕ
   | @branch_neg _ _ _ _ _ _ hcond _ ih =>
     have hj := (contains_after_assemble hp.cons_tail rfl).head
     exact branch_step hp.head (ih hp.cons_tail.append_left fun y peak hy => .jump hj (by
-      simpa only [Cslib.Program.Code.size, Nat.add_assoc, instructionSet] using hcont y peak hy))
+      simpa only [Cslib.Program.Code.size, Nat.add_assoc] using hcont y peak hy))
       (by simp [hcond]) (by omega)
   | loop_exit hcond h =>
     have hskip : DemonicHaltsPeak w p ⟨pc + _ + 3, _⟩ post contBound :=
@@ -475,9 +475,7 @@ theorem CodeExecPeak.program_halts [DecidableEq ι] {w bound : ℕ} {c : Code σ
   exact ⟨y, rfl, by rwa [show (fun t => max (peak t) (y.addressSpaces t).frontier) = peak from
     funext fun t => Nat.max_eq_left (hle t)]⟩
 
-/-- Every `CodeExecPeak` derivation admits at least one reachable post-state and peak-frontier
-vector. -/
-theorem CodeExecPeak.exists_post [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
+private theorem CodeExecPeak.exists_post [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop} (h : CodeExecPeak w c x post bound) :
     ∃ y peak, post y peak := by
   induction h with

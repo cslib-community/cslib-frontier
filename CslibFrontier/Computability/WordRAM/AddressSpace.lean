@@ -129,6 +129,20 @@ instance (m₁ m₂ : AddressSpaceMode) : Decidable (m₁ ≤ m₂) :=
     (m₁.canGrow = true → m₂.canGrow = true) ∧
     (m₁.canShrink = true → m₂.canShrink = true)))
 
+/-- Any address space mode permitting growth also permits writing. -/
+theorem canWrite_of_canGrow {m : AddressSpaceMode} (h : m.canGrow = true) :
+    m.canWrite = true := by
+  cases m with
+  | readOnly => cases h
+  | readWrite _ => rfl
+
+/-- Any address space mode permitting shrinking also permits writing. -/
+theorem canWrite_of_canShrink {m : AddressSpaceMode} (h : m.canShrink = true) :
+    m.canWrite = true := by
+  cases m with
+  | readOnly => cases h
+  | readWrite _ => rfl
+
 end AddressSpaceMode
 
 /-! ## Word address spaces -/

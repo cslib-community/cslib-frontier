@@ -228,20 +228,6 @@ variable {ι : Type*} {σ σ₁ σ₂ : AddressSpaceSig ι} {B B' : Basis} {r : 
   | .addressSpaceLen d t, x => x.put w d (x.addressSpaces t).frontier
   | .addressSpaceWidth d t, x => x.put w d (x.addressSpaces t).width
 
-/-- Any address space mode permitting growth also permits writing. -/
-theorem canWrite_of_canGrow {m : AddressSpaceMode} (h : m.canGrow = true) :
-    m.canWrite = true := by
-  cases m with
-  | readOnly => cases h
-  | readWrite _ => rfl
-
-/-- Any address space mode permitting shrinking also permits writing. -/
-theorem canWrite_of_canShrink {m : AddressSpaceMode} (h : m.canShrink = true) :
-    m.canWrite = true := by
-  cases m with
-  | readOnly => cases h
-  | readWrite _ => rfl
-
 private theorem bounded_set {w : ℕ} {x : Data ι r} (hx : x.Bounded w) {i : Fin r} {v : ℕ}
     (hv : Fits w v) : (x.set i v).Bounded w := by
   refine ⟨fun j => ?_, hx.2⟩
@@ -323,7 +309,7 @@ theorem Op.eval_readOnly_eq [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Da
   rcases eval_addressSpace_step h t with heq | ⟨hw, -⟩ | ⟨hs, -⟩
   · exact heq
   · exact absurd hw (by simp [hro])
-  · exact absurd (canWrite_of_canShrink hs) (by simp [hro])
+  · exact absurd (AddressSpaceMode.canWrite_of_canShrink hs) (by simp [hro])
 
 /-- No data instruction increases any address space's frontier. -/
 theorem Op.eval_frontier_le [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data ι r}
@@ -619,7 +605,7 @@ theorem DemonicHaltsPeak.readOnly_eq [DecidableEq ι] {w : ℕ} {p : Program σ 
     (fun heval ih t hro => (ih t hro).trans (Op.eval_readOnly_eq heval hro))
     (fun {d t x v t' _ _} ht _ _ ih i hro => ?_)
   rcases eq_or_ne i t with rfl | hit
-  · exact absurd (canWrite_of_canGrow ht) (by simp [hro])
+  · exact absurd (AddressSpaceMode.canWrite_of_canGrow ht) (by simp [hro])
   · simpa [Data.set, Data.setAddressSpace, Function.update_of_ne hit] using ih i hro
 
 /-- Every address space lacking grow permission ends with frontier at most its initial frontier and
