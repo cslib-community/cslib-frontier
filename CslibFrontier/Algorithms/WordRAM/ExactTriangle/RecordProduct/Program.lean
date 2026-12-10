@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Width
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Program
 public import CslibFrontier.Algorithms.WordRAM.NatLog
 public import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.PreservesMask
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Calling a queried product from an actual prepared record
@@ -24,7 +26,26 @@ performs raw-zero/one to canonical-signed doubling.
 
 The logarithm is computed by `NatLog.program`. Under `D=4^m`, dividing its binary result by two
 recovers `m` exactly. No layout, logarithm, execution or solver certificate is a runtime input.
-These definitions are internal stages of the complete record consumer.
+This module defines the adapter stages (`readRecord`, `logarithm`, `writeHeader`, `copyInputs`,
+`invoke`, `prepare`, `program`) and proves the execution lemmas for record decoding, depth
+recovery, header stores, and native array copying.
+
+## Main definitions
+
+* `RecordProduct.readRecord`, `RecordProduct.logarithm`, `RecordProduct.writeHeader`:
+  record descriptor load, binary logarithm recovery, and five-word header writer.
+* `RecordProduct.copy`, `RecordProduct.copyInputs`: relocated native array-copy stage.
+* `RecordProduct.invoke`, `RecordProduct.prepare`, `RecordProduct.program`:
+  callee invocation, preparation prefix, and complete per-record product program.
+
+## Main results
+
+* `RecordProduct.program_fixed`: fixed finite code size and physical-width independence.
+* `RecordProduct.exec_logarithm`, `RecordProduct.exec_readRecord`: charged depth recovery and
+  six-word record descriptor load.
+* `RecordProduct.exec_writeHeader`: fifteen-instruction five-word header write.
+* `RecordProduct.exec_copy`, `RecordProduct.exec_copyInputs`: relocated array copy and three-span
+  original-input copy execution.
 -/
 
 public section
@@ -170,5 +191,167 @@ end Reg
 /-- One fixed finite native program, independent of dimensions, record ordinal and word width. -/
 theorem program_fixed : program.size ≤ 131584 ∧ ¬program.ReadsWidth :=
   ⟨by decide +kernel, Code.not_readsWidth_of_readsWidthBool rfl⟩
+
+/-- The actual binary logarithm recovers twice the power-of-four exponent. -/
+private theorem log_two_four_pow (m : ℕ) : Nat.log 2 (4 ^ m) = 2 * m := by
+  rw [show 4 ^ m = 2 ^ (2 * m) by rw [Nat.pow_mul], Nat.log_pow (by decide)]
+
+private theorem logBank_injective : Function.Injective logBank := by
+  intro i j h
+  apply Fin.ext
+  simpa only [logBank, Nat.add_left_cancel_iff] using congrArg Fin.val h
+
+private theorem log_preserves : ∀ i : Fin 320,
+    i.val < 96 ∨ 100 ≤ i.val → logarithm.Preserves i := by decide +kernel
+
+/-- The computed logarithm is read from the actual existing loop, with no logarithm input
+certificate. Its charge is `8m+5` at a power of four. -/
+theorem exec_logarithm {W m : ℕ} (x : Data 320)
+    (hD : x.regs Reg.source = 4 ^ m) (hfit : Fits W (4 ^ m + 2 * m + 3)) :
+    ∃ y, ExecWithin W logarithm x y (8 * m + 5) ∧
+      y.regs Reg.destination = 2 * m ∧ y.mem = x.mem ∧
+      ∀ i : Fin 320, i.val < 96 ∨ 100 ≤ i.val → y.regs i = x.regs i := by
+  have harg : x.regs (logBank NatLog.arg) = 4 ^ m := hD
+  have hlog : Nat.log 2 (x.regs (logBank NatLog.arg)) = 2 * m := by
+    rw [harg, log_two_four_pow]
+  obtain ⟨y, hy, hr, hm, -, -⟩ := NatLog.exec_rename logBank logBank_injective x
+    (hfit.of_le (by omega)) (harg ▸ hfit.of_le (by omega)) (hlog ▸ hfit.of_le (by omega))
+  refine ⟨y, ?_, hr.trans hlog, hm, fun i hi => hy.regs_eq (log_preserves i hi)⟩
+  have he : 4 * Nat.log 2 (x.regs (logBank NatLog.arg)) + 5 = 8 * m + 5 := by omega
+  simpa only [logarithm, he] using hy
+
+/-- Read an actual six-word producer record at its computed ordinal. The input memory is
+unchanged; arbitrary source words are loaded, rather than supplied as predecoded registers. -/
+theorem exec_readRecord {W n D i out b : ℕ} (x : Data 320) (v : Fin 6 → ℕ)
+    (hD : x.mem 1 = D) (hn : x.mem 3 = n)
+    (hi : x.regs Reg.ordinal = i) (hout : x.regs 39 = out) (hb : x.regs 42 = b)
+    (hrec : out + i * (6 + 2 * (n * D)) + 6 ≤ b)
+    (hv : ∀ k : Fin 6, x.mem (out + i * (6 + 2 * (n * D)) + k.val) = v k)
+    (hfit : Fits W (b + 2 * (n * D) + D + n + 128)) :
+    ∃ y, ExecWithin W readRecord x y 28 ∧ y.mem = x.mem ∧
+      y.regs Reg.dimension = D ∧ y.regs Reg.size = n ∧
+      y.regs Reg.area = n * D ∧ y.regs Reg.twiceArea = 2 * (n * D) ∧
+      y.regs Reg.base = b ∧ y.regs Reg.record = out + i * (6 + 2 * (n * D)) ∧
+      y.regs Reg.rho = v 0 ∧ y.regs Reg.piece = v 1 ∧ y.regs Reg.queries = v 2 ∧
+      y.regs Reg.count = v 3 ∧ y.regs Reg.left = v 4 ∧ y.regs Reg.right = v 5 ∧
+      y.regs Reg.source = D ∧ y.regs Reg.one = 1 ∧ y.regs Reg.two = 2 ∧
+      y.regs Reg.nineteen = 19 ∧ y.regs Reg.four = 4 := by
+  let r := out + i * (n * D + n * D + 6)
+  have hmul : n * D + n * D + 6 = 6 + 2 * (n * D) := by omega
+  have hv' : ∀ k : Fin 6, x.mem (r + k.val) = v k := by simpa only [r, hmul] using hv
+  have hrec' : r + 6 ≤ b := by simpa only [r, hmul] using hrec
+  have hv0 : x.mem r = v 0 := hv' 0
+  have hv1 : x.mem (r + 1) = v 1 := hv' 1
+  have hv2 : x.mem (r + 1 + 1) = v 2 := hv' 2
+  have hv3 : x.mem (r + 1 + 1 + 1) = v 3 := hv' 3
+  have hv4 : x.mem (r + 1 + 1 + 1 + 1) = v 4 := hv' 4
+  have hv5 : x.mem (r + 1 + 1 + 1 + 1 + 1) = v 5 := hv' 5
+  dsimp only [r] at hrec' hv0 hv1 hv2 hv3 hv4 hv5
+  refine WP.exists_execWithin ?_
+  wram_exec [readRecord, hi, hout, hb, hD, hn, hv0, hv1, hv2, hv3, hv4, hv5]
+  wram_simp [hmul]
+  omega
+
+private theorem writeHeader_preserves : ∀ i : Fin 320, i.val < 78 → writeHeader.Preserves i := by
+  decide +kernel
+
+/-- Fifteen actual arithmetic/copy/store instructions write the five original header words.
+All metadata below register 78, including the complete producer bank, is preserved. -/
+theorem exec_writeHeader {W b m n A Q : ℕ} (x : Data 320)
+    (hb : x.regs Reg.base = b) (hm : x.regs Reg.destination = 2 * m)
+    (hA : x.regs Reg.twiceArea = 2 * A) (hQ : x.regs Reg.count = Q)
+    (hn : x.regs Reg.size = n) (h1 : x.regs Reg.one = 1) (h2 : x.regs Reg.two = 2)
+    (h19 : x.regs Reg.nineteen = 19) (h4 : x.regs Reg.four = 4)
+    (hfit : Fits W (b + 19 * m + 2 * A + 2 * Q + 64)) :
+    ∃ y, ExecWithin W writeHeader x y 15 ∧
+      (Block.mk b 5).Realizes y.mem ![4 + 2 * A + 2 * Q, 19 * m, m, n, Q] ∧
+      (∀ a, a < b ∨ b + 5 ≤ a → y.mem a = x.mem a) ∧
+      ∀ i : Fin 320, i.val < 78 → y.regs i = x.regs i := by
+  have hquot : 2 * m / 2 = m := by omega
+  refine WP.exists_execWithin_preserves (fun i hi => writeHeader_preserves i hi) ?_
+  wram_exec [writeHeader, hb, hm, hA, hQ, hn, h1, h2, h19, h4, hquot]
+  intro hpres
+  refine ⟨?_, fun a ha => by update_simp, hpres⟩
+  intro j
+  change Data.mem _ (b + j.val) = _
+  (fin_cases j <;> (dsimp; update_simp)) <;> omega
+
+theorem copyBank_injective : Function.Injective copyBank := fun _ _ h =>
+  Fin.ext (by simpa only [copyBank, Nat.add_left_cancel_iff] using congrArg Fin.val h)
+
+/-- The real copy loop preserves all adapter metadata and the complete producer register bank. -/
+theorem exec_copy {W s d n : ℕ} (x : Data 320)
+    (hs : x.regs Reg.source = s) (hd : x.regs Reg.destination = d)
+    (hn : x.regs Reg.length = n) (hsep : s + n ≤ d)
+    (hfit : Fits W (s + d + n + 2)) :
+    ∃ y, ExecWithin W copy x y (7 * n + 4) ∧
+      y.mem = ArrayCopy.copyPrefix x.mem s d n ∧
+      y.regs Reg.source = s ∧ y.regs Reg.destination = d ∧ y.regs Reg.length = n ∧
+      ∀ i : Fin 320, i.val < 96 ∨ 103 ≤ i.val → y.regs i = x.regs i := by
+  have hs' : (x.comap copyBank).regs ArrayCopy.src = s := hs
+  have hd' : (x.comap copyBank).regs ArrayCopy.dst = d := hd
+  have hn' : (x.comap copyBank).regs ArrayCopy.len = n := hn
+  obtain ⟨y, hy, ⟨ym, ysrc, ydst, ylen⟩, hframe⟩ := ExecWithin.rename_post copyBank_injective
+    (ArrayCopy.exec (w := W) (x.comap copyBank) (by fits) (by fits [hs', hn'])
+      (by fits [hd', hn']) (by simpa only [hs', hd', hn'] using hsep))
+  refine ⟨y, by simpa only [copy, hn'] using hy,
+    by simpa only [Data.comap_mem, hs', hd', hn'] using ym,
+    ysrc.trans hs', ydst.trans hd', ylen.trans hn', fun i hi => hframe i fun j hj => ?_⟩
+  have h : 96 + j.val = i.val := congrArg Fin.val hj
+  omega
+
+/-- All three original arrays are copied with native loops, at fourteen instructions per
+matrix cell/query pair plus constant argument and loop overhead. -/
+theorem exec_copyInputs {W b A Q s t q : ℕ} (x : Data 320)
+    (hb : x.regs Reg.base = b) (hA : x.regs Reg.area = A)
+    (hQ : x.regs Reg.count = Q) (hs : x.regs Reg.left = s)
+    (ht : x.regs Reg.right = t) (hq : x.regs Reg.queries = q)
+    (hsb : s + A ≤ b) (htb : t + A ≤ b) (hqb : q + 2 * Q ≤ b)
+    (hfit : Fits W (2 * b + 2 * A + 2 * Q + 64)) :
+    ∃ y, ExecWithin W copyInputs x y (14 * A + 14 * Q + 21) ∧
+      (∀ a < A, y.mem (b + 5 + a) = x.mem (s + a)) ∧
+      (∀ a < A, y.mem (b + 5 + A + a) = x.mem (t + a)) ∧
+      (∀ a < 2 * Q, y.mem (b + 5 + 2 * A + a) = x.mem (q + a)) ∧
+      (∀ a, a < b + 5 ∨ b + 5 + 2 * A + 2 * Q ≤ a → y.mem a = x.mem a) ∧
+      ∀ i : Fin 320, i.val < 96 → i ≠ Reg.address → y.regs i = x.regs i := by
+  refine WP.exists_execWithin ?_
+  unfold copyInputs deliverLeft deliverRight deliverQueries
+  wram_exec [hs, hb, hA]
+  wram_call (exec_copy (s := s) (d := b + 5) (n := A) _
+    (by wram_simp) (by wram_simp) (by wram_simp)
+    (by omega) (hfit.of_le (by omega))) with a ⟨am, asrc, adst, alen, ar⟩
+  wram_simp at am
+  have aA : a.regs Reg.area = A := (ar _ (Or.inl (by decide))).trans (by wram_simp [hA])
+  have aRight : a.regs Reg.right = t := (ar _ (Or.inl (by decide))).trans (by wram_simp [ht])
+  have aq : a.regs Reg.queries = q := (ar _ (Or.inl (by decide))).trans (by wram_simp [hq])
+  have aQ : a.regs Reg.count = Q := (ar _ (Or.inl (by decide))).trans (by wram_simp [hQ])
+  wram_exec [aRight, adst, aA]
+  wram_call (exec_copy (s := t) (d := b + 5 + A) (n := A) _
+    (by wram_simp) (by wram_simp)
+    (by wram_simp [alen]) (by omega) (hfit.of_le (by omega))) with c ⟨cm, csrc, cdst, clen, cr⟩
+  wram_simp at cm
+  have cA : c.regs Reg.area = A := (cr _ (Or.inl (by decide))).trans (by wram_simp [aA])
+  have cq : c.regs Reg.queries = q := (cr _ (Or.inl (by decide))).trans (by wram_simp [aq])
+  have cQ : c.regs Reg.count = Q := (cr _ (Or.inl (by decide))).trans (by wram_simp [aQ])
+  wram_exec [cq, cdst, cA, cQ]
+  wram_call (exec_copy (s := q) (d := b + 5 + A + A) (n := Q + Q) _
+    (by wram_simp) (by wram_simp) (by wram_simp)
+    (by omega) (hfit.of_le (by omega))) with y ⟨ym, ysrc, ydst, ylen, yr⟩
+  wram_simp at ym
+  refine ⟨by wram_simp; omega, fun j hj => ?_, fun j hj => ?_, fun j hj => ?_, fun j hj => ?_,
+    fun i hi hne => ?_⟩
+  · rw [ym, ArrayCopy.copyPrefix_outside (by omega), cm,
+      ArrayCopy.copyPrefix_outside (by omega), am, ArrayCopy.copyPrefix_read hj]
+  · rw [ym, ArrayCopy.copyPrefix_outside (by omega), cm, ArrayCopy.copyPrefix_read hj,
+      am, ArrayCopy.copyPrefix_outside (by omega)]
+  · rw [show b + 5 + 2 * A + j = b + 5 + A + A + j by omega, ym, ArrayCopy.copyPrefix_read
+      (by omega), cm, ArrayCopy.copyPrefix_outside (by omega), am,
+      ArrayCopy.copyPrefix_outside (by omega)]
+  · rw [ym, ArrayCopy.copyPrefix_outside (by omega), cm, ArrayCopy.copyPrefix_outside
+      (by omega), am, ArrayCopy.copyPrefix_outside (by omega)]
+  · obtain ⟨hsource, hdest, hlen⟩ : i ≠ Reg.source ∧ i ≠ Reg.destination ∧ i ≠ Reg.length := by
+      refine ⟨?_, ?_, ?_⟩ <;> rintro rfl <;> exact absurd hi (by decide)
+    rw [yr i (Or.inl hi)]
+    wram_simp [hsource, hdest, hlen, hne, cr i (Or.inl hi), ar i (Or.inl hi)]
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.RecordProduct

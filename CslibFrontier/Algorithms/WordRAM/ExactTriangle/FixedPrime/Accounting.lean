@@ -13,8 +13,6 @@ import CslibFrontier.Algorithms.ExactTriangle.FailureAccounting
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationBounds
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Detection
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QueryValues
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset

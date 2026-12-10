@@ -8,7 +8,7 @@ Authors: Erik Demaine
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationBounds
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Readback
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
 
 set_option linter.hashCommand false
 /-! ## WordRAMExactTriangleChunks -/

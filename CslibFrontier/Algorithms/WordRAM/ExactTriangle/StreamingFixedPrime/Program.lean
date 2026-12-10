@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Accounti
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Controller
 import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QuerySpan
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failures
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Nat.Div

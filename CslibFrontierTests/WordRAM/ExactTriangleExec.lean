@@ -15,7 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Program
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationInput
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QueryValues
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Program
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Exec
 import CslibFrontier.Computability.WordRAM.Compile
