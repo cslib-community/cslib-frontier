@@ -672,7 +672,7 @@ private theorem eval_exec_composeMulti_orMultiHybrid (m : ℕ) (coin : ProbComp 
         (fun b : Bool => (some b, ())) <$>
           ((List.finRange m).foldlM
             (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false) := rfl
-    erw [hstep, liftMultiParty_map]
+    erw [hstep, liftMultiParty, liftHetMultiParty_map]
     uc_norm [Option.getD_some]
   rw [habs_prog, Machine.eval_run_eq_bind_closeEval]
   have hinit :

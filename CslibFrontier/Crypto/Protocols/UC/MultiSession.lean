@@ -71,11 +71,7 @@ this is not the full Theorem 22** (remaining dynamic-spawning and PPT runtime ga
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.exec_composeFamily_dummy`,
-  `Cslib.Crypto.Protocols.UC.liftMultiParty_map`,
   `Cslib.Crypto.Protocols.UC.liftMultiParty_pure`,
-  `Cslib.Crypto.Protocols.UC.liftMultiParty_bind`,
-  `Cslib.Crypto.Protocols.UC.liftMultiParty_sample`,
-  `Cslib.Crypto.Protocols.UC.liftMultiParty_query`,
   `Cslib.Crypto.Protocols.UC.closeEval_runFrom_liftMultiParty_sample_bind`,
   `Cslib.Crypto.Protocols.UC.closeEval_runFrom_sessionRouter_liftMultiParty_query_pure`,
   `Cslib.Crypto.Protocols.UC.multiHybridWrap_handle_inl`,
@@ -252,45 +248,11 @@ theorem exec_composeFamily_dummy {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ N
   simp only [exec, execMachine, dummyAdversary, Machine.liftRight_id, Machine.run_comp,
     Machine.link_id, pkgComposeHetFamily, corruptRouter_comp, pkgAbsorbHetMultiHybrid]
 
-/-- Mapping over a multi-session party-interface program commutes with `liftMultiParty`. -/
-theorem liftMultiParty_map {m n : ℕ} {SubIn SubOut NQ NR α β : Type} (f : α → β)
-    (program : ProbOracleComp (multiPartySpec m n SubIn SubOut) α) :
-    liftMultiParty (NQ := NQ) (NR := NR) (f <$> program) = f <$> liftMultiParty program :=
-  liftHetMultiParty_map f program
-
 /-- Lifting a pure value through `liftMultiParty` yields the pure value. -/
 theorem liftMultiParty_pure {m n : ℕ} {SubIn SubOut NQ NR α : Type} (a : α) :
     liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
       (pure a) = pure a :=
   OracleComp.interpret_pure _ a
-
-/-- Lifting a bind through `liftMultiParty` distributes over the continuation. -/
-theorem liftMultiParty_bind {m n : ℕ} {SubIn SubOut NQ NR α β : Type}
-    (program : ProbOracleComp (multiPartySpec m n SubIn SubOut) α)
-    (k : α → ProbOracleComp (multiPartySpec m n SubIn SubOut) β) :
-    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
-      (program >>= k) = liftMultiParty program >>= fun a => liftMultiParty (k a) :=
-  liftHetMultiParty_bind program k
-
-/-- Lifting an embedded coin-sampling program through `liftMultiParty` leaves it unchanged. -/
-theorem liftMultiParty_sample {m n : ℕ} {SubIn SubOut NQ NR α : Type} (p : ProbComp α) :
-    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
-      (ProbOracleComp.sample p) = ProbOracleComp.sample p := by
-  rw [liftMultiParty, liftHetMultiParty]
-  erw [ProbOracleComp.interpret_sample]
-  exact (OracleComp.substitute_eq_interpret _ _).symm
-
-/-- A subroutine party call `(c.session, c.party)` with `c.input` passes through `liftMultiParty`
-as a session-indexed party query. -/
-theorem liftMultiParty_query {m n : ℕ} {SubIn SubOut NQ NR : Type}
-    (c : SubSessionCall m n SubIn) :
-    liftMultiParty (NQ := NQ) (NR := NR)
-        (ProbOracleComp.query (spec := multiPartySpec m n SubIn SubOut) c) =
-      ProbOracleComp.query
-        (spec := hetSessionSpec (m := m) n (fun _ => SubIn) (fun _ => SubOut)
-          (fun _ => NQ) (fun _ => NR))
-        ⟨c.session, Sum.inl (c.party, c.input)⟩ :=
-  liftHetMultiParty_query_inr c
 
 /-- Private samples lifted through `liftMultiParty` marginalize out of closed evaluation. -/
 theorem closeEval_runFrom_liftMultiParty_sample_bind {m n : ℕ}
@@ -320,7 +282,7 @@ theorem closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {m n : ℕ}
         (liftMultiParty (ProbOracleComp.query c >>= cont)) s) =
       Machine.closeEval ((sessionRouter C σ).runFrom
         (liftMultiParty (cont r)) (Function.update s c.session s')) := by
-  erw [liftMultiParty_bind, liftMultiParty_query]
+  erw [liftMultiParty, liftHetMultiParty_bind, liftHetMultiParty_query_inr]
   refine Machine.closeEval_runFrom_query_pure (sessionRouter C σ)
     ⟨c.session, Sum.inl (c.party, c.input)⟩ s r (Function.update s c.session s') _ ?_
   erw [SSP.parFinDep_handle, Machine.closeEval_map, hstep, PMF.pure_map]
@@ -340,8 +302,8 @@ theorem multiHybridWrap_handle_inr_outer {m n : ℕ}
     (q : NetQ) (s : M.State) :
     ((multiHybridWrap (NQ := NQ) (NR := NR) M).handle (.inr (.outer q))).run s =
       (fun p => (Sum.inl p.1, p.2)) <$> liftMultiParty ((M.handle (.inr q)).run s) := by
-  change liftMultiParty ((Sum.inl <$> M.handle (.inr q)).run s) = _
-  rw [StateT.run_map, liftMultiParty_map]
+  change liftHetMultiParty ((Sum.inl <$> M.handle (.inr q)).run s) = _
+  rw [StateT.run_map, liftHetMultiParty_map]
 
 /-- Subroutine network activation of `multiHybridWrap M` forwards directly to session `j`. -/
 theorem multiHybridWrap_handle_inr_sub {m n : ℕ}
