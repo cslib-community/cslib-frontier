@@ -8,12 +8,13 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
-import CslibFrontier.Crypto.Protocols.VOLE.CircuitConcrete
+import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 import CslibFrontier.Crypto.Protocols.VOLE.Concrete
 import CslibFrontier.Crypto.Protocols.VOLE.ICMExtractor
 import CslibFrontier.Crypto.Protocols.VOLE.KOSExtractor
 import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
-import CslibFrontier.Crypto.Protocols.VOLE.RingConcrete
+import CslibFrontier.Crypto.Protocols.VOLE.RingMAC
+import CslibFrontier.Foundations.Data.ZMod.PolynomialRoots
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.HashFamily.Polynomial

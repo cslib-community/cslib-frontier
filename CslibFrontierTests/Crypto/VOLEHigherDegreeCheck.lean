@@ -8,9 +8,9 @@ module
 
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
-import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck
+import CslibFrontier.Crypto.Protocols.VOLE.MaskedMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.MulCheck
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Probability.PMF.Uniform

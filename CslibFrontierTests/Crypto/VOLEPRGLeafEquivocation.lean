@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
-import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeSoundness
+import CslibFrontier.Crypto.Protocols.VOLE.Concrete
 import CslibFrontier.Crypto.Protocols.VOLE.PRGLeafEquivocation
 import CslibFrontier.Crypto.Protocols.VOLE.PRGLeafSeparation
 import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor

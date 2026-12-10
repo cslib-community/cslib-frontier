@@ -12,7 +12,8 @@ import CslibFrontier.Crypto.Protocols.UOV.Attacks
 import CslibFrontier.Crypto.Protocols.UOV.Games
 import CslibFrontier.Crypto.Protocols.VOLE.Basic
 import CslibFrontier.Crypto.Protocols.VOLE.PSI
-import CslibFrontier.Crypto.Protocols.VOLE.RingMulCheck
+import CslibFrontier.Crypto.Protocols.VOLE.RingMAC
+import CslibFrontier.Foundations.Data.ZMod.PolynomialRoots
 import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
