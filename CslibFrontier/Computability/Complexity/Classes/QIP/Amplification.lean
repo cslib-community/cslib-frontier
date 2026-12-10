@@ -48,8 +48,9 @@ finite-dimensional provers.
   completeness `1`).
 * `Cslib.Quantum.qip3_parallel_soundness`: `k`-fold parallel repetition achieves soundness at most
   `s ^ k` against arbitrary entangled provers.
-* `Cslib.Quantum.qip3_parallel_amplification_arbitrary`: uniform repetition count `k` driving
-  arbitrary soundness `s < 1` below any `ε > 0` while preserving perfect completeness `1`.
+* `Cslib.Quantum.qip3_parallel_amplification_arbitrary`: a single verifier-independent repetition
+  count `k` driving arbitrary soundness `s < 1` below any `ε > 0` while preserving perfect
+  completeness `1`.
 
 ## References
 
@@ -710,8 +711,9 @@ theorem acceptProb_parallelRepeatProver {V : QIPVerifier 3 VReg MReg}
     simp only [Fintype.sum_prod_type, f]
   rw [hprod, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
 
-/-- **Completeness of `k`-fold parallel repetition for 3-message QIP**: if `P` achieves acceptance
-probability `c ≥ 0`, then `parallelRepeatProver P k` achieves at least `c ^ k`. -/
+/-- Single-instance finite-dimensional completeness step for `k`-fold parallel repetition of a
+fixed 3-message verifier (#12378; not the uniform complexity-class theorem): if `P` achieves
+acceptance probability `c ≥ 0`, then `parallelRepeatProver P k` achieves at least `c ^ k`. -/
 theorem qip3_parallel_completeness {V : QIPVerifier 3 VReg MReg} [Nonempty PReg]
     {P : UnitaryProver V PReg} {c : ℝ} (hc0 : 0 ≤ c) (hc : c ≤ P.acceptProb) (k : ℕ) :
     c ^ k ≤ qipUnitaryValue (parallelRepeatVerifier V k) := by
