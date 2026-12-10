@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Succinctly Represented Nondeterministic Finite Automata

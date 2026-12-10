@@ -13,11 +13,8 @@ public import CslibFrontier.Algorithms.Reachability.Savitch
 public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Problems.SPACETM
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Reachability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Fintype.Card
 
 /-!
 # `PSPACE`-Completeness of Succinctly Represented NFA Non-Emptiness
