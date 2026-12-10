@@ -88,32 +88,31 @@ private theorem realizes_delRemCoreGen :
     obtain rfl := henv.2.2.1
     obtain ⟨hb0, hb1, _, _, _, hne_lo, _, _, ⟨hlic_le, lm, hv_l⟩, hom_fn, _⟩ :=
       validFastState_delete_bounds hv hb
-    set st_del := fs.locState b loc_del
+    set st_del := fs.locState b loc_del)
+  all_goals try exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep,
+    fun h2 => (hb0 loc_del hld h2).2.2, fun h3 => (hb1 loc_del hld h3).2.2⟩
+  all_goals (
     obtain ⟨_, _, hst1⟩ := delRemBufGenProg_fastStep henv
       (fun h2 => (hb0 loc_del hld h2).2.2) (fun h3 => (hb1 loc_del hld h3).2.2)
-      hseed hrep (st_del := st_del) (rKey_u := rKey_u) (s := s)
-    let buf1 := if st_del = 2 then
-      Function.update fs.buf 0 (bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf 0) rKey_u)
-    else if st_del = 3 then
-      Function.update fs.buf 1 (bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf 1) rKey_u)
-    else fs.buf
-    obtain ⟨_, _, hst2⟩ := delRemLiveGenProg_fastStep (fs := { fs with buf := buf1 }) henv
-      hv.curEp_or hb (hv.roles_valid b hb).1 hlic_le hv_l hfp_lt hst1.2.1 hst1.2.2.1
-      (st_del := st_del)
-    first
-    | exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep,
-        fun h2 => (hb0 loc_del hld h2).2.2, fun h3 => (hb1 loc_del hld h3).2.2⟩
-    | exact ⟨c, U, V, w, n_max, _, lm, henv, rfl, hst1.2.2.1, hv.curEp_or, hb,
-        (hv.roles_valid b hb).1, hlic_le, hv_l, hfp_lt⟩
-    | exact ⟨c, U, V, w, n_max, _, henv, rfl, hst2.2.2.1, hv.curEp_or, hb,
-        (hv.roles_valid b hb).2.1, fun ha1 => by
-          obtain ⟨hins_o, om, hv_o⟩ := hom_fn ha1
-          refine ⟨hins_o.le, om, ?_⟩
-          change ValidWhpSlice n_max (fs.overmarsInsCount b)
-            ((if _ then Function.update fs.slices (fs.liveSliceIdx b) _ else fs.slices)
-              (fs.overmarsSliceIdx b)) om
-          rwa [ite_update_apply_of_ne hne_lo.symm], hfp_lt⟩
-  )
+      hseed hrep (st_del := st_del) (rKey_u := rKey_u) (s := s))
+  all_goals try exact ⟨c, U, V, w, n_max, _, lm, henv, rfl, hst1.2.2.1, hv.curEp_or, hb,
+    (hv.roles_valid b hb).1, hlic_le, hv_l, hfp_lt⟩
+  let buf1 := if st_del = 2 then
+    Function.update fs.buf 0 (bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf 0) rKey_u)
+  else if st_del = 3 then
+    Function.update fs.buf 1 (bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf 1) rKey_u)
+  else fs.buf
+  obtain ⟨_, _, hst2⟩ := delRemLiveGenProg_fastStep (fs := { fs with buf := buf1 }) henv
+    hv.curEp_or hb (hv.roles_valid b hb).1 hlic_le hv_l hfp_lt hst1.2.1 hst1.2.2.1
+    (st_del := st_del)
+  exact ⟨c, U, V, w, n_max, _, henv, rfl, hst2.2.2.1, hv.curEp_or, hb,
+    (hv.roles_valid b hb).2.1, fun ha1 => by
+      obtain ⟨hins_o, om, hv_o⟩ := hom_fn ha1
+      refine ⟨hins_o.le, om, ?_⟩
+      change ValidWhpSlice n_max (fs.overmarsInsCount b)
+        ((if _ then Function.update fs.slices (fs.liveSliceIdx b) _ else fs.slices)
+          (fs.overmarsSliceIdx b)) om
+      rwa [ite_update_apply_of_ne hne_lo.symm], hfp_lt⟩
 
 private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U} {s : Memory.State}
@@ -232,25 +231,25 @@ theorem realizes_fastDeleteRemoveGen :
   all_goals (
     rcases d with ⟨⟨⟨⟨wp, base⟩, b⟩, loc_del⟩, u_val⟩
     dsimp only at *
-    try simp only [Prod.mk.eta] at *
     obtain ⟨c, U, V, w₀, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hb, hld, hu⟩ := h
     obtain rfl := henv.2.2.1
+    have hld_tl : loc_del < totalLocalCoordsWhp n_max := hld.trans_le (hv.bktCount_le b hb))
+  all_goals try exact ⟨c, U, V, w, n_max, θ, fs, henv, rfl, hseed, hrep, hb, hld_tl⟩
+  all_goals (
+    try simp only [Prod.mk.eta] at *
     have hcp_eq : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
       simp [mkWhpParams, Nat.not_lt.mpr henv.2.2.2.1]
     set u : Fin U := ⟨u_val, hu⟩
-    have hld_tl : loc_del < totalLocalCoordsWhp n_max := hld.trans_le (hv.bktCount_le b hb)
     obtain ⟨hri_st, hri_res, _, _⟩ :=
       delRemReadInfoGenProg_spec u henv hseed hrep hb hld_tl (s := s)
     dsimp only [u] at hri_st hri_res
-    obtain ⟨hfp_lt, _, hst_core, hce_o, hr_lt_o, hreb_fn_o⟩ :=
-      delRemCoreGenProg_fastStep u henv hseed hrep hv hb hld (s := s)
-    rw [hcp_eq, hri_st, hri_res] at *
-    first
-    | exact ⟨c, U, V, w, n_max, θ, fs, henv, rfl, hseed, hrep, hb, hld_tl⟩
-    | exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hb, hld, rfl, hfp_lt⟩
-    | exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hst_core.2.1, hst_core.2.2.1,
-        hce_o, hb, hr_lt_o, hreb_fn_o⟩
-  )
+    rw [hcp_eq, hri_st, hri_res] at *)
+  all_goals try exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hb, hld, rfl,
+    fpOfSalt_lt θ.2 (fs.bktSalt b) u⟩
+  obtain ⟨_, _, hst_core, hce_o, hr_lt_o, hreb_fn_o⟩ :=
+    delRemCoreGenProg_fastStep u henv hseed hrep hv hb hld (s := s)
+  exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hst_core.2.1, hst_core.2.2.1,
+    hce_o, hb, hr_lt_o, hreb_fn_o⟩
 
 theorem fastDeleteRemoveGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U} {s : Memory.State}

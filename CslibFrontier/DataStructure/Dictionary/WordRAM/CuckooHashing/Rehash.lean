@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Evict
-import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Randomized.UniformLoopExit
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
-import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
@@ -71,6 +69,87 @@ open Cslib.Probability
 open Cslib.Probability.PMF
 open scoped ENNReal
 
+/-! ### Fast footprint and representation congruence helpers -/
+
+private theorem layout_bounds (base c_exp n_max : ℕ) :
+    base + 20 = hashBase base ∧
+    hashBase base + hashPairSpace c_exp n_max = t1Base base c_exp n_max ∧
+    t1Base base c_exp n_max ≤ t2Base base c_exp n_max ∧
+    t2Base base c_exp n_max ≤ keysBase base c_exp n_max ∧
+    keysBase base c_exp n_max + n_max = valsBase base c_exp n_max ∧
+    valsBase base c_exp n_max + n_max = base + space c_exp n_max := by
+  refine ⟨rfl, rfl, Nat.le_add_right _ _, Nat.le_add_right _ _, rfl, ?_⟩
+  dsimp only [valsBase, keysBase, t2Base, t1Base, hashBase, space]
+  omega
+
+private theorem ne_scratch {base a k : ℕ} (ha : a < base + 11 ∨ base + 20 ≤ a)
+    (hlo : 11 ≤ k := by decide) (hhi : k < 20 := by decide) : a ≠ base + k :=
+  ha.elim (fun h => Nat.ne_of_lt (h.trans_le (Nat.add_le_add_left hlo base)))
+    (fun h => Nat.ne_of_gt ((Nat.add_lt_add_left hhi base).trans_le h))
+
+private theorem HeaderConstsRep.congr {base c_exp n_max U : ℕ} {mem mem' : ℕ → ℕ}
+    (h : HeaderConstsRep base c_exp n_max U mem)
+    (heq : ∀ a, base ≤ a → a < base + 11 → a ≠ base + 5 → mem' a = mem a) :
+    HeaderConstsRep base c_exp n_max U mem' := by
+  have c (k : ℕ) (hk : k < 11 := by decide) (h5 : k ≠ 5 := by decide) :
+      mem' (base + k) = mem (base + k) := heq _ (Nat.le_add_right _ _) (by omega) (by omega)
+  exact ⟨(heq _ le_rfl (by omega) (by omega)).trans h.1, (c 1).trans h.2.1, (c 2).trans h.2.2.1,
+    (c 3).trans h.2.2.2.1, (c 4).trans h.2.2.2.2.1, (c 6).trans h.2.2.2.2.2.1,
+    (c 7).trans h.2.2.2.2.2.2.1, (c 8).trans h.2.2.2.2.2.2.2.1,
+    (c 9).trans h.2.2.2.2.2.2.2.2.1, (c 10).trans h.2.2.2.2.2.2.2.2.2⟩
+
+private theorem TableSlotsRep.congr {base c_exp n_max U : ℕ}
+    {tbl : PureTable U (2 ^ tableBits n_max)} {mem mem' : ℕ → ℕ}
+    (h : TableSlotsRep (t1Base base c_exp n_max) (t2Base base c_exp n_max) tbl mem)
+    (heq : ∀ a, t1Base base c_exp n_max ≤ a → a < keysBase base c_exp n_max → mem' a = mem a) :
+    TableSlotsRep (t1Base base c_exp n_max) (t2Base base c_exp n_max) tbl mem' :=
+  ⟨fun b => (heq _ (Nat.le_add_right _ _)
+      ((Nat.add_lt_add_left b.isLt _).trans_le (Nat.le_add_right _ _))).trans (h.1 b),
+   fun b => (heq _ ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+      (Nat.add_lt_add_left b.isLt _)).trans (h.2 b)⟩
+
+private theorem KeysValsRep.congr {base c_exp n_max U V : ℕ} {ks : List (Fin U)}
+    {s : Dictionary.State U} {mem mem' : ℕ → ℕ}
+    (h : KeysValsRep base c_exp n_max U V ks s mem)
+    (h5 : mem' (base + 5) = mem (base + 5))
+    (heq : ∀ a, keysBase base c_exp n_max ≤ a → a < base + space c_exp n_max → mem' a = mem a) :
+    KeysValsRep base c_exp n_max U V ks s mem' := by
+  have hsp := (layout_bounds base c_exp n_max).2.2.2.2.2
+  refine ⟨h.1, h.2.1, h5.trans h.2.2.1, h.2.2.2.1, fun j hj => ?_, h.2.2.2.2.2⟩
+  have hlt : j < n_max := hj.trans_le h.2.1
+  exact ⟨(heq _ (Nat.le_add_right _ _) ((Nat.add_lt_add_left hlt _).trans_le
+      (hsp ▸ Nat.le_add_right _ _))).trans (h.2.2.2.2.1 j hj).1,
+    (h.2.2.2.2.1 j hj).2.trans (congrArg some (heq _ ((Nat.le_add_right _ _).trans
+      (Nat.le_add_right _ _)) (hsp ▸ Nat.add_lt_add_left hlt _)).symm)⟩
+
+private theorem keys_congr {base c_exp n_max U : ℕ} {ks : List (Fin U)} {m₁ m₂ : ℕ → ℕ}
+    (hlen : ks.length ≤ n_max)
+    (h : ∀ a, keysBase base c_exp n_max ≤ a → a < base + space c_exp n_max → m₁ a = m₂ a)
+    (hk : ∀ j (hj : j < ks.length), m₂ (keysBase base c_exp n_max + j) = ks[j].val) :
+    ∀ j (hj : j < ks.length), m₁ (keysBase base c_exp n_max + j) = ks[j].val :=
+  fun j hj => (h _ (Nat.le_add_right _ _) ((Nat.add_lt_add_left (hj.trans_le hlen) _).trans_le
+    ((layout_bounds base c_exp n_max).2.2.2.2.2 ▸ Nat.le_add_right _ _))).trans (hk j hj)
+
+private theorem notMem_cuckoo_space {base c_exp n_max a : ℕ}
+    (ha : a ∉ (Block.mk base (space c_exp n_max)).footprint) :
+    a < base ∨ base + space c_exp n_max ≤ a := by
+  rwa [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
+
+private theorem mem_regions {base c_exp n_max : ℕ} {m₁ m₂ : ℕ → ℕ}
+    (h : ∀ a, (a < base + 11 ∨ base + 20 ≤ a) →
+      (a < t1Base base c_exp n_max ∨ keysBase base c_exp n_max ≤ a) → m₁ a = m₂ a) :
+    (∀ a, base ≤ a → a < base + 11 → m₁ a = m₂ a) ∧
+    (∀ a, hashBase base ≤ a → a < hashBase base + hashPairSpace c_exp n_max → m₁ a = m₂ a) ∧
+    (∀ a, keysBase base c_exp n_max ≤ a → a < base + space c_exp n_max → m₁ a = m₂ a) ∧
+    (∀ a ∉ (Block.mk base (space c_exp n_max)).footprint, m₁ a = m₂ a) := by
+  obtain ⟨hl0, hl1, hl2, hl3, hl4, hl5⟩ := layout_bounds base c_exp n_max
+  exact ⟨fun a _ ha2 => h a (Or.inl ha2) (Or.inl (by omega)),
+    fun a ha1 ha2 => h a (Or.inr (by omega)) (Or.inl ha2),
+    fun a ha1 _ => h a (Or.inr (by omega)) (Or.inr ha1),
+    fun a ha => (notMem_cuckoo_space ha).elim
+      (fun hlt => h a (Or.inl (by omega)) (Or.inl (by omega)))
+      (fun hge => h a (Or.inr (by omega)) (Or.inr (by omega)))⟩
+
 /-! ### Table clearing and insertion-order replay (`clearTablesCode`, `replayLoopCode`) -/
 
 private def zeroRangeLoop : Code .exact 19 :=
@@ -90,14 +169,10 @@ private theorem zeroRangeLoop_exec {w : ℕ} :
         y.regs 0 = x.regs 0 ∧
         (∀ a, ptr ≤ a → a < ptr + rem → y.mem a = 0) ∧
         (∀ a, (a < ptr ∨ ptr + rem ≤ a) → y.mem a = x.mem a)
-  | 0, ptr, x, h16, h17, _, _, _ => by
-    have hcond : ¬(Cond.lt 16 17 : Cond 19).Holds x := by
-      simp [Cond.Holds, h16, h17]
-    exact ⟨x, Exec.loop_exit hcond, rfl, fun a hlo hhi => by omega, fun _ _ => rfl⟩
+  | 0, ptr, x, h16, h17, _, _, _ =>
+    ⟨x, Exec.loop_exit (by simp [Cond.Holds, h16, h17]), rfl, fun _ _ _ => by omega, fun _ _ => rfl⟩
   | rem + 1, ptr, x, h16, h17, h18, h15, hfit => by
-    have hcond : (Cond.lt 16 17 : Cond 19).Holds x := by
-      simp [Cond.Holds, h16, h17]
-    refine WP.Exact.exists_exec (WP.Exact.loop_iter hcond ?_)
+    refine WP.Exact.exists_exec (WP.Exact.loop_iter (by simp [Cond.Holds, h16, h17]) ?_)
     wram_exec [h16, h18, h15]
     wram_call (zeroRangeLoop_exec rem (ptr + 1) (by wram_simp)
       (by rw [show ptr + 1 + rem = ptr + (rem + 1) by omega]; wram_simp [h17])
@@ -105,8 +180,7 @@ private theorem zeroRangeLoop_exec {w : ℕ} :
     refine ⟨by omega, hy_0.trans (by wram_simp), fun a hlo hhi => ?_,
       fun a ha => (hy_frame a (by omega)).trans (by wram_simp)⟩
     by_cases ha : a = ptr
-    · subst a
-      exact (hy_frame ptr (Or.inl (by omega))).trans (by wram_simp)
+    · exact ha ▸ (hy_frame ptr (Or.inl (by omega))).trans (by wram_simp)
     · exact hy_zero a (by omega) (by omega)
 
 /-- Clears both cuckoo sub-tables `T₁` and `T₂` (`mem[t1Base .. keysBase - 1] ← 0`). -/
@@ -134,7 +208,6 @@ private theorem clearTablesCode_exec {w base c_exp n_max U : ℕ} {x : Data 19}
   have ⟨_, _, _, _, _, _, hm7, _, hm9, _⟩ := hhdr
   have hle_sp := le_space c_exp n_max
   have hle_hp := le_hashPairSpace c_exp n_max
-  have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
   have hkb_eq : keysBase base c_exp n_max = t1Base base c_exp n_max + 2 * tableSize n_max := by
     wram_omega
   unfold clearTablesCode clearTablesSteps loadHeaderCode
@@ -143,8 +216,13 @@ private theorem clearTablesCode_exec {w base c_exp n_max U : ℕ} {x : Data 19}
     (by wram_simp [hkb_eq]) (by wram_simp) (by wram_simp) (by rw [← hkb_eq]; wram_omega))
     with y ⟨hy_0, hy_zero, hy_frame⟩
   rw [← hkb_eq] at hy_zero hy_frame
-  exact ⟨by omega, by regs_frame, by struct_frame hhdr,
-    ⟨by mem_frame, by mem_frame⟩, by mem_frame⟩
+  exact ⟨by omega, hy_0.trans (by wram_simp [h0]),
+    hhdr.congr fun a _ ha2 _ => hy_frame a (Or.inl (ha2.trans_le
+      ((Nat.add_le_add_left (by decide : 11 ≤ 20) base).trans (Nat.le_add_right _ _)))),
+    ⟨fun b => hy_zero _ (Nat.le_add_right _ _)
+        ((Nat.add_lt_add_left b.isLt _).trans_le (Nat.le_add_right _ _)),
+     fun b => hy_zero _ ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+        (Nat.add_lt_add_left b.isLt _)⟩, hy_frame⟩
 
 /-- Index-based replay of `rem` remaining keys of `ks` starting at index `i` from `tbl`. -/
 private def pureReplayFrom {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (maxLoop : ℕ) (ks : List (Fin U)) :
@@ -166,21 +244,17 @@ private theorem pureReplayFrom_eq_foldlM {U m : ℕ} (h₁ h₂ : Fin U → Fin 
           (fun t p => pureEvict h₁ h₂ maxLoop t ⟨p.1, p.2⟩) tbl
   | [], pfx, tbl, _ => rfl
   | u :: sfx, pfx, tbl, hks => by
-    have hlt : pfx.length < ks.length := by
-      rw [hks, List.length_append, List.length_cons]; omega
-    have hget : ks[pfx.length] = u := by
-      subst hks
-      simp
-    simp only [List.length_cons, pureReplayFrom, hlt, ↓reduceDIte, hget,
-      List.zipIdx_cons, List.foldlM_cons]
-    cases hev : pureEvict h₁ h₂ maxLoop tbl ⟨u, pfx.length⟩ with
+    subst hks
+    have hlt : pfx.length < (pfx ++ u :: sfx).length := by simp
+    simp only [List.length_cons, pureReplayFrom, hlt, ↓reduceDIte, List.getElem_append_right le_rfl,
+      Nat.sub_self, List.getElem_cons_zero, List.zipIdx_cons, List.foldlM_cons]
+    cases pureEvict h₁ h₂ maxLoop tbl ⟨u, pfx.length⟩ with
     | none => rfl
     | some tbl' =>
-      have hks' : ks = (pfx ++ [u]) ++ sfx := by
-        rw [List.append_assoc, List.singleton_append]; exact hks
       have hlen' : (pfx ++ [u]).length = pfx.length + 1 := by simp
       rw [← hlen']
-      exact pureReplayFrom_eq_foldlM h₁ h₂ maxLoop ks sfx (pfx ++ [u]) tbl' hks'
+      exact pureReplayFrom_eq_foldlM h₁ h₂ maxLoop _ sfx (pfx ++ [u]) tbl'
+        (by rw [List.append_assoc, List.singleton_append])
 
 private theorem pureReplayFrom_eq_pureReplay {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (maxLoop : ℕ)
     (ks : List (Fin U)) :
@@ -198,16 +272,11 @@ private def syncReplayCondCode : Code .exact 19 :=
     (.op (.copy 16 17))))))
 
 private theorem syncReplayCondCode_exec {w base c_exp n_max idx allocCount act : ℕ} {x : Data 19}
-    (h0 : x.regs 0 = base)
-    (hm5 : x.mem (base + 5) = allocCount)
-    (hm16 : x.mem (base + 16) = act)
-    (hm17 : x.mem (base + 17) = idx)
+    (h0 : x.regs 0 = base) (hm5 : x.mem (base + 5) = allocCount)
+    (hm16 : x.mem (base + 16) = act) (hm17 : x.mem (base + 17) = idx)
     (hfit_end : Fits w (base + space c_exp n_max)) :
-    ∃ y : Data 19,
-      Exec w syncReplayCondCode x y 13 ∧
-      y.regs 0 = base ∧
-      y.regs 16 = (if act = 0 then idx else allocCount) ∧
-      y.regs 17 = allocCount ∧
+    ∃ y : Data 19, Exec w syncReplayCondCode x y 13 ∧ y.regs 0 = base ∧
+      y.regs 16 = (if act = 0 then idx else allocCount) ∧ y.regs 17 = allocCount ∧
       y.mem = x.mem := by
   have hle_sp := le_space c_exp n_max
   unfold syncReplayCondCode loadHeaderCode
@@ -231,20 +300,13 @@ private def replayIterSetupCode : Code .exact 19 :=
 
 private theorem replayIterSetupCode_exec {w base c_exp n_max U idx : ℕ}
     {ks : List (Fin U)} {x : Data 19}
-    (hhdr : HeaderConstsRep base c_exp n_max U x.mem)
-    (h0 : x.regs 0 = base)
-    (hm17 : x.mem (base + 17) = idx)
-    (hlt : idx < ks.length)
-    (hlen_le : ks.length ≤ n_max)
+    (hhdr : HeaderConstsRep base c_exp n_max U x.mem) (h0 : x.regs 0 = base)
+    (hm17 : x.mem (base + 17) = idx) (hlt : idx < ks.length) (hlen_le : ks.length ≤ n_max)
     (hmem_keys : ∀ j (hj : j < ks.length), x.mem (keysBase base c_exp n_max + j) = ks[j].val)
     (hfit_end : Fits w (base + space c_exp n_max)) :
-    ∃ y : Data 19,
-      Exec w replayIterSetupCode x y 29 ∧
-      y.regs 0 = base ∧
-      y.mem (base + 11) = ks[idx].val ∧
-      y.mem (base + 12) = idx ∧
-      y.mem (base + 15) = maxEvictions n_max ∧
-      y.mem (base + 16) = 1 ∧
+    ∃ y : Data 19, Exec w replayIterSetupCode x y 29 ∧ y.regs 0 = base ∧
+      y.mem (base + 11) = ks[idx].val ∧ y.mem (base + 12) = idx ∧
+      y.mem (base + 15) = maxEvictions n_max ∧ y.mem (base + 16) = 1 ∧
       y.mem (base + 17) = idx + 1 ∧
       (∀ a, a ≠ base + 11 → a ≠ base + 12 → a ≠ base + 15 →
         a ≠ base + 16 → a ≠ base + 17 → y.mem a = x.mem a) := by
@@ -309,26 +371,35 @@ private theorem replayLoopInner_execWithin {w base c_exp n_max U : ℕ}
         (∀ a, a ≠ base + 11 → a ≠ base + 12 → a ≠ base + 15 → a ≠ base + 16 → a ≠ base + 17 →
           (a < t1Base base c_exp n_max ∨ keysBase base c_exp n_max ≤ a) → y.mem a = x.mem a)
   | 0, idx, tbl, x, hhdr, hrep_hash, hslots, htiv, hidx_rem, _, hm16, _, _, h0, h16, h17 => by
-    have hidx_eq : idx = ks.length := by omega
     have hcond : ¬(Cond.lt 16 17 : Cond 19).Holds x := by
-      simp [Cond.Holds, h16, h17, hidx_eq]
-    refine ⟨x, ⟨2, by omega, Exec.loop_exit hcond⟩, h0, hhdr, hrep_hash,
+      simp [Cond.Holds, h16, h17, show idx = ks.length by omega]
+    exact ⟨x, ⟨2, by omega, Exec.loop_exit hcond⟩, h0, hhdr, hrep_hash,
       ⟨hm16, hslots, htiv⟩, fun _ _ _ _ _ _ _ => rfl⟩
   | rem + 1, idx, tbl, x, hhdr, hrep_hash, hslots, htiv, hidx_rem, hm5, hm16, hm17,
       hmem_keys, h0, h16, h17 => by
     have hlt : idx < ks.length := by omega
-    have hcond : (Cond.lt 16 17 : Cond 19).Holds x := by
-      simp [Cond.Holds, h16, h17, hlt]
-    have hle_hp := le_hashPairSpace c_exp n_max
+    have hcond : (Cond.lt 16 17 : Cond 19).Holds x := by simp [Cond.Holds, h16, h17, hlt]
     obtain ⟨s1, he_setup, hs1_0, hs1_11, hs1_12, hs1_15, hs1_16, hs1_17, hs1_frame⟩ :=
       replayIterSetupCode_exec hhdr h0 hm17 hlt hlen_le hmem_keys hfit_end
+    have hs1_eq (a) (ha : a < base + 11 ∨ base + 20 ≤ a) : s1.mem a = x.mem a :=
+      hs1_frame a (ne_scratch ha) (ne_scratch ha) (ne_scratch ha) (ne_scratch ha) (ne_scratch ha)
+    obtain ⟨hr1_hdr, hr1_hash, hr1_kv, _⟩ :=
+      mem_regions (c_exp := c_exp) (n_max := n_max) fun a ha _ => hs1_eq a ha
     obtain ⟨s2, he_ev, hs2_0, hs2_hdr, hs2_hash, hs2_res, hs2_frame⟩ :=
       evictLoopCode_execWithin (e := ⟨ks[idx], idx⟩)
-        (by struct_frame hhdr) (hrep_hash.congr_of_ge_hashBase (by mem_frame))
-        (by struct_frame hslots) htiv ⟨hlt, List.getElem?_eq_getElem hlt⟩ hlen_le
-        (by mem_frame) hs1_0 hs1_11 hs1_12 hs1_15 hs1_16 hfit_ev hw hfit_end
-    have hs2_5 : s2.mem (base + 5) = ks.length := by mem_frame
-    have hs2_17 : s2.mem (base + 17) = idx + 1 := by mem_frame
+        (hhdr.congr fun a h1 h2 _ => hr1_hdr a h1 h2) (hrep_hash.congr_of_footprint hr1_hash)
+        (hslots.congr fun a h1 _ => hs1_eq a (Or.inr ((Nat.le_add_right _ _).trans h1)))
+        htiv ⟨hlt, List.getElem?_eq_getElem hlt⟩ hlen_le (keys_congr hlen_le hr1_kv hmem_keys)
+        hs1_0 hs1_11 hs1_12 hs1_15 hs1_16 hfit_ev hw hfit_end
+    have hs2_eq a h11 h12 h15 h16 h17 hrg : s2.mem a = x.mem a :=
+      (hs2_frame a h11 h12 h15 h16 hrg).trans (hs1_frame a h11 h12 h15 h16 h17)
+    obtain ⟨hr2_hdr, _, hr2_kv, _⟩ := mem_regions (c_exp := c_exp) (n_max := n_max)
+      fun a ha hrg => hs2_eq a (ne_scratch ha) (ne_scratch ha) (ne_scratch ha)
+        (ne_scratch ha) (ne_scratch ha) hrg
+    have hs2_5 : s2.mem (base + 5) = ks.length := (hr2_hdr _ (by omega) (by omega)).trans hm5
+    have hs2_17 : s2.mem (base + 17) = idx + 1 :=
+      (hs2_frame _ (by omega) (by omega) (by omega) (by omega) (Or.inl ((Nat.add_lt_add_left
+        (by decide : 17 < 20) base).trans_le (Nat.le_add_right _ _)))).trans hs1_17
     obtain ⟨s3, he_sync, hs3_0, hs3_16, hs3_17, hs3_mem⟩ :=
       syncReplayCondCode_exec (c_exp := c_exp) (n_max := n_max) hs2_0 hs2_5 rfl hs2_17 hfit_end
     have he_body := he_setup.within.seq (he_ev.seq he_sync.within)
@@ -339,28 +410,25 @@ private theorem replayLoopInner_execWithin {w base c_exp n_max U : ℕ}
       stride_omega
         [evictRounds_le (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl ⟨ks[idx], idx⟩]
     simp only [pureReplayFrom, hlt, ↓reduceDIte]
-    cases hev_eq :
-        pureEvict (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl ⟨ks[idx], idx⟩ with
-    | none =>
-      rw [hev_eq] at hs2_res
-      have hcond3 : ¬(Cond.lt 16 17 : Cond 19).Holds s3 := by
-        simp [Cond.Holds, hs3_16, hs3_17, hs2_res]
-      refine ⟨s3, (he_body.loop_iter hcond (ExecWithin.loop_exit hcond3)).mono
-        (by rw [Nat.add_mul, Nat.one_mul]; omega), hs3_0, ?_⟩
-      rw [hs3_mem]
-      exact ⟨hs2_hdr, hs2_hash, hs2_res, by mem_frame⟩
-    | some tbl' =>
+    cases hev_eq : pureEvict (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl ⟨ks[idx], idx⟩
+    · rw [hev_eq] at hs2_res
+      exact ⟨s3, (he_body.loop_iter hcond (ExecWithin.loop_exit
+        (by simp [Cond.Holds, hs3_16, hs3_17, hs2_res]))).mono
+        ((Nat.add_mul rem 1 _).symm ▸ by omega), hs3_0, hs3_mem ▸ hs2_hdr, hs3_mem ▸ hs2_hash,
+        hs3_mem ▸ hs2_res, fun a h11 h12 h15 h16 h17 hrg =>
+          hs3_mem ▸ hs2_eq a h11 h12 h15 h16 h17 hrg⟩
+    · rename_i tbl'
       rw [hev_eq] at hs2_res
       obtain ⟨hs2_16_0, hs2_slots, hs2_tiv⟩ := hs2_res
-      rw [hs2_16_0] at hs3_16
-      simp only [↓reduceIte] at hs3_16
-      rw [← hs3_mem] at hs2_hdr hs2_hash hs2_slots hs2_5 hs2_16_0 hs2_17
       obtain ⟨y, he_rec, hy_0, hy_hdr, hy_hash, hy_res, hy_frame⟩ :=
-        replayLoopInner_execWithin hlen_le hfit_ev hw hfit_end rem (idx + 1) hs2_hdr hs2_hash
-          hs2_slots hs2_tiv (by omega) hs2_5 hs2_16_0 hs2_17
-          (by mem_frame) hs3_0 hs3_16 hs3_17
-      exact ⟨y, (he_body.loop_iter hcond he_rec).mono (by rw [Nat.add_mul, Nat.one_mul]; omega),
-        hy_0, hy_hdr, hy_hash, hy_res, by mem_frame⟩
+        replayLoopInner_execWithin hlen_le hfit_ev hw hfit_end rem (idx + 1)
+          (hs3_mem ▸ hs2_hdr) (hs3_mem ▸ hs2_hash) (hs3_mem ▸ hs2_slots) hs2_tiv (by omega)
+          (hs3_mem ▸ hs2_5) (hs3_mem ▸ hs2_16_0) (hs3_mem ▸ hs2_17)
+          (keys_congr hlen_le (fun a h1 h2 => hs3_mem ▸ hr2_kv a h1 h2) hmem_keys)
+          hs3_0 (by simpa only [hs2_16_0, ↓reduceIte] using hs3_16) hs3_17
+      exact ⟨y, (he_body.loop_iter hcond he_rec).mono ((Nat.add_mul rem 1 _).symm ▸ by omega),
+        hy_0, hy_hdr, hy_hash, hy_res, fun a h11 h12 h15 h16 h17 hrg =>
+          (hy_frame a h11 h12 h15 h16 h17 hrg).trans (hs3_mem ▸ hs2_eq a h11 h12 h15 h16 h17 hrg)⟩
 
 private theorem replayLoopCode_execWithin {w base c_exp n_max U : ℕ}
     {θ : Seed c_exp n_max U (tableBits n_max)} {ks : List (Fin U)} {x : Data 19}
@@ -390,28 +458,32 @@ private theorem replayLoopCode_execWithin {w base c_exp n_max U : ℕ}
       (∀ a, a ≠ base + 11 → a ≠ base + 12 → a ≠ base + 15 → a ≠ base + 16 → a ≠ base + 17 →
         (a < t1Base base c_exp n_max ∨ keysBase base c_exp n_max ≤ a) → y.mem a = x.mem a) := by
   have hle_sp := le_space c_exp n_max
-  have hle_hp := le_hashPairSpace c_exp n_max
   unfold replayLoopCode replayLoopSteps storeHeaderConstCode storeHeaderCode
   wram_exec [h0]
   refine WP.name fun s2 hs2 => ?_
-  have hs2_16 : s2.mem (base + 16) = 0 := by mem_frame
-  have hs2_17 : s2.mem (base + 17) = 0 := by mem_frame
-  have hs2_5 : s2.mem (base + 5) = ks.length := by mem_frame
+  have hs2_frame (a) (h16 : a ≠ base + 16) (h17 : a ≠ base + 17) : s2.mem a = x.mem a := by
+    wram_simp [hs2, h16, h17]
+  have hs2_16 : s2.mem (base + 16) = 0 := by wram_simp [hs2]
+  have hs2_17 : s2.mem (base + 17) = 0 := by wram_simp [hs2]
   obtain ⟨s3, he_sync, hs3_0, hs3_16, hs3_17, hs3_mem⟩ :=
-    syncReplayCondCode_exec (c_exp := c_exp) (n_max := n_max) (x := s2)
-      (by regs_frame) hs2_5 hs2_16 hs2_17 hfit_end
-  simp only [↓reduceIte] at hs3_16
+    syncReplayCondCode_exec (c_exp := c_exp) (n_max := n_max) (x := s2) (by wram_simp [hs2, h0])
+      ((hs2_frame _ (by omega) (by omega)).trans hm5) hs2_16 hs2_17 hfit_end
+  have hs3_eq (a) (ha : a < base + 11 ∨ base + 20 ≤ a) : s3.mem a = x.mem a :=
+    hs3_mem ▸ hs2_frame a (ne_scratch ha) (ne_scratch ha)
+  obtain ⟨hr3_hdr, hr3_hash, hr3_kv, _⟩ :=
+    mem_regions (c_exp := c_exp) (n_max := n_max) fun a ha _ => hs3_eq a ha
   refine WP.of_execWithin he_sync.within ?_
   wram_call (replayLoopInner_execWithin hlen_le hfit_ev hw hfit_end ks.length 0
-      (by struct_frame hhdr) (hrep_hash.congr_of_ge_hashBase (by mem_frame))
-      (by struct_frame hslots)
+      (hhdr.congr fun a h1 h2 _ => hr3_hdr a h1 h2) (hrep_hash.congr_of_footprint hr3_hash)
+      (hslots.congr fun a h1 _ => hs3_eq a (Or.inr ((Nat.le_add_right _ _).trans h1)))
       (fun _ h => False.elim (not_entryIn_empty _ h)) (Nat.zero_add _)
-      (by mem_frame) (by mem_frame) (by mem_frame)
-      (by mem_frame) hs3_0 hs3_16 hs3_17)
+      ((hr3_hdr _ (by omega) (by omega)).trans hm5) (hs3_mem.symm ▸ hs2_16) (hs3_mem.symm ▸ hs2_17)
+      (keys_congr hlen_le hr3_kv hmem_keys)
+      hs3_0 (by simpa only [↓reduceIte] using hs3_16) hs3_17)
     with y ⟨hy_0, hy_hdr, hy_hash, hy_res, hy_frame⟩
   rw [pureReplayFrom_eq_pureReplay] at hy_res
-  refine ⟨?_, hy_0, hy_hdr, hy_hash, hy_res, by mem_frame⟩
-  stride_omega
+  exact ⟨by stride_omega, hy_0, hy_hdr, hy_hash, hy_res, fun a h11 h12 h15 h16 h17 hrg =>
+    (hy_frame a h11 h12 h15 h16 h17 hrg).trans (hs3_mem ▸ hs2_frame a h16 h17)⟩
 
 /-! ### Las Vegas full-table rehashing (`rehashLoopCode`, `rehashLoopCode_execCodeDist`) -/
 
@@ -420,15 +492,10 @@ private def syncRehashCondCode : Code .exact 19 :=
         (.op (.const 18 0))
 
 private theorem syncRehashCondCode_exec {w base c_exp n_max act : ℕ} {x : Data 19}
-    (h0 : x.regs 0 = base)
-    (hm16 : x.mem (base + 16) = act)
+    (h0 : x.regs 0 = base) (hm16 : x.mem (base + 16) = act)
     (hfit_end : Fits w (base + space c_exp n_max)) :
-    ∃ y : Data 19,
-      Exec w syncRehashCondCode x y 4 ∧
-      y.regs 0 = base ∧
-      y.regs 17 = act ∧
-      y.regs 18 = 0 ∧
-      y.mem = x.mem := by
+    ∃ y : Data 19, Exec w syncRehashCondCode x y 4 ∧
+      y.regs 0 = base ∧ y.regs 17 = act ∧ y.regs 18 = 0 ∧ y.mem = x.mem := by
   have hle_sp := le_space c_exp n_max
   wram_exec [syncRehashCondCode, loadHeaderCode, h0, hm16]
   exact ⟨by regs_frame, by wram_simp, by wram_simp, rfl⟩
@@ -491,15 +558,15 @@ private theorem rehashDetTail_execWithin {w base c_exp n_max U V : ℕ}
         ¬(Cond.lt 18 17 : Cond 19).Holds y) := by
   intro θ₁
   obtain ⟨hz1_bdd, hz1_0, hz1_hdr, _, hz1_kv, hz1_mod⟩ := hinv
-  obtain ⟨hnodup, hlen_le, hm5, hdom_iff, hkv_idx, hvb⟩ := id hz1_kv
-  have hle_sp := le_space c_exp n_max
-  have hle_hp := le_hashPairSpace c_exp n_max
-  have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
+  obtain ⟨hnodup, hlen_le, hm5, hdom_iff, hkv_idx, _⟩ := id hz1_kv
   obtain ⟨s1, he_clr, hs1_0, hs1_hdr, hs1_slots, hs1_frame⟩ :=
     clearTablesCode_exec hz1_hdr hz1_0 hfit_end
   obtain ⟨s2, he_rep, hs2_0, hs2_hdr, hs2_hash, hs2_res, hs2_frame⟩ :=
-    replayLoopCode_execWithin hs1_hdr (hhash.congr_of_footprint (by mem_frame)) hs1_slots
-      (by mem_frame) hlen_le (fun j hj => by have := (hkv_idx j hj).1; mem_frame)
+    replayLoopCode_execWithin hs1_hdr
+      (hhash.congr_of_footprint fun a _ ha2 => hs1_frame a (Or.inl ha2)) hs1_slots
+      ((hs1_frame _ (Or.inl ((Nat.add_lt_add_left (by decide : 5 < 20) base).trans_le
+        (Nat.le_add_right _ _)))).trans hm5) hlen_le
+      (fun j hj => (hs1_frame _ (Or.inr (Nat.le_add_right _ _))).trans (hkv_idx j hj).1)
       hs1_0 hfit_ev hw hfit_end
   obtain ⟨y, he_sync, hy_0, hy_17, hy_18, hy_mem⟩ :=
     syncRehashCondCode_exec (c_exp := c_exp) (n_max := n_max) hs2_0 rfl hfit_end
@@ -508,36 +575,29 @@ private theorem rehashDetTail_execWithin {w base c_exp n_max U V : ℕ}
       (clearTablesSteps n_max + replayLoopSteps c_exp n_max U + 4) :=
     (he_clr.within.seq (he_rep.seq he_sync.within)).mono (by omega)
   rw [← hy_mem] at hs2_hdr hs2_hash hs2_res hs2_frame hy_17
+  obtain ⟨hr_hdr, hr_hash, hr_kv, hr_mod⟩ :=
+    mem_regions (c_exp := c_exp) (n_max := n_max) fun a ha hrg =>
+      (hs2_frame a (ne_scratch ha) (ne_scratch ha) (ne_scratch ha) (ne_scratch ha)
+        (ne_scratch ha) hrg).trans (hs1_frame a hrg)
   have hy_seed : extractSeed (hashBase base) c_exp n_max U (tableBits n_max) y.mem = θ₁ :=
-    extractSeed_congr_of_footprint (by mem_frame)
-  have hy_mod : Modifies (Block.mk base (space c_exp n_max)).footprint x₀.mem y.mem := by
-    mem_frame
-  have hy_kv : KeysValsRep base c_exp n_max U V ks s y.mem := by struct_frame hz1_kv
-  have hy_hash : HashPairRep (hashBase base) c_exp n_max U (tableBits n_max)
-      (extractSeed (hashBase base) c_exp n_max U (tableBits n_max) y.mem) y.mem := by
-    rw [hy_seed]; exact hs2_hash
+    extractSeed_congr_of_footprint hr_hash
   have hy_inv : RehashLoopInv w base c_exp n_max U V ks s x₀ y :=
-    ⟨hwithin.bounded hz1_bdd, hy_0, hs2_hdr, hy_hash.1, hy_kv, hy_mod⟩
-  have hiff : ¬(Cond.lt 18 17 : Cond 19).Holds y ↔
-      θ₁ ∈ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) ks := by
-    rw [mem_survivingSeeds]
-    cases hrep_eq : pureReplay (evalHash1 θ₁) (evalHash2 θ₁) (maxEvictions n_max) ks with
-    | none =>
-      rw [hrep_eq] at hs2_res
-      simp [Cond.Holds, hy_17, hy_18, hs2_res]
-    | some tbl' =>
-      rw [hrep_eq] at hs2_res
-      simp [Cond.Holds, hy_17, hy_18, hs2_res.1]
-  refine ⟨y, hwithin, hy_seed, ?_, hiff, fun hgood => hiff.mpr
-    (mem_survivingSeeds_of_goodForSet hnodup (fun u hu => (hdom_iff u).mp hu) hgood)⟩
+    ⟨hwithin.bounded hz1_bdd, hy_0, hs2_hdr, hs2_hash.1,
+      hz1_kv.congr (hr_hdr _ (by omega) (by omega)) hr_kv,
+      fun a ha => (hr_mod a ha).trans (hz1_mod a ha)⟩
   cases hrep_eq : pureReplay (evalHash1 θ₁) (evalHash2 θ₁) (maxEvictions n_max) ks with
   | none =>
     rw [hrep_eq] at hs2_res
-    exact Or.inl ⟨by simp [Cond.Holds, hy_17, hy_18, hs2_res], hy_inv⟩
+    have hc : (Cond.lt 18 17 : Cond 19).Holds y := by simp [Cond.Holds, hy_17, hy_18, hs2_res]
+    exact ⟨y, hwithin, hy_seed, Or.inl ⟨hc, hy_inv⟩, by simp [mem_survivingSeeds, hrep_eq, hc],
+      fun hgood => absurd (mem_survivingSeeds_of_goodForSet hnodup
+        (fun u hu => (hdom_iff u).mp hu) hgood) (by simp [mem_survivingSeeds, hrep_eq])⟩
   | some tbl' =>
     rw [hrep_eq] at hs2_res
-    exact Or.inr ⟨by simp [Cond.Holds, hy_17, hy_18, hs2_res.1], hy_inv, hy_hash, tbl',
-      by rwa [hy_seed], hs2_res.2.1⟩
+    have hnc : ¬(Cond.lt 18 17 : Cond 19).Holds y := by simp [Cond.Holds, hy_17, hy_18, hs2_res.1]
+    exact ⟨y, hwithin, hy_seed,
+      Or.inr ⟨hnc, hy_inv, hy_seed.symm ▸ hs2_hash, tbl', hy_seed.symm ▸ hrep_eq, hs2_res.2.1⟩,
+      by simp [mem_survivingSeeds, hrep_eq, hnc], fun _ => hnc⟩
 
 /-- Under the `≤ 1 / 2` rehash failure probability bound `hreh`, every duplicate-free key list `ks`
 of length at most `n_max` has a nonempty set of surviving seeds of cardinality at least half the
@@ -554,18 +614,11 @@ theorem survivingSeeds_card_and_nonempty {c_exp n_max U : ℕ}
       (survivingSeeds (Θ := Seed c_exp n_max U (tableBits n_max)) evalHash1 evalHash2
         (maxEvictions n_max) ks).Nonempty := by
   classical
-  have hcard_S : ks.toFinset.card ≤ n_max := by
-    rw [List.toFinset_card_of_nodup hnodup]
-    exact hlen
-  have hprob :
-      (PMF.uniformOfFintype (Seed c_exp n_max U (tableBits n_max))).toOuterMeasure
-        {θ : Seed c_exp n_max U (tableBits n_max) |
-          θ ∉ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) ks} ≤ 1 / 2 := by
-    refine le_trans (PMF.toOuterMeasure_mono _ ?_) (hreh ks.toFinset hcard_S)
-    rintro θ ⟨hnot, -⟩ hgood
-    exact hnot (mem_survivingSeeds_of_goodForSet hnodup
-      (fun u hu => List.mem_toFinset.mpr hu) hgood)
-  exact card_le_two_mul_card_of_uniformOfFintype_compl_le_half hprob
+  refine card_le_two_mul_card_of_uniformOfFintype_compl_le_half
+    ((PMF.toOuterMeasure_mono _ ?_).trans
+      (hreh ks.toFinset ((List.toFinset_card_of_nodup hnodup).symm ▸ hlen)))
+  rintro θ ⟨hnot, -⟩ hgood
+  exact hnot (mem_survivingSeeds_of_goodForSet hnodup (fun _ hu => List.mem_toFinset.mpr hu) hgood)
 
 private theorem rehashAttemptCode_execCodeDist {w base c_exp n_max U V : ℕ}
     {ks : List (Fin U)} {s : Dictionary.State U} {x₀ z : Data 19}
@@ -593,65 +646,57 @@ private theorem rehashAttemptCode_execCodeDist {w base c_exp n_max U V : ℕ}
       (1 : ℝ≥0∞) / 2 ≤ μ_att.toOuterMeasure {y | ¬(Cond.lt 18 17 : Cond 19).Holds y} := by
   classical
   obtain ⟨hz_bdd, hz_0, hz_hdr, hz_tab, hz_kv, hz_mod⟩ := hinv
-  have hle_sp := le_space c_exp n_max
-  have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
   obtain ⟨μ_res, hres_dist, hres_law, hres_supp⟩ :=
     resampleAtBaseCode_execCodeDist (w := w) (base := base) (c_exp := c_exp) (n_max := n_max)
       (U := U) (x := z) hz_tab hz_0 hfit_end hfit_q
+  obtain ⟨hl0, hl1, hl2, hl3, hl4, hl5⟩ := layout_bounds base c_exp n_max
   have hz1_inv : ∀ z1 ∈ μ_res.support,
       RehashLoopInv w base c_exp n_max U V ks s x₀ z1 ∧
       HashPairRep (hashBase base) c_exp n_max U (tableBits n_max)
         (extractSeed (hashBase base) c_exp n_max U (tableBits n_max) z1.mem) z1.mem := by
     intro z1 hz1
     obtain ⟨hz1_0, hz1_hash, hz1_frame⟩ := hres_supp z1 hz1
-    have hle_hp := le_hashPairSpace c_exp n_max
     exact ⟨⟨hres_dist.bounded hz_bdd z1 hz1, hz1_0,
-      by struct_frame hz_hdr, hz1_hash.1, by struct_frame hz_kv, by mem_frame⟩, hz1_hash⟩
+      hz_hdr.congr fun a _ ha2 _ => hz1_frame a (Or.inl (by omega)), hz1_hash.1,
+      hz_kv.congr (hz1_frame _ (Or.inl (by omega)))
+        (fun a ha1 _ => hz1_frame a (Or.inr (by omega))),
+      fun a ha => (hz1_frame a ((notMem_cuckoo_space ha).imp
+        (by omega) (by omega))).trans (hz_mod a ha)⟩, hz1_hash⟩
   choose! tailFn h_exec h_seed h_inv h_iff h_good using fun z1 (hz1 : z1 ∈ μ_res.support) =>
     rehashDetTail_execWithin (hz1_inv z1 hz1).1 (hz1_inv z1 hz1).2 hfit_ev hw hfit_end
   let μ_att : PMF (Data 19) := μ_res.map tailFn
   have hfull :
       ExecCodeDist w (rehashAttemptCode c_exp n_max) z μ_att
         (rehashAttemptSteps c_exp n_max U) := by
-    unfold rehashAttemptCode rehashAttemptSteps
-    apply WP.Dist.execCodeDist
-    wram_rand_call hres_dist with z1 hz1
-    · wram_rand_call (h_exec z1 hz1)
-      exact ⟨rfl, le_rfl⟩
-    · exact ⟨by simp only [μ_att, ← PMF.bind_pure_comp, Function.comp_def], by norm_cast; omega⟩
+    unfold rehashAttemptCode
+    refine (hres_dist.seq_const (fun z1 hz1 => ExecCodeDist.of_execWithin (h_exec z1 hz1))
+      (fun _ _ => le_rfl)).congr_dist
+      (by simp only [μ_att, ← PMF.bind_pure_comp, Function.comp_def]) ?_
+    dsimp only [rehashAttemptSteps]
+    norm_cast
+    omega
   have hlaw_att :
       μ_att.map (fun y => extractSeed (hashBase base) c_exp n_max U (tableBits n_max) y.mem) =
         seedLaw c_exp n_max U (tableBits n_max) := by
-    dsimp only [μ_att]
     rw [PMF.map_comp]
     exact (PMF.map_congr_on_support _ _ _ fun z1 hz1 => h_seed z1 hz1).trans hres_law
-  refine ⟨μ_att, hfull, hlaw_att, ?_, ?_⟩
-  · intro y hy
-    dsimp only [μ_att] at hy
-    rw [PMF.mem_support_map_iff] at hy
+  refine ⟨μ_att, hfull, hlaw_att, fun y hy => ?_, ?_⟩
+  · rw [PMF.mem_support_map_iff] at hy
     obtain ⟨z1, hz1, rfl⟩ := hy
-    exact ⟨h_inv z1 hz1, by rw [h_seed z1 hz1]; exact h_iff z1 hz1⟩
+    exact ⟨h_inv z1 hz1, (h_seed z1 hz1).symm ▸ h_iff z1 hz1⟩
   · let G : Set (Seed c_exp n_max U (tableBits n_max)) :=
       {θ' | GoodForSet (evalHash1 θ') (evalHash2 θ') (maxEvictions n_max) (Dictionary.dom s)}
-    have hcard_le : (Dictionary.dom s).card ≤ n_max := by
-      rw [hz_kv.card_dom_eq]; exact hz_kv.2.1
     have hgood_prob :
         (1 : ℝ≥0∞) / 2 ≤ (seedLaw c_exp n_max U (tableBits n_max)).toOuterMeasure G := by
       have h := Cslib.Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le _ G
-        (hreh (Dictionary.dom s) hcard_le)
+        (hreh (Dictionary.dom s) (hz_kv.card_dom_eq ▸ hz_kv.2.1))
       rwa [ENNReal.sub_eq_of_eq_add (by simp) (ENNReal.add_halves 1).symm] at h
     rw [← hlaw_att, PMF.toOuterMeasure_map_apply] at hgood_prob
-    refine le_trans hgood_prob (PMF.toOuterMeasure_mono μ_att ?_)
-    rintro y ⟨hyG, hy⟩
-    dsimp only [μ_att] at hy
+    refine hgood_prob.trans (PMF.toOuterMeasure_mono μ_att fun y ⟨hyG, hy⟩ => ?_)
     rw [PMF.mem_support_map_iff] at hy
     obtain ⟨z1, hz1, rfl⟩ := hy
-    have hyG' : GoodForSet
-        (evalHash1 (extractSeed (hashBase base) c_exp n_max U (tableBits n_max) (tailFn z1).mem))
-        (evalHash2 (extractSeed (hashBase base) c_exp n_max U (tableBits n_max) (tailFn z1).mem))
-        (maxEvictions n_max) (Dictionary.dom s) := hyG
-    rw [h_seed z1 hz1] at hyG'
-    exact h_good z1 hz1 hyG'
+    exact h_good z1 hz1 ((h_seed z1 hz1) ▸
+      (hyG : GoodForSet (evalHash1 _) (evalHash2 _) (maxEvictions n_max) (Dictionary.dom s)))
 
 /-- Las Vegas rehash loop: synchronizes `(Cond.lt 18 17)` from `mem[base + 16]` and repeats
 `rehashAttemptCode` while `0 < mem[base + 16]`. -/
@@ -695,50 +740,40 @@ theorem rehashLoopCode_execCodeDist {w base c_exp n_max U V : ℕ}
     (survivingSeeds_card_and_nonempty hreh hinv.2.2.2.2.1.1 hinv.2.2.2.2.1.2.1).2
   obtain ⟨s1, he_sync, hs1_0, hs1_17, hs1_18, hs1_mem⟩ :=
     syncRehashCondCode_exec (c_exp := c_exp) (n_max := n_max) hinv.2.1 hm16 hfit_end
-  have hs1_inv : RehashLoopInv w base c_exp n_max U V ks s x₀ s1 := by
-    refine ⟨he_sync.bounded hinv.1, hs1_0, ?_⟩
-    rw [hs1_mem]
-    exact hinv.2.2
+  have hs1_inv : RehashLoopInv w base c_exp n_max U V ks s x₀ s1 :=
+    ⟨he_sync.bounded hinv.1, hs1_0, hs1_mem ▸ hinv.2.2⟩
   let I := RehashLoopInv w base c_exp n_max U V ks s x₀
   let Q := RehashLoopPost w base c_exp n_max U V ks s x₀
   choose! μ_body h_dist h_law h_supp h_half using fun z (hz : I z) =>
     rehashAttemptCode_execCodeDist hreh hz hfit_ev hw hfit_end hfit_q
   have hp_pos : (0 : ℝ≥0∞) < 1 / 2 := by norm_num
   have hp_top : ((1 : ℝ≥0∞) / 2) ≠ ⊤ := by norm_num
-  have hs1_cond : (Cond.lt 18 17 : Cond 19).Holds s1 := by
-    simp [Cond.Holds, hs1_17, hs1_18]
-  have hs1_loop_inv : LoopStateInv (.lt 18 17) I Q s1 :=
-    Or.inl ⟨hs1_cond, hs1_inv⟩
-  have hloop := ExecCodeDist.loop_geometric I Q hp_pos hp_top
-    (μ_body := μ_body)
+  have hs1_cond : (Cond.lt 18 17 : Cond 19).Holds s1 := by simp [Cond.Holds, hs1_17, hs1_18]
+  have hloop := ExecCodeDist.loop_geometric I Q hp_pos hp_top (μ_body := μ_body)
     (T_body := fun _ => (rehashAttemptSteps c_exp n_max U : ℝ≥0∞))
-    (B_body := (rehashAttemptSteps c_exp n_max U : ℝ≥0∞))
-    (x := s1)
-    (fun z hz _ => h_dist z hz)
-    (fun _ _ _ => le_rfl)
-    (fun z hz _ y hy => (h_supp z hz y hy).1)
-    (fun z hz _ => h_half z hz)
-    hs1_loop_inv
+    (B_body := (rehashAttemptSteps c_exp n_max U : ℝ≥0∞)) (x := s1)
+    (fun z hz _ => h_dist z hz) (fun _ _ _ => le_rfl)
+    (fun z hz _ y hy => (h_supp z hz y hy).1) (fun z hz _ => h_half z hz)
+    (Or.inl ⟨hs1_cond, hs1_inv⟩)
   have hdiv : ((rehashAttemptSteps c_exp n_max U : ℝ≥0∞) + 2) / ((1 : ℝ≥0∞) / 2) ≤
       2 * ((rehashAttemptSteps c_exp n_max U : ℝ≥0∞) + 2) := by
     rw [ENNReal.div_le_iff_le_mul (Or.inl (by norm_num)) (Or.inl (by norm_num)),
       two_mul, add_mul, ← mul_add, ENNReal.add_halves 1, mul_one]
-  have hseq := (ExecCodeDist.of_exec he_sync).seq_pure hloop
-  refine ⟨loopExitPMF (.lt 18 17) μ_body s1, hE, hseq.mono ?_, ?_, ?_⟩
-  · calc (4 : ℝ≥0∞) + (((rehashAttemptSteps c_exp n_max U : ℝ≥0∞) + 2) / (1 / 2) + 2)
-      _ ≤ 4 + (2 * ((rehashAttemptSteps c_exp n_max U : ℝ≥0∞) + 2) + 2) :=
-          add_le_add le_rfl (add_le_add hdiv le_rfl)
-      _ = (rehashLoopSteps c_exp n_max U : ℝ≥0∞) := by
-          dsimp only [rehashLoopSteps]
-          push_cast
-          ring
-  · exact loopExitPMF_map_eq_uniformOfFinset hE hp_pos hp_top
+  refine ⟨loopExitPMF (.lt 18 17) μ_body s1, hE,
+    ((ExecCodeDist.of_exec he_sync).seq_pure hloop).mono ?_,
+    loopExitPMF_map_eq_uniformOfFinset hE hp_pos hp_top
       (fun z hz _ => h_supp z hz) (fun z hz _ => h_half z hz) (fun z hz _ => h_law z hz)
-      hs1_inv hs1_cond
-  · intro y hy
-    exact (mem_support_loopExitPMF hp_pos hp_top
+      hs1_inv hs1_cond,
+    fun y hy => (mem_support_loopExitPMF hp_pos hp_top
       (fun z hz _ y hy => (h_supp z hz y hy).1) (fun z hz _ => h_half z hz)
-      hs1_loop_inv hy).1.2
+      (Or.inl ⟨hs1_cond, hs1_inv⟩) hy).1.2⟩
+  calc (4 : ℝ≥0∞) + (((rehashAttemptSteps c_exp n_max U : ℝ≥0∞) + 2) / (1 / 2) + 2)
+      ≤ 4 + (2 * ((rehashAttemptSteps c_exp n_max U : ℝ≥0∞) + 2) + 2) :=
+        add_le_add le_rfl (add_le_add hdiv le_rfl)
+    _ = (rehashLoopSteps c_exp n_max U : ℝ≥0∞) := by
+        dsimp only [rehashLoopSteps]
+        push_cast
+        ring
 
 /-! ### Dictionary insertion (`insertCode`, `insertCode_execCodeDist`) -/
 
@@ -756,22 +791,17 @@ private theorem KeysValsRep.insert_of_mem {base c_exp n_max U V : ℕ} {ks : Lis
       mem' (valsBase base c_exp n_max + j) = mem (valsBase base c_exp n_max + j)) :
     KeysValsRep base c_exp n_max U V ks (Function.update s u (some v)) mem' := by
   rcases hkv with ⟨hnodup, hlen, hm5, hdom, hkv_idx, hvb⟩
-  have hu_mem : u ∈ ks := hks_idx ▸ List.getElem_mem hidx_lt
-  have hdom_ins : Dictionary.dom (Function.update s u (some v)) = Dictionary.dom s :=
-    Dictionary.dom_insert_of_mem ((hdom u).mp hu_mem) v
-  refine ⟨hnodup, hlen, h5.trans hm5, fun u' => ?_, fun j hj => ?_,
+  have hdom_ins := Dictionary.dom_insert_of_mem ((hdom u).mp (hks_idx ▸ List.getElem_mem hidx_lt)) v
+  refine ⟨hnodup, hlen, h5.trans hm5, fun u' => hdom_ins.symm ▸ hdom u', fun j hj => ?_,
     Dictionary.valuesBounded_step_of_valid (n_max := (Dictionary.dom s).card + 1)
       (o := .insert u v) hvb ⟨Or.inl (Nat.lt_succ_self _), hv⟩⟩
-  · rw [hdom_ins]; exact hdom u'
-  · refine ⟨(hk j hj).trans (hkv_idx j hj).1, ?_⟩
-    by_cases hj_eq : j = idx
-    · subst hj_eq
-      rw [hks_idx, Function.update_self, hv_eq]
-    · have hne_key : ks[j] ≠ u := by
-        rw [← hks_idx]
-        exact (List.Nodup.getElem_inj_iff hnodup).not.mpr hj_eq
-      rw [Function.update_of_ne hne_key, hv_other j hj hj_eq]
-      exact (hkv_idx j hj).2
+  refine ⟨(hk j hj).trans (hkv_idx j hj).1, ?_⟩
+  by_cases hj_eq : j = idx
+  · subst hj_eq
+    rw [hks_idx, Function.update_self, hv_eq]
+  · rw [Function.update_of_ne (hks_idx ▸ (List.Nodup.getElem_inj_iff hnodup).not.mpr hj_eq),
+      hv_other j hj hj_eq]
+    exact (hkv_idx j hj).2
 
 private theorem KeysValsRep.insert_of_notMem {base c_exp n_max U V : ℕ} {ks : List (Fin U)}
     {s : Dictionary.State U} {u : Fin U} {v : ℕ} {mem mem' : ℕ → ℕ}
@@ -788,30 +818,25 @@ private theorem KeysValsRep.insert_of_notMem {base c_exp n_max U V : ℕ} {ks : 
     (hv_new : mem' (valsBase base c_exp n_max + ks.length) = v) :
     KeysValsRep base c_exp n_max U V (ks ++ [u]) (Function.update s u (some v)) mem' := by
   rcases hkv with ⟨hnodup, _, _, hdom, hkv_idx, hvb⟩
-  have hnodup' : (ks ++ [u]).Nodup := by
-    rw [List.nodup_append]
-    refine ⟨hnodup, List.nodup_singleton u, fun x hx y hy hxy => ?_⟩
-    rw [List.mem_singleton] at hy
-    subst hy; subst hxy
-    exact hu_notMem hx
-  have hlen' : (ks ++ [u]).length ≤ n_max := by simp; omega
-  have hm5' : mem' (base + 5) = (ks ++ [u]).length := by simp [h5]
-  refine ⟨hnodup', hlen', hm5', fun u' => ?_, fun j hj => ?_,
+  refine ⟨List.nodup_append.mpr ⟨hnodup, List.nodup_singleton u, fun _ hx _ hy hxy => by
+      subst hxy
+      exact hu_notMem (List.mem_singleton.mp hy ▸ hx)⟩,
+    by simp; omega, by simp [h5], fun u' => by
+      rw [List.mem_append, List.mem_singleton, Dictionary.dom_insert, Finset.mem_insert,
+        hdom u', or_comm],
+    fun j hj => ?_,
     Dictionary.valuesBounded_step_of_valid (n_max := (Dictionary.dom s).card + 1)
       (o := .insert u v) hvb ⟨Or.inl (Nat.lt_succ_self _), hv⟩⟩
-  · rw [List.mem_append, List.mem_singleton, Dictionary.dom_insert, Finset.mem_insert,
-      hdom u', or_comm]
-  · rw [List.length_append, List.length_singleton] at hj
-    by_cases hj_lt : j < ks.length
-    · rw [List.getElem_append_left hj_lt]
-      have hne_key : ks[j] ≠ u := fun h => hu_notMem (h ▸ List.getElem_mem hj_lt)
-      refine ⟨(hk_old j hj_lt).trans (hkv_idx j hj_lt).1, ?_⟩
-      rw [Function.update_of_ne hne_key, hv_old j hj_lt]
-      exact (hkv_idx j hj_lt).2
-    · have hj_eq : j = ks.length := by omega
-      subst hj_eq
-      simp only [List.getElem_concat_length]
-      exact ⟨hk_new, by rw [Function.update_self, hv_new]⟩
+  rw [List.length_append, List.length_singleton] at hj
+  by_cases hj_lt : j < ks.length
+  · rw [List.getElem_append_left hj_lt]
+    have hne : ks[j] ≠ u := fun h => hu_notMem (h ▸ List.getElem_mem hj_lt)
+    refine ⟨(hk_old j hj_lt).trans (hkv_idx j hj_lt).1, ?_⟩
+    rw [Function.update_of_ne hne, hv_old j hj_lt]
+    exact (hkv_idx j hj_lt).2
+  · obtain rfl : j = ks.length := by omega
+    simpa only [List.getElem_concat_length, Function.update_self] using
+      ⟨hk_new, congrArg some hv_new.symm⟩
 
 /-- Shared state after loading `mem[base + off]` into `reg 16` and `0` into `reg 15` inside
 `branchHeaderPosCode`. -/
@@ -834,12 +859,11 @@ private theorem branchHeaderPosCode_execCodeDist_zero {w base c_exp n_max off : 
     (hz : ExecCodeDist w zeroCode (prepHeaderFlagData base off x) μ B) :
     ExecCodeDist w (branchHeaderPosCode off posCode zeroCode) x μ (B + (6 : ℕ)) := by
   have hle_sp := le_space c_exp n_max
-  have hnc : ¬(Cond.lt 15 16 : Cond 19).Holds (prepHeaderFlagData base off x) := by
-    simp +decide [Cond.Holds, prepHeaderFlagData, hm]
   exact ((ExecCodeDist.of_exec (loadHeaderCode_exec (w := w) (off := off) 16 h0
     (by fits) (by fits))).seq_pure
     ((ExecCodeDist.of_exec (Exec.const (d := (15 : Fin 19)) (v := 0) (by fits))).seq_pure
-      (ExecCodeDist.branch_neg hnc hz))).mono
+      (ExecCodeDist.branch_neg
+        (by simp +decide [Cond.Holds, hm]) hz))).mono
     (le_of_eq (by push_cast; ring))
 
 private theorem branchHeaderPosCode_execCodeDist_pos {w base c_exp n_max off : ℕ}
@@ -850,12 +874,11 @@ private theorem branchHeaderPosCode_execCodeDist_pos {w base c_exp n_max off : �
     (hp : ExecCodeDist w posCode (prepHeaderFlagData base off x) μ B) :
     ExecCodeDist w (branchHeaderPosCode off posCode zeroCode) x μ (B + (5 : ℕ)) := by
   have hle_sp := le_space c_exp n_max
-  have hc : (Cond.lt 15 16 : Cond 19).Holds (prepHeaderFlagData base off x) := by
-    simp [Cond.Holds, prepHeaderFlagData, hm]
   exact ((ExecCodeDist.of_exec (loadHeaderCode_exec (w := w) (off := off) 16 h0
     (by fits) (by fits))).seq_pure
     ((ExecCodeDist.of_exec (Exec.const (d := (15 : Fin 19)) (v := 0) (by fits))).seq_pure
-      (ExecCodeDist.branch_pos hc hp))).mono
+      (ExecCodeDist.branch_pos
+        (by simp [Cond.Holds, hm]) hp))).mono
     (le_of_eq (by push_cast; ring))
 
 private def insertOverwriteBranchCode : Code .exact 19 :=
@@ -867,16 +890,10 @@ private def insertOverwriteBranchCode : Code .exact 19 :=
         (.op (.const 2 0))))))
 
 private theorem insertOverwriteBranchCode_exec {w base c_exp n_max idx v : ℕ} {x : Data 19}
-    (h0 : x.regs 0 = base)
-    (hm10 : x.mem (base + 10) = valsBase base c_exp n_max)
-    (hm14 : x.mem (base + 14) = idx)
-    (hm18 : x.mem (base + 18) = v)
-    (hidx_lt : idx < n_max)
-    (hfit_end : Fits w (base + space c_exp n_max)) :
-    ∃ y : Data 19,
-      Exec w insertOverwriteBranchCode x y 12 ∧
-      y.regs 0 = base ∧
-      y.regs 2 = 0 ∧
+    (h0 : x.regs 0 = base) (hm10 : x.mem (base + 10) = valsBase base c_exp n_max)
+    (hm14 : x.mem (base + 14) = idx) (hm18 : x.mem (base + 18) = v)
+    (hidx_lt : idx < n_max) (hfit_end : Fits w (base + space c_exp n_max)) :
+    ∃ y : Data 19, Exec w insertOverwriteBranchCode x y 12 ∧ y.regs 0 = base ∧ y.regs 2 = 0 ∧
       y.mem (valsBase base c_exp n_max + idx) = v ∧
       (∀ a, a ≠ valsBase base c_exp n_max + idx → y.mem a = x.mem a) := by
   have hle_sp := le_space c_exp n_max
@@ -903,21 +920,13 @@ private def insertNewKeySetupCode : Code .exact 19 :=
         (storeHeaderConstCode 16 1)))))))))))))))
 
 private theorem insertNewKeySetupCode_exec {w base c_exp n_max U idx u_val v : ℕ} {x : Data 19}
-    (hhdr : HeaderConstsRep base c_exp n_max U x.mem)
-    (h0 : x.regs 0 = base)
-    (hm5 : x.mem (base + 5) = idx)
-    (hm11 : x.mem (base + 11) = u_val)
-    (hm18 : x.mem (base + 18) = v)
-    (hidx_lt : idx < n_max)
+    (hhdr : HeaderConstsRep base c_exp n_max U x.mem) (h0 : x.regs 0 = base)
+    (hm5 : x.mem (base + 5) = idx) (hm11 : x.mem (base + 11) = u_val)
+    (hm18 : x.mem (base + 18) = v) (hidx_lt : idx < n_max)
     (hfit_end : Fits w (base + space c_exp n_max)) :
-    ∃ y : Data 19,
-      Exec w insertNewKeySetupCode x y 37 ∧
-      y.regs 0 = base ∧
-      y.mem (base + 5) = idx + 1 ∧
-      y.mem (base + 11) = u_val ∧
-      y.mem (base + 12) = idx ∧
-      y.mem (base + 15) = maxEvictions n_max ∧
-      y.mem (base + 16) = 1 ∧
+    ∃ y : Data 19, Exec w insertNewKeySetupCode x y 37 ∧ y.regs 0 = base ∧
+      y.mem (base + 5) = idx + 1 ∧ y.mem (base + 11) = u_val ∧ y.mem (base + 12) = idx ∧
+      y.mem (base + 15) = maxEvictions n_max ∧ y.mem (base + 16) = 1 ∧
       y.mem (keysBase base c_exp n_max + idx) = u_val ∧
       y.mem (valsBase base c_exp n_max + idx) = v ∧
       (∀ a, a ≠ base + 5 → a ≠ base + 12 → a ≠ base + 15 → a ≠ base + 16 →
@@ -979,21 +988,16 @@ theorem insertSeedSteps_le_insertWorstSteps (c_exp n_max U : ℕ) (ks : List (Fi
     (θ : Seed c_exp n_max U (tableBits n_max)) (s : Dictionary.State U) (u : Fin U) :
     insertSeedSteps c_exp n_max U ks θ s u ≤ (insertWorstSteps c_exp n_max U : ℝ≥0∞) := by
   classical
-  dsimp only [insertSeedSteps]
+  dsimp only [insertSeedSteps, insertWorstSteps]
   split_ifs
-  · exact_mod_cast (by dsimp only [insertWorstSteps]; omega :
-      insertBaseSteps c_exp n_max U ≤ insertWorstSteps c_exp n_max U)
-  · have hwalk := cuckooWalkRounds_le_maxLoop (evalHash1 θ) (evalHash2 θ)
-      (maxEvictions n_max) (Dictionary.dom s) u
-    have hmul :
-        cuckooWalkRounds (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) (Dictionary.dom s) u *
-          evictIterSteps c_exp n_max U ≤
-          maxEvictions n_max * evictIterSteps c_exp n_max U :=
-      Nat.mul_le_mul_right _ hwalk
-    exact_mod_cast (by dsimp only [insertWorstSteps]; omega :
+  · exact_mod_cast (by omega : insertBaseSteps c_exp n_max U ≤ _)
+  · have hmul := Nat.mul_le_mul_right (evictIterSteps c_exp n_max U)
+      (cuckooWalkRounds_le_maxLoop (evalHash1 θ) (evalHash2 θ)
+        (maxEvictions n_max) (Dictionary.dom s) u)
+    exact_mod_cast (by omega :
       insertBaseSteps c_exp n_max U +
         cuckooWalkRounds (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) (Dictionary.dom s) u *
-          evictIterSteps c_exp n_max U ≤ insertWorstSteps c_exp n_max U)
+          evictIterSteps c_exp n_max U ≤ _)
   · exact le_rfl
 
 /-- Insertion-order key list after executing dictionary operation `o` from key list `ks`. -/
@@ -1072,53 +1076,58 @@ private theorem insertNewKeyBranchCode_execCodeDist {w base c_exp n_max U V v : 
   intro θ_mem
   obtain ⟨hx_bdd, h0, hhdr, hhash, hkv, tbl, hreplay, hslots⟩ :=
     unpackRepWithKeys (θ := θ_mem) hrep rfl
-  have hle_sp := le_space c_exp n_max
-  have hle_hp := le_hashPairSpace c_exp n_max
-  have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
+  obtain ⟨hl0, hl1, hl2, hl3, hl4, hl5⟩ := layout_bounds base c_exp n_max
   have hfit_0 : Fits w 0 := by fits
   obtain ⟨s1, he_setup, hs1_0, hs1_5, hs1_11, hs1_12, hs1_15, hs1_16, hs1_knew, hs1_vnew,
       hs1_frame⟩ :=
     insertNewKeySetupCode_exec hhdr h0 hkv.2.2.1 hm11 hm18 hlen_lt hfit_end
+  have hs1_out (a : ℕ) (ha : a < base + 11 ∨ base + 20 ≤ a) (h5 : a ≠ base + 5)
+      (hkv_out : a < keysBase base c_exp n_max ∨ base + space c_exp n_max ≤ a) :
+      s1.mem a = x.mem a :=
+    hs1_frame a h5 (ne_scratch ha) (ne_scratch ha) (ne_scratch ha) (by omega) (by omega)
   have hs1_kv :
       KeysValsRep base c_exp n_max U V (ks ++ [u]) (Function.update s u (some v)) s1.mem :=
-    hkv.insert_of_notMem hv hu_notMem hlen_lt hs1_5 (by mem_frame) hs1_knew
-      (by mem_frame) hs1_vnew
-  have hs1_tiv : TableIdxValid (ks ++ [u]) tbl := by
-    intro e he
-    obtain ⟨hlt, hget⟩ := pureReplay_tableIdxValid hkv.1 hreplay e he
-    exact ⟨by simp; omega, by rw [List.getElem?_append_left hlt]; exact hget⟩
+    hkv.insert_of_notMem hv hu_notMem hlen_lt hs1_5
+      (fun j hj => hs1_frame _ (by omega) (by omega) (by omega) (by omega) (by omega) (by omega))
+      hs1_knew
+      (fun j hj => hs1_frame _ (by omega) (by omega) (by omega) (by omega) (by omega) (by omega))
+      hs1_vnew
+  have hs1_tiv : TableIdxValid (ks ++ [u]) tbl := fun e he =>
+    let ⟨hlt, hget⟩ := pureReplay_tableIdxValid hkv.1 hreplay e he
+    ⟨by simp; omega, by rw [List.getElem?_append_left hlt]; exact hget⟩
   obtain ⟨s2, ⟨t_ev, ht_ev, he_ev⟩, hs2_0, hs2_hdr, hs2_hash, hs2_res, hs2_frame⟩ :=
     evictLoopCode_execWithin (ks := ks ++ [u]) (e := ⟨u, ks.length⟩)
-      (by struct_frame hhdr) (hhash.congr_of_footprint (by mem_frame))
-      (by struct_frame hslots)
+      (hhdr.congr fun a _ ha2 h5 => hs1_out a (Or.inl ha2) h5 (Or.inl (by omega)))
+      (hhash.congr_of_footprint fun a ha1 ha2 =>
+        hs1_out a (Or.inr (by omega)) (by omega) (Or.inl (by omega)))
+      (hslots.congr fun a ha1 ha2 => hs1_out a (Or.inr (by omega)) (by omega) (Or.inl ha2))
       hs1_tiv ⟨by simp, by simp⟩ hs1_kv.2.1 (fun idx hidx => (hs1_kv.2.2.2.2.1 idx hidx).1)
       hs1_0 hs1_11 hs1_12 hs1_15 hs1_16 hfit_ev hw hfit_end
   set s4 := prepHeaderFlagData base 16 s2
-  have hs4_mem : s4.mem = s2.mem := rfl
   have hs4_0 : s4.regs 0 = base := by simp +decide [s4, prepHeaderFlagData, hs2_0]
+  obtain ⟨hr2_hdr, hr2_hash, hr2_kv, hr2_mod⟩ :=
+    mem_regions (c_exp := c_exp) (n_max := n_max) fun a ha hrg =>
+      hs2_frame a (ne_scratch ha) (ne_scratch ha) (ne_scratch ha) (ne_scratch ha) hrg
   have hs4_kv :
-      KeysValsRep base c_exp n_max U V (ks ++ [u]) (Function.update s u (some v)) s4.mem := by
-    rw [hs4_mem]; struct_frame hs1_kv
-  have hs4_mod : Modifies (Block.mk base (space c_exp n_max)).footprint x₀.mem s4.mem := by
-    rw [hs4_mem]; mem_frame
-  have hs4_seed : extractSeed (hashBase base) c_exp n_max U (tableBits n_max) s4.mem = θ_mem := by
-    rw [hs4_mem]; exact extractSeed_congr_of_footprint (by mem_frame)
-  have he_pref : Exec w (.seq insertNewKeySetupCode (evictLoopCode c_exp n_max)) x s2
-      (37 + t_ev) := he_setup.seq he_ev
+      KeysValsRep base c_exp n_max U V (ks ++ [u]) (Function.update s u (some v)) s4.mem :=
+    hs1_kv.congr (hr2_hdr _ (by omega) (by omega)) hr2_kv
+  have hs4_mod : Modifies (Block.mk base (space c_exp n_max)).footprint x₀.mem s4.mem :=
+    fun a ha => (hr2_mod a ha).trans (((notMem_cuckoo_space ha).elim
+      (fun hlt => hs1_out a (Or.inl (by omega)) (by omega) (Or.inl (by omega)))
+      (fun hge => hs1_out a (Or.inr (by omega)) (by omega) (Or.inr hge))).trans (hmod a ha))
+  have hs4_seed : extractSeed (hashBase base) c_exp n_max U (tableBits n_max) s4.mem = θ_mem :=
+    extractSeed_congr_of_footprint fun a ha1 ha2 =>
+      (hr2_hash a ha1 ha2).trans (hs1_out a (Or.inr (by omega)) (by omega) (Or.inl (by omega)))
   cases hev_eq : pureEvict (evalHash1 θ_mem) (evalHash2 θ_mem) (maxEvictions n_max) tbl
       ⟨u, ks.length⟩ with
   | some tbl' =>
     rw [hev_eq] at hs2_res
     obtain ⟨hs2_16_0, hs2_slots, _⟩ := hs2_res
     have hrep_app : pureReplay (evalHash1 θ_mem) (evalHash2 θ_mem) (maxEvictions n_max)
-        (ks ++ [u]) = some tbl' := by
-      rw [pureReplay_append_singleton, hreplay]
-      simp [hev_eq]
+        (ks ++ [u]) = some tbl' := by simp [pureReplay_append_singleton, hreplay, hev_eq]
     have hmem_surv :
         θ_mem ∈ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) (ks ++ [u]) := by
-      rw [mem_survivingSeeds, hrep_app]
-      rfl
-    let y₀ := s4.set 2 0
+      simp [mem_survivingSeeds, hrep_app]
     have hwalk_mul := Nat.mul_le_mul_right (evictIterSteps c_exp n_max U)
       (evictRounds_le_cuckooWalkRounds (maxLoop := maxEvictions n_max)
         (pureReplay_validPlacement hkv.1 (fun x hx => (hkv.2.2.2.1 x).mp hx) hreplay)
@@ -1126,30 +1135,30 @@ private theorem insertNewKeyBranchCode_execCodeDist {w base c_exp n_max U V v : 
     have hbr := branchHeaderPosCode_execCodeDist_zero (posCode :=
         .seq (rehashLoopCode c_exp n_max) (.op (.const 2 0))) hs2_0 (by decide) hs2_16_0 hfit_end
       (ExecCodeDist.of_exec (Exec.const (d := 2) hfit_0))
-    have hdist : ExecCodeDist w (insertNewKeyBranchCode c_exp n_max) x (PMF.pure y₀)
+    have hdist : ExecCodeDist w (insertNewKeyBranchCode c_exp n_max) x (PMF.pure (s4.set 2 0))
         (cuckooWalkRounds (evalHash1 θ_mem) (evalHash2 θ_mem) (maxEvictions n_max)
-          (Dictionary.dom s) u * evictIterSteps c_exp n_max U + 54 : ℕ) :=
-      ((ExecCodeDist.of_exec he_setup).seq_pure
+          (Dictionary.dom s) u * evictIterSteps c_exp n_max U + 54 : ℕ) := by
+      unfold insertNewKeyBranchCode
+      exact ((ExecCodeDist.of_exec he_setup).seq_pure
         ((ExecCodeDist.of_exec he_ev).seq_pure hbr)).mono (by norm_cast; omega)
-    refine ⟨PMF.pure y₀, ⟨θ_mem, hmem_surv⟩, ?_, ?_, ?_⟩
-    · simp only [hmem_surv, ↓reduceIte]; exact hdist
-    · simp only [hmem_surv, ↓reduceIte, PMF.map, PMF.pure_bind, Function.comp_apply]
-      exact congrArg PMF.pure hs4_seed
-    · intro y hy
-      have hy_bdd := hdist.bounded hx_bdd y hy
-      rw [PMF.support_pure, Set.mem_singleton_iff] at hy
-      subst hy
-      exact ⟨by wram_simp [y₀], ⟨hy_bdd, by wram_simp [y₀, hs4_0], hs2_hdr,
-        hs4_seed ▸ hs2_hash, hs4_kv, tbl', hs4_seed ▸ hrep_app, hs2_slots⟩, hs4_mod⟩
+    refine ⟨PMF.pure (s4.set 2 0), ⟨θ_mem, hmem_surv⟩,
+      by simp only [hmem_surv, ↓reduceIte]; exact hdist,
+      by simp only [hmem_surv, ↓reduceIte, PMF.map, PMF.pure_bind, Function.comp_apply,
+        Data.set_mem, hs4_seed],
+      fun y hy => ?_⟩
+    have hy_bdd := hdist.bounded hx_bdd y hy
+    rw [PMF.support_pure, Set.mem_singleton_iff] at hy
+    subst hy
+    exact ⟨by wram_simp, ⟨hy_bdd, by wram_simp [hs4_0], hs2_hdr, hs4_seed ▸ hs2_hash,
+      hs4_kv, tbl', hs4_seed ▸ hrep_app, hs2_slots⟩, hs4_mod⟩
   | none =>
     rw [hev_eq] at hs2_res
     have hnot_surv :
         θ_mem ∉ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) (ks ++ [u]) := by
-      rw [mem_survivingSeeds, pureReplay_append_singleton, hreplay]
-      simp [hev_eq]
+      simp [mem_survivingSeeds, pureReplay_append_singleton, hreplay, hev_eq]
     simp only [hnot_surv, ↓reduceIte]
     have hs4_bdd : s4.Bounded w :=
-      (prepHeaderFlag_exec hs2_0 (by decide) hfit_end).bounded (he_pref.bounded hx_bdd)
+      (prepHeaderFlag_exec hs2_0 (by decide) hfit_end).bounded ((he_setup.seq he_ev).bounded hx_bdd)
     obtain ⟨μ_reh, hE', hreh_dist, hreh_law, hreh_supp⟩ :=
       rehashLoopCode_execCodeDist hreh
         ⟨hs4_bdd, hs4_0, hs2_hdr, hs2_hash.1, hs4_kv, hs4_mod⟩
@@ -1166,13 +1175,12 @@ private theorem insertNewKeyBranchCode_execCodeDist {w base c_exp n_max U V v : 
         ⟨u, ks.length⟩)) 10)
     have hdist : ExecCodeDist w (insertNewKeyBranchCode c_exp n_max) x μ_out
         (maxEvictions n_max * evictIterSteps c_exp n_max U + 54 +
-          rehashLoopSteps c_exp n_max U + 2 : ℕ) :=
-      ((ExecCodeDist.of_exec he_setup).seq_pure
+          rehashLoopSteps c_exp n_max U + 2 : ℕ) := by
+      unfold insertNewKeyBranchCode
+      exact ((ExecCodeDist.of_exec he_setup).seq_pure
         ((ExecCodeDist.of_exec he_ev).seq_pure hbr)).mono (by norm_cast; omega)
-    refine ⟨μ_out, hE', hdist, by dsimp only [μ_out]; rw [PMF.map_comp]; exact hreh_law,
-      fun y hy => ?_⟩
+    refine ⟨μ_out, hE', hdist, by rw [PMF.map_comp]; exact hreh_law, fun y hy => ?_⟩
     have hy_bdd := hdist.bounded hx_bdd y hy
-    dsimp only [μ_out] at hy
     rw [PMF.mem_support_map_iff] at hy
     obtain ⟨z, hz, rfl⟩ := hy
     obtain ⟨⟨_, hz_0, hz_hdr, _, hz_kv, hz_mod⟩, hz_hash, tbl', hz_rep, hz_slots⟩ := hreh_supp z hz
@@ -1222,106 +1230,107 @@ theorem insertCode_execCodeDist {w base c_exp n_max U V v : ℕ}
   obtain ⟨hx_bdd, h0, hhdr, hhash, hkv, tbl, hreplay, hslots⟩ :=
     unpackRepWithKeys (θ := θ_mem) hrep rfl
   have hle_sp := le_space c_exp n_max
-  have hle_hp := le_hashPairSpace c_exp n_max
-  have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
+  obtain ⟨hl0, hl1, hl2, hl3, hl4, hl5⟩ := layout_bounds base c_exp n_max
   have hlen_le : ks.length ≤ n_max := hkv.2.1
   have e_st11 := storeHeaderCode_exec (w := w) (off := 11) (src := 3) (x := x)
     h0 (by decide) (by decide) (by fits) (by fits)
   set s1 := (((x.set 15 11).set 16 (base + 11)).write (base + 11) (x.regs 3))
   have e_st18 := storeHeaderCode_exec (w := w) (base := base) (off := 18) (src := 4) (x := s1)
-    (by regs_frame) (by decide) (by decide) (by fits) (by fits)
+    (by wram_simp [s1, h0]) (by decide) (by decide) (by fits) (by fits)
   set s2 := (((s1.set 15 18).set 16 (base + 18)).write (base + 18) (s1.regs 4))
-  have hs2_11 : s2.mem (base + 11) = u.val := by wram_simp [s2, s1, h3]
-  have hs2_18 : s2.mem (base + 18) = v := by wram_simp [s2, s1, h4]
+  have hs2_mem_eq (a) (h11 : a ≠ base + 11) (h18 : a ≠ base + 18) : s2.mem a = x.mem a := by
+    simp only [s2, s1, Data.write_mem, Data.set_mem, Function.update_of_ne h18,
+      Function.update_of_ne h11]
+  have hs2_eq (a) (ha : a < base + 11 ∨ base + 20 ≤ a) : s2.mem a = x.mem a :=
+    hs2_mem_eq a (ne_scratch ha) (ne_scratch ha)
+  obtain ⟨h2_hdr, h2_hash, h2_kv, _⟩ :=
+    mem_regions (c_exp := c_exp) (n_max := n_max) fun a ha _ => hs2_eq a ha
   obtain ⟨s3, ⟨t_probe, ht_probe, he_probe⟩, hs3_0, hs3_lookup, hs3_frame⟩ :=
     probeKeyCode_execWithin (x := s2) (ks := ks) (tbl := tbl) (u := u)
-      (by struct_frame hhdr) (hhash.congr_of_ge_hashBase (by mem_frame))
-      (by struct_frame hslots) (pureReplay_tableIdxValid hkv.1 hreplay) hlen_le
-      (fun idx hlt => by have := (hkv.2.2.2.2.1 idx hlt).1; mem_frame)
-      (by regs_frame) hs2_11 hw hfit_end
-  have he_pref : Exec w (.seq (storeHeaderCode 11 3)
-      (.seq (storeHeaderCode 18 4) (probeKeyCode c_exp n_max))) x s3 (3 + (3 + t_probe)) :=
-    e_st11.seq (e_st18.seq he_probe)
+      (hhdr.congr fun a h1 h2 _ => h2_hdr a h1 h2) (hhash.congr_of_footprint h2_hash)
+      (hslots.congr fun a h1 _ => hs2_eq a (Or.inr ((Nat.le_add_right _ _).trans h1)))
+      (pureReplay_tableIdxValid hkv.1 hreplay) hkv.2.1
+      (keys_congr hkv.2.1 h2_kv fun idx hlt => (hkv.2.2.2.2.1 idx hlt).1)
+      (by wram_simp [s2, s1, h0]) (by wram_simp [s2, s1, h3]) hw hfit_end
+  have hs3_eq (a) (ha : a < base + 11 ∨ base + 20 ≤ a) : s3.mem a = x.mem a :=
+    (hs3_frame a (ne_scratch ha) (ne_scratch ha)).trans (hs2_eq a ha)
+  obtain ⟨h3_hdr, h3_hash, h3_kv, h3_mod⟩ :=
+    mem_regions (c_exp := c_exp) (n_max := n_max) fun a ha _ => hs3_eq a ha
   set s5 := prepHeaderFlagData base 13 s3
-  have hs5_mem : s5.mem = s3.mem := rfl
   have hs5_0 : s5.regs 0 = base := by simp +decide [s5, prepHeaderFlagData, hs3_0]
-  have hs5_bdd : s5.Bounded w :=
-    (prepHeaderFlag_exec hs3_0 (by decide) hfit_end).bounded (he_pref.bounded hx_bdd)
-  have hs3_seed_x : extractSeed (hashBase base) c_exp n_max U (tableBits n_max) s3.mem = θ_mem :=
-    extractSeed_congr_of_ge_hashBase (by mem_frame)
-  have hs3_hdr : HeaderConstsRep base c_exp n_max U s3.mem := by struct_frame hhdr
-  have hs3_slots :
-      TableSlotsRep (t1Base base c_exp n_max) (t2Base base c_exp n_max) tbl s3.mem := by
-    struct_frame hslots
-  have hs3_kv : KeysValsRep base c_exp n_max U V ks s s3.mem := by struct_frame hkv
-  have hs3_11 : s3.mem (base + 11) = u.val := by mem_frame
-  have hs3_18 : s3.mem (base + 18) = v := by mem_frame
-  have hs5_mod : Modifies (Block.mk base (space c_exp n_max)).footprint x.mem s5.mem := by
-    rw [hs5_mem]; mem_frame
-  have hs5_rep : RepWithKeys w base c_exp n_max U V ks s s5 :=
-    ⟨hs5_bdd, hs5_0, hs3_hdr, hs3_seed_x ▸ hhash.congr_of_ge_hashBase (by mem_frame),
-      hs3_kv, tbl, hs3_seed_x ▸ hreplay, hs3_slots⟩
+  have hs5_bdd : s5.Bounded w := (prepHeaderFlag_exec hs3_0 (by decide) hfit_end).bounded
+    ((e_st11.seq (e_st18.seq he_probe)).bounded hx_bdd)
+  have hs3_seed : extractSeed (hashBase base) c_exp n_max U (tableBits n_max) s3.mem = θ_mem :=
+    extractSeed_congr_of_footprint h3_hash
+  have hs3_hdr := hhdr.congr fun a h1 h2 _ => h3_hdr a h1 h2
+  have hs3_slots := hslots.congr fun a h1 _ => hs3_eq a (Or.inr ((Nat.le_add_right _ _).trans h1))
+  have hs3_kv := hkv.congr (h3_hdr _ (by omega) (by omega)) h3_kv
+  have hs3_18 : s3.mem (base + 18) = v :=
+    (hs3_frame _ (by omega) (by omega)).trans (by wram_simp [s2, s1, h4])
   by_cases hu : u ∈ Dictionary.dom s
   · have hu_ks : u ∈ ks := (hkv.2.2.2.1 u).mpr hu
     obtain ⟨idx, hidx_lt, hks_idx⟩ := List.mem_iff_getElem.mp hu_ks
+    have hidx_n : idx < n_max := hidx_lt.trans_le hkv.2.1
     have hlook := pureReplay_lookupEntry_of_mem hkv.1 hreplay hidx_lt
     rw [hks_idx] at hlook
     rw [hlook] at hs3_lookup
     obtain ⟨hs3_13, hs3_14⟩ := hs3_lookup
     dsimp only at hs3_14
     obtain ⟨y, he_ov, hy_0, hy_2, hy_val, hy_frame⟩ :=
-      insertOverwriteBranchCode_exec (c_exp := c_exp) (n_max := n_max)
-        hs5_0 hs3_hdr.2.2.2.2.2.2.2.2.2 hs3_14 hs3_18 (by omega) hfit_end
+      insertOverwriteBranchCode_exec (c_exp := c_exp) (n_max := n_max) hs5_0
+        hs3_hdr.2.2.2.2.2.2.2.2.2 hs3_14 hs3_18 hidx_n hfit_end
+    have hy_out (a) (ha : a < valsBase base c_exp n_max ∨ base + space c_exp n_max ≤ a) :
+        y.mem a = s5.mem a := hy_frame a (by omega)
     have hy_seed : extractSeed (hashBase base) c_exp n_max U (tableBits n_max) y.mem = θ_mem :=
-      (extractSeed_congr_of_footprint (by mem_frame)).trans hs3_seed_x
-    have hy_mod : Modifies (Block.mk base (space c_exp n_max)).footprint x.mem y.mem := by
-      mem_frame
-    have hstep_eq : stepKeys ks (.insert u v) = ks := by simp [stepKeys, hu_ks]
-    rw [hstep_eq]
+      (extractSeed_congr_of_footprint fun a _ ha2 => hy_out a (Or.inl (by omega))).trans hs3_seed
+    have hy_mod : Modifies (Block.mk base (space c_exp n_max)).footprint x.mem y.mem :=
+      fun a ha => (hy_out a ((notMem_cuckoo_space ha).imp (by omega) id)).trans (h3_mod a ha)
+    rw [show stepKeys ks (.insert u v) = ks by simp [stepKeys, hu_ks]]
     have hbr := branchHeaderPosCode_execCodeDist_pos
       (zeroCode := insertNewKeyBranchCode c_exp n_max)
       hs3_0 (by decide) (by omega) hfit_end (ExecCodeDist.of_exec he_ov)
     have hdist : ExecCodeDist w (insertCode c_exp n_max) x (PMF.pure y)
-        (insertBaseSteps c_exp n_max U : ℕ) :=
-      ((ExecCodeDist.of_exec e_st11).seq_pure
-        ((ExecCodeDist.of_exec e_st18).seq_pure
-          ((ExecCodeDist.of_exec he_probe).seq_pure hbr))).mono
+        (insertBaseSteps c_exp n_max U : ℕ) := by
+      unfold insertCode
+      exact ((ExecCodeDist.of_exec e_st11).seq_pure ((ExecCodeDist.of_exec e_st18).seq_pure
+        ((ExecCodeDist.of_exec he_probe).seq_pure hbr))).mono
         (by dsimp only [insertBaseSteps]; norm_cast; omega)
     refine ⟨PMF.pure y, ⟨θ_mem, hθ_surv⟩, hdist.mono (by dsimp only [insertSeedSteps]; simp [hu]),
-      ?_, ?_⟩
-    · simp only [hθ_surv, ↓reduceIte, PMF.map, PMF.pure_bind, Function.comp_apply, hy_seed]
-    · intro z hz
-      have hy_bdd := hdist.bounded hx_bdd z hz
-      rw [PMF.support_pure, Set.mem_singleton_iff] at hz
-      subst hz
-      exact ⟨hy_2, ⟨hy_bdd, hy_0, by struct_frame hs3_hdr,
-        hy_seed ▸ hhash.congr_of_footprint (by mem_frame),
-        hs3_kv.insert_of_mem hpre.2 hidx_lt hks_idx (by mem_frame)
-          (by mem_frame) hy_val (by mem_frame),
-        tbl, hy_seed ▸ hreplay, by struct_frame hs3_slots⟩, hy_mod⟩
+      by simp only [hθ_surv, ↓reduceIte, PMF.map, PMF.pure_bind, Function.comp_apply, hy_seed],
+      fun z hz => ?_⟩
+    have hy_bdd := hdist.bounded hx_bdd z hz
+    rw [PMF.support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    exact ⟨hy_2, ⟨hy_bdd, hy_0, hs3_hdr.congr fun a _ ha2 _ => hy_out a (Or.inl (by omega)),
+      hy_seed ▸ hhash.congr_of_footprint fun a ha1 ha2 =>
+        (hy_out a (Or.inl (by omega))).trans (h3_hash a ha1 ha2),
+      hs3_kv.insert_of_mem hpre.2 hidx_lt hks_idx (hy_out _ (Or.inl (by omega)))
+        (fun j hj => hy_out _ (Or.inl (by omega))) hy_val (fun j _ hne => hy_frame _ (by omega)),
+      tbl, hy_seed ▸ hreplay,
+      hs3_slots.congr fun a _ ha2 => hy_out a (Or.inl (by omega))⟩, hy_mod⟩
   · have hu_ks : u ∉ ks := fun h => hu ((hkv.2.2.2.1 u).mp h)
-    have hstep_eq : stepKeys ks (.insert u v) = ks ++ [u] := by simp [stepKeys, hu_ks]
-    have hnone_u : s u = none := Dictionary.notMem_dom_iff.mp hu
     have hlen_lt : ks.length < n_max := by
       rw [← hkv.card_dom_eq]
-      exact hpre.1.resolve_right (by rw [hnone_u]; exact Bool.false_ne_true)
-    have hlook := pureReplay_lookupEntry_of_notMem hkv.1 hreplay hu_ks
-    rw [hlook] at hs3_lookup
+      exact hpre.1.resolve_right (by rw [Dictionary.notMem_dom_iff.mp hu]; exact Bool.false_ne_true)
+    rw [pureReplay_lookupEntry_of_notMem hkv.1 hreplay hu_ks] at hs3_lookup
     obtain ⟨μ_br, hE'_br, hbr_dist, hbr_law, hbr_supp⟩ :=
-      insertNewKeyBranchCode_execCodeDist (x₀ := x) (x := s5) hreh hs5_rep hs3_11 hs3_18 hu_ks
-        hlen_lt hpre.2 hs5_mod hfit_ev hw hfit_end hfit_q
-    rw [hs5_mem, hs3_seed_x] at hbr_dist hbr_law
-    rw [hstep_eq]
+      insertNewKeyBranchCode_execCodeDist (x₀ := x) (x := s5) hreh
+        ⟨hs5_bdd, hs5_0, hs3_hdr, hs3_seed ▸ hhash.congr_of_footprint h3_hash,
+          hs3_kv, tbl, hs3_seed ▸ hreplay, hs3_slots⟩
+        ((hs3_frame _ (by omega) (by omega)).trans (by wram_simp [s2, s1, h3]))
+        hs3_18 hu_ks hlen_lt hpre.2 h3_mod hfit_ev hw hfit_end hfit_q
+    rw [show s5.mem = s3.mem from rfl, hs3_seed] at hbr_dist hbr_law
+    rw [show stepKeys ks (.insert u v) = ks ++ [u] by simp [stepKeys, hu_ks]]
     have hbr := branchHeaderPosCode_execCodeDist_zero (posCode := insertOverwriteBranchCode)
       hs3_0 (by decide) hs3_lookup hfit_end hbr_dist
     have hdist : ExecCodeDist w (insertCode c_exp n_max) x μ_br
-        (insertSeedSteps c_exp n_max U ks θ_mem s u) :=
-      ((ExecCodeDist.of_exec e_st11).seq_pure
-        ((ExecCodeDist.of_exec e_st18).seq_pure
-          ((ExecCodeDist.of_exec he_probe).seq_pure hbr))).mono (by
-        dsimp only [insertSeedSteps]
-        simp only [hu, hθ_surv, not_true_eq_false, or_false, ↓reduceIte]
-        split_ifs <;> (dsimp only [insertWorstSteps, insertBaseSteps]; norm_cast; omega))
+        (insertSeedSteps c_exp n_max U ks θ_mem s u) := by
+      unfold insertCode
+      refine ((ExecCodeDist.of_exec e_st11).seq_pure ((ExecCodeDist.of_exec e_st18).seq_pure
+        ((ExecCodeDist.of_exec he_probe).seq_pure hbr))).mono ?_
+      dsimp only [insertSeedSteps]
+      simp only [hu, hθ_surv, not_true_eq_false, or_false, ↓reduceIte]
+      split_ifs <;> (dsimp only [insertWorstSteps, insertBaseSteps]; norm_cast; omega)
     exact ⟨μ_br, hE'_br, hdist, hbr_law, hbr_supp⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.CuckooHashing
