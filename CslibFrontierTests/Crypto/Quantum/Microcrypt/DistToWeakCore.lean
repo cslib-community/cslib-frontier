@@ -126,8 +126,7 @@ private theorem witness_concrete_reduction :
     let S := biasedPuzzleS
     let B := exactHashBreaker S 1 7 (1 / 4) 2
     let k1 : Fin 8 := ⟨1, by omega⟩
-    let δtyp := ((PMF.pi fun _ : Fin 1 => S).toOuterMeasure
-      {ω | ¬ IsTypicalAnswer S 1 (1 / 4) 2 (fun j => (ω j).1) (fun j => (ω j).2)}).toReal
+    let δtyp := puzzleCompletenessError (hashWeakOWPuzz S 1 7 (1 / 4) 2)
     let δlhl1 := 2 * δtyp +
       Real.sqrt ((2 : ℝ) ^ (1 : ℕ) *
         (2 * (2 : ℝ) ^ (-((1 : ℝ) * PMF.conditionalEntropy S - 2)))) / 2
@@ -163,14 +162,21 @@ private theorem witness_concrete_reduction :
     rw [show S = biasedPuzzleS from rfl, biasedPuzzleS, PMF.conditionalSnd_bind_pair _ _ p hp,
       dist_self, mul_zero]
   have hδtyp0 : δtyp = 0 := by
-    have hemp : {ω : Fin 1 → Bool × Bool |
-        ¬ IsTypicalAnswer S 1 (1 / 4) 2 (fun j => (ω j).1) (fun j => (ω j).2)} = ∅ := by
-      ext ω
-      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_not]
-      exact biasedPuzzleS_every_typical _ _
     dsimp only [δtyp]
+    rw [puzzleCompletenessError, hashWeakOWPuzz, hashPuzzleSampler]
+    simp only [PMF.toOuterMeasure_bind_toReal, PMF.toOuterMeasure_map_apply]
+    refine Finset.sum_eq_zero fun ω _ => ?_
+    rw [Finset.sum_eq_zero, mul_zero]
+    intro k _
+    have hemp : (fun rows => (⟨fun j => (ω j).1, k, rows,
+        prefixLinearHash k rows (fun j => (ω j).2)⟩, fun j => (ω j).2)) ⁻¹'
+        {pa | ¬ hashPuzzleVer S 1 7 (1 / 4) 2 pa.1 pa.2} = ∅ := by
+      ext rows
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_not,
+        hashPuzzleVer, true_and]
+      exact biasedPuzzleS_every_typical _ _
     rw [hemp, PMF.toOuterMeasure_apply]
-    simp only [Set.indicator_empty, tsum_zero, ENNReal.toReal_zero]
+    simp only [Set.indicator_empty, tsum_zero, ENNReal.toReal_zero, mul_zero]
   have hfail0 : puzzleFailProb (hashWeakOWPuzz S 1 7 (1 / 4) 2) B = 0 :=
     exactHashBreaker_failProb_zero 7
   have hlog4 : Real.logb 2 (1 / 4 : ℝ)⁻¹ = 2 := by
