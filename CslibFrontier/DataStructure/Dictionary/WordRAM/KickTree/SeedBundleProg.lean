@@ -253,42 +253,29 @@ private theorem exec_resampleSetupCode {c w n_max base k : ℕ} (hk : 1 ≤ k)
   exact fun hbdd => ⟨le_rfl, hbdd, rfl, by simp [seedBase, Data.set_regs], by wram_simp,
     by simp [seedBase, Data.set_regs, Nat.add_assoc], by wram_simp⟩
 
-private theorem singleSeed_execRandLaw {c U w n_max sBase : ℕ}
-    (hU : U ≤ 2 ^ w) (hfit : Fits w (sBase + seedSpace c w n_max))
+private theorem singleSeed_execRandLaw {w w₀ c_tab d b_char sBase : ℕ}
+    (hw : 0 < w) (hw₀ : w₀ ≤ w) (hb : b_char ≤ w)
+    (hfit : Fits w (sBase + BitPackedDoubleTabulation.space w c_tab d b_char b_char))
     {x : Data 12} (hx : x.Bounded w) (h0 : x.regs 0 = sBase) :
-    ExecRandLaw w
-      (BitPackedDoubleTabulation.resampleCode w (SuccinctWhp.w0Whp U)
-        (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)) x
-      (fun y =>
-        y.regs 0 = sBase ∧
-        y.Bounded w ∧
-        BitPackedDoubleTabulation.SeedRep sBase w (SuccinctWhp.w0Whp U)
-          (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
-          (BitPackedDoubleTabulation.extractSeed sBase w (SuccinctWhp.w0Whp U)
-            (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
-            y.mem) y.mem ∧
-        ∀ a, (a < sBase ∨ sBase + seedSpace c w n_max ≤ a) → y.mem a = x.mem a)
-      (BitPackedDoubleTabulation.resampleSteps w (cTabKick c) (dTabKick c)
-        (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max))
-      (seedSpace c w n_max)
-      (fun y => BitPackedDoubleTabulation.extractSeed sBase w (SuccinctWhp.w0Whp U)
-        (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) y.mem)
-      (PMF.uniformOfFintype (SingleKickSeed c U n_max)) := by
-  obtain ⟨hw, hb⟩ := width_and_bChar_of_fit_seedSpace (c := c) (w := w) (n_max := n_max) (by fits)
-  have hw₀ : SuccinctWhp.w0Whp U ≤ w := SuccinctWhp.w0Whp_le_w hw hU
-  have hqb : (BitPackedDoubleTabulation.resampleComp sBase w (SuccinctWhp.w0Whp U)
-      (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
-      x).IsQueryBounded (seedSpace c w n_max) := by
-    have h := BitPackedDoubleTabulation.isQueryBounded_resampleComp sBase w (SuccinctWhp.w0Whp U)
-      (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) x
-    refine h.mono (by stride_omega)
-  refine ⟨_, BitPackedDoubleTabulation.resampleCode_execRand hw hw₀ h0 hfit, hqb, ?_, ?_⟩
-  · intro z hz
-    obtain ⟨hr0, hrep, _, hframe, hbdd, hsteps⟩ :=
-      BitPackedDoubleTabulation.mem_support_resampleComp hw hw₀ h0 hfit hx hz
-    exact ⟨⟨hr0, hbdd, hrep, hframe⟩, hsteps.le⟩
-  · rw [ProbComp.eval_map]
-    exact BitPackedDoubleTabulation.map_extractSeed_eval_resampleComp hw hb hb x
+    ExecRandLaw w (BitPackedDoubleTabulation.resampleCode w w₀ c_tab d b_char b_char) x
+      (fun y => y.regs 0 = sBase ∧ y.Bounded w ∧
+        BitPackedDoubleTabulation.SeedRep sBase w w₀ c_tab d b_char b_char
+          (BitPackedDoubleTabulation.extractSeed sBase w w₀ c_tab d b_char b_char y.mem) y.mem ∧
+        ∀ a, (a < sBase ∨ sBase + BitPackedDoubleTabulation.space w c_tab d b_char b_char ≤ a) →
+          y.mem a = x.mem a)
+      (BitPackedDoubleTabulation.resampleSteps w c_tab d b_char b_char)
+      (BitPackedDoubleTabulation.space w c_tab d b_char b_char)
+      (fun y => BitPackedDoubleTabulation.extractSeed sBase w w₀ c_tab d b_char b_char y.mem)
+      (PMF.uniformOfFintype (BitPackedDoubleTabulation.Seed w₀ c_tab d b_char b_char)) :=
+  ⟨_, BitPackedDoubleTabulation.resampleCode_execRand hw hw₀ h0 hfit,
+    (BitPackedDoubleTabulation.isQueryBounded_resampleComp sBase w w₀ c_tab d b_char b_char x).mono
+      (Nat.add_assoc 1 _ _).ge,
+    fun _ hz =>
+      let ⟨hr0, hrep, _, hframe, hbdd, hsteps⟩ :=
+        BitPackedDoubleTabulation.mem_support_resampleComp hw hw₀ h0 hfit hx hz
+      ⟨⟨hr0, hbdd, hrep, hframe⟩, hsteps.le⟩,
+    (ProbComp.eval_map ..).trans
+      (BitPackedDoubleTabulation.map_extractSeed_eval_resampleComp hw hb hb x)⟩
 
 private theorem resampleLoopBody_law {c U w n_max base idx : ℕ}
     (hU : U ≤ 2 ^ w)
@@ -317,9 +304,10 @@ private theorem resampleLoopBody_law {c U w n_max base idx : ℕ}
         (SuccinctWhp.w0Whp U) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
         (SuccinctWhp.bCharWhp n_max) y.mem)
       (PMF.uniformOfFintype (SingleKickSeed c U n_max)) := by
+  obtain ⟨hw, hb⟩ := width_and_bChar_of_fit_seedSpace (c := c) (w := w) (n_max := n_max) (by fits)
   have hx_0 : (x.comap core12).regs 0 = seedBase c w n_max base idx := h0
-  have hren := (singleSeed_execRandLaw hU hfit_sEnd (hx.comap core12) hx_0).rename
-    core12_injective (x' := x)
+  have hren := (singleSeed_execRandLaw hw (SuccinctWhp.w0Whp_le_w hw hU) hb hfit_sEnd
+    (hx.comap core12) hx_0).rename core12_injective (x' := x)
   refine ExecRandLaw.seq_det_right hren (T₂ := 1) ?_
   rintro y' ⟨y, ⟨hy0, hy_bdd, hy_rep, hy_frame⟩, hy'⟩
   subst hy'
