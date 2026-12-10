@@ -8,14 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
-public import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract
 public import CslibFrontier.Computability.Circuit.Encoding.LogSpace
+import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
@@ -30,7 +32,14 @@ modular arithmetic, matrix, and binary-exponentiation combinators:
 * `Cslib.Circuits.Boolean.zeroOne`: constant `[false, true]` bit-pair circuit.
 * `Cslib.Circuits.Boolean.Modular.sumWords`: sum of `k` `w`-bit words modulo `2 ^ w`.
 * `Cslib.Circuits.Boolean.Modular.dotProduct`: single-tree inner product of two `k`-word vectors
-  modulo `2 ^ w` via `Modular.partialProduct` and balanced carry-save reduction.
+  modulo `2 ^ w` via `Modular.partialProduct` and balanced carry-save reduction. This parallel
+  construction sits alongside the two-stage `Cslib.Circuits.Boolean.Modular.innerProduct`
+  (`CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct`, which multiplies word-by-word
+  via `Modular.multiply` and then sums):
+  flattening all `k * w` partial products into one `csa4to2` tree and one `carryLookahead` yields
+  sharper depth (`12 * Nat.clog 2 (k * w) + 2 * Nat.size w + 8` vs
+  `17 + 16 * Nat.clog 2 (w + 1) + 12 * Nat.clog 2 k`) and size (`72 * k * w ^ 2` vs
+  `105 * (k + 1) * (w + 1) ^ 2`) constants required by `IntegerMatrixPowering`'s preserved bounds.
 * `Cslib.Circuits.Boolean.Modular.negWord`: two's-complement negation modulo `2 ^ w` via
   `Modular.subtract w`.
 * `Cslib.Circuits.Boolean.Modular.vecMatMul`: row-vector times `m × m` matrix product modulo
@@ -58,8 +67,6 @@ carry-save, carry-lookahead, and modular circuits without duplicating gate-array
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.natClog_two_eq_size_pred`:
-  binary-size identity `Nat.clog 2 n = (n - 1).size`.
 * `Cslib.Circuits.Boolean.Modular.val_eval_sumWords`,
   `Cslib.Circuits.Boolean.Modular.val_eval_dotProduct`,
   `Cslib.Circuits.Boolean.Modular.val_eval_negWord`,
@@ -78,25 +85,10 @@ open Cslib.Circuits.Circuit
 
 /-! ### `Nat.clog 2` in binary space and formula helpers -/
 
-/-- `⌈log₂ n⌉` equals `(n - 1).size` for every `n : ℕ`. -/
-theorem natClog_two_eq_size_pred (n : ℕ) : Nat.clog 2 n = (n - 1).size := by
-  match n with
-  | 0 => rfl
-  | 1 => rfl
-  | n + 2 =>
-    apply le_antisymm
-    · rw [Nat.clog_le_iff_le_pow one_lt_two]
-      have h := Nat.lt_size_self (n + 1)
-      change n + 2 ≤ 2 ^ (n + 1).size
-      omega
-    · rw [Nat.size_le]
-      have h := Nat.le_pow_clog one_lt_two (n + 2)
-      exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) h
-
 private theorem natClog_two_inSpace :
     ComputableInSpace (Nat.clog 2) encNat encNat fun n => (encNat n).length :=
   (budget_comp_linear natSize (budget_natPred (of_inO ComputableInDegree.id'.inO_one))).of_enc_eq
-    fun n => congrArg encNat (natClog_two_eq_size_pred n)
+    fun n => congrArg encNat (Nat.clog_two_eq_size_pred n)
 
 private theorem twoPow_min_size_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => 2 ^ min p.2 p.1.size)
@@ -157,34 +149,30 @@ private theorem bConst (b : Bool)
     (fun _ _ => Fin.elim0) hn (fun j => j.elim0)
 
 private theorem bNot {f : (a : α) → P a → Formula signature (n a)}
-    (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
     (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp) :
     LinearSpaceCodeOn P (fun a h => (Formula.not (f a h)).toCircuit) enc encOp :=
   LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two Op.not
-    (fun a h => ![f a h]) hn (fun j => by fin_cases j; exact hf)
+    (fun a h => ![f a h]) hf.input_inSpace (fun j => by fin_cases j; exact hf)
 
 private theorem bAnd {f g : (a : α) → P a → Formula signature (n a)}
-    (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
     (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp)
     (hg : LinearSpaceCodeOn P (fun a h => (g a h).toCircuit) enc encOp) :
     LinearSpaceCodeOn P (fun a h => (Formula.and (f a h) (g a h)).toCircuit) enc encOp :=
   LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two Op.and
-    (fun a h => ![f a h, g a h]) hn fun j => by fin_cases j <;> assumption
+    (fun a h => ![f a h, g a h]) hf.input_inSpace fun j => by fin_cases j <;> assumption
 
 private theorem bOr {f g : (a : α) → P a → Formula signature (n a)}
-    (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
     (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp)
     (hg : LinearSpaceCodeOn P (fun a h => (g a h).toCircuit) enc encOp) :
     LinearSpaceCodeOn P (fun a h => (Formula.or (f a h) (g a h)).toCircuit) enc encOp :=
   LinearSpaceCodeOn.formula_gate (σ := signature) arity_le_two Op.or
-    (fun a h => ![f a h, g a h]) hn fun j => by fin_cases j <;> assumption
+    (fun a h => ![f a h, g a h]) hf.input_inSpace fun j => by fin_cases j <;> assumption
 
 private theorem bXor {f g : (a : α) → P a → Formula signature (n a)}
-    (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
     (hf : LinearSpaceCodeOn P (fun a h => (f a h).toCircuit) enc encOp)
     (hg : LinearSpaceCodeOn P (fun a h => (g a h).toCircuit) enc encOp) :
     LinearSpaceCodeOn P (fun a h => (Formula.xor (f a h) (g a h)).toCircuit) enc encOp :=
-  bOr hn (bAnd hn hf (bNot hn hg)) (bAnd hn (bNot hn hf) hg)
+  bOr (bAnd hf (bNot hg)) (bAnd (bNot hf) hg)
 
 private theorem bGate2 (op : Op) (har : signature.Arity op = 2)
     (w₀ w₁ : (a : α) → P a → Fin (n a))
@@ -215,22 +203,20 @@ end FormulaHelpers
 /-! ### Carry-save arithmetic (`csa3to2`, `csa4to2`, `reducePairs`, `sumReducedPairs`) -/
 
 private theorem linearSpaceCode_csa3to2 : LinearSpaceCode csa3to2 encNat encOp := by
-  have hn : ComputableInSpace (fun w : ℕ => w + (w + w)) encNat encNat
-      fun w => (encNat w).length := by space
   have hn2 : ComputableInSpace (fun p : ℕ × ℕ => p.1 + (p.1 + p.1))
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by space
   have hsum := LinearSpaceCodeOn.pi_uniform
     (cs := fun w (_ : True) j => (csaSumFormula w j).toCircuit) arity_le_two
-    (of_inO ComputableInDegree.id'.inO_one) hn (budget_const 15)
-    (bXor hn2
-      (bXor hn2
+    (of_inO ComputableInDegree.id'.inO_one)
+    (bXor
+      (bXor
         (bInput hn2 (fun p h => Fin.castAdd (p.1 + p.1) ⟨p.2, h.2⟩) (fun p => p.2) (by space)
           (fun _ _ => rfl))
         (bInput hn2 (fun p h => Fin.natAdd p.1 (Fin.castAdd p.1 ⟨p.2, h.2⟩))
           (fun p => p.1 + p.2) (by space) (fun _ _ => rfl)))
       (bInput hn2 (fun p h => Fin.natAdd p.1 (Fin.natAdd p.1 ⟨p.2, h.2⟩))
         (fun p => p.1 + (p.1 + p.2)) (by space) (fun _ _ => rfl)))
-    (fun _ _ _ => by simp only [Formula.size_toCircuit, size_csaSumFormula])
+    (fun _ _ _ _ => by simp only [Formula.size_toCircuit, size_csaSumFormula])
   have hcarry_leaf : LinearSpaceCodeOn (fun p : ℕ × ℕ => True ∧ p.2 < p.1)
       (fun p h => (csaCarryFormula p.1 ⟨p.2, h.2⟩).toCircuit) (encProd encNat encNat) encOp := by
     let Q := fun p : ℕ × ℕ => (True ∧ p.2 < p.1) ∧ decide (0 < p.2) = true
@@ -246,13 +232,13 @@ private theorem linearSpaceCode_csa3to2 : LinearSpaceCode csa3to2 encNat encOp :
     refine (LinearSpaceCodeOn.dite (by space : ComputableInSpace
         (fun p : ℕ × ℕ => decide (0 < p.2)) (encProd encNat encNat) encBool
         fun p => (encProd encNat encNat p).length)
-      (bOr hn2 (bAnd hn2 ha hb) (bOr hn2 (bAnd hn2 ha hc) (bAnd hn2 hb hc)))
+      (bOr (bAnd ha hb) (bOr (bAnd ha hc) (bAnd hb hc)))
       (bConst (P := fun p : ℕ × ℕ => (True ∧ p.2 < p.1) ∧ decide (0 < p.2) = false)
         false hn2)).of_code_eq fun p _ => by
         simp only [csaCarryFormula, maj3Formula]; by_cases hp : 0 < p.2 <;> simp [hp]
   have hcarry := LinearSpaceCodeOn.pi_of_prefix
     (cs := fun w (_ : True) j => (csaCarryFormula w j).toCircuit) arity_le_two
-    (of_inO ComputableInDegree.id'.inO_one) hn hcarry_leaf
+    (of_inO ComputableInDegree.id'.inO_one) hcarry_leaf
     (fun p => if p.2 = 0 then 0 else 1 + 5 * (p.2 - 1))
     (fun p => if p.2 = 0 then 0 else 1 + (p.2 - 1) / 5)
     (by space) (by space) (fun _ _ => rfl)
@@ -319,18 +305,18 @@ private theorem linearSpaceCodeOn_pairWithZero {α : Type} {enc : α ↪ List Bo
         hC.input_inSpace Fin.elim0 (fun j => j.elim0) (fun _ _ j => j.elim0)))
 
 private theorem linearSpaceCodeOn_reducePairs {α : Type} {enc : α ↪ List Bool}
-    {P : α → Prop} {k n w leafS : α → ℕ}
+    {P : α → Prop} {k n w : α → ℕ}
     (hk : ComputableInSpace k enc encNat fun a => (enc a).length)
-    (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
     (hw : ComputableInSpace w enc encNat fun a => (enc a).length)
-    (hleafS : ComputableInSpace leafS enc encNat fun a => (enc a).length)
     {cs : (a : α) → P a → Fin (k a) → Circuit signature (n a) (w a + w a)}
     (hcs : LinearSpaceCodeOn (fun p : α × ℕ => P p.1 ∧ p.2 < k p.1)
       (fun p h => cs p.1 h.1 ⟨p.2, h.2⟩) (encProd enc encNat) encOp)
-    (hsize : ∀ a (h : P a) (j : Fin (k a)), (cs a h j).size = leafS a) :
+    (hsize : ∀ a (h : P a) (j₁ j₂ : Fin (k a)), (cs a h j₁).size = (cs a h j₂).size) :
     LinearSpaceCodeOn P
       (fun a h => reducePairs (n a) (w a) (List.ofFn (cs a h))) enc encOp :=
-  LinearSpaceCodeOn.balanced arity_le_two hk hn (budget_natAdd hw hw) hleafS
+  have hn := budget_comp_linear hcs.input_inSpace
+    (budget_prod (of_inO ComputableInDegree.id'.inO_one) (budget_const 0))
+  LinearSpaceCodeOn.balanced arity_le_two hk
     (linearSpaceCode_csa4to2.comp_param hw (fun _ _ => trivial))
     (linearSpaceCode_zeroPairCircuit.comp_param (budget_prod hn hw) (fun _ _ => trivial))
     hcs hsize (fun a _ => gateOutputs_csa4to2 (w a))
@@ -340,18 +326,16 @@ private theorem linearSpaceCodeOn_reducePairs {α : Type} {enc : α ↪ List Boo
 private theorem linearSpaceCode_carryLookahead_step :
     LinearSpaceCode (fun p : ℕ × ℕ => CarryLookahead.step p.1 p.2)
       (encProd encNat encNat) encOp := by
-  have hn : ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.1) (encProd encNat encNat) encNat
-      fun p => (encProd encNat encNat p).length := by space
   have hn3 : ComputableInSpace (fun q : (ℕ × ℕ) × ℕ => q.1.1 + q.1.1)
       (encProd (encProd encNat encNat) encNat) encNat
       fun q => (encProd (encProd encNat encNat) encNat q).length := by space
   have hgen : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1)
       (fun q h => (CarryLookahead.generateFormula q.1.1 q.1.2 ⟨q.2, h.2⟩).toCircuit)
       (encProd (encProd encNat encNat) encNat) encOp :=
-    bOr hn3
+    bOr
       (bInput hn3 (fun q h => Fin.castAdd q.1.1 ⟨q.2, h.2⟩) (fun q => q.2) (by space)
         (fun _ _ => rfl))
-      (bAnd hn3
+      (bAnd
         (bInput hn3 (fun q h => Fin.natAdd q.1.1 ⟨q.2, h.2⟩) (fun q => q.1.1 + q.2) (by space)
           (fun _ _ => rfl))
         (bInput hn3 (fun q h => Fin.castAdd q.1.1 (CarryLookahead.neighbour q.1.1 q.1.2 ⟨q.2, h.2⟩))
@@ -360,22 +344,20 @@ private theorem linearSpaceCode_carryLookahead_step :
   have hprop : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1)
       (fun q h => (CarryLookahead.propagateFormula q.1.1 q.1.2 ⟨q.2, h.2⟩).toCircuit)
       (encProd (encProd encNat encNat) encNat) encOp :=
-    bAnd hn3
+    bAnd
       (bInput hn3 (fun q h => Fin.natAdd q.1.1 ⟨q.2, h.2⟩) (fun q => q.1.1 + q.2) (by space)
         (fun _ _ => rfl))
       (bInput hn3 (fun q h => Fin.natAdd q.1.1 (CarryLookahead.neighbour q.1.1 q.1.2 ⟨q.2, h.2⟩))
         (fun q => q.1.1 + if q.2 + q.1.2 < q.1.1 then q.2 + q.1.2 else q.2) (by space)
         (fun _ _ => by simp only [CarryLookahead.neighbour, Fin.val_natAdd]; split_ifs <;> simp))
   exact LinearSpaceCodeOn.append arity_le_two
-    (LinearSpaceCodeOn.pi_uniform arity_le_two (fst _ _) hn (budget_const 2) hgen
-      (fun _ _ _ => rfl))
-    (LinearSpaceCodeOn.pi_uniform arity_le_two (fst _ _) hn (budget_const 1) hprop
-      (fun _ _ _ => rfl))
+    (LinearSpaceCodeOn.pi_uniform arity_le_two (fst _ _) hgen
+      (fun _ _ _ _ => by simp [Formula.size_toCircuit, CarryLookahead.generateFormula]))
+    (LinearSpaceCodeOn.pi_uniform arity_le_two (fst _ _) hprop
+      (fun _ _ _ _ => by simp [Formula.size_toCircuit, CarryLookahead.propagateFormula]))
 
 private theorem linearSpaceCode_carryLookahead_initial :
     LinearSpaceCode CarryLookahead.initial encNat encOp := by
-  have hn : ComputableInSpace (fun w : ℕ => w + w + 1) encNat encNat
-      fun w => (encNat w).length := by space
   have hn2 : ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.1 + 1) (encProd encNat encNat) encNat
       fun p => (encProd encNat encNat p).length := by space
   have hcond : ComputableInSpace (fun p : ℕ × ℕ => decide (p.2 < p.1))
@@ -405,10 +387,10 @@ private theorem linearSpaceCode_carryLookahead_initial :
         (fun _ _ j => j.elim0))).of_code_eq fun p _ => by
       simp only [CarryLookahead.initialPropagate]; by_cases hlt : p.2 < p.1 <;> simp [hlt]
   exact LinearSpaceCodeOn.append arity_le_two
-    (LinearSpaceCodeOn.pi_uniform arity_le_two (by space) hn (budget_const 1) hgen_leaf
-      (fun w _ j => CarryLookahead.size_initialGenerate w j))
-    (LinearSpaceCodeOn.pi_uniform arity_le_two (by space) hn (budget_const 1) hprop_leaf
-      (fun w _ j => CarryLookahead.size_initialPropagate w j))
+    (LinearSpaceCodeOn.pi_uniform arity_le_two (by space) hgen_leaf
+      (fun _ _ _ _ => by simp only [CarryLookahead.size_initialGenerate]))
+    (LinearSpaceCodeOn.pi_uniform arity_le_two (by space) hprop_leaf
+      (fun _ _ _ _ => by simp only [CarryLookahead.size_initialPropagate]))
 
 private theorem linearSpaceCode_carryLookahead_carries :
     LinearSpaceCode CarryLookahead.carries encNat encOp := by
@@ -424,15 +406,16 @@ private theorem linearSpaceCode_carryLookahead_carries :
       (f := fun p : ℕ × ℕ => (p.1 + 1, 2 ^ min p.2 p.1.size))
       (budget_prod (by space) twoPow_min_size_inSpace) (fun _ _ => trivial)).of_code_eq
       fun p h => by
-        have hlt : p.2 < p.1.size := by simpa [natClog_two_eq_size_pred] using h.2
+        have hlt : p.2 < p.1.size := by simpa [Nat.clog_two_eq_size_pred] using h.2
         rw [Nat.min_eq_left hlt.le]
   have hscan : LinearSpaceCode (fun w => CarryLookahead.scan (w + 1) (Nat.clog 2 (w + 1)))
       encNat encOp :=
-    (LinearSpaceCodeOn.stepChain arity_le_two (by space)
+    (LinearSpaceCodeOn.stepChain (step := fun w _ s => CarryLookahead.step (w + 1) (2 ^ s))
+      arity_le_two
       (budget_comp_linear natClog_two_inSpace (by space :
         ComputableInSpace (fun w : ℕ => w + 1) encNat encNat fun w => (encNat w).length))
-      (by space) hstep_clamped
-      (fun w _ s _ => CarryLookahead.size_step (w + 1) (2 ^ s))
+      hstep_clamped
+      (fun _ _ _ _ => by simp only [CarryLookahead.size_step])
       (fun _ _ _ _ => GateOutputs.append
         (GateOutputs.pi fun _ => by
           dsimp only [CarryLookahead.generateFormula, Formula.or]
@@ -440,7 +423,9 @@ private theorem linearSpaceCode_carryLookahead_carries :
         (GateOutputs.pi fun _ => by
           dsimp only [CarryLookahead.propagateFormula, Formula.and]
           exact GateOutputs.formula_gate (σ := signature) Op.and _))).of_code_eq
-      fun w _ => by dsimp only; rw [hscan_eq]
+      fun w _ => by
+        dsimp only
+        rw [hscan_eq]
   exact LinearSpaceCodeOn.comp arity_le_two hscan linearSpaceCode_carryLookahead_initial
 
 private theorem linearSpaceCode_carryLookahead_finish :
@@ -452,8 +437,8 @@ private theorem linearSpaceCode_carryLookahead_finish :
   have hleaf : LinearSpaceCodeOn (fun p : ℕ × ℕ => True ∧ p.2 < p.1)
       (fun p h => (CarryLookahead.sumFormula p.1 ⟨p.2, h.2⟩).toCircuit)
       (encProd encNat encNat) encOp :=
-    bXor hn2
-      (bXor hn2
+    bXor
+      (bXor
         (bInput hn2 (fun p h => Fin.castAdd ((p.1 + 1) + (p.1 + 1))
           (CarryLookahead.leftInput p.1 ⟨p.2, h.2⟩)) (fun p => p.2) (by space) (fun _ _ => rfl))
         (bInput hn2 (fun p h => Fin.castAdd ((p.1 + 1) + (p.1 + 1))
@@ -462,8 +447,8 @@ private theorem linearSpaceCode_carryLookahead_finish :
       (bInput hn2 (fun p _ => Fin.natAdd (p.1 + p.1 + 1) ⟨p.1 - p.2, by omega⟩)
         (fun p => (p.1 + p.1 + 1) + (p.1 - p.2)) (by space) (fun _ _ => rfl))
   exact LinearSpaceCodeOn.append arity_le_two
-    (LinearSpaceCodeOn.pi_uniform arity_le_two (of_inO ComputableInDegree.id'.inO_one) hn
-      (budget_const 15) hleaf (fun w _ j => by simp [CarryLookahead.size_sumFormula]))
+    (LinearSpaceCodeOn.pi_uniform arity_le_two (of_inO ComputableInDegree.id'.inO_one)
+      hleaf (fun _ _ _ _ => by simp only [Formula.size_toCircuit, CarryLookahead.size_sumFormula]))
     (LinearSpaceCodeOn.wiring (σ := signature) (enc := encNat) (encOp := encOp)
       (P := fun _ => True) (fun w _ _ => Fin.natAdd (w + w + 1) ⟨0, by omega⟩)
       hn (budget_const 1) (fun p => p.1 + p.1 + 1) (by space) (fun _ _ _ => rfl))
@@ -476,7 +461,7 @@ private theorem linearSpaceCode_carryLookahead : LinearSpaceCode carryLookahead 
 private theorem size_carryLookahead_le_quad (w : ℕ) :
     (carryLookahead w).size ≤ 20 * w ^ 2 + 5 * w + 2 := by
   have hsz : Nat.clog 2 (w + 1) ≤ w := by
-    rw [natClog_two_eq_size_pred, Nat.add_sub_cancel]; exact Nat.size_le_self w
+    rw [Nat.clog_two_eq_size_pred, Nat.add_sub_cancel]; exact Nat.size_le_self w
   have hw2 : w ≤ w ^ 2 := Nat.le_self_pow (by decide) w
   rw [size_carryLookahead]
   nlinarith [Nat.mul_le_mul_left (3 * (w + 1)) hsz]
@@ -517,7 +502,7 @@ private theorem depth_sumReducedPairs_le {n w D : ℕ}
       7 + 2 * Nat.size w + max D 1 + 12 * Nat.clog 2 cs.length := by
   have hred := depth_reducePairs_le cs hD
   have hcla := depth_carryLookahead_le w
-  rw [natClog_two_eq_size_pred (w + 1), Nat.add_sub_cancel] at hcla
+  rw [Nat.clog_two_eq_size_pred (w + 1), Nat.add_sub_cancel] at hcla
   have happ : ((reducePairs n w cs).append (Circuit.oneGate (Op.const false) Fin.elim0)).depth ≤
       max D 1 + 12 * Nat.clog 2 cs.length :=
     (depth_append_le _ _).trans (max_le hred (by rw [depth_oneGate]; omega))
@@ -544,26 +529,24 @@ private theorem gateOutputs_sumReducedPairs (n w : ℕ) (cs : List (Circuit sign
     Program.appendWireCode] using hmid
 
 private theorem linearSpaceCodeOn_sumReducedPairs {α : Type} {enc : α ↪ List Bool}
-    {P : α → Prop} {k n w leafS : α → ℕ}
+    {P : α → Prop} {k n w : α → ℕ}
     (hk : ComputableInSpace k enc encNat fun a => (enc a).length)
-    (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
     (hw : ComputableInSpace w enc encNat fun a => (enc a).length)
-    (hleafS : ComputableInSpace leafS enc encNat fun a => (enc a).length)
     {cs : (a : α) → P a → Fin (k a) → Circuit signature (n a) (w a + w a)}
     (hcs : LinearSpaceCodeOn (fun p : α × ℕ => P p.1 ∧ p.2 < k p.1)
       (fun p h => cs p.1 h.1 ⟨p.2, h.2⟩) (encProd enc encNat) encOp)
-    (hsize : ∀ a (h : P a) (j : Fin (k a)), (cs a h j).size = leafS a) :
+    (hsize : ∀ a (h : P a) (j₁ j₂ : Fin (k a)), (cs a h j₁).size = (cs a h j₂).size) :
     LinearSpaceCodeOn P
       (fun a h => sumReducedPairs (n a) (w a) (List.ofFn (cs a h))) enc encOp :=
+  have hred := linearSpaceCodeOn_reducePairs hk hw hcs hsize
   LinearSpaceCodeOn.comp arity_le_two
     (LinearSpaceCodeOn.wiring (fun _ _ i => i.castSucc) (budget_natSucc hw) hw
       (fun p => p.2) (snd _ _) (fun _ _ _ => rfl))
     (LinearSpaceCodeOn.comp arity_le_two
       (linearSpaceCode_carryLookahead.comp_param hw (fun _ _ => trivial))
-      (LinearSpaceCodeOn.append arity_le_two
-        (linearSpaceCodeOn_reducePairs hk hn hw hleafS hcs hsize)
+      (LinearSpaceCodeOn.append arity_le_two hred
         (LinearSpaceCodeOn.oneGate (σ := signature) (Op.const false) (fun _ _ => Fin.elim0)
-          hn Fin.elim0 (fun j => j.elim0) (fun _ _ j => j.elim0))))
+          hred.input_inSpace Fin.elim0 (fun j => j.elim0) (fun _ _ j => j.elim0))))
 
 /-! ### Modular arithmetic (`sumWords`, `dotProduct`, `negWord`, `vecMatMul`, `matMul`) -/
 
@@ -578,10 +561,9 @@ private theorem linearSpaceCode_subtract : LinearSpaceCode subtract encNat encOp
         (LinearSpaceCodeOn.wiring (fun w _ => Fin.castAdd w) (by space)
           (of_inO ComputableInDegree.id'.inO_one) (fun p => p.2) (by space) (fun _ _ _ => rfl))
         (LinearSpaceCodeOn.pi_uniform arity_le_two (of_inO ComputableInDegree.id'.inO_one)
-          (by space) (budget_const 1)
-          (bNot hn2 (bInput hn2 (fun p h => Fin.natAdd p.1 ⟨p.2, h.2⟩) (fun p => p.1 + p.2)
+          (bNot (bInput hn2 (fun p h => Fin.natAdd p.1 ⟨p.2, h.2⟩) (fun p => p.1 + p.2)
             (by space) (fun _ _ => rfl)))
-          (fun _ _ _ => rfl)))
+          (fun _ _ _ _ => rfl)))
       (LinearSpaceCodeOn.oneGate (σ := signature) (Op.const true) (fun _ _ => Fin.elim0)
         (by space) Fin.elim0 (fun j => j.elim0) (fun _ _ j => j.elim0))
   exact LinearSpaceCodeOn.comp arity_le_two
@@ -647,11 +629,19 @@ theorem linearSpaceCode_sumWords :
       (encOp := encOp) (fun q h l => finProdFinEquiv (⟨q.2, h.2⟩, l)) (by space) (by space)
       (fun r => r.1.2 * r.1.1.2 + r.2) (by space)
       (fun _ _ _ => by simp only [finProdFinEquiv]; dsimp; ring)
-  exact linearSpaceCodeOn_sumReducedPairs (fst _ _) (by space) (snd _ _) (budget_const 1)
-    (linearSpaceCodeOn_pairWithZero hword) (fun _ _ _ => by simp [size_pairWithZero])
+  exact linearSpaceCodeOn_sumReducedPairs (fst _ _) (snd _ _)
+    (linearSpaceCodeOn_pairWithZero hword) (fun _ _ _ _ => by simp [size_pairWithZero])
 
 /-- Single-tree modular inner product of two `k`-word vectors of `w`-bit words, reducing all
-`k * w` shifted partial products in one balanced `csa4to2` tree and one `carryLookahead`. -/
+`k * w` shifted partial products in one balanced `csa4to2` tree and one `carryLookahead`.
+
+Exists alongside the two-stage `Cslib.Circuits.Boolean.Modular.innerProduct`
+(`CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct`, which multiplies each pair via
+`Modular.multiply` before summing)
+because flattening into a single carry-save tree gives sharper depth
+(`12 * Nat.clog 2 (k * w) + 2 * Nat.size w + 8` vs
+`17 + 16 * Nat.clog 2 (w + 1) + 12 * Nat.clog 2 k`) and size (`72 * k * w ^ 2` vs
+`105 * (k + 1) * (w + 1) ^ 2`) constants required by `IntegerMatrixPowering`'s preserved bounds. -/
 def dotProduct (k w : ℕ) : Circuit signature (k * w + k * w) w :=
   sumReducedPairs (k * w + k * w) w
     (List.ofFn fun idx : Fin (k * w) =>
@@ -742,7 +732,7 @@ theorem linearSpaceCode_dotProduct :
     (LinearSpaceCodeOn.dite (by space : ComputableInSpace
         (fun q : (ℕ × ℕ) × ℕ => decide (q.1.2 ≤ q.2)) (encProd (encProd encNat encNat) encNat)
         encBool fun q => (encProd (encProd encNat encNat) encNat q).length)
-      (bAnd hn3
+      (bAnd
         (bInput (P := Qt) hn3 (fun q h => Fin.castAdd q.1.1 ⟨q.2 - q.1.2, by have := h.1.2; omega⟩)
           (fun q => q.2 - q.1.2) (by space) (fun _ _ => rfl))
         (bInput (P := Qt) hn3 (fun q h => Fin.natAdd q.1.1 ⟨q.1.2, h.1.1.2⟩)
@@ -753,8 +743,8 @@ theorem linearSpaceCode_dotProduct :
         simp only [partialProductBit]; by_cases hle : q.1.2 ≤ q.2 <;> simp [hle]
   have hpp : LinearSpaceCodeOn (fun p : ℕ × ℕ => True ∧ p.2 < p.1)
       (fun p h => partialProduct p.1 ⟨p.2, h.2⟩) (encProd encNat encNat) encOp :=
-    LinearSpaceCodeOn.pi_uniform arity_le_two (fst _ _) (by space) (budget_const 1) hbit
-      (fun _ _ _ => by simp only [Formula.size_toCircuit, partialProductBit]; split_ifs <;> rfl)
+    LinearSpaceCodeOn.pi_uniform arity_le_two (fst _ _) hbit
+      (fun _ _ _ _ => by simp only [Formula.size_toCircuit, partialProductBit]; split_ifs <;> rfl)
   have hleaf : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1 * q.1.2)
       (fun q h =>
         let jb := finProdFinEquiv.symm (⟨q.2, h.2⟩ : Fin (q.1.1 * q.1.2))
@@ -781,12 +771,11 @@ theorem linearSpaceCode_dotProduct :
           · simp only [innerProductInputs, Fin.addCases_right, Fin.val_natAdd, finProdFinEquiv,
               Equiv.coe_fn_symm_mk]; rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]
             dsimp; ring))
-  exact linearSpaceCodeOn_sumReducedPairs (leafS := fun p : ℕ × ℕ => p.2 + 1)
-    (by space) (by space) (snd _ _) (by space)
-    (linearSpaceCodeOn_pairWithZero hleaf) (fun _ _ _ => by simp [size_pairWithZero])
+  exact linearSpaceCodeOn_sumReducedPairs (by space) (snd _ _)
+    (linearSpaceCodeOn_pairWithZero hleaf) (fun _ _ _ _ => by simp [size_pairWithZero])
 
 /-- Two's-complement negation modulo `2 ^ w`, computed as `0 - x` via `Modular.subtract w`. -/
-@[expose] def negWord (w : ℕ) : Circuit signature w w :=
+def negWord (w : ℕ) : Circuit signature w w :=
   (subtract w).comp
     (((Circuit.wiring signature fun _ : Fin w => (0 : Fin 1)).comp
       (Circuit.oneGate (Op.const false) Fin.elim0)).append (Circuit.id signature w))
@@ -878,7 +867,6 @@ theorem gateOutputs_vecMatMul (m w : ℕ) : (vecMatMul m w).GateOutputs :=
 /-- `vecMatMul` has a linear-space code specification. -/
 theorem linearSpaceCode_vecMatMul :
     LinearSpaceCode (fun p : ℕ × ℕ => vecMatMul p.1 p.2) (encProd encNat encNat) encOp := by
-  obtain ⟨sIP, hsIP, hsIPEq⟩ := linearSpaceCode_dotProduct.size_inSpace
   have hcol : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1)
       (fun q h => (dotProduct q.1.1 q.1.2).comp
         (Circuit.wiring signature (vecMatMulInputs q.1.1 q.1.2 ⟨q.2, h.2⟩)))
@@ -903,8 +891,7 @@ theorem linearSpaceCode_vecMatMul :
               Equiv.coe_fn_symm_mk]
             rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]
             dsimp; ring))
-  exact LinearSpaceCodeOn.appendFamily arity_le_two (fst _ _) (by space) (snd _ _) hsIP hcol
-    (fun p _ _ => by simp [hsIPEq p trivial])
+  exact LinearSpaceCodeOn.appendFamily arity_le_two (fst _ _) hcol (fun _ _ _ _ => by simp)
 
 private def matMulInputs (m w : ℕ) (idx : Fin (m * m)) :
     Fin (m * w + m * w) → Fin (m * m * w + m * m * w) :=
@@ -969,7 +956,6 @@ theorem gateOutputs_matMul (m w : ℕ) : (matMul m w).GateOutputs :=
 /-- `matMul` has a linear-space code specification. -/
 theorem linearSpaceCode_matMul :
     LinearSpaceCode (fun p : ℕ × ℕ => matMul p.1 p.2) (encProd encNat encNat) encOp := by
-  obtain ⟨sIP, hsIP, hsIPEq⟩ := linearSpaceCode_dotProduct.size_inSpace
   have hentry : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1 * q.1.1)
       (fun q h => (dotProduct q.1.1 q.1.2).comp
         (Circuit.wiring signature (matMulInputs q.1.1 q.1.2 ⟨q.2, h.2⟩)))
@@ -1003,28 +989,9 @@ theorem linearSpaceCode_matMul :
               Equiv.coe_fn_symm_mk]
             rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]
             dsimp; ring))
-  exact LinearSpaceCodeOn.appendFamily arity_le_two (by space) (by space) (snd _ _) hsIP hentry
-    (fun p _ _ => by simp [hsIPEq p trivial])
+  exact LinearSpaceCodeOn.appendFamily arity_le_two (by space) hentry (fun _ _ _ _ => by simp)
 
 /-! ### Identity-matrix wiring and generic binary-exponentiation stage -/
-
-/-- Binary-expansion step for `m % 2 ^ (s + 1)`. -/
-theorem mod_two_pow_succ (m s : ℕ) :
-    m % 2 ^ (s + 1) = m % 2 ^ s + (m / 2 ^ s % 2) * 2 ^ s := by
-  have hlt : m % 2 ^ s + (m / 2 ^ s % 2) * 2 ^ s < 2 ^ (s + 1) := by
-    have h1 := Nat.mod_lt m (Nat.two_pow_pos s)
-    have h2 : (m / 2 ^ s % 2) * 2 ^ s ≤ 2 ^ s :=
-      (Nat.mul_le_mul_right _ (Nat.le_of_lt_succ (Nat.mod_lt _ two_pos))).trans (by rw [one_mul])
-    rw [pow_succ]; omega
-  have hmul : m = 2 ^ (s + 1) * (m / 2 ^ s / 2) + (m % 2 ^ s + (m / 2 ^ s % 2) * 2 ^ s) := by
-    have hd1 := Nat.div_add_mod m (2 ^ s)
-    have hd2 := Nat.div_add_mod (m / 2 ^ s) 2
-    calc m = 2 ^ s * (m / 2 ^ s) + m % 2 ^ s := hd1.symm
-      _ = 2 ^ s * (2 * (m / 2 ^ s / 2) + m / 2 ^ s % 2) + m % 2 ^ s := by rw [hd2]
-      _ = 2 ^ (s + 1) * (m / 2 ^ s / 2) + (m % 2 ^ s + (m / 2 ^ s % 2) * 2 ^ s) := by
-            rw [pow_succ]; ring
-  conv_lhs => rw [hmul]
-  rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]
 
 private def bitAt (m s : ℕ) : Bool :=
   decide (m / 2 ^ min s m.size % 2 = 1)
@@ -1138,7 +1105,6 @@ theorem linearSpaceCodeOn_binPowChain {α : Type} {enc : α ↪ List Bool} {P : 
     {m W L exp steps : α → ℕ}
     (hm : ComputableInSpace m enc encNat fun a => (enc a).length)
     (hW : ComputableInSpace W enc encNat fun a => (enc a).length)
-    (hL : ComputableInSpace L enc encNat fun a => (enc a).length)
     (hexp : ComputableInSpace exp enc encNat fun a => (enc a).length)
     (hsteps : ComputableInSpace steps enc encNat fun a => (enc a).length)
     {mulLeft : (a : α) → P a → Circuit signature (L a + m a * m a * W a) (L a)}
@@ -1149,22 +1115,25 @@ theorem linearSpaceCodeOn_binPowChain {α : Type} {enc : α ↪ List Bool} {P : 
         (steps a))
       enc encOp := by
   let encR := encProd enc encNat
-  obtain ⟨sL, hsL, hsLEq⟩ := hmul.size_inSpace
-  obtain ⟨sMM, hsMM, hsMMEq⟩ := linearSpaceCode_matMul.size_inSpace
+  have hL : ComputableInSpace L enc encNat fun a => (enc a).length := hmul.outputCount_inSpace
   have hbit : ComputableInSpace (fun r : α × ℕ => bitAt (exp r.1) r.2) encR encBool
       fun r => (encR r).length :=
     budget_comp_linear bitAt_inSpace (budget_prod (budget_comp_linear hexp (fst _ _)) (snd _ _))
+  have hbit1 := budget_comp_linear hbit (fst encR encNat)
   have hleftSel := LinearSpaceCodeOn.wiring (σ := signature) (enc := encR) (encOp := encOp)
     (P := fun r => P r.1 ∧ r.2 < steps r.1)
     (fun r _ => binPowLeftSel (m r.1) (W r.1) (L r.1) (bitAt (exp r.1) r.2)) (by space) (by space)
     (fun q =>
-      let m' := m q.1.1; let W' := W q.1.1; let L' := L q.1.1
+      let m' := m q.1.1
+      let W' := W q.1.1
+      let L' := L q.1.1
       if q.2 < L' then 2 + q.2
       else if bitAt (exp q.1.1) q.1.2 then 2 + L' + (q.2 - L')
       else
-        let t := q.2 - L'; let uv := t / W'
+        let t := q.2 - L'
+        let uv := t / W'
         if uv / m' = uv % m' ∧ t % W' = 0 then 1 else 0)
-    (by have := budget_comp_linear hbit (fst encR encNat); space)
+    (by space)
     (fun r _ i => by
       refine Fin.addCases (fun a => by simp [binPowLeftSel]) (fun b => ?_) i
       simp only [binPowLeftSel, Fin.addCases_right, Fin.val_natAdd,
@@ -1175,12 +1144,15 @@ theorem linearSpaceCodeOn_binPowChain {α : Type} {enc : α ↪ List Bool} {P : 
             (finProdFinEquiv.symm (finProdFinEquiv.symm b).1).2.val ∧
             (finProdFinEquiv.symm b).2.val = 0 then 1 else 0) = _
         split_ifs <;> rfl
-      · simp; omega)
+      · simp only [↓reduceIte, Fin.val_natAdd]
+        omega)
   have hrightSel := LinearSpaceCodeOn.wiring (σ := signature) (enc := encR) (encOp := encOp)
     (P := fun r => P r.1 ∧ r.2 < steps r.1)
     (fun r _ => binPowRightSel (m r.1) (W r.1) (L r.1)) (by space) (by space)
     (fun q =>
-      let m' := m q.1.1; let W' := W q.1.1; let L' := L q.1.1
+      let m' := m q.1.1
+      let W' := W q.1.1
+      let L' := L q.1.1
       if q.2 < m' * m' * W' then 2 + L' + q.2 else 2 + L' + (q.2 - m' * m' * W'))
     (by space)
     (fun r _ i => by
@@ -1195,10 +1167,8 @@ theorem linearSpaceCodeOn_binPowChain {α : Type} {enc : α ↪ List Bool} {P : 
         (LinearSpaceCodeOn.comp arity_le_two
           (linearSpaceCode_matMul.comp_param (f := fun r : α × ℕ => (m r.1, W r.1))
             (by space) (fun _ _ => trivial)) hrightSel))
-  exact LinearSpaceCodeOn.stepChain (stepSize := fun a => 2 + sL a + sMM (m a, W a))
-    arity_le_two (by space) hsteps
-    (by have := budget_comp_linear hsMM (budget_prod hm hW); space) hstep
-    (fun a h s _ => by rw [size_binPowStep, hsLEq a h, hsMMEq (m a, W a) trivial])
+  exact LinearSpaceCodeOn.stepChain arity_le_two hsteps hstep
+    (fun _ _ _ _ => by simp only [size_binPowStep])
     (fun a h _ _ => GateOutputs.append (gateOutputs_zeroOne _)
       (GateOutputs.append (GateOutputs.comp (hmul_gate a h))
         (GateOutputs.comp (gateOutputs_matMul _ _))))

@@ -12,11 +12,13 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquari
 public import Mathlib.Data.Matrix.Basic
 import CslibFrontier.Computability.Circuit.Boolean.DepthTime
 import CslibFrontier.Computability.Circuit.Boolean.Modular.LogSpace
+import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
@@ -88,24 +90,15 @@ and `V` vertices (`b ∈ {0, 1}`). -/
 
 /-! ### Typed powering core and linear-space certificates -/
 
-private theorem mul_add_lt_mul {a b c d : ℕ} (ha : a < c) (hb : b < d) :
-    a * d + b < c * d := by
-  rw [Nat.mul_comm a d]; exact Nat.mul_add_lt_mul_of_lt_of_lt ha hb
-
-private theorem val_finProdFinEquiv_symm_fst {m n : ℕ} (x : Fin (m * n)) :
-    (finProdFinEquiv.symm x).1.val = x.val / n := rfl
-
-private theorem val_finProdFinEquiv_symm_snd {m n : ℕ} (x : Fin (m * n)) :
-    (finProdFinEquiv.symm x).2.val = x.val % n := rfl
-
-private theorem val_finProdFinEquiv {m n : ℕ} (p : Fin m × Fin n) :
-    (finProdFinEquiv p).val = p.1.val * n + p.2.val := by
-  simp only [finProdFinEquiv, Equiv.coe_fn_mk]; ring
-
 private theorem powInitSel_mul_lt {V u v b : ℕ} (hu : u < V) (hv : v < V) (hb : b < 2) :
     (u * V + v) * 2 + b < 2 * V * V := by
-  have h1 := mul_add_lt_mul (mul_add_lt_mul hu hv) hb
-  have h2 : V * V * 2 = 2 * V * V := by ring
+  have h1 : u * V + v < V * V := by
+    rw [Nat.mul_comm u V]
+    exact Nat.mul_add_lt_mul_of_lt_of_lt hu hv
+  have h2 : (u * V + v) * 2 + b < V * V * 2 := by
+    rw [Nat.mul_comm (u * V + v) 2]
+    exact Nat.mul_add_lt_mul_of_lt_of_lt h1 hb
+  have h3 : V * V * 2 = 2 * V * V := by ring
   omega
 
 private def powInitSel (V W : ℕ) :
@@ -231,7 +224,8 @@ theorem code_matPowCircuit (n V T : ℕ) (baseBitGate : ℕ → ℕ → ℕ → 
       List.getD_eq_getElem?_getD, List.getElem?_ofFn]
     by_cases hw : w < 2 + 2 * V * V
     · simp only [hw, ↓reduceIte, ↓reduceDIte, Option.getD_some]
-    · simp only [hw, ↓reduceIte]; omega
+    · simp only [hw, ↓reduceIte]
+      omega
   have hout_core : (matPowCore V T start acceptRow).code.2 =
       [2 + 2 * V * V + (powChain V T).size + (Modular.sumWords V (T + 1)).size] := by
     have h : ∀ {a b : ℕ} (c : Circuit signature a b) (op : Op)
@@ -243,7 +237,8 @@ theorem code_matPowCircuit (n V T : ℕ) (baseBitGate : ℕ → ℕ → ℕ → 
         lt_irrefl, ↓reduceIte, Nat.sub_self, Nat.add_zero]
       rw [Circuit.length_code_fst]
     rw [matPowCore, h, size_comp, size_comp, size_wiring]
-    congr 1; omega
+    congr 1
+    omega
   rw [matPowCircuit, code_comp, compCode, code_baseLayerCircuit]
   have hfst : baseLayerGates V baseBitGate ++
       (matPowCore V T start acceptRow).code.1.map
@@ -258,7 +253,14 @@ theorem code_matPowCircuit (n V T : ℕ) (baseBitGate : ℕ → ℕ → ℕ → 
     have hlen_r : (matPowCore V T start acceptRow).code.1.length =
         (powChain V T).size + (Modular.sumWords V (T + 1)).size + 1 := by
       rw [Circuit.length_code_fst, size_matPowCore]
-    refine List.ext_getElem (by simp [hlen_l, hlen_r, totalGates]; omega) fun i hi _ => ?_
+    have hlen_tot : (baseLayerGates V baseBitGate ++
+        (matPowCore V T start acceptRow).code.1.map (fun g => (g.1, g.2.map (n + ·)))).length =
+        ((List.range (totalGates V T)).map (gateCode n V T baseBitGate acceptRow start)).length :=
+      by
+      simp only [List.length_append, List.length_map, List.length_range, hlen_l, hlen_r,
+        totalGates]
+      omega
+    refine List.ext_getElem hlen_tot fun i hi _ => ?_
     simp only [List.length_append, List.length_map, hlen_l, hlen_r] at hi
     rw [List.getElem_map, List.getElem_range]
     by_cases hlt : i < 2 + 2 * V * V
@@ -267,7 +269,8 @@ theorem code_matPowCircuit (n V T : ℕ) (baseBitGate : ℕ → ℕ → ℕ → 
       split_ifs <;> rfl
     · have hle : (baseLayerGates V baseBitGate).length ≤ i := by omega
       have hk_lt : i - (2 + 2 * V * V) < (matPowCore V T start acceptRow).code.1.length := by
-        rw [hlen_r]; omega
+        rw [hlen_r]
+        omega
       rw [List.getElem_append_right hle]
       simp only [hlen_l, List.getElem_map, gateCode, show i ≠ 0 by omega, show i ≠ 1 by omega, hlt,
         ↓reduceIte, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk_lt, Option.getD_some]
@@ -295,46 +298,48 @@ private theorem depth_baseLayerCircuit_le {n V : ℕ} {baseBitGate : ℕ → ℕ
     simpa only [List.length_replicate] using isCodeFrom_baseLayerGates hbase
   have hstep_le : ∀ w ∈ List.ofFn (fun i : Fin (2 + 2 * V * V) => n + i.val),
       (wireDepthsCode n (baseLayerGates V baseBitGate)).getD w 0 ≤ 1 := by
-    intro w hw; obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hw
+    intro w hw
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hw
     change (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
       (baseLayerGates V baseBitGate)).getD (n + i.val) 0 ≤ 1
-    by_cases h0 : i.val = 0
-    · have hget := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-        hwf (show (baseLayerGates V baseBitGate)[i.val]? = some (Op.const false, []) by
-          simp [baseLayerGates, h0])
-      rw [List.length_replicate] at hget; rw [hget]
+    by_cases h01 : i.val < 2
+    · have hget_gate : (baseLayerGates V baseBitGate)[i.val]? =
+          some (Op.const (decide (i.val = 1)), []) := by
+        rcases (by omega : i.val = 0 ∨ i.val = 1) with h0 | h1
+        · simp [baseLayerGates, h0]
+        · have hlt1 : 1 < 2 + 2 * V * V :=
+            Nat.lt_of_lt_of_le (by decide : 1 < 2) (Nat.le_add_right 2 _)
+          simp [baseLayerGates, h1, hlt1]
+      have hget := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
+        hwf hget_gate
+      rw [List.length_replicate] at hget
+      rw [hget]
       simp only [depthInterpretation, Fin.foldl_max_eq_max_sup, Nat.zero_max, Pi.one_apply]
       exact Nat.add_le_add_right (Finset.sup_le fun a _ => Fin.elim0 a) 1
-    · by_cases h1 : i.val = 1
-      · have hlt1 : 1 < 2 + 2 * V * V :=
-          Nat.lt_of_lt_of_le (by decide : 1 < 2) (Nat.le_add_right 2 _)
-        have hget := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-          hwf (show (baseLayerGates V baseBitGate)[i.val]? = some (Op.const true, []) by
-            simp [baseLayerGates, h1, hlt1])
-        rw [List.length_replicate] at hget; rw [hget]
-        simp only [depthInterpretation, Fin.foldl_max_eq_max_sup, Nat.zero_max, Pi.one_apply]
-        exact Nat.add_le_add_right (Finset.sup_le fun a _ => Fin.elim0 a) 1
-      · have hget := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-          hwf (show (baseLayerGates V baseBitGate)[i.val]? =
-            some (baseBitGate ((i.val - 2) / 2 / V) ((i.val - 2) / 2 % V) ((i.val - 2) % 2)) by
-              simp [baseLayerGates, h0, h1])
-        rw [List.length_replicate] at hget; rw [hget]
-        simp only [depthInterpretation, Fin.foldl_max_eq_max_sup, Nat.zero_max, Pi.one_apply]
-        refine Nat.add_le_add_right (Finset.sup_le fun a _ => ?_) 1
-        rcases ha : (baseBitGate ((i.val - 2) / 2 / V) ((i.val - 2) / 2 % V)
-            ((i.val - 2) % 2)).2[a.val]? with _ | u
-        · exact le_rfl
-        · have hV : 0 < V := Nat.pos_of_ne_zero fun hv => by
-            have := i.isLt; simp [hv] at this; omega
-          have h2 : 2 * V * V = V * V * 2 := by ring
-          have hrem : (i.val - 2) / 2 < V * V :=
-            (Nat.div_lt_iff_lt_mul two_pos).mpr (by have := i.isLt; omega)
-          have hlt := (hbase _ ((Nat.div_lt_iff_lt_mul hV).mpr hrem) _ (Nat.mod_lt _ hV) _
-            (Nat.mod_lt _ two_pos)).2 u (List.mem_of_getElem? ha)
-          dsimp only [Option.elim]
-          rw [getD_evalCode_of_lt _ _ _ _ (by simpa only [List.length_replicate] using hlt)]
-          simp only [List.getD_eq_getElem?_getD, List.getElem?_replicate, hlt, ↓reduceIte,
-            Option.getD_some, le_refl]
+    · have hget := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
+        hwf (show (baseLayerGates V baseBitGate)[i.val]? =
+          some (baseBitGate ((i.val - 2) / 2 / V) ((i.val - 2) / 2 % V) ((i.val - 2) % 2)) by
+            simp [baseLayerGates, show i.val ≠ 0 by omega, show i.val ≠ 1 by omega])
+      rw [List.length_replicate] at hget
+      rw [hget]
+      simp only [depthInterpretation, Fin.foldl_max_eq_max_sup, Nat.zero_max, Pi.one_apply]
+      refine Nat.add_le_add_right (Finset.sup_le fun a _ => ?_) 1
+      rcases ha : (baseBitGate ((i.val - 2) / 2 / V) ((i.val - 2) / 2 % V)
+          ((i.val - 2) % 2)).2[a.val]? with _ | u
+      · exact le_rfl
+      · have hV : 0 < V := Nat.pos_of_ne_zero fun hv => by
+          have := i.isLt
+          simp [hv] at this
+          omega
+        have h2 : 2 * V * V = V * V * 2 := by ring
+        have hrem : (i.val - 2) / 2 < V * V :=
+          (Nat.div_lt_iff_lt_mul two_pos).mpr (by have := i.isLt; omega)
+        have hlt := (hbase _ ((Nat.div_lt_iff_lt_mul hV).mpr hrem) _ (Nat.mod_lt _ hV) _
+          (Nat.mod_lt _ two_pos)).2 u (List.mem_of_getElem? ha)
+        dsimp only [Option.elim]
+        rw [getD_evalCode_of_lt _ _ _ _ (by simpa only [List.length_replicate] using hlt)]
+        simp only [List.getD_eq_getElem?_getD, List.getElem?_replicate, hlt, ↓reduceIte,
+          Option.getD_some, le_refl]
   have hfold : ∀ (l : List ℕ) (acc : ℕ), acc ≤ 1 →
       (∀ w ∈ l, (wireDepthsCode n (baseLayerGates V baseBitGate)).getD w 0 ≤ 1) →
       l.foldl (fun d w =>
@@ -356,9 +361,10 @@ theorem depth_matPowCircuit_le (n V T : ℕ) (baseBitGate : ℕ → ℕ → ℕ 
   set W := T + 1
   set stepD := 12 * Nat.size (V * W) + 2 * Nat.size W + 8
   have hclog_VW : Nat.clog 2 (V * W) ≤ Nat.size (V * W) := by
-    rw [natClog_two_eq_size_pred]; exact Nat.size_le_size (Nat.sub_le _ 1)
+    rw [Nat.clog_two_eq_size_pred]
+    exact Nat.size_le_size (Nat.sub_le _ 1)
   have hclog_V : Nat.clog 2 V ≤ Nat.size (V * W) := by
-    rw [natClog_two_eq_size_pred]
+    rw [Nat.clog_two_eq_size_pred]
     exact Nat.size_le_size ((Nat.sub_le V 1).trans (Nat.le_mul_of_pos_right V (Nat.succ_pos T)))
   have hmm : (Modular.matMul V W).depth ≤ stepD := (Modular.depth_matMul_le V W).trans (by omega)
   have hchain : (powChain V T).depth ≤ Nat.size T * stepD :=
@@ -368,7 +374,8 @@ theorem depth_matPowCircuit_le (n V T : ℕ) (baseBitGate : ℕ → ℕ → ℕ 
   have hrow : ((Modular.sumWords V W).comp
       (Circuit.wiring signature (rowSelectSel V T start acceptRow))).depth ≤ stepD :=
     (depth_comp_le _ _).trans (by
-      rw [depth_wiring, Nat.add_zero]; exact (Modular.depth_sumWords_le V W).trans (by omega))
+      rw [depth_wiring, Nat.add_zero]
+      exact (Modular.depth_sumWords_le V W).trans (by omega))
   have hcore : (matPowCore V T start acceptRow).depth ≤ (Nat.size T + 1) * stepD + 1 := by
     change ((Circuit.oneGate Op.or ![⟨T - 1, by omega⟩, ⟨T, by omega⟩]).comp
       (((Modular.sumWords V W).comp
@@ -397,7 +404,8 @@ theorem totalGates_le {V T : ℕ} (hV : 1 ≤ V) :
       · interval_cases k <;> decide
       · have := ih (by omega)
         have : 2 ^ 2 ≤ 2 ^ k := Nat.pow_le_pow_right two_pos (by omega)
-        rw [pow_succ]; omega
+        rw [pow_succ]
+        omega
   have hszT : 3 * Nat.size T ≤ 2 * (T + 1) := by
     by_cases hT4 : T < 4
     · interval_cases T <;> decide
@@ -407,19 +415,24 @@ theorem totalGates_le {V T : ℕ} (hV : 1 ≤ V) :
         have : 2 ^ Nat.size T ≤ 2 ^ 2 := Nat.pow_le_pow_right two_pos (by omega)
         omega
       have hpow : 2 ^ (Nat.size T - 1) ≤ T := by
-        by_contra hgt; have := Nat.size_le.mpr (show T < 2 ^ (Nat.size T - 1) by omega); omega
-      have := hlin (Nat.size T - 1) (by omega)
-      rw [Nat.sub_add_cancel (by omega)] at this; omega
+        by_contra hgt
+        have := Nat.size_le.mpr (show T < 2 ^ (Nat.size T - 1) by omega)
+        omega
+      have hlin' := hlin (Nat.size T - 1) (by omega)
+      rw [Nat.sub_add_cancel (by omega)] at hlin'
+      omega
   set W := T + 1
   have hW : 1 ≤ W := Nat.succ_pos T
   have hdp := Modular.size_dotProduct_le hV hW
   have hmm : (Modular.matMul V W).size ≤ 72 * V ^ 3 * W ^ 2 := by
-    rw [Modular.size_matMul]; nlinarith
+    rw [Modular.size_matMul]
+    nlinarith
   have hsw := Modular.size_sumWords_le (k := V) hW
   have hV1 : 1 ≤ V ^ 3 := Nat.one_le_pow 3 V hV
   have hW1 : 1 ≤ W ^ 3 := Nat.one_le_pow 3 W hW
   have hstep : 2 + 2 * (Modular.matMul V W).size ≤ 146 * V ^ 3 * W ^ 2 := by
-    have : 1 ≤ V ^ 3 * W ^ 2 := Nat.mul_pos hV1 (Nat.one_le_pow 2 W hW); nlinarith
+    have : 1 ≤ V ^ 3 * W ^ 2 := Nat.mul_pos hV1 (Nat.one_le_pow 2 W hW)
+    nlinarith
   have hchain3 : 3 * (powChain V T).size ≤ 292 * (V ^ 3 * W ^ 3) := by
     rw [size_powChain]
     calc 3 * (Nat.size T * (2 + 2 * (Modular.matMul V W).size))
@@ -449,17 +462,21 @@ private theorem row_sum_pow_le {V : ℕ} {A : Matrix (Fin V) (Fin V) ℕ}
     ∀ t (u : Fin V), ∑ v : Fin V, (A ^ t) u v ≤ 2 ^ t := fun t => by
   induction t with
   | zero =>
-    intro u; rw [pow_zero, Finset.sum_eq_single u]
+    intro u
+    rw [pow_zero, Finset.sum_eq_single u]
     · simp
-    · intro v _ hne; simp [Matrix.one_apply_ne (Ne.symm hne)]
-    · intro h; exact absurd (Finset.mem_univ _) h
+    · intro v _ hne
+      simp [Matrix.one_apply_ne (Ne.symm hne)]
+    · intro h
+      exact absurd (Finset.mem_univ _) h
   | succ t ih =>
     intro u
     calc ∑ v : Fin V, (A ^ (t + 1)) u v
         = ∑ v : Fin V, ∑ k : Fin V, (A ^ t) u k * A k v :=
             Finset.sum_congr rfl fun v _ => by rw [pow_succ, Matrix.mul_apply]
       _ = ∑ k : Fin V, (A ^ t) u k * ∑ v : Fin V, A k v := by
-            rw [Finset.sum_comm]; exact Finset.sum_congr rfl fun k _ => (Finset.mul_sum ..).symm
+            rw [Finset.sum_comm]
+            exact Finset.sum_congr rfl fun k _ => (Finset.mul_sum ..).symm
       _ ≤ ∑ k : Fin V, (A ^ t) u k * 2 :=
             Finset.sum_le_sum fun k _ => Nat.mul_le_mul_left _ (hrow k)
       _ = (∑ k : Fin V, (A ^ t) u k) * 2 := (Finset.sum_mul ..).symm
@@ -575,9 +592,12 @@ private theorem eval_powChain_eq {V T : ℕ} (hT : 1 ≤ T) {A : Matrix (Fin V) 
         by_cases h1 : T / 2 ^ s % 2 = 1
         · simp [h1, hP_eq]
         · simp [show T / 2 ^ s % 2 = 0 by omega, decodeNatMat_idMat hW]
+      have hmod : T % 2 ^ s + T / 2 ^ s % 2 * 2 ^ s = T % 2 ^ (s + 1) := by
+        rw [pow_succ, Nat.mod_mul, Nat.mul_comm (2 ^ s)]
       refine ⟨_, _, rfl, ?_, fun h2s1 => ?_⟩
-      · rw [decodeNatMat_matMul_of_lt, hQ, hM, ← pow_add, ← Modular.mod_two_pow_succ]
-        intro u v; rw [hQ, hM, ← pow_add, ← Modular.mod_two_pow_succ]
+      · rw [decodeNatMat_matMul_of_lt, hQ, hM, ← pow_add, hmod]
+        intro u v
+        rw [hQ, hM, ← pow_add, hmod]
         exact entry_pow_lt_two_pow hrow (Nat.mod_le T _) u v
       · have hsq : A ^ (2 ^ s) * A ^ (2 ^ s) = A ^ (2 ^ (s + 1)) := by
           rw [← pow_add, ← Nat.mul_two, ← pow_succ]
@@ -730,7 +750,9 @@ theorem eval_matPowCircuit_eq_true_iff (n V T : ℕ) (baseBitGate : ℕ → ℕ 
     rw [show ((u.val * V + v.val) * 2 + 1) / 2 = u.val * V + v.val by omega,
       show ((u.val * V + v.val) * 2 + 1) % 2 = 1 by omega,
       Nat.mul_add_div_of_lt _ v.isLt, Nat.mul_add_mod_of_lt v.isLt] at h1
-    dsimp only [b0]; rw [h0, h1]; rfl
+    dsimp only [b0]
+    rw [h0, h1]
+    rfl
   obtain ⟨Q, P, hpow, hQ⟩ := eval_powChain_eq hT hrow b0 hb0 hA
   rw [matPowCircuit, eval_comp, matPowCore, eval_comp, eval_comp, eval_comp, eval_wiring, hpow,
     eval_oneGate]
@@ -777,7 +799,7 @@ private theorem linearSpaceCode_powChain :
     (enc := encProd encNat encNat)
     (m := fun p => p.1) (W := fun p => p.2 + 1) (L := fun p => p.1 * p.1 * (p.2 + 1))
     (exp := fun p => p.2) (steps := fun p => Nat.size p.2)
-    (by space) (by space) (by space) (by space) (by space)
+    (by space) (by space) (by space) (by space)
     (Modular.linearSpaceCode_matMul.comp_param (f := fun p : ℕ × ℕ => (p.1, p.2 + 1))
       (by space) (fun _ _ => trivial))
     (fun p _ => Modular.gateOutputs_matMul p.1 (p.2 + 1))
@@ -785,21 +807,25 @@ private theorem linearSpaceCode_powChain :
     (encOp := encOp) (P := fun _ => True) (fun p _ => powInitSel p.1 (p.2 + 1))
     (by space) (by space)
     (fun q =>
-      let V := q.1.1; let W := q.1.2 + 1
+      let V := q.1.1
+      let W := q.1.2 + 1
       if q.2 < 2 then q.2
       else if q.2 < 2 + V * V * W then
-        let t := q.2 - 2; let uv := t / W
+        let t := q.2 - 2
+        let uv := t / W
         if uv / V = uv % V ∧ t % W = 0 then 1 else 0
       else
-        let t := q.2 - 2 - V * V * W; let uv := t / W; let l := t % W
+        let t := q.2 - 2 - V * V * W
+        let uv := t / W
+        let l := t % W
         if l < 2 then 2 + (uv / V * V + uv % V) * 2 + l else 0)
     (by space)
     (fun p _ idx => by
       refine Fin.addCases (fun b => by simp [powInitSel]; omega)
         (Fin.addCases (fun a => ?_) (fun b => ?_)) idx
       · simp only [powInitSel, Fin.addCases_right, Fin.addCases_left, Fin.val_natAdd,
-          Fin.val_castAdd, Modular.idMatSel, Fin.ext_iff, val_finProdFinEquiv_symm_fst,
-          val_finProdFinEquiv_symm_snd,
+          Fin.val_castAdd, Modular.idMatSel, Fin.ext_iff, finProdFinEquiv_symm_apply,
+          Fin.coe_divNat, Fin.coe_modNat,
           ite_eq_right (show ¬ 2 + a.val < 2 by omega),
           ite_eq_left (show 2 + a.val < 2 + p.1 * p.1 * (p.2 + 1) by omega),
           Nat.add_sub_cancel_left]
@@ -811,7 +837,7 @@ private theorem linearSpaceCode_powChain :
           show 2 + (p.1 * p.1 * (p.2 + 1) + b.val) - 2 - p.1 * p.1 * (p.2 + 1) = b.val by omega]
         by_cases hl : b.val % (p.2 + 1) < 2
         · rw [ite_eq_left hl, dite_eq_left (show (finProdFinEquiv.symm b).2.val < 2 from hl)]
-          simp only [Fin.val_natAdd, val_finProdFinEquiv_symm_fst, val_finProdFinEquiv_symm_snd]
+          simp only [Fin.val_natAdd, finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat]
           omega
         · rw [ite_eq_right hl, dite_eq_right (show ¬ (finProdFinEquiv.symm b).2.val < 2 from hl)]
           rfl)
@@ -837,30 +863,6 @@ theorem outWire_inSpace {n V T : α → ℕ}
     ComputableInSpace (fun x => outWire (n x) (V x) (T x)) encIn encNat Bs := by
   have := totalGates_inSpace hV hT
   space [outWire]
-
-private def mapList2 (f : ℕ → ℕ) (l : List ℕ) : List ℕ :=
-  if l.isEmpty then []
-  else if l.tail.isEmpty then [f (l.headD 0)]
-  else [f (l.headD 0), f (l.tail.headD 0)]
-
-private theorem mapList2_eq_map (f : ℕ → ℕ) {l : List ℕ} (hl : l.length ≤ 2) :
-    mapList2 f l = l.map f := by
-  match l with
-  | [] => rfl
-  | [a] => rfl
-  | [a, b] => rfl
-  | _ :: _ :: _ :: _ => simp at hl
-
-private theorem budget_mapList2 {f : α → ℕ → ℕ} {l : α → List ℕ}
-    (hf : ∀ {w}, ComputableInSpace w encIn encNat Bs →
-      ComputableInSpace (fun x => f x (w x)) encIn encNat Bs)
-    (hl : ComputableInSpace l encIn (encList encNat) Bs) :
-    ComputableInSpace (fun x => mapList2 (f x) (l x)) encIn (encList encNat) Bs :=
-  budget_ite (budget_isEmpty hl) (budget_const [])
-    (budget_ite (budget_isEmpty (budget_tail hl))
-      (budget_cons (hf (budget_headD 0 hl)) (budget_const []))
-      (budget_cons (hf (budget_headD 0 hl))
-        (budget_cons (hf (budget_headD 0 (budget_tail hl))) (budget_const []))))
 
 private theorem code_fst_matPowCore_aux {V T start : ℕ} {acceptRow : ℕ → Bool}
     (cPow : Circuit signature (2 + 2 * V * V) (2 + (V * V * (T + 1) + V * V * (T + 1))))
@@ -920,10 +922,10 @@ private theorem getD_code_fst_matPowCore {n V T start k : ℕ} {acceptRow : ℕ 
     (g.1, g.2.map (n + ·)) =
       if k < cPow.size then
         let g' := cPow.code.1[k]?.getD (Op.const false, [])
-        (g'.1, mapList2 (fun w => n + w) g'.2)
+        (g'.1, mapTake 2 (fun w => n + w) g'.2)
       else if k < cPow.size + cSum.size then
         let g' := cSum.code.1[k - cPow.size]?.getD (Op.const false, [])
-        (g'.1, mapList2 (fun w =>
+        (g'.1, mapTake 2 (fun w =>
           let W := T + 1
           if w < V * W then
             n + cPow.code.2.getD
@@ -936,20 +938,14 @@ private theorem getD_code_fst_matPowCore {n V T start k : ℕ} {acceptRow : ℕ 
       else (Op.const false, []) := by
   have hlen_pow : cPow.code.1.length = cPow.size := Circuit.length_code_fst cPow
   have hlen_sum : cSum.code.1.length = cSum.size := Circuit.length_code_fst cSum
-  have hgate_ar : ∀ {m p : ℕ} (C : Circuit signature m p) {idx : ℕ} {g : Op × List ℕ},
-      C.code.1[idx]? = some g → g.2.length ≤ 2 := by
-    intro m p C idx g hg
-    have hmem := List.mem_of_getElem? hg
-    rw [Circuit.code, Program.code_eq_ofFn_lines] at hmem
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hmem
-    simpa using arity_le_two (C.program.lines j).op
   dsimp only
   rw [code_fst_matPowCore_aux cPow cSum hcSum]
   by_cases hk1 : k < cPow.size
   · have hk_lt : k < cPow.code.1.length := by omega
     simp only [hk1, ↓reduceIte, List.getD_eq_getElem?_getD,
       List.getElem?_append_left hk_lt, List.getElem?_eq_getElem hk_lt, Option.getD_some]
-    exact Prod.ext rfl (mapList2_eq_map _ (hgate_ar cPow (List.getElem?_eq_getElem hk_lt))).symm
+    exact Prod.ext rfl
+      (mapTake_eq_map _ (gate_arity_le arity_le_two cPow (List.getElem?_eq_getElem hk_lt))).symm
   · by_cases hk2 : k < cPow.size + cSum.size
     · have hk_sub : k - cPow.size < cSum.code.1.length := by omega
       simp only [hk1, hk2, ↓reduceIte, List.getD_eq_getElem?_getD]
@@ -959,7 +955,7 @@ private theorem getD_code_fst_matPowCore {n V T start k : ℕ} {acceptRow : ℕ 
       simp only [Option.map_some, Option.getD_some, List.map_map]
       refine Prod.ext rfl ?_
       dsimp only
-      rw [mapList2_eq_map _ (hgate_ar cSum (List.getElem?_eq_getElem hk_sub))]
+      rw [mapTake_eq_map _ (gate_arity_le arity_le_two cSum (List.getElem?_eq_getElem hk_sub))]
       refine List.map_congr_left fun w _ => ?_
       symm
       simp only [Function.comp_apply, compCodeWire, code_wiring, List.length_ofFn,
@@ -969,17 +965,20 @@ private theorem getD_code_fst_matPowCore {n V T start k : ℕ} {acceptRow : ℕ 
       by_cases hw : w < V * (T + 1)
       · simp only [hw, ↓reduceIte, List.getD_eq_getElem?_getD, List.getElem?_ofFn, ↓reduceDIte,
           Option.getD_some, hlen_p2, Fin.isLt]
-        congr 1; congr 1
+        congr 1
+        congr 1
         dsimp only [rowSelectSel]
         by_cases hs : start < V ∧ acceptRow (w / (T + 1)) = true
         · rw [ite_eq_left hs, dite_eq_left (show start < V ∧
               acceptRow (finProdFinEquiv.symm (⟨w, hw⟩ : Fin (V * (T + 1)))).1.val = true
               from hs)]
-          simp only [Fin.val_natAdd, Fin.val_castAdd, val_finProdFinEquiv,
-            val_finProdFinEquiv_symm_fst, val_finProdFinEquiv_symm_snd, Nat.add_assoc]
+          simp only [Fin.val_natAdd, Fin.val_castAdd, finProdFinEquiv_apply_val,
+            finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat]
+          exact congrArg (cPow.code.2[·]?) (by ring)
         · rw [ite_eq_right hs, dite_eq_right (show ¬ (start < V ∧
               acceptRow (finProdFinEquiv.symm (⟨w, hw⟩ : Fin (V * (T + 1)))).1.val = true)
-              from hs)]; rfl
+              from hs)]
+          rfl
       · simp only [hw, ↓reduceIte, hlen_p2,
           show ¬ 2 + (V * V * (T + 1) + V * V * (T + 1)) + (w - V * (T + 1)) <
             2 + (V * V * (T + 1) + V * V * (T + 1)) by omega,
@@ -1030,7 +1029,7 @@ theorem gateCode_inSpace {n V T start i : α → ℕ}
       hg).of_enc_eq fun x => by cases g x <;> rfl
   have hpowG := hgetD _ (budget_comp_linear hgPow (budget_prod hVT hidx))
   have hpowShift := budget_prod (fst' hpowG)
-    (budget_mapList2 (fun hw => budget_natAdd hn hw) (snd' hpowG))
+    (budget_mapTake 2 (fun hw => budget_natAdd hn hw) (snd' hpowG))
   have hsumG := hgetD _ (budget_comp_linear hgSum (budget_prod hVW (budget_natSub hidx hsP)))
   let rowWire (x : α) (w : ℕ) : ℕ :=
     if w < V x * (T x + 1) then
@@ -1058,7 +1057,7 @@ theorem gateCode_inSpace {n V T start i : α → ℕ}
     exact (budget_ite (budget_natLt hw (budget_natMul hV hW))
       (budget_natAdd hn (budget_comp_linear hoPow (budget_prod hVT hsel)))
       hfb).of_enc_eq fun _ => by simp only [rowWire, decide_eq_true_eq]
-  have hsumShift := budget_prod (fst' hsumG) (budget_mapList2 hrowWire (snd' hsumG))
+  have hsumShift := budget_prod (fst' hsumG) (budget_mapTake 2 hrowWire (snd' hsumG))
   have hthresh := by
     have ho0 := budget_comp_linear hoSum (budget_prod hVW (budget_natSub hT (budget_const 1)))
     have ho1 := budget_comp_linear hoSum (budget_prod hVW hT)
@@ -1080,10 +1079,14 @@ theorem gateCode_inSpace {n V T start i : α → ℕ}
         (budget_const (encB := encGate) (Op.const true, []))
         (budget_ite (budget_natLt hi hbaseLen) hbase hcore))).of_enc_eq fun x =>
     congrArg encGate ?_
-  dsimp only [gateCode]; simp only [decide_eq_true_eq]
-  by_cases h0 : i x = 0; · simp [h0]
-  by_cases h1 : i x = 1; · simp [h1]
-  by_cases h2 : i x < 2 + 2 * V x * V x; · simp [h0, h1, h2]
+  dsimp only [gateCode]
+  simp only [decide_eq_true_eq]
+  by_cases h0 : i x = 0
+  · simp [h0]
+  by_cases h1 : i x = 1
+  · simp [h1]
+  by_cases h2 : i x < 2 + 2 * V x * V x
+  · simp [h0, h1, h2]
   simp only [h0, h1, h2, ↓reduceIte, matPowCore, hsPowEq (V x, T x) trivial,
     hsSumEq (V x, T x + 1) trivial, hgPowEq (V x, T x) trivial, hgSumEq (V x, T x + 1) trivial,
     hoPowEq (V x, T x) trivial, hoSumEq (V x, T x + 1) trivial, rowWire]
