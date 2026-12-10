@@ -8,23 +8,36 @@ module
 -- upstream: local-only (tests)
 
 -- Narrow `import all` solely to verify that the private `enc_structure` encodings
--- `encEdgeParams`, `encEdgePair`, `encEdgeIn`, `encWordsHeader`, and `encWordsIn` (on private
--- structures `EdgeParams`, `EdgePair`, `EdgeIn`, `WordsHeader`, and `WordsIn`) in
--- `Computability.PolyTime.PacketPacking` match their former nested `encProd` layouts bit-for-bit.
+-- `encStepArgs`, `encPackingIn`, `encEdgeParams`, `encEdgePair`, `encEdgeIn`, `encWordsHeader`,
+-- and `encWordsIn` (on private structures `StepArgs`, `PackingIn`, `EdgeParams`, `EdgePair`,
+-- `EdgeIn`, `WordsHeader`, and `WordsIn`) in `Computability.PolyTime.PacketPacking` match their
+-- expected nested `encProd` layouts.
 import all CslibFrontier.Computability.PolyTime.PacketPacking
 
 /-!
 # Encoding word-preservation tests for `PolyTime.PacketPacking`
 
-Checked equalities verifying that the private `enc_structure` encodings `encEdgeParams`,
-`encEdgePair`, `encEdgeIn`, `encWordsHeader`, and `encWordsIn` (for `EdgeParams`, `EdgePair`,
-`EdgeIn`, `WordsHeader`, and `WordsIn`) produce the exact same encoded words as their former
-nested `encProd` tuple encodings.
+Checked equalities verifying the purely private flat layouts of `encStepArgs` (`StepArgs`) and
+`encPackingIn` (`PackingIn`), and that `encEdgeParams`, `encEdgePair`, `encEdgeIn`,
+`encWordsHeader`, and `encWordsIn` (for `EdgeParams`, `EdgePair`, `EdgeIn`, `WordsHeader`, and
+`WordsIn`) produce the exact same encoded words as their former nested `encProd` tuple encodings.
 -/
 
 namespace Cslib.PacketPacking
 
 open Turing.MultiTapeTM
+
+example (a r : ℕ) (inc : List (ℕ × ℕ)) (words : PartialWords) (isCol : Bool) (slotIdx : ℕ) :
+    encStepArgs ⟨a, r, inc, words, isCol, slotIdx⟩ =
+      encProd encUnary (encProd encNat (encProd (encList (encProd encNat encNat))
+        (encProd Cslib.BalancedSchedules.encPartialSchedules (encProd encBool encUnary))))
+        (a, (r, (inc, (words, (isCol, slotIdx))))) := rfl
+
+example (nR nC a r : ℕ) (edges : List (ℕ × ℕ)) :
+    encPackingIn ⟨nR, nC, a, r, edges⟩ =
+      encProd encUnary (encProd encUnary (encProd encUnary
+        (encProd encNat (encList (encProd encNat encNat)))))
+        (nR, (nC, (a, (r, edges)))) := rfl
 
 example (a r : ℕ) :
     encEdgeParams ⟨a, r⟩ = encProd encUnary encNat (a, r) := rfl

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.AlgebraicGeometry.Semialgebraic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Calculus.FDeriv.Basic
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.FDeriv.Linear
 import Mathlib.Analysis.Calculus.FDeriv.Pi
 import Mathlib.Analysis.Normed.Module.FiniteDimension
@@ -1066,9 +1067,7 @@ theorem sqDist_eq_zero_iff {α : Type u} [Fintype α] {x y : α → ℝ} :
     rw [h, sub_self, sq, mul_zero]
 
 theorem sqDist_comm {α : Type u} [Fintype α] (x y : α → ℝ) : sqDist x y = sqDist y x := by
-  simp only [sqDist_apply]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  ring
+  sum_ring [sqDist_apply]
 
 theorem isRealDefinableOn_sqDist {α : Type u} [Fintype α] :
     IsRealDefinableOn Set.univ (fun z : α ⊕ α → ℝ => sqDist (z ∘ Sum.inl) (z ∘ Sum.inr)) := by
@@ -1607,9 +1606,7 @@ private noncomputable def matrixToCLM {α : Type u} {β : Type v} [Fintype α]
         simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
       map_smul' := fun c v => by
         funext j
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        ring }
+        sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply] }
 
 private theorem matrixToCLM_apply {α : Type u} {β : Type v} [Fintype α]
     (M : β × α → ℝ) (v : α → ℝ) (j : β) :

@@ -584,18 +584,18 @@ private lemma execMsg_comp_poly :
   have hc := (ComputableInPolyTime.snd enc (encProd encBits (encProd encUnary encBits))).fst'
   have hctx := (mkMsgCtx_comp_poly fam).comp (ha.prod hc)
   obtain ⟨hq, _, hP, _, _, _, _, _, _⟩ := famParams_comp_poly fam ha
-  have hsec1 : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool =>
-      (List.range (fam.P (enc x.1).length)).flatMap fun t =>
-        binPadEncode (Nat.clog 2 (paramNpi (fam.q (enc x.1).length)
-          (fam.P (enc x.1).length) + 1))
-          ((mkMsgCtx fam.toSpecFamilyData (x.1, x.2.1)).piTab.getD t 0))
+  have hsec1 : ComputableInPolyTime (fun (a, c, _, _) =>
+      (List.range (fam.P (enc a).length)).flatMap fun t =>
+        binPadEncode (Nat.clog 2 (paramNpi (fam.q (enc a).length)
+          (fam.P (enc a).length) + 1))
+          ((mkMsgCtx fam.toSpecFamilyData (a, c)).piTab.getD t 0))
       (IPGame.encMsgInput enc) encBits := by
     refine ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.unary_range' hP) ?_
     have hctx2 := hctx.comp (ComputableInPolyTime.fst (IPGame.encMsgInput enc) encUnary)
     obtain ⟨ha2, _, htab2, _⟩ := msgCtx_proj_poly hctx2
     obtain ⟨_, _, _, hnpi2, _, _, _, _, _⟩ := famParams_comp_poly fam ha2
-    have hnpi2s : ComputableInPolyTime (fun x : (α × List Bool × ℕ × List Bool) × ℕ =>
-        paramNpi (fam.q (enc x.1.1).length) (fam.P (enc x.1.1).length) + 1)
+    have hnpi2s : ComputableInPolyTime (fun ((a, _, _, _), _) =>
+        paramNpi (fam.q (enc a).length) (fam.P (enc a).length) + 1)
         (encProd (IPGame.encMsgInput enc) encUnary) encUnary := by fun_prop
     exact binPadEncode_comp_poly ((ComputableInPolyTime.unary_clog_const 2).comp hnpi2s)
       (ComputableInPolyTime.listGetDWithInput htab2
@@ -603,8 +603,8 @@ private lemma execMsg_comp_poly :
   have hR : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool =>
       paramR (fam.q (enc x.1).length)) (IPGame.encMsgInput enc) encUnary := by
     dsimp only [paramR]; fun_prop
-  have hj2 : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool =>
-      (mkMsgCtx fam.toSpecFamilyData (x.1, x.2.1)).band)
+  have hj2 : ComputableInPolyTime (fun (a, c, _, _) =>
+      (mkMsgCtx fam.toSpecFamilyData (a, c)).band)
       (IPGame.encMsgInput enc) encUnary := (msgCtx_proj_poly hctx).2.2.2
   have hsec2 := binPadEncode_comp_poly ((ComputableInPolyTime.unary_clog_const 2).comp hR) hj2
   have hnaM : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool =>
@@ -616,42 +616,65 @@ private lemma execMsg_comp_poly :
   have hctxPair := (hctx.comp (ComputableInPolyTime.fst (IPGame.encMsgInput enc) encUnary)).prod
     (ComputableInPolyTime.snd (IPGame.encMsgInput enc) encUnary)
   have hsecA := ComputableInPolyTime.flatMapToBitsWithInput
-    (f := fun (x : α × List Bool × ℕ × List Bool) idx =>
-      execMsgAEntry fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData (x.1, x.2.1)) idx)
+    (f := fun ((a, c, _, _) : α × List Bool × ℕ × List Bool) idx =>
+      execMsgAEntry fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData (a, c)) idx)
     (ComputableInPolyTime.unary_range' hnaM) ((execMsgAEntry_comp_poly fam).comp hctxPair)
   have hsecB := ComputableInPolyTime.flatMapToBitsWithInput
-    (f := fun (x : α × List Bool × ℕ × List Bool) b =>
-      execMsgBEntry fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData (x.1, x.2.1)) b)
+    (f := fun ((a, c, _, _) : α × List Bool × ℕ × List Bool) b =>
+      execMsgBEntry fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData (a, c)) b)
     (ComputableInPolyTime.unary_range' hnbM) ((execMsgBEntry_comp_poly fam).comp hctxPair)
-  have hfn : execMsg fam.toSpecFamilyData = fun x =>
-      ((List.range (fam.P (enc x.1).length)).flatMap fun t =>
-        binPadEncode (Nat.clog 2 (paramNpi (fam.q (enc x.1).length)
-          (fam.P (enc x.1).length) + 1))
-          ((mkMsgCtx fam.toSpecFamilyData (x.1, x.2.1)).piTab.getD t 0)) ++
-      binPadEncode (Nat.clog 2 (paramR (fam.q (enc x.1).length)))
-        (mkMsgCtx fam.toSpecFamilyData (x.1, x.2.1)).band ++
-      ((List.range (paramNA (fam.q (enc x.1).length) * fam.q (enc x.1).length)).flatMap
-        (execMsgAEntry fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData (x.1, x.2.1)))) ++
-      ((List.range (paramNB (fam.q (enc x.1).length))).flatMap
-        (execMsgBEntry fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData (x.1, x.2.1)))) :=
+  have hfn : execMsg fam.toSpecFamilyData = fun (a, c, _, _) =>
+      ((List.range (fam.P (enc a).length)).flatMap fun t =>
+        binPadEncode (Nat.clog 2 (paramNpi (fam.q (enc a).length)
+          (fam.P (enc a).length) + 1))
+          ((mkMsgCtx fam.toSpecFamilyData (a, c)).piTab.getD t 0)) ++
+      binPadEncode (Nat.clog 2 (paramR (fam.q (enc a).length)))
+        (mkMsgCtx fam.toSpecFamilyData (a, c)).band ++
+      ((List.range (paramNA (fam.q (enc a).length) * fam.q (enc a).length)).flatMap
+        (execMsgAEntry fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData (a, c)))) ++
+      ((List.range (paramNB (fam.q (enc a).length))).flatMap
+        (execMsgBEntry fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData (a, c)))) :=
     funext fun ⟨_, _, _, _⟩ => rfl
   rw [hfn]
   exact ((hsec1.bitsAppend hsec2).bitsAppend hsecA).bitsAppend hsecB
 
-private abbrev DecCtx (α : Type) : Type := MsgCtx α × List Bool
+/-- Decoder context bundling the parsed message-1 context and the sliced message-2 bitstring. -/
+private structure DecCtx (α : Type) where
+  /-- Parsed message-1 context (`inp`, `coins`, `piTab`, `band`). -/
+  msgCtx : MsgCtx α
+  /-- Verifier message-2 suffix after dropping the message-1 prefix. -/
+  msg2 : List Bool
 
-private abbrev encDecCtx {α : Type} (enc : α ↪ List Bool) : DecCtx α ↪ List Bool :=
-  encProd (encMsgCtx α enc) encBits
+/-- Bit-for-bit encoding of `DecCtx α` matching `encProd (encMsgCtx α enc) encBits`: framed
+`encMsgCtx α enc` `msgCtx` followed by `encBits` `msg2`. -/
+private enc_structure encDecCtx (α : Type) (enc : α ↪ List Bool) : DecCtx α where
+  msgCtx : (encMsgCtx α enc),
+  msg2 : encBits
+
+/-- Decoder context paired with a unary trial index `a'` for `execScoreA` and `execTildeABit`. -/
+private structure DecIdx (α : Type) where
+  /-- Decoder context (`msgCtx`, `msg2`). -/
+  decCtx : DecCtx α
+  /-- Outer trial index `a'` (unary `encUnary`). -/
+  trial : ℕ
+
+/-- Bit-for-bit encoding of `DecIdx α` matching `encProd (encDecCtx α enc) encUnary`: framed
+`encDecCtx α enc` `decCtx` followed by unary `trial`. -/
+private enc_structure encDecIdx (α : Type) (enc : α ↪ List Bool) : DecIdx α where
+  decCtx : (encDecCtx α enc),
+  trial : encUnary
 
 private lemma execTildeABit_comp_poly :
     ComputableInPolyTime
-      (fun p : (DecCtx α × ℕ) × ℕ => execTildeABit fam.toSpecFamilyData p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encDecCtx enc) encUnary) encUnary) encBool := by
-  have hp1 := ComputableInPolyTime.fst (encProd (encDecCtx enc) encUnary) encUnary
-  have hdec := hp1.fst'; have ha' := hp1.snd'
-  have hi := ComputableInPolyTime.snd (encProd (encDecCtx enc) encUnary) encUnary
-  have hm2 := hdec.snd'
-  obtain ⟨ha, hc, htab, hj⟩ := msgCtx_proj_poly hdec.fst'
+      (fun p : DecIdx α × ℕ =>
+        execTildeABit fam.toSpecFamilyData p.1.decCtx.msgCtx p.1.decCtx.msg2 p.1.trial p.2)
+      (encProd (encDecIdx α enc) encUnary) encBool := by
+  have hp1 := ComputableInPolyTime.fst (encDecIdx α enc) encUnary
+  have hdec := encDecIdx_decCtx_polyTime α enc hp1
+  have ha' := encDecIdx_trial_polyTime α enc hp1
+  have hi := ComputableInPolyTime.snd (encDecIdx α enc) encUnary
+  have hm2 := encDecCtx_msg2_polyTime α enc hdec
+  obtain ⟨ha, hc, htab, hj⟩ := msgCtx_proj_poly (encDecCtx_msgCtx_polyTime α enc hdec)
   obtain ⟨hq, hm, _, _, _, _, hmt, hwh, hwu⟩ := famParams_comp_poly fam ha
   have hkq := ComputableInPolyTime.unary_clog_const 2 |>.comp hq
   have hrowA := unpackARow_comp_poly fam ha hc ha'
@@ -659,9 +682,10 @@ private lemma execTildeABit_comp_poly :
   have hact := execIsActive_comp_poly fam ha htab hj hys
   have hL := execEllNat_comp_poly fam ha htab hj hys
   have hwIdx := ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' ha' hq) hi
-  have hna : ComputableInPolyTime (fun p : (DecCtx α × ℕ) × ℕ =>
-      paramNA (fam.q (enc p.1.1.1.inp).length) * fam.q (enc p.1.1.1.inp).length)
-      (encProd (encProd (encDecCtx enc) encUnary) encUnary) encUnary := by
+  have hna : ComputableInPolyTime (fun p : DecIdx α × ℕ =>
+      paramNA (fam.q (enc p.1.decCtx.msgCtx.inp).length) *
+        fam.q (enc p.1.decCtx.msgCtx.inp).length)
+      (encProd (encDecIdx α enc) encUnary) encUnary := by
     dsimp only [paramNA]; fun_prop
   have hwitRow := ComputableInPolyTime.bitsRowWithInput (ComputableInPolyTime.unary_add' hkq hm)
     hwIdx (ComputableInPolyTime.bitsDropWithInput hm2 hna)
@@ -685,17 +709,17 @@ private lemma execTildeABit_comp_poly :
 
 private lemma execScoreA_comp_poly :
     ComputableInPolyTime
-      (fun p : DecCtx α × ℕ => execScoreA fam.toSpecFamilyData p.1.1 p.1.2 p.2)
-      (encProd (encDecCtx enc) encUnary) encUnary := by
-  have hdec := ComputableInPolyTime.fst (encDecCtx enc) encUnary
-  have ha' := ComputableInPolyTime.snd (encDecCtx enc) encUnary
-  obtain ⟨ha, hc, _, _⟩ := msgCtx_proj_poly hdec.fst'
+      (fun p : DecIdx α => execScoreA fam.toSpecFamilyData p.decCtx.msgCtx p.decCtx.msg2 p.trial)
+      (encDecIdx α enc) encUnary := by
+  have hdec := encDecIdx_decCtx_polyTime α enc ComputableInPolyTime.id'
+  have ha' := encDecIdx_trial_polyTime α enc ComputableInPolyTime.id'
+  obtain ⟨ha, hc, _, _⟩ := msgCtx_proj_poly (encDecCtx_msgCtx_polyTime α enc hdec)
   obtain ⟨hq, hm, _, _, _, _, _, _, _⟩ := famParams_comp_poly fam ha
   have hrA := ComputableInPolyTime.bitsTakeWithInput (unpackARow_comp_poly fam ha hc ha') hm
-  have haVec : ComputableInPolyTime (fun p : DecCtx α × ℕ =>
-      (List.range (fam.q (enc p.1.1.inp).length)).map
-        (execTildeABit fam.toSpecFamilyData p.1.1 p.1.2 p.2))
-      (encProd (encDecCtx enc) encUnary) encBits :=
+  have haVec : ComputableInPolyTime (fun p : DecIdx α =>
+      (List.range (fam.q (enc p.decCtx.msgCtx.inp).length)).map
+        (execTildeABit fam.toSpecFamilyData p.decCtx.msgCtx p.decCtx.msg2 p.trial))
+      (encDecIdx α enc) encBits :=
     ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.unary_range' hq)
       (execTildeABit_comp_poly fam)
   have hF := fam.F_poly.comp (ha.prod (hrA.prod haVec))
@@ -705,25 +729,26 @@ private lemma execScoreA_comp_poly :
 
 private lemma execZB_comp_poly :
     ComputableInPolyTime
-      (fun p : DecCtx α × ℕ => execZB fam.toSpecFamilyData p.1.1 p.1.2 p.2)
-      (encProd (encDecCtx enc) encUnary) encBool := by
-  have hdec := ComputableInPolyTime.fst (encDecCtx enc) encUnary
-  have hb := ComputableInPolyTime.snd (encDecCtx enc) encUnary
-  have hm2 := hdec.snd'
-  obtain ⟨ha, _, htab, hj⟩ := msgCtx_proj_poly hdec.fst'
+      (fun p : DecCtx α × ℕ => execZB fam.toSpecFamilyData p.1.msgCtx p.1.msg2 p.2)
+      (encProd (encDecCtx α enc) encUnary) encBool := by
+  have hdec := ComputableInPolyTime.fst (encDecCtx α enc) encUnary
+  have hb := ComputableInPolyTime.snd (encDecCtx α enc) encUnary
+  have hm2 := encDecCtx_msg2_polyTime α enc hdec
+  have hmsg := encDecCtx_msgCtx_polyTime α enc hdec
+  obtain ⟨ha, _, htab, hj⟩ := msgCtx_proj_poly hmsg
   obtain ⟨hq, hm, _, _, _, _, _, _, _⟩ := famParams_comp_poly fam ha
-  obtain ⟨hib, hrb, hys⟩ := unpackBRow_parts_poly fam hdec.fst' hb
+  obtain ⟨hib, hrb, hys⟩ := unpackBRow_parts_poly fam hmsg hb
   have hkq := ComputableInPolyTime.unary_clog_const 2 |>.comp hq
   have hact := execIsActive_comp_poly fam ha htab hj hys
   dsimp only [execZB]
   exact hact.ite (by
     have hna1 : ComputableInPolyTime (fun p : DecCtx α × ℕ =>
-        paramNA (fam.q (enc p.1.1.inp).length) * fam.q (enc p.1.1.inp).length)
-        (encProd (encDecCtx enc) encUnary) encUnary := by dsimp only [paramNA]; fun_prop
+        paramNA (fam.q (enc p.1.msgCtx.inp).length) * fam.q (enc p.1.msgCtx.inp).length)
+        (encProd (encDecCtx α enc) encUnary) encUnary := by dsimp only [paramNA]; fun_prop
     have hna2 : ComputableInPolyTime (fun p : DecCtx α × ℕ =>
-        paramNA (fam.q (enc p.1.1.inp).length) * fam.q (enc p.1.1.inp).length *
-          (Nat.clog 2 (fam.q (enc p.1.1.inp).length) + fam.m (enc p.1.1.inp).length))
-        (encProd (encDecCtx enc) encUnary) encUnary :=
+        paramNA (fam.q (enc p.1.msgCtx.inp).length) * fam.q (enc p.1.msgCtx.inp).length *
+          (Nat.clog 2 (fam.q (enc p.1.msgCtx.inp).length) + fam.m (enc p.1.msgCtx.inp).length))
+        (encProd (encDecCtx α enc) encUnary) encUnary :=
       ComputableInPolyTime.unary_mul' hna1 (ComputableInPolyTime.unary_add' hkq hm)
     have hbRow := ComputableInPolyTime.bitsRowWithInput
       (ComputableInPolyTime.unary_add' hkq hm) hb
@@ -737,33 +762,34 @@ private lemma execZB_comp_poly :
 
 private lemma execMuA_aux {γ : Type} {encIn : γ ↪ List Bool}
     {par : γ → DecCtx α} {bound : γ → ℕ}
-    (hpar : ComputableInPolyTime par encIn (encDecCtx enc))
+    (hpar : ComputableInPolyTime par encIn (encDecCtx α enc))
     (hbound : ComputableInPolyTime bound encIn encUnary) :
     ComputableInPolyTime (fun x =>
       (List.range (bound x)).foldl (fun acc a' =>
-        acc + execScoreA fam.toSpecFamilyData (par x).1 (par x).2 a') 0) encIn encUnary := by
-  have h1 := ComputableInPolyTime.fst (encProd (encDecCtx enc) encUnary) encUnary
-  have h2 := ComputableInPolyTime.snd (encProd (encDecCtx enc) encUnary) encUnary
+        acc + execScoreA fam.toSpecFamilyData (par x).msgCtx (par x).msg2 a') 0)
+      encIn encUnary := by
+  have h1 := ComputableInPolyTime.fst (encProd (encDecCtx α enc) encUnary) encUnary
+  have h2 := ComputableInPolyTime.snd (encProd (encDecCtx α enc) encUnary) encUnary
   have hstep : ComputableInPolyTime
-      (fun p : (DecCtx α × ℕ) × ℕ =>
-        p.1.2 + execScoreA fam.toSpecFamilyData p.1.1.1 p.1.1.2 p.2)
-      (encProd (encProd (encDecCtx enc) encUnary) encUnary) encUnary :=
-    ComputableInPolyTime.unary_add' h1.snd' ((execScoreA_comp_poly fam).comp (h1.fst'.prod h2))
-  have ha : ComputableInPolyTime (fun x => (par x).1.inp) encIn enc := by
-    have := hpar.fst'; fun_prop
+      (fun ((d, acc), a') => acc + execScoreA fam.toSpecFamilyData d.msgCtx d.msg2 a')
+      (encProd (encProd (encDecCtx α enc) encUnary) encUnary) encUnary :=
+    ComputableInPolyTime.unary_add' h1.snd'
+      ((execScoreA_comp_poly fam).comp (encDecIdx_mk_polyTime α enc h1.fst' h2))
+  have ha : ComputableInPolyTime (fun x => (par x).msgCtx.inp) encIn enc := by
+    have := encDecCtx_msgCtx_polyTime α enc hpar; fun_prop
   have hq := size_comp_poly ha fam.q_poly
   have hgr : PolyBounded (fun x => (encIn x).length)
-      (fun x => fam.q (enc (par x).1.inp).length + 1) :=
+      (fun x => fam.q (enc (par x).msgCtx.inp).length + 1) :=
     (ComputableInPolyTime.unary_add' hq (ComputableInPolyTime.const 1)).polyBounded
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encUnary) (encL := encList encUnary)
-    (step := fun (p : DecCtx α) acc a' => acc + execScoreA fam.toSpecFamilyData p.1 p.2 a')
+    (step := fun (p : DecCtx α) acc a' => acc + execScoreA fam.toSpecFamilyData p.msgCtx p.msg2 a')
     hpar (ComputableInPolyTime.unary_range' hbound) (ComputableInPolyTime.const 0) hstep hgr ?_
   intro x state a' _
   simp only [encUnary_apply, List.length_replicate]; dsimp only [execScoreA]
   have hc := List.count_le_length (a := true) (l := (List.range
-    (fam.q (enc (par x).1.inp).length)).map (execTildeABit fam.toSpecFamilyData (par x).1
-      (par x).2 a'))
+    (fam.q (enc (par x).msgCtx.inp).length)).map (execTildeABit fam.toSpecFamilyData (par x).msgCtx
+      (par x).msg2 a'))
   simp only [List.length_map, List.length_range] at hc
   refine le_trans (Nat.add_le_add_left (Nat.add_le_add (Bool.toNat_le _) hc) state) ?_
   rw [Nat.add_comm 1]
@@ -774,8 +800,12 @@ private lemma execDec_comp_poly {msg1Bnd : ℕ → ℕ}
       (IPGame.encDecInput enc) encBool := by
   have ha := ComputableInPolyTime.fst enc (encProd encBits encBits)
   have hpair := ComputableInPolyTime.snd enc (encProd encBits encBits)
-  have hdec := ((mkMsgCtx_comp_poly fam).comp (ha.prod hpair.fst')).prod
-    (ComputableInPolyTime.bitsDropWithInput hpair.snd' (size_comp_poly ha hmsg1Bnd))
+  have hdec : ComputableInPolyTime
+      (fun (a, c, m) =>
+        (⟨mkMsgCtx fam.toSpecFamilyData (a, c), m.drop (msg1Bnd (enc a).length)⟩ : DecCtx α))
+      (IPGame.encDecInput enc) (encDecCtx α enc) :=
+    encDecCtx_mk_polyTime α enc ((mkMsgCtx_comp_poly fam).comp (ha.prod hpair.fst'))
+      (ComputableInPolyTime.bitsDropWithInput hpair.snd' (size_comp_poly ha hmsg1Bnd))
   have hq := size_comp_poly ha fam.q_poly
   have hna : ComputableInPolyTime (fun x => paramNA (fam.q (enc x.1).length))
       (IPGame.encDecInput enc) encUnary := by dsimp only [paramNA]; fun_prop
@@ -794,18 +824,18 @@ private lemma execDec_comp_poly {msg1Bnd : ℕ → ℕ}
       (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hnb) hmuA)
     (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_mul'
       (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hq) hna) hmuB)
-  have hfn : execDec fam.toSpecFamilyData msg1Bnd = fun x =>
-      decide (paramNA (fam.q (enc x.1).length) * paramNB (fam.q (enc x.1).length) +
-          2 * fam.q (enc x.1).length * paramNA (fam.q (enc x.1).length) *
-            paramNB (fam.q (enc x.1).length) ≤
-        2 * paramNB (fam.q (enc x.1).length) *
-          (List.range (paramNA (fam.q (enc x.1).length))).foldl
+  have hfn : execDec fam.toSpecFamilyData msg1Bnd = fun (a, c, m) =>
+      decide (paramNA (fam.q (enc a).length) * paramNB (fam.q (enc a).length) +
+          2 * fam.q (enc a).length * paramNA (fam.q (enc a).length) *
+            paramNB (fam.q (enc a).length) ≤
+        2 * paramNB (fam.q (enc a).length) *
+          (List.range (paramNA (fam.q (enc a).length))).foldl
             (fun acc a' => acc + execScoreA fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData
-              (x.1, x.2.1)) (x.2.2.drop (msg1Bnd (enc x.1).length)) a') 0 +
-        2 * fam.q (enc x.1).length * paramNA (fam.q (enc x.1).length) *
-          (List.range (paramNB (fam.q (enc x.1).length))).countP
-            (execZB fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData (x.1, x.2.1))
-              (x.2.2.drop (msg1Bnd (enc x.1).length)))) :=
+              (a, c)) (m.drop (msg1Bnd (enc a).length)) a') 0 +
+        2 * fam.q (enc a).length * paramNA (fam.q (enc a).length) *
+          (List.range (paramNB (fam.q (enc a).length))).countP
+            (execZB fam.toSpecFamilyData (mkMsgCtx fam.toSpecFamilyData (a, c))
+              (m.drop (msg1Bnd (enc a).length)))) :=
     funext fun ⟨_, _, _⟩ => rfl
   rw [hfn]
   exact ComputableInPolyTime.unary_le' hLeft hRight

@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Lowness
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.WPP
-public import CslibFrontier.Computability.Complexity.Classes.SharpP.WeightedReplay
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.SharpP.WeightedReplay
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -33,23 +30,20 @@ This module formalizes the oracle lowness hierarchy for the gap-definable counti
   eliminating an oracle from the `GapPWithOracle A` gap does not eliminate oracle queries from an
   `FP^A` target function. Target-relativized `LWPP^A` and `WPP^A` with `FP^A` targets are not
   defined or claimed here.
-* **Exact integer-weighted oracle replay (`acceptWeight_exact`, `weightedReplay_eq_exact`):**
-  when the true-branch weight of `weightedReplay` (from `SharpP.WeightedReplay`) at each step
-  equals the per-instance denominator `D a` on true oracle answers and `0` on false answers, the
-  untaken branch at every step has weight `0`. Consequently, the replay tree collapses to the single
-  deterministic path following the oracle, contributing `(D a) ^ (T a)` on accepting runs and `0`
-  on rejecting runs.
 * **`SPP` is low for `GapP` (`GapPWithOracle_eq_GapP_of_mem_SPP`,
   [Fenner–Fortnow–Kurtz, Section 5][FennerFortnowKurtz1994]):** an `SPP` oracle has a `0`/`1`
-  characteristic `GapP` function (`D a = 1`), so `GapPWithOracle A enc = GapP enc`. Hence `SPP` is
-  low for `SPP`, `C=P`, and `PP` (`SPP^SPP = SPP`, `C=P^SPP = C=P`, `PP^SPP = PP`), and low for the
-  fixed-target wide-gap classes `LWPPWithFixedTarget` and `WPPWithFixedTarget`.
+  characteristic `GapP` function (`D a = 1`), so instantiating
+  `SharpPWithOracle.exists_clock_weightedReplay` (from `SharpP.WeightedReplay`) at `RingHom.id ℤ`
+  gives `GapPWithOracle A enc = GapP enc`. Hence `SPP` is low for `SPP`, `C=P`, and `PP`
+  (`SPP^SPP = SPP`, `C=P^SPP = C=P`, `PP^SPP = PP`), and low for the fixed-target wide-gap classes
+  `LWPPWithFixedTarget` and `WPPWithFixedTarget`.
 * **`LWPP` scaling simulation and lowness (`exists_mul_mem_GapP_of_mem_LWPP`,
   [Fenner–Fortnow–Kurtz, Section 5][FennerFortnowKurtz1994]):** for an `LWPP` oracle with
   length-dependent nonzero target `f : ℕ → ℤ`, multiplying the oracle's gap on query `w` by the
-  product of `f i` over all `i ≤ τ(|a|)` with `i ≠ |w|` normalizes every query of length at most
-  the clock `τ(|a|)` to the common length-dependent denominator `D(|a|) = ∏_{i ≤ τ(|a|)} f(i)`.
-  Summing over witnesses shows that every `h ∈ GapPWithOracle A enc` can be scaled by a nonzero
+  product of `f i` over all `i < τ(|a|)` with `i ≠ |w|` normalizes every query of length strictly
+  less than the clock `τ(|a|)` to the common length-dependent denominator
+  `D(|a|) = ∏_{i < τ(|a|)} f(i)`. Applying `SharpPWithOracle.exists_clock_weightedReplay` at
+  `RingHom.id ℤ` shows that every `h ∈ GapPWithOracle A enc` can be scaled by a nonzero
   polynomial-time length-dependent factor `S(|a|)` into `GapP enc`. Hence `LWPP` is low for `C=P`
   and `PP` (`C=P^LWPP = C=P`, `PP^LWPP = PP`) and low for the fixed-target wide-gap classes
   `LWPPWithFixedTarget` and `WPPWithFixedTarget`.
@@ -79,9 +73,6 @@ is claimed.
   `Cslib.Complexity.LWPPWithFixedTarget_eq_LWPP`,
   `Cslib.Complexity.WPPWithFixedTarget_eq_WPP`,
   `Cslib.Complexity.CeqPWithOracle_eq_CeqP`: base inclusions and `P`-oracle eliminations.
-* `Cslib.Complexity.acceptWeight_exact`, `Cslib.Complexity.acceptWeight_exact_of_forall`:
-  exact algebraic collapse of `acceptWeight` when untaken branches have weight zero.
-* `Cslib.Complexity.weightedReplay_eq_exact`: exact evaluation of `weightedReplay`.
 * `Cslib.Complexity.GapPWithOracle_eq_GapP_of_mem_SPP`,
   `Cslib.Complexity.SPPWithOracle_eq_SPP_of_mem_SPP`,
   `Cslib.Complexity.LWPPWithFixedTarget_eq_LWPP_of_mem_SPP`,
@@ -108,13 +99,8 @@ is claimed.
 
 namespace Cslib.Complexity
 
-open _root_.Turing (MultiTapePTM)
 open _root_.Turing.MultiTapeTM
-  (ComputableInPolyTime encBits encBits_apply encBool encBool_apply
-    encFiniteConfig encIntBin encList encProd encUnary length_encProd)
-open _root_.Turing.MultiTapeMachine (FiniteConfig)
-open _root_.Turing.MultiTapePTM (replyStep)
-open Probability.AdaptiveWeights Finset
+  (ComputableInPolyTime encBits encBits_apply encIntBin encProd encUnary)
 
 variable {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
 
@@ -188,129 +174,23 @@ theorem CeqPWithOracle_eq_CeqP (hA : A ∈ P encBits) (enc : α ↪ List Bool) :
     CeqPWithOracle A enc = CeqP enc := by
   simp only [CeqPWithOracle, GapPWithOracle_eq_GapP hA, CeqP]
 
-/-! ### Exact integer-weighted oracle replay -/
-
-/-- Exact algebraic counterpart to `AdaptiveWeights.acceptWeight_error`: when the true-branch
-weight at every state along the deterministic trajectory of `answer` is `D` if `answer` holds and
-`0` otherwise, the untaken branch at each step receives weight `0`, so `acceptWeight` equals
-`D ^ n` times the indicator of the deterministic trajectory accepting. -/
-theorem acceptWeight_exact {σ : Type*} {D : ℤ} {p : σ → ℤ} (step : σ → Bool → σ)
-    (accept answer : σ → Bool) (n : ℕ) (s : σ)
-    (hp : ∀ i < n,
-      p ((fun s => step s (answer s))^[i] s) =
-        if answer ((fun s => step s (answer s))^[i] s) then D else 0) :
-    acceptWeight D p step accept n s =
-      D ^ n * (if accept ((fun s => step s (answer s))^[n] s) then 1 else 0) := by
-  induction n generalizing s with
-  | zero => rw [acceptWeight, pow_zero, Function.iterate_zero_apply, one_mul]
-  | succ n ih =>
-    have hp0 : p s = if answer s then D else 0 := hp 0 (Nat.zero_lt_succ n)
-    have h := ih (step s (answer s)) fun i hi => hp (i + 1) (Nat.succ_lt_succ hi)
-    rw [acceptWeight, hp0, Function.iterate_succ_apply, pow_succ]
-    cases ha : answer s <;>
-      simp only [Bool.false_eq_true, ↓reduceIte, sub_zero, sub_self, zero_mul, add_zero,
-        zero_add, ha] at h ⊢ <;> rw [h] <;> ring
-
-/-- Special case of `acceptWeight_exact` when the exact weight identity holds at every state. -/
-theorem acceptWeight_exact_of_forall {σ : Type*} {D : ℤ} {p : σ → ℤ} (step : σ → Bool → σ)
-    (accept answer : σ → Bool)
-    (hp : ∀ s, p s = if answer s then D else 0) (n : ℕ) (s : σ) :
-    acceptWeight D p step accept n s =
-      D ^ n * (if accept ((fun s => step s (answer s))^[n] s) then 1 else 0) :=
-  acceptWeight_exact step accept answer n s fun _ _ => hp _
-
-open Classical in
-/-- If `H (a, w)` equals `D a` on oracle members and `0` on nonmembers for every query `w` of
-length at most the clock `T a`, then `weightedReplay` evaluates to `(D a) ^ (T a)` times the
-accepting indicator of the deterministic oracle computation. -/
-theorem weightedReplay_eq_exact {k : ℕ} {Control : Type}
-    (machine : MultiTapePTM k Bool Control Unit)
-    (input : α → List Bool) (T : α → ℕ) (D : α → ℤ) (H : α × List Bool → ℤ)
-    (a : α)
-    (hw : ∀ w, w.length ≤ T a → H (a, w) = if w ∈ A then D a else 0) :
-    weightedReplay machine input T D H a =
-      (D a) ^ (T a) * (if (OracleComp.interpret (m := Id) (languageOracle A)
-        (machine.run (pure false) (fun op word => OracleComp.query (op, word))
-          (T a) (input a))).headD false then 1 else 0) := by
-  let g : List Bool → Bool := fun w => decide (w ∈ A)
-  let p := fun cfg =>
-    if (machine.pendingQuery cfg).isSome then H (a, machine.pendingRequest cfg) else 0
-  let answer := fun cfg =>
-    if (machine.pendingQuery cfg).isSome then g (machine.pendingRequest cfg) else false
-  have hstep : (fun cfg => machine.replyStep cfg (answer cfg)) =
-      machine.answerStep (fun q => [g q.2]) := by
-    funext cfg
-    rw [machine.answerStep_bit g cfg]
-    cases hq : (machine.pendingQuery cfg).isSome <;>
-      simp only [replyStep, answer, hq, Bool.false_eq_true, ↓reduceIte]
-  have hspace (i : ℕ) : FiniteConfig.SpaceBound (input a).length i 1
-      ((machine.answerStep (fun q => [g q.2]))^[i]
-        (FiniteConfig.init machine.initial (input a))) := by
-    induction i with
-    | zero => exact FiniteConfig.spaceBound_init _ _ _
-    | succ i ih =>
-      rw [Function.iterate_succ_apply']
-      exact machine.spaceBound_answerStep g ih
-  have hp : ∀ i < T a,
-      p ((fun cfg => machine.replyStep cfg (answer cfg))^[i]
-        (FiniteConfig.init machine.initial (input a))) =
-        if answer ((fun cfg => machine.replyStep cfg (answer cfg))^[i]
-          (FiniteConfig.init machine.initial (input a))) then D a else 0 := by
-    intro i hi
-    dsimp only [p, answer, g]
-    rw [hstep]
-    set cfg := (machine.answerStep (fun q => [g q.2]))^[i]
-      (FiniteConfig.init machine.initial (input a))
-    by_cases hq : (machine.pendingQuery cfg).isSome
-    · have hlen : (machine.pendingRequest cfg).length ≤ T a :=
-        (machine.length_pendingRequest_le (hspace i)).trans hi.le
-      simp only [hq, ↓reduceIte, hw (machine.pendingRequest cfg) hlen, decide_eq_true_eq]
-    · simp only [hq, Bool.false_eq_true, ↓reduceIte]
-  have hout := machine.interpret_run_pure_false (languageOracle A) (T a) (input a)
-  change OracleComp.interpret (m := Id) (languageOracle A) _ =
-    ((machine.answerStep (fun q => [g q.2]))^[T a]
-      (FiniteConfig.init machine.initial (input a))).tapes.output at hout
-  simpa only [weightedReplay, p, hout, hstep] using
-    acceptWeight_exact machine.replyStep (fun cfg => cfg.tapes.output.headD false)
-      answer (T a) (FiniteConfig.init machine.initial (input a)) hp
-
 /-! ### `SPP` oracle lowness (Fenner–Fortnow–Kurtz 1994, Section 5) -/
 
 private theorem sharpPWithOracle_mem_GapP_of_mem_SPP (hA : A ∈ SPP encBits)
     {c : α → ℕ} (hc : c ∈ SharpPWithOracle A enc) :
     (fun a => (c a : ℤ)) ∈ GapP enc := by
   obtain ⟨g, hg, hrange, hmem⟩ := hA
-  have hg_eq (w : List Bool) : g w = open Classical in if w ∈ A then 1 else 0 := by
+  obtain ⟨τ, -, hsim⟩ := SharpPWithOracle.exists_clock_weightedReplay (RingHom.id ℤ) hc
+  obtain ⟨G, hG, hG_eq⟩ := hsim (D := fun _ => 1) (H := fun x => g x.2)
+    GapP.one_mem (GapP.comp_mem hg (by fun_prop))
+  convert hG using 1
+  funext a
+  symm
+  simpa only [RingHom.id_apply, one_pow, one_mul] using hG_eq a fun w _ => by
+    simp only [RingHom.id_apply]
     split_ifs with hw
     · exact (hmem w).mp hw
     · exact (hrange w).resolve_right (mt (hmem w).mpr hw)
-  obtain ⟨p, V, ⟨program, hprogram, hV⟩, hc_eq⟩ := hc
-  obtain ⟨k, m, machine, c₀, d₀, hrun⟩ :=
-    Probability.IsOraclePPTOn.exists_fin_run_pure_false hprogram
-  let r : α → ℕ := fun a => p.eval (enc a).length
-  let T : α → ℕ := fun a => c₀ * (2 * (enc a).length + 1 + r a + 1) ^ d₀
-  have hr : ComputableInPolyTime r enc encUnary := by dsimp [r]; fun_prop
-  have hT : ComputableInPolyTime T enc encUnary := by dsimp [T]; fun_prop
-  let input : α × List Bool → List Bool := encProd enc encBits
-  let T' : α × List Bool → ℕ := fun x => T x.1
-  let D' : α × List Bool → ℤ := fun _ => 1
-  let H' : (α × List Bool) × List Bool → ℤ := fun x => g x.2
-  let F := weightedReplay machine input T' D' H'
-  have hF : F ∈ GapP (encProd enc encBits) :=
-    GapP.weightedReplay_mem machine (by dsimp [input]; fun_prop) (by dsimp [T']; fun_prop)
-      GapP.one_mem (GapP.comp_mem hg (by fun_prop))
-  convert GapP.sum_bits_mem hF hr using 1
-  funext a
-  have hF_eval (w : Fin (r a) → Bool) :
-      F (a, List.ofFn w) = if V (a, List.ofFn w) then 1 else 0 := by
-    have hout : OracleComp.interpret (m := Id) (languageOracle A)
-        (machine.run (pure false) (fun op word => OracleComp.query (op, word))
-          (T a) (input (a, List.ofFn w))) = encBool (V (a, List.ofFn w)) := by
-      simpa only [input, T, r, length_encProd, encBits_apply, List.length_ofFn, hV] using
-        hrun (a, List.ofFn w) (languageOracle A)
-    simpa only [F, input, T', D', hout, encBool_apply, List.headD_cons, one_pow, one_mul] using
-      weightedReplay_eq_exact (A := A) machine input T' D' H' (a, List.ofFn w) fun q _ => hg_eq q
-  simp only [r, hF_eval, hc_eq a, acceptCount, ← Finset.sum_boole]
 
 /-- **`SPP` is low for `GapP`** ([Fenner–Fortnow–Kurtz, Section 5][FennerFortnowKurtz1994]):
 every `SPP` oracle can be simulated exactly with unit denominator in `GapP`. -/
@@ -363,69 +243,37 @@ private theorem exists_mul_mem_GapP_of_sharpPWithOracle_of_mem_LWPP (hA : A ∈ 
     ∃ S : ℕ → ℤ, ComputableInPolyTime S encUnary encIntBin ∧
       (∀ n, S n ≠ 0) ∧ (fun a => S (enc a).length * (c a : ℤ)) ∈ GapP enc := by
   obtain ⟨g, hg, f, hf, hfn, hrange, hmem⟩ := mem_LWPP.mp hA
-  have hg_eq (w : List Bool) : g w = open Classical in if w ∈ A then f w.length else 0 := by
-    split_ifs with hw
-    · simpa only [encBits_apply] using (hmem w).mp hw
-    · exact (hrange w).resolve_right (mt (hmem w).mpr hw)
-  obtain ⟨p, V, ⟨program, hprogram, hV⟩, hc_eq⟩ := hc
-  obtain ⟨k, m, machine, c₀, d₀, hrun⟩ :=
-    Probability.IsOraclePPTOn.exists_fin_run_pure_false hprogram
-  let r : α → ℕ := fun a => p.eval (enc a).length
-  let τ : ℕ → ℕ := fun n => c₀ * (2 * n + 1 + p.eval n + 1) ^ d₀
-  let T : α → ℕ := fun a => τ (enc a).length
-  have hr : ComputableInPolyTime r enc encUnary := by dsimp [r]; fun_prop
-  have hτ : ComputableInPolyTime τ encUnary encUnary := by dsimp [τ]; fun_prop
-  have hT : ComputableInPolyTime T enc encUnary := by dsimp [T]; fun_prop
-  let bound : ℕ → ℕ := fun n => τ n + 1
-  have hbound : ComputableInPolyTime bound encUnary encUnary := by dsimp [bound]; fun_prop
-  let D : ℕ → ℤ := fun n => ((List.range (bound n)).map f).prod
+  obtain ⟨τ, hτ, hsim⟩ := SharpPWithOracle.exists_clock_weightedReplay (RingHom.id ℤ) hc
+  let D : ℕ → ℤ := fun n => ((List.range (τ n)).map f).prod
   have hD : ComputableInPolyTime D encUnary encIntBin := by polytime [D]
   have hDn (n : ℕ) : D n ≠ 0 := List.prod_ne_zero (by simp [hfn])
   let S : ℕ → ℤ := fun n => D n ^ τ n
   -- elaborated without the expected type, which would unfold `S`
   have hS : ComputableInPolyTime S encUnary encIntBin :=
     (ComputableInPolyTime.intBin_pow' hD hτ :)
-  have hSn (n : ℕ) : S n ≠ 0 := pow_ne_zero (τ n) (hDn n)
   let K : α × List Bool → ℤ := fun x =>
-    (((List.range (bound (enc x.1).length)).filter (fun i => decide (i ≠ x.2.length))).map f).prod
+    (((List.range (τ (enc x.1).length)).filter (fun i => decide (i ≠ x.2.length))).map f).prod
   have hK : ComputableInPolyTime K (encProd enc encBits) encIntBin := by polytime [K]
-  let H : α × List Bool → ℤ := fun x => g x.2 * K x
-  have hH : H ∈ GapP (encProd enc encBits) :=
+  have hH : (fun x : α × List Bool => g x.2 * K x) ∈ GapP (encProd enc encBits) :=
     GapP.mul_mem (GapP.comp_mem hg (by fun_prop)) (mem_GapP_of_polyTime hK)
-  let input : α × List Bool → List Bool := encProd enc encBits
-  let T' : α × List Bool → ℕ := fun x => T x.1
-  let D' : α × List Bool → ℤ := fun x => D (enc x.1).length
-  let H' : (α × List Bool) × List Bool → ℤ := fun x => H (x.1.1, x.2)
-  let F := weightedReplay machine input T' D' H'
-  have hF : F ∈ GapP (encProd enc encBits) :=
-    GapP.weightedReplay_mem machine
-      (by fun_prop : ComputableInPolyTime (encProd enc encBits) (encProd enc encBits) encBits)
-      (by polytime) (mem_GapP_of_polyTime (by polytime))
-      (GapP.comp_mem hH (by fun_prop))
-  refine ⟨S, hS, hSn, ?_⟩
-  convert GapP.sum_bits_mem hF hr using 1
+  obtain ⟨G, hG, hG_eq⟩ :=
+    hsim (mem_GapP_of_polyTime (hD.comp (.encoding_length enc))) hH
+  refine ⟨S, hS, fun n => pow_ne_zero (τ n) (hDn n), ?_⟩
+  convert hG using 1
   funext a
-  have hH_exact (q : List Bool) (hq : q.length ≤ T a) :
-      H (a, q) = open Classical in if q ∈ A then D (enc a).length else 0 := by
-    have hmul : f q.length * K (a, q) = D (enc a).length := by
-      have herase :
-          (List.range (bound (enc a).length)).filter (fun i => decide (i ≠ q.length)) =
-            (List.range (bound (enc a).length)).erase q.length := by
-        rw [List.nodup_range.erase_eq_filter]
-        exact List.filter_congr fun i _ => by simp [bne, beq_eq_decide]
-      simpa only [K, D, herase] using
-        List.prod_map_erase f (List.mem_range.mpr (Nat.lt_succ_of_le hq))
-    simp only [H, hg_eq q, ite_mul, zero_mul, hmul]
-  have hF_eval (w : Fin (r a) → Bool) :
-      F (a, List.ofFn w) = S (enc a).length * (if V (a, List.ofFn w) then 1 else 0) := by
-    have hout : OracleComp.interpret (m := Id) (languageOracle A)
-        (machine.run (pure false) (fun op word => OracleComp.query (op, word))
-          (T a) (input (a, List.ofFn w))) = encBool (V (a, List.ofFn w)) := by
-      simpa only [input, T, τ, r, length_encProd, encBits_apply, List.length_ofFn, hV] using
-        hrun (a, List.ofFn w) (languageOracle A)
-    simpa only [F, S, T, input, T', D', H', hout, encBool_apply, List.headD_cons] using
-      weightedReplay_eq_exact (A := A) machine input T' D' H' (a, List.ofFn w) hH_exact
-  simp only [r, hF_eval, ← mul_sum, hc_eq a, acceptCount, ← Finset.sum_boole]
+  symm
+  refine hG_eq a fun q hq => ?_
+  simp only [RingHom.id_apply, Function.comp_apply]
+  split_ifs with hqA
+  · have hgq : g q = f q.length := by simpa only [encBits_apply] using (hmem q).mp hqA
+    have herase :
+        (List.range (τ (enc a).length)).filter (fun i => decide (i ≠ q.length)) =
+          (List.range (τ (enc a).length)).erase q.length := by
+      rw [List.nodup_range.erase_eq_filter]
+      exact List.filter_congr fun i _ => by simp [bne, beq_eq_decide]
+    rw [hgq]
+    simpa only [K, D, herase] using List.prod_map_erase f (List.mem_range.mpr hq)
+  · rw [(hrange q).resolve_right (mt (hmem q).mpr hqA), zero_mul]
 
 /-- **`LWPP` scaling simulation for `GapPWithOracle`**
 ([Fenner–Fortnow–Kurtz, Section 5][FennerFortnowKurtz1994]): for every `LWPP` oracle `A` and
