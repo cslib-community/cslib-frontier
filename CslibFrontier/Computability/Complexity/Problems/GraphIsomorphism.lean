@@ -209,7 +209,7 @@ theorem isVerifier :
 
 /-- **`GraphIsomorphism ∈ NP`.** -/
 theorem mem_NP : GraphIsomorphism ∈ NP encGraphIsomorphism :=
-  ⟨Polynomial.X ^ 2, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X ^ 2, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end GraphIsomorphism
 
