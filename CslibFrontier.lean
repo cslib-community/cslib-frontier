@@ -10963,6 +10963,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
 public import CslibFrontier.Foundations.Data.MvPolynomial.ParameterCoeffNorm
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Incidence
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveOne
+public import CslibFrontier.Computability.Complexity.Problems.USTCON.AdviceLogSpace
 public import CslibFrontier.Computability.Circuit.Quantum.BGKShallowAdvantage
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.SupportCompression
