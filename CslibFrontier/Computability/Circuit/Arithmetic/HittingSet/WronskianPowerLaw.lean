@@ -13,6 +13,7 @@ public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.Polynomial.Derivation
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Polynomial.Pochhammer
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
@@ -141,10 +142,7 @@ private lemma wronskian_coeff_top_of_distinct_deg {F : Type*} [Field F] {m : ℕ
       fun s g => map_sum (Polynomial.lcoeff F M) g s]
   rw [sum_congr rfl fun σ _ => by
     simpa only [Units.smul_def, zsmul_eq_mul] using wronskian_term_coeff_top e σ]
-  rw [Matrix.det_apply', mul_sum]
-  refine sum_congr rfl fun σ _ => ?_
-  simp only [Matrix.of_apply]
-  ring
+  sum_ring [Matrix.det_apply', Matrix.of_apply]
 
 private lemma natCast_injective_of_le {F : Type*} [Field F] {m N : ℕ} {d : Fin m → ℕ}
     (hdegN : ∀ j, d j ≤ N) (hinj : Function.Injective d)

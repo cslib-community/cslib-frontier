@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Coding
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Logics.Propositional.DNF.LiteralSets
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -187,9 +188,7 @@ private theorem card_mul_mul_two_rpow_inv_le_sum {ι : Type*} (s : Finset ι) (t
   have htan : ∀ i ∈ s, 2 ^ (1 / a) * (t i + L - L / a * t i) ≤ t i * 2 ^ (1 / t i) :=
     fun i hi => by
     have hti := ht i hi
-    have h1 : (2 : ℝ) ^ (1 / t i) = 2 ^ (1 / a) * 2 ^ (1 / t i - 1 / a) := by
-      rw [← Real.rpow_add two_pos]
-      ring_nf
+    have h1 : (2 : ℝ) ^ (1 / t i) = 2 ^ (1 / a) * 2 ^ (1 / t i - 1 / a) := by real_log
     have h2 : 1 + L * (1 / t i - 1 / a) ≤ (2 : ℝ) ^ (1 / t i - 1 / a) := by
       rw [Real.rpow_def_of_pos two_pos]
       linarith [Real.add_one_le_exp (L * (1 / t i - 1 / a))]
@@ -386,17 +385,9 @@ theorem CNF.card_isolatedInputs_mul_rpow_mul_two_rpow_sqrt_le (hn : 4 ≤ n)
   set b := Real.log n / (4 * Real.log 2)
   have hbL : b * (4 * Real.log 2) = Real.log n := div_mul_cancel₀ _ (by positivity)
   have hb0 : 0 ≤ b := div_nonneg (Real.log_nonneg (by cast_linarith)) (by positivity)
-  have h2b : (2 : ℝ) ^ b = n ^ (1 / 4 : ℝ) := by
-    rw [Real.rpow_def_of_pos two_pos, Real.rpow_def_of_pos (by positivity), ← hbL]
-    ring_nf
-  have hsq : ((n : ℝ) ^ (1 / 4 : ℝ)) ^ 2 = √n := by
-    rw [Real.sqrt_eq_rpow, ← Real.rpow_mul_natCast (by positivity)]
-    norm_num
-  -- `μ ≤ n log 2`, as `log n = 2 log √n ≤ 2 (√n - 1)`
   have hlog : Real.log n ≤ 2 * (√n - 1) := by
     have h := Real.log_le_sub_one_of_pos (x := √(n : ℝ)) (by positivity)
-    rw [Real.log_sqrt (by positivity)] at h
-    linarith
+    real_log [h]
   have hμn : √(n : ℝ) + b ≤ n * Real.log 2 := by
     have hf : 0 ≤ 2 * Real.log 2 ^ 2 * (√n + 2) - 2 * Real.log 2 - 1 := by nlinarith
     have := mul_nonneg (sub_nonneg.2 hs2) hf
@@ -406,14 +397,12 @@ theorem CNF.card_isolatedInputs_mul_rpow_mul_two_rpow_sqrt_le (hn : 4 ≤ n)
   have h := CNF.card_isolatedInputs_mul_min_le (μ := √n + b) (by positivity) hμn hFs
   refine le_trans ?_ h
   gcongr
-  refine le_min (by rw [Real.rpow_add two_pos, h2b, mul_comm]) ?_
+  refine le_min (by real_log [b]) ?_
   have hexp : √(n : ℝ) - b ≤ n / (√n + b) := by
     rw [le_div_iff₀ (by positivity)]
     nlinarith
   calc (n : ℝ) ^ (1 / 4 : ℝ) * 2 ^ √(n : ℝ)
-      = (n ^ (1 / 4 : ℝ)) ^ 2 * (2 ^ √(n : ℝ) / n ^ (1 / 4 : ℝ)) := by
-        field_simp
-    _ = √n * 2 ^ (√n - b) := by rw [hsq, Real.rpow_sub two_pos, h2b]
+      = √n * 2 ^ (√n - b) := by real_log [b]
     _ ≤ (√n + b) * 2 ^ (n / (√n + b)) := by
         gcongr <;> linarith
 

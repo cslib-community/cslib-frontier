@@ -6,7 +6,9 @@ Authors: Samuel Schlesinger
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Correct
 import CslibFrontier.Computability.Machines.Turing.SingleTape.MultiTapeSim
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Palindrome
 
 /-!
 # Collected results: Single-tape / multi-tape Turing machine simulations and palindromes
@@ -22,15 +24,21 @@ register_result "single-multi-tape-tm-simulation" where
     { paper := AroraBarak09, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Turing.SingleTapeTM.decidesByHead_ofMultiTapeTM,
+    Turing.MultiTapeTM.outputsWithinTime_toSingleTape,
+    Turing.MultiTapeTM.outputsWithinTime_toSingleTape_of_computesInTimeAndSpace
+  ]
+  corollaries := [
     Cslib.Turing.SingleTapeTM.computesInTimeAndSpace_toMultiTapeTM,
-    Turing.MultiTapeTM.computesInTimeAndSpace_palindromeTM
+    Turing.MultiTapeTM.computesInTimeAndSpace_palindromeDecider
   ]
   review := .recorded
-  scope := "Deterministic Turing machine simulation bridges between SingleTapeTM and binary \
-    MultiTapeTM: (1) any k-work-tape binary MultiTapeTM halting in T steps with single-bit output \
-    [b] is simulated by a SingleTapeTM answering under the head within 25 * (n + T + 1) ^ 2 steps \
-    via multi-track cells and four linear sweeps per step; (2) any SingleTapeTM over a finite \
+  scope := "Deterministic Turing machine simulation bridges between SingleTapeTM and MultiTapeTM: \
+    (1) any k-work-tape MultiTapeTM over a finite alphabet halting in t steps with output y is \
+    simulated by a canonical-output SingleTapeTM within 4 * (2 * k + 10) ^ 2 * (t + 1) * \
+    (x.length + t + 1) steps (outputsWithinTime_toSingleTape and \
+    outputsWithinTime_toSingleTape_of_computesInTimeAndSpace); (2) any SingleTapeTM over a finite \
     alphabet deciding under the head in t steps is simulated by a binary MultiTapeTM with \
-    ⌈log₂ |Symbol|⌉ + 1 work tapes in 2 * n + t + 3 steps; (3) an explicit 4-state, 1-work-tape \
-    binary MultiTapeTM decides binary palindromes in 3 * w.length + 4 steps."
+    ⌈log₂ |Symbol|⌉ + 1 work tapes in 2 * x.length + t + 3 steps \
+    (computesInTimeAndSpace_toMultiTapeTM); (3) an explicit 3-state, 1-work-tape binary \
+    MultiTapeTM decides binary palindromes in 3 * x.length + 3 steps and 3 * x.length + 4 work \
+    cells (computesInTimeAndSpace_palindromeDecider)."

@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# ElGamal and Hashed ElGamal encryption and IND-CPA security under DDH
+# ElGamal encryption, bit encoding, and key-derivation security under DDH
 
 Over a `PrimeOrderGroupFamily`, multiplicative ElGamal encryption ([BonehShoup2023],
 Exercise 11.5, p. 459) uses a group description `d`, a secret exponent `α : ZMod (F.order d)`,
@@ -30,54 +30,41 @@ and `decodeElGamal` compute public-key generation, encryption, and decryption in
 from natural-number exponents and encoded group elements using `F.generator`, `F.order`, `F.smul`,
 and `F.add`.
 
-We reduce IND-CPA security to DDH for games that draw the key and challenge exponents exactly
-uniformly at the `PMF` level (see Limitations). These ideal-sampling results are steps: the
-security theorems for the strict-PPT scheme are in
-`CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean`. The settings are:
-1. **Shared typed-message ElGamal reduction** (`elGamalMsgCPAGameOn`,
+This module provides the shared algebraic/word operations and ideal-sampling infrastructure used by
+the strict-PPT schemes and registered theorems in
+`CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean`,
+`CslibFrontier/Crypto/Computational/ElGamal/Decodable.lean`,
+`CslibFrontier/Crypto/Computational/ElGamal/Homomorphism.lean`, and
+`CslibFrontier/Crypto/Computational/ElGamal/KDF.lean`:
+1. **Shared typed-message ElGamal reduction** (`elGamalMsgCPAGameOn`, `elGamalGroupCPAGameOn`,
    `elGamalMsgToDDHDistinguisher`, `advantage_elGamalMsgCPAGameOn_le_ideal`,
-   `isPPT_elGamalMsgToDDHDistinguisher`, `DDH.negligible_elGamalMsgCPAGameOn_ideal`). As in
-   `Encryption.gameOn`, a challenge-pair admissibility predicate
-   `valid : ℕ → List Bool → Msg → Msg → Bool` sees the security parameter and the public key, and
-   an inadmissible pair makes the game output `false` in both experiments. The reduction needs
-   `valid` to be computable in polynomial time and to admit only messages whose encodings are
-   group elements (`AdmitsGroupElements`). It is instantiated for:
-   - **Bit ElGamal** (`elGamalCPAGame`, `elGamalIdealINDCPA`, `DDH.elGamalIdealINDCPA`): `false`
-     and `true` are embedded as `0` and `g` (`bitElement`, `encodeBit`), every pair is admissible,
-     and `Encryption.Adversary` chooses two challenge bits.
-   - **Group-element ElGamal** (`Encryption.WordAdversary`, `elGamalGroupCPAGameOn`,
-     `DDH.negligible_elGamalGroupCPAGameOn_ideal`, [BonehShoup2023], Exercise 11.5(a), p. 459): a
-     two-stage word-message adversary chooses two words, and `valid` admits only encoded group
-     elements, in `Set.range (F.encode d)`. Replacing the Diffie–Hellman mask `(α * β) • g` with an
-     independent uniform `γ • g` masks any admissible pair perfectly
-     (`uniform_smul_generator_add`). A `PrimeOrderGroupFamily` has no membership test, so `valid`
-     is a parameter; the tests instantiate it on Schnorr groups.
-2. **Hashed ElGamal** (`hashedElGamalEncrypt`, `hashedElGamalDecrypt`, `hashedElGamalCPAGame`,
-   `DDH.negligible_hashedElGamalCPAGame_ideal`, [BonehShoup2023], Section 11.5, pp. 445–446,
-   Remark 11.1, and Section 11.5.2, Attack Game 11.3, Definition 11.5, and Theorem 11.5,
-   pp. 448–451): given a
-   deterministic polynomial-time key-derivation hash function `H : F.Desc × List Bool → List Bool`,
-   the sender masks a message word `m` with `pad = H (d, encode (β • u))` via
-   `Cslib.BitString.listXor pad.length [pad, m]` (the one-time pad specialization of the `E'_EG`
-   variant of Remark 11.1). Security reduces to `DDH` together with key-derivation security
-   (`SecureKDF`, Attack Game 11.3, p. 448, and Definition 11.5, p. 449: indistinguishability of
-   `H (d, encode (γ • g))` from a uniform `msgLen n`-bit key). The ciphertext length does not
-   depend on the message, and `hashedElGamalCPAGame` admits every challenge pair, which is
-   stronger than Attack Game 11.1's equal-length rule.
+   `isPPT_elGamalMsgToDDHDistinguisher`, `DDH.negligible_elGamalMsgCPAGameOn_ideal`): an
+   ideal-sampling IND-CPA step drawing exponents uniformly at the `PMF` level, parameterized by a
+   polynomial-time admissibility predicate `valid : ℕ → List Bool → Msg → Msg → Bool` that admits
+   only messages whose encodings are group elements (`AdmitsGroupElementsOn` /
+   `AdmitsGroupElements`). `ProbComp.lean` bridges this step to the strict-PPT `Encryption.INDCPAOn`
+   and `Encryption.INDCPA` theorems (`DDH.indcpaOn_elGamalEncryptProb`,
+   `DDH.indcpa_elGamalBitEncryptProb`), and `bitElement` / `encodeBit` embed message bits as `0`
+   and `g`.
+2. **Key-derivation security** (`KDFDistinguisher`, `kdfRealGame`, `kdfIdealGame`, `SecureKDF`,
+   `kdfToDDHDistinguisher`, [BonehShoup2023], Section 11.5.2, Attack Game 11.3 and Definition 11.5,
+   pp. 448–449): indistinguishability of `H (d, encode (γ • g))` from a uniform `msgLen n`-bit key,
+   together with the DDH-to-KDF reduction used by the strict-PPT Hashed ElGamal KEM and hybrid
+   encryption theorems in `ProbComp.lean` (`DDH.kemINDCPA_hashedElGamalEncapsProb`,
+   `DDH.wordINDCPA_hybrid_hashedElGamal`).
 
 The reductions are typed distinguishers (`DDHDistinguisher`, `KDFDistinguisher`): they receive
 group elements and encode them only where they build the public key and ciphertext words of the
-IND-CPA adversary, whose games keep their word encodings.
+adversary, whose games keep their word encodings.
 
 ## Limitations
 
-In this module, key generation and challenge encryption in the security games sample exact uniform
-exponents in `ZMod (F.order d)` at the `PMF` level (`PMF.uniformOfFintype (ZMod (F.order d))`),
-because an odd prime order `F.order d` cannot be sampled with exact uniformity by a bounded-time
-fair-coin `ProbComp` machine; deterministic public-key computation (`encodeElGamalPublicKey`),
-encryption given randomness (`encodeElGamalEncrypt`, `encodeHashedElGamalEncrypt`), and decryption
-(`decodeElGamal`, `decodeHashedElGamal`) are certified polynomial time on words. Strict-PPT
-(`IsPPTOn`) key generation, KEM encapsulation/decapsulation, and encryption via
+In this module, `elGamalMsgCPAGameOn` draws key and challenge exponents exactly uniformly at the
+`PMF` level (`PMF.uniformOfFintype (ZMod (F.order d))`), because an odd prime order `F.order d`
+cannot be sampled with exact uniformity by a bounded-time fair-coin `ProbComp` machine;
+deterministic public-key computation (`encodeElGamalPublicKey`), encryption given randomness
+(`encodeElGamalEncrypt`), and decryption (`decodeElGamal`) are certified polynomial time on words.
+Strict-PPT (`IsPPTOn`) key generation, KEM encapsulation/decapsulation, and encryption via
 `ProbComp.sampleModNat` (connecting to `Encryption.KEMINDCPA`, `Encryption.INDCPAOn`,
 `Encryption.WordINDCPA`, and `Encryption.INDCPA`) are provided in
 `CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean`; non-degenerate `SecureKDF` instantiation
@@ -93,24 +80,15 @@ encryption given randomness (`encodeElGamalEncrypt`, `encodeHashedElGamalEncrypt
   `Cslib.Crypto.PrimeOrderGroupFamily.decodeElGamal`: polynomial-time public-key generation,
   encryption, and decryption on encoded group elements.
 * `Cslib.Crypto.PrimeOrderGroupFamily.elGamalMsgCPAGameOn`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.elGamalGroupCPAGameOn`,
   `Cslib.Crypto.PrimeOrderGroupFamily.elGamalMsgToDDHDistinguisher`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.AdmitsGroupElementsOn`,
   `Cslib.Crypto.PrimeOrderGroupFamily.AdmitsGroupElements`: shared typed-message ElGamal IND-CPA
-  experiment with an admissibility predicate, DDH reduction, and the condition that the predicate
-  admits only group elements ([BonehShoup2023], Exercise 11.5(a), p. 459).
+  experiment with an admissibility predicate, group-element specialization, DDH reduction, and the
+  condition that the predicate admits only group elements ([BonehShoup2023], Exercise 11.5(a),
+  p. 459).
 * `Cslib.Crypto.PrimeOrderGroupFamily.bitElement`, `Cslib.Crypto.PrimeOrderGroupFamily.encodeBit`:
   embedding and polynomial-time encoding of message bits as group elements.
-* `Cslib.Crypto.PrimeOrderGroupFamily.elGamalCPAGame`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.elGamalIdealINDCPA`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.elGamalToDDHDistinguisher`: bit ElGamal ideal-sampling
-  IND-CPA experiment, its security property, and DDH distinguisher.
-* `Cslib.Crypto.PrimeOrderGroupFamily.elGamalGroupCPAGameOn`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.elGamalGroupToDDHDistinguisher`: group-element ElGamal
-  IND-CPA experiment and DDH reduction ([BonehShoup2023], Exercise 11.5(a), p. 459).
-* `Cslib.Crypto.PrimeOrderGroupFamily.hashedElGamalEncrypt`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.hashedElGamalDecrypt`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.encodeHashedElGamalEncrypt`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.decodeHashedElGamal`: algebraic and word-level Hashed ElGamal
-  encryption and decryption ([BonehShoup2023], Section 11.5, pp. 445–446, Remark 11.1).
 * `Cslib.Crypto.PrimeOrderGroupFamily.KDFDistinguisher`,
   `Cslib.Crypto.PrimeOrderGroupFamily.kdfRealGame`,
   `Cslib.Crypto.PrimeOrderGroupFamily.kdfIdealGame`,
@@ -125,10 +103,6 @@ encryption given randomness (`encodeElGamalEncrypt`, `encodeHashedElGamalEncrypt
 * `Cslib.Crypto.PrimeOrderGroupFamily.kdfToDDHDistinguisher`: a key-derivation distinguisher run
   on the key `H (d, encode w)` derived from a DDH candidate `w`; its random DDH game is the real
   key-derivation game.
-* `Cslib.Crypto.PrimeOrderGroupFamily.hashedElGamalCPAGame`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.hashedElGamalToKDFDistinguisher`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.hashedElGamalToDDHDistinguisher`: Hashed ElGamal IND-CPA
-  experiment and reductions ([BonehShoup2023], Section 11.5.2, Theorem 11.5, pp. 449–451).
 
 ## Main results
 
@@ -144,48 +118,30 @@ encryption given randomness (`encodeElGamalEncrypt`, `encodeHashedElGamalEncrypt
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_encodeElGamalEncrypt`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_decodeElGamal`: polynomial-time
   certificates for honest ElGamal operations.
-* `Cslib.Crypto.PrimeOrderGroupFamily.hashedElGamalDecrypt_hashedElGamalEncrypt`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_encodeHashedElGamalEncrypt`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_decodeHashedElGamal`: Hashed ElGamal
-  correctness and polynomial-time certificates.
 * `Cslib.Crypto.PrimeOrderGroupFamily.ddhRandomGame_kdfToDDHDistinguisher`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_kdfToDDHDistinguisher`: the random DDH game of the
   key-derivation reduction is the real key-derivation game, and the reduction is PPT.
 
 ## Ideal-sampling steps
 
-These results concern the games of this module, which draw exponents exactly uniformly at the
-`PMF` level. They are steps toward the native theorems of
+These results concern `elGamalMsgCPAGameOn`, which draws exponents exactly uniformly at the `PMF`
+level. They are steps toward the native theorems of
 `CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean` (`DDH.indcpaOn_elGamalEncryptProb`,
-`DDH.indcpa_elGamalBitEncryptProb`, `DDH.kemINDCPA_hashedElGamalEncapsProb`,
-`DDH.wordINDCPA_hybrid_hashedElGamal`), not the cited results. They hold for an arbitrary setup
+`DDH.indcpa_elGamalBitEncryptProb`) and
+`CslibFrontier/Crypto/Computational/ElGamal/Decodable.lean`
+(`DDH.indcpaOn_elGamalGroupEncryptProb`), not the cited results. They hold for an arbitrary setup
 law, while the native theorems fix the group description at each security parameter.
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_elGamalMsgCPAGameWith_le_ideal`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_elGamalMsgToDDHDistinguisherWith`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_elGamalMsgCPAGameWith_ideal`: the reduction
-  for a guard that also sees the group description, shared with the decodable-group game of
-  `CslibFrontier/Crypto/Computational/ElGamal/Decodable.lean`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_elGamalMsgCPAGameOn_le_ideal`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_elGamalMsgToDDHDistinguisher`,
   `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_elGamalMsgCPAGameOn_ideal`: shared
   typed-message reduction to DDH.
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_elGamalCPAGame_le_ideal`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_elGamalToDDHDistinguisher`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.elGamalIdealINDCPA`: bit messages.
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_elGamalGroupCPAGameOn_le_ideal`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_elGamalGroupCPAGameOn_ideal`: group-element
-  messages.
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_hashedElGamalCPAGame_le_ideal`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_hashedElGamalToKDFDistinguisher`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_hashedElGamalCPAGame_ideal`: Hashed ElGamal
-  with a one-time pad, under DDH and `SecureKDF`.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 11.5 (pp. 445–446, Remark 11.1), Section 11.5.2
-  (pp. 448–451, Attack Game 11.3, Definition 11.5, Theorem 11.5), and Exercise 11.5(a) (p. 459).
+  (pp. 448–449, Attack Game 11.3, Definition 11.5), and Exercise 11.5(a) (p. 459).
 -/
 
 @[expose] public section
@@ -341,167 +297,6 @@ theorem computableInPolyTime_decodeElGamal :
 
 /-! ### Shared typed-message ElGamal IND-CPA reduction ([BonehShoup2023], Exercise 11.5(a)) -/
 
-/-- Encoding of the five-argument challenge guard input `(n, d, pk, m₀, m₁)`, with `n` in unary
-(`encUnary`) and every component except the last framed by `encProd`. It is used to share the
-typed-message ElGamal reduction between external `valid` predicates and decodable-group membership
-checks. -/
-abbrev encElGamalMsgGuardInput {Msg : Type} (encMsg : Msg ↪ List Bool) :
-    (ℕ × F.Desc × List Bool × Msg × Msg) ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc (encProd encBits (encProd encMsg encMsg)))
-
-/-- Shared IND-CPA experiment for multiplicative ElGamal parameterized by a guard predicate
-`guard : ℕ → F.Desc → List Bool → Msg → Msg → Bool` that receives both the group description `d`
-and the encoded public key `pk`. -/
-noncomputable def elGamalMsgCPAGameWith {Msg : Type}
-    (guard : ℕ → F.Desc → List Bool → Msg → Msg → Bool)
-    (encodeMsg : F.Desc → Msg → List Bool) (setup : ℕ → PMF F.Desc)
-    (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) : Game := do
-  let d ← setup n
-  let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
-  let choice ← ProbComp.eval (adversary.choose n pk)
-  if guard n d pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
-    let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-    let β ← PMF.uniformOfFintype (ZMod (F.order d))
-    let ct := encProd encBits encBits
-      (F.encode d (β • F.generator d),
-        F.add (d, F.encode d ((α * β) • F.generator d), encodeMsg d m))
-    ProbComp.eval (adversary.guess n choice.2 ct)
-  else
-    pure false
-
-/-- Shared DDH distinguisher associated with `elGamalMsgCPAGameWith`. -/
-def elGamalMsgToDDHDistinguisherWith {Msg : Type}
-    (guard : ℕ → F.Desc → List Bool → Msg → Msg → Bool)
-    (encodeMsg : F.Desc → Msg → List Bool)
-    (adversary : Encryption.AdversaryOf Msg) (bit : Bool) : F.DDHDistinguisher :=
-  fun n d u v w => do
-    let pk := encProd F.encDesc encBits (d, F.encode d u)
-    let choice ← adversary.choose n pk
-    if guard n d pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
-      let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-      let ct := encProd encBits encBits (F.encode d v, F.add (d, F.encode d w, encodeMsg d m))
-      adversary.guess n choice.2 ct
-    else
-      return false
-
-/-- In the real DDH game, `elGamalMsgToDDHDistinguisherWith` simulates
-`elGamalMsgCPAGameWith` exactly. -/
-theorem ddhRealGame_elGamalMsgToDDHDistinguisherWith {Msg : Type}
-    (guard : ℕ → F.Desc → List Bool → Msg → Msg → Bool)
-    (encodeMsg : F.Desc → Msg → List Bool)
-    (setup : ℕ → PMF F.Desc) (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) :
-    F.ddhRealGame setup (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary bit) n =
-      F.elGamalMsgCPAGameWith guard encodeMsg setup adversary bit n := by
-  simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, elGamalMsgToDDHDistinguisherWith,
-    elGamalMsgCPAGameWith, ProbComp.eval_bind, PMF.monad_bind_eq_bind, apply_ite ProbComp.eval,
-    ProbComp.eval_pure, PMF.monad_pure_eq_pure]
-  pmf_swap with d α choice
-  split_ifs <;> first | rfl | exact PMF.bind_const _ _
-
-/-- When `guard` admits only group elements on `setup`, the uniform mask `γ • g` hides both
-challenge messages in `ddhRandomGame`. -/
-theorem ddhRandomGame_elGamalMsgToDDHDistinguisherWith_false_eq_true {Msg : Type}
-    (guard : ℕ → F.Desc → List Bool → Msg → Msg → Bool)
-    (encodeMsg : F.Desc → Msg → List Bool)
-    (setup : ℕ → PMF F.Desc) (adversary : Encryption.AdversaryOf Msg) (n : ℕ)
-    (hsound : ∀ d ∈ (setup n).support, ∀ u m₀ m₁,
-      guard n d (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
-        (∃ x₀ : F.Carrier d, encodeMsg d m₀ = F.encode d x₀) ∧
-          (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁)) :
-    F.ddhRandomGame setup
-        (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary false) n =
-      F.ddhRandomGame setup
-        (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary true) n := by
-  simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
-    elGamalMsgToDDHDistinguisherWith, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
-    Encryption.ChoiceOut.msgs, ProbComp.eval_bind, Bool.false_eq_true, ↓reduceIte,
-    apply_ite ProbComp.eval, ProbComp.eval_pure]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
-  pmf_swap with α β choice
-  by_cases hv : guard n d (encProd F.encDesc encBits (d, F.encode d (α • F.generator d)))
-      choice.1.1 choice.1.2 = true
-  · obtain ⟨⟨x₀, hx₀⟩, ⟨x₁, hx₁⟩⟩ := hsound d hd _ choice.1.1 choice.1.2 hv
-    simp only [hv, ↓reduceIte, hx₀, hx₁, F.add_encode]
-    let k x := ProbComp.eval (adversary.guess n choice.2
-      (encProd encBits encBits (F.encode d (β • F.generator d), F.encode d x)))
-    exact (F.uniform_smul_generator_add d x₀ k).trans (F.uniform_smul_generator_add d x₁ k).symm
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte]
-
-/-- Quantitative DDH bound for `elGamalMsgCPAGameWith`. -/
-theorem advantage_elGamalMsgCPAGameWith_le_ideal {Msg : Type}
-    (guard : ℕ → F.Desc → List Bool → Msg → Msg → Bool)
-    (encodeMsg : F.Desc → Msg → List Bool)
-    (setup : ℕ → PMF F.Desc) (adversary : Encryption.AdversaryOf Msg) (n : ℕ)
-    (hsound : ∀ d ∈ (setup n).support, ∀ u m₀ m₁,
-      guard n d (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
-        (∃ x₀ : F.Carrier d, encodeMsg d m₀ = F.encode d x₀) ∧
-          (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁)) :
-    Game.advantage (F.elGamalMsgCPAGameWith guard encodeMsg setup adversary false n)
-      (F.elGamalMsgCPAGameWith guard encodeMsg setup adversary true n) ≤
-      Game.advantage
-        (F.ddhRealGame setup
-          (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary false) n)
-        (F.ddhRandomGame setup
-          (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary false) n) +
-      Game.advantage
-        (F.ddhRealGame setup
-          (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary true) n)
-        (F.ddhRandomGame setup
-          (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary true) n) := by
-  rw [← F.ddhRealGame_elGamalMsgToDDHDistinguisherWith guard encodeMsg setup adversary false n,
-    ← F.ddhRealGame_elGamalMsgToDDHDistinguisherWith guard encodeMsg setup adversary true n]
-  game_trans using [le_rfl,
-    F.ddhRandomGame_elGamalMsgToDDHDistinguisherWith_false_eq_true guard encodeMsg setup
-      adversary n hsound,
-    le_rfl]
-
-/-- `elGamalMsgToDDHDistinguisherWith` is uniform strict PPT whenever `guard`, `encodeMsg`, and
-`adversary` are efficient. -/
-theorem isPPT_elGamalMsgToDDHDistinguisherWith {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {guard : ℕ → F.Desc → List Bool → Msg → Msg → Bool}
-    (hguard : ComputableInPolyTime
-      (fun ⟨n, d, pk, m₀, m₁⟩ => guard n d pk m₀ m₁)
-      (F.encElGamalMsgGuardInput encMsg) encBool)
-    {encodeMsg : F.Desc → Msg → List Bool}
-    (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encProd F.encDesc encMsg) encBits)
-    {adversary : Encryption.AdversaryOf Msg}
-    (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
-    (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary bit).IsPPT := by
-  realize_ppt [DDHDistinguisher.IsPPT, elGamalMsgToDDHDistinguisherWith,
-    Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁]
-
-/-- Ideal-sampling step toward `DDH.indcpaOn_elGamalEncryptProb`, not the cited result: under DDH
-for any setup law, when `guard` is computable in polynomial time and admits only group elements
-under `encodeMsg` on the supported groups, every uniform strict PPT adversary has negligible
-advantage in `elGamalMsgCPAGameWith guard encodeMsg`, whose key and challenge exponents are drawn
-exactly uniformly at the `PMF` level. -/
-theorem DDH.negligible_elGamalMsgCPAGameWith_ideal {F : PrimeOrderGroupFamily}
-    {setup : ℕ → PMF F.Desc}
-    {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {guard : ℕ → F.Desc → List Bool → Msg → Msg → Bool}
-    {encodeMsg : F.Desc → Msg → List Bool}
-    (hDDH : F.DDH setup)
-    (hguard : ComputableInPolyTime
-      (fun ⟨n, d, pk, m₀, m₁⟩ => guard n d pk m₀ m₁)
-      (F.encElGamalMsgGuardInput encMsg) encBool)
-    (hsound : ∀ n, ∀ d ∈ (setup n).support, ∀ u m₀ m₁,
-      guard n d (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
-        (∃ x₀ : F.Carrier d, encodeMsg d m₀ = F.encode d x₀) ∧
-          (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁))
-    (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encProd F.encDesc encMsg) encBits)
-    {adversary : Encryption.AdversaryOf Msg}
-    (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) :
-    Negligible fun n =>
-      Game.advantage (F.elGamalMsgCPAGameWith guard encodeMsg setup adversary false n)
-        (F.elGamalMsgCPAGameWith guard encodeMsg setup adversary true n) := by
-  have h₀ := hDDH _ (F.isPPT_elGamalMsgToDDHDistinguisherWith hguard hencMsg hA false)
-  have h₁ := hDDH _ (F.isPPT_elGamalMsgToDDHDistinguisherWith hguard hencMsg hA true)
-  negligible using fun n =>
-    F.advantage_elGamalMsgCPAGameWith_le_ideal guard encodeMsg setup adversary n (hsound n)
-
 /-- The IND-CPA experiment for multiplicative ElGamal encryption over message type `Msg` via a
 word-level message encoder `encodeMsg : F.Desc → Msg → List Bool`, with challenge-pair
 admissibility predicate `valid` ([BonehShoup2023], Exercise 11.5(a), p. 459, played in Attack
@@ -513,9 +308,20 @@ state and encoded ciphertext to `adversary.guess`; otherwise output `false`, in 
 as `Encryption.gameOn` does. -/
 noncomputable def elGamalMsgCPAGameOn {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encodeMsg : F.Desc → Msg → List Bool) (setup : ℕ → PMF F.Desc)
-    (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) : Game :=
-  F.elGamalMsgCPAGameWith (fun n _ pk m₀ m₁ => valid n pk m₀ m₁)
-    encodeMsg setup adversary bit n
+    (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) : Game := do
+  let d ← setup n
+  let α ← PMF.uniformOfFintype (ZMod (F.order d))
+  let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
+  let choice ← ProbComp.eval (adversary.choose n pk)
+  if valid n pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
+    let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+    let β ← PMF.uniformOfFintype (ZMod (F.order d))
+    let ct := encProd encBits encBits
+      (F.encode d (β • F.generator d),
+        F.add (d, F.encode d ((α * β) • F.generator d), encodeMsg d m))
+    ProbComp.eval (adversary.guess n choice.2 ct)
+  else
+    pure false
 
 /-- The DDH distinguisher constructed from a typed-message ElGamal IND-CPA adversary
 ([BonehShoup2023], Exercise 11.5(a), p. 459): given group parameters `d` and elements `u`, `v`,
@@ -525,8 +331,15 @@ ciphertext `(encode v, _)` and return the adversary's guess, and otherwise retur
 def elGamalMsgToDDHDistinguisher {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encodeMsg : F.Desc → Msg → List Bool)
     (adversary : Encryption.AdversaryOf Msg) (bit : Bool) : F.DDHDistinguisher :=
-  F.elGamalMsgToDDHDistinguisherWith (fun n _ pk m₀ m₁ => valid n pk m₀ m₁)
-    encodeMsg adversary bit
+  fun n d u v w => do
+    let pk := encProd F.encDesc encBits (d, F.encode d u)
+    let choice ← adversary.choose n pk
+    if valid n pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
+      let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+      let ct := encProd encBits encBits (F.encode d v, F.add (d, F.encode d w, encodeMsg d m))
+      adversary.guess n choice.2 ct
+    else
+      return false
 
 /-- In the real DDH game, `elGamalMsgToDDHDistinguisher` simulates `elGamalMsgCPAGameOn`
 exactly. -/
@@ -534,8 +347,12 @@ theorem ddhRealGame_elGamalMsgToDDHDistinguisher {Msg : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)
     (setup : ℕ → PMF F.Desc) (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) :
     F.ddhRealGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit) n =
-      F.elGamalMsgCPAGameOn valid encodeMsg setup adversary bit n :=
-  F.ddhRealGame_elGamalMsgToDDHDistinguisherWith _ encodeMsg setup adversary bit n
+      F.elGamalMsgCPAGameOn valid encodeMsg setup adversary bit n := by
+  simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, elGamalMsgToDDHDistinguisher,
+    elGamalMsgCPAGameOn, ProbComp.eval_bind, PMF.monad_bind_eq_bind, apply_ite ProbComp.eval,
+    ProbComp.eval_pure, PMF.monad_pure_eq_pure]
+  pmf_swap with d α choice
+  split_ifs <;> first | rfl | exact PMF.bind_const _ _
 
 /-- The admissibility predicate `valid` admits only group elements under `encodeMsg` at groups
 supported by `setup n`. -/
@@ -560,21 +377,36 @@ theorem AdmitsGroupElements.on {setup : ℕ → PMF F.Desc} {Msg : Type}
     F.AdmitsGroupElementsOn setup encodeMsg valid :=
   fun n d _ u m₀ m₁ hv => h n d u m₀ m₁ hv
 
-/-- When `valid` admits only group elements under `encodeMsg`, the uniform element `c • g` of the
-random DDH game perfectly masks both admissible candidate messages, so the experiments for
-`bit = false` and `bit = true` are identical. -/
+/-- When `valid` admits only group elements under `encodeMsg` on `setup n`, the uniform element
+`c • g` of the random DDH game perfectly masks both admissible candidate messages, so the
+experiments for `bit = false` and `bit = true` are identical. -/
 theorem ddhRandomGame_elGamalMsgToDDHDistinguisher_false_eq_true {Msg : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)
     (setup : ℕ → PMF F.Desc) (adversary : Encryption.AdversaryOf Msg) (n : ℕ)
-    (hsound : F.AdmitsGroupElements encodeMsg valid) :
+    (hsound : ∀ d ∈ (setup n).support, ∀ u m₀ m₁,
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
+        (∃ x₀ : F.Carrier d, encodeMsg d m₀ = F.encode d x₀) ∧
+          (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁)) :
     F.ddhRandomGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary false) n =
-      F.ddhRandomGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary true) n :=
-  F.ddhRandomGame_elGamalMsgToDDHDistinguisherWith_false_eq_true _ encodeMsg setup adversary n
-    (fun d _ u m₀ m₁ hv => hsound n d u m₀ m₁ hv)
+      F.ddhRandomGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary true) n := by
+  simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
+    elGamalMsgToDDHDistinguisher, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
+    Encryption.ChoiceOut.msgs, ProbComp.eval_bind, Bool.false_eq_true, ↓reduceIte,
+    apply_ite ProbComp.eval, ProbComp.eval_pure]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
+  pmf_swap with α β choice
+  by_cases hv : valid n (encProd F.encDesc encBits (d, F.encode d (α • F.generator d)))
+      choice.1.1 choice.1.2 = true
+  · obtain ⟨⟨x₀, hx₀⟩, ⟨x₁, hx₁⟩⟩ := hsound d hd _ choice.1.1 choice.1.2 hv
+    simp only [hv, ↓reduceIte, hx₀, hx₁, F.add_encode]
+    let k x := ProbComp.eval (adversary.guess n choice.2
+      (encProd encBits encBits (F.encode d (β • F.generator d), F.encode d x)))
+    exact (F.uniform_smul_generator_add d x₀ k).trans (F.uniform_smul_generator_add d x₁ k).symm
+  · simp only [hv, Bool.false_eq_true, ↓reduceIte]
 
 /-- Ideal-sampling step toward [BonehShoup2023], Exercise 11.5(a), p. 459, not the cited result:
 in `elGamalMsgCPAGameOn`, whose key and challenge exponents are drawn exactly uniformly at the
-`PMF` level, when `valid` admits only group elements under `encodeMsg`, the IND-CPA
+`PMF` level, when `valid` admits only group elements under `encodeMsg` on `setup n`, the IND-CPA
 distinguishing advantage of `adversary` is bounded by the sum of the DDH advantages of
 `elGamalMsgToDDHDistinguisher valid encodeMsg adversary false` and
 `elGamalMsgToDDHDistinguisher valid encodeMsg adversary true`. The cited result for the strict-PPT
@@ -582,7 +414,10 @@ scheme is `DDH.indcpaOn_elGamalEncryptProb`. -/
 theorem advantage_elGamalMsgCPAGameOn_le_ideal {Msg : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)
     (setup : ℕ → PMF F.Desc) (adversary : Encryption.AdversaryOf Msg) (n : ℕ)
-    (hsound : F.AdmitsGroupElements encodeMsg valid) :
+    (hsound : ∀ d ∈ (setup n).support, ∀ u m₀ m₁,
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
+        (∃ x₀ : F.Carrier d, encodeMsg d m₀ = F.encode d x₀) ∧
+          (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁)) :
     Game.advantage (F.elGamalMsgCPAGameOn valid encodeMsg setup adversary false n)
       (F.elGamalMsgCPAGameOn valid encodeMsg setup adversary true n) ≤
       Game.advantage
@@ -591,9 +426,13 @@ theorem advantage_elGamalMsgCPAGameOn_le_ideal {Msg : Type}
       Game.advantage
         (F.ddhRealGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary true) n)
         (F.ddhRandomGame setup
-          (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary true) n) :=
-  F.advantage_elGamalMsgCPAGameWith_le_ideal _ encodeMsg setup adversary n
-    (fun d _ u m₀ m₁ hv => hsound n d u m₀ m₁ hv)
+          (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary true) n) := by
+  rw [← F.ddhRealGame_elGamalMsgToDDHDistinguisher valid encodeMsg setup adversary false n,
+    ← F.ddhRealGame_elGamalMsgToDDHDistinguisher valid encodeMsg setup adversary true n]
+  game_trans using [le_rfl,
+    F.ddhRandomGame_elGamalMsgToDDHDistinguisher_false_eq_true valid encodeMsg setup
+      adversary n hsound,
+    le_rfl]
 
 /-- `elGamalMsgToDDHDistinguisher` is uniform strict PPT whenever `valid` and `encodeMsg` are
 computable in polynomial time and `adversary` is uniform strict PPT. -/
@@ -607,9 +446,9 @@ theorem isPPT_elGamalMsgToDDHDistinguisher {Msg : Type} {encMsg : Msg ↪ List B
       (encProd F.encDesc encMsg) encBits)
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
-    (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit).IsPPT :=
-  F.isPPT_elGamalMsgToDDHDistinguisherWith (by realize_ppt [encElGamalMsgGuardInput]) hencMsg hA
-    bit
+    (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit).IsPPT := by
+  realize_ppt [DDHDistinguisher.IsPPT, elGamalMsgToDDHDistinguisher,
+    Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁]
 
 /-- Ideal-sampling step toward `DDH.indcpaOn_elGamalEncryptProb`, not the cited result: under DDH,
 when `valid` admits only group elements under `encodeMsg` on groups supported by `setup`, every
@@ -631,11 +470,13 @@ theorem DDH.negligible_elGamalMsgCPAGameOn_ideal {F : PrimeOrderGroupFamily}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) :
     Negligible fun n =>
       Game.advantage (F.elGamalMsgCPAGameOn valid encodeMsg setup adversary false n)
-        (F.elGamalMsgCPAGameOn valid encodeMsg setup adversary true n) :=
-  hDDH.negligible_elGamalMsgCPAGameWith_ideal (by realize_ppt [encElGamalMsgGuardInput]) hsound
-    hencMsg hA
+        (F.elGamalMsgCPAGameOn valid encodeMsg setup adversary true n) := by
+  have h₀ := hDDH _ (F.isPPT_elGamalMsgToDDHDistinguisher hvalid hencMsg hA false)
+  have h₁ := hDDH _ (F.isPPT_elGamalMsgToDDHDistinguisher hvalid hencMsg hA true)
+  negligible using fun n =>
+    F.advantage_elGamalMsgCPAGameOn_le_ideal valid encodeMsg setup adversary n (hsound n)
 
-/-! ### Bit encryption and IND-CPA security under DDH -/
+/-! ### Bit encoding for ElGamal -/
 
 /-- Embed a message bit `b : Bool` into `F.Carrier d` as `0` (for `false`) or `g` (for `true`). -/
 def bitElement (d : F.Desc) (b : Bool) : F.Carrier d :=
@@ -668,105 +509,7 @@ theorem computableInPolyTime_encodeBit :
       (encProd F.encDesc encBool) encBits := by
   realize_ppt [encodeBit]
 
-/-- The IND-CPA experiment for ElGamal bit encryption ([BonehShoup2023], Exercise 11.5, p. 459):
-draw `d` from `setup n` and a uniform secret key `α : ZMod (F.order d)`, pass the encoded public
-key `(d, encode (α • g))` to `adversary.choose`, encrypt the selected challenge bit under a fresh
-uniform exponent `β : ZMod (F.order d)`, and pass the saved state and encoded ciphertext to
-`adversary.guess`. -/
-noncomputable def elGamalCPAGame (setup : ℕ → PMF F.Desc)
-    (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ) : Game := do
-  let d ← setup n
-  let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
-  let choice ← ProbComp.eval (adversary.choose n pk)
-  let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-  let β ← PMF.uniformOfFintype (ZMod (F.order d))
-  let ct := encProd encBits encBits
-    (F.encode d (β • F.generator d),
-      F.encode d ((α * β) • F.generator d + F.bitElement d m))
-  ProbComp.eval (adversary.guess n choice.2 ct)
-
-/-- `elGamalCPAGame` is the unrestricted `encodeBit` specialization of `elGamalMsgCPAGameOn`. -/
-theorem elGamalCPAGame_eq_elGamalMsgCPAGameOn (setup : ℕ → PMF F.Desc)
-    (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ) :
-    F.elGamalCPAGame setup adversary bit n =
-      F.elGamalMsgCPAGameOn (fun _ _ _ _ => true) F.encodeBit setup adversary bit n := by
-  simp only [elGamalCPAGame, elGamalMsgCPAGameOn, elGamalMsgCPAGameWith, ↓reduceIte,
-    F.encodeBit_eq_encode_bitElement, F.add_encode]
-
-/-- IND-CPA security of ElGamal bit encryption with ideal exponent sampling over `F` for a setup law
-`setup`: every uniform strict PPT `Encryption.Adversary` has negligible distinguishing advantage
-between challenge bit `false` and challenge bit `true` in `elGamalCPAGame`, which draws the key and
-challenge exponents exactly uniformly at the `PMF` level. For a group family `d`, the strict-PPT
-scheme's notion is `Encryption.INDCPA (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)`.
--/
-def elGamalIdealINDCPA (setup : ℕ → PMF F.Desc) : Prop :=
-  Game.Indistinguishable
-    (fun adversary n => F.elGamalCPAGame setup adversary false n)
-    (fun adversary n => F.elGamalCPAGame setup adversary true n)
-    Encryption.Adversary.IsPPT
-
-/-- The DDH distinguisher constructed from an IND-CPA adversary ([BonehShoup2023], proof of
-Exercise 11.5(a), p. 459): given group parameters `d` and elements `u`, `v`, `w`, pass the encoded
-public key `(d, encode u)` to the adversary, mask the encoded challenge bit with `encode w` using
-`F.add`, send the ciphertext `(encode v, _)` and return the adversary's guess. It is the
-unrestricted `encodeBit` instance of `elGamalMsgToDDHDistinguisher`. -/
-abbrev elGamalToDDHDistinguisher (adversary : Encryption.Adversary) (bit : Bool) :
-    F.DDHDistinguisher :=
-  F.elGamalMsgToDDHDistinguisher (fun _ _ _ _ => true) F.encodeBit adversary bit
-
-/-- In the real DDH game, `elGamalToDDHDistinguisher` simulates `elGamalCPAGame` exactly. -/
-@[simp] theorem ddhRealGame_elGamalToDDHDistinguisher (setup : ℕ → PMF F.Desc)
-    (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ) :
-    F.ddhRealGame setup (F.elGamalToDDHDistinguisher adversary bit) n =
-      F.elGamalCPAGame setup adversary bit n := by
-  rw [F.ddhRealGame_elGamalMsgToDDHDistinguisher, F.elGamalCPAGame_eq_elGamalMsgCPAGameOn]
-
-/-- In the random DDH game, the uniform element `c • g` perfectly masks the challenge bit, so the
-experiments for `bit = false` and `bit = true` are identical. -/
-theorem ddhRandomGame_elGamalToDDHDistinguisher_false_eq_true (setup : ℕ → PMF F.Desc)
-    (adversary : Encryption.Adversary) (n : ℕ) :
-    F.ddhRandomGame setup (F.elGamalToDDHDistinguisher adversary false) n =
-      F.ddhRandomGame setup (F.elGamalToDDHDistinguisher adversary true) n :=
-  F.ddhRandomGame_elGamalMsgToDDHDistinguisher_false_eq_true _ F.encodeBit setup adversary n
-    F.admitsGroupElements_encodeBit
-
-/-- Ideal-sampling step toward [BonehShoup2023], Exercise 11.5(a), p. 459, not the cited result:
-in the bit game `elGamalCPAGame`, whose key and challenge exponents are drawn exactly uniformly at
-the `PMF` level, the IND-CPA distinguishing advantage of `adversary` is bounded by the sum of the
-DDH advantages of `elGamalToDDHDistinguisher adversary false` and
-`elGamalToDDHDistinguisher adversary true`. The cited result for the strict-PPT bit scheme is
-`DDH.indcpa_elGamalBitEncryptProb`. -/
-theorem advantage_elGamalCPAGame_le_ideal (setup : ℕ → PMF F.Desc)
-    (adversary : Encryption.Adversary) (n : ℕ) :
-    Game.advantage (F.elGamalCPAGame setup adversary false n)
-      (F.elGamalCPAGame setup adversary true n) ≤
-      Game.advantage (F.ddhRealGame setup (F.elGamalToDDHDistinguisher adversary false) n)
-        (F.ddhRandomGame setup (F.elGamalToDDHDistinguisher adversary false) n) +
-      Game.advantage (F.ddhRealGame setup (F.elGamalToDDHDistinguisher adversary true) n)
-        (F.ddhRandomGame setup (F.elGamalToDDHDistinguisher adversary true) n) := by
-  rw [F.elGamalCPAGame_eq_elGamalMsgCPAGameOn, F.elGamalCPAGame_eq_elGamalMsgCPAGameOn]
-  exact F.advantage_elGamalMsgCPAGameOn_le_ideal _ F.encodeBit setup adversary n
-    F.admitsGroupElements_encodeBit
-
-/-- `elGamalToDDHDistinguisher` is uniform strict PPT whenever `adversary` is. -/
-theorem isPPT_elGamalToDDHDistinguisher {adversary : Encryption.Adversary}
-    (hA : adversary.IsPPT) (bit : Bool) : (F.elGamalToDDHDistinguisher adversary bit).IsPPT :=
-  F.isPPT_elGamalMsgToDDHDistinguisher
-    (ComputableInPolyTime.const true) F.computableInPolyTime_encodeBit hA
-    bit
-
-/-- Ideal-sampling step toward `DDH.indcpa_elGamalBitEncryptProb`, not the cited result: under DDH
-for any setup law, bit ElGamal satisfies the ideal-sampling notion `elGamalIdealINDCPA` (after
-[BonehShoup2023], Exercise 11.5(a), p. 459). -/
-theorem DDH.elGamalIdealINDCPA {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    (hDDH : F.DDH setup) : F.elGamalIdealINDCPA setup := by
-  intro adversary hA
-  have h₀ := hDDH _ (F.isPPT_elGamalToDDHDistinguisher hA false)
-  have h₁ := hDDH _ (F.isPPT_elGamalToDDHDistinguisher hA true)
-  negligible using F.advantage_elGamalCPAGame_le_ideal setup adversary
-
-/-! ### Group-element ElGamal IND-CPA security under DDH -/
+/-! ### Group-element ElGamal CPA experiment -/
 
 /-- The IND-CPA experiment for group-element ElGamal encryption with challenge-pair admissibility
 predicate `valid` ([BonehShoup2023], Exercise 11.5(a), p. 459): specialization of
@@ -777,170 +520,7 @@ noncomputable abbrev elGamalGroupCPAGameOn (valid : ℕ → List Bool → List B
     (setup : ℕ → PMF F.Desc) (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) : Game :=
   F.elGamalMsgCPAGameOn valid (fun _ m => m) setup adversary bit n
 
-/-- The DDH distinguisher constructed from a group-element ElGamal IND-CPA adversary
-([BonehShoup2023], Exercise 11.5(a), p. 459): specialization of `elGamalMsgToDDHDistinguisher` to
-identity message encoding. -/
-abbrev elGamalGroupToDDHDistinguisher (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : Encryption.WordAdversary) (bit : Bool) : F.DDHDistinguisher :=
-  F.elGamalMsgToDDHDistinguisher valid (fun _ m => m) adversary bit
-
-/-- Ideal-sampling step toward [BonehShoup2023], Exercise 11.5(a), p. 459, not the cited result:
-in `elGamalGroupCPAGameOn valid`, whose key and challenge exponents are drawn exactly uniformly at
-the `PMF` level, when `valid` admits only encoded group elements, the IND-CPA distinguishing
-advantage of `adversary` is bounded by the sum of the DDH advantages of
-`elGamalGroupToDDHDistinguisher valid adversary false` and
-`elGamalGroupToDDHDistinguisher valid adversary true`. The cited result for the strict-PPT scheme
-is `DDH.indcpaOn_elGamalEncryptProb` at the identity message encoding. -/
-theorem advantage_elGamalGroupCPAGameOn_le_ideal
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool) (setup : ℕ → PMF F.Desc)
-    (adversary : Encryption.WordAdversary) (n : ℕ)
-    (hsound : F.AdmitsGroupElements (fun _ m => m) valid) :
-    Game.advantage (F.elGamalGroupCPAGameOn valid setup adversary false n)
-      (F.elGamalGroupCPAGameOn valid setup adversary true n) ≤
-      Game.advantage
-        (F.ddhRealGame setup (F.elGamalGroupToDDHDistinguisher valid adversary false) n)
-        (F.ddhRandomGame setup (F.elGamalGroupToDDHDistinguisher valid adversary false) n) +
-      Game.advantage
-        (F.ddhRealGame setup (F.elGamalGroupToDDHDistinguisher valid adversary true) n)
-        (F.ddhRandomGame setup (F.elGamalGroupToDDHDistinguisher valid adversary true) n) :=
-  F.advantage_elGamalMsgCPAGameOn_le_ideal valid (fun _ m => m) setup adversary n hsound
-
-/-- Ideal-sampling step toward `DDH.indcpaOn_elGamalEncryptProb` (at the identity message
-encoding), not the cited result: under DDH for any setup law, for a polynomial-time admissibility
-predicate `valid` that admits only encoded group elements, every uniform strict PPT
-`Encryption.WordAdversary` has negligible advantage in `elGamalGroupCPAGameOn valid`, whose
-exponents are drawn exactly uniformly at the `PMF` level (after [BonehShoup2023], Exercise 11.5(a),
-p. 459). -/
-theorem DDH.negligible_elGamalGroupCPAGameOn_ideal {F : PrimeOrderGroupFamily}
-    {setup : ℕ → PMF F.Desc} {valid : ℕ → List Bool → List Bool → List Bool → Bool}
-    (hDDH : F.DDH setup)
-    (hvalid : ComputableInPolyTime
-      (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
-      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool)
-    (hsound : F.AdmitsGroupElements (fun _ m => m) valid)
-    {adversary : Encryption.WordAdversary} (hA : adversary.IsPPT) :
-    Negligible fun n =>
-      Game.advantage (F.elGamalGroupCPAGameOn valid setup adversary false n)
-        (F.elGamalGroupCPAGameOn valid setup adversary true n) :=
-  hDDH.negligible_elGamalMsgCPAGameOn_ideal hvalid hsound.on (.snd F.encDesc encBits) hA
-
-/-! ### Hashed ElGamal encryption and IND-CPA security ([BonehShoup2023], Section 11.5) -/
-
-/-- Algebraic Hashed ElGamal encryption ([BonehShoup2023], Section 11.5, pp. 445–446, Remark 11.1):
-given key-derivation hash function `H : F.Desc × List Bool → List Bool`, public key
-`u : F.Carrier d`, message word `m : List Bool`, and randomness `β : ZMod (F.order d)`, derive
-`pad = H (d, encode (β • u))` and output
-`(β • g, Cslib.BitString.listXor pad.length [pad, m])`. -/
-def hashedElGamalEncrypt (H : F.Desc × List Bool → List Bool) (d : F.Desc) (u : F.Carrier d)
-    (m : List Bool) (β : ZMod (F.order d)) : F.Carrier d × List Bool :=
-  let pad := H (d, F.encode d (β • u))
-  (β • F.generator d, Cslib.BitString.listXor pad.length [pad, m])
-
-/-- Under a genuine public key `u = α • g`, Hashed ElGamal masks `m` with
-`pad = H (d, encode ((α * β) • g))` via `Cslib.BitString.listXor pad.length [pad, m]`. -/
-theorem hashedElGamalEncrypt_smul_generator (H : F.Desc × List Bool → List Bool) (d : F.Desc)
-    (α β : ZMod (F.order d)) (m : List Bool) :
-    F.hashedElGamalEncrypt H d (α • F.generator d) m β =
-      let pad := H (d, F.encode d ((α * β) • F.generator d))
-      (β • F.generator d, Cslib.BitString.listXor pad.length [pad, m]) := by
-  simp only [hashedElGamalEncrypt, smul_smul, mul_comm β α]
-
-/-- Algebraic Hashed ElGamal decryption ([BonehShoup2023], Section 11.5, pp. 445–446, Remark 11.1):
-given secret key `α : ZMod (F.order d)` and ciphertext `(v, c)`, derive
-`pad = H (d, encode (α • v))` and recover `Cslib.BitString.listXor pad.length [pad, c]`. -/
-def hashedElGamalDecrypt (H : F.Desc × List Bool → List Bool) (d : F.Desc)
-    (α : ZMod (F.order d)) (ct : F.Carrier d × List Bool) : List Bool :=
-  let pad := H (d, F.encode d (α • ct.1))
-  Cslib.BitString.listXor pad.length [pad, ct.2]
-
-/-- **Hashed ElGamal decryption correctness**: when the message word `m` has the same length as the
-derived pad `H (d, encode ((α * β) • g))`, decrypting an encryption under `u = α • g` with secret
-key `α` recovers `m`. -/
-@[simp] theorem hashedElGamalDecrypt_hashedElGamalEncrypt (H : F.Desc × List Bool → List Bool)
-    (d : F.Desc) (α β : ZMod (F.order d)) {m : List Bool}
-    (hlen : m.length = (H (d, F.encode d ((α * β) • F.generator d))).length) :
-    F.hashedElGamalDecrypt H d α (F.hashedElGamalEncrypt H d (α • F.generator d) m β) = m := by
-  simp only [hashedElGamalDecrypt, hashedElGamalEncrypt_smul_generator, smul_smul]
-  exact Cslib.BitString.listXor_pair_self_left_of_length _ hlen
-
-/-- Word-level Hashed ElGamal encryption: given `(d, encode u, m, b)`, derive
-`pad = H (d, encode (b • u))` and compute
-`(encode (b • g), Cslib.BitString.listXor pad.length [pad, m])`. -/
-def encodeHashedElGamalEncrypt (H : F.Desc × List Bool → List Bool)
-    (input : F.Desc × List Bool × List Bool × ℕ) : List Bool × List Bool :=
-  let pad := H (input.1, F.smul (input.1, F.encRand input, F.encPk input))
-  (F.smul (input.1, F.encRand input, F.encode input.1 (F.generator input.1)),
-    Cslib.BitString.listXor pad.length [pad, F.encMsg input])
-
-/-- `encodeHashedElGamalEncrypt` evaluates `hashedElGamalEncrypt` on encoded group elements. -/
-@[simp] theorem encodeHashedElGamalEncrypt_encode (H : F.Desc × List Bool → List Bool)
-    (d : F.Desc) (u : F.Carrier d) (m : List Bool) (b : ℕ) :
-    F.encodeHashedElGamalEncrypt H (d, F.encode d u, m, b) =
-      (F.encode d (F.hashedElGamalEncrypt H d u m (b : ZMod (F.order d))).1,
-        (F.hashedElGamalEncrypt H d u m (b : ZMod (F.order d))).2) := by
-  simp only [encodeHashedElGamalEncrypt, hashedElGamalEncrypt, F.smul_encode]
-
-/-- Word-level Hashed ElGamal encryption is computable in polynomial time whenever `H` is. -/
-theorem computableInPolyTime_encodeHashedElGamalEncrypt {H : F.Desc × List Bool → List Bool}
-    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits) :
-    ComputableInPolyTime (F.encodeHashedElGamalEncrypt H)
-      (encProd F.encDesc (encProd encBits (encProd encBits encNat)))
-      (encProd encBits encBits) := by
-  realize_ppt [encodeHashedElGamalEncrypt]
-
-/-- Word-level Hashed ElGamal decryption: given `(d, a, encode v, c)`, derive
-`pad = H (d, encode (a • v))` and compute `Cslib.BitString.listXor pad.length [pad, c]`. -/
-def decodeHashedElGamal (H : F.Desc × List Bool → List Bool)
-    (input : F.Desc × ℕ × List Bool × List Bool) : List Bool :=
-  let pad := H (input.1, F.smul (input.1, F.decSk input, F.decEph input))
-  Cslib.BitString.listXor pad.length [pad, F.decBody input]
-
-/-- `decodeHashedElGamal` computes `hashedElGamalDecrypt` on encoded group elements. -/
-@[simp] theorem decodeHashedElGamal_encode (H : F.Desc × List Bool → List Bool)
-    (d : F.Desc) (a : ℕ) (v : F.Carrier d) (c : List Bool) :
-    F.decodeHashedElGamal H (d, a, F.encode d v, c) =
-      F.hashedElGamalDecrypt H d (a : ZMod (F.order d)) (v, c) := by
-  simp only [decodeHashedElGamal, hashedElGamalDecrypt, F.smul_encode]
-
-/-- Word-level Hashed ElGamal decryption of an honest encryption recovers `m` whenever `m` has the
-same length as the derived pad. -/
-theorem decodeHashedElGamal_hashedElGamalEncrypt (H : F.Desc × List Bool → List Bool)
-    (d : F.Desc) (a : ℕ) (β : ZMod (F.order d)) {m : List Bool}
-    (hlen :
-      m.length =
-        (H (d, F.encode d (((a : ZMod (F.order d)) * β) • F.generator d))).length) :
-    F.decodeHashedElGamal H (d, a,
-      F.encode d (F.hashedElGamalEncrypt H d ((a : ZMod (F.order d)) • F.generator d) m β).1,
-      (F.hashedElGamalEncrypt H d ((a : ZMod (F.order d)) • F.generator d) m β).2) = m := by
-  rw [F.decodeHashedElGamal_encode, F.hashedElGamalDecrypt_hashedElGamalEncrypt H d _ β hlen]
-
-/-- Word-level Hashed ElGamal decryption is computable in polynomial time whenever `H` is. -/
-theorem computableInPolyTime_decodeHashedElGamal {H : F.Desc × List Bool → List Bool}
-    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits) :
-    ComputableInPolyTime (F.decodeHashedElGamal H)
-      (encProd F.encDesc (encProd encNat (encProd encBits encBits))) encBits := by
-  realize_ppt [decodeHashedElGamal]
-
-/-- The IND-CPA experiment for Hashed ElGamal encryption ([BonehShoup2023], Section 11.5,
-pp. 445–446, Remark 11.1, and Section 11.5.2, Theorem 11.5, pp. 449–451): draw `d ← setup n` and a
-uniform secret key `α : ZMod (F.order d)`, pass the encoded public key `(d, encode (α • g))` to
-`adversary.choose`, encrypt the selected message word `m` under a fresh uniform exponent
-`β : ZMod (F.order d)` by masking with `pad = H (d, encode ((α * β) • g))` via
-`Cslib.BitString.listXor pad.length [pad, m]`, and pass the saved state and encoded ciphertext to
-`adversary.guess`. -/
-noncomputable def hashedElGamalCPAGame (setup : ℕ → PMF F.Desc)
-    (H : F.Desc × List Bool → List Bool) (adversary : Encryption.WordAdversary) (bit : Bool)
-    (n : ℕ) : Game := do
-  let d ← setup n
-  let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
-  let choice ← ProbComp.eval (adversary.choose n pk)
-  let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-  let β ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pad := H (d, F.encode d ((α * β) • F.generator d))
-  let ct := encProd encBits encBits
-    (F.encode d (β • F.generator d), Cslib.BitString.listXor pad.length [pad, m])
-  ProbComp.eval (adversary.guess n choice.2 ct)
+/-! ### Key-derivation security ([BonehShoup2023], Section 11.5.2) -/
 
 /-- A key-derivation distinguisher over the family ([BonehShoup2023], Section 11.5.2, Attack
 Game 11.3, p. 448): given the security parameter, public group parameters `d`, two elements of
@@ -1066,129 +646,5 @@ theorem isPPT_kdfToDDHDistinguisher {H : F.Desc × List Bool → List Bool}
     {distinguisher : F.KDFDistinguisher} (hD : distinguisher.IsPPT) :
     (F.kdfToDDHDistinguisher H distinguisher).IsPPT :=
   hD.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (hH.comp (by fun_prop))
-
-/-- The KDF distinguisher constructed from a Hashed ElGamal IND-CPA adversary ([BonehShoup2023],
-Section 11.5.2, proof of Theorem 11.5, pp. 449–451): given `(d, u, v, pad)`, pass `(d, encode u)`
-as the public key, mask the selected message word with `pad` via
-`Cslib.BitString.listXor pad.length [pad, m]`, send the ciphertext `(encode v, _)` and return the
-adversary's guess. -/
-def hashedElGamalToKDFDistinguisher (adversary : Encryption.WordAdversary) (bit : Bool) :
-    F.KDFDistinguisher :=
-  fun n d u v pad => do
-    let pk := encProd F.encDesc encBits (d, F.encode d u)
-    let choice ← adversary.choose n pk
-    let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-    let ct := encProd encBits encBits
-      (F.encode d v, Cslib.BitString.listXor pad.length [pad, m])
-    adversary.guess n choice.2 ct
-
-/-- The DDH distinguisher constructed from a Hashed ElGamal IND-CPA adversary ([BonehShoup2023],
-Section 11.5.2, proof of Theorem 11.5, pp. 449–451): `hashedElGamalToKDFDistinguisher` run with
-the pad `H (d, encode w)` derived from the candidate shared element `w`. -/
-abbrev hashedElGamalToDDHDistinguisher (H : F.Desc × List Bool → List Bool)
-    (adversary : Encryption.WordAdversary) (bit : Bool) : F.DDHDistinguisher :=
-  F.kdfToDDHDistinguisher H (F.hashedElGamalToKDFDistinguisher adversary bit)
-
-/-- In the real DDH game, `hashedElGamalToDDHDistinguisher` simulates `hashedElGamalCPAGame`
-exactly. -/
-@[simp] theorem ddhRealGame_hashedElGamalToDDHDistinguisher (setup : ℕ → PMF F.Desc)
-    (H : F.Desc × List Bool → List Bool) (adversary : Encryption.WordAdversary) (bit : Bool)
-    (n : ℕ) :
-    F.ddhRealGame setup (F.hashedElGamalToDDHDistinguisher H adversary bit) n =
-      F.hashedElGamalCPAGame setup H adversary bit n := by
-  simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, kdfToDDHDistinguisher,
-    hashedElGamalToKDFDistinguisher, hashedElGamalCPAGame, ProbComp.eval_bind,
-    PMF.monad_bind_eq_bind]
-  pmf_swap
-
-/-- `hashedElGamalToKDFDistinguisher` is uniform strict PPT whenever `adversary` is. -/
-theorem isPPT_hashedElGamalToKDFDistinguisher {adversary : Encryption.WordAdversary}
-    (hA : adversary.IsPPT) (bit : Bool) :
-    (F.hashedElGamalToKDFDistinguisher adversary bit).IsPPT := by
-  realize_ppt [KDFDistinguisher.IsPPT, hashedElGamalToKDFDistinguisher,
-    Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁]
-
-/-- In `kdfIdealGame`, the uniform `msgLen n`-bit pad masks any challenge message word perfectly
-via `Cslib.BitString.listXor pad.length [pad, m]`, so `hashedElGamalToKDFDistinguisher` accepts
-with the same law for `bit = false` and `bit = true`. -/
-theorem kdfIdealGame_hashedElGamalToKDFDistinguisher_false_eq_true (setup : ℕ → PMF F.Desc)
-    (msgLen : ℕ → ℕ) (adversary : Encryption.WordAdversary) (n : ℕ) :
-    F.kdfIdealGame setup msgLen (F.hashedElGamalToKDFDistinguisher adversary false) n =
-      F.kdfIdealGame setup msgLen (F.hashedElGamalToKDFDistinguisher adversary true) n := by
-  simp only [kdfIdealGame, hashedElGamalToKDFDistinguisher, Bool.false_eq_true, ↓reduceIte]
-  peel_binds d α β
-  pmf_hoist (ProbComp.eval (adversary.choose n _))
-  pmf_swap with choice
-  let f pad := ProbComp.eval (adversary.guess n choice.2
-    (encProd encBits encBits (F.encode d (β • F.generator d), pad)))
-  have hpad (m : List Bool) :
-      ((Cslib.BitString.uniformList (msgLen n)).bind fun pad =>
-        f (Cslib.BitString.listXor pad.length [pad, m])) =
-        (Cslib.BitString.uniformList (msgLen n)).bind f := by
-    simpa only [PMF.bind_map, Function.comp_def] using
-      congrArg (·.bind f) (Cslib.BitString.uniformList_map_listXor_length (msgLen n) m)
-  exact (hpad choice.1.1).trans (hpad choice.1.2).symm
-
-/-- Ideal-sampling step toward [BonehShoup2023], Section 11.5.2, Theorem 11.5, pp. 449–451, not
-the cited result: in the one-time-pad Hashed ElGamal game `hashedElGamalCPAGame`, whose key and
-challenge exponents are drawn exactly uniformly at the `PMF` level, the IND-CPA distinguishing
-advantage of `adversary` is bounded by the sum of the two DDH advantages of
-`hashedElGamalToDDHDistinguisher` and the two KDF advantages of
-`hashedElGamalToKDFDistinguisher`. The hybrids of the proof are the random DDH game, which is the
-real KDF game (`ddhRandomGame_kdfToDDHDistinguisher`), and the ideal KDF game, where the uniform
-pad hides the challenge bit. The cited result, for the strict-PPT scheme with a one-time
-semantically secure cipher, is `DDH.indcpaOf_hybrid_hashedElGamal` (also
-`DDH.indcpaOn_hybrid_hashedElGamal` and `DDH.wordINDCPA_hybrid_hashedElGamal`), which rests on the
-strict-PPT KEM bound `advantage_kemGame_hashedElGamalEncapsProb_le`. -/
-theorem advantage_hashedElGamalCPAGame_le_ideal (setup : ℕ → PMF F.Desc)
-    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ)
-    (adversary : Encryption.WordAdversary) (n : ℕ) :
-    Game.advantage (F.hashedElGamalCPAGame setup H adversary false n)
-      (F.hashedElGamalCPAGame setup H adversary true n) ≤
-      Game.advantage
-        (F.ddhRealGame setup (F.hashedElGamalToDDHDistinguisher H adversary false) n)
-        (F.ddhRandomGame setup (F.hashedElGamalToDDHDistinguisher H adversary false) n) +
-      Game.advantage
-        (F.kdfRealGame setup H (F.hashedElGamalToKDFDistinguisher adversary false) n)
-        (F.kdfIdealGame setup msgLen (F.hashedElGamalToKDFDistinguisher adversary false) n) +
-      Game.advantage
-        (F.kdfRealGame setup H (F.hashedElGamalToKDFDistinguisher adversary true) n)
-        (F.kdfIdealGame setup msgLen (F.hashedElGamalToKDFDistinguisher adversary true) n) +
-      Game.advantage
-        (F.ddhRealGame setup (F.hashedElGamalToDDHDistinguisher H adversary true) n)
-        (F.ddhRandomGame setup (F.hashedElGamalToDDHDistinguisher H adversary true) n) := by
-  simp only [ddhRealGame_hashedElGamalToDDHDistinguisher, ddhRandomGame_kdfToDDHDistinguisher]
-  game_trans
-    [F.kdfRealGame setup H (F.hashedElGamalToKDFDistinguisher adversary false) n,
-     _, _,
-     F.kdfRealGame setup H (F.hashedElGamalToKDFDistinguisher adversary true) n]
-    using [le_rfl, le_rfl,
-      F.kdfIdealGame_hashedElGamalToKDFDistinguisher_false_eq_true setup msgLen adversary n,
-      le_rfl, le_rfl]
-
-/-- Ideal-sampling step, not the cited result: under DDH and `SecureKDF` for any setup law, when
-`H` is computable in polynomial time, every uniform strict PPT `Encryption.WordAdversary` has
-negligible advantage in the one-time-pad Hashed ElGamal game `hashedElGamalCPAGame`, whose
-exponents are drawn exactly uniformly at the `PMF` level (after [BonehShoup2023], Section 11.5.2,
-Theorem 11.5, pp. 449–451). The strict-PPT scheme's theorems are
-`DDH.kemINDCPA_hashedElGamalEncapsProb` and `DDH.wordINDCPA_hybrid_hashedElGamal`;
-`DDH.negligible_hashedElGamalCPAGame_ideal_linearHashKDF` discharges `SecureKDF` for a seeded
-linear hash. -/
-theorem DDH.negligible_hashedElGamalCPAGame_ideal {F : PrimeOrderGroupFamily}
-    {setup : ℕ → PMF F.Desc}
-    {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
-    (hDDH : F.DDH setup) (hKDF : F.SecureKDF setup H msgLen)
-    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
-    {adversary : Encryption.WordAdversary} (hA : adversary.IsPPT) :
-    Negligible fun n =>
-      Game.advantage (F.hashedElGamalCPAGame setup H adversary false n)
-        (F.hashedElGamalCPAGame setup H adversary true n) := by
-  have hkdf₀ := hKDF _ (F.isPPT_hashedElGamalToKDFDistinguisher hA false)
-  have hkdf₁ := hKDF _ (F.isPPT_hashedElGamalToKDFDistinguisher hA true)
-  have hddh₀ := hDDH _ (F.isPPT_kdfToDDHDistinguisher hH
-    (F.isPPT_hashedElGamalToKDFDistinguisher hA false))
-  have hddh₁ := hDDH _ (F.isPPT_kdfToDDHDistinguisher hH
-    (F.isPPT_hashedElGamalToKDFDistinguisher hA true))
-  negligible using F.advantage_hashedElGamalCPAGame_le_ideal setup H msgLen adversary
 
 end Cslib.Crypto.PrimeOrderGroupFamily

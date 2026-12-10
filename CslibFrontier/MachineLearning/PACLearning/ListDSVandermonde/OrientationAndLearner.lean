@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.Defs
 import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
 import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.HypergraphExcess
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Constructions
 
@@ -112,20 +112,18 @@ private theorem expectedError_le_of_leaveOneOut_le {α β : Type*} [DecidableEq 
   have hm1_pos : (0 : ℝ) < (m : ℝ) + 1 := by positivity
   rw [le_div_iff₀ hm1_pos]
   calc discreteExpectedListError D p A c * ((m : ℝ) + 1)
-      = ∑ _k : Fin (m + 1), discreteExpectedListError D p A c := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
-          push_cast; rfl
-    _ = ∑ k : Fin (m + 1), ∑ x : Fin (m + 1) → D, (∏ i : Fin (m + 1), p (x i).val) *
+      = ∑ k : Fin (m + 1), ∑ x : Fin (m + 1) → D, (∏ i : Fin (m + 1), p (x i).val) *
           (if c (x k).val ∈ A (fun j : Fin m =>
               ((x (k.succAbove j)).val, c (x (k.succAbove j)).val)) (x k).val
-           then (0 : ℝ) else 1) := Finset.sum_congr rfl fun k _ => (hexch k).symm
+           then (0 : ℝ) else 1) := by
+          have hm1 : (Fintype.card (Fin (m + 1)) : ℝ) = (m : ℝ) + 1 := by simp
+          simp_rw [hexch]
+          sum_ring [hm1]
     _ = ∑ x : Fin (m + 1) → D, (∏ i : Fin (m + 1), p (x i).val) *
           ∑ k : Fin (m + 1),
             (if c (x k).val ∈ A (fun j : Fin m =>
                 ((x (k.succAbove j)).val, c (x (k.succAbove j)).val)) (x k).val
-             then (0 : ℝ) else 1) := by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun x _ => (Finset.mul_sum _ _ _).symm
+             then (0 : ℝ) else 1) := by sum_ring
     _ ≤ ∑ x : Fin (m + 1) → D, (∏ i : Fin (m + 1), p (x i).val) * (d : ℝ) := by
           refine Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left ?_
             (Finset.prod_nonneg fun i _ => hp0 (x i).val (x i).property)

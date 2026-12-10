@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Truth
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Payment
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The tail of a raw row
@@ -145,16 +143,13 @@ theorem pays_tailLine {A M r a u n : ℕ} (hr : 1 ≤ r) (hn : 8 * a + M ≤ 8 *
   have ha0 : (0 : ℝ) ≤ a := Nat.cast_nonneg a
   have hu0 : (0 : ℝ) ≤ u := Nat.cast_nonneg u
   have hAr : (A : ℝ) ≤ A * r := by nlinarith
-  have hAinv : ((2 : ℝ) ^ A)⁻¹ = (2 : ℝ) ^ (-(A : ℝ)) := by
-    rw [Real.rpow_neg (by norm_num), Real.rpow_natCast]
-  rw [allowance_eq, hAinv, ← Real.rpow_add (by norm_num), mul_comm _ c, mul_assoc,
-    ← Real.rpow_add (by norm_num), binNormCost]
-  refine mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_) hc
-  rw [hoff]
+  rcases hc.eq_or_lt with rfl | hc
+  · simp
+  rw [allowance_eq, binNormCost, hoff]
   split_ifs with h0
   · rw [abs_of_nonneg h0]
-    linarith
+    real_log
   · rw [abs_of_neg (not_le.1 h0)]
-    linarith
+    real_log
 
 end Matrix.HierarchyParams.H4RankEnvironment

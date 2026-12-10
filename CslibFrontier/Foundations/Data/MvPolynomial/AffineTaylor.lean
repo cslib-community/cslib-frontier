@@ -12,9 +12,9 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
 public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Tactic.Ring
 
 /-!
 # Affine Taylor substitutions and restricted-subset jet coefficients
@@ -233,11 +233,8 @@ theorem map_eval_self_affineInput [Fintype ι]
     (row : ι → Polynomial A) (t : A) (x : ι → Bool) :
     (affineInput row t x).map (MvPolynomial.eval fun i => bitVal A (x i)) =
       Polynomial.taylor t (∑ i : ι, row i * Polynomial.C (bitVal A (x i))) := by
-  rw [map_eval_affineInput, map_sum (Polynomial.taylor t), map_sum Polynomial.C,
-    ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Polynomial.taylor_mul, Polynomial.taylor_C, map_mul]
-  ring
+  sum_ring [map_eval_affineInput, map_sum (Polynomial.taylor t), map_sum Polynomial.C,
+    Polynomial.taylor_mul, Polynomial.taylor_C, map_mul]
 
 /-- Evaluating the formal variables `X` of `affineFactor` at `y : ι → A` pushes inside the factor
 evaluation. -/

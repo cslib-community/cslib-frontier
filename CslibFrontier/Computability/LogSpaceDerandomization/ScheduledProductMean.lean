@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -61,12 +62,8 @@ theorem coarse_cost_pow_four {a b u u' : ℝ} (ha : 0 < a) (hb : 0 < b)
     (hscale : Real.logb 2 (b / a) = (h : ℝ)) :
     (binNormCost 4 (h : ℝ) * (2 : ℝ) ^ (Real.logb 2 (u' / u) / 4)) ^ 4 =
       (b / a) * (u' / u) := by
-  rw [binNormCost, ite_eq_left (Int.cast_nonneg hh), ← Real.rpow_add zero_lt_two,
-    ← Real.rpow_natCast, ← Real.rpow_mul zero_le_two,
-    show ((h : ℝ) / 4 + Real.logb 2 (u' / u) / 4) * (4 : ℕ) =
-      Real.logb 2 (b / a) + Real.logb 2 (u' / u) by cast_linarith,
-    Real.rpow_add zero_lt_two, Real.rpow_logb zero_lt_two (by norm_num) (div_pos hb ha),
-    Real.rpow_logb zero_lt_two (by norm_num) (div_pos hu' hu)]
+  rw [binNormCost, ite_eq_left (Int.cast_nonneg hh)]
+  real_log [Real.logb, hscale]
 
 /-- A child root-moment induction hypothesis at the scheduled budget pays the coarse scale
 and source costs. The output is an explicit parent-precision bound, not an assumed aggregate. -/
@@ -96,13 +93,9 @@ theorem special_correction_available {A a f u : ℝ} (M c i L : ℕ) (h : ℤ)
   have hA1 : 1 ≤ A := by cast_linarith
   rcases le_or_gt 0 h with hh | hh
   · exact coarse_scale_available M c i h hc hA1 hi hh ha ha1 hf hf1 hu hu1 hscale hactive
-  have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) ha haf
-  rw [Real.logb_mul (by positivity : (2 : ℝ) ^ L ≠ 0) hf.ne', Real.logb_pow,
-    Real.logb_self_eq_one one_lt_two] at hlog
-  rw [Real.logb_div hf.ne' ha.ne'] at hscale
   have habs : (h.natAbs : ℝ) ≤ L := by
-    rw [Nat.cast_natAbs, Int.cast_abs, abs_of_neg (by exact_mod_cast hh)]
-    linarith
+    rw [Nat.cast_natAbs, Int.cast_abs, abs_of_neg (by exact_mod_cast hh), ← hscale, neg_le]
+    real_log [Real.logb, haf]
   have hla := Real.logb_nonpos (by norm_num : (1 : ℝ) < 2) ha.le ha1
   have hlu := Real.logb_nonpos (by norm_num : (1 : ℝ) < 2) hu.le hu1
   have hAi : 1 + (L : ℝ) ≤ A * i := by cast_nlinarith

@@ -16,6 +16,8 @@ import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound.StatePa
 import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound.UnitaryPacking
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -132,25 +134,9 @@ private theorem continuous_net_size_lower_bound {D m s : ℕ} {K ε : ℝ}
       nlinarith
     exact hratio_le.trans (by exact_mod_cast hDs)
   · have hsD_real : (s : ℝ) ≤ (D : ℝ) := by exact_mod_cast hsD.le
-    have hbase_pos : 0 < ((m + 1 : ℝ) ^ 2) * (1 + 4 * (s : ℝ) / ε) ^ 32 := by positivity
-    have hlog_ineq := Real.log_le_log (pow_pos h1Kε_pos D) hcount
-    rw [Real.log_pow, Real.log_pow, Real.log_mul (by positivity) (by positivity),
-      Real.log_pow, Real.log_pow] at hlog_ineq
-    have hlog_s_le : Real.log (1 + 4 * (s : ℝ) / ε) ≤ Real.log (1 + 4 * (D : ℝ) / ε) := by
-      apply Real.log_le_log (by positivity)
-      have hdiv : 4 * (s : ℝ) / ε ≤ 4 * (D : ℝ) / ε := by
-        rw [div_le_div_iff_of_pos_right hε]
-        linarith
-      linarith
-    have hstep :
-        (D : ℝ) * Real.log (1 / (K * ε)) ≤
-          (s : ℝ) * (2 * Real.log ((m : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε)) := by
-      calc (D : ℝ) * Real.log (1 / (K * ε))
-          ≤ (s : ℝ) * (2 * Real.log ((m : ℝ) + 1) + 32 * Real.log (1 + 4 * (s : ℝ) / ε)) := by
-            simpa only [Nat.cast_ofNat] using hlog_ineq
-        _ ≤ (s : ℝ) * (2 * Real.log ((m : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε)) :=
-            mul_le_mul_of_nonneg_left (by linarith) (Nat.cast_nonneg s)
-    exact (div_le_iff₀ hden_pos).2 hstep
+    have harg_le : 1 + 4 * (s : ℝ) / ε ≤ 1 + 4 * (D : ℝ) / ε := by gcongr
+    rw [div_le_iff₀ hden_pos]
+    real_log [hcount, harg_le]
 
 /-- Combined packing-to-net pigeonhole lower bound: if `φ` embeds `P` injectively into `Net`,
 `(1 / (K * ε)) ^ D ≤ P.card`, and `Net.card ≤ (((m + 1)^2) * (1 + 4 * s / ε)^32)^s` with `1 ≤ K`,
@@ -185,13 +171,8 @@ private theorem continuous_net_half_size_lower_bound {α β : Type*} {P : Finset
 private theorem finite_basis_size_lower_bound {D M s : ℕ} (hM : 2 ≤ M)
     (hcount : (2 : ℝ) ^ D ≤ (M : ℝ) ^ s) :
     (D : ℝ) * Real.log 2 / Real.log (M : ℝ) ≤ (s : ℝ) := by
-  have hM_gt1 : (1 : ℝ) < (M : ℝ) := by
-    have : (2 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM
-    linarith
-  have hlogM_pos : 0 < Real.log (M : ℝ) := Real.log_pos hM_gt1
-  have hlog := Real.log_le_log (by positivity) hcount
-  rw [Real.log_pow, Real.log_pow] at hlog
-  exact (div_le_iff₀ hlogM_pos).2 hlog
+  have hM_gt1 : (1 : ℝ) < (M : ℝ) := by exact_mod_cast (by omega : 1 < M)
+  real_log [hcount]
 
 /-- Extracts a single hard element `x ∈ P` with no witness of size `< L` from a size lower bound
 holding whenever every element of `P` admits a witness of size `≤ s`. -/
@@ -237,15 +218,13 @@ theorem exists_hard_state_continuous_u4 (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
   set D : ℕ := 2 ^ (n + 1) - 2
   set L : ℝ := (2 ^ n : ℝ) / (320 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε)))
   have hD_pos : 0 < D := by
-    have h2 : 2 ≤ 2 ^ n := by simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 1 ≤ 2) hn
-    have : 2 ^ (n + 1) = 2 * 2 ^ n := by rw [Nat.pow_succ']
-    omega
+    dsimp only [D]
+    nat_log
   have hD_ge : (2 ^ n : ℝ) ≤ (D : ℝ) := by
-    have h2 : 2 ≤ 2 ^ n := by simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 1 ≤ 2) hn
-    have hnat : 2 ^ n ≤ D := by
-      have : 2 ^ (n + 1) = 2 * 2 ^ n := by rw [Nat.pow_succ']
-      omega
-    exact_mod_cast hnat
+    have : 2 ^ n ≤ D := by
+      dsimp only [D]
+      nat_log
+    exact_mod_cast this
   have hden_pos : 0 < (n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε) := by
     have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.2 hn
     have hlog1 : 0 < Real.log ((n + a : ℝ) + 2) := Real.log_pos (by linarith)
@@ -308,15 +287,9 @@ theorem exists_hard_state_continuous_u4 (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
         linarith
       linarith
     have hlog_arg : Real.log (1 + 4 * (D : ℝ) / ε) ≤ 5 * (n : ℝ) + Real.log (1 / ε) := by
-      have h1 := Real.log_le_log (by positivity) harg_le
-      rw [div_eq_mul_one_div ((2 : ℝ) ^ (n + 4)) ε,
-        Real.log_mul (by positivity) (by positivity), Real.log_pow] at h1
       have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-      have hmul : ((n + 4 : ℕ) : ℝ) * Real.log 2 ≤ 5 * (n : ℝ) := by
-        have hcast : ((n + 4 : ℕ) : ℝ) = (n : ℝ) + 4 := by push_cast; ring
-        rw [hcast]
-        nlinarith [Real.log_two_lt_one, Real.log_pos (by norm_num : (1 : ℝ) < 2)]
-      linarith
+      have := Real.log_two_lt_one
+      real_log [harg_le]
     have hlog_m : Real.log (((n + a : ℕ) : ℝ) + 1) ≤ Real.log ((n + a : ℝ) + 2) := by
       apply Real.log_le_log (by positivity)
       push_cast; linarith
@@ -367,8 +340,7 @@ theorem exists_hard_unitary_continuous_u4 (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
   obtain ⟨P, hPcard, hPsep⟩ := exists_unitary_packing n (ε := 4 * ε) (by positivity)
   set D : ℕ := 4 ^ n - 1
   set L : ℝ := (4 ^ n : ℝ) / (384 * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε)))
-  have h4ge : 4 ≤ 4 ^ n := by
-    simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 1 ≤ 4) hn
+  have h4ge : 4 ≤ 4 ^ n := by nat_log
   have hD_pos : 0 < D := by omega
   have hD_ge : (3 / 4 : ℝ) * (4 ^ n : ℝ) ≤ (D : ℝ) := by
     have hnat : 3 * 4 ^ n ≤ 4 * D := by omega
@@ -416,19 +388,9 @@ theorem exists_hard_unitary_continuous_u4 (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
       have h2 : (4 * ((D : ℝ) + 1)) / ε = 4 * (D : ℝ) / ε + 4 / ε := by ring
       linarith
     have hlog_arg : Real.log (1 + 4 * (D : ℝ) / ε) ≤ 4 * (n : ℝ) + Real.log (1 / ε) := by
-      have h1 := Real.log_le_log (by positivity) harg_le
-      rw [div_eq_mul_one_div ((4 : ℝ) ^ (n + 1)) ε,
-        Real.log_mul (by positivity) (by positivity), Real.log_pow] at h1
-      have hlog4 : Real.log 4 = 2 * Real.log 2 := by
-        have : (4 : ℝ) = 2 ^ 2 := by norm_num
-        rw [this, Real.log_pow]; norm_num
-      rw [hlog4] at h1
       have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-      have hmul : ((n + 1 : ℕ) : ℝ) * (2 * Real.log 2) ≤ 4 * (n : ℝ) := by
-        have hcast : ((n + 1 : ℕ) : ℝ) = (n : ℝ) + 1 := by push_cast; ring
-        rw [hcast]
-        nlinarith [Real.log_two_lt_one, Real.log_pos (by norm_num : (1 : ℝ) < 2)]
-      linarith
+      have := Real.log_two_lt_one
+      real_log [harg_le]
     have hlog_m : Real.log (((n + a : ℕ) : ℝ) + 1) ≤ Real.log ((n + a : ℝ) + 2) := by
       apply Real.log_le_log (by positivity)
       push_cast; linarith
@@ -531,10 +493,7 @@ theorem exists_hard_state_finite_basis (n a k_max : ℕ) (hn : 1 ≤ n)
         ((2 ^ (n + 1) - 2 : ℕ) : ℝ) * Real.log 2 /
             Real.log ((B.card * (n + a + 1) ^ k_max + 1 : ℕ) : ℝ) ≤ (C.length : ℝ) := by
   obtain ⟨P, hPcard, hPnorm, hPsep, _⟩ := exists_state_packing n (ε := 2 * ε) (by positivity)
-  have hD_pos : 0 < 2 ^ (n + 1) - 2 := by
-    have h2 : 2 ≤ 2 ^ n := by simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 1 ≤ 2) hn
-    have : 2 ^ (n + 1) = 2 * 2 ^ n := by rw [Nat.pow_succ']
-    omega
+  have hD_pos : 0 < 2 ^ (n + 1) - 2 := by nat_log
   have h2le : (2 : ℝ) ≤ 1 / (12 * (2 * ε)) := by rw [le_div_iff₀ (by positivity)]; linarith
   have hP2 : (2 : ℝ) ^ (2 ^ (n + 1) - 2) ≤ (P.card : ℝ) :=
     (pow_le_pow_left₀ (by norm_num) h2le _).trans hPcard
@@ -631,9 +590,7 @@ private theorem log_cliffordT_count_le (n a : ℕ) (hn : 1 ≤ n) :
     have h : ((cliffordTBasis.card * (n + a + 1) ^ 2 + 1 : ℕ) : ℝ) ≤
         (((n + a + 2) ^ 4 : ℕ) : ℝ) := by exact_mod_cast hnat
     simpa only [Nat.cast_pow, Nat.cast_add, Nat.cast_ofNat] using h
-  calc Real.log ((cliffordTBasis.card * (n + a + 1) ^ 2 + 1 : ℕ) : ℝ)
-      ≤ Real.log (((n + a : ℝ) + 2) ^ 4) := Real.log_le_log (by positivity) hreal
-    _ = 4 * Real.log ((n + a : ℝ) + 2) := by rw [Real.log_pow]; norm_num
+  real_log [hreal]
 
 private theorem cliffordT_div_log_le {n a D : ℕ} {num : ℝ} (hn : 1 ≤ n)
     (hnum_le : num ≤ (D : ℝ) * Real.log 2) :
@@ -668,12 +625,7 @@ theorem exists_hard_state_cliffordT (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
     cliffordTBasis_nonempty cliffordTBasis_card_and_arity.2 hε hε_le
   refine ⟨ψ, hψ, fun C hover happrox => ?_⟩
   have hD_ge : (2 ^ n : ℝ) ≤ ((2 ^ (n + 1) - 2 : ℕ) : ℝ) := by
-    have h2pow : 2 ≤ 2 ^ n := by
-      simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 1 ≤ 2) hn
-    have hnat : 2 ^ n ≤ 2 ^ (n + 1) - 2 := by
-      have : 2 ^ (n + 1) = 2 * 2 ^ n := by rw [Nat.pow_succ']
-      omega
-    exact_mod_cast hnat
+    exact_mod_cast (by nat_log : 2 ^ n ≤ 2 ^ (n + 1) - 2)
   have hnum : (2 ^ n : ℝ) * (1 / 2) ≤ ((2 ^ (n + 1) - 2 : ℕ) : ℝ) * Real.log 2 :=
     mul_le_mul hD_ge half_lt_log_two.le (by norm_num) (by positivity)
   have hratio := cliffordT_div_log_le (a := a) hn hnum
@@ -698,10 +650,9 @@ theorem exists_hard_unitary_cliffordT (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
     cliffordTBasis_nonempty cliffordTBasis_card_and_arity.2 hε hε_le
   refine ⟨U, fun C hover happrox => ?_⟩
   have hD_ge : (3 / 4 : ℝ) * (4 ^ n : ℝ) ≤ ((4 ^ n - 1 : ℕ) : ℝ) := by
-    have h4ge : 4 ≤ 4 ^ n := by
-      simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 1 ≤ 4) hn
-    have hnat : 3 * 4 ^ n ≤ 4 * (4 ^ n - 1) := by omega
-    have hreal : (3 : ℝ) * (4 ^ n : ℝ) ≤ 4 * ((4 ^ n - 1 : ℕ) : ℝ) := by exact_mod_cast hnat
+    have h4 : 4 ≤ 4 ^ n := by nat_log
+    have hreal : (3 : ℝ) * (4 ^ n : ℝ) ≤ 4 * ((4 ^ n - 1 : ℕ) : ℝ) := by
+      exact_mod_cast (by omega : 3 * 4 ^ n ≤ 4 * (4 ^ n - 1))
     linarith
   have hnum : (1 / 3 : ℝ) * (4 ^ n : ℝ) ≤ ((4 ^ n - 1 : ℕ) : ℝ) * Real.log 2 := by
     have h := mul_le_mul hD_ge half_lt_log_two.le (by norm_num) (by positivity)

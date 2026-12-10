@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsFinite
 import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsInequalities
 import CslibFrontier.Foundations.Combinatorics.Partition.DivisorRecurrence
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.PSeries
@@ -359,20 +360,13 @@ private theorem M3_le (n : ℕ) {s : ℝ} (hs : 0 < s) :
     ∑ k ∈ Icc 1 n, (sigma3 k : ℝ) * ((k : ℝ) ^ 3 * exp (-(s * k))) ≤
       5 / (exp 1 * s) * ∑ k ∈ Icc 1 n, (sigma3 k : ℝ) * ((k : ℝ) ^ 2 * exp (-(4 * s / 5 * k))) := by
   rw [mul_sum]
-  refine sum_le_sum fun k _ => ?_
-  have hk : (k : ℝ) * exp (-(s / 5 * k)) ≤ 5 / (exp 1 * s) := by
+  refine sum_le_sum fun k hk => ?_
+  have hk0 : (0 : ℝ) < k := Nat.cast_pos.mpr (mem_Icc.mp hk).1
+  have hk_bd : (k : ℝ) * exp (-(s / 5 * k)) ≤ 5 / (exp 1 * s) := by
     have hx : s / 5 * k ≤ exp (s / 5 * k - 1) := by
       linarith [Real.add_one_le_exp (s / 5 * k - 1)]
-    have h2 : s / 5 * k * exp (-(s / 5 * k)) ≤ exp (-1) := by
-      have := mul_le_mul_of_nonneg_right hx (exp_pos (-(s / 5 * k))).le
-      rwa [← Real.exp_add, show s / 5 * k - 1 + -(s / 5 * k) = -1 by ring] at this
-    calc (k : ℝ) * exp (-(s / 5 * k)) = 5 / s * (s / 5 * k * exp (-(s / 5 * k))) := by
-          field_simp
-      _ ≤ 5 / s * exp (-1) := by gcongr
-      _ = 5 / (exp 1 * s) := by rw [Real.exp_neg]; field_simp
-  have hsplit : exp (-(s * k)) = exp (-(4 * s / 5 * k)) * exp (-(s / 5 * k)) := by
-    rw [← Real.exp_add]
-    ring_nf
+    real_log [hx]
+  have hsplit : exp (-(s * k)) = exp (-(4 * s / 5 * k)) * exp (-(s / 5 * k)) := by real_log
   calc (sigma3 k : ℝ) * ((k : ℝ) ^ 3 * exp (-(s * k)))
       = (sigma3 k : ℝ) * ((k : ℝ) ^ 2 * exp (-(4 * s / 5 * k))) *
           ((k : ℝ) * exp (-(s / 5 * k))) := by rw [hsplit]; ring
@@ -486,14 +480,9 @@ private theorem exp_neg_mul_le {n s : ℝ} (hs : 0 < s) (hns : n * s ^ 2 = (103 
   have hx : 0 < s * n := by
     rw [hsn]
     positivity
-  have h8 := Real.pow_div_factorial_le_exp _ hx.le 8
-  rw [Real.exp_neg]
-  calc (exp (s * n))⁻¹ ≤ ((s * n) ^ 8 / ((8 ! : ℕ) : ℝ))⁻¹ :=
-        inv_anti₀ (_root_.div_pos (pow_pos hx 8) (Nat.cast_pos.mpr (Nat.factorial_pos 8))) h8
-    _ = 40320 * (4 * s / (103 / 50) ^ 2) ^ 8 := by
-        rw [hsn]
-        norm_num [Nat.factorial]
-        field_simp
+  have h8 : (s * n) ^ 8 / 40320 ≤ exp (s * n) := by
+    simpa [Nat.factorial] using Real.pow_div_factorial_le_exp _ hx.le 8
+  real_log [h8, hsn]
 
 /-- `e^(a√(n-k)) ≥ e^(a√n) (e^(-sk) - (s/(4n)) k² e^(-sk) - (3s/(4n²)) k³ e^(-sk))`
 for `k ≤ n` and `s = a / (2√n)`, from `√(1 - x) ≥ 1 - x/2 - x²/8 - 3x³/8` and `e^(-δ) ≥ 1 - δ`. -/
@@ -528,10 +517,7 @@ private theorem exp_sqrt_sub_ge {n k : ℕ} {s : ℝ} (hn0 : (0 : ℝ) < n)
     _ ≤ exp (103 / 50 * r) * exp (-(s * k)) * exp (-δ) := by
         gcongr
         exact Real.one_sub_le_exp_neg δ
-    _ = exp (103 / 50 * r - s * k - δ) := by
-        rw [← Real.exp_add, ← Real.exp_add]
-        ring_nf
-    _ ≤ _ := Real.exp_le_exp.mpr hexp
+    _ ≤ _ := by real_log
 
 /-- The bracket of the induction step: `W - (s/(4n)) M₂ - (3s/(4n²)) M₃ ≥ n` when `n s² = a²/4` and
 `s ≤ 103/10000`, with the rearranged sums cut at `M = ⌈μ / s⌉`. -/

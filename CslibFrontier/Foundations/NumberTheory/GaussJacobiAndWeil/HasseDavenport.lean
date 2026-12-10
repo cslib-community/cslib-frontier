@@ -11,14 +11,15 @@ public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.GaussJac
 public import Mathlib.RingTheory.Trace.Defs
 
 import Mathlib.FieldTheory.Finite.GaloisField
+import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
 import Mathlib.RingTheory.Trace.Basic
 
 /-!
-# Davenport–Hasse Gauss-Sum and Jacobi-Sum Lifting Relations (`0 Real`, `0 Complex`)
+# Davenport–Hasse Gauss-Sum and Jacobi-Sum Lifting Relations
 
-Purely algebraic, zero-`Real`, zero-`Complex` (`assert_not_exists Real`,
-`assert_not_exists Complex`) proof of Davenport and Hasse's (1934/1935) finite-extension lifting
-laws across every extension `E / F` of finite fields:
+Purely algebraic proof (built on Mathlib's `AddChar`, `MulChar`, and `gaussSum`, with zero `ℝ`
+or `ℂ` in any statement or proof term) of Davenport and Hasse's (1934/1935) finite-extension
+lifting laws across every extension `E / F` of finite fields:
 
 * Trace and norm lifts `liftFinAddChar` (`ψ ∘ Tr_{E/F}`) and `liftFinMulChar` (`χ ∘ N_{E/F}`),
   trace/norm surjectivity, nontriviality preservation, and exact order preservation.
@@ -53,9 +54,6 @@ laws across every extension `E / F` of finite fields:
 
 public section
 
-assert_not_exists Real
-assert_not_exists Complex
-
 namespace Cslib.NumberTheory.GaussJacobiAndWeil
 
 open scoped BigOperators
@@ -67,19 +65,37 @@ universe u v w
 /-- Additive character `ψ ∘ Tr_{E/F}` lifted along a finite-dimensional field extension `E / F`. -/
 @[expose] noncomputable def liftFinAddChar (F : Type u) (E : Type v) {L : Type w}
     [Field F] [Field E] [Algebra F E] [Field L]
-    (ψ : Multiplicative F →* Lˣ) : Multiplicative E →* Lˣ where
-  toFun x := ψ (Multiplicative.ofAdd (Algebra.trace F E (Multiplicative.toAdd x)))
-  map_one' := by
-    change ψ (Multiplicative.ofAdd (Algebra.trace F E 0)) = 1
-    rw [map_zero, ofAdd_zero, map_one]
-  map_mul' x y := by
-    rw [toAdd_mul, map_add, ofAdd_add, map_mul]
+    (ψ : AddChar F L) : AddChar E L :=
+  ψ.compAddMonoidHom (Algebra.trace F E).toAddMonoidHom
 
 /-- Multiplicative character `χ ∘ N_{E/F}` lifted along a field extension `E / F`. -/
 @[expose] noncomputable def liftFinMulChar (F : Type u) (E : Type v) {L : Type w}
     [Field F] [Field E] [Algebra F E] [Field L]
-    (χ : Fˣ →* Lˣ) : Eˣ →* Lˣ :=
-  χ.comp (Units.map (Algebra.norm F : E →* F))
+    (χ : MulChar F L) : MulChar E L :=
+  MulChar.ofUnitHom (χ.toUnitHom.comp (Units.map (Algebra.norm F : E →* F)))
+
+private noncomputable def liftFinMulCharHom (F : Type u) (E : Type v) {L : Type w}
+    [Field F] [Field E] [Algebra F E] [Field L] :
+    MulChar F L →* MulChar E L where
+  toFun := liftFinMulChar F E
+  map_one' := by
+    ext u
+    simp only [liftFinMulChar, MulChar.ofUnitHom_coe, MonoidHom.comp_apply,
+      MulChar.coe_toUnitHom, MulChar.one_apply_coe]
+  map_mul' χ₁ χ₂ := by
+    ext u
+    simp only [liftFinMulChar, MulChar.ofUnitHom_coe, MonoidHom.comp_apply,
+      MulChar.coe_toUnitHom, MulChar.mul_apply]
+
+private theorem liftFinMulChar_apply {F : Type u} {E : Type v} {L : Type w}
+    [Field F] [Field E] [Algebra F E] [Module.Finite F E] [Field L]
+    (χ : MulChar F L) (x : E) :
+    liftFinMulChar F E χ x = χ (Algebra.norm F x) := by
+  by_cases hx : x = 0
+  · subst hx; rw [Algebra.norm_zero, MulChar.map_zero, MulChar.map_zero]
+  · let u : Eˣ := Units.mk0 x hx
+    change liftFinMulChar F E χ u = χ (Units.map (Algebra.norm F : E →* F) u)
+    rw [liftFinMulChar, MulChar.ofUnitHom_coe, MonoidHom.comp_apply, MulChar.coe_toUnitHom]
 
 /-- Surjectivity of `Algebra.trace F E` for every extension `E / F` of finite fields. -/
 theorem trace_surjective_finField (F : Type u) (E : Type v)
@@ -108,45 +124,34 @@ theorem norm_units_surjective_finField (F : Type u) (E : Type v)
 /-- `liftFinAddChar F E ψ = 1 ↔ ψ = 1` for every finite-field extension `E / F`. -/
 theorem liftFinAddChar_eq_one_iff (F : Type u) (E : Type v) {L : Type w}
     [Field F] [Finite F] [Field E] [Finite E] [Algebra F E] [Field L]
-    (ψ : Multiplicative F →* Lˣ) :
-    liftFinAddChar F E ψ = 1 ↔ ψ = 1 := by
-  constructor
-  · intro h1
-    refine MonoidHom.ext fun z => ?_
-    rcases trace_surjective_finField F E (Multiplicative.toAdd z) with ⟨y, hy⟩
-    have happ := congrArg (fun f : Multiplicative E →* Lˣ => f (Multiplicative.ofAdd y)) h1
-    simpa only [liftFinAddChar, MonoidHom.coe_mk, OneHom.coe_mk, toAdd_ofAdd, hy,
-      ofAdd_toAdd, MonoidHom.one_apply] using happ
-  · rintro rfl; exact MonoidHom.ext fun _ => rfl
+    (ψ : AddChar F L) :
+    liftFinAddChar F E ψ = 1 ↔ ψ = 1 :=
+  (AddChar.compAddMonoidHom_injective_left (Algebra.trace F E).toAddMonoidHom
+    (trace_surjective_finField F E)).eq_iff' (by ext x; rfl)
+
+private theorem liftFinMulChar_injective (F : Type u) (E : Type v) {L : Type w}
+    [Field F] [Finite F] [Field E] [Finite E] [Algebra F E] [Field L] :
+    Function.Injective (liftFinMulChar F E (L := L)) := by
+  intro χ₁ χ₂ h
+  ext u
+  obtain ⟨v, rfl⟩ := norm_units_surjective_finField F E u
+  have hv := congrArg (fun f : MulChar E L => f v) h
+  simpa only [liftFinMulChar, MulChar.ofUnitHom_coe, MonoidHom.comp_apply,
+    MulChar.coe_toUnitHom] using hv
 
 /-- `liftFinMulChar F E χ = 1 ↔ χ = 1` for every finite-field extension `E / F`. -/
 theorem liftFinMulChar_eq_one_iff (F : Type u) (E : Type v) {L : Type w}
     [Field F] [Finite F] [Field E] [Finite E] [Algebra F E] [Field L]
-    (χ : Fˣ →* Lˣ) :
-    liftFinMulChar F E χ = 1 ↔ χ = 1 := by
-  constructor
-  · intro h1
-    refine MonoidHom.ext fun u => ?_
-    rcases norm_units_surjective_finField F E u with ⟨v, rfl⟩
-    exact congrArg (fun f : Eˣ →* Lˣ => f v) h1
-  · rintro rfl; exact MonoidHom.ext fun _ => rfl
+    (χ : MulChar F L) :
+    liftFinMulChar F E χ = 1 ↔ χ = 1 :=
+  (liftFinMulChar_injective F E).eq_iff' (liftFinMulCharHom F E).map_one
 
 /-- `liftFinMulChar F E` preserves exact character order across every finite extension `E / F`. -/
 theorem orderOf_liftFinMulChar (F : Type u) (E : Type v) {L : Type w}
     [Field F] [Finite F] [Field E] [Finite E] [Algebra F E] [Field L]
-    (χ : Fˣ →* Lˣ) :
-    orderOf (liftFinMulChar F E χ) = orderOf χ := by
-  have hnm_surj := norm_units_surjective_finField F E
-  have hpow_iff : ∀ k : ℕ, (liftFinMulChar F E χ) ^ k = 1 ↔ χ ^ k = 1 := fun k =>
-    ⟨fun hk => MonoidHom.ext fun u => by
-        rcases hnm_surj u with ⟨v, rfl⟩
-        exact congrArg (fun f : Eˣ →* Lˣ => f v) hk,
-     fun hk => MonoidHom.ext fun v =>
-        congrArg (fun f : Fˣ →* Lˣ => f (Units.map (Algebra.norm F : E →* F) v)) hk⟩
-  apply Nat.dvd_antisymm
-  · exact orderOf_dvd_of_pow_eq_one ((hpow_iff (orderOf χ)).mpr (pow_orderOf_eq_one χ))
-  · exact orderOf_dvd_of_pow_eq_one
-      ((hpow_iff (orderOf (liftFinMulChar F E χ))).mp (pow_orderOf_eq_one _))
+    (χ : MulChar F L) :
+    orderOf (liftFinMulChar F E χ) = orderOf χ :=
+  orderOf_injective (liftFinMulCharHom F E) (liftFinMulChar_injective F E) χ
 
 /-! ### Monic-polynomial Euler product helpers -/
 
@@ -229,21 +234,21 @@ private theorem monicOfTuple_injective {F : Type u} [Field F] (r : ℕ) :
   have h2 := (monicOfTuple_monic_and_deg v₂).right.right i
   rw [← h1, hv, h2]
 
-private def monicPolyChar {F : Type u} {K : Type*} [Field F] [DecidableEq F] [Field K]
-    (χ : Fˣ →* Kˣ) (ψ : Multiplicative F →* Kˣ) (g : F[X]) : K :=
-  evalFinMulChar χ ((-1 : F) ^ g.natDegree * g.coeff 0) * evalFinAddChar ψ (-g.nextCoeff)
+private def monicPolyChar {F : Type u} {K : Type*} [Field F] [Field K]
+    (χ : MulChar F K) (ψ : AddChar F K) (g : F[X]) : K :=
+  χ ((-1 : F) ^ g.natDegree * g.coeff 0) * ψ (-g.nextCoeff)
 
-private theorem monicPolyChar_one {F : Type u} {K : Type*} [Field F] [DecidableEq F] [Field K]
-    (χ : Fˣ →* Kˣ) (ψ : Multiplicative F →* Kˣ) :
+private theorem monicPolyChar_one {F : Type u} {K : Type*} [Field F] [Field K]
+    (χ : MulChar F K) (ψ : AddChar F K) :
     monicPolyChar χ ψ 1 = 1 := by
   unfold monicPolyChar
   have hn1 : (1 : F[X]).nextCoeff = 0 := by rw [← C_1, nextCoeff_C_eq_zero]
   have hc1 : (1 : F[X]).coeff 0 = 1 := by simp only [coeff_one, ↓reduceIte]
-  rw [natDegree_one, pow_zero, one_mul, hc1, hn1, neg_zero, evalFinMulChar_one,
-    evalFinAddChar_zero, mul_one]
+  rw [natDegree_one, pow_zero, one_mul, hc1, hn1, neg_zero, map_one, AddChar.map_zero_eq_one,
+    mul_one]
 
-private theorem monicPolyChar_mul {F : Type u} {K : Type*} [Field F] [DecidableEq F] [Field K]
-    (χ : Fˣ →* Kˣ) (ψ : Multiplicative F →* Kˣ) {g h : F[X]}
+private theorem monicPolyChar_mul {F : Type u} {K : Type*} [Field F] [Field K]
+    (χ : MulChar F K) (ψ : AddChar F K) {g h : F[X]}
     (hg : g.Monic) (hh : h.Monic) :
     monicPolyChar χ ψ (g * h) = monicPolyChar χ ψ g * monicPolyChar χ ψ h := by
   unfold monicPolyChar
@@ -251,13 +256,13 @@ private theorem monicPolyChar_mul {F : Type u} {K : Type*} [Field F] [DecidableE
   have hmul_arg : (-1 : F) ^ g.natDegree * (-1 : F) ^ h.natDegree * (g.coeff 0 * h.coeff 0) =
       ((-1 : F) ^ g.natDegree * g.coeff 0) * ((-1 : F) ^ h.natDegree * h.coeff 0) := by ring
   have hadd_arg : -(g.nextCoeff + h.nextCoeff) = -g.nextCoeff + -h.nextCoeff := by ring
-  rw [hmul_arg, hadd_arg, evalFinMulChar_mul, evalFinAddChar_add]
+  rw [hmul_arg, hadd_arg, map_mul, AddChar.map_add_eq_mul]
   ring
 
 private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintype F]
-    [DecidableEq F] [Field K] {χ : Fˣ →* Kˣ} (hχ : χ ≠ 1) (ψ : Multiplicative F →* Kˣ) (r : ℕ) :
+    [DecidableEq F] [Field K] {χ : MulChar F K} (hχ : χ ≠ 1) (ψ : AddChar F K) (r : ℕ) :
     ∑ g ∈ monicFinset F r, monicPolyChar χ ψ g =
-      if r = 0 then 1 else if r = 1 then finGaussSum χ ψ else 0 := by
+      if r = 0 then 1 else if r = 1 then gaussSum χ ψ else 0 := by
   unfold monicFinset
   rw [Finset.sum_image (fun _ _ _ _ h => monicOfTuple_injective r h)]
   rcases r with _ | _ | r'
@@ -268,7 +273,7 @@ private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintyp
         simp only [pow_zero, Finset.univ_eq_empty, Finset.sum_empty, add_zero]
       rw [h1, monicPolyChar_one]
     · intro v hv; exact absurd (Subsingleton.elim v Fin.elim0) hv
-  · simp only [Nat.succ_ne_zero, ↓reduceIte, finGaussSum_eq_sum_univ]
+  · simp only [Nat.succ_ne_zero, ↓reduceIte, gaussSum]
     let eqv1 : (Fin 1 → F) ≃ F :=
       { toFun := fun v => -(v 0), invFun := fun a _ => -a
         left_inv := fun v => funext fun i => by dsimp; rw [Fin.eq_zero i, neg_neg]
@@ -291,8 +296,7 @@ private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintyp
     refine Finset.sum_eq_zero fun w _ => ?_
     let j₁ : Fin (r' + 1) := ⟨r', by omega⟩
     have hfactor : ∀ c : F, monicPolyChar χ ψ (monicOfTuple (eqvCons (c, w))) =
-        evalFinMulChar χ ((-1 : F) ^ (r' + 2)) * evalFinAddChar ψ (-(w j₁)) *
-          evalFinMulChar χ c := fun c => by
+        χ ((-1 : F) ^ (r' + 2)) * ψ (-(w j₁)) * χ c := fun c => by
       unfold monicPolyChar
       have hd := (monicOfTuple_monic_and_deg (eqvCons (c, w))).right.left
       have hc0 := (monicOfTuple_monic_and_deg (eqvCons (c, w))).right.right 0
@@ -304,8 +308,8 @@ private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintyp
       have hc0' : (monicOfTuple (eqvCons (c, w))).coeff 0 = c := by
         change (monicOfTuple (eqvCons (c, w))).coeff (0 : Fin (r' + 2)).val = c
         rw [hc0]; exact Fin.cons_zero (α := fun _ => F) c w
-      rw [hd, hc0', hnc, evalFinMulChar_mul]; ring
-    simp_rw [hfactor, ← Finset.mul_sum, sum_evalFinMulChar_ne_one hχ, mul_zero]
+      rw [hd, hc0', hnc, map_mul]; ring
+    simp_rw [hfactor, ← Finset.mul_sum, MulChar.sum_eq_zero_of_ne_one hχ, mul_zero]
 
 private theorem poly_eq_mod_X_pow_succ_mul {K : Type*} [CommRing K] {N : ℕ}
     {A₁ A₂ B₁ B₂ : K[X]}
@@ -590,7 +594,7 @@ private theorem ufd_exps_surjective {F : Type u} [Field F] [Fintype F] [Decidabl
   nlinarith
 
 private theorem monicPolyChar_prod_pow {F : Type u} {K : Type*} [Field F] [Fintype F]
-    [DecidableEq F] [Field K] (χ : Fˣ →* Kˣ) (ψ : Multiplicative F →* Kˣ)
+    [DecidableEq F] [Field K] (χ : MulChar F K) (ψ : AddChar F K)
     {m : ℕ} (e : (P : F[X]) → P ∈ irredMonicLe F m → ℕ) :
     monicPolyChar χ ψ (∏ P ∈ (irredMonicLe F m).attach, P.val ^ e P.val P.prop) =
       ∏ P ∈ (irredMonicLe F m).attach, (monicPolyChar χ ψ P.val) ^ e P.val P.prop := by
@@ -611,12 +615,12 @@ private theorem monicPolyChar_prod_pow {F : Type u} {K : Type*} [Field F] [Finty
   exact (haux (irredMonicLe F m).attach).right
 
 private theorem euler_geom_prod_coeff_eq {F : Type u} {K : Type*} [Field F] [Fintype F]
-    [DecidableEq F] [Field K] {χK : Fˣ →* Kˣ} (hχK : χK ≠ 1)
-    (ψK : Multiplicative F →* Kˣ) (m : ℕ) :
+    [DecidableEq F] [Field K] {χK : MulChar F K} (hχK : χK ≠ 1)
+    (ψK : AddChar F K) (m : ℕ) :
     ∀ k ≤ m,
       (∏ P ∈ irredMonicLe F m,
         ∑ e ∈ Finset.range (m + 1), (C (monicPolyChar χK ψK P) * X ^ P.natDegree) ^ e).coeff k =
-      (1 + C (finGaussSum χK ψK) * X).coeff k := by
+      (1 + C (gaussSum χK ψK) * X).coeff k := by
   let S_F := irredMonicLe F m
   intro k hk
   rw [Finset.prod_sum, ← lcoeff_apply, map_sum]
@@ -668,10 +672,10 @@ private theorem euler_geom_prod_coeff_eq {F : Type u} {K : Type*} [Field F] [Fin
       ite_eq_right (by omega), coeff_C_mul, coeff_X, ite_eq_right (by omega), mul_zero, add_zero]
 
 private theorem euler_prod_inv_mod_one {F : Type u} {K : Type*} [Field F] [Fintype F]
-    [DecidableEq F] [Field K] {χK : Fˣ →* Kˣ} (hχK : χK ≠ 1)
-    (ψK : Multiplicative F →* Kˣ) (m : ℕ) :
+    [DecidableEq F] [Field K] {χK : MulChar F K} (hχK : χK ≠ 1)
+    (ψK : AddChar F K) (m : ℕ) :
     ∀ k ≤ m,
-      ((1 + C (finGaussSum χK ψK) * X) *
+      ((1 + C (gaussSum χK ψK) * X) *
         ∏ P ∈ irredMonicLe F m, (1 - C (monicPolyChar χK ψK P) * X ^ P.natDegree)).coeff k =
       (1 : K[X]).coeff k := by
   set S_F := irredMonicLe F m
@@ -747,7 +751,7 @@ private theorem euler_stride_factor_mod {K : Type*} [CommRing K] {m d : ℕ}
     exact hpow g k hk
 
 private theorem euler_stride_prod_mod {F : Type u} {K : Type*} [Field F] [Fintype F]
-    [DecidableEq F] [Field K] (χK : Fˣ →* Kˣ) (ψK : Multiplicative F →* Kˣ)
+    [DecidableEq F] [Field K] (χK : MulChar F K) (ψK : AddChar F K)
     {m : ℕ} (hm : 1 ≤ m) :
     ∀ k ≤ m,
       (∏ P ∈ irredMonicLe F m,
@@ -813,15 +817,15 @@ private theorem minpoly_fiber_card {F : Type u} {E : Type v} [Field F] [Finite F
     splits_iff_card_roots.mp hsplits, natDegree_map]
 
 private theorem sum_div_deg_monicPolyChar_eq_gaussSum {F : Type u} {E : Type v} {K : Type*}
-    [Field F] [Fintype F] [DecidableEq F] [Field E] [Fintype E] [DecidableEq E] [Algebra F E]
-    [Field K] (χK : Fˣ →* Kˣ) (ψK : Multiplicative F →* Kˣ) :
+    [Field F] [Fintype F] [DecidableEq F] [Field E] [Fintype E] [Algebra F E]
+    [Field K] (χK : MulChar F K) (ψK : AddChar F K) :
     (∑ P ∈ (irredMonicLe F (Module.finrank F E)).filter
         (fun P : F[X] => P.natDegree ∣ Module.finrank F E),
       (P.natDegree : K) * (monicPolyChar χK ψK P) ^ (Module.finrank F E / P.natDegree)) =
-    finGaussSum (liftFinMulChar F E χK) (liftFinAddChar F E ψK) := by
+    gaussSum (liftFinMulChar F E χK) (liftFinAddChar F E ψK) := by
   set m := Module.finrank F E
   have hm : 1 ≤ m := Module.finrank_pos
-  rw [finGaussSum_eq_sum_univ]
+  rw [gaussSum]
   let T := (irredMonicLe F m).filter (fun P : F[X] => P.natDegree ∣ m)
   have hmin_mem : ∀ α : E, minpoly F α ∈ T := fun α => by
     have hx := Algebra.IsIntegral.isIntegral (R := F) α
@@ -834,46 +838,27 @@ private theorem sum_div_deg_monicPolyChar_eq_gaussSum {F : Type u} {E : Type v} 
   rcases Finset.mem_filter.mp hP with ⟨hPS, hd_dvd⟩
   rcases mem_irredMonicLe_iff.mp hPS with ⟨hmonP, _, hirrP⟩
   have hval_fiber : ∀ α ∈ Finset.univ.filter (fun α : E => minpoly F α = P),
-      evalFinMulChar (liftFinMulChar F E χK) α * evalFinAddChar (liftFinAddChar F E ψK) α =
+      liftFinMulChar F E χK α * liftFinAddChar F E ψK α =
         (monicPolyChar χK ψK P) ^ (m / P.natDegree) := fun α hα => by
     have hmp : minpoly F α = P := (Finset.mem_filter.mp hα).right
-    obtain ⟨_, hd_pos, hnorm_α, htrace_α⟩ := norm_and_trace_of_minpoly_dvd (F := F) α
-    simp only [hmp] at hnorm_α htrace_α hd_pos
+    obtain ⟨_, _, hnorm_α, htrace_α⟩ := norm_and_trace_of_minpoly_dvd (F := F) α
+    simp only [hmp] at hnorm_α htrace_α
     unfold monicPolyChar; rw [mul_pow]; congr 1
-    · have hmul_norm : evalFinMulChar (liftFinMulChar F E χK) α =
-          evalFinMulChar χK (Algebra.norm F α) := by
-        by_cases hα0 : α = 0
-        · subst hα0; rw [Algebra.norm_zero, evalFinMulChar_zero, evalFinMulChar_zero]
-        · let u : Eˣ := Units.mk0 α hα0
-          change evalFinMulChar (liftFinMulChar F E χK) u.val =
-            evalFinMulChar χK (Units.map (Algebra.norm F : E →* F) u).val
-          rw [evalFinMulChar_units, evalFinMulChar_units]; rfl
-      rw [hmul_norm, hnorm_α]
-      have hs_pos : 1 ≤ m / P.natDegree := Nat.div_pos (Nat.le_of_dvd (by omega) hd_dvd) hd_pos
-      have hpow_eval : ∀ (x : F) (t : ℕ), 1 ≤ t →
-          evalFinMulChar χK (x ^ t) = (evalFinMulChar χK x) ^ t := fun x t ht => by
-        induction t with
-        | zero => omega
-        | succ t iht =>
-          rcases eq_or_lt_of_le (Nat.zero_le t) with rfl | ht_pos
-          · rw [zero_add, pow_one, pow_one]
-          · rw [pow_succ, pow_succ, evalFinMulChar_mul, iht ht_pos]
-      exact hpow_eval _ _ hs_pos
-    · unfold evalFinAddChar liftFinAddChar
-      dsimp only [MonoidHom.coe_mk, OneHom.coe_mk, toAdd_ofAdd]
-      rw [htrace_α, ofAdd_nsmul, map_pow, Units.val_pow_eq_pow_val]
+    · rw [liftFinMulChar_apply, hnorm_α, map_pow]
+    · rw [liftFinAddChar, AddChar.compAddMonoidHom_apply, LinearMap.toAddMonoidHom_coe, htrace_α,
+        AddChar.map_nsmul_eq_pow]
   rw [Finset.sum_congr rfl hval_fiber, Finset.sum_const, minpoly_fiber_card hmonP hirrP hd_dvd,
     nsmul_eq_mul]
 
 private theorem bigProd_coeff_mod_one {F : Type u} {K : Type*} [Field F] [Fintype F]
-    [DecidableEq F] [Field K] {χK : Fˣ →* Kˣ} (hχK : χK ≠ 1) (ψK : Multiplicative F →* Kˣ)
+    [DecidableEq F] [Field K] {χK : MulChar F K} (hχK : χK ≠ 1) (ψK : AddChar F K)
     {m : ℕ} (hm : 1 ≤ m) {ζ : K} (hζ : IsPrimitiveRoot ζ m) :
     let invFactor : K[X] :=
       ∏ P ∈ irredMonicLe F m, (1 - C (monicPolyChar χK ψK P) * X ^ P.natDegree)
     let bigProd : K[X] :=
-      ∏ j : Fin m, aeval (C (ζ ^ j.val) * X) ((1 + C (finGaussSum χK ψK) * X) * invFactor)
+      ∏ j : Fin m, aeval (C (ζ ^ j.val) * X) ((1 + C (gaussSum χK ψK) * X) * invFactor)
     (∀ k ≤ m, bigProd.coeff k = (1 : K[X]).coeff k) ∧
-      bigProd = (1 - C ((-finGaussSum χK ψK) ^ m) * X ^ m) *
+      bigProd = (1 - C ((-gaussSum χK ψK) ^ m) * X ^ m) *
         ∏ P ∈ irredMonicLe F m, (1 - C ((monicPolyChar χK ψK P) ^ (m / Nat.gcd P.natDegree m)) *
           X ^ (P.natDegree * (m / Nat.gcd P.natDegree m))) ^ Nat.gcd P.natDegree m := by
   intro invFactor bigProd
@@ -891,7 +876,7 @@ private theorem bigProd_coeff_mod_one {F : Type u} {K : Type*} [Field F] [Fintyp
       · subst hrk; simp only [↓reduceIte, mul_one]
       · simp only [hrk, ↓reduceIte, mul_zero, zero_mul]
   have hsub_one : ∀ j ∈ (Finset.univ : Finset (Fin m)), ∀ k ≤ m,
-      (aeval (C (ζ ^ j.val) * X) ((1 + C (finGaussSum χK ψK) * X) * invFactor)).coeff k =
+      (aeval (C (ζ ^ j.val) * X) ((1 + C (gaussSum χK ψK) * X) * invFactor)).coeff k =
         (1 : K[X]).coeff k := fun j _ k hk => by
     rw [hscale, hprod_mod_one k hk, coeff_one]
     by_cases hk0 : k = 0
@@ -900,13 +885,13 @@ private theorem bigProd_coeff_mod_one {F : Type u} {K : Type*} [Field F] [Fintyp
   refine ⟨by simpa only [Finset.prod_const_one] using
       poly_eq_mod_X_pow_succ_prod Finset.univ _ (fun _ => (1 : K[X])) hsub_one, ?_⟩
   have h1 : ∀ j : Fin m,
-      aeval (C (ζ ^ j.val) * X) ((1 + C (finGaussSum χK ψK) * X) * invFactor) =
-        (1 - C (ζ ^ j.val) * (C (-finGaussSum χK ψK) * X)) *
+      aeval (C (ζ ^ j.val) * X) ((1 + C (gaussSum χK ψK) * X) * invFactor) =
+        (1 - C (ζ ^ j.val) * (C (-gaussSum χK ψK) * X)) *
           ∏ P ∈ irredMonicLe F m, (1 - C (monicPolyChar χK ψK P * (ζ ^ j.val) ^ P.natDegree) *
             X ^ P.natDegree) := fun j => by
     rw [map_mul, map_add, map_one, map_mul, aeval_C, aeval_X]
     congr 1
-    · change 1 + C (finGaussSum χK ψK) * (C (ζ ^ j.val) * X) = _; rw [map_neg]; ring
+    · change 1 + C (gaussSum χK ψK) * (C (ζ ^ j.val) * X) = _; rw [map_neg]; ring
     · unfold invFactor; rw [map_prod]
       refine Finset.prod_congr rfl fun P _ => ?_
       rw [map_sub, map_one, map_mul, aeval_C, map_pow, aeval_X]
@@ -914,7 +899,7 @@ private theorem bigProd_coeff_mod_one {F : Type u} {K : Type*} [Field F] [Fintyp
       rw [mul_pow, ← map_pow, ← mul_assoc, ← C_mul]
   unfold bigProd; simp_rw [h1, Finset.prod_mul_distrib]
   congr 1
-  · rw [prod_one_sub_zeta_pow_mul hζ hm (C (-finGaussSum χK ψK) * X), mul_pow, ← map_pow]
+  · rw [prod_one_sub_zeta_pow_mul hζ hm (C (-gaussSum χK ψK) * X), mul_pow, ← map_pow]
   · rw [Finset.prod_comm]
     exact Finset.prod_congr rfl fun P _ => prod_one_sub_zeta_pow_stride hζ hm _
 
@@ -927,40 +912,45 @@ end HasseDavenportPolyHelpers
 `m = Module.finrank F E ≥ 1`, every characteristic-`0` field `L`, every nontrivial `χ`, and every
 additive character `ψ`, `-G_E(χ ∘ N_{E/F}, ψ ∘ Tr_{E/F}) = (-G_F(χ, ψ)) ^ m`. -/
 theorem hasse_davenport_gaussSum (F : Type u) (E : Type v) {L : Type w}
-    [Field F] [Fintype F] [DecidableEq F] [Field E] [Fintype E] [DecidableEq E] [Algebra F E]
+    [Field F] [Fintype F] [Field E] [Fintype E] [Algebra F E]
     [Field L] [CharZero L]
-    {χ : Fˣ →* Lˣ} (hχ : χ ≠ 1) (ψ : Multiplicative F →* Lˣ) :
-    -finGaussSum (liftFinMulChar F E χ) (liftFinAddChar F E ψ) =
-      (-finGaussSum χ ψ) ^ Module.finrank F E := by
+    {χ : MulChar F L} (hχ : χ ≠ 1) (ψ : AddChar F L) :
+    -gaussSum (liftFinMulChar F E χ) (liftFinAddChar F E ψ) =
+      (-gaussSum χ ψ) ^ Module.finrank F E := by
+  classical
   open Polynomial in
   let K := AlgebraicClosure L
   let φ : L →+* K := algebraMap L K
-  let χK : Fˣ →* Kˣ := mapMulChar φ χ
-  let ψK : Multiplicative F →* Kˣ := (Units.map φ.toMonoidHom).comp ψ
-  have hχK : χK ≠ 1 := mapMulChar_ne_one φ χ hχ
-  have hmap_G_F : φ (finGaussSum χ ψ) = finGaussSum χK ψK := by
-    unfold finGaussSum; rw [map_sum]
-    exact Finset.sum_congr rfl fun u _ => by rw [map_mul]; rfl
-  have hmap_G_E : φ (finGaussSum (liftFinMulChar F E χ) (liftFinAddChar F E ψ)) =
-      finGaussSum (liftFinMulChar F E χK) (liftFinAddChar F E ψK) := by
-    unfold finGaussSum; rw [map_sum]
-    exact Finset.sum_congr rfl fun u _ => by rw [map_mul]; rfl
+  let χK : MulChar F K := χ.ringHomComp φ
+  let ψK : AddChar F K := φ.toMonoidHom.compAddChar ψ
+  have hχK : χK ≠ 1 := (MulChar.ringHomComp_ne_one_iff φ.injective).mpr hχ
+  have hmap_G_F : φ (gaussSum χ ψ) = gaussSum χK ψK := by
+    simp only [gaussSum, map_sum, map_mul, χK, ψK, MulChar.ringHomComp_apply,
+      MonoidHom.coe_compAddChar, RingHom.toMonoidHom_eq_coe, Function.comp_apply,
+      MonoidHom.coe_ofClass]
+  have hmap_G_E : φ (gaussSum (liftFinMulChar F E χ) (liftFinAddChar F E ψ)) =
+      gaussSum (liftFinMulChar F E χK) (liftFinAddChar F E ψK) := by
+    simp only [gaussSum, map_sum, map_mul, liftFinMulChar_apply, liftFinAddChar,
+      AddChar.compAddMonoidHom_apply, χK, ψK, MulChar.ringHomComp_apply,
+      MonoidHom.coe_compAddChar, RingHom.toMonoidHom_eq_coe, Function.comp_apply,
+      MonoidHom.coe_ofClass]
   apply φ.injective
   rw [map_neg, map_pow, map_neg, hmap_G_F, hmap_G_E]
   set m := Module.finrank F E
   have hm : 1 ≤ m := Module.finrank_pos
-  obtain ⟨ζ, hζ⟩ := exists_primRoot_of_isAlgClosed (L := K) hm (Nat.cast_ne_zero.mpr (by omega))
+  have : NeZero (m : K) := ⟨Nat.cast_ne_zero.mpr (by omega)⟩
+  obtain ⟨ζ, hζ⟩ := HasEnoughRootsOfUnity.exists_isPrimitiveRoot K m
   obtain ⟨hbig_one, hbig_split⟩ := bigProd_coeff_mod_one hχK ψK hm hζ
   have hSF_mod := euler_stride_prod_mod χK ψK hm
   have hsum_GE := sum_div_deg_monicPolyChar_eq_gaussSum (E := E) χK ψK
-  have hm_coeff : (∏ j : Fin m, aeval (C (ζ ^ j.val) * X) ((1 + C (finGaussSum χK ψK) * X) *
+  have hm_coeff : (∏ j : Fin m, aeval (C (ζ ^ j.val) * X) ((1 + C (gaussSum χK ψK) * X) *
       ∏ P ∈ irredMonicLe F m, (1 - C (monicPolyChar χK ψK P) * X ^ P.natDegree))).coeff m =
-      -(((-finGaussSum χK ψK) ^ m +
-        finGaussSum (liftFinMulChar F E χK) (liftFinAddChar F E ψK))) := by
+      -(((-gaussSum χK ψK) ^ m +
+        gaussSum (liftFinMulChar F E χK) (liftFinAddChar F E ψK))) := by
     rw [hbig_split, poly_eq_mod_X_pow_succ_mul (N := m) (fun _ _ => rfl) hSF_mod m (le_refl m),
       hsum_GE]
-    set a₁ := (-finGaussSum χK ψK) ^ m
-    set a₂ := finGaussSum (liftFinMulChar F E χK) (liftFinAddChar F E ψK)
+    set a₁ := (-gaussSum χK ψK) ^ m
+    set a₂ := gaussSum (liftFinMulChar F E χK) (liftFinAddChar F E ψK)
     have hexp : ((1 : K[X]) - C a₁ * X ^ m) * ((1 : K[X]) - C a₂ * X ^ m) =
         ((1 : K[X]) - C (a₁ + a₂) * X ^ m) + C (a₁ * a₂) * X ^ (2 * m) := by
       rw [two_mul, pow_add, map_add, map_mul]; ring
@@ -973,12 +963,12 @@ theorem hasse_davenport_gaussSum (F : Type u) (E : Type v) {L : Type w}
 
 private theorem prod_neg_finGaussSum_nondeg {F : Type*} {K : Type*} [Field F] [Fintype F]
     [DecidableEq F] [Field K] {k : ℕ} (hk : 1 ≤ k)
-    {χ : Fin k → (Fˣ →* Kˣ)} (hnt : ∀ i : Fin k, χ i ≠ 1) (hprod : ∏ i : Fin k, χ i ≠ 1)
-    (ψ : Multiplicative F →* Kˣ) :
-    ∏ i : Fin k, (-finGaussSum (χ i) ψ) =
-      (-finGaussSum (∏ i : Fin k, χ i) ψ) * ((-1 : K) ^ (k - 1) * finJacobiSum χ) := by
-  have hp : ∏ i : Fin k, (-finGaussSum (χ i) ψ) =
-      (-1 : K) ^ k * ∏ i : Fin k, finGaussSum (χ i) ψ := by
+    {χ : Fin k → MulChar F K} (hnt : ∀ i : Fin k, χ i ≠ 1) (hprod : ∏ i : Fin k, χ i ≠ 1)
+    (ψ : AddChar F K) :
+    ∏ i : Fin k, (-gaussSum (χ i) ψ) =
+      (-gaussSum (∏ i : Fin k, χ i) ψ) * ((-1 : K) ^ (k - 1) * finJacobiSum χ) := by
+  have hp : ∏ i : Fin k, (-gaussSum (χ i) ψ) =
+      (-1 : K) ^ k * ∏ i : Fin k, gaussSum (χ i) ψ := by
     rw [Finset.prod_neg, Finset.card_univ, Fintype.card_fin]
   have hsign_k : (-1 : K) ^ k = -((-1 : K) ^ (k - 1)) := by
     conv_lhs => rw [← Nat.sub_add_cancel hk, pow_succ, mul_neg_one]
@@ -990,39 +980,37 @@ each `χ i ≠ 1`, and `∏ χ i ≠ 1`,
 `(-1) ^ (k - 1) * J_E(χ ∘ N_{E/F}) = ((-1) ^ (k - 1) * J_F(χ)) ^ (Module.finrank F E)`. -/
 theorem hasse_davenport_jacobiSum_nondeg (F : Type u) (E : Type v) {L : Type w}
     [Field F] [Fintype F] [DecidableEq F] [Field E] [Fintype E] [DecidableEq E] [Algebra F E]
-    [Field L] [CharZero L] {k : ℕ} (hk : 1 ≤ k) {χ : Fin k → (Fˣ →* Lˣ)}
+    [Field L] [CharZero L] {k : ℕ} (hk : 1 ≤ k) {χ : Fin k → MulChar F L}
     (hnt : ∀ i : Fin k, χ i ≠ 1) (hprod : ∏ i : Fin k, χ i ≠ 1) :
     (-1 : L) ^ (k - 1) * finJacobiSum (fun i => liftFinMulChar F E (χ i)) =
       ((-1 : L) ^ (k - 1) * finJacobiSum χ) ^ Module.finrank F E := by
   let K := AlgebraicClosure L
   let φ : L →+* K := algebraMap L K
-  let χK : Fin k → (Fˣ →* Kˣ) := fun i => mapMulChar φ (χ i)
-  obtain ⟨hntK, hprodK⟩ := mapMulChar_tuple_nondeg φ hnt hprod
+  let χK : Fin k → MulChar F K := fun i => (χ i).ringHomComp φ
+  obtain ⟨hntK, hprodK⟩ := ringHomComp_tuple_nondeg φ hnt hprod
   obtain ⟨ψ, hψ⟩ := exists_finAddChar_ne_one F K
   set m := Module.finrank F E
   set ψE := liftFinAddChar F E ψ
   have hψE : ψE ≠ 1 := mt (liftFinAddChar_eq_one_iff F E ψ).mp hψ
-  let χKE : Fin k → (Eˣ →* Kˣ) := fun i => liftFinMulChar F E (χK i)
+  let χKE : Fin k → MulChar E K := fun i => liftFinMulChar F E (χK i)
   have hntKE : ∀ i : Fin k, χKE i ≠ 1 := fun i =>
     mt (liftFinMulChar_eq_one_iff F E (χK i)).mp (hntK i)
   have hprodKE_eq : ∏ i : Fin k, χKE i = liftFinMulChar F E (∏ i : Fin k, χK i) :=
-    MonoidHom.ext fun u => by simp only [χKE, liftFinMulChar, MonoidHom.comp_apply,
-      MonoidHom.finsetProd_apply]
+    (map_prod (liftFinMulCharHom F E) χK Finset.univ).symm
   have hprodKE : ∏ i : Fin k, χKE i ≠ 1 := by
     rw [hprodKE_eq]; exact mt (liftFinMulChar_eq_one_iff F E _).mp hprodK
   have hidF := prod_neg_finGaussSum_nondeg hk hntK hprodK ψ
   have hidE := prod_neg_finGaussSum_nondeg hk hntKE hprodKE ψE
-  have hhd_each : ∏ i : Fin k, (-finGaussSum (χKE i) ψE) =
-      (∏ i : Fin k, (-finGaussSum (χK i) ψ)) ^ m := by
+  have hhd_each : ∏ i : Fin k, (-gaussSum (χKE i) ψE) =
+      (∏ i : Fin k, (-gaussSum (χK i) ψ)) ^ m := by
     rw [← Finset.prod_pow]
     exact Finset.prod_congr rfl fun i _ => hasse_davenport_gaussSum F E (hntK i) ψ
-  have hhd_prod : -finGaussSum (∏ i : Fin k, χKE i) ψE =
-      (-finGaussSum (∏ i : Fin k, χK i) ψ) ^ m := by
+  have hhd_prod : -gaussSum (∏ i : Fin k, χKE i) ψE =
+      (-gaussSum (∏ i : Fin k, χK i) ψ) ^ m := by
     rw [hprodKE_eq]; exact hasse_davenport_gaussSum F E hprodK ψ
-  have hGE_ne0 : -finGaussSum (∏ i : Fin k, χKE i) ψE ≠ 0 := neg_ne_zero.mpr fun h0 => by
-    have hnorm := finGaussSum_mul_inv hprodKE hψE
-    rw [h0, zero_mul] at hnorm
-    exact Nat.cast_ne_zero.mpr Fintype.card_ne_zero hnorm.symm
+  have hGE_ne0 : -gaussSum (∏ i : Fin k, χKE i) ψE ≠ 0 := neg_ne_zero.mpr
+    (gaussSum_ne_zero_of_nontrivial (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) hprodKE
+      (AddChar.IsPrimitive.of_ne_one hψE))
   have hK_res : (-1 : K) ^ (k - 1) * finJacobiSum χKE =
       ((-1 : K) ^ (k - 1) * finJacobiSum χK) ^ m :=
     mul_left_cancel₀ hGE_ne0 (by rw [← hidE, hhd_each, hidF, mul_pow, ← hhd_prod])
@@ -1030,8 +1018,9 @@ theorem hasse_davenport_jacobiSum_nondeg (F : Type u) (E : Type v) {L : Type w}
   unfold finJacobiSum at hK_res ⊢
   rw [map_mul, map_pow, map_pow, map_neg, map_one, map_mul, map_pow, map_neg, map_one,
     map_finJacobiSumAt φ 1 χ, map_finJacobiSumAt φ 1 (fun i => liftFinMulChar F E (χ i))]
-  have hcomm_lift : (fun i => mapMulChar φ (liftFinMulChar F E (χ i))) = χKE :=
-    funext fun _ => MonoidHom.ext fun _ => rfl
+  have hcomm_lift : (fun i => (liftFinMulChar F E (χ i)).ringHomComp φ) = χKE :=
+    funext fun i => MulChar.ext fun u => by
+      simp only [χKE, χK, MulChar.ringHomComp_apply, liftFinMulChar_apply]
   rwa [hcomm_lift]
 
 /-- **Hasse–Davenport Lifted Jacobi-Sum Relation (Reduced `n`-Tuple of Homogeneous `(n+1)`-Tuple):**
@@ -1039,7 +1028,7 @@ for `1 ≤ n`, each `χ i ≠ 1`, and `∏ χ i = 1`,
 `(-1) ^ (n - 1) * J_E((init χ) ∘ N_{E/F}) = ((-1) ^ (n - 1) * J_F(init χ)) ^ m`. -/
 theorem hasse_davenport_jacobiSum_homog_init (F : Type u) (E : Type v) {L : Type w}
     [Field F] [Fintype F] [DecidableEq F] [Field E] [Fintype E] [DecidableEq E] [Algebra F E]
-    [Field L] [CharZero L] {n : ℕ} (hn : 1 ≤ n) {χ : Fin (n + 1) → (Fˣ →* Lˣ)}
+    [Field L] [CharZero L] {n : ℕ} (hn : 1 ≤ n) {χ : Fin (n + 1) → MulChar F L}
     (hnt : ∀ i : Fin (n + 1), χ i ≠ 1) (hprod : ∏ i : Fin (n + 1), χ i = 1) :
     (-1 : L) ^ (n - 1) * finJacobiSum (fun i => liftFinMulChar F E (Fin.init χ i)) =
       ((-1 : L) ^ (n - 1) * finJacobiSum (Fin.init χ)) ^ Module.finrank F E := by
@@ -1051,47 +1040,42 @@ each `χ i ≠ 1`, and `∏ i : Fin (n + 1), χ i = 1`,
 `(-1) ^ n * J_E(χ ∘ N_{E/F}) = ((-1) ^ n * J_F(χ)) ^ (Module.finrank F E)`. -/
 theorem hasse_davenport_jacobiSum_homog (F : Type u) (E : Type v) {L : Type w}
     [Field F] [Fintype F] [DecidableEq F] [Field E] [Fintype E] [DecidableEq E] [Algebra F E]
-    [Field L] [CharZero L] {n : ℕ} (hn : 1 ≤ n) {χ : Fin (n + 1) → (Fˣ →* Lˣ)}
+    [Field L] [CharZero L] {n : ℕ} (hn : 1 ≤ n) {χ : Fin (n + 1) → MulChar F L}
     (hnt : ∀ i : Fin (n + 1), χ i ≠ 1) (hprod : ∏ i : Fin (n + 1), χ i = 1) :
     (-1 : L) ^ n * finJacobiSum (fun i => liftFinMulChar F E (χ i)) =
       ((-1 : L) ^ n * finJacobiSum χ) ^ Module.finrank F E := by
   have hsecond := hasse_davenport_jacobiSum_homog_init F E hn hnt hprod
   set m := Module.finrank F E
   have hrelF := finJacobiSum_eq_neg_mul_init hnt hprod
-  let χE : Fin (n + 1) → (Eˣ →* Lˣ) := fun i => liftFinMulChar F E (χ i)
+  let χE : Fin (n + 1) → MulChar E L := fun i => liftFinMulChar F E (χ i)
   have hntE : ∀ i : Fin (n + 1), χE i ≠ 1 := fun i =>
     mt (liftFinMulChar_eq_one_iff F E (χ i)).mp (hnt i)
-  have hprodE : ∏ i : Fin (n + 1), χE i = 1 := MonoidHom.ext fun u => by
-    simp only [χE, liftFinMulChar, MonoidHom.comp_apply, MonoidHom.finsetProd_apply,
-      MonoidHom.one_apply]
-    rw [← MonoidHom.finsetProd_apply, hprod, MonoidHom.one_apply]
+  have hprodE : ∏ i : Fin (n + 1), χE i = 1 := by
+    rw [show ∏ i : Fin (n + 1), χE i = liftFinMulChar F E (∏ i : Fin (n + 1), χ i) from
+      (map_prod (liftFinMulCharHom F E) χ Finset.univ).symm, hprod]
+    exact (liftFinMulCharHom F E).map_one
   have hrelE := finJacobiSum_eq_neg_mul_init hntE hprodE
-  have hnorm_neg1 : Units.map (Algebra.norm F : E →* F) (-1 : Eˣ) = (-1 : Fˣ) ^ m := by
-    apply Units.ext
-    have hval_l : (Units.map (Algebra.norm F : E →* F) (-1 : Eˣ)).val =
-        Algebra.norm F (-1 : E) := rfl
+  have hchi_neg1 : χE (Fin.last n) (-1) = (χ (Fin.last n) (-1)) ^ m := by
     have hmap_m1 : (-1 : E) = algebraMap F E (-1 : F) := by rw [map_neg, map_one]
-    rw [hval_l, hmap_m1, Algebra.norm_algebraMap, Units.val_pow_eq_pow_val,
-      Units.val_neg, Units.val_one]
-  have hchi_neg1 : (χE (Fin.last n) (-1)).val = ((χ (Fin.last n) (-1)).val) ^ m := by
-    simp only [χE, liftFinMulChar, MonoidHom.comp_apply, hnorm_neg1, map_pow,
-      Units.val_pow_eq_pow_val]
+    rw [show χE (Fin.last n) (-1) = χ (Fin.last n) (Algebra.norm F (-1 : E)) from
+        liftFinMulChar_apply _ _,
+      hmap_m1, Algebra.norm_algebraMap, map_pow]
   have hsign_n : (-1 : L) ^ n = -((-1 : L) ^ (n - 1)) := by
     conv_lhs => rw [← Nat.sub_add_cancel hn, pow_succ, mul_neg_one]
   have hinit_eq : Fin.init χE = (fun i => liftFinMulChar F E (Fin.init χ i)) := rfl
   rw [hrelE, hrelF, hchi_neg1, hinit_eq, hsign_n]
   have hlhs_simp : -(-1 : L) ^ (n - 1) *
-      (-((χ (Fin.last n) (-1)).val) ^ m *
+      (-(χ (Fin.last n) (-1)) ^ m *
         finJacobiSum (fun i => liftFinMulChar F E (Fin.init χ i))) =
-      ((χ (Fin.last n) (-1)).val) ^ m *
+      (χ (Fin.last n) (-1)) ^ m *
         ((-1 : L) ^ (n - 1) * finJacobiSum (fun i => liftFinMulChar F E (Fin.init χ i))) := by
     ring
   have hrhs_simp : (-(-1 : L) ^ (n - 1) *
-      (-(χ (Fin.last n) (-1)).val * finJacobiSum (Fin.init χ))) ^ m =
-      ((χ (Fin.last n) (-1)).val) ^ m *
+      (-χ (Fin.last n) (-1) * finJacobiSum (Fin.init χ))) ^ m =
+      (χ (Fin.last n) (-1)) ^ m *
         ((-1 : L) ^ (n - 1) * finJacobiSum (Fin.init χ)) ^ m := by
-    rw [show -(-1 : L) ^ (n - 1) * (-(χ (Fin.last n) (-1)).val * finJacobiSum (Fin.init χ)) =
-      (χ (Fin.last n) (-1)).val * ((-1 : L) ^ (n - 1) * finJacobiSum (Fin.init χ)) from by ring,
+    rw [show -(-1 : L) ^ (n - 1) * (-χ (Fin.last n) (-1) * finJacobiSum (Fin.init χ)) =
+      χ (Fin.last n) (-1) * ((-1 : L) ^ (n - 1) * finJacobiSum (Fin.init χ)) from by ring,
       mul_pow]
   rw [hlhs_simp, hrhs_simp, hsecond]
 
