@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Distinguishing.MeasuredFloor
-import CslibFrontier.Probability.Distinguishing.IndependentNoise
 import CslibFrontier.Probability.Distinguishing.LogConcaveFloor
 
 /-!
@@ -98,13 +97,6 @@ theorem measurable_gate {Acc : Set T} (hAcc : MeasurableSet Acc) :
   exact measurable_fst.prodMk (Measurable.ite (hAcc.preimage measurable_fst)
     (measurable_inl.comp measurable_snd) measurable_const)
 
-/-- A bound on measurable events holds for every event. -/
-private theorem abs_measureReal_sub_le_of_measurableSet {Ω : Type*} [MeasurableSpace Ω]
-    {μ ν : Measure Ω} [IsFiniteMeasure μ] [IsFiniteMeasure ν] {c : ℝ}
-    (h : ∀ B, MeasurableSet B → |μ.real B - ν.real B| ≤ c) (A : Set Ω) :
-    |μ.real A - ν.real A| ≤ c := by
-  simpa [Measure.id_comp] using abs_measureReal_comp_sub_le Kernel.id h A
-
 /-- **The halt carries no information.** Let the test window `t ~ τ` be independent of the secret
 and of the block `r ~ μ_b`. If every event `B` of the pair restricted to passing windows,
 `B ∩ Acc ×ˢ univ`, has advantage at most `c`, then every event of the device output
@@ -153,7 +145,7 @@ theorem abs_measureReal_map_gate_floorAccept_sub_le {m N d : ℕ}
           (gate (floorAccept q σsq))).real E| ≤
       max √(N * a ^ 2 / (4 * σsq)) (√(q * exp (1 - q)) ^ m) :=
   abs_measureReal_map_gate_sub_le _ _ _ (measurableSet_floorAccept q σsq)
-    (fun _ hB => abs_measureReal_floorAccept_prod_sub_le hK hstat hq hσ hs hB) E
+    (fun B _ => abs_measureReal_floorAccept_prod_sub_le hK hstat hq hσ hs B) E
 
 /-- **A health-tested device over `n` blocks.** Block `i` is as in
 `Cslib.Probability.abs_measureReal_map_gate_floorAccept_sub_le`, with its own test covariance
@@ -175,9 +167,8 @@ theorem abs_measureReal_pi_map_gate_floorAccept_sub_le {n m N d : ℕ}
             (Measure.pi fun j => (multivariateGaussian (toLp 2 (s₁ i j)) (K' i j)).map ofLp)).map
             (gate (floorAccept q σsq))).real E| ≤
       n * max √(N * a ^ 2 / (4 * σsq)) (√(q * exp (1 - q)) ^ m) := by
-  refine abs_measureReal_sub_le_of_measurableSet (fun E hE => ?_) E
   refine (abs_measureReal_pi_sub_le _ _ (fun i A _ =>
-    abs_measureReal_map_gate_floorAccept_sub_le (hK i) (hstat i) hq hσ (hs i) A) hE).trans ?_
+    abs_measureReal_map_gate_floorAccept_sub_le (hK i) (hstat i) hq hσ (hs i) A) E).trans ?_
   simp
 
 end Cslib.Probability
