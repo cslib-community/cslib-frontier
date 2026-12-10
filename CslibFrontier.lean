@@ -2717,6 +2717,7 @@ public import CslibFrontier.Algorithms.ShortestPaths.Tripartite
 public import CslibFrontier.DataStructure.VanEmdeBoas.Predecessor
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.CRT
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
+public import CslibFrontier.Computability.QueryComplexity.DirectSum
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Separate
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.LambdaCube
@@ -4079,6 +4080,7 @@ public import CslibFrontier.Crypto.Computational.TreeSignature.CoinHybrid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.StepMachineCompiler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
 public import CslibFrontier.Computability.Complexity.Problems.PlanarThreeSATThree
+public import CslibFrontier.Computability.QueryComplexity.Randomized.Promise
 public import CslibFrontier.Languages.Digital.NetlistText
 public import CslibFrontier.Computability.DecisionTree.Parity
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
