@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.AuxPDA.Counting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Native
@@ -87,14 +86,6 @@ abbrev BitStackSym : Type := Option Bool
 theorem apply?_safeStackOp (op : AuxPDA.StackOp BitStackSym) (stk : List BitStackSym) :
     (safeStackOp op stk.head?).apply? stk = some (applySafeStackOp op stk) := by
   cases op <;> cases stk <;> rfl
-
-/-- 1-cell continuation/branching word on tape `C`: `[]` = halted, `[false]` = deterministic step,
-`[true]` = binary branching step. -/
-@[expose] def contWord (halted branches : Bool) : List Bool :=
-  if halted then [] else [branches]
-
-theorem length_contWord_le (h b : Bool) : (contWord h b).length ≤ 1 := by
-  cases h <;> simp [contWord]
 
 /-- Binary encoding of `AuxPDA.StackOp BitStackSym` as `0..4`. -/
 @[expose] def stackOpCode : AuxPDA.StackOp BitStackSym → ℕ
@@ -1390,8 +1381,7 @@ public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type
       QueryMachine.Simulation.passEnd_inSpace (M' := toQueryMachine M p.1 p.2)
         (by space [toQueryMachine]) hhalted
     hflag := ComputableInSpace.budget_finite (encC := encBits)
-      (fun t : Bool × Bool × AuxPDA.StackOp BitStackSym =>
-        StackNative.stackFlagWord t.1 t.2.1 t.2.2)
+      (fun ⟨h, b, op⟩ => StackNative.stackFlagWord h b op)
       (show ComputableInSpace
         (fun p : PassState σ => (M.halted p.1, M.branches p.1, M.stackOp p.1))
         (encPass encS) (encProd encBool (encProd encBool encStackOp))
