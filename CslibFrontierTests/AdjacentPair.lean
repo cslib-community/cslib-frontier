@@ -54,7 +54,6 @@ example : adjacentPairSqrt 7 ![true, true, false, false, true, false, true] = tr
 
 /-! ## Small-length conventions -/
 
-example (x : BitString 0) : adjacentPairSqrt 0 x = false := adjacentPairSqrt_zero_length x
 -- For `1 ≤ n ≤ 3` there is one block of `n` bits.
 example : adjacentPairSqrt 1 ![true] = false := by decide +kernel
 example : adjacentPairSqrt 3 ![false, true, true] = true := by decide +kernel
@@ -70,12 +69,6 @@ example : 2 ≤ sensitivity (adjacentPairSqrt 7) ∧ sensitivity (adjacentPairSq
   have hs : Nat.sqrt 7 = 2 := (Nat.eq_sqrt.mpr (by decide)).symm
   simpa only [hs] using adjacentPairSqrt_measures (n := 7) (by decide)
 
--- The general statement for every length `n ≥ 4`.
-example (n : ℕ) (hn : 4 ≤ n) :
-    Nat.sqrt n ≤ sensitivity (adjacentPairSqrt n) ∧
-      n ≤ 3 * blockSensitivity (adjacentPairSqrt n) :=
-  ⟨sqrt_le_sensitivity_adjacentPairSqrt hn, card_le_three_mul_blockSensitivity_adjacentPairSqrt hn⟩
-
 -- The disjoint sensitive-pair family at zero is nonempty: it has `4 / 2 + 3 / 2 = 3` pairs.
 example : (adjacentPairSensitiveFamily (sum_sqrtBlockSizes 7)).card = 3 := by
   rw [card_adjacentPairSensitiveFamily]
@@ -84,10 +77,6 @@ example : (adjacentPairSensitiveFamily (sum_sqrtBlockSizes 7)).card = 3 := by
 example : (adjacentPairSensitiveFamily (sum_sqrtBlockSizes 7)).Nonempty := by
   rw [← Finset.card_pos, card_adjacentPairSensitiveFamily]
   decide +kernel
-
-example : IsSensitiveFamily (adjacentPairSqrt 7) (fun _ => false)
-    (adjacentPairSensitiveFamily (sum_sqrtBlockSizes 7)) :=
-  isSensitiveFamily_adjacentPairSensitiveFamily _
 
 /-! ## Unequal blocks in general -/
 

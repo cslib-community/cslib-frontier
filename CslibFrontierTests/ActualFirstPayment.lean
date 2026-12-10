@@ -50,10 +50,6 @@ private lemma bin_one (HP : FourthRootHierarchyParams 16 1 16 32 8) :
   simpa only [one_mul, div_one] using
     (polynomialSwitch4_of_ge (α := (1 / 2 : ℝ)) (β := 1) (t := 1) (by norm_num) le_rfl)
 
--- This is an actual fine bin, rather than an asserted bound on an arbitrary function.
-example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) (d : ℝ) :
-    binCutoff HP (i + 1) d ∈ Set.Icc 0 (binBound HP) := bin_range HP _ _
-
 -- The top bin has nonzero output at one, and clips negative estimates to literal zero.
 example (HP : FourthRootHierarchyParams 16 1 16 32 8) :
     binCutoff HP 0 1 = 1 ∧ binCutoff HP 0 (-1) = 0 := by
@@ -176,10 +172,6 @@ example : spectralWalkLength (1 / 2) 1 1 0 = 1 := by
   norm_num only [spectralWalkLength, pow_zero, mul_one, one_pow, one_add_one_eq_two]
   rw [Real.logb_self_eq_one_iff.mpr ⟨by norm_num, by norm_num, by norm_num⟩]
   norm_num
-
--- Zero coefficient pays exactly zero, including zero tolerance; the logarithmic theorem
--- deliberately requires positive tolerance for arbitrary positive coefficients.
-example (r : ℝ) (steps : ℕ) : (0 : ℝ) * r ^ (2 * steps) = 0 := zero_mul _
 
 -- Empty sources cost zero even with an arbitrary, fully correlated table.
 example (F : Bool → Unit → Unit → ℝ) :

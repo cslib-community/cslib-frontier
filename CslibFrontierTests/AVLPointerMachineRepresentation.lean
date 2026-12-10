@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.DataStructure.AVLTree.PointerMachine.Context
 import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Rotation
+import CslibFrontier.DataStructure.AVLTree.WordRAM
 import Mathlib.Tactic.FinCases
 
 /-! The structured height program realizes the existing AVL constructor while retaining its
@@ -109,3 +110,41 @@ example (t : AVLTree ℕ) (valid : t.HeightConsistent)
     (shape : t.toBinaryTree = BinaryTree.node 7 (.node 3 .nil .nil) .nil) :
     t = .node 7 2 (.node 3 1 .nil .nil) .nil :=
   valid.eq_of_toBinaryTree_eq (by simp [AVLTree.HeightConsistent, AVLTree.cachedHeight]) shape
+
+namespace WordRAM
+
+open Cslib.PointerMachine.WordRAM
+open Cslib.PointerMachine.WordRAM.Natural (scalars)
+
+private abbrev L := layout 2 2
+private def initial : State Natural.model L :=
+  { State.empty with data := fun i => if i = 0 then 5 else if i = 3 then 17 else 0 }
+private def source (_ : Fin 3) : Fin 4 := 3
+private def sampleCode : List (Instr Natural.model L) :=
+  (AVLTree.PointerMachine.Structured.insert (M := Natural.model)
+    .zero .maxSucc .lt .heavy .le 1 source).program
+
+-- All semantic, validity, source-register and width hypotheses are discharged concretely.
+example : ∃ (t : State Natural.model L) (tree : BinaryTree (Label Natural.model 2))
+    (z : Cslib.WordRAM.Data (regCount L)) (k : ℕ),
+    AVLTree.PointerMachine.InsertResult id 1 source initial t .nil tree .nil ∧
+    k + 1 ≤ 990 ∧
+    Cslib.WordRAM.Runs 8 ((scalars L).compile sampleCode)
+        ⟨0, encodeState (scalars L).encode initial⟩
+      ⟨(scalars L).blockSize sampleCode * t.pc, z⟩ k ∧ Repr (scalars L).encode t z ∧
+    Cslib.WordRAM.step 8 ((scalars L).compile sampleCode)
+      ⟨(scalars L).blockSize sampleCode * t.pc, z⟩ = .halt 0 := by
+  have initialBound : initial.DataValid (· ≤ 17) := by
+    constructor
+    · intro i
+      fin_cases i <;> decide
+    · simp [initial, State.empty]
+  have certificate := AVLTree.WordRAM.insert_correct
+    (extra := 2) (regs := 1) (w := 8) (b := 17) 1 (by decide) source
+    (by intro f _ _; simp [source]) initial .nil .nil
+    State.empty_valid initialBound trivial AddressesDistinct.nil trivial
+    AVLTree.valid_nil rfl rfl rfl (by decide) (by decide)
+  obtain ⟨t, tree, z, k, result, cost, execution, representation, halt⟩ := certificate
+  exact ⟨t, tree, z, k, result, cost, execution, representation, halt⟩
+
+end WordRAM

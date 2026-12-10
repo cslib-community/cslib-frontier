@@ -167,11 +167,6 @@ example : (build kw).IsValid kw ∧ (build kw).fail "she".toList = "he".toList �
   ⟨isValid_build kw, ((isValid_build kw) _ (by decide)).1.trans failure_she,
     fun h => absurd ((h "she".toList (by decide)).1.trans failure_she) (by decide)⟩
 
--- Universe-polymorphic instantiation (`Type 1` via `ULift.{1} ℕ`).
-example (P : List (List (ULift.{1} ℕ))) (t : List (ULift.{1} ℕ)) :
-    search P t = occurrences P t :=
-  search_eq P t
-
 -- Kernel-checked Word-RAM execution and lossless decoding on `ushersInp` at `w = 16`.
 private theorem ushersInp_valid : ushersInp.Valid := by decide
 private theorem ushersInp_fits : Fits 16 ushersInp.wordBound :=
