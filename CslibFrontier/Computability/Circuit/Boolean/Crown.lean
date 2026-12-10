@@ -18,19 +18,24 @@ import Mathlib.Tactic.FinCases
 
 The crown graph on two indexed blocks has all off-diagonal edges. A circuit for it
 tests disequality when exactly one index is selected from each block. Its values elsewhere are
-arbitrary. We formalize OpenGoat result L-meta-17187 [OpenGoat2026Crown] using native
-acyclic circuits (`Circuit Boolean.signature`) with typed wires and explicit constant gates.
-Every gate counts once. Block coordinates are chosen in any ambient input space
-with disjoint ranges.
+arbitrary. We formalize OpenGoat result `L-meta-17187` [OpenGoat2026Crown] using native
+De Morgan acyclic circuits (`Circuit Boolean.signature`, with `{const, not, and, or}` gates
+and typed wires). Every gate counts once, including `not` gates. Block coordinates are chosen
+in any ambient input space with disjoint ranges.
 
 The proof restricts two essential coordinates of a common index and counts gates that become
 constant or copy one of their arguments. A private truth-table search checks the nine promised
 inputs in the three-index base. Simultaneous relabeling of the two blocks, and
 swapping them, reduce the search to five possible first tables.
 
-## Main result
+## Main results
 
-* `two_mul_le_size_of_computes_crown` gives the lower bound `2 * n` for every `n ≥ 3`.
+* `Cslib.Circuits.Boolean.two_mul_le_size_of_computes_crown`: gives the lower bound
+  `2 * n ≤ c.size` for every `n ≥ 3` over the De Morgan basis when `not` gates are charged.
+
+## References
+
+* [OpenGoat2026Crown]
 -/
 
 public section
@@ -179,20 +184,13 @@ private theorem canalyzing_value (p : Program signature m g)
   cases op with
   | const _ => exact Fin.elim0 s
   | not =>
-    have es : s = 0 := Subsingleton.elim _ _
-    subst s
+    obtain rfl : s = 0 := Subsingleton.elim _ _
     exact ⟨false, fun x y => by simp [he, lineFunction, interpretation, hc]⟩
   | and =>
-    obtain e | e : s = 0 ∨ s = 1 := by fin_cases s <;> simp
-    · subst s
-      exact ⟨false, fun x y => by simp [he, lineFunction, interpretation, hc]⟩
-    · subst s
+    rcases (by fin_cases s <;> simp : s = 0 ∨ s = 1) with rfl | rfl <;>
       exact ⟨false, fun x y => by simp [he, lineFunction, interpretation, hc]⟩
   | or =>
-    obtain e | e : s = 0 ∨ s = 1 := by fin_cases s <;> simp
-    · subst s
-      exact ⟨true, fun x y => by simp [he, lineFunction, interpretation, hc]⟩
-    · subst s
+    rcases (by fin_cases s <;> simp : s = 0 ∨ s = 1) with rfl | rfl <;>
       exact ⟨true, fun x y => by simp [he, lineFunction, interpretation, hc]⟩
 
 private theorem one_gate_saved (p : Program signature m g)
@@ -254,11 +252,6 @@ private theorem update_point_left (i j : Fin m) (hij : i ≠ j) :
     simp [hij]
   · simp [point, ht]
 
-private theorem update_point_right (i j : Fin m) (hij : i ≠ j) :
-    update (point i j) j false = fun t => decide (t = i) := by
-  rw [show point i j = point j i by funext t; simp [point, or_comm]]
-  exact update_point_left j i hij.symm
-
 private theorem update_one (i j : Fin m) :
     update (fun t => decide (t = j)) i true = point i j := by
   funext t
@@ -284,6 +277,16 @@ private structure Represents (p : Program signature m g) (ρ : PartialAssignment
   freeLeft : ∀ u, ρ (a u) = none
   freeRight : ∀ v, ρ (b v) = none
 
+private theorem Represents.symm {p : Program signature m g} {ρ : PartialAssignment (Fin m)}
+    {o : Wire m g} {a b : Fin n → Fin m} (h : Represents p ρ o a b) :
+    Represents p ρ o b a where
+  correct u v := by
+    rw [show point (b u) (a v) = point (a v) (b u) by funext t; simp [point, or_comm], h.correct]
+    exact decide_eq_decide.mpr ne_comm
+  disjoint u v := (h.disjoint v u).symm
+  freeLeft := h.freeRight
+  freeRight := h.freeLeft
+
 private theorem Represents.left_ne {p : Program signature m g} {ρ : PartialAssignment (Fin m)}
     {o : Wire m g} {a b : Fin n → Fin m} (h : Represents p ρ o a b)
     {u v : Fin n} (hne : u ≠ v) : a u ≠ a v := by
@@ -294,33 +297,23 @@ private theorem Represents.left_ne {p : Program signature m g} {ρ : PartialAssi
 
 private theorem Represents.right_ne {p : Program signature m g} {ρ : PartialAssignment (Fin m)}
     {o : Wire m g} {a b : Fin n → Fin m} (h : Represents p ρ o a b)
-    {u v : Fin n} (hne : u ≠ v) : b u ≠ b v := by
-  intro eq
-  have hu := h.correct u u
-  rw [eq, h.correct] at hu
-  simp [hne] at hu
+    {u v : Fin n} (hne : u ≠ v) : b u ≠ b v :=
+  h.symm.left_ne hne
 
 private theorem Represents.exists_essential_pair {p : Program signature m g}
     {ρ : PartialAssignment (Fin m)} {o : Wire m g} {a b : Fin n → Fin m}
     (h : Represents p ρ o a b) (hn : 3 ≤ n) :
     ∃ u, ¬DependsOn (value p ρ o) {a u}ᶜ ∧ ¬DependsOn (value p ρ o) {b u}ᶜ := by
   classical
-  have hleft u v (hne : u ≠ v) :
-      ¬DependsOn (value p ρ o) {a u}ᶜ ∨ ¬DependsOn (value p ρ o) {a v}ᶜ := by
+  have hside {a' b' : Fin n → Fin m} (h' : Represents p ρ o a' b') {u v : Fin n}
+      (hne : u ≠ v) :
+      ¬DependsOn (value p ρ o) {a' u}ᶜ ∨ ¬DependsOn (value p ρ o) {a' v}ᶜ := by
     by_contra! hn
-    have hu := eq_of_dependsOn_compl hn.1 (point (a u) (b u)) false
-    have hv := eq_of_dependsOn_compl hn.2 (point (a v) (b u)) false
-    rw [update_point_left _ _ (h.disjoint _ _), h.correct] at hu
-    rw [update_point_left _ _ (h.disjoint _ _), h.correct, hu] at hv
+    have hu := eq_of_dependsOn_compl hn.1 (point (a' u) (b' u)) false
+    have hv := eq_of_dependsOn_compl hn.2 (point (a' v) (b' u)) false
+    rw [update_point_left _ _ (h'.disjoint _ _), h'.correct] at hu
+    rw [update_point_left _ _ (h'.disjoint _ _), h'.correct, hu] at hv
     simp [hne.symm] at hv
-  have hright u v (hne : u ≠ v) :
-      ¬DependsOn (value p ρ o) {b u}ᶜ ∨ ¬DependsOn (value p ρ o) {b v}ᶜ := by
-    by_contra! hn
-    have hu := eq_of_dependsOn_compl hn.1 (point (a u) (b u)) false
-    have hv := eq_of_dependsOn_compl hn.2 (point (a u) (b v)) false
-    rw [update_point_right _ _ (h.disjoint _ _), h.correct] at hu
-    rw [update_point_right _ _ (h.disjoint _ _), h.correct, hu] at hv
-    simp [hne] at hv
   let first : Fin n := ⟨0, by lia⟩
   let second : Fin n := ⟨1, by lia⟩
   let third : Fin n := ⟨2, by lia⟩
@@ -331,12 +324,12 @@ private theorem Represents.exists_essential_pair {p : Program signature m g}
       (¬DependsOn (value p ρ o) {a first}ᶜ ∧ ¬DependsOn (value p ρ o) {b first}ᶜ) ∨
       (¬DependsOn (value p ρ o) {a second}ᶜ ∧ ¬DependsOn (value p ρ o) {b second}ᶜ) ∨
       (¬DependsOn (value p ρ o) {a third}ᶜ ∧ ¬DependsOn (value p ρ o) {b third}ᶜ) := by
-    have := hleft first second h01
-    have := hleft first third h02
-    have := hleft second third h12
-    have := hright first second h01
-    have := hright first third h02
-    have := hright second third h12
+    have := hside h h01
+    have := hside h h02
+    have := hside h h12
+    have := hside h.symm h01
+    have := hside h.symm h02
+    have := hside h.symm h12
     tauto
   rcases ex with e | e | e
   · exact ⟨first, e⟩
@@ -1130,32 +1123,32 @@ private theorem certificates : ∀ z ∈ representatives, search 238 3 (z :: bas
   · exact search_first_or_diagonal
   · exact search_first_or_offDiagonal
 
-private theorem native_lower_of_search {c : Circuit signature m 1} {a b : Fin n → Fin m}
-    (hn : 3 ≤ n) (hdisjoint : ∀ u v, a u ≠ b v)
-    (h : ∀ u v, c.eval interpretation (fun i => decide (i = a u ∨ i = b v)) 0 =
-      decide (u ≠ v))
-    (hcertificate : ∀ z ∈ representatives, search 238 3 (z :: baseTables) = false) :
-    2 * n ≤ c.size := by
-  have hp : Represents c.program PartialAssignment.empty (c.outputs 0) a b := by
-    refine ⟨?_, hdisjoint, fun _ => rfl, fun _ => rfl⟩
-    intro u v
-    unfold value restricted
-    rw [comp_apply, PartialAssignment.fill_empty]
-    unfold point
-    exact h u v
-  exact (lower_of_search hp hn hcertificate).trans (by simpa using
-    (Finset.card_le_univ (s := keyGates c.program PartialAssignment.empty)))
-
 end Crown
 
-/-- A native De Morgan circuit realizing the crown graph on one-hot pairs of `n ≥ 3` indices
-uses at least `2 * n` gates. The two blocks occupy disjoint input wires, and evaluation outside
-the promised inputs is arbitrary. This is OpenGoat's L-meta-17187 [OpenGoat2026Crown],
-where gate count charges NOT and constants as well as AND and OR. -/
+/-- A native De Morgan circuit (`Circuit Boolean.signature`, over `{const, not, and, or}`)
+realizing the crown graph on one-hot pairs of `n ≥ 3` indices uses at least `2 * n` gates.
+The two blocks occupy disjoint input wires in an arbitrary ambient input space `Fin m`, and
+evaluation outside the promised one-hot pairs is arbitrary.
+
+Formalizes OpenGoat's `PEqualNP.Outside.L_meta_17187` [OpenGoat2026Crown], generalizing the
+fixed `2 * n` input space to arbitrary `m` with disjoint embeddings `a, b : Fin n → Fin m`
+(recovered at `m = 2 * n`, `a = Fin.castAdd n`, `b = Fin.natAdd n`). Charging `not` gates is
+essential: `2 * n - 1` binary `and`/`or` gates (or full fan-in-2 `B₂` gates) suffice. Compared
+to `PEqualNP.MetaComplexity.FanInTwo`, which uses 0/1/2-input `{and, or, not}` gates with free
+`false` on out-of-bounds wires, `Circuit Boolean.signature` has explicit `const` gates counted
+in `c.size`; the proof bounds only non-constant, non-copy `KeyGate`s, so constant gates are not
+relied upon. -/
 theorem two_mul_le_size_of_computes_crown {m n : ℕ} {c : Circuit signature m 1}
     {a b : Fin n → Fin m} (hn : 3 ≤ n) (hdisjoint : ∀ u v, a u ≠ b v)
     (h : ∀ u v, c.eval interpretation (fun i => decide (i = a u ∨ i = b v)) 0 =
-      decide (u ≠ v)) : 2 * n ≤ c.size :=
-  Crown.native_lower_of_search hn hdisjoint h Crown.certificates
+      decide (u ≠ v)) : 2 * n ≤ c.size := by
+  have hp : Crown.Represents c.program PartialAssignment.empty (c.outputs 0) a b := by
+    refine ⟨?_, hdisjoint, fun _ => rfl, fun _ => rfl⟩
+    intro u v
+    unfold Crown.value restricted
+    rw [comp_apply, PartialAssignment.fill_empty]
+    exact h u v
+  exact (Crown.lower_of_search hp hn Crown.certificates).trans (by simpa using
+    (Finset.card_le_univ (s := Crown.keyGates c.program PartialAssignment.empty)))
 
 end Cslib.Circuits.Boolean
