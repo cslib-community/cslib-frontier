@@ -2655,6 +2655,16 @@ Checked firsthand on 2026-11-24 against the author-hosted revised Chapter 1 (`ht
 Formalized in [`SimpleGraph/Cheeger.lean`](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/Cheeger.lean).
 Pagination of the printed 1997 AMS monograph was not separately checked against the revised author chapters.
 
+<a id="chunggoldingray2024"></a>
+## chunggoldingray2024
+
+Kai-Min Chung, Eli Goldin, and Matthew Gray.
+"On Central Primitives for Quantum Cryptography with Classical Communication."
+*Advances in Cryptology – CRYPTO 2024, Part VII*, LNCS 14926, 215–248, Springer, 2024 (bibliography key `ChungGoldinGray2024`, DOI https://doi.org/10.1007/978-3-031-68394-7_8 ).
+Checked firsthand on 2026-12-10 against the open-access arXiv preprint `arXiv:2402.17715v2` (`https://arxiv.org/pdf/2402.17715v2.pdf`, SHA-256 `2bf7f51303ceef087c16631ea19c4e063993f781790aa235de6c5085b9e7892a`): Section 4.1 (Definition 1, `(α, β)` one-way puzzles, pp. 15–16) and Section 10.2 ("Distributional OWPuzz ↔ OWPuzz", Definition 17 for `β` distributional one-way puzzles and Theorem 33 reducing distributional OWPuzz to strong OWPuzz via Pinsker's inequality and Theorem 23, p. 38).
+The LNCS proceedings pagination was not inspected separately.
+Cited for the intermediate probability-level distributional-to-weak OWPuzz reduction step in [DistToWeakCore.lean](../CslibFrontier/Crypto/Quantum/Microcrypt/DistToWeakCore.lean).
+
 <a id="chvatal83"></a>
 ## chvatal83
 
@@ -5268,6 +5278,15 @@ Russell Impagliazzo and Leonid A. Levin.
 "No Better Ways to Generate Hard NP Instances than Picking Uniformly at Random."
 *Proceedings of the 31st Annual Symposium on Foundations of Computer Science (FOCS 1990)*, 812–821. https://doi.org/10.1109/FSCS.1990.89604 . Bibliographic metadata only (`references.bib`); the paper was not inspected and no numbered result is claimed.
 Cited with [Blum, Furst, Kearns and Lipton](#blumfurstkearnslipton93) by [CryptoHardness/Inversion.lean](../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/Inversion.lean) and [CryptoHardness/OneWayInversion.lean](../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/OneWayInversion.lean).
+
+<a id="impagliazzoluby1989"></a>
+## impagliazzoluby1989
+
+Russell Impagliazzo and Michael Luby.
+"One-Way Functions are Essential for Complexity Based Cryptography."
+*Proceedings of the 30th Annual Symposium on Foundations of Computer Science (FOCS 1989)*, 230–235, IEEE, 1989 (bibliography key `ImpagliazzoLuby1989`, DOI https://doi.org/10.1109/SFCS.1989.63483 ).
+Bibliographic metadata only (`references.bib`); the paywalled proceedings full text was not inspected locally and no internal theorem or page locators are asserted.
+Cited as paper-level background for the hash-based weak one-way puzzle reduction in [DistToWeakCore.lean](../CslibFrontier/Crypto/Quantum/Microcrypt/DistToWeakCore.lean).
 
 <a id="impagliazzopudlaksgall99"></a>
 ## impagliazzopudlaksgall99
